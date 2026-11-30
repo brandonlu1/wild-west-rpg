@@ -64,6 +64,7 @@ local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
+local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 local ShotArt = require(script.ShotArt)
 
 local EffectsHud = {}
@@ -225,7 +226,10 @@ local function burst(position: Vector3, configure: (ParticleEmitter) -> (), coun
 	Debris:AddItem(attachment, seconds)
 end
 
+-- A hit: the drawn starburst (and a ring on a headshot, ShotArt.impact) with
+-- a spray of small sparkles flying off it.
 function sparks(position: Vector3, crit: boolean)
+	ShotArt.impact(position, crit)
 	burst(position, function(e)
 		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		e.Color = ColorSequence.new(if crit then LOOK.number.critColor else Color3.fromRGB(255, 236, 190))
@@ -238,13 +242,22 @@ function sparks(position: Vector3, crit: boolean)
 	end, if crit then 18 else 10, 0.6)
 end
 
+-- Dust: the drawn smoke cloud (VfxArt) tinted sand, unlit so it keeps its
+-- flat drawn colours. It swells, then shrinks away rather than fading.
 local function dust(position: Vector3, count: number, size: number)
 	burst(position, function(e)
-		e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-		e.Color = ColorSequence.new(Color3.fromRGB(196, 168, 128))
-		e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
-		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.4), NumberSequenceKeypoint.new(1, size) })
-		e.Lifetime = NumberRange.new(0.3, 0.55)
+		e.Texture = VfxArt.smokePuff
+		e.Color = ColorSequence.new(Color3.fromRGB(222, 190, 140))
+		e.LightInfluence = 0
+		e.Transparency = NumberSequence.new(0)
+		e.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, size * 0.35),
+			NumberSequenceKeypoint.new(0.35, size),
+			NumberSequenceKeypoint.new(1, 0),
+		})
+		e.Rotation = NumberRange.new(0, 360)
+		e.RotSpeed = NumberRange.new(-30, 30)
+		e.Lifetime = NumberRange.new(0.35, 0.6)
 		e.Speed = NumberRange.new(2, 7)
 		e.SpreadAngle = Vector2.new(180, 180)
 		e.Drag = 6
@@ -714,6 +727,7 @@ function EffectsHud.start()
 	effects.Name = "Effects"
 	effects.Parent = Workspace
 	ShotArt.setFolder(effects)
+	ShotArt.preload()
 	if FeelTuning.style ~= "feel" then
 		makeMarker() -- the backup look's hit marker; Feel has its own
 	end

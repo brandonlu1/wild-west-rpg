@@ -2,11 +2,13 @@
 --[[
 	EffectsHud.ShotArt: what a gunshot looks like. The user (2026-11-30):
 	bullets as "streams that come out of guns like a trail", and "some flash
-	on the guns when it fires".
+	on the guns when it fires". Later that day they asked for the effects as
+	drawn pictures, made in one Higgsfield image and put into the game: those
+	are Shared.Tables.VfxArt (cut from art/vfx/source_sheet.png).
 
-	Built to the Anime look page of the design: shapes that look drawn
-	rather than simulated, "hold, then snap" timing, and nothing big on an
-	ordinary shot (the spectacle is saved for finishers and Legendary Brands).
+	Built to the Anime look page of the design: drawn rather than simulated,
+	"hold, then snap" timing, and nothing big on an ordinary shot (the
+	spectacle is saved for finishers and Legendary Brands).
 
 	  Streak  a Beam from where the bullet was a moment ago to where it is
 	          now: a white-hot point at the front, tapering to amber and then
@@ -15,22 +17,21 @@
 	          on into the impact before it goes. Long enough to show where a
 	          shot came from and which way it is falling, so a target can see
 	          it and dodge; short enough to read as a bullet, not a laser.
-	  Flash   a star at the barrel's tip: a white-hot core and flame with
-	          amber points around it, turned at random each shot. Full size
-	          for two frames, one more frame bigger and see-through, then gone.
-	          It rides along with the gun. A blink of light goes with it,
-	          left out when flash reduction is on.
-	  Smoke   a few drawn puffs (flat circles with a thin outline, not lit by
-	          the scene) that pop out of the flash as it goes, swell, drift
-	          forward and up, then shrink away. Shrinking rather than fading
-	          is what makes smoke read as drawn. Black powder smokes: a
-	          Western touch.
+	  Flash   the drawn four-point star facing the camera, over the drawn
+	          flame shooting out along the barrel (a Beam), each turned and
+	          sized a little differently every shot. Full size for two frames,
+	          one more frame bigger and see-through, then gone. It rides along
+	          with the gun. A blink of light goes with it, left out when flash
+	          reduction is on.
+	  Smoke   drawn smoke clouds that pop out of the flash as it goes, swell,
+	          drift forward and up, then shrink away (shrinking, not fading, is
+	          what makes smoke read as drawn). Black powder smokes.
+	  Impact  the drawn starburst where a bullet hits something, popping for
+	          three frames; a headshot adds the drawn shockwave ring, widening
+	          and fading. EffectsHud's sparks() calls ShotArt.impact.
 
-	Checked in Edit on 2026-11-30 against a sand wall and the sky, side on
-	and from behind the shoulder. Ball-shaped puffs came out blue from the
-	sky's light (like soap bubbles) and the engine's smoke texture was too
-	faint to see, hence the flat circles. A streak that glows fully washes to
-	white and nearly vanishes against a bright sky, hence the low glow.
+	The drawn art is shown at more than full brightness (`glow`) so the
+	scene's Bloom (threshold 2) catches the white-hot parts.
 
 	Tracer colours are sold as a cosmetic (Tools and weapons page): a colour
 	set is one row of COLOURS. Every shot uses TRACER until cosmetics exist.
@@ -38,10 +39,12 @@
 	EffectsHud makes these, and calls ShotArt.update every frame.
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
+local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 
 local ShotArt = {}
 
@@ -49,9 +52,9 @@ local FRAME = 1 / 60
 
 ShotArt.COLOURS = {
 	Brass = {
-		hot = Color3.fromRGB(255, 250, 232), -- the streak's tip; the flash's core and flame
+		hot = Color3.fromRGB(255, 250, 232), -- the streak's tip
 		gold = Color3.fromRGB(255, 196, 80), -- the streak's body
-		warm = Color3.fromRGB(255, 100, 16), -- the streak's tail; the flash's points (Neon pales it to orange)
+		warm = Color3.fromRGB(255, 100, 16), -- the streak's tail; the flash's light
 	},
 }
 local TRACER = "Brass"
@@ -69,29 +72,33 @@ local LOOK = {
 		gone = 4 * FRAME, -- then a bigger, see-through frame, then it snaps off
 		grow = 1.3, -- size on that last frame
 		fade = 0.45, -- see-through on that last frame
-		core = 0.42, -- the ball at the barrel's tip
-		flame = 1.2, -- studs the flame reaches forward (give or take 15% a shot)
-		flameWidth = 0.32,
-		points = 4, -- amber points around the flame
-		pointLength = 0.6,
-		pointWidth = 0.17,
-		pointTilt = 38, -- degrees the points lean forward, from square to the barrel
-		brightness = 3,
+		star = 1.4, -- studs across the drawn star (give or take 10% a shot)
+		forward = 0.45, -- studs the star sits toward the camera, so the barrel can't cut it
+		blast = 1.6, -- studs the drawn flame reaches along the barrel (give or take 15%)
+		glow = 1.8, -- brightness of the drawn art; past 1 the Bloom picks it up
+		brightness = 3, -- the blink of light
 		range = 9,
 	},
 	smoke = {
-		puffs = 4,
-		fill = Color3.fromRGB(246, 241, 230),
-		ink = Color3.fromRGB(176, 164, 146), -- the outline
-		inkWidth = 1.5, -- pixels
-		smallest = 0.42, -- studs across at its biggest, from smallest to biggest
-		biggest = 0.7,
+		puffs = 3,
+		smallest = 0.55, -- studs across at its biggest, from smallest to biggest
+		biggest = 0.9,
 		start = 0.4, -- share of that size it appears at
 		swell = 0.35, -- share of its life spent swelling; it shrinks away after
 		seconds = 0.5, -- give or take 20%
-		stagger = 0.015, -- seconds between one puff and the next
+		stagger = 0.02, -- seconds between one puff and the next
 		forward = 3.5, -- studs a second along the barrel at first, slowing fast
 		rise = 1.4, -- studs a second up
+	},
+	impact = {
+		burst = 1.2, -- studs across the drawn starburst
+		critBurst = 1.8, -- on a headshot
+		hold = 2 * FRAME, -- full size this long
+		gone = 3.5 * FRAME, -- then bigger and see-through, then gone
+		ringFrom = 0.6, -- studs across the headshot ring at first
+		ringTo = 3.4, -- and at the end
+		ringSeconds = 0.2,
+		glow = 1.6,
 	},
 }
 ShotArt.LOOK = LOOK
@@ -103,11 +110,27 @@ function ShotArt.setFolder(effects: Instance)
 	folder = effects
 end
 
-local function piece(size: Vector3, color: Color3, material: Enum.Material): Part
+-- Fetches the drawn textures now, so the first shot doesn't show a blank.
+function ShotArt.preload()
+	task.spawn(function()
+		local ids = {}
+		for _, id in VfxArt do
+			if type(id) == "string" then
+				table.insert(ids, id)
+			end
+		end
+		pcall(function()
+			ContentProvider:PreloadAsync(ids)
+		end)
+	end)
+end
+
+local function ball(across: number, color: Color3): Part
 	local part = Instance.new("Part")
-	part.Size = size
+	part.Shape = Enum.PartType.Ball
+	part.Size = Vector3.one * across
 	part.Color = color
-	part.Material = material
+	part.Material = Enum.Material.Neon
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -116,19 +139,31 @@ local function piece(size: Vector3, color: Color3, material: Enum.Material): Par
 	return part
 end
 
-local function ball(across: number, color: Color3, material: Enum.Material): Part
-	local part = piece(Vector3.one * across, color, material)
-	part.Shape = Enum.PartType.Ball
-	return part
+-- An attachment in Terrain (which sits at the origin, so its CFrame is its
+-- place in the world).
+local function spot(name: string, at: CFrame): Attachment
+	local a = Instance.new("Attachment")
+	a.Name = name
+	a.CFrame = at
+	a.Parent = Workspace.Terrain
+	return a
 end
 
--- A glowing ellipsoid `length` long down its own Z.
-local function spike(width: number, length: number, color: Color3): Part
-	local part = piece(Vector3.new(width, width, length), color, Enum.Material.Neon)
-	local mesh = Instance.new("SpecialMesh")
-	mesh.MeshType = Enum.MeshType.Sphere
-	mesh.Parent = part
-	return part
+-- A drawn picture facing the camera, `across` studs wide, at an attachment.
+local function drawn(image: string, across: number, glow: number, parent: Attachment): (BillboardGui, ImageLabel)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromScale(across, across)
+	gui.LightInfluence = 0
+	gui.Brightness = glow
+	gui.AlwaysOnTop = false
+	local label = Instance.new("ImageLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Image = image
+	label.Rotation = rng:NextNumber(0, 360)
+	label.Parent = gui
+	gui.Parent = parent
+	return gui, label
 end
 
 -- Streaks --------------------------------------------------------------------
@@ -138,14 +173,8 @@ export type Streak = { back: Attachment, front: Attachment, beam: Beam, head: Pa
 -- A new streak, both ends at `at` (the muzzle).
 function ShotArt.streak(at: Vector3): Streak
 	local colours = ShotArt.COLOURS[TRACER]
-	local back = Instance.new("Attachment")
-	back.Name = "StreakBack"
-	back.Position = at -- Terrain sits at the origin, so this is the world position
-	back.Parent = Workspace.Terrain
-	local front = Instance.new("Attachment")
-	front.Name = "StreakFront"
-	front.Position = at
-	front.Parent = Workspace.Terrain
+	local back = spot("StreakBack", CFrame.new(at))
+	local front = spot("StreakFront", CFrame.new(at))
 
 	local beam = Instance.new("Beam")
 	beam.Name = "Streak"
@@ -170,7 +199,7 @@ function ShotArt.streak(at: Vector3): Streak
 	beam.LightInfluence = 0
 	beam.Parent = folder
 
-	local head = ball(LOOK.streak.head, colours.hot, Enum.Material.Neon)
+	local head = ball(LOOK.streak.head, colours.hot)
 	head.Name = "StreakHead"
 	head.CFrame = CFrame.new(at)
 	head.Parent = folder
@@ -198,7 +227,19 @@ end
 
 -- Flashes --------------------------------------------------------------------
 
-type Flash = { model: Model, follow: BasePart?, offset: CFrame, age: number, faded: boolean }
+type Flash = {
+	muzzle: Attachment, -- at the barrel's tip, looking down the barrel
+	tip: Attachment, -- where the drawn flame ends
+	star: BillboardGui,
+	starImage: ImageLabel,
+	blast: Beam,
+	length: number,
+	across: number,
+	follow: BasePart?,
+	offset: CFrame,
+	age: number,
+	faded: boolean,
+}
 local flashes: { Flash } = {}
 
 type Puff = {
@@ -213,95 +254,19 @@ type Puff = {
 }
 local puffs: { Puff } = {}
 
--- The flash as it looks at the start, pointing down -Z from the origin; each
--- shot gets a copy.
-local template: Model? = nil
-local function flashTemplate(): Model
-	if template then
-		return template
-	end
-	local f = LOOK.flash
-	local colours = ShotArt.COLOURS[TRACER]
-	local model = Instance.new("Model")
-	model.Name = "MuzzleFlash"
-
-	local core = ball(f.core, colours.hot, Enum.Material.Neon)
-	core.Name = "Core"
-	core.CFrame = CFrame.identity
-	core.Parent = model
-	model.PrimaryPart = core
-
-	local flame = spike(f.flameWidth, f.flame, colours.hot)
-	flame.Name = "Flame"
-	flame.CFrame = CFrame.new(0, 0, -f.flame / 2)
-	flame.Parent = model
-
-	for i = 1, f.points do
-		local point = spike(f.pointWidth, f.pointLength, colours.warm)
-		point.Name = "Point"
-		-- Round the barrel, leaning forward by pointTilt; the base sits at the core.
-		point.CFrame = CFrame.Angles(0, 0, 2 * math.pi * (i - 1) / f.points)
-			* CFrame.Angles(math.rad(90 - f.pointTilt), 0, 0)
-			* CFrame.new(0, 0, -f.pointLength / 2)
-		point.Parent = model
-	end
-
-	local light = Instance.new("PointLight")
-	light.Color = colours.warm
-	light.Brightness = f.brightness
-	light.Range = f.range
-	light.Shadows = false
-	light.Parent = core
-
-	template = model
-	return model
-end
-
--- One drawn puff: a flat circle with an outline on a billboard, unlit so the
--- sky can't tint it. Its attachment lives in Terrain (which sits at the
--- origin, so its Position is its world position).
-local puffTemplate: Attachment? = nil
-local function newPuff(): Attachment
-	if puffTemplate == nil then
-		local s = LOOK.smoke
-		local spot = Instance.new("Attachment")
-		spot.Name = "Smoke"
-		local gui = Instance.new("BillboardGui")
-		gui.Name = "Puff"
-		gui.LightInfluence = 0
-		gui.AlwaysOnTop = false
-		gui.Enabled = false
-		gui.Parent = spot
-		local circle = Instance.new("Frame")
-		circle.Size = UDim2.fromScale(1, 1)
-		circle.BackgroundColor3 = s.fill
-		circle.BorderSizePixel = 0
-		circle.Parent = gui
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0.5, 0)
-		corner.Parent = circle
-		local ink = Instance.new("UIStroke")
-		ink.Color = s.ink
-		ink.Thickness = s.inkWidth
-		ink.Parent = circle
-		puffTemplate = spot
-	end
-	return (puffTemplate :: Attachment):Clone()
-end
-
 -- The puffs come out of the flash as it goes, one after another.
 local function smoke(position: Vector3, direction: Vector3)
 	local s = LOOK.smoke
 	for i = 1, s.puffs do
-		local spot = newPuff()
 		local from = position
-			+ direction * (0.2 + 0.3 * (i - 1))
+			+ direction * (0.25 + 0.35 * (i - 1))
 			+ Vector3.new(rng:NextNumber(-0.08, 0.08), 0.05 * i, rng:NextNumber(-0.08, 0.08))
-		spot.Position = from
-		spot.Parent = Workspace.Terrain
+		local holder = spot("Smoke", CFrame.new(from))
+		local gui = drawn(VfxArt.smokePuff, 0.01, 1, holder)
+		gui.Enabled = false
 		table.insert(puffs, {
-			spot = spot,
-			gui = spot:FindFirstChildOfClass("BillboardGui") :: BillboardGui,
+			spot = holder,
+			gui = gui,
 			from = from,
 			push = direction * s.forward * rng:NextNumber(0.6, 1.2)
 				+ Vector3.new(rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4)),
@@ -313,6 +278,11 @@ local function smoke(position: Vector3, direction: Vector3)
 	end
 end
 
+local function placeFlash(flash: Flash, at: CFrame)
+	flash.muzzle.CFrame = at
+	flash.tip.CFrame = at * CFrame.new(0, 0, -flash.length)
+end
+
 -- A flash and smoke at `position`, the barrel pointing along `direction`.
 -- With `follow` (the pistol, or the shooter's root) the flash keeps its place
 -- on that part while it lasts; the smoke stays where it was made.
@@ -321,23 +291,55 @@ function ShotArt.flash(position: Vector3, direction: Vector3, follow: BasePart?)
 		return
 	end
 	direction = direction.Unit
-	local at = CFrame.lookAt(position, position + direction) * CFrame.Angles(0, 0, rng:NextNumber() * 2 * math.pi)
+	local f = LOOK.flash
+	local at = CFrame.lookAt(position, position + direction)
 
-	local model = flashTemplate():Clone()
-	local flame = model:FindFirstChild("Flame") :: Part
-	local length = LOOK.flash.flame * rng:NextNumber(0.85, 1.15)
-	flame.Size = Vector3.new(flame.Size.X, flame.Size.Y, length)
-	flame.CFrame = CFrame.new(0, 0, -length / 2)
-	if FeelTuning.settings.flashReduction then
-		local light = (model.PrimaryPart :: Part):FindFirstChildOfClass("PointLight")
-		if light then
-			light:Destroy()
-		end
+	local muzzle = spot("MuzzleFlash", at)
+	local length = f.blast * rng:NextNumber(0.85, 1.15)
+	local tip = spot("MuzzleFlashTip", at * CFrame.new(0, 0, -length))
+
+	-- The flame along the barrel: the texture stands up with its narrow end
+	-- on top, which a Beam lays at Attachment0 (VfxArt).
+	local blast = Instance.new("Beam")
+	blast.Name = "Blast"
+	blast.Attachment0 = muzzle
+	blast.Attachment1 = tip
+	blast.Texture = VfxArt.muzzleBlast
+	blast.TextureMode = Enum.TextureMode.Stretch
+	blast.TextureLength = 1
+	blast.TextureSpeed = 0
+	blast.FaceCamera = true
+	blast.Segments = 1
+	blast.Width0 = length / VfxArt.ASPECT.muzzleBlast
+	blast.Width1 = blast.Width0
+	blast.LightEmission = 0
+	blast.LightInfluence = 0
+	blast.Brightness = f.glow
+	blast.Transparency = NumberSequence.new(0)
+	blast.Parent = muzzle
+
+	local across = f.star * rng:NextNumber(0.9, 1.1)
+	local star, starImage = drawn(VfxArt.muzzleStar, across, f.glow, muzzle)
+	star.StudsOffset = Vector3.new(0, 0, f.forward)
+	starImage.Rotation = rng:NextNumber(-20, 20) -- a four-point star: keep it near upright
+
+	if not FeelTuning.settings.flashReduction then
+		local light = Instance.new("PointLight")
+		light.Color = ShotArt.COLOURS[TRACER].warm
+		light.Brightness = f.brightness
+		light.Range = f.range
+		light.Shadows = false
+		light.Parent = muzzle
 	end
-	model:PivotTo(at)
-	model.Parent = folder
+
 	table.insert(flashes, {
-		model = model,
+		muzzle = muzzle,
+		tip = tip,
+		star = star,
+		starImage = starImage,
+		blast = blast,
+		length = length,
+		across = across,
 		follow = follow,
 		offset = if follow then follow.CFrame:ToObjectSpace(at) else at,
 		age = 0,
@@ -346,42 +348,73 @@ function ShotArt.flash(position: Vector3, direction: Vector3, follow: BasePart?)
 	smoke(position, direction)
 end
 
--- Every frame, from EffectsHud.
+-- Impacts --------------------------------------------------------------------
+
+type Pop = {
+	spot: Attachment,
+	gui: BillboardGui,
+	image: ImageLabel,
+	ring: boolean,
+	across: number,
+	age: number,
+}
+local pops: { Pop } = {}
+
+-- The drawn starburst where a bullet hits; a headshot adds the shockwave ring.
+function ShotArt.impact(position: Vector3, crit: boolean)
+	local i = LOOK.impact
+	local holder = spot("Impact", CFrame.new(position))
+	local across = (if crit then i.critBurst else i.burst) * rng:NextNumber(0.9, 1.1)
+	local gui, image = drawn(VfxArt.impactBurst, across, i.glow, holder)
+	gui.StudsOffset = Vector3.new(0, 0, 0.3)
+	table.insert(pops, { spot = holder, gui = gui, image = image, ring = false, across = across, age = 0 })
+	if crit then
+		local ringHolder = spot("ImpactRing", CFrame.new(position))
+		local ringGui, ringImage = drawn(VfxArt.shockRing, i.ringFrom, i.glow, ringHolder)
+		ringGui.StudsOffset = Vector3.new(0, 0, 0.2)
+		table.insert(pops, { spot = ringHolder, gui = ringGui, image = ringImage, ring = true, across = i.ringTo, age = 0 })
+	end
+end
+
+-- Every frame ------------------------------------------------------------------
+
 function ShotArt.update(dt: number)
 	local f = LOOK.flash
-	for i = #flashes, 1, -1 do
-		local flash = flashes[i]
+	for n = #flashes, 1, -1 do
+		local flash = flashes[n]
 		flash.age += dt
 		local follow = flash.follow
 		if flash.age >= f.gone or (follow and follow.Parent == nil) then
-			flash.model:Destroy()
-			table.remove(flashes, i)
+			flash.muzzle:Destroy()
+			flash.tip:Destroy()
+			table.remove(flashes, n)
 		else
 			if flash.age >= f.hold and not flash.faded then
 				flash.faded = true
-				flash.model:ScaleTo(f.grow)
-				for _, part in flash.model:GetChildren() do
-					if part:IsA("BasePart") then
-						part.Transparency = f.fade
-					end
-				end
-				local light = (flash.model.PrimaryPart :: Part):FindFirstChildOfClass("PointLight")
+				local grown = flash.across * f.grow
+				flash.star.Size = UDim2.fromScale(grown, grown)
+				flash.starImage.ImageTransparency = f.fade
+				flash.length *= f.grow
+				flash.blast.Width0 *= f.grow
+				flash.blast.Width1 = flash.blast.Width0
+				flash.blast.Transparency = NumberSequence.new(f.fade)
+				local light = flash.muzzle:FindFirstChildOfClass("PointLight")
 				if light then
 					light.Enabled = false
 				end
 			end
-			flash.model:PivotTo(if follow then follow.CFrame * flash.offset else flash.offset)
+			placeFlash(flash, if follow then follow.CFrame * flash.offset else flash.offset)
 		end
 	end
 
 	local s = LOOK.smoke
-	for i = #puffs, 1, -1 do
-		local puff = puffs[i]
+	for n = #puffs, 1, -1 do
+		local puff = puffs[n]
 		puff.age += dt
 		local u = puff.age / puff.life
 		if u >= 1 then
 			puff.spot:Destroy()
-			table.remove(puffs, i)
+			table.remove(puffs, n)
 		elseif u >= 0 then
 			-- Swells quickly, then shrinks away, faster and faster.
 			local share
@@ -399,6 +432,31 @@ function ShotArt.update(dt: number)
 			local across = math.max(puff.across * share, 0.01)
 			puff.gui.Size = UDim2.fromScale(across, across)
 			puff.gui.Enabled = true
+		end
+	end
+
+	local i = LOOK.impact
+	for n = #pops, 1, -1 do
+		local pop = pops[n]
+		pop.age += dt
+		if pop.ring then
+			local u = pop.age / i.ringSeconds
+			if u >= 1 then
+				pop.spot:Destroy()
+				table.remove(pops, n)
+			else
+				-- Widens fast and slows; fades over its second half.
+				local across = i.ringFrom + (pop.across - i.ringFrom) * (1 - (1 - u) ^ 3)
+				pop.gui.Size = UDim2.fromScale(across, across)
+				pop.image.ImageTransparency = math.clamp((u - 0.5) * 2, 0, 1)
+			end
+		elseif pop.age >= i.gone then
+			pop.spot:Destroy()
+			table.remove(pops, n)
+		elseif pop.age >= i.hold then
+			local grown = pop.across * 1.3
+			pop.gui.Size = UDim2.fromScale(grown, grown)
+			pop.image.ImageTransparency = 0.45
 		end
 	end
 end
