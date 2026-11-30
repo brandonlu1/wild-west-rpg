@@ -12,7 +12,9 @@
 	  Camera     over the right shoulder while armed (Config.Aim.shoulder) and
 	             pulled in to a share of the player's own zoom (drawnScale, and
 	             aimScale while aiming), never closer than Config.Camera.minZoom.
-	             Kept out of walls the offset would poke into
+	             While aiming the shoulder offset shrinks with the view, so the
+	             character stays put on screen. Kept out of walls the offset
+	             would poke into
 	  FOV        owns the camera's field of view: Config.BaseFov, minus the aim
 	             zoom, plus MovementController's dash, roll and shot punches
 	  Mouse      locked to the centre while armed (mouse devices only). Roblox's
@@ -206,16 +208,26 @@ local function updateCamera(dt: number)
 	local drawn = smoothstep(drawnBlend)
 	local zoomed = smoothstep(aimBlend)
 
+	local fov = Config.BaseFov - Aim.zoom * zoomed
 	if drawn > 0 and camera.CameraType == Enum.CameraType.Custom then
 		local cf = camera.CFrame
 		local distance = (cf.Position - camera.Focus.Position).Magnitude
+		local hipReach = math.max(Config.Camera.minZoom, distance * Aim.drawnScale)
 		local scale = Aim.drawnScale + (Aim.aimScale - Aim.drawnScale) * zoomed
 		local reach = math.max(Config.Camera.minZoom, distance * scale)
 		local pullIn = math.max(0, distance - reach) * drawn
-		local offset = Aim.shoulder * drawn
+		-- Aiming zooms in on the crosshair at the centre of the screen, and the
+		-- character sits off to the lower left of it (the shoulder offset). A
+		-- fixed offset would slide the character down and left as the view
+		-- narrows, which looks like the camera rising (user, 2026-11-30). So
+		-- the offset shrinks with how much the camera takes in (distance times
+		-- the FOV's spread) and the character keeps its place on screen.
+		local framing = (reach * math.tan(math.rad(fov / 2)))
+			/ (hipReach * math.tan(math.rad(Config.BaseFov / 2)))
+		local offset = Aim.shoulder * drawn * framing
 		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(offset.X, offset.Y, -pullIn))
 	end
-	camera.FieldOfView = Config.BaseFov - Aim.zoom * zoomed + controllers.MovementController.fovPunch()
+	camera.FieldOfView = fov + controllers.MovementController.fovPunch()
 
 	updateMouse(armed)
 
