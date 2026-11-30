@@ -20,6 +20,16 @@
 	While the character's "Strafe" attribute is true (Facing sets it while
 	the character faces the camera instead of where it moves), stepping
 	backward plays the walk or run cycle in reverse.
+
+	The aim and the shot each come as a pair: one clip built for hips that
+	face ahead (on the move, where the walk owns the hips) and one for the
+	turned hips of the standing stance, which that clip carries itself. The
+	pair is cross-faded by the "Stance" attribute: how far the character has
+	settled into the standing aim (aim held, legs still), eased at a fixed
+	rate here. Both halves are always playing while the gun is up (the unused
+	one at a trace of weight) and both pairs take their weights straight
+	from that one number, so the hips and the chest built on them stay
+	matched and the muzzle stays put.
 ]]
 
 local Config = require(script.Parent.Config)
@@ -34,9 +44,12 @@ type Want = {
 	fade: number,
 	looped: boolean,
 	startedAt: number?, -- one-shot clips only: when their window began
+	shift: number?, -- seconds a change of weight takes once the clip is playing (default: `fade`)
 }
 
 local ONE_SHOT_START_WINDOW = 0.1 -- a one-shot only starts in the first 0.1 s of its window
+local PAIR_TRACE = 0.002 -- the least either half of an aim or shot pair weighs, so it is already playing when wanted
+local INSTANT = 1 / 240 -- a fade shorter than one simulation step: the weight is simply set
 
 local FALLBACK: { [string]: string } = {
 	dashBack = "dashForward",
@@ -44,7 +57,17 @@ local FALLBACK: { [string]: string } = {
 	dashRight = "dashForward",
 	idleArmed = "idle",
 	runArmed = "run",
+	runFast = "run",
+	slidePistol = "slide",
+	slideAim = "slide",
+	slideAimLeft = "slide",
+	slideAimRight = "slide",
+	slideAimBack = "slide",
 }
+
+-- The armed slide for each value of the "SlideFace" attribute (Crouch).
+local SLIDE_FACES = { "slideAim", "slideAimLeft", "slideAimRight", "slideAimBack" }
+local SLIDE_FACE_MARGIN = 0.15 -- how much better another direction must fit before the pose changes
 
 -- One unparented Animation per clip id, made once when this module loads.
 local animations: { [string]: Animation } = {}
@@ -84,7 +107,8 @@ local function want(
 	priority: Enum.AnimationPriority,
 	fade: number,
 	looped: boolean,
-	startedAt: number?
+	startedAt: number?,
+	shift: number?
 )
 	if weight <= 1e-3 then
 		return
@@ -105,11 +129,26 @@ local function want(
 		fade = fade,
 		looped = looped,
 		startedAt = startedAt,
+		shift = shift,
 	}
 end
 
+-- Moves the number attribute `name` toward `goal`, by at most `up` or `down`
+-- this step, and returns it. For values that must change smoothly and
+-- survive a rollback.
+local function ease(character: Model, name: string, goal: number, up: number, down: number): number
+	local value = (character:GetAttribute(name) :: number?) or 0
+	if value ~= goal then
+		value += math.clamp(goal - value, -down, up)
+		character:SetAttribute(name, value)
+	end
+	return value
+end
+
 -- `gunUp`: the aim clip is about to go on top (aiming, or just after a shot).
-local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boolean)
+-- Returns how much of the character is standing still on its feet, from 1
+-- (standing) to 0 (striding, or crouched): the share the standing aim gets.
+local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boolean): number
 	local L = Config.Locomotion
 	local P = Config.Priority
 	local fade = Config.Fade.locomotion
@@ -128,11 +167,13 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boo
 
 	-- The standing pose is always there on the bottom layer. The stride fades
 	-- in over it as the character gets going and back out as it stops.
-	-- The pistol idle stands turned, gun side ahead. The aim and shot clips
-	-- carry the chest and the gun arm on top of the hips and are built for
-	-- hips that face forward, so with the gun up the plain idle goes
-	-- underneath; on the pistol idle the muzzle pointed 15 degrees off the
-	-- crosshair standing still and swung every time the legs started or stopped.
+	-- The moving aim and shot clips carry the chest and the gun arm on top of
+	-- the hips and are built for hips that face forward and stand level, so
+	-- with the gun up the plain idle goes underneath. (On the first pistol
+	-- idle, which stood turned, the muzzle pointed 15 degrees off the
+	-- crosshair standing still and swung every time the legs started or
+	-- stopped. The current one only shifts and tips its hips, but it also
+	-- poses for ten seconds at a time, which is no base for an aim.)
 	local idleSlot = if crouched then "crouchIdle" elseif armed and not gunUp then "idleArmed" else "idle"
 	want(wanted, idleSlot, 1, 1, P.idle, fade, true)
 
@@ -147,8 +188,9 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boo
 	if rig.humanoid.MoveDirection.Magnitude > 0.1 then
 		stride = math.max(stride, L.strideTrace)
 	end
+	local standing = if crouched then 0 else 1 - stride
 	if stride <= 0 then
-		return
+		return standing
 	end
 
 	-- The walk clip alone up to walking speed; the run clip alone from running
@@ -188,11 +230,54 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boo
 	if crouched then
 		local warp = math.clamp(speed / Config.Crouch.speed, L.minWarp, 2)
 		want(wanted, "crouchWalk", stride, warp * direction, P.locomotion, fade, true)
-		return
+		return standing
 	end
 
+	-- Which run: the pistol's own while armed; the arms-swept-back sprint for
+	-- a character with a high enough speed level; otherwise the plain run.
+	local speedLevel = (character:GetAttribute("SpeedLevel") :: number?) or 0
+	local runSlot = if armed
+		then "runArmed"
+		elseif speedLevel >= Config.SpeedLevel.animeRun then "runFast"
+		else "run"
+
 	want(wanted, "walk", walkWeight * stride, walkWarp * direction, P.locomotion, fade, true)
-	want(wanted, if armed then "runArmed" else "run", runWeight * stride, runWarp * direction, P.locomotion, fade, true)
+	want(wanted, runSlot, runWeight * stride, runWarp * direction, P.locomotion, fade, true)
+	return standing
+end
+
+-- Which slide pose. Bare hands: the one slide (the body always faces the way
+-- it slides). Pistol out: with the gun up the body faces the crosshair, so
+-- the slide may be carrying it ahead, sideways or backward; the direction is
+-- kept in the "SlideFace" attribute and only changes when another fits
+-- clearly better, so a camera held near a diagonal can't flick between two
+-- poses. Sliding ahead with the gun down is the bare-handed slide with the
+-- gun arm folded up.
+local function slideSlot(rig: any, armed: boolean, gunUp: boolean): string
+	if not armed then
+		return "slide"
+	end
+	local character: Model = rig.character
+	local face = (character:GetAttribute("SlideFace") :: number?) or 1
+	local direction = character:GetAttribute("SlideDir") :: Vector3?
+	if direction then
+		local l = rig.root.CFrame:VectorToObjectSpace(direction)
+		local fit = { -l.Z, -l.X, l.X, l.Z } -- ahead, left, right, backward
+		local best = face
+		for candidate = 1, 4 do
+			if fit[candidate] > fit[best] then
+				best = candidate
+			end
+		end
+		if best ~= face and fit[best] > fit[face] + SLIDE_FACE_MARGIN then
+			face = best
+			character:SetAttribute("SlideFace", face)
+		end
+	end
+	if face == 1 and not gunUp then
+		return "slidePistol"
+	end
+	return SLIDE_FACES[face]
 end
 
 local function dashSlot(rig: any): string
@@ -233,7 +318,7 @@ local function apply(animator: Animator, wanted: { [string]: Want }, now: number
 			t:Play(w.fade, w.weight, w.speed)
 		else
 			if math.abs(track.WeightTarget - w.weight) > 0.01 then
-				track:AdjustWeight(w.weight, w.fade)
+				track:AdjustWeight(w.weight, w.shift or w.fade)
 			end
 			if math.abs(track.Speed - w.speed) > 0.01 then
 				track:AdjustSpeed(w.speed)
@@ -242,13 +327,26 @@ local function apply(animator: Animator, wanted: { [string]: Want }, now: number
 	end
 end
 
-function Animate.step(rig: any, now: number)
+function Animate.step(rig: any, now: number, deltaTime: number)
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
 	local L = Config.Locomotion
 	local P = Config.Priority
 	local F = Config.Fade
 	local wanted: { [string]: Want } = {}
+
+	-- Is the gun up (aiming, or just after a shot)? The legs' idle, the slide
+	-- pose and the aim clips all depend on it.
+	local armed = character:GetAttribute("Armed") == true
+	local fireAt = character:GetAttribute("FireAt") :: number?
+	local gunUp = armed
+		and (
+			character:GetAttribute("Aiming") == true
+			or (fireAt ~= nil and now - fireAt < Config.Gun.holdAfterShot)
+		)
+	-- How much of the character is standing still on its feet (1) and not
+	-- striding or doing anything else with its legs (0).
+	local standing = 0
 
 	local state = humanoid:GetState()
 	if state == Enum.HumanoidStateType.Dead then
@@ -280,27 +378,21 @@ function Animate.step(rig: any, now: number)
 		if state == Enum.HumanoidStateType.Landed then
 			character:SetAttribute("LandAt", now)
 		end
-		-- Is the gun up (aiming, or just after a shot)? The same test as for
-		-- the aim clip further down; the legs' idle depends on it.
-		local shotAt = character:GetAttribute("FireAt") :: number?
-		local gunUp = character:GetAttribute("Armed") == true
-			and (
-				character:GetAttribute("Aiming") == true
-				or (shotAt ~= nil and now - shotAt < Config.Gun.holdAfterShot)
-			)
-		groundLocomotion(wanted, rig, gunUp)
+		standing = groundLocomotion(wanted, rig, gunUp)
 		-- The landing crouch plants both feet, so it only plays when the
 		-- character lands slowly; landing at a run goes straight back to running.
 		local landAt = character:GetAttribute("LandAt") :: number?
 		local drift = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
 		if landAt and now - landAt < L.landSeconds and drift.Magnitude < Config.Speed.walk * 1.5 then
 			want(wanted, "land", 1, 1, P.action, F.dash, false, landAt)
+			standing = 0 -- the landing crouch has the legs
 		end
 	end
 
 	local dashStart = character:GetAttribute("DashStart") :: number?
 	if dashStart and now - dashStart < Config.Dash.animSeconds then
 		want(wanted, dashSlot(rig), 1, 1, P.action, F.dash, false, dashStart)
+		standing = 0
 	end
 
 	-- The roll owns the body for the whole clip (dive, tuck, up on a knee,
@@ -317,11 +409,11 @@ function Animate.step(rig: any, now: number)
 	-- The slide: a held pose for as long as the slide carries the character.
 	local sliding = character:GetAttribute("Sliding") == true
 	if sliding then
-		want(wanted, "slide", 1, 1, P.action, F.slide, true)
+		want(wanted, slideSlot(rig, armed, gunUp), 1, 1, P.action, F.slide, true)
+		standing = 0
 	end
 
 	-- Drawing or holstering the pistols (key 1), over the legs, even at a run.
-	local armed = character:GetAttribute("Armed") == true
 	local armedAt = character:GetAttribute("ArmedAt") :: number?
 	if armedAt and not rolling then
 		local E = Config.Equip
@@ -339,15 +431,51 @@ function Animate.step(rig: any, now: number)
 		and humanoid.MoveDirection.Magnitude > 0.1
 		and not sliding
 		and character:GetAttribute("Crouched") ~= true
-	if armed and not rolling and not running then
-		local fireAt = character:GetAttribute("FireAt") :: number?
-		local raised = character:GetAttribute("Aiming") == true
-			or (fireAt ~= nil and now - fireAt < Config.Gun.holdAfterShot)
-		if raised then
+
+	local gunFree = armed and not rolling and not running
+
+	-- The paired aim (one pistol). Two numbers, eased here at fixed rates and
+	-- kept in attributes, decide the four clips' weights outright; none of
+	-- them fades by itself, so they can never disagree.
+	--   Raise   how far the gun arm is up, 0 to 1.
+	--   Stance  how far the character has settled into the standing duelist
+	--           aim, 0 to 1: it heads for the share of the character that is
+	--           standing still while the aim input is held, and for 0
+	--           otherwise. A shot from the hip stays on the moving aim, whose
+	--           hips face ahead like the idle's, so the muzzle is on the
+	--           crosshair from the first frame.
+	local paired = idFor("aimStand") ~= nil and idFor("fireStand") ~= nil
+	local stand = PAIR_TRACE
+	if paired then
+		local stanceStep = deltaTime / F.stance
+		local aiming = character:GetAttribute("Aiming") == true
+		local stance = ease(character, "Stance", if aiming then standing else 0, stanceStep, stanceStep)
+		local raise = ease(
+			character,
+			"Raise",
+			if gunFree and gunUp then 1 else 0,
+			deltaTime / F.aim,
+			deltaTime / Config.FadeOut.default
+		)
+		stand = math.clamp(stance, PAIR_TRACE, 1 - PAIR_TRACE)
+		want(wanted, "aim", raise * (1 - stand), 1, P.aim, INSTANT, true, nil, INSTANT)
+		want(wanted, "aimStand", raise * stand, 1, P.aim, INSTANT, true, nil, INSTANT)
+	end
+
+	if gunFree then
+		local raised = gunUp
+		if raised and not paired then
 			want(wanted, "aim", 1, 1, P.aim, F.aim, true)
 		end
 		if fireAt and now - fireAt < Config.Gun.fireSeconds then
-			want(wanted, "fire", 1, 1, P.fire, F.fire, false, fireAt)
+			if paired then
+				-- Neither half goes below a trace, so both start with the shot
+				-- and can trade weight while it plays.
+				want(wanted, "fire", 1 - stand, 1, P.fire, F.fire, false, fireAt, INSTANT)
+				want(wanted, "fireStand", stand, 1, P.fire, F.fire, false, fireAt, INSTANT)
+			else
+				want(wanted, "fire", 1, 1, P.fire, F.fire, false, fireAt)
+			end
 		end
 
 		-- The gun spin, over the walk. Raising the guns cuts it short.

@@ -68,13 +68,23 @@ and crosshair). An empty
 `Animate` in StarterCharacterScripts replaces Roblox's default animator.
 
 Clip sets: `Config.Library` names every Western clip, and `Config.Set` picks
-which ones the game plays. The game is on the anime set: idle, walk, sprint,
+which ones the game plays. The game is on the anime set: idle, walk, run,
 jump, fall, land, aim, shot and gun spin. `PISTOLS` at the top of the config
-is 1 for now: the right pistol only, with `DrawPistol`, `HolsterPistol`,
-`OneGunAim` and `OneGunShot`. Setting it to 2 brings back the two-gun draw
-(with its spin), aim and double shot. Saved in the library for later:
-`gunslingerWalk` (a hand on each holster), `animeRun` (arms trailing behind),
-`cowboyWalk`, and the first single-pistol aim and fire.
+is 1 for now: the right pistol only, with `DrawPistol`, `HolsterPistol`, the
+duelist aim and shot (`DuelAim`, `DuelShot` and their standing versions) and
+the pistol slides. Setting it to 2 brings back the two-gun draw (with its
+spin), aim and double shot. Saved in the library for later: `gunslingerWalk`
+(a hand on each holster), `animeRun` (arms trailing behind), `cowboyWalk`,
+the first pistol idle (`pistolIdle`, a hand on the holster), the square-on
+one-pistol aim and shot (`oneGunAim`, `oneGunShot`), and the first
+single-pistol aim and fire.
+
+The run is `PowerRun`: the sprint's planted legs with both fists pumping.
+The sprint with the arms swept back (`AnimeSprint`) is kept for characters
+with a high enough speed level: `Animate` plays it instead once the number
+attribute `SpeedLevel` on the character reaches `Config.SpeedLevel.animeRun`
+(10, a placeholder). Nothing sets that attribute yet; whatever grants speed
+levels should set it on the server.
 
 Walk and run: characters walk (6 studs a second) and run only while Sprint is
 held (18 studs a second): Left Shift (Roblox's shift lock is turned off so it
@@ -98,20 +108,36 @@ direction still held keeps the walk or run speed instead of stopping, and
 its clip lets go at 0.45 seconds and fades into the stride already cycling
 underneath, so it never stands up in between.
 
-Pistol out: while the character is armed, `Animate` plays `PistolIdle`
-instead of the idle (gun side a little ahead, pistol held low in front, left
-hand resting on the holstered pistol) and `GunslingerRun` instead of the
-sprint (the same planted legs at 18 studs a second with more twist and
-bounce, the pistol held up in front on a right-angle arm, the left arm
-pumping). They are the `idleArmed` and `runArmed` slots in `Config.Set`, and
-are left out with two pistols. The walk is the same either way. With the gun
-up (aiming, or just after a shot) the plain idle goes underneath instead of
-`PistolIdle`: the aim and shot clips carry the chest and gun arm on top of
-the hips and are built for hips that face forward, and `PistolIdle` turns
-them 12 degrees, which pointed the muzzle off the crosshair and swung it
-whenever the legs started or stopped. While a direction is held the walk
-also keeps a trace of weight (`Config.Locomotion.strideTrace`) so it stays
-in step when the speed passes through zero on a change of direction.
+Pistol out: while the character is armed, `Animate` plays `GunslingerIdle`
+instead of the idle and `GunslingerRun` instead of the run (the same planted
+legs at 18 studs a second with more twist and bounce, the pistol held up in
+front on a right-angle arm, the left arm pumping). They are the `idleArmed`
+and `runArmed` slots in `Config.Set`, and are left out with two pistols. The
+walk is the same either way. `GunslingerIdle` is a ten-second pose loop:
+weight on one leg, both arms hanging, the pistol pointing at the ground and
+the eyes off to the side; then the pistol whirls once around the hand as the
+forearm snaps up and it stands upright beside the head, weight on the other
+leg, eyes ahead; then it is flipped back down. With the gun up (aiming, or
+just after a shot) the plain idle goes underneath instead: the moving aim
+and shot sit on top of the hips and need them level and facing forward.
+While a direction is held the walk also keeps a trace of weight
+(`Config.Locomotion.strideTrace`) so it stays in step when the speed passes
+through zero on a change of direction.
+
+The aim is a duelist's: side on to the target, the gun shoulder leading,
+the pistol arm straight out along the line of the shoulders, the head turned
+to look down it. It comes as two clips and so does the shot. Standing with
+the aim held, `DuelAimStand` turns the whole body (hips 34 degrees, chest 68,
+right foot ahead, left foot back and turned out, left arm hanging behind).
+On the move the walk owns the hips, so `DuelAim` is the upper body alone
+with the turn in the waist (44 degrees). A shot from the hip uses the moving
+pair even standing still, so the muzzle is on the crosshair from its first
+frame. `Animate` keeps two eased numbers in attributes, `Raise` (how far the
+gun arm is up) and `Stance` (how far into the standing aim), and sets all
+four clips' weights from them each step, so the hips and the chest built on
+them always match. Each clip is built for its own hips, so the muzzle points
+exactly ahead in both; turning the hips under a clip built for the other
+would swing it off the crosshair.
 
 The guns can't come up while running: no aiming and no firing. Now and then
 while walking with the guns down, the right pistol spins (every 5 to 11
@@ -141,6 +167,20 @@ leg straight out in front, the right knee up, the left hand down on the
 ground, and the gun arm level and pointing ahead. Every 1.5 seconds, ground
 only. The
 guns work during a slide, which they don't while sprinting or rolling.
+With the pistol out the slide has five poses (`Animate`, slideSlot). Gun
+down, the character faces the way it slides: `SlidePistol`, the same slide
+with the gun arm folded up and the pistol pointing at the sky. Gun up, it
+keeps facing the crosshair while the slide carries it on, so the slide may
+be going ahead (`SlideAimForward`, on one knee with the other foot out in
+front), to its left or right (`SlideAimLeft`, `SlideAimRight`: the leg on
+that side stretched out along the ground, the other folded under, the body
+tipped back from the way it is going) or backward (`SlideAimBack`, one leg
+stretched out in front with the heel dug in). The direction is kept in the
+`SlideFace` attribute and only changes when another fits clearly better. In
+those four the hips only sink, shift and tip sideways, because the aim and
+shot play on top and a hip turned or leaned any other way would take the
+muzzle off the crosshair. Bare hands only ever slide the way they face, so
+there are no bare-handed side slides.
 Pressed any other time it toggles a crouch (3 studs a second, eased down to,
 with its own idle and planted-feet walk). Holding the input to the end of a
 slide leaves the character crouched. Sprinting (with the input released),
@@ -291,8 +331,8 @@ off from the client, outside the simulation, while `AimLock`, `RollLock` or
 `SlideLock` is set, and sets `UserGameSettings.RotationType` to
 `CameraRelative` while `AimLock` is set. Stepping backward while aiming
 plays the walk or run in reverse (from the move input, with a gap between
-starting and stopping so it can't flip). There are no sideways clips yet, so
-side steps play the forward cycle. The guns stay level when the camera looks
+starting and stopping so it can't flip). There are no sideways walk clips
+yet, so side steps play the forward cycle. The guns stay level when the camera looks
 up or down; that needs aim clips pointing up and down, blended by pitch in
 `Animate`. Real shots should raycast from the camera through the screen
 centre to find the aim point, then from the muzzle to that point. Numbers are

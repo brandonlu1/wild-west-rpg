@@ -28,6 +28,10 @@
 	  SlideStart  time() the current or last slide began
 	  SlideDir    flat unit direction of that slide
 	  SlideSpeed  studs a second that slide started at
+	  SlideFace   which way the slide is going from the body's point of view:
+	              1 ahead, 2 left, 3 right, 4 backward. Set to 1 here as a
+	              slide starts (the body is turned to face it); Animate
+	              keeps it up to date as the camera turns the body.
 	  SlideLock   true while this module holds Humanoid.AutoRotate off
 
 	Returns the velocity the shared push should hold this frame, or nil.
@@ -98,6 +102,7 @@ function Crouch.step(
 			character:SetAttribute("SlideStart", now)
 			character:SetAttribute("SlideDir", heading)
 			character:SetAttribute("SlideSpeed", math.min(speed * Config.Slide.boost, Config.Slide.speed))
+			character:SetAttribute("SlideFace", 1)
 			local position = rig.root.CFrame.Position
 			rig.root.CFrame = CFrame.lookAt(position, position + heading)
 			humanoid.AutoRotate = false

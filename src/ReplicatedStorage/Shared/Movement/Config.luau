@@ -60,6 +60,19 @@ Config.Library = {
 	-- flat on the thigh at hand height 82547014836940.)
 	pistolIdle = { id = 129142729141834 }, -- gun side a little ahead, pistol low in front, left hand on the holstered pistol
 	gunslingerRun = { id = 109616438877348, speed = 18 }, -- the sprint's legs, more twist and bounce, pistol up in front on a right-angle arm, left arm pumping
+	-- The second pistol look (2026-11-30, user: a cooler idle, an aim that
+	-- turns the body, slides for every direction, a new run).
+	gunslingerIdle = { id = 129929185941395 }, -- both arms hanging and the pistol pointing down; every few seconds it is flipped up to stand beside the head, then back
+	duelAim = { id = 77777519793943 }, -- on the move: chest turned 44 degrees so the gun shoulder leads, arm straight out, head turned to look down it (upper body)
+	duelAimStand = { id = 84499041702305 }, -- standing: side on (hips 34, chest 68 degrees), right foot ahead, left arm hanging behind (whole body)
+	duelShot = { id = 126494131674540 }, -- the shot from duelAim: punch out, recoil, hold, settle
+	duelShotStand = { id = 91732322635622 }, -- the same shot built for duelAimStand's turned hips
+	powerRun = { id = 75448985160078, speed = 18 }, -- the sprint's planted legs, more upright, both fists pumping
+	slidePistol = { id = 115608277231023 }, -- the slide on the side of the body with the gun arm folded up, pistol pointing at the sky
+	slideAim = { id = 98621934160194 }, -- gun up, sliding the way it faces: on one knee, the other foot out in front
+	slideAimLeft = { id = 126376457322379 }, -- gun up, sliding to its left: left leg stretched out along the ground, right folded under, tipped back
+	slideAimRight = { id = 131222257337444 }, -- the same to its right
+	slideAimBack = { id = 89438010508376 }, -- gun up, sliding backward: right leg stretched out in front with the heel dug in
 	-- Played on a target when it is hit (the client's EffectsHud), not on the player.
 	hitFlinch = { id = 110524469431426 }, -- chest snapped back, head whipped, knees giving, then settling
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
@@ -86,22 +99,43 @@ Config.Library = {
 Config.Set = {
 	idle = "animeIdle",
 	walk = "animeWalk",
-	run = "animeSprint",
+	run = "powerRun",
+	-- The arms-swept-back sprint, played instead of the run by characters
+	-- whose speed level is high enough (Config.SpeedLevel).
+	runFast = "animeSprint",
 	-- Played instead of the idle and the run while the pistol is out. Left
 	-- out with two pistols: they are built around one gun hand.
-	idleArmed = if PISTOLS == 1 then "pistolIdle" else nil,
+	-- (The first pistol idle, "pistolIdle": pistol low in front, left hand on
+	-- the holstered pistol.)
+	idleArmed = if PISTOLS == 1 then "gunslingerIdle" else nil,
 	runArmed = if PISTOLS == 1 then "gunslingerRun" else nil,
 	jump = "animeJump",
 	fall = "animeFall",
 	land = "animeLand",
-	aim = if PISTOLS == 2 then "twoGunAim" else "oneGunAim",
-	fire = if PISTOLS == 2 then "doubleShot" else "oneGunShot",
+	-- One pistol: the duelist aim, side on to the target. It comes in pairs,
+	-- one built for hips that face ahead (on the move, where the walk owns
+	-- the hips) and one for the turned hips of the standing stance; Animate
+	-- cross-fades the pair by how much the legs are striding. (The first
+	-- one-pistol aim and shot, facing square on: "oneGunAim", "oneGunShot".)
+	aim = if PISTOLS == 2 then "twoGunAim" else "duelAim",
+	aimStand = if PISTOLS == 2 then nil else "duelAimStand",
+	fire = if PISTOLS == 2 then "doubleShot" else "duelShot",
+	fireStand = if PISTOLS == 2 then nil else "duelShotStand",
 	spin = "gunSpin",
 	draw = if PISTOLS == 2 then "drawGuns" else "drawPistol",
 	holster = if PISTOLS == 2 then "holsterGuns" else "holsterPistol",
 	crouchIdle = "crouchIdle",
 	crouchWalk = "crouchWalk",
 	slide = "slide",
+	-- Slides with the pistol out (one pistol only). Gun down, the character
+	-- faces the way it slides: the bare-handed slide with the gun arm folded
+	-- up. Gun up, it keeps facing the crosshair, so the slide may be carrying
+	-- it ahead, to either side or backward, each with its own pose.
+	slidePistol = if PISTOLS == 1 then "slidePistol" else nil,
+	slideAim = if PISTOLS == 1 then "slideAim" else nil,
+	slideAimLeft = if PISTOLS == 1 then "slideAimLeft" else nil,
+	slideAimRight = if PISTOLS == 1 then "slideAimRight" else nil,
+	slideAimBack = if PISTOLS == 1 then "slideAimBack" else nil,
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
@@ -112,6 +146,16 @@ Config.Set = {
 Config.Speed = {
 	walk = Config.Library[Config.Set.walk].speed,
 	run = Config.Library[Config.Set.run].speed,
+}
+
+-- Speed level (user, 2026-11-30: "save the arms back anime run for when the
+-- player is a high enough speed level"). Nothing raises a speed level yet:
+-- whatever does (a stat, training, gear) sets the number attribute
+-- "SpeedLevel" on the character, on the server. From `animeRun` up the
+-- character sprints with the arms swept back (Config.Set.runFast); below it,
+-- or with no attribute, it runs with pumping fists. 10 is a placeholder.
+Config.SpeedLevel = {
+	animeRun = 10,
 }
 
 -- Momentum: speed is gained and lost over a moment, not the instant a key
@@ -193,7 +237,7 @@ Config.Gun = if PISTOLS == 2
 	}
 	else {
 		shotInterval = 0.45,
-		fireSeconds = 0.36, -- the OneGunShot clip
+		fireSeconds = 0.36, -- the DuelShot clips (OneGunShot is the same length)
 		firstShotAt = 0.05,
 		secondShotAt = nil :: number?,
 		holdAfterShot = 0.9,
@@ -356,6 +400,9 @@ Config.Fade = {
 	slide = 0.08, -- dropping into the slide
 	equip = 0.07, -- the hands reach the holstered grips in this time (under Config.Equip.drawSwapAt)
 	fire = 0.02, -- the shot starts on the aim pose, so it barely needs a fade
+	-- Seconds to settle all the way into the standing duelist aim, or all the
+	-- way out of it onto the moving one (Animate's "Stance" attribute).
+	stance = 0.15,
 }
 
 -- How long a clip takes to fade out once it is no longer wanted, by slot.
@@ -364,6 +411,11 @@ Config.FadeOut = {
 	default = 0.15,
 	roll = 0.22, -- long enough to rise out of the tuck into the run
 	slide = 0.2,
+	slidePistol = 0.2,
+	slideAim = 0.2,
+	slideAimLeft = 0.2,
+	slideAimRight = 0.2,
+	slideAimBack = 0.2,
 	draw = 0.2, -- the levelled pistol lowers to the side
 	holster = 0.2,
 }
@@ -390,6 +442,7 @@ Config.Clips = {
 	run = fromSet("run"),
 	idleArmed = fromSet("idleArmed"), -- [idle]
 	runArmed = fromSet("runArmed"), -- [run] must be built for the same ground speed as the run
+	runFast = fromSet("runFast"), -- [run] the same
 	jump = fromSet("jump") or clip(507765000), -- [Roblox default]
 	fall = fromSet("fall") or clip(507767968), -- [Roblox default]
 	land = fromSet("land"), -- [none] (Roblox's default jumping has no land clip)
@@ -404,12 +457,19 @@ Config.Clips = {
 	roll = clip(100956335210794), -- WildWest Shoulder Roll (the straight roll was 115394746536076)
 	aim = fromSet("aim"), -- upper body only, so it plays over the walk
 	fire = fromSet("fire"),
+	aimStand = fromSet("aimStand"), -- [none: the aim alone] whole body, for standing still
+	fireStand = fromSet("fireStand"), -- [none: the fire alone]
 	gunSpin = fromSet("spin"), -- [none]
 	draw = fromSet("draw"), -- [none]
 	holster = fromSet("holster"), -- [none]
 	crouchIdle = fromSet("crouchIdle"),
 	crouchWalk = fromSet("crouchWalk"),
 	slide = fromSet("slide"),
+	slidePistol = fromSet("slidePistol"), -- [slide]
+	slideAim = fromSet("slideAim"), -- [slide]
+	slideAimLeft = fromSet("slideAimLeft"), -- [slide]
+	slideAimRight = fromSet("slideAimRight"), -- [slide]
+	slideAimBack = fromSet("slideAimBack"), -- [slide]
 }
 
 -- Dash, roll and land on Action; the gun on top, so a shot plays over a run.

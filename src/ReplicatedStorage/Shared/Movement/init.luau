@@ -274,7 +274,7 @@ function Movement.start()
 				and not Gun.isRaised(character, now)
 			Gun.flourish(rig, now, strolling)
 
-			Animate.step(rig, now)
+			Animate.step(rig, now, deltaTime)
 		end
 	end)
 end

@@ -1239,8 +1239,11 @@ def arm_to(side, pelvis, chest, wrist, guess, hand=ZERO):
     return mirror(arm) if side == "Left" else arm
 
 
-def slide():
-    """The slide, on the side of the body (user, 2026-11-30: "like the player
+def slide(gun=None):
+    """`gun`: the right arm's shape and where its pistol points, as
+    (gun_arm shape, muzzle). Left out, the arm is level and pointing ahead.
+
+    The slide, on the side of the body (user, 2026-11-30: "like the player
     is sliding on the side of their body instead of their butt"): rolled onto
     the left hip and the outside of the left thigh, leaning back, the left
     leg straight out in front along the ground, the right leg on top with its
@@ -1276,7 +1279,8 @@ def slide():
         prop = arm_to("Left", pelvis, chest, (-2.0, RIG_GROUND + 0.5, 0.55), guesses["prop"], P(rx=-20))
         # The gun arm out ahead, level with the ground however the chest is
         # rolled, so a pistol in it points where the slide is going.
-        ahead = gun_arm("Right", whole_chest(pelvis, chest), (72.0, 6.0, 20.0), AHEAD)
+        shape, muzzle = gun or ((72.0, 6.0, 20.0), AHEAD)
+        ahead = gun_arm("Right", whole_chest(pelvis, chest), shape, muzzle)
         return merge(
             {"LowerTorso": pelvis, "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
              "Head": P(rx=-8, ry=4, rz=-30)},
@@ -1869,6 +1873,335 @@ def hit_flinch():
     ]
 
 
+# --- the second pistol look (2026-11-30) ------------------------------------------
+# User: the pistol idle should be "more cool" than a hand on the gun and a
+# hand on the belt: "hands normal", and every so often the gun goes from
+# hanging down to "flipping it up and having it pointed up", "like a cool
+# anime guy posing"; aiming should "TURN their body so they are turning their
+# head to the side"; slides for the side directions and ones for holding the
+# pistol ("maybe they have their arm bent?"); "a different run animation",
+# with the arms-back anime run saved for a high enough speed level.
+
+
+def leg_at(side, pelvis, ankle, thigh_turn, guess, sole):
+    """One leg with its ankle at `ankle` (root space) for LowerTorso pose
+    `pelvis`, the thigh turned `thigh_turn` degrees from the hips, and the
+    foot held at `sole` = (pitch, yaw, roll) in root space whatever the shin
+    does (+ pitch is toes up, + yaw turns the toes left, - roll puts the
+    right edge down). The left leg is solved as a right leg in a mirror, so
+    give its `thigh_turn` the right-leg way (- is toes out); `ankle` and
+    `sole` are given as they really are. `guess` is where the solver starts:
+    one leg's angles, or a dict holding both legs' last answers, which is
+    then kept up to date."""
+    if side == "Left":
+        pelvis = (pelvis[0], -pelvis[1], -pelvis[2], -pelvis[3], pelvis[4], pelvis[5])
+        ankle = (-ankle[0], ankle[1], ankle[2])
+        sole = (sole[0], -sole[1], -sole[2])
+    memory = guess if isinstance(guess, dict) else None  # {"right": .., "left": ..}: each leg's last answer
+    q, Rshin = leg_ik(pelvis, ankle, thigh_turn, memory[side.lower()] if memory else guess)
+    if memory:
+        memory[side.lower()] = q
+    foot = _euler(_mul(_transpose(Rshin), matrix(*sole)))
+    leg = {
+        "RightUpperLeg": P(rx=q[0], ry=thigh_turn, rz=q[1]),
+        "RightLowerLeg": P(rx=q[2]),
+        "RightFoot": P(rx=foot[0], ry=foot[1], rz=foot[2]),
+    }
+    return mirror(leg) if side == "Left" else leg
+
+
+def sole_height(pitch=0.0, roll=0.0):
+    """How high the ankle sits with the lowest edge of a tilted sole on the
+    ground (the sole is a stud long and a stud wide)."""
+    p, r = math.radians(abs(pitch)), math.radians(abs(roll))
+    return RIG_GROUND + RIG_ANKLE_HEIGHT * math.cos(p) * math.cos(r) + RIG_FOOT_HALF * (math.sin(p) + math.sin(r))
+
+
+def loose_arm(back=4.0, out=7.0, bend=14.0):
+    """A right arm hanging naturally: a little behind the body, elbow soft."""
+    return {"RightUpperArm": P(rx=-back, rz=out), "RightLowerArm": P(rx=bend), "RightHand": P(rx=-4)}
+
+
+# The pistol as a turn about the hand, in degrees from level and pointing
+# ahead (+ lifts the muzzle). Hanging at the side it points down and a touch
+# forward with the sights forward; held up it points at the sky, tipped a
+# little forward, with the sights toward the face. Going from one to the
+# other by way of level is how a wrist really turns.
+GUN_HANGING = -80.0
+GUN_SKYWARD = 76.0
+ARM_HANGING = (5.0, 7.0, 14.0, 0.0)  # (raise, out, bend, twist)
+ARM_SKYWARD = (26.0, 16.0, 118.0, 8.0)  # upper arm by the ribs, forearm folded up, pistol beside the jaw
+FLIP_SECONDS = 0.42
+FLIP_STEPS = 8
+
+
+def idle_gunslinger():
+    """Standing with the pistol out, posing. Two held looks and a flip
+    between them, about ten seconds round:
+
+      gun down  weight on the left leg, the right foot out ahead, shoulders
+                tipped against the hips, chin down and the eyes off to the
+                left, both arms hanging, the pistol pointing at the ground
+      the flip  the pistol whirls once around the hand as the forearm
+                snaps up (and once the other way going back down)
+      gun up    weight across onto the right leg, squarer, the pistol
+                upright beside the jaw, eyes ahead over the gun shoulder
+
+    The hips never turn (only shift and tip), so the stride fades in over
+    this without the body swinging round."""
+    guesses = {"right": (10.0, 4.0, -15.0), "left": (6.0, 4.0, -15.0)}
+    down = dict(pelvis=(0.0, 0.0, -3.0, -0.09, -0.1, 0.0), chest=(-1.0, 5.0, 5.0), head=(-7.0, 20.0, 3.0),
+                arm=ARM_HANGING, off=(6.0, 8.0, 12.0))
+    up = dict(pelvis=(0.0, 0.0, 2.5, 0.07, -0.1, 0.0), chest=(-3.0, 8.0, -3.0), head=(-5.0, -16.0, -3.0),
+              arm=ARM_SKYWARD, off=(-2.0, 6.0, 20.0))
+
+    def pose(w, breath, gun):
+        """w: 0 is the gun-down look, 1 the gun-up one. gun: the pistol's turn."""
+        pelvis = _between(down["pelvis"], up["pelvis"], w)
+        pelvis = pelvis[:4] + (pelvis[4] - 0.008 * breath,) + pelvis[5:]
+        chest = _between(down["chest"], up["chest"], w)
+        chest = (chest[0] - breath, chest[1], chest[2])
+        head = _between(down["head"], up["head"], w)
+        arm = _between(down["arm"], up["arm"], w)
+        arm = (arm[0] + 0.6 * breath, arm[1], arm[2] - breath * (1 - w), arm[3])
+        off = _between(down["off"], up["off"], w)
+        return merge(
+            {"LowerTorso": pelvis, "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+             "Head": P(rx=head[0] + 0.5 * breath, ry=head[1], rz=head[2])},
+            leg_at("Right", pelvis, (0.63, sole_height(), -0.3), -14.0, guesses, (0.0, -16.0, 0.0)),
+            leg_at("Left", pelvis, (-0.52, sole_height(), 0.14), -8.0, guesses, (0.0, 10.0, 0.0)),
+            gun_arm("Right", whole_chest(pelvis, chest), arm, AHEAD, spin=gun),
+            mirror(loose_arm(off[0], off[1], off[2] + breath)),
+        )
+
+    def flip(start, rising):
+        keys = []
+        a, b = (GUN_HANGING, GUN_SKYWARD + 360.0) if rising else (GUN_SKYWARD, GUN_HANGING - 360.0)
+        for i in range(1, FLIP_STEPS + 1):
+            u = i / FLIP_STEPS
+            w = smooth(0.0, 1.0, u) if rising else 1 - smooth(0.0, 1.0, u)
+            keys.append((start + FLIP_SECONDS * u, pose(w, 0.0, a + (b - a) * u), LINEAR, IN))
+        return keys
+
+    keys = [
+        (0.0, pose(0, 0.0, GUN_HANGING), CUBIC, INOUT),
+        (1.6, pose(0, 1.5, GUN_HANGING), CUBIC, INOUT),
+        (3.2, pose(0, 0.0, GUN_HANGING), LINEAR, IN),
+    ]
+    keys += flip(3.2, True)
+    keys[-1] = keys[-1][:2] + (CUBIC, INOUT)
+    keys += [
+        (5.4, pose(1, 1.5, GUN_SKYWARD), CUBIC, INOUT),
+        (7.2, pose(1, 0.0, GUN_SKYWARD), LINEAR, IN),
+    ]
+    keys += flip(7.2, False)
+    keys[-1] = keys[-1][:2] + (CUBIC, INOUT)
+    keys += [
+        (8.8, pose(0, 1.5, GUN_HANGING), CUBIC, INOUT),
+        (10.0, pose(0, 0.0, GUN_HANGING), CUBIC, INOUT),
+    ]
+    return keys
+
+
+# The duelist aim: side on to the target, the gun shoulder leading, the pistol
+# arm straight out along the line of the shoulders, the head turned to look
+# down it. Standing, the hips turn DUEL_HIPS and the chest the rest of
+# DUEL_TURN; on the move the hips belong to the walk and face ahead, so the
+# turn is all in the waist and smaller. Animate cross-fades the standing and
+# moving clips by how much the legs are striding. Each pair is built for its
+# own hips, so the muzzle is exactly ahead in both.
+DUEL_HIPS = 34.0
+DUEL_TURN = 68.0  # hips and chest together, standing
+DUEL_TURN_MOVING = 44.0
+DUEL_LEAN = -5.0  # toward the target
+DUEL_HELD = (89.0, -3.0, 5.0)
+
+
+def duel_upper(hips, turn, lean, arm, muzzle=AHEAD, look=5.0):
+    """The chest, head and gun arm for a pelvis turned `hips` degrees: the
+    chest ends up turned `turn` and leaned `lean` in root space, the head
+    looking `look` degrees left of dead ahead, the arm in `arm`'s shape."""
+    total = (lean, turn, 0.0)
+    chest = _euler(_mul(_transpose(matrix(0.0, hips, 0.0)), matrix(*total)))
+    head = _euler(_mul(_transpose(matrix(*total)), matrix(-4.0, look, -3.0)))
+    return merge(
+        {"UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]), "Head": P(rx=head[0], ry=head[1], rz=head[2])},
+        gun_arm("Right", total, arm, muzzle),
+    )
+
+
+def duel_legs(breath=0.0, guesses=None):
+    """The standing duelist's hips, legs and off arm: the right foot ahead
+    pointing at the target, the left behind and turned out, knees soft, the
+    left arm hanging a little behind."""
+    guesses = guesses or {"right": (20.0, 0.0, -20.0), "left": (-10.0, 6.0, -20.0)}
+    pelvis = (0.0, DUEL_HIPS, 0.0, 0.0, -0.13 - 0.006 * breath, -0.05)
+    return merge(
+        {"LowerTorso": pelvis},
+        leg_at("Right", pelvis, (0.36, sole_height(), -0.78), -28.0, guesses, (0.0, 6.0, 0.0)),
+        leg_at("Left", pelvis, (-0.5, sole_height(), 0.6), -20.0, guesses, (0.0, 58.0, 0.0)),
+        mirror(loose_arm(16.0, 9.0, 26.0)),
+    )
+
+
+def duel_aim(standing):
+    hips, turn = (DUEL_HIPS, DUEL_TURN) if standing else (0.0, DUEL_TURN_MOVING)
+    guesses = {"right": (20.0, 0.0, -20.0), "left": (-10.0, 6.0, -20.0)}
+
+    def pose(breath):
+        upper = duel_upper(hips, turn, DUEL_LEAN + breath, DUEL_HELD)
+        return merge(upper, duel_legs(breath, guesses)) if standing else upper
+    return [
+        (0.0, pose(0.0), CUBIC, INOUT),
+        (1.2, pose(1.2), CUBIC, INOUT),
+        (2.4, pose(0.0), CUBIC, INOUT),
+    ]
+
+
+DUEL_SHOT_AT = 0.05  # Config.Gun.firstShotAt (one pistol) must match
+DUEL_SHOT_SECONDS = 0.36
+
+
+def duel_shot(standing):
+    """One shot from the duelist aim, snap and hold: the shoulders whip a
+    little further round and the pistol punches out, the recoil throws the
+    arm up and rocks the chest back and it holds there, then it settles onto
+    the aim. The muzzle is exactly ahead as it fires. Upper body only."""
+    hips, turn = (DUEL_HIPS, DUEL_TURN) if standing else (0.0, DUEL_TURN_MOVING)
+    at = DUEL_SHOT_AT
+    held = duel_upper(hips, turn, DUEL_LEAN, DUEL_HELD)
+    kick = duel_upper(hips, turn - 5.0, DUEL_LEAN + 6.0, THROWN, CLIMBING, look=3.0)
+    return [
+        (0.0, held, LINEAR, IN),
+        (at - 0.01, duel_upper(hips, turn + 8.0, DUEL_LEAN - 3.0, PUNCHED), LINEAR, IN),  # the punch, in a few frames
+        (at + 0.03, kick, CUBIC, OUT_),  # the recoil
+        (at + 0.12, kick, CUBIC, INOUT),  # held
+        (DUEL_SHOT_SECONDS, held, CUBIC, OUT_),
+    ]
+
+
+POWER_RUN_SPEED = RUN_ANIME_SPEED  # same legs and ground speed as the sprint
+
+
+def run_power():
+    """The everyday run: the sprint's planted legs with the body a little
+    more upright, the shoulders twisting against the hips and both arms
+    pumping hard, elbows at right angles, each fist driving forward as its
+    own leg goes back. (The arms-swept-back sprint is kept for characters
+    with a high enough speed level.)"""
+    down = 0.25
+    mid = down / 2
+
+    def pelvis(p):
+        drive = 2 * math.pi * (p - mid)
+        return (
+            -9.0,
+            9 * math.cos(2 * math.pi * p),  # the stepping side leads
+            3.5 * math.sin(drive),
+            0.05 * math.sin(drive),
+            -0.2 - 0.09 * math.cos(2 * drive),  # a dip onto each foot, rising in the air
+            0.0,
+        )
+
+    def sole_pitch(p):  # + is toes up
+        if p < down:
+            return -4 - 41 * smooth(0.1, down, p)
+        return -45 + 41 * smooth(down, 0.9, p)
+
+    def pump(p):
+        c = math.cos(2 * math.pi * p)  # 1 as the right foot lands: the right arm is back
+        return {
+            "RightUpperArm": P(rx=-14 - 50 * c, rz=9 + 3 * c),
+            "RightLowerArm": P(rx=94 - 18 * c),
+            "RightHand": P(rx=-6),
+        }
+
+    return planted_gait(
+        count=24, length=0.42, speed=POWER_RUN_SPEED, stance_share=down, front_share=0.39,
+        width=RIG_HIP[0] - 0.06, turnout=0.0, toe_yaw=0.0,
+        pelvis=pelvis,
+        chest=lambda p: (-17.0, -15 * math.cos(2 * math.pi * p), -4 * math.sin(2 * math.pi * (p - mid))),
+        head=lambda p: P(rx=22, ry=7 * math.cos(2 * math.pi * p)),
+        sole_pitch=sole_pitch,
+        lift=lambda u: 0.55 * math.sin(math.pi * u ** 0.6) ** 1.5,
+        ease=0.35,
+        arm=pump,
+        guess=(45.0, 0.0, -60.0), start=mid,
+    )
+
+
+# Slides with the pistol out. With the gun down the character faces the way
+# it slides, so that is the bare-handed slide with the gun arm folded up.
+# With the gun up the character keeps facing the crosshair while the slide
+# carries it wherever it was going: ahead, to either side, or backward. In
+# those four the hips stay level and face ahead (they only sink, shift and
+# tip sideways), because the aim and shot clips sit on top of them and are
+# built for hips like that; tipped any other way the muzzle would leave the
+# crosshair. Each carries the moving duelist aim itself, so it looks the same
+# in the moment after the gun comes down.
+SLIDE_ARM_FOLDED = ((34.0, 14.0, 122.0), UP_AHEAD)
+
+
+def slide_aiming(pelvis, right, left, off):
+    """A held slide pose with a small shudder. `right` and `left` are
+    (ankle, thigh turn, guess, sole) for leg_at; `off` is the left arm as
+    (back, out, bend)."""
+    def pose(shudder):
+        hips = pelvis[:4] + (pelvis[4] + 0.02 * shudder,) + pelvis[5:]
+        return merge(
+            {"LowerTorso": hips},
+            leg_at("Right", hips, *right), leg_at("Left", hips, *left),
+            duel_upper(0.0, DUEL_TURN_MOVING, DUEL_LEAN, DUEL_HELD),
+            mirror(loose_arm(*off)),
+        )
+    return [
+        (0.0, pose(0.0), LINEAR, IN),
+        (0.1, pose(1.0), LINEAR, IN),
+        (0.2, pose(0.0), LINEAR, IN),
+    ]
+
+
+def slide_aim_forward():
+    """On one knee: the left knee and shin down and trailing, the right foot
+    planted out in front, the body upright over them."""
+    return slide_aiming(
+        (0.0, 0.0, 0.0, 0.0, -0.9, 0.0),
+        ((0.52, sole_height(8.0), -1.0), -6.0, (80.0, 0.0, -80.0), (8.0, 0.0, 0.0)),
+        ((-0.5, RIG_GROUND + 0.5, 1.4), 0.0, (-20.0, 0.0, -90.0), (-80.0, 0.0, 0.0)),
+        (30.0, 26.0, 30.0),
+    )
+
+
+def slide_aim_side(to_left):
+    """A side skid: the leg on the side it is travelling to stretched out
+    along the ground on the inside edge of its foot, the other folded under
+    the hips in a deep squat on the ball of its foot, the body tipped back
+    from the way it is going."""
+    lead = ((1.8, sole_height(roll=24.0), -0.15), -4.0, (10.0, 60.0, -15.0), (0.0, 0.0, 24.0))
+    # A thigh folded this far forward spins about its own length when it is
+    # "turned", which swings the shin: + is what carries the knee outward here.
+    # (The ankle sits 0.1 higher than the sole needs: folded this far, the
+    # back corner of the shin would otherwise dip into the ground.)
+    fold = ((-0.85, sole_height(-28.0) + 0.1, 0.1), 30.0, (65.0, 20.0, -140.0), (-28.0, 20.0, 0.0))
+    if to_left:
+        # mirror: what was worked out for a right lead leg becomes the left one
+        lead_l = ((-lead[0][0], lead[0][1], lead[0][2]), lead[1], lead[2], (lead[3][0], -lead[3][1], -lead[3][2]))
+        fold_r = ((-fold[0][0], fold[0][1], fold[0][2]), fold[1], fold[2], (fold[3][0], -fold[3][1], -fold[3][2]))
+        return slide_aiming((0.0, 0.0, -12.0, 0.12, -1.02, 0.0), fold_r, lead_l, (-10.0, 52.0, 24.0))
+    return slide_aiming((0.0, 0.0, 12.0, -0.12, -1.02, 0.0), lead, fold, (14.0, 30.0, 34.0))
+
+
+def slide_aim_back():
+    """Skidding backward: the right leg stretched out in front with the heel
+    dug in, the left folded under the hips on the ball of its foot."""
+    return slide_aiming(
+        (0.0, 0.0, 0.0, 0.0, -1.0, 0.1),
+        ((0.5, sole_height(16.0), -1.5), -4.0, (60.0, 0.0, -20.0), (16.0, 0.0, 0.0)),
+        ((-0.74, sole_height(-30.0) + 0.1, 0.3), 30.0, (65.0, 20.0, -140.0), (-30.0, 22.0, 0.0)),
+        (24.0, 30.0, 40.0),
+    )
+
+
 def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
     pose = pose or grip_pose()
@@ -1901,6 +2234,17 @@ CLIPS = [
     ("GunslingerRun", run_pistol(), True, MOVEMENT, None),
     ("PistolIdle", idle_pistol(), True, IDLE, None),
     ("HitFlinch", hit_flinch(), False, ACTION, None),
+    ("GunslingerIdle", idle_gunslinger(), True, IDLE, None),
+    ("DuelAim", duel_aim(False), True, ACTION2, ONE_GUN_JOINTS),
+    ("DuelAimStand", duel_aim(True), True, ACTION2, None),
+    ("DuelShot", duel_shot(False), False, ACTION3, ONE_GUN_JOINTS),
+    ("DuelShotStand", duel_shot(True), False, ACTION3, ONE_GUN_JOINTS),
+    ("PowerRun", run_power(), True, MOVEMENT, None),
+    ("SlidePistol", slide(SLIDE_ARM_FOLDED), True, ACTION, None),
+    ("SlideAimForward", slide_aim_forward(), True, ACTION, None),
+    ("SlideAimLeft", slide_aim_side(True), True, ACTION, None),
+    ("SlideAimRight", slide_aim_side(False), True, ACTION, None),
+    ("SlideAimBack", slide_aim_back(), True, ACTION, None),
     ("OneGunAim", one_gun_aim(), True, ACTION2, ONE_GUN_JOINTS),
     ("OneGunShot", one_gun_shot(), False, ACTION3, ONE_GUN_JOINTS),
     ("WalkCowboy", walk_cowboy(), True, MOVEMENT, None),
