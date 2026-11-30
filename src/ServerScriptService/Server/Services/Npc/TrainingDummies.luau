@@ -1,6 +1,6 @@
 --[[
 	TrainingDummies (server)
-	Two targets standing in front of the spawn, for testing shots and hit
+	Three targets standing in front of the spawn, for testing shots and hit
 	feedback (user, 2026-11-30). Not part of the architecture diagram: a
 	development aid until real NPCs (NpcDirector, NpcRenderer) exist.
 
@@ -9,6 +9,8 @@
 	                  be tested for as long as you like
 	  Straw Bandit    500 health: enough shots empty its bar. Knocked out, it
 	                  vanishes for a few seconds and comes back at full health
+	  Bounty Target   300 health and the rank "elite", so knocking it out shows
+	                  the impact frame, which ordinary enemies never get
 
 	Each is a plain R15 rig built here (so nothing lives in Workspace in the
 	place file), registered with Entities for health and hitboxes, playing the
@@ -33,7 +35,11 @@ TrainingDummies.Needs = { "Entities" }
 local SPOTS = {
 	{ type = "TrainingDummy", right = -6, ahead = 26, color = Color3.fromRGB(112, 84, 150), knockback = 12 },
 	{ type = "StrawBandit", right = 6, ahead = 26, color = Color3.fromRGB(214, 178, 96), knockback = 12, respawn = 3 },
+	{ type = "BountyTarget", right = 0, ahead = 34, color = Color3.fromRGB(176, 70, 58), knockback = 12, respawn = 4 },
 }
+-- A knocked-out target stays in view this long before it vanishes, so the
+-- freeze, the flash and the impact frame have a body to play on.
+local VANISH_AFTER = 0.25
 local WALK_BACK_BEYOND = 0.6 -- studs off its mark before it walks back
 local WALK_SPEED = 5
 
@@ -113,11 +119,13 @@ local function build(spot)
 	record = services.Entities.add(model, {
 		name = npcType.name,
 		level = npcType.level,
+		rank = npcType.rank,
 		maxHealth = npcType.health,
 		knockback = spot.knockback,
 		onDeath = function(dead)
 			-- Knocked out: gone for a moment, then back on its mark at full health.
 			services.Entities.setTargetable(dead, false)
+			task.wait(VANISH_AFTER)
 			setShown(model, original, false)
 			task.wait(spot.respawn or 3)
 			model:PivotTo(CFrame.lookAt(home, facing))

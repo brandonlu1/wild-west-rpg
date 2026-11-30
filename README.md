@@ -203,7 +203,7 @@ the drop over that distance, so a still target under the crosshair is hit.
 | Moves each bullet every Heartbeat with one short raycast; the first hitbox or wall ends it | `Projectiles` |
 | Rolls the damage, takes it off the target, shoves the target back | `DamageChain`, `Entities` |
 | Tells every client: `hit`, `impact`, or another player's `shot` | `Results` |
-| Draws it | `EffectsHud` |
+| Draws it | `EffectsHud` (bullets, impacts), `Feel` (the hit itself) |
 
 The server never takes a hit from a client, only where it was aiming.
 Damage is the gun's (`Tables/Guns.luau`) at point blank, falling in a
@@ -213,20 +213,56 @@ it; each hit rolls 8% either side. Hitboxes are fixed boxes, not body parts:
 `Workspace.Hitboxes`, and its health as attributes on the model. No ammo, no
 reloads, no lag rewind and no player-versus-player yet.
 
-What a hit looks like (`EffectsHud`, every number in its `LOOK` table): the
-damage pops up at the point of impact (small, overshoots, settles, drifts
-and fades; a headshot is bigger, gold and has a "!"); the target flashes
-white for a few frames and flinches (the `HitFlinch` clip) and is shoved back
-a little; a health bar appears over it whose red fill drops at once while
-the stretch just lost stays behind in white for a moment and then drains;
-your own hits put a small X at the crosshair (white, gold for a headshot,
-red for a knock-out); sparks at the impact, dust where a bullet meets the
-world. No sounds yet.
+What a hit looks like is picked by `style` in `Shared/Tables/FeelTuning.luau`:
 
-Test targets (`Services/Npc/TrainingDummies.luau`, a development aid): 26
-studs in front of the spawn stand a Training Dummy with 1,000,000,000 health,
-which never goes down, and a Straw Bandit with 500, which can be knocked out
-and comes back after 3 seconds. Set `SPOTS` there to `{}` to take them out.
+- `"feel"` (current): the `Feel` controller, built from the design doc "Game
+  feel: putting it all together" (user, 2026-11-30). Every number is in
+  `FeelTuning`, so it can be tuned without touching code.
+- `"backup"`: the first version, kept as it was inside `EffectsHud` (a
+  popping number, a white flash, a flinch and a small shove on every hit, a
+  bar with a white stretch, an X at the crosshair).
+
+The `Feel` controller is one ModuleScript (`Controllers/Feel`) whose modules
+are its children: `Hitstop`, `CameraShake`, `HitFlash`, `ImpactFrame`,
+`DamageNumbers`, `HealthBars`, `HitMarkers`, `FeelAudio`, `Settings`. The
+design doc names a `src/client/Feel` folder and `FeelService`; this is the
+same thing in this repo's layout. What a normal pistol hit does, with the
+doc's section in brackets:
+
+| Layer | What happens |
+| --- | --- |
+| Hit weight [2] | Every hit has a weight (`Guns.weight`, "Gunshot" for the pistol) that looks up one row of numbers. A headshot and a knock-out stack on top; a knock-out is never lighter than a Medium hit |
+| Hitstop [3] | The target freezes 2 frames (4 for a headshot, more for a knock-out): its animation pauses and its body shakes, at the joint between the root part and the hips, so the hitbox never moves. The shooter never freezes. Skipped beyond 60 studs |
+| Flash [4.1] | The target is white for 2 frames. One Highlight per character, reused |
+| Flinch | Starts 2 frames into the `HitFlinch` clip as the freeze ends. A normal gunshot has no knockback; a knock-out shoves 1.5 studs |
+| Recoil [5.2] | The camera kicks up 1.2 degrees and comes all the way back in 8 frames. It never moves the aim |
+| Hit marker [5.3] | White X for a body hit; gold, larger and with four ticks for a headshot; a bigger one that grows and holds for a knock-out |
+| Camera shake [7] | Trauma model: hits add trauma, the shake is trauma squared on smooth noise, and it drains. A pistol hit barely registers by design |
+| Impact frame [8] | Only for knock-outs of elites, bosses and players, at most one every 1.5 s: a high-contrast frame, then black silhouettes on white with speed lines, then normal |
+| Own hits at once [9] | Your shot leaves on the frame the press is seen. When your tracer meets a target, the freeze, flash, marker and sound play at once as a predicted hit; the number and the health bar wait for the server |
+| Health bar [10] | Over the head from the first hit until 4 s after the last. The front drops at once; a white ghost bar stays, holds 30 frames after the last hit, then drains over 20. The bar shakes 3 px (6 px and a white flash for a hit of 15% or more) |
+| Damage numbers [11] | Only for the attacker. Pops at 1.4 times its size, drifts up, fades. Hits on one target within 0.3 s roll into one climbing total. A headshot is gold, bigger, with a small star behind |
+| Sound [12] | Pitch varies on every play and a rolling combo climbs a semitone per hit. The sounds are placeholders that ship inside Roblox, chosen by name, not by ear; there is no gunshot sound |
+| Settings [14] | Screen shake 0 to 100%, flash reduction, reduce motion, damage numbers: `FeelTuning.settings`. No settings screen yet |
+| Layer switches [15.4] | `FeelTuning.layers` turns any one layer off for A/B testing |
+
+The camera offset is written after Roblox's camera and `AimController`, and
+taken back off just before Roblox's camera runs the next frame. Roblox's
+camera starts each frame from the direction left on the camera the frame
+before, so without that the shake and recoil would add up and drift the aim.
+
+Not built, because nothing in the game needs them yet: melee (attacker
+slowdown, hitstun, step-in), explosions, slow motion, letterbox, the
+damage-direction cue and low-health vignette, your own, posse and boss
+health bars, the debug panel with time scale and frame step, input
+buffering and cancel windows. The rows for those are in `FeelTuning`.
+The design's open questions (section 17) are still open.
+
+Test targets (`Services/Npc/TrainingDummies.luau`, a development aid), in
+front of the spawn: a Training Dummy with 1,000,000,000 health, which never
+goes down; a Straw Bandit with 500, which can be knocked out and comes back
+after 3 seconds; and a Bounty Target with 300 and the rank "elite", whose
+knock-out shows the impact frame. Set `SPOTS` there to `{}` to take them out.
 
 Aiming is Fortnite style once the pistols are drawn (user, 2026-11-30). With
 bare hands the camera is Roblox's normal free camera. With the pistols out the

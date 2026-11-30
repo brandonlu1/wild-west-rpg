@@ -95,6 +95,7 @@ local function step(bullet: Bullet, dt: number): boolean
 				target = target,
 				zone = zone or "Body",
 				damage = damage,
+				weight = gun.weight,
 				position = result.Position,
 				direction = stretch.Unit,
 				shooter = bullet.shooter,

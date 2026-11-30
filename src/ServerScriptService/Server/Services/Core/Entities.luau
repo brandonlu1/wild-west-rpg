@@ -21,7 +21,9 @@
 	Bullets raycast against them and skip the model itself.
 
 	The model carries what clients need as attributes: EntityId, EntityName,
-	Level, Health, MaxHealth.
+	Level, Rank, Health, MaxHealth. Each hitbox holds an ObjectValue named
+	"Model" pointing at its model, so a client whose own tracer meets a hitbox
+	knows what it hit without asking (the Feel controller's predicted hits).
 
 	To build:
 	  [ ] Players as records too (their own hitboxes, for PvP)
@@ -39,6 +41,7 @@ export type Record = {
 	root: BasePart,
 	name: string,
 	level: number,
+	rank: string, -- "mob", "elite", "boss"
 	health: number,
 	maxHealth: number,
 	alive: boolean,
@@ -66,6 +69,10 @@ local function hitbox(record: Record, name: string, shape): BasePart
 	part.CanQuery = true
 	part.Massless = true
 	part:SetAttribute("EntityId", record.id)
+	local link = Instance.new("ObjectValue")
+	link.Name = "Model"
+	link.Value = record.model
+	link.Parent = part
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = record.root
 	weld.Part1 = part
@@ -75,10 +82,17 @@ local function hitbox(record: Record, name: string, shape): BasePart
 	return part
 end
 
--- info: name, level, maxHealth, and optionally knockback and onDeath.
+-- info: name, level, maxHealth, and optionally rank, knockback and onDeath.
 function Entities.add(
 	model: Model,
-	info: { name: string, level: number, maxHealth: number, knockback: number?, onDeath: ((Record) -> ())? }
+	info: {
+		name: string,
+		level: number,
+		maxHealth: number,
+		rank: string?,
+		knockback: number?,
+		onDeath: ((Record) -> ())?,
+	}
 ): Record?
 	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
 	if root == nil or not root:IsA("BasePart") then
@@ -91,6 +105,7 @@ function Entities.add(
 		root = root,
 		name = info.name,
 		level = info.level,
+		rank = info.rank or "mob",
 		health = info.maxHealth,
 		maxHealth = info.maxHealth,
 		alive = true,
@@ -103,6 +118,7 @@ function Entities.add(
 	model:SetAttribute("EntityId", record.id)
 	model:SetAttribute("EntityName", record.name)
 	model:SetAttribute("Level", record.level)
+	model:SetAttribute("Rank", record.rank)
 	model:SetAttribute("MaxHealth", record.maxHealth)
 	model:SetAttribute("Health", record.health)
 	return record

@@ -22,6 +22,15 @@
 	If the server rolls a predicted shot back, the tracer has already flown;
 	nothing is hit, because only the server's bullet can hit.
 
+	When the shot leaves depends on Shared.Tables.FeelTuning.style. In "feel"
+	it leaves on the frame this device sees the press (the design doc's first
+	rule: nothing may delay the player's own input), with recoil
+	(Feel.onShot), and the crosshair's ray is taken from the camera without
+	the shake and recoil on it (Feel.camera), so recoil never bends a shot. A
+	shot fired before the arm is up starts at the spot the aim clip holds the
+	pistol, not at the pistol still by the hip. In "backup" it leaves when the
+	pistol goes off in the clip (Config.Gun.firstShotAt), as before.
+
 	To build:
 	  [ ] Recoil, and aim help on phones
 	  [ ] Tap the ammo counter to reload early; the signature move on its own button
@@ -33,13 +42,14 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
+local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local WeaponController = {}
 
-WeaponController.Needs = { "EffectsHud" }
+WeaponController.Needs = { "EffectsHud", "Feel" }
 
 local Config = Movement.Config
 local localPlayer = Players.LocalPlayer
@@ -47,7 +57,8 @@ local rng = Random.new()
 
 local controllers -- every other controller, by name (set in init)
 local lastFired: number? = nil
-local due: { { at: number, prop: string } } = {} -- shots still to go off: when, and from which pistol
+local due: { { at: number, prop: string, raised: boolean } } = {} -- shots still to go off: when, from which pistol, and was the arm already up
+local wasRaised = false -- was the gun arm up on the last frame
 
 -- The tip of a pistol's barrel in grip space (GunProp.build).
 local BARREL_TIP = CFrame.new(0, 0.33, -1.3)
@@ -56,21 +67,24 @@ function WeaponController.init(registry)
 	controllers = registry
 end
 
-local function shoot(character: Model, propName: string)
+local function shoot(character: Model, propName: string, raised: boolean)
 	local camera = Workspace.CurrentCamera
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if camera == nil or root == nil or not root:IsA("BasePart") then
 		return
 	end
 	local gun = Guns.Peacekeeper
+	local feel = FeelTuning.style == "feel"
 
-	local look = camera.CFrame.LookVector
+	-- The true aim: in "feel" the camera may be carrying shake or recoil.
+	local view = if feel then controllers.Feel.camera() else camera.CFrame
+	local look = view.LookVector
 	local aiming = character:GetAttribute("Aiming") == true
 	local spread = if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread
 	local direction = Ballistics.spread(look, spread or 0, rng:NextNumber(), rng:NextNumber())
 
 	-- Start level with the character, along the camera's own line.
-	local eye = camera.CFrame.Position
+	local eye = view.Position
 	local origin = eye + look * math.max(0, (root.Position - eye):Dot(look))
 
 	local params = RaycastParams.new()
@@ -87,7 +101,7 @@ local function shoot(character: Model, propName: string)
 	-- From the pistol's own muzzle, so the tracer leaves the gun you see.
 	local prop = character:FindFirstChild(propName)
 	local handle = prop and prop:IsA("Model") and prop.PrimaryPart
-	local muzzle = if handle
+	local muzzle = if handle and raised
 		then (handle.CFrame * BARREL_TIP).Position
 		else root.CFrame:PointToWorldSpace(Ballistics.MUZZLE)
 	if (aimPoint - muzzle):Dot(direction) < Ballistics.POINT_BLANK then
@@ -95,15 +109,19 @@ local function shoot(character: Model, propName: string)
 	end
 	local velocity = Ballistics.launch(muzzle, aimPoint, gun.bulletSpeed, gun.bulletDrop)
 
-	controllers.EffectsHud.bullet(muzzle, velocity, gun.bulletDrop, Ballistics.life(gun), character)
+	controllers.EffectsHud.bullet(muzzle, velocity, gun.bulletDrop, Ballistics.life(gun), character, gun.weight)
 	controllers.EffectsHud.muzzleFlash(muzzle)
 	Net.send("FireRequest", origin, direction)
+	if feel then
+		controllers.Feel.onShot(gun.class)
+	end
 end
 
 local function update()
 	local character = localPlayer.Character
 	if character == nil then
 		lastFired = nil
+		wasRaised = false
 		table.clear(due)
 		return
 	end
@@ -112,18 +130,23 @@ local function update()
 	if firedAt and firedAt ~= lastFired then
 		lastFired = firedAt
 		if now - firedAt < 0.3 then
-			table.insert(due, { at = firedAt + (Config.Gun.firstShotAt or 0), prop = "GunProp" })
+			-- "feel": the first shot leaves now, on the frame the press is seen.
+			-- "backup": when the pistol goes off in the clip.
+			local feel = FeelTuning.style == "feel"
+			local first = if feel then firedAt else firedAt + (Config.Gun.firstShotAt or 0)
+			table.insert(due, { at = first, prop = "GunProp", raised = wasRaised or not feel })
 			if Config.Gun.secondShotAt then
-				table.insert(due, { at = firedAt + Config.Gun.secondShotAt, prop = "GunPropLeft" })
+				table.insert(due, { at = firedAt + Config.Gun.secondShotAt, prop = "GunPropLeft", raised = true })
 			end
 		end
 	end
 	for i = #due, 1, -1 do
 		if now >= due[i].at then
-			local shot = table.remove(due, i) :: { at: number, prop: string }
-			shoot(character, shot.prop)
+			local shot = table.remove(due, i) :: { at: number, prop: string, raised: boolean }
+			shoot(character, shot.prop, shot.raised)
 		end
 	end
+	wasRaised = Movement.Gun.isRaised(character, now)
 end
 
 function WeaponController.start()

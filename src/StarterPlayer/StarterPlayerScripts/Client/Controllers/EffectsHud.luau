@@ -5,7 +5,16 @@
 	Architecture: A shot is fired.
 	Network: listens to Results
 
-	What a hit looks like (user, 2026-11-30: a number, a health bar with an
+	Two jobs. Bullets, impacts and other players' shots are always drawn
+	here. What a HIT looks like depends on Shared.Tables.FeelTuning.style:
+	  "feel"    handed to the Feel controller (the game-feel design doc)
+	  "backup"  the first version, below, kept as it was (user, 2026-11-30:
+	            "keep this hit animation as a backup")
+	In "feel", your own tracer meeting a target is reported to Feel at once as
+	a predicted hit, so the freeze, flash and hit marker don't wait for the
+	server.
+
+	The backup look (user, 2026-11-30: a number, a health bar with an
 	impact frame, a small knockback, a white flash). The same handful of things
 	action RPGs and hero shooters stack on every hit, all inside a fifth of a
 	second, so one shot reads as an impact:
@@ -51,10 +60,13 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
+local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local EffectsHud = {}
+
+EffectsHud.Needs = { "Feel" }
 
 local localPlayer = Players.LocalPlayer
 
@@ -103,11 +115,41 @@ type Bullet = {
 	age: number,
 	life: number,
 	params: RaycastParams,
+	mine: string?, -- your own bullet: its hit weight, for predicting the hit
 }
 local bullets: { Bullet } = {}
 
+local sparks -- defined below
+
+-- Your own tracer has met something. If it is a target's hitbox (each carries
+-- a link to its model), tell Feel at once.
+local function predictHit(b: Bullet, result: RaycastResult, direction: Vector3)
+	if b.mine == nil or FeelTuning.style ~= "feel" then
+		return
+	end
+	local link = result.Instance:FindFirstChild("Model")
+	local model = if link and link:IsA("ObjectValue") then link.Value else nil
+	if model == nil or not model:IsA("Model") then
+		return
+	end
+	local headshot = result.Instance.Name == "Head"
+	sparks(result.Position, headshot)
+	controllers.Feel.onHit({
+		target = model,
+		weight = b.mine,
+		point = result.Position,
+		direction = direction,
+		headshot = headshot,
+		rank = model:GetAttribute("Rank"),
+		mine = true,
+		attacker = localPlayer.Character,
+		predicted = true,
+	})
+end
+
 -- Flies a tracer from `origin` at `velocity`. `skip`: the shooter's character.
-function EffectsHud.bullet(origin: Vector3, velocity: Vector3, drop: number, life: number, skip: Instance?)
+-- `mine`: for your own shot, its hit weight ("Gunshot", ...).
+function EffectsHud.bullet(origin: Vector3, velocity: Vector3, drop: number, life: number, skip: Instance?, mine: string?)
 	local part = Instance.new("Part")
 	part.Name = "Bullet"
 	part.Anchored = true
@@ -123,7 +165,16 @@ function EffectsHud.bullet(origin: Vector3, velocity: Vector3, drop: number, lif
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = if skip then { skip, effects } else { effects }
-	table.insert(bullets, { part = part, origin = origin, velocity = velocity, drop = drop, age = 0, life = life, params = params })
+	table.insert(bullets, {
+		part = part,
+		origin = origin,
+		velocity = velocity,
+		drop = drop,
+		age = 0,
+		life = life,
+		params = params,
+		mine = mine,
+	})
 end
 
 -- A blink of light where a pistol goes off.
@@ -148,6 +199,9 @@ local function updateBullets(dt: number)
 		local stretch = to - from
 		local result = if stretch.Magnitude > 1e-4 then Workspace:Raycast(from, stretch, b.params) else nil
 		if result or b.age >= b.life then
+			if result then
+				predictHit(b, result, stretch.Unit)
+			end
 			b.part:Destroy()
 			table.remove(bullets, i)
 		else
@@ -173,7 +227,7 @@ local function burst(position: Vector3, configure: (ParticleEmitter) -> (), coun
 	Debris:AddItem(attachment, seconds)
 end
 
-local function sparks(position: Vector3, crit: boolean)
+function sparks(position: Vector3, crit: boolean)
 	burst(position, function(e)
 		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		e.Color = ColorSequence.new(if crit then LOOK.number.critColor else Color3.fromRGB(255, 236, 190))
@@ -601,6 +655,32 @@ local function onResult(result: any)
 		if typeof(model) ~= "Instance" or not model:IsA("Model") then
 			return -- not streamed in on this device
 		end
+		if FeelTuning.style == "feel" then
+			local shooter = if result.shooter then Players:GetPlayerByUserId(result.shooter) else nil
+			local fresh = controllers.Feel.onHit({
+				target = model,
+				weight = result.weight or "Gunshot",
+				point = result.position,
+				direction = result.direction,
+				damage = result.damage,
+				headshot = result.crit,
+				knockout = result.killed,
+				rank = result.rank,
+				mine = result.shooter == localPlayer.UserId,
+				attacker = shooter and shooter.Character,
+				predicted = false,
+				health = result.health,
+				maxHealth = result.maxHealth,
+			})
+			if fresh then
+				sparks(result.position, result.crit) -- a predicted hit has already had its sparks
+			end
+			if result.killed then
+				dust(model:GetPivot().Position, 26, 6)
+			end
+			return
+		end
+		-- The backup look.
 		flash(model)
 		flinch(model)
 		showNumber(result.position, result.damage, result.crit, result.killed)
@@ -630,7 +710,9 @@ function EffectsHud.start()
 	effects = Instance.new("Folder")
 	effects.Name = "Effects"
 	effects.Parent = Workspace
-	makeMarker()
+	if FeelTuning.style ~= "feel" then
+		makeMarker() -- the backup look's hit marker; Feel has its own
+	end
 	Net.listen("Results", onResult)
 	RunService.RenderStepped:Connect(function(dt)
 		updateBullets(dt)

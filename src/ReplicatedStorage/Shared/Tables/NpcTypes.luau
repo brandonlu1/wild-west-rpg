@@ -14,6 +14,7 @@ export type NpcType = {
 	name: string,
 	level: number,
 	health: number,
+	rank: string, -- "mob", "elite" or "boss": bigger ranks get bigger moments (FeelTuning.impactFrameRanks)
 	brain: string, -- the state table Brain runs for this type
 	thinkRate: number, -- Brain updates a second while awake (5 to 10)
 	gun: string?, -- a key in Tables.Guns, for NPCs that shoot
@@ -22,9 +23,11 @@ export type NpcType = {
 local NpcTypes: { [string]: NpcType } = {
 	-- Test targets, stood in front of the spawn by TrainingDummies.
 	-- A billion health, so it never goes down (user, 2026-11-30).
-	TrainingDummy = { name = "Training Dummy", level = 99, health = 1000000000, brain = "none", thinkRate = 0 },
+	TrainingDummy = { name = "Training Dummy", level = 99, health = 1000000000, rank = "mob", brain = "none", thinkRate = 0 },
 	-- Little enough health to watch the bar empty; it comes back after a few seconds.
-	StrawBandit = { name = "Straw Bandit", level = 1, health = 500, brain = "none", thinkRate = 0 },
+	StrawBandit = { name = "Straw Bandit", level = 1, health = 500, rank = "mob", brain = "none", thinkRate = 0 },
+	-- An elite, so knocking it out shows the impact frame (ordinary enemies never get one).
+	BountyTarget = { name = "Bounty Target", level = 10, health = 300, rank = "elite", brain = "none", thinkRate = 0 },
 }
 
 return NpcTypes
