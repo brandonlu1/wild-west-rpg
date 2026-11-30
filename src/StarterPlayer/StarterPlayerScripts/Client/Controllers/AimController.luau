@@ -193,6 +193,54 @@ local function keepOutOfWalls(from: Vector3, wanted: CFrame): CFrame
 	return CFrame.new(from + move.Unit * reach) * wanted.Rotation
 end
 
+-- TEMPORARY camera diagnostics (2026-11-30, "the camera moves up when I aim
+-- and unaim"). Prints "[CamDiag]" lines to the Output for 1.2 s after each
+-- aim start or stop. Remove once the cause is found.
+local CAM_DIAG = true
+local diagUntil = 0
+local diagNext = 0
+local diagWasAiming: boolean? = nil
+local diagStep: { [string]: any } = {}
+
+local function camDiag(camera: Camera, character: Model?, aiming: boolean, drawn: number, zoomed: number)
+	if not CAM_DIAG or character == nil then
+		return
+	end
+	local now = os.clock()
+	if aiming ~= diagWasAiming then
+		diagWasAiming = aiming
+		diagUntil = now + 1.2
+		diagNext = 0
+		print(`[CamDiag] ---- aiming {aiming} ----`)
+	end
+	if now > diagUntil or now < diagNext then
+		return
+	end
+	diagNext = now + 0.1
+	local focus = camera.Focus.Position
+	local final = camera.CFrame
+	local head = character:FindFirstChild("Head") :: BasePart?
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local headScreen = head and camera:WorldToViewportPoint(head.Position) or Vector3.zero
+	local focusScreen = camera:WorldToViewportPoint(focus)
+	local module: CFrame = diagStep.module or final
+	local delta = UserInputService:GetMouseDelta()
+	print(string.format(
+		"[CamDiag] drawn=%.2f zoomed=%.2f | pitch mod=%.2f fin=%.2f | camY-focusY mod=%.3f fin=%.3f | focusY=%.3f rootY=%.3f headY=%.3f | dist=%.3f reach=%.3f pull=%.3f off=(%.3f,%.3f) | headScr=(%.0f,%.0f) focusScr=(%.0f,%.0f) vp=(%.0f,%.0f) fov=%.1f | mb=%s md=(%.1f,%.1f) camOff=%.2f",
+		drawn, zoomed,
+		math.deg(math.asin(math.clamp(module.LookVector.Y, -1, 1))), math.deg(math.asin(math.clamp(final.LookVector.Y, -1, 1))),
+		module.Position.Y - focus.Y, final.Position.Y - focus.Y,
+		focus.Y, root and root.Position.Y or 0, head and head.Position.Y or 0,
+		diagStep.distance or 0, diagStep.reach or 0, diagStep.pullIn or 0,
+		diagStep.offX or 0, diagStep.offY or 0,
+		headScreen.X, headScreen.Y, focusScreen.X, focusScreen.Y,
+		camera.ViewportSize.X, camera.ViewportSize.Y, camera.FieldOfView,
+		UserInputService.MouseBehavior.Name, delta.X, delta.Y,
+		humanoid and humanoid.CameraOffset.Y or 0
+	))
+end
+
 local function updateCamera(dt: number)
 	local camera = Workspace.CurrentCamera
 	if camera == nil then
@@ -226,8 +274,19 @@ local function updateCamera(dt: number)
 			/ (hipReach * math.tan(math.rad(Config.BaseFov / 2)))
 		local offset = Aim.shoulder * drawn * framing
 		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(offset.X, offset.Y, -pullIn))
+		if CAM_DIAG then
+			diagStep.module = cf
+			diagStep.distance = distance
+			diagStep.reach = reach
+			diagStep.pullIn = pullIn
+			diagStep.offX = offset.X
+			diagStep.offY = offset.Y
+		end
+	elseif CAM_DIAG then
+		table.clear(diagStep)
 	end
 	camera.FieldOfView = fov + controllers.MovementController.fovPunch()
+	camDiag(camera, character, aiming, drawn, zoomed)
 
 	updateMouse(armed)
 
