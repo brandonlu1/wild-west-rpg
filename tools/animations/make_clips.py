@@ -528,14 +528,16 @@ def _pelvis_point(pelvis, local):
     return [RIG_ROOT_JOINT[i] + pelvis[3 + i] + moved[i] for i in range(3)]
 
 
-def arm_ik(pelvis, chest, target, flare):
+def arm_ik(pelvis, chest, target, flare, point=None):
     """Poses for the right upper arm and forearm that put the wrist exactly on
     `target` (root space), for LowerTorso pose `pelvis` and UpperTorso angles
     `chest`.
 
     The elbow bend follows from how far the hand is from the shoulder. That
     leaves the arm free to spin about the shoulder-to-hand line; it is spun to
-    where the elbow sits furthest along `flare` (a root-space direction).
+    where the elbow sits furthest along `flare` (a root-space direction), or,
+    when `point` is given, to where the forearm points most nearly along
+    `point` (what matters for a gun, whose barrel runs along the forearm).
     Returns ((rx, ry, rz) for the upper arm, elbow rx, the elbow's position)."""
     Rchest = _mul(matrix(*pelvis[:3]), matrix(*chest))
     waist = _pelvis_point(pelvis, RIG_WAIST)
@@ -557,11 +559,15 @@ def arm_ik(pelvis, chest, target, flare):
     cosine = sum(a[i] * b[i] for i in range(3))
     aim = _turn_about(_unit(axis), math.atan2(sine, cosine)) if sine > 1e-9 else matrix(0, 0, 0)
 
+    forearm_local = (0.0, -math.cos(bend), -math.sin(bend))  # the forearm in the upper arm's frame
     best = None
-    for step in range(360):
-        Rupper = _mul(_turn_about(b, math.radians(step)), aim)
+    for step in range(720):
+        Rupper = _mul(_turn_about(b, math.radians(step / 2)), aim)
         elbow = _apply(Rchest, _apply(Rupper, RIG_UPPER_ARM))
         score = sum(elbow[i] * flare[i] for i in range(3))
+        if point is not None:
+            forearm = _apply(Rchest, _apply(Rupper, forearm_local))
+            score = sum(forearm[i] * point[i] for i in range(3)) + 0.001 * score
         if best is None or score > best[0]:
             best = (score, Rupper, elbow)
     _, Rupper, elbow = best
@@ -590,8 +596,7 @@ def walk_cowboy(count=24, length=0.66, speed=WALK_COWBOY_SPEED, carry="holsters"
     speed; a faster walk needs a quicker `length`, not a longer stride.
 
     `carry` picks the arms. "holsters" (the gunslinger walk): a hand resting
-    on each holster. "guns" (the two-gun walk): a pistol carried low in each
-    hand, arms loose, swinging a little against the legs."""
+    on each holster. "guns": a pistol carried low in each hand, arms loose."""
     stance = 0.6  # share of the stride each boot spends on the ground
     travel = speed * stance * length  # how far the ground moves under a planted boot
     front = 0.47 * travel  # the heel strikes this far ahead of the hips
@@ -773,109 +778,421 @@ def fire():
     ]
 
 
-# --- the two-gun set: a pistol in each hand -------------------------------------
+# --- the anime set: a pistol in each hand ---------------------------------------
+# Style notes (anime action games and shows in general): a light, upright
+# walk with a free arm swing; a deep-leaning sprint with the arms swept back;
+# jumps with one knee driven up; poses that snap and hold; big recoil. The
+# pistol barrel runs along the forearm, so where the forearm points is where
+# the gun points.
 
-# Added to the two-gun run's hip height so the planted foot meets the ground.
-RUN_TWO_GUN_LIFT = 0.17
-
-
-def run_two_gun():
-    """Two-gun sprint: leaning into it, both pistols held up by the shoulders
-    with the elbows tucked, each arm pumping a little against its own leg."""
-    lean = 10
-    hips, knees, feet = [50, 10, -35, 26], [-14, -40, -24, -112], [12, 4, -32, 8]
-    pump = [10, 0, -10, 0]  # the arm is back while its own leg is forward
-    twist, bob = [-8, 0, 8, 0], [-0.05, -0.2, -0.05, -0.2]
-    legs = [leg(hips[k] + lean, knees[k], feet[k], 1) for k in range(4)]
-    arms = [{
-        "RightUpperArm": P(rx=-12 - pump[k], rz=16),
-        "RightLowerArm": P(rx=112 + pump[k] * 0.6),  # forearm folded up: the muzzle points up and ahead
-        "RightHand": P(rx=6),
-    } for k in range(4)]
-    extra = [{
-        "LowerTorso": P(rx=-lean, ry=-twist[k] * 0.6, y=bob[k] + RUN_TWO_GUN_LIFT),
-        "UpperTorso": P(rx=-14, ry=twist[k] * 1.5),
-        "Head": P(rx=18, ry=-twist[k] * 0.9),
-    } for k in range(4)]
-    return cycle(0.52, legs, arms, extra)
+NEUTRAL = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)  # LowerTorso at rest
 
 
-TWO_GUN_AIM_JOINTS = {"UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand",
-                      "LeftUpperArm", "LeftLowerArm", "LeftHand"}
-TWO_GUN_FIRE_JOINTS = TWO_GUN_AIM_JOINTS - {"Head"}
-SPIN_JOINTS = {"RightUpperArm", "RightLowerArm", "RightHand"}
+def arm_pose(side, chest, target, flare, wrist=0.0, pelvis=NEUTRAL, point=None):
+    """Upper arm, forearm and hand poses for one arm, for UpperTorso angles
+    `chest`. The left arm is solved as a right arm in a mirror.
+
+    Without `point`: the wrist goes exactly to `target` (root space) with the
+    elbow pushed along `flare`. With `point` (a unit direction): the forearm,
+    and so the pistol, points exactly along it, and the wrist goes as near to
+    `target` as that allows (the elbow has to sit straight behind the wrist,
+    which fixes how far the hand can be from the shoulder)."""
+    if side == "Left":
+        chest = (chest[0], -chest[1], -chest[2])
+        target = (-target[0], target[1], target[2])
+        flare = (-flare[0], flare[1], flare[2])
+        pelvis = (pelvis[0], -pelvis[1], -pelvis[2], -pelvis[3], pelvis[4], pelvis[5])
+        point = None if point is None else (-point[0], point[1], point[2])
+    if point is not None:
+        Rchest = _mul(matrix(*pelvis[:3]), matrix(*chest))
+        waist = _pelvis_point(pelvis, RIG_WAIST)
+        shoulder = [waist[i] + v for i, v in enumerate(_apply(Rchest, RIG_SHOULDER))]
+        # The elbow is one upper-arm length from the shoulder and one forearm
+        # behind the wrist, so the wrist lies on a sphere around this centre.
+        centre = [shoulder[i] + RIG_FOREARM * point[i] for i in range(3)]
+        away = _unit([target[i] - centre[i] for i in range(3)])
+        # The upper arm hangs beside the shoulder joint, not under it, so it can
+        # never line up with the forearm: keep it at least 36 degrees off the
+        # pointing direction (the rig's own limit is 33).
+        along = sum(away[i] * point[i] for i in range(3))
+        limit = math.cos(math.radians(36))
+        if along > limit:
+            side_way = [away[i] - along * point[i] for i in range(3)]
+            if math.sqrt(sum(c * c for c in side_way)) < 1e-6:
+                side_way = [0.6, -0.8, 0.0]  # out and down, where the arm naturally sits
+                lean_on = sum(side_way[i] * point[i] for i in range(3))
+                side_way = [side_way[i] - lean_on * point[i] for i in range(3)]
+            side_way = _unit(side_way)
+            away = [limit * point[i] + math.sin(math.radians(36)) * side_way[i] for i in range(3)]
+        upper_length = math.hypot(RIG_UPPER_ARM[0], RIG_UPPER_ARM[1])
+        target = [centre[i] + upper_length * away[i] for i in range(3)]
+    upper, bend, _ = arm_ik(pelvis, chest, target, flare, point)
+    pose = {
+        "RightUpperArm": P(rx=upper[0], ry=upper[1], rz=upper[2]),
+        "RightLowerArm": P(rx=bend),
+        "RightHand": P(rx=wrist),
+    }
+    return mirror(pose) if side == "Left" else pose
 
 
-def two_gun_pose(right=(94.0, 5.0, 0.0), left=(90.0, 5.0, 0.0), lean=-4.0, turn=0.0):
-    """Both pistols levelled, shoulders square, the guns angled in a touch so
-    they converge. `right` and `left` are (arm raise, elbow bend, wrist kick).
-    `turn` twists the shoulders (+ is to the left); each arm swings the other
-    way by the same amount, so both guns keep pointing straight ahead."""
+def low_carry(swing=0.0, reach=20.0):
+    """Right-arm angles for a pistol hanging at the side. `swing` runs from -1
+    (arm forward) to 1 (arm back); `reach` is how far it swings, in degrees."""
     return {
-        "UpperTorso": P(rx=lean, ry=turn),
-        "Head": P(rx=2, ry=-turn * 0.9),
-        "RightUpperArm": P(rx=right[0], rz=turn - 5),
-        "RightLowerArm": P(rx=right[1]),
-        "RightHand": P(rx=right[2]),
-        "LeftUpperArm": P(rx=left[0], rz=turn + 5),
-        "LeftLowerArm": P(rx=left[1]),
-        "LeftHand": P(rx=left[2]),
+        "RightUpperArm": P(rx=-2 - reach * swing, rz=6),
+        "RightLowerArm": P(rx=16 - 8 * swing),
+        "RightHand": P(rx=-4),
     }
 
 
-def two_gun_aim():
-    """Both pistols held on target, with a slow breath."""
+def planted_gait(*, count, length, speed, stance_share, front_share, width, turnout, toe_yaw,
+                 pelvis, chest, head, sole_pitch, lift, ease, arm, guess, start):
+    """A looped walk or run whose feet cannot slide. Each planted foot moves
+    straight back at exactly `speed`, at a fixed height and width, for
+    `stance_share` of the stride, then lifts (`lift(u)`, u from 0 to 1 over
+    the swing) and comes forward. The hip and knee are solved to put the ankle
+    there whatever the hips are doing. `pelvis(p)`, `chest(p)`, `head(p)`,
+    `sole_pitch(p)` and `arm(p)` give the rest of the body at phase p; phase 0
+    is the right foot landing, and the left side is the same half a stride
+    later. Sampled at `count` keys with Linear easing."""
+    travel = speed * stance_share * length  # how far the ground moves under a planted foot
+    front = front_share * travel
+    back = travel - front
+
+    def ankle_target(p):
+        pitch = math.radians(sole_pitch(p))
+        # ankle height that keeps the lowest edge of the tilted sole on the ground
+        contact = RIG_ANKLE_HEIGHT * math.cos(pitch) + RIG_FOOT_HALF * math.sin(abs(pitch))
+        if p < stance_share:
+            return (width, RIG_GROUND + contact, -front + travel * p / stance_share)
+        u = (p - stance_share) / (1 - stance_share)
+        slope = ease * travel / stance_share * (1 - stance_share)  # still moving back as it leaves and lands
+        z = ((2 * u ** 3 - 3 * u ** 2 + 1) * back + (u ** 3 - 2 * u ** 2 + u) * slope
+             + (-2 * u ** 3 + 3 * u ** 2) * -front + (u ** 3 - u ** 2) * slope)
+        return (width, RIG_GROUND + contact + lift(u), z)
+
+    legs = [None] * count
+    first = round(start * count)
+    for step in range(count):
+        i = (first + step) % count
+        p = i / count
+        q, Rshin = leg_ik(pelvis(p), ankle_target(p), turnout, guess)
+        guess = q
+        sole = _mul(matrix(0.0, toe_yaw, 0.0), matrix(sole_pitch(p), 0.0, 0.0))
+        foot = _euler(_mul(_transpose(Rshin), sole))
+        legs[i] = {
+            "RightUpperLeg": P(rx=q[0], ry=turnout, rz=q[1]),
+            "RightLowerLeg": P(rx=q[2]),
+            "RightFoot": P(rx=foot[0], ry=foot[1], rz=foot[2]),
+        }
+
+    keys = []
+    for n in range(count + 1):
+        i = n % count
+        j = (i + count // 2) % count
+        p = i / count
+        ribs = chest(p)
+        body = {
+            "LowerTorso": pelvis(p),
+            "UpperTorso": P(rx=ribs[0], ry=ribs[1], rz=ribs[2]),
+            "Head": head(p),
+        }
+        right = merge(legs[i], arm(p))
+        left = mirror(merge(legs[j], arm(p + 0.5)))
+        keys.append((length * n / count, merge(right, left, body), LINEAR, IN))
+    return keys
+
+
+# The ground speeds the anime walk and sprint are built for. Config.Speed
+# takes them from the library, so the feet stay planted.
+WALK_ANIME_SPEED = 6.0
+RUN_ANIME_SPEED = 18.0
+
+
+def walk_anime():
+    """Anime-RPG walk: light and upright, feet close to one line with the toes
+    ahead, the hips gliding, a free and easy arm swing with a pistol loose in
+    each hand, eyes up. Brisker than the cowboy walk."""
+    def pelvis(p):
+        sway = 2 * math.pi * (p - 0.05)  # timed to the middle of each foot's time on the ground
+        return (
+            -2.0,  # a touch of forward lean
+            6 * math.cos(2 * math.pi * p),  # the stepping side leads
+            3 * math.sin(sway),
+            0.06 * math.sin(sway),
+            -0.17 - 0.11 * math.cos(2 * sway),  # lowest with both feet down, rising over the planted leg
+            0.0,
+        )
+
+    def sole_pitch(p):  # + is toes up
+        if p < 0.08:
+            return 12 * (1 - smooth(0.0, 0.08, p))  # heel first, then the foot rolls flat
+        if p < 0.42:
+            return 0.0
+        if p < 0.6:
+            return -25 * smooth(0.42, 0.6, p)  # the heel peels up before the toe leaves
+        return -25 + 37 * smooth(0.6, 0.94, p)
+
+    return planted_gait(
+        count=24, length=0.6, speed=WALK_ANIME_SPEED, stance_share=0.6, front_share=0.47,
+        width=RIG_HIP[0] + 0.03, turnout=-4.0, toe_yaw=-5.0,
+        pelvis=pelvis,
+        chest=lambda p: (-3.0, -10 * math.cos(2 * math.pi * p), -2 * math.sin(2 * math.pi * (p - 0.05))),
+        head=lambda p: P(rx=3, ry=5 * math.cos(2 * math.pi * p)),
+        sole_pitch=sole_pitch,
+        lift=lambda u: 0.2 * math.sin(math.pi * u) ** 2,
+        ease=0.5,
+        arm=lambda p: low_carry(math.cos(2 * math.pi * p)),  # back as its own leg steps forward
+        guess=(10.0, 3.0, -35.0), start=0.3,
+    )
+
+
+def run_anime_guns():
+    """Anime sprint: the body pitched far forward and low, both pistols swept
+    back and out like wings, landing on the toes, the heel kicking up behind
+    and the knee driving through in front. There is air time: each foot is
+    down for about a third of the stride."""
+    def pelvis(p):
+        drive = 2 * math.pi * (p - 0.16)  # 0.16 is the middle of the right foot's time down
+        return (
+            -18.0,  # the hips tip forward
+            8 * math.cos(2 * math.pi * p),  # the stepping side leads
+            3 * math.sin(drive),
+            0.05 * math.sin(drive),
+            -0.44 - 0.12 * math.cos(2 * drive),  # sinking onto each foot, rising in the air
+            0.0,
+        )
+
+    def sole_pitch(p):  # + is toes up; the heel never comes down
+        if p < 0.32:
+            return -8 - 37 * smooth(0.14, 0.32, p)
+        return -45 + 37 * smooth(0.32, 0.9, p)
+
+    def wing(p):  # the arm swept back and out, lifting a little as its own leg drives
+        c = math.cos(2 * math.pi * p)
+        return {
+            "RightUpperArm": P(rx=-74 - 5 * c, rz=24 + 3 * c),
+            "RightLowerArm": P(rx=10),
+            "RightHand": P(rx=-12),
+        }
+
+    return planted_gait(
+        count=16, length=0.42, speed=RUN_ANIME_SPEED, stance_share=0.32, front_share=0.45,
+        width=RIG_HIP[0] - 0.08, turnout=0.0, toe_yaw=0.0,
+        pelvis=pelvis,
+        chest=lambda p: (-28.0, -14 * math.cos(2 * math.pi * p), -3 * math.sin(2 * math.pi * (p - 0.16))),
+        head=lambda p: P(rx=40, ry=6 * math.cos(2 * math.pi * p)),
+        sole_pitch=sole_pitch,
+        # The heel kicks up early, while the foot is still behind the body, and
+        # is lower again by the time it passes under the hip: a foot held high
+        # there would need the knee folded nearly flat.
+        lift=lambda u: 0.8 * math.sin(math.pi * u ** 0.55) ** 1.5,
+        ease=0.35,
+        arm=wing,
+        guess=(60.0, 0.0, -85.0), start=0.16,
+    )
+
+
+def idle_anime():
+    """Standing easy with a pistol loose in each hand: a slow breath, a small
+    shift of weight and a look to each side."""
+    def pose(breath, look, shift):
+        return merge(stance(knee=8.0), low_carry(0.1 * breath, 6), mirror(low_carry(-0.1 * breath, 6)), {
+            "LowerTorso": P(rz=shift, y=-0.02),
+            "UpperTorso": P(rx=-2 - breath, rz=-shift),
+            "Head": P(rx=2, ry=look),
+        })
     return [
-        (0.0, two_gun_pose(), CUBIC, INOUT),
-        (1.2, two_gun_pose(right=(92.5, 6.5, 0.0), left=(88.5, 6.5, 0.0), lean=-3.0), CUBIC, INOUT),
-        (2.4, two_gun_pose(), CUBIC, INOUT),
+        (0.0, pose(0.0, 0.0, 0.0), CUBIC, INOUT),
+        (1.0, pose(1.5, 8.0, 1.0), CUBIC, INOUT),
+        (2.0, pose(0.0, 0.0, 0.0), CUBIC, INOUT),
+        (3.0, pose(1.5, -6.0, -1.0), CUBIC, INOUT),
+        (4.0, pose(0.0, 0.0, 0.0), CUBIC, INOUT),
     ]
 
 
-# When the second pistol goes off, seconds into the DoubleShot clip
-# (Config.Gun.secondShotAt must match).
-DOUBLE_SHOT_SECOND = 0.15
+def jump_anime():
+    """The leap: one knee driven up, the other leg trailing long with the toes
+    pointed, the chest pushed forward and both pistols swept back."""
+    def pose(stretch):
+        return {
+            "LowerTorso": P(rx=-10),
+            "UpperTorso": P(rx=-12 - stretch), "Head": P(rx=16),
+            "RightUpperLeg": P(rx=80 - 2 * stretch), "RightLowerLeg": P(rx=-105), "RightFoot": P(rx=-20),
+            "LeftUpperLeg": P(rx=-28 - stretch), "LeftLowerLeg": P(rx=-18), "LeftFoot": P(rx=-42),
+            "RightUpperArm": P(rx=-62, rz=26), "RightLowerArm": P(rx=12), "RightHand": P(rx=-10),
+            "LeftUpperArm": P(rx=-62, rz=-26), "LeftLowerArm": P(rx=12), "LeftHand": P(rx=-10),
+        }
+    return [(0.0, pose(0), CUBIC, OUT_), (0.3, pose(5), CUBIC, INOUT), (0.6, pose(0), CUBIC, INOUT)]
+
+
+def fall_anime():
+    """Coming down: knees tucked unevenly, arms flung out and up for balance,
+    eyes on the landing."""
+    def pose(flutter):
+        return {
+            "LowerTorso": P(rx=4), "UpperTorso": P(rx=6), "Head": P(rx=-12),
+            "RightUpperLeg": P(rx=52 + 4 * flutter), "RightLowerLeg": P(rx=-78), "RightFoot": P(rx=-18),
+            "LeftUpperLeg": P(rx=18 - 4 * flutter), "LeftLowerLeg": P(rx=-46), "LeftFoot": P(rx=-28),
+            "RightUpperArm": P(rx=-18, rz=72 + 6 * flutter), "RightLowerArm": P(rx=28),
+            "LeftUpperArm": P(rx=-18, rz=-72 + 6 * flutter), "LeftLowerArm": P(rx=28),
+        }
+    return [(0.0, pose(-1), CUBIC, INOUT), (0.35, pose(1), CUBIC, INOUT), (0.7, pose(-1), CUBIC, INOUT)]
+
+
+# The landing clip's length (Config.Locomotion.landSeconds must match).
+LAND_ANIME_SECONDS = 0.44
+
+
+def land_anime():
+    """The landing: the legs take the hit and fold deep, one foot ahead and
+    one behind, the chest dropping forward with the right hand reaching for
+    the ground and the left arm thrown back; a beat held, then up. Both feet
+    are pinned where they land, so nothing slides while the body moves."""
+    floor = RIG_GROUND + RIG_ANKLE_HEIGHT
+    heel_up = -35.0  # the back foot is on its toes, which keeps that knee off the floor
+    on_toes = RIG_GROUND + RIG_ANKLE_HEIGHT * math.cos(math.radians(heel_up)) \
+        + RIG_FOOT_HALF * math.sin(math.radians(-heel_up))
+    behind = (0.62, on_toes, 0.34)  # the right foot
+    ahead = (0.6, floor, -0.4)  # the left foot, given as if it were a right foot
+    guesses = {"right": (40.0, 5.0, -80.0), "left": (70.0, 5.0, -80.0)}
+
+    def blend(a, b, t):
+        return tuple(x + (y - x) * t for x, y in zip(a, b))
+
+    def pose(drop, fold):  # `drop`: how far the hips sink; `fold`: 0 standing to 1 fully braced
+        pelvis = (-10.0 * fold, 0.0, 0.0, 0.0, -drop, 0.0)
+        out = {"LowerTorso": pelvis, "UpperTorso": P(rx=-24 * fold), "Head": P(rx=20 * fold)}
+        for side, target in (("right", behind), ("left", ahead)):
+            q, Rshin = leg_ik(pelvis, target, -8.0, guesses[side])
+            guesses[side] = q
+            pitch = heel_up if side == "right" else 0.0  # the front foot is flat
+            sole = _mul(matrix(0.0, -8.0, 0.0), matrix(pitch, 0.0, 0.0))  # toes a little out
+            foot = _euler(_mul(_transpose(Rshin), sole))
+            leg_pose = {
+                "RightUpperLeg": P(rx=q[0], ry=-8.0, rz=q[1]),
+                "RightLowerLeg": P(rx=q[2]),
+                "RightFoot": P(rx=foot[0], ry=foot[1], rz=foot[2]),
+            }
+            out.update(leg_pose if side == "right" else mirror(leg_pose))
+        loose = low_carry(0.0)
+        reach = {"RightUpperArm": P(rx=40, rz=10), "RightLowerArm": P(rx=18), "RightHand": P(rx=-4)}
+        thrown = {"RightUpperArm": P(rx=-58, rz=34), "RightLowerArm": P(rx=14), "RightHand": P(rx=-4)}
+        out.update({joint: blend(loose[joint], reach[joint], fold) for joint in loose})
+        out.update(mirror({joint: blend(loose[joint], thrown[joint], fold) for joint in loose}))
+        return out
+
+    return [
+        (0.0, pose(0.4, 0.5), LINEAR, IN),  # the feet touch
+        (0.07, pose(0.82, 1.0), LINEAR, IN),  # folded all the way
+        (0.16, pose(0.82, 1.0), CUBIC, INOUT),  # held
+        (0.3, pose(0.45, 0.4), CUBIC, OUT_),
+        (LAND_ANIME_SECONDS, pose(0.05, 0.0), CUBIC, OUT_),
+    ]
+
+
+ARMS = {"RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand"}
+TWO_GUN_AIM_JOINTS = ARMS | {"UpperTorso", "Head"}
+TWO_GUN_FIRE_JOINTS = ARMS | {"UpperTorso", "Head"}
+SPIN_JOINTS = {"RightUpperArm", "RightLowerArm", "RightHand"}
+
+# Gun-hand spots, given for a right arm (root space: +X right, +Y up, -Z
+# forward; the shoulders are at x 0.97, y 0.85). Each is (about where the
+# wrist goes, which way the elbow leans, where the pistol points).
+AHEAD = (0.0, 0.0, -1.0)
+CLIMBING = (0.0, 0.707, -0.707)  # 45 degrees up: the muzzle thrown up by the recoil
+THRUST = ((0.6, 0.76, -2.1), (0.5, -1.0, 0.2), AHEAD)  # arm straight out in front
+KICKED = ((0.62, 1.45, -1.75), (0.5, -1.0, 0.2), CLIMBING)  # the same arm thrown up and back
+DRAWN = ((1.02, 0.02, -0.34), (0.3, -0.2, 1.0), AHEAD)  # pistol pulled back beside the ribs
+LEVEL = ((0.72, 0.76, -1.9), (0.5, -1.0, 0.2), AHEAD)  # the lead gun when holding an aim
+SECOND = ((0.62, 0.5, -0.9), (0.0, -1.0, 0.3), AHEAD)  # the other gun, held in closer and lower
+FORWARD = ((1.22, 0.3, -0.82), (0.3, -0.3, 1.0), AHEAD)  # forearm level out in front, for the spin
+
+
+def two_gun_stance(turn, lean, right, left, right_wrist=0.0, left_wrist=0.0):
+    """A whole upper-body pose: the shoulders turned `turn` degrees (+ is to
+    the left, which brings the right gun forward) and leaned `lean`, each
+    wrist on one of the spots above, the head kept facing ahead."""
+    chest = (lean, turn, 0.0)
+
+    def mirrored(v):
+        return (-v[0], v[1], v[2])
+
+    return merge(
+        {"UpperTorso": P(rx=lean, ry=turn), "Head": P(rx=2 - lean * 0.5, ry=-turn * 0.85)},
+        arm_pose("Right", chest, right[0], right[1], right_wrist, point=right[2]),
+        arm_pose("Left", chest, mirrored(left[0]), mirrored(left[1]), left_wrist, point=mirrored(left[2])),
+    )
+
+
+def aim_stance(breath=0.0):
+    """Holding an aim: side-on, the right gun levelled out in front and the
+    left held in closer under it."""
+    return two_gun_stance(22.0, -5.0 + breath, LEVEL, SECOND)
+
+
+def two_gun_aim():
+    return [
+        (0.0, aim_stance(), CUBIC, INOUT),
+        (1.2, aim_stance(1.2), CUBIC, INOUT),
+        (2.4, aim_stance(), CUBIC, INOUT),
+    ]
+
+
+# When each pistol goes off, seconds into the DoubleShot clip
+# (Config.Gun.secondShotAt must match the second).
+DOUBLE_SHOT_FIRST = 0.05
+DOUBLE_SHOT_SECOND = 0.24
+DOUBLE_SHOT_SECONDS = 0.6
 
 
 def double_shot():
-    """One pistol, then the other: the right gun kicks and the right shoulder
-    rocks back, and as it settles the left gun kicks the other way."""
-    rest, kick, ease = (94.0, 5.0, 0.0), (100.0, 18.0, 10.0), (98.0, 13.0, 6.0)
-    left_rest, left_kick, left_ease = (90.0, 5.0, 0.0), (96.0, 18.0, 10.0), (94.0, 13.0, 6.0)
-    second = DOUBLE_SHOT_SECOND
+    """Two shots, snap and hold. The body whips side-on and thrusts the right
+    gun out; the recoil throws that arm up and it holds there; then the body
+    whips the other way and the left gun goes out as the right is drawn back
+    to the ribs; then it settles onto the aim."""
+    right_out = two_gun_stance(38.0, -8.0, THRUST, DRAWN)
+    # (No wrist flick on the recoil: the solved arm is rolled, so turning the
+    # hand would throw the muzzle sideways. The forearm carries the climb.)
+    right_kick = two_gun_stance(30.0, -2.0, KICKED, DRAWN)
+    left_out = two_gun_stance(-38.0, -8.0, DRAWN, THRUST)
+    left_kick = two_gun_stance(-30.0, -2.0, DRAWN, KICKED)
+    first, second = DOUBLE_SHOT_FIRST, DOUBLE_SHOT_SECOND
     return [
-        (0.0, two_gun_pose(), LINEAR, IN),
-        (0.03, two_gun_pose(right=kick, lean=-2, turn=-6), LINEAR, IN),
-        (0.09, two_gun_pose(right=ease, lean=-3, turn=-4), CUBIC, OUT_),
-        (second, two_gun_pose(right=(95.0, 7.0, 1.0)), LINEAR, IN),
-        (second + 0.03, two_gun_pose(left=left_kick, lean=-2, turn=6), LINEAR, IN),
-        (second + 0.09, two_gun_pose(left=left_ease, lean=-3, turn=4), CUBIC, OUT_),
-        (0.5, two_gun_pose(), CUBIC, OUT_),
+        (0.0, aim_stance(), LINEAR, IN),
+        (first - 0.01, right_out, LINEAR, IN),  # the thrust, in a few frames
+        (first + 0.03, right_kick, CUBIC, OUT_),  # the recoil
+        (first + 0.11, right_kick, LINEAR, IN),  # held
+        (second - 0.01, left_out, LINEAR, IN),  # the whip round and the second thrust
+        (second + 0.03, left_kick, CUBIC, OUT_),
+        (second + 0.11, left_kick, CUBIC, INOUT),  # held
+        (DOUBLE_SHOT_SECONDS, aim_stance(), CUBIC, OUT_),
     ]
 
 
 def gun_spin():
-    """A quick flourish for the walk: the right forearm comes up and the pistol
-    spins twice around the hand, then drops back to the side. Right arm only,
-    so it plays over the walk."""
-    def arm(raise_, out, elbow, spin):
-        return {"RightUpperArm": P(rx=raise_, rz=out), "RightLowerArm": P(rx=elbow), "RightHand": P(rx=spin)}
-
-    low = arm(-5, 9, 24, -6)  # where the two-gun walk carries the arm, mid-swing
-    keys = [(0.0, low, CUBIC, OUT_)]
-    start, each = 0.14, 0.06
+    """A flourish for the walk: the right forearm comes up level, the pistol
+    spins twice around the hand, and the arm drops back to the side. Right
+    arm only, so it plays over the walk."""
+    rest = low_carry(0.0)
+    out = arm_pose("Right", (0.0, 0.0, 0.0), FORWARD[0], FORWARD[1], point=FORWARD[2])
+    keys = [(0.0, rest, CUBIC, OUT_)]
+    start, each = 0.16, 0.055
     for quarter in range(9):  # two full turns in quarter turns, at a steady rate
-        bob = 4 * math.sin(math.pi * quarter / 4)
-        keys.append((start + each * quarter, arm(6, 14, 78 + bob, -90 * quarter), LINEAR, IN))
+        keys.append((start + each * quarter, dict(out, RightHand=P(rx=-90 * quarter)), LINEAR, IN))
     keys[-1] = (keys[-1][0], keys[-1][1], CUBIC, INOUT)
-    keys.append((0.86, low, CUBIC, OUT_))
+    keys.append((0.86, rest, CUBIC, OUT_))
     return keys
 
 
 # name, keys, loop, priority, joints (None = whole body)
 CLIPS = [
-    ("TwoGunWalk", walk_cowboy(carry="guns"), True, MOVEMENT, None),
-    ("TwoGunRun", run_two_gun(), True, MOVEMENT, None),
+    ("AnimeIdle", idle_anime(), True, IDLE, None),
+    ("AnimeWalk", walk_anime(), True, MOVEMENT, None),
+    ("AnimeSprint", run_anime_guns(), True, MOVEMENT, None),
+    ("AnimeJump", jump_anime(), True, MOVEMENT, None),
+    ("AnimeFall", fall_anime(), True, MOVEMENT, None),
+    ("AnimeLand", land_anime(), False, ACTION, None),
     ("TwoGunAim", two_gun_aim(), True, ACTION2, TWO_GUN_AIM_JOINTS),
     ("DoubleShot", double_shot(), False, ACTION3, TWO_GUN_FIRE_JOINTS),
     ("GunSpin", gun_spin(), False, ACTION2, SPIN_JOINTS),

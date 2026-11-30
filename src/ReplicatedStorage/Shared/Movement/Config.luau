@@ -22,12 +22,18 @@ local Config = {}
 -- using it right now. `speed` is the ground speed a walk or run was built
 -- for (studs a second). `Config.Set` below picks which ones play.
 Config.Library = {
-	-- The two-gun set: a pistol in each hand.
-	twoGunWalk = { id = 107913771994770, speed = 5.5 }, -- pistols carried low, planted boots
-	twoGunRun = { id = 101989400377185, speed = 13.8 }, -- pistols tucked up front, leaning in
-	twoGunAim = { id = 84005982243498 }, -- both pistols levelled (arms, shoulders, head)
-	doubleShot = { id = 88015223021405 }, -- right pistol, then the left (arms, shoulders)
-	gunSpin = { id = 81530773144764 }, -- a pistol spin now and then on the walk (right arm)
+	-- The anime set: a pistol in each hand (2026-11-30).
+	animeIdle = { id = 134555592621871 }, -- standing easy, pistols loose
+	animeWalk = { id = 138184811298233, speed = 6 }, -- light and upright, free arm swing, planted feet
+	animeSprint = { id = 138394352432580, speed = 18 }, -- low and leaning, pistols swept back, planted feet
+	animeJump = { id = 95128309125012 }, -- the leap: one knee driven up, pistols swept back
+	animeFall = { id = 125731407075755 }, -- knees tucked, arms flung out
+	animeLand = { id = 139828613783840 }, -- deep landing, one foot ahead, a hand reaching down
+	twoGunAim = { id = 101158319080661 }, -- side-on, right gun levelled, left held in closer
+	doubleShot = { id = 134588704809972 }, -- snap and hold: right gun, recoil, whip round, left gun
+	gunSpin = { id = 130276715381915 }, -- a pistol spin now and then on the walk (right arm)
+	-- (First tries at this set, replaced: walk 107913771994770, run 101989400377185,
+	-- aim 84005982243498, double shot 88015223021405, spin 81530773144764.)
 
 	-- Saved for later use (named by the user, 2026-11-29).
 	gunslingerWalk = { id = 111147979557403, speed = 5.5 }, -- a hand on each holster, planted boots
@@ -39,27 +45,31 @@ Config.Library = {
 	pistolFire = { id = 98066912820343 }, -- one-handed shot
 }
 
--- Which library clips the game plays. To go back to the single-pistol look:
+-- Which library clips the game plays. A slot left out (or nil) falls back
+-- to the default noted in Config.Clips. To go back to the single-pistol look:
 -- walk "gunslingerWalk" or "cowboyWalk", run "animeRun", aim "pistolAim",
--- fire "pistolFire", spin nil (and set Config.Gun to one shot: see there).
+-- fire "pistolFire", no idle/jump/fall/land/spin (and set Config.Gun to one
+-- shot: see there).
 Config.Set = {
-	walk = "twoGunWalk",
-	run = "twoGunRun",
+	idle = "animeIdle",
+	walk = "animeWalk",
+	run = "animeSprint",
+	jump = "animeJump",
+	fall = "animeFall",
+	land = "animeLand",
 	aim = "twoGunAim",
 	fire = "doubleShot",
 	spin = "gunSpin",
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
--- runs. Roblox's default is 16 and the map's travel times assumed 16 on
--- foot, so the run is a little faster than that.
--- The walk is the speed the cowboy walk clip's planted boots are built for
--- (WALK_COWBOY_SPEED in tools/animations/make_clips.py). R15 legs are 1.93
--- studs long, which caps a swagger-paced walk at about this; a small change
--- here just plays the clip faster or slower, a big one needs a new clip.
+-- runs. They are the speeds the set's walk and run clips are built for, so
+-- the planted feet match the ground exactly. R15 legs are 1.93 studs long,
+-- which caps an easy walk at about 6; the sprint is 18 (Roblox's default
+-- speed is 16, and the map's travel times assumed 16 on foot).
 Config.Speed = {
-	walk = 5.5,
-	run = 18,
+	walk = Config.Library[Config.Set.walk].speed,
+	run = Config.Library[Config.Set.run].speed,
 }
 
 -- Dash. Numbers are a first draft to tune in playtests.
@@ -85,9 +95,10 @@ Config.Roll = {
 -- running (sprint held and moving) or during a roll.
 -- (The single pistol was shotInterval 0.4, fireSeconds 0.32, no second shot.)
 Config.Gun = {
-	shotInterval = 0.6, -- seconds between presses that fire
-	fireSeconds = 0.5, -- the fire clip's length; must stay under shotInterval
-	secondShotAt = 0.15, -- when the second pistol goes off, seconds into the clip (nil for one shot)
+	shotInterval = 0.7, -- seconds between presses that fire
+	fireSeconds = 0.6, -- the fire clip's length; must stay under shotInterval
+	firstShotAt = 0.05, -- when the right pistol goes off, seconds into the clip
+	secondShotAt = 0.24, -- when the left pistol goes off (nil for one shot)
 	holdAfterShot = 0.9, -- a shot from the hip keeps the guns up this long
 }
 
@@ -129,7 +140,7 @@ Config.Locomotion = {
 	climbClipSpeed = 5,
 	swimClipSpeed = 10,
 	jumpHold = 0.31, -- seconds the jump clip plays before the fall clip takes over
-	landSeconds = 0.25, -- how long the land clip owns the body (when there is one)
+	landSeconds = 0.44, -- the land clip's length; it owns the body this long (when there is one)
 }
 
 -- Fade times, seconds.
@@ -155,7 +166,7 @@ end
 
 -- One id per slot. nil means "no clip yet" and uses the fallback in brackets.
 Config.Clips = {
-	idle = clip(135298395360363), -- WildWest Idle
+	idle = fromSet("idle") or clip(135298395360363), -- [WildWest Idle, hand hovering by the holster]
 	-- Jump and fall are on Roblox's defaults (user, 2026-11-29). The first
 	-- Western versions are uploaded and kept: walk 83054715161399 (and a
 	-- second that slid, 133749222003498), run 113809246654927, jump
@@ -166,9 +177,9 @@ Config.Clips = {
 	runBack = nil :: string?, -- [run]
 	runLeft = nil :: string?, -- [run]
 	runRight = nil :: string?, -- [run]
-	jump = clip(507765000), -- Roblox default
-	fall = clip(507767968), -- Roblox default
-	land = nil :: string?, -- [none] (Roblox's default jumping has no land clip)
+	jump = fromSet("jump") or clip(507765000), -- [Roblox default]
+	fall = fromSet("fall") or clip(507767968), -- [Roblox default]
+	land = fromSet("land"), -- [none] (Roblox's default jumping has no land clip)
 	climb = clip(507765644), -- Roblox default
 	swim = clip(913384386), -- Roblox default
 	swimIdle = clip(913389285), -- Roblox default

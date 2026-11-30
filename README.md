@@ -65,24 +65,29 @@ Every number and clip id is in `Shared/Movement/Config.luau`. The client's
 `Animate` in StarterCharacterScripts replaces Roblox's default animator.
 
 Clip sets: `Config.Library` names every Western clip, and `Config.Set` picks
-which ones the game plays. The game is on the two-gun set (a pistol in each
-hand): two-gun walk, two-gun run, two-gun aim, double shot and gun spin. Saved
-in the library for later: `gunslingerWalk` (a hand on each holster), `animeRun`
-(arms trailing behind), and the single-pistol aim and fire.
+which ones the game plays. The game is on the anime set (a pistol in each
+hand): idle, walk, sprint, jump, fall, land, two-gun aim, double shot and gun
+spin. Saved in the library for later: `gunslingerWalk` (a hand on each
+holster), `animeRun` (arms trailing behind), `cowboyWalk`, and the
+single-pistol aim and fire.
 
-Walk and run: characters walk (5.5 studs a second) and run only while Sprint
-is held (18 studs a second): Left Ctrl, clicking the left stick on a gamepad,
-or the on-screen RUN button. The server sets the speed. The walk and run clips
-cross-fade by ground speed. The guns can't come up while running: no aiming
-and no firing. Now and then while walking with the guns down, the right pistol
-spins (every 5 to 11 seconds, timed from the simulation clock so the server
-and client agree).
+Walk and run: characters walk (6 studs a second) and run only while Sprint is
+held (18 studs a second): Left Ctrl, clicking the left stick on a gamepad, or
+the on-screen RUN button. The server sets the speed, which comes from the
+set's walk and run clips. The walk and run clips cross-fade by ground speed.
+The guns can't come up while running: no aiming and no firing. Now and then
+while walking with the guns down, the right pistol spins (every 5 to 11
+seconds, timed from the simulation clock so the server and client agree).
 
-The walk's boots are pinned to the ground: `walk_cowboy` in
-`tools/animations/make_clips.py` moves each planted boot straight back at the
-walking speed and solves the hip and knee angles to keep it there. So the walk
-speed in `Config.Speed` and the clip are a pair. R15 legs are 1.93 studs long,
-which caps a swagger-paced walk at about 5.5.
+Planted feet: `planted_gait` in `tools/animations/make_clips.py` moves each
+planted foot straight back at the clip's ground speed and solves the hip and
+knee angles to keep it there, so the walk and the sprint cannot skate. That
+is why each clip carries a speed in the library and `Config.Speed` reads it.
+R15 legs are 1.93 studs long, which caps an easy walk at about 6.
+
+Jumping: the leap clip for the first 0.31 seconds, then the fall clip. The
+landing crouch plays only when landing slowly, since it plants both feet;
+landing at a run goes straight back to running.
 
 Dash: Q, gamepad Y, or the on-screen button on phones; every 3 seconds.
 
@@ -92,8 +97,8 @@ direction. No invincibility yet. E is also Roblox's default interact key
 (ProximityPrompt), so prompts will need another key once NPCs have them.
 
 Pistols (animation only for now, nothing is hit): left mouse button or gamepad
-R2 fires the double shot, the right pistol then the left 0.15 seconds later,
-at most once every 0.6 seconds; right mouse button or gamepad L2 aims both
+R2 fires the double shot, the right pistol then the left 0.19 seconds later,
+at most once every 0.7 seconds; right mouse button or gamepad L2 aims both
 pistols while held. A shot from the hip raises the guns by itself. The aim and
 fire clips move only the arms, shoulders and head, so they play over the
 walk. Not during a roll or while running. A placeholder revolver (`GunProp`)

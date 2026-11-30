@@ -221,8 +221,11 @@ function Animate.step(rig: any, now: number)
 			character:SetAttribute("LandAt", now)
 		end
 		groundLocomotion(wanted, rig)
+		-- The landing crouch plants both feet, so it only plays when the
+		-- character lands slowly; landing at a run goes straight back to running.
 		local landAt = character:GetAttribute("LandAt") :: number?
-		if landAt and now - landAt < L.landSeconds then
+		local drift = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+		if landAt and now - landAt < L.landSeconds and drift.Magnitude < Config.Speed.walk * 1.5 then
 			want(wanted, "land", 1, 1, P.action, F.dash, false, landAt)
 		end
 	end
