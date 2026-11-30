@@ -322,6 +322,9 @@ Config.Locomotion = {
 	-- times their own speed (slow-motion legs look worse than a little skate).
 	strideAt = 3,
 	minWarp = 0.6,
+	-- The least the walk weighs while a direction is held, so it keeps
+	-- cycling in step through a change of direction (Animate).
+	strideTrace = 0.004,
 	climbClipSpeed = 5,
 	swimClipSpeed = 10,
 	jumpHold = 0.31, -- seconds the jump clip plays before the fall clip takes over

@@ -108,7 +108,8 @@ local function want(
 	}
 end
 
-local function groundLocomotion(wanted: { [string]: Want }, rig: any)
+-- `gunUp`: the aim clip is about to go on top (aiming, or just after a shot).
+local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boolean)
 	local L = Config.Locomotion
 	local P = Config.Priority
 	local fade = Config.Fade.locomotion
@@ -127,12 +128,28 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 
 	-- The standing pose is always there on the bottom layer. The stride fades
 	-- in over it as the character gets going and back out as it stops.
-	local idleSlot = if crouched then "crouchIdle" elseif armed then "idleArmed" else "idle"
+	-- The pistol idle stands turned, gun side ahead. The aim and shot clips
+	-- carry the chest and the gun arm on top of the hips and are built for
+	-- hips that face forward, so with the gun up the plain idle goes
+	-- underneath; on the pistol idle the muzzle pointed 15 degrees off the
+	-- crosshair standing still and swung every time the legs started or stopped.
+	local idleSlot = if crouched then "crouchIdle" elseif armed and not gunUp then "idleArmed" else "idle"
 	want(wanted, idleSlot, 1, 1, P.idle, fade, true)
-	if speed < L.idleBelow then
+
+	-- How much the legs are striding, from the ground speed. While a
+	-- direction is held the stride never goes quite to nothing: turning back
+	-- takes the speed through zero for a moment, and if the walk stopped
+	-- there it would start again from its first frame (legs snapping to the
+	-- idle and back with every change of direction). Kept at a trace, it
+	-- carries on in step and only dips. Against a wall that leaves the idle
+	-- showing, with the walk turning over unseen underneath.
+	local stride = math.clamp((speed - L.idleBelow) / (L.strideAt - L.idleBelow), 0, 1)
+	if rig.humanoid.MoveDirection.Magnitude > 0.1 then
+		stride = math.max(stride, L.strideTrace)
+	end
+	if stride <= 0 then
 		return
 	end
-	local stride = math.clamp((speed - L.idleBelow) / (L.strideAt - L.idleBelow), 0, 1)
 
 	-- The walk clip alone up to walking speed; the run clip alone from running
 	-- speed (which only sprinting reaches); a cross-fade while speeding up or
@@ -263,7 +280,15 @@ function Animate.step(rig: any, now: number)
 		if state == Enum.HumanoidStateType.Landed then
 			character:SetAttribute("LandAt", now)
 		end
-		groundLocomotion(wanted, rig)
+		-- Is the gun up (aiming, or just after a shot)? The same test as for
+		-- the aim clip further down; the legs' idle depends on it.
+		local shotAt = character:GetAttribute("FireAt") :: number?
+		local gunUp = character:GetAttribute("Armed") == true
+			and (
+				character:GetAttribute("Aiming") == true
+				or (shotAt ~= nil and now - shotAt < Config.Gun.holdAfterShot)
+			)
+		groundLocomotion(wanted, rig, gunUp)
 		-- The landing crouch plants both feet, so it only plays when the
 		-- character lands slowly; landing at a run goes straight back to running.
 		local landAt = character:GetAttribute("LandAt") :: number?

@@ -103,7 +103,14 @@ hand resting on the holstered pistol) and `GunslingerRun` instead of the
 sprint (the same planted legs at 18 studs a second with more twist and
 bounce, the pistol held up in front on a right-angle arm, the left arm
 pumping). They are the `idleArmed` and `runArmed` slots in `Config.Set`, and
-are left out with two pistols. The walk is the same either way.
+are left out with two pistols. The walk is the same either way. With the gun
+up (aiming, or just after a shot) the plain idle goes underneath instead of
+`PistolIdle`: the aim and shot clips carry the chest and gun arm on top of
+the hips and are built for hips that face forward, and `PistolIdle` turns
+them 12 degrees, which pointed the muzzle off the crosshair and swung it
+whenever the legs started or stopped. While a direction is held the walk
+also keeps a trace of weight (`Config.Locomotion.strideTrace`) so it stays
+in step when the speed passes through zero on a change of direction.
 
 The guns can't come up while running: no aiming and no firing. Now and then
 while walking with the guns down, the right pistol spins (every 5 to 11
