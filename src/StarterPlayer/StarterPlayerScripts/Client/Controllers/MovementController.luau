@@ -1,20 +1,22 @@
 --[[
 	MovementController (client)
 	The looks of movement, drawn on this device only. The movement itself
-	(dash push and clip choice) runs in Shared.Movement inside the simulation.
+	(dash and roll pushes, clip choice) runs in Shared.Movement inside the
+	simulation.
 
-	  Dust      a puff at the feet whenever any character starts a dash
-	  FOV punch a quick widen-and-return when you dash
-	  Button    an on-screen dash button on touch devices, wired into the
-	            Dash input action's Touch binding
+	  Dust      a puff at the feet when any character starts a dash or a roll,
+	            and a second puff as a roll comes up onto one knee
+	  FOV punch a quick widen-and-return when you dash; softer and longer for a roll
+	  Buttons   on-screen DASH and ROLL buttons on touch devices, wired into
+	            each input action's Touch binding
 
-	A dash is noticed by its DashStart attribute changing. If the server rolls
-	a predicted dash back, the puff has already played; it's small enough not
-	to matter.
+	A move is noticed by its DashStart or RollStart attribute changing. If the
+	server rolls a predicted move back, the puff has already played; it's small
+	enough not to matter.
 
 	To build:
 	  [ ] Drawn dust flipbook and speed lines (Anime look page) instead of the stock smoke
-	  [ ] Dash button art and placement from the HUD layout (Interface page)
+	  [ ] Button art and placement from the HUD layout (Interface page)
 ]]
 
 local Debris = game:GetService("Debris")
@@ -27,14 +29,18 @@ local Workspace = game:GetService("Workspace")
 local Movement = require(ReplicatedStorage.Shared.Movement)
 
 local Config = Movement.Config
-local Look = Config.DashLook
+local DashLook = Config.DashLook
+local RollLook = Config.RollLook
 
 local MovementController = {}
 
 local localPlayer = Players.LocalPlayer
 local lastDashSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local lastRollSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local rollRecovered: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 
-local punchStartedAt: number? = nil
+-- One FOV punch at a time; a new one restarts from the resting FOV.
+local punch: { startedAt: number, degrees: number, seconds: number }? = nil
 local baseFov = 70
 
 local function feetPosition(character: Model): Vector3?
@@ -46,7 +52,7 @@ local function feetPosition(character: Model): Vector3?
 	return root.Position - Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
 end
 
-local function puffDust(character: Model)
+local function puffDust(character: Model, count: number)
 	local feet = feetPosition(character)
 	if feet == nil then
 		return
@@ -72,99 +78,125 @@ local function puffDust(character: Model)
 	dust.Rate = 0
 	dust.Parent = attachment
 	attachment.Parent = Workspace.Terrain
-	dust:Emit(Look.dustCount)
+	dust:Emit(count)
 	Debris:AddItem(attachment, 1)
 end
 
-local function startFovPunch()
+local function startFovPunch(degrees: number, seconds: number)
 	local camera = Workspace.CurrentCamera
 	if camera == nil then
 		return
 	end
-	if punchStartedAt == nil then
+	if punch == nil then
 		baseFov = camera.FieldOfView
 	end
-	punchStartedAt = os.clock()
+	punch = { startedAt = os.clock(), degrees = degrees, seconds = seconds }
 end
 
 local function updateFovPunch()
-	if punchStartedAt == nil then
+	if punch == nil then
 		return
 	end
 	local camera = Workspace.CurrentCamera
 	if camera == nil then
 		return
 	end
-	local t = (os.clock() - punchStartedAt) / Look.fovSeconds
+	local t = (os.clock() - punch.startedAt) / punch.seconds
 	if t >= 1 then
 		camera.FieldOfView = baseFov
-		punchStartedAt = nil
+		punch = nil
 	else
-		camera.FieldOfView = baseFov + Look.fovPunch * math.sin(math.pi * t)
+		camera.FieldOfView = baseFov + punch.degrees * math.sin(math.pi * t)
 	end
 end
 
-local function watchDashes()
+local function watchMoves()
 	local now = time()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
-		if character then
-			local started = Movement.Dash.startedAt(character)
-			if started and started ~= lastDashSeen[character] then
-				lastDashSeen[character] = started
-				if now - started < 0.3 then
-					puffDust(character)
+		if character == nil then
+			continue
+		end
+
+		local dashStarted = Movement.Dash.startedAt(character)
+		if dashStarted and dashStarted ~= lastDashSeen[character] then
+			lastDashSeen[character] = dashStarted
+			if now - dashStarted < 0.3 then
+				puffDust(character, DashLook.dustCount)
+				if player == localPlayer then
+					startFovPunch(DashLook.fovPunch, DashLook.fovSeconds)
+				end
+			end
+		end
+
+		local rollStarted = Movement.Roll.startedAt(character)
+		if rollStarted then
+			if rollStarted ~= lastRollSeen[character] then
+				lastRollSeen[character] = rollStarted
+				if now - rollStarted < 0.3 then
+					puffDust(character, RollLook.dustCount)
 					if player == localPlayer then
-						startFovPunch()
+						startFovPunch(RollLook.fovPunch, RollLook.fovSeconds)
 					end
+				end
+			end
+			local sinceStart = now - rollStarted
+			if rollRecovered[character] ~= rollStarted and sinceStart >= RollLook.recoverAt then
+				rollRecovered[character] = rollStarted
+				if sinceStart < RollLook.recoverAt + 0.3 then
+					puffDust(character, RollLook.recoverDustCount)
 				end
 			end
 		end
 	end
 end
 
-local function makeTouchButton()
+local function makeTouchButtons()
 	if not UserInputService.TouchEnabled then
-		return
-	end
-	local action = Movement.Inputs.waitForDash(localPlayer, 30)
-	local binding = action and action:FindFirstChild("Touch")
-	if binding == nil or not binding:IsA("InputBinding") then
 		return
 	end
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MovementTouch"
 	gui.ResetOnSpawn = false
-
-	local button = Instance.new("TextButton")
-	button.Name = "DashButton"
-	button.AnchorPoint = Vector2.new(1, 1)
-	button.Position = UDim2.new(1, -150, 1, -110)
-	button.Size = UDim2.fromOffset(64, 64)
-	button.BackgroundColor3 = Color3.fromRGB(60, 42, 30)
-	button.BackgroundTransparency = 0.25
-	button.Text = "DASH"
-	button.TextColor3 = Color3.fromRGB(245, 232, 210)
-	button.Font = Enum.Font.GothamBold
-	button.TextSize = 14
-	button.Parent = gui
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = button
-
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
-	binding.UIButton = button
+
+	local function addButton(actionName: string, label: string, offset: Vector2)
+		local action = Movement.Inputs.waitFor(localPlayer, actionName, 30)
+		local binding = action and action:FindFirstChild("Touch")
+		if binding == nil or not binding:IsA("InputBinding") then
+			return
+		end
+		local button = Instance.new("TextButton")
+		button.Name = actionName .. "Button"
+		button.AnchorPoint = Vector2.new(1, 1)
+		button.Position = UDim2.new(1, offset.X, 1, offset.Y)
+		button.Size = UDim2.fromOffset(64, 64)
+		button.BackgroundColor3 = Color3.fromRGB(60, 42, 30)
+		button.BackgroundTransparency = 0.25
+		button.Text = label
+		button.TextColor3 = Color3.fromRGB(245, 232, 210)
+		button.Font = Enum.Font.GothamBold
+		button.TextSize = 14
+		button.Parent = gui
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(1, 0)
+		corner.Parent = button
+		binding.UIButton = button
+	end
+
+	addButton("Dash", "DASH", Vector2.new(-150, -110))
+	addButton("Roll", "ROLL", Vector2.new(-225, -60))
 end
 
 function MovementController.init(_registry) end
 
 function MovementController.start()
 	RunService.RenderStepped:Connect(function()
-		watchDashes()
+		watchMoves()
 		updateFovPunch()
 	end)
-	task.spawn(makeTouchButton)
+	task.spawn(makeTouchButtons)
 end
 
 return MovementController

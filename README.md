@@ -66,6 +66,11 @@ Every number and clip id is in `Shared/Movement/Config.luau`. The client's
 
 Dash: Q, gamepad Y, or the on-screen button on phones; every 3 seconds.
 
+Roll: E, gamepad B, or the on-screen button; a forward tumble of about 12
+studs, from the ground only, every 1.2 seconds. The character commits to one
+direction. No invincibility yet. E is also Roblox's default interact key
+(ProximityPrompt), so prompts will need another key once NPCs have them.
+
 ## Animations
 
 The Western clips are written as code in `tools/animations/make_clips.py`
@@ -79,6 +84,10 @@ It writes `dev/Animations/<Clip>.rbxmx`, which Rojo maps to
 `ServerStorage.DevAnimations` for previewing, and which are uploaded to
 Roblox as Animation assets. Put each returned id in `Config.Clips`, along with
 the clip's ground speed (walk 4.3, run 12.1 studs a second, measured in Studio).
+
+The Roll clip turns the whole body once around the hips, so its hip height at
+each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
+body on the ground. Re-measure that list if the roll poses change.
 
 ## Syncing to Studio
 

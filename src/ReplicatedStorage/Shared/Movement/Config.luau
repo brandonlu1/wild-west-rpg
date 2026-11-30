@@ -27,13 +27,25 @@ Config.Dash = {
 	animSeconds = 0.35, -- how long the dash clip owns the body
 }
 
--- Input for the dash. Q and gamepad Y match the Character Controller
--- Library's slot 6, so the dash can move to a CCL ability later unchanged.
+-- Roll: a forward tumble. The push starts at `speed` and falls to zero over
+-- `duration` (about 12 studs in all). Ground only; no invincibility yet.
+Config.Roll = {
+	cooldown = 1.2, -- seconds from one roll start to the next
+	duration = 0.6, -- seconds the push lasts
+	speed = 30, -- studs a second at the start of the push
+	animSeconds = 0.7, -- the Roll clip's length; it owns the body this long
+}
+
+-- One input action per move. Dash: Q and gamepad Y match the Character
+-- Controller Library's slot 6, so it can move to a CCL ability later unchanged.
+-- Roll: E is also Roblox's default key for ProximityPrompts, so interact
+-- prompts will need another key (or the roll will) once NPCs have them.
 Config.Input = {
 	contextName = "PlayContext",
-	dashAction = "Dash",
-	keyboard = Enum.KeyCode.Q,
-	gamepad = Enum.KeyCode.ButtonY,
+	actions = {
+		Dash = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonY },
+		Roll = { keyboard = Enum.KeyCode.E, gamepad = Enum.KeyCode.ButtonB },
+	},
 }
 
 -- Speeds the walk and run clips were authored at (studs a second, at normal
@@ -86,6 +98,7 @@ Config.Clips = {
 	dashBack = clip(80493459373323), -- WildWest DashBack
 	dashLeft = clip(98917954007278), -- WildWest DashLeft
 	dashRight = clip(89634549188865), -- WildWest DashRight
+	roll = clip(115394746536076), -- WildWest Roll
 }
 
 Config.Priority = {
@@ -100,6 +113,16 @@ Config.DashLook = {
 	fovPunch = 8, -- degrees added at the peak
 	fovSeconds = 0.25,
 	dustCount = 14,
+}
+
+-- Client-side look of the roll: dust as the hands hit the ground, a second
+-- puff as the character comes up on one knee, and a softer, longer FOV punch.
+Config.RollLook = {
+	fovPunch = 5,
+	fovSeconds = 0.5,
+	dustCount = 10,
+	recoverAt = 0.5, -- seconds into the roll for the second puff
+	recoverDustCount = 16,
 }
 
 return Config

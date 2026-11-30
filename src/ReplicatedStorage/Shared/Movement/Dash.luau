@@ -9,8 +9,8 @@
 	  DashStart  time() the current or last dash began
 	  DashDir    flat unit direction of that dash
 
-	The push is a LinearVelocity on the root with no vertical force, so gravity
-	and jumps still work during a dash.
+	Returns the velocity the shared push should hold this frame, or nil. The
+	push has no vertical force, so gravity and jumps still work during a dash.
 ]]
 
 local Config = require(script.Parent.Config)
@@ -41,10 +41,16 @@ function Dash.startedAt(character: Model): number?
 	return character:GetAttribute("DashStart") :: number?
 end
 
-function Dash.step(rig: any, now: number)
+-- True while the dash is pushing the character.
+function Dash.isActive(character: Model, now: number): boolean
+	local started = Dash.startedAt(character)
+	return started ~= nil and now - started < Config.Dash.duration
+end
+
+-- `blocked` is true while another move (the roll) owns the character.
+function Dash.step(rig: any, now: number, blocked: boolean): Vector3?
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
-	local push: LinearVelocity = rig.push
 
 	local held = rig.dashAction ~= nil and rig.dashAction:GetState() == true
 	local wasHeld = character:GetAttribute("DashHeld") == true
@@ -53,7 +59,7 @@ function Dash.step(rig: any, now: number)
 	end
 
 	local started = Dash.startedAt(character)
-	if held and not wasHeld then
+	if held and not wasHeld and not blocked then
 		local ready = started == nil or now - started >= Config.Dash.cooldown
 		-- (Humanoid.Health has no simulation access; the Dead state covers it.)
 		if ready and not BLOCKED[humanoid:GetState()] then
@@ -66,18 +72,13 @@ function Dash.step(rig: any, now: number)
 		end
 	end
 
-	local pushing = started ~= nil and now - started < Config.Dash.duration
-	if pushing then
+	if started ~= nil and now - started < Config.Dash.duration then
 		local direction = character:GetAttribute("DashDir") :: Vector3?
 		if direction then
-			push.VectorVelocity = direction * Config.Dash.speed
-		else
-			pushing = false
+			return direction * Config.Dash.speed
 		end
 	end
-	if push.Enabled ~= pushing then
-		push.Enabled = pushing
-	end
+	return nil
 end
 
 return Dash

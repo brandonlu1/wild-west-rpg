@@ -4,10 +4,11 @@
 	(Server Authority needs this: InputAction state reaches the server for the
 	same simulation frame and is replayed when the client resimulates).
 
-	The server builds it once per player:
-	  Player.Inputs.PlayContext.Dash   InputAction (Bool)
-	    Keyboard  Config.Input.keyboard
-	    Gamepad   Config.Input.gamepad
+	The server builds it once per player, one InputAction (Bool) for each entry
+	in Config.Input.actions:
+	  Player.Inputs.PlayContext.Dash, Player.Inputs.PlayContext.Roll
+	    Keyboard  the action's keyboard key
+	    Gamepad   the action's gamepad button
 	    Touch     no key; the client points UIButton at its on-screen button
 ]]
 
@@ -28,42 +29,44 @@ function Inputs.build(player: Player)
 	context.Name = Config.Input.contextName
 	context.Parent = folder
 
-	local dash = Instance.new("InputAction")
-	dash.Name = Config.Input.dashAction
-	dash.Type = Enum.InputActionType.Bool
-	dash.Parent = context
+	for name, keys in Config.Input.actions do
+		local action = Instance.new("InputAction")
+		action.Name = name
+		action.Type = Enum.InputActionType.Bool
+		action.Parent = context
 
-	local function bind(name: string, keyCode: Enum.KeyCode?)
-		local binding = Instance.new("InputBinding")
-		binding.Name = name
-		if keyCode then
-			binding.KeyCode = keyCode
+		local function bind(bindingName: string, keyCode: Enum.KeyCode?)
+			local binding = Instance.new("InputBinding")
+			binding.Name = bindingName
+			if keyCode then
+				binding.KeyCode = keyCode
+			end
+			binding.Parent = action
 		end
-		binding.Parent = dash
+		bind("Keyboard", keys.keyboard)
+		bind("Gamepad", keys.gamepad)
+		bind("Touch", nil)
 	end
-	bind("Keyboard", Config.Input.keyboard)
-	bind("Gamepad", Config.Input.gamepad)
-	bind("Touch", nil)
 
 	folder.Parent = player
 end
 
--- Finds the dash action without waiting (nil if it isn't there yet).
-function Inputs.findDash(player: Player): InputAction?
+-- Finds an action by name without waiting (nil if it isn't there yet).
+function Inputs.find(player: Player, name: string): InputAction?
 	local folder = player:FindFirstChild(FOLDER)
 	local context = folder and folder:FindFirstChild(Config.Input.contextName)
-	local action = context and context:FindFirstChild(Config.Input.dashAction)
+	local action = context and context:FindFirstChild(name)
 	if action and action:IsA("InputAction") then
 		return action
 	end
 	return nil
 end
 
--- Client: waits up to `timeout` seconds for the server-built dash action.
-function Inputs.waitForDash(player: Player, timeout: number): InputAction?
+-- Client: waits up to `timeout` seconds for a server-built action.
+function Inputs.waitFor(player: Player, name: string, timeout: number): InputAction?
 	local folder = player:WaitForChild(FOLDER, timeout)
 	local context = folder and folder:WaitForChild(Config.Input.contextName, timeout)
-	local action = context and context:WaitForChild(Config.Input.dashAction, timeout)
+	local action = context and context:WaitForChild(name, timeout)
 	if action and action:IsA("InputAction") then
 		return action
 	end

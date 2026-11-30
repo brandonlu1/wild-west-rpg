@@ -9,9 +9,11 @@
 	  Server  steps every player's character (that's what other players see)
 	  Client  steps only the local player's character (prediction)
 
-	Each step runs Dash.step (the push), then Animate.step (which clips play).
-	Looks that don't change the game (dust, FOV punch, the touch button) are in
-	the client's MovementController, outside the simulation.
+	Each step runs Roll.step and Dash.step (each may ask for a push; the roll
+	wins and blocks the dash, and the dash blocks the roll), sets the one
+	shared push, then runs Animate.step (which clips play). Looks that don't
+	change the game (dust, FOV punch, the touch buttons) are in the client's
+	MovementController, outside the simulation.
 
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
@@ -30,6 +32,7 @@ local Animate = require(script.Animate)
 local Config = require(script.Config)
 local Dash = require(script.Dash)
 local Inputs = require(script.Inputs)
+local Roll = require(script.Roll)
 
 export type Rig = {
 	player: Player,
@@ -39,12 +42,14 @@ export type Rig = {
 	animator: Animator,
 	push: LinearVelocity,
 	dashAction: InputAction?,
+	rollAction: InputAction?,
 }
 
 local Movement = {}
 Movement.Config = Config
 Movement.Inputs = Inputs
 Movement.Dash = Dash
+Movement.Roll = Roll
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -52,14 +57,14 @@ local isServer = RunService:IsServer()
 local rigs: { [Player]: Rig } = {}
 local started = false
 
--- Server: the push the dash uses, one per character.
+-- Server: the push the dash and the roll share, one per character.
 local function makePush(root: BasePart): LinearVelocity
 	local attachment = Instance.new("Attachment")
-	attachment.Name = "DashAttachment"
+	attachment.Name = "MoveAttachment"
 	attachment.Parent = root
 
 	local push = Instance.new("LinearVelocity")
-	push.Name = "DashPush"
+	push.Name = "MovePush"
 	push.Attachment0 = attachment
 	push.RelativeTo = Enum.ActuatorRelativeTo.World
 	push.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
@@ -84,12 +89,15 @@ local function addRig(player: Player, character: Model)
 
 	local push: LinearVelocity?
 	local dashAction: InputAction?
+	local rollAction: InputAction?
 	if isServer then
 		push = makePush(root)
-		dashAction = Inputs.findDash(player)
+		dashAction = Inputs.find(player, "Dash")
+		rollAction = Inputs.find(player, "Roll")
 	else
-		push = root:WaitForChild("DashPush", WAIT) :: LinearVelocity?
-		dashAction = Inputs.waitForDash(player, WAIT)
+		push = root:WaitForChild("MovePush", WAIT) :: LinearVelocity?
+		dashAction = Inputs.waitFor(player, "Dash", WAIT)
+		rollAction = Inputs.waitFor(player, "Roll", WAIT)
 	end
 	if push == nil or player.Character ~= character then
 		return
@@ -103,6 +111,7 @@ local function addRig(player: Player, character: Model)
 		animator = animator,
 		push = push,
 		dashAction = dashAction,
+		rollAction = rollAction,
 	}
 end
 
@@ -151,7 +160,19 @@ function Movement.start()
 	RunService:BindToSimulation(function()
 		local now = time()
 		for _, rig in rigs do
-			Dash.step(rig, now)
+			local character = rig.character
+			local rollVelocity = Roll.step(rig, now, Dash.isActive(character, now))
+			local dashVelocity = Dash.step(rig, now, Roll.isActive(character, now))
+			local velocity = rollVelocity or dashVelocity
+
+			local push = rig.push
+			if velocity then
+				push.VectorVelocity = velocity
+			end
+			if push.Enabled ~= (velocity ~= nil) then
+				push.Enabled = velocity ~= nil
+			end
+
 			Animate.step(rig, now)
 		end
 	end)

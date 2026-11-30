@@ -316,7 +316,69 @@ def land():
     return [(0.0, squat, LINEAR, IN), (0.08, squat, CUBIC, OUT_), (0.3, settle, CUBIC, OUT_)]
 
 
+# Hip height (LowerTorso y, studs) for each Roll keyframe, measured in Studio so
+# the lowest point of the body touches the ground at every key. Re-measure if
+# the roll poses below change; with the list empty the hips stay at 0.
+# With these the body stays within 0.25 studs of the ground for the whole clip.
+ROLL_GROUND_Y = [0.01, -0.23, 0.85, 0.98, -0.48, -1.54, -1.68, -1.40, -0.50, -0.74, -0.18, -0.01]
+
+
+def roll():
+    """Forward tumble: a dive, a tight tucked roll over the right shoulder, up
+    onto one knee with a hand on the ground, then stand. The whole body turns
+    once around the hips (LowerTorso rx goes from 0 to -360)."""
+
+    def body(angle, tilt, waist, head, r_leg, l_leg, r_arm, l_arm):
+        return {
+            "LowerTorso": P(rx=angle, rz=tilt),
+            "UpperTorso": P(rx=waist), "Head": P(rx=head),
+            "RightUpperLeg": P(rx=r_leg[0]), "RightLowerLeg": P(rx=r_leg[1]), "RightFoot": P(rx=r_leg[2]),
+            "LeftUpperLeg": P(rx=l_leg[0]), "LeftLowerLeg": P(rx=l_leg[1]), "LeftFoot": P(rx=l_leg[2]),
+            "RightUpperArm": P(rx=r_arm[0], rz=r_arm[1]), "RightLowerArm": P(rx=r_arm[2]),
+            "LeftUpperArm": P(rx=l_arm[0], rz=l_arm[1]), "LeftLowerArm": P(rx=l_arm[2]),
+        }
+
+    tuck_leg = (115, -125, 10)
+    stations = [
+        # time, pose: spin, shoulder tilt, waist curl, head, right leg, left leg, right arm, left arm
+        (0.00, body(-12, 0, -15, 5, (18, -30, 12), (18, -30, 12), (-25, 6, 15), (-25, -6, 15))),  # wind-up crouch
+        (0.09, body(-70, -4, -20, -10, (35, -15, -30), (75, -70, 0), (115, 8, 20), (115, -8, 20))),  # dive, hands down
+        (0.20, body(-160, -12, -40, -35, tuck_leg, tuck_leg, (75, -5, 80), (75, 5, 80))),  # upside down, tucked
+        (0.31, body(-250, -8, -40, -35, tuck_leg, tuck_leg, (75, -5, 80), (75, 5, 80))),  # over the back
+        (0.42, body(-325, -3, -35, -10, (100, -115, 5), (105, -110, 10), (50, 5, 40), (30, -25, 30))),  # feet come under
+        # one knee, hand planted: the hips tip 15 degrees past upright (-375) and the waist folds
+        (0.52, body(-375, 0, -50, 50, (10, -105, -35), (100, -95, 10), (60, 10, 5), (-20, -40, 35))),
+        (0.70, body(-360, 0, -4, 0, (8.4, -14, 5.6), (8.4, -14, 5.6), (0, 0, 0), (0, 0, 0))),  # standing, knees soft
+    ]
+
+    def halfway(a, b):
+        return {joint: tuple((u + v) / 2 for u, v in zip(a[joint], b[joint])) for joint in a}
+
+    keys = []
+    for i, (time, pose) in enumerate(stations):
+        keys.append((time, pose))
+        if 1 <= i < len(stations) - 1:  # an extra key mid-spin keeps the body on the ground between stations
+            next_time, next_pose = stations[i + 1]
+            keys.append(((time + next_time) / 2, halfway(pose, next_pose)))
+
+    # The spin runs at a steady rate (Linear); standing up from the knee eases
+    # in, then out (the last three keys).
+    out = []
+    for i, (time, pose) in enumerate(keys):
+        hips = ROLL_GROUND_Y[i] if len(ROLL_GROUND_Y) == len(keys) else 0.0
+        rx, ry, rz = pose["LowerTorso"][:3]
+        pose = dict(pose, LowerTorso=(rx, ry, rz, 0.0, hips, 0.0))
+        if i == len(keys) - 3:
+            out.append((time, pose, CUBIC, IN))
+        elif i >= len(keys) - 2:
+            out.append((time, pose, CUBIC, OUT_))
+        else:
+            out.append((time, pose, LINEAR, IN))
+    return out
+
+
 CLIPS = [
+    ("Roll", roll(), False, ACTION),
     ("Idle", idle(), True, IDLE),
     ("Walk", walk(), True, MOVEMENT),
     ("Run", run(), True, MOVEMENT),

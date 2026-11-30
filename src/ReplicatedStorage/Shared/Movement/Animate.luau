@@ -234,6 +234,11 @@ function Animate.step(rig: any, now: number)
 		want(wanted, dashSlot(rig), 1, 1, P.action, F.dash, false, dashStart)
 	end
 
+	local rollStart = character:GetAttribute("RollStart") :: number?
+	if rollStart and now - rollStart < Config.Roll.animSeconds then
+		want(wanted, "roll", 1, 1, P.action, F.dash, false, rollStart)
+	end
+
 	apply(rig.animator, wanted, now)
 end
 
