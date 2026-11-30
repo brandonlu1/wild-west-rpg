@@ -251,6 +251,12 @@ function Animate.step(rig: any, now: number)
 		if fireAt and now - fireAt < Config.Gun.fireSeconds then
 			want(wanted, "fire", 1, 1, P.fire, F.fire, false, fireAt)
 		end
+
+		-- The gun spin, over the walk. Raising the guns cuts it short.
+		local spinAt = character:GetAttribute("SpinAt") :: number?
+		if spinAt and not raised and now - spinAt < Config.Flourish.seconds then
+			want(wanted, "gunSpin", 1, 1, P.aim, F.aim, false, spinAt)
+		end
 	end
 
 	apply(rig.animator, wanted, now)

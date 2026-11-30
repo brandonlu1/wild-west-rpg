@@ -40,6 +40,7 @@ local lastDashSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: 
 local lastRollSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local rollRecovered: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastShotSeen: number? = nil
+local secondKickAt: number? = nil
 
 -- One FOV punch at a time; a new one restarts from the resting FOV.
 local punch: { startedAt: number, degrees: number, seconds: number }? = nil
@@ -158,7 +159,17 @@ local function watchMoves()
 	local firedAt = character and Movement.Gun.firedAt(character)
 	if firedAt and firedAt ~= lastShotSeen then
 		lastShotSeen = firedAt
-		if now - firedAt < 0.2 and punch == nil then
+		if now - firedAt < 0.2 then
+			if punch == nil then
+				startFovPunch(Config.GunLook.fovPunch, Config.GunLook.fovSeconds)
+			end
+			-- the double shot: a second kick when the other pistol goes off
+			secondKickAt = if Config.Gun.secondShotAt then firedAt + Config.Gun.secondShotAt else nil
+		end
+	end
+	if secondKickAt and now >= secondKickAt then
+		secondKickAt = nil
+		if punch == nil then
 			startFovPunch(Config.GunLook.fovPunch, Config.GunLook.fovSeconds)
 		end
 	end

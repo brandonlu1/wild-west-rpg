@@ -198,7 +198,18 @@ function Movement.start()
 				push.Enabled = velocity ~= nil
 			end
 
-			Gun.step(rig, now, Roll.isActive(character, now) or Sprint.isRunning(rig))
+			local rolling = Roll.isActive(character, now)
+			local running = Sprint.isRunning(rig)
+			Gun.step(rig, now, rolling or running)
+
+			-- Strolling: walking with the guns down and nothing else going on.
+			local planar = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+			local strolling = planar.Magnitude > Config.Locomotion.idleBelow
+				and not running
+				and not rolling
+				and velocity == nil
+				and not Gun.isRaised(character, now)
+			Gun.flourish(rig, now, strolling)
 
 			Animate.step(rig, now)
 		end

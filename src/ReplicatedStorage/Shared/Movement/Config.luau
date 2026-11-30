@@ -18,6 +18,38 @@
 
 local Config = {}
 
+-- The clip library: every Western clip by name, whether or not the game is
+-- using it right now. `speed` is the ground speed a walk or run was built
+-- for (studs a second). `Config.Set` below picks which ones play.
+Config.Library = {
+	-- The two-gun set: a pistol in each hand.
+	twoGunWalk = { id = 107913771994770, speed = 5.5 }, -- pistols carried low, planted boots
+	twoGunRun = { id = 101989400377185, speed = 13.8 }, -- pistols tucked up front, leaning in
+	twoGunAim = { id = 84005982243498 }, -- both pistols levelled (arms, shoulders, head)
+	doubleShot = { id = 88015223021405 }, -- right pistol, then the left (arms, shoulders)
+	gunSpin = { id = 81530773144764 }, -- a pistol spin now and then on the walk (right arm)
+
+	-- Saved for later use (named by the user, 2026-11-29).
+	gunslingerWalk = { id = 111147979557403, speed = 5.5 }, -- a hand on each holster, planted boots
+	animeRun = { id = 95764565386707, speed = 13.8 }, -- arms trailing behind
+
+	-- Earlier clips, kept.
+	cowboyWalk = { id = 131373743113430, speed = 5.5 }, -- hands hovering in front, planted boots
+	pistolAim = { id = 100535519732121 }, -- one-handed aim
+	pistolFire = { id = 98066912820343 }, -- one-handed shot
+}
+
+-- Which library clips the game plays. To go back to the single-pistol look:
+-- walk "gunslingerWalk" or "cowboyWalk", run "animeRun", aim "pistolAim",
+-- fire "pistolFire", spin nil (and set Config.Gun to one shot: see there).
+Config.Set = {
+	walk = "twoGunWalk",
+	run = "twoGunRun",
+	aim = "twoGunAim",
+	fire = "doubleShot",
+	spin = "gunSpin",
+}
+
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
 -- runs. Roblox's default is 16 and the map's travel times assumed 16 on
 -- foot, so the run is a little faster than that.
@@ -48,13 +80,24 @@ Config.Roll = {
 	animSeconds = 0.7, -- the Roll clip's length; it owns the body this long
 }
 
--- Pistol, animation only for now (no hits, no ammo). The interval is the
--- starter Peacekeeper's 2.5 shots a second (Tables.Guns). The gun can't come
--- up while running (sprint held and moving) or during a roll.
+-- Pistols, animation only for now (no hits, no ammo). One press fires the
+-- double shot: the right pistol, then the left. The guns can't come up while
+-- running (sprint held and moving) or during a roll.
+-- (The single pistol was shotInterval 0.4, fireSeconds 0.32, no second shot.)
 Config.Gun = {
-	shotInterval = 0.4, -- seconds between shots
-	fireSeconds = 0.32, -- the Fire clip's length; must stay under shotInterval
-	holdAfterShot = 0.9, -- a shot from the hip keeps the gun up this long
+	shotInterval = 0.6, -- seconds between presses that fire
+	fireSeconds = 0.5, -- the fire clip's length; must stay under shotInterval
+	secondShotAt = 0.15, -- when the second pistol goes off, seconds into the clip (nil for one shot)
+	holdAfterShot = 0.9, -- a shot from the hip keeps the guns up this long
+}
+
+-- The gun spin: now and then while walking with the guns down. The gap
+-- between spins is picked from the simulation clock, so the server and the
+-- predicting client agree on it.
+Config.Flourish = {
+	seconds = 0.86, -- the spin clip's length
+	minGap = 5, -- shortest and longest wait between spins, seconds
+	maxGap = 11,
 }
 
 -- One input action per move. "keyboard" is the keyboard or mouse binding.
@@ -75,15 +118,13 @@ Config.Input = {
 	},
 }
 
--- Speeds the walk and run clips were authored at (studs a second, at normal
--- height): how fast the planted foot slides back, measured in Studio. Each
--- clip plays at ground speed / clip speed, so the feet don't skate. Cowboy
--- walk 5.5 (exact: its boots are pinned to the ground at that speed), anime
--- run 13.8 (Roblox's default walk is 6.4 and run 12.8; the first Western
--- walk was 4.3 and run 12.1).
+-- walkClipSpeed and runClipSpeed are the speeds the walk and run clips were
+-- built for (how fast the planted foot slides back, measured in Studio); they
+-- come from the library. Each clip plays at ground speed / clip speed, so the
+-- feet don't skate. (Roblox's default walk is 6.4 and run 12.8.)
 Config.Locomotion = {
-	walkClipSpeed = 5.5,
-	runClipSpeed = 13.8,
+	walkClipSpeed = Config.Library[Config.Set.walk].speed,
+	runClipSpeed = Config.Library[Config.Set.run].speed,
 	idleBelow = 0.75, -- studs a second; slower than this counts as standing
 	climbClipSpeed = 5,
 	swimClipSpeed = 10,
@@ -106,17 +147,22 @@ local function clip(id: number): string
 	return "rbxassetid://" .. id
 end
 
+-- A slot filled from the library by Config.Set (nil when the set leaves it out).
+local function fromSet(slot: string): string?
+	local name = Config.Set[slot]
+	return if name then clip(Config.Library[name].id) else nil
+end
+
 -- One id per slot. nil means "no clip yet" and uses the fallback in brackets.
 Config.Clips = {
 	idle = clip(135298395360363), -- WildWest Idle
 	-- Jump and fall are on Roblox's defaults (user, 2026-11-29). The first
-	-- Western versions are uploaded and kept: walk 83054715161399,
-	-- run 113809246654927, jump 103976602033407, fall 79812819259075,
-	-- land 89370147764178 (walkClipSpeed 4.3 / runClipSpeed 12.1 with them).
-	-- WildWest Cowboy Walk 2: bow-legged swagger with planted boots. (The first
-	-- cowboy walk, 133749222003498, slid; Roblox's default is 913402848.)
-	walk = clip(131373743113430),
-	run = clip(95764565386707), -- WildWest Anime Run: arms trailing behind (Roblox default: 913376220)
+	-- Western versions are uploaded and kept: walk 83054715161399 (and a
+	-- second that slid, 133749222003498), run 113809246654927, jump
+	-- 103976602033407, fall 79812819259075, land 89370147764178.
+	-- Roblox's default walk is 913402848 and run 913376220.
+	walk = fromSet("walk"),
+	run = fromSet("run"),
 	runBack = nil :: string?, -- [run]
 	runLeft = nil :: string?, -- [run]
 	runRight = nil :: string?, -- [run]
@@ -132,8 +178,9 @@ Config.Clips = {
 	dashLeft = clip(98917954007278), -- WildWest DashLeft
 	dashRight = clip(89634549188865), -- WildWest DashRight
 	roll = clip(100956335210794), -- WildWest Shoulder Roll (the straight roll was 115394746536076)
-	aim = clip(100535519732121), -- WildWest Pistol Aim (gun arm, shoulders and head only)
-	fire = clip(98066912820343), -- WildWest Pistol Fire (gun arm and shoulders only)
+	aim = fromSet("aim"), -- upper body only, so it plays over the walk
+	fire = fromSet("fire"),
+	gunSpin = fromSet("spin"), -- [none]
 }
 
 -- Dash, roll and land on Action; the gun on top, so a shot plays over a run.

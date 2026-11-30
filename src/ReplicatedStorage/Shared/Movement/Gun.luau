@@ -13,6 +13,8 @@
 	  Aiming    true while the aim input is held
 	  FireHeld  was the fire input down last frame (to catch the press edge)
 	  FireAt    time() of the last shot
+	  SpinAt    time() the last gun spin began
+	  SpinNext  time() the next gun spin is due (nil while not strolling)
 ]]
 
 local Config = require(script.Parent.Config)
@@ -54,6 +56,34 @@ function Gun.step(rig: any, now: number, blocked: boolean)
 		if firedAt == nil or now - firedAt >= Config.Gun.shotInterval then
 			character:SetAttribute("FireAt", now)
 		end
+	end
+end
+
+-- A wait between `minGap` and `maxGap` seconds that looks random but comes
+-- only from the simulation clock, so the server and the predicting client
+-- pick the same one (math.random would not).
+local function gapAfter(now: number): number
+	local scrambled = math.sin(now * 12.9898) * 43758.5453
+	local fraction = scrambled - math.floor(scrambled)
+	return Config.Flourish.minGap + fraction * (Config.Flourish.maxGap - Config.Flourish.minGap)
+end
+
+-- The gun spin. While `strolling` (walking, guns down, nothing else going
+-- on) a spin starts every so often: SpinAt is when the last one began and
+-- SpinNext is when the next is due. Anything else resets the wait, so a spin
+-- never fires the moment the character starts walking again.
+function Gun.flourish(rig: any, now: number, strolling: boolean)
+	local character: Model = rig.character
+	local due = character:GetAttribute("SpinNext") :: number?
+	if not strolling then
+		if due ~= nil then
+			character:SetAttribute("SpinNext", nil)
+		end
+	elseif due == nil then
+		character:SetAttribute("SpinNext", now + gapAfter(now))
+	elseif now >= due then
+		character:SetAttribute("SpinAt", now)
+		character:SetAttribute("SpinNext", now + Config.Flourish.seconds + gapAfter(now))
 	end
 end
 

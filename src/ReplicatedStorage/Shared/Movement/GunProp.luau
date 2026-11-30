@@ -1,7 +1,7 @@
 --!strict
 --[[
-	GunProp: a placeholder revolver in the right hand, so the aim and fire
-	clips read as holding a pistol. A few flat-coloured blocks; the real guns
+	GunProp: a placeholder revolver in each hand, so the two-gun aim and
+	double-shot clips read as holding pistols. A few flat-coloured blocks; the real guns
 	come with the Gear system (Tables.Guns, Inventory).
 
 	Built in "grip space": the origin is where the hand holds it, -Z is the
@@ -54,20 +54,25 @@ function GunProp.build(): Model
 	return model
 end
 
--- Puts the prop in the character's right hand. Returns nil if the hand or its
--- grip attachment is missing.
-function GunProp.attach(character: Model): Model?
-	local hand = character:FindFirstChild("RightHand")
-	local grip = hand and hand:FindFirstChild("RightGripAttachment")
+-- One prop per hand: the model's name in the character, the hand, its grip.
+local HANDS = {
+	{ name = "GunProp", hand = "RightHand", grip = "RightGripAttachment" },
+	{ name = "GunPropLeft", hand = "LeftHand", grip = "LeftGripAttachment" },
+}
+
+local function attachTo(character: Model, side): Model?
+	local hand = character:FindFirstChild(side.hand)
+	local grip = hand and hand:FindFirstChild(side.grip)
 	if hand == nil or not hand:IsA("BasePart") or grip == nil or not grip:IsA("Attachment") then
 		return nil
 	end
-	local existing = character:FindFirstChild("GunProp")
+	local existing = character:FindFirstChild(side.name)
 	if existing then
 		existing:Destroy()
 	end
 
 	local model = GunProp.build()
+	model.Name = side.name
 	local handle = model.PrimaryPart :: BasePart
 	model:PivotTo(hand.CFrame * grip.CFrame)
 
@@ -80,6 +85,14 @@ function GunProp.attach(character: Model): Model?
 
 	model.Parent = character
 	return model
+end
+
+-- Puts a revolver in each hand (the two-gun set). Returns the right-hand
+-- one, or nil if that hand or its grip attachment is missing.
+function GunProp.attach(character: Model): Model?
+	local right = attachTo(character, HANDS[1])
+	attachTo(character, HANDS[2])
+	return right
 end
 
 return GunProp

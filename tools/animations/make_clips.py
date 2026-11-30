@@ -573,7 +573,7 @@ def arm_ik(pelvis, chest, target, flare):
 WALK_COWBOY_SPEED = 5.5
 
 
-def walk_cowboy(count=24, length=0.66, speed=WALK_COWBOY_SPEED):
+def walk_cowboy(count=24, length=0.66, speed=WALK_COWBOY_SPEED, carry="holsters"):
     """Cowboy swagger: bow-legged, heel first, the hips swaying out over each
     planted boot while the shoulders roll the other way, a hand resting on
     each holster at the side of the hips with the elbows angled back, chin a
@@ -587,7 +587,11 @@ def walk_cowboy(count=24, length=0.66, speed=WALK_COWBOY_SPEED):
     is the right heel striking; the left side is the same half a stride later.
 
     The legs are only 1.93 studs long, which caps a relaxed walk at about this
-    speed; a faster walk needs a quicker `length`, not a longer stride."""
+    speed; a faster walk needs a quicker `length`, not a longer stride.
+
+    `carry` picks the arms. "holsters" (the gunslinger walk): a hand resting
+    on each holster. "guns" (the two-gun walk): a pistol carried low in each
+    hand, arms loose, swinging a little against the legs."""
     stance = 0.6  # share of the stride each boot spends on the ground
     travel = speed * stance * length  # how far the ground moves under a planted boot
     front = 0.47 * travel  # the heel strikes this far ahead of the hips
@@ -679,6 +683,13 @@ def walk_cowboy(count=24, length=0.66, speed=WALK_COWBOY_SPEED):
             "RightUpperArm": P(rx=upper[0], ry=upper[1], rz=upper[2]),
             "RightLowerArm": P(rx=bend),
         }
+        if carry == "guns":
+            c = math.cos(2 * math.pi * p)  # the arm swings back as its own leg steps forward
+            arms[i] = {
+                "RightUpperArm": P(rx=-5 - 7 * c, rz=9),
+                "RightLowerArm": P(rx=24 - 5 * c),
+                "RightHand": P(rx=-6),
+            }
 
     keys = []
     for n in range(count + 1):
@@ -762,8 +773,112 @@ def fire():
     ]
 
 
+# --- the two-gun set: a pistol in each hand -------------------------------------
+
+# Added to the two-gun run's hip height so the planted foot meets the ground.
+RUN_TWO_GUN_LIFT = 0.17
+
+
+def run_two_gun():
+    """Two-gun sprint: leaning into it, both pistols held up by the shoulders
+    with the elbows tucked, each arm pumping a little against its own leg."""
+    lean = 10
+    hips, knees, feet = [50, 10, -35, 26], [-14, -40, -24, -112], [12, 4, -32, 8]
+    pump = [10, 0, -10, 0]  # the arm is back while its own leg is forward
+    twist, bob = [-8, 0, 8, 0], [-0.05, -0.2, -0.05, -0.2]
+    legs = [leg(hips[k] + lean, knees[k], feet[k], 1) for k in range(4)]
+    arms = [{
+        "RightUpperArm": P(rx=-12 - pump[k], rz=16),
+        "RightLowerArm": P(rx=112 + pump[k] * 0.6),  # forearm folded up: the muzzle points up and ahead
+        "RightHand": P(rx=6),
+    } for k in range(4)]
+    extra = [{
+        "LowerTorso": P(rx=-lean, ry=-twist[k] * 0.6, y=bob[k] + RUN_TWO_GUN_LIFT),
+        "UpperTorso": P(rx=-14, ry=twist[k] * 1.5),
+        "Head": P(rx=18, ry=-twist[k] * 0.9),
+    } for k in range(4)]
+    return cycle(0.52, legs, arms, extra)
+
+
+TWO_GUN_AIM_JOINTS = {"UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand",
+                      "LeftUpperArm", "LeftLowerArm", "LeftHand"}
+TWO_GUN_FIRE_JOINTS = TWO_GUN_AIM_JOINTS - {"Head"}
+SPIN_JOINTS = {"RightUpperArm", "RightLowerArm", "RightHand"}
+
+
+def two_gun_pose(right=(94.0, 5.0, 0.0), left=(90.0, 5.0, 0.0), lean=-4.0, turn=0.0):
+    """Both pistols levelled, shoulders square, the guns angled in a touch so
+    they converge. `right` and `left` are (arm raise, elbow bend, wrist kick).
+    `turn` twists the shoulders (+ is to the left); each arm swings the other
+    way by the same amount, so both guns keep pointing straight ahead."""
+    return {
+        "UpperTorso": P(rx=lean, ry=turn),
+        "Head": P(rx=2, ry=-turn * 0.9),
+        "RightUpperArm": P(rx=right[0], rz=turn - 5),
+        "RightLowerArm": P(rx=right[1]),
+        "RightHand": P(rx=right[2]),
+        "LeftUpperArm": P(rx=left[0], rz=turn + 5),
+        "LeftLowerArm": P(rx=left[1]),
+        "LeftHand": P(rx=left[2]),
+    }
+
+
+def two_gun_aim():
+    """Both pistols held on target, with a slow breath."""
+    return [
+        (0.0, two_gun_pose(), CUBIC, INOUT),
+        (1.2, two_gun_pose(right=(92.5, 6.5, 0.0), left=(88.5, 6.5, 0.0), lean=-3.0), CUBIC, INOUT),
+        (2.4, two_gun_pose(), CUBIC, INOUT),
+    ]
+
+
+# When the second pistol goes off, seconds into the DoubleShot clip
+# (Config.Gun.secondShotAt must match).
+DOUBLE_SHOT_SECOND = 0.15
+
+
+def double_shot():
+    """One pistol, then the other: the right gun kicks and the right shoulder
+    rocks back, and as it settles the left gun kicks the other way."""
+    rest, kick, ease = (94.0, 5.0, 0.0), (100.0, 18.0, 10.0), (98.0, 13.0, 6.0)
+    left_rest, left_kick, left_ease = (90.0, 5.0, 0.0), (96.0, 18.0, 10.0), (94.0, 13.0, 6.0)
+    second = DOUBLE_SHOT_SECOND
+    return [
+        (0.0, two_gun_pose(), LINEAR, IN),
+        (0.03, two_gun_pose(right=kick, lean=-2, turn=-6), LINEAR, IN),
+        (0.09, two_gun_pose(right=ease, lean=-3, turn=-4), CUBIC, OUT_),
+        (second, two_gun_pose(right=(95.0, 7.0, 1.0)), LINEAR, IN),
+        (second + 0.03, two_gun_pose(left=left_kick, lean=-2, turn=6), LINEAR, IN),
+        (second + 0.09, two_gun_pose(left=left_ease, lean=-3, turn=4), CUBIC, OUT_),
+        (0.5, two_gun_pose(), CUBIC, OUT_),
+    ]
+
+
+def gun_spin():
+    """A quick flourish for the walk: the right forearm comes up and the pistol
+    spins twice around the hand, then drops back to the side. Right arm only,
+    so it plays over the walk."""
+    def arm(raise_, out, elbow, spin):
+        return {"RightUpperArm": P(rx=raise_, rz=out), "RightLowerArm": P(rx=elbow), "RightHand": P(rx=spin)}
+
+    low = arm(-5, 9, 24, -6)  # where the two-gun walk carries the arm, mid-swing
+    keys = [(0.0, low, CUBIC, OUT_)]
+    start, each = 0.14, 0.06
+    for quarter in range(9):  # two full turns in quarter turns, at a steady rate
+        bob = 4 * math.sin(math.pi * quarter / 4)
+        keys.append((start + each * quarter, arm(6, 14, 78 + bob, -90 * quarter), LINEAR, IN))
+    keys[-1] = (keys[-1][0], keys[-1][1], CUBIC, INOUT)
+    keys.append((0.86, low, CUBIC, OUT_))
+    return keys
+
+
 # name, keys, loop, priority, joints (None = whole body)
 CLIPS = [
+    ("TwoGunWalk", walk_cowboy(carry="guns"), True, MOVEMENT, None),
+    ("TwoGunRun", run_two_gun(), True, MOVEMENT, None),
+    ("TwoGunAim", two_gun_aim(), True, ACTION2, TWO_GUN_AIM_JOINTS),
+    ("DoubleShot", double_shot(), False, ACTION3, TWO_GUN_FIRE_JOINTS),
+    ("GunSpin", gun_spin(), False, ACTION2, SPIN_JOINTS),
     ("WalkCowboy", walk_cowboy(), True, MOVEMENT, None),
     ("RunAnime", run_anime(), True, MOVEMENT, None),
     ("Aim", aim(), True, ACTION2, AIM_JOINTS),

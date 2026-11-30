@@ -64,11 +64,19 @@ Every number and clip id is in `Shared/Movement/Config.luau`. The client's
 `MovementController` only draws (dust, FOV punch, touch button). An empty
 `Animate` in StarterCharacterScripts replaces Roblox's default animator.
 
-Walk and run: characters walk (5.5 studs a second, the cowboy swagger clip)
-and run only while Sprint is held (18 studs a second, the arms-back run): Left
-Ctrl, clicking the left stick on a gamepad, or the on-screen RUN button. The
-server sets the speed. The walk and run clips cross-fade by ground speed.
-The gun can't come up while running: no aiming and no firing.
+Clip sets: `Config.Library` names every Western clip, and `Config.Set` picks
+which ones the game plays. The game is on the two-gun set (a pistol in each
+hand): two-gun walk, two-gun run, two-gun aim, double shot and gun spin. Saved
+in the library for later: `gunslingerWalk` (a hand on each holster), `animeRun`
+(arms trailing behind), and the single-pistol aim and fire.
+
+Walk and run: characters walk (5.5 studs a second) and run only while Sprint
+is held (18 studs a second): Left Ctrl, clicking the left stick on a gamepad,
+or the on-screen RUN button. The server sets the speed. The walk and run clips
+cross-fade by ground speed. The guns can't come up while running: no aiming
+and no firing. Now and then while walking with the guns down, the right pistol
+spins (every 5 to 11 seconds, timed from the simulation clock so the server
+and client agree).
 
 The walk's boots are pinned to the ground: `walk_cowboy` in
 `tools/animations/make_clips.py` moves each planted boot straight back at the
@@ -83,12 +91,14 @@ studs, from the ground only, every 1.2 seconds. The character commits to one
 direction. No invincibility yet. E is also Roblox's default interact key
 (ProximityPrompt), so prompts will need another key once NPCs have them.
 
-Pistol (animation only for now, nothing is hit): left mouse button or gamepad
-R2 fires, no faster than 2.5 shots a second; right mouse button or gamepad L2
-aims while held. A shot from the hip raises the gun by itself. The aim and
-fire clips move only the gun arm, shoulders and head, so they play over the
-walk. Not during a roll or while running. A placeholder revolver (`GunProp`) sits in the right
-hand. Real shots will go WeaponController -> FireRequest -> WeaponService.
+Pistols (animation only for now, nothing is hit): left mouse button or gamepad
+R2 fires the double shot, the right pistol then the left 0.15 seconds later,
+at most once every 0.6 seconds; right mouse button or gamepad L2 aims both
+pistols while held. A shot from the hip raises the guns by itself. The aim and
+fire clips move only the arms, shoulders and head, so they play over the
+walk. Not during a roll or while running. A placeholder revolver (`GunProp`)
+sits in each hand. Real shots will go WeaponController -> FireRequest ->
+WeaponService.
 
 ## Animations
 
