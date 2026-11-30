@@ -6,8 +6,9 @@
 
 	XP for a kill comes from level: 10 + 3 x level (Experience and levels page).
 
-	Status: only the two test targets (Server TrainingDummies) are here. Fill
-	the rest from the bestiary on the Western RPG world page.
+	Status: the test targets (Server TrainingDummies) and the Gunslinger
+	(Server Gunslingers) are here. Fill the rest from the bestiary on the
+	Western RPG world page.
 ]]
 
 export type NpcType = {
@@ -18,6 +19,7 @@ export type NpcType = {
 	brain: string, -- the state table Brain runs for this type
 	thinkRate: number, -- Brain updates a second while awake (5 to 10)
 	gun: string?, -- a key in Tables.Guns, for NPCs that shoot
+	damageScale: number?, -- their gun's damage times this (default 1)
 }
 
 local NpcTypes: { [string]: NpcType } = {
@@ -28,6 +30,19 @@ local NpcTypes: { [string]: NpcType } = {
 	StrawBandit = { name = "Straw Bandit", level = 1, health = 500, rank = "mob", brain = "none", thinkRate = 0 },
 	-- An elite, so knocking it out shows the impact frame (ordinary enemies never get one).
 	BountyTarget = { name = "Bounty Target", level = 10, health = 300, rank = "elite", brain = "none", thinkRate = 0 },
+	-- Armed NPCs that run, roll, jump, reload and shoot at players and at
+	-- each other (Server Gunslingers, user 2026-11-30). Half pistol damage,
+	-- so a few of them at once take a while to drop a player.
+	Gunslinger = {
+		name = "Gunslinger",
+		level = 5,
+		health = 120,
+		rank = "mob",
+		brain = "gunslinger",
+		thinkRate = 8,
+		gun = "Peacekeeper",
+		damageScale = 0.5,
+	},
 }
 
 return NpcTypes

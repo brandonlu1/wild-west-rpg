@@ -46,7 +46,7 @@
 	Results messages (from DamageChain, Projectiles and WeaponService):
 	  { kind = "hit", target, damage, crit, position, direction, health, maxHealth, shooter, killed }
 	  { kind = "impact", position, normal }
-	  { kind = "shot", origin, velocity, drop, life, shooter }
+	  { kind = "shot", origin, velocity, drop, life, shooter (UserId?), model (an NPC shooter)? }
 
 	To build:
 	  [ ] Sounds: a hit tick, a heavier headshot, a knock-out (no audio yet)
@@ -693,8 +693,9 @@ local function onResult(result: any)
 	elseif result.kind == "impact" then
 		dust(result.position, 5, 1.6)
 	elseif result.kind == "shot" then
-		local shooter = Players:GetPlayerByUserId(result.shooter)
-		local character = shooter and shooter.Character
+		-- A player's shot names the player; an NPC's (Gunslingers) sends its model.
+		local shooter = if result.shooter then Players:GetPlayerByUserId(result.shooter) else nil
+		local character = (shooter and shooter.Character) or result.model
 		EffectsHud.bullet(result.origin, result.velocity, result.drop, result.life, character)
 		-- The server starts every bullet at one spot by the shooter's right
 		-- hand (Ballistics.MUZZLE), so that is where their flash goes.
