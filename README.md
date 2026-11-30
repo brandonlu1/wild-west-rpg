@@ -70,9 +70,12 @@ Ctrl, clicking the left stick on a gamepad, or the on-screen RUN button. The
 server sets the speed. The walk and run clips cross-fade by ground speed.
 The gun can't come up while running: no aiming and no firing.
 
-The walk's boots are pinned to the ground: `walk_cowboy` in
+The walk is an exaggerated outlaw swagger: left thumb hooked in the belt,
+right hand on the gun at the hip, elbows flared, hips swinging. Its boots are
+pinned to the ground and its hands to the belt: `walk_cowboy` in
 `tools/animations/make_clips.py` moves each planted boot straight back at the
-walking speed and solves the hip and knee angles to keep it there. So the walk
+walking speed and solves the hip and knee angles to keep it there, and solves
+each arm to keep its wrist on a spot fixed to the hips. So the walk
 speed in `Config.Speed` and the clip are a pair. R15 legs are 1.93 studs long,
 which caps a swagger-paced walk at about 5.5.
 

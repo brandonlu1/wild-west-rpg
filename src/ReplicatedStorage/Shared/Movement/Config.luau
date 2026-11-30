@@ -113,9 +113,11 @@ Config.Clips = {
 	-- Western versions are uploaded and kept: walk 83054715161399,
 	-- run 113809246654927, jump 103976602033407, fall 79812819259075,
 	-- land 89370147764178 (walkClipSpeed 4.3 / runClipSpeed 12.1 with them).
-	-- WildWest Cowboy Walk 2: bow-legged swagger with planted boots. (The first
-	-- cowboy walk, 133749222003498, slid; Roblox's default is 913402848.)
-	walk = clip(131373743113430),
+	-- WildWest Outlaw Walk: exaggerated swagger, left thumb in the belt, right
+	-- hand on the gun at the hip, planted boots. (Before it: 131373743113430,
+	-- the same boots with the hands just hovering; 133749222003498, which
+	-- slid. Roblox's default is 913402848.)
+	walk = clip(136756803046217),
 	run = clip(95764565386707), -- WildWest Anime Run: arms trailing behind (Roblox default: 913376220)
 	runBack = nil :: string?, -- [run]
 	runLeft = nil :: string?, -- [run]
