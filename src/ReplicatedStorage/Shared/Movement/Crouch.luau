@@ -11,10 +11,12 @@
 	          guns work during it, which they don't while sprinting or
 	          rolling. If the input is still down when it ends, the character
 	          stays crouched.
-	  Crouch  pressed any other time on the ground: toggles a crouch. Crouched
+	  Crouch  held any other time: crouched for as long as the input is down
+	          (on the ground, and not rolling or dashing), standing again the
+	          moment it is let go. Not a toggle (user, 2026-11-30). Crouched
 	          characters move at Config.Crouch.speed (Momentum eases them down
-	          to it). Sprinting (with the input released), jumping, falling,
-	          rolling or dashing stands the character back up.
+	          to it). Jumping, falling, rolling or dashing stands the
+	          character up even while the input is held.
 
 	Looks only for now: the character's physics body keeps its standing height,
 	so a crouch or slide doesn't fit under anything a standing character can't,
@@ -66,14 +68,15 @@ local function set(character: Model, name: string, value: boolean)
 	end
 end
 
--- `running`: sprint held and moving (before this frame's slide is counted).
+-- `_running`: sprint held and moving. Unused since crouch became a hold (a
+-- held crouch beats sprint); kept so Movement/init's call stays the same.
 -- `busy`: a roll or dash has the body; no crouching or sliding then.
 -- `speed`, `heading`: how fast the character is travelling over the ground and
 -- which way (Momentum.travel).
 function Crouch.step(
 	rig: any,
 	now: number,
-	running: boolean,
+	_running: boolean,
 	busy: boolean,
 	speed: number,
 	heading: Vector3?
@@ -107,8 +110,6 @@ function Crouch.step(
 			rig.root.CFrame = CFrame.lookAt(position, position + heading)
 			humanoid.AutoRotate = false
 			character:SetAttribute("SlideLock", true)
-		elseif not running then
-			crouched = not crouched
 		end
 	end
 
@@ -129,10 +130,15 @@ function Crouch.step(
 		end
 	end
 
-	-- Anything that needs the legs stands the character up. Sprinting does too,
-	-- unless the crouch input is still down (holding it after a slide keeps
-	-- the character low even with sprint held).
-	if crouched and (busy or not grounded or (running and not held)) then
+	-- Hold to crouch: low while the input is down, up when it's let go. A
+	-- held input beats sprint (holding it after a slide keeps the character
+	-- low even with sprint held).
+	if not sliding then
+		crouched = held
+	end
+
+	-- Anything that needs the legs stands the character up.
+	if crouched and (busy or not grounded) then
 		crouched = false
 	end
 

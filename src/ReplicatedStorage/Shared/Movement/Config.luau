@@ -230,7 +230,7 @@ Config.Roll = {
 }
 
 -- Crouch and slide, both on the Crouch input (Left Ctrl). Pressed while
--- moving fast it is a slide; any other time on the ground it toggles a crouch.
+-- moving fast it is a slide; held any other time it is a crouch (not a toggle).
 -- Looks only for now: the physics body keeps its standing height.
 Config.Crouch = {
 	speed = Config.Library[Config.Set.crouchWalk].speed, -- studs a second while crouched (the clip's speed)

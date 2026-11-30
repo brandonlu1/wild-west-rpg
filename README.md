@@ -217,10 +217,10 @@ fits clearly better. (`SlideAimForward`, a kneeling slide, is out of use:
 switching to it when a shot was fired mid-slide jumped the whole body from
 lying to kneeling.) Bare hands only ever slide the way they face, so there
 are no bare-handed side slides.
-Pressed any other time it toggles a crouch (3 studs a second, eased down to,
-with its own idle and planted-feet walk). Holding the input to the end of a
-slide leaves the character crouched. Sprinting (with the input released),
-jumping, rolling or dashing stands it back up. The camera comes down with
+Held any other time it crouches, for as long as it is held (not a toggle;
+3 studs a second, eased down to, with its own idle and planted-feet walk).
+Holding the input to the end of a slide leaves the character crouched.
+Jumping, rolling or dashing stands it up even while the input is held. The camera comes down with
 both. Looks only for now: the physics body keeps its standing height, so
 crouching doesn't fit under anything, and hits still use the fixed hitboxes.
 
