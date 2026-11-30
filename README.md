@@ -187,12 +187,16 @@ walk. Not during a roll or while running. A placeholder revolver (`GunProp`)
 sits in each hand. Real shots will go WeaponController -> FireRequest ->
 WeaponService.
 
-Aiming copies the scheme most Roblox gun games use (The Wild West, Westbound,
-Jailbreak; researched 2026-11-30). The camera is Roblox's normal free camera
-until the guns come up. While aiming, the camera eases over the right shoulder
-and closes in, the mouse icon hides, a crosshair shows in the centre, and the
-character turns to face where the camera looks. A shot from the hip turns the
-character to the camera too, so shots always go toward the centre of the screen.
+Aiming is Fortnite style once the pistols are drawn (user, 2026-11-30). With
+bare hands the camera is Roblox's normal free camera. With the pistols out the
+camera always sits over the right shoulder, the mouse is locked to the centre
+and turns the camera, a crosshair is always there, and the character faces where
+the camera looks, so the left button fires from the hip at the crosshair.
+Sprinting and rolling still face where the character moves, and a slide does
+too unless the gun is up. Holding the right button is a light zoom: the camera
+closes in a little, the view narrows, and the crosshair's gap shrinks from the
+hip spread to the aimed spread (`Config.Aim.hipSpread`, `aimSpread`). The
+camera scrolls between 6 and 12 studs; there is no first person.
 The turning happens in the simulation (`Movement/Facing.luau`) from
 `Player:GetCameraState()`, which the server gets with each player's input, so
 the server and the predicting client agree. Setting `Humanoid.AutoRotate =
@@ -212,22 +216,17 @@ up or down; that needs aim clips pointing up and down, blended by pitch in
 centre to find the aim point, then from the muzzle to that point. Numbers are
 in `Config.Aim`.
 
-Camera styles, for comparing: V (gamepad d-pad down) switches between the
-shooter "shoulder" style above and the anime action RPG "free" style (Genshin
-Impact, Zenless Zone Zero): the camera always stays free, there is no aim mode
-or crosshair, the character keeps facing where it moves, and the left mouse
-button shoots straight ahead from the hip. A label names the style for a
-moment after each switch. `Config.Aim.startStyle` picks the one players
-spawn with. Anime games also turn attacks toward the nearest enemy in front;
-that comes once there are enemies to target.
+This replaced a V toggle between a hold-to-aim shoulder camera and an anime
+action RPG free camera (no aim mode, the character faced where it moved).
 
 Under Server Authority, animation is part of the fixed-step simulation, so
 never write joint `Transform`s from a frame event to pose a character (the
 first aim did, to bend the waist, and the upper body flickered). Pose through
-clips and their weights inside `Movement/Animate`. Also leave
-`UserInputService.MouseBehavior` to Roblox's camera while the right mouse
-button is held: it locks the mouse itself, and setting it too fought it
-every frame.
+clips and their weights inside `Movement/Animate`. Also never overwrite
+`UserInputService.MouseBehavior` while Roblox's camera has locked the mouse
+(it does while the right button is held, and restores the previous value on
+release): writing it every frame fought the camera and made aiming stutter.
+`AimController` sets `LockCenter` only while the mouse is free.
 
 ## Animations
 

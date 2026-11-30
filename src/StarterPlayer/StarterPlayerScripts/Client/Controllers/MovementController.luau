@@ -71,25 +71,19 @@ local secondKickAt: number? = nil
 local punch: { startedAt: number, degrees: number, seconds: number }? = nil
 local punchDegrees = 0
 
--- The FIRE and AIM touch buttons: FIRE while the pistols are out, AIM only
--- then and in the shoulder camera style (the anime free style has no aim).
+-- The FIRE and AIM touch buttons, shown while the pistols are out.
 local gunButtons: { [string]: TextButton } = {}
-local gunButtonsShown: string? = nil
+local gunButtonsShown: boolean? = nil
 
 local function updateGunButtons()
 	local character = localPlayer.Character
 	local armed = character ~= nil and Movement.Equip.isArmed(character)
-	local canAim = armed and character ~= nil and not Movement.Facing.isFree(character)
-	local key = `{armed}/{canAim}`
-	if key == gunButtonsShown then
+	if armed == gunButtonsShown then
 		return
 	end
-	gunButtonsShown = key
-	if gunButtons.Fire then
-		gunButtons.Fire.Visible = armed
-	end
-	if gunButtons.Aim then
-		gunButtons.Aim.Visible = canAim
+	gunButtonsShown = armed
+	for _, button in gunButtons do
+		button.Visible = armed
 	end
 end
 

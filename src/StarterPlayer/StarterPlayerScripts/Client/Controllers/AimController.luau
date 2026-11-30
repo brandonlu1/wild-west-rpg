@@ -1,29 +1,35 @@
 --[[
 	AimController (client)
-	The aiming view, the way most Roblox gun games do it (The Wild West,
-	Westbound, Jailbreak). Drawn on this device only; whether the character
-	is aiming, and which way it faces, is decided in Shared.Movement inside
-	the simulation (Gun and Facing).
+	The shooter camera, Fortnite style (user, 2026-11-30: "fortnite style when
+	gun is drawn"). With the pistols out the camera always sits over the right
+	shoulder, the mouse is locked to the centre and turns the camera, and a
+	crosshair is always there. The character faces where the camera looks
+	(Movement/Facing, inside the simulation), so the left button fires from
+	the hip at the crosshair. Holding the right button is a light zoom: the
+	camera closes in a little, the view narrows and the crosshair tightens.
+	With bare hands it is Roblox's normal free camera.
 
-	  Camera     while your character is aiming, the camera eases over the right
-	             shoulder and closes in (Config.Aim), then eases back out
+	  Camera     over the right shoulder while armed (Config.Aim.shoulder), no
+	             further out than Config.Aim.drawnDistance; closer while aiming
+	             (aimDistance). Kept out of walls the offset would poke into
 	  FOV        owns the camera's field of view: Config.BaseFov, minus the aim
 	             zoom, plus MovementController's dash, roll and shot punches
-	  Mouse      icon hidden while aiming. Holding the right mouse button already
-	             makes Roblox's camera lock the mouse and turn with it, so this
-	             leaves MouseBehavior alone (setting it too fought the camera
-	             every frame and made aiming stutter, 2026-11-30)
-	  Crosshair  a small crosshair in the centre while aiming; shots go there
-	  Zoom       caps how far the camera scrolls out (Config.Camera.maxZoom)
+	  Mouse      locked to the centre while armed (mouse devices only). Roblox's
+	             camera locks the mouse itself while the right button is held
+	             (LockCurrentPosition) and puts back what was there when it is let
+	             go, so this sets LockCenter only while the mouse is free (Default)
+	             and never overwrites the camera's own lock. Writing it every frame
+	             regardless fought the camera and made aiming stutter (2026-11-30)
+	  Crosshair  shown while armed. The gap between its bars is the shot spread
+	             (Config.Aim.hipSpread, aimSpread) drawn at the current field of
+	             view, so it closes up as you aim
+	  Zoom       Config.Camera.minZoom to maxZoom. The minimum keeps the camera
+	             out of first person, which the game doesn't have (user, 2026-11-30)
 	  Height     the camera comes down with a crouch or a slide (Humanoid.CameraOffset)
-	  Style      a short label naming the camera style when it switches (V) and
-	             once at spawn. In the anime "free" style nothing here moves the
-	             camera, since the character never aims (Facing, Gun)
 
-	The shoulder offset is applied after Roblox's camera each frame. It does
-	not move the camera's direction, only its position, so the default camera
-	carries on from where it left off. Known gap: the offset is not checked
-	against walls, so the camera can poke into a wall right behind you.
+	The shoulder offset is applied after Roblox's camera each frame. It moves
+	only the camera's position, not its direction, so the default camera
+	carries on from where it left off.
 
 	Aiming up and down: the guns stay level for now. An earlier version bent
 	the waist by writing the joint's Transform every frame, but under Server
@@ -33,9 +39,10 @@
 	Movement/Animate.
 
 	To build:
-	  [ ] Crosshair art and spread from the HUD layout (Interface page)
-	  [ ] Real shots: raycast from the camera through the centre, then from the muzzle
-	  [ ] Keep the shoulder camera out of walls
+	  [ ] Crosshair art from the HUD layout (Interface page)
+	  [ ] Real shots: raycast from the camera through the centre, then from the
+	      muzzle, inside the spread (Config.Aim.hipSpread / aimSpread)
+	  [ ] Shoulder swap (left side) for corners on the left
 	  [ ] Aim up and down (blended aim clips, see above)
 ]]
 
@@ -53,20 +60,21 @@ local Aim = Config.Aim
 local AimController = {}
 AimController.Needs = { "MovementController" }
 
+local BAR_LENGTH = 7 -- crosshair bar, pixels
+local BAR_WIDTH = 2
+
 local controllers
 local localPlayer = Players.LocalPlayer
-local blend = 0 -- 0 is the normal camera, 1 is fully over the shoulder
+local drawnBlend = 0 -- 0 is the free camera, 1 is fully over the shoulder
+local aimBlend = 0 -- 0 is from the hip, 1 is fully zoomed in
 local iconHidden = false
+local mouseLocked = false -- this module set LockCenter and hasn't let go yet
 local cameraDrop = 0 -- how far the camera is lowered for a crouch or slide right now
 local crosshair: Frame? = nil
-local styleLabel: TextLabel? = nil
-local styleShown: { character: Model?, free: boolean? } = {}
-local styleHideAt = 0
-
-local STYLE_TEXT = {
-	[true] = "ANIME FREE CAMERA  ·  V to switch",
-	[false] = "SHOULDER AIM CAMERA  ·  V to switch",
-}
+local bars: { [string]: Frame } = {}
+local wallParams = RaycastParams.new()
+wallParams.FilterType = Enum.RaycastFilterType.Exclude
+wallParams.RespectCanCollide = true
 
 local function smoothstep(x: number): number
 	return x * x * (3 - 2 * x)
@@ -83,16 +91,16 @@ local function makeCrosshair()
 	root.Name = "Root"
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
 	root.Position = UDim2.fromScale(0.5, 0.5)
-	root.Size = UDim2.fromOffset(28, 28)
+	root.Size = UDim2.fromOffset(0, 0) -- the bars are placed around this point
 	root.BackgroundTransparency = 1
 	root.Visible = false
 	root.Parent = gui
 
-	local function bar(name: string, position: UDim2, size: UDim2)
+	local function bar(name: string, size: UDim2)
 		local frame = Instance.new("Frame")
 		frame.Name = name
 		frame.AnchorPoint = Vector2.new(0.5, 0.5)
-		frame.Position = position
+		frame.Position = UDim2.fromOffset(0, 0)
 		frame.Size = size
 		frame.BackgroundColor3 = Color3.fromRGB(245, 238, 225)
 		frame.BorderSizePixel = 0
@@ -102,52 +110,76 @@ local function makeCrosshair()
 		stroke.Transparency = 0.3
 		stroke.Parent = frame
 		frame.Parent = root
+		bars[name] = frame
 	end
-	bar("Dot", UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(2, 2))
-	bar("Up", UDim2.new(0.5, 0, 0.5, -9), UDim2.fromOffset(2, 7))
-	bar("Down", UDim2.new(0.5, 0, 0.5, 9), UDim2.fromOffset(2, 7))
-	bar("Left", UDim2.new(0.5, -9, 0.5, 0), UDim2.fromOffset(7, 2))
-	bar("Right", UDim2.new(0.5, 9, 0.5, 0), UDim2.fromOffset(7, 2))
-
-	local label = Instance.new("TextLabel")
-	label.Name = "CameraStyle"
-	label.AnchorPoint = Vector2.new(0.5, 0)
-	label.Position = UDim2.fromScale(0.5, 0.1)
-	label.Size = UDim2.fromOffset(360, 30)
-	label.BackgroundColor3 = Color3.fromRGB(60, 42, 30)
-	label.BackgroundTransparency = 0.25
-	label.TextColor3 = Color3.fromRGB(245, 232, 210)
-	label.Font = Enum.Font.GothamBold
-	label.TextSize = 15
-	label.Visible = false
-	label.Parent = gui
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = label
-	styleLabel = label
+	bar("Dot", UDim2.fromOffset(BAR_WIDTH, BAR_WIDTH))
+	bar("Up", UDim2.fromOffset(BAR_WIDTH, BAR_LENGTH))
+	bar("Down", UDim2.fromOffset(BAR_WIDTH, BAR_LENGTH))
+	bar("Left", UDim2.fromOffset(BAR_LENGTH, BAR_WIDTH))
+	bar("Right", UDim2.fromOffset(BAR_LENGTH, BAR_WIDTH))
 
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 	crosshair = root
 end
 
--- Names the camera style for a moment whenever it changes (and once per spawn).
-local function updateStyleLabel(character: Model?)
-	if styleLabel == nil then
+-- Spreads the crosshair's bars to show `spread` degrees at the camera's
+-- field of view: a shot can land anywhere inside the gap.
+local function setCrosshairSpread(camera: Camera, spread: number)
+	local halfHeight = camera.ViewportSize.Y / 2
+	local gap = math.tan(math.rad(spread)) / math.tan(math.rad(camera.FieldOfView / 2)) * halfHeight
+	local offset = math.max(3, gap) + BAR_LENGTH / 2
+	if bars.Up then
+		bars.Up.Position = UDim2.fromOffset(0, -offset)
+		bars.Down.Position = UDim2.fromOffset(0, offset)
+		bars.Left.Position = UDim2.fromOffset(-offset, 0)
+		bars.Right.Position = UDim2.fromOffset(offset, 0)
+	end
+end
+
+-- Locks the mouse to the centre while armed, without fighting Roblox's
+-- camera (see Mouse in the header).
+local function updateMouse(armed: boolean)
+	if not UserInputService.MouseEnabled then
 		return
 	end
-	if character then
-		local free = Movement.Facing.isFree(character)
-		if character ~= styleShown.character or free ~= styleShown.free then
-			styleShown.character = character
-			styleShown.free = free
-			styleLabel.Text = STYLE_TEXT[free]
-			styleLabel.Visible = true
-			styleHideAt = os.clock() + 2.5
+	local behavior = UserInputService.MouseBehavior
+	if armed then
+		if behavior == Enum.MouseBehavior.Default then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+			mouseLocked = true
+		end
+	elseif mouseLocked then
+		mouseLocked = false
+		if behavior == Enum.MouseBehavior.LockCenter then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 		end
 	end
-	if styleLabel.Visible and os.clock() >= styleHideAt then
-		styleLabel.Visible = false
+	if armed ~= iconHidden then
+		iconHidden = armed
+		UserInputService.MouseIconEnabled = not armed
 	end
+end
+
+-- Roblox's camera already keeps itself out of walls; the shoulder offset
+-- then moves it sideways, which can put it inside one. Stops it short.
+local function keepOutOfWalls(from: Vector3, wanted: CFrame): CFrame
+	local move = wanted.Position - from
+	if move.Magnitude < 1e-3 then
+		return wanted
+	end
+	local ignore = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	wallParams.FilterDescendantsInstances = ignore
+	local hit = Workspace:Raycast(from, move, wallParams)
+	if hit == nil then
+		return wanted
+	end
+	local reach = math.max(0, hit.Distance - Aim.wallGap)
+	return CFrame.new(from + move.Unit * reach) * wanted.Rotation
 end
 
 local function updateCamera(dt: number)
@@ -156,32 +188,33 @@ local function updateCamera(dt: number)
 		return
 	end
 	local character = localPlayer.Character
-	local aiming = character ~= nil and character:GetAttribute("Aiming") == true
+	local armed = character ~= nil and Movement.Equip.isArmed(character)
+	local aiming = armed and character ~= nil and character:GetAttribute("Aiming") == true
 
 	local step = dt / Aim.blendSeconds
-	blend = if aiming then math.min(1, blend + step) else math.max(0, blend - step)
-	local t = smoothstep(blend)
+	drawnBlend = if armed then math.min(1, drawnBlend + step) else math.max(0, drawnBlend - step)
+	aimBlend = if aiming then math.min(1, aimBlend + step) else math.max(0, aimBlend - step)
+	local drawn = smoothstep(drawnBlend)
+	local zoomed = smoothstep(aimBlend)
 
-	if t > 0 and camera.CameraType == Enum.CameraType.Custom then
+	if drawn > 0 and camera.CameraType == Enum.CameraType.Custom then
 		local cf = camera.CFrame
 		local distance = (cf.Position - camera.Focus.Position).Magnitude
-		if distance > Aim.firstPersonBelow then -- in first person the view is already down the sights
-			local pullIn = math.max(0, distance - Aim.distance) * t
-			local offset = Aim.shoulder * t
-			camera.CFrame = cf * CFrame.new(offset.X, offset.Y, -pullIn)
-		end
+		local reach = Aim.drawnDistance + (Aim.aimDistance - Aim.drawnDistance) * zoomed
+		local pullIn = math.max(0, distance - reach) * drawn
+		local offset = Aim.shoulder * drawn
+		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(offset.X, offset.Y, -pullIn))
 	end
-	camera.FieldOfView = Config.BaseFov - Aim.zoom * t + controllers.MovementController.fovPunch()
+	camera.FieldOfView = Config.BaseFov - Aim.zoom * zoomed + controllers.MovementController.fovPunch()
 
-	if aiming ~= iconHidden then
-		iconHidden = aiming
-		UserInputService.MouseIconEnabled = not aiming
-	end
+	updateMouse(armed)
 
 	if crosshair then
-		crosshair.Visible = t > 0.5
+		crosshair.Visible = drawn > 0.5
+		if crosshair.Visible then
+			setCrosshairSpread(camera, Aim.hipSpread + (Aim.aimSpread - Aim.hipSpread) * zoomed)
+		end
 	end
-	updateStyleLabel(character)
 
 	-- The camera comes down with a crouch or a slide.
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -206,6 +239,7 @@ function AimController.init(registry)
 end
 
 function AimController.start()
+	localPlayer.CameraMinZoomDistance = Config.Camera.minZoom
 	localPlayer.CameraMaxZoomDistance = Config.Camera.maxZoom
 	task.spawn(makeCrosshair)
 	RunService:BindToRenderStep("WildWestAimCamera", Enum.RenderPriority.Camera.Value + 1, updateCamera)

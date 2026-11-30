@@ -244,25 +244,26 @@ Config.Equip = if PISTOLS == 2
 		},
 	}
 
--- Aiming, the way most Roblox gun games do it (The Wild West, Westbound,
--- Jailbreak): a free camera normally; hold Aim and the camera moves over the
--- right shoulder and closes in, the mouse locks to the centre, a crosshair
--- appears there, and the character turns to face where the camera looks.
--- Firing without aiming also turns the character to the camera, so shots
--- always go toward the centre of the screen.
+-- Aiming, Fortnite style (user, 2026-11-30: "fortnite style when gun is
+-- drawn"). With the pistols out the camera always sits over the right
+-- shoulder, the mouse is locked to the centre and turns the camera, a
+-- crosshair is always there, and the character faces where the camera looks
+-- (Facing), so hip fire goes to the crosshair. Holding Aim is a light zoom:
+-- a little closer, a narrower view, tighter shots. Sprinting and rolling
+-- still face where the character moves. Bare hands: Roblox's free camera.
+-- This replaced a V toggle between a hold-to-aim shoulder camera and an
+-- anime free camera (no aim, the character faced where it moved).
 Config.Aim = {
-	-- Camera style each character spawns with; the CamStyle input (V) switches
-	-- it while playing, so the two can be compared:
-	--   "shoulder"  the above (shooter games)
-	--   "free"      anime action RPGs (Genshin Impact, Zenless Zone Zero): the
-	--               camera always stays free, no aim mode and no crosshair, the
-	--               character faces where it moves and shoots straight ahead
-	startStyle = "shoulder",
-	shoulder = Vector3.new(2.2, 0.4, 0), -- camera offset while aiming: right, up (studs)
-	distance = 8, -- how far the camera sits from the character while aiming
-	firstPersonBelow = 1.5, -- zoomed in closer than this counts as first person: no shoulder offset
+	shoulder = Vector3.new(2.2, 0.4, 0), -- camera offset while armed: right, up (studs)
+	drawnDistance = 9, -- furthest the camera sits from the character while armed
+	aimDistance = 7, -- and while aiming
 	zoom = 10, -- degrees of field of view taken off while aiming
 	blendSeconds = 0.12, -- how fast the camera moves in and out
+	-- Shot spread, degrees from the crosshair's centre. Nothing fires real
+	-- shots yet; the crosshair already draws these, so it closes up as you aim.
+	hipSpread = 1.75,
+	aimSpread = 0.5,
+	wallGap = 0.4, -- how far the shoulder camera stays off a wall it would poke into
 	-- While facing the camera, stepping backward plays the walk/run in reverse.
 	-- It starts once the move is this far behind (0 sideways, 1 straight back)
 	-- and stops below `backpedalOff`; the gap stops it flipping every frame.
@@ -271,9 +272,12 @@ Config.Aim = {
 }
 Config.BaseFov = 70 -- Roblox's default field of view; dash and roll punches add to it
 
--- How far players can scroll the camera out, studs (Roblox's default is 128).
+-- How far players can scroll the camera in and out, studs.
 Config.Camera = {
-	maxZoom = 24,
+	-- No first person (user, 2026-11-30): the character, the holsters and the
+	-- guns are built to be seen, and Roblox hides your own body in first person.
+	minZoom = 6,
+	maxZoom = 12, -- halved from 24 (user, 2026-11-30); Roblox's default is 128
 }
 
 -- The gun spin: now and then while walking with the guns down. The gap
@@ -290,7 +294,8 @@ Config.Flourish = {
 -- can move to a CCL ability later unchanged.
 -- Roll: E is also Roblox's default key for ProximityPrompts, so interact
 -- prompts will need another key (or the roll will) once NPCs have them.
--- Aim: right mouse button also turns Roblox's default camera while held.
+-- Aim: right mouse button also locks the mouse for Roblox's default camera
+-- while held (AimController leaves that lock alone).
 -- Sprint: held, not a toggle. Left Shift (user, 2026-11-30; was Left Ctrl); on a
 -- gamepad, clicking the left stick. Shift is also Roblox's shift-lock key, so
 -- the server turns shift lock off for every player (Player.DevEnableMouseLock).
@@ -303,7 +308,6 @@ Config.Input = {
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },
-		CamStyle = { keyboard = Enum.KeyCode.V, gamepad = Enum.KeyCode.DPadDown }, -- for comparing camera styles
 		Crouch = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonX }, -- slide while running
 	},
 }

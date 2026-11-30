@@ -16,7 +16,7 @@
 	speed climbs and falls over a moment, and letting go coasts to a stop on
 	the push), sets the one shared push, runs Equip.step (bare hands or pistol, key 1), Gun.step (aim
 	and fire once the pistols are drawn, animation only for now) and
-	Facing.step (while the guns are up, face where the camera looks), then
+	Facing.step (while the pistols are out, face where the camera looks), then
 	Animate.step (which clips play). Looks that don't change the game (dust,
 	FOV punch, the touch buttons, the aim camera and crosshair) are in the
 	client's MovementController and AimController, outside the simulation.
@@ -47,7 +47,7 @@ local Momentum = require(script.Momentum)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "CamStyle", "Crouch" }
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "Crouch" }
 
 export type Rig = {
 	player: Player,
@@ -62,7 +62,6 @@ export type Rig = {
 	aimAction: InputAction?,
 	sprintAction: InputAction?,
 	equipAction: InputAction?,
-	camStyleAction: InputAction?,
 	crouchAction: InputAction?,
 }
 
@@ -150,7 +149,6 @@ local function addRig(player: Player, character: Model)
 		aimAction = actions.Aim,
 		sprintAction = actions.Sprint,
 		equipAction = actions.Equip,
-		camStyleAction = actions.CamStyle,
 		crouchAction = actions.Crouch,
 	}
 end
@@ -247,15 +245,18 @@ function Movement.start()
 			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
 			Equip.step(rig, now, rolling or shooting)
 
-			-- Camera style (V): shooter "shoulder" aiming, or the anime "free" camera
-			-- (hip shots only, the character keeps facing where it moves).
-			Facing.styleStep(rig)
-			local free = Facing.isFree(character)
+			Gun.step(rig, now, rolling or running or not Equip.isReady(character, now))
 
-			Gun.step(rig, now, rolling or running or not Equip.isReady(character, now), not free)
-
-			-- While the guns are up the character faces where the camera looks.
-			Facing.step(rig, Gun.isRaised(character, now) and not rolling and not running and not free)
+			-- Pistols out: the character faces where the camera looks (Fortnite
+			-- style, Config.Aim), except while it sprints or rolls. A slide keeps
+			-- facing where it goes unless the gun is up.
+			Facing.step(
+				rig,
+				Equip.isArmed(character)
+					and not rolling
+					and not running
+					and (not sliding or Gun.isRaised(character, now))
+			)
 
 			-- Strolling: walking with the guns drawn but down, nothing else going on.
 			local planar = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
