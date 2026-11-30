@@ -17,7 +17,19 @@
 	hitboxes stand in for those). No rewind: the server tests the bullet
 	against where targets are now.
 
-	  shot = { shooter (Player), origin, velocity, gun (Tables.Guns entry) }
+	  shot = { shooter (Player?), origin, velocity, gun (Tables.Guns entry),
+	           model (Model?): a non-player shooter (an NPC), skipped like the
+	                           shooter's own character,
+	           group (string?): the collision group the bullet's raycasts use
+	                            (NPC bullets use PlayerHitboxes.BULLET_GROUP,
+	                            so they can hit players),
+	           skip ({Instance}?): more things to fly through }
+
+	Hitboxes that aren't Entities (players' own, PlayerHitboxes) join with
+	Projectiles.addHitboxOwner({ find = function(part) -> (target?, zone?),
+	hit = function(hit) }): a bullet meeting a part an owner finds gets the
+	same damage and headshot rules and goes to that owner instead of
+	DamageChain.
 
 	To build:
 	  [ ] Step thrown things (dynamite, tomahawks) along the same arcs
@@ -38,7 +50,7 @@ local Projectiles = {}
 Projectiles.Needs = { "DamageChain", "Scheduler", "Entities" }
 
 type Bullet = {
-	shooter: Player,
+	shooter: Player?,
 	origin: Vector3,
 	velocity: Vector3,
 	gun: any,
@@ -48,21 +60,48 @@ type Bullet = {
 	params: RaycastParams,
 }
 
+type HitboxOwner = {
+	find: (part: Instance) -> (any, string?),
+	hit: (hit: { [string]: any }) -> (),
+}
+
 local services -- every other service, by name (set in init)
 local bullets: { Bullet } = {}
+local owners: { HitboxOwner } = {}
 
 function Projectiles.init(registry)
 	services = registry
 end
 
-function Projectiles.fire(shot: { shooter: Player, origin: Vector3, velocity: Vector3, gun: any })
+function Projectiles.addHitboxOwner(owner: HitboxOwner)
+	table.insert(owners, owner)
+end
+
+function Projectiles.fire(shot: {
+	shooter: Player?,
+	origin: Vector3,
+	velocity: Vector3,
+	gun: any,
+	model: Model?,
+	group: string?,
+	skip: { Instance }?,
+})
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local skip = services.Entities.bodies()
-	if shot.shooter.Character then
+	if shot.shooter and shot.shooter.Character then
 		table.insert(skip, shot.shooter.Character)
 	end
+	if shot.model then
+		table.insert(skip, shot.model)
+	end
+	for _, item in shot.skip or {} do
+		table.insert(skip, item)
+	end
 	params.FilterDescendantsInstances = skip
+	if shot.group then
+		params.CollisionGroup = shot.group
+	end
 	table.insert(bullets, {
 		shooter = shot.shooter,
 		origin = shot.origin,
@@ -86,12 +125,23 @@ local function step(bullet: Bullet, dt: number): boolean
 	if result then
 		local flown = bullet.flown + (result.Position - from).Magnitude
 		local target, zone = services.Entities.fromHitbox(result.Instance)
+		local owner: HitboxOwner? = nil
+		if target == nil then
+			for _, candidate in owners do
+				target, zone = candidate.find(result.Instance)
+				if target then
+					owner = candidate
+					break
+				end
+			end
+		end
 		if target then
 			local damage = Ballistics.damage(gun, flown)
 			if zone == "Head" then
 				damage *= gun.headshot
 			end
-			services.DamageChain.hit({
+			local land = if owner then owner.hit else services.DamageChain.hit
+			land({
 				target = target,
 				zone = zone or "Body",
 				damage = damage,
