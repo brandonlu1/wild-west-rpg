@@ -110,7 +110,13 @@ local function shoot(character: Model, propName: string, raised: boolean)
 	local velocity = Ballistics.launch(muzzle, aimPoint, gun.bulletSpeed, gun.bulletDrop)
 
 	controllers.EffectsHud.bullet(muzzle, velocity, gun.bulletDrop, Ballistics.life(gun), character, gun.weight)
-	controllers.EffectsHud.muzzleFlash(muzzle)
+	-- The flash rides on the pistol and points down its barrel; before the arm
+	-- is up it rides on the body and points along the shot.
+	if handle and raised then
+		controllers.EffectsHud.muzzleFlash((handle.CFrame * BARREL_TIP).Position, handle.CFrame.LookVector, handle)
+	else
+		controllers.EffectsHud.muzzleFlash(muzzle, velocity, root)
+	end
 	Net.send("FireRequest", origin, direction)
 	if feel then
 		controllers.Feel.onShot(gun.class)

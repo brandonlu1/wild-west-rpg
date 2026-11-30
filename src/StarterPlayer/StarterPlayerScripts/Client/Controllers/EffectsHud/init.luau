@@ -37,9 +37,11 @@
 	  Sparks      a burst at the point of impact; dust where a bullet meets the
 	              world; a bigger puff on a knock-out.
 
-	Also draws bullets: EffectsHud.bullet() flies a tracer along the same path
-	the server's bullet takes (Shared.Combat.Ballistics). WeaponController calls
-	it for your own shots at once; other players' arrive as Results "shot".
+	Also draws bullets: EffectsHud.bullet() flies a streak along the same path
+	the server's bullet takes (Shared.Combat.Ballistics), and
+	EffectsHud.muzzleFlash() puts a flash and smoke on the gun. WeaponController
+	calls both for your own shots at once; other players' arrive as Results
+	"shot". What they look like is in the ShotArt module inside this one.
 
 	Results messages (from DamageChain, Projectiles and WeaponService):
 	  { kind = "hit", target, damage, crit, position, direction, health, maxHealth, shooter, killed }
@@ -48,7 +50,6 @@
 
 	To build:
 	  [ ] Sounds: a hit tick, a heavier headshot, a knock-out (no audio yet)
-	  [ ] Muzzle flash and tracer art from the Anime look page
 	  [ ] Health bars in the quiet fight HUD layout (Interface page)
 	  [ ] Pool the gui objects instead of making one per number
 ]]
@@ -63,6 +64,7 @@ local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ShotArt = require(script.ShotArt)
 
 local EffectsHud = {}
 
@@ -98,7 +100,6 @@ local LOOK = {
 		back = Color3.fromRGB(30, 22, 16),
 	},
 	marker = { seconds = 0.14, killSeconds = 0.3, pop = 1.35 },
-	bullet = { color = Color3.fromRGB(255, 222, 150), width = 0.12, minLength = 1.6 },
 }
 
 local playerGui: PlayerGui
@@ -108,7 +109,7 @@ local controllers
 -- Bullets ------------------------------------------------------------------
 
 type Bullet = {
-	part: Part,
+	streak: ShotArt.Streak,
 	origin: Vector3,
 	velocity: Vector3,
 	drop: number,
@@ -116,6 +117,8 @@ type Bullet = {
 	life: number,
 	params: RaycastParams,
 	mine: string?, -- your own bullet: its hit weight, for predicting the hit
+	stoppedAt: number?, -- seconds into its flight it hit something or ran out
+	stop: Vector3?, -- and where
 }
 local bullets: { Bullet } = {}
 
@@ -147,26 +150,14 @@ local function predictHit(b: Bullet, result: RaycastResult, direction: Vector3)
 	})
 end
 
--- Flies a tracer from `origin` at `velocity`. `skip`: the shooter's character.
+-- Flies a streak from `origin` at `velocity`. `skip`: the shooter's character.
 -- `mine`: for your own shot, its hit weight ("Gunshot", ...).
 function EffectsHud.bullet(origin: Vector3, velocity: Vector3, drop: number, life: number, skip: Instance?, mine: string?)
-	local part = Instance.new("Part")
-	part.Name = "Bullet"
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Material = Enum.Material.Neon
-	part.Color = LOOK.bullet.color
-	part.Size = Vector3.new(LOOK.bullet.width, LOOK.bullet.width, LOOK.bullet.minLength)
-	part.CFrame = CFrame.lookAt(origin, origin + velocity)
-	part.Parent = effects
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = if skip then { skip, effects } else { effects }
 	table.insert(bullets, {
-		part = part,
+		streak = ShotArt.streak(origin),
 		origin = origin,
 		velocity = velocity,
 		drop = drop,
@@ -177,38 +168,45 @@ function EffectsHud.bullet(origin: Vector3, velocity: Vector3, drop: number, lif
 	})
 end
 
--- A blink of light where a pistol goes off.
-function EffectsHud.muzzleFlash(position: Vector3)
-	local attachment = Instance.new("Attachment")
-	attachment.WorldPosition = position
-	local light = Instance.new("PointLight")
-	light.Color = LOOK.bullet.color
-	light.Brightness = 3
-	light.Range = 9
-	light.Parent = attachment
-	attachment.Parent = Workspace.Terrain
-	Debris:AddItem(attachment, 0.06)
+-- A flash and a puff of smoke where a pistol goes off, the barrel pointing
+-- along `direction`. `follow`: the pistol (or the shooter's root), which the
+-- flash rides along with.
+function EffectsHud.muzzleFlash(position: Vector3, direction: Vector3, follow: BasePart?)
+	ShotArt.flash(position, direction, follow)
 end
 
 local function updateBullets(dt: number)
 	for i = #bullets, 1, -1 do
 		local b = bullets[i]
-		local from = Ballistics.at(b.origin, b.velocity, b.drop, b.age)
-		b.age = math.min(b.age + dt, b.life)
-		local to = Ballistics.at(b.origin, b.velocity, b.drop, b.age)
-		local stretch = to - from
-		local result = if stretch.Magnitude > 1e-4 then Workspace:Raycast(from, stretch, b.params) else nil
-		if result or b.age >= b.life then
+		if b.stoppedAt == nil then
+			local from = Ballistics.at(b.origin, b.velocity, b.drop, b.age)
+			local age = math.min(b.age + dt, b.life)
+			local to = Ballistics.at(b.origin, b.velocity, b.drop, age)
+			local stretch = to - from
+			local result = if stretch.Magnitude > 1e-4 then Workspace:Raycast(from, stretch, b.params) else nil
 			if result then
 				predictHit(b, result, stretch.Unit)
+				-- Partway through this frame's step: when it got there.
+				b.stoppedAt = b.age + (age - b.age) * (result.Position - from).Magnitude / stretch.Magnitude
+				b.stop = result.Position
+			elseif age >= b.life then
+				b.stoppedAt = age
+				b.stop = to
 			end
-			b.part:Destroy()
+			b.age = age
+		else
+			b.age += dt
+		end
+		-- The streak covers the last moment of the flight. Once the bullet has
+		-- stopped, its front stays put and the tail runs on into it.
+		local tailAge = math.max(0, b.age - ShotArt.STREAK_SECONDS)
+		local stoppedAt = b.stoppedAt
+		if stoppedAt and tailAge >= stoppedAt then
+			ShotArt.removeStreak(b.streak)
 			table.remove(bullets, i)
 		else
-			-- A streak as long as the ground covered this frame, so it reads as fast.
-			local length = math.max(LOOK.bullet.minLength, stretch.Magnitude)
-			b.part.Size = Vector3.new(LOOK.bullet.width, LOOK.bullet.width, length)
-			b.part.CFrame = CFrame.lookAt(to - stretch.Unit * (length / 2), to)
+			local front = b.stop or Ballistics.at(b.origin, b.velocity, b.drop, b.age)
+			ShotArt.drawStreak(b.streak, Ballistics.at(b.origin, b.velocity, b.drop, tailAge), front, stoppedAt == nil)
 		end
 	end
 end
@@ -696,8 +694,12 @@ local function onResult(result: any)
 		dust(result.position, 5, 1.6)
 	elseif result.kind == "shot" then
 		local shooter = Players:GetPlayerByUserId(result.shooter)
-		EffectsHud.bullet(result.origin, result.velocity, result.drop, result.life, shooter and shooter.Character)
-		EffectsHud.muzzleFlash(result.origin)
+		local character = shooter and shooter.Character
+		EffectsHud.bullet(result.origin, result.velocity, result.drop, result.life, character)
+		-- The server starts every bullet at one spot by the shooter's right
+		-- hand (Ballistics.MUZZLE), so that is where their flash goes.
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		EffectsHud.muzzleFlash(result.origin, result.velocity, if root and root:IsA("BasePart") then root else nil)
 	end
 end
 
@@ -710,12 +712,14 @@ function EffectsHud.start()
 	effects = Instance.new("Folder")
 	effects.Name = "Effects"
 	effects.Parent = Workspace
+	ShotArt.setFolder(effects)
 	if FeelTuning.style ~= "feel" then
 		makeMarker() -- the backup look's hit marker; Feel has its own
 	end
 	Net.listen("Results", onResult)
 	RunService.RenderStepped:Connect(function(dt)
 		updateBullets(dt)
+		ShotArt.update(dt)
 		updateNumbers(dt)
 		updateFlashes(dt)
 		updateBars(dt)
