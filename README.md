@@ -26,7 +26,7 @@ a "To build" list); only the Loader and Net are working code so far.
 | A shot is fired | WeaponController, EffectsHud | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles |
 | Trading and auctions | TradeWindow, AuctionHouse | TradeRequests, MarketRequests | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer; Cloud: PlayerStore |
-| Player movement and aiming (not on the diagram) | MovementController, AimController | | |
+| Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
 
 ## How a service is written
 
@@ -61,8 +61,9 @@ Players move under Roblox's Server Authority (`Workspace.AuthorityMode = Server`
 `Shared/Movement` runs the same code on the server and the predicting client
 inside `RunService:BindToSimulation()`: the dash push and which clips play.
 Every number and clip id is in `Shared/Movement/Config.luau`. The client's
-`MovementController` and `AimController` only draw (dust, FOV punch, touch
-buttons, the aim camera and crosshair). An empty
+`MovementController`, `LoadoutController` and `AimController` only draw (dust,
+FOV punch, touch buttons, the hotbar slot, which pistols show, the aim camera
+and crosshair). An empty
 `Animate` in StarterCharacterScripts replaces Roblox's default animator.
 
 Clip sets: `Config.Library` names every Western clip, and `Config.Set` picks
@@ -96,6 +97,17 @@ Roll: E, gamepad B, or the on-screen button; a forward tumble of about 12
 studs, from the ground only, every 1.2 seconds. The character commits to one
 direction. No invincibility yet. E is also Roblox's default interact key
 (ProximityPrompt), so prompts will need another key once NPCs have them.
+
+Bare hands or pistols, the hotbar way Roblox anime RPGs do it (Blox Fruits,
+Type Soul): everyone spawns bare-handed with both pistols in hip holsters on a
+gun belt. Key 1, gamepad d-pad up, or the PISTOLS slot at the bottom of the
+screen draws them (hands to the grips, the pistols snap up and spin once),
+and pressing it again holsters them (one backward spin, then down). The guns
+can't aim or fire until the draw ends, and on phones the FIRE and AIM buttons
+only show while the pistols are out. `Movement/Equip.luau` holds the state
+(simulation); each holstered pistol is placed where the clips' grip pose holds
+it (`Config.Equip.gripPose`, from `make_clips.py --grip`), so the swap from
+holster to hand doesn't jump.
 
 Pistols (animation only for now, nothing is hit): left mouse button or gamepad
 R2 fires the double shot, the right pistol then the left 0.19 seconds later,

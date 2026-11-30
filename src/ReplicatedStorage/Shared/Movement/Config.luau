@@ -32,6 +32,8 @@ Config.Library = {
 	twoGunAim = { id = 112144550476724 }, -- both arms straight out, right gun level, left a little lower
 	doubleShot = { id = 115043569200036 }, -- snap and hold: right gun, recoil, whip round, left gun
 	gunSpin = { id = 122978897778566 }, -- a pistol spin now and then on the walk (right arm)
+	drawGuns = { id = 123305007278907 }, -- hands to the hip holsters, pistols up with one forward spin
+	holsterGuns = { id = 80022833788964 }, -- one backward spin, pistols dropped into the holsters
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
 	-- 101989400377185, aim 84005982243498, double shot 88015223021405, spin
 	-- 81530773144764. Second: a sprint that sat too low, 138394352432580; an aim
@@ -63,6 +65,8 @@ Config.Set = {
 	aim = "twoGunAim",
 	fire = "doubleShot",
 	spin = "gunSpin",
+	draw = "drawGuns",
+	holster = "holsterGuns",
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
@@ -103,6 +107,29 @@ Config.Gun = {
 	firstShotAt = 0.05, -- when the right pistol goes off, seconds into the clip
 	secondShotAt = 0.24, -- when the left pistol goes off (nil for one shot)
 	holdAfterShot = 0.9, -- a shot from the hip keeps the guns up this long
+}
+
+-- Bare hands or pistols, like the hotbar in Roblox anime RPGs: everyone
+-- spawns bare-handed with both pistols in hip holsters; the Equip input (key
+-- 1) draws them and pressing it again holsters them. The times must match
+-- the DrawGuns and HolsterGuns clips (DRAW_* and HOLSTER_* in make_clips.py).
+-- gripPose is the clips' GRIP pose (`make_clips.py --grip`): the hands on the
+-- holstered grips. GunProp puts each holstered pistol exactly where that pose
+-- holds it, so the swap from holster to hand doesn't jump.
+Config.Equip = {
+	drawSeconds = 0.42, -- the draw clip's length; the guns can't aim or fire until it ends
+	drawSwapAt = 0.08, -- the pistols leave the holsters
+	holsterSeconds = 0.4,
+	holsterSwapAt = 0.3, -- the pistols are back in the holsters
+	gripPose = {
+		UpperTorso = { -4.000, 0.000, 0.000 },
+		RightUpperArm = { 4.000, 0.000, 3.000 },
+		RightLowerArm = { 6.000, 0.000, 0.000 },
+		RightHand = { 0.833, -0.357, -2.979 },
+		LeftUpperArm = { 4.000, 0.000, -3.000 },
+		LeftLowerArm = { 6.000, 0.000, 0.000 },
+		LeftHand = { 0.833, 0.357, 2.979 },
+	},
 }
 
 -- Aiming, the way most Roblox gun games do it (The Wild West, Westbound,
@@ -146,6 +173,7 @@ Config.Input = {
 		Roll = { keyboard = Enum.KeyCode.E, gamepad = Enum.KeyCode.ButtonB },
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
+		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },
 	},
 }
 
@@ -171,6 +199,7 @@ Config.Fade = {
 	dash = 0.05,
 	swim = 0.4,
 	aim = 0.1, -- raising the gun
+	equip = 0.07, -- the hands reach the holstered grips in this time (under Config.Equip.drawSwapAt)
 	fire = 0.02, -- the shot starts on the aim pose, so it barely needs a fade
 }
 
@@ -209,6 +238,8 @@ Config.Clips = {
 	aim = fromSet("aim"), -- upper body only, so it plays over the walk
 	fire = fromSet("fire"),
 	gunSpin = fromSet("spin"), -- [none]
+	draw = fromSet("draw"), -- [none]
+	holster = fromSet("holster"), -- [none]
 }
 
 -- Dash, roll and land on Action; the gun on top, so a shot plays over a run.

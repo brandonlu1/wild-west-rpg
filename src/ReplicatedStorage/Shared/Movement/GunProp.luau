@@ -1,22 +1,36 @@
 --!strict
 --[[
-	GunProp: a placeholder revolver in each hand, so the two-gun aim and
-	double-shot clips read as holding pistols. A few flat-coloured blocks; the real guns
-	come with the Gear system (Tables.Guns, Inventory).
+	GunProp: a placeholder revolver in each hand and another in a holster on
+	each hip, on a gun belt. A few flat-coloured blocks; the real guns come with
+	the Gear system (Tables.Guns, Inventory).
 
-	Built in "grip space": the origin is where the hand holds it, -Z is the
-	muzzle direction and +Y is up. It is welded to the hand's
-	RightGripAttachment, the same spot Roblox tools use.
+	A revolver is built in "grip space": the origin is where the hand holds
+	it, -Z is the muzzle direction and +Y is up. The hand ones are welded to the
+	hand's RightGripAttachment / LeftGripAttachment, the same spot Roblox tools
+	use.
 
-	Server only, called once per character outside the simulation.
+	Each holstered revolver is welded to the LowerTorso exactly where the hand
+	holds its pistol in Config.Equip.gripPose (the DrawGuns and HolsterGuns
+	clips' GRIP pose), worked out from the character's own joints. So when the
+	hands reach the grips, the hand pistol and the holstered one are in the
+	same place, and showing one instead of the other doesn't jump.
+
+	  attach(character)        server, once per character (and again once the
+	                           avatar's own body parts load)
+	  show(character, inHands) client, each frame: pistols in the hands, or in
+	                           the holsters (Equip.gunsInHands decides)
 ]]
+
+local Config = require(script.Parent.Config)
 
 local GunProp = {}
 
 local WOOD = Color3.fromRGB(104, 66, 42)
 local STEEL = Color3.fromRGB(72, 74, 82)
+local LEATHER = Color3.fromRGB(78, 50, 32)
+local BRASS = Color3.fromRGB(196, 158, 82)
 
-local function block(name: string, size: Vector3, color: Color3, cframe: CFrame, model: Model): Part
+local function block(name: string, size: Vector3, color: Color3, cframe: CFrame, parent: Instance): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Size = size
@@ -27,8 +41,17 @@ local function block(name: string, size: Vector3, color: Color3, cframe: CFrame,
 	part.CanQuery = false
 	part.CanTouch = false
 	part.Massless = true
-	part.Parent = model
+	part.Parent = parent
 	return part
+end
+
+-- part1 rides on part0 at `offset` (part0's space).
+local function weld(part0: BasePart, part1: BasePart, offset: CFrame)
+	local w = Instance.new("Weld")
+	w.Part0 = part0
+	w.Part1 = part1
+	w.C0 = offset
+	w.Parent = part1
 end
 
 function GunProp.build(): Model
@@ -46,10 +69,10 @@ function GunProp.build(): Model
 		block("Hammer", Vector3.new(0.08, 0.16, 0.1), STEEL, CFrame.new(0, 0.48, 0.17), model),
 	}
 	for _, piece in pieces do
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = handle
-		weld.Part1 = piece
-		weld.Parent = piece
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = handle
+		w.Part1 = piece
+		w.Parent = piece
 	end
 	return model
 end
@@ -76,23 +99,137 @@ local function attachTo(character: Model, side): Model?
 	local handle = model.PrimaryPart :: BasePart
 	model:PivotTo(hand.CFrame * grip.CFrame)
 
-	local weld = Instance.new("Weld")
-	weld.Name = "GripWeld"
-	weld.Part0 = hand
-	weld.Part1 = handle
-	weld.C0 = grip.CFrame
-	weld.Parent = handle
+	local w = Instance.new("Weld")
+	w.Name = "GripWeld"
+	w.Part0 = hand
+	w.Part1 = handle
+	w.C0 = grip.CFrame
+	w.Parent = handle
 
 	model.Parent = character
 	return model
 end
 
--- Puts a revolver in each hand (the two-gun set). Returns the right-hand
--- one, or nil if that hand or its grip attachment is missing.
+local function attachment(character: Model, partName: string, name: string): Attachment?
+	local part = character:FindFirstChild(partName)
+	local found = part and part:FindFirstChild(name)
+	return if found and found:IsA("Attachment") then found else nil
+end
+
+-- Where a hand in Config.Equip.gripPose holds its pistol, in LowerTorso space:
+-- each joint is Part1 = Part0 * attachment0 * pose * attachment1:Inverse().
+local function gripInLowerTorso(character: Model, side: string): CFrame?
+	local pose = Config.Equip.gripPose :: { [string]: { number } }
+	local chain = {
+		{ "LowerTorso", "UpperTorso", "WaistRigAttachment" },
+		{ "UpperTorso", side .. "UpperArm", side .. "ShoulderRigAttachment" },
+		{ side .. "UpperArm", side .. "LowerArm", side .. "ElbowRigAttachment" },
+		{ side .. "LowerArm", side .. "Hand", side .. "WristRigAttachment" },
+	}
+	local cf = CFrame.identity
+	for _, link in chain do
+		local a0 = attachment(character, link[1], link[3])
+		local a1 = attachment(character, link[2], link[3])
+		local angles = pose[link[2]]
+		if a0 == nil or a1 == nil or angles == nil then
+			return nil
+		end
+		local turn = CFrame.Angles(math.rad(angles[1]), math.rad(angles[2]), math.rad(angles[3]))
+		cf = cf * a0.CFrame * turn * a1.CFrame:Inverse()
+	end
+	local grip = attachment(character, side .. "Hand", side .. "GripAttachment")
+	return if grip then cf * grip.CFrame else nil
+end
+
+local function attachHolster(character: Model, lowerTorso: BasePart, side: string)
+	local spot = gripInLowerTorso(character, side)
+	if spot == nil then
+		return
+	end
+	local name = "Holster" .. side
+	local existing = character:FindFirstChild(name)
+	if existing then
+		existing:Destroy()
+	end
+	local model = Instance.new("Model")
+	model.Name = name
+
+	-- The pistol, where the hand holds it in the grip pose.
+	local gun = GunProp.build()
+	gun.Name = "Gun"
+	local handle = gun.PrimaryPart :: BasePart
+	gun:PivotTo(lowerTorso.CFrame * spot)
+	weld(lowerTorso, handle, spot)
+	gun.Parent = model
+
+	-- Leather around the frame and barrel (grip space), leaving the grip and
+	-- hammer out for the hand.
+	local sleeve = spot * CFrame.new(0, 0.3, -0.72)
+	weld(lowerTorso, block("Leather", Vector3.new(0.38, 0.52, 1.3), LEATHER, lowerTorso.CFrame * sleeve, model), sleeve)
+
+	-- A strap from the side of the belt to the holster's mouth.
+	local sign = if side == "Right" then 1 else -1
+	local from = Vector3.new(sign * lowerTorso.Size.X / 2, 0, 0)
+	local to = (spot * CFrame.new(0, 0.3, -0.15)).Position
+	local strap = CFrame.lookAt((from + to) / 2, to)
+	weld(lowerTorso, block("Strap", Vector3.new(0.3, 0.06, (to - from).Magnitude), LEATHER, lowerTorso.CFrame * strap, model), strap)
+
+	model.Parent = character
+end
+
+local function attachBelt(character: Model, lowerTorso: BasePart)
+	local existing = character:FindFirstChild("GunBelt")
+	if existing then
+		existing:Destroy()
+	end
+	local model = Instance.new("Model")
+	model.Name = "GunBelt"
+	local size = lowerTorso.Size
+	local band = CFrame.new(0, size.Y * 0.15, 0)
+	weld(lowerTorso, block("Belt", Vector3.new(size.X + 0.08, 0.26, size.Z + 0.08), LEATHER, lowerTorso.CFrame * band, model), band)
+	local buckle = CFrame.new(0, size.Y * 0.15, -size.Z / 2 - 0.05)
+	weld(lowerTorso, block("Buckle", Vector3.new(0.34, 0.24, 0.06), BRASS, lowerTorso.CFrame * buckle, model), buckle)
+	model.Parent = character
+end
+
+-- Puts a revolver in each hand and one in each holster, on a gun belt.
+-- Returns the right-hand one, or nil if that hand or its grip is missing.
 function GunProp.attach(character: Model): Model?
 	local right = attachTo(character, HANDS[1])
 	attachTo(character, HANDS[2])
+	local lowerTorso = character:FindFirstChild("LowerTorso")
+	if lowerTorso and lowerTorso:IsA("BasePart") then
+		attachBelt(character, lowerTorso)
+		attachHolster(character, lowerTorso, "Right")
+		attachHolster(character, lowerTorso, "Left")
+	end
 	return right
+end
+
+-- Client: which way each prop was last shown, so parts are only touched on a
+-- change (a prop rebuilt by attach() is a new model and gets set again).
+local shown: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+local function setShown(model: Instance?, visible: boolean)
+	if model == nil or shown[model] == visible then
+		return
+	end
+	shown[model] = visible
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Name ~= "Handle" then
+			part.Transparency = if visible then 0 else 1
+		end
+	end
+end
+
+-- Client: the pistols in the hands (true) or in the holsters (false).
+function GunProp.show(character: Model, inHands: boolean)
+	setShown(character:FindFirstChild("GunProp"), inHands)
+	setShown(character:FindFirstChild("GunPropLeft"), inHands)
+	for _, side in { "Right", "Left" } do
+		local holster = character:FindFirstChild("Holster" .. side)
+		setShown(holster and holster:FindFirstChild("Gun"), not inHands)
+	end
 end
 
 return GunProp

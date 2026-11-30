@@ -12,7 +12,8 @@
 	Each step runs Sprint.step (walk speed, or run speed while the sprint
 	input is held), then Roll.step and Dash.step (each may ask for a push; the roll
 	wins and blocks the dash, and the dash blocks the roll), sets the one
-	shared push, runs Gun.step (aim and fire, animation only for now) and
+	shared push, runs Equip.step (bare hands or pistols, key 1), Gun.step (aim
+	and fire once the pistols are drawn, animation only for now) and
 	Facing.step (while the guns are up, face where the camera looks), then
 	Animate.step (which clips play). Looks that don't change the game (dust,
 	FOV punch, the touch buttons, the aim camera and crosshair) are in the
@@ -34,6 +35,7 @@ local RunService = game:GetService("RunService")
 local Animate = require(script.Animate)
 local Config = require(script.Config)
 local Dash = require(script.Dash)
+local Equip = require(script.Equip)
 local Facing = require(script.Facing)
 local Gun = require(script.Gun)
 local GunProp = require(script.GunProp)
@@ -41,7 +43,7 @@ local Inputs = require(script.Inputs)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim" }
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip" }
 
 export type Rig = {
 	player: Player,
@@ -55,6 +57,7 @@ export type Rig = {
 	fireAction: InputAction?,
 	aimAction: InputAction?,
 	sprintAction: InputAction?,
+	equipAction: InputAction?,
 }
 
 local Movement = {}
@@ -63,6 +66,8 @@ Movement.Inputs = Inputs
 Movement.Dash = Dash
 Movement.Roll = Roll
 Movement.Gun = Gun
+Movement.Equip = Equip
+Movement.GunProp = GunProp
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -135,6 +140,7 @@ local function addRig(player: Player, character: Model)
 		fireAction = actions.Fire,
 		aimAction = actions.Aim,
 		sprintAction = actions.Sprint,
+		equipAction = actions.Equip,
 	}
 end
 
@@ -202,14 +208,21 @@ function Movement.start()
 
 			local rolling = Roll.isActive(character, now)
 			local running = Sprint.isRunning(rig)
-			Gun.step(rig, now, rolling or running)
+
+			-- Bare hands or pistols (key 1). Not mid-roll, and not while a shot is playing.
+			local firedAt = Gun.firedAt(character)
+			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
+			Equip.step(rig, now, rolling or shooting)
+
+			Gun.step(rig, now, rolling or running or not Equip.isReady(character, now))
 
 			-- While the guns are up the character faces where the camera looks.
 			Facing.step(rig, Gun.isRaised(character, now) and not rolling and not running)
 
-			-- Strolling: walking with the guns down and nothing else going on.
+			-- Strolling: walking with the guns drawn but down, nothing else going on.
 			local planar = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
 			local strolling = planar.Magnitude > Config.Locomotion.idleBelow
+				and Equip.isReady(character, now)
 				and not running
 				and not rolling
 				and velocity == nil

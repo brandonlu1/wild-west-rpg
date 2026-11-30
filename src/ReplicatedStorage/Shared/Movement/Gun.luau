@@ -26,8 +26,12 @@ function Gun.firedAt(character: Model): number?
 	return character:GetAttribute("FireAt") :: number?
 end
 
--- True while the gun arm should be up: aiming, or just after a shot.
+-- True while the gun arm should be up: aiming, or just after a shot. Never
+-- with bare hands (the pistols holstered).
 function Gun.isRaised(character: Model, now: number): boolean
+	if character:GetAttribute("Armed") ~= true then
+		return false
+	end
 	if character:GetAttribute("Aiming") == true then
 		return true
 	end
@@ -35,9 +39,9 @@ function Gun.isRaised(character: Model, now: number): boolean
 	return firedAt ~= nil and now - firedAt < Config.Gun.holdAfterShot
 end
 
--- `blocked` is true while the gun can't come up: during a roll, and while
--- running (sprint held and moving). No aiming and no firing then; a shot
--- would raise the gun arm, which is the same picture as aiming.
+-- `blocked` is true while the gun can't come up: bare hands or mid-draw, during
+-- a roll, and while running (sprint held and moving). No aiming and no firing
+-- then; a shot would raise the gun arm, which is the same picture as aiming.
 function Gun.step(rig: any, now: number, blocked: boolean)
 	local character: Model = rig.character
 

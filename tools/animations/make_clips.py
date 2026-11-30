@@ -1231,6 +1231,78 @@ def gun_spin():
     return keys
 
 
+# Drawing and holstering both pistols (key 1). The guns sit in holsters on
+# the belt, exactly where the hands hold them in the GRIP pose; GunProp works
+# the holster spot out from these same angles (Config.Equip.gripPose, printed
+# by `--grip`), so the swap from holster to hand is seamless.
+# Config.Equip must match these numbers.
+DRAW_SECONDS = 0.42
+DRAW_SWAP_AT = 0.08  # hands on the grips: the guns leave the holsters
+HOLSTER_SECONDS = 0.4
+HOLSTER_SWAP_AT = 0.3  # hands back on the grips: the guns are in the holsters
+
+GRIP = (0.0, 3.0, 6.0)  # arm hanging by the hip, elbow soft
+GRIP_MUZZLE = (0.0, -1.0, -0.12)  # barrel down, tipped a touch forward, sights forward
+GRIP_LEAN = -4.0  # a slight dip of the shoulders onto the grips
+EQUIP_JOINTS = ARMS | {"UpperTorso"}
+
+
+def both_guns(lean, arm, muzzle, spin=0.0):
+    """Both arms in the same shape (mirrored), the shoulders leaned `lean`."""
+    chest = (lean, 0.0, 0.0)
+    return merge(
+        {"UpperTorso": P(rx=lean)},
+        gun_arm("Right", chest, arm, muzzle, spin),
+        gun_arm("Left", chest, arm, muzzle, spin),
+    )
+
+
+def grip_pose():
+    return both_guns(GRIP_LEAN, GRIP, GRIP_MUZZLE)
+
+
+def draw_guns():
+    """Hands drop onto the holstered grips (the fade-in carries them there),
+    the pistols snap up level and spin once forward, then settle; the clip
+    fades back into whatever the arms were doing."""
+    grip = grip_pose()
+    keys = [
+        (0.0, grip, LINEAR, IN),
+        (DRAW_SWAP_AT, grip, CUBIC, OUT_),  # the pull
+    ]
+    start, each = 0.15, 0.05
+    for quarter in range(5):  # one full turn in quarter turns
+        keys.append((start + each * quarter, both_guns(2.0, OUT_FRONT, AHEAD, spin=-90.0 * quarter), LINEAR, IN))
+    keys[-1] = (keys[-1][0], keys[-1][1], CUBIC, INOUT)
+    keys.append((DRAW_SECONDS, merge(low_carry(0.0), mirror(low_carry(0.0))), CUBIC, OUT_))
+    return keys
+
+
+def holster_guns():
+    """The forearms come up level, the pistols spin once backward, and drop
+    into the holsters."""
+    keys = [(0.0, both_guns(2.0, OUT_FRONT, AHEAD), LINEAR, IN)]
+    each = 0.05
+    for quarter in range(1, 5):
+        keys.append((each * quarter, both_guns(2.0, OUT_FRONT, AHEAD, spin=90.0 * quarter), LINEAR, IN))
+    keys[-1] = (keys[-1][0], keys[-1][1], CUBIC, IN)
+    grip = grip_pose()
+    keys.append((HOLSTER_SWAP_AT, grip, LINEAR, IN))  # in
+    keys.append((HOLSTER_SECONDS, grip, LINEAR, IN))  # held, then the clip fades out
+    return keys
+
+
+def grip_lua():
+    """The GRIP pose as Lua, for Config.Equip.gripPose."""
+    pose = grip_pose()
+    rows = []
+    for joint in ("UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand",
+                  "LeftUpperArm", "LeftLowerArm", "LeftHand"):
+        rx, ry, rz = pose[joint][:3]
+        rows.append(f"\t\t{joint} = {{ {rx:.3f}, {ry:.3f}, {rz:.3f} }},")
+    return "\n".join(rows)
+
+
 # name, keys, loop, priority, joints (None = whole body)
 CLIPS = [
     ("AnimeIdle", idle_anime(), True, IDLE, None),
@@ -1242,6 +1314,8 @@ CLIPS = [
     ("TwoGunAim", two_gun_aim(), True, ACTION2, TWO_GUN_AIM_JOINTS),
     ("DoubleShot", double_shot(), False, ACTION3, TWO_GUN_FIRE_JOINTS),
     ("GunSpin", gun_spin(), False, ACTION2, SPIN_JOINTS),
+    ("DrawGuns", draw_guns(), False, ACTION2, EQUIP_JOINTS),
+    ("HolsterGuns", holster_guns(), False, ACTION2, EQUIP_JOINTS),
     ("WalkCowboy", walk_cowboy(), True, MOVEMENT, None),
     ("RunAnime", run_anime(), True, MOVEMENT, None),
     ("Aim", aim(), True, ACTION2, AIM_JOINTS),
@@ -1290,6 +1364,9 @@ def lua_table():
 if __name__ == "__main__":
     if "--lua" in sys.argv:
         print(lua_table())
+        sys.exit(0)
+    if "--grip" in sys.argv:
+        print(grip_lua())
         sys.exit(0)
     for name, keys, loop, priority, only in CLIPS:
         n = write_clip(name, keys, loop, priority, only)

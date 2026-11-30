@@ -235,10 +235,23 @@ function Animate.step(rig: any, now: number)
 		want(wanted, "roll", 1, 1, P.action, F.dash, false, rollStart)
 	end
 
-	-- The gun arm, over whatever the legs are doing. Not during a roll, and not
-	-- while running: starting to sprint lowers a raised gun at once.
+	-- Drawing or holstering the pistols (key 1), over the legs, even at a run.
+	local armed = character:GetAttribute("Armed") == true
+	local armedAt = character:GetAttribute("ArmedAt") :: number?
+	if armedAt and not rolling then
+		local E = Config.Equip
+		if armed and now - armedAt < E.drawSeconds then
+			want(wanted, "draw", 1, 1, P.aim, F.equip, false, armedAt)
+		elseif not armed and now - armedAt < E.holsterSeconds then
+			want(wanted, "holster", 1, 1, P.aim, F.equip, false, armedAt)
+		end
+	end
+
+	-- The gun arm, over whatever the legs are doing. Only with the pistols
+	-- drawn; not during a roll, and not while running: starting to sprint
+	-- lowers a raised gun at once.
 	local running = character:GetAttribute("Sprinting") == true and humanoid.MoveDirection.Magnitude > 0.1
-	if not rolling and not running then
+	if armed and not rolling and not running then
 		local fireAt = character:GetAttribute("FireAt") :: number?
 		local raised = character:GetAttribute("Aiming") == true
 			or (fireAt ~= nil and now - fireAt < Config.Gun.holdAfterShot)
