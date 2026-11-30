@@ -14,16 +14,22 @@
 	            camera while aiming, or committed to a roll or slide), Roblox's
 	            own turning is switched off from this device as well. Movement
 	            sets Humanoid.AutoRotate = false inside the simulation, but that
-	            does not last: measured 2026-11-30, AutoRotate was back on at
-	            the start of every step on the server and the client, and the
-	            body turned 20 to 34 degrees toward the move direction each step
-	            before Facing turned it back to the camera. Walking forward the
-	            two agree; sideways or backward the character shook. So here,
-	            outside the simulation: AutoRotate off while the facing is
-	            held, and UserGameSettings.RotationType set to CameraRelative
-	            while it is locked to the camera (what shift lock and first
-	            person use), so if the engine turns the body anyway it turns it
-	            to the camera, the same way Facing does.
+	            does not last. Measured in play on 2026-11-30: AutoRotate was
+	            back on at the start of every step, on the server and the
+	            client, and the body turned 20 to 34 degrees toward the move
+	            direction each step before Facing turned it back to the
+	            camera. Walking forward the two agree; sideways or backward
+	            the character shook. Under Server Authority the value this
+	            device holds OUTSIDE the simulation is what gets applied each
+	            step, on the server too. So here, outside the simulation:
+	            AutoRotate off while the facing is held, and
+	            UserGameSettings.RotationType set to CameraRelative while it
+	            is locked to the camera (what shift lock and first person
+	            use). With both, the same test read 0.0 degrees of unwanted
+	            turning and AutoRotate off on every step. (The two went in
+	            together; AutoRotate alone may be enough.) The step or two
+	            between the lock starting in the simulation and the next
+	            frame here can still turn once.
 
 	A move is noticed by its DashStart or RollStart attribute changing. If the
 	server rolls a predicted move back, the puff has already played; it's small
@@ -92,11 +98,6 @@ local UserGameSettings = UserSettings():GetService("UserGameSettings")
 local turnHeld = false
 local cameraLocked = false
 
--- TEMPORARY (2026-11-30): the render-side half of Movement's aim diagnostics.
--- Counts, while locked to the camera, how often this device found AutoRotate
--- on or the rotation type not camera-relative before setting them again.
-local turnDiag = { frames = 0, autoRotateOn = 0, wrongType = 0 }
-
 local function updateTurning()
 	local character = localPlayer.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -106,27 +107,6 @@ local function updateTurning()
 	end
 	local locked = character:GetAttribute("AimLock") == true
 	local held = locked or character:GetAttribute("RollLock") == true or character:GetAttribute("SlideLock") == true
-
-	if locked and RunService:IsStudio() then
-		turnDiag.frames += 1
-		if humanoid.AutoRotate then
-			turnDiag.autoRotateOn += 1
-		end
-		if UserGameSettings.RotationType ~= Enum.RotationType.CameraRelative then
-			turnDiag.wrongType += 1
-		end
-		if turnDiag.frames >= 120 then
-			print(
-				string.format(
-					"[AimDiag render] frames=%d | autoRotate found on=%d | rotationType found not camera-relative=%d",
-					turnDiag.frames,
-					turnDiag.autoRotateOn,
-					turnDiag.wrongType
-				)
-			)
-			turnDiag.frames, turnDiag.autoRotateOn, turnDiag.wrongType = 0, 0, 0
-		end
-	end
 
 	if held then
 		if humanoid.AutoRotate then

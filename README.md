@@ -195,7 +195,15 @@ character turns to face where the camera looks. A shot from the hip turns the
 character to the camera too, so shots always go toward the centre of the screen.
 The turning happens in the simulation (`Movement/Facing.luau`) from
 `Player:GetCameraState()`, which the server gets with each player's input, so
-the server and the predicting client agree. Stepping backward while aiming
+the server and the predicting client agree. Setting `Humanoid.AutoRotate =
+false` inside the simulation is not enough to stop Roblox turning the body
+toward the move direction: the value the player's device holds outside the
+simulation is applied again every step, on the server too (measured in play:
+20 to 34 degrees of turning per step while walking sideways or backward,
+which shook the character). `MovementController` (Turning) holds AutoRotate
+off from the client, outside the simulation, while `AimLock`, `RollLock` or
+`SlideLock` is set, and sets `UserGameSettings.RotationType` to
+`CameraRelative` while `AimLock` is set. Stepping backward while aiming
 plays the walk or run in reverse (from the move input, with a gap between
 starting and stopping so it can't flip). There are no sideways clips yet, so
 side steps play the forward cycle. The guns stay level when the camera looks

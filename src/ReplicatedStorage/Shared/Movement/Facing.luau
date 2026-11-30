@@ -59,6 +59,9 @@ function Facing.step(rig: any, locked: boolean)
 				rig.root.CFrame = CFrame.lookAt(position, position + flat.Unit)
 			end
 		end
+		-- This write alone does not hold: the value the player's device has
+		-- outside the simulation is applied again each step. The client's
+		-- MovementController (Turning) holds it off there while AimLock is set.
 		if humanoid.AutoRotate then
 			humanoid.AutoRotate = false
 		end
