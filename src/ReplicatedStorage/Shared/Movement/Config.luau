@@ -149,6 +149,11 @@ Config.Aim = {
 }
 Config.BaseFov = 70 -- Roblox's default field of view; dash and roll punches add to it
 
+-- How far players can scroll the camera out, studs (Roblox's default is 128).
+Config.Camera = {
+	maxZoom = 24,
+}
+
 -- The gun spin: now and then while walking with the guns down. The gap
 -- between spins is picked from the simulation clock, so the server and the
 -- predicting client agree on it.

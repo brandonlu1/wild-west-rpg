@@ -11,6 +11,7 @@
 	             zoom, plus MovementController's dash, roll and shot punches
 	  Mouse      locked to the centre of the screen while aiming, icon hidden
 	  Crosshair  a small crosshair in the centre while aiming; shots go there
+	  Zoom       caps how far the camera scrolls out (Config.Camera.maxZoom)
 	  Pitch      every character with its guns up bends at the waist to follow
 	             its AimPitch attribute, so the guns point up or down with the
 	             camera. Purely visual: hits use fixed hitboxes.
@@ -158,6 +159,7 @@ function AimController.init(registry)
 end
 
 function AimController.start()
+	localPlayer.CameraMaxZoomDistance = Config.Camera.maxZoom
 	task.spawn(makeCrosshair)
 	RunService:BindToRenderStep("WildWestAimCamera", Enum.RenderPriority.Camera.Value + 1, updateCamera)
 	RunService.PreSimulation:Connect(updatePitch)
