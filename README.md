@@ -195,8 +195,9 @@ the camera looks, so the left button fires from the hip at the crosshair.
 Sprinting and rolling still face where the character moves, and a slide does
 too unless the gun is up. Drawing pulls the camera in to 90% of wherever the
 player has scrolled it (`Config.Aim.drawnScale`). Holding the right button is a
-light zoom: 75% (`aimScale`), the view narrows, and the crosshair's gap shrinks
-from the hip spread to the aimed spread (`Config.Aim.hipSpread`, `aimSpread`).
+light zoom: 75% (`aimScale`), the view narrows, and the crosshair (a small dot
+and a thin ring) closes its ring from the hip spread to the aimed spread
+(`Config.Aim.hipSpread`, `aimSpread`).
 The camera scrolls between 4 and 6 studs; there is no first person.
 The turning happens in the simulation (`Movement/Facing.luau`) from
 `Player:GetCameraState()`, which the server gets with each player's input, so

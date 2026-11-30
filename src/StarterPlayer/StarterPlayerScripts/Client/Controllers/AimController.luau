@@ -21,9 +21,10 @@
 	             go, so this sets LockCenter only while the mouse is free (Default)
 	             and never overwrites the camera's own lock. Writing it every frame
 	             regardless fought the camera and made aiming stutter (2026-11-30)
-	  Crosshair  shown while armed. The gap between its bars is the shot spread
-	             (Config.Aim.hipSpread, aimSpread) drawn at the current field of
-	             view, so it closes up as you aim
+	  Crosshair  shown while armed: a small dot and one thin ring (user,
+	             2026-11-30: "more simple and elegant" than the old plus). The
+	             ring is the shot spread (Config.Aim.hipSpread, aimSpread) drawn
+	             at the current field of view, so it closes in as you aim
 	  Zoom       Config.Camera.minZoom to maxZoom. The minimum keeps the camera
 	             out of first person, which the game doesn't have (user, 2026-11-30)
 	  Height     the camera comes down with a crouch or a slide (Humanoid.CameraOffset)
@@ -61,8 +62,10 @@ local Aim = Config.Aim
 local AimController = {}
 AimController.Needs = { "MovementController" }
 
-local BAR_LENGTH = 7 -- crosshair bar, pixels
-local BAR_WIDTH = 2
+local DOT_SIZE = 4 -- crosshair centre dot, pixels
+local RING_MIN = 10 -- smallest spread ring, pixels across
+local INK = Color3.fromRGB(245, 238, 225) -- the crosshair itself
+local SHADE = Color3.fromRGB(30, 22, 16) -- its faint dark rim, so it reads on sand and sky
 
 local controllers
 local localPlayer = Players.LocalPlayer
@@ -72,7 +75,7 @@ local iconHidden = false
 local mouseLocked = false -- this module set LockCenter and hasn't let go yet
 local cameraDrop = 0 -- how far the camera is lowered for a crouch or slide right now
 local crosshair: Frame? = nil
-local bars: { [string]: Frame } = {}
+local rings: { Frame } = {}
 local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.RespectCanCollide = true
@@ -92,48 +95,53 @@ local function makeCrosshair()
 	root.Name = "Root"
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
 	root.Position = UDim2.fromScale(0.5, 0.5)
-	root.Size = UDim2.fromOffset(0, 0) -- the bars are placed around this point
+	root.Size = UDim2.fromOffset(0, 0) -- the dot and ring are centred on this point
 	root.BackgroundTransparency = 1
 	root.Visible = false
 	root.Parent = gui
 
-	local function bar(name: string, size: UDim2)
+	-- A round frame centred on the root point, outlined by a stroke.
+	local function circle(name: string, size: number, color: Color3, thickness: number, transparency: number): Frame
 		local frame = Instance.new("Frame")
 		frame.Name = name
 		frame.AnchorPoint = Vector2.new(0.5, 0.5)
 		frame.Position = UDim2.fromOffset(0, 0)
-		frame.Size = size
-		frame.BackgroundColor3 = Color3.fromRGB(245, 238, 225)
+		frame.Size = UDim2.fromOffset(size, size)
+		frame.BackgroundTransparency = 1
 		frame.BorderSizePixel = 0
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0.5, 0)
+		corner.Parent = frame
 		local stroke = Instance.new("UIStroke")
-		stroke.Color = Color3.fromRGB(30, 22, 16)
-		stroke.Thickness = 1
-		stroke.Transparency = 0.3
+		stroke.Color = color
+		stroke.Thickness = thickness
+		stroke.Transparency = transparency
 		stroke.Parent = frame
 		frame.Parent = root
-		bars[name] = frame
+		return frame
 	end
-	bar("Dot", UDim2.fromOffset(BAR_WIDTH, BAR_WIDTH))
-	bar("Up", UDim2.fromOffset(BAR_WIDTH, BAR_LENGTH))
-	bar("Down", UDim2.fromOffset(BAR_WIDTH, BAR_LENGTH))
-	bar("Left", UDim2.fromOffset(BAR_LENGTH, BAR_WIDTH))
-	bar("Right", UDim2.fromOffset(BAR_LENGTH, BAR_WIDTH))
+
+	-- The spread ring: a thin light circle over a faint dark one a little wider.
+	table.insert(rings, circle("RingShade", RING_MIN, SHADE, 3, 0.75))
+	table.insert(rings, circle("Ring", RING_MIN, INK, 1.5, 0.15))
+
+	-- The centre dot, solid, with a soft dark edge.
+	local dot = circle("Dot", DOT_SIZE, SHADE, 1, 0.5)
+	dot.BackgroundColor3 = INK
+	dot.BackgroundTransparency = 0
 
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 	crosshair = root
 end
 
--- Spreads the crosshair's bars to show `spread` degrees at the camera's
--- field of view: a shot can land anywhere inside the gap.
+-- Sizes the spread ring to `spread` degrees at the camera's field of view:
+-- a shot can land anywhere inside it. Whole pixels, so it doesn't shimmer.
 local function setCrosshairSpread(camera: Camera, spread: number)
 	local halfHeight = camera.ViewportSize.Y / 2
-	local gap = math.tan(math.rad(spread)) / math.tan(math.rad(camera.FieldOfView / 2)) * halfHeight
-	local offset = math.max(3, gap) + BAR_LENGTH / 2
-	if bars.Up then
-		bars.Up.Position = UDim2.fromOffset(0, -offset)
-		bars.Down.Position = UDim2.fromOffset(0, offset)
-		bars.Left.Position = UDim2.fromOffset(-offset, 0)
-		bars.Right.Position = UDim2.fromOffset(offset, 0)
+	local radius = math.tan(math.rad(spread)) / math.tan(math.rad(camera.FieldOfView / 2)) * halfHeight
+	local across = math.max(RING_MIN, math.floor(radius * 2 + 0.5))
+	for _, ring in rings do
+		ring.Size = UDim2.fromOffset(across, across)
 	end
 end
 
