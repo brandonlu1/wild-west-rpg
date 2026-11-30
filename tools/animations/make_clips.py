@@ -120,8 +120,10 @@ class Writer:
         self.lines.append("\t" * indent + "</Item>")
 
 
-def write_clip(name, keys, loop, priority):
-    """keys: list of (time, poses, easing_style, easing_direction)."""
+def write_clip(name, keys, loop, priority, only=None):
+    """keys: list of (time, poses, easing_style, easing_direction).
+    only: the joints this clip moves; the rest get weight 0, so whatever plays
+    underneath (the run, the idle) keeps them. None means every joint."""
     w = Writer()
     w.lines.append('<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" '
                    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
@@ -137,7 +139,8 @@ def write_clip(name, keys, loop, priority):
             w.item("Pose", [("string", "Name", joint), ("CFrame", "CFrame", value),
                             ("token", "EasingDirection", str(direction)),
                             ("token", "EasingStyle", str(style)),
-                            ("float", "Weight", "1"), ("float", "MaskWeight", "0")], indent)
+                            ("float", "Weight", "1" if only is None or joint in only else "0"),
+                            ("float", "MaskWeight", "0")], indent)
             for child in JOINTS:
                 if PARENT[child] == joint:
                     pose(child, indent + 1)
@@ -320,18 +323,23 @@ def land():
 # the lowest point of the body touches the ground at every key. Re-measure if
 # the roll poses below change; with the list empty the hips stay at 0.
 # With these the body stays within 0.25 studs of the ground for the whole clip.
-ROLL_GROUND_Y = [0.01, -0.23, 0.85, 0.98, -0.48, -1.54, -1.68, -1.40, -0.50, -0.74, -0.18, -0.01]
+ROLL_GROUND_Y = [0.04, -0.05, 0.52, -0.06, -0.44, -1.13, -1.30, -1.31, -0.53, -0.74, -0.18, -0.01]
 
 
 def roll():
-    """Forward tumble: a dive, a tight tucked roll over the right shoulder, up
-    onto one knee with a hand on the ground, then stand. The whole body turns
-    once around the hips (LowerTorso rx goes from 0 to -360)."""
+    """Forward shoulder roll: a dive that leads with the right shoulder, a tight
+    tucked roll diagonally across the back (right shoulder to left hip) with
+    the head tucked to the left, up onto one knee, then stand.
 
-    def body(angle, tilt, waist, head, r_leg, l_leg, r_arm, l_arm):
+    The whole body turns once around the hips: `spin` is (turn, yaw, tilt) on
+    LowerTorso, applied as tilt, then yaw, then the forward turn (0 to -360).
+    Yaw + brings the right shoulder forward so it meets the ground first; tilt +
+    is a lean to the left, which drops the right shoulder once upside down."""
+
+    def body(spin, waist, head, r_leg, l_leg, r_arm, l_arm):
         return {
-            "LowerTorso": P(rx=angle, rz=tilt),
-            "UpperTorso": P(rx=waist), "Head": P(rx=head),
+            "LowerTorso": P(rx=spin[0], ry=spin[1], rz=spin[2]),
+            "UpperTorso": P(rx=waist[0], ry=waist[1]), "Head": P(rx=head[0], ry=head[1], rz=head[2]),
             "RightUpperLeg": P(rx=r_leg[0]), "RightLowerLeg": P(rx=r_leg[1]), "RightFoot": P(rx=r_leg[2]),
             "LeftUpperLeg": P(rx=l_leg[0]), "LeftLowerLeg": P(rx=l_leg[1]), "LeftFoot": P(rx=l_leg[2]),
             "RightUpperArm": P(rx=r_arm[0], rz=r_arm[1]), "RightLowerArm": P(rx=r_arm[2]),
@@ -339,16 +347,24 @@ def roll():
         }
 
     tuck_leg = (115, -125, 10)
+    wrap_arm = (40, -45, 90)  # right arm swept under and across the belly
+    hug_arm = (75, 5, 80)  # left arm around the knees
     stations = [
-        # time, pose: spin, shoulder tilt, waist curl, head, right leg, left leg, right arm, left arm
-        (0.00, body(-12, 0, -15, 5, (18, -30, 12), (18, -30, 12), (-25, 6, 15), (-25, -6, 15))),  # wind-up crouch
-        (0.09, body(-70, -4, -20, -10, (35, -15, -30), (75, -70, 0), (115, 8, 20), (115, -8, 20))),  # dive, hands down
-        (0.20, body(-160, -12, -40, -35, tuck_leg, tuck_leg, (75, -5, 80), (75, 5, 80))),  # upside down, tucked
-        (0.31, body(-250, -8, -40, -35, tuck_leg, tuck_leg, (75, -5, 80), (75, 5, 80))),  # over the back
-        (0.42, body(-325, -3, -35, -10, (100, -115, 5), (105, -110, 10), (50, 5, 40), (30, -25, 30))),  # feet come under
+        # time, pose: spin, waist (curl, twist), head (nod, turn, tilt), right leg, left leg, right arm, left arm
+        # wind-up crouch, right arm starting to reach across
+        (0.00, body((-12, 10, 0), (-15, 5), (5, 0, 0), (18, -30, 12), (18, -30, 12), (20, -10, 25), (-25, -6, 15))),
+        # dive: right shoulder leads, right arm sweeps under, left hand plants, head starts tucking left
+        (0.09, body((-70, 32, -8), (-24, 12), (-28, 22, 14), (35, -15, -30), (75, -70, 0), (75, -32, 45), (115, -8, 20))),
+        # upside down on the right shoulder, tucked
+        (0.20, body((-160, 42, 38), (-46, 10), (-72, 28, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm)),
+        # across the back toward the left hip, chin still hard on the chest
+        (0.31, body((-250, 34, 28), (-46, 6), (-72, 20, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm)),
+        # feet come under, body squaring up
+        (0.42, body((-325, 14, 4), (-35, 0), (-10, 5, 0), (100, -115, 5), (105, -110, 10), (50, 5, 40), (30, -25, 30))),
         # one knee, hand planted: the hips tip 15 degrees past upright (-375) and the waist folds
-        (0.52, body(-375, 0, -50, 50, (10, -105, -35), (100, -95, 10), (60, 10, 5), (-20, -40, 35))),
-        (0.70, body(-360, 0, -4, 0, (8.4, -14, 5.6), (8.4, -14, 5.6), (0, 0, 0), (0, 0, 0))),  # standing, knees soft
+        (0.52, body((-375, 0, 0), (-50, 0), (50, 0, 0), (10, -105, -35), (100, -95, 10), (60, 10, 5), (-20, -40, 35))),
+        # standing, knees soft
+        (0.70, body((-360, 0, 0), (-4, 0), (0, 0, 0), (8.4, -14, 5.6), (8.4, -14, 5.6), (0, 0, 0), (0, 0, 0))),
     ]
 
     def halfway(a, b):
@@ -377,31 +393,102 @@ def roll():
     return out
 
 
+ACTION2, ACTION3 = 3, 4
+
+# Added to the anime run's hip height so the planted foot meets the ground
+# (measured in Studio; the forward lean lifts the feet otherwise).
+RUN_ANIME_LIFT = 0.2
+
+
+def run_anime():
+    """Anime sprint: the body pitched well forward, both arms trailing straight
+    back with a small sway, long reaching strides, head up."""
+    lean = 12  # the hips tip forward this much; the thighs swing forward to match
+    hips, knees, feet = [50, 10, -35, 26], [-14, -40, -24, -112], [12, 4, -32, 8]
+    shoulders = [-58, -64, -70, -64]  # arms held back, swaying a little with the stride
+    twist, bob = [-7, 0, 7, 0], [-0.05, -0.2, -0.05, -0.2]
+    legs = [leg(hips[k] + lean, knees[k], feet[k], 1) for k in range(4)]
+    arms = [{"RightUpperArm": P(rx=shoulders[k], rz=14), "RightLowerArm": P(rx=8), "RightHand": P(rx=-10)}
+            for k in range(4)]
+    extra = [{
+        "LowerTorso": P(rx=-lean, ry=-twist[k] * 0.6, y=bob[k] + RUN_ANIME_LIFT),
+        "UpperTorso": P(rx=-26, ry=twist[k] * 1.4),
+        "Head": P(rx=30, ry=-twist[k] * 0.8),
+    } for k in range(4)]
+    return cycle(0.52, legs, arms, extra)
+
+
+# The gun arm and the turned shoulders; the legs and the left arm keep whatever
+# is playing underneath.
+AIM_JOINTS = {"UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand"}
+FIRE_JOINTS = {"UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand"}
+
+
+def aim_pose(arm=96.0, elbow=6.0, wrist=0.0, lean=-4.0, turn=18.0):
+    """One-handed duelist stance: shoulders turned so the gun side leads, the
+    right arm out level. The arm swings `turn` degrees outward to undo the
+    shoulder turn, so the gun still points straight ahead."""
+    return {
+        "UpperTorso": P(rx=lean, ry=turn),
+        "Head": P(rx=2, ry=-turn * 0.9),
+        "RightUpperArm": P(rx=arm, rz=turn),
+        "RightLowerArm": P(rx=elbow),
+        "RightHand": P(rx=wrist),
+    }
+
+
+def aim():
+    """Held pistol aim, with a slow breath so it isn't frozen."""
+    return [
+        (0.0, aim_pose(), CUBIC, INOUT),
+        (1.2, aim_pose(arm=94.5, elbow=7.5, lean=-3.0), CUBIC, INOUT),
+        (2.4, aim_pose(), CUBIC, INOUT),
+    ]
+
+
+def fire():
+    """One shot: the muzzle snaps up about 30 degrees and the shoulder rocks
+    back, a short hold, then it settles back onto the aim pose. (Arm, elbow,
+    wrist and lean all add to the climb, so each one is small.)"""
+    kick = aim_pose(arm=101, elbow=18, wrist=10, lean=2, turn=14)
+    return [
+        (0.0, aim_pose(), LINEAR, IN),
+        (0.03, kick, LINEAR, IN),
+        (0.08, aim_pose(arm=100, elbow=15, wrist=8, lean=1, turn=15), CUBIC, OUT_),
+        (0.32, aim_pose(), CUBIC, OUT_),
+    ]
+
+
+# name, keys, loop, priority, joints (None = whole body)
 CLIPS = [
-    ("Roll", roll(), False, ACTION),
-    ("Idle", idle(), True, IDLE),
-    ("Walk", walk(), True, MOVEMENT),
-    ("Run", run(), True, MOVEMENT),
-    ("Jump", jump(), True, MOVEMENT),
-    ("Fall", fall(), True, MOVEMENT),
-    ("Land", land(), False, ACTION),
-    ("DashForward", dash_forward(), False, ACTION),
-    ("DashBack", dash_back(), False, ACTION),
-    ("DashRight", dash(dash_right_poses()), False, ACTION),
-    ("DashLeft", dash(mirror(dash_right_poses())), False, ACTION),
+    ("RunAnime", run_anime(), True, MOVEMENT, None),
+    ("Aim", aim(), True, ACTION2, AIM_JOINTS),
+    ("Fire", fire(), False, ACTION3, FIRE_JOINTS),
+    ("Roll", roll(), False, ACTION, None),
+    ("Idle", idle(), True, IDLE, None),
+    ("Walk", walk(), True, MOVEMENT, None),
+    ("Run", run(), True, MOVEMENT, None),
+    ("Jump", jump(), True, MOVEMENT, None),
+    ("Fall", fall(), True, MOVEMENT, None),
+    ("Land", land(), False, ACTION, None),
+    ("DashForward", dash_forward(), False, ACTION, None),
+    ("DashBack", dash_back(), False, ACTION, None),
+    ("DashRight", dash(dash_right_poses()), False, ACTION, None),
+    ("DashLeft", dash(mirror(dash_right_poses())), False, ACTION, None),
 ]
+
 
 def lua_table():
     """The same clips as one compact Lua table, for building them inside Studio
     (preview without a Rojo restart). Only non-zero joint values are kept."""
     def num(v):
-        s = f"{v:.2f}".rstrip("0").rstrip(".")
+        s = f"{v:.3f}".rstrip("0").rstrip(".")
         return "0" if s in ("-0", "") else s
 
-    only = [a for a in sys.argv[1:] if not a.startswith("--")]
+    wanted = [a for a in sys.argv[1:] if not a.startswith("--")]
     parts = ["{"]
-    for name, keys, loop, priority in CLIPS:
-        if only and name not in only:
+    for name, keys, loop, priority, only in CLIPS:
+        if wanted and name not in wanted:
             continue
         ks = []
         for time, poses, style, direction in keys:
@@ -411,7 +498,9 @@ def lua_table():
                 if any(abs(v) > 1e-6 for v in value):
                     joints.append(f"{joint}={{{','.join(num(v) for v in value)}}}")
             ks.append(f"{{{num(time)},{style},{direction},{{{','.join(joints)}}}}}")
-        parts.append(f"{name}={{loop={'true' if loop else 'false'},priority={priority},keys={{{','.join(ks)}}}}},")
+        mask = "nil" if only is None else "{" + ",".join(f"{j}=true" for j in sorted(only)) + "}"
+        parts.append(f"{name}={{loop={'true' if loop else 'false'},priority={priority},only={mask},"
+                     f"keys={{{','.join(ks)}}}}},")
     parts.append("}")
     return "".join(parts)
 
@@ -420,7 +509,7 @@ if __name__ == "__main__":
     if "--lua" in sys.argv:
         print(lua_table())
         sys.exit(0)
-    for name, keys, loop, priority in CLIPS:
-        n = write_clip(name, keys, loop, priority)
+    for name, keys, loop, priority, only in CLIPS:
+        n = write_clip(name, keys, loop, priority, only)
         print(f"{name}: {n} keyframes, loop={loop}")
     sys.exit(0)

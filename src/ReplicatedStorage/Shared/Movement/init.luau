@@ -11,7 +11,8 @@
 
 	Each step runs Roll.step and Dash.step (each may ask for a push; the roll
 	wins and blocks the dash, and the dash blocks the roll), sets the one
-	shared push, then runs Animate.step (which clips play). Looks that don't
+	shared push, runs Gun.step (aim and fire, animation only for now), then
+	Animate.step (which clips play). Looks that don't
 	change the game (dust, FOV punch, the touch buttons) are in the client's
 	MovementController, outside the simulation.
 
@@ -31,6 +32,8 @@ local RunService = game:GetService("RunService")
 local Animate = require(script.Animate)
 local Config = require(script.Config)
 local Dash = require(script.Dash)
+local Gun = require(script.Gun)
+local GunProp = require(script.GunProp)
 local Inputs = require(script.Inputs)
 local Roll = require(script.Roll)
 
@@ -43,6 +46,8 @@ export type Rig = {
 	push: LinearVelocity,
 	dashAction: InputAction?,
 	rollAction: InputAction?,
+	fireAction: InputAction?,
+	aimAction: InputAction?,
 }
 
 local Movement = {}
@@ -50,6 +55,7 @@ Movement.Config = Config
 Movement.Inputs = Inputs
 Movement.Dash = Dash
 Movement.Roll = Roll
+Movement.Gun = Gun
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -88,16 +94,23 @@ local function addRig(player: Player, character: Model)
 	end
 
 	local push: LinearVelocity?
-	local dashAction: InputAction?
-	local rollAction: InputAction?
+	local actions: { [string]: InputAction? } = {}
 	if isServer then
 		push = makePush(root)
-		dashAction = Inputs.find(player, "Dash")
-		rollAction = Inputs.find(player, "Roll")
+		-- Placeholder revolver in the right hand. It is attached again once
+		-- the avatar's own body parts load (see watchPlayer), since those
+		-- replace the hand it was welded to.
+		if character:WaitForChild("RightHand", WAIT) then
+			GunProp.attach(character)
+		end
+		for _, name in { "Dash", "Roll", "Fire", "Aim" } do
+			actions[name] = Inputs.find(player, name)
+		end
 	else
 		push = root:WaitForChild("MovePush", WAIT) :: LinearVelocity?
-		dashAction = Inputs.waitFor(player, "Dash", WAIT)
-		rollAction = Inputs.waitFor(player, "Roll", WAIT)
+		for _, name in { "Dash", "Roll", "Fire", "Aim" } do
+			actions[name] = Inputs.waitFor(player, name, WAIT)
+		end
 	end
 	if push == nil or player.Character ~= character then
 		return
@@ -110,8 +123,10 @@ local function addRig(player: Player, character: Model)
 		root = root,
 		animator = animator,
 		push = push,
-		dashAction = dashAction,
-		rollAction = rollAction,
+		dashAction = actions.Dash,
+		rollAction = actions.Roll,
+		fireAction = actions.Fire,
+		aimAction = actions.Aim,
 	}
 end
 
@@ -125,6 +140,9 @@ end
 local function watchPlayer(player: Player)
 	if isServer then
 		Inputs.build(player)
+		player.CharacterAppearanceLoaded:Connect(function(character)
+			GunProp.attach(character)
+		end)
 	end
 	player.CharacterAdded:Connect(function(character)
 		addRig(player, character)
@@ -172,6 +190,8 @@ function Movement.start()
 			if push.Enabled ~= (velocity ~= nil) then
 				push.Enabled = velocity ~= nil
 			end
+
+			Gun.step(rig, now, Roll.isActive(character, now))
 
 			Animate.step(rig, now)
 		end

@@ -6,9 +6,10 @@
 
 	  Dust      a puff at the feet when any character starts a dash or a roll,
 	            and a second puff as a roll comes up onto one knee
-	  FOV punch a quick widen-and-return when you dash; softer and longer for a roll
-	  Buttons   on-screen DASH and ROLL buttons on touch devices, wired into
-	            each input action's Touch binding
+	  FOV punch a quick widen-and-return when you dash; softer and longer for a
+	            roll; a tiny one for each of your own shots
+	  Buttons   on-screen DASH, ROLL, FIRE and AIM buttons on touch devices,
+	            wired into each input action's Touch binding
 
 	A move is noticed by its DashStart or RollStart attribute changing. If the
 	server rolls a predicted move back, the puff has already played; it's small
@@ -38,6 +39,7 @@ local localPlayer = Players.LocalPlayer
 local lastDashSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastRollSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local rollRecovered: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local lastShotSeen: number? = nil
 
 -- One FOV punch at a time; a new one restarts from the resting FOV.
 local punch: { startedAt: number, degrees: number, seconds: number }? = nil
@@ -149,6 +151,17 @@ local function watchMoves()
 			end
 		end
 	end
+
+	-- Your own shots kick the camera a little. The FOV punch is shared, so a
+	-- shot doesn't cut into a dash or roll punch that is still playing.
+	local character = localPlayer.Character
+	local firedAt = character and Movement.Gun.firedAt(character)
+	if firedAt and firedAt ~= lastShotSeen then
+		lastShotSeen = firedAt
+		if now - firedAt < 0.2 and punch == nil then
+			startFovPunch(Config.GunLook.fovPunch, Config.GunLook.fovSeconds)
+		end
+	end
 end
 
 local function makeTouchButtons()
@@ -187,6 +200,8 @@ local function makeTouchButtons()
 
 	addButton("Dash", "DASH", Vector2.new(-150, -110))
 	addButton("Roll", "ROLL", Vector2.new(-225, -60))
+	addButton("Fire", "FIRE", Vector2.new(-150, -185))
+	addButton("Aim", "AIM", Vector2.new(-225, -135))
 end
 
 function MovementController.init(_registry) end

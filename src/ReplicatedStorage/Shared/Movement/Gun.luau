@@ -1,0 +1,58 @@
+--!strict
+--[[
+	Gun: when the pistol is raised and when it fires. Animation only for now:
+	nothing is hit and no ammo is counted. Real shots will go through
+	WeaponController -> FireRequest -> WeaponService (see the architecture).
+
+	  Aim   held: the gun arm comes up and stays up
+	  Fire  per press, no faster than Config.Gun.shotInterval; a shot from the
+	        hip raises the gun by itself and keeps it up for a moment
+
+	Runs inside the simulation on the server and the predicting client. State
+	that must survive a rollback is in attributes on the character:
+	  Aiming    true while the aim input is held
+	  FireHeld  was the fire input down last frame (to catch the press edge)
+	  FireAt    time() of the last shot
+]]
+
+local Config = require(script.Parent.Config)
+
+local Gun = {}
+
+-- The time of the last shot, or nil if this character never fired.
+function Gun.firedAt(character: Model): number?
+	return character:GetAttribute("FireAt") :: number?
+end
+
+-- True while the gun arm should be up: aiming, or just after a shot.
+function Gun.isRaised(character: Model, now: number): boolean
+	if character:GetAttribute("Aiming") == true then
+		return true
+	end
+	local firedAt = Gun.firedAt(character)
+	return firedAt ~= nil and now - firedAt < Config.Gun.holdAfterShot
+end
+
+-- `blocked` is true while another move (the roll) owns the character.
+function Gun.step(rig: any, now: number, blocked: boolean)
+	local character: Model = rig.character
+
+	local aiming = not blocked and rig.aimAction ~= nil and rig.aimAction:GetState() == true
+	if aiming ~= (character:GetAttribute("Aiming") == true) then
+		character:SetAttribute("Aiming", aiming)
+	end
+
+	local held = rig.fireAction ~= nil and rig.fireAction:GetState() == true
+	local wasHeld = character:GetAttribute("FireHeld") == true
+	if held ~= wasHeld then
+		character:SetAttribute("FireHeld", held)
+	end
+	if held and not wasHeld and not blocked then
+		local firedAt = Gun.firedAt(character)
+		if firedAt == nil or now - firedAt >= Config.Gun.shotInterval then
+			character:SetAttribute("FireAt", now)
+		end
+	end
+end
+
+return Gun

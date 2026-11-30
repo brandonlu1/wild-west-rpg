@@ -3,10 +3,10 @@
 	Movement config: every movement number and clip in one place.
 
 	The Western clips are written in tools/animations/make_clips.py and were
-	uploaded on 2026-11-29 under the experience owner's account. Idle and the
-	dashes use them; walk, run, jump, fall, climb, swim and sit use Roblox's
-	default R15 clips. Swap an id here when a clip
-	is replaced; nothing else changes. A slot set to nil falls back as noted.
+	uploaded on 2026-11-29 under the experience owner's account. Idle, run,
+	the dashes, the roll and the pistol aim and fire use them; walk, jump, fall,
+	climb, swim and sit use Roblox's default R15 clips. Swap an id here when a
+	clip is replaced; nothing else changes. A slot set to nil falls back as noted.
 
 	The design's rules (Tools and weapons page, Anime look page):
 	  - Everyone can dash: a quick burst in any direction every 3 s, no invincibility.
@@ -36,25 +36,38 @@ Config.Roll = {
 	animSeconds = 0.7, -- the Roll clip's length; it owns the body this long
 }
 
--- One input action per move. Dash: Q and gamepad Y match the Character
--- Controller Library's slot 6, so it can move to a CCL ability later unchanged.
+-- Pistol, animation only for now (no hits, no ammo). The interval is the
+-- starter Peacekeeper's 2.5 shots a second (Tables.Guns).
+Config.Gun = {
+	shotInterval = 0.4, -- seconds between shots
+	fireSeconds = 0.32, -- the Fire clip's length; must stay under shotInterval
+	holdAfterShot = 0.9, -- a shot from the hip keeps the gun up this long
+}
+
+-- One input action per move. "keyboard" is the keyboard or mouse binding.
+-- Dash: Q and gamepad Y match the Character Controller Library's slot 6, so it
+-- can move to a CCL ability later unchanged.
 -- Roll: E is also Roblox's default key for ProximityPrompts, so interact
 -- prompts will need another key (or the roll will) once NPCs have them.
+-- Aim: right mouse button also turns Roblox's default camera while held.
 Config.Input = {
 	contextName = "PlayContext",
 	actions = {
 		Dash = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonY },
 		Roll = { keyboard = Enum.KeyCode.E, gamepad = Enum.KeyCode.ButtonB },
+		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
+		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 	},
 }
 
 -- Speeds the walk and run clips were authored at (studs a second, at normal
 -- height). Below walkClipSpeed the walk slows down; between the two, walk
--- fades into run; above runClipSpeed the run speeds up. These match Roblox's
--- default R15 clips (6.4 and 12.8); the Western walk and run were 4.3 and 12.1.
+-- fades into run; above runClipSpeed the run speeds up. The walk is Roblox's
+-- default clip (6.4); the anime run was measured in Studio at 13.8 (Roblox's
+-- default run is 12.8, the first Western run 12.1).
 Config.Locomotion = {
 	walkClipSpeed = 6.4,
-	runClipSpeed = 12.8,
+	runClipSpeed = 13.8,
 	idleBelow = 0.75, -- studs a second; slower than this counts as standing
 	climbClipSpeed = 5,
 	swimClipSpeed = 10,
@@ -69,6 +82,8 @@ Config.Fade = {
 	fall = 0.2,
 	dash = 0.05,
 	swim = 0.4,
+	aim = 0.1, -- raising the gun
+	fire = 0.02, -- the shot starts on the aim pose, so it barely needs a fade
 }
 
 local function clip(id: number): string
@@ -78,12 +93,12 @@ end
 -- One id per slot. nil means "no clip yet" and uses the fallback in brackets.
 Config.Clips = {
 	idle = clip(135298395360363), -- WildWest Idle
-	-- Walk, run, jump and fall are back on Roblox's defaults (user, 2026-11-29).
-	-- The Western versions are uploaded and kept: walk 83054715161399,
+	-- Walk, jump and fall are on Roblox's defaults (user, 2026-11-29). The
+	-- first Western versions are uploaded and kept: walk 83054715161399,
 	-- run 113809246654927, jump 103976602033407, fall 79812819259075,
-	-- land 89370147764178 (set walkClipSpeed 4.3 / runClipSpeed 12.1 with them).
+	-- land 89370147764178 (walkClipSpeed 4.3 / runClipSpeed 12.1 with them).
 	walk = clip(913402848), -- Roblox default
-	run = clip(913376220), -- Roblox default
+	run = clip(95764565386707), -- WildWest Anime Run: arms trailing behind (Roblox default: 913376220)
 	runBack = nil :: string?, -- [run]
 	runLeft = nil :: string?, -- [run]
 	runRight = nil :: string?, -- [run]
@@ -98,13 +113,18 @@ Config.Clips = {
 	dashBack = clip(80493459373323), -- WildWest DashBack
 	dashLeft = clip(98917954007278), -- WildWest DashLeft
 	dashRight = clip(89634549188865), -- WildWest DashRight
-	roll = clip(115394746536076), -- WildWest Roll
+	roll = clip(100956335210794), -- WildWest Shoulder Roll (the straight roll was 115394746536076)
+	aim = clip(100535519732121), -- WildWest Pistol Aim (gun arm, shoulders and head only)
+	fire = clip(98066912820343), -- WildWest Pistol Fire (gun arm and shoulders only)
 }
 
+-- Dash, roll and land on Action; the gun on top, so a shot plays over a run.
 Config.Priority = {
 	idle = Enum.AnimationPriority.Idle,
 	locomotion = Enum.AnimationPriority.Movement,
 	action = Enum.AnimationPriority.Action,
+	aim = Enum.AnimationPriority.Action2,
+	fire = Enum.AnimationPriority.Action3,
 }
 
 -- Client-side look of the dash (Anime look page: "a drawn dust burst at the
@@ -123,6 +143,12 @@ Config.RollLook = {
 	dustCount = 10,
 	recoverAt = 0.5, -- seconds into the roll for the second puff
 	recoverDustCount = 16,
+}
+
+-- Client-side look of a shot: a small, quick camera kick (your own shots only).
+Config.GunLook = {
+	fovPunch = 1.5,
+	fovSeconds = 0.12,
 }
 
 return Config

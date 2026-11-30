@@ -71,6 +71,13 @@ studs, from the ground only, every 1.2 seconds. The character commits to one
 direction. No invincibility yet. E is also Roblox's default interact key
 (ProximityPrompt), so prompts will need another key once NPCs have them.
 
+Pistol (animation only for now, nothing is hit): left mouse button or gamepad
+R2 fires, no faster than 2.5 shots a second; right mouse button or gamepad L2
+aims while held. A shot from the hip raises the gun by itself. The aim and
+fire clips move only the gun arm, shoulders and head, so they play over the
+run. Not during a roll. A placeholder revolver (`GunProp`) sits in the right
+hand. Real shots will go WeaponController -> FireRequest -> WeaponService.
+
 ## Animations
 
 The Western clips are written as code in `tools/animations/make_clips.py`

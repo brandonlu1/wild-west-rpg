@@ -235,8 +235,22 @@ function Animate.step(rig: any, now: number)
 	end
 
 	local rollStart = character:GetAttribute("RollStart") :: number?
-	if rollStart and now - rollStart < Config.Roll.animSeconds then
+	local rolling = rollStart ~= nil and now - rollStart < Config.Roll.animSeconds
+	if rolling then
 		want(wanted, "roll", 1, 1, P.action, F.dash, false, rollStart)
+	end
+
+	-- The gun arm, over whatever the legs are doing. Not during a roll.
+	if not rolling then
+		local fireAt = character:GetAttribute("FireAt") :: number?
+		local raised = character:GetAttribute("Aiming") == true
+			or (fireAt ~= nil and now - fireAt < Config.Gun.holdAfterShot)
+		if raised then
+			want(wanted, "aim", 1, 1, P.aim, F.aim, true)
+		end
+		if fireAt and now - fireAt < Config.Gun.fireSeconds then
+			want(wanted, "fire", 1, 1, P.fire, F.fire, false, fireAt)
+		end
 	end
 
 	apply(rig.animator, wanted, now)
