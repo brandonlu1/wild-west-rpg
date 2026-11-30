@@ -2202,6 +2202,285 @@ def slide_aim_back():
     )
 
 
+# --- side steps: walking any way while facing the target (2026-11-30) --------------
+# User: with the pistol out the character faces the crosshair, and moving
+# sideways played the forward walk; "we want to have animations that make
+# sense, like the player is facing a target but walking to the sides".
+#
+# planted_gait only walks straight ahead (and builds the left leg as the
+# right leg half a stride later, which only holds going straight). This one
+# walks at any angle with the body still facing ahead: each planted foot
+# moves straight back along the line of travel at exactly `speed`.
+
+def directed_gait(*, angle, count, length, speed, stance_share, front_share, width, turnout, toe_yaw,
+                  pelvis, chest, head, sole_pitch, lift, ease, arm, guess):
+    """A looped walk that travels `angle` degrees to the right of where the
+    body faces (0 ahead, 90 straight to the right), feet planted. Arguments
+    as planted_gait; `width` is how far each foot's track is from the middle
+    at its midpoint. Phase 0 is the right foot landing, the left lands half
+    a stride later."""
+    travel = speed * stance_share * length
+    front = front_share * travel
+    back = travel - front
+    way = (math.sin(math.radians(angle)), -math.cos(math.radians(angle)))  # (x, z) of the line of travel
+
+    def along(p):
+        """How far along the line of travel the foot is from the middle of
+        its track at phase p (0 is landing), and how high it is lifted."""
+        if p < stance_share:
+            return front - travel * p / stance_share, 0.0
+        u = (p - stance_share) / (1 - stance_share)
+        slope = -ease * travel / stance_share * (1 - stance_share)  # still moving back as it leaves and lands
+        s = ((2 * u ** 3 - 3 * u ** 2 + 1) * -back + (u ** 3 - 2 * u ** 2 + u) * slope
+             + (-2 * u ** 3 + 3 * u ** 2) * front + (u ** 3 - u ** 2) * slope)
+        return s, lift(u)
+
+    def solve(side):
+        sign = 1.0 if side == "Right" else -1.0
+        offset = 0.0 if side == "Right" else 0.5
+        poses, q = [None] * count, guess
+        for lap in range(2):  # the first lap only warms the solver up, so the loop closes smoothly
+            for i in range(count):
+                p = i / count
+                mine = (p + offset) % 1.0
+                s, up = along(mine)
+                pitch = sole_pitch(mine)
+                rad = math.radians(pitch)
+                contact = RIG_ANKLE_HEIGHT * math.cos(rad) + RIG_FOOT_HALF * math.sin(abs(rad))
+                ankle = (sign * width + way[0] * s, RIG_GROUND + contact + up, way[1] * s)
+                hips = pelvis(p)
+                if side == "Left":  # solved as a right leg in a mirror
+                    hips = (hips[0], -hips[1], -hips[2], -hips[3], hips[4], hips[5])
+                    ankle = (-ankle[0], ankle[1], ankle[2])
+                q, Rshin = leg_ik(hips, ankle, turnout, q)
+                sole = _mul(matrix(0.0, toe_yaw, 0.0), matrix(pitch, 0.0, 0.0))
+                foot = _euler(_mul(_transpose(Rshin), sole))
+                leg = {
+                    "RightUpperLeg": P(rx=q[0], ry=turnout, rz=q[1]),
+                    "RightLowerLeg": P(rx=q[2]),
+                    "RightFoot": P(rx=foot[0], ry=foot[1], rz=foot[2]),
+                }
+                poses[i] = mirror(leg) if side == "Left" else leg
+        return poses
+
+    right, left = solve("Right"), solve("Left")
+    keys = []
+    for n in range(count + 1):
+        i = n % count
+        p = i / count
+        ribs = chest(p)
+        body = {
+            "LowerTorso": pelvis(p),
+            "UpperTorso": P(rx=ribs[0], ry=ribs[1], rz=ribs[2]),
+            "Head": head(p),
+        }
+        keys.append((length * n / count, merge(right[i], left[i], arm(p), mirror(arm(p + 0.5)), body), LINEAR, IN))
+    return keys
+
+
+def mirrored(keys):
+    """A whole clip flipped left for right."""
+    return [(time, mirror(poses), style, direction) for time, poses, style, direction in keys]
+
+
+STRAFE_SPEED = WALK_ANIME_SPEED  # the same ground speed as the walk, so the pace doesn't change with direction
+
+
+def strafe_right():
+    """The side step, to the right (the left one is its mirror): a quick,
+    light shuffle in a wide stance with the knees bent. The right foot
+    reaches out and lands, the body rides over it, the left foot pushes off
+    and closes to a stud from the right one, and there is a moment in the
+    air between each. Feet point ahead and never cross; the hips stay level
+    and facing ahead (they only bounce and tip a little into the step), so
+    the aim on top of them stays on the crosshair.
+
+    Short quick steps on purpose: R15 feet are a stud wide and stand a stud
+    apart, so a foot can only travel 0.75 studs sideways before it would
+    cut into the other one. At walking speed that is 0.13 seconds on the
+    ground for each foot."""
+    def pelvis(p):
+        bounce = math.cos(4 * math.pi * (p - 0.08))  # lowest just after each foot lands
+        return (0.0, 0.0, -3.0 - 1.5 * math.cos(2 * math.pi * p), 0.03 * math.cos(2 * math.pi * p),
+                -0.26 - 0.05 * bounce, 0.0)
+
+    def sole_pitch(p):
+        return 0.0
+
+    def carry(p):  # the arms low, lifting a little with each step
+        return low_carry(0.25 * math.cos(4 * math.pi * p), 8.0)
+
+    return directed_gait(
+        angle=90.0, count=24, length=0.38, speed=STRAFE_SPEED, stance_share=0.33, front_share=0.5,
+        width=0.875, turnout=-6.0, toe_yaw=-6.0,
+        pelvis=pelvis,
+        chest=lambda p: (-3.0, 0.0, 2.0 + 1.5 * math.cos(2 * math.pi * p)),
+        head=lambda p: P(rx=3, rz=1.0),
+        sole_pitch=sole_pitch,
+        lift=lambda u: 0.2 * math.sin(math.pi * u) ** 2,
+        ease=0.4,
+        arm=carry,
+        guess=(20.0, 20.0, -40.0),
+    )
+
+
+def strafe_forward_right():
+    """Walking ahead and to the right at 45 degrees while facing ahead (its
+    mirror goes ahead and to the left; played backward they are the two
+    backward diagonals): the walk's stride laid along the diagonal, a little
+    shorter and quicker, each foot landing ahead of the other on the line of
+    travel. Hips level and facing ahead, for the aim."""
+    def pelvis(p):
+        sway = 2 * math.pi * (p - 0.05)
+        return (0.0, 2.5 * math.cos(2 * math.pi * p), 2.5 * math.sin(sway), 0.05 * math.sin(sway),
+                -0.2 - 0.09 * math.cos(2 * sway), 0.0)
+
+    def sole_pitch(p):  # + is toes up
+        if p < 0.08:
+            return 10 * (1 - smooth(0.0, 0.08, p))
+        if p < 0.4:
+            return 0.0
+        if p < 0.56:
+            return -22 * smooth(0.4, 0.56, p)
+        return -22 + 32 * smooth(0.56, 0.94, p)
+
+    return directed_gait(
+        angle=45.0, count=24, length=0.52, speed=STRAFE_SPEED, stance_share=0.56, front_share=0.47,
+        width=0.56, turnout=-4.0, toe_yaw=-5.0,
+        pelvis=pelvis,
+        chest=lambda p: (-3.0, -6 * math.cos(2 * math.pi * p), -2 * math.sin(2 * math.pi * (p - 0.05))),
+        head=lambda p: P(rx=3, ry=3 * math.cos(2 * math.pi * p)),
+        sole_pitch=sole_pitch,
+        lift=lambda u: 0.2 * math.sin(math.pi * u) ** 2,
+        ease=0.5,
+        arm=lambda p: low_carry(0.7 * math.cos(2 * math.pi * p)),
+        guess=(10.0, 3.0, -35.0),
+    )
+
+
+def run_pistol_back():
+    """The run with the pistol out, second version (user, 2026-11-30: the
+    first, pistol held up in front on a right-angle arm, "looks kinda
+    goofy"; instead "leaning forwards", the "non dominant hand" pumping,
+    and "they kinda hold their pistol back"). The sprint's planted legs and
+    forward lean; the left arm pumps hard, its fist driving forward as the
+    left leg goes back; the gun arm is swept back and a little out behind
+    the hip, nearly straight, the pistol trailing along it, swaying only
+    slightly with the stride."""
+    down = 0.25
+    mid = down / 2
+
+    def pelvis(p):
+        drive = 2 * math.pi * (p - mid)
+        return (
+            -10.0,
+            8 * math.cos(2 * math.pi * p),  # the stepping side leads
+            3 * math.sin(drive),
+            0.04 * math.sin(drive),
+            -0.2 - 0.08 * math.cos(2 * drive),
+            0.0,
+        )
+
+    def sole_pitch(p):  # + is toes up
+        if p < down:
+            return -4 - 41 * smooth(0.1, down, p)
+        return -45 + 41 * smooth(down, 0.9, p)
+
+    def pump(p):  # as a right arm; mirrored for the left
+        c = math.cos(2 * math.pi * p)
+        return {
+            "RightUpperArm": P(rx=-12 - 52 * c, rz=9 + 3 * c),
+            "RightLowerArm": P(rx=96 - 18 * c),
+            "RightHand": P(rx=-6),
+        }
+
+    def trailing(p):  # the gun arm, held back
+        c = math.cos(2 * math.pi * p)
+        return {
+            "RightUpperArm": P(rx=-70 - 4 * c, rz=18 + 2 * c),
+            "RightLowerArm": P(rx=14 + 3 * c),
+            "RightHand": P(rx=-10),
+        }
+
+    count = 24
+    keys = planted_gait(
+        count=count, length=0.42, speed=PISTOL_RUN_SPEED, stance_share=down, front_share=0.39,
+        width=RIG_HIP[0] - 0.06, turnout=0.0, toe_yaw=0.0,
+        pelvis=pelvis,
+        chest=lambda p: (-21.0, -12 * math.cos(2 * math.pi * p), -3 * math.sin(2 * math.pi * (p - mid))),
+        head=lambda p: P(rx=27, ry=5 * math.cos(2 * math.pi * p)),
+        sole_pitch=sole_pitch,
+        lift=lambda u: 0.55 * math.sin(math.pi * u ** 0.6) ** 1.5,
+        ease=0.35,
+        arm=lambda p: {},  # the arms differ left and right, so they go on below
+        guess=(45.0, 0.0, -60.0), start=mid,
+    )
+    out = []
+    for n, (time, pose, style, direction) in enumerate(keys):
+        p = (n % count) / count
+        out.append((time, merge(pose, trailing(p), mirror(pump(p + 0.5))), style, direction))
+    return out
+
+
+# --- reloading the pistol (2026-11-30) ---------------------------------------------
+# User: "what if we also make a reload pistol animation?". Upper body only, so
+# it plays over standing, walking or running. Config.Gun.reloadSeconds must
+# match RELOAD_SECONDS.
+RELOAD_SECONDS = 1.15
+RELOAD_JOINTS = ARMS | {"UpperTorso", "Head"}
+RELOAD_HELD = (30.0, -14.0, 97.0)  # the pistol brought in front of the chest, forearm folded up
+RELOAD_TIPPED = (-0.38, 0.84, -0.39)  # its muzzle thrown up and to the left: the cylinder swung open
+
+
+def reload_pistol():
+    """A revolver reload, quick and showy: the pistol snaps up in front of
+    the chest with the muzzle thrown up and across (the cylinder open), the
+    eyes drop to it, the left hand comes over and presses rounds home twice,
+    the wrist flicks the pistol level again (the cylinder shut), it spins
+    once around the hand, and settles out in front at the waist."""
+    guess = {"left": (40.0, -20.0, 95.0)}
+
+    def pose(chest, gun, muzzle, look, hand=None, spin=0.0):
+        """hand: where the left wrist goes, as an offset from the right
+        wrist (root space); None leaves the left arm hanging."""
+        out = merge(
+            {"UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]), "Head": P(rx=look[0], ry=look[1])},
+            gun_arm("Right", chest, gun, muzzle, spin=spin),
+        )
+        if hand is None:
+            return merge(out, mirror(loose_arm(2.0, 7.0, 24.0)))
+        wrist = wrist_of(chest, gun)
+        target = (wrist[0] + hand[0], wrist[1] + hand[1], wrist[2] + hand[2])
+        left = arm_to("Left", NEUTRAL, chest, target, guess["left"], P(rx=-10))
+        return merge(out, left)
+
+    ready = pose((-3.0, 4.0, 0.0), PISTOL_READY, AHEAD, (2.0, 0.0))
+    over = (-8.0, -7.0, 0.0)  # curled over the pistol, turned a little toward it
+    held = lambda hand, dip=0.0: pose(over, (RELOAD_HELD[0] - dip, RELOAD_HELD[1], RELOAD_HELD[2]),
+                                      RELOAD_TIPPED, (-14.0, -8.0), hand)
+    near, home = (-0.5, 0.06, -0.12), (-0.38, 0.0, -0.1)  # the left hand beside the cylinder, and pressed in
+    keys = [
+        (0.0, ready, CUBIC, OUT_),
+        (0.12, held(None), LINEAR, IN),  # snapped up and open
+        (0.16, held(None), CUBIC, INOUT),
+        (0.32, held(near), CUBIC, OUT_),  # the left hand arrives
+        (0.40, held(home, 3.0), CUBIC, INOUT),  # first rounds pressed home
+        (0.50, held(near), CUBIC, INOUT),
+        (0.58, held(home, 3.0), CUBIC, INOUT),  # and the rest
+        (0.66, held(near), LINEAR, IN),
+    ]
+    # The flick shut: the muzzle whips level as the pistol is pushed out and
+    # the left hand comes away. Then one spin, in quarter turns.
+    flick = (-5.0, 5.0, 0.0)
+    keys.append((0.72, pose(flick, PISTOL_OUT, AHEAD, (0.0, 0.0)), LINEAR, IN))
+    for quarter in range(1, 5):
+        keys.append((0.72 + 0.05 * quarter, pose(flick, PISTOL_OUT, AHEAD, (2.0, 0.0), spin=-90.0 * quarter), LINEAR, IN))
+    keys[-1] = keys[-1][:2] + (CUBIC, INOUT)
+    keys.append((1.04, ready, LINEAR, IN))
+    keys.append((RELOAD_SECONDS, ready, LINEAR, IN))  # held
+    return keys
+
+
 def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
     pose = pose or grip_pose()
@@ -2245,6 +2524,12 @@ CLIPS = [
     ("SlideAimLeft", slide_aim_side(True), True, ACTION, None),
     ("SlideAimRight", slide_aim_side(False), True, ACTION, None),
     ("SlideAimBack", slide_aim_back(), True, ACTION, None),
+    ("PistolSprint", run_pistol_back(), True, MOVEMENT, None),
+    ("ReloadPistol", reload_pistol(), False, ACTION2, RELOAD_JOINTS),
+    ("StrafeRight", strafe_right(), True, MOVEMENT, None),
+    ("StrafeLeft", mirrored(strafe_right()), True, MOVEMENT, None),
+    ("StrafeForwardRight", strafe_forward_right(), True, MOVEMENT, None),
+    ("StrafeForwardLeft", mirrored(strafe_forward_right()), True, MOVEMENT, None),
     ("OneGunAim", one_gun_aim(), True, ACTION2, ONE_GUN_JOINTS),
     ("OneGunShot", one_gun_shot(), False, ACTION3, ONE_GUN_JOINTS),
     ("WalkCowboy", walk_cowboy(), True, MOVEMENT, None),

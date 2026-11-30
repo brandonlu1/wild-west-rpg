@@ -18,8 +18,9 @@
 	early while the run is already cycling underneath it.
 
 	While the character's "Strafe" attribute is true (Facing sets it while
-	the character faces the camera instead of where it moves), stepping
-	backward plays the walk or run cycle in reverse.
+	the character faces the camera instead of where it moves), the walk is
+	picked from eight directions: ahead, the side steps, the diagonals, and
+	the backward ones, which are forward clips played in reverse.
 
 	The aim and the shot each come as a pair: one clip built for hips that
 	face ahead (on the move, where the walk owns the hips) and one for the
@@ -58,11 +59,30 @@ local FALLBACK: { [string]: string } = {
 	idleArmed = "idle",
 	runArmed = "run",
 	runFast = "run",
+	strafeLeft = "walk",
+	strafeRight = "walk",
+	strafeForwardLeft = "walk",
+	strafeForwardRight = "walk",
 	slidePistol = "slide",
 	slideAim = "slide",
 	slideAimLeft = "slide",
 	slideAimRight = "slide",
 	slideAimBack = "slide",
+}
+
+-- The walk for each value of the "StrideFace" attribute: the way the
+-- character is going from its own point of view, in eighths of a turn
+-- clockwise from straight ahead. The two forward diagonals played backward
+-- are the two backward diagonals, as the walk backward is the walk reversed.
+local STRIDES: { { slot: string, direction: number } } = {
+	{ slot = "walk", direction = 1 }, -- 1 ahead
+	{ slot = "strafeForwardRight", direction = 1 }, -- 2 ahead and right
+	{ slot = "strafeRight", direction = 1 }, -- 3 right
+	{ slot = "strafeForwardLeft", direction = -1 }, -- 4 back and right
+	{ slot = "walk", direction = -1 }, -- 5 back
+	{ slot = "strafeForwardRight", direction = -1 }, -- 6 back and left
+	{ slot = "strafeLeft", direction = 1 }, -- 7 left
+	{ slot = "strafeForwardLeft", direction = 1 }, -- 8 ahead and left
 }
 
 -- The armed slide for each value of the "SlideFace" attribute (Crouch).
@@ -203,33 +223,49 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boo
 	local walkWarp = math.clamp(speed / L.walkClipSpeed, L.minWarp, 2)
 	local runWarp = math.clamp(speed / L.runClipSpeed, L.minWarp, 2) -- capped: a dash moves far faster than legs can
 
-	-- Strafing (facing the camera while aiming): there are no sideways or
-	-- backward clips yet, so stepping backward plays the same cycle in
-	-- reverse, and sideways steps play it forward. Read from the move input,
-	-- not the velocity (which wobbles, and can differ between the server and
-	-- the predicting client), with a gap between starting and stopping
-	-- (Config.Aim.backpedalOn/Off) so it never flips back and forth.
-	local backpedal = false
+	-- Side steps (facing the camera with the pistol out): the walk has a clip
+	-- for each of eight ways the character can be going from its own point
+	-- of view (STRIDES). The way is read from the move input, not the
+	-- velocity (which wobbles, and can differ between the server and the
+	-- predicting client), kept in the "StrideFace" attribute, and only
+	-- changed when another way fits better by Config.Aim.strideMargin, so an
+	-- input held near a boundary can't flick between two clips. Facing
+	-- where it moves (bare hands, sprinting) it is always 1, straight ahead.
+	local face = 1
 	if character:GetAttribute("Strafe") == true then
-		backpedal = character:GetAttribute("Backpedal") == true
+		face = (character:GetAttribute("StrideFace") :: number?) or 1
 		local move: Vector3 = rig.humanoid.MoveDirection
 		if move.Magnitude > 0.1 then
-			local behind = rig.root.CFrame:VectorToObjectSpace(move.Unit).Z
-			if backpedal and behind < Config.Aim.backpedalOff then
-				backpedal = false
-			elseif not backpedal and behind > Config.Aim.backpedalOn then
-				backpedal = true
+			local l = rig.root.CFrame:VectorToObjectSpace(move.Unit)
+			local best, bestFit = face, -math.huge
+			local faceFit = 0
+			for candidate = 1, 8 do
+				local angle = (candidate - 1) * math.pi / 4 -- clockwise from straight ahead
+				local fit = l.X * math.sin(angle) - l.Z * math.cos(angle)
+				if candidate == face then
+					faceFit = fit
+				end
+				if fit > bestFit then
+					best, bestFit = candidate, fit
+				end
+			end
+			if best ~= face and bestFit > faceFit + Config.Aim.strideMargin then
+				face = best
 			end
 		end
 	end
-	if backpedal ~= (character:GetAttribute("Backpedal") == true) then
-		character:SetAttribute("Backpedal", backpedal)
+	if face ~= ((character:GetAttribute("StrideFace") :: number?) or 1) then
+		character:SetAttribute("StrideFace", face)
 	end
-	local direction = if backpedal then -1 else 1
+	local walkSlot = STRIDES[face].slot
+	local direction = STRIDES[face].direction
 
 	if crouched then
+		-- No crouched side steps yet: the crouch-walk forward, or in reverse
+		-- when going backward.
 		local warp = math.clamp(speed / Config.Crouch.speed, L.minWarp, 2)
-		want(wanted, "crouchWalk", stride, warp * direction, P.locomotion, fade, true)
+		local backward = face >= 4 and face <= 6
+		want(wanted, "crouchWalk", stride, warp * (if backward then -1 else 1), P.locomotion, fade, true)
 		return standing
 	end
 
@@ -241,8 +277,11 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boo
 		elseif speedLevel >= Config.SpeedLevel.animeRun then "runFast"
 		else "run"
 
-	want(wanted, "walk", walkWeight * stride, walkWarp * direction, P.locomotion, fade, true)
-	want(wanted, runSlot, runWeight * stride, runWarp * direction, P.locomotion, fade, true)
+	-- The run has no side steps (running, the character faces where it goes);
+	-- it only shows here for the moment after a sprint, backward if need be.
+	local runDirection = if face >= 4 and face <= 6 then -1 else 1
+	want(wanted, walkSlot, walkWeight * stride, walkWarp * direction, P.locomotion, fade, true)
+	want(wanted, runSlot, runWeight * stride, runWarp * runDirection, P.locomotion, fade, true)
 	return standing
 end
 
@@ -339,7 +378,10 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	-- pose and the aim clips all depend on it.
 	local armed = character:GetAttribute("Armed") == true
 	local fireAt = character:GetAttribute("FireAt") :: number?
+	local reloadAt = character:GetAttribute("ReloadAt") :: number?
+	local reloading = armed and reloadAt ~= nil and now - reloadAt < Config.Reload.seconds
 	local gunUp = armed
+		and not reloading
 		and (
 			character:GetAttribute("Aiming") == true
 			or (fireAt ~= nil and now - fireAt < Config.Gun.holdAfterShot)
@@ -424,6 +466,12 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 		end
 	end
 
+	-- Reloading (R): both arms, the chest and the head, over whatever the
+	-- legs are doing, a run included. A roll hides it.
+	if reloading and not rolling then
+		want(wanted, "reload", 1, 1, P.aim, F.aim, false, reloadAt)
+	end
+
 	-- The gun arm, over whatever the legs are doing. Only with the pistols
 	-- drawn; not during a roll, and not while running: starting to sprint
 	-- lowers a raised gun at once.
@@ -480,7 +528,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 
 		-- The gun spin, over the walk. Raising the guns cuts it short.
 		local spinAt = character:GetAttribute("SpinAt") :: number?
-		if spinAt and not raised and now - spinAt < Config.Flourish.seconds then
+		if spinAt and not raised and not reloading and now - spinAt < Config.Flourish.seconds then
 			want(wanted, "gunSpin", 1, 1, P.aim, F.aim, false, spinAt)
 		end
 	end

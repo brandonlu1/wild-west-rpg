@@ -73,6 +73,15 @@ Config.Library = {
 	slideAimLeft = { id = 126376457322379 }, -- gun up, sliding to its left: left leg stretched out along the ground, right folded under, tipped back
 	slideAimRight = { id = 131222257337444 }, -- the same to its right
 	slideAimBack = { id = 89438010508376 }, -- gun up, sliding backward: right leg stretched out in front with the heel dug in
+	-- Side steps (2026-11-30): walking any way while facing the crosshair.
+	-- All at the walk's ground speed, feet planted, hips level and facing ahead.
+	strafeRight = { id = 128979667733168, speed = 6 }, -- a quick wide shuffle to the right; the feet never cross
+	strafeLeft = { id = 80504678964245, speed = 6 }, -- its mirror
+	strafeForwardRight = { id = 106243741342876, speed = 6 }, -- ahead and right at 45 degrees; in reverse, back and left
+	strafeForwardLeft = { id = 78675237613425, speed = 6 }, -- its mirror; in reverse, back and right
+	-- The pistol run, second version (2026-11-30; the first, "gunslingerRun", looked goofy to the user).
+	pistolSprint = { id = 122656250506940, speed = 18 }, -- the sprint's legs and lean, left arm pumping, gun arm swept back behind the hip
+	reloadPistol = { id = 134654672637714 }, -- pistol snapped up and open at the chest, left hand presses rounds home twice, flicked shut, one spin (upper body)
 	-- Played on a target when it is hit (the client's EffectsHud), not on the player.
 	hitFlinch = { id = 110524469431426 }, -- chest snapped back, head whipped, knees giving, then settling
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
@@ -108,7 +117,15 @@ Config.Set = {
 	-- (The first pistol idle, "pistolIdle": pistol low in front, left hand on
 	-- the holstered pistol.)
 	idleArmed = if PISTOLS == 1 then "gunslingerIdle" else nil,
-	runArmed = if PISTOLS == 1 then "gunslingerRun" else nil,
+	-- (The first pistol run, "gunslingerRun": pistol up in front on a
+	-- right-angle arm.)
+	runArmed = if PISTOLS == 1 then "pistolSprint" else nil,
+	-- The walk while facing the crosshair and going sideways or diagonally
+	-- (Animate, STRIDES). Must be built for the walk's ground speed.
+	strafeLeft = "strafeLeft",
+	strafeRight = "strafeRight",
+	strafeForwardLeft = "strafeForwardLeft",
+	strafeForwardRight = "strafeForwardRight",
 	jump = "animeJump",
 	fall = "animeFall",
 	land = "animeLand",
@@ -124,6 +141,7 @@ Config.Set = {
 	spin = "gunSpin",
 	draw = if PISTOLS == 2 then "drawGuns" else "drawPistol",
 	holster = if PISTOLS == 2 then "holsterGuns" else "holsterPistol",
+	reload = if PISTOLS == 1 then "reloadPistol" else nil, -- no two-pistol reload yet: the input does nothing then
 	crouchIdle = "crouchIdle",
 	crouchWalk = "crouchWalk",
 	slide = "slide",
@@ -243,6 +261,14 @@ Config.Gun = if PISTOLS == 2
 		holdAfterShot = 0.9,
 	}
 
+-- Reloading (the Reload input, R). There is no ammo yet, so nothing makes a
+-- character reload: it is a move the player can make, during which the gun
+-- can't aim or fire. Works standing, walking, running and sliding; a roll
+-- hides the clip but the reload still finishes on time.
+Config.Reload = {
+	seconds = 1.15, -- the reload clip's length (RELOAD_SECONDS in make_clips.py)
+}
+
 -- Bare hands or pistols, like the hotbar in Roblox anime RPGs: everyone
 -- spawns bare-handed with a pistol in each hip holster; the Equip input (key
 -- 1) draws and pressing it again holsters. The times must match the draw and
@@ -314,11 +340,13 @@ Config.Aim = {
 	hipSpread = 1.75,
 	aimSpread = 0.5,
 	wallGap = 0.4, -- how far the shoulder camera stays off a wall it would poke into
-	-- While facing the camera, stepping backward plays the walk/run in reverse.
-	-- It starts once the move is this far behind (0 sideways, 1 straight back)
-	-- and stops below `backpedalOff`; the gap stops it flipping every frame.
-	backpedalOn = 0.5,
-	backpedalOff = 0.2,
+	-- While facing the camera the walk has a clip for each of eight directions
+	-- (side steps, diagonals; the backward ones are forward clips in reverse).
+	-- Animate changes direction only when another fits the move input better
+	-- by this much (the fit runs from 1, dead on, to -1, opposite), so an
+	-- input held between two directions can't flick between their clips.
+	-- 0.08 moves each boundary about 6 degrees past halfway.
+	strideMargin = 0.08,
 }
 Config.BaseFov = 70 -- Roblox's default field of view; dash and roll punches add to it
 
@@ -362,6 +390,7 @@ Config.Input = {
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },
 		Crouch = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonX }, -- slide while running
+		Reload = { keyboard = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonR1 },
 	},
 }
 
@@ -418,6 +447,7 @@ Config.FadeOut = {
 	slideAimBack = 0.2,
 	draw = 0.2, -- the levelled pistol lowers to the side
 	holster = 0.2,
+	reload = 0.2,
 }
 
 local function clip(id: number): string
@@ -443,6 +473,10 @@ Config.Clips = {
 	idleArmed = fromSet("idleArmed"), -- [idle]
 	runArmed = fromSet("runArmed"), -- [run] must be built for the same ground speed as the run
 	runFast = fromSet("runFast"), -- [run] the same
+	strafeLeft = fromSet("strafeLeft"), -- [walk]
+	strafeRight = fromSet("strafeRight"), -- [walk]
+	strafeForwardLeft = fromSet("strafeForwardLeft"), -- [walk]
+	strafeForwardRight = fromSet("strafeForwardRight"), -- [walk]
 	jump = fromSet("jump") or clip(507765000), -- [Roblox default]
 	fall = fromSet("fall") or clip(507767968), -- [Roblox default]
 	land = fromSet("land"), -- [none] (Roblox's default jumping has no land clip)
@@ -462,6 +496,7 @@ Config.Clips = {
 	gunSpin = fromSet("spin"), -- [none]
 	draw = fromSet("draw"), -- [none]
 	holster = fromSet("holster"), -- [none]
+	reload = fromSet("reload"), -- [none]
 	crouchIdle = fromSet("crouchIdle"),
 	crouchWalk = fromSet("crouchWalk"),
 	slide = fromSet("slide"),

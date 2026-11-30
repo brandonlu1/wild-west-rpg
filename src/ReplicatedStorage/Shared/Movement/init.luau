@@ -47,7 +47,7 @@ local Momentum = require(script.Momentum)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "Crouch" }
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "Crouch", "Reload" }
 
 export type Rig = {
 	player: Player,
@@ -63,6 +63,7 @@ export type Rig = {
 	sprintAction: InputAction?,
 	equipAction: InputAction?,
 	crouchAction: InputAction?,
+	reloadAction: InputAction?,
 }
 
 local Movement = {}
@@ -150,6 +151,7 @@ local function addRig(player: Player, character: Model)
 		sprintAction = actions.Sprint,
 		equipAction = actions.Equip,
 		crouchAction = actions.Crouch,
+		reloadAction = actions.Reload,
 	}
 end
 
@@ -248,9 +250,10 @@ function Movement.start()
 			-- Bare hands or pistols (key 1). Not mid-roll, and not while a shot is playing.
 			local firedAt = Gun.firedAt(character)
 			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
-			Equip.step(rig, now, rolling or shooting)
+			Equip.step(rig, now, rolling or shooting or Gun.isReloading(character, now))
 
-			Gun.step(rig, now, rolling or running or not Equip.isReady(character, now))
+			local ready = Equip.isReady(character, now)
+			Gun.step(rig, now, rolling or running or not ready, ready and not rolling)
 
 			-- Pistols out: the character faces where the camera looks (Fortnite
 			-- style, Config.Aim), except while it sprints or rolls. A slide keeps
@@ -272,6 +275,7 @@ function Movement.start()
 				and not Crouch.isCrouched(character)
 				and carried == nil
 				and not Gun.isRaised(character, now)
+				and not Gun.isReloading(character, now)
 			Gun.flourish(rig, now, strolling)
 
 			Animate.step(rig, now, deltaTime)

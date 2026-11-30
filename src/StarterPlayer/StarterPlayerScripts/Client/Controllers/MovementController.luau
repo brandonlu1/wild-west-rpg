@@ -305,7 +305,11 @@ local function makeTouchButtons()
 	addButton("Dash", "DASH", Vector2.new(-150, -110))
 	addButton("Roll", "ROLL", Vector2.new(-225, -60))
 	-- FIRE and AIM only show while the pistols are out (LoadoutController's slot draws them).
-	for _, spec in { { "Fire", "FIRE", Vector2.new(-150, -185) }, { "Aim", "AIM", Vector2.new(-225, -135) } } do
+	for _, spec in {
+		{ "Fire", "FIRE", Vector2.new(-150, -185) },
+		{ "Aim", "AIM", Vector2.new(-225, -135) },
+		{ "Reload", "LOAD", Vector2.new(-225, -210) },
+	} do
 		local button = addButton(spec[1], spec[2], spec[3])
 		if button then
 			gunButtons[spec[1]] = button

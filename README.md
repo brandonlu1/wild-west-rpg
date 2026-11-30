@@ -109,9 +109,11 @@ its clip lets go at 0.45 seconds and fades into the stride already cycling
 underneath, so it never stands up in between.
 
 Pistol out: while the character is armed, `Animate` plays `GunslingerIdle`
-instead of the idle and `GunslingerRun` instead of the run (the same planted
-legs at 18 studs a second with more twist and bounce, the pistol held up in
-front on a right-angle arm, the left arm pumping). They are the `idleArmed`
+instead of the idle and `PistolSprint` instead of the run (the sprint's
+planted legs and forward lean at 18 studs a second, the left arm pumping,
+the gun arm swept back behind the hip with the pistol trailing along it; the
+first pistol run, `gunslingerRun`, held the pistol up in front and is kept
+in the library). They are the `idleArmed`
 and `runArmed` slots in `Config.Set`, and are left out with two pistols. The
 walk is the same either way. `GunslingerIdle` is a ten-second pose loop:
 weight on one leg, both arms hanging, the pistol pointing at the ground and
@@ -138,6 +140,28 @@ four clips' weights from them each step, so the hips and the chest built on
 them always match. Each clip is built for its own hips, so the muzzle points
 exactly ahead in both; turning the hips under a clip built for the other
 would swing it off the crosshair.
+
+Side steps: with the pistol out the character faces the crosshair, so it
+can be walking any way from its own point of view. `Animate` picks the walk
+from eight directions (STRIDES): ahead (`AnimeWalk`), to either side
+(`StrafeLeft`, `StrafeRight`: a quick wide shuffle whose feet never cross),
+the forward diagonals (`StrafeForwardLeft`, `StrafeForwardRight`), and the
+three backward ones, which are the walk and the two diagonals played in
+reverse. All are built for the walk's 6 studs a second with planted feet
+(`directed_gait` in `make_clips.py`) and hips that stay level and face
+ahead, so the aim on top stays on the crosshair. The direction comes from
+the move input, is kept in the `StrideFace` attribute, and only changes when
+another fits better by `Config.Aim.strideMargin`. A side step is short and
+quick on purpose: R15 feet are a stud wide and stand a stud apart, so a foot
+can travel only 0.75 studs sideways before it would cut into the other.
+Crouched, there are no side steps yet (the crouch-walk forward or reversed).
+
+Reload: R, gamepad R1, or the on-screen LOAD button, with the pistol out.
+`ReloadPistol` (1.15 seconds, upper body, so it plays over standing, walking,
+running and sliding): the pistol snaps up and open in front of the chest,
+the left hand presses rounds home twice, the wrist flicks it shut, it spins
+once and settles. No aiming or firing until it ends (`Gun.isReloading`,
+`Config.Reload`). There is no ammo yet, so nothing forces a reload.
 
 The guns can't come up while running: no aiming and no firing. Now and then
 while walking with the guns down, the right pistol spins (every 5 to 11
@@ -329,10 +353,9 @@ simulation is applied again every step, on the server too (measured in play:
 which shook the character). `MovementController` (Turning) holds AutoRotate
 off from the client, outside the simulation, while `AimLock`, `RollLock` or
 `SlideLock` is set, and sets `UserGameSettings.RotationType` to
-`CameraRelative` while `AimLock` is set. Stepping backward while aiming
-plays the walk or run in reverse (from the move input, with a gap between
-starting and stopping so it can't flip). There are no sideways walk clips
-yet, so side steps play the forward cycle. The guns stay level when the camera looks
+`CameraRelative` while `AimLock` is set. Walking sideways, diagonally or
+backward while facing the camera has its own clips (Side steps, above). The
+guns stay level when the camera looks
 up or down; that needs aim clips pointing up and down, blended by pitch in
 `Animate`. Real shots should raycast from the camera through the screen
 centre to find the aim point, then from the muzzle to that point. Numbers are

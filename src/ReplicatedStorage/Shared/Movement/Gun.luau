@@ -15,6 +15,12 @@
 	  FireAt    time() of the last shot
 	  SpinAt    time() the last gun spin began
 	  SpinNext  time() the next gun spin is due (nil while not strolling)
+	  ReloadHeld  was the reload input down last frame
+	  ReloadAt    time() the last reload began
+
+	  Reload  per press (R): the reload clip plays (Config.Reload) and the gun
+	          can't aim or fire until it ends. There is no ammo yet, so
+	          nothing forces one.
 ]]
 
 local Config = require(script.Parent.Config)
@@ -26,10 +32,16 @@ function Gun.firedAt(character: Model): number?
 	return character:GetAttribute("FireAt") :: number?
 end
 
+-- True while a reload is playing.
+function Gun.isReloading(character: Model, now: number): boolean
+	local at = character:GetAttribute("ReloadAt") :: number?
+	return at ~= nil and now - at < Config.Reload.seconds
+end
+
 -- True while the gun arm should be up: aiming, or just after a shot. Never
--- with bare hands (the pistols holstered).
+-- with bare hands (the pistols holstered), and not during a reload.
 function Gun.isRaised(character: Model, now: number): boolean
-	if character:GetAttribute("Armed") ~= true then
+	if character:GetAttribute("Armed") ~= true or Gun.isReloading(character, now) then
 		return false
 	end
 	if character:GetAttribute("Aiming") == true then
@@ -42,8 +54,31 @@ end
 -- `blocked` is true while the gun can't come up: bare hands or mid-draw, during
 -- a roll, and while running (sprint held and moving). No aiming and no firing
 -- then; a shot would raise the gun arm, which is the same picture as aiming.
-function Gun.step(rig: any, now: number, blocked: boolean)
+-- `canReload`: the pistol is out and the hands are free (not mid-draw, not
+-- mid-roll). Running doesn't stop a reload.
+function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	local character: Model = rig.character
+
+	-- Reload: on the press, unless one is already playing, a shot still is,
+	-- or this set has no reload clip.
+	local reloadHeld = rig.reloadAction ~= nil and rig.reloadAction:GetState() == true
+	local reloadWasHeld = character:GetAttribute("ReloadHeld") == true
+	if reloadHeld ~= reloadWasHeld then
+		character:SetAttribute("ReloadHeld", reloadHeld)
+	end
+	if
+		reloadHeld
+		and not reloadWasHeld
+		and canReload
+		and Config.Clips.reload ~= nil
+		and not Gun.isReloading(character, now)
+	then
+		local lastShot = Gun.firedAt(character)
+		if lastShot == nil or now - lastShot >= Config.Gun.fireSeconds then
+			character:SetAttribute("ReloadAt", now)
+		end
+	end
+	blocked = blocked or Gun.isReloading(character, now)
 
 	local aiming = not blocked and rig.aimAction ~= nil and rig.aimAction:GetState() == true
 	if aiming ~= (character:GetAttribute("Aiming") == true) then
