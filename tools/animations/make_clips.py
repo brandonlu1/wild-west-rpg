@@ -403,51 +403,202 @@ def bump(p, centre, width):
     return 0.0 if d >= width else 0.5 * (1 + math.cos(math.pi * d / width))
 
 
-# Added to the cowboy walk's hip height so the planted boot meets the ground
-# (measured in Studio).
-WALK_COWBOY_LIFT = 0.1
+# --- planted feet (inverse kinematics) -----------------------------------------
+# The default R15 rig, measured in Studio on 2026-11-29. Studs, root space:
+# +X right, +Y up, -Z forward, the HumanoidRootPart's centre at the origin.
+# Standing, the legs are perfectly straight: hip to ankle is 1.93 studs.
+RIG_ROOT_JOINT = (0.0, -1.0, 0.0)  # the point LowerTorso turns about
+RIG_HIP = (0.4979, 0.0, 0.0)  # right hip joint, from the root joint
+RIG_THIGH = 0.9205  # hip to knee
+RIG_SHIN = 1.0098  # knee to ankle
+RIG_ANKLE_HEIGHT = 0.262  # ankle joint above the sole
+RIG_FOOT_HALF = 0.5  # the sole reaches this far in front of and behind the ankle
+RIG_GROUND = -3.1924  # the ground
 
 
-def walk_cowboy(count=16, length=0.8):
+def _mul(A, B):
+    return [[sum(A[i][k] * B[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def _apply(M, v):
+    return [sum(M[i][k] * v[k] for k in range(3)) for i in range(3)]
+
+
+def _transpose(M):
+    return [[M[j][i] for j in range(3)] for i in range(3)]
+
+
+def _euler(M):
+    """The (rx, ry, rz) in degrees for which matrix(rx, ry, rz) is M."""
+    ry = math.asin(max(-1.0, min(1.0, M[0][2])))
+    rx = math.atan2(-M[1][2], M[2][2])
+    rz = math.atan2(-M[0][1], M[0][0])
+    return math.degrees(rx), math.degrees(ry), math.degrees(rz)
+
+
+def smooth(a, b, p):
+    """0 before a, 1 after b, an eased rise between."""
+    t = max(0.0, min(1.0, (p - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def _right_ankle(pelvis, turnout, q):
+    """Where the right ankle ends up for a LowerTorso pose `pelvis` and leg
+    angles q = (thigh rx, thigh rz, knee rx). Also returns the shin's rotation."""
+    Rp = matrix(*pelvis[:3])
+    hip = _apply(Rp, RIG_HIP)
+    hip = [RIG_ROOT_JOINT[i] + pelvis[3 + i] + hip[i] for i in range(3)]
+    Rthigh = _mul(Rp, matrix(q[0], turnout, q[1]))
+    knee = [hip[i] + v for i, v in enumerate(_apply(Rthigh, (0.0, -RIG_THIGH, 0.0)))]
+    Rshin = _mul(Rthigh, matrix(q[2], 0.0, 0.0))
+    ankle = [knee[i] + v for i, v in enumerate(_apply(Rshin, (0.0, -RIG_SHIN, 0.0)))]
+    return ankle, Rshin
+
+
+def leg_ik(pelvis, target, turnout, guess):
+    """Leg angles that put the right ankle exactly on `target`. Newton steps
+    from `guess` (the neighbouring frame's answer), knee kept bending forward."""
+    q = list(guess)
+    for _ in range(80):
+        ankle, _ = _right_ankle(pelvis, turnout, q)
+        err = [ankle[i] - target[i] for i in range(3)]
+        if max(abs(e) for e in err) < 1e-7:
+            break
+        cols = []
+        for j in range(3):
+            dq = list(q)
+            dq[j] += 0.01
+            moved, _ = _right_ankle(pelvis, turnout, dq)
+            cols.append([(moved[i] - ankle[i]) / 0.01 for i in range(3)])
+        J = [[cols[j][i] for j in range(3)] for i in range(3)]
+
+        def det(M):
+            return (M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1])
+                    - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0])
+                    + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]))
+
+        d = det(J)
+        if abs(d) < 1e-12:
+            q[2] -= 5.0  # a dead-straight leg has no answer; bend the knee and retry
+            continue
+        step = []
+        for j in range(3):
+            Mj = [[(-err[i] if k == j else J[i][k]) for k in range(3)] for i in range(3)]
+            step.append(det(Mj) / d)
+        biggest = max(abs(s) for s in step)
+        scale = min(1.0, 12.0 / biggest) if biggest > 0 else 1.0
+        q = [q[j] + step[j] * scale for j in range(3)]
+        q[2] = min(q[2], -1.0)
+    ankle, Rshin = _right_ankle(pelvis, turnout, q)
+    miss = max(abs(ankle[i] - target[i]) for i in range(3))
+    if miss > 1e-3:
+        raise ValueError(f"foot target out of reach by {miss:.3f} studs")
+    return q, Rshin
+
+
+# The ground speed the cowboy walk's stride is built for. Config.Speed.walk and
+# Config.Locomotion.walkClipSpeed must match it, or the boots slide.
+WALK_COWBOY_SPEED = 5.5
+
+
+def walk_cowboy(count=24, length=0.66, speed=WALK_COWBOY_SPEED):
     """Cowboy swagger: bow-legged, heel first, the hips swaying out over each
     planted boot while the shoulders roll the other way, elbows out with the
     hands hovering by the holsters, chin a little down.
 
-    Unlike the keyed cycles above, every joint follows a smooth curve over
-    the stride, sampled at `count` keys with Linear easing between them, so
-    the motion never stops and starts at a keyframe. Phase 0 is the right
-    heel striking; the left side is the same half a stride later."""
+    The boots come first. Each planted boot is pinned to the ground: it moves
+    straight back at exactly `speed`, at a fixed height and width, for 60% of
+    the stride, then lifts and swings forward. The hip and knee angles are
+    solved to put the ankle there whatever the hips are doing, so the boots
+    cannot slide or float. Sampled at `count` keys with Linear easing. Phase 0
+    is the right heel striking; the left side is the same half a stride later.
 
-    def side(p):  # the right side at phase p
+    The legs are only 1.93 studs long, which caps a relaxed walk at about this
+    speed; a faster walk needs a quicker `length`, not a longer stride."""
+    stance = 0.6  # share of the stride each boot spends on the ground
+    travel = speed * stance * length  # how far the ground moves under a planted boot
+    front = 0.47 * travel  # the heel strikes this far ahead of the hips
+    back = travel - front
+    width = RIG_HIP[0] + 0.14  # boots planted a little wider than the hips
+    turnout = -14.0  # knees turned out
+    toe_yaw = -12.0  # toes turned out, held fixed while the boot is planted
+
+    def pelvis(p):
+        sway = 2 * math.pi * (p - 0.05)  # timed to the middle of each boot's time on the ground
+        return (
+            3.0,  # a slight lean back
+            7 * math.cos(2 * math.pi * p),  # the stepping side leads
+            4 * math.sin(sway),  # the free side drops
+            0.12 * math.sin(sway),  # shifting over the planted boot
+            -0.17 - 0.11 * math.cos(2 * sway),  # lowest with both boots down, rising over the planted leg
+            0.0,
+        )
+
+    def sole_pitch(p):  # + is toes up
+        if p < 0.08:
+            return 12 * (1 - smooth(0.0, 0.08, p))  # the heel lands first, then the boot rolls flat
+        if p < 0.42:
+            return 0.0
+        if p < stance:
+            return -25 * smooth(0.42, stance, p)  # the heel peels up before the toe leaves
+        return -25 + 37 * smooth(stance, 0.94, p)  # toes come back up for the next heel strike
+
+    def ankle_target(p):
+        pitch = math.radians(sole_pitch(p))
+        # ankle height that keeps the lowest edge of the tilted sole on the ground
+        contact = RIG_ANKLE_HEIGHT * math.cos(pitch) + RIG_FOOT_HALF * math.sin(abs(pitch))
+        if p < stance:
+            z = -front + travel * p / stance
+            lift = 0.0
+        else:
+            u = (p - stance) / (1 - stance)
+            ease = 0.5 * travel / stance * (1 - stance)  # leaves and lands still moving back a little
+            z = ((2 * u ** 3 - 3 * u ** 2 + 1) * back + (u ** 3 - 2 * u ** 2 + u) * ease
+                 + (-2 * u ** 3 + 3 * u ** 2) * -front + (u ** 3 - u ** 2) * ease)
+            lift = 0.2 * math.sin(math.pi * u) ** 2
+        return (width, RIG_GROUND + contact + lift, z)
+
+    # Solve the right leg at every sample, each from its neighbour's answer,
+    # starting mid-stride where the leg is comfortably bent.
+    legs = [None] * count
+    guess = (10.0, 3.0, -35.0)
+    start = round(0.3 * count)
+    for step in range(count):
+        i = (start + step) % count
+        p = i / count
+        q, Rshin = leg_ik(pelvis(p), ankle_target(p), turnout, guess)
+        guess = q
+        sole = _mul(matrix(0.0, toe_yaw, 0.0), matrix(sole_pitch(p), 0.0, 0.0))  # flat to the ground, toes out
+        foot = _euler(_mul(_transpose(Rshin), sole))
+        legs[i] = {
+            "RightUpperLeg": P(rx=q[0], ry=turnout, rz=q[1]),
+            "RightLowerLeg": P(rx=q[2]),
+            "RightFoot": P(rx=foot[0], ry=foot[1], rz=foot[2]),
+        }
+
+    def arm(p):  # elbow out, swinging a little against the leg
         c = math.cos(2 * math.pi * p)
-        thigh = 4 + 34 * c  # forward at the heel strike, back at the toe-off
-        knee = -8 - 9 * bump(p, 0.1, 0.12) - 58 * bump(p, 0.72, 0.2)  # soft on landing, folds for the swing
-        foot = 16 * bump(p, 0.0, 0.1) - 24 * bump(p, 0.52, 0.12) + 8 * bump(p, 0.8, 0.14)  # heel, toe-off, clear
         return {
-            "RightUpperLeg": P(rx=thigh, ry=-8, rz=7),  # knees and toes turned out
-            "RightLowerLeg": P(rx=knee),
-            "RightFoot": P(rx=foot, rz=-7),
-            "RightUpperArm": P(rx=-4 - 8 * c, rz=15),  # elbow out, swinging a little against the leg
+            "RightUpperArm": P(rx=-4 - 8 * c, rz=15),
             "RightLowerArm": P(rx=38 - 5 * c),
             "RightHand": P(rz=-8),
         }
 
-    def body(p):
-        s, c = math.sin(2 * math.pi * p), math.cos(2 * math.pi * p)
-        return {
-            # hips: lead with the stepping leg, shift over the planted boot, the free side drops
-            "LowerTorso": P(rx=3, ry=7 * c, rz=4 * s, x=0.14 * s,
-                            y=WALK_COWBOY_LIFT - 0.06 - 0.06 * math.cos(4 * math.pi * p)),
-            # shoulders: roll against the hips and dip toward the planted side
-            "UpperTorso": P(rx=2, ry=-14 * c, rz=-6 * s),
-            "Head": P(rx=-4, ry=6 * c, rz=2 * s),
-        }
-
     keys = []
-    for i in range(count + 1):
+    for n in range(count + 1):
+        i = n % count
         p = i / count
-        pose = merge(side(p), mirror(side(p + 0.5)), body(p))
-        keys.append((length * p, pose, LINEAR, IN))
+        sway = 2 * math.pi * (p - 0.05)
+        c = math.cos(2 * math.pi * p)
+        right = merge(legs[i], arm(p))
+        left = mirror(merge(legs[(i + count // 2) % count], arm(p + 0.5)))
+        body = {
+            "LowerTorso": pelvis(p),
+            # shoulders: roll against the hips and dip toward the planted side
+            "UpperTorso": P(rx=2, ry=-14 * c, rz=-6 * math.sin(sway)),
+            "Head": P(rx=-4, ry=6 * c, rz=2 * math.sin(sway)),
+        }
+        keys.append((length * n / count, merge(right, left, body), LINEAR, IN))
     return keys
 
 # Added to the anime run's hip height so the planted foot meets the ground

@@ -198,7 +198,7 @@ function Movement.start()
 				push.Enabled = velocity ~= nil
 			end
 
-			Gun.step(rig, now, Roll.isActive(character, now))
+			Gun.step(rig, now, Roll.isActive(character, now) or Sprint.isRunning(rig))
 
 			Animate.step(rig, now)
 		end

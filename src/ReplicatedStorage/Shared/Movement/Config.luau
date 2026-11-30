@@ -19,11 +19,14 @@
 local Config = {}
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
--- runs. First-draft numbers: Roblox's default is 16 and the map's travel
--- times assumed 16 on foot, so the run is a little faster than that and the
--- walk is half of it.
+-- runs. Roblox's default is 16 and the map's travel times assumed 16 on
+-- foot, so the run is a little faster than that.
+-- The walk is the speed the cowboy walk clip's planted boots are built for
+-- (WALK_COWBOY_SPEED in tools/animations/make_clips.py). R15 legs are 1.93
+-- studs long, which caps a swagger-paced walk at about this; a small change
+-- here just plays the clip faster or slower, a big one needs a new clip.
 Config.Speed = {
-	walk = 8,
+	walk = 5.5,
 	run = 18,
 }
 
@@ -46,7 +49,8 @@ Config.Roll = {
 }
 
 -- Pistol, animation only for now (no hits, no ammo). The interval is the
--- starter Peacekeeper's 2.5 shots a second (Tables.Guns).
+-- starter Peacekeeper's 2.5 shots a second (Tables.Guns). The gun can't come
+-- up while running (sprint held and moving) or during a roll.
 Config.Gun = {
 	shotInterval = 0.4, -- seconds between shots
 	fireSeconds = 0.32, -- the Fire clip's length; must stay under shotInterval
@@ -74,10 +78,11 @@ Config.Input = {
 -- Speeds the walk and run clips were authored at (studs a second, at normal
 -- height): how fast the planted foot slides back, measured in Studio. Each
 -- clip plays at ground speed / clip speed, so the feet don't skate. Cowboy
--- walk 7.1, anime run 13.8 (Roblox's default walk is 6.4 and run 12.8; the
--- first Western walk was 4.3 and run 12.1).
+-- walk 5.5 (exact: its boots are pinned to the ground at that speed), anime
+-- run 13.8 (Roblox's default walk is 6.4 and run 12.8; the first Western
+-- walk was 4.3 and run 12.1).
 Config.Locomotion = {
-	walkClipSpeed = 7.1,
+	walkClipSpeed = 5.5,
 	runClipSpeed = 13.8,
 	idleBelow = 0.75, -- studs a second; slower than this counts as standing
 	climbClipSpeed = 5,
@@ -108,7 +113,9 @@ Config.Clips = {
 	-- Western versions are uploaded and kept: walk 83054715161399,
 	-- run 113809246654927, jump 103976602033407, fall 79812819259075,
 	-- land 89370147764178 (walkClipSpeed 4.3 / runClipSpeed 12.1 with them).
-	walk = clip(133749222003498), -- WildWest Cowboy Walk: bow-legged swagger (Roblox default: 913402848)
+	-- WildWest Cowboy Walk 2: bow-legged swagger with planted boots. (The first
+	-- cowboy walk, 133749222003498, slid; Roblox's default is 913402848.)
+	walk = clip(131373743113430),
 	run = clip(95764565386707), -- WildWest Anime Run: arms trailing behind (Roblox default: 913376220)
 	runBack = nil :: string?, -- [run]
 	runLeft = nil :: string?, -- [run]

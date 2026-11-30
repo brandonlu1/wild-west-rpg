@@ -33,7 +33,9 @@ function Gun.isRaised(character: Model, now: number): boolean
 	return firedAt ~= nil and now - firedAt < Config.Gun.holdAfterShot
 end
 
--- `blocked` is true while another move (the roll) owns the character.
+-- `blocked` is true while the gun can't come up: during a roll, and while
+-- running (sprint held and moving). No aiming and no firing then; a shot
+-- would raise the gun arm, which is the same picture as aiming.
 function Gun.step(rig: any, now: number, blocked: boolean)
 	local character: Model = rig.character
 

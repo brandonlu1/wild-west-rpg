@@ -64,10 +64,17 @@ Every number and clip id is in `Shared/Movement/Config.luau`. The client's
 `MovementController` only draws (dust, FOV punch, touch button). An empty
 `Animate` in StarterCharacterScripts replaces Roblox's default animator.
 
-Walk and run: characters walk (8 studs a second, the cowboy swagger clip) and
-run only while Sprint is held (18 studs a second, the arms-back run): Left
+Walk and run: characters walk (5.5 studs a second, the cowboy swagger clip)
+and run only while Sprint is held (18 studs a second, the arms-back run): Left
 Ctrl, clicking the left stick on a gamepad, or the on-screen RUN button. The
 server sets the speed. The walk and run clips cross-fade by ground speed.
+The gun can't come up while running: no aiming and no firing.
+
+The walk's boots are pinned to the ground: `walk_cowboy` in
+`tools/animations/make_clips.py` moves each planted boot straight back at the
+walking speed and solves the hip and knee angles to keep it there. So the walk
+speed in `Config.Speed` and the clip are a pair. R15 legs are 1.93 studs long,
+which caps a swagger-paced walk at about 5.5.
 
 Dash: Q, gamepad Y, or the on-screen button on phones; every 3 seconds.
 
@@ -80,7 +87,7 @@ Pistol (animation only for now, nothing is hit): left mouse button or gamepad
 R2 fires, no faster than 2.5 shots a second; right mouse button or gamepad L2
 aims while held. A shot from the hip raises the gun by itself. The aim and
 fire clips move only the gun arm, shoulders and head, so they play over the
-run. Not during a roll. A placeholder revolver (`GunProp`) sits in the right
+walk. Not during a roll or while running. A placeholder revolver (`GunProp`) sits in the right
 hand. Real shots will go WeaponController -> FireRequest -> WeaponService.
 
 ## Animations

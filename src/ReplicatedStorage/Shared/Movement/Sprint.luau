@@ -13,6 +13,12 @@ local Config = require(script.Parent.Config)
 
 local Sprint = {}
 
+-- True while the character is actually running: sprint held and moving.
+-- Holding sprint while standing still doesn't count.
+function Sprint.isRunning(rig: any): boolean
+	return rig.character:GetAttribute("Sprinting") == true and rig.humanoid.MoveDirection.Magnitude > 0.1
+end
+
 function Sprint.step(rig: any)
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
