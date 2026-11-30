@@ -79,7 +79,12 @@ the first pistol idle (`pistolIdle`, a hand on the holster), the square-on
 one-pistol aim and shot (`oneGunAim`, `oneGunShot`), and the first
 single-pistol aim and fire.
 
-The run is `PowerRun`: the sprint's planted legs with both fists pumping.
+The run is `PowerRun`: the sprint's planted legs and forward lean with the
+arms pumping close to the body, fore and aft. (Its first version carried the
+forearms level at chest height with the elbows out and twisted the shoulders
+hard against the hips; the user called it crab walking.) It is the run with
+the pistol out too: there is no pistol run for now (user, 2026-11-30), and
+`gunslingerRun` and `pistolSprint` stay in the library.
 The sprint with the arms swept back (`AnimeSprint`) is kept for characters
 with a high enough speed level: `Animate` plays it instead once the number
 attribute `SpeedLevel` on the character reaches `Config.SpeedLevel.animeRun`
@@ -109,13 +114,9 @@ its clip lets go at 0.45 seconds and fades into the stride already cycling
 underneath, so it never stands up in between.
 
 Pistol out: while the character is armed, `Animate` plays `GunslingerIdle`
-instead of the idle and `PistolSprint` instead of the run (the sprint's
-planted legs and forward lean at 18 studs a second, the left arm pumping,
-the gun arm swept back behind the hip with the pistol trailing along it; the
-first pistol run, `gunslingerRun`, held the pistol up in front and is kept
-in the library). They are the `idleArmed`
-and `runArmed` slots in `Config.Set`, and are left out with two pistols. The
-walk is the same either way. `GunslingerIdle` is a ten-second pose loop:
+instead of the idle (the `idleArmed` slot in `Config.Set`, left out with two
+pistols; `runArmed` is the same kind of slot for a pistol run and is empty).
+`GunslingerIdle` is a ten-second pose loop:
 weight on one leg, both arms hanging, the pistol pointing at the ground and
 the eyes off to the side; then the pistol whirls once around the hand as the
 forearm snaps up and it stands upright beside the head, weight on the other
@@ -143,18 +144,25 @@ would swing it off the crosshair.
 
 Side steps: with the pistol out the character faces the crosshair, so it
 can be walking any way from its own point of view. `Animate` picks the walk
-from eight directions (STRIDES): ahead (`AnimeWalk`), to either side
-(`StrafeLeft`, `StrafeRight`: a quick wide shuffle whose feet never cross),
-the forward diagonals (`StrafeForwardLeft`, `StrafeForwardRight`), and the
-three backward ones, which are the walk and the two diagonals played in
-reverse. All are built for the walk's 6 studs a second with planted feet
-(`directed_gait` in `make_clips.py`) and hips that stay level and face
-ahead, so the aim on top stays on the crosshair. The direction comes from
-the move input, is kept in the `StrideFace` attribute, and only changes when
-another fits better by `Config.Aim.strideMargin`. A side step is short and
-quick on purpose: R15 feet are a stud wide and stand a stud apart, so a foot
-can travel only 0.75 studs sideways before it would cut into the other.
-Crouched, there are no side steps yet (the crouch-walk forward or reversed).
+from eight directions (STRIDES): ahead (`StrafeForward`), to either side
+(`StrafeLeft`, `StrafeRight`), the forward diagonals (`StrafeForwardLeft`,
+`StrafeForwardRight`), and the three backward ones, which are the forward
+three played in reverse. They are ordinary heel-to-toe walks at the walk's
+6 studs a second with planted feet (`directed_gait` and `turned_walk` in
+`make_clips.py`): the legs are turned at the hip joints toward the way they
+are going (70 degrees for a side step, 36 for a diagonal), knees and toes
+with them, and step across each other along the line of travel. With the
+gun down the chest turns part of the way with the legs and the head looks
+back at the target. The hips themselves stay level and facing ahead in all
+of them, because the aim and shot clips sit on the hips and are built for
+hips like that: turn them and the muzzle leaves the crosshair. That is also
+why going straight ahead has its own clip here: the everyday walk sways its
+hips 6 degrees each way, and the aim swung with them. The direction comes
+from the move input, is kept in the `StrideFace` attribute, and only changes
+when another fits better by `Config.Aim.strideMargin`. (The first side steps
+were a wide, low shuffle with the feet pointing ahead; the user called it
+crab walking.) Crouched, there are no side steps yet (the crouch-walk
+forward or reversed).
 
 Reload: R, gamepad R1, or the on-screen LOAD button, with the pistol out.
 `ReloadPistol` (1.15 seconds, upper body, so it plays over standing, walking,
@@ -191,20 +199,24 @@ leg straight out in front, the right knee up, the left hand down on the
 ground, and the gun arm level and pointing ahead. Every 1.5 seconds, ground
 only. The
 guns work during a slide, which they don't while sprinting or rolling.
-With the pistol out the slide has five poses (`Animate`, slideSlot). Gun
-down, the character faces the way it slides: `SlidePistol`, the same slide
-with the gun arm folded up and the pistol pointing at the sky. Gun up, it
-keeps facing the crosshair while the slide carries it on, so the slide may
-be going ahead (`SlideAimForward`, on one knee with the other foot out in
-front), to its left or right (`SlideAimLeft`, `SlideAimRight`: the leg on
-that side stretched out along the ground, the other folded under, the body
-tipped back from the way it is going) or backward (`SlideAimBack`, one leg
-stretched out in front with the heel dug in). The direction is kept in the
-`SlideFace` attribute and only changes when another fits clearly better. In
-those four the hips only sink, shift and tip sideways, because the aim and
-shot play on top and a hip turned or leaned any other way would take the
-muzzle off the crosshair. Bare hands only ever slide the way they face, so
-there are no bare-handed side slides.
+With the pistol out (`Animate`, slideSlot): sliding the way it faces is
+always the slide on the side of the body, with the gun arm folded up and the
+pistol pointing at the sky while the gun is down (`SlidePistol`), and with
+the arm level and pointing ahead (the bare-handed pose) while it is up. Only
+that arm differs, so raising the gun mid-slide moves the arm and nothing
+else. Its hips are rolled right over, so the aim and shot clips can't sit on
+it: the pose does the pointing, and a shot there has no recoil clip. With
+the gun up the character keeps facing the crosshair while the slide carries
+it on, so the slide may also be going to its left or right (`SlideAimLeft`,
+`SlideAimRight`: the leg on that side stretched out along the ground, the
+other folded under, the body tipped back from the way it is going) or
+backward (`SlideAimBack`, one leg stretched out in front with the heel dug
+in). Those three keep the hips level and take the aim and shot on top. The
+direction is kept in the `SlideFace` attribute and only changes when another
+fits clearly better. (`SlideAimForward`, a kneeling slide, is out of use:
+switching to it when a shot was fired mid-slide jumped the whole body from
+lying to kneeling.) Bare hands only ever slide the way they face, so there
+are no bare-handed side slides.
 Pressed any other time it toggles a crouch (3 studs a second, eased down to,
 with its own idle and planted-feet walk). Holding the input to the end of a
 slide leaves the character crouched. Sprinting (with the input released),
@@ -381,6 +393,22 @@ The Western clips are written as code in `tools/animations/make_clips.py`
 ```
 python -I tools/animations/make_clips.py
 ```
+
+Checking how clips hand over: `dev/Animations/TransitionAudit.luau` (synced
+to `ServerStorage.DevAnimations.TransitionAudit`; a dev tool, never run by
+the game) drives the real `Animate` against a real rig in Edit mode through
+scripted scenarios (walk, sprint, strafe, aim, fire, slide, reload, jump,
+roll, crouch) and reports any joint that turns more than 22 degrees in one
+step, any looped clip that keeps being restarted, and how far the muzzle
+strays from straight ahead while aiming. Its header says how to run it. It
+does not model the camera, physics or the network, so it finds clips that
+pop or fight, not shaking that comes from turning or prediction. What it
+found on 2026-11-30 and what was done: the first shot from the hip whipped
+the arm 94 degrees in one step (the shot now comes in over 0.05 s); firing
+in a forward slide jumped the body between two poses and the elbow 118
+degrees (one pose family now); holstering from the idle's gun-up pose
+snapped (longer fade); the aim swung 6 degrees with the walk's hips (a
+level-hipped forward walk while armed).
 
 It writes `dev/Animations/<Clip>.rbxmx`, which Rojo maps to
 `ServerStorage.DevAnimations` for previewing, and which are uploaded to

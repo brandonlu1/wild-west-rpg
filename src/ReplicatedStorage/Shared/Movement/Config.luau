@@ -67,19 +67,29 @@ Config.Library = {
 	duelAimStand = { id = 84499041702305 }, -- standing: side on (hips 34, chest 68 degrees), right foot ahead, left arm hanging behind (whole body)
 	duelShot = { id = 126494131674540 }, -- the shot from duelAim: punch out, recoil, hold, settle
 	duelShotStand = { id = 91732322635622 }, -- the same shot built for duelAimStand's turned hips
-	powerRun = { id = 75448985160078, speed = 18 }, -- the sprint's planted legs, more upright, both fists pumping
+	-- (First version, forearms level at chest height, elbows out, shoulders
+	-- twisting hard: 75448985160078. The user called it crab walking.)
+	powerRun = { id = 105784085275596, speed = 18 }, -- the sprint's planted legs and lean, arms pumping close to the body
 	slidePistol = { id = 115608277231023 }, -- the slide on the side of the body with the gun arm folded up, pistol pointing at the sky
 	slideAim = { id = 98621934160194 }, -- gun up, sliding the way it faces: on one knee, the other foot out in front
 	slideAimLeft = { id = 126376457322379 }, -- gun up, sliding to its left: left leg stretched out along the ground, right folded under, tipped back
 	slideAimRight = { id = 131222257337444 }, -- the same to its right
 	slideAimBack = { id = 89438010508376 }, -- gun up, sliding backward: right leg stretched out in front with the heel dug in
 	-- Side steps (2026-11-30): walking any way while facing the crosshair.
-	-- All at the walk's ground speed, feet planted, hips level and facing ahead.
-	strafeRight = { id = 128979667733168, speed = 6 }, -- a quick wide shuffle to the right; the feet never cross
-	strafeLeft = { id = 80504678964245, speed = 6 }, -- its mirror
-	strafeForwardRight = { id = 106243741342876, speed = 6 }, -- ahead and right at 45 degrees; in reverse, back and left
-	strafeForwardLeft = { id = 78675237613425, speed = 6 }, -- its mirror; in reverse, back and right
-	-- The pistol run, second version (2026-11-30; the first, "gunslingerRun", looked goofy to the user).
+	-- All at the walk's ground speed, feet planted. The legs are turned at
+	-- the hip joints toward the way they are going and walk heel to toe along
+	-- it, stepping across each other; the hips stay level and facing ahead
+	-- for the aim on top. (The first versions were a wide low shuffle with
+	-- the feet pointing ahead, which the user called crab walking: right
+	-- 128979667733168, left 80504678964245, ahead-right 106243741342876,
+	-- ahead-left 78675237613425.)
+	strafeForward = { id = 134377402321087, speed = 6 }, -- straight ahead with level hips (the everyday walk sways them, and the aim with them); in reverse, straight back
+	strafeRight = { id = 119711456748817, speed = 6 }, -- straight to the right, legs turned 70 degrees
+	strafeLeft = { id = 70994738182842, speed = 6 }, -- its mirror
+	strafeForwardRight = { id = 92543755883808, speed = 6 }, -- ahead and right at 45 degrees, legs turned 36; in reverse, back and left
+	strafeForwardLeft = { id = 112342926266219, speed = 6 }, -- its mirror; in reverse, back and right
+	-- Pistol runs, both out of use (user, 2026-11-30: "for now, lets get rid
+	-- of the pistol running animation too"); armed characters use the run.
 	pistolSprint = { id = 122656250506940, speed = 18 }, -- the sprint's legs and lean, left arm pumping, gun arm swept back behind the hip
 	reloadPistol = { id = 134654672637714 }, -- pistol snapped up and open at the chest, left hand presses rounds home twice, flicked shut, one spin (upper body)
 	-- Played on a target when it is hit (the client's EffectsHud), not on the player.
@@ -112,16 +122,18 @@ Config.Set = {
 	-- The arms-swept-back sprint, played instead of the run by characters
 	-- whose speed level is high enough (Config.SpeedLevel).
 	runFast = "animeSprint",
-	-- Played instead of the idle and the run while the pistol is out. Left
-	-- out with two pistols: they are built around one gun hand.
+	-- Played instead of the idle while the pistol is out. Left out with two
+	-- pistols: it is built around one gun hand.
 	-- (The first pistol idle, "pistolIdle": pistol low in front, left hand on
 	-- the holstered pistol.)
 	idleArmed = if PISTOLS == 1 then "gunslingerIdle" else nil,
-	-- (The first pistol run, "gunslingerRun": pistol up in front on a
-	-- right-angle arm.)
-	runArmed = if PISTOLS == 1 then "pistolSprint" else nil,
-	-- The walk while facing the crosshair and going sideways or diagonally
-	-- (Animate, STRIDES). Must be built for the walk's ground speed.
+	-- runArmed: a run of its own while the pistol is out. None for now (user,
+	-- 2026-11-30), so armed characters use the run; "gunslingerRun" (pistol
+	-- up in front) and "pistolSprint" (gun arm swept back) are in the library.
+	runArmed = nil :: string?,
+	-- The walk while facing the crosshair, one for each way the character
+	-- can be going (Animate, STRIDES). Must be built for the walk's ground speed.
+	strafeForward = "strafeForward",
 	strafeLeft = "strafeLeft",
 	strafeRight = "strafeRight",
 	strafeForwardLeft = "strafeForwardLeft",
@@ -148,9 +160,11 @@ Config.Set = {
 	-- Slides with the pistol out (one pistol only). Gun down, the character
 	-- faces the way it slides: the bare-handed slide with the gun arm folded
 	-- up. Gun up, it keeps facing the crosshair, so the slide may be carrying
-	-- it ahead, to either side or backward, each with its own pose.
+	-- it ahead (the bare-handed slide, whose gun arm points ahead), to either
+	-- side or backward, each with its own pose. ("slideAim" in the library,
+	-- a kneeling slide ahead, is out of use: switching to it mid-slide
+	-- jumped the whole body.)
 	slidePistol = if PISTOLS == 1 then "slidePistol" else nil,
-	slideAim = if PISTOLS == 1 then "slideAim" else nil,
 	slideAimLeft = if PISTOLS == 1 then "slideAimLeft" else nil,
 	slideAimRight = if PISTOLS == 1 then "slideAimRight" else nil,
 	slideAimBack = if PISTOLS == 1 then "slideAimBack" else nil,
@@ -428,7 +442,12 @@ Config.Fade = {
 	crouch = 0.18, -- sinking into and rising out of a crouch
 	slide = 0.08, -- dropping into the slide
 	equip = 0.07, -- the hands reach the holstered grips in this time (under Config.Equip.drawSwapAt)
-	fire = 0.02, -- the shot starts on the aim pose, so it barely needs a fade
+	-- The shot. 0.05 (three steps): a shot from the hip has to bring the arm
+	-- up from hanging at the side, and at 0.02 that was 94 degrees in one
+	-- step, which read as a glitch, not a snap. The pistol goes off at 0.05.
+	fire = 0.05,
+	holster = 0.14, -- the hand going back to the holster, from wherever the idle had it (up by the head, perhaps)
+	slideTurn = 0.14, -- changing pose within a slide, as the camera turns the body
 	-- Seconds to settle all the way into the standing duelist aim, or all the
 	-- way out of it onto the moving one (Animate's "Stance" attribute).
 	stance = 0.15,
@@ -441,7 +460,6 @@ Config.FadeOut = {
 	roll = 0.22, -- long enough to rise out of the tuck into the run
 	slide = 0.2,
 	slidePistol = 0.2,
-	slideAim = 0.2,
 	slideAimLeft = 0.2,
 	slideAimRight = 0.2,
 	slideAimBack = 0.2,
@@ -473,6 +491,7 @@ Config.Clips = {
 	idleArmed = fromSet("idleArmed"), -- [idle]
 	runArmed = fromSet("runArmed"), -- [run] must be built for the same ground speed as the run
 	runFast = fromSet("runFast"), -- [run] the same
+	strafeForward = fromSet("strafeForward"), -- [walk]
 	strafeLeft = fromSet("strafeLeft"), -- [walk]
 	strafeRight = fromSet("strafeRight"), -- [walk]
 	strafeForwardLeft = fromSet("strafeForwardLeft"), -- [walk]
@@ -501,7 +520,6 @@ Config.Clips = {
 	crouchWalk = fromSet("crouchWalk"),
 	slide = fromSet("slide"),
 	slidePistol = fromSet("slidePistol"), -- [slide]
-	slideAim = fromSet("slideAim"), -- [slide]
 	slideAimLeft = fromSet("slideAimLeft"), -- [slide]
 	slideAimRight = fromSet("slideAimRight"), -- [slide]
 	slideAimBack = fromSet("slideAimBack"), -- [slide]

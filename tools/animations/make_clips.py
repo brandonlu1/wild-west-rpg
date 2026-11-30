@@ -455,9 +455,35 @@ def _right_ankle(pelvis, turnout, q):
     return ankle, Rshin
 
 
-def leg_ik(pelvis, target, turnout, guess):
+def _right_ankle_turned(pelvis, turn, q):
+    """_right_ankle for a leg turned at the hip: the thigh is turned `turn`
+    degrees about the upright first, then pitched q[0] and rolled q[1] in
+    that turned frame, so a leg turned sideways still swings along the way
+    it is turned. (In _right_ankle the pitch comes first and is always about
+    the hips' side-to-side line, and by a turn of 70 degrees the roll has
+    come round to nearly the same line: the leg can no longer reach
+    sideways at all.)"""
+    Rp = matrix(*pelvis[:3])
+    hip = _apply(Rp, RIG_HIP)
+    hip = [RIG_ROOT_JOINT[i] + pelvis[3 + i] + hip[i] for i in range(3)]
+    Rthigh = _mul(Rp, _mul(matrix(0.0, turn, 0.0), matrix(q[0], 0.0, q[1])))
+    knee = [hip[i] + v for i, v in enumerate(_apply(Rthigh, (0.0, -RIG_THIGH, 0.0)))]
+    Rshin = _mul(Rthigh, matrix(q[2], 0.0, 0.0))
+    ankle = [knee[i] + v for i, v in enumerate(_apply(Rshin, (0.0, -RIG_SHIN, 0.0)))]
+    return ankle, Rshin
+
+
+def turned_thigh(turn, q):
+    """The UpperLeg pose angles (rx, ry, rz) for a _right_ankle_turned answer."""
+    return _euler(_mul(matrix(0.0, turn, 0.0), matrix(q[0], 0.0, q[1])))
+
+
+def leg_ik(pelvis, target, turnout, guess, _right_ankle=None):
     """Leg angles that put the right ankle exactly on `target`. Newton steps
-    from `guess` (the neighbouring frame's answer), knee kept bending forward."""
+    from `guess` (the neighbouring frame's answer), knee kept bending forward.
+    `_right_ankle`: how the angles make a leg (default: the function of that
+    name; _right_ankle_turned for a leg turned at the hip)."""
+    _right_ankle = _right_ankle or globals()["_right_ankle"]
     q = list(guess)
     for _ in range(80):
         ankle, _ = _right_ankle(pelvis, turnout, q)
@@ -2084,22 +2110,29 @@ POWER_RUN_SPEED = RUN_ANIME_SPEED  # same legs and ground speed as the sprint
 
 
 def run_power():
-    """The everyday run: the sprint's planted legs with the body a little
-    more upright, the shoulders twisting against the hips and both arms
-    pumping hard, elbows at right angles, each fist driving forward as its
-    own leg goes back. (The arms-swept-back sprint is kept for characters
-    with a high enough speed level.)"""
+    """The everyday run: the sprint's planted legs and forward lean with both
+    arms pumping close to the body, fore and aft, each fist driving forward
+    as its own leg goes back and passing the hip on the way.
+
+    Second version. The first carried the forearms level at chest height
+    with the elbows out and twisted the shoulders 15 degrees against the
+    hips, and the user said it "seems like we are crab walking": from the
+    front it was all elbows, and the twist read as a side-to-side scuttle.
+    Here the arms stay flat to the sides and hang lower, and the shoulders
+    and hips barely turn, so everything in it moves along the line of the
+    run. (The arms-swept-back sprint is kept for characters with a high
+    enough speed level. First version: asset 75448985160078.)"""
     down = 0.25
     mid = down / 2
 
     def pelvis(p):
         drive = 2 * math.pi * (p - mid)
         return (
-            -9.0,
-            9 * math.cos(2 * math.pi * p),  # the stepping side leads
-            3.5 * math.sin(drive),
-            0.05 * math.sin(drive),
-            -0.2 - 0.09 * math.cos(2 * drive),  # a dip onto each foot, rising in the air
+            -10.0,
+            5 * math.cos(2 * math.pi * p),  # the stepping side leads, a little
+            2 * math.sin(drive),
+            0.03 * math.sin(drive),
+            -0.2 - 0.08 * math.cos(2 * drive),  # a dip onto each foot, rising in the air
             0.0,
         )
 
@@ -2111,8 +2144,8 @@ def run_power():
     def pump(p):
         c = math.cos(2 * math.pi * p)  # 1 as the right foot lands: the right arm is back
         return {
-            "RightUpperArm": P(rx=-14 - 50 * c, rz=9 + 3 * c),
-            "RightLowerArm": P(rx=94 - 18 * c),
+            "RightUpperArm": P(rx=-6 - 46 * c, rz=3),
+            "RightLowerArm": P(rx=74 - 20 * c),
             "RightHand": P(rx=-6),
         }
 
@@ -2120,8 +2153,8 @@ def run_power():
         count=24, length=0.42, speed=POWER_RUN_SPEED, stance_share=down, front_share=0.39,
         width=RIG_HIP[0] - 0.06, turnout=0.0, toe_yaw=0.0,
         pelvis=pelvis,
-        chest=lambda p: (-17.0, -15 * math.cos(2 * math.pi * p), -4 * math.sin(2 * math.pi * (p - mid))),
-        head=lambda p: P(rx=22, ry=7 * math.cos(2 * math.pi * p)),
+        chest=lambda p: (-20.0, -7 * math.cos(2 * math.pi * p), -2 * math.sin(2 * math.pi * (p - mid))),
+        head=lambda p: P(rx=25, ry=3 * math.cos(2 * math.pi * p)),
         sole_pitch=sole_pitch,
         lift=lambda u: 0.55 * math.sin(math.pi * u ** 0.6) ** 1.5,
         ease=0.35,
@@ -2213,7 +2246,7 @@ def slide_aim_back():
 # moves straight back along the line of travel at exactly `speed`.
 
 def directed_gait(*, angle, count, length, speed, stance_share, front_share, width, turnout, toe_yaw,
-                  pelvis, chest, head, sole_pitch, lift, ease, arm, guess):
+                  pelvis, chest, head, sole_pitch, lift, ease, arm, guess, turn=0.0, middle=None):
     """A looped walk that travels `angle` degrees to the right of where the
     body faces (0 ahead, 90 straight to the right), feet planted. Arguments
     as planted_gait; `width` is how far each foot's track is from the middle
@@ -2223,6 +2256,15 @@ def directed_gait(*, angle, count, length, speed, stance_share, front_share, wid
     front = front_share * travel
     back = travel - front
     way = (math.sin(math.radians(angle)), -math.cos(math.radians(angle)))  # (x, z) of the line of travel
+    # `turn`: the legs are turned this many degrees to the right at the hip
+    # joints, as if the lower body faced that way, while the hips themselves
+    # stay where `pelvis` puts them. The middles of the two feet's tracks turn
+    # with them (the right foot's swings round behind, the left's in front),
+    # and so do the knees and the toes.
+    swing = math.radians(turn)
+    # `middle` may be given outright: (x, z) of the middle of the right foot's
+    # track (the left's is opposite).
+    middle = middle or (width * math.cos(swing), width * math.sin(swing))
 
     def along(p):
         """How far along the line of travel the foot is from the middle of
@@ -2238,6 +2280,10 @@ def directed_gait(*, angle, count, length, speed, stance_share, front_share, wid
     def solve(side):
         sign = 1.0 if side == "Right" else -1.0
         offset = 0.0 if side == "Right" else 0.5
+        # The left leg is solved as a right leg in a mirror, where a turn to
+        # the right is a turn inward.
+        thigh_turn = turnout - turn if side == "Right" else turnout + turn
+        sole_yaw = toe_yaw - turn if side == "Right" else toe_yaw + turn
         poses, q = [None] * count, guess
         for lap in range(2):  # the first lap only warms the solver up, so the loop closes smoothly
             for i in range(count):
@@ -2247,16 +2293,17 @@ def directed_gait(*, angle, count, length, speed, stance_share, front_share, wid
                 pitch = sole_pitch(mine)
                 rad = math.radians(pitch)
                 contact = RIG_ANKLE_HEIGHT * math.cos(rad) + RIG_FOOT_HALF * math.sin(abs(rad))
-                ankle = (sign * width + way[0] * s, RIG_GROUND + contact + up, way[1] * s)
+                ankle = (sign * middle[0] + way[0] * s, RIG_GROUND + contact + up, sign * middle[1] + way[1] * s)
                 hips = pelvis(p)
                 if side == "Left":  # solved as a right leg in a mirror
                     hips = (hips[0], -hips[1], -hips[2], -hips[3], hips[4], hips[5])
                     ankle = (-ankle[0], ankle[1], ankle[2])
-                q, Rshin = leg_ik(hips, ankle, turnout, q)
-                sole = _mul(matrix(0.0, toe_yaw, 0.0), matrix(pitch, 0.0, 0.0))
+                q, Rshin = leg_ik(hips, ankle, thigh_turn, q, _right_ankle_turned)
+                sole = _mul(matrix(0.0, sole_yaw, 0.0), matrix(pitch, 0.0, 0.0))
                 foot = _euler(_mul(_transpose(Rshin), sole))
+                thigh = turned_thigh(thigh_turn, q)
                 leg = {
-                    "RightUpperLeg": P(rx=q[0], ry=turnout, rz=q[1]),
+                    "RightUpperLeg": P(rx=thigh[0], ry=thigh[1], rz=thigh[2]),
                     "RightLowerLeg": P(rx=q[2]),
                     "RightFoot": P(rx=foot[0], ry=foot[1], rz=foot[2]),
                 }
@@ -2286,76 +2333,87 @@ def mirrored(keys):
 STRAFE_SPEED = WALK_ANIME_SPEED  # the same ground speed as the walk, so the pace doesn't change with direction
 
 
-def strafe_right():
-    """The side step, to the right (the left one is its mirror): a quick,
-    light shuffle in a wide stance with the knees bent. The right foot
-    reaches out and lands, the body rides over it, the left foot pushes off
-    and closes to a stud from the right one, and there is a moment in the
-    air between each. Feet point ahead and never cross; the hips stay level
-    and facing ahead (they only bounce and tip a little into the step), so
-    the aim on top of them stays on the crosshair.
+def turned_walk(angle, turn, middle=None, length=0.52, drop=0.17):
+    """Walking `angle` degrees to the right of where the body faces with the
+    legs turned `turn` degrees that way: an ordinary heel-to-toe walk laid
+    along the line of travel at standing height, knees and toes pointing
+    most of the way toward where it is going, each foot stepping across the
+    other (the left in front, the right behind). The second version of the
+    side steps: the first was a wide, low shuffle with the feet pointing
+    ahead, which the user said "looks like they are crab walking"; "the side
+    walks should be like the player is turning their body and their legs are
+    walking in the direction".
 
-    Short quick steps on purpose: R15 feet are a stud wide and stand a stud
-    apart, so a foot can only travel 0.75 studs sideways before it would
-    cut into the other one. At walking speed that is 0.13 seconds on the
-    ground for each foot."""
+    The hips themselves still face ahead and stay level, because the aim and
+    shot clips sit on top of them and are built for hips like that: turn the
+    hips and the muzzle leaves the crosshair. The turn is made at the hip
+    joints instead. With the gun down the clip's own chest turns part of the
+    way with the legs and the head looks back ahead."""
+    rad = math.radians(angle)
+
     def pelvis(p):
-        bounce = math.cos(4 * math.pi * (p - 0.08))  # lowest just after each foot lands
-        return (0.0, 0.0, -3.0 - 1.5 * math.cos(2 * math.pi * p), 0.03 * math.cos(2 * math.pi * p),
-                -0.26 - 0.05 * bounce, 0.0)
+        sway = 2 * math.pi * (p - 0.05)
+        side = 0.05 * math.sin(sway)  # a little weight shift across the line of travel
+        return (
+            0.0,
+            0.0,
+            -2.5 * math.sin(rad),  # leaning a touch into the way it is going
+            side * math.cos(rad),
+            -drop - 0.1 * math.cos(2 * sway),  # lowest with both feet down, rising over the planted leg
+            side * math.sin(rad),
+        )
 
-    def sole_pitch(p):
-        return 0.0
+    def sole_pitch(p):  # + is toes up
+        if p < 0.08:
+            return 12 * (1 - smooth(0.0, 0.08, p))  # heel first, then the foot rolls flat
+        if p < 0.4:
+            return 0.0
+        if p < 0.58:
+            return -24 * smooth(0.4, 0.58, p)  # the heel peels up before the toe leaves
+        return -24 + 36 * smooth(0.58, 0.94, p)
 
-    def carry(p):  # the arms low, lifting a little with each step
-        return low_carry(0.25 * math.cos(4 * math.pi * p), 8.0)
-
+    twist = 0.45 * turn  # how far the chest goes round with the legs (gun down)
     return directed_gait(
-        angle=90.0, count=24, length=0.38, speed=STRAFE_SPEED, stance_share=0.33, front_share=0.5,
-        width=0.875, turnout=-6.0, toe_yaw=-6.0,
+        angle=angle, turn=turn, middle=middle, count=24, length=length, speed=STRAFE_SPEED, stance_share=0.58, front_share=0.47,
+        width=0.53, turnout=-4.0, toe_yaw=-5.0,
         pelvis=pelvis,
-        chest=lambda p: (-3.0, 0.0, 2.0 + 1.5 * math.cos(2 * math.pi * p)),
-        head=lambda p: P(rx=3, rz=1.0),
+        chest=lambda p: (-3.0, -twist - 7 * math.cos(2 * math.pi * p), 0.0),
+        head=lambda p: P(rx=3, ry=0.85 * twist + 3 * math.cos(2 * math.pi * p)),
         sole_pitch=sole_pitch,
         lift=lambda u: 0.2 * math.sin(math.pi * u) ** 2,
-        ease=0.4,
-        arm=carry,
-        guess=(20.0, 20.0, -40.0),
+        ease=0.5,
+        arm=lambda p: low_carry(0.8 * math.cos(2 * math.pi * p)),  # back as its own leg steps forward
+        guess=(10.0, 3.0, -35.0),
     )
+
+
+def strafe_forward():
+    """Walking straight ahead with the pistol out: the same walk as the side
+    steps with nothing turned. The everyday walk swings its hips 6 degrees
+    each way and tips them forward, and the aim on top swung with them (the
+    muzzle wandered 6 degrees off the crosshair every step, measured with
+    TransitionAudit); these hips stay level and facing ahead. Played backward
+    it is the walk backward."""
+    return turned_walk(0.0, 0.0, length=0.56)
+
+
+def strafe_right():
+    """Walking straight to the right while facing ahead (the left one is its
+    mirror). (The first version, the shuffle: assets 128979667733168 right,
+    80504678964245 left.)"""
+    # The hips stay side by side across the line of travel, a stud apart, so
+    # each foot's track is centred nearer its own hip than a body really
+    # facing that way would have it; otherwise the trailing leg can't reach
+    # its landing.
+    return turned_walk(90.0, 70.0, middle=(0.45, 0.47), length=0.48)
 
 
 def strafe_forward_right():
     """Walking ahead and to the right at 45 degrees while facing ahead (its
     mirror goes ahead and to the left; played backward they are the two
-    backward diagonals): the walk's stride laid along the diagonal, a little
-    shorter and quicker, each foot landing ahead of the other on the line of
-    travel. Hips level and facing ahead, for the aim."""
-    def pelvis(p):
-        sway = 2 * math.pi * (p - 0.05)
-        return (0.0, 2.5 * math.cos(2 * math.pi * p), 2.5 * math.sin(sway), 0.05 * math.sin(sway),
-                -0.2 - 0.09 * math.cos(2 * sway), 0.0)
-
-    def sole_pitch(p):  # + is toes up
-        if p < 0.08:
-            return 10 * (1 - smooth(0.0, 0.08, p))
-        if p < 0.4:
-            return 0.0
-        if p < 0.56:
-            return -22 * smooth(0.4, 0.56, p)
-        return -22 + 32 * smooth(0.56, 0.94, p)
-
-    return directed_gait(
-        angle=45.0, count=24, length=0.52, speed=STRAFE_SPEED, stance_share=0.56, front_share=0.47,
-        width=0.56, turnout=-4.0, toe_yaw=-5.0,
-        pelvis=pelvis,
-        chest=lambda p: (-3.0, -6 * math.cos(2 * math.pi * p), -2 * math.sin(2 * math.pi * (p - 0.05))),
-        head=lambda p: P(rx=3, ry=3 * math.cos(2 * math.pi * p)),
-        sole_pitch=sole_pitch,
-        lift=lambda u: 0.2 * math.sin(math.pi * u) ** 2,
-        ease=0.5,
-        arm=lambda p: low_carry(0.7 * math.cos(2 * math.pi * p)),
-        guess=(10.0, 3.0, -35.0),
-    )
+    backward diagonals). (The first version, legs not turned: assets
+    106243741342876 right, 78675237613425 left.)"""
+    return turned_walk(45.0, 36.0, length=0.46, drop=0.19)
 
 
 def run_pistol_back():
@@ -2526,6 +2584,7 @@ CLIPS = [
     ("SlideAimBack", slide_aim_back(), True, ACTION, None),
     ("PistolSprint", run_pistol_back(), True, MOVEMENT, None),
     ("ReloadPistol", reload_pistol(), False, ACTION2, RELOAD_JOINTS),
+    ("StrafeForward", strafe_forward(), True, MOVEMENT, None),
     ("StrafeRight", strafe_right(), True, MOVEMENT, None),
     ("StrafeLeft", mirrored(strafe_right()), True, MOVEMENT, None),
     ("StrafeForwardRight", strafe_forward_right(), True, MOVEMENT, None),
