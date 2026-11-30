@@ -255,7 +255,10 @@ Config.Equip = if PISTOLS == 2
 -- anime free camera (no aim, the character faced where it moved).
 Config.Aim = {
 	shoulder = Vector3.new(2.2, 0.4, 0), -- camera offset while armed: right, up (studs)
-	drawnDistance = 9, -- furthest the camera sits from the character while armed
+	-- Furthest the camera sits from the character while armed. 11 of the 12
+	-- max zoom, so drawing pulls in only a little (user, 2026-11-30: was 9,
+	-- "make the zoom less").
+	drawnDistance = 11,
 	aimDistance = 7, -- and while aiming
 	zoom = 10, -- degrees of field of view taken off while aiming
 	blendSeconds = 0.12, -- how fast the camera moves in and out
