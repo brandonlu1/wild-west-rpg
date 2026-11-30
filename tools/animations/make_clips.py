@@ -395,6 +395,61 @@ def roll():
 
 ACTION2, ACTION3 = 3, 4
 
+
+def bump(p, centre, width):
+    """A smooth hill from 0 up to 1 and back, centred on phase `centre` and
+    `width` wide on each side. Phase wraps around at 1."""
+    d = abs((p - centre + 0.5) % 1.0 - 0.5)
+    return 0.0 if d >= width else 0.5 * (1 + math.cos(math.pi * d / width))
+
+
+# Added to the cowboy walk's hip height so the planted boot meets the ground
+# (measured in Studio).
+WALK_COWBOY_LIFT = 0.1
+
+
+def walk_cowboy(count=16, length=0.8):
+    """Cowboy swagger: bow-legged, heel first, the hips swaying out over each
+    planted boot while the shoulders roll the other way, elbows out with the
+    hands hovering by the holsters, chin a little down.
+
+    Unlike the keyed cycles above, every joint follows a smooth curve over
+    the stride, sampled at `count` keys with Linear easing between them, so
+    the motion never stops and starts at a keyframe. Phase 0 is the right
+    heel striking; the left side is the same half a stride later."""
+
+    def side(p):  # the right side at phase p
+        c = math.cos(2 * math.pi * p)
+        thigh = 4 + 34 * c  # forward at the heel strike, back at the toe-off
+        knee = -8 - 9 * bump(p, 0.1, 0.12) - 58 * bump(p, 0.72, 0.2)  # soft on landing, folds for the swing
+        foot = 16 * bump(p, 0.0, 0.1) - 24 * bump(p, 0.52, 0.12) + 8 * bump(p, 0.8, 0.14)  # heel, toe-off, clear
+        return {
+            "RightUpperLeg": P(rx=thigh, ry=-8, rz=7),  # knees and toes turned out
+            "RightLowerLeg": P(rx=knee),
+            "RightFoot": P(rx=foot, rz=-7),
+            "RightUpperArm": P(rx=-4 - 8 * c, rz=15),  # elbow out, swinging a little against the leg
+            "RightLowerArm": P(rx=38 - 5 * c),
+            "RightHand": P(rz=-8),
+        }
+
+    def body(p):
+        s, c = math.sin(2 * math.pi * p), math.cos(2 * math.pi * p)
+        return {
+            # hips: lead with the stepping leg, shift over the planted boot, the free side drops
+            "LowerTorso": P(rx=3, ry=7 * c, rz=4 * s, x=0.14 * s,
+                            y=WALK_COWBOY_LIFT - 0.06 - 0.06 * math.cos(4 * math.pi * p)),
+            # shoulders: roll against the hips and dip toward the planted side
+            "UpperTorso": P(rx=2, ry=-14 * c, rz=-6 * s),
+            "Head": P(rx=-4, ry=6 * c, rz=2 * s),
+        }
+
+    keys = []
+    for i in range(count + 1):
+        p = i / count
+        pose = merge(side(p), mirror(side(p + 0.5)), body(p))
+        keys.append((length * p, pose, LINEAR, IN))
+    return keys
+
 # Added to the anime run's hip height so the planted foot meets the ground
 # (measured in Studio; the forward lean lifts the feet otherwise).
 RUN_ANIME_LIFT = 0.2
@@ -461,6 +516,7 @@ def fire():
 
 # name, keys, loop, priority, joints (None = whole body)
 CLIPS = [
+    ("WalkCowboy", walk_cowboy(), True, MOVEMENT, None),
     ("RunAnime", run_anime(), True, MOVEMENT, None),
     ("Aim", aim(), True, ACTION2, AIM_JOINTS),
     ("Fire", fire(), False, ACTION3, FIRE_JOINTS),

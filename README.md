@@ -64,6 +64,11 @@ Every number and clip id is in `Shared/Movement/Config.luau`. The client's
 `MovementController` only draws (dust, FOV punch, touch button). An empty
 `Animate` in StarterCharacterScripts replaces Roblox's default animator.
 
+Walk and run: characters walk (8 studs a second, the cowboy swagger clip) and
+run only while Sprint is held (18 studs a second, the arms-back run): Left
+Ctrl, clicking the left stick on a gamepad, or the on-screen RUN button. The
+server sets the speed. The walk and run clips cross-fade by ground speed.
+
 Dash: Q, gamepad Y, or the on-screen button on phones; every 3 seconds.
 
 Roll: E, gamepad B, or the on-screen button; a forward tumble of about 12

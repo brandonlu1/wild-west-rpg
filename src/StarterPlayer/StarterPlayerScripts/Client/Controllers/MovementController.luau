@@ -202,6 +202,7 @@ local function makeTouchButtons()
 	addButton("Roll", "ROLL", Vector2.new(-225, -60))
 	addButton("Fire", "FIRE", Vector2.new(-150, -185))
 	addButton("Aim", "AIM", Vector2.new(-225, -135))
+	addButton("Sprint", "RUN", Vector2.new(-300, -85))
 end
 
 function MovementController.init(_registry) end

@@ -9,7 +9,8 @@
 	  Server  steps every player's character (that's what other players see)
 	  Client  steps only the local player's character (prediction)
 
-	Each step runs Roll.step and Dash.step (each may ask for a push; the roll
+	Each step runs Sprint.step (walk speed, or run speed while the sprint
+	input is held), then Roll.step and Dash.step (each may ask for a push; the roll
 	wins and blocks the dash, and the dash blocks the roll), sets the one
 	shared push, runs Gun.step (aim and fire, animation only for now), then
 	Animate.step (which clips play). Looks that don't
@@ -36,6 +37,9 @@ local Gun = require(script.Gun)
 local GunProp = require(script.GunProp)
 local Inputs = require(script.Inputs)
 local Roll = require(script.Roll)
+local Sprint = require(script.Sprint)
+
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim" }
 
 export type Rig = {
 	player: Player,
@@ -48,6 +52,7 @@ export type Rig = {
 	rollAction: InputAction?,
 	fireAction: InputAction?,
 	aimAction: InputAction?,
+	sprintAction: InputAction?,
 }
 
 local Movement = {}
@@ -103,12 +108,12 @@ local function addRig(player: Player, character: Model)
 		if character:WaitForChild("RightHand", WAIT) then
 			GunProp.attach(character)
 		end
-		for _, name in { "Dash", "Roll", "Fire", "Aim" } do
+		for _, name in ACTIONS do
 			actions[name] = Inputs.find(player, name)
 		end
 	else
 		push = root:WaitForChild("MovePush", WAIT) :: LinearVelocity?
-		for _, name in { "Dash", "Roll", "Fire", "Aim" } do
+		for _, name in ACTIONS do
 			actions[name] = Inputs.waitFor(player, name, WAIT)
 		end
 	end
@@ -127,6 +132,7 @@ local function addRig(player: Player, character: Model)
 		rollAction = actions.Roll,
 		fireAction = actions.Fire,
 		aimAction = actions.Aim,
+		sprintAction = actions.Sprint,
 	}
 end
 
@@ -179,6 +185,7 @@ function Movement.start()
 		local now = time()
 		for _, rig in rigs do
 			local character = rig.character
+			Sprint.step(rig)
 			local rollVelocity = Roll.step(rig, now, Dash.isActive(character, now))
 			local dashVelocity = Dash.step(rig, now, Roll.isActive(character, now))
 			local velocity = rollVelocity or dashVelocity

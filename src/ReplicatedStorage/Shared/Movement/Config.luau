@@ -3,8 +3,8 @@
 	Movement config: every movement number and clip in one place.
 
 	The Western clips are written in tools/animations/make_clips.py and were
-	uploaded on 2026-11-29 under the experience owner's account. Idle, run,
-	the dashes, the roll and the pistol aim and fire use them; walk, jump, fall,
+	uploaded on 2026-11-29 under the experience owner's account. Idle, walk,
+	run, the dashes, the roll and the pistol aim and fire use them; jump, fall,
 	climb, swim and sit use Roblox's default R15 clips. Swap an id here when a
 	clip is replaced; nothing else changes. A slot set to nil falls back as noted.
 
@@ -17,6 +17,15 @@
 ]]
 
 local Config = {}
+
+-- Ground speeds, studs a second. Characters walk; holding the Sprint input
+-- runs. First-draft numbers: Roblox's default is 16 and the map's travel
+-- times assumed 16 on foot, so the run is a little faster than that and the
+-- walk is half of it.
+Config.Speed = {
+	walk = 8,
+	run = 18,
+}
 
 -- Dash. Numbers are a first draft to tune in playtests.
 Config.Dash = {
@@ -50,9 +59,11 @@ Config.Gun = {
 -- Roll: E is also Roblox's default key for ProximityPrompts, so interact
 -- prompts will need another key (or the roll will) once NPCs have them.
 -- Aim: right mouse button also turns Roblox's default camera while held.
+-- Sprint: held, not a toggle. Left Ctrl; on a gamepad, clicking the left stick.
 Config.Input = {
 	contextName = "PlayContext",
 	actions = {
+		Sprint = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonL3 },
 		Dash = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonY },
 		Roll = { keyboard = Enum.KeyCode.E, gamepad = Enum.KeyCode.ButtonB },
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
@@ -61,12 +72,12 @@ Config.Input = {
 }
 
 -- Speeds the walk and run clips were authored at (studs a second, at normal
--- height). Below walkClipSpeed the walk slows down; between the two, walk
--- fades into run; above runClipSpeed the run speeds up. The walk is Roblox's
--- default clip (6.4); the anime run was measured in Studio at 13.8 (Roblox's
--- default run is 12.8, the first Western run 12.1).
+-- height): how fast the planted foot slides back, measured in Studio. Each
+-- clip plays at ground speed / clip speed, so the feet don't skate. Cowboy
+-- walk 7.1, anime run 13.8 (Roblox's default walk is 6.4 and run 12.8; the
+-- first Western walk was 4.3 and run 12.1).
 Config.Locomotion = {
-	walkClipSpeed = 6.4,
+	walkClipSpeed = 7.1,
 	runClipSpeed = 13.8,
 	idleBelow = 0.75, -- studs a second; slower than this counts as standing
 	climbClipSpeed = 5,
@@ -93,11 +104,11 @@ end
 -- One id per slot. nil means "no clip yet" and uses the fallback in brackets.
 Config.Clips = {
 	idle = clip(135298395360363), -- WildWest Idle
-	-- Walk, jump and fall are on Roblox's defaults (user, 2026-11-29). The
-	-- first Western versions are uploaded and kept: walk 83054715161399,
+	-- Jump and fall are on Roblox's defaults (user, 2026-11-29). The first
+	-- Western versions are uploaded and kept: walk 83054715161399,
 	-- run 113809246654927, jump 103976602033407, fall 79812819259075,
 	-- land 89370147764178 (walkClipSpeed 4.3 / runClipSpeed 12.1 with them).
-	walk = clip(913402848), -- Roblox default
+	walk = clip(133749222003498), -- WildWest Cowboy Walk: bow-legged swagger (Roblox default: 913402848)
 	run = clip(95764565386707), -- WildWest Anime Run: arms trailing behind (Roblox default: 913376220)
 	runBack = nil :: string?, -- [run]
 	runLeft = nil :: string?, -- [run]

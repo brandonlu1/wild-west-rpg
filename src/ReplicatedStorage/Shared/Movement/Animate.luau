@@ -107,16 +107,15 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 		return
 	end
 
-	-- Walk below walkClipSpeed, fade into run up to runClipSpeed, then speed the run up.
-	local walkWeight, runWeight, warp
-	if speed <= L.walkClipSpeed then
-		walkWeight, runWeight, warp = 1, 0, speed / L.walkClipSpeed
-	elseif speed < L.runClipSpeed then
-		local t = (speed - L.walkClipSpeed) / (L.runClipSpeed - L.walkClipSpeed)
-		walkWeight, runWeight, warp = 1 - t, t, 1
-	else
-		walkWeight, runWeight, warp = 0, 1, speed / L.runClipSpeed
-	end
+	-- The walk clip alone up to walking speed; the run clip alone from running
+	-- speed (which only sprinting reaches); a cross-fade while speeding up or
+	-- slowing down between the two. Each clip plays faster or slower so its
+	-- stride matches the ground speed.
+	local S = Config.Speed
+	local runWeight = math.clamp((speed - S.walk) / (S.run - S.walk), 0, 1)
+	local walkWeight = 1 - runWeight
+	local walkWarp = math.min(speed / L.walkClipSpeed, 2)
+	local runWarp = math.min(speed / L.runClipSpeed, 2) -- capped: a dash moves far faster than legs can
 
 	local forward, back, left, right = 1, 0, 0, 0
 	if rig.character:GetAttribute("Strafe") == true then
@@ -129,12 +128,11 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 		forward, back, left, right = forward / total, back / total, left / total, right / total
 	end
 
-	local sideWarp = speed / L.runClipSpeed
-	want(wanted, "walk", walkWeight * forward, warp, P.locomotion, fade, true)
-	want(wanted, "run", runWeight * forward, warp, P.locomotion, fade, true)
-	want(wanted, "runBack", back, sideWarp, P.locomotion, fade, true)
-	want(wanted, "runLeft", left, sideWarp, P.locomotion, fade, true)
-	want(wanted, "runRight", right, sideWarp, P.locomotion, fade, true)
+	want(wanted, "walk", walkWeight * forward, walkWarp, P.locomotion, fade, true)
+	want(wanted, "run", runWeight * forward, runWarp, P.locomotion, fade, true)
+	want(wanted, "runBack", back, runWarp, P.locomotion, fade, true)
+	want(wanted, "runLeft", left, runWarp, P.locomotion, fade, true)
+	want(wanted, "runRight", right, runWarp, P.locomotion, fade, true)
 end
 
 local function dashSlot(rig: any): string
