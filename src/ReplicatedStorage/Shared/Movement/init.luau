@@ -1,0 +1,160 @@
+--[[
+	Movement: the player's own movement under Roblox's Server Authority.
+
+	The same code runs on the server and on each client, inside
+	RunService:BindToSimulation(). The server's result is the truth. The client
+	runs a few frames ahead for its own character, so a dash feels instant, and
+	Roblox rolls it back and replays it if the server disagrees.
+
+	  Server  steps every player's character (that's what other players see)
+	  Client  steps only the local player's character (prediction)
+
+	Each step runs Dash.step (the push), then Animate.step (which clips play).
+	Looks that don't change the game (dust, FOV punch, the touch button) are in
+	the client's MovementController, outside the simulation.
+
+	Rules inside the simulation (Roblox server authority docs):
+	  - only members marked "Simulation Access"; no yields, no Destroy
+	  - time() for timing (synced and rewound), never tick() or os.clock()
+	  - state that must survive a rollback lives in attributes on the character
+	  - never keep an AnimationTrack between frames; look it up by animation id
+
+	Needs Workspace.AuthorityMode = Server. Started by Server/Main and
+	Client/Main with Movement.start().
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Animate = require(script.Animate)
+local Config = require(script.Config)
+local Dash = require(script.Dash)
+local Inputs = require(script.Inputs)
+
+export type Rig = {
+	player: Player,
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	animator: Animator,
+	push: LinearVelocity,
+	dashAction: InputAction?,
+}
+
+local Movement = {}
+Movement.Config = Config
+Movement.Inputs = Inputs
+Movement.Dash = Dash
+
+local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
+
+local isServer = RunService:IsServer()
+local rigs: { [Player]: Rig } = {}
+local started = false
+
+-- Server: the push the dash uses, one per character.
+local function makePush(root: BasePart): LinearVelocity
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "DashAttachment"
+	attachment.Parent = root
+
+	local push = Instance.new("LinearVelocity")
+	push.Name = "DashPush"
+	push.Attachment0 = attachment
+	push.RelativeTo = Enum.ActuatorRelativeTo.World
+	push.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	push.ForceLimitsEnabled = true -- MaxAxesForce only counts with this on
+	push.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	push.MaxAxesForce = Vector3.new(Config.Dash.maxForce, 0, Config.Dash.maxForce)
+	push.Enabled = false
+	push.Parent = root
+	return push
+end
+
+local function addRig(player: Player, character: Model)
+	local humanoid = character:WaitForChild("Humanoid", WAIT) :: Humanoid?
+	local root = character:WaitForChild("HumanoidRootPart", WAIT) :: BasePart?
+	if humanoid == nil or root == nil then
+		return
+	end
+	local animator = humanoid:WaitForChild("Animator", WAIT) :: Animator?
+	if animator == nil then
+		return
+	end
+
+	local push: LinearVelocity?
+	local dashAction: InputAction?
+	if isServer then
+		push = makePush(root)
+		dashAction = Inputs.findDash(player)
+	else
+		push = root:WaitForChild("DashPush", WAIT) :: LinearVelocity?
+		dashAction = Inputs.waitForDash(player, WAIT)
+	end
+	if push == nil or player.Character ~= character then
+		return
+	end
+
+	rigs[player] = {
+		player = player,
+		character = character,
+		humanoid = humanoid,
+		root = root,
+		animator = animator,
+		push = push,
+		dashAction = dashAction,
+	}
+end
+
+local function removeRig(player: Player, character: Model?)
+	local rig = rigs[player]
+	if rig and (character == nil or rig.character == character) then
+		rigs[player] = nil
+	end
+end
+
+local function watchPlayer(player: Player)
+	if isServer then
+		Inputs.build(player)
+	end
+	player.CharacterAdded:Connect(function(character)
+		addRig(player, character)
+	end)
+	player.CharacterRemoving:Connect(function(character)
+		removeRig(player, character)
+	end)
+	if player.Character then
+		task.spawn(addRig, player, player.Character)
+	end
+end
+
+function Movement.start()
+	if started then
+		return
+	end
+	started = true
+
+	if isServer then
+		Players.PlayerAdded:Connect(watchPlayer)
+		Players.PlayerRemoving:Connect(function(player)
+			removeRig(player, nil)
+		end)
+		for _, player in Players:GetPlayers() do
+			watchPlayer(player)
+		end
+	else
+		watchPlayer(Players.LocalPlayer)
+	end
+
+	-- Rigs leave the table on CharacterRemoving, outside the simulation
+	-- (Instance.Parent has no simulation access, so it isn't checked here).
+	RunService:BindToSimulation(function()
+		local now = time()
+		for _, rig in rigs do
+			Dash.step(rig, now)
+			Animate.step(rig, now)
+		end
+	end)
+end
+
+return Movement

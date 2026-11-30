@@ -1,0 +1,240 @@
+--!strict
+--[[
+	Animate: picks which clips play on a character each simulation frame.
+
+	Every frame it works out a wanted weight for each clip from what the
+	character is doing (state, speed, dash), then makes the Animator match:
+	starts what's missing, fades what's no longer wanted, nudges weights and
+	speeds. It never keeps an AnimationTrack between frames (a rollback can
+	replace them); it looks each one up by animation id.
+
+	Layers (Config.Priority): idle on Idle, locomotion on Movement, dash and
+	land on Action. Action2 to Action4 are left for guns.
+
+	Directional running (runBack, runLeft, runRight) only kicks in when the
+	character's "Strafe" attribute is true, which the aim system will set
+	while the character faces the camera instead of where it moves.
+]]
+
+local Config = require(script.Parent.Config)
+
+local Animate = {}
+
+type Want = {
+	weight: number,
+	speed: number,
+	priority: Enum.AnimationPriority,
+	fade: number,
+	looped: boolean,
+	startedAt: number?, -- one-shot clips only: when their window began
+}
+
+local STOP_FADE = 0.15
+local ONE_SHOT_START_WINDOW = 0.1 -- a one-shot only starts in the first 0.1 s of its window
+
+local FALLBACK: { [string]: string } = {
+	runBack = "run",
+	runLeft = "run",
+	runRight = "run",
+	dashBack = "dashForward",
+	dashLeft = "dashForward",
+	dashRight = "dashForward",
+}
+
+-- One unparented Animation per clip id, made once when this module loads.
+local animations: { [string]: Animation } = {}
+local ourIds: { string } = {}
+for _, id in Config.Clips :: { [string]: string } do
+	if animations[id] == nil then
+		local animation = Instance.new("Animation")
+		animation.AnimationId = id
+		animations[id] = animation
+		table.insert(ourIds, id)
+	end
+end
+
+local function idFor(slot: string): string?
+	local clips = Config.Clips :: { [string]: string? }
+	local id = clips[slot]
+	if id == nil and FALLBACK[slot] then
+		id = clips[FALLBACK[slot]]
+	end
+	return id
+end
+
+local function want(
+	wanted: { [string]: Want },
+	slot: string,
+	weight: number,
+	speed: number,
+	priority: Enum.AnimationPriority,
+	fade: number,
+	looped: boolean,
+	startedAt: number?
+)
+	if weight <= 1e-3 then
+		return
+	end
+	local id = idFor(slot)
+	if id == nil then
+		return
+	end
+	local existing = wanted[id]
+	if existing then
+		existing.weight += weight -- two slots falling back to one clip share it
+		return
+	end
+	wanted[id] = {
+		weight = weight,
+		speed = speed,
+		priority = priority,
+		fade = fade,
+		looped = looped,
+		startedAt = startedAt,
+	}
+end
+
+local function groundLocomotion(wanted: { [string]: Want }, rig: any)
+	local L = Config.Locomotion
+	local P = Config.Priority
+	local fade = Config.Fade.locomotion
+	local velocity: Vector3 = rig.root.AssemblyLinearVelocity
+	local planar = Vector3.new(velocity.X, 0, velocity.Z)
+	local speed = planar.Magnitude
+
+	if speed < L.idleBelow then
+		want(wanted, "idle", 1, 1, P.idle, fade, true)
+		return
+	end
+
+	-- Walk below walkClipSpeed, fade into run up to runClipSpeed, then speed the run up.
+	local walkWeight, runWeight, warp
+	if speed <= L.walkClipSpeed then
+		walkWeight, runWeight, warp = 1, 0, speed / L.walkClipSpeed
+	elseif speed < L.runClipSpeed then
+		local t = (speed - L.walkClipSpeed) / (L.runClipSpeed - L.walkClipSpeed)
+		walkWeight, runWeight, warp = 1 - t, t, 1
+	else
+		walkWeight, runWeight, warp = 0, 1, speed / L.runClipSpeed
+	end
+
+	local forward, back, left, right = 1, 0, 0, 0
+	if rig.character:GetAttribute("Strafe") == true then
+		local localDir = rig.root.CFrame:VectorToObjectSpace(planar.Unit)
+		forward = math.max(0, -localDir.Z)
+		back = math.max(0, localDir.Z)
+		right = math.max(0, localDir.X)
+		left = math.max(0, -localDir.X)
+		local total = forward + back + left + right
+		forward, back, left, right = forward / total, back / total, left / total, right / total
+	end
+
+	local sideWarp = speed / L.runClipSpeed
+	want(wanted, "walk", walkWeight * forward, warp, P.locomotion, fade, true)
+	want(wanted, "run", runWeight * forward, warp, P.locomotion, fade, true)
+	want(wanted, "runBack", back, sideWarp, P.locomotion, fade, true)
+	want(wanted, "runLeft", left, sideWarp, P.locomotion, fade, true)
+	want(wanted, "runRight", right, sideWarp, P.locomotion, fade, true)
+end
+
+local function dashSlot(rig: any): string
+	local direction = rig.character:GetAttribute("DashDir") :: Vector3?
+	if direction == nil then
+		return "dashForward"
+	end
+	local localDir = rig.root.CFrame:VectorToObjectSpace(direction)
+	if math.abs(localDir.X) > math.abs(localDir.Z) then
+		return if localDir.X > 0 then "dashRight" else "dashLeft"
+	end
+	return if localDir.Z > 0 then "dashBack" else "dashForward"
+end
+
+local function apply(animator: Animator, wanted: { [string]: Want }, now: number)
+	-- Fade out our clips that are no longer wanted. Other tracks (emotes, guns) are left alone.
+	for _, id in ourIds do
+		if wanted[id] == nil then
+			local track = animator:GetTrackByAnimationId(id)
+			if track and track.IsPlaying then
+				track:Stop(STOP_FADE)
+			end
+		end
+	end
+
+	for id, w in wanted do
+		local track = animator:GetTrackByAnimationId(id)
+		if track == nil or not track.IsPlaying then
+			if w.startedAt and now - w.startedAt > ONE_SHOT_START_WINDOW then
+				continue -- a one-shot that already ran (or was missed) doesn't restart
+			end
+			if track == nil then
+				track = animator:LoadAnimation(animations[id])
+			end
+			local t = track :: AnimationTrack
+			t.Priority = w.priority
+			t.Looped = w.looped
+			t:Play(w.fade, w.weight, w.speed)
+		else
+			if math.abs(track.WeightTarget - w.weight) > 0.01 then
+				track:AdjustWeight(w.weight, w.fade)
+			end
+			if math.abs(track.Speed - w.speed) > 0.01 then
+				track:AdjustSpeed(w.speed)
+			end
+		end
+	end
+end
+
+function Animate.step(rig: any, now: number)
+	local character: Model = rig.character
+	local humanoid: Humanoid = rig.humanoid
+	local L = Config.Locomotion
+	local P = Config.Priority
+	local F = Config.Fade
+	local wanted: { [string]: Want } = {}
+
+	local state = humanoid:GetState()
+	if state == Enum.HumanoidStateType.Dead then
+		apply(rig.animator, wanted, now) -- stops all of ours
+		return
+	elseif state == Enum.HumanoidStateType.Seated then
+		want(wanted, "sit", 1, 1, P.locomotion, F.locomotion, true)
+	elseif state == Enum.HumanoidStateType.Swimming then
+		local speed = rig.root.AssemblyLinearVelocity.Magnitude
+		if speed > 1 then
+			want(wanted, "swim", 1, speed / L.swimClipSpeed, P.locomotion, F.swim, true)
+		else
+			want(wanted, "swimIdle", 1, 1, P.locomotion, F.swim, true)
+		end
+	elseif state == Enum.HumanoidStateType.Climbing then
+		local climbSpeed = rig.root.AssemblyLinearVelocity.Y
+		want(wanted, "climb", 1, climbSpeed / L.climbClipSpeed, P.locomotion, F.air, true)
+	elseif state == Enum.HumanoidStateType.Jumping or state == Enum.HumanoidStateType.Freefall then
+		if state == Enum.HumanoidStateType.Jumping then
+			character:SetAttribute("JumpAt", now)
+		end
+		local jumpAt = character:GetAttribute("JumpAt") :: number?
+		if jumpAt and now - jumpAt < L.jumpHold then
+			want(wanted, "jump", 1, 1, P.locomotion, F.air, true)
+		else
+			want(wanted, "fall", 1, 1, P.locomotion, F.fall, true)
+		end
+	else
+		if state == Enum.HumanoidStateType.Landed then
+			character:SetAttribute("LandAt", now)
+		end
+		groundLocomotion(wanted, rig)
+		local landAt = character:GetAttribute("LandAt") :: number?
+		if landAt and now - landAt < L.landSeconds then
+			want(wanted, "land", 1, 1, P.action, F.dash, false, landAt)
+		end
+	end
+
+	local dashStart = character:GetAttribute("DashStart") :: number?
+	if dashStart and now - dashStart < Config.Dash.animSeconds then
+		want(wanted, dashSlot(rig), 1, 1, P.action, F.dash, false, dashStart)
+	end
+
+	apply(rig.animator, wanted, now)
+end
+
+return Animate
