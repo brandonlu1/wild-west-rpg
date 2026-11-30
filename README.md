@@ -97,6 +97,14 @@ direction still held keeps the walk or run speed instead of stopping, and
 its clip lets go at 0.45 seconds and fades into the stride already cycling
 underneath, so it never stands up in between.
 
+Pistol out: while the character is armed, `Animate` plays `PistolIdle`
+instead of the idle (gun side a little ahead, pistol held low in front, left
+hand resting on the holstered pistol) and `GunslingerRun` instead of the
+sprint (the same planted legs at 18 studs a second with more twist and
+bounce, the pistol held up in front on a right-angle arm, the left arm
+pumping). They are the `idleArmed` and `runArmed` slots in `Config.Set`, and
+are left out with two pistols. The walk is the same either way.
+
 The guns can't come up while running: no aiming and no firing. Now and then
 while walking with the guns down, the right pistol spins (every 5 to 11
 seconds, timed from the simulation clock so the server and client agree).
@@ -119,7 +127,9 @@ it is a slide the way the character is travelling: a walk never is that
 fast, a run is, and so is the half second after letting go of sprint while
 momentum still carries the speed. From a full run it covers about 13.5
 studs, starting at 24 studs a second and slowing to 10; from less speed it
-starts and ends proportionally slower. Every 1.5 seconds, ground only. The
+starts and ends proportionally slower. The pose is a feet-first slide: lead
+leg straight along the ground with the toes up, the other knee up, leaning
+back 34 degrees. Every 1.5 seconds, ground only. The
 guns work during a slide, which they don't while sprinting or rolling.
 Pressed any other time it toggles a crouch (3 studs a second, eased down to,
 with its own idle and planted-feet walk). Holding the input to the end of a

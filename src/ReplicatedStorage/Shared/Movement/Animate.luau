@@ -42,6 +42,8 @@ local FALLBACK: { [string]: string } = {
 	dashBack = "dashForward",
 	dashLeft = "dashForward",
 	dashRight = "dashForward",
+	idleArmed = "idle",
+	runArmed = "run",
 }
 
 -- One unparented Animation per clip id, made once when this module loads.
@@ -119,9 +121,14 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 		fade = Config.Fade.crouch
 	end
 
+	-- With the pistol out the character stands and runs differently: its own
+	-- idle (pistol low in front) and run (pistol up in front).
+	local armed = character:GetAttribute("Armed") == true
+
 	-- The standing pose is always there on the bottom layer. The stride fades
 	-- in over it as the character gets going and back out as it stops.
-	want(wanted, if crouched then "crouchIdle" else "idle", 1, 1, P.idle, fade, true)
+	local idleSlot = if crouched then "crouchIdle" elseif armed then "idleArmed" else "idle"
+	want(wanted, idleSlot, 1, 1, P.idle, fade, true)
 	if speed < L.idleBelow then
 		return
 	end
@@ -168,7 +175,7 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 	end
 
 	want(wanted, "walk", walkWeight * stride, walkWarp * direction, P.locomotion, fade, true)
-	want(wanted, "run", runWeight * stride, runWarp * direction, P.locomotion, fade, true)
+	want(wanted, if armed then "runArmed" else "run", runWeight * stride, runWarp * direction, P.locomotion, fade, true)
 end
 
 local function dashSlot(rig: any): string

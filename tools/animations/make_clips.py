@@ -1197,20 +1197,36 @@ def crouch_walk():
     )
 
 
+SLIDE_HIPS = -1.62  # LowerTorso y: the hip joints sit about 0.57 studs above the ground
+
+
 def slide():
-    """The slide: hips almost on the ground, leaning back, the left leg out
-    in front on its heel, the right leg folded with the foot flat, the right
-    hand forward and the left arm thrown back. A held pose with a small
-    shudder; Animate fades it in and out."""
-    guesses = {"right": (95.0, 5.0, -135.0), "left": (70.0, 0.0, -20.0)}
+    """The slide, feet first with a straight leg (user, 2026-11-30: "a leg
+    straight slide"): sitting almost on the ground and leaning well back, the
+    left leg straight out in front along the ground with the toes up, the
+    right knee up with that foot flat, the right hand forward and the left arm
+    thrown back. A held pose with a small shudder; Animate fades it in and out.
+
+    The straight leg is the point: its ankle is pinned 1.875 studs ahead of
+    the root at hip height, which leaves the knee under 10 degrees off
+    straight (1.89 is out of reach; at 1.8 the knee already bends 32). The
+    bent leg is solved with its own turnout so the knee points up over its
+    foot instead of falling out to the side. The first version pinned it 1.45 ahead with the
+    hips 0.4 higher, which bent that knee about 75 degrees."""
+    straight = {"right": (95.0, 5.0, -120.0), "left": (95.0, 0.0, -12.0)}
+    bent = {"right": (95.0, 5.0, -120.0), "left": (95.0, 0.0, -12.0)}
+    knee_up = (0.62, -0.95, 0.0)  # the right foot, flat on the ground
+    lead = (0.44, -1.875, 80.0)  # the left ankle, on its heel with the toes up
 
     def pose(shudder):
-        pelvis = (22.0, 10.0, 0.0, 0.0, -1.25 + 0.02 * shudder, 0.0)  # leaning back, turned a little
+        pelvis = (46.0, 8.0, 0.0, 0.0, SLIDE_HIPS + 0.02 * shudder, 0.0)  # leaning well back, turned a little
+        left = {k: v for k, v in pinned_legs(pelvis, knee_up, lead, -4.0, straight).items() if k.startswith("Left")}
+        right = {k: v for k, v in pinned_legs(pelvis, knee_up, knee_up, 5.0, bent).items() if k.startswith("Right")}
         return merge(
-            {"LowerTorso": pelvis, "UpperTorso": P(rx=8, ry=-10), "Head": P(rx=-26)},
-            pinned_legs(pelvis, (0.6, -0.15, 0.0), (0.45, -1.45, 35.0), -6.0, guesses),
-            {"RightUpperArm": P(rx=35, rz=10), "RightLowerArm": P(rx=25), "RightHand": P(rx=-4)},
-            {"LeftUpperArm": P(rx=-55, rz=-28), "LeftLowerArm": P(rx=20), "LeftHand": P(rx=-4)},
+            {"LowerTorso": pelvis, "UpperTorso": P(rx=-12, ry=-8), "Head": P(rx=-24)},
+            left, right,
+            {"RightUpperArm": P(rx=52, rz=10), "RightLowerArm": P(rx=22), "RightHand": P(rx=-4)},
+            {"LeftUpperArm": P(rx=-48, rz=-30), "LeftLowerArm": P(rx=24), "LeftHand": P(rx=-4)},
         )
     return [
         (0.0, pose(0.0), LINEAR, IN),
@@ -1445,11 +1461,12 @@ HOLSTER_PISTOL_SECONDS = 0.4
 HOLSTER_PISTOL_SWAP_AT = 0.24  # the pistol is seated: back in the holster
 
 
-def wrist_of(chest, arm):
+def wrist_of(chest, arm, pelvis=NEUTRAL):
     """Where the right wrist is (root space) for UpperTorso angles `chest` and
-    a gun_arm shape `arm` = (raise, out, bend)."""
+    a gun_arm shape `arm` = (raise, out, bend). With a LowerTorso pose
+    `pelvis`, `chest` is the UpperTorso's rotation in root space (whole_chest)."""
     raise_, out, bend = arm
-    waist = [RIG_ROOT_JOINT[i] + RIG_WAIST[i] for i in range(3)]
+    waist = _pelvis_point(pelvis, RIG_WAIST)
     shoulder = [waist[i] + v for i, v in enumerate(_apply(matrix(*chest), RIG_SHOULDER))]
     Rupper = matrix(raise_, 0.0, out)
     elbow = [shoulder[i] + v for i, v in enumerate(_apply(Rupper, RIG_UPPER_ARM))]
@@ -1463,14 +1480,14 @@ def _det(A):
             + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]))
 
 
-def arm_reaching(chest, target, guess):
+def arm_reaching(chest, target, guess, pelvis=NEUTRAL):
     """The gun_arm shape (raise, out, bend) that puts the right wrist exactly
     on `target`, found by Newton's method from `guess`. The hand turns with
     gun_arm's muzzle, not with the arm, so a pistol held in it moves exactly as
-    the wrist does."""
+    the wrist does. `pelvis` as in wrist_of."""
     q = list(guess)
     for _ in range(80):
-        at = wrist_of(chest, q)
+        at = wrist_of(chest, q, pelvis)
         miss = [target[i] - at[i] for i in range(3)]
         if max(abs(c) for c in miss) < 1e-7:
             return tuple(q)
@@ -1478,7 +1495,7 @@ def arm_reaching(chest, target, guess):
         for k in range(3):
             nudged = list(q)
             nudged[k] += 1e-4
-            moved = wrist_of(chest, nudged)
+            moved = wrist_of(chest, nudged, pelvis)
             columns.append([(moved[i] - at[i]) / 1e-4 for i in range(3)])
         A = [[columns[k][i] for k in range(3)] for i in range(3)]
         d = _det(A)
@@ -1615,6 +1632,117 @@ def one_gun_shot():
     ]
 
 
+# --- the pistol out: its own idle and run (2026-11-30) ---------------------------
+# User: "a gunslinger run animation where its kinda like the normal run
+# animation, a little more animated", holding the gun "out in front of them,
+# like in a right angle pointing it up", and "a different idle animation for
+# when the player has their pistol out". Animate plays these instead of the
+# idle and the sprint while the character's Armed attribute is true.
+
+UP_AHEAD = (0.0, math.cos(math.radians(20.0)), -math.sin(math.radians(20.0)))  # the sky, tipped a little forward
+LOW_READY = (0.0, -math.sin(math.radians(40.0)), -math.cos(math.radians(40.0)))  # forward and down at the ground ahead
+PISTOL_RUN_SPEED = RUN_ANIME_SPEED  # same legs and ground speed as the sprint
+
+
+def whole_chest(pelvis, chest):
+    """The UpperTorso's angles in root space: the hips' turn and lean with the
+    chest's on top. gun_arm and wrist_of take this, so an arm shape means the
+    same thing however the hips are posed."""
+    return _euler(_mul(matrix(*pelvis[:3]), matrix(*chest)))
+
+
+def run_pistol():
+    """The gunslinger run, pistol out: the sprint's legs with more in the body
+    (the shoulders twist further and the hips bounce more), a little more
+    upright, the gun arm bent at a right angle in front with the pistol
+    pointing up, riding each footfall, and the left arm pumping hard."""
+    down = 0.25
+    mid = down / 2
+    count = 24
+
+    def pelvis(p):
+        drive = 2 * math.pi * (p - mid)
+        return (
+            -9.0,
+            10 * math.cos(2 * math.pi * p),  # the stepping side leads
+            3.5 * math.sin(drive),
+            0.05 * math.sin(drive),
+            -0.2 - 0.1 * math.cos(2 * drive),  # a dip onto each foot, rising in the air
+            0.0,
+        )
+
+    def chest(p):
+        return (-16.0, -16 * math.cos(2 * math.pi * p), -4 * math.sin(2 * math.pi * (p - mid)))
+
+    def sole_pitch(p):  # + is toes up
+        if p < down:
+            return -4 - 41 * smooth(0.1, down, p)
+        return -45 + 41 * smooth(down, 0.9, p)
+
+    def pump(p):  # a right arm driving forward as its own leg goes back; mirrored for the left
+        c = math.cos(2 * math.pi * p)
+        return {
+            "RightUpperArm": P(rx=-18 - 46 * c, rz=8),
+            "RightLowerArm": P(rx=90 - 16 * c),
+            "RightHand": P(rx=-6),
+        }
+
+    keys = planted_gait(
+        count=count, length=0.42, speed=PISTOL_RUN_SPEED, stance_share=down, front_share=0.39,
+        width=RIG_HIP[0] - 0.06, turnout=0.0, toe_yaw=0.0,
+        pelvis=pelvis, chest=chest,
+        head=lambda p: P(rx=23, ry=8 * math.cos(2 * math.pi * p)),
+        sole_pitch=sole_pitch,
+        lift=lambda u: 0.55 * math.sin(math.pi * u ** 0.6) ** 1.5,
+        ease=0.35,
+        arm=lambda p: {},  # the arms differ left and right, so they go on below
+        guess=(45.0, 0.0, -60.0), start=mid,
+    )
+    out = []
+    for n, (time, pose, style, direction) in enumerate(keys):
+        p = (n % count) / count
+        bounce = math.cos(4 * math.pi * (p - mid))  # once for each footfall
+        gun = gun_arm("Right", whole_chest(pelvis(p), chest(p)), (56.0 - 5 * bounce, 7.0, 92.0 + 4 * bounce), UP_AHEAD)
+        out.append((time, merge(pose, gun, mirror(pump(p + 0.5))), style, direction))
+    return out
+
+
+def idle_pistol():
+    """Standing with the pistol out: feet apart with the gun side a little
+    ahead, hips and shoulders turned, the pistol held low in front pointing at
+    the ground ahead, the left hand resting on the other pistol in its
+    holster, eyes forward. A slow breath, a shift of weight, a look around."""
+    guesses = {"right": (12.0, 4.0, -20.0), "left": (6.0, 4.0, -20.0)}
+    seated = wrist_of(PISTOL_GRIP_CHEST, PISTOL_GRIP)
+    holstered = [seated[i] - RIG_ROOT_JOINT[i] for i in range(3)]  # the right holstered grip, from the root joint
+    holstered[1] += 0.06  # the hand rests on top of it
+
+    def pose(breath, look, shift):
+        pelvis = (0.0, 12.0, shift, 0.03 * shift, -0.035 - 0.008 * breath, 0.0)
+        chest = (-3.0 - breath, 6.0, -shift)
+        total = whole_chest(pelvis, chest)
+        gun = gun_arm("Right", total, (6.0 + breath, 8.0, 56.0 - breath), LOW_READY)
+        # The left arm is solved as a right arm in a mirror.
+        mirrored = (pelvis[0], -pelvis[1], -pelvis[2], -pelvis[3], pelvis[4], pelvis[5])
+        rest = arm_reaching(whole_chest(mirrored, (chest[0], -chest[1], -chest[2])),
+                            _pelvis_point(mirrored, holstered), PISTOL_GRIP, mirrored)
+        down_barrel = _apply(matrix(*mirrored[:3]), PISTOL_MUZZLE)
+        off = mirror(gun_arm("Right", whole_chest(mirrored, (chest[0], -chest[1], -chest[2])), rest, down_barrel))
+        return merge(
+            {"LowerTorso": pelvis, "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+             "Head": P(rx=3, ry=-14 + look)},
+            pinned_legs(pelvis, (0.58, -0.22, 0.0), (0.58, 0.18, 0.0), -10.0, guesses),
+            gun, off,
+        )
+    return [
+        (0.0, pose(0.0, 0.0, 0.0), CUBIC, INOUT),
+        (1.1, pose(1.5, 9.0, 1.2), CUBIC, INOUT),
+        (2.2, pose(0.0, 0.0, 0.0), CUBIC, INOUT),
+        (3.3, pose(1.5, -7.0, -1.0), CUBIC, INOUT),
+        (4.4, pose(0.0, 0.0, 0.0), CUBIC, INOUT),
+    ]
+
+
 def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
     pose = pose or grip_pose()
@@ -1644,6 +1772,8 @@ CLIPS = [
     ("HolsterGuns", holster_guns(), False, ACTION2, EQUIP_JOINTS),
     ("DrawPistol", draw_pistol(), False, ACTION2, PISTOL_JOINTS),
     ("HolsterPistol", holster_pistol(), False, ACTION2, PISTOL_JOINTS),
+    ("GunslingerRun", run_pistol(), True, MOVEMENT, None),
+    ("PistolIdle", idle_pistol(), True, IDLE, None),
     ("OneGunAim", one_gun_aim(), True, ACTION2, ONE_GUN_JOINTS),
     ("OneGunShot", one_gun_shot(), False, ACTION3, ONE_GUN_JOINTS),
     ("WalkCowboy", walk_cowboy(), True, MOVEMENT, None),

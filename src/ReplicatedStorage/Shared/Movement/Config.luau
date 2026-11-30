@@ -49,7 +49,11 @@ Config.Library = {
 	oneGunShot = { id = 90074598420029 }, -- snap and hold: punch out, recoil, settle
 	crouchIdle = { id = 136497320350343 }, -- hips low, one foot ahead, the other on its toes
 	crouchWalk = { id = 88906455074854, speed = 3 }, -- short careful steps, planted feet
-	slide = { id = 129912556067775 }, -- hips near the ground, leaning back, one leg out in front
+	slide = { id = 109560623453281 }, -- feet first: lead leg straight along the ground, leaning well back, other knee up
+	-- (The first slide, 129912556067775, sat higher with the lead knee bent about 75 degrees.)
+	-- The pistol out (2026-11-30): its own idle and run, played while Armed.
+	pistolIdle = { id = 140021212535064 }, -- gun side a little ahead, pistol low in front, left hand on the holstered pistol
+	gunslingerRun = { id = 109616438877348, speed = 18 }, -- the sprint's legs, more twist and bounce, pistol up in front on a right-angle arm, left arm pumping
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
 	-- 101989400377185, aim 84005982243498, double shot 88015223021405, spin
 	-- 81530773144764. Second: a sprint that sat too low, 138394352432580; an aim
@@ -75,6 +79,10 @@ Config.Set = {
 	idle = "animeIdle",
 	walk = "animeWalk",
 	run = "animeSprint",
+	-- Played instead of the idle and the run while the pistol is out. Left
+	-- out with two pistols: they are built around one gun hand.
+	idleArmed = if PISTOLS == 1 then "pistolIdle" else nil,
+	runArmed = if PISTOLS == 1 then "gunslingerRun" else nil,
 	jump = "animeJump",
 	fall = "animeFall",
 	land = "animeLand",
@@ -158,7 +166,7 @@ Config.Slide = {
 	boost = 1.35,
 	speed = 24, -- the fastest a slide starts
 	endSpeed = 10,
-	cameraDrop = 1.3,
+	cameraDrop = 1.6,
 	dustCount = 12, -- dust at the feet as it starts
 	fovPunch = 4,
 	fovSeconds = 0.4,
@@ -355,6 +363,8 @@ Config.Clips = {
 	-- Roblox's default walk is 913402848 and run 913376220.
 	walk = fromSet("walk"),
 	run = fromSet("run"),
+	idleArmed = fromSet("idleArmed"), -- [idle]
+	runArmed = fromSet("runArmed"), -- [run] must be built for the same ground speed as the run
 	jump = fromSet("jump") or clip(507765000), -- [Roblox default]
 	fall = fromSet("fall") or clip(507767968), -- [Roblox default]
 	land = fromSet("land"), -- [none] (Roblox's default jumping has no land clip)
