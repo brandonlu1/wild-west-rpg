@@ -10,15 +10,22 @@
 	use.
 
 	Each holstered revolver is welded to the LowerTorso exactly where the hand
-	holds its pistol in Config.Equip.gripPose (the DrawGuns and HolsterGuns
-	clips' GRIP pose), worked out from the character's own joints. So when the
-	hands reach the grips, the hand pistol and the holstered one are in the
-	same place, and showing one instead of the other doesn't jump.
+	holds its pistol in Config.Equip.gripPose (the draw and holster clips'
+	GRIP pose), worked out from the character's own joints. So when the hand
+	reaches the grip, the hand pistol and the holstered one are in the same
+	place, and showing one instead of the other doesn't jump.
+
+	The holster is a back plate with a pouch around the lower barrel, cut low
+	enough that a pistol pulled POUCH_CLEAR studs along its barrel has its
+	muzzle out of the leather. The DrawPistol clip pulls it a little further
+	than that before turning it (PISTOL_PULL in make_clips.py).
 
 	  attach(character)        server, once per character (and again once the
 	                           avatar's own body parts load)
 	  show(character, inHands) client, each frame: pistols in the hands, or in
-	                           the holsters (Equip.gunsInHands decides)
+	                           the holsters (Equip.gunsInHands decides). With
+	                           Config.Equip.pistols at 1 the left pistol stays
+	                           in its holster.
 ]]
 
 local Config = require(script.Parent.Config)
@@ -29,6 +36,12 @@ local WOOD = Color3.fromRGB(104, 66, 42)
 local STEEL = Color3.fromRGB(72, 74, 82)
 local LEATHER = Color3.fromRGB(78, 50, 32)
 local BRASS = Color3.fromRGB(196, 158, 82)
+
+-- Grip space: the barrel's tip is this far along -Z, and the pouch lets it
+-- go after the pistol has come out this far.
+local BARREL_TIP = 1.275
+local POUCH_CLEAR = 0.775
+local POUCH_BOTTOM = 1.37
 
 local function block(name: string, size: Vector3, color: Color3, cframe: CFrame, parent: Instance): Part
 	local part = Instance.new("Part")
@@ -162,15 +175,29 @@ local function attachHolster(character: Model, lowerTorso: BasePart, side: strin
 	weld(lowerTorso, handle, spot)
 	gun.Parent = model
 
-	-- Leather around the frame and barrel (grip space), leaving the grip and
-	-- hammer out for the hand.
-	local sleeve = spot * CFrame.new(0, 0.3, -0.72)
-	weld(lowerTorso, block("Leather", Vector3.new(0.38, 0.52, 1.3), LEATHER, lowerTorso.CFrame * sleeve, model), sleeve)
-
-	-- A strap from the side of the belt to the holster's mouth.
+	-- Leather, in grip space (-Z along the barrel, +Y toward the sights, and
+	-- X out to the character's right for both holsters). A pouch around the
+	-- lower barrel, and a back plate on the body side from the pouch up past
+	-- the frame, so the grip, hammer and frame stay out for the hand.
 	local sign = if side == "Right" then 1 else -1
+	local mouth = BARREL_TIP - POUCH_CLEAR
+	local pouch = spot * CFrame.new(0, 0.31, -(mouth + POUCH_BOTTOM) / 2)
+	weld(
+		lowerTorso,
+		block("Leather", Vector3.new(0.38, 0.48, POUCH_BOTTOM - mouth), LEATHER, lowerTorso.CFrame * pouch, model),
+		pouch
+	)
+	local plateTop = 0.2 -- above the grip's origin, behind the hammer
+	local plate = spot * CFrame.new(-sign * 0.2, 0.3, (plateTop - POUCH_BOTTOM) / 2)
+	weld(
+		lowerTorso,
+		block("Plate", Vector3.new(0.07, 0.6, plateTop + POUCH_BOTTOM), LEATHER, lowerTorso.CFrame * plate, model),
+		plate
+	)
+
+	-- A strap from the side of the belt to the top of the back plate.
 	local from = Vector3.new(sign * lowerTorso.Size.X / 2, 0, 0)
-	local to = (spot * CFrame.new(0, 0.3, -0.15)).Position
+	local to = (spot * CFrame.new(-sign * 0.2, 0.3, 0.05)).Position
 	local strap = CFrame.lookAt((from + to) / 2, to)
 	weld(lowerTorso, block("Strap", Vector3.new(0.3, 0.06, (to - from).Magnitude), LEATHER, lowerTorso.CFrame * strap, model), strap)
 
@@ -222,14 +249,16 @@ local function setShown(model: Instance?, visible: boolean)
 	end
 end
 
--- Client: the pistols in the hands (true) or in the holsters (false).
+-- Client: the pistols in the hands (true) or in the holsters (false). With one
+-- pistol (Config.Equip.pistols) only the right one is ever drawn.
 function GunProp.show(character: Model, inHands: boolean)
+	local leftInHand = inHands and Config.Equip.pistols == 2
 	setShown(character:FindFirstChild("GunProp"), inHands)
-	setShown(character:FindFirstChild("GunPropLeft"), inHands)
-	for _, side in { "Right", "Left" } do
-		local holster = character:FindFirstChild("Holster" .. side)
-		setShown(holster and holster:FindFirstChild("Gun"), not inHands)
-	end
+	setShown(character:FindFirstChild("GunPropLeft"), leftInHand)
+	local right = character:FindFirstChild("HolsterRight")
+	setShown(right and right:FindFirstChild("Gun"), not inHands)
+	local left = character:FindFirstChild("HolsterLeft")
+	setShown(left and left:FindFirstChild("Gun"), not leftInHand)
 end
 
 return GunProp

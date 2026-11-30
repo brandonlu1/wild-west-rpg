@@ -11,12 +11,19 @@
 	Layers (Config.Priority): idle on Idle, locomotion on Movement, dash and
 	land on Action. Action2 to Action4 are left for guns.
 
+	Moves hand over to each other without passing through a standing pose:
+	the idle always plays on the bottom layer and the walk fades in over it
+	by ground speed (which Momentum changes gradually), the walk and run
+	cross-fade by speed, and a roll that is run out of lets go of the body
+	early while the run is already cycling underneath it.
+
 	While the character's "Strafe" attribute is true (Facing sets it while
 	the character faces the camera instead of where it moves), stepping
 	backward plays the walk or run cycle in reverse.
 ]]
 
 local Config = require(script.Parent.Config)
+local Roll = require(script.Parent.Roll)
 
 local Animate = {}
 
@@ -29,7 +36,6 @@ type Want = {
 	startedAt: number?, -- one-shot clips only: when their window began
 }
 
-local STOP_FADE = 0.15
 local ONE_SHOT_START_WINDOW = 0.1 -- a one-shot only starts in the first 0.1 s of its window
 
 local FALLBACK: { [string]: string } = {
@@ -47,6 +53,15 @@ for _, id in Config.Clips :: { [string]: string } do
 		animation.AnimationId = id
 		animations[id] = animation
 		table.insert(ourIds, id)
+	end
+end
+
+-- Seconds each clip takes to fade out once it is no longer wanted.
+local stopFade: { [string]: number } = {}
+for slot, seconds in Config.FadeOut :: { [string]: number } do
+	local id = (Config.Clips :: { [string]: string? })[slot]
+	if id then
+		stopFade[id] = seconds
 	end
 end
 
@@ -104,10 +119,13 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 		fade = Config.Fade.crouch
 	end
 
+	-- The standing pose is always there on the bottom layer. The stride fades
+	-- in over it as the character gets going and back out as it stops.
+	want(wanted, if crouched then "crouchIdle" else "idle", 1, 1, P.idle, fade, true)
 	if speed < L.idleBelow then
-		want(wanted, if crouched then "crouchIdle" else "idle", 1, 1, P.idle, fade, true)
 		return
 	end
+	local stride = math.clamp((speed - L.idleBelow) / (L.strideAt - L.idleBelow), 0, 1)
 
 	-- The walk clip alone up to walking speed; the run clip alone from running
 	-- speed (which only sprinting reaches); a cross-fade while speeding up or
@@ -116,8 +134,8 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 	local S = Config.Speed
 	local runWeight = math.clamp((speed - S.walk) / (S.run - S.walk), 0, 1)
 	local walkWeight = 1 - runWeight
-	local walkWarp = math.min(speed / L.walkClipSpeed, 2)
-	local runWarp = math.min(speed / L.runClipSpeed, 2) -- capped: a dash moves far faster than legs can
+	local walkWarp = math.clamp(speed / L.walkClipSpeed, L.minWarp, 2)
+	local runWarp = math.clamp(speed / L.runClipSpeed, L.minWarp, 2) -- capped: a dash moves far faster than legs can
 
 	-- Strafing (facing the camera while aiming): there are no sideways or
 	-- backward clips yet, so stepping backward plays the same cycle in
@@ -144,13 +162,13 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 	local direction = if backpedal then -1 else 1
 
 	if crouched then
-		local warp = math.min(speed / Config.Crouch.speed, 2)
-		want(wanted, "crouchWalk", 1, warp * direction, P.locomotion, fade, true)
+		local warp = math.clamp(speed / Config.Crouch.speed, L.minWarp, 2)
+		want(wanted, "crouchWalk", stride, warp * direction, P.locomotion, fade, true)
 		return
 	end
 
-	want(wanted, "walk", walkWeight, walkWarp * direction, P.locomotion, fade, true)
-	want(wanted, "run", runWeight, runWarp * direction, P.locomotion, fade, true)
+	want(wanted, "walk", walkWeight * stride, walkWarp * direction, P.locomotion, fade, true)
+	want(wanted, "run", runWeight * stride, runWarp * direction, P.locomotion, fade, true)
 end
 
 local function dashSlot(rig: any): string
@@ -171,7 +189,7 @@ local function apply(animator: Animator, wanted: { [string]: Want }, now: number
 		if wanted[id] == nil then
 			local track = animator:GetTrackByAnimationId(id)
 			if track and track.IsPlaying then
-				track:Stop(STOP_FADE)
+				track:Stop(stopFade[id] or Config.FadeOut.default)
 			end
 		end
 	end
@@ -253,8 +271,13 @@ function Animate.step(rig: any, now: number)
 		want(wanted, dashSlot(rig), 1, 1, P.action, F.dash, false, dashStart)
 	end
 
+	-- The roll owns the body for the whole clip (dive, tuck, up on a knee,
+	-- stand). Rolled on into a walk or run, it lets go as the feet come under
+	-- and fades into the stride that is already cycling underneath, so the
+	-- character never stands still in between.
 	local rollStart = character:GetAttribute("RollStart") :: number?
-	local rolling = rollStart ~= nil and now - rollStart < Config.Roll.animSeconds
+	local rollSeconds = if Roll.carriesOn(rig) then Config.Roll.runOutAt else Config.Roll.animSeconds
+	local rolling = rollStart ~= nil and now - rollStart < rollSeconds
 	if rolling then
 		want(wanted, "roll", 1, 1, P.action, F.dash, false, rollStart)
 	end

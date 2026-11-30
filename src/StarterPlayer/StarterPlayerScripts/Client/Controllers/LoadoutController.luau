@@ -80,7 +80,8 @@ local function makeHotbar()
 	if UserInputService.KeyboardEnabled then
 		label("Key", "1", 13, UDim2.fromOffset(7, 4), Vector2.new(0, 0), slot)
 	end
-	label("Name", "PISTOLS", 13, UDim2.new(0.5, 0, 1, -8), Vector2.new(0.5, 1), slot)
+	local name = if Movement.Config.Equip.pistols == 2 then "PISTOLS" else "PISTOL"
+	label("Name", name, 13, UDim2.new(0.5, 0, 1, -8), Vector2.new(0.5, 1), slot)
 
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 

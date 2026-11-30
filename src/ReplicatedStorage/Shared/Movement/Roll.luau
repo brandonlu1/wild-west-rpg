@@ -4,6 +4,12 @@
 	is moving, or where it faces when standing still), turns to face it, and
 	is carried along while the Roll clip plays: dive, tucked roll, up on a knee.
 
+	The push starts at Config.Roll.speed and falls away. With nothing held it
+	falls to a stop as the character comes up. With the roll's direction still
+	held it falls only to the speed the legs would be making (walk or run), so
+	the character comes out of the roll already moving, and Animate hands the
+	body from the roll clip to the run without standing up first.
+
 	Ground only. No invincibility yet, the same rule as the dash; whether a
 	roll should dodge shots is a combat decision for DamageChain.
 
@@ -47,7 +53,16 @@ function Roll.isActive(character: Model, now: number): boolean
 	return started ~= nil and now - started < Config.Roll.duration
 end
 
-function Roll.step(rig: any, now: number, blocked: boolean): Vector3?
+-- True while the player is still holding (roughly) the way the current or
+-- last roll went: that roll runs out instead of stopping.
+function Roll.carriesOn(rig: any): boolean
+	local direction = rig.character:GetAttribute("RollDir") :: Vector3?
+	local move: Vector3 = rig.humanoid.MoveDirection
+	return direction ~= nil and move.Magnitude > 0.1 and move.Unit:Dot(direction) > Config.Roll.carryDot
+end
+
+-- `wish`: the ground speed the inputs ask for (Momentum.wishSpeed).
+function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vector3?
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
 
@@ -79,9 +94,11 @@ function Roll.step(rig: any, now: number, blocked: boolean): Vector3?
 	if elapsed < Config.Roll.duration then
 		local direction = character:GetAttribute("RollDir") :: Vector3?
 		if direction then
-			-- Fast out of the dive, slowing to a stop as the character comes up.
+			-- Fast out of the dive, slowing as the character comes up: to a stop,
+			-- or to the pace the legs take over at if the direction is still held.
 			local t = elapsed / Config.Roll.duration
-			return direction * (Config.Roll.speed * (1 - t * t))
+			local out = if Roll.carriesOn(rig) then math.min(wish, Config.Roll.speed) else 0
+			return direction * (out + (Config.Roll.speed - out) * (1 - t * t))
 		end
 	end
 

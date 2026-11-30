@@ -67,17 +67,36 @@ and crosshair). An empty
 `Animate` in StarterCharacterScripts replaces Roblox's default animator.
 
 Clip sets: `Config.Library` names every Western clip, and `Config.Set` picks
-which ones the game plays. The game is on the anime set (a pistol in each
-hand): idle, walk, sprint, jump, fall, land, two-gun aim, double shot and gun
-spin. Saved in the library for later: `gunslingerWalk` (a hand on each
-holster), `animeRun` (arms trailing behind), `cowboyWalk`, and the
-single-pistol aim and fire.
+which ones the game plays. The game is on the anime set: idle, walk, sprint,
+jump, fall, land, aim, shot and gun spin. `PISTOLS` at the top of the config
+is 1 for now: the right pistol only, with `DrawPistol`, `HolsterPistol`,
+`OneGunAim` and `OneGunShot`. Setting it to 2 brings back the two-gun draw
+(with its spin), aim and double shot. Saved in the library for later:
+`gunslingerWalk` (a hand on each holster), `animeRun` (arms trailing behind),
+`cowboyWalk`, and the first single-pistol aim and fire.
 
 Walk and run: characters walk (6 studs a second) and run only while Sprint is
 held (18 studs a second): Left Shift (Roblox's shift lock is turned off so it
 doesn't fight the sprint), clicking the left stick on a gamepad, or
 the on-screen RUN button. The server sets the speed, which comes from the
 set's walk and run clips. The walk and run clips cross-fade by ground speed.
+
+Momentum (`Movement/Momentum.luau`, numbers in `Config.Momentum`): speed is
+gained and lost over a moment. Holding a direction climbs to a walk in about
+0.13 seconds and to a run in 0.4. Letting go of sprint eases a run down to a
+walk over half a second. Letting go of everything coasts to a stop on
+Source-style friction: about 0.35 seconds and 2.5 studs from a run, 0.17
+seconds and half a stud from a walk. Pushing back against the way you are
+moving drops the pace to 3 before it builds again. A dash, roll or slide
+hands on the speed it ends at, up to a run. The Humanoid still does the
+walking (its WalkSpeed follows the pace); only the coast uses the shared push.
+
+Fluid clips: the idle always plays on the bottom layer and the walk fades in
+over it by speed, so stopping settles instead of switching. A roll with its
+direction still held keeps the walk or run speed instead of stopping, and
+its clip lets go at 0.45 seconds and fades into the stride already cycling
+underneath, so it never stands up in between.
+
 The guns can't come up while running: no aiming and no firing. Now and then
 while walking with the guns down, the right pistol spins (every 5 to 11
 seconds, timed from the simulation clock so the server and client agree).
@@ -95,10 +114,14 @@ landing at a run goes straight back to running.
 Dash: Q, gamepad Y, or the on-screen button on phones; every 3 seconds.
 
 Crouch and slide: Left Ctrl, gamepad X, or the on-screen DUCK button
-(`Movement/Crouch.luau`). Pressed while running it is a slide: about 13.5
-studs, starting at 24 studs a second and slowing to 10, every 1.5 seconds,
-ground only. The guns work during a slide, which they don't while sprinting
-or rolling. Pressed any other time it toggles a crouch (3 studs a second,
+(`Movement/Crouch.luau`). Pressed while moving at 9 studs a second or more
+it is a slide the way the character is travelling: a walk never is that
+fast, a run is, and so is the half second after letting go of sprint while
+momentum still carries the speed. From a full run it covers about 13.5
+studs, starting at 24 studs a second and slowing to 10; from less speed it
+starts and ends proportionally slower. Every 1.5 seconds, ground only. The
+guns work during a slide, which they don't while sprinting or rolling.
+Pressed any other time it toggles a crouch (3 studs a second, eased down to,
 with its own idle and planted-feet walk). Holding the input to the end of a
 slide leaves the character crouched. Sprinting (with the input released),
 jumping, rolling or dashing stands it back up. The camera comes down with
@@ -106,25 +129,32 @@ both. Looks only for now: the physics body keeps its standing height, so
 crouching doesn't fit under anything, and hits still use the fixed hitboxes.
 
 Roll: E, gamepad B, or the on-screen button; a forward tumble of about 12
-studs, from the ground only, every 1.2 seconds. The character commits to one
-direction. No invincibility yet. E is also Roblox's default interact key
+studs (15.5 when run out of), from the ground only, every 1.2 seconds. The
+character commits to one direction. No invincibility yet. E is also Roblox's default interact key
 (ProximityPrompt), so prompts will need another key once NPCs have them.
 
 Bare hands or pistols, the hotbar way Roblox anime RPGs do it (Blox Fruits,
-Type Soul): everyone spawns bare-handed with both pistols in hip holsters on a
+Type Soul): everyone spawns bare-handed with a pistol in each hip holster on a
 gun belt. Key 1, gamepad d-pad up, or the PISTOLS slot at the bottom of the
-screen draws them (hands to the grips, the pistols snap up and spin once),
-and pressing it again holsters them (one backward spin, then down). The guns
-can't aim or fire until the draw ends, and on phones the FIRE and AIM buttons
-only show while the pistols are out. `Movement/Equip.luau` holds the state
-(simulation); each holstered pistol is placed where the clips' grip pose holds
-it (`Config.Equip.gripPose`, from `make_clips.py --grip`), so the swap from
-holster to hand doesn't jump.
+screen draws, and pressing it again holsters. With one pistol (the current
+setting) the right hand drops onto the grip, pulls the pistol 0.78 studs
+straight out along its barrel, rocks it level beside the ribs and pushes it
+out at the waist, in half a second; holstering is the same backwards. The
+left pistol stays in its holster. The holsters are raked 26 degrees (barrel
+forward of straight down) so the forearm stays in line with the barrel
+through the pull, and cut low so the muzzle is clear of the leather by then.
+(With two pistols: hands to the grips, the pistols snap up and spin once.)
+The guns can't aim or fire until the draw ends, and on phones the FIRE and
+AIM buttons only show while the pistols are out. `Movement/Equip.luau` holds
+the state (simulation); each holstered pistol is placed where the clips' grip
+pose holds it (`Config.Equip.gripPose`, from `make_clips.py --grip1`, or
+`--grip` for two), so the swap from holster to hand doesn't jump.
 
 Pistols (animation only for now, nothing is hit): left mouse button or gamepad
-R2 fires the double shot, the right pistol then the left 0.19 seconds later,
-at most once every 0.7 seconds; right mouse button or gamepad L2 aims both
-pistols while held. A shot from the hip raises the guns by itself. The aim and
+R2 fires, at most once every 0.45 seconds; right mouse button or gamepad L2
+aims while held. (With two pistols it is the double shot, the right pistol
+then the left 0.19 seconds later, at most once every 0.7 seconds.) A shot
+from the hip raises the guns by itself. The aim and
 fire clips move only the arms, shoulders and head, so they play over the
 walk. Not during a roll or while running. A placeholder revolver (`GunProp`)
 sits in each hand. Real shots will go WeaponController -> FireRequest ->

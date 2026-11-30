@@ -9,11 +9,12 @@
 	  Server  steps every player's character (that's what other players see)
 	  Client  steps only the local player's character (prediction)
 
-	Each step runs Sprint.step (walk speed, or run speed while the sprint
-	input is held), Crouch.step (a slide if running, a crouch otherwise), then
-	Roll.step and Dash.step (each may ask for a push; the roll wins and blocks
-	the dash, the dash blocks the roll, and a slide blocks both), sets the one
-	shared push, runs Equip.step (bare hands or pistols, key 1), Gun.step (aim
+	Each step runs Sprint.step (is the sprint input held), Crouch.step (a
+	slide if moving fast, a crouch otherwise), then Roll.step and Dash.step
+	(each may ask for a push; the roll wins and blocks the dash, the dash
+	blocks the roll, and a slide blocks both), then Momentum.step (the ground
+	speed climbs and falls over a moment, and letting go coasts to a stop on
+	the push), sets the one shared push, runs Equip.step (bare hands or pistol, key 1), Gun.step (aim
 	and fire once the pistols are drawn, animation only for now) and
 	Facing.step (while the guns are up, face where the camera looks), then
 	Animate.step (which clips play). Looks that don't change the game (dust,
@@ -42,6 +43,7 @@ local Facing = require(script.Facing)
 local Gun = require(script.Gun)
 local GunProp = require(script.GunProp)
 local Inputs = require(script.Inputs)
+local Momentum = require(script.Momentum)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
@@ -73,6 +75,7 @@ Movement.Gun = Gun
 Movement.Equip = Equip
 Movement.Facing = Facing
 Movement.Crouch = Crouch
+Movement.Momentum = Momentum
 Movement.GunProp = GunProp
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
@@ -199,25 +202,34 @@ function Movement.start()
 
 	-- Rigs leave the table on CharacterRemoving, outside the simulation
 	-- (Instance.Parent has no simulation access, so it isn't checked here).
-	RunService:BindToSimulation(function()
+	RunService:BindToSimulation(function(deltaTime: number)
 		local now = time()
 		for _, rig in rigs do
 			local character = rig.character
 			Sprint.step(rig)
 
-			-- Crouch and slide (Left Ctrl): a slide if running, a crouch otherwise.
+			-- Crouch and slide (Left Ctrl): a slide if moving fast, a crouch otherwise.
 			-- A roll or dash already under way blocks both, and a slide blocks them.
+			local speed, heading = Momentum.travel(rig)
 			local slideVelocity = Crouch.step(
 				rig,
 				now,
 				Sprint.wantsRun(rig),
-				Roll.isActive(character, now) or Dash.isActive(character, now)
+				Roll.isActive(character, now) or Dash.isActive(character, now),
+				speed,
+				heading
 			)
 			local sliding = Crouch.isSliding(character)
 
-			local rollVelocity = Roll.step(rig, now, sliding or Dash.isActive(character, now))
+			local rollVelocity =
+				Roll.step(rig, now, sliding or Dash.isActive(character, now), Momentum.wishSpeed(character))
 			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now))
-			local velocity = rollVelocity or dashVelocity or slideVelocity
+			local carried = rollVelocity or dashVelocity or slideVelocity
+
+			-- Walking pace: climbs and falls over a moment. With nothing held and
+			-- no move under way it returns the coast for the push to hold.
+			local coast = Momentum.step(rig, deltaTime, carried)
+			local velocity = carried or coast
 
 			local push = rig.push
 			if velocity then
@@ -252,7 +264,7 @@ function Movement.start()
 				and not running
 				and not rolling
 				and not Crouch.isCrouched(character)
-				and velocity == nil
+				and carried == nil
 				and not Gun.isRaised(character, now)
 			Gun.flourish(rig, now, strolling)
 

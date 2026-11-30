@@ -18,6 +18,14 @@
 
 local Config = {}
 
+-- How many pistols the Equip input draws. 1 (user, 2026-11-30: "lets focus on
+-- one hand for now"): only the right pistol, pulled out of its holster by the
+-- DrawPistol clip, with the one-pistol aim and shot; the left one stays
+-- holstered. 2 brings back the two-gun set (DrawGuns with its spin, TwoGunAim,
+-- DoubleShot). It picks clips in Config.Set and numbers in Config.Gun and
+-- Config.Equip below.
+local PISTOLS = 1
+
 -- The clip library: every Western clip by name, whether or not the game is
 -- using it right now. `speed` is the ground speed a walk or run was built
 -- for (studs a second). `Config.Set` below picks which ones play.
@@ -34,6 +42,11 @@ Config.Library = {
 	gunSpin = { id = 122978897778566 }, -- a pistol spin now and then on the walk (right arm)
 	drawGuns = { id = 123305007278907 }, -- hands to the hip holsters, pistols up with one forward spin
 	holsterGuns = { id = 80022833788964 }, -- one backward spin, pistols dropped into the holsters
+	-- One pistol, right hand (2026-11-30).
+	drawPistol = { id = 119165378549265 }, -- hand onto the grip, pistol pulled out along its barrel, rocked level, pushed out
+	holsterPistol = { id = 114768856091692 }, -- the draw backwards: tipped over the holster, slid in, hand off
+	oneGunAim = { id = 74311515483784 }, -- the two-gun aim's right arm alone, gun side leading
+	oneGunShot = { id = 90074598420029 }, -- snap and hold: punch out, recoil, settle
 	crouchIdle = { id = 136497320350343 }, -- hips low, one foot ahead, the other on its toes
 	crouchWalk = { id = 88906455074854, speed = 3 }, -- short careful steps, planted feet
 	slide = { id = 129912556067775 }, -- hips near the ground, leaning back, one leg out in front
@@ -54,10 +67,10 @@ Config.Library = {
 }
 
 -- Which library clips the game plays. A slot left out (or nil) falls back
--- to the default noted in Config.Clips. To go back to the single-pistol look:
--- walk "gunslingerWalk" or "cowboyWalk", run "animeRun", aim "pistolAim",
--- fire "pistolFire", no idle/jump/fall/land/spin (and set Config.Gun to one
--- shot: see there).
+-- to the default noted in Config.Clips. PISTOLS (top of this file) picks the
+-- one-pistol or two-pistol aim, shot, draw and holster. The first
+-- single-pistol look was walk "gunslingerWalk" or "cowboyWalk", run
+-- "animeRun", aim "pistolAim", fire "pistolFire", no idle/jump/fall/land/spin.
 Config.Set = {
 	idle = "animeIdle",
 	walk = "animeWalk",
@@ -65,11 +78,11 @@ Config.Set = {
 	jump = "animeJump",
 	fall = "animeFall",
 	land = "animeLand",
-	aim = "twoGunAim",
-	fire = "doubleShot",
+	aim = if PISTOLS == 2 then "twoGunAim" else "oneGunAim",
+	fire = if PISTOLS == 2 then "doubleShot" else "oneGunShot",
 	spin = "gunSpin",
-	draw = "drawGuns",
-	holster = "holsterGuns",
+	draw = if PISTOLS == 2 then "drawGuns" else "drawPistol",
+	holster = if PISTOLS == 2 then "holsterGuns" else "holsterPistol",
 	crouchIdle = "crouchIdle",
 	crouchWalk = "crouchWalk",
 	slide = "slide",
@@ -85,6 +98,23 @@ Config.Speed = {
 	run = Config.Library[Config.Set.run].speed,
 }
 
+-- Momentum: speed is gained and lost over a moment, not the instant a key
+-- goes down or up (user, 2026-11-30: "kinda like CSGO"). Letting go uses the
+-- friction rule of Source-engine shooters: each second the speed falls by
+-- `friction` times itself, and never by less than if it were `stopSpeed`.
+-- With these numbers a run stops in about 0.35 s and 2.5 studs, a walk in
+-- about 0.17 s and half a stud. First-draft numbers to tune in playtests.
+Config.Momentum = {
+	accel = 45, -- studs a second gained each second while a direction is held (a walk in 0.13 s, a run in 0.4 s)
+	ease = 24, -- lost each second while still moving but asking for less (run down to walk in 0.5 s)
+	friction = 6,
+	stopSpeed = 6,
+	stopBelow = 0.5, -- a coast slower than this is over
+	turnPace = 3, -- pushing back against the way you are moving drops the pace to this
+	turnDot = -0.3, -- how far against: 0 is sideways, -1 is straight back
+	maxCarry = Config.Speed.run, -- the most speed a dash, roll or slide hands on when it ends
+}
+
 -- Dash. Numbers are a first draft to tune in playtests.
 Config.Dash = {
 	cooldown = 3, -- seconds from one dash start to the next
@@ -95,28 +125,38 @@ Config.Dash = {
 }
 
 -- Roll: a forward tumble. The push starts at `speed` and falls to zero over
--- `duration` (about 12 studs in all). Ground only; no invincibility yet.
+-- `duration` (about 12 studs in all), or only to the walk or run speed if the
+-- roll's direction is still held (about 15.5 studs from a run). Ground only;
+-- no invincibility yet.
 Config.Roll = {
 	cooldown = 1.2, -- seconds from one roll start to the next
 	duration = 0.6, -- seconds the push lasts
 	speed = 30, -- studs a second at the start of the push
 	animSeconds = 0.7, -- the Roll clip's length; it owns the body this long
+	carryDot = 0.3, -- "still held": the move input is within about 70 degrees of the roll
+	runOutAt = 0.45, -- rolling on into a run: the clip lets go here, as the feet come under, and fades into the run
 }
 
 -- Crouch and slide, both on the Crouch input (Left Ctrl). Pressed while
--- running it is a slide; any other time on the ground it toggles a crouch.
+-- moving fast it is a slide; any other time on the ground it toggles a crouch.
 -- Looks only for now: the physics body keeps its standing height.
 Config.Crouch = {
 	speed = Config.Library[Config.Set.crouchWalk].speed, -- studs a second while crouched (the clip's speed)
 	cameraDrop = 0.9, -- the camera comes down this far (studs)
 }
 
--- The slide starts at `speed` and falls to `endSpeed` over `duration`
--- (about 13.5 studs). Ground only. The guns work during it.
+-- The slide needs speed: the character must be travelling at `minSpeed` or
+-- more (above a walk, so it takes a sprint, or the moment after one while
+-- Momentum is still carrying it). It starts at `boost` times that speed, at
+-- most `speed`, and falls to the same share of it that `endSpeed` is of
+-- `speed` over `duration` (about 13.5 studs from a full run). Ground only.
+-- The guns work during it.
 Config.Slide = {
 	cooldown = 1.5, -- seconds from one slide start to the next
 	duration = 0.8,
-	speed = 24, -- studs a second at the start (sprinting is 18)
+	minSpeed = 9, -- studs a second (walking is 6, sprinting 18)
+	boost = 1.35,
+	speed = 24, -- the fastest a slide starts
 	endSpeed = 10,
 	cameraDrop = 1.3,
 	dustCount = 12, -- dust at the feet as it starts
@@ -124,40 +164,68 @@ Config.Slide = {
 	fovSeconds = 0.4,
 }
 
--- Pistols, animation only for now (no hits, no ammo). One press fires the
--- double shot: the right pistol, then the left. The guns can't come up while
--- running (sprint held and moving) or during a roll.
--- (The single pistol was shotInterval 0.4, fireSeconds 0.32, no second shot.)
-Config.Gun = {
-	shotInterval = 0.7, -- seconds between presses that fire
-	fireSeconds = 0.6, -- the fire clip's length; must stay under shotInterval
-	firstShotAt = 0.05, -- when the right pistol goes off, seconds into the clip
-	secondShotAt = 0.24, -- when the left pistol goes off (nil for one shot)
-	holdAfterShot = 0.9, -- a shot from the hip keeps the guns up this long
-}
+-- Pistols, animation only for now (no hits, no ammo). The guns can't come up
+-- while running (sprint held and moving) or during a roll. With two pistols
+-- one press fires the double shot: the right pistol, then the left.
+Config.Gun = if PISTOLS == 2
+	then {
+		shotInterval = 0.7, -- seconds between presses that fire
+		fireSeconds = 0.6, -- the fire clip's length; must stay under shotInterval
+		firstShotAt = 0.05, -- when the right pistol goes off, seconds into the clip
+		secondShotAt = 0.24 :: number?, -- when the left pistol goes off (nil for one shot)
+		holdAfterShot = 0.9, -- a shot from the hip keeps the guns up this long
+	}
+	else {
+		shotInterval = 0.45,
+		fireSeconds = 0.36, -- the OneGunShot clip
+		firstShotAt = 0.05,
+		secondShotAt = nil :: number?,
+		holdAfterShot = 0.9,
+	}
 
 -- Bare hands or pistols, like the hotbar in Roblox anime RPGs: everyone
--- spawns bare-handed with both pistols in hip holsters; the Equip input (key
--- 1) draws them and pressing it again holsters them. The times must match
--- the DrawGuns and HolsterGuns clips (DRAW_* and HOLSTER_* in make_clips.py).
--- gripPose is the clips' GRIP pose (`make_clips.py --grip`): the hands on the
--- holstered grips. GunProp puts each holstered pistol exactly where that pose
--- holds it, so the swap from holster to hand doesn't jump.
-Config.Equip = {
-	drawSeconds = 0.42, -- the draw clip's length; the guns can't aim or fire until it ends
-	drawSwapAt = 0.08, -- the pistols leave the holsters
-	holsterSeconds = 0.4,
-	holsterSwapAt = 0.3, -- the pistols are back in the holsters
-	gripPose = {
-		UpperTorso = { -4.000, 0.000, 0.000 },
-		RightUpperArm = { 4.000, 0.000, 3.000 },
-		RightLowerArm = { 6.000, 0.000, 0.000 },
-		RightHand = { 0.833, -0.357, -2.979 },
-		LeftUpperArm = { 4.000, 0.000, -3.000 },
-		LeftLowerArm = { 6.000, 0.000, 0.000 },
-		LeftHand = { 0.833, 0.357, 2.979 },
-	},
-}
+-- spawns bare-handed with a pistol in each hip holster; the Equip input (key
+-- 1) draws and pressing it again holsters. The times must match the draw and
+-- holster clips (DRAW_* and HOLSTER_* in make_clips.py; DRAW_PISTOL_* and
+-- HOLSTER_PISTOL_* for one pistol). gripPose is those clips' GRIP pose
+-- (`make_clips.py --grip`, or `--grip1` for one pistol): the hand on the
+-- holstered grip. GunProp puts each holstered pistol exactly where that pose
+-- holds it, so the swap from holster to hand doesn't jump. The one-pistol
+-- holsters are raked: the barrel leans 26 degrees forward of straight down,
+-- so the pistol can be pulled out along it with the forearm in line.
+Config.Equip = if PISTOLS == 2
+	then {
+		pistols = 2,
+		drawSeconds = 0.42, -- the draw clip's length; the guns can't aim or fire until it ends
+		drawSwapAt = 0.08, -- the pistols leave the holsters
+		holsterSeconds = 0.4,
+		holsterSwapAt = 0.3, -- the pistols are back in the holsters
+		gripPose = {
+			UpperTorso = { -4.000, 0.000, 0.000 },
+			RightUpperArm = { 4.000, 0.000, 3.000 },
+			RightLowerArm = { 6.000, 0.000, 0.000 },
+			RightHand = { 0.833, -0.357, -2.979 },
+			LeftUpperArm = { 4.000, 0.000, -3.000 },
+			LeftLowerArm = { 6.000, 0.000, 0.000 },
+			LeftHand = { 0.833, 0.357, 2.979 },
+		},
+	}
+	else {
+		pistols = 1,
+		drawSeconds = 0.5,
+		drawSwapAt = 0.09, -- the hand has closed on the grip
+		holsterSeconds = 0.4,
+		holsterSwapAt = 0.24, -- the pistol is seated
+		gripPose = {
+			UpperTorso = { -4.000, 0.000, 0.000 },
+			RightUpperArm = { -4.000, 0.000, 3.000 },
+			RightLowerArm = { 30.000, 0.000, 0.000 },
+			RightHand = { 3.964, -1.677, -2.488 },
+			LeftUpperArm = { -4.000, 0.000, -3.000 },
+			LeftLowerArm = { 30.000, 0.000, 0.000 },
+			LeftHand = { 3.964, 1.677, 2.488 },
+		},
+	}
 
 -- Aiming, the way most Roblox gun games do it (The Wild West, Westbound,
 -- Jailbreak): a free camera normally; hold Aim and the camera moves over the
@@ -231,6 +299,12 @@ Config.Locomotion = {
 	walkClipSpeed = Config.Library[Config.Set.walk].speed,
 	runClipSpeed = Config.Library[Config.Set.run].speed,
 	idleBelow = 0.75, -- studs a second; slower than this counts as standing
+	-- Between `idleBelow` and `strideAt` the walk fades in over the idle, so a
+	-- character easing off or coasting to a stop settles into standing instead
+	-- of switching to it. The walk and run never play slower than `minWarp`
+	-- times their own speed (slow-motion legs look worse than a little skate).
+	strideAt = 3,
+	minWarp = 0.6,
 	climbClipSpeed = 5,
 	swimClipSpeed = 10,
 	jumpHold = 0.31, -- seconds the jump clip plays before the fall clip takes over
@@ -249,6 +323,16 @@ Config.Fade = {
 	slide = 0.08, -- dropping into the slide
 	equip = 0.07, -- the hands reach the holstered grips in this time (under Config.Equip.drawSwapAt)
 	fire = 0.02, -- the shot starts on the aim pose, so it barely needs a fade
+}
+
+-- How long a clip takes to fade out once it is no longer wanted, by slot.
+-- Anything not listed takes `default`.
+Config.FadeOut = {
+	default = 0.15,
+	roll = 0.22, -- long enough to rise out of the tuck into the run
+	slide = 0.2,
+	draw = 0.2, -- the levelled pistol lowers to the side
+	holster = 0.2,
 }
 
 local function clip(id: number): string

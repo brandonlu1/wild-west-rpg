@@ -1412,9 +1412,212 @@ def holster_guns():
     return keys
 
 
-def grip_lua():
+# --- one pistol: a real draw from the holster (right hand) ----------------------
+# User, 2026-11-30: "lets focus on one hand for now, and lets make it look like
+# its actually drawn from its holster, instead of just being twirled and then
+# shown". So: the hand drops onto the grip, the pistol is pulled straight out
+# along its own barrel until the muzzle is clear of the leather, rocked level
+# at the hip, and pushed out in front. No spin.
+#
+# The holster is raked: the barrel leans PISTOL_RAKE degrees forward of
+# straight down, like a fast-draw rig. That lets the forearm stay in line with
+# the barrel for the whole pull (the elbow goes back and up, the wrist stays
+# straight); pulling a pistol straight up out of an upright holster needs the
+# wrist cocked 40 degrees and the elbow flared out.
+# Config.Equip (one pistol) must match these numbers; `--grip1` prints its gripPose.
+PISTOL_RAKE = 26.0
+PISTOL_MUZZLE = (0.0, -math.cos(math.radians(PISTOL_RAKE)), -math.sin(math.radians(PISTOL_RAKE)))
+PISTOL_GRIP = (-8.0, 3.0, 30.0)  # hand on the holstered grip: elbow eased back, forearm along the barrel
+PISTOL_GRIP_CHEST = (-4.0, 0.0, 0.0)  # a slight dip of the shoulders onto the grip
+# Studs the pistol travels along its barrel. The arm can do about 0.85 before
+# the elbow is forced high and wide; GunProp cuts the holster's pouch so the
+# muzzle is clear of the leather by 0.775 (HOLSTER.clearAt there).
+PISTOL_PULL = 0.78
+PISTOL_TOP_CHEST = (0.0, -4.0, 3.0)  # top of the pull: upright again, gun shoulder a little back and up
+PISTOL_HIP = (-32.0, 8.0, 120.0)  # elbow back, forearm level beside the ribs: the pistol rocked level
+PISTOL_OUT = (12.0, 9.0, 74.0)  # pushed out in front at waist height
+PISTOL_READY = (8.0, 10.0, 80.0)  # and settled
+PISTOL_JOINTS = {"UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand"}
+
+DRAW_PISTOL_SECONDS = 0.5
+DRAW_PISTOL_SWAP_AT = 0.09  # hand closed on the grip: the pistol leaves the holster
+HOLSTER_PISTOL_SECONDS = 0.4
+HOLSTER_PISTOL_SWAP_AT = 0.24  # the pistol is seated: back in the holster
+
+
+def wrist_of(chest, arm):
+    """Where the right wrist is (root space) for UpperTorso angles `chest` and
+    a gun_arm shape `arm` = (raise, out, bend)."""
+    raise_, out, bend = arm
+    waist = [RIG_ROOT_JOINT[i] + RIG_WAIST[i] for i in range(3)]
+    shoulder = [waist[i] + v for i, v in enumerate(_apply(matrix(*chest), RIG_SHOULDER))]
+    Rupper = matrix(raise_, 0.0, out)
+    elbow = [shoulder[i] + v for i, v in enumerate(_apply(Rupper, RIG_UPPER_ARM))]
+    forearm = _apply(_mul(Rupper, matrix(bend, 0.0, 0.0)), (0.0, -RIG_FOREARM, 0.0))
+    return [elbow[i] + forearm[i] for i in range(3)]
+
+
+def _det(A):
+    return (A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1])
+            - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0])
+            + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]))
+
+
+def arm_reaching(chest, target, guess):
+    """The gun_arm shape (raise, out, bend) that puts the right wrist exactly
+    on `target`, found by Newton's method from `guess`. The hand turns with
+    gun_arm's muzzle, not with the arm, so a pistol held in it moves exactly as
+    the wrist does."""
+    q = list(guess)
+    for _ in range(80):
+        at = wrist_of(chest, q)
+        miss = [target[i] - at[i] for i in range(3)]
+        if max(abs(c) for c in miss) < 1e-7:
+            return tuple(q)
+        columns = []
+        for k in range(3):
+            nudged = list(q)
+            nudged[k] += 1e-4
+            moved = wrist_of(chest, nudged)
+            columns.append([(moved[i] - at[i]) / 1e-4 for i in range(3)])
+        A = [[columns[k][i] for k in range(3)] for i in range(3)]
+        d = _det(A)
+        if abs(d) < 1e-12:
+            break
+        step = []
+        for j in range(3):
+            B = [row[:] for row in A]
+            for i in range(3):
+                B[i][j] = miss[i]
+            step.append(_det(B) / d)
+        scale = min(1.0, 12.0 / max(abs(c) for c in step))
+        q = [q[i] + scale * step[i] for i in range(3)]
+    raise ValueError(f"the wrist can't reach {target}")
+
+
+def pistol_pose(chest, arm, muzzle):
+    """The gun arm in shape `arm` with the pistol pointing along `muzzle`, and
+    the shoulders at `chest`."""
+    return merge({"UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2])}, gun_arm("Right", chest, arm, muzzle))
+
+
+def _between(a, b, u):
+    return tuple(x + (y - x) * u for x, y in zip(a, b))
+
+
+def pistol_grip_pose():
+    return pistol_pose(PISTOL_GRIP_CHEST, PISTOL_GRIP, PISTOL_MUZZLE)
+
+
+def pistol_pull(steps=4):
+    """The pistol on its way out of the holster, from seated to clear in
+    `steps` equal steps: the wrist moves back along the barrel, the pistol
+    still pointing down it. Returns a list of (pose, arm shape, chest)."""
+    seated = wrist_of(PISTOL_GRIP_CHEST, PISTOL_GRIP)
+    out, arm = [], PISTOL_GRIP
+    for i in range(steps + 1):
+        u = i / steps
+        target = [seated[k] - PISTOL_PULL * u * PISTOL_MUZZLE[k] for k in range(3)]
+        chest = _between(PISTOL_GRIP_CHEST, PISTOL_TOP_CHEST, u)
+        arm = arm_reaching(chest, target, arm)
+        out.append((pistol_pose(chest, arm, PISTOL_MUZZLE), arm, chest))
+    return out
+
+
+def pistol_reach():
+    """The hand just above the grip, about to close on it (or just let go)."""
+    seated = wrist_of(PISTOL_GRIP_CHEST, PISTOL_GRIP)
+    chest = (-1.0, 0.0, 0.0)
+    target = [seated[0] + 0.06, seated[1] + 0.16, seated[2] + 0.05]
+    return pistol_pose(chest, arm_reaching(chest, target, PISTOL_GRIP), PISTOL_MUZZLE)
+
+
+def pistol_ready():
+    return pistol_pose((-3.0, 4.0, 0.0), PISTOL_READY, AHEAD)
+
+
+def draw_pistol():
+    """Reach, grip, pull, rock, present: the hand drops onto the holstered
+    grip and closes; the pistol comes straight out along its barrel as the
+    elbow goes back and up; the muzzle rocks level beside the ribs; the pistol
+    is pushed out in front at the waist and settles there. The clip then
+    fades into whatever the arm does next (the carry, or the aim)."""
+    grip = pistol_grip_pose()
+    keys = [
+        (0.0, pistol_reach(), CUBIC, IN),
+        (0.07, grip, LINEAR, IN),  # the hand lands on the grip
+        (0.10, grip, LINEAR, IN),  # closed on it; the pull starts
+    ]
+    pull = pistol_pull()
+    for i in range(1, len(pull)):  # the pull, in a straight line
+        keys.append((0.10 + 0.13 * i / (len(pull) - 1), pull[i][0], LINEAR, IN))
+    _, arm, chest = pull[-1]
+    # The rock: the muzzle comes up to level as the elbow drops forward.
+    half = _unit([PISTOL_MUZZLE[i] + AHEAD[i] for i in range(3)])
+    keys.append((0.275, pistol_pose(_between(chest, (-1.0, -5.0, 2.0), 0.5), _between(arm, PISTOL_HIP, 0.5), half), LINEAR, IN))
+    keys.append((0.32, pistol_pose((-1.0, -5.0, 2.0), PISTOL_HIP, AHEAD), CUBIC, OUT_))
+    keys.append((0.40, pistol_pose((-5.0, 6.0, 0.0), PISTOL_OUT, AHEAD), CUBIC, OUT_))  # the push
+    keys.append((0.45, pistol_ready(), LINEAR, IN))
+    keys.append((DRAW_PISTOL_SECONDS, pistol_ready(), LINEAR, IN))  # held
+    return keys
+
+
+def holster_pistol():
+    """The draw backwards: the pistol tips over the holster's mouth, slides in
+    along its barrel, and the hand lets go."""
+    keys = [(0.0, pistol_ready(), CUBIC, INOUT)]
+    pull = pistol_pull()
+    last = len(pull) - 1
+    for i in range(last, -1, -1):  # over the mouth of the holster, then in along the barrel
+        keys.append((0.09 + 0.13 * (last - i) / last, pull[i][0], LINEAR, IN))
+    keys.append((0.30, pistol_grip_pose(), CUBIC, OUT_))  # seated, the hand still on it
+    keys.append((HOLSTER_PISTOL_SECONDS, pistol_reach(), LINEAR, IN))  # the hand comes off
+    return keys
+
+
+ONE_GUN_JOINTS = {"UpperTorso", "Head", "RightUpperArm", "RightLowerArm", "RightHand"}
+ONE_GUN_SHOT_AT = 0.05  # Config.Gun.firstShotAt (one pistol) must match
+ONE_GUN_SHOT_SECONDS = 0.36
+
+
+def one_gun_stance(turn, lean, arm, muzzle=AHEAD):
+    """two_gun_stance with only the right pistol: the left arm keeps whatever
+    is playing underneath."""
+    chest = (lean, turn, 0.0)
+    return merge(
+        {"UpperTorso": P(rx=lean, ry=turn), "Head": P(rx=2 - lean * 0.5, ry=-turn * 0.85)},
+        gun_arm("Right", chest, arm, muzzle),
+    )
+
+
+def one_gun_aim():
+    """Holding an aim with one pistol: the arm straight out, the shoulders
+    turned so the gun side leads, a slow breath."""
+    return [
+        (0.0, one_gun_stance(14.0, -5.0, HELD), CUBIC, INOUT),
+        (1.2, one_gun_stance(14.0, -3.8, HELD), CUBIC, INOUT),
+        (2.4, one_gun_stance(14.0, -5.0, HELD), CUBIC, INOUT),
+    ]
+
+
+def one_gun_shot():
+    """One shot, snap and hold: the shoulders whip round and the pistol punches
+    out, the recoil throws the arm up and it holds there, then it settles
+    onto the aim. The muzzle is exactly ahead as it fires."""
+    at = ONE_GUN_SHOT_AT
+    kick = one_gun_stance(20.0, -2.0, THROWN, CLIMBING)
+    return [
+        (0.0, one_gun_stance(14.0, -5.0, HELD), LINEAR, IN),
+        (at - 0.01, one_gun_stance(28.0, -8.0, PUNCHED), LINEAR, IN),  # the punch, in a few frames
+        (at + 0.03, kick, CUBIC, OUT_),  # the recoil
+        (at + 0.12, kick, CUBIC, INOUT),  # held
+        (ONE_GUN_SHOT_SECONDS, one_gun_stance(14.0, -5.0, HELD), CUBIC, OUT_),
+    ]
+
+
+def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
-    pose = grip_pose()
+    pose = pose or grip_pose()
     rows = []
     for joint in ("UpperTorso", "RightUpperArm", "RightLowerArm", "RightHand",
                   "LeftUpperArm", "LeftLowerArm", "LeftHand"):
@@ -1439,6 +1642,10 @@ CLIPS = [
     ("GunSpin", gun_spin(), False, ACTION2, SPIN_JOINTS),
     ("DrawGuns", draw_guns(), False, ACTION2, EQUIP_JOINTS),
     ("HolsterGuns", holster_guns(), False, ACTION2, EQUIP_JOINTS),
+    ("DrawPistol", draw_pistol(), False, ACTION2, PISTOL_JOINTS),
+    ("HolsterPistol", holster_pistol(), False, ACTION2, PISTOL_JOINTS),
+    ("OneGunAim", one_gun_aim(), True, ACTION2, ONE_GUN_JOINTS),
+    ("OneGunShot", one_gun_shot(), False, ACTION3, ONE_GUN_JOINTS),
     ("WalkCowboy", walk_cowboy(), True, MOVEMENT, None),
     ("RunAnime", run_anime(), True, MOVEMENT, None),
     ("Aim", aim(), True, ACTION2, AIM_JOINTS),
@@ -1490,6 +1697,10 @@ if __name__ == "__main__":
         sys.exit(0)
     if "--grip" in sys.argv:
         print(grip_lua())
+        sys.exit(0)
+    if "--grip1" in sys.argv:  # the one-pistol grip; the left side is its mirror, for the left holster
+        right = pistol_grip_pose()
+        print(grip_lua(merge(right, {k: v for k, v in mirror(right).items() if k != "UpperTorso"})))
         sys.exit(0)
     for name, keys, loop, priority, only in CLIPS:
         n = write_clip(name, keys, loop, priority, only)
