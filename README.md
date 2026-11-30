@@ -127,9 +127,11 @@ it is a slide the way the character is travelling: a walk never is that
 fast, a run is, and so is the half second after letting go of sprint while
 momentum still carries the speed. From a full run it covers about 13.5
 studs, starting at 24 studs a second and slowing to 10; from less speed it
-starts and ends proportionally slower. The pose is a feet-first slide: lead
-leg straight along the ground with the toes up, the other knee up, leaning
-back 34 degrees. Every 1.5 seconds, ground only. The
+starts and ends proportionally slower. The pose is a slide on the side of the
+body: rolled onto the left hip and the outside of the left thigh, the left
+leg straight out in front, the right knee up, the left hand down on the
+ground, and the gun arm level and pointing ahead. Every 1.5 seconds, ground
+only. The
 guns work during a slide, which they don't while sprinting or rolling.
 Pressed any other time it toggles a crouch (3 studs a second, eased down to,
 with its own idle and planted-feet walk). Holding the input to the end of a
@@ -153,6 +155,11 @@ out at the waist, in half a second; holstering is the same backwards. The
 left pistol stays in its holster. The holsters are raked 26 degrees (barrel
 forward of straight down) so the forearm stays in line with the barrel
 through the pull, and cut low so the muzzle is clear of the leather by then.
+They sit against the hips with the back plate flat on the leg: the grip pose
+brings the hand in to the waist (`PISTOL_HOLSTER_X` in `make_clips.py`)
+instead of leaving the pistol out where a hanging hand is. Moving a holster
+means regenerating the draw, the holster clip and the pistol idle, since all
+three are built from the grip spot.
 (With two pistols: hands to the grips, the pistols snap up and spin once.)
 The guns can't aim or fire until the draw ends, and on phones the FIRE and
 AIM buttons only show while the pistols are out. `Movement/Equip.luau` holds

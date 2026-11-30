@@ -187,11 +187,14 @@ local function attachHolster(character: Model, lowerTorso: BasePart, side: strin
 		block("Leather", Vector3.new(0.38, 0.48, POUCH_BOTTOM - mouth), LEATHER, lowerTorso.CFrame * pouch, model),
 		pouch
 	)
+	-- The plate fills the space between the pistol and the hip: Config's grip
+	-- pose puts the pistol 0.26 studs out from the side of the leg, so the
+	-- plate's inner face lies on it.
 	local plateTop = 0.2 -- above the grip's origin, behind the hammer
 	local plate = spot * CFrame.new(-sign * 0.2, 0.3, (plateTop - POUCH_BOTTOM) / 2)
 	weld(
 		lowerTorso,
-		block("Plate", Vector3.new(0.07, 0.6, plateTop + POUCH_BOTTOM), LEATHER, lowerTorso.CFrame * plate, model),
+		block("Plate", Vector3.new(0.1, 0.6, plateTop + POUCH_BOTTOM), LEATHER, lowerTorso.CFrame * plate, model),
 		plate
 	)
 

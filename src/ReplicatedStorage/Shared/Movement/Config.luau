@@ -43,16 +43,20 @@ Config.Library = {
 	drawGuns = { id = 123305007278907 }, -- hands to the hip holsters, pistols up with one forward spin
 	holsterGuns = { id = 80022833788964 }, -- one backward spin, pistols dropped into the holsters
 	-- One pistol, right hand (2026-11-30).
-	drawPistol = { id = 119165378549265 }, -- hand onto the grip, pistol pulled out along its barrel, rocked level, pushed out
-	holsterPistol = { id = 114768856091692 }, -- the draw backwards: tipped over the holster, slid in, hand off
+	-- (For holsters that hung out from the hip, where a hanging hand is: draw
+	-- 119165378549265, holster 114768856091692.)
+	drawPistol = { id = 74011782962684 }, -- hand in to the grip on the hip, pistol pulled out along its barrel, rocked level, pushed out
+	holsterPistol = { id = 122157664130337 }, -- the draw backwards: tipped over the holster, slid in, hand off
 	oneGunAim = { id = 74311515483784 }, -- the two-gun aim's right arm alone, gun side leading
 	oneGunShot = { id = 90074598420029 }, -- snap and hold: punch out, recoil, settle
 	crouchIdle = { id = 136497320350343 }, -- hips low, one foot ahead, the other on its toes
 	crouchWalk = { id = 88906455074854, speed = 3 }, -- short careful steps, planted feet
-	slide = { id = 109560623453281 }, -- feet first: lead leg straight along the ground, leaning well back, other knee up
-	-- (The first slide, 129912556067775, sat higher with the lead knee bent about 75 degrees.)
+	slide = { id = 129524738174215 }, -- on the side of the body: rolled onto the left hip, lead leg straight, left hand down, gun arm ahead
+	-- (Earlier slides: seated, feet first with a straight lead leg, 109560623453281;
+	-- and the first, sat higher with the lead knee bent about 75 degrees, 129912556067775.)
 	-- The pistol out (2026-11-30): its own idle and run, played while Armed.
-	pistolIdle = { id = 140021212535064 }, -- gun side a little ahead, pistol low in front, left hand on the holstered pistol
+	-- (The idle for holsters that hung out from the hip was 140021212535064.)
+	pistolIdle = { id = 82547014836940 }, -- gun side a little ahead, pistol low in front, left hand on the holstered pistol
 	gunslingerRun = { id = 109616438877348, speed = 18 }, -- the sprint's legs, more twist and bounce, pistol up in front on a right-angle arm, left arm pumping
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
 	-- 101989400377185, aim 84005982243498, double shot 88015223021405, spin
@@ -200,7 +204,9 @@ Config.Gun = if PISTOLS == 2
 -- holstered grip. GunProp puts each holstered pistol exactly where that pose
 -- holds it, so the swap from holster to hand doesn't jump. The one-pistol
 -- holsters are raked: the barrel leans 26 degrees forward of straight down,
--- so the pistol can be pulled out along it with the forearm in line.
+-- so the pistol can be pulled out along it with the forearm in line. They
+-- also sit against the hip (the grip pose brings the hand in to the waist,
+-- 1.28 studs from the middle of the body, not out where a hanging arm is).
 Config.Equip = if PISTOLS == 2
 	then {
 		pistols = 2,
@@ -226,12 +232,12 @@ Config.Equip = if PISTOLS == 2
 		holsterSwapAt = 0.24, -- the pistol is seated
 		gripPose = {
 			UpperTorso = { -4.000, 0.000, 0.000 },
-			RightUpperArm = { -4.000, 0.000, 3.000 },
-			RightLowerArm = { 30.000, 0.000, 0.000 },
-			RightHand = { 3.964, -1.677, -2.488 },
-			LeftUpperArm = { -4.000, 0.000, -3.000 },
-			LeftLowerArm = { 30.000, 0.000, 0.000 },
-			LeftHand = { 3.964, 1.677, 2.488 },
+			RightUpperArm = { -11.761, 0.000, -8.152 },
+			RightLowerArm = { 47.491, 0.000, 0.000 },
+			RightHand = { -6.019, 5.419, 6.099 },
+			LeftUpperArm = { -11.761, 0.000, 8.152 },
+			LeftLowerArm = { 47.491, 0.000, 0.000 },
+			LeftHand = { -6.019, -5.419, -6.099 },
 		},
 	}
 

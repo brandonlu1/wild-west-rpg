@@ -1197,36 +1197,90 @@ def crouch_walk():
     )
 
 
-SLIDE_HIPS = -1.62  # LowerTorso y: the hip joints sit about 0.57 studs above the ground
+SLIDE_ROLL = 58.0  # degrees the hips are rolled onto the left side
+SLIDE_LEAN = 30.0  # and leaned back
+# LowerTorso y. The left hip joint ends up 0.66 studs above the ground: the leg
+# is a stud square and lies rolled onto one edge, which sits 0.69 below its middle.
+SLIDE_HIPS = -1.15
+SLIDE_LEG_HEIGHT = 0.66  # the lead ankle above the ground, for the same reason
+
+
+def leg_to(side, pelvis, ankle, turnout, guess, foot=ZERO):
+    """One leg with its ankle at `ankle` (root space), for LowerTorso pose
+    `pelvis`; the foot is posed `foot` from the shin. The left leg is solved
+    as a right leg in a mirror. Unlike pinned_legs this doesn't assume the
+    sole is on the ground, so it works for a leg lying on its side."""
+    if side == "Left":
+        pelvis = (pelvis[0], -pelvis[1], -pelvis[2], -pelvis[3], pelvis[4], pelvis[5])
+        ankle = (-ankle[0], ankle[1], ankle[2])
+    q, _ = leg_ik(pelvis, ankle, turnout, guess)
+    leg = {"RightUpperLeg": P(rx=q[0], ry=turnout, rz=q[1]), "RightLowerLeg": P(rx=q[2]), "RightFoot": foot}
+    return mirror(leg) if side == "Left" else leg
+
+
+def arm_to(side, pelvis, chest, wrist, guess, hand=ZERO):
+    """One arm with its wrist at `wrist` (root space), or as near as it can
+    reach, for LowerTorso pose `pelvis` and UpperTorso angles `chest`. The
+    left arm is solved as a right arm in a mirror."""
+    if side == "Left":
+        pelvis = (pelvis[0], -pelvis[1], -pelvis[2], -pelvis[3], pelvis[4], pelvis[5])
+        chest = (chest[0], -chest[1], -chest[2])
+        wrist = (-wrist[0], wrist[1], wrist[2])
+    total = whole_chest(pelvis, chest)
+    waist = _pelvis_point(pelvis, RIG_WAIST)
+    shoulder = [waist[i] + v for i, v in enumerate(_apply(matrix(*total), RIG_SHOULDER))]
+    reach = [wrist[i] - shoulder[i] for i in range(3)]
+    far = math.sqrt(sum(c * c for c in reach))
+    if far > 1.6:  # a nearly straight arm is as far as it goes
+        wrist = [shoulder[i] + reach[i] * 1.6 / far for i in range(3)]
+    shape = arm_reaching(total, wrist, guess, pelvis)
+    upper = _euler(_mul(_transpose(matrix(*total)), matrix(shape[0], 0.0, shape[1])))
+    arm = {"RightUpperArm": P(rx=upper[0], ry=upper[1], rz=upper[2]), "RightLowerArm": P(rx=shape[2]), "RightHand": hand}
+    return mirror(arm) if side == "Left" else arm
 
 
 def slide():
-    """The slide, feet first with a straight leg (user, 2026-11-30: "a leg
-    straight slide"): sitting almost on the ground and leaning well back, the
-    left leg straight out in front along the ground with the toes up, the
-    right knee up with that foot flat, the right hand forward and the left arm
-    thrown back. A held pose with a small shudder; Animate fades it in and out.
+    """The slide, on the side of the body (user, 2026-11-30: "like the player
+    is sliding on the side of their body instead of their butt"): rolled onto
+    the left hip and the outside of the left thigh, leaning back, the left
+    leg straight out in front along the ground, the right leg on top with its
+    knee up and its foot down ahead, the left hand down on the ground behind
+    for balance, the right arm (the gun arm) free and forward, the head
+    turned level to look where it is going. A held pose with a small shudder;
+    Animate fades it in and out.
 
-    The straight leg is the point: its ankle is pinned 1.875 studs ahead of
-    the root at hip height, which leaves the knee under 10 degrees off
-    straight (1.89 is out of reach; at 1.8 the knee already bends 32). The
-    bent leg is solved with its own turnout so the knee points up over its
-    foot instead of falling out to the side. The first version pinned it 1.45 ahead with the
-    hips 0.4 higher, which bent that knee about 75 degrees."""
-    straight = {"right": (95.0, 5.0, -120.0), "left": (95.0, 0.0, -12.0)}
-    bent = {"right": (95.0, 5.0, -120.0), "left": (95.0, 0.0, -12.0)}
-    knee_up = (0.62, -0.95, 0.0)  # the right foot, flat on the ground
-    lead = (0.44, -1.875, 80.0)  # the left ankle, on its heel with the toes up
+    (Before this: a seated slide, feet first with a straight lead leg, asset
+    109560623453281; and the first one, sat higher with that knee bent 75
+    degrees, 129912556067775.)"""
+    guesses = {"lead": (95.0, 0.0, -12.0), "top": (45.0, -20.0, -71.0), "prop": (-40.0, 20.0, 20.0)}
 
     def pose(shudder):
-        pelvis = (46.0, 8.0, 0.0, 0.0, SLIDE_HIPS + 0.02 * shudder, 0.0)  # leaning well back, turned a little
-        left = {k: v for k, v in pinned_legs(pelvis, knee_up, lead, -4.0, straight).items() if k.startswith("Left")}
-        right = {k: v for k, v in pinned_legs(pelvis, knee_up, knee_up, 5.0, bent).items() if k.startswith("Right")}
+        pelvis = (SLIDE_LEAN, 6.0, SLIDE_ROLL, 0.0, SLIDE_HIPS + 0.02 * shudder, 0.0)
+        chest = (-16.0, -6.0, -20.0)  # curled forward and rolled part of the way back up
+        # The lead (left) leg: lying on its side, as straight as it reaches.
+        lead = None
+        for step in range(40):
+            try:
+                height = RIG_GROUND + SLIDE_LEG_HEIGHT
+                lead = leg_to("Left", pelvis, (-0.3, height, -2.12 + 0.01 * step), 0.0, guesses["lead"])
+                lead = leg_to("Left", pelvis, (-0.3, height, -2.12 + 0.01 * (step + 1)), 0.0, guesses["lead"])
+                break
+            except ValueError:
+                continue
+        # The top (right) leg: knee up and forward, foot down on the ground
+        # ahead. The turnout swings the knee up over the hip; with none it
+        # falls across the lead leg.
+        top = leg_to("Right", pelvis, (0.5, RIG_GROUND + 0.4, -1.1), -50.0, guesses["top"], P(rx=-10))
+        # The left hand on the ground under and a little behind its shoulder
+        # (which is 1.66 studs up and 2 studs out to the left).
+        prop = arm_to("Left", pelvis, chest, (-2.0, RIG_GROUND + 0.5, 0.55), guesses["prop"], P(rx=-20))
+        # The gun arm out ahead, level with the ground however the chest is
+        # rolled, so a pistol in it points where the slide is going.
+        ahead = gun_arm("Right", whole_chest(pelvis, chest), (72.0, 6.0, 20.0), AHEAD)
         return merge(
-            {"LowerTorso": pelvis, "UpperTorso": P(rx=-12, ry=-8), "Head": P(rx=-24)},
-            left, right,
-            {"RightUpperArm": P(rx=52, rz=10), "RightLowerArm": P(rx=22), "RightHand": P(rx=-4)},
-            {"LeftUpperArm": P(rx=-48, rz=-30), "LeftLowerArm": P(rx=24), "LeftHand": P(rx=-4)},
+            {"LowerTorso": pelvis, "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+             "Head": P(rx=-8, ry=4, rz=-30)},
+            lead, top, prop, ahead,
         )
     return [
         (0.0, pose(0.0), LINEAR, IN),
@@ -1443,7 +1497,16 @@ def holster_guns():
 # Config.Equip (one pistol) must match these numbers; `--grip1` prints its gripPose.
 PISTOL_RAKE = 26.0
 PISTOL_MUZZLE = (0.0, -math.cos(math.radians(PISTOL_RAKE)), -math.sin(math.radians(PISTOL_RAKE)))
-PISTOL_GRIP = (-8.0, 3.0, 30.0)  # hand on the holstered grip: elbow eased back, forearm along the barrel
+# The hand on the holstered grip: elbow eased back, forearm along the barrel.
+# PISTOL_GRIP_HANG is where a hanging arm puts it, 0.39 studs clear of the leg,
+# which left the holster sticking out from the body (user, 2026-11-30: "lets
+# make the holster CLOSER to the body, basically hugging the body"). So the
+# wrist is brought in to PISTOL_HOLSTER_X from the middle of the body: the
+# pistol's back plate then lies flat on the hip, and the hand reaches in to
+# the waist to take it. PISTOL_GRIP (below, once the solver is defined) is the
+# arm shape that puts the wrist there.
+PISTOL_GRIP_HANG = (-8.0, 3.0, 30.0)
+PISTOL_HOLSTER_X = 1.28
 PISTOL_GRIP_CHEST = (-4.0, 0.0, 0.0)  # a slight dip of the shoulders onto the grip
 # Studs the pistol travels along its barrel. The arm can do about 0.85 before
 # the elbow is forced high and wide; GunProp cuts the holster's pouch so the
@@ -1510,6 +1573,10 @@ def arm_reaching(chest, target, guess, pelvis=NEUTRAL):
         scale = min(1.0, 12.0 / max(abs(c) for c in step))
         q = [q[i] + scale * step[i] for i in range(3)]
     raise ValueError(f"the wrist can't reach {target}")
+
+
+_hang = wrist_of(PISTOL_GRIP_CHEST, PISTOL_GRIP_HANG)
+PISTOL_GRIP = arm_reaching(PISTOL_GRIP_CHEST, [PISTOL_HOLSTER_X, _hang[1], _hang[2]], PISTOL_GRIP_HANG)
 
 
 def pistol_pose(chest, arm, muzzle):
