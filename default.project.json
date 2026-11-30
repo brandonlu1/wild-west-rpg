@@ -17,6 +17,13 @@
         "$path": "src/ServerScriptService/Server"
       }
     },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "$ignoreUnknownInstances": true,
+      "DevAnimations": {
+        "$path": "dev/Animations"
+      }
+    },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "$ignoreUnknownInstances": true,

@@ -55,6 +55,31 @@ Remotes: add one to `Shared/Net/Remotes.luau`, then use `Net.on` / `Net.toAll`
 (server) or `Net.send` / `Net.listen` (client). Client sends are flood-limited per
 player; handlers still check their own arguments.
 
+## Player movement
+
+Players move under Roblox's Server Authority (`Workspace.AuthorityMode = Server`).
+`Shared/Movement` runs the same code on the server and the predicting client
+inside `RunService:BindToSimulation()`: the dash push and which clips play.
+Every number and clip id is in `Shared/Movement/Config.luau`. The client's
+`MovementController` only draws (dust, FOV punch, touch button). An empty
+`Animate` in StarterCharacterScripts replaces Roblox's default animator.
+
+Dash: Q, gamepad Y, or the on-screen button on phones; every 3 seconds.
+
+## Animations
+
+The Western clips are written as code in `tools/animations/make_clips.py`
+(R15 poses per keyframe). Run it from the repo root:
+
+```
+python -I tools/animations/make_clips.py
+```
+
+It writes `dev/Animations/<Clip>.rbxmx`, which Rojo maps to
+`ServerStorage.DevAnimations` for previewing, and which are uploaded to
+Roblox as Animation assets. Put each returned id in `Config.Clips`, along with
+the clip's ground speed (walk 4.3, run 12.1 studs a second, measured in Studio).
+
 ## Syncing to Studio
 
 Rojo 7.7.1 on port 34873 (Brainrot Barber keeps 34872):
