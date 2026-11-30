@@ -255,11 +255,12 @@ Config.Equip = if PISTOLS == 2
 -- anime free camera (no aim, the character faced where it moved).
 Config.Aim = {
 	shoulder = Vector3.new(2.2, 0.4, 0), -- camera offset while armed: right, up (studs)
-	-- Furthest the camera sits from the character while armed. 11 of the 12
-	-- max zoom, so drawing pulls in only a little (user, 2026-11-30: was 9,
-	-- "make the zoom less").
-	drawnDistance = 11,
-	aimDistance = 7, -- and while aiming
+	-- How close the camera comes while armed, as a share of wherever the
+	-- player has scrolled it, never closer than Config.Camera.minZoom (user,
+	-- 2026-11-30: a percentage of the current zoom instead of a fixed
+	-- distance, which pulled in too far when equipping).
+	drawnScale = 0.9, -- pistols out: 10% closer
+	aimScale = 0.75, -- aiming: 25% closer, on top of the FOV zoom
 	zoom = 10, -- degrees of field of view taken off while aiming
 	blendSeconds = 0.12, -- how fast the camera moves in and out
 	-- Shot spread, degrees from the crosshair's centre. Nothing fires real
@@ -279,8 +280,8 @@ Config.BaseFov = 70 -- Roblox's default field of view; dash and roll punches add
 Config.Camera = {
 	-- No first person (user, 2026-11-30): the character, the holsters and the
 	-- guns are built to be seen, and Roblox hides your own body in first person.
-	minZoom = 6,
-	maxZoom = 12, -- halved from 24 (user, 2026-11-30); Roblox's default is 128
+	minZoom = 4, -- leaves a little scroll range under the max
+	maxZoom = 6, -- halved twice (user, 2026-11-30): 24, then 12, now 6; Roblox's default is 128
 }
 
 -- The gun spin: now and then while walking with the guns down. The gap

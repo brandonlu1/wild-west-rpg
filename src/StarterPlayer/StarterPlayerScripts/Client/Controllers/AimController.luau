@@ -9,9 +9,10 @@
 	camera closes in a little, the view narrows and the crosshair tightens.
 	With bare hands it is Roblox's normal free camera.
 
-	  Camera     over the right shoulder while armed (Config.Aim.shoulder), no
-	             further out than Config.Aim.drawnDistance; closer while aiming
-	             (aimDistance). Kept out of walls the offset would poke into
+	  Camera     over the right shoulder while armed (Config.Aim.shoulder) and
+	             pulled in to a share of the player's own zoom (drawnScale, and
+	             aimScale while aiming), never closer than Config.Camera.minZoom.
+	             Kept out of walls the offset would poke into
 	  FOV        owns the camera's field of view: Config.BaseFov, minus the aim
 	             zoom, plus MovementController's dash, roll and shot punches
 	  Mouse      locked to the centre while armed (mouse devices only). Roblox's
@@ -200,7 +201,8 @@ local function updateCamera(dt: number)
 	if drawn > 0 and camera.CameraType == Enum.CameraType.Custom then
 		local cf = camera.CFrame
 		local distance = (cf.Position - camera.Focus.Position).Magnitude
-		local reach = Aim.drawnDistance + (Aim.aimDistance - Aim.drawnDistance) * zoomed
+		local scale = Aim.drawnScale + (Aim.aimScale - Aim.drawnScale) * zoomed
+		local reach = math.max(Config.Camera.minZoom, distance * scale)
 		local pullIn = math.max(0, distance - reach) * drawn
 		local offset = Aim.shoulder * drawn
 		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(offset.X, offset.Y, -pullIn))
