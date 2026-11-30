@@ -34,6 +34,9 @@ Config.Library = {
 	gunSpin = { id = 122978897778566 }, -- a pistol spin now and then on the walk (right arm)
 	drawGuns = { id = 123305007278907 }, -- hands to the hip holsters, pistols up with one forward spin
 	holsterGuns = { id = 80022833788964 }, -- one backward spin, pistols dropped into the holsters
+	crouchIdle = { id = 136497320350343 }, -- hips low, one foot ahead, the other on its toes
+	crouchWalk = { id = 88906455074854, speed = 3 }, -- short careful steps, planted feet
+	slide = { id = 129912556067775 }, -- hips near the ground, leaning back, one leg out in front
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
 	-- 101989400377185, aim 84005982243498, double shot 88015223021405, spin
 	-- 81530773144764. Second: a sprint that sat too low, 138394352432580; an aim
@@ -67,6 +70,9 @@ Config.Set = {
 	spin = "gunSpin",
 	draw = "drawGuns",
 	holster = "holsterGuns",
+	crouchIdle = "crouchIdle",
+	crouchWalk = "crouchWalk",
+	slide = "slide",
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
@@ -95,6 +101,27 @@ Config.Roll = {
 	duration = 0.6, -- seconds the push lasts
 	speed = 30, -- studs a second at the start of the push
 	animSeconds = 0.7, -- the Roll clip's length; it owns the body this long
+}
+
+-- Crouch and slide, both on the Crouch input (Left Ctrl). Pressed while
+-- running it is a slide; any other time on the ground it toggles a crouch.
+-- Looks only for now: the physics body keeps its standing height.
+Config.Crouch = {
+	speed = Config.Library[Config.Set.crouchWalk].speed, -- studs a second while crouched (the clip's speed)
+	cameraDrop = 0.9, -- the camera comes down this far (studs)
+}
+
+-- The slide starts at `speed` and falls to `endSpeed` over `duration`
+-- (about 13.5 studs). Ground only. The guns work during it.
+Config.Slide = {
+	cooldown = 1.5, -- seconds from one slide start to the next
+	duration = 0.8,
+	speed = 24, -- studs a second at the start (sprinting is 18)
+	endSpeed = 10,
+	cameraDrop = 1.3,
+	dustCount = 12, -- dust at the feet as it starts
+	fovPunch = 4,
+	fovSeconds = 0.4,
 }
 
 -- Pistols, animation only for now (no hits, no ammo). One press fires the
@@ -192,6 +219,7 @@ Config.Input = {
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },
 		CamStyle = { keyboard = Enum.KeyCode.V, gamepad = Enum.KeyCode.DPadDown }, -- for comparing camera styles
+		Crouch = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonX }, -- slide while running
 	},
 }
 
@@ -217,6 +245,8 @@ Config.Fade = {
 	dash = 0.05,
 	swim = 0.4,
 	aim = 0.1, -- raising the gun
+	crouch = 0.18, -- sinking into and rising out of a crouch
+	slide = 0.08, -- dropping into the slide
 	equip = 0.07, -- the hands reach the holstered grips in this time (under Config.Equip.drawSwapAt)
 	fire = 0.02, -- the shot starts on the aim pose, so it barely needs a fade
 }
@@ -258,6 +288,9 @@ Config.Clips = {
 	gunSpin = fromSet("spin"), -- [none]
 	draw = fromSet("draw"), -- [none]
 	holster = fromSet("holster"), -- [none]
+	crouchIdle = fromSet("crouchIdle"),
+	crouchWalk = fromSet("crouchWalk"),
+	slide = fromSet("slide"),
 }
 
 -- Dash, roll and land on Action; the gun on top, so a shot plays over a run.

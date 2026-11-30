@@ -1099,6 +1099,126 @@ def land_anime():
     ]
 
 
+# --- crouch and slide (Left Ctrl) ---------------------------------------------
+
+def pinned_legs(pelvis, right, left, turnout, guesses):
+    """Both legs with their feet pinned to the ground, for LowerTorso pose
+    `pelvis`. `right` and `left` are (x, z, sole pitch): where the ankle sits
+    (the left one given as if it were a right foot) and how the sole is tilted
+    (+ toes up on the heel, - heel up on the toes). `guesses` holds each leg's
+    last answer and is updated."""
+    out = {}
+    for side, (x, z, pitch) in (("right", right), ("left", left)):
+        rad = math.radians(pitch)
+        contact = RIG_ANKLE_HEIGHT * math.cos(rad) + RIG_FOOT_HALF * math.sin(abs(rad))
+        # the left leg is solved as a right leg in a mirror
+        pel = pelvis if side == "right" else (pelvis[0], -pelvis[1], -pelvis[2], -pelvis[3], pelvis[4], pelvis[5])
+        q, Rshin = leg_ik(pel, (x, RIG_GROUND + contact, z), turnout, guesses[side])
+        guesses[side] = q
+        sole = _mul(matrix(0.0, turnout, 0.0), matrix(pitch, 0.0, 0.0))
+        foot = _euler(_mul(_transpose(Rshin), sole))
+        leg = {
+            "RightUpperLeg": P(rx=q[0], ry=turnout, rz=q[1]),
+            "RightLowerLeg": P(rx=q[2]),
+            "RightFoot": P(rx=foot[0], ry=foot[1], rz=foot[2]),
+        }
+        out.update(leg if side == "right" else mirror(leg))
+    return out
+
+
+CROUCH_DROP = 0.75  # how far the hips sink in a crouch (studs)
+
+
+def crouch_arm(swing=0.0):
+    """Right arm for the crouch: elbow bent, hand forward by the knee."""
+    return {
+        "RightUpperArm": P(rx=24 - 10 * swing, rz=8),
+        "RightLowerArm": P(rx=42),
+        "RightHand": P(rx=-4),
+    }
+
+
+def crouch_idle():
+    """Crouched and still: hips low, one foot ahead and flat, the other behind
+    on its toes, the back leaning forward a little, eyes up. A slow breath."""
+    guesses = {"right": (50.0, 4.0, -100.0), "left": (70.0, 4.0, -100.0)}
+
+    def pose(breath):
+        pelvis = (-8.0, 0.0, 0.0, 0.0, -CROUCH_DROP - 0.03 * breath, 0.0)
+        return merge(
+            {"LowerTorso": pelvis, "UpperTorso": P(rx=-16 - breath), "Head": P(rx=20)},
+            pinned_legs(pelvis, (0.58, 0.32, -30.0), (0.58, -0.36, 0.0), -8.0, guesses),
+            crouch_arm(0.05 * breath), mirror(crouch_arm(-0.05 * breath)),
+        )
+    return [
+        (0.0, pose(0.0), CUBIC, INOUT),
+        (1.3, pose(1.0), CUBIC, INOUT),
+        (2.6, pose(0.0), CUBIC, INOUT),
+    ]
+
+
+CROUCH_WALK_SPEED = 3.0  # studs a second; Config.Crouch.speed takes it from the library
+
+
+def crouch_walk():
+    """Crouch-walk: the hips stay low and level, short careful steps with the
+    feet planted, the back leaning forward, eyes up."""
+    def pelvis(p):
+        sway = 2 * math.pi * (p - 0.05)
+        return (
+            -8.0,
+            5 * math.cos(2 * math.pi * p),
+            2 * math.sin(sway),
+            0.05 * math.sin(sway),
+            -CROUCH_DROP + 0.04 * math.cos(2 * sway),
+            0.0,
+        )
+
+    def sole_pitch(p):  # + is toes up
+        if p < 0.1:
+            return 8 * (1 - smooth(0.0, 0.1, p))
+        if p < 0.45:
+            return 0.0
+        if p < 0.62:
+            return -22 * smooth(0.45, 0.62, p)
+        return -22 + 30 * smooth(0.62, 0.95, p)
+
+    return planted_gait(
+        count=24, length=0.8, speed=CROUCH_WALK_SPEED, stance_share=0.62, front_share=0.5,
+        width=RIG_HIP[0] + 0.08, turnout=-6.0, toe_yaw=-6.0,
+        pelvis=pelvis,
+        chest=lambda p: (-16.0, -7 * math.cos(2 * math.pi * p), -2 * math.sin(2 * math.pi * (p - 0.05))),
+        head=lambda p: P(rx=20, ry=4 * math.cos(2 * math.pi * p)),
+        sole_pitch=sole_pitch,
+        lift=lambda u: 0.16 * math.sin(math.pi * u) ** 2,
+        ease=0.5,
+        arm=lambda p: crouch_arm(math.cos(2 * math.pi * p)),
+        guess=(60.0, 3.0, -100.0), start=0.3,
+    )
+
+
+def slide():
+    """The slide: hips almost on the ground, leaning back, the left leg out
+    in front on its heel, the right leg folded with the foot flat, the right
+    hand forward and the left arm thrown back. A held pose with a small
+    shudder; Animate fades it in and out."""
+    guesses = {"right": (95.0, 5.0, -135.0), "left": (70.0, 0.0, -20.0)}
+
+    def pose(shudder):
+        pelvis = (22.0, 10.0, 0.0, 0.0, -1.25 + 0.02 * shudder, 0.0)  # leaning back, turned a little
+        return merge(
+            {"LowerTorso": pelvis, "UpperTorso": P(rx=8, ry=-10), "Head": P(rx=-26)},
+            pinned_legs(pelvis, (0.6, -0.15, 0.0), (0.45, -1.45, 35.0), -6.0, guesses),
+            {"RightUpperArm": P(rx=35, rz=10), "RightLowerArm": P(rx=25), "RightHand": P(rx=-4)},
+            {"LeftUpperArm": P(rx=-55, rz=-28), "LeftLowerArm": P(rx=20), "LeftHand": P(rx=-4)},
+        )
+    return [
+        (0.0, pose(0.0), LINEAR, IN),
+        (0.1, pose(1.0), LINEAR, IN),
+        (0.2, pose(0.0), LINEAR, IN),
+    ]
+
+
 ARMS = {"RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand"}
 TWO_GUN_AIM_JOINTS = ARMS | {"UpperTorso", "Head"}
 TWO_GUN_FIRE_JOINTS = ARMS | {"UpperTorso", "Head"}
@@ -1311,6 +1431,9 @@ CLIPS = [
     ("AnimeJump", jump_anime(), True, MOVEMENT, None),
     ("AnimeFall", fall_anime(), True, MOVEMENT, None),
     ("AnimeLand", land_anime(), False, ACTION, None),
+    ("CrouchIdle", crouch_idle(), True, IDLE, None),
+    ("CrouchWalk", crouch_walk(), True, MOVEMENT, None),
+    ("Slide", slide(), True, ACTION, None),
     ("TwoGunAim", two_gun_aim(), True, ACTION2, TWO_GUN_AIM_JOINTS),
     ("DoubleShot", double_shot(), False, ACTION3, TWO_GUN_FIRE_JOINTS),
     ("GunSpin", gun_spin(), False, ACTION2, SPIN_JOINTS),

@@ -94,6 +94,17 @@ landing at a run goes straight back to running.
 
 Dash: Q, gamepad Y, or the on-screen button on phones; every 3 seconds.
 
+Crouch and slide: Left Ctrl, gamepad X, or the on-screen DUCK button
+(`Movement/Crouch.luau`). Pressed while running it is a slide: about 13.5
+studs, starting at 24 studs a second and slowing to 10, every 1.5 seconds,
+ground only. The guns work during a slide, which they don't while sprinting
+or rolling. Pressed any other time it toggles a crouch (3 studs a second,
+with its own idle and planted-feet walk). Holding the input to the end of a
+slide leaves the character crouched. Sprinting (with the input released),
+jumping, rolling or dashing stands it back up. The camera comes down with
+both. Looks only for now: the physics body keeps its standing height, so
+crouching doesn't fit under anything, and hits still use the fixed hitboxes.
+
 Roll: E, gamepad B, or the on-screen button; a forward tumble of about 12
 studs, from the ground only, every 1.2 seconds. The character commits to one
 direction. No invincibility yet. E is also Roblox's default interact key

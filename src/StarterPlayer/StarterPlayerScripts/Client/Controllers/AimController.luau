@@ -15,6 +15,7 @@
 	             every frame and made aiming stutter, 2026-11-30)
 	  Crosshair  a small crosshair in the centre while aiming; shots go there
 	  Zoom       caps how far the camera scrolls out (Config.Camera.maxZoom)
+	  Height     the camera comes down with a crouch or a slide (Humanoid.CameraOffset)
 	  Style      a short label naming the camera style when it switches (V) and
 	             once at spawn. In the anime "free" style nothing here moves the
 	             camera, since the character never aims (Facing, Gun)
@@ -56,6 +57,7 @@ local controllers
 local localPlayer = Players.LocalPlayer
 local blend = 0 -- 0 is the normal camera, 1 is fully over the shoulder
 local iconHidden = false
+local cameraDrop = 0 -- how far the camera is lowered for a crouch or slide right now
 local crosshair: Frame? = nil
 local styleLabel: TextLabel? = nil
 local styleShown: { character: Model?, free: boolean? } = {}
@@ -180,6 +182,23 @@ local function updateCamera(dt: number)
 		crosshair.Visible = t > 0.5
 	end
 	updateStyleLabel(character)
+
+	-- The camera comes down with a crouch or a slide.
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if character and humanoid then
+		local target = if Movement.Crouch.isSliding(character)
+			then Config.Slide.cameraDrop
+			elseif Movement.Crouch.isCrouched(character) then Config.Crouch.cameraDrop
+			else 0
+		cameraDrop += (target - cameraDrop) * math.min(1, dt * 10)
+		if math.abs(target - cameraDrop) < 0.005 then
+			cameraDrop = target
+		end
+		local offset = Vector3.new(0, -cameraDrop, 0)
+		if humanoid.CameraOffset ~= offset then
+			humanoid.CameraOffset = offset
+		end
+	end
 end
 
 function AimController.init(registry)

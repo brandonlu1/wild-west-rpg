@@ -98,9 +98,14 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 	local velocity: Vector3 = rig.root.AssemblyLinearVelocity
 	local planar = Vector3.new(velocity.X, 0, velocity.Z)
 	local speed = planar.Magnitude
+	local character: Model = rig.character
+	local crouched = character:GetAttribute("Crouched") == true
+	if crouched then
+		fade = Config.Fade.crouch
+	end
 
 	if speed < L.idleBelow then
-		want(wanted, "idle", 1, 1, P.idle, fade, true)
+		want(wanted, if crouched then "crouchIdle" else "idle", 1, 1, P.idle, fade, true)
 		return
 	end
 
@@ -120,7 +125,6 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 	-- not the velocity (which wobbles, and can differ between the server and
 	-- the predicting client), with a gap between starting and stopping
 	-- (Config.Aim.backpedalOn/Off) so it never flips back and forth.
-	local character: Model = rig.character
 	local backpedal = false
 	if character:GetAttribute("Strafe") == true then
 		backpedal = character:GetAttribute("Backpedal") == true
@@ -138,6 +142,12 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 		character:SetAttribute("Backpedal", backpedal)
 	end
 	local direction = if backpedal then -1 else 1
+
+	if crouched then
+		local warp = math.min(speed / Config.Crouch.speed, 2)
+		want(wanted, "crouchWalk", 1, warp * direction, P.locomotion, fade, true)
+		return
+	end
 
 	want(wanted, "walk", walkWeight, walkWarp * direction, P.locomotion, fade, true)
 	want(wanted, "run", runWeight, runWarp * direction, P.locomotion, fade, true)
@@ -249,6 +259,12 @@ function Animate.step(rig: any, now: number)
 		want(wanted, "roll", 1, 1, P.action, F.dash, false, rollStart)
 	end
 
+	-- The slide: a held pose for as long as the slide carries the character.
+	local sliding = character:GetAttribute("Sliding") == true
+	if sliding then
+		want(wanted, "slide", 1, 1, P.action, F.slide, true)
+	end
+
 	-- Drawing or holstering the pistols (key 1), over the legs, even at a run.
 	local armed = character:GetAttribute("Armed") == true
 	local armedAt = character:GetAttribute("ArmedAt") :: number?
@@ -264,7 +280,10 @@ function Animate.step(rig: any, now: number)
 	-- The gun arm, over whatever the legs are doing. Only with the pistols
 	-- drawn; not during a roll, and not while running: starting to sprint
 	-- lowers a raised gun at once.
-	local running = character:GetAttribute("Sprinting") == true and humanoid.MoveDirection.Magnitude > 0.1
+	local running = character:GetAttribute("Sprinting") == true
+		and humanoid.MoveDirection.Magnitude > 0.1
+		and not sliding
+		and character:GetAttribute("Crouched") ~= true
 	if armed and not rolling and not running then
 		local fireAt = character:GetAttribute("FireAt") :: number?
 		local raised = character:GetAttribute("Aiming") == true

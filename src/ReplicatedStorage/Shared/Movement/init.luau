@@ -10,8 +10,9 @@
 	  Client  steps only the local player's character (prediction)
 
 	Each step runs Sprint.step (walk speed, or run speed while the sprint
-	input is held), then Roll.step and Dash.step (each may ask for a push; the roll
-	wins and blocks the dash, and the dash blocks the roll), sets the one
+	input is held), Crouch.step (a slide if running, a crouch otherwise), then
+	Roll.step and Dash.step (each may ask for a push; the roll wins and blocks
+	the dash, the dash blocks the roll, and a slide blocks both), sets the one
 	shared push, runs Equip.step (bare hands or pistols, key 1), Gun.step (aim
 	and fire once the pistols are drawn, animation only for now) and
 	Facing.step (while the guns are up, face where the camera looks), then
@@ -34,6 +35,7 @@ local RunService = game:GetService("RunService")
 
 local Animate = require(script.Animate)
 local Config = require(script.Config)
+local Crouch = require(script.Crouch)
 local Dash = require(script.Dash)
 local Equip = require(script.Equip)
 local Facing = require(script.Facing)
@@ -43,7 +45,7 @@ local Inputs = require(script.Inputs)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "CamStyle" }
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "CamStyle", "Crouch" }
 
 export type Rig = {
 	player: Player,
@@ -59,6 +61,7 @@ export type Rig = {
 	sprintAction: InputAction?,
 	equipAction: InputAction?,
 	camStyleAction: InputAction?,
+	crouchAction: InputAction?,
 }
 
 local Movement = {}
@@ -69,6 +72,7 @@ Movement.Roll = Roll
 Movement.Gun = Gun
 Movement.Equip = Equip
 Movement.Facing = Facing
+Movement.Crouch = Crouch
 Movement.GunProp = GunProp
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
@@ -144,6 +148,7 @@ local function addRig(player: Player, character: Model)
 		sprintAction = actions.Sprint,
 		equipAction = actions.Equip,
 		camStyleAction = actions.CamStyle,
+		crouchAction = actions.Crouch,
 	}
 end
 
@@ -199,9 +204,20 @@ function Movement.start()
 		for _, rig in rigs do
 			local character = rig.character
 			Sprint.step(rig)
-			local rollVelocity = Roll.step(rig, now, Dash.isActive(character, now))
-			local dashVelocity = Dash.step(rig, now, Roll.isActive(character, now))
-			local velocity = rollVelocity or dashVelocity
+
+			-- Crouch and slide (Left Ctrl): a slide if running, a crouch otherwise.
+			-- A roll or dash already under way blocks both, and a slide blocks them.
+			local slideVelocity = Crouch.step(
+				rig,
+				now,
+				Sprint.wantsRun(rig),
+				Roll.isActive(character, now) or Dash.isActive(character, now)
+			)
+			local sliding = Crouch.isSliding(character)
+
+			local rollVelocity = Roll.step(rig, now, sliding or Dash.isActive(character, now))
+			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now))
+			local velocity = rollVelocity or dashVelocity or slideVelocity
 
 			local push = rig.push
 			if velocity then
@@ -235,6 +251,7 @@ function Movement.start()
 				and Equip.isReady(character, now)
 				and not running
 				and not rolling
+				and not Crouch.isCrouched(character)
 				and velocity == nil
 				and not Gun.isRaised(character, now)
 			Gun.flourish(rig, now, strolling)

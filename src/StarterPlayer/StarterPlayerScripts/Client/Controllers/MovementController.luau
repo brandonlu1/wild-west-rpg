@@ -39,6 +39,8 @@ local localPlayer = Players.LocalPlayer
 local lastDashSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastRollSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local rollRecovered: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local lastSlideSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local slideDusted: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastShotSeen: number? = nil
 local firstKickAt: number? = nil
 local secondKickAt: number? = nil
@@ -171,6 +173,24 @@ local function watchMoves()
 				end
 			end
 		end
+
+		-- A slide kicks up dust as it starts, and a little more along the way.
+		local slideStarted = Movement.Crouch.slidAt(character)
+		if slideStarted then
+			if slideStarted ~= lastSlideSeen[character] then
+				lastSlideSeen[character] = slideStarted
+				slideDusted[character] = slideStarted
+				if now - slideStarted < 0.3 then
+					puffDust(character, Config.Slide.dustCount)
+					if player == localPlayer then
+						startFovPunch(Config.Slide.fovPunch, Config.Slide.fovSeconds)
+					end
+				end
+			elseif Movement.Crouch.isSliding(character) and now - (slideDusted[character] or 0) > 0.15 then
+				slideDusted[character] = now
+				puffDust(character, 4)
+			end
+		end
 	end
 
 	-- Your own shots kick the camera a little. The FOV punch is shared, so a
@@ -245,6 +265,7 @@ local function makeTouchButtons()
 	end
 	gunButtonsShown = nil -- set them on the next frame
 	addButton("Sprint", "RUN", Vector2.new(-300, -85))
+	addButton("Crouch", "DUCK", Vector2.new(-300, -160)) -- a slide while running
 end
 
 function MovementController.init(_registry) end
