@@ -10,6 +10,20 @@
 	            roll; a tiny one for each of your own shots
 	  Buttons   on-screen DASH, ROLL, FIRE and AIM buttons on touch devices,
 	            wired into each input action's Touch binding
+	  Turning   while the simulation holds the character's facing (locked to the
+	            camera while aiming, or committed to a roll or slide), Roblox's
+	            own turning is switched off from this device as well. Movement
+	            sets Humanoid.AutoRotate = false inside the simulation, but that
+	            does not last: measured 2026-11-30, AutoRotate was back on at
+	            the start of every step on the server and the client, and the
+	            body turned 20 to 34 degrees toward the move direction each step
+	            before Facing turned it back to the camera. Walking forward the
+	            two agree; sideways or backward the character shook. So here,
+	            outside the simulation: AutoRotate off while the facing is
+	            held, and UserGameSettings.RotationType set to CameraRelative
+	            while it is locked to the camera (what shift lock and first
+	            person use), so if the engine turns the body anyway it turns it
+	            to the camera, the same way Facing does.
 
 	A move is noticed by its DashStart or RollStart attribute changing. If the
 	server rolls a predicted move back, the puff has already played; it's small
@@ -71,6 +85,66 @@ local function updateGunButtons()
 	if gunButtons.Aim then
 		gunButtons.Aim.Visible = canAim
 	end
+end
+
+-- Turning (see the header). `turnHeld`: was the facing held last frame.
+local UserGameSettings = UserSettings():GetService("UserGameSettings")
+local turnHeld = false
+local cameraLocked = false
+
+-- TEMPORARY (2026-11-30): the render-side half of Movement's aim diagnostics.
+-- Counts, while locked to the camera, how often this device found AutoRotate
+-- on or the rotation type not camera-relative before setting them again.
+local turnDiag = { frames = 0, autoRotateOn = 0, wrongType = 0 }
+
+local function updateTurning()
+	local character = localPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if character == nil or humanoid == nil then
+		turnHeld = false
+		return
+	end
+	local locked = character:GetAttribute("AimLock") == true
+	local held = locked or character:GetAttribute("RollLock") == true or character:GetAttribute("SlideLock") == true
+
+	if locked and RunService:IsStudio() then
+		turnDiag.frames += 1
+		if humanoid.AutoRotate then
+			turnDiag.autoRotateOn += 1
+		end
+		if UserGameSettings.RotationType ~= Enum.RotationType.CameraRelative then
+			turnDiag.wrongType += 1
+		end
+		if turnDiag.frames >= 120 then
+			print(
+				string.format(
+					"[AimDiag render] frames=%d | autoRotate found on=%d | rotationType found not camera-relative=%d",
+					turnDiag.frames,
+					turnDiag.autoRotateOn,
+					turnDiag.wrongType
+				)
+			)
+			turnDiag.frames, turnDiag.autoRotateOn, turnDiag.wrongType = 0, 0, 0
+		end
+	end
+
+	if held then
+		if humanoid.AutoRotate then
+			humanoid.AutoRotate = false
+		end
+	elseif turnHeld then
+		humanoid.AutoRotate = true
+	end
+	turnHeld = held
+
+	if locked then
+		if UserGameSettings.RotationType ~= Enum.RotationType.CameraRelative then
+			UserGameSettings.RotationType = Enum.RotationType.CameraRelative
+		end
+	elseif cameraLocked then
+		UserGameSettings.RotationType = Enum.RotationType.MovementRelative
+	end
+	cameraLocked = locked
 end
 
 local function feetPosition(character: Model): Vector3?
@@ -275,6 +349,7 @@ function MovementController.start()
 		watchMoves()
 		updateFovPunch()
 		updateGunButtons()
+		updateTurning()
 	end)
 	task.spawn(makeTouchButtons)
 end
