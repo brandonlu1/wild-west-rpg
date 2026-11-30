@@ -11,11 +11,7 @@
 	Attributes on the character:
 	  AimLock   true while this module holds Humanoid.AutoRotate off
 	  Strafe    true while facing the camera (Animate reads it)
-	  AimPitch  how far up (+) or down (-) the camera looks, whole degrees,
-	            clamped to Config.Aim.maxPitch; clients bend the upper body by it
 ]]
-
-local Config = require(script.Parent.Config)
 
 local Facing = {}
 
@@ -33,12 +29,6 @@ function Facing.step(rig: any, locked: boolean)
 				local position = rig.root.CFrame.Position
 				rig.root.CFrame = CFrame.lookAt(position, position + flat.Unit)
 			end
-			-- Whole degrees, so the server and the client land on the same number.
-			local pitch = math.floor(math.deg(math.asin(math.clamp(look.Y, -1, 1))) + 0.5)
-			pitch = math.clamp(pitch, -Config.Aim.maxPitch, Config.Aim.maxPitch)
-			if character:GetAttribute("AimPitch") ~= pitch then
-				character:SetAttribute("AimPitch", pitch)
-			end
 		end
 		if humanoid.AutoRotate then
 			humanoid.AutoRotate = false
@@ -54,7 +44,6 @@ function Facing.step(rig: any, locked: boolean)
 		end
 		character:SetAttribute("AimLock", false)
 		character:SetAttribute("Strafe", false)
-		character:SetAttribute("AimPitch", 0)
 	end
 end
 

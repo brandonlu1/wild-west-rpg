@@ -144,8 +144,11 @@ Config.Aim = {
 	firstPersonBelow = 1.5, -- zoomed in closer than this counts as first person: no shoulder offset
 	zoom = 10, -- degrees of field of view taken off while aiming
 	blendSeconds = 0.12, -- how fast the camera moves in and out
-	maxPitch = 50, -- the upper body bends to follow the camera up or down this far
-	pitchShare = 0.8, -- how much of that bend is at the waist (the rest is the arms' own aim)
+	-- While facing the camera, stepping backward plays the walk/run in reverse.
+	-- It starts once the move is this far behind (0 sideways, 1 straight back)
+	-- and stops below `backpedalOff`; the gap stops it flipping every frame.
+	backpedalOn = 0.5,
+	backpedalOff = 0.2,
 }
 Config.BaseFov = 70 -- Roblox's default field of view; dash and roll punches add to it
 

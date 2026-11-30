@@ -116,14 +116,28 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 
 	-- Strafing (facing the camera while aiming): there are no sideways or
 	-- backward clips yet, so stepping backward plays the same cycle in
-	-- reverse, and sideways steps play it forward.
-	local direction = 1
-	if rig.character:GetAttribute("Strafe") == true then
-		local localDir = rig.root.CFrame:VectorToObjectSpace(planar.Unit)
-		if localDir.Z > 0.35 then
-			direction = -1
+	-- reverse, and sideways steps play it forward. Read from the move input,
+	-- not the velocity (which wobbles, and can differ between the server and
+	-- the predicting client), with a gap between starting and stopping
+	-- (Config.Aim.backpedalOn/Off) so it never flips back and forth.
+	local character: Model = rig.character
+	local backpedal = false
+	if character:GetAttribute("Strafe") == true then
+		backpedal = character:GetAttribute("Backpedal") == true
+		local move: Vector3 = rig.humanoid.MoveDirection
+		if move.Magnitude > 0.1 then
+			local behind = rig.root.CFrame:VectorToObjectSpace(move.Unit).Z
+			if backpedal and behind < Config.Aim.backpedalOff then
+				backpedal = false
+			elseif not backpedal and behind > Config.Aim.backpedalOn then
+				backpedal = true
+			end
 		end
 	end
+	if backpedal ~= (character:GetAttribute("Backpedal") == true) then
+		character:SetAttribute("Backpedal", backpedal)
+	end
+	local direction = if backpedal then -1 else 1
 
 	want(wanted, "walk", walkWeight, walkWarp * direction, P.locomotion, fade, true)
 	want(wanted, "run", runWeight, runWarp * direction, P.locomotion, fade, true)

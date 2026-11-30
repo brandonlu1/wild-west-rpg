@@ -121,18 +121,27 @@ WeaponService.
 Aiming copies the scheme most Roblox gun games use (The Wild West, Westbound,
 Jailbreak; researched 2026-11-30). The camera is Roblox's normal free camera
 until the guns come up. While aiming, the camera eases over the right shoulder
-and closes in, the mouse locks to the centre, a crosshair shows there, and the
+and closes in, the mouse icon hides, a crosshair shows in the centre, and the
 character turns to face where the camera looks. A shot from the hip turns the
 character to the camera too, so shots always go toward the centre of the screen.
 The turning happens in the simulation (`Movement/Facing.luau`) from
 `Player:GetCameraState()`, which the server gets with each player's input, so
-the server and the predicting client agree. The upper body bends at the waist to
-follow the camera up or down (`AimPitch`, drawn by each client; looks only,
-since hits use fixed hitboxes). Stepping backward while aiming plays the walk or
-run in reverse. There are no sideways clips yet, so side steps play the forward
-cycle. Real shots should raycast from the camera through the screen centre to
-find the aim point, then from the muzzle to that point. Numbers are in
-`Config.Aim`.
+the server and the predicting client agree. Stepping backward while aiming
+plays the walk or run in reverse (from the move input, with a gap between
+starting and stopping so it can't flip). There are no sideways clips yet, so
+side steps play the forward cycle. The guns stay level when the camera looks
+up or down; that needs aim clips pointing up and down, blended by pitch in
+`Animate`. Real shots should raycast from the camera through the screen
+centre to find the aim point, then from the muzzle to that point. Numbers are
+in `Config.Aim`.
+
+Under Server Authority, animation is part of the fixed-step simulation, so
+never write joint `Transform`s from a frame event to pose a character (the
+first aim did, to bend the waist, and the upper body flickered). Pose through
+clips and their weights inside `Movement/Animate`. Also leave
+`UserInputService.MouseBehavior` to Roblox's camera while the right mouse
+button is held: it locks the mouse itself, and setting it too fought it
+every frame.
 
 ## Animations
 
