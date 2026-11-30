@@ -15,10 +15,12 @@
 	reaches the grip, the hand pistol and the holstered one are in the same
 	place, and showing one instead of the other doesn't jump.
 
-	The holster is a back plate with a pouch around the lower barrel, cut low
-	enough that a pistol pulled POUCH_CLEAR studs along its barrel has its
-	muzzle out of the leather. The DrawPistol clip pulls it a little further
-	than that before turning it (PISTOL_PULL in make_clips.py).
+	The holster is a back plate, flat on the side of the hip, with a pocket
+	for the muzzle: cut low enough that a pistol pulled POUCH_CLEAR studs
+	along its barrel has its muzzle out of the leather. The DrawPistol clip
+	pulls it a little further than that before turning it (PISTOL_PULL in
+	make_clips.py). The pull is short because the holster sits high, at the
+	waist, where the arm has little room left to lift.
 
 	  attach(character)        server, once per character (and again once the
 	                           avatar's own body parts load)
@@ -40,7 +42,7 @@ local BRASS = Color3.fromRGB(196, 158, 82)
 -- Grip space: the barrel's tip is this far along -Z, and the pouch lets it
 -- go after the pistol has come out this far.
 local BARREL_TIP = 1.275
-local POUCH_CLEAR = 0.775
+local POUCH_CLEAR = 0.38
 local POUCH_BOTTOM = 1.37
 
 local function block(name: string, size: Vector3, color: Color3, cframe: CFrame, parent: Instance): Part

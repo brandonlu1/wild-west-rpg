@@ -1234,7 +1234,7 @@ def arm_to(side, pelvis, chest, wrist, guess, hand=ZERO):
     if far > 1.6:  # a nearly straight arm is as far as it goes
         wrist = [shoulder[i] + reach[i] * 1.6 / far for i in range(3)]
     shape = arm_reaching(total, wrist, guess, pelvis)
-    upper = _euler(_mul(_transpose(matrix(*total)), matrix(shape[0], 0.0, shape[1])))
+    upper = _euler(_mul(_transpose(matrix(*total)), matrix(shape[0], shape[3], shape[1])))
     arm = {"RightUpperArm": P(rx=upper[0], ry=upper[1], rz=upper[2]), "RightLowerArm": P(rx=shape[2]), "RightHand": hand}
     return mirror(arm) if side == "Left" else arm
 
@@ -1311,10 +1311,11 @@ def gun_arm(side, chest, arm, muzzle, spin=0.0):
     if side == "Left":
         chest = (chest[0], -chest[1], -chest[2])
         muzzle = (-muzzle[0], muzzle[1], muzzle[2])
-    raise_, out, bend = arm
+    raise_, out, bend = arm[:3]
+    twist = arm[3] if len(arm) > 3 else 0.0  # the upper arm turned about its own length
     # The arm shape is meant in root space, whichever way the chest has leaned
     # and turned: work out the upper arm's angles relative to the chest.
-    Rupper = matrix(raise_, 0.0, out)
+    Rupper = matrix(raise_, twist, out)
     upper = _euler(_mul(_transpose(matrix(*chest)), Rupper))
     Rfore = _mul(Rupper, matrix(bend, 0.0, 0.0))
 
@@ -1489,29 +1490,37 @@ def holster_guns():
 # along its own barrel until the muzzle is clear of the leather, rocked level
 # at the hip, and pushed out in front. No spin.
 #
-# The holster is raked: the barrel leans PISTOL_RAKE degrees forward of
-# straight down, like a fast-draw rig. That lets the forearm stay in line with
-# the barrel for the whole pull (the elbow goes back and up, the wrist stays
-# straight); pulling a pistol straight up out of an upright holster needs the
-# wrist cocked 40 degrees and the elbow flared out.
+# The holster sits on the side of the hip, high: the grip above the belt and
+# the barrel ending at the upper thigh (user, 2026-11-30: "the holsters would
+# have the guns right by the waist sticking by them instead of near the
+# hands", then picked "side of the hips, higher"). It lies flat on the body:
+# the wrist is PISTOL_HOLSTER_X from the middle, which puts the pistol's back
+# plate on the side of the leg ("hugging the body instead of protruding out").
+# PISTOL_GRIP_HANG is where a hanging arm would hold it; the holster is
+# PISTOL_HOLSTER_RAISE above that and PISTOL_HOLSTER_BACK behind it, so the
+# pistol lies on the side of the hip instead of overhanging the front of the
+# thigh. The barrel leans only PISTOL_RAKE degrees forward of straight down:
+# the side of the hip is one stud deep and an upright pistol is 0.85 from
+# backstrap to sights, so it fits; raked 28 degrees it is 1.46 and half a
+# stud of barrel hangs out in front of the leg. (The price is a wrist cocked
+# 25 to 40 degrees through the pull, since the forearm can't stay in line
+# with an upright barrel.)
+#
+# The price of a high holster is a short pull. With the hand already at the
+# waist there is little room under the shoulder: past about 0.45 studs the
+# elbow has to fold flat. So PISTOL_PULL is short, and GunProp cuts the pouch
+# down to a pocket for the muzzle so the barrel is clear by then
+# (POUCH_CLEAR there). With the holster down by the hanging hand the pull
+# was 0.78 at a 26 degree rake, with the forearm in line with the barrel.
 # Config.Equip (one pistol) must match these numbers; `--grip1` prints its gripPose.
-PISTOL_RAKE = 26.0
+PISTOL_RAKE = 10.0
 PISTOL_MUZZLE = (0.0, -math.cos(math.radians(PISTOL_RAKE)), -math.sin(math.radians(PISTOL_RAKE)))
-# The hand on the holstered grip: elbow eased back, forearm along the barrel.
-# PISTOL_GRIP_HANG is where a hanging arm puts it, 0.39 studs clear of the leg,
-# which left the holster sticking out from the body (user, 2026-11-30: "lets
-# make the holster CLOSER to the body, basically hugging the body"). So the
-# wrist is brought in to PISTOL_HOLSTER_X from the middle of the body: the
-# pistol's back plate then lies flat on the hip, and the hand reaches in to
-# the waist to take it. PISTOL_GRIP (below, once the solver is defined) is the
-# arm shape that puts the wrist there.
 PISTOL_GRIP_HANG = (-8.0, 3.0, 30.0)
 PISTOL_HOLSTER_X = 1.28
+PISTOL_HOLSTER_RAISE = 0.33
+PISTOL_HOLSTER_BACK = 0.42
 PISTOL_GRIP_CHEST = (-4.0, 0.0, 0.0)  # a slight dip of the shoulders onto the grip
-# Studs the pistol travels along its barrel. The arm can do about 0.85 before
-# the elbow is forced high and wide; GunProp cuts the holster's pouch so the
-# muzzle is clear of the leather by 0.775 (HOLSTER.clearAt there).
-PISTOL_PULL = 0.78
+PISTOL_PULL = 0.4  # studs the pistol travels along its barrel
 PISTOL_TOP_CHEST = (0.0, -4.0, 3.0)  # top of the pull: upright again, gun shoulder a little back and up
 PISTOL_HIP = (-32.0, 8.0, 120.0)  # elbow back, forearm level beside the ribs: the pistol rocked level
 PISTOL_OUT = (12.0, 9.0, 74.0)  # pushed out in front at waist height
@@ -1528,10 +1537,11 @@ def wrist_of(chest, arm, pelvis=NEUTRAL):
     """Where the right wrist is (root space) for UpperTorso angles `chest` and
     a gun_arm shape `arm` = (raise, out, bend). With a LowerTorso pose
     `pelvis`, `chest` is the UpperTorso's rotation in root space (whole_chest)."""
-    raise_, out, bend = arm
+    raise_, out, bend = arm[:3]
+    twist = arm[3] if len(arm) > 3 else 0.0  # the upper arm turned about its own length
     waist = _pelvis_point(pelvis, RIG_WAIST)
     shoulder = [waist[i] + v for i, v in enumerate(_apply(matrix(*chest), RIG_SHOULDER))]
-    Rupper = matrix(raise_, 0.0, out)
+    Rupper = matrix(raise_, twist, out)
     elbow = [shoulder[i] + v for i, v in enumerate(_apply(Rupper, RIG_UPPER_ARM))]
     forearm = _apply(_mul(Rupper, matrix(bend, 0.0, 0.0)), (0.0, -RIG_FOREARM, 0.0))
     return [elbow[i] + forearm[i] for i in range(3)]
@@ -1543,19 +1553,27 @@ def _det(A):
             + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]))
 
 
-def arm_reaching(chest, target, guess, pelvis=NEUTRAL):
-    """The gun_arm shape (raise, out, bend) that puts the right wrist exactly
-    on `target`, found by Newton's method from `guess`. The hand turns with
-    gun_arm's muzzle, not with the arm, so a pistol held in it moves exactly as
-    the wrist does. `pelvis` as in wrist_of."""
-    q = list(guess)
+def arm_reaching(chest, target, guess, pelvis=NEUTRAL, free="out"):
+    """The gun_arm shape (raise, out, bend, twist) that puts the right wrist
+    exactly on `target`, found by Newton's method from `guess`. The hand turns
+    with gun_arm's muzzle, not with the arm, so a pistol held in it moves
+    exactly as the wrist does. `pelvis` as in wrist_of.
+
+    The raise and the bend are always solved for. `free` picks the third:
+    "out" (the arm swinging out to the side; the twist stays as guessed) or
+    "twist" (the upper arm turning about its own length, which carries a bent
+    forearm in toward the body while the elbow stays outside the ribs; the out
+    angle stays as guessed). A hand on a hip needs the twist: with "out" the
+    whole arm leans in through the side of the chest."""
+    q = list(guess) + [0.0] * (4 - len(guess))
+    solved = (0, 3, 2) if free == "twist" else (0, 1, 2)
     for _ in range(80):
         at = wrist_of(chest, q, pelvis)
         miss = [target[i] - at[i] for i in range(3)]
         if max(abs(c) for c in miss) < 1e-7:
             return tuple(q)
         columns = []
-        for k in range(3):
+        for k in solved:
             nudged = list(q)
             nudged[k] += 1e-4
             moved = wrist_of(chest, nudged, pelvis)
@@ -1571,12 +1589,18 @@ def arm_reaching(chest, target, guess, pelvis=NEUTRAL):
                 B[i][j] = miss[i]
             step.append(_det(B) / d)
         scale = min(1.0, 12.0 / max(abs(c) for c in step))
-        q = [q[i] + scale * step[i] for i in range(3)]
+        for j, k in enumerate(solved):
+            q[k] += scale * step[j]
     raise ValueError(f"the wrist can't reach {target}")
 
 
+# The hand on the holstered grip: elbow back and outside the ribs, forearm
+# turned in to the hip. (raise, out, bend, twist)
 _hang = wrist_of(PISTOL_GRIP_CHEST, PISTOL_GRIP_HANG)
-PISTOL_GRIP = arm_reaching(PISTOL_GRIP_CHEST, [PISTOL_HOLSTER_X, _hang[1], _hang[2]], PISTOL_GRIP_HANG)
+PISTOL_GRIP = arm_reaching(
+    PISTOL_GRIP_CHEST,
+    [PISTOL_HOLSTER_X, _hang[1] + PISTOL_HOLSTER_RAISE, _hang[2] + PISTOL_HOLSTER_BACK],
+    (-55.0, 6.0, 94.0, 18.0), free="twist")
 
 
 def pistol_pose(chest, arm, muzzle):
@@ -1603,7 +1627,7 @@ def pistol_pull(steps=4):
         u = i / steps
         target = [seated[k] - PISTOL_PULL * u * PISTOL_MUZZLE[k] for k in range(3)]
         chest = _between(PISTOL_GRIP_CHEST, PISTOL_TOP_CHEST, u)
-        arm = arm_reaching(chest, target, arm)
+        arm = arm_reaching(chest, target, arm, free="twist")
         out.append((pistol_pose(chest, arm, PISTOL_MUZZLE), arm, chest))
     return out
 
@@ -1613,7 +1637,7 @@ def pistol_reach():
     seated = wrist_of(PISTOL_GRIP_CHEST, PISTOL_GRIP)
     chest = (-1.0, 0.0, 0.0)
     target = [seated[0] + 0.06, seated[1] + 0.16, seated[2] + 0.05]
-    return pistol_pose(chest, arm_reaching(chest, target, PISTOL_GRIP), PISTOL_MUZZLE)
+    return pistol_pose(chest, arm_reaching(chest, target, PISTOL_GRIP, free="twist"), PISTOL_MUZZLE)
 
 
 def pistol_ready():
@@ -1638,7 +1662,7 @@ def draw_pistol():
     _, arm, chest = pull[-1]
     # The rock: the muzzle comes up to level as the elbow drops forward.
     half = _unit([PISTOL_MUZZLE[i] + AHEAD[i] for i in range(3)])
-    keys.append((0.275, pistol_pose(_between(chest, (-1.0, -5.0, 2.0), 0.5), _between(arm, PISTOL_HIP, 0.5), half), LINEAR, IN))
+    keys.append((0.275, pistol_pose(_between(chest, (-1.0, -5.0, 2.0), 0.5), _between(arm, PISTOL_HIP + (0.0,), 0.5), half), LINEAR, IN))
     keys.append((0.32, pistol_pose((-1.0, -5.0, 2.0), PISTOL_HIP, AHEAD), CUBIC, OUT_))
     keys.append((0.40, pistol_pose((-5.0, 6.0, 0.0), PISTOL_OUT, AHEAD), CUBIC, OUT_))  # the push
     keys.append((0.45, pistol_ready(), LINEAR, IN))
@@ -1792,7 +1816,7 @@ def idle_pistol():
         # The left arm is solved as a right arm in a mirror.
         mirrored = (pelvis[0], -pelvis[1], -pelvis[2], -pelvis[3], pelvis[4], pelvis[5])
         rest = arm_reaching(whole_chest(mirrored, (chest[0], -chest[1], -chest[2])),
-                            _pelvis_point(mirrored, holstered), PISTOL_GRIP, mirrored)
+                            _pelvis_point(mirrored, holstered), PISTOL_GRIP, mirrored, free="twist")
         down_barrel = _apply(matrix(*mirrored[:3]), PISTOL_MUZZLE)
         off = mirror(gun_arm("Right", whole_chest(mirrored, (chest[0], -chest[1], -chest[2])), rest, down_barrel))
         return merge(

@@ -43,10 +43,11 @@ Config.Library = {
 	drawGuns = { id = 123305007278907 }, -- hands to the hip holsters, pistols up with one forward spin
 	holsterGuns = { id = 80022833788964 }, -- one backward spin, pistols dropped into the holsters
 	-- One pistol, right hand (2026-11-30).
-	-- (For holsters that hung out from the hip, where a hanging hand is: draw
-	-- 119165378549265, holster 114768856091692.)
-	drawPistol = { id = 74011782962684 }, -- hand in to the grip on the hip, pistol pulled out along its barrel, rocked level, pushed out
-	holsterPistol = { id = 122157664130337 }, -- the draw backwards: tipped over the holster, slid in, hand off
+	-- (For earlier holster spots. Hung out from the hip, where a hanging hand
+	-- is: draw 119165378549265, holster 114768856091692. Flat on the thigh at
+	-- hand height: draw 74011782962684, holster 122157664130337.)
+	drawPistol = { id = 76126986372893 }, -- hand up and in to the grip at the waist, pistol pulled out along its barrel, rocked level, pushed out
+	holsterPistol = { id = 113354511702023 }, -- the draw backwards: tipped over the holster, slid in, hand off
 	oneGunAim = { id = 74311515483784 }, -- the two-gun aim's right arm alone, gun side leading
 	oneGunShot = { id = 90074598420029 }, -- snap and hold: punch out, recoil, settle
 	crouchIdle = { id = 136497320350343 }, -- hips low, one foot ahead, the other on its toes
@@ -55,8 +56,9 @@ Config.Library = {
 	-- (Earlier slides: seated, feet first with a straight lead leg, 109560623453281;
 	-- and the first, sat higher with the lead knee bent about 75 degrees, 129912556067775.)
 	-- The pistol out (2026-11-30): its own idle and run, played while Armed.
-	-- (The idle for holsters that hung out from the hip was 140021212535064.)
-	pistolIdle = { id = 82547014836940 }, -- gun side a little ahead, pistol low in front, left hand on the holstered pistol
+	-- (Idles for earlier holster spots: hung out from the hip 140021212535064;
+	-- flat on the thigh at hand height 82547014836940.)
+	pistolIdle = { id = 129142729141834 }, -- gun side a little ahead, pistol low in front, left hand on the holstered pistol
 	gunslingerRun = { id = 109616438877348, speed = 18 }, -- the sprint's legs, more twist and bounce, pistol up in front on a right-angle arm, left arm pumping
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
 	-- 101989400377185, aim 84005982243498, double shot 88015223021405, spin
@@ -203,10 +205,11 @@ Config.Gun = if PISTOLS == 2
 -- (`make_clips.py --grip`, or `--grip1` for one pistol): the hand on the
 -- holstered grip. GunProp puts each holstered pistol exactly where that pose
 -- holds it, so the swap from holster to hand doesn't jump. The one-pistol
--- holsters are raked: the barrel leans 26 degrees forward of straight down,
--- so the pistol can be pulled out along it with the forearm in line. They
--- also sit against the hip (the grip pose brings the hand in to the waist,
--- 1.28 studs from the middle of the body, not out where a hanging arm is).
+-- holsters sit high on the side of the hips, flat against the body: the grip
+-- above the belt, the barrel ending at the upper thigh, nearly upright (10
+-- degrees forward of straight down, so the whole pistol fits on the side of
+-- the hip). The grip pose brings the hand up and in to the waist (elbow
+-- back, forearm turned in) to take it.
 Config.Equip = if PISTOLS == 2
 	then {
 		pistols = 2,
@@ -232,12 +235,12 @@ Config.Equip = if PISTOLS == 2
 		holsterSwapAt = 0.24, -- the pistol is seated
 		gripPose = {
 			UpperTorso = { -4.000, 0.000, 0.000 },
-			RightUpperArm = { -11.761, 0.000, -8.152 },
-			RightLowerArm = { 47.491, 0.000, 0.000 },
-			RightHand = { -6.019, 5.419, 6.099 },
-			LeftUpperArm = { -11.761, 0.000, 8.152 },
-			LeftLowerArm = { 47.491, 0.000, 0.000 },
-			LeftHand = { -6.019, -5.419, -6.099 },
+			RightUpperArm = { -60.046, 17.479, 6.000 },
+			RightLowerArm = { 90.856, 0.000, 0.000 },
+			RightHand = { -16.322, -10.522, 15.242 },
+			LeftUpperArm = { -60.046, -17.479, -6.000 },
+			LeftLowerArm = { 90.856, 0.000, 0.000 },
+			LeftHand = { -16.322, 10.522, -15.242 },
 		},
 	}
 

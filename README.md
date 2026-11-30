@@ -149,17 +149,20 @@ Bare hands or pistols, the hotbar way Roblox anime RPGs do it (Blox Fruits,
 Type Soul): everyone spawns bare-handed with a pistol in each hip holster on a
 gun belt. Key 1, gamepad d-pad up, or the PISTOLS slot at the bottom of the
 screen draws, and pressing it again holsters. With one pistol (the current
-setting) the right hand drops onto the grip, pulls the pistol 0.78 studs
-straight out along its barrel, rocks it level beside the ribs and pushes it
-out at the waist, in half a second; holstering is the same backwards. The
-left pistol stays in its holster. The holsters are raked 26 degrees (barrel
-forward of straight down) so the forearm stays in line with the barrel
-through the pull, and cut low so the muzzle is clear of the leather by then.
-They sit against the hips with the back plate flat on the leg: the grip pose
-brings the hand in to the waist (`PISTOL_HOLSTER_X` in `make_clips.py`)
-instead of leaving the pistol out where a hanging hand is. Moving a holster
-means regenerating the draw, the holster clip and the pistol idle, since all
-three are built from the grip spot.
+setting) the right hand comes up and in to the grip at the waist (elbow
+back, forearm turned in), pulls the pistol 0.4 studs straight out along its
+barrel, rocks it level beside the ribs and pushes it out at the waist, in
+half a second; holstering is the same backwards. The left pistol stays in
+its holster. The holsters sit high on the sides of the hips, flat against
+the body: the grip above the belt, the barrel ending at mid-thigh, nearly
+upright (10 degrees forward of straight down, so the whole pistol fits on
+the side of the hip), a back plate flat on the leg and a pocket for the
+muzzle cut low enough to let go after the short pull. `PISTOL_HOLSTER_X`,
+`_RAISE` and `_BACK` in `make_clips.py` place them. Moving a holster means
+regenerating the draw, the holster clip and the pistol idle, since all
+three are built from the grip spot, and updating `Config.Equip.gripPose`.
+(R15 arms hang flat against the sides and the hands end at belt height, so
+a hanging forearm covers the grip of a holster on the side of the hip.)
 (With two pistols: hands to the grips, the pistols snap up and spin once.)
 The guns can't aim or fire until the draw ends, and on phones the FIRE and
 AIM buttons only show while the pistols are out. `Movement/Equip.luau` holds
