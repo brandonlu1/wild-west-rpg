@@ -25,15 +25,18 @@ Config.Library = {
 	-- The anime set: a pistol in each hand (2026-11-30).
 	animeIdle = { id = 134555592621871 }, -- standing easy, pistols loose
 	animeWalk = { id = 138184811298233, speed = 6 }, -- light and upright, free arm swing, planted feet
-	animeSprint = { id = 138394352432580, speed = 18 }, -- low and leaning, pistols swept back, planted feet
+	animeSprint = { id = 76890805776135, speed = 18 }, -- leaning, hips high, pistols swept back, planted feet
 	animeJump = { id = 95128309125012 }, -- the leap: one knee driven up, pistols swept back
 	animeFall = { id = 125731407075755 }, -- knees tucked, arms flung out
 	animeLand = { id = 139828613783840 }, -- deep landing, one foot ahead, a hand reaching down
-	twoGunAim = { id = 101158319080661 }, -- side-on, right gun levelled, left held in closer
-	doubleShot = { id = 134588704809972 }, -- snap and hold: right gun, recoil, whip round, left gun
-	gunSpin = { id = 130276715381915 }, -- a pistol spin now and then on the walk (right arm)
-	-- (First tries at this set, replaced: walk 107913771994770, run 101989400377185,
-	-- aim 84005982243498, double shot 88015223021405, spin 81530773144764.)
+	twoGunAim = { id = 112144550476724 }, -- both arms straight out, right gun level, left a little lower
+	doubleShot = { id = 115043569200036 }, -- snap and hold: right gun, recoil, whip round, left gun
+	gunSpin = { id = 122978897778566 }, -- a pistol spin now and then on the walk (right arm)
+	-- (Replaced versions of this set. First try: walk 107913771994770, run
+	-- 101989400377185, aim 84005982243498, double shot 88015223021405, spin
+	-- 81530773144764. Second: a sprint that sat too low, 138394352432580; an aim
+	-- and double shot with solved arms that looked twisted, 101158319080661 and
+	-- 134588704809972; spin 130276715381915.)
 
 	-- Saved for later use (named by the user, 2026-11-29).
 	gunslingerWalk = { id = 111147979557403, speed = 5.5 }, -- a hand on each holster, planted boots

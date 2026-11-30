@@ -948,48 +948,56 @@ def walk_anime():
 
 
 def run_anime_guns():
-    """Anime sprint: the body pitched far forward and low, both pistols swept
-    back and out like wings, landing on the toes, the heel kicking up behind
-    and the knee driving through in front. There is air time: each foot is
-    down for about a third of the stride."""
+    """Anime sprint: leaning well forward but tall in the hips, both pistols
+    swept back and out like wings, quick light contacts with long air time
+    (each foot is down for a quarter of the stride), the heel kicking up
+    behind and the knee coming through in front.
+
+    The hips stay high on purpose. R15 legs are short, so sinking the hips
+    even a little folds the knees hard, which reads as hunched and drives the
+    thighs into the torso; a short contact keeps the stride within reach of
+    a nearly straight leg instead."""
+    down = 0.25  # share of the stride each foot spends on the ground
+    mid = down / 2
+
     def pelvis(p):
-        drive = 2 * math.pi * (p - 0.16)  # 0.16 is the middle of the right foot's time down
+        drive = 2 * math.pi * (p - mid)  # timed to the middle of the right foot's time down
         return (
-            -18.0,  # the hips tip forward
+            -10.0,  # the hips tip forward a little; most of the lean is in the chest
             8 * math.cos(2 * math.pi * p),  # the stepping side leads
             3 * math.sin(drive),
-            0.05 * math.sin(drive),
-            -0.44 - 0.12 * math.cos(2 * drive),  # sinking onto each foot, rising in the air
+            0.04 * math.sin(drive),
+            -0.2 - 0.08 * math.cos(2 * drive),  # a small dip onto each foot, rising in the air
             0.0,
         )
 
-    def sole_pitch(p):  # + is toes up; the heel never comes down
-        if p < 0.32:
-            return -8 - 37 * smooth(0.14, 0.32, p)
-        return -45 + 37 * smooth(0.32, 0.9, p)
+    def sole_pitch(p):  # + is toes up
+        if p < down:
+            return -4 - 41 * smooth(0.1, down, p)  # lands nearly flat, the heel peeling up into the push
+        return -45 + 41 * smooth(down, 0.9, p)
 
     def wing(p):  # the arm swept back and out, lifting a little as its own leg drives
         c = math.cos(2 * math.pi * p)
         return {
-            "RightUpperArm": P(rx=-74 - 5 * c, rz=24 + 3 * c),
+            "RightUpperArm": P(rx=-78 - 5 * c, rz=22 + 3 * c),
             "RightLowerArm": P(rx=10),
             "RightHand": P(rx=-12),
         }
 
     return planted_gait(
-        count=16, length=0.42, speed=RUN_ANIME_SPEED, stance_share=0.32, front_share=0.45,
-        width=RIG_HIP[0] - 0.08, turnout=0.0, toe_yaw=0.0,
+        count=24, length=0.42, speed=RUN_ANIME_SPEED, stance_share=down, front_share=0.39,
+        width=RIG_HIP[0] - 0.06, turnout=0.0, toe_yaw=0.0,
         pelvis=pelvis,
-        chest=lambda p: (-28.0, -14 * math.cos(2 * math.pi * p), -3 * math.sin(2 * math.pi * (p - 0.16))),
-        head=lambda p: P(rx=40, ry=6 * math.cos(2 * math.pi * p)),
+        chest=lambda p: (-22.0, -12 * math.cos(2 * math.pi * p), -3 * math.sin(2 * math.pi * (p - mid))),
+        head=lambda p: P(rx=28, ry=5 * math.cos(2 * math.pi * p)),
         sole_pitch=sole_pitch,
         # The heel kicks up early, while the foot is still behind the body, and
-        # is lower again by the time it passes under the hip: a foot held high
-        # there would need the knee folded nearly flat.
-        lift=lambda u: 0.8 * math.sin(math.pi * u ** 0.55) ** 1.5,
+        # is lower again as it passes under the hip, so the knee never has to
+        # fold flat and the thigh stays clear of the chest.
+        lift=lambda u: 0.55 * math.sin(math.pi * u ** 0.6) ** 1.5,
         ease=0.35,
         arm=wing,
-        guess=(60.0, 0.0, -85.0), start=0.16,
+        guess=(45.0, 0.0, -60.0), start=mid,
     )
 
 
@@ -1096,39 +1104,78 @@ TWO_GUN_AIM_JOINTS = ARMS | {"UpperTorso", "Head"}
 TWO_GUN_FIRE_JOINTS = ARMS | {"UpperTorso", "Head"}
 SPIN_JOINTS = {"RightUpperArm", "RightLowerArm", "RightHand"}
 
-# Gun-hand spots, given for a right arm (root space: +X right, +Y up, -Z
-# forward; the shoulders are at x 0.97, y 0.85). Each is (about where the
-# wrist goes, which way the elbow leans, where the pistol points).
+
+def gun_arm(side, chest, arm, muzzle, spin=0.0):
+    """One arm holding a pistol, for UpperTorso angles `chest`.
+
+    `arm` is (raise, out, bend) in degrees: how far the upper arm is swung
+    forward, how far out to the side (- is in toward the body), and the elbow
+    bend. Plain angles on purpose: this rig's arms look cleanest held simply,
+    and solving for a hand position twists them. The shape holds in root
+    space however the shoulders have turned, so the arm keeps pointing ahead
+    while the shoulder carries it forward or back. Then the hand is turned at
+    the wrist by the little that is left, so the muzzle points exactly along
+    `muzzle` with the sights up. `spin` then turns the gun
+    about the hand, in degrees. The left arm is built as a right arm in a
+    mirror."""
+    if side == "Left":
+        chest = (chest[0], -chest[1], -chest[2])
+        muzzle = (-muzzle[0], muzzle[1], muzzle[2])
+    raise_, out, bend = arm
+    # The arm shape is meant in root space, whichever way the chest has leaned
+    # and turned: work out the upper arm's angles relative to the chest.
+    Rupper = matrix(raise_, 0.0, out)
+    upper = _euler(_mul(_transpose(matrix(*chest)), Rupper))
+    Rfore = _mul(Rupper, matrix(bend, 0.0, 0.0))
+
+    # The gun in the hand's own frame: the muzzle is the hand's -Y and the
+    # sights are its -Z (measured in Studio). Build the hand rotation that
+    # puts those along `muzzle` and straight up.
+    f = _unit(muzzle)
+    up = [-f[1] * f[0], 1.0 - f[1] * f[1], -f[1] * f[2]]
+    up = _unit(up) if math.sqrt(sum(c * c for c in up)) > 1e-6 else [0.0, 0.0, 1.0]
+    y = [-c for c in f]
+    z = [-c for c in up]
+    x = _cross(y, z)
+    Rhand = [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]]
+    hand = _euler(_mul(_mul(_transpose(Rfore), Rhand), matrix(spin, 0.0, 0.0)))
+
+    pose = {
+        "RightUpperArm": P(rx=upper[0], ry=upper[1], rz=upper[2]),
+        "RightLowerArm": P(rx=bend),
+        "RightHand": P(rx=hand[0], ry=hand[1], rz=hand[2]),
+    }
+    return mirror(pose) if side == "Left" else pose
+
+
+# Where the pistol points, and arm shapes as (raise, out, bend).
 AHEAD = (0.0, 0.0, -1.0)
 CLIMBING = (0.0, 0.707, -0.707)  # 45 degrees up: the muzzle thrown up by the recoil
-THRUST = ((0.6, 0.76, -2.1), (0.5, -1.0, 0.2), AHEAD)  # arm straight out in front
-KICKED = ((0.62, 1.45, -1.75), (0.5, -1.0, 0.2), CLIMBING)  # the same arm thrown up and back
-DRAWN = ((1.02, 0.02, -0.34), (0.3, -0.2, 1.0), AHEAD)  # pistol pulled back beside the ribs
-LEVEL = ((0.72, 0.76, -1.9), (0.5, -1.0, 0.2), AHEAD)  # the lead gun when holding an aim
-SECOND = ((0.62, 0.5, -0.9), (0.0, -1.0, 0.3), AHEAD)  # the other gun, held in closer and lower
-FORWARD = ((1.22, 0.3, -0.82), (0.3, -0.3, 1.0), AHEAD)  # forearm level out in front, for the spin
+HELD = (88.0, -4.0, 6.0)  # arm straight out in front, a touch inward
+HELD_LOW = (80.0, -4.0, 12.0)  # the same, a little lower and softer, for the second gun
+PUNCHED = (90.0, -5.0, 2.0)  # arm locked straight out
+THROWN = (112.0, -4.0, 22.0)  # the same arm thrown up by the recoil, elbow giving
+DRAWN = (-30.0, 6.0, 115.0)  # elbow pulled back, forearm level beside the ribs
+OUT_FRONT = (4.0, 12.0, 84.0)  # upper arm at the side, forearm level out in front (for the spin)
 
 
-def two_gun_stance(turn, lean, right, left, right_wrist=0.0, left_wrist=0.0):
+def two_gun_stance(turn, lean, right, left, right_muzzle=AHEAD, left_muzzle=AHEAD):
     """A whole upper-body pose: the shoulders turned `turn` degrees (+ is to
-    the left, which brings the right gun forward) and leaned `lean`, each
-    wrist on one of the spots above, the head kept facing ahead."""
+    the left, which brings the right gun forward) and leaned `lean`, each arm
+    in one of the shapes above, the head kept facing ahead."""
     chest = (lean, turn, 0.0)
-
-    def mirrored(v):
-        return (-v[0], v[1], v[2])
-
     return merge(
         {"UpperTorso": P(rx=lean, ry=turn), "Head": P(rx=2 - lean * 0.5, ry=-turn * 0.85)},
-        arm_pose("Right", chest, right[0], right[1], right_wrist, point=right[2]),
-        arm_pose("Left", chest, mirrored(left[0]), mirrored(left[1]), left_wrist, point=mirrored(left[2])),
+        gun_arm("Right", chest, right, right_muzzle),
+        gun_arm("Left", chest, left, left_muzzle),
     )
 
 
 def aim_stance(breath=0.0):
-    """Holding an aim: side-on, the right gun levelled out in front and the
-    left held in closer under it."""
-    return two_gun_stance(22.0, -5.0 + breath, LEVEL, SECOND)
+    """Holding an aim: both arms straight out in front, the right gun level at
+    the shoulder and the left a little lower, shoulders turned slightly so
+    the right gun leads."""
+    return two_gun_stance(10.0, -5.0 + breath, HELD, HELD_LOW)
 
 
 def two_gun_aim():
@@ -1140,30 +1187,29 @@ def two_gun_aim():
 
 
 # When each pistol goes off, seconds into the DoubleShot clip
-# (Config.Gun.secondShotAt must match the second).
+# (Config.Gun.firstShotAt and secondShotAt must match).
 DOUBLE_SHOT_FIRST = 0.05
 DOUBLE_SHOT_SECOND = 0.24
 DOUBLE_SHOT_SECONDS = 0.6
 
 
 def double_shot():
-    """Two shots, snap and hold. The body whips side-on and thrusts the right
-    gun out; the recoil throws that arm up and it holds there; then the body
-    whips the other way and the left gun goes out as the right is drawn back
-    to the ribs; then it settles onto the aim."""
-    right_out = two_gun_stance(38.0, -8.0, THRUST, DRAWN)
-    # (No wrist flick on the recoil: the solved arm is rolled, so turning the
-    # hand would throw the muzzle sideways. The forearm carries the climb.)
-    right_kick = two_gun_stance(30.0, -2.0, KICKED, DRAWN)
-    left_out = two_gun_stance(-38.0, -8.0, DRAWN, THRUST)
-    left_kick = two_gun_stance(-30.0, -2.0, DRAWN, KICKED)
+    """Two shots, snap and hold. The shoulders whip round and the right gun
+    punches out; the recoil throws that arm up and it holds there; then the
+    shoulders whip the other way and the left gun punches out as the right is
+    drawn back to the ribs; then it settles onto the aim. Each muzzle is
+    exactly ahead as it fires."""
+    right_out = two_gun_stance(30.0, -8.0, PUNCHED, DRAWN)
+    right_kick = two_gun_stance(22.0, -2.0, THROWN, DRAWN, right_muzzle=CLIMBING)
+    left_out = two_gun_stance(-30.0, -8.0, DRAWN, PUNCHED)
+    left_kick = two_gun_stance(-22.0, -2.0, DRAWN, THROWN, left_muzzle=CLIMBING)
     first, second = DOUBLE_SHOT_FIRST, DOUBLE_SHOT_SECOND
     return [
         (0.0, aim_stance(), LINEAR, IN),
-        (first - 0.01, right_out, LINEAR, IN),  # the thrust, in a few frames
+        (first - 0.01, right_out, LINEAR, IN),  # the punch, in a few frames
         (first + 0.03, right_kick, CUBIC, OUT_),  # the recoil
         (first + 0.11, right_kick, LINEAR, IN),  # held
-        (second - 0.01, left_out, LINEAR, IN),  # the whip round and the second thrust
+        (second - 0.01, left_out, LINEAR, IN),  # the whip round and the second punch
         (second + 0.03, left_kick, CUBIC, OUT_),
         (second + 0.11, left_kick, CUBIC, INOUT),  # held
         (DOUBLE_SHOT_SECONDS, aim_stance(), CUBIC, OUT_),
@@ -1175,11 +1221,11 @@ def gun_spin():
     spins twice around the hand, and the arm drops back to the side. Right
     arm only, so it plays over the walk."""
     rest = low_carry(0.0)
-    out = arm_pose("Right", (0.0, 0.0, 0.0), FORWARD[0], FORWARD[1], point=FORWARD[2])
     keys = [(0.0, rest, CUBIC, OUT_)]
     start, each = 0.16, 0.055
     for quarter in range(9):  # two full turns in quarter turns, at a steady rate
-        keys.append((start + each * quarter, dict(out, RightHand=P(rx=-90 * quarter)), LINEAR, IN))
+        out = gun_arm("Right", (0.0, 0.0, 0.0), OUT_FRONT, AHEAD, spin=-90.0 * quarter)
+        keys.append((start + each * quarter, out, LINEAR, IN))
     keys[-1] = (keys[-1][0], keys[-1][1], CUBIC, INOUT)
     keys.append((0.86, rest, CUBIC, OUT_))
     return keys
