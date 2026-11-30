@@ -496,6 +496,78 @@ def leg_ik(pelvis, target, turnout, guess):
     return q, Rshin
 
 
+# Arms, same rig and space as the legs above.
+RIG_WAIST = (0.0, 0.4006, 0.0)  # waist joint, from the root joint (UpperTorso turns about it)
+RIG_SHOULDER = (0.9716, 1.4465, 0.0)  # right shoulder joint, from the waist joint
+RIG_UPPER_ARM = (0.5005, -0.7739, 0.0)  # shoulder to elbow: the arm hangs beside the torso, not under the joint
+RIG_FOREARM = 0.8069  # elbow to wrist
+
+
+def _unit(v):
+    size = math.sqrt(sum(c * c for c in v))
+    return [c / size for c in v]
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def _turn_about(axis, angle):
+    """Rotation by `angle` radians about the unit vector `axis`."""
+    x, y, z = axis
+    c, s = math.cos(angle), math.sin(angle)
+    k = 1 - c
+    return [[c + x * x * k, x * y * k - z * s, x * z * k + y * s],
+            [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
+            [z * x * k - y * s, z * y * k + x * s, c + z * z * k]]
+
+
+def _pelvis_point(pelvis, local):
+    """A point fixed to the hips (given from the root joint) in root space."""
+    moved = _apply(matrix(*pelvis[:3]), local)
+    return [RIG_ROOT_JOINT[i] + pelvis[3 + i] + moved[i] for i in range(3)]
+
+
+def arm_ik(pelvis, chest, target, flare):
+    """Poses for the right upper arm and forearm that put the wrist exactly on
+    `target` (root space), for LowerTorso pose `pelvis` and UpperTorso angles
+    `chest`.
+
+    The elbow bend follows from how far the hand is from the shoulder. That
+    leaves the arm free to spin about the shoulder-to-hand line; it is spun to
+    where the elbow sits furthest along `flare` (a root-space direction).
+    Returns ((rx, ry, rz) for the upper arm, elbow rx, the elbow's position)."""
+    Rchest = _mul(matrix(*pelvis[:3]), matrix(*chest))
+    waist = _pelvis_point(pelvis, RIG_WAIST)
+    shoulder = [waist[i] + v for i, v in enumerate(_apply(Rchest, RIG_SHOULDER))]
+    reach = _apply(_transpose(Rchest), [target[i] - shoulder[i] for i in range(3)])  # in the chest's frame
+    distance = math.sqrt(sum(c * c for c in reach))
+
+    ux, uy, _ = RIG_UPPER_ARM
+    cos_bend = (distance ** 2 - ux * ux - uy * uy - RIG_FOREARM ** 2) / (-2 * uy * RIG_FOREARM)
+    if abs(cos_bend) > 1:
+        raise ValueError(f"hand target out of reach (it is {distance:.2f} studs from the shoulder)")
+    bend = math.acos(cos_bend)  # + folds the forearm forward
+    # shoulder to wrist in the upper arm's own frame, with the elbow bent that much
+    wrist = [ux, uy - RIG_FOREARM * math.cos(bend), -RIG_FOREARM * math.sin(bend)]
+
+    a, b = _unit(wrist), _unit(reach)
+    axis = _cross(a, b)
+    sine = math.sqrt(sum(c * c for c in axis))
+    cosine = sum(a[i] * b[i] for i in range(3))
+    aim = _turn_about(_unit(axis), math.atan2(sine, cosine)) if sine > 1e-9 else matrix(0, 0, 0)
+
+    best = None
+    for step in range(360):
+        Rupper = _mul(_turn_about(b, math.radians(step)), aim)
+        elbow = _apply(Rchest, _apply(Rupper, RIG_UPPER_ARM))
+        score = sum(elbow[i] * flare[i] for i in range(3))
+        if best is None or score > best[0]:
+            best = (score, Rupper, elbow)
+    _, Rupper, elbow = best
+    return _euler(Rupper), math.degrees(bend), [shoulder[i] + elbow[i] for i in range(3)]
+
+
 # The ground speed the cowboy walk's stride is built for. Config.Speed.walk and
 # Config.Locomotion.walkClipSpeed must match it, or the boots slide.
 WALK_COWBOY_SPEED = 5.5
@@ -503,8 +575,9 @@ WALK_COWBOY_SPEED = 5.5
 
 def walk_cowboy(count=24, length=0.66, speed=WALK_COWBOY_SPEED):
     """Cowboy swagger: bow-legged, heel first, the hips swaying out over each
-    planted boot while the shoulders roll the other way, elbows out with the
-    hands hovering by the holsters, chin a little down.
+    planted boot while the shoulders roll the other way, a hand resting on
+    each holster at the side of the hips with the elbows angled back, chin a
+    little down.
 
     The boots come first. Each planted boot is pinned to the ground: it moves
     straight back at exactly `speed`, at a fixed height and width, for 60% of
@@ -576,26 +649,50 @@ def walk_cowboy(count=24, length=0.66, speed=WALK_COWBOY_SPEED):
             "RightFoot": P(rx=foot[0], ry=foot[1], rz=foot[2]),
         }
 
-    def arm(p):  # elbow out, swinging a little against the leg
-        c = math.cos(2 * math.pi * p)
-        return {
-            "RightUpperArm": P(rx=-4 - 8 * c, rz=15),
-            "RightLowerArm": P(rx=38 - 5 * c),
-            "RightHand": P(rz=-8),
+    def chest(p):  # UpperTorso angles: the shoulders roll against the hips and dip toward the planted side
+        sway = 2 * math.pi * (p - 0.05)
+        return (2.0, -14 * math.cos(2 * math.pi * p), -6 * math.sin(sway))
+
+    # A hand on each holster. Each wrist is pinned to a spot on the side of the
+    # hips at belt height (given from the root joint), and the arm is solved to
+    # reach it with the elbow angled back, so the hands ride the hips while the
+    # shoulders roll. Belt height, not lower: straight arms hang exactly to the
+    # belt, so the hand has to sit there for the elbow to bend at all.
+    # The hand gives a little with the shoulders (`give`: 0 is locked to the
+    # hips, 1 rides the chest). Locked, the elbows pump hard with every roll of
+    # the shoulders; a little give keeps them quiet.
+    holster = (1.3, 0.5, -0.1)
+    give = 0.5
+    elbows = (0.35, 0.0, 1.0)  # back, and a little out
+    arms = [None] * count
+    for i in range(count):
+        p = i / count
+        hips = pelvis(p)
+        on_hips = _pelvis_point(hips, holster)
+        Rchest = _mul(matrix(*hips[:3]), matrix(*chest(p)))
+        waist = _pelvis_point(hips, RIG_WAIST)
+        from_waist = [holster[k] - RIG_WAIST[k] for k in range(3)]
+        on_chest = [waist[k] + v for k, v in enumerate(_apply(Rchest, from_waist))]
+        spot = [on_hips[k] + give * (on_chest[k] - on_hips[k]) for k in range(3)]
+        upper, bend, _ = arm_ik(hips, chest(p), spot, elbows)
+        arms[i] = {
+            "RightUpperArm": P(rx=upper[0], ry=upper[1], rz=upper[2]),
+            "RightLowerArm": P(rx=bend),
         }
 
     keys = []
     for n in range(count + 1):
         i = n % count
+        j = (i + count // 2) % count
         p = i / count
         sway = 2 * math.pi * (p - 0.05)
         c = math.cos(2 * math.pi * p)
-        right = merge(legs[i], arm(p))
-        left = mirror(merge(legs[(i + count // 2) % count], arm(p + 0.5)))
+        ribs = chest(p)
+        right = merge(legs[i], arms[i])
+        left = mirror(merge(legs[j], arms[j]))
         body = {
             "LowerTorso": pelvis(p),
-            # shoulders: roll against the hips and dip toward the planted side
-            "UpperTorso": P(rx=2, ry=-14 * c, rz=-6 * math.sin(sway)),
+            "UpperTorso": P(rx=ribs[0], ry=ribs[1], rz=ribs[2]),
             "Head": P(rx=-4, ry=6 * c, rz=2 * math.sin(sway)),
         }
         keys.append((length * n / count, merge(right, left, body), LINEAR, IN))
