@@ -201,85 +201,37 @@ end
 -- with it. Measured 2026-11-30: 15 to 40 degrees of upward tilt per aim or
 -- unaim, so the view climbed with every aim (user: "the camera moved up").
 -- Roblox's camera can't be told to keep LockCenter (its module is not
--- reachable from scripts), so for a moment after any switch, a frame with a
--- jump that big has its turn put back.
-local LOCK_SETTLE = 0.15 -- seconds after a mouse lock switch in which a jump is undone
-local JUMP_PIXELS = 20 -- one frame's mouse movement this big, then, is the false jump
+-- reachable from scripts), so the first frame after a switch that shows the
+-- jump has its turn put back. The jump is nearly straight up (measured
+-- (-2,-40) to (-3,-43) in play); a real flick that size rarely is, so a
+-- sideways or diagonal move just after a switch passes through.
+local LOCK_SETTLE = 0.15 -- seconds after a mouse lock switch in which the jump is looked for
+local JUMP_PIXELS = 20 -- vertical pixels in one frame that count as the jump
+local JUMP_SLANT = 0.25 -- most sideways pixels per vertical pixel the jump has
 local lastBehavior: Enum.MouseBehavior? = nil
 local settleUntil = 0
 local lastLook: Vector3? = nil
 
--- Runs first each frame, right after Roblox's camera. Returns the jump it
--- undid, if any (for the diagnostics).
-local function undoLockJump(camera: Camera): Vector2?
+-- Runs first each frame, right after Roblox's camera.
+local function undoLockJump(camera: Camera)
 	local behavior = UserInputService.MouseBehavior
 	local now = os.clock()
 	if behavior ~= lastBehavior then
 		lastBehavior = behavior
 		settleUntil = now + LOCK_SETTLE
 	end
-	local undone: Vector2? = nil
 	if lastLook and now < settleUntil and camera.CameraType == Enum.CameraType.Custom then
 		local delta = UserInputService:GetMouseDelta()
-		if delta.Magnitude >= JUMP_PIXELS then
+		if math.abs(delta.Y) >= JUMP_PIXELS and math.abs(delta.X) <= math.abs(delta.Y) * JUMP_SLANT then
 			-- Roblox's camera reads its direction back from camera.CFrame next
 			-- frame, so putting the direction back here undoes the turn for good.
 			local focus = camera.Focus.Position
 			local distance = (camera.CFrame.Position - focus).Magnitude
 			camera.CFrame = CFrame.lookAlong(focus - lastLook * distance, lastLook)
-			undone = delta
+			settleUntil = 0 -- one jump per switch
 		end
 	end
 	lastLook = camera.CFrame.LookVector
-	return undone
-end
-
--- TEMPORARY camera diagnostics (2026-11-30, "the camera moves up when I aim
--- and unaim"). Prints "[CamDiag]" lines to the Output for 1.2 s after each
--- aim start or stop. Remove once the cause is found.
-local CAM_DIAG = true
-local diagUntil = 0
-local diagNext = 0
-local diagWasAiming: boolean? = nil
-local diagStep: { [string]: any } = {}
-
-local function camDiag(camera: Camera, character: Model?, aiming: boolean, drawn: number, zoomed: number)
-	if not CAM_DIAG or character == nil then
-		return
-	end
-	local now = os.clock()
-	if aiming ~= diagWasAiming then
-		diagWasAiming = aiming
-		diagUntil = now + 1.2
-		diagNext = 0
-		print(`[CamDiag] ---- aiming {aiming} ----`)
-	end
-	if now > diagUntil or now < diagNext then
-		return
-	end
-	diagNext = now + 0.1
-	local focus = camera.Focus.Position
-	local final = camera.CFrame
-	local head = character:FindFirstChild("Head") :: BasePart?
-	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local headScreen = head and camera:WorldToViewportPoint(head.Position) or Vector3.zero
-	local focusScreen = camera:WorldToViewportPoint(focus)
-	local module: CFrame = diagStep.module or final
-	local delta = UserInputService:GetMouseDelta()
-	print(string.format(
-		"[CamDiag] drawn=%.2f zoomed=%.2f | pitch mod=%.2f fin=%.2f | camY-focusY mod=%.3f fin=%.3f | focusY=%.3f rootY=%.3f headY=%.3f | dist=%.3f reach=%.3f pull=%.3f off=(%.3f,%.3f) | headScr=(%.0f,%.0f) focusScr=(%.0f,%.0f) vp=(%.0f,%.0f) fov=%.1f | mb=%s md=(%.1f,%.1f) camOff=%.2f",
-		drawn, zoomed,
-		math.deg(math.asin(math.clamp(module.LookVector.Y, -1, 1))), math.deg(math.asin(math.clamp(final.LookVector.Y, -1, 1))),
-		module.Position.Y - focus.Y, final.Position.Y - focus.Y,
-		focus.Y, root and root.Position.Y or 0, head and head.Position.Y or 0,
-		diagStep.distance or 0, diagStep.reach or 0, diagStep.pullIn or 0,
-		diagStep.offX or 0, diagStep.offY or 0,
-		headScreen.X, headScreen.Y, focusScreen.X, focusScreen.Y,
-		camera.ViewportSize.X, camera.ViewportSize.Y, camera.FieldOfView,
-		UserInputService.MouseBehavior.Name, delta.X, delta.Y,
-		humanoid and humanoid.CameraOffset.Y or 0
-	))
 end
 
 local function updateCamera(dt: number)
@@ -287,10 +239,7 @@ local function updateCamera(dt: number)
 	if camera == nil then
 		return
 	end
-	local undone = undoLockJump(camera)
-	if CAM_DIAG and undone then
-		print(string.format("[CamDiag] undid a mouse-lock jump of (%.0f,%.0f), mb=%s", undone.X, undone.Y, UserInputService.MouseBehavior.Name))
-	end
+	undoLockJump(camera)
 
 	local character = localPlayer.Character
 	local armed = character ~= nil and Movement.Equip.isArmed(character)
@@ -313,26 +262,15 @@ local function updateCamera(dt: number)
 		-- Aiming zooms in on the crosshair at the centre of the screen, and the
 		-- character sits off to the lower left of it (the shoulder offset). A
 		-- fixed offset would slide the character down and left as the view
-		-- narrows, which looks like the camera rising (user, 2026-11-30). So
-		-- the offset shrinks with how much the camera takes in (distance times
-		-- the FOV's spread) and the character keeps its place on screen.
+		-- narrows. So the offset shrinks with how much the camera takes in
+		-- (distance times the FOV's spread) and the character keeps its place
+		-- on screen.
 		local framing = (reach * math.tan(math.rad(fov / 2)))
 			/ (hipReach * math.tan(math.rad(Config.BaseFov / 2)))
 		local offset = Aim.shoulder * drawn * framing
 		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(offset.X, offset.Y, -pullIn))
-		if CAM_DIAG then
-			diagStep.module = cf
-			diagStep.distance = distance
-			diagStep.reach = reach
-			diagStep.pullIn = pullIn
-			diagStep.offX = offset.X
-			diagStep.offY = offset.Y
-		end
-	elseif CAM_DIAG then
-		table.clear(diagStep)
 	end
 	camera.FieldOfView = fov + controllers.MovementController.fovPunch()
-	camDiag(camera, character, aiming, drawn, zoomed)
 
 	updateMouse(armed)
 

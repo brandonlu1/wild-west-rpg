@@ -275,7 +275,10 @@ player has scrolled it (`Config.Aim.drawnScale`). Holding the right button is a
 light zoom: 75% (`aimScale`), the view narrows, and the crosshair (a small dot
 and a thin ring) closes its ring from the hip spread to the aimed spread
 (`Config.Aim.hipSpread`, `aimSpread`).
-The camera scrolls between 4 and 6 studs; there is no first person.
+The camera scrolls between 4 and 12 studs (set on the server; set only from
+the client they didn't hold); there is no first person. Each switch between
+our LockCenter and the camera's right-button lock makes Roblox report a false
+upward mouse jump; `AimController` (undoLockJump) puts that turn back.
 The turning happens in the simulation (`Movement/Facing.luau`) from
 `Player:GetCameraState()`, which the server gets with each player's input, so
 the server and the predicting client agree. Setting `Humanoid.AutoRotate =

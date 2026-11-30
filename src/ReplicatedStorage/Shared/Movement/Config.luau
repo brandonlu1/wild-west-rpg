@@ -283,7 +283,10 @@ Config.Camera = {
 	-- No first person (user, 2026-11-30): the character, the holsters and the
 	-- guns are built to be seen, and Roblox hides your own body in first person.
 	minZoom = 4, -- leaves a little scroll range under the max
-	maxZoom = 6, -- halved twice (user, 2026-11-30): 24, then 12, now 6; Roblox's default is 128
+	-- 12 (user, 2026-11-30): 6 felt "super zoomed in" once the limits really
+	-- applied. Earlier tries (24, 12, 6) were set only from the client and
+	-- never held, so play had sat at Roblox's starting 12.5. Default max is 128.
+	maxZoom = 12,
 }
 
 -- The gun spin: now and then while walking with the guns down. The gap
