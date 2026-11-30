@@ -60,6 +60,8 @@ Config.Library = {
 	-- flat on the thigh at hand height 82547014836940.)
 	pistolIdle = { id = 129142729141834 }, -- gun side a little ahead, pistol low in front, left hand on the holstered pistol
 	gunslingerRun = { id = 109616438877348, speed = 18 }, -- the sprint's legs, more twist and bounce, pistol up in front on a right-angle arm, left arm pumping
+	-- Played on a target when it is hit (the client's EffectsHud), not on the player.
+	hitFlinch = { id = 110524469431426 }, -- chest snapped back, head whipped, knees giving, then settling
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
 	-- 101989400377185, aim 84005982243498, double shot 88015223021405, spin
 	-- 81530773144764. Second: a sprint that sat too low, 138394352432580; an aim

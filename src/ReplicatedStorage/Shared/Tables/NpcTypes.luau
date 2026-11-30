@@ -6,7 +6,8 @@
 
 	XP for a kill comes from level: 10 + 3 x level (Experience and levels page).
 
-	Status: shell. Fill from the bestiary on the Western RPG world page.
+	Status: only the two test targets (Server TrainingDummies) are here. Fill
+	the rest from the bestiary on the Western RPG world page.
 ]]
 
 export type NpcType = {
@@ -18,6 +19,12 @@ export type NpcType = {
 	gun: string?, -- a key in Tables.Guns, for NPCs that shoot
 }
 
-local NpcTypes: { [string]: NpcType } = {}
+local NpcTypes: { [string]: NpcType } = {
+	-- Test targets, stood in front of the spawn by TrainingDummies.
+	-- A billion health, so it never goes down (user, 2026-11-30).
+	TrainingDummy = { name = "Training Dummy", level = 99, health = 1000000000, brain = "none", thinkRate = 0 },
+	-- Little enough health to watch the bar empty; it comes back after a few seconds.
+	StrawBandit = { name = "Straw Bandit", level = 1, health = 500, brain = "none", thinkRate = 0 },
+}
 
 return NpcTypes

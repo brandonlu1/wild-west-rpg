@@ -7,8 +7,14 @@
 	half. Damage a second counts reloads. Robux never buys more damage than
 	playing earns: special editions point at the same stats.
 
-	Status: shell. Only the starter gun is filled in; the other 19 weapons are on
-	the Tools and weapons page.
+	Bullets are real projectiles (Shared.Combat.Ballistics): bulletSpeed is
+	studs a second, bulletDrop how fast they fall (studs a second, each
+	second), headshot what a hit on the head hitbox multiplies the damage by.
+	First-draft numbers to tune in playtests.
+
+	Status: only the starter gun is filled in; the other 19 weapons are on the
+	Tools and weapons page. Ammo and reloads aren't built: `holds` and
+	`reloadSeconds` are not used yet.
 ]]
 
 export type Gun = {
@@ -19,6 +25,9 @@ export type Gun = {
 	holds: number,
 	reloadSeconds: number,
 	range: number,
+	bulletSpeed: number,
+	bulletDrop: number,
+	headshot: number,
 	damagePerSecond: number,
 	signature: { name: string, cooldown: number, text: string },
 }
@@ -32,6 +41,9 @@ local Guns: { [string]: Gun } = {
 		holds = 6,
 		reloadSeconds = 2.4,
 		range = 60,
+		bulletSpeed = 200, -- 60 studs in 0.3 s: quick, but you can see it go
+		bulletDrop = 20,
+		headshot = 2,
 		damagePerSecond = 27.5,
 		signature = { name = "Fan the Hammer", cooldown = 10, text = "Empty the cylinder in one fast burst." },
 	},

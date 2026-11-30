@@ -1834,6 +1834,41 @@ def idle_pistol():
     ]
 
 
+# --- taking a hit ---------------------------------------------------------------
+
+def hit_flinch():
+    """A target taking a hit (user, 2026-11-30: hits should look impactful):
+    the chest snaps back and twists, the head whips back, the arms jolt out,
+    the knees give and the hips are knocked back a little; it holds there for
+    a couple of frames, rocks forward past upright, and settles. Whole body,
+    a third of a second. Each client plays it on the target (EffectsHud) over
+    whatever the target was doing; the snap is nearly instant on purpose."""
+    def arms(back, out, bend):
+        one = {"RightUpperArm": P(rx=-back, rz=out), "RightLowerArm": P(rx=bend)}
+        return merge(one, mirror(one))
+
+    rest = merge(stance(8.0), arms(2, 6, 16), {"UpperTorso": P(rx=-2), "Head": P(rx=2)})
+    hit = merge(stance(24.0), arms(30, 34, 42), {
+        "LowerTorso": P(rx=6, z=0.14),
+        "UpperTorso": P(rx=21, ry=-11), "Head": P(rx=17, ry=7),
+    })
+    held = merge(stance(22.0), arms(26, 30, 40), {
+        "LowerTorso": P(rx=5, z=0.12),
+        "UpperTorso": P(rx=18, ry=-9), "Head": P(rx=14, ry=6),
+    })
+    rock = merge(stance(15.0), arms(-8, 10, 24), {
+        "LowerTorso": P(rx=-2, z=-0.03),
+        "UpperTorso": P(rx=-10, ry=3), "Head": P(rx=-6),
+    })
+    return [
+        (0.0, rest, LINEAR, IN),
+        (0.04, hit, LINEAR, IN),  # the snap, in a frame or two
+        (0.1, held, CUBIC, INOUT),  # held
+        (0.21, rock, CUBIC, INOUT),  # rocking forward past upright
+        (0.34, rest, CUBIC, OUT_),
+    ]
+
+
 def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
     pose = pose or grip_pose()
@@ -1865,6 +1900,7 @@ CLIPS = [
     ("HolsterPistol", holster_pistol(), False, ACTION2, PISTOL_JOINTS),
     ("GunslingerRun", run_pistol(), True, MOVEMENT, None),
     ("PistolIdle", idle_pistol(), True, IDLE, None),
+    ("HitFlinch", hit_flinch(), False, ACTION, None),
     ("OneGunAim", one_gun_aim(), True, ACTION2, ONE_GUN_JOINTS),
     ("OneGunShot", one_gun_shot(), False, ACTION3, ONE_GUN_JOINTS),
     ("WalkCowboy", walk_cowboy(), True, MOVEMENT, None),

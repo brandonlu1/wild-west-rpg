@@ -5,7 +5,8 @@ Roblox experience: place 90935943938329, universe 10779906067.
 The code follows the architecture diagram *How the Meridian Territory runs*:
 the server decides, devices draw, the cloud is shared. Every box on that
 diagram has a file here. Most are shells (a header saying what the box does and
-a "To build" list); only the Loader and Net are working code so far.
+a "To build" list). Working so far: the Loader and Net, player movement,
+and the first pass of "A shot is fired" (see Shots and hits below).
 
 ## Layout
 
@@ -177,15 +178,55 @@ the state (simulation); each holstered pistol is placed where the clips' grip
 pose holds it (`Config.Equip.gripPose`, from `make_clips.py --grip1`, or
 `--grip` for two), so the swap from holster to hand doesn't jump.
 
-Pistols (animation only for now, nothing is hit): left mouse button or gamepad
+Pistols: left mouse button or gamepad
 R2 fires, at most once every 0.45 seconds; right mouse button or gamepad L2
 aims while held. (With two pistols it is the double shot, the right pistol
 then the left 0.19 seconds later, at most once every 0.7 seconds.) A shot
 from the hip raises the guns by itself. The aim and
 fire clips move only the arms, shoulders and head, so they play over the
 walk. Not during a roll or while running. A placeholder revolver (`GunProp`)
-sits in each hand. Real shots will go WeaponController -> FireRequest ->
-WeaponService.
+sits in each hand.
+
+## Shots and hits
+
+Every pistol shot is a real projectile, not an instant hit: it takes time to
+arrive (200 studs a second for the starter pistol) and falls a little on the
+way, so a moving target has to be led. `Shared/Combat/Ballistics.luau` holds
+the arithmetic, shared by the server and the clients so both fly the same
+path. A shot is aimed at whatever is under the crosshair and tilted up by
+the drop over that distance, so a still target under the crosshair is hit.
+
+| Step | Where |
+| --- | --- |
+| The pistol goes off in the clip; the client takes the crosshair's ray (bent by `Config.Aim.hipSpread` or `aimSpread`), flies its own tracer at once, and sends the ray | `WeaponController` -> `FireRequest` |
+| Checks the request (pistols out, ray starts near the shooter, not too fast), finds what the ray lands on, starts a bullet from the shooter's muzzle | `WeaponService` |
+| Moves each bullet every Heartbeat with one short raycast; the first hitbox or wall ends it | `Projectiles` |
+| Rolls the damage, takes it off the target, shoves the target back | `DamageChain`, `Entities` |
+| Tells every client: `hit`, `impact`, or another player's `shot` | `Results` |
+| Draws it | `EffectsHud` |
+
+The server never takes a hit from a client, only where it was aiming.
+Damage is the gun's (`Tables/Guns.luau`) at point blank, falling in a
+straight line to half at the gun's range; a hit on the head hitbox doubles
+it; each hit rolls 8% either side. Hitboxes are fixed boxes, not body parts:
+`Entities.add(model, ...)` gives a model a "Body" and a "Head" box in
+`Workspace.Hitboxes`, and its health as attributes on the model. No ammo, no
+reloads, no lag rewind and no player-versus-player yet.
+
+What a hit looks like (`EffectsHud`, every number in its `LOOK` table): the
+damage pops up at the point of impact (small, overshoots, settles, drifts
+and fades; a headshot is bigger, gold and has a "!"); the target flashes
+white for a few frames and flinches (the `HitFlinch` clip) and is shoved back
+a little; a health bar appears over it whose red fill drops at once while
+the stretch just lost stays behind in white for a moment and then drains;
+your own hits put a small X at the crosshair (white, gold for a headshot,
+red for a knock-out); sparks at the impact, dust where a bullet meets the
+world. No sounds yet.
+
+Test targets (`Services/Npc/TrainingDummies.luau`, a development aid): 26
+studs in front of the spawn stand a Training Dummy with 1,000,000,000 health,
+which never goes down, and a Straw Bandit with 500, which can be knocked out
+and comes back after 3 seconds. Set `SPOTS` there to `{}` to take them out.
 
 Aiming is Fortnite style once the pistols are drawn (user, 2026-11-30). With
 bare hands the camera is Roblox's normal free camera. With the pistols out the

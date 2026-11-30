@@ -43,12 +43,12 @@ local Remotes: { [string]: Spec } = {
 		kind = "Event",
 		from = "client",
 		perMinute = 900,
-		note = "Gun, muzzle, aim direction, shot time",
+		note = "As each pistol goes off: the crosshair's ray (a point beside the shooter, a direction)",
 	},
 	Results = {
 		kind = "Event",
 		from = "server",
-		note = "Hits, damage and deaths; tracers for players nearby",
+		note = "One table each, by kind: hit (damage, health, knock-out), impact (bullet meets the world), shot (another player's bullet to draw)",
 	},
 
 	-- Trading and auctions

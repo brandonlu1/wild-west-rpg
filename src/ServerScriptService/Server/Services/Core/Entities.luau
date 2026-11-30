@@ -5,23 +5,167 @@
 	Architecture: Underneath everything.
 	Flow: used by every NPC and combat service
 
-	Status: shell. Nothing here runs yet.
+	Working so far: health and hitboxes for NPC models (the test targets).
+
+	  Entities.add(model, info)      make a record: health, and two fixed hitboxes
+	  Entities.fromHitbox(part)      the record a hitbox belongs to, and "Head" or "Body"
+	  Entities.damage(record, n)     take health off; returns what is left
+	  Entities.restore(record)       back to full health
+	  Entities.setTargetable(r, on)  hitboxes answer raycasts, or don't
+	  Entities.bodies()              every record's model, for raycasts to skip
+	  Entities.remove(record)
+
+	Hitboxes are fixed boxes, not body parts (project rule), so every avatar
+	is the same size to hit. They are invisible parts in Workspace.Hitboxes,
+	welded to the model's root: "Body" (2.6 x 4.2 x 1.6) and "Head" (1.5 cubed).
+	Bullets raycast against them and skip the model itself.
+
+	The model carries what clients need as attributes: EntityId, EntityName,
+	Level, Health, MaxHealth.
 
 	To build:
-	  [ ] One record shape for anything that moves or can be hit
-	  [ ] Shared parts: health, hitbox, position source, owner
-	  [ ] Look up by id and by Instance
+	  [ ] Players as records too (their own hitboxes, for PvP)
+	  [ ] Shared parts beyond health and hitbox: position source, owner
+	  [ ] Records for client-drawn NPCs that have no server model
 ]]
+
+local Workspace = game:GetService("Workspace")
 
 local Entities = {}
 
-local services -- every other service, by name (set in init)
+export type Record = {
+	id: number,
+	model: Model,
+	root: BasePart,
+	name: string,
+	level: number,
+	health: number,
+	maxHealth: number,
+	alive: boolean,
+	knockback: number, -- studs a second a hit shoves it (0: none)
+	hitboxes: { BasePart },
+	onDeath: ((Record) -> ())?,
+}
 
-function Entities.init(registry)
-	services = registry
+local BODY = { size = Vector3.new(2.6, 4.2, 1.6), offset = CFrame.new(0, -0.9, 0) }
+local HEAD = { size = Vector3.new(1.5, 1.5, 1.5), offset = CFrame.new(0, 1.65, 0) }
+
+local records: { [number]: Record } = {}
+local byHitbox: { [BasePart]: Record } = {}
+local nextId = 0
+local hitboxFolder: Folder
+
+local function hitbox(record: Record, name: string, shape): BasePart
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = shape.size
+	part.CFrame = record.root.CFrame * shape.offset
+	part.Transparency = 1
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = true
+	part.Massless = true
+	part:SetAttribute("EntityId", record.id)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = record.root
+	weld.Part1 = part
+	weld.Parent = part
+	part.Parent = hitboxFolder
+	byHitbox[part] = record
+	return part
 end
 
-function Entities.start()
+-- info: name, level, maxHealth, and optionally knockback and onDeath.
+function Entities.add(
+	model: Model,
+	info: { name: string, level: number, maxHealth: number, knockback: number?, onDeath: ((Record) -> ())? }
+): Record?
+	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return nil
+	end
+	nextId += 1
+	local record: Record = {
+		id = nextId,
+		model = model,
+		root = root,
+		name = info.name,
+		level = info.level,
+		health = info.maxHealth,
+		maxHealth = info.maxHealth,
+		alive = true,
+		knockback = info.knockback or 0,
+		hitboxes = {},
+		onDeath = info.onDeath,
+	}
+	record.hitboxes = { hitbox(record, "Body", BODY), hitbox(record, "Head", HEAD) }
+	records[record.id] = record
+	model:SetAttribute("EntityId", record.id)
+	model:SetAttribute("EntityName", record.name)
+	model:SetAttribute("Level", record.level)
+	model:SetAttribute("MaxHealth", record.maxHealth)
+	model:SetAttribute("Health", record.health)
+	return record
 end
+
+-- The record a hitbox part belongs to, and which box it is ("Head" or "Body").
+function Entities.fromHitbox(part: Instance): (Record?, string?)
+	local record = byHitbox[part :: BasePart]
+	if record == nil then
+		return nil, nil
+	end
+	return record, part.Name
+end
+
+-- Takes `amount` health off. Returns the health left; at zero the record is no longer alive.
+function Entities.damage(record: Record, amount: number): number
+	if not record.alive then
+		return record.health
+	end
+	record.health = math.max(0, record.health - amount)
+	record.model:SetAttribute("Health", record.health)
+	if record.health <= 0 then
+		record.alive = false
+	end
+	return record.health
+end
+
+function Entities.restore(record: Record)
+	record.health = record.maxHealth
+	record.alive = true
+	record.model:SetAttribute("Health", record.health)
+end
+
+-- Whether bullets can hit it (its hitboxes answer raycasts).
+function Entities.setTargetable(record: Record, on: boolean)
+	for _, part in record.hitboxes do
+		part.CanQuery = on
+	end
+end
+
+-- Every record's model. Bullets skip these and hit the hitboxes instead.
+function Entities.bodies(): { Instance }
+	local list = {}
+	for _, record in records do
+		table.insert(list, record.model)
+	end
+	return list
+end
+
+function Entities.remove(record: Record)
+	records[record.id] = nil
+	for _, part in record.hitboxes do
+		byHitbox[part] = nil
+		part:Destroy()
+	end
+end
+
+function Entities.init(_registry)
+	hitboxFolder = Instance.new("Folder")
+	hitboxFolder.Name = "Hitboxes"
+	hitboxFolder.Parent = Workspace
+end
+
+function Entities.start() end
 
 return Entities

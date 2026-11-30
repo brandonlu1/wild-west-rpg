@@ -5,26 +5,129 @@
 	Architecture: A shot is fired.
 	Network: sends FireRequest
 
-	Status: shell. Nothing here runs yet.
+	Working so far: each pistol shot becomes a bullet. Whether and when a
+	shot fires is decided in Shared.Movement (Gun) inside the simulation; this
+	watches your own character's FireAt and, at the moment each pistol goes off
+	in the clip (Config.Gun.firstShotAt, secondShotAt):
+	  1. takes the ray through the crosshair (the middle of the screen), bent
+	     by the spread the crosshair's ring shows (Config.Aim.hipSpread, or
+	     aimSpread while aiming)
+	  2. finds what it lands on, and flies your own tracer there from the
+	     pistol's muzzle at once (EffectsHud.bullet), before the server answers
+	  3. sends that ray to the server (FireRequest), which flies the real
+	     bullet (WeaponService, Projectiles)
+	The ray starts level with the character, not at the camera, so nothing
+	between the camera and your back gets in the way.
+
+	If the server rolls a predicted shot back, the tracer has already flown;
+	nothing is hit, because only the server's bullet can hit.
 
 	To build:
-	  [ ] Aim, fire and recoil, with aim help on phones
-	  [ ] Draw your own tracer and muzzle flash at once, before the server answers
-	  [ ] Send gun, muzzle, aim direction and shot time on FireRequest
+	  [ ] Recoil, and aim help on phones
 	  [ ] Tap the ammo counter to reload early; the signature move on its own button
 ]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
+local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
+local Movement = require(ReplicatedStorage.Shared.Movement)
+local Net = require(ReplicatedStorage.Shared.Net)
 
 local WeaponController = {}
 
 WeaponController.Needs = { "EffectsHud" }
 
+local Config = Movement.Config
+local localPlayer = Players.LocalPlayer
+local rng = Random.new()
+
 local controllers -- every other controller, by name (set in init)
+local lastFired: number? = nil
+local due: { { at: number, prop: string } } = {} -- shots still to go off: when, and from which pistol
+
+-- The tip of a pistol's barrel in grip space (GunProp.build).
+local BARREL_TIP = CFrame.new(0, 0.33, -1.3)
 
 function WeaponController.init(registry)
 	controllers = registry
 end
 
+local function shoot(character: Model, propName: string)
+	local camera = Workspace.CurrentCamera
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if camera == nil or root == nil or not root:IsA("BasePart") then
+		return
+	end
+	local gun = Guns.Peacekeeper
+
+	local look = camera.CFrame.LookVector
+	local aiming = character:GetAttribute("Aiming") == true
+	local spread = if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread
+	local direction = Ballistics.spread(look, spread or 0, rng:NextNumber(), rng:NextNumber())
+
+	-- Start level with the character, along the camera's own line.
+	local eye = camera.CFrame.Position
+	local origin = eye + look * math.max(0, (root.Position - eye):Dot(look))
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local skip: { Instance } = { character }
+	local effects = Workspace:FindFirstChild("Effects")
+	if effects then
+		table.insert(skip, effects)
+	end
+	params.FilterDescendantsInstances = skip
+	local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
+	local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
+
+	-- From the pistol's own muzzle, so the tracer leaves the gun you see.
+	local prop = character:FindFirstChild(propName)
+	local handle = prop and prop:IsA("Model") and prop.PrimaryPart
+	local muzzle = if handle
+		then (handle.CFrame * BARREL_TIP).Position
+		else root.CFrame:PointToWorldSpace(Ballistics.MUZZLE)
+	if (aimPoint - muzzle):Dot(direction) < Ballistics.POINT_BLANK then
+		muzzle = aimPoint - direction * Ballistics.POINT_BLANK
+	end
+	local velocity = Ballistics.launch(muzzle, aimPoint, gun.bulletSpeed, gun.bulletDrop)
+
+	controllers.EffectsHud.bullet(muzzle, velocity, gun.bulletDrop, Ballistics.life(gun), character)
+	controllers.EffectsHud.muzzleFlash(muzzle)
+	Net.send("FireRequest", origin, direction)
+end
+
+local function update()
+	local character = localPlayer.Character
+	if character == nil then
+		lastFired = nil
+		table.clear(due)
+		return
+	end
+	local now = time()
+	local firedAt = Movement.Gun.firedAt(character)
+	if firedAt and firedAt ~= lastFired then
+		lastFired = firedAt
+		if now - firedAt < 0.3 then
+			table.insert(due, { at = firedAt + (Config.Gun.firstShotAt or 0), prop = "GunProp" })
+			if Config.Gun.secondShotAt then
+				table.insert(due, { at = firedAt + Config.Gun.secondShotAt, prop = "GunPropLeft" })
+			end
+		end
+	end
+	for i = #due, 1, -1 do
+		if now >= due[i].at then
+			local shot = table.remove(due, i) :: { at: number, prop: string }
+			shoot(character, shot.prop)
+		end
+	end
+end
+
 function WeaponController.start()
+	RunService.RenderStepped:Connect(update)
 end
 
 return WeaponController
