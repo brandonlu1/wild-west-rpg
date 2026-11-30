@@ -2,9 +2,10 @@
 --[[
 	Movement config: every movement number and clip in one place.
 
-	Clips are Roblox's default R15 clips for now (read from Studio's default
-	Animate script on 2026-11-29). Swap an id here when the Western clip is
-	uploaded; nothing else changes. A slot set to nil falls back as noted.
+	The Western clips are written in tools/animations/make_clips.py and were
+	uploaded on 2026-11-29 under the experience owner's account. Climb, swim
+	and sit still use Roblox's default R15 clips. Swap an id here when a clip
+	is replaced; nothing else changes. A slot set to nil falls back as noted.
 
 	The design's rules (Tools and weapons page, Anime look page):
 	  - Everyone can dash: a quick burst in any direction every 3 s, no invincibility.
@@ -34,12 +35,14 @@ Config.Input = {
 	gamepad = Enum.KeyCode.ButtonY,
 }
 
--- Speeds the clips were authored at (studs a second, at normal height).
--- Below walkClipSpeed the walk slows down; between the two, walk fades into
--- run; above runClipSpeed the run speeds up. Default R15 clips: 6.4 and 12.8.
+-- Speeds the clips were authored at (studs a second, at normal height),
+-- measured in Studio as how fast the planted foot slides back. Below
+-- walkClipSpeed the walk slows down; between the two, walk fades into run;
+-- above runClipSpeed the run speeds up (at 16 it plays at about 1.3x).
+-- Roblox's default R15 clips were 6.4 and 12.8.
 Config.Locomotion = {
-	walkClipSpeed = 6.4,
-	runClipSpeed = 12.8,
+	walkClipSpeed = 4.3,
+	runClipSpeed = 12.1,
 	idleBelow = 0.75, -- studs a second; slower than this counts as standing
 	climbClipSpeed = 5,
 	swimClipSpeed = 10,
@@ -62,23 +65,23 @@ end
 
 -- One id per slot. nil means "no clip yet" and uses the fallback in brackets.
 Config.Clips = {
-	idle = clip(507766388),
-	walk = clip(913402848),
-	run = clip(913376220),
+	idle = clip(135298395360363), -- WildWest Idle
+	walk = clip(83054715161399), -- WildWest Walk
+	run = clip(113809246654927), -- WildWest Run
 	runBack = nil :: string?, -- [run]
 	runLeft = nil :: string?, -- [run]
 	runRight = nil :: string?, -- [run]
-	jump = clip(507765000),
-	fall = clip(507767968),
-	land = nil :: string?, -- [none]
-	climb = clip(507765644),
-	swim = clip(913384386),
-	swimIdle = clip(913389285),
-	sit = clip(2506281703),
-	dashForward = nil :: string?, -- [none: the push alone]
-	dashBack = nil :: string?, -- [dashForward]
-	dashLeft = nil :: string?, -- [dashForward]
-	dashRight = nil :: string?, -- [dashForward]
+	jump = clip(103976602033407), -- WildWest Jump
+	fall = clip(79812819259075), -- WildWest Fall
+	land = clip(89370147764178), -- WildWest Land
+	climb = clip(507765644), -- Roblox default
+	swim = clip(913384386), -- Roblox default
+	swimIdle = clip(913389285), -- Roblox default
+	sit = clip(2506281703), -- Roblox default
+	dashForward = clip(87450247094011), -- WildWest DashForward
+	dashBack = clip(80493459373323), -- WildWest DashBack
+	dashLeft = clip(98917954007278), -- WildWest DashLeft
+	dashRight = clip(89634549188865), -- WildWest DashRight
 }
 
 Config.Priority = {

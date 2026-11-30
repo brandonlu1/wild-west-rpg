@@ -208,9 +208,15 @@ def run():
 
 # --- single poses ---------------------------------------------------------------
 
-def stance(knee=10.0, drop=0.05):
-    """Soft-kneed stance, feet a little apart."""
-    one = {"RightUpperLeg": P(rx=knee * 0.6, rz=4), "RightLowerLeg": P(rx=-knee), "RightFoot": P(rx=knee * 0.4, rz=-4)}
+SEGMENT = 1.15  # studs, R15 hip-to-knee and knee-to-ankle (fits the Studio measurements)
+
+
+def stance(knee=10.0):
+    """Soft-kneed stance, feet a little apart. The hips drop exactly as much as
+    the bent legs shorten, so the feet stay on the ground."""
+    thigh, shin = knee * 0.6, knee * 0.4  # thigh forward, shin back: the foot stays under the hip
+    drop = SEGMENT * (1 - math.cos(math.radians(thigh))) + SEGMENT * (1 - math.cos(math.radians(shin)))
+    one = {"RightUpperLeg": P(rx=thigh, rz=4), "RightLowerLeg": P(rx=-knee), "RightFoot": P(rx=shin, rz=-4)}
     return merge(one, mirror(one), {"LowerTorso": P(y=-drop)})
 
 
@@ -235,9 +241,9 @@ def idle():
 
 def dash(lunge, length=0.35):
     """Crouch, snap to the lunge, hold it, then settle (hold-then-snap timing)."""
-    crouch = merge(stance(knee=28, drop=0.25), {"UpperTorso": P(rx=-12), "Head": P(rx=10),
+    crouch = merge(stance(knee=28), {"UpperTorso": P(rx=-12), "Head": P(rx=10),
                                                 "RightUpperArm": P(rx=-10), "LeftUpperArm": P(rx=-10)})
-    settle = merge(stance(knee=14, drop=0.1), {"UpperTorso": P(rx=-4)})
+    settle = merge(stance(knee=14), {"UpperTorso": P(rx=-4)})
     return [
         (0.0, crouch, LINEAR, IN),
         (0.035, crouch, CONSTANT, IN),  # hold the crouch, then snap
@@ -306,7 +312,7 @@ def land():
     one = {"RightUpperLeg": P(rx=45, rz=6), "RightLowerLeg": P(rx=-80), "RightFoot": P(rx=35, rz=-6),
            "RightUpperArm": P(rx=20, rz=15), "RightLowerArm": P(rx=20)}
     squat = merge(one, mirror(one), {"LowerTorso": P(y=-0.48), "UpperTorso": P(rx=-18), "Head": P(rx=18)})
-    settle = stance(knee=10, drop=0.05)
+    settle = stance(knee=10)
     return [(0.0, squat, LINEAR, IN), (0.08, squat, CUBIC, OUT_), (0.3, settle, CUBIC, OUT_)]
 
 
