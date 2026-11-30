@@ -22,7 +22,9 @@
 	             (LockCurrentPosition) and puts back what was there when it is let
 	             go, so this sets LockCenter only while the mouse is free (Default)
 	             and never overwrites the camera's own lock. Writing it every frame
-	             regardless fought the camera and made aiming stutter (2026-11-30)
+	             regardless fought the camera and made aiming stutter (2026-11-30).
+	             Each switch between the two locks still makes Roblox report a
+	             false mouse jump; undoLockJump puts that turn back
 	  Crosshair  shown while armed: a small dot and one thin ring (user,
 	             2026-11-30: "more simple and elegant" than the old plus). The
 	             ring is the shot spread (Config.Aim.hipSpread, aimSpread) drawn
@@ -193,6 +195,45 @@ local function keepOutOfWalls(from: Vector3, wanted: CFrame): CFrame
 	return CFrame.new(from + move.Unit * reach) * wanted.Rotation
 end
 
+-- Every switch between LockCenter (ours, while armed) and LockCurrentPosition
+-- (Roblox's camera, while the right button is held) makes Roblox report one
+-- false mouse jump, about 42 pixels upward in Studio, and the camera turns
+-- with it. Measured 2026-11-30: 15 to 40 degrees of upward tilt per aim or
+-- unaim, so the view climbed with every aim (user: "the camera moved up").
+-- Roblox's camera can't be told to keep LockCenter (its module is not
+-- reachable from scripts), so for a moment after any switch, a frame with a
+-- jump that big has its turn put back.
+local LOCK_SETTLE = 0.15 -- seconds after a mouse lock switch in which a jump is undone
+local JUMP_PIXELS = 20 -- one frame's mouse movement this big, then, is the false jump
+local lastBehavior: Enum.MouseBehavior? = nil
+local settleUntil = 0
+local lastLook: Vector3? = nil
+
+-- Runs first each frame, right after Roblox's camera. Returns the jump it
+-- undid, if any (for the diagnostics).
+local function undoLockJump(camera: Camera): Vector2?
+	local behavior = UserInputService.MouseBehavior
+	local now = os.clock()
+	if behavior ~= lastBehavior then
+		lastBehavior = behavior
+		settleUntil = now + LOCK_SETTLE
+	end
+	local undone: Vector2? = nil
+	if lastLook and now < settleUntil and camera.CameraType == Enum.CameraType.Custom then
+		local delta = UserInputService:GetMouseDelta()
+		if delta.Magnitude >= JUMP_PIXELS then
+			-- Roblox's camera reads its direction back from camera.CFrame next
+			-- frame, so putting the direction back here undoes the turn for good.
+			local focus = camera.Focus.Position
+			local distance = (camera.CFrame.Position - focus).Magnitude
+			camera.CFrame = CFrame.lookAlong(focus - lastLook * distance, lastLook)
+			undone = delta
+		end
+	end
+	lastLook = camera.CFrame.LookVector
+	return undone
+end
+
 -- TEMPORARY camera diagnostics (2026-11-30, "the camera moves up when I aim
 -- and unaim"). Prints "[CamDiag]" lines to the Output for 1.2 s after each
 -- aim start or stop. Remove once the cause is found.
@@ -246,6 +287,11 @@ local function updateCamera(dt: number)
 	if camera == nil then
 		return
 	end
+	local undone = undoLockJump(camera)
+	if CAM_DIAG and undone then
+		print(string.format("[CamDiag] undid a mouse-lock jump of (%.0f,%.0f), mb=%s", undone.X, undone.Y, UserInputService.MouseBehavior.Name))
+	end
+
 	local character = localPlayer.Character
 	local armed = character ~= nil and Movement.Equip.isArmed(character)
 	local aiming = armed and character ~= nil and character:GetAttribute("Aiming") == true

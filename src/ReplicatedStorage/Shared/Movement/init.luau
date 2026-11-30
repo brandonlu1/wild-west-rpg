@@ -165,6 +165,11 @@ local function watchPlayer(player: Player)
 		Inputs.build(player)
 		-- Sprint is on Left Shift, which is also Roblox's shift-lock key.
 		player.DevEnableMouseLock = false
+		-- Camera zoom limits (Config.Camera). Set here on the server: set only
+		-- from the client they didn't hold (measured 2026-11-30: the camera sat
+		-- at Roblox's default 12.5 studs with a max of 6).
+		player.CameraMinZoomDistance = Config.Camera.minZoom
+		player.CameraMaxZoomDistance = Config.Camera.maxZoom
 		player.CharacterAppearanceLoaded:Connect(function(character)
 			GunProp.attach(character)
 		end)
