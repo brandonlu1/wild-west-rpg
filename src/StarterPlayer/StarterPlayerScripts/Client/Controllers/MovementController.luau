@@ -49,19 +49,25 @@ local secondKickAt: number? = nil
 local punch: { startedAt: number, degrees: number, seconds: number }? = nil
 local punchDegrees = 0
 
--- The FIRE and AIM touch buttons, shown only while the pistols are out.
-local gunButtons: { TextButton } = {}
-local gunButtonsShown: boolean? = nil
+-- The FIRE and AIM touch buttons: FIRE while the pistols are out, AIM only
+-- then and in the shoulder camera style (the anime free style has no aim).
+local gunButtons: { [string]: TextButton } = {}
+local gunButtonsShown: string? = nil
 
 local function updateGunButtons()
 	local character = localPlayer.Character
 	local armed = character ~= nil and Movement.Equip.isArmed(character)
-	if armed == gunButtonsShown then
+	local canAim = armed and character ~= nil and not Movement.Facing.isFree(character)
+	local key = `{armed}/{canAim}`
+	if key == gunButtonsShown then
 		return
 	end
-	gunButtonsShown = armed
-	for _, button in gunButtons do
-		button.Visible = armed
+	gunButtonsShown = key
+	if gunButtons.Fire then
+		gunButtons.Fire.Visible = armed
+	end
+	if gunButtons.Aim then
+		gunButtons.Aim.Visible = canAim
 	end
 end
 
@@ -234,7 +240,7 @@ local function makeTouchButtons()
 	for _, spec in { { "Fire", "FIRE", Vector2.new(-150, -185) }, { "Aim", "AIM", Vector2.new(-225, -135) } } do
 		local button = addButton(spec[1], spec[2], spec[3])
 		if button then
-			table.insert(gunButtons, button)
+			gunButtons[spec[1]] = button
 		end
 	end
 	gunButtonsShown = nil -- set them on the next frame

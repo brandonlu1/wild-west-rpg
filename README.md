@@ -74,7 +74,8 @@ holster), `animeRun` (arms trailing behind), `cowboyWalk`, and the
 single-pistol aim and fire.
 
 Walk and run: characters walk (6 studs a second) and run only while Sprint is
-held (18 studs a second): Left Ctrl, clicking the left stick on a gamepad, or
+held (18 studs a second): Left Shift (Roblox's shift lock is turned off so it
+doesn't fight the sprint), clicking the left stick on a gamepad, or
 the on-screen RUN button. The server sets the speed, which comes from the
 set's walk and run clips. The walk and run clips cross-fade by ground speed.
 The guns can't come up while running: no aiming and no firing. Now and then
@@ -134,6 +135,15 @@ up or down; that needs aim clips pointing up and down, blended by pitch in
 `Animate`. Real shots should raycast from the camera through the screen
 centre to find the aim point, then from the muzzle to that point. Numbers are
 in `Config.Aim`.
+
+Camera styles, for comparing: V (gamepad d-pad down) switches between the
+shooter "shoulder" style above and the anime action RPG "free" style (Genshin
+Impact, Zenless Zone Zero): the camera always stays free, there is no aim mode
+or crosshair, the character keeps facing where it moves, and the left mouse
+button shoots straight ahead from the hip. A label names the style for a
+moment after each switch. `Config.Aim.startStyle` picks the one players
+spawn with. Anime games also turn attacks toward the nearest enemy in front;
+that comes once there are enemies to target.
 
 Under Server Authority, animation is part of the fixed-step simulation, so
 never write joint `Transform`s from a frame event to pose a character (the

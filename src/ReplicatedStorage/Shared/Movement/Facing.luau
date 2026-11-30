@@ -9,11 +9,40 @@
 	player's camera as sent with their input, so both sides agree.
 
 	Attributes on the character:
-	  AimLock   true while this module holds Humanoid.AutoRotate off
-	  Strafe    true while facing the camera (Animate reads it)
+	  AimLock       true while this module holds Humanoid.AutoRotate off
+	  Strafe        true while facing the camera (Animate reads it)
+	  FreeCam       the camera style: true is the anime "free" style, false the
+	                shooter "shoulder" style, nil is Config.Aim.startStyle
+	  CamStyleHeld  was the CamStyle input down last frame (press edge)
+
+	In the free style nothing here turns the character: it keeps facing where
+	it moves (Humanoid.AutoRotate), and there is no aiming (Gun.step).
 ]]
 
+local Config = require(script.Parent.Config)
+
 local Facing = {}
+
+function Facing.isFree(character: Model): boolean
+	local free = character:GetAttribute("FreeCam") :: boolean?
+	if free == nil then
+		return Config.Aim.startStyle == "free"
+	end
+	return free
+end
+
+-- The CamStyle input (V) switches between the two styles on each press.
+function Facing.styleStep(rig: any)
+	local character: Model = rig.character
+	local held = rig.camStyleAction ~= nil and rig.camStyleAction:GetState() == true
+	local wasHeld = character:GetAttribute("CamStyleHeld") == true
+	if held ~= wasHeld then
+		character:SetAttribute("CamStyleHeld", held)
+	end
+	if held and not wasHeld then
+		character:SetAttribute("FreeCam", not Facing.isFree(character))
+	end
+end
 
 function Facing.step(rig: any, locked: boolean)
 	local character: Model = rig.character

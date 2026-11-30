@@ -139,6 +139,13 @@ Config.Equip = {
 -- Firing without aiming also turns the character to the camera, so shots
 -- always go toward the centre of the screen.
 Config.Aim = {
+	-- Camera style each character spawns with; the CamStyle input (V) switches
+	-- it while playing, so the two can be compared:
+	--   "shoulder"  the above (shooter games)
+	--   "free"      anime action RPGs (Genshin Impact, Zenless Zone Zero): the
+	--               camera always stays free, no aim mode and no crosshair, the
+	--               character faces where it moves and shoots straight ahead
+	startStyle = "shoulder",
 	shoulder = Vector3.new(2.2, 0.4, 0), -- camera offset while aiming: right, up (studs)
 	distance = 8, -- how far the camera sits from the character while aiming
 	firstPersonBelow = 1.5, -- zoomed in closer than this counts as first person: no shoulder offset
@@ -172,16 +179,19 @@ Config.Flourish = {
 -- Roll: E is also Roblox's default key for ProximityPrompts, so interact
 -- prompts will need another key (or the roll will) once NPCs have them.
 -- Aim: right mouse button also turns Roblox's default camera while held.
--- Sprint: held, not a toggle. Left Ctrl; on a gamepad, clicking the left stick.
+-- Sprint: held, not a toggle. Left Shift (user, 2026-11-30; was Left Ctrl); on a
+-- gamepad, clicking the left stick. Shift is also Roblox's shift-lock key, so
+-- the server turns shift lock off for every player (Player.DevEnableMouseLock).
 Config.Input = {
 	contextName = "PlayContext",
 	actions = {
-		Sprint = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonL3 },
+		Sprint = { keyboard = Enum.KeyCode.LeftShift, gamepad = Enum.KeyCode.ButtonL3 },
 		Dash = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonY },
 		Roll = { keyboard = Enum.KeyCode.E, gamepad = Enum.KeyCode.ButtonB },
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },
+		CamStyle = { keyboard = Enum.KeyCode.V, gamepad = Enum.KeyCode.DPadDown }, -- for comparing camera styles
 	},
 }
 

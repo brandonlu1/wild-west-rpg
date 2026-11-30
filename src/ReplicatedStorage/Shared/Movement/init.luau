@@ -43,7 +43,7 @@ local Inputs = require(script.Inputs)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip" }
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "CamStyle" }
 
 export type Rig = {
 	player: Player,
@@ -58,6 +58,7 @@ export type Rig = {
 	aimAction: InputAction?,
 	sprintAction: InputAction?,
 	equipAction: InputAction?,
+	camStyleAction: InputAction?,
 }
 
 local Movement = {}
@@ -67,6 +68,7 @@ Movement.Dash = Dash
 Movement.Roll = Roll
 Movement.Gun = Gun
 Movement.Equip = Equip
+Movement.Facing = Facing
 Movement.GunProp = GunProp
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
@@ -141,6 +143,7 @@ local function addRig(player: Player, character: Model)
 		aimAction = actions.Aim,
 		sprintAction = actions.Sprint,
 		equipAction = actions.Equip,
+		camStyleAction = actions.CamStyle,
 	}
 end
 
@@ -154,6 +157,8 @@ end
 local function watchPlayer(player: Player)
 	if isServer then
 		Inputs.build(player)
+		-- Sprint is on Left Shift, which is also Roblox's shift-lock key.
+		player.DevEnableMouseLock = false
 		player.CharacterAppearanceLoaded:Connect(function(character)
 			GunProp.attach(character)
 		end)
@@ -214,10 +219,15 @@ function Movement.start()
 			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
 			Equip.step(rig, now, rolling or shooting)
 
-			Gun.step(rig, now, rolling or running or not Equip.isReady(character, now))
+			-- Camera style (V): shooter "shoulder" aiming, or the anime "free" camera
+			-- (hip shots only, the character keeps facing where it moves).
+			Facing.styleStep(rig)
+			local free = Facing.isFree(character)
+
+			Gun.step(rig, now, rolling or running or not Equip.isReady(character, now), not free)
 
 			-- While the guns are up the character faces where the camera looks.
-			Facing.step(rig, Gun.isRaised(character, now) and not rolling and not running)
+			Facing.step(rig, Gun.isRaised(character, now) and not rolling and not running and not free)
 
 			-- Strolling: walking with the guns drawn but down, nothing else going on.
 			local planar = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)

@@ -15,6 +15,9 @@
 	             every frame and made aiming stutter, 2026-11-30)
 	  Crosshair  a small crosshair in the centre while aiming; shots go there
 	  Zoom       caps how far the camera scrolls out (Config.Camera.maxZoom)
+	  Style      a short label naming the camera style when it switches (V) and
+	             once at spawn. In the anime "free" style nothing here moves the
+	             camera, since the character never aims (Facing, Gun)
 
 	The shoulder offset is applied after Roblox's camera each frame. It does
 	not move the camera's direction, only its position, so the default camera
@@ -54,6 +57,14 @@ local localPlayer = Players.LocalPlayer
 local blend = 0 -- 0 is the normal camera, 1 is fully over the shoulder
 local iconHidden = false
 local crosshair: Frame? = nil
+local styleLabel: TextLabel? = nil
+local styleShown: { character: Model?, free: boolean? } = {}
+local styleHideAt = 0
+
+local STYLE_TEXT = {
+	[true] = "ANIME FREE CAMERA  ·  V to switch",
+	[false] = "SHOULDER AIM CAMERA  ·  V to switch",
+}
 
 local function smoothstep(x: number): number
 	return x * x * (3 - 2 * x)
@@ -96,8 +107,45 @@ local function makeCrosshair()
 	bar("Left", UDim2.new(0.5, -9, 0.5, 0), UDim2.fromOffset(7, 2))
 	bar("Right", UDim2.new(0.5, 9, 0.5, 0), UDim2.fromOffset(7, 2))
 
+	local label = Instance.new("TextLabel")
+	label.Name = "CameraStyle"
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.Position = UDim2.fromScale(0.5, 0.1)
+	label.Size = UDim2.fromOffset(360, 30)
+	label.BackgroundColor3 = Color3.fromRGB(60, 42, 30)
+	label.BackgroundTransparency = 0.25
+	label.TextColor3 = Color3.fromRGB(245, 232, 210)
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 15
+	label.Visible = false
+	label.Parent = gui
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = label
+	styleLabel = label
+
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 	crosshair = root
+end
+
+-- Names the camera style for a moment whenever it changes (and once per spawn).
+local function updateStyleLabel(character: Model?)
+	if styleLabel == nil then
+		return
+	end
+	if character then
+		local free = Movement.Facing.isFree(character)
+		if character ~= styleShown.character or free ~= styleShown.free then
+			styleShown.character = character
+			styleShown.free = free
+			styleLabel.Text = STYLE_TEXT[free]
+			styleLabel.Visible = true
+			styleHideAt = os.clock() + 2.5
+		end
+	end
+	if styleLabel.Visible and os.clock() >= styleHideAt then
+		styleLabel.Visible = false
+	end
 end
 
 local function updateCamera(dt: number)
@@ -131,6 +179,7 @@ local function updateCamera(dt: number)
 	if crosshair then
 		crosshair.Visible = t > 0.5
 	end
+	updateStyleLabel(character)
 end
 
 function AimController.init(registry)

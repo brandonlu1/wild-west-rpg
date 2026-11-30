@@ -42,10 +42,12 @@ end
 -- `blocked` is true while the gun can't come up: bare hands or mid-draw, during
 -- a roll, and while running (sprint held and moving). No aiming and no firing
 -- then; a shot would raise the gun arm, which is the same picture as aiming.
-function Gun.step(rig: any, now: number, blocked: boolean)
+-- `canAim` false: shots from the hip only (the anime free camera style has
+-- no aim mode).
+function Gun.step(rig: any, now: number, blocked: boolean, canAim: boolean)
 	local character: Model = rig.character
 
-	local aiming = not blocked and rig.aimAction ~= nil and rig.aimAction:GetState() == true
+	local aiming = not blocked and canAim and rig.aimAction ~= nil and rig.aimAction:GetState() == true
 	if aiming ~= (character:GetAttribute("Aiming") == true) then
 		character:SetAttribute("Aiming", aiming)
 	end
