@@ -336,8 +336,8 @@ the camera looks, so the left button fires from the hip at the crosshair.
 Sprinting and rolling still face where the character moves, and a slide does
 too unless the gun is up. Drawing pulls the camera in to 90% of wherever the
 player has scrolled it (`Config.Aim.drawnScale`). Holding the right button is a
-light zoom: 75% (`aimScale`), the view narrows, and the crosshair (a small dot
-and a thin ring) closes its ring from the hip spread to the aimed spread
+light zoom: 75% (`aimScale`), the view narrows, and the crosshair (four short
+ticks around a gap) closes its gap from the hip spread to the aimed spread
 (`Config.Aim.hipSpread`, `aimSpread`).
 The camera scrolls between 4 and 12 studs (set on the server; set only from
 the client they didn't hold); there is no first person. Each switch between
