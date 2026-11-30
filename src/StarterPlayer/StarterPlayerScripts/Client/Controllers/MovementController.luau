@@ -43,9 +43,11 @@ local lastShotSeen: number? = nil
 local firstKickAt: number? = nil
 local secondKickAt: number? = nil
 
--- One FOV punch at a time; a new one restarts from the resting FOV.
+-- One FOV punch at a time; a new one replaces the last. This module only
+-- works out how many degrees the punch adds right now; AimController sets
+-- the camera's field of view (base, minus the aim zoom, plus this).
 local punch: { startedAt: number, degrees: number, seconds: number }? = nil
-local baseFov = 70
+local punchDegrees = 0
 
 local function feetPosition(character: Model): Vector3?
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -87,31 +89,26 @@ local function puffDust(character: Model, count: number)
 end
 
 local function startFovPunch(degrees: number, seconds: number)
-	local camera = Workspace.CurrentCamera
-	if camera == nil then
-		return
-	end
-	if punch == nil then
-		baseFov = camera.FieldOfView
-	end
 	punch = { startedAt = os.clock(), degrees = degrees, seconds = seconds }
 end
 
 local function updateFovPunch()
 	if punch == nil then
-		return
-	end
-	local camera = Workspace.CurrentCamera
-	if camera == nil then
+		punchDegrees = 0
 		return
 	end
 	local t = (os.clock() - punch.startedAt) / punch.seconds
 	if t >= 1 then
-		camera.FieldOfView = baseFov
 		punch = nil
+		punchDegrees = 0
 	else
-		camera.FieldOfView = baseFov + punch.degrees * math.sin(math.pi * t)
+		punchDegrees = punch.degrees * math.sin(math.pi * t)
 	end
+end
+
+-- Degrees the dash, roll or shot punch adds to the field of view right now.
+function MovementController.fovPunch(): number
+	return punchDegrees
 end
 
 local function watchMoves()

@@ -11,9 +11,9 @@
 	Layers (Config.Priority): idle on Idle, locomotion on Movement, dash and
 	land on Action. Action2 to Action4 are left for guns.
 
-	Directional running (runBack, runLeft, runRight) only kicks in when the
-	character's "Strafe" attribute is true, which the aim system will set
-	while the character faces the camera instead of where it moves.
+	While the character's "Strafe" attribute is true (Facing sets it while
+	the character faces the camera instead of where it moves), stepping
+	backward plays the walk or run cycle in reverse.
 ]]
 
 local Config = require(script.Parent.Config)
@@ -33,9 +33,6 @@ local STOP_FADE = 0.15
 local ONE_SHOT_START_WINDOW = 0.1 -- a one-shot only starts in the first 0.1 s of its window
 
 local FALLBACK: { [string]: string } = {
-	runBack = "run",
-	runLeft = "run",
-	runRight = "run",
 	dashBack = "dashForward",
 	dashLeft = "dashForward",
 	dashRight = "dashForward",
@@ -117,22 +114,19 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any)
 	local walkWarp = math.min(speed / L.walkClipSpeed, 2)
 	local runWarp = math.min(speed / L.runClipSpeed, 2) -- capped: a dash moves far faster than legs can
 
-	local forward, back, left, right = 1, 0, 0, 0
+	-- Strafing (facing the camera while aiming): there are no sideways or
+	-- backward clips yet, so stepping backward plays the same cycle in
+	-- reverse, and sideways steps play it forward.
+	local direction = 1
 	if rig.character:GetAttribute("Strafe") == true then
 		local localDir = rig.root.CFrame:VectorToObjectSpace(planar.Unit)
-		forward = math.max(0, -localDir.Z)
-		back = math.max(0, localDir.Z)
-		right = math.max(0, localDir.X)
-		left = math.max(0, -localDir.X)
-		local total = forward + back + left + right
-		forward, back, left, right = forward / total, back / total, left / total, right / total
+		if localDir.Z > 0.35 then
+			direction = -1
+		end
 	end
 
-	want(wanted, "walk", walkWeight * forward, walkWarp, P.locomotion, fade, true)
-	want(wanted, "run", runWeight * forward, runWarp, P.locomotion, fade, true)
-	want(wanted, "runBack", back, runWarp, P.locomotion, fade, true)
-	want(wanted, "runLeft", left, runWarp, P.locomotion, fade, true)
-	want(wanted, "runRight", right, runWarp, P.locomotion, fade, true)
+	want(wanted, "walk", walkWeight, walkWarp * direction, P.locomotion, fade, true)
+	want(wanted, "run", runWeight, runWarp * direction, P.locomotion, fade, true)
 end
 
 local function dashSlot(rig: any): string

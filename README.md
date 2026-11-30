@@ -26,7 +26,7 @@ a "To build" list); only the Loader and Net are working code so far.
 | A shot is fired | WeaponController, EffectsHud | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles |
 | Trading and auctions | TradeWindow, AuctionHouse | TradeRequests, MarketRequests | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer; Cloud: PlayerStore |
-| Player movement (not on the diagram) | MovementController | | |
+| Player movement and aiming (not on the diagram) | MovementController, AimController | | |
 
 ## How a service is written
 
@@ -61,7 +61,8 @@ Players move under Roblox's Server Authority (`Workspace.AuthorityMode = Server`
 `Shared/Movement` runs the same code on the server and the predicting client
 inside `RunService:BindToSimulation()`: the dash push and which clips play.
 Every number and clip id is in `Shared/Movement/Config.luau`. The client's
-`MovementController` only draws (dust, FOV punch, touch button). An empty
+`MovementController` and `AimController` only draw (dust, FOV punch, touch
+buttons, the aim camera and crosshair). An empty
 `Animate` in StarterCharacterScripts replaces Roblox's default animator.
 
 Clip sets: `Config.Library` names every Western clip, and `Config.Set` picks
@@ -104,6 +105,22 @@ fire clips move only the arms, shoulders and head, so they play over the
 walk. Not during a roll or while running. A placeholder revolver (`GunProp`)
 sits in each hand. Real shots will go WeaponController -> FireRequest ->
 WeaponService.
+
+Aiming copies the scheme most Roblox gun games use (The Wild West, Westbound,
+Jailbreak; researched 2026-11-30). The camera is Roblox's normal free camera
+until the guns come up. While aiming, the camera eases over the right shoulder
+and closes in, the mouse locks to the centre, a crosshair shows there, and the
+character turns to face where the camera looks. A shot from the hip turns the
+character to the camera too, so shots always go toward the centre of the screen.
+The turning happens in the simulation (`Movement/Facing.luau`) from
+`Player:GetCameraState()`, which the server gets with each player's input, so
+the server and the predicting client agree. The upper body bends at the waist to
+follow the camera up or down (`AimPitch`, drawn by each client; looks only,
+since hits use fixed hitboxes). Stepping backward while aiming plays the walk or
+run in reverse. There are no sideways clips yet, so side steps play the forward
+cycle. Real shots should raycast from the camera through the screen centre to
+find the aim point, then from the muzzle to that point. Numbers are in
+`Config.Aim`.
 
 ## Animations
 

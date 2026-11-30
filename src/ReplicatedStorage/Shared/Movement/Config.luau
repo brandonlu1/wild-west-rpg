@@ -105,6 +105,23 @@ Config.Gun = {
 	holdAfterShot = 0.9, -- a shot from the hip keeps the guns up this long
 }
 
+-- Aiming, the way most Roblox gun games do it (The Wild West, Westbound,
+-- Jailbreak): a free camera normally; hold Aim and the camera moves over the
+-- right shoulder and closes in, the mouse locks to the centre, a crosshair
+-- appears there, and the character turns to face where the camera looks.
+-- Firing without aiming also turns the character to the camera, so shots
+-- always go toward the centre of the screen.
+Config.Aim = {
+	shoulder = Vector3.new(2.2, 0.4, 0), -- camera offset while aiming: right, up (studs)
+	distance = 8, -- how far the camera sits from the character while aiming
+	firstPersonBelow = 1.5, -- zoomed in closer than this counts as first person: no shoulder offset
+	zoom = 10, -- degrees of field of view taken off while aiming
+	blendSeconds = 0.12, -- how fast the camera moves in and out
+	maxPitch = 50, -- the upper body bends to follow the camera up or down this far
+	pitchShare = 0.8, -- how much of that bend is at the waist (the rest is the arms' own aim)
+}
+Config.BaseFov = 70 -- Roblox's default field of view; dash and roll punches add to it
+
 -- The gun spin: now and then while walking with the guns down. The gap
 -- between spins is picked from the simulation clock, so the server and the
 -- predicting client agree on it.
@@ -177,9 +194,6 @@ Config.Clips = {
 	-- Roblox's default walk is 913402848 and run 913376220.
 	walk = fromSet("walk"),
 	run = fromSet("run"),
-	runBack = nil :: string?, -- [run]
-	runLeft = nil :: string?, -- [run]
-	runRight = nil :: string?, -- [run]
 	jump = fromSet("jump") or clip(507765000), -- [Roblox default]
 	fall = fromSet("fall") or clip(507767968), -- [Roblox default]
 	land = fromSet("land"), -- [none] (Roblox's default jumping has no land clip)

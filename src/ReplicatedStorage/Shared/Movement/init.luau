@@ -12,10 +12,11 @@
 	Each step runs Sprint.step (walk speed, or run speed while the sprint
 	input is held), then Roll.step and Dash.step (each may ask for a push; the roll
 	wins and blocks the dash, and the dash blocks the roll), sets the one
-	shared push, runs Gun.step (aim and fire, animation only for now), then
-	Animate.step (which clips play). Looks that don't
-	change the game (dust, FOV punch, the touch buttons) are in the client's
-	MovementController, outside the simulation.
+	shared push, runs Gun.step (aim and fire, animation only for now) and
+	Facing.step (while the guns are up, face where the camera looks), then
+	Animate.step (which clips play). Looks that don't change the game (dust,
+	FOV punch, the touch buttons, the aim camera and crosshair) are in the
+	client's MovementController and AimController, outside the simulation.
 
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
@@ -33,6 +34,7 @@ local RunService = game:GetService("RunService")
 local Animate = require(script.Animate)
 local Config = require(script.Config)
 local Dash = require(script.Dash)
+local Facing = require(script.Facing)
 local Gun = require(script.Gun)
 local GunProp = require(script.GunProp)
 local Inputs = require(script.Inputs)
@@ -201,6 +203,9 @@ function Movement.start()
 			local rolling = Roll.isActive(character, now)
 			local running = Sprint.isRunning(rig)
 			Gun.step(rig, now, rolling or running)
+
+			-- While the guns are up the character faces where the camera looks.
+			Facing.step(rig, Gun.isRaised(character, now) and not rolling and not running)
 
 			-- Strolling: walking with the guns down and nothing else going on.
 			local planar = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
