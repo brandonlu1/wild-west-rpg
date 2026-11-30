@@ -1,0 +1,69 @@
+--!strict
+--[[
+	Every remote in the game, in one list (the "Network" column of the
+	architecture). Net creates them on the server and finds them on the client.
+	Add a remote here and nowhere else.
+
+	kind       Event      RemoteEvent: reliable and in order
+	           Unreliable UnreliableRemoteEvent: may drop; keep each send under about 900 bytes
+	           Function   RemoteFunction: the client waits for an answer
+	from       who sends it: "server", "client" or "both"
+	perMinute  flood limit per player for client sends (Net drops the rest)
+]]
+
+export type Spec = {
+	kind: "Event" | "Unreliable" | "Function",
+	from: "server" | "client" | "both",
+	perMinute: number?,
+	note: string,
+}
+
+local Remotes: { [string]: Spec } = {
+	-- NPCs move
+	NpcEvents = {
+		kind = "Event",
+		from = "server",
+		note = "Spawns, deaths and attack warnings; never dropped",
+	},
+	NpcSnapshots = {
+		kind = "Unreliable",
+		from = "server",
+		note = "10 to 15 times a second, packed in a buffer; a lost one doesn't matter",
+	},
+
+	-- Groups move as one
+	GroupSnapshot = {
+		kind = "Unreliable",
+		from = "server",
+		note = "One entry per group: anchor, heading, which members are alive",
+	},
+
+	-- A shot is fired
+	FireRequest = {
+		kind = "Event",
+		from = "client",
+		perMinute = 900,
+		note = "Gun, muzzle, aim direction, shot time",
+	},
+	Results = {
+		kind = "Event",
+		from = "server",
+		note = "Hits, damage and deaths; tracers for players nearby",
+	},
+
+	-- Trading and auctions
+	TradeRequests = {
+		kind = "Event",
+		from = "both",
+		perMinute = 120,
+		note = "Offer, accept, confirm, cancel; the server rechecks each step",
+	},
+	MarketRequests = {
+		kind = "Function",
+		from = "client",
+		perMinute = 30,
+		note = "Search, list, buy; limited per player per minute",
+	},
+}
+
+return Remotes

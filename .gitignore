@@ -1,0 +1,8 @@
+# Rojo build output and local logs
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.lock
+rojo-serve.log
+sourcemap.json
