@@ -66,6 +66,7 @@ local LOOK = {
 		width = 0.18, -- studs across at the front; it tapers to a point at the back
 		head = 0.22, -- the bright ball at the front
 		glow = 0.3, -- Beam.LightEmission: more washes it white against a bright sky
+		flatWidth = 1.5, -- a flat streak is this much wider, so its solid bands read
 	},
 	flash = {
 		hold = 2.5 * FRAME, -- full size this long
@@ -170,8 +171,11 @@ end
 
 export type Streak = { back: Attachment, front: Attachment, beam: Beam, head: Part }
 
--- A new streak, both ends at `at` (the muzzle).
-function ShotArt.streak(at: Vector3): Streak
+-- A new streak, both ends at `at` (the muzzle). `flat`: the anime look the
+-- user asked for on Brands (2026-11-30: "flat anime colors, light that cutts
+-- off instead of fading"): three solid bands of colour with hard edges, no
+-- see-through tail (it ends by tapering to a point) and no glow.
+function ShotArt.streak(at: Vector3, flat: boolean?): Streak
 	local colours = ShotArt.COLOURS[TRACER]
 	local back = spot("StreakBack", CFrame.new(at))
 	local front = spot("StreakFront", CFrame.new(at))
@@ -197,6 +201,19 @@ function ShotArt.streak(at: Vector3): Streak
 	})
 	beam.LightEmission = LOOK.streak.glow
 	beam.LightInfluence = 0
+	if flat then
+		beam.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, colours.warm),
+			ColorSequenceKeypoint.new(0.45, colours.warm),
+			ColorSequenceKeypoint.new(0.451, colours.gold),
+			ColorSequenceKeypoint.new(0.8, colours.gold),
+			ColorSequenceKeypoint.new(0.801, colours.hot),
+			ColorSequenceKeypoint.new(1, colours.hot),
+		})
+		beam.Transparency = NumberSequence.new(0)
+		beam.LightEmission = 0
+		beam.Width1 = LOOK.streak.width * LOOK.streak.flatWidth
+	end
 	beam.Parent = folder
 
 	local head = ball(LOOK.streak.head, colours.hot)
@@ -286,7 +303,9 @@ end
 -- A flash and smoke at `position`, the barrel pointing along `direction`.
 -- With `follow` (the pistol, or the shooter's root) the flash keeps its place
 -- on that part while it lasts; the smoke stays where it was made.
-function ShotArt.flash(position: Vector3, direction: Vector3, follow: BasePart?)
+-- `light` false leaves out the blink of light: a Brand fires ten shots a
+-- second, and a light blinking that fast is a strobe.
+function ShotArt.flash(position: Vector3, direction: Vector3, follow: BasePart?, light: boolean?)
 	if direction.Magnitude < 1e-4 then
 		return
 	end
@@ -323,13 +342,13 @@ function ShotArt.flash(position: Vector3, direction: Vector3, follow: BasePart?)
 	star.StudsOffset = Vector3.new(0, 0, f.forward)
 	starImage.Rotation = rng:NextNumber(-20, 20) -- a four-point star: keep it near upright
 
-	if not FeelTuning.settings.flashReduction then
-		local light = Instance.new("PointLight")
-		light.Color = ShotArt.COLOURS[TRACER].warm
-		light.Brightness = f.brightness
-		light.Range = f.range
-		light.Shadows = false
-		light.Parent = muzzle
+	if light ~= false and not FeelTuning.settings.flashReduction then
+		local blink = Instance.new("PointLight")
+		blink.Color = ShotArt.COLOURS[TRACER].warm
+		blink.Brightness = f.brightness
+		blink.Range = f.range
+		blink.Shadows = false
+		blink.Parent = muzzle
 	end
 
 	table.insert(flashes, {

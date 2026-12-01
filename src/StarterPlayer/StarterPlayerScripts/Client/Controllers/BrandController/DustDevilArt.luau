@@ -1,0 +1,411 @@
+--[[
+	BrandController.DustDevilArt: what the Dust Devil Brand looks like around
+	the character (its shots are drawn by BrandController itself).
+
+	Art direction, from the user (2026-11-30): "use flat anime colors, light
+	that cutts off instead of fading, and keep everything moving". So here:
+
+	  Flat      every piece is one solid colour, unlit (LightInfluence 0), with
+	            no see-through gradient anywhere. Shapes come from the drawn
+	            textures (Shared.Tables.VfxArt) and from tapering widths.
+	  Cuts off  nothing fades out. Things end by snapping off (the ring, the
+	            light) or by shrinking to a point (ribbons taper, dust puffs
+	            shrink). The light is on at full or off, never dimming.
+	  Moving    nothing sits still: the wind ribbons orbit and bob, the dust
+	            spots orbit while their puffs tumble and climb, the ring
+	            widens and turns for its whole short life.
+
+	The pieces:
+	  Ring     the drawn shock ring flat on the ground as the character lifts
+	           off: widening and turning for a quarter of a second, then gone.
+	  Burst    drawn dust thrown out from the feet at lift-off.
+	  Ribbons  bands of wind circling the character between the ground and its
+	           chest, a funnel that is tight at the ground and wide at the
+	           top. Each is a Trail behind a point that orbits; it tapers to a
+	           point at its tail. They start tight around the body as it rises
+	           and open out as the spin starts.
+	  Dust     drawn dust puffs kicked up from two spots circling on the
+	           ground under the character, and two more circling at the
+	           Brand's reach, which marks how far the shots carry.
+	  Light    one warm light on the character for the spin: full on as the
+	           spin starts, off the instant it ends. Left out with flash
+	           reduction on. (The shots' own blinks of light are left out too:
+	           ten a second would be a strobe.)
+
+	DustDevilArt.update(dt, now, folder) runs every frame: it starts, moves
+	and ends the art for every character whose Dust Devil is under way, from
+	the character's attributes (Shared.Movement.Brand).
+
+	To build:
+	  [ ] The Brand's burning sigil, drawn on a flipbook (Anime look page)
+	  [ ] A baked flipbook for the funnel (a sprite sheet, 8x8 frames at most,
+	      1024 pixels square at most), if the ribbons alone don't read
+]]
+
+local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
+local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
+local Movement = require(ReplicatedStorage.Shared.Movement)
+local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
+
+local DustDevilArt = {}
+
+local KEY = "DustDevil"
+
+-- Every number and colour that shapes the look, in one place.
+local LOOK = {
+	colours = {
+		sand = Color3.fromRGB(222, 190, 140),
+		shade = Color3.fromRGB(176, 136, 92), -- sand in shadow
+		cream = Color3.fromRGB(250, 238, 214),
+		gold = Color3.fromRGB(255, 196, 80),
+	},
+	-- Each ribbon: how far up between the ground (0) and the character (1),
+	-- studs from the middle, turns a second, studs wide, how far it bobs.
+	-- Two arms each, on opposite sides.
+	ribbons = {
+		{ height = 0.1, radius = 1.9, turns = 2.6, width = 0.5, bob = 0.2, colour = "shade" },
+		{ height = 0.42, radius = 2.8, turns = 2.1, width = 0.7, bob = 0.4, colour = "sand" },
+		{ height = 0.76, radius = 3.7, turns = 1.7, width = 0.6, bob = 0.35, colour = "cream" },
+		{ height = 1.12, radius = 3.1, turns = 2.3, width = 0.3, bob = 0.3, colour = "gold" },
+	},
+	ribbonSeconds = 0.17, -- how long a ribbon trails behind its point
+	ribbonTight = 0.35, -- share of its radius a ribbon starts at, at lift-off
+	bobRate = 6, -- radians a second
+	-- Dust spots on the ground: under the character, and out at the Brand's reach.
+	dust = {
+		{ at = "inner", radius = 2.2, turns = 1.9, rate = 30, size = 1.7, colour = "sand" },
+		{ at = "reach", radius = 0, turns = 0.7, rate = 18, size = 1.2, colour = "cream" },
+	},
+	burst = { count = 18, size = 2.2 },
+	ring = { from = 3, to = 16, seconds = 0.24, turns = 1.5 }, -- studs across, then gone
+	light = { brightness = 2.2, range = 18 },
+	reachDown = 16, -- studs below the character the ground is looked for
+	late = 0.2, -- a lift-off noticed later than this gets no ring or burst
+}
+DustDevilArt.LOOK = LOOK
+
+type Ribbon = { top: Attachment, bottom: Attachment, trail: Trail, spec: any, phase: number }
+type Spot = { spot: Attachment, emitter: ParticleEmitter, spec: any, phase: number }
+type State = {
+	started: number,
+	character: Model,
+	root: BasePart,
+	brand: any,
+	reach: number,
+	groundY: number,
+	groundAt: number,
+	ribbons: { Ribbon },
+	spots: { Spot },
+	light: Attachment?,
+	live: boolean, -- false until everything has been put in place once
+}
+type Ring = { part: BasePart, at: Vector3, age: number }
+
+local states: { [Model]: State } = {}
+local rings: { Ring } = {}
+
+local function smooth(u: number): number
+	u = math.clamp(u, 0, 1)
+	return u * u * (3 - 2 * u)
+end
+
+-- An attachment in Terrain (which sits at the origin, so its Position is its
+-- place in the world).
+local function spot(name: string): Attachment
+	local a = Instance.new("Attachment")
+	a.Name = name
+	a.Parent = Workspace.Terrain
+	return a
+end
+
+-- The drawn dust: the cloud picture in one flat colour, unlit, never
+-- see-through. It swells, tumbles and climbs, then shrinks to nothing.
+local function dustEmitter(colour: Color3, size: number, parent: Attachment): ParticleEmitter
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = VfxArt.smokePuff
+	e.Color = ColorSequence.new(colour)
+	e.LightInfluence = 0
+	e.LightEmission = 0
+	e.Transparency = NumberSequence.new(0)
+	e.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size * 0.35),
+		NumberSequenceKeypoint.new(0.3, size),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	e.Rotation = NumberRange.new(0, 360)
+	e.RotSpeed = NumberRange.new(-220, 220)
+	e.Lifetime = NumberRange.new(0.35, 0.55)
+	e.Speed = NumberRange.new(4, 9)
+	e.SpreadAngle = Vector2.new(35, 35)
+	e.EmissionDirection = Enum.NormalId.Top
+	e.Acceleration = Vector3.new(0, 5, 0)
+	e.Drag = 3
+	e.Rate = 0
+	e.Enabled = false
+	e.Parent = parent
+	return e
+end
+
+-- The ground under a character (its height), or nil if there is none close.
+local function groundUnder(character: Model, root: BasePart): number?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local skip: { Instance } = { character }
+	for _, name in { "Effects", "FeelEffects", "Hitboxes", "PlayerHitboxes" } do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(skip, folder)
+		end
+	end
+	params.FilterDescendantsInstances = skip
+	local hit = Workspace:Raycast(root.Position, Vector3.new(0, -LOOK.reachDown, 0), params)
+	return if hit then hit.Position.Y else nil
+end
+
+-- Lift-off: the ring on the ground and a burst of dust.
+local function liftOff(at: Vector3, folder: Instance)
+	local r = LOOK.ring
+	local part = Instance.new("Part")
+	part.Name = "DustDevilRing"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Size = Vector3.new(r.from, 0.05, r.from)
+	part.CFrame = CFrame.new(at + Vector3.new(0, 0.08, 0))
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Top
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+	gui.CanvasSize = Vector2.new(256, 256)
+	gui.LightInfluence = 0
+	gui.Brightness = 1.6
+	gui.Parent = part
+	local image = Instance.new("ImageLabel")
+	image.Size = UDim2.fromScale(1, 1)
+	image.BackgroundTransparency = 1
+	image.Image = VfxArt.shockRing
+	image.ImageColor3 = LOOK.colours.cream
+	image.Parent = gui
+	part.Parent = folder
+	table.insert(rings, { part = part, at = at + Vector3.new(0, 0.08, 0), age = 0 })
+
+	local holder = spot("DustDevilBurst")
+	holder.Position = at + Vector3.new(0, 0.3, 0)
+	local burst = dustEmitter(LOOK.colours.sand, LOOK.burst.size, holder)
+	burst.Speed = NumberRange.new(10, 17)
+	burst.SpreadAngle = Vector2.new(80, 80)
+	burst.Drag = 5
+	burst:Emit(LOOK.burst.count)
+	Debris:AddItem(holder, 1)
+end
+
+local function begin(player: Player, character: Model, brand: any, started: number, now: number, folder: Instance): State?
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return nil
+	end
+	local floor = groundUnder(character, root)
+	local state: State = {
+		started = started,
+		character = character,
+		root = root,
+		brand = brand,
+		reach = Brands.scaled(brand, player:GetAttribute("Power")).radius,
+		groundY = floor or (root.Position.Y - 3),
+		groundAt = now,
+		ribbons = {},
+		spots = {},
+		light = nil,
+		live = false,
+	}
+
+	for index, spec in LOOK.ribbons do
+		for arm = 0, 1 do
+			local top = spot("DustDevilRibbon")
+			local bottom = spot("DustDevilRibbon")
+			local trail = Instance.new("Trail")
+			trail.Attachment0 = top
+			trail.Attachment1 = bottom
+			trail.FaceCamera = true
+			trail.Lifetime = LOOK.ribbonSeconds
+			trail.MinLength = 0.05
+			trail.Color = ColorSequence.new(LOOK.colours[spec.colour])
+			trail.Transparency = NumberSequence.new(0)
+			-- A blunt nose at the point, widest just behind it, a long taper to the tail.
+			trail.WidthScale = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.3),
+				NumberSequenceKeypoint.new(0.12, 1),
+				NumberSequenceKeypoint.new(1, 0),
+			})
+			trail.LightEmission = 0
+			trail.LightInfluence = 0
+			trail.Enabled = false
+			trail.Parent = top
+			table.insert(state.ribbons, {
+				top = top,
+				bottom = bottom,
+				trail = trail,
+				spec = spec,
+				phase = arm * math.pi + index * 1.3,
+			})
+		end
+	end
+
+	for index, spec in LOOK.dust do
+		for arm = 0, 1 do
+			local holder = spot("DustDevilDust")
+			local emitter = dustEmitter(LOOK.colours[spec.colour], spec.size, holder)
+			emitter.Rate = spec.rate
+			table.insert(state.spots, { spot = holder, emitter = emitter, spec = spec, phase = arm * math.pi + index * 0.9 })
+		end
+	end
+
+	if floor and now - started < LOOK.late then
+		liftOff(Vector3.new(root.Position.X, floor, root.Position.Z), folder)
+	end
+	return state
+end
+
+local function step(state: State, now: number, phase: string, inPhase: number)
+	local root = state.root
+	local position = root.Position
+	if now - state.groundAt > 0.1 then
+		state.groundAt = now
+		local floor = groundUnder(state.character, root)
+		if floor then
+			state.groundY = floor
+		end
+	end
+	local base = math.min(state.groundY, position.Y - 1)
+	local span = position.Y - base
+	local elapsed = now - state.started
+	local open = if phase == "rise"
+		then LOOK.ribbonTight + (1 - LOOK.ribbonTight) * smooth(inPhase / state.brand.riseSeconds)
+		else 1
+
+	for _, ribbon in state.ribbons do
+		local spec = ribbon.spec
+		local angle = ribbon.phase + 2 * math.pi * spec.turns * elapsed
+		local radius = spec.radius * open
+		local y = base + span * spec.height + spec.bob * math.sin(elapsed * LOOK.bobRate + ribbon.phase)
+		local at = Vector3.new(position.X - math.sin(angle) * radius, y, position.Z - math.cos(angle) * radius)
+		ribbon.top.Position = at + Vector3.new(0, spec.width / 2, 0)
+		ribbon.bottom.Position = at - Vector3.new(0, spec.width / 2, 0)
+	end
+
+	for _, dust in state.spots do
+		local spec = dust.spec
+		local angle = dust.phase + 2 * math.pi * spec.turns * elapsed
+		local radius = if spec.at == "reach" then state.reach else spec.radius * open
+		dust.spot.Position = Vector3.new(position.X - math.sin(angle) * radius, base + 0.3, position.Z - math.cos(angle) * radius)
+	end
+
+	-- Switched on only once everything is where it belongs: a Trail or an
+	-- emitter that is on while its point jumps into place draws the jump.
+	if not state.live then
+		state.live = true
+		for _, ribbon in state.ribbons do
+			ribbon.trail.Enabled = true
+		end
+		for _, dust in state.spots do
+			dust.emitter.Enabled = true
+		end
+	end
+
+	-- The light: full on for the spin. It is destroyed, not dimmed, at the end.
+	if phase == "spin" and state.light == nil and not FeelTuning.settings.flashReduction then
+		local holder = spot("DustDevilLight")
+		local light = Instance.new("PointLight")
+		light.Color = LOOK.colours.gold
+		light.Brightness = LOOK.light.brightness
+		light.Range = LOOK.light.range
+		light.Shadows = false
+		light.Parent = holder
+		state.light = holder
+	end
+	if state.light then
+		state.light.Position = position + Vector3.new(0, 1, 0)
+	end
+end
+
+-- The end: the light goes this frame; ribbons and dust stop being made, and
+-- what is already out runs down to a point by itself.
+local function finish(state: State)
+	if state.light then
+		state.light:Destroy()
+		state.light = nil
+	end
+	for _, ribbon in state.ribbons do
+		ribbon.trail.Enabled = false
+		Debris:AddItem(ribbon.top, 0.5)
+		Debris:AddItem(ribbon.bottom, 0.5)
+	end
+	for _, dust in state.spots do
+		dust.emitter.Enabled = false
+		Debris:AddItem(dust.spot, 1)
+	end
+end
+
+function DustDevilArt.update(dt: number, now: number, folder: Instance)
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		if character == nil then
+			continue
+		end
+		local brand = Movement.Brand.of(character)
+		local started = Movement.Brand.startedAt(character)
+		local phase: string?, inPhase = nil, 0
+		if brand and brand.key == KEY and started then
+			phase, inPhase = Movement.Brand.phase(character, now)
+		end
+
+		local state = states[character]
+		if state and (phase == nil or state.started ~= started) then
+			finish(state)
+			states[character] = nil
+			state = nil
+		end
+		if phase and started and state == nil then
+			state = begin(player, character, brand, started, now, folder)
+			if state then
+				states[character] = state
+			end
+		end
+		if state and phase then
+			step(state, now, phase, inPhase)
+		end
+	end
+
+	-- A character that is gone (respawned, or its player left) ends its art.
+	for character, state in states do
+		if character.Parent == nil then
+			finish(state)
+			states[character] = nil
+		end
+	end
+
+	local r = LOOK.ring
+	for n = #rings, 1, -1 do
+		local ring = rings[n]
+		ring.age += dt
+		local u = ring.age / r.seconds
+		if u >= 1 then
+			ring.part:Destroy() -- snapped off, not faded
+			table.remove(rings, n)
+		else
+			-- Widens fast and slows, turning all the while.
+			local across = r.from + (r.to - r.from) * (1 - (1 - u) ^ 3)
+			ring.part.Size = Vector3.new(across, 0.05, across)
+			ring.part.CFrame = CFrame.new(ring.at) * CFrame.Angles(0, 2 * math.pi * r.turns * ring.age, 0)
+		end
+	end
+end
+
+return DustDevilArt

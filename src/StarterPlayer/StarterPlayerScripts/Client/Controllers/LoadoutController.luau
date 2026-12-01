@@ -97,7 +97,9 @@ local function update()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if character then
-			Movement.GunProp.show(character, Movement.Equip.gunsInHands(character, now))
+			-- A Brand under way has both pistols out, drawn or not.
+			local branded = Movement.Brand.gunsOut(character, now)
+			Movement.GunProp.show(character, branded or Movement.Equip.gunsInHands(character, now), branded)
 		end
 	end
 

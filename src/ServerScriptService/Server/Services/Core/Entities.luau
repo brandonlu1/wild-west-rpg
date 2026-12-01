@@ -13,6 +13,7 @@
 	  Entities.restore(record)       back to full health
 	  Entities.setTargetable(r, on)  hitboxes answer raycasts, or don't
 	  Entities.bodies()              every record's model, for raycasts to skip
+	  Entities.within(pos, radius)   every living record that close, for area effects
 	  Entities.remove(record)
 
 	Hitboxes are fixed boxes, not body parts (project rule), so every avatar
@@ -164,6 +165,18 @@ function Entities.bodies(): { Instance }
 	local list = {}
 	for _, record in records do
 		table.insert(list, record.model)
+	end
+	return list
+end
+
+-- Every living record whose root is within `radius` studs of `position`
+-- (for area effects: a Brand, later dynamite).
+function Entities.within(position: Vector3, radius: number): { Record }
+	local list = {}
+	for _, record in records do
+		if record.alive and (record.root.Position - position).Magnitude <= radius then
+			table.insert(list, record)
+		end
 	end
 	return list
 end

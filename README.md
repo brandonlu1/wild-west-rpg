@@ -24,7 +24,7 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 | --- | --- | --- | --- |
 | NPCs move | NpcRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager |
 | Groups move as one | FormationPlacer | GroupSnapshot | Groups (Asleep, Formation, Fight) |
-| A shot is fired | WeaponController, EffectsHud | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles |
+| A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
 | Trading and auctions | TradeWindow, AuctionHouse | TradeRequests, MarketRequests | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer; Cloud: PlayerStore |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
@@ -185,7 +185,8 @@ Jumping: the leap clip for the first 0.31 seconds, then the fall clip. The
 landing crouch plays only when landing slowly, since it plants both feet;
 landing at a run goes straight back to running.
 
-Dash: Q, gamepad Y, or the on-screen button on phones; every 3 seconds.
+Dash: F (it was Q until the Brand took that key), gamepad Y, or the on-screen
+button on phones; every 3 seconds.
 
 Crouch and slide: Left Ctrl, gamepad X, or the on-screen DUCK button
 (`Movement/Crouch.luau`). Pressed while moving at 9 studs a second or more
@@ -287,7 +288,47 @@ straight line to half at the gun's range; a hit on the head hitbox doubles
 it; each hit rolls 8% either side. Hitboxes are fixed boxes, not body parts:
 `Entities.add(model, ...)` gives a model a "Body" and a "Head" box in
 `Workspace.Hitboxes`, and its health as attributes on the model. No ammo, no
-reloads, no lag rewind and no player-versus-player yet.
+reloads, no lag rewind and no player-versus-player yet (bullets pass through
+other players; only a Brand, below, hurts them).
+
+## Brands (the ultimate)
+
+A Brand is the player's ultimate, on Q (gamepad L1, or its hotbar slot on
+phones). Each one is a row of `Shared/Tables/Brands.luau`. Until Brand rolls
+exist, `BrandService` gives every character Dust Devil, and the cooldown is
+a 2-second dev value.
+
+Dust Devil (Legendary): the character rises 4.5 studs off the ground, both
+pistols out whether or not they were drawn, and spins for 2.2 seconds while
+the pistols take turns firing, 22 shots in all. Every shot hits everyone
+within 22 studs who has nothing solid between them and the shooter. It can
+be steered slowly while it lasts, and nothing else works until it ends: no
+dash, roll, slide, aiming, firing, drawing or reloading. A knock-out ends it.
+
+| Step | Where |
+| --- | --- |
+| The press, the rise, the hover, the spin and the cooldown, inside the simulation on the server and the predicting client. State is in attributes on the character (`BrandStart`, `BrandFloor`, `BrandYaw`, `BrandLock`) | `Movement/Brand.luau` |
+| The shared push gets vertical force while a Brand is under way, so it can hold the body in the air; the Brand blocks the other moves | `Movement/init.luau` |
+| The lift-off pose and the spin pose, on the top animation layer (Action4) | `Movement/Animate`, clips `DustDevilRise` and `DustDevilSpin` |
+| Each shot as it comes due: NPCs through `DamageChain`, other players by health; then `Results` "brandShot" with the targets reached | `BrandService` |
+| The spray of tracers, tracers to the targets, the hotbar slot with its cooldown | `BrandController` |
+| Wind ribbons, dust, the lift-off ring and the light | `BrandController/DustDevilArt` |
+
+Power: a Brand's damage and radius grow with the number attribute `Power` on
+the Player, read on the server (`Brands.scaled`): for Dust Devil each point
+above 1 adds 10% damage and 2% radius. Nothing raises it yet. To try it in
+Studio: `game.Players.<name>:SetAttribute("Power", 10)` on the server.
+
+Other players are hit too (`hitsPlayers` in the Brand's row). There are no
+PvP zone rules yet, so this is the only thing in the game that lets one
+player hurt another, and it does so anywhere.
+
+Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
+that cuts off instead of fading, and everything kept moving. In practice:
+solid unlit colours with no see-through gradients; things end by snapping
+off or shrinking to a point, never by fading; a light is on at full or off;
+and every piece is always travelling, turning or growing. The shots carry no
+blink of light, because ten blinks a second is a strobe.
 
 What a hit looks like is picked by `style` in `Shared/Tables/FeelTuning.luau`:
 

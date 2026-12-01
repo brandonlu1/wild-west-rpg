@@ -153,12 +153,21 @@ end
 
 -- Flies a streak from `origin` at `velocity`. `skip`: the shooter's character.
 -- `mine`: for your own shot, its hit weight ("Gunshot", ...).
-function EffectsHud.bullet(origin: Vector3, velocity: Vector3, drop: number, life: number, skip: Instance?, mine: string?)
+-- `flat`: the flat streak (ShotArt.streak), used for a Brand's shots.
+function EffectsHud.bullet(
+	origin: Vector3,
+	velocity: Vector3,
+	drop: number,
+	life: number,
+	skip: Instance?,
+	mine: string?,
+	flat: boolean?
+)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = if skip then { skip, effects } else { effects }
 	table.insert(bullets, {
-		streak = ShotArt.streak(origin),
+		streak = ShotArt.streak(origin, flat),
 		origin = origin,
 		velocity = velocity,
 		drop = drop,
@@ -171,9 +180,14 @@ end
 
 -- A flash and a puff of smoke where a pistol goes off, the barrel pointing
 -- along `direction`. `follow`: the pistol (or the shooter's root), which the
--- flash rides along with.
-function EffectsHud.muzzleFlash(position: Vector3, direction: Vector3, follow: BasePart?)
-	ShotArt.flash(position, direction, follow)
+-- flash rides along with. `light` false: no blink of light with it.
+function EffectsHud.muzzleFlash(position: Vector3, direction: Vector3, follow: BasePart?, light: boolean?)
+	ShotArt.flash(position, direction, follow, light)
+end
+
+-- The folder effects parts live in (Workspace.Effects), for other controllers' art.
+function EffectsHud.folder(): Instance
+	return effects
 end
 
 local function updateBullets(dt: number)

@@ -12,7 +12,9 @@
 	Each step runs Sprint.step (is the sprint input held), Crouch.step (a
 	slide if moving fast, a crouch otherwise), then Roll.step and Dash.step
 	(each may ask for a push; the roll wins and blocks the dash, the dash
-	blocks the roll, and a slide blocks both), then Momentum.step (the ground
+	blocks the roll, and a slide blocks both), then Brand.step (the ultimate,
+	Q: it beats every other push and blocks the rest while it lasts, and its
+	push also holds the body up in the air), then Momentum.step (the ground
 	speed climbs and falls over a moment, and letting go coasts to a stop on
 	the push), sets the one shared push, runs Equip.step (bare hands or pistol, key 1), Gun.step (aim
 	and fire once the pistols are drawn, animation only for now) and
@@ -35,6 +37,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Animate = require(script.Animate)
+local Brand = require(script.Brand)
 local Config = require(script.Config)
 local Crouch = require(script.Crouch)
 local Dash = require(script.Dash)
@@ -47,7 +50,7 @@ local Momentum = require(script.Momentum)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "Crouch", "Reload" }
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "Crouch", "Reload", "Brand" }
 
 export type Rig = {
 	player: Player,
@@ -64,6 +67,7 @@ export type Rig = {
 	equipAction: InputAction?,
 	crouchAction: InputAction?,
 	reloadAction: InputAction?,
+	brandAction: InputAction?,
 }
 
 local Movement = {}
@@ -77,6 +81,7 @@ Movement.Facing = Facing
 Movement.Crouch = Crouch
 Movement.Momentum = Momentum
 Movement.GunProp = GunProp
+Movement.Brand = Brand
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -152,6 +157,7 @@ local function addRig(player: Player, character: Model)
 		equipAction = actions.Equip,
 		crouchAction = actions.Crouch,
 		reloadAction = actions.Reload,
+		brandAction = actions.Brand,
 	}
 end
 
@@ -213,6 +219,10 @@ function Movement.start()
 			local character = rig.character
 			Sprint.step(rig)
 
+			-- The Brand (Q) already under way from earlier steps blocks every
+			-- other move; one starting this step blocks them from the next.
+			local branding = Brand.isActive(character, now)
+
 			-- Crouch and slide (Left Ctrl): a slide if moving fast, a crouch otherwise.
 			-- A roll or dash already under way blocks both, and a slide blocks them.
 			local speed, heading = Momentum.travel(rig)
@@ -220,20 +230,27 @@ function Movement.start()
 				rig,
 				now,
 				Sprint.wantsRun(rig),
-				Roll.isActive(character, now) or Dash.isActive(character, now),
+				Roll.isActive(character, now) or Dash.isActive(character, now) or branding,
 				speed,
 				heading
 			)
 			local sliding = Crouch.isSliding(character)
 
 			local rollVelocity =
-				Roll.step(rig, now, sliding or Dash.isActive(character, now), Momentum.wishSpeed(character))
-			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now))
-			local carried = rollVelocity or dashVelocity or slideVelocity
+				Roll.step(rig, now, sliding or Dash.isActive(character, now) or branding, Momentum.wishSpeed(character))
+			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding)
+
+			-- After the slide's step, which may hand AutoRotate back as a slide
+			-- ends; the Brand holds it off again.
+			local brandVelocity = Brand.step(rig, now, Roll.isActive(character, now) or Dash.isActive(character, now))
+			branding = brandVelocity ~= nil
+			local carried = brandVelocity or rollVelocity or dashVelocity or slideVelocity
 
 			-- Walking pace: climbs and falls over a moment. With nothing held and
-			-- no move under way it returns the coast for the push to hold.
-			local coast = Momentum.step(rig, deltaTime, carried)
+			-- no move under way it returns the coast for the push to hold. The
+			-- Brand's climb isn't ground speed: only its drift is handed on.
+			local paceFrom = if brandVelocity then brandVelocity * Vector3.new(1, 0, 1) else carried
+			local coast = Momentum.step(rig, deltaTime, paceFrom)
 			local velocity = carried or coast
 
 			local push = rig.push
@@ -243,26 +260,34 @@ function Movement.start()
 			if push.Enabled ~= (velocity ~= nil) then
 				push.Enabled = velocity ~= nil
 			end
+			-- Only the Brand pushes up and down; everything else leaves that to gravity.
+			local force = Config.Dash.maxForce
+			local axes = Vector3.new(force, if branding then force else 0, force)
+			if push.MaxAxesForce ~= axes then
+				push.MaxAxesForce = axes
+			end
 
 			local rolling = Roll.isActive(character, now)
 			local running = Sprint.isRunning(rig)
 
-			-- Bare hands or pistols (key 1). Not mid-roll, and not while a shot is playing.
+			-- Bare hands or pistols (key 1). Not mid-roll, not while a shot is
+			-- playing, and not during the Brand.
 			local firedAt = Gun.firedAt(character)
 			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
-			Equip.step(rig, now, rolling or shooting or Gun.isReloading(character, now))
+			Equip.step(rig, now, rolling or shooting or Gun.isReloading(character, now) or branding)
 
 			local ready = Equip.isReady(character, now)
-			Gun.step(rig, now, rolling or running or not ready, ready and not rolling)
+			Gun.step(rig, now, rolling or running or branding or not ready, ready and not rolling and not branding)
 
 			-- Pistols out: the character faces where the camera looks (Fortnite
 			-- style, Config.Aim), except while it sprints or rolls. A slide keeps
-			-- facing where it goes unless the gun is up.
+			-- facing where it goes unless the gun is up. The Brand turns the body itself.
 			Facing.step(
 				rig,
 				Equip.isArmed(character)
 					and not rolling
 					and not running
+					and not branding
 					and (not sliding or Gun.isRaised(character, now))
 			)
 
@@ -272,6 +297,7 @@ function Movement.start()
 				and Equip.isReady(character, now)
 				and not running
 				and not rolling
+				and not branding
 				and not Crouch.isCrouched(character)
 				and carried == nil
 				and not Gun.isRaised(character, now)

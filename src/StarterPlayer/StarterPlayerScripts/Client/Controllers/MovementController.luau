@@ -7,7 +7,8 @@
 	  Dust      a puff at the feet when any character starts a dash or a roll,
 	            and a second puff as a roll comes up onto one knee
 	  FOV punch a quick widen-and-return when you dash; softer and longer for a
-	            roll; a tiny one for each of your own shots
+	            roll; a tiny one for each of your own shots; a wide one for
+	            your own Brand
 	  Buttons   on-screen DASH, ROLL, FIRE and AIM buttons on touch devices,
 	            wired into each input action's Touch binding
 	  Turning   while the simulation holds the character's facing (locked to the
@@ -52,6 +53,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local Config = Movement.Config
 local DashLook = Config.DashLook
 local RollLook = Config.RollLook
+local BrandLook = Config.BrandLook
 
 local MovementController = {}
 
@@ -61,6 +63,7 @@ local lastRollSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: 
 local rollRecovered: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastSlideSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local slideDusted: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local lastBrandSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastShotSeen: number? = nil
 local firstKickAt: number? = nil
 local secondKickAt: number? = nil
@@ -100,7 +103,10 @@ local function updateTurning()
 		return
 	end
 	local locked = character:GetAttribute("AimLock") == true
-	local held = locked or character:GetAttribute("RollLock") == true or character:GetAttribute("SlideLock") == true
+	local held = locked
+		or character:GetAttribute("RollLock") == true
+		or character:GetAttribute("SlideLock") == true
+		or character:GetAttribute("BrandLock") == true
 
 	if held then
 		if humanoid.AutoRotate then
@@ -130,13 +136,9 @@ local function feetPosition(character: Model): Vector3?
 	return root.Position - Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
 end
 
-local function puffDust(character: Model, count: number)
-	local feet = feetPosition(character)
-	if feet == nil then
-		return
-	end
+local function dustAt(position: Vector3, count: number)
 	local attachment = Instance.new("Attachment")
-	attachment.WorldPosition = feet
+	attachment.WorldPosition = position
 	local dust = Instance.new("ParticleEmitter")
 	dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	dust.Color = ColorSequence.new(Color3.fromRGB(196, 168, 128))
@@ -158,6 +160,13 @@ local function puffDust(character: Model, count: number)
 	attachment.Parent = Workspace.Terrain
 	dust:Emit(count)
 	Debris:AddItem(attachment, 1)
+end
+
+local function puffDust(character: Model, count: number)
+	local feet = feetPosition(character)
+	if feet then
+		dustAt(feet, count)
+	end
 end
 
 local function startFovPunch(degrees: number, seconds: number)
@@ -218,6 +227,18 @@ local function watchMoves()
 				rollRecovered[character] = rollStarted
 				if sinceStart < RollLook.recoverAt + 0.3 then
 					puffDust(character, RollLook.recoverDustCount)
+				end
+			end
+		end
+
+		-- Your own Brand (the ultimate): a wide FOV punch as it lifts off. Its
+		-- wind, dust and light are BrandController's.
+		if player == localPlayer then
+			local brandStarted = Movement.Brand.startedAt(character)
+			if brandStarted and brandStarted ~= lastBrandSeen[character] then
+				lastBrandSeen[character] = brandStarted
+				if now - brandStarted < 0.3 then
+					startFovPunch(BrandLook.fovPunch, BrandLook.fovSeconds)
 				end
 			end
 		end

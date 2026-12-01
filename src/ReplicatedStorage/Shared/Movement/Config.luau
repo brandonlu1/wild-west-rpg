@@ -92,6 +92,10 @@ Config.Library = {
 	-- of the pistol running animation too"); armed characters use the run.
 	pistolSprint = { id = 122656250506940, speed = 18 }, -- the sprint's legs and lean, left arm pumping, gun arm swept back behind the hip
 	reloadPistol = { id = 134654672637714 }, -- pistol snapped up and open at the chest, left hand presses rounds home twice, flicked shut, one spin (upper body)
+	-- Brands, the ultimates (2026-11-30). Whole body, on the top layer; the
+	-- simulation spins the character, so these are held poses.
+	dustDevilRise = { id = 128850508694684 }, -- lifting off: knees pulled up, shoulders curled in, a pistol upright beside each side of the face
+	dustDevilSpin = { id = 114464750444542 }, -- floating, one knee up and the other leg trailing, arms flung out to the sides, each pistol kicking up as it fires (0.2 s loop: right, then left)
 	-- Played on a target when it is hit (the client's EffectsHud), not on the player.
 	hitFlinch = { id = 110524469431426 }, -- chest snapped back, head whipped, knees giving, then settling
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
@@ -168,6 +172,9 @@ Config.Set = {
 	slideAimLeft = if PISTOLS == 1 then "slideAimLeft" else nil,
 	slideAimRight = if PISTOLS == 1 then "slideAimRight" else nil,
 	slideAimBack = if PISTOLS == 1 then "slideAimBack" else nil,
+	-- Brands (Tables.Brands names these slots). Both pistols, whatever PISTOLS is.
+	dustDevilRise = "dustDevilRise",
+	dustDevilSpin = "dustDevilSpin",
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
@@ -385,8 +392,10 @@ Config.Flourish = {
 }
 
 -- One input action per move. "keyboard" is the keyboard or mouse binding.
--- Dash: Q and gamepad Y match the Character Controller Library's slot 6, so it
--- can move to a CCL ability later unchanged.
+-- Brand: the ultimate (Shared.Movement.Brand), on Q (user, 2026-11-30) and
+-- gamepad L1; on phones its hotbar slot is the button.
+-- Dash: F since the Brand took Q (it was Q and gamepad Y, the Character
+-- Controller Library's slot 6); gamepad Y is unchanged.
 -- Roll: E is also Roblox's default key for ProximityPrompts, so interact
 -- prompts will need another key (or the roll will) once NPCs have them.
 -- Aim: right mouse button also locks the mouse for Roblox's default camera
@@ -398,7 +407,8 @@ Config.Input = {
 	contextName = "PlayContext",
 	actions = {
 		Sprint = { keyboard = Enum.KeyCode.LeftShift, gamepad = Enum.KeyCode.ButtonL3 },
-		Dash = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonY },
+		Dash = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonY },
+		Brand = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonL1 },
 		Roll = { keyboard = Enum.KeyCode.E, gamepad = Enum.KeyCode.ButtonB },
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
@@ -448,6 +458,8 @@ Config.Fade = {
 	fire = 0.05,
 	holster = 0.14, -- the hand going back to the holster, from wherever the idle had it (up by the head, perhaps)
 	slideTurn = 0.14, -- changing pose within a slide, as the camera turns the body
+	brandRise = 0.08, -- snapping into the Brand's lift-off pose
+	brandSpin = 0.1, -- the arms flung out as the spin starts
 	-- Seconds to settle all the way into the standing duelist aim, or all the
 	-- way out of it onto the moving one (Animate's "Stance" attribute).
 	stance = 0.15,
@@ -466,6 +478,8 @@ Config.FadeOut = {
 	draw = 0.2, -- the levelled pistol lowers to the side
 	holster = 0.2,
 	reload = 0.2,
+	dustDevilRise = 0.1,
+	dustDevilSpin = 0.25, -- the drop back down
 }
 
 local function clip(id: number): string
@@ -523,15 +537,20 @@ Config.Clips = {
 	slideAimLeft = fromSet("slideAimLeft"), -- [slide]
 	slideAimRight = fromSet("slideAimRight"), -- [slide]
 	slideAimBack = fromSet("slideAimBack"), -- [slide]
+	-- Brands (Tables.Brands names these slots in each Brand's `clips`).
+	dustDevilRise = fromSet("dustDevilRise"), -- [none]
+	dustDevilSpin = fromSet("dustDevilSpin"), -- [none]
 }
 
--- Dash, roll and land on Action; the gun on top, so a shot plays over a run.
+-- Dash, roll and land on Action; the gun on top, so a shot plays over a run;
+-- the Brand over all of it.
 Config.Priority = {
 	idle = Enum.AnimationPriority.Idle,
 	locomotion = Enum.AnimationPriority.Movement,
 	action = Enum.AnimationPriority.Action,
 	aim = Enum.AnimationPriority.Action2,
 	fire = Enum.AnimationPriority.Action3,
+	brand = Enum.AnimationPriority.Action4,
 }
 
 -- Client-side look of the dash (Anime look page: "a drawn dust burst at the
@@ -550,6 +569,16 @@ Config.RollLook = {
 	dustCount = 10,
 	recoverAt = 0.5, -- seconds into the roll for the second puff
 	recoverDustCount = 16,
+}
+
+-- Client-side look of a Brand: a wide FOV punch for your own
+-- (MovementController), and how fast its shots are drawn (BrandController).
+-- The effects themselves (wind, dust, ring, light) are BrandController's
+-- DustDevilArt, with their own numbers.
+Config.BrandLook = {
+	fovPunch = 12,
+	fovSeconds = 0.7,
+	tracerSpeed = 260, -- studs a second; the Brand's shots are drawn a little faster than a pistol's
 }
 
 -- Client-side look of a shot: a small, quick camera kick (your own shots only).

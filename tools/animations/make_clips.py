@@ -393,7 +393,7 @@ def roll():
     return out
 
 
-ACTION2, ACTION3 = 3, 4
+ACTION2, ACTION3, ACTION4 = 3, 4, 5
 
 
 def bump(p, centre, width):
@@ -1342,10 +1342,14 @@ def gun_arm(side, chest, arm, muzzle, spin=0.0):
         chest = (chest[0], -chest[1], -chest[2])
         muzzle = (-muzzle[0], muzzle[1], muzzle[2])
     raise_, out, bend = arm[:3]
-    twist = arm[3] if len(arm) > 3 else 0.0  # the upper arm turned about its own length
+    twist = arm[3] if len(arm) > 3 else 0.0  # the raised arm swung about the upright axis
+    # The upper arm rolled about its own length, which turns the plane the
+    # elbow bends in: with the arm out to the side, 90 makes the elbow fold
+    # the forearm upward instead of forward.
+    roll = arm[4] if len(arm) > 4 else 0.0
     # The arm shape is meant in root space, whichever way the chest has leaned
     # and turned: work out the upper arm's angles relative to the chest.
-    Rupper = matrix(raise_, twist, out)
+    Rupper = _mul(matrix(raise_, twist, out), matrix(0.0, roll, 0.0))
     upper = _euler(_mul(_transpose(matrix(*chest)), Rupper))
     Rfore = _mul(Rupper, matrix(bend, 0.0, 0.0))
 
@@ -2539,6 +2543,85 @@ def reload_pistol():
     return keys
 
 
+# --- Brands: the ultimates (Shared.Tables.Brands) ------------------------------
+#
+# Dust Devil: the character rises off the ground and spins, both pistols
+# firing in turn at everyone around. The spin itself is not in the clips: the
+# simulation turns the whole body (Shared.Movement.Brand), so these are held
+# poses. Whole body, on Action4, over everything else.
+
+# Seconds between the Dust Devil's shots, the pistols taking turns, right
+# first (Tables.Brands DustDevil.shotEvery must match). The spin clip is one
+# right shot and one left shot long.
+DUST_DEVIL_SHOT_EVERY = 0.1
+
+# Arm shapes as (raise, out, bend, twist, roll), and where each pistol points.
+# The outstretched arms are rolled -90 so the elbow folds the forearm upward:
+# the recoil throws the pistol up, and the wrist stays straight (2 degrees
+# held, 11 in the kick; without the roll the hand had to turn 90).
+DEVIL_READY = (40.0, 22.0, 130.0)  # elbow folded, pistol upright beside the face
+DEVIL_UP = (0.0, 0.985, -0.174)  # nearly straight up, tipped a touch forward
+DEVIL_OUT = (0.0, 74.0, 8.0, 20.0, -90.0)  # arm flung out to the side, a little ahead of the shoulder line
+DEVIL_KICK = (0.0, 80.0, 35.0, 14.0, -90.0)  # the same arm thrown up by the recoil, elbow giving
+DEVIL_AIM = (0.925, -0.174, -0.337)  # the right pistol: out to the side, a little ahead and down (the left is its mirror)
+DEVIL_CLIMB = (0.88, 0.3, -0.36)  # thrown up by the recoil
+
+
+def _left(direction):
+    return (-direction[0], direction[1], direction[2])
+
+
+def dust_devil_legs(tuck):
+    """Legs hanging in the air. `tuck` 0: one knee drawn up, the other leg
+    trailing long with the toes pointed. `tuck` 1: both knees pulled up."""
+    return {
+        "RightUpperLeg": P(rx=56 + 8 * tuck, rz=4), "RightLowerLeg": P(rx=-86 - 8 * tuck), "RightFoot": P(rx=-24),
+        "LeftUpperLeg": P(rx=-18 + 56 * tuck, rz=-5), "LeftLowerLeg": P(rx=-12 - 60 * tuck), "LeftFoot": P(rx=-40),
+    }
+
+
+def dust_devil_rise():
+    """Lifting off: knees pulled up, shoulders curled in, a pistol upright
+    beside each side of the face. Held: the fade into it is the motion."""
+    def pose(breath):
+        chest = (-10.0 + breath, 0.0, 0.0)
+        return merge(
+            {"LowerTorso": P(rx=-4), "UpperTorso": P(rx=chest[0]), "Head": P(rx=6)},
+            dust_devil_legs(1.0),
+            gun_arm("Right", chest, DEVIL_READY, DEVIL_UP),
+            gun_arm("Left", chest, DEVIL_READY, _left(DEVIL_UP)),
+        )
+    return [(0.0, pose(0.0), CUBIC, INOUT), (0.3, pose(2.0), CUBIC, INOUT), (0.6, pose(0.0), CUBIC, INOUT)]
+
+
+def dust_devil_spin():
+    """The spin: chest open, both arms flung out to the sides with the pistols
+    pointing outward and a little down, one knee up. Each pistol kicks as it
+    fires, the right at the start of the loop and the left half way through,
+    and the shoulders give with each shot."""
+    def pose(turn, right, right_muzzle, left, left_muzzle):
+        chest = (5.0, turn, 0.0)
+        return merge(
+            {"LowerTorso": P(rx=2), "UpperTorso": P(rx=chest[0], ry=turn), "Head": P(rx=-8, ry=-turn * 0.8)},
+            dust_devil_legs(0.0),
+            gun_arm("Right", chest, right, right_muzzle),
+            gun_arm("Left", chest, left, _left(left_muzzle)),
+        )
+    held = pose(0.0, DEVIL_OUT, DEVIL_AIM, DEVIL_OUT, DEVIL_AIM)
+    right_kick = pose(-7.0, DEVIL_KICK, DEVIL_CLIMB, DEVIL_OUT, DEVIL_AIM)
+    left_kick = pose(7.0, DEVIL_OUT, DEVIL_AIM, DEVIL_KICK, DEVIL_CLIMB)
+    e = DUST_DEVIL_SHOT_EVERY
+    return [
+        (0.0, held, LINEAR, IN),  # the right pistol goes off
+        (0.025, right_kick, CUBIC, OUT_),  # thrown by the recoil, in a frame or two
+        (e - 0.015, held, LINEAR, IN),  # back level
+        (e, held, LINEAR, IN),  # the left pistol goes off
+        (e + 0.025, left_kick, CUBIC, OUT_),
+        (2 * e - 0.015, held, LINEAR, IN),
+        (2 * e, held, LINEAR, IN),
+    ]
+
+
 def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
     pose = pose or grip_pose()
@@ -2584,6 +2667,8 @@ CLIPS = [
     ("SlideAimBack", slide_aim_back(), True, ACTION, None),
     ("PistolSprint", run_pistol_back(), True, MOVEMENT, None),
     ("ReloadPistol", reload_pistol(), False, ACTION2, RELOAD_JOINTS),
+    ("DustDevilRise", dust_devil_rise(), True, ACTION4, None),
+    ("DustDevilSpin", dust_devil_spin(), True, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),
     ("StrafeRight", strafe_right(), True, MOVEMENT, None),
     ("StrafeLeft", mirrored(strafe_right()), True, MOVEMENT, None),

@@ -45,8 +45,12 @@ function Facing.step(rig: any, locked: boolean)
 			character:SetAttribute("Strafe", true)
 		end
 	elseif character:GetAttribute("AimLock") == true then
-		-- The roll and the slide hold AutoRotate off for themselves; leave it to them.
-		if character:GetAttribute("RollLock") ~= true and character:GetAttribute("SlideLock") ~= true then
+		-- The roll, the slide and the Brand hold AutoRotate off for themselves; leave it to them.
+		if
+			character:GetAttribute("RollLock") ~= true
+			and character:GetAttribute("SlideLock") ~= true
+			and character:GetAttribute("BrandLock") ~= true
+		then
 			humanoid.AutoRotate = true
 		end
 		character:SetAttribute("AimLock", false)

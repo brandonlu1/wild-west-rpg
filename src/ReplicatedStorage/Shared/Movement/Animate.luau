@@ -9,7 +9,8 @@
 	replace them); it looks each one up by animation id.
 
 	Layers (Config.Priority): idle on Idle, locomotion on Movement, dash and
-	land on Action. Action2 to Action4 are left for guns.
+	land on Action, the gun on Action2 and Action3, and the Brand (the
+	ultimate, whole body) on Action4, over everything.
 
 	Moves hand over to each other without passing through a standing pose:
 	the idle always plays on the bottom layer and the walk fades in over it
@@ -33,6 +34,7 @@
 	matched and the muzzle stays put.
 ]]
 
+local Brand = require(script.Parent.Brand)
 local Config = require(script.Parent.Config)
 local Roll = require(script.Parent.Roll)
 
@@ -478,9 +480,27 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 		aimOnTop = upright
 	end
 
+	-- The Brand (Q): its clips own the whole body, on the top layer. A held
+	-- lift-off pose while it rises, then the spin with both pistols firing
+	-- (a loop one right shot and one left shot long, started as the spin
+	-- starts, so the recoil kicks land on the shots).
+	local brandPhase = Brand.phase(character, now)
+	local branding = brandPhase ~= nil
+	if branding then
+		local brand = Brand.of(character)
+		if brand then
+			if brandPhase == "rise" then
+				want(wanted, brand.clips.rise, 1, 1, P.brand, F.brandRise, true)
+			else
+				want(wanted, brand.clips.spin, 1, 1, P.brand, F.brandSpin, true)
+			end
+		end
+		standing = 0
+	end
+
 	-- Drawing or holstering the pistols (key 1), over the legs, even at a run.
 	local armedAt = character:GetAttribute("ArmedAt") :: number?
-	if armedAt and not rolling then
+	if armedAt and not rolling and not branding then
 		local E = Config.Equip
 		if armed and now - armedAt < E.drawSeconds then
 			want(wanted, "draw", 1, 1, P.aim, F.equip, false, armedAt)
@@ -491,7 +511,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 
 	-- Reloading (R): both arms, the chest and the head, over whatever the
 	-- legs are doing, a run included. A roll hides it.
-	if reloading and not rolling then
+	if reloading and not rolling and not branding then
 		want(wanted, "reload", 1, 1, P.aim, F.aim, false, reloadAt)
 	end
 
@@ -503,7 +523,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 		and not sliding
 		and character:GetAttribute("Crouched") ~= true
 
-	local gunFree = armed and not rolling and not running and aimOnTop
+	local gunFree = armed and not rolling and not running and aimOnTop and not branding
 
 	-- The paired aim (one pistol). Two numbers, eased here at fixed rates and
 	-- kept in attributes, decide the four clips' weights outright; none of

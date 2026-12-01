@@ -24,10 +24,11 @@
 
 	  attach(character)        server, once per character (and again once the
 	                           avatar's own body parts load)
-	  show(character, inHands) client, each frame: pistols in the hands, or in
+	  show(character, inHands, both)
+	                           client, each frame: pistols in the hands, or in
 	                           the holsters (Equip.gunsInHands decides). With
 	                           Config.Equip.pistols at 1 the left pistol stays
-	                           in its holster.
+	                           in its holster, unless `both` (during a Brand).
 ]]
 
 local Config = require(script.Parent.Config)
@@ -255,9 +256,10 @@ local function setShown(model: Instance?, visible: boolean)
 end
 
 -- Client: the pistols in the hands (true) or in the holsters (false). With one
--- pistol (Config.Equip.pistols) only the right one is ever drawn.
-function GunProp.show(character: Model, inHands: boolean)
-	local leftInHand = inHands and Config.Equip.pistols == 2
+-- pistol (Config.Equip.pistols) only the right one is ever drawn, unless
+-- `both` is set (a Brand that fires the pair).
+function GunProp.show(character: Model, inHands: boolean, both: boolean?)
+	local leftInHand = inHands and (Config.Equip.pistols == 2 or both == true)
 	setShown(character:FindFirstChild("GunProp"), inHands)
 	setShown(character:FindFirstChild("GunPropLeft"), leftInHand)
 	local right = character:FindFirstChild("HolsterRight")
