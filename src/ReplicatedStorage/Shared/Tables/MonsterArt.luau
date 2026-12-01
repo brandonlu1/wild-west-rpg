@@ -16,8 +16,8 @@
 ]]
 
 local MonsterArt = {
-	canine = 137533883829538, -- furred, skinned (Shared.Tables.CanineMesh.wolf; v1 117224602585061 smooth, 74134315001830 tube pieces)
-	direwolf = 124717459517968, -- hunched desert monster wolf, furred, skinned (Shared.Tables.CanineMesh.dire)
+	canine = 108659176639773, -- furred, skinned (Shared.Tables.CanineMesh.wolf; v1 117224602585061 smooth, 74134315001830 tube pieces)
+	direwolf = 104602126425527, -- hunched desert monster wolf, furred, skinned (Shared.Tables.CanineMesh.dire)
 	snake = 127566926216656, -- one skinned body, painted skin (Shared.Tables.SnakeMesh; v1/v2 83851045027600, 138612211740733 segment pieces)
 	scorpion = 105774769631529, -- v4: bulky monster, no textures (v1 110238006065034 anatomical; v2/v3 90862462390672, 128393861601946 chitin textures)
 }

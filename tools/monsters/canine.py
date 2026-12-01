@@ -644,8 +644,44 @@ def build_rig(scene, body, joints):
     body.select_set(True)
     rig.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+    # Blender's bone heat fails on the fused, tufted body (every vertex left
+    # unweighted, so the glb had no skin; 2026-12-01): weigh by distance.
+    bpy.ops.object.parent_set(type="ARMATURE_NAME")
+    weigh(body, rig)
     return rig
+
+
+# How thick the body is around each bone (studs, scale 1): a vertex's
+# distance to a bone is measured in these, so thick bones reach further.
+BONE_REACH = {
+    "Hips": 0.75, "Spine": 0.7, "Chest": 0.95, "Neck": 0.65, "Head": 0.45,
+    "Tail1": 0.35, "Tail2": 0.4, "Tail3": 0.3,
+    "FrontUpper": 0.38, "FrontLower": 0.18, "FrontPaw": 0.18,
+    "HindUpper": 0.45, "HindLower": 0.22, "Hock": 0.15, "HindPaw": 0.17,
+}
+
+
+def weigh(body, rig):
+    co = np.array([v.co[:] for v in body.data.vertices])
+    names = [b.name for b in rig.data.bones]
+    weights = np.zeros((len(co), len(names)))
+    for i, bone in enumerate(rig.data.bones):
+        a = np.array(bone.head_local[:])
+        b = np.array(bone.tail_local[:])
+        ab = b - a
+        t = np.clip(((co - a) @ ab) / max(ab @ ab, 1e-9), 0, 1)
+        d = np.linalg.norm(co - (a + t[:, None] * ab), axis=1)
+        reach = BONE_REACH[bone.name.split(".")[0]]
+        weights[:, i] = 1 / ((d / reach) ** 4 + 1e-6)
+    keep = np.argsort(-weights, axis=1)[:, :4]
+    groups = {name: body.vertex_groups.get(name) or body.vertex_groups.new(name=name) for name in names}
+    for v in range(len(co)):
+        chosen = keep[v]
+        w = weights[v, chosen]
+        w = w / w.sum()
+        for i, wi in zip(chosen, w):
+            if wi > 0.01:
+                groups[names[i]].add([v], float(wi), "REPLACE")
 
 
 # ---------------------------------------------------------------- rigid pieces (built in place, Roblox axes)
