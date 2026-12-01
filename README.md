@@ -22,7 +22,7 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 
 | Section | Device (client) | Network (`Net.Remotes`) | Server |
 | --- | --- | --- | --- |
-| NPCs move | NpcRenderer, ScorpionRenderer, SnakeRenderer, CanineRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager; stand-ins: Gunslingers, Scorpions (a Mother Scorpion and her brood), Snakes (rattlesnakes and a Giant Rattlesnake), Canines (coyotes, wolves and a Dire Wolf; one skinned Blender body whose bones the client moves); kinds, shapes and timings in Shared/Monsters, Blender pieces from tools/monsters, loaded by ArtService from Tables/MonsterArt |
+| NPCs move | NpcRenderer, ScorpionRenderer, SnakeRenderer, CanineRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager; stand-ins: Gunslingers, Scorpions (a Mother Scorpion and her brood), Snakes (rattlesnakes and a Giant Rattlesnake; one skinned, painted Blender body), Canines (coyotes and wolves on a furred wolf body, a hunched desert Dire Wolf on its own; skinned Blender bodies the client walks, trots and gallops); kinds, shapes and timings in Shared/Monsters, Blender pieces from tools/monsters, loaded by ArtService from Tables/MonsterArt |
 | Groups move as one | FormationPlacer | GroupSnapshot | Groups (Asleep, Formation, Fight) |
 | Horses and caravans | HorseRenderer, CaravanRenderer | (none: hulls and attributes replicate) | Mounts/Horses (riding, NPC riders, hitching), Mounts/Caravans (the wagon, its team, the route); player riding runs in Shared/Movement/Ride; shapes in Shared/Mounts and Tables/HorseMesh, CaravanMesh; Blender pieces from tools/caravan, loaded by ArtService from Tables/MountArt |
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
@@ -171,6 +171,20 @@ running and sliding): the pistol snaps up and open in front of the chest,
 the left hand presses rounds home twice, the wrist flicks it shut, it spins
 once and settles. No aiming or firing until it ends (`Gun.isReloading`,
 `Config.Reload`). There is no ammo yet, so nothing forces a reload.
+
+Burst Fire: Z, gamepad d-pad left, or the on-screen BURST button, with the
+pistol out (one pistol only). The pistol's first weapon ability: three shots
+fanned from the hip at the crosshair. `BurstFire` (1.0 seconds, upper body):
+the pistol drops level to the waist just above the holster, the shoulders
+hunch round over it, and the left hand chops the hammer back three times,
+one shot each (0.17, 0.35 and 0.53 seconds in, `Config.BurstFire.shotsAt`;
+WeaponController sends each as a normal shot). Like a shot, not while
+running, rolling or reloading; no aiming, firing, reloading, holstering or
+Brand until it ends (`Gun.isBursting`). Cooldown 5 seconds, a placeholder.
+The pose is hunched because an R15 arm reaches about 1.66 studs and the
+shoulders are almost 2 apart: the left hand can't get to a gun held out
+beside the hip. `burst_fire()` in make_clips.py aims the hand at the
+hammer (GunProp's Hammer block; the grip is 0.289 studs below the wrist).
 
 The guns can't come up while running: no aiming and no firing. Now and then
 while walking with the guns down, the right pistol spins (every 5 to 11

@@ -18,9 +18,16 @@
 	  ReloadHeld  was the reload input down last frame
 	  ReloadAt    time() the last reload began
 
+	  BurstHeld  was the burst input down last frame
+	  BurstAt    time() the last Burst Fire began
+
 	  Reload  per press (R): the reload clip plays (Config.Reload) and the gun
 	          can't aim or fire until it ends. There is no ammo yet, so
 	          nothing forces one.
+	  Burst   per press (Z), no sooner than Config.BurstFire.cooldown after
+	          the last: three shots fanned from the hip. The clip plays and
+	          the gun can't aim, fire or reload until it ends; the client
+	          sends each shot as the clip fires it (WeaponController).
 ]]
 
 local Config = require(script.Parent.Config)
@@ -38,10 +45,26 @@ function Gun.isReloading(character: Model, now: number): boolean
 	return at ~= nil and now - at < Config.Reload.seconds
 end
 
+-- The time the last Burst Fire began, or nil if this character never used one.
+function Gun.burstAt(character: Model): number?
+	return character:GetAttribute("BurstAt") :: number?
+end
+
+-- True while a Burst Fire is playing.
+function Gun.isBursting(character: Model, now: number): boolean
+	local at = Gun.burstAt(character)
+	return at ~= nil and now - at < Config.BurstFire.seconds
+end
+
 -- True while the gun arm should be up: aiming, or just after a shot. Never
--- with bare hands (the pistols holstered), and not during a reload.
+-- with bare hands (the pistols holstered), and not during a reload or a
+-- Burst Fire (which holds the gun at the hip).
 function Gun.isRaised(character: Model, now: number): boolean
-	if character:GetAttribute("Armed") ~= true or Gun.isReloading(character, now) then
+	if
+		character:GetAttribute("Armed") ~= true
+		or Gun.isReloading(character, now)
+		or Gun.isBursting(character, now)
+	then
 		return false
 	end
 	if character:GetAttribute("Aiming") == true then
@@ -72,6 +95,7 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 		and canReload
 		and Config.Clips.reload ~= nil
 		and not Gun.isReloading(character, now)
+		and not Gun.isBursting(character, now)
 	then
 		local lastShot = Gun.firedAt(character)
 		if lastShot == nil or now - lastShot >= Config.Gun.fireSeconds then
@@ -79,6 +103,25 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 		end
 	end
 	blocked = blocked or Gun.isReloading(character, now)
+
+	-- Burst Fire: on the press, like a shot (not while blocked), once the
+	-- cooldown has run and any shot still playing has finished.
+	local burstHeld = rig.burstAction ~= nil and rig.burstAction:GetState() == true
+	local burstWasHeld = character:GetAttribute("BurstHeld") == true
+	if burstHeld ~= burstWasHeld then
+		character:SetAttribute("BurstHeld", burstHeld)
+	end
+	if burstHeld and not burstWasHeld and not blocked and Config.Clips.burst ~= nil then
+		local lastBurst = Gun.burstAt(character)
+		local lastShot = Gun.firedAt(character)
+		if
+			(lastBurst == nil or now - lastBurst >= Config.BurstFire.cooldown)
+			and (lastShot == nil or now - lastShot >= Config.Gun.fireSeconds)
+		then
+			character:SetAttribute("BurstAt", now)
+		end
+	end
+	blocked = blocked or Gun.isBursting(character, now)
 
 	local aiming = not blocked and rig.aimAction ~= nil and rig.aimAction:GetState() == true
 	if aiming ~= (character:GetAttribute("Aiming") == true) then

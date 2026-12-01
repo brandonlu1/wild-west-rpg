@@ -19,6 +19,10 @@
 	The ray starts level with the character, not at the camera, so nothing
 	between the camera and your back gets in the way.
 
+	Burst Fire (Z) works the same way from the character's BurstAt: one shot
+	at each of Config.BurstFire.shotsAt, as the left hand fans the hammer in
+	the clip, from the pistol at the hip.
+
 	If the server rolls a predicted shot back, the tracer has already flown;
 	nothing is hit, because only the server's bullet can hit.
 
@@ -57,6 +61,7 @@ local rng = Random.new()
 
 local controllers -- every other controller, by name (set in init)
 local lastFired: number? = nil
+local lastBurst: number? = nil
 local due: { { at: number, prop: string, raised: boolean } } = {} -- shots still to go off: when, from which pistol, and was the arm already up
 local wasRaised = false -- was the gun arm up on the last frame
 
@@ -127,6 +132,7 @@ local function update()
 	local character = localPlayer.Character
 	if character == nil then
 		lastFired = nil
+		lastBurst = nil
 		wasRaised = false
 		table.clear(due)
 		return
@@ -143,6 +149,18 @@ local function update()
 			table.insert(due, { at = first, prop = "GunProp", raised = wasRaised or not feel })
 			if Config.Gun.secondShotAt then
 				table.insert(due, { at = firedAt + Config.Gun.secondShotAt, prop = "GunPropLeft", raised = true })
+			end
+		end
+	end
+	-- Burst Fire: the three fanned shots, each as the hand sweeps the hammer
+	-- back in the clip. The pistol is in the hand, level at the hip, so the
+	-- tracer leaves its own muzzle.
+	local burstAt = Movement.Gun.burstAt(character)
+	if burstAt and burstAt ~= lastBurst then
+		lastBurst = burstAt
+		if now - burstAt < 0.3 then
+			for _, at in Config.BurstFire.shotsAt do
+				table.insert(due, { at = burstAt + at, prop = "GunProp", raised = true })
 			end
 		end
 	end

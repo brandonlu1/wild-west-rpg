@@ -400,8 +400,11 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	local fireAt = character:GetAttribute("FireAt") :: number?
 	local reloadAt = character:GetAttribute("ReloadAt") :: number?
 	local reloading = armed and reloadAt ~= nil and now - reloadAt < Config.Reload.seconds
+	local burstAt = character:GetAttribute("BurstAt") :: number?
+	local bursting = armed and burstAt ~= nil and now - burstAt < Config.BurstFire.seconds
 	local gunUp = armed
 		and not reloading
+		and not bursting
 		and (
 			character:GetAttribute("Aiming") == true
 			or (fireAt ~= nil and now - fireAt < Config.Gun.holdAfterShot)
@@ -523,6 +526,12 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 		want(wanted, "reload", 1, 1, P.aim, F.aim, false, reloadAt)
 	end
 
+	-- Burst Fire (Z): the same layer and the same joints as the reload, the
+	-- pistol fanned from the hip over whatever the legs are doing.
+	if bursting and not rolling and not branding then
+		want(wanted, "burst", 1, 1, P.aim, F.aim, false, burstAt)
+	end
+
 	-- The gun arm, over whatever the legs are doing. Only with the pistols
 	-- drawn; not during a roll, and not while running: starting to sprint
 	-- lowers a raised gun at once.
@@ -582,7 +591,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 
 		-- The gun spin, over the walk. Raising the guns cuts it short.
 		local spinAt = character:GetAttribute("SpinAt") :: number?
-		if spinAt and not raised and not reloading and now - spinAt < Config.Flourish.seconds then
+		if spinAt and not raised and not reloading and not bursting and now - spinAt < Config.Flourish.seconds then
 			want(wanted, "gunSpin", 1, 1, P.aim, F.aim, false, spinAt)
 		end
 	end

@@ -1,26 +1,32 @@
 --!strict
 --[[
-	CanineRenderer.Look: one coyote or wolf drawn on this device: the
-	realistic Blender wolf (tools/monsters/canine.py), ONE skinned body whose
-	bones this moves every frame, plus a jaw, fangs and eyes that ride the
-	head bone and (Dire Wolf) spikes on the chest bone. ReplicatedStorage.Art
-	.canine once ArtService has loaded it; nothing is drawn until then.
+	CanineRenderer.Look: one coyote or wolf drawn on this device. A Blender
+	body (tools/monsters/canine.py; Tables.CanineMesh): ONE skinned, furred
+	mesh whose bones this moves every frame, plus rigid pieces on the bones
+	(jaw, teeth, eyes; the Dire Wolf's spikes and claws). The kind picks the
+	body ("wolf" for coyotes and wolves, "dire" for the Dire Wolf) and tints
+	the fur (SurfaceAppearance Overlay over the part colour).
 
-	Each frame it works out where the skeleton's joints are (CanineMesh.joints
-	in the standing pose, scaled per kind), then turns every bone from its
-	rest direction to point from its joint to the next:
+	Legs (user, 2026-12-01: "the legs stretch and dont walk correctly"):
+	  Gait     a cycle per kind of movement, picked by speed: walk (four
+	           beats, legs in turn), trot (diagonal pairs) and gallop (rotary).
+	           A foot stands planted in the world for the stance part of its
+	           cycle, then swings in an arc to land ahead, so it passes under
+	           the hip mid-stance; paws curl back as they swing
+	  Lengths  every leg is solved with its bones' own lengths: a target out
+	           of reach brings the foot up short, the leg never stretches.
+	           The neck and head keep their lengths too
+	  Idle     standing, a foot that has drifted (turning on the spot) takes a
+	           small step back under the body, one at a time
+	Body: bobs with the gait and rocks in a gallop; crouches to stalk, lower
+	before a pounce, rears for a howl, lies flat when knocked out. Head: draws
+	back and snaps for a bite (the jaw swings shut on the hit), jaws open in a
+	pounce, thrown up for a howl. Tail: sways; out when stalking or running,
+	tucked when fleeing. Eyes glow, brighter while rallied. A red circle where
+	a pounce will land, while it winds up.
 
-	  Legs   a trot: diagonal pairs step together; each toe is planted in the
-	         world and steps when the body has carried it too far. Front legs
-	         bend back at the elbow; hind legs are dog legs (knee forward,
-	         hock back). In the air (a pounce) they stretch out
-	  Body   bobs with the trot; crouches when stalking, lower still before a
-	         pounce; rears up for a howl; lies flat when knocked out
-	  Head   draws back and snaps for a bite (the jaw swings shut on the hit);
-	         jaws open in a pounce; thrown up for a howl
-	  Tail   sways; held out when stalking, tucked when running away
-	  Eyes   glow; brighter while rallied by a howl
-	  Warning  a red circle where a pounce will land, while it winds up
+	Bones are posed through Bone.Transform (the mesh ignores WorldCFrame
+	writes) with Body and RootPart welded (it only bends as one assembly).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,67 +37,107 @@ local CanineMesh = require(ReplicatedStorage.Shared.Tables.CanineMesh)
 
 local Look = {}
 
-local JOINT = CanineMesh.joints
 local UP = Vector3.new(0, 1, 0)
+local AHEAD = Vector3.new(0, 0, -1)
 local PIVOT = Vector3.new(0, 3.2, 0)
 local WARN = Color3.fromRGB(255, 72, 48)
 local JAW_SWING = 0.6 -- radians of jaw drop per unit of a pose's `jaw`
+local ART_KEY = { coyote = "coyote", wolf = "canine", dire = "direwolf" }
+local HINGED = { Jaw = true, LowerTeeth = true }
 local BONE_ORDER = {
 	"Hips", "Spine", "Chest", "Neck", "Head", "Tail1", "Tail2", "Tail3",
 	"FrontUpper.R", "FrontLower.R", "FrontPaw.R", "HindUpper.R", "HindLower.R", "Hock.R", "HindPaw.R",
 	"FrontUpper.L", "FrontLower.L", "FrontPaw.L", "HindUpper.L", "HindLower.L", "Hock.L", "HindPaw.L",
 }
-local HEAD_LENGTH = (JOINT.nose - JOINT.neckTop).Magnitude
+local LEG_BONE = {} -- bones rolled by "ahead" (the rest by "up")
+for _, name in BONE_ORDER do
+	if name:find("Front") or name:find("Hind") or name:find("Hock") then
+		LEG_BONE[name] = true
+	end
+end
 
--- Head poses (body frame, scale 1): the back of the head, and which way it looks.
-local POSE = {
-	calm = { at = JOINT.neckTop, dir = (JOINT.nose - JOINT.neckTop).Unit },
-	stalk = { at = Vector3.new(0, 3.75, -2.95), dir = Vector3.new(0, -0.15, -1) },
-	flee = { at = Vector3.new(0, 3.65, -2.85), dir = Vector3.new(0, -0.35, -1) },
-	draw = { at = Vector3.new(0, 4.1, -2.55), dir = Vector3.new(0, -0.1, -1) },
-	snap = { at = Vector3.new(0, 3.4, -3.4), dir = Vector3.new(0, -0.45, -1) },
-	crouch = { at = Vector3.new(0, 3.45, -2.9), dir = Vector3.new(0, -0.1, -1) },
-	leap = { at = Vector3.new(0, 4.05, -3.2), dir = Vector3.new(0, -0.05, -1) },
-	howl = { at = Vector3.new(0, 4.7, -2.5), dir = Vector3.new(0, 1, -0.75) },
-	limp = { at = Vector3.new(0, 1.4, -2.9), dir = Vector3.new(0, -0.3, -1) },
+type Gait = { duty: number, period: number, lift: number, bob: number, rock: number, offsets: { [string]: number } }
+-- period: seconds per cycle at scale 1 (bigger animals: times sqrt(scale)).
+-- offsets: when each foot lifts, as a share of the cycle.
+local GAITS: { [string]: Gait } = {
+	walk = { duty = 0.66, period = 1.0, lift = 0.3, bob = 0.04, rock = 0, offsets = { HL = 0, FL = 0.25, HR = 0.5, FR = 0.75 } },
+	trot = { duty = 0.5, period = 0.62, lift = 0.42, bob = 0.07, rock = 0, offsets = { FR = 0, HL = 0, FL = 0.5, HR = 0.5 } },
+	gallop = { duty = 0.36, period = 0.46, lift = 0.62, bob = 0.13, rock = 0.07, offsets = { HL = 0, HR = 0.1, FR = 0.5, FL = 0.6 } },
+}
+-- Speeds (studs/s at scale 1) where it changes gait; a little overlap stops flicker.
+local WALK_TO_TROT, TROT_TO_WALK = 4.8, 4.0
+local TROT_TO_GALLOP, GALLOP_TO_TROT = 11, 10
+-- Moving (studs/s at scale 1): starts above MOVING_ON, stops below MOVING_OFF.
+local MOVING_ON, MOVING_OFF = 0.8, 0.35
+-- The body turns toward where the root faces at most this fast (radians/s):
+-- a Humanoid snaps round, and snapping the body tore the planted feet.
+local TURN_RATE = 7
+-- A planted foot this far (studs, scale 1) from under its hip takes a
+-- quick catch-up step instead of the leg overreaching.
+local CATCH_UP = 1.5
+local SETTLE_TIME = 0.22
+
+-- Head poses: an offset of the back of the head from where it stands at rest
+-- (body frame, scale 1), and which way the head points (nil: as at rest).
+type Pose = { off: Vector3, dir: Vector3? }
+local POSE: { [string]: Pose } = {
+	calm = { off = Vector3.zero },
+	stalk = { off = Vector3.new(0, -0.6, -0.15), dir = Vector3.new(0, -0.15, -1) },
+	flee = { off = Vector3.new(0, -0.65, -0.05), dir = Vector3.new(0, -0.35, -1) },
+	draw = { off = Vector3.new(0, -0.15, 0.3), dir = Vector3.new(0, -0.1, -1) },
+	snap = { off = Vector3.new(0, -0.85, -0.55), dir = Vector3.new(0, -0.45, -1) },
+	crouch = { off = Vector3.new(0, -0.85, -0.1), dir = Vector3.new(0, -0.1, -1) },
+	leap = { off = Vector3.new(0, -0.2, -0.4), dir = Vector3.new(0, -0.05, -1) },
+	howl = { off = Vector3.new(0, 0.45, 0.3), dir = Vector3.new(0, 1, -0.75) },
+	limp = { off = Vector3.new(0, -2.6, -0.1), dir = Vector3.new(0, -0.3, -1) },
 }
 
 type Leg = {
+	key: string, -- FR, FL, HR, HL
 	side: string, -- ".R" or ".L"
-	sign: number,
 	front: boolean,
-	group: number,
-	rest: Vector3, -- the toe, base frame, scale 1
-	foot: Vector3, -- the toe, world
+	rest: Vector3, -- the toe on the ground, base frame, scale 1
+	foot: Vector3, -- the toe on the ground, world
 	from: Vector3,
 	to: Vector3,
-	stepT: number?,
+	swing: boolean,
+	q: number, -- how far through its swing (0..1)
+	settle: number?, -- seconds into a settling step
+	settleTime: number, -- how long that step takes
+	lastP: number?, -- where it was in the gait's cycle last frame
 }
+
+type Rigid = { part: BasePart, bone: string, offset: CFrame, hinged: boolean }
 
 export type Look = {
 	model: Model,
 	root: BasePart,
 	kind: Canine.Kind,
+	mesh: any, -- CanineMesh[kind.body]
 	meshes: boolean,
 	folder: Model,
 	shown: boolean,
 	body: MeshPart?,
-	rootPart: BasePart?, -- holds the bones; sits at the body frame's origin
+	rootPart: BasePart?,
 	bodyAt: Vector3, -- the body part's centre in the standing pose (scale 1)
 	bones: { [string]: Bone },
 	restRot: { [string]: CFrame }, -- each bone's rest rotation, relative to the bone root
-	rigid: { { part: BasePart, bone: string, offset: CFrame, jaw: boolean } },
-	hingeInHead: Vector3, -- the jaw hinge in the head bone's rest frame (scale 1)
-	acrossHead: Vector3, -- the head's left-right axis in the head bone's rest frame
+	rigid: { Rigid },
+	hingeInHead: Vector3,
+	acrossHead: Vector3,
 	eyes: BasePart?,
 	legs: { Leg },
+	gait: string,
+	phase: number,
 	lastBase: Vector3?,
 	velocity: Vector3,
-	travelled: number,
-	lastStep: number,
+	moving: number, -- 0..1, eases in and out of the gait's body motion
+	isMoving: boolean,
+	yaw: number, -- the body's heading, eased toward the root's
+	lastSettle: number,
 	lift: number,
 	pitch: number,
-	headAt: Vector3,
+	headOff: Vector3,
 	headDir: Vector3,
 	jawOpen: number,
 	tailLift: number,
@@ -100,13 +146,13 @@ export type Look = {
 	state: string,
 }
 
-local function art(): Instance?
+local function art(body: string): Instance?
 	local folder = ReplicatedStorage:FindFirstChild("Art")
-	return folder and folder:FindFirstChild("canine")
+	return folder and folder:FindFirstChild(ART_KEY[body] or "canine")
 end
 
 function Look.meshesReady(): boolean
-	return art() ~= nil
+	return art("coyote") ~= nil and art("wolf") ~= nil and art("dire") ~= nil
 end
 
 local function flatUnit(v: Vector3, fallback: Vector3): Vector3
@@ -118,7 +164,8 @@ function Look.plantFeet(look: Look)
 	local base = Canine.base(look.root.CFrame, look.kind)
 	for _, leg in look.legs do
 		leg.foot = base:PointToWorldSpace(leg.rest * look.kind.scale)
-		leg.stepT = nil
+		leg.swing = false
+		leg.settle = nil
 	end
 	look.lastBase = base.Position
 end
@@ -134,10 +181,18 @@ local function dress(p: BasePart, color: Color3)
 	p.Massless = true
 end
 
+local function roleColor(kind: Canine.Kind, role: string): Color3
+	if role == "eye" then
+		return kind.eyeGlow
+	end
+	return kind.colors[role] or kind.colors.pale
+end
+
 function Look.new(model: Model, root: BasePart): Look
 	local kind = Canine.kind(model:GetAttribute("Variant") :: string?)
-	local colors = kind.colors
 	local s = kind.scale
+	local mesh = (CanineMesh :: any)[kind.body] or (CanineMesh :: any).wolf
+	local joint = mesh.joints
 	local folder = Instance.new("Model")
 	folder.Name = "Look"
 	Instance.new("AnimationController").Parent = folder -- skinned meshes deform under one
@@ -146,6 +201,7 @@ function Look.new(model: Model, root: BasePart): Look
 		model = model,
 		root = root,
 		kind = kind,
+		mesh = mesh,
 		meshes = false,
 		folder = folder,
 		shown = true,
@@ -159,14 +215,18 @@ function Look.new(model: Model, root: BasePart): Look
 		acrossHead = Vector3.new(1, 0, 0),
 		eyes = nil,
 		legs = {},
+		gait = "walk",
+		phase = 0,
 		lastBase = nil,
 		velocity = Vector3.zero,
-		travelled = 0,
-		lastStep = 0,
+		moving = 0,
+		isMoving = false,
+		yaw = 0,
+		lastSettle = 0,
 		lift = 0,
 		pitch = 0,
-		headAt = POSE.calm.at,
-		headDir = POSE.calm.dir,
+		headOff = Vector3.zero,
+		headDir = (joint.nose - joint.neckTop).Unit,
 		jawOpen = 0,
 		tailLift = 0.2,
 		params = RaycastParams.new(),
@@ -175,21 +235,23 @@ function Look.new(model: Model, root: BasePart): Look
 	}
 	look.params.FilterType = Enum.RaycastFilterType.Exclude
 	look.params.FilterDescendantsInstances = { model }
+	local facing = root.CFrame.LookVector
+	look.yaw = math.atan2(-facing.X, -facing.Z)
 
 	-- The asset: `Body` (the skinned mesh), `RootPart` (holds the bones, at
 	-- the model's origin in the standing pose) and the rigid pieces.
-	local source = art()
+	local source = art(kind.body)
 	local template = source and source:FindFirstChild("Body")
 	local rootTemplate = source and source:FindFirstChild("RootPart")
 	if template and template:IsA("MeshPart") and rootTemplate and rootTemplate:IsA("BasePart") then
 		look.meshes = true
 		local body = template:Clone()
-		dress(body, colors.coat)
+		dress(body, kind.colors.coat)
 		body.Size = template.Size * s
 		look.body = body
 		look.bodyAt = rootTemplate.CFrame:PointToObjectSpace(template.Position)
 		local rootPart = rootTemplate:Clone()
-		dress(rootPart, colors.coat)
+		dress(rootPart, kind.colors.coat)
 		rootPart.Transparency = 1
 		rootPart.CastShadow = false
 		rootPart.Size = Vector3.new(0.2, 0.2, 0.2)
@@ -202,14 +264,12 @@ function Look.new(model: Model, root: BasePart): Look
 				item.CFrame = CFrame.new(item.CFrame.Position * s) * item.CFrame.Rotation
 			end
 		end
-		-- Rest rotations, read off the template (still in the standing pose).
 		for _, item in rootTemplate:GetDescendants() do
 			if item:IsA("Bone") then
 				look.restRot[item.Name] = rootTemplate.CFrame:ToObjectSpace(item.WorldCFrame).Rotation
 			end
 		end
-		-- Bones only bend a skinned mesh in the same assembly (measured
-		-- 2026-12-01: with the importer's joint stripped, the mesh stood still).
+		-- Bones only bend a skinned mesh in the same assembly.
 		body.CFrame = rootPart.CFrame * CFrame.new(look.bodyAt * s)
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0 = rootPart
@@ -219,23 +279,16 @@ function Look.new(model: Model, root: BasePart): Look
 		body.Parent = folder
 		local headBone = rootTemplate:FindFirstChild("Head", true) :: Bone?
 		local headRest = rootTemplate.CFrame:ToObjectSpace(if headBone then headBone.WorldCFrame else CFrame.new())
-		look.hingeInHead = headRest:PointToObjectSpace(CanineMesh.hinge)
+		look.hingeInHead = headRest:PointToObjectSpace(mesh.hinge)
 		look.acrossHead = headRest:VectorToObjectSpace(Vector3.new(1, 0, 0))
-		for name, info in CanineMesh.rigid do
-			if name == "BackSpikes" and not kind.spikes then
-				continue
-			end
+		for name, info in mesh.rigid do
 			local partTemplate = (source :: Instance):FindFirstChild(name)
 			local boneTemplate = rootTemplate:FindFirstChild(info.bone, true) :: Bone?
 			if partTemplate and partTemplate:IsA("MeshPart") and boneTemplate then
 				local p = partTemplate:Clone()
-				local color = if name == "Jaw" then colors.pale
-					elseif name == "Fangs" then colors.tooth
-					elseif name == "Eyes" then kind.eyeGlow
-					else colors.bone
-				dress(p, color)
+				dress(p, roleColor(kind, info.role))
 				p.Size = partTemplate.Size * s
-				if name == "Eyes" then
+				if info.role == "eye" then
 					p.Material = Enum.Material.Neon
 					look.eyes = p
 				end
@@ -244,29 +297,28 @@ function Look.new(model: Model, root: BasePart): Look
 					part = p,
 					bone = info.bone,
 					offset = boneTemplate.WorldCFrame:ToObjectSpace(partTemplate.CFrame),
-					jaw = name == "Jaw",
+					hinged = HINGED[name] == true,
 				})
 			end
 		end
 	end
 
-	for _, def in {
-		{ side = ".R", sign = 1, front = true, group = 1 },
-		{ side = ".L", sign = -1, front = true, group = 2 },
-		{ side = ".R", sign = 1, front = false, group = 2 },
-		{ side = ".L", sign = -1, front = false, group = 1 },
-	} do
-		local toe = if def.front then JOINT["toe" .. def.side] else JOINT["htoe" .. def.side]
+	for _, def in { { "FR", ".R", true }, { "FL", ".L", true }, { "HR", ".R", false }, { "HL", ".L", false } } do
+		local key, side, front = def[1] :: string, def[2] :: string, def[3] :: boolean
+		local toe = if front then joint["toe" .. side] else joint["htoe" .. side]
 		table.insert(look.legs, {
-			side = def.side,
-			sign = def.sign,
-			front = def.front,
-			group = def.group,
+			key = key,
+			side = side,
+			front = front,
 			rest = Vector3.new(toe.X, 0, toe.Z),
 			foot = Vector3.zero,
 			from = Vector3.zero,
 			to = Vector3.zero,
-			stepT = nil,
+			swing = false,
+			q = 0,
+			settle = nil,
+			settleTime = SETTLE_TIME,
+			lastP = nil,
 		})
 	end
 	Look.plantFeet(look)
@@ -283,7 +335,7 @@ end
 
 -- Poses ---------------------------------------------------------------------
 
-type Want = { pose: { at: Vector3, dir: Vector3 }, jaw: number, lift: number, pitch: number, rate: number, jawRate: number, tail: number, air: boolean, folded: boolean }
+type Want = { pose: Pose, jaw: number, lift: number, pitch: number, rate: number, jawRate: number, tail: number, air: boolean, folded: boolean }
 
 local function wanted(look: Look, state: string, t: number, mood: string): Want
 	local kind = look.kind
@@ -327,6 +379,8 @@ local function approach(c: number, w: number, r: number, dt: number): number
 	return c + (w - c) * (1 - math.exp(-r * dt))
 end
 
+-- Two bones from `a` toward `target`, lengths l1 then l2, bending toward
+-- `pole`. Returns the middle joint and the end (pulled in if out of reach).
 local function ik2(a: Vector3, target: Vector3, l1: number, l2: number, pole: Vector3): (Vector3, Vector3)
 	local offset = target - a
 	local distance = math.clamp(offset.Magnitude, math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3)
@@ -338,17 +392,16 @@ local function ik2(a: Vector3, target: Vector3, l1: number, l2: number, pole: Ve
 	return a + dir * along + side * out, a + dir * distance
 end
 
--- The shortest turn taking direction `a` to direction `b`.
-local function turnBetween(a: Vector3, b: Vector3): CFrame
-	local dot = math.clamp(a:Dot(b), -1, 1)
-	if dot > 0.99999 then
-		return CFrame.new()
+-- An orientation with +Y along `dir`, rolled by `hint` (`alt` when the two
+-- nearly line up).
+local function basis(dir: Vector3, hint: Vector3, alt: Vector3): CFrame
+	if math.abs(dir:Dot(hint)) > 0.97 then
+		hint = alt
 	end
-	local axis = a:Cross(b)
-	if axis.Magnitude < 1e-6 then
-		axis = if math.abs(a.X) < 0.9 then a:Cross(Vector3.new(1, 0, 0)) else a:Cross(Vector3.new(0, 1, 0))
-	end
-	return CFrame.fromAxisAngle(axis.Unit, math.acos(dot))
+	local x = hint:Cross(dir)
+	x = if x.Magnitude > 1e-5 then x.Unit else Vector3.new(1, 0, 0)
+	local z = x:Cross(dir).Unit
+	return CFrame.fromMatrix(Vector3.zero, x, dir, z)
 end
 
 local function groundY(look: Look, point: Vector3): number
@@ -356,51 +409,131 @@ local function groundY(look: Look, point: Vector3): number
 	return if result then result.Position.Y else point.Y
 end
 
+local function pickGait(look: Look, speed: number)
+	local v = speed / look.kind.scale
+	local g = look.gait
+	if g == "walk" and v > WALK_TO_TROT then
+		g = "trot"
+	end
+	if g == "trot" and v < TROT_TO_WALK then
+		g = "walk"
+	elseif g == "trot" and v > TROT_TO_GALLOP then
+		g = "gallop"
+	elseif g == "gallop" and v < GALLOP_TO_TROT then
+		g = "trot"
+	end
+	look.gait = g
+end
+
 local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt: number, now: number)
 	local s = look.kind.scale
 	local flatVelocity = Vector3.new(look.velocity.X, 0, look.velocity.Z)
-	local speed = flatVelocity.Magnitude
-	local stepTime = math.clamp(0.3 * math.sqrt(s) - speed * 0.008, 0.09, 0.32)
-	local stepping = { false, false }
+	local moving = look.isMoving
+	local g = GAITS[look.gait]
+	local period = g.period * math.sqrt(s)
+	if moving then
+		look.phase = (look.phase + dt / period) % 1
+	end
+	local settling = false
 	for _, leg in look.legs do
-		if leg.stepT then
-			stepping[leg.group] = true
+		if leg.settle then
+			settling = true
 		end
 	end
+	-- Where a foot cut off mid-swing comes down: under itself, not at its target.
+	local function plant(leg: Leg)
+		leg.swing = false
+		if leg.q > 0.85 then
+			leg.foot = leg.to
+		else
+			leg.foot = Vector3.new(leg.foot.X, groundY(look, leg.foot), leg.foot.Z)
+		end
+		leg.q = 0
+	end
+	-- A short step from where the foot is to under its hip.
+	local function settle(leg: Leg, rest: Vector3)
+		leg.settle = 0
+		-- Its length is fixed as it starts. While moving, it takes as long as a
+		-- stride's swing; standing, a quick shuffle.
+		leg.settleTime = if moving then period * (1 - g.duty) else SETTLE_TIME * math.sqrt(s)
+		leg.from = leg.foot
+		leg.to = Vector3.new(rest.X, groundY(look, rest), rest.Z)
+		look.lastSettle = now
+		settling = true
+	end
 	for _, leg in look.legs do
-		if want.air then
-			local reach = if leg.front then Vector3.new(leg.rest.X, 1.0, -2.9) else Vector3.new(leg.rest.X, 1.3, 2.9)
-			leg.foot = leg.foot:Lerp(bodyCF:PointToWorldSpace(reach * s), 1 - math.exp(-18 * dt))
-			leg.stepT = nil
-			continue
-		end
-		if want.folded then
-			local splay = Vector3.new(leg.rest.X * 2.6, 0, leg.rest.Z * 1.05)
-			leg.foot = leg.foot:Lerp(base:PointToWorldSpace(splay * s), 1 - math.exp(-6 * dt))
-			leg.stepT = nil
-			continue
-		end
-		if leg.stepT then
-			leg.stepT = math.min(1, (leg.stepT :: number) + dt / stepTime)
-			local t = leg.stepT :: number
-			leg.foot = leg.from:Lerp(leg.to, t * t * (3 - 2 * t)) + UP * (math.sin(math.pi * t) * 0.5 * s)
-			if t >= 1 then
-				leg.stepT = nil
+		local rest = base:PointToWorldSpace(leg.rest * s)
+		if leg.settle and not want.air and not want.folded then
+			leg.settle = (leg.settle :: number) + dt
+			local q = math.min(1, (leg.settle :: number) / leg.settleTime)
+			local target = if moving then rest + flatVelocity * (period * g.duty * 0.5) else rest
+			leg.to = Vector3.new(target.X, leg.to.Y, target.Z)
+			leg.foot = leg.from:Lerp(leg.to, q * q * (3 - 2 * q)) + UP * (math.sin(math.pi * q) * 0.3 * s)
+			leg.q = q
+			if q >= 1 then
+				leg.settle = nil
 				leg.foot = leg.to
+				leg.q = 0
+				leg.swing = false
 			end
 			continue
 		end
-		local rest = base:PointToWorldSpace(leg.rest * s)
-		local drift = Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z).Magnitude
-		local off = math.abs(leg.foot.Y - rest.Y) > 0.5 * s
-		local settle = speed < 0.4 and drift > 0.25 * s and now - look.lastStep > 0.2
-		if (drift > 1.0 * s or settle or off) and not stepping[3 - leg.group] then
-			local target = rest + flatVelocity * stepTime
-			leg.from = leg.foot
-			leg.to = Vector3.new(target.X, groundY(look, target), target.Z)
-			leg.stepT = 0
-			stepping[leg.group] = true
-			look.lastStep = now
+		if want.air then
+			local reach = if leg.front then Vector3.new(leg.rest.X, 1.0, leg.rest.Z - 1.1) else Vector3.new(leg.rest.X, 1.3, leg.rest.Z + 1.1)
+			leg.foot = leg.foot:Lerp(bodyCF:PointToWorldSpace(reach * s), 1 - math.exp(-18 * dt))
+			leg.swing, leg.settle, leg.q = false, nil, 0
+			continue
+		end
+		if want.folded then
+			local splay = Vector3.new(leg.rest.X * 2.4, 0, leg.rest.Z * 1.05)
+			leg.foot = leg.foot:Lerp(base:PointToWorldSpace(splay * s), 1 - math.exp(-6 * dt))
+			leg.swing, leg.settle, leg.q = false, nil, 0
+			continue
+		end
+		if moving then
+			-- The gait's clock only says when a foot lifts; once lifted, its swing
+			-- runs on its own clock to the end (a gait change mid-stride used to
+			-- jump a swinging foot forward).
+			local p = (look.phase + (g.offsets[leg.key] or 0)) % 1
+			local last = leg.lastP
+			leg.lastP = p
+			-- It lifts as its window opens, or at once if it was already open when
+			-- it set off (otherwise it would wait a whole cycle and fall behind).
+			local lifts = p >= g.duty and (last == nil or last < g.duty or p < last)
+			if not leg.swing and lifts then
+				leg.swing = true
+				leg.from = leg.foot
+				leg.q = 0
+			end
+			if leg.swing then
+				local q = math.min(1, leg.q + dt / (period * (1 - g.duty)))
+				-- Land half a stance ahead of the hip, so the foot passes under it mid-stance.
+				local land = rest + flatVelocity * (period * g.duty * 0.5)
+				leg.to = Vector3.new(land.X, groundY(look, land), land.Z)
+				local e = q * q * (3 - 2 * q)
+				leg.foot = leg.from:Lerp(leg.to, e) + UP * (math.sin(math.pi * q) * g.lift * s)
+				leg.q = q
+				if q >= 1 then
+					plant(leg)
+				end
+			else
+				-- Planted, but left too far behind (a sharp turn, a lurch): a quick
+				-- catch-up step, never a teleport.
+				-- (A stride itself leaves a foot half a stance behind: only beyond that.)
+				local stanceHalf = flatVelocity.Magnitude * period * g.duty * 0.5
+				if (Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z)).Magnitude > stanceHalf + CATCH_UP * s then
+					settle(leg, rest)
+				end
+			end
+		else
+			leg.lastP = nil
+			if leg.swing then
+				plant(leg)
+			end
+			local drift = Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z).Magnitude
+			if drift > 0.3 * s and not settling and now - look.lastSettle > 0.06 then
+				settle(leg, rest)
+			end
 		end
 	end
 end
@@ -441,6 +574,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local model = look.model
 	local kind = look.kind
 	local s = kind.scale
+	local joint = look.mesh.joints
 	local state = (model:GetAttribute("State") :: string?) or "roam"
 	local stateAt = (model:GetAttribute("StateAt") :: number?) or now
 	local mood = (model:GetAttribute("Mood") :: string?) or "calm"
@@ -468,89 +602,126 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		return
 	end
 
-	local base = Canine.base(look.root.CFrame, kind)
-	local ahead = flatUnit(base.LookVector, Vector3.new(0, 0, -1))
+	-- The body turns toward the root's heading, smoothly.
+	local rootBase = Canine.base(look.root.CFrame, kind)
+	local facing = rootBase.LookVector
+	if Vector3.new(facing.X, 0, facing.Z).Magnitude > 1e-3 then
+		local target = math.atan2(-facing.X, -facing.Z)
+		local diff = (target - look.yaw + math.pi) % (2 * math.pi) - math.pi
+		local turn = TURN_RATE * dt
+		look.yaw += math.clamp(diff * (1 - math.exp(-14 * dt)), -turn, turn)
+	end
+	local base = CFrame.new(rootBase.Position) * CFrame.Angles(0, look.yaw, 0)
+	local ahead = flatUnit(base.LookVector, AHEAD)
 	if look.lastBase and dt > 0 then
 		local moved = (base.Position - (look.lastBase :: Vector3)) / dt
-		look.velocity = look.velocity:Lerp(moved, 1 - math.exp(-12 * dt))
-		look.travelled += Vector3.new(moved.X, 0, moved.Z).Magnitude * dt
 		if moved.Magnitude > 120 then
 			Look.plantFeet(look)
+			moved = Vector3.zero
 		end
+		-- The replicated velocity is steadier than counting the distance moved
+		-- between frames (positions arrive in network steps).
+		local replicated = look.root.AssemblyLinearVelocity
+		local measured = if replicated.Magnitude > 0.05 then replicated else moved
+		look.velocity = look.velocity:Lerp(measured, 1 - math.exp(-8 * dt))
 	end
 	look.lastBase = base.Position
+	local speed = Vector3.new(look.velocity.X, 0, look.velocity.Z).Magnitude
+	if look.isMoving then
+		look.isMoving = speed / s > MOVING_OFF
+	else
+		look.isMoving = speed / s > MOVING_ON
+	end
+	pickGait(look, speed)
+	local g = GAITS[look.gait]
+	look.moving = approach(look.moving, if look.isMoving then 1 else 0, 6, dt)
 
 	local want = wanted(look, state, t, mood)
-	local bob = -math.abs(math.sin(look.travelled / (2.0 * s) * math.pi)) * 0.1 * math.clamp(look.velocity.Magnitude / (6 * s), 0, 1)
-	look.lift = approach(look.lift, want.lift + bob, 10, dt)
+	local cycle = look.phase * 2 * math.pi
+	local bob = -g.bob * (0.5 + 0.5 * math.cos(2 * cycle)) * look.moving
+	local rock = g.rock * math.sin(cycle) * look.moving
+	look.lift = approach(look.lift, want.lift, 10, dt)
 	look.pitch = approach(look.pitch, want.pitch, 8, dt)
-	look.headAt = look.headAt:Lerp(want.pose.at, 1 - math.exp(-want.rate * dt))
-	look.headDir = look.headDir:Lerp(want.pose.dir.Unit, 1 - math.exp(-want.rate * dt))
+	local poseDir = want.pose.dir or (joint.nose - joint.neckTop)
+	look.headOff = look.headOff:Lerp(want.pose.off, 1 - math.exp(-want.rate * dt))
+	look.headDir = look.headDir:Lerp(poseDir.Unit, 1 - math.exp(-want.rate * dt))
 	look.jawOpen = approach(look.jawOpen, want.jaw, want.jawRate, dt)
-	look.tailLift = approach(look.tailLift, want.tail, 6, dt)
+	local tailWant = if look.gait == "gallop" and look.moving > 0.5 and mood ~= "flee" then math.max(want.tail, 0.35) else want.tail
+	look.tailLift = approach(look.tailLift, tailWant, 6, dt)
 
 	local bodyCF = base
 		* CFrame.new(PIVOT * s)
-		* CFrame.Angles(-look.pitch, 0, 0)
+		* CFrame.Angles(-(look.pitch + rock), 0, 0)
 		* CFrame.new(-PIVOT * s)
-		* CFrame.new(0, look.lift * s, 0)
+		* CFrame.new(0, (look.lift + bob) * s, 0)
 	stepLegs(look, base, bodyCF, want, dt, now)
 
 	-- Where every joint is this frame.
-	local function rigidJoint(name: string): Vector3
-		return bodyCF:PointToWorldSpace(JOINT[name] * s)
+	local function bodyJoint(name: string): Vector3
+		return bodyCF:PointToWorldSpace(joint[name] * s)
 	end
 	local P: { [string]: Vector3 } = {}
 	for _, name in { "croup", "loin", "ribs", "withers", "tailRoot" } do
-		P[name] = rigidJoint(name)
+		P[name] = bodyJoint(name)
 	end
-	P.neckTop = bodyCF:PointToWorldSpace(look.headAt * s)
-	P.nose = P.neckTop + bodyCF:VectorToWorldSpace(look.headDir).Unit * (HEAD_LENGTH * s)
+	-- Neck and head at their own lengths.
+	local headBob = Vector3.new(0, math.sin(2 * cycle + 0.6) * 0.04 * look.moving, 0)
+	local headAim = bodyCF:PointToWorldSpace((joint.neckTop + look.headOff + headBob) * s)
+	local neckLength = (joint.neckTop - joint.withers).Magnitude * s
+	local toHead = headAim - P.withers
+	P.neckTop = P.withers + (if toHead.Magnitude > 1e-4 then toHead.Unit else bodyCF.LookVector) * neckLength
+	P.nose = P.neckTop + bodyCF:VectorToWorldSpace(look.headDir).Unit * ((joint.nose - joint.neckTop).Magnitude * s)
 
-	local sway = math.sin(now * (if mood == "stalk" then 5 else 3)) * (if state == "down" then 0 else 0.3)
-	local tailLengths = {
-		(JOINT.tail1 - JOINT.tailRoot).Magnitude * s,
-		(JOINT.tail2 - JOINT.tail1).Magnitude * s,
-		(JOINT.tailTip - JOINT.tail2).Magnitude * s,
-	}
-	P.tail1 = P.tailRoot + bodyCF:VectorToWorldSpace(Vector3.new(sway * 0.6, look.tailLift - 0.1, 1).Unit) * tailLengths[1]
-	P.tail2 = P.tail1 + bodyCF:VectorToWorldSpace(Vector3.new(sway, look.tailLift - 0.55, 1).Unit) * tailLengths[2]
-	P.tailTip = P.tail2 + bodyCF:VectorToWorldSpace(Vector3.new(sway * 1.3, look.tailLift - 0.9, 0.9).Unit) * tailLengths[3]
+	local sway = math.sin(now * (if mood == "stalk" then 5 else 3)) * (if state == "down" then 0 else 0.3) * (1 - 0.6 * look.moving)
+	local function tailTo(from: Vector3, a: string, b: string, dir: Vector3): Vector3
+		return from + bodyCF:VectorToWorldSpace(dir.Unit) * ((joint[b] - joint[a]).Magnitude * s)
+	end
+	P.tail1 = tailTo(P.tailRoot, "tailRoot", "tail1", Vector3.new(sway * 0.6, look.tailLift - 0.1, 1))
+	P.tail2 = tailTo(P.tail1, "tail1", "tail2", Vector3.new(sway, look.tailLift - 0.55, 1))
+	P.tailTip = tailTo(P.tail2, "tail2", "tailTip", Vector3.new(sway * 1.3, look.tailLift - 0.9, 0.9))
 
-	local yaw = CFrame.lookAt(Vector3.zero, ahead) -- the heading only: paws and pasterns stay level
+	local yaw = CFrame.lookAt(Vector3.zero, ahead) -- the heading only: paws stay level
+	local right = yaw.RightVector
 	for _, leg in look.legs do
 		local x = leg.side
-		local toe = leg.foot + UP * (JOINT[if leg.front then "toe.R" else "htoe.R"].Y * s)
+		local swingCurl = if leg.swing or leg.settle then math.sin(math.pi * leg.q) else 0
 		if leg.front then
-			local shoulder = rigidJoint("shoulder" .. x)
-			local wrist = toe + yaw:VectorToWorldSpace((JOINT["wrist" .. x] - JOINT["toe" .. x]) * s)
-			local elbow, reached = ik2(shoulder, wrist,
-				(JOINT["elbow" .. x] - JOINT["shoulder" .. x]).Magnitude * s,
-				(JOINT["wrist" .. x] - JOINT["elbow" .. x]).Magnitude * s,
+			local toe = leg.foot + UP * (joint["toe" .. x].Y * s)
+			local shoulder = bodyJoint("shoulder" .. x)
+			local toWrist = yaw:VectorToWorldSpace((joint["wrist" .. x] - joint["toe" .. x]) * s)
+			local elbow, wrist = ik2(shoulder, toe + toWrist,
+				(joint["elbow" .. x] - joint["shoulder" .. x]).Magnitude * s,
+				(joint["wrist" .. x] - joint["elbow" .. x]).Magnitude * s,
 				-ahead)
-			P["shoulder" .. x], P["elbow" .. x], P["wrist" .. x], P["toe" .. x] = shoulder, elbow, reached, toe
+			-- The paw hangs from the wrist; it curls back as it swings.
+			local curl = CFrame.fromAxisAngle(right, -1.4 * swingCurl)
+			P["shoulder" .. x], P["elbow" .. x], P["wrist" .. x] = shoulder, elbow, wrist
+			P["toe" .. x] = wrist + curl:VectorToWorldSpace(-toWrist)
 		else
-			local hip = rigidJoint("hip" .. x)
-			local hock = toe + yaw:VectorToWorldSpace((JOINT["hock" .. x] - JOINT["htoe" .. x]) * s)
-			local paw = toe + yaw:VectorToWorldSpace((JOINT["hpaw" .. x] - JOINT["htoe" .. x]) * s)
-			local knee, reached = ik2(hip, hock,
-				(JOINT["knee" .. x] - JOINT["hip" .. x]).Magnitude * s,
-				(JOINT["hock" .. x] - JOINT["knee" .. x]).Magnitude * s,
+			local toe = leg.foot + UP * (joint["htoe" .. x].Y * s)
+			local hip = bodyJoint("hip" .. x)
+			local toPaw = yaw:VectorToWorldSpace((joint["hpaw" .. x] - joint["htoe" .. x]) * s)
+			local toHock = yaw:VectorToWorldSpace((joint["hock" .. x] - joint["hpaw" .. x]) * s)
+			local knee, hock = ik2(hip, toe + toPaw + toHock,
+				(joint["knee" .. x] - joint["hip" .. x]).Magnitude * s,
+				(joint["hock" .. x] - joint["knee" .. x]).Magnitude * s,
 				ahead)
-			P["hip" .. x], P["knee" .. x], P["hock" .. x], P["hpaw" .. x], P["htoe" .. x] = hip, knee, reached, paw, toe
+			local curl = CFrame.fromAxisAngle(right, -0.8 * swingCurl)
+			local paw = hock - curl:VectorToWorldSpace(toHock)
+			P["hip" .. x], P["knee" .. x], P["hock" .. x], P["hpaw" .. x] = hip, knee, hock, paw
+			P["htoe" .. x] = paw - curl:VectorToWorldSpace(toPaw)
 		end
 	end
 
-	-- The body and the bone root ride the body frame; every bone is turned to
-	-- span its joints. The mesh follows Bone.Transform (a pose on top of the
-	-- bone's rest offset, Bone.CFrame); writing WorldCFrame would move the
-	-- rest offset instead and leave the mesh standing (measured 2026-12-01).
+	-- The bone root rides the body frame (Body is welded to it); every bone
+	-- is aimed from its joint to the next, rolled to stay upright.
 	local rootCF = bodyCF
 	if look.rootPart then
 		look.rootPart.CFrame = rootCF
 	end
-	body.CFrame = rootCF * CFrame.new(look.bodyAt * s)
-	local bodyRot = rootCF.Rotation
+	local rootRot = rootCF.Rotation
+	local upW = rootRot.UpVector
+	local aheadW = rootRot.LookVector
 	local boneWorld: { [string]: CFrame } = {}
 	for _, name in BONE_ORDER do
 		local bone = look.bones[name]
@@ -563,9 +734,16 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		if a == nil or b == nil then
 			continue
 		end
-		local restRot = bodyRot * rest
+		local restWorld = rootRot * rest
 		local span = b - a
-		local turned = if span.Magnitude > 1e-4 then turnBetween(restRot.UpVector, span.Unit) * restRot else restRot
+		local hint, alt = upW, aheadW
+		if LEG_BONE[name] then
+			hint, alt = aheadW, upW
+		end
+		local turned = restWorld
+		if span.Magnitude > 1e-4 then
+			turned = basis(span.Unit, hint, alt) * basis(restWorld.UpVector, hint, alt):Inverse() * restWorld
+		end
 		local world = CFrame.new(a) * turned
 		local parentBone = bone.Parent
 		local parentCF = if parentBone and parentBone:IsA("Bone") then boneWorld[parentBone.Name] or rootCF else rootCF
@@ -573,7 +751,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		boneWorld[name] = world
 	end
 
-	-- Rigid pieces ride their bones; the jaw swings about its hinge.
+	-- Rigid pieces ride their bones; the jaw (and its teeth) swing on the hinge.
 	local parts: { BasePart } = {}
 	local frames: { CFrame } = {}
 	for _, item in look.rigid do
@@ -583,7 +761,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		end
 		local offset = CFrame.new(item.offset.Position * s) * item.offset.Rotation
 		local cf
-		if item.jaw then
+		if item.hinged then
 			local hinge = look.hingeInHead * s
 			cf = boneCF * CFrame.new(hinge) * CFrame.fromAxisAngle(look.acrossHead, -look.jawOpen * JAW_SWING) * CFrame.new(-hinge) * offset
 		else

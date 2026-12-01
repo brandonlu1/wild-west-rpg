@@ -321,6 +321,7 @@ local function makeTouchButtons()
 		{ "Fire", "FIRE", Vector2.new(-150, -185) },
 		{ "Aim", "AIM", Vector2.new(-225, -135) },
 		{ "Reload", "LOAD", Vector2.new(-225, -210) },
+		{ "Burst", "BURST", Vector2.new(-150, -260) }, -- Burst Fire, above FIRE
 	} do
 		local button = addButton(spec[1], spec[2], spec[3])
 		if button then

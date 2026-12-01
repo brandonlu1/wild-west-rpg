@@ -2543,6 +2543,160 @@ def reload_pistol():
     return keys
 
 
+# --- Burst Fire: fanning the hammer (2026-12-01) --------------------------------
+# User: "a classic gun slinger animation where we hold the gun by our waist
+# above the holster, and we use the other hand to do 3 pulls of the back
+# hammer thing, like they do in real life". Fanning: the trigger is held
+# down and the flat of the other hand sweeps the hammer back; each sweep
+# cocks it and lets it drop, one shot each.
+#
+# An R15 arm reaches at most about 1.66 studs and the shoulders are almost
+# two studs apart, so the left hand can't get to a gun held out beside the
+# hip. The pose is the hunched one: shoulders turned toward the gun and
+# leaned over it, the pistol in front of the right hip. Upper body only, so
+# it plays over whatever the legs are doing.
+
+BURST_SECONDS = 1.0
+BURST_SHOTS = (0.17, 0.35, 0.53)  # Config.BurstFire.shotsAt must match
+BURST_JOINTS = ARMS | {"UpperTorso", "Head"}
+BURST_CHEST = (-16.0, -28.0, 0.0)  # leaned over the gun, the left shoulder brought round toward it
+BURST_WRIST = (0.75, -0.35, -0.65)  # the gun hand in front of the right hip, just above the holster
+BURST_KICK = 16.0  # degrees the muzzle climbs on each shot
+# The left hand, as offsets from the hammer (root space): raised over the
+# barrel, chopping down onto the hammer, and swept on past it toward the
+# body (the shot). Real fanning sweeps front to back like this.
+FAN_HIGH = (-0.15, 0.35, -0.55)
+FAN_STRIKE = (-0.05, 0.1, -0.05)
+FAN_THROUGH = (0.0, -0.06, 0.28)
+GRIP_BELOW_WRIST = 0.2894  # RightGripAttachment below the wrist joint, along the hand (measured 2026-12-01)
+HAMMER_UP, HAMMER_BACK = 0.48, 0.17  # the hammer in grip space (GunProp's Hammer block)
+STRIKE_REACH = 0.2  # where the left hand strikes, past its wrist along the forearm
+FAN_MISSES = []  # how far each striking hand ended up from where it was sent (studs), for checking
+FAN_TWIST = 30.0  # the left upper arm turned about its length, so the forearm can cross the chest
+
+
+def _nearest_shape(chest, wrist, twist):
+    """The (raise, out, bend, twist) on a coarse grid, with the twist held,
+    whose wrist comes nearest `wrist`: a start for arm_reaching."""
+    top = (math.inf, None)
+    for raise_ in range(-20, 131, 10):
+        for out in range(-130, 1, 10):
+            for bend in range(0, 151, 10):
+                shape = (float(raise_), float(out), float(bend), twist)
+                d = math.dist(wrist_of(chest, shape), wrist)
+                if d < top[0]:
+                    top = (d, shape)
+    return top[1]
+
+
+def gun_up(muzzle):
+    """The pistol's up direction (the sights), as gun_arm builds it."""
+    f = _unit(muzzle)
+    up = [-f[1] * f[0], 1.0 - f[1] * f[1], -f[1] * f[2]]
+    return _unit(up)
+
+
+def hammer_of(wrist, muzzle):
+    """Where the hammer is (root space), for the right wrist at `wrist` and
+    the pistol pointing along `muzzle`: the grip sits below the wrist along
+    the hand, which points down the barrel, and the hammer above and behind
+    the grip."""
+    f, up = _unit(muzzle), gun_up(muzzle)
+    along = GRIP_BELOW_WRIST - HAMMER_BACK
+    return [wrist[i] + along * f[i] + HAMMER_UP * up[i] for i in range(3)]
+
+
+def left_strike(chest, contact, guess):
+    """The left arm with the striking part of its hand (STRIKE_REACH past
+    the wrist, along the forearm) on `contact`. Solved as a right arm in a
+    mirror, a few times over, since where the wrist must go depends on which
+    way the forearm ends up pointing."""
+    mchest = (chest[0], -chest[1], -chest[2])
+    waist = _pelvis_point(NEUTRAL, RIG_WAIST)
+    shoulder = [waist[i] + v for i, v in enumerate(_apply(matrix(*mchest), RIG_SHOULDER))]
+    target = (-contact[0], contact[1], contact[2])
+    along = _unit((-1.0, -0.2, -0.3))  # mirrored: the forearm reaching across the chest
+    shape = guess
+    for _ in range(4):
+        wrist = [target[i] - STRIKE_REACH * along[i] for i in range(3)]
+        reach = [wrist[i] - shoulder[i] for i in range(3)]
+        far = math.sqrt(sum(c * c for c in reach))
+        if far > 1.6:
+            wrist = [shoulder[i] + reach[i] * 1.6 / far for i in range(3)]
+        try:
+            shape = arm_reaching(mchest, wrist, shape)
+        except ValueError:
+            # Reaching across the chest needs the upper arm turned about
+            # its length; Newton only finds that from a close start.
+            shape = arm_reaching(mchest, wrist, _nearest_shape(mchest, wrist, FAN_TWIST))
+        raise_, out, bend, twist = shape
+        Rupper = matrix(raise_, twist, out)
+        along = _unit(_apply(_mul(Rupper, matrix(bend, 0.0, 0.0)), (0.0, -1.0, 0.0)))
+    got = wrist_of(mchest, shape)
+    hit = [got[i] + STRIKE_REACH * along[i] for i in range(3)]
+    FAN_MISSES.append(math.sqrt(sum((hit[i] - target[i]) ** 2 for i in range(3))))
+    raise_, out, bend, twist = shape
+    upper = _euler(_mul(_transpose(matrix(*mchest)), matrix(raise_, twist, out)))
+    arm = {"RightUpperArm": P(rx=upper[0], ry=upper[1], rz=upper[2]), "RightLowerArm": P(rx=bend),
+           "RightHand": P(rx=-12.0)}
+    return mirror(arm), shape
+
+
+def burst_fire():
+    """Burst Fire: three shots fanned from the hip. The pistol drops to the
+    waist in front of the right hip, level, the shoulders hunch round over
+    it and the left hand comes up flat above it. Three times: the hand
+    chops down across the hammer and sweeps it back toward the body, the
+    shot goes off as it passes (the muzzle kicks up and is held a moment),
+    and the hand rises for the next. Snap and hold, then back to the ready."""
+    guess = (30.0, -100.0, 60.0, FAN_TWIST)
+    hip = arm_reaching(BURST_CHEST, BURST_WRIST, PISTOL_HIP + (0.0,), free="twist")
+    kicked_wrist = (BURST_WRIST[0], BURST_WRIST[1] + 0.05, BURST_WRIST[2] + 0.04)
+    kicked = arm_reaching(BURST_CHEST, kicked_wrist, hip, free="twist")
+    climb = math.radians(BURST_KICK)
+    climbing = (0.0, math.sin(climb), -math.cos(climb))
+    look = (2.0 - BURST_CHEST[0] * 0.5 - 4.0, -BURST_CHEST[1] * 0.85)
+
+    def pose(chest, arm, muzzle, fan=None, rock=0.0):
+        """fan: the left hand's offset from the hammer; None leaves it hanging."""
+        chest = (chest[0] + rock, chest[1], chest[2])
+        out = merge(
+            {"UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+             "Head": P(rx=look[0] - rock, ry=look[1])},
+            gun_arm("Right", chest, arm, muzzle),
+        )
+        if fan is None:
+            return merge(out, mirror(loose_arm(2.0, 7.0, 24.0)))
+        hammer = hammer_of(wrist_of(chest, arm), muzzle)
+        contact = [hammer[i] + fan[i] for i in range(3)]
+        left, _ = left_strike(chest, contact, guess)
+        return merge(out, left)
+
+    ready = merge(
+        {"UpperTorso": P(rx=-3.0, ry=4.0), "Head": P(rx=2.0)},
+        gun_arm("Right", (-3.0, 4.0, 0.0), PISTOL_READY, AHEAD),
+        mirror(loose_arm(2.0, 7.0, 24.0)),
+    )
+    high = pose(BURST_CHEST, hip, AHEAD, FAN_HIGH)
+    keys = [
+        (0.0, ready, CUBIC, OUT_),
+        (0.08, high, LINEAR, IN),  # dropped to the hip, the left hand up
+        (0.10, high, LINEAR, IN),  # a beat of anticipation
+    ]
+    for n, shot in enumerate(BURST_SHOTS):
+        last = n == len(BURST_SHOTS) - 1
+        keys.append((shot - 0.03, pose(BURST_CHEST, hip, AHEAD, FAN_STRIKE), LINEAR, IN))  # the chop
+        fired = pose(BURST_CHEST, kicked, climbing, FAN_THROUGH, rock=3.0)
+        keys.append((shot, fired, CUBIC, OUT_))  # swept back: the shot, the kick
+        keys.append((shot + (0.09 if last else 0.04), fired, CUBIC, INOUT))  # held
+        if not last:
+            keys.append((shot + 0.12, high, CUBIC, INOUT))  # up for the next
+    keys.append((0.75, pose(BURST_CHEST, hip, AHEAD, FAN_HIGH), CUBIC, INOUT))  # settled over the gun
+    keys.append((0.92, ready, LINEAR, IN))
+    keys.append((BURST_SECONDS, ready, LINEAR, IN))  # held
+    return keys
+
+
 # --- Brands: the ultimates (Shared.Tables.Brands) ------------------------------
 #
 # Dust Devil: the character rises off the ground and spins, both pistols
@@ -2905,6 +3059,7 @@ CLIPS = [
     ("SlideAimBack", slide_aim_back(), True, ACTION, None),
     ("PistolSprint", run_pistol_back(), True, MOVEMENT, None),
     ("ReloadPistol", reload_pistol(), False, ACTION2, RELOAD_JOINTS),
+    ("BurstFire", burst_fire(), False, ACTION2, BURST_JOINTS),
     ("DustDevilRise", dust_devil_rise(), True, ACTION4, None),
     ("DustDevilSpin", dust_devil_spin(), True, ACTION4, None),
     ("DeadeyeShot", deadeye_shot(), False, ACTION4, None),

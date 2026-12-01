@@ -1,24 +1,29 @@
 --!strict
 --[[
-	SnakeRenderer.Look: one rattlesnake drawn on this device, posed every
-	frame by code, from the Blender pieces (tools/monsters/snake.py;
-	ReplicatedStorage.Art.snake once ArtService has loaded them, plain
-	blocks of the same sizes until then):
+	SnakeRenderer.Look: one rattlesnake drawn on this device. The Blender
+	snake (tools/monsters/snake.py; Tables.SnakeMesh; ReplicatedStorage.Art
+	.snake once ArtService has loaded it): ONE skinned body (user,
+	2026-12-01: "more like rattle snake monsters instead of caterpillars")
+	whose bones this lays along the spine every frame, its skin painted over
+	the kind's colour, plus rigid pieces on the bones. Nothing is drawn until
+	the art has loaded.
 
 	  Slither  the body follows the trail its root has laid, and the trail
-	           weaves from side to side as it moves, so every segment travels
-	           the same S-path (a real snake's lateral undulation). Standing
-	           still, the body stays where it lay
+	           weaves from side to side as it moves, so every part of it
+	           travels the same S-path (a real snake's lateral undulation).
+	           Standing still, the body stays where it lay
 	  Neck     a curve from the root up to the head: low when calm, reared up
 	           in an S when a player is near (`Alert`), drawn back for a bite,
 	           coiled back then thrown forward for a lunge
-	  Head     the jaw swings open and snaps shut on the bite; the tongue
+	  Head     the jaw gapes and snaps shut on the bite; the fangs fold flat
+	           while the mouth is shut and swing down as it opens; the tongue
 	           flicks out now and then
 	  Rattle   the tail tip lifts and shakes while it is alert or winding up
 	  Warning  a red disc where a bite will land, a red strip where a lunge
 	           will go, while it winds up; both snap off when it strikes
 
-	Shapes at scale 1 (Snake, SnakeMesh); the kind scales them. Timings are
+	Bones go through Bone.Transform with Body and RootPart welded (measured:
+	the mesh only follows Transform, and only as one assembly). Timings are
 	the kind's (Shared.Monsters.Snake), so the bite lands where the server
 	deals it.
 ]]
@@ -31,8 +36,6 @@ local SnakeMesh = require(ReplicatedStorage.Shared.Tables.SnakeMesh)
 
 local Look = {}
 
-local MESH = SnakeMesh.pieces
-local RADIUS = SnakeMesh.radius
 local N = Snake.SEGMENTS
 local NECK = Snake.NECK
 local CHORD = Snake.CHORD
@@ -40,6 +43,14 @@ local WAVE = 4.5 -- studs (scale 1) per side-to-side weave
 local WEAVE = 0.55 -- studs (scale 1) the weave swings to each side at full speed
 local WARN = Color3.fromRGB(255, 72, 48)
 local UP = Vector3.new(0, 1, 0)
+local BELLY = 0.8 -- the spine sits this many radii above the ground
+local HINGED = { Jaw = true, Mouth = true }
+local ART_KEY = { snake = "snake", giant = "giantsnake" }
+local TURN_RATE = 6 -- radians/s: the head end turns toward the root's heading this fast at most
+local BONE_ORDER = { "Seg1", "Head" }
+for k = 2, N do
+	table.insert(BONE_ORDER, "Seg" .. k)
+end
 
 -- Head poses (base frame, scale 1): where the back of the head is, and which way it looks.
 local CALM = { at = Vector3.new(0, 1.0, -2.7), dir = Vector3.new(0, -0.12, -1) }
@@ -51,18 +62,28 @@ local THROWN = { at = Vector3.new(0, 1.2, -3.0), dir = Vector3.new(0, -0.15, -1)
 local SPENT = { at = Vector3.new(0, 0.85, -2.6), dir = Vector3.new(0, -0.15, -1) }
 local LIMP = { at = Vector3.new(0, 0.55, -2.6), dir = Vector3.new(0, -0.25, -1) }
 
+type Rigid = { part: BasePart, bone: string, offset: CFrame, name: string }
+
 export type Look = {
 	model: Model,
 	root: BasePart,
 	kind: Snake.Kind,
+	mesh: any, -- SnakeMesh[kind.body]
+	radius: { number },
+	yaw: number,
 	meshes: boolean,
 	folder: Model,
 	shown: boolean,
-	segments: { BasePart },
-	head: { { part: BasePart, at: Vector3 } },
-	jaw: { { part: BasePart, at: Vector3 } },
-	tongue: BasePart,
-	rattle: BasePart,
+	rootPart: BasePart?,
+	bones: { [string]: Bone },
+	restRot: { [string]: CFrame },
+	rigid: { Rigid },
+	hingeInHead: Vector3,
+	fangRootInHead: Vector3,
+	acrossHead: Vector3,
+	tongue: Rigid?,
+	tongueRoot: CFrame, -- in the head bone's frame: where the tongue leaves the mouth
+	tongueSize: Vector3,
 	trail: { Vector3 }, -- newest first: ground points (weave included)
 	lastRoot: Vector3?,
 	speed: number,
@@ -81,28 +102,21 @@ export type Look = {
 
 -- Building -----------------------------------------------------------------
 
-local function art(): Instance?
+local function art(body: string): Instance?
 	local folder = ReplicatedStorage:FindFirstChild("Art")
-	return folder and folder:FindFirstChild("snake")
+	return folder and folder:FindFirstChild(ART_KEY[body] or "snake")
 end
 
 function Look.meshesReady(): boolean
-	return art() ~= nil
+	return art("snake") ~= nil and art("giant") ~= nil
 end
 
-local function piece(parent: Instance, name: string, color: Color3): BasePart
-	local source = art()
-	local template = source and source:FindFirstChild(name)
-	local p: BasePart
-	if template and template:IsA("MeshPart") then
-		p = template:Clone()
-	else
-		p = Instance.new("Part")
-		p.Size = MESH[name].size
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-	end
-	p.Name = name
+local function flatUnit(v: Vector3, fallback: Vector3): Vector3
+	local f = Vector3.new(v.X, 0, v.Z)
+	return if f.Magnitude > 1e-4 then f.Unit else fallback
+end
+
+local function dress(p: BasePart, color: Color3)
 	p.Color = color
 	p.Material = Enum.Material.SmoothPlastic
 	p.Anchored = true
@@ -111,13 +125,13 @@ local function piece(parent: Instance, name: string, color: Color3): BasePart
 	p.CanTouch = false
 	p.CastShadow = true
 	p.Massless = true
-	p.Parent = parent
-	return p
 end
 
-local function flatUnit(v: Vector3, fallback: Vector3): Vector3
-	local f = Vector3.new(v.X, 0, v.Z)
-	return if f.Magnitude > 1e-4 then f.Unit else fallback
+local function roleColor(kind: Snake.Kind, role: string): Color3
+	if role == "eye" then
+		return kind.eyeGlow
+	end
+	return kind.colors[role] or kind.colors.body
 end
 
 -- A fresh trail: an S lying behind the root.
@@ -139,53 +153,33 @@ end
 
 function Look.new(model: Model, root: BasePart): Look
 	local kind = Snake.kind(model:GetAttribute("Variant") :: string?)
-	local colors = kind.colors
 	local s = kind.scale
 	local folder = Instance.new("Model")
 	folder.Name = "Look"
+	Instance.new("AnimationController").Parent = folder -- skinned meshes deform under one
 
-	local segments = {}
-	for k = 1, N do
-		local spiked = kind.spikes and k >= NECK + 1 and k <= N - 4
-		segments[k] = piece(folder, if spiked then "SegmentSpiked" else "Segment", if k % 2 == 0 then colors.band else colors.body)
-	end
-	local head = {}
-	local function headPiece(name: string, color: Color3)
-		local p = piece(folder, name, color)
-		p.Size = MESH[name].size * s
-		table.insert(head, { part = p, at = MESH[name].at * s })
-		return p
-	end
-	headPiece("Head", colors.head)
-	headPiece("Fangs", colors.fang)
-	local eyes = headPiece("Eyes", kind.eyeGlow)
-	eyes.Material = Enum.Material.Neon
-	if kind.horns then
-		headPiece("Horns", colors.horn)
-	end
-	local jaw = {}
-	for _, item in { { "Jaw", colors.jaw }, { "Mouth", colors.mouth } } do
-		local p = piece(folder, item[1], item[2])
-		p.Size = MESH[item[1]].size * s
-		table.insert(jaw, { part = p, at = MESH[item[1]].at * s })
-	end
-	local tongue = piece(folder, "Tongue", colors.tongue)
-	tongue.Transparency = 1
-	local rattle = piece(folder, "Rattle", colors.rattle)
-	rattle.Size = MESH.Rattle.size * s
-
+	local mesh = (SnakeMesh :: any)[kind.body] or (SnakeMesh :: any).snake
+	local facing = root.CFrame.LookVector
 	local look: Look = {
 		model = model,
 		root = root,
 		kind = kind,
-		meshes = art() ~= nil,
+		mesh = mesh,
+		radius = mesh.radius,
+		yaw = math.atan2(-facing.X, -facing.Z),
+		meshes = false,
 		folder = folder,
 		shown = true,
-		segments = segments,
-		head = head,
-		jaw = jaw,
-		tongue = tongue,
-		rattle = rattle,
+		rootPart = nil,
+		bones = {},
+		restRot = {},
+		rigid = {},
+		hingeInHead = Vector3.zero,
+		fangRootInHead = Vector3.zero,
+		acrossHead = Vector3.new(1, 0, 0),
+		tongue = nil,
+		tongueRoot = CFrame.new(),
+		tongueSize = Vector3.one,
 		trail = {},
 		lastRoot = nil,
 		speed = 0,
@@ -200,6 +194,73 @@ function Look.new(model: Model, root: BasePart): Look
 		warn = nil,
 		state = "roam",
 	}
+
+	local source = art(kind.body)
+	local template = source and source:FindFirstChild("Body")
+	local rootTemplate = source and source:FindFirstChild("RootPart")
+	if template and template:IsA("MeshPart") and rootTemplate and rootTemplate:IsA("BasePart") then
+		look.meshes = true
+		local body = template:Clone()
+		dress(body, kind.colors.body)
+		body.Size = template.Size * s
+		local rootPart = rootTemplate:Clone()
+		dress(rootPart, kind.colors.body)
+		rootPart.Transparency = 1
+		rootPart.CastShadow = false
+		rootPart.Size = Vector3.new(0.2, 0.2, 0.2)
+		look.rootPart = rootPart
+		for _, item in rootPart:GetDescendants() do
+			if item:IsA("Bone") then
+				look.bones[item.Name] = item
+				item.CFrame = CFrame.new(item.CFrame.Position * s) * item.CFrame.Rotation -- Size scaling leaves bone offsets alone
+			end
+		end
+		for _, item in rootTemplate:GetDescendants() do
+			if item:IsA("Bone") then
+				look.restRot[item.Name] = rootTemplate.CFrame:ToObjectSpace(item.WorldCFrame).Rotation
+			end
+		end
+		body.CFrame = rootPart.CFrame * CFrame.new(rootTemplate.CFrame:PointToObjectSpace(template.Position) * s)
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = rootPart
+		weld.Part1 = body
+		weld.Parent = body
+		rootPart.Parent = folder
+		body.Parent = folder
+
+		local headBone = rootTemplate:FindFirstChild("Head", true) :: Bone?
+		local headRest = rootTemplate.CFrame:ToObjectSpace(if headBone then headBone.WorldCFrame else CFrame.new())
+		look.hingeInHead = headRest:PointToObjectSpace(mesh.hinge)
+		look.fangRootInHead = headRest:PointToObjectSpace(mesh.fangRoot)
+		look.acrossHead = headRest:VectorToObjectSpace(Vector3.new(1, 0, 0))
+		look.tongueRoot = headRest:ToObjectSpace(CFrame.new(mesh.mouthTip))
+		for name, info in mesh.rigid do
+			local partTemplate = (source :: Instance):FindFirstChild(name)
+			local boneTemplate = rootTemplate:FindFirstChild(info.bone, true) :: Bone?
+			if partTemplate and partTemplate:IsA("MeshPart") and boneTemplate then
+				local p = partTemplate:Clone()
+				dress(p, roleColor(kind, info.role))
+				p.Size = partTemplate.Size * s
+				if info.role == "eye" then
+					p.Material = Enum.Material.Neon
+				end
+				p.Parent = folder
+				local item: Rigid = {
+					part = p,
+					bone = info.bone,
+					offset = boneTemplate.WorldCFrame:ToObjectSpace(partTemplate.CFrame),
+					name = name,
+				}
+				if name == "Tongue" then
+					look.tongue = item
+					look.tongueSize = partTemplate.Size * s
+					p.Transparency = 1
+				else
+					table.insert(look.rigid, item)
+				end
+			end
+		end
+	end
 	layTrail(look)
 	folder.Parent = model
 	return look
@@ -249,7 +310,7 @@ local function wanted(look: Look, state: string, t: number): Want
 		if t < b.strike then
 			want.at, want.dir, want.jaw, want.rate = REAR.at, REAR.dir, 0.5, 12
 		elseif t < b.hit then
-			want.at, want.dir, want.jaw, want.rate, want.jawRate = STRIKE.at, STRIKE.dir, 1.05, 45, 30
+			want.at, want.dir, want.jaw, want.rate, want.jawRate = STRIKE.at, STRIKE.dir, 1.2, 45, 30
 		else
 			want.jaw, want.jawRate, want.rate = 0, 40, 6
 			if t < b.hit + 0.15 then
@@ -260,9 +321,9 @@ local function wanted(look: Look, state: string, t: number): Want
 		local l = kind.lunge
 		want.weave = false
 		if t < l.launch then
-			want.at, want.dir, want.jaw, want.rate, want.rattle = COIL.at, COIL.dir, 0.55, 8, 1
+			want.at, want.dir, want.jaw, want.rate, want.rattle = COIL.at, COIL.dir, 0.6, 8, 1
 		elseif t < l.land then
-			want.at, want.dir, want.jaw, want.rate, want.jawRate = THROWN.at, THROWN.dir, 1.1, 30, 30
+			want.at, want.dir, want.jaw, want.rate, want.jawRate = THROWN.at, THROWN.dir, 1.25, 30, 30
 		else
 			want.at, want.dir, want.jaw, want.rate, want.jawRate, want.rattle = SPENT.at, SPENT.dir, 0, 4, 40, 0
 		end
@@ -276,18 +337,21 @@ local function approach(c: number, w: number, r: number, dt: number): number
 	return c + (w - c) * (1 - math.exp(-r * dt))
 end
 
-local function between(a: Vector3, b: Vector3, up: Vector3): (CFrame, number)
-	local length = (b - a).Magnitude
-	local dir = if length > 1e-4 then (b - a) / length else Vector3.new(0, 0, -1)
-	if math.abs(dir:Dot(up)) > 0.98 then
-		up = Vector3.new(1, 0, 0)
-	end
-	return CFrame.lookAt((a + b) / 2, (a + b) / 2 + dir, up), length
-end
-
 local function bezier(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: number): Vector3
 	local u = 1 - t
 	return p0 * (u * u * u) + p1 * (3 * u * u * t) + p2 * (3 * u * t * t) + p3 * (t * t * t)
+end
+
+-- An orientation with +Y along `dir`, rolled so `hint` stays on its +Z side
+-- (`alt` when the two nearly line up).
+local function basis(dir: Vector3, hint: Vector3, alt: Vector3): CFrame
+	if math.abs(dir:Dot(hint)) > 0.97 then
+		hint = alt
+	end
+	local x = hint:Cross(dir)
+	x = if x.Magnitude > 1e-5 then x.Unit else Vector3.new(1, 0, 0)
+	local z = x:Cross(dir).Unit
+	return CFrame.fromMatrix(Vector3.zero, x, dir, z)
 end
 
 -- The warning on the ground while it winds up (a disc for a bite, a strip for a lunge).
@@ -367,8 +431,20 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		look.folder.Parent = model
 		layTrail(look)
 	end
+	if not look.meshes then
+		return
+	end
 
-	local base = Snake.base(look.root.CFrame, kind)
+	-- The heading eases toward the root's (a Humanoid snaps round).
+	local rootBase = Snake.base(look.root.CFrame, kind)
+	local facing = rootBase.LookVector
+	if Vector3.new(facing.X, 0, facing.Z).Magnitude > 1e-3 then
+		local target = math.atan2(-facing.X, -facing.Z)
+		local diff = (target - look.yaw + math.pi) % (2 * math.pi) - math.pi
+		local turn = TURN_RATE * dt
+		look.yaw += math.clamp(diff * (1 - math.exp(-12 * dt)), -turn, turn)
+	end
+	local base = CFrame.new(rootBase.Position) * CFrame.Angles(0, look.yaw, 0)
 	local here = base.Position
 	local ahead = flatUnit(base.LookVector, Vector3.new(0, 0, -1))
 	local last = look.lastRoot or here
@@ -419,10 +495,10 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 
 	-- The spine: joints 0 (the back of the head) to N (the tail tip).
 	local joints: { [number]: Vector3 } = {}
-	joints[NECK] = crumb + UP * (RADIUS[NECK + 1] * s)
+	local radius = look.radius
+	joints[NECK] = crumb + UP * (radius[NECK + 1] * BELLY * s)
 	for k = NECK + 1, N do
-		local radius = RADIUS[math.min(k, N)] * s
-		joints[k] = along(trail, (k - NECK) * CHORD * s) + UP * radius
+		joints[k] = along(trail, (k - NECK) * CHORD * s) + UP * (radius[math.min(k, N)] * BELLY * s)
 	end
 	-- Rattle up and shaking.
 	local raise = math.max(want.rattle, 0)
@@ -444,28 +520,62 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		joints[k] = bezier(p0, p1, p2, headBase, 1 - k / NECK)
 	end
 
-	local parts: { BasePart } = {}
-	local frames: { CFrame } = {}
-	for k = 1, N do
-		local segment = look.segments[k]
-		local mesh = MESH[segment.Name]
-		local cf, length = between(joints[k - 1], joints[k], UP)
-		local r = RADIUS[k] * s
-		local stretch = length / ((mesh.chord or 1) * s)
-		segment.Size = Vector3.new(mesh.size.X * r, mesh.size.Y * r, mesh.size.Z * s * stretch)
-		table.insert(parts, segment)
-		table.insert(frames, cf * CFrame.new(mesh.at.X * r, mesh.at.Y * r, mesh.at.Z * s * stretch))
+	-- Bones: the root follows the base frame; each bone spans its joints,
+	-- rolled so its back stays up.
+	local rootCF = CFrame.lookAt(here, here + ahead)
+	if look.rootPart then
+		look.rootPart.CFrame = rootCF
+	end
+	local rootRot = rootCF.Rotation
+	local boneWorld: { [string]: CFrame } = {}
+	for _, name in BONE_ORDER do
+		local bone = look.bones[name]
+		local rest = look.restRot[name]
+		if bone == nil or rest == nil then
+			continue
+		end
+		local a, b
+		if name == "Head" then
+			a, b = joints[0], joints[0] + headDir * (look.mesh.headLength * s)
+		else
+			local k = tonumber(name:sub(4)) :: number
+			a, b = joints[k - 1], joints[k]
+		end
+		local restWorld = rootRot * rest
+		local span = b - a
+		local turned = restWorld
+		if span.Magnitude > 1e-4 then
+			turned = basis(span.Unit, UP, ahead) * basis(restWorld.UpVector, UP, ahead):Inverse() * restWorld
+		end
+		local world = CFrame.new(a) * turned
+		local parentBone = bone.Parent
+		local parentCF = if parentBone and parentBone:IsA("Bone") then boneWorld[parentBone.Name] or rootCF else rootCF
+		bone.Transform = (parentCF * bone.CFrame):ToObjectSpace(world)
+		boneWorld[name] = world
 	end
 
-	local headCF = CFrame.lookAt(headBase, headBase + headDir, if math.abs(headDir.Y) > 0.98 then ahead else UP)
-	for _, item in look.head do
+	local parts: { BasePart } = {}
+	local frames: { CFrame } = {}
+	local open = math.clamp(look.jawOpen / 0.8, 0, 1)
+	for _, item in look.rigid do
+		local boneCF = boneWorld[item.bone]
+		if boneCF == nil then
+			continue
+		end
+		local offset = CFrame.new(item.offset.Position * s) * item.offset.Rotation
+		local cf
+		if HINGED[item.name] then
+			local hinge = look.hingeInHead * s
+			cf = boneCF * CFrame.new(hinge) * CFrame.fromAxisAngle(look.acrossHead, -look.jawOpen) * CFrame.new(-hinge) * offset
+		elseif item.name == "Fangs" then
+			-- folded back along the palate while shut, swung down as it opens
+			local pivot = look.fangRootInHead * s
+			cf = boneCF * CFrame.new(pivot) * CFrame.fromAxisAngle(look.acrossHead, -(1 - open) * 1.3) * CFrame.new(-pivot) * offset
+		else
+			cf = boneCF * offset
+		end
 		table.insert(parts, item.part)
-		table.insert(frames, headCF * CFrame.new(item.at))
-	end
-	local hinge = headCF * CFrame.new(0, -0.16 * s, 0) * CFrame.Angles(-look.jawOpen, 0, 0)
-	for _, item in look.jaw do
-		table.insert(parts, item.part)
-		table.insert(frames, hinge * CFrame.new(item.at))
+		table.insert(frames, cf)
 	end
 
 	-- The tongue: out and back now and then while it slithers about.
@@ -475,20 +585,19 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	end
 	local flick = math.clamp((now - look.tongueAt) / 0.4, 0, 1)
 	local out = if flick > 0 and flick < 1 then math.sin(flick * math.pi) else 0
-	if out > 0.05 and look.jawOpen < 0.3 then
-		local mesh = MESH.Tongue
-		look.tongue.Transparency = 0
-		look.tongue.Size = Vector3.new(mesh.size.X * s, mesh.size.Y * s, mesh.size.Z * s * out)
-		table.insert(parts, look.tongue)
-		table.insert(frames, headCF * CFrame.new(0, -0.13 * s, -(SnakeMesh.headLength - 0.25) * s) * CFrame.Angles(-0.12, 0, 0) * CFrame.new(mesh.at.X * s, mesh.at.Y * s, mesh.at.Z * s * out))
-	else
-		look.tongue.Transparency = 1
+	local tongue = look.tongue
+	if tongue and boneWorld.Head then
+		if out > 0.05 and look.jawOpen < 0.3 then
+			local at = look.mesh.rigid.Tongue.at
+			tongue.part.Transparency = 0
+			tongue.part.Size = Vector3.new(look.tongueSize.X, look.tongueSize.Y, look.tongueSize.Z * out)
+			local mouth = CFrame.new(look.tongueRoot.Position * s) * look.tongueRoot.Rotation
+			table.insert(parts, tongue.part)
+			table.insert(frames, boneWorld.Head * mouth * CFrame.Angles(-0.12, 0, 0) * CFrame.new(at.X * s, at.Y * s, at.Z * s * out))
+		else
+			tongue.part.Transparency = 1
+		end
 	end
-
-	local rattleDir = (joints[N] - joints[N - 1])
-	rattleDir = if rattleDir.Magnitude > 1e-4 then rattleDir.Unit else -ahead
-	table.insert(parts, look.rattle)
-	table.insert(frames, CFrame.lookAt(joints[N], joints[N] + rattleDir, if math.abs(rattleDir.Y) > 0.98 then ahead else UP) * CFrame.new(MESH.Rattle.at * s))
 
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 	warning(look, fx, state, t, base)
