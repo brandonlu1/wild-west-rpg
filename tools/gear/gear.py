@@ -131,9 +131,11 @@ scene.world = world
 
 
 def matte_material():
-    """Fully rough, never metal. The base colour is clear (alpha 0), so in
-    Roblox the SurfaceAppearance (AlphaMode Overlay) shows the part's own
-    Color: the game still colours every piece, now without any shine."""
+    """Fully rough, never metal. The base colour image is clear (alpha 0) but
+    the material's Alpha is NOT linked, so the glb stays OPAQUE: Roblox then
+    makes an Overlay SurfaceAppearance that shows the part's own Color under
+    the clear image (linking Alpha gives BLEND, which Roblox imports as
+    AlphaMode Transparency: the piece would vanish)."""
     mat = bpy.data.materials.new("Matte")
     mat.use_nodes = True
     nt = mat.node_tree
@@ -151,12 +153,9 @@ def matte_material():
     tr.image = rough
     split = nt.nodes.new("ShaderNodeSeparateColor")
     nt.links.new(tc.outputs["Color"], bsdf.inputs["Base Color"])
-    nt.links.new(tc.outputs["Alpha"], bsdf.inputs["Alpha"])
     nt.links.new(tr.outputs["Color"], split.inputs["Color"])
     nt.links.new(split.outputs["Green"], bsdf.inputs["Roughness"])
     nt.links.new(split.outputs["Blue"], bsdf.inputs["Metallic"])
-    if hasattr(mat, "surface_render_method"):
-        mat.surface_render_method = "BLENDED"
     return mat
 
 

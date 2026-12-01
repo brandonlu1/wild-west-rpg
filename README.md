@@ -610,21 +610,26 @@ Blox Fruits kind of RPG, not layered clothing.
   and band, the boots (vamp, sole and heel, shaft, trim with pull tabs,
   spur), the gun belt with cartridge loops and buckle, and the two thigh
   holsters. `export` writes `art/gear/Gear.glb` and the generated
-  `Shared/Tables/GearMesh.luau`. The glb is Model asset 88459146696601
-  (`Tables/GearArt`; v1 was 72903704277760), which ArtService loads into
-  `ReplicatedStorage.Art.gear`.
+  `Shared/Tables/GearMesh.luau`. The glb is Model asset 114392101257288
+  (`Tables/GearArt`; v1 72903704277760, v2 88459146696601), which
+  ArtService loads into `ReplicatedStorage.Art.gear`.
 - **Matte:** every piece is fully rough. The glb material has a clear base
-  colour (alpha 0) and a roughness 1 / metal 0 map, so Roblox gives each
-  MeshPart a SurfaceAppearance in Overlay mode and the part's own `Color`
-  still colours it (user, 2026-12-01: "make the boots, cowboy hat, and
-  holsters matte"). Dress keeps that SurfaceAppearance.
+  colour image (alpha 0) and a roughness 1 / metal 0 map, so Roblox gives
+  each MeshPart a SurfaceAppearance in Overlay mode and the part's own
+  `Color` still colours it (user, 2026-12-01: "make the boots, cowboy hat,
+  and holsters matte"). Dress keeps that SurfaceAppearance. The material's
+  Alpha must stay unlinked: a linked Alpha exports as BLEND, which Roblox
+  imports as AlphaMode Transparency, and every piece turns invisible (v2).
 - **Holsters (v2):** a slim flat sleeve on the front of each thigh near its
-  outer edge, welded to the UpperLeg so it hugs the leg, canted 22 degrees so
-  the revolver's grip rises out of the top, with a back panel folding over
-  the belt (user: "more subtle", "should HUG the body", from a photo of a
-  western holster). The draw and holster clips still reach for the old spot
-  at the waist, so the pistol jumps between holster and hand; the user said
-  that can be fixed later.
+  outer edge, welded to the UpperLeg so it hugs the leg, canted 22 degrees,
+  with a back panel folding over the belt (user: "more subtle", "should HUG
+  the body", from a photo of a western holster). Only the revolver's handle
+  stands out of the top (`GunProp.buildHandle`: grip, hammer, top of the
+  frame); there is no barrel inside to clip through (user's idea). When the
+  real pistol and revolver models are made, split each into barrel and
+  handle and use the handle piece there. The draw and holster clips still
+  reach for the old spot at the waist, so the pistol jumps between holster
+  and hand; the user said that can be fixed later.
 - **Fitting any avatar:** each piece is built on one body part of a
   standard R15 body. `Shared/Avatar/Dress` scales it to the avatar's own part:
   the hat by the head's width, boots to each foot and lower leg, the belt to

@@ -11,7 +11,7 @@
 ]]
 
 local GearArt = {
-	gear = 88459146696601, -- v2: matte, thigh holsters (v1 72903704277760)
+	gear = 114392101257288, -- v3: matte (Overlay), thigh holsters (v2 88459146696601 imported as AlphaMode Transparency: invisible; v1 72903704277760)
 }
 
 return GearArt

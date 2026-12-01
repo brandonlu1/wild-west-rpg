@@ -11,8 +11,9 @@
 
 	Holsters (v2, 2026-12-01): a slim leather sleeve (tools/gear/gear.py)
 	welded to each UpperLeg, flat on the front of the thigh near its outer
-	edge and canted, with the revolver in it barrel down and the grip rising
-	out of the top (Tables.GearMesh.holster). The user asked for holsters that
+	edge and canted, with only the revolver's handle (GunProp.buildHandle)
+	standing out of the top, so nothing is inside the leather to clip
+	through it (Tables.GearMesh.holster). The user asked for holsters that
 	hug the body and said the hand-to-gun match can wait: the draw and
 	holster clips still reach for the old spot at the waist
 	(Config.Equip.gripPose), so the pistol now jumps between holster and hand.
@@ -74,7 +75,9 @@ local function weld(part0: BasePart, part1: BasePart, offset: CFrame)
 	w.Parent = part1
 end
 
-function GunProp.build(): Model
+-- A Model whose PrimaryPart (an invisible "Handle") sits at the grip-space
+-- origin, with `pieces(model)` welded to it.
+local function assemble(pieces: (Model) -> { BasePart }): Model
 	local model = Instance.new("Model")
 	model.Name = "GunProp"
 
@@ -82,19 +85,49 @@ function GunProp.build(): Model
 	handle.Transparency = 1
 	model.PrimaryPart = handle
 
-	local pieces = {
-		block("Grip", Vector3.new(0.2, 0.62, 0.28), WOOD, CFrame.new(0, -0.14, 0.1) * CFrame.Angles(math.rad(-18), 0, 0), model),
-		block("Frame", Vector3.new(0.28, 0.34, 0.5), STEEL, CFrame.new(0, 0.26, -0.1), model),
-		block("Barrel", Vector3.new(0.14, 0.14, 0.95), STEEL, CFrame.new(0, 0.33, -0.8), model),
-		block("Hammer", Vector3.new(0.08, 0.16, 0.1), STEEL, CFrame.new(0, 0.48, 0.17), model),
-	}
-	for _, piece in pieces do
+	for _, piece in pieces(model) do
 		local w = Instance.new("WeldConstraint")
 		w.Part0 = handle
 		w.Part1 = piece
 		w.Parent = piece
 	end
 	return model
+end
+
+local function grip(model: Model): BasePart
+	return block("Grip", Vector3.new(0.2, 0.62, 0.28), WOOD, CFrame.new(0, -0.14, 0.1) * CFrame.Angles(math.rad(-18), 0, 0), model)
+end
+
+local function hammer(model: Model): BasePart
+	return block("Hammer", Vector3.new(0.08, 0.16, 0.1), STEEL, CFrame.new(0, 0.48, 0.17), model)
+end
+
+function GunProp.build(): Model
+	return assemble(function(model)
+		return {
+			grip(model),
+			block("Frame", Vector3.new(0.28, 0.34, 0.5), STEEL, CFrame.new(0, 0.26, -0.1), model),
+			block("Barrel", Vector3.new(0.14, 0.14, 0.95), STEEL, CFrame.new(0, 0.33, -0.8), model),
+			hammer(model),
+		}
+	end)
+end
+
+-- Only the part of the revolver that shows above a holster: the grip, the
+-- hammer and the top of the frame down to the holster's mouth (grip-space
+-- z -0.22; the thigh holster's mouth is at -0.2). Nothing sits inside the
+-- leather, so nothing can poke through it (user's idea, 2026-12-01). When
+-- the real gun models come, split each into barrel and handle and put the
+-- handle piece here.
+function GunProp.buildHandle(): Model
+	return assemble(function(model)
+		return {
+			grip(model),
+			block("Frame", Vector3.new(0.24, 0.34, 0.37), STEEL, CFrame.new(0, 0.26, -0.035), model),
+			hammer(model),
+		}
+	end)
+end
 end
 
 -- One prop per hand: the model's name in the character, the hand, its grip.
@@ -199,7 +232,9 @@ local function attachThighHolster(character: Model, side: string, model: Model):
 			Vector3.new(0, 0, -sign),
 			Vector3.yAxis
 		)
-	local gun = GunProp.build()
+	-- Only the handle hangs out of the holster; the barrel isn't there to
+	-- poke through the leather.
+	local gun = GunProp.buildHandle()
 	gun.Name = "Gun"
 	gun:PivotTo(leg.CFrame * gunAt)
 	weld(leg, gun.PrimaryPart :: BasePart, gunAt)
