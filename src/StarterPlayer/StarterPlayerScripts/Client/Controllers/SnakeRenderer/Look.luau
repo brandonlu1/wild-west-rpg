@@ -18,6 +18,10 @@
 	  Head     the jaw gapes and snaps shut on the bite; the fangs fold flat
 	           while the mouth is shut and swing down as it opens; the tongue
 	           flicks out now and then
+	  Coil     alert and still, the body winds into a flat spiral round the
+	           neck with the head reared up from the middle (a rattlesnake's
+	           defensive coil); it bites from the coil and uncoils to move or
+	           lunge. The spiral keeps the facing it had when it formed
 	  Rattle   the tail tip lifts and shakes while it is alert or winding up
 	  Warning  a red disc where a bite will land, a red strip where a lunge
 	           will go, while it winds up; both snap off when it strikes
@@ -61,6 +65,34 @@ local COIL = { at = Vector3.new(0, 2.0, -0.2), dir = Vector3.new(0, -0.08, -1) }
 local THROWN = { at = Vector3.new(0, 1.2, -3.0), dir = Vector3.new(0, -0.15, -1) }
 local SPENT = { at = Vector3.new(0, 0.85, -2.6), dir = Vector3.new(0, -0.15, -1) }
 local LIMP = { at = Vector3.new(0, 0.55, -2.6), dir = Vector3.new(0, -0.25, -1) }
+local COIL_R0 = 1.3 -- studs (scale 1): the spiral's first loop round the neck
+local COIL_SPEED = 1.5 -- studs/s (scale 1): slower than this, an alert snake coils
+
+-- The defensive coil: `count` points (base frame, scale 1, ground level) along
+-- a flat spiral round the neck's base, CHORD apart along the curve; loops sit
+-- further apart than the body is wide, so they never touch. Same numbers as
+-- tools/monsters/snake.py coil_path (its preview renders this coil).
+local function coilPoints(radius: { number }, count: number): { Vector3 }
+	local widest = 0
+	for _, r in radius do
+		widest = math.max(widest, r)
+	end
+	local pitch = 2.6 * widest + 0.12
+	local points = {}
+	local theta, walked, target = 0, 0, CHORD
+	while #points < count do
+		local r = COIL_R0 + pitch * theta / (2 * math.pi)
+		local dtheta = 0.02
+		walked += math.sqrt(r * r + (pitch / (2 * math.pi)) ^ 2) * dtheta
+		theta += dtheta
+		if walked >= target then
+			r = COIL_R0 + pitch * theta / (2 * math.pi)
+			table.insert(points, Vector3.new(r * math.sin(theta), 0, r * math.cos(theta)))
+			target += CHORD
+		end
+	end
+	return points
+end
 
 type Rigid = { part: BasePart, bone: string, offset: CFrame, name: string }
 
@@ -93,6 +125,9 @@ export type Look = {
 	headDir: Vector3,
 	jawOpen: number,
 	alert: number,
+	coil: number, -- 0 slithering .. 1 coiled
+	coilYaw: number, -- the coil's facing, kept from when it formed
+	coilPoints: { Vector3 }, -- joints NECK+1..N when coiled (base frame, scale 1)
 	tongueAt: number,
 	tongueNext: number,
 	warn: BasePart?,
@@ -189,6 +224,9 @@ function Look.new(model: Model, root: BasePart): Look
 		headDir = CALM.dir.Unit,
 		jawOpen = 0,
 		alert = 0,
+		coil = 0,
+		coilYaw = 0,
+		coilPoints = coilPoints(mesh.radius, N - NECK),
 		tongueAt = -10,
 		tongueNext = 0,
 		warn = nil,
@@ -500,6 +538,26 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	for k = NECK + 1, N do
 		joints[k] = along(trail, (k - NECK) * CHORD * s) + UP * (radius[math.min(k, N)] * BELLY * s)
 	end
+	-- The coil: alert and still, the body winds round the neck; it bites from
+	-- the coil and uncoils to move or lunge.
+	local coilWant = 0
+	if state == "roam" and look.alert > 0.5 and look.speed < COIL_SPEED * s then
+		coilWant = 1
+	elseif state == "bite" and look.coil > 0.5 then
+		coilWant = 1
+	end
+	if coilWant > 0 and look.coil < 0.02 then
+		look.coilYaw = look.yaw
+	end
+	look.coil = approach(look.coil, coilWant, 2.5, dt)
+	if look.coil > 0.001 then
+		local frame = CFrame.new(here) * CFrame.Angles(0, look.coilYaw, 0)
+		for k = NECK + 1, N do
+			local p = frame:PointToWorldSpace(look.coilPoints[k - NECK] * s) + UP * (radius[math.min(k, N)] * BELLY * s)
+			joints[k] = joints[k]:Lerp(p, look.coil)
+		end
+	end
+
 	-- Rattle up and shaking.
 	local raise = math.max(want.rattle, 0)
 	local shake = if raise > 0.05 then math.sin(now * 55) * 0.09 * s * raise else 0

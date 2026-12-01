@@ -55,14 +55,19 @@ os.makedirs(OUT, exist_ok=True)
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TABLE = os.path.join(REPO, "src", "ReplicatedStorage", "Shared", "Tables", "SnakeMesh.luau")
 
-N = 16  # body segments (Shared.Monsters.Snake.SEGMENTS)
+N = 28  # body segments (must equal Shared.Monsters.Snake.SEGMENTS)
+TAIL_END = N + 0.45  # where the body tube ends, inside the rattle
 Y = 1.0  # the spine's height in the rest pose
 
 SNAKE = {
     "file": "Snake.glb",
-    "radius": [0.42, 0.56, 0.72, 0.84, 0.92, 0.96, 0.96, 0.93, 0.87, 0.79, 0.69, 0.58, 0.47, 0.37, 0.29, 0.22],
-    "head": 1.35,        # head size factor (about the spine at the back of the head): an oversized weapon
-    "rattle": 1.3,
+    # Long and slim (user: "make the rattle snake longer, and less chode-like. it
+    # should feel long and slither and be able to coil up"): thin neck, thickest
+    # about a third of the way down, then a long taper to the rattle.
+    "radius": None,  # filled by profile() below
+    "neck": 0.3, "peak": 0.62, "tip": 0.15,
+    "head": 1.1,         # head size factor (about the spine at the back of the head)
+    "rattle": 1.0,
     "giant": False,
     "preview": {"body": (156, 122, 78), "armour": (88, 62, 44), "rim": (226, 208, 166), "jaw": (210, 190, 148),
                 "mouth": (176, 70, 84), "fang": (240, 236, 224), "tongue": (50, 22, 28), "rattle": (190, 168, 124),
@@ -70,15 +75,35 @@ SNAKE = {
 }
 GIANT = {
     "file": "GiantSnake.glb",
-    "radius": [0.5, 0.66, 0.84, 0.98, 1.06, 1.1, 1.1, 1.06, 1.0, 0.92, 0.82, 0.7, 0.58, 0.47, 0.37, 0.29],
-    "head": 1.6,
-    "rattle": 1.6,
+    "radius": None,
+    "neck": 0.36, "peak": 0.74, "tip": 0.18,
+    "head": 1.3,
+    "rattle": 1.25,
     "giant": True,
     "preview": {"body": (128, 74, 44), "armour": (52, 40, 34), "rim": (190, 142, 98), "jaw": (156, 124, 98),
                 "mouth": (150, 40, 48), "fang": (240, 236, 224), "tongue": (40, 16, 20), "rattle": (150, 130, 100),
                 "horn": (214, 200, 172), "eye": (255, 40, 24)},
 }
 BODIES = {"snake": SNAKE, "giant": GIANT}
+
+
+def profile(spec):
+    """Each segment's radius: neck -> peak at 35% of the length -> long taper."""
+    out = []
+    for k in range(1, N + 1):
+        u = (k - 0.5) / N
+        if u < 0.35:
+            w = math.sin(u / 0.35 * math.pi / 2) ** 1.4
+            r = spec["neck"] + (spec["peak"] - spec["neck"]) * w
+        else:
+            w = (u - 0.35) / 0.65
+            r = spec["peak"] + (spec["tip"] - spec["peak"]) * (w ** 1.6)
+        out.append(round(r, 3))
+    return out
+
+
+for _spec in BODIES.values():
+    _spec["radius"] = profile(_spec)
 
 HEAD_LEN = 2.6     # at head factor 1
 HINGE = (0, 0.72, 0.25)
@@ -96,7 +121,7 @@ def radius_at(spec, z):
     r = spec["radius"]
     keys = [{"t": -0.4, "r": r[0] * 0.92}, {"t": 0.5, "r": r[0]}]
     keys += [{"t": k - 0.5, "r": r[k - 1]} for k in range(2, N + 1)]
-    keys += [{"t": 16.45, "r": r[-1] * 0.6}]
+    keys += [{"t": TAIL_END, "r": r[-1] * 0.6}]
     return lk.catmull(keys, z, "r")
 
 
@@ -128,8 +153,8 @@ def body_normal(spec, z, th):
 
 def build_body(spec):
     bm = bmesh.new()
-    z0, z1, n = -0.4, 16.45, 30
-    steps = int((z1 - z0) * 12)
+    z0, z1, n = -0.4, TAIL_END, 26
+    steps = int((z1 - z0) * 8)  # 8 rings a stud keeps the long body under 20k triangles
     rings = []
     for s in range(steps + 1):
         z = z0 + (z1 - z0) * s / steps
@@ -344,7 +369,7 @@ def tongue(bm):
 
 
 def rattle(bm, size):
-    z = 15.95
+    z = N - 0.05
     for i in range(7):
         s = size * (1 - 0.06 * i)
         L = 0.3 * s
@@ -405,22 +430,22 @@ def build(which):
         ("Palate", "Head", "mouth", scaled(palate, g)),
         ("Fangs", "Head", "fang", scaled(fangs, g)),
         ("Tongue", "Head", "tongue", scaled(tongue, g, pivot=(0, 0, 0))),  # contract: built at the origin
-        ("Rattle", "Seg16", "rattle", lambda bm: rattle(bm, spec["rattle"])),
+        ("Rattle", f"Seg{N}", "rattle", lambda bm: rattle(bm, spec["rattle"])),
     ]
-    for k in range(2, 14):
+    for k in range(2, N - 2):
         r = spec["radius"][k - 1]
         zc = k - 0.5
         pieces.append((f"Rim{k}", f"Seg{k}", "rim",
                        lambda bm, zc=zc: plate(bm, spec, zc - 0.5, zc + 0.5, lambda t: diamond(t, 0.92), 0.035)))
         pieces.append((f"Diamond{k}", f"Seg{k}", "armour",
                        lambda bm, zc=zc: plate(bm, spec, zc - 0.4, zc + 0.4, lambda t: diamond(t, 0.7), 0.075)))
-        if giant and 3 <= k <= 12:
+        if giant and 3 <= k <= N - 5 and k % 2 == 1:  # every other diamond
             def spike(bm, zc=zc, r=r):
                 p = body_point(spec, zc, math.pi / 2)
                 lk.horn(bm, p + Vector((0, 0.04, 0)), (0, 1, 0.55), 0.55 * r + 0.15, 0.13 * r + 0.04,
                         bend=(0, -0.05, 0.18), samples=7, n=8)
             pieces.append((f"Spike{k}", f"Seg{k}", "horn", spike))
-    for k, role in ((14, "armour"), (15, "rim"), (16, "armour")):
+    for k, role in ((N - 2, "armour"), (N - 1, "rim"), (N, "armour")):
         pieces.append((f"Band{k}", f"Seg{k}", role, lambda bm, k=k: band(bm, spec, k - 0.92, k - 0.08)))
 
     rigid = []
@@ -461,6 +486,45 @@ def build(which):
     return text, bones
 
 
+BELLY = 0.8  # Client SnakeRenderer: the spine sits this many radii above the ground
+NECK = 3     # Shared.Monsters.Snake.NECK
+
+
+def coil_path(radius, count, chord=1.0):
+    """The defensive coil: `count` joint positions (Roblox axes, base frame,
+    ground level) along a flat spiral round the neck's base, each `chord`
+    apart along the curve. Mirrors Client SnakeRenderer coilPoints (same
+    numbers), so the preview is the game's coil."""
+    pitch = 2.6 * max(radius) + 0.12  # loops never touch: wider than the body
+    r0 = 1.3
+    pts, theta, walked, target = [], 0.0, 0.0, chord
+    while len(pts) < count:
+        r = r0 + pitch * theta / (2 * math.pi)
+        dtheta = 0.02
+        walked += math.sqrt(r * r + (pitch / (2 * math.pi)) ** 2) * dtheta
+        theta += dtheta
+        if walked >= target:
+            r = r0 + pitch * theta / (2 * math.pi)
+            pts.append((r * math.sin(theta), 0.0, r * math.cos(theta)))
+            target += chord
+    return pts
+
+
+def hinge_world(rig, hinge_rest):
+    """Where the jaw hinge is now (Blender), following the posed Head bone."""
+    head = rig.pose.bones["Head"]
+    rest = rig.data.bones["Head"].matrix_local
+    return (rig.matrix_world @ head.matrix @ rest.inverted()) @ hinge_rest
+
+
+def head_axis(rig):
+    """The Head bone's current across-the-head axis (Blender) to open the jaw about."""
+    head = rig.pose.bones["Head"]
+    rest = rig.data.bones["Head"].matrix_local
+    m = (head.matrix @ rest.inverted()).to_3x3()
+    return (m @ Vector((-1, 0, 0))).normalized() * -1
+
+
 # ---------------------------------------------------------------- renders
 def render(which, spec, body, rig, rigid, g):
     """Previews: the rest pose from the side, the snake coiled into an S with
@@ -482,38 +546,91 @@ def render(which, spec, body, rig, rigid, g):
     lk.ground((222, 190, 140), size=80)
     s = 1.0 if which == "snake" else 1.25
     for vname, loc, look, lens in (
-        ("rest_side", (26, 3.5, 7.2), (0, 1.0, 7.2), 35),
-        ("rest_top34", (14, 12, -6), (0, 1.0, 6.5), 35),
+        ("rest_side", (40, 4, 12.5), (0, 1.0, 12.5), 35),
+        ("rest_top34", (22, 18, -8), (0, 1.0, 11), 35),
     ):
         scene.camera = lk.camera(f"Cam_{vname}", loc, look, lens)
         scene.render.filepath = os.path.join(OUT, f"{which}_{vname}.png")
         bpy.ops.render.render(write_still=True)
 
-    # S-curve, head raised and the jaw open.
-    pb = rig.pose.bones
-    for k in range(2, N + 1):
-        b = pb[f"Seg{k}"]
-        b.rotation_mode = "XYZ"
-        b.rotation_euler = (0, 0, math.radians(26 * math.sin(k * 0.75)))
-    hinge = lk.to_blender(head_pt(HINGE, g))
-    for name, bone, role, obj in rigid:
-        if name in ("Jaw", "Mouth"):
-            obj.matrix_world = (Matrix.Translation(hinge) @ Matrix.Rotation(math.radians(30), 4, "X")  # Blender x = -Roblox x: front drops
-                                @ Matrix.Translation(-hinge)) @ obj.matrix_world
-    head = pb["Head"]
-    head.rotation_mode = "XYZ"
-    head.rotation_euler = (math.radians(-14), 0, 0)
-    bpy.context.view_layer.update()
-    span = 14 * s
-    for vname, loc, look, lens in (
-        ("coil34", (span * 0.75, span * 0.6, -span * 0.75), (0, 0.8, 6 * s), 35),
-        ("head34", (3.4 * g, 2.4 * g + 1.5, -4.8 * g), (0, 2.3, -1.3 * g), 40),
-        ("headside", (5.5 * g, 2.6, -1.4 * g), (0, 2.2, -1.4 * g), 40),
-    ):
-        if vname == "head34":  # lift it so the open jaw clears the ground (the game rears the head to bite)
-            pb["Seg1"].location = (0, 0, 1.5)
+    # Poses laid the way Client SnakeRenderer lays them: joints 0..N, the body
+    # along a path, the neck a curve up to the head.
+    radius = spec["radius"]
+    CALM = ((0, 1.0, -2.7), (0, -0.12, -1))
+    ALERT = ((0, 3.4, -1.2), (0, -0.35, -1))
+
+    def lift(p, k):
+        return Vector(p) + Vector((0, radius[min(max(k, 1), N) - 1] * BELLY, 0))
+
+    def neck(joints, head):
+        at, d = Vector(head[0]), Vector(head[1]).normalized()
+        p0 = joints[NECK]
+        rise = min(max(at.y * 0.7, 0.2), 2.6)
+        p1 = p0 + Vector((0, rise, 0)) + Vector((0, 0, -0.2))
+        p2 = at - d * 1.0 - Vector((0, 0.2, 0))
+        for k in range(NECK):
+            t = 1 - k / NECK
+            u = 1 - t
+            joints[k] = p0 * u ** 3 + p1 * 3 * u * u * t + p2 * 3 * u * t * t + at * t ** 3
+        return d
+
+    def slither():
+        joints = {}
+        for k in range(NECK, N + 1):
+            z = (k - NECK) * 1.0
+            joints[k] = lift((0.9 * math.sin(z / 4.5 * 2 * math.pi), 0, z), k)
+        return joints, neck(joints, CALM)
+
+    def coiled():
+        joints = {NECK: lift((0, 0, 0), NECK)}
+        for k, p in enumerate(coil_path(radius, N - NECK), start=NECK + 1):
+            joints[k] = lift(p, k)
+        return joints, neck(joints, ALERT)
+
+    def pose(joints, head_dir):
+        pb = rig.pose.bones
+        up = Vector((0, 0, 1))
+        order = ["Seg1", "Head"] + [f"Seg{k}" for k in range(2, N + 1)]
+        for name in order:
+            if name == "Head":
+                a, d = joints[0], head_dir
+            else:
+                k = int(name[3:])
+                a, d = joints[k - 1], (joints[k] - joints[k - 1])
+            y_axis = lk.to_blender(d).normalized()
+            x_axis = y_axis.cross(up)
+            x_axis = x_axis.normalized() if x_axis.length > 1e-6 else Vector((1, 0, 0))
+            z_axis = x_axis.cross(y_axis)
+            m = Matrix((x_axis, y_axis, z_axis)).transposed().to_4x4()
+            m.translation = lk.to_blender(a)
+            pb[name].matrix = m
             bpy.context.view_layer.update()
+
+    hinge = lk.to_blender(head_pt(HINGE, g))
+    span = 22 * s
+    pose(*slither())
+    for vname, loc, look, lens in (("slither34", (span * 0.75, span * 0.55, -span * 0.45), (0, 0.8, 11), 35),):
         scene.camera = lk.camera(f"Cam_{vname}", loc, look, lens)
+        scene.render.filepath = os.path.join(OUT, f"{which}_{vname}.png")
+        bpy.ops.render.render(write_still=True)
+    pose(*coiled())
+    for vname, loc, look, lens in (
+        ("coil34", (11 * s, 9 * s, -11 * s), (0, 1.6, 0), 35),
+        ("coiltop", (0.01, 22 * s, 0), (0, 0, 0), 35),
+    ):
+        scene.camera = lk.camera(f"Cam_{vname}", loc, look, lens)
+        scene.render.filepath = os.path.join(OUT, f"{which}_{vname}.png")
+        bpy.ops.render.render(write_still=True)
+    for name, bone, role, obj in rigid:  # open the jaw for the close-ups
+        if name in ("Jaw", "Mouth"):
+            obj.matrix_world = (Matrix.Translation(obj.matrix_world.to_translation() * 0 + hinge_world(rig, hinge))
+                                @ Matrix.Rotation(math.radians(30), 4, head_axis(rig))
+                                @ Matrix.Translation(-hinge_world(rig, hinge))) @ obj.matrix_world
+    bpy.context.view_layer.update()
+    head_at = Vector(ALERT[0])
+    for vname, off, lens in (("head34", (3.6, 1.6, -4.6), 40), ("headside", (5.6, 0.3, -1.0), 40)):
+        loc = head_at + Vector(off) * g
+        scene.camera = lk.camera(f"Cam_{vname}", tuple(loc), tuple(head_at + Vector((0, -0.4, -1.4 * g))), lens)
         scene.render.filepath = os.path.join(OUT, f"{which}_{vname}.png")
         bpy.ops.render.render(write_still=True)
     print(f"rendered {which}")

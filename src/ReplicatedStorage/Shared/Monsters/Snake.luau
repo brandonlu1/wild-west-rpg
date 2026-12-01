@@ -35,13 +35,14 @@ Snake.TAG = "Snake"
 
 Snake.HULL = Vector3.new(2.8, 1.8, 4.4)
 Snake.HIP_HEIGHT = 0.1
-Snake.SEGMENTS = 16 -- body segments, neck to tail (SnakeMesh.radius gives each one's thickness)
+Snake.SEGMENTS = 28 -- body segments, neck to tail (SnakeMesh.radius gives each one's thickness); long and slim so it can coil (user, 2026-12-01)
 Snake.NECK = 3 -- of them in front of the root: the raised neck
 Snake.CHORD = 1.0 -- studs between spine joints
-Snake.HITBOXES = { -- root space
-	{ name = "Body", size = Vector3.new(3.4, 2.8, 5.0), offset = CFrame.new(0, 0.6, 1.2) },
+Snake.HITBOXES = { -- root space; the first box covers the coil round the neck (about 5 studs each way at scale 1)
+	{ name = "Body", size = Vector3.new(9.0, 2.8, 9.0), offset = CFrame.new(0, 0.6, 1.0) },
 	{ name = "Head", size = Vector3.new(2.4, 1.8, 2.8), offset = CFrame.new(0, 2.0, -2.8) },
-	{ name = "Body", size = Vector3.new(4.0, 1.9, 7.0), offset = CFrame.new(0, 0, 6.8) },
+	{ name = "Body", size = Vector3.new(3.0, 1.6, 10.0), offset = CFrame.new(0, 0, 10.5) },
+	{ name = "Body", size = Vector3.new(2.6, 1.4, 10.0), offset = CFrame.new(0, 0, 20.0) },
 }
 Snake.BAR_HEIGHT = 4.6
 
