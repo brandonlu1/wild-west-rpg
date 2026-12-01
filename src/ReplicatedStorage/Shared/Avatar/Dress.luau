@@ -76,8 +76,10 @@ function Dress.piece(name: string): MeshPart?
 		return nil
 	end
 	local part = source:Clone()
+	-- The glb's material became a SurfaceAppearance: fully rough (matte) with
+	-- a clear colour map in Overlay mode, so the part's own Color shows. Kept.
 	for _, d in part:GetDescendants() do
-		if d:IsA("SurfaceAppearance") or d:IsA("JointInstance") then
+		if d:IsA("JointInstance") then
 			d:Destroy()
 		end
 	end

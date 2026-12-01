@@ -6,7 +6,8 @@ for: cowboy hat, cowboy boots, gun holster).
 Blueprint
   Style       chunky low-poly, flat colour zones (the game sets each piece's
               colour, so one mesh serves several items), clean smooth facets,
-              no textures.
+              no textures, matte (user, 2026-12-01: "make the boots, cowboy
+              hat, and holsters matte").
   Hat         cattleman cowboy hat: oval crown with a centre crease and a
               front pinch, wide brim curled up at the sides and dipping a
               little at the front, a separate hat band.
@@ -16,8 +17,11 @@ Blueprint
               band and side pull tabs, and a spur (strap, shank, star rowel).
   Gun belt    a leather band round the hips with a row of brass cartridges in
               loops across the back, and a square buckle.
-  Holster     a leather pocket round the end of the barrel and a back plate
-              against the hip, in the revolver's grip space (GunProp).
+  Holster     (v2, user 2026-12-01: "more subtle", "should HUG the body",
+              after a photo of a western holster on a belt loop) a slim flat
+              leather sleeve on the front of the thigh near its outer edge,
+              canted so the grip rises out of the top and the barrel tip
+              shows below, with a back panel folding over the belt.
   Hero list   hat crease + curled brim, scalloped boot tops, spur rowel,
               cartridge row, buckle.
 
@@ -30,8 +34,8 @@ standard R15 body (the default HumanoidDescription, measured in Studio
   lowerLeg  LeftLowerLeg / RightLowerLeg, origin at the bottom of its box;
             scaled on every axis
   waist     LowerTorso, origin at its centre; x and z follow it, y their mean
-  grip      a holstered revolver's grip space (GunProp): -z along the barrel,
-            +y toward the sights; never scaled (the pistol isn't)
+  hip       the thigh holsters (GunProp), on the UpperLeg's top front-outer
+            edge; never scaled (the pistol isn't). See HOLSTER_GUN below.
 
 Roblox axes throughout: x right, y up, -z ahead.
 
@@ -83,11 +87,21 @@ ANCHOR = {
 PART = {"head": "Head", "foot": "Foot", "lowerLeg": "LowerLeg", "waist": "LowerTorso"}
 FIT = {"head": "even", "foot": "footprint", "lowerLeg": "box", "waist": "footprint"}
 
-# Grip space numbers shared with GunProp (keep in step).
+# The holster rides the front of the thigh, near its outer edge, like a
+# western holster over the front pocket (user's reference photo 2026-12-01),
+# so it hugs the leg and sits clear of the arm hanging at the side.
+# "hip" frame: origin on the UpperLeg's top front-outer edge; x out from the
+# front of the leg (ahead), y up, z along the leg's front toward its outer
+# side for the right holster. HolsterLeft is HolsterRight mirrored in z (its
+# frame keeps +z toward the body's right). The holstered revolver
+# (GunProp.build, grip space) hangs barrel down, grip pointing out to the
+# side, its grip's origin at HOLSTER_GUN.
+HOLSTER_GUN = (0.15, 0.05, 0.0)
+# The holster leans: its bottom swings out toward the leg's outer side by
+# this much (about the hip frame's x axis), so the grip rises instead of
+# sticking straight out sideways (the cant of a real western holster).
+HOLSTER_CANT = 22
 BARREL_TIP = 1.275
-POUCH_CLEAR = 0.38
-POUCH_BOTTOM = 1.37
-BARREL_Y = 0.33
 
 # Preview colours only; the game colours each piece from Tables.Looks.
 FELT = (176, 138, 92)
@@ -114,7 +128,39 @@ sh.cavity_type = "BOTH"
 world = bpy.data.worlds.new("Sky")
 world.color = (0.30, 0.31, 0.33)
 scene.world = world
-PLAIN = bpy.data.materials.new("Plain")
+
+
+def matte_material():
+    """Fully rough, never metal. The base colour is clear (alpha 0), so in
+    Roblox the SurfaceAppearance (AlphaMode Overlay) shows the part's own
+    Color: the game still colours every piece, now without any shine."""
+    mat = bpy.data.materials.new("Matte")
+    mat.use_nodes = True
+    nt = mat.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    clear = bpy.data.images.new("Clear", 4, 4, alpha=True)
+    clear.pixels = [1.0, 1.0, 1.0, 0.0] * 16
+    rough = bpy.data.images.new("Rough", 4, 4, alpha=False)
+    rough.colorspace_settings.name = "Non-Color"
+    rough.pixels = [1.0, 1.0, 0.0, 1.0] * 16  # G = roughness 1, B = metallic 0
+    for img in (clear, rough):
+        img.pack()
+    tc = nt.nodes.new("ShaderNodeTexImage")
+    tc.image = clear
+    tr = nt.nodes.new("ShaderNodeTexImage")
+    tr.image = rough
+    split = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(tc.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tc.outputs["Alpha"], bsdf.inputs["Alpha"])
+    nt.links.new(tr.outputs["Color"], split.inputs["Color"])
+    nt.links.new(split.outputs["Green"], bsdf.inputs["Roughness"])
+    nt.links.new(split.outputs["Blue"], bsdf.inputs["Metallic"])
+    if hasattr(mat, "surface_render_method"):
+        mat.surface_render_method = "BLENDED"
+    return mat
+
+
+PLAIN = matte_material()
 
 PIECES = {}  # name -> {obj, frame, smooth}
 
@@ -124,6 +170,10 @@ def piece(name, frame, rgb, build, smooth=True):
     build(bm)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    uv = bm.loops.layers.uv.new("UV")  # the textures are flat, any UV will do
+    for f in bm.faces:
+        for loop in f.loops:
+            loop[uv].uv = (0.5, 0.5)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -456,36 +506,59 @@ def buckle(bm):
     rod(bm, (0, yc - ih, z - 0.02), (0, yc + ih, z - 0.02), 0.022, 6)  # the tongue
 
 
-# ---------------------------------------------------------------- holster (grip space)
-MOUTH = BARREL_TIP - POUCH_CLEAR
+# ---------------------------------------------------------------- holster (hip frame)
+# A slim leather sleeve flat against the side of the thigh, like a western
+# holster on a belt loop: the cylinder and barrel go in, the grip stands out
+# of the top pointing back, the barrel tip shows at the bottom. A back panel
+# rises behind the grip and folds over the belt.
+def gun_to_hip(p, sign=1):
+    """A point in the revolver's grip space -> the holster's hip frame."""
+    gx, gy, gz = HOLSTER_GUN
+    return Vector((gx + sign * p[0], gy + p[2], -sign * p[1]))
 
 
-def pouch(bm):
-    n = 24
-    angles = [2 * math.pi * k / n for k in range(n)]
-    yc = BARREL_Y - 0.02
+def holster(sign):
+    def build(bm):
+        top = HOLSTER_GUN[1] - 0.2          # just under the hammer
+        bottom = HOLSTER_GUN[1] - BARREL_TIP + 0.12  # the tip shows below
+        n = 28
 
-    def ring(z, hx, hy):
-        return [V(*(lambda p: (p[0], yc + p[1], z))(superellipse(hx, hy, a, 3.2))) for a in angles]
+        def section(t, shrink=1.0, inset=0.0):
+            y = top + (bottom - top) * t
+            z_front = -0.46 + 0.05 * t
+            z_back = -0.02 - 0.18 * t ** 0.8
+            zc, hz = (z_front + z_back) / 2, (z_back - z_front) / 2 * shrink - inset
+            x_out = (0.25 - 0.05 * t) * shrink - inset
+            xc, hx = x_out * 0.35, x_out * 0.65
+            ring = []
+            for k in range(n):
+                a = 2 * math.pi * k / n
+                x, z = superellipse(hx, hz, a, 3.0)
+                ring.append(V(max(xc + x, 0.012), y, sign * (zc + z)))
+            return ring
 
-    rings = [ring(-MOUTH, 0.15, 0.19), ring(-MOUTH, 0.2, 0.25)]  # the lip: inside, then out
-    for z, s in ((-MOUTH - 0.12, 0.97), (-1.2, 0.9), (-1.32, 0.82), (-1.39, 0.66), (-POUCH_BOTTOM - 0.05, 0.36)):
-        rings.append(ring(z, 0.2 * s, 0.25 * s))
-    loft(bm, rings, cap_start=True, cap_end=True)
+        mouth_in = [p + Vector((0, -0.09, 0)) for p in section(0, inset=0.025)]
+        rings = [mouth_in, section(0, inset=0.025), section(0)]
+        for t in (0.12, 0.3, 0.5, 0.7, 0.86, 0.96):
+            rings.append(section(t))
+        rings.append(section(1.0, shrink=0.75))
+        loft(bm, rings, cap_start=True, cap_end=True)
 
+        # The back panel and the loop over the belt (flat against the body).
+        def x(v):
+            return v
 
-def plate(bm):
-    # The back plate against the hip, in its own x (the game sets it out to the
-    # body side of the pistol). Outline in (z, y): a rounded top behind the
-    # hammer, narrowing down the barrel.
-    top_z, bottom_z, yc = 0.2, -POUCH_BOTTOM, 0.3
-    outline = []
-    for k in range(9):
-        a = math.pi * k / 8
-        outline.append((top_z - 0.3 + 0.3 * math.sin(a), yc + 0.3 * math.cos(a)))
-    outline += [(-0.6, yc - 0.28), (bottom_z + 0.06, yc - 0.21), (bottom_z, yc - 0.12),
-                (bottom_z, yc + 0.12), (bottom_z + 0.06, yc + 0.21), (-0.6, yc + 0.28)]
-    slab(bm, outline, -0.04, 0.04)
+        def mirror(outline):
+            return [(sign * z, y) for z, y in outline]
+
+        panel = [(-0.1, top - 0.15), (0.16, top - 0.15), (0.2, top), (0.2, 0.22), (-0.1, 0.22)]
+        slab(bm, mirror(panel), x(0.0), x(0.035))
+        flap = [(-0.1, -0.15), (0.2, -0.15), (0.2, 0.22), (-0.1, 0.22)]
+        slab(bm, mirror(flap), x(0.05), x(0.085))
+        bridge = [(-0.1, 0.19), (0.2, 0.19), (0.2, 0.235), (-0.1, 0.235)]
+        slab(bm, mirror(bridge), x(0.0), x(0.085))
+
+    return build
 
 
 # ---------------------------------------------------------------- build
@@ -499,8 +572,8 @@ piece("BootTrim", "lowerLeg", BAND, trim)
 piece("GunBelt", "waist", BELT, belt, smooth=False)
 piece("Cartridges", "waist", BRASS, cartridges)
 piece("Buckle", "waist", BRASS, buckle, smooth=False)
-piece("HolsterPouch", "grip", BELT, pouch)
-piece("HolsterPlate", "grip", BELT, plate, smooth=False)
+piece("HolsterRight", "hip", BELT, holster(1))
+piece("HolsterLeft", "hip", BELT, holster(-1))
 
 
 # ---------------------------------------------------------------- preview on a standard body (renders only)
@@ -582,12 +655,46 @@ if DO_RENDER:
         copy_at(PIECES[name]["obj"], frame_origin("lowerLeg", "LeftLowerLeg"))
     for name in ("GunBelt", "Cartridges", "Buckle"):
         place(PIECES[name]["obj"], frame_origin("waist", "LowerTorso"))
-    # Holster beside the body for the render (grip space at the right hip, rough).
-    hip = Vector((1.3, -0.75, 0.0))
-    turn = Matrix.Rotation(math.radians(90), 4, "X")  # barrel (-z) points down
-    for name in ("HolsterPouch", "HolsterPlate"):
-        o = PIECES[name]["obj"]
-        o.matrix_world = Matrix.Translation(to_blender(hip + Vector((-0.2 if name == "HolsterPlate" else 0, 0, 0)))) @ turn
+    # Holsters on the thighs, each with a stand-in revolver (GunProp.build's blocks).
+    TO_B = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox <-> Blender axes (its own inverse)
+    HIP_AXES = Matrix(((0, 0, 1), (0, 1, 0), (-1, 0, 0)))  # columns: hip x, y, z in body space
+
+    def hip_matrix(side_sign):
+        leg = "RightUpperLeg" if side_sign > 0 else "LeftUpperLeg"
+        c, s3 = Vector(BODY[leg]), Vector(SIZES[leg])
+        origin = c + Vector((side_sign * s3[0] / 2, s3[1] / 2, -s3[2] / 2))
+        cant = Matrix.Rotation(math.radians(-side_sign * HOLSTER_CANT), 3, "X")
+        m = (TO_B @ HIP_AXES @ cant @ TO_B).to_4x4()
+        return Matrix.Translation(to_blender(origin)) @ m
+
+    GUN_BLOCKS = [  # (size, centre, x rotation degrees), grip space
+        ((0.2, 0.62, 0.28), (0, -0.14, 0.1), -18),
+        ((0.28, 0.34, 0.5), (0, 0.26, -0.1), 0),
+        ((0.14, 0.14, 0.95), (0, 0.33, -0.8), 0),
+        ((0.08, 0.16, 0.1), (0, 0.48, 0.17), 0),
+    ]
+    for side_sign, name in ((1, "HolsterRight"), (-1, "HolsterLeft")):
+        hm = hip_matrix(side_sign)
+        PIECES[name]["obj"].matrix_world = hm
+        gbm = bmesh.new()
+        for size, centre, rot in GUN_BLOCKS:
+            r = Matrix.Rotation(math.radians(rot), 3, "X")
+            pts = []
+            for yy in (-size[1] / 2, size[1] / 2):
+                for xx, zz in ((-size[0] / 2, -size[2] / 2), (size[0] / 2, -size[2] / 2), (size[0] / 2, size[2] / 2), (-size[0] / 2, size[2] / 2)):
+                    q = Vector(centre) + r @ Vector((xx, yy, zz))
+                    pts.append(to_blender(gun_to_hip(q, side_sign)))
+            v = [gbm.verts.new(pt) for pt in pts]
+            for f in ((0, 1, 2, 3), (7, 6, 5, 4), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)):
+                gbm.faces.new([v[i] for i in f])
+        bmesh.ops.recalc_face_normals(gbm, faces=gbm.faces)
+        gm = bpy.data.meshes.new("Gun")
+        gbm.to_mesh(gm)
+        gbm.free()
+        go = bpy.data.objects.new("Gun", gm)
+        go.color = (0.55, 0.56, 0.6, 1)
+        scene.collection.objects.link(go)
+        go.matrix_world = hm
 
     cams = {
         "front34": camera("Front34", (5.5, 1.5, -8.5), (0.2, -0.6, 0), 40),
@@ -595,6 +702,8 @@ if DO_RENDER:
         "side": camera("Side", (6.5, -2.0, -0.3), (0, -2.5, -0.1), 40),
         "hat": camera("Hat", (2.6, 2.9, -3.0), (0, 1.6, 0), 40),
         "boots": camera("Boots", (2.4, -1.4, -3.2), (0, -2.6, 0), 40),
+        "holster": camera("Holster", (2.6, -0.4, -3.4), (0.6, -1.25, -0.4), 40),
+        "holster_side": camera("HolsterSide", (4.2, -0.9, -0.9), (0.8, -1.25, -0.4), 40),
     }
     for name, cam in cams.items():
         scene.camera = cam
@@ -656,7 +765,7 @@ if DO_EXPORT:
 	  ref     the standard part's size
 	  anchor  the frame's origin on the part's box, as a share of its size
 	          from the centre ((0, 0.5, 0) = the middle of the top face)
-	The "grip" frame is a holstered revolver's grip space (GunProp), never
+	The "hip" frame belongs to the thigh holsters (see `holster` below), never
 	scaled. pieces[name].at / .size: each MeshPart's box centre in its frame,
 	and its size (Roblox centres MeshParts on their box).
 ]]
@@ -671,6 +780,16 @@ local GearMesh = {{
 	pieces = {{
 {chr(10).join(rows)}
 	}} :: {{ [string]: Piece }},
+	-- The thigh holsters (GunProp): pieces HolsterRight / HolsterLeft are in
+	-- the "hip" frame, on the UpperLeg's top front-outer edge: x ahead (out of
+	-- the front of the leg), y up, z toward the body's right. The frame then
+	-- leans by `cant` degrees about its x axis (the bottom swings out to the
+	-- leg's outer side). The holstered revolver's grip origin sits at `gun`
+	-- (right side; x and y the same on the left, z mirrored), barrel down.
+	holster = {{
+		gun = {vec(HOLSTER_GUN)},
+		cant = {num(HOLSTER_CANT)},
+	}},
 }}
 
 return GearMesh

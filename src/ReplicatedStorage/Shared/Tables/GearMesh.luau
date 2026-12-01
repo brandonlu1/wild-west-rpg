@@ -14,7 +14,7 @@
 	  ref     the standard part's size
 	  anchor  the frame's origin on the part's box, as a share of its size
 	          from the centre ((0, 0.5, 0) = the middle of the top face)
-	The "grip" frame is a holstered revolver's grip space (GunProp), never
+	The "hip" frame belongs to the thigh holsters (see `holster` below), never
 	scaled. pieces[name].at / .size: each MeshPart's box centre in its frame,
 	and its size (Roblox centres MeshParts on their box).
 ]]
@@ -40,9 +40,19 @@ local GearMesh = {
 		GunBelt = { frame = "waist", at = Vector3.new(0, 0.06, 0.04), size = Vector3.new(2.08, 0.26, 1.17) },
 		Cartridges = { frame = "waist", at = Vector3.new(0, 0.14, 0.58), size = Vector3.new(1.748, 0.34, 0.068) },
 		Buckle = { frame = "waist", at = Vector3.new(0, 0.06, -0.5815), size = Vector3.new(0.4, 0.32, 0.047) },
-		HolsterPouch = { frame = "grip", at = Vector3.new(0, 0.31, -1.1575), size = Vector3.new(0.4, 0.5, 0.525) },
-		HolsterPlate = { frame = "grip", at = Vector3.new(0, 0.3, -0.585), size = Vector3.new(0.08, 0.6, 1.57) },
+		HolsterRight = { frame = "hip", at = Vector3.new(0.125, -0.435, -0.13), size = Vector3.new(0.25, 1.34, 0.66) },
+		HolsterLeft = { frame = "hip", at = Vector3.new(0.125, -0.435, 0.13), size = Vector3.new(0.25, 1.34, 0.66) },
 	} :: { [string]: Piece },
+	-- The thigh holsters (GunProp): pieces HolsterRight / HolsterLeft are in
+	-- the "hip" frame, on the UpperLeg's top front-outer edge: x ahead (out of
+	-- the front of the leg), y up, z toward the body's right. The frame then
+	-- leans by `cant` degrees about its x axis (the bottom swings out to the
+	-- leg's outer side). The holstered revolver's grip origin sits at `gun`
+	-- (right side; x and y the same on the left, z mirrored), barrel down.
+	holster = {
+		gun = Vector3.new(0.15, 0.05, 0),
+		cant = 22,
+	},
 }
 
 return GearMesh

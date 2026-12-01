@@ -9,18 +9,18 @@
 	hand's RightGripAttachment / LeftGripAttachment, the same spot Roblox tools
 	use.
 
-	Each holstered revolver is welded to the LowerTorso exactly where the hand
-	holds its pistol in Config.Equip.gripPose (the draw and holster clips'
-	GRIP pose), worked out from the character's own joints. So when the hand
-	reaches the grip, the hand pistol and the holstered one are in the same
-	place, and showing one instead of the other doesn't jump.
+	Holsters (v2, 2026-12-01): a slim leather sleeve (tools/gear/gear.py)
+	welded to each UpperLeg, flat on the front of the thigh near its outer
+	edge and canted, with the revolver in it barrel down and the grip rising
+	out of the top (Tables.GearMesh.holster). The user asked for holsters that
+	hug the body and said the hand-to-gun match can wait: the draw and
+	holster clips still reach for the old spot at the waist
+	(Config.Equip.gripPose), so the pistol now jumps between holster and hand.
 
-	The holster is a back plate, flat on the side of the hip, with a pocket
-	for the muzzle: cut low enough that a pistol pulled POUCH_CLEAR studs
-	along its barrel has its muzzle out of the leather. The DrawPistol clip
-	pulls it a little further than that before turning it (PISTOL_PULL in
-	make_clips.py). The pull is short because the holster sits high, at the
-	waist, where the arm has little room left to lift.
+	Until the gear art has loaded (the first seconds of a server) the old
+	holster stands in: a back plate on the side of the hip with a pocket for
+	the muzzle, the pistol exactly where the hand holds it in the grip pose,
+	worked out from the character's own joints.
 
 	  attach(character)        server, once per character (and again once the
 	                           avatar's own body parts load)
@@ -161,11 +161,53 @@ local function gripInLowerTorso(character: Model, side: string): CFrame?
 	return if grip then cf * grip.CFrame else nil
 end
 
-local function attachHolster(character: Model, lowerTorso: BasePart, side: string)
-	local spot = gripInLowerTorso(character, side)
-	if spot == nil then
-		return
+-- The thigh holster (the gear mesh) and its revolver, welded to the UpperLeg
+-- so it rides the leg. False if the leg or the art isn't there yet.
+local function attachThighHolster(character: Model, side: string, model: Model): boolean
+	local leg = character:FindFirstChild(side .. "UpperLeg")
+	if leg == nil or not leg:IsA("BasePart") then
+		return false
 	end
+	local mesh = Dress.piece("Holster" .. side)
+	if mesh == nil then
+		return false
+	end
+	local sign = if side == "Right" then 1 else -1
+	local size = leg.Size
+	local info = GearMesh.holster
+	-- The hip frame: on the leg's top front-outer edge, x ahead, y up, z
+	-- toward the body's right, leaning by the cant (Tables.GearMesh).
+	local hip = CFrame.fromMatrix(
+		Vector3.new(sign * size.X / 2, size.Y / 2, -size.Z / 2),
+		-Vector3.zAxis,
+		Vector3.yAxis,
+		Vector3.xAxis
+	) * CFrame.Angles(math.rad(-sign * info.cant), 0, 0)
+
+	local leatherAt = hip * CFrame.new(GearMesh.pieces["Holster" .. side].at)
+	mesh.Color = LEATHER
+	mesh.CFrame = leg.CFrame * leatherAt
+	mesh.Parent = model
+	weld(leg, mesh, leatherAt)
+
+	-- The revolver barrel down, its grip rising out of the top toward the
+	-- leg's outer side (grip space: -Z along the barrel, +Y the sights).
+	local gunAt = hip
+		* CFrame.fromMatrix(
+			Vector3.new(info.gun.X, info.gun.Y, sign * info.gun.Z),
+			Vector3.new(sign, 0, 0),
+			Vector3.new(0, 0, -sign),
+			Vector3.yAxis
+		)
+	local gun = GunProp.build()
+	gun.Name = "Gun"
+	gun:PivotTo(leg.CFrame * gunAt)
+	weld(leg, gun.PrimaryPart :: BasePart, gunAt)
+	gun.Parent = model
+	return true
+end
+
+local function attachHolster(character: Model, lowerTorso: BasePart, side: string)
 	local name = "Holster" .. side
 	local existing = character:FindFirstChild(name)
 	if existing then
@@ -173,8 +215,18 @@ local function attachHolster(character: Model, lowerTorso: BasePart, side: strin
 	end
 	local model = Instance.new("Model")
 	model.Name = name
+	if attachThighHolster(character, side, model) then
+		model.Parent = character
+		return
+	end
 
-	-- The pistol, where the hand holds it in the grip pose.
+	-- Until the art loads: the old holster on the side of the hip, the
+	-- pistol where the hand holds it in the grip pose.
+	local spot = gripInLowerTorso(character, side)
+	if spot == nil then
+		model:Destroy()
+		return
+	end
 	local gun = GunProp.build()
 	gun.Name = "Gun"
 	local handle = gun.PrimaryPart :: BasePart
@@ -183,50 +235,23 @@ local function attachHolster(character: Model, lowerTorso: BasePart, side: strin
 	gun.Parent = model
 
 	-- Leather, in grip space (-Z along the barrel, +Y toward the sights, and
-	-- X out to the character's right for both holsters). A pouch around the
-	-- lower barrel, and a back plate on the body side from the pouch up past
-	-- the frame, so the grip, hammer and frame stay out for the hand.
-	-- The plate fills the space between the pistol and the hip: Config's grip
-	-- pose puts the pistol 0.26 studs out from the side of the leg, so the
-	-- plate's inner face lies on it. Both are the gear meshes (tools/gear/
-	-- gear.py builds them in this grip space) once the art has loaded, and
-	-- plain blocks of the same size until then.
+	-- X out to the character's right for both holsters): a pouch round the
+	-- lower barrel and a back plate between the pistol and the hip.
 	local sign = if side == "Right" then 1 else -1
-	local pouchMesh = Dress.piece("HolsterPouch")
-	local plateMesh = Dress.piece("HolsterPlate")
-	if pouchMesh and plateMesh then
-		local pieces = GearMesh.pieces
-		pouchMesh.Color = LEATHER
-		pouchMesh.Parent = model
-		weld(lowerTorso, pouchMesh, spot * CFrame.new(pieces.HolsterPouch.at))
-		pouchMesh.CFrame = lowerTorso.CFrame * spot * CFrame.new(pieces.HolsterPouch.at)
-		plateMesh.Color = LEATHER
-		plateMesh.Parent = model
-		local plateAt = spot * CFrame.new(pieces.HolsterPlate.at + Vector3.new(-sign * 0.2, 0, 0))
-		weld(lowerTorso, plateMesh, plateAt)
-		plateMesh.CFrame = lowerTorso.CFrame * plateAt
-	else
-		if pouchMesh then
-			pouchMesh:Destroy()
-		end
-		if plateMesh then
-			plateMesh:Destroy()
-		end
-		local mouth = BARREL_TIP - POUCH_CLEAR
-		local pouch = spot * CFrame.new(0, 0.31, -(mouth + POUCH_BOTTOM) / 2)
-		weld(
-			lowerTorso,
-			block("Leather", Vector3.new(0.38, 0.48, POUCH_BOTTOM - mouth), LEATHER, lowerTorso.CFrame * pouch, model),
-			pouch
-		)
-		local plateTop = 0.2 -- above the grip's origin, behind the hammer
-		local plate = spot * CFrame.new(-sign * 0.2, 0.3, (plateTop - POUCH_BOTTOM) / 2)
-		weld(
-			lowerTorso,
-			block("Plate", Vector3.new(0.1, 0.6, plateTop + POUCH_BOTTOM), LEATHER, lowerTorso.CFrame * plate, model),
-			plate
-		)
-	end
+	local mouth = BARREL_TIP - POUCH_CLEAR
+	local pouch = spot * CFrame.new(0, 0.31, -(mouth + POUCH_BOTTOM) / 2)
+	weld(
+		lowerTorso,
+		block("Leather", Vector3.new(0.38, 0.48, POUCH_BOTTOM - mouth), LEATHER, lowerTorso.CFrame * pouch, model),
+		pouch
+	)
+	local plateTop = 0.2 -- above the grip's origin, behind the hammer
+	local plate = spot * CFrame.new(-sign * 0.2, 0.3, (plateTop - POUCH_BOTTOM) / 2)
+	weld(
+		lowerTorso,
+		block("Plate", Vector3.new(0.1, 0.6, plateTop + POUCH_BOTTOM), LEATHER, lowerTorso.CFrame * plate, model),
+		plate
+	)
 
 	-- A strap from the side of the belt to the top of the back plate.
 	local from = Vector3.new(sign * lowerTorso.Size.X / 2, 0, 0)

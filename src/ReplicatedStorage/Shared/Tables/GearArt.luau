@@ -5,13 +5,13 @@
 	of MeshParts, like MountArt.
 
 	gear   hat, hat band, boot vamp / sole / shaft / trim, spur, gun belt,
-	       cartridges, buckle, holster pouch and plate
+	       cartridges, buckle, the two thigh holsters
 	       (tools/gear/gear.py; Shared.Tables.GearMesh)
 	New shapes = export and upload again, then change the id here.
 ]]
 
 local GearArt = {
-	gear = 72903704277760,
+	gear = 88459146696601, -- v2: matte, thigh holsters (v1 72903704277760)
 }
 
 return GearArt
