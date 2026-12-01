@@ -460,7 +460,9 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 		local rest = base:PointToWorldSpace(leg.rest * s)
 		if leg.settle and not want.air and not want.folded then
 			leg.settle = (leg.settle :: number) + dt
-			local q = math.min(1, (leg.settle :: number) / (SETTLE_TIME * math.sqrt(s)))
+			-- While moving, a catch-up step takes as long as a stride's swing.
+			local stepTime = if moving then period * (1 - g.duty) else SETTLE_TIME * math.sqrt(s)
+			local q = math.min(1, (leg.settle :: number) / stepTime)
 			local target = if moving then rest + flatVelocity * (period * g.duty * 0.5) else rest
 			leg.to = Vector3.new(target.X, leg.to.Y, target.Z)
 			leg.foot = leg.from:Lerp(leg.to, q * q * (3 - 2 * q)) + UP * (math.sin(math.pi * q) * 0.3 * s)
@@ -492,7 +494,9 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 			local p = (look.phase + (g.offsets[leg.key] or 0)) % 1
 			local last = leg.lastP
 			leg.lastP = p
-			local lifts = last ~= nil and p >= g.duty and (last < g.duty or p < last)
+			-- It lifts as its window opens, or at once if it was already open when
+			-- it set off (otherwise it would wait a whole cycle and fall behind).
+			local lifts = p >= g.duty and (last == nil or last < g.duty or p < last)
 			if not leg.swing and lifts then
 				leg.swing = true
 				leg.from = leg.foot
@@ -517,6 +521,7 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 				end
 			end
 		else
+			leg.lastP = nil
 			if leg.swing then
 				plant(leg)
 			end
