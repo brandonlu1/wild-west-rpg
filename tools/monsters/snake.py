@@ -5,12 +5,16 @@ the only reference model). Same language as the scorpion: a strong monster
 silhouette, detail from FORM (keels, plates, horns, fangs, scutes) and
 colour blocking by piece, no painted textures.
 
-  Head     the weapon, like the scorpion's pincers: a massive flat-topped
-           triangular viper skull with bulging jowls and heavy brow keels,
-           swept-back horns over the eyes, glowing eyes, heat pits and
-           nostrils, a pale upper lip, a dark eye stripe, a toothed jaw and
-           long hooked fangs that fold away
-  Body     thin neck, heavy squared body with a flat belly; overlapping
+  Head     the weapon, like the scorpion's pincers: a flat-topped triangular
+           viper skull with bulging jowls and smooth brow bulges, grown out
+           of the body as ONE skin (user: "make it look smooth and connected
+           to the body"; the body's section blends into the skull's across
+           the neck), swept-back horns over the eyes, glowing eyes, heat
+           pits and nostrils, a dark eye stripe, a pale jaw built from the
+           skull's own section (flush when shut, teeth hidden) and long
+           hooked fangs that fold away
+  Body     long (28 segments) and thick (user: "i still want it to be
+           thick"), neck to rattle as one skin; overlapping
            belly scutes and back ridges in the shape itself
   Pattern  the rattlesnake diamonds as raised plates: a dark diamond shield
            on each segment with a pale raised rim round it, then black and
@@ -65,8 +69,8 @@ SNAKE = {
     # should feel long and slither and be able to coil up"): thin neck, thickest
     # about a third of the way down, then a long taper to the rattle.
     "radius": None,  # filled by profile() below
-    "neck": 0.3, "peak": 0.62, "tip": 0.15,
-    "head": 1.1,         # head size factor (about the spine at the back of the head)
+    "neck": 0.45, "peak": 0.88, "tip": 0.2,  # thick (user: "i still want it to be thick"), still long
+    "head": 1.25,        # head size factor (about the spine at the back of the head)
     "rattle": 1.0,
     "giant": False,
     "preview": {"body": (156, 122, 78), "armour": (88, 62, 44), "rim": (226, 208, 166), "jaw": (210, 190, 148),
@@ -76,8 +80,8 @@ SNAKE = {
 GIANT = {
     "file": "GiantSnake.glb",
     "radius": None,
-    "neck": 0.36, "peak": 0.74, "tip": 0.18,
-    "head": 1.3,
+    "neck": 0.52, "peak": 1.02, "tip": 0.24,
+    "head": 1.45,
     "rattle": 1.25,
     "giant": True,
     "preview": {"body": (128, 74, 44), "armour": (52, 40, 34), "rim": (190, 142, 98), "jaw": (156, 124, 98),
@@ -106,7 +110,7 @@ for _spec in BODIES.values():
     _spec["radius"] = profile(_spec)
 
 HEAD_LEN = 2.6     # at head factor 1
-HINGE = (0, 0.72, 0.25)
+HINGE = (0, 0.81, -0.35)  # the back of the jaw, on the mouth line
 FANG_ROOT = (0, 0.84, -1.95)
 MOUTH_TIP = (0, 0.86, -2.45)
 
@@ -125,10 +129,38 @@ def radius_at(spec, z):
     return lk.catmull(keys, z, "r")
 
 
-def section(spec, z):
+SKIN_BLEND = (-0.15, 1.5)  # z range (scale 1) where the skull's section turns into the body's
+
+
+def body_section(spec, z):
     r = radius_at(spec, z)
     return {"cx": 0.0, "cy": 0.0, "rx": 1.15 * r, "top": 0.9 * r, "bot": 0.78 * r, "p": 2.5,
             "keel": 0.05 * r, "keelAt": 0.55, "keelW": 0.12, "crest": 0.04 * r}
+
+
+def skull_section(spec, z):
+    """The skull's section at z, at the kind's head size (cy is an offset from the spine)."""
+    g = spec["head"]
+    t = (SKULL_Z[0] - z / g) / (SKULL_Z[0] - SKULL_Z[1])
+    f = lk._section([{**lk.DEFAULTS, **k} for k in SKULL_KEYS], min(max(t, 0.0), 1.0))
+    return {"cx": 0.0, "cy": (f["cy"] - Y) * g, "rx": f["rx"] * g, "top": f["top"] * g, "bot": f["bot"] * g,
+            "p": f["p"], "keel": f["keel"] * g, "keelAt": f["keelAt"], "keelW": f["keelW"], "crest": f["crest"] * g}
+
+
+def skull_weight(z):
+    """1 on the head, 0 on the body, a smooth S across the neck."""
+    a, b = SKIN_BLEND
+    u = min(max((z - a) / (b - a), 0.0), 1.0)
+    return 1 - u * u * (3 - 2 * u)
+
+
+def section(spec, z):
+    w = skull_weight(z)
+    body = body_section(spec, z)
+    if w <= 0:
+        return body
+    head = skull_section(spec, z)
+    return {k: head[k] * w + body[k] * (1 - w) for k in body}
 
 
 def body_point(spec, z, th, scale=1.0):
@@ -137,11 +169,11 @@ def body_point(spec, z, th, scale=1.0):
     back edge of a scute overlapping the next."""
     f = section(spec, z)
     x, y = lk._ring_point(f, th)
-    if math.sin(th) < 0:
+    if math.sin(th) < 0 and skull_weight(z) < 0.5:  # belly scutes, body only
         saw = (z / 0.3) % 1.0
         w = max(0.0, 1 - (x / (0.8 * f["rx"])) ** 2)
         y *= 1 - 0.06 * saw * w
-    return Vector((x * scale, Y + y * scale, z))
+    return Vector((x * scale, Y + f["cy"] + y * scale, z))
 
 
 def body_normal(spec, z, th):
@@ -153,17 +185,23 @@ def body_normal(spec, z, th):
 
 def build_body(spec):
     bm = bmesh.new()
-    z0, z1, n = -0.4, TAIL_END, 26
-    steps = int((z1 - z0) * 8)  # 8 rings a stud keeps the long body under 20k triangles
+    # One skin from the snout to the rattle: 16 rings a stud over the head and
+    # neck, 7 along the body (keeps it under Roblox's 20k triangles).
+    g = spec["head"]
+    z0, z1, n = -HEAD_LEN * g + 0.03, TAIL_END, 32
+    zs, z = [], z0
+    while z < z1:
+        zs.append(z)
+        z += 1 / 16 if z < SKIN_BLEND[1] else 1 / 7
+    zs.append(z1)
     rings = []
-    for s in range(steps + 1):
-        z = z0 + (z1 - z0) * s / steps
+    for z in zs:
         rings.append([bm.verts.new(lk.to_blender(body_point(spec, z, 2 * math.pi * k / n))) for k in range(n)])
     for a, b in zip(rings, rings[1:]):
         for k in range(n):
             bm.faces.new((a[k], a[(k + 1) % n], b[(k + 1) % n], b[k]))
     for ring, z in ((rings[0], z0), (rings[-1], z1)):
-        c = bm.verts.new(lk.to_blender((0, Y, z)))
+        c = bm.verts.new(lk.to_blender((0, Y + section(spec, z)["cy"], z)))
         for k in range(n):
             bm.faces.new((ring[k], ring[(k + 1) % n], c))
     return lk.finish("Body", bm)
@@ -229,9 +267,9 @@ SKULL_KEYS = [
     {"t": 0.0, "rx": 0.3, "top": 0.22, "bot": 0.22, "cy": 1.02, "p": 2.2},
     {"t": 0.11, "rx": 0.62, "top": 0.3, "bot": 0.3, "cy": 1.08, "p": 2.5},
     {"t": 0.27, "rx": 1.12, "top": 0.4, "bot": 0.33, "cy": 1.13, "p": 2.9},
-    {"t": 0.42, "rx": 1.1, "top": 0.42, "bot": 0.32, "cy": 1.14, "p": 3.0, "keel": 0.1, "keelAt": 0.6, "keelW": 0.14},
-    {"t": 0.6, "rx": 0.92, "top": 0.4, "bot": 0.3, "cy": 1.12, "p": 3.0, "keel": 0.14, "keelAt": 0.62, "keelW": 0.14},
-    {"t": 0.78, "rx": 0.7, "top": 0.33, "bot": 0.27, "cy": 1.08, "p": 2.8, "keel": 0.07, "keelAt": 0.6, "keelW": 0.14},
+    {"t": 0.42, "rx": 1.1, "top": 0.42, "bot": 0.32, "cy": 1.14, "p": 3.0, "keel": 0.08, "keelAt": 0.6, "keelW": 0.22},
+    {"t": 0.6, "rx": 0.92, "top": 0.4, "bot": 0.3, "cy": 1.12, "p": 3.0, "keel": 0.17, "keelAt": 0.64, "keelW": 0.22},
+    {"t": 0.78, "rx": 0.7, "top": 0.33, "bot": 0.27, "cy": 1.08, "p": 2.8, "keel": 0.06, "keelAt": 0.6, "keelW": 0.22},
     {"t": 0.93, "rx": 0.42, "top": 0.24, "bot": 0.22, "cy": 1.04, "p": 2.6},
     {"t": 1.0, "rx": 0.16, "top": 0.12, "bot": 0.12, "cy": 1.0},
 ]
@@ -251,21 +289,17 @@ def skull_point(t, th, out=0.0):
     return p + n * out, n
 
 
-def skull(bm, giant):
-    lk.loft(bm, SKULL_KEYS, *SKULL_Z, samples=36, n=40)
-    for side in (1, -1):  # heavy brow ledges overhanging the eyes (the supraocular shields)
-        lk.loft(bm, [
-            {"t": 0.0, "cx": 0.6 * side, "cy": 1.36, "rx": 0.12, "top": 0.06, "bot": 0.05},
-            {"t": 0.4, "cx": 0.78 * side, "cy": 1.42, "rx": 0.3, "top": 0.12, "bot": 0.07, "p": 2.4},
-            {"t": 0.75, "cx": 0.7 * side, "cy": 1.38, "rx": 0.26, "top": 0.1, "bot": 0.06, "p": 2.4},
-            {"t": 1.0, "cx": 0.5 * side, "cy": 1.3, "rx": 0.1, "top": 0.05, "bot": 0.04},
-        ], -0.85, -1.95, samples=12, n=18)
-    if giant:
-        # cheek spikes at the back of the jaws
-        for side in (1, -1):
-            for t, th, ln in ((0.211, 0.0, 0.55), (0.3, -0.15, 0.42)):
-                p, n = skull_point(t, th if side == 1 else math.pi - th)
-                lk.horn(bm, p - n * 0.05, n + Vector((0, -0.1, 0.8)), ln, 0.1, bend=(0, 0, 0.12), samples=5, n=7)
+# The skull itself is part of the skinned Body (one smooth skin from the snout
+# to the rattle, user: "make it look smooth and connected to the body"); its
+# shape is SKULL_KEYS, which the body's section blends into across the neck.
+
+
+def cheeks(bm):
+    """The giant's cheek spikes at the back of the jaws (sunk into the skin)."""
+    for side in (1, -1):
+        for t, th, ln in ((0.3, 0.0, 0.55), (0.36, -0.15, 0.42)):
+            p, n = skull_point(t, th if side == 1 else math.pi - th)
+            lk.horn(bm, p - n * 0.08, n + Vector((0, -0.1, 0.8)), ln, 0.1, bend=(0, 0, 0.12), samples=5, n=7)
 
 
 def skull_section_keys(z0, z1, count, fn):
@@ -282,19 +316,20 @@ def skull_section_keys(z0, z1, count, fn):
 
 
 def lips(bm):
-    keys = skull_section_keys(0.45, -2.55, 12, lambda f: {
-        "rx": f["rx"] + 0.02, "cy": f["cy"] - f["bot"] + 0.045, "top": 0.07, "bot": 0.05, "p": 2.6})
-    lk.loft(bm, keys, 0.45, -2.55, samples=30, n=36)
+    # A thin pale line lying flush on the skin along the mouth.
+    keys = skull_section_keys(0.0, -2.55, 12, lambda f: {
+        "rx": f["rx"] + 0.006, "cy": f["cy"] - f["bot"] + 0.04, "top": 0.045, "bot": 0.035, "p": 2.6})
+    lk.loft(bm, keys, 0.0, -2.55, samples=30, n=36)
 
 
 def stripe(bm):
     for side in (1, -1):
         pts = []
-        for t, th in ((0.641, 0.32), (0.551, 0.12), (0.426, -0.05), (0.282, -0.22), (0.193, -0.3)):
-            p, n = skull_point(t, th if side == 1 else math.pi - th, 0.004)
+        for t, th in ((0.641, 0.32), (0.56, 0.12), (0.46, -0.05), (0.36, -0.2), (0.28, -0.28)):
+            p, n = skull_point(t, th if side == 1 else math.pi - th, 0.002)
             pts.append(p)
-        widths = (0.03, 0.08, 0.09, 0.08, 0.03)
-        lk.path_loft(bm, [(tuple(p), 0.018, w, w) for p, w in zip(pts, widths)], n=10, rings_per_station=4)
+        widths = (0.02, 0.07, 0.08, 0.07, 0.02)
+        lk.path_loft(bm, [(tuple(p), 0.01, w, w) for p, w in zip(pts, widths)], n=10, rings_per_station=4)
 
 
 def pits(bm):
@@ -335,25 +370,49 @@ def horns(bm, giant):
             lk.horn(bm, p, (0.5 * side, 0.7, 1.0), 1.25, 0.2, bend=(0.2 * side, 0.25, 0.3), samples=12, n=10)
 
 
+# The lower jaw completes the head: built from the skull's own section, so its
+# top edge is the mouth line and it is as wide as the skull there; a rounded
+# underside, thinning to nothing at the back so it melts into the throat.
+JAW_RANGE = (-0.35, -2.5)  # starts where the skin is all head (SKIN_BLEND), so nothing pokes out of the neck
+
+
+def jaw_depth(u):
+    """How deep the jaw hangs below the mouth line, u = 0 (back) .. 1 (chin)."""
+    rise = min(u / 0.22, 1.0)
+    rise = rise * rise * (3 - 2 * rise)
+    return (0.03 + 0.24 * rise) * (1 - 0.55 * u)
+
+
+def jaw_keys():
+    keys = skull_section_keys(JAW_RANGE[0], JAW_RANGE[1], 14, lambda f: {
+        "rx": f["rx"] * 0.985, "cy": f["cy"] - f["bot"], "top": 0.07, "p": 2.3})  # top tucks up inside the skull: no gap
+    for k in keys:
+        k["bot"] = jaw_depth(k["t"])
+    return keys
+
+
 def jaw(bm):
-    lk.loft(bm, JAW_KEYS, *JAW_Z, samples=26, n=30)
-    for side in (1, -1):  # a row of small hooked teeth along each side
-        for t in (0.35, 0.47, 0.59, 0.7, 0.8):
-            p, n = lk.surface(JAW_KEYS, *JAW_Z, t, math.pi / 2)
-            f = lk._section([{**lk.DEFAULTS, **k} for k in JAW_KEYS], t)
-            base = Vector((side * f["rx"] * 0.78, f["cy"] + f["top"] * 0.6, p.z))
-            lk.horn(bm, base, (0, 1, 0.25), 0.16, 0.035, samples=3, n=6)
+    keys = jaw_keys()
+    lk.loft(bm, keys, *JAW_RANGE, samples=30, n=36)
+    full = [{**lk.DEFAULTS, **k} for k in keys]
+    for side in (1, -1):  # a row of small hooked teeth along each side, inside the lip
+        for t in (0.32, 0.44, 0.56, 0.67, 0.77):
+            f = lk._section(full, t)
+            z = JAW_RANGE[0] + (JAW_RANGE[1] - JAW_RANGE[0]) * t
+            base = Vector((side * f["rx"] * 0.6, f["cy"] + f["top"] * 0.4, z))  # inward: hidden while the mouth is shut
+            lk.horn(bm, base, (0, 1, 0.25), 0.12, 0.03, samples=3, n=6)
 
 
 def mouth(bm):
-    keys = [{**k, "rx": k["rx"] * 0.82, "cy": 0.835, "top": 0.018, "bot": 0.018, "p": 2.2} for k in JAW_KEYS]
-    lk.loft(bm, keys, 0.2, -2.25, samples=20, n=24)
+    keys = jaw_keys()
+    keys = [{**k, "rx": k["rx"] * 0.8, "cy": k["cy"] + 0.075, "top": 0.012, "bot": 0.012, "p": 2.2} for k in keys]
+    lk.loft(bm, keys, *JAW_RANGE, samples=20, n=24)
 
 
 def palate(bm):
-    keys = skull_section_keys(0.25, -2.3, 10, lambda f: {
-        "rx": f["rx"] * 0.8, "cy": 0.86, "top": 0.018, "bot": 0.018, "p": 2.2})
-    lk.loft(bm, keys, 0.25, -2.3, samples=20, n=24)
+    keys = skull_section_keys(JAW_RANGE[0], JAW_RANGE[1] + 0.1, 10, lambda f: {
+        "rx": f["rx"] * 0.82, "cy": f["cy"] - f["bot"] + 0.02, "top": 0.012, "bot": 0.012, "p": 2.2})
+    lk.loft(bm, keys, JAW_RANGE[0], JAW_RANGE[1] + 0.1, samples=20, n=24)
 
 
 def fangs(bm):
@@ -413,14 +472,22 @@ def build(which):
     bones += [(f"Seg{k}", f"j{k - 1}", f"j{k}", f"Seg{k - 1}") for k in range(2, N + 1)]
     rig = lk.armature("Rig", bones, joints)
     reach = {f"Seg{k}": spec["radius"][k - 1] * 1.2 for k in range(1, N + 1)}
-    reach["Head"] = 0.55
+    reach["Head"] = 1.2 * g
     unweighted = lk.weigh_by_distance(body, rig, reach)
     assert unweighted == 0, f"{which}: {unweighted} unweighted vertices"
+    # The head's skin moves with the Head bone alone, so the eyes, horns, lips
+    # and jaw (rigid on that bone) stay on it; the neck bends across SKIN_BLEND.
+    head_group = body.vertex_groups["Head"]
+    for v in body.data.vertices:
+        if lk.to_roblox(v.co)[2] < SKIN_BLEND[0]:
+            for ge in list(v.groups):
+                gi = ge.group
+                if body.vertex_groups[gi].name != "Head":
+                    body.vertex_groups[gi].remove([v.index])
+            head_group.add([v.index], 1.0, "REPLACE")
 
     pieces = []  # (name, bone, role, builder)
     pieces += [
-        ("Skull", "Head", "body", scaled(lambda bm: skull(bm, giant), g)),
-        ("Lips", "Head", "jaw", scaled(lips, g)),
         ("Stripe", "Head", "armour", scaled(stripe, g)),
         ("Pits", "Head", "tongue", scaled(lambda bm: (pits(bm), pupils(bm)), g)),
         ("Eyes", "Head", "eye", scaled(eyes, g)),
@@ -432,7 +499,9 @@ def build(which):
         ("Tongue", "Head", "tongue", scaled(tongue, g, pivot=(0, 0, 0))),  # contract: built at the origin
         ("Rattle", f"Seg{N}", "rattle", lambda bm: rattle(bm, spec["rattle"])),
     ]
-    for k in range(2, N - 2):
+    if giant:
+        pieces.append(("Cheeks", "Head", "horn", scaled(cheeks, g)))
+    for k in range(3, N - 2):
         r = spec["radius"][k - 1]
         zc = k - 0.5
         pieces.append((f"Rim{k}", f"Seg{k}", "rim",
@@ -609,7 +678,10 @@ def render(which, spec, body, rig, rigid, g):
     hinge = lk.to_blender(head_pt(HINGE, g))
     span = 22 * s
     pose(*slither())
-    for vname, loc, look, lens in (("slither34", (span * 0.75, span * 0.55, -span * 0.45), (0, 0.8, 11), 35),):
+    for vname, loc, look, lens in (
+        ("slither34", (span * 0.75, span * 0.55, -span * 0.45), (0, 0.8, 11), 35),
+        ("neck34", (5 * s, 4 * s, -4 * s), (0, 1.0, 0.8), 35),
+    ):
         scene.camera = lk.camera(f"Cam_{vname}", loc, look, lens)
         scene.render.filepath = os.path.join(OUT, f"{which}_{vname}.png")
         bpy.ops.render.render(write_still=True)
@@ -621,6 +693,11 @@ def render(which, spec, body, rig, rigid, g):
         scene.camera = lk.camera(f"Cam_{vname}", loc, look, lens)
         scene.render.filepath = os.path.join(OUT, f"{which}_{vname}.png")
         bpy.ops.render.render(write_still=True)
+    head_at = Vector(ALERT[0])
+    loc = head_at + Vector((5.6, 0.3, -1.0)) * g
+    scene.camera = lk.camera("Cam_headclosed", tuple(loc), tuple(head_at + Vector((0, -0.4, -1.4 * g))), 40)
+    scene.render.filepath = os.path.join(OUT, f"{which}_headclosed.png")
+    bpy.ops.render.render(write_still=True)
     for name, bone, role, obj in rigid:  # open the jaw for the close-ups
         if name in ("Jaw", "Mouth"):
             obj.matrix_world = (Matrix.Translation(obj.matrix_world.to_translation() * 0 + hinge_world(rig, hinge))
@@ -669,7 +746,8 @@ if DO_EXPORT and len(ONLY) == 2:
 	the origin). `radius`: each body segment's radius (keeps the belly on
 	the ground). v3 (scorpion standard): no painted skin; the diamonds are
 	raised plates (Diamond = armour colour, Rim = rim colour), the tail has
-	bands, the head is the Skull piece.
+	bands, and the head is part of Body (one smooth skin from the snout to
+	the rattle; its skin follows the Head bone alone, the neck bends).
 ]]
 
 local SnakeMesh = {{
