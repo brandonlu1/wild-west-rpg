@@ -15,6 +15,9 @@
 	       finger  a pincer finger (FingerToMinusX curves toward -x, ToPlusX toward +x)
 	size   its size at scale 1; stretched pieces keep x and y and take their
 	       length along z from the joints
+	at     body pieces: the box centre in the body's frame; the rest: the box
+	       centre from the middle of the joint axis (Roblox centres a MeshPart
+	       on its box, and spines on one side push the box off the axis)
 	Long pieces run along z: near joint +z, far joint -z, back (dorsal) side +y.
 ]]
 
@@ -24,26 +27,27 @@ local ScorpionMesh: { pieces: { [string]: Piece }, handLength: number, fingerLen
 	handLength = 1.9,
 	fingerLength = 1.8,
 	pieces = {
-		Prosoma = { kind = "body", size = Vector3.new(3.9129, 1.2438, 5.05), at = Vector3.new(0, 2.5206, -2.425) },
-		Eyes = { kind = "body", size = Vector3.new(1.96, 0.64, 1.48), at = Vector3.new(0, 2.93, -4.06) },
-		Chelicerae = { kind = "body", size = Vector3.new(1.24, 0.423, 1), at = Vector3.new(0, 2.1285, -5.25) },
-		Mesosoma = { kind = "body", size = Vector3.new(4.4074, 1.1788, 5.86), at = Vector3.new(0, 2.5394, 2.93) },
+		Prosoma = { kind = "body", size = Vector3.new(3.9015, 1.2874, 5.05), at = Vector3.new(0, 2.5419, -2.425) },
+		Eyes = { kind = "body", size = Vector3.new(2.01, 0.765, 1.565), at = Vector3.new(0, 2.9675, -4.0425) },
+		Chelicerae = { kind = "body", size = Vector3.new(1.24, 0.527, 1), at = Vector3.new(0, 2.0765, -5.25) },
+		Mesosoma = { kind = "body", size = Vector3.new(4.4074, 1.1861, 5.86), at = Vector3.new(0, 2.543, 2.93) },
+		BackSpikes = { kind = "body", size = Vector3.new(3.7456, 0.5413, 5.5068), at = Vector3.new(0, 3.0703, 1.9846) },
 		Belly = { kind = "body", size = Vector3.new(3.304, 0.8379, 9.1), at = Vector3.new(0, 2.081, 0.55) },
-		Tail1 = { kind = "tail", size = Vector3.new(1.3539, 1.2287, 2.85), at = Vector3.new(0, 0, 0) },
-		Tail2 = { kind = "tail", size = Vector3.new(1.2536, 1.1377, 2.65), at = Vector3.new(0, 0, 0) },
-		Tail3 = { kind = "tail", size = Vector3.new(1.1533, 1.0467, 2.5), at = Vector3.new(0, 0, 0) },
-		Tail4 = { kind = "tail", size = Vector3.new(1.053, 0.9557, 2.35), at = Vector3.new(0, 0, 0) },
-		Tail5 = { kind = "tail", size = Vector3.new(0.9527, 0.8647, 2.2), at = Vector3.new(0, 0, 0) },
-		Tail6 = { kind = "tail", size = Vector3.new(0.8825, 0.801, 2.05), at = Vector3.new(0, 0, 0) },
-		Vesicle = { kind = "tail", size = Vector3.new(1.1699, 1.1576, 1.64), at = Vector3.new(0, 0, 0) },
-		Aculeus = { kind = "tail", size = Vector3.new(0.44, 0.68, 1.15), at = Vector3.new(0, 0, 0) },
-		Thigh = { kind = "limb", size = Vector3.new(0.6, 0.5139, 2.95), at = Vector3.new(0, 0, 0) },
-		Shin = { kind = "limb", size = Vector3.new(0.44, 0.4048, 3.3), at = Vector3.new(0, 0, 0) },
-		ArmUpper = { kind = "limb", size = Vector3.new(0.72, 0.5546, 2.8), at = Vector3.new(0, 0, 0) },
-		ArmFore = { kind = "limb", size = Vector3.new(0.9206, 0.714, 2.6), at = Vector3.new(0, 0, 0) },
-		Hand = { kind = "hand", size = Vector3.new(1.3256, 0.8898, 1.9), at = Vector3.new(0, 0, 0) },
-		FingerToMinusX = { kind = "finger", size = Vector3.new(0.595, 0.43, 1.8), at = Vector3.new(0, 0, 0) },
-		FingerToPlusX = { kind = "finger", size = Vector3.new(0.595, 0.43, 1.8), at = Vector3.new(0, 0, 0) },
+		Tail1 = { kind = "tail", size = Vector3.new(1.3546, 1.4596, 2.85), at = Vector3.new(0, 0.1658, 0) },
+		Tail2 = { kind = "tail", size = Vector3.new(1.2542, 1.3515, 2.65), at = Vector3.new(0, 0.1535, 0) },
+		Tail3 = { kind = "tail", size = Vector3.new(1.1539, 1.2434, 2.5), at = Vector3.new(0, 0.1412, 0) },
+		Tail4 = { kind = "tail", size = Vector3.new(1.0535, 1.1353, 2.35), at = Vector3.new(0, 0.1289, 0) },
+		Tail5 = { kind = "tail", size = Vector3.new(0.9532, 1.0272, 2.2), at = Vector3.new(0, 0.1167, 0) },
+		Tail6 = { kind = "tail", size = Vector3.new(0.883, 0.9515, 2.05), at = Vector3.new(0, 0.1081, 0) },
+		Vesicle = { kind = "tail", size = Vector3.new(1.1722, 1.1944, 1.64), at = Vector3.new(0, -0.1538, 0) },
+		Aculeus = { kind = "tail", size = Vector3.new(0.42, 0.764, 1.15), at = Vector3.new(0, -0.172, 0) },
+		Thigh = { kind = "limb", size = Vector3.new(0.6, 0.7902, 2.95), at = Vector3.new(0, 0.1381, 0) },
+		Shin = { kind = "limb", size = Vector3.new(0.44, 0.692, 3.3), at = Vector3.new(0, 0.0694, 0) },
+		ArmUpper = { kind = "limb", size = Vector3.new(1.032, 0.5779, 2.8), at = Vector3.new(0, 0.0118, 0) },
+		ArmFore = { kind = "limb", size = Vector3.new(1.2271, 0.7395, 2.6), at = Vector3.new(0, 0.0234, 0) },
+		Hand = { kind = "hand", size = Vector3.new(1.3468, 0.9194, 1.9), at = Vector3.new(0.0106, 0.0002, 0) },
+		FingerToMinusX = { kind = "finger", size = Vector3.new(0.5998, 0.43, 1.8), at = Vector3.new(-0.0399, 0.005, 0) },
+		FingerToPlusX = { kind = "finger", size = Vector3.new(0.5998, 0.43, 1.8), at = Vector3.new(0.0399, 0.005, 0) },
 	},
 }
 

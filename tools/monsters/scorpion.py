@@ -129,13 +129,62 @@ def loft(bm, keys, z0, z1, samples=16, n=24):
             bm.faces.new((ring[k], ring[(k + 1) % n], centre))
 
 
+def surface(keys, z0, z1, t, th):
+    """The point on a loft's surface at `t` along it and angle `th` round it
+    (0 = +x, pi/2 = the back), and the way out from there. Roblox axes."""
+    keys = [{**DEFAULTS, **k} for k in keys]
+    f = {name: catmull(keys, t, name) for name in DEFAULTS}
+    e = 2 / max(f["p"], 1.2)
+    c, sn = math.cos(th), math.sin(th)
+    x = f["rx"] * spow(c, e)
+    y = (f["top"] if sn > 0 else f["bot"]) * spow(sn, e)
+    z = z0 + (z1 - z0) * t
+    out = Vector((c, sn, 0)).normalized()
+    return Vector((f["cx"] + x, f["cy"] + y, z)), out
+
+
+def spike(bm, base, direction, length, radius, segs=6):
+    """A cone from `base` (sunk a little into the surface) along `direction`. Roblox axes."""
+    d = Vector(direction).normalized()
+    start = Vector(base) - d * radius * 0.6
+    bd = to_blender(d).normalized()
+    rot = bd.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    centre = to_blender(start + d * (length / 2))
+    bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=True, segments=segs, radius1=radius, radius2=0.0, depth=length,
+                          matrix=Matrix.Translation(centre) @ rot)
+
+
+def granule(bm, at, r, out=None):
+    """A low bump, mostly sunk into the shell along `out`. Roblox axes."""
+    centre = Vector(at) - (Vector(out).normalized() * r * 0.55 if out is not None else Vector((0, r * 0.55, 0)))
+    ball(bm, tuple(centre), r, segs=6)
+
+
 def ball(bm, centre, r, segs=10):
     m = bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=max(6, segs // 2), radius=r)
     bmesh.ops.translate(bm, verts=m["verts"], vec=to_blender(centre))
 
 
+TILE = 2.4  # studs the chitin texture covers before it repeats
+
+
+def box_uv(bm):
+    """UVs by box projection, at the same scale on every piece (the chitin
+    texture tiles, so seams between projections hide in the pattern)."""
+    bm.normal_update()
+    uv = bm.loops.layers.uv.verify()
+    for face in bm.faces:
+        n = face.normal
+        ax = max(range(3), key=lambda i: abs(n[i]))
+        a, b = [(1, 2), (0, 2), (0, 1)][ax]
+        for loop in face.loops:
+            co = loop.vert.co
+            loop[uv].uv = (co[a] / TILE, co[b] / TILE)
+
+
 def finish(name, bm):
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    box_uv(bm)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -167,7 +216,7 @@ scene.view_settings.view_transform = "Standard"
 scene.display.render_aa = "8"
 sh = scene.display.shading
 sh.light = "STUDIO"
-sh.color_type = "MATERIAL"
+sh.color_type = "OBJECT"
 sh.show_shadows = True
 sh.show_cavity = True
 sh.cavity_type = "BOTH"
@@ -177,22 +226,133 @@ world.color = (0.55, 0.62, 0.72)
 scene.world = world
 
 
-def material(name, rgb):
-    m = bpy.data.materials.new(name)
-    m.diffuse_color = (*(c / 255 for c in rgb), 1)
-    m.roughness = 0.35
+import numpy as np
+
+TEX = 512
+
+
+def wrap_noise(rng, n, freqs, amps):
+    """Tileable noise: sine waves with whole-number frequencies across the tile."""
+    y, x = np.mgrid[0:n, 0:n] / n
+    out = np.zeros((n, n))
+    for (lo, hi), amp in zip(freqs, amps):
+        for _ in range(8):
+            fx, fy = rng.integers(-hi, hi + 1, 2)
+            if abs(fx) < lo and abs(fy) < lo:
+                continue
+            out += amp * np.sin(2 * np.pi * (fx * x + fy * y) + rng.uniform(0, 2 * np.pi))
+    return out / max(np.abs(out).max(), 1e-6)
+
+
+def wrap_dots(rng, n, count, radius):
+    """Tileable round dots (0 to 1), `radius` a share of the tile."""
+    y, x = np.mgrid[0:n, 0:n] / n
+    best = np.full((n, n), 9.0)
+    for _ in range(count):
+        px, py = rng.uniform(0, 1, 2)
+        dx = np.abs(x - px)
+        dx = np.minimum(dx, 1 - dx)
+        dy = np.abs(y - py)
+        dy = np.minimum(dy, 1 - dy)
+        r = radius * rng.uniform(0.6, 1.3)
+        best = np.minimum(best, np.sqrt(dx * dx + dy * dy) / r)
+    return np.clip(1 - best, 0, 1)
+
+
+def chitin_textures():
+    """Overlay colour (grime and wear over the part's own colour, which the
+    game sets per kind), normal and roughness maps for the shell. Tiles every
+    TILE studs."""
+    rng = np.random.default_rng(7)
+    n = TEX
+    broad = wrap_noise(rng, n, [(1, 3), (3, 7)], [1.0, 0.5])
+    fine = wrap_noise(rng, n, [(10, 24), (24, 48)], [1.0, 0.6])
+    pits = wrap_dots(rng, n, 70, 0.018) ** 1.5
+    bumps = wrap_dots(rng, n, 45, 0.04) ** 0.8
+    y, x = np.mgrid[0:n, 0:n] / n
+    scratch = np.zeros((n, n))
+    for _ in range(6):
+        fx, fy = rng.integers(-3, 4, 2)
+        if fx == 0 and fy == 0:
+            continue
+        wave = np.sin(2 * np.pi * (fx * x + fy * y) * 3 + rng.uniform(0, 6.28) + 0.6 * broad)
+        mask = wrap_noise(rng, n, [(1, 2)], [1]) > 0.3
+        scratch = np.maximum(scratch, np.clip((np.abs(wave) - 0.985) / 0.015, 0, 1) * mask)
+    height = 0.35 * broad + 0.18 * fine + 0.9 * bumps - 1.1 * pits - 0.3 * scratch
+
+    # Normal map (OpenGL: green up), from the height's slopes.
+    strength = 9.0
+    dx = (np.roll(height, -1, axis=1) - np.roll(height, 1, axis=1)) * strength
+    dy = (np.roll(height, -1, axis=0) - np.roll(height, 1, axis=0)) * strength
+    length = np.sqrt(dx * dx + dy * dy + 1)
+    ones = np.ones_like(height)
+    normal = np.dstack([0.5 - 0.5 * dx / length, 0.5 - 0.5 * dy / length, 0.5 + 0.5 / length, ones])
+
+    # Roughness: glossy shell, dull in pits and scratches (glTF: green = roughness, blue = metal).
+    rough = np.clip(0.3 + 0.12 * fine + 0.45 * pits + 0.3 * scratch - 0.12 * bumps, 0.12, 0.95)
+    orm = np.dstack([ones, rough, 0 * ones, ones])
+
+    # Overlay colour: dark grime in pits and blotches, pale wear on bumps and scratches.
+    rgb = np.zeros((n, n, 3))
+    alpha = np.zeros((n, n))
+    for color, a in (
+        ((0.04, 0.025, 0.02), 0.28 * np.clip(broad, 0, 1) + 0.12),
+        ((0.03, 0.02, 0.015), 0.75 * pits),
+        ((0.95, 0.85, 0.68), 0.22 * np.clip(bumps - 0.3, 0, 1)),
+        ((0.9, 0.82, 0.7), 0.35 * scratch),
+    ):
+        a = np.clip(a, 0, 1)
+        # Premultiplied "over", so the result is the colour and how much it covers.
+        rgb = rgb * (1 - a[..., None]) + np.array(color) * a[..., None]
+        alpha = alpha + (1 - alpha) * a
+    straight = np.clip(rgb / np.maximum(alpha[..., None], 1e-4), 0, 1)
+    color = np.dstack([straight, alpha])
+    return color, normal, orm
+
+
+def save_image(name, rgba, colorspace):
+    img = bpy.data.images.new(name, TEX, TEX, alpha=True)
+    img.colorspace_settings.name = colorspace
+    img.pixels.foreach_set(rgba.astype(np.float32).ravel())
+    img.filepath_raw = os.path.join(OUT, name + ".png")
+    img.file_format = "PNG"
+    img.save()
+    return img
+
+
+def chitin_material():
+    color, normal, orm = chitin_textures()
+    ci = save_image("chitin_color", color, "sRGB")
+    ni = save_image("chitin_normal", normal, "Non-Color")
+    ri = save_image("chitin_orm", orm, "Non-Color")
+    m = bpy.data.materials.new("Chitin")
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    tc = nt.nodes.new("ShaderNodeTexImage")
+    tc.image = ci
+    nt.links.new(tc.outputs["Color"], bsdf.inputs["Base Color"])
+    tn = nt.nodes.new("ShaderNodeTexImage")
+    tn.image = ni
+    nm = nt.nodes.new("ShaderNodeNormalMap")
+    nt.links.new(tn.outputs["Color"], nm.inputs["Color"])
+    nt.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+    tr = nt.nodes.new("ShaderNodeTexImage")
+    tr.image = ri
+    sep = nt.nodes.new("ShaderNodeSeparateColor")
+    nt.links.new(tr.outputs["Color"], sep.inputs["Color"])
+    nt.links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+    nt.links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
     return m
 
 
-# The mother's colours (the game sets colours per variant; these are for the renders).
-MAT = {
-    "shell": material("shell", (74, 42, 30)),
-    "plate": material("plate", (58, 32, 24)),
-    "limb": material("limb", (150, 84, 42)),
-    "belly": material("belly", (178, 120, 70)),
-    "tip": material("tip", (30, 20, 18)),
-    "bulb": material("bulb", (170, 96, 46)),
-    "eye": material("eye", (8, 8, 10)),
+CHITIN = chitin_material()
+EYE = bpy.data.materials.new("Eye")  # plain (no textures): the game makes the eyes glow
+
+# Render colours per role (the mother's); in the game the part colour does this.
+ROLE = {
+    "shell": (102, 60, 34), "plate": (84, 48, 28), "limb": (150, 84, 42), "belly": (186, 128, 74),
+    "tip": (30, 20, 18), "bulb": (170, 96, 46), "eye": (255, 40, 20),
 }
 
 pieces = {}  # name -> {obj, kind, mat, centre (blender, before centring)}
@@ -200,66 +360,119 @@ pieces = {}  # name -> {obj, kind, mat, centre (blender, before centring)}
 
 def piece(name, kind, mat, build):
     obj, centre = centred(name, build)
-    obj.data.materials.append(MAT[mat])
+    obj.data.materials.append(EYE if mat == "eye" else CHITIN)
+    obj.color = (*(c / 255 for c in ROLE[mat]), 1)
     pieces[name] = {"obj": obj, "kind": kind, "centre": centre}
     return obj
 
 
 # ---------------------------------------------------------------- body pieces
+import random
+
+PROSOMA_KEYS = [
+    {"t": 0.0, "cy": 2.25, "rx": 0.95, "top": 0.2, "bot": 0.28, "p": 3.0},
+    {"t": 0.04, "cy": 2.28, "rx": 1.05, "top": 0.4, "bot": 0.38, "p": 3.4},
+    {"t": 0.3, "cy": 2.38, "rx": 1.4, "top": 0.58, "bot": 0.46, "p": 3.6, "keel": 0.06, "keelAt": 0.08, "keelW": 0.06},
+    {"t": 0.6, "cy": 2.43, "rx": 1.72, "top": 0.64, "bot": 0.5, "p": 3.6, "keel": 0.07, "keelAt": 0.06, "keelW": 0.05},
+    {"t": 0.92, "cy": 2.45, "rx": 1.95, "top": 0.6, "bot": 0.5, "p": 3.6, "keel": 0.05, "keelAt": 0.05, "keelW": 0.05},
+    {"t": 1.0, "cy": 2.45, "rx": 1.92, "top": 0.42, "bot": 0.45, "p": 3.4},
+]
+PROSOMA_Z = (-4.95, 0.1)
+TERGITE_WIDTHS = [1.98, 2.12, 2.2, 2.16, 2.02, 1.72, 1.3]
+TERGITE_TOPS = [0.5, 0.52, 0.53, 0.52, 0.5, 0.48, 0.46]
+
+
+def tergite(i):
+    rx, top = TERGITE_WIDTHS[i], TERGITE_TOPS[i]
+    zf = 0.0 + i * 0.78
+    zb = zf + 0.98 + (0.2 if i == 6 else 0)
+    cy = 2.45 + 0.03 * i
+    last = i == 6
+    keys = [
+        {"t": 0.0, "cy": cy - 0.08, "rx": rx * 0.96, "top": top * 0.7, "bot": 0.42, "p": 5.0, "keel": 0.03, "keelAt": 0.4},
+        {"t": 0.15, "cy": cy - 0.02, "rx": rx * 0.99, "top": top * 0.92, "bot": 0.46, "p": 5.0, "keel": 0.05, "keelAt": 0.4},
+        {"t": 0.75, "cy": cy, "rx": rx * (0.88 if last else 1.0), "top": top, "bot": 0.48, "p": 5.0, "keel": 0.06, "keelAt": 0.4},
+        {"t": 0.92, "cy": cy + 0.03, "rx": rx * (0.68 if last else 1.0), "top": top * 1.02, "bot": 0.46, "p": 5.0, "keel": 0.04, "keelAt": 0.4},
+        {"t": 1.0, "cy": cy + 0.01, "rx": rx * (0.55 if last else 0.98), "top": top * 0.86, "bot": 0.4, "p": 4.0},
+    ]
+    return keys, zf, zb
+
+
 def prosoma(bm):
-    # The head shield: narrow at the front, domed, square edged.
-    loft(bm, [
-        {"t": 0.0, "cy": 2.25, "rx": 0.95, "top": 0.2, "bot": 0.28, "p": 3.0},
-        {"t": 0.04, "cy": 2.28, "rx": 1.05, "top": 0.4, "bot": 0.38, "p": 3.4},
-        {"t": 0.3, "cy": 2.38, "rx": 1.4, "top": 0.58, "bot": 0.46, "p": 3.6},
-        {"t": 0.6, "cy": 2.43, "rx": 1.72, "top": 0.64, "bot": 0.5, "p": 3.6},
-        {"t": 0.92, "cy": 2.45, "rx": 1.95, "top": 0.6, "bot": 0.5, "p": 3.6},
-        {"t": 1.0, "cy": 2.45, "rx": 1.92, "top": 0.42, "bot": 0.45, "p": 3.4},
-    ], -4.95, 0.1, samples=20, n=28)
+    # The head shield: narrow at the front, domed, square edged, a ridge down
+    # the middle and rough with granules.
+    loft(bm, PROSOMA_KEYS, *PROSOMA_Z, samples=24, n=32)
     # The eye mound in the middle.
     loft(bm, [
         {"t": 0.0, "cy": 3.0, "rx": 0.05, "top": 0.03, "bot": 0.05},
-        {"t": 0.3, "cy": 2.95, "rx": 0.34, "top": 0.18, "bot": 0.1},
-        {"t": 0.7, "cy": 2.95, "rx": 0.36, "top": 0.18, "bot": 0.1},
+        {"t": 0.3, "cy": 2.95, "rx": 0.34, "top": 0.2, "bot": 0.1},
+        {"t": 0.7, "cy": 2.95, "rx": 0.36, "top": 0.2, "bot": 0.1},
         {"t": 1.0, "cy": 3.0, "rx": 0.05, "top": 0.03, "bot": 0.05},
     ], -3.95, -2.85, samples=8, n=16)
+    # Brow ridges over the eyes.
+    for side in (-1, 1):
+        loft(bm, [
+            {"t": 0.0, "cx": side * 0.3, "cy": 3.0, "rx": 0.04, "top": 0.03, "bot": 0.03},
+            {"t": 0.5, "cx": side * 0.34, "cy": 3.1, "rx": 0.08, "top": 0.09, "bot": 0.05},
+            {"t": 1.0, "cx": side * 0.3, "cy": 3.0, "rx": 0.04, "top": 0.03, "bot": 0.03},
+        ], -3.85, -3.0, samples=6, n=10)
+    rng = random.Random(11)
+    for _ in range(30):
+        t = rng.uniform(0.08, 0.95)
+        th = rng.uniform(0.25, math.pi - 0.25)
+        at, out = surface(PROSOMA_KEYS, *PROSOMA_Z, t, th)
+        if abs(at.x) < 0.5 and -4.0 < at.z < -2.8:
+            continue  # leave the eye mound clear
+        granule(bm, at, rng.uniform(0.05, 0.08), out)
 
 
 def eyes(bm):
     for side in (-1, 1):
-        ball(bm, (side * 0.15, 3.15, -3.42), 0.1)
+        ball(bm, (side * 0.16, 3.19, -3.42), 0.16)
         for dx, dy, dz in ((0.82, 2.7, -4.62), (0.92, 2.67, -4.48), (0.74, 2.72, -4.74)):
-            ball(bm, (side * dx, dy, dz), 0.06, segs=8)
+            ball(bm, (side * dx, dy, dz), 0.085, segs=8)
 
 
 def chelicerae(bm):
     for side in (-1, 1):
-        loft(bm, [
+        keys = [
             {"t": 0.0, "cx": side * 0.36, "cy": 2.12, "rx": 0.26, "top": 0.22, "bot": 0.2},
             {"t": 0.55, "cx": side * 0.36, "cy": 2.1, "rx": 0.24, "top": 0.2, "bot": 0.18},
             {"t": 0.85, "cx": side * 0.3, "cy": 2.06, "rx": 0.15, "top": 0.12, "bot": 0.1},
             {"t": 1.0, "cx": side * 0.24, "cy": 2.0, "rx": 0.03, "top": 0.03, "bot": 0.03},
-        ], -4.75, -5.75, samples=8, n=12)
+        ]
+        loft(bm, keys, -4.75, -5.75, samples=8, n=12)
+        at, _ = surface(keys, -4.75, -5.75, 0.8, -math.pi / 2)
+        spike(bm, at, (-side * 0.4, -1, -0.8), 0.22, 0.05)
 
 
 def mesosoma(bm):
-    # Seven back plates, each tucked under the one in front, with a raised rim
-    # and three faint ridges.
-    widths = [1.98, 2.12, 2.2, 2.16, 2.02, 1.72, 1.3]
-    tops = [0.5, 0.52, 0.53, 0.52, 0.5, 0.48, 0.46]
-    for i, (rx, top) in enumerate(zip(widths, tops)):
-        zf = 0.0 + i * 0.78
-        zb = zf + 0.98 + (0.2 if i == 6 else 0)
-        cy = 2.45 + 0.03 * i
-        last = i == 6
-        keys = [
-            {"t": 0.0, "cy": cy - 0.08, "rx": rx * 0.96, "top": top * 0.7, "bot": 0.42, "p": 5.0, "keel": 0.03, "keelAt": 0.4},
-            {"t": 0.15, "cy": cy - 0.02, "rx": rx * 0.99, "top": top * 0.92, "bot": 0.46, "p": 5.0, "keel": 0.035, "keelAt": 0.4},
-            {"t": 0.75, "cy": cy, "rx": rx * (0.88 if last else 1.0), "top": top, "bot": 0.48, "p": 5.0, "keel": 0.04, "keelAt": 0.4},
-            {"t": 0.92, "cy": cy + 0.03, "rx": rx * (0.68 if last else 1.0), "top": top * 1.02, "bot": 0.46, "p": 5.0, "keel": 0.03, "keelAt": 0.4},
-            {"t": 1.0, "cy": cy + 0.01, "rx": rx * (0.55 if last else 0.98), "top": top * 0.86, "bot": 0.4, "p": 4.0},
-        ]
-        loft(bm, keys, zf, zb, samples=8, n=28)
+    # Seven back plates, each tucked under the one in front, with raised
+    # ridges and a row of granules along each.
+    rng = random.Random(12)
+    for i in range(7):
+        keys, zf, zb = tergite(i)
+        loft(bm, keys, zf, zb, samples=8, n=32)
+        for th in (math.pi / 2, math.pi / 2 - 0.62, math.pi / 2 + 0.62):
+            for t in (0.35, 0.7):
+                at, out = surface(keys, zf, zb, t, th)
+                granule(bm, at, rng.uniform(0.06, 0.09), out)
+        for side in (-1, 1):
+            at, out = surface(keys, zf, zb, 0.6, math.pi / 2 - side * 1.25)
+            granule(bm, at, 0.07, out)
+
+
+def back_spikes(bm):
+    # The mother's armour: a row of thorns down each side of her back.
+    for i in range(6):
+        keys, zf, zb = tergite(i)
+        for side in (-1, 1):
+            at, _ = surface(keys, zf, zb, 0.72, math.pi / 2 - side * 0.62)
+            length = 0.55 - 0.04 * i
+            spike(bm, at, (side * 0.3, 1, 0.55), length, 0.11, segs=7)
+    for side in (-1, 1):
+        at, _ = surface(PROSOMA_KEYS, *PROSOMA_Z, 0.85, math.pi / 2 - side * 0.5)
+        spike(bm, at, (side * 0.45, 1, 0.3), 0.42, 0.1, segs=7)
 
 
 def belly(bm):
@@ -276,6 +489,7 @@ piece("Prosoma", "body", "shell", prosoma)
 piece("Eyes", "body", "eye", eyes)
 piece("Chelicerae", "body", "plate", chelicerae)
 piece("Mesosoma", "body", "plate", mesosoma)
+piece("BackSpikes", "body", "tip", back_spikes)
 piece("Belly", "body", "belly", belly)
 
 
@@ -283,16 +497,27 @@ piece("Belly", "body", "belly", belly)
 def tail_segment(i):
     length = TAIL[i] + OVER["tail"]
     w = TAIL_WIDTH[i]
+    h = 0.9
+    keys = [
+        {"t": 0.0, "rx": 0.62 * w / 2, "top": 0.62 * w * h / 2, "bot": 0.62 * w * h / 2, "p": 2.4},
+        {"t": 0.14, "rx": 0.96 * w / 2, "top": 0.95 * w * h / 2, "bot": 0.9 * w * h / 2, "p": 2.8, "keel": 0.06 * w, "keelAt": 0.55},
+        {"t": 0.55, "rx": w / 2, "top": w * h / 2, "bot": 0.92 * w * h / 2, "p": 2.8, "keel": 0.11 * w, "keelAt": 0.55},
+        {"t": 0.88, "rx": 0.97 * w / 2, "top": 0.97 * w * h / 2, "bot": 0.9 * w * h / 2, "p": 2.8, "keel": 0.09 * w, "keelAt": 0.55},
+        {"t": 1.0, "rx": 0.8 * w / 2, "top": 0.8 * w * h / 2, "bot": 0.78 * w * h / 2, "p": 2.4},
+    ]
 
     def build(bm):
-        h = 0.9
-        loft(bm, [
-            {"t": 0.0, "rx": 0.62 * w / 2, "top": 0.62 * w * h / 2, "bot": 0.62 * w * h / 2, "p": 2.4},
-            {"t": 0.14, "rx": 0.96 * w / 2, "top": 0.95 * w * h / 2, "bot": 0.9 * w * h / 2, "p": 2.6, "keel": 0.05 * w, "keelAt": 0.55},
-            {"t": 0.55, "rx": w / 2, "top": w * h / 2, "bot": 0.92 * w * h / 2, "p": 2.6, "keel": 0.1 * w, "keelAt": 0.55},
-            {"t": 0.88, "rx": 0.97 * w / 2, "top": 0.97 * w * h / 2, "bot": 0.9 * w * h / 2, "p": 2.6, "keel": 0.07 * w, "keelAt": 0.55},
-            {"t": 1.0, "rx": 0.8 * w / 2, "top": 0.8 * w * h / 2, "bot": 0.78 * w * h / 2, "p": 2.4},
-        ], length / 2, -length / 2, samples=12, n=24)
+        loft(bm, keys, length / 2, -length / 2, samples=14, n=28)
+        # Saw teeth along both back ridges, raked toward the body.
+        for side in (-1, 1):
+            for t in (0.3, 0.52, 0.74):
+                at, _ = surface(keys, length / 2, -length / 2, t, math.pi / 2 - side * 0.55)
+                spike(bm, at + Vector((0, 0.06 * w, 0)), (side * 0.35, 1, 0.6), 0.3 * w, 0.09 * w)
+        # Granules down the underside ridges.
+        for side in (-1, 1):
+            for t in (0.35, 0.65):
+                at, out = surface(keys, length / 2, -length / 2, t, -math.pi / 2 - side * 0.5)
+                granule(bm, at, 0.07 * w, out)
     return build
 
 
@@ -301,26 +526,33 @@ for i in range(6):
 
 
 def vesicle(bm):
-    # The venom bulb: swollen underneath.
+    # The venom bulb: swollen underneath, with the spur under the barb.
     w = TAIL_WIDTH[6]
     length = TAIL[6] * 1.1 + 0.1
-    loft(bm, [
+    keys = [
         {"t": 0.0, "rx": 0.28 * w, "top": 0.26 * w, "bot": 0.28 * w},
         {"t": 0.3, "rx": 0.5 * w, "top": 0.42 * w, "bot": 0.56 * w, "cy": -0.04},
         {"t": 0.65, "rx": 0.44 * w, "top": 0.36 * w, "bot": 0.5 * w, "cy": -0.08},
         {"t": 1.0, "rx": 0.16 * w, "top": 0.14 * w, "bot": 0.16 * w, "cy": -0.12},
-    ], length / 2, -length / 2, samples=14, n=24)
+    ]
+    loft(bm, keys, length / 2, -length / 2, samples=16, n=28)
+    at, _ = surface(keys, length / 2, -length / 2, 0.78, -math.pi / 2)
+    spike(bm, at, (0, -1, -0.7), 0.32, 0.09, segs=7)
+    rng = random.Random(13)
+    for _ in range(10):
+        at, out = surface(keys, length / 2, -length / 2, rng.uniform(0.2, 0.7), rng.uniform(-math.pi * 0.9, -math.pi * 0.1))
+        granule(bm, at, rng.uniform(0.05, 0.07), out)
 
 
 def aculeus(bm):
-    # The barb: a hook curving down (the underside, -y).
+    # The barb: long, thin and hooked down (the underside, -y).
     length = TAIL[7]
     loft(bm, [
-        {"t": 0.0, "rx": 0.22, "top": 0.22, "bot": 0.22},
-        {"t": 0.4, "rx": 0.16, "top": 0.16, "bot": 0.16, "cy": -0.06},
-        {"t": 0.75, "rx": 0.09, "top": 0.09, "bot": 0.09, "cy": -0.22},
-        {"t": 1.0, "rx": 0.01, "top": 0.01, "bot": 0.01, "cy": -0.45},
-    ], length / 2, -length / 2, samples=12, n=16)
+        {"t": 0.0, "rx": 0.21, "top": 0.21, "bot": 0.21},
+        {"t": 0.35, "rx": 0.14, "top": 0.14, "bot": 0.14, "cy": -0.05},
+        {"t": 0.7, "rx": 0.065, "top": 0.065, "bot": 0.065, "cy": -0.22},
+        {"t": 1.0, "rx": 0.004, "top": 0.004, "bot": 0.004, "cy": -0.55},
+    ], length / 2, -length / 2, samples=16, n=16)
 
 
 piece("Vesicle", "tail", "bulb", vesicle)
@@ -328,10 +560,33 @@ piece("Aculeus", "tail", "tip", aculeus)
 
 
 # ---------------------------------------------------------------- legs and arms
-def limb(length, keys, n=18, samples=14):
+def limb(length, keys, extras=None, n=18, samples=14):
     def build(bm):
         loft(bm, keys, length / 2, -length / 2, samples=samples, n=n)
+        if extras:
+            extras(bm, keys, length / 2, -length / 2)
     return build
+
+
+def spines(rows, length, radius, lean=0.7):
+    """Spines at (t, angle) spots, raked toward the far end (-z)."""
+    def add(bm, keys, z0, z1):
+        for t, th in rows:
+            at, out = surface(keys, z0, z1, t, th)
+            spike(bm, at, out + Vector((0, 0, -lean)), length, radius)
+    return add
+
+
+def rough(count, seed, size, lo=0.2, hi=math.pi - 0.2, then=None):
+    """Granules scattered over the back and sides."""
+    def add(bm, keys, z0, z1):
+        rng = random.Random(seed)
+        for _ in range(count):
+            at, out = surface(keys, z0, z1, rng.uniform(0.08, 0.92), rng.uniform(lo, hi))
+            granule(bm, at, rng.uniform(size * 0.8, size * 1.2), out)
+        if then:
+            then(bm, keys, z0, z1)
+    return add
 
 
 THIGH_LEN = LEG[0] + OVER["thigh"]
@@ -340,9 +595,9 @@ piece("Thigh", "limb", "limb", limb(THIGH_LEN, [
     {"t": 0.0, "rx": 0.3, "top": 0.26, "bot": 0.26, "p": 2.6},
     {"t": 0.12, "rx": 0.27, "top": 0.24, "bot": 0.23, "p": 2.6},
     {"t": 0.55, "rx": 0.22, "top": 0.2, "bot": 0.19, "p": 2.6},
-    {"t": 0.9, "rx": 0.24, "top": 0.22, "bot": 0.21, "p": 2.6},
+    {"t": 0.9, "rx": 0.25, "top": 0.23, "bot": 0.21, "p": 2.6},
     {"t": 1.0, "rx": 0.19, "top": 0.18, "bot": 0.18, "p": 2.4},
-]))
+], spines([(0.28, math.pi / 2), (0.5, math.pi / 2 + 0.5), (0.72, math.pi / 2), (0.9, math.pi / 2 - 0.5)], 0.42, 0.07)))
 piece("Shin", "limb", "limb", limb(SHIN_LEN, [
     {"t": 0.0, "rx": 0.22, "top": 0.21, "bot": 0.2, "p": 2.4},
     {"t": 0.3, "rx": 0.19, "top": 0.18, "bot": 0.17, "p": 2.4},
@@ -350,37 +605,48 @@ piece("Shin", "limb", "limb", limb(SHIN_LEN, [
     {"t": 0.85, "rx": 0.1, "top": 0.09, "bot": 0.09, "cy": -0.02},
     {"t": 0.94, "rx": 0.06, "top": 0.06, "bot": 0.06, "cy": -0.07},
     {"t": 1.0, "rx": 0.015, "top": 0.015, "bot": 0.015, "cy": -0.16},
-]))
+], spines([(0.18, math.pi / 2), (0.36, math.pi / 2), (0.54, math.pi / 2), (0.84, -math.pi / 2 + 0.6), (0.84, -math.pi / 2 - 0.6)], 0.3, 0.05)))
 UPPER_LEN = ARM[0] + OVER["upper"]
 FORE_LEN = ARM[1] + OVER["fore"]
 piece("ArmUpper", "limb", "limb", limb(UPPER_LEN, [
     {"t": 0.0, "rx": 0.36, "top": 0.28, "bot": 0.28, "p": 3.0},
-    {"t": 0.5, "rx": 0.32, "top": 0.26, "bot": 0.25, "p": 3.0, "keel": 0.03, "keelAt": 0.5},
+    {"t": 0.5, "rx": 0.32, "top": 0.26, "bot": 0.25, "p": 3.0, "keel": 0.04, "keelAt": 0.5},
     {"t": 1.0, "rx": 0.35, "top": 0.28, "bot": 0.27, "p": 3.0},
-]))
+], rough(10, 21, 0.07, then=spines([(0.4, 0.0), (0.4, math.pi), (0.75, 0.0), (0.75, math.pi)], 0.26, 0.06))))
 piece("ArmFore", "limb", "shell", limb(FORE_LEN, [
     {"t": 0.0, "rx": 0.34, "top": 0.28, "bot": 0.27, "p": 3.0},
-    {"t": 0.5, "rx": 0.37, "top": 0.3, "bot": 0.29, "p": 3.0, "keel": 0.04, "keelAt": 0.5},
-    {"t": 0.85, "rx": 0.46, "top": 0.37, "bot": 0.35, "p": 3.0, "keel": 0.04, "keelAt": 0.5},
+    {"t": 0.5, "rx": 0.37, "top": 0.3, "bot": 0.29, "p": 3.0, "keel": 0.05, "keelAt": 0.5},
+    {"t": 0.85, "rx": 0.46, "top": 0.37, "bot": 0.35, "p": 3.0, "keel": 0.05, "keelAt": 0.5},
     {"t": 1.0, "rx": 0.4, "top": 0.32, "bot": 0.3, "p": 2.8},
-]))
+], rough(12, 22, 0.075, then=spines([(0.3, 0.0), (0.3, math.pi), (0.62, 0.0), (0.62, math.pi)], 0.3, 0.07))))
 piece("Hand", "hand", "limb", limb(HAND_LEN, [
     {"t": 0.0, "rx": 0.38, "top": 0.3, "bot": 0.3, "p": 2.6},
-    {"t": 0.2, "rx": 0.6, "top": 0.4, "bot": 0.4, "p": 3.0, "keel": 0.05, "keelAt": 0.45},
-    {"t": 0.6, "rx": 0.66, "top": 0.43, "bot": 0.42, "p": 3.0, "keel": 0.05, "keelAt": 0.45},
+    {"t": 0.2, "rx": 0.6, "top": 0.4, "bot": 0.4, "p": 3.0, "keel": 0.07, "keelAt": 0.45},
+    {"t": 0.6, "rx": 0.66, "top": 0.43, "bot": 0.42, "p": 3.0, "keel": 0.07, "keelAt": 0.45},
     {"t": 0.9, "rx": 0.52, "top": 0.34, "bot": 0.33, "p": 2.8},
     {"t": 1.0, "rx": 0.42, "top": 0.26, "bot": 0.26, "p": 2.6},
-], n=24, samples=14))
+], rough(26, 23, 0.08, lo=-math.pi + 0.3, hi=math.pi - 0.3), n=28, samples=16))
 
 
 def finger(direction):
-    # A pincer finger, curving toward `direction` (-1 = -x, +1 = +x), toothed on that side.
-    return limb(FINGER_LEN, [
-        {"t": 0.0, "rx": 0.26, "top": 0.22, "bot": 0.21, "cx": 0, "teeth": direction},
-        {"t": 0.4, "rx": 0.2, "top": 0.17, "bot": 0.16, "cx": direction * 0.05, "teeth": direction},
-        {"t": 0.75, "rx": 0.12, "top": 0.1, "bot": 0.1, "cx": direction * 0.14, "teeth": direction},
-        {"t": 1.0, "rx": 0.015, "top": 0.015, "bot": 0.015, "cx": direction * 0.32, "teeth": direction},
-    ], n=16, samples=16)
+    # A pincer finger, curving toward `direction` (-1 = -x, +1 = +x), with a
+    # row of teeth on that side.
+    keys = [
+        {"t": 0.0, "rx": 0.26, "top": 0.22, "bot": 0.21, "cx": 0},
+        {"t": 0.4, "rx": 0.2, "top": 0.17, "bot": 0.16, "cx": direction * 0.05},
+        {"t": 0.75, "rx": 0.12, "top": 0.1, "bot": 0.1, "cx": direction * 0.14},
+        {"t": 1.0, "rx": 0.015, "top": 0.015, "bot": 0.015, "cx": direction * 0.32},
+    ]
+
+    def teeth(bm, keys_, z0, z1):
+        th = 0.0 if direction > 0 else math.pi
+        t = 0.1
+        while t < 0.86:
+            at, _ = surface(keys_, z0, z1, t, th)
+            spike(bm, at, (direction, 0, -0.45), 0.12 * (1 - 0.5 * t), 0.04, segs=5)
+            t += 0.075
+
+    return limb(FINGER_LEN, keys, teeth, n=16, samples=18)
 
 
 piece("FingerToMinusX", "finger", "tip", finger(-1))
@@ -452,7 +718,7 @@ def mirror(p):
 
 
 def pose_idle():
-    for name in ("Prosoma", "Eyes", "Chelicerae", "Mesosoma", "Belly"):
+    for name in ("Prosoma", "Eyes", "Chelicerae", "Mesosoma", "BackSpikes", "Belly"):
         o = pieces[name]["obj"]
         o.location = pieces[name]["centre"]
     pts, b0, c = solve_tail(0.4, 6.9)
@@ -495,7 +761,7 @@ def pose_idle():
     bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=40)
     bm.to_mesh(ground)
     g = bpy.data.objects.new("Ground", ground)
-    g.data.materials.append(material("sand", (222, 190, 140)))
+    g.color = (222 / 255, 190 / 255, 140 / 255, 1)
     scene.collection.objects.link(g)
 
 
@@ -560,7 +826,9 @@ if DO_EXPORT:
     rows = []
     for name in names:
         p = pieces[name]
-        at = to_roblox(p["centre"]) if p["kind"] == "body" else (0, 0, 0)
+        # Body pieces: the box centre in the body's frame. The rest: the box
+        # centre from the middle of the joint axis (spines on one side push it off).
+        at = to_roblox(p["centre"])
         rows.append(f'\t\t{name} = {{ kind = "{p["kind"]}", size = {vec(size_of(p["obj"]))}, at = {vec(at)} }},')
     text = f'''--!strict
 --[[
@@ -579,6 +847,9 @@ if DO_EXPORT:
 	       finger  a pincer finger (FingerToMinusX curves toward -x, ToPlusX toward +x)
 	size   its size at scale 1; stretched pieces keep x and y and take their
 	       length along z from the joints
+	at     body pieces: the box centre in the body's frame; the rest: the box
+	       centre from the middle of the joint axis (Roblox centres a MeshPart
+	       on its box, and spines on one side push the box off the axis)
 	Long pieces run along z: near joint +z, far joint -z, back (dorsal) side +y.
 ]]
 

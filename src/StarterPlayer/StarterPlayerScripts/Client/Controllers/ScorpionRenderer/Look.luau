@@ -39,6 +39,7 @@ local MESH = ScorpionMesh.pieces
 local PIVOT = Vector3.new(0, 2.2, -0.6) -- the body rears and ducks about this
 local STEP_REACH = 1.25 -- studs a foot may drift from rest before it steps (scale 1)
 local STEP_HEIGHT = 0.9
+local CROUCH = -0.35 -- the body hangs this much lower than the hull's height: low and wide, knees up
 local GROUPS = { [1] = 1, [2] = 2, [3] = 1, [4] = 2 } -- right legs; the left take the other set
 -- How far stretched pieces run past their joints (as the meshes were made).
 local OVER = { thigh = 0.25, shin = 0.1, upper = 0.3, fore = 0.3, tail = 0.35 }
@@ -47,6 +48,7 @@ local BODY_PIECES = {
 	{ name = "Eyes", role = "eye" },
 	{ name = "Chelicerae", role = "plate" },
 	{ name = "Mesosoma", role = "plate" },
+	{ name = "BackSpikes", role = "tip", only = "spikes" }, -- the mother's thorns
 	{ name = "Belly", role = "belly" },
 }
 local TAIL_PIECES = { "Tail1", "Tail2", "Tail3", "Tail4", "Tail5", "Tail6", "Vesicle", "Aculeus" }
@@ -132,9 +134,10 @@ local function piece(parent: Instance, name: string, color: Color3): BasePart
 		p.BottomSurface = Enum.SurfaceType.Smooth
 	end
 	p.Name = name
+	-- With the Blender pieces this is the colour under the chitin texture
+	-- (its SurfaceAppearance overlays grime, wear, bumps and gloss on it).
 	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
-	p.Reflectance = 0.02
+	p.Material = if template then Enum.Material.Plastic else Enum.Material.SmoothPlastic
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
@@ -183,7 +186,14 @@ function Look.new(model: Model, root: BasePart): Look
 
 	local static = {}
 	for _, body in BODY_PIECES do
+		if body.only and not (kind :: any)[body.only] then
+			continue
+		end
 		local p = piece(folder, body.name, colors[body.role])
+		if body.name == "Eyes" then
+			p.Material = Enum.Material.Neon -- they glow
+			p.Color = kind.eyeGlow
+		end
 		p.Size = MESH[body.name].size * s
 		table.insert(static, { part = p, offset = CFrame.new(MESH[body.name].at * s) })
 	end
@@ -306,7 +316,7 @@ type Want = {
 	folded: boolean,
 }
 
-local IDLE_TIP = Vector3.new(0, 6.9, 0.4)
+local IDLE_TIP = Vector3.new(0, 7.4, -0.3) -- arched well forward over the back
 local REARED_TIP = Vector3.new(0, 9.4, 3.2)
 local GRIP = Vector3.new(2.25, 0, 0.85) -- wrist from the boulder's centre (right claw)
 local GRIP_AIM = Vector3.new(0.7, 0, -0.15)
@@ -324,18 +334,21 @@ end
 local function wanted(kind: Scorpion.Kind, state: string, t: number, now: number, carryFrom: Vector3?): Want
 	local tempo = kind.tempo
 	local sway = Vector3.new(math.sin(now * 1.3 * tempo) * 0.35, math.sin(now * 2.1 * tempo) * 0.25, 0)
+	-- Now and then the tail jerks forward, as if about to strike.
+	local twitch = math.max(0, math.sin(now * 0.8 * tempo + 1)) ^ 40
 	local snapRate = 1.9 * tempo
 	local want: Want = {
 		lift = math.sin(now * 2.4) * 0.05,
 		pitch = 0,
-		tip = IDLE_TIP + sway,
+		tip = IDLE_TIP + sway + Vector3.new(0, 0.5, -1.2) * twitch,
 		tipRate = 6 * tempo,
-		wrist = Vector3.new(2.2, 2.2 + math.sin(now * 2) * 0.12, -7.9),
-		aim = Vector3.new(2.45, 2.25, -9.2),
-		open = 0.22 + 0.4 * math.max(0, math.sin(now * snapRate)) ^ 10,
-		wristL = Vector3.new(-2.2, 2.2 + math.sin(now * 2 + 1.3) * 0.12, -7.9),
-		aimL = Vector3.new(-2.45, 2.25, -9.2),
-		openL = 0.22 + 0.4 * math.max(0, math.sin(now * snapRate + 2.2)) ^ 10,
+		-- Pincers up and open, snapping.
+		wrist = Vector3.new(2.5, 3.0 + math.sin(now * 2) * 0.12, -7.4),
+		aim = Vector3.new(2.85, 3.45, -8.8),
+		open = 0.32 + 0.45 * math.max(0, math.sin(now * snapRate)) ^ 10,
+		wristL = Vector3.new(-2.5, 3.0 + math.sin(now * 2 + 1.3) * 0.12, -7.4),
+		aimL = Vector3.new(-2.85, 3.45, -8.8),
+		openL = 0.32 + 0.45 * math.max(0, math.sin(now * snapRate + 2.2)) ^ 10,
 		clawRate = 8 * tempo,
 		hold = nil,
 		folded = false,
@@ -503,15 +516,17 @@ end
 
 local function stretch(p: BasePart, name: string, a: Vector3, b: Vector3, up: Vector3, over: number, s: number, parts: { BasePart }, frames: { CFrame })
 	local cf, length = between(a, b, up)
-	local size = MESH[name].size
-	p.Size = Vector3.new(size.X * s, size.Y * s, length + over * s)
+	local size, at = MESH[name].size, MESH[name].at
+	local long = length + over * s
+	p.Size = Vector3.new(size.X * s, size.Y * s, long)
 	table.insert(parts, p)
-	table.insert(frames, cf)
+	-- The box's centre sits off the joint axis by `at` (stretched with the piece).
+	table.insert(frames, cf * CFrame.new(at.X * s, at.Y * s, at.Z * long / size.Z))
 end
 
 local function poseLeg(leg: Leg, bodyCF: CFrame, s: number, parts: { BasePart }, frames: { CFrame })
 	local hip = bodyCF:PointToWorldSpace(leg.hip * s)
-	local pole = bodyCF:VectorToWorldSpace(Vector3.new(leg.side, 1.5, 0))
+	local pole = bodyCF:VectorToWorldSpace(Vector3.new(leg.side, 2.2, 0))
 	local knee, foot = Scorpion.ik2(hip, leg.foot, Scorpion.LEG[1] * s, Scorpion.LEG[2] * s, pole)
 	stretch(leg.thigh, "Thigh", hip, knee, pole, OVER.thigh, s, parts, frames)
 	stretch(leg.shin, "Shin", knee, foot, pole, OVER.shin, s, parts, frames)
@@ -531,15 +546,17 @@ local function poseClaw(claw: Claw, base: CFrame, bodyCF: CFrame, s: number, par
 	dir = if dir.Magnitude > 1e-3 then dir.Unit else bodyCF.LookVector
 	local handLength = ScorpionMesh.handLength * s
 	table.insert(parts, claw.hand)
-	table.insert(frames, CFrame.lookAt(wrist + dir * (handLength / 2 - 0.15 * s), wrist + dir * handLength, up))
+	table.insert(frames, CFrame.lookAt(wrist + dir * (handLength / 2 - 0.15 * s), wrist + dir * handLength, up) * CFrame.new(MESH.Hand.at * s))
 	-- Both fingers hinge at the end of the palm; the outer one barely moves,
 	-- the inner one swings open toward the middle.
 	local tip = CFrame.lookAt(wrist + dir * (handLength - 0.2 * s), wrist + dir * (handLength + 1), up)
 	local reach = (ScorpionMesh.fingerLength / 2 - 0.1) * s
 	table.insert(parts, claw.outer)
-	table.insert(frames, tip * CFrame.new(side * 0.28 * s, 0, 0) * CFrame.Angles(0, -side * claw.open * 0.35, 0) * CFrame.new(0, 0, -reach))
+	local outerAt = MESH[claw.outer.Name].at * s
+	local innerAt = MESH[claw.inner.Name].at * s * 0.9
+	table.insert(frames, tip * CFrame.new(side * 0.28 * s, 0, 0) * CFrame.Angles(0, -side * claw.open * 0.35, 0) * CFrame.new(0, 0, -reach) * CFrame.new(outerAt))
 	table.insert(parts, claw.inner)
-	table.insert(frames, tip * CFrame.new(-side * 0.26 * s, -0.04 * s, 0) * CFrame.Angles(0, side * claw.open, 0) * CFrame.new(0, 0, -reach * 0.92))
+	table.insert(frames, tip * CFrame.new(-side * 0.26 * s, -0.04 * s, 0) * CFrame.Angles(0, side * claw.open, 0) * CFrame.new(0, 0, -reach * 0.92) * CFrame.new(innerAt))
 end
 
 function Look.update(look: Look, now: number, dt: number)
@@ -602,11 +619,12 @@ function Look.update(look: Look, now: number, dt: number)
 		look.hold = nil
 	end
 
+	local crouch = if want.folded then 0 else CROUCH
 	local bodyCF = base
 		* CFrame.new(PIVOT * s)
 		* CFrame.Angles(-look.pitch, 0, 0)
 		* CFrame.new(-PIVOT * s)
-		* CFrame.new(0, look.lift * s, 0)
+		* CFrame.new(0, (look.lift + crouch) * s, 0)
 
 	stepLegs(look, base, bodyCF, want.folded, dt, now)
 

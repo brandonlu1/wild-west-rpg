@@ -102,11 +102,11 @@ Scorpion.HIPS = {
 	Vector3.new(1.9, 2.05, -1.1),
 	Vector3.new(1.75, 2.05, 0.0),
 }
-Scorpion.FEET = {
-	Vector3.new(4.6, 0, -5.5),
-	Vector3.new(5.4, 0, -3.0),
-	Vector3.new(5.4, 0, -0.4),
-	Vector3.new(4.7, 0, 2.5),
+Scorpion.FEET = { -- set wide, so the knees stand up high (spidery)
+	Vector3.new(5.0, 0, -5.6),
+	Vector3.new(5.8, 0, -3.0),
+	Vector3.new(5.8, 0, -0.3),
+	Vector3.new(5.1, 0, 2.7),
 }
 Scorpion.LEG = { 2.7, 3.2 } -- thigh, shin
 
@@ -126,7 +126,9 @@ export type Variant = {
 	wander: number, -- and ambling about
 	keep: { near: number, far: number }?, -- the distance it fights from (keepAway)
 	respawn: number,
-	colors: { [string]: Color3 }, -- shell, plate, limb, belly, tip, bulb, eye
+	spikes: boolean, -- thorns down its back (the BackSpikes piece)
+	eyeGlow: Color3,
+	colors: { [string]: Color3 }, -- shell, plate, limb, belly, tip, bulb
 }
 
 Scorpion.VARIANTS = {
@@ -144,6 +146,8 @@ Scorpion.VARIANTS = {
 		wander = 4,
 		keep = { near = 18, far = 36 },
 		respawn = 20,
+		spikes = true,
+		eyeGlow = Color3.fromRGB(255, 40, 24),
 		-- Dark chestnut shell, amber legs (desert hairy scorpion); warm enough
 		-- not to turn purple under the blue sky light.
 		colors = {
@@ -166,6 +170,8 @@ Scorpion.VARIANTS = {
 		speed = 15,
 		wander = 6,
 		respawn = 10,
+		spikes = false,
+		eyeGlow = Color3.fromRGB(255, 150, 40),
 		-- Pale sand, like a bark scorpion.
 		colors = {
 			shell = Color3.fromRGB(190, 148, 78),
