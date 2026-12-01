@@ -128,7 +128,6 @@ function GunProp.buildHandle(): Model
 		}
 	end)
 end
-end
 
 -- One prop per hand: the model's name in the character, the hand, its grip.
 local HANDS = {
