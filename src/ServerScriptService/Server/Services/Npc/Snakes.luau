@@ -18,9 +18,10 @@
 	           within the bite's radius of its bite point takes biteDamage
 	  Lunge    a player between lungeMin and lungeMax, now and then: coils
 	           back while it lines up (a strip on the ground shows the path),
-	           then the whole snake shoots `distance` studs forward with its
-	           jaws open; anyone its head passes within hitRadius of takes
-	           lungeDamage (once). It lies still a moment after: the opening
+	           then its body shoots out `distance` studs with its jaws open
+	           (a strike: the snake itself stays where it is); anyone its
+	           head passes within hitRadius of takes lungeDamage (once). It
+	           lies stretched out a moment, then draws back: the opening
 	  Calm     no fight for CALM seconds: back to full health
 
 	Kinds, timings and hit points are Shared.Monsters.Snake; devices draw it
@@ -62,7 +63,6 @@ type Npc = {
 	model: Model,
 	humanoid: Humanoid,
 	root: BasePart,
-	push: LinearVelocity,
 	record: any,
 	state: string,
 	stateAt: number,
@@ -74,7 +74,6 @@ type Npc = {
 	calmSince: number,
 	struck: boolean, -- this bite's damage is dealt
 	hit: { [Player]: boolean }, -- who this lunge has bitten
-	lungeDir: Vector3?,
 }
 
 local services
@@ -288,25 +287,21 @@ local function frame(npc: Npc, now: number, dt: number)
 		if t < l.turnUntil and toTarget then
 			turnToward(npc, toTarget, TURN_FAST, dt)
 		end
-		if t >= l.launch and t < l.land then
-			if npc.lungeDir == nil then
-				local look = flat(npc.root.CFrame.LookVector)
-				npc.lungeDir = if look.Magnitude > 1e-3 then look.Unit else Vector3.new(0, 0, -1)
-			end
-			npc.push.VectorVelocity = (npc.lungeDir :: Vector3) * l.speed
-			npc.push.Enabled = true
-			for _, player in playersNear(Snake.lungeHead(npc.root.CFrame, kind), l.hitRadius) do
-				if not npc.hit[player] then
-					npc.hit[player] = true
-					hurt(player, kind.lungeDamage)
+		-- The strike: the snake stays where it is and its body shoots out
+		-- along the strip. The head is fast, so its path since the last
+		-- frame is checked at a few points.
+		if t >= l.launch and t - dt < l.land then
+			for step = 0, 3 do
+				local at = math.clamp(t - dt * step / 4, l.launch, l.land)
+				for _, player in playersNear(Snake.lungeHead(npc.root.CFrame, kind, at), l.hitRadius) do
+					if not npc.hit[player] then
+						npc.hit[player] = true
+						hurt(player, kind.lungeDamage)
+					end
 				end
 			end
-		elseif npc.push.Enabled then
-			npc.push.Enabled = false
-			npc.root.AssemblyLinearVelocity = Vector3.zero
 		end
 		if t >= l.done then
-			npc.lungeDir = nil
 			setState(npc, "roam", now)
 		end
 	end
@@ -322,23 +317,6 @@ local function standAt(npc: Npc, point: Vector3)
 	end
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
 	npc.root.AssemblyLinearVelocity = Vector3.zero
-end
-
-local function makePush(root: BasePart): LinearVelocity
-	local attachment = Instance.new("Attachment")
-	attachment.Name = "LungeAttachment"
-	attachment.Parent = root
-	local push = Instance.new("LinearVelocity")
-	push.Name = "LungePush"
-	push.Attachment0 = attachment
-	push.RelativeTo = Enum.ActuatorRelativeTo.World
-	push.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-	push.ForceLimitsEnabled = true
-	push.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-	push.MaxAxesForce = Vector3.new(1e6, 0, 1e6)
-	push.Enabled = false
-	push.Parent = root
-	return push
 end
 
 local function build(variant: string, index: number)
@@ -395,7 +373,6 @@ local function build(variant: string, index: number)
 		model = model,
 		humanoid = humanoid,
 		root = root,
-		push = makePush(root),
 		record = nil,
 		state = "roam",
 		stateAt = now,
@@ -407,7 +384,6 @@ local function build(variant: string, index: number)
 		calmSince = now,
 		struck = false,
 		hit = {},
-		lungeDir = nil,
 	}
 	standAt(npc, randomPitSpot(PIT_RADIUS * 0.6))
 	setState(npc, "roam", now)
@@ -420,8 +396,6 @@ local function build(variant: string, index: number)
 		shapes = kind.hitboxes,
 		onDeath = function(record)
 			npc.target = nil
-			npc.push.Enabled = false
-			npc.lungeDir = nil
 			model:SetAttribute("Alert", false)
 			setState(npc, "down", clock())
 			services.Entities.setTargetable(record, false)

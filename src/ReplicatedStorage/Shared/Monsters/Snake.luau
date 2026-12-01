@@ -23,9 +23,12 @@
 	States (`State`; `StateAt` = workspace:GetServerTimeNow() when it began):
 	  roam   slithering about, or toward a player
 	  bite   the melee: rears back, snaps down at BITE point, jaws shut on it
-	  lunge  the special: coils back (a strip on the ground shows where it
-	         will go), then the whole snake shoots forward with its jaws open,
-	         biting whoever is in the way; it lies still a moment after
+	  lunge  the special, a strike: coils back (a strip on the ground shows
+	         where it will reach), then its body shoots OUT along the strip with
+	         its jaws open, biting whoever is in the way. The snake does not
+	         travel (user, 2026-12-01: "by lunge forward, i mean they would
+	         extend their body, not a physical lunge forward"): its root stays
+	         put, it lies stretched out a moment (the opening), then draws back
 	  down   knocked out;  gone  hidden until it comes back
 ]]
 
@@ -58,12 +61,12 @@ Snake.BITE = {
 -- The special.
 Snake.LUNGE = {
 	turnUntil = 0.5,
-	launch = 0.65, -- it shoots forward
-	land = 1.0, -- stops; the jaws snap shut
-	done = 1.8, -- lying still until here (the opening)
-	distance = 12,
+	launch = 0.65, -- the body shoots out
+	land = 1.0, -- fully stretched; the jaws snap shut
+	done = 1.8, -- stretched out, then drawn back in by here (the opening)
+	distance = 12, -- how far the strike reaches out
 	hitRadius = 2.4,
-	head = Vector3.new(0, 0.7, -5.6), -- where it bites, while flying
+	head = Vector3.new(0, 0.7, -5.6), -- where it bites before it reaches out (Snake.lungeHead adds the reach)
 }
 
 export type Variant = {
@@ -143,7 +146,7 @@ export type Kind = Variant & {
 	lungeMin: number,
 	lungeMax: number,
 	bite: { turnUntil: number, strike: number, hit: number, done: number, point: Vector3, radius: number },
-	lunge: { turnUntil: number, launch: number, land: number, done: number, distance: number, speed: number, hitRadius: number, head: Vector3 },
+	lunge: { turnUntil: number, launch: number, land: number, done: number, distance: number, hitRadius: number, head: Vector3 },
 }
 
 local kinds: { [string]: Kind } = {}
@@ -176,14 +179,12 @@ function Snake.kind(name: string?): Kind
 		point = b.point * s,
 		radius = math.max(b.radius * s, 2),
 	}
-	local flight = (l.land - l.launch) * pace
 	kind.lunge = {
 		turnUntil = l.turnUntil * pace,
 		launch = l.launch * pace,
 		land = l.land * pace,
 		done = l.done * pace,
 		distance = l.distance * s,
-		speed = l.distance * s / flight,
 		hitRadius = math.max(l.hitRadius * s, 2.2),
 		head = l.head * s,
 	}
@@ -202,8 +203,27 @@ function Snake.bitePoint(rootCFrame: CFrame, kind: Kind): Vector3
 	return Snake.base(rootCFrame, kind):PointToWorldSpace(kind.bite.point)
 end
 
-function Snake.lungeHead(rootCFrame: CFrame, kind: Kind): Vector3
-	return Snake.base(rootCFrame, kind):PointToWorldSpace(kind.lunge.head)
+-- How far (studs) the strike reaches out, `t` seconds into the lunge state:
+-- nothing while it coils back, shooting out to `distance` between launch and
+-- land, held there, then drawn back in by `done`. The server bites along
+-- this and devices draw it, so they agree.
+function Snake.lungeExtend(kind: Kind, t: number): number
+	local l = kind.lunge
+	if t <= l.launch then
+		return 0
+	elseif t < l.land then
+		local p = (t - l.launch) / (l.land - l.launch)
+		return l.distance * (1 - (1 - p) * (1 - p))
+	end
+	local rest = math.clamp((t - l.land) / math.max(l.done - l.land, 1e-3), 0, 1)
+	local pull = math.clamp((rest - 0.45) / 0.55, 0, 1)
+	return l.distance * (1 - pull * pull * (3 - 2 * pull))
+end
+
+-- Where the head is, `t` seconds into the lunge state.
+function Snake.lungeHead(rootCFrame: CFrame, kind: Kind, t: number): Vector3
+	local reach = Snake.lungeExtend(kind, t)
+	return Snake.base(rootCFrame, kind):PointToWorldSpace(kind.lunge.head + Vector3.new(0, 0, -reach))
 end
 
 return Snake

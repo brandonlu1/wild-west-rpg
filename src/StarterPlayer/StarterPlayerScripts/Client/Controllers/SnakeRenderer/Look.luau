@@ -20,8 +20,12 @@
 	           flicks out now and then
 	  Coil     alert and still, the body winds into a flat spiral round the
 	           neck with the head reared up from the middle (a rattlesnake's
-	           defensive coil); it bites from the coil and uncoils to move or
-	           lunge. The spiral keeps the facing it had when it formed
+	           defensive coil); it bites and strikes from the coil and
+	           uncoils to move. The spiral keeps the facing it had when it formed
+	  Strike   the lunge: the body EXTENDS toward the target, the snake does
+	           not travel. The front slides out along the strike line and the
+	           rest pays out along its own path (the coil unwinds into the
+	           strike), then it draws back (Snake.lungeExtend)
 	  Rattle   the tail tip lifts and shakes while it is alert or winding up
 	  Warning  a red disc where a bite will land, a red strip where a lunge
 	           will go, while it winds up; both snap off when it strikes
@@ -125,6 +129,7 @@ export type Look = {
 	headDir: Vector3,
 	jawOpen: number,
 	alert: number,
+	extend: number, -- studs the strike reaches out right now
 	coil: number, -- 0 slithering .. 1 coiled
 	coilYaw: number, -- the coil's facing, kept from when it formed
 	coilPoints: { Vector3 }, -- joints NECK+1..N when coiled (base frame, scale 1)
@@ -162,9 +167,15 @@ local function dress(p: BasePart, color: Color3)
 	p.Massless = true
 end
 
+-- Painted meshes (the v4 skin, jaw and fangs) carry their own colours as mesh
+-- vertex colours, which the part's Color multiplies: those stay white.
+local PAINTED = Color3.new(1, 1, 1)
+
 local function roleColor(kind: Snake.Kind, role: string): Color3
 	if role == "eye" then
 		return kind.eyeGlow
+	elseif role == "paint" then
+		return PAINTED
 	end
 	return kind.colors[role] or kind.colors.body
 end
@@ -224,6 +235,7 @@ function Look.new(model: Model, root: BasePart): Look
 		headDir = CALM.dir.Unit,
 		jawOpen = 0,
 		alert = 0,
+		extend = 0,
 		coil = 0,
 		coilYaw = 0,
 		coilPoints = coilPoints(mesh.radius, N - NECK),
@@ -239,7 +251,7 @@ function Look.new(model: Model, root: BasePart): Look
 	if template and template:IsA("MeshPart") and rootTemplate and rootTemplate:IsA("BasePart") then
 		look.meshes = true
 		local body = template:Clone()
-		dress(body, kind.colors.body)
+		dress(body, if mesh.painted then PAINTED else kind.colors.body)
 		body.Size = template.Size * s
 		local rootPart = rootTemplate:Clone()
 		dress(rootPart, kind.colors.body)
@@ -531,31 +543,52 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	look.headDir = look.headDir:Lerp(want.dir.Unit, 1 - math.exp(-want.rate * dt))
 	look.jawOpen = approach(look.jawOpen, want.jaw, want.jawRate, dt)
 
-	-- The spine: joints 0 (the back of the head) to N (the tail tip).
-	local joints: { [number]: Vector3 } = {}
-	local radius = look.radius
-	joints[NECK] = crumb + UP * (radius[NECK + 1] * BELLY * s)
-	for k = NECK + 1, N do
-		joints[k] = along(trail, (k - NECK) * CHORD * s) + UP * (radius[math.min(k, N)] * BELLY * s)
-	end
-	-- The coil: alert and still, the body winds round the neck; it bites from
-	-- the coil and uncoils to move or lunge.
+	-- The coil: alert and still, the body winds round the neck; it bites and
+	-- strikes from the coil and uncoils to move.
 	local coilWant = 0
 	if state == "roam" and look.alert > 0.5 and look.speed < COIL_SPEED * s then
 		coilWant = 1
-	elseif state == "bite" and look.coil > 0.5 then
+	elseif (state == "bite" or state == "lunge") and look.coil > 0.5 then
 		coilWant = 1
 	end
 	if coilWant > 0 and look.coil < 0.02 then
 		look.coilYaw = look.yaw
 	end
 	look.coil = approach(look.coil, coilWant, 2.5, dt)
-	if look.coil > 0.001 then
-		local frame = CFrame.new(here) * CFrame.Angles(0, look.coilYaw, 0)
-		for k = NECK + 1, N do
-			local p = frame:PointToWorldSpace(look.coilPoints[k - NECK] * s) + UP * (radius[math.min(k, N)] * BELLY * s)
-			joints[k] = joints[k]:Lerp(p, look.coil)
+
+	-- The strike: how far the body reaches out right now (the server bites
+	-- along the same number). The root does not move.
+	look.extend = if state == "lunge" then Snake.lungeExtend(kind, t) else approach(look.extend, 0, 8, dt)
+	local ext = look.extend
+
+	-- The point `d` studs back along the body's own path from the root: the
+	-- trail it laid, wound into the coil; d < 0 is out along the strike line.
+	local coilFrame = CFrame.new(here) * CFrame.Angles(0, look.coilYaw, 0)
+	local coilPts = look.coilPoints
+	local function bodyAt(d: number): Vector3
+		if d <= 0 then
+			local out = -d
+			local arc = if ext > 1e-3 then math.sin(math.pi * math.clamp(out / ext, 0, 1)) * 0.45 * s else 0
+			return crumb + ahead * out + UP * arc
 		end
+		local p = along(trail, d)
+		if look.coil > 0.001 then
+			local q = d / (CHORD * s)
+			local i0 = math.floor(q)
+			local a = if i0 <= 0 then Vector3.zero else coilPts[math.min(i0, #coilPts)]
+			local b = coilPts[math.min(i0 + 1, #coilPts)]
+			p = p:Lerp(coilFrame:PointToWorldSpace(a:Lerp(b, q - i0) * s), look.coil)
+		end
+		return p
+	end
+
+	-- The spine: joints 0 (the back of the head) to N (the tail tip). Each
+	-- joint sits its own distance back along the path, less the reach: as the
+	-- strike goes out the whole body slides forward along itself.
+	local joints: { [number]: Vector3 } = {}
+	local radius = look.radius
+	for k = NECK, N do
+		joints[k] = bodyAt((k - NECK) * CHORD * s - ext) + UP * (radius[math.clamp(k, 1, N)] * BELLY * s)
 	end
 
 	-- Rattle up and shaking.
@@ -568,7 +601,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	joints[N] += UP * (1.3 * s * raise) + tailSide * shake
 
 	-- The neck: a curve from the root up to the back of the head.
-	local headBase = base:PointToWorldSpace(look.headAt * s) + lateral
+	local headBase = (base * CFrame.new(0, 0, -ext)):PointToWorldSpace(look.headAt * s) + lateral
 	local headDir = base:VectorToWorldSpace(look.headDir).Unit
 	local rise = math.clamp(look.headAt.Y * 0.7, 0.2, 2.6) * s
 	local p0 = joints[NECK]

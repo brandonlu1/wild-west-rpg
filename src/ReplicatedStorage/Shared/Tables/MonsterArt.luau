@@ -15,16 +15,17 @@
 	            tools/monsters/scorpion.py; each piece's size and place is
 	            Shared.Tables.ScorpionMesh. New shapes = upload the glb again.
 	The canine bodies carry their fur as a SurfaceAppearance (Overlay: painted
-	over the part colour, which the game sets per kind). The snakes (v3) have
-	no texture: colour comes from the pieces' roles (Shared.Monsters.Snake colors).
+	over the part colour, which the game sets per kind). The snakes (v4) have
+	no texture: the skin, jaw and fangs carry mesh vertex colours (the game
+	leaves those parts white); the other pieces take their role's colour.
 ]]
 
 local MonsterArt = {
 	coyote = 118872572937522, -- lean, tall ears, black-tipped tail, furred, skinned (Shared.Tables.CanineMesh.coyote)
 	canine = 81091569348028, -- the wolf: heavy, snarling, furred, skinned (Shared.Tables.CanineMesh.wolf)
 	direwolf = 104602126425527, -- hunched desert monster wolf, furred, skinned (Shared.Tables.CanineMesh.dire)
-	snake = 107725584962081, -- v3.3: long and thick, a real rattlesnake head after the user's references (spade shape, brow shields, long fangs, no horns), one skin with the body, raised diamond plates (Shared.Tables.SnakeMesh.snake; v3.2 73704462543275, v3.1 87220105576614, v2 110112675776442)
-	giantsnake = 82093885814500, -- v3.3: the same, bigger and thicker, back spikes (Shared.Tables.SnakeMesh.giant; v3.2 120943148395467, v3.1 139950869748831, v2 73706205975680)
+	snake = 117246304375871, -- v4, rebuilt from scratch: real scale geometry coloured per scale (mesh vertex colours), head after the user's three references, the jaw the lower half of the head (Shared.Tables.SnakeMesh.snake; v3.3 107725584962081, v3.2 73704462543275, v3.1 87220105576614, v2 110112675776442)
+	giantsnake = 126458823160997, -- v4: the same, bigger and thicker, rust red, back spikes (Shared.Tables.SnakeMesh.giant; v3.3 82093885814500, v3.2 120943148395467, v3.1 139950869748831, v2 73706205975680)
 	scorpion = 105774769631529, -- v4: bulky monster, no textures (v1 110238006065034 anatomical; v2/v3 90862462390672, 128393861601946 chitin textures)
 }
 
