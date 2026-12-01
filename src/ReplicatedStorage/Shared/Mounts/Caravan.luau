@@ -25,12 +25,16 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CaravanMesh = require(ReplicatedStorage.Shared.Tables.CaravanMesh)
+local Horse = require(ReplicatedStorage.Shared.Mounts.Horse)
 
 local Caravan = {}
 
 Caravan.TAG = "Caravan"
 
-Caravan.TONGUE = -CaravanMesh.teamZ -- kingpin to the team's middle (studs)
+-- The wagon was built round the first horse (size 1). A bigger team stands
+-- further ahead of the kingpin (its quarters are longer) and wider apart.
+Caravan.TONGUE = -CaravanMesh.teamZ + (Horse.SIZE - 1) * 3.1 -- kingpin to the team's middle (studs)
+Caravan.TEAM_X = CaravanMesh.teamX * (1 + (Horse.SIZE - 1) * 0.75) -- each horse, off the tongue's line
 Caravan.WHEELBASE = CaravanMesh.rearAxle.Z - CaravanMesh.kingpin.Z
 Caravan.MAX_LOCK = math.rad(50) -- the front gear's furthest turn from the bed
 

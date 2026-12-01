@@ -18,9 +18,18 @@
 	         lifting the hoof off the ground
 	  Body   dips into each trot beat, rocks at the gallop, sinks a touch
 	         as the legs reach
-	  Neck   nods with the walk, pumps at the gallop, drops to graze, lifts
-	         when alert
-	  Tail   hangs and swishes; streams out at the gallop
+	  Neck   nods with the walk, pumps at the gallop, lifts when alert. To
+	         graze it drops in two bends until the nose is at the grass,
+	         tears at it and chews (the jaw is a hinged piece)
+	  Acts   Horse.act (the Act / ActAt attributes), on top of all that:
+	         neigh  head thrown up, mouth open, the call shaking it
+	         rear   the whole body tips up about the hips (Horse.rearCFrame,
+	                the same curve the server tips the rider by), fore legs
+	                tucked and pawing the air, neighing
+	         paw    a fore hoof reaches out and scrapes back, twice
+	         shake  head and neck shake side to side; snort: a quick nod
+	         Each one's sound plays from the head as it starts
+	  Tail   hangs and swishes; streams out at the gallop, flags in a rear
 	  Reins  from the bit to the rider's hands (or lying on the neck);
 	         a hitched horse's reins and traces are the caravan's to draw
 ]]
@@ -46,11 +55,22 @@ local LEGS = {
 	{ key = "HR", side = ".R", front = false },
 	{ key = "HL", side = ".L", front = false },
 }
+local S = Horse.SIZE -- every stud below was tuned on the first horse (size 1)
 local SMOOTH_HITCHED = 18 -- a hitched horse is moved by an anchored CFrame: ease toward it
 local GAIT_BLEND = 0.3 -- seconds to change gait
-local REIN_SAG = 0.35
+local REIN_SAG = 0.35 * S
+local PIVOT_Y = 3.6 * S -- the body rocks about this height
+local JAW_SWING = math.rad(11) -- the chin's swing, fully open
+local HINGED = { Jaw = true }
+-- What an act sounds like (Creator Store audio, free: a "horse system" set).
+local SOUNDS: { [string]: { number } } = {
+	neigh = { 86618141775037, 117237268224853 },
+	rear = { 117237268224853, 86618141775037 },
+	snort = { 100730189063836, 74363774935929, 85390195275858 },
+	shake = { 85390195275858 },
+}
 
-type Rigid = { part: BasePart, bone: string, offset: CFrame }
+type Rigid = { part: BasePart, bone: string, offset: CFrame, hinged: boolean? }
 
 export type Look = {
 	model: Model,
@@ -83,7 +103,13 @@ export type Look = {
 	pitch: number,
 	neck: number,
 	head: number,
+	neckYaw: number,
+	jaw: number,
 	tailLift: number,
+	hingeInHead: Vector3,
+	acrossHead: Vector3,
+	actAt: number,
+	voice: Sound?,
 	boneWorld: { [string]: CFrame },
 }
 
@@ -173,6 +199,42 @@ local function reachable(anchor: Vector3, toe: Vector3, offset: Vector3, axis: V
 	return toe + best:VectorToWorldSpace(offset), best
 end
 
+-- The neck: it turns about the withers in two bends (the lower neck takes
+-- less of the turn than the upper), so a deep drop to graze curves instead
+-- of folding at the shoulder. Returns the mid-neck joint, the poll and the
+-- upper neck's turn (body frame).
+local function neckPose(turn: number, yaw: number): (Vector3, Vector3, CFrame)
+	local withers = JOINT.withers
+	local lower = CFrame.Angles(0, yaw * 0.5, 0) * CFrame.Angles(turn * 0.72, 0, 0)
+	local upper = CFrame.Angles(0, yaw, 0) * CFrame.Angles(turn * 1.28, 0, 0)
+	local mid = withers + lower:VectorToWorldSpace(JOINT.neckMid - withers)
+	return mid, mid + upper:VectorToWorldSpace(JOINT.poll - JOINT.neckMid), upper
+end
+
+-- How far the neck and head turn to graze: the head hangs steeply and the
+-- nose stops just above the ground (solved from the joints, whatever the
+-- horse's size).
+local GRAZE_NECK, GRAZE_HEAD = 0, 0
+do
+	local headLength = (JOINT.nose - JOINT.poll).Magnitude
+	local hang = math.rad(78) -- the head's angle below level
+	local pollY = 0.05 * JOINT.withers.Y + headLength * math.sin(hang)
+	local lo, hi = math.rad(-120), 0
+	for _ = 1, 24 do
+		local mid = (lo + hi) / 2
+		local _, poll = neckPose(mid, 0)
+		if poll.Y > pollY then
+			hi = mid
+		else
+			lo = mid
+		end
+	end
+	GRAZE_NECK = (lo + hi) / 2
+	local rest = JOINT.nose - JOINT.poll
+	local restBelow = math.atan2(-rest.Y, -rest.Z) -- the head's angle below level, standing
+	GRAZE_HEAD = restBelow - GRAZE_NECK - hang -- the head's own pitch is the neck's turn plus this
+end
+
 local function clearTack(look: Look)
 	for _, item in look.tackRigid do
 		item.part:Destroy()
@@ -253,7 +315,13 @@ function Look.new(model: Model, root: BasePart): Look
 		pitch = 0,
 		neck = 0,
 		head = 0,
+		neckYaw = 0,
+		jaw = 0,
 		tailLift = 0,
+		hingeInHead = Vector3.zero,
+		acrossHead = X_AXIS,
+		actAt = 0,
+		voice = nil,
 		boneWorld = {},
 	}
 
@@ -303,19 +371,39 @@ function Look.new(model: Model, root: BasePart): Look
 			end
 		end
 		rootPart.Parent = folder
+		local headRest = look.restWorld.Head
+		local hinge = (HorseMesh :: any).hinge :: Vector3?
+		if headRest and hinge then
+			look.hingeInHead = headRest:PointToObjectSpace(hinge)
+			look.acrossHead = headRest:VectorToObjectSpace(X_AXIS)
+		end
 		for name, info in HorseMesh.horse do
 			local template = (source :: Instance):FindFirstChild(name)
 			local rest = look.restWorld[info.bone]
 			if template and template:IsA("MeshPart") and rest then
 				local p = template:Clone()
-				dress(p, if name == "Eyes" then Color3.fromRGB(20, 16, 14) else coat.hoof)
+				-- The jaw is coat, shaded like the body (its vertex colours multiply the coat).
+				dress(p, if name == "Eyes" then Color3.fromRGB(20, 16, 14) elseif name == "Jaw" then coat.coat else coat.hoof)
 				if name == "Eyes" then
 					p.Material = Enum.Material.Glass
 				end
 				p.Parent = folder
-				table.insert(look.rigid, { part = p, bone = info.bone, offset = rest:ToObjectSpace(template.CFrame) })
+				table.insert(look.rigid, {
+					part = p,
+					bone = info.bone,
+					offset = rest:ToObjectSpace(template.CFrame),
+					hinged = HINGED[name] == true,
+				})
 			end
 		end
+		local voice = Instance.new("Sound")
+		voice.Name = "Voice"
+		voice.RollOffMode = Enum.RollOffMode.InverseTapered
+		voice.RollOffMinDistance = 14
+		voice.RollOffMaxDistance = 180
+		voice.Volume = 0.9
+		voice.Parent = look.body
+		look.voice = voice
 		buildTack(look)
 	end
 	for _ = 1, 4 do
@@ -423,22 +511,75 @@ function Look.update(look: Look, now: number, dt: number)
 		rock = math.rad(4) * math.sin(cycle + 0.6)
 		neckBeat = math.rad(8) * math.sin(cycle + 1.2)
 	end
-	local reachSink = -0.18 * amount
-	look.lift = approach(look.lift, (bob * amount) + reachSink, 14, dt)
+	local reachSink = -0.18 * S * amount
+	look.lift = approach(look.lift, (bob * S * amount) + reachSink, 14, dt)
 	look.pitch = approach(look.pitch, rock * amount, 10, dt)
-	local wantNeck, wantHead = 0, 0
-	if mood == "graze" and speed < 0.5 then
-		wantNeck, wantHead = math.rad(-58), math.rad(-22)
+
+	-- Neck, head and jaw: the act if there is one, else the mood, else the gait.
+	local act, actT = Horse.act(model)
+	local actAt = (model:GetAttribute("ActAt") :: number?) or 0
+	if act and actAt ~= look.actAt then
+		look.actAt = actAt
+		local ids = SOUNDS[act]
+		local voice = look.voice
+		if ids and voice and actT < 0.5 then
+			voice.SoundId = "rbxassetid://" .. ids[1 + (math.floor(actAt * 7) % #ids)]
+			voice.PlaybackSpeed = 0.94 + 0.12 * ((actAt * 3) % 1)
+			voice.TimePosition = 0
+			voice:Play()
+		end
+	end
+	local rear = 0
+	local wantNeck, wantHead, wantYaw, wantJaw = 0, 0, 0, 0
+	local neckRate = 3
+	if act == "rear" then
+		rear = Horse.rearAmount(actT)
+		wantNeck, wantHead = math.rad(-14) * rear, math.rad(-8) * rear
+		if actT > 0.3 and actT < 1.7 then
+			wantJaw = 0.8 + 0.2 * math.sin(actT * 38)
+		end
+		neckRate = 9
+	elseif act == "neigh" then
+		local swell = math.clamp(actT / 0.3, 0, 1) * math.clamp((Horse.ACTS.neigh - actT) / 0.4, 0, 1)
+		wantNeck = (math.rad(14) + math.rad(1.5) * math.sin(actT * 34)) * swell -- the call shakes it
+		wantHead = math.rad(26) * swell
+		if actT > 0.25 and actT < 1.6 then
+			wantJaw = 0.8 + 0.2 * math.sin(actT * 38)
+		end
+		neckRate = 10
+	elseif act == "paw" then
+		wantNeck, wantHead = math.rad(-26), math.rad(6)
+		neckRate = 5
+	elseif act == "shake" then
+		local swell = math.sin(math.pi * math.clamp(actT / Horse.ACTS.shake, 0, 1))
+		wantYaw = math.rad(12) * math.sin(actT * 26) * swell
+		wantNeck = math.rad(-8) * swell
+		neckRate = 14
+	elseif act == "snort" then
+		local nod = math.sin(math.pi * math.clamp(actT / Horse.ACTS.snort, 0, 1))
+		wantNeck, wantHead, wantJaw = math.rad(-14) * nod, math.rad(8) * nod, 0.3 * nod
+		neckRate = 12
+	elseif mood == "graze" and speed < 0.5 then
+		-- Eating: nose at the grass, tearing at it, chewing.
+		wantNeck = GRAZE_NECK + math.rad(2) * math.sin(now * 1.7 + look.phase * 6)
+		wantHead = GRAZE_HEAD + math.rad(5) * math.sin(now * 3.4 + look.phase * 6)
+		wantJaw = 0.3 + 0.3 * math.sin(now * 7.5)
 	elseif mood == "alert" then
 		wantNeck, wantHead = math.rad(12), math.rad(-6)
 	elseif look.gait == "gallop" then
 		wantNeck, wantHead = math.rad(-10), math.rad(10)
 	end
-	look.neck = approach(look.neck, wantNeck, 3, dt)
-	look.head = approach(look.head, wantHead, 3, dt)
-	look.tailLift = approach(look.tailLift, if look.gait == "gallop" then 0.9 * amount else 0, 4, dt)
+	look.neck = approach(look.neck, wantNeck, neckRate, dt)
+	look.head = approach(look.head, wantHead, neckRate, dt)
+	look.neckYaw = approach(look.neckYaw, wantYaw, 30, dt)
+	look.jaw = approach(look.jaw, wantJaw, 22, dt)
+	look.tailLift = approach(look.tailLift, math.max(if look.gait == "gallop" then 0.9 * amount else 0, rear * 0.7), 4, dt)
 
-	local bodyCF = ground * CFrame.new(0, 3.6, 0) * CFrame.Angles(look.pitch, 0, 0) * CFrame.new(0, -3.6 + look.lift, 0)
+	local bodyCF = ground
+		* Horse.rearCFrame(rear)
+		* CFrame.new(0, PIVOT_Y, 0)
+		* CFrame.Angles(look.pitch, 0, 0)
+		* CFrame.new(0, -PIVOT_Y + look.lift, 0)
 	local function rigidJoint(name: string): Vector3
 		return bodyCF:PointToWorldSpace(JOINT[name])
 	end
@@ -447,17 +588,12 @@ function Look.update(look: Look, now: number, dt: number)
 	for _, name in { "croup", "loin", "back", "withers", "tailRoot" } do
 		P[name] = rigidJoint(name)
 	end
-	-- Neck and head: the neck turns about the withers, the head about the poll.
-	local neckTurn = CFrame.Angles(look.neck + neckBeat * amount, 0, 0)
-	local withers = JOINT.withers
-	local function neckPoint(v: Vector3): Vector3
-		return withers + neckTurn:VectorToWorldSpace(v - withers)
-	end
-	local poll = neckPoint(JOINT.poll)
-	P.neckMid = bodyCF:PointToWorldSpace(neckPoint(JOINT.neckMid))
+	-- Neck and head: the neck turns about the withers (in two bends), the head about the poll.
+	local neckMid, poll, upperNeck = neckPose(look.neck + neckBeat * amount, look.neckYaw)
+	P.neckMid = bodyCF:PointToWorldSpace(neckMid)
 	P.poll = bodyCF:PointToWorldSpace(poll)
-	local headDir = (neckTurn * CFrame.Angles(look.head, 0, 0)):VectorToWorldSpace(JOINT.nose - JOINT.poll)
-	P.nose = bodyCF:PointToWorldSpace(poll + headDir)
+	local headTurn = upperNeck * CFrame.Angles(look.head - (look.neck + neckBeat * amount) * 0.28, look.neckYaw * 0.4, 0)
+	P.nose = bodyCF:PointToWorldSpace(poll + headTurn:VectorToWorldSpace(JOINT.nose - JOINT.poll))
 
 	-- Tail.
 	local swish = math.sin(now * 1.3 + look.phase) * 0.35 + math.sin(now * 3.1) * 0.08
@@ -467,6 +603,9 @@ function Look.update(look: Look, now: number, dt: number)
 		(JOINT.tail2 - JOINT.tail1).Magnitude,
 		(JOINT.tailTip - JOINT.tail2).Magnitude,
 	}
+	if act == "shake" then
+		swish += math.sin(actT * 20) * 0.5
+	end
 	P.tail1 = P.tailRoot + bodyCF:VectorToWorldSpace(Vector3.new(swish * 0.4, -1 + tl * 0.9, 0.55 + tl).Unit) * lengths[1]
 	P.tail2 = P.tail1 + bodyCF:VectorToWorldSpace(Vector3.new(swish * 0.8, -1 + tl * 0.7, 0.15 + tl * 1.2).Unit) * lengths[2]
 	P.tailTip = P.tail2 + bodyCF:VectorToWorldSpace(Vector3.new(swish * 1.1, -1 + tl * 0.5, 0.05 + tl * 1.2).Unit) * lengths[3]
@@ -483,7 +622,28 @@ function Look.update(look: Look, now: number, dt: number)
 		local swing = swingWas + (swingNow - swingWas) * w
 		local toeName = if leg.front then "toe" .. x else "htoe" .. x
 		local rest = JOINT[toeName]
+		if act == "paw" and leg.key == "FR" then
+			-- Reach out, then scrape back along the ground, about twice.
+			local ease = math.clamp(actT / 0.15, 0, 1) * math.clamp((Horse.ACTS.paw - actT) / 0.25, 0, 1)
+			local beat = (actT * 1.25) % 1
+			if beat < 0.45 then
+				local q = smoothstep(beat / 0.45)
+				dz += (0.3 - 1.2 * q) * S * ease
+				up += math.sin(math.pi * beat / 0.45) * 0.55 * S * ease
+				swing = math.max(swing, 0.5 * math.sin(math.pi * beat / 0.45) * ease)
+			else
+				dz += (-0.9 + 1.2 * (beat - 0.45) / 0.55) * S * ease
+			end
+		end
 		local toe = ground:PointToWorldSpace(Vector3.new(rest.X, up, rest.Z + dz))
+		if leg.front and rear > 0.01 then
+			-- Up on its hind legs: the fore legs tuck under the chest and paw the air.
+			local right = leg.key == "FR"
+			local beat = math.sin(now * 9 + (if right then 0 else 2.2)) * 0.35 * S
+			local tucked = rest + Vector3.new(0, (if right then 1.25 else 0.85) * S + beat * 0.5, (if right then -0.25 else 0.15) * S - beat)
+			toe = toe:Lerp(bodyCF:PointToWorldSpace(tucked), smoothstep(rear))
+			swing = math.max(swing, 0.5 * rear)
+		end
 		-- In the swing the hoof folds back (toe trailing).
 		local fold = CFrame.fromAxisAngle(across, -math.sin(math.pi * swing) * (if leg.front then math.rad(95) else math.rad(45)))
 		if leg.front then
@@ -552,15 +712,24 @@ function Look.update(look: Look, now: number, dt: number)
 		boneWorld[name] = world
 	end
 
-	-- Rigid pieces and tack ride their bones.
+	-- Rigid pieces and tack ride their bones; the jaw swings on its hinge.
 	local parts: { BasePart } = {}
 	local frames: { CFrame } = {}
 	for _, list in { look.rigid, look.tackRigid } do
 		for _, item in list do
 			local boneCF = boneWorld[item.bone]
 			if boneCF then
+				local cf = boneCF * item.offset
+				if item.hinged then
+					local hinge = look.hingeInHead
+					cf = boneCF
+						* CFrame.new(hinge)
+						* CFrame.fromAxisAngle(look.acrossHead, -look.jaw * JAW_SWING)
+						* CFrame.new(-hinge)
+						* item.offset
+				end
 				table.insert(parts, item.part)
-				table.insert(frames, boneCF * item.offset)
+				table.insert(frames, cf)
 			end
 		end
 	end
@@ -574,10 +743,10 @@ function Look.update(look: Look, now: number, dt: number)
 		local rider = occupant and occupant.Parent
 		local handR = rider and rider:FindFirstChild("RightHand")
 		local handL = rider and rider:FindFirstChild("LeftHand")
-		local withersTop = bodyCF:PointToWorldSpace(JOINT.withers + Vector3.new(0, 0.55, 0))
+		local withersTop = bodyCF:PointToWorldSpace(JOINT.withers + Vector3.new(0, 0.55 * S, 0))
 		local ends = {
-			{ bitR, if handR and handR:IsA("BasePart") then handR.Position else withersTop + across * 0.25 },
-			{ bitL, if handL and handL:IsA("BasePart") then handL.Position else withersTop - across * 0.25 },
+			{ bitR, if handR and handR:IsA("BasePart") then handR.Position else withersTop + across * 0.25 * S },
+			{ bitL, if handL and handL:IsA("BasePart") then handL.Position else withersTop - across * 0.25 * S },
 		}
 		for i, pair in ends do
 			local a, b = pair[1], pair[2]

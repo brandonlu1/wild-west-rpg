@@ -6,12 +6,15 @@
 
 	The rider's move input (Humanoid.MoveDirection, camera-relative as on
 	foot) steers through Horse.steer; Sprint (Left Shift) gallops while there
-	is stamina. The horse's own Humanoid stands still (WalkSpeed 0, set by
+	is stamina. Roll (E / gamepad B), which does nothing else in the saddle,
+	asks the horse to rear: each press bumps RideRear on the rider and the
+	server's Horses service performs it (the horse is Held still meanwhile).
+	The horse's own Humanoid stands still (WalkSpeed 0, set by
 	the server's Horses service on mounting) and its hull's StridePush
 	carries it; the turn is written to the hull's CFrame.
 
 	State that must survive a rollback lives on the rider's character:
-	RideStamina, RideWinded. Jumping out of the seat dismounts (Roblox's own
+	RideStamina, RideWinded, RideRear, RideRearHeld. Jumping out of the seat dismounts (Roblox's own
 	seat rule); the Horses service tidies up.
 
 	`rig.mount` is filled outside the simulation, when the humanoid's SeatPart
@@ -62,7 +65,19 @@ function Ride.step(rig: any, dt: number)
 	local sprint = rig.sprintAction
 	local wantsGallop = sprint ~= nil and sprint:GetState() == true
 
+	local rearKey = rig.rollAction
+	local rearHeld = rearKey ~= nil and rearKey:GetState() == true
+	if rearHeld ~= (character:GetAttribute("RideRearHeld") == true) then
+		character:SetAttribute("RideRearHeld", rearHeld)
+		if rearHeld then
+			character:SetAttribute("RideRear", ((character:GetAttribute("RideRear") :: number?) or 0) + 1)
+		end
+	end
+
 	local move = rig.humanoid.MoveDirection
+	if mount.model:GetAttribute("Held") == true then
+		move = Vector3.zero -- rearing: it stays where it stands
+	end
 	local gallop = wantsGallop and not winded and move.Magnitude > 0.05
 	local velocity, turned, speed = Horse.steer(hull.CFrame, hull.AssemblyLinearVelocity, move, gallop, dt)
 	hull.CFrame = turned

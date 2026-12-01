@@ -176,7 +176,7 @@ local function place(record: Record)
 	local frames: { CFrame } = { Caravan.hullFrame(wagon), gear }
 	for side, horse in { [1] = record.right, [-1] = record.left } do
 		if horse then
-			local at = gear * CFrame.new(side * CaravanMesh.teamX, 0, CaravanMesh.teamZ)
+			local at = gear * CFrame.new(side * Caravan.TEAM_X, 0, -Caravan.TONGUE)
 			local y = groundAt(at.Position)
 			local spot = CFrame.new(at.X, y, at.Z) * at.Rotation
 			table.insert(parts, horse.hull)

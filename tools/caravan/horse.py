@@ -1,29 +1,30 @@
 """
-The horse, its saddle and its draft harness (user, 2026-12-01: "make a horse
-that will look kinda realistic, and will be able to be mounted by NPC's
-players, and will have another asset to strap them to the caravan so they can
-pull it").
+The horse, its saddle and its draft harness, v3: rebuilt from scratch (user,
+2026-12-01: "make the horses bigger so it makes sense for us to ride them ...
+make it look like a real detailed realistic horse ... give it different
+animations like neigh, front legs up, eating").
 
-Three assets come out of this one script, because the tack is shaped around
-the horse's standing pose:
+Built from photos (a quarter horse and a warmblood stood side-on, heads,
+a rearing horse; Wikimedia Commons). What changed from v2:
+  size      withers at 6.4 studs (was 5): a 5.5 stud R15 rider sits ON it
+            instead of round it
+  shape     sculpted tubes with real anatomy (high narrow withers, deep
+            girth, round quarters, a tucked flank, muscled shoulder and
+            gaskin, flat knees, hocks, fetlocks, sloping pasterns), no voxel
+            remesh: the surface stays clean
+  shading   the body carries mesh vertex colours that MULTIPLY the coat
+            colour the game sets (every coat keeps working): darker muzzle
+            and lower legs, shaded grooves between muscles, a darker back
+  hair      mane, forelock and tail are locks of hair, not slabs
+  jaw       the lower jaw is its own piece on a hinge, so it can neigh
 
-  Horse.glb    Body  ONE skinned mesh (anatomical lofts fused by a voxel
-                     remesh: long head with deep jowls, arched neck, high
-                     withers, deep barrel, round croup, slender legs with
-                     knees, hocks and fetlocks), skinned to a 26-bone
-                     armature by automatic weights
-               Hair  a second skinned mesh on the same armature: mane,
-                     forelock and tail (coloured apart from the coat)
-               Hoof.FR/FL/HR/HL, Eyes   rigid, ride a bone
-  Saddle.glb   riding tack (rigid, on the Chest / Head bones): blanket,
-               western saddle (seat, horn, cantle, skirts), fenders and
-               stirrups, bridle and bit
-  Harness.glb  draft tack (rigid): collar and hames (Neck1), back pad and
-               belly band (Chest), breeching (Hips), blinker bridle (Head);
-               the wagon end of the hitch lives in tools/caravan/wagon.py
+Three assets, because the tack is shaped round the standing pose:
+  Horse.glb    Body, Hair (skinned, one bone set), Hoof FR/FL/HR/HL, Eyes,
+               Jaw (rigid, ride a bone; Jaw swings on `hinge`)
+  Saddle.glb   Blanket, Saddle, Fenders (with stirrups and cinch), Bridle
+  Harness.glb  Collar, Hames, BackPad, Breeching, BlinkerBridle
 
-Roblox axes (x right, y up, -z ahead), scale 1, ground at y 0. Withers at
-5 studs: a 1.6 m horse next to a 5.5 stud (1.75 m) R15 player.
+Roblox axes (x right, y up, -z ahead), ground at y 0, studs.
 
 Run headless (from the repo root):
   blender.exe --background --factory-startup --python tools/caravan/horse.py -- <out folder> [render] [export]
@@ -31,61 +32,58 @@ Run headless (from the repo root):
   src/ReplicatedStorage/Shared/Tables/HorseMesh.luau
 """
 
-import bpy
-import bmesh
 import math
 import os
 import sys
-from mathutils import Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "monsters"))
+import bmesh  # noqa: E402
+import bpy  # noqa: E402
+import numpy as np  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
+
+import loftkit as lk  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = ARGS[0] if ARGS else os.path.join(os.getcwd(), "out")
 DO_RENDER = "render" in ARGS[1:]
 DO_EXPORT = "export" in ARGS[1:]
 os.makedirs(OUT, exist_ok=True)
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REPO = os.path.dirname(os.path.dirname(HERE))
 TABLE = os.path.join(REPO, "src", "ReplicatedStorage", "Shared", "Tables", "HorseMesh.luau")
+WHITE = (255, 255, 255)
 
-
-def to_blender(p):
-    return Vector((-p[0], p[2], p[1]))
-
-
-def to_roblox(v):
-    return (-v[0], v[2], v[1])
-
-
-# ---------------------------------------------------------------- the skeleton (joint points, Roblox axes)
+# ---------------------------------------------------------------- the skeleton (joint points)
 J = {
-    "croup": (0, 4.45, 2.2),
-    "loin": (0, 4.5, 0.85),
-    "back": (0, 4.42, -0.35),
-    "withers": (0, 4.6, -1.5),
-    "neckMid": (0, 5.45, -2.98),
-    "poll": (0, 6.4, -4.05),
-    "nose": (0, 5.0, -5.45),
-    "tailRoot": (0, 4.3, 3.0),
-    "tail1": (0, 3.55, 3.4),
-    "tail2": (0, 2.5, 3.55),
-    "tailTip": (0, 1.35, 3.5),
+    "croup": (0, 5.8, 2.85),
+    "loin": (0, 5.85, 1.1),
+    "back": (0, 5.75, -0.45),
+    "withers": (0, 6.0, -2.0),
+    "neckMid": (0, 6.95, -3.6),
+    "poll": (0, 8.0, -4.9),
+    "nose": (0, 6.17, -6.89),
+    "tailRoot": (0, 5.6, 3.9),
+    "tail1": (0, 4.6, 4.4),
+    "tail2": (0, 3.2, 4.6),
+    "tailTip": (0, 1.7, 4.55),
 }
 SIDE = {  # right side; the left mirrors x
-    "scapula": (0.55, 4.45, -1.5),   # top of the shoulder blade: the front leg swings here
-    "elbow": (0.62, 2.62, -1.5),
-    "knee": (0.6, 1.45, -1.62),      # the carpus
-    "fetlock": (0.6, 0.55, -1.66),
-    "toe": (0.6, 0.0, -1.92),        # front of the hoof, on the ground
-    "hip": (0.62, 4.15, 1.9),
-    "stifle": (0.7, 3.0, 1.38),
-    "hock": (0.64, 1.8, 2.42),
-    "hfetlock": (0.62, 0.55, 2.2),
-    "htoe": (0.62, 0.0, 1.96),
+    "scapula": (0.72, 5.8, -1.95),   # top of the shoulder blade: the front leg swings here
+    "elbow": (0.8, 3.4, -1.95),
+    "knee": (0.78, 1.9, -2.1),       # the carpus
+    "fetlock": (0.78, 0.72, -2.15),
+    "toe": (0.78, 0.0, -2.5),        # front of the hoof, on the ground
+    "hip": (0.8, 5.4, 2.45),
+    "stifle": (0.9, 3.9, 1.8),
+    "hock": (0.84, 2.35, 3.15),
+    "hfetlock": (0.8, 0.72, 2.85),
+    "htoe": (0.8, 0.0, 2.55),
 }
 for name, p in SIDE.items():
     J[name + ".R"] = p
     J[name + ".L"] = (-p[0], p[1], p[2])
 
-# Bones: name, head joint, tail joint, parent.
 BONES = [
     ("Hips", "croup", "loin", None),
     ("Spine", "loin", "back", "Hips"),
@@ -108,710 +106,1050 @@ for s in (".R", ".L"):
         ("HindCannon" + s, "hock" + s, "hfetlock" + s, "HindLower" + s),
         ("HindHoof" + s, "hfetlock" + s, "htoe" + s, "HindCannon" + s),
     ]
+REACH = {"Hips": 1.3, "Spine": 1.3, "Chest": 1.45, "Neck1": 0.95, "Neck2": 0.7, "Head": 0.6, "Tail1": 0.4, "Tail2": 0.4, "Tail3": 0.4,
+         "FrontUpper": 0.72, "FrontLower": 0.4, "FrontCannon": 0.26, "FrontHoof": 0.24,
+         "HindUpper": 0.85, "HindLower": 0.45, "HindCannon": 0.26, "HindHoof": 0.24}
 
-
-def jp(name):
-    return Vector(J[name])
-
-
-# ---------------------------------------------------------------- scene
-bpy.ops.wm.read_factory_settings(use_empty=True)
-scene = bpy.context.scene
-scene.render.engine = "BLENDER_WORKBENCH"
-scene.render.resolution_x, scene.render.resolution_y = 1280, 720
-scene.render.image_settings.file_format = "PNG"
-scene.view_settings.view_transform = "Standard"
-scene.display.render_aa = "8"
-sh = scene.display.shading
-sh.light = "STUDIO"
-sh.color_type = "OBJECT"
-sh.show_shadows = True
-sh.show_cavity = True
-sh.cavity_type = "BOTH"
-world = bpy.data.worlds.new("Sky")
-world.color = (0.55, 0.62, 0.72)
-scene.world = world
-PLAIN = bpy.data.materials.new("Plain")
-
-COAT = (122, 70, 38)      # a bay, for the renders; the game colours per horse
-HAIR = (34, 26, 22)
-HOOF = (52, 44, 38)
-LEATHER = (98, 58, 32)
-DARK_LEATHER = (60, 36, 22)
-BLANKET = (150, 48, 40)
-METAL = (150, 146, 138)
-BRASS = (196, 156, 72)
-COLLAR = (70, 42, 26)
-WOOL = (196, 180, 150)
-
-
-def activate(obj):
-    for o in scene.objects:
-        o.select_set(False)
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-
-
-def colour(obj, rgb):
-    obj.color = (*(c / 255 for c in rgb), 1)
-
-
-# ---------------------------------------------------------------- lofting
-def loft_path(bm, stations, n=24, side=Vector((1, 0, 0))):
-    """A closed tube through `stations` (Roblox axes), each (centre, half
-    width, top, bottom): cross-sections square to the path, `side` across,
-    `top` on the side of t x side (up for a path running backward, forward
-    for a path running down)."""
-    pts = [Vector(c) for c, _, _, _ in stations]
-    rings = []
-    for i, (c, rx, top, bot) in enumerate(stations):
-        a = pts[max(i - 1, 0)]
-        b = pts[min(i + 1, len(pts) - 1)]
-        t = (b - a).normalized()
-        sd = (side - t * side.dot(t)).normalized()
-        up = t.cross(sd).normalized()
-        ring = []
-        for k in range(n):
-            th = 2 * math.pi * k / n
-            cth, sth = math.cos(th), math.sin(th)
-            h = top if sth > 0 else bot
-            ring.append(bm.verts.new(to_blender(Vector(c) + sd * (rx * cth) + up * (h * sth))))
-        rings.append(ring)
-    for ra, rb in zip(rings, rings[1:]):
-        for k in range(n):
-            bm.faces.new((ra[k], ra[(k + 1) % n], rb[(k + 1) % n], rb[k]))
-    for ring, c in ((rings[0], pts[0]), (rings[-1], pts[-1])):
-        cap = bm.verts.new(to_blender(c))
-        for k in range(n):
-            bm.faces.new((ring[k], ring[(k + 1) % n], cap))
-
-
-def blob(bm, centre, radii, segs=16):
-    m = bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=max(8, segs // 2), radius=1.0)
-    for v in m["verts"]:
-        x, y, z = to_roblox(v.co)
-        v.co = to_blender(Vector(centre) + Vector((x * radii[0], y * radii[1], z * radii[2])))
-
-
-# Separate lofts for the body, the neck and the head (fused by the remesh),
-# so the sharp turn at the poll doesn't crumple the cross-sections.
-# Each station: (centre, half width, top, bottom).
-BODY = [
-    ((0, 4.02, -2.62), 0.42, 0.42, 0.62),  # the breast
-    ((0, 4.22, -2.3), 0.66, 0.6, 1.05),
-    ((0, 4.38, -1.65), 0.84, 0.66, 1.48),  # the withers and the deep girth
-    ((0, 4.36, -0.9), 0.95, 0.6, 1.6),
-    ((0, 4.34, -0.1), 1.03, 0.56, 1.58),   # the barrel
-    ((0, 4.38, 0.7), 1.01, 0.54, 1.42),
-    ((0, 4.44, 1.35), 0.96, 0.55, 1.2),    # the flank; the belly rises
-    ((0, 4.46, 1.95), 0.94, 0.56, 1.08),   # the hindquarters
-    ((0, 4.36, 2.45), 0.8, 0.62, 1.0),     # the croup
-    ((0, 4.2, 2.85), 0.58, 0.52, 0.84),    # the buttocks
-    ((0, 4.1, 3.06), 0.28, 0.28, 0.38),
-]
-NECK = [  # from inside the shoulders up to the poll; top = the crest
-    ((0, 4.3, -1.75), 0.66, 0.36, 1.0),
-    ((0, 4.9, -2.4), 0.52, 0.44, 1.0),
-    ((0, 5.5, -3.05), 0.4, 0.44, 0.72),
-    ((0, 5.98, -3.62), 0.34, 0.36, 0.44),
-    ((0, 6.28, -3.98), 0.31, 0.3, 0.36),
-    ((0, 6.4, -4.12), 0.26, 0.2, 0.25),
-]
-POLL = Vector((0, 6.4, -4.05))
-NOSE = Vector((0, 5.0, -5.45))
-HEAD_UP = Vector((0, 0.7071, -0.7071))  # the forehead side of the head
-# Head stations nose to poll: (fraction toward the poll, half width, forehead side, jaw side).
-HEAD = [
-    (0.0, 0.14, 0.1, 0.1),
-    (0.04, 0.27, 0.2, 0.3),    # the soft muzzle and lips
-    (0.15, 0.29, 0.22, 0.3),
-    (0.32, 0.25, 0.22, 0.24),  # the narrow face
-    (0.5, 0.29, 0.25, 0.3),
-    (0.66, 0.37, 0.27, 0.5),   # the cheeks begin
-    (0.8, 0.41, 0.29, 0.64),   # the jowls
-    (0.92, 0.37, 0.29, 0.56),
-    (1.0, 0.29, 0.24, 0.36),
-]
+POLL, NOSE = Vector(J["poll"]), Vector(J["nose"])
+HEAD_LEN = (NOSE - POLL).length
+HEAD_DIR = (NOSE - POLL) / HEAD_LEN
+HEAD_UP = Vector((0, -HEAD_DIR.z, HEAD_DIR.y))      # the forehead side of the head
+if HEAD_UP.y < 0:
+    HEAD_UP = -HEAD_UP
 
 
 def head_point(f, up=0.0, x=0.0):
-    return NOSE + (POLL - NOSE) * f + HEAD_UP * up + Vector((x, 0, 0))
+    """A point on the head: f 0 the poll .. 1 the nose, `up` toward the forehead."""
+    return POLL + HEAD_DIR * (HEAD_LEN * f) + HEAD_UP * up + Vector((x, 0, 0))
 
 
-def lerp_table(rows, key, value_count, at):
-    """Interpolate rows sorted by `key(row)`; returns the values at `at`."""
-    rows = sorted(rows, key=key)
-    if at <= key(rows[0]):
-        return rows[0]
-    for a, b in zip(rows, rows[1:]):
-        if key(a) <= at <= key(b):
-            t = (at - key(a)) / max(key(b) - key(a), 1e-6)
-            return tuple(
-                tuple(x + (y - x) * t for x, y in zip(va, vb)) if isinstance(va, tuple) else va + (vb - va) * t
-                for va, vb in zip(a, b)
-            )
-    return rows[-1]
+def head_f(c):
+    return (Vector(c) - POLL).dot(HEAD_DIR) / HEAD_LEN
 
 
-def body_section(z):
-    """The barrel's cross-section at z: (centre y, half width, top, bottom)."""
-    c, hw, top, bot = lerp_table(BODY, lambda r: r[0][2], 4, z)
-    return c[1], hw, top, bot
+# ---------------------------------------------------------------- colours and noise
+def shade(colour, f):
+    return tuple(min(max(c * f, 0), 255) for c in colour)
 
 
-def body_x(z, y, grow=0.04):
-    """How far out the body's side is at height y and depth z."""
-    cy, hw, top, bot = body_section(z)
-    h = top if y > cy else bot
-    q = 1 - ((y - cy) / h) ** 2
-    return (hw * math.sqrt(max(q, 0.0))) + grow
+def mix(a, b, w):
+    return tuple(a[k] + (b[k] - a[k]) * w for k in range(3))
 
 
-def body_loop(z, grow=0.04, arc=(-90.0, 270.0), n=28):
-    """Points round the barrel at depth z (degrees from the right side, 90 = top)."""
-    cy, hw, top, bot = body_section(z)
-    pts = []
-    for k in range(n + 1):
-        th = math.radians(arc[0] + (arc[1] - arc[0]) * k / n)
-        h = top if math.sin(th) > 0 else bot
-        pts.append(((hw + grow) * math.cos(th), cy + (h + grow) * math.sin(th), z))
-    return pts
+def noise(i, j, salt=0):
+    h = (i * 73856093) ^ (j * 19349663) ^ (salt * 83492791) ^ 0x5bd1e995
+    return ((h * 2654435761) & 0xFFFF) / 0xFFFF
 
 
-def head_section(f):
-    _, hw, top, bot = lerp_table(HEAD, lambda r: r[0], 4, f)
-    return hw, top, bot
+def streak(t, u, salt=0, cell=0.04):
+    col = int(math.floor(u + 0.5))
+    row = int(math.floor(t / cell + noise(col, 7, salt)))
+    return 0.65 * noise(col, row, salt + 1) + 0.35 * noise(col * 3 + 1, int(t / cell * 3), salt + 2)
 
 
-def head_loop(f, grow=0.03, n=24):
-    hw, top, bot = head_section(f)
-    pts = []
-    for k in range(n + 1):
-        th = 2 * math.pi * k / n
-        h = top if math.sin(th) > 0 else bot
-        pts.append(tuple(head_point(f, (h + grow) * math.sin(th), (hw + grow) * math.cos(th))))
-    return pts
+def smooth(x):
+    x = min(max(x, 0.0), 1.0)
+    return x * x * (3 - 2 * x)
 
 
-def front_leg(x):
-    return [
-        ((x * 0.9, 3.5, -1.72), 0.24, 0.36, 0.36),   # the arm, inside the body
-        ((x, 2.62, -1.58), 0.27, 0.34, 0.36),        # the elbow, forearm muscle
-        ((x, 2.05, -1.62), 0.2, 0.24, 0.24),
-        ((x, 1.48, -1.64), 0.17, 0.2, 0.2),          # the knee
-        ((x, 1.0, -1.65), 0.12, 0.14, 0.15),         # the cannon, slender
-        ((x, 0.56, -1.67), 0.15, 0.18, 0.19),        # the fetlock
-        ((x, 0.34, -1.79), 0.13, 0.13, 0.13),        # the pastern
-        ((x, 0.24, -1.86), 0.17, 0.16, 0.18),        # the coronet
-    ]
+def swell_at(p, bulges):
+    """How far the surface is pushed out (+) or in (-) at p by a bulge list."""
+    total = 0.0
+    for bc, br, bh in bulges:
+        for sx in ((1, -1) if bc[0] else (1,)):
+            d2 = (p.x - bc[0] * sx) ** 2 + (p.y - bc[1]) ** 2 + (p.z - bc[2]) ** 2
+            if d2 < 9 * br * br:
+                total += bh * math.exp(-d2 / (br * br))
+    return total
 
 
-def hind_leg(x):
-    return [
-        ((x * 0.95, 3.25, 1.95), 0.28, 0.55, 0.55),  # the lower thigh, inside the body
-        ((x * 1.0, 2.7, 1.85), 0.3, 0.44, 0.42),     # the gaskin top
-        ((x * 0.98, 2.25, 2.12), 0.21, 0.3, 0.26),
-        ((x * 0.95, 1.8, 2.4), 0.16, 0.22, 0.2),     # the hock
-        ((x * 0.95, 1.2, 2.27), 0.12, 0.14, 0.15),   # the cannon
-        ((x * 0.95, 0.56, 2.2), 0.15, 0.18, 0.19),   # the fetlock
-        ((x * 0.95, 0.34, 2.08), 0.13, 0.13, 0.13),
-        ((x * 0.95, 0.24, 2.01), 0.17, 0.16, 0.18),
-    ]
+# ---------------------------------------------------------------- mesh building with colours
+class Build:
+    def __init__(self):
+        self.bm = bmesh.new()
+        self.col = self.bm.loops.layers.float_color.new("Col")
+        self.painted = set()
+
+    def v(self, p):
+        return self.bm.verts.new(lk.to_blender(p))
+
+    def count(self):
+        return len(self.bm.verts)
+
+    def poly(self, verts, colour, want):
+        """colour: one rgb for the face, or a list of one rgb per vertex."""
+        vs = list(verts)
+        cs = list(colour) if isinstance(colour, list) else [colour] * len(vs)
+        nb = (vs[1].co - vs[0].co).cross(vs[-1].co - vs[0].co)
+        if nb.dot(Vector(lk.to_blender(want))) < 0:
+            vs.reverse()
+            cs.reverse()
+        try:
+            f = self.bm.faces.new(vs)
+        except ValueError:
+            return None
+        for loop, c in zip(f.loops, cs):
+            loop[self.col] = (c[0] / 255, c[1] / 255, c[2] / 255, 1.0)
+        self.painted.add(f)
+        return f
+
+    def finish(self, name, default=WHITE):
+        bm = self.bm
+        rest = [f for f in bm.faces if f not in self.painted]
+        if rest:
+            bmesh.ops.recalc_face_normals(bm, faces=rest)
+            c = (default[0] / 255, default[1] / 255, default[2] / 255, 1.0)
+            for f in rest:
+                for loop in f.loops:
+                    loop[self.col] = c
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        for poly in me.polygons:
+            poly.use_smooth = True
+        attr = me.color_attributes.get("Col")
+        if attr:
+            me.color_attributes.active_color = attr
+            me.color_attributes.render_color_index = list(me.color_attributes).index(attr)
+        obj = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(obj)
+        return obj
 
 
-TRIANGLES = 12000
+def blob(B, centre, radii, colour=WHITE, segs=8, rings=5):
+    c = Vector(centre)
+    top, bottom = B.v(c + Vector((0, radii[1], 0))), B.v(c - Vector((0, radii[1], 0)))
+    rows = []
+    for a in range(1, rings):
+        phi = math.pi * a / rings
+        rows.append([c + Vector((radii[0] * math.sin(phi) * math.cos(2 * math.pi * k / segs), radii[1] * math.cos(phi),
+                                 radii[2] * math.sin(phi) * math.sin(2 * math.pi * k / segs))) for k in range(segs)])
+    verts = [[B.v(p) for p in row] for row in rows]
+    for k in range(segs):
+        k2 = (k + 1) % segs
+        B.poly((top, verts[0][k], verts[0][k2]), colour, rows[0][k] - c)
+        B.poly((bottom, verts[-1][k], verts[-1][k2]), colour, rows[-1][k] - c)
+        for a in range(len(rows) - 1):
+            B.poly((verts[a][k], verts[a][k2], verts[a + 1][k2], verts[a + 1][k]), colour, rows[a][k] + rows[a + 1][k2] - c * 2)
 
 
-def build_body():
-    bm = bmesh.new()
-    loft_path(bm, BODY, n=28)
-    # The neck runs up toward the head, where loft_path's `top` is the throat side: pass (crest, throat) swapped.
-    loft_path(bm, [(c, hw, throat, crest) for c, hw, crest, throat in NECK], n=24)
-    loft_path(bm, [(tuple(head_point(f)), hw, top, bot) for f, hw, top, bot in HEAD], n=24)
-    blob(bm, (0, 4.86, -1.4), (0.26, 0.18, 0.55))  # the withers ridge
-    blob(bm, (0, 3.9, -2.12), (0.56, 0.56, 0.5))  # the breast between the forelegs
-    for s in (1, -1):
-        loft_path(bm, front_leg(0.6 * s), n=18)
-        loft_path(bm, hind_leg(0.66 * s), n=18)
-        # Shoulder and haunch muscle under the coat.
-        blob(bm, (s * 0.52, 3.95, -1.75), (0.34, 0.9, 0.55))
-        blob(bm, (s * 0.55, 3.75, 2.0), (0.36, 0.95, 0.78))
-        # The round cheek (jaw muscle).
-        blob(bm, tuple(head_point(0.8, -0.22, s * 0.2)), (0.22, 0.4, 0.38))
-        # Ears: upright, pointed, cupped forward.
-        base = head_point(1.0, 0.18, s * 0.17)
-        loft_path(bm, [
-            (tuple(base), 0.13, 0.09, 0.09),
-            (tuple(base + Vector((s * 0.04, 0.22, 0.0))), 0.11, 0.07, 0.07),
-            (tuple(base + Vector((s * 0.07, 0.44, 0.04))), 0.02, 0.02, 0.02),
-        ], n=10)
-        # Nostrils flare at the sides of the muzzle.
-        blob(bm, tuple(head_point(0.07, 0.08, s * 0.2)), (0.1, 0.1, 0.12), segs=10)
-    mesh = bpy.data.meshes.new("Body")
-    bm.to_mesh(mesh)
-    bm.free()
-    body = bpy.data.objects.new("Body", mesh)
-    scene.collection.objects.link(body)
-    remesh = body.modifiers.new("Fuse", "REMESH")
-    remesh.mode = "VOXEL"
-    remesh.voxel_size = 0.045
-    smooth = body.modifiers.new("Smooth", "SMOOTH")
-    smooth.factor = 0.6
-    smooth.iterations = 6
-    activate(body)
-    bpy.ops.object.modifier_apply(modifier="Fuse")
-    bpy.ops.object.modifier_apply(modifier="Smooth")
-    tris = sum(len(poly.vertices) - 2 for poly in body.data.polygons)
-    thin = body.modifiers.new("Thin", "DECIMATE")
-    thin.ratio = min(1.0, TRIANGLES / max(tris, 1))
-    bpy.ops.object.modifier_apply(modifier="Thin")
-    for poly in body.data.polygons:
-        poly.use_smooth = True
-    body.data.materials.append(PLAIN)
-    colour(body, COAT)
-    return body
-
-
-def build_hair():
-    """Mane (falls to the right of the crest), forelock and tail, fused."""
-    bm = bmesh.new()
-    # The mane: a ribbon along the crest, poll to withers, hanging right.
-    crest = []
-    for u in (1.0, 0.86, 0.7, 0.54, 0.38, 0.22, 0.1):
-        c, hw, cr, th, up, along = neck_section(u)
-        tip = c + up * (cr - 0.02) + Vector((0.1, 0, 0))
-        k = 1 - abs(u - 0.55) / 0.45  # fullest mid-neck
-        crest.append((tuple(tip), 0.08 + 0.05 * k, 0.1 + 0.18 * k, 0.08 + 0.16 * k))
-    loft_path(bm, crest, n=12, side=Vector((1, 0.35, 0)).normalized())
-    # The forelock between the ears, over the brow.
-    loft_path(bm, [
-        (tuple(head_point(1.0, 0.27)), 0.14, 0.06, 0.06),
-        (tuple(head_point(0.9, 0.31)), 0.16, 0.07, 0.06),
-        (tuple(head_point(0.8, 0.31)), 0.12, 0.05, 0.05),
-        (tuple(head_point(0.72, 0.29)), 0.04, 0.03, 0.03),
-    ], n=10)
-    # The tail: a short dock under hair that falls to the hocks.
-    loft_path(bm, [
-        ((0, 4.28, 2.98), 0.16, 0.16, 0.16),
-        ((0, 4.05, 3.32), 0.22, 0.22, 0.2),
-        ((0, 3.55, 3.5), 0.27, 0.26, 0.24),
-        ((0, 2.8, 3.62), 0.3, 0.26, 0.24),
-        ((0, 2.0, 3.62), 0.28, 0.22, 0.2),
-        ((0, 1.5, 3.55), 0.2, 0.14, 0.14),
-        ((0, 1.25, 3.5), 0.05, 0.04, 0.04),
-    ], n=14)
-    mesh = bpy.data.meshes.new("Hair")
-    bm.to_mesh(mesh)
-    bm.free()
-    hair = bpy.data.objects.new("Hair", mesh)
-    scene.collection.objects.link(hair)
-    remesh = hair.modifiers.new("Fuse", "REMESH")
-    remesh.mode = "VOXEL"
-    remesh.voxel_size = 0.035
-    smooth = hair.modifiers.new("Smooth", "SMOOTH")
-    smooth.factor = 0.5
-    smooth.iterations = 4
-    activate(hair)
-    bpy.ops.object.modifier_apply(modifier="Fuse")
-    bpy.ops.object.modifier_apply(modifier="Smooth")
-    tris = sum(len(poly.vertices) - 2 for poly in hair.data.polygons)
-    thin = hair.modifiers.new("Thin", "DECIMATE")
-    thin.ratio = min(1.0, 3500 / max(tris, 1))
-    bpy.ops.object.modifier_apply(modifier="Thin")
-    for poly in hair.data.polygons:
-        poly.use_smooth = True
-    hair.data.materials.append(PLAIN)
-    colour(hair, HAIR)
-    return hair
-
-
-def build_rig(meshes):
-    arm_data = bpy.data.armatures.new("Rig")
-    rig = bpy.data.objects.new("Rig", arm_data)
-    scene.collection.objects.link(rig)
-    activate(rig)
-    bpy.ops.object.mode_set(mode="EDIT")
-    made = {}
-    for name, a, b, parent in BONES:
-        bone = arm_data.edit_bones.new(name)
-        bone.head = to_blender(jp(a))
-        bone.tail = to_blender(jp(b))
-        if parent:
-            bone.parent = made[parent]
-        made[name] = bone
-    bpy.ops.object.mode_set(mode="OBJECT")
-    for mesh in meshes:
-        for o in scene.objects:
-            o.select_set(False)
-        mesh.select_set(True)
-        rig.select_set(True)
-        bpy.context.view_layer.objects.active = rig
-        bpy.ops.object.parent_set(type="ARMATURE_AUTO")
-    return rig
-
-
-# ---------------------------------------------------------------- rigid pieces
-PIECES = {}  # name -> {obj, bone, set}
-
-
-def piece(name, bone, rgb, build, group):
-    bm = bmesh.new()
-    build(bm)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
-    bm.free()
-    for poly in mesh.polygons:
-        poly.use_smooth = True
-    obj = bpy.data.objects.new(name, mesh)
-    scene.collection.objects.link(obj)
-    obj.data.materials.append(PLAIN)
-    colour(obj, rgb)
-    PIECES[name] = {"obj": obj, "bone": bone, "set": group}
-    return obj
-
-
-def ring(bm, centre, axis, radius, tube, n=24, m=8, squash=(1.0, 1.0)):
-    """A torus about `axis` (Roblox), squashed across its two in-plane axes."""
-    a = Vector(axis).normalized()
-    ref = Vector((0, 1, 0)) if abs(a.y) < 0.9 else Vector((1, 0, 0))
-    u = a.cross(ref).normalized()
-    w = a.cross(u).normalized()
-    rings = []
-    for i in range(n):
-        th = 2 * math.pi * i / n
-        c = Vector(centre) + (u * (math.cos(th) * radius * squash[0]) + w * (math.sin(th) * radius * squash[1]))
-        out = (c - Vector(centre)).normalized()
-        rings.append([bm.verts.new(to_blender(c + out * (tube * math.cos(2 * math.pi * k / m)) + a * (tube * math.sin(2 * math.pi * k / m)))) for k in range(m)])
-    for i in range(n):
-        ra, rb = rings[i], rings[(i + 1) % n]
-        for k in range(m):
-            bm.faces.new((ra[k], ra[(k + 1) % m], rb[(k + 1) % m], rb[k]))
-
-
-def box(bm, centre, size, rot=None):
-    m = bmesh.ops.create_cube(bm, size=1.0)
-    for v in m["verts"]:
-        x, y, z = to_roblox(v.co)
-        p = Vector((x * size[0], y * size[1], z * size[2]))
-        if rot:
-            p = rot @ p
-        v.co = to_blender(Vector(centre) + p)
-
-
-def rod(bm, a, b, r, n=8):
+def rod(B, a, b, r, colour=WHITE, n=8):
     a, b = Vector(a), Vector(b)
     d = (b - a).normalized()
     ref = Vector((0, 1, 0)) if abs(d.y) < 0.9 else Vector((1, 0, 0))
     u = d.cross(ref).normalized()
     w = d.cross(u).normalized()
-    ra = [bm.verts.new(to_blender(a + (u * math.cos(2 * math.pi * k / n) + w * math.sin(2 * math.pi * k / n)) * r)) for k in range(n)]
-    rb = [bm.verts.new(to_blender(b + (u * math.cos(2 * math.pi * k / n) + w * math.sin(2 * math.pi * k / n)) * r)) for k in range(n)]
+    ring = [(u * math.cos(2 * math.pi * k / n) + w * math.sin(2 * math.pi * k / n)) * r for k in range(n)]
+    va, vb = [B.v(a + o) for o in ring], [B.v(b + o) for o in ring]
+    ca, cb = B.v(a), B.v(b)
     for k in range(n):
-        bm.faces.new((ra[k], ra[(k + 1) % n], rb[(k + 1) % n], rb[k]))
-    bm.faces.new(list(reversed(ra)))
-    bm.faces.new(rb)
+        k2 = (k + 1) % n
+        B.poly((va[k], va[k2], vb[k2], vb[k]), colour, ring[k] + ring[k2])
+        B.poly((va[k], va[k2], ca), colour, -d)
+        B.poly((vb[k], vb[k2], cb), colour, d)
 
 
-def strap(bm, pts, width, thick, normal_hint=(0, 0, 1)):
-    """A flat leather strap along `pts`, `width` across (in the plane
-    holding `normal_hint`... ) and `thick` through."""
-    pts = [Vector(p) for p in pts]
-    nh = Vector(normal_hint).normalized()
-    rings = []
-    for i, p in enumerate(pts):
-        a = pts[max(i - 1, 0)]
-        b = pts[min(i + 1, len(pts) - 1)]
-        t = (b - a).normalized()
-        across = (nh - t * nh.dot(t)).normalized()
-        through = t.cross(across).normalized()
-        corners = []
-        for sa, st in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
-            corners.append(bm.verts.new(to_blender(p + across * (sa * width / 2) + through * (st * thick / 2))))
-        rings.append(corners)
-    for ra, rb in zip(rings, rings[1:]):
-        for k in range(4):
-            bm.faces.new((ra[k], ra[(k + 1) % 4], rb[(k + 1) % 4], rb[k]))
-    bm.faces.new(list(reversed(rings[0])))
-    bm.faces.new(rings[-1])
-
-
-def band(bm, centre, half_width, top, bottom, z_from, z_to, thick, n=28, lean=0.0, arc=(0.0, 360.0), closed=None):
-    """A strap hugging an elliptical body section (Roblox): an arc of it
-    (degrees from the right side, 90 = the top) between z_from and z_to;
-    `lean` tips its bottom back (+z) or forward."""
+def box(B, centre, size, colour=WHITE):
     c = Vector(centre)
-    full = closed if closed is not None else (arc[1] - arc[0] >= 359.9)
-    count = n if full else n + 1
+    h = [s / 2 for s in size]
+    corners = {}
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                corners[(sx, sy, sz)] = B.v(c + Vector((sx * h[0], sy * h[1], sz * h[2])))
+    for axis in range(3):
+        for sign in (-1, 1):
+            others = [a for a in range(3) if a != axis]
+            quad = []
+            for s1, s2 in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                key = [0, 0, 0]
+                key[axis], key[others[0]], key[others[1]] = sign, s1, s2
+                quad.append(corners[tuple(key)])
+            want = Vector((0, 0, 0))
+            want[axis] = sign
+            B.poly(quad, colour, want)
+
+
+def torus(B, centre, axis, radius, tube, colour=WHITE, n=16, m=6, squash=(1.0, 1.0)):
+    a = Vector(axis).normalized()
+    ref = Vector((0, 1, 0)) if abs(a.y) < 0.9 else Vector((1, 0, 0))
+    u = a.cross(ref).normalized()
+    w = a.cross(u).normalized()
+    c0 = Vector(centre)
+    rings, mids = [], []
+    for i in range(n):
+        th = 2 * math.pi * i / n
+        c = c0 + u * (math.cos(th) * radius * squash[0]) + w * (math.sin(th) * radius * squash[1])
+        out = (c - c0).normalized()
+        mids.append(c)
+        rings.append([c + out * (tube * math.cos(2 * math.pi * k / m)) + a * (tube * math.sin(2 * math.pi * k / m)) for k in range(m)])
+    verts = [[B.v(p) for p in ring] for ring in rings]
+    for i in range(n):
+        i2 = (i + 1) % n
+        for k in range(m):
+            k2 = (k + 1) % m
+            B.poly((verts[i][k], verts[i][k2], verts[i2][k2], verts[i2][k]), colour, rings[i][k] + rings[i2][k2] - mids[i] - mids[i2])
+
+
+def ear(B, root, tip, width, depth, outer, edge, inner, across=(1, 0, 0)):
+    """A cupped ear with a rounded point: `root` the middle of its base
+    (inside the head), `tip` its point; the hollow faces forward."""
+    root, tip = Vector(root), Vector(tip)
+    axis = tip - root
+    H = axis.length
+    up = axis / H
+    across = Vector(across)
+    across = (across - up * across.dot(up)).normalized()
+    back = up.cross(across)
+    if back.z < 0:
+        back = -back
+    levels = [0.0, 0.18, 0.38, 0.58, 0.78, 0.93]
+    xs = [-1.0, -0.5, 0.0, 0.5, 1.0]
+
+    def pt(s, x, front):
+        half = width / 2 * (1 - s ** 2.6) * (0.62 + 0.38 * math.sin(math.pi * min(s * 1.4 + 0.1, 1.0)))
+        bulge = depth * (1 - x * x) * (1 - 0.5 * s)
+        return root + up * (H * s) + across * (half * x) + back * (bulge * (0.2 if front else 1.0) - (0.02 if front else 0.0) * (1 - x * x))
+
+    rows, cols = [], []
+    for s in levels:
+        rows.append([pt(s, x, False) for x in xs] + [pt(s, x, True) for x in (0.5, 0.0, -0.5)])
+        dark = smooth((s - 0.6) / 0.4)
+        cols.append([mix(outer, edge, dark) for x in xs] + [mix(inner, edge, dark * 0.6) for _ in range(3)])
+    verts = [[B.v(p) for p in ring] for ring in rows]
+    n = len(rows[0])
+    for a in range(len(rows) - 1):
+        for k in range(n):
+            k2 = (k + 1) % n
+            want = back if k < len(xs) - 1 else -back
+            B.poly((verts[a][k], verts[a][k2], verts[a + 1][k2], verts[a + 1][k]), [cols[a][k], cols[a][k2], cols[a + 1][k2], cols[a + 1][k]], want)
+    top = B.v(tip)
+    for k in range(n):
+        k2 = (k + 1) % n
+        B.poly((verts[-1][k], verts[-1][k2], top), [cols[-1][k], cols[-1][k2], edge], back if k < len(xs) - 1 else -back)
+
+
+# ---------------------------------------------------------------- tubes
+class Tube:
+    """A tube along a path of stations ((x, y, z), half width, top, bottom[, power[, narrow]]).
+    `ref` is the direction a section's "side" is square to: (0, 1, 0) for the
+    trunk, neck and head (top = up / crest / forehead), (1, 0, 0) for legs
+    (top = outward, the half width runs fore and aft). `narrow` pinches the
+    top half (withers, crest). `bulges` [((x, y, z), radius, height)] push the
+    surface out (muscles) or in (grooves), mirrored across x."""
+
+    def __init__(self, stations, J, ref=(0, 1, 0), bulges=()):
+        self.J, self.ref, self.bulges = J, Vector(ref), bulges
+        n = len(stations)
+        self.n = n
+        self.keys = []
+        for i, s in enumerate(stations):
+            self.keys.append({"t": i / (n - 1), "cx": s[0][0], "cy": s[0][1], "cz": s[0][2], "rx": s[1], "top": s[2],
+                              "bot": s[3], "p": s[4] if len(s) > 4 else 2.2, "nar": s[5] if len(s) > 5 else 0.0,
+                              "narb": s[6] if len(s) > 6 else 0.0})
+
+    def f(self, t, name):
+        return lk.catmull(self.keys, min(max(t, 0.0), 1.0), name)
+
+    def centre(self, t):
+        return Vector((self.f(t, "cx"), self.f(t, "cy"), self.f(t, "cz")))
+
+    def speed(self, t):
+        a, b = max(t - 0.003, 0.0), min(t + 0.003, 1.0)
+        return max((self.centre(b) - self.centre(a)).length / (b - a), 1e-6)
+
+    def frame(self, t):
+        a, b = self.centre(max(t - 0.004, 0.0)), self.centre(min(t + 0.004, 1.0))
+        tan = (b - a).normalized()
+        side = self.ref.cross(tan)
+        side = side.normalized() if side.length > 1e-6 else Vector((1, 0, 0))
+        return tan, side, tan.cross(side).normalized()
+
+    def point(self, t, u):
+        th = math.pi / 2 - (u / self.J) * math.pi
+        e = 2 / max(self.f(t, "p"), 1.2)
+        c, s = math.cos(th), math.sin(th)
+        x = self.f(t, "rx") * lk.spow(c, e)
+        if s > 0:
+            x *= 1 - self.f(t, "nar") * s * s
+        else:
+            x *= 1 - self.f(t, "narb") * s * s
+        y = (self.f(t, "top") if s >= 0 else self.f(t, "bot")) * lk.spow(s, e)
+        _, side, up = self.frame(t)
+        centre = self.centre(t)
+        p = centre + side * x + up * y
+        if self.bulges:
+            swell = swell_at(p, self.bulges)
+            if swell:
+                out = p - centre
+                if out.length > 1e-6:
+                    p = p + out.normalized() * swell
+        return p
+
+    def normal(self, t, u):
+        du = self.point(t, u + 0.1) - self.point(t, u - 0.1)
+        dt = self.point(min(t + 0.003, 1.0), u) - self.point(max(t - 0.003, 0.0), u)
+        n = du.cross(dt)
+        if n.length < 1e-9:
+            return Vector((0, 1, 0))
+        n.normalize()
+        return n if n.dot(self.point(t, u) - self.centre(t)) >= 0 else -n
+
+    def girth(self, t):
+        total, prev = 0.0, self.point(t, -self.J)
+        for k in range(1, 2 * self.J + 1):
+            cur = self.point(t, k - self.J)
+            total += (cur - prev).length
+            prev = cur
+        return total
+
+    def rows(self, step_of):
+        ts, t = [0.0], 0.0
+        while t < 1.0:
+            t = min(t + step_of(t * (self.n - 1)) / self.speed(t), 1.0)
+            ts.append(t)
+        if len(ts) > 3 and ts[-1] - ts[-2] < 0.4 * (ts[-2] - ts[-3]):
+            del ts[-2]
+        return ts
+
+    def t_where(self, value_of, target):
+        """t where value_of(centre(t)) reaches target (value rising or falling along the tube)."""
+        lo, hi = 0.0, 1.0
+        rising = value_of(self.centre(1.0)) > value_of(self.centre(0.0))
+        for _ in range(40):
+            mid = (lo + hi) / 2
+            if (value_of(self.centre(mid)) < target) == rising:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2
+
+
+def skin(B, tube, paint, step_of, caps=(None, None)):
+    """The tube's smooth surface: shared vertices, each painted by paint(point, t, u)."""
+    J = tube.J
+    cols = 2 * J
+    ts = tube.rows(step_of)
+    P = [[tube.point(t, jj - J) for jj in range(cols)] for t in ts]
+    V = [[B.v(p) for p in row] for row in P]
+    C = [[paint(P[i][jj], ts[i], jj - J) for jj in range(cols)] for i in range(len(ts))]
+    for i in range(len(ts) - 1):
+        ca, cb = tube.centre(ts[i]), tube.centre(ts[i + 1])
+        for jj in range(cols):
+            j2 = (jj + 1) % cols
+            want = (P[i][jj] - ca) + (P[i + 1][j2] - cb)
+            B.poly((V[i][jj], V[i][j2], V[i + 1][j2], V[i + 1][jj]), [C[i][jj], C[i][j2], C[i + 1][j2], C[i + 1][jj]], want)
+    for end, colour in zip((0, len(ts) - 1), caps):
+        if colour is None:
+            continue
+        t = ts[end]
+        tan = tube.frame(t)[0] * (-1 if end == 0 else 1)
+        centre = B.v(tube.centre(t) + tan * (0.5 * min(tube.f(t, "rx"), tube.f(t, "top"))))
+        for k in range(cols):
+            k2 = (k + 1) % cols
+            B.poly((V[end][k], V[end][k2], centre), [C[end][k], C[end][k2], colour], tan)
+
+
+def hug(B, tube, t0, t1, u0, u1, off, thick, nt=6, nu=12, colour=WHITE):
+    """A sheet of leather (or cloth) lying on a tube: between t0..t1 along it
+    and u0..u1 round it, `off` above the surface, `thick` through. A full
+    turn (u1 - u0 = 2J) closes into a ring."""
+    full = abs((u1 - u0) - 2 * tube.J) < 1e-6
     outer, inner = [], []
-    for k in range(count):
-        th = math.radians(arc[0] + (arc[1] - arc[0]) * k / n)
-        y = top if math.sin(th) > 0 else bottom
-        p = Vector((math.cos(th) * half_width, math.sin(th) * y, 0))
-        zz = lean * (-math.sin(th))
-        outer.append([bm.verts.new(to_blender(c + Vector((p.x * (1 + thick), p.y * (1 + thick), z + zz)))) for z in (z_from, z_to)])
-        inner.append([bm.verts.new(to_blender(c + Vector((p.x, p.y, z + zz)))) for z in (z_from, z_to)])
-    segs = n if full else n
-    for k in range(segs):
-        k2 = (k + 1) % count
-        o0, o1, i0, i1 = outer[k], outer[k2], inner[k], inner[k2]
-        bm.faces.new((o0[0], o1[0], o1[1], o0[1]))
-        bm.faces.new((i0[1], i1[1], i1[0], i0[0]))
-        bm.faces.new((o0[0], i0[0], i1[0], o1[0]))
-        bm.faces.new((o0[1], o1[1], i1[1], i0[1]))
+    for i in range(nt + 1):
+        t = t0 + (t1 - t0) * i / nt
+        ro, ri = [], []
+        for j in range(nu + (0 if full else 1)):
+            u = u0 + (u1 - u0) * j / nu
+            p, n = tube.point(t, u), tube.normal(t, u)
+            ro.append((p + n * (off + thick), n))
+            ri.append((p + n * off, n))
+        outer.append(ro)
+        inner.append(ri)
+    VO = [[B.v(p) for p, _ in row] for row in outer]
+    VI = [[B.v(p) for p, _ in row] for row in inner]
+    cols = len(VO[0])
+    for i in range(nt):
+        for j in range(cols if full else cols - 1):
+            j2 = (j + 1) % cols
+            n = outer[i][j][1]
+            B.poly((VO[i][j], VO[i][j2], VO[i + 1][j2], VO[i + 1][j]), colour, n)
+            B.poly((VI[i][j], VI[i][j2], VI[i + 1][j2], VI[i + 1][j]), colour, -n)
+    tan = tube.frame((t0 + t1) / 2)[0]
+    for j in range(cols if full else cols - 1):       # the two edges across the tube
+        j2 = (j + 1) % cols
+        B.poly((VO[0][j], VO[0][j2], VI[0][j2], VI[0][j]), colour, -tan)
+        B.poly((VO[nt][j], VO[nt][j2], VI[nt][j2], VI[nt][j]), colour, tan)
+    if not full:                                        # the two edges along it
+        for i in range(nt):
+            for j, sign in ((0, -1), (cols - 1, 1)):
+                side = (outer[i][j][0] - outer[i][cols // 2][0]).normalized()
+                B.poly((VO[i][j], VO[i + 1][j], VI[i + 1][j], VI[i][j]), colour, side)
+
+
+def wrap(B, tube, t, off, radius, u0=None, u1=None, colour=WHITE, n=28, m=8):
+    """A round roll wound round a tube at t (a collar): a torus that follows
+    the tube's section, its centre line `off + radius` above the surface."""
+    J = tube.J
+    full = u0 is None
+    u0, u1 = (-J, J) if full else (u0, u1)
+    tan = tube.frame(t)[0]
+    rings, mids = [], []
+    for i in range(n + (0 if full else 1)):
+        u = u0 + (u1 - u0) * i / n
+        p, nrm = tube.point(t, u), tube.normal(t, u)
+        c = p + nrm * (off + radius)
+        mids.append(c)
+        rings.append([c + nrm * (radius * math.cos(2 * math.pi * k / m)) + tan * (radius * math.sin(2 * math.pi * k / m)) for k in range(m)])
+    verts = [[B.v(p) for p in ring] for ring in rings]
+    count = len(rings)
+    for i in range(count if full else count - 1):
+        i2 = (i + 1) % count
+        for k in range(m):
+            k2 = (k + 1) % m
+            B.poly((verts[i][k], verts[i][k2], verts[i2][k2], verts[i2][k]), colour, rings[i][k] + rings[i2][k2] - mids[i] - mids[i2])
     if not full:
-        for end in (0, count - 1):
-            o, i = outer[end], inner[end]
-            bm.faces.new((o[0], o[1], i[1], i[0]))
+        for i, sign in ((0, -1), (count - 1, 1)):
+            cap = B.v(mids[i])
+            for k in range(m):
+                B.poly((verts[i][k], verts[i][(k + 1) % m], cap), colour, (mids[i] - mids[count // 2]))
 
 
-def hoof(cx, cz, front):
-    def build(bm):
-        stations = []
-        for y, r in ((0.0, 0.24), (0.1, 0.22), (0.2, 0.19), (0.28, 0.17)):
-            stations.append(((cx, y, cz + (0.06 if front else 0.05) * (y / 0.28)), r, r * 1.05, r * 0.95))
-        loft_path(bm, stations, n=16, side=Vector((1, 0, 0)))
+def lock(B, pts, normals, across, width, thick, colours):
+    """A lock of hair along `pts`: a tapering ridged ribbon, `width` across
+    (along `across`), `thick` proud of the surface (along each normal)."""
+    n = len(pts)
+    rings = []
+    for i, (p, nrm) in enumerate(zip(pts, normals)):
+        s = i / (n - 1)
+        w = width * (1 - s) ** 0.6 * 0.5 + 0.012
+        a = across[i] if isinstance(across, list) else across
+        rings.append((p - a * w, p + a * w, p + nrm * (thick * (1 - 0.6 * s) + 0.01)))
+    verts = [[B.v(q) for q in ring] for ring in rings]
+    for i in range(n - 1):
+        c0, c1 = colours[i], colours[i + 1]
+        nrm = normals[i]
+        a = across[i] if isinstance(across, list) else across
+        B.poly((verts[i][0], verts[i][2], verts[i + 1][2], verts[i + 1][0]), [c0, c0, c1, c1], nrm - a)
+        B.poly((verts[i][2], verts[i][1], verts[i + 1][1], verts[i + 1][2]), [c0, c0, c1, c1], nrm + a)
+        B.poly((verts[i][1], verts[i][0], verts[i + 1][0], verts[i + 1][1]), [c0, c0, c1, c1], -nrm)
+    B.poly((verts[0][0], verts[0][1], verts[0][2]), colours[0], pts[0] - pts[1])
+    B.poly((verts[-1][0], verts[-1][1], verts[-1][2]), colours[-1], pts[-1] - pts[-2])
+
+
+def tufts(B, tube, gap, w, fur_of, paint, salt=0):
+    """Hair lying along a tube (the tail): pointed tufts ring after ring.
+    fur_of(point, t, u) -> (length, lift) or None."""
+    J = tube.J
+    t, ring = 0.0, 0
+    end_tan = tube.frame(1.0)[0]
+    while t < 1.0:
+        speed = tube.speed(t)
+        girth = tube.girth(t)
+        colw = girth / (2 * J)
+        n = max(int(girth / (w * 1.05)), 4)
+        for k in range(n):
+            r = [noise(ring, k, salt + q) for q in range(5)]
+            u = ((k + 0.5 * (ring % 2) + (r[0] - 0.5) * 0.6) * 2 * J / n) % (2 * J) - J
+            tt = min(max(t + (r[1] - 0.5) * 0.5 * gap / speed, 0.0), 1.0)
+            c = tube.point(tt, u)
+            f = fur_of(c, tt, u)
+            if f is None:
+                continue
+            L, lift = f
+            L *= 0.75 + 0.5 * r[2]
+            dt = L / speed
+            hw = 0.5 * w * (0.8 + 0.4 * r[4]) / colw
+            nrm = tube.normal(tt, u)
+
+            def along(s, h):
+                te = tt + dt * s
+                over = max(te - 1.0, 0.0)
+                te = min(te, 1.0)
+                p = tube.point(te, u) + tube.normal(te, u) * h
+                return p + end_tan * (over * speed) if over > 0 else p
+
+            bl = tube.point(tt, u - hw) - nrm * 0.015
+            br = tube.point(tt, u + hw) - nrm * 0.015
+            mid = along(0.4, lift * 0.45 + 0.12 * w)
+            tip = along(1.0, lift)
+            cb = paint(c, tt, u)
+            ct = shade(cb, 0.86 + 0.2 * r[3])
+            vbl, vbr, vm, vt = B.v(bl), B.v(br), B.v(mid), B.v(tip)
+            B.poly((vbl, vm, vt), [cb, cb, ct], nrm + (bl - br).normalized() * 0.5)
+            B.poly((vm, vbr, vt), [cb, cb, ct], nrm + (br - bl).normalized() * 0.5)
+            B.poly((vbl, vbr, vm), [cb, cb, cb], nrm - tube.frame(tt)[0])
+            B.poly((vbl, vt, vbr), [cb, ct, cb], -nrm)
+        t += gap / speed
+        ring += 1
+
+
+# ---------------------------------------------------------------- the horse's shape
+JT, JN, JH, JL = 18, 12, 12, 8          # half columns: trunk, neck, head, leg
+
+TRUNK = Tube([
+    ((0, 4.85, -2.95), 0.60, 0.70, 0.95),               # its front end, inside the root of the neck
+    ((0, 5.00, -2.55), 0.95, 1.10, 1.45, 2.2, 0.35),
+    ((0, 5.05, -2.10), 1.05, 1.30, 1.68, 2.2, 0.45),    # the withers (a high narrow ridge) and the deep girth
+    ((0, 5.00, -1.10), 1.15, 1.20, 1.68, 2.3, 0.32),
+    ((0, 4.98, -0.10), 1.22, 1.08, 1.60, 2.3, 0.18),    # the barrel
+    ((0, 5.05, 0.95), 1.22, 1.03, 1.44, 2.3, 0.14),
+    ((0, 5.15, 1.85), 1.18, 1.05, 1.22, 2.3, 0.12),     # the flank: the belly rises
+    ((0, 5.15, 2.65), 1.20, 1.08, 1.25, 2.4, 0.10),     # the hindquarters
+    ((0, 5.00, 3.35), 1.02, 0.98, 1.20, 2.3, 0.10),     # the croup falls to the tail
+    ((0, 4.75, 3.85), 0.70, 0.80, 0.95),                # the buttocks
+    ((0, 4.60, 4.08), 0.30, 0.35, 0.40),
+], JT, bulges=[
+    ((1.00, 5.15, -2.40), 0.70, 0.14),    # the shoulder blade
+    ((1.10, 4.30, -1.85), 0.48, 0.11),    # the triceps, above the elbow
+    ((0.00, 6.42, -1.95), 0.50, 0.06),    # the withers
+    ((0.85, 5.80, 2.00), 0.35, 0.07),     # the point of the hip
+    ((0.60, 5.95, 2.75), 0.50, 0.06),     # the croup muscles
+    ((1.05, 5.00, 2.95), 0.85, 0.15),     # the quarters
+    ((1.02, 4.25, 2.05), 0.42, 0.08),     # the stifle
+    ((0.55, 4.70, 3.85), 0.45, 0.09),     # the buttock
+    ((1.22, 5.00, 1.55), 0.40, -0.06),    # the hollow of the flank
+    ((1.18, 4.45, -1.15), 0.32, -0.05),   # behind the elbow
+    ((1.00, 5.35, -1.55), 0.30, -0.04),   # behind the shoulder blade
+    ((0.00, 4.90, 4.00), 0.30, -0.08),    # between the buttocks
+])
+NECK = Tube([
+    ((0, 4.55, -2.05), 1.05, 1.75, 1.25),               # its root, inside the shoulders
+    ((0, 5.30, -2.72), 0.94, 1.42, 1.22, 2.2, 0.25),    # its underside here is the breast
+    ((0, 6.10, -3.20), 0.70, 1.14, 1.04, 2.2, 0.36),
+    ((0, 6.85, -3.68), 0.54, 0.92, 0.84, 2.2, 0.38),    # top = the crest (arched), bottom = the throat
+    ((0, 7.45, -4.18), 0.46, 0.74, 0.70, 2.2, 0.32),
+    ((0, 7.82, -4.66), 0.42, 0.58, 0.60, 2.2, 0.22),    # the throatlatch
+    ((0, 8.00, -4.96), 0.37, 0.40, 0.46),               # the poll
+], JN, bulges=[
+    ((0.50, 6.40, -3.20), 0.60, 0.06),    # the muscle along the neck
+    ((0.34, 4.35, -3.45), 0.42, 0.11),    # the breast muscles
+    ((0.00, 4.05, -3.50), 0.20, -0.05),   # the groove between them
+    ((0.66, 4.70, -3.20), 0.40, 0.08),    # the point of the shoulder
+    ((0.30, 5.90, -3.85), 0.38, -0.04),   # the jugular groove
+])
+
+
+def head_stations(rows):
+    return [(tuple(head_point(r[0], r[4])), r[1], r[2], r[3], r[5] if len(r) > 5 else 2.3, 0.0, r[6] if len(r) > 6 else 0.0) for r in rows]
+
+
+# A horse's head is a wedge: a broad flat forehead, a deep flat jowl with a
+# narrow underline, tapering to a squared muzzle with wide nostrils.
+HEAD_ROWS = [  # f, half width, forehead side, jaw side, shift toward the forehead, power, pinch of the underside
+    (0.00, 0.27, 0.24, 0.36, 0.0, 2.2, 0.20),
+    (0.08, 0.40, 0.30, 0.62, 0.0, 2.2, 0.35),     # the ears sit here
+    (0.20, 0.47, 0.32, 0.88, 0.0, 2.3, 0.45),     # the deep round jowl
+    (0.32, 0.46, 0.31, 0.84, 0.0, 2.3, 0.45),     # the eyes
+    (0.46, 0.40, 0.29, 0.66, 0.0, 2.3, 0.40),
+    (0.60, 0.33, 0.27, 0.52, 0.0, 2.3, 0.30),     # the narrow face
+    (0.74, 0.30, 0.25, 0.44, 0.0, 2.2, 0.20),
+    (0.80, 0.305, 0.25, 0.26, 0.0, 2.2, 0.10),    # from here the chin is its own piece (the mouth)
+    (0.87, 0.32, 0.25, 0.22, 0.0, 2.2, 0.0),
+    (0.95, 0.33, 0.22, 0.20, 0.0, 2.2, 0.0),      # the nostrils: the widest part of the muzzle
+    (1.00, 0.22, 0.13, 0.12, 0.0, 2.0, 0.0),
+]
+JAW_ROWS = [  # the chin and lower lip
+    (0.75, 0.22, 0.10, 0.07, -0.29, 2.2, 0.2),
+    (0.80, 0.285, 0.13, 0.085, -0.31, 2.2, 0.2),
+    (0.87, 0.305, 0.13, 0.09, -0.30, 2.2, 0.1),
+    (0.94, 0.30, 0.11, 0.085, -0.27, 2.2, 0.0),
+    (0.985, 0.17, 0.045, 0.04, -0.19, 2.0, 0.0),
+]
+HINGE = head_point(0.45, -0.45)          # where the chin swings
+
+_plain_head = Tube(head_stations(HEAD_ROWS), JH)
+EYE_T = _plain_head.t_where(head_f, 0.31)
+EYE_U = 0.41 * JH
+EYE = _plain_head.point(EYE_T, -EYE_U)   # -u is the horse's right (+x) on the head and neck
+EYE_R = 0.135
+NOSTRIL = _plain_head.point(_plain_head.t_where(head_f, 0.95), -0.34 * JH)
+HEAD = Tube(head_stations(HEAD_ROWS), JH, bulges=[
+    ((EYE.x - 0.04, EYE.y + 0.15, EYE.z + 0.04), 0.18, 0.06),      # the brow over the eye
+    ((0.42, head_point(0.2, -0.5).y, head_point(0.2, -0.5).z), 0.36, 0.05),   # the cheek
+    ((NOSTRIL.x, NOSTRIL.y, NOSTRIL.z), 0.14, 0.06),               # the nostril's rim
+    ((NOSTRIL.x, NOSTRIL.y, NOSTRIL.z), 0.06, -0.07),              # and its opening
+    ((0.0, head_point(0.6, 0.3).y, head_point(0.6, 0.3).z), 0.3, 0.02),
+])
+JAW = Tube(head_stations(JAW_ROWS), JL)
+
+
+def front_leg(s):
+    return Tube([
+        ((0.62 * s, 5.20, -2.05), 0.62, 0.36, 0.36),    # the shoulder, inside the body
+        ((0.74 * s, 4.30, -2.05), 0.56, 0.40, 0.36),    # the upper arm
+        ((0.80 * s, 3.40, -1.95), 0.48, 0.36, 0.32),    # the elbow
+        ((0.79 * s, 2.70, -2.02), 0.36, 0.29, 0.27),    # the forearm
+        ((0.78 * s, 1.95, -2.10), 0.30, 0.26, 0.25),    # the knee: flat and broad
+        ((0.78 * s, 1.66, -2.12), 0.20, 0.19, 0.19),
+        ((0.78 * s, 1.25, -2.13), 0.155, 0.15, 0.15),   # the cannon: slender
+        ((0.78 * s, 0.78, -2.15), 0.225, 0.19, 0.19),   # the fetlock
+        ((0.78 * s, 0.50, -2.27), 0.16, 0.16, 0.16),    # the pastern slopes forward
+        ((0.78 * s, 0.34, -2.36), 0.21, 0.20, 0.20),    # the coronet, at the top of the hoof
+    ], JL, ref=(1, 0, 0), bulges=[((0.88, 3.05, -1.82), 0.36, 0.05), ((0.78, 1.92, -2.24), 0.16, 0.04), ((0.78, 0.80, -1.99), 0.14, 0.04)])
+
+
+def hind_leg(s):
+    return Tube([
+        ((0.66 * s, 5.10, 2.50), 0.85, 0.45, 0.45),     # inside the quarters
+        ((0.82 * s, 4.40, 2.30), 0.80, 0.46, 0.42),     # the thigh
+        ((0.90 * s, 3.90, 1.95), 0.62, 0.40, 0.34),     # the stifle
+        ((0.88 * s, 3.20, 2.45), 0.50, 0.32, 0.29),     # the gaskin
+        ((0.85 * s, 2.60, 2.95), 0.34, 0.25, 0.23),
+        ((0.84 * s, 2.35, 3.15), 0.33, 0.23, 0.23),     # the hock
+        ((0.82 * s, 1.90, 3.08), 0.21, 0.18, 0.18),
+        ((0.81 * s, 1.30, 2.95), 0.165, 0.155, 0.155),  # the cannon
+        ((0.80 * s, 0.78, 2.86), 0.225, 0.19, 0.19),    # the fetlock
+        ((0.80 * s, 0.50, 2.74), 0.16, 0.16, 0.16),     # the pastern
+        ((0.80 * s, 0.34, 2.66), 0.21, 0.20, 0.20),     # the coronet
+    ], JL, ref=(1, 0, 0), bulges=[((0.96, 3.35, 2.25), 0.40, 0.05), ((0.84, 2.48, 3.40), 0.16, 0.06), ((0.80, 0.80, 3.02), 0.14, 0.04)])
+
+
+TAIL = Tube([
+    ((0, 5.62, 3.82), 0.15, 0.14, 0.15),
+    ((0, 5.30, 4.20), 0.19, 0.17, 0.19),
+    ((0, 4.60, 4.42), 0.25, 0.22, 0.25),
+    ((0, 3.60, 4.58), 0.30, 0.26, 0.30),
+    ((0, 2.60, 4.62), 0.26, 0.23, 0.26),
+    ((0, 1.80, 4.56), 0.10, 0.09, 0.10),
+], 6)
+
+
+def tz(z):
+    return TRUNK.t_where(lambda c: c.z, z)
+
+
+def hf(f):
+    return HEAD.t_where(head_f, f)
+
+
+def back_y(z):
+    return TRUNK.point(tz(z), 0).y
+
+
+# ---------------------------------------------------------------- the coat: shading that multiplies the game's coat colour
+def tone(v):
+    v = min(max(v, 0), 255)
+    return (v, v, v)
+
+
+def paint_of(part, tube):
+    def f(c, t, u):
+        a = abs(u) / tube.J
+        v = 236.0
+        v *= 0.97 + 0.06 * streak(t, u, 1 if part == "trunk" else 2)
+        if tube.bulges:
+            sw = swell_at(c, tube.bulges)
+            v *= 1 + (0.9 * sw if sw > 0 else 3.5 * sw)        # muscles catch the light; grooves are dark
+        if part == "trunk":
+            v *= 0.90 + 0.10 * smooth(a / 0.22)                 # a darker line down the back
+            v *= 1 - 0.12 * smooth((a - 0.8) / 0.2)             # and under the belly
+        elif part == "neck":
+            v *= 0.90 + 0.10 * smooth(a / 0.2)
+        elif part == "leg":
+            v *= 0.60 + 0.40 * smooth((c.y - 0.9) / 2.0)        # darker toward the hoof
+        elif part in ("head", "jaw"):
+            hf_ = head_f(c)
+            v *= 1 - 0.42 * smooth((hf_ - 0.7) / 0.22)          # a dark muzzle
+            d = (Vector((abs(c.x), c.y, c.z)) - EYE).length
+            v *= 1 - 0.5 * (1 - smooth((d - EYE_R) / 0.12))     # dark round the eyes
+            dn = (Vector((abs(c.x), c.y, c.z)) - NOSTRIL).length
+            v *= 1 - 0.7 * (1 - smooth(dn / 0.085))             # the nostrils
+            if part == "jaw" and a < 0.22:
+                v *= 0.4                                        # inside the mouth
+            if part == "head" and a > 0.86 and hf_ > 0.78:
+                v *= 0.4
+        return tone(v)
+    return f
+
+
+def build_body():
+    B = Build()
+    skin(B, TRUNK, paint_of("trunk", TRUNK), lambda s: 0.13, caps=(tone(225), tone(170)))
+    neck_from = B.count()
+    skin(B, NECK, paint_of("neck", NECK), lambda s: 0.14, caps=(None, tone(225)))
+    neck_to = B.count()
+    for s in (1, -1):
+        for make in (front_leg, hind_leg):
+            tube = make(s)
+            skin(B, tube, paint_of("leg", tube), lambda st: 0.125, caps=(None, tone(140)))
+    head_from = B.count()
+    skin(B, HEAD, paint_of("head", HEAD), lambda s: 0.075, caps=(tone(225), tone(120)))
+    for s in (1, -1):
+        root = head_point(0.05, 0.16, 0.2 * s)
+        ear(B, root, root + Vector((0.12 * s, 0.86, -0.16)), 0.4, 0.13, tone(225), tone(150), tone(120), across=(1, 0, 0.9 * s))
+    return B.finish("Body"), head_from, (neck_from, neck_to)
+
+
+def build_hair():
+    B = Build()
+
+    def strand(i, k, salt):
+        return tone(205 + 50 * noise(i, k, salt))
+
+    # The mane: locks rooted along the crest, hanging down the right side (a few fall left).
+    rows, t = 0, 0.2
+    while t < 0.985:
+        speed = NECK.speed(t)
+        colw = NECK.girth(t) / (2 * JN)
+        tan = NECK.frame(t)[0]
+        for layer in range(3):
+            r = [noise(rows, layer, 20 + q) for q in range(4)]
+            side = 1 if layer == 2 else -1                              # -u = the right side
+            fade = min(1.0, (t - 0.2) / 0.12) * min(1.0, (0.985 - t) / 0.1 + 0.55)
+            L = (1.35 if side < 0 else 0.95) * (0.7 + 0.45 * r[0]) * (0.55 + 0.45 * fade) * (1.0 if layer != 1 else 0.75)
+            u0 = (r[1] - 0.5) * 0.4
+            pts, nrms = [], []
+            for q in range(6):
+                s = q / 5
+                u = u0 + side * (L * s) / colw
+                tt = min(t + (0.02 + 0.1 * r[2] + 0.03 * layer) * s / speed, 1.0)
+                n = NECK.normal(tt, u)
+                pts.append(NECK.point(tt, u) + n * (0.02 + 0.03 * math.sin(math.pi * s) + 0.02 * (2 - layer)))
+                nrms.append(n)
+            lock(B, pts, nrms, tan, 0.15, 0.03, [strand(rows, layer * 10 + q, 21) for q in range(6)])
+        t += 0.05 / speed
+        rows += 1
+    # The forelock: from between the ears down the forehead.
+    for k in range(9):
+        r = [noise(k, 3, 30 + q) for q in range(3)]
+        u0 = (k - 4) * 0.5
+        L = 0.62 * (0.75 + 0.5 * r[0])
+        t0 = hf(0.02)
+        speed = HEAD.speed(t0)
+        pts, nrms, acr = [], [], []
+        for q in range(5):
+            s = q / 4
+            tt = t0 + L * s / speed
+            u = u0 * (1 + 0.5 * s)
+            n = HEAD.normal(tt, u)
+            pts.append(HEAD.point(tt, u) + n * (0.04 + 0.05 * math.sin(math.pi * s)))
+            nrms.append(n)
+            acr.append(HEAD.frame(tt)[1])
+        lock(B, pts, nrms, acr, 0.12, 0.03, [strand(k, q, 31) for q in range(5)])
+    # The tail: a dock with long hair down it.
+    paint = lambda c, t, u: tone(205 + 50 * streak(t, u, 40, 0.05))  # noqa: E731
+    skin(B, TAIL, paint, lambda s: 0.2, caps=(tone(220), tone(200)))
+    tufts(B, TAIL, 0.13, 0.13, lambda c, t, u: (1.15, 0.05), paint, salt=41)
+    return B.finish("Hair")
+
+
+# ---------------------------------------------------------------- rigid pieces
+PIECES = []          # (name, bone, set, object)
+
+
+def piece(name, bone, group, build):
+    B = Build()
+    build(B)
+    obj = B.finish(name)
+    PIECES.append((name, bone, group, obj))
+    return obj
+
+
+def hoof(x, z_top, front):
+    def build(B):
+        z_ground = z_top - (0.07 if front else 0.07) * (1 if front else -1) * -1 if False else z_top + (-0.07 if front else -0.06)
+        levels = [(0.0, 0.31, z_ground), (0.13, 0.285, z_ground + 0.02), (0.27, 0.245, z_top + (-0.02 if front else -0.02)), (0.40, 0.215, z_top)]
+        n = 14
+        rings = []
+        for y, r, zc in levels:
+            rings.append([Vector((x + r * 0.92 * math.cos(2 * math.pi * k / n), y, zc + r * 1.12 * math.sin(2 * math.pi * k / n))) for k in range(n)])
+        verts = [[B.v(p) for p in ring] for ring in rings]
+        for a in range(len(rings) - 1):
+            ca = Vector((x, levels[a][0], levels[a][2]))
+            for k in range(n):
+                k2 = (k + 1) % n
+                B.poly((verts[a][k], verts[a][k2], verts[a + 1][k2], verts[a + 1][k]), WHITE, rings[a][k] + rings[a][k2] - ca * 2)
+        bottom = B.v((x, 0.0, levels[0][2]))
+        top = B.v((x, levels[-1][0], levels[-1][2]))
+        for k in range(n):
+            k2 = (k + 1) % n
+            B.poly((verts[0][k], verts[0][k2], bottom), WHITE, Vector((0, -1, 0)))
+            B.poly((verts[-1][k], verts[-1][k2], top), WHITE, Vector((0, 1, 0)))
     return build
 
 
-def eyes(bm):
-    for s in (-1, 1):
-        blob(bm, tuple(head_point(0.74, 0.1, s * 0.31)), (0.06, 0.08, 0.09), segs=12)
+def eyes(B):
+    for s in (1, -1):
+        e = Vector((EYE.x * s, EYE.y, EYE.z))
+        n = HEAD.normal(EYE_T, -EYE_U * s)
+        lk.ball(B.bm, e - n * (EYE_R * 0.5), EYE_R, segs=12)
 
 
-# ---------------------------------------------------------------- riding tack (Saddle.glb)
-SEAT = Vector((0, 5.55, -0.55))  # where the rider's hips sit (on the seat, scale 1)
+def jaw(B):
+    skin(B, JAW, paint_of("jaw", JAW), lambda s: 0.09, caps=(tone(100), tone(125)))
 
 
-def blanket(bm):
-    # A wool pad draped over the back, square-cut, hanging just past the saddle skirts.
-    band(bm, (0, 4.36, -0.6), 0.97, 0.58, 1.55, -1.0, 0.55, 0.05, n=32, arc=(-38.0, 218.0))
+# --- riding tack
+SEAT_Z = -0.6
+SADDLE_TOP = back_y(SEAT_Z) + 0.2                     # the top of the seat's leather
+SEAT = Vector((0, SADDLE_TOP + 0.5, SEAT_Z))          # where the rider's hips sit
+TREAD_Y = SEAT.y - 1.98                               # the stirrup treads: where RideSit puts the ankles
+_side_t = tz(SEAT_Z + 0.1)
+TREAD_X = max(TRUNK.point(_side_t, u * 0.25).x for u in range(4 * JT)) + 0.26
 
 
-def saddle(bm):
-    # The tree/seat: a dished pad on the back.
-    loft_path(bm, [
-        ((0, 5.08, -1.35), 0.42, 0.22, 0.08),  # the swell (front)
-        ((0, 5.08, -1.05), 0.52, 0.16, 0.1),
-        ((0, 5.0, -0.55), 0.55, 0.06, 0.1),    # the seat
-        ((0, 5.08, -0.05), 0.55, 0.14, 0.1),
-        ((0, 5.18, 0.18), 0.5, 0.32, 0.12),    # the cantle
-        ((0, 5.25, 0.25), 0.4, 0.28, 0.1),
-    ], n=20)
-    # The horn.
-    rod(bm, (0, 5.25, -1.38), (0, 5.62, -1.48), 0.07)
-    blob(bm, (0, 5.66, -1.5), (0.14, 0.05, 0.14), segs=12)
-    # The skirts: leather sheets either side of the seat, following the barrel.
-    band(bm, (0, 4.37, -0.55), 1.0, 0.62, 1.55, -1.25, 0.25, 0.04, n=32, arc=(-12.0, 192.0))
+def blanket(B):
+    hug(B, TRUNK, tz(-1.7), tz(0.85), -0.6 * JT, 0.6 * JT, 0.02, 0.05, nt=8, nu=22)
 
 
-def fenders(bm):
-    # Fenders and stirrups hang from the saddle; the rider's feet go in the stirrups.
-    for s in (-1, 1):
-        # Short enough for an R15 rider's legs round a real-sized barrel: treads at y 3.57 (RideSit).
-        strap(bm, [(s * 1.04, 4.9, -0.55), (s * 1.16, 4.35, -0.5), (s * 1.22, 4.02, -0.45)], 0.42, 0.05, normal_hint=(0, 0, 1))
-        ring(bm, (s * 1.25, 3.79, -0.45), (1, 0, 0), 0.22, 0.04, n=16, m=6, squash=(1.0, 1.2))
-        box(bm, (s * 1.25, 3.57, -0.45), (0.16, 0.05, 0.36))
-    # The cinch under the belly.
-    strap(bm, body_loop(-1.05, 0.03, n=32), 0.26, 0.03, normal_hint=(0, 0, 1))
+def saddle(B):
+    hug(B, TRUNK, tz(-1.45), tz(0.55), -0.5 * JT, 0.5 * JT, 0.07, 0.05, nt=8, nu=20)       # the skirts
+    seat = Tube([
+        ((0, back_y(-1.50) + 0.20, -1.50), 0.40, 0.32, 0.10),    # the swell
+        ((0, back_y(-1.15) + 0.15, -1.15), 0.52, 0.22, 0.10),
+        ((0, back_y(-0.60) + 0.10, -0.60), 0.60, 0.10, 0.10),    # the seat
+        ((0, back_y(-0.05) + 0.16, -0.05), 0.60, 0.20, 0.10),
+        ((0, back_y(0.30) + 0.30, 0.30), 0.54, 0.42, 0.12),      # the cantle
+        ((0, back_y(0.44) + 0.34, 0.44), 0.40, 0.30, 0.10),
+    ], 8)
+    skin(B, seat, lambda c, t, u: WHITE, lambda s: 0.14, caps=(WHITE, WHITE))
+    horn = Vector((0, back_y(-1.5) + 0.46, -1.53))
+    rod(B, horn, horn + Vector((0, 0.42, -0.1)), 0.075)
+    blob(B, horn + Vector((0, 0.46, -0.11)), (0.16, 0.055, 0.16))
 
 
-def bridle(bm):
-    # Headstall: crown over the poll, cheek straps down to the bit, browband
-    # and noseband; all laid on the head's surface.
-    for sd in (-1, 1):
-        pts = []
-        for f in (0.98, 0.85, 0.66, 0.45, 0.25, 0.13):
-            hw, top, bot = head_section(f)
-            pts.append(tuple(head_point(f, -0.02 if f > 0.5 else -0.08, sd * (hw + 0.03))))
-        strap(bm, pts, 0.07, 0.03, normal_hint=(1, 0, 0))
-    crown = [p for p in head_loop(0.98, 0.03) if p[1] > head_point(0.98).y - 0.05]
-    strap(bm, sorted(crown, key=lambda p: p[0]), 0.08, 0.03, normal_hint=(0, -0.7, -0.7))
-    brow = [p for p in head_loop(0.9, 0.04) if (Vector(p) - head_point(0.9)).dot(HEAD_UP) > 0.05]
-    strap(bm, sorted(brow, key=lambda p: p[0]), 0.06, 0.03, normal_hint=(0, -0.7, -0.7))
-    nose = head_loop(0.3, 0.03)
-    strap(bm, nose, 0.08, 0.03, normal_hint=(0, -0.7, -0.7))
-    # The bit, through the corners of the mouth, with a ring each side.
-    rod(bm, tuple(head_point(0.1, -0.2, -0.33)), tuple(head_point(0.1, -0.2, 0.33)), 0.03)
-    for sd in (-1, 1):
-        ring(bm, tuple(head_point(0.1, -0.2, sd * 0.34)), (1, 0, 0), 0.08, 0.02, n=12, m=5)
+def fenders(B):
+    for s in (1, -1):
+        hug(B, TRUNK, tz(-0.9), tz(-0.3), s * 0.36 * JT if s > 0 else s * 0.62 * JT, s * 0.62 * JT if s > 0 else s * 0.36 * JT,
+            0.13, 0.04, nt=3, nu=6)                                                    # the fender, a leather flap
+        ring_at = Vector((TREAD_X * s, TREAD_Y + 0.26, SEAT_Z + 0.1))
+        top = TRUNK.point(tz(SEAT_Z + 0.1), s * 0.6 * JT)
+        rod(B, top + Vector((0.16 * s, 0, 0)), ring_at + Vector((0, 0.24, 0)), 0.035)   # the stirrup leather
+        torus(B, ring_at, (1, 0, 0), 0.24, 0.04, n=16, m=6, squash=(1.0, 1.15))
+        box(B, (TREAD_X * s, TREAD_Y, SEAT_Z + 0.1), (0.18, 0.05, 0.42))
+    hug(B, TRUNK, tz(-1.3), tz(-1.04), 0.5 * JT, 1.5 * JT, 0.02, 0.04, nt=2, nu=20)     # the cinch, under the belly
 
 
-# ---------------------------------------------------------------- draft harness (Harness.glb)
-BIT = head_point(0.1, -0.2, 0.34)        # the bit ring (right)
+BIT_T = hf(0.84)
+BIT = HEAD.point(BIT_T, -0.62 * JH) + HEAD.normal(BIT_T, -0.62 * JH) * 0.06
 
 
-def neck_section(u):
-    """The neck at u (0 = its base station, 1 = the poll): centre, half
-    width, crest, throat, and the directions across (x), toward the crest
-    and along the neck (up toward the head)."""
-    i = min(int(u * (len(NECK) - 1)), len(NECK) - 2)
-    t = u * (len(NECK) - 1) - i
-    (ca, wa, ra, ha), (cb, wb, rb, hb) = NECK[i], NECK[i + 1]
-    centre = Vector(ca).lerp(Vector(cb), t)
-    along = (Vector(cb) - Vector(ca)).normalized()
-    crest_dir = -along.cross(Vector((1, 0, 0))).normalized()
-    if crest_dir.y < 0:
-        crest_dir = -crest_dir
-    return centre, wa + (wb - wa) * t, ra + (rb - ra) * t, ha + (hb - ha) * t, crest_dir, along
+def headstall(B):
+    hug(B, HEAD, hf(0.02), hf(0.06), -0.66 * JH, 0.66 * JH, 0.02, 0.03, nt=2, nu=14)    # the crown, behind the ears
+    hug(B, HEAD, hf(0.12), hf(0.155), -0.42 * JH, 0.42 * JH, 0.02, 0.03, nt=2, nu=10)   # the browband
+    hug(B, HEAD, hf(0.66), hf(0.70), -JH, JH, 0.02, 0.03, nt=2, nu=20)                  # the noseband
+    for s in (1, -1):
+        hug(B, HEAD, hf(0.04), hf(0.84), s * 0.5 * JH - 0.4, s * 0.5 * JH + 0.4, 0.02, 0.03, nt=12, nu=2)   # the cheek pieces
+        torus(B, (BIT.x * s, BIT.y, BIT.z), (1, 0, 0), 0.11, 0.025, n=12, m=5)
 
 
-COLLAR_U = 0.06
-_cc, _cw, _cr, _ch, COLLAR_UP, COLLAR_ALONG = neck_section(COLLAR_U)
-COLLAR_AT = _cc
-COLLAR_FWD = COLLAR_ALONG
+def bridle(B):
+    headstall(B)
 
 
-def collar_point(th, grow=0.0):
-    """A point on the collar's centre line round the neck (th from the right side, 90 = crest)."""
-    x = math.cos(th) * (_cw + 0.12 + grow)
-    h = (_cr + 0.1 if math.sin(th) > 0 else _ch + 0.12) + grow
-    return COLLAR_AT + Vector((x, 0, 0)) + COLLAR_UP * (math.sin(th) * h)
+# --- draft harness
+COLLAR_T = 0.24
+HAME_RING = NECK.point(COLLAR_T + 0.03, -0.55 * JN) + NECK.normal(COLLAR_T + 0.03, -0.55 * JN) * 0.42
 
 
-def collar(bm):
-    # A stuffed leather collar round the base of the neck, on the shoulders.
-    n, m = 30, 10
-    rings = []
-    for i in range(n):
-        th = 2 * math.pi * i / n
-        p = collar_point(th)
-        out = (collar_point(th, 0.1) - p).normalized()
-        tube = 0.2 if math.sin(th) < 0.5 else 0.13
-        rings.append([bm.verts.new(to_blender(p + out * (tube * math.cos(2 * math.pi * k / m)) + COLLAR_FWD * (tube * 0.8 * math.sin(2 * math.pi * k / m)))) for k in range(m)])
-    for i in range(n):
-        ra, rb = rings[i], rings[(i + 1) % n]
-        for k in range(m):
-            bm.faces.new((ra[k], ra[(k + 1) % m], rb[(k + 1) % m], rb[k]))
+def collar(B):
+    wrap(B, NECK, COLLAR_T, 0.03, 0.2)
 
 
-def hames(bm):
-    # Two curved bars along the front of the collar, with the trace rings
-    # and a strap over the top.
-    for sd in (-1, 1):
-        pts = []
-        for k in range(10):
-            th = math.radians(-70 + k * 17.0) if sd > 0 else math.radians(250 - k * 17.0)
-            pts.append((tuple(collar_point(th, 0.1) + COLLAR_FWD * 0.16), 0.045, 0.045, 0.045))
-        loft_path(bm, pts, n=8)
-        ring(bm, tuple(hame_ring(sd)), (0, 0, 1), 0.08, 0.025, n=12, m=5)
-    top = collar_point(math.radians(90), 0.12) + COLLAR_FWD * 0.16
-    rod(bm, tuple(top + Vector((-0.25, -0.12, 0))), tuple(top + Vector((0.25, -0.12, 0))), 0.03)
+def hames(B):
+    for s in (1, -1):
+        wrap(B, NECK, COLLAR_T + 0.03, 0.34, 0.05, s * 0.12 * JN if s > 0 else s * 0.88 * JN, s * 0.88 * JN if s > 0 else s * 0.12 * JN, n=14, m=6)
+        torus(B, (HAME_RING.x * s, HAME_RING.y, HAME_RING.z), (0, 0, 1), 0.1, 0.03, n=12, m=5)
 
 
-def hame_ring(sd):
-    """Where a trace leaves the hames, on side sd (+1 right)."""
-    p = collar_point(math.radians(-20 if sd > 0 else 200), 0.16) + COLLAR_FWD * 0.1
-    return p
+def backpad(B):
+    hug(B, TRUNK, tz(-1.05), tz(-0.72), -JT, JT, 0.02, 0.05, nt=2, nu=30)
+    hug(B, TRUNK, tz(-1.2), tz(-0.57), -0.16 * JT, 0.16 * JT, 0.07, 0.06, nt=3, nu=6)   # the pad on the back
 
 
-HAME_RING = hame_ring(1)  # where a trace leaves the hames (right; mirror x)
+def breeching(B):
+    for s in (1, -1):
+        hug(B, TRUNK, tz(0.6), tz(3.86), s * 0.585 * JT - 0.5, s * 0.585 * JT + 0.5, 0.03, 0.04, nt=14, nu=2)   # round the quarters
+    hug(B, TRUNK, tz(2.45), tz(2.7), -0.6 * JT, 0.6 * JT, 0.03, 0.04, nt=2, nu=16)                           # the hip strap
+    end = TRUNK.point(tz(3.86), 0.585 * JT)
+    rod(B, (-end.x - 0.03, end.y, end.z + 0.05), (end.x + 0.03, end.y, end.z + 0.05), 0.06)                   # behind the buttocks
 
 
-def backpad(bm):
-    # The back pad on the withers and its belly band, with a trace carrier
-    # hanging each side.
-    cy, hw, top, bot = body_section(-0.95)
-    loft_path(bm, [
-        ((0, cy + top + 0.02, -1.25), 0.5, 0.1, 0.06),
-        ((0, cy + top + 0.04, -0.95), 0.56, 0.12, 0.06),
-        ((0, cy + top + 0.02, -0.65), 0.5, 0.1, 0.06),
-    ], n=16)
-    strap(bm, body_loop(-0.95, 0.03, n=32), 0.3, 0.03, normal_hint=(0, 0, 1))
-    for sd in (-1, 1):
-        strap(bm, [(sd * body_x(-0.95, yy, 0.06), yy, -0.95) for yy in (4.85, 4.6, 4.3, 4.15)], 0.12, 0.03, normal_hint=(0, 0, 1))
+def blinker_bridle(B):
+    headstall(B)
+    for s in (1, -1):
+        e = Vector((EYE.x * s, EYE.y, EYE.z))
+        n = HEAD.normal(EYE_T, -EYE_U * s)
+        box(B, e + n * 0.2 + HEAD_DIR * 0.1, (0.05, 0.36, 0.36))
 
 
-def breeching(bm):
-    # A wide strap round the buttocks (it holds the wagon back downhill),
-    # traced off the body at y 3.92; hip straps over the croup hold it up and
-    # a back strap runs forward to the pad.
-    y = 3.92
-    side = [(body_x(z, y, 0.05), y, z) for z in (1.3, 1.6, 1.9, 2.2, 2.45, 2.65, 2.8, 2.92, 3.0)]
-    back = (0.0, y, 3.12)
-    pts = side + [back] + [(-x, yy, z) for x, yy, z in reversed(side)]
-    strap(bm, pts, 0.32, 0.05, normal_hint=(0, 1, 0))
-    for z in (1.45, 2.0):
-        strap(bm, body_loop(z, 0.035, arc=(-12.0, 192.0), n=20), 0.1, 0.03, normal_hint=(0, 0, 1))
-    _, top, _, _ = body_section(0.0)
-    strap(bm, [(0, body_section(z)[0] + body_section(z)[2] + 0.03, z) for z in (-0.7, -0.1, 0.5, 1.1, 1.45, 2.0)], 0.1, 0.03, normal_hint=(1, 0, 0))
-
-
-def blinker_bridle(bm):
-    bridle(bm)
-    # Blinkers: square leather cups beside the eyes.
-    for s in (-1, 1):
-        strap(bm, [tuple(head_point(0.82, 0.12, s * 0.46)), tuple(head_point(0.66, 0.12, s * 0.46))], 0.34, 0.04, normal_hint=(0, 1, 0))
-
-
-body = build_body()
+lk.reset_scene()
+body, head_from, neck_range = build_body()
 hair = build_hair()
-rig = build_rig([body, hair])
+rig = lk.armature("Rig", BONES, J)
+for mesh in (body, hair):
+    unweighted = lk.weigh_by_distance(mesh, rig, REACH)
+    assert unweighted == 0, f"{mesh.name}: {unweighted} unweighted vertices"
+# The head's skin and the ears move with the Head bone alone.
+group = body.vertex_groups["Head"]
+for v in body.data.vertices:
+    if v.index >= head_from:
+        for ge in list(v.groups):
+            if body.vertex_groups[ge.group].name != "Head":
+                body.vertex_groups[ge.group].remove([v.index])
+        group.add([v.index], 1.0, "REPLACE")
+
+# The neck's root is buried in the shoulders: it stays with the chest, or it
+# swings out through the breast when the neck drops to graze.
+neck_root, neck_dir = NECK.centre(0.0), NECK.frame(0.1)[0]
+chest = body.vertex_groups["Chest"]
+for v in body.data.vertices:
+    if not (neck_range[0] <= v.index < neck_range[1]):
+        continue
+    along = (Vector(lk.to_roblox(v.co)) - neck_root).dot(neck_dir)
+    keep = min(max((along - 0.9) / 1.2, 0.0), 1.0)           # 0 = all chest, 1 = as weighted
+    if keep >= 1.0:
+        continue
+    others = [(body.vertex_groups[ge.group], ge.weight) for ge in v.groups if body.vertex_groups[ge.group].name != "Chest"]
+    own = sum(ge.weight for ge in v.groups if body.vertex_groups[ge.group].name == "Chest")
+    for grp, w in others:
+        if keep <= 0.0:
+            grp.remove([v.index])
+        else:
+            grp.add([v.index], w * keep, "REPLACE")
+    chest.add([v.index], own + (1 - own) * (1 - keep) if keep > 0.0 else 1.0, "REPLACE")
+
 # Piece names must not repeat a bone name (the importer then moves the bone onto the piece).
-for name, bone, cx, cz, front in (("HoofFR", "FrontHoof.R", 0.6, -1.88, True), ("HoofFL", "FrontHoof.L", -0.6, -1.88, True), ("HoofHR", "HindHoof.R", 0.62, 2.03, False), ("HoofHL", "HindHoof.L", -0.62, 2.03, False)):
-    piece(name, bone, HOOF, hoof(cx, cz, front), "horse")
-piece("Eyes", "Head", (24, 18, 16), eyes, "horse")
-
-piece("Blanket", "Chest", BLANKET, blanket, "saddle")
-piece("Saddle", "Chest", LEATHER, saddle, "saddle")
-piece("Fenders", "Chest", DARK_LEATHER, fenders, "saddle")
-piece("Bridle", "Head", DARK_LEATHER, bridle, "saddle")
-
-piece("Collar", "Neck1", COLLAR, collar, "harness")
-piece("Hames", "Neck1", BRASS, hames, "harness")
-piece("BackPad", "Chest", DARK_LEATHER, backpad, "harness")
-piece("Breeching", "Hips", DARK_LEATHER, breeching, "harness")
-piece("BlinkerBridle", "Head", DARK_LEATHER, blinker_bridle, "harness")
+piece("HoofFR", "FrontHoof.R", "horse", hoof(0.78, -2.36, True))
+piece("HoofFL", "FrontHoof.L", "horse", hoof(-0.78, -2.36, True))
+piece("HoofHR", "HindHoof.R", "horse", hoof(0.80, 2.66, False))
+piece("HoofHL", "HindHoof.L", "horse", hoof(-0.80, 2.66, False))
+piece("Eyes", "Head", "horse", eyes)
+piece("Jaw", "Head", "horse", jaw)
+piece("Blanket", "Chest", "saddle", blanket)
+piece("Saddle", "Chest", "saddle", saddle)
+piece("Fenders", "Chest", "saddle", fenders)
+piece("Bridle", "Head", "saddle", bridle)
+piece("Collar", "Neck1", "harness", collar)
+piece("Hames", "Neck1", "harness", hames)
+piece("BackPad", "Chest", "harness", backpad)
+piece("Breeching", "Hips", "harness", breeching)
+piece("BlinkerBridle", "Head", "harness", blinker_bridle)
 
 SETS = {"horse": [body, hair, rig], "saddle": [], "harness": []}
-for name, item in PIECES.items():
-    SETS[item["set"]].append(item["obj"])
+for name, bone, group_name, obj in PIECES:
+    SETS[group_name].append(obj)
+print(f"body {lk.triangles(body)} triangles, hair {lk.triangles(hair)}; seat {tuple(round(x, 3) for x in SEAT)}, "
+      f"stirrup treads x {TREAD_X:.3f} y {TREAD_Y:.3f}; bit {tuple(round(x, 3) for x in BIT)}")
+for name, bone, group_name, obj in PIECES:
+    ys = [lk.to_roblox(v.co)[1] for v in obj.data.vertices]
+    print(f"  {group_name}/{name}: {lk.triangles(obj)} triangles, y {min(ys):.2f}..{max(ys):.2f}")
+assert lk.triangles(body) < 20000 and lk.triangles(hair) < 20000
 
 
 # ---------------------------------------------------------------- renders
-def camera(name, loc, look_at, lens):
-    cd = bpy.data.cameras.new(name)
-    cd.lens = lens
-    c = bpy.data.objects.new(name, cd)
-    scene.collection.objects.link(c)
-    c.location = loc
-    c.rotation_mode = "QUATERNION"
-    c.rotation_quaternion = (Vector(look_at) - Vector(loc)).to_track_quat("-Z", "Y")
-    return c
+COATS = {"bay": ((122, 68, 38), (34, 26, 22), (46, 40, 36)), "palomino": ((206, 160, 92), (238, 228, 204), (96, 82, 66))}
+TACK = {"Blanket": (150, 48, 40), "Saddle": (98, 58, 32), "Fenders": (70, 42, 26), "Bridle": (60, 36, 22), "Collar": (70, 42, 26),
+        "Hames": (196, 156, 72), "BackPad": (60, 36, 22), "Breeching": (60, 36, 22), "BlinkerBridle": (60, 36, 22)}
 
 
-def show(group_names):
-    for gname, objs in SETS.items():
-        for o in objs:
-            if o is rig:
-                o.hide_render = True
-                continue
-            o.hide_render = gname not in group_names
+def tint(obj, rgb, stored):
+    """Show a part as the game will: its stored vertex colours times the part colour."""
+    attr = obj.data.color_attributes.get("Col")
+    arr = stored[obj.name].copy().reshape(-1, 4)
+    arr[:, :3] *= np.array(rgb, dtype=np.float32) / 255
+    c = arr[:, :3]
+    arr[:, :3] = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    attr.data.foreach_set("color", arr.reshape(-1))
+
+
+def figure(B, hips, riding):
+    """A blocky 5.5-stud R15 player: standing, or in the saddle with its feet in the stirrups."""
+    hips = Vector(hips)
+    skin_c, shirt, trousers = (236, 196, 150), (60, 96, 150), (70, 62, 54)
+    box(B, hips + Vector((0, 1.0, 0)), (2.0, 2.0, 1.0), shirt)
+    blob(B, hips + Vector((0, 2.65, 0)), (0.62, 0.62, 0.62), skin_c, segs=10, rings=6)
+    for sd in (1, -1):
+        if riding:
+            knee = hips + Vector((1.15 * sd, -0.55, -0.35))
+            foot = Vector((TREAD_X * sd, TREAD_Y + 0.3, SEAT_Z + 0.25))
+            rod(B, hips + Vector((0.5 * sd, 0, 0)), knee, 0.45, trousers, n=4)
+            rod(B, knee, foot, 0.42, trousers, n=4)
+            box(B, foot + Vector((0, -0.15, -0.2)), (0.8, 0.3, 1.0), (40, 32, 28))
+            rod(B, hips + Vector((1.25 * sd, 1.75, 0)), hips + Vector((0.5 * sd, 0.6, -0.95)), 0.36, shirt, n=4)
+        else:
+            box(B, hips + Vector((0.5 * sd, -1.0, 0)), (1.0, 2.0, 1.0), trousers)
+            box(B, hips + Vector((1.5 * sd, 1.0, 0)), (1.0, 2.0, 1.0), shirt)
 
 
 if DO_RENDER:
-    ground = bpy.data.meshes.new("Ground")
-    gbm = bmesh.new()
-    bmesh.ops.create_grid(gbm, x_segments=1, y_segments=1, size=30)
-    gbm.to_mesh(ground)
-    g = bpy.data.objects.new("Ground", ground)
-    colour(g, (222, 190, 140))
-    scene.collection.objects.link(g)
-    cams = {
-        "side": camera("Side", to_blender((16, 3.6, -0.6)), to_blender((0, 3.4, -0.6)), 40),
-        "front34": camera("Front34", to_blender((9, 6.5, -10)), to_blender((0, 3.6, -1.0)), 40),
-        "back34": camera("Back34", to_blender((-8, 6.5, 10)), to_blender((0, 3.4, 0.5)), 40),
-        "head": camera("Head", to_blender((3.5, 6.6, -8.0)), to_blender((0, 5.8, -4.8)), 45),
-    }
-    for label, groups in (("bare", ["horse"]), ("saddle", ["horse", "saddle"]), ("harness", ["horse", "harness"])):
-        show(groups)
-        for name, cam in cams.items():
-            if label != "bare" and name == "back34" and label == "saddle":
-                continue
-            scene.camera = cam
-            scene.render.filepath = os.path.join(OUT, f"horse_{label}_{name}.png")
-            bpy.ops.render.render(write_still=True)
-    print(f"rendered to {OUT}")
+    scene = bpy.context.scene
+    FB = Build()
+    figure(FB, (0, SEAT.y, SEAT.z), True)
+    rider = FB.finish("Rider")
+    FB = Build()
+    figure(FB, (-2.6, 2.0, -4.6), False)
+    stander = FB.finish("Stander")
+    scene.display.shading.color_type = "VERTEX"
+    scene.display.shading.show_specular_highlight = False
+    scene.view_settings.exposure = 0.9          # Workbench's studio light is dim; the game's sun is not
+    floor = (214, 184, 138)
+    ground = lk.ground(floor, size=160)
+    ground.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    stored = {}
+    for ob in scene.objects:
+        attr = ob.data.color_attributes.get("Col") if ob.type == "MESH" else None
+        if attr:
+            arr = np.zeros(len(attr.data) * 4, dtype=np.float32)
+            attr.data.foreach_get("color", arr)
+            stored[ob.name] = arr
+    stored["Ground"] = np.ones(len(ground.data.color_attributes["Col"].data) * 4, dtype=np.float32)
+    tint(ground, floor, stored)
+    parts = {name: obj for name, _, _, obj in PIECES}
+
+    def dress(coat):
+        c, h, f = COATS[coat]
+        tint(body, c, stored)
+        tint(parts["Jaw"], c, stored)
+        tint(hair, h, stored)
+        for name in ("HoofFR", "HoofFL", "HoofHR", "HoofHL"):
+            tint(parts[name], f, stored)
+        tint(parts["Eyes"], (20, 16, 14), stored)
+        for name, rgb in TACK.items():
+            tint(parts[name], rgb, stored)
+
+    def show(groups, people=()):
+        for gname, objs in SETS.items():
+            for o in objs:
+                o.hide_render = (o is rig) or gname not in groups
+        rider.hide_render = "rider" not in people
+        stander.hide_render = "stander" not in people
+
+    def shot(name, loc, look, lens=40):
+        scene.camera = lk.camera(f"Cam_{name}", tuple(loc), tuple(look), lens)
+        scene.render.filepath = os.path.join(OUT, f"horse_{name}.png")
+        bpy.ops.render.render(write_still=True)
+
+    mid = (0, 4.3, -1.0)
+    dress("bay")
+    show(("horse",))
+    shot("bare_side", (-26, 5.0, -1.0), mid)
+    shot("bare_front34", (-14, 7.5, -19), (0, 4.3, -1.4))
+    shot("bare_back34", (15, 7.5, 18), (0, 4.2, -0.6))
+    shot("bare_head", POLL + Vector((-6.5, 0.2, -3.6)), (POLL + NOSE) / 2 + Vector((0, 0.1, 0.5)), 50)
+    shot("bare_front", (0, 5.5, -24), (0, 4.6, 0))
+    show(("horse", "saddle"), ("rider", "stander"))
+    shot("rider_side", (-28, 5.6, -1.4), (0, 4.8, -1.4))
+    shot("rider_front34", (-15, 8.5, -20), (0, 5.0, -1.4))
+    show(("horse", "saddle"))
+    shot("saddle_side", (-26, 5.0, -1.0), mid)
+    shot("saddle_front34", (-14, 7.5, -19), (0, 4.3, -1.4))
+    shot("saddle_back34", (15, 8.5, 18), (0, 4.6, -0.6))
+    show(("horse", "harness"))
+    shot("harness_side", (-26, 5.0, -1.0), mid)
+    shot("harness_front34", (-14, 7.5, -19), (0, 4.3, -1.4))
+    dress("palomino")
+    show(("horse",))
+    shot("palomino_front34", (-14, 7.5, -19), (0, 4.3, -1.4))
+    m = (Matrix.Translation(lk.to_blender(HINGE)) @ Matrix.Rotation(math.radians(11), 4, "X") @ Matrix.Translation(-Vector(lk.to_blender(HINGE))))
+    for v in parts["Jaw"].data.vertices:        # the neigh: jaw open
+        v.co = m @ v.co
+    dress("bay")
+    shot("neigh_head", POLL + Vector((-6.5, 0.2, -3.6)), (POLL + NOSE) / 2 + Vector((0, 0.1, 0.5)), 50)
+    for v in parts["Jaw"].data.vertices:
+        v.co = m.inverted() @ v.co
+    print("rendered")
 
 
 # ---------------------------------------------------------------- export
@@ -824,12 +1162,17 @@ def vec(t):
 
 
 def export(objs, filename):
-    for o in scene.objects:
+    for o in bpy.context.scene.objects:
         o.select_set(False)
     for o in objs:
+        o.hide_render = False
         o.select_set(True)
     path = os.path.join(OUT, filename)
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=False)
+    kw = dict(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=False)
+    try:
+        bpy.ops.export_scene.gltf(export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True, **kw)
+    except TypeError:
+        bpy.ops.export_scene.gltf(**kw)
     print(f"exported {len(objs)} objects to {path}")
 
 
@@ -837,40 +1180,37 @@ if DO_EXPORT:
     export(SETS["horse"], "Horse.glb")
     export(SETS["saddle"], "Saddle.glb")
     export(SETS["harness"], "Harness.glb")
-    tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
-    htris = sum(len(p.vertices) - 2 for p in hair.data.polygons)
-    print(f"body {tris} triangles, hair {htris}")
-
     bone_rows = []
     for name, a, b, parent in BONES:
         parent_text = f'"{parent}"' if parent else "nil"
         bone_rows.append(f'\t\t["{name}"] = {{ from = "{a}", to = "{b}", parent = {parent_text} }},')
     joint_rows = [f'\t\t["{n}"] = {vec(p)},' for n, p in J.items()]
     rows = {"horse": [], "saddle": [], "harness": []}
-    for name, item in PIECES.items():
-        vs = [to_roblox(v.co) for v in item["obj"].data.vertices]
-        lo = [min(v[i] for v in vs) for i in range(3)]
-        hi = [max(v[i] for v in vs) for i in range(3)]
-        centre = [(lo[i] + hi[i]) / 2 for i in range(3)]
-        rows[item["set"]].append(f'\t\t["{name}"] = {{ bone = "{item["bone"]}", at = {vec(centre)} }},')
+    for name, bone, group_name, obj in PIECES:
+        vs = [lk.to_roblox(v.co) for v in obj.data.vertices]
+        centre = [(min(v[i] for v in vs) + max(v[i] for v in vs)) / 2 for i in range(3)]
+        rows[group_name].append(f'\t\t["{name}"] = {{ bone = "{bone}", at = {vec(centre)} }},')
     text = f'''--!strict
 --[[
-	HorseMesh: the Blender horse and its tack, at scale 1 (Roblox axes, studs,
-	ground at y 0, -z ahead, withers at 5). GENERATED by
-	tools/caravan/horse.py (export); don't edit by hand, change the script and
-	export again.
+	HorseMesh: the Blender horse and its tack (Roblox axes, studs, ground at
+	y 0, -z ahead, withers at 6.4). GENERATED by tools/caravan/horse.py
+	(export); don't edit by hand, change the script and export again.
 
 	MountArt.horse holds `Body` and `Hair`, two skinned MeshParts on one bone
 	set (each bone runs from joint `from` to joint `to`, +Y along it), and the
 	rigid `horse` pieces. MountArt.saddle and MountArt.harness hold the tack:
 	rigid pieces that ride a bone (`at` = each piece's box centre in the
 	standing pose; the game keeps it where it was relative to its bone).
+	Body and Jaw carry mesh vertex colours that multiply the coat colour the
+	game gives them (shading: dark muzzle and lower legs, grooves, the back).
 ]]
 
 local HorseMesh = {{
 	seat = {vec(tuple(SEAT))}, -- the rider's hips, on the saddle
-	hameRing = {vec(tuple(HAME_RING))}, -- a trace leaves the hames here (right side; mirror x)
-	bit = {vec(tuple(BIT))}, -- the bit ring (right side; mirror x); reins start here
+	stirrup = {vec((TREAD_X, TREAD_Y, SEAT_Z + 0.1))}, -- the right stirrup's tread (mirror x)
+	hameRing = {vec((abs(HAME_RING.x), HAME_RING.y, HAME_RING.z))}, -- a trace leaves the hames here (right side; mirror x)
+	bit = {vec((abs(BIT.x), BIT.y, BIT.z))}, -- the bit ring (right side; mirror x); reins start here
+	hinge = {vec(tuple(HINGE))}, -- the Jaw piece swings here (about the horse's x axis) to open the mouth
 	joints = {{
 {chr(10).join(joint_rows)}
 	}},
@@ -893,3 +1233,67 @@ return HorseMesh
     with open(TABLE, "w", newline="\n") as fh:
         fh.write(text)
     print(f"wrote {TABLE}")
+
+
+# ---------------------------------------------------------------- posed previews (after the export: these move things)
+if DO_RENDER:
+    AX = Vector(lk.to_blender((1, 0, 0)))        # the horse's right: a turn about it by +angle lifts the nose
+
+    def bone_parent(obj, bone):
+        world = obj.matrix_world.copy()
+        obj.parent = rig
+        obj.parent_type = "BONE"
+        obj.parent_bone = bone
+        bpy.context.view_layer.update()
+        obj.matrix_world = world
+
+    for name, bone, group_name, obj in PIECES:
+        bone_parent(obj, bone)
+    bpy.context.view_layer.update()
+
+    def turn(name, degrees, about=None):
+        pb = rig.pose.bones[name]
+        pivot = Vector(lk.to_blender(about)) if about else (rig.matrix_world @ pb.matrix).translation.copy()
+        R = Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(degrees), 4, AX) @ Matrix.Translation(-pivot)
+        pb.matrix = rig.matrix_world.inverted() @ R @ rig.matrix_world @ pb.matrix
+        bpy.context.view_layer.update()
+        return R
+
+    def rest():
+        for pb in rig.pose.bones:
+            pb.matrix_basis = Matrix.Identity(4)
+        bpy.context.view_layer.update()
+
+    # Rearing, with a rider.
+    rider_world = rider.matrix_world.copy()
+    R = turn("Hips", 46, about=(0, 4.55, 2.6))
+    rider.matrix_world = R @ rider_world
+    for sd in (".R", ".L"):
+        turn("HindUpper" + sd, -34)
+        turn("HindLower" + sd, -8)
+        turn("HindCannon" + sd, 4)
+    turn("FrontUpper.R", 22)
+    turn("FrontLower.R", 62)
+    turn("FrontCannon.R", -118)
+    turn("FrontUpper.L", 8)
+    turn("FrontLower.L", 48)
+    turn("FrontCannon.L", -96)
+    turn("Neck1", -14)
+    turn("Head", -10)
+    turn("Tail1", 22)
+    turn("Jaw", 0) if "Jaw" in rig.pose.bones else None
+    show(("horse", "saddle"), ("rider",))
+    shot("pose_rear", (-30, 7.5, 1.0), (0, 6.6, 1.0))
+    shot("pose_rear_front34", (-17, 9.5, -22), (0, 6.6, 0.6))
+    rider.matrix_world = rider_world
+    rest()
+    # Grazing.
+    turn("Neck1", -64)
+    turn("Neck2", -40)
+    turn("Head", 62)
+    turn("FrontUpper.R", 8)
+    turn("FrontUpper.L", -6)
+    show(("horse",))
+    shot("pose_graze", (-26, 5.0, -1.6), (0, 3.8, -1.6))
+    rest()
+    print("rendered poses")

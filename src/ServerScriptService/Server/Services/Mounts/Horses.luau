@@ -11,6 +11,12 @@
 	  hitched         the caravan it pulls (Caravans), hull anchored
 	  anything else   this service's Heartbeat: an NPC's goal (Horses.drive)
 	                  or, riderless, a slow wander round its home, grazing
+	Acts (Horse.ACTS: neigh, rear, paw, shake, snort): Horses.act starts one
+	(the Act / ActAt attributes; devices play it). A loose horse does one now
+	and then between strolls. A player rider rears their horse with Roll (E /
+	gamepad B): the simulation counts the presses on the rider (RideRear) and
+	this service performs it, holding the horse still (Held) and tipping the
+	rider back with it through the SeatWeld (Horse.seatWeldC0).
 	All three steer with Horse.steer, so a horse handles the same whoever
 	holds the reins.
 
@@ -22,6 +28,7 @@
 	  Horses.dismount(record)
 	  Horses.drive(record, goal: Vector3?, gait: "walk"|"trot"|"gallop")
 	  Horses.hitch(record, caravanName) / Horses.unhitch(record)
+	  Horses.act(record, name) -> boolean            (false: busy with another)
 	  Horses.get(model) -> Record?
 
 	Architecture: Server, next to the NPCs.
@@ -56,12 +63,19 @@ export type Record = {
 	winded: boolean,
 	nextWander: number,
 	mood: string,
+	nextAct: number, -- when a loose horse next does something of its own
+	actUntil: number, -- the act it is in ends then (time())
+	rearing: boolean,
+	rearAsk: RBXScriptConnection?,
 }
 
 local PUSH_FORCE = 80000 -- horizontal; gravity and the Humanoid keep it on the ground
 local ARRIVE = 2.5 -- studs from a goal counts as there
 local WANDER_RADIUS = 10
 local WANDER_GAP = { 5, 14 } -- seconds between a riderless horse's strolls
+local ACT_GAP = { 7, 18 } -- seconds between a loose horse's acts
+local IDLE_ACTS = { "snort", "shake", "paw", "snort", "shake", "paw", "neigh", "neigh", "rear" } -- drawn from evenly
+local REAR_BELOW = 5 -- a ridden horse only rears from a stand or a walk (studs a second)
 local HERD_AT = Vector3.new(24, 0, 0) -- the hitching rail, right of the spawn (spawn frame)
 
 local records: { [Model]: Record } = {}
@@ -96,6 +110,45 @@ local function makePush(hull: BasePart): LinearVelocity
 	return push
 end
 
+local function setSeatWeld(record: Record, rear: number)
+	local weld = record.seat:FindFirstChild("SeatWeld")
+	if weld and weld:IsA("Weld") then
+		weld.C0 = Horse.seatWeldC0(rear)
+		weld.C1 = CFrame.new()
+	end
+end
+
+-- Start an act. False when the horse is in the middle of another.
+function Horses.act(record: Record, name: string): boolean
+	local length = Horse.ACTS[name]
+	local now = time()
+	if length == nil or now < record.actUntil or record.hitched then
+		return false
+	end
+	record.actUntil = now + length
+	record.model:SetAttribute("Act", name)
+	record.model:SetAttribute("ActAt", Workspace:GetServerTimeNow())
+	if name == "rear" then
+		record.rearing = true
+		record.goal = nil
+		record.model:SetAttribute("Held", true)
+	end
+	return true
+end
+
+-- A rearing horse: its rider tips back with it; it comes down where it stood.
+local function rearFrame(record: Record)
+	local at = record.model:GetAttribute("ActAt")
+	local t = if type(at) == "number" then Workspace:GetServerTimeNow() - at else math.huge
+	if t >= Horse.ACTS.rear then
+		record.rearing = false
+		record.model:SetAttribute("Held", nil)
+		setSeatWeld(record, 0)
+		return
+	end
+	setSeatWeld(record, Horse.rearAmount(t))
+end
+
 -- Whoever just sat down or got up.
 local function occupantChanged(record: Record)
 	local humanoid = record.seat.Occupant
@@ -115,14 +168,21 @@ local function occupantChanged(record: Record)
 			character:SetAttribute("RideStamina", record.stamina)
 			character:SetAttribute("RideWinded", record.winded)
 			model:SetAttribute("RiderPlayer", player.UserId)
+			-- Roll, pressed in the saddle, asks for a rear (Shared.Movement.Ride counts the presses).
+			record.rearAsk = character:GetAttributeChangedSignal("RideRear"):Connect(function()
+				local velocity = record.hull.AssemblyLinearVelocity
+				if Vector3.new(velocity.X, 0, velocity.Z).Magnitude < REAR_BELOW then
+					Horses.act(record, "rear")
+				end
+			end)
 		end
 		-- The SeatWeld puts the rider's root above the seat (the hip joints on the saddle).
-		local weld = record.seat:FindFirstChild("SeatWeld")
-		if weld and weld:IsA("Weld") then
-			weld.C0 = Horse.seatWeldC0()
-			weld.C1 = CFrame.new()
-		end
+		setSeatWeld(record, 0)
 	else
+		if record.rearAsk then
+			record.rearAsk:Disconnect()
+			record.rearAsk = nil
+		end
 		local old = record.rider
 		if old and old.Parent then
 			local character = old.Parent :: Model
@@ -133,6 +193,8 @@ local function occupantChanged(record: Record)
 			character:SetAttribute(Horse.RIDING_ATTRIBUTE, nil)
 			character:SetAttribute("RideStamina", nil)
 			character:SetAttribute("RideWinded", nil)
+			character:SetAttribute("RideRear", nil)
+			character:SetAttribute("RideRearHeld", nil)
 		end
 		record.rider = nil
 		record.player = nil
@@ -208,7 +270,7 @@ function Horses.spawn(options: { coat: string?, tack: string?, at: CFrame, name:
 	prompt.KeyboardKeyCode = Enum.KeyCode.G
 	prompt.GamepadKeyCode = Enum.KeyCode.DPadDown
 	prompt.HoldDuration = 0.2
-	prompt.MaxActivationDistance = 9
+	prompt.MaxActivationDistance = 9 * Horse.SIZE
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = hull
 
@@ -229,6 +291,10 @@ function Horses.spawn(options: { coat: string?, tack: string?, at: CFrame, name:
 		winded = false,
 		nextWander = time() + between(WANDER_GAP),
 		mood = "calm",
+		nextAct = time() + between(ACT_GAP),
+		actUntil = 0,
+		rearing = false,
+		rearAsk = nil,
 	}
 	records[model] = record
 
@@ -308,12 +374,18 @@ end
 -- Where a riderless, unhitched horse wants to go: now and then a stroll
 -- near home; in between it grazes.
 local function wander(record: Record, now: number)
-	if record.goal == nil and now >= record.nextWander then
+	local acting = now < record.actUntil
+	if record.goal == nil and not acting and now >= record.nextWander then
 		local angle = roll:NextNumber(0, 2 * math.pi)
 		local reach = roll:NextNumber(3, WANDER_RADIUS)
 		record.goal = record.home + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
 		record.gait = "walk"
 		record.nextWander = now + between(WANDER_GAP)
+	elseif record.goal == nil and not acting and now >= record.nextAct then
+		-- Standing about: it snorts, shakes, paws the ground, calls, now and then rears.
+		Horses.act(record, IDLE_ACTS[roll:NextInteger(1, #IDLE_ACTS)])
+		record.nextAct = now + between(ACT_GAP)
+		record.nextWander = math.max(record.nextWander, record.actUntil + 1)
 	end
 	setMood(record, if record.goal then "calm" else "graze")
 end
@@ -364,25 +436,26 @@ local function herd()
 	local rail = Instance.new("Model")
 	rail.Name = "HitchingRail"
 	local wood = Color3.fromRGB(120, 84, 52)
-	for _, x in { -6, 0, 6 } do
+	local size = Horse.SIZE -- the rail suits the horse: chest high, room between them
+	for _, x in { -6 * size, 0, 6 * size } do
 		local post = Instance.new("Part")
 		post.Anchored = true
-		post.Size = Vector3.new(0.6, 4, 0.6)
-		post.CFrame = at * CFrame.new(-2.5, 2, x)
+		post.Size = Vector3.new(0.6, 4 * size, 0.6)
+		post.CFrame = at * CFrame.new(-2.5, 2 * size, x)
 		post.Color = wood
 		post.Material = Enum.Material.Wood
 		post.Parent = rail
 	end
 	local bar = Instance.new("Part")
 	bar.Anchored = true
-	bar.Size = Vector3.new(0.4, 0.4, 13)
-	bar.CFrame = at * CFrame.new(-2.5, 3.6, 0)
+	bar.Size = Vector3.new(0.4, 0.4, 13 * size)
+	bar.CFrame = at * CFrame.new(-2.5, 3.6 * size, 0)
 	bar.Color = wood
 	bar.Material = Enum.Material.Wood
 	bar.Parent = rail
 	rail.Parent = folder
 	for i, coat in { "Bay", "Palomino", "Black" } do
-		local spot = at * CFrame.new(3.8, 0, (i - 2) * 4.5) * CFrame.Angles(0, math.pi / 2, 0) -- facing -x: the rail
+		local spot = at * CFrame.new(-2.5 + 6.3 * size, 0, (i - 2) * 4.5 * size) * CFrame.Angles(0, math.pi / 2, 0) -- facing -x: the rail
 		Horses.spawn({ coat = coat, tack = "saddle", at = spot, name = `{coat} Horse` })
 	end
 end
@@ -402,6 +475,9 @@ function Horses.start()
 				records[record.model] = nil
 			elseif record.hitched == nil and record.player == nil then
 				frame(record, now, dt)
+			end
+			if record.rearing then
+				rearFrame(record)
 			end
 		end
 		-- The device shows how winded a horse is (rounded, so it isn't sent every frame).

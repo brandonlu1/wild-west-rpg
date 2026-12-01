@@ -11,7 +11,11 @@
 	  Coat     a key of Horse.COATS
 	  Tack     "saddle" | "harness" | "none" (what the device draws on it)
 	  Hitched  the caravan's name while it pulls one (the caravan moves it)
-	  Mood     "calm" | "graze" (head down) | "alert" (head up, ears forward)
+	  Mood     "calm" | "graze" (head down, eating) | "alert" (head up)
+	  Act      a short performance on top of the mood, a key of Horse.ACTS:
+	           "neigh", "rear" (up on its hind legs, with a neigh), "paw",
+	           "shake", "snort". ActAt = workspace:GetServerTimeNow() when it
+	           began. Held = true while an act roots the horse to the spot
 	  Stamina  0..STAMINA.max (while a player rides, the rider's character
 	           carries it as RideStamina so the simulation can roll it back)
 	The device draws the Blender horse (Shared.Tables.HorseMesh) round it.
@@ -21,7 +25,19 @@
 	predicted on the rider's device) move a horse the same way.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local HorseMesh = require(ReplicatedStorage.Shared.Tables.HorseMesh)
+
 local Horse = {}
+
+-- How big the Blender horse is next to the first one (its withers joint was
+-- at 4.6 studs). v3 is 1.3: big enough that a rider sits ON it (user,
+-- 2026-12-01: "make the horses bigger so it makes sense for us to ride
+-- them"). Every size below follows the mesh, so they can't drift apart.
+Horse.SIZE = HorseMesh.joints.withers.Y / 4.6
+local S = Horse.SIZE
 
 Horse.TAG = "Horse"
 Horse.SEAT_ATTRIBUTE = "HorseSeat" -- on the Seat, so the movement code knows a saddle from a chair
@@ -30,13 +46,13 @@ Horse.RIDING_ATTRIBUTE = "Riding" -- on a rider's character while seated on a ho
 -- The hull: a box round the barrel (studs). The Humanoid holds its bottom
 -- HIP_HEIGHT above the ground, so its centre is ROOT_Y up; the horse's own
 -- frame (ground under the hull's centre, -z ahead) is Horse.base.
-Horse.HULL = Vector3.new(2.2, 2.4, 6.2)
-Horse.HIP_HEIGHT = 2.6
-Horse.ROOT_Y = 2.6 + 2.4 / 2
+Horse.HULL = Vector3.new(2.2, 2.4, 6.2) * S
+Horse.HIP_HEIGHT = 2.6 * S
+Horse.ROOT_Y = Horse.HIP_HEIGHT + Horse.HULL.Y / 2
 
--- Where the rider's hip joints sit (horse frame), from HorseMesh.seat, and
--- how far above them the rider's HumanoidRootPart is (R15: 1 stud).
-Horse.SEAT = Vector3.new(0, 5.55, -0.55)
+-- Where the rider's hip joints sit (horse frame), and how far above them
+-- the rider's HumanoidRootPart is (R15: 1 stud).
+Horse.SEAT = HorseMesh.seat
 Horse.RIDER_ROOT_ABOVE_HIPS = 1.0
 
 -- Ground speeds (studs a second). A player walks at 6 and sprints at 18.
@@ -68,9 +84,9 @@ Horse.STAMINA = {
 -- pairs together, the gallop leads with the right fore.
 export type Gait = { name: string, stride: number, duty: number, lift: number, phase: { [string]: number } }
 Horse.GAITS = {
-	walk = { name = "walk", stride = 5.4, duty = 0.64, lift = 0.35, phase = { HL = 0, FL = 0.25, HR = 0.5, FR = 0.75 } },
-	trot = { name = "trot", stride = 7.6, duty = 0.46, lift = 0.55, phase = { FL = 0, HR = 0, FR = 0.5, HL = 0.5 } },
-	gallop = { name = "gallop", stride = 13.5, duty = 0.32, lift = 0.75, phase = { HL = 0, HR = 0.12, FL = 0.4, FR = 0.52 } },
+	walk = { name = "walk", stride = 5.4 * S, duty = 0.64, lift = 0.35 * S, phase = { HL = 0, FL = 0.25, HR = 0.5, FR = 0.75 } },
+	trot = { name = "trot", stride = 7.6 * S, duty = 0.46, lift = 0.55 * S, phase = { FL = 0, HR = 0, FR = 0.5, HL = 0.5 } },
+	gallop = { name = "gallop", stride = 13.5 * S, duty = 0.32, lift = 0.75 * S, phase = { HL = 0, HR = 0.12, FL = 0.4, FR = 0.52 } },
 } :: { [string]: Gait }
 
 -- Which gait a ground speed is drawn with (with a little overlap so a horse
@@ -126,8 +142,69 @@ function Horse.seatOffset(): CFrame
 	return CFrame.new(Horse.SEAT - Vector3.new(0, Horse.ROOT_Y, 0))
 end
 
-function Horse.seatWeldC0(): CFrame
-	return CFrame.new(0, Horse.RIDER_ROOT_ABOVE_HIPS, 0)
+-- `rear` (0..1, Horse.rearAmount) tips the rider back with a rearing horse.
+function Horse.seatWeldC0(rear: number?): CFrame
+	local rest = CFrame.new(0, Horse.RIDER_ROOT_ABOVE_HIPS, 0)
+	if rear == nil or rear <= 0 then
+		return rest
+	end
+	local seat = CFrame.new(Horse.SEAT)
+	return seat:Inverse() * Horse.rearCFrame(rear) * seat * rest
+end
+
+--[[
+	Acts (user, 2026-12-01: "give it different animations like neigh, front
+	legs up, eating"): how long each lasts, in seconds. The server starts one
+	(Server Mounts/Horses: a loose horse now and then, a ridden horse when its
+	rider asks for a rear) and devices play it (Client HorseRenderer.Look).
+	Eating is the "graze" mood, not an act.
+]]
+Horse.ACTS = {
+	neigh = 2.0, -- head thrown up, mouth open, calling
+	rear = 2.6, -- up on its hind legs, fore legs pawing the air, neighing
+	paw = 1.8, -- scrapes the ground with a fore hoof
+	shake = 1.3, -- shakes its head and neck
+	snort = 0.9, -- a quick nod and a blow
+} :: { [string]: number }
+Horse.REAR_PITCH = math.rad(46) -- how far a rear tips the body up
+Horse.REAR_PIVOT = Vector3.new(0, 3.5 * S, 2.0 * S) -- about a point between the hips (horse frame)
+
+-- The act a horse is in the middle of, and how far in (seconds).
+function Horse.act(model: Instance): (string?, number)
+	local name = model:GetAttribute("Act")
+	local at = model:GetAttribute("ActAt")
+	if type(name) ~= "string" or type(at) ~= "number" then
+		return nil, 0
+	end
+	local length = Horse.ACTS[name]
+	local t = Workspace:GetServerTimeNow() - at
+	if length == nil or t < 0 or t >= length then
+		return nil, 0
+	end
+	return name, t
+end
+
+-- How far up a rearing horse is (0 standing .. 1 fully up), `t` seconds in:
+-- up fast, held, down easy. The server tips the rider by it and devices
+-- draw it, so they agree.
+function Horse.rearAmount(t: number): number
+	local up, hold, down = 0.55, 1.55, 2.45
+	if t <= 0 or t >= down then
+		return 0
+	elseif t < up then
+		local p = 1 - t / up
+		return 1 - p * p
+	elseif t < hold then
+		return 1
+	end
+	local p = (t - hold) / (down - hold)
+	return 1 - p * p * (3 - 2 * p)
+end
+
+-- The turn (horse frame) that takes the standing horse to that much of a rear.
+function Horse.rearCFrame(amount: number): CFrame
+	local pivot = Horse.REAR_PIVOT
+	return CFrame.new(pivot) * CFrame.Angles(Horse.REAR_PITCH * amount, 0, 0) * CFrame.new(-pivot)
 end
 
 local function flat(v: Vector3): Vector3
