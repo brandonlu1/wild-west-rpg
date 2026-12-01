@@ -22,6 +22,15 @@
       "$ignoreUnknownInstances": true,
       "DevAnimations": {
         "$path": "dev/Animations"
+      },
+      "UnitTest": {
+        "$className": "Folder",
+        "RunUnitTest": {
+          "$path": "dev/Tests/RunUnitTest.luau"
+        },
+        "Cases": {
+          "$path": "dev/Tests/Cases"
+        }
       }
     },
     "StarterPlayer": {
