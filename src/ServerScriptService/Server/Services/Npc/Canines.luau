@@ -1,0 +1,633 @@
+--[[
+	Canines (server)
+	Coyotes and wolves (user, 2026-12-01: "make another one for coyotes and
+	wolves please. coyotes will only have one variant but wolves will have
+	two"). Two dens behind the spawn, for testing: a coyote den (COYOTES) on
+	the left, a wolf den (WOLVES wolves and a Dire Wolf) on the right.
+
+	Coyotes (style "coyote"): with a player near, the pack circles them a
+	CIRCLE away; one at a time darts in, bites, and runs back out to the
+	circle. Under FLEE_AT of its health a coyote runs away until calm.
+	Wolves (style "wolf"): stalk in; bite within biteReach; from pounce.min
+	to pounce.max now and then pounce: crouch, leap at where the target is
+	heading (`PounceTo`, so devices can draw the landing circle), land and
+	bite everyone within pounce.radius. The Dire Wolf howls every HOWL_GAP
+	while it has a target: every wolf within HOWL.radius is rallied for
+	HOWL.lasts seconds (HOWL.speed times as fast, HOWL.damage times the bite).
+	All: wander the den when nobody is near; heal after CALM seconds of calm.
+
+	Kinds, timings and points are Shared.Monsters.Canine; devices draw from
+	the same numbers (Client CanineRenderer). Players take damage straight
+	off the Humanoid; a ForceField blocks it.
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
+local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+
+local Canines = {}
+
+Canines.Needs = { "Entities", "PlayerHitboxes" }
+
+local COYOTES = 4
+local WOLVES = 3
+local DENS = {
+	coyote = { offset = Vector3.new(-60, 0, 55), radius = 30, color = Color3.fromRGB(214, 180, 128) },
+	wolf = { offset = Vector3.new(60, 0, 55), radius = 32, color = Color3.fromRGB(176, 160, 132) },
+}
+local LEASH = 28 -- studs past its den's edge it gives up a chase
+local CIRCLE = 11 -- studs (scale 1) coyotes circle at
+local FLEE_AT = 0.3
+local BITE_GAP = { 0.5, 1.1 }
+local DART_GAP = { 1.2, 2.6 }
+local POUNCE_GAP = { 3.5, 6 }
+local HOWL_GAP = { 14, 20 }
+local TURN_RATE = 6
+local CALM = 8
+local THINK = 1 / 8
+local DOWN_FOR = 2.5
+
+type Npc = {
+	kind: Canine.Kind,
+	den: string,
+	model: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	push: LinearVelocity,
+	record: any,
+	state: string,
+	stateAt: number,
+	target: Player?,
+	mode: string, -- in roam: wander, stalk, circle, dart, retreat, flee
+	modeUntil: number,
+	goal: Vector3?,
+	angle: number, -- where on the circle it runs (coyotes)
+	nextBite: number,
+	nextDart: number,
+	nextPounce: number,
+	nextHowl: number,
+	nextThink: number,
+	calmSince: number,
+	struck: boolean,
+	landing: Vector3?,
+	rallyUntil: number,
+}
+
+local services
+local folder: Folder
+local npcs: { Npc } = {}
+local roll = Random.new()
+
+local function clock(): number
+	return Workspace:GetServerTimeNow()
+end
+
+local function between(range: { number }): number
+	return roll:NextNumber(range[1], range[2])
+end
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function denCentre(den: string): Vector3
+	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+	local frame = if spawn then spawn.CFrame else CFrame.new()
+	local point = frame:PointToWorldSpace(DENS[den].offset)
+	return Vector3.new(point.X, 0, point.Z)
+end
+
+local function groundAt(point: Vector3): number
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local skip = services.Entities.bodies()
+	for _, item in services.PlayerHitboxes.characters() do
+		table.insert(skip, item)
+	end
+	for _, name in { "Hitboxes", "PlayerHitboxes" } do
+		local item = Workspace:FindFirstChild(name)
+		if item then
+			table.insert(skip, item)
+		end
+	end
+	table.insert(skip, folder)
+	params.FilterDescendantsInstances = skip
+	local result = Workspace:Raycast(point + Vector3.new(0, 40, 0), Vector3.new(0, -200, 0), params)
+	return if result then result.Position.Y else 0
+end
+
+local function inDen(den: string, point: Vector3, extra: number): Vector3
+	local centre = denCentre(den)
+	local radius = DENS[den].radius + extra
+	local offset = flat(point - centre)
+	if offset.Magnitude <= radius then
+		return point
+	end
+	return centre + offset.Unit * radius + Vector3.new(0, point.Y, 0)
+end
+
+local function randomDenSpot(den: string, share: number): Vector3
+	local angle = roll:NextNumber(0, 2 * math.pi)
+	local reach = DENS[den].radius * share * math.sqrt(roll:NextNumber())
+	return denCentre(den) + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+end
+
+local function setState(npc: Npc, state: string, now: number)
+	npc.state = state
+	npc.stateAt = now
+	npc.struck = false
+	npc.model:SetAttribute("State", state)
+	npc.model:SetAttribute("StateAt", now)
+	if state ~= "roam" then
+		npc.humanoid:MoveTo(npc.root.Position)
+	end
+end
+
+local function setMode(npc: Npc, mode: string)
+	if npc.mode ~= mode then
+		npc.mode = mode
+		npc.model:SetAttribute("Mood", if mode == "flee" or mode == "retreat" then "flee" elseif mode == "wander" then "calm" else "stalk")
+	end
+end
+
+-- Players ----------------------------------------------------------------
+
+local function livingRoot(player: Player): (BasePart?, Humanoid?)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
+		return nil, nil
+	end
+	return root, humanoid
+end
+
+local function hurt(player: Player, amount: number)
+	local _, humanoid = livingRoot(player)
+	if humanoid then
+		humanoid:TakeDamage(amount)
+	end
+end
+
+local function playersNear(point: Vector3, radius: number): { Player }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		local root = livingRoot(player)
+		if root then
+			local offset = root.Position - point
+			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < 6 then
+				table.insert(list, player)
+			end
+		end
+	end
+	return list
+end
+
+local function pickTarget(npc: Npc): Player?
+	local best, bestDistance = nil, math.huge
+	local centre = denCentre(npc.den)
+	for _, player in Players:GetPlayers() do
+		local root = livingRoot(player)
+		if root == nil or flat(root.Position - centre).Magnitude > DENS[npc.den].radius + LEASH then
+			continue
+		end
+		local distance = flat(root.Position - npc.root.Position).Magnitude
+		if player == npc.target then
+			distance *= 0.8
+		end
+		if distance < npc.kind.aggro and distance < bestDistance then
+			best, bestDistance = player, distance
+		end
+	end
+	return best
+end
+
+local function rallied(npc: Npc, now: number): boolean
+	return now < npc.rallyUntil
+end
+
+local function damageOf(npc: Npc, now: number, base: number): number
+	return base * (if rallied(npc, now) then Canine.HOWL.damage else 1)
+end
+
+local function speedOf(npc: Npc, now: number, base: number): number
+	return base * (if rallied(npc, now) then Canine.HOWL.speed else 1)
+end
+
+local function moveTo(npc: Npc, now: number, goal: Vector3, speed: number)
+	npc.goal = inDen(npc.den, goal, LEASH)
+	npc.humanoid.WalkSpeed = speedOf(npc, now, speed)
+	npc.humanoid:MoveTo(npc.goal :: Vector3)
+end
+
+-- Is another coyote of the same den darting in already?
+local function packDarting(npc: Npc): boolean
+	for _, other in npcs do
+		if other ~= npc and other.den == npc.den and other.state ~= "down" and other.state ~= "gone" and (other.mode == "dart" or other.state == "bite") then
+			return true
+		end
+	end
+	return false
+end
+
+-- Thinking ----------------------------------------------------------------
+
+local function thinkCoyote(npc: Npc, now: number, targetRoot: BasePart)
+	local kind = npc.kind
+	local position = npc.root.Position
+	local toward = flat(targetRoot.Position - position)
+	local distance = toward.Magnitude
+	local s = kind.scale
+
+	if npc.record.health < npc.record.maxHealth * FLEE_AT then
+		setMode(npc, "flee")
+		moveTo(npc, now, position - (if distance > 1e-3 then toward.Unit else Vector3.new(0, 0, 1)) * 14, kind.speed)
+		return
+	end
+	if npc.mode == "retreat" and now < npc.modeUntil then
+		return
+	end
+	if npc.mode == "dart" then
+		if distance <= kind.biteReach and now >= npc.nextBite then
+			npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+			setState(npc, "bite", now)
+			return
+		end
+		if now > npc.modeUntil then
+			setMode(npc, "circle")
+		else
+			moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
+			return
+		end
+	end
+	if now >= npc.nextDart and not packDarting(npc) then
+		setMode(npc, "dart")
+		npc.modeUntil = now + 2.5
+		npc.nextDart = now + between(DART_GAP) + 2.5
+		moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
+		return
+	end
+	-- Circle: run round the target, a CIRCLE away.
+	setMode(npc, "circle")
+	npc.angle += 0.55
+	local spot = targetRoot.Position + Vector3.new(math.cos(npc.angle), 0, math.sin(npc.angle)) * CIRCLE * s / 0.7
+	moveTo(npc, now, spot, kind.speed * 0.8)
+end
+
+local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
+	local kind = npc.kind
+	local position = npc.root.Position
+	local distance = flat(targetRoot.Position - position).Magnitude
+	setMode(npc, "stalk")
+	if kind.howls and now >= npc.nextHowl then
+		npc.nextHowl = now + between(HOWL_GAP)
+		setState(npc, "howl", now)
+		return
+	end
+	if distance <= kind.biteReach and now >= npc.nextBite then
+		npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+		setState(npc, "bite", now)
+		return
+	end
+	if kind.pounceDamage and distance >= kind.pounce.min and distance <= kind.pounce.max and now >= npc.nextPounce then
+		npc.nextPounce = now + kind.pounce.done + between(POUNCE_GAP)
+		npc.nextBite = math.max(npc.nextBite, now + kind.pounce.done)
+		-- Land where the target is heading.
+		local lead = flat(targetRoot.AssemblyLinearVelocity) * (kind.pounce.launch + kind.pounce.flight) * 0.5
+		local spot = targetRoot.Position + lead
+		local offset = flat(spot - position)
+		if offset.Magnitude > kind.pounce.max then
+			spot = position + offset.Unit * kind.pounce.max
+		end
+		npc.landing = Vector3.new(spot.X, groundAt(spot), spot.Z)
+		npc.model:SetAttribute("PounceTo", npc.landing)
+		setState(npc, "pounce", now)
+		return
+	end
+	local away = flat(position - targetRoot.Position)
+	away = if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 0, 1)
+	moveTo(npc, now, targetRoot.Position + away * kind.biteReach * 0.6, kind.speed)
+end
+
+local function think(npc: Npc, now: number)
+	if npc.state ~= "roam" then
+		return
+	end
+	local kind = npc.kind
+	npc.target = pickTarget(npc)
+	local targetRoot = npc.target and livingRoot(npc.target :: Player)
+	if targetRoot == nil then
+		if npc.mode == "flee" and now - npc.calmSince < CALM then
+			return
+		end
+		setMode(npc, "wander")
+		if now - npc.calmSince > CALM and npc.record.health < npc.record.maxHealth then
+			services.Entities.restore(npc.record)
+		end
+		if npc.goal == nil or flat((npc.goal :: Vector3) - npc.root.Position).Magnitude < 2 then
+			npc.goal = randomDenSpot(npc.den, 0.85)
+		end
+		npc.humanoid.WalkSpeed = kind.wander
+		npc.humanoid:MoveTo(npc.goal :: Vector3)
+		return
+	end
+	npc.calmSince = now
+	if kind.style == "coyote" then
+		thinkCoyote(npc, now, targetRoot)
+	else
+		thinkWolf(npc, now, targetRoot)
+	end
+end
+
+-- Every frame -------------------------------------------------------------
+
+local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
+	want = flat(want)
+	local look = flat(npc.root.CFrame.LookVector)
+	if want.Magnitude < 1e-3 or look.Magnitude < 1e-3 then
+		return
+	end
+	local angle = math.atan2(look.Unit:Cross(want.Unit).Y, look.Unit:Dot(want.Unit))
+	local turn = math.clamp(angle, -rate * dt, rate * dt)
+	if math.abs(turn) < 1e-4 then
+		return
+	end
+	npc.root.CFrame = CFrame.new(npc.root.Position) * CFrame.Angles(0, turn, 0) * npc.root.CFrame.Rotation
+end
+
+local function frame(npc: Npc, now: number, dt: number)
+	local kind = npc.kind
+	local t = now - npc.stateAt
+	local targetRoot = npc.target and livingRoot(npc.target :: Player)
+	local toTarget = if targetRoot then targetRoot.Position - npc.root.Position else nil
+
+	if npc.state == "roam" then
+		local facing = if npc.mode == "stalk" and toTarget and toTarget.Magnitude < 20 then toTarget else npc.humanoid.MoveDirection
+		turnToward(npc, facing, TURN_RATE, dt)
+	elseif npc.state == "bite" then
+		local b = kind.bite
+		if toTarget and t < b.turnUntil then
+			turnToward(npc, toTarget, TURN_RATE * 2, dt)
+		end
+		if t >= b.hit and not npc.struck then
+			npc.struck = true
+			for _, player in playersNear(Canine.bitePoint(npc.root.CFrame, kind), b.radius) do
+				hurt(player, damageOf(npc, now, kind.biteDamage))
+			end
+		end
+		if t >= b.done then
+			if kind.style == "coyote" then
+				-- Run back out to the circle.
+				setMode(npc, "retreat")
+				npc.modeUntil = now + 1.1
+				if targetRoot then
+					local away = flat(npc.root.Position - targetRoot.Position)
+					away = if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 0, 1)
+					moveTo(npc, now, targetRoot.Position + away * CIRCLE * kind.scale / 0.7, kind.speed)
+				end
+			end
+			setState(npc, "roam", now)
+		end
+	elseif npc.state == "pounce" then
+		local p = kind.pounce
+		local landing = npc.landing
+		if landing and t < p.turnUntil then
+			turnToward(npc, landing - npc.root.Position, TURN_RATE * 2, dt)
+		end
+		if landing and t >= p.launch and t < p.land then
+			if not npc.push.Enabled then
+				local from = npc.root.Position
+				local across = flat(landing - from)
+				npc.push.VectorVelocity = across / p.flight
+				npc.push.Enabled = true
+				npc.humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+				local rise = 0.5 * Workspace.Gravity * p.flight + (landing.Y + kind.rootY - from.Y) / p.flight
+				npc.root.AssemblyLinearVelocity = Vector3.new(npc.push.VectorVelocity.X, rise, npc.push.VectorVelocity.Z)
+			end
+		elseif npc.push.Enabled then
+			npc.push.Enabled = false
+			npc.root.AssemblyLinearVelocity = Vector3.new(0, npc.root.AssemblyLinearVelocity.Y, 0)
+		end
+		if t >= p.land and not npc.struck then
+			npc.struck = true
+			for _, player in playersNear(npc.root.Position, p.radius) do
+				hurt(player, damageOf(npc, now, kind.pounceDamage or 0))
+			end
+		end
+		if t >= p.done then
+			npc.landing = nil
+			npc.model:SetAttribute("PounceTo", nil)
+			setState(npc, "roam", now)
+		end
+	elseif npc.state == "howl" then
+		if t >= kind.howl.rally and not npc.struck then
+			npc.struck = true
+			for _, other in npcs do
+				if other.kind.style == "wolf" and other.state ~= "down" and other.state ~= "gone"
+					and (other.root.Position - npc.root.Position).Magnitude <= Canine.HOWL.radius then
+					other.rallyUntil = now + Canine.HOWL.lasts
+					other.model:SetAttribute("Rally", other.rallyUntil)
+				end
+			end
+		end
+		if t >= kind.howl.done then
+			setState(npc, "roam", now)
+		end
+	end
+end
+
+-- Spawning ----------------------------------------------------------------
+
+local function standAt(npc: Npc, point: Vector3)
+	local spot = Vector3.new(point.X, groundAt(point) + npc.kind.rootY, point.Z)
+	local angle = roll:NextNumber(0, 2 * math.pi)
+	npc.model:PivotTo(CFrame.lookAt(spot, spot + Vector3.new(math.cos(angle), 0, math.sin(angle))))
+	npc.root.AssemblyLinearVelocity = Vector3.zero
+end
+
+local function makePush(root: BasePart): LinearVelocity
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "PounceAttachment"
+	attachment.Parent = root
+	local push = Instance.new("LinearVelocity")
+	push.Name = "PouncePush"
+	push.Attachment0 = attachment
+	push.RelativeTo = Enum.ActuatorRelativeTo.World
+	push.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	push.ForceLimitsEnabled = true
+	push.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	push.MaxAxesForce = Vector3.new(1e6, 0, 1e6)
+	push.Enabled = false
+	push.Parent = root
+	return push
+end
+
+local function build(variant: string, den: string, index: number)
+	local kind = Canine.kind(variant)
+	local row = NpcTypes[kind.npcType]
+	local model = Instance.new("Model")
+	model.Name = if variant == "DireWolf" then row.name else `{row.name} {index}`
+	model:SetAttribute("Variant", variant)
+
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = kind.hull
+	root.Transparency = 1
+	root.CanCollide = true
+	root.CanQuery = false
+	root.CanTouch = false
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local head = Instance.new("Part") -- the health bar's anchor
+	head.Name = "Head"
+	head.Size = Vector3.new(0.5, 0.5, 0.5)
+	head.Transparency = 1
+	head.CanCollide = false
+	head.CanQuery = false
+	head.CanTouch = false
+	head.Massless = true
+	head.CFrame = root.CFrame * CFrame.new(0, kind.barHeight, 0)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = head
+	weld.Parent = head
+	head.Parent = model
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = Enum.HumanoidRigType.R15
+	humanoid.HipHeight = kind.hipHeight
+	humanoid.AutoRotate = false
+	humanoid.RequiresNeck = false
+	humanoid.BreakJointsOnDeath = false
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	humanoid.WalkSpeed = kind.wander
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+	humanoid.Parent = model
+
+	model.Parent = folder
+
+	local now = clock()
+	local npc: Npc = {
+		kind = kind,
+		den = den,
+		model = model,
+		humanoid = humanoid,
+		root = root,
+		push = makePush(root),
+		record = nil,
+		state = "roam",
+		stateAt = now,
+		target = nil,
+		mode = "",
+		modeUntil = 0,
+		goal = nil,
+		angle = index * 2 * math.pi / 4,
+		nextBite = now,
+		nextDart = now + between(DART_GAP),
+		nextPounce = now + between(POUNCE_GAP) * 0.5,
+		nextHowl = now + between(HOWL_GAP) * 0.5,
+		nextThink = now + roll:NextNumber(0, THINK),
+		calmSince = now,
+		struck = false,
+		landing = nil,
+		rallyUntil = 0,
+	}
+	setMode(npc, "wander")
+	standAt(npc, randomDenSpot(den, 0.6))
+	setState(npc, "roam", now)
+
+	npc.record = services.Entities.add(model, {
+		name = row.name,
+		level = row.level,
+		rank = row.rank,
+		maxHealth = row.health,
+		shapes = kind.hitboxes,
+		onDeath = function(record)
+			npc.target = nil
+			npc.push.Enabled = false
+			npc.landing = nil
+			model:SetAttribute("PounceTo", nil)
+			setState(npc, "down", clock())
+			services.Entities.setTargetable(record, false)
+			task.wait(DOWN_FOR)
+			setState(npc, "gone", clock())
+			root.CanCollide = false
+			task.wait(kind.respawn)
+			standAt(npc, randomDenSpot(den, 0.6))
+			services.Entities.restore(record)
+			npc.goal = nil
+			npc.calmSince = clock()
+			setMode(npc, "wander")
+			root.CanCollide = true
+			services.Entities.setTargetable(record, true)
+			setState(npc, "roam", clock())
+		end,
+	})
+	if npc.record == nil then
+		model:Destroy()
+		return
+	end
+	CollectionService:AddTag(model, Canine.TAG)
+	table.insert(npcs, npc)
+end
+
+local function buildDen(den: string)
+	local centre = denCentre(den)
+	local info = DENS[den]
+	local patch = Instance.new("Part")
+	patch.Name = den .. "Den"
+	patch.Shape = Enum.PartType.Cylinder
+	patch.Size = Vector3.new(0.2, info.radius * 2 + 8, info.radius * 2 + 8)
+	patch.CFrame = CFrame.new(centre.X, groundAt(centre) + 0.1, centre.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	patch.Color = info.color
+	patch.Material = Enum.Material.SmoothPlastic
+	patch.Anchored = true
+	patch.CanCollide = false
+	patch.CanQuery = false
+	patch.CanTouch = false
+	patch.Parent = folder
+end
+
+function Canines.init(registry)
+	services = registry
+end
+
+function Canines.start()
+	folder = Instance.new("Folder")
+	folder.Name = "Canines"
+	folder.Parent = Workspace
+	buildDen("coyote")
+	buildDen("wolf")
+	for index = 1, COYOTES do
+		build("Coyote", "coyote", index)
+	end
+	build("DireWolf", "wolf", 1)
+	for index = 1, WOLVES do
+		build("Wolf", "wolf", index)
+	end
+
+	RunService.Heartbeat:Connect(function(dt)
+		local now = clock()
+		for _, npc in npcs do
+			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
+				continue
+			end
+			if now >= npc.nextThink then
+				npc.nextThink = now + THINK
+				think(npc, now)
+			end
+			frame(npc, now, dt)
+		end
+	end)
+end
+
+return Canines

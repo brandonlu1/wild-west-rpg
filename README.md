@@ -22,7 +22,7 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 
 | Section | Device (client) | Network (`Net.Remotes`) | Server |
 | --- | --- | --- | --- |
-| NPCs move | NpcRenderer, ScorpionRenderer, SnakeRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager; stand-ins: Gunslingers, Scorpions (a Mother Scorpion and her brood), Snakes (rattlesnakes and a Giant Rattlesnake); kinds, shapes and timings in Shared/Monsters, Blender pieces from tools/monsters, loaded by ArtService from Tables/MonsterArt |
+| NPCs move | NpcRenderer, ScorpionRenderer, SnakeRenderer, CanineRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager; stand-ins: Gunslingers, Scorpions (a Mother Scorpion and her brood), Snakes (rattlesnakes and a Giant Rattlesnake), Canines (coyotes, wolves and a Dire Wolf; one skinned Blender body whose bones the client moves); kinds, shapes and timings in Shared/Monsters, Blender pieces from tools/monsters, loaded by ArtService from Tables/MonsterArt |
 | Groups move as one | FormationPlacer | GroupSnapshot | Groups (Asleep, Formation, Fight) |
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
 | Trading and auctions | TradeWindow, AuctionHouse | TradeRequests, MarketRequests | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
