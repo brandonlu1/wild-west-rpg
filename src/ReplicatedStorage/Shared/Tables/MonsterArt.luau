@@ -23,8 +23,8 @@ local MonsterArt = {
 	coyote = 118872572937522, -- lean, tall ears, black-tipped tail, furred, skinned (Shared.Tables.CanineMesh.coyote)
 	canine = 81091569348028, -- the wolf: heavy, snarling, furred, skinned (Shared.Tables.CanineMesh.wolf)
 	direwolf = 104602126425527, -- hunched desert monster wolf, furred, skinned (Shared.Tables.CanineMesh.dire)
-	snake = 73704462543275, -- v3.2: long (28 segments) and thick, the head grown out of the body as one smooth skin, raised diamond plates, no textures (Shared.Tables.SnakeMesh.snake; v3.1 slim 87220105576614, v2 110112675776442)
-	giantsnake = 120943148395467, -- v3.2: the same, bigger head, horn crown, cheek and back spikes (Shared.Tables.SnakeMesh.giant; v3.1 slim 139950869748831, v2 73706205975680)
+	snake = 107725584962081, -- v3.3: long and thick, a real rattlesnake head after the user's references (spade shape, brow shields, long fangs, no horns), one skin with the body, raised diamond plates (Shared.Tables.SnakeMesh.snake; v3.2 73704462543275, v3.1 87220105576614, v2 110112675776442)
+	giantsnake = 82093885814500, -- v3.3: the same, bigger and thicker, back spikes (Shared.Tables.SnakeMesh.giant; v3.2 120943148395467, v3.1 139950869748831, v2 73706205975680)
 	scorpion = 105774769631529, -- v4: bulky monster, no textures (v1 110238006065034 anatomical; v2/v3 90862462390672, 128393861601946 chitin textures)
 }
 

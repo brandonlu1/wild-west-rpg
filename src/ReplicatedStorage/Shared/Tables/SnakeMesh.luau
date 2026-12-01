@@ -51,20 +51,20 @@ local SnakeMesh = {
 		["Seg28"] = { from = "j27", to = "j28", parent = "Seg27" },
 	},
 	snake = {
-		headLength = 3.25,
-		hinge = Vector3.new(0, 0.7625, -0.4375),
-		fangRoot = Vector3.new(0, 0.8, -2.4375), -- the fangs fold back about this (x axis) while the mouth is shut
-		mouthTip = Vector3.new(0, 0.825, -3.0625), -- where the tongue comes out
+		headLength = 2.875,
+		hinge = Vector3.new(0, 0.55, -0.4375),
+		fangRoot = Vector3.new(0, 0.825, -2.35), -- the fangs fold back about this (x axis) while the mouth is shut
+		mouthTip = Vector3.new(0, 0.85, -2.725), -- where the tongue comes out
 		radius = { 0.463, 0.508, 0.565, 0.628, 0.691, 0.749, 0.8, 0.84, 0.867, 0.879, 0.876, 0.865, 0.848, 0.827, 0.802, 0.774, 0.743, 0.708, 0.671, 0.632, 0.589, 0.545, 0.498, 0.448, 0.397, 0.343, 0.287, 0.23 },
 		rigid = {
-			Stripe = { bone = "Head", role = "armour", at = Vector3.new(0, 1.1811, -0.9589), size = Vector3.new(2.8575, 0.4577, 1.5448) },
-			Pits = { bone = "Head", role = "tongue", at = Vector3.new(0, 1.2937, -2.3786), size = Vector3.new(2.39, 0.5051, 1.3963) },
-			Eyes = { bone = "Head", role = "eye", at = Vector3.new(0, 1.3571, -1.7243), size = Vector3.new(2.3553, 0.375, 0.3656) },
-			Horns = { bone = "Head", role = "horn", at = Vector3.new(0, 1.9831, -0.9682), size = Vector3.new(2.2304, 0.8139, 1.1592) },
-			Jaw = { bone = "Head", role = "jaw", at = Vector3.new(0, 0.7092, -1.7812), size = Vector3.new(2.8444, 0.4624, 2.6875) },
-			Mouth = { bone = "Head", role = "mouth", at = Vector3.new(0, 0.8852, -1.7812), size = Vector3.new(2.2755, 0.0883, 2.6875) },
-			Palate = { bone = "Head", role = "mouth", at = Vector3.new(0, 0.7982, -1.7188), size = Vector3.new(2.3679, 0.0521, 2.5625) },
-			Fangs = { bone = "Head", role = "fang", at = Vector3.new(0, 0.4812, -2.4353), size = Vector3.new(0.9497, 0.8437, 0.2254) },
+			Stripe = { bone = "Head", role = "armour", at = Vector3.new(0, 1.1559, -0.8801), size = Vector3.new(3.0432, 0.5388, 1.5245) },
+			Pits = { bone = "Head", role = "tongue", at = Vector3.new(0, 1.3239, -2.2141), size = Vector3.new(2.0751, 0.4934, 1.0731) },
+			Eyes = { bone = "Head", role = "eye", at = Vector3.new(0, 1.4194, -1.7125), size = Vector3.new(2.0454, 0.3, 0.2925) },
+			Brows = { bone = "Head", role = "body", at = Vector3.new(0, 1.6216, -1.7125), size = Vector3.new(2.2113, 0.4085, 1.085) },
+			Jaw = { bone = "Head", role = "jaw", at = Vector3.new(0, 0.6286, -1.5938), size = Vector3.new(2.9012, 0.5514, 2.3125) },
+			Mouth = { bone = "Head", role = "mouth", at = Vector3.new(0, 0.7868, -1.5938), size = Vector3.new(2.3209, 0.2775, 2.3125) },
+			Palate = { bone = "Head", role = "mouth", at = Vector3.new(0, 0.693, -1.5312), size = Vector3.new(2.4152, 0.2273, 2.1875) },
+			Fangs = { bone = "Head", role = "fang", at = Vector3.new(0, 0.3169, -2.2474), size = Vector3.new(0.8985, 1.1559, 0.4263) },
 			Tongue = { bone = "Head", role = "tongue", at = Vector3.new(0, 0, -0.4341), size = Vector3.new(0.2586, 0.075, 0.8683) },
 			Rattle = { bone = "Seg28", role = "rattle", at = Vector3.new(0, 1.0383, 28.5968), size = Vector3.new(0.7875, 0.5258, 1.2936) },
 			Rim3 = { bone = "Seg3", role = "rim", at = Vector3.new(0, 1.4573, 2.5), size = Vector3.new(1.1091, 0.2762, 1) },
@@ -119,23 +119,22 @@ local SnakeMesh = {
 		},
 	},
 	giant = {
-		headLength = 3.77,
-		hinge = Vector3.new(0, 0.7245, -0.5075),
-		fangRoot = Vector3.new(0, 0.768, -2.8275), -- the fangs fold back about this (x axis) while the mouth is shut
-		mouthTip = Vector3.new(0, 0.797, -3.5525), -- where the tongue comes out
+		headLength = 3.335,
+		hinge = Vector3.new(0, 0.478, -0.5075),
+		fangRoot = Vector3.new(0, 0.797, -2.726), -- the fangs fold back about this (x axis) while the mouth is shut
+		mouthTip = Vector3.new(0, 0.826, -3.161), -- where the tongue comes out
 		radius = { 0.535, 0.587, 0.654, 0.727, 0.8, 0.868, 0.927, 0.974, 1.005, 1.019, 1.016, 1.002, 0.983, 0.959, 0.931, 0.898, 0.862, 0.823, 0.781, 0.735, 0.687, 0.635, 0.581, 0.525, 0.466, 0.404, 0.34, 0.274 },
 		rigid = {
-			Stripe = { bone = "Head", role = "armour", at = Vector3.new(0, 1.2101, -1.1123), size = Vector3.new(3.3147, 0.5309, 1.792) },
-			Pits = { bone = "Head", role = "tongue", at = Vector3.new(0, 1.3407, -2.7592), size = Vector3.new(2.7724, 0.586, 1.6196) },
-			Eyes = { bone = "Head", role = "eye", at = Vector3.new(0, 1.4142, -2.0001), size = Vector3.new(2.7321, 0.435, 0.4241) },
-			Horns = { bone = "Head", role = "horn", at = Vector3.new(0, 2.1188, -0.0727), size = Vector3.new(3.328, 1.5675, 3.4455) },
-			Jaw = { bone = "Head", role = "jaw", at = Vector3.new(0, 0.6627, -2.0662), size = Vector3.new(3.2995, 0.5363, 3.1175) },
-			Mouth = { bone = "Head", role = "mouth", at = Vector3.new(0, 0.8668, -2.0662), size = Vector3.new(2.6396, 0.1024, 3.1175) },
-			Palate = { bone = "Head", role = "mouth", at = Vector3.new(0, 0.7659, -1.9938), size = Vector3.new(2.7468, 0.0604, 2.9725) },
-			Fangs = { bone = "Head", role = "fang", at = Vector3.new(0, 0.3982, -2.8249), size = Vector3.new(1.1017, 0.9786, 0.2615) },
+			Stripe = { bone = "Head", role = "armour", at = Vector3.new(0, 1.1808, -1.0209), size = Vector3.new(3.5301, 0.625, 1.7684) },
+			Pits = { bone = "Head", role = "tongue", at = Vector3.new(0, 1.3757, -2.5683), size = Vector3.new(2.4071, 0.5724, 1.2448) },
+			Eyes = { bone = "Head", role = "eye", at = Vector3.new(0, 1.4865, -1.9865), size = Vector3.new(2.3727, 0.348, 0.3393) },
+			Brows = { bone = "Head", role = "body", at = Vector3.new(0, 1.721, -1.9865), size = Vector3.new(2.5651, 0.4738, 1.2586) },
+			Jaw = { bone = "Head", role = "jaw", at = Vector3.new(0, 0.5691, -1.8488), size = Vector3.new(3.3654, 0.6396, 2.6825) },
+			Mouth = { bone = "Head", role = "mouth", at = Vector3.new(0, 0.7527, -1.8488), size = Vector3.new(2.6923, 0.3219, 2.6825) },
+			Palate = { bone = "Head", role = "mouth", at = Vector3.new(0, 0.6438, -1.7763), size = Vector3.new(2.8016, 0.2637, 2.5375) },
+			Fangs = { bone = "Head", role = "fang", at = Vector3.new(0, 0.2076, -2.607), size = Vector3.new(1.0423, 1.3408, 0.4945) },
 			Tongue = { bone = "Head", role = "tongue", at = Vector3.new(0, 0, -0.5036), size = Vector3.new(0.3, 0.087, 1.0072) },
 			Rattle = { bone = "Seg28", role = "rattle", at = Vector3.new(0, 1.0479, 28.7585), size = Vector3.new(0.9844, 0.6572, 1.617) },
-			Cheeks = { bone = "Head", role = "horn", at = Vector3.new(-0.0001, 1.1529, -0.2329), size = Vector3.new(4.2442, 0.3902, 1.0878) },
 			Rim3 = { bone = "Seg3", role = "rim", at = Vector3.new(0, 1.5283, 2.5), size = Vector3.new(1.2796, 0.3109, 1) },
 			Diamond3 = { bone = "Seg3", role = "armour", at = Vector3.new(0, 1.5866, 2.5), size = Vector3.new(1.1042, 0.2603, 0.8) },
 			Spike3 = { bone = "Seg3", role = "horn", at = Vector3.new(0, 1.7682, 2.6279), size = Vector3.new(0.258, 0.4607, 0.5422) },
