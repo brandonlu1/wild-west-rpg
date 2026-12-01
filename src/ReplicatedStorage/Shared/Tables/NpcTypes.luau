@@ -56,6 +56,24 @@ local NpcTypes: { [string]: NpcType } = {
 		brain = "scorpion",
 		thinkRate = 8,
 	},
+	-- Rattlesnakes (Server Snakes, user 2026-12-01): bite up close, lunge
+	-- from further out. Kinds are Shared.Monsters.Snake VARIANTS.
+	Rattlesnake = {
+		name = "Rattlesnake",
+		level = 8,
+		health = 220,
+		rank = "mob",
+		brain = "snake",
+		thinkRate = 8,
+	},
+	GiantRattlesnake = {
+		name = "Giant Rattlesnake",
+		level = 20,
+		health = 2800,
+		rank = "boss",
+		brain = "snake",
+		thinkRate = 8,
+	},
 	-- Her brood: small and quick, they run at you and sting. Seven hits.
 	Scorpion = {
 		name = "Scorpion",
