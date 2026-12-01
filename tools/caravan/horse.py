@@ -608,9 +608,10 @@ def saddle(bm):
 def fenders(bm):
     # Fenders and stirrups hang from the saddle; the rider's feet go in the stirrups.
     for s in (-1, 1):
-        strap(bm, [(s * 1.04, 4.9, -0.55), (s * 1.1, 4.2, -0.5), (s * 1.1, 3.55, -0.45)], 0.42, 0.05, normal_hint=(0, 0, 1))
-        ring(bm, (s * 1.1, 3.3, -0.45), (1, 0, 0), 0.22, 0.04, n=16, m=6, squash=(1.0, 1.2))
-        box(bm, (s * 1.1, 3.08, -0.45), (0.16, 0.05, 0.36))
+        # Short enough for an R15 rider's legs round a real-sized barrel: treads at y 3.57 (RideSit).
+        strap(bm, [(s * 1.04, 4.9, -0.55), (s * 1.16, 4.35, -0.5), (s * 1.22, 4.02, -0.45)], 0.42, 0.05, normal_hint=(0, 0, 1))
+        ring(bm, (s * 1.25, 3.79, -0.45), (1, 0, 0), 0.22, 0.04, n=16, m=6, squash=(1.0, 1.2))
+        box(bm, (s * 1.25, 3.57, -0.45), (0.16, 0.05, 0.36))
     # The cinch under the belly.
     strap(bm, body_loop(-1.05, 0.03, n=32), 0.26, 0.03, normal_hint=(0, 0, 1))
 

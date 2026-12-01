@@ -16,7 +16,7 @@
 
 local MountArt = {
 	horse = 85617975179054, -- v2 (v1 103706108379458 had hoof pieces named like bones)
-	saddle = 135175516646309,
+	saddle = 137066408739974, -- v2: stirrups raised for R15 legs (v1 135175516646309)
 	harness = 101461763946319,
 	caravan = 102431264094867,
 }

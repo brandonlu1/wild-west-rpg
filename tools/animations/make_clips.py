@@ -2852,25 +2852,22 @@ def grip_lua(pose=None):
 # name, keys, loop, priority, joints (None = whole body)
 def ride_sit():
     """In the saddle (2026-12-01, horses): thighs swung out over the horse's
-    barrel and a little forward, shins hanging to the stirrups, heels down,
-    both hands low in front holding the reins. A slow two-key loop so the
+    barrel, shins hanging outside it to the stirrups, heels down, both hands
+    low in front of the withers holding the reins. A slow two-key loop so the
     rider breathes; the horse's gait carries the rest. The SeatWeld puts the
-    hip joints on the saddle's seat, so LowerTorso keeps its height."""
-    right_leg = {
-        "RightUpperLeg": P(rx=28, ry=-8, rz=38),
-        "RightLowerLeg": P(rx=-34, rz=-30),
-        "RightFoot": P(rx=10, rz=-6),
-    }
-    right_arm = {
-        "RightUpperArm": P(rx=22, rz=10),
-        "RightLowerArm": P(rx=62),
-        "RightHand": P(rx=-8, rz=-10),
-    }
-    base = merge(right_leg, mirror(right_leg), right_arm, mirror(right_arm), {
-        "UpperTorso": P(rx=-3), "Head": P(rx=3),
-    })
-    breathe = merge(base, {"UpperTorso": P(rx=-4.5), "Head": P(rx=4.5),
-                           "RightLowerArm": P(rx=58), "LeftLowerArm": P(rx=58)})
+    hip joints on the saddle's seat (root 1 stud above), so LowerTorso keeps
+    its height. Targets in root space from HorseMesh: the stirrup treads sit
+    at horse y 3.57 (R15 legs reach no lower round a real-sized barrel), out
+    at x 1.25; the reins are held over the withers, horse (0.3, 6.0, -1.45)."""
+    ankle = (1.25, -2.69, 0.25)
+    wrist = (0.3, -0.45, -0.9)
+    chest = (-3.0, 0.0, 0.0)
+    right_leg = leg_to("Right", NEUTRAL, ankle, -6.0, (20.0, 30.0, -40.0), foot=P(rx=12))
+    left_leg = leg_to("Left", NEUTRAL, (-ankle[0], ankle[1], ankle[2]), -6.0, (20.0, 30.0, -40.0), foot=P(rx=12))
+    right_arm = arm_to("Right", NEUTRAL, chest, wrist, (40.0, 10.0, 60.0, 0.0), hand=P(rx=-8))
+    left_arm = arm_to("Left", NEUTRAL, chest, (-wrist[0], wrist[1], wrist[2]), (40.0, 10.0, 60.0, 0.0), hand=P(rx=-8))
+    base = merge(right_leg, left_leg, right_arm, left_arm, {"UpperTorso": P(rx=chest[0]), "Head": P(rx=3)})
+    breathe = merge(base, {"UpperTorso": P(rx=chest[0] - 1.5), "Head": P(rx=4.5)})
     return [(0.0, base, CUBIC, INOUT), (1.6, breathe, CUBIC, INOUT), (3.2, base, CUBIC, INOUT)]
 
 
