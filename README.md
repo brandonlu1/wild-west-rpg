@@ -171,7 +171,7 @@ the left hand presses rounds home twice, the wrist flicks it shut, it spins
 once and settles. No aiming or firing until it ends (`Gun.isReloading`,
 `Config.Reload`). There is no ammo yet, so nothing forces a reload.
 
-Burst Fire: Z, gamepad d-pad right, or the on-screen BURST button, with the
+Burst Fire: Z, gamepad d-pad left, or the on-screen BURST button, with the
 pistol out (one pistol only). The pistol's first weapon ability: three shots
 fanned from the hip at the crosshair. `BurstFire` (1.0 seconds, upper body):
 the pistol drops level to the waist just above the holster, the shoulders

@@ -437,7 +437,7 @@ Config.Input = {
 		Reload = { keyboard = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonR1 },
 		-- The first weapon ability (2026-12-01). Z, as in Roblox anime games'
 		-- Z/X/C ability keys; the other abilities can take X and C.
-		Burst = { keyboard = Enum.KeyCode.Z, gamepad = Enum.KeyCode.DPadRight },
+		Burst = { keyboard = Enum.KeyCode.Z, gamepad = Enum.KeyCode.DPadLeft }, -- d-pad right is the WeaponStand prompt
 	},
 }
 
