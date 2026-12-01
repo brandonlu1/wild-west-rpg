@@ -52,7 +52,7 @@ export type Variant = {
 	scale: number,
 	tempo: number,
 	style: string, -- "coyote" (circle, dart in, run out) or "wolf" (stalk, bite, pounce)
-	body: string, -- which Blender body (Tables.CanineMesh): "wolf" or "dire"
+	body: string, -- which Blender body (Tables.CanineMesh): "coyote", "wolf" or "dire"
 	biteDamage: number,
 	pounceDamage: number?,
 	howls: boolean,
@@ -62,7 +62,7 @@ export type Variant = {
 	aggro: number,
 	respawn: number,
 	eyeGlow: Color3,
-	colors: { [string]: Color3 }, -- coat (the fur's base, under the fur texture), pale (jaw), tooth, bone, claw
+	colors: { [string]: Color3 }, -- coat (the fur's base, under the fur texture), pale (jaw), tooth, bone, claw, tip (the coyote's tail tip)
 }
 
 Canine.VARIANTS = {
@@ -71,7 +71,7 @@ Canine.VARIANTS = {
 		scale = 0.7,
 		tempo = 1.3,
 		style = "coyote",
-		body = "wolf",
+		body = "coyote",
 		biteDamage = 8,
 		howls = false,
 		spikes = false,
@@ -86,6 +86,7 @@ Canine.VARIANTS = {
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
 			claw = Color3.fromRGB(44, 38, 34),
+			tip = Color3.fromRGB(38, 32, 28),
 		},
 	} :: Variant,
 	Wolf = {
@@ -109,6 +110,7 @@ Canine.VARIANTS = {
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
 			claw = Color3.fromRGB(44, 38, 34),
+			tip = Color3.fromRGB(38, 32, 28),
 		},
 	} :: Variant,
 	DireWolf = {
@@ -132,6 +134,7 @@ Canine.VARIANTS = {
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
 			claw = Color3.fromRGB(44, 38, 34),
+			tip = Color3.fromRGB(38, 32, 28),
 		},
 	} :: Variant,
 }
