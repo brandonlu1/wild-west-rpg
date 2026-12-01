@@ -1,6 +1,7 @@
 --[[
 	ScorpionRenderer (client)
-	Draws the Giant Scorpions (Server Scorpions) on this device: the server
+	Draws the scorpions (Server Scorpions: the mother and her brood) on this
+	device, from the Blender shell pieces: the server
 	sends only an invisible hull, its hitboxes and what it is doing (State,
 	StateAt, CarrySeed, CarryFrom), and this builds and poses the scorpion
 	from parts every frame (Look), and draws the boulders, warning circles
@@ -87,13 +88,19 @@ function ScorpionRenderer.start()
 				untrack(model)
 				continue
 			end
+			-- The Blender pieces arrived after this one was built from blocks: build it again.
+			if not look.meshes and Look.meshesReady() then
+				Look.destroy(look)
+				look = Look.new(model, look.root)
+				looks[model] = look
+			end
 			local ok, problem = pcall(Look.update, look, now, dt)
 			if not ok then
 				warn("[ScorpionRenderer] " .. tostring(problem))
 				untrack(model)
 				continue
 			end
-			RockArt.scorpion(model, look.baseCFrame, look.state, look.stateT, (model:GetAttribute("StateAt") :: number?) or now)
+			RockArt.scorpion(model, look.baseCFrame, look.state, look.stateT, (model:GetAttribute("StateAt") :: number?) or now, look.kind)
 		end
 		RockArt.update(dt)
 	end)

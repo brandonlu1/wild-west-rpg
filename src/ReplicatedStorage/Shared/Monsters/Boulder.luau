@@ -19,11 +19,12 @@ local TONES = {
 	Color3.fromRGB(214, 164, 108),
 }
 
--- A rock for `seed`. `solid`: collides and blocks bullets (the server's);
--- otherwise it is only looked at (a device's copy).
-function Boulder.build(seed: number, solid: boolean): Model
+-- A rock for `seed`, `radius` studs (default Scorpion.BOULDER_RADIUS).
+-- `solid`: collides and blocks bullets (the server's); otherwise it is only
+-- looked at (a device's copy).
+function Boulder.build(seed: number, solid: boolean, radius: number?): Model
 	local roll = Random.new(seed)
-	local r = Scorpion.BOULDER_RADIUS
+	local r = radius or Scorpion.BOULDER_RADIUS
 	local model = Instance.new("Model")
 	model.Name = "Boulder"
 	local shapes = {

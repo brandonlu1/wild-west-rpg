@@ -49,6 +49,7 @@ type Flight = {
 	at: number,
 	flight: number,
 	landing: Vector3,
+	splashRadius: number,
 	spin: Vector3,
 }
 
@@ -235,7 +236,7 @@ end
 -- Thrown boulders -----------------------------------------------------------
 
 function RockArt.thrown(event: any)
-	local rock = Boulder.build(event.seed, false)
+	local rock = Boulder.build(event.seed, false, event.radius)
 	rock.Parent = folder
 	local landing = event.landing :: Vector3
 	flights[event.id] = {
@@ -247,6 +248,7 @@ function RockArt.thrown(event: any)
 		at = event.at,
 		flight = event.flight,
 		landing = landing,
+		splashRadius = event.splashRadius or 7,
 		spin = Vector3.new(roll:NextNumber(4, 8), roll:NextNumber(-3, 3), roll:NextNumber(-2, 2)),
 	}
 end
@@ -260,7 +262,7 @@ function RockArt.landed(event: any)
 	end
 	local point = event.position :: Vector3
 	chunks(point, 9)
-	sandRing(point, Scorpion.THROW.splashRadius)
+	sandRing(point, event.splashRadius or 7)
 	dustBurst(point, 7, 3)
 	shake(point, if event.direct then 0.55 else 0.4, 30)
 end
@@ -280,7 +282,7 @@ end
 
 -- What the scorpion's state calls for this frame: the sting's warning and
 -- impact, dust while it digs or tugs its stinger out.
-function RockArt.scorpion(model: Model, base: CFrame, state: string, t: number, stateAt: number)
+function RockArt.scorpion(model: Model, base: CFrame, state: string, t: number, stateAt: number, kind: Scorpion.Kind)
 	local watch = watches[model]
 	if watch == nil then
 		watch = { stingMarker = nil, stungAt = nil, nextDust = 0 }
@@ -288,34 +290,35 @@ function RockArt.scorpion(model: Model, base: CFrame, state: string, t: number, 
 	end
 	local now = clock()
 
-	if state == "sting" and t < Scorpion.STING.hit then
-		local point = base:PointToWorldSpace(Scorpion.STING.point)
+	local sting = kind.sting
+	if state == "sting" and t < sting.hit then
+		local point = base:PointToWorldSpace(sting.point)
 		point = Vector3.new(point.X, base.Y, point.Z)
 		if watch.stingMarker == nil then
 			watch.stingMarker = marker(point)
 		end
-		sizeMarker(watch.stingMarker :: BasePart, point, Scorpion.STING.radius, t / Scorpion.STING.hit)
+		sizeMarker(watch.stingMarker :: BasePart, point, sting.radius, t / sting.hit)
 	elseif watch.stingMarker then
 		watch.stingMarker:Destroy()
 		watch.stingMarker = nil
 	end
 
-	if state == "sting" and t >= Scorpion.STING.hit and watch.stungAt ~= stateAt then
+	if state == "sting" and t >= sting.hit and watch.stungAt ~= stateAt then
 		watch.stungAt = stateAt
-		local point = base:PointToWorldSpace(Scorpion.STING.point)
+		local point = base:PointToWorldSpace(sting.point)
 		point = Vector3.new(point.X, base.Y, point.Z)
-		sandRing(point, Scorpion.STING.radius)
-		dustBurst(point, 6, 2)
-		shake(point, 0.35, 22)
+		sandRing(point, sting.radius)
+		dustBurst(point, if kind.scale < 1 then 3 else 6, 2 * kind.scale)
+		shake(point, 0.35 * math.min(kind.scale, 1), 22 * kind.scale)
 	end
 
-	local dusty = (state == "sting" and t >= Scorpion.STING.hit and t < Scorpion.STING.pullOut + 0.1)
-		or (state == "dig" and t < Scorpion.DIG.take + 0.1)
+	local dusty = (state == "sting" and t >= sting.hit and t < sting.pullOut + 0.1)
+		or (state == "dig" and t < kind.dig.take + 0.1)
 	if dusty and now >= watch.nextDust then
 		watch.nextDust = now + 0.12
-		local local_ = if state == "dig" then Scorpion.GRAB_POINT else Scorpion.STING.point
-		local point = base:PointToWorldSpace(local_)
-		dustBurst(Vector3.new(point.X, base.Y, point.Z), 1, 1.5)
+		local spot = if state == "dig" then kind.grab.point else sting.point
+		local point = base:PointToWorldSpace(spot)
+		dustBurst(Vector3.new(point.X, base.Y, point.Z), 1, 1.5 * kind.scale)
 	end
 end
 
@@ -328,10 +331,11 @@ function RockArt.rising(rock: Model)
 		return
 	end
 	local final = rock:GetPivot()
-	local depth = Scorpion.BOULDER_RADIUS * 2.2
+	local radius = Scorpion.kind("Mother").boulderRadius
+	local depth = radius * 2.2
 	local life = 0.45
 	rock:PivotTo(final - Vector3.new(0, depth, 0))
-	dustBurst(final.Position - Vector3.new(0, Scorpion.BOULDER_RADIUS * 0.75, 0), 5, 2)
+	dustBurst(final.Position - Vector3.new(0, radius * 0.75, 0), 5, 2)
 	add({
 		age = 0,
 		update = function(age)
@@ -357,7 +361,7 @@ function RockArt.update(dt: number)
 		end
 		local position = Scorpion.flightAt(flight.origin, flight.velocity, t)
 		flight.rock:PivotTo(CFrame.new(position) * CFrame.Angles(flight.spin.X * t, flight.spin.Y * t, flight.spin.Z * t))
-		sizeMarker(flight.marker, flight.landing, Scorpion.THROW.splashRadius, t / flight.flight)
+		sizeMarker(flight.marker, flight.landing, flight.splashRadius, t / flight.flight)
 	end
 
 	for i = #pieces, 1, -1 do

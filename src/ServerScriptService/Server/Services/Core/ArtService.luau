@@ -1,6 +1,7 @@
 --[[
 	ArtService (server)
-	Loads the effect meshes (Shared.Tables.VfxArt.MODELS) once as the server
+	Loads the effect meshes (Shared.Tables.VfxArt.MODELS) and the monster
+	meshes (Shared.Tables.MonsterArt) once as the server
 	starts and puts them where every device can clone them:
 	ReplicatedStorage.Art.<key>, a Folder of anchored, untouchable MeshParts,
 	each named as it was in Blender.
@@ -21,6 +22,7 @@
 local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local MonsterArt = require(ReplicatedStorage.Shared.Tables.MonsterArt)
 local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 
 local ArtService = {}
@@ -67,6 +69,9 @@ function ArtService.start()
 	art.Name = "Art"
 	art.Parent = ReplicatedStorage
 	for key, id in VfxArt.MODELS do
+		task.spawn(load, art, key, id)
+	end
+	for key, id in MonsterArt do
 		task.spawn(load, art, key, id)
 	end
 end
