@@ -103,7 +103,22 @@ local function smooth(u: number): number
 	return u * u * (3 - 2 * u)
 end
 
--- `blocked`: a roll or dash has the body, so a press does nothing.
+-- Starts the power now, from where the character stands and faces. The
+-- press does this (below); so does an NPC that decides to use its Brand
+-- (Server Gunslingers), which then calls Brand.step each frame like a player.
+function Brand.start(rig: any, now: number)
+	local character: Model = rig.character
+	local root: BasePart = rig.root
+	local look = root.CFrame.LookVector
+	character:SetAttribute("BrandStart", now)
+	character:SetAttribute("BrandFloor", root.CFrame.Position.Y)
+	character:SetAttribute("BrandYaw", math.atan2(-look.X, -look.Z))
+	character:SetAttribute("BrandLock", true)
+end
+
+-- `blocked`: a roll or dash has the body, so a press does nothing. (An NPC
+-- has no Brand input: nothing is pressed, and this only carries on a Brand
+-- that Brand.start began.)
 function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
@@ -127,11 +142,7 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 		and Brand.cooldownLeft(character, now) <= 0
 		and not BLOCKED[humanoid:GetState()]
 	then
-		local look = root.CFrame.LookVector
-		character:SetAttribute("BrandStart", now)
-		character:SetAttribute("BrandFloor", root.CFrame.Position.Y)
-		character:SetAttribute("BrandYaw", math.atan2(-look.X, -look.Z))
-		character:SetAttribute("BrandLock", true)
+		Brand.start(rig, now)
 	end
 
 	local phase, inPhase = Brand.phase(character, now)

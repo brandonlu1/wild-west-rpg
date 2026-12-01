@@ -16,6 +16,16 @@
 	            no shooting until it ends
 	  Roll      sideways out of the line of fire now and then
 	  Jump      now and then on the move
+	  Brand     now and then (every BRAND_GAP seconds, user 2026-11-30: "make
+	            the NPCs also use this move occasionally"), once its target is
+	            well inside the Brand's reach and in sight: Dust Devil, the
+	            same move players have. It stops, rises, spins and fires both
+	            pistols; everyone in the radius is hit, other gunslingers
+	            included, at the gunslinger's half damage. It runs the
+	            players' own Shared.Movement.Brand each frame (the rise, the
+	            hover and the spin), BrandService deals the shots, and clients
+	            draw it as they do a player's (the model carries the
+	            Brands.USER_TAG tag). Knocked out mid-air, it ends at once.
 	  Wander    with nobody in sight, it walks between spots in the yard
 
 	Players are only targets within PLAYER_RANGE, and the yard is far enough
@@ -35,6 +45,7 @@
 	here belong in NpcTypes then.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -42,6 +53,7 @@ local Workspace = game:GetService("Workspace")
 
 local Animate = require(ReplicatedStorage.Shared.Movement.Animate)
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
+local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -51,7 +63,7 @@ local Config = Movement.Config
 
 local Gunslingers = {}
 
-Gunslingers.Needs = { "Entities", "Projectiles", "PlayerHitboxes" }
+Gunslingers.Needs = { "Entities", "Projectiles", "PlayerHitboxes", "BrandService" }
 
 local COUNT = 4
 local TYPE = NpcTypes.Gunslinger
@@ -83,6 +95,13 @@ local JUMP_GAP = { 4, 9 }
 local RELOCATE_GAP = { 3, 6 }
 local FLIP_GAP = { 1.2, 2.8 }
 local ROLL_CHANCE = 0.5 -- when a roll is due, how often it actually rolls
+-- The Brand (the ultimate): which one, how long between uses, and how far
+-- inside its reach the target must be before it is worth using (a share of
+-- the radius, so the target can't just step out of it).
+local BRAND = "DustDevil"
+local BRAND_GAP = { 25, 50 }
+local BRAND_CLOSE = 0.7
+local BRAND_RETRY = 1 -- seconds before it looks again when one was due but the target was too far or hidden
 local THINK = 1 / TYPE.thinkRate
 
 local VANISH_AFTER = 0.25
@@ -112,6 +131,8 @@ type Npc = {
 	nextFlip: number,
 	rollDir: Vector3?,
 	rollUntil: number,
+	nextBrand: number,
+	branding: boolean, -- its Brand is under way: no thinking, and the push holds it up
 	down: boolean, -- knocked out (hidden, not thinking)
 	original: { [Instance]: number },
 	broken: boolean, -- Animate errored once; it's not tried again
@@ -309,13 +330,49 @@ local function fire(npc: Npc, now: number, targetRoot: BasePart)
 	end
 end
 
+-- The Brand. Starts it if the target is well inside its reach and in sight;
+-- says whether it did. From here until it ends, frame() runs the players'
+-- own Brand step and think() does nothing.
+local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: RaycastParams): boolean
+	local brand = Movement.Brand.of(npc.model)
+	if brand == nil or npc.humanoid.FloorMaterial == Enum.Material.Air then
+		return false
+	end
+	local position = npc.root.Position
+	local reach = Brands.scaled(brand, npc.model:GetAttribute("Power")).radius
+	if flat(targetRoot.Position - position).Magnitude > reach * BRAND_CLOSE then
+		return false
+	end
+	if not canSee(position + Vector3.new(0, 1.5, 0), targetRoot.Position + Vector3.new(0, AIM_HEIGHT, 0), params) then
+		return false
+	end
+	npc.branding = true
+	npc.nextBrand = now + Brands.seconds(brand) + between(BRAND_GAP)
+	npc.humanoid:Move(Vector3.zero)
+	npc.model:SetAttribute("Aiming", false)
+	npc.model:SetAttribute("Sprinting", false)
+	npc.model:SetAttribute("Strafe", false)
+	Movement.GunProp.show(npc.model, true, true) -- the left pistol comes out for it
+	Movement.Brand.start(npc.rig, now)
+	return true
+end
+
+-- The Brand is over (it ran out, or the gunslinger was knocked out): the
+-- push stops holding it up and the left pistol goes back in its holster.
+local function endBrand(npc: Npc)
+	npc.branding = false
+	npc.push.Enabled = false
+	npc.push.MaxAxesForce = Vector3.new(Config.Dash.maxForce, 0, Config.Dash.maxForce)
+	Movement.GunProp.show(npc.model, true)
+end
+
 -- Thinking (THINK seconds apart) -----------------------------------------
 
 local function think(npc: Npc, now: number, params: RaycastParams)
 	if npc.ammo <= 0 and not isReloading(npc, now) then
 		npc.ammo = npc.gun.holds
 	end
-	if isRolling(npc, now) then
+	if isRolling(npc, now) or npc.branding then
 		return
 	end
 
@@ -375,6 +432,14 @@ local function think(npc: Npc, now: number, params: RaycastParams)
 		return
 	end
 
+	-- The Brand, now and then, once the target is close enough for it.
+	if now >= npc.nextBrand then
+		if startBrand(npc, now, targetRoot, params) then
+			return
+		end
+		npc.nextBrand = now + BRAND_RETRY
+	end
+
 	-- Roll out of the line of fire, sideways.
 	if now >= npc.nextRoll then
 		if roll:NextNumber() < ROLL_CHANCE then
@@ -411,9 +476,18 @@ local function think(npc: Npc, now: number, params: RaycastParams)
 	end
 end
 
--- Every frame: the roll's push, turning to face the target, animation.
+-- Every frame: the Brand's or the roll's push, turning to face the target, animation.
 local function frame(npc: Npc, now: number, dt: number)
-	if isRolling(npc, now) and npc.rollDir then
+	-- The Brand, while one is under way: the players' own step turns the body
+	-- and says what the push should hold, which here also holds it in the air.
+	local brandVelocity = if npc.branding then Movement.Brand.step(npc.rig, now, true) else nil
+	if brandVelocity then
+		npc.push.VectorVelocity = brandVelocity
+		npc.push.MaxAxesForce = Vector3.one * Config.Dash.maxForce
+		npc.push.Enabled = true
+	elseif npc.branding then
+		endBrand(npc)
+	elseif isRolling(npc, now) and npc.rollDir then
 		local t = 1 - (npc.rollUntil - now) / Config.Roll.duration
 		npc.push.VectorVelocity = npc.rollDir * Config.Roll.speed * (1 - 0.6 * t)
 		npc.push.Enabled = true
@@ -423,7 +497,7 @@ local function frame(npc: Npc, now: number, dt: number)
 	end
 
 	local targetRoot = npc.target and aimRoot(npc.target)
-	if targetRoot and not npc.humanoid.AutoRotate and not isRolling(npc, now) then
+	if targetRoot and not npc.humanoid.AutoRotate and not isRolling(npc, now) and not npc.branding then
 		local want = flat(targetRoot.Position - npc.root.Position)
 		local look = flat(npc.root.CFrame.LookVector)
 		if want.Magnitude > 1e-3 and look.Magnitude > 1e-3 then
@@ -489,6 +563,10 @@ local function build(index: number)
 	Movement.GunProp.attach(model)
 	Movement.GunProp.show(model, true) -- pistol in the hand, always
 	model:SetAttribute("Armed", true)
+	-- Its Brand, and the tag that has clients draw it (Tables.Brands).
+	model:SetAttribute("Brand", BRAND)
+	model:SetAttribute("Power", 1)
+	CollectionService:AddTag(model, Brands.USER_TAG)
 
 	local gun = table.clone(Guns[TYPE.gun or "Peacekeeper"])
 	gun.damage *= TYPE.damageScale or 1
@@ -517,6 +595,8 @@ local function build(index: number)
 		nextFlip = now + between(FLIP_GAP),
 		rollDir = nil,
 		rollUntil = 0,
+		nextBrand = now + between(BRAND_GAP),
+		branding = false,
 		down = false,
 		original = {},
 		broken = false,
@@ -539,6 +619,13 @@ local function build(index: number)
 			npc.down = true
 			npc.target = nil
 			npc.push.Enabled = false
+			-- Knocked out in the middle of its Brand: it ends here (the effects
+			-- and the shots stop with BrandStart), and the body drops.
+			if npc.branding then
+				endBrand(npc)
+			end
+			model:SetAttribute("BrandStart", nil)
+			model:SetAttribute("BrandLock", nil)
 			npc.humanoid:Move(Vector3.zero)
 			services.Entities.setTargetable(record, false)
 			task.wait(VANISH_AFTER)
@@ -550,6 +637,7 @@ local function build(index: number)
 			npc.ammo = gun.holds
 			npc.reloadUntil = 0
 			npc.rollUntil = 0
+			npc.nextBrand = time() + between(BRAND_GAP)
 			npc.mode = "wander"
 			npc.goal = nil
 			standAt(npc, randomSpot())
@@ -563,6 +651,8 @@ local function build(index: number)
 		model:Destroy()
 		return
 	end
+	-- Its Brand's shots are dealt by BrandService, at the gunslinger's damage scale.
+	services.BrandService.addNpc(model, npc.record, TYPE.damageScale or 1)
 	table.insert(npcs, npc)
 end
 

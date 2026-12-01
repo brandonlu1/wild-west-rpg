@@ -41,9 +41,10 @@
 	           reduction on. (The shots' own blinks of light are left out too:
 	           ten a second would be a strobe.)
 
-	DustDevilArt.update(dt, now, folder) runs every frame: it starts, moves
-	and ends the art for every character whose Dust Devil is under way, from
-	the character's attributes (Shared.Movement.Brand).
+	DustDevilArt.update(dt, now, folder, users) runs every frame: it starts,
+	moves and ends the art for every one of `users` (players' characters and
+	NPC models) whose Dust Devil is under way, from the attributes on the
+	character or model (Shared.Movement.Brand).
 
 	To build:
 	  [ ] The Brand's burning sigil, drawn on a flipbook (Anime look page)
@@ -52,7 +53,6 @@
 ]]
 
 local Debris = game:GetService("Debris")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -111,6 +111,10 @@ local LOOK = {
 	late = 0.2, -- a lift-off noticed later than this gets no ring or burst
 }
 DustDevilArt.LOOK = LOOK
+
+-- Someone who can use a Brand: a player's character or an NPC's model, and
+-- where its "Power" attribute lives (the Player, or that same model).
+export type User = { character: Model, owner: Instance }
 
 type Ribbon = { top: Attachment, bottom: Attachment, trail: Trail, spec: any, phase: number }
 type Spot = { spot: Attachment, emitter: ParticleEmitter, spec: any, phase: number }
@@ -257,7 +261,8 @@ local function liftOff(at: Vector3, folder: Instance)
 	Debris:AddItem(holder, 1)
 end
 
-local function begin(player: Player, character: Model, brand: any, started: number, now: number, folder: Instance): State?
+-- `owner`: where the "Power" attribute lives (the Player, or an NPC's model).
+local function begin(owner: Instance, character: Model, brand: any, started: number, now: number, folder: Instance): State?
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if root == nil or not root:IsA("BasePart") then
 		return nil
@@ -270,7 +275,7 @@ local function begin(player: Player, character: Model, brand: any, started: numb
 		character = character,
 		root = root,
 		brand = brand,
-		reach = Brands.scaled(brand, player:GetAttribute("Power")).radius,
+		reach = Brands.scaled(brand, owner:GetAttribute("Power")).radius,
 		params = params,
 		groundY = groundY,
 		groundAt = now,
@@ -479,12 +484,11 @@ local function finish(state: State)
 	end
 end
 
-function DustDevilArt.update(dt: number, now: number, folder: Instance)
-	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		if character == nil then
-			continue
-		end
+-- `users`: everyone who can use a Brand (BrandController.brandUsers): each
+-- player's character and each tagged NPC model.
+function DustDevilArt.update(dt: number, now: number, folder: Instance, users: { User })
+	for _, user in users do
+		local character = user.character
 		local brand = Movement.Brand.of(character)
 		local started = Movement.Brand.startedAt(character)
 		local phase: string?, inPhase = nil, 0
@@ -499,7 +503,7 @@ function DustDevilArt.update(dt: number, now: number, folder: Instance)
 			state = nil
 		end
 		if phase and started and state == nil then
-			state = begin(player, character, brand, started, now, folder)
+			state = begin(user.owner, character, brand, started, now, folder)
 			if state then
 				states[character] = state
 			end
@@ -509,7 +513,7 @@ function DustDevilArt.update(dt: number, now: number, folder: Instance)
 		end
 	end
 
-	-- A character that is gone (respawned, or its player left) ends its art.
+	-- A character that is gone (respawned, removed, or its player left) ends its art.
 	for character, state in states do
 		if character.Parent == nil then
 			finish(state)

@@ -324,8 +324,18 @@ pistols were out, so it keeps turning the camera.
 | The spray of tracers, tracers to the targets, the hotbar slot with its cooldown | `BrandController` |
 | Wind ribbons, dust, the lift-off ring, the border at the radius and the light | `BrandController/DustDevilArt` |
 
+NPCs use it too. Each gunslinger (`Server/Services/Npc/Gunslingers.luau`)
+carries Dust Devil and uses it every 25 to 50 seconds, once its target is
+within 70% of the radius and in sight. It runs the same `Movement/Brand`
+step a player does (`Brand.start`, then `Brand.step` each frame), registers
+with `BrandService.addNpc` so its shots are dealt, and carries the
+`Brands.USER_TAG` tag so clients draw its tracers, wind, dust and border
+like a player's. Its shots hit players and other NPCs but never itself, at
+the gunslinger's half damage: 3 a shot, 66 for a whole spin. Knocked out
+mid-air, it ends at once.
+
 Power: a Brand's damage and radius grow with the number attribute `Power` on
-the Player, read on the server (`Brands.scaled`): for Dust Devil each point
+the Player (on the model, for an NPC), read on the server (`Brands.scaled`): for Dust Devil each point
 above 1 adds 10% damage and 2% radius. Nothing raises it yet. To try it in
 Studio: `game.Players.<name>:SetAttribute("Power", 10)` on the server.
 

@@ -81,6 +81,13 @@ local Brands: { [string]: Brand } = {
 local module = {}
 module.list = Brands
 
+-- The CollectionService tag the server puts on every NPC model that can use
+-- a Brand (players' characters need none). Clients draw a Brand's effects
+-- for players' characters and for every model with this tag. Such a model
+-- carries the same attributes a character does ("Brand", "BrandStart", ...)
+-- and its own "Power".
+module.USER_TAG = "BrandUser"
+
 -- The Brand a key names, or nil.
 function module.get(key: any): Brand?
 	if type(key) ~= "string" then

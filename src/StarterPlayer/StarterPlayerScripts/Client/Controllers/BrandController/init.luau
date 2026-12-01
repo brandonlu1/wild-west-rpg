@@ -1,9 +1,11 @@
 --[[
 	BrandController (client)
-	The look of a Brand, the player's ultimate (Shared.Tables.Brands), and
-	its slot on the hotbar. Whether and when a Brand goes off is decided in
+	The look of a Brand, the ultimate (Shared.Tables.Brands), and its slot on
+	the hotbar. Whether and when a Brand goes off is decided in
 	Shared.Movement.Brand inside the simulation; who it hits is decided on the
-	server (BrandService). This only draws.
+	server (BrandService). This only draws, for every player's character and
+	for every NPC that can use one (models the server tags Brands.USER_TAG:
+	the gunslingers).
 
 	Architecture: A shot is fired.
 	Network: listens to Results ("brandShot")
@@ -35,6 +37,7 @@
 	  [ ] Sounds
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -106,13 +109,31 @@ local function spray(character: Model, shot: number, reach: number)
 	controllers.EffectsHud.muzzleFlash(muzzle, along, handle, false)
 end
 
-local function drawSprays()
-	local now = time()
+-- Everyone who can use a Brand right now: each player's character, and each
+-- NPC model the server has tagged (Brands.USER_TAG). `owner` is where its
+-- "Power" attribute lives: the Player, or the NPC's model.
+local function brandUsers(): { DustDevilArt.User }
+	local list: { DustDevilArt.User } = {}
 	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		local brand = character and Movement.Brand.of(character)
-		local started = character and Movement.Brand.startedAt(character)
-		if character == nil or brand == nil or started == nil then
+		if player.Character then
+			table.insert(list, { character = player.Character, owner = player })
+		end
+	end
+	for _, model in CollectionService:GetTagged(Brands.USER_TAG) do
+		if model:IsA("Model") and model:IsDescendantOf(Workspace) then
+			table.insert(list, { character = model, owner = model })
+		end
+	end
+	return list
+end
+
+local function drawSprays(users: { DustDevilArt.User })
+	local now = time()
+	for _, user in users do
+		local character = user.character
+		local brand = Movement.Brand.of(character)
+		local started = Movement.Brand.startedAt(character)
+		if brand == nil or started == nil then
 			continue
 		end
 		local use = uses[character]
@@ -126,7 +147,7 @@ local function drawSprays()
 		end
 		local spinning = now - started - brand.riseSeconds
 		local due = if spinning < 0 then 0 else math.min(total, math.floor(spinning / brand.shotEvery) + 1)
-		local reach = Brands.scaled(brand, player:GetAttribute("Power")).radius
+		local reach = Brands.scaled(brand, user.owner:GetAttribute("Power")).radius
 		while use.drawn < due do
 			use.drawn += 1
 			local firedAt = started + brand.riseSeconds + (use.drawn - 1) * brand.shotEvery
@@ -141,8 +162,12 @@ local function onResult(result: any)
 	if typeof(result) ~= "table" or result.kind ~= "brandShot" then
 		return
 	end
+	-- A player's names the player; an NPC's sends its model.
 	local shooter = if typeof(result.shooter) == "number" then Players:GetPlayerByUserId(result.shooter) else nil
 	local character = shooter and shooter.Character
+	if character == nil and typeof(result.model) == "Instance" and result.model:IsA("Model") then
+		character = result.model
+	end
 	if character == nil or typeof(result.targets) ~= "table" or typeof(result.shot) ~= "number" then
 		return
 	end
@@ -276,9 +301,10 @@ function BrandController.start()
 	task.spawn(makeSlot)
 	Net.listen("Results", onResult)
 	RunService.RenderStepped:Connect(function(dt)
-		drawSprays()
+		local users = brandUsers()
+		drawSprays(users)
 		-- EffectsHud makes Workspace.Effects as it starts; until then, the workspace.
-		DustDevilArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace)
+		DustDevilArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		updateSlot()
 	end)
 end
