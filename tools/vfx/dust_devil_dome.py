@@ -1,8 +1,19 @@
 """
-Dust Devil dome: preview renders (and, once approved, the meshes for Roblox).
+Dust Devil dome: the meshes for Roblox, the Luau table that moves them, and
+preview renders.
 
-Run headless:
-  blender.exe --background --factory-startup --python tools/vfx/dust_devil_dome.py -- <out folder>
+Run headless (from the repo root):
+  blender.exe --background --factory-startup --python tools/vfx/dust_devil_dome.py -- <out folder> [render] [export]
+
+  render  renders the bystander and caster previews into <out folder>
+  export  writes <out folder>/DustDevilDome.glb (every strand, named) and
+          src/ReplicatedStorage/Shared/Tables/DustDevilDome.luau (where each
+          strand sits and how it moves, in Roblox axes)
+
+The glb is uploaded once as a Model asset (owner account); its id goes in
+Shared/Tables/VfxArt.luau MODELS. Change a strand's shape and the glb must be
+uploaded again; change only motion numbers and re-exporting the Luau table is
+enough (the shapes and their order stay the same for the same seed).
 
 Art rules (user, 2026-11-30):
   - flat colours, light cuts off instead of fading, everything keeps moving
@@ -27,8 +38,15 @@ import random
 import sys
 from mathutils import Matrix, Quaternion, Vector
 
-OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(os.getcwd(), "out")
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = ARGS[0] if ARGS else os.path.join(os.getcwd(), "out")
+DO_RENDER = "render" in ARGS[1:]
+DO_EXPORT = "export" in ARGS[1:]
 os.makedirs(OUT, exist_ok=True)
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TABLE = os.path.join(REPO, "src", "ReplicatedStorage", "Shared", "Tables", "DustDevilDome.luau")
+
+THICK = 0.04  # studs between a strand's two faces
 
 FPS = 12
 RISE, SPIN = 0.3, 2.2
@@ -111,20 +129,6 @@ def box(name, size, at, mat, parent):
     o.parent = parent
     return o
 
-def clump(name, radius, mat, seed, subdiv=1):
-    rnd = random.Random(seed)
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=subdiv, radius=radius)
-    sx, sy, sz = (rnd.uniform(0.7, 1.3) for _ in range(3))
-    for v in bm.verts:
-        j = 1 + rnd.uniform(-0.18, 0.18)
-        v.co = Vector((v.co.x * sx * j, v.co.y * sy * j, v.co.z * sz * j))
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    me.materials.append(mat)
-    return link(bpy.data.objects.new(name, me))
-
 # ---------------------------------------------------------------- strand meshes
 def strand(name, R, H, a0, span, e0, e1, W, tone, flat_z=None, n=28, arch=False):
     """A wind strand: a tapered comet-shaped ribbon lying on a dome (or flat on
@@ -146,17 +150,26 @@ def strand(name, R, H, a0, span, e0, e1, W, tone, flat_z=None, n=28, arch=False)
             p = Vector((r * math.cos(a), r * math.sin(a), flat_z))
             nrm = Vector((0, 0, 1))
         pts.append((u, p, nrm))
-    verts = []
+    front, back = [], []
     for i, (u, p, nrm) in enumerate(pts):
         a = pts[max(i - 1, 0)][1]
         b = pts[min(i + 1, n)][1]
         side = (b - a).cross(nrm).normalized()
         w = W * (math.sin(math.pi * u) ** 0.75) * (0.3 + 0.7 * u)
-        verts += [p + side * (w / 2), p - side * (w / 2)]
-    centre = sum(verts, Vector()) / len(verts)
+        front += [p + side * (w / 2), p - side * (w / 2)]
+        back += [v - nrm * THICK for v in front[-2:]]
+    # Two layers facing opposite ways, so the strand shows from both sides
+    # whatever the importer does with back faces.
+    verts = front + back
+    lo = Vector((min(v.x for v in verts), min(v.y for v in verts), min(v.z for v in verts)))
+    hi = Vector((max(v.x for v in verts), max(v.y for v in verts), max(v.z for v in verts)))
+    centre = (lo + hi) / 2  # Roblox centres a mesh on its bounding box, so we do too
     verts = [v - centre for v in verts]
+    m = len(front)
     faces = [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(n)]
+    faces += [(m + 2 * i, m + 2 * i + 2, m + 2 * i + 3, m + 2 * i + 1) for i in range(n)]
     o = mesh_object(name, verts, faces, MAT[tone])
+    o["size"] = tuple(hi - lo)
     return o, centre
 
 def star(name, size, mat):
@@ -222,9 +235,9 @@ for j in range(3):
     ring.append(add(o, c0, kind="ring", seed=300 + j))
 
 # No small particles (user, 2026-12-01: "get rid of the small particles"):
-# the tumbling dust chunks and the break-apart shards were removed. The
-# break is the strands alone whipping outward. ("chunk" and "shard" motion
-# below is kept unused in case they come back.)
+# the tumbling dust chunks and the break-apart shards were removed (they are
+# in git history, commit 93703c3). The break is the strands alone whipping
+# outward.
 
 # Shots: a star and a streak per pistol, one frame each, pistols taking turns.
 shot = {side: (star(f"star_{side}", 0.9, MAT["light"]), diamond(f"streak_{side}", 9, 0.35, MAT["light"])) for side in ("R", "L")}
@@ -324,31 +337,12 @@ def frame(t, cam):
                 turn += 2.0 * u
                 s *= 1 - u
             place(o, c * grow + Vector((0, 0, z)), turn, s * grow)
-        elif kind == "chunk":
-            turn = 2 * math.pi * p["speed"] * t
-            c = Matrix.Rotation(turn, 3, "Z") @ p["c0"]
-            c.z += p["bob"] * math.sin(t * p["bobrate"] + p["seed"])
-            s = 1.0
-            if tb >= 0:
-                u = clamp01(tb / 0.25)
-                c = Vector((c.x * (1 + 1.2 * u), c.y * (1 + 1.2 * u), c.z + 1.5 * u))
-                s = 1 - u
-            place(o, c * grow, 0, s * grow)
-            o.rotation_euler = tuple(p["spin"] * t)
         elif kind == "ring":
             u = t / 0.24
             r = 1.5 + 6.5 * ease_out(u)  # 3 to 16 studs across, then gone
             turn = p["seed"] * 2.09 + 2 * math.pi * 1.5 * t
             c = Matrix.Rotation(turn, 3, "Z") @ p["c0"]
-            place(o, c * r, turn, r if u < 1 else 0)
-        elif kind == "shard":
-            u = clamp01((tb - p["delay"]) / 0.24) if tb >= 0 else -1
-            if u < 0 or u >= 1:
-                place(o, p["c0"], 0, 0)
-            else:
-                out = Vector((p["c0"].x, p["c0"].y, 0)).normalized()
-                place(o, p["c0"] + out * 5 * ease_out(u) + Vector((0, 0, 1.5 * u)), 0, 1 - u)
-                o.rotation_euler = tuple(p["spin"] * u)
+            place(o, Vector((c.x * r, c.y * r, c.z)), turn, r if u < 1 else 0)  # widens; stays on the ground
         elif kind == "shot":
             o.hide_render = True
 
@@ -381,12 +375,107 @@ cams = {
     "caster": camera("Caster", (1.8, 11.5, 10.5), (0, 0, 7.6), 24),  # over the shoulder, 10-ish studs back
 }
 
-frames = int(round(TOTAL * FPS))
-for name, cam in cams.items():
-    scene.camera = cam
-    for i in range(frames):
-        t = i / FPS
-        frame(t, cam)
-        scene.render.filepath = os.path.join(OUT, f"{name}_{i:03d}.png")
-        bpy.ops.render.render(write_still=True)
-print(f"rendered {frames} frames x {len(cams)} cameras to {OUT}")
+if DO_RENDER:
+    frames = int(round(TOTAL * FPS))
+    for name, cam in cams.items():
+        scene.camera = cam
+        for i in range(frames):
+            t = i / FPS
+            frame(t, cam)
+            scene.render.filepath = os.path.join(OUT, f"{name}_{i:03d}.png")
+            bpy.ops.render.render(write_still=True)
+    print(f"rendered {frames} frames x {len(cams)} cameras to {OUT}")
+
+# ---------------------------------------------------------------- export for Roblox
+def rbx(v):
+    """Blender (x, y, z), Z up, to Roblox (x, y, z), Y up, as the meshes really
+    arrive: the glTF exporter writes (x, z, -y) and Roblox's importer then
+    turns the scene half a turn, glTF (x, y, z) -> (-x, y, -z). Measured on
+    the uploaded asset 2026-12-01 (each strand's place matched to 0.05 studs,
+    sizes exact, no part rotated). A proper rotation, so turning about
+    Blender's +Z is the same angle about Roblox's +Y."""
+    return (-v[0], v[2], v[1])
+
+def num(x):
+    return f"{x:.4f}".rstrip("0").rstrip(".") if abs(x) > 1e-9 else "0"
+
+def vec(v):
+    return f"Vector3.new({num(v[0])}, {num(v[1])}, {num(v[2])})"
+
+if DO_EXPORT:
+    strands = [p for p in pieces if p["kind"] in ("dome", "inner", "ground", "ring")]
+    for o in scene.objects:
+        o.select_set(False)
+    for p in strands:
+        o = p["obj"]
+        o.hide_render = False
+        o.location, o.rotation_euler, o.scale = p["c0"], (0, 0, 0), (1, 1, 1)
+        o.select_set(True)
+    glb = os.path.join(OUT, "DustDevilDome.glb")
+    bpy.ops.export_scene.gltf(filepath=glb, export_format="GLB", use_selection=True, export_yup=True, export_apply=True)
+    tris = sum(len(p["obj"].data.polygons) * 2 for p in strands)
+    print(f"exported {len(strands)} strands ({tris} triangles) to {glb}")
+
+    rows = []
+    for p in strands:
+        size = p["obj"]["size"]
+        fields = [
+            f'name = "{p["obj"].name}"',
+            f'kind = "{p["kind"]}"',
+            f'tone = "{p["tone"]}"',
+            f"at = {vec(rbx(p['c0']))}",
+            f"size = {vec((size[0], size[2], size[1]))}",
+            f"seed = {p['seed']}",
+        ]
+        if p["kind"] != "ring":
+            fields += [f"speed = {num(p['speed'])}", f"period = {num(p['period'])}", f"off = {num(p['off'])}",
+                       f"bob = {num(p['bob'])}", f"bobRate = {num(p['bobrate'])}"]
+        rows.append("\t\t{ " + ", ".join(fields) + " },")
+    lua = f"""--!strict
+--[[
+	DustDevilDome: every wind strand of the Dust Devil dome, where it sits and
+	how it moves. GENERATED by tools/vfx/dust_devil_dome.py (export); don't
+	edit by hand, change the script and export again.
+
+	Roblox axes, in studs. `at` is the strand's centre with the dome's middle
+	on the ground at the origin; `size` is its full size (a MeshPart's Size
+	at scale 1). The meshes are the Model asset VfxArt.MODELS.dustDevilDome,
+	one MeshPart per strand, named as here.
+
+	kind    dome (the dome's wall), inner (the funnel round the legs),
+	        ground (flat crescents on the ground), ring (the lift-off ring)
+	tone    light, mid or dark: the strand's one flat colour
+	speed   turns a second round the dome's middle
+	period  seconds per life: it snaps in, rides, shrinks to a point, and
+	        comes back somewhere else round the dome
+	off     where in its first life it starts (0 to 1)
+	bob     studs it bobs up and down, bobRate radians a second
+]]
+
+export type Piece = {{
+	name: string,
+	kind: string,
+	tone: string,
+	at: Vector3,
+	size: Vector3,
+	seed: number,
+	speed: number?,
+	period: number?,
+	off: number?,
+	bob: number?,
+	bobRate: number?,
+}}
+
+local DustDevilDome: {{ radius: number, height: number, pieces: {{ Piece }} }} = {{
+	radius = {num(DOME_R)},
+	height = {num(DOME_H)},
+	pieces = {{
+{chr(10).join(rows)}
+	}},
+}}
+
+return DustDevilDome
+"""
+    with open(TABLE, "w", newline="\n") as f:
+        f.write(lua)
+    print(f"wrote {TABLE}")

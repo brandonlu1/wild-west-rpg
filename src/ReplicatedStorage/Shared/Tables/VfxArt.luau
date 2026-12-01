@@ -27,6 +27,15 @@ local VfxArt = {
 	slashStreak = "rbxassetid://104768307102288", -- thin curved swoosh, start at the top (not used yet)
 }
 
+-- Effect meshes: Model assets (owner account) that ArtService loads on the
+-- server into ReplicatedStorage.Art.<key>, a Folder of MeshParts.
+VfxArt.MODELS = {
+	-- The Dust Devil dome's 31 wind strands (2026-12-01), made by
+	-- tools/vfx/dust_devil_dome.py; where each sits and how it moves is
+	-- Shared.Tables.DustDevilDome. New shapes = upload the glb again.
+	dustDevilDome = 97027949361423,
+}
+
 VfxArt.ASPECT = {
 	muzzleBlast = 614 / 247,
 	dustTrail = 794 / 307,

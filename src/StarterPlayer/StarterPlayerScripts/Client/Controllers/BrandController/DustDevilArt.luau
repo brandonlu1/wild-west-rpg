@@ -2,31 +2,36 @@
 	BrandController.DustDevilArt: what the Dust Devil Brand looks like around
 	the character (its shots are drawn by BrandController itself).
 
-	Art direction, from the user (2026-11-30): "use flat anime colors, light
-	that cutts off instead of fading, and keep everything moving". So here:
+	Art direction, from the user (2026-11-30 and 12-01): "use flat anime
+	colors, light that cutts off instead of fading, and keep everything
+	moving"; "give every particle one color that draws flat colors: three
+	tones"; "get rid of the small particles". So here:
 
-	  Flat      every piece is one solid colour, unlit (LightInfluence 0), with
-	            no see-through gradient anywhere. Shapes come from the drawn
-	            textures (Shared.Tables.VfxArt) and from tapering widths.
-	  Cuts off  nothing fades out. Things end by snapping off (the ring, the
-	            light) or by shrinking to a point (ribbons taper, dust puffs
-	            shrink). The light is on at full or off, never dimming.
-	  Moving    nothing sits still: the wind ribbons orbit and bob, the dust
-	            spots orbit while their puffs tumble and climb, the ring
-	            widens and turns for its whole short life.
+	  Flat      every strand is ONE solid colour from three tones (light, mid,
+	            dark), drawn unlit by a Highlight fill, with the ink outline
+	            from the same Highlight. No shading, no see-through.
+	  Cuts off  nothing fades out. Strands shrink to a point and are gone; the
+	            ring, the border and the light snap off.
+	  Moving    nothing sits still: every strand orbits the dome's middle,
+	            bobs, and lives a short life (snaps in, rides, shrinks away,
+	            comes back somewhere else round the dome).
 
 	The pieces:
-	  Ring     the drawn shock ring flat on the ground as the character lifts
-	           off: widening and turning for a quarter of a second, then gone.
-	  Burst    drawn dust thrown out from the feet at lift-off.
-	  Ribbons  bands of wind circling the character between the ground and its
-	           chest, a funnel that is tight at the ground and wide at the
-	           top. Each is a Trail behind a point that orbits; it tapers to a
-	           point at its tail. They start tight around the body as it rises
-	           and open out as the spin starts.
-	  Dust     drawn dust puffs kicked up from two spots circling on the
-	           ground under the character, and two more circling at the
-	           Brand's reach, which marks how far the shots carry.
+	  Dome     wind strands built in Blender (tools/vfx/dust_devil_dome.py,
+	           previewed and approved by the user 2026-12-01) and loaded by
+	           ArtService into ReplicatedStorage.Art.dustDevilDome. Where each
+	           sits and how it moves is Shared.Tables.DustDevilDome: dark
+	           spirals low, mid in the middle, light arches bowing over the
+	           top; a tighter funnel round the legs; flat crescents on the
+	           ground. 20 studs across, 11 tall, centred on the ground under
+	           the character. It sweeps up from small as the character lifts.
+	           Each tone is one Model with one Highlight (3 per Dust Devil:
+	           Roblox shows at most 31 Highlights at a time).
+	  Ring     three light crescents flat on the ground where the character
+	           lifted off, widening and turning for a quarter of a second.
+	  End      when the Brand ends: one frame-length flash with every strand
+	           light (left out with flash reduction on), then the strands whip
+	           outward and up and shrink to points. Then the dome is gone.
 	  Border   a dashed ring on the ground at the Brand's reach, so everyone
 	           can see where the shots stop (user, 2026-11-30). Gold dashes
 	           with a dark ink outline, so they read on sand, grass or rock.
@@ -38,8 +43,13 @@
 	           so the ring is the real edge.
 	  Light    one warm light on the character for the spin: full on as the
 	           spin starts, off the instant it ends. Left out with flash
-	           reduction on. (The shots' own blinks of light are left out too:
-	           ten a second would be a strobe.)
+	           reduction on.
+
+	On the caster's own screen, strands that come within LOOK.dome.nearCamera
+	studs of the camera are hidden, so the wall doesn't sweep across the aim.
+
+	Until ArtService has loaded the meshes (a moment after a server starts),
+	a Dust Devil draws only its border and light.
 
 	DustDevilArt.update(dt, now, folder, users) runs every frame: it starts,
 	moves and ends the art for every one of `users` (players' characters and
@@ -47,50 +57,54 @@
 	character or model (Shared.Movement.Brand).
 
 	To build:
-	  [ ] The Brand's burning sigil, drawn on a flipbook (Anime look page)
-	  [ ] A baked flipbook for the funnel (a sprite sheet, 8x8 frames at most,
-	      1024 pixels square at most), if the ribbons alone don't read
+	  [ ] The Brand's burning sigil
 ]]
 
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
+local DustDevilDome = require(ReplicatedStorage.Shared.Tables.DustDevilDome)
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Movement = require(ReplicatedStorage.Shared.Movement)
-local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 
 local DustDevilArt = {}
 
 local KEY = "DustDevil"
+local TAU = 2 * math.pi
+local HIDDEN = CFrame.new(0, -10000, 0) -- where a strand waits while it is gone
 
 -- Every number and colour that shapes the look, in one place.
 local LOOK = {
+	-- The three tones: every strand is one of them.
+	tones = {
+		light = Color3.fromRGB(250, 238, 214), -- cream
+		mid = Color3.fromRGB(222, 190, 140), -- sand
+		dark = Color3.fromRGB(176, 136, 92), -- shade
+	},
 	colours = {
-		sand = Color3.fromRGB(222, 190, 140),
-		shade = Color3.fromRGB(176, 136, 92), -- sand in shadow
-		cream = Color3.fromRGB(250, 238, 214),
 		gold = Color3.fromRGB(255, 196, 80),
 		ink = Color3.fromRGB(30, 22, 16), -- the outline
 	},
-	-- Each ribbon: how far up between the ground (0) and the character (1),
-	-- studs from the middle, turns a second, studs wide, how far it bobs.
-	-- Two arms each, on opposite sides.
-	ribbons = {
-		{ height = 0.1, radius = 1.9, turns = 2.6, width = 0.5, bob = 0.2, colour = "shade" },
-		{ height = 0.42, radius = 2.8, turns = 2.1, width = 0.7, bob = 0.4, colour = "sand" },
-		{ height = 0.76, radius = 3.7, turns = 1.7, width = 0.6, bob = 0.35, colour = "cream" },
-		{ height = 1.12, radius = 3.1, turns = 2.3, width = 0.3, bob = 0.3, colour = "gold" },
+	dome = {
+		growFrom = 0.15, -- share of full size the dome starts at, at lift-off
+		lifeIn = 0.15, -- share of a strand's life spent snapping in
+		lifeOut = 0.86, -- share of its life after which it shrinks away
+		flash = 1 / 12, -- seconds every strand is light when the Brand ends
+		breakSeconds = 0.22, -- seconds each strand takes to whip away
+		stagger = 0.015, -- seconds between the five waves of the break
+		breakOut = 0.9, -- share of its distance from the middle it flies out
+		breakUp = 2.5, -- studs it climbs
+		breakTurn = 2, -- extra radians it turns
+		hideBelow = 0.03, -- a strand smaller than this share of itself is gone
+		nearCamera = 6, -- studs: on the caster's screen, closer strands are hidden
+		-- Frames a second to step the motion at, for the held-frame anime
+		-- look ("on twos" = 12). nil: smooth.
+		stepRate = nil :: number?,
 	},
-	ribbonSeconds = 0.17, -- how long a ribbon trails behind its point
-	ribbonTight = 0.35, -- share of its radius a ribbon starts at, at lift-off
-	bobRate = 6, -- radians a second
-	-- Dust spots on the ground: under the character, and out at the Brand's reach.
-	dust = {
-		{ at = "inner", radius = 2.2, turns = 1.9, rate = 30, size = 1.7, colour = "sand" },
-		{ at = "reach", radius = 0, turns = 0.7, rate = 18, size = 1.2, colour = "cream" },
-	},
+	ring = { seconds = 0.24, from = 1.5, to = 8, turns = 1.5 }, -- scale of the crescents (1 = 2 studs across)
 	-- The border at the Brand's reach: dashes round a circle on the ground.
 	border = {
 		dashes = 20,
@@ -104,11 +118,9 @@ local LOOK = {
 		probeUp = 14, -- each sample looks from this far above the ground under the character
 		probeDown = 22, -- to this far below it
 	},
-	burst = { count = 18, size = 2.2 },
-	ring = { from = 3, to = 16, seconds = 0.24, turns = 1.5 }, -- studs across, then gone
 	light = { brightness = 2.2, range = 18 },
 	reachDown = 16, -- studs below the character the ground is looked for
-	late = 0.2, -- a lift-off noticed later than this gets no ring or burst
+	late = 0.2, -- a lift-off noticed later than this gets no ring
 }
 DustDevilArt.LOOK = LOOK
 
@@ -116,8 +128,17 @@ DustDevilArt.LOOK = LOOK
 -- where its "Power" attribute lives (the Player, or that same model).
 export type User = { character: Model, owner: Instance }
 
-type Ribbon = { top: Attachment, bottom: Attachment, trail: Trail, spec: any, phase: number }
-type Spot = { spot: Attachment, emitter: ParticleEmitter, spec: any, phase: number }
+type Piece = { part: MeshPart, spec: DustDevilDome.Piece }
+type Dome = {
+	holder: Folder,
+	pieces: { Piece },
+	highlights: { [string]: Highlight },
+	ringAt: Vector3?, -- where the character lifted off (nil: no ring)
+	centre: Vector3, -- the dome's middle on the ground, as last seen
+	flashing: boolean,
+	parts: { BasePart }, -- reused every frame for BulkMoveTo
+	cframes: { CFrame },
+}
 type Dash = { from: Attachment, to: Attachment, ink: Beam, line: Beam }
 type State = {
 	started: number,
@@ -128,22 +149,34 @@ type State = {
 	params: RaycastParams, -- for finding the ground: skips the character and the effects
 	groundY: number,
 	groundAt: number,
-	ribbons: { Ribbon },
-	spots: { Spot },
+	dome: Dome?,
+	mine: boolean, -- the local player's own Dust Devil
+	endedAt: number?, -- when the Brand ended (the break runs from here)
 	border: { Dash },
 	heights: { number }, -- the ground's height round the border, one per LOOK.border.slots
 	cursor: number, -- the last of those sampled
 	light: Attachment?,
 	live: boolean, -- false until everything has been put in place once
 }
-type Ring = { part: BasePart, at: Vector3, age: number }
 
 local states: { [Model]: State } = {}
-local rings: { Ring } = {}
+local ending: { State } = {} -- Brands that have ended, their domes breaking apart
 
 local function smooth(u: number): number
 	u = math.clamp(u, 0, 1)
 	return u * u * (3 - 2 * u)
+end
+
+local function easeOut(u: number): number
+	u = math.clamp(u, 0, 1)
+	return 1 - (1 - u) ^ 3
+end
+
+-- A steady random number in 0..1 for a strand's nth life: where round the
+-- dome it comes back.
+local function hash01(a: number, b: number): number
+	local x = math.sin(a * 12.9898 + b * 78.233) * 43758.5453
+	return x - math.floor(x)
 end
 
 -- An attachment in Terrain (which sits at the origin, so its Position is its
@@ -153,34 +186,6 @@ local function spot(name: string): Attachment
 	a.Name = name
 	a.Parent = Workspace.Terrain
 	return a
-end
-
--- The drawn dust: the cloud picture in one flat colour, unlit, never
--- see-through. It swells, tumbles and climbs, then shrinks to nothing.
-local function dustEmitter(colour: Color3, size: number, parent: Attachment): ParticleEmitter
-	local e = Instance.new("ParticleEmitter")
-	e.Texture = VfxArt.smokePuff
-	e.Color = ColorSequence.new(colour)
-	e.LightInfluence = 0
-	e.LightEmission = 0
-	e.Transparency = NumberSequence.new(0)
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, size * 0.35),
-		NumberSequenceKeypoint.new(0.3, size),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	e.Rotation = NumberRange.new(0, 360)
-	e.RotSpeed = NumberRange.new(-220, 220)
-	e.Lifetime = NumberRange.new(0.35, 0.55)
-	e.Speed = NumberRange.new(4, 9)
-	e.SpreadAngle = Vector2.new(35, 35)
-	e.EmissionDirection = Enum.NormalId.Top
-	e.Acceleration = Vector3.new(0, 5, 0)
-	e.Drag = 3
-	e.Rate = 0
-	e.Enabled = false
-	e.Parent = parent
-	return e
 end
 
 -- Raycasts that look for the ground: past the character and every effect.
@@ -222,43 +227,161 @@ local function heightAt(state: State, angle: number): number
 	return a + (b - a) * (f - i)
 end
 
--- Lift-off: the ring on the ground and a burst of dust.
-local function liftOff(at: Vector3, folder: Instance)
-	local r = LOOK.ring
-	local part = Instance.new("Part")
-	part.Name = "DustDevilRing"
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Transparency = 1
-	part.Size = Vector3.new(r.from, 0.05, r.from)
-	part.CFrame = CFrame.new(at + Vector3.new(0, 0.08, 0))
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Top
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-	gui.CanvasSize = Vector2.new(256, 256)
-	gui.LightInfluence = 0
-	gui.Brightness = 1.6
-	gui.Parent = part
-	local image = Instance.new("ImageLabel")
-	image.Size = UDim2.fromScale(1, 1)
-	image.BackgroundTransparency = 1
-	image.Image = VfxArt.shockRing
-	image.ImageColor3 = LOOK.colours.cream
-	image.Parent = gui
-	part.Parent = folder
-	table.insert(rings, { part = part, at = at + Vector3.new(0, 0.08, 0), age = 0 })
+-- The dome: a copy of every strand, one Model per tone with its Highlight.
+-- nil while ArtService hasn't loaded the meshes yet.
+local function buildDome(folder: Instance, centre: Vector3, ringAt: Vector3?): Dome?
+	local art = ReplicatedStorage:FindFirstChild("Art")
+	local source = art and art:FindFirstChild("dustDevilDome")
+	if source == nil then
+		return nil
+	end
+	local holder = Instance.new("Folder")
+	holder.Name = "DustDevilDome"
+	local groups: { [string]: Model } = {}
+	local highlights: { [string]: Highlight } = {}
+	for tone, colour in LOOK.tones do
+		local model = Instance.new("Model")
+		model.Name = tone
+		local highlight = Instance.new("Highlight")
+		highlight.FillColor = colour
+		highlight.FillTransparency = 0
+		highlight.OutlineColor = LOOK.colours.ink
+		highlight.OutlineTransparency = 0
+		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+		highlight.Parent = model
+		model.Parent = holder
+		groups[tone] = model
+		highlights[tone] = highlight
+	end
+	local dome: Dome = {
+		holder = holder,
+		pieces = {},
+		highlights = highlights,
+		ringAt = ringAt,
+		centre = centre,
+		flashing = false,
+		parts = {},
+		cframes = {},
+	}
+	for _, spec in DustDevilDome.pieces do
+		if spec.kind == "ring" and ringAt == nil then
+			continue
+		end
+		local template = source:FindFirstChild(spec.name)
+		if template == nil or not template:IsA("MeshPart") then
+			continue
+		end
+		local part = template:Clone()
+		-- The Highlight draws the flat colour; this is what shows if Roblox
+		-- runs out of Highlights.
+		part.Color = LOOK.tones[spec.tone]
+		part.Material = Enum.Material.SmoothPlastic
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.CFrame = HIDDEN
+		part.Parent = groups[spec.tone]
+		table.insert(dome.pieces, { part = part, spec = spec })
+	end
+	holder.Parent = folder
+	return dome
+end
 
-	local holder = spot("DustDevilBurst")
-	holder.Position = at + Vector3.new(0, 0.3, 0)
-	local burst = dustEmitter(LOOK.colours.sand, LOOK.burst.size, holder)
-	burst.Speed = NumberRange.new(10, 17)
-	burst.SpreadAngle = Vector2.new(80, 80)
-	burst.Drag = 5
-	burst:Emit(LOOK.burst.count)
-	Debris:AddItem(holder, 1)
+-- A strand's life: its size now (0 to 1) and how far round the dome its
+-- current life is turned.
+local function life(spec: DustDevilDome.Piece, t: number): (number, number)
+	local d = LOOK.dome
+	local c = t / (spec.period :: number) + (spec.off :: number)
+	local n = math.floor(c)
+	local cyc = c - n
+	local s = if cyc < d.lifeIn
+		then easeOut(cyc / d.lifeIn)
+		elseif cyc > d.lifeOut then 1 - (cyc - d.lifeOut) / (1 - d.lifeOut)
+		else 1
+	return s, hash01(spec.seed, n) * TAU
+end
+
+-- Moves every strand. Returns true once the dome has fully broken apart.
+local function moveDome(state: State, now: number): boolean
+	local dome = state.dome :: Dome
+	local d = LOOK.dome
+	local elapsed = now - state.started
+	if d.stepRate then
+		elapsed = math.floor(elapsed * d.stepRate) / d.stepRate
+	end
+	local grow = d.growFrom + (1 - d.growFrom) * easeOut(elapsed / state.brand.riseSeconds)
+
+	-- The end: a flash, then the break.
+	local flashOn = not FeelTuning.settings.flashReduction
+	local since = if state.endedAt then now - state.endedAt else nil
+	local flashing = since ~= nil and flashOn and since < d.flash
+	local broken = if since == nil then nil else since - (if flashOn then d.flash else 0)
+
+	if state.root.Parent then
+		dome.centre = Vector3.new(state.root.Position.X, math.min(state.groundY, state.root.Position.Y - 1), state.root.Position.Z)
+	end
+	local centre = dome.centre
+	local camera = if state.mine and Workspace.CurrentCamera then Workspace.CurrentCamera.CFrame.Position else nil
+
+	local parts, cframes = dome.parts, dome.cframes
+	table.clear(parts)
+	table.clear(cframes)
+	for _, piece in dome.pieces do
+		local spec = piece.spec
+		local cf, scale
+		if spec.kind == "ring" then
+			local r = LOOK.ring
+			local u = elapsed / r.seconds
+			local ringAt = dome.ringAt
+			if u >= 1 or ringAt == nil then
+				scale = 0
+			else
+				local across = r.from + (r.to - r.from) * easeOut(u)
+				local turn = spec.seed * 2.09 + TAU * r.turns * elapsed
+				local at = CFrame.Angles(0, turn, 0) * spec.at
+				-- outward with the width; its height off the ground stays put
+				cf = CFrame.new(ringAt + Vector3.new(at.X * across, at.Y, at.Z * across)) * CFrame.Angles(0, turn, 0)
+				scale = across
+			end
+		else
+			local s, jump = life(spec, elapsed)
+			local turn = jump + TAU * (spec.speed :: number) * elapsed
+			local at = CFrame.Angles(0, turn, 0) * spec.at
+			local bob = (spec.bob :: number) * math.sin(elapsed * (spec.bobRate :: number) + spec.seed)
+			if broken and broken >= 0 then
+				local u = math.clamp((broken - (spec.seed % 5) * d.stagger) / d.breakSeconds, 0, 1)
+				at = Vector3.new(at.X * (1 + d.breakOut * u), at.Y + d.breakUp * u, at.Z * (1 + d.breakOut * u))
+				turn += d.breakTurn * u
+				s *= 1 - u
+			end
+			local position = centre + at * grow + Vector3.new(0, bob, 0)
+			cf = CFrame.new(position) * CFrame.Angles(0, turn, 0)
+			scale = s * grow
+		end
+		local part = piece.part
+		if scale < d.hideBelow or (camera and cf and (cf.Position - camera).Magnitude < d.nearCamera) then
+			cf = HIDDEN
+		else
+			-- The ring widens without thickening; strands scale all over.
+			local size = if spec.kind == "ring"
+				then Vector3.new(spec.size.X * scale, spec.size.Y, spec.size.Z * scale)
+				else spec.size * scale
+			part.Size = Vector3.new(math.max(size.X, 0.001), math.max(size.Y, 0.001), math.max(size.Z, 0.001))
+		end
+		table.insert(parts, part)
+		table.insert(cframes, cf :: CFrame)
+	end
+	Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+
+	if flashing ~= dome.flashing then
+		dome.flashing = flashing
+		for tone, highlight in dome.highlights do
+			highlight.FillColor = if flashing then LOOK.tones.light else LOOK.tones[tone]
+		end
+	end
+	return broken ~= nil and broken > d.breakSeconds + 4 * d.stagger
 end
 
 -- `owner`: where the "Power" attribute lives (the Player, or an NPC's model).
@@ -270,6 +393,7 @@ local function begin(owner: Instance, character: Model, brand: any, started: num
 	local params = groundParams(character)
 	local floor = groundUnder(root, params)
 	local groundY = floor or (root.Position.Y - 3)
+	local localPlayer = Players.LocalPlayer
 	local state: State = {
 		started = started,
 		character = character,
@@ -279,8 +403,9 @@ local function begin(owner: Instance, character: Model, brand: any, started: num
 		params = params,
 		groundY = groundY,
 		groundAt = now,
-		ribbons = {},
-		spots = {},
+		dome = nil,
+		mine = localPlayer ~= nil and localPlayer.Character == character,
+		endedAt = nil,
 		border = {},
 		heights = table.create(LOOK.border.slots, groundY),
 		cursor = 0,
@@ -319,50 +444,9 @@ local function begin(owner: Instance, character: Model, brand: any, started: num
 		})
 	end
 
-	for index, spec in LOOK.ribbons do
-		for arm = 0, 1 do
-			local top = spot("DustDevilRibbon")
-			local bottom = spot("DustDevilRibbon")
-			local trail = Instance.new("Trail")
-			trail.Attachment0 = top
-			trail.Attachment1 = bottom
-			trail.FaceCamera = true
-			trail.Lifetime = LOOK.ribbonSeconds
-			trail.MinLength = 0.05
-			trail.Color = ColorSequence.new(LOOK.colours[spec.colour])
-			trail.Transparency = NumberSequence.new(0)
-			-- A blunt nose at the point, widest just behind it, a long taper to the tail.
-			trail.WidthScale = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.3),
-				NumberSequenceKeypoint.new(0.12, 1),
-				NumberSequenceKeypoint.new(1, 0),
-			})
-			trail.LightEmission = 0
-			trail.LightInfluence = 0
-			trail.Enabled = false
-			trail.Parent = top
-			table.insert(state.ribbons, {
-				top = top,
-				bottom = bottom,
-				trail = trail,
-				spec = spec,
-				phase = arm * math.pi + index * 1.3,
-			})
-		end
-	end
-
-	for index, spec in LOOK.dust do
-		for arm = 0, 1 do
-			local holder = spot("DustDevilDust")
-			local emitter = dustEmitter(LOOK.colours[spec.colour], spec.size, holder)
-			emitter.Rate = spec.rate
-			table.insert(state.spots, { spot = holder, emitter = emitter, spec = spec, phase = arm * math.pi + index * 0.9 })
-		end
-	end
-
-	if floor and now - started < LOOK.late then
-		liftOff(Vector3.new(root.Position.X, floor, root.Position.Z), folder)
-	end
+	local centre = Vector3.new(root.Position.X, groundY, root.Position.Z)
+	local ringAt = if floor and now - started < LOOK.late then Vector3.new(root.Position.X, floor, root.Position.Z) else nil
+	state.dome = buildDome(folder, centre, ringAt)
 	return state
 end
 
@@ -377,28 +461,7 @@ local function step(state: State, now: number, phase: string, inPhase: number)
 		end
 	end
 	local base = math.min(state.groundY, position.Y - 1)
-	local span = position.Y - base
 	local elapsed = now - state.started
-	local open = if phase == "rise"
-		then LOOK.ribbonTight + (1 - LOOK.ribbonTight) * smooth(inPhase / state.brand.riseSeconds)
-		else 1
-
-	for _, ribbon in state.ribbons do
-		local spec = ribbon.spec
-		local angle = ribbon.phase + 2 * math.pi * spec.turns * elapsed
-		local radius = spec.radius * open
-		local y = base + span * spec.height + spec.bob * math.sin(elapsed * LOOK.bobRate + ribbon.phase)
-		local at = Vector3.new(position.X - math.sin(angle) * radius, y, position.Z - math.cos(angle) * radius)
-		ribbon.top.Position = at + Vector3.new(0, spec.width / 2, 0)
-		ribbon.bottom.Position = at - Vector3.new(0, spec.width / 2, 0)
-	end
-
-	for _, dust in state.spots do
-		local spec = dust.spec
-		local angle = dust.phase + 2 * math.pi * spec.turns * elapsed
-		local radius = if spec.at == "reach" then state.reach else spec.radius * open
-		dust.spot.Position = Vector3.new(position.X - math.sin(angle) * radius, base + 0.3, position.Z - math.cos(angle) * radius)
-	end
 
 	-- The border. It sweeps out from the character over the rise, then holds
 	-- at the Brand's reach while the dashes march round it.
@@ -428,16 +491,10 @@ local function step(state: State, now: number, phase: string, inPhase: number)
 			Vector3.new(position.X - math.sin(a1) * out, heightAt(state, a1) + b.lift, position.Z - math.cos(a1) * out)
 	end
 
-	-- Switched on only once everything is where it belongs: a Trail or an
-	-- emitter that is on while its point jumps into place draws the jump.
+	-- Switched on only once everything is where it belongs: a Beam that is
+	-- on while its points jump into place draws the jump.
 	if not state.live then
 		state.live = true
-		for _, ribbon in state.ribbons do
-			ribbon.trail.Enabled = true
-		end
-		for _, dust in state.spots do
-			dust.emitter.Enabled = true
-		end
 		for _, dash in state.border do
 			dash.ink.Enabled = true
 			dash.line.Enabled = true
@@ -461,9 +518,10 @@ local function step(state: State, now: number, phase: string, inPhase: number)
 end
 
 -- The end: the light and the border go this frame (the border is the edge of
--- the danger, so it must not outlast it); ribbons and dust stop being made,
--- and what is already out runs down to a point by itself.
-local function finish(state: State)
+-- the danger, so it must not outlast it). The dome keeps going a moment
+-- longer to flash and break apart; a backup timer removes it even if
+-- something stops it from finishing.
+local function finish(state: State, now: number)
 	if state.light then
 		state.light:Destroy()
 		state.light = nil
@@ -473,20 +531,17 @@ local function finish(state: State)
 		dash.to:Destroy()
 	end
 	table.clear(state.border)
-	for _, ribbon in state.ribbons do
-		ribbon.trail.Enabled = false
-		Debris:AddItem(ribbon.top, 0.5)
-		Debris:AddItem(ribbon.bottom, 0.5)
-	end
-	for _, dust in state.spots do
-		dust.emitter.Enabled = false
-		Debris:AddItem(dust.spot, 1)
+	local dome = state.dome
+	if dome then
+		state.endedAt = now
+		Debris:AddItem(dome.holder, 1)
+		table.insert(ending, state)
 	end
 end
 
 -- `users`: everyone who can use a Brand (BrandController.brandUsers): each
 -- player's character and each tagged NPC model.
-function DustDevilArt.update(dt: number, now: number, folder: Instance, users: { User })
+function DustDevilArt.update(_dt: number, now: number, folder: Instance, users: { User })
 	for _, user in users do
 		local character = user.character
 		local brand = Movement.Brand.of(character)
@@ -498,7 +553,7 @@ function DustDevilArt.update(dt: number, now: number, folder: Instance, users: {
 
 		local state = states[character]
 		if state and (phase == nil or state.started ~= started) then
-			finish(state)
+			finish(state, now)
 			states[character] = nil
 			state = nil
 		end
@@ -510,30 +565,27 @@ function DustDevilArt.update(dt: number, now: number, folder: Instance, users: {
 		end
 		if state and phase then
 			step(state, now, phase, inPhase)
+			if state.dome then
+				moveDome(state, now)
+			end
 		end
 	end
 
 	-- A character that is gone (respawned, removed, or its player left) ends its art.
 	for character, state in states do
 		if character.Parent == nil then
-			finish(state)
+			finish(state, now)
 			states[character] = nil
 		end
 	end
 
-	local r = LOOK.ring
-	for n = #rings, 1, -1 do
-		local ring = rings[n]
-		ring.age += dt
-		local u = ring.age / r.seconds
-		if u >= 1 then
-			ring.part:Destroy() -- snapped off, not faded
-			table.remove(rings, n)
-		else
-			-- Widens fast and slows, turning all the while.
-			local across = r.from + (r.to - r.from) * (1 - (1 - u) ^ 3)
-			ring.part.Size = Vector3.new(across, 0.05, across)
-			ring.part.CFrame = CFrame.new(ring.at) * CFrame.Angles(0, 2 * math.pi * r.turns * ring.age, 0)
+	-- Domes breaking apart after their Brand ended.
+	for n = #ending, 1, -1 do
+		local state = ending[n]
+		local dome = state.dome :: Dome
+		if dome.holder.Parent == nil or moveDome(state, now) then
+			dome.holder:Destroy()
+			table.remove(ending, n)
 		end
 	end
 end
