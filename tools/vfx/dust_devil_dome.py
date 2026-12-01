@@ -221,23 +221,10 @@ for j in range(3):
     o, c0 = strand(f"ring{j}", 1.0, 0, j * 2 * math.pi / 3, 1.7, 0, 0, 0.35, "light", flat_z=0.1)
     ring.append(add(o, c0, kind="ring", seed=300 + j))
 
-# Dust chunks: lumps orbiting inside the wind, tumbling.
-for j in range(18):
-    tone = ["dark", "mid"][j % 2]
-    o = clump(f"chunk{j}", rnd.uniform(0.3, 0.6), MAT[tone], 400 + j)
-    ang, rad, hgt = rnd.uniform(0, 2 * math.pi), rnd.uniform(6.5, 10.5), rnd.uniform(0.4, 7.5)
-    c0 = Vector((rad * math.cos(ang), rad * math.sin(ang), hgt))
-    add(o, c0, kind="chunk", speed=rnd.uniform(0.9, 1.4), bob=rnd.uniform(0.3, 0.8), bobrate=rnd.uniform(3, 6),
-        spin=Vector((rnd.uniform(-9, 9), rnd.uniform(-9, 9), rnd.uniform(-9, 9))), seed=400 + j)
-
-# Break-apart shards: hidden until the break, then fly out from the dome wall.
-shards = []
-for j in range(22):
-    o = clump(f"shard{j}", rnd.uniform(0.25, 0.5), MAT[["light", "mid", "dark"][j % 3]], 500 + j, subdiv=0)
-    ang, el = rnd.uniform(0, 2 * math.pi), rnd.uniform(0.05, 1.2)
-    c0 = Vector((DOME_R * math.cos(el) * math.cos(ang), DOME_R * math.cos(el) * math.sin(ang), DOME_H * math.sin(el)))
-    shards.append(add(o, c0, kind="shard", delay=rnd.uniform(0, 0.08), seed=500 + j,
-                      spin=Vector((rnd.uniform(-12, 12), rnd.uniform(-12, 12), rnd.uniform(-12, 12)))))
+# No small particles (user, 2026-12-01: "get rid of the small particles"):
+# the tumbling dust chunks and the break-apart shards were removed. The
+# break is the strands alone whipping outward. ("chunk" and "shard" motion
+# below is kept unused in case they come back.)
 
 # Shots: a star and a streak per pistol, one frame each, pistols taking turns.
 shot = {side: (star(f"star_{side}", 0.9, MAT["light"]), diamond(f"streak_{side}", 9, 0.35, MAT["light"])) for side in ("R", "L")}
