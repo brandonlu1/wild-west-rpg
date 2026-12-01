@@ -83,7 +83,7 @@ local function hitbox(record: Record, name: string, shape): BasePart
 	return part
 end
 
--- info: name, level, maxHealth, and optionally rank, knockback and onDeath.
+-- info: name, level, maxHealth, and optionally rank, knockback, onDeath and shapes.
 function Entities.add(
 	model: Model,
 	info: {
@@ -93,6 +93,9 @@ function Entities.add(
 		rank: string?,
 		knockback: number?,
 		onDeath: ((Record) -> ())?,
+		-- Hitboxes other than the standard Body and Head (a monster's size):
+		-- each a name ("Body" or "Head"), a size and an offset from the root.
+		shapes: { { name: string, size: Vector3, offset: CFrame } }?,
 	}
 ): Record?
 	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
@@ -114,7 +117,13 @@ function Entities.add(
 		hitboxes = {},
 		onDeath = info.onDeath,
 	}
-	record.hitboxes = { hitbox(record, "Body", BODY), hitbox(record, "Head", HEAD) }
+	if info.shapes then
+		for _, shape in info.shapes do
+			table.insert(record.hitboxes, hitbox(record, shape.name, shape))
+		end
+	else
+		record.hitboxes = { hitbox(record, "Body", BODY), hitbox(record, "Head", HEAD) }
+	end
 	records[record.id] = record
 	model:SetAttribute("EntityId", record.id)
 	model:SetAttribute("EntityName", record.name)

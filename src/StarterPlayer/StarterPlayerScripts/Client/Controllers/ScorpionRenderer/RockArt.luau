@@ -1,0 +1,372 @@
+--!strict
+--[[
+	ScorpionRenderer.RockArt: the effects around a Giant Scorpion, in the
+	game's VFX style (flat colours, nothing fades: things snap off or shrink
+	to nothing, and everything keeps moving):
+
+	  Warning circles  flat red discs on the ground that grow until the hit
+	                   comes: under the stinger's point while it rears, and
+	                   where a thrown boulder will land while it flies
+	  Boulder flight   the thrown rock, tumbling along the server's arc
+	  Shatter          the rock breaks into chunks that fly and shrink away,
+	                   a sand ring bursts out and dust puffs pop up
+	  Sting impact     the same sand ring and dust where the stinger lands,
+	                   and dust while it tugs it out
+	  Digging          dust kicked up while it claws a boulder out of the sand
+	  Rising rocks     a new boulder in a den pushes up out of the sand
+
+	Big hits near this player's character shake the camera (Feel.CameraShake).
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
+local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
+local CameraShake = require(script.Parent.Parent.Feel.CameraShake)
+
+local RockArt = {}
+
+local WARN = Color3.fromRGB(255, 72, 48)
+local SAND = Color3.fromRGB(238, 204, 150)
+local SAND_EDGE = Color3.fromRGB(176, 124, 78)
+local ROCK_TONES = { Color3.fromRGB(196, 138, 86), Color3.fromRGB(168, 110, 66), Color3.fromRGB(214, 164, 108) }
+
+type Piece = {
+	part: BasePart?,
+	gui: BillboardGui?,
+	update: (number) -> boolean, -- seconds since it began; false when it is done
+	age: number,
+}
+
+type Flight = {
+	id: number,
+	rock: Model,
+	marker: BasePart,
+	origin: Vector3,
+	velocity: Vector3,
+	at: number,
+	flight: number,
+	landing: Vector3,
+	spin: Vector3,
+}
+
+local folder: Instance = Workspace
+local pieces: { Piece } = {}
+local flights: { [number]: Flight } = {}
+local roll = Random.new()
+
+function RockArt.setFolder(parent: Instance)
+	folder = parent
+end
+
+local function clock(): number
+	return Workspace:GetServerTimeNow()
+end
+
+local function add(piece: Piece)
+	table.insert(pieces, piece)
+end
+
+local function flatPart(color: Color3, transparency: number): BasePart
+	local disc = Instance.new("Part")
+	disc.Shape = Enum.PartType.Cylinder
+	disc.Size = Vector3.new(0.12, 0.1, 0.1)
+	disc.Color = color
+	disc.Transparency = transparency
+	disc.Material = Enum.Material.SmoothPlastic
+	disc.Anchored = true
+	disc.CanCollide = false
+	disc.CanQuery = false
+	disc.CanTouch = false
+	disc.CastShadow = false
+	disc.Parent = folder
+	return disc
+end
+
+local function onGround(point: Vector3, lift: number): CFrame
+	return CFrame.new(point + Vector3.new(0, lift, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+end
+
+local function shake(point: Vector3, strength: number, reach: number)
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return
+	end
+	local distance = (root.Position - point).Magnitude
+	if distance < reach then
+		CameraShake.addTrauma(strength * (1 - distance / reach))
+	end
+end
+
+-- A flat drawn puff that pops up, drifts and shrinks to nothing.
+local function puff(point: Vector3, size: number, life: number, drift: Vector3)
+	-- An attachment in Terrain (at the origin, so its position is the world's), as ShotArt does.
+	local spot = Instance.new("Attachment")
+	spot.Position = point
+	spot.Parent = Workspace.Terrain
+	local gui = Instance.new("BillboardGui")
+	gui.AlwaysOnTop = false
+	gui.LightInfluence = 0
+	gui.Size = UDim2.fromScale(size, size)
+	local circle = Instance.new("Frame")
+	circle.AnchorPoint = Vector2.new(0.5, 0.5)
+	circle.Position = UDim2.fromScale(0.5, 0.5)
+	circle.Size = UDim2.fromScale(0.4, 0.4)
+	circle.BackgroundColor3 = SAND
+	circle.BorderSizePixel = 0
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = circle
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = SAND_EDGE
+	stroke.Thickness = 2
+	stroke.Parent = circle
+	circle.Parent = gui
+	gui.Parent = spot
+	add({
+		gui = gui,
+		age = 0,
+		update = function(age)
+			if age >= life then
+				spot:Destroy()
+				return false
+			end
+			local p = age / life
+			local scale = if p < 0.25 then 0.4 + 2.4 * p else 1 - (p - 0.25) / 0.75
+			circle.Size = UDim2.fromScale(scale, scale)
+			spot.Position = point + drift * age
+			return true
+		end,
+	})
+end
+
+-- A ring of sand bursting out flat along the ground, then gone.
+local function sandRing(point: Vector3, radius: number)
+	local ring = flatPart(SAND, 0.15)
+	local inner = flatPart(SAND_EDGE, 0)
+	local life = 0.22
+	add({
+		part = ring,
+		age = 0,
+		update = function(age)
+			if age >= life then
+				ring:Destroy()
+				inner:Destroy()
+				return false
+			end
+			local p = 1 - (1 - age / life) ^ 2
+			local d = radius * 2 * (0.3 + 0.7 * p)
+			ring.Size = Vector3.new(0.14, d, d)
+			ring.CFrame = onGround(point, 0.12)
+			local di = d * (0.55 + 0.4 * p)
+			inner.Size = Vector3.new(0.16, di, di)
+			inner.CFrame = onGround(point, 0.13)
+			inner.Color = SAND_EDGE
+			return true
+		end,
+	})
+end
+
+local function dustBurst(point: Vector3, count: number, spread: number)
+	for _ = 1, count do
+		local angle = roll:NextNumber(0, 2 * math.pi)
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		puff(
+			point + out * roll:NextNumber(0.3, spread) + Vector3.new(0, roll:NextNumber(0.4, 1.4), 0),
+			roll:NextNumber(2, 3.6),
+			roll:NextNumber(0.35, 0.6),
+			out * roll:NextNumber(2, 6) + Vector3.new(0, roll:NextNumber(1, 3), 0)
+		)
+	end
+end
+
+local function chunks(point: Vector3, count: number)
+	for i = 1, count do
+		local chunk = Instance.new("Part")
+		local size = roll:NextNumber(0.5, 1.1)
+		chunk.Size = Vector3.new(size, size * roll:NextNumber(0.6, 1), size * roll:NextNumber(0.7, 1.2))
+		chunk.Color = ROCK_TONES[i % #ROCK_TONES + 1]
+		chunk.Material = Enum.Material.SmoothPlastic
+		chunk.Anchored = true
+		chunk.CanCollide = false
+		chunk.CanQuery = false
+		chunk.CanTouch = false
+		chunk.Parent = folder
+		local angle = roll:NextNumber(0, 2 * math.pi)
+		local velocity = Vector3.new(math.cos(angle) * roll:NextNumber(8, 16), roll:NextNumber(10, 20), math.sin(angle) * roll:NextNumber(8, 16))
+		local spin = Vector3.new(roll:NextNumber(-12, 12), roll:NextNumber(-12, 12), roll:NextNumber(-12, 12))
+		local start = point + Vector3.new(0, 0.8, 0)
+		local base = chunk.Size
+		local life = roll:NextNumber(0.4, 0.6)
+		add({
+			part = chunk,
+			age = 0,
+			update = function(age)
+				if age >= life then
+					chunk:Destroy()
+					return false
+				end
+				local position = start + velocity * age + Vector3.new(0, -0.5 * 60 * age * age, 0)
+				chunk.CFrame = CFrame.new(position) * CFrame.Angles(spin.X * age, spin.Y * age, spin.Z * age)
+				chunk.Size = base * (1 - age / life)
+				return true
+			end,
+		})
+	end
+end
+
+-- A growing red disc: full size at `finish` (server time), then removed by
+-- whoever made it.
+local function marker(point: Vector3): BasePart
+	local disc = flatPart(WARN, 0.45)
+	disc.CFrame = onGround(point, 0.15)
+	return disc
+end
+
+local function sizeMarker(disc: BasePart, point: Vector3, radius: number, p: number)
+	local d = radius * 2 * math.clamp(p, 0.08, 1)
+	disc.Size = Vector3.new(0.12, d, d)
+	disc.CFrame = onGround(point, 0.15)
+end
+
+-- Thrown boulders -----------------------------------------------------------
+
+function RockArt.thrown(event: any)
+	local rock = Boulder.build(event.seed, false)
+	rock.Parent = folder
+	local landing = event.landing :: Vector3
+	flights[event.id] = {
+		id = event.id,
+		rock = rock,
+		marker = marker(landing),
+		origin = event.origin,
+		velocity = event.velocity,
+		at = event.at,
+		flight = event.flight,
+		landing = landing,
+		spin = Vector3.new(roll:NextNumber(4, 8), roll:NextNumber(-3, 3), roll:NextNumber(-2, 2)),
+	}
+end
+
+function RockArt.landed(event: any)
+	local flight = flights[event.id]
+	if flight then
+		flight.rock:Destroy()
+		flight.marker:Destroy()
+		flights[event.id] = nil
+	end
+	local point = event.position :: Vector3
+	chunks(point, 9)
+	sandRing(point, Scorpion.THROW.splashRadius)
+	dustBurst(point, 7, 3)
+	shake(point, if event.direct then 0.55 else 0.4, 30)
+end
+
+-- Per scorpion, per frame ---------------------------------------------------
+
+type Watch = { stingMarker: BasePart?, stungAt: number?, nextDust: number }
+local watches: { [Model]: Watch } = {}
+
+function RockArt.forget(model: Model)
+	local watch = watches[model]
+	if watch and watch.stingMarker then
+		watch.stingMarker:Destroy()
+	end
+	watches[model] = nil
+end
+
+-- What the scorpion's state calls for this frame: the sting's warning and
+-- impact, dust while it digs or tugs its stinger out.
+function RockArt.scorpion(model: Model, base: CFrame, state: string, t: number, stateAt: number)
+	local watch = watches[model]
+	if watch == nil then
+		watch = { stingMarker = nil, stungAt = nil, nextDust = 0 }
+		watches[model] = watch
+	end
+	local now = clock()
+
+	if state == "sting" and t < Scorpion.STING.hit then
+		local point = base:PointToWorldSpace(Scorpion.STING.point)
+		point = Vector3.new(point.X, base.Y, point.Z)
+		if watch.stingMarker == nil then
+			watch.stingMarker = marker(point)
+		end
+		sizeMarker(watch.stingMarker :: BasePart, point, Scorpion.STING.radius, t / Scorpion.STING.hit)
+	elseif watch.stingMarker then
+		watch.stingMarker:Destroy()
+		watch.stingMarker = nil
+	end
+
+	if state == "sting" and t >= Scorpion.STING.hit and watch.stungAt ~= stateAt then
+		watch.stungAt = stateAt
+		local point = base:PointToWorldSpace(Scorpion.STING.point)
+		point = Vector3.new(point.X, base.Y, point.Z)
+		sandRing(point, Scorpion.STING.radius)
+		dustBurst(point, 6, 2)
+		shake(point, 0.35, 22)
+	end
+
+	local dusty = (state == "sting" and t >= Scorpion.STING.hit and t < Scorpion.STING.pullOut + 0.1)
+		or (state == "dig" and t < Scorpion.DIG.take + 0.1)
+	if dusty and now >= watch.nextDust then
+		watch.nextDust = now + 0.12
+		local local_ = if state == "dig" then Scorpion.GRAB_POINT else Scorpion.STING.point
+		local point = base:PointToWorldSpace(local_)
+		dustBurst(Vector3.new(point.X, base.Y, point.Z), 1, 1.5)
+	end
+end
+
+-- Den boulders ---------------------------------------------------------------
+
+-- A boulder just grown in a den: pushed up from under the sand.
+function RockArt.rising(rock: Model)
+	local riseAt = rock:GetAttribute("RiseAt") :: number?
+	if riseAt == nil or clock() - riseAt > 0.6 then
+		return
+	end
+	local final = rock:GetPivot()
+	local depth = Scorpion.BOULDER_RADIUS * 2.2
+	local life = 0.45
+	rock:PivotTo(final - Vector3.new(0, depth, 0))
+	dustBurst(final.Position - Vector3.new(0, Scorpion.BOULDER_RADIUS * 0.75, 0), 5, 2)
+	add({
+		age = 0,
+		update = function(age)
+			if rock.Parent == nil then
+				return false
+			end
+			local p = math.min(1, age / life)
+			rock:PivotTo(final - Vector3.new(0, depth * (1 - p) ^ 3, 0))
+			return p < 1
+		end,
+	})
+end
+
+function RockArt.update(dt: number)
+	local now = clock()
+	for id, flight in flights do
+		local t = math.max(0, now - flight.at)
+		if t > flight.flight + 1.5 then
+			flight.rock:Destroy()
+			flight.marker:Destroy()
+			flights[id] = nil
+			continue
+		end
+		local position = Scorpion.flightAt(flight.origin, flight.velocity, t)
+		flight.rock:PivotTo(CFrame.new(position) * CFrame.Angles(flight.spin.X * t, flight.spin.Y * t, flight.spin.Z * t))
+		sizeMarker(flight.marker, flight.landing, Scorpion.THROW.splashRadius, t / flight.flight)
+	end
+
+	for i = #pieces, 1, -1 do
+		local piece = pieces[i]
+		piece.age += dt
+		if not piece.update(piece.age) then
+			table.remove(pieces, i)
+		end
+	end
+end
+
+return RockArt

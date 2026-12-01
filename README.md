@@ -22,7 +22,7 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 
 | Section | Device (client) | Network (`Net.Remotes`) | Server |
 | --- | --- | --- | --- |
-| NPCs move | NpcRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager |
+| NPCs move | NpcRenderer, ScorpionRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager; stand-ins: Gunslingers, Scorpions (Giant Scorpion: shapes and timings in Shared/Monsters) |
 | Groups move as one | FormationPlacer | GroupSnapshot | Groups (Asleep, Formation, Fight) |
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
 | Trading and auctions | TradeWindow, AuctionHouse | TradeRequests, MarketRequests | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |

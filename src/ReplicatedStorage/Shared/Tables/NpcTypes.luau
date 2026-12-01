@@ -43,6 +43,17 @@ local NpcTypes: { [string]: NpcType } = {
 		gun = "Peacekeeper",
 		damageScale = 0.5,
 	},
+	-- A monster (Server Scorpions, user 2026-12-01): keeps its distance and
+	-- throws boulders, stings anyone who gets too close. About 70 pistol
+	-- hits (22 each) to knock out.
+	GiantScorpion = {
+		name = "Giant Scorpion",
+		level = 15,
+		health = 1500,
+		rank = "boss",
+		brain = "scorpion",
+		thinkRate = 8,
+	},
 }
 
 return NpcTypes
