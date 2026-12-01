@@ -43,6 +43,28 @@ local NpcTypes: { [string]: NpcType } = {
 		gun = "Peacekeeper",
 		damageScale = 0.5,
 	},
+	-- Scorpions (Server Scorpions, user 2026-12-01: "a smaller scorpion and
+	-- a mother scorpion, only the mother throws boulders"). Shapes, sizes and
+	-- moves per kind are Shared.Monsters.Scorpion VARIANTS.
+	-- The mother keeps her distance and throws boulders, and stings anyone
+	-- who gets too close. About 110 pistol hits (22 each) to knock out.
+	MotherScorpion = {
+		name = "Mother Scorpion",
+		level = 18,
+		health = 2400,
+		rank = "boss",
+		brain = "scorpion",
+		thinkRate = 8,
+	},
+	-- Her brood: small and quick, they run at you and sting. Seven hits.
+	Scorpion = {
+		name = "Scorpion",
+		level = 6,
+		health = 150,
+		rank = "mob",
+		brain = "scorpion",
+		thinkRate = 8,
+	},
 }
 
 return NpcTypes
