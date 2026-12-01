@@ -103,6 +103,7 @@ type Leg = {
 	swing: boolean,
 	q: number, -- how far through its swing (0..1)
 	settle: number?, -- seconds into a settling step
+	settleTime: number, -- how long that step takes
 	lastP: number?, -- where it was in the gait's cycle last frame
 }
 
@@ -316,6 +317,7 @@ function Look.new(model: Model, root: BasePart): Look
 			swing = false,
 			q = 0,
 			settle = nil,
+			settleTime = SETTLE_TIME,
 			lastP = nil,
 		})
 	end
@@ -451,6 +453,9 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 	-- A short step from where the foot is to under its hip.
 	local function settle(leg: Leg, rest: Vector3)
 		leg.settle = 0
+		-- Its length is fixed as it starts. While moving, it takes as long as a
+		-- stride's swing; standing, a quick shuffle.
+		leg.settleTime = if moving then period * (1 - g.duty) else SETTLE_TIME * math.sqrt(s)
 		leg.from = leg.foot
 		leg.to = Vector3.new(rest.X, groundY(look, rest), rest.Z)
 		look.lastSettle = now
@@ -460,9 +465,7 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 		local rest = base:PointToWorldSpace(leg.rest * s)
 		if leg.settle and not want.air and not want.folded then
 			leg.settle = (leg.settle :: number) + dt
-			-- While moving, a catch-up step takes as long as a stride's swing.
-			local stepTime = if moving then period * (1 - g.duty) else SETTLE_TIME * math.sqrt(s)
-			local q = math.min(1, (leg.settle :: number) / stepTime)
+			local q = math.min(1, (leg.settle :: number) / leg.settleTime)
 			local target = if moving then rest + flatVelocity * (period * g.duty * 0.5) else rest
 			leg.to = Vector3.new(target.X, leg.to.Y, target.Z)
 			leg.foot = leg.from:Lerp(leg.to, q * q * (3 - 2 * q)) + UP * (math.sin(math.pi * q) * 0.3 * s)
@@ -516,7 +519,9 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 			else
 				-- Planted, but left too far behind (a sharp turn, a lurch): a quick
 				-- catch-up step, never a teleport.
-				if (Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z)).Magnitude > CATCH_UP * s then
+				-- (A stride itself leaves a foot half a stance behind: only beyond that.)
+				local stanceHalf = flatVelocity.Magnitude * period * g.duty * 0.5
+				if (Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z)).Magnitude > stanceHalf + CATCH_UP * s then
 					settle(leg, rest)
 				end
 			end
