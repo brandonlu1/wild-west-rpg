@@ -181,9 +181,15 @@ local function dress(p: BasePart, color: Color3)
 	p.Massless = true
 end
 
+-- A painted part carries its own colours (mesh vertex colours, which the part
+-- colour multiplies): it stays white.
+local PAINTED = Color3.new(1, 1, 1)
+
 local function roleColor(kind: Canine.Kind, role: string): Color3
 	if role == "eye" then
 		return kind.eyeGlow
+	elseif role == "paint" then
+		return PAINTED
 	end
 	return kind.colors[role] or kind.colors.pale
 end
@@ -246,7 +252,7 @@ function Look.new(model: Model, root: BasePart): Look
 	if template and template:IsA("MeshPart") and rootTemplate and rootTemplate:IsA("BasePart") then
 		look.meshes = true
 		local body = template:Clone()
-		dress(body, kind.colors.coat)
+		dress(body, if (mesh :: any).painted then PAINTED else kind.colors.coat)
 		body.Size = template.Size * s
 		look.body = body
 		look.bodyAt = rootTemplate.CFrame:PointToObjectSpace(template.Position)
