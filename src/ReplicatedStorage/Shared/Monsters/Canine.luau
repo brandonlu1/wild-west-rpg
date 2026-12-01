@@ -10,7 +10,8 @@
 	            badly hurt one runs away
 	  Wolf      big; stalks in, bites up close and pounces from further out
 	            (crouches, leaps, lands on where you were)
-	  DireWolf  the boss: a huge black wolf with bone spikes. Bites and
+	  DireWolf  the boss: a huge hunched desert monster wolf with a mane,
+	            ribs showing and bone spikes. Bites and
 	            pounces like a wolf, and now and then howls: every wolf near
 	            it is rallied for a while (faster, harder bites)
 
@@ -33,19 +34,6 @@ local Canine = {}
 
 Canine.TAG = "Canine"
 
--- The skeleton (scale 1): must match tools/monsters/canine.py.
-Canine.NECK_ROOT = Vector3.new(0, 3.55, -2.0)
-Canine.HEAD_REST = Vector3.new(0, 4.25, -2.75)
-Canine.SHOULDER = Vector3.new(0.62, 3.05, -1.55) -- right; the left mirrors x
-Canine.HIP = Vector3.new(0.62, 3.05, 1.65)
-Canine.TAIL_ROOT = Vector3.new(0, 3.45, 2.35)
-Canine.FRONT = { 1.55, 1.45 }
-Canine.HIND = { 1.5, 1.45 }
-Canine.HOCK = 1.0
-Canine.PAW_H = 0.22
-Canine.TAIL = { 1.3, 1.5 }
-Canine.FEET = { front = Vector3.new(0.68, 0, -1.75), hind = Vector3.new(0.7, 0, 1.85) } -- right side
-
 Canine.HULL = Vector3.new(2.0, 2.4, 5.2)
 Canine.HIP_HEIGHT = 1.4
 Canine.HITBOXES = { -- root space
@@ -64,6 +52,7 @@ export type Variant = {
 	scale: number,
 	tempo: number,
 	style: string, -- "coyote" (circle, dart in, run out) or "wolf" (stalk, bite, pounce)
+	body: string, -- which Blender body (Tables.CanineMesh): "wolf" or "dire"
 	biteDamage: number,
 	pounceDamage: number?,
 	howls: boolean,
@@ -73,7 +62,7 @@ export type Variant = {
 	aggro: number,
 	respawn: number,
 	eyeGlow: Color3,
-	colors: { [string]: Color3 }, -- coat, dark, pale, tooth, bone
+	colors: { [string]: Color3 }, -- coat (the fur's base, under the fur texture), pale (jaw), tooth, bone, claw
 }
 
 Canine.VARIANTS = {
@@ -82,6 +71,7 @@ Canine.VARIANTS = {
 		scale = 0.7,
 		tempo = 1.3,
 		style = "coyote",
+		body = "wolf",
 		biteDamage = 8,
 		howls = false,
 		spikes = false,
@@ -92,10 +82,10 @@ Canine.VARIANTS = {
 		eyeGlow = Color3.fromRGB(255, 176, 40),
 		colors = {
 			coat = Color3.fromRGB(178, 136, 88),
-			dark = Color3.fromRGB(118, 86, 56),
 			pale = Color3.fromRGB(226, 206, 170),
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
+			claw = Color3.fromRGB(44, 38, 34),
 		},
 	} :: Variant,
 	Wolf = {
@@ -103,6 +93,7 @@ Canine.VARIANTS = {
 		scale = 1,
 		tempo = 1,
 		style = "wolf",
+		body = "wolf",
 		biteDamage = 14,
 		pounceDamage = 20,
 		howls = false,
@@ -114,10 +105,10 @@ Canine.VARIANTS = {
 		eyeGlow = Color3.fromRGB(255, 214, 60),
 		colors = {
 			coat = Color3.fromRGB(122, 120, 118),
-			dark = Color3.fromRGB(78, 76, 78),
 			pale = Color3.fromRGB(196, 192, 184),
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
+			claw = Color3.fromRGB(44, 38, 34),
 		},
 	} :: Variant,
 	DireWolf = {
@@ -125,6 +116,7 @@ Canine.VARIANTS = {
 		scale = 1.6,
 		tempo = 0.9,
 		style = "wolf",
+		body = "dire",
 		biteDamage = 26,
 		pounceDamage = 38,
 		howls = true,
@@ -135,11 +127,11 @@ Canine.VARIANTS = {
 		respawn = 25,
 		eyeGlow = Color3.fromRGB(255, 40, 24),
 		colors = {
-			coat = Color3.fromRGB(46, 44, 46),
-			dark = Color3.fromRGB(28, 26, 28),
-			pale = Color3.fromRGB(110, 104, 100),
+			coat = Color3.fromRGB(104, 84, 66),
+			pale = Color3.fromRGB(92, 74, 62),
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
+			claw = Color3.fromRGB(44, 38, 34),
 		},
 	} :: Variant,
 }
