@@ -2850,7 +2850,32 @@ def grip_lua(pose=None):
 
 
 # name, keys, loop, priority, joints (None = whole body)
+def ride_sit():
+    """In the saddle (2026-12-01, horses): thighs swung out over the horse's
+    barrel and a little forward, shins hanging to the stirrups, heels down,
+    both hands low in front holding the reins. A slow two-key loop so the
+    rider breathes; the horse's gait carries the rest. The SeatWeld puts the
+    hip joints on the saddle's seat, so LowerTorso keeps its height."""
+    right_leg = {
+        "RightUpperLeg": P(rx=28, ry=-8, rz=38),
+        "RightLowerLeg": P(rx=-34, rz=-30),
+        "RightFoot": P(rx=10, rz=-6),
+    }
+    right_arm = {
+        "RightUpperArm": P(rx=22, rz=10),
+        "RightLowerArm": P(rx=62),
+        "RightHand": P(rx=-8, rz=-10),
+    }
+    base = merge(right_leg, mirror(right_leg), right_arm, mirror(right_arm), {
+        "UpperTorso": P(rx=-3), "Head": P(rx=3),
+    })
+    breathe = merge(base, {"UpperTorso": P(rx=-4.5), "Head": P(rx=4.5),
+                           "RightLowerArm": P(rx=58), "LeftLowerArm": P(rx=58)})
+    return [(0.0, base, CUBIC, INOUT), (1.6, breathe, CUBIC, INOUT), (3.2, base, CUBIC, INOUT)]
+
+
 CLIPS = [
+    ("RideSit", ride_sit(), True, MOVEMENT, None),
     ("AnimeIdle", idle_anime(), True, IDLE, None),
     ("AnimeWalk", walk_anime(), True, MOVEMENT, None),
     ("AnimeSprint", run_anime_guns(), True, MOVEMENT, None),

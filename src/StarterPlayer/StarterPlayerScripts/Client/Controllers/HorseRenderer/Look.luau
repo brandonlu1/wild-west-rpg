@@ -1,0 +1,606 @@
+--!strict
+--[[
+	HorseRenderer.Look: one horse drawn on this device: the Blender horse
+	(tools/caravan/horse.py), skinned Body and Hair whose bones this moves
+	every frame, hooves and eyes on their bones, and its tack (saddle or
+	draft harness, by the Tack attribute) on its bones.
+
+	Each frame it works out where the skeleton's joints are (HorseMesh.joints
+	in the standing pose), then turns every bone to span its joints:
+
+	  Legs   a gait cycle chosen by ground speed (Horse.GAITS): a four-beat
+	         walk, a diagonal trot, a gallop leading with the right fore.
+	         Each hoof is planted while it bears weight (it slides back at
+	         exactly the ground speed) and arcs forward, folded, in between.
+	         Front legs swing from the top of the shoulder blade and fold at
+	         the knee; hind legs fold at stifle and hock. A stride too long
+	         for a leg tips its pastern (front) or cannon (hind) instead of
+	         lifting the hoof off the ground
+	  Body   dips into each trot beat, rocks at the gallop, sinks a touch
+	         as the legs reach
+	  Neck   nods with the walk, pumps at the gallop, drops to graze, lifts
+	         when alert
+	  Tail   hangs and swishes; streams out at the gallop
+	  Reins  from the bit to the rider's hands (or lying on the neck);
+	         a hitched horse's reins and traces are the caravan's to draw
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+local Horse = require(ReplicatedStorage.Shared.Mounts.Horse)
+local HorseMesh = require(ReplicatedStorage.Shared.Tables.HorseMesh)
+
+local Look = {}
+
+local JOINT = HorseMesh.joints
+local X_AXIS = Vector3.new(1, 0, 0)
+local BONE_ORDER = {
+	"Hips", "Spine", "Chest", "Neck1", "Neck2", "Head", "Tail1", "Tail2", "Tail3",
+	"FrontUpper.R", "FrontLower.R", "FrontCannon.R", "FrontHoof.R", "HindUpper.R", "HindLower.R", "HindCannon.R", "HindHoof.R",
+	"FrontUpper.L", "FrontLower.L", "FrontCannon.L", "FrontHoof.L", "HindUpper.L", "HindLower.L", "HindCannon.L", "HindHoof.L",
+}
+local LEGS = {
+	{ key = "FR", side = ".R", front = true },
+	{ key = "FL", side = ".L", front = true },
+	{ key = "HR", side = ".R", front = false },
+	{ key = "HL", side = ".L", front = false },
+}
+local SMOOTH_HITCHED = 18 -- a hitched horse is moved by an anchored CFrame: ease toward it
+local GAIT_BLEND = 0.3 -- seconds to change gait
+local REIN_SAG = 0.35
+
+type Rigid = { part: BasePart, bone: string, offset: CFrame }
+
+export type Look = {
+	model: Model,
+	root: BasePart,
+	meshes: boolean,
+	folder: Model,
+	tackFolder: Folder,
+	tack: string,
+	coat: Horse.Coat,
+	body: MeshPart?,
+	hair: MeshPart?,
+	rootPart: BasePart?,
+	bodyAt: Vector3,
+	hairAt: Vector3,
+	bones: { [string]: Bone },
+	restRot: { [string]: CFrame },
+	restWorld: { [string]: CFrame },
+	rigid: { Rigid },
+	tackRigid: { Rigid },
+	reins: { BasePart },
+	base: CFrame?,
+	lastBase: CFrame?,
+	velocity: Vector3,
+	speed: number,
+	phase: number,
+	gait: string,
+	fromGait: string,
+	blend: number,
+	lift: number,
+	pitch: number,
+	neck: number,
+	head: number,
+	tailLift: number,
+	boneWorld: { [string]: CFrame },
+}
+
+local function art(key: string): Instance?
+	local folder = ReplicatedStorage:FindFirstChild("Art")
+	return folder and folder:FindFirstChild(key)
+end
+
+function Look.meshesReady(): boolean
+	return art("horse") ~= nil
+end
+
+local function dress(p: BasePart, color: Color3)
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = true
+	p.Massless = true
+end
+
+local function approach(c: number, w: number, r: number, dt: number): number
+	return c + (w - c) * (1 - math.exp(-r * dt))
+end
+
+local function smoothstep(t: number): number
+	return t * t * (3 - 2 * t)
+end
+
+-- The shortest turn taking direction `a` to direction `b`.
+local function turnBetween(a: Vector3, b: Vector3): CFrame
+	local dot = math.clamp(a:Dot(b), -1, 1)
+	if dot > 0.99999 then
+		return CFrame.new()
+	end
+	local axis = a:Cross(b)
+	if axis.Magnitude < 1e-6 then
+		axis = if math.abs(a.X) < 0.9 then a:Cross(X_AXIS) else a:Cross(Vector3.new(0, 1, 0))
+	end
+	return CFrame.fromAxisAngle(axis.Unit, math.acos(dot))
+end
+
+local function ik2(a: Vector3, target: Vector3, l1: number, l2: number, pole: Vector3): (Vector3, Vector3)
+	local offset = target - a
+	local distance = math.clamp(offset.Magnitude, math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3)
+	local dir = if offset.Magnitude > 1e-4 then offset.Unit else Vector3.new(0, -1, 0)
+	local along = (l1 * l1 - l2 * l2 + distance * distance) / (2 * distance)
+	local out = math.sqrt(math.max(0, l1 * l1 - along * along))
+	local side = pole - dir * pole:Dot(dir)
+	side = if side.Magnitude > 1e-4 then side.Unit else X_AXIS
+	return a + dir * along + side * out, a + dir * distance
+end
+
+--[[
+	The leg's lower end above a planted toe: `offset` (toe to fetlock, or toe
+	to hock) is tipped about `axis` toward the anchor (shoulder or hip) as far
+	as it takes for the anchor to reach it with `reach`. Returns the point and
+	the turn used (so the rest of the lower leg tips with it).
+]]
+local function reachable(anchor: Vector3, toe: Vector3, offset: Vector3, axis: Vector3, reach: number): (Vector3, CFrame)
+	local point = toe + offset
+	if (point - anchor).Magnitude <= reach then
+		return point, CFrame.new()
+	end
+	local best = CFrame.new()
+	local lo, hi = 0, math.rad(70)
+	-- Which way to tip: toward the anchor.
+	local towards = if (toe + CFrame.fromAxisAngle(axis, 0.1):VectorToWorldSpace(offset) - anchor).Magnitude
+			< (point - anchor).Magnitude
+		then 1
+		else -1
+	for _ = 1, 10 do
+		local mid = (lo + hi) / 2
+		local turn = CFrame.fromAxisAngle(axis, towards * mid)
+		if (toe + turn:VectorToWorldSpace(offset) - anchor).Magnitude <= reach then
+			hi = mid
+			best = turn
+		else
+			lo = mid
+		end
+	end
+	if hi == math.rad(70) then
+		best = CFrame.fromAxisAngle(axis, towards * hi)
+	end
+	return toe + best:VectorToWorldSpace(offset), best
+end
+
+local function clearTack(look: Look)
+	for _, item in look.tackRigid do
+		item.part:Destroy()
+	end
+	look.tackRigid = {}
+end
+
+local function buildTack(look: Look)
+	clearTack(look)
+	local tack = (look.model:GetAttribute("Tack") :: string?) or "none"
+	look.tack = tack
+	if tack ~= "saddle" and tack ~= "harness" then
+		return
+	end
+	local source = art(tack)
+	if source == nil then
+		look.tack = "" -- try again once it loads
+		return
+	end
+	for name, info in (HorseMesh :: any)[tack] do
+		local template = source:FindFirstChild(name)
+		local rest = look.restWorld[info.bone]
+		if template and template:IsA("MeshPart") and rest then
+			local p = template:Clone()
+			dress(p, Horse.TACK_COLORS[name] or Horse.LEATHER)
+			p.Parent = look.tackFolder
+			table.insert(look.tackRigid, { part = p, bone = info.bone, offset = rest:ToObjectSpace(template.CFrame) })
+		end
+	end
+end
+
+local function makeRein(parent: Instance): BasePart
+	local p = Instance.new("Part")
+	p.Size = Vector3.new(0.05, 0.05, 1)
+	dress(p, Horse.LEATHER)
+	p.CastShadow = false
+	p.Parent = parent
+	return p
+end
+
+function Look.new(model: Model, root: BasePart): Look
+	local coat = Horse.coat(model:GetAttribute("Coat") :: string?)
+	local folder = Instance.new("Model")
+	folder.Name = "Look"
+	Instance.new("AnimationController").Parent = folder -- skinned meshes deform under one
+	local tackFolder = Instance.new("Folder")
+	tackFolder.Name = "Tack"
+	tackFolder.Parent = folder
+
+	local look: Look = {
+		model = model,
+		root = root,
+		meshes = false,
+		folder = folder,
+		tackFolder = tackFolder,
+		tack = "",
+		coat = coat,
+		body = nil,
+		hair = nil,
+		rootPart = nil,
+		bodyAt = Vector3.zero,
+		hairAt = Vector3.zero,
+		bones = {},
+		restRot = {},
+		restWorld = {},
+		rigid = {},
+		tackRigid = {},
+		reins = {},
+		base = nil,
+		lastBase = nil,
+		velocity = Vector3.zero,
+		speed = 0,
+		phase = math.random(),
+		gait = "walk",
+		fromGait = "walk",
+		blend = 1,
+		lift = 0,
+		pitch = 0,
+		neck = 0,
+		head = 0,
+		tailLift = 0,
+		boneWorld = {},
+	}
+
+	local source = art("horse")
+	local body = source and source:FindFirstChild("Body")
+	local hair = source and source:FindFirstChild("Hair")
+	local rootTemplate = source and source:FindFirstChild("RootPart")
+	if body and body:IsA("MeshPart") and hair and hair:IsA("MeshPart") and rootTemplate and rootTemplate:IsA("BasePart") then
+		look.meshes = true
+		local rootPart = rootTemplate:Clone()
+		dress(rootPart, coat.coat)
+		rootPart.Transparency = 1
+		rootPart.CastShadow = false
+		rootPart.Size = Vector3.new(0.2, 0.2, 0.2)
+		look.rootPart = rootPart
+		for _, item in rootPart:GetDescendants() do
+			if item:IsA("Bone") then
+				look.bones[item.Name] = item
+			end
+		end
+		for _, item in rootTemplate:GetDescendants() do
+			if item:IsA("Bone") then
+				local world = rootTemplate.CFrame:ToObjectSpace(item.WorldCFrame)
+				look.restRot[item.Name] = world.Rotation
+				look.restWorld[item.Name] = world
+			end
+		end
+		-- Bones only bend a skinned mesh in the same assembly (measured
+		-- 2026-12-01 with the wolf): weld both meshes to the bone root.
+		for _, pair in { { body, coat.coat, "body" }, { hair, coat.hair, "hair" } } do
+			local template = pair[1] :: MeshPart
+			local mesh = template:Clone()
+			dress(mesh, pair[2] :: Color3)
+			local at = rootTemplate.CFrame:PointToObjectSpace(template.Position)
+			mesh.CFrame = rootPart.CFrame * CFrame.new(at)
+			local weld = Instance.new("WeldConstraint")
+			weld.Part0 = rootPart
+			weld.Part1 = mesh
+			weld.Parent = mesh
+			mesh.Parent = folder
+			if pair[3] == "body" then
+				look.body = mesh
+				look.bodyAt = at
+			else
+				look.hair = mesh
+				look.hairAt = at
+			end
+		end
+		rootPart.Parent = folder
+		for name, info in HorseMesh.horse do
+			local template = (source :: Instance):FindFirstChild(name)
+			local rest = look.restWorld[info.bone]
+			if template and template:IsA("MeshPart") and rest then
+				local p = template:Clone()
+				dress(p, if name == "Eyes" then Color3.fromRGB(20, 16, 14) else coat.hoof)
+				if name == "Eyes" then
+					p.Material = Enum.Material.Glass
+				end
+				p.Parent = folder
+				table.insert(look.rigid, { part = p, bone = info.bone, offset = rest:ToObjectSpace(template.CFrame) })
+			end
+		end
+		buildTack(look)
+	end
+	for _ = 1, 4 do
+		table.insert(look.reins, makeRein(folder))
+	end
+	folder.Parent = model
+	return look
+end
+
+function Look.destroy(look: Look)
+	look.folder:Destroy()
+end
+
+-- World position of a tack point (HorseMesh.bit / hameRing, right side;
+-- `side` -1 mirrors it) from the last pose.
+function Look.point(look: Look, which: string, side: number): Vector3?
+	local rest = if which == "bit" then HorseMesh.bit elseif which == "hame" then HorseMesh.hameRing else nil
+	local bone = if which == "bit" then "Head" else "Neck1"
+	local world = look.boneWorld[bone]
+	local restBone = look.restWorld[bone]
+	if rest == nil or world == nil or restBone == nil then
+		return nil
+	end
+	local p = Vector3.new(rest.X * side, rest.Y, rest.Z)
+	return world:PointToWorldSpace(restBone:PointToObjectSpace(p))
+end
+
+-- Feet ---------------------------------------------------------------------
+
+-- Where one foot is in the horse's ground frame for gait `g` at cycle phase
+-- `phase`: z (studs along the body from its standing spot), lift, and how
+-- far through its swing it is (0 when planted).
+local function footIn(g: Horse.Gait, key: string, phase: number, amount: number): (number, number, number)
+	local p = (phase + g.phase[key]) % 1
+	local reach = g.stride * g.duty * amount
+	if p < g.duty then
+		local s = p / g.duty
+		return reach * (s - 0.5), 0, 0
+	end
+	local u = (p - g.duty) / (1 - g.duty)
+	return reach * (0.5 - smoothstep(u)), g.lift * amount * math.sin(math.pi * u), u
+end
+
+-- Every frame ---------------------------------------------------------------
+
+function Look.update(look: Look, now: number, dt: number)
+	local model = look.model
+	local tack = (model:GetAttribute("Tack") :: string?) or "none"
+	if tack ~= look.tack and look.meshes then
+		buildTack(look)
+	end
+	local body = look.body
+	if body == nil then
+		return
+	end
+
+	-- Where the horse is. A hitched horse's hull is anchored and moved by the
+	-- server; its updates come in steps, so ease toward them.
+	local target = Horse.base(look.root.CFrame)
+	local base = target
+	if model:GetAttribute("Hitched") ~= nil and look.base then
+		base = (look.base :: CFrame):Lerp(target, 1 - math.exp(-SMOOTH_HITCHED * dt))
+	end
+	look.base = base
+	local ahead = Vector3.new(base.LookVector.X, 0, base.LookVector.Z)
+	ahead = if ahead.Magnitude > 1e-4 then ahead.Unit else Vector3.new(0, 0, -1)
+	local ground = CFrame.lookAt(base.Position, base.Position + ahead) -- level: hooves stay flat
+	if look.lastBase and dt > 0 then
+		local moved = (base.Position - (look.lastBase :: CFrame).Position) / dt
+		if moved.Magnitude > 150 then
+			moved = Vector3.zero
+		end
+		look.velocity = look.velocity:Lerp(moved, 1 - math.exp(-10 * dt))
+	end
+	look.lastBase = base
+	local speed = math.max(0, Vector3.new(look.velocity.X, 0, look.velocity.Z):Dot(ahead))
+	look.speed = speed
+
+	-- Gait and cycle.
+	local wantGait = Horse.gaitFor(speed, look.gait)
+	if wantGait ~= look.gait then
+		look.fromGait = look.gait
+		look.gait = wantGait
+		look.blend = 0
+	end
+	look.blend = math.min(1, look.blend + dt / GAIT_BLEND)
+	local gait = Horse.GAITS[look.gait]
+	local fromGait = Horse.GAITS[look.fromGait]
+	local stride = gait.stride + (fromGait.stride - gait.stride) * (1 - look.blend)
+	look.phase = (look.phase + speed / stride * dt) % 1
+	local amount = math.clamp(speed / 2.5, 0, 1)
+
+	-- Body motion.
+	local mood = (model:GetAttribute("Mood") :: string?) or "calm"
+	local cycle = look.phase * 2 * math.pi
+	local bob, rock, neckBeat = 0, 0, 0
+	if look.gait == "walk" then
+		bob = -0.04 * math.abs(math.sin(cycle * 2))
+		neckBeat = math.rad(4) * math.sin(cycle * 2)
+	elseif look.gait == "trot" then
+		bob = -0.14 * math.abs(math.sin(cycle * 2))
+		neckBeat = math.rad(2) * math.sin(cycle * 2)
+	else
+		bob = -0.1 + 0.18 * math.sin(cycle)
+		rock = math.rad(4) * math.sin(cycle + 0.6)
+		neckBeat = math.rad(8) * math.sin(cycle + 1.2)
+	end
+	local reachSink = -0.18 * amount
+	look.lift = approach(look.lift, (bob * amount) + reachSink, 14, dt)
+	look.pitch = approach(look.pitch, rock * amount, 10, dt)
+	local wantNeck, wantHead = 0, 0
+	if mood == "graze" and speed < 0.5 then
+		wantNeck, wantHead = math.rad(-58), math.rad(-22)
+	elseif mood == "alert" then
+		wantNeck, wantHead = math.rad(12), math.rad(-6)
+	elseif look.gait == "gallop" then
+		wantNeck, wantHead = math.rad(-10), math.rad(10)
+	end
+	look.neck = approach(look.neck, wantNeck, 3, dt)
+	look.head = approach(look.head, wantHead, 3, dt)
+	look.tailLift = approach(look.tailLift, if look.gait == "gallop" then 0.9 * amount else 0, 4, dt)
+
+	local bodyCF = ground * CFrame.new(0, 3.6, 0) * CFrame.Angles(look.pitch, 0, 0) * CFrame.new(0, -3.6 + look.lift, 0)
+	local function rigidJoint(name: string): Vector3
+		return bodyCF:PointToWorldSpace(JOINT[name])
+	end
+
+	local P: { [string]: Vector3 } = {}
+	for _, name in { "croup", "loin", "back", "withers", "tailRoot" } do
+		P[name] = rigidJoint(name)
+	end
+	-- Neck and head: the neck turns about the withers, the head about the poll.
+	local neckTurn = CFrame.Angles(look.neck + neckBeat * amount, 0, 0)
+	local withers = JOINT.withers
+	local function neckPoint(v: Vector3): Vector3
+		return withers + neckTurn:VectorToWorldSpace(v - withers)
+	end
+	local poll = neckPoint(JOINT.poll)
+	P.neckMid = bodyCF:PointToWorldSpace(neckPoint(JOINT.neckMid))
+	P.poll = bodyCF:PointToWorldSpace(poll)
+	local headDir = (neckTurn * CFrame.Angles(look.head, 0, 0)):VectorToWorldSpace(JOINT.nose - JOINT.poll)
+	P.nose = bodyCF:PointToWorldSpace(poll + headDir)
+
+	-- Tail.
+	local swish = math.sin(now * 1.3 + look.phase) * 0.35 + math.sin(now * 3.1) * 0.08
+	local tl = look.tailLift
+	local lengths = {
+		(JOINT.tail1 - JOINT.tailRoot).Magnitude,
+		(JOINT.tail2 - JOINT.tail1).Magnitude,
+		(JOINT.tailTip - JOINT.tail2).Magnitude,
+	}
+	P.tail1 = P.tailRoot + bodyCF:VectorToWorldSpace(Vector3.new(swish * 0.4, -1 + tl * 0.9, 0.55 + tl).Unit) * lengths[1]
+	P.tail2 = P.tail1 + bodyCF:VectorToWorldSpace(Vector3.new(swish * 0.8, -1 + tl * 0.7, 0.15 + tl * 1.2).Unit) * lengths[2]
+	P.tailTip = P.tail2 + bodyCF:VectorToWorldSpace(Vector3.new(swish * 1.1, -1 + tl * 0.5, 0.05 + tl * 1.2).Unit) * lengths[3]
+
+	-- Legs.
+	local across = ground.RightVector
+	for _, leg in LEGS do
+		local x = leg.side
+		local zNow, liftNow, swingNow = footIn(gait, leg.key, look.phase, amount)
+		local zWas, liftWas, swingWas = footIn(fromGait, leg.key, look.phase, amount)
+		local w = smoothstep(look.blend)
+		local dz = zWas + (zNow - zWas) * w
+		local up = liftWas + (liftNow - liftWas) * w
+		local swing = swingWas + (swingNow - swingWas) * w
+		local toeName = if leg.front then "toe" .. x else "htoe" .. x
+		local rest = JOINT[toeName]
+		local toe = ground:PointToWorldSpace(Vector3.new(rest.X, up, rest.Z + dz))
+		-- In the swing the hoof folds back (toe trailing).
+		local fold = CFrame.fromAxisAngle(across, -math.sin(math.pi * swing) * (if leg.front then math.rad(95) else math.rad(45)))
+		if leg.front then
+			local scapula = rigidJoint("scapula" .. x)
+			local knee0, fet0, elbow0 = JOINT["knee" .. x], JOINT["fetlock" .. x], JOINT["elbow" .. x]
+			local l1 = (knee0 - JOINT["scapula" .. x]).Magnitude
+			local l2 = (fet0 - knee0).Magnitude
+			local offset = fold:VectorToWorldSpace(ground:VectorToWorldSpace(fet0 - JOINT[toeName]))
+			local fetlock = reachable(scapula, toe, offset, across, l1 + l2 - 0.01)
+			local knee, reached = ik2(scapula, fetlock, l1, l2, ahead)
+			local restDir = bodyCF:VectorToWorldSpace(knee0 - JOINT["scapula" .. x]).Unit
+			local turn = turnBetween(restDir, (knee - scapula).Unit)
+			P["scapula" .. x] = scapula
+			P["elbow" .. x] = scapula + turn:VectorToWorldSpace(bodyCF:VectorToWorldSpace(elbow0 - JOINT["scapula" .. x]))
+			P["knee" .. x] = knee
+			P["fetlock" .. x] = reached
+			P["toe" .. x] = toe
+		else
+			local hip = rigidJoint("hip" .. x)
+			local stifle0, hock0, fet0 = JOINT["stifle" .. x], JOINT["hock" .. x], JOINT["hfetlock" .. x]
+			local l1 = (stifle0 - JOINT["hip" .. x]).Magnitude
+			local l2 = (hock0 - stifle0).Magnitude
+			local hockOffset = fold:VectorToWorldSpace(ground:VectorToWorldSpace(hock0 - JOINT[toeName]))
+			local hock, tip = reachable(hip, toe, hockOffset, across, l1 + l2 - 0.01)
+			local stifle, reached = ik2(hip, hock, l1, l2, ahead)
+			local fetOffset = (tip * fold):VectorToWorldSpace(ground:VectorToWorldSpace(fet0 - JOINT[toeName]))
+			P["hip" .. x] = hip
+			P["stifle" .. x] = stifle
+			P["hock" .. x] = reached
+			P["hfetlock" .. x] = toe + fetOffset
+			P["htoe" .. x] = toe
+		end
+	end
+
+	-- Bones: the bone root rides the body frame; every bone is turned to
+	-- span its joints. The mesh follows Bone.Transform (a pose on top of the
+	-- bone's rest offset); writing WorldCFrame would move the rest instead.
+	local rootCF = bodyCF
+	if look.rootPart then
+		look.rootPart.CFrame = rootCF
+	end
+	body.CFrame = rootCF * CFrame.new(look.bodyAt)
+	if look.hair then
+		look.hair.CFrame = rootCF * CFrame.new(look.hairAt)
+	end
+	local bodyRot = rootCF.Rotation
+	local boneWorld = look.boneWorld
+	for _, name in BONE_ORDER do
+		local bone = look.bones[name]
+		local info = HorseMesh.bones[name]
+		local rest = look.restRot[name]
+		if bone == nil or info == nil or rest == nil then
+			continue
+		end
+		local a, b = P[info.from], P[info.to]
+		if a == nil or b == nil then
+			continue
+		end
+		local restRot = bodyRot * rest
+		local span = b - a
+		local turned = if span.Magnitude > 1e-4 then turnBetween(restRot.UpVector, span.Unit) * restRot else restRot
+		local world = CFrame.new(a) * turned
+		local parentBone = bone.Parent
+		local parentCF = if parentBone and parentBone:IsA("Bone") then boneWorld[parentBone.Name] or rootCF else rootCF
+		bone.Transform = (parentCF * bone.CFrame):ToObjectSpace(world)
+		boneWorld[name] = world
+	end
+
+	-- Rigid pieces and tack ride their bones.
+	local parts: { BasePart } = {}
+	local frames: { CFrame } = {}
+	for _, list in { look.rigid, look.tackRigid } do
+		for _, item in list do
+			local boneCF = boneWorld[item.bone]
+			if boneCF then
+				table.insert(parts, item.part)
+				table.insert(frames, boneCF * item.offset)
+			end
+		end
+	end
+
+	-- Reins: to the rider's hands, or lying on the neck. A hitched horse's are the caravan's.
+	local showReins = tack == "saddle"
+	local bitR, bitL = Look.point(look, "bit", 1), Look.point(look, "bit", -1)
+	if showReins and bitR and bitL then
+		local seat = model:FindFirstChild("Saddle")
+		local occupant = seat and seat:IsA("Seat") and seat.Occupant
+		local rider = occupant and occupant.Parent
+		local handR = rider and rider:FindFirstChild("RightHand")
+		local handL = rider and rider:FindFirstChild("LeftHand")
+		local withersTop = bodyCF:PointToWorldSpace(JOINT.withers + Vector3.new(0, 0.55, 0))
+		local ends = {
+			{ bitR, if handR and handR:IsA("BasePart") then handR.Position else withersTop + across * 0.25 },
+			{ bitL, if handL and handL:IsA("BasePart") then handL.Position else withersTop - across * 0.25 },
+		}
+		for i, pair in ends do
+			local a, b = pair[1], pair[2]
+			local mid = (a + b) / 2 - Vector3.new(0, REIN_SAG, 0)
+			for j, seg in { { a, mid }, { mid, b } } do
+				local p = look.reins[(i - 1) * 2 + j]
+				local from, to = seg[1], seg[2]
+				local len = (to - from).Magnitude
+				p.Size = Vector3.new(0.05, 0.05, math.max(len, 0.05))
+				table.insert(parts, p)
+				table.insert(frames, CFrame.lookAt((from + to) / 2, to))
+			end
+		end
+	end
+	for _, p in look.reins do
+		local want = if showReins then 0 else 1
+		if p.Transparency ~= want then
+			p.Transparency = want
+		end
+	end
+	if #parts > 0 then
+		Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+return Look

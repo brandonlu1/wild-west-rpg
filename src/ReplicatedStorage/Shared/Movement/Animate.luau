@@ -70,6 +70,7 @@ local FALLBACK: { [string]: string } = {
 	slideAimLeft = "slide",
 	slideAimRight = "slide",
 	slideAimBack = "slide",
+	ride = "sit",
 }
 
 -- The walk for each value of the "StrideFace" attribute: the way the
@@ -414,7 +415,9 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 		apply(rig.animator, wanted, now) -- stops all of ours
 		return
 	elseif state == Enum.HumanoidStateType.Seated then
-		want(wanted, "sit", 1, 1, P.locomotion, F.locomotion, true)
+		-- A saddle (Horse.RIDING_ATTRIBUTE) straddles; anything else is a chair.
+		local slot = if rig.character:GetAttribute("Riding") ~= nil then "ride" else "sit"
+		want(wanted, slot, 1, 1, P.locomotion, F.locomotion, true)
 	elseif state == Enum.HumanoidStateType.Swimming then
 		local speed = rig.root.AssemblyLinearVelocity.Magnitude
 		if speed > 1 then

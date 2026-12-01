@@ -47,6 +47,7 @@ local Gun = require(script.Gun)
 local GunProp = require(script.GunProp)
 local Inputs = require(script.Inputs)
 local Momentum = require(script.Momentum)
+local Ride = require(script.Ride)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
@@ -68,6 +69,7 @@ export type Rig = {
 	crouchAction: InputAction?,
 	reloadAction: InputAction?,
 	brandAction: InputAction?,
+	mount: Ride.Mount?, -- the horse under the saddle this character sits in (set outside the simulation)
 }
 
 local Movement = {}
@@ -82,6 +84,7 @@ Movement.Crouch = Crouch
 Movement.Momentum = Momentum
 Movement.GunProp = GunProp
 Movement.Brand = Brand
+Movement.Ride = Ride
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -158,7 +161,16 @@ local function addRig(player: Player, character: Model)
 		crouchAction = actions.Crouch,
 		reloadAction = actions.Reload,
 		brandAction = actions.Brand,
+		mount = nil,
 	}
+	-- A saddle: Ride drives the horse while seated (Instance.Parent, which
+	-- finding the horse needs, has no simulation access, so it's done here).
+	local rig = rigs[player]
+	local function seatChanged()
+		rig.mount = Ride.find(humanoid.SeatPart)
+	end
+	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(seatChanged)
+	seatChanged()
 end
 
 local function removeRig(player: Player, character: Model?)
@@ -217,6 +229,25 @@ function Movement.start()
 		local now = time()
 		for _, rig in rigs do
 			local character = rig.character
+
+			-- In the saddle: the horse moves, not the feet. Nothing that pushes
+			-- or turns the character's root may run (it is welded to the horse,
+			-- so Facing would spin the horse); the pistols still work.
+			if rig.mount and Ride.isRiding(rig) then
+				Ride.step(rig, deltaTime)
+				if rig.push.Enabled then
+					rig.push.Enabled = false
+				end
+				local firedAt = Gun.firedAt(character)
+				local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
+				Equip.step(rig, now, shooting or Gun.isReloading(character, now))
+				local ready = Equip.isReady(character, now)
+				Gun.step(rig, now, not ready, ready)
+				Facing.step(rig, false)
+				Animate.step(rig, now, deltaTime)
+				continue
+			end
+
 			Sprint.step(rig)
 
 			-- The Brand (Q) already under way from earlier steps blocks every

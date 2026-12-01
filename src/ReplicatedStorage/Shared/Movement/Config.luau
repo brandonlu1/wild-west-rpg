@@ -523,6 +523,7 @@ Config.Clips = {
 	swim = clip(913384386), -- Roblox default
 	swimIdle = clip(913389285), -- Roblox default
 	sit = clip(2506281703), -- Roblox default
+	ride = nil :: string?, -- [sit] in the saddle (RideSit, tools/animations/make_clips.py ride_sit); set once uploaded
 	dashForward = clip(87450247094011), -- WildWest DashForward
 	dashBack = clip(80493459373323), -- WildWest DashBack
 	dashLeft = clip(98917954007278), -- WildWest DashLeft
