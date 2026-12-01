@@ -2,20 +2,144 @@
 --[[
 	Items: one entry per kind of gear, loot or tool ("Shared tables" in the
 	architecture). Each copy a player owns is a separate record with its own
-	serial in Inventory; this table only holds what every copy has in common.
+	serial in the inventory (Shared.Inventory.Model); this table only holds
+	what every copy has in common. The key is what saves and remotes carry,
+	so never rename a key: add a new one and leave the old row (or set
+	`retired = true`, which stops it dropping but keeps old copies working).
 
-	Status: shell. Fill from the Gear, loot and inventory system and the Tools
-	and weapons page.
+	  name       what the player sees
+	  kind       Gun, Gear (clothes and charms, with stats), Cosmetic (a look
+	             only, worn over gear; never stats), Material (stacks), Tool
+	  slot       where it equips (Shared.Inventory.Slots); nil = can't equip
+	  rarity     Common, Rare, Epic, Legendary (Ui.Tokens colours them)
+	  stack      most in one bag slot; nil or 1 = every copy is its own record
+	  level      level needed to equip it
+	  stats      gear only: maxHealth (added to 100), armor (points; the
+	             DamageChain armor step reads the character's Armor attribute)
+	  gun        a key in Tables.Guns when kind is "Gun"
+	  tradeable  TradeRules still checks Roblox's paid-item policy
+	  starter    given to every new player once, in this amount, equipped if
+	             it has a slot that is free
+
+	The rows below are placeholders to build and test the system with
+	(2026-12-01). The real list comes from the Gear, loot and inventory
+	design; their names and numbers are mine.
 ]]
+
+export type Kind = "Gun" | "Gear" | "Cosmetic" | "Material" | "Tool"
+export type Rarity = "Common" | "Rare" | "Epic" | "Legendary"
+
+export type Stats = {
+	maxHealth: number?,
+	armor: number?,
+}
 
 export type Item = {
 	name: string,
-	kind: "Gun" | "Hat" | "Coat" | "Charm" | "Tool" | "Ore" | "Cosmetic",
-	rarity: "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary",
-	tradeable: boolean, -- TradeRules still checks Roblox's paid-item policy
-	gun: string?, -- a key in Tables.Guns when kind is "Gun"
+	kind: Kind,
+	slot: string?,
+	rarity: Rarity,
+	stack: number?,
+	level: number?,
+	stats: Stats?,
+	gun: string?,
+	tradeable: boolean,
+	starter: number?,
+	retired: boolean?,
 }
 
-local Items: { [string]: Item } = {}
+local Items: { [string]: Item } = {
+	-- Guns ------------------------------------------------------------------
+	Peacekeeper = {
+		name = "Peacekeeper",
+		kind = "Gun",
+		slot = "Sidearm",
+		rarity = "Common",
+		gun = "Peacekeeper",
+		tradeable = false,
+		starter = 1,
+	},
+
+	-- Gear ------------------------------------------------------------------
+	DrifterHat = {
+		name = "Drifter's Hat",
+		kind = "Gear",
+		slot = "Hat",
+		rarity = "Common",
+		stats = { maxHealth = 5 },
+		tradeable = true,
+		starter = 1,
+	},
+	WorkShirt = {
+		name = "Work Shirt",
+		kind = "Gear",
+		slot = "Top",
+		rarity = "Common",
+		stats = { maxHealth = 10 },
+		tradeable = true,
+		starter = 1,
+	},
+	DenimTrousers = {
+		name = "Denim Trousers",
+		kind = "Gear",
+		slot = "Pants",
+		rarity = "Common",
+		stats = { armor = 2 },
+		tradeable = true,
+		starter = 1,
+	},
+	RidingBoots = {
+		name = "Riding Boots",
+		kind = "Gear",
+		slot = "Boots",
+		rarity = "Common",
+		stats = { armor = 1 },
+		tradeable = true,
+		starter = 1,
+	},
+	TrailDuster = {
+		name = "Trail Duster",
+		kind = "Gear",
+		slot = "Top",
+		rarity = "Rare",
+		level = 5,
+		stats = { maxHealth = 20, armor = 3 },
+		tradeable = true,
+	},
+	LuckyHorseshoe = {
+		name = "Lucky Horseshoe",
+		kind = "Gear",
+		slot = "Charm",
+		rarity = "Epic",
+		level = 10,
+		stats = { maxHealth = 15 },
+		tradeable = true,
+	},
+
+	-- Cosmetics: looks only, worn over the gear in the same slot ------------
+	BlackStetson = {
+		name = "Black Stetson",
+		kind = "Cosmetic",
+		slot = "Hat",
+		rarity = "Rare",
+		tradeable = false,
+	},
+
+	-- Materials: stack in the bag -------------------------------------------
+	SilverOre = {
+		name = "Silver Ore",
+		kind = "Material",
+		rarity = "Common",
+		stack = 50,
+		tradeable = true,
+	},
+	StarsteelShard = {
+		name = "Starsteel Shard",
+		kind = "Material",
+		rarity = "Legendary",
+		stack = 10,
+		tradeable = true,
+	},
+}
 
 return Items

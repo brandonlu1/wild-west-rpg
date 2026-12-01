@@ -58,6 +58,19 @@ local Remotes: { [string]: Spec } = {
 		perMinute = 120,
 		note = "Offer, accept, confirm, cancel; the server rechecks each step",
 	},
+	-- Inventory and gear
+	InventoryRequests = {
+		kind = "Event",
+		from = "client",
+		perMinute = 240,
+		note = "(requestId, op, args): equip, unequip, move, sort, discard; the server checks each and answers on Inventory",
+	},
+	Inventory = {
+		kind = "Event",
+		from = "server",
+		note = "('snapshot', rev, snapshot) after any change, at most once a frame; ('result', requestId, ok, error) per request",
+	},
+
 	MarketRequests = {
 		kind = "Function",
 		from = "client",

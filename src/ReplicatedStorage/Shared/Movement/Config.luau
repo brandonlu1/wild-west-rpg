@@ -96,6 +96,8 @@ Config.Library = {
 	-- simulation spins the character, so these are held poses.
 	dustDevilRise = { id = 128850508694684 }, -- lifting off: knees pulled up, shoulders curled in, a pistol upright beside each side of the face
 	dustDevilSpin = { id = 114464750444542 }, -- floating, one knee up and the other leg trailing, arms flung out to the sides, each pistol kicking up as it fires (0.2 s loop: right, then left)
+	hailstormShot = { id = 131698322559081 }, -- the whole Hailstorm (2.6 s): feet planted wide, the gatling swung round to the hip, tipped up at the sky and shaking through the spray, lowered, standing
+	deadeyeShot = { id = 80439907318112 }, -- the whole Deadeye (2.55 s): down on the right knee, rifle off the back over the shoulder, shouldered, the long charge ending tucked into the stock, thrown back and shaking through the beam, rifle back over the shoulder, standing (the first, with a 0.5 s charge: 83664867845131)
 	-- Played on a target when it is hit (the client's EffectsHud), not on the player.
 	hitFlinch = { id = 110524469431426 }, -- chest snapped back, head whipped, knees giving, then settling
 	-- (Replaced versions of this set. First try: walk 107913771994770, run
@@ -175,6 +177,8 @@ Config.Set = {
 	-- Brands (Tables.Brands names these slots). Both pistols, whatever PISTOLS is.
 	dustDevilRise = "dustDevilRise",
 	dustDevilSpin = "dustDevilSpin",
+	deadeyeShot = "deadeyeShot",
+	hailstormShot = "hailstormShot",
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
@@ -480,6 +484,8 @@ Config.FadeOut = {
 	reload = 0.2,
 	dustDevilRise = 0.1,
 	dustDevilSpin = 0.25, -- the drop back down
+	deadeyeShot = 0.2, -- the last of standing up
+	hailstormShot = 0.2, -- the last of standing up
 }
 
 local function clip(id: number): string
@@ -540,6 +546,8 @@ Config.Clips = {
 	-- Brands (Tables.Brands names these slots in each Brand's `clips`).
 	dustDevilRise = fromSet("dustDevilRise"), -- [none]
 	dustDevilSpin = fromSet("dustDevilSpin"), -- [none]
+	deadeyeShot = fromSet("deadeyeShot"), -- [none]
+	hailstormShot = fromSet("hailstormShot"), -- [none]
 }
 
 -- Dash, roll and land on Action; the gun on top, so a shot plays over a run;

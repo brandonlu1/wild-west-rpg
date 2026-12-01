@@ -1,29 +1,383 @@
+--!strict
 --[[
 	Inventory (server)
 	Every item has its own serial number, so copies stand out.
 
 	Architecture: Trading and auctions.
 	Flow: TradeService -> Inventory -> TradeLog
+	Network: InventoryRequests in, Inventory out
 
-	Status: shell. Nothing here runs yet.
+	The data lives in the player's save (Saves section "inventory") and the
+	rules in Shared.Inventory.Model; this service is the only thing that
+	changes it. It repairs the data as it loads, gives the starter kit once,
+	answers the client's requests, sends the client a snapshot after every
+	change (at most one a frame), and wears the gear on the character.
+
+	For other services:
+	  Inventory.grant(player, key, count, why)   -> result?, error?
+	      result = { placed, overflowed, ids }; a full bag never loses
+	      anything (it waits in overflow and moves in when there is room)
+	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
+	  Inventory.countOf(player, key)             -> number
+	  Inventory.worn(player, slot)               -> item key in that slot, or nil
+	  Inventory.stats(player)                    -> { maxHealth, armor }
+	  Inventory.detach(player, serial, why)      -> record?, error?   (trades, escrow)
+	  Inventory.attach(player, record, why)      -> ok, error?
+	  Inventory.onChanged(fn(player))
+	All return nil/false with "not loaded" until the player's save is in.
+
+	On the character (set on spawn and after every gear change):
+	  Humanoid.MaxHealth  BASE_HEALTH + gear maxHealth (health keeps its share)
+	  Armor attribute     gear armor; the DamageChain armor step reads it
+	  Player attribute "Sidearm" (and LongGun, Blade, Throwable)  the worn
+	                      item's gun key (Tables.Guns) or item key, for the
+	                      weapon code to read
+
+	Requests (InventoryRequests: requestId, op, args):
+	  equip { id }               unequip { slot, look? }    move { id, index }
+	  sort {}                    discard { id, count? }
+	  devGrant { key, count }    Studio only, for testing
+	Each is answered with ('result', requestId, ok, error).
+
+	Level comes from the Player's "Level" attribute (1 until the Experience
+	system sets it).
 
 	To build:
-	  [ ] Give every item a serial when it is created
-	  [ ] Equip and unequip; the loadout rules from the Tools and weapons page
-	  [ ] Every change of owner goes to TradeLog
+	  [ ] Trades and auctions through detach/attach (TradeService, MarketService)
+	  [ ] Bag size from levels and a pass (data.extraSlots)
+	  [ ] Show worn gear and looks on the avatar (needs the clothing models)
 ]]
+
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Items = require(ReplicatedStorage.Shared.Tables.Items)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Shared = require(ReplicatedStorage.Shared.Inventory)
+
+local Model = Shared.Model
+local Slots = Shared.Slots
 
 local Inventory = {}
 
 Inventory.Needs = { "Saves", "TradeLog" }
 
+local BASE_HEALTH = 100
+local WEAPON_SLOTS = { "Sidearm", "LongGun", "Blade", "Throwable" }
+
 local services -- every other service, by name (set in init)
+
+type State = { data: Model.Data, rev: number }
+local states: { [Player]: State } = {}
+local pending: { [Player]: boolean } = {} -- a snapshot to send this frame
+local changedListeners: { (Player) -> () } = {}
+
+local function newId(): string
+	return (string.gsub(HttpService:GenerateGUID(false), "-", ""))
+end
+
+local function userTag(player: Player): string
+	return "user:" .. tostring(player.UserId)
+end
+
+local function levelOf(player: Player): number
+	local level = player:GetAttribute("Level")
+	return if type(level) == "number" then level else 1
+end
+
+local function log(serial: string, key: string, count: number, from: string, to: string, why: string)
+	services.TradeLog.record({ serial = serial, key = key, count = count, from = from, to = to, why = why, at = os.time() })
+end
+
+-- Wearing the gear --------------------------------------------------------------
+
+local function wear(player: Player)
+	local state = states[player]
+	if state == nil then
+		return
+	end
+	local stats = Model.stats(state.data)
+	for _, slot in WEAPON_SLOTS do
+		local id = state.data.equipped[slot]
+		local record = id and state.data.items[id]
+		local def = record and Items[record.key]
+		player:SetAttribute(slot, if def then def.gun or record.key else nil)
+	end
+
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if character == nil or humanoid == nil then
+		return
+	end
+	character:SetAttribute("Armor", stats.armor)
+	local maxHealth = BASE_HEALTH + stats.maxHealth
+	if humanoid.MaxHealth ~= maxHealth then
+		local share = if humanoid.MaxHealth > 0 then humanoid.Health / humanoid.MaxHealth else 1
+		humanoid.MaxHealth = maxHealth
+		if humanoid.Health > 0 then
+			humanoid.Health = math.clamp(share * maxHealth, 1, maxHealth)
+		end
+	end
+end
+
+local function changed(player: Player, gear: boolean)
+	pending[player] = true
+	services.Saves.dirty(player)
+	if gear then
+		wear(player)
+	end
+	for _, fn in changedListeners do
+		task.spawn(fn, player)
+	end
+end
+
+local function flush()
+	for player in pending do
+		local state = states[player]
+		if state and player.Parent then
+			state.rev += 1
+			Net.toPlayer("Inventory", player, "snapshot", state.rev, Model.snapshot(state.data))
+		end
+	end
+	table.clear(pending)
+end
+
+-- Overflow moves in whenever room opens up.
+local function drain(player: Player, state: State)
+	if #state.data.overflow > 0 and Model.free(state.data) > 0 then
+		Model.drain(state.data, newId)
+	end
+end
+
+-- Loading ------------------------------------------------------------------------
+
+local function giveStarterKit(player: Player, data: Model.Data)
+	for key, def in Items do
+		if def.starter and not def.retired then
+			local result = Model.grant(data, key, def.starter, "starter", os.time(), newId)
+			if result then
+				for _, id in result.ids do
+					log(id, key, def.starter, "world:starter", userTag(player), "starter")
+					if def.slot and data.equipped[def.slot] == nil and def.kind ~= "Cosmetic" then
+						Model.equip(data, id, 1)
+					end
+				end
+			end
+		end
+	end
+	data.starterGiven = true
+end
+
+local function onLoaded(player: Player, save: any)
+	local data, fixes = Model.repair(save.inventory, newId)
+	save.inventory = data
+	if #fixes > 0 then
+		warn(`[Inventory] repaired {player.UserId}'s inventory: {table.concat(fixes, "; ")}`)
+		services.Saves.dirty(player)
+	end
+	local state: State = { data = data, rev = 0 }
+	states[player] = state
+	if not data.starterGiven then
+		giveStarterKit(player, data)
+	end
+	drain(player, state)
+	player.CharacterAdded:Connect(function(character)
+		character:WaitForChild("Humanoid", 10)
+		wear(player)
+	end)
+	changed(player, true)
+end
+
+-- Requests -----------------------------------------------------------------------
+
+local function isString(v: any, most: number): boolean
+	return type(v) == "string" and #v > 0 and #v <= most
+end
+
+local handlers: { [string]: (Player, State, any) -> (boolean, string?, boolean?) } = {}
+
+-- Each returns (ok, error, gearChanged).
+handlers.equip = function(player, state, args)
+	if not isString(args.id, 64) then
+		return false, "bad request"
+	end
+	local ok, err = Model.equip(state.data, args.id, levelOf(player))
+	return ok, err, true
+end
+
+handlers.unequip = function(_player, state, args)
+	if not isString(args.slot, 32) or Slots.info[args.slot] == nil then
+		return false, "bad request"
+	end
+	local ok, err = Model.unequip(state.data, args.slot, args.look == true)
+	return ok, err, true
+end
+
+handlers.move = function(_player, state, args)
+	if not isString(args.id, 64) or type(args.index) ~= "number" then
+		return false, "bad request"
+	end
+	return Model.move(state.data, args.id, args.index)
+end
+
+handlers.sort = function(_player, state, _args)
+	return Model.sort(state.data)
+end
+
+handlers.discard = function(player, state, args)
+	if not isString(args.id, 64) or (args.count ~= nil and type(args.count) ~= "number") then
+		return false, "bad request"
+	end
+	if table.find(state.data.bag, args.id) == nil then
+		return false, "not in bag" -- take it off first; nothing worn is thrown away by accident
+	end
+	local taken, err = Model.remove(state.data, args.id, args.count)
+	if taken == nil then
+		return false, err
+	end
+	log(args.id, taken.key, taken.count, userTag(player), "void:discard", "discard")
+	drain(player, state)
+	return true, nil
+end
+
+handlers.devGrant = function(player, state, args)
+	if not RunService:IsStudio() then
+		return false, "bad request"
+	end
+	if not isString(args.key, 64) or type(args.count) ~= "number" then
+		return false, "bad request"
+	end
+	local result, err = Model.grant(state.data, args.key, args.count, "dev", os.time(), newId)
+	if result == nil then
+		return false, err
+	end
+	for _, id in result.ids do
+		log(id, args.key, args.count, "world:dev", userTag(player), "dev")
+	end
+	return true, nil
+end
+
+local function onRequest(player: Player, requestId: any, op: any, args: any)
+	if type(requestId) ~= "number" or type(op) ~= "string" then
+		return
+	end
+	local function answer(ok: boolean, err: string?)
+		Net.toPlayer("Inventory", player, "result", requestId, ok, err)
+	end
+	local state = states[player]
+	if state == nil then
+		answer(false, "not loaded")
+		return
+	end
+	local handler = handlers[op]
+	if handler == nil or type(args) ~= "table" then
+		answer(false, "bad request")
+		return
+	end
+	local ok, err, gear = handler(player, state, args)
+	if ok then
+		changed(player, gear == true)
+	end
+	answer(ok, err)
+end
+
+-- API ------------------------------------------------------------------------------
+
+function Inventory.grant(player: Player, key: string, count: number, why: string)
+	local state = states[player]
+	if state == nil then
+		return nil, "not loaded"
+	end
+	local result, err = Model.grant(state.data, key, count, why, os.time(), newId)
+	if result == nil then
+		return nil, err
+	end
+	for _, id in result.ids do
+		log(id, key, count, "world:" .. why, userTag(player), why)
+	end
+	changed(player, false)
+	return result, nil
+end
+
+function Inventory.take(player: Player, key: string, count: number, why: string)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	local ok, err = Model.takeKey(state.data, key, count)
+	if ok then
+		log("-", key, count, userTag(player), "void:" .. why, why)
+		drain(player, state)
+		changed(player, false)
+	end
+	return ok, err
+end
+
+function Inventory.countOf(player: Player, key: string): number
+	local state = states[player]
+	return if state then Model.countOf(state.data, key) else 0
+end
+
+function Inventory.worn(player: Player, slot: string): string?
+	local state = states[player]
+	local id = state and state.data.equipped[slot]
+	local record = id and state.data.items[id]
+	return record and record.key
+end
+
+function Inventory.stats(player: Player): Model.Stats
+	local state = states[player]
+	return if state then Model.stats(state.data) else { maxHealth = 0, armor = 0 }
+end
+
+function Inventory.detach(player: Player, serial: string, why: string)
+	local state = states[player]
+	if state == nil then
+		return nil, "not loaded"
+	end
+	local record, err = Model.detach(state.data, serial)
+	if record then
+		log(serial, record.key, record.count, userTag(player), "held:" .. why, why)
+		drain(player, state)
+		changed(player, false)
+	end
+	return record, err
+end
+
+function Inventory.attach(player: Player, record: Model.Loose, why: string)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	local ok, err = Model.attach(state.data, record)
+	if ok then
+		log(record.id :: string, record.key, record.count, "held:" .. why, userTag(player), why)
+		changed(player, false)
+	end
+	return ok, err
+end
+
+function Inventory.onChanged(fn: (Player) -> ())
+	table.insert(changedListeners, fn)
+end
+
+-- Lifecycle ---------------------------------------------------------------------------
 
 function Inventory.init(registry)
 	services = registry
+	services.Saves.section("inventory", Model.new)
 end
 
 function Inventory.start()
+	services.Saves.onLoaded(onLoaded)
+	Net.on("InventoryRequests", onRequest)
+	Players.PlayerRemoving:Connect(function(player)
+		states[player] = nil
+		pending[player] = nil
+	end)
+	RunService.Heartbeat:Connect(flush)
 end
 
 return Inventory

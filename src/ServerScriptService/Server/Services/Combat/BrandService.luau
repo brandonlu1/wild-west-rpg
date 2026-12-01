@@ -34,12 +34,40 @@
 	    nothing raises it yet. An NPC's damage is also multiplied by the
 	    `scale` it registered with.
 
+	Deadeye (a beam Brand) instead deals one beam, during its "fire" phase:
+	  - the beam starts at the shooter (BEAM_FROM, beside the kneeling
+	    shooter's rifle) and runs level along the yaw it began with
+	    (Movement.Brand.aim), Brands.scaled radius studs, or less: it stops at
+	    the first solid thing (characters, NPCs and hitboxes don't stop it).
+	  - everyone whose body's middle comes within width/2 studs of that line,
+	    any time during the phase, is hit once with the full damage, with the
+	    finisher weight. Same player rules as Dust Devil. Clients draw the
+	    same beam from the same attributes and raycast, so nothing is sent.
+
+	Hailstorm (a barrage Brand) instead rains its rounds down, each as it
+	lands (Movement.Brand.rounds: when and where, the same arithmetic clients
+	draw from, so nothing is sent):
+	  - each round hits everyone within the Brand's `splash` studs of where
+	    it lands (across the ground, and up to SPLASH_TALL studs above or
+	    below it) for its `damage`, never the shooter; no line of sight (it
+	    falls from the sky). The last round lands with the finisher weight.
+	  - one target takes at most `cap` from one use (scaled with power like
+	    the damage), so the storm can't one-shot.
+	  - the rain keeps falling after the shooter can move again; rounds still
+	    in the air when the shooter is knocked out never land.
+
 	  BrandService.addNpc(model, record, scale)   an NPC model that can use a
 	      Brand: its Entities record, and what its damage is multiplied by.
 	      The model carries the "Brand" attribute (and "Power", if not 1).
 	  BrandService.removeNpc(model)
 
-	Until Brand rolls exist, every player's character is given DEFAULT_BRAND.
+	Until Brand rolls exist, every player's character is given DEFAULT_BRAND,
+	or the Brand of the weapon they took from the weapon stand
+	(BrandService.choose, called by WeaponStand; kept through respawns in the
+	player's "BrandChoice" attribute).
+	In Studio only, a string attribute "DevBrand" on Workspace (a key in
+	Tables.Brands, e.g. "Deadeye") is given instead, to every character at
+	once and on every respawn; clear it to go back.
 
 	To build:
 	  [ ] Brand rolls, ownership and mastery (Inventory, Saves); high noon switches Brands off
@@ -78,8 +106,28 @@ type User = {
 
 local services -- every other service, by name (set in init)
 local npcs: { [Model]: User } = {}
--- One per model: the use being dealt out, and how many of its shots are done.
-local uses: { [Model]: { started: number, fired: number } } = setmetatable({}, { __mode = "k" }) :: any
+-- One per model: the use being dealt out, how many of its shots are done,
+-- (a beam) who it has already hit, and (a barrage) its rounds and how much
+-- each target has taken.
+type Use = {
+	started: number,
+	fired: number,
+	struck: { [any]: boolean },
+	rounds: { any }?,
+	taken: { [any]: number },
+}
+local uses: { [Model]: Use } = setmetatable({}, { __mode = "k" }) :: any
+
+-- A barrage round hits up to this many studs above or below where it lands.
+local SPLASH_TALL = 8
+
+-- Where a beam's line starts, from the shooter's root, in its aim's frame
+-- (right, up, ahead). Measured on the DeadeyeShot clip in Studio: while
+-- charging the rifle's muzzle is 0.42 studs right, level with the root and
+-- 5.4 studs ahead, so the line runs through it; it starts at the root so a
+-- target right in front of the barrel is still hit. DeadeyeArt draws the
+-- beam from the rifle's real muzzle along the same aim.
+local BEAM_FROM = Vector3.new(0.42, 0, 0)
 
 function BrandService.init(registry)
 	services = registry
@@ -187,6 +235,192 @@ local function shoot(user: User, root: BasePart, brand: Brands.Brand, shot: numb
 	end
 end
 
+-- The beam's line this frame: where it starts, which way it runs, and how far
+-- (it stops at the first solid thing). Shared arithmetic with DeadeyeArt.
+function BrandService.beamLine(root: BasePart, aim: Vector3, reach: number): (Vector3, Vector3, number)
+	local right = Vector3.new(-aim.Z, 0, aim.X)
+	local from = root.Position + right * BEAM_FROM.X + Vector3.new(0, BEAM_FROM.Y, 0) + aim * BEAM_FROM.Z
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local skip = services.Entities.bodies()
+	for _, character in services.PlayerHitboxes.characters() do
+		table.insert(skip, character)
+	end
+	for _, name in { "Hitboxes", "PlayerHitboxes", "Effects" } do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(skip, folder)
+		end
+	end
+	params.FilterDescendantsInstances = skip
+	local hit = Workspace:Raycast(from, aim * reach, params)
+	return from, aim, if hit then hit.Distance else reach
+end
+
+-- How far `point` is from the beam's line (and whether it is along it at all).
+local function offBeam(from: Vector3, aim: Vector3, length: number, point: Vector3): number
+	local along = (point - from):Dot(aim)
+	if along < -2 or along > length then
+		return math.huge
+	end
+	return (point - (from + aim * along)).Magnitude
+end
+
+-- A beam Brand's "fire" phase: everyone the beam touches, once each.
+local function beam(user: User, root: BasePart, brand: Brands.Brand, struck: { [any]: boolean })
+	local owner: Instance = user.player or user.model
+	local scaled = Brands.scaled(brand, owner:GetAttribute("Power"))
+	local damage = scaled.damage * user.scale
+	local half = (brand.width or 6) / 2
+	local from, aim, length = BrandService.beamLine(root, Movement.Brand.aim(user.model), scaled.radius)
+
+	for _, record in services.Entities.within(from + aim * (length / 2), length / 2 + half + 4) do
+		if record == user.record or struck[record] then
+			continue
+		end
+		local point = record.root.CFrame:PointToWorldSpace(BODY)
+		if offBeam(from, aim, length, point) <= half then
+			struck[record] = true
+			services.DamageChain.hit({
+				target = record,
+				zone = "Body",
+				damage = damage,
+				weight = brand.finisher,
+				position = point,
+				direction = aim,
+				shooter = user.player,
+			})
+		end
+	end
+
+	if user.player == nil or brand.hitsPlayers then
+		for _, other in Players:GetPlayers() do
+			local character = other.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local otherRoot = character and character:FindFirstChild("HumanoidRootPart")
+			if
+				other ~= user.player
+				and not struck[other]
+				and humanoid
+				and humanoid.Health > 0
+				and otherRoot
+				and otherRoot:IsA("BasePart")
+			then
+				local point = otherRoot.CFrame:PointToWorldSpace(BODY)
+				if offBeam(from, aim, length, point) <= half then
+					struck[other] = true
+					humanoid:TakeDamage(damage)
+				end
+			end
+		end
+	end
+end
+
+-- The ground where a barrage round comes down: looked for from above `at`
+-- (bodies and hitboxes don't count), or `at` itself if there is none.
+local function groundAt(at: Vector3): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	local skip = services.Entities.bodies()
+	for _, character in services.PlayerHitboxes.characters() do
+		table.insert(skip, character)
+	end
+	for _, name in { "Hitboxes", "PlayerHitboxes", "Effects" } do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(skip, folder)
+		end
+	end
+	params.FilterDescendantsInstances = skip
+	local hit = Workspace:Raycast(at + Vector3.new(0, 20, 0), Vector3.new(0, -60, 0), params)
+	return if hit then hit.Position else at
+end
+
+-- One barrage round lands at `at`: everyone within the splash, up to the cap.
+local function rainOn(user: User, brand: Brands.Brand, use: Use, at: Vector3, last: boolean)
+	local owner: Instance = user.player or user.model
+	local scaled = Brands.scaled(brand, owner:GetAttribute("Power"))
+	local grown = scaled.damage / brand.damage -- the cap grows with the damage
+	local damage = scaled.damage * user.scale
+	local cap = (brand.cap or math.huge) * grown * user.scale
+	local splash = brand.splash or 5
+	local point = groundAt(at)
+
+	local function near(position: Vector3): boolean
+		local offset = position - point
+		return math.abs(offset.Y) <= SPLASH_TALL and Vector3.new(offset.X, 0, offset.Z).Magnitude <= splash
+	end
+	-- How much of this round `target` still has room to take.
+	local function share(target: any): number
+		return math.min(damage, cap - (use.taken[target] or 0))
+	end
+
+	for _, record in services.Entities.within(point, splash + SPLASH_TALL) do
+		if record == user.record then
+			continue -- an NPC's own body
+		end
+		local amount = share(record)
+		if amount > 0 and near(record.root.Position) then
+			use.taken[record] = (use.taken[record] or 0) + amount
+			services.DamageChain.hit({
+				target = record,
+				zone = "Body",
+				damage = amount,
+				weight = if last then brand.finisher else "Gunshot",
+				position = record.root.CFrame:PointToWorldSpace(BODY),
+				direction = Vector3.new(0, -1, 0),
+				shooter = user.player,
+			})
+		end
+	end
+
+	if user.player == nil or brand.hitsPlayers then
+		for _, other in Players:GetPlayers() do
+			local character = other.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local otherRoot = character and character:FindFirstChild("HumanoidRootPart")
+			if
+				other ~= user.player
+				and humanoid
+				and humanoid.Health > 0
+				and otherRoot
+				and otherRoot:IsA("BasePart")
+				and near(otherRoot.Position)
+			then
+				local amount = share(other)
+				if amount > 0 then
+					use.taken[other] = (use.taken[other] or 0) + amount
+					humanoid:TakeDamage(amount)
+				end
+			end
+		end
+	end
+end
+
+-- A barrage: every round that has come down since last time.
+local function rain(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local model = user.model
+	if use.rounds == nil then
+		local owner: Instance = user.player or model
+		local scale = Brands.scaled(brand, owner:GetAttribute("Power")).radius / brand.radius
+		use.rounds = Movement.Brand.rounds(model, scale)
+		-- Rounds that should already have landed when this use is first seen
+		-- (a knock-out moves BrandStart back to end the use at once) never do.
+		for _, round in use.rounds :: { any } do
+			if now - started >= round.landsAt then
+				use.fired += 1
+			end
+		end
+	end
+	local rounds = use.rounds :: { any }
+	while use.fired < #rounds and now - started >= rounds[use.fired + 1].landsAt do
+		use.fired += 1
+		rainOn(user, brand, use, rounds[use.fired].ground, use.fired == #rounds)
+	end
+end
+
 -- Deals whatever shots of this user's Brand have come due.
 local function deal(user: User, now: number)
 	local model = user.model
@@ -198,8 +432,31 @@ local function deal(user: User, now: number)
 	end
 	local use = uses[model]
 	if use == nil or use.started ~= started then
-		use = { started = started, fired = 0 }
+		use = { started = started, fired = 0, struck = {}, rounds = nil, taken = {} }
 		uses[model] = use
+	end
+
+	if brand.kind == "barrage" then
+		rain(user, brand, use :: Use, started, now)
+		return
+	end
+
+	if brand.kind == "beam" then
+		if Movement.Brand.phase(model, now) ~= "fire" then
+			return
+		end
+		local root = model:FindFirstChild("HumanoidRootPart")
+		local alive
+		if user.player then
+			local humanoid = model:FindFirstChildOfClass("Humanoid")
+			alive = humanoid ~= nil and humanoid.Health > 0
+		else
+			alive = user.record ~= nil and user.record.alive
+		end
+		if alive and root and root:IsA("BasePart") then
+			beam(user, root, brand, use.struck)
+		end
+		return
 	end
 	local total = Brands.shots(brand)
 	if use.fired >= total then
@@ -245,15 +502,58 @@ local function update()
 	end
 end
 
+-- Studio only: Workspace's "DevBrand" attribute, if it names a Brand.
+local function devBrand(): string?
+	if not RunService:IsStudio() then
+		return nil
+	end
+	local key = Workspace:GetAttribute("DevBrand")
+	return if Brands.get(key) then key :: string else nil
+end
+
+-- The Brand a player's character should carry: Studio's DevBrand, else the
+-- one they took from the weapon stand (the player's "BrandChoice"
+-- attribute), else the default.
+local function brandFor(player: Player): string
+	local chosen = player:GetAttribute("BrandChoice")
+	return devBrand() or (if Brands.get(chosen) then chosen :: string else DEFAULT_BRAND)
+end
+
+-- Gives the character its Brand, but never swaps one under way: then it
+-- waits for that one to end.
+local function equip(player: Player)
+	local character = player.Character
+	if character == nil then
+		return
+	end
+	local key = brandFor(player)
+	if character:GetAttribute("Brand") == key then
+		return
+	end
+	if Movement.Brand.isActive(character, time()) then
+		task.delay(0.25, equip, player)
+		return
+	end
+	character:SetAttribute("Brand", key)
+end
+
+-- The weapon stand (WeaponStand): `key` becomes this player's Brand now
+-- (once any Brand under way ends) and on every respawn.
+function BrandService.choose(player: Player, key: string)
+	if Brands.get(key) == nil then
+		return
+	end
+	player:SetAttribute("BrandChoice", key)
+	equip(player)
+end
+
 function BrandService.start()
 	local function watch(player: Player)
 		if player:GetAttribute("Power") == nil then
 			player:SetAttribute("Power", 1)
 		end
 		local function give(character: Model)
-			if character:GetAttribute("Brand") == nil then
-				character:SetAttribute("Brand", DEFAULT_BRAND)
-			end
+			character:SetAttribute("Brand", brandFor(player))
 		end
 		player.CharacterAdded:Connect(give)
 		if player.Character then
@@ -264,6 +564,13 @@ function BrandService.start()
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end
+	-- Changing DevBrand mid-play swaps every character's Brand (clearing it
+	-- goes back to each player's own pick).
+	Workspace:GetAttributeChangedSignal("DevBrand"):Connect(function()
+		for _, player in Players:GetPlayers() do
+			equip(player)
+		end
+	end)
 	RunService.Heartbeat:Connect(update)
 end
 

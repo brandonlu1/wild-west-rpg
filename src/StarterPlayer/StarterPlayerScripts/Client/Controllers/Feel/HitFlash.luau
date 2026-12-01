@@ -1,11 +1,16 @@
 --!strict
 --[[
-	Feel.HitFlash: the one who got hit turns white for a few frames (design doc
-	section 4.1). A Highlight on the character: white fill, no outline, hidden
-	behind walls. One per character, made once and used again; never one per
-	hit (Roblox caps how many Highlights can show at a time).
+	Feel.HitFlash: whoever got hit flashes flat white for the hit's
+	`flashFrames`, then cuts straight back to normal: no outline, no fade, no
+	second frame (user, 2026-12-01: picked "White only" after a cream-then-black
+	anime frame; they didn't like black borders). The hit itself is drawn by
+	EffectsHud's ShotArt.impact, a white slash.
 
-	With flash reduction on, the white frame is a half-strength warm tint.
+	A Highlight on the character, hidden behind walls. One per character, made
+	once and used again; never one per hit (Roblox caps how many Highlights
+	can show at a time).
+
+	With flash reduction on it is a half-strength warm tint instead of white.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,7 +20,7 @@ local Tuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 
 local HitFlash = {}
 
-type Flash = { highlight: Highlight, age: number, hold: number, fade: number, strength: number }
+type Flash = { highlight: Highlight, age: number, hold: number }
 
 local flashes: { [Model]: Flash } = {}
 local folder: Instance? = nil
@@ -25,8 +30,9 @@ function HitFlash.setFolder(parent: Instance)
 	folder = parent
 end
 
--- Fully white for `flashFrames`, then back over `fadeFrames`.
-function HitFlash.flash(model: Model, flashFrames: number, fadeFrames: number)
+-- Flat white for `flashFrames`, then off. `fadeFrames` is no longer used:
+-- the flash cuts off (kept so the callers and FeelTuning rows don't change).
+function HitFlash.flash(model: Model, flashFrames: number, _fadeFrames: number?)
 	if not Settings.layer("flash") then
 		return
 	end
@@ -37,17 +43,16 @@ function HitFlash.flash(model: Model, flashFrames: number, fadeFrames: number)
 		highlight.Adornee = model
 		highlight.OutlineTransparency = 1
 		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+		highlight.Enabled = false
 		highlight.Parent = folder
-		f = { highlight = highlight, age = 0, hold = 0, fade = 0, strength = 1 }
+		f = { highlight = highlight, age = 0, hold = 0 }
 		flashes[model] = f
 	end
 	local reduced = Settings.flashReduction()
 	f.highlight.FillColor = if reduced then Tuning.impactFrame.tint else Color3.new(1, 1, 1)
-	f.strength = if reduced then 0.5 else 1
+	f.highlight.FillTransparency = if reduced then 0.5 else 0
 	f.age = 0
-	f.hold = Settings.frames(flashFrames)
-	f.fade = Settings.frames(fadeFrames)
-	f.highlight.FillTransparency = 1 - f.strength
+	f.hold = Settings.frames(math.max(flashFrames, 1))
 	f.highlight.Enabled = true
 end
 
@@ -58,13 +63,8 @@ function HitFlash.update(dt: number)
 			flashes[model] = nil
 		elseif f.highlight.Enabled then
 			f.age += dt
-			if f.age < f.hold then
-				continue
-			end
-			local gone = if f.fade > 0 then math.clamp((f.age - f.hold) / f.fade, 0, 1) else 1
-			f.highlight.FillTransparency = 1 - f.strength * (1 - gone)
-			if gone >= 1 then
-				f.highlight.Enabled = false
+			if f.age >= f.hold then
+				f.highlight.Enabled = false -- cut off, not faded
 			end
 		end
 	end
