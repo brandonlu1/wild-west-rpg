@@ -446,6 +446,40 @@ clips and their weights inside `Movement/Animate`. Also never overwrite
 release): writing it every frame fought the camera and made aiming stutter.
 `AimController` sets `LockCenter` only while the mouse is free.
 
+## UI
+
+The UI kit is `Client/Ui` (not a controller; the Loader skips it):
+
+| Module | What it is |
+| --- | --- |
+| `Tokens` | every colour, font, size and timing (the design doc's page 9 palette) |
+| `Skin` | how each part looks: one row per part, **drawn** in code or an uploaded **image** |
+| `Face` | paints one Skin row into a frame; `face:set("lit")` swaps to a state |
+| `Icons` | icons by name (drawn shapes, images, or a Brand's initials) |
+| `Surfaces` | `slot`, `bar`, `panel`, `button`, `touchButton`, `titleCard`: what screens use |
+| `Gallery` | one of everything on one screen, to review the look |
+
+Screens only call `Surfaces`; only `Surfaces` and `Face` read the `Skin`. To
+put art in place of a drawn part (a Higgsfield frame, say), upload the PNG
+and change that part's row, e.g.
+
+```lua
+panel = { image = "rbxassetid://123", slice = Rect.new(24, 24, 104, 104), sliceScale = 0.5 },
+```
+
+Nothing else changes. Draw images white where a state should tint them, at
+2x the size they show at (`sliceScale = 0.5`). Icons swap the same way in
+`Skin.icons` (a Brand's icon is keyed by its name). `art/ui/` holds the
+review screenshots, including a test with two rows swapped to images.
+
+The fight HUD is the `Hud` controller: the hotbar row along the bottom and
+your health bar (top left on phones). Other controllers add their own slot
+with `controllers.Hud.slot(id, { name, icon, key, order, action })` from
+`start()` and drive it (`setLit`, `setCooldown`, `setName`, `setIcon`,
+`setRarity`): PISTOLS (LoadoutController), the Brand (BrandController),
+DASH (Hud itself). Phone buttons are `Surfaces.touchButton`
+(MovementController).
+
 ## Animations
 
 The Western clips are written as code in `tools/animations/make_clips.py`
