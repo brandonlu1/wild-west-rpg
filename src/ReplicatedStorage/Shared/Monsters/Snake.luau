@@ -12,7 +12,7 @@
 	`Variant` attribute names it).
 	  Regular  a rattlesnake: rears up and rattles when you come near, bites
 	           when you're close, lunges from further out
-	  Boss     the Giant Rattlesnake: bigger, horned, spiked down its back,
+	  Boss     the Giant Rattlesnake: bigger, rust red, horned, spiked down its back,
 	           hits harder and lunges further
 
 	Positions are in the BASE frame: the ground under the root, facing where
@@ -77,7 +77,7 @@ export type Variant = {
 	horns: boolean,
 	spikes: boolean,
 	eyeGlow: Color3,
-	colors: { [string]: Color3 }, -- body, band, head, jaw, mouth, fang, tongue, rattle, horn
+	colors: { [string]: Color3 }, -- body (the skin's base, under its painted pattern), jaw, mouth, fang, tongue, rattle, horn
 }
 
 Snake.VARIANTS = {
@@ -96,8 +96,6 @@ Snake.VARIANTS = {
 		eyeGlow = Color3.fromRGB(255, 170, 40),
 		colors = {
 			body = Color3.fromRGB(156, 122, 78),
-			band = Color3.fromRGB(92, 66, 42),
-			head = Color3.fromRGB(126, 98, 64),
 			jaw = Color3.fromRGB(206, 184, 140),
 			mouth = Color3.fromRGB(176, 70, 84),
 			fang = Color3.fromRGB(240, 236, 224),
@@ -120,9 +118,7 @@ Snake.VARIANTS = {
 		spikes = true,
 		eyeGlow = Color3.fromRGB(255, 40, 24),
 		colors = {
-			body = Color3.fromRGB(66, 54, 46),
-			band = Color3.fromRGB(176, 72, 34),
-			head = Color3.fromRGB(60, 50, 44),
+			body = Color3.fromRGB(128, 74, 44),
 			jaw = Color3.fromRGB(150, 120, 96),
 			mouth = Color3.fromRGB(150, 40, 48),
 			fang = Color3.fromRGB(240, 236, 224),
