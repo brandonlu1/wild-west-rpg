@@ -97,9 +97,15 @@ local function update()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if character then
-			-- A Brand under way has both pistols out, drawn or not.
+			-- A spin Brand (Dust Devil) under way has both pistols out, drawn or
+			-- not; a beam or barrage Brand (Deadeye, Hailstorm) holsters them, its
+			-- hands are on the rifle or the gatling.
 			local branded = Movement.Brand.gunsOut(character, now)
-			Movement.GunProp.show(character, branded or Movement.Equip.gunsInHands(character, now), branded)
+			local brand = Movement.Brand.of(character)
+			local beaming = brand ~= nil
+				and (brand.kind == "beam" or brand.kind == "barrage")
+				and Movement.Brand.isActive(character, now)
+			Movement.GunProp.show(character, not beaming and (branded or Movement.Equip.gunsInHands(character, now)), branded)
 		end
 	end
 

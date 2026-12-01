@@ -17,18 +17,23 @@
 	          on into the impact before it goes. Long enough to show where a
 	          shot came from and which way it is falling, so a target can see
 	          it and dodge; short enough to read as a bullet, not a laser.
-	  Flash   the drawn four-point star facing the camera, over the drawn
-	          flame shooting out along the barrel (a Beam), each turned and
-	          sized a little differently every shot. Full size for two frames,
-	          one more frame bigger and see-through, then gone. It rides along
-	          with the gun. A blink of light goes with it, left out when flash
-	          reduction is on.
+	  Flash   a white glint matching the hit's slash (user, 2026-12-01: "a
+	          similar flash on the gun barrel", after the orange drawn star
+	          didn't sit with them): a long thin white cut along the barrel
+	          crossed by a short one, pointed at every tip, three poses
+	          (short and wide, longer, longest and hairline), then cut off;
+	          nothing fades. It rides along with the gun. A blink of light on
+	          the first pose only, left out when flash reduction is on.
 	  Smoke   drawn smoke clouds that pop out of the flash as it goes, swell,
 	          drift forward and up, then shrink away (shrinking, not fading, is
 	          what makes smoke read as drawn). Black powder smokes.
-	  Impact  the drawn starburst where a bullet hits something, popping for
-	          three frames; a headshot adds the drawn shockwave ring, widening
-	          and fading. EffectsHud's sparks() calls ShotArt.impact.
+	  Impact  a clean white slash through the hit point (user's pick,
+	          2026-12-01): a thin sliver pointed at both ends, across the body
+	          along the bullet's path on screen, in three poses (short and
+	          wide, full, longest and hairline) and then cut off, about six
+	          frames. A headshot's is bigger with a second cut across it.
+	          EffectsHud's sparks() calls ShotArt.impact; Feel's HitFlash does
+	          the body itself (flat white, then cut back).
 
 	The drawn art is shown at more than full brightness (`glow`) so the
 	scene's Bloom (threshold 2) catches the white-hot parts.
@@ -68,16 +73,22 @@ local LOOK = {
 		glow = 0.3, -- Beam.LightEmission: more washes it white against a bright sky
 		flatWidth = 1.5, -- a flat streak is this much wider, so its solid bands read
 	},
+	-- The muzzle glint, to match the hit's white slash (user, 2026-12-01): a
+	-- long white cut along the barrel crossed by a short one, three poses,
+	-- `step` each, then cut off. Flat white, never see-through.
 	flash = {
-		hold = 2.5 * FRAME, -- full size this long
-		gone = 4 * FRAME, -- then a bigger, see-through frame, then it snaps off
-		grow = 1.3, -- size on that last frame
-		fade = 0.45, -- see-through on that last frame
-		star = 1.4, -- studs across the drawn star (give or take 10% a shot)
-		forward = 0.45, -- studs the star sits toward the camera, so the barrel can't cut it
-		blast = 1.6, -- studs the drawn flame reaches along the barrel (give or take 15%)
-		glow = 1.8, -- brightness of the drawn art; past 1 the Bloom picks it up
-		brightness = 3, -- the blink of light
+		step = 2 * FRAME,
+		poses = {
+			{ length = 0.75, width = 1 },
+			{ length = 1.1, width = 0.5 },
+			{ length = 1.3, width = 0.2 },
+		},
+		length = 2.2, -- studs, tip to tip, of the cut along the barrel (give or take 10%)
+		cross = 0.45, -- the cut across it, this share of that
+		width = 0.3, -- studs across the middle
+		ahead = 0.55, -- studs past the muzzle its middle sits
+		colour = Color3.fromRGB(255, 255, 255),
+		brightness = 3, -- the blink of light, on the first pose only
 		range = 9,
 	},
 	smoke = {
@@ -91,15 +102,25 @@ local LOOK = {
 		forward = 3.5, -- studs a second along the barrel at first, slowing fast
 		rise = 1.4, -- studs a second up
 	},
+	-- The hit: a clean white slash (user, 2026-12-01, picked "Clean white
+	-- slash" after the orange spiky burst didn't sit with them). Three poses,
+	-- `step` each, then cut off: short and full width, full length and
+	-- thinner, longest and a hairline. Each pose it slides on along itself.
 	impact = {
-		burst = 1.2, -- studs across the drawn starburst
-		critBurst = 1.8, -- on a headshot
-		hold = 2 * FRAME, -- full size this long
-		gone = 3.5 * FRAME, -- then bigger and see-through, then gone
-		ringFrom = 0.6, -- studs across the headshot ring at first
-		ringTo = 3.4, -- and at the end
-		ringSeconds = 0.2,
-		glow = 1.6,
+		step = 2 * FRAME,
+		poses = {
+			{ length = 0.7, width = 1 },
+			{ length = 1, width = 0.55 },
+			{ length = 1.25, width = 0.22 },
+		},
+		length = 3.2, -- studs, tip to tip at full length
+		width = 0.32, -- studs across at its middle
+		critScale = 1.4, -- a headshot's is this much bigger
+		cross = 0.55, -- and has a second cut across it, this share of the length
+		slide = 0.35, -- studs it slides along itself each pose
+		tilt = 22, -- degrees it leans off the bullet's path on screen
+		forward = 1, -- studs toward the camera, so the body doesn't cut it
+		colour = Color3.fromRGB(255, 255, 255),
 	},
 }
 ShotArt.LOOK = LOOK
@@ -242,20 +263,72 @@ function ShotArt.removeStreak(streak: Streak)
 	streak.front:Destroy()
 end
 
+-- Cuts ------------------------------------------------------------------------
+-- The muzzle glint and the hit slash are both made of cuts: thin flat white
+-- slivers, full width at the middle and pointed at both tips. A cut is two
+-- Beams from its middle out to its two tips.
+
+type Cut = { tipA: Attachment, tipB: Attachment, beams: { Beam }, along: Vector3, length: number }
+
+local function cut(middle: Attachment, along: Vector3, length: number, colour: Color3): Cut
+	local tipA = spot("CutTip", CFrame.new(middle.WorldPosition))
+	local tipB = spot("CutTip", CFrame.new(middle.WorldPosition))
+	local beams = {}
+	for _, tip in { tipA, tipB } do
+		local beam = Instance.new("Beam")
+		beam.Attachment0 = middle
+		beam.Attachment1 = tip
+		beam.FaceCamera = true
+		beam.Segments = 1
+		beam.Color = ColorSequence.new(colour)
+		beam.Transparency = NumberSequence.new(0)
+		beam.LightEmission = 0
+		beam.LightInfluence = 0
+		beam.Brightness = 1
+		beam.Width1 = 0
+		beam.Parent = middle
+		table.insert(beams, beam)
+	end
+	return { tipA = tipA, tipB = tipB, beams = beams, along = along, length = length }
+end
+
+-- Lays a cut out from `middle` at `share` of its length and `width` studs
+-- across its middle.
+local function layCut(c: Cut, middle: Vector3, share: number, width: number)
+	local half = c.length * share / 2
+	c.tipA.WorldPosition = middle + c.along * half
+	c.tipB.WorldPosition = middle - c.along * half
+	for _, beam in c.beams do
+		beam.Width0 = width
+	end
+end
+
+local function removeCuts(middle: Attachment, cuts: { Cut })
+	middle:Destroy() -- the beams go with it
+	for _, c in cuts do
+		c.tipA:Destroy()
+		c.tipB:Destroy()
+	end
+end
+
+-- The way across the screen square to `along` (as the camera sees it).
+local function screenAcross(along: Vector3): Vector3
+	local camera = Workspace.CurrentCamera
+	local look = if camera then camera.CFrame.LookVector else Vector3.zAxis
+	local across = look:Cross(along)
+	return if across.Magnitude > 1e-3 then across.Unit else Vector3.yAxis
+end
+
 -- Flashes --------------------------------------------------------------------
 
 type Flash = {
-	muzzle: Attachment, -- at the barrel's tip, looking down the barrel
-	tip: Attachment, -- where the drawn flame ends
-	star: BillboardGui,
-	starImage: ImageLabel,
-	blast: Beam,
-	length: number,
-	across: number,
+	middle: Attachment,
+	cuts: { Cut }, -- [1] along the barrel, [2] across it
 	follow: BasePart?,
-	offset: CFrame,
+	offset: CFrame, -- the muzzle, on `follow` (or in the world)
+	scale: number,
 	age: number,
-	faded: boolean,
+	shown: number, -- the pose on screen now
 }
 local flashes: { Flash } = {}
 
@@ -289,18 +362,30 @@ local function smoke(position: Vector3, direction: Vector3)
 				+ Vector3.new(rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4)),
 			rise = s.rise * rng:NextNumber(0.7, 1.3),
 			across = rng:NextNumber(s.smallest, s.biggest),
-			age = -(LOOK.flash.hold + s.stagger * (i - 1)),
+			age = -(LOOK.flash.step + s.stagger * (i - 1)), -- out of the flash after its first drawing
 			life = s.seconds * rng:NextNumber(0.8, 1.2),
 		})
 	end
 end
 
-local function placeFlash(flash: Flash, at: CFrame)
-	flash.muzzle.CFrame = at
-	flash.tip.CFrame = at * CFrame.new(0, 0, -flash.length)
+-- Puts a flash in pose `n` (LOOK.flash.poses), at the muzzle where it is now.
+local function poseFlash(flash: Flash, n: number)
+	local f = LOOK.flash
+	local pose = f.poses[n]
+	local at = if flash.follow then flash.follow.CFrame * flash.offset else flash.offset
+	local barrel = at.LookVector
+	local middle = at.Position + barrel * f.ahead * flash.scale
+	flash.middle.WorldPosition = middle
+	local along, across = flash.cuts[1], flash.cuts[2]
+	along.along = barrel
+	across.along = screenAcross(barrel)
+	layCut(along, middle, pose.length, f.width * pose.width * flash.scale)
+	layCut(across, middle, pose.length, f.width * pose.width * flash.scale)
 end
 
--- A flash and smoke at `position`, the barrel pointing along `direction`.
+-- A flash and smoke at `position`, the barrel pointing along `direction`:
+-- the white glint (user, 2026-12-01: the barrel flash to match the hit's
+-- clean white slash), a long cut along the barrel crossed by a short one.
 -- With `follow` (the pistol, or the shooter's root) the flash keeps its place
 -- on that part while it lasts; the smoke stays where it was made.
 -- `light` false leaves out the blink of light: a Brand fires ten shots a
@@ -312,35 +397,13 @@ function ShotArt.flash(position: Vector3, direction: Vector3, follow: BasePart?,
 	direction = direction.Unit
 	local f = LOOK.flash
 	local at = CFrame.lookAt(position, position + direction)
+	local scale = rng:NextNumber(0.9, 1.1)
 
-	local muzzle = spot("MuzzleFlash", at)
-	local length = f.blast * rng:NextNumber(0.85, 1.15)
-	local tip = spot("MuzzleFlashTip", at * CFrame.new(0, 0, -length))
-
-	-- The flame along the barrel: the texture stands up with its narrow end
-	-- on top, which a Beam lays at Attachment0 (VfxArt).
-	local blast = Instance.new("Beam")
-	blast.Name = "Blast"
-	blast.Attachment0 = muzzle
-	blast.Attachment1 = tip
-	blast.Texture = VfxArt.muzzleBlast
-	blast.TextureMode = Enum.TextureMode.Stretch
-	blast.TextureLength = 1
-	blast.TextureSpeed = 0
-	blast.FaceCamera = true
-	blast.Segments = 1
-	blast.Width0 = length / VfxArt.ASPECT.muzzleBlast
-	blast.Width1 = blast.Width0
-	blast.LightEmission = 0
-	blast.LightInfluence = 0
-	blast.Brightness = f.glow
-	blast.Transparency = NumberSequence.new(0)
-	blast.Parent = muzzle
-
-	local across = f.star * rng:NextNumber(0.9, 1.1)
-	local star, starImage = drawn(VfxArt.muzzleStar, across, f.glow, muzzle)
-	star.StudsOffset = Vector3.new(0, 0, f.forward)
-	starImage.Rotation = rng:NextNumber(-20, 20) -- a four-point star: keep it near upright
+	local middle = spot("MuzzleFlash", at)
+	local cuts = {
+		cut(middle, direction, f.length * scale, f.colour),
+		cut(middle, screenAcross(direction), f.length * f.cross * scale, f.colour),
+	}
 
 	if light ~= false and not FeelTuning.settings.flashReduction then
 		local blink = Instance.new("PointLight")
@@ -348,51 +411,84 @@ function ShotArt.flash(position: Vector3, direction: Vector3, follow: BasePart?,
 		blink.Brightness = f.brightness
 		blink.Range = f.range
 		blink.Shadows = false
-		blink.Parent = muzzle
+		blink.Parent = middle
 	end
 
-	table.insert(flashes, {
-		muzzle = muzzle,
-		tip = tip,
-		star = star,
-		starImage = starImage,
-		blast = blast,
-		length = length,
-		across = across,
+	local flash: Flash = {
+		middle = middle,
+		cuts = cuts,
 		follow = follow,
 		offset = if follow then follow.CFrame:ToObjectSpace(at) else at,
+		scale = scale,
 		age = 0,
-		faded = false,
-	})
+		shown = 1,
+	}
+	poseFlash(flash, 1)
+	table.insert(flashes, flash)
 	smoke(position, direction)
 end
 
 -- Impacts --------------------------------------------------------------------
 
-type Pop = {
-	spot: Attachment,
-	gui: BillboardGui,
-	image: ImageLabel,
-	ring: boolean,
-	across: number,
-	age: number,
-}
-local pops: { Pop } = {}
+type Slash = { middle: Attachment, from: Vector3, cuts: { Cut }, width: number, age: number, shown: number }
+local slashes: { Slash } = {}
 
--- The drawn starburst where a bullet hits; a headshot adds the shockwave ring.
-function ShotArt.impact(position: Vector3, crit: boolean)
-	local i = LOOK.impact
-	local holder = spot("Impact", CFrame.new(position))
-	local across = (if crit then i.critBurst else i.burst) * rng:NextNumber(0.9, 1.1)
-	local gui, image = drawn(VfxArt.impactBurst, across, i.glow, holder)
-	gui.StudsOffset = Vector3.new(0, 0, 0.3)
-	table.insert(pops, { spot = holder, gui = gui, image = image, ring = false, across = across, age = 0 })
-	if crit then
-		local ringHolder = spot("ImpactRing", CFrame.new(position))
-		local ringGui, ringImage = drawn(VfxArt.shockRing, i.ringFrom, i.glow, ringHolder)
-		ringGui.StudsOffset = Vector3.new(0, 0, 0.2)
-		table.insert(pops, { spot = ringHolder, gui = ringGui, image = ringImage, ring = true, across = i.ringTo, age = 0 })
+-- Which way the cut runs across the screen: along the bullet's path as the
+-- camera sees it, leaned by `tilt`; when the bullet came straight down the
+-- view (your own shots), a diagonal leaning the way it was going.
+local function cutDirection(direction: Vector3?): (Vector3, Vector3)
+	local camera = Workspace.CurrentCamera
+	if camera == nil then
+		return Vector3.xAxis, Vector3.yAxis
 	end
+	local look, right, up = camera.CFrame.LookVector, camera.CFrame.RightVector, camera.CFrame.UpVector
+	local along = Vector3.zero
+	if direction and direction.Magnitude > 1e-3 then
+		local d = direction.Unit
+		along = d - look * d:Dot(look)
+	end
+	if along.Magnitude < 0.35 then
+		local side = if direction and direction:Dot(right) < 0 then -1 else 1
+		along = right * side - up * 0.6
+	end
+	along = along.Unit
+	local across = look:Cross(along).Unit
+	local tilt = math.rad(LOOK.impact.tilt)
+	along = (along * math.cos(tilt) + across * math.sin(tilt)).Unit
+	return along, look:Cross(along).Unit
+end
+
+-- Puts a slash in its pose `n` (LOOK.impact.poses): each pose it slides on
+-- along its main cut.
+local function poseSlash(slash: Slash, n: number)
+	local i = LOOK.impact
+	local pose = i.poses[n]
+	local middle = slash.from + slash.cuts[1].along * i.slide * (n - 1)
+	slash.middle.WorldPosition = middle
+	for _, c in slash.cuts do
+		layCut(c, middle, pose.length, slash.width * pose.width)
+	end
+end
+
+-- A hit: a clean white slash through the hit point (user, 2026-12-01, picked
+-- from four: "Clean white slash"). A headshot's is bigger, with a second,
+-- shorter cut across it. `direction`: the bullet's, if known.
+function ShotArt.impact(position: Vector3, crit: boolean, direction: Vector3?)
+	local i = LOOK.impact
+	local camera = Workspace.CurrentCamera
+	-- In front of the body, so the body doesn't cut it.
+	local toCamera = if camera then (camera.CFrame.Position - position) else Vector3.zero
+	local from = position + (if toCamera.Magnitude > 1e-3 then toCamera.Unit * i.forward else Vector3.zero)
+	local middle = spot("Impact", CFrame.new(from))
+	local scale = if crit then i.critScale else 1
+	local along, across = cutDirection(direction)
+	local cuts = { cut(middle, along, i.length * scale * rng:NextNumber(0.9, 1.1), i.colour) }
+	if crit then
+		table.insert(cuts, cut(middle, across, i.length * scale * i.cross, i.colour))
+	end
+	local slash: Slash = { middle = middle, from = from, cuts = cuts, width = i.width * scale, age = 0, shown = 1 }
+	poseSlash(slash, 1)
+	table.insert(slashes, slash)
 end
 
 -- Every frame ------------------------------------------------------------------
@@ -403,26 +499,19 @@ function ShotArt.update(dt: number)
 		local flash = flashes[n]
 		flash.age += dt
 		local follow = flash.follow
-		if flash.age >= f.gone or (follow and follow.Parent == nil) then
-			flash.muzzle:Destroy()
-			flash.tip:Destroy()
+		local pose = math.floor(flash.age / f.step) + 1
+		if pose > #f.poses or (follow and follow.Parent == nil) then
+			removeCuts(flash.middle, flash.cuts) -- cut off: the light goes with it
 			table.remove(flashes, n)
 		else
-			if flash.age >= f.hold and not flash.faded then
-				flash.faded = true
-				local grown = flash.across * f.grow
-				flash.star.Size = UDim2.fromScale(grown, grown)
-				flash.starImage.ImageTransparency = f.fade
-				flash.length *= f.grow
-				flash.blast.Width0 *= f.grow
-				flash.blast.Width1 = flash.blast.Width0
-				flash.blast.Transparency = NumberSequence.new(f.fade)
-				local light = flash.muzzle:FindFirstChildOfClass("PointLight")
+			if pose ~= flash.shown then
+				flash.shown = pose
+				local light = flash.middle:FindFirstChildOfClass("PointLight")
 				if light then
 					light.Enabled = false
 				end
 			end
-			placeFlash(flash, if follow then follow.CFrame * flash.offset else flash.offset)
+			poseFlash(flash, pose) -- every frame: it rides along with the gun
 		end
 	end
 
@@ -455,27 +544,16 @@ function ShotArt.update(dt: number)
 	end
 
 	local i = LOOK.impact
-	for n = #pops, 1, -1 do
-		local pop = pops[n]
-		pop.age += dt
-		if pop.ring then
-			local u = pop.age / i.ringSeconds
-			if u >= 1 then
-				pop.spot:Destroy()
-				table.remove(pops, n)
-			else
-				-- Widens fast and slows; fades over its second half.
-				local across = i.ringFrom + (pop.across - i.ringFrom) * (1 - (1 - u) ^ 3)
-				pop.gui.Size = UDim2.fromScale(across, across)
-				pop.image.ImageTransparency = math.clamp((u - 0.5) * 2, 0, 1)
-			end
-		elseif pop.age >= i.gone then
-			pop.spot:Destroy()
-			table.remove(pops, n)
-		elseif pop.age >= i.hold then
-			local grown = pop.across * 1.3
-			pop.gui.Size = UDim2.fromScale(grown, grown)
-			pop.image.ImageTransparency = 0.45
+	for n = #slashes, 1, -1 do
+		local slash = slashes[n]
+		slash.age += dt
+		local pose = math.floor(slash.age / i.step) + 1
+		if pose > #i.poses then
+			removeCuts(slash.middle, slash.cuts) -- cut off
+			table.remove(slashes, n)
+		elseif pose ~= slash.shown then
+			slash.shown = pose
+			poseSlash(slash, pose)
 		end
 	end
 end

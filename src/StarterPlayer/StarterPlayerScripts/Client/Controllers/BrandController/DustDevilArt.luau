@@ -8,8 +8,9 @@
 	tones"; "get rid of the small particles". So here:
 
 	  Flat      every strand is ONE solid colour from three tones (light, mid,
-	            dark), drawn unlit by a Highlight fill, with the ink outline
-	            from the same Highlight. No shading, no see-through.
+	            dark), drawn unlit by a Highlight fill. No shading, no
+	            see-through, and no outline (user, 2026-12-01: "i dont really
+	            like the black borders").
 	  Cuts off  nothing fades out. Strands shrink to a point and are gone; the
 	            ring, the border and the light snap off.
 	  Moving    nothing sits still: every strand orbits the dome's middle,
@@ -33,7 +34,7 @@
 	           outward and up and shrink to points. Then the dome is gone.
 	  Border   a dashed ring on the ground at the Brand's reach, so everyone
 	           can see where the shots stop (user, 2026-11-30). Gold dashes
-	           with a dark ink outline, so they read on sand, grass or rock.
+	           (their dark ink edging went with the black borders, 2026-12-01).
 	           The ring sweeps out from the character as it lifts off (the
 	           warning: no shot lands before the ring is full size), the
 	           dashes march round it for the whole spin, and it is gone the
@@ -85,7 +86,6 @@ local LOOK = {
 	},
 	colours = {
 		gold = Color3.fromRGB(255, 196, 80),
-		ink = Color3.fromRGB(30, 22, 16), -- the outline
 	},
 	dome = {
 		growFrom = 0.15, -- share of full size the dome starts at, at lift-off
@@ -110,7 +110,6 @@ local LOOK = {
 		fill = 0.62, -- share of each dash's slot that is drawn; the rest is the gap
 		turns = 0.1, -- turns a second the dashes march round (about 14 studs a second at 22 studs out)
 		line = 0.45, -- studs across the gold line
-		ink = 1.0, -- studs across the dark outline under it
 		lift = 0.3, -- studs above the ground, so it doesn't sink into it
 		slots = 48, -- the ground's height is sampled at this many points round the ring
 		perFrame = 8, -- and this many of them are sampled again each frame
@@ -138,7 +137,7 @@ type Dome = {
 	parts: { BasePart }, -- reused every frame for BulkMoveTo
 	cframes: { CFrame },
 }
-type Dash = { from: Attachment, to: Attachment, ink: Beam, line: Beam }
+type Dash = { from: Attachment, to: Attachment, line: Beam }
 type State = {
 	started: number,
 	character: Model,
@@ -244,8 +243,7 @@ local function buildDome(folder: Instance, centre: Vector3, ringAt: Vector3?): D
 		local highlight = Instance.new("Highlight")
 		highlight.FillColor = colour
 		highlight.FillTransparency = 0
-		highlight.OutlineColor = LOOK.colours.ink
-		highlight.OutlineTransparency = 0
+		highlight.OutlineTransparency = 1 -- no black borders (user, 2026-12-01)
 		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 		highlight.Parent = model
 		model.Parent = holder
@@ -415,8 +413,7 @@ local function begin(owner: Instance, character: Model, brand: any, started: num
 		live = false,
 	}
 
-	-- The border: each dash is a gold line over a wider ink line, between two
-	-- points on the ring.
+	-- The border: each dash is a gold line between two points on the ring.
 	local b = LOOK.border
 	for _ = 1, b.dashes do
 		local from = spot("DustDevilBorder")
@@ -441,7 +438,6 @@ local function begin(owner: Instance, character: Model, brand: any, started: num
 		table.insert(state.border, {
 			from = from,
 			to = to,
-			ink = strip(b.ink, LOOK.colours.ink, 0),
 			line = strip(b.line, LOOK.colours.gold, 0.25),
 		})
 	end
@@ -498,7 +494,6 @@ local function step(state: State, now: number, phase: string, inPhase: number)
 	if not state.live then
 		state.live = true
 		for _, dash in state.border do
-			dash.ink.Enabled = true
 			dash.line.Enabled = true
 		end
 	end

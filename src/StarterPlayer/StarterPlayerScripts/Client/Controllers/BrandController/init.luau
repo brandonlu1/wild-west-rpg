@@ -18,7 +18,10 @@
 	  Tracers  Results "brandShot" lists the targets a shot really reached;
 	           a tracer goes from that pistol to each.
 	  Art      the wind, dust, ring and light around the character: the
-	           DustDevilArt module inside this one.
+	           DustDevilArt module inside this one. Deadeye's rifle, charge
+	           sigil and beam: DeadeyeArt (no spray: it fires no pistols).
+	           Hailstorm's gatling, upward spray, rain and warning ring:
+	           HailstormArt (no pistol spray either).
 	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
@@ -47,7 +50,9 @@ local Workspace = game:GetService("Workspace")
 local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
+local DeadeyeArt = require(script.DeadeyeArt)
 local DustDevilArt = require(script.DustDevilArt)
+local HailstormArt = require(script.HailstormArt)
 
 local BrandController = {}
 
@@ -133,7 +138,7 @@ local function drawSprays(users: { DustDevilArt.User })
 		local character = user.character
 		local brand = Movement.Brand.of(character)
 		local started = Movement.Brand.startedAt(character)
-		if brand == nil or started == nil then
+		if brand == nil or started == nil or brand.kind ~= "spin" then
 			continue
 		end
 		local use = uses[character]
@@ -298,6 +303,7 @@ local function updateSlot()
 end
 
 function BrandController.start()
+	HailstormArt.setEffects(controllers.EffectsHud)
 	task.spawn(makeSlot)
 	Net.listen("Results", onResult)
 	RunService.RenderStepped:Connect(function(dt)
@@ -305,6 +311,8 @@ function BrandController.start()
 		drawSprays(users)
 		-- EffectsHud makes Workspace.Effects as it starts; until then, the workspace.
 		DustDevilArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		DeadeyeArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		HailstormArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		updateSlot()
 	end)
 end
