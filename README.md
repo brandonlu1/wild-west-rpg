@@ -574,8 +574,8 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 **Not built yet:**
 
 - [ ] DamageChain armor step reading the `Armor` attribute (players' damage
-      is applied in PlayerHitboxes and BrandService; another session is
-      changing those files)
+      is applied in PlayerHitboxes, BrandService and Scorpions; other
+      sessions are changing those files)
 - [ ] WeaponService reading `Sidearm`/`LongGun` instead of the fixed pistols
 - [ ] Gear and looks shown on the avatar (needs clothing models: layered
       clothing for tops and pants)
