@@ -137,7 +137,7 @@ local function predictHit(b: Bullet, result: RaycastResult, direction: Vector3)
 		return
 	end
 	local headshot = result.Instance.Name == "Head"
-	sparks(result.Position, headshot)
+	sparks(result.Position, headshot, direction)
 	controllers.Feel.onHit({
 		target = model,
 		weight = b.mine,
@@ -240,20 +240,11 @@ local function burst(position: Vector3, configure: (ParticleEmitter) -> (), coun
 	Debris:AddItem(attachment, seconds)
 end
 
--- A hit: the drawn starburst (and a ring on a headshot, ShotArt.impact) with
--- a spray of small sparkles flying off it.
-function sparks(position: Vector3, crit: boolean)
-	ShotArt.impact(position, crit)
-	burst(position, function(e)
-		e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-		e.Color = ColorSequence.new(if crit then LOOK.number.critColor else Color3.fromRGB(255, 236, 190))
-		e.LightEmission = 1
-		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.45), NumberSequenceKeypoint.new(1, 0) })
-		e.Lifetime = NumberRange.new(0.12, 0.26)
-		e.Speed = NumberRange.new(9, 20)
-		e.SpreadAngle = Vector2.new(180, 180)
-		e.Drag = 5
-	end, if crit then 18 else 10, 0.6)
+-- A hit: the clean white slash (an X on a headshot, ShotArt.impact) along
+-- the bullet's `direction`. The spray of small sparkles that used to fly off
+-- it is gone (user, 2026-12-01: no small particles).
+function sparks(position: Vector3, crit: boolean, direction: Vector3?)
+	ShotArt.impact(position, crit, direction)
 end
 
 -- Dust: the drawn smoke cloud (VfxArt) tinted sand, unlit so it keeps its
@@ -698,7 +689,7 @@ local function onResult(result: any)
 				maxHealth = result.maxHealth,
 			})
 			if fresh then
-				sparks(result.position, result.crit) -- a predicted hit has already had its sparks
+				sparks(result.position, result.crit, result.direction) -- a predicted hit has already had its sparks
 			end
 			if result.killed then
 				dust(model:GetPivot().Position, 26, 6)
@@ -710,7 +701,7 @@ local function onResult(result: any)
 		flinch(model)
 		showNumber(result.position, result.damage, result.crit, result.killed)
 		hitBar(model, result.health, result.maxHealth)
-		sparks(result.position, result.crit)
+		sparks(result.position, result.crit, result.direction)
 		if result.shooter == localPlayer.UserId then
 			showMarker(result.crit, result.killed)
 		end

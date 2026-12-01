@@ -18,7 +18,10 @@
 	  Tracers  Results "brandShot" lists the targets a shot really reached;
 	           a tracer goes from that pistol to each.
 	  Art      the wind, dust, ring and light around the character: the
-	           DustDevilArt module inside this one.
+	           DustDevilArt module inside this one. Deadeye's rifle, charge
+	           sigil and beam: DeadeyeArt (no spray: it fires no pistols).
+	           Hailstorm's gatling, upward spray, rain and warning ring:
+	           HailstormArt (no pistol spray either).
 	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
@@ -41,13 +44,14 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
+local DeadeyeArt = require(script.DeadeyeArt)
 local DustDevilArt = require(script.DustDevilArt)
+local HailstormArt = require(script.HailstormArt)
 
 local BrandController = {}
 
@@ -56,10 +60,6 @@ BrandController.Needs = { "EffectsHud" }
 local Config = Movement.Config
 local Look = Config.BrandLook
 local localPlayer = Players.LocalPlayer
-
-local CREAM = Color3.fromRGB(245, 232, 210)
-local GOLD = Color3.fromRGB(232, 190, 110)
-local DARK = Color3.fromRGB(30, 22, 16)
 
 -- The tip of a pistol's barrel in grip space (GunProp.build).
 local BARREL_TIP = CFrame.new(0, 0.33, -1.3)
@@ -71,11 +71,7 @@ local controllers -- every other controller, by name (set in init)
 -- One per character: the use being drawn, and how many of its shots are done.
 local uses: { [Model]: { started: number, drawn: number } } = setmetatable({}, { __mode = "k" }) :: any
 
-local slot: TextButton? = nil
-local slotStroke: UIStroke? = nil
-local slotName: TextLabel? = nil
-local slotShade: Frame? = nil
-local slotCount: TextLabel? = nil
+local slot: any = nil -- the Brand's slot in Hud's hotbar (Ui.Surfaces.slot)
 
 function BrandController.init(registry)
 	controllers = registry
@@ -133,7 +129,7 @@ local function drawSprays(users: { DustDevilArt.User })
 		local character = user.character
 		local brand = Movement.Brand.of(character)
 		local started = Movement.Brand.startedAt(character)
-		if brand == nil or started == nil then
+		if brand == nil or started == nil or brand.kind ~= "spin" then
 			continue
 		end
 		local use = uses[character]
@@ -192,112 +188,37 @@ end
 
 -- The hotbar slot ------------------------------------------------------------
 
-local function label(name: string, size: number, position: UDim2, anchor: Vector2, parent: Instance): TextLabel
-	local l = Instance.new("TextLabel")
-	l.Name = name
-	l.BackgroundTransparency = 1
-	l.Text = ""
-	l.TextColor3 = CREAM
-	l.Font = Enum.Font.GothamBold
-	l.TextSize = size
-	l.AnchorPoint = anchor
-	l.Position = position
-	l.Size = UDim2.new(1, -8, 0, size + 4)
-	l.TextXAlignment = if anchor.X == 0 then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
-	l.ZIndex = 3
-	l.Parent = parent
-	return l
-end
-
+-- Hud's hotbar, after the pistols: the Brand's icon and name, its rarity
+-- band, lit while it runs, the cooldown draining. Its look is Ui.Skin's.
 local function makeSlot()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "BrandSlot"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 4
-
-	-- To the right of LoadoutController's pistol slot (84 wide, centred).
-	local button = Instance.new("TextButton")
-	button.Name = "BrandSlot"
-	button.AnchorPoint = Vector2.new(0, 1)
-	button.Position = UDim2.new(0.5, 52, 1, -14)
-	button.Size = UDim2.fromOffset(112, 60)
-	button.BackgroundColor3 = Color3.fromRGB(60, 42, 30)
-	button.BackgroundTransparency = 0.2
-	button.Text = ""
-	button.AutoButtonColor = false
-	button.Visible = false
-	button.Parent = gui
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = button
-
-	local stroke = Instance.new("UIStroke")
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Color = DARK
-	stroke.Thickness = 2
-	stroke.Parent = button
-
-	-- The cooldown: a dark shade over the slot with the seconds left.
-	local shade = Instance.new("Frame")
-	shade.Name = "Cooldown"
-	shade.BackgroundColor3 = DARK
-	shade.BackgroundTransparency = 0.35
-	shade.BorderSizePixel = 0
-	shade.Size = UDim2.fromScale(1, 1)
-	shade.ZIndex = 2
-	shade.Visible = false
-	shade.Parent = button
-	local shadeCorner = Instance.new("UICorner")
-	shadeCorner.CornerRadius = UDim.new(0, 8)
-	shadeCorner.Parent = shade
-
-	if UserInputService.KeyboardEnabled then
-		label("Key", 13, UDim2.fromOffset(7, 4), Vector2.new(0, 0), button).Text = "Q"
-	end
-	slotName = label("Name", 13, UDim2.new(0.5, 0, 1, -8), Vector2.new(0.5, 1), button)
-	local count = label("Seconds", 20, UDim2.new(0.5, 0, 0.5, -4), Vector2.new(0.5, 0.5), button)
-	count.Visible = false
-
-	gui.Parent = localPlayer:WaitForChild("PlayerGui")
-	slot, slotStroke, slotShade, slotCount = button, stroke, shade, count
-
-	local action = Movement.Inputs.waitFor(localPlayer, "Brand", 30)
-	local binding = action and action:FindFirstChild("Touch")
-	if binding and binding:IsA("InputBinding") then
-		binding.UIButton = button
-	end
+	slot = controllers.Hud.slot("Brand", { name = "Brand", key = "Q", order = 2, action = "Brand" })
+	slot.setVisible(false)
 end
 
 local function updateSlot()
-	if slot == nil or slotStroke == nil or slotName == nil or slotShade == nil or slotCount == nil then
+	if slot == nil then
 		return
 	end
 	local character = localPlayer.Character
 	local brand = character and Movement.Brand.of(character)
 	if character == nil or brand == nil then
-		slot.Visible = false
+		slot.setVisible(false)
 		return
 	end
-	slot.Visible = true
-	local name = string.upper(brand.name)
-	if slotName.Text ~= name then
-		slotName.Text = name
-	end
+	slot.setVisible(true)
+	slot.setName(brand.name)
+	slot.setIcon(brand.name) -- Ui.Skin.icons by Brand name; initials until it has a row
+	slot.setRarity(brand.rarity)
 
 	local now = time()
 	local active = Movement.Brand.isActive(character, now)
 	local left = if active then 0 else Movement.Brand.cooldownLeft(character, now)
-	slotStroke.Color = if active then GOLD else DARK
-	slotStroke.Thickness = if active then 3 else 2
-	slotShade.Visible = left > 0
-	slotCount.Visible = left > 0
-	if left > 0 then
-		slotCount.Text = if left >= 10 then tostring(math.ceil(left)) else string.format("%.1f", left)
-	end
+	slot.setLit(active)
+	slot.setCooldown(left, brand.cooldown)
 end
 
 function BrandController.start()
+	HailstormArt.setEffects(controllers.EffectsHud)
 	task.spawn(makeSlot)
 	Net.listen("Results", onResult)
 	RunService.RenderStepped:Connect(function(dt)
@@ -305,6 +226,8 @@ function BrandController.start()
 		drawSprays(users)
 		-- EffectsHud makes Workspace.Effects as it starts; until then, the workspace.
 		DustDevilArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		DeadeyeArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		HailstormArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		updateSlot()
 	end)
 end

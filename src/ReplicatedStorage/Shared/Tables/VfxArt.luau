@@ -18,6 +18,14 @@
 ]]
 
 local VfxArt = {
+	-- NOT USED: the orange anime flipbooks (2026-12-01, with ink outlines),
+	-- drawn by tools/vfx/draw_hit_art.ps1. The user didn't like them; hits
+	-- and muzzle flashes are now white cuts drawn with Beams in ShotArt.
+	-- Sheets are 2x2 drawings (SHEET).
+	impactSheet = "rbxassetid://97342624820680", -- hit burst: star, spikes split, shards + ring, slivers
+	muzzleStarSheet = "rbxassetid://130304217383504", -- muzzle star: big, turned, shards, last spark
+	muzzleFlame = "rbxassetid://77127149735515", -- flame along the barrel, barrel end at the top
+	-- NOT USED by ShotArt either: the first, Higgsfield-drawn set (2026-11-30).
 	muzzleStar = "rbxassetid://86586136597282", -- four-point star, white-hot core
 	muzzleBlast = "rbxassetid://92743485500750", -- flame cone, barrel end at the top
 	impactBurst = "rbxassetid://119721880323166", -- yellow starburst
@@ -35,9 +43,48 @@ VfxArt.MODELS = {
 	-- Shared.Tables.DustDevilDome. New shapes = upload the glb again.
 	-- (97027949361423 is the first, slanted-strand version, no longer used.)
 	dustDevilDome = 119920006575909,
+	-- Deadeye's beam pieces and sniper rifle (2026-12-01), tools/vfx/deadeye_beam.py; Shared.Tables.DeadeyeArtTable.
+	deadeye = 107811242428553,
+	-- Hailstorm's gatling gun (2026-12-01), tools/vfx/hailstorm_gatling.py; Shared.Tables.HailstormArtTable.
+	hailstorm = 130148033622632,
+	-- Deadeye's glass shield, one bevelled hexagon panel facing +Y, 2 studs
+	-- across its corners (tools/vfx/deadeye_shield.py); cloned six times.
+	deadeyeShield = 79617556892562,
 }
 
+-- The realistic Deadeye's soft textures (2026-12-01, tools/vfx/draw_beam_textures.ps1):
+-- white with soft alpha, tinted by the Beam or billboard. Beam ones are stored
+-- with X across the beam and Y along it (a Beam lays its texture transposed).
+-- In a table of their own, so ShotArt.preload leaves them to DeadeyeArt.
+-- Deadeye's gold beam (2026-12-01, the look the user picked), drawn by
+-- tools/vfx/draw_deadeye_gold.py: crisp edges, the colour ramp baked in
+-- (white-hot -> warm -> gold -> ember), so tint them white. Beam textures are
+-- stored with X across the beam and Y along it.
+VfxArt.DEADEYE_GOLD = {
+	coreA = "rbxassetid://87684652739816",
+	coreB = "rbxassetid://121698390514627",
+	bodyA = "rbxassetid://110909914628397",
+	bodyB = "rbxassetid://77227732326510",
+	crescent = "rbxassetid://109365434355570",
+	burst = "rbxassetid://76952574574570", -- 2x2 sheet of 512 px drawings
+	teardrop = "rbxassetid://71016173695878", -- head at the top
+	chunk = "rbxassetid://119403142311805",
+}
+
+-- NOT USED: the "realistic" Deadeye's soft textures (replaced by DEADEYE_GOLD).
+VfxArt.DEADEYE = {
+	beamCore = "rbxassetid://138987596667314",
+	beamHalo = "rbxassetid://93780864766903",
+	glow = "rbxassetid://125717690709487",
+	ring = "rbxassetid://73203076822481",
+}
+
+-- How the flipbook sheets are laid out: drawings `cell` pixels square,
+-- `columns` across, read left to right, top to bottom.
+VfxArt.SHEET = { cell = 512, columns = 2 }
+
 VfxArt.ASPECT = {
+	muzzleFlame = 640 / 256,
 	muzzleBlast = 614 / 247,
 	dustTrail = 794 / 307,
 	slashStreak = 605 / 74,

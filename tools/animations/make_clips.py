@@ -2776,6 +2776,222 @@ def dust_devil_spin():
     ]
 
 
+# Deadeye (2026-12-01, user: "the player crouches down, pulls out their
+# sniper, and fires a big anime style energy beam in front of them"). One
+# whole-body clip for the whole power, on Action4, started with it, so its
+# beats land on the simulation's phases (Tables.Brands Deadeye must match):
+#   0.0  - 0.5  down on one knee, the right hand reaches over the right
+#               shoulder, takes the rifle off the back (it appears in the
+#               hand at DEADEYE_SNIPER_IN) and swings it round to the shoulder
+#   0.5  - 1.0  the charge: sighting down the scope, breathing
+#   1.0  - 1.7  the beam: thrown back by the kick, braced, shaking
+#   1.7  - 2.2  the rifle comes down and back over the shoulder (gone at
+#               DEADEYE_SNIPER_OUT), and the body rises
+# The rifle is in grip space like the pistols (-Z the muzzle, +Y up), held at
+# the RightGripAttachment, so gun_arm's muzzle direction aims it.
+
+# The charge is 0.85 s (user, 2026-12-01: "one big windup and then a flash";
+# the first cut's 0.5 s was too short to read as big). Sniper out 0.3 s after the beam.
+DEADEYE_DRAW, DEADEYE_CHARGE, DEADEYE_BEAM, DEADEYE_RECOVER = 0.5, 0.85, 0.7, 0.5
+DEADEYE_SECONDS = DEADEYE_DRAW + DEADEYE_CHARGE + DEADEYE_BEAM + DEADEYE_RECOVER
+DEADEYE_SNIPER_IN = 0.2
+DEADEYE_SNIPER_OUT = DEADEYE_DRAW + DEADEYE_CHARGE + DEADEYE_BEAM + 0.3
+DEADEYE_KNEEL = (-4.0, 18.0, 0.0, 0.0, -0.95, 0.0)  # hips down 0.95 (the right knee rests 0.33 above the ground), turned left
+DEADEYE_CHEST = (-6.0, 10.0, 0.0)  # the shoulders turned a little further, so the right one leads
+DEADEYE_OVER_SHOULDER = (0.0, 0.9, 0.44)  # the rifle on the back: muzzle up and back
+DEADEYE_LOWERED = (0.0, -0.55, -0.83)  # muzzle down at the ground ahead
+
+
+def deadeye_legs(pelvis):
+    guesses = {"right": (40.0, 4.0, -110.0), "left": (70.0, 4.0, -100.0)}
+    # Right knee down, its foot behind on the toes; left foot flat ahead.
+    return pinned_legs(pelvis, (0.5, 0.85, -75.0), (0.62, -0.8, 0.0), -8.0, guesses)
+
+
+def deadeye_stand_legs(u):
+    """From standing (u 0) to the kneel (u 1), as the hips' pose."""
+    p = DEADEYE_KNEEL
+    return (p[0] * u, p[1] * u, 0.0, 0.0, p[4] * u, 0.0)
+
+
+def deadeye_shoulder(pelvis, chest):
+    total = whole_chest(pelvis, chest)
+    waist = _pelvis_point(pelvis, RIG_WAIST)
+    return total, [waist[i] + v for i, v in enumerate(_apply(matrix(*total), RIG_SHOULDER))]
+
+
+def deadeye_upper(pelvis, chest, grip, muzzle, guess, left_hand=True, head=(4.0, -26.0, -10.0)):
+    """The upper body: the right wrist at `grip` (offset from the right
+    shoulder, root space) with the rifle along `muzzle`; with `left_hand` the
+    left hand under the barrel 1.3 studs ahead of the right."""
+    total, shoulder = deadeye_shoulder(pelvis, chest)
+    wrist = [shoulder[i] + grip[i] for i in range(3)]
+    shape = arm_reaching(total, wrist, guess, pelvis)
+    out = merge(
+        {"UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]), "Head": P(rx=head[0], ry=head[1], rz=head[2])},
+        gun_arm("Right", total, shape, muzzle),
+    )
+    if left_hand:
+        m = _unit(muzzle)
+        fore = [wrist[i] + 1.3 * m[i] for i in range(3)]
+        fore = [fore[0] - 0.12, fore[1] - 0.14, fore[2]]
+        out.update(arm_to("Left", pelvis, chest, fore, (40.0, -30.0, 40.0), P(rx=10, rz=-20)))
+    else:
+        out.update(mirror({"RightUpperArm": P(rx=10, rz=12), "RightLowerArm": P(rx=30), "RightHand": ZERO}))
+    return out, shape
+
+
+def deadeye_shot():
+    aim_grip = (-0.38, -0.12, -1.05)  # the grip in front of the chin, a little inboard
+    reach_grip = (-0.05, 0.55, 0.25)  # the hand over the shoulder, on the rifle's grip
+    low_grip = (-0.3, -0.55, -0.85)
+    kneel = DEADEYE_KNEEL
+    keys = []
+
+    def pose(u, chest, grip, muzzle, guess, left=True, head=(4.0, -26.0, -10.0), kick=0.0):
+        pelvis = deadeye_stand_legs(u)
+        pelvis = (pelvis[0] + kick * 0.3, pelvis[1], pelvis[2], pelvis[3], pelvis[4], pelvis[5])
+        upper, shape = deadeye_upper(pelvis, chest, grip, muzzle, guess, left, head)
+        legs = deadeye_legs(pelvis) if u > 0.999 else {}
+        if 0.05 < u <= 0.999:
+            # on the way down or up: knees bending in step with the hips
+            g = {"right": (20.0, 2.0, -60.0), "left": (30.0, 2.0, -60.0)}
+            legs = pinned_legs(pelvis, (0.5, 0.85 * u + 0.1 * (1 - u), -75.0 * u), (0.62 * u + 0.5 * (1 - u), -0.8 * u, 0.0), -8.0, g)
+        # (u near 0: standing, the rest pose; a dead-straight leg has no exact answer)
+        return merge({"LowerTorso": pelvis}, legs, upper), shape
+
+    g = (60.0, -10.0, 95.0, 0.0)
+    aim, g = pose(1.0, DEADEYE_CHEST, aim_grip, AHEAD, g)
+    breathe, _ = pose(1.0, (DEADEYE_CHEST[0] - 1.5, DEADEYE_CHEST[1], 0.0), (aim_grip[0], aim_grip[1] + 0.03, aim_grip[2]), AHEAD, g)
+    # the moment before the release: leaned into the stock, head down on it
+    braced, _ = pose(1.0, (DEADEYE_CHEST[0] - 5.0, DEADEYE_CHEST[1] + 2.0, 0.0), (aim_grip[0] + 0.02, aim_grip[1] - 0.02, aim_grip[2] + 0.05),
+                     AHEAD, g, head=(8.0, -27.0, -12.0), kick=-0.4)
+    kicked, _ = pose(1.0, (DEADEYE_CHEST[0] + 9.0, DEADEYE_CHEST[1] - 3.0, 0.0),
+                     (aim_grip[0], aim_grip[1] + 0.12, aim_grip[2] + 0.22), _unit((0.0, 0.2, -1.0)), g,
+                     head=(-4.0, -24.0, -8.0), kick=1.0)
+    shake_a, _ = pose(1.0, (DEADEYE_CHEST[0] + 6.0, DEADEYE_CHEST[1] - 1.0, 1.5),
+                      (aim_grip[0], aim_grip[1] + 0.08, aim_grip[2] + 0.15), _unit((0.02, 0.12, -1.0)), g,
+                      head=(-2.0, -25.0, -9.0), kick=0.7)
+    shake_b, _ = pose(1.0, (DEADEYE_CHEST[0] + 7.0, DEADEYE_CHEST[1] - 2.0, -1.5),
+                      (aim_grip[0], aim_grip[1] + 0.1, aim_grip[2] + 0.17), _unit((-0.02, 0.15, -1.0)), g,
+                      head=(-3.0, -25.0, -7.0), kick=0.8)
+    over_half, _ = pose(0.55, (-2.0, 6.0, 0.0), reach_grip, DEADEYE_OVER_SHOULDER, (150.0, 20.0, 120.0, 0.0),
+                        left=False, head=(6.0, -10.0, 0.0))
+    over, _ = pose(1.0, (-4.0, 8.0, 0.0), reach_grip, DEADEYE_OVER_SHOULDER, (150.0, 20.0, 120.0, 0.0),
+                   left=False, head=(6.0, -16.0, 0.0))
+    swing, _ = pose(1.0, (-8.0, 14.0, 0.0), (-0.2, 0.15, -0.9), _unit((0.0, 0.35, -1.0)), (70.0, -5.0, 90.0, 0.0),
+                    head=(2.0, -22.0, -6.0))
+    lowered, _ = pose(1.0, (-4.0, 8.0, 0.0), low_grip, DEADEYE_LOWERED, (40.0, -10.0, 80.0, 0.0), head=(10.0, -16.0, 0.0))
+    stow_half, _ = pose(0.6, (-2.0, 6.0, 0.0), reach_grip, DEADEYE_OVER_SHOULDER, (150.0, 20.0, 120.0, 0.0),
+                        left=False, head=(4.0, -8.0, 0.0))
+    up, _ = pose(0.0, (0.0, 0.0, 0.0), (-0.1, -1.1, -0.35), (0.0, -1.0, -0.12), (5.0, 3.0, 10.0, 0.0),
+                 left=False, head=(0.0, 0.0, 0.0))
+
+    D, C, B = DEADEYE_DRAW, DEADEYE_DRAW + DEADEYE_CHARGE, DEADEYE_DRAW + DEADEYE_CHARGE + DEADEYE_BEAM
+    keys = [
+        (0.0, over_half, CUBIC, OUT_),  # dropping, the hand already going back over the shoulder
+        (0.16, over, LINEAR, IN),  # down on the knee, hand on the rifle
+        (DEADEYE_SNIPER_IN + 0.02, over, CUBIC, OUT_),  # it comes off the back
+        (0.38, swing, CUBIC, OUT_),  # swung round
+        (D - 0.04, aim, CUBIC, INOUT),  # shouldered
+        (D + 0.25, breathe, CUBIC, INOUT),  # the charge: sighting, breathing
+        (D + 0.5, aim, CUBIC, INOUT),
+        (C - 0.12, braced, CUBIC, INOUT),  # tucked in tight for the release
+        (C - 0.01, braced, LINEAR, IN),
+        (C + 0.035, kicked, CUBIC, OUT_),  # the beam: thrown back
+        (C + 0.15, shake_a, LINEAR, IN),  # braced, shaking with it
+        (C + 0.25, shake_b, LINEAR, IN),
+        (C + 0.35, shake_a, LINEAR, IN),
+        (C + 0.45, shake_b, LINEAR, IN),
+        (C + 0.55, shake_a, LINEAR, IN),
+        (B - 0.02, shake_b, CUBIC, INOUT),
+        (B + 0.12, aim, CUBIC, INOUT),  # settles
+        (B + 0.22, lowered, CUBIC, INOUT),  # down
+        (DEADEYE_SNIPER_OUT - 0.02, stow_half, CUBIC, INOUT),  # back over the shoulder, rising
+        (DEADEYE_SECONDS, up, CUBIC, OUT_),  # standing
+    ]
+    return keys
+
+
+# Hailstorm (2026-12-01, user: "like a gattling gun ... shoot the gattling
+# gun in a spiral into the air, and the bullets would fall down"). One
+# whole-body clip for the whole power, on Action4, started with it, so its
+# beats land on the simulation's phases (Tables.Brands Hailstorm must match):
+#   0.0 - 0.4  feet planted wide, the gatling swung round to the right hip
+#              (it appears in the hands at HAILSTORM_GATLING_IN), muzzle low
+#   0.4 - 0.7  the barrels spin up as the muzzle tips up at the sky
+#   0.7 - 2.1  the spray: braced, leaning back a little, shaking with it (the
+#              simulation turns the whole body, so the clip holds still)
+#   2.1 - 2.6  lowered, the gatling gone at HAILSTORM_GATLING_OUT, standing
+# The gatling is in grip space like the pistols and the rifle (-Z the muzzle,
+# +Y up), held at the RightGripAttachment; the left hand is on its front grip
+# 1.3 studs ahead along the barrels (tools/vfx/hailstorm_gatling.py).
+HAILSTORM_DRAW, HAILSTORM_CHARGE, HAILSTORM_SPRAY, HAILSTORM_RECOVER = 0.4, 0.3, 1.4, 0.5
+HAILSTORM_SECONDS = HAILSTORM_DRAW + HAILSTORM_CHARGE + HAILSTORM_SPRAY + HAILSTORM_RECOVER
+HAILSTORM_GATLING_IN = 0.1
+HAILSTORM_GATLING_OUT = 2.5
+HAILSTORM_ELEVATION = 62.0  # degrees above level while spraying
+HAILSTORM_STANCE = (5.0, 12.0, 0.0, 0.0, -0.32, 0.0)  # hips sunk 0.32, leaned back a little, turned left
+
+
+def _elevated(degrees):
+    r = math.radians(degrees)
+    return (0.0, math.sin(r), -math.cos(r))
+
+
+def hailstorm_shot():
+    hip_grip = (-0.7, -1.05, -0.35)  # the right hand by the hip, a little in front and inboard
+    g = (20.0, -10.0, 70.0, 0.0)
+
+    def pose(u, chest, grip, muzzle, head=(2.0, -10.0, 0.0), left=True):
+        p = HAILSTORM_STANCE
+        pelvis = (p[0] * u, p[1] * u, 0.0, 0.0, p[4] * u, 0.0)
+        upper, _ = deadeye_upper(pelvis, chest, grip, muzzle, g, left, head)
+        legs = {}
+        if u > 0.05:
+            guesses = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+            legs = pinned_legs(pelvis, (0.5 + 0.12 * u, -0.42 * u, 0.0), (0.5 + 0.12 * u, 0.42 * u, 0.0), -10.0 * u, guesses)
+        return merge({"LowerTorso": pelvis}, legs, upper)
+
+    low = _unit((0.0, -0.45, -0.89))  # muzzle forward and down at the ground ahead
+    level = _unit((0.0, 0.15, -0.99))
+    up = _elevated(HAILSTORM_ELEVATION)
+    chest = (8.0, 6.0, 0.0)  # leaned back against the kick
+    held_low = pose(1.0, (-2.0, 8.0, 0.0), hip_grip, low)
+    raised = pose(1.0, (2.0, 7.0, 0.0), (hip_grip[0], hip_grip[1] + 0.05, hip_grip[2]), level)
+    aimed = pose(1.0, chest, (hip_grip[0], hip_grip[1] + 0.1, hip_grip[2] + 0.05), up, head=(-14.0, -8.0, 0.0))
+
+    def shake(k):
+        # small kicks, alternating: the chest and the muzzle jolted back and up
+        s = 1.0 if k % 2 == 0 else -1.0
+        return pose(1.0, (chest[0] + 2.5, chest[1] + 1.5 * s, 1.0 * s),
+                    (hip_grip[0] + 0.02 * s, hip_grip[1] + 0.13, hip_grip[2] + 0.09),
+                    _elevated(HAILSTORM_ELEVATION + 3.0 + 1.5 * s), head=(-15.0, -8.0 + 1.5 * s, 0.0))
+
+    start = pose(0.25, (0.0, 2.0, 0.0), (hip_grip[0] + 0.1, hip_grip[1] - 0.05, hip_grip[2] + 0.2), low, left=False)
+    stand = pose(0.0, (0.0, 0.0, 0.0), (-0.1, -1.1, -0.35), (0.0, -1.0, -0.12), head=(0.0, 0.0, 0.0), left=False)
+
+    D, C, S = HAILSTORM_DRAW, HAILSTORM_DRAW + HAILSTORM_CHARGE, HAILSTORM_DRAW + HAILSTORM_CHARGE + HAILSTORM_SPRAY
+    keys = [
+        (0.0, start, CUBIC, OUT_),  # sinking into the stance, the right hand going to the hip
+        (HAILSTORM_GATLING_IN + 0.02, held_low, CUBIC, OUT_),  # the gatling in both hands, low
+        (D, raised, CUBIC, INOUT),  # swung up level
+        (C - 0.03, aimed, CUBIC, INOUT),  # tipped up at the sky as the barrels spin up
+    ]
+    t, k = C + 0.02, 0
+    while t < S - 0.04:
+        keys.append((round(t, 3), shake(k), LINEAR, IN))
+        t += 0.05
+        k += 1
+    keys += [
+        (S, aimed, CUBIC, INOUT),  # the last round away
+        (S + 0.2, held_low, CUBIC, INOUT),  # lowered
+        (HAILSTORM_GATLING_OUT - 0.02, held_low, CUBIC, INOUT),
+        (HAILSTORM_SECONDS, stand, CUBIC, OUT_),  # standing
+    ]
+    return keys
+
+
 def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
     pose = pose or grip_pose()
@@ -2824,6 +3040,8 @@ CLIPS = [
     ("BurstFire", burst_fire(), False, ACTION2, BURST_JOINTS),
     ("DustDevilRise", dust_devil_rise(), True, ACTION4, None),
     ("DustDevilSpin", dust_devil_spin(), True, ACTION4, None),
+    ("DeadeyeShot", deadeye_shot(), False, ACTION4, None),
+    ("HailstormShot", hailstorm_shot(), False, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),
     ("StrafeRight", strafe_right(), True, MOVEMENT, None),
     ("StrafeLeft", mirrored(strafe_right()), True, MOVEMENT, None),
@@ -2887,7 +3105,11 @@ if __name__ == "__main__":
         right = pistol_grip_pose()
         print(grip_lua(merge(right, {k: v for k, v in mirror(right).items() if k != "UpperTorso"})))
         sys.exit(0)
+    # Clip names on the command line write only those clips.
+    wanted = [a for a in sys.argv[1:] if not a.startswith("--")]
     for name, keys, loop, priority, only in CLIPS:
+        if wanted and name not in wanted:
+            continue
         n = write_clip(name, keys, loop, priority, only)
         print(f"{name}: {n} keyframes, loop={loop}")
     sys.exit(0)

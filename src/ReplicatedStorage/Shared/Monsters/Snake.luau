@@ -1,0 +1,210 @@
+--!strict
+--[[
+	Snake: the shape, timings and hit points of the rattlesnakes (user,
+	2026-12-01: "lets make a rattle snake monster. it will slither and will
+	try to lunge and bite the player if they get too close. its melee attack
+	will be a bite animation, and its special attack will be it lunges
+	forwards and tries to bite ... two variants, regular and boss snake").
+
+	Shared by the server (Server Npc/Snakes: where bites land) and devices
+	(Client SnakeRenderer: what it looks like), like Shared.Monsters.Scorpion.
+	Shapes are at scale 1; a kind scales them (Snake.kind(name); the model's
+	`Variant` attribute names it).
+	  Regular  a rattlesnake: rears up and rattles when you come near, bites
+	           when you're close, lunges from further out
+	  Boss     the Giant Rattlesnake: bigger, horned, spiked down its back,
+	           hits harder and lunges further
+
+	Positions are in the BASE frame: the ground under the root, facing where
+	the root faces (-Z ahead). The root is the neck's base: the head and neck
+	are in front of it, the body trails behind along the path it took.
+
+	States (`State`; `StateAt` = workspace:GetServerTimeNow() when it began):
+	  roam   slithering about, or toward a player
+	  bite   the melee: rears back, snaps down at BITE point, jaws shut on it
+	  lunge  the special: coils back (a strip on the ground shows where it
+	         will go), then the whole snake shoots forward with its jaws open,
+	         biting whoever is in the way; it lies still a moment after
+	  down   knocked out;  gone  hidden until it comes back
+]]
+
+local Snake = {}
+
+Snake.TAG = "Snake"
+
+Snake.HULL = Vector3.new(2.8, 1.8, 4.4)
+Snake.HIP_HEIGHT = 0.1
+Snake.SEGMENTS = 16 -- body segments, neck to tail (SnakeMesh.radius gives each one's thickness)
+Snake.NECK = 3 -- of them in front of the root: the raised neck
+Snake.CHORD = 1.0 -- studs between spine joints
+Snake.HITBOXES = { -- root space
+	{ name = "Body", size = Vector3.new(3.4, 2.8, 5.0), offset = CFrame.new(0, 0.6, 1.2) },
+	{ name = "Head", size = Vector3.new(2.4, 1.8, 2.8), offset = CFrame.new(0, 2.0, -2.8) },
+	{ name = "Body", size = Vector3.new(4.0, 1.9, 7.0), offset = CFrame.new(0, 0, 6.8) },
+}
+Snake.BAR_HEIGHT = 4.6
+
+-- The melee.
+Snake.BITE = {
+	turnUntil = 0.25,
+	strike = 0.3, -- the head starts down
+	hit = 0.42, -- jaws shut: damage here
+	done = 0.95,
+	point = Vector3.new(0, 0.7, -5.4),
+	radius = 2.4,
+}
+-- The special.
+Snake.LUNGE = {
+	turnUntil = 0.5,
+	launch = 0.65, -- it shoots forward
+	land = 1.0, -- stops; the jaws snap shut
+	done = 1.8, -- lying still until here (the opening)
+	distance = 12,
+	hitRadius = 2.4,
+	head = Vector3.new(0, 0.7, -5.6), -- where it bites, while flying
+}
+
+export type Variant = {
+	npcType: string,
+	scale: number,
+	tempo: number,
+	biteDamage: number,
+	lungeDamage: number,
+	speed: number,
+	wander: number,
+	aggro: number, -- studs: it notices a player this close
+	respawn: number,
+	horns: boolean,
+	spikes: boolean,
+	eyeGlow: Color3,
+	colors: { [string]: Color3 }, -- body, band, head, jaw, mouth, fang, tongue, rattle, horn
+}
+
+Snake.VARIANTS = {
+	Regular = {
+		npcType = "Rattlesnake",
+		scale = 0.85,
+		tempo = 1,
+		biteDamage = 18,
+		lungeDamage = 25,
+		speed = 11,
+		wander = 4,
+		aggro = 26,
+		respawn = 12,
+		horns = false,
+		spikes = false,
+		eyeGlow = Color3.fromRGB(255, 170, 40),
+		colors = {
+			body = Color3.fromRGB(156, 122, 78),
+			band = Color3.fromRGB(92, 66, 42),
+			head = Color3.fromRGB(126, 98, 64),
+			jaw = Color3.fromRGB(206, 184, 140),
+			mouth = Color3.fromRGB(176, 70, 84),
+			fang = Color3.fromRGB(240, 236, 224),
+			tongue = Color3.fromRGB(50, 22, 28),
+			rattle = Color3.fromRGB(184, 164, 120),
+			horn = Color3.fromRGB(214, 200, 172),
+		},
+	} :: Variant,
+	Boss = {
+		npcType = "GiantRattlesnake",
+		scale = 1.7,
+		tempo = 0.9,
+		biteDamage = 32,
+		lungeDamage = 45,
+		speed = 12,
+		wander = 4,
+		aggro = 38,
+		respawn = 25,
+		horns = true,
+		spikes = true,
+		eyeGlow = Color3.fromRGB(255, 40, 24),
+		colors = {
+			body = Color3.fromRGB(66, 54, 46),
+			band = Color3.fromRGB(176, 72, 34),
+			head = Color3.fromRGB(60, 50, 44),
+			jaw = Color3.fromRGB(150, 120, 96),
+			mouth = Color3.fromRGB(150, 40, 48),
+			fang = Color3.fromRGB(240, 236, 224),
+			tongue = Color3.fromRGB(40, 16, 20),
+			rattle = Color3.fromRGB(150, 130, 100),
+			horn = Color3.fromRGB(214, 200, 172),
+		},
+	} :: Variant,
+}
+
+export type Kind = Variant & {
+	name: string,
+	hull: Vector3,
+	hipHeight: number,
+	rootY: number,
+	barHeight: number,
+	hitboxes: { { name: string, size: Vector3, offset: CFrame } },
+	biteReach: number, -- root to target: close enough for the bite to land
+	lungeMin: number,
+	lungeMax: number,
+	bite: { turnUntil: number, strike: number, hit: number, done: number, point: Vector3, radius: number },
+	lunge: { turnUntil: number, launch: number, land: number, done: number, distance: number, speed: number, hitRadius: number, head: Vector3 },
+}
+
+local kinds: { [string]: Kind } = {}
+
+function Snake.kind(name: string?): Kind
+	local key = if name and Snake.VARIANTS[name] then name else "Regular"
+	local cached = kinds[key]
+	if cached then
+		return cached
+	end
+	local v = Snake.VARIANTS[key]
+	local s, pace = v.scale, 1 / v.tempo
+	local hitboxes = {}
+	for _, box in Snake.HITBOXES do
+		table.insert(hitboxes, { name = box.name, size = box.size * s, offset = CFrame.new(box.offset.Position * s) })
+	end
+	local kind = table.clone(v) :: any
+	kind.name = key
+	kind.hull = Snake.HULL * s
+	kind.hipHeight = Snake.HIP_HEIGHT * s
+	kind.rootY = (Snake.HIP_HEIGHT + Snake.HULL.Y / 2) * s
+	kind.barHeight = Snake.BAR_HEIGHT * s
+	kind.hitboxes = hitboxes
+	local b, l = Snake.BITE, Snake.LUNGE
+	kind.bite = {
+		turnUntil = b.turnUntil * pace,
+		strike = b.strike * pace,
+		hit = b.hit * pace,
+		done = b.done * pace,
+		point = b.point * s,
+		radius = math.max(b.radius * s, 2),
+	}
+	local flight = (l.land - l.launch) * pace
+	kind.lunge = {
+		turnUntil = l.turnUntil * pace,
+		launch = l.launch * pace,
+		land = l.land * pace,
+		done = l.done * pace,
+		distance = l.distance * s,
+		speed = l.distance * s / flight,
+		hitRadius = math.max(l.hitRadius * s, 2.2),
+		head = l.head * s,
+	}
+	kind.biteReach = 6.2 * s
+	kind.lungeMin = 7.5 * s
+	kind.lungeMax = (l.distance + 3) * s
+	kinds[key] = kind
+	return kind
+end
+
+function Snake.base(rootCFrame: CFrame, kind: Kind): CFrame
+	return rootCFrame * CFrame.new(0, -kind.rootY, 0)
+end
+
+function Snake.bitePoint(rootCFrame: CFrame, kind: Kind): Vector3
+	return Snake.base(rootCFrame, kind):PointToWorldSpace(kind.bite.point)
+end
+
+function Snake.lungeHead(rootCFrame: CFrame, kind: Kind): Vector3
+	return Snake.base(rootCFrame, kind):PointToWorldSpace(kind.lunge.head)
+end
+
+return Snake

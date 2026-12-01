@@ -1,0 +1,495 @@
+--[[
+	Snakes (server)
+	A snake pit: rattlesnakes and a Giant Rattlesnake (user, 2026-12-01:
+	"lets make a rattle snake monster. it will slither and will try to lunge
+	and bite the player if they get too close. its melee attack will be a
+	bite animation, and its special attack will be it lunges forwards and
+	tries to bite ... two variants, regular and boss snake").
+
+	One pit, right of the spawn (the scorpion den's mirror), for testing:
+	REGULARS rattlesnakes and one Giant Rattlesnake.
+
+	What a snake does (think() picks, THINK seconds apart; frame() runs the
+	timings):
+	  Slither  nobody near: winds about the pit. A player within its aggro
+	           range: it turns to face them (devices draw it rearing up and
+	           rattling) and slithers in until it can strike
+	  Bite     a player within biteReach: rears back and snaps; whoever is
+	           within the bite's radius of its bite point takes biteDamage
+	  Lunge    a player between lungeMin and lungeMax, now and then: coils
+	           back while it lines up (a strip on the ground shows the path),
+	           then the whole snake shoots `distance` studs forward with its
+	           jaws open; anyone its head passes within hitRadius of takes
+	           lungeDamage (once). It lies still a moment after: the opening
+	  Calm     no fight for CALM seconds: back to full health
+
+	Kinds, timings and hit points are Shared.Monsters.Snake; devices draw it
+	from the same numbers (Client SnakeRenderer). The server's model is an
+	invisible hull with a Humanoid, the hitboxes, and the attributes clients
+	read: Variant, State, StateAt (workspace:GetServerTimeNow()), Alert (a
+	player is near).
+
+	Players take damage straight off the Humanoid; a ForceField blocks it.
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
+local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local Snake = require(ReplicatedStorage.Shared.Monsters.Snake)
+
+local Snakes = {}
+
+Snakes.Needs = { "Entities", "PlayerHitboxes" }
+
+local REGULARS = 3
+local PIT_OFFSET = Vector3.new(70, 0, -30) -- right of and ahead of the spawn
+local PIT_RADIUS = 32
+local LEASH = PIT_RADIUS + 26 -- it lets go of a player this far from the pit
+local TURN_RATE = 3.5
+local TURN_FAST = 7
+local BITE_GAP = { 0.6, 1.2 }
+local LUNGE_GAP = { 3.5, 6 }
+local CALM = 8
+local THINK = 1 / 8
+local DOWN_FOR = 2.5
+
+type Npc = {
+	kind: Snake.Kind,
+	model: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	push: LinearVelocity,
+	record: any,
+	state: string,
+	stateAt: number,
+	target: Player?,
+	goal: Vector3?,
+	nextBite: number,
+	nextLunge: number,
+	nextThink: number,
+	calmSince: number,
+	struck: boolean, -- this bite's damage is dealt
+	hit: { [Player]: boolean }, -- who this lunge has bitten
+	lungeDir: Vector3?,
+}
+
+local services
+local folder: Folder
+local npcs: { Npc } = {}
+local roll = Random.new()
+
+local function clock(): number
+	return Workspace:GetServerTimeNow()
+end
+
+local function between(range: { number }): number
+	return roll:NextNumber(range[1], range[2])
+end
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function pitCentre(): Vector3
+	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+	local frame = if spawn then spawn.CFrame else CFrame.new()
+	local point = frame:PointToWorldSpace(PIT_OFFSET)
+	return Vector3.new(point.X, 0, point.Z)
+end
+
+local function groundAt(point: Vector3): number
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local skip = services.Entities.bodies()
+	for _, item in services.PlayerHitboxes.characters() do
+		table.insert(skip, item)
+	end
+	for _, name in { "Hitboxes", "PlayerHitboxes" } do
+		local item = Workspace:FindFirstChild(name)
+		if item then
+			table.insert(skip, item)
+		end
+	end
+	table.insert(skip, folder)
+	params.FilterDescendantsInstances = skip
+	local result = Workspace:Raycast(point + Vector3.new(0, 40, 0), Vector3.new(0, -200, 0), params)
+	return if result then result.Position.Y else 0
+end
+
+local function inPit(point: Vector3, radius: number): Vector3
+	local centre = pitCentre()
+	local offset = flat(point - centre)
+	if offset.Magnitude <= radius then
+		return point
+	end
+	return centre + offset.Unit * radius + Vector3.new(0, point.Y, 0)
+end
+
+local function randomPitSpot(radius: number): Vector3
+	local angle = roll:NextNumber(0, 2 * math.pi)
+	local reach = radius * math.sqrt(roll:NextNumber())
+	return pitCentre() + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+end
+
+local function setState(npc: Npc, state: string, now: number)
+	npc.state = state
+	npc.stateAt = now
+	npc.struck = false
+	npc.hit = {}
+	npc.model:SetAttribute("State", state)
+	npc.model:SetAttribute("StateAt", now)
+	if state ~= "roam" then
+		npc.humanoid:MoveTo(npc.root.Position)
+	end
+end
+
+-- Players ----------------------------------------------------------------
+
+local function livingRoot(player: Player): (BasePart?, Humanoid?)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
+		return nil, nil
+	end
+	return root, humanoid
+end
+
+local function hurt(player: Player, amount: number)
+	local _, humanoid = livingRoot(player)
+	if humanoid then
+		humanoid:TakeDamage(amount)
+	end
+end
+
+local function pickTarget(npc: Npc): Player?
+	local best, bestDistance = nil, math.huge
+	local pit = pitCentre()
+	for _, player in Players:GetPlayers() do
+		local root = livingRoot(player)
+		if root == nil or flat(root.Position - pit).Magnitude > LEASH then
+			continue
+		end
+		local distance = flat(root.Position - npc.root.Position).Magnitude
+		if player == npc.target then
+			distance *= 0.8
+		end
+		if distance < npc.kind.aggro and distance < bestDistance then
+			best, bestDistance = player, distance
+		end
+	end
+	return best
+end
+
+-- Everyone within `radius` of `point` (flat, and not far above or below).
+local function playersNear(point: Vector3, radius: number): { Player }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		local root = livingRoot(player)
+		if root then
+			local offset = root.Position - point
+			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < 6 then
+				table.insert(list, player)
+			end
+		end
+	end
+	return list
+end
+
+-- Thinking ----------------------------------------------------------------
+
+local function think(npc: Npc, now: number)
+	if npc.state ~= "roam" then
+		return
+	end
+	local kind = npc.kind
+	npc.target = pickTarget(npc)
+	local targetRoot = npc.target and livingRoot(npc.target :: Player)
+	npc.model:SetAttribute("Alert", targetRoot ~= nil)
+	local position = npc.root.Position
+
+	if targetRoot == nil then
+		if now - npc.calmSince > CALM and npc.record.health < npc.record.maxHealth then
+			services.Entities.restore(npc.record)
+		end
+		if npc.goal == nil or flat((npc.goal :: Vector3) - position).Magnitude < 2 then
+			npc.goal = randomPitSpot(PIT_RADIUS - 4)
+		end
+		npc.humanoid.WalkSpeed = kind.wander
+		npc.humanoid:MoveTo(npc.goal :: Vector3)
+		return
+	end
+
+	npc.calmSince = now
+	local distance = flat(targetRoot.Position - position).Magnitude
+	if distance <= kind.biteReach and now >= npc.nextBite then
+		npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+		setState(npc, "bite", now)
+		return
+	end
+	if distance >= kind.lungeMin and distance <= kind.lungeMax and now >= npc.nextLunge then
+		npc.nextLunge = now + kind.lunge.done + between(LUNGE_GAP)
+		npc.nextBite = math.max(npc.nextBite, now + kind.lunge.done)
+		setState(npc, "lunge", now)
+		return
+	end
+	-- Slither in, stopping a little short of the target.
+	local away = flat(position - targetRoot.Position)
+	away = if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 0, 1)
+	npc.goal = inPit(targetRoot.Position + away * kind.biteReach * 0.6, LEASH)
+	npc.humanoid.WalkSpeed = kind.speed
+	npc.humanoid:MoveTo(npc.goal :: Vector3)
+end
+
+-- Every frame -------------------------------------------------------------
+
+local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
+	want = flat(want)
+	local look = flat(npc.root.CFrame.LookVector)
+	if want.Magnitude < 1e-3 or look.Magnitude < 1e-3 then
+		return
+	end
+	local angle = math.atan2(look.Unit:Cross(want.Unit).Y, look.Unit:Dot(want.Unit))
+	local turn = math.clamp(angle, -rate * dt, rate * dt)
+	if math.abs(turn) < 1e-4 then
+		return
+	end
+	npc.root.CFrame = CFrame.new(npc.root.Position) * CFrame.Angles(0, turn, 0) * npc.root.CFrame.Rotation
+end
+
+local function frame(npc: Npc, now: number, dt: number)
+	local kind = npc.kind
+	local t = now - npc.stateAt
+	local targetRoot = npc.target and livingRoot(npc.target :: Player)
+	local toTarget = if targetRoot then targetRoot.Position - npc.root.Position else nil
+
+	if npc.state == "roam" then
+		turnToward(npc, if toTarget then toTarget else npc.humanoid.MoveDirection, TURN_RATE, dt)
+	elseif npc.state == "bite" then
+		local b = kind.bite
+		if toTarget and t < b.turnUntil then
+			turnToward(npc, toTarget, TURN_FAST, dt)
+		end
+		if t >= b.hit and not npc.struck then
+			npc.struck = true
+			for _, player in playersNear(Snake.bitePoint(npc.root.CFrame, kind), b.radius) do
+				hurt(player, kind.biteDamage)
+			end
+		end
+		if t >= b.done then
+			setState(npc, "roam", now)
+		end
+	elseif npc.state == "lunge" then
+		local l = kind.lunge
+		if t < l.turnUntil and toTarget then
+			turnToward(npc, toTarget, TURN_FAST, dt)
+		end
+		if t >= l.launch and t < l.land then
+			if npc.lungeDir == nil then
+				local look = flat(npc.root.CFrame.LookVector)
+				npc.lungeDir = if look.Magnitude > 1e-3 then look.Unit else Vector3.new(0, 0, -1)
+			end
+			npc.push.VectorVelocity = (npc.lungeDir :: Vector3) * l.speed
+			npc.push.Enabled = true
+			for _, player in playersNear(Snake.lungeHead(npc.root.CFrame, kind), l.hitRadius) do
+				if not npc.hit[player] then
+					npc.hit[player] = true
+					hurt(player, kind.lungeDamage)
+				end
+			end
+		elseif npc.push.Enabled then
+			npc.push.Enabled = false
+			npc.root.AssemblyLinearVelocity = Vector3.zero
+		end
+		if t >= l.done then
+			npc.lungeDir = nil
+			setState(npc, "roam", now)
+		end
+	end
+end
+
+-- Spawning ----------------------------------------------------------------
+
+local function standAt(npc: Npc, point: Vector3)
+	local spot = Vector3.new(point.X, groundAt(point) + npc.kind.rootY, point.Z)
+	local look = spot + Vector3.new(roll:NextNumber(-1, 1), 0, roll:NextNumber(-1, 1))
+	if flat(look - spot).Magnitude < 1e-3 then
+		look = spot + Vector3.new(0, 0, -1)
+	end
+	npc.model:PivotTo(CFrame.lookAt(spot, look))
+	npc.root.AssemblyLinearVelocity = Vector3.zero
+end
+
+local function makePush(root: BasePart): LinearVelocity
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "LungeAttachment"
+	attachment.Parent = root
+	local push = Instance.new("LinearVelocity")
+	push.Name = "LungePush"
+	push.Attachment0 = attachment
+	push.RelativeTo = Enum.ActuatorRelativeTo.World
+	push.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	push.ForceLimitsEnabled = true
+	push.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	push.MaxAxesForce = Vector3.new(1e6, 0, 1e6)
+	push.Enabled = false
+	push.Parent = root
+	return push
+end
+
+local function build(variant: string, index: number)
+	local kind = Snake.kind(variant)
+	local row = NpcTypes[kind.npcType]
+	local model = Instance.new("Model")
+	model.Name = if variant == "Boss" then row.name else `{row.name} {index}`
+	model:SetAttribute("Variant", variant)
+
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = kind.hull
+	root.Transparency = 1
+	root.CanCollide = true
+	root.CanQuery = false
+	root.CanTouch = false
+	root.Parent = model
+	model.PrimaryPart = root
+
+	local head = Instance.new("Part") -- the health bar's anchor
+	head.Name = "Head"
+	head.Size = Vector3.new(0.5, 0.5, 0.5)
+	head.Transparency = 1
+	head.CanCollide = false
+	head.CanQuery = false
+	head.CanTouch = false
+	head.Massless = true
+	head.CFrame = root.CFrame * CFrame.new(0, kind.barHeight, 0)
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = head
+	weld.Parent = head
+	head.Parent = model
+
+	local humanoid = Instance.new("Humanoid")
+	humanoid.RigType = Enum.HumanoidRigType.R15
+	humanoid.HipHeight = kind.hipHeight
+	humanoid.AutoRotate = false
+	humanoid.RequiresNeck = false
+	humanoid.BreakJointsOnDeath = false
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	humanoid.WalkSpeed = kind.wander
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
+	humanoid.Parent = model
+
+	model.Parent = folder
+
+	local now = clock()
+	local npc: Npc = {
+		kind = kind,
+		model = model,
+		humanoid = humanoid,
+		root = root,
+		push = makePush(root),
+		record = nil,
+		state = "roam",
+		stateAt = now,
+		target = nil,
+		goal = nil,
+		nextBite = now,
+		nextLunge = now + between(LUNGE_GAP) * 0.5,
+		nextThink = now + roll:NextNumber(0, THINK),
+		calmSince = now,
+		struck = false,
+		hit = {},
+		lungeDir = nil,
+	}
+	standAt(npc, randomPitSpot(PIT_RADIUS * 0.6))
+	setState(npc, "roam", now)
+
+	npc.record = services.Entities.add(model, {
+		name = row.name,
+		level = row.level,
+		rank = row.rank,
+		maxHealth = row.health,
+		shapes = kind.hitboxes,
+		onDeath = function(record)
+			npc.target = nil
+			npc.push.Enabled = false
+			npc.lungeDir = nil
+			model:SetAttribute("Alert", false)
+			setState(npc, "down", clock())
+			services.Entities.setTargetable(record, false)
+			task.wait(DOWN_FOR)
+			setState(npc, "gone", clock())
+			root.CanCollide = false
+			task.wait(kind.respawn)
+			standAt(npc, randomPitSpot(PIT_RADIUS * 0.6))
+			services.Entities.restore(record)
+			npc.goal = nil
+			npc.calmSince = clock()
+			root.CanCollide = true
+			services.Entities.setTargetable(record, true)
+			setState(npc, "roam", clock())
+		end,
+	})
+	if npc.record == nil then
+		model:Destroy()
+		return
+	end
+	CollectionService:AddTag(model, Snake.TAG)
+	table.insert(npcs, npc)
+end
+
+-- The pit floor: a patch of sand, so it can be found.
+local function buildPit()
+	local centre = pitCentre()
+	local patch = Instance.new("Part")
+	patch.Name = "PitSand"
+	patch.Shape = Enum.PartType.Cylinder
+	patch.Size = Vector3.new(0.2, PIT_RADIUS * 2 + 8, PIT_RADIUS * 2 + 8)
+	patch.CFrame = CFrame.new(centre.X, groundAt(centre) + 0.1, centre.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	patch.Color = Color3.fromRGB(206, 170, 118)
+	patch.Material = Enum.Material.SmoothPlastic
+	patch.Anchored = true
+	patch.CanCollide = false
+	patch.CanQuery = false
+	patch.CanTouch = false
+	patch.Parent = folder
+end
+
+function Snakes.init(registry)
+	services = registry
+end
+
+function Snakes.start()
+	folder = Instance.new("Folder")
+	folder.Name = "Snakes"
+	folder.Parent = Workspace
+	buildPit()
+	build("Boss", 1)
+	for index = 1, REGULARS do
+		build("Regular", index)
+	end
+
+	RunService.Heartbeat:Connect(function(dt)
+		local now = clock()
+		for _, npc in npcs do
+			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
+				continue
+			end
+			if now >= npc.nextThink then
+				npc.nextThink = now + THINK
+				think(npc, now)
+			end
+			frame(npc, now, dt)
+		end
+	end)
+end
+
+return Snakes

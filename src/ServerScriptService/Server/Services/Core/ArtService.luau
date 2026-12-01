@@ -32,11 +32,19 @@ ArtService.Needs = {}
 local TRIES = 3
 
 -- Every MeshPart in the asset, flattened into one Folder and made inert.
+-- A skinned mesh's bones come on a separate part (the importer's RootPart),
+-- so any part holding Bones is kept too. Joints go: the game places every
+-- piece itself.
 local function unpack(asset: Instance, name: string): Folder
 	local folder = Instance.new("Folder")
 	folder.Name = name
 	for _, d in asset:GetDescendants() do
-		if d:IsA("MeshPart") then
+		if d:IsA("JointInstance") then
+			d:Destroy()
+		end
+	end
+	for _, d in asset:GetDescendants() do
+		if d:IsA("MeshPart") or (d:IsA("BasePart") and d:FindFirstChildWhichIsA("Bone") ~= nil) then
 			d.Anchored = true
 			d.CanCollide = false
 			d.CanQuery = false

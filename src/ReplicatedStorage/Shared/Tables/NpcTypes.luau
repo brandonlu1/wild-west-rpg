@@ -56,6 +56,29 @@ local NpcTypes: { [string]: NpcType } = {
 		brain = "scorpion",
 		thinkRate = 8,
 	},
+	-- Coyotes and wolves (Server Canines, user 2026-12-01). Kinds are
+	-- Shared.Monsters.Canine VARIANTS.
+	Coyote = { name = "Coyote", level = 4, health = 90, rank = "mob", brain = "canine", thinkRate = 8 },
+	Wolf = { name = "Wolf", level = 10, health = 320, rank = "mob", brain = "canine", thinkRate = 8 },
+	DireWolf = { name = "Dire Wolf", level = 22, health = 3200, rank = "boss", brain = "canine", thinkRate = 8 },
+	-- Rattlesnakes (Server Snakes, user 2026-12-01): bite up close, lunge
+	-- from further out. Kinds are Shared.Monsters.Snake VARIANTS.
+	Rattlesnake = {
+		name = "Rattlesnake",
+		level = 8,
+		health = 220,
+		rank = "mob",
+		brain = "snake",
+		thinkRate = 8,
+	},
+	GiantRattlesnake = {
+		name = "Giant Rattlesnake",
+		level = 20,
+		health = 2800,
+		rank = "boss",
+		brain = "snake",
+		thinkRate = 8,
+	},
 	-- Her brood: small and quick, they run at you and sting. Seven hits.
 	Scorpion = {
 		name = "Scorpion",

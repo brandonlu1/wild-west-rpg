@@ -294,7 +294,10 @@ local function updateCamera(dt: number)
 	if pulled > 0 and camera.CameraType == Enum.CameraType.Custom then
 		local cf = camera.CFrame
 		local distance = (cf.Position - camera.Focus.Position).Magnitude
-		local back = math.max(0, BrandLook.cameraDistance - distance) * pulled
+		-- A Brand may set its own (Deadeye: closer, looking down its beam).
+		local brand = character and Movement.Brand.of(character)
+		local goal = (brand and brand.cameraDistance) or BrandLook.cameraDistance
+		local back = math.max(0, goal - distance) * pulled
 		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(0, 0, back))
 	end
 	camera.FieldOfView = fov + controllers.MovementController.fovPunch()

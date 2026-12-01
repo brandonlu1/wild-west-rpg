@@ -22,10 +22,10 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 
 | Section | Device (client) | Network (`Net.Remotes`) | Server |
 | --- | --- | --- | --- |
-| NPCs move | NpcRenderer, ScorpionRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager; stand-ins: Gunslingers, Scorpions (a Mother Scorpion and her brood: kinds, shapes and timings in Shared/Monsters; Blender pieces from tools/monsters/scorpion.py, loaded by ArtService from Tables/MonsterArt) |
+| NPCs move | NpcRenderer, ScorpionRenderer, SnakeRenderer, CanineRenderer | NpcEvents, NpcSnapshots | NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager; stand-ins: Gunslingers, Scorpions (a Mother Scorpion and her brood), Snakes (rattlesnakes and a Giant Rattlesnake), Canines (coyotes, wolves and a Dire Wolf; one skinned Blender body whose bones the client moves); kinds, shapes and timings in Shared/Monsters, Blender pieces from tools/monsters, loaded by ArtService from Tables/MonsterArt |
 | Groups move as one | FormationPlacer | GroupSnapshot | Groups (Asleep, Formation, Fight) |
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
-| Trading and auctions | TradeWindow, AuctionHouse | TradeRequests, MarketRequests | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
+| Trading and auctions | TradeWindow, AuctionHouse, InventoryController (Satchel) | TradeRequests, MarketRequests, InventoryRequests, Inventory | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer, ArtService (effect meshes); Cloud: PlayerStore |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
 
@@ -459,6 +459,145 @@ clips and their weights inside `Movement/Animate`. Also never overwrite
 (it does while the right button is held, and restores the previous value on
 release): writing it every frame fought the camera and made aiming stutter.
 `AimController` sets `LockCenter` only while the mouse is free.
+
+## UI
+
+The UI kit is `Client/Ui` (not a controller; the Loader skips it):
+
+| Module | What it is |
+| --- | --- |
+| `Tokens` | every colour, font, size and timing (the design doc's page 9 palette) |
+| `Skin` | how each part looks: one row per part, **drawn** in code or an uploaded **image** |
+| `Face` | paints one Skin row into a frame; `face:set("lit")` swaps to a state |
+| `Icons` | icons by name (drawn shapes, images, or a Brand's initials) |
+| `Surfaces` | `slot`, `bar`, `panel`, `button`, `touchButton`, `titleCard`: what screens use |
+| `Gallery` | one of everything on one screen, to review the look |
+
+Screens only call `Surfaces`; only `Surfaces` and `Face` read the `Skin`. To
+put art in place of a drawn part (a Higgsfield frame, say), upload the PNG
+and change that part's row, e.g.
+
+```lua
+panel = { image = "rbxassetid://123", slice = Rect.new(24, 24, 104, 104), sliceScale = 0.5 },
+```
+
+Nothing else changes. Draw images white where a state should tint them, at
+2x the size they show at (`sliceScale = 0.5`). Icons swap the same way in
+`Skin.icons` (a Brand's icon is keyed by its name). `art/ui/` holds the
+review screenshots, including a test with two rows swapped to images.
+
+The fight HUD is the `Hud` controller: the hotbar row along the bottom and
+your health bar (top left on phones). Other controllers add their own slot
+with `controllers.Hud.slot(id, { name, icon, key, order, action })` from
+`start()` and drive it (`setLit`, `setCooldown`, `setName`, `setIcon`,
+`setRarity`): PISTOLS (LoadoutController), the Brand (BrandController),
+DASH (Hud itself). Phone buttons are `Surfaces.touchButton`
+(MovementController).
+
+## Saves
+
+`Saves` (service) and `Cloud/PlayerStore` are the diagram's "Saves" and
+"Player saves" boxes. One DataStore key per player (`PlayerSaves_v1`,
+`player_<UserId>`) holds `{ data, lock = { job, at }, saved }`, and every
+read or write is a single `UpdateAsync`, so the lock check and the write
+can't be split:
+
+- **Join:** take the lock unless another server holds a fresh one. If it does
+  (the player just came from there), retry every 6 s; that server lets go as
+  its last save lands, and a crashed server's lock goes stale after
+  `LOCK_SECONDS` (150). A player who can't be loaded is kicked, never handed
+  an empty save that would overwrite theirs.
+- **Play:** an autosave every 60 s refreshes the lock.
+- **Leave:** `onReleasing` listeners run, then a last save releases the lock.
+  A rejoin to the same server waits for that save first.
+- **Shutdown:** `BindToClose` saves everyone (up to 25 s).
+- **Lost lock:** if another server has taken the key, this one stops writing
+  and kicks the player, so two copies never merge (no dupes).
+
+A save is `{ version, <section>, ... }`. A service owns a section:
+`Saves.section("inventory", makeDefault)` in `init`, then edits
+`Saves.get(player).inventory` directly and calls `Saves.dirty(player)`.
+`Saves.onLoaded(fn)` runs once the save is in. Bump `VERSION` and add
+`MIGRATIONS[n]` when a save's shape changes. Saves from a newer game version
+are refused, never downgraded.
+
+In Studio without "Enable Studio Access to API Services", Saves runs
+**offline**: everyone starts fresh, nothing is written, one warning in Output.
+
+## Inventory and gear
+
+Built 2026-12-01 (user: our own inventory, not Roblox's backpack; gear slots
+for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Items | `Shared/Tables/Items` | one row per kind of item: kind (Gun, Gear, Cosmetic, Material, Tool), slot, rarity, stack, level, stats, starter. Rows are placeholders |
+| Slots | `Shared/Inventory/Slots` | Hat, Top, Pants, Boots, Charm (gear), Sidearm, LongGun (level 15), Blade, Throwable (weapons). Which slots take looks |
+| Model | `Shared/Inventory/Model` | every rule, as plain functions over the saved data (tests: `dev/Tests/Cases`) |
+| Inventory | `Server/Services/Trading/Inventory` | owns the data, answers requests, sends snapshots, wears the gear, logs owners |
+| TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory for now) |
+| InventoryController | `Client/Controllers/InventoryController` | the latest snapshot, `request(op, args, done)`, error words; turns off Roblox's backpack |
+| Satchel | `InventoryController/Satchel` | a plain working screen on **Tab** (look comes later) |
+
+Rules the Model keeps:
+
+- **Serials.** Every record has its own serial (a GUID); stackable materials
+  share one record per stack. Serials survive overflow and trades.
+- **The bag** holds 30 (`BAG_BASE`) + `extraSlots`, at most 200. Worn items
+  don't count. A grant that doesn't fit waits in **overflow** and moves in
+  when room opens. Nothing is ever lost to a full bag.
+- **Wearing** swaps with whatever was in the slot, so it works with a full
+  bag. Item level and slot level are both checked (Player attribute `Level`,
+  1 until the Experience system sets it). Taking off needs a free slot.
+- **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
+  never give stats (Robux never buys power).
+- **All or nothing.** Every change checks before it writes; a refused change
+  leaves the data untouched and returns an error code the client puts into
+  words.
+- **Repair on load** fixes broken saves without deleting anything owned:
+  bad places go back to the bag, oversized stacks spill to overflow, items
+  whose key left `Items` stay in the bag until a migration handles them.
+
+For other services (all return `nil`/`false, "not loaded"` until the save is in):
+
+```lua
+services.Inventory.grant(player, "SilverOre", 5, "mining")  -- { placed, overflowed, ids }
+services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, all or nothing
+services.Inventory.countOf(player, key)
+services.Inventory.worn(player, "Sidearm")                  -- item key or nil
+services.Inventory.stats(player)                            -- { maxHealth, armor }
+services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
+services.Inventory.onChanged(fn)
+```
+
+On the character: `Humanoid.MaxHealth` = 100 + gear `maxHealth` (health
+keeps its share when gear changes, so swapping can't heal), the `Armor`
+attribute = gear armor, and Player attributes `Sidearm`, `LongGun`, `Blade`
+and `Throwable` = the worn item's gun or item key.
+
+New players get every `starter` item once, worn if its slot is free (today:
+Peacekeeper, Drifter's Hat, Work Shirt, Denim Trousers, Riding Boots).
+
+**Testing.** In Studio's Play, press Tab. In Studio only, **TEST ITEMS**
+grants a few placeholder items. The Trail Duster and Lucky Horseshoe need
+levels 5 and 10, so set the Player's `Level` attribute to try them. Model
+and lock tests: once Rojo is restarted, `ServerStorage.UnitTest` holds them.
+In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
+38 cases pass (run 2026-12-01 in Edit through a loader).
+
+**Not built yet:**
+
+- [ ] DamageChain armor step reading the `Armor` attribute (players' damage
+      is applied in PlayerHitboxes, BrandService and Scorpions; other
+      sessions are changing those files)
+- [ ] WeaponService reading `Sidearm`/`LongGun` instead of the fixed pistols
+- [ ] Gear and looks shown on the avatar (needs clothing models: layered
+      clothing for tops and pants)
+- [ ] Trades and auctions through `detach`/`attach`
+- [ ] TradeLog written somewhere that outlives the server
+- [ ] Bag size from levels and a pass (`extraSlots`)
+- [ ] The real Satchel screen (tabs, item cards, avatar view), drawn with the
+      UI kit
 
 ## Animations
 

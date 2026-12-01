@@ -243,6 +243,24 @@ for j in range(3):
     o, c0 = whirl(f"ring{j}", 1.0, 0.1, j * 2 * math.pi / 3, 1.7, 0.35, "light", flat=True)
     ring.append(add(o, c0, kind="ring", seed=300 + j))
 
+# Fewer whirls (user, 2026-12-01: "can we make it so there are less whirls?
+# i can't even see the player model inside the move"). Every whirl is still
+# built and exported (the uploaded asset has all 34), but only these are
+# drawn and written to the game's table. Gone first: the small top whirls,
+# which cross between the caster's camera and the character, and the loops
+# round the body.
+SHOW = {
+    "dome0", "dome3", "dome5",  # dark, low
+    "dome8", "dome11",  # mid
+    "dome14", "dome16",  # light, the lower ones only
+    "inner0",  # one loop, under the feet
+    "ground0", "ground1", "ground4", "ground5",
+    "ring0", "ring1", "ring2",
+}
+for p in pieces:
+    p["show"] = p["obj"].name in SHOW
+    p["obj"].hide_render = not p["show"]
+
 # No small particles (user, 2026-12-01: "get rid of the small particles"):
 # the tumbling dust chunks and the break-apart shards were removed (they are
 # in git history, commit 93703c3). The break is the strands alone whipping
@@ -333,6 +351,8 @@ def frame(t, cam):
     grow = 0.15 + 0.85 * ease_out(t / RISE)  # the dome sweeps up as the character lifts
 
     for p in pieces:
+        if not p.get("show", True):
+            continue
         set_tone(p, "light" if flash else p["tone"])
         o, kind = p["obj"], p["kind"]
         if kind in ("dome", "inner", "ground"):
@@ -428,6 +448,8 @@ if DO_EXPORT:
 
     rows = []
     for p in strands:
+        if not p["show"]:
+            continue
         size = p["obj"]["size"]
         fields = [
             f'name = "{p["obj"].name}"',

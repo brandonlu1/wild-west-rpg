@@ -49,6 +49,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local Ui = require(script:FindFirstAncestor("Client").Ui)
 
 local Config = Movement.Config
 local DashLook = Config.DashLook
@@ -296,6 +297,7 @@ local function makeTouchButtons()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MovementTouch"
 	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- Ui surfaces layer by sibling ZIndex
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 
 	local function addButton(actionName: string, label: string, offset: Vector2)
@@ -304,21 +306,10 @@ local function makeTouchButtons()
 		if binding == nil or not binding:IsA("InputBinding") then
 			return
 		end
-		local button = Instance.new("TextButton")
-		button.Name = actionName .. "Button"
+		-- Round phone button; its look is Ui.Skin's "touch" row.
+		local button = Ui.Surfaces.touchButton(gui, { name = actionName, text = label }).button
 		button.AnchorPoint = Vector2.new(1, 1)
 		button.Position = UDim2.new(1, offset.X, 1, offset.Y)
-		button.Size = UDim2.fromOffset(64, 64)
-		button.BackgroundColor3 = Color3.fromRGB(60, 42, 30)
-		button.BackgroundTransparency = 0.25
-		button.Text = label
-		button.TextColor3 = Color3.fromRGB(245, 232, 210)
-		button.Font = Enum.Font.GothamBold
-		button.TextSize = 14
-		button.Parent = gui
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(1, 0)
-		corner.Parent = button
 		binding.UIButton = button
 		return button
 	end
