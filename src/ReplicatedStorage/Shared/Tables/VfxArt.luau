@@ -50,6 +50,9 @@ VfxArt.MODELS = {
 	-- Deadeye's glass shield, one bevelled hexagon panel facing +Y, 2 studs
 	-- across its corners (tools/vfx/deadeye_shield.py); cloned six times.
 	deadeyeShield = 79617556892562,
+	-- Deadeye's 3D beam pieces (2026-12-01, tools/vfx/deadeye_meshes.py):
+	-- Tube0..2, Burst0..3, Crescent0..1, Filament0..2; BrandController.DeadeyeArt.
+	deadeyeMeshes = 81434135888588,
 }
 
 -- The realistic Deadeye's soft textures (2026-12-01, tools/vfx/draw_beam_textures.ps1):
@@ -60,6 +63,13 @@ VfxArt.MODELS = {
 -- tools/vfx/draw_deadeye_gold.py: crisp edges, the colour ramp baked in
 -- (white-hot -> warm -> gold -> ember), so tint them white. Beam textures are
 -- stored with X across the beam and Y along it.
+-- NOT USED: a gradient strip for Deadeye's crescents and filaments
+-- (tools/vfx/deadeye_meshes.py). Roblox doesn't let a textured part glow, so
+-- they are nested Neon layers instead.
+VfxArt.DEADEYE_RAMP = "rbxassetid://128079157349157"
+
+-- coreA/B, bodyA/B and crescent are no longer used (the beam is 3D now);
+-- burst is not either. teardrop and chunk are the sparks' and debris'.
 VfxArt.DEADEYE_GOLD = {
 	coreA = "rbxassetid://87684652739816",
 	coreB = "rbxassetid://121698390514627",
