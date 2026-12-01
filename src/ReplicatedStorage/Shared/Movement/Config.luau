@@ -579,6 +579,11 @@ Config.BrandLook = {
 	fovPunch = 12,
 	fovSeconds = 0.7,
 	tracerSpeed = 260, -- studs a second; the Brand's shots are drawn a little faster than a pistol's
+	-- Your own camera pulls back for the Brand so the whole wind dome (22
+	-- studs out) is in view (user, 2026-12-01: "during the animation, lets
+	-- also make hte camera more zoomed oput"). AimController.
+	cameraDistance = 32, -- studs from the character, at least (further if you were already further)
+	cameraSeconds = 0.45, -- to ease out, and back in after
 }
 
 -- Client-side look of a shot: a small, quick camera kick (your own shots only).

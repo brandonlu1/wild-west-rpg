@@ -9,7 +9,9 @@
 	camera closes in a little, the view narrows and the crosshair tightens.
 	With bare hands it is Roblox's normal free camera, and so it is for the
 	length of a Brand (the ultimate, Q), pistols out or not: the view eases to
-	the regular one, then back over the shoulder when the Brand ends.
+	the regular one, then back over the shoulder when the Brand ends. For the
+	Brand the camera also eases back to Config.BrandLook.cameraDistance, so the
+	whole wind dome is in view, and back in after (user, 2026-12-01).
 
 	  Camera     over the right shoulder while armed (Config.Aim.shoulder) and
 	             pulled in to a share of the player's own zoom (drawnScale, and
@@ -65,6 +67,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 
 local Config = Movement.Config
 local Aim = Config.Aim
+local BrandLook = Config.BrandLook
 
 local AimController = {}
 AimController.Needs = { "MovementController" }
@@ -81,6 +84,7 @@ local controllers
 local localPlayer = Players.LocalPlayer
 local drawnBlend = 0 -- 0 is the free camera, 1 is fully over the shoulder
 local aimBlend = 0 -- 0 is from the hip, 1 is fully zoomed in
+local brandBlend = 0 -- 0 is the player's own zoom, 1 is pulled back for a Brand
 local iconHidden = false
 local mouseLocked = false -- this module set LockCenter and hasn't let go yet
 local cameraDrop = 0 -- how far the camera is lowered for a crouch or slide right now
@@ -277,6 +281,21 @@ local function updateCamera(dt: number)
 			/ (hipReach * math.tan(math.rad(Config.BaseFov / 2)))
 		local offset = Aim.shoulder * drawn * framing
 		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(offset.X, offset.Y, -pullIn))
+	end
+
+	-- A Brand pulls the camera back so the whole effect is in view. Like the
+	-- pull-in above, it is laid over Roblox's camera each frame (which puts
+	-- itself back at the player's zoom next frame), so the player's own zoom
+	-- is untouched and comes back by itself.
+	local branding = character ~= nil and Movement.Brand.isActive(character, time())
+	local brandStep = dt / BrandLook.cameraSeconds
+	brandBlend = if branding then math.min(1, brandBlend + brandStep) else math.max(0, brandBlend - brandStep)
+	local pulled = smoothstep(brandBlend)
+	if pulled > 0 and camera.CameraType == Enum.CameraType.Custom then
+		local cf = camera.CFrame
+		local distance = (cf.Position - camera.Focus.Position).Magnitude
+		local back = math.max(0, BrandLook.cameraDistance - distance) * pulled
+		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(0, 0, back))
 	end
 	camera.FieldOfView = fov + controllers.MovementController.fovPunch()
 

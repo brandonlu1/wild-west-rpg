@@ -17,14 +17,13 @@
 	            comes back somewhere else round the dome).
 
 	The pieces:
-	  Dome     wind strands built in Blender (tools/vfx/dust_devil_dome.py,
-	           previewed and approved by the user 2026-12-01) and loaded by
-	           ArtService into ReplicatedStorage.Art.dustDevilDome. Where each
-	           sits and how it moves is Shared.Tables.DustDevilDome: dark
-	           spirals low, mid in the middle, light arches bowing over the
-	           top; a tighter funnel round the legs; flat crescents on the
-	           ground. 20 studs across, 11 tall, centred on the ground under
-	           the character. It sweeps up from small as the character lifts.
+	  Dome     wind whirls built in Blender (tools/vfx/dust_devil_dome.py,
+	           previewed with the user 2026-12-01) and loaded by ArtService
+	           into ReplicatedStorage.Art.dustDevilDome. Where each sits and
+	           how it moves is Shared.Tables.DustDevilDome. Its edge is the
+	           Brand's reach (scaled when Power grows the reach), centred on
+	           the ground under the character. It sweeps up from small as the
+	           character lifts.
 	           Each tone is one Model with one Highlight (3 per Dust Devil:
 	           Roblox shows at most 31 Highlights at a time).
 	  Ring     three light crescents flat on the ground where the character
@@ -95,8 +94,8 @@ local LOOK = {
 		flash = 1 / 12, -- seconds every strand is light when the Brand ends
 		breakSeconds = 0.22, -- seconds each strand takes to whip away
 		stagger = 0.015, -- seconds between the five waves of the break
-		breakOut = 0.9, -- share of its distance from the middle it flies out
-		breakUp = 2.5, -- studs it climbs
+		breakOut = 0.5, -- share of its distance from the middle it flies out
+		breakUp = 3, -- studs it climbs
 		breakTurn = 2, -- extra radians it turns
 		hideBelow = 0.03, -- a strand smaller than this share of itself is gone
 		nearCamera = 6, -- studs: on the caster's screen, closer strands are hidden
@@ -311,7 +310,10 @@ local function moveDome(state: State, now: number): boolean
 	if d.stepRate then
 		elapsed = math.floor(elapsed * d.stepRate) / d.stepRate
 	end
-	local grow = d.growFrom + (1 - d.growFrom) * easeOut(elapsed / state.brand.riseSeconds)
+	-- The dome's edge is the Brand's reach, so it grows when Power grows the
+	-- reach (the meshes are made for DustDevilDome.radius).
+	local grow = (d.growFrom + (1 - d.growFrom) * easeOut(elapsed / state.brand.riseSeconds))
+		* (state.reach / DustDevilDome.radius)
 
 	-- The end: a flash, then the break.
 	local flashOn = not FeelTuning.settings.flashReduction

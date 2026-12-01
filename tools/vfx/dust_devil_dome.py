@@ -57,7 +57,11 @@ TOTAL = END + FLASH + BREAK + 0.25  # a short empty beat before the loop restart
 HOVER, ROOT_STAND = 4.5, 3.0
 TURNS = 1.5
 
-DOME_R, DOME_H = 10.0, 11.0
+# The dome's edge is the Brand's reach (Brands.luau radius 22): the wind wall
+# is where the shots stop (user, 2026-12-01: "i want the radius to be a lot
+# bigger"). The game scales it with the reach when Power grows it.
+DOME_R, DOME_H = 22.0, 14.0
+BREAK_OUT, BREAK_UP = 0.5, 3.0  # the break: share of its distance it flies out, studs it climbs
 
 # ---------------------------------------------------------------- colours
 def lin(c):
@@ -130,31 +134,36 @@ def box(name, size, at, mat, parent):
     return o
 
 # ---------------------------------------------------------------- strand meshes
-def strand(name, R, H, a0, span, e0, e1, W, tone, flat_z=None, n=28, arch=False):
-    """A wind strand: a tapered comet-shaped ribbon lying on a dome (or flat on
-    the ground when flat_z is set). Thick at its head (the end it travels
-    towards), a point at both ends. Its origin is its own centre, so scaling
-    it shrinks it to a point where it is, like a Roblox MeshPart."""
+def whirl(name, r, h, a0, span, W, tone, lean=0.0, tilt=0.0, tilt_dir=0.0, flat=False, n=40):
+    """A wind whirl (user, 2026-12-01: "each strip thing would be a circular
+    shaped (or part circle)"): a tapered comet-shaped band along an arc of ONE
+    circle, radius r, centred on the dome's axis at height h. Thick at its
+    head (the end it travels towards), a point at both ends.
+
+    lean: the band slopes inward by this angle (radians) like the dome's
+    wall at that height, so the stacked whirls read as a dome, not a can.
+    tilt: the whole circle is tipped by this angle about a level axis
+    pointing at tilt_dir, so as it spins round the dome it wobbles.
+    flat: the band lies flat on the ground instead (h is its height).
+
+    Its origin is its own centre, so scaling it shrinks it to a point where
+    it is, like a Roblox MeshPart."""
+    up = Vector((0, 0, 1))
+    tip = Matrix.Rotation(tilt, 3, Vector((math.cos(tilt_dir), math.sin(tilt_dir), 0)))
     pts = []
     for i in range(n + 1):
         u = i / n
         a = a0 + span * u
-        if flat_z is None:
-            # an arch climbs to e1 at its middle and comes back down: it bows
-            # over the top of the dome, which is what makes the dome read
-            e = e0 + (e1 - e0) * (math.sin(math.pi * u) if arch else u)
-            p = Vector((R * math.cos(e) * math.cos(a), R * math.cos(e) * math.sin(a), H * math.sin(e)))
-            nrm = Vector((p.x / R**2, p.y / R**2, p.z / H**2)).normalized()
+        out = Vector((math.cos(a), math.sin(a), 0))
+        if flat:
+            side, nrm = out, up
         else:
-            r = R * (1 + 0.12 * u)  # flat crescents curl outward a little
-            p = Vector((r * math.cos(a), r * math.sin(a), flat_z))
-            nrm = Vector((0, 0, 1))
-        pts.append((u, p, nrm))
+            side = -math.sin(lean) * out + math.cos(lean) * up  # across the band, up the wall
+            nrm = math.cos(lean) * out + math.sin(lean) * up  # out of the wall
+        p = tip @ (out * r) + Vector((0, 0, h))
+        pts.append((u, p, tip @ nrm, tip @ side))
     front, back = [], []
-    for i, (u, p, nrm) in enumerate(pts):
-        a = pts[max(i - 1, 0)][1]
-        b = pts[min(i + 1, n)][1]
-        side = (b - a).cross(nrm).normalized()
+    for u, p, nrm, side in pts:
         w = W * (math.sin(math.pi * u) ** 0.75) * (0.3 + 0.7 * u)
         front += [p + side * (w / 2), p - side * (w / 2)]
         back += [v - nrm * THICK for v in front[-2:]]
@@ -197,41 +206,41 @@ def add(o, c0, **kw):
     pieces.append(d)
     return d
 
-# Dome strands: dark spirals low, mid spirals in the middle, light arches
-# bowing over the top (they give the dome its outline).
-tiers = [("dark", 0.04, 0.5, 6, 1.2, False), ("mid", 0.4, 0.9, 6, 1.05, False), ("light", 0.5, 1.4, 6, 0.95, True)]
+# Dome whirls: stacked part-circles, each a level ring of the dome at its
+# height, tipped a little. Dark wide ones low, mid in the middle, light small
+# ones closing the top. (count, width in studs, lowest and highest latitude)
+tiers = [("dark", 7, 2.8, 0.03, 0.42), ("mid", 7, 2.4, 0.42, 0.86), ("light", 6, 1.9, 0.86, 1.36)]
 k = 0
-for tone, e_lo, e_hi, count, width, arch in tiers:
+for tone, count, width, e_lo, e_hi in tiers:
     for j in range(count):
-        a0 = (j / count) * 2 * math.pi + rnd.uniform(-0.3, 0.3)
-        if arch:
-            span = rnd.uniform(2.2, 2.8)
-            e0, e1 = rnd.uniform(0.45, 0.65), rnd.uniform(1.25, 1.42)
-        else:
-            span = rnd.uniform(1.5, 2.3)
-            e0 = rnd.uniform(e_lo, (e_lo + e_hi) / 2)
-            e1 = min(e0 + rnd.uniform(0.25, 0.5), 1.35)
-        o, c0 = strand(f"dome{k}", DOME_R * rnd.uniform(0.94, 1.04), DOME_H, a0, span, e0, e1,
-                       width * rnd.uniform(0.85, 1.2), tone, arch=arch)
-        add(o, c0, kind="dome", speed=rnd.uniform(0.75, 1.25), period=rnd.uniform(0.55, 0.85),
-            off=rnd.random(), bob=rnd.uniform(0.15, 0.35), bobrate=rnd.uniform(5, 8), seed=k)
+        e = e_lo + (e_hi - e_lo) * (j + rnd.uniform(0.1, 0.9)) / count
+        r, h = DOME_R * math.cos(e), DOME_H * math.sin(e)
+        lean = math.atan2(math.sin(e) / DOME_H, math.cos(e) / DOME_R)  # the wall's slope there
+        o, c0 = whirl(f"dome{k}", r, h, rnd.uniform(0, 2 * math.pi), rnd.uniform(3.3, 4.7),
+                      width * rnd.uniform(0.85, 1.15), tone, lean=lean,
+                      tilt=rnd.uniform(0, 0.22), tilt_dir=rnd.uniform(0, 2 * math.pi))
+        add(o, c0, kind="dome", speed=rnd.uniform(0.35, 0.7), period=rnd.uniform(0.8, 1.3),
+            off=rnd.random(), bob=rnd.uniform(0.3, 0.8), bobrate=rnd.uniform(4, 7), seed=k)
         k += 1
 
-# Inner funnel: tight steep strands round the legs, faster.
+# Inner funnel: small whirls round the body, tipped more, faster.
 for j in range(4):
-    o, c0 = strand(f"inner{j}", 3.3, 8.6, j * math.pi / 2, 2.4, 0.08, 1.2, 0.55, ["dark", "mid", "mid", "light"][j])
-    add(o, c0, kind="inner", speed=2.1, period=rnd.uniform(0.45, 0.6), off=rnd.random(), bob=0.2, bobrate=7, seed=100 + j)
+    o, c0 = whirl(f"inner{j}", rnd.uniform(3.2, 4.0), 1.5 + 2.0 * j, rnd.uniform(0, 2 * math.pi), rnd.uniform(3.6, 4.6),
+                  0.6, ["dark", "mid", "mid", "light"][j], tilt=rnd.uniform(0.25, 0.45), tilt_dir=rnd.uniform(0, 2 * math.pi))
+    add(o, c0, kind="inner", speed=rnd.uniform(1.8, 2.2), period=rnd.uniform(0.5, 0.7), off=rnd.random(),
+        bob=0.3, bobrate=7, seed=100 + j)
 
-# Ground swirl: flat crescents on the ground, fastest.
-for j in range(6):
-    o, c0 = strand(f"ground{j}", rnd.uniform(4.0, 9.5), 0, j * math.pi / 3, rnd.uniform(1.4, 2.0), 0, 0,
-                   rnd.uniform(0.7, 1.1), ["dark", "mid"][j % 2], flat_z=0.08)
-    add(o, c0, kind="ground", speed=2.4, period=rnd.uniform(0.5, 0.7), off=rnd.random(), bob=0, bobrate=0, seed=200 + j)
+# Ground swirl: flat part-circles on the ground inside the dome.
+for j in range(7):
+    o, c0 = whirl(f"ground{j}", rnd.uniform(6.0, 20.0), 0.08, rnd.uniform(0, 2 * math.pi), rnd.uniform(3.0, 4.4),
+                  rnd.uniform(1.2, 2.0), ["dark", "mid"][j % 2], flat=True)
+    add(o, c0, kind="ground", speed=rnd.uniform(0.8, 1.1), period=rnd.uniform(0.7, 1.0), off=rnd.random(),
+        bob=0, bobrate=0, seed=200 + j)
 
 # Lift-off shock ring: three flat light crescents, widening, then gone.
 ring = []
 for j in range(3):
-    o, c0 = strand(f"ring{j}", 1.0, 0, j * 2 * math.pi / 3, 1.7, 0, 0, 0.35, "light", flat_z=0.1)
+    o, c0 = whirl(f"ring{j}", 1.0, 0.1, j * 2 * math.pi / 3, 1.7, 0.35, "light", flat=True)
     ring.append(add(o, c0, kind="ring", seed=300 + j))
 
 # No small particles (user, 2026-12-01: "get rid of the small particles"):
@@ -333,7 +342,7 @@ def frame(t, cam):
             z = p["bob"] * math.sin(t * p["bobrate"] + p["seed"])
             if tb >= 0:  # break: fly outward and up, faster, shrinking to a point
                 u = clamp01((tb - (p["seed"] % 5) * 0.015) / 0.22)
-                c = Vector((c.x * (1 + 0.9 * u), c.y * (1 + 0.9 * u), c.z + 2.5 * u))
+                c = Vector((c.x * (1 + BREAK_OUT * u), c.y * (1 + BREAK_OUT * u), c.z + BREAK_UP * u))
                 turn += 2.0 * u
                 s *= 1 - u
             place(o, c * grow + Vector((0, 0, z)), turn, s * grow)
@@ -371,8 +380,9 @@ def camera(name, loc, look_at, lens):
     return c
 
 cams = {
-    "bystander": camera("Bystander", (25, -24, 10), (0, 0, 4.5), 30),
-    "caster": camera("Caster", (1.8, 11.5, 10.5), (0, 0, 7.6), 24),  # over the shoulder, 10-ish studs back
+    "bystander": camera("Bystander", (52, -50, 20), (0, 0, 5), 30),
+    # the caster's own view, pulled back for the Brand (Config.BrandLook.cameraDistance 32)
+    "caster": camera("Caster", (0, 29, 22), (0, 0, 8.5), 30),
 }
 
 if DO_RENDER:
