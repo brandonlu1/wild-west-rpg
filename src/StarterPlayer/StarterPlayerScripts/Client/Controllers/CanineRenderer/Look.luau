@@ -42,7 +42,7 @@ local AHEAD = Vector3.new(0, 0, -1)
 local PIVOT = Vector3.new(0, 3.2, 0)
 local WARN = Color3.fromRGB(255, 72, 48)
 local JAW_SWING = 0.6 -- radians of jaw drop per unit of a pose's `jaw`
-local ART_KEY = { wolf = "canine", dire = "direwolf" }
+local ART_KEY = { coyote = "coyote", wolf = "canine", dire = "direwolf" }
 local HINGED = { Jaw = true, LowerTeeth = true }
 local BONE_ORDER = {
 	"Hips", "Spine", "Chest", "Neck", "Head", "Tail1", "Tail2", "Tail3",
@@ -67,7 +67,14 @@ local GAITS: { [string]: Gait } = {
 -- Speeds (studs/s at scale 1) where it changes gait; a little overlap stops flicker.
 local WALK_TO_TROT, TROT_TO_WALK = 4.8, 4.0
 local TROT_TO_GALLOP, GALLOP_TO_TROT = 11, 10
-local MOVING = 0.6
+-- Moving (studs/s at scale 1): starts above MOVING_ON, stops below MOVING_OFF.
+local MOVING_ON, MOVING_OFF = 0.8, 0.35
+-- The body turns toward where the root faces at most this fast (radians/s):
+-- a Humanoid snaps round, and snapping the body tore the planted feet.
+local TURN_RATE = 7
+-- A planted foot this far (studs, scale 1) from under its hip takes a
+-- quick catch-up step instead of the leg overreaching.
+local CATCH_UP = 1.5
 local SETTLE_TIME = 0.22
 
 -- Head poses: an offset of the back of the head from where it stands at rest
@@ -123,6 +130,8 @@ export type Look = {
 	lastBase: Vector3?,
 	velocity: Vector3,
 	moving: number, -- 0..1, eases in and out of the gait's body motion
+	isMoving: boolean,
+	yaw: number, -- the body's heading, eased toward the root's
 	lastSettle: number,
 	lift: number,
 	pitch: number,
@@ -141,7 +150,7 @@ local function art(body: string): Instance?
 end
 
 function Look.meshesReady(): boolean
-	return art("wolf") ~= nil and art("dire") ~= nil
+	return art("coyote") ~= nil and art("wolf") ~= nil and art("dire") ~= nil
 end
 
 local function flatUnit(v: Vector3, fallback: Vector3): Vector3
@@ -209,6 +218,8 @@ function Look.new(model: Model, root: BasePart): Look
 		lastBase = nil,
 		velocity = Vector3.zero,
 		moving = 0,
+		isMoving = false,
+		yaw = 0,
 		lastSettle = 0,
 		lift = 0,
 		pitch = 0,
@@ -222,6 +233,8 @@ function Look.new(model: Model, root: BasePart): Look
 	}
 	look.params.FilterType = Enum.RaycastFilterType.Exclude
 	look.params.FilterDescendantsInstances = { model }
+	local facing = root.CFrame.LookVector
+	look.yaw = math.atan2(-facing.X, -facing.Z)
 
 	-- The asset: `Body` (the skinned mesh), `RootPart` (holds the bones, at
 	-- the model's origin in the standing pose) and the rigid pieces.
@@ -411,8 +424,7 @@ end
 local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt: number, now: number)
 	local s = look.kind.scale
 	local flatVelocity = Vector3.new(look.velocity.X, 0, look.velocity.Z)
-	local speed = flatVelocity.Magnitude
-	local moving = speed / s > MOVING
+	local moving = look.isMoving
 	local g = GAITS[look.gait]
 	local period = g.period * math.sqrt(s)
 	if moving then
@@ -424,8 +436,41 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 			settling = true
 		end
 	end
+	-- Where a foot cut off mid-swing comes down: under itself, not at its target.
+	local function plant(leg: Leg)
+		leg.swing = false
+		if leg.q > 0.85 then
+			leg.foot = leg.to
+		else
+			leg.foot = Vector3.new(leg.foot.X, groundY(look, leg.foot), leg.foot.Z)
+		end
+		leg.q = 0
+	end
+	-- A short step from where the foot is to under its hip.
+	local function settle(leg: Leg, rest: Vector3)
+		leg.settle = 0
+		leg.from = leg.foot
+		leg.to = Vector3.new(rest.X, groundY(look, rest), rest.Z)
+		look.lastSettle = now
+		settling = true
+	end
 	for _, leg in look.legs do
 		local rest = base:PointToWorldSpace(leg.rest * s)
+		if leg.settle and not want.air and not want.folded then
+			leg.settle = (leg.settle :: number) + dt
+			local q = math.min(1, (leg.settle :: number) / (SETTLE_TIME * math.sqrt(s)))
+			local target = if moving then rest + flatVelocity * (period * g.duty * 0.5) else rest
+			leg.to = Vector3.new(target.X, leg.to.Y, target.Z)
+			leg.foot = leg.from:Lerp(leg.to, q * q * (3 - 2 * q)) + UP * (math.sin(math.pi * q) * 0.3 * s)
+			leg.q = q
+			if q >= 1 then
+				leg.settle = nil
+				leg.foot = leg.to
+				leg.q = 0
+				leg.swing = false
+			end
+			continue
+		end
 		if want.air then
 			local reach = if leg.front then Vector3.new(leg.rest.X, 1.0, leg.rest.Z - 1.1) else Vector3.new(leg.rest.X, 1.3, leg.rest.Z + 1.1)
 			leg.foot = leg.foot:Lerp(bodyCF:PointToWorldSpace(reach * s), 1 - math.exp(-18 * dt))
@@ -439,7 +484,6 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 			continue
 		end
 		if moving then
-			leg.settle = nil
 			local p = (look.phase + (g.offsets[leg.key] or 0)) % 1
 			if p >= g.duty then
 				local q = (p - g.duty) / (1 - g.duty)
@@ -455,40 +499,21 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 				leg.q = q
 			else
 				if leg.swing then
-					leg.swing = false
-					leg.foot = leg.to
+					plant(leg)
 				end
-				leg.q = 0
-				-- Planted. Far off (a teleport, a sharp turn): put it down under the body.
-				if (Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z)).Magnitude > 2.6 * s then
-					leg.foot = Vector3.new(rest.X, groundY(look, rest), rest.Z)
+				-- Planted, but left too far behind (a sharp turn, a lurch): a quick
+				-- catch-up step, never a teleport.
+				if (Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z)).Magnitude > CATCH_UP * s then
+					settle(leg, rest)
 				end
 			end
 		else
 			if leg.swing then
-				leg.swing = false
-				leg.foot = leg.to
+				plant(leg)
 			end
-			if leg.settle then
-				leg.settle = (leg.settle :: number) + dt
-				local q = math.min(1, (leg.settle :: number) / (SETTLE_TIME * math.sqrt(s)))
-				leg.foot = leg.from:Lerp(leg.to, q * q * (3 - 2 * q)) + UP * (math.sin(math.pi * q) * 0.25 * s)
-				leg.q = q
-				if q >= 1 then
-					leg.settle = nil
-					leg.foot = leg.to
-					leg.q = 0
-				end
-			else
-				leg.q = 0
-				local drift = Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z).Magnitude
-				if drift > 0.3 * s and not settling and now - look.lastSettle > 0.06 then
-					leg.settle = 0
-					leg.from = leg.foot
-					leg.to = Vector3.new(rest.X, groundY(look, rest), rest.Z)
-					look.lastSettle = now
-					settling = true
-				end
+			local drift = Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z).Magnitude
+			if drift > 0.3 * s and not settling and now - look.lastSettle > 0.06 then
+				settle(leg, rest)
 			end
 		end
 	end
@@ -558,20 +583,39 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		return
 	end
 
-	local base = Canine.base(look.root.CFrame, kind)
+	-- The body turns toward the root's heading, smoothly.
+	local rootBase = Canine.base(look.root.CFrame, kind)
+	local facing = rootBase.LookVector
+	if Vector3.new(facing.X, 0, facing.Z).Magnitude > 1e-3 then
+		local target = math.atan2(-facing.X, -facing.Z)
+		local diff = (target - look.yaw + math.pi) % (2 * math.pi) - math.pi
+		local turn = TURN_RATE * dt
+		look.yaw += math.clamp(diff * (1 - math.exp(-14 * dt)), -turn, turn)
+	end
+	local base = CFrame.new(rootBase.Position) * CFrame.Angles(0, look.yaw, 0)
 	local ahead = flatUnit(base.LookVector, AHEAD)
 	if look.lastBase and dt > 0 then
 		local moved = (base.Position - (look.lastBase :: Vector3)) / dt
-		look.velocity = look.velocity:Lerp(moved, 1 - math.exp(-10 * dt))
 		if moved.Magnitude > 120 then
 			Look.plantFeet(look)
+			moved = Vector3.zero
 		end
+		-- The replicated velocity is steadier than counting the distance moved
+		-- between frames (positions arrive in network steps).
+		local replicated = look.root.AssemblyLinearVelocity
+		local measured = if replicated.Magnitude > 0.05 then replicated else moved
+		look.velocity = look.velocity:Lerp(measured, 1 - math.exp(-8 * dt))
 	end
 	look.lastBase = base.Position
 	local speed = Vector3.new(look.velocity.X, 0, look.velocity.Z).Magnitude
+	if look.isMoving then
+		look.isMoving = speed / s > MOVING_OFF
+	else
+		look.isMoving = speed / s > MOVING_ON
+	end
 	pickGait(look, speed)
 	local g = GAITS[look.gait]
-	look.moving = approach(look.moving, if speed / s > MOVING then 1 else 0, 6, dt)
+	look.moving = approach(look.moving, if look.isMoving then 1 else 0, 6, dt)
 
 	local want = wanted(look, state, t, mood)
 	local cycle = look.phase * 2 * math.pi

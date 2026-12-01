@@ -36,7 +36,6 @@ local SnakeMesh = require(ReplicatedStorage.Shared.Tables.SnakeMesh)
 
 local Look = {}
 
-local RADIUS = SnakeMesh.radius
 local N = Snake.SEGMENTS
 local NECK = Snake.NECK
 local CHORD = Snake.CHORD
@@ -46,6 +45,8 @@ local WARN = Color3.fromRGB(255, 72, 48)
 local UP = Vector3.new(0, 1, 0)
 local BELLY = 0.8 -- the spine sits this many radii above the ground
 local HINGED = { Jaw = true, Mouth = true }
+local ART_KEY = { snake = "snake", giant = "giantsnake" }
+local TURN_RATE = 6 -- radians/s: the head end turns toward the root's heading this fast at most
 local BONE_ORDER = { "Seg1", "Head" }
 for k = 2, N do
 	table.insert(BONE_ORDER, "Seg" .. k)
@@ -67,6 +68,9 @@ export type Look = {
 	model: Model,
 	root: BasePart,
 	kind: Snake.Kind,
+	mesh: any, -- SnakeMesh[kind.body]
+	radius: { number },
+	yaw: number,
 	meshes: boolean,
 	folder: Model,
 	shown: boolean,
@@ -98,13 +102,13 @@ export type Look = {
 
 -- Building -----------------------------------------------------------------
 
-local function art(): Instance?
+local function art(body: string): Instance?
 	local folder = ReplicatedStorage:FindFirstChild("Art")
-	return folder and folder:FindFirstChild("snake")
+	return folder and folder:FindFirstChild(ART_KEY[body] or "snake")
 end
 
 function Look.meshesReady(): boolean
-	return art() ~= nil
+	return art("snake") ~= nil and art("giant") ~= nil
 end
 
 local function flatUnit(v: Vector3, fallback: Vector3): Vector3
@@ -154,10 +158,15 @@ function Look.new(model: Model, root: BasePart): Look
 	folder.Name = "Look"
 	Instance.new("AnimationController").Parent = folder -- skinned meshes deform under one
 
+	local mesh = (SnakeMesh :: any)[kind.body] or (SnakeMesh :: any).snake
+	local facing = root.CFrame.LookVector
 	local look: Look = {
 		model = model,
 		root = root,
 		kind = kind,
+		mesh = mesh,
+		radius = mesh.radius,
+		yaw = math.atan2(-facing.X, -facing.Z),
 		meshes = false,
 		folder = folder,
 		shown = true,
@@ -186,7 +195,7 @@ function Look.new(model: Model, root: BasePart): Look
 		state = "roam",
 	}
 
-	local source = art()
+	local source = art(kind.body)
 	local template = source and source:FindFirstChild("Body")
 	local rootTemplate = source and source:FindFirstChild("RootPart")
 	if template and template:IsA("MeshPart") and rootTemplate and rootTemplate:IsA("BasePart") then
@@ -221,14 +230,11 @@ function Look.new(model: Model, root: BasePart): Look
 
 		local headBone = rootTemplate:FindFirstChild("Head", true) :: Bone?
 		local headRest = rootTemplate.CFrame:ToObjectSpace(if headBone then headBone.WorldCFrame else CFrame.new())
-		look.hingeInHead = headRest:PointToObjectSpace(SnakeMesh.hinge)
-		look.fangRootInHead = headRest:PointToObjectSpace(SnakeMesh.fangRoot)
+		look.hingeInHead = headRest:PointToObjectSpace(mesh.hinge)
+		look.fangRootInHead = headRest:PointToObjectSpace(mesh.fangRoot)
 		look.acrossHead = headRest:VectorToObjectSpace(Vector3.new(1, 0, 0))
-		look.tongueRoot = headRest:ToObjectSpace(CFrame.new(SnakeMesh.mouthTip))
-		for name, info in SnakeMesh.rigid do
-			if (name == "Horns" and not kind.horns) or (name:sub(1, 5) == "Spike" and not kind.spikes) then
-				continue
-			end
+		look.tongueRoot = headRest:ToObjectSpace(CFrame.new(mesh.mouthTip))
+		for name, info in mesh.rigid do
 			local partTemplate = (source :: Instance):FindFirstChild(name)
 			local boneTemplate = rootTemplate:FindFirstChild(info.bone, true) :: Bone?
 			if partTemplate and partTemplate:IsA("MeshPart") and boneTemplate then
@@ -429,7 +435,16 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		return
 	end
 
-	local base = Snake.base(look.root.CFrame, kind)
+	-- The heading eases toward the root's (a Humanoid snaps round).
+	local rootBase = Snake.base(look.root.CFrame, kind)
+	local facing = rootBase.LookVector
+	if Vector3.new(facing.X, 0, facing.Z).Magnitude > 1e-3 then
+		local target = math.atan2(-facing.X, -facing.Z)
+		local diff = (target - look.yaw + math.pi) % (2 * math.pi) - math.pi
+		local turn = TURN_RATE * dt
+		look.yaw += math.clamp(diff * (1 - math.exp(-12 * dt)), -turn, turn)
+	end
+	local base = CFrame.new(rootBase.Position) * CFrame.Angles(0, look.yaw, 0)
 	local here = base.Position
 	local ahead = flatUnit(base.LookVector, Vector3.new(0, 0, -1))
 	local last = look.lastRoot or here
@@ -480,9 +495,10 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 
 	-- The spine: joints 0 (the back of the head) to N (the tail tip).
 	local joints: { [number]: Vector3 } = {}
-	joints[NECK] = crumb + UP * (RADIUS[NECK + 1] * BELLY * s)
+	local radius = look.radius
+	joints[NECK] = crumb + UP * (radius[NECK + 1] * BELLY * s)
 	for k = NECK + 1, N do
-		joints[k] = along(trail, (k - NECK) * CHORD * s) + UP * (RADIUS[math.min(k, N)] * BELLY * s)
+		joints[k] = along(trail, (k - NECK) * CHORD * s) + UP * (radius[math.min(k, N)] * BELLY * s)
 	end
 	-- Rattle up and shaking.
 	local raise = math.max(want.rattle, 0)
@@ -520,7 +536,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		end
 		local a, b
 		if name == "Head" then
-			a, b = joints[0], joints[0] + headDir * (SnakeMesh.headLength * s)
+			a, b = joints[0], joints[0] + headDir * (look.mesh.headLength * s)
 		else
 			local k = tonumber(name:sub(4)) :: number
 			a, b = joints[k - 1], joints[k]
@@ -572,7 +588,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local tongue = look.tongue
 	if tongue and boneWorld.Head then
 		if out > 0.05 and look.jawOpen < 0.3 then
-			local at = SnakeMesh.rigid.Tongue.at
+			local at = look.mesh.rigid.Tongue.at
 			tongue.part.Transparency = 0
 			tongue.part.Size = Vector3.new(look.tongueSize.X, look.tongueSize.Y, look.tongueSize.Z * out)
 			local mouth = CFrame.new(look.tongueRoot.Position * s) * look.tongueRoot.Rotation
