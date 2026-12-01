@@ -31,7 +31,11 @@
 	                           in its holster, unless `both` (during a Brand).
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local Config = require(script.Parent.Config)
+local Dress = require(ReplicatedStorage.Shared.Avatar.Dress)
+local GearMesh = require(ReplicatedStorage.Shared.Tables.GearMesh)
 
 local GunProp = {}
 
@@ -182,24 +186,47 @@ local function attachHolster(character: Model, lowerTorso: BasePart, side: strin
 	-- X out to the character's right for both holsters). A pouch around the
 	-- lower barrel, and a back plate on the body side from the pouch up past
 	-- the frame, so the grip, hammer and frame stay out for the hand.
-	local sign = if side == "Right" then 1 else -1
-	local mouth = BARREL_TIP - POUCH_CLEAR
-	local pouch = spot * CFrame.new(0, 0.31, -(mouth + POUCH_BOTTOM) / 2)
-	weld(
-		lowerTorso,
-		block("Leather", Vector3.new(0.38, 0.48, POUCH_BOTTOM - mouth), LEATHER, lowerTorso.CFrame * pouch, model),
-		pouch
-	)
 	-- The plate fills the space between the pistol and the hip: Config's grip
 	-- pose puts the pistol 0.26 studs out from the side of the leg, so the
-	-- plate's inner face lies on it.
-	local plateTop = 0.2 -- above the grip's origin, behind the hammer
-	local plate = spot * CFrame.new(-sign * 0.2, 0.3, (plateTop - POUCH_BOTTOM) / 2)
-	weld(
-		lowerTorso,
-		block("Plate", Vector3.new(0.1, 0.6, plateTop + POUCH_BOTTOM), LEATHER, lowerTorso.CFrame * plate, model),
-		plate
-	)
+	-- plate's inner face lies on it. Both are the gear meshes (tools/gear/
+	-- gear.py builds them in this grip space) once the art has loaded, and
+	-- plain blocks of the same size until then.
+	local sign = if side == "Right" then 1 else -1
+	local pouchMesh = Dress.piece("HolsterPouch")
+	local plateMesh = Dress.piece("HolsterPlate")
+	if pouchMesh and plateMesh then
+		local pieces = GearMesh.pieces
+		pouchMesh.Color = LEATHER
+		pouchMesh.Parent = model
+		weld(lowerTorso, pouchMesh, spot * CFrame.new(pieces.HolsterPouch.at))
+		pouchMesh.CFrame = lowerTorso.CFrame * spot * CFrame.new(pieces.HolsterPouch.at)
+		plateMesh.Color = LEATHER
+		plateMesh.Parent = model
+		local plateAt = spot * CFrame.new(pieces.HolsterPlate.at + Vector3.new(-sign * 0.2, 0, 0))
+		weld(lowerTorso, plateMesh, plateAt)
+		plateMesh.CFrame = lowerTorso.CFrame * plateAt
+	else
+		if pouchMesh then
+			pouchMesh:Destroy()
+		end
+		if plateMesh then
+			plateMesh:Destroy()
+		end
+		local mouth = BARREL_TIP - POUCH_CLEAR
+		local pouch = spot * CFrame.new(0, 0.31, -(mouth + POUCH_BOTTOM) / 2)
+		weld(
+			lowerTorso,
+			block("Leather", Vector3.new(0.38, 0.48, POUCH_BOTTOM - mouth), LEATHER, lowerTorso.CFrame * pouch, model),
+			pouch
+		)
+		local plateTop = 0.2 -- above the grip's origin, behind the hammer
+		local plate = spot * CFrame.new(-sign * 0.2, 0.3, (plateTop - POUCH_BOTTOM) / 2)
+		weld(
+			lowerTorso,
+			block("Plate", Vector3.new(0.1, 0.6, plateTop + POUCH_BOTTOM), LEATHER, lowerTorso.CFrame * plate, model),
+			plate
+		)
+	end
 
 	-- A strap from the side of the belt to the top of the back plate.
 	local from = Vector3.new(sign * lowerTorso.Size.X / 2, 0, 0)
@@ -217,6 +244,15 @@ local function attachBelt(character: Model, lowerTorso: BasePart)
 	end
 	local model = Instance.new("Model")
 	model.Name = "GunBelt"
+	-- The gear meshes (belt, cartridge loops, buckle) fitted to this
+	-- LowerTorso, or blocks until the art has loaded.
+	local belt = Dress.attach("GunBelt", lowerTorso, LEATHER, model)
+	if belt then
+		Dress.attach("Cartridges", lowerTorso, BRASS, model)
+		Dress.attach("Buckle", lowerTorso, BRASS, model)
+		model.Parent = character
+		return
+	end
 	local size = lowerTorso.Size
 	local band = CFrame.new(0, size.Y * 0.15, 0)
 	weld(lowerTorso, block("Belt", Vector3.new(size.X + 0.08, 0.26, size.Z + 0.08), LEATHER, lowerTorso.CFrame * band, model), band)
@@ -235,6 +271,17 @@ function GunProp.attach(character: Model): Model?
 		attachBelt(character, lowerTorso)
 		attachHolster(character, lowerTorso, "Right")
 		attachHolster(character, lowerTorso, "Left")
+		-- Spawned before the gear art loaded (the first seconds of a server):
+		-- leather blocks now, the meshes once the art is in.
+		if not Dress.loaded() then
+			task.spawn(function()
+				if Dress.ready(60) and character.Parent and character:FindFirstChild("LowerTorso") == lowerTorso then
+					attachBelt(character, lowerTorso)
+					attachHolster(character, lowerTorso, "Right")
+					attachHolster(character, lowerTorso, "Left")
+				end
+			end)
+		end
 	end
 	return right
 end
