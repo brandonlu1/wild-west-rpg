@@ -30,10 +30,11 @@ local VfxArt = {
 -- Effect meshes: Model assets (owner account) that ArtService loads on the
 -- server into ReplicatedStorage.Art.<key>, a Folder of MeshParts.
 VfxArt.MODELS = {
-	-- The Dust Devil dome's 31 wind strands (2026-12-01), made by
+	-- The Dust Devil dome's 34 circular wind whirls (2026-12-01), made by
 	-- tools/vfx/dust_devil_dome.py; where each sits and how it moves is
 	-- Shared.Tables.DustDevilDome. New shapes = upload the glb again.
-	dustDevilDome = 97027949361423,
+	-- (97027949361423 is the first, slanted-strand version, no longer used.)
+	dustDevilDome = 119920006575909,
 }
 
 VfxArt.ASPECT = {
