@@ -103,6 +103,7 @@ type Leg = {
 	swing: boolean,
 	q: number, -- how far through its swing (0..1)
 	settle: number?, -- seconds into a settling step
+	lastP: number?, -- where it was in the gait's cycle last frame
 }
 
 type Rigid = { part: BasePart, bone: string, offset: CFrame, hinged: boolean }
@@ -315,6 +316,7 @@ function Look.new(model: Model, root: BasePart): Look
 			swing = false,
 			q = 0,
 			settle = nil,
+			lastP = nil,
 		})
 	end
 	Look.plantFeet(look)
@@ -484,23 +486,30 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 			continue
 		end
 		if moving then
+			-- The gait's clock only says when a foot lifts; once lifted, its swing
+			-- runs on its own clock to the end (a gait change mid-stride used to
+			-- jump a swinging foot forward).
 			local p = (look.phase + (g.offsets[leg.key] or 0)) % 1
-			if p >= g.duty then
-				local q = (p - g.duty) / (1 - g.duty)
-				if not leg.swing then
-					leg.swing = true
-					leg.from = leg.foot
-				end
+			local last = leg.lastP
+			leg.lastP = p
+			local lifts = last ~= nil and p >= g.duty and (last < g.duty or p < last)
+			if not leg.swing and lifts then
+				leg.swing = true
+				leg.from = leg.foot
+				leg.q = 0
+			end
+			if leg.swing then
+				local q = math.min(1, leg.q + dt / (period * (1 - g.duty)))
 				-- Land half a stance ahead of the hip, so the foot passes under it mid-stance.
 				local land = rest + flatVelocity * (period * g.duty * 0.5)
 				leg.to = Vector3.new(land.X, groundY(look, land), land.Z)
 				local e = q * q * (3 - 2 * q)
 				leg.foot = leg.from:Lerp(leg.to, e) + UP * (math.sin(math.pi * q) * g.lift * s)
 				leg.q = q
-			else
-				if leg.swing then
+				if q >= 1 then
 					plant(leg)
 				end
+			else
 				-- Planted, but left too far behind (a sharp turn, a lurch): a quick
 				-- catch-up step, never a teleport.
 				if (Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z)).Magnitude > CATCH_UP * s then
