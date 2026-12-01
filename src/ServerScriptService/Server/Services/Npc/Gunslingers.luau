@@ -54,6 +54,7 @@ local Workspace = game:GetService("Workspace")
 local Animate = require(ReplicatedStorage.Shared.Movement.Animate)
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
+local Dress = require(ReplicatedStorage.Shared.Avatar.Dress)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -562,6 +563,8 @@ local function build(index: number)
 	model.Parent = folder
 	Movement.GunProp.attach(model)
 	Movement.GunProp.show(model, true) -- pistol in the hand, always
+	-- Cowboy gear, the same pieces players wear (Tables.Looks).
+	Dress.wear(model, { Hat = if index % 2 == 0 then "BlackStetson" else "DrifterHat", Boots = "RidingBoots" })
 	model:SetAttribute("Armed", true)
 	-- Its Brand, and the tag that has clients draw it (Tables.Brands).
 	model:SetAttribute("Brand", BRAND)

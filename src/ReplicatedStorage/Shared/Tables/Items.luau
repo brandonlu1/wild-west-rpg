@@ -17,6 +17,8 @@
 	  stats      gear only: maxHealth (added to 100), armor (points; the
 	             DamageChain armor step reads the character's Armor attribute)
 	  gun        a key in Tables.Guns when kind is "Gun"
+	  look       a key in Tables.Looks: what it looks like worn (Gear and
+	             Cosmetic); nil = nothing shows on the body yet
 	  tradeable  TradeRules still checks Roblox's paid-item policy
 	  starter    given to every new player once, in this amount, equipped if
 	             it has a slot that is free
@@ -43,6 +45,7 @@ export type Item = {
 	level: number?,
 	stats: Stats?,
 	gun: string?,
+	look: string?,
 	tradeable: boolean,
 	starter: number?,
 	retired: boolean?,
@@ -65,6 +68,7 @@ local Items: { [string]: Item } = {
 		name = "Drifter's Hat",
 		kind = "Gear",
 		slot = "Hat",
+		look = "DrifterHat",
 		rarity = "Common",
 		stats = { maxHealth = 5 },
 		tradeable = true,
@@ -92,6 +96,7 @@ local Items: { [string]: Item } = {
 		name = "Riding Boots",
 		kind = "Gear",
 		slot = "Boots",
+		look = "RidingBoots",
 		rarity = "Common",
 		stats = { armor = 1 },
 		tradeable = true,
@@ -121,6 +126,7 @@ local Items: { [string]: Item } = {
 		name = "Black Stetson",
 		kind = "Cosmetic",
 		slot = "Hat",
+		look = "BlackStetson",
 		rarity = "Rare",
 		tradeable = false,
 	},

@@ -20,6 +20,8 @@
 	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
 	  Inventory.countOf(player, key)             -> number
 	  Inventory.worn(player, slot)               -> item key in that slot, or nil
+	  Inventory.appearance(player)               -> { [slot] = look key }: what shows
+	      on the body (a cosmetic over the gear in its slot; Tables.Looks)
 	  Inventory.stats(player)                    -> { maxHealth, armor }
 	  Inventory.detach(player, serial, why)      -> record?, error?   (trades, escrow)
 	  Inventory.attach(player, record, why)      -> ok, error?
@@ -45,7 +47,8 @@
 	To build:
 	  [ ] Trades and auctions through detach/attach (TradeService, MarketService)
 	  [ ] Bag size from levels and a pass (data.extraSlots)
-	  [ ] Show worn gear and looks on the avatar (needs the clothing models)
+	  [x] Show worn gear and looks on the avatar (Wardrobe + Shared.Avatar.Dress;
+	      only items with a `look` show: hats and boots so far)
 ]]
 
 local HttpService = game:GetService("HttpService")
@@ -325,6 +328,26 @@ function Inventory.worn(player: Player, slot: string): string?
 	local id = state and state.data.equipped[slot]
 	local record = id and state.data.items[id]
 	return record and record.key
+end
+
+function Inventory.appearance(player: Player): { [string]: string }
+	local state = states[player]
+	local shown = {}
+	if state == nil then
+		return shown
+	end
+	for slot, info in Slots.info do
+		if info.group ~= "gear" then
+			continue
+		end
+		local id = state.data.looks[slot] or state.data.equipped[slot]
+		local record = id and state.data.items[id]
+		local def = record and Items[record.key]
+		if def and def.look then
+			shown[slot] = def.look
+		end
+	end
+	return shown
 end
 
 function Inventory.stats(player: Player): Model.Stats
