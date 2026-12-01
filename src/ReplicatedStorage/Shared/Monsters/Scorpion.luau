@@ -49,9 +49,11 @@ Scorpion.HIP_HEIGHT = 1.2
 -- Fixed hitboxes (root space), for Entities.add. "Head" takes headshots:
 -- the face between the claws.
 Scorpion.HITBOXES = {
-	{ name = "Body", size = Vector3.new(6.6, 3.4, 11), offset = CFrame.new(0, 0, 0.4) },
-	{ name = "Head", size = Vector3.new(3.4, 2.2, 2.0), offset = CFrame.new(0, -0.1, -4.9) },
-	{ name = "Body", size = Vector3.new(2.6, 6.8, 7.6), offset = CFrame.new(0, 4.3, 3.7) }, -- the curled tail
+	{ name = "Body", size = Vector3.new(7.4, 3.8, 11.6), offset = CFrame.new(0, -0.2, 0.4) },
+	{ name = "Head", size = Vector3.new(4.0, 2.8, 2.4), offset = CFrame.new(0, -0.4, -5.1) },
+	{ name = "Body", size = Vector3.new(3.6, 7.6, 8.4), offset = CFrame.new(0, 4.4, 3.0) }, -- the curled tail
+	{ name = "Body", size = Vector3.new(3.6, 2.6, 5.2), offset = CFrame.new(3.6, -0.4, -8.4) }, -- the pincers
+	{ name = "Body", size = Vector3.new(3.6, 2.6, 5.2), offset = CFrame.new(-3.6, -0.4, -8.4) },
 }
 -- An invisible part named "Head" this far over the root: the health bar sits on it.
 Scorpion.BAR_HEIGHT = 6.4
@@ -87,26 +89,25 @@ Scorpion.THROW = {
 	release_at = Vector3.new(0, 4.4, -8.6),
 }
 
-Scorpion.TAIL_BASE = Vector3.new(0, 2.85, 5.3)
+Scorpion.TAIL_BASE = Vector3.new(0, 3.15, 5.3)
 -- Tail segments from the body out, then the venom bulb and the barb.
 Scorpion.TAIL = { 2.5, 2.3, 2.15, 2.0, 1.85, 1.7, 1.4, 1.15 }
-Scorpion.TAIL_WIDTH = { 1.35, 1.25, 1.15, 1.05, 0.95, 0.88, 1.15, 0.45 }
 
-Scorpion.SHOULDER = Vector3.new(1.45, 2.35, -4.1) -- right claw; the left mirrors x
+Scorpion.SHOULDER = Vector3.new(1.75, 2.55, -4.3) -- right claw; the left mirrors x
 Scorpion.ARM = { 2.5, 2.3 } -- upper arm, forearm
 
 -- Right legs front to back; the left mirror x.
 Scorpion.HIPS = {
-	Vector3.new(1.7, 2.05, -3.3),
-	Vector3.new(1.9, 2.05, -2.2),
-	Vector3.new(1.9, 2.05, -1.1),
-	Vector3.new(1.75, 2.05, 0.0),
+	Vector3.new(2.0, 2.2, -3.4),
+	Vector3.new(2.25, 2.2, -2.2),
+	Vector3.new(2.25, 2.2, -1.0),
+	Vector3.new(2.1, 2.2, 0.2),
 }
 Scorpion.FEET = { -- set wide, so the knees stand up high (spidery)
-	Vector3.new(5.0, 0, -5.6),
-	Vector3.new(5.8, 0, -3.0),
-	Vector3.new(5.8, 0, -0.3),
-	Vector3.new(5.1, 0, 2.7),
+	Vector3.new(5.4, 0, -5.8),
+	Vector3.new(6.2, 0, -3.0),
+	Vector3.new(6.2, 0, -0.2),
+	Vector3.new(5.5, 0, 2.9),
 }
 Scorpion.LEG = { 2.7, 3.2 } -- thigh, shin
 
@@ -128,7 +129,7 @@ export type Variant = {
 	respawn: number,
 	spikes: boolean, -- thorns down its back (the BackSpikes piece)
 	eyeGlow: Color3,
-	colors: { [string]: Color3 }, -- shell, plate, limb, belly, tip, bulb
+	colors: { [string]: Color3 }, -- shell, plate, limb, belly, tip, bulb, accent (the crest down its back)
 }
 
 Scorpion.VARIANTS = {
@@ -148,16 +149,15 @@ Scorpion.VARIANTS = {
 		respawn = 20,
 		spikes = true,
 		eyeGlow = Color3.fromRGB(255, 40, 24),
-		-- Dark chestnut shell, amber legs (desert hairy scorpion); warm enough
-		-- not to turn purple under the blue sky light.
+		-- Dark umber shell with an ember crest.
 		colors = {
-			shell = Color3.fromRGB(102, 60, 34),
-			plate = Color3.fromRGB(84, 48, 28),
-			limb = Color3.fromRGB(150, 84, 42),
-			belly = Color3.fromRGB(186, 128, 74),
-			tip = Color3.fromRGB(30, 20, 18),
-			bulb = Color3.fromRGB(170, 96, 46),
-			eye = Color3.fromRGB(8, 8, 10),
+			shell = Color3.fromRGB(84, 56, 44),
+			plate = Color3.fromRGB(70, 46, 38),
+			limb = Color3.fromRGB(98, 66, 52),
+			belly = Color3.fromRGB(128, 90, 68),
+			tip = Color3.fromRGB(34, 24, 22),
+			bulb = Color3.fromRGB(104, 64, 48),
+			accent = Color3.fromRGB(220, 88, 34),
 		},
 	} :: Variant,
 	Small = {
@@ -172,15 +172,15 @@ Scorpion.VARIANTS = {
 		respawn = 10,
 		spikes = false,
 		eyeGlow = Color3.fromRGB(255, 150, 40),
-		-- Pale sand, like a bark scorpion.
+		-- Pale sand with a dark crest.
 		colors = {
-			shell = Color3.fromRGB(190, 148, 78),
-			plate = Color3.fromRGB(164, 122, 60),
-			limb = Color3.fromRGB(216, 180, 112),
-			belly = Color3.fromRGB(232, 206, 150),
+			shell = Color3.fromRGB(184, 140, 78),
+			plate = Color3.fromRGB(160, 118, 62),
+			limb = Color3.fromRGB(204, 164, 102),
+			belly = Color3.fromRGB(226, 196, 144),
 			tip = Color3.fromRGB(70, 46, 28),
-			bulb = Color3.fromRGB(222, 168, 88),
-			eye = Color3.fromRGB(10, 10, 10),
+			bulb = Color3.fromRGB(206, 152, 82),
+			accent = Color3.fromRGB(112, 70, 36),
 		},
 	} :: Variant,
 }

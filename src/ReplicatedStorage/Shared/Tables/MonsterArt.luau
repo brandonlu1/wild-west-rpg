@@ -10,7 +10,7 @@
 ]]
 
 local MonsterArt = {
-	scorpion = 128393861601946, -- v3: chitin textures, spines, back thorns, bigger eyes (v1 110238006065034 smooth; v2 90862462390672 small eyes)
+	scorpion = 105774769631529, -- v4: bulky monster, no textures (v1 110238006065034 anatomical; v2/v3 90862462390672, 128393861601946 chitin textures)
 }
 
 return MonsterArt
