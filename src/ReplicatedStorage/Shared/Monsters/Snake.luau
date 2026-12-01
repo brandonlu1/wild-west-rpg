@@ -77,7 +77,7 @@ export type Variant = {
 	respawn: number,
 	body: string, -- which Blender body (Tables.SnakeMesh): "snake" or "giant"
 	eyeGlow: Color3,
-	colors: { [string]: Color3 }, -- body (the skin's base, under its painted pattern), jaw, mouth, fang, tongue, rattle, horn, armour
+	colors: { [string]: Color3 }, -- body (skin, skull), jaw (lips, jaw), mouth, fang, tongue (pits, pupils), rattle, horn, armour (dark diamonds, eye stripe, dark tail bands), rim (pale diamond borders, pale tail band)
 }
 
 Snake.VARIANTS = {
@@ -101,7 +101,8 @@ Snake.VARIANTS = {
 			tongue = Color3.fromRGB(50, 22, 28),
 			rattle = Color3.fromRGB(184, 164, 120),
 			horn = Color3.fromRGB(214, 200, 172),
-			armour = Color3.fromRGB(96, 70, 52),
+			armour = Color3.fromRGB(88, 62, 44),
+			rim = Color3.fromRGB(226, 208, 166),
 		},
 	} :: Variant,
 	Boss = {
@@ -124,7 +125,8 @@ Snake.VARIANTS = {
 			tongue = Color3.fromRGB(40, 16, 20),
 			rattle = Color3.fromRGB(150, 130, 100),
 			horn = Color3.fromRGB(214, 200, 172),
-			armour = Color3.fromRGB(58, 46, 40),
+			armour = Color3.fromRGB(52, 40, 34),
+			rim = Color3.fromRGB(190, 142, 98),
 		},
 	} :: Variant,
 }
