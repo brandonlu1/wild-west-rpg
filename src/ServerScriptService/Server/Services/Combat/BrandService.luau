@@ -14,7 +14,9 @@
 
 	  - everyone within the Brand's radius of the shooter, with nothing solid
 	    between them, is hit by every shot (user, 2026-11-30: "everyone in the
-	    radius would get hit"). No aim, no falloff, no headshots.
+	    radius would get hit"). No aim, no falloff, no headshots. The radius
+	    is measured across the ground, the same circle clients draw as the
+	    border, and reaches 14 studs up and down.
 	  - NPCs (Entities) go through DamageChain like any hit, so they get the
 	    numbers, flashes and health bars. The last shot lands with the
 	    Brand's `finisher` weight.
@@ -50,6 +52,10 @@ BrandService.Needs = { "DamageChain", "Entities", "PlayerHitboxes" }
 local DEFAULT_BRAND = "DustDevil"
 local CHEST = Vector3.new(0, 0.5, 0) -- shots are measured and sighted from here on the shooter's root
 local BODY = Vector3.new(0, -0.9, 0) -- the middle of a target's body hitbox, from its root
+-- The radius is measured across the ground, so the border clients draw on
+-- the ground at that radius (DustDevilArt) is exactly where the shots stop.
+-- A target also has to be within this many studs above or below the shooter.
+local TALL = 14
 
 local services -- every other service, by name (set in init)
 -- One per player: the use being dealt out, and how many of its shots are done.
@@ -79,15 +85,23 @@ local function clear(from: Vector3, to: Vector3): boolean
 	return Workspace:Raycast(from, to - from, params) == nil
 end
 
+-- Is `position` inside the Brand's reach: within `radius` studs of `origin`
+-- across the ground, and not more than TALL above or below it?
+local function inReach(origin: Vector3, position: Vector3, radius: number): boolean
+	local offset = position - origin
+	return math.abs(offset.Y) <= TALL and Vector3.new(offset.X, 0, offset.Z).Magnitude <= radius
+end
+
 -- One shot of the spin: everyone in range with a clear line is hit.
 local function shoot(player: Player, root: BasePart, brand: Brands.Brand, shot: number, last: boolean)
 	local origin = root.Position + CHEST
 	local scaled = Brands.scaled(brand, player:GetAttribute("Power"))
 	local reached: { Vector3 } = {}
 
-	for _, record in services.Entities.within(origin, scaled.radius) do
+	-- (Entities.within measures in a straight line: a wide net, then the real test.)
+	for _, record in services.Entities.within(origin, scaled.radius + TALL) do
 		local point = record.root.CFrame:PointToWorldSpace(BODY)
-		if clear(origin, point) then
+		if inReach(origin, record.root.Position, scaled.radius) and clear(origin, point) then
 			local away = point - origin
 			services.DamageChain.hit({
 				target = record,
@@ -113,7 +127,7 @@ local function shoot(player: Player, root: BasePart, brand: Brands.Brand, shot: 
 				and humanoid.Health > 0
 				and otherRoot
 				and otherRoot:IsA("BasePart")
-				and (otherRoot.Position - origin).Magnitude <= scaled.radius
+				and inReach(origin, otherRoot.Position, scaled.radius)
 			then
 				local point = otherRoot.CFrame:PointToWorldSpace(BODY)
 				if clear(origin, point) then

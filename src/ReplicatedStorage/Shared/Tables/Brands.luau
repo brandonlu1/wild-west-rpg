@@ -38,6 +38,8 @@ export type Brand = {
 	turnsPerSecond: number, -- how fast the body spins while firing
 	shotEvery: number, -- seconds between shots, the pistols taking turns (right first)
 	-- Each shot hits everyone in `radius` studs with a clear line to them.
+	-- Measured across the ground from under the character; clients draw the
+	-- border at the same distance.
 	radius: number,
 	damage: number, -- per shot, to each target, at power 1
 	finisher: string, -- the hit weight of the last shot (FeelTuning.weights); the rest are "Gunshot"

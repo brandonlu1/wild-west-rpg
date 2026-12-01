@@ -301,9 +301,19 @@ a 2-second dev value.
 Dust Devil (Legendary): the character rises 4.5 studs off the ground, both
 pistols out whether or not they were drawn, and spins for 2.2 seconds while
 the pistols take turns firing, 22 shots in all. Every shot hits everyone
-within 22 studs who has nothing solid between them and the shooter. It can
-be steered slowly while it lasts, and nothing else works until it ends: no
-dash, roll, slide, aiming, firing, drawing or reloading. A knock-out ends it.
+within 22 studs who has nothing solid between them and the shooter. The 22
+studs are measured across the ground (and reach 14 up and down), and a
+dashed border is drawn on the ground at that distance so everyone can see
+where the shots stop: it sweeps out as the character lifts off, its dashes
+march round for the whole spin, and it is gone the instant the Brand ends.
+It can be steered slowly while it lasts, and nothing else works until it
+ends: no dash, roll, slide, aiming, firing, drawing or reloading. A
+knock-out ends it.
+
+Camera: for the length of a Brand the view is the regular one (centred
+behind the character, no crosshair), easing out as it starts and back over
+the shoulder as it ends (`AimController`). The mouse stays locked if the
+pistols were out, so it keeps turning the camera.
 
 | Step | Where |
 | --- | --- |
@@ -312,7 +322,7 @@ dash, roll, slide, aiming, firing, drawing or reloading. A knock-out ends it.
 | The lift-off pose and the spin pose, on the top animation layer (Action4) | `Movement/Animate`, clips `DustDevilRise` and `DustDevilSpin` |
 | Each shot as it comes due: NPCs through `DamageChain`, other players by health; then `Results` "brandShot" with the targets reached | `BrandService` |
 | The spray of tracers, tracers to the targets, the hotbar slot with its cooldown | `BrandController` |
-| Wind ribbons, dust, the lift-off ring and the light | `BrandController/DustDevilArt` |
+| Wind ribbons, dust, the lift-off ring, the border at the radius and the light | `BrandController/DustDevilArt` |
 
 Power: a Brand's damage and radius grow with the number attribute `Power` on
 the Player, read on the server (`Brands.scaled`): for Dust Devil each point

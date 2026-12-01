@@ -7,7 +7,9 @@
 	(Movement/Facing, inside the simulation), so the left button fires from
 	the hip at the crosshair. Holding the right button is a light zoom: the
 	camera closes in a little, the view narrows and the crosshair tightens.
-	With bare hands it is Roblox's normal free camera.
+	With bare hands it is Roblox's normal free camera, and so it is for the
+	length of a Brand (the ultimate, Q), pistols out or not: the view eases to
+	the regular one, then back over the shoulder when the Brand ends.
 
 	  Camera     over the right shoulder while armed (Config.Aim.shoulder) and
 	             pulled in to a share of the player's own zoom (drawnScale, and
@@ -243,10 +245,16 @@ local function updateCamera(dt: number)
 
 	local character = localPlayer.Character
 	local armed = character ~= nil and Movement.Equip.isArmed(character)
-	local aiming = armed and character ~= nil and character:GetAttribute("Aiming") == true
+	-- During a Brand (the ultimate) the view is the regular one: centred
+	-- behind the character at the player's own zoom, no crosshair. It eases
+	-- out as the Brand starts and back over the shoulder as it ends (user,
+	-- 2026-11-30). Only the view changes: the mouse stays locked if it was,
+	-- so it keeps turning the camera and nothing has to be re-locked after.
+	local shooting = armed and character ~= nil and not Movement.Brand.isActive(character, time())
+	local aiming = shooting and character ~= nil and character:GetAttribute("Aiming") == true
 
 	local step = dt / Aim.blendSeconds
-	drawnBlend = if armed then math.min(1, drawnBlend + step) else math.max(0, drawnBlend - step)
+	drawnBlend = if shooting then math.min(1, drawnBlend + step) else math.max(0, drawnBlend - step)
 	aimBlend = if aiming then math.min(1, aimBlend + step) else math.max(0, aimBlend - step)
 	local drawn = smoothstep(drawnBlend)
 	local zoomed = smoothstep(aimBlend)
