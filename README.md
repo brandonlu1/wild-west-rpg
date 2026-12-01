@@ -171,6 +171,20 @@ the left hand presses rounds home twice, the wrist flicks it shut, it spins
 once and settles. No aiming or firing until it ends (`Gun.isReloading`,
 `Config.Reload`). There is no ammo yet, so nothing forces a reload.
 
+Burst Fire: Z, gamepad d-pad right, or the on-screen BURST button, with the
+pistol out (one pistol only). The pistol's first weapon ability: three shots
+fanned from the hip at the crosshair. `BurstFire` (1.0 seconds, upper body):
+the pistol drops level to the waist just above the holster, the shoulders
+hunch round over it, and the left hand chops the hammer back three times,
+one shot each (0.17, 0.35 and 0.53 seconds in, `Config.BurstFire.shotsAt`;
+WeaponController sends each as a normal shot). Like a shot, not while
+running, rolling or reloading; no aiming, firing, reloading, holstering or
+Brand until it ends (`Gun.isBursting`). Cooldown 5 seconds, a placeholder.
+The pose is hunched because an R15 arm reaches about 1.66 studs and the
+shoulders are almost 2 apart: the left hand can't get to a gun held out
+beside the hip. `burst_fire()` in make_clips.py aims the hand at the
+hammer (GunProp's Hammer block; the grip is 0.289 studs below the wrist).
+
 The guns can't come up while running: no aiming and no firing. Now and then
 while walking with the guns down, the right pistol spins (every 5 to 11
 seconds, timed from the simulation clock so the server and client agree).

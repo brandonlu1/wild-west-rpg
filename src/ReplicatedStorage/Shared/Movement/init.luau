@@ -50,7 +50,7 @@ local Momentum = require(script.Momentum)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "Crouch", "Reload", "Brand" }
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "Crouch", "Reload", "Brand", "Burst" }
 
 export type Rig = {
 	player: Player,
@@ -68,6 +68,7 @@ export type Rig = {
 	crouchAction: InputAction?,
 	reloadAction: InputAction?,
 	brandAction: InputAction?,
+	burstAction: InputAction?,
 }
 
 local Movement = {}
@@ -158,6 +159,7 @@ local function addRig(player: Player, character: Model)
 		crouchAction = actions.Crouch,
 		reloadAction = actions.Reload,
 		brandAction = actions.Brand,
+		burstAction = actions.Burst,
 	}
 end
 
@@ -241,8 +243,13 @@ function Movement.start()
 			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding)
 
 			-- After the slide's step, which may hand AutoRotate back as a slide
-			-- ends; the Brand holds it off again.
-			local brandVelocity = Brand.step(rig, now, Roll.isActive(character, now) or Dash.isActive(character, now))
+			-- ends; the Brand holds it off again. It can't start mid Burst Fire,
+			-- whose shots are already on their way.
+			local brandVelocity = Brand.step(
+				rig,
+				now,
+				Roll.isActive(character, now) or Dash.isActive(character, now) or Gun.isBursting(character, now)
+			)
 			branding = brandVelocity ~= nil
 			local carried = brandVelocity or rollVelocity or dashVelocity or slideVelocity
 
@@ -274,7 +281,11 @@ function Movement.start()
 			-- playing, and not during the Brand.
 			local firedAt = Gun.firedAt(character)
 			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
-			Equip.step(rig, now, rolling or shooting or Gun.isReloading(character, now) or branding)
+			Equip.step(
+				rig,
+				now,
+				rolling or shooting or Gun.isReloading(character, now) or Gun.isBursting(character, now) or branding
+			)
 
 			local ready = Equip.isReady(character, now)
 			Gun.step(rig, now, rolling or running or branding or not ready, ready and not rolling and not branding)
@@ -302,6 +313,7 @@ function Movement.start()
 				and carried == nil
 				and not Gun.isRaised(character, now)
 				and not Gun.isReloading(character, now)
+				and not Gun.isBursting(character, now)
 			Gun.flourish(rig, now, strolling)
 
 			Animate.step(rig, now, deltaTime)

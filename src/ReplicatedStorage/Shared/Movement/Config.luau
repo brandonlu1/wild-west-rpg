@@ -92,6 +92,9 @@ Config.Library = {
 	-- of the pistol running animation too"); armed characters use the run.
 	pistolSprint = { id = 122656250506940, speed = 18 }, -- the sprint's legs and lean, left arm pumping, gun arm swept back behind the hip
 	reloadPistol = { id = 134654672637714 }, -- pistol snapped up and open at the chest, left hand presses rounds home twice, flicked shut, one spin (upper body)
+	-- Burst Fire (2026-12-01): fanning the hammer from the hip, three shots.
+	-- The first upload, 87727765604161, has the pistol too high: out of use.
+	burstFire = { id = 91731935039358 }, -- pistol level at the waist above the holster, shoulders hunched over it, the left hand chops the hammer back three times (upper body)
 	-- Brands, the ultimates (2026-11-30). Whole body, on the top layer; the
 	-- simulation spins the character, so these are held poses.
 	dustDevilRise = { id = 128850508694684 }, -- lifting off: knees pulled up, shoulders curled in, a pistol upright beside each side of the face
@@ -158,6 +161,7 @@ Config.Set = {
 	draw = if PISTOLS == 2 then "drawGuns" else "drawPistol",
 	holster = if PISTOLS == 2 then "holsterGuns" else "holsterPistol",
 	reload = if PISTOLS == 1 then "reloadPistol" else nil, -- no two-pistol reload yet: the input does nothing then
+	burst = if PISTOLS == 1 then "burstFire" else nil, -- fanning needs the free left hand: the input does nothing with two pistols
 	crouchIdle = "crouchIdle",
 	crouchWalk = "crouchWalk",
 	slide = "slide",
@@ -290,6 +294,18 @@ Config.Reload = {
 	seconds = 1.15, -- the reload clip's length (RELOAD_SECONDS in make_clips.py)
 }
 
+-- Burst Fire (the Burst input, Z): the pistol's Common focused ability
+-- (user, 2026-12-01: "a classic gun slinger animation where we hold the gun
+-- by our waist above the holster, and we use the other hand to do 3 pulls
+-- of the back hammer"). One press fans three shots from the hip at the
+-- crosshair. Like a shot, not while running, rolling or reloading, and the
+-- gun can't aim, fire or reload until it ends. One pistol only.
+Config.BurstFire = {
+	seconds = 1.0, -- the clip's length (BURST_SECONDS in make_clips.py)
+	shotsAt = { 0.17, 0.35, 0.53 }, -- each shot, seconds into the clip (BURST_SHOTS); WeaponService wants them 0.12 s apart or more
+	cooldown = 5, -- seconds from one press to the next that counts (a placeholder: Commons were pitched at 4 to 6)
+}
+
 -- Bare hands or pistols, like the hotbar in Roblox anime RPGs: everyone
 -- spawns bare-handed with a pistol in each hip holster; the Equip input (key
 -- 1) draws and pressing it again holsters. The times must match the draw and
@@ -415,6 +431,9 @@ Config.Input = {
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },
 		Crouch = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonX }, -- slide while running
 		Reload = { keyboard = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonR1 },
+		-- The first weapon ability (2026-12-01). Z, as in Roblox anime games'
+		-- Z/X/C ability keys; the other abilities can take X and C.
+		Burst = { keyboard = Enum.KeyCode.Z, gamepad = Enum.KeyCode.DPadRight },
 	},
 }
 
@@ -478,6 +497,7 @@ Config.FadeOut = {
 	draw = 0.2, -- the levelled pistol lowers to the side
 	holster = 0.2,
 	reload = 0.2,
+	burst = 0.2,
 	dustDevilRise = 0.1,
 	dustDevilSpin = 0.25, -- the drop back down
 }
@@ -530,6 +550,7 @@ Config.Clips = {
 	draw = fromSet("draw"), -- [none]
 	holster = fromSet("holster"), -- [none]
 	reload = fromSet("reload"), -- [none]
+	burst = fromSet("burst"), -- [none]
 	crouchIdle = fromSet("crouchIdle"),
 	crouchWalk = fromSet("crouchWalk"),
 	slide = fromSet("slide"),
