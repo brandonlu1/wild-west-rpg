@@ -39,8 +39,13 @@ export type Brand = {
 	-- (Roundup: a giant loop pulls everyone in, ties them and slams them),
 	-- "cards" (Dead Man's Hand: cards mark up to five targets, then a shot
 	-- each) and "star" (Sheriff's Star: a giant badge thrown out like a
-	-- boomerang, grinding where it stops, then home).
-	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star",
+	-- boomerang, grinding where it stops, then home). The 2026-12-02 set
+	-- adds "dash" (Flash Draw: a blink past everyone in a line, who are all
+	-- hit a beat later), "ricochet" (Silver Dollar: a shot off a flipped coin
+	-- bounces target to target), "turret" (Iron Deputy: a twin-revolver
+	-- tripod that shoots on its own) and "keg" (Powder Keg: kicked rolling,
+	-- then shot).
+	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "ricochet" | "turret" | "keg",
 	cooldown: number, -- seconds from the end of one use to the next
 	-- The active power, in two halves: before the shooting starts
 	-- (riseSeconds: Dust Devil's rise, Deadeye's kneel, draw and charge) and
@@ -148,6 +153,45 @@ export type Brand = {
 	tick: number?,
 	pullRadius: number?,
 	pullSpeed: number?,
+	-- Flash Draw. Through the fire phase's first actSeconds the body dashes
+	-- dashDistance studs along the aim (walls stop it). Everyone within
+	-- width/2 of the line it really ran is marked as it stops and is hit
+	-- cutAt seconds after that, all at once (the finisher weight).
+	dashDistance: number?,
+	cutAt: number?,
+	-- Silver Dollar. The coin leaves the left hand flipAt seconds in and hangs
+	-- at the top of its flight (coinHeight up, coinAhead out) by the end of
+	-- the charge; firstShot seconds into the fire phase the pistol hits it
+	-- and the bullet ricochets `bounces` times, bounceGap seconds apart:
+	-- first to the target nearest the coin within `radius`, then each time
+	-- to the nearest one not yet hit within `jump` (or back to the last one
+	-- off the ground, if there is nobody else). Each hit does `damage` times
+	-- bounceGrowth for every bounce before it; the last is the finisher.
+	flipAt: number?,
+	coinHeight: number?,
+	coinAhead: number?,
+	bounces: number?,
+	bounceGap: number?,
+	bounceGrowth: number?,
+	jump: number?,
+	-- Iron Deputy. Slammed down placeAhead studs ahead at the end of the
+	-- charge; it unfolds (unfoldSeconds), then for turretSeconds fires one
+	-- shot every shotEvery at the nearest target within `radius` it can see
+	-- (`damage` each), then folds up and is gone (foldSeconds). The thrower
+	-- can move once the throw's recovery ends.
+	placeAhead: number?,
+	unfoldSeconds: number?,
+	turretSeconds: number?,
+	foldSeconds: number?,
+	-- Powder Keg. Kicked at the end of the charge, the keg rolls rollDistance
+	-- studs along the aim over rollSeconds (slowing); shotDelay seconds into
+	-- the fire phase the pistol shoots it and it blows: everyone within
+	-- `radius` takes `damage` at the middle down to damage * edgeShare at the
+	-- edge, and NPCs are thrown out (launch: studs a second out, up).
+	rollDistance: number?,
+	rollSeconds: number?,
+	shotDelay: number?,
+	edgeShare: number?,
 }
 
 local Brands: { [string]: Brand } = {
@@ -408,6 +452,157 @@ local Brands: { [string]: Brand } = {
 		clips = { whole = "sheriffStarThrow" },
 		cameraDistance = 22,
 	},
+
+	-- The 2026-12-02 Legendaries (user: "make 4 more completely unique
+	-- abilities, they can be gun themed too"). Each is a mechanic none of
+	-- the others has: a dash, a chain, a summon, a thrown explosive.
+
+	-- Flash Draw: the quick-draw anime beat. One blink and you are past
+	-- them, the revolver already back in its holster; then they all drop.
+	FlashDraw = {
+		key = "FlashDraw",
+		name = "Flash Draw",
+		rarity = "Legendary",
+		text = "Vanish in a blink and reappear 36 studs ahead, fanning the hammer as you pass. Holster the gun, and everyone you passed is hit at once.",
+		kind = "dash",
+		cooldown = 2,
+		riseSeconds = 0.45, -- hand on the grip 0.25, coiled 0.2
+		fireSeconds = 1.2, -- the dash 0.2, the stand and holster 1.0
+		drawSeconds = 0.25,
+		chargeSeconds = 0.2,
+		actSeconds = 0.2,
+		recoverSeconds = 1.0,
+		pistolIn = 0.4,
+		pistolOut = 1.15,
+		dashDistance = 36,
+		cutAt = 0.55, -- after the dash ends: just after the holster clicks
+		width = 10,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.1,
+		radius = 36,
+		damage = 140,
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0,
+		maxPower = 100,
+		clips = { whole = "flashDraw" },
+		cameraDistance = 22,
+	},
+
+	-- Silver Dollar: the trick-shooter's coin. Flicked up, shot, and the
+	-- bullet ricochets target to target, harder each time.
+	SilverDollar = {
+		key = "SilverDollar",
+		name = "Silver Dollar",
+		rarity = "Legendary",
+		text = "Flick a silver dollar into the air and shoot it. The bullet ricochets from foe to foe six times, hitting harder with every bounce.",
+		kind = "ricochet",
+		cooldown = 2,
+		riseSeconds = 0.65, -- the flick 0.3, the draw and aim 0.35
+		fireSeconds = 1.0, -- the shot and the ricochets 0.55, holster 0.45
+		drawSeconds = 0.3,
+		chargeSeconds = 0.35,
+		actSeconds = 0.55,
+		recoverSeconds = 0.45,
+		pistolIn = 0.3,
+		pistolOut = 1.5,
+		flipAt = 0.12,
+		coinHeight = 7,
+		coinAhead = 5,
+		firstShot = 0.03,
+		bounces = 6,
+		bounceGap = 0.09,
+		bounceGrowth = 1.25,
+		jump = 24,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.1,
+		radius = 34, -- from the coin to the first target
+		damage = 40, -- the first hit; then x1.25 a bounce
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "silverDollar" },
+		cameraDistance = 20,
+	},
+
+	-- Iron Deputy: a summon (like a Genshin construct), cowboy style: a
+	-- tripod with two starsteel revolvers and a deputy's badge, slammed down
+	-- to hold the ground while you move on.
+	IronDeputy = {
+		key = "IronDeputy",
+		name = "Iron Deputy",
+		rarity = "Legendary",
+		text = "Slam down a tripod with two revolvers and a deputy's badge. For 6 seconds it turns and shoots every foe it can see.",
+		kind = "turret",
+		cooldown = 2, -- from when it folds up
+		riseSeconds = 0.6, -- over the shoulder 0.3, slammed down 0.3
+		fireSeconds = 0.6, -- held 0.2, standing up 0.4
+		drawSeconds = 0.3,
+		chargeSeconds = 0.3,
+		actSeconds = 0.2,
+		recoverSeconds = 0.4,
+		placeAhead = 5,
+		unfoldSeconds = 0.45,
+		turretSeconds = 6,
+		foldSeconds = 0.35,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.18,
+		radius = 32,
+		damage = 9, -- a shot
+		finisher = "Gunshot",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "ironDeputy" },
+		cameraDistance = 22,
+	},
+
+	-- Powder Keg: kicked rolling down the street, then shot. The blast has
+	-- a visible cause (a shot-up explosive), so it may throw people.
+	PowderKeg = {
+		key = "PowderKeg",
+		name = "Powder Keg",
+		rarity = "Legendary",
+		text = "Kick a lit powder keg rolling ahead, then draw and shoot it. The blast hits everything near it and throws foes into the air.",
+		kind = "keg",
+		cooldown = 2,
+		riseSeconds = 0.55, -- set down 0.3, the kick drawn back 0.25
+		fireSeconds = 1.45, -- the roll and the shot 0.95, braced 0.5
+		drawSeconds = 0.3,
+		chargeSeconds = 0.25,
+		actSeconds = 0.95,
+		recoverSeconds = 0.5,
+		pistolIn = 1.0,
+		pistolOut = 1.85,
+		rollDistance = 22,
+		rollSeconds = 0.8,
+		shotDelay = 0.85,
+		edgeShare = 0.4,
+		launch = Vector2.new(45, 55),
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.1,
+		radius = 18, -- the blast
+		damage = 150, -- at the middle
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "powderKeg" },
+		cameraDistance = 24,
+	},
 }
 
 
@@ -415,7 +610,8 @@ local module = {}
 module.list = Brands
 
 -- The order the Legendary test panel lists them in (Client BrandTester).
-module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar" }
+module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar",
+	"FlashDraw", "SilverDollar", "IronDeputy", "PowderKeg" }
 
 -- The CollectionService tag the server puts on every NPC model that can use
 -- a Brand (players' characters need none). Clients draw a Brand's effects
@@ -445,6 +641,9 @@ function module.lasts(brand: Brand): number
 	if brand.kind == "star" then
 		local flight = (brand.outSeconds or 0) + (brand.grindSeconds or 0) + (brand.backSeconds or 0)
 		return math.max(seconds, brand.riseSeconds + (brand.throwAt or 0) + flight)
+	elseif brand.kind == "turret" then
+		local standing = (brand.unfoldSeconds or 0) + (brand.turretSeconds or 0) + (brand.foldSeconds or 0)
+		return math.max(seconds, brand.riseSeconds + standing)
 	end
 	return seconds
 end
@@ -455,6 +654,10 @@ function module.shots(brand: Brand): number
 		return math.floor((brand.spraySeconds or 0) / brand.shotEvery + 1e-6)
 	elseif brand.kind == "cards" then
 		return brand.cards or 5
+	elseif brand.kind == "ricochet" then
+		return brand.bounces or 6
+	elseif brand.kind == "turret" then
+		return math.floor((brand.turretSeconds or 0) / brand.shotEvery + 1e-6)
 	end
 	return math.floor(brand.fireSeconds / brand.shotEvery + 1e-6)
 end

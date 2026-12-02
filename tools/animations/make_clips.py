@@ -3361,6 +3361,251 @@ def sheriff_star_throw():
     ]
 
 
+# ---------------------------------------------------------------------------
+# The 2026-12-02 Legendaries. Timings match Tables/Brands.luau.
+
+def _legs_free(pelvis, right, left, g, right_ankle=None, right_guess=(70.0, 0.0, -10.0), foot=ZERO):
+    """Both feet planted at (x, z, pitch), or the right one free at
+    `right_ankle` (root space) for a kick."""
+    legs = planted(pelvis, right, left, g)
+    if right_ankle is not None:
+        legs.update(leg_to("Right", pelvis, right_ankle, -6.0, right_guess, foot))
+    return legs
+
+
+def _body(pelvis, chest, head, legs, right, left):
+    out = merge({"LowerTorso": P(*pelvis), "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+                 "Head": P(rx=head[0], ry=head[1], rz=head[2])}, legs)
+    out.update(right(pelvis, chest))
+    out.update(left(pelvis, chest))
+    return out
+
+
+def _right_loose(pelvis, chest):
+    return {"RightUpperArm": P(rx=6, rz=8), "RightLowerArm": P(rx=16), "RightHand": ZERO}
+
+
+def _right_grip(pelvis, chest):
+    return gun_arm("Right", whole_chest(pelvis, chest), PISTOL_GRIP, PISTOL_MUZZLE)
+
+
+def _right_gun(arm, muzzle):
+    return lambda pelvis, chest: gun_arm("Right", whole_chest(pelvis, chest), arm, muzzle)
+
+
+def _hand_at(side, wrist, hand=ZERO, guess=None):
+    if guess is None:
+        guess = (60.0, 20.0, 40.0, 0.0) if side == "Right" else (60.0, -20.0, 40.0, 0.0)
+    out = 1.0 if side == "Right" else -1.0
+
+    def solve(pelvis, chest):
+        # A wrist inside the body or past the reach for this pose: nudged out
+        # to the side and up until the arm gets there.
+        for k in range(6):
+            target = (wrist[0] + out * 0.15 * k, wrist[1] + 0.15 * k, wrist[2])
+            try:
+                return free_arm(side, pelvis, chest, target, guess, hand)
+            except ValueError:
+                continue
+        raise ValueError(f"_hand_at: {side} wrist can't reach {wrist}")
+
+    return solve
+
+
+def _hips(lean, turn, sink, side=0.0):
+    return (lean, turn, side, 0.0, sink, 0.0)
+
+
+HAT_BRIM = (-0.28, 1.75, -0.62)  # the left hand at the hat's brim
+
+
+# Flash Draw: the quick-draw blink.
+#   0.0  - 0.25  hand on the grip, sinking, the other hand out low
+#   0.25 - 0.45  coiled lower
+#   0.45 - 0.65  the dash: bent double, the gun out and both arms swept back
+#   0.65 - 1.15  skidded to a stop, the arm out to the side, a look back,
+#                the gun holstered (FLASH_DRAW_PISTOL_OUT)
+#   1.15 - 1.65  the hand at the hat brim as they drop, then standing
+FLASH_DRAW_DRAW, FLASH_DRAW_CHARGE, FLASH_DRAW_ACT, FLASH_DRAW_RECOVER = 0.25, 0.2, 0.2, 1.0
+FLASH_DRAW_SECONDS = FLASH_DRAW_DRAW + FLASH_DRAW_CHARGE + FLASH_DRAW_ACT + FLASH_DRAW_RECOVER
+FLASH_DRAW_PISTOL_IN, FLASH_DRAW_PISTOL_OUT, FLASH_DRAW_CUT = 0.4, 1.15, 1.2
+
+
+def flash_draw():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    stance = ((0.6, 0.1, 0.0), (0.6, -0.3, 0.0))
+    low = ((0.65, -0.5, 0.0), (0.6, 0.7, -20.0))
+    sprint = ((0.55, -0.9, 0.0), (0.55, 1.0, -30.0))
+    skid = ((0.75, -0.3, 10.0), (0.7, 0.6, -10.0))
+
+    def pose(hips, chest, head, feet, right, left):
+        legs = _legs_free(hips, feet[0], feet[1], g)
+        return _body(hips, chest, head, legs, right, left)
+
+    left_low = _hand_at("Left", (-0.8, -0.4, -0.9))
+    left_back = _hand_at("Left", (-0.9, -0.6, 1.1), guess=(-30.0, -10.0, 20.0, 0.0))
+    right_back = _hand_at("Right", (0.9, -0.5, 1.1), guess=(-30.0, 10.0, 20.0, 0.0))
+    right_out = _hand_at("Right", (2.4, 0.8, -0.35), guess=(90.0, 80.0, 5.0, 0.0))
+    left_side = _hand_at("Left", (-1.0, -0.3, 0.2))
+    brim = _hand_at("Left", HAT_BRIM, P(rx=-20), guess=(140.0, -30.0, 130.0, 0.0))
+
+    D, C, A = FLASH_DRAW_DRAW, FLASH_DRAW_DRAW + FLASH_DRAW_CHARGE, FLASH_DRAW_DRAW + FLASH_DRAW_CHARGE + FLASH_DRAW_ACT
+    return [
+        (0.0, pose(_hips(-2.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), stance, _right_loose, left_low), CUBIC, OUT_),
+        (D, pose(_hips(-14.0, -18.0, -0.55), (-6.0, -4.0, 0.0), (10.0, 20.0, 0.0), low, _right_grip, left_low), CUBIC, OUT_),
+        (C - 0.02, pose(_hips(-20.0, -20.0, -0.7), (-10.0, -4.0, 0.0), (14.0, 22.0, 0.0), low, _right_grip, left_low), CUBIC, INOUT),
+        (C + 0.04, pose(_hips(-30.0, 0.0, -0.75), (-14.0, 0.0, 0.0), (22.0, 0.0, 0.0), sprint, right_back, left_back), CUBIC, OUT_),
+        (A - 0.02, pose(_hips(-30.0, 0.0, -0.75), (-14.0, 0.0, 0.0), (22.0, 0.0, 0.0), sprint, right_back, left_back), LINEAR, IN),
+        (A + 0.08, pose(_hips(-6.0, 22.0, -0.5), (0.0, 10.0, 0.0), (0.0, -30.0, 0.0), skid, right_out, left_side), CUBIC, OUT_),
+        (A + 0.35, pose(_hips(-4.0, 24.0, -0.45), (0.0, 12.0, 0.0), (-4.0, -40.0, 0.0), skid, right_out, left_side), CUBIC, INOUT),
+        (FLASH_DRAW_PISTOL_OUT - 0.04, pose(_hips(-2.0, 10.0, -0.3), (0.0, 4.0, 0.0), (-6.0, -20.0, 0.0), skid, _right_grip, left_side), CUBIC, INOUT),
+        (FLASH_DRAW_CUT + 0.05, pose(_hips(-2.0, 6.0, -0.25), (0.0, 2.0, 0.0), (-14.0, -10.0, 0.0), skid, _right_grip, brim), CUBIC, OUT_),
+        (FLASH_DRAW_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+
+
+# Silver Dollar: the coin flicked off the left thumb, the pistol drawn and
+# fired up at it, then the arm tracking the ricochets.
+#   0.0  - 0.3   the thumb cocks and flicks (SILVER_DOLLAR_FLIP), eyes up
+#   0.3  - 0.65  drawn and raised to the coin at the top of its flight
+#   0.68         the shot, thrown up by it
+#   0.7  - 1.2   the arm swings level, following the bounces
+#   1.2  - 1.65  holstered (SILVER_DOLLAR_PISTOL_OUT), standing
+SILVER_DOLLAR_DRAW, SILVER_DOLLAR_CHARGE, SILVER_DOLLAR_ACT, SILVER_DOLLAR_RECOVER = 0.3, 0.35, 0.55, 0.45
+SILVER_DOLLAR_SECONDS = SILVER_DOLLAR_DRAW + SILVER_DOLLAR_CHARGE + SILVER_DOLLAR_ACT + SILVER_DOLLAR_RECOVER
+SILVER_DOLLAR_FLIP, SILVER_DOLLAR_PISTOL_IN, SILVER_DOLLAR_PISTOL_OUT = 0.12, 0.3, 1.5
+SILVER_DOLLAR_SHOT, SILVER_DOLLAR_GAP, SILVER_DOLLAR_BOUNCES = 0.68, 0.09, 6
+
+
+def silver_dollar():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    feet = ((0.6, 0.25, 0.0), (0.6, -0.35, 0.0))
+
+    def pose(hips, chest, head, right, left):
+        legs = _legs_free(hips, feet[0], feet[1], g)
+        return _body(hips, chest, head, legs, right, left)
+
+    thumb = _hand_at("Left", (-0.45, -0.35, -0.75), P(rx=10))
+    cocked = _hand_at("Left", (-0.5, -0.55, -0.65), P(rx=30))
+    flicked = _hand_at("Left", (-0.55, 0.55, -1.0), P(rx=-40), guess=(110.0, -10.0, 40.0, 0.0))
+    left_down = _hand_at("Left", (-1.0, -0.1, -0.4))
+    to_coin = _unit((-0.97, 2.95, -5.0))
+    up_more = _unit((-0.8, 4.0, -3.0))
+
+    hips = _hips(0.0, -10.0, -0.25)
+    back = _hips(4.0, -10.0, -0.25)
+    keys = [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, thumb), CUBIC, OUT_),
+        (SILVER_DOLLAR_FLIP - 0.04, pose(hips, (2.0, 4.0, 0.0), (-6.0, 0.0, 0.0), _right_loose, cocked), CUBIC, IN),
+        (SILVER_DOLLAR_FLIP + 0.04, pose(hips, (6.0, 4.0, 0.0), (16.0, 0.0, 0.0), _right_loose, flicked), CUBIC, OUT_),
+        (SILVER_DOLLAR_PISTOL_IN, pose(hips, (6.0, -4.0, 0.0), (24.0, 0.0, 0.0), _right_grip, left_down), CUBIC, INOUT),
+        (SILVER_DOLLAR_SHOT - 0.05, pose(back, (8.0, -8.0, 0.0), (30.0, 0.0, 0.0), _right_gun(HELD, to_coin), left_down), CUBIC, INOUT),
+        (SILVER_DOLLAR_SHOT + 0.03, pose(back, (12.0, -8.0, 0.0), (32.0, 0.0, 0.0), _right_gun(THROWN, up_more), left_down), CUBIC, OUT_),
+    ]
+    for n in range(1, SILVER_DOLLAR_BOUNCES + 1):
+        t = SILVER_DOLLAR_SHOT + n * SILVER_DOLLAR_GAP
+        a = math.radians(18.0 if n % 2 else -14.0)
+        aim = _unit((math.sin(a), 0.1, -math.cos(a)))
+        keys.append((round(t, 3), pose(hips, (0.0, -10.0 + (8.0 if n % 2 else -8.0), 0.0), (0.0, 16.0 if n % 2 else -12.0, 0.0), _right_gun(HELD, aim), left_down), CUBIC, INOUT))
+    keys += [
+        (SILVER_DOLLAR_PISTOL_OUT - 0.05, pose(_hips(0.0, -4.0, -0.15), (0.0, -4.0, 0.0), (0.0, 0.0, 0.0), _right_grip, left_down), CUBIC, INOUT),
+        (SILVER_DOLLAR_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+    return keys
+
+
+# Iron Deputy: the tripod pulled off the back over the right shoulder with
+# both hands, swung over and slammed down ahead, then the hat tipped to it.
+#   0.0 - 0.3  both hands over the right shoulder
+#   0.3 - 0.6  swung overhead and slammed down (it lands at 0.6)
+#   0.6 - 0.8  held low on the slam
+#   0.8 - 1.2  standing, a touch of the hat brim
+IRON_DEPUTY_DRAW, IRON_DEPUTY_CHARGE, IRON_DEPUTY_ACT, IRON_DEPUTY_RECOVER = 0.3, 0.3, 0.2, 0.4
+IRON_DEPUTY_SECONDS = IRON_DEPUTY_DRAW + IRON_DEPUTY_CHARGE + IRON_DEPUTY_ACT + IRON_DEPUTY_RECOVER
+
+
+def iron_deputy():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    wide = ((0.75, 0.2, 0.0), (0.75, -0.25, 0.0))
+
+    def pose(hips, chest, head, right, left):
+        legs = _legs_free(hips, wide[0], wide[1], g)
+        return _body(hips, chest, head, legs, right, left)
+
+    r_shoulder = _hand_at("Right", (0.55, 1.35, 0.45), guess=(150.0, 30.0, 120.0, 0.0))
+    l_shoulder = _hand_at("Left", (0.15, 1.4, 0.3), guess=(150.0, -40.0, 120.0, 0.0))
+    r_over = _hand_at("Right", (0.25, 2.3, -0.6), guess=(170.0, 10.0, 30.0, 0.0))
+    l_over = _hand_at("Left", (-0.25, 2.3, -0.6), guess=(170.0, -10.0, 30.0, 0.0))
+    r_slam = _hand_at("Right", (0.3, -1.4, -1.9), guess=(70.0, 0.0, 10.0, 0.0))
+    l_slam = _hand_at("Left", (-0.3, -1.4, -1.9), guess=(70.0, 0.0, 10.0, 0.0))
+    brim = _hand_at("Left", HAT_BRIM, P(rx=-20), guess=(140.0, -30.0, 130.0, 0.0))
+    left_low = _hand_at("Left", (-1.0, -0.4, -0.3))
+
+    D, C, A = IRON_DEPUTY_DRAW, IRON_DEPUTY_DRAW + IRON_DEPUTY_CHARGE, IRON_DEPUTY_DRAW + IRON_DEPUTY_CHARGE + IRON_DEPUTY_ACT
+    return [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, OUT_),
+        (D, pose(_hips(4.0, 16.0, -0.35), (6.0, 14.0, 0.0), (0.0, -10.0, 0.0), r_shoulder, l_shoulder), CUBIC, OUT_),
+        (D + 0.14, pose(_hips(8.0, 4.0, -0.3), (8.0, 2.0, 0.0), (10.0, 0.0, 0.0), r_over, l_over), CUBIC, IN),
+        (C, pose(_hips(-28.0, 0.0, -1.0), (-24.0, 0.0, 0.0), (20.0, 0.0, 0.0), r_slam, l_slam), CUBIC, OUT_),
+        (A, pose(_hips(-26.0, 0.0, -0.95), (-22.0, 0.0, 0.0), (22.0, 0.0, 0.0), r_slam, l_slam), CUBIC, INOUT),
+        (A + 0.22, pose(_hips(-2.0, 0.0, -0.2), (0.0, 0.0, 0.0), (-8.0, 0.0, 0.0), _right_loose, brim), CUBIC, OUT_),
+        (IRON_DEPUTY_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+
+
+# Powder Keg: set down, kicked away, then drawn on and shot.
+#   0.0  - 0.3   bent over, both hands setting the keg down at the feet
+#   0.3  - 0.55  the right leg drawn back, arms out for balance
+#   0.55 - 0.8   the kick and the foot back down
+#   0.8  - 1.4   hand on the grip, drawn (POWDER_KEG_PISTOL_IN), aimed low
+#                down the street at the keg
+#   1.4          the shot; the blast throws the body back, the left forearm
+#                up over the face
+#   1.5  - 2.0   holstered (POWDER_KEG_PISTOL_OUT), standing
+POWDER_KEG_DRAW, POWDER_KEG_CHARGE, POWDER_KEG_ACT, POWDER_KEG_RECOVER = 0.3, 0.25, 0.95, 0.5
+POWDER_KEG_SECONDS = POWDER_KEG_DRAW + POWDER_KEG_CHARGE + POWDER_KEG_ACT + POWDER_KEG_RECOVER
+POWDER_KEG_PISTOL_IN, POWDER_KEG_PISTOL_OUT, POWDER_KEG_SHOT = 1.0, 1.85, 1.4
+
+
+def powder_keg():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    feet = ((0.6, 0.15, 0.0), (0.6, -0.3, 0.0))
+
+    def pose(hips, chest, head, right, left, kick=None, guess=(70.0, 0.0, -10.0), foot=ZERO):
+        legs = _legs_free(hips, feet[0], feet[1], g, kick, guess, foot)
+        return _body(hips, chest, head, legs, right, left)
+
+    r_set = _hand_at("Right", (0.4, -1.5, -1.3), guess=(60.0, 0.0, 20.0, 0.0))
+    l_set = _hand_at("Left", (-0.4, -1.5, -1.3), guess=(60.0, 0.0, 20.0, 0.0))
+    r_bal = _hand_at("Right", (1.6, 0.2, 0.2), guess=(90.0, 80.0, 10.0, 0.0))
+    l_bal = _hand_at("Left", (-1.4, 0.3, -0.5), guess=(90.0, -70.0, 10.0, 0.0))
+    r_swing = _hand_at("Right", (1.2, -0.1, 0.8))
+    l_swing = _hand_at("Left", (-1.1, 0.5, -0.9), guess=(90.0, -40.0, 20.0, 0.0))
+    l_wide = _hand_at("Left", (-1.5, 0.1, -0.4), guess=(90.0, -70.0, 10.0, 0.0))
+    shield = _hand_at("Left", (-0.15, 1.45, -0.85), P(rx=-10), guess=(130.0, -20.0, 140.0, 0.0))
+    left_low = _hand_at("Left", (-1.0, -0.4, -0.3))
+    to_keg = _unit((-0.97, -2.95, -22.0))
+    kicked_up = _unit((0.0, 0.7, -0.7))
+
+    D, C, A = POWDER_KEG_DRAW, POWDER_KEG_DRAW + POWDER_KEG_CHARGE, POWDER_KEG_DRAW + POWDER_KEG_CHARGE + POWDER_KEG_ACT
+    return [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, OUT_),
+        (D - 0.05, pose(_hips(-22.0, 0.0, -0.6), (-20.0, 0.0, 0.0), (20.0, 0.0, 0.0), r_set, l_set), CUBIC, OUT_),
+        (C - 0.03, pose(_hips(-6.0, 0.0, -0.3), (-4.0, 0.0, 0.0), (4.0, 0.0, 0.0), r_bal, l_bal,
+                        (0.5, -2.3, 1.2), (-40.0, 0.0, -70.0), P(rx=20)), CUBIC, INOUT),
+        (C + 0.06, pose(_hips(12.0, 0.0, -0.25), (6.0, 0.0, 0.0), (-6.0, 0.0, 0.0), r_swing, l_swing,
+                        (0.5, -1.75, -1.6), (75.0, 0.0, -10.0), P(rx=-25)), CUBIC, OUT_),
+        (C + 0.25, pose(_hips(0.0, -8.0, -0.25), (0.0, -6.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, INOUT),
+        (POWDER_KEG_PISTOL_IN - 0.06, pose(_hips(0.0, -12.0, -0.3), (0.0, -8.0, 0.0), (0.0, 0.0, 0.0), _right_grip, left_low), CUBIC, INOUT),
+        (POWDER_KEG_PISTOL_IN + 0.1, pose(_hips(-2.0, -12.0, -0.35), (-4.0, -10.0, 0.0), (-6.0, 6.0, 0.0), _right_gun(HELD, to_keg), l_wide), CUBIC, OUT_),
+        (POWDER_KEG_SHOT - 0.02, pose(_hips(-2.0, -12.0, -0.35), (-4.0, -10.0, 0.0), (-6.0, 6.0, 0.0), _right_gun(HELD, to_keg), l_wide), LINEAR, IN),
+        (POWDER_KEG_SHOT + 0.05, pose(_hips(10.0, -12.0, -0.35), (10.0, -10.0, 0.0), (-10.0, 6.0, 0.0), _right_gun(THROWN, kicked_up), shield), CUBIC, OUT_),
+        (A + 0.1, pose(_hips(8.0, -10.0, -0.3), (8.0, -8.0, 0.0), (-8.0, 4.0, 0.0), _right_gun(THROWN, kicked_up), shield), CUBIC, INOUT),
+        (POWDER_KEG_PISTOL_OUT - 0.05, pose(_hips(0.0, -4.0, -0.15), (0.0, -4.0, 0.0), (0.0, 0.0, 0.0), _right_grip, left_low), CUBIC, INOUT),
+        (POWDER_KEG_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+
+
 def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
     pose = pose or grip_pose()
@@ -3437,6 +3682,10 @@ CLIPS = [
     ("RoundupThrow", roundup_throw(), False, ACTION4, None),
     ("DeadMansHand", dead_mans_hand(), False, ACTION4, None),
     ("SheriffStarThrow", sheriff_star_throw(), False, ACTION4, None),
+    ("FlashDraw", flash_draw(), False, ACTION4, None),
+    ("SilverDollar", silver_dollar(), False, ACTION4, None),
+    ("IronDeputy", iron_deputy(), False, ACTION4, None),
+    ("PowderKeg", powder_keg(), False, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),
     ("StrafeRight", strafe_right(), True, MOVEMENT, None),
     ("StrafeLeft", mirrored(strafe_right()), True, MOVEMENT, None),

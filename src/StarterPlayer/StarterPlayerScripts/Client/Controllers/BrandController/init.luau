@@ -25,6 +25,9 @@
 	           Legendaries: GhostTrainArt, RoundupArt, DeadMansHandArt
 	           (it also takes Results "brandMarks") and SheriffStarArt,
 	           built from LegendFx's flipbook puffs, bursts and rings.
+	           The 2026-12-02 ones: FlashDrawArt, SilverDollarArt (Results
+	           "brandChain"), IronDeputyArt (Results "brandTurret") and
+	           PowderKegArt.
 	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
@@ -60,6 +63,11 @@ local DeadMansHandArt = require(script.DeadMansHandArt)
 local GhostTrainArt = require(script.GhostTrainArt)
 local RoundupArt = require(script.RoundupArt)
 local SheriffStarArt = require(script.SheriffStarArt)
+-- The 2026-12-02 Legendaries.
+local FlashDrawArt = require(script.FlashDrawArt)
+local IronDeputyArt = require(script.IronDeputyArt)
+local PowderKegArt = require(script.PowderKegArt)
+local SilverDollarArt = require(script.SilverDollarArt)
 
 local BrandController = {}
 
@@ -166,6 +174,12 @@ local function onResult(result: any)
 	if typeof(result) == "table" and result.kind == "brandMarks" then
 		DeadMansHandArt.onMarks(result)
 		return
+	elseif typeof(result) == "table" and result.kind == "brandChain" then
+		SilverDollarArt.onChain(result)
+		return
+	elseif typeof(result) == "table" and result.kind == "brandTurret" then
+		IronDeputyArt.onShot(result)
+		return
 	end
 	if typeof(result) ~= "table" or result.kind ~= "brandShot" then
 		return
@@ -244,6 +258,10 @@ function BrandController.start()
 		RoundupArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		DeadMansHandArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		SheriffStarArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		FlashDrawArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		SilverDollarArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		IronDeputyArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		PowderKegArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		updateSlot()
 	end)
 end

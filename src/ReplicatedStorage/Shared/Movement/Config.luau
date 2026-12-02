@@ -105,6 +105,10 @@ Config.Library = {
 	roundupThrow = { id = 107764211729662 }, -- Roundup (3.5 s): the lasso whirled overhead three turns, thrown with a lunge, both hands yank it back, tugging through the hold, heaved overhead and slammed down
 	deadMansHand = { id = 104397310091693 }, -- Dead Man's Hand (2.6 s): the cards fanned beside the face, flung out wide, the pistol drawn and five shots sweeping across, holstered
 	sheriffStarThrow = { id = 139754254000439 }, -- Sheriff's Star (1.3 s): the star off the chest, swung out, wound across the body and thrown like a discus
+	flashDraw = { id = 83820748704725 }, -- Flash Draw (1.65 s): hand on the grip, coiled, the dash bent double, skidded to a stop with the gun out, holstered, a touch of the hat brim
+	silverDollar = { id = 126574061055565 }, -- Silver Dollar (1.65 s): the coin flicked up off the left thumb, drawn and shot up at it, the arm tracking six ricochets, holstered
+	ironDeputy = { id = 101639750416315 }, -- Iron Deputy (1.2 s): the tripod off the back over the right shoulder, swung over and slammed down, then the hat tipped to it
+	powderKeg = { id = 116034882456937 }, -- Powder Keg (2.0 s): the keg set down, kicked away, drawn on and shot, thrown back by the blast with an arm over the face
 	deadeyeShot = { id = 80439907318112 }, -- the whole Deadeye (2.55 s): down on the right knee, rifle off the back over the shoulder, shouldered, the long charge ending tucked into the stock, thrown back and shaking through the beam, rifle back over the shoulder, standing (the first, with a 0.5 s charge: 83664867845131)
 	-- Played on a target when it is hit (the client's EffectsHud), not on the player.
 	hitFlinch = { id = 110524469431426 }, -- chest snapped back, head whipped, knees giving, then settling
@@ -192,6 +196,10 @@ Config.Set = {
 	roundupThrow = "roundupThrow",
 	deadMansHand = "deadMansHand",
 	sheriffStarThrow = "sheriffStarThrow",
+	flashDraw = "flashDraw",
+	silverDollar = "silverDollar",
+	ironDeputy = "ironDeputy",
+	powderKeg = "powderKeg",
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
@@ -519,6 +527,10 @@ Config.FadeOut = {
 	roundupThrow = 0.25,
 	deadMansHand = 0.2,
 	sheriffStarThrow = 0.25,
+	flashDraw = 0.2,
+	silverDollar = 0.2,
+	ironDeputy = 0.25,
+	powderKeg = 0.25,
 }
 
 local function clip(id: number): string
@@ -587,6 +599,10 @@ Config.Clips = {
 	roundupThrow = fromSet("roundupThrow"), -- [none]
 	deadMansHand = fromSet("deadMansHand"), -- [none]
 	sheriffStarThrow = fromSet("sheriffStarThrow"), -- [none]
+	flashDraw = fromSet("flashDraw"), -- [none]
+	silverDollar = fromSet("silverDollar"), -- [none]
+	ironDeputy = fromSet("ironDeputy"), -- [none]
+	powderKeg = fromSet("powderKeg"), -- [none]
 }
 
 -- Dash, roll and land on Action; the gun on top, so a shot plays over a run;

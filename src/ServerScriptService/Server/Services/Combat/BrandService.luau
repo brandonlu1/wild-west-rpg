@@ -72,6 +72,17 @@
 	    then each card's shot hurts its target and splashes those near it.
 	  - Sheriff's Star: every `tick` the star cuts everyone within reach of
 	    it, up to `cap` per target; grinding, it drags NPCs in.
+	  - Flash Draw: as the dash ends, everyone within width/2 of the line
+	    the body really ran is marked; cutAt seconds later they are all hit
+	    at once (finisher weight) and NPCs are popped up.
+	  - Silver Dollar: at the shot the bounce chain is picked from the
+	    coin (nearest first, each next one the nearest not yet hit within
+	    `jump`, else back) and sent (Results "brandChain"); each bounce
+	    hurts its target as the bullet gets there, harder each time.
+	  - Iron Deputy: every shotEvery while it stands, the nearest target it
+	    can see within reach takes a shot (Results "brandTurret").
+	  - Powder Keg: at the shot, everyone within reach of the keg takes the
+	    blast (less toward the edge) and NPCs are thrown out and up.
 
 	  BrandService.addNpc(model, record, scale)   an NPC model that can use a
 	      Brand: its Entities record, and what its damage is multiplied by.
@@ -136,7 +147,7 @@ type Use = {
 	caught: { any }?, -- Roundup: who the loop caught
 	slammed: boolean?,
 	done: boolean?,
-	marks: { any }?, -- Dead Man's Hand: the marked targets
+	marks: { any }?, -- Dead Man's Hand: the marked targets; Flash Draw: who the dash passed; Silver Dollar: the chain
 }
 local uses: { [Model]: Use } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -806,6 +817,222 @@ local function star(user: User, brand: Brands.Brand, use: Use, started: number, 
 	end
 end
 
+-- Who sent a Results message about this user: a player's UserId, or an NPC's model.
+local function from(user: User): (number?, Model?)
+	if user.player then
+		return user.player.UserId, nil
+	end
+	return nil, user.model
+end
+
+-- Flash Draw: marks who the dash passed as it stops, hits them cutAt later.
+local function dash(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	local stopped = brand.riseSeconds + (brand.actSeconds or 0.2)
+	if elapsed < stopped or use.done then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	local root = user.model:FindFirstChild("HumanoidRootPart")
+	if at == nil or root == nil or not root:IsA("BasePart") then
+		use.done = true
+		return
+	end
+	local damage = powered(user, brand)
+	if use.marks == nil then
+		-- the line it really ran (a wall may have stopped it short)
+		local finish = root.Position
+		local start = Vector3.new(at.X, finish.Y, at.Z)
+		local run = finish - start
+		local length = run.Magnitude
+		local along = if length > 1e-3 then run / length else aim
+		local half = (brand.width or 10) / 2
+		local marks = {}
+		for _, target in targetsNear(user, brand, start + run / 2, length / 2 + half + TALL) do
+			local off = target.root.Position - start
+			local t = math.clamp(off:Dot(along), 0, length)
+			local side = off - along * t
+			if Vector3.new(side.X, 0, side.Z).Magnitude <= half and math.abs(side.Y) <= TALL then
+				table.insert(marks, target)
+			end
+		end
+		use.marks = marks
+	end
+	if elapsed < stopped + (brand.cutAt or 0.5) then
+		return
+	end
+	use.done = true
+	if not userAlive(user) then
+		return
+	end
+	for _, target in use.marks :: { Target } do
+		local point = target.root.CFrame:PointToWorldSpace(BODY)
+		target.hurt(damage, brand.finisher, point, aim)
+		if target.npc and not target.root.Anchored then
+			target.root.AssemblyLinearVelocity = aim * 10 + Vector3.new(0, 34, 0)
+		end
+	end
+end
+
+-- Silver Dollar: picks the chain at the shot, then hurts each bounce's target.
+local function ricochet(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	local shot = brand.riseSeconds + (brand.firstShot or 0)
+	if elapsed < shot then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	if at == nil then
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local bounces = brand.bounces or 6
+	if use.marks == nil then
+		if not userAlive(user) then
+			use.marks = {}
+			use.fired = bounces
+			return
+		end
+		local coin = Movement.Brand.coinAt(brand, shot, at, aim) or (at + Vector3.new(0, 6, 0))
+		local jump = brand.jump or 24
+		local pool = targetsNear(user, brand, coin, math.max(reach, jump) * 2 + TALL)
+		local chain: { Target } = {}
+		local hit: { [any]: boolean } = {}
+		local last: Target? = nil
+		for _ = 1, bounces do
+			local fromPoint = if last then last.root.Position else coin
+			local limit = if last then jump else reach
+			local fresh, freshD, other, otherD = nil, math.huge, nil, math.huge
+			for _, target in pool do
+				local d = (target.root.Position - fromPoint).Magnitude
+				if d <= limit then
+					if not hit[target.key] and d < freshD then
+						fresh, freshD = target, d
+					end
+					if target ~= last and d < otherD then
+						other, otherD = target, d
+					end
+				end
+			end
+			-- a new target, else back to an old one, else off the ground into the same one
+			local nextTarget = fresh or other or last
+			if nextTarget == nil then
+				break
+			end
+			hit[nextTarget.key] = true
+			table.insert(chain, nextTarget)
+			last = nextTarget
+		end
+		use.marks = chain
+		local points = { coin }
+		local models = {}
+		for _, target in chain do
+			table.insert(points, target.root.CFrame:PointToWorldSpace(BODY))
+			table.insert(models, target.model)
+		end
+		if #chain == 0 then
+			table.insert(points, coin + aim * 40 - Vector3.new(0, 4, 0)) -- nobody: it whines off ahead
+		end
+		local shooter, model = from(user)
+		Net.toAll("Results", {
+			kind = "brandChain",
+			shooter = shooter,
+			model = model,
+			started = started,
+			points = points,
+			targets = models,
+		})
+	end
+	local chain = use.marks :: { Target }
+	local growth = brand.bounceGrowth or 1.2
+	while use.fired < #chain and elapsed >= Movement.Brand.ricochetAt(brand, use.fired + 1) do
+		use.fired += 1
+		local target = chain[use.fired]
+		local fromPoint = if use.fired > 1 then chain[use.fired - 1].root.Position else (at + Vector3.new(0, 6, 0))
+		local away = target.root.Position - fromPoint
+		local amount = damage * growth ^ (use.fired - 1)
+		local weight = if use.fired == #chain then brand.finisher else "HeavyShot"
+		target.hurt(amount, weight, target.root.CFrame:PointToWorldSpace(BODY), if away.Magnitude > 1e-3 then away.Unit else aim)
+	end
+end
+
+-- Iron Deputy: a shot every shotEvery while it stands, at the nearest target in sight.
+local TURRET_HEAD = Vector3.new(0, 3.3, 0) -- the revolvers' height over the ground it stands on
+local function turret(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local total = Brands.shots(brand)
+	if use.fired >= total then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	if at == nil then
+		return
+	end
+	if not userAlive(user) then
+		use.fired = total -- its owner is down: it stops
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local head = Movement.Brand.turretAt(brand, at, aim) + TURRET_HEAD
+	local shooter, model = from(user)
+	while use.fired < total and now - started >= Movement.Brand.turretShotAt(brand, use.fired + 1) do
+		use.fired += 1
+		local best, bestD = nil, math.huge
+		for _, target in targetsNear(user, brand, head, reach) do
+			local point = target.root.CFrame:PointToWorldSpace(BODY)
+			local d = (point - head).Magnitude
+			if d < bestD and clear(head, point) then
+				best, bestD = target, d
+			end
+		end
+		if best then
+			local point = best.root.CFrame:PointToWorldSpace(BODY)
+			local away = point - head
+			best.hurt(damage, "Gunshot", point, if away.Magnitude > 1e-3 then away.Unit else aim)
+			Net.toAll("Results", {
+				kind = "brandTurret",
+				shooter = shooter,
+				model = model,
+				started = started,
+				shot = use.fired,
+				point = point,
+			})
+		end
+	end
+end
+
+-- Powder Keg: the blast, once, when the shot hits it.
+local function keg(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local blast = Movement.Brand.kegBlastAt(brand)
+	if use.done or now - started < blast then
+		return
+	end
+	use.done = true
+	local at, aim = Movement.Brand.origin(user.model)
+	if at == nil or not userAlive(user) then
+		return -- nobody shot it: it never blows
+	end
+	local centre = Movement.Brand.kegAt(brand, blast - 1e-3, at, aim)
+	if centre == nil then
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local edge = brand.edgeShare or 0.4
+	local launch = brand.launch or Vector2.new(40, 50)
+	for _, target in targetsNear(user, brand, centre, reach + 2) do
+		local off = target.root.Position - centre
+		local d = off.Magnitude
+		if d <= reach + 1 then
+			local share = 1 - (1 - edge) * math.clamp(d / reach, 0, 1)
+			local flat = Vector3.new(off.X, 0, off.Z)
+			local outward = if flat.Magnitude > 0.1 then flat.Unit else aim
+			target.hurt(damage * share, brand.finisher, target.root.CFrame:PointToWorldSpace(BODY), outward)
+			if target.npc and not target.root.Anchored then
+				target.root.AssemblyLinearVelocity = outward * launch.X * share + Vector3.new(0, launch.Y * (0.5 + 0.5 * share), 0)
+			end
+		end
+	end
+end
+
 -- Deals whatever shots of this user's Brand have come due.
 local function deal(user: User, now: number)
 	local model = user.model
@@ -835,6 +1062,18 @@ local function deal(user: User, now: number)
 		return
 	elseif brand.kind == "star" then
 		star(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "dash" then
+		dash(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "ricochet" then
+		ricochet(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "turret" then
+		turret(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "keg" then
+		keg(user, brand, use :: Use, started, now)
 		return
 	end
 

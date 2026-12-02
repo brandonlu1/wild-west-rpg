@@ -383,6 +383,19 @@ Testing: in Studio (or as the game's owner) the LEGENDARY TEST panel
 the `[` `]` keys (`\` hides it); it sends remote `BrandPick`, which the server
 only honours in Studio or for the owner. Then Q uses it.
 
+### The 2026-12-02 Legendaries
+
+Four gun Legendaries, built the same way (clip, `BrandService`, timing in
+`Movement/Brand.luau`, art in `BrandController`). The panel lists them after
+the 2026-12-01 ones.
+
+| Brand | Kind | What it does | Art |
+| --- | --- | --- | --- |
+| Flash Draw | `dash` | The quick-draw blink: a 36-stud dash down the aim (the body really moves); everyone in the 10-stud lane it crossed is marked and, 0.55 s after the stop, cut all at once (140) and popped up | `FlashDrawArt` |
+| Silver Dollar | `ricochet` | A coin flipped up and shot: the bullet ricochets 6 times, first to the nearest target within 34, then up to 24 studs per jump, preferring someone not hit yet; 40 a bounce, x1.25 each one (the last 122). The server sends the chain (Results "brandChain") | `SilverDollarArt` |
+| Iron Deputy | `turret` | A tripod with two revolvers slammed down 5 studs ahead: it unfolds, then shoots the nearest target in sight within 32 every 0.18 s for 6 s (9 a shot) and folds away. Each shot is Results "brandTurret" | `IronDeputyArt` (mesh `ironDeputy`) |
+| Powder Keg | `keg` | A powder keg kicked 22 studs down the street, then shot: 150 at the middle down to 40% at 18 studs, NPCs thrown outward | `PowderKegArt` (mesh `powderKeg`) |
+
 Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
 that cuts off instead of fading, and everything kept moving. In practice:
 solid unlit colours with no see-through gradients; things end by snapping

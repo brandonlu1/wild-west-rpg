@@ -30,6 +30,15 @@ Roblox point (X, Y, Z) is written as Blender (-X, Z, Y).
   (along X through its centre).
   Sheriff's Star: lying flat (thrown like a saw blade, spinning about Y),
   centred on the origin, 7 studs across its ball tips.
+
+The 2026-12-02 Legendaries add:
+  Powder Keg: a barrel lying on its side, its axis along X (it rolls
+  toward -Z, turning about X), centred on the origin, KEG_R studs to its
+  belly (Movement.Brand.KEG_RADIUS), a painted band and a fuse out of one end.
+  Iron Deputy: a tripod standing on the ground (y 0) facing -Z. Its three
+  legs hinge at HINGE (the game folds them in about it); everything above
+  (frame, two revolvers, gun shield, badge) swivels about PIVOT. The
+  muzzles are MUZZLES.
 """
 
 import bpy
@@ -56,6 +65,11 @@ TONES = {
     "bright": (255, 236, 150),
     "bronze": (176, 112, 40),
     "core": (255, 255, 240),
+    "wood": (156, 98, 52),
+    "iron": (64, 68, 78),
+    "steel": (200, 210, 224),
+    "paint": (204, 64, 48),
+    "fuse": (236, 224, 190),
 }
 
 
@@ -294,6 +308,112 @@ core.sphere((0, 0, 0), 0.95, rings=8, sides=20, squash=0.62)
 star.append((core.build("starCore", "core"), "core"))
 
 
+# --- Powder Keg (2026-12-02) ---------------------------------------------------
+# A fat little powder barrel on its side: bulging staves, iron hoops, a red
+# paint band, a fuse out of the end. It rolls about X.
+keg = []
+KEG_R, KEG_HALF = 1.1, 1.15
+
+
+def keg_radius(x):
+    return KEG_R - 0.22 * (x / KEG_HALF) ** 2
+
+
+staves = Mesh()
+rings = []
+for k in range(9):
+    x = -KEG_HALF + 2 * KEG_HALF * k / 8
+    r = keg_radius(x)
+    rings.append([(x, r * math.cos(2 * math.pi * i / 18), r * math.sin(2 * math.pi * i / 18)) for i in range(18)])
+staves.quad_ring(rings)
+keg.append((staves.build("kegBody", "wood"), "body"))
+
+hoops = Mesh()
+for x in (-0.95, -0.45, 0.45, 0.95):
+    r = keg_radius(x) + 0.06
+    hoops.tube("x", (0, 0, 0), r, x - 0.07, x + 0.07, sides=18)
+keg.append((hoops.build("kegHoops", "iron"), "hoops"))
+
+band = Mesh()
+band.tube("x", (0, 0, 0), KEG_R + 0.03, -0.2, 0.2, sides=18)
+keg.append((band.build("kegBand", "paint"), "band"))
+
+fuse = Mesh()
+fuse.tube("x", (0, 0.35, 0), 0.09, KEG_HALF - 0.05, KEG_HALF + 0.55, sides=8)
+fuse.tube("y", (KEG_HALF + 0.55, 0, 0), 0.09, 0.3, 0.75, sides=8)  # bent up at the tip
+keg.append((fuse.build("kegFuse", "fuse"), "fuse"))
+FUSE_TIP = (KEG_HALF + 0.55, 0.78, 0.0)
+
+
+# --- Iron Deputy (2026-12-02) --------------------------------------------------
+# A squat tripod, a swivel, two long-barrelled revolvers side by side under
+# a gun shield with a deputy's star on it. Oversized guns, chunky joints:
+# it should read as a little lawman from across the street.
+deputy = []
+HINGE = (0.0, 2.3, 0.0)
+PIVOT = (0.0, 3.3, 0.0)
+MUZZLES = ((0.42, 3.3, -2.35), (-0.42, 3.3, -2.35))
+LEG_FEET = []
+for n, a in enumerate((180.0, 300.0, 60.0)):  # one leg back, two out front
+    t = math.radians(a)
+    foot = (1.7 * math.sin(t), 0.0, -1.7 * math.cos(t))
+    LEG_FEET.append(foot)
+    leg = Mesh()
+    rings = []
+    for k, (u, r) in enumerate(((0.0, 0.2), (0.88, 0.13), (1.0, 0.2))):
+        cx = HINGE[0] + (foot[0] - HINGE[0]) * u
+        cy = HINGE[1] + (foot[1] - HINGE[1]) * u
+        cz = HINGE[2] + (foot[2] - HINGE[2]) * u
+        # a ring square to the leg
+        d = Vector((foot[0] - HINGE[0], foot[1] - HINGE[1], foot[2] - HINGE[2])).normalized()
+        side = d.cross(Vector((0, 1, 0))).normalized()
+        up = side.cross(d).normalized()
+        rings.append([tuple(Vector((cx, cy, cz)) + (side * math.cos(2 * math.pi * i / 10) + up * math.sin(2 * math.pi * i / 10)) * r) for i in range(10)])
+    leg.quad_ring(rings)
+    leg.box((foot[0], 0.1, foot[2]), (0.6, 0.2, 0.6))  # a flat foot
+    deputy.append((leg.build(f"deputyLeg{n + 1}", "iron"), "leg"))
+
+hub = Mesh()
+hub.tube("y", (0, 0, 0), 0.45, HINGE[1] - 0.3, HINGE[1] + 0.3, sides=14)  # the leg collar
+hub.tube("y", (0, 0, 0), 0.22, HINGE[1] + 0.3, PIVOT[1] - 0.25, sides=10)  # the post
+deputy.append((hub.build("deputyHub", "iron"), "hub"))
+
+frame = Mesh()
+frame.tube("y", (0, 0, 0), 0.4, PIVOT[1] - 0.3, PIVOT[1] - 0.1, sides=14)  # the swivel plate
+frame.box((0, PIVOT[1], 0.1), (1.3, 0.55, 1.3))  # the cradle the guns sit in
+for side in (-1, 1):
+    frame.box((side * 0.55, PIVOT[1] + 0.05, 1.05), (0.18, 0.18, 0.9))  # the spade grips out the back
+    frame.sphere((side * 0.55, PIVOT[1] + 0.05, 1.55), 0.17)
+deputy.append((frame.build("deputyFrame", "iron"), "frame"))
+
+guns = Mesh()
+for mx, my, mz in MUZZLES:
+    guns.tube("z", (mx, my, 0), 0.32, -0.75, 0.15, sides=12)  # the cylinder (drum)
+    guns.tube("z", (mx, my, 0), 0.14, mz, -0.7, sides=10)  # the long barrel
+    guns.tube("z", (mx, my, 0), 0.19, mz - 0.02, mz + 0.18, sides=10)  # a muzzle ring
+    guns.box((mx, my + 0.2, -1.4), (0.08, 0.12, 1.5))  # the top rib and sight
+deputy.append((guns.build("deputyGuns", "steel"), "guns"))
+
+shield = Mesh()
+# a gun shield: a flat plate with a notch between the barrels, leaning back
+pts = [(-1.05, PIVOT[1] - 0.6, -0.95), (1.05, PIVOT[1] - 0.6, -0.95), (1.05, PIVOT[1] + 0.85, -0.85), (0.18, PIVOT[1] + 0.85, -0.85),
+       (0.18, PIVOT[1] + 0.35, -0.87), (-0.18, PIVOT[1] + 0.35, -0.87), (-0.18, PIVOT[1] + 0.85, -0.85), (-1.05, PIVOT[1] + 0.85, -0.85)]
+shield.quad_ring([pts, [(x, y, z + 0.14) for x, y, z in pts]])
+deputy.append((shield.build("deputyShield", "iron"), "shield"))
+
+badge = Mesh()
+star_pts = []
+for i in range(12):
+    r = 0.33 if i % 2 == 0 else 0.16
+    t = math.pi * i / 6
+    star_pts.append((r * math.sin(t), PIVOT[1] - 0.27 + r * math.cos(t), -1.0))
+badge.quad_ring([star_pts[::-1], [(x, y, z + 0.1) for x, y, z in star_pts[::-1]]])
+for i in range(0, 12, 2):  # ball tips, like a real deputy's star
+    x, y, z = star_pts[i]
+    badge.sphere((x * 1.08, PIVOT[1] - 0.27 + (y - PIVOT[1] + 0.27) * 1.08, z + 0.05), 0.06, rings=4, sides=6)
+deputy.append((badge.build("deputyBadge", "gold"), "badge"))
+
+
 # --- review renders and export -------------------------------------------------
 
 def num(x):
@@ -337,6 +457,11 @@ if DO_RENDER:
     render(t, "ghost_train_front.png", (-9.0, 7.0, -20.0), (0.0, 5.5, 4.0))
     s = [o for o, _ in star]
     render(s, "sheriff_star.png", (-4.0, 6.5, -6.0), (0.0, 0.0, 0.0), lens=50)
+    k = [o for o, _ in keg]
+    render(k, "powder_keg.png", (-3.5, 2.5, -4.5), (0.0, 0.0, 0.0), lens=50)
+    d = [o for o, _ in deputy]
+    render(d, "iron_deputy.png", (-5.5, 4.5, -7.0), (0.0, 2.2, 0.0), lens=45)
+    render(d, "iron_deputy_side.png", (-9.0, 3.0, 0.5), (0.0, 2.2, 0.0), lens=45)
 
 
 def export(pieces, glb_name):
@@ -362,6 +487,8 @@ def rows(pieces):
 if DO_EXPORT:
     export(train, "GhostTrain.glb")
     export(star, "SheriffStar.glb")
+    export(keg, "PowderKeg.glb")
+    export(deputy, "IronDeputy.glb")
     lua = f"""--!strict
 --[[
 	LegendaryArtTable: the pieces of the 2026-12-01 Legendaries' props, where
@@ -377,6 +504,11 @@ if DO_EXPORT:
 	"wheel" turns about its own centre along X; each "rod" rides the big
 	wheels round. `stack` is the smokestack's top, `whistle` and `lamp`.
 	sheriffStar: lying flat, centred on the origin, spun about Y.
+	powderKeg (2026-12-02): on its side, its axis along X, centred on the
+	origin; it rolls about X. `fuseTip` is where the sparks come out.
+	ironDeputy (2026-12-02): standing on y 0, facing -Z. Each "leg" folds
+	about `hinge` (toward the post); everything else above the hub swivels
+	about `pivot` (about Y). `muzzles` are the two barrels' ends.
 ]]
 
 export type Piece = {{ name: string, kind: string, tone: string, at: Vector3, size: Vector3 }}
@@ -396,6 +528,21 @@ local LegendaryArtTable = {{
 		radius = {num(OUTER * 1.08 + 0.42)}, -- to the outside of the ball tips
 		pieces = {{
 {rows(star)}
+		}} :: {{ Piece }},
+	}},
+	powderKeg = {{
+		radius = {num(KEG_R)},
+		fuseTip = {vec(FUSE_TIP)},
+		pieces = {{
+{rows(keg)}
+		}} :: {{ Piece }},
+	}},
+	ironDeputy = {{
+		hinge = {vec(HINGE)},
+		pivot = {vec(PIVOT)},
+		muzzles = {{ {vec(MUZZLES[0])}, {vec(MUZZLES[1])} }},
+		pieces = {{
+{rows(deputy)}
 		}} :: {{ Piece }},
 	}},
 }}

@@ -37,6 +37,10 @@ local KIND_NAMES = {
 	lasso = "Catch",
 	cards = "Domain",
 	star = "Boomerang",
+	dash = "Dash",
+	ricochet = "Chain",
+	turret = "Summon",
+	keg = "Explosive",
 }
 
 local gui: ScreenGui? = nil

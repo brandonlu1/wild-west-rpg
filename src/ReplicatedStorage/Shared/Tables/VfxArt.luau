@@ -59,6 +59,11 @@ VfxArt.MODELS = {
 	-- Star (blade, ball tips, ring, core).
 	ghostTrain = 106973007591043,
 	sheriffStar = 131603811093840,
+	-- The 2026-12-02 Legendaries' props (same script and table): Powder
+	-- Keg's barrel (staves, hoops, paint band, fuse) and Iron Deputy's
+	-- tripod (three legs, hub, frame, two revolvers, gun shield, badge).
+	powderKeg = 92415302797601,
+	ironDeputy = 85002983723210,
 }
 
 -- The 2026-12-01 Legendaries' drawn textures (tools/vfx/draw_legendary_textures.py;
