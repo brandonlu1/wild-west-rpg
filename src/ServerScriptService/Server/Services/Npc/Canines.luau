@@ -57,6 +57,8 @@ local DART_GAP = { 1.2, 2.6 }
 local POUNCE_GAP = { 3.5, 6 }
 local HOLD = 9 -- studs (scale 1) wolves back off to and circle at between attacks
 local LUNGE_FROM = 12 -- studs (scale 1): further than this, a wolf lunges in (if its pounce is ready)
+local LEAD_MAX = 14 -- studs (scale 1): the most it leads a moving target by
+local SKID_TURN = 7 -- radians/s it swings round to face its target, skidding
 local BACKOFF_FOR = 1.1 -- seconds a wolf peels away after it bites or lands
 local PEEL = math.rad(55) -- it peels off this far to one side of straight away (a short turn, not a U-turn)
 local ATTACK_GAP = { 1.2, 2.4 } -- seconds a wolf circles before it darts back in
@@ -90,6 +92,7 @@ type Npc = {
 	calmSince: number,
 	struck: boolean,
 	landing: Vector3?,
+	skid: Vector3?, -- a missed pounce: the velocity it lands with and skids on
 	rallyUntil: number,
 	walkSpeed: number, -- the speed it was told to move at (frame() slows it while it turns)
 	jawsAt: Vector3?, -- in a pounce's flight: where its jaws were last frame
@@ -164,6 +167,12 @@ local endLatch: (npc: Npc) -> ()
 local function setState(npc: Npc, state: string, now: number)
 	if npc.state == "latch" and state ~= "latch" then
 		endLatch(npc)
+	end
+	if npc.state == "pounce" and state ~= "pounce" then
+		-- (out of a pounce any way, even knocked down mid-leap or mid-skid:
+		-- the push lets go, or it would slide on forever)
+		npc.push.Enabled = false
+		npc.skid = nil
 	end
 	npc.state = state
 	npc.stateAt = now
@@ -367,20 +376,34 @@ function endLatch(npc: Npc)
 	end
 end
 
--- Lunge: a pounce that lands just short of where the target is heading
--- and bites at leg height.
-local function lunge(npc: Npc, now: number, targetRoot: BasePart)
+-- Where a pounce lands: a few studs past where the target will be when it
+-- comes down (`untilLand` seconds from now), so they are in its path and the
+-- jaws meet them in flight.
+local function aimPounce(npc: Npc, targetRoot: BasePart, untilLand: number)
 	local kind = npc.kind
 	local position = npc.root.Position
-	npc.nextPounce = now + kind.pounce.done + between(POUNCE_GAP)
-	npc.nextBite = math.max(npc.nextBite, now + kind.pounce.done)
-	local lead = flat(targetRoot.AssemblyLinearVelocity) * (kind.pounce.launch + kind.pounce.flight) * 0.5
+	local lead = flat(targetRoot.AssemblyLinearVelocity) * untilLand
+	if lead.Magnitude > LEAD_MAX * kind.scale then
+		lead = lead.Unit * LEAD_MAX * kind.scale
+	end
 	local aim = flat(targetRoot.Position + lead - position)
-	-- Aim past them, so they are in the way: the jaws meet them in flight.
 	local reach = math.clamp(aim.Magnitude + kind.pounce.past, kind.pounce.min, kind.pounce.max)
 	local spot = position + (if aim.Magnitude > 1e-3 then aim.Unit else flat(npc.root.CFrame.LookVector).Unit) * reach
-	npc.landing = Vector3.new(spot.X, groundAt(spot), spot.Z)
-	npc.model:SetAttribute("PounceTo", npc.landing)
+	local landing = Vector3.new(spot.X, groundAt(spot), spot.Z)
+	if npc.landing == nil or (npc.landing - landing).Magnitude > 0.25 then
+		npc.landing = landing
+		npc.model:SetAttribute("PounceTo", landing)
+	end
+end
+
+-- Lunge: a pounce past the target, biting at leg height.
+local function lunge(npc: Npc, now: number, targetRoot: BasePart)
+	local kind = npc.kind
+	npc.nextPounce = now + kind.pounce.done + between(POUNCE_GAP)
+	npc.nextBite = math.max(npc.nextBite, now + kind.pounce.done)
+	npc.landing = nil
+	npc.skid = nil
+	aimPounce(npc, targetRoot, kind.pounce.land)
 	setState(npc, "pounce", now)
 end
 
@@ -421,7 +444,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 			setState(npc, "bite", now)
 			return
 		end
-		if distance > LUNGE_FROM * s and kind.pounceDamage and distance <= kind.pounce.max - kind.pounce.past * 0.5 and now >= npc.nextPounce then
+		if distance > LUNGE_FROM * s and kind.pounceDamage and distance <= kind.pounce.max - kind.pounce.past and now >= npc.nextPounce then
 			lunge(npc, now, targetRoot) -- it got away mid-dart: lunge after it
 			return
 		end
@@ -433,7 +456,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 	end
 	-- Too far: lunge in if it can, or run in.
 	if distance > LUNGE_FROM * s then
-		if kind.pounceDamage and distance <= kind.pounce.max - kind.pounce.past * 0.5 and now >= npc.nextPounce and not packDarting(npc) then
+		if kind.pounceDamage and distance <= kind.pounce.max - kind.pounce.past and now >= npc.nextPounce and not packDarting(npc) then
 			lunge(npc, now, targetRoot)
 			return
 		end
@@ -553,6 +576,11 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 	elseif npc.state == "pounce" then
 		local p = kind.pounce
+		local targetRoot = npc.target and livingRoot(npc.target :: Player)
+		-- Crouched: it keeps its eyes on them, re-aiming (the red circle follows).
+		if npc.landing and targetRoot and t < p.turnUntil then
+			aimPounce(npc, targetRoot, p.land - t)
+		end
 		local landing = npc.landing
 		if landing and t < p.turnUntil then
 			turnToward(npc, landing - npc.root.Position, TURN_RATE * 2, dt)
@@ -561,15 +589,27 @@ local function frame(npc: Npc, now: number, dt: number)
 			if not npc.push.Enabled then
 				local from = npc.root.Position
 				local across = flat(landing - from)
+				npc.skid = across / p.flight * p.keep
 				npc.push.VectorVelocity = across / p.flight
 				npc.push.Enabled = true
 				npc.humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 				local rise = 0.5 * Workspace.Gravity * p.flight + (landing.Y + kind.rootY - from.Y) / p.flight
 				npc.root.AssemblyLinearVelocity = Vector3.new(npc.push.VectorVelocity.X, rise, npc.push.VectorVelocity.Z)
 			end
+		elseif npc.skid and t >= p.land and t < p.land + p.slide then
+			-- Missed: it skids on, easing to a stop, and swings round to face them.
+			local u = (t - p.land) / p.slide
+			npc.push.VectorVelocity = (npc.skid :: Vector3) * (1 - u) * (1 - u)
+			npc.push.Enabled = true
+			if targetRoot then
+				turnToward(npc, targetRoot.Position - npc.root.Position, SKID_TURN, dt)
+			end
 		elseif npc.push.Enabled then
 			npc.push.Enabled = false
+			npc.skid = nil
 			npc.root.AssemblyLinearVelocity = Vector3.new(0, npc.root.AssemblyLinearVelocity.Y, 0)
+		elseif t >= p.land and targetRoot then
+			turnToward(npc, targetRoot.Position - npc.root.Position, SKID_TURN * 0.6, dt)
 		end
 		-- In flight: its jaws meeting a player (anywhere along their path
 		-- since the last frame) clamp onto their leg.
@@ -582,6 +622,7 @@ local function frame(npc: Npc, now: number, dt: number)
 				if victims[1] then
 					npc.struck = true
 					npc.landing = nil
+					npc.skid = nil
 					npc.model:SetAttribute("PounceTo", nil)
 					latchOn(npc, now, victims[1])
 					return
@@ -597,6 +638,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		if t >= p.done then
 			npc.landing = nil
+			npc.skid = nil
 			npc.jawsAt = nil
 			npc.model:SetAttribute("PounceTo", nil)
 			setState(npc, "roam", now)
