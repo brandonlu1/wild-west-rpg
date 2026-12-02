@@ -361,7 +361,8 @@ def build_materials():
         deck=wood('Deck', 'Y', DECKT), brown_v=wood('BrownV', 'Z', BROWN), brown_h=wood('BrownH', 'X', BROWN),
         brown_y=wood('BrownY', 'Y', BROWN), dark_v=wood('DoorDark', 'Z', DARK),
         sun_h=wood('SunH', 'X', SUNBURNT), sun_v=wood('SunV', 'Z', SUNBURNT), shingle=wood('Shingle', 'X', BROWN),
-        ghost=ghost_mat('SignPaint', '#ddd3bd'),
+        ghost=ghost_mat('SignPaint', '#ddd3bd'), ghost_dark=ghost_mat('SignPaintDark', '#2b211a', 0.9),
+        figure=plain('Figure', '#7b8794', 0.6, bump=0),
         red_h=wood('PaintRedH', 'X', SILVER, '#6c271d', 0.6), red_v=wood('PaintRedV', 'Z', SILVER, '#6c271d', 0.6),
         white_v=wood('PaintWhiteV', 'Z', SILVER, '#cfc8b8', 0.62),
         white_h=wood('PaintWhiteH', 'X', SILVER, '#cfc8b8', 0.62),
@@ -610,14 +611,18 @@ def wall_lap(b, x0, x1, zb, top, holes, m, row=0.85):
                     b.box(p + 0.015, 0.0, z, q - 0.015, 0.17, zt, m, 0.03, rot=(-0.05 + rng.gauss(0, 0.008), 0, rng.gauss(0, 0.002)))
                     p = q
         z += row
-    # backing boards behind the siding, so sky never shows through the butt joints of a false front
+    backing(b, x0, x1, zb, tf, holes, m, 0.16, 0.21)
+
+
+def backing(b, x0, x1, zb, tf, holes, m, y0, y1, step=2.0):
+    """Boards behind the face, cut around openings: no see-through gaps, and a solid inside for walk-in shells."""
     pts = sorted(set([x0, x1] + [e for hh in holes for e in hh[:2] if x0 < e < x1] +
-                     [x0 + 2.0 * k for k in range(1, int((x1 - x0) / 2.0) + 1) if x0 + 2.0 * k < x1 - 0.05]))
+                     [x0 + step * k for k in range(1, int((x1 - x0) / step) + 1) if x0 + step * k < x1 - 0.05]))
     for a, c in zip(pts, pts[1:]):
         zt = min(tf(a + 0.01), tf((a + c) / 2), tf(c - 0.01)) - 0.08
         cuts = [(hz0, hz1) for h0, h1, hz0, hz1 in holes if h0 < c - 1e-3 and h1 > a + 1e-3]
         for s0, s1 in minus(zb + 0.1, zt, cuts):
-            b.box(a, 0.16, s0, c, 0.21, s1, m, 0.0)
+            b.box(a, y0, s0, c, y1, s1, m, 0.0)
 
 
 def wall_stucco(b, x0, x1, zb, top, holes, m, res=0.5):
@@ -650,6 +655,7 @@ def wall_stucco(b, x0, x1, zb, top, holes, m, res=0.5):
         b.box(h0 - 0.05, -0.05, hz0, h0, 0.9, hz1, m, 0.0)
         b.box(h1, -0.05, hz0, h1 + 0.05, 0.9, hz1, m, 0.0)
         b.box(h0, -0.05, hz1, h1, 0.9, hz1 + 0.05, m, 0.0)
+    backing(b, x0, x1, zb, tf, holes, m, 0.05, 0.6)
 
 
 def wall_brick(b, x0, x1, zb, top, holes, m):
@@ -719,11 +725,6 @@ def casing(b, style, h, mats, sill=True):
 # ------------------------------------------------------------------ inserts: windows and doors
 
 
-def interior(b, h, depth=3.0):
-    x0, x1, z0, z1 = h
-    b.open_box(x0, x1, 0.6, depth, z0, z1, MAT['dark'])
-
-
 def sash(b, x0, x1, z0, z1, y, mf, cols, rows, bottom=0.22):
     t = 0.2
     b.box(x0, y, z0, x0 + t, y + 0.13, z1, mf, 0.025)
@@ -761,7 +762,6 @@ def window_sash(b, h, mf, lites=(2, 3), lace=False):
     sash(b, x0 + 0.25, x1 - 0.25, zm - 0.07, z1 - 0.25, 0.34, mf, lites[0], lites[1])
     if lace:
         curtain(b, x0 + 0.3, x1 - 0.3, z0 + 0.3, z1 - 0.35)
-    interior(b, h)
 
 
 def window_shop(b, h, mf, cols=4, rows=3):
@@ -779,7 +779,6 @@ def window_shop(b, h, mf, cols=4, rows=3):
     for j in range(1, rows):
         z = gz0 + (gz1 - gz0) * j / rows
         b.box(gx0, 0.08, z - 0.06, gx1, 0.2, z + 0.06, mf, 0.02)
-    interior(b, h)
 
 
 def door_frame(b, h, mf):
@@ -834,16 +833,14 @@ def door_glazed(b, h, mf, mleaf, lites=(2, 3)):
         b.box(gx0, y0 + 0.03, z - 0.05, gx1, y0 + 0.11, z + 0.05, mleaf, 0.015)
     curtain(b, gx0, gx1, gz0, gz1, 0.62)
     b.lathe((lx1 - 0.45, y0, z0 + 4.0), [(0.0, 0.0), (0.06, 0.0), (0.06, -0.18), (0.16, -0.22), (0.14, -0.36), (0.0, -0.38)], MAT['brass'], 10, 'Y')
-    interior(b, h)
 
 
 def batwings(b, h, mf, mleaf):
     x0, x1, z0, z1 = h
     door_frame(b, h, mf)
-    interior(b, h, 4.0)
     xm = (x0 + x1) / 2
     for a, c, side in ((x0 + 0.3, xm - 0.04, 1), (xm + 0.04, x1 - 0.3, -1)):
-        lo, hi = z0 + 1.9, z0 + 6.3
+        lo, hi = z0 + 1.4, z0 + 4.9   # knee to shoulder on a 5.2-stud player, so heads show over them
         b.box(a, -0.12, lo, a + 0.3, 0.08, hi + (0.5 if side == 1 else 0.0), mleaf, 0.03)
         b.box(c - 0.3, -0.12, lo, c, 0.08, hi + (0.0 if side == 1 else 0.5), mleaf, 0.03)
         b.box(a, -0.12, lo, c, 0.08, lo + 0.45, mleaf, 0.03)
@@ -888,7 +885,6 @@ def bars(b, h, y, gap=0.45):
 
 
 def window_barred(b, h, mf):
-    interior(b, h, 2.4)
     bars(b, h, 0.3)
 
 
@@ -1178,9 +1174,9 @@ def boxed_front(b, X, segs, m):
         corner(b, x, lo - 0.3, hi - 0.4, m, -side)
 
 
-def painted(name, text, x, z, height, maxw, y=-0.05, font='ROCKEB.TTF'):
+def painted(name, text, x, z, height, maxw, y=-0.05, font='ROCKEB.TTF', m=None):
     """Sign paint straight on the boards or brick (a decal in game). No shadow: it is paint."""
-    o = text_mesh(name, text, font, height, (x, y, z), MAT['ghost'], 0.004, maxw)
+    o = text_mesh(name, text, font, height, (x, y, z), m or MAT['ghost'], 0.004, maxw)
     o.visible_shadow = False
     return o
 
@@ -1205,23 +1201,119 @@ def gable_roof(b, x0, x1, y0, y1, eave_z, pitch_deg, m=None):
     return ridge
 
 
-def side_wall(name, group, style, mats, X, W, D, zb, top, windows=(), insert='sash'):
-    """Side walls reuse the wall pieces, turned 90 degrees."""
+def side_wall(name, group, style, mats, X, W, D, zb, top, windows=(), insert='sash', right=None, doors=(), sides=(-1, 1), floor=None):
+    """Side walls reuse the wall pieces, turned 90 degrees. Openings are measured from the street front (y)
+    on both sides. right: other windows for the right wall; doors: (side, y0, y1) open doorways."""
     out = []
+    z0d = floor if floor is not None else zb + DECK
     for side, ox, rz in ((-1, X, -PI / 2), (1, X + W, PI / 2)):
+        if side not in sides:
+            continue
         b = piece(f'{name}_Side{"L" if side < 0 else "R"}', group)
+        wins = list(right) if (side > 0 and right is not None) else list(windows)
+        loc = (lambda p, q: (D - q, D - p)) if side < 0 else (lambda p, q: (p, q))
         with b.at(ox, D if side < 0 else 0.0, 0, rz=rz):
-            holes = [(w0, w1, z0, z1) for (w0, w1, z0, z1) in windows]
-            wall(b, style, 0.0, D, zb, top, holes, mats)
+            holes = [loc(w0, w1) + (z0, z1) for (w0, w1, z0, z1) in wins]
+            dh = [loc(y0, y1) + (z0d, z0d + 9.0) for s_, y0, y1 in doors if s_ == side]
+            wall(b, style, 0.0, D, zb, top, holes + dh, mats)
             for h in holes:
                 casing(b, style, h, mats)
                 if insert == 'barred':
                     window_barred(b, h, mats['trim'])
                 else:
                     window_sash(b, h, mats['trim'], (2, 2))
+            for h in dh:
+                casing(b, style, h, mats, sill=False)
+                door_frame(b, h, mats['trim'])
             corner(b, 0.0 if side > 0 else D, zb, top, mats['trim'], -1 if side > 0 else 1)
         out.append(b)
     return out
+
+
+def rear_wall(name, group, style, mats, X, W, D, zb, top, windows=(), doors=()):
+    """The back wall, so every building is a closed shell you can walk into.
+    top: a number or f(x measured from the building's left corner); openings measured the same way."""
+    b = piece(f'{name}_Rear', group)
+    tf = topfn(top)
+    with b.at(X + W, D, 0, rz=PI):
+        holes = [(W - w1, W - w0, z0, z1) for (w0, w1, z0, z1) in windows]
+        dh = [(W - x1, W - x0, zb + DECK, zb + DECK + 9.0) for x0, x1 in doors]
+        wall(b, style, 0.0, W, zb, lambda xl: tf(W - xl), holes + dh, mats)
+        for h in holes:
+            casing(b, style, h, mats)
+            window_sash(b, h, mats['trim'], (2, 2))
+        for h in dh:
+            casing(b, style, h, mats, sill=False)
+            door_frame(b, h, mats['trim'])
+    return b
+
+
+def gable_top(W, eave, pitch_deg):
+    tp = math.tan(math.radians(pitch_deg))
+    return lambda xr: eave + tp * (W / 2 - abs(xr - W / 2))
+
+
+def floor_planks(b, x0, x1, y0, y1, z, cut=None, m=None):
+    """Plank floor with its top at z, boards running front to back; cut = (x0, x1, y0, y1) left open (stairwell)."""
+    m = m or MAT['deck']
+    for a, c in board_layout(x0, x1, [cut[0], cut[1]] if cut else [], 0.8, 1.15):
+        spans = [(y0, y1)]
+        if cut and a >= cut[0] - 1e-6 and c <= cut[1] + 1e-6:
+            spans = minus(y0, y1, [(cut[2], cut[3])])
+        for s0, s1 in spans:
+            b.box(a + 0.02, s0, z - 0.4, c - 0.02, s1, z + rng.gauss(0, 0.01), m, 0.0)
+
+
+def stairs(b, x0, x1, y0, z0, z1, run=1.05):
+    """A straight stair climbing toward +y: treads, risers and two stringers. Returns where it ends."""
+    n = max(2, math.ceil((z1 - z0) / 0.7))
+    rise = (z1 - z0) / n
+    for i in range(n):
+        ya, zt = y0 + i * run, z0 + (i + 1) * rise
+        b.box(x0 + 0.3, ya, zt - 0.22, x1 - 0.3, ya + run + 0.08, zt, MAT['deck'], 0.02)
+        b.box(x0 + 0.3, ya, zt - rise, x1 - 0.3, ya + 0.12, zt - 0.22, MAT['brown_h'], 0.0)
+    for x in (x0 + 0.15, x1 - 0.15):
+        b.beam((x, y0, z0 - 0.35), (x, y0 + n * run, z1 - 0.35), 0.3, 1.1, MAT['brown_h'])
+    return y0 + n * run
+
+
+def railing(b, x0, x1, y, z, gaps=(), h=3.2):
+    """Plain porch rail: posts, a top rail and a mid rail; gaps (x0, x1) left open for steps."""
+    for a, c in minus(x0, x1, list(gaps)):
+        b.box(a, y - 0.2, z + h - 0.3, c, y + 0.2, z + h, MAT['brown_h'], 0.04)
+        b.box(a, y - 0.12, z + h * 0.45, c, y + 0.12, z + h * 0.45 + 0.28, MAT['brown_h'], 0.03)
+        n = max(1, round((c - a) / 4.0))
+        for k in range(n + 1):
+            xx = a + (c - a) * k / n
+            b.box(xx - 0.2, y - 0.2, z, xx + 0.2, y + 0.2, z + h, MAT['brown_v'], 0.04)
+
+
+def balcony(b, x0, x1, depth, z, posts):
+    """A deck over the porch roof with a plain rail on three sides (the corner saloon in your references).
+    The porch posts carry on up to it; sloped side boards close the gap down to the porch roof."""
+    floor_planks(b, x0, x1, -depth, 0.0, z)
+    yb = -depth + 0.4
+    for px in posts:
+        b.box(px - 0.36, yb - 0.36, 11.95, px + 0.36, yb + 0.36, z - 0.4, MAT['brown_v'], 0.06)
+    b.box(x0 - 0.1, -depth - 0.15, 11.95, x1 + 0.1, -depth + 0.25, z - 0.38, MAT['brown_h'], 0.04)   # front fascia
+    for x in (x0, x1):
+        b.prism([(-depth, 11.95), (0.0, 12.45), (0.0, z - 0.38), (-depth, z - 0.38)], 'yz', x - 0.15, x + 0.15, MAT['brown_h'])
+    railing(b, x0 + 0.2, x1 - 0.2, -depth + 0.2, z)
+    for x in (x0 + 0.2, x1 - 0.2):
+        with b.at(x, 0.0, 0.0, rz=PI / 2):   # side rails back to the wall
+            railing(b, -depth + 0.2, -0.3, 0.0, z)
+
+
+def figure(b, x, y, z=0.0, rz=0.0):
+    """Stand-in player at R15 size (5.2 studs tall), only for judging scale in the renders; not a kit piece."""
+    m = MAT['figure']
+    with b.at(x, y, z, rz=rz):
+        for sx in (-0.5, 0.5):
+            b.box(sx - 0.46, -0.48, 0.0, sx + 0.46, 0.48, 2.0, m, 0.14)
+        b.box(-1.0, -0.5, 2.0, 1.0, 0.5, 4.0, m, 0.18)
+        for sx in (-1.5, 1.5):
+            b.box(sx - 0.46, -0.46, 2.1, sx + 0.46, 0.46, 4.0, m, 0.14)
+        b.lathe((0, 0, 4.02), [(0.0, 0.0), (0.42, 0.0), (0.6, 0.25), (0.62, 0.6), (0.56, 0.95), (0.35, 1.13), (0.0, 1.18)], m, 14)
 
 # ------------------------------------------------------------------ props
 
@@ -1321,10 +1413,12 @@ def gunsmith(X):
     porch(p, X, X + W, 8.0, [X + 0.4, X + 11.0, X + 21.0, X + W - 0.4], 11.0, 12.6, 'tin', 'diag')
     bw = piece(f'{g}_Boardwalk', g)
     boardwalk(bw, X, X + W, 8.0, [(X + 13, X + 19)])
-    for s in side_wall(g, g, 'bb', mats, X, W, D, 0.0, STORY, [(9.0, 12.6, 4.2, 10.2)]):
-        pass
+    side_wall(g, g, 'bb', mats, X, W, D, 0.0, STORY, [(9.0, 12.6, 4.2, 10.2)])
+    rear_wall(g, g, 'bb', mats, X, W, D, 0.0, gable_top(W, STORY, 24), [(14.2, 17.8, 4.2, 10.2)])
     r = piece(f'{g}_Roof', g)
     gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 24)
+    fl = piece(f'{g}_Floor', g)
+    floor_planks(fl, X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
     pr = piece(f'{g}_Props', 'Props')
     barrel(pr, X + 2.2, -6.5, DECK)
     barrel(pr, X + 4.4, -6.9, DECK)
@@ -1337,102 +1431,176 @@ def gunsmith(X):
     for xx in (X + 24.2, X + 29.6):
         hs.box(xx - 0.03, -7.55, 10.0, xx + 0.03, -7.5, 11.0, MAT['iron'], 0.0)
     text_mesh(f'{g}_HangingSign_Text', 'GUNS & AMMUNITION', 'ROCKEB.TTF', 1.1, (X + 26.9, -7.6, 8.9), MAT['red_ink'], 0.02, 6.0)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 16.0, -2.8, DECK, 0.15)
+    figure(sc, X + 7.0, -5.2, DECK, -0.7)
+
+
+SALOON_CUT = ('Saloon_S1', 'Saloon_U_', 'Saloon_Parapet', 'Saloon_Roof', 'Saloon_Floor2', 'Saloon_Trim', 'Saloon_Porch', 'Saloon_Balcony')
 
 
 def saloon(X):
-    """One story of sun-browned horizontal boards with a stepped false front and boxed caps (Bodie's
-    Sam Leon Bar and Union Hall); the name is painted straight on the boards (St. Elmo's Miners Exchange)."""
-    W, D = 48.0, 34.0
+    """Two stories, the town's gathering hall (from your references: the corner saloon with a wraparound
+    porch, the Joshua Tree Saloon). 56 x 56 studs: the ground floor is one open hall for a crowd, with a
+    stair to the upper floor."""
+    W, D = 56.0, 56.0
     g = 'Saloon'
     mats = dict(wall=MAT['sun_h'], trim=MAT['sun_v'], door=MAT['brown_v'])
-    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('shop', 8, None, False), ('door', 8, 'batwing', False),
-            ('shop', 8, None, False), ('shop', 8, None, False), ('plain', 4, None, False)]
-    tops = [(0, 7, 19.5), (7, 17, 23.0), (17, 31, 26.5), (31, 41, 23.0), (41, 48, 19.5)]
-    facade(g, g, X, 'lap', mats, [(0.0, mods)], tops, lambda zb: DECK)
+    low = [('shop', 8, None, False)] * 3 + [('door', 8, 'batwing', False)] + [('shop', 8, None, False)] * 3
+    up = [('window', 8, None, False)] * 3 + [('door', 8, 'glazed', False)] + [('window', 8, None, False)] * 3
+    tops = [(0, 20, 31.0), (20, 36, 34.5), (36, 56, 31.0)]
+    facade(g, g, X, 'lap', mats, [(0.0, low), (STORY, up)], tops, lambda zb: DECK if zb == 0 else zb + 0.3)
     t = piece(f'{g}_Trim', g)
     boxed_front(t, X, tops, MAT['sun_h'])
     belt(t, X, X + W, STORY, MAT['sun_h'])
+    for k in range(1, 7):   # trim boards between the upper bays
+        x = X + 8.0 * k
+        t.box(x - 0.32, -0.3, STORY + 0.65, x + 0.32, 0.05, 2 * STORY + 1.0, MAT['sun_v'], 0.04)
     for x in (X, X + W):
-        corner(t, x, 0.0, 19.2, MAT['sun_v'], -1 if x == X else 1)
-    painted(f'{g}_Sign_Text', 'SALOON', X + 24.0, 21.4, 3.3, 12.4)
-    painted(f'{g}_Sign2_Text', 'WINES & LIQUORS', X + 24.0, 16.6, 1.15, 17.0)
+        corner(t, x, 0.0, 30.7, MAT['sun_v'], -1 if x == X else 1)
+    sign_board(t, X + 21.2, X + 34.8, 28.7, 32.7, 'SALOON', 'ROCKEB.TTF', MAT['sign_dark'], MAT['cream'], MAT['brown_h'], letter=0.6)
     p = piece(f'{g}_Porch', g)
-    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 20.0, X + 28.0, X + 36.0, X + W - 0.4], 11.0, 12.6, 'plank', 'diag')
-    bw = piece(f'{g}_Boardwalk', g)
-    boardwalk(bw, X, X + W, 8.0, [(X + 21, X + 27)])
-    side_wall(g, g, 'lap', mats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (22, 25.6, 4.2, 10.2)])
+    posts = [X - 7.6] + [X + 8.0 * k for k in range(7)] + [X + W - 0.4]
+    porch(p, X - 8.0, X + W, 8.0, posts, 11.0, 12.2, 'plank', 'diag')   # nearly flat, so the wrap-around corner meets cleanly
+    boardwalk(p, X - 8.0, X + W, 8.0, [(X + 25, X + 31)])
+    L = 32.0   # the porch wraps 32 studs down the left side, past a side door
+    sp = piece(f'{g}_PorchSide', g)
+    with sp.at(X, L, 0, rz=-PI / 2):
+        porch(sp, 0.0, L, 8.0, [0.4, 8.0, 16.0, 24.0, L - 0.4], 11.0, 12.2, 'plank', 'diag')
+        boardwalk(sp, 0.0, L, 8.0, [(L - 20.0, L - 14.0)])
+    bal = piece(f'{g}_Balcony', g)   # over the entrance, reached through the upper door
+    balcony(bal, X + 16.0, X + 40.0, 8.0, STORY + 0.3, [X + 16.0, X + 24.0, X + 32.0, X + 40.0])
+    side_wall(f'{g}_G', g, 'lap', mats, X, W, D, 0.0, STORY, [(4, 7.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2), (36, 39.6, 4.2, 10.2), (46, 49.6, 4.2, 10.2)],
+              right=[(6, 9.6, 4.2, 10.2), (18, 21.6, 4.2, 10.2)], doors=[(-1, 14.0, 20.0)])
+    side_wall(f'{g}_U', g, 'lap', mats, X, W, D, STORY, 2 * STORY, [(8 + 12 * k, 11.6 + 12 * k, STORY + 4.2, STORY + 10.2) for k in range(4)])
+    rear_wall(f'{g}_G', g, 'lap', mats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (40, 43.6, 4.2, 10.2)], doors=[(25.0, 31.0)])
+    rear_wall(f'{g}_U', g, 'lap', mats, X, W, D, STORY, gable_top(W, 2 * STORY, 8), [(10, 13.6, STORY + 4.2, STORY + 10.2), (42, 45.6, STORY + 4.2, STORY + 10.2)])
     r = piece(f'{g}_Roof', g)
-    gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 16)
-    stovepipe(r, X + 43.0, 20.0, STORY + math.tan(math.radians(16)) * 5.0 - 0.2, 7.5)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, 2 * STORY, 8)
+    stovepipe(r, X + 44.0, 30.0, 2 * STORY + math.tan(math.radians(8)) * 12.0 - 0.2, 7.0)
+    f1 = piece(f'{g}_Floor1', g)
+    floor_planks(f1, X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    st = piece(f'{g}_Stairs', g)   # along the right wall at the back, up to a landing by the rear wall
+    top_y = stairs(st, X + W - 6.9, X + W - 0.4, D - 25.0, DECK, STORY + 0.3)
+    f2 = piece(f'{g}_Floor2', g)
+    floor_planks(f2, X + 0.25, X + W - 0.25, 0.25, D - 0.25, STORY + 0.3, (X + W - 7.2, X + W - 0.25, D - 26.0, top_y))
     pr = piece(f'{g}_Props', 'Props')
     hitch_rail(pr, X + 4.0, -12.5)
-    hitch_rail(pr, X + 34.0, -12.5)
+    hitch_rail(pr, X + 40.0, -12.5)
     trough(pr, X + 15.5, -14.2)
-    barrel(pr, X + 44.5, -6.4, DECK)
-    barrel(pr, X + 2.6, -6.6, DECK)
+    barrel(pr, X + 52.5, -6.4, DECK)
     bench(pr, X + 5.0, -2.0)
-    lantern(pr, X + 19.6, -0.3, 10.4)
-    lantern(pr, X + 28.4, -0.3, 10.4)
+    bench(pr, X + 44.0, -2.0)
+    lantern(pr, X + 23.6, -0.3, 10.4)
+    lantern(pr, X + 32.4, -0.3, 10.4)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 27.0, -3.0, 0.2), (X + 12.0, -5.5, -0.7), (X + 46.0, -3.4, 0.9), (X - 4.0, 9.0, 1.6), (X + 30.5, -11.5, 2.6)):
+        figure(sc, x, y, DECK if y > -8 else 0.0, rz)
+    crowd = piece(f'{g}_Crowd', 'Scale')   # 30 players in the hall, to show it holds a crowd
+    for i in range(6):
+        for j in range(6):
+            x = X + 5.0 + i * 9.0 + rng.uniform(-2.2, 2.2)
+            y = 6.0 + j * 8.6 + rng.uniform(-2.2, 2.2)
+            if x > X + W - 10 and y > D - 28:
+                continue   # keep the stair clear
+            figure(crowd, x, y, DECK, rng.uniform(-PI, PI))
 
 
-def bank(X):
-    """Plain common brick, one story (Bodie's bank): brick lintels, wooden sills, barred two-over-two
-    windows, a plain panelled door, a stepped brick top with one corbelled course. No stone, no iron trim."""
-    W, D = 40.0, 32.0
-    g = 'Bank'
-    mats = dict(wall=MAT['brick'], trim=MAT['brown_v'], door=MAT['brown_v'])
-    mods = [('tall', 8, None, False), ('tall', 8, None, False), ('door', 8, 'glazed', False),
-            ('tall', 8, None, False), ('tall', 8, None, False)]
-    tops = [(0, 13, 18.5), (13, 27, 20.5), (27, 40, 18.5)]
-    facade(g, g, X, 'brick', mats, [(0.0, mods)], tops, lambda zb: DECK)
+def bank(X, wood=False):
+    """Bank and vault: one tall story behind a stepped false front with a big framed sign, a braced porch
+    with a rail and steps, barred windows (your Fab and iStock references). Plain brick, as you asked;
+    wood=True builds the same bank in faded red boards like the Fab picture, to compare."""
+    W, D = 40.0, 40.0
+    g = 'BankWood' if wood else 'Bank'
+    if wood:
+        style, mats = 'lap', dict(wall=MAT['red_h'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    else:
+        style, mats = 'brick', dict(wall=MAT['brick'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    mods = [('tall', 8, 'bars', False)] * 2 + [('door', 8, 'glazed', False)] + [('tall', 8, 'bars', False)] * 2
+    tops = [(0, 9, 21.0), (9, 31, 24.5), (31, 40, 21.0)]
+    facade(g, g, X, style, mats, [(0.0, mods)], tops, lambda zb: DECK)
     t = piece(f'{g}_Trim', g)
-    for a, c, top in tops:
-        ea, ec = (0.15 if a == 0 else 0.0), (0.15 if c == W else 0.0)
-        t.box(X + a - ea, -0.22, top - 1.35, X + c + ec, 0.62, top - 0.85, MAT['brick'], 0.02)   # one corbelled course
-        t.box(X + a - ea, -0.12, top, X + c + ec, 0.7, top + 0.3, MAT['brick'], 0.03)            # brick coping
-    painted(f'{g}_Sign_Text', 'BANK', X + 20.0, 16.7, 2.6, 11.0)
+    if wood:
+        boxed_front(t, X, tops, MAT['brown_h'])
+        for x in (X, X + W):
+            corner(t, x, 0.0, 20.7, MAT['brown_v'], -1 if x == X else 1)
+        belt(t, X, X + W, STORY, MAT['brown_h'])
+    else:
+        for a, c, top in tops:
+            ea, ec = (0.15 if a == 0 else 0.0), (0.15 if c == W else 0.0)
+            t.box(X + a - ea, -0.22, top - 1.35, X + c + ec, 0.62, top - 0.85, MAT['brick'], 0.02)   # corbelled course
+            t.box(X + a - ea, -0.12, top, X + c + ec, 0.7, top + 0.3, MAT['brick'], 0.03)            # brick coping
+    sign_board(t, X + 10.5, X + 29.5, 16.4, 21.6, 'BANK', 'ROCKEB.TTF', MAT['brown_h'], MAT['cream'], MAT['dark_v'], letter=0.62)
     p = piece(f'{g}_Porch', g)
-    porch(p, X, X + W, 7.0, [X + 0.4, X + 13.0, X + 27.0, X + W - 0.4], 10.8, 12.4, 'tin', 'none', 0.6)
-    bw = piece(f'{g}_Boardwalk', g)
-    boardwalk(bw, X, X + W, 7.0, [(X + 17, X + 23)])
-    side_wall(g, g, 'brick', mats, X, W, D, 0.0, 18.5, [(10, 14, 3.6, 11.4)])
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 9.0, X + 16.0, X + 24.0, X + 31.0, X + W - 0.4], 11.0, 12.6, 'tin', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 16.5, X + 23.5)])
+    railing(p, X + 0.4, X + W - 0.4, -7.6, DECK, [(X + 16.3, X + 23.7)])
+    side_top = STORY if wood else STORY + 1.0
+    side_wall(g, g, style, mats, X, W, D, 0.0, side_top, [(12, 15.6, 4.4, 11.4), (26, 29.6, 4.4, 11.4)])
+    rear_wall(g, g, style, mats, X, W, D, 0.0, gable_top(W, STORY, 14) if wood else side_top, [(8, 11.6, 4.4, 11.4), (28.4, 32, 4.4, 11.4)], doors=[(17.0, 23.0)])
     r = piece(f'{g}_Roof', g)
-    r.box(X + 0.6, 0.6, STORY + 0.5, X + W - 0.6, D - 0.6, STORY + 0.8, MAT['dark'], 0.0)
-    stovepipe(r, X + 31.0, 18.0, STORY + 0.8, 7.0)
+    if wood:
+        gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 14)
+    else:
+        r.box(X + 0.6, 0.6, STORY + 0.3, X + W - 0.6, D - 0.6, STORY + 0.6, MAT['dark'], 0.0)
+    stovepipe(r, X + 31.0, 24.0, STORY + (0.6 if not wood else math.tan(math.radians(14)) * 9.0 - 0.2), 7.0)
+    fl = piece(f'{g}_Floor', g)
+    floor_planks(fl, X + 0.3, X + W - 0.3, 0.3, D - 0.3, DECK)
     pr = piece(f'{g}_Props', 'Props')
-    hitch_rail(pr, X + 2.0, -10.8)
-    lantern(pr, X + 15.5, -0.4, 10.2)
-    lantern(pr, X + 24.5, -0.4, 10.2)
+    hitch_rail(pr, X + 2.0, -12.0)
+    lantern(pr, X + 15.5, -0.4, 10.4)
+    lantern(pr, X + 24.5, -0.4, 10.4)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 20.0, -3.2, DECK, 0.0)
+    figure(sc, X + 30.0, -4.5, DECK, 0.9)
 
 
 def jail(X):
-    """Small front-gable shed of sun-browned boards under split shingles (the Bodie jail)."""
-    W, D = 24.0, 26.0
+    """Sheriff's office in front (wooden false front, framed sign, a small porch with a bench) with a
+    whitewashed cell block beside it (your Pixels and Utah ghost-town references)."""
+    W, D = 24.0, 30.0
     g = 'Jail'
-    PITCH = 35.0
-    tp = math.tan(math.radians(PITCH))
-    half = W / 2
-    ridge = STORY + tp * half
-    gable = lambda xx: STORY + tp * (half - abs(xx - X - half))
-    mats = dict(wall=MAT['brown_v'], batten=MAT['brown_v'], trim=MAT['brown_v'])
-    x = 0.0
-    for k, (kind, w, v) in enumerate((('barred', 8, None), ('door', 8, 'heavy'), ('barred', 8, None))):
-        module(f'{g}_S0_{k}_{kind}', g, 'bb', kind, mats, X + x, w, 0.0, DECK, gable, v)
-        x += w
+    mats = dict(wall=MAT['wood_h'], trim=MAT['brown_v'])
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'plank', False), ('plain', 4, None, False)]
+    tops = [(0, W, 21.0)]
+    facade(g, g, X, 'lap', mats, [(0.0, mods)], tops, lambda zb: DECK)
     t = piece(f'{g}_Trim', g)
-    for xx in (X, X + W):
-        corner(t, xx, 0.0, STORY, MAT['brown_v'], -1 if xx == X else 1)
-    rake_boards(t, X + half, half, STORY, ridge, -1.3, PITCH, MAT['brown_h'])
-    painted(f'{g}_Sign_Text', 'JAIL', X + half, STORY + 3.0, 2.2, 7.0, y=-0.16)
+    boxed_front(t, X, tops, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 20.7, MAT['brown_v'], -1 if x == X else 1)
+    sign_board(t, X + 2.6, X + 21.4, 15.0, 19.2, 'SHERIFF', 'ROCKEB.TTF', MAT['cream'], MAT['ink'], MAT['brown_h'], letter=0.6)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 7.0, [X + 0.4, X + 12.0, X + W - 0.4], 10.6, 12.4, 'plank', 'none', 0.6)
+    boardwalk(p, X, X + W, 7.0, [(X + 13.5, X + 18.5)])
+    side_wall(g, g, 'lap', mats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2)], right=[], doors=[(1, 16.0, 22.0)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gable_top(W, STORY, 18), [(10.2, 13.8, 4.2, 10.2)])
     r = piece(f'{g}_Roof', g)
-    shingle_roof(r, X, X + W, -1.2, D + 0.6, STORY, PITCH)
-    stovepipe(r, X + half + 5.0, 17.0, ridge - tp * 5.0 - 0.15, 5.5)
-    st = piece(f'{g}_Stoop', g)
-    boardwalk(st, X + 6.5, X + 17.5, 4.0, [(X + 9.5, X + 14.5)])
-    side_wall(g, g, 'bb', mats, X, W, D, 0.0, STORY, [(10, 14, 5.0, 9.5)], insert='barred')
+    gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 18)
+    stovepipe(r, X + 7.0, 20.0, STORY + math.tan(math.radians(18)) * 7.0 - 0.2, 6.0)
+    fl = piece(f'{g}_Floor', g)
+    floor_planks(fl, X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    # the cell block: whitewashed, flat-topped, set back 6 studs, reached through the office's right wall
+    Xc, Wc, Yc, Hc = X + W, 16.0, 6.0, 15.0
+    cm = dict(wall=MAT['stucco'], trim=MAT['brown_v'])
+    n0 = len(PIECES)
+    for k in range(2):
+        module(f'{g}_Cells_{k}_barred', g, 'stucco', 'barred', cm, Xc + 8.0 * k, 8.0, 0.0, DECK, Hc)
+    side_wall(f'{g}_Cells', g, 'stucco', cm, Xc, Wc, D - Yc, 0.0, Hc, right=[(8, 12, 5.2, 9.6)], insert='barred', sides=(1,))
+    rear_wall(f'{g}_Cells', g, 'stucco', cm, Xc, Wc, D - Yc, 0.0, Hc)
+    ct = piece(f'{g}_CellsTop', g)
+    ct.box(Xc - 0.1, -0.55, Hc - 0.1, Xc + Wc + 0.5, 0.7, Hc + 0.55, MAT['brown_h'], 0.1)   # timber cap
+    ct.box(Xc + 0.4, 0.6, Hc - 0.9, Xc + Wc - 0.4, D - Yc - 0.4, Hc - 0.6, MAT['dark'], 0.0)   # flat roof
+    ct.box(Xc + 0.3, 0.6, 0.0, Xc + Wc - 0.4, D - Yc - 0.4, DECK, MAT['stone'], 0.05)        # flagstone floor
+    for b in PIECES[n0:]:
+        b.V = [(v[0], v[1] + Yc, v[2]) for v in b.V]
+    painted(f'{g}_CellsSign_Text', 'JAIL', Xc + Wc / 2, 12.1, 2.5, 11.0, y=Yc - 0.2, m=MAT['ghost_dark'])
     pr = piece(f'{g}_Props', 'Props')
-    barrel(pr, X + 2.0, -2.2)
-    bench(pr, X + 19.0, -2.4, 4.0)
+    bench(pr, X + 5.0, -2.0, 4.5)
+    hitch_rail(pr, X + 1.0, -10.5)
+    barrel(pr, X + 21.5, -2.4, DECK)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 16.0, -3.0, DECK, 0.1)
+    figure(sc, X + 8.5, -4.6, DECK, -0.8)
 
 # ------------------------------------------------------------------ kit sheet (the pieces on their own)
 
@@ -1440,26 +1608,29 @@ def jail(X):
 def kit_sheet(Y):
     wood = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
     sun = dict(wall=MAT['sun_h'], trim=MAT['sun_v'], door=MAT['brown_v'])
-    shed = dict(wall=MAT['brown_v'], batten=MAT['brown_v'], trim=MAT['brown_v'])
+    red = dict(wall=MAT['red_h'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    grey = dict(wall=MAT['wood_h'], trim=MAT['brown_v'])
     bri = dict(wall=MAT['brick'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    stu = dict(wall=MAT['stucco'], trim=MAT['brown_v'])
     rows = [
         ('Wall_BB_Plain', 'bb', 'plain', wood, None), ('Wall_BB_Window', 'bb', 'window', wood, None),
         ('Wall_BB_Shop', 'bb', 'shop', wood, None), ('Wall_BB_Door', 'bb', 'door', wood, 'plank'),
-        ('Wall_Lap_Shop', 'lap', 'shop', sun, None), ('Wall_Lap_Batwing', 'lap', 'door', sun, 'batwing'),
-        ('Wall_BB_Barred', 'bb', 'barred', shed, None), ('Wall_BB_Heavy', 'bb', 'door', shed, 'heavy'),
-        ('Wall_Brick_Plain', 'brick', 'plain', bri, None), ('Wall_Brick_Window', 'brick', 'tall', bri, None),
-        ('Wall_Brick_Door', 'brick', 'door', bri, 'glazed'),
+        ('Wall_Lap_Window', 'lap', 'window', sun, None), ('Wall_Lap_Shop', 'lap', 'shop', sun, None),
+        ('Wall_Lap_Batwing', 'lap', 'door', sun, 'batwing'), ('Wall_LapGrey_Door', 'lap', 'door', grey, 'plank'),
+        ('Wall_LapRed_Window', 'lap', 'tall', red, 'bars'),
+        ('Wall_Brick_Plain', 'brick', 'plain', bri, None), ('Wall_Brick_Window', 'brick', 'tall', bri, 'bars'),
+        ('Wall_Brick_Door', 'brick', 'door', bri, 'glazed'), ('Wall_Stucco_Barred', 'stucco', 'barred', stu, None),
     ]
     spans = {}
     x = 0.0
     for name, style, kind, mats, variant in rows:
-        if style == 'brick' and 'wood' not in spans:
+        if style in ('brick', 'stucco') and 'wood' not in spans:
             spans['wood'] = (0.0, x - 3.0)
             x += 40.0
             start = x
         module('Kit_' + name, 'Kit', style, kind, mats, x, 8.0, 0.0, DECK, STORY, variant, False)
         x += 11.0
-    spans['brick'] = (start, x - 3.0)
+    spans['masonry'] = (start, x - 3.0)
     for b in PIECES:
         if b.name.startswith('Kit_Wall'):
             b.V = [(v[0], v[1] + Y, v[2]) for v in b.V]
@@ -1475,13 +1646,18 @@ def kit_sheet(Y):
 def kit_parts(Y, x=0.0):
     for name, roof, brace, size, back in (('Kit_Porch_Tin_Diag', 'tin', 'diag', 0.72, 'wood_v'),
                                           ('Kit_Porch_Plank_Diag', 'plank', 'diag', 0.72, 'sun_h'),
-                                          ('Kit_Porch_Tin_Plain', 'tin', 'none', 0.6, 'brick')):
+                                          ('Kit_Porch_Plank_Plain', 'plank', 'none', 0.6, 'wood_h')):
         b = piece(name, 'Kit')
         with b.at(x, Y, 0):
             porch(b, 0, 8, 8.0, [0.4, 7.6], 11.0, 12.6, roof, brace, size)
             boardwalk(b, 0, 8, 8.0)
-            b.box(0, 0, 0, 8, 0.4, 13.0, MAT[back], 0.05 if back != 'brick' else 0.0)
+            b.box(0, 0, 0, 8, 0.4, 13.0, MAT[back], 0.05)
         x += 13
+    b = piece('Kit_Railing', 'Kit')
+    with b.at(x, Y, 0):
+        boardwalk(b, 0, 10, 4.0)
+        railing(b, 0.4, 9.6, -3.6, DECK, [(4.0, 6.0)])
+    x += 14
     b = piece('Kit_FalseFront_Boxed', 'Kit')
     with b.at(x, Y, 4.0):
         segs = [(0, 4, 4.0), (4, 12, 6.0), (12, 16, 4.0)]
@@ -1498,6 +1674,15 @@ def kit_parts(Y, x=0.0):
             b.box(a, -0.12, tt, c, 0.7, tt + 0.3, MAT['brick'], 0.03)
         b.box(-0.2, -0.3, -4.0, 16.2, 0.6, 0.0, MAT['brick'], 0.0)
     x += 20
+    b = piece('Kit_SignBoard', 'Kit')   # framed board; the lettering is a separate decal
+    b.box(x + 1.0, Y + 0.0, 0.0, x + 1.5, Y + 0.5, 7.0, MAT['brown_v'], 0.05)
+    b.box(x + 11.5, Y + 0.0, 0.0, x + 12.0, Y + 0.5, 7.0, MAT['brown_v'], 0.05)
+    sign_board(b, x + 0.8, x + 12.2, 3.6, 7.6, 'DUSTWATER', 'ROCKEB.TTF', MAT['brown_h'], MAT['cream'], MAT['dark_v'], y=Y - 0.42, letter=0.5)
+    x += 16
+    b = piece('Kit_Stairs', 'Kit')
+    with b.at(x, Y - 6.0, 0):
+        stairs(b, 0.0, 6.0, 0.0, 0.0, 6.0)
+    x += 10
     b = piece('Kit_Roof_Shingle', 'Kit')
     with b.at(x, Y, 0):
         tp = math.tan(math.radians(35))
@@ -1516,6 +1701,8 @@ def kit_parts(Y, x=0.0):
         lantern(b, 13.0, -1.0, 4.0)
         stovepipe(b, 18.5, -1.0, 0.0, 4.0)
     x += 24
+    sc = piece('Kit_People', 'Scale')
+    figure(sc, x - 3.0, Y - 3.0, 0.0, 0.3)
     return x
 
 # ------------------------------------------------------------------ lights, camera, render
@@ -1595,7 +1782,7 @@ def hills():
     COLL.objects.link(bpy.data.objects.new('Hills', me))
 
 
-def shoot(cam, name, loc, target, lens=35, res=(1600, 1000), ortho=None):
+def shoot(cam, name, loc, target, lens=35, res=(1600, 1000), ortho=None, hide=()):
     if ONLY and name not in ONLY:
         return
     cam.location = Vector(loc)
@@ -1605,9 +1792,10 @@ def shoot(cam, name, loc, target, lens=35, res=(1600, 1000), ortho=None):
         cam.data.ortho_scale = ortho
     cam.data.lens = lens
     cam.data.clip_end = 2000
-    h = bpy.data.objects.get('Hills')
-    if h:
-        h.hide_render = name.startswith('kit')   # kit sheets on plain ground
+    for ob in bpy.data.objects:
+        if ob.type == 'MESH':   # kit sheets on plain ground and out of the building shots; cutaways drop the named pieces
+            kit = name.startswith('kit')
+            ob.hide_render = (ob.name == 'Hills' and kit) or (ob.name.startswith('Kit_') and not kit) or any(ob.name.startswith(p) for p in hide)
     SC.render.resolution_x, SC.render.resolution_y = res
     SC.render.filepath = os.path.join(OUT, name + '.png')
     bpy.ops.render.render(write_still=True)
@@ -1620,11 +1808,12 @@ def tri_count(ob):
 
 def main():
     build_materials()
-    # street of four sample fronts (lined up for review, not the town layout)
+    # the four sample buildings in a row (lined up for review, not the town layout)
     gunsmith(0.0)
-    saloon(42.0)
-    bank(100.0)
-    jail(150.0)
+    saloon(46.0)
+    bank(112.0)
+    jail(162.0)
+    bank(330.0, wood=True)         # the same bank in boards, off to the side, for comparison
     KY, PX = 420.0, 300.0          # kit rows far behind the street; the parts row sits off to the side, out of the wall shots
     spans = kit_sheet(KY)
     parts_end = kit_parts(KY, PX)
@@ -1638,19 +1827,21 @@ def main():
     with open(os.path.join(OUT, 'stats.json'), 'w') as f:
         json.dump(stats, f, indent=1)
     cam = setup_render()
-    shoot(cam, 'street', (80, -118, 10.0), (87, 0, 12.0), 22, (1900, 760))
+    shoot(cam, 'street', (101, -140, 11.0), (101, 0, 15.0), 22, (1900, 760))
     shoot(cam, 'gunsmith', (-12, -40, 6.5), (16, 0, 11), 32)
-    shoot(cam, 'saloon', (46, -50, 7), (66, 0, 13), 30)
-    shoot(cam, 'bank', (104, -42, 6.5), (120, 0, 10.5), 32)
-    shoot(cam, 'jail', (176, -34, 6), (162, 0, 11), 32)
+    shoot(cam, 'saloon', (50, -72, 8.5), (74, 0, 16.5), 28)
+    shoot(cam, 'saloon_cut', (34, -44, 66), (76, 30, 0), 28, hide=SALOON_CUT)
+    shoot(cam, 'saloon_door', (64, -27, 5.5), (74, 0, 8.0), 34)
+    shoot(cam, 'bank', (116, -50, 7), (132, 0, 13), 30)
+    shoot(cam, 'bank_wood', (334, -50, 7), (350, 0, 13), 30)
+    shoot(cam, 'jail', (184, -50, 6.5), (186, 0, 10.5), 30)
     shoot(cam, 'detail', (5.0, -19.0, 5.2), (13.5, -2.0, 6.6), 38)
-    shoot(cam, 'saloon_top', (54, -24, 14), (64, 0, 20.5), 40)
     def fit(name, a, c, y, zc, lens, res):
         cx = (a + c) / 2
         d = (c - a + 6) * lens / 36.0 * 1.04
         shoot(cam, name, (cx - d * 0.22, y - d, zc + d * 0.07), (cx, y, zc), lens, res)
-    fit('kit_walls_wood', *spans['wood'], KY, 7.0, 70, (1900, 640))
-    fit('kit_walls_brick', *spans['brick'], KY, 7.0, 70, (1600, 720))
+    fit('kit_walls_wood', *spans['wood'], KY, 7.0, 70, (1900, 600))
+    fit('kit_walls_masonry', *spans['masonry'], KY, 7.0, 70, (1900, 720))
     fit('kit_parts', PX - 2.0, parts_end, KY, 6.5, 62, (1900, 560))
 
 
