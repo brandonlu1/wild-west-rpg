@@ -114,6 +114,83 @@ Config.Library = {
 	-- and double shot with solved arms that looked twisted, 101158319080661 and
 	-- 134588704809972; spin 130276715381915.)
 
+	-- Weapons (2026-12-01; tools/animations/weapons, review reel in README
+	-- "Animations"). Uploaded, not yet played by any system: only the pistols
+	-- fire today. "Stand" clips are whole body on bladed hips; the others are
+	-- upper body over the walk. Each clip's props and its shot/hit/throw
+	-- moments are listed in the generator (common.py CLIPS).
+	-- Rifle (lever action).
+	rifleAimStand = { id = 131556141226326 }, -- bladed, stock in the shoulder, cheek on it, left hand on the forend (loops)
+	rifleShotStand = { id = 89468241244317 }, -- kick snaps the muzzle up, hold, lever worked, settle (shot at 0.02 s)
+	rifleAim = { id = 89317993604360 }, -- the same aim on the move, chest doing the turn (upper body, loops)
+	rifleShot = { id = 71860767955908 }, -- the shot from rifleAim (upper body)
+	rifleIdle = { id = 95668960519984 }, -- low ready, then now and then the rifle rested on the shoulder (loops)
+	rifleDraw = { id = 104411614465016 }, -- off the back over the shoulder, a spin-cock, to low ready (upper body)
+	rifleHolster = { id = 126917408325923 }, -- back over the shoulder onto the back (upper body)
+	rifleReload = { id = 121594287549581 }, -- canted in, three cartridges thumbed into the gate, spin-cock, back on the aim (upper body)
+	leverRush = { id = 96020322605832 }, -- four quick shots, spin-cocks between (upper body; shots 0.1, 0.4, 0.7, 1.0 s)
+	steadyAim = { id = 113234444009297 }, -- down on one knee, breathing (whole body, loops)
+	steadyShot = { id = 88030145763718 }, -- the kneeling shot with a freeze-frame kick (whole body)
+	-- Shotgun (double barrel).
+	shotgunAimStand = { id = 98371104902381 }, -- low and heavy: hips sunk, bladed, leaning into the gun, stock low in the shoulder (loops)
+	shotgunShotStand = { id = 81900441479128 }, -- the kick throws the shoulders back and the muzzle 38 degrees up, held, back on the aim (shot at 0.02 s)
+	shotgunAim = { id = 73655022218254 }, -- on the move (upper body, loops)
+	shotgunShot = { id = 97338784341506 }, -- the shot from shotgunAim (upper body)
+	shotgunIdle = { id = 114070061510772 }, -- cocky shoulder rest, left thumb in the belt, a lift and bounce now and then (loops)
+	shotgunDraw = { id = 120259852134962 }, -- over the shoulder, round overhead, chopped level and stopped dead, left hand slapped on (upper body)
+	shotgunHolster = { id = 90395663594308 }, -- back over the shoulder (upper body)
+	shotgunReload = { id = 92208642351653 }, -- snapped open, empties fly, two shells in, flicked shut one-handed (upper body)
+	bothBarrels = { id = 94752990549768 }, -- sink and brace, both barrels, thrown back over the rear foot, freeze frame (whole body; shot at 0.16 s)
+	pointBlank = { id = 125855458073672 }, -- sawed-off: coil, lunge in, shot at arm's length (whole body; shot at 0.3 s)
+	shockwave = { id = 122092303975290 }, -- gun raised high, slammed muzzle-down into the ground in a deep crouch, the blast throws the body up (whole body; shot at 0.42 s)
+	-- Knife (forward grip, arm locked at contact; redone 2026-12-02 at the
+	-- user's ask). The first reverse-grip set was 109971513834646 (idle),
+	-- 83955646581962 (draw), 112070633784570, 113487732706098 (slashes) and
+	-- 104333536305636 (Stab3).
+	knifeIdle = { id = 121731800670452 }, -- low wide stance, left foot forward, knife arm out in front, point low (loops)
+	knifeDraw = { id = 121536449936740 }, -- ripped from the right hip sheath in one rising full-stretch arc, then the guard (upper body)
+	knifeSlash1 = { id = 90234611597660 }, -- combo 1: coil right, straight arm swept flat across to the far left with a lunge (hit 0.13 s, chains from 0.24)
+	knifeSlash2 = { id = 128778443285772 }, -- combo 2: rising backhand ripped out to the far right, right foot wide (hit 0.13 s, chains from 0.24)
+	knifeSlash3 = { id = 102931945413319 }, -- finisher: crouch, jump with a full spin (arm out, hit 0.27 s), then driven into the ground on landing (hit 0.50 s)
+	knifeAirStab = { id = 117138817167821 }, -- in the air: both hands overhead, plunged straight down below the feet (hit 0.17 s; hold the last pose until landing)
+	-- Fists.
+	fistGuard = { id = 138269796415681 }, -- boxer's guard, left side forward, bouncing (loops)
+	jab = { id = 90242643976388 }, -- left jab (hit 0.08 s)
+	cross = { id = 106793805676998 }, -- right cross (hit 0.12 s)
+	uppercut = { id = 75419514821803 }, -- dip and uppercut (hit 0.20 s)
+	-- Thrown.
+	dynamiteThrow = { id = 119066833557358 }, -- from the belt, lit at the chest, stepping overhand throw (release 0.70 s)
+	knifeThrow = { id = 76675518729724 }, -- snatched from the chest, whipped out side-arm (upper body; release 0.20 s)
+	-- (Saber clips are built but not uploaded: user, 2026-12-01, "skip the saber animations for now".)
+	-- Tools (2026-12-01, second pass: bigger, whole-body moves; user asked for
+	-- "more animations and bigger movements"). The clip's `lua` note in
+	-- tools_clips.py gives game timings (crackAt, dipAt and so on).
+	lassoSpin = { id = 73187355316972 }, -- loop spun flat overhead, shoulders swinging round with it (upper body, loops)
+	lassoThrow = { id = 71007623092438 }, -- swung back, a long stride and a lunge through the throw (whole body: play standing; release 0.42 s)
+	lassoPull = { id = 97593276616872 }, -- heels dug in, two hard yanks a loop, hand over hand (loops)
+	lassoTieDown = { id = 84672114409090 }, -- on one knee at a roped calf: rope wrapped twice, cinched (1.20 s), arms flung up
+	panSwirl = { id = 101652341166291 }, -- kneeling at the water, wide whole-torso swirls (loops)
+	panShake = { id = 124252591480059 }, -- pan shaken hard side to side (loops)
+	panScoop = { id = 100448793553660 }, -- leaned out, the pan plunged in (0.42 s), dragged and lifted out (0.86 s)
+	panFind = { id = 108299224045858 }, -- stops dead, plucks a nugget (0.60 s), holds it up to the light (1.08 s)
+	pickSwing = { id = 136665455269863 }, -- wound back over the shoulder, whipped down into the rock (hit 0.45 s, loops)
+	pickSwingSide = { id = 76682117126277 }, -- coiled, whipped round flat at hip height into the rock face (hit 0.32 s, loops)
+	pickPowerSwing = { id = 107546190665424 }, -- charged finisher: a crack (0.86 s), a huge second slam breaks it (1.26 s), ends leaning on the pick
+	pickPry = { id = 99224472129972 }, -- head wedged in a rock, handle hauled down until the chunk gives (0.54 s, loops)
+	pickReady = { id = 89830250045515 }, -- idle leaning on the pick, head on the ground (loops)
+	shovelDig = { id = 107063871309790 }, -- boot stamped on the blade (0.32 s), heave, dumped to the right (1.10 s, loops)
+	shovelToss = { id = 100107948296728 }, -- loaded low, driven round so the dirt flies over the left shoulder (0.58 s)
+	shovelFind = { id = 122689889720078 }, -- a jab that clanks (0.28 s), down on one knee, a relic pulled out (1.15 s)
+	lanternRaise = { id = 86500297824534 }, -- lantern out at arm's length, swept slowly across the dark (upper body, loops)
+	lanternSignal = { id = 124655496982439 }, -- lantern swung overhead in big arcs to signal (upper body, loops)
+	spyglass = { id = 105942191282443 }, -- glass at the eye, sweeping the horizon (upper body, loops)
+	spyglassSpot = { id = 75468568129688 }, -- snap stop, lean in, glass down and a hard point about 35 degrees left (upper body)
+	lockpick = { id = 122075304479448 }, -- crouched at a strongbox, tension wrench and pick raking (loops)
+	lockpickSuccess = { id = 128468486566647 }, -- the last turn, POP (0.26 s), jolted back, pick flipped up by the face
+	bearTrapSet = { id = 140641164774144 }, -- on one knee, jaws wrenched open (0.80 s), slammed down set (1.26 s)
+	drinkTonic = { id = 78338930140636 }, -- bottle off the belt, cork off (0.36 s), long chug (heal about 0.78 s), bottle tossed (1.38 s) (upper body; Roblox's text filter blanked its display name)
+	campKitPitch = { id = 117925830991955 }, -- bedroll off the back and rolled out, match struck, fire lit (1.86 s)
+
 	-- Saved for later use (named by the user, 2026-11-29).
 	gunslingerWalk = { id = 111147979557403, speed = 5.5 }, -- a hand on each holster, planted boots
 	animeRun = { id = 95764565386707, speed = 13.8 }, -- arms trailing behind

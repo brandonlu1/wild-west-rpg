@@ -791,6 +791,17 @@ three.js page that plays every clip with its props and flat effects. Upper-body
 clips come in pairs: a whole-body "Stand" version on bladed hips, and an
 upper-body one that plays over the walk.
 
+Every uploaded weapon and tool can be tried in game from three test racks
+(Weapons, Tools, Gear) on an arc either side of the WeaponStand: G takes an
+item, its idle loops, a panel has a button per clip, a click is its main move
+(the knife's is the slash, slash, jump-spin-stab combo, and the air stab in the
+air) and X puts it back. Server `Combat/TestRack` builds the racks; client
+`TestKitController` plays the clips and moves the props, on that client only
+(no remotes). Both read `Shared/Tables/TestKit.luau`, which
+`python -I tools/animations/weapons/export_testkit.py` generates from
+`review/clips.json` and `Config.Library`: rerun it after uploading clips.
+Props are the reel's boxes (`Shared/Util/BoxProp`).
+
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
 body on the ground. Re-measure that list if the roll poses change.
