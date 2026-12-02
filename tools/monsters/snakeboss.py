@@ -15,30 +15,39 @@ different from the snakes:
           Charcoal with bone-pale diamonds outlined in black; a pale belly
   Head    wider and flatter than the snakes', a hard flat top, big jowls;
           heavy brow ridges slanting down over the eyes (a permanent scowl);
-          three pale claw scars on its left cheek; a black mask from the eye
-          to the corner of the mouth; one gold fang
+          three pale claw scars on its left cheek; one gold fang; two little
+          horns at the front of the snout (user, 2026-12-02)
   Hat     a battered black cattleman: creased crown with a front pinch,
           brim curled up at the sides and dipping in front, a leather band
-          with rattle trophies and silver conchos, two bullet holes
-  Gun     a gatling on the tail: the tail ends in an iron-banded leather
-          cuff, a brass receiver with a box magazine and a crank, and six
-          blued barrels between brass plates. The barrel cluster is its own
+          with rattle trophies and silver conchos, a bullet hole. Placed by
+          measuring: its brim clears the skin under it everywhere
+  Gun     only the barrels (user, 2026-12-02: "the gun section should only
+          be the barrel"): the tail ends in a round iron breech, then six
+          blued barrels between brass rings. The barrel cluster is its own
           piece (`Barrels`) so the game can spin it about the gun's axis
   Tongue  long, red and forked, as a chain of rigid pieces (Tongue1,
           Tongue2, then the `Fork` piece twice, spread apart) so the game can
-          flick it out and wiggle it
-  Belt    a bandolier of brass cartridges slung round the body behind the neck
+          flick it out and wiggle it. It leaves from the floor of the mouth
+          (`tongueRoot`, on the jaw), not the roof
+  Belts   three belts of brass cartridges wrapped round the raised body
+
+Version 2 (2026-12-02, the user's notes on the first preview and a reference
+picture used for pose and proportion only): longer (SEGMENTS 40, was 28) for
+smoother bends; stands in a tall S like a real rearing snake, the body rising
+from its coil, arching over and running forward into the head so the head
+flows out of the neck (no right angle); the tail holds the barrel straight up
+out of the coil like a rattlesnake's rattle, and swings it over its back to
+fire; the raised tail curves instead of running stiff and straight.
 
 Contract with the game (Client SnakeBossRenderer): the body lies straight,
 head at -z, spine joint k at (0, 1, k), joint 0 = the back of the head, like
-the snakes (Shared.Monsters.SnakeBoss uses Snake's spine numbers). Bones Seg1
-(root), Head, Seg2..Seg28. One skinned `Body` painted with mesh vertex
-colours (the game leaves it white); rigid pieces ride a bone. Pieces built in
-place: Jaw (swings on `hinge`), Fangs (built open, fold back about
-`fangRoot`), Eyes (glow), Pupils, Hat (Head), Gun and Barrels (Seg28; the gun
-points along +z from `gunAxis`, the barrels spin about that line, bullets
-leave from `muzzle`). Pieces built at the origin pointing -z, their pivot at
-the origin: Tongue1, Tongue2, Fork (`tongue` lengths).
+the snakes. Bones Seg1 (root), Head, Seg2..Seg40. One skinned `Body` painted
+with mesh vertex colours (the game leaves it white); rigid pieces ride a
+bone. Pieces built in place: Jaw (swings on `hinge`), Fangs (built open, fold
+back about `fangRoot`), Eyes (glow), Pupils, Hat (Head), Gun and Barrels
+(Seg40; the gun points along +z from `gunAxis`, the barrels spin about that
+line, bullets leave from `muzzle`). Pieces built at the origin pointing -z,
+their pivot at the origin: Tongue1, Tongue2, Fork (`tongue` lengths).
 
 Run headless (from the repo root):
   blender.exe --background --factory-startup --python tools/monsters/snakeboss.py -- <out folder> [render] [export]
@@ -76,11 +85,17 @@ OUT = ARGS[0] if ARGS else os.path.join(os.getcwd(), "out")
 FLAGS = ARGS[1:]
 DO_RENDER = "render" in FLAGS
 DO_EXPORT = "export" in FLAGS
-DO_VIEWER = "viewer" in FLAGS   # with render: also SnakeBossPose.glb, the fight pose for a web 3D view
+DO_VIEWER = "viewer" in FLAGS   # with render: also SnakeBossRest.glb and SnakeBossFire.glb, both poses for a web 3D view
 os.makedirs(OUT, exist_ok=True)
 
+# Longer than the rattlesnakes (28) so it bends smoothly (user, 2026-12-02:
+# "make the snake longer too please to allow for a more fluid movement").
+# snake.py's functions read N when they run, so this lengthens them too.
+S["N"] = 40
 N, Y, J, JA, JB = S["N"], S["Y"], S["J"], S["JA"], S["JB"]
-NECK, BELLY, ZC = S["NECK"], S["BELLY"], S["ZC"]
+BELLY, ZC = S["BELLY"], S["ZC"]
+CHORD = 1.0     # studs between spine joints (Shared.Monsters.SnakeBoss.CHORD)
+RAISE = 12      # tail joints that lift out of the coil to hold the gun (SnakeBoss.RAISE)
 Build, shade, noise, smooth = S["Build"], S["shade"], S["noise"], S["smooth"]
 tusk, shield = S["tusk"], S["shield"]
 P, P_normal, Q, throat = S["P"], S["P_normal"], S["Q"], S["throat"]
@@ -111,8 +126,25 @@ S["EYE"] = (-1.86, 6.1)
 S["EYE_R"] = 0.22
 S["EYE_SUNK"] = 0.07
 
-BOSS = {"head": 1.0, "neck": 0.6, "peak": 1.12, "tip": 0.42, "giant": True}
-BOSS["radius"] = S["profile"](BOSS)
+BOSS = {"head": 1.0, "neck": 0.7, "peak": 1.12, "tip": 0.42, "giant": True}
+
+
+def boss_profile():
+    """Each segment's radius: thickening fast behind the head, so the reared
+    S is a heavy neck (the rattlesnakes' peak at 35% left it a thin stalk),
+    the thickest a quarter of the way back, then a long taper to the gun."""
+    out = []
+    for k in range(1, N + 1):
+        u = (k - 0.5) / N
+        if u < 0.25:
+            r = BOSS["neck"] + (BOSS["peak"] - BOSS["neck"]) * math.sin(u / 0.25 * math.pi / 2) ** 1.2
+        else:
+            r = BOSS["peak"] + (BOSS["tip"] - BOSS["peak"]) * ((u - 0.25) / 0.75) ** 1.5
+        out.append(round(r, 3))
+    return out
+
+
+BOSS["radius"] = boss_profile()
 g = BOSS["head"]
 
 PAL = {
@@ -129,16 +161,21 @@ PAL = {
     "felt": (46, 40, 36), "felt_wear": (70, 62, 54), "band": (140, 98, 56), "silver": (196, 196, 202),
     "rattle": (214, 196, 156), "rattle_dark": (160, 142, 110),
     "tongue": (184, 30, 44), "tongue_dark": (160, 24, 38),
+    "horn": (212, 196, 154),
 }
 
-# The bandolier: a slanting band round the body behind the neck.
-BAND_Z, BAND_SLANT, BAND_W = 4.4, 0.06, 0.5
+# The cartridge belts: slanting leather bands round the body, each with a
+# row of brass cartridges standing across it. The first is the bandolier
+# behind the neck; the other two wrap the tail below the gun, feeding it.
+# (z of the band's middle on the top line, slant in z per scale column, half width)
+BELTS = [(4.4, 0.06, 0.5), (N - 8.6, -0.07, 0.42), (N - 5.4, 0.07, 0.4)]
 TAIL_RINGS = N - 3.6    # dark rings from here to the gun
 FANG_ROOT = S["FANG_ROOT"]
-MOUTH_TIP = (0, 0.9, -2.97)
+MOUTH_TIP = (0, 0.9, -2.97)       # the front of the mouth, between the lips (venom leaves here)
+TONGUE_ROOT = (0, 0.81, -2.5)     # on the floor of the mouth, near the front: the tongue rides the jaw
 TONGUE = {"Tongue1": 0.6, "Tongue2": 0.55, "Fork": 0.72}   # lengths (head factor 1)
 GUN_AXIS = (0, Y, float(N))   # a point on the gun's axis; the gun points along +z
-MUZZLE_Z = N + 4.62
+MUZZLE_Z = N + 4.2
 
 
 def rgbf(c):
@@ -157,6 +194,21 @@ def island(B, build, colour):
             loop[B.col] = c
         B.painted.add(f)
     return new
+
+
+def belt_at(z, j):
+    """The cartridge belt over the cell at z, column j: (distance from the
+    belt's middle line, its half width), or None off every belt."""
+    for bz, slant, w in BELTS:
+        off = abs(z - (bz + slant * j))
+        if off <= w:
+            return off, w
+    return None
+
+
+def mix(a, b, t):
+    t = min(max(t, 0.0), 1.0)
+    return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
 def cyl(B, a, b, ra, rb, colour, n=16, caps=(True, True), cap_colour=None):
@@ -214,10 +266,11 @@ def skin_colours(zs):
         zh = z / g
         a = abs(j)
         vary = 0.95 + 0.1 * noise(i, j)
-        # the bandolier
-        off = abs(z - (BAND_Z + BAND_SLANT * j))
-        if off <= BAND_W:
-            return shade(PAL["leather_dark"] if off > BAND_W - 0.12 else PAL["leather"], vary)
+        # the cartridge belts
+        belt = belt_at(z, j)
+        if belt:
+            off, w = belt
+            return shade(PAL["leather_dark"] if off > w - 0.12 else PAL["leather"], vary)
         if z > TAIL_RINGS:                           # dark rings into the gun
             ring = int((N + 0.3 - z) / 0.5)
             return shade(PAL["tail_dark"] if ring % 2 == 0 else PAL["tail_mid"], vary)
@@ -296,7 +349,7 @@ def build_skin(spec):
             col = PAL["throat"]
         elif zm > TAIL_RINGS:
             col = PAL["tail_dark"] if int((N + 0.3 - zm) / 0.5) % 2 == 0 else PAL["tail_mid"]
-        elif abs(zm - BAND_Z) <= BAND_W:
+        elif belt_at(zm, 0):
             col = PAL["leather"]
         else:
             col = shade(PAL["belly"], 0.96 + 0.08 * noise(i0, 99))
@@ -362,17 +415,30 @@ def build_skin(spec):
             stations.append((tuple(c), (0.04 + 0.12 * bulge) * g, (0.025 + 0.07 * bulge) * g, 0.1 * g))
         island(B, lambda bm, st=stations: lk.path_loft(bm, st, n=14, rings_per_station=3), PAL["brow"])
 
-    # The bandolier's cartridges: brass cases with lead noses, packed side by
-    # side round the top and flanks, standing across the band.
-    for j in range(-11, 12, 2):
-        z = BAND_Z + BAND_SLANT * j
-        p, n = P(spec, z, j), P_normal(spec, z, j)
-        lean = Vector((0, 0, 1)) - n * n.z
-        lean = lean.normalized() if lean.length > 1e-4 else Vector((0, 0, 1))
-        base = p + n * 0.06 - lean * 0.3
-        tip = base + lean * 0.46
-        cyl(B, base, tip, 0.088, 0.088, PAL["brass"], n=8)
-        island(B, lambda bm, t=tip, d=lean: lk.horn(bm, t + d * 0.025, d, 0.18, 0.085, samples=3, n=8), PAL["lead"])
+    # The snout's two little horns (user, 2026-12-02: "little horn protrusions
+    # at the front of its snout"): short, thick at the root, curving up a
+    # little, the skin's colour at the root and pale bone at the tip.
+    for side in (1, -1):
+        z = -2.8 * g
+        u = side * 2.3
+        p, n = P(spec, z, u), P_normal(spec, z, u)
+        d = (n * 0.8 + Vector((0.2 * side, 0, -0.6))).normalized()
+        tusk(B, p - n * (0.035 * g), d, 0.36 * g, 0.095 * g, PAL["horn"], bend=(0, 0.06 * g, 0), samples=6, n=10,
+             tip=0.01 * g, colour_fn=lambda t: mix(PAL["head"], PAL["horn"], smooth((t - 0.1) * 1.7)))
+
+    # The belts' cartridges: brass cases with lead noses, packed side by side
+    # round the top and flanks, standing across the band (along the body).
+    for bz, slant, _ in BELTS:
+        for j in range(-11, 12, 2):
+            z = bz + slant * j
+            p, n = P(spec, z, j), P_normal(spec, z, j)
+            lean = Vector((0, 0, 1)) - n * n.z
+            lean = lean.normalized() if lean.length > 1e-4 else Vector((0, 0, 1))
+            base = p + n * 0.06 - lean * 0.3
+            tip = base + lean * 0.46
+            cyl(B, base, tip, 0.088, 0.088, PAL["brass"], n=8)
+            island(B, lambda bm, t=tip, d=lean: lk.horn(bm, t + d * 0.025, d, 0.18, 0.085, samples=3, n=8),
+                   PAL["lead"])
 
     body = B.finish("Body")
     return body, zs
@@ -463,24 +529,53 @@ def build_fork():
 
 
 # ---------------------------------------------------------------- the hat (built in place on the head)
-def hat_frame():
+HAT_CROWN = (0.74, 0.86)   # the crown's half sizes at its base (head factor 1)
+HAT_CLEAR = 0.06           # the brim's least gap over the skin (brows and horns included)
+
+
+def hat_frame(lift=0.0):
     """Where the hat sits (Roblox axes): on the flat top behind the eyes,
-    tipped forward and cocked a little to its left."""
+    tipped forward a little and cocked a little to its left, raised by
+    `lift` (hat_lift measures how much the brim needs to clear the skin)."""
     z0 = -0.8 * g
     top = S["head_fields"](round(z0 / g, 4))["yt"]
-    y0 = Y + (top - Y) * g - 0.07 * g
-    return (Matrix.Translation(Vector((0, y0, z0))) @ Matrix.Rotation(math.radians(-7), 4, "X")
+    y0 = Y + (top - Y) * g - 0.07 * g + lift
+    return (Matrix.Translation(Vector((0, y0, z0))) @ Matrix.Rotation(math.radians(-3), 4, "X")
             @ Matrix.Rotation(math.radians(6), 4, "Z"))
 
 
-def build_hat():
+def hat_lift(body, hat):
+    """How far the hat must rise so no part of it outside the crown's base
+    is inside, or closer than HAT_CLEAR above, the skin under it: a ray down
+    onto the body (its brows and horns too) from above every hat vertex. The
+    crown is left out: it sits on the head on purpose (its hidden plug goes
+    into the head)."""
+    from mathutils.bvhtree import BVHTree
+    verts = [Vector(lk.to_roblox(v.co)) for v in body.data.vertices]
+    tree = BVHTree.FromPolygons(verts, [tuple(p.vertices) for p in body.data.polygons])
+    inv = hat_frame().inverted()
+    crx, crz = HAT_CROWN[0] * g + 0.06, HAT_CROWN[1] * g + 0.06
+    need, worst = 0.0, None
+    for v in hat.data.vertices:
+        p = Vector(lk.to_roblox(v.co))
+        q = inv @ p
+        if (q.x / crx) ** 2 + (q.z / crz) ** 2 <= 1.0:
+            continue
+        hit = tree.ray_cast(Vector((p.x, p.y + 6.0, p.z)), Vector((0, -1, 0)))
+        if hit[0] is not None and hit[0].y + HAT_CLEAR - p.y > need:
+            need, worst = hit[0].y + HAT_CLEAR - p.y, p
+    return need, worst
+
+
+def build_hat(lift=0.0):
     M = 48
     Hc = 0.94 * g                              # crown height (at the back; the front slopes lower)
-    crx, crz = 0.74 * g, 0.86 * g              # crown at its base (half sizes)
+    crx, crz = HAT_CROWN[0] * g, HAT_CROWN[1] * g   # crown at its base (half sizes)
     trx, trz = 0.54 * g, 0.66 * g              # crown at its top: a strong taper
     brx, brz = 1.62 * g, 1.72 * g              # brim
     th = 0.055 * g                             # brim thickness
-    F = hat_frame()
+    plug = 0.34 * g                            # the crown goes on down into the head, hidden: never a gap under it
+    F = hat_frame(lift)
     B = Build()
 
     def angle(k):
@@ -497,7 +592,7 @@ def build_hat():
     def brim_h(a, f):                          # f: 0 at the crown, 1 at the edge
         sx, sz = math.sin(a), -math.cos(a)
         curl = 0.4 * g * (f ** 2.2) * (sx * sx) ** 1.2
-        dip = -0.14 * g * (f ** 1.5) * (sz * sz) * (1.0 if sz < 0 else 0.6)
+        dip = -0.08 * g * (f ** 1.5) * (sz * sz) * (1.0 if sz < 0 else 0.6)
         return curl + dip
 
     def pt(a, rx, rz, h, inward=0.0):
@@ -545,6 +640,7 @@ def build_hat():
         profile.append(([pt(angle(k), crx + (brx - crx) * f, crz + (brz - crz) * f, brim_h(angle(k), f) - th / 2)
                          for k in range(M)], PAL["felt"]))
     profile.append(([pt(angle(k), crx * 0.94, crz * 0.94, -th / 2) for k in range(M)], PAL["felt"]))
+    profile.append(([pt(angle(k), crx * 0.9, crz * 0.9, -plug) for k in range(M)], PAL["felt"]))
 
     def W(p):
         return (F @ p.to_4d()).to_3d()
@@ -563,7 +659,7 @@ def build_hat():
             quad = (rings[r][k], rings[r][k2], rings[r + 1][k2], rings[r + 1][k])
             mid = sum((Vector(lk.to_roblox(v.co)) for v in quad), Vector()) / 4
             B.poly(quad, colour, mid - centre_out)
-    bottom = B.v(W(Vector((0, -th / 2, 0))))
+    bottom = B.v(W(Vector((0, -plug, 0))))
     last = rings[-1]
     for k in range(M):
         B.poly((last[k], last[(k + 1) % M], bottom), PAL["felt"], W(Vector((0, -1, 0))) - W(Vector((0, 0, 0))))
@@ -608,43 +704,32 @@ def axis_pt(z, x=0.0, y=0.0):
 
 
 def build_gun():
+    """Only the collar the tail ends in (user, 2026-12-02: "the gun section
+    should only be the barrel"): iron bands round a leather wrap, closed by
+    a round iron breech the barrels turn against. No receiver, magazine or
+    crank."""
     B = Build()
-    # the cuff the tail sits in: iron bands round a leather wrap
     cyl(B, axis_pt(N - 1.05), axis_pt(N - 0.75), 0.6, 0.6, PAL["iron"], n=20)
     cyl(B, axis_pt(N - 0.8), axis_pt(N - 0.05), 0.57, 0.58, PAL["leather"], n=20)
     for z in (N - 0.55, N - 0.3):
         cyl(B, axis_pt(z), axis_pt(z + 0.07), 0.595, 0.595, PAL["leather_dark"], n=20)
-    cyl(B, axis_pt(N - 0.1), axis_pt(N + 0.25), 0.62, 0.64, PAL["iron"], n=20)
-    # the receiver
-    cyl(B, axis_pt(N + 0.2), axis_pt(N + 1.3), 0.68, 0.68, PAL["brass"], n=24)
-    cyl(B, axis_pt(N + 0.28), axis_pt(N + 0.4), 0.71, 0.71, PAL["brass_dark"], n=24)
-    cyl(B, axis_pt(N + 1.18), axis_pt(N + 1.34), 0.72, 0.72, PAL["iron"], n=24)
-    # the box magazine on top
-    lk_box = [{"t": 0, "cx": 0, "cy": Y + 0.98, "rx": 0.2, "top": 0.36, "bot": 0.36, "p": 7},
-              {"t": 1, "cx": 0, "cy": Y + 1.02, "rx": 0.2, "top": 0.36, "bot": 0.36, "p": 7}]
-    island(B, lambda bm: lk.loft(bm, lk_box, N + 0.45, N + 1.05, samples=2, n=20), PAL["brass"])
-    lip = [{"t": 0, "cx": 0, "cy": Y + 1.36, "rx": 0.24, "top": 0.06, "bot": 0.06, "p": 7},
-           {"t": 1, "cx": 0, "cy": Y + 1.4, "rx": 0.24, "top": 0.06, "bot": 0.06, "p": 7}]
-    island(B, lambda bm: lk.loft(bm, lip, N + 0.4, N + 1.1, samples=2, n=20), PAL["iron"])
-    # the crank on its right
-    hub = axis_pt(N + 0.75, 0.66)
-    cyl(B, hub, hub + Vector((0.16, 0, 0)), 0.1, 0.1, PAL["iron"], n=10)
-    elbow = hub + Vector((0.16, -0.42, 0.1))
-    cyl(B, hub + Vector((0.14, 0, 0)), elbow, 0.05, 0.05, PAL["iron"], n=8)
-    cyl(B, elbow, elbow + Vector((0.3, 0, 0)), 0.06, 0.06, PAL["wood"], n=8)
+    cyl(B, axis_pt(N - 0.1), axis_pt(N + 0.22), 0.62, 0.55, PAL["iron"], n=20)
     return B.finish("Gun")
 
 
 def build_barrels():
+    """Six blued barrels round an iron rod, held by three brass rings. They
+    start right at the breech and spin as one about the gun's axis."""
     B = Build()
+    z0 = N + 0.22
     for k in range(6):
         a = 2 * math.pi * k / 6
         x, y = 0.28 * math.cos(a), 0.28 * math.sin(a)
-        cyl(B, axis_pt(N + 1.3, x, y), axis_pt(MUZZLE_Z, x, y), 0.09, 0.085, PAL["steel"], n=10,
+        cyl(B, axis_pt(z0 + 0.05, x, y), axis_pt(MUZZLE_Z, x, y), 0.095, 0.085, PAL["steel"], n=10,
             cap_colour=PAL["bore"])
-    cyl(B, axis_pt(N + 1.3), axis_pt(MUZZLE_Z - 0.2), 0.09, 0.09, PAL["iron"], n=10)
-    for z0, z1, r in ((N + 1.3, N + 1.48, 0.46), (N + 2.95, N + 3.07, 0.41), (N + 4.25, N + 4.4, 0.43)):
-        cyl(B, axis_pt(z0), axis_pt(z1), r, r, PAL["brass"], n=24)
+    cyl(B, axis_pt(z0), axis_pt(MUZZLE_Z - 0.2), 0.1, 0.1, PAL["iron"], n=10)
+    for a, b, r in ((z0, z0 + 0.22, 0.47), (N + 2.3, N + 2.42, 0.41), (MUZZLE_Z - 0.36, MUZZLE_Z - 0.2, 0.43)):
+        cyl(B, axis_pt(a), axis_pt(b), r, r, PAL["brass"], n=24)
     return B.finish("Barrels")
 
 
@@ -678,12 +763,24 @@ def build():
                     body.vertex_groups[ge.group].remove([v.index])
             head_group.add([v.index], 1.0, "REPLACE")
 
+    # The hat: built once where it would sit, measured against the skin,
+    # then built again raised just enough that the brim clears it.
+    trial = build_hat()
+    lift, worst = hat_lift(body, trial)
+    mesh = trial.data
+    bpy.data.objects.remove(trial)
+    bpy.data.meshes.remove(mesh)
+    hat = build_hat(lift)
+    check, _ = hat_lift(body, hat)
+    print(f"hat: raised {lift:.3f} (tightest at {tuple(round(c, 2) for c in worst) if worst else None}); "
+          f"after: {check:.4f} short")
+
     rigid = [  # (name, bone, role, object, built at the origin?)
         ("Jaw", "Head", "paint", build_jaw(BOSS), False),
         ("Fangs", "Head", "paint", build_fangs(BOSS), False),
         ("Eyes", "Head", "eye", S["build_eyes"](BOSS), False),
         ("Pupils", "Head", "pupil", S["build_pupils"](BOSS), False),
-        ("Hat", "Head", "paint", build_hat(), False),
+        ("Hat", "Head", "paint", hat, False),
         ("Gun", f"Seg{N}", "paint", build_gun(), False),
         ("Barrels", f"Seg{N}", "paint", build_barrels(), False),
         ("Tongue1", "Head", "paint", build_tongue_piece("Tongue1", TONGUE["Tongue1"] * g, 0.085 * g, 0.072 * g,
@@ -725,12 +822,15 @@ def table_text(rigid, bones):
 	and size). Role "paint" pieces carry their own colours (leave them
 	white); "eye" glows in the kind's eye colour; "pupil" is black.
 	Pieces built in place (rest pose): Jaw swings on `hinge`; Fangs are
-	built open and fold back about `fangRoot`; Hat; Gun and Barrels point
-	along +z from `gunAxis` (the Barrels spin about that line; bullets
-	leave from `muzzle`). Pieces with `pivot = true` were built at the
-	origin pointing -z with their pivot at the origin: the tongue's chain
-	leaves the mouth at `mouthTip` (Tongue1, then Tongue2, then the Fork
-	twice, spread apart; `tongue` = each piece's length).
+	built open and fold back about `fangRoot`; Hat; Gun (the collar the
+	tail ends in) and Barrels point along +z from `gunAxis` (the Barrels
+	spin about that line; bullets leave from `muzzle`). Pieces with
+	`pivot = true` were built at the origin pointing -z with their pivot at
+	the origin: the tongue's chain leaves the floor of the mouth at
+	`tongueRoot`, a point on the jaw (turn it about `hinge` with the jaw),
+	Tongue1, then Tongue2, then the Fork twice, spread apart; `tongue` =
+	each piece's length. `mouthTip`: the front of the mouth between the
+	lips (venom leaves here).
 	`radius`: each body segment's radius (keeps the belly on the ground).
 ]]
 
@@ -743,7 +843,8 @@ local SnakeBossMesh = {{
 	hinge = {vec(hinge_of())},
 	fangRoot = {vec(in_head(FANG_ROOT))},
 	mouthTip = {vec(in_head(MOUTH_TIP))},
-	tongue = {{ Tongue1 = {num(TONGUE["Tongue1"] * g)}, Tongue2 = {num(TONGUE["Tongue2"] * g)}, Fork = {num(TONGUE["Fork"] * g)} }},
+	tongueRoot = {vec(in_head(TONGUE_ROOT))},
+	tongue ={{ Tongue1 = {num(TONGUE["Tongue1"] * g)}, Tongue2 = {num(TONGUE["Tongue2"] * g)}, Fork = {num(TONGUE["Fork"] * g)} }},
 	gunAxis = {vec(GUN_AXIS)},
 	muzzle = {vec((GUN_AXIS[0], GUN_AXIS[1], MUZZLE_Z + 0.05))},
 	radius = {{ {", ".join(num(x) for x in BOSS["radius"])} }},
@@ -823,6 +924,174 @@ def export_viewer(path, objects):
     print(f"viewer: {len(objects)} pieces to {path}")
 
 
+# ---------------------------------------------------------------- laying the spine (Client SnakeBossRenderer.Look does the same)
+UP = Vector((0, 1, 0))
+COIL_TURN = 5.13      # radians the coil's spiral is turned about the vertical (Look COIL_TURN)
+NECK_REARED = 8.0     # studs of body in the neck's S when it rears out of the coil (Look poses' `neck`)
+NECK_LOW = 3.0        # ... while it slithers
+START_UP = (0, 1, 0.3)    # the neck sets off from the coil straight up, leaning back a little
+REST_TAIL = 5.0       # studs of tail that curl up out of the coil to hold the gun upright
+REST_GUN = (2.6, 3.4)     # the gun's back that far on along the coil and that high above where the tail leaves it
+FIRE_OUT = (0.2, 1, 0.35)  # the firing tail sets off up out of the coil leaning back, to arc over in one C
+GUN_HOLD = (3.4, 7.0, 2.8)    # the gun's back while it fires (Shared SnakeBoss.GUN_HOLD / SCALE)
+GUN_AIM = (-0.14, -0.22, -1)  # its aim in the preview: ahead and down
+
+
+def bez(p0, p1, p2, p3, t):
+    u = 1 - t
+    return p0 * (u * u * u) + p1 * (3 * u * u * t) + p2 * (3 * u * t * t) + p3 * (t * t * t)
+
+
+def lay_curve(a, a_dir, b, b_dir, length, a_scale=1.0, steps=48):
+    """A cubic from a, setting off along a_dir, to b, arriving along b_dir,
+    `length` long when it can be: its handles grow until it is (a target
+    out of reach leaves it straighter, and longer). (points, running lengths)."""
+    a, b = Vector(a), Vector(b)
+    a_dir, b_dir = Vector(a_dir).normalized(), Vector(b_dir).normalized()
+    reach = max((b - a).length, 1e-3)
+
+    def sample(h, n):
+        p1, p2 = a + a_dir * (h * a_scale), b - b_dir * h
+        pts = [bez(a, p1, p2, b, i / n) for i in range(n + 1)]
+        cum = [0.0]
+        for p, q in zip(pts, pts[1:]):
+            cum.append(cum[-1] + (q - p).length)
+        return pts, cum
+
+    low, high = reach * 0.3, max(length, reach) * 1.5
+    if sample(low, 16)[1][-1] < length:
+        for _ in range(14):
+            mid = (low + high) / 2
+            if sample(mid, 16)[1][-1] < length:
+                low = mid
+            else:
+                high = mid
+    return sample(low, steps)
+
+
+def curve_at(curve, f):
+    """The point a share f (0..1) of the way along a laid curve."""
+    pts, cum = curve
+    target = cum[-1] * min(max(f, 0.0), 1.0)
+    for i in range(1, len(cum)):
+        if cum[i] >= target:
+            seg = cum[i] - cum[i - 1]
+            return pts[i - 1].lerp(pts[i], (target - cum[i - 1]) / seg if seg > 1e-9 else 0.0)
+    return pts[-1].copy()
+
+
+def path_at(path, d):
+    """The point d studs along a polyline (on past its end along its last step)."""
+    for i in range(1, len(path)):
+        step = (path[i] - path[i - 1]).length
+        if d <= step:
+            return path[i - 1].lerp(path[i], d / step if step > 1e-9 else 0.0)
+        d -= step
+    return path[-1] + (path[-1] - path[-2]).normalized() * d
+
+
+def coil_ground():
+    """The coil, root first: the flat spiral round the neck's base (Client
+    coilPoints), turned COIL_TURN about the vertical."""
+    turn = Matrix.Rotation(COIL_TURN, 3, "Y")
+    return [Vector((0, 0, 0))] + [turn @ Vector(p) for p in S["coil_path"](BOSS["radius"], N + 4)]
+
+
+def trail_ground():
+    """Slithering: an S lying behind the root."""
+    pts, z = [], 0.0
+    while z <= N + 6:
+        pts.append(Vector((1.1 * math.sin(z / 9.0 * 2 * math.pi), 0, z)))
+        z += 0.25
+    return pts
+
+
+def lay_spine(head, neck, start, ground, tail=None):
+    """Joints 0..N (scale 1, base frame), and the last joint of the neck and
+    the last joint on the ground. head = (at, dir): joint 0 (the back of the
+    head) and where the head looks. The neck is a curve `neck` studs long
+    from the root up to joint 0, setting off along `start` and arriving
+    along the head's line, so the head runs on from the neck with no corner.
+    Behind it the body lies along `ground` (from the root back), each joint
+    lifted so its belly is on the ground. tail = (length, out, hold, aim,
+    bend): the last `length` studs rise from where they leave the ground as
+    a curve setting off along `out` (None: on along the ground, tipped up a
+    little) to the gun's back `hold`, its last bone along `aim`; `bend` is
+    the start handle's share against the end's (lower: the curve turns
+    sooner and rounder near the gun). hold = ("up", ahead, rise) stands the
+    gun straight up, `rise` above where the tail left the ground and `ahead`
+    on along it."""
+    radius = BOSS["radius"]
+
+    def lift(p, k):
+        return p + UP * (radius[min(max(k, 1), N) - 1] * BELLY)
+
+    at, look = Vector(head[0]), Vector(head[1]).normalized()
+    total = N * CHORD
+    p0 = lift(path_at(ground, 0.0), int(round(neck / CHORD)))
+    curve = lay_curve(p0, start, at, look, neck)
+    joints = {}
+    for k in range(N + 1):
+        s = k * CHORD
+        joints[k] = curve_at(curve, 1 - s / neck) if s <= neck else lift(path_at(ground, s - neck), k)
+    k_root, k_base = int(neck / CHORD), N
+    if tail:
+        length, out, hold, aim, bend = tail
+        d0 = total - length - neck
+        base = lift(path_at(ground, d0), N - int(round(length)))
+        along = path_at(ground, d0 + 0.5) - path_at(ground, d0)
+        along = Vector((along.x, 0, along.z)).normalized()
+        if out is None:
+            out = (along + UP * 0.25).normalized()
+        if hold[0] == "up":
+            hold, aim = base + along * hold[1] + UP * hold[2], UP
+        hold, aim = Vector(hold), Vector(aim).normalized()
+        tail_curve = lay_curve(base, out, hold - aim * CHORD, aim, length - CHORD, a_scale=bend)
+        for k in range(N + 1):
+            s = k * CHORD
+            if s > total - length:
+                joints[k] = hold.copy() if k == N else curve_at(tail_curve, (s - (total - length)) / (length - CHORD))
+        k_base = int((total - length) / CHORD)
+    return joints, k_root, k_base
+
+
+def seg_axes(joints, k_root, k_base):
+    """Each body bone's x axis (Roblox axes; Seg k runs from joint k-1 to
+    joint k), chosen so the body never rolls over suddenly. Bones on the
+    ground keep their back up. Off the ground a bone takes its neighbour's
+    x turned the least way onto its own line: down the neck from the head
+    (upright there), up the tail from where it leaves the ground. Where a
+    raised bone lies flat and back-up is the same way round as that, it
+    eases into back-up. (Back-up alone flips a bone over as it passes
+    straight down: the lower half of the neck's S would twist.)"""
+    ys = {k: (joints[k] - joints[k - 1]).normalized() for k in range(1, N + 1)}
+
+    def flat(y):
+        x = y.cross(UP)
+        return x.normalized() if x.length > 1e-4 else None
+
+    def carry(x, y):
+        x = x - y * x.dot(y)
+        x = x.normalized() if x.length > 1e-6 else (flat(y) or Vector((1, 0, 0)))
+        f = flat(y)
+        if f is not None:
+            w = min(max((0.97 - abs(y.dot(UP))) / 0.4, 0.0), 1.0) * smooth(f.dot(x) / 0.5)
+            if w > 0:
+                x = x * (1 - w) + f * w
+                x = (x - y * x.dot(y)).normalized()
+        return x
+
+    xs = {1: flat(ys[1]) or Vector((1, 0, 0))}
+    neck_end = min(k_root + 1, k_base)   # the bone across the neck's root counts as neck (Client Look bodyAxes)
+    for k in range(2, neck_end + 1):
+        xs[k] = carry(xs[k - 1], ys[k])
+    for k in range(max(neck_end + 1, 2), k_base + 1):
+        xs[k] = flat(ys[k]) or carry(xs[k - 1], ys[k])
+    for k in range(k_base + 1, N + 1):
+        xs[k] = carry(xs[k - 1], ys[k])
+    return xs
+
+
 def render(body, rig, rigid):
     scene = bpy.context.scene
     scene.display.shading.color_type = "VERTEX"
@@ -842,7 +1111,7 @@ def render(body, rig, rigid):
     fork2.data = parts["Fork"].data
     scene.collection.objects.link(fork2)
     G = Build()
-    quad = [G.v(Vector(p)) for p in ((-80, 0, -80), (80, 0, -80), (80, 0, 80), (-80, 0, 80))]
+    quad = [G.v(Vector(p)) for p in ((-90, 0, -90), (90, 0, -90), (90, 0, 90), (-90, 0, 90))]
     G.poly(quad, (214, 184, 138), Vector((0, 1, 0)))
     ground = G.finish("Ground")
     ground.location.z -= 0.01
@@ -858,82 +1127,54 @@ def render(body, rig, rigid):
             rgb[:, :3] = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
             attr.data.foreach_set("color", arr)
 
-    radius = BOSS["radius"]
-
-    def lift(p, k):
-        return Vector(p) + Vector((0, radius[min(max(k, 1), N) - 1] * BELLY, 0))
-
-    def neck(joints, at, d):
-        at, d = Vector(at), Vector(d).normalized()
-        p0 = joints[NECK]
-        rise = min(max(at.y * 0.7, 0.2), 2.6)
-        p1 = p0 + Vector((0, rise, -0.2))
-        p2 = at - d * 1.0 - Vector((0, 0.2, 0))
-        for k in range(NECK):
-            t = 1 - k / NECK
-            u = 1 - t
-            joints[k] = p0 * u ** 3 + p1 * 3 * u * u * t + p2 * 3 * u * t * t + at * t ** 3
-        return d
-
-    def slither(head):
-        joints = {}
-        for k in range(NECK, N + 1):
-            z = (k - NECK) * 1.0
-            joints[k] = lift((1.1 * math.sin(z / 9.0 * 2 * math.pi), 0, z), k)
-        return joints, neck(joints, *head)
-
-    def coiled(head, gun_at=None, gun_dir=None, raise_n=9):
-        joints = {NECK: lift((0, 0, 0), NECK)}
-        for k, p in enumerate(S["coil_path"](radius, N - NECK), start=NECK + 1):
-            joints[k] = lift(p, k)
-        if gun_at is not None:                 # the tail lifts out of the coil and aims the gun
-            a = joints[N - raise_n]
-            g_at, g_dir = Vector(gun_at), Vector(gun_dir).normalized()
-            p1 = a + Vector((0, 2.6, 0))
-            p2 = g_at - g_dir * 2.6
-            pts = [a * (1 - t) ** 3 + p1 * 3 * (1 - t) ** 2 * t + p2 * 3 * (1 - t) * t * t + g_at * t ** 3
-                   for t in [s / 200 for s in range(201)]]
-            cum = [0.0]
-            for p, q in zip(pts, pts[1:]):
-                cum.append(cum[-1] + (q - p).length)
-            for m in range(1, raise_n + 1):
-                target = cum[-1] * m / raise_n
-                idx = next(i for i, c in enumerate(cum) if c >= target - 1e-9)
-                joints[N - raise_n + m] = pts[idx]
-        return joints, neck(joints, *head)
-
-    def pose(joints, head_dir):
+    def pose(laid, head_dir):
+        joints, k_root, k_base = laid
+        xs = seg_axes(joints, k_root, k_base)
         pb = rig.pose.bones
-        up = Vector((0, 0, 1))
         for name in ["Seg1", "Head"] + [f"Seg{k}" for k in range(2, N + 1)]:
             if name == "Head":
-                a, d = joints[0], Vector(head_dir)
+                a, d = joints[0], Vector(head_dir).normalized()
+                x = d.cross(UP).normalized()
             else:
                 k = int(name[3:])
-                a, d = joints[k - 1], joints[k] - joints[k - 1]
+                a, d = joints[k - 1], (joints[k] - joints[k - 1]).normalized()
+                x = xs[k]
             y_axis = lk.to_blender(d).normalized()
-            x_axis = y_axis.cross(up)
-            x_axis = x_axis.normalized() if x_axis.length > 1e-6 else Vector((1, 0, 0))
+            x_axis = lk.to_blender(x).normalized()
             z_axis = x_axis.cross(y_axis)
             m = Matrix((x_axis, y_axis, z_axis)).transposed().to_4x4()
             m.translation = lk.to_blender(a)
             pb[name].matrix = m
             bpy.context.view_layer.update()
+        return joints
 
-    def tongue(out, wiggle=0.0):
-        """Lay the tongue's chain from the mouth (0 = in, 1 = fully out)."""
+    rotate_x = S["rotate_x"]
+    hinge, fang_root = Vector(hinge_of()), in_head(FANG_ROOT)
+    fold = 1.3
+    state = {"jaw": 0.0, "fangs": 0.0}
+
+    def mouth(jaw, fangs):
+        """Open the jaw to `jaw` radians and fold the fangs back by a share
+        `fangs` of the way (both are posed by turning their meshes)."""
+        rotate_x(parts["Jaw"], hinge, jaw - state["jaw"])
+        rotate_x(parts["Fangs"], fang_root, fold * (fangs - state["fangs"]))
+        state["jaw"], state["fangs"] = jaw, fangs
+
+    def tongue(out, wiggle=0.0, flick=0.0):
+        """Lay the tongue's chain from the floor of the mouth (0 = in, 1 =
+        fully out). It rides the jaw: turned about the hinge with it."""
         D = rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted()
         show = out > 0.05
-        for nm in ("Tongue1", "Tongue2"):
+        for nm in ("Tongue1", "Tongue2", "Fork"):
             parts[nm].hide_render = not show
-        parts["Fork"].hide_render = not show
         fork2.hide_render = not show
         if not show:
             return
-        F0 = (Matrix.Translation(Vector(in_head(MOUTH_TIP))) @ Matrix.Rotation(-0.2, 4, "X")
+        jaw = Matrix.Translation(hinge) @ Matrix.Rotation(-state["jaw"], 4, "X") @ Matrix.Translation(-hinge)
+        F0 = (jaw @ Matrix.Translation(Vector(in_head(TONGUE_ROOT))) @ Matrix.Rotation(0.1 + flick, 4, "X")
               @ Matrix.Rotation(0.25 * wiggle, 4, "Y") @ Matrix.Scale(out, 4))
-        F1 = F0 @ Matrix.Translation(Vector((0, 0, -TONGUE["Tongue1"] * g))) @ Matrix.Rotation(-0.5 * wiggle, 4, "Y") \
-            @ Matrix.Rotation(0.18, 4, "X")
+        F1 = (F0 @ Matrix.Translation(Vector((0, 0, -TONGUE["Tongue1"] * g))) @ Matrix.Rotation(-0.5 * wiggle, 4, "Y")
+              @ Matrix.Rotation(-0.12 - flick, 4, "X"))
         F2 = F1 @ Matrix.Translation(Vector((0, 0, -TONGUE["Tongue2"] * g))) @ Matrix.Rotation(0.4 * wiggle, 4, "Y")
         parts["Tongue1"].matrix_world = D @ rb(F0)
         parts["Tongue2"].matrix_world = D @ rb(F1)
@@ -945,47 +1186,63 @@ def render(body, rig, rigid):
         scene.render.filepath = os.path.join(OUT, f"boss_{name}.png")
         bpy.ops.render.render(write_still=True)
 
-    hinge, fang_root = hinge_of(), in_head(FANG_ROOT)
-    fold = 1.3
-    rotate_x = S["rotate_x"]
+    def heads_up(at, d):
+        at, dd = Vector(at), Vector(d).normalized()
+        return at + dd * (1.5 * g), Vector((0, 1, 0)).cross(dd).normalized(), dd
 
-    # 1. The fight pose: coiled, reared, the gun up over the coil and aimed ahead, jaws parted, tongue out.
-    reared = ((0, 3.9, -1.0), (0, -0.25, -1))
-    rotate_x(parts["Fangs"], fang_root, fold * 0.45)
-    rotate_x(parts["Jaw"], hinge, math.radians(16))
-    joints, d = coiled(reared, gun_at=(3.9, 6.4, 2.6), gun_dir=(-0.16, -0.2, -1))
-    pose(joints, d)
-    tongue(1.0, 0.6)
-    shot("hero", (13.5, 8.0, -15.5), (0.5, 2.6, 0.2), 32)
-    shot("hero_side", (21, 4.0, 1.5), (0, 2.6, 0.5), 34)
-    shot("hero_back", (-12, 10.5, 15), (0.5, 3.2, -0.5), 32)
+    pieces = [body] + list(parts.values()) + [fork2, fig]
+    coil = coil_ground()
+    fig.location = lk.to_blender((-6.5, 0, -9.0))
+
+    # 1. At rest in its coil: reared up in a tall S, the gun standing straight
+    #    up out of the coil like a rattlesnake's raised rattle, mouth shut,
+    #    the tongue flicking out from under the snout.
+    rest = ((0, 5.0, -2.6), (0, -0.28, -1))
+    mouth(0.0, 1.0)
+    joints = pose(lay_spine(rest, NECK_REARED, START_UP, coil, (REST_TAIL, None, ("up",) + REST_GUN, None, 1.0)),
+                  rest[1])
+    tongue(1.0, 0.7, 0.08)
+    print("rest: gun back at", tuple(round(c, 2) for c in joints[N]), "head at", rest[0])
+    shot("hero", (15, 9, -19), (0.5, 4.2, 0), 30)
+    shot("hero_side", (25, 5.5, -1), (0, 4.4, -0.5), 32)
+    shot("hero_back", (-14, 12, 18), (0.5, 4.6, -0.5), 30)
     fig.hide_render = False
-    fig.location = lk.to_blender((-5.5, 0, -7.5))
-    shot("scale", (16, 9, -24), (-1.5, 2.4, -2), 30)
+    shot("scale", (17, 10, -27), (-1.5, 3.8, -2), 28)
     fig.hide_render = True
-    # the gun close up
-    gun_cam = Vector((3.9, 6.4, 2.6)) + Vector((4.2, 1.4, -3.6))
-    shot("gun", gun_cam, (3.4, 6.0, 0.6), 38)
-    # the head close ups (open, tongue out)
-    at, dd = Vector(reared[0]), Vector(reared[1]).normalized()
-    side = Vector((0, 1, 0)).cross(dd).normalized()
-    mid = at + dd * (1.5 * g)
-    shot("head_34", mid - side * 3.6 + dd * 4.6 + Vector((0, 1.4, 0)), mid - Vector((0, 0.2, 0)), 40)
-    shot("head_side", mid - side * 6.4 + Vector((0, 0.4, 0)), mid, 40)
-    shot("head_left", mid + side * 6.4 + Vector((0, 0.4, 0)), mid, 40)
-    shot("head_front", mid + dd * 6.4 + Vector((0, 0.8, 0)), mid, 40)
-    shot("hat", mid - side * 2.6 + dd * 2.0 + Vector((0, 4.2, 0)), mid + Vector((0, 0.6, 0.4)), 40)
     if DO_VIEWER:
-        export_viewer(os.path.join(OUT, "SnakeBossPose.glb"), [body] + list(parts.values()) + [fork2, fig])
-    # 2. Slithering, mouth shut, tongue in.
-    rotate_x(parts["Jaw"], hinge, -math.radians(16))
-    rotate_x(parts["Fangs"], fang_root, fold * 0.55)
+        export_viewer(os.path.join(OUT, "SnakeBossRest.glb"), pieces)
+    mid, side, dd = heads_up(*rest)
+    shot("rest_head", mid - side * 6.8 + dd * 1.0 + Vector((0, 0.6, 0)), mid, 40)
+
+    # 2. Firing: the tail swings the gun over its back and aims past the
+    #    head, the tail in a long curve; jaws open, tongue out off the floor
+    #    of the mouth.
+    fire = ((0, 4.6, -3.0), (0, -0.32, -1))
+    mouth(math.radians(18), 0.45)
+    joints = pose(lay_spine(fire, NECK_REARED, START_UP, coil, (RAISE, FIRE_OUT, GUN_HOLD, GUN_AIM, 0.6)), fire[1])
+    tongue(1.0, 0.6, 0.0)
+    print("fire: gun back at", tuple(round(c, 2) for c in joints[N]))
+    shot("fire", (15, 9.5, -19), (0.5, 4.4, 0), 30)
+    shot("fire_side", (25, 6, 1.5), (0, 4.6, 0.5), 32)
+    shot("fire_back", (-14, 12, 18), (0.5, 4.8, -0.5), 30)
+    gun_cam = Vector(GUN_HOLD) + Vector((4.4, 1.6, -3.8))
+    shot("gun", gun_cam, Vector(GUN_HOLD) + Vector((-0.4, -0.6, -2.0)), 38)
+    if DO_VIEWER:
+        export_viewer(os.path.join(OUT, "SnakeBossFire.glb"), pieces)
+    mid, side, dd = heads_up(*fire)
+    shot("head_34", mid - side * 3.8 + dd * 4.8 + Vector((0, 1.4, 0)), mid - Vector((0, 0.2, 0)), 40)
+    shot("head_side", mid - side * 6.6 + Vector((0, 0.4, 0)), mid, 40)
+    shot("head_left", mid + side * 6.6 + Vector((0, 0.4, 0)), mid, 40)
+    shot("head_front", mid + dd * 6.6 + Vector((0, 0.8, 0)), mid, 40)
+    shot("hat", mid - side * 2.8 + dd * 2.0 + Vector((0, 4.4, 0)), mid + Vector((0, 0.6, 0.4)), 40)
+
+    # 3. Slithering, mouth shut, tongue in.
+    mouth(0.0, 1.0)
     calm = ((0, 1.25, -2.7), (0, -0.12, -1))
-    joints, d = slither(calm)
-    pose(joints, d)
+    pose(lay_spine(calm, NECK_LOW, (0, 0.35, -1), trail_ground()), calm[1])
     tongue(0.0)
-    shot("slither", (22, 15, -9), (0, 0.8, 11), 30)
-    shot("slither_top", (0.01, 42, 12), (0, 0, 12), 30)
+    shot("slither", (27, 18, -11), (0, 0.8, 15), 30)
+    shot("slither_top", (30, 50, 17), (0, 0, 17), 26)
     print("rendered")
 
 

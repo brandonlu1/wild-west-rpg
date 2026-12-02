@@ -4,7 +4,9 @@
 	"could we make our first boss fight? it will be a snake boss ... a snake
 	monster with a cowboy hat, and its tail will be a machine gun barrel that
 	it will spin. it will have a few signature moves"). An original gunslinger
-	rattlesnake: hat, scars, bandolier, and a gatling gun for a tail.
+	rattlesnake: hat, scars, cartridge belts, and a gatling gun for a tail
+	that it holds straight up like a rattle and swings over its back to fire
+	(model v2, the user's notes on the first preview).
 
 	Shared by the server (Server Npc/SnakeBoss: what hits) and devices (Client
 	SnakeBossRenderer: what it looks like), like Shared.Monsters.Snake. Numbers
@@ -20,19 +22,20 @@
 	  taunt    a player came in: it rears up high and hisses with its tongue
 	           out and wiggling, the gun spinning
 	  roam     slithering to a better spot between moves
-	  gatling  the tail gun lifts over the coil and swings round (`AimAt`),
-	           spins up, then fires a stream (`Burst` seconds) at where the
+	  gatling  the tail swings the gun from upright over its back and aims it
+	           (`AimAt`), spins up, then fires a stream (`Burst` seconds) at where the
 	           target WAS a moment ago (GATLING.lag), so a player who keeps
 	           moving stays just ahead of it
 	  volley   venom: rears back, then spits globs one after another (Glob1..,
 	           GlobAt1.. = server time each leaves the mouth). Each lands
 	           VOLLEY.flight later on its red disc (splash) and leaves a
 	           puddle that burns whoever stands in it, then fades away
-	  charge   lowers its head and draws back while a red strip shows the path
-	           (ChargeFrom, ChargeTo), then rushes down it: anyone it runs
-	           into is hurt and shoved aside
+	  charge   lowers its head, the raised gun rattling, while a red strip
+	           shows the path (ChargeFrom, ChargeTo), then rushes down it:
+	           anyone it runs into is hurt and shoved aside
 	  sweep    straight after a charge: a red circle round it, then the tail
-	           swings once all the way round (SweepFrom, SweepSpin): anyone in
+	           lies out low and swings once all the way round, the coil
+	           spinning with it (SweepFrom, SweepSpin): anyone in
 	           the circle and on the ground is hurt and thrown (Movement
 	           Knock). Jump it or get out of the circle
 	  down     knocked out;  gone  hidden until it comes back
@@ -46,22 +49,25 @@ SnakeBoss.TAG = "SnakeBoss"
 SnakeBoss.NPC_TYPE = "SnakeBoss" -- its row in Tables.NpcTypes
 
 SnakeBoss.SCALE = 1.8 -- the Blender body is drawn this many times bigger
-SnakeBoss.SEGMENTS = 28 -- body segments, neck to tail (SnakeBossMesh.radius gives each one's thickness)
-SnakeBoss.NECK = 3 -- of them in front of the root: the raised neck
+-- 40 segments (was 28) so it bends smoothly (user, 2026-12-02: "make the
+-- snake longer too please to allow for a more fluid movement"). How many of
+-- them stand up in the neck depends on the pose (Client SnakeBossRenderer).
+SnakeBoss.SEGMENTS = 40 -- body segments, neck to tail (SnakeBossMesh.radius gives each one's thickness)
 SnakeBoss.CHORD = 1.0 -- studs between spine joints at scale 1
-SnakeBoss.RAISE = 9 -- tail joints that lift out of the coil to hold the gun
+SnakeBoss.RAISE = 12 -- studs of tail (scale 1) that rise out of the coil to hold the gun over its back
 
 SnakeBoss.HULL = Vector3.new(5, 3.2, 8)
 SnakeBoss.HIP_HEIGHT = 0.2
 SnakeBoss.ROOT_Y = SnakeBoss.HIP_HEIGHT + SnakeBoss.HULL.Y / 2 -- the root's height above the ground
-SnakeBoss.BAR_HEIGHT = 11 -- the overhead bar's anchor above the root: clear of the hat
+SnakeBoss.BAR_HEIGHT = 14 -- the overhead bar's anchor above the root: clear of the hat and the raised barrel
 
--- Root space. The coil round the neck's base, the neck, and the head reared
--- up (with the hat). Fixed boxes, not body parts (CLAUDE.md).
+-- Root space. The coil round the neck's base, the neck's S, and the head
+-- reared up (with the hat), measured on the preview's poses (tools/monsters/
+-- snakeboss.py lay_spine). Fixed boxes, not body parts (CLAUDE.md).
 SnakeBoss.HITBOXES = {
-	{ name = "Body", size = Vector3.new(19, 4.4, 19), offset = CFrame.new(0, 0.4, 0.5) },
-	{ name = "Body", size = Vector3.new(4.4, 5, 4.4), offset = CFrame.new(0, 2.8, -0.8) },
-	{ name = "Head", size = Vector3.new(5.6, 5.6, 6.6), offset = CFrame.new(0, 5.8, -4.2) },
+	{ name = "Body", size = Vector3.new(20, 3.8, 18.5), offset = CFrame.new(0.6, 0.1, 1) },
+	{ name = "Body", size = Vector3.new(4.4, 9.5, 6), offset = CFrame.new(0, 4.7, 0.5) },
+	{ name = "Head", size = Vector3.new(6, 5.6, 8.5), offset = CFrame.new(0, 7.2, -6.75) },
 }
 
 -- Where it lives: a sand circle ahead of the spawn, past the Gunslingers'
@@ -147,17 +153,19 @@ SnakeBoss.SWEEP = {
 	windup = 0.75, -- the red circle grows while the tail draws back
 	swing = 0.45, -- one full turn
 	recover = 0.6,
-	reach = 17, -- studs from the root
+	reach = 20, -- studs from the root: the gun's back passes 14 out, the muzzle about 21.6 (the v2 coil is bigger)
 	clear = 2.0, -- studs a player's root must be above its standing height to jump it
 	damage = 18,
 	throw = 78, -- studs a second, outward (Movement Knock)
 }
 
 -- Where the gun's back (the tail tip, spine joint SEGMENTS) is held while it
--- shoots: up over the coil, to its right (base frame). The gun points along
--- the last tail bone, so the muzzle is MUZZLE_OUT further along the aim.
-SnakeBoss.GUN_HOLD = Vector3.new(3.9, 6.4, 2.6) * SnakeBoss.SCALE
-SnakeBoss.MUZZLE_OUT = 4.67 * SnakeBoss.SCALE -- SnakeBossMesh.muzzle.Z - gunAxis.Z, at game size
+-- shoots: swung over its back, up and to its right (base frame; the
+-- preview's firing pose, tools/monsters/snakeboss.py GUN_HOLD). The gun
+-- points along the last tail bone, so the muzzle is MUZZLE_OUT further along
+-- the aim.
+SnakeBoss.GUN_HOLD = Vector3.new(3.4, 7.0, 2.8) * SnakeBoss.SCALE
+SnakeBoss.MUZZLE_OUT = 4.25 * SnakeBoss.SCALE -- SnakeBossMesh.muzzle.Z - gunAxis.Z, at game size
 
 function SnakeBoss.base(rootCFrame: CFrame): CFrame
 	return rootCFrame * CFrame.new(0, -SnakeBoss.ROOT_Y, 0)
