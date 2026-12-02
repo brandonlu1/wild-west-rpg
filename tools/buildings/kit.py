@@ -1449,8 +1449,7 @@ def kit_sheet(Y):
     return spans
 
 
-def kit_parts(Y):
-    x = 0.0
+def kit_parts(Y, x=0.0):
     b = piece('Kit_Porch_Tin_Diag', 'Kit')
     with b.at(x, Y, 0):
         porch(b, 0, 8, 8.0, [0.4, 7.6], 11.0, 12.6, 'tin', 'diag')
@@ -1603,9 +1602,9 @@ def main():
     saloon(42.0)
     bank(100.0)
     jail(150.0)
-    KY, PY = 420.0, 700.0          # kit rows far behind the street, each shot from its own clear ground
+    KY, PX = 420.0, 300.0          # kit rows far behind the street; the parts row sits off to the side, out of the wall shots
     spans = kit_sheet(KY)
-    parts_w = kit_parts(PY)
+    parts_end = kit_parts(KY, PX)
     stats = {}
     for b in PIECES:
         ob = b.build()
@@ -1616,7 +1615,7 @@ def main():
     with open(os.path.join(OUT, 'stats.json'), 'w') as f:
         json.dump(stats, f, indent=1)
     cam = setup_render()
-    shoot(cam, 'street', (-30, -62, 9), (95, 6, 13), 30, (1800, 1000))
+    shoot(cam, 'street', (70, -122, 11), (91, 0, 14.5), 24, (1900, 860))
     shoot(cam, 'gunsmith', (-12, -40, 6.5), (16, 0, 11), 32)
     shoot(cam, 'saloon', (38, -62, 8), (66, 0, 17), 30)
     shoot(cam, 'bank', (98, -50, 7), (120, 0, 16), 32)
@@ -1628,7 +1627,7 @@ def main():
         shoot(cam, name, (cx - d * 0.22, y - d, zc + d * 0.07), (cx, y, zc), lens, res)
     fit('kit_walls_wood', *spans['wood'], KY, 7.0, 70, (1900, 640))
     fit('kit_walls_masonry', *spans['masonry'], KY, 7.0, 70, (1600, 720))
-    fit('kit_parts', -2.0, parts_w, PY, 8.5, 50, (1900, 640))
+    fit('kit_parts', PX - 2.0, parts_end, KY, 8.5, 50, (1900, 640))
 
 
 main()
