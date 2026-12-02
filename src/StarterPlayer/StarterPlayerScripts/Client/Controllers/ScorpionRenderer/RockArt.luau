@@ -12,8 +12,14 @@
 	                   a sand ring bursts out and dust puffs pop up
 	  Sting impact     the same sand ring and dust where the stinger lands,
 	                   and dust while it tugs it out
-	  Digging          dust kicked up while it claws a boulder out of the sand
-	  Rising rocks     a new boulder in a den pushes up out of the sand
+	  Digging          dust bursting up round its feet while it shakes its
+	                   body in the sand, and the ground rumbles near it
+	  Rising rocks     a new boulder in a den breaks out of the sand: a mound
+	                   heaves up and cracks open, the boulder pushes up through
+	                   it (overshooting a touch and settling) throwing rock
+	                   chunks and dust, then the mound sinks away
+	Rock chunks and the sand mound are the Blender pieces
+	(tools/vfx/boulder.py, ReplicatedStorage.Art.boulder) once loaded.
 
 	Big hits near this player's character shake the camera (Feel.CameraShake).
 ]]
@@ -52,6 +58,25 @@ type Flight = {
 	splashRadius: number,
 	spin: Vector3,
 }
+
+-- A copy of one of the Blender boulder pieces, `width` studs across at its
+-- widest (nil until the art has loaded).
+local function artPiece(name: string, width: number): MeshPart?
+	local art = ReplicatedStorage:FindFirstChild("Art")
+	local set = art and art:FindFirstChild("boulder")
+	local template = set and set:FindFirstChild(name)
+	if template == nil or not template:IsA("MeshPart") then
+		return nil
+	end
+	local piece = template:Clone()
+	local size = template.Size
+	piece.Size = size * (width / math.max(size.X, size.Y, size.Z))
+	piece.Anchored = true
+	piece.CanCollide = false
+	piece.CanQuery = false
+	piece.CanTouch = false
+	return piece
+end
 
 local folder: Instance = Workspace
 local pieces: { Piece } = {}
@@ -184,20 +209,25 @@ local function dustBurst(point: Vector3, count: number, spread: number)
 	end
 end
 
-local function chunks(point: Vector3, count: number)
+local function chunks(point: Vector3, count: number, power: number?)
+	local push = power or 1
 	for i = 1, count do
-		local chunk = Instance.new("Part")
 		local size = roll:NextNumber(0.5, 1.1)
-		chunk.Size = Vector3.new(size, size * roll:NextNumber(0.6, 1), size * roll:NextNumber(0.7, 1.2))
-		chunk.Color = ROCK_TONES[i % #ROCK_TONES + 1]
-		chunk.Material = Enum.Material.SmoothPlastic
-		chunk.Anchored = true
-		chunk.CanCollide = false
-		chunk.CanQuery = false
-		chunk.CanTouch = false
+		local chunk: BasePart = artPiece(`Rock{i % 3 + 1}`, size) :: any
+		if chunk == nil then
+			local block = Instance.new("Part")
+			block.Size = Vector3.new(size, size * roll:NextNumber(0.6, 1), size * roll:NextNumber(0.7, 1.2))
+			block.Color = ROCK_TONES[i % #ROCK_TONES + 1]
+			block.Material = Enum.Material.SmoothPlastic
+			block.Anchored = true
+			block.CanCollide = false
+			block.CanQuery = false
+			block.CanTouch = false
+			chunk = block
+		end
 		chunk.Parent = folder
 		local angle = roll:NextNumber(0, 2 * math.pi)
-		local velocity = Vector3.new(math.cos(angle) * roll:NextNumber(8, 16), roll:NextNumber(10, 20), math.sin(angle) * roll:NextNumber(8, 16))
+		local velocity = Vector3.new(math.cos(angle) * roll:NextNumber(8, 16), roll:NextNumber(10, 20), math.sin(angle) * roll:NextNumber(8, 16)) * push
 		local spin = Vector3.new(roll:NextNumber(-12, 12), roll:NextNumber(-12, 12), roll:NextNumber(-12, 12))
 		local start = point + Vector3.new(0, 0.8, 0)
 		local base = chunk.Size
@@ -312,12 +342,21 @@ function RockArt.scorpion(model: Model, base: CFrame, state: string, t: number, 
 		shake(point, 0.35 * math.min(kind.scale, 1), 22 * kind.scale)
 	end
 
-	local dusty = (state == "sting" and t >= sting.hit and t < sting.pullOut + 0.1)
-		or (state == "dig" and t < kind.dig.take + 0.1)
+	local dig = kind.dig
+	local shaking = state == "dig" and t >= dig.shakeFrom and t < dig.shakeTo
+	if shaking and now >= watch.nextDust then
+		-- Sand bursting up all round it as it shakes, and the ground rumbling.
+		watch.nextDust = now + 0.07
+		local angle = roll:NextNumber(0, 2 * math.pi)
+		local out = Vector3.new(math.cos(angle) * 6.5, 0, math.sin(angle) * 7.5 - 1) * kind.scale
+		local point = base:PointToWorldSpace(out)
+		dustBurst(Vector3.new(point.X, base.Y, point.Z), 2, 1.8 * kind.scale)
+		shake(base.Position, 0.06, 30 * kind.scale)
+	end
+	local dusty = state == "sting" and t >= sting.hit and t < sting.pullOut + 0.1
 	if dusty and now >= watch.nextDust then
 		watch.nextDust = now + 0.12
-		local spot = if state == "dig" then kind.grab.point else sting.point
-		local point = base:PointToWorldSpace(spot)
+		local point = base:PointToWorldSpace(sting.point)
 		dustBurst(Vector3.new(point.X, base.Y, point.Z), 1, 1.5 * kind.scale)
 	end
 end
@@ -333,18 +372,50 @@ function RockArt.rising(rock: Model)
 	local final = rock:GetPivot()
 	local radius = Scorpion.kind("Mother").boulderRadius
 	local depth = radius * 2.2
-	local life = 0.45
+	local life = 0.55
+	local ground = final.Position - Vector3.new(0, radius * 0.75, 0)
 	rock:PivotTo(final - Vector3.new(0, depth, 0))
-	dustBurst(final.Position - Vector3.new(0, radius * 0.75, 0), 5, 2)
+	-- The sand heaves up first, then cracks open as the rock comes through.
+	local mound = artPiece("SandMound", radius * 3.2)
+	if mound then
+		mound.Parent = folder
+	end
+	local moundSize = if mound then mound.Size else Vector3.zero
+	local burst = false
 	add({
+		part = mound,
 		age = 0,
 		update = function(age)
-			if rock.Parent == nil then
+			if rock.Parent == nil and mound == nil then
 				return false
 			end
+			if age >= 0.08 and not burst then
+				burst = true
+				sandRing(ground, radius * 1.9)
+				dustBurst(ground, 7, radius * 1.2)
+				chunks(ground, 5, 0.7)
+				shake(ground, 0.18, 30)
+			end
+			-- The rock: up fast, a little past, and settles.
 			local p = math.min(1, age / life)
-			rock:PivotTo(final - Vector3.new(0, depth * (1 - p) ^ 3, 0))
-			return p < 1
+			local rise = 1 - (1 - p) ^ 3
+			local over = math.sin(math.pi * math.clamp((p - 0.55) / 0.45, 0, 1)) * 0.12
+			if rock.Parent then
+				rock:PivotTo(final - Vector3.new(0, depth * (1 - rise) - radius * over, 0))
+			end
+			-- The mound: heaves up, holds round the rock, sinks away.
+			if mound then
+				local grow = math.clamp(age / 0.12, 0, 1)
+				local sink = math.clamp((age - 0.9) / 0.5, 0, 1)
+				local scale = (0.35 + 0.65 * grow) * (1 - 0.3 * sink)
+				mound.Size = Vector3.new(moundSize.X * scale, moundSize.Y * scale * (1 - sink), moundSize.Z * scale)
+				mound.CFrame = CFrame.new(ground + Vector3.new(0, mound.Size.Y * 0.5 - 0.05, 0))
+				if sink >= 1 then
+					mound:Destroy()
+					mound = nil
+				end
+			end
+			return mound ~= nil or p < 1
 		end,
 	})
 end

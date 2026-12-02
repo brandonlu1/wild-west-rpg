@@ -9,14 +9,21 @@
 	         planted in the world. A foot steps when the body has moved it
 	         too far from where it would rest, in two alternating sets
 	         (front-left, 2nd-right, 3rd-left, back-right, and the rest), so
-	         it scuttles in any direction, sideways included.
+	         it scuttles in any direction, sideways included. Moving
+	         faster, it lets a foot drift further before stepping (longer
+	         strides, not a blur of tiny ones), and the body rises a touch
+	         and rolls toward the planted side with each set's step, so it
+	         carries its weight on its feet instead of gliding (user
+	         2026-12-02).
 	  Tail   one smooth curl (Scorpion.solveTail) that puts the stinger on a
 	         point: curled over the back at rest, reared back for the sting,
 	         then on the kind's sting point, where the server deals the damage.
 	         Each segment's ridged back faces the inside of the curl.
 	  Claws  two-bone IK arms with an opening pincer: snapping at rest,
 	         around the boulder when the mother carries one.
-	  Body   rears up, ducks and leans with each move.
+	  Body   rears up, ducks and leans with each move. Digging, it hunkers
+	         down and shakes its whole body in the sand (`shake`) while the
+	         boulders come up, then reaches for the one in front.
 
 	Every shape is at scale 1 (Scorpion, ScorpionMesh) and the kind scales it
 	(the model's `Variant` attribute: Mother or Small). What it is doing comes
@@ -41,6 +48,9 @@ local PIVOT = Vector3.new(0, 2.2, -0.6) -- the body rears and ducks about this
 local STEP_REACH = 1.25 -- studs a foot may drift from rest before it steps (scale 1)
 local STEP_HEIGHT = 0.9
 local CROUCH = -0.6 -- the body hangs this much lower than the hull's height: low and heavy, knees up
+local STEP_REACH_MAX = 2.1 -- moving fast, a foot drifts up to this far (scale 1) before it steps
+local STEP_BOB = 0.12 -- the body rises this much (scale 1) mid-step
+local STEP_ROLL = 0.035 -- and rolls this far (radians) toward the planted set
 local GROUPS = { [1] = 1, [2] = 2, [3] = 1, [4] = 2 } -- right legs; the left take the other set
 local BODY_PIECES = {
 	{ name = "Prosoma", role = "shell" },
@@ -101,6 +111,9 @@ export type Look = {
 	lastBase: Vector3?,
 	velocity: Vector3,
 	lastStep: number,
+	stepBob: number, -- 0..1: how far through a step the stepping set is (last frame)
+	stepRoll: number, -- -1..1: which set is stepping, eased (the body rolls off it)
+	shake: number, -- 0..1: the dig's body shake, eased
 	ground: GroundRay.GroundRay, -- finds solid ground under a foot
 	-- for RockArt: where things happen this frame
 	baseCFrame: CFrame,
@@ -268,6 +281,9 @@ function Look.new(model: Model, root: BasePart): Look
 		lastBase = nil,
 		velocity = Vector3.zero,
 		lastStep = 0,
+		stepBob = 0,
+		stepRoll = 0,
+		shake = 0,
 		ground = GroundRay.new(model),
 		baseCFrame = Scorpion.base(root.CFrame, kind),
 		state = "roam",
@@ -311,6 +327,7 @@ type Want = {
 	clawRate: number,
 	hold: Vector3?, -- boulder centre while carried
 	folded: boolean,
+	shake: number, -- 0..1: the dig's whole-body shake
 }
 
 local IDLE_TIP = Vector3.new(0, 7.4, -0.3) -- arched well forward over the back
@@ -349,6 +366,7 @@ local function wanted(kind: Scorpion.Kind, state: string, t: number, now: number
 		clawRate = 8 * tempo,
 		hold = nil,
 		folded = false,
+		shake = 0,
 	}
 
 	if state == "sting" then
@@ -401,22 +419,35 @@ local function wanted(kind: Scorpion.Kind, state: string, t: number, now: number
 		end
 	elseif state == "dig" then
 		local d = kind.dig
-		if t < d.take then
-			local a, b = math.sin(t * 15), math.sin(t * 15 + math.pi)
-			want.wrist = Vector3.new(2.8, 0.1 + 0.8 * math.max(0, a), -6.8 + 0.7 * a)
-			want.aim = want.wrist + Vector3.new(-0.3, -0.6, -1)
-			want.wristL = Vector3.new(-2.8, 0.1 + 0.8 * math.max(0, b), -6.8 + 0.7 * b)
-			want.aimL = (want.wristL :: Vector3) + Vector3.new(0.3, -0.6, -1)
-			want.open, want.openL = 0.45, 0.45
-			want.clawRate = 22
-			want.pitch = 0.15
-			want.lift = -0.3
+		if t < d.shakeTo then
+			-- Hunkered down, pincers spread and pressed into the sand, tail
+			-- high and quivering, the whole body shaking.
+			local settle = smooth(phase(t, 0, d.shakeFrom))
+			local ramp = 0.12 / tempo
+			want.shake = phase(t, d.shakeFrom, d.shakeFrom + ramp) * (1 - phase(t, d.shakeTo - ramp, d.shakeTo))
+			want.wrist = Vector3.new(4.6, 0.35, -5.6)
+			want.aim = Vector3.new(6.4, 0.1, -7.0)
+			want.wristL, want.aimL = mirror(want.wrist), mirror(want.aim)
+			want.open, want.openL = 0.55, 0.55
+			want.clawRate = 14
+			want.pitch = 0.08 * settle
+			want.lift = -0.55 * settle
+			want.tip = IDLE_TIP + Vector3.new(math.sin(now * 41) * 0.35 * want.shake, 0.7, 0.4)
+			want.tipRate = 30
+		elseif t < d.take then
+			-- Reach down to the boulder that came up in front.
+			local reach = smooth(phase(t, d.shakeTo, d.take))
+			holding(want, Scorpion.GRAB_POINT, 0.65 - 0.5 * reach)
+			want.hold = nil
+			want.clawRate = 14
+			want.pitch = 0.08 + 0.05 * reach
+			want.lift = -0.55 + 0.25 * reach
 		else
 			local p = smooth(phase(t, d.take, d.done))
-			local low = Scorpion.GRAB_POINT - Vector3.new(0, 1.6, 0)
-			holding(want, low:Lerp(Scorpion.HOLD, p), 0.12)
+			local from = carryFrom or Scorpion.GRAB_POINT
+			holding(want, from:Lerp(Scorpion.HOLD, p), 0.12)
 			want.clawRate = 30
-			want.pitch = 0.15 * (1 - p)
+			want.pitch = 0.13 * (1 - p)
 			want.lift = -0.3 * (1 - p)
 		end
 	elseif state == "throw" then
@@ -498,7 +529,8 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, folded: boolea
 		local rest = base:PointToWorldSpace(leg.rest * s)
 		local drift = Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z).Magnitude
 		local settle = speed < 0.4 and drift > 0.3 * s and now - look.lastStep > 0.25
-		if (drift > STEP_REACH * s or settle) and not stepping[3 - leg.group] then
+		local reach = math.clamp(STEP_REACH + speed / s * 0.07, STEP_REACH, STEP_REACH_MAX)
+		if (drift > reach * s or settle) and not stepping[3 - leg.group] then
 			local target = rest + flatVelocity * stepTime * 0.9
 			target = Vector3.new(target.X, groundY(look, target), target.Z)
 			leg.from = leg.foot
@@ -508,6 +540,17 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, folded: boolea
 			look.lastStep = now
 		end
 	end
+	-- The body's weight: up a touch mid-step, rolled off the stepping set.
+	local bob, roll = 0, 0
+	for _, leg in look.legs do
+		if leg.stepT then
+			local lifted = math.sin(math.pi * (leg.stepT :: number))
+			bob = math.max(bob, lifted)
+			roll += (if leg.group == 1 then 1 else -1) * lifted * 0.25
+		end
+	end
+	look.stepBob = bob
+	look.stepRoll = approach(look.stepRoll, math.clamp(roll, -1, 1), 14, dt)
 end
 
 -- A piece spanning two joints, stretched in proportion to the joint distance
@@ -602,6 +645,7 @@ function Look.update(look: Look, now: number, dt: number)
 
 	look.lift = approach(look.lift, want.lift, 8, dt)
 	look.pitch = approach(look.pitch, want.pitch, 8, dt)
+	look.shake = approach(look.shake, want.shake, 14, dt)
 	look.tip = approachV(look.tip, want.tip, want.tipRate, dt)
 	for _, claw in look.claws do
 		local right = claw.side == 1
@@ -619,11 +663,19 @@ function Look.update(look: Look, now: number, dt: number)
 	end
 
 	local crouch = if want.folded then 0 else CROUCH
+	-- The dig's shake: fast twists and rolls, the body shimmying in the sand.
+	local shake = look.shake
+	-- (the slide and the twist on their own rhythms: on one they cancelled
+	-- at the head, which stood still while only the rear swung)
+	local twist = math.sin(now * 34 * kind.tempo) * 0.08 * shake
+	local rollBy = math.sin(now * 27 * kind.tempo + 1.1) * 0.09 * shake + look.stepRoll * STEP_ROLL
+	local sideways = math.sin(now * 23 * kind.tempo + 2.3) * 0.24 * shake
+	local bob = if want.folded then 0 else look.stepBob * STEP_BOB
 	local bodyCF = base
 		* CFrame.new(PIVOT * s)
-		* CFrame.Angles(-look.pitch, 0, 0)
+		* CFrame.Angles(-look.pitch, twist, rollBy)
 		* CFrame.new(-PIVOT * s)
-		* CFrame.new(0, (look.lift + crouch) * s, 0)
+		* CFrame.new(sideways * s, (look.lift + crouch + bob) * s, 0)
 
 	stepLegs(look, base, bodyCF, want.folded, dt, now)
 

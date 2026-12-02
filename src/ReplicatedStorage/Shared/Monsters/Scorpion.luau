@@ -28,7 +28,12 @@
 	  sting  the melee: the tail rears up, stabs the ground in front, sticks
 	         in the sand for a moment (the opening to punish it), pulls out
 	  grab   (mother) reaches down and lifts a boulder lying in front of her
-	  dig    (mother) no boulder near: claws a new one out of the sand
+	  dig    (mother) no boulder near: plants her legs and shakes her whole
+	         body in the sand (DIG.shakeFrom..shakeTo) while boulders push up
+	         out of the ground round her (DIG.rises at DIG_SPOTS), then picks
+	         up the one in front (user 2026-12-02: "a dig "shake" animation
+	         ... where it shakes its body in the sand its on, and boulders
+	         surface from the ground"); the others stay in the den
 	  throw  (mother) turns to the target, pulls the boulder back over her
 	         head, flings it
 	  down   knocked out: legs fold, belly to the ground
@@ -76,7 +81,20 @@ Scorpion.STING = {
 -- mother stands to take it.
 Scorpion.GRAB_POINT = Vector3.new(0, 1.35, -7.4)
 Scorpion.GRAB = { turnUntil = 0.35, take = 0.5, done = 1.05 }
-Scorpion.DIG = { take = 1.15, done = 1.7 }
+Scorpion.DIG = {
+	shakeFrom = 0.2, -- the body shakes from here ...
+	shakeTo = 1.35, -- ... to here
+	rises = { 0.5, 0.8, 1.05 }, -- each boulder breaks out of the sand (DIG_SPOTS in order)
+	take = 1.6, -- the claws close on the front one
+	done = 2.15,
+}
+-- Where the dug boulders come up (base frame, scale 1): the first in front,
+-- where she picks it up (the grab point), the others to the sides.
+Scorpion.DIG_SPOTS = {
+	Vector3.new(0, 0, -7.4),
+	Vector3.new(7.2, 0, -4.2),
+	Vector3.new(-7.2, 0, -4.6),
+}
 
 -- The boulder over her head (carried), pulled back (windup), let go (release).
 Scorpion.HOLD = Vector3.new(0, 5.4, -5.6)
@@ -196,7 +214,7 @@ export type Kind = Variant & {
 	stingReach: number, -- root to target: close enough for the sting to land
 	sting: { turnUntil: number, strike: number, hit: number, pullOut: number, done: number, point: Vector3, radius: number },
 	grab: { turnUntil: number, take: number, done: number, point: Vector3 },
-	dig: { take: number, done: number },
+	dig: { shakeFrom: number, shakeTo: number, rises: { number }, take: number, done: number },
 	throw: { turnUntil: number, windup: number, release: number, done: number, releaseAt: Vector3 },
 }
 
@@ -240,7 +258,12 @@ function Scorpion.kind(name: string?): Kind
 		done = Scorpion.GRAB.done * pace,
 		point = Scorpion.GRAB_POINT * s,
 	}
-	kind.dig = { take = Scorpion.DIG.take * pace, done = Scorpion.DIG.done * pace }
+	local dg = Scorpion.DIG
+	local rises = {}
+	for i, at in dg.rises do
+		rises[i] = at * pace
+	end
+	kind.dig = { shakeFrom = dg.shakeFrom * pace, shakeTo = dg.shakeTo * pace, rises = rises, take = dg.take * pace, done = dg.done * pace }
 	local th = Scorpion.THROW
 	kind.throw = {
 		turnUntil = th.turnUntil * pace,
