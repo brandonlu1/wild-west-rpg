@@ -694,6 +694,14 @@ local function standAt(npc: Npc, point: Vector3)
 	local look = if towards.Magnitude > 1 then spot + towards else spot + Vector3.new(0, 0, -1)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
 	npc.root.AssemblyLinearVelocity = Vector3.zero
+	-- The server steers it (turns the root itself every frame), so the server
+	-- must own its physics. Left alone, Roblox hands a monster to the nearest
+	-- player's device, the server's turns are overwritten, and it walks on
+	-- facing the old way: backwards or sideways (user 2026-12-01: "when the
+	-- wolves are idle they walk backwards").
+	pcall(function()
+		npc.root:SetNetworkOwner(nil)
+	end)
 end
 
 local function setPresent(npc: Npc, present: boolean)

@@ -87,6 +87,7 @@ type Npc = {
 	struck: boolean,
 	landing: Vector3?,
 	rallyUntil: number,
+	walkSpeed: number, -- the speed it was told to move at (frame() slows it while it turns)
 }
 
 local services
@@ -232,7 +233,8 @@ end
 
 local function moveTo(npc: Npc, now: number, goal: Vector3, speed: number)
 	npc.goal = inDen(npc.den, goal, LEASH)
-	npc.humanoid.WalkSpeed = speedOf(npc, now, speed)
+	npc.walkSpeed = speedOf(npc, now, speed)
+	npc.humanoid.WalkSpeed = npc.walkSpeed
 	npc.humanoid:MoveTo(npc.goal :: Vector3)
 end
 
@@ -395,6 +397,7 @@ local function think(npc: Npc, now: number)
 		if npc.goal == nil or flat((npc.goal :: Vector3) - npc.root.Position).Magnitude < 2 then
 			npc.goal = randomDenSpot(npc.den, 0.85)
 		end
+		npc.walkSpeed = kind.wander
 		npc.humanoid.WalkSpeed = kind.wander
 		npc.humanoid:MoveTo(npc.goal :: Vector3)
 		return
@@ -433,6 +436,17 @@ local function frame(npc: Npc, now: number, dt: number)
 		local facesTarget = npc.mode == "backoff" or npc.mode == "hold" or npc.mode == "dart" or (npc.mode == "stalk" and toTarget ~= nil and toTarget.Magnitude < 20)
 		local facing = if facesTarget and toTarget then toTarget else npc.humanoid.MoveDirection
 		turnToward(npc, facing, TURN_RATE, dt)
+		-- Going somewhere it is not facing (a new wander spot behind it): turn
+		-- first, then go. At full speed it slid sideways or backwards while it
+		-- turned. (Not while it faces a target: backing off is meant.)
+		local heading = flat(npc.root.CFrame.LookVector)
+		local going = flat(npc.humanoid.MoveDirection)
+		if not facesTarget and heading.Magnitude > 1e-3 and going.Magnitude > 1e-3 then
+			local lined = heading.Unit:Dot(going.Unit) -- 1 facing it .. -1 facing away
+			npc.humanoid.WalkSpeed = npc.walkSpeed * math.clamp((lined - 0.2) / 0.7, 0.1, 1)
+		elseif npc.humanoid.WalkSpeed ~= npc.walkSpeed then
+			npc.humanoid.WalkSpeed = npc.walkSpeed
+		end
 	elseif npc.state == "bite" then
 		local b = kind.bite
 		if toTarget and t < b.turnUntil then
@@ -519,6 +533,14 @@ local function standAt(npc: Npc, point: Vector3)
 	local angle = roll:NextNumber(0, 2 * math.pi)
 	npc.model:PivotTo(CFrame.lookAt(spot, spot + Vector3.new(math.cos(angle), 0, math.sin(angle))))
 	npc.root.AssemblyLinearVelocity = Vector3.zero
+	-- The server steers it (turns the root itself every frame), so the server
+	-- must own its physics. Left alone, Roblox hands a monster to the nearest
+	-- player's device, the server's turns are overwritten, and it walks on
+	-- facing the old way: backwards or sideways (user 2026-12-01: "when the
+	-- wolves are idle they walk backwards").
+	pcall(function()
+		npc.root:SetNetworkOwner(nil)
+	end)
 end
 
 local function makePush(root: BasePart): LinearVelocity
@@ -611,6 +633,7 @@ local function build(variant: string, den: string, index: number)
 		struck = false,
 		landing = nil,
 		rallyUntil = 0,
+		walkSpeed = kind.wander,
 	}
 	setMode(npc, "wander")
 	standAt(npc, randomDenSpot(den, 0.6))
