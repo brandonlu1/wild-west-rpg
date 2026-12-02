@@ -597,10 +597,10 @@ TRUNK = Tube([
     ((0, 4.98, -0.10), 1.22, 1.08, 1.60, 2.3, 0.18),    # the barrel
     ((0, 5.05, 0.95), 1.22, 1.03, 1.44, 2.3, 0.14),
     ((0, 5.15, 1.85), 1.18, 1.05, 1.22, 2.3, 0.12),     # the flank: the belly rises
-    ((0, 5.15, 2.65), 1.20, 1.08, 1.25, 2.4, 0.10),     # the hindquarters
-    ((0, 5.00, 3.35), 1.02, 0.98, 1.20, 2.3, 0.10),     # the croup falls to the tail
-    ((0, 4.75, 3.85), 0.70, 0.80, 0.95),                # the buttocks
-    ((0, 4.60, 4.08), 0.30, 0.35, 0.40),
+    ((0, 5.15, 2.65), 1.20, 1.08, 1.20, 2.4, 0.10),     # the hindquarters
+    ((0, 5.08, 3.25), 1.02, 0.98, 1.00, 2.3, 0.10),     # the croup falls to the tail
+    ((0, 4.98, 3.62), 0.72, 0.80, 0.78),                # the rump: round, over the thighs
+    ((0, 4.92, 3.84), 0.30, 0.38, 0.40),
 ], JT, bulges=[
     ((1.00, 5.15, -2.40), 0.70, 0.14),    # the shoulder blade
     ((1.10, 4.30, -1.85), 0.48, 0.11),    # the triceps, above the elbow
@@ -609,16 +609,14 @@ TRUNK = Tube([
     ((0.60, 5.95, 2.75), 0.50, 0.06),     # the croup muscles
     ((1.05, 5.00, 2.95), 0.85, 0.15),     # the quarters
     ((1.02, 4.25, 2.05), 0.42, 0.08),     # the stifle
-    ((0.55, 4.70, 3.85), 0.45, 0.09),     # the buttock
     ((1.22, 5.00, 1.55), 0.40, -0.06),    # the hollow of the flank
     ((1.18, 4.45, -1.15), 0.32, -0.05),   # behind the elbow
     ((1.00, 5.35, -1.55), 0.30, -0.04),   # behind the shoulder blade
-    ((0.00, 4.90, 4.00), 0.30, -0.08),    # between the buttocks
 ])
 NECK = Tube([
-    ((0, 4.55, -2.05), 1.05, 1.75, 1.25),               # its root, inside the shoulders
-    ((0, 5.30, -2.72), 0.94, 1.42, 1.22, 2.2, 0.25),    # its underside here is the breast
-    ((0, 6.10, -3.20), 0.70, 1.14, 1.04, 2.2, 0.36),
+    ((0, 4.75, -2.05), 1.00, 1.55, 0.95),               # its root, inside the shoulders
+    ((0, 5.40, -2.72), 0.88, 1.32, 0.92, 2.2, 0.25),    # it runs down into the breast
+    ((0, 6.10, -3.20), 0.68, 1.12, 0.92, 2.2, 0.36),
     ((0, 6.85, -3.68), 0.54, 0.92, 0.84, 2.2, 0.38),    # top = the crest (arched), bottom = the throat
     ((0, 7.45, -4.18), 0.46, 0.74, 0.70, 2.2, 0.32),
     ((0, 7.82, -4.66), 0.42, 0.58, 0.60, 2.2, 0.22),    # the throatlatch
@@ -663,7 +661,7 @@ _plain_head = Tube(head_stations(HEAD_ROWS), JH)
 EYE_T = _plain_head.t_where(head_f, 0.31)
 EYE_U = 0.41 * JH
 EYE = _plain_head.point(EYE_T, -EYE_U)   # -u is the horse's right (+x) on the head and neck
-EYE_R = 0.16                             # big, friendly eyes (stylized)
+EYE_R = 0.115                            # simple dark eyes
 NOSTRIL = _plain_head.point(_plain_head.t_where(head_f, 0.95), -0.34 * JH)
 HEAD = Tube(head_stations(HEAD_ROWS), JH, bulges=[
     ((EYE.x - 0.04, EYE.y + 0.15, EYE.z + 0.04), 0.18, 0.06),      # the brow over the eye
@@ -704,10 +702,10 @@ def front_leg(s):
 
 def hind_leg(s):
     return Tube(chunky([
-        ((0.66 * s, 5.10, 2.50), 0.85, 0.45, 0.45),     # inside the quarters
-        ((0.82 * s, 4.40, 2.30), 0.80, 0.46, 0.42),     # the thigh
-        ((0.90 * s, 3.90, 1.95), 0.62, 0.40, 0.34),     # the stifle
-        ((0.88 * s, 3.20, 2.45), 0.50, 0.32, 0.29),     # the gaskin
+        ((0.64 * s, 5.10, 2.55), 0.98, 0.52, 0.52),     # inside the quarters
+        ((0.80 * s, 4.40, 2.42), 0.98, 0.58, 0.52),     # the thigh: deep fore and aft
+        ((0.88 * s, 3.85, 2.12), 0.74, 0.48, 0.42),     # the stifle
+        ((0.88 * s, 3.20, 2.45), 0.56, 0.35, 0.31),     # the gaskin
         ((0.85 * s, 2.60, 2.95), 0.34, 0.25, 0.23),
         ((0.84 * s, 2.35, 3.15), 0.33, 0.23, 0.23),     # the hock
         ((0.82 * s, 1.90, 3.08), 0.21, 0.18, 0.18),
@@ -838,6 +836,15 @@ def build_body():
         root = head_point(0.06, 0.2, 0.22 * side)
         F.spike(root, root + Vector((0.14 * side, 0.86, -0.1)), 0.27, bend=Vector((0.04 * side, 0, 0.06)), n=16, samples=10,
                 squash=0.42, up=Vector((0.6 * side, 0, -0.8)), power=0.85, tip_r=0.05)
+    F.tag = "trunk"                          # the breast fills the front of the chest under the neck
+    F.ball((0, 4.62, -2.62), (0.82, 0.74, 0.62), segs=24)
+    for side in (1, -1):
+        F.tag = "leg"
+        F.ball((0.8 * side, 4.3, 2.0), (0.32, 0.72, 0.5), segs=20)        # the quads, over the stifle
+        F.ball((0.74 * side, 4.4, 3.0), (0.34, 0.82, 0.44), segs=20)      # the hamstrings, behind the thigh
+        F.tag = "head"
+        F.ball(head_point(0.22, -0.42, 0.36 * side), (0.24, 0.5, 0.42), axes=((1, 0, 0), tuple(HEAD_UP), tuple(HEAD_DIR)),
+               segs=20)                                                    # the big round jaw muscle
     F.tag = "neck"                           # fill the throat, so the head flows into the neck
     F.ball(head_point(0.12, -0.62), (0.36, 0.42, 0.42), axes=((1, 0, 0), tuple(HEAD_UP), tuple(HEAD_DIR)), segs=20)
     S = sk.Sculpt(F, "Body", 0.03)
@@ -1169,23 +1176,19 @@ for v, w in zip(body.data.vertices, was):
     chest.add([v.index], own + (1 - own) * (1 - keep) if keep > 0.0 else 1.0, "REPLACE")
 
 # Piece names must not repeat a bone name (the importer then moves the bone onto the piece).
-# The eyes: a white, a big brown iris and a pupil (the game colours each by name).
-for name, scale, depth, flat in (("Eyes", (1.12, 0.95, 1.0), 0.0, False), ("Irises", (0.66, 0.66, 0.24), 0.86, True),
-                                 ("Pupils", (0.32, 0.38, 0.1), 1.07, True)):
-    EF = sk.Forms()
-    EF.tag = "eye"
-    for side in (1, -1):
-        e, n, g, a, v = eye_frame(side)
-        r = EYE_R
-        EF.ball(e + g * (r * depth), (r * scale[0], r * scale[1], r * scale[2]), axes=(tuple(a), tuple(v), tuple(g)), segs=20)
-    obj, _, _, _ = EF.finish(name)
-    for poly in obj.data.polygons:
-        poly.use_smooth = True
-    me = obj.data
-    attr = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
-    for d_ in attr.data:
-        d_.color = (1, 1, 1, 1)
-    PIECES.append((name, "Head", "horse", obj))
+# The eyes: one simple dark glossy piece each side, set in its lids (the game colours it dark glass).
+EF = sk.Forms()
+EF.tag = "eye"
+for side in (1, -1):
+    e, n, g, a, v = eye_frame(side)
+    EF.ball(e, (EYE_R * 1.15, EYE_R * 0.95, EYE_R), axes=(tuple(a), tuple(v), tuple(g)), segs=20)
+eyes_obj, _, _, _ = EF.finish("Eyes")
+for poly in eyes_obj.data.polygons:
+    poly.use_smooth = True
+attr = eyes_obj.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+for d_ in attr.data:
+    d_.color = (1, 1, 1, 1)
+PIECES.append(("Eyes", "Head", "horse", eyes_obj))
 piece("Blanket", "Chest", "saddle", blanket)
 piece("Saddle", "Chest", "saddle", saddle)
 piece("Fenders", "Chest", "saddle", fenders)
@@ -1271,9 +1274,7 @@ if DO_RENDER:
         c, h, f = COATS[coat]
         tint(body, c, stored)
         tint(hair, h, stored)
-        tint(parts["Eyes"], (238, 232, 222), stored)
-        tint(parts["Irises"], (178, 102, 40), stored)
-        tint(parts["Pupils"], (14, 10, 10), stored)
+        tint(parts["Eyes"], (24, 18, 16), stored)
         for name, rgb in TACK.items():
             tint(parts[name], rgb, stored)
 
