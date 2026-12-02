@@ -49,12 +49,6 @@ local BONE_ORDER = {
 	"FrontUpper.R", "FrontLower.R", "FrontPaw.R", "HindUpper.R", "HindLower.R", "Hock.R", "HindPaw.R",
 	"FrontUpper.L", "FrontLower.L", "FrontPaw.L", "HindUpper.L", "HindLower.L", "Hock.L", "HindPaw.L",
 }
-local LEG_BONE = {} -- bones rolled by "ahead" (the rest by "up")
-for _, name in BONE_ORDER do
-	if name:find("Front") or name:find("Hind") or name:find("Hock") then
-		LEG_BONE[name] = true
-	end
-end
 
 type Gait = { duty: number, period: number, lift: number, bob: number, rock: number, offsets: { [string]: number } }
 -- period: seconds per cycle at scale 1 (bigger animals: times sqrt(scale)).
@@ -105,6 +99,12 @@ type Leg = {
 	settle: number?, -- seconds into a settling step
 	settleTime: number, -- how long that step takes
 	lastP: number?, -- where it was in the gait's cycle last frame
+	-- A swing keeps the gait numbers it lifted with: a gait change mid-swing
+	-- used to move its landing spot and arc at once (the foot popped).
+	swingTime: number, -- seconds the swing takes
+	lead: number, -- seconds of travel it lands ahead of the hip
+	liftHeight: number, -- arc height (scale 1)
+	curl: number, -- the paw's curl, eased (0 flat .. 1 fully curled)
 }
 
 type Rigid = { part: BasePart, bone: string, offset: CFrame, hinged: boolean }
@@ -137,6 +137,8 @@ export type Look = {
 	lastSettle: number,
 	lift: number,
 	pitch: number,
+	bobAmp: number, -- the gait's bob and rock, eased across gait changes
+	rockAmp: number,
 	headOff: Vector3,
 	headDir: Vector3,
 	jawOpen: number,
@@ -231,6 +233,8 @@ function Look.new(model: Model, root: BasePart): Look
 		lastSettle = 0,
 		lift = 0,
 		pitch = 0,
+		bobAmp = 0,
+		rockAmp = 0,
 		headOff = Vector3.zero,
 		headDir = (joint.nose - joint.neckTop).Unit,
 		jawOpen = 0,
@@ -325,6 +329,10 @@ function Look.new(model: Model, root: BasePart): Look
 			settle = nil,
 			settleTime = SETTLE_TIME,
 			lastP = nil,
+			swingTime = 0.3,
+			lead = 0,
+			liftHeight = 0.3,
+			curl = 0,
 		})
 	end
 	Look.plantFeet(look)
@@ -385,11 +393,29 @@ local function approach(c: number, w: number, r: number, dt: number): number
 	return c + (w - c) * (1 - math.exp(-r * dt))
 end
 
+-- Soft reach: past SOFT_FROM of a leg's full length the solved distance only
+-- creeps toward full length, and the two bones stretch up to SOFT_STRETCH to
+-- make up the difference. A plain solve snaps the knee out from straight in
+-- one frame as a stretched foot comes back into reach (0.7 studs measured
+-- in a gallop), and the wolf's front legs stand 99% straight, so every bob
+-- flicked the elbows (user 2026-12-01: "REALLY glitchy").
+local SOFT_FROM = 0.95
+local SOFT_STRETCH = 1.025
+
 -- Two bones from `a` toward `target`, lengths l1 then l2, bending toward
 -- `pole`. Returns the middle joint and the end (pulled in if out of reach).
 local function ik2(a: Vector3, target: Vector3, l1: number, l2: number, pole: Vector3): (Vector3, Vector3)
 	local offset = target - a
-	local distance = math.clamp(offset.Magnitude, math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3)
+	local reach = l1 + l2
+	local want = offset.Magnitude
+	local soft = reach * (1 - SOFT_FROM)
+	local solved = want
+	if want > reach - soft then
+		solved = reach - soft + soft * (1 - math.exp(-(want - (reach - soft)) / soft))
+	end
+	local stretch = math.clamp(want / math.max(solved, 1e-4), 1, SOFT_STRETCH)
+	l1, l2 = l1 * stretch, l2 * stretch
+	local distance = math.clamp(solved * stretch, math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3)
 	local dir = if offset.Magnitude > 1e-4 then offset.Unit else Vector3.new(0, -1, 0)
 	local along = (l1 * l1 - l2 * l2 + distance * distance) / (2 * distance)
 	local out = math.sqrt(math.max(0, l1 * l1 - along * along))
@@ -398,16 +424,14 @@ local function ik2(a: Vector3, target: Vector3, l1: number, l2: number, pole: Ve
 	return a + dir * along + side * out, a + dir * distance
 end
 
--- An orientation with +Y along `dir`, rolled by `hint` (`alt` when the two
--- nearly line up).
-local function basis(dir: Vector3, hint: Vector3, alt: Vector3): CFrame
-	if math.abs(dir:Dot(hint)) > 0.97 then
-		hint = alt
+-- The smallest rotation taking unit vector `from` onto unit vector `to`.
+local function smallestTurn(from: Vector3, to: Vector3): CFrame
+	local axis = from:Cross(to)
+	local sine = axis.Magnitude
+	if sine < 1e-6 then
+		return CFrame.identity
 	end
-	local x = hint:Cross(dir)
-	x = if x.Magnitude > 1e-5 then x.Unit else Vector3.new(1, 0, 0)
-	local z = x:Cross(dir).Unit
-	return CFrame.fromMatrix(Vector3.zero, x, dir, z)
+	return CFrame.fromAxisAngle(axis / sine, math.atan2(sine, from:Dot(to)))
 end
 
 local function groundY(look: Look, point: Vector3): number
@@ -462,6 +486,7 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 		-- Its length is fixed as it starts. While moving, it takes as long as a
 		-- stride's swing; standing, a quick shuffle.
 		leg.settleTime = if moving then period * (1 - g.duty) else SETTLE_TIME * math.sqrt(s)
+		leg.lead = if moving then period * g.duty * 0.5 else 0
 		leg.from = leg.foot
 		leg.to = Vector3.new(rest.X, groundY(look, rest), rest.Z)
 		look.lastSettle = now
@@ -472,7 +497,8 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 		if leg.settle and not want.air and not want.folded then
 			leg.settle = (leg.settle :: number) + dt
 			local q = math.min(1, (leg.settle :: number) / leg.settleTime)
-			local target = if moving then rest + flatVelocity * (period * g.duty * 0.5) else rest
+			-- (the lead it set off with: the velocity eases, so this never jumps)
+			local target = rest + flatVelocity * leg.lead
 			leg.to = Vector3.new(target.X, leg.to.Y, target.Z)
 			leg.foot = leg.from:Lerp(leg.to, q * q * (3 - 2 * q)) + UP * (math.sin(math.pi * q) * 0.3 * s)
 			leg.q = q
@@ -510,14 +536,17 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 				leg.swing = true
 				leg.from = leg.foot
 				leg.q = 0
+				leg.swingTime = period * (1 - g.duty)
+				leg.lead = period * g.duty * 0.5
+				leg.liftHeight = g.lift
 			end
 			if leg.swing then
-				local q = math.min(1, leg.q + dt / (period * (1 - g.duty)))
+				local q = math.min(1, leg.q + dt / leg.swingTime)
 				-- Land half a stance ahead of the hip, so the foot passes under it mid-stance.
-				local land = rest + flatVelocity * (period * g.duty * 0.5)
+				local land = rest + flatVelocity * leg.lead
 				leg.to = Vector3.new(land.X, groundY(look, land), land.Z)
 				local e = q * q * (3 - 2 * q)
-				leg.foot = leg.from:Lerp(leg.to, e) + UP * (math.sin(math.pi * q) * g.lift * s)
+				leg.foot = leg.from:Lerp(leg.to, e) + UP * (math.sin(math.pi * q) * leg.liftHeight * s)
 				leg.q = q
 				if q >= 1 then
 					plant(leg)
@@ -534,7 +563,11 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 		else
 			leg.lastP = nil
 			if leg.swing then
-				plant(leg)
+				-- Stopped mid-stride: the lifted foot steps down under its hip
+				-- (dropping it where it hung popped the whole leg).
+				leg.swing = false
+				settle(leg, rest)
+				continue
 			end
 			local drift = Vector3.new(rest.X - leg.foot.X, 0, rest.Z - leg.foot.Z).Magnitude
 			if drift > 0.3 * s and not settling and now - look.lastSettle > 0.06 then
@@ -644,8 +677,10 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 
 	local want = wanted(look, state, t, mood)
 	local cycle = look.phase * 2 * math.pi
-	local bob = -g.bob * (0.5 + 0.5 * math.cos(2 * cycle)) * look.moving
-	local rock = g.rock * math.sin(cycle) * look.moving
+	look.bobAmp = approach(look.bobAmp, g.bob, 5, dt)
+	look.rockAmp = approach(look.rockAmp, g.rock, 5, dt)
+	local bob = -look.bobAmp * (0.5 + 0.5 * math.cos(2 * cycle)) * look.moving
+	local rock = look.rockAmp * math.sin(cycle) * look.moving
 	look.lift = approach(look.lift, want.lift, 10, dt)
 	look.pitch = approach(look.pitch, want.pitch, 8, dt)
 	local poseDir = want.pose.dir or (joint.nose - joint.neckTop)
@@ -690,7 +725,8 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local right = yaw.RightVector
 	for _, leg in look.legs do
 		local x = leg.side
-		local swingCurl = if leg.swing or leg.settle then math.sin(math.pi * leg.q) else 0
+		leg.curl = approach(leg.curl, if leg.swing or leg.settle then math.sin(math.pi * leg.q) else 0, 30, dt)
+		local swingCurl = leg.curl
 		if leg.front then
 			local toe = leg.foot + UP * (joint["toe" .. x].Y * s)
 			local shoulder = bodyJoint("shoulder" .. x)
@@ -720,14 +756,17 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	end
 
 	-- The bone root rides the body frame (Body is welded to it); every bone
-	-- is aimed from its joint to the next, rolled to stay upright.
+	-- is aimed from its joint to the next by the smallest turn from its rest
+	-- direction, so it keeps its rest roll. (Rolling by a hint axis flipped
+	-- a galloping shin ~175 degrees in one frame whenever it swung near the
+	-- hint and the hint swapped: the leg twisted inside out, user 2026-12-01
+	-- "legs are like inverted ... REALLY glitchy". No bone here turns near
+	-- 180 degrees from rest, where the smallest turn is undefined.)
 	local rootCF = bodyCF
 	if look.rootPart then
 		look.rootPart.CFrame = rootCF
 	end
 	local rootRot = rootCF.Rotation
-	local upW = rootRot.UpVector
-	local aheadW = rootRot.LookVector
 	local boneWorld: { [string]: CFrame } = {}
 	for _, name in BONE_ORDER do
 		local bone = look.bones[name]
@@ -742,13 +781,9 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		end
 		local restWorld = rootRot * rest
 		local span = b - a
-		local hint, alt = upW, aheadW
-		if LEG_BONE[name] then
-			hint, alt = aheadW, upW
-		end
 		local turned = restWorld
 		if span.Magnitude > 1e-4 then
-			turned = basis(span.Unit, hint, alt) * basis(restWorld.UpVector, hint, alt):Inverse() * restWorld
+			turned = smallestTurn(restWorld.UpVector, span.Unit) * restWorld
 		end
 		local world = CFrame.new(a) * turned
 		local parentBone = bone.Parent

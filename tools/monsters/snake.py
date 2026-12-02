@@ -78,7 +78,7 @@ BELLY = 0.8      # Client SnakeRenderer: the spine sits this many radii above th
 NECK = 3         # Shared.Monsters.Snake.NECK
 
 SNAKE = {
-    "file": "Snake.glb", "giant": False, "head": 1.0, "rattle": 1.0,
+    "file": "Snake.glb", "giant": False, "head": 0.85, "rattle": 1.0,   # head 1.0 until 2026-12-01 (user: "make the heads for the snakes a little smaller")
     "neck": 0.45, "peak": 0.88, "tip": 0.2,
     "pal": {
         "base": (176, 146, 104), "inner": (156, 124, 86), "mid": (122, 92, 64), "dark": (64, 46, 36),
@@ -91,7 +91,7 @@ SNAKE = {
     "preview": {"eye": (255, 170, 40), "tongue": (50, 22, 28), "rattle": (190, 168, 124), "horn": (214, 200, 172)},
 }
 GIANT = {
-    "file": "GiantSnake.glb", "giant": True, "head": 1.15, "rattle": 1.3,
+    "file": "GiantSnake.glb", "giant": True, "head": 1.0, "rattle": 1.3,   # head 1.15 until 2026-12-01
     "neck": 0.52, "peak": 1.02, "tip": 0.24,
     "pal": {
         "base": (158, 90, 56), "inner": (132, 70, 44), "mid": (102, 52, 36), "dark": (44, 28, 24),

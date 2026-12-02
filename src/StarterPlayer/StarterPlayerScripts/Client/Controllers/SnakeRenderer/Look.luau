@@ -47,8 +47,19 @@ local Look = {}
 local N = Snake.SEGMENTS
 local NECK = Snake.NECK
 local CHORD = Snake.CHORD
-local WAVE = 4.5 -- studs (scale 1) per side-to-side weave
-local WEAVE = 0.55 -- studs (scale 1) the weave swings to each side at full speed
+-- The weave. It was 4.5 studs a wave and 0.55 a side: that bends the path
+-- tighter (radius ~0.9) than the body is thick, so the skin folded into
+-- itself on every curve and the snake looked bunched up and small (user
+-- 2026-12-01: "the snake slithers overlap with itself so it looks really
+-- small"). Now the tightest bend of the weave is ~2.9 body radii.
+local WAVE = 10 -- studs (scale 1) per side-to-side weave
+local WEAVE = 0.9 -- studs (scale 1) the weave swings to each side at full speed
+-- The path is never bent tighter than BEND_RADIUS times the thickest body
+-- radius, and the body leaves the back of the head within FIRST_TURN of
+-- straight back: a sharp turn or a sideways step used to fold the trail
+-- back over itself.
+local BEND_RADIUS = 2.4
+local FIRST_TURN = math.rad(70)
 local WARN = Color3.fromRGB(255, 72, 48)
 local UP = Vector3.new(0, 1, 0)
 local BELLY = 0.8 -- the spine sits this many radii above the ground
@@ -106,6 +117,7 @@ export type Look = {
 	kind: Snake.Kind,
 	mesh: any, -- SnakeMesh[kind.body]
 	radius: { number },
+	widest: number, -- the thickest body radius (scale 1)
 	yaw: number,
 	meshes: boolean,
 	folder: Model,
@@ -206,12 +218,17 @@ function Look.new(model: Model, root: BasePart): Look
 
 	local mesh = (SnakeMesh :: any)[kind.body] or (SnakeMesh :: any).snake
 	local facing = root.CFrame.LookVector
+	local widest = 0
+	for _, r in mesh.radius do
+		widest = math.max(widest, r)
+	end
 	local look: Look = {
 		model = model,
 		root = root,
 		kind = kind,
 		mesh = mesh,
 		radius = mesh.radius,
+		widest = widest,
 		yaw = math.atan2(-facing.X, -facing.Z),
 		meshes = false,
 		folder = folder,
@@ -340,6 +357,68 @@ local function along(trail: { Vector3 }, distance: number): Vector3
 	local before = trail[math.max(#trail - 1, 1)]
 	local dir = if (last - before).Magnitude > 1e-5 then (last - before).Unit else Vector3.new(0, 0, 1)
 	return last + dir * (distance - walked)
+end
+
+-- The index of a trail point exactly `distance` back along it (one is put
+-- in if none is there).
+local function pointAt(trail: { Vector3 }, distance: number): number
+	local walked = 0
+	for i = 1, #trail - 1 do
+		local a, b = trail[i], trail[i + 1]
+		local step = (b - a).Magnitude
+		if walked + step >= distance and step > 1e-5 then
+			local f = (distance - walked) / step
+			if f < 1e-3 then
+				return i
+			elseif f > 1 - 1e-3 then
+				return i + 1
+			end
+			table.insert(trail, i + 1, a:Lerp(b, f))
+			return i + 1
+		end
+		walked += step
+	end
+	return #trail
+end
+
+-- No folds: walk the path back from the root a joint at a time; wherever it
+-- turns sharper than the body can bend, swing the rest of the path round
+-- the vertical (rigidly, so its length and its S survive) to the sharpest
+-- bend allowed, then swing it back joint by joint, as fast as the bend
+-- allows, to the way it lay. So a snake turning on the spot curls its
+-- front round and leaves the rest of its body where it was, instead of
+-- sweeping it round like a stick. The trail keeps the fix, so the body
+-- never refolds.
+local function straighten(look: Look, ahead: Vector3, s: number)
+	local trail = look.trail
+	local c = CHORD * s
+	local maxTurn = CHORD / (BEND_RADIUS * look.widest)
+	local prev = -ahead
+	local swung = 0 -- radians (about UP) the rest of the path is turned from where it lay
+	local a = trail[1]
+	for k = 0, N - NECK - 1 do
+		local b = along(trail, (k + 1) * c)
+		local dir = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+		if dir.Magnitude > 1e-4 then
+			dir = dir.Unit
+			local angle = math.atan2(prev:Cross(dir).Y, prev:Dot(dir))
+			local limit = if k == 0 then FIRST_TURN else maxTurn
+			local turnBy = math.clamp(angle - swung, -limit, limit) - angle
+			if math.abs(turnBy) > 1e-4 then
+				swung += turnBy
+				local turn = CFrame.fromAxisAngle(UP, turnBy)
+				local from = pointAt(trail, k * c)
+				local pivot = trail[from]
+				for j = from + 1, #trail do
+					trail[j] = pivot + turn:VectorToWorldSpace(trail[j] - pivot)
+				end
+				b = pivot + turn:VectorToWorldSpace(b - pivot)
+				dir = turn:VectorToWorldSpace(dir)
+			end
+			prev = dir
+		end
+		a = b
+	end
 end
 
 -- Poses ---------------------------------------------------------------------
@@ -507,6 +586,17 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	if dt > 0 then
 		look.speed = approach(look.speed, moved.Magnitude / dt, 10, dt)
 	end
+	-- Backing away (the server keeps it a little off a player who walks
+	-- right up to it): the whole body slides back with the root instead of
+	-- the trail running forward into its own neck.
+	local back = moved:Dot(ahead)
+	if back < 0 then
+		local shift = ahead * back
+		for i = 1, #look.trail do
+			look.trail[i] += shift
+		end
+		moved -= shift
+	end
 
 	look.alert = approach(look.alert, if model:GetAttribute("Alert") then 1 else 0, 4, dt)
 	local want = wanted(look, state, t)
@@ -537,6 +627,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			break
 		end
 	end
+	straighten(look, ahead, s)
 
 	-- The head's pose.
 	look.headAt = look.headAt:Lerp(want.at, 1 - math.exp(-want.rate * dt))
