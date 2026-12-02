@@ -90,6 +90,111 @@ def held_fwd(pelvis, chest, entries, side="Right"):
     return _apply(R, (0.0, 0.0, -1.0))
 
 
+# --- arms clear of the body (12-02) ------------------------------------------------
+# The rig's parts as boxes; an arm box sunk into the torso or head reads as
+# the arm passing through the body. check_clips.py measures whole clips with
+# these; hold_clear/support_clear pick the elbow that keeps an arm out.
+ARM_PARTS = ("UpperArm", "LowerArm", "Hand")
+BODY_PARTS = ("UpperTorso", "LowerTorso", "Head")
+
+
+def part_box(parts, name, elbow_end=False):
+    """(centre, axes, half sizes) of a part's box; with elbow_end, only the
+    lower part of an upper arm (its top meets the torso at the shoulder joint)."""
+    R, p = parts[name]
+    half = [v / 2 for v in common.RIG["parts"][name]["size"]]
+    axes = [[R[0][i], R[1][i], R[2][i]] for i in range(3)]
+    if elbow_end:
+        keep = 0.62 * half[1]
+        p = [p[i] - (half[1] - keep) * axes[1][i] for i in range(3)]
+        half = [half[0], keep, half[2]]
+    return p, axes, half
+
+
+def box_depth(a, b):
+    """How far two boxes overlap along their least-overlapping axis (0 when apart)."""
+    pa, ax_a, ha = a
+    pb, ax_b, hb = b
+    d = [pb[i] - pa[i] for i in range(3)]
+    best = None
+    for n in ax_a + ax_b + [_cross(u, v) for u in ax_a for v in ax_b]:
+        ln = dot(n, n) ** 0.5
+        if ln < 1e-6:
+            continue
+        n = [v / ln for v in n]
+        ra = sum(ha[i] * abs(dot(ax_a[i], n)) for i in range(3))
+        rb = sum(hb[i] * abs(dot(ax_b[i], n)) for i in range(3))
+        over = ra + rb - abs(dot(d, n))
+        if over <= 0:
+            return 0.0
+        best = over if best is None else min(best, over)
+    return best or 0.0
+
+
+def arm_sunk(parts, sides=("Right", "Left")):
+    """(deepest overlap, "arm part/body part") of the arms into the torso and head."""
+    worst = (0.0, "")
+    for side in sides:
+        for a in ARM_PARTS:
+            for b in BODY_PARTS:
+                trim = a == "UpperArm" and b == "UpperTorso"
+                dpt = box_depth(part_box(parts, side + a, trim), part_box(parts, b))
+                if dpt > worst[0]:
+                    worst = (dpt, side + a + "/" + b)
+    return worst
+
+
+# elbow seeds: (raise, out, bend, twist); the twist swings the elbow round the shoulder-wrist line
+CLEAR_SEEDS = [(r, o, 90.0, t) for r in (30.0, 100.0, 160.0) for o in (10.0, 70.0) for t in (-60.0, 0.0, 60.0)]
+
+
+def _pick_arm(side, pelvis, chest, g, key, solve, most, extra=None):
+    """Try the arm from the last shape and from CLEAR_SEEDS (one quick solve
+    each); keep the one that reaches, then has the wrist within `most`, then
+    sits clearest of the body; then solve it properly from that shape."""
+    best = None
+    base = lean(pelvis, chest)
+    for seed in [tuple(g[key])] + CLEAR_SEEDS:
+        before = len(common.ARM_MISSES)
+        entries, shape = solve(seed, True)
+        miss = max(common.ARM_MISSES[before:] or [0.0])
+        del common.ARM_MISSES[before:]
+        pose = merge(base, extra or {}, entries)
+        wb = wrist_bend(pose, side)
+        sunk = arm_sunk(fk(pose), (side,))[0]
+        score = 200.0 * max(0.0, miss - 0.02) + max(0.0, wb - most) + 80.0 * sunk
+        if best is None or score < best[0]:
+            best = (score, shape)
+        if seed == tuple(g[key]) and score == 0.0:
+            break
+    entries, shape = solve(best[1], False)
+    g[key] = shape
+    return entries
+
+
+def hold_clear(side, pelvis, chest, grip, forward, up, g, key, most=WRIST_MOST, extra=None):
+    """hold() with the elbow chosen to keep the arm out of the body."""
+    def solve(seed, quick):
+        if quick:
+            return common.hold(side, pelvis, chest, grip, forward, up, seed, rounds=2)
+        return hold(side, pelvis, chest, grip, forward, up, seed, most=most)
+    return _pick_arm(side, pelvis, chest, g, key, solve, most, extra)
+
+
+def support_clear(side, pelvis, chest, point, g, key, palm, along, extra=None):
+    """support() with the elbow chosen to keep the arm out of the body."""
+    def solve(seed, quick):
+        if quick:
+            return common.support(side, pelvis, chest, point, seed, palm=palm, along=along)
+        return support(side, pelvis, chest, point, seed, palm=palm, along=along)
+    return _pick_arm(side, pelvis, chest, g, key, solve, WRIST_MOST, extra)
+
+
+def reach_clear(side, pelvis, chest, wrist, g, key, extra=None):
+    """reach() with the elbow chosen to keep the arm out of the body."""
+    return _pick_arm(side, pelvis, chest, g, key, lambda s, q: reach(side, pelvis, chest, wrist, s), 180.0, extra)
+
+
 # --- helpers ----------------------------------------------------------------------
 
 def shoulder_at(side, pelvis, chest):
@@ -751,61 +856,84 @@ if wanted("PanScoop"):
 
 PAN_PLUCK = 0.66
 PAN_RAISE = 1.4
+PAN_HANDOVER = 0.3  # the pan passes to the left hand (the right lets go of its rim)
+REVEAL_WRIST = (1.8, 1.65, -0.9)  # up and out to the right, outside the shoulder line, ahead of the face
 
 
 def pan_find():
+    from common import _transpose, _mul
     g = pan_g()
     for _ in range(2):
         level = pan_hold(PAN_MIDDLE, UP, FWD, PAN_PELVIS, PAN_CHEST, (-12.0, 0.0, 0.0), g)
-    # the pan stops dead and the whole body jolts back: something glints
-    jolt_p = (2.0, 0.0, 0.0, 0.0, -0.9, 0.12)
-    stop = pan_hold(vadd(PAN_MIDDLE, (0.0, 0.08, 0.14)), UP, FWD, jolt_p, (-4.0, 0.0, 0.0), (-8.0, 0.0, 0.0), g)
+    # the pan stops dead, the head drops to look: something glints
+    still_p = (-8.0, 0.0, 0.0, 0.0, -0.95, -0.02)
+    still = pan_hold(vadd(PAN_MIDDLE, (0.0, 0.04, 0.06)), UP, FWD, still_p, (-12.0, 0.0, 0.0), (-30.0, 0.0, 0.0), g)
+    # from here the left hand has the pan on its own, held level by the far rim
+    Rl, pl = grip_frame(fk(still), "Left")
+    Rp, pp = grip_frame(fk(still), "Right")
+    Rlt = _transpose(Rl)
+    off_R = _mul(Rlt, Rp)
+    off_p = _apply(Rlt, vsub(pp, pl))
+    pan_in_left = offset_from(still, "Left", Rp, pp)
 
-    def one_hand(mid, chest, wrist, hd, pelvis=PAN_PELVIS, up=UP):
-        left = reach_best("Left", pelvis, chest, wrist, g, "l")
-        return pan_hold(mid, up, FWD, pelvis, chest, hd, g, left=left)
+    def holding(mid, pelvis, chest, hd, right, legs_=None):
+        """The pan level with its middle at `mid`, in the left hand alone; `right` the right arm."""
+        p_pan = vadd(mid, (0.72, 0.0, 0.0))  # the pan's grip point is its right rim
+        R_l = _transpose(off_R)  # level pan: the left grip = pan * off^-1
+        p_l = vsub(p_pan, _apply(R_l, off_p))
+        fwd = _apply(R_l, (0.0, 0.0, -1.0))
+        up = _apply(R_l, (0.0, 1.0, 0.0))
+        left = hold_clear("Left", pelvis, chest, p_l, fwd, up, g, "l")
+        return merge(kneel(pelvis, g["legs"]), lean(pelvis, chest), right, left, head(*hd))
 
-    centre = vadd(PAN_MIDDLE, (0.0, 0.0, 0.05))
-    # dived in nose-first to look, hand hovering
-    dive_p = (-14.0, 0.0, 0.0, 0.0, -0.98, -0.12)
-    look = one_hand(PAN_MIDDLE, (-44.0, 0.0, 4.0), vadd(centre, (-0.1, 0.36, 0.12)), (-20.0, 0.0, 14.0), dive_p)
-    pluck = one_hand(PAN_MIDDLE, (-46.0, 0.0, 4.0), vadd(centre, (-0.04, 0.16, 0.05)), (-22.0, 0.0, 14.0), dive_p)
-    # brought right up to the eye: is it?
-    near_p = (4.0, 0.0, 0.0, 0.0, -0.9, 0.1)
-    up_close = one_hand((0.1, -1.6, -1.3), (-4.0, 8.0, 0.0), (-0.15, 0.74, -0.72), (-6.0, 12.0, -10.0), near_p)
-    lap = (0.25, -1.45, -1.0)
-    # thrust up to the sky at full stretch, chest thrown back
-    sky_p = (10.0, 0.0, 0.0, 0.0, -0.84, 0.14)
-    raised = one_hand(lap, (22.0, 10.0, 6.0), (-1.0, 1.5, -0.3), (34.0, 14.0, 0.0), sky_p)
-    raised2 = one_hand(lap, (26.0, 12.0, 8.0), (-1.05, 1.6, -0.2), (38.0, 16.0, 0.0), sky_p)
-    pump = one_hand(lap, (18.0, 8.0, 4.0), (-0.95, 1.2, -0.45), (28.0, 12.0, 0.0), sky_p)
+    def free_right(pelvis, chest, wrist):
+        return reach_clear("Right", pelvis, chest, wrist, g, "r")
+
+    mid = vadd(PAN_MIDDLE, (0.0, 0.04, 0.06))
+    # leaned in over it, the right hand hovering above the dish
+    look_p = (-12.0, 0.0, 0.0, 0.0, -0.96, -0.06)
+    look_c = (-26.0, 4.0, 0.0)
+    look = holding(mid, look_p, look_c, (-22.0, 6.0, 0.0), free_right(look_p, look_c, vadd(mid, (0.05, 0.5, 0.0))))
+    pluck = holding(mid, look_p, look_c, (-24.0, 6.0, 0.0), free_right(look_p, look_c, vadd(mid, (0.0, 0.22, -0.05))))
+    # the pan lowered onto the raised left knee; the nugget held out at arm's length to look at
+    knee_mid = (-0.6, -1.52, -1.3)
+    up_p = (-2.0, -6.0, 0.0, 0.0, -0.93, 0.04)
+    up_c = (-4.0, -8.0, 0.0)
+    study = holding(knee_mid, up_p, up_c, (-4.0, -16.0, 0.0), free_right(up_p, up_c, (0.9, 0.2, -1.45)))
+    # the anticipation: drawn in low to the chest, the chin down
+    draw_c = (-10.0, -4.0, 0.0)
+    draw = holding(knee_mid, up_p, draw_c, (-14.0, -8.0, 0.0), free_right(up_p, draw_c, (0.75, -0.45, -1.05)))
+    # the reveal: chin up, chest open, the right arm up and out to the side
+    rev_p = (2.0, -6.0, 0.0, 0.0, -0.88, 0.0)
+    rev_c = (2.0, -8.0, 6.0)  # upright, tipped left to lift the right shoulder
+    reveal = holding(knee_mid, rev_p, rev_c, (22.0, -18.0, 0.0), free_right(rev_p, rev_c, REVEAL_WRIST))
     keys = [
         K(0.0, level, CUBIC, OUT_),
-        K(0.1, stop, CUBIC, OUT_),  # stops dead, the body jolts back
-        K(0.3, stop, CUBIC, INOUT),
-        K(0.5, look, CUBIC, OUT_),  # dived in to look, hand hovering
-        K(PAN_PLUCK, pluck, CUBIC, OUT_),  # plucked
-        K(0.98, up_close, CUBIC, INOUT),  # right up to the eye: is it?
-        K(1.18, up_close, CUBIC, IN),
-        K(PAN_RAISE, raised, CUBIC, OUT_),  # thrust up to the sky
-        K(1.46, raised2, CUBIC, OUT_),
-        K(1.8, raised2, CUBIC, INOUT),
-        K(1.92, pump, CUBIC, OUT_),  # pumped
-        K(2.04, raised2, CUBIC, OUT_),
-        K(2.8, raised, CUBIC, INOUT),
+        K(0.16, still, CUBIC, OUT_),  # stops dead, the head drops to look
+        K(PAN_HANDOVER, still, CUBIC, INOUT),
+        K(0.52, look, CUBIC, INOUT),  # leaned in, the hand hovering
+        K(0.58, look, CUBIC, IN),
+        K(PAN_PLUCK, pluck, LINEAR, IN),  # plucked
+        K(0.82, pluck, CUBIC, INOUT),
+        K(1.08, study, CUBIC, INOUT),  # held out to look at
+        K(1.22, study, CUBIC, INOUT),
+        K(1.32, draw, CUBIC, IN),  # drawn in: the anticipation
+        K(PAN_RAISE, reveal, LINEAR, IN),  # held up high
+        K(2.8, reveal, CUBIC, INOUT),
     ]
-    return keys, tip_at(pluck, (0.0, 0.0, -0.1), "Left"), tip_at(raised2, (0.0, 0.0, -0.1), "Left")
+    return keys, pan_in_left, tip_at(pluck, (0.0, 0.0, -0.1)), tip_at(reveal, (0.0, 0.0, -0.1))
 
 
 if wanted("PanFind"):
-    _FIND_KEYS, _PLUCK_AT, _SHINE_AT = pan_find()
+    _FIND_KEYS, _PAN_IN_LEFT, _PLUCK_AT, _SHINE_AT = pan_find()
     clip("PanFind", _FIND_KEYS, loop=False, priority=ACTION, only=None, group="Tools", label="Pan find",
-         desc="The pan stops dead and the whole body jolts back; then dived in nose-first to look, a nugget plucked "
-              "out and brought right up to the eye, then thrust up to the sky at full stretch with the chest thrown "
-              "back, pumped once; the pan rests in the lap.",
-         props=[("goldpan", [(0.0, "R")]), ("nugget", [(0.0, "hide"), (PAN_PLUCK, "L")])],
+         desc="The pan stops dead and the head drops to look; leaned in, the pan passed to the left hand, a nugget "
+              "plucked out with the right in one quick pinch and held out at arm's length to study; the pan lowered "
+              "onto the raised knee, a short draw in, then the nugget held up high, the arm up and out to the side, "
+              "chin up, and held.",
+         props=[("goldpan", [(0.0, "R"), (PAN_HANDOVER, _PAN_IN_LEFT)]), ("nugget", [(0.0, "hide"), (PAN_PLUCK, "R")])],
          events=[(PAN_PLUCK, "hit", _PLUCK_AT), (PAN_RAISE, "hit", _SHINE_AT)],
-         lua="foundAt = %.2f, shineAt = %.2f" % (PAN_PLUCK, PAN_RAISE))
+         lua="foundAt = %.2f, shineAt = %.2f (the nugget is in the right hand from foundAt)" % (PAN_PLUCK, PAN_RAISE))
 
 
 # --- pick -----------------------------------------------------------------------------------
@@ -816,7 +944,6 @@ if wanted("PanFind"):
 PICK_LEFT = 0.75
 PICK_SPIKE = (0.0, -0.9, -1.75)
 PICK_FEET = ((0.82, 0.4), (-0.72, -0.55))
-TIPTOE = -30.0
 
 
 def pick_frame(elev, yaw=0.0):
@@ -848,68 +975,122 @@ def pick_pose(grip, fwd, up, pelvis, chest, hd, g, left_at=PICK_LEFT, stance=Non
     return merge(lg, lean(pelvis, chest), right, left, head(*hd))
 
 
-def overhead(grip, elev, pelvis, chest, hd, g, toes=0.0, lg=None, left_at=PICK_LEFT):
-    fwd, up = pick_frame(elev)
-    return pick_pose(grip, fwd, up, pelvis, chest, hd, g, left_at=left_at, stance=pick_feet(toes), lg=lg)
-
-
 def pick_g():
     return {"legs": g_legs(), "r": (150.0, 10.0, 60.0, 0.0), "l": (150.0, -10.0, 60.0, 0.0)}
 
 
-def overhead_poses(g):
+# The pilot swing line (12-02): sharp and weighty, not bouncy. The pick is
+# held like a sledge, the right hand slid up the handle near the head and the
+# left on the handle's end. A slow load with the head of the pick behind the
+# right shoulder and the chest turned away, a strike of a tenth of a second
+# down a diagonal across the body into the ground front-left with the torso
+# turning through, the finish held, then a smooth recovery. Feet wide and flat.
+SLID = 0.85  # how far the right hand sits up the handle from the pick's own grip
+PICK_SLID = "R@0,0,%.2f,0,0,0" % SLID
+SLID_SPIKE = (0.0, -0.9, -1.75 + SLID)
+SLID_LEFT = -0.62  # the left hand near the end, behind the right along the handle
+SWING_FEET = ((0.95, 0.45), (-0.88, -0.7))
+
+
+def swing_plane(theta, turn=28.0, tilt=35.0):
+    """The handle's direction and the head's +Y in the swing plane: a plane
+    through the front-left strike (turned `turn` degrees left of ahead) whose
+    top leans `tilt` degrees over to the right shoulder. theta 0 points level
+    at the strike, 90 up the plane, past 120 back over the right shoulder."""
+    t, y, k = math.radians(theta), math.radians(turn), math.radians(tilt)
+    e1 = (-math.sin(y), 0.0, -math.cos(y))
+    r = (math.cos(y), 0.0, -math.sin(y))
+    e2 = (math.sin(k) * r[0], math.cos(k), math.sin(k) * r[2])
+    f = tuple(math.cos(t) * e1[i] + math.sin(t) * e2[i] for i in range(3))
+    up = tuple(-math.sin(t) * e1[i] + math.cos(t) * e2[i] for i in range(3))
+    return f, up
+
+
+def plane_aim(f):
+    """A handle direction `f` (root space) with the head's +Y turned into the swing plane."""
+    e1, _ = swing_plane(0.0)
+    e2, _ = swing_plane(90.0)
+    n = _cross(e1, e2)
+    f = _unit(f)
+    return f, _unit(_cross(n, f))
+
+
+def swing_pose(grip, aim, pelvis, chest, hd, g, feet_=SWING_FEET, left_at=SLID_LEFT):
+    """Both hands on the pick (or a tool held the same way), the right grip on
+    `grip`, the handle at `aim` (theta in the swing plane, or a direction),
+    the arms kept out of the body."""
+    f, up = swing_plane(aim) if isinstance(aim, (int, float)) else plane_aim(aim)
+    pelvis = settle(pelvis, *feet_)
+    right = hold_clear("Right", pelvis, chest, grip, f, up, g, "r")
+    fh = held_fwd(pelvis, chest, right)
+    gp = grip_frame(fk(merge(lean(pelvis, chest), right)), "Right")[1]
+    left = support_clear("Left", pelvis, chest, vadd(gp, vscale(fh, left_at)), g, "l", palm=up, along=fh)
+    return merge(feet(pelvis, g["legs"], *feet_, turn=-10.0), lean(pelvis, chest), right, left, head(*hd))
+
+
+def spike_grip(spike, theta):
+    """The right grip that puts the pick's lower spike on `spike` at `theta`."""
+    from common import frame_from
+    f, up = swing_plane(theta)
+    return vsub(spike, _apply(frame_from(f, up), SLID_SPIKE))
+
+
+def swing_poses(g, deep=0.0):
+    """rise / load / creep / drive / hit / pull; `deep` (0..1) loads lower and turns further."""
+    d = deep
     p = {}
     for _ in range(2):  # twice: the first warms the guesses
-        p["raised"] = overhead((0.42, 1.55, 0.3), 125.0, (4.0, -10.0, 0.0, 0.06, -0.2, 0.08), (10.0, -14.0, 0.0),
-                               (-2.0, 10.0, 0.0), g)
-    # right up on the toes, arched back, the head of the pick down behind the back
-    p["coil"] = overhead((0.5, 1.9, 0.62), 152.0, (10.0, -14.0, 0.0, 0.08, 0.1, 0.16), (24.0, -18.0, 0.0),
-                         (-14.0, 14.0, 0.0), g, toes=TIPTOE, left_at=0.5)
-    p["creep"] = overhead((0.5, 1.96, 0.7), 158.0, (12.0, -15.0, 0.0, 0.08, 0.14, 0.18), (28.0, -19.0, 0.0),
-                          (-16.0, 15.0, 0.0), g, toes=TIPTOE - 4.0, left_at=0.5)
-    p["whip"] = overhead((0.32, 1.2, -0.9), 58.0, (-6.0, -4.0, 0.0, 0.0, -0.36, -0.06), (-16.0, -2.0, 0.0),
-                         (6.0, 2.0, 0.0), g)
-    # crashed down into a deep squat, folded right over the bite
-    p["hit"] = overhead((0.15, -1.0, -1.2), -36.0, (-16.0, 2.0, 0.0, -0.04, -0.78, 0.02), (-30.0, 2.0, 0.0),
-                        (18.0, 0.0, 0.0), g, toes=-22.0)
-    p["over"] = overhead((0.14, -1.1, -1.16), -42.0, (-18.0, 2.0, 0.0, -0.04, -0.84, 0.03), (-34.0, 2.0, 0.0),
-                         (20.0, 0.0, -3.0), g, toes=-22.0)
-    p["recoil"] = overhead((0.2, -0.72, -1.1), -24.0, (-12.0, 0.0, 2.0, -0.02, -0.62, 0.0), (-22.0, 0.0, 4.0),
-                           (12.0, 0.0, 4.0), g, toes=-6.0)
-    p["lift"] = overhead((0.42, 0.35, -0.55), 70.0, (-2.0, -6.0, 0.0, 0.03, -0.28, 0.02), (-4.0, -8.0, 0.0),
-                         (2.0, 6.0, 0.0), g)
+        # shouldered: the head of the pick resting up behind the right shoulder
+        p["rise"] = swing_pose((0.9, 0.4, -0.35), (0.3, 0.75, 0.6), (0.0, -8.0, 0.0, 0.05, -0.45, 0.04),
+                               (-2.0, -10.0, 0.0), (0.0, 10.0, 0.0), g)
+    # the right hand by the ear, the left hand's end in front of the right chest, the head of the pick behind
+    # the right ear; the chest turned away and the weight sunk onto the right leg
+    p["load"] = swing_pose((0.95, 0.72 - 0.1 * d, 0.1), (0.35, 0.5, 0.8),
+                           (2.0, -18.0 - 6.0 * d, 0.0, 0.12 + 0.04 * d, -0.6 - 0.18 * d, 0.08),
+                           (2.0, -24.0 - 8.0 * d, 0.0), (-4.0, 26.0 + 8.0 * d, 0.0), g)
+    p["creep"] = swing_pose((0.98, 0.75 - 0.1 * d, 0.16), (0.35, 0.45, 0.82),
+                            (2.0, -19.0 - 6.0 * d, 0.0, 0.13 + 0.04 * d, -0.62 - 0.18 * d, 0.08),
+                            (2.0, -27.0 - 8.0 * d, 0.0), (-4.0, 28.0 + 8.0 * d, 0.0), g)
+    # coming over: the arms out in front of the face, the head of the pick high
+    p["drive"] = swing_pose((0.35, 0.75, -1.45), (-0.2, 0.75, -0.6), (-2.0, 4.0, 0.0, 0.0, -0.66 - 0.1 * d, 0.0),
+                            (-6.0, 4.0, 0.0), (0.0, 6.0, 0.0), g)
+    p["hit"] = swing_pose(spike_grip((-0.55 - 0.1 * d, GROUND + 0.65 - 0.25 * d, -2.3), -32.0 - 6.0 * d),
+                          -32.0 - 6.0 * d, (-8.0, 16.0 + 4.0 * d, 0.0, -0.1, -0.78 - 0.14 * d, -0.04),
+                          (-18.0 - 4.0 * d, 12.0 + 4.0 * d, 0.0), (10.0, -4.0, 0.0), g)
+    p["pull"] = swing_pose((0.05, -0.55, -1.9), (-0.35, -0.25, -0.9), (-4.0, 8.0, 0.0, -0.04, -0.62, 0.0),
+                           (-10.0, 6.0, 0.0), (4.0, 0.0, 0.0), g)
     return p
 
 
-PICK_SECONDS = 1.5
+PICK_SECONDS = 1.6
 PICK_HIT = 0.6
 
 
 def pick_swing():
-    p = overhead_poses(pick_g())
+    p = swing_poses(pick_g())
     keys = [
-        K(0.0, p["raised"], CUBIC, INOUT),
-        K(0.26, p["coil"], CUBIC, OUT_),  # up on the toes, arched right back
-        K(0.44, p["creep"], CUBIC, IN),  # the last creep of tension, then it goes
-        K(PICK_HIT, p["hit"], CUBIC, OUT_),  # into the rock, dropped into a deep squat
-        K(0.64, p["over"], CUBIC, OUT_),  # overshoot
-        K(0.74, p["over"], CUBIC, INOUT),  # held
-        K(0.84, p["recoil"], CUBIC, INOUT),  # the shudder back up the handle
-        K(1.1, p["lift"], CUBIC, INOUT),  # hauled out
-        K(PICK_SECONDS, p["raised"], CUBIC, INOUT),
+        K(0.0, p["rise"], CUBIC, INOUT),
+        K(0.42, p["load"], LINEAR, IN),  # loaded slowly: the head behind the right shoulder, the chest turned away
+        K(0.5, p["creep"], CUBIC, IN),  # the last of the load, then it goes
+        K(0.55, p["drive"], LINEAR, IN),
+        K(PICK_HIT, p["hit"], LINEAR, IN),  # down the diagonal into the rock, the torso turned through
+        K(0.82, p["hit"], CUBIC, INOUT),  # held
+        K(1.08, p["pull"], CUBIC, INOUT),  # pulled out
+        K(PICK_SECONDS, p["rise"], CUBIC, INOUT),
     ]
-    return keys, tip_at(p["hit"], PICK_SPIKE)
+    return keys, tip_at(p["hit"], SLID_SPIKE)
 
 
 if wanted("PickSwing"):
     _PICK_KEYS, _PICK_HIT_AT = pick_swing()
     clip("PickSwing", _PICK_KEYS, loop=True, priority=ACTION, only=None, group="Tools", label="Pick swing",
-         desc="Feet wide, the pick raised right up and back on tiptoe with the whole body arched, a creep of tension, "
-              "then crashed down into the rock as the body drops into a deep squat folded over the bite; it overshoots, "
-              "holds, shudders back up the handle and is hauled out.",
-         props=[("pick", [(0.0, "R")])],
-         events=[(PICK_HIT, "hit", _PICK_HIT_AT), (0.44, "swing", ("pick", PICK_HIT))],
-         lua="hitAt = %.2f" % PICK_HIT)
+         desc="Feet wide and flat, held like a sledge (the right hand up near the head): loaded slowly with the head "
+              "of the pick behind the right shoulder and the chest turned away, then driven down a diagonal across "
+              "the body into the rock front-left in a tenth of a second, the torso turning through; the finish held, "
+              "pulled out and raised again.",
+         props=[("pick", [(0.0, PICK_SLID)])],
+         events=[(PICK_HIT, "hit", _PICK_HIT_AT), (0.5, "swing", ("pick", PICK_HIT))],
+         lua="hitAt = %.2f (strikes front-left, about knee height)" % PICK_HIT)
 
 
 # The side swing: from a deep coil to the right, the pick whipped round flat
@@ -1009,64 +1190,37 @@ def pick_ready_pose(u, g):
 
 def pick_power_swing():
     g = pick_g()
-    p = overhead_poses(g)
-    charge = overhead((0.5, 1.95, 0.68), 156.0, (12.0, -18.0, 0.0, 0.1, 0.12, 0.18), (28.0, -22.0, 0.0),
-                      (-16.0, 18.0, 0.0), g, toes=-34.0, left_at=0.5)
-    shake_a = overhead((0.52, 1.94, 0.69), 157.0, (12.0, -18.0, 3.0, 0.11, 0.11, 0.18), (29.0, -22.0, 4.0),
-                       (-16.0, 18.0, 4.0), g, toes=-34.0, left_at=0.5)
-    shake_b = overhead((0.5, 1.95, 0.68), 156.0, (12.0, -18.0, -2.0, 0.1, 0.12, 0.18), (29.0, -22.0, -3.0),
-                       (-16.0, 18.0, -4.0), g, toes=-34.0, left_at=0.5)
-    crack = overhead((0.17, -0.75, -1.15), -28.0, (-12.0, 2.0, 0.0, -0.03, -0.6, 0.0), (-24.0, 2.0, 0.0),
-                     (12.0, 0.0, 0.0), g, toes=-8.0)
-    top = overhead((0.45, 1.6, 0.3), 128.0, (4.0, -10.0, 0.0, 0.06, -0.12, 0.08), (14.0, -14.0, 0.0),
-                   (-8.0, 8.0, 0.0), g, toes=-20.0)
-    # the hop: both feet off the ground at the top, the pick right back
-    air = (8.0, -12.0, 0.0, 0.06, 0.34, 0.12)
-    hop_legs = feet(air, g["legs"], (0.78, 0.3, -30.0, 0.22), (-0.68, -0.45, -30.0, 0.22), turn=-10.0)
-    hop = overhead((0.5, 2.18, 0.5), 150.0, air, (24.0, -16.0, 0.0), (-12.0, 10.0, 0.0), g, lg=hop_legs)
-    slam = overhead((0.1, -1.08, -1.18), -44.0, (-18.0, 2.0, 0.0, -0.06, -0.9, 0.02), (-36.0, 2.0, 0.0),
-                    (20.0, 0.0, 0.0), g, toes=-24.0)
-    slam2 = overhead((0.1, -1.14, -1.15), -48.0, (-19.0, 2.0, 0.0, -0.06, -0.94, 0.03), (-38.0, 2.0, 0.0),
-                     (22.0, 0.0, -4.0), g, toes=-24.0)
-    shudder = overhead((0.11, -1.06, -1.17), -42.0, (-18.0, 2.0, 3.0, -0.06, -0.9, 0.02), (-36.0, 2.0, 4.0),
-                       (20.0, 0.0, 4.0), g, toes=-24.0)
-    g["r"] = (40.0, 20.0, 110.0, 0.0)
-    rest = pick_ready_pose(0.0, g)
+    p = swing_poses(g)
+    big = swing_poses(g, deep=1.0)
     keys = [
-        K(0.0, p["raised"], CUBIC, INOUT),
-        K(0.55, charge, CUBIC, OUT_),  # the long load, right back on the toes
-        K(0.63, shake_a, LINEAR, IN),  # shaking with the charge
-        K(0.7, shake_b, LINEAR, IN),
-        K(0.77, shake_a, LINEAR, IN),
-        K(0.84, shake_b, LINEAR, IN),
-        K(0.9, charge, CUBIC, IN),
-        K(POWER_CRACK, crack, CUBIC, OUT_),  # first beat: the rock cracks
-        K(1.08, crack, CUBIC, INOUT),
-        K(1.24, top, CUBIC, OUT_),  # snapped back up...
-        K(1.4, hop, CUBIC, IN),  # ...into a hop
-        K(POWER_BREAK, slam, CUBIC, OUT_),  # landed with the finisher: it breaks
-        K(1.65, slam2, CUBIC, OUT_),
-        K(1.73, shudder, LINEAR, IN),  # the freeze, shaking
-        K(1.8, slam2, LINEAR, IN),
-        K(1.87, shudder, LINEAR, IN),
-        K(2.0, slam2, CUBIC, INOUT),
-        K(2.4, p["lift"], CUBIC, INOUT),
-        K(POWER_SECONDS, rest, CUBIC, OUT_),  # leaning on the pick
+        K(0.0, p["rise"], CUBIC, INOUT),
+        K(0.72, big["load"], LINEAR, IN),  # the long load: lower, the chest turned right away
+        K(0.88, big["creep"], CUBIC, IN),
+        K(0.94, p["drive"], LINEAR, IN),
+        K(POWER_CRACK, p["hit"], LINEAR, IN),  # first strike: the rock cracks
+        K(1.18, p["hit"], CUBIC, INOUT),  # held
+        K(1.42, big["load"], LINEAR, IN),  # straight back up over the shoulder
+        K(1.48, big["creep"], CUBIC, IN),
+        K(1.54, big["drive"], LINEAR, IN),
+        K(POWER_BREAK, big["hit"], LINEAR, IN),  # the finisher, from the deepest stance: it breaks
+        K(1.85, big["hit"], CUBIC, INOUT),  # held
+        K(2.3, big["pull"], CUBIC, INOUT),  # pulled out
+        K(POWER_SECONDS, p["rise"], CUBIC, INOUT),
     ]
-    return keys, tip_at(crack, PICK_SPIKE), tip_at(slam, PICK_SPIKE)
+    return keys, tip_at(p["hit"], SLID_SPIKE), tip_at(big["hit"], SLID_SPIKE)
 
 
 if wanted("PickPowerSwing"):
     _POWER_KEYS, _CRACK_AT, _BREAK_AT = pick_power_swing()
     clip("PickPowerSwing", _POWER_KEYS, loop=False, priority=ACTION, only=None, group="Tools",
          label="Pick power swing",
-         desc="The finisher: a long, slow load right back on tiptoe, arched and shaking with the charge; a first "
-              "strike cracks the rock, the pick snaps back up into a hop off both feet and comes down with the landing "
-              "in a huge slam that breaks it, held in a deep, shaking squat; it ends leaning on the pick (PickReady's "
-              "pose).",
-         props=[("pick", [(0.0, "R")])],
-         events=[(0.9, "swing", ("pick", POWER_CRACK)), (POWER_CRACK, "hit", _CRACK_AT),
-                 (1.4, "swing", ("pick", POWER_BREAK)), (POWER_BREAK, "hit", _BREAK_AT)],
+         desc="The finisher, PickSwing's line made bigger: a long load from a lower stance with the chest turned right "
+              "away, a first strike down the diagonal that cracks the rock, held; straight back up over the shoulder "
+              "and the second strike from the deepest stance breaks it, held; pulled out and raised (PickSwing's "
+              "start pose).",
+         props=[("pick", [(0.0, PICK_SLID)])],
+         events=[(0.88, "swing", ("pick", POWER_CRACK)), (POWER_CRACK, "hit", _CRACK_AT),
+                 (1.48, "swing", ("pick", POWER_BREAK)), (POWER_BREAK, "hit", _BREAK_AT)],
          lua="crackAt = %.2f, breakAt = %.2f (the node breaks on the second hit)" % (POWER_CRACK, POWER_BREAK))
 
 
@@ -1172,44 +1326,66 @@ def shovel_g():
     return {"legs": g_legs(), "r": (60.0, 10.0, 70.0, 0.0), "l": (50.0, -10.0, 60.0, 0.0)}
 
 
-def shovel(grip, fwd, pelvis, chest, hd, g, lg, up=None, roll=0.0, left_at=1.0, most=WRIST_MOST):
-    """Both hands on the shovel: the right grip on `grip`, the shaft along `fwd`.
-    `most`: the wrist bend allowed (raised only for the over-the-back fling)."""
+def shovel(grip, fwd, pelvis, chest, hd, g, lg, up=None, left_at=None):
+    """Both hands on the shovel, held the digger's way (12-02): the left hand
+    on the T-handle, the right slid down the shaft (the prop rides SHOVEL_SLID
+    in the right hand). `grip` is the right hand's grip, `fwd` the shaft from
+    the handle toward the blade; the elbows are picked to keep the arms out
+    of the body."""
     fwd = _unit(fwd)
     up = _unit(_cross_up(fwd) if up is None else up)
-    if roll:
-        up = _unit(roll_about(fwd, up, roll))
-    right, g["r"] = hold("Right", pelvis, chest, grip, fwd, up, g["r"], most=most)
-    f = held_fwd(pelvis, chest, right)
-    gp = grip_frame(fk(merge(lean(pelvis, chest), right)), "Right")[1]
-    left, g["l"] = support("Left", pelvis, chest, vadd(gp, vscale(f, left_at)), g["l"], palm=up, along=f)
-    return merge(lg, lean(pelvis, chest), right, left, head(*hd))
+    right = hold_clear("Right", pelvis, chest, grip, fwd, up, g, "r")
+    Rg, gp = grip_frame(fk(merge(lean(pelvis, chest), right)), "Right")
+    f = _apply(Rg, (0.0, 0.0, -1.0))
+    bar = _apply(Rg, (1.0, 0.0, 0.0))  # the T's crossbar
+    at = vadd(gp, vscale(f, SPADE_LEFT if left_at is None else left_at))
+    best = None
+    for along in (bar, vscale(bar, -1.0)):  # the left fist round the crossbar, either way
+        gl = dict(g)
+        left = support_clear("Left", pelvis, chest, at, gl, "l", palm=f, along=along)
+        sunk_ = arm_sunk(fk(merge(lg, lean(pelvis, chest), right, left)), ("Left",))[0]
+        if best is None or sunk_ < best[0]:
+            best = (sunk_, left, gl["l"])
+    g["l"] = best[2]
+    return merge(lg, lean(pelvis, chest), right, best[1], head(*hd))
 
 
-def planted(tip, fwd):
-    """(grip, fwd) of a shovel whose point is at `tip`."""
+SLIDE = 0.6  # the right hand this far down the shaft from the T-handle's end (the prop's grip)
+SHOVEL_SLID = "R@0,0,%.2f,0,0,0" % SLIDE
+SPADE_TIP = SHOVEL_TIP - SLIDE  # right grip to the blade's point
+SPADE_LEFT = -(SLIDE + 0.4)  # the left fist round the T's crossbar, back along the shaft from the right
+SPADE_POINT = (0.0, 0.0, -SPADE_TIP)  # the blade's point in the right grip's space
+
+
+def spade_tip(tip, fwd):
+    """(grip, fwd) of the shovel with its point at `tip`."""
     fwd = _unit(fwd)
-    return vsub(tip, vscale(fwd, SHOVEL_TIP)), fwd
+    return vsub(tip, vscale(fwd, SPADE_TIP)), fwd
 
 
-SET_TIP = (0.3, GROUND, -1.5)
-SET_FWD = _unit((0.0, -0.94, -0.34))
+def spade_handle(handle, tip):
+    """(grip, fwd) of the shovel with the left hand's T-handle at `handle` and the point toward `tip`."""
+    fwd = _unit(vsub(tip, handle))
+    return vadd(handle, vscale(fwd, -SPADE_LEFT)), fwd
+
+
+SET_TIP = (0.1, GROUND, -2.1)
+SET_FWD = _unit((0.0, -0.95, -0.31))
 
 
 def sunk(depth, fwd=SET_FWD):
     """The set blade driven `depth` studs down along its shaft: (grip, fwd, tread)."""
     tip = vadd(SET_TIP, vscale(fwd, depth / -fwd[1]))
-    grip, fwd = planted(tip, fwd)
+    grip, fwd = spade_tip(tip, fwd)
     return grip, fwd, vsub(tip, vscale(fwd, TREAD))
 
 
-def levered(angle):
+def levered(angle, depth=0.45):
     """The sunk blade levered back: the shaft turned about where it meets the
     ground, `angle` degrees off the upright (the handle comes back and down)."""
     a = math.radians(angle)
     f = (0.0, -math.cos(a), -math.sin(a))
-    pivot = SET_TIP
-    return vsub(pivot, vscale(f, SHOVEL_TIP - 0.6)), f
+    return vsub(SET_TIP, vscale(f, SPADE_TIP - depth)), f
 
 
 def on_tread(tread):
@@ -1217,31 +1393,54 @@ def on_tread(tread):
     return (tread[0] + 0.14, tread[2], 0.0, tread[1] - GROUND + 0.03)
 
 
-DIG_FEET = ((0.55, 0.15), (-0.5, 0.3))
-UPRIGHT_LEFT = -0.3  # on an upright shovel the left hand is on the T-handle with the right
+DIG_FEET = ((0.66, -0.05), (-0.62, 0.3))  # one wide stance for the whole dig: the feet never shuffle
+SCOOP_FEET = DIG_FEET
 
 
 def dig_set(g):
     grip, f, _ = sunk(0.0)
-    pel = (-10.0, 0.0, 0.0, 0.0, -0.14, 0.04)
-    return shovel(grip, f, pel, (-14.0, 0.0, 0.0), (-16.0, 0.0, 0.0), g, feet(pel, g["legs"], *DIG_FEET),
-                  left_at=UPRIGHT_LEFT)
+    pel = settle((-10.0, 28.0, 0.0, 0.0, -0.42, 0.08), *DIG_FEET)  # side-on to the blade, the right shoulder forward
+    return shovel(grip, f, pel, (-12.0, 14.0, 0.0), (-6.0, -30.0, 0.0), g, feet(pel, g["legs"], *DIG_FEET))
 
 
-def from_tip(tip, f):
-    f = _unit(f)
-    return vsub(tip, vscale(f, SHOVEL_TIP)), f
+def dig_scoop(g, deep=0.0):
+    """Sunk low, the full blade pulled up out of the ground ahead, the T-handle
+    by the left thigh: ShovelToss starts here."""
+    pel = settle((-16.0, 4.0, 0.0, -0.04, -0.7 - 0.1 * deep, 0.12), *SCOOP_FEET)
+    grip, f = spade_handle((-0.5, -1.1 - 0.1 * deep, -1.0), (0.15, GROUND + 0.4, -2.85))
+    return shovel(grip, f, pel, (-16.0, 6.0, 0.0), (8.0, -4.0, 0.0), g, feet(pel, g["legs"], *SCOOP_FEET))
 
 
-SCOOP_FEET = ((0.62, 0.05), (-0.55, 0.3, -18.0))
+def dig_down(g):
+    """Back down to set the blade again: the set, the blade still clear of the ground."""
+    grip, f = spade_tip(vadd(SET_TIP, (0.0, 0.35, -0.05)), SET_FWD)
+    pel = settle((-10.0, 20.0, 0.0, 0.0, -0.4, 0.06), *DIG_FEET)
+    return shovel(grip, f, pel, (-12.0, 10.0, 0.0), (-8.0, -24.0, 0.0), g, feet(pel, g["legs"], *DIG_FEET))
 
 
-def dig_scoop(g):
-    """Bent way over, the full blade pulled up out of the ground ahead: ShovelToss starts here."""
-    pel = (-30.0, -6.0, 0.0, 0.0, -0.6, 0.28)
-    grip, f = from_tip((0.1, GROUND + 0.35, -2.75), (-0.06, -0.55, -0.83))
-    return shovel(grip, f, pel, (-26.0, -16.0, 0.0), (-4.0, 8.0, 0.0), g, feet(pel, g["legs"], *SCOOP_FEET),
-                  left_at=0.6)
+def dig_load(g, deep=0.0):
+    """The anticipation of the throw: lower still, the loaded blade drawn down to the left."""
+    pel = settle((-14.0, 10.0 + 6.0 * deep, 0.0, -0.08, -0.78 - 0.1 * deep, 0.1), *SCOOP_FEET)
+    grip, f = spade_handle((-0.75, -1.1 - 0.08 * deep, -0.7), (-1.05 - 0.2 * deep, GROUND + 0.5, -2.6))
+    return shovel(grip, f, pel, (-14.0, 12.0 + 6.0 * deep, 0.0), (6.0, -8.0, 0.0), g,
+                  feet(pel, g["legs"], *SCOOP_FEET))
+
+
+def dig_sweep(g, deep=0.0):
+    """Mid-throw: the blade swept up across the front to the right."""
+    pel = settle((-4.0, -6.0 - 4.0 * deep, 0.0, 0.04, -0.62 - 0.08 * deep, 0.06), *SCOOP_FEET)
+    grip, f = spade_handle((0.0, -0.7, -1.4), (1.9, 0.0, -2.0))
+    return shovel(grip, f, pel, (-6.0, -10.0 - 4.0 * deep, 0.0), (4.0, -10.0, 0.0), g,
+                  feet(pel, g["legs"], *SCOOP_FEET))
+
+
+def dig_dump(g, deep=0.0):
+    """The throw's finish: the right hand by the ear, the blade up over and
+    behind the right shoulder on a diagonal, the T-handle across the front of
+    the chest, the torso turned right round after it; feet flat."""
+    pel = settle((2.0, -18.0 - 6.0 * deep, 0.0, 0.12 + 0.04 * deep, -0.55 - 0.1 * deep, 0.08), *SCOOP_FEET)
+    return shovel((0.95, 0.72 - 0.06 * deep, 0.1), (0.35, 0.5, 0.8), pel, (2.0, -24.0 - 8.0 * deep, 0.0),
+                  (-6.0, 26.0 + 8.0 * deep, 0.0), g, feet(pel, g["legs"], *SCOOP_FEET))
 
 
 SHOVEL_SECONDS = 2.3
@@ -1254,102 +1453,61 @@ def shovel_dig():
     g = shovel_g()
     dig_set(g)
     start = dig_set(g)
-    L = DIG_FEET[1]
-    Lk = (L[0], L[1], -22.0)  # the left heel up in the deep bends (keeps the shin off the ground)
-    up_l = UPRIGHT_LEFT
+    R, L = DIG_FEET
     grip0, f0, tread0 = sunk(0.0)
-    # the right knee comes up high over the blade (rocked back onto the left foot)
-    p = (-2.0, 6.0, 0.0, -0.06, -0.04, 0.1)
-    lift = shovel(grip0, f0, p, (-6.0, 4.0, 0.0), (-24.0, 0.0, 0.0), g,
-                  feet(p, g["legs"], (0.42, -0.7, 10.0, 0.95), L), left_at=up_l)
-    p = (-6.0, 0.0, 0.0, 0.0, -0.08, -0.12)
-    on = shovel(grip0, f0, p, (-10.0, 0.0, 0.0), (-24.0, 0.0, 0.0), g, feet(p, g["legs"], on_tread(tread0), L),
-                left_at=up_l)
-    # up onto it: all the weight on the blade, the left foot off the ground
-    p = (-2.0, 0.0, -3.0, 0.06, 0.16, -0.36)
-    up_ = shovel(grip0, f0, p, (-6.0, 0.0, 0.0), (-18.0, 0.0, 0.0), g,
-                 feet(p, g["legs"], on_tread(tread0), (-0.45, 0.3, -30.0, 0.4)), left_at=up_l)
-    grip1, f1, tread1 = sunk(0.32)
-    p = (-14.0, 0.0, 0.0, 0.0, -0.42, -0.28)
-    drive = shovel(grip1, f1, p, (-20.0, 0.0, 0.0), (-26.0, 0.0, 0.0), g, feet(p, g["legs"], on_tread(tread1), Lk),
-                   left_at=up_l)
-    p = (-8.0, 0.0, 0.0, 0.0, -0.2, -0.3)
-    bounce = shovel(grip1, f1, p, (-12.0, 0.0, 0.0), (-20.0, 0.0, 0.0), g,
-                    feet(p, g["legs"], on_tread(tread1), (L[0], L[1], -26.0)), left_at=up_l)
-    grip2, f2, tread2 = sunk(0.55)
-    p = (-16.0, 0.0, 0.0, 0.0, -0.5, -0.26)
-    drive2 = shovel(grip2, f2, p, (-24.0, 0.0, 0.0), (-28.0, 0.0, 0.0), g, feet(p, g["legs"], on_tread(tread2), Lk),
-                    left_at=up_l)
-    # off the tread, the handle hauled back and down
-    R = (0.62, 0.05, -14.0)
-    grip, f = levered(26.0)
-    p = (-12.0, 0.0, 0.0, 0.0, -0.5, 0.16)
-    lever = shovel(grip, f, p, (-20.0, 0.0, 0.0), (-10.0, 0.0, 0.0), g, feet(p, g["legs"], R, Lk), left_at=0.45)
-    # bent way over and REALLY dug in, the blade driven along the ground far ahead
-    p = (-32.0, -6.0, 0.0, 0.0, -0.66, 0.32)
-    grip, f = from_tip((0.08, GROUND - 0.08, -3.05), (-0.04, -0.68, -0.73))
-    dig = shovel(grip, f, p, (-30.0, -16.0, 0.0), (-2.0, 8.0, 0.0), g, feet(p, g["legs"], R, SCOOP_FEET[1]),
-                 left_at=0.6)
+    # the right knee drawn up over the blade, the weight on the left foot
+    p = settle((-8.0, 26.0, 0.0, -0.08, -0.3, 0.02), (0.32, -1.45, 0.0, 0.95), L)
+    lift = shovel(grip0, f0, p, (-12.0, 14.0, 0.0), (-10.0, -30.0, 0.0), g,
+                  feet(p, g["legs"], (0.32, -1.45, 0.0, 0.95), L))
+    # STOMP: the boot drives the blade in, the whole weight dropped onto it
+    grip1, f1, tread1 = sunk(0.45)
+    p = settle((-14.0, 22.0, 0.0, 0.06, -0.62, -0.42), on_tread(tread1), L)
+    drive = shovel(grip1, f1, p, (-18.0, 12.0, 0.0), (-14.0, -28.0, 0.0), g, feet(p, g["legs"], on_tread(tread1), L))
+    # off the tread, the handle hauled back and down, sat back against it
+    grip, f = levered(22.0)
+    p = settle((-2.0, 24.0, 0.0, 0.0, -0.55, 0.16), R, L)
+    lever = shovel(grip, f, p, (-6.0, 12.0, 0.0), (-6.0, -28.0, 0.0), g, feet(p, g["legs"], R, L))
+    # stepping off the tread: the boot lifted clear on its way back
+    grip, f = levered(10.0)
+    off_foot = (0.5, -0.95, 0.0, 0.4)
+    p = settle((-8.0, 24.0, 0.0, 0.0, -0.5, 0.04), off_foot, L)
+    off = shovel(grip, f, p, (-12.0, 12.0, 0.0), (-10.0, -28.0, 0.0), g, feet(p, g["legs"], off_foot, L))
     scoop = dig_scoop(g)
-    # the dip before the heave, the load low
-    p = (-34.0, -10.0, 0.0, 0.04, -0.72, 0.32)
-    grip, f = from_tip((0.2, GROUND + 0.45, -2.5), (0.0, -0.6, -0.8))
-    dip = shovel(grip, f, p, (-28.0, -20.0, 0.0), (-4.0, 10.0, 0.0), g, feet(p, g["legs"], R, SCOOP_FEET[1]),
-                 left_at=0.6)
-    # heaved up through the upright...
-    p = (-2.0, 4.0, 0.0, 0.0, -0.22, 0.05)
-    heave = shovel((0.3, 0.2, -0.95), (-0.1, 0.92, -0.38), p, (-2.0, 8.0, 0.0), (6.0, 0.0, 0.0), g,
-                   feet(p, g["legs"], R, L), left_at=0.7)
-    # ...and flung way over the back (the user's ask): hands carried behind the
-    # head, elbows high, shaft tipped ~70-77 degrees past upright, arched hard
-    # on the toes. The wrist may bend to 72 here, a deliberate flick.
-    p = (16.0, 0.0, 0.0, 0.0, 0.12, 0.1)
-    toes = ((R[0], R[1], -30.0), (L[0], L[1], -30.0))
-    fling = shovel((0.25, 1.95, 0.5), (-0.08, 0.34, 0.94), p, (36.0, -4.0, 0.0), (40.0, 0.0, 0.0), g,
-                   feet(p, g["legs"], *toes), left_at=0.25, most=72.0)
-    p = (18.0, 0.0, 0.0, 0.0, 0.12, 0.12)
-    over = shovel((0.22, 1.9, 0.62), (-0.08, 0.22, 0.97), p, (40.0, -4.0, 0.0), (44.0, 0.0, 0.0), g,
-                  feet(p, g["legs"], *toes), left_at=0.25, most=72.0)
-    # swung back down to set the blade again
-    p = (-8.0, 0.0, 0.0, 0.0, -0.18, 0.02)
-    down = shovel((0.3, -0.2, -1.0), (0.0, -0.7, -0.71), p, (-10.0, 0.0, 0.0), (-14.0, 0.0, 0.0), g,
-                  feet(p, g["legs"], R[:2], L), left_at=0.3)
+    load = dig_load(g)
+    sweep = dig_sweep(g)
+    dump = dig_dump(g)
+    # back down to set the blade again
+    down = dig_down(g)
     keys = [
         K(0.0, start, CUBIC, INOUT),
-        K(0.16, lift, CUBIC, OUT_),  # knee up high over the blade
-        K(0.26, on, CUBIC, INOUT),  # boot on the tread
-        K(0.36, up_, CUBIC, IN),  # up onto it, the other foot off the ground
-        K(SHOVEL_STAMP, drive, CUBIC, OUT_),  # all the weight dropped: it bites
-        K(0.5, bounce, CUBIC, INOUT),  # a bounce...
-        K(0.56, drive2, CUBIC, OUT_),  # ...and in to the tread
-        K(0.64, drive2, CUBIC, INOUT),
-        K(0.78, lever, CUBIC, OUT_),  # off it, the handle hauled back
-        K(0.94, dig, CUBIC, OUT_),  # bent way over, dug in far ahead
+        K(0.32, lift, CUBIC, IN),  # the knee drawn up over the blade
+        K(SHOVEL_STAMP, drive, LINEAR, IN),  # STOMP: it bites
+        K(0.62, drive, CUBIC, INOUT),  # held
+        K(0.72, off, CUBIC, INOUT),  # stepped off
+        K(0.86, lever, CUBIC, INOUT),  # levered back
         K(SHOVEL_SCOOP, scoop, CUBIC, INOUT),  # pulled up full
-        K(1.18, dip, CUBIC, IN),  # the dip before the heave
-        K(1.32, heave, LINEAR, IN),
-        K(SHOVEL_DUMP, fling, CUBIC, OUT_),  # flung over the back
-        K(1.5, over, CUBIC, OUT_),
-        K(1.66, over, CUBIC, INOUT),  # held, arched
-        K(1.95, down, CUBIC, INOUT),
+        K(1.32, load, CUBIC, IN),  # drawn down to the left: the anticipation
+        K(1.37, sweep, LINEAR, IN),
+        K(SHOVEL_DUMP, dump, LINEAR, IN),  # thrown over the right shoulder
+        K(1.64, dump, CUBIC, INOUT),  # held
+        K(1.98, down, CUBIC, INOUT),
         K(SHOVEL_SECONDS, start, CUBIC, INOUT),
     ]
-    return keys, tip_at(drive, (0.0, 0.0, -2.6)), tip_at(fling, (0.0, 0.2, -2.2))
+    return keys, tip_at(drive, SPADE_POINT), tip_at(dump, (0.0, 0.2, -SPADE_TIP + 0.4))
 
 
 if wanted("ShovelDig"):
     _DIG_KEYS, _BITE_AT, _DUMP_AT = shovel_dig()
     clip("ShovelDig", _DIG_KEYS, loop=True, priority=ACTION, only=None, group="Tools", label="Shovel dig",
-         desc="The blade set ahead; the right knee comes up high and the boot steps onto the tread, the body rides "
-              "up onto it with the other foot off the ground and drops its whole weight on it, a bounce and in again; "
-              "off it with the handle hauled back, then bent way over and dug in far ahead, the blade heaved up full "
-              "and the dirt flung way back over the head, arched back on the toes and held, then swung down to set "
-              "again.",
-         props=[("shovel", [(0.0, "R"), (1.0, "hide"), (SHOVEL_DUMP, "R")]),
-                ("shovel_dirt", [(0.0, "hide"), (1.0, "R"), (SHOVEL_DUMP, "hide")])],
-         events=[(SHOVEL_STAMP, "hit", _BITE_AT), (1.18, "swing", ("shovel_dirt", SHOVEL_DUMP)),
+         desc="Held the digger's way (left hand on the T-handle, right down the shaft): the right knee drawn up and "
+              "the boot stomped onto the tread, the weight dropped on it and held; levered back, pulled up full and "
+              "drawn down low to the left, then thrown up a diagonal over the right shoulder with the torso turning "
+              "right round after it, feet flat; the finish held, then down to set the blade again.",
+         props=[("shovel", [(0.0, SHOVEL_SLID), (1.0, "hide"), (SHOVEL_DUMP, SHOVEL_SLID)]),
+                ("shovel_dirt", [(0.0, "hide"), (1.0, SHOVEL_SLID), (SHOVEL_DUMP, "hide")])],
+         events=[(SHOVEL_STAMP, "hit", _BITE_AT), (1.32, "swing", ("shovel_dirt", SHOVEL_DUMP)),
                  (SHOVEL_DUMP, "hit", _DUMP_AT)],
-         lua="biteAt = %.2f, dumpAt = %.2f (dirt flies back over the head)" % (SHOVEL_STAMP, SHOVEL_DUMP))
+         lua="biteAt = %.2f, dumpAt = %.2f (dirt flies back over the right shoulder)" % (SHOVEL_STAMP, SHOVEL_DUMP))
 
 
 TOSS_SECONDS = 2.1
@@ -1360,156 +1518,135 @@ def shovel_toss():
     g = shovel_g()
     dig_scoop(g)
     start = dig_scoop(g)
-    R, L = (0.72, 0.15), (-0.65, -0.2)
-    # sunk deep and wound right round to the right, the full blade low behind the hip
-    p = (-12.0, -24.0, 0.0, 0.14, -0.66, 0.12)
-    coil = shovel((0.92, -0.95, 0.2), (0.3, -0.42, -0.86), p, (-18.0, -30.0, 0.0), (-10.0, -22.0, 0.0), g,
-                  feet(p, g["legs"], R, L))
-    p = (-13.0, -27.0, 0.0, 0.16, -0.7, 0.14)
-    coil2 = shovel((0.96, -1.0, 0.26), (0.34, -0.4, -0.85), p, (-20.0, -33.0, 0.0), (-12.0, -24.0, 0.0), g,
-                   feet(p, g["legs"], R, L))
-    # driven up and round off the right foot
-    p = (0.0, 10.0, 0.0, -0.06, -0.3, 0.0)
-    drive = shovel((0.4, -0.1, -0.85), (-0.3, 0.55, -0.78), p, (-4.0, 16.0, 0.0), (0.0, 8.0, 0.0), g,
-                   feet(p, g["legs"], (R[0], R[1], -20.0), L))
-    # flung high over the left shoulder: up on the right toes, the hips round
-    toes = (R[0], R[1], -36.0)
-    p = (10.0, 26.0, 0.0, -0.1, -0.1, 0.0)
-    release = shovel((-0.05, 1.25, -0.8), (-0.55, 0.6, 0.58), p, (16.0, 30.0, 0.0), (20.0, 22.0, 0.0), g,
-                     feet(p, g["legs"], toes, L), left_at=0.3)
-    p = (12.0, 30.0, 0.0, -0.12, -0.08, 0.0)
-    over = shovel((-0.15, 1.38, -0.68), (-0.6, 0.45, 0.66), p, (20.0, 34.0, 0.0), (24.0, 26.0, 0.0), g,
-                  feet(p, g["legs"], toes, L), left_at=0.3)
-    p = (4.0, 12.0, 0.0, -0.06, -0.12, 0.0)
-    back = shovel((0.3, 0.2, -0.9), (-0.15, -0.3, -0.94), p, (2.0, 12.0, 0.0), (0.0, 8.0, 0.0), g,
-                  feet(p, g["legs"], R, L), left_at=0.4)
-    p = (-10.0, 0.0, 0.0, 0.0, -0.16, 0.04)
-    grip, f, _ = sunk(0.0)
-    end = shovel(grip, f, p, (-14.0, 0.0, 0.0), (-16.0, 0.0, 0.0), g, feet(p, g["legs"], R, L),
-                 left_at=UPRIGHT_LEFT)
+    load = dig_load(g, deep=1.0)
+    sweep = dig_sweep(g, deep=1.0)
+    release = dig_dump(g, deep=1.0)
+    R, L = DIG_FEET
+    down = dig_down(g)
+    end = dig_set(g)
     keys = [
         K(0.0, start, CUBIC, INOUT),
-        K(0.34, coil, CUBIC, OUT_),  # sunk deep, wound right round
-        K(0.56, coil2, CUBIC, IN),  # the last creep of the coil
-        K(0.68, drive, LINEAR, IN),  # driving up and round
-        K(TOSS_RELEASE, release, CUBIC, OUT_),  # over the left shoulder: the dirt flies
-        K(0.86, over, CUBIC, OUT_),
-        K(1.1, over, CUBIC, INOUT),  # held up on the toes
-        K(1.5, back, CUBIC, INOUT),
+        K(0.64, load, CUBIC, IN),  # the long draw down to the left, sinking lower
+        K(0.71, sweep, LINEAR, IN),
+        K(TOSS_RELEASE, release, LINEAR, IN),  # thrown over the right shoulder: the dirt flies
+        K(1.02, release, CUBIC, INOUT),  # held
+        K(1.5, down, CUBIC, INOUT),
         K(TOSS_SECONDS, end, CUBIC, INOUT),  # blade set for the next dig
     ]
-    return keys, tip_at(release, (0.0, 0.2, -2.2))
+    return keys, tip_at(release, (0.0, 0.2, -SPADE_TIP + 0.4))
 
 
 if wanted("ShovelToss"):
     _TOSS_KEYS, _TOSS_AT = shovel_toss()
     clip("ShovelToss", _TOSS_KEYS, loop=False, priority=ACTION, only=None, group="Tools", label="Shovel toss",
-         desc="Starting bent over with a full blade: sunk deep and wound right round to the right, a creep, then "
-              "driven up and round off the right foot so the dirt is flung high over the left shoulder, held up on the "
-              "toes with the hips turned through; back down with the blade set for the next dig.",
-         props=[("shovel_dirt", [(0.0, "R"), (TOSS_RELEASE, "hide")]),
-                ("shovel", [(0.0, "hide"), (TOSS_RELEASE, "R")])],
-         events=[(0.56, "swing", ("shovel_dirt", TOSS_RELEASE)), (TOSS_RELEASE, "hit", _TOSS_AT)],
-         lua="tossAt = %.2f (dirt flies back over the left shoulder); starts from ShovelDig's scoop (t %.2f)"
+         desc="Starting low with a full blade (ShovelDig's scoop): a long draw down to the left, sinking lower, then "
+              "the dirt thrown up a diagonal over the right shoulder in one stroke with the torso turning right round, "
+              "feet flat; the finish held, then back down with the blade set for the next dig.",
+         props=[("shovel_dirt", [(0.0, SHOVEL_SLID), (TOSS_RELEASE, "hide")]),
+                ("shovel", [(0.0, "hide"), (TOSS_RELEASE, SHOVEL_SLID)])],
+         events=[(0.64, "swing", ("shovel_dirt", TOSS_RELEASE)), (TOSS_RELEASE, "hit", _TOSS_AT)],
+         lua="tossAt = %.2f (dirt flies back over the right shoulder); starts from ShovelDig's scoop (t %.2f)"
              % (TOSS_RELEASE, SHOVEL_SCOOP))
 
 
 FIND_SECONDS = 3.1
 FIND_CLANK = 0.34
 FIND_GRAB = 1.62
+FIND_REVEAL = 2.36
+DROP_AT = 0.96  # tossed aside
+SHOVEL_DROPPED = "ground:1.6,%.3f,-0.35,-40" % (GROUND + 0.08)
+FIND_FEET = ((0.5, 0.62), (-0.62, -0.8))  # the left foot ahead, where it stays for the kneel
+FIND_KNEEL = (2.0, 0.0, 0.0, 0.0, -0.92, 0.04)
+
+
+def knee_top(pelvis, g):
+    """Where the left hand rests on the raised left knee."""
+    parts = fk(merge(lean(pelvis, (0.0, 0.0, 0.0)), kneel(pelvis, g)))
+    R, p = parts["LeftLowerLeg"]
+    return vadd(vadd(p, _apply(R, (0.0, 0.65, 0.0))), (-0.12, 0.38, 0.02))
 
 
 def shovel_find():
     g = shovel_g()
     g["legs_k"] = kneel_g()
-    dig_set(g)
-    start = dig_set(g)
-    R, L = DIG_FEET
-    ul = UPRIGHT_LEFT
-    # hoisted up to the chest for a hard jab, up on the toes
-    p = (4.0, 0.0, 0.0, 0.0, 0.1, 0.06)
-    raise_ = shovel((0.35, 0.25, -0.75), (0.0, -0.92, -0.38), p, (8.0, 0.0, 0.0), (-26.0, 0.0, 0.0), g,
-                    feet(p, g["legs"], (R[0], R[1], -26.0), (L[0], L[1], -26.0)), left_at=ul)
-    p = (6.0, 0.0, 0.0, 0.0, 0.14, 0.08)
-    raise2 = shovel((0.35, 0.36, -0.7), (0.0, -0.92, -0.38), p, (10.0, 0.0, 0.0), (-28.0, 0.0, 0.0), g,
-                    feet(p, g["legs"], (R[0], R[1], -30.0), (L[0], L[1], -30.0)), left_at=ul)
-    # CLANK: driven down and stopped dead
-    grip, f, _ = sunk(0.02)
-    p = (-16.0, 0.0, 0.0, 0.0, -0.5, -0.04)
-    clank = shovel(grip, f, p, (-22.0, 0.0, 0.0), (-26.0, 0.0, 0.0), g, feet(p, g["legs"], R, (L[0], L[1], -20.0)),
-                   left_at=ul)
-    # jarred: the blade bounces up, the whole body buzzes back
-    grip, f, _ = sunk(-0.32)
-    p = (8.0, 0.0, 5.0, 0.0, -0.18, 0.16)
-    jar = shovel(grip, f, p, (14.0, 0.0, 7.0), (14.0, 0.0, 12.0), g, feet(p, g["legs"], R, L), left_at=ul)
-    grip, f, _ = sunk(-0.12)
-    p = (4.0, 0.0, -5.0, 0.0, -0.24, 0.12)
-    jar2 = shovel(grip, f, p, (6.0, 0.0, -7.0), (4.0, 0.0, -12.0), g, feet(p, g["legs"], R, L), left_at=ul)
-    grip, f, _ = sunk(-0.2)
-    p = (5.0, 0.0, 3.0, 0.0, -0.2, 0.12)
-    jar3 = shovel(grip, f, p, (8.0, 0.0, 4.0), (8.0, 0.0, 6.0), g, feet(p, g["legs"], R, L), left_at=ul)
-    # bent way over it, head cocked: what was that?
+    R, L = FIND_FEET
+
+    def standing(grip, f, pelvis, chest, hd):
+        p = settle(pelvis, R, L)
+        return shovel(grip, f, p, chest, hd, g, feet(p, g["legs"], R, L))
+
     grip, f, _ = sunk(0.0)
-    p = (-28.0, 0.0, 0.0, 0.0, -0.45, 0.3)
-    peer = shovel(grip, f, p, (-30.0, 0.0, 0.0), (-6.0, 0.0, 22.0), g, feet(p, g["legs"], R, L), left_at=ul)
-    p = (-30.0, 0.0, 0.0, 0.0, -0.48, 0.32)
-    peer2 = shovel(grip, f, p, (-32.0, 0.0, 0.0), (-4.0, 0.0, -18.0), g, feet(p, g["legs"], R, L), left_at=ul)
+    standing(grip, f, (-10.0, 20.0, 0.0, 0.0, -0.42, 0.08), (-12.0, 10.0, 0.0), (-6.0, -24.0, 0.0))
+    start = standing(grip, f, (-10.0, 20.0, 0.0, 0.0, -0.42, 0.08), (-12.0, 10.0, 0.0), (-6.0, -24.0, 0.0))
+    # hoisted to jab: the blade lifted clear, the knees bent under it
+    grip, f = spade_tip(vadd(SET_TIP, (0.0, 0.6, -0.15)), SET_FWD)
+    raise_ = standing(grip, f, (-4.0, 18.0, 0.0, 0.0, -0.34, 0.06), (-6.0, 10.0, 0.0), (-8.0, -22.0, 0.0))
+    # CLANK: driven down and stopped dead
+    grip, f, _ = sunk(0.05)
+    clank = standing(grip, f, (-12.0, 18.0, 0.0, 0.0, -0.55, -0.04), (-8.0, 10.0, 0.0), (-18.0, -22.0, 0.0))
+    # bent over it: what was that?
+    peer = standing(grip, f, (-14.0, 16.0, 0.0, 0.0, -0.62, 0.12), (-10.0, 8.0, 0.0), (-34.0, -20.0, 0.0))
+    # tossed aside to the right, sinking toward the knee
+    p = settle((-10.0, -6.0, 0.0, 0.0, -0.7, 0.06), R, L)
+    toss_c = (-14.0, -14.0, 0.0)
+    toss_r = hold_clear("Right", p, toss_c, (1.25, -1.35, -1.15), _unit((0.55, -0.35, -0.75)),
+                        _unit(_cross_up(_unit((0.55, -0.35, -0.75)))), g, "r")
+    toss_l = reach_clear("Left", p, toss_c, (-1.0, -1.25, -0.75), g, "l")
+    toss = merge(feet(p, g["legs"], R, L), lean(p, toss_c), toss_r, toss_l, head(-20.0, 0.0, 0.0))
 
-    stuck_tip = (0.42, GROUND - 0.2, -1.45)
+    kp = FIND_KNEEL
+    knee = knee_top(kp, g["legs_k"])
 
-    def kneeling(chest, left_wrist, hd, pelvis=KNEEL):
-        f = _unit((0.0, -0.97, -0.25))
-        grip = vsub(stuck_tip, vscale(f, SHOVEL_TIP))
-        right, g["r"] = hold("Right", pelvis, chest, grip, f, _cross_up(f), g["r"])
-        left = reach_best("Left", pelvis, chest, left_wrist, g, "l")
+    def kneeling(pelvis, chest, right_wrist, hd):
+        right = reach_clear("Right", pelvis, chest, right_wrist, g, "r")
+        left = reach_clear("Left", pelvis, chest, knee, g, "l")
         return merge(lean(pelvis, chest), kneel(pelvis, g["legs_k"]), right, left, head(*hd))
 
-    hole = (-0.25, -2.02, -1.2)
-    paw_in = kneeling((-48.0, 8.0, 0.0), hole, (-14.0, 0.0, 0.0))
-    paw_out = kneeling((-42.0, 8.0, 0.0), (-0.65, -1.55, -0.45), (-18.0, 0.0, 0.0))
-    grab = kneeling((-50.0, 8.0, 0.0), vadd(hole, (0.0, -0.06, 0.0)), (-16.0, 0.0, 0.0))
-    tug = kneeling((-30.0, 8.0, 0.0), (-0.55, -1.55, -0.8), (-8.0, 0.0, 6.0))
-    raised = kneeling((18.0, 6.0, -6.0), (-0.9, 2.2, -0.45), (30.0, 14.0, 0.0))
-    raised2 = kneeling((22.0, 8.0, -8.0), (-0.95, 2.32, -0.35), (34.0, 16.0, 0.0))
-    pump = kneeling((14.0, 6.0, -4.0), (-0.92, 1.85, -0.6), (24.0, 14.0, 0.0))
+    # down on the right knee, the left hand on the raised knee, the right hand in the hole
+    hole = (0.6, -2.45, -1.25)
+    dig_p = (-2.0, -10.0, 0.0, 0.0, -0.95, 0.0)
+    paw_in = kneeling(dig_p, (-26.0, -18.0, 0.0), hole, (-16.0, 4.0, 0.0))
+    paw_out = kneeling(dig_p, (-20.0, -22.0, 0.0), (1.3, -2.1, -0.55), (-18.0, 4.0, 0.0))
+    grab = kneeling(dig_p, (-28.0, -18.0, 0.0), vadd(hole, (0.0, -0.08, 0.0)), (-16.0, 4.0, 0.0))
+    # brought up and held out at arm's length to look at
+    look = kneeling(kp, (-4.0, -8.0, 0.0), (0.9, 0.1, -1.45), (-6.0, -16.0, 0.0))
+    # the anticipation: drawn in low, the chin down
+    draw = kneeling(kp, (-10.0, -4.0, 0.0), (0.75, -0.45, -1.05), (-14.0, -8.0, 0.0))
+    # the reveal: chin up, chest open, the right arm up and out to the side
+    reveal = kneeling((2.0, -6.0, 0.0, 0.0, -0.88, 0.0), (2.0, -8.0, 6.0), REVEAL_WRIST, (22.0, -18.0, 0.0))
     keys = [
         K(0.0, start, CUBIC, INOUT),
-        K(0.18, raise_, CUBIC, OUT_),  # hoisted high on the toes
-        K(0.26, raise2, CUBIC, IN),
-        K(FIND_CLANK, clank, CUBIC, OUT_),  # CLANK: something solid
-        K(0.39, jar, CUBIC, OUT_),  # jarred back, the arms buzzing
-        K(0.44, jar2, LINEAR, IN),
-        K(0.49, jar3, LINEAR, IN),
-        K(0.54, jar2, CUBIC, OUT_),
-        K(0.8, peer, CUBIC, INOUT),  # bent right over it, head cocked
-        K(0.98, peer2, CUBIC, INOUT),  # ...and the other way
-        K(1.24, paw_in, CUBIC, INOUT),  # down on a knee, pawing at the hole
-        K(1.34, paw_out, CUBIC, OUT_),
-        K(1.44, paw_in, CUBIC, IN),
-        K(1.53, paw_out, CUBIC, OUT_),
+        K(0.24, raise_, CUBIC, IN),  # hoisted
+        K(FIND_CLANK, clank, LINEAR, IN),  # CLANK: something solid
+        K(0.56, clank, CUBIC, INOUT),  # stopped dead, held
+        K(0.8, peer, CUBIC, INOUT),  # bent over it
+        K(DROP_AT, toss, CUBIC, IN),  # tossed aside
+        K(1.16, paw_in, CUBIC, INOUT),  # down on a knee, a hand in the hole
+        K(1.34, paw_out, CUBIC, INOUT),  # a scoop of dirt aside
+        K(1.52, paw_in, CUBIC, IN),
         K(FIND_GRAB, grab, CUBIC, OUT_),  # got it
-        K(1.72, grab, CUBIC, IN),
-        K(1.9, tug, CUBIC, OUT_),  # tugged out
-        K(2.08, raised, CUBIC, OUT_),  # thrust up high, arched back
-        K(2.14, raised2, CUBIC, OUT_),
-        K(2.4, raised2, CUBIC, INOUT),
-        K(2.52, pump, CUBIC, OUT_),  # pumped
-        K(2.64, raised2, CUBIC, OUT_),
-        K(FIND_SECONDS, raised, CUBIC, INOUT),
+        K(1.76, grab, CUBIC, INOUT),
+        K(2.02, look, CUBIC, INOUT),  # held out to look at
+        K(2.16, look, CUBIC, INOUT),
+        K(2.27, draw, CUBIC, IN),  # drawn in: the anticipation
+        K(FIND_REVEAL, reveal, LINEAR, IN),  # held up high
+        K(FIND_SECONDS, reveal, CUBIC, INOUT),
     ]
-    return keys, tip_at(clank, (0.0, 0.0, -2.6)), tip_at(grab, (0.0, 0.0, -0.2), "Left")
+    return keys, tip_at(clank, SPADE_POINT), tip_at(grab, (0.0, 0.0, -0.2))
 
 
 if wanted("ShovelFind"):
     _SFIND_KEYS, _CLANK_AT, _GRAB_AT = shovel_find()
     clip("ShovelFind", _SFIND_KEYS, loop=False, priority=ACTION, only=None, group="Tools", label="Shovel find",
-         desc="Hoisted high on the toes and jabbed down hard: CLANK, the blade bounces and the whole body buzzes back; "
-              "bent right over it with the head cocked one way then the other, down on one knee pawing at the hole, a "
-              "grab, a tug, and the find thrust up high at arm's length with the chest arched back, pumped once.",
-         props=[("shovel", [(0.0, "R")]), ("relic", [(0.0, "hide"), (FIND_GRAB, "L")])],
-         events=[(0.26, "swing", ("shovel", FIND_CLANK)), (FIND_CLANK, "hit", _CLANK_AT),
+         desc="Hoisted and jabbed down: CLANK, stopped dead and held; bent over it, the shovel tossed aside and down "
+              "on the right knee, the left hand on the raised knee and the right hand in the hole: a scoop aside, a "
+              "grab, held out at arm's length to look at, a short draw in, then held up high, the arm up and out to "
+              "the side, chin up, and held.",
+         props=[("shovel", [(0.0, SHOVEL_SLID), (DROP_AT, SHOVEL_DROPPED)]),
+                ("relic", [(0.0, "hide"), (FIND_GRAB, "R")])],
+         events=[(0.24, "swing", ("shovel", FIND_CLANK)), (FIND_CLANK, "hit", _CLANK_AT),
                  (FIND_GRAB, "hit", _GRAB_AT)],
-         lua="clankAt = %.2f, foundAt = %.2f" % (FIND_CLANK, FIND_GRAB))
+         lua="clankAt = %.2f, foundAt = %.2f, revealAt = %.2f" % (FIND_CLANK, FIND_GRAB, FIND_REVEAL))
 
 
 # --- lantern -------------------------------------------------------------------------------------
