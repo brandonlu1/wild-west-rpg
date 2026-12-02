@@ -47,17 +47,22 @@ def shoulder(side, pelvis, chest):
 FOOT_MISS = []  # (studs raised, side, pelvis): a foot that couldn't reach where it was put
 
 
-def foot(side, pelvis, f, g):
+def foot(side, pelvis, f, g, true_sole=False):
+    """`true_sole`: pitch the foot about its own toe line rather than the
+    root's X axis (which rolls a turned foot onto one edge, into the floor)."""
     x, z, yaw, turn, lift, pitch = (tuple(f) + (0.0, 0.0, 0.0, 0.0))[:6]
     ankle = (x, sole_height(pitch) + lift, z)
+    sole = (pitch, yaw, 0.0)
+    if true_sole:
+        sole = tuple(_euler(_mul(matrix(0.0, yaw, 0.0), matrix(pitch, 0.0, 0.0))))
     try:
-        return leg_at(side, pelvis, ankle, turn, g, (pitch, yaw, 0.0))
+        return leg_at(side, pelvis, ankle, turn, g, sole)
     except ValueError:
         pass
     # the solver starts from the last key's leg and can stall; start it fresh
     fresh = guesses()
     try:
-        out = leg_at(side, pelvis, ankle, turn, fresh, (pitch, yaw, 0.0))
+        out = leg_at(side, pelvis, ankle, turn, fresh, sole)
         g[side.lower()] = fresh[side.lower()]
         return out
     except ValueError:
@@ -70,7 +75,7 @@ def foot(side, pelvis, f, g):
             for sgn in (-1.0, 1.0):
                 at = vadd(hip, vscale(d, 1.0 + sgn * 0.01 * k))
                 try:
-                    out = leg_at(side, pelvis, at, turn, g, (pitch, yaw, 0.0))
+                    out = leg_at(side, pelvis, at, turn, g, sole)
                 except ValueError:
                     continue
                 miss = math.sqrt(dot(vsub(at, ankle), vsub(at, ankle)))
@@ -201,7 +206,8 @@ def _empty_hand(side, s, key, pel, chest, g, gk):
 def build(s, g):
     pel, chest = tuple(s["pel"]), tuple(s["chest"])
     out = merge(lean(pel, chest), {"Head": P(*s.get("hd", (0, 0, 0)))},
-                foot("Right", pel, s["rf"], g), foot("Left", pel, s["lf"], g))
+                foot("Right", pel, s["rf"], g, s.get("true_sole", False)),
+                foot("Left", pel, s["lf"], g, s.get("true_sole", False)))
     sh_r = shoulder("Right", pel, chest)
     if "arm" in s:  # the blade carries on the arm's line: yaw, pitch, shoulder-to-wrist
         f = bdir(s["arm"][0], s["arm"][1])
@@ -731,59 +737,193 @@ clip("SaberSlash3", _s3, loop=False, priority=ACTION, group="Saber", label="Slas
 
 
 # --- bare knuckles -------------------------------------------------------------------
+# A cocky boxer up on the balls of the feet. Every punch is thrown from the
+# floor: a load, a two- or three-frame snap into a locked arm (shoulder to
+# wrist at full reach, the forearm on the punch's line), a held contact,
+# then back to the guard. The hands are empty: `rw`/`lw` are the wrists'
+# offsets from their shoulders and `rwd`/`lwd` the forearms' lines.
 
-GUARD = dict(
-    pel=(0.0, -28.0, 0.0, 0.0, -0.32, 0.0), chest=(-8.0, 10.0, 0.0), hd=(10.0, 18.0, 0.0),
-    rf=(0.72, 0.45, -36.0, 0.0), lf=(-0.48, -0.55, -20.0, -4.0),
-    rw=(-0.55, 0.12, -0.6), rh=(0.0, 0.0, 0.0), lw=(0.32, 0.1, -0.95), lh=(0.0, 0.0, 0.0),
+def tween(spec, t0, t1, a, b, n, step=None, lift=0.15, curve=None):
+    """Append a LINEAR run of n+1 states from a (at t0) to b (at t1):
+    `curve` reshapes the blend (u -> w), `step` names a foot that comes off
+    the ground mid-way. Returns the last state."""
+    s = a
+    for i in range(n + 1):
+        u = i / n
+        s = lerp(a, b, curve(u) if curve else u)
+        if step and 0 < i < n:
+            f = list(s[step])
+            f[4] += lift * math.sin(math.pi * u)
+            s[step] = tuple(f)
+        if i or not spec or spec[-1][0] < t0 - 1e-6:
+            spec.append((t0 + (t1 - t0) * u, s, LINEAR, IN))
+    return s
+
+
+def smooth01(u):
+    return u * u * (3.0 - 2.0 * u)
+
+
+def ball(bx, bz, yaw, lift=0.0, pitch=0.0, turn=0.0):
+    """A foot that rises and pivots on its toes: the ankle set back from the
+    middle of the toe edge (bx, bz) against the way the toes point, by as
+    much as the pitched sole reaches (so a heel coming up leaves the toes
+    where they were)."""
+    y, k = math.radians(yaw), 0.5 * math.cos(math.radians(pitch))
+    return F(bx + k * math.sin(y), bz + k * math.cos(y), yaw, turn, lift, pitch)
+
+
+def fist_dir(s, side, yaw, pitch, reach=1.62):
+    """State s with `side`'s arm thrown out along (yaw, pitch), the forearm
+    on the same line."""
+    k = "rw" if side == "Right" else "lw"
+    return with_(s, **{k: tuple(vscale(bdir(yaw, pitch), reach)), k + "d": (yaw, pitch)})
+
+
+def fist_at(s, side, target, reach=1.62, pitch=None):
+    """State s with `side`'s arm locked out toward `target` (root space), or
+    only aimed at it sideways when `pitch` is given."""
+    d = _unit(vsub(target, shoulder(side, tuple(s["pel"]), tuple(s["chest"]))))
+    p = math.degrees(math.asin(d[1])) if pitch is None else pitch
+    return fist_dir(s, side, math.degrees(math.atan2(-d[0], -d[2])), p, reach)
+
+
+JAB_PITCH, CROSS_PITCH = 16.0, 18.0  # straight punches: a little up from the low shoulders
+BOX = dict(
+    pel=(-4.0, -32.0, 0.0, 0.0, -0.36, 0.0), chest=(-10.0, 12.0, 0.0), hd=(12.0, 20.0, 0.0),
+    rf=ball(1.07, 0.18, -45.0, 0.0, -22.0), lf=ball(-0.28, -1.08, -20.0, 0.0, -12.0, -4.0),
+    rw=(-0.5, 0.2, -0.55), rwd=(25.0, 62.0), rh=(0.0, 0.0, 0.0),
+    lw=(0.3, 0.15, -0.95), lwd=(-10.0, 45.0), lh=(0.0, 0.0, 0.0), true_sole=True,
 )
+GUARD_LEN = 1.0
 
 
 def fist_guard():
-    def at(b):
-        return with_(GUARD, pel=(0.0, -28.0, 0.0, 0.0, -0.32 - 0.09 * b, 0.0), chest=(-8.0 - 2.0 * b, 10.0, 0.0),
-                     rw=(-0.55, 0.12 - 0.03 * b, -0.6), lw=(0.32, 0.1 - 0.05 * b, -0.95))
-    return keys_of([(0.0, at(0), CUBIC, INOUT), (0.4, at(1), CUBIC, INOUT), (0.8, at(0), CUBIC, INOUT)])
+    """Two bounces a loop up on the balls of the feet: the knees give and
+    the heels kiss down, then up onto the toes again; the shoulders roll one
+    way on the first bounce and the other way on the second, the lead fist
+    pawing out and back. 16 linear keys so it never stops."""
+    spec = []
+    n = 20
+    for i in range(n + 1):
+        ph = i / n
+        b = 0.5 - 0.5 * math.cos(4.0 * math.pi * ph)   # 0 up on the toes, 1 down in the knees
+        r = math.sin(2.0 * math.pi * ph)                # the shoulder roll: one way, then the other
+        up = 1.0 - b
+        hop = 0.07 * max(0.0, (up - 0.75) / 0.25)       # the toes just leave the floor at the top
+        s = with_(BOX,
+                  pel=(-5.0 - 4.0 * b, -32.0 + 8.0 * r, 4.0 * r, 0.06 * r, -0.26 - 0.34 * b + hop, 0.0),
+                  chest=(-12.0 - 6.0 * b, 12.0 + 16.0 * r, -12.0 * r), hd=(14.0 + 6.0 * b, 20.0 - 22.0 * r, 8.0 * r),
+                  rf=ball(1.07, 0.18, -45.0, hop, -10.0 - 20.0 * up), lf=ball(-0.28, -1.08, -20.0, hop, -4.0 - 16.0 * up, -4.0),
+                  rw=(-0.5, 0.2 - 0.1 * b, -0.55 + 0.08 * r), lw=(0.3, 0.15 - 0.15 * b, -0.95 - 0.25 * r))
+        spec.append((GUARD_LEN * ph, s, LINEAR, IN))
+    return keys_of(spec)
+
+
+JAB_HIT = 0.13
 
 
 def jab():
-    load = with_(GUARD, pel=(0.0, -24.0, 0.0, 0.0, -0.34, 0.03), chest=(-8.0, 16.0, 0.0), lw=(0.28, 0.05, -0.75))
-    out = with_(GUARD, pel=(0.0, -38.0, 0.0, 0.0, -0.38, -0.1), chest=(-12.0, -8.0, 0.0), hd=(12.0, 40.0, 0.0),
-                lw=(0.25, 0.08, -1.56), rw=(-0.5, 0.08, -0.55))
-    return keys_of([(0.0, GUARD, CUBIC, OUT_), (0.035, load, LINEAR, IN), (0.08, out, LINEAR, IN),
-                    (0.15, out, CUBIC, INOUT), (0.35, GUARD, CUBIC, INOUT)])
+    """Step-jab: a flick of load (lead hand drawn back a touch, hips set),
+    then the lead foot steps in as the left shoulder snaps forward, the
+    hips turn in and the arm locks out at the chin; held two frames, then
+    the foot steps back out into the guard."""
+    load = with_(BOX, pel=(-2.0, -26.0, 1.0, 0.03, -0.42, 0.06), chest=(-8.0, 22.0, 3.0), hd=(10.0, 8.0, 0.0),
+                 lw=(0.25, 0.08, -0.7), lwd=(-10.0, 35.0))
+    out = with_(BOX, pel=(-6.0, -48.0, -3.0, -0.05, -0.46, -0.34), chest=(-16.0, -24.0, 6.0), hd=(16.0, 64.0, -6.0),
+                lf=F(-0.5, -1.15, -20.0, -4.0, 0.0, -4.0), rf=ball(1.07, 0.18, -45.0, 0.0, -36.0),
+                rw=(-0.6, 0.24, -0.45))
+    out = fist_at(out, "Left", (0.0, 0.0, -4.0), pitch=JAB_PITCH)
+    held = with_(out, chest=(-18.0, -27.0, 7.0))
+    held = fist_at(held, "Left", (-0.05, 0.0, -4.0), pitch=JAB_PITCH - 1.0)
+    spec = [(0.0, BOX, CUBIC, OUT_), (0.05, load, LINEAR, IN)]
+    tween(spec, 0.05, JAB_HIT, load, out, 4, step="lf", lift=0.2, curve=lambda u: u ** 1.4)
+    spec.append((0.19, held, LINEAR, IN))
+    tween(spec, 0.19, 0.42, held, BOX, 4, step="lf", lift=0.16, curve=smooth01)
+    return keys_of(spec)
+
+
+CROSS_HIT = 0.17
 
 
 def cross():
-    load = with_(GUARD, pel=(0.0, -36.0, 0.0, 0.0, -0.36, 0.06), chest=(-8.0, 2.0, 0.0), rw=(-0.45, 0.1, -0.45))
-    out = with_(GUARD, pel=(0.0, 6.0, 0.0, 0.0, -0.4, -0.12), chest=(-14.0, 34.0, 0.0), hd=(12.0, -36.0, 0.0),
-                rf=(0.72, 0.45, -10.0, 10.0, 0.0, -28.0), rw=(-0.6, 0.08, -1.52), lw=(0.55, 0.1, -0.5))
-    return keys_of([(0.0, GUARD, CUBIC, OUT_), (0.06, load, LINEAR, IN), (0.12, out, LINEAR, IN),
-                    (0.22, out, CUBIC, INOUT), (0.45, GUARD, CUBIC, INOUT)])
+    """Right cross: the weight sinks back onto the rear leg with the hips
+    turned away, then the rear foot pivots up onto its ball, the hips whip
+    round about 70 degrees with the chest on top, and the right arm locks
+    out past the lead hand with the whole body leaning in behind it; held,
+    then back to the guard."""
+    load = with_(BOX, pel=(-2.0, -46.0, 2.0, 0.08, -0.46, 0.12), chest=(-6.0, 4.0, 5.0), hd=(10.0, 40.0, 0.0),
+                 rf=ball(1.07, 0.18, -45.0, 0.0, -8.0), rw=(-0.38, 0.18, -0.4), rwd=(30.0, 50.0))
+    out = with_(BOX, pel=(-8.0, 24.0, -5.0, -0.1, -0.5, -0.4), chest=(-16.0, 34.0, -8.0), hd=(20.0, -56.0, 0.0),
+                rf=ball(1.07, 0.18, 5.0, 0.0, -48.0), lf=ball(-0.28, -1.08, -20.0, 0.0, -2.0, -4.0),
+                lw=(0.5, 0.3, -0.38), lwd=(-25.0, 68.0))
+    out = fist_at(out, "Right", (-0.1, 0.0, -4.0), pitch=CROSS_PITCH)
+    held = with_(out, pel=(-10.0, 27.0, -6.0, -0.12, -0.53, -0.44), chest=(-18.0, 36.0, -9.0))
+    held = fist_at(held, "Right", (-0.15, 0.0, -4.0), pitch=CROSS_PITCH - 1.0)
+    spec = [(0.0, BOX, CUBIC, OUT_), (0.08, load, LINEAR, IN)]
+    tween(spec, 0.08, CROSS_HIT, load, out, 4, curve=lambda u: u ** 1.3)
+    spec.append((0.25, held, LINEAR, IN))
+    tween(spec, 0.25, 0.55, held, BOX, 5, curve=smooth01)
+    return keys_of(spec)
+
+
+UPPER_T0, UPPER_T1 = 0.21, 0.31   # the drive up from the squat
+UPPER_HIT = 0.265
 
 
 def uppercut():
-    dip = with_(GUARD, pel=(0.0, -20.0, -6.0, 0.0, -0.66, 0.0), chest=(-20.0, -12.0, -10.0), hd=(14.0, 30.0, 0.0),
-                rw=(-0.2, -0.85, -0.45), lw=(0.4, 0.15, -0.8))
-    drive = with_(GUARD, pel=(0.0, 12.0, 4.0, 0.0, -0.08, -0.05), chest=(6.0, 30.0, 6.0), hd=(-4.0, -40.0, 0.0),
-                  rf=(0.72, 0.45, -14.0, 10.0, 0.0, -32.0), rw=(-0.55, 0.7, -0.8), rh=(-20.0, 0.0, 0.0),
-                  lw=(0.55, -0.05, -0.55))
-    return keys_of([(0.0, GUARD, CUBIC, OUT_), (0.12, dip, LINEAR, IN), (0.15, dip, LINEAR, IN),
-                    (0.2, drive, LINEAR, IN), (0.34, drive, CUBIC, INOUT), (0.6, GUARD, CUBIC, INOUT)])
+    """Squash and stretch: a deep dip, hips sunk and turned away, the right
+    shoulder dropped and the right fist down by the knee; held a beat; then
+    the legs explode, the heels come off the floor, the hips whip round and
+    the body stretches tall, the locked arm driving the fist up past the
+    head; held up there, a squash as the heels come down, back to the
+    guard."""
+    flat_r, flat_l = ball(1.07, 0.18, -45.0), ball(-0.28, -1.08, -20.0, 0.0, 0.0, -4.0)
+    dip = with_(BOX, pel=(-16.0, -46.0, -12.0, 0.12, -0.92, 0.08), chest=(-24.0, -16.0, -12.0), hd=(24.0, 52.0, 6.0),
+                rf=flat_r, lf=flat_l, rw=(-0.05, -1.0, -0.45), rwd=(20.0, 10.0), rh=(0.0, 0.0, 0.0),
+                lw=(0.22, 0.28, -0.72), lwd=(-15.0, 62.0))
+    sunk = with_(dip, pel=(-18.0, -48.0, -13.0, 0.13, -0.98, 0.1), chest=(-26.0, -18.0, -13.0))
+    contact = with_(BOX, pel=(-4.0, -12.0, -2.0, 0.02, -0.4, -0.06), chest=(-8.0, 10.0, -2.0), hd=(14.0, 4.0, 0.0),
+                    rf=ball(1.07, 0.18, -38.0, 0.0, -22.0), lf=ball(-0.28, -1.08, -20.0, 0.0, -14.0, -4.0),
+                    lw=(0.4, 0.15, -0.4), lwd=(-25.0, 66.0))
+    contact = fist_at(contact, "Right", (0.05, 1.25, -1.95), 1.55)
+    top = with_(BOX, pel=(4.0, 12.0, 8.0, -0.05, -0.05, -0.12), chest=(8.0, 24.0, 14.0), hd=(12.0, -32.0, 0.0),
+                rf=ball(1.07, 0.18, -30.0, 0.0, -42.0), lf=ball(-0.28, -1.08, -20.0, 0.0, -36.0, -4.0),
+                lw=(0.45, 0.0, -0.35), lwd=(-30.0, 70.0))
+    top = fist_dir(top, "Right", -6.0, 76.0)
+    tall = with_(top, pel=(5.0, 14.0, 9.0, -0.06, -0.03, -0.13), chest=(11.0, 26.0, 16.0), hd=(16.0, -34.0, 0.0))
+    tall = fist_dir(tall, "Right", -8.0, 82.0)
+    land = with_(BOX, pel=(-8.0, -20.0, 0.0, 0.0, -0.56, -0.04), chest=(-14.0, 18.0, 0.0), hd=(16.0, 6.0, 0.0),
+                 rf=ball(1.07, 0.18, -45.0, 0.0, -4.0), lf=ball(-0.28, -1.08, -20.0, 0.0, 0.0, -4.0))
+    spec = [(0.0, BOX, CUBIC, OUT_), (0.15, dip, LINEAR, IN), (UPPER_T0, sunk, LINEAR, IN)]
+    tween(spec, UPPER_T0, UPPER_HIT, sunk, contact, 3, curve=lambda u: u ** 1.3)
+    tween(spec, UPPER_HIT, UPPER_T1, contact, top, 2)
+    spec.append((0.42, tall, LINEAR, IN))
+    tween(spec, 0.42, 0.58, tall, land, 3, curve=smooth01)
+    spec.append((0.84, BOX, CUBIC, INOUT))
+    return keys_of(spec)
 
 
 _j, _c, _u = jab(), cross(), uppercut()
 clip("FistGuard", fist_guard(), loop=True, priority=IDLE, group="Fists", label="Guard",
-     desc="Boxer's guard, left side forward: right fist by the chin, left fist out ahead, bouncing on the knees.")
+     desc="Cocky boxer's guard, left side forward, up on the balls of the feet: two bounces a loop with real give "
+          "in the knees, the shoulders rolling one way then the other, the lead fist pawing.")
 clip("Jab", _j, loop=False, priority=ACTION, group="Fists", label="Jab",
-     desc="Left jab: a flick of load, then snapped straight out with the left shoulder, held a beat, back.",
-     events=[(0.08, "hit", tip_of(_j, 0.08, "Left", FIST))], lua="Jab: hit 0.08 s")
+     desc="Step-jab: a flick of load, then the lead foot steps in as the left shoulder snaps forward and the arm "
+          "locks out at the chin, the hips turned in; held, then the foot steps back out into the guard.",
+     events=[(0.05, "swing", ("left_fist", JAB_HIT)), (JAB_HIT, "hit", tip_of(_j, JAB_HIT, "Left", FIST))],
+     lua="Jab: hit %.2f s" % JAB_HIT)
 clip("Cross", _c, loop=False, priority=ACTION, group="Fists", label="Cross",
-     desc="Right cross: weight loaded back, then the hips and shoulders turn the right fist straight through, back "
-          "heel up, held, back.", events=[(0.12, "hit", tip_of(_c, 0.12, "Right", FIST))], lua="Cross: hit 0.12 s")
+     desc="Right cross: weight sunk back, then the rear foot pivots up on its ball, the hips and chest whip round "
+          "about 70 degrees and the right arm locks out past the lead hand with the body leaning in; held, back.",
+     events=[(0.08, "swing", ("right_fist", CROSS_HIT)), (CROSS_HIT, "hit", tip_of(_c, CROSS_HIT, "Right", FIST))],
+     lua="Cross: hit %.2f s" % CROSS_HIT)
 clip("Uppercut", _u, loop=False, priority=ACTION, group="Fists", label="Uppercut",
-     desc="Uppercut: a dip with the right fist dropped low, then the legs drive up and the fist rips up past the "
-          "face, held high, back.", events=[(0.2, "hit", tip_of(_u, 0.2, "Right", FIST))], lua="Uppercut: hit 0.2 s")
+     desc="Uppercut: a deep squash with the right fist dropped by the knee, then the legs explode, the heels leave "
+          "the floor and the body stretches tall as the locked arm drives the fist up past the head; held, a squash "
+          "as the heels land, back to the guard.",
+     events=[(UPPER_T0, "swing", ("right_fist", UPPER_T1)), (UPPER_HIT, "hit", tip_of(_u, UPPER_HIT, "Right", FIST))],
+     lua="Uppercut: hit %.3f s" % UPPER_HIT)
 
 
 # --- thrown --------------------------------------------------------------------------
@@ -795,76 +935,119 @@ PROPS["throwing_knife"]["boxes"] = [((0.12, 0.18, 0.36), (0, 0, 0.0), (0, 0, 0),
 PROPS["throwing_knife"]["tip"] = (0, 0, -1.05)
 
 DYN_TIP = PROPS["dynamite"]["tip"]
-STAND = dict(
+# Thrown items ride on the arm's line (`arm` = yaw, pitch, shoulder to
+# wrist), so a locked arm and the item make one lever. Pitch past 90 goes
+# on over the top: -205 is behind and up, -270 straight up, -320 ahead and
+# up, so one pitch number can carry the arm round a full windmill.
+TOSS = dict(
     pel=(0.0, 0.0, 0.0, 0.0, -0.06, 0.0), chest=(-2.0, 0.0, 0.0), hd=(2.0, 0.0, 0.0),
-    rf=(0.5, 0.05, 0.0, 0.0), lf=(-0.5, -0.05, 0.0, 0.0),
-    grip=(0.45, -1.4, -0.35), bl=(0.0, -70.0), up=(0.0, 0.0, -1.0), lw=(-0.45, -1.4, -0.3), lh=(0.0, 0.0, 0.0),
+    rf=F(0.5, 0.05), lf=F(-0.5, -0.05),
+    arm=(0.0, -82.0, 1.45), up=(0.0, 0.0, -1.0), lw=(-0.45, -1.4, -0.3), lh=(0.0, 0.0, 0.0), true_sole=True,
 )
 
 
+def right_wrist(s):
+    return vadd(shoulder("Right", tuple(s["pel"]), tuple(s["chest"])), vscale(bdir(*s["arm"][:2]), s["arm"][2]))
+
+
+def left_on(s, point):
+    """State s with the left wrist on `point` (root space)."""
+    return with_(s, lw=tuple(vsub(point, shoulder("Left", tuple(s["pel"]), tuple(s["chest"])))))
+
+
+DYN_SPARK = 0.27
+DYN_T0, DYN_REL, DYN_T1 = 0.68, 0.77, 0.92   # cocked, released, followed through
+
+
 def dynamite_throw():
-    """Pull a stick off the belt, thumb the fuse alight, wind up leaning back
-    with the left arm pointing at the target and the lead foot up, step, and
-    throw overhand with a big follow-through."""
-    grab = with_(STAND, chest=(-8.0, -6.0, 0.0), hd=(14.0, -4.0, 0.0), bl=(0.0, -80.0), up=(0.0, 0.0, -1.0))
-    grab = at_point(grab, (0.72, -0.72, -0.62))
-    up = with_(STAND, chest=(-6.0, 6.0, 0.0), hd=(16.0, -4.0, 0.0), grip=(-0.45, -0.6, -0.95), bl=(8.0, 42.0),
-               up=(0.0, 0.0, 1.0), lw=(0.75, -0.5, -0.8), lh=(-10.0, 0.0, 0.0))
-    flick = with_(up, lw=(0.6, -0.28, -0.85), lh=(-30.0, 0.0, 0.0))
-    wind = with_(STAND, pel=(6.0, -30.0, 0.0, 0.0, -0.14, 0.18), chest=(10.0, -16.0, 0.0), hd=(2.0, 44.0, 0.0),
-                 rf=(0.5, 0.15, -20.0, 0.0), lf=(-0.5, -0.4, -10.0, -4.0, 0.28, 0.0),
-                 grip=(0.25, 0.55, 0.5), bl=(0.0, 150.0), up=(0.0, 0.6, -0.8), lw=(0.35, 0.15, -1.45))
-    plant = with_(wind, pel=(4.0, -24.0, 0.0, 0.0, -0.3, -0.12), lf=(-0.55, -1.0, -6.0, -4.0))
-    release = with_(plant, pel=(-6.0, 14.0, 0.0, 0.0, -0.4, -0.32), chest=(-22.0, 26.0, 0.0), hd=(10.0, -30.0, 0.0),
-                    grip=(-0.15, 0.55, -1.15), bl=(0.0, 40.0), lw=(0.45, -0.6, 0.3))
-    follow = with_(release, pel=(-8.0, 22.0, 0.0, 0.0, -0.5, -0.42), chest=(-32.0, 34.0, 0.0), hd=(22.0, -34.0, 0.0),
-                   rf=(0.42, 0.3, -6.0, 4.0, 0.0, -38.0), grip=(-0.95, -1.2, -0.55), bl=(60.0, -70.0),
-                   lw=(0.3, -0.95, 0.6))
-    end = with_(STAND, pel=(0.0, 6.0, 0.0, 0.0, -0.14, -0.3), chest=(-6.0, 6.0, 0.0), hd=(6.0, -8.0, 0.0),
-                rf=(0.45, 0.3, -6.0, 4.0), lf=(-0.55, -1.0, -6.0, -4.0))
-    spec = [(0.0, STAND, CUBIC, OUT_), (0.12, grab, CUBIC, OUT_), (0.24, up, CUBIC, OUT_), (0.3, flick, LINEAR, IN),
-            (0.38, up, CUBIC, INOUT), (0.55, wind, LINEAR, IN), (0.62, plant, LINEAR, IN)]
-    swing(spec, 0.62, 0.7, plant, release, 3)
-    spec.append((0.86, follow, CUBIC, INOUT))
-    spec.append((1.1, end, CUBIC, INOUT))
-    spec = [s for i, s in enumerate(spec) if i == 0 or s[0] > spec[i - 1][0]]
+    """A cartoon pitcher: a stick pulled off the belt and the fuse thumbed
+    alight, then the set (the left knee pulled up high, hips turned right
+    round so the back faces the target, both hands at the chest), the arm
+    windmilling down and far back as the lead foot strides out long, the
+    hips and chest whipping round as the locked arm comes over the top and
+    lets go up and out, and a follow-through that folds the body over the
+    front leg with the arm across to the left knee and the back foot kicked
+    up off the ground. Then down, and the lead foot steps back."""
+    grab = arm_to(with_(TOSS, chest=(-8.0, -6.0, 0.0), hd=(14.0, -4.0, 0.0)), (0.72, -0.72, -0.62))
+    light = with_(TOSS, chest=(-8.0, 14.0, 0.0), hd=(24.0, -12.0, 0.0), arm=(30.0, 15.0, 1.2), up=(0.0, 1.0, 0.0))
+    fuse = vadd(right_wrist(light), vscale(bdir(30.0, 15.0), 0.95))
+    light = left_on(light, vadd(fuse, (0.0, -0.1, 0.18)))
+    flick = with_(left_on(light, vadd(fuse, (0.18, 0.2, 0.25))), lh=(-30.0, 0.0, 0.0))
+    sett = with_(TOSS, pel=(4.0, -74.0, 0.0, 0.25, -0.02, 0.05), chest=(10.0, -18.0, 0.0), hd=(8.0, 82.0, 0.0),
+                 rf=ball(0.98, -0.08, -75.0), lf=F(0.25, -0.5, -70.0, -6.0, 0.95, -25.0), up=(0.0, 1.0, 0.0))
+    sett = arm_to(sett, (0.85, 0.0, -0.05))
+    sett = left_on(sett, vadd(right_wrist(sett), (0.05, 0.05, -0.3)))
+    cock = with_(TOSS, pel=(6.0, -58.0, 4.0, 0.1, -0.62, -0.55), chest=(14.0, -26.0, 6.0), hd=(4.0, 80.0, 0.0),
+                 rf=ball(0.98, -0.08, -75.0), lf=F(-0.35, -1.7, -25.0, -6.0), arm=(20.0, -205.0, REACH), up=(0.0, 1.0, 0.0),
+                 lw=(0.1, 0.15, -1.55))
+    rel = with_(TOSS, pel=(-12.0, 28.0, -4.0, -0.15, -0.6, -1.1), chest=(-26.0, 22.0, -6.0), hd=(22.0, -45.0, 0.0),
+                rf=ball(0.98, -0.08, -15.0, 0.0, -50.0), lf=F(-0.35, -1.7, -25.0, -6.0), arm=(8.0, -322.0, REACH),
+                lw=(0.55, -0.5, 0.35))
+    follow = with_(rel, pel=(-10.0, 42.0, -6.0, -0.2, -0.6, -1.1), chest=(-22.0, 30.0, -8.0), hd=(22.0, -50.0, 0.0),
+                   rf=F(0.6, 0.2, -10.0, 0.0, 0.75, -60.0), arm=(50.0, -415.0, 1.5), lw=(0.6, -0.9, 0.6))
+    spec = [(0.0, TOSS, CUBIC, OUT_), (0.1, grab, CUBIC, OUT_), (0.22, light, LINEAR, IN), (DYN_SPARK, flick, CUBIC, OUT_),
+            (0.31, light, CUBIC, INOUT)]
+    # the back foot hops round to face across first, then the knee comes up
+    turn = with_(lerp(light, sett, 0.45), rf=sett["rf"], lf=ball(-0.5, -0.55, -40.0, 0.0, -25.0, -6.0))
+    tween(spec, 0.31, 0.4, light, turn, 3, step="rf", lift=0.12, curve=smooth01)
+    spec.append((0.5, sett, CUBIC, OUT_))
+    tween(spec, 0.5, DYN_T0, sett, cock, 4)
+    arc(spec, DYN_T0, DYN_REL, cock, rel, 5)
+    end = arc(spec, DYN_REL, DYN_T1, rel, follow, 3)[-1]
+    hang = with_(end, pel=(-12.0, 44.0, -6.0, -0.22, -0.62, -1.12), rf=F(0.6, 0.25, -10.0, 0.0, 0.85, -65.0),
+                 arm=(52.0, -420.0, 1.45))
+    down = with_(TOSS, pel=(-6.0, 20.0, 0.0, -0.05, -0.42, -0.7), chest=(-10.0, 10.0, 0.0), hd=(10.0, -24.0, 0.0),
+                 rf=F(0.5, 0.35, -15.0), lf=F(-0.35, -1.7, -25.0, -6.0), arm=(10.0, -80.0, 1.45),
+                 up=(0.0, 0.0, -1.0), lw=(-0.2, -1.35, -0.2))
+    spec += [(1.02, hang, CUBIC, INOUT), (1.14, down, CUBIC, INOUT)]
+    tween(spec, 1.14, 1.36, down, with_(TOSS, rf=F(0.5, 0.35)), 4, step="lf", lift=0.2, curve=smooth01)
     return keys_of(spec)
 
 
+KT_SNATCH, KT_T0, KT_REL = 0.1, 0.34, 0.42
+
+
 def knife_throw():
-    """Snatch a throwing knife from the left side of the chest, the shoulders
-    wound left, and whip it out side-arm, released straight ahead (upper
-    body; on level hips)."""
-    base = dict(pel=(0.0, 0.0, 0.0, 0.0, -0.04, 0.0), rf=(0.5, 0.0, 0.0, 0.0), lf=(-0.5, 0.0, 0.0, 0.0))
-    loose = with_(STAND, **base)
-    snatch = with_(STAND, **base, chest=(-6.0, 30.0, 0.0), hd=(8.0, -26.0, 0.0), bl=(65.0, 30.0), up=(0.0, 1.0, 0.0),
-                   lw=(0.2, -1.1, 0.5))
-    snatch = at_point(snatch, (-0.42, 0.32, -0.6))
-    cocked = with_(snatch, chest=(-4.0, 40.0, 0.0), hd=(6.0, -36.0, 0.0), bl=(95.0, 5.0), up=(0.0, 1.0, 0.0))
-    cocked = at_point(cocked, (-0.55, 0.55, -0.85))
-    release = with_(STAND, **base, chest=(-10.0, -26.0, 0.0), hd=(6.0, 22.0, 0.0), grip=(0.15, -0.05, -1.4),
-                    bl=(-5.0, 2.0), up=(0.0, 1.0, 0.0), lw=(0.3, -1.0, 0.55))
-    follow = with_(release, chest=(-12.0, -36.0, 0.0), grip=(0.95, -0.25, -0.85), bl=(-70.0, -4.0))
-    spec = [(0.0, loose, CUBIC, OUT_), (0.07, snatch, LINEAR, IN), (0.14, cocked, LINEAR, IN)]
-    swing(spec, 0.14, 0.2, cocked, release, 3)
-    spec += [(0.3, follow, CUBIC, OUT_), (0.45, loose, CUBIC, INOUT)]
-    spec = [s for i, s in enumerate(spec) if i == 0 or s[0] > spec[i - 1][0]]
+    """A sharp snap from the chest (upper body; on level hips): a throwing
+    knife snatched from the left side of the chest, the shoulders wound far
+    round to the left with the knife cocked back over the left shoulder and
+    the left arm pointing at the target, a beat of coil, then the chest
+    whips round the other way and the locked arm slings the knife out
+    side-arm, released straight ahead at full stretch; it follows through
+    out to the right and settles."""
+    base = dict(pel=(0.0, 0.0, 0.0, 0.0, -0.04, 0.0), rf=F(0.5, 0.0), lf=F(-0.5, 0.0))
+    loose = with_(TOSS, **base)
+    snatch = arm_to(with_(loose, chest=(-8.0, 32.0, 0.0), hd=(8.0, -28.0, 0.0), up=(0.0, 1.0, 0.0), lw=(0.2, -1.1, 0.5)),
+                    (-0.5, 0.3, -0.8))
+    cocked = with_(loose, chest=(0.0, 60.0, 10.0), hd=(4.0, -55.0, -6.0), arm=(112.0, 30.0, 1.15), up=(0.0, 1.0, 0.0),
+                   lw=(0.1, 0.2, -1.5))
+    deeper = with_(cocked, chest=(2.0, 66.0, 12.0), hd=(4.0, -60.0, -6.0), arm=(120.0, 34.0, 1.2))
+    release = with_(loose, chest=(-24.0, -34.0, -8.0), hd=(18.0, 30.0, 0.0), arm=(0.0, 2.0, REACH), up=(0.0, 1.0, 0.0),
+                    lw=(0.5, -0.45, 0.2))
+    follow = with_(release, chest=(-28.0, -50.0, -10.0), hd=(20.0, 40.0, 0.0), arm=(-70.0, -8.0, REACH),
+                   lw=(0.55, -0.6, 0.45))
+    spec = [(0.0, loose, CUBIC, OUT_), (KT_SNATCH, snatch, CUBIC, OUT_), (0.24, cocked, LINEAR, IN), (KT_T0, deeper, LINEAR, IN)]
+    arc(spec, KT_T0, KT_REL, deeper, release, 5)
+    end = arc(spec, KT_REL, 0.5, release, follow, 3)[-1]
+    spec += [(0.62, with_(end, arm=(-74.0, -10.0, REACH)), CUBIC, INOUT), (0.92, loose, CUBIC, INOUT)]
     return keys_of(spec)
 
 
 _dt, _kt = dynamite_throw(), knife_throw()
 clip("DynamiteThrow", _dt, loop=False, priority=ACTION, group="Thrown", label="Dynamite",
-     desc="A stick pulled off the belt, the fuse thumbed alight, wind-up leaning back with the left arm pointing "
-          "at the target and the lead foot up, a step, and an overhand throw with a big follow-through.",
-     props=[("dynamite", [(0.0, "hide"), (0.12, "R"), (0.7, "hide")])],
-     events=[(0.3, "spark", "dynamite"), (0.7, "throw", "dynamite")],
-     lua="DynamiteThrow: in hand 0.12 s, fuse lit 0.30 s, released 0.70 s from "
-         + str(tip_of(_dt, 0.7, "Right", DYN_TIP)) + " (the left foot steps 1 stud ahead)")
+     desc="Cartoon pitcher: a stick off the belt and the fuse thumbed alight, then the set with the left knee up "
+          "high and the back to the target, the arm windmilling far back as the lead foot strides out long, the "
+          "hips whipping round as the locked arm comes over the top and lets go, a follow-through folded over the "
+          "front leg with the back foot kicked up, then down and a step back.",
+     props=[("dynamite", [(0.0, "hide"), (0.1, "R"), (DYN_REL, "hide")])],
+     events=[(DYN_SPARK, "spark", "dynamite"), (DYN_T0, "swing", ("dynamite", DYN_REL)),
+             (DYN_REL, "throw", "dynamite")],
+     lua="DynamiteThrow: in hand 0.10 s, fuse lit %.2f s, released %.2f s from %s (the left foot strides 1.7 "
+         "studs ahead 0.50-0.68 s and steps back by 1.36 s)" % (DYN_SPARK, DYN_REL, str(tip_of(_dt, DYN_REL, "Right", DYN_TIP))))
 clip("KnifeThrow", _kt, loop=False, priority=ACTION2, only=UPPER, group="Thrown", label="Knife",
-     desc="A throwing knife snatched from the left side of the chest with the shoulders wound left, then whipped "
-          "out side-arm and released straight ahead. Upper body.",
-     props=[("throwing_knife", [(0.0, "hide"), (0.07, "R"), (0.2, "hide")])],
-     events=[(0.2, "throw", "throwing_knife")],
-     lua="KnifeThrow: in hand 0.07 s, released 0.20 s")
-
-
+     desc="A throwing knife snatched from the left side of the chest, the shoulders wound far round with it cocked "
+          "over the left shoulder and the left arm pointing at the target, then the chest whips round and the "
+          "locked arm slings it out side-arm, released straight ahead at full stretch. Upper body.",
+     props=[("throwing_knife", [(0.0, "hide"), (KT_SNATCH, "R"), (KT_REL, "hide")])],
+     events=[(KT_T0, "swing", ("throwing_knife", KT_REL)), (KT_REL, "throw", "throwing_knife")],
+     lua="KnifeThrow: in hand %.2f s, released %.2f s" % (KT_SNATCH, KT_REL))

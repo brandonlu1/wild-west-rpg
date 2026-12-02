@@ -32,7 +32,7 @@
 					<Item class="Pose" referent="RBX5">
 						<Properties>
 							<string name="Name">UpperTorso</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.988911</R00><R01>0.051827</R01><R02>0.139173</R02><R10>-0.040024</R10><R11>0.995464</R11><R12>-0.086308</R12><R20>-0.143015</R20><R21>0.079780</R21><R22>0.986500</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.972683</R00><R01>0.154058</R01><R02>0.173648</R02><R10>-0.137650</R10><R11>0.985117</R11><R12>-0.102940</R12><R20>-0.186923</R20><R21>0.076226</R21><R22>0.979413</R22></CoordinateFrame>
 							<token name="EasingDirection">0</token>
 							<token name="EasingStyle">0</token>
 							<float name="Weight">1</float>
@@ -41,7 +41,7 @@
 						<Item class="Pose" referent="RBX6">
 							<Properties>
 								<string name="Name">Head</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.978148</R00><R01>0.000000</R01><R02>-0.207912</R02><R10>-0.036103</R10><R11>0.984808</R11><R12>-0.169854</R12><R20>0.204753</R20><R21>0.173648</R21><R22>0.963287</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.955996</R00><R01>-0.100479</R01><R02>-0.275637</R02><R10>0.045250</R10><R11>0.978780</R11><R12>-0.199858</R12><R20>0.289870</R20><R21>0.178590</R21><R22>0.940256</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">0</token>
 								<float name="Weight">1</float>
@@ -51,7 +51,7 @@
 						<Item class="Pose" referent="RBX7">
 							<Properties>
 								<string name="Name">LeftUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.574415</R00><R01>-0.689389</R01><R02>-0.441351</R02><R10>0.744901</R10><R11>0.663770</R11><R12>-0.067324</R12><R20>0.339368</R20><R21>-0.290091</R21><R22>0.894805</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.582247</R00><R01>-0.726970</R01><R02>-0.364010</R02><R10>0.764313</R10><R11>0.642072</R11><R12>-0.059744</R12><R20>0.277153</R20><R21>-0.243431</R21><R22>0.929477</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">0</token>
 								<float name="Weight">1</float>
@@ -60,7 +60,7 @@
 							<Item class="Pose" referent="RBX8">
 								<Properties>
 									<string name="Name">LeftLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.045989</R11><R12>-0.998942</R12><R20>0.000000</R20><R21>0.998942</R21><R22>-0.045989</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.038952</R11><R12>-0.999241</R12><R20>0.000000</R20><R21>0.999241</R21><R22>0.038952</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">0</token>
 									<float name="Weight">1</float>
@@ -69,7 +69,7 @@
 								<Item class="Pose" referent="RBX9">
 									<Properties>
 										<string name="Name">LeftHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.911224</R00><R01>0.386698</R01><R02>-0.141903</R02><R10>-0.205549</R10><R11>0.725418</R11><R12>0.656901</R12><R20>0.356961</R20><R21>-0.569415</R21><R22>0.740503</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.952530</R00><R01>0.265386</R01><R02>-0.149190</R02><R10>-0.116948</R10><R11>0.771395</R11><R12>0.625518</R12><R20>0.281088</R20><R21>-0.578377</R21><R22>0.765813</R22></CoordinateFrame>
 										<token name="EasingDirection">0</token>
 										<token name="EasingStyle">0</token>
 										<float name="Weight">1</float>
@@ -81,7 +81,7 @@
 						<Item class="Pose" referent="RBX10">
 							<Properties>
 								<string name="Name">RightUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.768937</R00><R01>0.191278</R01><R02>0.610039</R02><R10>0.602836</R10><R11>-0.534672</R11><R12>-0.592211</R12><R20>0.212894</R20><R21>0.823127</R21><R22>-0.526439</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.697030</R00><R01>0.323251</R01><R02>0.640046</R02><R10>0.651728</R10><R11>-0.657819</R11><R12>-0.377525</R12><R20>0.298999</R20><R21>0.680282</R21><R22>-0.669191</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">0</token>
 								<float name="Weight">1</float>
@@ -90,7 +90,7 @@
 							<Item class="Pose" referent="RBX11">
 								<Properties>
 									<string name="Name">RightLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.134802</R11><R12>-0.990873</R12><R20>0.000000</R20><R21>0.990873</R21><R22>0.134802</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.526051</R11><R12>-0.850453</R12><R20>0.000000</R20><R21>0.850453</R21><R22>0.526051</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">0</token>
 									<float name="Weight">1</float>
@@ -99,7 +99,7 @@
 								<Item class="Pose" referent="RBX12">
 									<Properties>
 										<string name="Name">RightHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.341462</R00><R01>-0.550952</R01><R02>0.761483</R02><R10>-0.752515</R10><R11>0.645673</R11><R12>0.129720</R12><R20>-0.563138</R20><R21>-0.528733</R21><R22>-0.635072</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.293668</R00><R01>-0.515303</R01><R02>0.805122</R02><R10>-0.636547</R10><R11>0.733773</R11><R12>0.237457</R12><R20>-0.713139</R20><R21>-0.442764</R21><R22>-0.543501</R22></CoordinateFrame>
 										<token name="EasingDirection">0</token>
 										<token name="EasingStyle">0</token>
 										<float name="Weight">1</float>
@@ -175,7 +175,7 @@
 		<Item class="Keyframe" referent="RBX19">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.1600</float>
+				<float name="Time">0.2200</float>
 			</Properties>
 			<Item class="Pose" referent="RBX20">
 				<Properties>
@@ -189,7 +189,7 @@
 				<Item class="Pose" referent="RBX21">
 					<Properties>
 						<string name="Name">LowerTorso</string>
-						<CoordinateFrame name="CFrame"><X>0.080000</X><Y>-0.160000</Y><Z>0.100000</Z><R00>0.978148</R00><R01>0.000000</R01><R02>-0.207912</R02><R10>-0.014503</R10><R11>0.997564</R11><R12>-0.068232</R12><R20>0.207405</R20><R21>0.069756</R21><R22>0.975765</R22></CoordinateFrame>
+						<CoordinateFrame name="CFrame"><X>0.140000</X><Y>-0.300000</Y><Z>0.160000</Z><R00>0.939693</R00><R01>0.000000</R01><R02>-0.342020</R02><R10>-0.047600</R10><R11>0.990268</R11><R12>-0.130780</R12><R20>0.338692</R20><R21>0.139173</R21><R22>0.930548</R22></CoordinateFrame>
 						<token name="EasingDirection">2</token>
 						<token name="EasingStyle">5</token>
 						<float name="Weight">1</float>
@@ -198,7 +198,7 @@
 					<Item class="Pose" referent="RBX22">
 						<Properties>
 							<string name="Name">UpperTorso</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.961262</R00><R01>0.000000</R01><R02>-0.275637</R02><R10>-0.038361</R10><R11>0.990268</R11><R12>-0.133782</R12><R20>0.272955</R20><R21>0.139173</R21><R22>0.951907</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.911320</R00><R01>-0.063726</R01><R02>-0.406737</R02><R10>-0.016127</R10><R11>0.981664</R11><R12>-0.189937</R12><R20>0.411383</R20><R21>0.179653</R21><R22>0.893582</R22></CoordinateFrame>
 							<token name="EasingDirection">2</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -207,7 +207,7 @@
 						<Item class="Pose" referent="RBX23">
 							<Properties>
 								<string name="Name">Head</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.978148</R00><R01>0.000000</R01><R02>-0.207912</R02><R10>-0.036103</R10><R11>0.984808</R11><R12>-0.169854</R12><R20>0.204753</R20><R21>0.173648</R21><R22>0.963287</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.955996</R00><R01>0.100479</R01><R02>-0.275637</R02><R10>-0.159239</R10><R11>0.966799</R11><R12>-0.199858</R12><R20>0.246404</R20><R21>0.234955</R21><R22>0.940256</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -217,7 +217,7 @@
 						<Item class="Pose" referent="RBX24">
 							<Properties>
 								<string name="Name">LeftUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.416762</R00><R01>-0.905270</R01><R02>-0.082432</R02><R10>0.858571</R10><R11>0.362224</R11><R12>0.362835</R12><R20>-0.298605</R20><R21>-0.221990</R21><R22>0.928200</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.231204</R00><R01>-0.958405</R01><R02>0.167346</R02><R10>0.781502</R10><R11>0.285401</R11><R12>0.554799</R12><R20>-0.579482</R20><R21>0.002510</R21><R22>0.814981</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -226,7 +226,7 @@
 							<Item class="Pose" referent="RBX25">
 								<Properties>
 									<string name="Name">LeftLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.414907</R11><R12>-0.909864</R12><R20>0.000000</R20><R21>0.909864</R21><R22>-0.414907</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.522071</R11><R12>-0.852902</R12><R20>0.000000</R20><R21>0.852902</R21><R22>-0.522071</R22></CoordinateFrame>
 									<token name="EasingDirection">2</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -235,7 +235,7 @@
 								<Item class="Pose" referent="RBX26">
 									<Properties>
 										<string name="Name">LeftHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.805278</R00><R01>0.394655</R01><R02>-0.442465</R02><R10>-0.051227</R10><R11>0.789797</R11><R12>0.611225</R12><R20>0.590681</R20><R21>-0.469540</R21><R22>0.656223</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.784299</R00><R01>0.318339</R01><R02>-0.532481</R02><R10>0.086693</R10><R11>0.793649</R11><R12>0.602167</R12><R20>0.614297</R20><R21>-0.518441</R21><R22>0.594860</R22></CoordinateFrame>
 										<token name="EasingDirection">2</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -247,7 +247,7 @@
 						<Item class="Pose" referent="RBX27">
 							<Properties>
 								<string name="Name">RightUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.198590</R00><R01>0.873075</R01><R02>-0.445311</R02><R10>-0.265640</R10><R11>-0.485302</R11><R12>-0.833017</R12><R20>-0.943397</R20><R21>-0.047136</R21><R22>0.328300</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.376850</R00><R01>0.921603</R01><R02>0.092910</R02><R10>0.565637</R10><R11>-0.149535</R11><R12>-0.810983</R12><R20>-0.733511</R20><R21>0.358172</R21><R22>-0.577645</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -256,7 +256,7 @@
 							<Item class="Pose" referent="RBX28">
 								<Properties>
 									<string name="Name">RightLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.773370</R11><R12>-0.633955</R12><R20>0.000000</R20><R21>0.633955</R21><R22>0.773370</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.789835</R11><R12>-0.613319</R12><R20>0.000000</R20><R21>0.613319</R21><R22>0.789835</R22></CoordinateFrame>
 									<token name="EasingDirection">2</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -265,7 +265,7 @@
 								<Item class="Pose" referent="RBX29">
 									<Properties>
 										<string name="Name">RightHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.946556</R00><R01>0.062420</R01><R02>0.316442</R02><R10>0.045873</R10><R11>0.945069</R11><R12>-0.323637</R12><R20>-0.319261</R20><R21>0.320856</R21><R22>0.891697</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.456292</R00><R01>-0.705131</R01><R02>-0.542759</R02><R10>0.123258</R10><R11>0.654164</R11><R12>-0.746242</R12><R20>0.881252</R20><R21>0.273605</R21><R22>0.385402</R22></CoordinateFrame>
 										<token name="EasingDirection">2</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -278,7 +278,7 @@
 					<Item class="Pose" referent="RBX30">
 						<Properties>
 							<string name="Name">LeftUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.983146</R00><R01>0.118549</R01><R02>0.139173</R02><R10>-0.052448</R10><R11>0.912152</R11><R12>-0.406481</R12><R20>-0.175135</R20><R21>0.392331</R21><R22>0.902997</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.953679</R00><R01>0.266697</R01><R02>0.139173</R02><R10>-0.114339</R10><R11>0.749270</R11><R12>-0.652320</R12><R20>-0.278250</R20><R21>0.606191</R21><R22>0.745057</R22></CoordinateFrame>
 							<token name="EasingDirection">2</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -287,7 +287,7 @@
 						<Item class="Pose" referent="RBX31">
 							<Properties>
 								<string name="Name">LeftLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.711709</R11><R12>0.702475</R12><R20>0.000000</R20><R21>-0.702475</R21><R22>0.711709</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.256838</R11><R12>0.966455</R12><R20>0.000000</R20><R21>-0.966455</R21><R22>0.256838</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -296,7 +296,7 @@
 							<Item class="Pose" referent="RBX32">
 								<Properties>
 									<string name="Name">LeftFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.984276</R00><R01>-0.054629</R01><R02>0.167980</R02><R10>0.099675</R10><R11>0.956877</R11><R12>-0.272858</R12><R20>-0.145830</R20><R21>0.285311</R21><R22>0.947276</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.981204</R00><R01>-0.131334</R01><R02>0.141388</R02><R10>0.143903</R10><R11>0.986134</R11><R12>-0.082650</R12><R20>-0.128573</R20><R21>0.101443</R21><R22>0.986498</R22></CoordinateFrame>
 									<token name="EasingDirection">2</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -308,7 +308,7 @@
 					<Item class="Pose" referent="RBX33">
 						<Properties>
 							<string name="Name">RightUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.988623</R00><R01>-0.057055</R01><R02>-0.139173</R02><R10>-0.005029</R10><R11>0.912210</R11><R12>-0.409692</R12><R20>0.150330</R20><R21>0.405731</R21><R22>0.901545</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.988783</R00><R01>-0.054206</R01><R02>-0.139173</R02><R10>-0.032175</R10><R11>0.832629</R11><R12>-0.552896</R12><R20>0.145850</R20><R21>0.551172</R21><R22>0.821546</R22></CoordinateFrame>
 							<token name="EasingDirection">2</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -317,7 +317,7 @@
 						<Item class="Pose" referent="RBX34">
 							<Properties>
 								<string name="Name">RightLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.673862</R11><R12>0.738857</R12><R20>0.000000</R20><R21>-0.738857</R21><R22>0.673862</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.414241</R11><R12>0.910167</R12><R20>0.000000</R20><R21>-0.910167</R21><R22>0.414241</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -326,7 +326,7 @@
 							<Item class="Pose" referent="RBX35">
 								<Properties>
 									<string name="Name">RightFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.975560</R00><R01>-0.029613</R01><R02>0.217729</R02><R10>0.100651</R10><R11>0.941034</R11><R12>-0.322992</R12><R20>-0.195325</R20><R21>0.337013</R21><R22>0.921016</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.935585</R00><R01>-0.098002</R01><R02>0.339228</R02><R10>0.226974</R10><R11>0.902852</R11><R12>-0.365158</R12><R20>-0.270487</R20><R21>0.418632</R21><R22>0.866939</R22></CoordinateFrame>
 									<token name="EasingDirection">2</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -341,7 +341,7 @@
 		<Item class="Keyframe" referent="RBX36">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.3000</float>
+				<float name="Time">0.4200</float>
 			</Properties>
 			<Item class="Pose" referent="RBX37">
 				<Properties>
@@ -355,7 +355,7 @@
 				<Item class="Pose" referent="RBX38">
 					<Properties>
 						<string name="Name">LowerTorso</string>
-						<CoordinateFrame name="CFrame"><X>0.120000</X><Y>-0.120000</Y><Z>0.120000</Z><R00>0.951057</R00><R01>0.000000</R01><R02>-0.309017</R02><R10>-0.032301</R10><R11>0.994522</R11><R12>-0.099412</R12><R20>0.307324</R20><R21>0.104528</R21><R22>0.945847</R22></CoordinateFrame>
+						<CoordinateFrame name="CFrame"><X>0.160000</X><Y>-0.160000</Y><Z>0.180000</Z><R00>0.898794</R00><R01>0.000000</R01><R02>-0.438371</R02><R10>-0.076122</R10><R11>0.984808</R11><R12>-0.156074</R12><R20>0.431711</R20><R21>0.173648</R21><R22>0.885139</R22></CoordinateFrame>
 						<token name="EasingDirection">0</token>
 						<token name="EasingStyle">5</token>
 						<float name="Weight">1</float>
@@ -364,7 +364,7 @@
 					<Item class="Pose" referent="RBX39">
 						<Properties>
 							<string name="Name">UpperTorso</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.898794</R00><R01>0.000000</R01><R02>-0.438371</R02><R10>-0.091142</R10><R11>0.978148</R11><R12>-0.186870</R12><R20>0.428792</R20><R21>0.207912</R21><R22>0.879153</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.827018</R00><R01>-0.057831</R01><R02>-0.559193</R02><R10>-0.086705</R10><R11>0.969672</R11><R12>-0.228514</R12><R20>0.555449</R20><R21>0.237470</R21><R22>0.796922</R22></CoordinateFrame>
 							<token name="EasingDirection">0</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -373,7 +373,7 @@
 						<Item class="Pose" referent="RBX40">
 							<Properties>
 								<string name="Name">Head</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.953841</R00><R01>0.000000</R01><R02>-0.300313</R02><R10>-0.045068</R10><R11>0.988676</R11><R12>-0.143142</R12><R20>0.296912</R20><R21>0.150069</R21><R22>0.943039</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.888785</R00><R01>0.067980</R01><R02>-0.453256</R02><R10>-0.148006</R10><R11>0.978526</R11><R12>-0.143464</R12><R20>0.433770</R20><R21>0.194593</R21><R22>0.879760</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -383,7 +383,7 @@
 						<Item class="Pose" referent="RBX41">
 							<Properties>
 								<string name="Name">LeftUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.264710</R00><R01>-0.946229</R01><R02>0.185953</R02><R10>0.761126</R10><R11>0.323414</R11><R12>0.562219</R12><R20>-0.592128</R20><R21>-0.007291</R21><R22>0.805811</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.039395</R00><R01>-0.895710</R01><R02>0.442890</R02><R10>0.555613</R10><R11>0.388031</R11><R12>0.735341</R12><R20>-0.830507</R20><R21>0.217107</R21><R22>0.512955</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -392,7 +392,7 @@
 							<Item class="Pose" referent="RBX42">
 								<Properties>
 									<string name="Name">LeftLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.446967</R11><R12>-0.894550</R12><R20>0.000000</R20><R21>0.894550</R21><R22>-0.446967</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.419239</R11><R12>-0.907876</R12><R20>0.000000</R20><R21>0.907876</R21><R22>-0.419239</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -401,7 +401,7 @@
 								<Item class="Pose" referent="RBX43">
 									<Properties>
 										<string name="Name">LeftHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.839184</R00><R01>0.271825</R01><R02>-0.471043</R02><R10>0.058626</R10><R11>0.815869</R11><R12>0.575258</R12><R20>0.540679</R20><R21>-0.510362</R21><R22>0.668728</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.873907</R00><R01>0.101058</R01><R02>-0.475472</R02><R10>0.180948</R10><R11>0.840222</R11><R12>0.511160</R12><R20>0.451159</R20><R21>-0.532742</R21><R22>0.715990</R22></CoordinateFrame>
 										<token name="EasingDirection">0</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -413,7 +413,7 @@
 						<Item class="Pose" referent="RBX44">
 							<Properties>
 								<string name="Name">RightUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.284428</R00><R01>0.867877</R01><R02>-0.407296</R02><R10>-0.555478</R10><R11>-0.495451</R11><R12>-0.667811</R12><R20>-0.781373</R20><R21>0.036300</R21><R22>0.623007</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.255129</R00><R01>0.965186</R01><R02>0.057659</R02><R10>0.404885</R10><R11>-0.052491</R11><R12>-0.912860</R12><R20>-0.878053</R20><R21>0.256242</R21><R22>-0.404181</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -422,7 +422,7 @@
 							<Item class="Pose" referent="RBX45">
 								<Properties>
 									<string name="Name">RightLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.790306</R11><R12>-0.612712</R12><R20>0.000000</R20><R21>0.612712</R21><R22>0.790306</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.881549</R11><R12>-0.472092</R12><R20>0.000000</R20><R21>0.472092</R21><R22>0.881549</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -431,7 +431,7 @@
 								<Item class="Pose" referent="RBX46">
 									<Properties>
 										<string name="Name">RightHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.550363</R00><R01>0.280277</R01><R02>0.786477</R02><R10>0.010626</R10><R11>0.939545</R11><R12>-0.342261</R12><R20>-0.834858</R20><R21>0.196725</R21><R22>0.514112</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.796955</R00><R01>-0.582887</R01><R02>-0.158449</R02><R10>0.347801</R10><R11>0.657279</R11><R12>-0.668595</R12><R20>0.493860</R20><R21>0.477731</R21><R22>0.726550</R22></CoordinateFrame>
 										<token name="EasingDirection">0</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -444,7 +444,7 @@
 					<Item class="Pose" referent="RBX47">
 						<Properties>
 							<string name="Name">LeftUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.958642</R00><R01>0.275932</R01><R02>0.069756</R02><R10>-0.110726</R10><R11>0.587359</R11><R12>-0.801717</R12><R20>-0.262192</R20><R21>0.760836</R21><R22>0.593620</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.441550</R00><R01>0.886377</R01><R02>0.139173</R02><R10>0.063476</R10><R11>0.123864</R11><R12>-0.990267</R12><R20>-0.894989</R20><R21>0.446086</R21><R22>-0.001572</R22></CoordinateFrame>
 							<token name="EasingDirection">0</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -453,7 +453,7 @@
 						<Item class="Pose" referent="RBX48">
 							<Properties>
 								<string name="Name">LeftLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.188648</R11><R12>0.982045</R12><R20>0.000000</R20><R21>-0.982045</R21><R22>0.188648</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.402956</R11><R12>0.915219</R12><R20>0.000000</R20><R21>-0.915219</R21><R22>-0.402956</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -462,7 +462,7 @@
 							<Item class="Pose" referent="RBX49">
 								<Properties>
 									<string name="Name">LeftFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.992745</R00><R01>-0.096096</R01><R02>0.072272</R02><R10>0.120147</R10><R11>0.769112</R11><R12>-0.627719</R12><R20>0.004736</R20><R21>0.631848</R21><R22>0.775078</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.866775</R00><R01>-0.043561</R01><R02>-0.496793</R02><R10>-0.282085</R10><R11>0.778674</R11><R12>-0.560442</R12><R20>0.411253</R20><R21>0.625915</R21><R22>0.662648</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -474,7 +474,7 @@
 					<Item class="Pose" referent="RBX50">
 						<Properties>
 							<string name="Name">RightUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.994316</R00><R01>-0.020230</R01><R02>-0.104528</R02><R10>-0.018558</R10><R11>0.933822</R11><R12>-0.357256</R12><R20>0.104838</R20><R21>0.357165</R21><R22>0.928139</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.989579</R00><R01>-0.036941</R01><R02>-0.139173</R02><R10>-0.023753</R10><R11>0.911410</R11><R12>-0.410814</R12><R20>0.142020</R20><R21>0.409839</R21><R22>0.901034</R22></CoordinateFrame>
 							<token name="EasingDirection">0</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -483,7 +483,7 @@
 						<Item class="Pose" referent="RBX51">
 							<Properties>
 								<string name="Name">RightLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.744678</R11><R12>0.667424</R12><R20>0.000000</R20><R21>-0.667424</R21><R22>0.744678</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.658854</R11><R12>0.752271</R12><R20>0.000000</R20><R21>-0.752271</R21><R22>0.658854</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -492,7 +492,7 @@
 							<Item class="Pose" referent="RBX52">
 								<Properties>
 									<string name="Name">RightFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.913254</R00><R01>-0.060996</R01><R02>0.402798</R02><R10>0.161257</R10><R11>0.962097</R11><R12>-0.219923</R12><R20>-0.374117</R20><R21>0.265799</R21><R22>0.888475</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.895498</R00><R01>-0.120887</R01><R02>0.428334</R02><R10>0.225122</R10><R11>0.953241</R11><R12>-0.201622</R12><R20>-0.383932</R20><R21>0.276979</R21><R22>0.880840</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -507,7 +507,7 @@
 		<Item class="Keyframe" referent="RBX53">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.3700</float>
+				<float name="Time">0.5400</float>
 			</Properties>
 			<Item class="Pose" referent="RBX54">
 				<Properties>
@@ -521,7 +521,7 @@
 				<Item class="Pose" referent="RBX55">
 					<Properties>
 						<string name="Name">LowerTorso</string>
-						<CoordinateFrame name="CFrame"><X>0.020000</X><Y>-0.300000</Y><Z>-0.300000</Z><R00>0.994522</R00><R01>0.000000</R01><R02>-0.104528</R02><R10>0.007292</R10><R11>0.997564</R11><R12>0.069374</R12><R20>0.104274</R20><R21>-0.069756</R21><R22>0.992099</R22></CoordinateFrame>
+						<CoordinateFrame name="CFrame"><X>0.020000</X><Y>-0.460000</Y><Z>-0.420000</Z><R00>0.997564</R00><R01>0.000000</R01><R02>-0.069756</R02><R10>0.007292</R10><R11>0.994522</R11><R12>0.104274</R12><R20>0.069374</R20><R21>-0.104528</R21><R22>0.992099</R22></CoordinateFrame>
 						<token name="EasingDirection">0</token>
 						<token name="EasingStyle">0</token>
 						<float name="Weight">1</float>
@@ -530,7 +530,7 @@
 					<Item class="Pose" referent="RBX56">
 						<Properties>
 							<string name="Name">UpperTorso</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.990268</R00><R01>0.000000</R01><R02>-0.139173</R02><R10>0.009708</R10><R11>0.997564</R11><R12>0.069078</R12><R20>0.138834</R20><R21>-0.069756</R21><R22>0.987856</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.994522</R00><R01>0.000000</R01><R02>-0.104528</R02><R10>0.010926</R10><R11>0.994522</R11><R12>0.103956</R12><R20>0.103956</R20><R21>-0.104528</R21><R22>0.989074</R22></CoordinateFrame>
 							<token name="EasingDirection">0</token>
 							<token name="EasingStyle">0</token>
 							<float name="Weight">1</float>
@@ -539,7 +539,7 @@
 						<Item class="Pose" referent="RBX57">
 							<Properties>
 								<string name="Name">Head</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.994522</R00><R01>0.000000</R01><R02>0.104528</R02><R10>0.003648</R10><R11>0.999391</R11><R12>-0.034708</R12><R20>-0.104465</R20><R21>0.034899</R21><R22>0.993916</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.994522</R00><R01>0.000000</R01><R02>0.104528</R02><R10>0.007292</R10><R11>0.997564</R11><R12>-0.069374</R12><R20>-0.104274</R20><R21>0.069756</R21><R22>0.992099</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">0</token>
 								<float name="Weight">1</float>
@@ -549,7 +549,7 @@
 						<Item class="Pose" referent="RBX58">
 							<Properties>
 								<string name="Name">LeftUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.241412</R00><R01>-0.818275</R01><R02>-0.521676</R02><R10>0.963102</R10><R11>0.136120</R11><R12>0.232176</R12><R20>-0.118974</R20><R21>-0.558477</R21><R22>0.820944</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.275850</R00><R01>-0.658522</R01><R02>-0.700183</R02><R10>0.959473</R10><R11>0.232308</R11><R12>0.159516</R12><R20>0.057614</R20><R21>-0.715809</R21><R22>0.695915</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">0</token>
 								<float name="Weight">1</float>
@@ -558,7 +558,7 @@
 							<Item class="Pose" referent="RBX59">
 								<Properties>
 									<string name="Name">LeftLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.629422</R11><R12>-0.777064</R12><R20>0.000000</R20><R21>0.777064</R21><R22>-0.629422</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.648070</R11><R12>-0.761580</R12><R20>0.000000</R20><R21>0.761580</R21><R22>-0.648070</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">0</token>
 									<float name="Weight">1</float>
@@ -567,7 +567,7 @@
 								<Item class="Pose" referent="RBX60">
 									<Properties>
 										<string name="Name">LeftHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.606540</R00><R01>0.283967</R01><R02>-0.742611</R02><R10>0.093351</R10><R11>0.902143</R11><R12>0.421216</R12><R20>0.789553</R20><R21>-0.324808</R21><R22>0.520678</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.622669</R00><R01>0.362902</R01><R02>-0.693242</R02><R10>-0.064328</R10><R11>0.906691</R11><R12>0.416861</R12><R20>0.779836</R20><R21>-0.214972</R21><R22>0.587913</R22></CoordinateFrame>
 										<token name="EasingDirection">0</token>
 										<token name="EasingStyle">0</token>
 										<float name="Weight">1</float>
@@ -579,7 +579,7 @@
 						<Item class="Pose" referent="RBX61">
 							<Properties>
 								<string name="Name">RightUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.734917</R00><R01>0.602326</R01><R02>0.311609</R02><R10>0.471940</R10><R11>-0.124279</R11><R12>-0.872827</R12><R20>-0.487000</R20><R21>0.788516</R21><R22>-0.375597</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.789666</R00><R01>0.451748</R01><R02>0.415153</R02><R10>0.570718</R10><R11>-0.292502</R11><R12>-0.767283</R12><R20>-0.225186</R20><R21>0.842832</R21><R22>-0.488799</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">0</token>
 								<float name="Weight">1</float>
@@ -588,7 +588,7 @@
 							<Item class="Pose" referent="RBX62">
 								<Properties>
 									<string name="Name">RightLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.345317</R11><R12>-0.938486</R12><R20>0.000000</R20><R21>0.938486</R21><R22>-0.345317</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.420644</R11><R12>-0.907226</R12><R20>0.000000</R20><R21>0.907226</R21><R22>-0.420644</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">0</token>
 									<float name="Weight">1</float>
@@ -597,7 +597,7 @@
 								<Item class="Pose" referent="RBX63">
 									<Properties>
 										<string name="Name">RightHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.904481</R00><R01>-0.411745</R01><R02>-0.111263</R02><R10>0.366105</R10><R11>0.615661</R11><R12>0.697802</R12><R20>-0.218817</R20><R21>-0.671883</R21><R22>0.707596</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.711845</R00><R01>-0.356789</R01><R02>-0.604961</R02><R10>0.666227</R10><R11>0.615661</R11><R12>0.420835</R12><R20>0.222302</R20><R21>-0.702611</R21><R22>0.675958</R22></CoordinateFrame>
 										<token name="EasingDirection">0</token>
 										<token name="EasingStyle">0</token>
 										<float name="Weight">1</float>
@@ -610,7 +610,7 @@
 					<Item class="Pose" referent="RBX64">
 						<Properties>
 							<string name="Name">LeftUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.976879</R00><R01>0.162288</R01><R02>0.139173</R02><R10>0.009503</R10><R11>0.617373</R11><R12>-0.786613</R12><R20>-0.213580</R20><R21>0.769749</R21><R22>0.601557</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.970336</R00><R01>0.197681</R01><R02>0.139173</R02><R10>0.048130</R10><R11>0.406188</R11><R12>-0.912521</R12><R20>-0.236919</R20><R21>0.892151</R21><R22>0.384625</R22></CoordinateFrame>
 							<token name="EasingDirection">0</token>
 							<token name="EasingStyle">0</token>
 							<float name="Weight">1</float>
@@ -619,7 +619,7 @@
 						<Item class="Pose" referent="RBX65">
 							<Properties>
 								<string name="Name">LeftLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.684374</R11><R12>0.729131</R12><R20>0.000000</R20><R21>-0.729131</R21><R22>0.684374</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.543221</R11><R12>0.839590</R12><R20>0.000000</R20><R21>-0.839590</R21><R22>0.543221</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">0</token>
 								<float name="Weight">1</float>
@@ -628,7 +628,7 @@
 							<Item class="Pose" referent="RBX66">
 								<Properties>
 									<string name="Name">LeftFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.999586</R00><R01>0.001786</R01><R02>0.028703</R02><R10>-0.002328</R10><R11>0.999819</R11><R12>0.018865</R12><R20>-0.028664</R20><R21>-0.018924</R21><R22>0.999410</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.998962</R00><R01>0.030237</R01><R02>-0.034064</R02><R10>-0.028400</R10><R11>0.998180</R11><R12>0.053191</R12><R20>0.035611</R20><R21>-0.052168</R21><R22>0.998003</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">0</token>
 									<float name="Weight">1</float>
@@ -640,7 +640,7 @@
 					<Item class="Pose" referent="RBX67">
 						<Properties>
 							<string name="Name">RightUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.976332</R00><R01>-0.165550</R01><R02>-0.139173</R02><R10>0.070913</R10><R11>0.852957</R11><R12>-0.517142</R12><R20>0.204322</R20><R21>0.495033</R21><R22>0.844509</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.962449</R00><R01>-0.233074</R01><R02>-0.139173</R02><R10>0.057219</R10><R11>0.675334</R11><R12>-0.735289</R12><R20>0.265365</R20><R21>0.699715</R21><R22>0.663310</R22></CoordinateFrame>
 							<token name="EasingDirection">0</token>
 							<token name="EasingStyle">0</token>
 							<float name="Weight">1</float>
@@ -649,7 +649,7 @@
 						<Item class="Pose" referent="RBX68">
 							<Properties>
 								<string name="Name">RightLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.259516</R11><R12>0.965739</R12><R20>0.000000</R20><R21>-0.965739</R21><R22>0.259516</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.143073</R11><R12>0.989712</R12><R20>0.000000</R20><R21>-0.989712</R21><R22>-0.143073</R22></CoordinateFrame>
 								<token name="EasingDirection">0</token>
 								<token name="EasingStyle">0</token>
 								<float name="Weight">1</float>
@@ -658,7 +658,7 @@
 							<Item class="Pose" referent="RBX69">
 								<Properties>
 									<string name="Name">RightFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.982076</R00><R01>0.036700</R01><R02>0.184878</R02><R10>0.060637</R10><R11>0.867200</R11><R12>-0.494253</R12><R20>-0.178466</R20><R21>0.496605</R21><R22>0.849431</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.976948</R00><R01>-0.105276</R01><R02>0.185716</R02><R10>0.171229</R10><R11>0.905963</R11><R12>-0.387184</R12><R20>-0.127491</R20><R21>0.410059</R21><R22>0.903105</R22></CoordinateFrame>
 									<token name="EasingDirection">0</token>
 									<token name="EasingStyle">0</token>
 									<float name="Weight">1</float>
@@ -673,7 +673,7 @@
 		<Item class="Keyframe" referent="RBX70">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.4200</float>
+				<float name="Time">0.6200</float>
 			</Properties>
 			<Item class="Pose" referent="RBX71">
 				<Properties>
@@ -687,7 +687,7 @@
 				<Item class="Pose" referent="RBX72">
 					<Properties>
 						<string name="Name">LowerTorso</string>
-						<CoordinateFrame name="CFrame"><X>-0.040000</X><Y>-0.440000</Y><Z>-0.440000</Z><R00>0.970296</R00><R01>0.000000</R01><R02>0.241922</R02><R10>-0.042009</R10><R11>0.984808</R11><R12>0.168490</R12><R20>-0.238247</R20><R21>-0.173648</R21><R22>0.955555</R22></CoordinateFrame>
+						<CoordinateFrame name="CFrame"><X>-0.060000</X><Y>-0.600000</Y><Z>-0.560000</Z><R00>0.951057</R00><R01>0.000000</R01><R02>0.309017</R02><R10>-0.074758</R10><R11>0.970296</R11><R12>0.230081</R12><R20>-0.299838</R20><R21>-0.241922</R21><R22>0.922806</R22></CoordinateFrame>
 						<token name="EasingDirection">1</token>
 						<token name="EasingStyle">5</token>
 						<float name="Weight">1</float>
@@ -696,7 +696,7 @@
 					<Item class="Pose" referent="RBX73">
 						<Properties>
 							<string name="Name">UpperTorso</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.951057</R00><R01>0.000000</R01><R02>0.309017</R02><R10>-0.064248</R10><R11>0.978148</R11><R12>0.197736</R12><R20>-0.302264</R20><R21>-0.207912</R21><R22>0.930274</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.898794</R00><R01>0.000000</R01><R02>0.438371</R02><R10>-0.106052</R10><R11>0.970296</R11><R12>0.217438</R12><R20>-0.425350</R20><R21>-0.241922</R21><R22>0.872096</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -705,7 +705,7 @@
 						<Item class="Pose" referent="RBX74">
 							<Properties>
 								<string name="Name">Head</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.961262</R00><R01>0.000000</R01><R02>-0.275637</R02><R10>-0.047864</R10><R11>0.984808</R11><R12>-0.166921</R12><R20>0.271450</R20><R21>0.173648</R21><R22>0.946658</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.939693</R00><R01>0.000000</R01><R02>-0.342020</R02><R10>-0.094274</R10><R11>0.961262</R11><R12>-0.259014</R12><R20>0.328771</R20><R21>0.275637</R21><R22>0.903291</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -715,7 +715,7 @@
 						<Item class="Pose" referent="RBX75">
 							<Properties>
 								<string name="Name">LeftUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.232558</R00><R01>-0.420862</R01><R02>-0.876808</R02><R10>0.735940</R10><R11>0.665546</R11><R12>-0.124262</R12><R20>0.635853</R20><R21>-0.616380</R21><R22>0.464507</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.114457</R00><R01>-0.210826</R01><R02>-0.970800</R02><R10>0.567338</R10><R11>0.816061</R11><R12>-0.110333</R12><R20>0.815492</R20><R21>-0.538143</R21><R22>0.213013</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -724,7 +724,7 @@
 							<Item class="Pose" referent="RBX76">
 								<Properties>
 									<string name="Name">LeftLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.391752</R11><R12>-0.920071</R12><R20>0.000000</R20><R21>0.920071</R21><R22>-0.391752</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.411804</R11><R12>-0.911272</R12><R20>0.000000</R20><R21>0.911272</R21><R22>-0.411804</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -733,7 +733,7 @@
 								<Item class="Pose" referent="RBX77">
 									<Properties>
 										<string name="Name">LeftHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.812703</R00><R01>0.384857</R01><R02>-0.437491</R02><R10>-0.047383</R10><R11>0.791993</R11><R12>0.608688</R12><R20>0.580748</R20><R21>-0.473953</R21><R22>0.661891</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.883057</R00><R01>0.351772</R01><R02>-0.310591</R02><R10>-0.122359</R10><R11>0.811573</R11><R12>0.571295</R12><R20>0.453032</R20><R21>-0.466482</R21><R22>0.759708</R22></CoordinateFrame>
 										<token name="EasingDirection">1</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -745,7 +745,7 @@
 						<Item class="Pose" referent="RBX78">
 							<Properties>
 								<string name="Name">RightUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.773579</R00><R01>-0.102552</R01><R02>0.625346</R02><R10>0.588828</R10><R11>-0.248403</R11><R12>-0.769141</R12><R20>0.234214</R20><R21>0.963213</R21><R22>-0.131774</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.702750</R00><R01>-0.385683</R01><R02>0.597822</R02><R10>0.186137</R10><R11>-0.711355</R11><R12>-0.677736</R12><R20>0.686656</R20><R21>0.587556</R21><R22>-0.428115</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -754,7 +754,7 @@
 							<Item class="Pose" referent="RBX79">
 								<Properties>
 									<string name="Name">RightLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.761673</R11><R12>-0.647961</R12><R20>0.000000</R20><R21>0.647961</R21><R22>-0.761673</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.179344</R11><R12>-0.983787</R12><R20>0.000000</R20><R21>0.983787</R21><R22>0.179344</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -763,7 +763,7 @@
 								<Item class="Pose" referent="RBX80">
 									<Properties>
 										<string name="Name">RightHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.686696</R00><R01>-0.521977</R01><R02>0.505954</R02><R10>-0.107221</R10><R11>0.615661</R11><R12>0.780682</R12><R20>-0.718994</R20><R21>-0.590340</R21><R22>0.366805</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.970572</R00><R01>-0.142566</R01><R02>-0.194076</R02><R10>0.240488</R10><R11>0.615661</R11><R12>0.750418</R12><R20>0.012502</R20><R21>-0.775007</R21><R22>0.631829</R22></CoordinateFrame>
 										<token name="EasingDirection">1</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -776,7 +776,7 @@
 					<Item class="Pose" referent="RBX81">
 						<Properties>
 							<string name="Name">LeftUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.988277</R00><R01>-0.062773</R01><R02>0.139173</R02><R10>0.152673</R10><R11>0.402580</R11><R12>-0.902563</R12><R20>0.000628</R20><R21>0.913230</R21><R22>0.407444</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.979430</R00><R01>-0.146111</R01><R02>0.139173</R02><R10>0.162944</R10><R11>0.165851</R11><R12>-0.972596</R12><R20>0.119025</R20><R21>0.975267</R21><R22>0.186247</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -785,7 +785,7 @@
 						<Item class="Pose" referent="RBX82">
 							<Properties>
 								<string name="Name">LeftLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.510303</R11><R12>0.859994</R12><R20>0.000000</R20><R21>-0.859994</R21><R22>0.510303</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.428376</R11><R12>0.903601</R12><R20>0.000000</R20><R21>-0.903601</R21><R22>0.428376</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -794,7 +794,7 @@
 							<Item class="Pose" referent="RBX83">
 								<Properties>
 									<string name="Name">LeftFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.986114</R00><R01>0.108943</R01><R02>-0.125344</R02><R10>-0.114766</R10><R11>0.992579</R11><R12>-0.040190</R12><R20>0.120036</R20><R21>0.054017</R21><R22>0.991299</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.989921</R00><R01>0.112269</R01><R02>-0.086322</R02><R10>-0.108960</R10><R11>0.993152</R11><R12>0.042150</R12><R20>0.090463</R20><R21>-0.032320</R21><R22>0.995375</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -806,7 +806,7 @@
 					<Item class="Pose" referent="RBX84">
 						<Properties>
 							<string name="Name">RightUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.982057</R00><R01>-0.127258</R01><R02>-0.139173</R02><R10>0.056387</R10><R11>0.902381</R11><R12>-0.427234</R12><R20>0.179956</R20><R21>0.411721</R21><R22>0.893365</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.959416</R00><R01>-0.245259</R01><R02>-0.139173</R02><R10>0.103923</R10><R11>0.766304</R11><R12>-0.634017</R12><R20>0.262148</R20><R21>0.593823</R21><R22>0.760693</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -815,7 +815,7 @@
 						<Item class="Pose" referent="RBX85">
 							<Properties>
 								<string name="Name">RightLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.183558</R11><R12>0.983009</R12><R20>0.000000</R20><R21>-0.983009</R21><R22>0.183558</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.212455</R11><R12>0.977171</R12><R20>0.000000</R20><R21>-0.977171</R21><R22>-0.212455</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -824,7 +824,7 @@
 							<Item class="Pose" referent="RBX86">
 								<Properties>
 									<string name="Name">RightFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.976731</R00><R01>0.107239</R01><R02>-0.185733</R02><R10>-0.207923</R10><R11>0.685808</R11><R12>-0.697449</R12><R20>0.052583</R20><R21>0.719838</R21><R22>0.692148</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.982578</R00><R01>0.113785</R01><R02>-0.146949</R02><R10>-0.182924</R10><R11>0.731901</R11><R12>-0.656399</R12><R20>0.032864</R20><R21>0.671844</R21><R22>0.739963</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -839,7 +839,7 @@
 		<Item class="Keyframe" referent="RBX87">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.5000</float>
+				<float name="Time">0.7000</float>
 			</Properties>
 			<Item class="Pose" referent="RBX88">
 				<Properties>
@@ -853,7 +853,7 @@
 				<Item class="Pose" referent="RBX89">
 					<Properties>
 						<string name="Name">LowerTorso</string>
-						<CoordinateFrame name="CFrame"><X>-0.050000</X><Y>-0.500000</Y><Z>-0.500000</Z><R00>0.951057</R00><R01>0.000000</R01><R02>0.309017</R02><R10>-0.064248</R10><R11>0.978148</R11><R12>0.197736</R12><R20>-0.302264</R20><R21>-0.207912</R21><R22>0.930274</R22></CoordinateFrame>
+						<CoordinateFrame name="CFrame"><X>-0.060000</X><Y>-0.660000</Y><Z>-0.620000</Z><R00>0.927184</R00><R01>0.000000</R01><R02>0.374607</R02><R10>-0.115760</R10><R11>0.951057</R11><R12>0.286516</R12><R20>-0.356272</R20><R21>-0.309017</R21><R22>0.881804</R22></CoordinateFrame>
 						<token name="EasingDirection">1</token>
 						<token name="EasingStyle">5</token>
 						<float name="Weight">1</float>
@@ -862,7 +862,7 @@
 					<Item class="Pose" referent="RBX90">
 						<Properties>
 							<string name="Name">UpperTorso</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.927184</R00><R01>0.000000</R01><R02>0.374607</R02><R10>-0.090626</R10><R11>0.970296</R11><R12>0.224306</R12><R20>-0.363479</R20><R21>-0.241922</R21><R22>0.899643</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.848048</R00><R01>0.000000</R01><R02>0.529919</R02><R10>-0.163754</R10><R11>0.951057</R11><R12>0.262061</R12><R20>-0.503983</R20><R21>-0.309017</R21><R22>0.806542</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -871,7 +871,7 @@
 						<Item class="Pose" referent="RBX91">
 							<Properties>
 								<string name="Name">Head</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.939693</R00><R01>0.000000</R01><R02>-0.342020</R02><R10>-0.071110</R10><R11>0.978148</R11><R12>-0.195373</R12><R20>0.334546</R20><R21>0.207912</R21><R22>0.919158</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.913545</R00><R01>0.000000</R01><R02>-0.406737</R02><R10>-0.139112</R10><R11>0.939693</R11><R12>-0.312451</R12><R20>0.382207</R20><R21>0.342020</R21><R22>0.858452</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -881,7 +881,7 @@
 						<Item class="Pose" referent="RBX92">
 							<Properties>
 								<string name="Name">LeftUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.171324</R00><R01>-0.348044</R01><R02>-0.921691</R02><R10>0.691326</R10><R11>0.709003</R11><R12>-0.139227</R12><R20>0.701938</R20><R21>-0.613335</R21><R22>0.362081</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.022349</R00><R01>-0.082847</R01><R02>-0.996312</R02><R10>0.571988</R10><R11>0.818401</R11><R12>-0.055222</R12><R20>0.819958</R20><R21>-0.568644</R21><R22>0.065678</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -890,7 +890,7 @@
 							<Item class="Pose" referent="RBX93">
 								<Properties>
 									<string name="Name">LeftLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.401060</R11><R12>-0.916052</R12><R20>0.000000</R20><R21>0.916052</R21><R22>-0.401060</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.500032</R11><R12>-0.866007</R12><R20>0.000000</R20><R21>0.866007</R21><R22>-0.500032</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -899,7 +899,7 @@
 								<Item class="Pose" referent="RBX94">
 									<Properties>
 										<string name="Name">LeftHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.830819</R00><R01>0.342412</R01><R02>-0.438742</R02><R10>-0.010190</R10><R11>0.797561</R11><R12>0.603152</R12><R20>0.556450</R20><R21>-0.496639</R21><R22>0.666118</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.870763</R00><R01>0.249936</R01><R02>-0.423443</R02><R10>0.008768</R10><R11>0.853147</R11><R12>0.521597</R12><R20>0.491625</R20><R21>-0.457900</R21><R22>0.740697</R22></CoordinateFrame>
 										<token name="EasingDirection">1</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -911,7 +911,7 @@
 						<Item class="Pose" referent="RBX95">
 							<Properties>
 								<string name="Name">RightUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.705423</R00><R01>-0.204535</R01><R02>0.678634</R02><R10>0.660164</R10><R11>-0.158912</R11><R12>-0.734119</R12><R20>0.257996</R20><R21>0.965874</R21><R22>0.022926</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.603832</R00><R01>-0.488851</R01><R02>0.629612</R02><R10>0.064067</R10><R11>-0.757548</R11><R12>-0.649628</R12><R20>0.794533</R20><R21>0.432604</R21><R22>-0.426113</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -920,7 +920,7 @@
 							<Item class="Pose" referent="RBX96">
 								<Properties>
 									<string name="Name">RightLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.866025</R11><R12>-0.500000</R12><R20>0.000000</R20><R21>0.500000</R21><R22>-0.866025</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.063124</R11><R12>-0.998006</R12><R20>0.000000</R20><R21>0.998006</R21><R22>0.063124</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -929,7 +929,7 @@
 								<Item class="Pose" referent="RBX97">
 									<Properties>
 										<string name="Name">RightHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.415302</R00><R01>-0.654937</R01><R02>0.631334</R02><R10>-0.777693</R10><R11>0.615661</R11><R12>0.127099</R12><R20>-0.471930</R20><R21>-0.438200</R21><R22>-0.765025</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.989056</R00><R01>-0.089946</R01><R02>-0.116955</R02><R10>0.147523</R10><R11>0.615661</R11><R12>0.774079</R12><R20>0.002380</R20><R21>-0.782861</R21><R22>0.622193</R22></CoordinateFrame>
 										<token name="EasingDirection">1</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -942,7 +942,7 @@
 					<Item class="Pose" referent="RBX98">
 						<Properties>
 							<string name="Name">LeftUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.983669</R00><R01>-0.114135</R01><R02>0.139173</R02><R10>0.168970</R10><R11>0.319197</R11><R12>-0.932503</R12><R20>0.062007</R20><R21>0.940790</R21><R22>0.333270</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.966484</R00><R01>-0.215730</R01><R02>0.139173</R02><R10>0.152956</R10><R11>0.048485</R11><R12>-0.987043</R12><R20>0.206187</R20><R21>0.975249</R21><R22>0.079857</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -951,7 +951,7 @@
 						<Item class="Pose" referent="RBX99">
 							<Properties>
 								<string name="Name">LeftLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.410407</R11><R12>0.911903</R12><R20>0.000000</R20><R21>-0.911903</R21><R22>0.410407</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.341673</R11><R12>0.939819</R12><R20>0.000000</R20><R21>-0.939819</R21><R22>0.341673</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -960,7 +960,7 @@
 							<Item class="Pose" referent="RBX100">
 								<Properties>
 									<string name="Name">LeftFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.983636</R00><R01>0.114340</R01><R02>-0.139234</R02><R10>-0.128044</R10><R11>0.987325</R11><R12>-0.093782</R12><R20>0.126746</R20><R21>0.110076</R21><R22>0.985809</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.993071</R00><R01>0.092666</R01><R02>-0.072275</R02><R10>-0.093216</R10><R11>0.995637</R11><R12>-0.004280</R12><R20>0.071563</R20><R21>0.010987</R21><R22>0.997376</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -972,7 +972,7 @@
 					<Item class="Pose" referent="RBX101">
 						<Properties>
 							<string name="Name">RightUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.984716</R00><R01>-0.104711</R01><R02>-0.139173</R02><R10>0.041333</R10><R11>0.916759</R11><R12>-0.397296</R12><R20>0.169189</R20><R21>0.385472</R21><R22>0.907076</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.965217</R00><R01>-0.221331</R01><R02>-0.139173</R02><R10>0.089920</R10><R11>0.780863</R11><R12>-0.618197</R12><R20>0.245501</R20><R21>0.584179</R21><R22>0.773604</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -981,7 +981,7 @@
 						<Item class="Pose" referent="RBX102">
 							<Properties>
 								<string name="Name">RightLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.156846</R11><R12>0.987623</R12><R20>0.000000</R20><R21>-0.987623</R21><R22>0.156846</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.239827</R11><R12>0.970816</R12><R20>0.000000</R20><R21>-0.970816</R21><R22>-0.239827</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -990,7 +990,7 @@
 							<Item class="Pose" referent="RBX103">
 								<Properties>
 									<string name="Name">RightFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.958465</R00><R01>0.098172</R01><R02>-0.267781</R02><R10>-0.270417</R10><R11>0.611255</R11><R12>-0.743803</R12><R20>0.090662</R20><R21>0.785321</R21><R22>0.612414</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.962824</R00><R01>0.123359</R01><R02>-0.240315</R02><R10>-0.261912</R10><R11>0.644063</R11><R12>-0.718738</R12><R20>0.066115</R20><R21>0.754960</R21><R22>0.652429</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -1005,7 +1005,7 @@
 		<Item class="Keyframe" referent="RBX104">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.6000</float>
+				<float name="Time">0.9200</float>
 			</Properties>
 			<Item class="Pose" referent="RBX105">
 				<Properties>
@@ -1019,7 +1019,7 @@
 				<Item class="Pose" referent="RBX106">
 					<Properties>
 						<string name="Name">LowerTorso</string>
-						<CoordinateFrame name="CFrame"><X>-0.050000</X><Y>-0.500000</Y><Z>-0.500000</Z><R00>0.951057</R00><R01>0.000000</R01><R02>0.309017</R02><R10>-0.064248</R10><R11>0.978148</R11><R12>0.197736</R12><R20>-0.302264</R20><R21>-0.207912</R21><R22>0.930274</R22></CoordinateFrame>
+						<CoordinateFrame name="CFrame"><X>-0.060000</X><Y>-0.660000</Y><Z>-0.620000</Z><R00>0.927184</R00><R01>0.000000</R01><R02>0.374607</R02><R10>-0.115760</R10><R11>0.951057</R11><R12>0.286516</R12><R20>-0.356272</R20><R21>-0.309017</R21><R22>0.881804</R22></CoordinateFrame>
 						<token name="EasingDirection">2</token>
 						<token name="EasingStyle">5</token>
 						<float name="Weight">1</float>
@@ -1028,7 +1028,7 @@
 					<Item class="Pose" referent="RBX107">
 						<Properties>
 							<string name="Name">UpperTorso</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.927184</R00><R01>0.000000</R01><R02>0.374607</R02><R10>-0.090626</R10><R11>0.970296</R11><R12>0.224306</R12><R20>-0.363479</R20><R21>-0.241922</R21><R22>0.899643</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.848048</R00><R01>0.000000</R01><R02>0.529919</R02><R10>-0.163754</R10><R11>0.951057</R11><R12>0.262061</R12><R20>-0.503983</R20><R21>-0.309017</R21><R22>0.806542</R22></CoordinateFrame>
 							<token name="EasingDirection">2</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -1037,7 +1037,7 @@
 						<Item class="Pose" referent="RBX108">
 							<Properties>
 								<string name="Name">Head</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.939693</R00><R01>0.000000</R01><R02>-0.342020</R02><R10>-0.071110</R10><R11>0.978148</R11><R12>-0.195373</R12><R20>0.334546</R20><R21>0.207912</R21><R22>0.919158</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.913545</R00><R01>0.000000</R01><R02>-0.406737</R02><R10>-0.139112</R10><R11>0.939693</R11><R12>-0.312451</R12><R20>0.382207</R20><R21>0.342020</R21><R22>0.858452</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1047,7 +1047,7 @@
 						<Item class="Pose" referent="RBX109">
 							<Properties>
 								<string name="Name">LeftUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.171324</R00><R01>-0.348044</R01><R02>-0.921691</R02><R10>0.691326</R10><R11>0.709003</R11><R12>-0.139227</R12><R20>0.701938</R20><R21>-0.613335</R21><R22>0.362081</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.022349</R00><R01>-0.082847</R01><R02>-0.996312</R02><R10>0.571988</R10><R11>0.818401</R11><R12>-0.055222</R12><R20>0.819958</R20><R21>-0.568644</R21><R22>0.065678</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1056,7 +1056,7 @@
 							<Item class="Pose" referent="RBX110">
 								<Properties>
 									<string name="Name">LeftLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.401060</R11><R12>-0.916052</R12><R20>0.000000</R20><R21>0.916052</R21><R22>-0.401060</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.500032</R11><R12>-0.866007</R12><R20>0.000000</R20><R21>0.866007</R21><R22>-0.500032</R22></CoordinateFrame>
 									<token name="EasingDirection">2</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -1065,7 +1065,7 @@
 								<Item class="Pose" referent="RBX111">
 									<Properties>
 										<string name="Name">LeftHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.830819</R00><R01>0.342412</R01><R02>-0.438742</R02><R10>-0.010190</R10><R11>0.797561</R11><R12>0.603152</R12><R20>0.556450</R20><R21>-0.496639</R21><R22>0.666118</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.870763</R00><R01>0.249936</R01><R02>-0.423443</R02><R10>0.008768</R10><R11>0.853147</R11><R12>0.521597</R12><R20>0.491625</R20><R21>-0.457900</R21><R22>0.740697</R22></CoordinateFrame>
 										<token name="EasingDirection">2</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -1077,7 +1077,7 @@
 						<Item class="Pose" referent="RBX112">
 							<Properties>
 								<string name="Name">RightUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.705423</R00><R01>-0.204535</R01><R02>0.678634</R02><R10>0.660164</R10><R11>-0.158912</R11><R12>-0.734119</R12><R20>0.257996</R20><R21>0.965874</R21><R22>0.022926</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.603832</R00><R01>-0.488851</R01><R02>0.629612</R02><R10>0.064067</R10><R11>-0.757548</R11><R12>-0.649628</R12><R20>0.794533</R20><R21>0.432604</R21><R22>-0.426113</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1086,7 +1086,7 @@
 							<Item class="Pose" referent="RBX113">
 								<Properties>
 									<string name="Name">RightLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.866025</R11><R12>-0.500000</R12><R20>0.000000</R20><R21>0.500000</R21><R22>-0.866025</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.063124</R11><R12>-0.998006</R12><R20>0.000000</R20><R21>0.998006</R21><R22>0.063124</R22></CoordinateFrame>
 									<token name="EasingDirection">2</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -1095,7 +1095,7 @@
 								<Item class="Pose" referent="RBX114">
 									<Properties>
 										<string name="Name">RightHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.415302</R00><R01>-0.654937</R01><R02>0.631334</R02><R10>-0.777693</R10><R11>0.615661</R11><R12>0.127099</R12><R20>-0.471930</R20><R21>-0.438200</R21><R22>-0.765025</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.989056</R00><R01>-0.089946</R01><R02>-0.116955</R02><R10>0.147523</R10><R11>0.615661</R11><R12>0.774079</R12><R20>0.002380</R20><R21>-0.782861</R21><R22>0.622193</R22></CoordinateFrame>
 										<token name="EasingDirection">2</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -1108,7 +1108,7 @@
 					<Item class="Pose" referent="RBX115">
 						<Properties>
 							<string name="Name">LeftUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.983669</R00><R01>-0.114135</R01><R02>0.139173</R02><R10>0.168970</R10><R11>0.319197</R11><R12>-0.932503</R12><R20>0.062007</R20><R21>0.940790</R21><R22>0.333270</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.966484</R00><R01>-0.215730</R01><R02>0.139173</R02><R10>0.152956</R10><R11>0.048485</R11><R12>-0.987043</R12><R20>0.206187</R20><R21>0.975249</R21><R22>0.079857</R22></CoordinateFrame>
 							<token name="EasingDirection">2</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -1117,7 +1117,7 @@
 						<Item class="Pose" referent="RBX116">
 							<Properties>
 								<string name="Name">LeftLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.410407</R11><R12>0.911903</R12><R20>0.000000</R20><R21>-0.911903</R21><R22>0.410407</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.341673</R11><R12>0.939819</R12><R20>0.000000</R20><R21>-0.939819</R21><R22>0.341673</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1126,7 +1126,7 @@
 							<Item class="Pose" referent="RBX117">
 								<Properties>
 									<string name="Name">LeftFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.983636</R00><R01>0.114340</R01><R02>-0.139234</R02><R10>-0.128044</R10><R11>0.987325</R11><R12>-0.093782</R12><R20>0.126746</R20><R21>0.110076</R21><R22>0.985809</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.993071</R00><R01>0.092666</R01><R02>-0.072275</R02><R10>-0.093216</R10><R11>0.995637</R11><R12>-0.004280</R12><R20>0.071563</R20><R21>0.010987</R21><R22>0.997376</R22></CoordinateFrame>
 									<token name="EasingDirection">2</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -1138,7 +1138,7 @@
 					<Item class="Pose" referent="RBX118">
 						<Properties>
 							<string name="Name">RightUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.984716</R00><R01>-0.104711</R01><R02>-0.139173</R02><R10>0.041333</R10><R11>0.916759</R11><R12>-0.397296</R12><R20>0.169189</R20><R21>0.385472</R21><R22>0.907076</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.965217</R00><R01>-0.221331</R01><R02>-0.139173</R02><R10>0.089920</R10><R11>0.780863</R11><R12>-0.618197</R12><R20>0.245501</R20><R21>0.584179</R21><R22>0.773604</R22></CoordinateFrame>
 							<token name="EasingDirection">2</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -1147,7 +1147,7 @@
 						<Item class="Pose" referent="RBX119">
 							<Properties>
 								<string name="Name">RightLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.156846</R11><R12>0.987623</R12><R20>0.000000</R20><R21>-0.987623</R21><R22>0.156846</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.239827</R11><R12>0.970816</R12><R20>0.000000</R20><R21>-0.970816</R21><R22>-0.239827</R22></CoordinateFrame>
 								<token name="EasingDirection">2</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1156,7 +1156,7 @@
 							<Item class="Pose" referent="RBX120">
 								<Properties>
 									<string name="Name">RightFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.958465</R00><R01>0.098172</R01><R02>-0.267781</R02><R10>-0.270417</R10><R11>0.611255</R11><R12>-0.743803</R12><R20>0.090662</R20><R21>0.785321</R21><R22>0.612414</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.962824</R00><R01>0.123359</R01><R02>-0.240315</R02><R10>-0.261912</R10><R11>0.644063</R11><R12>-0.718738</R12><R20>0.066115</R20><R21>0.754960</R21><R22>0.652429</R22></CoordinateFrame>
 									<token name="EasingDirection">2</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -1171,7 +1171,7 @@
 		<Item class="Keyframe" referent="RBX121">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">1.0000</float>
+				<float name="Time">1.5000</float>
 			</Properties>
 			<Item class="Pose" referent="RBX122">
 				<Properties>
@@ -1185,7 +1185,7 @@
 				<Item class="Pose" referent="RBX123">
 					<Properties>
 						<string name="Name">LowerTorso</string>
-						<CoordinateFrame name="CFrame"><X>-0.030000</X><Y>-0.340000</Y><Z>-0.380000</Z><R00>0.984808</R00><R01>0.000000</R01><R02>0.173648</R02><R10>-0.018151</R10><R11>0.994522</R11><R12>0.102940</R12><R20>-0.172697</R20><R21>-0.104528</R21><R22>0.979413</R22></CoordinateFrame>
+						<CoordinateFrame name="CFrame"><X>-0.030000</X><Y>-0.460000</Y><Z>-0.460000</Z><R00>0.978148</R00><R01>0.000000</R01><R02>0.207912</R02><R10>-0.028936</R10><R11>0.990268</R11><R12>0.136132</R12><R20>-0.205888</R20><R21>-0.139173</R21><R22>0.968628</R22></CoordinateFrame>
 						<token name="EasingDirection">1</token>
 						<token name="EasingStyle">5</token>
 						<float name="Weight">1</float>
@@ -1194,7 +1194,7 @@
 					<Item class="Pose" referent="RBX124">
 						<Properties>
 							<string name="Name">UpperTorso</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.978148</R00><R01>0.000000</R01><R02>0.207912</R02><R10>-0.028936</R10><R11>0.990268</R11><R12>0.136132</R12><R20>-0.205888</R20><R21>-0.139173</R21><R22>0.968628</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.970296</R00><R01>0.000000</R01><R02>0.241922</R02><R10>-0.033669</R10><R11>0.990268</R11><R12>0.135039</R12><R20>-0.239568</R20><R21>-0.139173</R21><R22>0.960853</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -1203,7 +1203,7 @@
 						<Item class="Pose" referent="RBX125">
 							<Properties>
 								<string name="Name">Head</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.978148</R00><R01>0.000000</R01><R02>-0.207912</R02><R10>-0.021733</R10><R11>0.994522</R11><R12>-0.102244</R12><R20>0.206773</R20><R21>0.104528</R21><R22>0.972789</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.978148</R00><R01>0.000000</R01><R02>-0.207912</R02><R10>-0.028936</R10><R11>0.990268</R11><R12>-0.136132</R12><R20>0.205888</R20><R21>0.139173</R21><R22>0.968628</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1213,7 +1213,7 @@
 						<Item class="Pose" referent="RBX126">
 							<Properties>
 								<string name="Name">LeftUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.335493</R00><R01>-0.544150</R01><R02>-0.768990</R02><R10>0.768066</R10><R11>0.630648</R11><R12>-0.111166</R12><R20>0.545453</R20><R21>-0.553339</R21><R22>0.629521</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.295385</R00><R01>-0.396163</R01><R02>-0.869369</R02><R10>0.646218</R10><R11>0.753076</R11><R12>-0.123605</R12><R20>0.703669</R20><R21>-0.525291</R21><R22>0.478455</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1222,7 +1222,7 @@
 							<Item class="Pose" referent="RBX127">
 								<Properties>
 									<string name="Name">LeftLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.327850</R11><R12>-0.944730</R12><R20>0.000000</R20><R21>0.944730</R21><R22>-0.327850</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.331397</R11><R12>-0.943491</R12><R20>0.000000</R20><R21>0.943491</R21><R22>-0.331397</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -1231,7 +1231,7 @@
 								<Item class="Pose" referent="RBX128">
 									<Properties>
 										<string name="Name">LeftHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.817807</R00><R01>0.432937</R01><R02>-0.379153</R02><R10>-0.106974</R10><R11>0.761711</R11><R12>0.639025</R12><R20>0.565463</R20><R21>-0.482040</R21><R22>0.669246</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.854937</R00><R01>0.463410</R01><R02>-0.233096</R02><R10>-0.241120</R10><R11>0.752877</R11><R12>0.612403</R12><R20>0.459286</R20><R21>-0.467362</R21><R22>0.755400</R22></CoordinateFrame>
 										<token name="EasingDirection">1</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -1243,7 +1243,7 @@
 						<Item class="Pose" referent="RBX129">
 							<Properties>
 								<string name="Name">RightUpperArm</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.812456</R00><R01>-0.165751</R01><R02>0.558964</R02><R10>0.160289</R10><R11>0.985294</R11><R12>0.059192</R12><R20>-0.560555</R20><R21>0.041504</R21><R22>0.827076</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.737058</R00><R01>-0.587783</R01><R02>0.333550</R02><R10>0.670610</R10><R11>0.697305</R11><R12>-0.253077</R12><R20>-0.083832</R20><R21>0.410214</R21><R22>0.908128</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1252,7 +1252,7 @@
 							<Item class="Pose" referent="RBX130">
 								<Properties>
 									<string name="Name">RightLowerArm</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.805270</R11><R12>-0.592908</R12><R20>0.000000</R20><R21>0.592908</R21><R22>-0.805270</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>-0.521633</R11><R12>-0.853170</R12><R20>0.000000</R20><R21>0.853170</R21><R22>-0.521633</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -1261,7 +1261,7 @@
 								<Item class="Pose" referent="RBX131">
 									<Properties>
 										<string name="Name">RightHand</string>
-										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.725349</R00><R01>-0.682166</R01><R02>0.092296</R02><R10>0.501685</R10><R11>0.615661</R11><R12>0.607679</R12><R20>-0.471361</R20><R21>-0.394476</R21><R22>0.788802</R22></CoordinateFrame>
+										<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.749592</R00><R01>-0.370640</R01><R02>-0.548396</R02><R10>0.640376</R10><R11>0.615661</R11><R12>0.459216</R12><R20>0.167422</R20><R21>-0.695404</R21><R22>0.698844</R22></CoordinateFrame>
 										<token name="EasingDirection">1</token>
 										<token name="EasingStyle">5</token>
 										<float name="Weight">1</float>
@@ -1274,7 +1274,7 @@
 					<Item class="Pose" referent="RBX132">
 						<Properties>
 							<string name="Name">LeftUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.990122</R00><R01>-0.016984</R01><R02>0.139173</R02><R10>0.124370</R10><R11>0.564663</R11><R12>-0.815897</R12><R20>-0.064729</R20><R21>0.825147</R21><R22>0.561198</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.989286</R00><R01>-0.044083</R01><R02>0.139173</R02><R10>0.144857</R10><R11>0.414827</R11><R12>-0.898295</R12><R20>-0.018134</R20><R21>0.908832</R21><R22>0.416769</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -1283,7 +1283,7 @@
 						<Item class="Pose" referent="RBX133">
 							<Properties>
 								<string name="Name">LeftLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.679693</R11><R12>0.733496</R12><R20>0.000000</R20><R21>-0.733496</R21><R22>0.679693</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.661594</R11><R12>0.749862</R12><R20>0.000000</R20><R21>-0.749862</R21><R22>0.661594</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1292,7 +1292,7 @@
 							<Item class="Pose" referent="RBX134">
 								<Properties>
 									<string name="Name">LeftFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.988890</R00><R01>0.099053</R01><R02>-0.110839</R02><R10>-0.093934</R10><R11>0.994296</R11><R12>0.050506</R12><R20>0.115210</R20><R21>-0.039534</R21><R22>0.992554</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.988115</R00><R01>0.112353</R01><R02>-0.104909</R02><R10>-0.094274</R10><R11>0.981992</R11><R12>0.163721</R12><R20>0.121415</R20><R21>-0.151885</R21><R22>0.980913</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
@@ -1304,7 +1304,7 @@
 					<Item class="Pose" referent="RBX135">
 						<Properties>
 							<string name="Name">RightUpperLeg</string>
-							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.982349</R00><R01>-0.124984</R01><R02>-0.139173</R02><R10>0.061011</R10><R11>0.917410</R11><R12>-0.393239</R12><R20>0.176828</R20><R21>0.377807</R21><R22>0.908842</R22></CoordinateFrame>
+							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.979661</R00><R01>-0.144549</R01><R02>-0.139173</R02><R10>0.061890</R10><R11>0.877440</R11><R12>-0.475678</R12><R20>0.190875</R20><R21>0.457390</R21><R22>0.868540</R22></CoordinateFrame>
 							<token name="EasingDirection">1</token>
 							<token name="EasingStyle">5</token>
 							<float name="Weight">1</float>
@@ -1313,7 +1313,7 @@
 						<Item class="Pose" referent="RBX136">
 							<Properties>
 								<string name="Name">RightLowerLeg</string>
-								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.287263</R11><R12>0.957852</R12><R20>0.000000</R20><R21>-0.957852</R21><R22>0.287263</R22></CoordinateFrame>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.124811</R11><R12>0.992181</R12><R20>0.000000</R20><R21>-0.992181</R21><R22>0.124811</R22></CoordinateFrame>
 								<token name="EasingDirection">1</token>
 								<token name="EasingStyle">5</token>
 								<float name="Weight">1</float>
@@ -1322,7 +1322,7 @@
 							<Item class="Pose" referent="RBX137">
 								<Properties>
 									<string name="Name">RightFoot</string>
-									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.988022</R00><R01>0.101856</R01><R02>-0.115923</R02><R10>-0.151565</R10><R11>0.781691</R11><R12>-0.604970</R12><R20>0.028996</R20><R21>0.615293</R21><R22>0.787765</R22></CoordinateFrame>
+									<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.987085</R00><R01>0.063651</R01><R02>-0.147007</R02><R10>-0.150044</R10><R11>0.688827</R11><R12>-0.709228</R12><R20>0.056119</R20><R21>0.722126</R21><R22>0.689482</R22></CoordinateFrame>
 									<token name="EasingDirection">1</token>
 									<token name="EasingStyle">5</token>
 									<float name="Weight">1</float>
