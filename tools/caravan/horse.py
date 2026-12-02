@@ -639,17 +639,16 @@ def head_stations(rows):
 # A horse's head is a wedge: a broad flat forehead, a deep flat jowl with a
 # narrow underline, tapering to a squared muzzle with wide nostrils.
 HEAD_ROWS = [  # f, half width, forehead side, jaw side, shift toward the forehead, power, pinch of the underside
-    (0.00, 0.27, 0.24, 0.36, 0.0, 2.2, 0.20),
-    (0.08, 0.40, 0.30, 0.62, 0.0, 2.2, 0.35),     # the ears sit here
-    (0.20, 0.47, 0.32, 0.88, 0.0, 2.3, 0.45),     # the deep round jowl
-    (0.32, 0.46, 0.31, 0.84, 0.0, 2.3, 0.45),     # the eyes
-    (0.46, 0.40, 0.29, 0.66, 0.0, 2.3, 0.40),
-    (0.60, 0.33, 0.27, 0.52, 0.0, 2.3, 0.30),     # the narrow face
-    (0.74, 0.30, 0.25, 0.44, 0.0, 2.2, 0.20),
-    (0.80, 0.305, 0.25, 0.26, 0.0, 2.2, 0.10),    # from here the chin is its own piece (the mouth)
-    (0.87, 0.32, 0.25, 0.22, 0.0, 2.2, 0.0),
-    (0.95, 0.33, 0.22, 0.20, 0.0, 2.2, 0.0),      # the nostrils: the widest part of the muzzle
-    (1.00, 0.22, 0.13, 0.12, 0.0, 2.0, 0.0),
+    (0.00, 0.30, 0.27, 0.40, 0.0, 2.1, 0.15),
+    (0.08, 0.45, 0.35, 0.66, 0.0, 2.1, 0.25),     # the ears sit here; a big round brow
+    (0.20, 0.52, 0.37, 0.90, 0.0, 2.1, 0.32),     # the round jowl
+    (0.32, 0.50, 0.35, 0.84, 0.0, 2.1, 0.32),     # the eyes
+    (0.46, 0.42, 0.31, 0.66, 0.0, 2.2, 0.28),
+    (0.60, 0.35, 0.28, 0.52, 0.0, 2.2, 0.20),     # the face narrows
+    (0.74, 0.33, 0.27, 0.46, 0.0, 2.1, 0.10),
+    (0.84, 0.36, 0.28, 0.42, 0.0, 2.0, 0.0),      # the soft round muzzle, lips and chin in one
+    (0.93, 0.37, 0.26, 0.36, 0.0, 2.0, 0.0),      # the nostrils: the widest part of the muzzle
+    (1.00, 0.24, 0.16, 0.20, 0.0, 1.9, 0.0),
 ]
 JAW_ROWS = [  # the chin and lower lip
     (0.75, 0.22, 0.10, 0.07, -0.29, 2.2, 0.2),
@@ -664,7 +663,7 @@ _plain_head = Tube(head_stations(HEAD_ROWS), JH)
 EYE_T = _plain_head.t_where(head_f, 0.31)
 EYE_U = 0.41 * JH
 EYE = _plain_head.point(EYE_T, -EYE_U)   # -u is the horse's right (+x) on the head and neck
-EYE_R = 0.155                            # big, friendly eyes (stylized)
+EYE_R = 0.16                             # big, friendly eyes (stylized)
 NOSTRIL = _plain_head.point(_plain_head.t_where(head_f, 0.95), -0.34 * JH)
 HEAD = Tube(head_stations(HEAD_ROWS), JH, bulges=[
     ((EYE.x - 0.04, EYE.y + 0.15, EYE.z + 0.04), 0.18, 0.06),      # the brow over the eye
@@ -697,7 +696,9 @@ def front_leg(s):
         ((0.78 * s, 1.25, -2.13), 0.155, 0.15, 0.15),   # the cannon: slender
         ((0.78 * s, 0.78, -2.15), 0.225, 0.19, 0.19),   # the fetlock
         ((0.78 * s, 0.50, -2.27), 0.16, 0.16, 0.16),    # the pastern slopes forward
-        ((0.78 * s, 0.34, -2.36), 0.21, 0.20, 0.20),    # the coronet, at the top of the hoof
+        ((0.78 * s, 0.36, -2.36), 0.21, 0.20, 0.20),    # the coronet, at the top of the hoof
+        ((0.78 * s, 0.18, -2.42), 0.26, 0.24, 0.24),    # the hoof flares to the ground (one piece with the leg)
+        ((0.78 * s, 0.02, -2.46), 0.28, 0.26, 0.26),
     ]), JL, ref=(1, 0, 0), bulges=[((0.88, 3.05, -1.82), 0.36, 0.05), ((0.78, 1.92, -2.24), 0.16, 0.04), ((0.78, 0.80, -1.99), 0.14, 0.04)])
 
 
@@ -713,7 +714,9 @@ def hind_leg(s):
         ((0.81 * s, 1.30, 2.95), 0.165, 0.155, 0.155),  # the cannon
         ((0.80 * s, 0.78, 2.86), 0.225, 0.19, 0.19),    # the fetlock
         ((0.80 * s, 0.50, 2.74), 0.16, 0.16, 0.16),     # the pastern
-        ((0.80 * s, 0.34, 2.66), 0.21, 0.20, 0.20),     # the coronet
+        ((0.80 * s, 0.36, 2.66), 0.21, 0.20, 0.20),     # the coronet
+        ((0.80 * s, 0.18, 2.62), 0.26, 0.24, 0.24),     # the hoof
+        ((0.80 * s, 0.02, 2.60), 0.28, 0.26, 0.26),
     ]), JL, ref=(1, 0, 0), bulges=[((0.96, 3.35, 2.25), 0.40, 0.05), ((0.84, 2.48, 3.40), 0.16, 0.06), ((0.80, 0.80, 3.02), 0.14, 0.04)])
 
 
@@ -802,6 +805,21 @@ def lock(F, root, direction, length, r, normal, bend_out=0.12, droop=0.25):
             squash=0.45, up=n, power=1.2, tip_r=0.008)
 
 
+def eye_frame(side):
+    """An eye's centre, the head's normal there, where it looks (g), across it toward the
+    back corner (a) and up (v). side 1 = the horse's right (+x)."""
+    n = HEAD.normal(EYE_T, -EYE_U * side)
+    e = Vector((EYE.x * side, EYE.y, EYE.z)) - n * (EYE_R * 1.05)
+    g = (n + Vector((0, 0.1, -0.55))).normalized()                  # out and a little forward
+    a = g.cross(Vector((0, 1, 0))).normalized()
+    if a.z < 0:
+        a = -a
+    v = a.cross(g).normalized()
+    if v.y < 0:
+        v = -v
+    return e, n, g, a, v
+
+
 def build_body():
     """One smooth body: trunk, neck, head, legs and ears as overlapping forms, fused and smoothed.
     Returns the sculpt (its points keep what they were: trunk, neck, head, leg)."""
@@ -816,18 +834,35 @@ def build_body():
             loft_into(F, make(side), 0.08, 20)
     F.tag = "head"
     loft_into(F, HEAD, 0.05, 32, reverse=True)
-    for side in (1, -1):                     # the ears: big, pointed, up and a little forward
-        root = head_point(0.06, 0.18, 0.2 * side)
-        F.spike(root, root + Vector((0.12 * side, 0.92, -0.12)), 0.22, bend=Vector((0.03 * side, 0, 0.05)), n=14, samples=9,
-                squash=0.5, up=Vector((0.6 * side, 0, -0.8)), power=1.0, tip_r=0.02)
+    for side in (1, -1):                     # the ears: leaf-shaped, cupped, up and a little forward
+        root = head_point(0.06, 0.2, 0.22 * side)
+        F.spike(root, root + Vector((0.14 * side, 0.86, -0.1)), 0.27, bend=Vector((0.04 * side, 0, 0.06)), n=16, samples=10,
+                squash=0.42, up=Vector((0.6 * side, 0, -0.8)), power=0.85, tip_r=0.05)
+    F.tag = "neck"                           # fill the throat, so the head flows into the neck
+    F.ball(head_point(0.12, -0.62), (0.36, 0.42, 0.42), axes=((1, 0, 0), tuple(HEAD_UP), tuple(HEAD_DIR)), segs=20)
     S = sk.Sculpt(F, "Body", 0.03)
     S.smooth(14, None, 0.5)
-    # Details on the smooth skin: nostrils, eye sockets, the ears' hollows.
-    S.dent(tuple(NOSTRIL + Vector((0.0, 0.0, -0.05))), (0.06, 0.09, 0.08), (0.2, 0.15, 1))
-    S.dent(tuple(EYE), (EYE_R * 1.1, EYE_R * 0.95, 0.06), tuple(HEAD.normal(EYE_T, -EYE_U) * -1))
+    # Details on the smooth skin.
     for side in (1, -1):
-        root = head_point(0.06, 0.18, 0.2 * side)
-        S.dent(tuple(root + Vector((0.11 * side, 0.45, -0.17))), (0.08, 0.26, 0.06), (0, 0, 1), mirror=False)
+        e, n, g, a, v = eye_frame(side)
+        if side < 0:
+            continue
+        S.dent(tuple(e + g * (EYE_R * 1.05)), (EYE_R * 1.3, EYE_R * 0.82, EYE_R * 1.15), tuple(-g),
+               axes=(tuple(a), tuple(v), tuple(g)))                                     # the socket: the skin round it is the lids
+        S.swell(tuple(e + v * (EYE_R * 1.15) + g * (EYE_R * 0.3)), 0, 0.05,
+                radii=(EYE_R * 1.6, EYE_R * 0.5, EYE_R * 0.9), axes=(tuple(a), tuple(v), tuple(g)))   # the brow ridge
+        S.groove(tuple(e + v * (EYE_R * 0.95) - a * (EYE_R * 1.0) + g * (EYE_R * 0.7)),
+                 tuple(e + v * (EYE_R * 1.0) + a * (EYE_R * 1.1) + g * (EYE_R * 0.6)), 0.025, 0.02)       # the upper lid's crease
+    S.dent(tuple(NOSTRIL + Vector((0.0, 0.0, -0.06))), (0.075, 0.11, 0.09), (0.2, 0.15, 1))           # big flared nostrils
+    S.swell(tuple(NOSTRIL + Vector((0.03, 0.06, 0.02))), 0.1, 0.035)                                 # and their rims
+    S.groove(tuple(head_point(0.79, -0.22, 0.27)), tuple(head_point(0.985, -0.14, 0.05)), 0.03, 0.04)  # the lip line
+    S.groove(tuple(head_point(0.985, -0.14, -0.05)), tuple(head_point(0.985, -0.14, 0.05)), 0.03, 0.04, mirror=False)
+    S.swell(tuple(head_point(0.9, -0.36)), 0.12, 0.04, mirror=False)                                  # the chin
+    for side in (1, -1):
+        if side < 0:
+            continue
+        root = head_point(0.06, 0.2, 0.22 * side)
+        S.dent(tuple(root + Vector((0.12 * side, 0.42, -0.2))), (0.1, 0.28, 0.07), (0, 0, 1))         # the ears' hollows
     S.smooth(2, None, 0.4)
 
     # Shading that multiplies the game's coat colour: a lighter belly, darker
@@ -841,14 +876,16 @@ def build_body():
     v += 24 * soft(-up - 0.25, 0.3)                        # the belly and underside
     v -= 14 * soft(up - 0.5, 0.3)                          # the back
     legs = S.is_tag("leg")
-    v[legs] -= (46 * soft(1.9 - P[legs, 1], 0.6))          # the lower legs darker (the points)
+    v[legs] -= (70 * soft(1.9 - P[legs, 1], 0.9))          # the lower legs darker (the points)...
+    v[legs] -= (70 * soft(0.38 - P[legs, 1], 0.12))         # ...and the hooves darkest
     head = S.is_tag("head")
     hf_ = (P - np.array(POLL)) @ np.array(HEAD_DIR) / HEAD_LEN
     v[head] -= (95 * soft(hf_[head] - 0.68, 0.15))         # the dark soft muzzle
     for sd in (1, -1):
-        e = np.array((EYE.x * sd, EYE.y, EYE.z))
-        d = np.linalg.norm(P - e, axis=1)
-        v -= 60 * (1 - soft(d - EYE_R * 1.1, 0.1)) * head
+        e_, n_, g_, a_, v_ = eye_frame(sd)
+        d = (P - np.array(e_)) @ np.array([list(a_), list(v_), list(g_)]).T
+        q = np.sqrt((d[:, 0] / (EYE_R * 1.35)) ** 2 + (d[:, 1] / (EYE_R * 0.85)) ** 2)
+        v -= 110 * (1 - soft(q - 1.05, 0.25)) * (d[:, 2] > 0) * head                     # dark lids round the eye
     cav = S.cavity(wide=8)
     v *= 1 - 0.35 * np.clip(cav, 0, 1)
     v = S.blur(v, 2)
@@ -863,34 +900,30 @@ def build_hair():
     F = sk.Forms()
     F.tag = "hair"
     up = Vector((0, 1, 0))
-    # The mane: locks rooted on the crest that drape over the left side of the
-    # neck (+u on this file's tubes), a few falling right,
-    # and short spiky tufts standing along the crest.
-    for k in range(17):
-        t = 0.14 + 0.84 * k / 16
+    # The mane: tousled spiky tufts standing up and back along the crest, leaning
+    # left and right, a few longer ones falling to the left.
+    rng = np.random.default_rng(7)
+    for k in range(24):
+        t = 0.12 + 0.86 * k / 23
         crest, n = NECK.point(t, 0), NECK.normal(t, 0)
         back = -NECK.frame(t)[0]
-        fall = 0.3 + 0.15 * (1 - abs(t - 0.55) * 2)              # how far down the side (fraction of the half girth)
-        tt = max(t - 0.04, 0.0)
-        side_pt, side_n = NECK.point(tt, fall * JN), NECK.normal(tt, fall * JN)     # the mane falls to the left (+u)
-        root = crest + n * 0.05
-        tip = side_pt + side_n * 0.14 + back * 0.1
-        length = (tip - root).length * 1.15
-        F.spike(root, root + (tip - root).normalized() * length, 0.22, bend=(n + side_n).normalized() * (0.22 * length),
-                n=12, samples=10, squash=0.45, up=(n + side_n).normalized(), power=1.15, tip_r=0.01)
-        if k % 2 == 0:                                           # the right side: shorter
-            lp, ln = NECK.point(tt, -0.22 * JN), NECK.normal(tt, -0.22 * JN)
-            tip_l = lp + ln * 0.12 + back * 0.08
-            F.spike(root, tip_l, 0.17, bend=(n + ln).normalized() * 0.12, n=12, samples=8, squash=0.45,
-                    up=(n + ln).normalized(), power=1.15, tip_r=0.01)
-        if k % 2 == 1 and 0.2 < t < 0.95:                        # spiky tufts along the crest
-            F.spike(crest - n * 0.02, crest + (n * 0.8 + back * 0.6).normalized() * 0.42, 0.13, bend=back * 0.05, n=10,
-                    samples=6, squash=0.55, up=back, power=1.2, tip_r=0.008)
-    # The forelock: four locks over the forehead between the ears.
-    for x in (-0.14, -0.05, 0.05, 0.14):
-        root = head_point(0.02, 0.28, x)
-        tip = head_point(0.30 - abs(x) * 0.4, 0.3, x * 1.6)
-        F.spike(root, tip, 0.13, bend=HEAD_UP * 0.12, n=10, samples=8, squash=0.45, up=HEAD_UP, power=1.1, tip_r=0.008)
+        side = NECK.point(t, 0.3 * JN) - crest
+        side = side.normalized() if side.length > 1e-6 else Vector((-1, 0, 0))
+        lean = (rng.random() - 0.5) * 1.4
+        length = (0.55 + 0.35 * rng.random()) * (0.75 + 0.25 * min(1.0, (1 - abs(t - 0.5) * 2) + 0.4))
+        d = (n * 0.9 + back * 0.75 + side * lean).normalized()
+        F.spike(crest - n * 0.06, crest + d * length, 0.17, bend=back * (0.15 * length) + n * (0.08 * length), n=10, samples=8,
+                squash=0.5, up=back, power=1.2, tip_r=0.008)
+        if k % 3 == 0:
+            tip = NECK.point(max(t - 0.03, 0.0), 0.32 * JN) + NECK.normal(t, 0.32 * JN) * 0.12
+            F.spike(crest + n * 0.03, tip, 0.18, bend=(n + side).normalized() * 0.15, n=10, samples=8, squash=0.45,
+                    up=(n + side).normalized(), power=1.15, tip_r=0.01)
+    # The forelock: spiky tufts between the ears, up and falling forward.
+    for k, x in enumerate((-0.12, -0.04, 0.04, 0.12)):
+        root = head_point(0.02, 0.3, x)
+        d = HEAD_UP * 0.8 + HEAD_DIR * (0.6 + 0.2 * k % 2) + Vector((x * 2.5, 0, 0))
+        F.spike(root, root + d.normalized() * (0.5 + 0.08 * (k % 2)), 0.13, bend=HEAD_UP * 0.08, n=10, samples=7, squash=0.5,
+                up=HEAD_UP, power=1.2, tip_r=0.008)
     # The tail: a short dock, then a full fan of long flowing locks.
     dock = Tube([TAIL_STATIONS[0], TAIL_STATIONS[1], TAIL_STATIONS[2]], 6)
     loft_into(F, dock, 0.06, 16)
@@ -1136,12 +1169,23 @@ for v, w in zip(body.data.vertices, was):
     chest.add([v.index], own + (1 - own) * (1 - keep) if keep > 0.0 else 1.0, "REPLACE")
 
 # Piece names must not repeat a bone name (the importer then moves the bone onto the piece).
-piece("HoofFR", "FrontHoof.R", "horse", hoof(0.78, -2.36, True))
-piece("HoofFL", "FrontHoof.L", "horse", hoof(-0.78, -2.36, True))
-piece("HoofHR", "HindHoof.R", "horse", hoof(0.80, 2.66, False))
-piece("HoofHL", "HindHoof.L", "horse", hoof(-0.80, 2.66, False))
-piece("Eyes", "Head", "horse", eyes)
-piece("Jaw", "Head", "horse", jaw)
+# The eyes: a white, a big brown iris and a pupil (the game colours each by name).
+for name, scale, depth, flat in (("Eyes", (1.12, 0.95, 1.0), 0.0, False), ("Irises", (0.66, 0.66, 0.24), 0.86, True),
+                                 ("Pupils", (0.32, 0.38, 0.1), 1.07, True)):
+    EF = sk.Forms()
+    EF.tag = "eye"
+    for side in (1, -1):
+        e, n, g, a, v = eye_frame(side)
+        r = EYE_R
+        EF.ball(e + g * (r * depth), (r * scale[0], r * scale[1], r * scale[2]), axes=(tuple(a), tuple(v), tuple(g)), segs=20)
+    obj, _, _, _ = EF.finish(name)
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    me = obj.data
+    attr = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    for d_ in attr.data:
+        d_.color = (1, 1, 1, 1)
+    PIECES.append((name, "Head", "horse", obj))
 piece("Blanket", "Chest", "saddle", blanket)
 piece("Saddle", "Chest", "saddle", saddle)
 piece("Fenders", "Chest", "saddle", fenders)
@@ -1226,11 +1270,10 @@ if DO_RENDER:
     def dress(coat):
         c, h, f = COATS[coat]
         tint(body, c, stored)
-        tint(parts["Jaw"], c, stored)
         tint(hair, h, stored)
-        for name in ("HoofFR", "HoofFL", "HoofHR", "HoofHL"):
-            tint(parts[name], f, stored)
-        tint(parts["Eyes"], (20, 16, 14), stored)
+        tint(parts["Eyes"], (238, 232, 222), stored)
+        tint(parts["Irises"], (178, 102, 40), stored)
+        tint(parts["Pupils"], (14, 10, 10), stored)
         for name, rgb in TACK.items():
             tint(parts[name], rgb, stored)
 
@@ -1267,13 +1310,9 @@ if DO_RENDER:
     dress("palomino")
     show(("horse",))
     shot("palomino_front34", (-14, 7.5, -19), (0, 4.3, -1.4))
-    m = (Matrix.Translation(lk.to_blender(HINGE)) @ Matrix.Rotation(math.radians(11), 4, "X") @ Matrix.Translation(-Vector(lk.to_blender(HINGE))))
-    for v in parts["Jaw"].data.vertices:        # the neigh: jaw open
-        v.co = m @ v.co
     dress("bay")
-    shot("neigh_head", POLL + Vector((-6.5, 0.2, -3.6)), (POLL + NOSE) / 2 + Vector((0, 0.1, 0.5)), 50)
-    for v in parts["Jaw"].data.vertices:
-        v.co = m.inverted() @ v.co
+    shot("face34", POLL + Vector((-3.6, 0.6, -4.4)), (POLL + NOSE) / 2 + Vector((0, 0.0, 0.2)), 50)
+    shot("face", NOSE + Vector((-0.6, 0.9, -4.2)), (POLL + NOSE) / 2 + Vector((0, -0.1, 0.0)), 55)
     print("rendered")
 
 
@@ -1406,7 +1445,6 @@ if DO_RENDER:
     turn("Neck1", -14)
     turn("Head", -10)
     turn("Tail1", 22)
-    turn("Jaw", 0) if "Jaw" in rig.pose.bones else None
     show(("horse", "saddle"), ("rider",))
     shot("pose_rear", (-30, 7.5, 1.0), (0, 6.6, 1.0))
     shot("pose_rear_front34", (-17, 9.5, -22), (0, 6.6, 0.6))

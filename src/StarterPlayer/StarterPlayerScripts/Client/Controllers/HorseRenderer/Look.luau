@@ -62,6 +62,15 @@ local REIN_SAG = 0.35 * S
 local PIVOT_Y = 3.6 * S -- the body rocks about this height
 local JAW_SWING = math.rad(11) -- the chin's swing, fully open
 local HINGED = { Jaw = true }
+-- The eye pieces (HorseMesh.horse): v4 has all three; v3 had only Eyes (then dark glass).
+local EYE_PIECES: { [string]: { color: Color3, material: Enum.Material } } = {
+	Eyes = { color = Color3.fromRGB(238, 232, 222), material = Enum.Material.SmoothPlastic },
+	Irises = { color = Color3.fromRGB(178, 102, 40), material = Enum.Material.SmoothPlastic },
+	Pupils = { color = Color3.fromRGB(14, 10, 10), material = Enum.Material.Glass },
+}
+if (HorseMesh.horse :: any).Irises == nil then
+	EYE_PIECES.Eyes = { color = Color3.fromRGB(20, 16, 14), material = Enum.Material.Glass }
+end
 -- What an act sounds like (Creator Store audio, free: a "horse system" set).
 local SOUNDS: { [string]: { number } } = {
 	neigh = { 86618141775037, 117237268224853 },
@@ -382,10 +391,12 @@ function Look.new(model: Model, root: BasePart): Look
 			local rest = look.restWorld[info.bone]
 			if template and template:IsA("MeshPart") and rest then
 				local p = template:Clone()
-				-- The jaw is coat, shaded like the body (its vertex colours multiply the coat).
-				dress(p, if name == "Eyes" then Color3.fromRGB(20, 16, 14) elseif name == "Jaw" then coat.coat else coat.hoof)
-				if name == "Eyes" then
-					p.Material = Enum.Material.Glass
+				-- The eyes are three pieces (v4: a white, a big amber iris, a shiny pupil); a
+				-- jaw is coat, shaded like the body; anything else (the old hooves) is hoof.
+				local eye = EYE_PIECES[name]
+				dress(p, if eye then eye.color elseif name == "Jaw" then coat.coat else coat.hoof)
+				if eye then
+					p.Material = eye.material
 				end
 				p.Parent = folder
 				table.insert(look.rigid, {
