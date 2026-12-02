@@ -57,6 +57,7 @@ local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local Dress = require(ReplicatedStorage.Shared.Avatar.Dress)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
@@ -205,6 +206,7 @@ local function standAt(npc: Npc, point: Vector3)
 	local towards = flat(yardCentre() - spot)
 	local look = if towards.Magnitude > 1e-3 then spot + towards else spot + Vector3.new(0, 0, -1)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
+	NpcTurn.snap(npc.root)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 end
 
@@ -498,15 +500,15 @@ local function frame(npc: Npc, now: number, dt: number)
 	end
 
 	local targetRoot = npc.target and aimRoot(npc.target)
+	-- Turning through a constraint: writing root.CFrame stops a Humanoid
+	-- walking under server authority (Shared.Util.NpcTurn). Let go while a
+	-- roll, a Brand or AutoRotate turns the body.
 	if targetRoot and not npc.humanoid.AutoRotate and not isRolling(npc, now) and not npc.branding then
-		local want = flat(targetRoot.Position - npc.root.Position)
-		local look = flat(npc.root.CFrame.LookVector)
-		if want.Magnitude > 1e-3 and look.Magnitude > 1e-3 then
-			local angle = math.atan2(look.Unit:Cross(want.Unit).Y, look.Unit:Dot(want.Unit))
-			local turn = math.clamp(angle, -TURN_RATE * dt, TURN_RATE * dt)
-			local position = npc.root.Position
-			npc.root.CFrame = CFrame.new(position) * CFrame.Angles(0, turn, 0) * npc.root.CFrame.Rotation
-		end
+		NpcTurn.toward(npc.root, targetRoot.Position - npc.root.Position, TURN_RATE, dt)
+	elseif npc.humanoid.AutoRotate or isRolling(npc, now) or npc.branding then
+		NpcTurn.release(npc.root)
+	else
+		NpcTurn.toward(npc.root, nil, TURN_RATE, dt)
 	end
 
 	if not npc.broken then

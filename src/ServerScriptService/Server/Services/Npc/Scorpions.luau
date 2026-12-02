@@ -57,6 +57,7 @@ local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
+local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Scorpions = {}
 
@@ -637,12 +638,9 @@ local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
 		return
 	end
 	rate *= if npc.kind.keepAway then 1 else 2
-	local angle = math.atan2(look.Unit:Cross(want.Unit).Y, look.Unit:Dot(want.Unit))
-	local turn = math.clamp(angle, -rate * dt, rate * dt)
-	if math.abs(turn) < 1e-4 then
-		return
-	end
-	npc.root.CFrame = CFrame.new(npc.root.Position) * CFrame.Angles(0, turn, 0) * npc.root.CFrame.Rotation
+	-- (through a constraint: writing root.CFrame stops a Humanoid walking
+	-- under server authority, see Shared.Util.NpcTurn)
+	NpcTurn.toward(npc.root, want, rate, dt)
 end
 
 local function frame(npc: Npc, now: number, dt: number)
@@ -652,12 +650,13 @@ local function frame(npc: Npc, now: number, dt: number)
 	local toTarget = if targetRoot then targetRoot.Position - npc.root.Position else nil
 
 	if npc.state == "roam" then
+		-- (MoveDirection reads zero on the server here: NpcTurn.heading)
 		if npc.mode == "fetch" and npc.rock then
-			turnToward(npc, npc.humanoid.MoveDirection, TURN_RATE, dt)
+			turnToward(npc, NpcTurn.heading(npc.humanoid, npc.root), TURN_RATE, dt)
 		elseif toTarget then
 			turnToward(npc, toTarget, TURN_RATE, dt)
 		else
-			turnToward(npc, npc.humanoid.MoveDirection, TURN_RATE, dt)
+			turnToward(npc, NpcTurn.heading(npc.humanoid, npc.root), TURN_RATE, dt)
 		end
 	elseif npc.state == "sting" then
 		local s = kind.sting
@@ -754,6 +753,7 @@ local function standAt(npc: Npc, point: Vector3)
 	local towards = flat(denCentre() - spot)
 	local look = if towards.Magnitude > 1 then spot + towards else spot + Vector3.new(0, 0, -1)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
+	NpcTurn.snap(npc.root)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	-- The server steers it (turns the root itself every frame), so the server
 	-- must own its physics. Left alone, Roblox hands a monster to the nearest

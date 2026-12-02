@@ -49,6 +49,7 @@ local Workspace = game:GetService("Workspace")
 
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Snake = require(ReplicatedStorage.Shared.Monsters.Snake)
+local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Snakes = {}
 
@@ -299,17 +300,9 @@ end
 -- Every frame -------------------------------------------------------------
 
 local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
-	want = flat(want)
-	local look = flat(npc.root.CFrame.LookVector)
-	if want.Magnitude < 1e-3 or look.Magnitude < 1e-3 then
-		return
-	end
-	local angle = math.atan2(look.Unit:Cross(want.Unit).Y, look.Unit:Dot(want.Unit))
-	local turn = math.clamp(angle, -rate * dt, rate * dt)
-	if math.abs(turn) < 1e-4 then
-		return
-	end
-	npc.root.CFrame = CFrame.new(npc.root.Position) * CFrame.Angles(0, turn, 0) * npc.root.CFrame.Rotation
+	-- (through a constraint: writing root.CFrame stops a Humanoid walking
+	-- under server authority, see Shared.Util.NpcTurn)
+	NpcTurn.toward(npc.root, want, rate, dt)
 end
 
 local function frame(npc: Npc, now: number, dt: number)
@@ -319,7 +312,12 @@ local function frame(npc: Npc, now: number, dt: number)
 	local toTarget = if targetRoot then targetRoot.Position - npc.root.Position else nil
 
 	if npc.state == "roam" then
-		turnToward(npc, if toTarget then toTarget else npc.humanoid.MoveDirection, TURN_RATE, dt)
+		-- Slithering, it faces the way it goes (it used to face the target
+		-- while sliding sideways, and wandering it never turned at all:
+		-- MoveDirection reads zero on the server here). Still, it faces the
+		-- target if it has one.
+		local going = NpcTurn.heading(npc.humanoid, npc.root)
+		turnToward(npc, if going.Magnitude > 1e-3 then going else toTarget, TURN_RATE, dt)
 	elseif npc.state == "bite" then
 		local b = kind.bite
 		if toTarget and t < b.turnUntil then
@@ -402,6 +400,7 @@ local function standAt(npc: Npc, point: Vector3)
 		look = spot + Vector3.new(0, 0, -1)
 	end
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
+	NpcTurn.snap(npc.root)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	-- The server steers it (turns the root itself every frame), so the server
 	-- must own its physics. Left alone, Roblox hands a monster to the nearest

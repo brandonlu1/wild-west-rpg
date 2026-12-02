@@ -23,7 +23,17 @@
 	  roam    trotting about, circling, stalking, darting, running away
 	  bite    the melee: draws back, snaps forward, jaws shut on BITE point
 	  pounce  crouches (a red circle on the ground where it will land:
-	          the `PounceTo` attribute), leaps, lands and bites
+	          the `PounceTo` attribute), leaps, lands and bites. It aims
+	          PAST the player, so the player is in its path (user
+	          2026-12-02: "the lunge should be longer, and should be aiming
+	          behind the player, with the player in the way of the path");
+	          its jaws meeting a player in flight is a latch
+	  latch   clamped on a player's leg (`LatchOn` = the player's UserId,
+	          `LatchSide` = which side of them it hangs off, in the player's
+	          own frame): bites every LATCH.tick and drags them down to
+	          LATCH.slow of their speed (the character's `SpeedScale`
+	          attribute, read by Shared.Movement.Momentum) until LATCH.hold
+	          runs out or the player dashes or rolls free
 	  howl    (Dire Wolf) rears its head up and howls; rallies the pack
 	  down / gone   knocked out / hidden until it comes back
 	Other attributes: Variant, Mood ("calm", "stalk", "flee"), Rally (a
@@ -44,7 +54,11 @@ Canine.HITBOXES = { -- root space
 Canine.BAR_HEIGHT = 3.2
 
 Canine.BITE = { turnUntil = 0.2, snap = 0.22, hit = 0.32, done = 0.7, point = Vector3.new(0, 1.4, -4.9), radius = 2.2 }
-Canine.POUNCE = { turnUntil = 0.45, launch = 0.55, flight = 0.5, done = 1.6, radius = 3.0, min = 7, max = 16 }
+-- past: studs (scale 1) beyond the player it aims (the player is in its way)
+Canine.POUNCE = { turnUntil = 0.45, launch = 0.55, flight = 0.55, done = 1.6, radius = 3.0, min = 9, max = 26, past = 7 }
+-- hold: seconds it hangs on at most; tick: seconds between bites; slow: the
+-- share of their speed a player keeps (two or more on them: slow * 0.7).
+Canine.LATCH = { hold = 2.6, tick = 0.5, slow = 0.4 }
 Canine.HOWL = { rally = 0.7, done = 1.8, radius = 45, lasts = 6, speed = 1.4, damage = 1.25 }
 
 export type Variant = {
@@ -55,6 +69,7 @@ export type Variant = {
 	body: string, -- which Blender body (Tables.CanineMesh): "coyote", "wolf" or "dire"
 	biteDamage: number,
 	pounceDamage: number?,
+	latchDamage: number?, -- per LATCH.tick while it hangs on a leg
 	howls: boolean,
 	spikes: boolean,
 	speed: number,
@@ -98,6 +113,7 @@ Canine.VARIANTS = {
 		body = "wolf",
 		biteDamage = 14,
 		pounceDamage = 20,
+		latchDamage = 5,
 		howls = false,
 		spikes = false,
 		speed = 16,
@@ -123,6 +139,7 @@ Canine.VARIANTS = {
 		body = "dire",
 		biteDamage = 26,
 		pounceDamage = 38,
+		latchDamage = 9,
 		howls = true,
 		spikes = true,
 		speed = 17,
@@ -151,7 +168,8 @@ export type Kind = Variant & {
 	hitboxes: { { name: string, size: Vector3, offset: CFrame } },
 	biteReach: number,
 	bite: { turnUntil: number, snap: number, hit: number, done: number, point: Vector3, radius: number },
-	pounce: { turnUntil: number, launch: number, flight: number, land: number, done: number, radius: number, min: number, max: number },
+	pounce: { turnUntil: number, launch: number, flight: number, land: number, done: number, radius: number, min: number, max: number, past: number },
+	latch: { hold: number, tick: number, slow: number },
 	howl: { rally: number, done: number },
 }
 
@@ -195,7 +213,9 @@ function Canine.kind(name: string?): Kind
 		radius = math.max(p.radius * s, 2.6),
 		min = p.min * s,
 		max = p.max * s,
+		past = p.past * s,
 	}
+	kind.latch = table.clone(Canine.LATCH)
 	kind.howl = { rally = h.rally * pace, done = h.done * pace }
 	kinds[key] = kind
 	return kind
@@ -207,6 +227,18 @@ end
 
 function Canine.bitePoint(rootCFrame: CFrame, kind: Kind): Vector3
 	return Canine.base(rootCFrame, kind):PointToWorldSpace(kind.bite.point)
+end
+
+-- Latched: the base frame that puts its jaws on the player's near leg, hanging
+-- off `side` of them (a flat direction in the player's root frame, from the
+-- player toward the wolf). `groundY`: the ground under the player.
+function Canine.latchBase(playerRoot: CFrame, side: Vector3, kind: Kind, groundY: number): CFrame
+	local out = playerRoot:VectorToWorldSpace(side)
+	out = Vector3.new(out.X, 0, out.Z)
+	out = if out.Magnitude > 1e-3 then out.Unit else -playerRoot.LookVector
+	local at = Vector3.new(playerRoot.Position.X, groundY, playerRoot.Position.Z)
+		+ out * (0.55 - kind.bite.point.Z)
+	return CFrame.lookAt(at, at - out)
 end
 
 return Canine
