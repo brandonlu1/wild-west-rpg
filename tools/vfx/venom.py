@@ -20,8 +20,16 @@ MeshPart per object (named after the object). The game scales them.
 Colour is mesh vertex colours (attribute "Col", stored sRGB, per face
 corner), like the snake (tools/monsters/snake.py): the game leaves these
 parts WHITE (Color3 1,1,1) and the vertex colours show; any part Color
-multiplies them. Tones: venom (150,235,70), dark (68,138,40) on undersides
-and rims, pale (225,255,170) for the Blob's cel highlight.
+multiplies them.
+
+Anime look (v2, user 2026-12-02: "more anime-like instead of cartoony 3D.
+like genshin impact ... dont make it glossy, make it matte textured"): every
+face takes ONE flat tone from a fixed light (LIGHT_DIR) with hard cut-offs,
+so the bands are crisp: LIGHT (lit), MID, SHADOW, DEEP (undersides, the
+sheet's inside). Gleams are painted shapes in PALE: a crescent and a dot on
+the Blob, streaks on the Splat. Splash spikes end in points (no round bulbs)
+with teardrops torn free; the Splat's edge is a spiky starburst. The game
+outlines the venom (a Highlight) and draws it matte.
 
 Authored in ROBLOX axes (studs, +Y up, -Z ahead) and written into Blender
 as (-X, Z, Y) (tools/monsters/loftkit.py), exported glTF +Y up.
@@ -51,9 +59,25 @@ OUT = os.path.dirname(os.path.abspath(GLB))
 DO_RENDER = "render" in ARGS[1:]
 os.makedirs(OUT, exist_ok=True)
 
-VENOM = (150, 235, 70)
-DARK = (68, 138, 40)
-PALE = (225, 255, 170)
+LIGHT = (196, 255, 96)
+MID = (110, 214, 66)
+SHADOW = (44, 140, 78)
+DEEP = (26, 86, 60)
+PALE = (244, 255, 214)
+VENOM, DARK = MID, SHADOW  # (older names)
+LIGHT_DIR = Vector((-0.4, 0.8, -0.45)).normalized()  # Roblox axes: up, a little left and toward the front
+
+
+def cel(n, lit=0.42, mid=-0.12, deep=-0.62):
+    """The flat tone a face takes from its normal: hard cut-offs."""
+    d = n.normalized().dot(LIGHT_DIR)
+    if d > lit:
+        return LIGHT
+    if d > mid:
+        return MID
+    if d > deep:
+        return SHADOW
+    return DEEP
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -211,8 +235,38 @@ def add_highlight(obj, direction, half_u, half_w, lift=0.006, rings=3, seg=18):
     bm.free()
 
 
+def band_cut(obj, radius, levels):
+    """Cut the mesh along planes across LIGHT_DIR (at level * radius from
+    the origin), so per-face bands have clean curved edges instead of a
+    sawtooth of whole triangles."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    no = TB(LIGHT_DIR)
+    for lv in levels:
+        geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=no * (lv * radius), plane_no=no)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+
+
+def banded(c, radius, lit, mid, deep):
+    """The tone by where a face sits across the light: the same cut levels."""
+    d = c.dot(LIGHT_DIR) / radius
+    if d > lit:
+        return LIGHT
+    if d > mid:
+        return MID
+    if d > deep:
+        return SHADOW
+    return DEEP
+
+
+BLOB_BANDS = (0.38, -0.2, -0.66)
+
+
 def blob_rule(c, n):
-    return DARK if n.y < -0.28 else VENOM
+    return banded(c, 0.5, *BLOB_BANDS)
 
 
 blob = teardrop("Blob", 0.45, 0.82, 32, 9, 13, bend=(0.08, 0.05), lumps=(
@@ -221,11 +275,14 @@ blob = teardrop("Blob", 0.45, 0.82, 32, 9, 13, bend=(0.08, 0.05), lumps=(
     ((0.4, -0.2, -0.05), 0.04, 0.3),     # a soft wobble low right
     ((-0.2, 0.3, 0.5), -0.03, 0.2),      # a soft dent behind
 ))
-add_highlight(blob, HIGHLIGHT, 0.12, 0.065)
-paint(blob, blob_rule)
+band_cut(blob, 0.5, BLOB_BANDS)
+add_highlight(blob, HIGHLIGHT, 0.17, 0.038)  # a long thin crescent of a gleam
+add_highlight(blob, Vector((-0.05, 0.45, -0.89)).normalized(), 0.045, 0.045, rings=2, seg=12)  # and a dot
+paint(blob, blob_rule, per_face=True)
 
 drop = teardrop("Drop", 0.11, 0.27, 12, 4, 6)
-paint(drop, lambda c, n: DARK if n.y < -0.35 else VENOM)
+band_cut(drop, 0.12, (0.2, -0.35))
+paint(drop, lambda c, n: banded(c, 0.12, 0.2, -0.35, -9), per_face=True)
 
 
 # ---------------------------------------------------------------- Splash
@@ -294,9 +351,7 @@ def splash():
         bend = out * rnd.uniform(0.08, 0.18) * (0.7 + 0.6 * fwd) - Vector((0, rnd.uniform(0.0, 0.05), 0))
         lk.horn(bm, tuple(base), tuple(d), length, rad, bend=tuple(bend), samples=10, n=10)
         broken = k in (2, 6)
-        if not broken:  # a droplet bulb forming at the tip
-            tip = base - d * rad * 0.5 + d * length * 0.9 + bend * 0.81
-            lk.ball(bm, tuple(tip), rad * rnd.uniform(0.85, 1.05), segs=14)
+        # (anime: the spikes end in points, no round bulbs)
         if broken or k in (0, 4, 7):  # a droplet torn free beyond the tip
             free = base - d * rad * 0.5 + d * length * (1.2 if not broken else 1.08) + bend * 1.4 + Vector((0, 0.04, 0))
             lk.ball(bm, tuple(free), rad * rnd.uniform(0.7, 0.9), segs=12)
@@ -317,32 +372,40 @@ def splash():
 
 
 def splash_rule(c, n):
-    if n.y < -0.25 or c.y < 0.025:
-        return DARK
-    if math.hypot(c.x, c.z) < 0.5 and c.y < 0.16 and n.y < 0.6:  # the sheet's inside, low down
-        return DARK
-    return VENOM
+    # Two lit tones and one shadow, by height and facing: few, big shapes
+    # (per-face normals on the fused splash made noisy dark flecks).
+    if n.y < -0.3 or c.y < 0.05:
+        return SHADOW
+    if c.y > 0.3 and n.normalized().dot(LIGHT_DIR) > -0.1:
+        return LIGHT
+    return MID
 
 
 splash_obj = splash()
-paint(splash_obj, splash_rule)
+paint(splash_obj, splash_rule, per_face=True)
 
 
 # ---------------------------------------------------------------- Splat
 def splat():
     rnd = random.Random(11)
     bm = bmesh.new()
-    seg, rings, H = 80, 7, 0.08
+    seg, rings, H = 220, 7, 0.08
     lobes = []
     n_lobes = 6
     for k in range(n_lobes):
         lobes.append((2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / n_lobes, rnd.uniform(0.14, 0.32), rnd.uniform(0.22, 0.38)))
+    # anime: sharp spikes splashed out between the lobes (a starburst edge)
+    n_spikes = 11
+    spikes = [(2 * math.pi * (k + rnd.uniform(-0.25, 0.25)) / n_spikes, rnd.uniform(0.18, 0.42), rnd.uniform(0.045, 0.075)) for k in range(n_spikes)]
 
     def edge(th):
         r = 0.7 + 0.03 * math.sin(3 * th + 1.0) + 0.02 * math.sin(7 * th + 2.0)
         for a, amp, w in lobes:
             dth = (th - a + math.pi) % (2 * math.pi) - math.pi
             r += amp * math.exp(-(dth / w) ** 2)
+        for a, amp, w in spikes:
+            dth = abs((th - a + math.pi) % (2 * math.pi) - math.pi)
+            r += amp * max(0.0, 1 - dth / w) ** 1.6  # pointed, not round
         return r
 
     centre_top = bm.verts.new(TB((0, H, 0)))
@@ -384,14 +447,30 @@ def splat():
     return to_object("Splat", bm)
 
 
+STREAKS = (  # painted gleams on the puddle: (centre x, z, half length, half width, angle)
+    (-0.22, -0.18, 0.2, 0.04, 0.5),
+    (0.06, -0.34, 0.07, 0.035, 0.5),
+    (0.3, 0.22, 0.12, 0.03, -0.3),
+)
+
+
 def splat_rule(c, n):
     if n.y < 0.55:  # the rolled rim and the underside
-        return DARK
-    return VENOM
+        return SHADOW
+    for x, z, hl, hw, a in STREAKS:
+        dx, dz = c.x - x, c.z - z
+        u = dx * math.cos(a) + dz * math.sin(a)
+        v = -dx * math.sin(a) + dz * math.cos(a)
+        if (u / hl) ** 2 + (v / hw) ** 2 < 1:
+            return PALE
+    r = math.hypot(c.x, c.z)
+    if c.y > 0.05 and r < 0.5:  # the deep middle catches the light
+        return LIGHT
+    return MID
 
 
 splat_obj = splat()
-paint(splat_obj, splat_rule)
+paint(splat_obj, splat_rule, per_face=True)
 
 PIECES = [blob, drop, splash_obj, splat_obj]
 

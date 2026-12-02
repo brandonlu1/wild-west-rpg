@@ -53,7 +53,9 @@ VfxArt.MODELS = {
 	-- The snakes' venom spit (2026-12-02, tools/vfx/venom.py): Blob, Drop
 	-- (long axis Z, tail toward +Z), Splash (sprays toward -Z), Splat. Mesh
 	-- vertex colours: leave the parts white. Drawn by SnakeRenderer.Look.
-	venom = 139369746712749,
+	-- v2 anime (flat cel bands, painted gleams, pointed spikes, a starburst
+	-- puddle); v1 139369746712749 was smooth-shaded.
+	venom = 78803190830624,
 	-- The Mother Scorpion's boulders (2026-12-02, tools/vfx/boulder.py):
 	-- Boulder1, Boulder2, Rock1-3 (shatter chunks), SandMound (round a
 	-- boulder breaking out of the sand). Vertex colours: leave them white.

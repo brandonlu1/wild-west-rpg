@@ -190,6 +190,10 @@ export type Look = {
 	bobAmp: number, -- the gait's bob and rock, eased across gait changes
 	rockAmp: number,
 	gallopMix: number, -- 0..1: how much the body moves like a gallop (eased in and out)
+	lastYaw: number, -- for the turn rate
+	yawRate: number, -- radians/s it is turning, eased (+ = to its left)
+	lastSpeed: number,
+	accel: number, -- studs/s/s along its way, eased
 	headOff: Vector3,
 	headDir: Vector3,
 	jawOpen: number,
@@ -294,6 +298,10 @@ function Look.new(model: Model, root: BasePart): Look
 		bobAmp = 0,
 		rockAmp = 0,
 		gallopMix = 0,
+		lastYaw = 0,
+		yawRate = 0,
+		lastSpeed = 0,
+		accel = 0,
 		headOff = Vector3.zero,
 		headDir = (joint.nose - joint.neckTop).Unit,
 		jawOpen = 0,
@@ -622,7 +630,9 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 				-- the hip after lifting (at a gallop it trailed 1.3 studs further back
 				-- and kicked up like a heel), and it still lands softly.
 				local e = 0.5 * q * q * (3 - 2 * q) + 0.5 * (1 - (1 - q) * (1 - q))
-				leg.foot = leg.from:Lerp(leg.to, e) + UP * (math.sin(math.pi * q) * leg.liftHeight * s)
+				-- (the lift peaks early: the paw snaps up off the ground, then
+				-- reaches and sets down; an even arc looked mechanical)
+				leg.foot = leg.from:Lerp(leg.to, e) + UP * (math.sin(math.pi * q ^ 0.7) * leg.liftHeight * s)
 				leg.q = q
 				if q >= 1 then
 					plant(leg)
@@ -824,8 +834,24 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local pitchBound = math.cos(cycle - 2 * math.pi * (GALLOP_STRETCH - 0.1))
 	local rock = look.rockAmp * ((1 - gm) * math.sin(cycle) - gm * pitchBound) * look.moving
 	local flex = bound * gm * look.moving
+	-- Alive in its body (user 2026-12-02: "still looks a little stiff and not
+	-- dynamic"): it leans into turns and its spine curves round them, its
+	-- weight rolls from side to side with its steps, it dips forward as it
+	-- speeds up and sits back as it brakes.
+	if dt > 0 then
+		local turned = (look.yaw - look.lastYaw + math.pi) % (2 * math.pi) - math.pi
+		look.yawRate = approach(look.yawRate, turned / dt, 8, dt)
+		look.accel = approach(look.accel, (speed - look.lastSpeed) / dt, 6, dt)
+	end
+	look.lastYaw, look.lastSpeed = look.yaw, speed
+	local pace = math.clamp(speed / (10 * s), 0, 1)
+	-- (yawRate + = turning left; roll + = leaning left: into the turn)
+	local bank = math.clamp(look.yawRate * pace * 0.09, -0.22, 0.22) * look.moving
+	local bend = math.clamp(look.yawRate * 0.16, -0.4, 0.4) * look.moving
+	local weight = math.sin(cycle) * 0.045 * (1 - gm) * look.moving
+	local surge = math.clamp(look.accel / s * 0.012, -0.12, 0.12)
 	look.lift = approach(look.lift, want.lift, 10, dt)
-	look.pitch = approach(look.pitch, want.pitch, if look.airborne then 14 else 8, dt)
+	look.pitch = approach(look.pitch, want.pitch + surge, if look.airborne then 14 else 8, dt)
 	local poseDir = want.pose.dir or (joint.nose - joint.neckTop)
 	look.headOff = look.headOff:Lerp(want.pose.off, 1 - math.exp(-want.rate * dt))
 	look.headDir = look.headDir:Lerp(poseDir.Unit, 1 - math.exp(-want.rate * dt))
@@ -835,7 +861,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 
 	local bodyCF = base
 		* CFrame.new(PIVOT * s)
-		* CFrame.Angles(-(look.pitch + rock), 0, 0)
+		* CFrame.Angles(-(look.pitch + rock), 0, bank + weight)
 		* CFrame.new(-PIVOT * s)
 		* CFrame.new(0, (look.lift + bob - 0.55 * look.landDip) * s, 0)
 	stepLegs(look, base, bodyCF, want, dt, now)
@@ -847,11 +873,14 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local spineHalf = math.max(math.abs(joint.croup.Z - joint.withers.Z) * 0.5, 0.1)
 	local function bodyJoint(name: string): Vector3
 		local at = joint[name]
+		local w = math.clamp((at.Z - spineMid) / spineHalf, -1.3, 1.3) -- + hind end, - front end
 		if flex ~= 0 then
-			local w = math.clamp((at.Z - spineMid) / spineHalf, -1.3, 1.3) -- + hind end, - front end
 			local arch = math.max(0, 1 - w * w)
 			at += Vector3.new(0, -flex * GALLOP_ARCH * arch, flex * GALLOP_FLEX * w)
 		end
+		-- curved round a turn: both ends drawn in toward its inside, a bow
+		-- (the head and tail follow it further down)
+		at += Vector3.new(-bend * 0.45 * (w * w - 0.3), 0, 0)
 		return bodyCF:PointToWorldSpace(at * s)
 	end
 	local P: { [string]: Vector3 } = {}
@@ -859,20 +888,32 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		P[name] = bodyJoint(name)
 	end
 	-- Neck and head at their own lengths.
-	local headBob = Vector3.new(0, math.sin(2 * cycle + 0.6) * 0.04 * look.moving, 0)
+	-- The head nods with the front footfalls (walk and trot) or steadies
+	-- against the bound (gallop: it rises as the body dips), and looks into
+	-- turns.
+	local nod = (1 - gm) * math.sin(2 * cycle + 0.6) * (if look.gait == "walk" then 0.1 else 0.06)
+		+ gm * bound * 0.14
+	local headBob = Vector3.new(-bend * 0.9, nod * look.moving, 0)
 	local headAim = bodyCF:PointToWorldSpace((joint.neckTop + look.headOff + headBob) * s)
 	local neckLength = (joint.neckTop - joint.withers).Magnitude * s
 	local toHead = headAim - P.withers
 	P.neckTop = P.withers + (if toHead.Magnitude > 1e-4 then toHead.Unit else bodyCF.LookVector) * neckLength
 	P.nose = P.neckTop + bodyCF:VectorToWorldSpace(look.headDir).Unit * ((joint.nose - joint.neckTop).Magnitude * s)
 
-	local sway = math.sin(now * (if mood == "stalk" then 5 else 3)) * (if state == "down" then 0 else 0.3) * (1 - 0.6 * look.moving)
+	-- The tail: idles in a slow sway, swings with the stride, streams and
+	-- whips with the bound, and swings out of a turn.
+	local idleSway = math.sin(now * (if mood == "stalk" then 5 else 3)) * (if state == "down" then 0 else 0.3) * (1 - 0.6 * look.moving)
+	local strideSway = math.sin(cycle + 1.2) * 0.32 * (1 - gm) * look.moving
+	local sway = idleSway + strideSway - bend * 1.2
+	local tailUp = look.tailLift + gm * bound * 0.3 * look.moving -- up as it stretches out, down gathered
 	local function tailTo(from: Vector3, a: string, b: string, dir: Vector3): Vector3
 		return from + bodyCF:VectorToWorldSpace(dir.Unit) * ((joint[b] - joint[a]).Magnitude * s)
 	end
-	P.tail1 = tailTo(P.tailRoot, "tailRoot", "tail1", Vector3.new(sway * 0.6, look.tailLift - 0.1, 1))
-	P.tail2 = tailTo(P.tail1, "tail1", "tail2", Vector3.new(sway, look.tailLift - 0.55, 1))
-	P.tailTip = tailTo(P.tail2, "tail2", "tailTip", Vector3.new(sway * 1.3, look.tailLift - 0.9, 0.9))
+	-- (each joint lags the one before it: the swing travels down the tail)
+	local lag1 = math.sin(cycle + 0.6) * 0.32 * (1 - gm) * look.moving
+	P.tail1 = tailTo(P.tailRoot, "tailRoot", "tail1", Vector3.new(sway * 0.6, tailUp - 0.1, 1))
+	P.tail2 = tailTo(P.tail1, "tail1", "tail2", Vector3.new(sway + (lag1 - strideSway) * 0.6, tailUp - 0.55, 1))
+	P.tailTip = tailTo(P.tail2, "tail2", "tailTip", Vector3.new((sway + (lag1 - strideSway)) * 1.3, tailUp - 0.9, 0.9))
 
 	local yaw = CFrame.lookAt(Vector3.zero, ahead) -- the heading only: paws stay level
 	local right = yaw.RightVector

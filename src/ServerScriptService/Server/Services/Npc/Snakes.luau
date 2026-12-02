@@ -83,6 +83,7 @@ type Npc = {
 	nextLunge: number,
 	nextSpit: number,
 	restUntil: number, -- no target: lies still (coiled) until then
+	walkSpeed: number, -- the speed it was told to move at (frame() holds it back while it turns)
 	spitTo: Vector3?, -- where the glob will land (on the ground)
 	nextThink: number,
 	calmSince: number,
@@ -263,7 +264,7 @@ local function think(npc: Npc, now: number)
 			end
 			npc.goal = randomPitSpot(PIT_RADIUS - 4)
 		end
-		npc.humanoid.WalkSpeed = kind.wander
+		npc.walkSpeed = kind.wander
 		npc.humanoid:MoveTo(npc.goal :: Vector3)
 		return
 	end
@@ -281,7 +282,7 @@ local function think(npc: Npc, now: number)
 		setState(npc, "lunge", now)
 		return
 	end
-	if distance >= kind.spitMin and distance <= kind.spitMax and now >= npc.nextSpit then
+	if kind.spits and distance >= kind.spitMin and distance <= kind.spitMax and now >= npc.nextSpit then
 		npc.nextSpit = now + kind.spit.done + between(SPIT_GAP)
 		npc.nextLunge = math.max(npc.nextLunge, now + kind.spit.done + 0.8)
 		npc.nextBite = math.max(npc.nextBite, now + kind.spit.done)
@@ -293,7 +294,7 @@ local function think(npc: Npc, now: number)
 	local away = flat(position - targetRoot.Position)
 	away = if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 0, 1)
 	npc.goal = inPit(targetRoot.Position + away * kind.biteReach * 0.6, LEASH)
-	npc.humanoid.WalkSpeed = kind.speed
+	npc.walkSpeed = kind.speed
 	npc.humanoid:MoveTo(npc.goal :: Vector3)
 end
 
@@ -317,7 +318,18 @@ local function frame(npc: Npc, now: number, dt: number)
 		-- MoveDirection reads zero on the server here). Still, it faces the
 		-- target if it has one.
 		local going = NpcTurn.heading(npc.humanoid, npc.root)
-		turnToward(npc, if going.Magnitude > 1e-3 then going else toTarget, TURN_RATE, dt)
+		-- (a big snake turns slower: the Giant's raised head swept round too fast)
+		turnToward(npc, if going.Magnitude > 1e-3 then going else toTarget, TURN_RATE / math.sqrt(kind.scale), dt)
+		-- Turn first, then go: setting off at full speed toward a spot
+		-- behind it, it slid sideways while it turned and the Giant's raised
+		-- head whipped round at 14 studs/s (user 2026-12-02: "the head
+		-- doesn't update and glitches, and the animations are not smooth").
+		local heading = flat(npc.root.CFrame.LookVector)
+		local lined = if heading.Magnitude > 1e-3 and going.Magnitude > 1e-3 then heading.Unit:Dot(going.Unit) else 1
+		local speed = npc.walkSpeed * math.clamp((lined - 0.3) / 0.6, 0, 1)
+		if math.abs(npc.humanoid.WalkSpeed - speed) > 0.05 then
+			npc.humanoid.WalkSpeed = speed
+		end
 	elseif npc.state == "bite" then
 		local b = kind.bite
 		if toTarget and t < b.turnUntil then
@@ -475,6 +487,7 @@ local function build(variant: string, index: number)
 		nextLunge = now + between(LUNGE_GAP) * 0.5,
 		nextSpit = now + between(SPIT_GAP) * 0.5,
 		restUntil = now + between(REST) * 0.5,
+		walkSpeed = kind.wander,
 		spitTo = nil,
 		nextThink = now + roll:NextNumber(0, THINK),
 		calmSince = now,

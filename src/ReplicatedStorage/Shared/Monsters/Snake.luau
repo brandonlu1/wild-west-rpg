@@ -96,6 +96,7 @@ export type Variant = {
 	headUp: boolean, -- idle and coiled, it holds its head up (the Boss) instead of resting it on the coil (user 2026-12-02)
 	biteDamage: number,
 	lungeDamage: number,
+	spits: boolean, -- only the Giant spits venom (user 2026-12-02: "only the mother snake can spit venom")
 	spitDamage: number, -- the glob's splash
 	puddleDamage: number, -- each burn standing in the puddle
 	speed: number,
@@ -114,6 +115,7 @@ Snake.VARIANTS = {
 		tempo = 1,
 		weave = 1,
 		headUp = false,
+		spits = false,
 		biteDamage = 18,
 		lungeDamage = 25,
 		spitDamage = 10,
@@ -142,6 +144,7 @@ Snake.VARIANTS = {
 		tempo = 0.9,
 		weave = 1.3,
 		headUp = true,
+		spits = true,
 		biteDamage = 32,
 		lungeDamage = 45,
 		spitDamage = 20,
