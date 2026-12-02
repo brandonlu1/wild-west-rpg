@@ -51,13 +51,19 @@ local BONE_ORDER = {
 	"FrontUpper.L", "FrontLower.L", "FrontPaw.L", "HindUpper.L", "HindLower.L", "Hock.L", "HindPaw.L",
 }
 
-type Gait = { duty: number, period: number, lift: number, bob: number, rock: number, offsets: { [string]: number } }
--- period: seconds per cycle at scale 1 (bigger animals: times sqrt(scale)).
+type Gait = { duty: number, stride: number, period: number, fastest: number, lift: number, bob: number, rock: number, offsets: { [string]: number } }
+-- stride: studs a cycle covers at scale 1 (bigger animals: times scale). The
+-- cycle takes stride / speed seconds, kept between `fastest` and `period`
+-- (seconds at scale 1; bigger animals: times sqrt(scale)). A fixed cycle time
+-- made slow wolves take long floaty strides while the body sailed on: they
+-- looked like they glided (user 2026-12-02: "feel like they are actually
+-- stepping on the ground, instead of gliding"); now going faster means
+-- quicker steps, and every stance stays within the leg's reach.
 -- offsets: when each foot lifts, as a share of the cycle.
 local GAITS: { [string]: Gait } = {
-	walk = { duty = 0.66, period = 1.0, lift = 0.3, bob = 0.04, rock = 0, offsets = { HL = 0, FL = 0.25, HR = 0.5, FR = 0.75 } },
-	trot = { duty = 0.5, period = 0.62, lift = 0.42, bob = 0.07, rock = 0, offsets = { FR = 0, HL = 0, FL = 0.5, HR = 0.5 } },
-	gallop = { duty = 0.36, period = 0.46, lift = 0.62, bob = 0.13, rock = 0.07, offsets = { HL = 0, HR = 0.1, FR = 0.5, FL = 0.6 } },
+	walk = { duty = 0.62, stride = 2.3, period = 1.0, fastest = 0.5, lift = 0.38, bob = 0.07, rock = 0, offsets = { HL = 0, FL = 0.25, HR = 0.5, FR = 0.75 } },
+	trot = { duty = 0.48, stride = 3.6, period = 0.66, fastest = 0.36, lift = 0.5, bob = 0.1, rock = 0, offsets = { FR = 0, HL = 0, FL = 0.5, HR = 0.5 } },
+	gallop = { duty = 0.36, stride = 5.2, period = 0.48, fastest = 0.3, lift = 0.66, bob = 0.15, rock = 0.08, offsets = { HL = 0, HR = 0.1, FR = 0.5, FL = 0.6 } },
 }
 -- Speeds (studs/s at scale 1) where it changes gait; a little overlap stops flicker.
 local WALK_TO_TROT, TROT_TO_WALK = 4.8, 4.0
@@ -488,7 +494,8 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 	local flatVelocity = Vector3.new(look.velocity.X, 0, look.velocity.Z)
 	local moving = look.isMoving
 	local g = GAITS[look.gait]
-	local period = g.period * math.sqrt(s)
+	local root = math.sqrt(s)
+	local period = math.clamp(g.stride * s / math.max(flatVelocity.Magnitude, 0.1), g.fastest * root, g.period * root)
 	if moving then
 		look.phase = (look.phase + dt / period) % 1
 	end
