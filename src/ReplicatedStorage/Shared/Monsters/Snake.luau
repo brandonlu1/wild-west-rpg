@@ -93,6 +93,7 @@ export type Variant = {
 	scale: number,
 	tempo: number,
 	weave: number, -- how wide (and long) its slither is, on top of its size (user 2026-12-01: bigger snakes, bigger slithers)
+	headUp: boolean, -- idle and coiled, it holds its head up (the Boss) instead of resting it on the coil (user 2026-12-02)
 	biteDamage: number,
 	lungeDamage: number,
 	spitDamage: number, -- the glob's splash
@@ -112,6 +113,7 @@ Snake.VARIANTS = {
 		scale = 0.85,
 		tempo = 1,
 		weave = 1,
+		headUp = false,
 		biteDamage = 18,
 		lungeDamage = 25,
 		spitDamage = 10,
@@ -139,6 +141,7 @@ Snake.VARIANTS = {
 		scale = 1.7,
 		tempo = 0.9,
 		weave = 1.3,
+		headUp = true,
 		biteDamage = 32,
 		lungeDamage = 45,
 		spitDamage = 20,

@@ -20,8 +20,9 @@
 	           flicks out now and then
 	  Coil     still, the body winds into a flat spiral round the neck: its
 	           idle pose (user 2026-12-01: "make the default idle pose
-	           animation for the snakes to be coiled up"). Calm, the head rests
-	           low on the coil; alert, it rears up from the middle (a
+	           animation for the snakes to be coiled up"). Calm, a rattlesnake
+	           rests its head low on the coil and the Giant holds its head up,
+	           slowly looking about (`headUp`, user 2026-12-02); alert, it rears up from the middle (a
 	           rattlesnake's defensive coil). It bites, strikes and spits from
 	           the coil and uncoils to move. The spiral keeps the facing it
 	           had when it formed
@@ -101,6 +102,7 @@ local SPLASH_FOR = 0.3 -- seconds the splash shows
 local COIL_R0 = 1.3 -- studs (scale 1): the spiral's first loop round the neck
 local COIL_SPEED = 1.5 -- studs/s (scale 1): slower than this, a snake coils
 local REST = { at = Vector3.new(0, 1.45, -1.5), dir = Vector3.new(0, -0.18, -1) } -- calm and coiled: the head rests on the coil
+local REST_UP = { at = Vector3.new(0, 3.0, -0.9), dir = Vector3.new(0, -0.28, -1) } -- the Boss's idle: coiled, head held up, looking about
 
 -- The defensive coil: `count` points (base frame, scale 1, ground level) along
 -- a flat spiral round the neck's base, CHORD apart along the curve; loops sit
@@ -483,7 +485,16 @@ end
 
 local function wanted(look: Look, state: string, t: number): Want
 	local kind = look.kind
-	local pose = lerpPose(lerpPose(CALM, REST, look.coil), ALERT, look.alert)
+	local rest = REST
+	if kind.headUp then
+		-- Head up, slowly looking about (eased out as it rears up alert).
+		local glance = os.clock()
+		rest = {
+			at = REST_UP.at + Vector3.new(math.sin(glance * 0.45) * 0.35, math.sin(glance * 0.8) * 0.08, 0),
+			dir = REST_UP.dir + Vector3.new(math.sin(glance * 0.45 + 0.6) * 0.45, 0, 0),
+		}
+	end
+	local pose = lerpPose(lerpPose(CALM, rest, look.coil), ALERT, look.alert)
 	local want: Want = { at = pose.at, dir = pose.dir, jaw = 0, rate = 5, jawRate = 10, rattle = look.alert, weave = true }
 	if state == "bite" then
 		local b = kind.bite
