@@ -17,6 +17,14 @@ different from the snakes:
           heavy brow ridges slanting down over the eyes (a permanent scowl);
           three pale claw scars on its left cheek; one gold fang; two little
           horns at the front of the snout (user, 2026-12-02)
+  Mouth   part of the skin, not a separate jaw (user, 2026-12-02: "can you
+          make hte mouth blend into the body instead of being a visibly
+          disjointed piece?"): the lower jaw is the skin's underside under
+          the head, on a Jaw bone at the hinge, its outside running on past
+          the corner of the mouth into the throat and the belly. The skin is
+          cut along the lip line only from the snout to the corner, and the
+          mouth is lined (palate, inner lip, floor, the back of the mouth),
+          so it stretches open instead of hinging apart
   Hat     a battered black cattleman: creased crown with a front pinch,
           brim curled up at the sides and dipping in front, a leather band
           with rattle trophies and silver conchos, a bullet hole. Placed by
@@ -38,19 +46,23 @@ from its coil, arching over and running forward into the head so the head
 flows out of the neck (no right angle); the tail holds the barrel straight up
 out of the coil like a rattlesnake's rattle, and swings it over its back to
 fire; the raised tail curves instead of running stiff and straight.
+Then longer again, SEGMENTS 52 (user, 2026-12-02: "lets maek the snake even
+longer too please, this will give us more room to play with"): the head and
+the neck's thickening are as before, the extra length is body and taper.
 
 Contract with the game (Client SnakeBossRenderer): the body lies straight,
 head at -z, spine joint k at (0, 1, k), joint 0 = the back of the head, like
-the snakes. Bones Seg1 (root), Head, Seg2..Seg40. One skinned `Body` painted
-with mesh vertex colours (the game leaves it white); rigid pieces ride a
-bone. Pieces built in place: Jaw (swings on `hinge`), Fangs (built open, fold
-back about `fangRoot`), Eyes (glow), Pupils, Hat (Head), Gun and Barrels
-(Seg40; the gun points along +z from `gunAxis`, the barrels spin about that
-line, bullets leave from `muzzle`). Pieces built at the origin pointing -z,
-their pivot at the origin: Tongue1, Tongue2, Fork (`tongue` lengths).
+the snakes. Bones Seg1 (root), Head, Jaw (Head's child, from `hinge` to the
+chin: turned about `hinge` it opens the mouth), Seg2..Seg52. One skinned
+`Body` painted with mesh vertex colours (the game leaves it white); rigid
+pieces ride a bone. Pieces built in place: Fangs (built open, fold back
+about `fangRoot`), Eyes (glow), Pupils, Hat (Head), Gun and Barrels (Seg52;
+the gun points along +z from `gunAxis`, the barrels spin about that line,
+bullets leave from `muzzle`). Pieces built at the origin pointing -z, their
+pivot at the origin: Tongue1, Tongue2, Fork (`tongue` lengths).
 
 Run headless (from the repo root):
-  blender.exe --background --factory-startup --python tools/monsters/snakeboss.py -- <out folder> [render] [export]
+  blender.exe --background --factory-startup --python tools/monsters/snakeboss.py -- <out folder> [render] [export] [viewer]
   export writes <out>/SnakeBoss.glb and src/ReplicatedStorage/Shared/Tables/SnakeBossMesh.luau
 """
 
@@ -89,9 +101,10 @@ DO_VIEWER = "viewer" in FLAGS   # with render: also SnakeBossRest.glb and SnakeB
 os.makedirs(OUT, exist_ok=True)
 
 # Longer than the rattlesnakes (28) so it bends smoothly (user, 2026-12-02:
-# "make the snake longer too please to allow for a more fluid movement").
-# snake.py's functions read N when they run, so this lengthens them too.
-S["N"] = 40
+# "make the snake longer too please to allow for a more fluid movement"),
+# then longer again for "more room to play with" (40, now 52). snake.py's
+# functions read N when they run, so this lengthens them too.
+S["N"] = 52
 N, Y, J, JA, JB = S["N"], S["Y"], S["J"], S["JA"], S["JB"]
 BELLY, ZC = S["BELLY"], S["ZC"]
 CHORD = 1.0     # studs between spine joints (Shared.Monsters.SnakeBoss.CHORD)
@@ -129,17 +142,22 @@ S["EYE_SUNK"] = 0.07
 BOSS = {"head": 1.0, "neck": 0.7, "peak": 1.12, "tip": 0.42, "giant": True}
 
 
+PEAK_AT = 10   # segments behind the head to the thickest point (a quarter of the 40-segment body)
+
+
 def boss_profile():
     """Each segment's radius: thickening fast behind the head, so the reared
     S is a heavy neck (the rattlesnakes' peak at 35% left it a thin stalk),
-    the thickest a quarter of the way back, then a long taper to the gun."""
+    the thickest PEAK_AT segments back, then a long taper to the gun. The
+    neck is measured in segments, so a longer body keeps the same neck and
+    tapers over more length (at 40 segments this is the version 2 body)."""
     out = []
     for k in range(1, N + 1):
-        u = (k - 0.5) / N
-        if u < 0.25:
-            r = BOSS["neck"] + (BOSS["peak"] - BOSS["neck"]) * math.sin(u / 0.25 * math.pi / 2) ** 1.2
+        u = k - 0.5
+        if u < PEAK_AT:
+            r = BOSS["neck"] + (BOSS["peak"] - BOSS["neck"]) * math.sin(u / PEAK_AT * math.pi / 2) ** 1.2
         else:
-            r = BOSS["peak"] + (BOSS["tip"] - BOSS["peak"]) * ((u - 0.25) / 0.75) ** 1.5
+            r = BOSS["peak"] + (BOSS["tip"] - BOSS["peak"]) * ((u - PEAK_AT) / (N - PEAK_AT)) ** 1.5
         out.append(round(r, 3))
     return out
 
@@ -234,6 +252,106 @@ def cyl(B, a, b, ra, rb, colour, n=16, caps=(True, True), cap_colour=None):
             cv = B.v(centre)
             for k in range(n):
                 B.poly((ring[k], ring[(k + 1) % n], cv), cap_colour or colour, out)
+
+
+# ---------------------------------------------------------------- the mouth
+# The lower jaw is the skin's underside under the head (see build_skin), on
+# the Jaw bone. Head units (the boss's head factor g is 1).
+LIP_GAP = Vector((0, -0.006, 0))     # the lower lip sits a hair under the upper: the mouth's line
+JAW_ACROSS = (-0.9, -0.72, -0.48, -0.2, 0.2, 0.48, 0.72, 0.9)   # the underside's points between its edges
+PALATE_ACROSS = (-0.66, -0.33, 0.0, 0.33, 0.66)
+FLOOR_ACROSS = (-1.0, -0.5, 0.0, 0.5, 1.0)
+Z_MERGE = 1.0                       # the jaw's outside has become the belly here
+JAW_HOLD = (ZC - 0.15, ZC + 0.65)   # the Jaw bone lets go of the jaw's outside between these, so the throat stretches
+JAW_DEPTH = [{"t": -2.86, "d": 0.14}, {"t": -2.5, "d": 0.28}, {"t": -1.6, "d": 0.42}, {"t": -0.8, "d": 0.5},
+             {"t": ZC, "d": 0.47}]    # how far the jaw's underside hangs below the lip line
+JAW_TIP = JAW_DEPTH[0]["t"]
+
+
+def jaw_depth(zh):
+    return lk.catmull(JAW_DEPTH, min(max(zh, JAW_TIP), ZC), "d")
+
+
+def jaw_out(z, s, edge, d):
+    """The jaw's outside at z: from the lip (s = +-1, at `edge`) bulging out
+    a little, then round under the chin to the middle (s = 0), d below."""
+    xe, ye = edge.x, edge.y
+    p = (Vector((0.0, ye - d)), Vector((0.62 * xe, ye - d)), Vector((xe * 1.04, ye - 0.62 * d)), Vector((xe, ye)))
+    q = S["_bez"](p, min(abs(s), 1.0))
+    return Vector((q.x if s >= 0 else -q.x, q.y, z))
+
+
+def under(spec, z, s):
+    """The skin's underside between its two edges (s -1..1, 0 the middle):
+    the lower jaw's outside under the head, turning into the belly between
+    the corner of the mouth and Z_MERGE; then the belly (Q)."""
+    zh = z / g
+    if zh >= Z_MERGE:
+        return Q(spec, z, s)
+    edge = P(spec, z, J)
+    jaw = jaw_out(z, s, edge, jaw_depth(zh) * g)
+    if zh <= ZC:
+        return jaw
+    drop = (Y - 0.78 * S["radius_at"](spec, max(z, -0.4))) - edge.y
+    belly = Vector((edge.x * s, edge.y + drop * (1 - abs(s) ** 2.2), z))
+    return jaw.lerp(belly, smooth((zh - ZC) / (Z_MERGE - ZC)))
+
+
+def palate_at(spec, z, v):
+    """The roof of the mouth between the upper lips (v -1..1), arched a little."""
+    lip = P(spec, z, J)
+    arch = 0.10 * g * smooth((z / g + 2.95) / 0.5)
+    return Vector((lip.x * v, lip.y + arch * (1 - abs(v) ** 2.2), z))
+
+
+def floor_at(spec, z, v):
+    """The floor of the mouth between the lower lips (v -1..1): just inside
+    them, dipping in the middle, hardly at the front (where the tongue slips
+    out between the shut lips)."""
+    lip = P(spec, z, J) + LIP_GAP
+    zh = z / g
+    dip = min(0.14, 0.6 * jaw_depth(zh)) * g * smooth((zh - JAW_TIP) / 0.5)
+    return Vector((lip.x * 0.97 * v, lip.y - 0.02 * g - dip * (1 - v * v), z))
+
+
+def under_colour(z, s, i, k):
+    """The underside's colour at z, s from its middle (0) to its edge (1):
+    under the head the lower lip's band (as the upper lip's) and dark sides
+    round a pale chin, turning into the belly behind the corner of the
+    mouth; the tail's rings; the belts."""
+    zh = z / g
+    if z > TAIL_RINGS:
+        return PAL["tail_dark"] if int((N + 0.3 - z) / 0.5) % 2 == 0 else PAL["tail_mid"]
+    if belt_at(z, 0):
+        return PAL["leather"]
+    if zh < Z_MERGE:
+        vary = 0.96 + 0.08 * noise(i, 99 + k)
+        sides = 0.45 + 0.6 * smooth((zh - ZC) / (Z_MERGE - ZC))
+        if s >= 0.82 and zh < ZC + 0.25:
+            return shade(PAL["lip_head"], vary)
+        if s >= sides:
+            return shade(PAL["cheek"], vary)
+        return shade(PAL["chin"] if zh < ZC else PAL["belly"], vary)
+    return shade(PAL["belly"], 0.96 + 0.08 * noise(i, 99))
+
+
+def hold_jaw(body, shares):
+    """Give the Jaw bone its share of each lower-jaw point ({vertex index:
+    share}); the bones already holding it make room (at most 4 a point)."""
+    if body.vertex_groups.get("Jaw") is None:
+        body.vertex_groups.new(name="Jaw")
+    names = {vg.index: vg.name for vg in body.vertex_groups}
+    for idx, w in shares.items():
+        v = body.data.vertices[idx]
+        held = [(names[ge.group], ge.weight) for ge in v.groups if names[ge.group] != "Jaw"]
+        for nm, _ in held:
+            body.vertex_groups[nm].remove([idx])
+        total = sum(wt for _, wt in held) or 1.0
+        share = sorted([(nm, wt / total * (1 - w)) for nm, wt in held] + [("Jaw", w)], key=lambda x: -x[1])[:4]
+        total = sum(wt for _, wt in share)
+        for nm, wt in share:
+            if wt / total > 0.01:
+                body.vertex_groups[nm].add([idx], wt / total, "REPLACE")
 
 
 # ---------------------------------------------------------------- the skin
@@ -332,33 +450,87 @@ def build_skin(spec):
                 continue
             B.poly([vert(a, b) for a, b in ring], colour(i, jj - J), normals[i][jj])
 
-    # The underside: the roof of the mouth, the throat, then the belly. Its
-    # strips run between odd rows, whose edge points are the skin's own.
-    down = Vector((0, -1, 0))
-    across = [-0.6, -0.2, 0.2, 0.6]
-    belly_rows = {}
-    for i in range(1, R, 2):
-        belly_rows[i] = [vert(i, 0)] + [B.v(Q(spec, zs[i], v)) for v in across] + [vert(i, 2 * J)]
-    odd = sorted(belly_rows)
+    # The underside, between the two lip / belly edges, on the odd rows
+    # (whose edge points are the lattice's own). Under the head it is the
+    # lower jaw's outside, round under the chin and on past the corner of
+    # the mouth into the throat and the belly, one skin with the rest
+    # (user, 2026-12-02: "can you make hte mouth blend into the body instead
+    # of being a visibly disjointed piece?"). From the snout to the corner of
+    # the mouth its edges are the lower lip, points of its own a hair under
+    # the upper lip's, so the mouth opens there. `jaw_w`: the share of each
+    # point the Jaw bone carries.
+    jaw_w = {}
+
+    def jaw_v(p, w=1.0):
+        v = B.v(p)
+        if w > 0.005:
+            jaw_w[v] = w
+        return v
+
+    down, up, ahead = Vector((0, -1, 0)), Vector((0, 1, 0)), Vector((0, 0, -1))
+    odd = list(range(1, R, 2))
+    mouth_rows = [i for i in odd if zs[i] < ZC * g]
+    lower, outer = {}, {}
+    for i in odd:
+        z = zs[i]
+        hold = 1.0 - smooth((z / g - JAW_HOLD[0]) / (JAW_HOLD[1] - JAW_HOLD[0]))
+        if z < ZC * g:
+            lower[i] = (jaw_v(grid[i][0] + LIP_GAP), jaw_v(grid[i][2 * J] + LIP_GAP))
+            ends = lower[i]
+        else:
+            ends = (vert(i, 0), vert(i, 2 * J))
+        outer[i] = [ends[0]] + [jaw_v(under(spec, z, s), hold) for s in JAW_ACROSS] + [ends[1]]
+    s_row = [-1.0] + list(JAW_ACROSS) + [1.0]
     for i0, i1 in zip(odd, odd[1:]):
         zm = (zs[i0] + zs[i1]) / 2
-        th = throat(spec, zm)
-        if th < 0.08:
-            col = PAL["palate"]
-        elif th < 0.55:
-            col = PAL["throat"]
-        elif zm > TAIL_RINGS:
-            col = PAL["tail_dark"] if int((N + 0.3 - zm) / 0.5) % 2 == 0 else PAL["tail_mid"]
-        elif belt_at(zm, 0):
-            col = PAL["leather"]
-        else:
-            col = shade(PAL["belly"], 0.96 + 0.08 * noise(i0, 99))
-        a_row, b_row = belly_rows[i0], belly_rows[i1]
+        a_row, b_row = outer[i0], outer[i1]
+        centre = Vector((0, (P(spec, zm, J).y + under(spec, zm, 0.0).y) / 2, zm))
         for k in range(len(a_row) - 1):
-            B.poly((a_row[k], a_row[k + 1], b_row[k + 1], b_row[k]), col, down)
+            quad = (a_row[k], a_row[k + 1], b_row[k + 1], b_row[k])
+            mid = sum((Vector(lk.to_roblox(v.co)) for v in quad), Vector()) / 4
+            B.poly(quad, under_colour(zm, abs(s_row[k] + s_row[k + 1]) / 2, i0, k), mid - centre)
+
+    # The mouth's lining: the palate on the upper lip (it stays with the
+    # head), the inner lip and the floor on the lower (with the jaw), and
+    # the back of the mouth between them at its corner, which stretches as
+    # the jaw drops; webs close the corners.
+    pal = {i: [vert(i, 0)] + [B.v(palate_at(spec, zs[i], v)) for v in PALATE_ACROSS] + [vert(i, 2 * J)]
+           for i in mouth_rows}
+    flo = {i: [jaw_v(floor_at(spec, zs[i], v)) for v in FLOOR_ACROSS] for i in mouth_rows}
+    for i0, i1 in zip(mouth_rows, mouth_rows[1:]):
+        for k in range(len(pal[i0]) - 1):
+            B.poly((pal[i0][k], pal[i0][k + 1], pal[i1][k + 1], pal[i1][k]), PAL["palate"], down)
+        for k in range(len(flo[i0]) - 1):
+            B.poly((flo[i0][k], flo[i0][k + 1], flo[i1][k + 1], flo[i1][k]), PAL["floor"], up)
+        for side, k in ((0, 0), (1, len(flo[i0]) - 1)):
+            B.poly((lower[i0][side], lower[i1][side], flo[i1][k], flo[i0][k]), PAL["lip"], up)
+    last = mouth_rows[-1]
+    corner = odd[odd.index(last) + 1]
+    top, bottom = pal[last], [lower[last][0]] + flo[last] + [lower[last][1]]
+    for k in range(len(top) - 1):
+        B.poly((bottom[k + 1], bottom[k], top[k], top[k + 1]), PAL["throat"], ahead)
+    for side, jj in ((0, 0), (1, 2 * J)):
+        B.poly((vert(corner, jj), lower[last][side], vert(last, jj)), PAL["lip_head"], Vector((2 * side - 1, 0, 0)))
+
+    # The chin's front, and a row of small teeth inside each lower lip.
+    first = mouth_rows[0]
+    z1 = zs[first]
+    loop = outer[first] + list(reversed(flo[first]))
+    chin = jaw_v(Vector((0, P(spec, z1, J).y - 0.45 * jaw_depth(z1 / g) * g, z1 - 0.09 * g)))
+    for a in range(len(loop)):
+        B.poly((loop[a], loop[(a + 1) % len(loop)], chin), PAL["chin"], ahead)
+    for side in (1, -1):
+        for zh in (-2.55, -2.25, -1.95, -1.65, -1.35, -1.05):
+            lip = P(spec, zh * g, J)
+            n0 = len(B.bm.verts)
+            tusk(B, Vector((side * lip.x * 0.87, lip.y - 0.047 * g, zh * g)), (-0.3 * side, 1, 0.25), 0.13 * g,
+                 0.03 * g, PAL["fang"], samples=2, n=5)
+            B.bm.verts.ensure_lookup_table()
+            for idx in range(n0, len(B.bm.verts)):
+                jaw_w[B.bm.verts[idx]] = 1.0
 
     # The snout's front: a blunt dome.
-    loop = [vert(0, jj) for jj in range(1, cols, 2)] + list(reversed(belly_rows[1]))
+    loop = [vert(0, jj) for jj in range(1, cols, 2)] + list(reversed(pal[first]))
     pts = [Vector(lk.to_roblox(v.co)) for v in loop]
     centre = sum(pts, Vector()) / len(pts)
     ring2 = [B.v(centre + (p - centre) * 0.55 + Vector((0, 0, -0.08 * g))) for p in pts]
@@ -370,7 +542,7 @@ def build_skin(spec):
         B.poly((ring2[a], ring2[b], tipv), PAL["plate"], ahead)
     # The tail's end (inside the gun's cuff).
     L = R - 1
-    loop = [vert(L, jj) for jj in range(0, cols, 2)] + list(reversed(belly_rows[L][1:-1]))
+    loop = [vert(L, jj) for jj in range(0, cols, 2)] + list(reversed(outer[L][1:-1]))
     endv = B.v(Vector((0, Y, zs[L] + 0.05)))
     for a in range(len(loop)):
         B.poly((loop[a], loop[(a + 1) % len(loop)], endv), PAL["tail_dark"], Vector((0, 0, 1)))
@@ -440,61 +612,10 @@ def build_skin(spec):
             island(B, lambda bm, t=tip, d=lean: lk.horn(bm, t + d * 0.025, d, 0.18, 0.085, samples=3, n=8),
                    PAL["lead"])
 
+    B.bm.verts.index_update()
+    shares = {v.index: w for v, w in jaw_w.items()}
     body = B.finish("Body")
-    return body, zs
-
-
-# ---------------------------------------------------------------- the lower jaw (smooth)
-def build_jaw(spec):
-    jaw_point, jaw_floor, jaw_fields = S["jaw_point"], S["jaw_floor"], S["jaw_fields"]
-    JW, JAW_F, JAW_R = S["JW"], S["JAW_F"], S["JAW_R"]
-
-    def H(p):
-        return Vector((p.x * g, Y + (p.y - Y) * g, p.z * g))
-
-    zs = []
-    z = JAW_F + 0.08
-    while z < JAW_R - 0.04:
-        zs.append(z)
-        z += 0.15
-    zs.append(JAW_R - 0.04)
-    B = Build()
-    grid = [[B.v(H(jaw_point(zz, w))) for w in range(-JW, JW + 1)] for zz in zs]
-    floor = [[B.v(H(jaw_floor(zz, v))) for v in (-1.0, -0.5, 0.0, 0.5, 1.0)] for zz in zs]
-    for i in range(len(zs) - 1):
-        xj, yj, d = jaw_fields(zs[i])
-        mid = H(Vector((0, yj - d * 0.35, zs[i])))
-        for w in range(2 * JW):
-            a = abs(w + 0.5 - JW)
-            if zs[i] > ZC + 0.05:
-                col = PAL["belly"]
-            elif a >= JW - 1:
-                col = PAL["lip"]
-            elif a >= JW - 3.5:
-                col = PAL["cheek"]
-            else:
-                col = PAL["chin"]
-            q = (grid[i][w], grid[i][w + 1], grid[i + 1][w + 1], grid[i + 1][w])
-            out = Vector(lk.to_roblox(grid[i][w].co)) - mid
-            B.poly(q, shade(col, 0.96 + 0.08 * noise(i + 40, w)), out)
-        for k in range(4):                     # the floor of the mouth
-            col = PAL["floor"] if zs[i] < ZC - 0.02 else PAL["throat"]
-            B.poly((floor[i][k], floor[i][k + 1], floor[i + 1][k + 1], floor[i + 1][k]), col, Vector((0, 1, 0)))
-        for w, k in ((0, 0), (2 * JW, 4)):     # the inner lip, from the lip to the floor
-            B.poly((grid[i][w], grid[i + 1][w], floor[i + 1][k], floor[i][k]), PAL["lip"], Vector((0, 1, 0)))
-    for end, push in ((0, -0.09), (-1, 0.03)):   # the chin's tip and the rear end
-        zz = zs[end]
-        loop = list(grid[end]) + [floor[end][k] for k in (4, 3, 2, 1, 0)]
-        xj, yj, d = jaw_fields(zz)
-        cv = B.v(H(Vector((0, yj - d * 0.45, zz + push))))
-        for a in range(len(loop)):
-            B.poly((loop[a], loop[(a + 1) % len(loop)], cv), PAL["chin"], Vector((0, 0, -1 if end == 0 else 1)))
-    for side in (1, -1):                       # a row of small teeth inside each lip
-        for zh in (-2.55, -2.25, -1.95, -1.65, -1.35, -1.05):
-            xj, yj, _ = jaw_fields(zh)
-            base = H(Vector((side * xj * 0.9, yj - 0.035, zh)))
-            tusk(B, base, (-0.3 * side, 1, 0.25), 0.13 * g, 0.03 * g, PAL["fang"], samples=2, n=5)
-    return B.finish("Jaw")
+    return body, zs, shares
 
 
 def build_fangs(spec):
@@ -744,16 +865,19 @@ def in_head(p):
 
 def build():
     lk.reset_scene()
-    body, zs = build_skin(BOSS)
-    joints = {"snout": in_head((0, Y, -HEAD_LEN))}
+    body, zs, jaw_shares = build_skin(BOSS)
+    hinge = hinge_of()
+    joints = {"snout": in_head((0, Y, -HEAD_LEN)), "hinge": hinge, "chin": (0, hinge[1], JAW_TIP * g)}
     for k in range(N + 1):
         joints[f"j{k}"] = (0, Y, float(k))
-    bones = [("Seg1", "j0", "j1", None), ("Head", "j0", "snout", "Seg1")]
+    # The Jaw: Head's child from the hinge to the chin; turned about the
+    # hinge it opens the mouth (the lower jaw is part of Body).
+    bones = [("Seg1", "j0", "j1", None), ("Head", "j0", "snout", "Seg1"), ("Jaw", "hinge", "chin", "Head")]
     bones += [(f"Seg{k}", f"j{k - 1}", f"j{k}", f"Seg{k - 1}") for k in range(2, N + 1)]
     rig = lk.armature("Rig", bones, joints)
     reach = {f"Seg{k}": BOSS["radius"][k - 1] * 1.2 for k in range(1, N + 1)}
     reach["Head"] = 1.3 * g
-    unweighted = lk.weigh_by_distance(body, rig, reach)
+    unweighted = lk.weigh_by_distance(body, rig, reach, skip=("Root", "HumanoidRootNode", "Jaw"))
     assert unweighted == 0, f"{unweighted} unweighted vertices"
     head_group = body.vertex_groups["Head"]
     for v in body.data.vertices:
@@ -762,6 +886,11 @@ def build():
                 if body.vertex_groups[ge.group].name != "Head":
                     body.vertex_groups[ge.group].remove([v.index])
             head_group.add([v.index], 1.0, "REPLACE")
+    hold_jaw(body, jaw_shares)
+    print(f"jaw: {len(jaw_shares)} points on the Jaw bone, {sum(1 for w in jaw_shares.values() if w > 0.99)} fully")
+    tz = TONGUE_ROOT[2] * g
+    print(f"mouth: at the tongue's root (z {tz}) lip {P(BOSS, tz, J).y:.3f}, floor {floor_at(BOSS, tz, 0).y:.3f}, "
+          f"palate {palate_at(BOSS, tz, 0).y:.3f}; root {in_head(TONGUE_ROOT)[1]:.3f}")
 
     # The hat: built once where it would sit, measured against the skin,
     # then built again raised just enough that the brim clears it.
@@ -776,7 +905,6 @@ def build():
           f"after: {check:.4f} short")
 
     rigid = [  # (name, bone, role, object, built at the origin?)
-        ("Jaw", "Head", "paint", build_jaw(BOSS), False),
         ("Fangs", "Head", "paint", build_fangs(BOSS), False),
         ("Eyes", "Head", "eye", S["build_eyes"](BOSS), False),
         ("Pupils", "Head", "pupil", S["build_pupils"](BOSS), False),
@@ -821,8 +949,10 @@ def table_text(rigid, bones):
 	rigid MeshParts that ride a bone (`rigid`: bone, colour role, box centre
 	and size). Role "paint" pieces carry their own colours (leave them
 	white); "eye" glows in the kind's eye colour; "pupil" is black.
-	Pieces built in place (rest pose): Jaw swings on `hinge`; Fangs are
-	built open and fold back about `fangRoot`; Hat; Gun (the collar the
+	The lower jaw is part of Body, on the Jaw bone (Head's child, from
+	`hinge` to the chin): turn it about `hinge` to open the mouth, and the
+	skin of the throat stretches after it. Pieces built in place (rest
+	pose): Fangs are built open and fold back about `fangRoot`; Hat; Gun (the collar the
 	tail ends in) and Barrels point along +z from `gunAxis` (the Barrels
 	spin about that line; bullets leave from `muzzle`). Pieces with
 	`pivot = true` were built at the origin pointing -z with their pivot at
@@ -1055,6 +1185,9 @@ def lay_spine(head, neck, start, ground, tail=None):
     return joints, k_root, k_base
 
 
+ROLL_STEP = math.radians(30)   # most a bone's roll differs from the bone before's (Client Look ROLL_STEP)
+
+
 def seg_axes(joints, k_root, k_base):
     """Each body bone's x axis (Roblox axes; Seg k runs from joint k-1 to
     joint k), chosen so the body never rolls over suddenly. Bones on the
@@ -1063,32 +1196,44 @@ def seg_axes(joints, k_root, k_base):
     (upright there), up the tail from where it leaves the ground. Where a
     raised bone lies flat and back-up is the same way round as that, it
     eases into back-up. (Back-up alone flips a bone over as it passes
-    straight down: the lower half of the neck's S would twist.)"""
+    straight down: the lower half of the neck's S would twist.) No bone's
+    roll differs from the one before's by more than ROLL_STEP, so a twist
+    runs out over a few bones instead of pinching at one joint (as Client
+    Look bodyAxes)."""
     ys = {k: (joints[k] - joints[k - 1]).normalized() for k in range(1, N + 1)}
 
     def flat(y):
         x = y.cross(UP)
         return x.normalized() if x.length > 1e-4 else None
 
+    def roll_toward(x, y, toward, most):
+        angle = math.atan2(x.cross(toward).dot(y), x.dot(toward))
+        turn = min(max(angle, -most), most)
+        return (x * math.cos(turn) + y.cross(x) * math.sin(turn)).normalized()
+
     def carry(x, y):
         x = x - y * x.dot(y)
-        x = x.normalized() if x.length > 1e-6 else (flat(y) or Vector((1, 0, 0)))
+        return x.normalized() if x.length > 1e-6 else (flat(y) or Vector((1, 0, 0)))
+
+    def carry_side(x, y):
+        x = carry(x, y)
         f = flat(y)
         if f is not None:
             w = min(max((0.97 - abs(y.dot(UP))) / 0.4, 0.0), 1.0) * smooth(f.dot(x) / 0.5)
             if w > 0:
-                x = x * (1 - w) + f * w
-                x = (x - y * x.dot(y)).normalized()
+                x = roll_toward(x, y, f, w * ROLL_STEP)
         return x
 
     xs = {1: flat(ys[1]) or Vector((1, 0, 0))}
     neck_end = min(k_root + 1, k_base)   # the bone across the neck's root counts as neck (Client Look bodyAxes)
     for k in range(2, neck_end + 1):
-        xs[k] = carry(xs[k - 1], ys[k])
+        xs[k] = carry_side(xs[k - 1], ys[k])
     for k in range(max(neck_end + 1, 2), k_base + 1):
-        xs[k] = flat(ys[k]) or carry(xs[k - 1], ys[k])
+        f = flat(ys[k])
+        carried = carry(xs[k - 1], ys[k])
+        xs[k] = roll_toward(carried, ys[k], f, ROLL_STEP) if f is not None else carried
     for k in range(k_base + 1, N + 1):
-        xs[k] = carry(xs[k - 1], ys[k])
+        xs[k] = carry_side(xs[k - 1], ys[k])
     return xs
 
 
@@ -1154,9 +1299,13 @@ def render(body, rig, rigid):
     state = {"jaw": 0.0, "fangs": 0.0}
 
     def mouth(jaw, fangs):
-        """Open the jaw to `jaw` radians and fold the fangs back by a share
-        `fangs` of the way (both are posed by turning their meshes)."""
-        rotate_x(parts["Jaw"], hinge, jaw - state["jaw"])
+        """Open the jaw to `jaw` radians (the Jaw bone turns about the hinge
+        and the skin of the throat stretches after it) and fold the fangs
+        back by a share `fangs` of the way (their mesh turns)."""
+        D = rig.pose.bones["Head"].matrix @ rig.data.bones["Head"].matrix_local.inverted()
+        turn = Matrix.Translation(hinge) @ Matrix.Rotation(-jaw, 4, "X") @ Matrix.Translation(-hinge)
+        rig.pose.bones["Jaw"].matrix = D @ rb(turn) @ rig.data.bones["Jaw"].matrix_local
+        bpy.context.view_layer.update()
         rotate_x(parts["Fangs"], fang_root, fold * (fangs - state["fangs"]))
         state["jaw"], state["fangs"] = jaw, fangs
 
@@ -1235,6 +1384,17 @@ def render(body, rig, rigid):
     shot("head_left", mid + side * 6.6 + Vector((0, 0.4, 0)), mid, 40)
     shot("head_front", mid + dd * 6.6 + Vector((0, 0.8, 0)), mid, 40)
     shot("hat", mid - side * 2.8 + dd * 2.0 + Vector((0, 4.4, 0)), mid + Vector((0, 0.6, 0.4)), 40)
+    # Wide open, as for the venom spit's snap (the game's widest, 1.3
+    # radians), and the hold after it (0.8): the jaw turns on its bone and
+    # the throat's skin stretches after it.
+    mouth(1.3, 0.0)
+    tongue(0.0)
+    shot("gape_side", mid - side * 6.6 + Vector((0, 0.4, 0)), mid, 40)
+    shot("gape_34", mid - side * 3.8 + dd * 4.8 + Vector((0, 1.4, 0)), mid - Vector((0, 0.2, 0)), 40)
+    shot("gape_under", mid - side * 4.2 + dd * 3.0 + Vector((0, -2.6, 0)), mid - Vector((0, 0.8, 0)), 40)
+    mouth(0.8, 0.0)
+    tongue(0.9, 0.5, 0.0)
+    shot("open_34", mid - side * 3.8 + dd * 4.8 + Vector((0, 1.4, 0)), mid - Vector((0, 0.2, 0)), 40)
 
     # 3. Slithering, mouth shut, tongue in.
     mouth(0.0, 1.0)

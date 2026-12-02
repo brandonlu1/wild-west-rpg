@@ -49,10 +49,13 @@ SnakeBoss.TAG = "SnakeBoss"
 SnakeBoss.NPC_TYPE = "SnakeBoss" -- its row in Tables.NpcTypes
 
 SnakeBoss.SCALE = 1.8 -- the Blender body is drawn this many times bigger
--- 40 segments (was 28) so it bends smoothly (user, 2026-12-02: "make the
--- snake longer too please to allow for a more fluid movement"). How many of
--- them stand up in the neck depends on the pose (Client SnakeBossRenderer).
-SnakeBoss.SEGMENTS = 40 -- body segments, neck to tail (SnakeBossMesh.radius gives each one's thickness)
+-- 52 segments: 40 (was 28) so it bends smoothly (user, 2026-12-02: "make the
+-- snake longer too please to allow for a more fluid movement"), then longer
+-- again ("lets maek the snake even longer too please, this will give us more
+-- room to play with"). The head and neck kept their size; the extra length
+-- is body and taper, one more ring round the coil. How many of them stand up
+-- in the neck depends on the pose (Client SnakeBossRenderer).
+SnakeBoss.SEGMENTS = 52 -- body segments, neck to tail (SnakeBossMesh.radius gives each one's thickness)
 SnakeBoss.CHORD = 1.0 -- studs between spine joints at scale 1
 SnakeBoss.RAISE = 12 -- studs of tail (scale 1) that rise out of the coil to hold the gun over its back
 
@@ -65,7 +68,7 @@ SnakeBoss.BAR_HEIGHT = 14 -- the overhead bar's anchor above the root: clear of 
 -- reared up (with the hat), measured on the preview's poses (tools/monsters/
 -- snakeboss.py lay_spine). Fixed boxes, not body parts (CLAUDE.md).
 SnakeBoss.HITBOXES = {
-	{ name = "Body", size = Vector3.new(20, 3.8, 18.5), offset = CFrame.new(0.6, 0.1, 1) },
+	{ name = "Body", size = Vector3.new(21.2, 3.8, 24.4), offset = CFrame.new(1.1, 0.1, -1.4) }, -- the coil (52 segments: its outer ring reaches 13.3 ahead)
 	{ name = "Body", size = Vector3.new(4.4, 9.5, 6), offset = CFrame.new(0, 4.7, 0.5) },
 	{ name = "Head", size = Vector3.new(6, 5.6, 8.5), offset = CFrame.new(0, 7.2, -6.75) },
 }

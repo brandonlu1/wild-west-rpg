@@ -5,8 +5,12 @@
 	The Blender boss (tools/monsters/snakeboss.py; Tables.SnakeBossMesh;
 	ReplicatedStorage.Art.snakeboss once it is uploaded and Tables.MonsterArt
 	has its id): one skinned body whose bones this lays along the spine every
-	frame, plus rigid pieces: jaw, fangs, eyes, hat (on the head), the gun
-	and its barrels (on the tail tip), and the tongue's chain. Until that art
+	frame, its lower jaw on a Jaw bone that turns about the hinge, so the
+	mouth opens as part of the skin and the throat stretches after it (user,
+	2026-12-02: "can you make hte mouth blend into the body instead of being
+	a visibly disjointed piece?"); plus rigid pieces: fangs, eyes, hat (on
+	the head), the gun and its barrels (on the tail tip), and the tongue's
+	chain. Until that art
 	is in the game it is drawn as a STAND-IN of plain parts (balls down the
 	spine, a block head with a hat, a gun with three barrels), so the fight
 	can be played before the model is approved. The controller builds it
@@ -169,7 +173,7 @@ local TAILS: { [string]: Tail } = {
 	sweep = { length = SWEEP_TAIL, bend = 1 },
 }
 
-local BONE_ORDER = { "Seg1", "Head" }
+local BONE_ORDER = { "Seg1", "Head", "Jaw" } -- parents before children
 for k = 2, N do
 	table.insert(BONE_ORDER, "Seg" .. k)
 end
@@ -224,7 +228,25 @@ local function coilAt(d: number): Vector3
 	return a:Lerp(b, math.clamp(q - i0, 0, 1))
 end
 
-type Piece = { part: BasePart, rest: CFrame, eye: boolean? } -- rest: its place in the model's rest pose (scale 1)
+-- The ground path the body lies on is laid PATH_STEP studs (scale 1) a
+-- point from the root, far enough for the whole body (Look.update).
+local PATH_STEP = 0.5
+local PATH_COUNT = math.ceil((N + 4) * CHORD / PATH_STEP)
+
+-- The coil's heading over each of those steps, in its own frame (0 is +Z,
+-- a quarter turn +X, as SnakeBoss.dirOf; turning the coil by a yaw adds it).
+local COIL_HEAD: { number } = {}
+do
+	local last = 0
+	for n = 1, PATH_COUNT do
+		local a, b = coilAt((n - 1) * PATH_STEP), coilAt(n * PATH_STEP)
+		local dx, dz = b.X - a.X, b.Z - a.Z
+		last = if dx * dx + dz * dz > 1e-10 then math.atan2(dx, dz) else last
+		COIL_HEAD[n] = last
+	end
+end
+
+type Piece ={ part: BasePart, rest: CFrame, eye: boolean? } -- rest: its place in the model's rest pose (scale 1)
 
 export type Look = {
 	model: Model,
@@ -236,6 +258,7 @@ export type Look = {
 	bones: { [string]: Bone },
 	restRot: { [string]: CFrame },
 	j0: Vector3, -- the head bone's rest point (scale 1)
+	jawAt: Vector3, -- the Jaw bone's rest point (scale 1): the hinge
 	head: { Piece },
 	jaw: { Piece },
 	fangs: { Piece },
@@ -257,10 +280,11 @@ export type Look = {
 	coilYaw: number,
 	tailLift: number,
 	tailLen: number, -- studs of tail (scale 1) risen out of the coil, smoothed
-	tailOut: Vector3, -- the way it leaves the coil (world, smoothed)
+	-- The raised tail, smoothed in the coil's frame (turned coilYaw):
+	tailOut: Vector3, -- the way it leaves the ground
 	tailBend: number,
-	holdAt: Vector3?, -- the gun's back while held (world, smoothed)
-	holdDir: Vector3,
+	holdAt: Vector3?, -- the gun's back, from where the tail leaves the ground
+	holdDir: Vector3, -- the way the gun points
 	aim: Vector3?,
 	barrelAngle: number,
 	barrelSpeed: number,
@@ -390,6 +414,10 @@ local function meshes(look: Look, source: Instance, template: MeshPart, rootTemp
 	if headBone and headBone:IsA("Bone") then
 		look.j0 = rootTemplate.CFrame:PointToObjectSpace(headBone.WorldPosition)
 	end
+	local jawBone = rootTemplate:FindFirstChild("Jaw", true)
+	if jawBone and jawBone:IsA("Bone") then
+		look.jawAt = rootTemplate.CFrame:PointToObjectSpace(jawBone.WorldPosition)
+	end
 	body.CFrame = rootPart.CFrame * CFrame.new(rootTemplate.CFrame:PointToObjectSpace(template.Position) * S)
 	local weld = Instance.new("WeldConstraint")
 	weld.Part0 = rootPart
@@ -419,7 +447,6 @@ local function meshes(look: Look, source: Instance, template: MeshPart, rootTemp
 	for _, name in { "Eyes", "Pupils", "Hat" } do
 		add(name, look.head)
 	end
-	add("Jaw", look.jaw)
 	add("Fangs", look.fangs)
 	add("Gun", look.gun)
 	add("Barrels", look.barrels)
@@ -491,6 +518,7 @@ function Look.new(model: Model, root: BasePart): Look
 		bones = {},
 		restRot = {},
 		j0 = J0_REST,
+		jawAt = MESH.hinge,
 		head = {},
 		jaw = {},
 		fangs = {},
@@ -607,6 +635,69 @@ local function pointAt(trail: { Vector3 }, distance: number): number
 	return #trail
 end
 
+-- Points every `step` studs back along the trail from its start (past its
+-- end: straight on), in one walk: `count` steps, so count + 1 points.
+local function sampleTrail(trail: { Vector3 }, step: number, count: number): { Vector3 }
+	local points: { Vector3 } = { trail[1] }
+	local i, walked = 1, 0 -- trail[i] is `walked` studs back
+	for n = 1, count do
+		local d = n * step
+		while i < #trail and walked + (trail[i + 1] - trail[i]).Magnitude < d do
+			walked += (trail[i + 1] - trail[i]).Magnitude
+			i += 1
+		end
+		if i < #trail then
+			local a, b = trail[i], trail[i + 1]
+			local length = (b - a).Magnitude
+			points[n + 1] = if length > 1e-5 then a:Lerp(b, (d - walked) / length) else a
+		else
+			local last = trail[#trail]
+			local before = trail[math.max(#trail - 1, 1)]
+			local dir = if (last - before).Magnitude > 1e-5 then (last - before).Unit else Vector3.new(0, 0, 1)
+			points[n + 1] = last + dir * (d - walked)
+		end
+	end
+	return points
+end
+
+local function wrapAngle(a: number): number
+	return (a + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- The ground the body lies on, PATH_STEP studs (scale 1) a point back from
+-- the root: the trail (`walk`, from sampleTrail) curled into the coil
+-- round `centre`, turned `coilYaw`, by `coil` (0 to 1). The curl blends
+-- how sharply the path turns at each step, not where its points are, so
+-- every step keeps its length: the body winds up and unwinds without
+-- pinching or folding through itself (blending the points did both:
+-- joints met and the body folded back 170 degrees). The coil turns ever
+-- less from its middle outwards, so a half curl is a looser coil, never a
+-- crossing.
+local function curl(walk: { Vector3 }, centre: Vector3, coilYaw: number, coil: number): { Vector3 }
+	if coil < 0.001 then
+		return walk
+	end
+	local step = PATH_STEP * S
+	local points: { Vector3 } = { walk[1]:Lerp(centre, coil) }
+	local heading, walkLast, coilLast = 0, 0, 0
+	for n = 1, PATH_COUNT do
+		local a, b = walk[n], walk[n + 1]
+		local dx, dz = b.X - a.X, b.Z - a.Z
+		local walkHead = if dx * dx + dz * dz > 1e-10 then math.atan2(dx, dz) else walkLast
+		local coilHead = COIL_HEAD[n] + coilYaw
+		if n == 1 then
+			heading = walkHead + wrapAngle(coilHead - walkHead) * coil
+		else
+			heading += wrapAngle(walkHead - walkLast) * (1 - coil) + wrapAngle(coilHead - coilLast) * coil
+		end
+		walkLast, coilLast = walkHead, coilHead
+		local p = points[n]
+		local y = b.Y + (centre.Y - b.Y) * coil
+		points[n + 1] = Vector3.new(p.X + math.sin(heading) * step, y, p.Z + math.cos(heading) * step)
+	end
+	return points
+end
+
 -- No folds (SnakeRenderer.Look's straighten): wherever the path behind the
 -- root turns sharper than the body can bend, the rest of it is swung round.
 local function straighten(look: Look, ahead: Vector3)
@@ -706,8 +797,10 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 			want.tongue, want.wiggle = 1, 1
 		end
 	elseif state == "gatling" then
+		-- Coils up quickly (it often comes straight off a roam): the tail
+		-- rises out of the coil, and the gun must be up before the first shot.
 		setPose(want, GUN)
-		want.jaw, want.coil, want.tail = 0.15, 1, "aim"
+		want.jaw, want.coil, want.coilRate, want.tail = 0.15, 1, 5, "aim"
 	elseif state == "volley" then
 		want.coil, want.weave = 1, false
 		local count = (look.model:GetAttribute("GlobCount") :: number?) or SnakeBoss.VOLLEY.count
@@ -853,32 +946,51 @@ local function flatSide(y: Vector3): Vector3?
 	return if x.Magnitude > 1e-4 then x.Unit else nil
 end
 
--- `x` (the bone before's side) turned the least way onto bone line `y`,
--- then eased into back-up where the bone lies flat and back-up is the same
--- way round (snakeboss.py seg_axes).
-local function carrySide(x: Vector3, y: Vector3): Vector3
-	local flat = flatSide(y)
+-- How far a bone's roll may differ from the bone before's: a twist spreads
+-- along the body instead of pinching at one joint (rolling straight to
+-- back-up flipped a bone over by up to 180 degrees where the coil turned
+-- under the neck, and by 60 in the raised tail).
+local ROLL_STEP = math.rad(30)
+
+-- Side `x` turned about bone line `y` (both unit, at right angles) toward
+-- `toward`, by `most` radians at most.
+local function rollToward(x: Vector3, y: Vector3, toward: Vector3, most: number): Vector3
+	local angle = math.atan2(x:Cross(toward):Dot(y), x:Dot(toward))
+	local turn = math.clamp(angle, -most, most)
+	return (x * math.cos(turn) + y:Cross(x) * math.sin(turn)).Unit
+end
+
+-- `x` (the bone before's side) turned the least way onto bone line `y`.
+local function carry(x: Vector3, y: Vector3): Vector3
 	x -= y * x:Dot(y)
-	x = if x.Magnitude > 1e-6 then x.Unit else (flat or Vector3.xAxis)
+	return if x.Magnitude > 1e-6 then x.Unit else (flatSide(y) or Vector3.xAxis)
+end
+
+-- carry, then eased toward back-up where the bone lies flat and back-up is
+-- the same way round (snakeboss.py seg_axes), ROLL_STEP a bone at most.
+local function carrySide(x: Vector3, y: Vector3): Vector3
+	x = carry(x, y)
+	local flat = flatSide(y)
 	if flat then
 		local w = math.clamp((0.97 - math.abs(y.Y)) / 0.4, 0, 1) * smoothstep(flat:Dot(x) / 0.5)
 		if w > 0 then
-			x = x:Lerp(flat, w)
-			x = (x - y * x:Dot(y)).Unit
+			x = rollToward(x, y, flat, w * ROLL_STEP)
 		end
 	end
 	return x
 end
 
 -- Each body bone's line and side (Seg k runs from joint k-1 to joint k;
--- snakeboss.py seg_axes). Bones lying on the ground keep their backs up.
--- Off the ground a bone takes its neighbour's side (carrySide): down the
--- neck from the head, which is upright, and up the tail from where it
--- leaves the ground. Back-up alone would flip a bone over as it passes
--- straight down: the lower half of the neck's S would twist. The bone
--- across the neck's root counts as neck, so nothing rolls over as body
--- slides between the coil and the neck. `kRoot`: the neck's last joint;
--- `kBase`: the last joint on the ground.
+-- snakeboss.py seg_axes). Bones lying on the ground roll back-up, ROLL_STEP
+-- a bone at most, so a twist left at the neck's root (the coil turning or
+-- spinning under the neck) runs out over a few bones. Off the ground a
+-- bone takes its neighbour's side (carrySide): down the neck from the
+-- head, which is upright, and up the tail from where it leaves the ground.
+-- Back-up alone would flip a bone over as it passes straight down: the
+-- lower half of the neck's S would twist. The bone across the neck's root
+-- counts as neck, so nothing rolls over as body slides between the coil
+-- and the neck. `kRoot`: the neck's last joint; `kBase`: the last joint on
+-- the ground.
 local function bodyAxes(joints: { [number]: Vector3 }, kRoot: number, kBase: number, fallback: Vector3): ({ Vector3 }, { Vector3 })
 	local ys: { Vector3 } = {}
 	local xs: { Vector3 } = {}
@@ -892,7 +1004,9 @@ local function bodyAxes(joints: { [number]: Vector3 }, kRoot: number, kBase: num
 		xs[k] = carrySide(xs[k - 1], ys[k])
 	end
 	for k = math.max(neckEnd + 1, 2), kBase do
-		xs[k] = flatSide(ys[k]) or carrySide(xs[k - 1], ys[k])
+		local carried = carry(xs[k - 1], ys[k])
+		local flat = flatSide(ys[k])
+		xs[k] = if flat then rollToward(carried, ys[k], flat, ROLL_STEP) else carried
 	end
 	for k = math.max(kBase + 1, 2), N do
 		xs[k] = carrySide(xs[k - 1], ys[k])
@@ -1145,7 +1259,13 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		look.tailLen = approach(look.tailLen, spec.length, 6, dt)
 		look.tailBend = approach(look.tailBend, spec.bend, 6, dt)
 	end
-	look.tailLift = approach(look.tailLift, if spec then 1 else 0, if want.tail == "sweep" then 12 else 5, dt)
+	-- A raised tail rises out of the coil, so it is never more raised than
+	-- the coil is formed: it rises as the body coils up (the sweep comes
+	-- straight after the charge, uncoiled) and lies down as it unwinds
+	-- (left up, it folded over the body as a rush or a roam began).
+	local liftWant = if spec then look.coil else 0
+	local liftRate = if want.tail == "sweep" or want.tail == "aim" then 12 else 5
+	look.tailLift = math.min(approach(look.tailLift, liftWant, liftRate, dt), look.coil)
 	local neck, tailLen = look.neck, look.tailLen
 	local total = N * CHORD
 	local d0 = total - tailLen - neck -- where the tail leaves the ground: studs (scale 1) behind the root
@@ -1171,17 +1291,15 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	end
 
 	-- The spine: joints 0 (the back of the head) to N (the tail tip). The
-	-- body lies along its path (the trail, wound into the coil), each joint
+	-- body lies along its path (the trail, curled into the coil), each joint
 	-- its own distance back along it, lifted so its belly is on the ground;
 	-- the first `neck` studs stand up in the neck instead (snakeboss.py
 	-- lay_spine).
-	local coilFrame = CFrame.new(here) * CFrame.Angles(0, look.coilYaw, 0)
+	local path = curl(sampleTrail(trail, PATH_STEP * S, PATH_COUNT), here, look.coilYaw, look.coil)
 	local function bodyAt(d: number): Vector3 -- d: studs (scale 1) behind the root
-		local p = along(trail, d * S)
-		if look.coil > 0.001 then
-			p = p:Lerp(coilFrame:PointToWorldSpace(coilAt(d) * S), look.coil)
-		end
-		return p
+		local q = math.max(d, 0) / PATH_STEP
+		local i = math.min(math.floor(q), PATH_COUNT - 1)
+		return path[i + 1]:Lerp(path[i + 2], q - i) -- past the end: straight on
 	end
 	local function lift(p: Vector3, k: number): Vector3
 		return p + UP * (RADIUS[math.clamp(k, 1, N)] * BELLY * S)
@@ -1218,10 +1336,23 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		local onward = flatUnit(bodyAt(d0 + 0.5) - bodyAt(d0), -ahead)
 		local at: Vector3, dir: Vector3, out: Vector3
 		if sweeping then
-			local tipDir = SnakeBoss.dirOf(tipAngle)
+			local tip = tipAngle
+			if t < SW.windup then
+				-- While the coil forms, the tail leaves it wherever the body has
+				-- got to, not yet SWEEP_TRAIL before the tip as the formed coil
+				-- will: the tip keeps a little ahead of that, round the outside
+				-- the way the coil unwinds, so the tail never reaches across the
+				-- coil for it (on the 52-segment body it ran the gun through the
+				-- neck's ring).
+				local flat = baseAt - here
+				local leaves = math.atan2(flat.X, flat.Z)
+				local lead = (tip - leaves + math.pi) % (2 * math.pi) - math.pi
+				tip = leaves + math.clamp(lead, SWEEP_TRAIL * 0.4, SWEEP_TRAIL * 1.6)
+			end
+			local tipDir = SnakeBoss.dirOf(tip)
 			at = Vector3.new(here.X, ground, here.Z) + tipDir * SWEEP_TIP + UP * (0.9 * S)
 			dir = tipDir
-			out = (SnakeBoss.dirOf(tipAngle - SWEEP_TRAIL * 0.4) + UP * 0.25).Unit
+			out = (SnakeBoss.dirOf(tip - SWEEP_TRAIL * 0.4) + UP * 0.25).Unit
 		elseif want.tail == "aim" then
 			-- Over its back, exactly where the server's bullets start from.
 			at = SnakeBoss.gunBase(look.root.CFrame)
@@ -1242,18 +1373,42 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 				at += base.RightVector * (math.sin(now * 55) * RATTLE * S * want.shake)
 			end
 		end
+		-- Exact once the sweep swings and once the gun is raised (bullets
+		-- leave from gunBase), eased otherwise.
 		local blend = if sweeping
 			then (if t >= SW.windup then 1 else 1 - math.exp(-10 * dt))
-			elseif want.tail == "aim" then 1 - math.exp(-16 * dt)
+			elseif want.tail == "aim" then (if t >= G.raise then 1 else 1 - math.exp(-16 * dt))
 			else 1 - math.exp(-7 * dt)
-		look.holdAt = if look.holdAt then (look.holdAt :: Vector3):Lerp(at, blend) else at
-		local turnedDir = look.holdDir:Lerp(dir, blend)
-		look.holdDir = if turnedDir.Magnitude > 1e-3 then turnedDir.Unit else dir
-		local turnedOut = look.tailOut:Lerp(out, blend)
-		look.tailOut = if turnedOut.Magnitude > 1e-3 then turnedOut.Unit else out
-		local hold = look.holdAt :: Vector3
+		-- Smoothed in the coil's frame from where the tail leaves the ground,
+		-- so the gun keeps up as the boss rushes and the coil turns, spins or
+		-- lets out body (smoothed in the world, a charge stretched the tail to
+		-- three times its length and a turning coil squashed it to a fold).
+		local coilRot = CFrame.Angles(0, look.coilYaw, 0)
+		local function smooth(last: Vector3?, goal: Vector3, unit: boolean): Vector3
+			local w = coilRot:VectorToObjectSpace(goal)
+			if last == nil then
+				return w
+			end
+			local v = last:Lerp(w, blend)
+			return if not unit then v elseif v.Magnitude > 1e-3 then v.Unit else w
+		end
+		look.holdAt = smooth(look.holdAt, at - baseAt, false)
+		look.holdDir = smooth(look.holdDir, dir, true)
+		look.tailOut = smooth(look.tailOut, out, true)
+		local hold = baseAt + coilRot:VectorToWorldSpace(look.holdAt :: Vector3)
+		if want.tail ~= "aim" then
+			-- Within the tail's reach (the sweep's tip before its coil lines
+			-- up stretched it to almost twice its length). The gun's hold is
+			-- left alone: bullets leave from there.
+			local reach = hold - baseAt
+			local most = tailLen * CHORD * S * 0.97
+			if reach.Magnitude > most then
+				hold = baseAt + reach.Unit * most
+			end
+		end
+		local holdDir = coilRot:VectorToWorldSpace(look.holdDir)
 		local length = math.max(tailLen - CHORD, 0.5)
-		local tail = layCurve(baseAt, look.tailOut, hold - look.holdDir * (CHORD * S), look.holdDir, length * S, look.tailBend)
+		local tail = layCurve(baseAt, coilRot:VectorToWorldSpace(look.tailOut), hold - holdDir * (CHORD * S), holdDir, length * S, look.tailBend)
 		local from = total - tailLen
 		for k = math.floor(from / CHORD) + 1, N do
 			local target = if k == N then hold else curveAt(tail, (k * CHORD - from) / length)
@@ -1268,6 +1423,11 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local ys, xs = bodyAxes(joints, kRoot, kBase, UP:Cross(-ahead))
 	local headFrame = frameAlong(joints[0], -headDir, UP, -ahead)
 	local gunFrame = CFrame.fromMatrix(joints[N], xs[N], ys[N]:Cross(xs[N]), ys[N])
+	-- The lower jaw turns about the hinge: the model's Jaw bone (the skin of
+	-- the throat stretches after it), or the stand-in's jaw blocks.
+	local j0 = look.j0
+	local hinge = (MESH.hinge - j0) * S
+	local jawFrame = headFrame * CFrame.new(hinge) * CFrame.Angles(-look.jawOpen, 0, 0) * CFrame.new(-hinge)
 
 	local parts: { BasePart } = {}
 	local frames: { CFrame } = {}
@@ -1279,8 +1439,8 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	if look.meshes then
 		-- Bones: the root follows the base frame; each body bone spans its
 		-- joints, turned from its rest (lying along the body, back up) onto
-		-- its line and side from bodyAxes; the head and the last tail bone
-		-- take the pieces' frames.
+		-- its line and side from bodyAxes; the head, the jaw and the last
+		-- tail bone take the pieces' frames.
 		local rootCF = CFrame.lookAt(here, here + ahead)
 		if look.rootPart then
 			look.rootPart.CFrame = rootCF
@@ -1296,6 +1456,8 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			local world: CFrame
 			if name == "Head" then
 				world = CFrame.new(joints[0]) * headFrame.Rotation * rest
+			elseif name == "Jaw" then
+				world = jawFrame * CFrame.new((look.jawAt - j0) * S) * rest
 			elseif name == "Seg" .. N then
 				world = CFrame.new(joints[N - 1]) * gunFrame.Rotation * rest
 			else
@@ -1319,16 +1481,13 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		end
 	end
 
-	-- Head pieces, the jaw on its hinge, the fangs folding as it shuts.
-	local j0 = look.j0
+	-- Head pieces, the stand-in's jaw on its hinge, the fangs folding as it shuts.
 	local function onHead(frame: CFrame, rest: CFrame): CFrame
 		return frame * CFrame.new((rest.Position - j0) * S) * rest.Rotation
 	end
 	for _, piece in look.head do
 		put(piece.part, onHead(headFrame, piece.rest))
 	end
-	local hinge = (MESH.hinge - j0) * S
-	local jawFrame = headFrame * CFrame.new(hinge) * CFrame.Angles(-look.jawOpen, 0, 0) * CFrame.new(-hinge)
 	for _, piece in look.jaw do
 		put(piece.part, onHead(jawFrame, piece.rest))
 	end

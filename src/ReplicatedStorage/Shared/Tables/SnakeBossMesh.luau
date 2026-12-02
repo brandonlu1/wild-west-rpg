@@ -10,8 +10,10 @@
 	rigid MeshParts that ride a bone (`rigid`: bone, colour role, box centre
 	and size). Role "paint" pieces carry their own colours (leave them
 	white); "eye" glows in the kind's eye colour; "pupil" is black.
-	Pieces built in place (rest pose): Jaw swings on `hinge`; Fangs are
-	built open and fold back about `fangRoot`; Hat; Gun (the collar the
+	The lower jaw is part of Body, on the Jaw bone (Head's child, from
+	`hinge` to the chin): turn it about `hinge` to open the mouth, and the
+	skin of the throat stretches after it. Pieces built in place (rest
+	pose): Fangs are built open and fold back about `fangRoot`; Hat; Gun (the collar the
 	tail ends in) and Barrels point along +z from `gunAxis` (the Barrels
 	spin about that line; bullets leave from `muzzle`). Pieces with
 	`pivot = true` were built at the origin pointing -z with their pivot at
@@ -27,6 +29,7 @@ local SnakeBossMesh = {
 	bones = {
 		["Seg1"] = { from = "j0", to = "j1", parent = nil },
 		["Head"] = { from = "j0", to = "snout", parent = "Seg1" },
+		["Jaw"] = { from = "hinge", to = "chin", parent = "Head" },
 		["Seg2"] = { from = "j1", to = "j2", parent = "Seg1" },
 		["Seg3"] = { from = "j2", to = "j3", parent = "Seg2" },
 		["Seg4"] = { from = "j3", to = "j4", parent = "Seg3" },
@@ -66,6 +69,18 @@ local SnakeBossMesh = {
 		["Seg38"] = { from = "j37", to = "j38", parent = "Seg37" },
 		["Seg39"] = { from = "j38", to = "j39", parent = "Seg38" },
 		["Seg40"] = { from = "j39", to = "j40", parent = "Seg39" },
+		["Seg41"] = { from = "j40", to = "j41", parent = "Seg40" },
+		["Seg42"] = { from = "j41", to = "j42", parent = "Seg41" },
+		["Seg43"] = { from = "j42", to = "j43", parent = "Seg42" },
+		["Seg44"] = { from = "j43", to = "j44", parent = "Seg43" },
+		["Seg45"] = { from = "j44", to = "j45", parent = "Seg44" },
+		["Seg46"] = { from = "j45", to = "j46", parent = "Seg45" },
+		["Seg47"] = { from = "j46", to = "j47", parent = "Seg46" },
+		["Seg48"] = { from = "j47", to = "j48", parent = "Seg47" },
+		["Seg49"] = { from = "j48", to = "j49", parent = "Seg48" },
+		["Seg50"] = { from = "j49", to = "j50", parent = "Seg49" },
+		["Seg51"] = { from = "j50", to = "j51", parent = "Seg50" },
+		["Seg52"] = { from = "j51", to = "j52", parent = "Seg51" },
 	},
 	painted = true,
 	headLength = 3,
@@ -74,17 +89,16 @@ local SnakeBossMesh = {
 	mouthTip = Vector3.new(0, 0.9, -2.97),
 	tongueRoot = Vector3.new(0, 0.81, -2.5),
 	tongue ={ Tongue1 = 0.6, Tongue2 = 0.55, Fork = 0.72 },
-	gunAxis = Vector3.new(0, 1, 40),
-	muzzle = Vector3.new(0, 1, 44.25),
-	radius = { 0.72, 0.773, 0.833, 0.893, 0.95, 1.002, 1.047, 1.082, 1.106, 1.118, 1.118, 1.112, 1.103, 1.092, 1.079, 1.065, 1.049, 1.033, 1.014, 0.995, 0.975, 0.954, 0.932, 0.909, 0.885, 0.86, 0.834, 0.808, 0.781, 0.753, 0.725, 0.695, 0.665, 0.635, 0.603, 0.571, 0.539, 0.506, 0.472, 0.437 },
+	gunAxis = Vector3.new(0, 1, 52),
+	muzzle = Vector3.new(0, 1, 56.25),
+	radius = { 0.72, 0.773, 0.833, 0.893, 0.95, 1.002, 1.047, 1.082, 1.106, 1.118, 1.119, 1.115, 1.11, 1.103, 1.095, 1.087, 1.077, 1.067, 1.056, 1.045, 1.033, 1.02, 1.006, 0.992, 0.978, 0.963, 0.948, 0.932, 0.915, 0.899, 0.881, 0.864, 0.846, 0.827, 0.808, 0.789, 0.769, 0.749, 0.729, 0.708, 0.687, 0.665, 0.644, 0.621, 0.599, 0.576, 0.553, 0.529, 0.506, 0.482, 0.457, 0.432 },
 	rigid = {
-		Jaw = { bone = "Head", role = "paint", at = Vector3.new(0, 0.6363, -1.33), size = Vector3.new(2.6393, 0.6964, 3.08) },
 		Fangs = { bone = "Head", role = "paint", at = Vector3.new(0, 0.4582, -2.5), size = Vector3.new(0.9614, 1.2057, 0.3687) },
 		Eyes = { bone = "Head", role = "eye", at = Vector3.new(0, 1.3266, -1.8367), size = Vector3.new(1.9266, 0.44, 0.429) },
 		Pupils = { bone = "Head", role = "pupil", at = Vector3.new(0, 1.4211, -1.9069), size = Vector3.new(1.942, 0.2277, 0.0975) },
 		Hat = { bone = "Head", role = "paint", at = Vector3.new(-0.0418, 2.0428, -0.7967), size = Vector3.new(3.2824, 1.3598, 3.494) },
-		Gun = { bone = "Seg40", role = "paint", at = Vector3.new(0, 1, 39.585), size = Vector3.new(1.24, 1.24, 1.27) },
-		Barrels = { bone = "Seg40", role = "paint", at = Vector3.new(0, 1, 42.21), size = Vector3.new(0.94, 0.94, 3.98) },
+		Gun = { bone = "Seg52", role = "paint", at = Vector3.new(0, 1, 51.585), size = Vector3.new(1.24, 1.24, 1.27) },
+		Barrels = { bone = "Seg52", role = "paint", at = Vector3.new(0, 1, 54.21), size = Vector3.new(0.94, 0.94, 3.98) },
 		Tongue1 = { bone = "Head", role = "paint", at = Vector3.new(0, 0, -0.2533), size = Vector3.new(0.1695, 0.0887, 0.6935), pivot = true },
 		Tongue2 = { bone = "Head", role = "paint", at = Vector3.new(0, 0, -0.2354), size = Vector3.new(0.1435, 0.0751, 0.6292), pivot = true },
 		Fork = { bone = "Head", role = "paint", at = Vector3.new(0, 0, -0.314), size = Vector3.new(0.072, 0.072, 0.72), pivot = true },
