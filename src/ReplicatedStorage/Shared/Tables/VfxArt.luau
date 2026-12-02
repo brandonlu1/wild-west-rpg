@@ -53,6 +53,37 @@ VfxArt.MODELS = {
 	-- Deadeye's 3D beam pieces (2026-12-01, tools/vfx/deadeye_meshes.py):
 	-- Tube0..2, Burst0..3, Crescent0..1, Filament0..2; BrandController.DeadeyeArt.
 	deadeyeMeshes = 81434135888588,
+	-- The 2026-12-01 Legendaries' props (tools/vfx/legendary_props.py), placed
+	-- by Shared.Tables.LegendaryArtTable: Ghost Train's locomotive and tender
+	-- (body, trim, cowcatcher, face, lamp, ten wheels, two rods) and Sheriff's
+	-- Star (blade, ball tips, ring, core).
+	ghostTrain = 106973007591043,
+	sheriffStar = 131603811093840,
+}
+
+-- The 2026-12-01 Legendaries' drawn textures (tools/vfx/draw_legendary_textures.py;
+-- skills vfx-draw-layered-textures + vfx-anime-look). Uploaded as Decals
+-- under the owner account; these are the Decals' IMAGE ids (what a
+-- ParticleEmitter, Beam or Decal texture takes). White layers are tinted
+-- in game; puff/burst/ring are 4x4 flipbooks (Grid4x4, 16 frames).
+VfxArt.LEGENDARY = {
+	puffBody = "rbxassetid://111268249503476", -- a cloud: the whole lumpy shape (decal 125127302708975)
+	puffShade = "rbxassetid://80109570796937", -- its dark side (lit from the upper left)
+	puffLight = "rbxassetid://86545824488734", -- its bright side
+	burstBody = "rbxassetid://111589266667882", -- a hit burst, spikes splitting into shards
+	burstCore = "rbxassetid://86250585266390", -- its hot middle, gone halfway
+	ring = "rbxassetid://76264053455531", -- a torn shock ring, widening and thinning
+	streak = "rbxassetid://131652804742441", -- a slash streak for Trails, thick head at the top
+	domainRing = "rbxassetid://98177904918021", -- a ring of suit marks (white)
+	-- Cards, coloured (not tinted): the black aces and eights, the hole card, the back.
+	cards = {
+		"rbxassetid://85169867509033", -- ace of spades
+		"rbxassetid://122961158042116", -- ace of clubs
+		"rbxassetid://101611487577678", -- eight of spades
+		"rbxassetid://138604409916713", -- eight of clubs
+		"rbxassetid://126588806809112", -- nine of diamonds
+	},
+	cardBack = "rbxassetid://82804340436835",
 }
 
 -- The realistic Deadeye's soft textures (2026-12-01, tools/vfx/draw_beam_textures.ps1):

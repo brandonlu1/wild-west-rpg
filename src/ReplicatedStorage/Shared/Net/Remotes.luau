@@ -48,7 +48,13 @@ local Remotes: { [string]: Spec } = {
 	Results = {
 		kind = "Event",
 		from = "server",
-		note = "One table each, by kind: hit (damage, health, knock-out), impact (bullet meets the world), shot (another player's bullet to draw), brandShot (the targets one shot of a Brand reached)",
+		note = "One table each, by kind: hit (damage, health, knock-out), impact (bullet meets the world), shot (another player's bullet to draw), brandShot (the targets one shot of a Brand reached), brandMarks (Dead Man's Hand's marked targets)",
+	},
+	BrandPick = {
+		kind = "Event",
+		from = "client",
+		perMinute = 60,
+		note = "The Legendary test panel: (key) the Brand to carry; Studio or the game's owner only",
 	},
 
 	-- Trading and auctions

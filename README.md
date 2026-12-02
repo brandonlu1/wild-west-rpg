@@ -358,6 +358,31 @@ Other players are hit too (`hitsPlayers` in the Brand's row). There are no
 PvP zone rules yet, so this is the only thing in the game that lets one
 player hurt another, and it does so anywhere.
 
+### The 2026-12-01 Legendaries
+
+Four more Brands, each a new `kind` rather than a copy of an old one. Every
+one has its own clip (Action4, `tools/animations/make_clips.py`), server
+damage in `BrandService`, shared timing in `Movement/Brand.luau` (so the art
+and the hits run on one clock) and an art module in `BrandController`.
+
+| Brand | Kind | What it does | Art |
+| --- | --- | --- | --- |
+| Ghost Train | `train` | Pistol up, a whistle shot: rails lay out down the aim, a ghost locomotive bursts from a portal behind and runs 110 studs, hitting everyone in a 12-stud lane once (110) and launching NPCs | `GhostTrainArt` (mesh `ghostTrain`) |
+| Roundup | `lasso` | The loop whirls overhead and flies 26 studs out; everyone within 13 of where it lands is cinched to the middle (15), held, hauled up and slammed (120) | `RoundupArt` |
+| Dead Man's Hand | `cards` | A 40-stud domain (the world cuts to sepia inside it); five cards fly to the five nearest targets (Results "brandMarks") and each is shot in turn (65, splash 30 within 7) | `DeadMansHandArt` |
+| Sheriff's Star | `star` | The badge thrown as a buzzsaw 42 studs: it grinds in place 1.4 s, cutting (8 a tick, cap 150) and dragging NPCs in from 16 studs, then flies home | `SheriffStarArt` (mesh `sheriffStar`) |
+
+Their props are `tools/vfx/legendary_props.py` (Blender; placed by the
+generated `Shared/Tables/LegendaryArtTable.luau`); their flipbooks (cel puff,
+hit burst, torn ring, streak, cards, the domain ring) are
+`tools/vfx/draw_legendary_textures.py`, uploaded ids in `VfxArt.LEGENDARY`.
+`BrandController/LegendFx` stacks them as tinted ParticleEmitters.
+
+Testing: in Studio (or as the game's owner) the LEGENDARY TEST panel
+(`Controllers/LegendaryTester`) cycles `Brands.ORDER` with PREV / NEXT or
+the `[` `]` keys (`\` hides it); it sends remote `BrandPick`, which the server
+only honours in Studio or for the owner. Then Q uses it.
+
 Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
 that cuts off instead of fading, and everything kept moving. In practice:
 solid unlit colours with no see-through gradients; things end by snapping

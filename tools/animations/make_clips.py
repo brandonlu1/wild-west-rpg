@@ -2992,6 +2992,375 @@ def hailstorm_shot():
     return keys
 
 
+# --- the 2026-12-01 Legendaries -----------------------------------------------
+# User: "things that are a little different from dust devil and deadeye but
+# still in the same realm of being cool ... a massive anime ghost train
+# forwards, or ... a lasso that is huge and grabs everything in the center";
+# "the legendaries should be pretty OP and should be accompanied by cool
+# anime VFX and animations". One whole-body clip each for the whole power,
+# on Action4, started with it, so its beats land on the simulation's phases
+# (Tables.Brands GhostTrain, Roundup, DeadMansHand, SheriffStar must match).
+# Positive rx on the hips or chest leans back; positive ry turns left; -Z is
+# ahead, +X the right.
+
+def planted(pelvis, right, left, guesses, turnout=-8.0):
+    """Both feet pinned at (x, z, pitch) (the left given as a right foot),
+    for hips sunk enough that no leg is dead straight."""
+    return pinned_legs(pelvis, right, left, turnout, guesses)
+
+
+def stance_hips(u, base):
+    """From standing (u 0) to the hips' pose `base` (u 1)."""
+    return tuple(v * u for v in base)
+
+
+_FREE_LAST = {}
+
+
+def _seed_shape(total, wrist, pelvis):
+    """The (raise, out, bend, twist) on a coarse grid whose wrist comes
+    nearest `wrist` (root space; the right arm), a start for arm_reaching."""
+    top = (math.inf, None)
+    for twist in (0.0, 30.0, -30.0, 60.0):
+        for raise_ in range(-40, 201, 15):
+            for out in range(-60, 121, 15):
+                for bend in range(0, 151, 15):
+                    shape = (float(raise_), float(out), float(bend), twist)
+                    d = math.dist(wrist_of(total, shape, pelvis), wrist)
+                    if d < top[0] - 1e-9:
+                        top = (d, shape)
+    return top[1]
+
+
+def free_arm(side, pelvis, chest, wrist, guess, hand=ZERO):
+    """One arm with its wrist at `wrist` (root space), like arm_to, starting
+    from this side's last answer (or `guess`) and falling back to a grid
+    seed when Newton can't get there from it."""
+    m_pelvis = pelvis if side == "Right" else (pelvis[0], -pelvis[1], -pelvis[2], -pelvis[3], pelvis[4], pelvis[5])
+    m_chest = chest if side == "Right" else (chest[0], -chest[1], -chest[2])
+    m_wrist = list(wrist) if side == "Right" else [-wrist[0], wrist[1], wrist[2]]
+    total = whole_chest(m_pelvis, m_chest)
+    waist = _pelvis_point(m_pelvis, RIG_WAIST)
+    shoulder = [waist[i] + v for i, v in enumerate(_apply(matrix(*total), RIG_SHOULDER))]
+    reach = [m_wrist[i] - shoulder[i] for i in range(3)]
+    far = math.sqrt(sum(c * c for c in reach))
+    if far > 1.6:
+        m_wrist = [shoulder[i] + reach[i] * 1.6 / far for i in range(3)]
+    shape = None
+    for start in (_FREE_LAST.get(side), guess):
+        if start is None:
+            continue
+        try:
+            shape = arm_reaching(total, m_wrist, start, m_pelvis)
+            break
+        except ValueError:
+            pass
+    if shape is None:
+        # Out of reach, or a singular start: pull the wrist in toward the
+        # shoulder until the arm gets there.
+        for k in range(12):
+            scale = 1.0 - 0.04 * k
+            target = [shoulder[i] + (m_wrist[i] - shoulder[i]) * scale for i in range(3)]
+            try:
+                shape = arm_reaching(total, target, _seed_shape(total, target, m_pelvis), m_pelvis)
+                break
+            except ValueError:
+                continue
+        if shape is None:
+            raise ValueError(f"free_arm: {side} wrist can't reach {wrist}")
+    _FREE_LAST[side] = shape
+    upper = _euler(_mul(_transpose(matrix(*total)), matrix(shape[0], shape[3], shape[1])))
+    arm = {"RightUpperArm": P(rx=upper[0], ry=upper[1], rz=upper[2]), "RightLowerArm": P(rx=shape[2]), "RightHand": hand}
+    return mirror(arm) if side == "Left" else arm
+
+
+STAND_UP = {"LowerTorso": ZERO}
+
+
+# Ghost Train: the revolver thrust at the sky, the free hand pointing down
+# the line; the shot is the whistle, and the train thunders past.
+#   0.0 - 0.3  the pistol drawn (in the hand at GHOST_TRAIN_PISTOL_IN) and
+#              thrust up overhead, feet planting wide
+#   0.3 - 1.0  the charge: the left arm sweeps out to point ahead, the body
+#              coils, the head tips back to look up the barrel
+#   1.0 - 2.3  the shot: thrown back by it, then braced against the wind as
+#              the train runs, shaking with the rumble, the pistol brought
+#              down to point along the track like a conductor's signal
+#   2.3 - 2.8  holstered (GHOST_TRAIN_PISTOL_OUT), standing
+GHOST_TRAIN_DRAW, GHOST_TRAIN_CHARGE, GHOST_TRAIN_ACT, GHOST_TRAIN_RECOVER = 0.3, 0.7, 1.3, 0.5
+GHOST_TRAIN_SECONDS = GHOST_TRAIN_DRAW + GHOST_TRAIN_CHARGE + GHOST_TRAIN_ACT + GHOST_TRAIN_RECOVER
+GHOST_TRAIN_PISTOL_IN = 0.08
+GHOST_TRAIN_PISTOL_OUT = 2.7
+GHOST_TRAIN_HIPS = (2.0, 10.0, 0.0, 0.0, -0.3, 0.0)  # sunk, turned a little left so the right side opens up
+SKYWARD = _unit((0.0, 1.0, -0.12))
+
+
+def ghost_train_shot():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+
+    def legs(u, pelvis):
+        if u < 0.05:
+            return {}
+        return planted(pelvis, (0.55 + 0.15 * u, -0.45 * u, 0.0), (0.55 + 0.15 * u, 0.4 * u, 0.0), g)
+
+    def pose(u, chest, right_arm, right_muzzle, left, head, lean=0.0):
+        pelvis = stance_hips(u, GHOST_TRAIN_HIPS)
+        pelvis = (pelvis[0] + lean, pelvis[1], pelvis[2], pelvis[3], pelvis[4], pelvis[5])
+        total = whole_chest(pelvis, chest)
+        out = merge({"LowerTorso": P(*pelvis), "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+                     "Head": P(rx=head[0], ry=head[1], rz=head[2])}, legs(u, pelvis),
+                    gun_arm("Right", total, right_arm, right_muzzle))
+        out.update(left(pelvis, chest))
+        return out
+
+    def point_ahead(pelvis, chest):
+        # left arm straight out along the track, a little across the body
+        return gun_arm("Left", whole_chest(pelvis, chest), (86.0, -6.0, 6.0), AHEAD)
+
+    def hand_down(pelvis, chest):
+        return mirror({"RightUpperArm": P(rx=8, rz=10), "RightLowerArm": P(rx=20), "RightHand": ZERO})
+
+    def hat_brim(pelvis, chest):
+        # holding the hat on against the wind: the hand at its front brim
+        return free_arm("Left", pelvis, chest, (-0.3, 1.75, -0.5), (150.0, -20.0, 120.0, 0.0), P(rx=-20))
+
+    high = (178.0, 6.0, 8.0)  # thrust straight up
+    thrown = (196.0, 8.0, 22.0)  # kicked back past vertical by the shot
+    signal = (96.0, 4.0, 4.0)  # pointed straight down the track
+
+    start = pose(0.3, (0.0, 0.0, 0.0), PISTOL_HIP, (0.0, -0.17, -0.98), hand_down, (0.0, 0.0, 0.0))
+    up_ = pose(1.0, (4.0, -6.0, 0.0), high, SKYWARD, hand_down, (-18.0, 4.0, 0.0))
+    coil = pose(1.0, (-6.0, -10.0, 2.0), high, SKYWARD, point_ahead, (-24.0, 6.0, 0.0), lean=-4.0)
+    coil_b = pose(1.0, (-8.0, -12.0, 2.0), (175.0, 6.0, 12.0), SKYWARD, point_ahead, (-26.0, 6.0, 0.0), lean=-5.0)
+    kick = pose(1.0, (12.0, -4.0, -2.0), thrown, _unit((0.0, 0.85, 0.5)), point_ahead, (-30.0, 4.0, 0.0), lean=6.0)
+
+    def rumble(k):
+        s = 1.0 if k % 2 == 0 else -1.0
+        return pose(1.0, (8.0 + 1.5 * s, -2.0 + 1.5 * s, 1.5 * s), signal, _unit((0.0, 0.05 + 0.03 * s, -1.0)),
+                    hat_brim, (4.0, 2.0 * s, 1.5 * s), lean=4.0)
+
+    settle = pose(1.0, (2.0, -2.0, 0.0), signal, AHEAD, hand_down, (2.0, 0.0, 0.0), lean=1.0)
+    lowered = pose(0.6, (0.0, 0.0, 0.0), PISTOL_HIP, (0.0, -0.17, -0.98), hand_down, (0.0, 0.0, 0.0))
+    stand = merge(STAND_UP, mirror({"RightUpperArm": ZERO}))
+
+    D, C, A = GHOST_TRAIN_DRAW, GHOST_TRAIN_DRAW + GHOST_TRAIN_CHARGE, GHOST_TRAIN_DRAW + GHOST_TRAIN_CHARGE + GHOST_TRAIN_ACT
+    keys = [
+        (0.0, start, CUBIC, OUT_),  # hand on the grip as the feet go wide
+        (D, up_, CUBIC, OUT_),  # thrust at the sky
+        (D + 0.25, coil, CUBIC, INOUT),  # the free arm sweeps out to point down the line
+        (C - 0.1, coil_b, CUBIC, INOUT),  # coiled, the tension before the whistle
+        (C - 0.01, coil_b, LINEAR, IN),
+        (C + 0.04, kick, CUBIC, OUT_),  # the shot: thrown back
+        (C + 0.22, settle, CUBIC, INOUT),  # brought down to signal along the track
+    ]
+    t, k = C + 0.3, 0
+    while t < A - 0.05:
+        keys.append((round(t, 3), rumble(k), LINEAR, IN))  # braced against the passing train
+        t += 0.08
+        k += 1
+    keys += [
+        (A, settle, CUBIC, INOUT),
+        (A + 0.25, lowered, CUBIC, INOUT),  # back to the holster
+        (GHOST_TRAIN_SECONDS, stand, CUBIC, OUT_),
+    ]
+    return keys
+
+
+# Roundup: the giant lasso.
+#   0.0  - 0.25  the coil taken from the belt, the right hand lifts the loop
+#   0.25 - 1.1   whirled overhead, three turns, the body coiling into it
+#   1.1  - 1.45  the throw: a lunge, the arm whipping forward
+#   1.45 - 1.8   the cinch: both hands on the rope, yanked back hard
+#   1.8  - 2.9   the hold: leaned back, tugging
+#   2.9  - 3.5   the slam: the rope heaved up over the head and brought down
+#                like a sledgehammer (the bundle lands at Brand.SLAM_HIT),
+#                then standing
+ROUNDUP_DRAW, ROUNDUP_CHARGE, ROUNDUP_ACT = 0.25, 0.85, 0.35
+ROUNDUP_CINCH, ROUNDUP_HOLD, ROUNDUP_SLAM = 0.35, 1.1, 0.6
+ROUNDUP_SECONDS = ROUNDUP_DRAW + ROUNDUP_CHARGE + ROUNDUP_ACT + ROUNDUP_CINCH + ROUNDUP_HOLD + ROUNDUP_SLAM
+ROUNDUP_SLAM_HIT = 0.72  # Movement.Brand.SLAM_HIT
+ROUNDUP_HIPS = (0.0, 8.0, 0.0, 0.0, -0.35, 0.0)
+
+
+def roundup_throw():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    rg = [(150.0, 10.0, 60.0, 0.0)]
+    lg = [(40.0, -20.0, 80.0, 0.0)]
+
+    def pose(u, chest, right_wrist, left_wrist, head=(0.0, 0.0, 0.0), lean=0.0, right_hand=ZERO, left_hand=ZERO):
+        pelvis = stance_hips(u, ROUNDUP_HIPS)
+        pelvis = (pelvis[0] + lean, pelvis[1], pelvis[2], pelvis[3], pelvis[4], pelvis[5])
+        legs = {} if u < 0.05 else planted(pelvis, (0.6 + 0.1 * u, -0.5 * u, 0.0), (0.6 + 0.1 * u, 0.45 * u, 0.0), g)
+        right = free_arm("Right", pelvis, chest, right_wrist, rg[0], right_hand)
+        left = free_arm("Left", pelvis, chest, left_wrist, lg[0], left_hand)
+        return merge({"LowerTorso": P(*pelvis), "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+                      "Head": P(rx=head[0], ry=head[1], rz=head[2])}, legs, right, left)
+
+    coil_hand = (-0.45, -0.4, -0.45)  # the left hand holding the coil at the belt
+    keys = []
+    keys.append((0.0, pose(0.4, (0.0, 0.0, 0.0), (0.6, -0.1, -0.5), coil_hand), CUBIC, OUT_))
+    keys.append((ROUNDUP_DRAW, pose(1.0, (2.0, -4.0, 0.0), (0.4, 2.0, -0.1), coil_hand, (-10.0, 0.0, 0.0)), CUBIC, OUT_))
+    # the whirl: the wrist round a circle over the head, three turns
+    D, C = ROUNDUP_DRAW, ROUNDUP_DRAW + ROUNDUP_CHARGE
+    steps = 12
+    for i in range(1, steps + 1):
+        t = D + ROUNDUP_CHARGE * i / steps - 0.02
+        a = 2 * math.pi * 3 * i / steps
+        wrist = (0.35 + 0.3 * math.cos(a), 2.05 + 0.05 * math.sin(a), -0.1 + 0.3 * math.sin(a))
+        coil_u = i / steps
+        chest = (-3.0 - 4.0 * coil_u, -6.0 - 10.0 * coil_u + 3.0 * math.sin(a), 0.0)
+        keys.append((round(t, 3), pose(1.0, chest, wrist, coil_hand, (-12.0, 4.0 * math.sin(a), 0.0), lean=-2.0 * coil_u), LINEAR, IN))
+    # the throw: a lunge and a whip
+    A = C + ROUNDUP_ACT
+    keys.append((C + 0.07, pose(1.0, (-14.0, 14.0, 0.0), (0.6, 1.0, -1.35), coil_hand, (6.0, -8.0, 0.0), lean=-8.0), CUBIC, OUT_))
+    keys.append((C + 0.2, pose(1.0, (-12.0, 18.0, 0.0), (0.35, 0.3, -1.4), (-0.3, 0.1, -1.0), (8.0, -10.0, 0.0), lean=-7.0), CUBIC, INOUT))
+    # the cinch: both hands on the rope, yanked back
+    rope = lambda f, y: (0.15 + 0.1 * f, y, -1.15 + 0.85 * f)
+    keys.append((A + 0.02, pose(1.0, (-6.0, 6.0, 0.0), rope(0.0, 0.2), (-0.15, 0.2, -0.9), (4.0, -4.0, 0.0), lean=-4.0), CUBIC, INOUT))
+    keys.append((A + ROUNDUP_CINCH - 0.03, pose(1.0, (10.0, -2.0, 0.0), rope(1.0, 0.1), (-0.05, 0.2, -0.55), (-6.0, 0.0, 0.0), lean=9.0), CUBIC, OUT_))
+    # the hold: leaned back, tugging
+    H = A + ROUNDUP_CINCH
+    for k in range(1, 6):
+        s = 1.0 if k % 2 == 0 else -1.0
+        t = H + ROUNDUP_HOLD * k / 6
+        f = 0.85 + 0.12 * s
+        keys.append((round(t, 3), pose(1.0, (9.0 + 2.0 * s, -2.0 + 2.0 * s, 1.0 * s), rope(f, 0.1),
+                                       (-0.05, 0.2, -0.65 + 0.1 * s), (-6.0, 2.0 * s, 0.0), lean=8.0 + 1.5 * s), LINEAR, IN))
+    # the slam: heaved overhead and brought down
+    S = H + ROUNDUP_HOLD
+    keys.append((S + 0.2, pose(1.0, (16.0, 4.0, 0.0), (0.25, 2.0, 0.15), (-0.25, 1.95, 0.1), (-20.0, 0.0, 0.0), lean=10.0), CUBIC, OUT_))
+    keys.append((S + 0.32, pose(1.0, (14.0, 4.0, 0.0), (0.25, 2.05, 0.1), (-0.25, 2.0, 0.05), (-22.0, 0.0, 0.0), lean=9.0), LINEAR, IN))
+    keys.append((round(S + ROUNDUP_SLAM * ROUNDUP_SLAM_HIT, 3), pose(1.0, (-22.0, 2.0, 0.0), (0.25, -0.2, -1.1), (-0.25, -0.15, -1.0), (16.0, 0.0, 0.0), lean=-14.0), CUBIC, IN))
+    keys.append((ROUNDUP_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_))
+    return keys
+
+
+# Dead Man's Hand: a fan of cards, a domain, and a shot per card.
+#   0.0  - 0.35  the left hand fans the cards up beside the face
+#   0.35 - 1.2   flung out wide (they leave the hand at DEAD_MANS_HAND_THROW),
+#                held in the flourish, the right hand going to the holster
+#   1.2  - 2.1   drawn (DEAD_MANS_HAND_PISTOL_IN) and five shots, the arm
+#                sweeping a little across as it picks off each card
+#   2.1  - 2.6   holstered (DEAD_MANS_HAND_PISTOL_OUT), standing
+DEAD_MANS_HAND_DRAW, DEAD_MANS_HAND_CHARGE, DEAD_MANS_HAND_ACT, DEAD_MANS_HAND_RECOVER = 0.35, 0.85, 0.9, 0.5
+DEAD_MANS_HAND_SECONDS = DEAD_MANS_HAND_DRAW + DEAD_MANS_HAND_CHARGE + DEAD_MANS_HAND_ACT + DEAD_MANS_HAND_RECOVER
+DEAD_MANS_HAND_THROW = DEAD_MANS_HAND_DRAW + 0.15
+DEAD_MANS_HAND_PISTOL_IN = 1.15
+DEAD_MANS_HAND_PISTOL_OUT = 2.45
+DEAD_MANS_HAND_FIRST, DEAD_MANS_HAND_GAP, DEAD_MANS_HAND_CARDS = 0.12, 0.15, 5
+DEAD_MANS_HAND_HIPS = (0.0, -12.0, 0.0, 0.0, -0.22, 0.0)  # turned a little right: the right side leads for the draw
+
+
+def dead_mans_hand():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+
+    def legs(u, pelvis):
+        if u < 0.05:
+            return {}
+        return planted(pelvis, (0.55 + 0.1 * u, 0.25 * u, 0.0), (0.55 + 0.1 * u, -0.35 * u, 0.0), g)
+
+    def pose(u, chest, right, left, head=(0.0, 0.0, 0.0), lean=0.0):
+        pelvis = stance_hips(u, DEAD_MANS_HAND_HIPS)
+        pelvis = (pelvis[0] + lean, pelvis[1], pelvis[2], pelvis[3], pelvis[4], pelvis[5])
+        out = merge({"LowerTorso": P(*pelvis), "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+                     "Head": P(rx=head[0], ry=head[1], rz=head[2])}, legs(u, pelvis))
+        out.update(right(pelvis, chest))
+        out.update(left(pelvis, chest))
+        return out
+
+    def right_loose(pelvis, chest):
+        return {"RightUpperArm": P(rx=6, rz=8), "RightLowerArm": P(rx=16), "RightHand": ZERO}
+
+    def right_grip(pelvis, chest):
+        return gun_arm("Right", whole_chest(pelvis, chest), PISTOL_GRIP, PISTOL_MUZZLE)
+
+    def right_gun(arm, muzzle):
+        return lambda pelvis, chest: gun_arm("Right", whole_chest(pelvis, chest), arm, muzzle)
+
+    def left_at(wrist, hand=ZERO):
+        return lambda pelvis, chest: free_arm("Left", pelvis, chest, wrist, (100.0, -10.0, 110.0, 0.0), hand)
+
+    def left_out(arm):
+        # gun_arm keeps the plain shape; the "muzzle" is where the fingers point
+        return lambda pelvis, chest: gun_arm("Left", whole_chest(pelvis, chest), arm, _unit((-1.0, 0.1, -0.3)))
+
+    fan = left_at((-0.3, 1.45, -0.55), P(rx=-30, rz=20))  # the fan held up beside the face
+    fan_b = left_at((-0.35, 1.5, -0.5), P(rx=-34, rz=24))
+    flung = left_out((92.0, 70.0, 4.0))  # flung out wide to the left, palm open
+    flourish = left_out((98.0, 76.0, 10.0))
+    low_left = left_at((-1.0, -0.4, -0.2))
+
+    D, C, A = DEAD_MANS_HAND_DRAW, DEAD_MANS_HAND_DRAW + DEAD_MANS_HAND_CHARGE, DEAD_MANS_HAND_DRAW + DEAD_MANS_HAND_CHARGE + DEAD_MANS_HAND_ACT
+    keys = [
+        (0.0, pose(0.3, (0.0, 0.0, 0.0), right_loose, left_at((-0.6, 0.0, -0.5))), CUBIC, OUT_),
+        (D - 0.05, pose(1.0, (-2.0, 14.0, 0.0), right_loose, fan, (6.0, 10.0, 0.0)), CUBIC, OUT_),  # the fan up, a look over it
+        (DEAD_MANS_HAND_THROW - 0.04, pose(1.0, (-4.0, 18.0, 0.0), right_loose, fan_b, (6.0, 12.0, 0.0)), CUBIC, INOUT),
+        (DEAD_MANS_HAND_THROW + 0.08, pose(1.0, (2.0, -14.0, 0.0), right_loose, flung, (0.0, -6.0, 0.0)), CUBIC, OUT_),  # flung
+        (C - 0.12, pose(1.0, (3.0, -16.0, 2.0), right_grip, flourish, (0.0, -8.0, 0.0)), CUBIC, INOUT),  # hand on the grip
+        (DEAD_MANS_HAND_PISTOL_IN + 0.02, pose(1.0, (2.0, -16.0, 2.0), right_grip, flourish, (0.0, -8.0, 0.0)), LINEAR, IN),
+    ]
+    # five shots, the aim sweeping from a little left to a little right
+    for n in range(DEAD_MANS_HAND_CARDS):
+        shot = C + DEAD_MANS_HAND_FIRST + n * DEAD_MANS_HAND_GAP
+        a = math.radians(-18.0 + 9.0 * n)
+        aim = _unit((math.sin(a), 0.05, -math.cos(a)))
+        climb = _unit((math.sin(a), 0.6, -math.cos(a)))
+        chest = (0.0, -10.0 - 4.0 * n, 0.0)
+        keys.append((round(shot - 0.03, 3), pose(1.0, chest, right_gun(HELD, aim), flourish, (0.0, -6.0 - 3 * n, 0.0)), CUBIC, INOUT))
+        keys.append((round(shot + 0.03, 3), pose(1.0, (chest[0] + 4.0, chest[1], 0.0), right_gun(THROWN, climb), flourish, (-2.0, -6.0 - 3 * n, 0.0)), CUBIC, OUT_))
+    keys += [
+        (A, pose(1.0, (0.0, -16.0, 0.0), right_gun(HELD, AHEAD), flourish, (0.0, -10.0, 0.0)), CUBIC, INOUT),
+        (DEAD_MANS_HAND_PISTOL_OUT - 0.05, pose(0.6, (-2.0, -6.0, 0.0), right_grip, low_left), CUBIC, INOUT),
+        (DEAD_MANS_HAND_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+    return keys
+
+
+# Sheriff's Star: drawn off the chest and thrown like a discus.
+#   0.0  - 0.3   the right hand takes the star off the chest and swings it out
+#   0.3  - 0.65  the wind-up: the arm carried across the body, the hips and
+#                shoulders coiled left, sunk low
+#   0.65 - 0.9   the throw: uncoiled right, the arm whipping across and out
+#                (it leaves the hand at SHERIFF_STAR_RELEASE)
+#   0.9  - 1.3   the follow-through, standing
+SHERIFF_STAR_DRAW, SHERIFF_STAR_CHARGE, SHERIFF_STAR_ACT, SHERIFF_STAR_RECOVER = 0.3, 0.35, 0.25, 0.4
+SHERIFF_STAR_SECONDS = SHERIFF_STAR_DRAW + SHERIFF_STAR_CHARGE + SHERIFF_STAR_ACT + SHERIFF_STAR_RECOVER
+SHERIFF_STAR_RELEASE = SHERIFF_STAR_DRAW + SHERIFF_STAR_CHARGE + 0.05
+SHERIFF_STAR_HIPS = (0.0, 0.0, 0.0, 0.0, -0.4, 0.0)
+
+
+def sheriff_star_throw():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+
+    def pose(u, turn, chest, right_wrist, left_wrist, head=(0.0, 0.0, 0.0), lean=0.0, palm=P(rz=-80)):
+        base = SHERIFF_STAR_HIPS
+        pelvis = (base[0] * u + lean, base[1] * u + turn, 0.0, 0.0, base[4] * u, 0.0)
+        legs = {} if u < 0.05 else planted(pelvis, (0.65 * u + 0.5 * (1 - u), -0.3 * u, 0.0), (0.65 * u + 0.5 * (1 - u), 0.45 * u, 0.0), g)
+        right = free_arm("Right", pelvis, chest, right_wrist, (90.0, 20.0, 60.0, 0.0), palm)
+        left = free_arm("Left", pelvis, chest, left_wrist, (60.0, -20.0, 40.0, 0.0))
+        return merge({"LowerTorso": P(*pelvis), "UpperTorso": P(rx=chest[0], ry=chest[1], rz=chest[2]),
+                      "Head": P(rx=head[0], ry=head[1], rz=head[2])}, legs, right, left)
+
+    on_chest = pose(0.4, 0.0, (2.0, 0.0, 0.0), (-0.25, 0.55, -0.6), (-1.1, -0.4, -0.3))
+    out_side = pose(1.0, 8.0, (0.0, 6.0, 0.0), (1.6, 0.75, -0.6), (-1.1, 0.2, -0.6), (0.0, 6.0, 0.0))
+    wound = pose(1.0, 22.0, (-6.0, 26.0, -6.0), (-0.7, 0.4, 0.0), (-1.1, 0.6, -0.9), (0.0, -30.0, 0.0), lean=-6.0)
+    wound_b = pose(1.0, 24.0, (-8.0, 30.0, -6.0), (-0.8, 0.35, 0.1), (-1.15, 0.6, -0.95), (0.0, -34.0, 0.0), lean=-7.0)
+    release = pose(1.0, -16.0, (-10.0, -20.0, 6.0), (0.9, 0.8, -1.35), (-1.2, 0.2, 0.4), (0.0, 12.0, 0.0), lean=-9.0, palm=P(rz=-60))
+    through = pose(1.0, -26.0, (-8.0, -30.0, 4.0), (1.7, 0.35, -0.3), (-1.1, 0.0, 0.6), (0.0, 20.0, 0.0), lean=-6.0)
+    stand = merge(STAND_UP, mirror({"RightUpperArm": ZERO}))
+
+    D, C, A = SHERIFF_STAR_DRAW, SHERIFF_STAR_DRAW + SHERIFF_STAR_CHARGE, SHERIFF_STAR_DRAW + SHERIFF_STAR_CHARGE + SHERIFF_STAR_ACT
+    return [
+        (0.0, on_chest, CUBIC, OUT_),  # the hand on the badge
+        (D, out_side, CUBIC, OUT_),  # swung out, the star growing in the hand
+        (C - 0.12, wound, CUBIC, INOUT),  # carried across the body, coiled
+        (C - 0.01, wound_b, CUBIC, INOUT),
+        (SHERIFF_STAR_RELEASE, release, CUBIC, OUT_),  # whipped across: away
+        (A + 0.05, through, CUBIC, OUT_),  # the follow-through
+        (SHERIFF_STAR_SECONDS, stand, CUBIC, OUT_),
+    ]
+
+
 def grip_lua(pose=None):
     """The GRIP pose as Lua, for Config.Equip.gripPose."""
     pose = pose or grip_pose()
@@ -3064,6 +3433,10 @@ CLIPS = [
     ("DustDevilSpin", dust_devil_spin(), True, ACTION4, None),
     ("DeadeyeShot", deadeye_shot(), False, ACTION4, None),
     ("HailstormShot", hailstorm_shot(), False, ACTION4, None),
+    ("GhostTrainShot", ghost_train_shot(), False, ACTION4, None),
+    ("RoundupThrow", roundup_throw(), False, ACTION4, None),
+    ("DeadMansHand", dead_mans_hand(), False, ACTION4, None),
+    ("SheriffStarThrow", sheriff_star_throw(), False, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),
     ("StrafeRight", strafe_right(), True, MOVEMENT, None),
     ("StrafeLeft", mirrored(strafe_right()), True, MOVEMENT, None),

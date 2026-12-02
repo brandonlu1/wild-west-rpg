@@ -27,6 +27,24 @@
 	(BrandService), clients draw it from the same arithmetic. Planted, no
 	drift; the pistols stay holstered.
 
+	The 2026-12-01 Legendaries use the same four phases, planted, facing the
+	camera's aim (a player) as they began. Where everything they send out is
+	comes from the clock and the start attributes (Brand.trainNose,
+	Brand.lassoStage, Brand.cardShotAt, Brand.starAt), so the server deals
+	the damage and clients draw it without anything being sent, except Dead
+	Man's Hand's targets (BrandService picks them and sends "brandMarks"):
+	  Ghost Train (kind "train")  the right pistol points at the sky
+	         ("charge"), fires, and a ghost locomotive runs down the aim from
+	         behind the shooter ("fire")
+	  Roundup (kind "lasso")  a lasso whirls overhead ("charge"), is thrown
+	         ahead ("fire"), and through "recover" cinches, holds and slams
+	         whoever it caught (Brand.lassoStage)
+	  Dead Man's Hand (kind "cards")  cards fanned ("draw") and flung to the
+	         targets ("charge"), then the right pistol shoots each ("fire")
+	  Sheriff's Star (kind "star")  the star drawn, wound up and thrown; it
+	         flies on after the thrower can move again (Brands.lasts), and
+	         the cooldown starts when it is home
+
 	While it lasts nothing else moves the body: no dash, roll, slide, crouch,
 	aiming, firing, drawing or reloading. It can't start during a roll or a
 	dash. It can start in the air. It is ready again `cooldown` seconds after
@@ -83,7 +101,7 @@ function Brand.startedAt(character: Model): number?
 end
 
 -- The phase while the power is under way (with the seconds spent in it),
--- nil otherwise. A spin Brand: "rise" or "spin". A beam Brand: "draw",
+-- nil otherwise. A spin Brand: "rise" or "spin". Every other kind: "draw",
 -- "charge", "fire" or "recover".
 function Brand.phase(character: Model, now: number): (string?, number)
 	local brand = Brand.of(character)
@@ -95,10 +113,10 @@ function Brand.phase(character: Model, now: number): (string?, number)
 	if elapsed < 0 or elapsed >= Brands.seconds(brand) then
 		return nil, 0
 	end
-	if brand.kind == "beam" or brand.kind == "barrage" then
+	if brand.kind ~= "spin" then
 		local draw = brand.drawSeconds or 0
 		local charge = draw + (brand.chargeSeconds or 0)
-		local beam = charge + (brand.beamSeconds or brand.spraySeconds or 0)
+		local beam = charge + (brand.beamSeconds or brand.spraySeconds or brand.actSeconds or 0)
 		if elapsed < draw then
 			return "draw", elapsed
 		elseif elapsed < charge then
@@ -193,6 +211,144 @@ function Brand.sniperOut(character: Model, now: number): boolean
 	return elapsed >= (brand.sniperIn or 0) and elapsed < (brand.sniperOut or Brands.seconds(brand))
 end
 
+-- The 2026-12-01 Legendaries --------------------------------------------------
+-- Pure arithmetic on the attributes Brand.start set (BrandStart, BrandYaw,
+-- BrandAt), so the server (BrandService) and every client (BrandController)
+-- agree on where everything is without sending it.
+
+-- Is the right pistol in the hand (a train or cards Brand, between pistolIn and pistolOut)?
+function Brand.pistolOut(character: Model, now: number): boolean
+	local brand = Brand.of(character)
+	local started = Brand.startedAt(character)
+	if brand == nil or started == nil or brand.pistolIn == nil or not Brand.isActive(character, now) then
+		return false
+	end
+	local elapsed = now - started
+	return elapsed >= (brand.pistolIn or 0) and elapsed < (brand.pistolOut or Brands.seconds(brand))
+end
+
+-- Where the use under way (or the last one) began on the ground (BrandAt),
+-- and its flat aim (BrandYaw). nil if it never started.
+function Brand.origin(character: Model): (Vector3?, Vector3)
+	local at = character:GetAttribute("BrandAt")
+	if typeof(at) ~= "Vector3" then
+		return nil, Vector3.new(0, 0, -1)
+	end
+	return at, Brand.aim(character)
+end
+
+-- Ghost Train: how far along the aim the locomotive's nose is from where the
+-- shooter stood (BrandAt), `elapsed` seconds into the use. Before the run it
+-- waits trainBehind studs back; it carries on past the end of the fire phase
+-- (drawn leaving), and stops counting for hits at the reach.
+function Brand.trainNose(brand: Brands.Brand, elapsed: number): number
+	local running = math.max(0, elapsed - brand.riseSeconds)
+	return -(brand.trainBehind or 0) + (brand.trainSpeed or 0) * running
+end
+
+-- Roundup: where the loop lands (the middle of the round-up), on the ground
+-- the shooter stood on.
+function Brand.loopCentre(brand: Brands.Brand, at: Vector3, aim: Vector3): Vector3
+	return at + aim * (brand.throwDistance or 0)
+end
+
+-- Roundup: the stage of the catch, with the share of it done: "swing",
+-- "flying" (the loop in the air), "cinch", "hold", "slam", or nil once over.
+function Brand.lassoStage(brand: Brands.Brand, elapsed: number): (string?, number)
+	local thrown = brand.riseSeconds
+	local landed = thrown + (brand.actSeconds or 0)
+	local cinched = landed + (brand.cinchSeconds or 0)
+	local held = cinched + (brand.holdSeconds or 0)
+	local slammed = held + (brand.slamSeconds or 0)
+	if elapsed < 0 then
+		return nil, 0
+	elseif elapsed < thrown then
+		return "swing", elapsed / thrown
+	elseif elapsed < landed then
+		return "flying", (elapsed - thrown) / math.max(landed - thrown, 1e-3)
+	elseif elapsed < cinched then
+		return "cinch", (elapsed - landed) / math.max(cinched - landed, 1e-3)
+	elseif elapsed < held then
+		return "hold", (elapsed - cinched) / math.max(held - cinched, 1e-3)
+	elseif elapsed < slammed then
+		return "slam", (elapsed - held) / math.max(slammed - held, 1e-3)
+	end
+	return nil, 0
+end
+
+-- Roundup: how high the tied bundle is above the ground through the slam
+-- (u: share of the slam done): hauled up fast, a hang at the top, then
+-- slammed down. It lands (the damage) SLAM_HIT of the way through.
+Brand.SLAM_HIT = 0.72
+function Brand.slamHeight(brand: Brands.Brand, u: number): number
+	local lift = brand.slamLift or 8
+	if u < 0.4 then
+		local a = u / 0.4
+		return lift * (1 - (1 - a) * (1 - a))
+	elseif u < 0.55 then
+		return lift
+	elseif u < Brand.SLAM_HIT then
+		local a = (u - 0.55) / (Brand.SLAM_HIT - 0.55)
+		return lift * (1 - a * a)
+	end
+	return 0
+end
+
+-- Dead Man's Hand: seconds into the use that card `n` (1 is the first) is shot.
+function Brand.cardShotAt(brand: Brands.Brand, n: number): number
+	return brand.riseSeconds + (brand.firstShot or 0) + (n - 1) * (brand.shotGap or 0.15)
+end
+
+-- Sheriff's Star: where the star is `elapsed` seconds into the use, thrown
+-- from `at` (BrandAt, on the ground) along `aim`, coming home to `home` (the
+-- thrower's chest now). Returns the position and its stage ("out", "grind",
+-- "back"), or nil while it is in the hand or home again.
+Brand.STAR_HEIGHT = 3.4 -- studs above the ground it flies at (the thrower's chest)
+function Brand.starAt(brand: Brands.Brand, elapsed: number, at: Vector3, aim: Vector3, home: Vector3?): (Vector3?, string?)
+	local t = elapsed - brand.riseSeconds - (brand.throwAt or 0)
+	if t < 0 then
+		return nil, nil
+	end
+	local right = Vector3.new(-aim.Z, 0, aim.X)
+	local lift = Vector3.new(0, Brand.STAR_HEIGHT, 0)
+	local start = at + lift + aim * 1.5 + right * 0.6
+	local far = at + lift + aim * (brand.throwDistance or 30)
+	local out, grind, back = brand.outSeconds or 0.5, brand.grindSeconds or 1, brand.backSeconds or 0.5
+	if t < out then
+		local u = t / out
+		u = 1 - (1 - u) ^ 3 -- fast off the hand, slowing as it gets there
+		return start:Lerp(far, u), "out"
+	end
+	t -= out
+	if t < grind then
+		-- grinding in place, wobbling in a small circle
+		local w = t * 7
+		return far + right * math.sin(w) * 0.8 + aim * (math.cos(w) - 1) * 0.8, "grind"
+	end
+	t -= grind
+	if t < back then
+		local u = t / back
+		u = u * u -- slow to turn round, fast home
+		return far:Lerp(home or start, u), "back"
+	end
+	return nil, nil
+end
+
+-- What the hands hold while a Brand is under way: "both" pistols (a spin),
+-- "right" (the right pistol: a train or cards Brand between pistolIn and
+-- pistolOut), "none" (the rifle, the gatling, the lasso, the cards, the
+-- star), or nil when no Brand is under way.
+function Brand.hands(character: Model, now: number): string?
+	local brand = Brand.of(character)
+	if brand == nil or not Brand.isActive(character, now) then
+		return nil
+	end
+	if brand.kind == "spin" then
+		return "both"
+	end
+	return if Brand.pistolOut(character, now) then "right" else "none"
+end
+
 function Brand.isActive(character: Model, now: number): boolean
 	return (Brand.phase(character, now)) ~= nil
 end
@@ -204,7 +360,7 @@ function Brand.cooldownLeft(character: Model, now: number): number
 	if brand == nil or started == nil then
 		return 0
 	end
-	return math.max(0, started + Brands.seconds(brand) + brand.cooldown - now)
+	return math.max(0, started + Brands.lasts(brand) + brand.cooldown - now)
 end
 
 -- The pistols are in the hands for the whole of a spin Brand (a beam Brand
@@ -262,10 +418,11 @@ function Brand.start(rig: any, now: number)
 	local character: Model = rig.character
 	local root: BasePart = rig.root
 	local look = root.CFrame.LookVector
-	-- A beam fires where a player's camera looks (on the server, the camera
-	-- sent with their input, so both sides agree).
+	-- A beam (and every aimed Brand: the train's line, the lasso's throw, the
+	-- cards, the star's throw) goes where a player's camera looks (on the
+	-- server, the camera sent with their input, so both sides agree).
 	local brand = Brand.of(character)
-	if brand and brand.kind == "beam" and rig.player then
+	if brand and brand.kind ~= "spin" and brand.kind ~= "barrage" and rig.player then
 		local state = rig.player:GetCameraState()
 		local camera = state and state.CFrame
 		if camera then
