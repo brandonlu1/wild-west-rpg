@@ -1,22 +1,22 @@
 --!strict
 --[[
 	Look (client)
-	The game's light and colour grade: the "filter" that makes it read as an
-	action anime RPG (user, 2026-12-02). Every value is in
-	Shared.Tables.LookTuning, one look per time of day.
+	The game's light and colour grade, from Shared.Tables.LookTuning: an
+	always-on neutral filter, and light that follows the day and night clock
+	(Shared.Util.DayClock, started by the server's DayCycle).
 
-	  Look.set(name, seconds?)  fade to a named look (seconds defaults to
-	                            LookTuning.fadeSeconds; 0 switches at once)
-	  Look.current()            the name of the look now
+	  Look.hour()   the hour this device is drawing
 
-	There is no day and night cycle yet. When there is (or a zone like the
-	crater wants its own mood), it calls Look.set.
+	The light is redrawn whenever the hour has moved a little (about six
+	times a second at the default day length), so the sun and the colours
+	move smoothly.
 
-	In Studio only, F7 steps through LookTuning.order with a fade and shows the
-	look's name for two seconds, to compare them in a playtest.
+	In Studio only, F7 moves this device's clock 3 hours ahead, gliding over a
+	second and a half, and shows the time: a way to see every part of the day
+	in a playtest without waiting. It doesn't change the server's clock.
 
-	The place's Lighting holds the same Golden Hour values, so Studio shows the
-	look in Edit mode too. If the two ever disagree, this wins at run time.
+	The place's Lighting holds the filter and the 9:00 light, so Studio shows
+	the look in Edit mode too. At run time this controller sets everything.
 
 	Private parts: Apply (Lighting and effects), Vignette (the screen edges).
 ]]
@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local DayClock = require(ReplicatedStorage.Shared.Util.DayClock)
 local LookTuning = require(ReplicatedStorage.Shared.Tables.LookTuning)
 local Tokens = require(script.Parent.Parent.Ui.Tokens)
 
@@ -35,33 +36,31 @@ local Vignette = require(script.Vignette)
 local Look = {}
 Look.Needs = {}
 
+local MIN_STEP = 0.002 -- hours the clock must move before the light is redrawn
 local STUDIO_KEY = Enum.KeyCode.F7
+local STUDIO_STEP = 3 -- hours per press
+local GLIDE_SECONDS = 1.5
 local NAME_SECONDS = 2
 
 local localPlayer = Players.LocalPlayer
-local currentName = LookTuning.current
+
+-- Studio preview: hours added to the clock on this device, gliding from `glideFrom` to `glideTo`.
+local glideFrom, glideTo, glideAt = 0, 0, -math.huge
 local nameLabel: TextLabel? = nil
 local nameShownAt = 0
 
+local function previewOffset(): number
+	local t = math.clamp((os.clock() - glideAt) / GLIDE_SECONDS, 0, 1)
+	return glideFrom + (glideTo - glideFrom) * (t * t * (3 - 2 * t))
+end
+
+function Look.hour(): number
+	return (DayClock.hour() + previewOffset()) % 24
+end
+
 function Look.init(_registry) end
 
-function Look.set(name: string, seconds: number?)
-	local look = LookTuning.looks[name]
-	if look == nil then
-		warn(`[Look] there is no look named {name}`)
-		return
-	end
-	currentName = name
-	local time = seconds or LookTuning.fadeSeconds
-	Apply.fade(look :: any, LookTuning.layers, time)
-	Vignette.set(if LookTuning.layers.vignette then look.vignette else nil, time)
-end
-
-function Look.current(): string
-	return currentName
-end
-
--- Studio only: the look's name at the top of the screen for a moment.
+-- Studio only: a label at the top of the screen for a moment.
 local function showName(text: string)
 	local label = nameLabel
 	if label == nil then
@@ -95,7 +94,7 @@ local function showName(text: string)
 		label = made
 	end
 	local shown: TextLabel = label :: TextLabel
-	shown.Text = `LOOK: {string.upper(text)}  (F7)`
+	shown.Text = text
 	shown.Visible = true
 	local shownAt = os.clock()
 	nameShownAt = shownAt
@@ -106,24 +105,46 @@ local function showName(text: string)
 	end)
 end
 
+-- The keyframe nearest `hour`, for the Studio label.
+local function partOfDay(hour: number): string
+	local a, b, t = Apply.around(LookTuning.times, hour)
+	return if t < 0.5 then a.name else b.name
+end
+
 function Look.start()
 	-- Wait for the place's Lighting to arrive, so its effects are reused rather than doubled.
 	if not game:IsLoaded() then
 		game.Loaded:Wait()
 	end
+	local filter = LookTuning.filter
+	Apply.filter(filter :: any, LookTuning.layers :: any)
 	Vignette.build(localPlayer:WaitForChild("PlayerGui"))
-	Look.set(currentName, 0)
+	Vignette.set(if LookTuning.layers.vignette then filter.vignette else nil, 0)
+
+	local drawn: number? = nil
+	local function draw()
+		local hour = Look.hour()
+		local last = drawn
+		if last == nil or math.abs((hour - last + 12) % 24 - 12) >= MIN_STEP then
+			Apply.time(LookTuning.times, hour)
+			drawn = hour
+		end
+	end
+	draw()
+	RunService.Heartbeat:Connect(draw)
 
 	if RunService:IsStudio() then
 		UserInputService.InputBegan:Connect(function(input, processed)
 			if processed or input.KeyCode ~= STUDIO_KEY then
 				return
 			end
-			local order = LookTuning.order
-			local index = table.find(order, currentName) or 0
-			local nextName = order[index % #order + 1]
-			Look.set(nextName)
-			showName(LookTuning.looks[nextName].label)
+			glideFrom = previewOffset()
+			glideTo += STUDIO_STEP
+			glideAt = os.clock()
+			local target = (DayClock.hour() + glideTo) % 24
+			local hours = math.floor(target)
+			local minutes = math.floor((target - hours) * 60)
+			showName(string.format("%d:%02d  %s   (F7: +3 h)", hours, minutes, string.upper(partOfDay(target))))
 		end)
 	end
 end
