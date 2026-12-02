@@ -27,8 +27,15 @@
 	           rest pays out along its own path (the coil unwinds into the
 	           strike), then it draws back (Snake.lungeExtend)
 	  Rattle   the tail tip lifts and shakes while it is alert or winding up
+	  Spit     rears up high with its head tipped back and its jaws opening
+	           while a glob of venom swells in its mouth, snaps its head
+	           forward and the glob arcs out (two droplets trailing) to land on
+	           `SpitTo`: a splash ring and droplets, then a puddle that spreads,
+	           sits while it burns (`PuddleUntil`) and shrinks away. Flat venom
+	           greens, hard cut-offs, no fades (the Brands' VFX style)
 	  Warning  a red disc where a bite will land, a red strip where a lunge
-	           will go, while it winds up; both snap off when it strikes
+	           will go, a red disc where a spit will land, while it winds up;
+	           all snap off when it strikes
 
 	Bones go through Bone.Transform with Body and RootPart welded (measured:
 	the mesh only follows Transform, and only as one assembly). Timings are
@@ -81,6 +88,13 @@ local COIL = { at = Vector3.new(0, 2.0, -0.2), dir = Vector3.new(0, -0.08, -1) }
 local THROWN = { at = Vector3.new(0, 1.2, -3.0), dir = Vector3.new(0, -0.15, -1) }
 local SPENT = { at = Vector3.new(0, 0.85, -2.6), dir = Vector3.new(0, -0.15, -1) }
 local LIMP = { at = Vector3.new(0, 0.55, -2.6), dir = Vector3.new(0, -0.25, -1) }
+local SPIT_DRAW = { at = Vector3.new(0, 4.4, 0.5), dir = Vector3.new(0, 0.35, -1) } -- reared high, nose up
+local SPIT_SNAP = { at = Vector3.new(0, 3.4, -1.9), dir = Vector3.new(0, -0.3, -1) } -- the head thrown forward
+-- Venom (flat colours, like the Brands' effects).
+local VENOM = Color3.fromRGB(150, 235, 70)
+local VENOM_DARK = Color3.fromRGB(68, 138, 40)
+local GLOB = 1.1 -- the glob's width (scale 1): big enough to read and dodge from across the pit
+local SPLASH_FOR = 0.3 -- seconds the splash shows
 local COIL_R0 = 1.3 -- studs (scale 1): the spiral's first loop round the neck
 local COIL_SPEED = 1.5 -- studs/s (scale 1): slower than this, an alert snake coils
 
@@ -150,8 +164,22 @@ export type Look = {
 	tongueAt: number,
 	tongueNext: number,
 	warn: BasePart?,
+	venom: Venom?, -- the spit's parts, made the first time it spits
 	-- for the controller
 	state: string,
+}
+
+type Venom = {
+	glob: BasePart,
+	drops: { BasePart }, -- trail the glob in the air
+	ring: BasePart, -- the splash ring
+	splash: { BasePart }, -- droplets thrown up by the splash
+	puddle: BasePart,
+	rim: BasePart,
+	from: Vector3?, -- where the glob left the mouth (this spit)
+	splashFor: number?, -- the StateAt of the spit whose splash is showing
+	splashAt: number, -- when it landed
+	splashPoint: Vector3,
 }
 
 -- Building -----------------------------------------------------------------
@@ -262,6 +290,7 @@ function Look.new(model: Model, root: BasePart): Look
 		tongueAt = -10,
 		tongueNext = 0,
 		warn = nil,
+		venom = nil,
 		state = "roam",
 	}
 
@@ -336,11 +365,27 @@ function Look.new(model: Model, root: BasePart): Look
 	return look
 end
 
+local function destroyVenom(look: Look)
+	local v = look.venom
+	if v then
+		for _, part in { v.glob, v.ring, v.puddle, v.rim } do
+			part:Destroy()
+		end
+		for _, list in { v.drops, v.splash } do
+			for _, part in list do
+				part:Destroy()
+			end
+		end
+		look.venom = nil
+	end
+end
+
 function Look.destroy(look: Look)
 	look.folder:Destroy()
 	if look.warn then
 		look.warn:Destroy()
 	end
+	destroyVenom(look)
 end
 
 -- The trail -----------------------------------------------------------------
@@ -459,6 +504,18 @@ local function wanted(look: Look, state: string, t: number): Want
 		else
 			want.at, want.dir, want.jaw, want.rate, want.jawRate, want.rattle = SPENT.at, SPENT.dir, 0, 4, 40, 0
 		end
+	elseif state == "spit" then
+		local sp = kind.spit
+		want.rattle, want.weave = 1, false
+		if t < sp.spit then
+			-- Rearing back, the jaws opening as the venom swells.
+			want.at, want.dir, want.rate = SPIT_DRAW.at, SPIT_DRAW.dir, 9
+			want.jaw, want.jawRate = 0.2 + 0.8 * math.clamp(t / sp.spit, 0, 1), 12
+		elseif t < sp.spit + 0.3 then
+			want.at, want.dir, want.jaw, want.rate, want.jawRate = SPIT_SNAP.at, SPIT_SNAP.dir, 1.3, 40, 40
+		else
+			want.jaw, want.jawRate, want.rate = 0, 20, 5
+		end
 	elseif state == "down" then
 		want.at, want.dir, want.jaw, want.rate, want.rattle, want.weave = LIMP.at, LIMP.dir, 0.45, 5, 0, false
 	end
@@ -508,6 +565,13 @@ local function warning(look: Look, fx: Instance, state: string, t: number, base:
 		cf = CFrame.new(point.X, base.Y + 0.15, point.Z) * CFrame.Angles(0, 0, math.pi / 2)
 		size = Vector3.new(0.12, d, d)
 		show = true
+	elseif state == "spit" and t < kind.spit.spit + kind.spit.flight and typeof(look.model:GetAttribute("SpitTo")) == "Vector3" then
+		local sp = kind.spit
+		local point = look.model:GetAttribute("SpitTo") :: Vector3
+		local d = sp.radius * 2 * math.clamp(t / sp.turnUntil, 0.15, 1)
+		cf = CFrame.new(point.X, point.Y + 0.15, point.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		size = Vector3.new(0.12, d, d)
+		show = true
 	elseif state == "lunge" and t < kind.lunge.launch then
 		local l = kind.lunge
 		local p = math.clamp(t / l.launch, 0.05, 1)
@@ -521,12 +585,13 @@ local function warning(look: Look, fx: Instance, state: string, t: number, base:
 	end
 	if show then
 		local part = look.warn
-		if part == nil or (state == "bite") ~= (part.Shape == Enum.PartType.Cylinder) then
+		local round = state ~= "lunge"
+		if part == nil or round ~= (part.Shape == Enum.PartType.Cylinder) then
 			if part then
 				part:Destroy()
 			end
 			part = Instance.new("Part")
-			part.Shape = if state == "bite" then Enum.PartType.Cylinder else Enum.PartType.Block
+			part.Shape = if round then Enum.PartType.Cylinder else Enum.PartType.Block
 			part.Color = WARN
 			part.Transparency = 0.45
 			part.Material = Enum.Material.SmoothPlastic
@@ -544,6 +609,163 @@ local function warning(look: Look, fx: Instance, state: string, t: number, base:
 	elseif look.warn then
 		look.warn:Destroy()
 		look.warn = nil
+	end
+end
+
+-- Venom ---------------------------------------------------------------------
+
+local function venomPart(fx: Instance, shape: Enum.PartType, color: Color3): BasePart
+	local part = Instance.new("Part")
+	part.Shape = shape
+	part.Color = color
+	part.Material = Enum.Material.SmoothPlastic
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Size = Vector3.one
+	part.Parent = fx
+	return part
+end
+
+local function makeVenom(fx: Instance): Venom
+	local drops, splash = {}, {}
+	for _ = 1, 2 do
+		table.insert(drops, venomPart(fx, Enum.PartType.Ball, VENOM))
+	end
+	for _ = 1, 6 do
+		table.insert(splash, venomPart(fx, Enum.PartType.Ball, VENOM))
+	end
+	local glob = venomPart(fx, Enum.PartType.Ball, VENOM)
+	glob.CastShadow = true
+	return {
+		glob = glob,
+		drops = drops,
+		ring = venomPart(fx, Enum.PartType.Cylinder, VENOM),
+		splash = splash,
+		puddle = venomPart(fx, Enum.PartType.Cylinder, VENOM),
+		rim = venomPart(fx, Enum.PartType.Cylinder, VENOM_DARK),
+		from = nil,
+		splashFor = nil,
+		splashAt = -10,
+		splashPoint = Vector3.zero,
+	}
+end
+
+local function flatDisc(part: BasePart, at: Vector3, width: number, height: number)
+	part.Size = Vector3.new(height, width, width)
+	part.CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2)
+end
+
+-- The glob in the mouth and in the air, the splash, the puddle. `mouth` is
+-- where the glob leaves (nil before the head is placed).
+local function venom(look: Look, fx: Instance, state: string, t: number, now: number, mouth: Vector3?)
+	local kind = look.kind
+	local sp = kind.spit
+	local s = kind.scale
+	local model = look.model
+	local to = model:GetAttribute("SpitTo")
+	local puddleAt = model:GetAttribute("PuddleAt")
+	local puddleUntil = model:GetAttribute("PuddleUntil")
+	local spitting = state == "spit" and typeof(to) == "Vector3"
+	local puddling = typeof(puddleAt) == "Vector3" and typeof(puddleUntil) == "number" and now < puddleUntil
+	local made = look.venom
+	if made == nil then
+		if not spitting and not puddling then
+			return
+		end
+		made = makeVenom(fx)
+		look.venom = made
+	end
+	local v = made :: Venom
+	local stateAt = model:GetAttribute("StateAt")
+	local glob = GLOB * s
+
+	-- The glob: swelling in the mouth, then flying.
+	v.glob.Transparency = 1
+	for _, drop in v.drops do
+		drop.Transparency = 1
+	end
+	if spitting and mouth and t < sp.spit then
+		v.from = nil
+		local swell = math.clamp((t - sp.spit * 0.3) / (sp.spit * 0.7), 0, 1)
+		if swell > 0 then
+			v.glob.Transparency = 0
+			v.glob.Size = Vector3.one * glob * (0.3 + 0.7 * swell)
+			v.glob.CFrame = CFrame.new(mouth :: Vector3)
+		end
+	elseif spitting and t >= sp.spit and t < sp.spit + sp.flight then
+		local target = to :: Vector3
+		local from = v.from or mouth or target
+		v.from = from
+		local across = Vector3.new(target.X - from.X, 0, target.Z - from.Z).Magnitude
+		local arc = 1.5 * s + across * 0.18
+		local landing = target + UP * (glob * 0.5)
+		local function at(u: number): Vector3
+			u = math.clamp(u, 0, 1)
+			return from:Lerp(landing, u) + UP * (arc * 4 * u * (1 - u))
+		end
+		local u = (t - sp.spit) / sp.flight
+		v.glob.Transparency = 0
+		v.glob.Size = Vector3.one * glob
+		v.glob.CFrame = CFrame.new(at(u))
+		for i, drop in v.drops do
+			local lag = u - 0.08 * i
+			if lag > 0 then
+				drop.Transparency = 0
+				drop.Size = Vector3.one * glob * (0.55 - 0.15 * i)
+				drop.CFrame = CFrame.new(at(lag))
+			end
+		end
+	else
+		v.from = nil
+	end
+
+	-- The splash, once per spit, when it lands.
+	if spitting and t >= sp.spit + sp.flight and v.splashFor ~= stateAt then
+		v.splashFor = stateAt
+		v.splashAt = now
+		v.splashPoint = to :: Vector3
+	end
+	local since = now - v.splashAt
+	local splashing = since >= 0 and since < SPLASH_FOR
+	v.ring.Transparency = if splashing then 0 else 1
+	for _, drop in v.splash do
+		drop.Transparency = if splashing then 0 else 1
+	end
+	if splashing then
+		local p = since / SPLASH_FOR
+		local point = v.splashPoint
+		flatDisc(v.ring, point + UP * 0.2, sp.radius * 2 * (0.5 + 0.8 * p), 0.25 * (1 - p) + 0.05)
+		for i, drop in v.splash do
+			local angle = (i / #v.splash) * 2 * math.pi + 0.4
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle)) * (sp.radius * 0.9 * p)
+			local up = (2.2 * s) * 4 * p * (1 - p)
+			drop.Size = Vector3.one * glob * 0.4 * (1 - 0.5 * p)
+			drop.CFrame = CFrame.new(point + out + UP * (up + 0.2))
+		end
+	end
+
+	-- The puddle: spreads, burns, shrinks away.
+	if puddling then
+		local point = puddleAt :: Vector3
+		local left = (puddleUntil :: number) - now
+		local age = sp.puddleFor - left
+		local grow = math.clamp(age / 0.15, 0, 1) * math.clamp(left / 0.6, 0, 1)
+		local width = sp.radius * 2 * (0.35 + 0.65 * grow)
+		v.puddle.Transparency = 0.15
+		v.rim.Transparency = 0
+		flatDisc(v.rim, point + UP * 0.06, width + 0.4 * s, 0.1)
+		flatDisc(v.puddle, point + UP * 0.09, width, 0.1)
+	else
+		v.puddle.Transparency = 1
+		v.rim.Transparency = 1
+	end
+
+	if not spitting and not puddling and not splashing then
+		destroyVenom(look)
 	end
 end
 
@@ -567,6 +789,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			look.warn:Destroy()
 			look.warn = nil
 		end
+		destroyVenom(look)
 		return
 	elseif not look.shown then
 		look.shown = true
@@ -653,7 +876,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local coilWant = 0
 	if state == "roam" and look.alert > 0.5 and look.speed < COIL_SPEED * s then
 		coilWant = 1
-	elseif (state == "bite" or state == "lunge") and look.coil > 0.5 then
+	elseif (state == "bite" or state == "lunge" or state == "spit") and look.coil > 0.5 then
 		coilWant = 1
 	end
 	if coilWant > 0 and look.coil < 0.02 then
@@ -818,6 +1041,8 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 	warning(look, fx, state, t, base)
+	local mouth = if boneWorld.Head then boneWorld.Head:PointToWorldSpace(look.tongueRoot.Position * s) else nil
+	venom(look, fx, state, t, now, mouth)
 end
 
 return Look
