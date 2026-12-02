@@ -527,11 +527,17 @@ Config.FadeOut = {
 	roundupThrow = 0.25,
 	deadMansHand = 0.2,
 	sheriffStarThrow = 0.25,
-	flashDraw = 0.2,
-	gunKata = 0.2,
-	ironDeputy = 0.25,
-	powderKeg = 0.25,
 }
+
+-- The 2026-12-02 Legendaries' fades, set apart from the list above so
+-- branches that add to it merge without a conflict.
+do
+	local fades = Config.FadeOut :: any
+	fades.flashDraw = 0.2
+	fades.gunKata = 0.2
+	fades.ironDeputy = 0.25
+	fades.powderKeg = 0.25
+end
 
 local function clip(id: number): string
 	return "rbxassetid://" .. id
