@@ -18,10 +18,13 @@
 	  Head     the jaw gapes and snaps shut on the bite; the fangs fold flat
 	           while the mouth is shut and swing down as it opens; the tongue
 	           flicks out now and then
-	  Coil     alert and still, the body winds into a flat spiral round the
-	           neck with the head reared up from the middle (a rattlesnake's
-	           defensive coil); it bites and strikes from the coil and
-	           uncoils to move. The spiral keeps the facing it had when it formed
+	  Coil     still, the body winds into a flat spiral round the neck: its
+	           idle pose (user 2026-12-01: "make the default idle pose
+	           animation for the snakes to be coiled up"). Calm, the head rests
+	           low on the coil; alert, it rears up from the middle (a
+	           rattlesnake's defensive coil). It bites, strikes and spits from
+	           the coil and uncoils to move. The spiral keeps the facing it
+	           had when it formed
 	  Strike   the lunge: the body EXTENDS toward the target, the snake does
 	           not travel. The front slides out along the strike line and the
 	           rest pays out along its own path (the coil unwinds into the
@@ -96,7 +99,8 @@ local VENOM_DARK = Color3.fromRGB(68, 138, 40)
 local GLOB = 1.1 -- the glob's width (scale 1): big enough to read and dodge from across the pit
 local SPLASH_FOR = 0.3 -- seconds the splash shows
 local COIL_R0 = 1.3 -- studs (scale 1): the spiral's first loop round the neck
-local COIL_SPEED = 1.5 -- studs/s (scale 1): slower than this, an alert snake coils
+local COIL_SPEED = 1.5 -- studs/s (scale 1): slower than this, a snake coils
+local REST = { at = Vector3.new(0, 1.45, -1.5), dir = Vector3.new(0, -0.18, -1) } -- calm and coiled: the head rests on the coil
 
 -- The defensive coil: `count` points (base frame, scale 1, ground level) along
 -- a flat spiral round the neck's base, CHORD apart along the curve; loops sit
@@ -479,7 +483,7 @@ end
 
 local function wanted(look: Look, state: string, t: number): Want
 	local kind = look.kind
-	local pose = lerpPose(CALM, ALERT, look.alert)
+	local pose = lerpPose(lerpPose(CALM, REST, look.coil), ALERT, look.alert)
 	local want: Want = { at = pose.at, dir = pose.dir, jaw = 0, rate = 5, jawRate = 10, rattle = look.alert, weave = true }
 	if state == "bite" then
 		local b = kind.bite
@@ -871,10 +875,10 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	look.headDir = look.headDir:Lerp(want.dir.Unit, 1 - math.exp(-want.rate * dt))
 	look.jawOpen = approach(look.jawOpen, want.jaw, want.jawRate, dt)
 
-	-- The coil: alert and still, the body winds round the neck; it bites and
-	-- strikes from the coil and uncoils to move.
+	-- The coil: still, the body winds round the neck (its idle pose); it
+	-- bites, strikes and spits from the coil and uncoils to move.
 	local coilWant = 0
-	if state == "roam" and look.alert > 0.5 and look.speed < COIL_SPEED * s then
+	if state == "roam" and look.speed < COIL_SPEED * s then
 		coilWant = 1
 	elseif (state == "bite" or state == "lunge" or state == "spit") and look.coil > 0.5 then
 		coilWant = 1

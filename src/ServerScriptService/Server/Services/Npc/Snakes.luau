@@ -11,7 +11,9 @@
 
 	What a snake does (think() picks, THINK seconds apart; frame() runs the
 	timings):
-	  Slither  nobody near: winds about the pit. A player within its aggro
+	  Slither  nobody near: winds about the pit, lying coiled a while at
+	           each spot it reaches (devices draw it coiled whenever it is
+	           still: its idle pose, user 2026-12-01). A player within its aggro
 	           range: it turns to face them (devices draw it rearing up and
 	           rattling) and slithers in until it can strike
 	  Bite     a player within biteReach: rears back and snaps; whoever is
@@ -61,6 +63,7 @@ local TURN_FAST = 7
 local BITE_GAP = { 0.6, 1.2 }
 local LUNGE_GAP = { 3.5, 6 }
 local SPIT_GAP = { 4, 7 }
+local REST = { 6, 12 } -- seconds it lies coiled at each spot it wanders to
 local CALM = 8
 local THINK = 1 / 8
 local DOWN_FOR = 2.5
@@ -78,6 +81,7 @@ type Npc = {
 	nextBite: number,
 	nextLunge: number,
 	nextSpit: number,
+	restUntil: number, -- no target: lies still (coiled) until then
 	spitTo: Vector3?, -- where the glob will land (on the ground)
 	nextThink: number,
 	calmSince: number,
@@ -247,7 +251,15 @@ local function think(npc: Npc, now: number)
 		if now - npc.calmSince > CALM and npc.record.health < npc.record.maxHealth then
 			services.Entities.restore(npc.record)
 		end
-		if npc.goal == nil or flat((npc.goal :: Vector3) - position).Magnitude < 2 then
+		if npc.goal and flat((npc.goal :: Vector3) - position).Magnitude < 2 then
+			npc.goal = nil
+			npc.restUntil = now + between(REST)
+		end
+		if npc.goal == nil then
+			if now < npc.restUntil then
+				npc.humanoid:MoveTo(position)
+				return
+			end
 			npc.goal = randomPitSpot(PIT_RADIUS - 4)
 		end
 		npc.humanoid.WalkSpeed = kind.wander
@@ -463,6 +475,7 @@ local function build(variant: string, index: number)
 		nextBite = now,
 		nextLunge = now + between(LUNGE_GAP) * 0.5,
 		nextSpit = now + between(SPIT_GAP) * 0.5,
+		restUntil = now + between(REST) * 0.5,
 		spitTo = nil,
 		nextThink = now + roll:NextNumber(0, THINK),
 		calmSince = now,
