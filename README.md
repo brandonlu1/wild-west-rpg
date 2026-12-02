@@ -776,6 +776,21 @@ It writes `dev/Animations/<Clip>.rbxmx`, which Rojo maps to
 Roblox as Animation assets. Put each returned id in `Config.Clips`, along with
 the clip's ground speed (walk 4.3, run 12.1 studs a second, measured in Studio).
 
+Weapon and tool clips (rifle, shotgun, knife, saber, fists, thrown, lasso,
+mining, camp and the rest) live in `tools/animations/weapons/`: `common.py`
+(FK on the measured rig in `rig_r15.json`, an arm solver that puts a prop's
+grip on a target, the prop shapes), one module per group (`longguns.py`,
+`melee.py`, `tools_clips.py`), and `build.py`, which writes the
+`dev/Animations/<Clip>.rbxmx` files and prints each clip's worst wrist bend
+(over 60 degrees is flagged; the lever spin-cocks are meant to be). Each clip
+also records its props per moment and its events (shot, swing, hit, throw), in
+root space with -Z forward, for the game to time effects and hitboxes.
+`python -I preview.py sheets Clip` draws a sheet to `previews/`, and
+`python -I preview.py json review/clips.json` feeds `review/index.html`, a
+three.js page that plays every clip with its props and flat effects. Upper-body
+clips come in pairs: a whole-body "Stand" version on bladed hips, and an
+upper-body one that plays over the walk.
+
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
 body on the ground. Re-measure that list if the roll poses change.
