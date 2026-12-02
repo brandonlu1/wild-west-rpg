@@ -428,7 +428,8 @@ only honours in Studio or for the owner. Then Q uses it.
 
 ### The 2026-12-02 Legendaries
 
-Four gun Legendaries, built the same way (clip, `BrandService`, timing in
+Six gun Legendaries (the last two inspired by League of Legends, user
+2026-12-02), built the same way (clip, `BrandService`, timing in
 `Movement/Brand.luau`, art in `BrandController`). The panel lists them after
 the 2026-12-01 ones.
 
@@ -438,6 +439,8 @@ the 2026-12-01 ones.
 | Gun Kata | `kata` | Omnislash with two revolvers: the body vanishes and a double of it flickers between up to 6 targets within 40 (nearest first, round again if fewer), shooting each point-blank from a new angle (35 a jump: lunge, upside down, slide, crossed X, barrel roll, back to back); back home, both guns twirled and holstered, and on the click everyone shot takes 90 more. One foe alone takes all six and the click (300). The server sends the targets (Results "brandKata") | `GunKataArt` |
 | Iron Deputy | `turret` | A tripod with two revolvers slammed down 5 studs ahead: it unfolds, then shoots the nearest target in sight within 32 every 0.18 s for 6 s (9 a shot) and folds away. Each shot is Results "brandTurret" | `IronDeputyArt` (mesh `ironDeputy`) |
 | Powder Keg | `keg` | A powder keg kicked 22 studs down the street, then shot: 150 at the middle down to 40% at 18 studs, NPCs thrown outward | `PowderKegArt` (mesh `powderKeg`) |
+| Curtain Call | `snipe` | After Jhin's ult: down on one knee with Deadeye's long rifle, four slow shots at 0.85, 1.45, 2.05 and 2.8 s. Each hits the target nearest the aim line within a 50° cone and 150 studs that the rifle can see (70); the fourth always crits (x3, 210) and throws NPCs back. Each shot is Results "brandSnipe" | `CurtainCallArt` (rifle from mesh `deadeye`) |
+| Collateral Damage | `slug` | After Graves' ult: one explosive shotgun slug. The kick throws the shooter 14 studs back (`Brand.kickSpeed`, an escape too). The slug stops at the first target in a 3-stud lane (110), a wall or 28 studs, then bursts into a 70° cone 20 studs long: 85 at the burst down to half at the far end, NPCs thrown. Results "brandSlug" carries where and when | `CollateralDamageArt` (mesh `shotgun`) |
 
 Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
 that cuts off instead of fading, and everything kept moving. In practice:

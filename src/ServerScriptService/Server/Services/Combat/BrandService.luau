@@ -83,6 +83,12 @@
 	    can see within reach takes a shot (Results "brandTurret").
 	  - Powder Keg: at the shot, everyone within reach of the keg takes the
 	    blast (less toward the edge) and NPCs are thrown out and up.
+	  - Curtain Call: at each of the four shots, the target nearest the aim
+	    line in the cone that the rifle can see is hit (Results
+	    "brandSnipe"); the last crits and throws NPCs back.
+	  - Collateral Damage: at the shot, where the slug stops is worked out
+	    and sent (Results "brandSlug"); when it gets there the first target
+	    takes the slug and everyone in the cone past it the burst.
 
 	  BrandService.addNpc(model, record, scale)   an NPC model that can use a
 	      Brand: its Entities record, and what its damage is multiplied by.
@@ -874,6 +880,154 @@ local function dash(user: User, brand: Brands.Brand, use: Use, started: number, 
 	end
 end
 
+-- Curtain Call: at each shot, the target nearest the aim line in the cone
+-- that the rifle can see; the last shot crits and throws NPCs back.
+local SNIPE_EYE = Vector3.new(0, 0.9, 0) -- the rifle's height over the kneeling root
+local function snipe(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	local total = Movement.Brand.snipeCount(brand)
+	if use.fired >= total then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	local root = user.model:FindFirstChild("HumanoidRootPart")
+	if at == nil or root == nil or not root:IsA("BasePart") then
+		use.fired = total
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local half = math.rad((brand.cone or 50) / 2)
+	while use.fired < total and elapsed >= Movement.Brand.snipeAt(brand, use.fired + 1) do
+		use.fired += 1
+		if not userAlive(user) then
+			use.fired = total
+			return
+		end
+		local last = use.fired == total
+		local eye = root.Position + SNIPE_EYE
+		local best: Target? = nil
+		local bestAngle = math.huge
+		for _, target in targetsNear(user, brand, eye, reach) do
+			local point = target.root.CFrame:PointToWorldSpace(BODY)
+			local off = point - eye
+			local flat = Vector3.new(off.X, 0, off.Z)
+			if flat.Magnitude < 1e-3 then
+				continue
+			end
+			local angle = math.acos(math.clamp(flat.Unit:Dot(aim), -1, 1))
+			if angle <= half and angle < bestAngle and clear(eye, point) then
+				best, bestAngle = target, angle
+			end
+		end
+		local point = if best then best.root.CFrame:PointToWorldSpace(BODY) else eye + aim * reach
+		if best then
+			local along = (point - eye).Unit
+			if last then
+				best.hurt(damage * (brand.critMultiplier or 3), brand.finisher, point, along)
+				if best.npc and not best.root.Anchored then
+					local flat = Vector3.new(along.X, 0, along.Z)
+					best.root.AssemblyLinearVelocity = (if flat.Magnitude > 1e-3 then flat.Unit else aim) * 45 + Vector3.new(0, 24, 0)
+				end
+			else
+				best.hurt(damage, "HeavyShot", point, along)
+			end
+		end
+		local shooter, model = from(user)
+		Net.toAll("Results", {
+			kind = "brandSnipe",
+			shooter = shooter,
+			model = model,
+			started = started,
+			shot = use.fired,
+			point = point,
+			hit = best ~= nil,
+		})
+	end
+end
+
+-- Collateral Damage: at the shot, where the slug stops (the first target in
+-- its path, a wall, or its range) is worked out and sent (Results
+-- "brandSlug"); when it gets there, the slug's hit and the cone's burst.
+local function slug(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	if elapsed < brand.riseSeconds or use.done then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	local root = user.model:FindFirstChild("HumanoidRootPart")
+	if at == nil or root == nil or not root:IsA("BasePart") then
+		use.done = true
+		return
+	end
+	local damage, reach = powered(user, brand)
+	if use.marks == nil then
+		if not userAlive(user) then
+			use.done = true
+			return
+		end
+		-- where the shot was fired from: before the kick moved the body
+		local start = Vector3.new(at.X, root.Position.Y, at.Z)
+		local _, _, open = BrandService.beamLine(root, aim, brand.slugRange or 28)
+		local stop = math.min(open, brand.slugRange or 28)
+		local first: Target? = nil
+		local half = (brand.width or 3) / 2
+		for _, target in targetsNear(user, brand, start + aim * (stop / 2), stop / 2 + half + TALL) do
+			local off = target.root.Position - start
+			local t = off:Dot(aim)
+			local side = off - aim * t
+			if t > 0 and t < stop and Vector3.new(side.X, 0, side.Z).Magnitude <= half + 1 and math.abs(side.Y) <= TALL then
+				stop, first = t, target
+			end
+		end
+		local burst = start + aim * stop
+		use.marks = { first }
+		use.rounds = { { burst = burst, at = brand.riseSeconds + stop / (brand.slugSpeed or 180) } }
+		local shooter, model = from(user)
+		Net.toAll("Results", {
+			kind = "brandSlug",
+			shooter = shooter,
+			model = model,
+			started = started,
+			from = start,
+			burst = burst,
+			hitAt = use.rounds[1].at,
+		})
+	end
+	local round = (use.rounds :: { any })[1]
+	if elapsed < round.at then
+		return
+	end
+	use.done = true
+	local burst: Vector3 = round.burst
+	local first = (use.marks :: { any })[1] :: Target?
+	if first and first.root.Parent then
+		first.hurt(damage, brand.finisher, first.root.CFrame:PointToWorldSpace(BODY), aim)
+	end
+	local cone = (brand.coneDamage or damage) * damage / brand.damage
+	local half = math.rad((brand.cone or 70) / 2)
+	local launch = brand.launch or Vector2.new(40, 22)
+	for _, target in targetsNear(user, brand, burst, reach + TALL) do
+		local off = target.root.Position - burst
+		local flat = Vector3.new(off.X, 0, off.Z)
+		local ahead = flat:Dot(aim)
+		local near = flat.Magnitude < 2.5 -- right at the burst counts too
+		if not near and (ahead <= 0 or flat.Magnitude > reach or math.acos(math.clamp(flat.Unit:Dot(aim), -1, 1)) > half) then
+			continue
+		end
+		if math.abs(off.Y) > TALL then
+			continue
+		end
+		local share = 1 - 0.5 * math.clamp(flat.Magnitude / reach, 0, 1)
+		local out = if flat.Magnitude > 1e-3 then flat.Unit else aim
+		if target ~= first then
+			target.hurt(cone * share, "HeavyShot", target.root.CFrame:PointToWorldSpace(BODY), out)
+		end
+		if target.npc and not target.root.Anchored then
+			target.root.AssemblyLinearVelocity = (out * 0.4 + aim * 0.6).Unit * launch.X * share + Vector3.new(0, launch.Y, 0)
+		end
+	end
+end
+
 -- Gun Kata: picks who each jump shoots as the body vanishes (nearest first,
 -- round again if there are fewer), sends them (Results "brandKata"), hurts
 -- each jump's target at its shot, then everyone shot again on the click.
@@ -1073,6 +1227,12 @@ local function deal(user: User, now: number)
 		return
 	elseif brand.kind == "kata" then
 		kata(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "snipe" then
+		snipe(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "slug" then
+		slug(user, brand, use :: Use, started, now)
 		return
 	elseif brand.kind == "turret" then
 		turret(user, brand, use :: Use, started, now)

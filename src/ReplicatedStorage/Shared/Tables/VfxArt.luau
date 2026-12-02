@@ -150,5 +150,8 @@ VfxArt.ASPECT = {
 local laterModels = VfxArt.MODELS :: any
 laterModels.powderKeg = 92415302797601
 laterModels.ironDeputy = 85002983723210
+-- Collateral Damage's double-barrel (2026-12-02): wood, steel, brass pieces in
+-- grip space; LegendaryArtTable.shotgun. Curtain Call reuses Deadeye's rifle.
+laterModels.shotgun = 112433708640141
 
 return VfxArt

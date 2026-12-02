@@ -108,6 +108,8 @@ Config.Library = {
 	flashDraw = { id = 83820748704725 }, -- Flash Draw (1.65 s): hand on the grip, coiled, the dash bent double, skidded to a stop with the gun out, holstered, a touch of the hat brim
 	gunKata = { id = 133206991781275 }, -- Gun Kata (2.7 s): both hands to the holsters, coiled with the guns up by the face; six point-blank jump poses of 0.2 s (lunge, upside down, slide, crossed X, barrel roll, back to back; BrandController.GunKataArt poses a double with them); landed, both guns twirled and holstered with a click
 	ironDeputy = { id = 101639750416315 }, -- Iron Deputy (1.2 s): the tripod off the back over the right shoulder, swung over and slammed down, then the hat tipped to it
+	curtainCall = { id = 130366581831765 }, -- Curtain Call (3.45 s): down on one knee, the long rifle off the back and shouldered; four heavy shots, each kicked back and re-sighted, the last after a held breath with the biggest kick; back over the shoulder and up
+	collateralDamage = { id = 118949910972082 }, -- Collateral Damage (1.55 s): the shotgun swung up and braced, one slug, thrown back and skidding (the simulation moves the root), caught on the back foot, broken open and laid on the shoulder
 	powderKeg = { id = 116034882456937 }, -- Powder Keg (2.0 s): the keg set down, kicked away, drawn on and shot, thrown back by the blast with an arm over the face
 	deadeyeShot = { id = 80439907318112 }, -- the whole Deadeye (2.55 s): down on the right knee, rifle off the back over the shoulder, shouldered, the long charge ending tucked into the stock, thrown back and shaking through the beam, rifle back over the shoulder, standing (the first, with a 0.5 s charge: 83664867845131)
 	-- Played on a target when it is hit (the client's EffectsHud), not on the player.
@@ -284,6 +286,8 @@ Config.Set = {
 	gunKata = "gunKata",
 	ironDeputy = "ironDeputy",
 	powderKeg = "powderKeg",
+	curtainCall = "curtainCall",
+	collateralDamage = "collateralDamage",
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
@@ -652,6 +656,8 @@ do
 	fades.gunKata = 0.2
 	fades.ironDeputy = 0.25
 	fades.powderKeg = 0.25
+	fades.curtainCall = 0.25
+	fades.collateralDamage = 0.2
 end
 
 local function clip(id: number): string
@@ -724,6 +730,8 @@ Config.Clips = {
 	gunKata = fromSet("gunKata"), -- [none]
 	ironDeputy = fromSet("ironDeputy"), -- [none]
 	powderKeg = fromSet("powderKeg"), -- [none]
+	curtainCall = fromSet("curtainCall"), -- [none]
+	collateralDamage = fromSet("collateralDamage"), -- [none]
 }
 
 -- The long guns' clips (2026-12-02). Each row of Tables.Guns with `clips`
