@@ -33,6 +33,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
+local GroundRay = require(ReplicatedStorage.Shared.Util.GroundRay)
 local CanineMesh = require(ReplicatedStorage.Shared.Tables.CanineMesh)
 
 local Look = {}
@@ -150,7 +151,7 @@ export type Look = {
 	headDir: Vector3,
 	jawOpen: number,
 	tailLift: number,
-	params: RaycastParams,
+	ground: GroundRay.GroundRay, -- finds solid ground under a paw
 	warn: BasePart?,
 	state: string,
 }
@@ -246,12 +247,10 @@ function Look.new(model: Model, root: BasePart): Look
 		headDir = (joint.nose - joint.neckTop).Unit,
 		jawOpen = 0,
 		tailLift = 0.2,
-		params = RaycastParams.new(),
+		ground = GroundRay.new(model),
 		warn = nil,
 		state = "roam",
 	}
-	look.params.FilterType = Enum.RaycastFilterType.Exclude
-	look.params.FilterDescendantsInstances = { model }
 	local facing = root.CFrame.LookVector
 	look.yaw = math.atan2(-facing.X, -facing.Z)
 
@@ -442,8 +441,7 @@ local function smallestTurn(from: Vector3, to: Vector3): CFrame
 end
 
 local function groundY(look: Look, point: Vector3): number
-	local result = Workspace:Raycast(point + Vector3.new(0, 6, 0), Vector3.new(0, -20, 0), look.params)
-	return if result then result.Position.Y else point.Y
+	return look.ground:y(point)
 end
 
 local function pickGait(look: Look, speed: number)

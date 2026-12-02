@@ -31,6 +31,7 @@ local Workspace = game:GetService("Workspace")
 
 local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
+local GroundRay = require(ReplicatedStorage.Shared.Util.GroundRay)
 local ScorpionMesh = require(ReplicatedStorage.Shared.Tables.ScorpionMesh)
 
 local Look = {}
@@ -100,7 +101,7 @@ export type Look = {
 	lastBase: Vector3?,
 	velocity: Vector3,
 	lastStep: number,
-	params: RaycastParams,
+	ground: GroundRay.GroundRay, -- finds solid ground under a foot
 	-- for RockArt: where things happen this frame
 	baseCFrame: CFrame,
 	state: string,
@@ -244,9 +245,6 @@ function Look.new(model: Model, root: BasePart): Look
 		})
 	end
 
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = { model }
 
 	local look: Look = {
 		model = model,
@@ -270,7 +268,7 @@ function Look.new(model: Model, root: BasePart): Look
 		lastBase = nil,
 		velocity = Vector3.zero,
 		lastStep = 0,
-		params = params,
+		ground = GroundRay.new(model),
 		baseCFrame = Scorpion.base(root.CFrame, kind),
 		state = "roam",
 		stateT = 0,
@@ -464,8 +462,7 @@ end
 -- Every frame --------------------------------------------------------------
 
 local function groundY(look: Look, point: Vector3): number
-	local result = Workspace:Raycast(point + Vector3.new(0, 6, 0), Vector3.new(0, -20, 0), look.params)
-	return if result then result.Position.Y else point.Y
+	return look.ground:y(point)
 end
 
 local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, folded: boolean, dt: number, now: number)
