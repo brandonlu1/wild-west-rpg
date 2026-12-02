@@ -9,7 +9,7 @@
 <style>
 /* VOICE everyday review tool for a game team: pick a clip, watch it, judge it
    IDEA a frontier shooting-gallery stage: sand floor, sunset sky, the drifter performing each move
-   PICTURE the live 3D stage playing the clip with flat anime effects (muzzle stars, slash trails, blasts)
+   PICTURE the live 3D stage playing the clip with plain physical effects (muzzle flame, gunsmoke, dust)
    COLOUR sand #ecd9b0 ground, saddle ink #2b1c14, sunset red #d9432b accent, dusk #3b2a4a for night
    TYPE Rye for the title only + Archivo
    LAYOUT laptop: stage left, clip list right, transport + notes under the stage; phone: title, stage, controls, list */
@@ -258,74 +258,73 @@ function tipAt(c, name, time) { // a prop's tip (world) at a time; just before, 
   return f ? new THREE.Vector3(...data.props[name].tip).applyMatrix4(f) : null;
 }
 
-// --- anime effects: flat colours, cut off, never faded -----------------------
+// --- effects: kept plain and physical (user, 2026-12-01: the flashing stars
+// and streaks were "not realistic"). A muzzle flame for a frame or two, gunsmoke
+// that drifts and thins out, dust where a tool or a body meets the ground.
 const fx = new THREE.Group(); scene.add(fx);
-const flat = c => new THREE.MeshBasicMaterial({color: c, side: THREE.DoubleSide});
-function star(points, r1, r2) {
-  const s = new THREE.Shape();
-  for (let i = 0; i <= points * 2; i++) { const a = i * Math.PI / points, r = i % 2 ? r2 : r1; i ? s.lineTo(Math.sin(a) * r, Math.cos(a) * r) : s.moveTo(0, r); }
-  return new THREE.ShapeGeometry(s);
-}
-const pool = {}, live = new Set();
-function take(kind, make) { const a = pool[kind] || (pool[kind] = []); const k = kind + ":" + a.used; let m = a[a.used || 0]; if (!m) { m = make(); fx.add(m); a.push(m); } a.used = (a.used || 0) + 1; m.visible = true; return m; }
+const pool = {};
+function take(kind, make) { const a = pool[kind] || (pool[kind] = []); let m = a[a.used || 0]; if (!m) { m = make(); fx.add(m); a.push(m); } a.used = (a.used || 0) + 1; m.visible = true; return m; }
 function resetFx() { for (const k in pool) { pool[k].used = 0; for (const m of pool[k]) m.visible = false; } }
-const STAR = star(4, 0.75, 0.16), STAR_HIT = star(6, 0.9, 0.3);
-function forwardOf() { return new THREE.Vector3(0, 0, -1); }
+const PUFF = new THREE.IcosahedronGeometry(0.5, 1);
+const FLAME = new THREE.ConeGeometry(0.5, 1, 10, 1, true); FLAME.translate(0, 0.5, 0); FLAME.rotateX(-Math.PI / 2); // tip along -Z
+const puffMat = c => new THREE.MeshLambertMaterial({color: c, transparent: true, depthWrite: false});
+const flameMat = () => new THREE.MeshBasicMaterial({color: 0xffb347, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false});
+const rand = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function muzzle(c, name, t) { // a prop's tip and the way it points, at time t
+  const tl = (c.props.find(p => p[0] === name) || [null, [[0, "R"]]])[1];
+  let place = placeOf(tl, t); if (place === "hide") place = placeOf(tl, t - 0.02);
+  if (!data.props[name]) return null;
+  const f = propFrame(solve(pose(c, t)), name, place === "hide" ? "R" : place);
+  if (!f) return null;
+  const t3 = data.props[name].tip, tip = new THREE.Vector3(...t3).applyMatrix4(f);
+  const back = new THREE.Vector3(t3[0], t3[1], t3[2] + 0.5).applyMatrix4(f);
+  return {tip, dir: tip.clone().sub(back).normalize()};
+}
+function smoke(kind, at, dir, age, n, size, colour, seed) {
+  for (let i = 0; i < n; i++) {
+    const m = take(kind, () => new THREE.Mesh(PUFF, puffMat(colour)));
+    const r1 = rand(seed + i), r2 = rand(seed + i + 50), r3 = rand(seed + i + 90);
+    const out = (0.2 + 2.6 * r1) * (1 - Math.exp(-age * 4)); // pushed out, slowing down
+    m.position.copy(at).addScaledVector(dir, out)
+      .add(new THREE.Vector3((r2 - 0.5) * (0.3 + 1.8 * age), 0.35 * age + (r3 - 0.5) * (0.2 + 0.8 * age), (r1 - 0.5) * (0.3 + 1.8 * age))); // spread, rising slowly
+    m.scale.setScalar(size * (0.25 + 0.35 * r2 + age * 0.8));
+    m.material.opacity = Math.max(0, 0.38 * (1 - age / 1.4));
+  }
+}
 function drawEffects(c, time) {
   resetFx();
   for (const [te, kind, info] of c.events) {
     const age = time - te;
-    if (kind === "shot" && age >= 0 && age < 0.07) {
-      const tip = tipAt(c, info, te); if (!tip) continue;
-      const s = take("flash", () => new THREE.Mesh(STAR, flat(0xfff3a0)));
-      s.position.copy(tip); s.quaternion.copy(camera.quaternion); s.scale.setScalar(age < 0.035 ? 1 : 1.5);
-      const tr = take("tracer", () => new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 1), flat(0xffb030)));
-      const L = 18 * Math.min(1, age / 0.05 + 0.3);
-      tr.position.copy(tip).addScaledVector(forwardOf(), L / 2 + 0.6); tr.scale.set(1, 1, L);
-      tr.lookAt(tip.clone().addScaledVector(forwardOf(), 40));
+    if ((kind === "shot" || kind === "blast") && age >= 0 && age < 1.4) {
+      const m = muzzle(c, info, te); if (!m) continue;
+      const big = kind === "blast" || /shotgun|sawedoff/.test(info);
+      if (age < 0.035) { // the flame: one or two frames, then gone
+        const f = take("flame", () => new THREE.Mesh(FLAME, flameMat()));
+        f.position.copy(m.tip); f.lookAt(m.tip.clone().sub(m.dir)); // the cone's tip (-Z) points along the barrel
+        f.scale.set(big ? 0.45 : 0.25, big ? 0.45 : 0.25, big ? 1.0 : 0.6);
+      }
+      smoke("gunsmoke", m.tip, m.dir, age, big ? 9 : 5, big ? 0.9 : 0.6, 0xd8d2c8, Math.round(te * 100));
     }
-    if (kind === "blast" && age >= 0 && age < 0.12) {
-      const tip = tipAt(c, info, te); if (!tip) continue;
-      for (let i = 0; i < 9; i++) {
-        const p = take("pellet", () => new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.4), flat(0xffe070)));
-        const a = i * 2.39996, r = 0.12 + (i % 3) * 0.07, d = new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r, -1).normalize();
-        p.position.copy(tip).addScaledVector(d, 1 + age * 60); p.lookAt(p.position.clone().add(d));
+    if (kind === "hit" && Array.isArray(info) && info[1] < -2.4 && age >= 0 && age < 1.2) { // ground strikes: pick, shovel
+      const at = new THREE.Vector3(info[0], info[1] + HIP + 0.1, info[2]);
+      smoke("dust", at, new THREE.Vector3(0, 0.6, 0), age, 7, 0.7, 0xc9a872, Math.round(te * 100) + 7);
+    }
+    if (kind === "ground" && age >= 0 && age < 1.2) { // a gun or body slammed down: a ring of dust
+      for (let k = 0; k < 8; k++) {
+        const a = k / 8 * Math.PI * 2, d = new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a));
+        smoke("dust", new THREE.Vector3(0, 0.15, -0.8), d, age, 1, 0.9, 0xc9a872, k * 13 + 3);
       }
     }
-    if ((kind === "hit" || kind === "spark" || kind === "snap" || kind === "eject") && age >= 0 && age < 0.1) {
-      const at = kind === "hit" ? new THREE.Vector3(info[0], info[1] + HIP, info[2]) : tipAt(c, info, te);
-      if (!at) continue;
-      const s = take(kind === "hit" ? "hit" : "spark", () => new THREE.Mesh(kind === "hit" ? STAR_HIT : STAR, flat(kind === "hit" ? 0xffffff : 0xffd25a)));
-      s.position.copy(at); s.quaternion.copy(camera.quaternion); s.rotateZ(age * 9);
-      s.scale.setScalar(kind === "hit" ? (age < 0.05 ? 1.1 : 1.6) : 0.55);
-      if (kind === "hit") { const back = take("hitback", () => new THREE.Mesh(STAR_HIT, flat(0xd9432b))); back.position.copy(at); back.quaternion.copy(s.quaternion); back.rotateZ(0.3); back.scale.setScalar(s.scale.x * 1.35); back.translateZ(-0.02); }
-    }
-    if (kind === "ground" && age >= 0 && age < 0.3) {
-      const r = take("ring", () => { const m = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), flat(0xfff1c4)); m.rotation.x = -Math.PI / 2; return m; });
-      r.position.set(0, 0.04, -0.8); r.scale.setScalar(1 + age * 30);
+    if (kind === "spark" && age >= 0 && age < 0.45) { // a lit fuse: a small sputtering glow
+      const m = muzzle(c, info, time); if (!m) continue;
+      const g = take("fuse", () => new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({color: 0xff9a3c})));
+      g.position.copy(m.tip); g.scale.setScalar(0.7 + 0.6 * rand(Math.floor(time * 40)));
     }
     if (kind === "throw" && age >= 0 && age < 0.8) {
-      const tip = tipAt(c, info, te); if (!tip || !data.props[info]) continue;
-      const g = take("thrown:" + info, () => { const m = propMesh(info).clone(); m.matrixAutoUpdate = true; return m; });
-      g.position.copy(tip).add(new THREE.Vector3(0, 7 * age - 9 * age * age, -16 * age));
+      const m = muzzle(c, info, te); if (!m) continue;
+      const g = take("thrown:" + info, () => { const x = propMesh(info).clone(); x.matrixAutoUpdate = true; return x; });
+      g.position.copy(m.tip).add(new THREE.Vector3(0, 7 * age - 9 * age * age, -16 * age));
       g.rotation.set(-age * 22, 0, 0);
-    }
-    if (kind === "swing") {
-      const [name, t1] = info;
-      if (time < te || time > t1 + 0.06) continue;
-      const from = Math.max(te, Math.min(time, t1) - 0.14), to = Math.min(time, t1), n = 10;
-      const geo = new Float32Array(n * 2 * 3);
-      for (let i = 0; i < n; i++) {
-        const tt = from + (to - from) * i / (n - 1), ps = pose(c, tt), w = solve(ps);
-        const tl = (c.props.find(p => p[0] === name) || [null, [[0, "R"]]])[1];
-        const f = propFrame(w, name, placeOf(tl, tt));
-        if (!f) { if (i) geo.copyWithin(i * 6, (i - 1) * 6, i * 6); continue; }
-        const tipL = data.props[name].tip, tip = new THREE.Vector3(...tipL).applyMatrix4(f);
-        const mid = new THREE.Vector3(tipL[0] * 0.35, tipL[1] * 0.35, tipL[2] * 0.35).applyMatrix4(f);
-        tip.toArray(geo, i * 6); mid.toArray(geo, i * 6 + 3);
-      }
-      const m = take("trail", () => { const g = new THREE.BufferGeometry(); const idx = []; for (let i = 0; i < 9; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(idx); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(60), 3)); return new THREE.Mesh(g, flat(0xffffff)); });
-      m.geometry.attributes.position.array.set(geo); m.geometry.attributes.position.needsUpdate = true; m.geometry.computeBoundingSphere();
     }
   }
 }
