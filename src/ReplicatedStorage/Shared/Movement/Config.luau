@@ -146,11 +146,10 @@ Config.Library = {
 	shockwave = { id = 122092303975290 }, -- gun raised high, slammed muzzle-down into the ground in a deep crouch, the blast throws the body up (whole body; shot at 0.42 s)
 	-- The long guns' carry (2026-12-02, longguns.py `carry`): low ready over
 	-- the walk, both hands on, muzzle down and forward (upper body, loops).
-	-- Built (dev/Animations/RifleCarry.rbxmx, ShotgunCarry.rbxmx), not yet
-	-- uploaded: put each id here in place of the nil. Until then Animate lays
-	-- the gun's moving aim on lightly instead (Config.LongGun.carryFallback).
-	rifleCarry = { id = nil :: number? }, -- id pending upload
-	shotgunCarry = { id = nil :: number? }, -- id pending upload
+	-- Uploaded 2026-12-02. With no id here Animate would lay the gun's moving
+	-- aim on lightly instead (Config.LongGun.carryFallback).
+	rifleCarry = { id = 120284228302173 }, -- low-ready carry over the walk, muzzle down-forward, both hands on (upper body, loops)
+	shotgunCarry = { id = 78926850087148 }, -- low-ready carry over the walk, muzzle down-forward, both hands on (upper body, loops)
 	-- Knife (forward grip, arm locked at contact; redone 2026-12-02 at the
 	-- user's ask). The first reverse-grip set was 109971513834646 (idle),
 	-- 83955646581962 (draw), 112070633784570, 113487732706098 (slashes) and
