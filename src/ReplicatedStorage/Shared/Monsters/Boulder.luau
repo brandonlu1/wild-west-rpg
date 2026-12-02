@@ -88,6 +88,8 @@ function Boulder.dress(model: Model, seed: number, radius: number?): boolean
 	look.Size = size * (2.15 * r / math.max(size.X, size.Z, 1e-3))
 	look.CFrame = model:GetPivot()
 		* CFrame.Angles(roll:NextNumber(-0.15, 0.15), roll:NextNumber(0, 2 * math.pi), roll:NextNumber(-0.15, 0.15))
+	look.Color = Color3.new(1, 1, 1) -- its colours are the mesh's own (vertex colours)
+	look.Material = Enum.Material.SmoothPlastic
 	look.Anchored = true
 	look.CanCollide = false
 	look.CanQuery = false

@@ -50,6 +50,15 @@ VfxArt.MODELS = {
 	-- Deadeye's glass shield, one bevelled hexagon panel facing +Y, 2 studs
 	-- across its corners (tools/vfx/deadeye_shield.py); cloned six times.
 	deadeyeShield = 79617556892562,
+	-- The snakes' venom spit (2026-12-02, tools/vfx/venom.py): Blob, Drop
+	-- (long axis Z, tail toward +Z), Splash (sprays toward -Z), Splat. Mesh
+	-- vertex colours: leave the parts white. Drawn by SnakeRenderer.Look.
+	venom = 139369746712749,
+	-- The Mother Scorpion's boulders (2026-12-02, tools/vfx/boulder.py):
+	-- Boulder1, Boulder2, Rock1-3 (shatter chunks), SandMound (round a
+	-- boulder breaking out of the sand). Vertex colours: leave them white.
+	-- Shared.Monsters.Boulder and ScorpionRenderer.RockArt.
+	boulder = 104366190093657,
 }
 
 -- The realistic Deadeye's soft textures (2026-12-01, tools/vfx/draw_beam_textures.ps1):
