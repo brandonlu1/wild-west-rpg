@@ -15,6 +15,7 @@
 
 	  local ray = GroundRay.new(model)
 	  local y = ray:y(point)   -- the ground under `point`, or point.Y if none
+	  ray:y(point, 40)          -- looking further down (how high something is)
 ]]
 
 local Players = game:GetService("Players")
@@ -28,7 +29,7 @@ export type GroundRay = {
 	model: Instance,
 	params: RaycastParams,
 	refreshed: number,
-	y: (self: GroundRay, point: Vector3) -> number,
+	y: (self: GroundRay, point: Vector3, down: number?) -> number,
 }
 
 local GroundRay = {}
@@ -54,11 +55,11 @@ function GroundRay.new(model: Instance): GroundRay
 	return self
 end
 
-function GroundRay.y(self: GroundRay, point: Vector3): number
+function GroundRay.y(self: GroundRay, point: Vector3, down: number?): number
 	if os.clock() - self.refreshed > REFRESH then
 		refresh(self)
 	end
-	local hit = Workspace:Raycast(point + Vector3.new(0, UP, 0), Vector3.new(0, -DOWN, 0), self.params)
+	local hit = Workspace:Raycast(point + Vector3.new(0, UP, 0), Vector3.new(0, -(down or DOWN), 0), self.params)
 	return if hit then hit.Position.Y else point.Y
 end
 
