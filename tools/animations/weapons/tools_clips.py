@@ -34,7 +34,7 @@ STARTS = ((60.0, -20.0, 90.0, 0.0), (20.0, -10.0, 30.0, 0.0), (130.0, 10.0, 100.
           (-30.0, 10.0, 110.0, 20.0))
 
 
-def _hold_best(side, pelvis, chest, grip, forward, up, guess):
+def _hold_best(side, pelvis, chest, grip, forward, up, guess, most=WRIST_MOST):
     """common.hold from several arm shapes: the one on the spot with the straightest wrist."""
     best = None
     for start in (tuple(guess),) + STARTS:
@@ -44,24 +44,24 @@ def _hold_best(side, pelvis, chest, grip, forward, up, guess):
         score = (round(miss, 2), wrist_bend(pose, side))
         if best is None or score < best[0]:
             best = (score, entries, shape)
-        if best[0][0] < 0.02 and best[0][1] <= WRIST_MOST:
+        if best[0][0] < 0.02 and best[0][1] <= most:
             break
     return best[1], best[2], best[0]
 
 
-def hold(side, pelvis, chest, grip, forward, up, guess, free="out"):
+def hold(side, pelvis, chest, grip, forward, up, guess, free="out", most=WRIST_MOST):
     """common.hold that never breaks the wrist: when the item can't point
     along `forward` within WRIST_MOST of the forearm, it points as near as the
     wrist allows (the item turns a little instead of the hand snapping)."""
     before = len(common.ARM_MISSES)
     want = _unit(forward)
-    entries, shape, score = _hold_best(side, pelvis, chest, grip, want, up, guess)
+    entries, shape, score = _hold_best(side, pelvis, chest, grip, want, up, guess, most)
     for _ in range(3):
-        if score[1] <= WRIST_MOST + 3.0:
+        if score[1] <= most + 3.0:
             break
         pose = merge(lean(pelvis, chest), entries)
-        f = toward(forearm_dir(pose, side), want, WRIST_MOST)
-        entries, shape, score = _hold_best(side, pelvis, chest, grip, f, up, shape)
+        f = toward(forearm_dir(pose, side), want, most)
+        entries, shape, score = _hold_best(side, pelvis, chest, grip, f, up, shape, most)
     del common.ARM_MISSES[before:]
     common.ARM_MISSES.append(score[0])
     return entries, shape
@@ -1172,13 +1172,14 @@ def shovel_g():
     return {"legs": g_legs(), "r": (60.0, 10.0, 70.0, 0.0), "l": (50.0, -10.0, 60.0, 0.0)}
 
 
-def shovel(grip, fwd, pelvis, chest, hd, g, lg, up=None, roll=0.0, left_at=1.0):
-    """Both hands on the shovel: the right grip on `grip`, the shaft along `fwd`."""
+def shovel(grip, fwd, pelvis, chest, hd, g, lg, up=None, roll=0.0, left_at=1.0, most=WRIST_MOST):
+    """Both hands on the shovel: the right grip on `grip`, the shaft along `fwd`.
+    `most`: the wrist bend allowed (raised only for the over-the-back fling)."""
     fwd = _unit(fwd)
     up = _unit(_cross_up(fwd) if up is None else up)
     if roll:
         up = _unit(roll_about(fwd, up, roll))
-    right, g["r"] = hold("Right", pelvis, chest, grip, fwd, up, g["r"])
+    right, g["r"] = hold("Right", pelvis, chest, grip, fwd, up, g["r"], most=most)
     f = held_fwd(pelvis, chest, right)
     gp = grip_frame(fk(merge(lean(pelvis, chest), right)), "Right")[1]
     left, g["l"] = support("Left", pelvis, chest, vadd(gp, vscale(f, left_at)), g["l"], palm=up, along=f)
@@ -1299,14 +1300,16 @@ def shovel_dig():
     p = (-2.0, 4.0, 0.0, 0.0, -0.22, 0.05)
     heave = shovel((0.3, 0.2, -0.95), (-0.1, 0.92, -0.38), p, (-2.0, 8.0, 0.0), (6.0, 0.0, 0.0), g,
                    feet(p, g["legs"], R, L), left_at=0.7)
-    # ...and flung way back over the head: arched back on the toes, the dirt flies
-    p = (12.0, 0.0, 0.0, 0.0, 0.1, 0.06)
-    toes = ((R[0], R[1], -28.0), (L[0], L[1], -28.0))
-    fling = shovel((0.3, 1.78, -0.05), (-0.25, 0.4, 0.88), p, (26.0, -4.0, 0.0), (30.0, 0.0, 0.0), g,
-                   feet(p, g["legs"], *toes), left_at=0.6)
-    p = (14.0, 0.0, 0.0, 0.0, 0.12, 0.08)
-    over = shovel((0.28, 1.75, 0.08), (-0.25, 0.25, 0.93), p, (30.0, -4.0, 0.0), (34.0, 0.0, 0.0), g,
-                  feet(p, g["legs"], *toes), left_at=0.6)
+    # ...and flung way over the back (the user's ask): hands carried behind the
+    # head, elbows high, shaft tipped ~70-77 degrees past upright, arched hard
+    # on the toes. The wrist may bend to 72 here, a deliberate flick.
+    p = (16.0, 0.0, 0.0, 0.0, 0.12, 0.1)
+    toes = ((R[0], R[1], -30.0), (L[0], L[1], -30.0))
+    fling = shovel((0.25, 1.95, 0.5), (-0.08, 0.34, 0.94), p, (36.0, -4.0, 0.0), (40.0, 0.0, 0.0), g,
+                   feet(p, g["legs"], *toes), left_at=0.25, most=72.0)
+    p = (18.0, 0.0, 0.0, 0.0, 0.12, 0.12)
+    over = shovel((0.22, 1.9, 0.62), (-0.08, 0.22, 0.97), p, (40.0, -4.0, 0.0), (44.0, 0.0, 0.0), g,
+                  feet(p, g["legs"], *toes), left_at=0.25, most=72.0)
     # swung back down to set the blade again
     p = (-8.0, 0.0, 0.0, 0.0, -0.18, 0.02)
     down = shovel((0.3, -0.2, -1.0), (0.0, -0.7, -0.71), p, (-10.0, 0.0, 0.0), (-14.0, 0.0, 0.0), g,
