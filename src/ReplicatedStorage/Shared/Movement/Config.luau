@@ -109,6 +109,10 @@ Config.Library = {
 	gunKata = { id = 133206991781275 }, -- Gun Kata (2.7 s): both hands to the holsters, coiled with the guns up by the face; six point-blank jump poses of 0.2 s (lunge, upside down, slide, crossed X, barrel roll, back to back; BrandController.GunKataArt poses a double with them); landed, both guns twirled and holstered with a click
 	ironDeputy = { id = 101639750416315 }, -- Iron Deputy (1.2 s): the tripod off the back over the right shoulder, swung over and slammed down, then the hat tipped to it
 	curtainCall = { id = 130366581831765 }, -- Curtain Call (3.45 s): down on one knee, the long rifle off the back and shouldered; four heavy shots, each kicked back and re-sighted, the last after a held breath with the biggest kick; back over the shoulder and up
+	highNoon = { id = 114154473377106 }, -- High Noon (3.7 s): squared up, the hand hovering over the gun through three bells, the head coming up each time; drawn from the hip and fired, kicked up, held, the barrel up by the face, holstered, a tip of the hat
+	inkBrand = { id = 112987421233176 }, -- Ink Brand (2.45 s): drawn low at the dirt, six shots fanning the hammer with the left palm while sweeping right to left, holstered; the left hand's two fingers raised before the face (the seal), thrust forward as the ink erupts
+	ricochet = { id = 88205881508333 }, -- Ricochet (2.4 s): drawn and flipped up by the face, the head turned away, a no-look shot from the hip, the barrel back up by the face while the bolt works, holstered
+	pointBlank = { id = 136758108867629 }, -- Point Blank (1.6 s): coiled low, the dash bent forward with the gun arm driving ahead (the simulation moves the body), jammed in and fired, kicked, the follow-through held, holstered
 	collateralDamage = { id = 118949910972082 }, -- Collateral Damage (1.55 s): the shotgun swung up and braced, one slug, thrown back and skidding (the simulation moves the root), caught on the back foot, broken open and laid on the shoulder
 	powderKeg = { id = 116034882456937 }, -- Powder Keg (2.0 s): the keg set down, kicked away, drawn on and shot, thrown back by the blast with an arm over the face
 	deadeyeShot = { id = 80439907318112 }, -- the whole Deadeye (2.55 s): down on the right knee, rifle off the back over the shoulder, shouldered, the long charge ending tucked into the stock, thrown back and shaking through the beam, rifle back over the shoulder, standing (the first, with a 0.5 s charge: 83664867845131)
@@ -204,6 +208,10 @@ Config.Set = {
 	powderKeg = "powderKeg",
 	curtainCall = "curtainCall",
 	collateralDamage = "collateralDamage",
+	highNoon = "highNoon",
+	inkBrand = "inkBrand",
+	ricochet = "ricochet",
+	pointBlank = "pointBlank",
 }
 
 -- Ground speeds, studs a second. Characters walk; holding the Sprint input
@@ -543,6 +551,10 @@ do
 	fades.powderKeg = 0.25
 	fades.curtainCall = 0.25
 	fades.collateralDamage = 0.2
+	fades.highNoon = 0.25
+	fades.inkBrand = 0.25
+	fades.ricochet = 0.2
+	fades.pointBlank = 0.2
 end
 
 local function clip(id: number): string
@@ -617,6 +629,10 @@ Config.Clips = {
 	powderKeg = fromSet("powderKeg"), -- [none]
 	curtainCall = fromSet("curtainCall"), -- [none]
 	collateralDamage = fromSet("collateralDamage"), -- [none]
+	highNoon = fromSet("highNoon"), -- [none]
+	inkBrand = fromSet("inkBrand"), -- [none]
+	ricochet = fromSet("ricochet"), -- [none]
+	pointBlank = fromSet("pointBlank"), -- [none]
 }
 
 -- Dash, roll and land on Action; the gun on top, so a shot plays over a run;

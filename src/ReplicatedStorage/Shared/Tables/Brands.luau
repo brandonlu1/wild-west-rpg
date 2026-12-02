@@ -47,8 +47,9 @@ export type Brand = {
 	-- tripod that shoots on its own) and "keg" (Powder Keg: kicked rolling,
 	-- then shot). Then "snipe" (Curtain Call: four kneeling rifle shots
 	-- across the map, the last a crit) and "slug" (Collateral Damage: one
-	-- explosive shotgun slug, the kick throwing the shooter back).
-	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg" | "snipe" | "slug",
+	-- explosive shotgun slug, the kick throwing the shooter back). Then
+	-- "duel" (High Noon), "ink" (Ink Brand), "ricochet" and "pointblank".
+	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg" | "snipe" | "slug" | "duel" | "ink" | "ricochet" | "pointblank",
 	cooldown: number, -- seconds from the end of one use to the next
 	-- The active power, in two halves: before the shooting starts
 	-- (riseSeconds: Dust Devil's rise, Deadeye's kneel, draw and charge) and
@@ -215,6 +216,38 @@ export type Brand = {
 	coneDamage: number?,
 	shotgunIn: number?,
 	shotgunOut: number?,
+	-- High Noon. The bell tolls tolls[n] seconds into the fire phase and the
+	-- draw (the shot) comes drawAt seconds in; the foe nearest the aim line
+	-- within `cone` degrees and `radius` studs is called out at the start of
+	-- the fire phase (NPCs held where they stand until the shot).
+	tolls: { number }?,
+	drawAt: number?,
+	-- Ink Brand. `strokes` shots into the dirt, the first strokeAt seconds
+	-- into the fire phase and strokeGap apart, paint a circle `radius` studs
+	-- across, inkAhead studs ahead of where the shooter stood. At sealAt it
+	-- closes: NPCs inside are held; at eruptAt the ink erupts and everyone
+	-- inside takes `damage`.
+	strokes: number?,
+	strokeAt: number?,
+	strokeGap: number?,
+	sealAt: number?,
+	eruptAt: number?,
+	inkAhead: number?,
+	-- Ricochet. One bolt at the start of the fire phase to the foe nearest
+	-- the aim line (within `cone` degrees and `radius` studs), then on to the
+	-- nearest new foe within bounceRange, up to `bounces` foes. It flies
+	-- boltSpeed studs a second, faster by a fifth each bounce; hit n does
+	-- damage * (1 + bounceGrowth * (n - 1)).
+	bounces: number?,
+	bounceRange: number?,
+	boltSpeed: number?,
+	bounceGrowth: number?,
+	-- Point Blank. The dash is dashDistance studs over the act; at its end
+	-- the foe right in front takes `damage` and (an NPC) is launched
+	-- launchSpeed studs a second along the aim; everyone within width/2 of
+	-- its line for `radius` studs takes `collateral` as it passes.
+	launchSpeed: number?,
+	collateral: number?,
 }
 
 local Brands: { [string]: Brand } = {
@@ -703,6 +736,158 @@ local Brands: { [string]: Brand } = {
 		clips = { whole = "collateralDamage" },
 		cameraDistance = 22,
 	},
+
+	-- The anime-styles set (user, 2026-12-02: "completely new and different
+	-- ... different anime styles but have the same underlying stuff"). Each
+	-- plays in its own look from BrandController.StyleKit: High Noon the
+	-- spaghetti-western sunset silhouette, Ink Brand sumi-e ink, Ricochet neon
+	-- polygons, Point Blank manga impact frames.
+
+	-- High Noon: a called-out duel. The sun drops behind the foe, the two of
+	-- you go black against it, three bells, then the draw.
+	HighNoon = {
+		key = "HighNoon",
+		name = "High Noon",
+		rarity = "Legendary",
+		text = "Call out the foe in your sights. The sun sets behind them, the bell tolls three times, and on the last one you draw faster than they can blink.",
+		kind = "duel",
+		cooldown = 2,
+		riseSeconds = 0.6, -- squared up 0.3, the hand over the gun 0.3
+		fireSeconds = 3.1, -- the standoff and the draw 2.2, the twirl, holster and hat tip 0.9
+		drawSeconds = 0.3,
+		chargeSeconds = 0.3,
+		actSeconds = 2.2,
+		recoverSeconds = 0.9,
+		pistolIn = 2.55,
+		pistolOut = 3.35,
+		tolls = { 0.25, 0.85, 1.45 },
+		drawAt = 2.0,
+		cone = 60,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1,
+		radius = 70,
+		damage = 260,
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0,
+		maxPower = 100,
+		clips = { whole = "highNoon" },
+		cameraDistance = 18,
+	},
+
+	-- Ink Brand: six fanned shots paint an ink circle in the dirt, it closes
+	-- and holds everyone inside, then the ink erupts.
+	InkBrand = {
+		key = "InkBrand",
+		name = "Ink Brand",
+		rarity = "Legendary",
+		text = "Fan the hammer into the dirt: every shot paints a stroke of ink. The circle closes and holds everyone inside, then the ink erupts under them.",
+		kind = "ink",
+		cooldown = 2,
+		riseSeconds = 0.45, -- drawn low 0.3, set 0.15
+		fireSeconds = 2.0, -- six strokes and the seal 1.1, held and erupting 0.9
+		drawSeconds = 0.3,
+		chargeSeconds = 0.15,
+		actSeconds = 1.1,
+		recoverSeconds = 0.9,
+		pistolIn = 0.15,
+		pistolOut = 1.5,
+		strokes = 6,
+		strokeAt = 0.05,
+		strokeGap = 0.17,
+		sealAt = 1.05,
+		eruptAt = 1.85,
+		inkAhead = 13,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.17,
+		radius = 13, -- the circle's radius
+		damage = 120,
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "inkBrand" },
+		cameraDistance = 24,
+	},
+
+	-- Ricochet: a no-look shot that bounces from foe to foe, faster and
+	-- harder each time.
+	Ricochet = {
+		key = "Ricochet",
+		name = "Ricochet",
+		rarity = "Legendary",
+		text = "A no-look shot that never stops: it bounces from foe to foe, up to seven, faster and harder with every hit.",
+		kind = "ricochet",
+		cooldown = 2,
+		riseSeconds = 0.5, -- drawn and flipped up 0.25, looking away 0.25
+		fireSeconds = 1.9, -- the bolt's run 1.3, holstered 0.6
+		drawSeconds = 0.25,
+		chargeSeconds = 0.25,
+		actSeconds = 1.3,
+		recoverSeconds = 0.6,
+		pistolIn = 0.12,
+		pistolOut = 1.9,
+		bounces = 7,
+		bounceRange = 26,
+		boltSpeed = 140,
+		bounceGrowth = 0.25,
+		cone = 70,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1,
+		radius = 45, -- how far the first foe can be
+		damage = 40, -- the first hit; the seventh 100
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0,
+		maxPower = 100,
+		clips = { whole = "ricochet" },
+		cameraDistance = 22,
+	},
+
+	-- Point Blank: dash in, the gun jammed into the foe, one shot that
+	-- launches them like a bowling ball through everyone behind.
+	PointBlank = {
+		key = "PointBlank",
+		name = "Point Blank",
+		rarity = "Legendary",
+		text = "Dash in, jam the gun into the foe and fire. They fly off like a cannonball, bowling through everyone behind them.",
+		kind = "pointblank",
+		cooldown = 2,
+		riseSeconds = 0.35, -- hand on the grip 0.2, coiled 0.15
+		fireSeconds = 1.25, -- the dash 0.2, the shot and the follow-through 1.05
+		drawSeconds = 0.2,
+		chargeSeconds = 0.15,
+		actSeconds = 0.2,
+		recoverSeconds = 1.05,
+		pistolIn = 0.15,
+		pistolOut = 1.3,
+		dashDistance = 14,
+		launchSpeed = 120,
+		width = 5,
+		collateral = 70,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1,
+		radius = 32, -- the launch line's length
+		damage = 150,
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0,
+		maxPower = 100,
+		clips = { whole = "pointBlank" },
+		cameraDistance = 20,
+	},
 }
 
 
@@ -712,7 +897,7 @@ module.list = Brands
 -- The order the Legendary test panel lists them in (Client BrandTester).
 module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar",
 	"FlashDraw", "GunKata", "IronDeputy", "PowderKeg",
-	"CurtainCall", "CollateralDamage" }
+	"CurtainCall", "CollateralDamage", "HighNoon", "InkBrand", "Ricochet", "PointBlank" }
 
 -- The CollectionService tag the server puts on every NPC model that can use
 -- a Brand (players' characters need none). Clients draw a Brand's effects
@@ -759,8 +944,12 @@ function module.shots(brand: Brand): number
 		return brand.jumps or 6
 	elseif brand.kind == "snipe" then
 		return if brand.shotTimes then #brand.shotTimes else 4
-	elseif brand.kind == "slug" then
+	elseif brand.kind == "slug" or brand.kind == "duel" or brand.kind == "pointblank" then
 		return 1
+	elseif brand.kind == "ink" then
+		return brand.strokes or 6
+	elseif brand.kind == "ricochet" then
+		return brand.bounces or 7
 	elseif brand.kind == "turret" then
 		return math.floor((brand.turretSeconds or 0) / brand.shotEvery + 1e-6)
 	end

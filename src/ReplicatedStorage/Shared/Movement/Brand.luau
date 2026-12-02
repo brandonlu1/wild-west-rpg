@@ -72,6 +72,18 @@
 	         (Brand.kickSpeed, the second Brand that moves it); the burst is
 	         BrandService's ("brandSlug")
 
+	The anime-styles set (2026-12-02):
+	  High Noon (kind "duel")  the bells (Brand.duelTollAt) and the draw
+	         (Brand.duelShotAt); who is called out is BrandService's
+	         ("brandDuel")
+	  Ink Brand (kind "ink")  strokes (Brand.inkStrokeAt) round a circle at
+	         Brand.inkCentre, closed (Brand.inkSealAt), erupting
+	         (Brand.inkEruptAt)
+	  Ricochet (kind "ricochet")  the bolt's run is BrandService's
+	         ("brandRicochet")
+	  Point Blank (kind "pointblank")  Flash Draw's dash (Brand.dashSpeed),
+	         the shot as it ends (Brand.blastAt; "brandPointBlank")
+
 	While it lasts nothing else moves the body: no dash, roll, slide, crouch,
 	aiming, firing, drawing or reloading. It can't start during a roll or a
 	dash. It can start in the air. It is ready again `cooldown` seconds after
@@ -367,7 +379,7 @@ end
 function Brand.dashSpeed(brand: Brands.Brand, elapsed: number): number
 	local from = brand.riseSeconds
 	local act = brand.actSeconds or 0.2
-	if brand.kind ~= "dash" or elapsed < from or elapsed >= from + act then
+	if (brand.kind ~= "dash" and brand.kind ~= "pointblank") or elapsed < from or elapsed >= from + act then
 		return 0
 	end
 	return (brand.dashDistance or 30) / act
@@ -397,6 +409,42 @@ function Brand.kickSpeed(brand: Brands.Brand, elapsed: number): number
 		return 0
 	end
 	return 2 * (brand.kickDistance or 14) / kick * (1 - t / kick)
+end
+
+-- High Noon: seconds into the use that bell n tolls, and that the draw is.
+function Brand.duelTollAt(brand: Brands.Brand, n: number): number
+	local tolls = brand.tolls
+	return brand.riseSeconds + (if tolls and tolls[n] then tolls[n] else 0.25 + (n - 1) * 0.6)
+end
+
+function Brand.duelShotAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.drawAt or 2)
+end
+
+-- Ink Brand: seconds into the use that stroke n is shot, that the circle
+-- closes and that it erupts; and the circle's centre from where the shooter
+-- stood (BrandAt) and the aim.
+function Brand.inkStrokeAt(brand: Brands.Brand, n: number): number
+	return brand.riseSeconds + (brand.strokeAt or 0.05) + (n - 1) * (brand.strokeGap or 0.17)
+end
+
+function Brand.inkSealAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.sealAt or 1.05)
+end
+
+function Brand.inkEruptAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.eruptAt or 1.85)
+end
+
+function Brand.inkCentre(brand: Brands.Brand, at: Vector3, aim: Vector3): Vector3
+	local flat = Vector3.new(aim.X, 0, aim.Z)
+	flat = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.new(0, 0, -1)
+	return at + flat * (brand.inkAhead or 12)
+end
+
+-- Point Blank: seconds into the use that the shot goes off (the dash's end).
+function Brand.blastAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.actSeconds or 0.2)
 end
 
 -- Gun Kata: seconds into the use that jump n (1 is the first) starts, and
@@ -677,9 +725,9 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 	local flat = Vector3.new(move.X, 0, move.Z)
 	local drift = if flat.Magnitude > 0.1 then flat.Unit * math.min(flat.Magnitude, 1) * brand.drift else Vector3.zero
 
-	-- Flash Draw's dash: straight along the aim, from the clock alone.
+	-- Flash Draw's (and Point Blank's) dash: straight along the aim, from the clock alone.
 	local started = Brand.startedAt(character)
-	if brand.kind == "dash" and started then
+	if (brand.kind == "dash" or brand.kind == "pointblank") and started then
 		local speed = Brand.dashSpeed(brand, now - started)
 		if speed > 0 then
 			drift = Brand.aim(character) * speed

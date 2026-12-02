@@ -48,7 +48,7 @@ local Remotes: { [string]: Spec } = {
 	Results = {
 		kind = "Event",
 		from = "server",
-		note = "One table each, by kind: hit (damage, health, knock-out), impact (bullet meets the world), shot (another player's bullet to draw), brandShot (the targets one shot of a Brand reached), brandMarks (Dead Man's Hand's marked targets), brandKata (Gun Kata: each jump's target model and point), brandSnipe (a Curtain Call shot's point, and whether it hit), brandSlug (Collateral Damage: where the slug started and bursts, and when), brandTurret (an Iron Deputy shot's target point)",
+		note = "One table each, by kind: hit (damage, health, knock-out), impact (bullet meets the world), shot (another player's bullet to draw), brandShot (the targets one shot of a Brand reached), brandMarks (Dead Man's Hand's marked targets), brandKata (Gun Kata: each jump's target model and point), brandSnipe (a Curtain Call shot's point, and whether it hit), brandSlug (Collateral Damage: where the slug started and bursts, and when), brandDuel (High Noon: who is called out), brandInk (Ink Brand: the circle and who it holds), brandRicochet (each foe the bolt hits, where and when), brandPointBlank (who is launched and how far), brandTurret (an Iron Deputy shot's target point)",
 	},
 	BrandPick = {
 		kind = "Event",

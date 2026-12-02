@@ -89,6 +89,14 @@
 	  - Collateral Damage: at the shot, where the slug stops is worked out
 	    and sent (Results "brandSlug"); when it gets there the first target
 	    takes the slug and everyone in the cone past it the burst.
+	  - High Noon: the foe in the sights is called out (Results "brandDuel")
+	    and, an NPC, held until the draw, when it takes the shot.
+	  - Ink Brand: as the circle closes NPCs inside are held (Results
+	    "brandInk"); as it erupts everyone inside takes the damage.
+	  - Ricochet: the bolt's whole run is worked out as it leaves (Results
+	    "brandRicochet"), and each foe is hit as it gets there.
+	  - Point Blank: as the dash ends the foe in front is shot and launched
+	    (Results "brandPointBlank"); its line bowls through whoever is on it.
 
 	  BrandService.addNpc(model, record, scale)   an NPC model that can use a
 	      Brand: its Entities record, and what its damage is multiplied by.
@@ -153,6 +161,7 @@ type Use = {
 	caught: { any }?, -- Roundup: who the loop caught
 	slammed: boolean?,
 	done: boolean?,
+	pins: { Instance }?, -- High Noon, Ink Brand: the holds on NPCs (BrandPin)
 	marks: { any }?, -- Dead Man's Hand: the marked targets; Flash Draw: who the dash passed; Gun Kata: who each jump shoots
 }
 local uses: { [Model]: Use } = setmetatable({}, { __mode = "k" }) :: any
@@ -1019,11 +1028,362 @@ local function slug(user: User, brand: Brands.Brand, use: Use, started: number, 
 		end
 		local share = 1 - 0.5 * math.clamp(flat.Magnitude / reach, 0, 1)
 		local out = if flat.Magnitude > 1e-3 then flat.Unit else aim
-		if target ~= first then
+		if first == nil or target.key ~= first.key then
 			target.hurt(cone * share, "HeavyShot", target.root.CFrame:PointToWorldSpace(BODY), out)
 		end
 		if target.npc and not target.root.Anchored then
 			target.root.AssemblyLinearVelocity = (out * 0.4 + aim * 0.6).Unit * launch.X * share + Vector3.new(0, launch.Y, 0)
+		end
+	end
+end
+
+-- Holds an NPC where it stands (an AlignPosition, like Roundup's) until
+-- unpin, never longer than `seconds`. Players are left free.
+local function pin(use: Use, target: Target, seconds: number)
+	if not target.npc or target.root.Anchored or target.root.Parent == nil then
+		return
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "BrandPin"
+	attachment.Parent = target.root
+	local align = Instance.new("AlignPosition")
+	align.Name = "BrandPin"
+	align.Mode = Enum.PositionAlignmentMode.OneAttachment
+	align.Attachment0 = attachment
+	align.MaxForce = 1e7
+	align.MaxVelocity = 400
+	align.Responsiveness = 120
+	align.Position = target.root.Position
+	align.Parent = target.root
+	Debris:AddItem(attachment, seconds)
+	Debris:AddItem(align, seconds)
+	local pins = use.pins or {}
+	table.insert(pins, attachment)
+	table.insert(pins, align)
+	use.pins = pins
+end
+
+local function unpin(use: Use)
+	for _, item in use.pins or {} do
+		item:Destroy()
+	end
+	use.pins = nil
+end
+
+-- The foe nearest the aim line within `cone` degrees and `reach` studs of
+-- `eye` that `eye` can see (nil: nobody).
+local function sighted(user: User, brand: Brands.Brand, eye: Vector3, aim: Vector3, reach: number, cone: number): Target?
+	local half = math.rad(cone / 2)
+	local best: Target? = nil
+	local bestAngle = math.huge
+	for _, target in targetsNear(user, brand, eye, reach) do
+		local point = target.root.CFrame:PointToWorldSpace(BODY)
+		local flat = Vector3.new(point.X - eye.X, 0, point.Z - eye.Z)
+		if flat.Magnitude < 1e-3 then
+			continue
+		end
+		local angle = math.acos(math.clamp(flat.Unit:Dot(aim), -1, 1))
+		if angle <= half and angle < bestAngle and clear(eye, point) then
+			best, bestAngle = target, angle
+		end
+	end
+	return best
+end
+
+-- High Noon: at the start of the fire phase the foe in the sights is called
+-- out (Results "brandDuel") and, an NPC, held; at the draw it takes the shot.
+local function duel(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	if elapsed < brand.riseSeconds or use.done then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	local root = user.model:FindFirstChild("HumanoidRootPart")
+	if at == nil or root == nil or not root:IsA("BasePart") then
+		use.done = true
+		unpin(use)
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local eye = root.Position + Vector3.new(0, 1.5, 0)
+	local shotAt = Movement.Brand.duelShotAt(brand)
+	if use.marks == nil then
+		if not userAlive(user) then
+			use.done = true
+			return
+		end
+		local foe = sighted(user, brand, eye, aim, reach, brand.cone or 60)
+		use.marks = { foe }
+		if foe then
+			pin(use, foe, shotAt - elapsed + 0.2)
+		end
+		local shooter, model = from(user)
+		Net.toAll("Results", {
+			kind = "brandDuel",
+			shooter = shooter,
+			model = model,
+			started = started,
+			target = if foe then foe.model else nil,
+			point = if foe then foe.root.CFrame:PointToWorldSpace(BODY) else eye + aim * math.min(reach, 40),
+		})
+	end
+	if elapsed < shotAt then
+		return
+	end
+	use.done = true
+	unpin(use)
+	if not userAlive(user) then
+		return
+	end
+	local foe = (use.marks :: { any })[1] :: Target?
+	if foe and foe.root.Parent then
+		local point = foe.root.CFrame:PointToWorldSpace(BODY)
+		if (point - eye).Magnitude <= reach * 1.25 then
+			local along = (point - eye).Unit
+			foe.hurt(damage, brand.finisher, point, along)
+			if foe.npc and not foe.root.Anchored then
+				local flat = Vector3.new(along.X, 0, along.Z)
+				foe.root.AssemblyLinearVelocity = (if flat.Magnitude > 1e-3 then flat.Unit else aim) * 55 + Vector3.new(0, 26, 0)
+			end
+		end
+	end
+end
+
+-- Ink Brand: as the circle closes, NPCs inside are held (Results
+-- "brandInk" says who); as it erupts, everyone inside takes the damage and
+-- NPCs are thrown up.
+local function ink(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	if elapsed < Movement.Brand.inkSealAt(brand) or use.done then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	if at == nil then
+		use.done = true
+		unpin(use)
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local centre = Movement.Brand.inkCentre(brand, at, aim)
+	local eruptAt = Movement.Brand.inkEruptAt(brand)
+	if use.marks == nil then
+		if not userAlive(user) then
+			use.done = true
+			return
+		end
+		local held = {}
+		local models = {}
+		for _, target in targetsNear(user, brand, centre, reach) do
+			local off = target.root.Position - centre
+			if Vector3.new(off.X, 0, off.Z).Magnitude <= reach and math.abs(off.Y) <= TALL then
+				table.insert(held, target)
+				table.insert(models, target.model)
+				pin(use, target, eruptAt - elapsed + 0.2)
+			end
+		end
+		use.marks = held
+		local shooter, model = from(user)
+		Net.toAll("Results", {
+			kind = "brandInk",
+			shooter = shooter,
+			model = model,
+			started = started,
+			centre = centre,
+			held = models,
+		})
+	end
+	if elapsed < eruptAt then
+		return
+	end
+	use.done = true
+	unpin(use)
+	if not userAlive(user) then
+		return
+	end
+	for _, target in targetsNear(user, brand, centre, reach + TALL) do
+		local off = target.root.Position - centre
+		if Vector3.new(off.X, 0, off.Z).Magnitude > reach or math.abs(off.Y) > TALL then
+			continue
+		end
+		local point = target.root.CFrame:PointToWorldSpace(BODY)
+		target.hurt(damage, brand.finisher, point, Vector3.new(0, 1, 0))
+		if target.npc and not target.root.Anchored then
+			target.root.AssemblyLinearVelocity = Vector3.new(0, 38, 0)
+		end
+	end
+end
+
+-- Ricochet: the whole run is worked out as the bolt leaves (Results
+-- "brandRicochet": each foe, where, and when), then each is hit on time.
+local function ricochet(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	if elapsed < brand.riseSeconds or use.done then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	local root = user.model:FindFirstChild("HumanoidRootPart")
+	if at == nil or root == nil or not root:IsA("BasePart") then
+		use.done = true
+		return
+	end
+	local damage, reach = powered(user, brand)
+	if use.rounds == nil then
+		if not userAlive(user) then
+			use.done = true
+			return
+		end
+		local muzzle = root.Position + Vector3.new(0, 0.4, 0) + aim * 1.5
+		local hops = {}
+		local seen = {}
+		local last = muzzle
+		local speed = brand.boltSpeed or 140
+		local t = brand.riseSeconds
+		local current = sighted(user, brand, muzzle, aim, reach, brand.cone or 70)
+		while current and #hops < (brand.bounces or 7) do
+			seen[current.key] = true
+			local point = current.root.CFrame:PointToWorldSpace(BODY)
+			t += math.clamp((point - last).Magnitude / speed, 0.08, 0.24)
+			table.insert(hops, { target = current, point = point, at = t })
+			speed *= 1.2
+			last = point
+			local nearest: Target? = nil
+			local best = math.huge
+			for _, target in targetsNear(user, brand, point, brand.bounceRange or 26) do
+				if not seen[target.key] then
+					local there = target.root.CFrame:PointToWorldSpace(BODY)
+					local d = (there - point).Magnitude
+					if d < best and clear(point, there) then
+						nearest, best = target, d
+					end
+				end
+			end
+			current = nearest
+		end
+		use.rounds = hops
+		local models, points, times = {}, {}, {}
+		for n, hop in hops do
+			models[n] = hop.target.model
+			points[n] = hop.point
+			times[n] = hop.at
+		end
+		local miss: Vector3? = nil
+		if #hops == 0 then
+			local from0, along, distance = BrandService.beamLine(root, aim, reach)
+			miss = from0 + along * distance
+		end
+		local shooter, model = from(user)
+		Net.toAll("Results", {
+			kind = "brandRicochet",
+			shooter = shooter,
+			model = model,
+			started = started,
+			from = muzzle,
+			models = models,
+			points = points,
+			times = times,
+			miss = miss,
+		})
+	end
+	local hops = use.rounds :: { any }
+	while use.fired < #hops and elapsed >= hops[use.fired + 1].at do
+		use.fired += 1
+		local n = use.fired
+		local hop = hops[n]
+		local before = if n > 1 then hops[n - 1].point else hop.point - aim
+		if hop.target.root.Parent then
+			local amount = damage * (1 + (brand.bounceGrowth or 0.25) * (n - 1))
+			hop.target.hurt(amount, if n == #hops then brand.finisher else "HeavyShot", hop.point, (hop.point - before).Unit)
+		end
+	end
+	if use.fired >= #hops then
+		use.done = true
+	end
+end
+
+-- Point Blank: as the dash ends, the foe right in front takes the shot and
+-- (an NPC) is launched along the aim (Results "brandPointBlank"); everyone
+-- on its line is hit as it passes them.
+local function pointBlank(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	local blastAt = Movement.Brand.blastAt(brand)
+	if elapsed < blastAt or use.done then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	local root = user.model:FindFirstChild("HumanoidRootPart")
+	if at == nil or root == nil or not root:IsA("BasePart") then
+		use.done = true
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local speed = brand.launchSpeed or 120
+	if use.rounds == nil then
+		if not userAlive(user) then
+			use.done = true
+			return
+		end
+		local front = root.Position
+		local foe: Target? = nil
+		local best = math.huge
+		for _, target in targetsNear(user, brand, front + aim * 3, 8) do
+			local off = target.root.Position - front
+			local flat = Vector3.new(off.X, 0, off.Z)
+			if flat.Magnitude < best and (flat.Magnitude < 2 or flat.Unit:Dot(aim) > 0.4) and math.abs(off.Y) <= TALL then
+				foe, best = target, flat.Magnitude
+			end
+		end
+		local point = if foe then foe.root.CFrame:PointToWorldSpace(BODY) else front + aim * 2.5
+		local _, _, open = BrandService.beamLine(root, aim, reach)
+		local stop = math.min(open, reach)
+		use.marks = { foe }
+		use.rounds = { { start = point, aim = aim, stop = stop } }
+		if foe then
+			foe.hurt(damage, brand.finisher, point, aim)
+			if foe.npc and not foe.root.Anchored then
+				foe.root.AssemblyLinearVelocity = aim * speed + Vector3.new(0, 16, 0)
+			end
+		end
+		local shooter, model = from(user)
+		Net.toAll("Results", {
+			kind = "brandPointBlank",
+			shooter = shooter,
+			model = model,
+			started = started,
+			target = if foe then foe.model else nil,
+			point = point,
+			finish = point + aim * stop,
+			flight = stop / speed,
+		})
+		if foe == nil then
+			use.done = true
+			return
+		end
+	end
+	local round = (use.rounds :: { any })[1]
+	local first = (use.marks :: { any })[1] :: Target?
+	local flown = (elapsed - blastAt) * speed
+	if flown >= round.stop + 4 then
+		use.done = true
+	end
+	local half = (brand.width or 5) / 2
+	local along: Vector3 = round.aim
+	local collateral = (brand.collateral or 70) * damage / brand.damage
+	for _, target in targetsNear(user, brand, round.start + along * (round.stop / 2), round.stop / 2 + half + TALL) do
+		if (first and target.key == first.key) or use.struck[target.key] then
+			continue
+		end
+		local off = target.root.Position - round.start
+		local t = off:Dot(along)
+		local side = off - along * t
+		if t > 0 and t <= math.min(flown, round.stop + 2) and Vector3.new(side.X, 0, side.Z).Magnitude <= half and math.abs(side.Y) <= TALL then
+			use.struck[target.key] = true
+			local point = target.root.CFrame:PointToWorldSpace(BODY)
+			target.hurt(collateral, "HeavyShot", point, along)
+			if target.npc and not target.root.Anchored then
+				local flat = Vector3.new(side.X, 0, side.Z)
+				local out = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.new(along.Z, 0, -along.X)
+				target.root.AssemblyLinearVelocity = (out * 0.7 + along * 0.5) * 50 + Vector3.new(0, 28, 0)
+			end
 		end
 	end
 end
@@ -1233,6 +1593,18 @@ local function deal(user: User, now: number)
 		return
 	elseif brand.kind == "slug" then
 		slug(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "duel" then
+		duel(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "ink" then
+		ink(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "ricochet" then
+		ricochet(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "pointblank" then
+		pointBlank(user, brand, use :: Use, started, now)
 		return
 	elseif brand.kind == "turret" then
 		turret(user, brand, use :: Use, started, now)

@@ -3722,6 +3722,220 @@ def collateral_damage():
     ]
 
 
+# The anime-styles set (2026-12-02). Tables.Brands HighNoon, InkBrand,
+# Ricochet and PointBlank must match these timings.
+
+def _yaw(v, deg):
+    """A root-space direction turned `deg` degrees about Y (+ to the left)."""
+    a = math.radians(deg)
+    x, y, z = v
+    return _unit((x * math.cos(a) + z * math.sin(a), y, -x * math.sin(a) + z * math.cos(a)))
+
+
+# High Noon: the duel.
+#   0.0  - 0.6   squared up, feet wide, the hand hovering over the gun, the
+#                head down under the hat brim
+#   0.85, 1.45, 2.05  the bells: a settle, the fingers tensing, the head
+#                coming up a little each time
+#   2.55 - 2.6   the draw from the hip (HIGH_NOON_PISTOL_IN) and the shot
+#   2.6  - 3.35  kicked up, held on the foe, the barrel up by the face,
+#                holstered (HIGH_NOON_PISTOL_OUT)
+#   3.35 - 3.7   a tip of the hat, standing
+HIGH_NOON_DRAW, HIGH_NOON_CHARGE, HIGH_NOON_ACT, HIGH_NOON_RECOVER = 0.3, 0.3, 2.2, 0.9
+HIGH_NOON_SECONDS = HIGH_NOON_DRAW + HIGH_NOON_CHARGE + HIGH_NOON_ACT + HIGH_NOON_RECOVER
+HIGH_NOON_PISTOL_IN, HIGH_NOON_PISTOL_OUT = 2.55, 3.35
+HIGH_NOON_TOLLS = (0.25, 0.85, 1.45)
+HIGH_NOON_DRAW_AT = 2.0
+
+
+def high_noon():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    wide = ((0.85, 0.2, 0.0), (0.85, -0.25, 0.0))
+
+    def pose(hips, chest, head, right, left):
+        return _body(hips, chest, head, _legs_free(hips, wide[0], wide[1], g), right, left)
+
+    hover = _hand_at("Right", (1.2, -0.4, 0.05), P(rz=-10), guess=(10.0, 30.0, 20.0, 0.0))
+    tense = _hand_at("Right", (1.15, -0.5, 0.0), P(rz=-25), guess=(10.0, 30.0, 20.0, 0.0))
+    left_loose = _hand_at("Left", (-1.1, -0.45, 0.05))
+    left_hip = _hand_at("Left", (-0.9, -0.3, 0.3), guess=(20.0, -30.0, 60.0, 0.0))
+    brim = _hand_at("Left", HAT_BRIM, P(rx=-20), guess=(140.0, -30.0, 130.0, 0.0))
+    hip_fire = (62.0, -2.0, 22.0)
+    kicked = (98.0, -2.0, 30.0)
+    barrel_up = (24.0, 8.0, 128.0)
+
+    R = HIGH_NOON_DRAW + HIGH_NOON_CHARGE
+    S = R + HIGH_NOON_DRAW_AT
+    squared = _hips(-4.0, -6.0, -0.4)
+    keys = [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_loose), CUBIC, OUT_),
+        (HIGH_NOON_DRAW, pose(squared, (-2.0, -4.0, 0.0), (14.0, 0.0, 0.0), hover, left_loose), CUBIC, OUT_),
+        (R, pose(squared, (-3.0, -4.0, 0.0), (16.0, 0.0, 0.0), hover, left_loose), CUBIC, INOUT),
+    ]
+    for i, toll in enumerate(HIGH_NOON_TOLLS):
+        t = R + toll
+        head = 16.0 - 6.0 * (i + 1)
+        keys.append((round(t - 0.04, 3), pose(squared, (-3.0, -4.0, 0.0), (head + 3.0, 0.0, 0.0), hover, left_loose), CUBIC, INOUT))
+        keys.append((round(t + 0.12, 3), pose(_hips(-5.0, -6.0, -0.44), (-4.0, -4.0, 0.0), (head, 0.0, 0.0), tense, left_loose), CUBIC, OUT_))
+    keys += [
+        (round(S - 0.2, 3), pose(_hips(-6.0, -6.0, -0.46), (-4.0, -4.0, 0.0), (-2.0, 0.0, 0.0), tense, left_loose), CUBIC, INOUT),
+        (round(HIGH_NOON_PISTOL_IN, 3), pose(_hips(-6.0, -8.0, -0.46), (-4.0, -6.0, 0.0), (-2.0, 2.0, 0.0), _right_grip, left_loose), LINEAR, IN),
+        (round(S, 3), pose(_hips(-6.0, -12.0, -0.48), (-4.0, -10.0, 0.0), (-2.0, 8.0, 0.0), _right_gun(hip_fire, AHEAD), left_loose), LINEAR, IN),
+        (round(S + 0.05, 3), pose(_hips(4.0, -12.0, -0.45), (8.0, -10.0, 0.0), (-6.0, 8.0, 0.0), _right_gun(kicked, _unit((0.0, 0.6, -0.8))), left_loose), CUBIC, OUT_),
+        (round(S + 0.3, 3), pose(_hips(-2.0, -10.0, -0.4), (0.0, -8.0, 0.0), (0.0, 6.0, 0.0), _right_gun(HELD, AHEAD), left_hip), CUBIC, INOUT),
+        (round(S + 0.5, 3), pose(_hips(-1.0, -6.0, -0.3), (0.0, -4.0, 0.0), (-4.0, -10.0, 0.0), _right_gun(barrel_up, (0.0, 1.0, 0.0)), left_hip), CUBIC, INOUT),
+        (round(HIGH_NOON_PISTOL_OUT - 0.04, 3), pose(_hips(0.0, -4.0, -0.25), (0.0, -2.0, 0.0), (2.0, 0.0, 0.0), _right_grip, left_loose), CUBIC, INOUT),
+        (round(HIGH_NOON_PISTOL_OUT + 0.15, 3), pose(_hips(0.0, -2.0, -0.2), (0.0, 0.0, 0.0), (8.0, 0.0, 0.0), _right_loose, brim), CUBIC, OUT_),
+        (HIGH_NOON_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+    return keys
+
+
+# Ink Brand: six fanned shots into the dirt, then the seal.
+#   0.0  - 0.45  drawn low (INK_PISTOL_IN), bladed, the muzzle at the dirt
+#   0.5  - 1.35  six shots 0.17 apart, the left palm fanning the hammer,
+#                the gun sweeping from right to left round the circle
+#   1.5          holstered (INK_PISTOL_OUT) as the circle closes; the left
+#                hand up before the face, two fingers raised: the seal
+#   2.3          the seal thrust forward as the ink erupts; 2.45 standing
+INK_DRAW, INK_CHARGE, INK_ACT, INK_RECOVER = 0.3, 0.15, 1.1, 0.9
+INK_SECONDS = INK_DRAW + INK_CHARGE + INK_ACT + INK_RECOVER
+INK_PISTOL_IN, INK_PISTOL_OUT = 0.15, 1.5
+INK_STROKES, INK_STROKE_AT, INK_STROKE_GAP, INK_SEAL_AT, INK_ERUPT_AT = 6, 0.05, 0.17, 1.05, 1.85
+
+
+def ink_brand():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    feet = ((0.8, 0.35, 0.0), (0.7, -0.45, 0.0))
+
+    def pose(hips, chest, head, right, left):
+        return _body(hips, chest, head, _legs_free(hips, feet[0], feet[1], g), right, left)
+
+    low = _unit((0.0, -0.5, -0.87))
+    arm = (60.0, -4.0, 18.0)
+    kick = (74.0, -4.0, 26.0)
+    fan_back = _hand_at("Left", (0.1, 0.05, -0.4), guess=(60.0, -30.0, 90.0, 0.0))
+    fan_front = _hand_at("Left", (0.25, -0.15, -0.9), guess=(60.0, -20.0, 60.0, 0.0))
+    left_low = _hand_at("Left", (-1.0, -0.4, -0.3))
+    seal = _hand_at("Left", (-0.1, 1.15, -0.6), P(rx=-10), guess=(120.0, -20.0, 140.0, 0.0))
+    thrust = _hand_at("Left", (-0.1, 0.95, -1.35), P(rx=-30), guess=(100.0, -10.0, 30.0, 0.0))
+
+    R = INK_DRAW + INK_CHARGE
+    sweep = [30.0 - 12.0 * n for n in range(INK_STROKES)]
+    keys = [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, OUT_),
+        (INK_PISTOL_IN - 0.02, pose(_hips(-4.0, 10.0, -0.3), (-2.0, 6.0, 0.0), (6.0, 0.0, 0.0), _right_grip, left_low), CUBIC, OUT_),
+        (R - 0.05, pose(_hips(-10.0, 14.0, -0.5), (-6.0, 10.0, 0.0), (16.0, -6.0, 0.0), _right_gun(arm, _yaw(low, sweep[0])), fan_back), CUBIC, INOUT),
+    ]
+    for n, turn in enumerate(sweep):
+        t = R + INK_STROKE_AT + n * INK_STROKE_GAP
+        hips = _hips(-10.0, 14.0 + turn * 0.4, -0.5)
+        chest = (-6.0, 10.0 + turn * 0.3, 0.0)
+        head = (16.0, -6.0 + turn * 0.3, 0.0)
+        aim = _yaw(low, turn)
+        keys.append((round(t - 0.015, 3), pose(hips, chest, head, _right_gun(arm, aim), fan_back), LINEAR, IN))
+        keys.append((round(t + 0.05, 3), pose(hips, chest, head, _right_gun(kick, _unit((aim[0], aim[1] + 0.35, aim[2]))), fan_front), CUBIC, OUT_))
+    seal_t = R + INK_SEAL_AT
+    erupt_t = R + INK_ERUPT_AT
+    keys += [
+        (round(INK_PISTOL_OUT - 0.03, 3), pose(_hips(-4.0, 6.0, -0.35), (-2.0, 4.0, 0.0), (6.0, 0.0, 0.0), _right_grip, left_low), CUBIC, INOUT),
+        (round(seal_t + 0.12, 3), pose(_hips(-2.0, 4.0, -0.3), (-2.0, 2.0, 0.0), (10.0, 0.0, 0.0), _right_loose, seal), CUBIC, OUT_),
+        (round(erupt_t - 0.04, 3), pose(_hips(-2.0, 4.0, -0.32), (-3.0, 2.0, 0.0), (12.0, 0.0, 0.0), _right_loose, seal), LINEAR, IN),
+        (round(erupt_t + 0.06, 3), pose(_hips(-6.0, 4.0, -0.35), (-8.0, 2.0, 0.0), (4.0, 0.0, 0.0), _right_loose, thrust), CUBIC, OUT_),
+        (INK_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+    return keys
+
+
+# Ricochet: the no-look shot.
+#   0.0  - 0.25  drawn (RICOCHET_PISTOL_IN) and flipped up, the barrel by the
+#                face
+#   0.25 - 0.5   the head turned away, the gun dropped level from the hip
+#   0.5          the shot, not looking; kicked
+#   0.6  - 1.5   the barrel back up by the face, still looking away while
+#                the bolt does its work; the head turns back to the barrel
+#   1.9          holstered (RICOCHET_PISTOL_OUT); 2.4 standing
+RICOCHET_DRAW, RICOCHET_CHARGE, RICOCHET_ACT, RICOCHET_RECOVER = 0.25, 0.25, 1.3, 0.6
+RICOCHET_SECONDS = RICOCHET_DRAW + RICOCHET_CHARGE + RICOCHET_ACT + RICOCHET_RECOVER
+RICOCHET_PISTOL_IN, RICOCHET_PISTOL_OUT = 0.12, 1.9
+
+
+def ricochet():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    feet = ((0.6, 0.1, 0.0), (0.6, -0.3, 0.0))
+
+    def pose(hips, chest, head, right, left):
+        return _body(hips, chest, head, _legs_free(hips, feet[0], feet[1], g), right, left)
+
+    left_low = _hand_at("Left", (-1.0, -0.4, -0.3))
+    left_hip = _hand_at("Left", (-0.9, -0.3, 0.3), guess=(20.0, -30.0, 60.0, 0.0))
+    barrel_up = (24.0, 8.0, 128.0)
+    hip_fire = (62.0, -2.0, 22.0)
+    kicked = (90.0, -2.0, 34.0)
+    away = (4.0, 55.0, 0.0)  # looking off to the left
+
+    R = RICOCHET_DRAW + RICOCHET_CHARGE
+    return [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, OUT_),
+        (RICOCHET_PISTOL_IN - 0.02, pose(_hips(-2.0, 0.0, -0.2), (-2.0, 0.0, 0.0), (6.0, 0.0, 0.0), _right_grip, left_low), CUBIC, OUT_),
+        (RICOCHET_DRAW, pose(_hips(0.0, -6.0, -0.2), (0.0, -6.0, 0.0), (-4.0, -14.0, 0.0), _right_gun(barrel_up, (0.0, 1.0, 0.0)), left_hip), CUBIC, OUT_),
+        (R - 0.08, pose(_hips(-2.0, -10.0, -0.25), (-2.0, -8.0, 0.0), away, _right_gun(hip_fire, AHEAD), left_hip), CUBIC, INOUT),
+        (R - 0.01, pose(_hips(-2.0, -10.0, -0.25), (-2.0, -8.0, 0.0), away, _right_gun(hip_fire, AHEAD), left_hip), LINEAR, IN),
+        (R + 0.05, pose(_hips(4.0, -10.0, -0.25), (6.0, -8.0, 0.0), (0.0, 58.0, 0.0), _right_gun(kicked, _unit((0.0, 0.7, -0.7))), left_hip), CUBIC, OUT_),
+        (R + 0.35, pose(_hips(0.0, -6.0, -0.2), (0.0, -6.0, 0.0), away, _right_gun(barrel_up, (0.0, 1.0, 0.0)), left_hip), CUBIC, INOUT),
+        (R + 0.9, pose(_hips(0.0, -6.0, -0.2), (0.0, -6.0, 0.0), (6.0, 30.0, 0.0), _right_gun(barrel_up, (0.0, 1.0, 0.0)), left_hip), CUBIC, INOUT),
+        (R + 1.15, pose(_hips(0.0, -6.0, -0.2), (0.0, -6.0, 0.0), (-2.0, -16.0, 8.0), _right_gun(barrel_up, (0.0, 1.0, 0.0)), left_hip), CUBIC, INOUT),
+        (RICOCHET_PISTOL_OUT - 0.04, pose(_hips(0.0, -2.0, -0.15), (0.0, -2.0, 0.0), (2.0, 0.0, 0.0), _right_grip, left_low), CUBIC, INOUT),
+        (RICOCHET_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+
+
+# Point Blank: the dash, the gun jammed in, the shot.
+#   0.0  - 0.2   hand on the grip, sinking
+#   0.2  - 0.35  coiled low, drawn (POINT_BLANK_PISTOL_IN)
+#   0.35 - 0.55  the dash (the simulation moves the body): bent forward, the
+#                gun arm driving ahead, the left arm back
+#   0.55         jammed in and fired: the arm locked out, then kicked
+#   0.6  - 1.3   the follow-through held, holstered (POINT_BLANK_PISTOL_OUT)
+#   1.3  - 1.6   standing
+POINT_BLANK_DRAW, POINT_BLANK_CHARGE, POINT_BLANK_ACT, POINT_BLANK_RECOVER = 0.2, 0.15, 0.2, 1.05
+POINT_BLANK_SECONDS = POINT_BLANK_DRAW + POINT_BLANK_CHARGE + POINT_BLANK_ACT + POINT_BLANK_RECOVER
+POINT_BLANK_PISTOL_IN, POINT_BLANK_PISTOL_OUT = 0.15, 1.3
+
+
+def point_blank():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    stance = ((0.6, 0.1, 0.0), (0.6, -0.3, 0.0))
+    low = ((0.65, -0.5, 0.0), (0.6, 0.7, -20.0))
+    lunge = ((0.6, -1.0, 0.0), (0.6, 1.0, -30.0))
+
+    def pose(hips, chest, head, feet, right, left):
+        return _body(hips, chest, head, _legs_free(hips, feet[0], feet[1], g), right, left)
+
+    left_low = _hand_at("Left", (-0.8, -0.4, -0.9))
+    left_back = _hand_at("Left", (-0.9, -0.6, 1.1), guess=(-30.0, -10.0, 20.0, 0.0))
+    left_brace = _hand_at("Left", (-0.6, 0.1, -0.6), guess=(60.0, -30.0, 60.0, 0.0))
+    coil = (40.0, -2.0, 70.0)
+    drive = (80.0, -4.0, 10.0)
+    locked = (86.0, -4.0, 2.0)
+    kicked = (110.0, -4.0, 24.0)
+
+    D = POINT_BLANK_DRAW
+    C = D + POINT_BLANK_CHARGE
+    A = C + POINT_BLANK_ACT
+    return [
+        (0.0, pose(_hips(-2.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), stance, _right_loose, left_low), CUBIC, OUT_),
+        (D, pose(_hips(-14.0, -14.0, -0.5), (-6.0, -4.0, 0.0), (10.0, 14.0, 0.0), low, _right_grip, left_low), CUBIC, OUT_),
+        (C - 0.02, pose(_hips(-20.0, -16.0, -0.65), (-10.0, -6.0, 0.0), (16.0, 16.0, 0.0), low, _right_gun(coil, AHEAD), left_brace), CUBIC, INOUT),
+        (C + 0.05, pose(_hips(-30.0, -4.0, -0.7), (-14.0, -2.0, 0.0), (22.0, 4.0, 0.0), lunge, _right_gun(drive, AHEAD), left_back), CUBIC, OUT_),
+        (A - 0.01, pose(_hips(-26.0, -6.0, -0.7), (-12.0, -4.0, 0.0), (20.0, 6.0, 0.0), lunge, _right_gun(locked, AHEAD), left_back), LINEAR, IN),
+        (A + 0.04, pose(_hips(-10.0, -6.0, -0.6), (4.0, -4.0, 0.0), (8.0, 6.0, 0.0), lunge, _right_gun(kicked, _unit((0.0, 0.6, -0.8))), left_back), CUBIC, OUT_),
+        (A + 0.35, pose(_hips(-12.0, -6.0, -0.6), (-2.0, -4.0, 0.0), (10.0, 6.0, 0.0), lunge, _right_gun(HELD, AHEAD), left_back), CUBIC, INOUT),
+        (POINT_BLANK_PISTOL_OUT - 0.04, pose(_hips(-2.0, 0.0, -0.25), (0.0, 0.0, 0.0), (2.0, 0.0, 0.0), stance, _right_grip, left_low), CUBIC, INOUT),
+        (POINT_BLANK_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+    ]
+
+
 # Iron Deputy: the tripod pulled off the back over the right shoulder with
 # both hands, swung over and slammed down ahead, then the hat tipped to it.
 #   0.0 - 0.3  both hands over the right shoulder
@@ -3894,6 +4108,10 @@ CLIPS = [
     ("GunKata", gun_kata(), False, ACTION4, None),
     ("CurtainCall", curtain_call(), False, ACTION4, None),
     ("CollateralDamage", collateral_damage(), False, ACTION4, None),
+    ("HighNoon", high_noon(), False, ACTION4, None),
+    ("InkBrand", ink_brand(), False, ACTION4, None),
+    ("Ricochet", ricochet(), False, ACTION4, None),
+    ("PointBlank", point_blank(), False, ACTION4, None),
     ("IronDeputy", iron_deputy(), False, ACTION4, None),
     ("PowderKeg", powder_keg(), False, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),

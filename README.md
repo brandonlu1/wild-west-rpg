@@ -399,6 +399,25 @@ the 2026-12-01 ones.
 | Curtain Call | `snipe` | After Jhin's ult: down on one knee with Deadeye's long rifle, four slow shots at 0.85, 1.45, 2.05 and 2.8 s. Each hits the target nearest the aim line within a 50° cone and 150 studs that the rifle can see (70); the fourth always crits (x3, 210) and throws NPCs back. Each shot is Results "brandSnipe" | `CurtainCallArt` (rifle from mesh `deadeye`) |
 | Collateral Damage | `slug` | After Graves' ult: one explosive shotgun slug. The kick throws the shooter 14 studs back (`Brand.kickSpeed`, an escape too). The slug stops at the first target in a 3-stud lane (110), a wall or 28 studs, then bursts into a 70° cone 20 studs long: 85 at the burst down to half at the far end, NPCs thrown. Results "brandSlug" carries where and when | `CollateralDamageArt` (mesh `shotgun`) |
 
+### The anime-styles set (2026-12-02)
+
+The user: the Legendaries "all look similar ... i want to get different anime
+styles but have the same underlying stuff". Same pipeline as every Brand
+(row, timing, `BrandService`, clip, art module); what differs is the look,
+drawn from `BrandController/StyleKit.luau`. Each kit there is usable by any
+Brand's art, so an older Legendary can be re-dressed in one of these looks.
+
+| Brand | Kind | Look (StyleKit) | What it does | Art |
+| --- | --- | --- | --- | --- |
+| High Noon | `duel` | `Sunset`: spaghetti-western anime (Trigun, Cowboy Bebop). A striped sun sinks behind the foe, both go black with a sun rim, letterbox bars, an orange grade, three bells counted 3 2 1, one white frame on the draw | The foe nearest the aim within 60° and 70 studs that you can see is called out (an NPC is held still); three bells; the draw at 2.6 s hits it for 260 and throws an NPC back. Results "brandDuel" | `HighNoonArt` |
+| Ink Brand | `ink` | `Ink`: sumi-e (Okami, Samurai Champloo). A dry-brush ensō painted into the dirt stroke by stroke, the world goes grey, a red hanko stamp (烙), ink blades and clouds | Six fanned shots paint a circle (radius 13) 13 studs ahead; it closes at 1.5 s and holds the NPCs inside; at 2.3 s the ink erupts: 120 to everyone inside, NPCs thrown up. Results "brandInk" | `InkBrandArt` (textures `VfxArt.INK`) |
+| Ricochet | `ricochet` | `Neon`: Trigger polygons (Promare, Edgerunners). A neon diamond shedding triangles, hexagon rings and triangle shards at every bounce, a starburst and pink flash on the last | A no-look shot to the foe nearest the aim (70°, 45 studs), then to the nearest new foe within 26 that it can see, up to 7, faster each hop; 40 the first hit, +25% each bounce (100 the seventh). Results "brandRicochet" | `RicochetArt` |
+| Point Blank | `pointblank` | `Manga`: impact frames (Jujutsu Kaisen's Black Flash, One Punch Man). Black lightning and red sparks, speed lines, Feel's black-and-white impact frame, "ドンッ!!" and "ドゴォ" | Flash Draw's dash, 14 studs; the foe right in front takes 150 and (an NPC) is launched at 120 studs/s; everyone within 2.5 studs of its 32-stud line takes 70 as it passes. Results "brandPointBlank" | `PointBlankArt` |
+
+Screen effects (grade, letterbox, flashes) show only to cameras near the
+moment (`StyleKit.near`), the impact frame only to the shooter and the foe,
+and flash reduction turns the full-screen frames into a light tint.
+
 Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
 that cuts off instead of fading, and everything kept moving. In practice:
 solid unlit colours with no see-through gradients; things end by snapping
