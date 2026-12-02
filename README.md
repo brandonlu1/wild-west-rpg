@@ -608,7 +608,7 @@ Blox Fruits kind of RPG, not layered clothing.
 
 - **Meshes:** `tools/gear/gear.py` (Blender, headless) builds the cowboy hat
   and band, the boots (vamp, sole and heel, shaft, trim with pull tabs,
-  spur), the gun belt with cartridge loops and buckle, and the two thigh
+  spur), the gun belt with its buckle, and the two thigh
   holsters. `export` writes `art/gear/Gear.glb` and the generated
   `Shared/Tables/GearMesh.luau`. The glb is Model asset 114392101257288
   (`Tables/GearArt`; v1 72903704277760, v2 88459146696601), which

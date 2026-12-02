@@ -42,7 +42,7 @@ local GunProp = {}
 
 local WOOD = Color3.fromRGB(104, 66, 42)
 local STEEL = Color3.fromRGB(72, 74, 82)
-local LEATHER = Color3.fromRGB(78, 50, 32)
+local LEATHER = Color3.fromRGB(50, 32, 21) -- belt + holsters (darker 2026-12-02)
 local BRASS = Color3.fromRGB(196, 158, 82)
 
 -- Grip space: the barrel's tip is this far along -Z, and the pouch lets it
@@ -303,11 +303,10 @@ local function attachBelt(character: Model, lowerTorso: BasePart)
 	end
 	local model = Instance.new("Model")
 	model.Name = "GunBelt"
-	-- The gear meshes (belt, cartridge loops, buckle) fitted to this
-	-- LowerTorso, or blocks until the art has loaded.
+	-- The gear meshes (belt, buckle) fitted to this LowerTorso, or blocks
+	-- until the art has loaded.
 	local belt = Dress.attach("GunBelt", lowerTorso, LEATHER, model)
 	if belt then
-		Dress.attach("Cartridges", lowerTorso, BRASS, model)
 		Dress.attach("Buckle", lowerTorso, BRASS, model)
 		model.Parent = character
 		return

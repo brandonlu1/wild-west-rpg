@@ -15,15 +15,15 @@ Blueprint
               toe on the foot, a sole with a block heel, a tall shaft on the
               lower leg with a scalloped top (dips front and back), a trim
               band and side pull tabs, and a spur (strap, shank, star rowel).
-  Gun belt    a leather band round the hips with a row of brass cartridges in
-              loops across the back, and a square buckle.
+  Gun belt    a plain leather band round the hips and a square buckle (the
+              cartridge row on the back was removed, user 2026-12-02).
   Holster     (v2, user 2026-12-01: "more subtle", "should HUG the body",
               after a photo of a western holster on a belt loop) a slim flat
               leather sleeve on the front of the thigh near its outer edge,
               canted so the grip rises out of the top and the barrel tip
               shows below, with a back panel folding over the belt.
   Hero list   hat crease + curled brim, scalloped boot tops, spur rowel,
-              cartridge row, buckle.
+              buckle.
 
 Every piece is built in the frame of the body part it rides on, against a
 standard R15 body (the default HumanoidDescription, measured in Studio
@@ -106,10 +106,11 @@ BARREL_TIP = 1.275
 # Preview colours only; the game colours each piece from Tables.Looks.
 FELT = (176, 138, 92)
 BAND = (70, 44, 30)
-LEATHER = (110, 64, 38)
-SOLE = (52, 36, 28)
+LEATHER = (66, 40, 26)  # boots; darker 2026-12-02 (was 110, 64, 38)
+BOOT_TRIM = (42, 27, 19)
+SOLE = (30, 22, 17)
 STEEL = (176, 180, 188)
-BELT = (78, 50, 32)
+BELT = (50, 32, 21)  # belt + holsters; darker 2026-12-02 (was 78, 50, 32)
 BRASS = (214, 170, 90)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -477,21 +478,6 @@ def belt(bm):
         return [V(*(lambda p: (p[0], y, p[1]))(superellipse(BELT_RX + out, BELT_RZ + out, a, 8))) for a in angles]
 
     loft(bm, [ring(BELT_Y0, -0.05), ring(BELT_Y0, 0.0), ring(BELT_Y1, 0.0), ring(BELT_Y1, -0.05), ring(BELT_Y0, -0.05)])
-    # The cartridge loops: a band across the middle of the bullets on the back.
-    z0 = BELT_RZ + 0.055
-    band = [(BELT_Y0 + 0.08, -0.9), (BELT_Y0 + 0.08, 0.9), (BELT_Y0 + 0.2, 0.9), (BELT_Y0 + 0.2, -0.9)]
-    loft(bm, [[V(x, y, z0) for y, x in band], [V(x, y, z0 + 0.025) for y, x in band]], cap_start=True, cap_end=True)
-
-
-def cartridges(bm):
-    z = BELT_RZ + 0.035
-    xs = [-0.84 + 0.12 * i for i in range(15)]
-    for x in xs:
-        n = 8
-        rings = []
-        for y, r in ((BELT_Y0 + 0.04, 0.034), (BELT_Y1 + 0.07, 0.034), (BELT_Y1 + 0.1, 0.026), (BELT_Y1 + 0.12, 0.012)):
-            rings.append([V(x + r * math.cos(2 * math.pi * k / n), y, z + r * math.sin(2 * math.pi * k / n)) for k in range(n)])
-        loft(bm, rings, cap_start=True, cap_end=True)
 
 
 def buckle(bm):
@@ -567,9 +553,8 @@ piece("BootVamp", "foot", LEATHER, vamp)
 piece("BootSole", "foot", SOLE, sole, smooth=False)
 piece("Spur", "foot", STEEL, spur)
 piece("BootShaft", "lowerLeg", LEATHER, shaft)
-piece("BootTrim", "lowerLeg", BAND, trim)
+piece("BootTrim", "lowerLeg", BOOT_TRIM, trim)
 piece("GunBelt", "waist", BELT, belt, smooth=False)
-piece("Cartridges", "waist", BRASS, cartridges)
 piece("Buckle", "waist", BRASS, buckle, smooth=False)
 piece("HolsterRight", "hip", BELT, holster(1))
 piece("HolsterLeft", "hip", BELT, holster(-1))
@@ -652,7 +637,7 @@ if DO_RENDER:
     for name in ("BootShaft", "BootTrim"):
         place(PIECES[name]["obj"], frame_origin("lowerLeg", "RightLowerLeg"))
         copy_at(PIECES[name]["obj"], frame_origin("lowerLeg", "LeftLowerLeg"))
-    for name in ("GunBelt", "Cartridges", "Buckle"):
+    for name in ("GunBelt", "Buckle"):
         place(PIECES[name]["obj"], frame_origin("waist", "LowerTorso"))
     # Holsters on the thighs, each with a stand-in revolver (GunProp.build's blocks).
     TO_B = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox <-> Blender axes (its own inverse)
