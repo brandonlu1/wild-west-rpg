@@ -79,6 +79,16 @@ local NpcTypes: { [string]: NpcType } = {
 		brain = "snake",
 		thinkRate = 8,
 	},
+	-- The first boss fight (Server SnakeBoss, user 2026-12-02): a gunslinger
+	-- rattlesnake with a gatling tail. Moves are Shared.Monsters.SnakeBoss.
+	SnakeBoss = {
+		name = "Old Rattlebarrel",
+		level = 25,
+		health = 4000,
+		rank = "boss",
+		brain = "snakeboss",
+		thinkRate = 8,
+	},
 	-- Her brood: small and quick, they run at you and sting. Seven hits.
 	Scorpion = {
 		name = "Scorpion",

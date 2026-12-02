@@ -9,7 +9,9 @@
 	  Server  steps every player's character (that's what other players see)
 	  Client  steps only the local player's character (prediction)
 
-	Each step runs Sprint.step (is the sprint input held), Crouch.step (a
+	Each step runs Sprint.step (is the sprint input held), Knock.step (a hit
+	that throws the character: it beats every move but the Brand and blocks
+	new ones while it lasts), Crouch.step (a
 	slide if moving fast, a crouch otherwise), then Roll.step and Dash.step
 	(each may ask for a push; the roll wins and blocks the dash, the dash
 	blocks the roll, and a slide blocks both), then Brand.step (the ultimate,
@@ -46,6 +48,7 @@ local Facing = require(script.Facing)
 local Gun = require(script.Gun)
 local GunProp = require(script.GunProp)
 local Inputs = require(script.Inputs)
+local Knock = require(script.Knock)
 local Momentum = require(script.Momentum)
 local Ride = require(script.Ride)
 local Roll = require(script.Roll)
@@ -86,6 +89,7 @@ Movement.Momentum = Momentum
 Movement.GunProp = GunProp
 Movement.Brand = Brand
 Movement.Ride = Ride
+Movement.Knock = Knock
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -256,6 +260,10 @@ function Movement.start()
 			-- other move; one starting this step blocks them from the next.
 			local branding = Brand.isActive(character, now)
 
+			-- Thrown by a hit (Knock): no new move can start until it is over.
+			local knockVelocity, knockUp = Knock.step(rig, now)
+			local knocked = knockVelocity ~= nil
+
 			-- Crouch and slide (Left Ctrl): a slide if moving fast, a crouch otherwise.
 			-- A roll or dash already under way blocks both, and a slide blocks them.
 			local speed, heading = Momentum.travel(rig)
@@ -263,31 +271,43 @@ function Movement.start()
 				rig,
 				now,
 				Sprint.wantsRun(rig),
-				Roll.isActive(character, now) or Dash.isActive(character, now) or branding,
+				Roll.isActive(character, now) or Dash.isActive(character, now) or branding or knocked,
 				speed,
 				heading
 			)
 			local sliding = Crouch.isSliding(character)
 
-			local rollVelocity =
-				Roll.step(rig, now, sliding or Dash.isActive(character, now) or branding, Momentum.wishSpeed(character))
-			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding)
+			local rollVelocity = Roll.step(
+				rig,
+				now,
+				sliding or Dash.isActive(character, now) or branding or knocked,
+				Momentum.wishSpeed(character)
+			)
+			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding or knocked)
 
 			-- After the slide's step, which may hand AutoRotate back as a slide
 			-- ends; the Brand holds it off again. It can't start mid Burst Fire,
-			-- whose shots are already on their way.
+			-- whose shots are already on their way, or while thrown.
 			local brandVelocity = Brand.step(
 				rig,
 				now,
-				Roll.isActive(character, now) or Dash.isActive(character, now) or Gun.isBursting(character, now)
+				Roll.isActive(character, now)
+					or Dash.isActive(character, now)
+					or Gun.isBursting(character, now)
+					or knocked
 			)
 			branding = brandVelocity ~= nil
-			local carried = brandVelocity or rollVelocity or dashVelocity or slideVelocity
+			-- A knock beats the player's own moves; the Brand under way beats it.
+			if branding then
+				knockUp = false
+			end
+			local carried = brandVelocity or knockVelocity or rollVelocity or dashVelocity or slideVelocity
 
 			-- Walking pace: climbs and falls over a moment. With nothing held and
 			-- no move under way it returns the coast for the push to hold. The
-			-- Brand's climb isn't ground speed: only its drift is handed on.
-			local paceFrom = if brandVelocity then brandVelocity * Vector3.new(1, 0, 1) else carried
+			-- Brand's climb and a knock's lift aren't ground speed: only the
+			-- flat part is handed on.
+			local paceFrom = if brandVelocity or knocked then carried * Vector3.new(1, 0, 1) else carried
 			local coast = Momentum.step(rig, deltaTime, paceFrom)
 			local velocity = carried or coast
 
@@ -298,9 +318,10 @@ function Movement.start()
 			if push.Enabled ~= (velocity ~= nil) then
 				push.Enabled = velocity ~= nil
 			end
-			-- Only the Brand pushes up and down; everything else leaves that to gravity.
+			-- Only the Brand and a knock's lift push up and down; everything
+			-- else leaves that to gravity.
 			local force = Config.Dash.maxForce
-			local axes = Vector3.new(force, if branding then force else 0, force)
+			local axes = Vector3.new(force, if branding or knockUp then force else 0, force)
 			if push.MaxAxesForce ~= axes then
 				push.MaxAxesForce = axes
 			end
