@@ -11,8 +11,8 @@
 	Wolves (style "wolf"): hit and run, never parked on top of you (user
 	2026-12-01: "make them have like a pounce and back up attack pattern
 	instead of just being on top of us. if we get too far, they will lunge
-	towards us and bite our legs"). Within reach they snap a bite, then back
-	off (BACKOFF_FOR, still facing you) out to HOLD and circle there; after
+	towards us and bite our legs"). Within reach they snap a bite, then peel
+	off to one side (BACKOFF_FOR) out to HOLD and trot round you there; after
 	ATTACK_GAP one of the pack darts back in for another bite. Run further
 	than LUNGE_FROM and one lunges (the pounce: crouch, leap to just short of
 	where you are heading, `PounceTo` so devices draw the landing circle, and
@@ -21,6 +21,8 @@
 	while it has a target: every wolf within HOWL.radius is rallied for
 	HOWL.lasts seconds (HOWL.speed times as fast, HOWL.damage times the bite).
 	All: wander the den when nobody is near; heal after CALM seconds of calm.
+	Moving, every one faces the way it is going; stopped, it faces its
+	target (user 2026-12-02: they walked sideways and backwards).
 
 	Kinds, timings and points are Shared.Monsters.Canine; devices draw from
 	the same numbers (Client CanineRenderer). Players take damage straight
@@ -54,7 +56,8 @@ local DART_GAP = { 1.2, 2.6 }
 local POUNCE_GAP = { 3.5, 6 }
 local HOLD = 9 -- studs (scale 1) wolves back off to and circle at between attacks
 local LUNGE_FROM = 12 -- studs (scale 1): further than this, a wolf lunges in (if its pounce is ready)
-local BACKOFF_FOR = 0.9 -- seconds a wolf backs away after it bites or lands
+local BACKOFF_FOR = 1.1 -- seconds a wolf peels away after it bites or lands
+local PEEL = math.rad(55) -- it peels off this far to one side of straight away (a short turn, not a U-turn)
 local ATTACK_GAP = { 1.2, 2.4 } -- seconds a wolf circles before it darts back in
 local DART_FOR = 2 -- seconds a dart may take before it gives up and circles again
 local HOWL_GAP = { 14, 20 }
@@ -309,7 +312,8 @@ local function lunge(npc: Npc, now: number, targetRoot: BasePart)
 	setState(npc, "pounce", now)
 end
 
--- After a bite or a landing: back away from the target, still facing it.
+-- After a bite or a landing: peel away to one side, nose first (it used to
+-- walk backwards facing the target, user 2026-12-02), then circle.
 local function backOff(npc: Npc, now: number)
 	setMode(npc, "backoff")
 	npc.modeUntil = now + BACKOFF_FOR
@@ -318,7 +322,9 @@ local function backOff(npc: Npc, now: number)
 	if targetRoot then
 		local away = flat(npc.root.Position - targetRoot.Position)
 		away = if away.Magnitude > 1e-3 then away.Unit else -flat(npc.root.CFrame.LookVector).Unit
-		moveTo(npc, now, targetRoot.Position + away * HOLD * npc.kind.scale, npc.kind.speed * 0.6)
+		local side = if math.floor(npc.angle) % 2 == 0 then 1 else -1
+		away = CFrame.fromAxisAngle(Vector3.yAxis, side * PEEL):VectorToWorldSpace(away)
+		moveTo(npc, now, targetRoot.Position + away * HOLD * npc.kind.scale, npc.kind.speed * 0.75)
 	end
 end
 
@@ -371,7 +377,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 		moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
 		return
 	end
-	-- Hold: circle the target at HOLD, facing it.
+	-- Hold: trot round the target at HOLD.
 	setMode(npc, "hold")
 	-- (half the pack circles one way, half the other)
 	local around = math.atan2(-toward.Z, -toward.X) + 0.35 * (if math.floor(npc.angle) % 2 == 0 then 1 else -1)
@@ -433,15 +439,18 @@ local function frame(npc: Npc, now: number, dt: number)
 	local toTarget = if targetRoot then targetRoot.Position - npc.root.Position else nil
 
 	if npc.state == "roam" then
-		local facesTarget = npc.mode == "backoff" or npc.mode == "hold" or npc.mode == "dart" or (npc.mode == "stalk" and toTarget ~= nil and toTarget.Magnitude < 20)
-		local facing = if facesTarget and toTarget then toTarget else npc.humanoid.MoveDirection
-		turnToward(npc, facing, TURN_RATE, dt)
-		-- Going somewhere it is not facing (a new wander spot behind it): turn
-		-- first, then go. At full speed it slid sideways or backwards while it
-		-- turned. (Not while it faces a target: backing off is meant.)
-		local heading = flat(npc.root.CFrame.LookVector)
+		-- Moving, it faces the way it is going, whatever it is doing; stopped
+		-- with a target, it faces the target. (It faced the target while it
+		-- backed off, circled and darted, so it walked backwards and sideways:
+		-- user 2026-12-02 "unless they are leaping, they dont face the
+		-- direction they are walking".)
 		local going = flat(npc.humanoid.MoveDirection)
-		if not facesTarget and heading.Magnitude > 1e-3 and going.Magnitude > 1e-3 then
+		local facing = if going.Magnitude > 1e-3 then going elseif toTarget and npc.mode ~= "wander" then toTarget else Vector3.zero
+		turnToward(npc, facing, if npc.mode == "wander" then TURN_RATE else TURN_RATE * 1.5, dt)
+		-- Going somewhere it is not facing: turn first, then go (at full
+		-- speed it slid sideways or backwards while it turned).
+		local heading = flat(npc.root.CFrame.LookVector)
+		if heading.Magnitude > 1e-3 and going.Magnitude > 1e-3 then
 			local lined = heading.Unit:Dot(going.Unit) -- 1 facing it .. -1 facing away
 			npc.humanoid.WalkSpeed = npc.walkSpeed * math.clamp((lined - 0.2) / 0.7, 0.1, 1)
 		elseif npc.humanoid.WalkSpeed ~= npc.walkSpeed then

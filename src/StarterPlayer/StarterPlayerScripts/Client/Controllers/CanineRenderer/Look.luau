@@ -66,7 +66,7 @@ local TROT_TO_GALLOP, GALLOP_TO_TROT = 11, 10
 local MOVING_ON, MOVING_OFF = 0.8, 0.35
 -- The body turns toward where the root faces at most this fast (radians/s):
 -- a Humanoid snaps round, and snapping the body tore the planted feet.
-local TURN_RATE = 7
+local TURN_RATE = 10 -- above the server's fastest turn (9 rad/s fighting), so the body never trails its heading
 -- A planted foot this far (studs, scale 1) from under its hip takes a
 -- quick catch-up step instead of the leg overreaching.
 local CATCH_UP = 1.5
