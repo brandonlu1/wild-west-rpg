@@ -185,15 +185,15 @@ Config.Library = {
 	panSwirl = { id = 135855175609667 }, -- kneeling at the water, wide whole-torso swirls (loops)
 	panShake = { id = 125706930672324 }, -- pan shaken hard side to side (loops)
 	panScoop = { id = 123275206466619 }, -- leaned out, the pan plunged in (0.42 s), dragged and lifted out (0.86 s)
-	panFind = { id = 121217624395077 }, -- stops dead, plucks a nugget (0.60 s), holds it up to the light (1.08 s)
-	pickSwing = { id = 103910032139064 }, -- wound back over the shoulder, whipped down into the rock (hit 0.45 s, loops)
+	panFind = { id = 105879195095507 }, -- pan handed to the left hand, a nugget pinched out (0.66 s), down on one knee, held up high (1.40 s)
+	pickSwing = { id = 92967468013944 }, -- loaded over the right shoulder, cut down on a diagonal into the rock (hit 0.60 s, held, loops)
 	pickSwingSide = { id = 128952794343256 }, -- coiled, whipped round flat at hip height into the rock face (hit 0.32 s, loops)
-	pickPowerSwing = { id = 70750681350145 }, -- charged finisher: a crack (0.86 s), a huge second slam breaks it (1.26 s), ends leaning on the pick
+	pickPowerSwing = { id = 125135250256724 }, -- two deep over-the-shoulder diagonal hits (1.00 s, 1.60 s), each held, ends shouldered
 	pickPry = { id = 114106937037764 }, -- head wedged in a rock, handle hauled down until the chunk gives (0.54 s, loops)
 	pickReady = { id = 72394844044430 }, -- idle leaning on the pick, head on the ground (loops)
-	shovelDig = { id = 127600197718845 }, -- boot stomped on the blade (0.44 s), bent double to dig, flung way over the back on the toes (1.42 s, loops)
-	shovelToss = { id = 100245158908189 }, -- loaded low, driven round so the dirt flies over the left shoulder (0.58 s)
-	shovelFind = { id = 92479049846390 }, -- a jab that clanks (0.28 s), down on one knee, a relic pulled out (1.15 s)
+	shovelDig = { id = 89187546834495 }, -- boot stomped on the blade (0.44 s), scoop (1.08 s), dirt thrown over the right shoulder (1.42 s, loops)
+	shovelToss = { id = 73519438184845 }, -- drawn down low, thrown on a diagonal over the right shoulder (0.78 s), held, blade set again
+	shovelFind = { id = 105185667453040 }, -- a clank (0.34 s), shovel tossed aside, down on one knee, relic grabbed (1.62 s), held up high (2.36 s)
 	lanternRaise = { id = 100292465386394 }, -- lantern out at arm's length, swept slowly across the dark (upper body, loops)
 	lanternSignal = { id = 138202297720830 }, -- lantern swung overhead in big arcs to signal (upper body, loops)
 	spyglass = { id = 83576037496476 }, -- glass at the eye, sweeping the horizon (upper body, loops)
