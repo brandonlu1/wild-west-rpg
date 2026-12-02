@@ -33,10 +33,10 @@ local Looks: { [string]: Look } = {
 	},
 	RidingBoots = {
 		pieces = {
-			BootVamp = rgb(110, 64, 38),
-			BootSole = rgb(52, 36, 28),
-			BootShaft = rgb(110, 64, 38),
-			BootTrim = rgb(70, 44, 30),
+			BootVamp = rgb(66, 40, 26), -- darker brown 2026-12-02 (was 110, 64, 38)
+			BootSole = rgb(30, 22, 17),
+			BootShaft = rgb(66, 40, 26),
+			BootTrim = rgb(42, 27, 19),
 			Spur = rgb(176, 180, 188),
 		},
 		hides = BOOT_HIDES,
