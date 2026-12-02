@@ -17,7 +17,9 @@
 	  Boulder    every THROW_GAP seconds: walks to the nearest boulder lying in
 	             the den (not one next to the player), picks it up with both
 	             claws and throws it in an arc at where the player is heading.
-	             With none near, she claws a new one out of the sand. A direct
+	             With none near, she digs: shakes her body in the sand and
+	             boulders push up round her (the front one she throws, the
+	             others stay as cover; never under a player). A direct
 	             hit does throwDamage; everyone else near where it lands takes
 	             splashDamage. Taken boulders grow back elsewhere in the den
 	  Sting      a player within her sting reach: the tail rears up and stabs
@@ -109,6 +111,8 @@ type Npc = {
 	stung: boolean, -- this sting's damage has been dealt
 	thrown: boolean, -- this throw's boulder has left
 	took: boolean, -- this grab or dig has the boulder in its claws
+	risen: number, -- how many of this dig's boulders have come up
+	dug: Rock?, -- the dug boulder in front, which she picks up
 	carrySeed: number?,
 }
 
@@ -197,6 +201,11 @@ local function setState(npc: Npc, state: string, now: number)
 	npc.state = state
 	npc.stateAt = now
 	npc.stung, npc.thrown, npc.took = false, false, false
+	npc.risen = 0
+	if npc.dug then
+		npc.dug.claimed = false
+		npc.dug = nil
+	end
 	npc.model:SetAttribute("State", state)
 	npc.model:SetAttribute("StateAt", now)
 	if state ~= "roam" then
@@ -295,6 +304,34 @@ local function takeRock(rock: Rock)
 			placeRock(freeSpot(), true)
 		end
 	end)
+end
+
+-- A dig brings a boulder up at `spot` unless something is in the way: it
+-- never comes up under a player or a scorpion, outside the den or on top of
+-- another boulder.
+local function digSpotFree(npc: Npc, spot: Vector3): boolean
+	local _, outside = inDen(spot, DEN_RADIUS + 4)
+	if outside then
+		return false
+	end
+	local clearance = MOTHER.boulderRadius + 2.5
+	for _, player in Players:GetPlayers() do
+		local root = livingRoot(player)
+		if root and flat(root.Position - spot).Magnitude < clearance then
+			return false
+		end
+	end
+	for _, other in npcs do
+		if other ~= npc and flat(other.root.Position - spot).Magnitude < clearance + other.kind.hull.X * 0.5 then
+			return false
+		end
+	end
+	for _, rock in rocks do
+		if flat(rock.position - spot).Magnitude < MOTHER.boulderRadius * 2.2 then
+			return false
+		end
+	end
+	return true
 end
 
 -- The nearest free boulder worth fetching.
@@ -657,14 +694,38 @@ local function frame(npc: Npc, now: number, dt: number)
 			setState(npc, "throw", now)
 		end
 	elseif npc.state == "dig" then
-		if toTarget then
+		local d = kind.dig
+		if toTarget and t < d.shakeFrom then
 			turnToward(npc, toTarget, TURN_RATE, dt)
 		end
-		if t >= kind.dig.take and not npc.took then
+		-- Boulders break out of the sand round her as she shakes.
+		while npc.risen < #d.rises and t >= d.rises[npc.risen + 1] do
+			npc.risen += 1
+			local base = Scorpion.base(npc.root.CFrame, kind)
+			local spot = base:PointToWorldSpace(Scorpion.DIG_SPOTS[npc.risen] * kind.scale)
+			local front = npc.risen == 1
+			if front or (#rocks < BOULDERS + 2 and digSpotFree(npc, spot)) then
+				local rock = placeRock(spot, true)
+				if front then
+					rock.claimed = true
+					npc.dug = rock
+				end
+			end
+		end
+		if t >= d.take and not npc.took then
 			npc.took = true
-			npc.carrySeed = roll:NextInteger(1, 1e6)
-			npc.model:SetAttribute("CarryFrom", nil)
-			npc.model:SetAttribute("CarrySeed", npc.carrySeed)
+			local rock = npc.dug
+			if rock and rock.model.Parent then
+				npc.carrySeed = rock.seed
+				npc.model:SetAttribute("CarryFrom", rock.position)
+				npc.model:SetAttribute("CarrySeed", rock.seed)
+				npc.dug = nil
+				takeRock(rock)
+			else
+				npc.carrySeed = roll:NextInteger(1, 1e6)
+				npc.model:SetAttribute("CarryFrom", nil)
+				npc.model:SetAttribute("CarrySeed", npc.carrySeed)
+			end
 		end
 		if t >= kind.dig.done then
 			setState(npc, "throw", now)
@@ -780,6 +841,8 @@ local function build(variant: string, index: number)
 		nextSting = now,
 		nextThink = now + roll:NextNumber(0, THINK),
 		calmSince = now,
+		risen = 0,
+		dug = nil,
 		stung = false,
 		thrown = false,
 		took = false,
@@ -857,6 +920,15 @@ function Scorpions.start()
 	for _ = 1, BOULDERS do
 		placeRock(freeSpot(), false)
 	end
+	-- Rocks built before the Blender boulders loaded get them when they do.
+	task.spawn(function()
+		local art = ReplicatedStorage:WaitForChild("Art", 60)
+		if art and art:WaitForChild("boulder", 60) then
+			for _, rock in rocks do
+				Boulder.dress(rock.model, rock.seed, MOTHER.boulderRadius)
+			end
+		end
+	end)
 	build("Mother", 1)
 	for index = 1, BROOD do
 		build("Small", index)
