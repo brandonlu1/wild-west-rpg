@@ -18,6 +18,10 @@
 	ironDeputy (2026-12-02): standing on y 0, facing -Z. Each "leg" folds
 	about `hinge` (toward the post); everything else above the hub swivels
 	about `pivot` (about Y). `muzzles` are the two barrels' ends.
+	shotgun (2026-12-02, Collateral Damage): in grip space (the hand's
+	RightGripAttachment at the origin, -Z the muzzle, +Y up), like
+	DeadeyeArtTable's rifle. `muzzle` is between the two barrels' ends.
+	Its meshes are VfxArt.MODELS.shotgun.
 ]]
 
 export type Piece = { name: string, kind: string, tone: string, at: Vector3, size: Vector3 }
@@ -81,6 +85,14 @@ local LegendaryArtTable = {
 			{ name = "deputyGuns", kind = "guns", tone = "steel", at = Vector3.new(0, 3.3, -1.11), size = Vector3.new(1.48, 0.64, 2.52) },
 			{ name = "deputyShield", kind = "shield", tone = "iron", at = Vector3.new(0, 3.425, -0.83), size = Vector3.new(2.1, 1.45, 0.24) },
 			{ name = "deputyBadge", kind = "badge", tone = "gold", at = Vector3.new(0, 3.03, -0.95), size = Vector3.new(0.7373, 0.7977, 0.1039) },
+		} :: { Piece },
+	},
+	shotgun = {
+		muzzle = Vector3.new(0, 0.26, -2.62),
+		pieces = {
+			{ name = "shotgunWood", kind = "wood", tone = "wood", at = Vector3.new(0, -0.05, 0.155), size = Vector3.new(0.24, 0.7, 2.79) },
+			{ name = "shotgunSteel", kind = "steel", tone = "iron", at = Vector3.new(0, 0.215, -1.225), size = Vector3.new(0.35, 0.47, 2.79) },
+			{ name = "shotgunBrass", kind = "brass", tone = "gold", at = Vector3.new(0, 0.1649, -1.2352), size = Vector3.new(0.07, 0.4597, 2.7103) },
 		} :: { Piece },
 	},
 }

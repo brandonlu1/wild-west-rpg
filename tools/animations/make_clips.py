@@ -3578,6 +3578,150 @@ def gun_kata():
     return keys
 
 
+# Curtain Call (after Jhin's ult): Deadeye's kneel with the long rifle, then
+# four slow heavy shots, the last after a held breath and kicking hardest.
+# The rifle (Deadeye's, in grip space) is in the hand from CURTAIN_SNIPER_IN
+# to CURTAIN_SNIPER_OUT. Tables.Brands CurtainCall must match.
+#   0.0  - 0.5   down on the knee, the rifle off the back and shouldered
+#   0.5  - 0.8   sighting
+#   0.85, 1.45, 2.05  shots 1-3: braced, kicked, back on the sights
+#   2.8          shot 4: the long hold, then the biggest kick, held
+#   2.9  - 3.45  lowered, back over the shoulder (gone at 3.2), standing
+CURTAIN_DRAW, CURTAIN_CHARGE, CURTAIN_ACT, CURTAIN_RECOVER = 0.5, 0.3, 2.1, 0.55
+CURTAIN_SECONDS = CURTAIN_DRAW + CURTAIN_CHARGE + CURTAIN_ACT + CURTAIN_RECOVER
+CURTAIN_SNIPER_IN, CURTAIN_SNIPER_OUT = 0.2, 3.2
+CURTAIN_SHOTS = (0.05, 0.65, 1.25, 2.0)  # into the fire phase
+
+
+def _rifle_pose(u, chest, grip, muzzle, guess, left=True, head=(4.0, -26.0, -10.0), kick=0.0):
+    """Deadeye's kneel (u 1) or standing (u 0) with the rifle at `grip`."""
+    pelvis = deadeye_stand_legs(u)
+    pelvis = (pelvis[0] + kick * 0.3, pelvis[1], pelvis[2], pelvis[3], pelvis[4], pelvis[5])
+    upper, shape = deadeye_upper(pelvis, chest, grip, muzzle, guess, left, head)
+    legs = deadeye_legs(pelvis) if u > 0.999 else {}
+    if 0.05 < u <= 0.999:
+        g = {"right": (20.0, 2.0, -60.0), "left": (30.0, 2.0, -60.0)}
+        legs = pinned_legs(pelvis, (0.5, 0.85 * u + 0.1 * (1 - u), -75.0 * u), (0.62 * u + 0.5 * (1 - u), -0.8 * u, 0.0), -8.0, g)
+    return merge({"LowerTorso": pelvis}, legs, upper), shape
+
+
+def curtain_call():
+    aim_grip = (-0.38, -0.12, -1.05)
+    reach_grip = (-0.05, 0.55, 0.25)
+    low_grip = (-0.3, -0.55, -0.85)
+    g = (60.0, -10.0, 95.0, 0.0)
+    ch = DEADEYE_CHEST
+    aim, g = _rifle_pose(1.0, ch, aim_grip, AHEAD, g)
+    braced, _ = _rifle_pose(1.0, (ch[0] - 4.0, ch[1] + 2.0, 0.0), (aim_grip[0] + 0.02, aim_grip[1] - 0.02, aim_grip[2] + 0.05),
+                            AHEAD, g, head=(8.0, -27.0, -12.0), kick=-0.4)
+    kicked, _ = _rifle_pose(1.0, (ch[0] + 8.0, ch[1] - 3.0, 0.0), (aim_grip[0], aim_grip[1] + 0.12, aim_grip[2] + 0.2),
+                            _unit((0.0, 0.25, -1.0)), g, head=(-4.0, -24.0, -8.0), kick=0.9)
+    big_kick, _ = _rifle_pose(1.0, (ch[0] + 14.0, ch[1] - 5.0, 2.0), (aim_grip[0], aim_grip[1] + 0.2, aim_grip[2] + 0.3),
+                              _unit((0.0, 0.45, -1.0)), g, head=(-10.0, -22.0, -6.0), kick=1.4)
+    settle, _ = _rifle_pose(1.0, (ch[0] + 3.0, ch[1] - 1.0, 0.0), (aim_grip[0], aim_grip[1] + 0.04, aim_grip[2] + 0.06),
+                            _unit((0.0, 0.08, -1.0)), g, head=(2.0, -25.0, -9.0), kick=0.3)
+    over_half, _ = _rifle_pose(0.55, (-2.0, 6.0, 0.0), reach_grip, DEADEYE_OVER_SHOULDER, (150.0, 20.0, 120.0, 0.0),
+                               left=False, head=(6.0, -10.0, 0.0))
+    over, _ = _rifle_pose(1.0, (-4.0, 8.0, 0.0), reach_grip, DEADEYE_OVER_SHOULDER, (150.0, 20.0, 120.0, 0.0),
+                          left=False, head=(6.0, -16.0, 0.0))
+    swing, _ = _rifle_pose(1.0, (-8.0, 14.0, 0.0), (-0.2, 0.15, -0.9), _unit((0.0, 0.35, -1.0)), (70.0, -5.0, 90.0, 0.0),
+                           head=(2.0, -22.0, -6.0))
+    lowered, _ = _rifle_pose(1.0, (-4.0, 8.0, 0.0), low_grip, DEADEYE_LOWERED, (40.0, -10.0, 80.0, 0.0), head=(10.0, -16.0, 0.0))
+    stow_half, _ = _rifle_pose(0.6, (-2.0, 6.0, 0.0), reach_grip, DEADEYE_OVER_SHOULDER, (150.0, 20.0, 120.0, 0.0),
+                               left=False, head=(4.0, -8.0, 0.0))
+    up, _ = _rifle_pose(0.0, (0.0, 0.0, 0.0), (-0.1, -1.1, -0.35), (0.0, -1.0, -0.12), (5.0, 3.0, 10.0, 0.0),
+                        left=False, head=(0.0, 0.0, 0.0))
+
+    D, C = CURTAIN_DRAW, CURTAIN_DRAW + CURTAIN_CHARGE
+    keys = [
+        (0.0, over_half, CUBIC, OUT_),
+        (0.16, over, LINEAR, IN),
+        (CURTAIN_SNIPER_IN + 0.02, over, CUBIC, OUT_),
+        (0.38, swing, CUBIC, OUT_),
+        (D - 0.04, aim, CUBIC, INOUT),
+    ]
+    for n, at in enumerate(CURTAIN_SHOTS):
+        t = C + at
+        last = n == len(CURTAIN_SHOTS) - 1
+        hold = 0.3 if last else 0.12  # the last one: a long breath held on the sights
+        keys += [
+            (round(t - hold, 3), braced, CUBIC, INOUT),
+            (round(t - 0.01, 3), braced, LINEAR, IN),
+            (round(t + 0.035, 3), big_kick if last else kicked, CUBIC, OUT_),
+        ]
+        if last:
+            keys.append((round(t + 0.1, 3), big_kick, CUBIC, INOUT))
+        else:
+            keys.append((round(t + 0.2, 3), settle, CUBIC, INOUT))
+            keys.append((round(t + 0.38, 3), aim, CUBIC, INOUT))
+    B = C + CURTAIN_ACT
+    keys += [
+        (round(B + 0.05, 3), settle, CUBIC, INOUT),
+        (round(B + 0.18, 3), lowered, CUBIC, INOUT),
+        (round(CURTAIN_SNIPER_OUT - 0.02, 3), stow_half, CUBIC, INOUT),
+        (round(CURTAIN_SECONDS, 3), up, CUBIC, OUT_),
+    ]
+    return keys
+
+
+# Collateral Damage (after Graves' ult): the double-barrel shouldered, braced,
+# one explosive slug, and the kick throws the body back (the simulation
+# moves the root: Movement.Brand.kickSpeed; the clip leans into it). The
+# shotgun (LegendaryArtTable.shotgun, grip space like the rifle) is in the
+# hands from COLLATERAL_IN to COLLATERAL_OUT. Tables.Brands CollateralDamage.
+#   0.0  - 0.25  swung up off the hip and shouldered
+#   0.25 - 0.45  braced, leaning into it
+#   0.45         the shot: thrown back, the muzzle up, a foot off the ground
+#   0.45 - 0.95  skidding back, then caught on the back foot
+#   0.95 - 1.55  broken open over the forearm, laid on the shoulder, gone
+COLLATERAL_DRAW, COLLATERAL_CHARGE, COLLATERAL_ACT, COLLATERAL_RECOVER = 0.25, 0.2, 0.5, 0.6
+COLLATERAL_SECONDS = COLLATERAL_DRAW + COLLATERAL_CHARGE + COLLATERAL_ACT + COLLATERAL_RECOVER
+COLLATERAL_IN, COLLATERAL_OUT = 0.08, 1.4
+
+
+def collateral_damage():
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+    aim_grip = (-0.38, -0.1, -1.0)
+
+    def pose(hips, feet, chest, grip, muzzle, guess, left=True, head=(4.0, -26.0, -10.0)):
+        legs = _legs_free(hips, feet[0], feet[1], g)
+        upper, shape = deadeye_upper(hips, chest, grip, muzzle, guess, left, head)
+        return merge({"LowerTorso": P(*hips)}, legs, upper), shape
+
+    stance = ((0.6, 0.45, 0.0), (0.6, -0.5, 0.0))  # right foot back, left ahead
+    skid = ((0.62, 0.75, 8.0), (0.6, -0.75, -12.0))
+    caught = ((0.62, 0.55, 0.0), (0.6, -0.6, -6.0))
+    guess = (60.0, -10.0, 95.0, 0.0)
+    hip, guess = pose(_hips(-2.0, 10.0, -0.2), stance, (-2.0, 6.0, 0.0), (-0.3, -0.75, -0.7), _unit((0.0, -0.3, -1.0)), guess,
+                      head=(2.0, -10.0, -4.0))
+    shoulder, guess = pose(_hips(-4.0, 18.0, -0.35), stance, (-6.0, 10.0, 0.0), aim_grip, AHEAD, guess)
+    braced, _ = pose(_hips(-10.0, 18.0, -0.45), stance, (-10.0, 12.0, 0.0), (aim_grip[0], aim_grip[1] - 0.02, aim_grip[2] + 0.04),
+                     AHEAD, guess, head=(8.0, -27.0, -12.0))
+    kicked, _ = pose(_hips(12.0, 14.0, -0.5), skid, (14.0, 6.0, 2.0), (aim_grip[0], aim_grip[1] + 0.3, aim_grip[2] + 0.35),
+                     _unit((0.0, 0.7, -0.7)), guess, head=(-12.0, -18.0, -4.0))
+    skidding, _ = pose(_hips(8.0, 14.0, -0.55), skid, (8.0, 6.0, 0.0), (aim_grip[0], aim_grip[1] + 0.2, aim_grip[2] + 0.25),
+                       _unit((0.0, 0.45, -0.9)), guess, head=(-6.0, -20.0, -6.0))
+    recovered, _ = pose(_hips(-2.0, 12.0, -0.4), caught, (-2.0, 8.0, 0.0), aim_grip, _unit((0.0, 0.1, -1.0)), guess)
+    broken, _ = pose(_hips(-2.0, 8.0, -0.3), caught, (2.0, 4.0, 0.0), (-0.3, -0.55, -0.8), DEADEYE_LOWERED, (40.0, -10.0, 80.0, 0.0),
+                     head=(12.0, -10.0, 0.0))
+    on_shoulder, _ = pose(_hips(0.0, 4.0, -0.15), caught, (0.0, 2.0, 0.0), (-0.05, 0.55, 0.25), DEADEYE_OVER_SHOULDER,
+                          (150.0, 20.0, 120.0, 0.0), left=False, head=(4.0, -6.0, 0.0))
+    up = merge(STAND_UP, mirror({"RightUpperArm": ZERO}))
+
+    D, C, A = COLLATERAL_DRAW, COLLATERAL_DRAW + COLLATERAL_CHARGE, COLLATERAL_DRAW + COLLATERAL_CHARGE + COLLATERAL_ACT
+    return [
+        (0.0, hip, CUBIC, OUT_),
+        (D - 0.03, shoulder, CUBIC, INOUT),
+        (C - 0.01, braced, LINEAR, IN),
+        (C + 0.04, kicked, CUBIC, OUT_),  # the shot: thrown back
+        (C + 0.25, skidding, CUBIC, INOUT),  # riding the kick
+        (A - 0.02, recovered, CUBIC, INOUT),  # caught on the back foot
+        (A + 0.2, broken, CUBIC, INOUT),  # broken open, the empties out
+        (COLLATERAL_OUT - 0.04, on_shoulder, CUBIC, INOUT),
+        (COLLATERAL_SECONDS, up, CUBIC, OUT_),
+    ]
+
+
 # Iron Deputy: the tripod pulled off the back over the right shoulder with
 # both hands, swung over and slammed down ahead, then the hat tipped to it.
 #   0.0 - 0.3  both hands over the right shoulder
@@ -3748,6 +3892,8 @@ CLIPS = [
     ("SheriffStarThrow", sheriff_star_throw(), False, ACTION4, None),
     ("FlashDraw", flash_draw(), False, ACTION4, None),
     ("GunKata", gun_kata(), False, ACTION4, None),
+    ("CurtainCall", curtain_call(), False, ACTION4, None),
+    ("CollateralDamage", collateral_damage(), False, ACTION4, None),
     ("IronDeputy", iron_deputy(), False, ACTION4, None),
     ("PowderKeg", powder_keg(), False, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),

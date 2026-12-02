@@ -27,7 +27,8 @@
 	           built from LegendFx's flipbook puffs, bursts and rings.
 	           The 2026-12-02 ones: FlashDrawArt, GunKataArt (Results
 	           "brandKata"), IronDeputyArt (Results "brandTurret") and
-	           PowderKegArt.
+	           PowderKegArt. Then CurtainCallArt (Results "brandSnipe") and
+	           CollateralDamageArt (Results "brandSlug").
 	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
@@ -68,6 +69,8 @@ local FlashDrawArt = require(script.FlashDrawArt)
 local GunKataArt = require(script.GunKataArt)
 local IronDeputyArt = require(script.IronDeputyArt)
 local PowderKegArt = require(script.PowderKegArt)
+local CurtainCallArt = require(script.CurtainCallArt)
+local CollateralDamageArt = require(script.CollateralDamageArt)
 
 local BrandController = {}
 
@@ -180,6 +183,12 @@ local function onResult(result: any)
 	elseif typeof(result) == "table" and result.kind == "brandTurret" then
 		IronDeputyArt.onShot(result)
 		return
+	elseif typeof(result) == "table" and result.kind == "brandSnipe" then
+		CurtainCallArt.onSnipe(result)
+		return
+	elseif typeof(result) == "table" and result.kind == "brandSlug" then
+		CollateralDamageArt.onSlug(result)
+		return
 	end
 	if typeof(result) ~= "table" or result.kind ~= "brandShot" then
 		return
@@ -262,6 +271,8 @@ function BrandController.start()
 		GunKataArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		IronDeputyArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		PowderKegArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		CurtainCallArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		CollateralDamageArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		updateSlot()
 	end)
 end

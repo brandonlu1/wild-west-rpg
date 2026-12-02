@@ -414,6 +414,34 @@ for i in range(0, 12, 2):  # ball tips, like a real deputy's star
 deputy.append((badge.build("deputyBadge", "gold"), "badge"))
 
 
+# --- Collateral Damage's shotgun (2026-12-02) ----------------------------------
+# A double-barrelled coach gun in grip space like Deadeye's rifle (the hand's
+# RightGripAttachment at the origin, -Z the muzzle, +Y up): walnut stock and
+# forend, two steel barrels side by side under a rib, hammers, a brass bead
+# and trigger guard. Chunky, so it reads from across the street.
+SHOTGUN_MUZZLE = (0.0, 0.26, -2.62)
+shotgun = []
+wood = Mesh()
+wood.box((0.0, -0.17, 0.12), (0.2, 0.46, 0.3))  # the wrist of the stock, in the hand
+wood.wedge(0.0, 0.12, 0.22, 1.55, 0.4, 0.66, y0=-0.36)  # the butt stock, deepening to the butt
+wood.box((0.0, 0.13, -0.88), (0.24, 0.16, 0.72))  # the forend under the barrels
+shotgun.append((wood.build("shotgunWood", "wood"), "wood"))
+
+steel = Mesh()
+steel.box((0.0, 0.16, -0.14), (0.27, 0.36, 0.62))  # the receiver
+for side in (-1, 1):
+    steel.tube("z", (side * 0.08, 0.26, 0.0), 0.08, SHOTGUN_MUZZLE[2], -0.42, sides=12)  # a barrel
+    steel.tube("z", (side * 0.08, 0.26, 0.0), 0.095, SHOTGUN_MUZZLE[2], SHOTGUN_MUZZLE[2] + 0.12, sides=12)  # its muzzle lip
+    steel.box((side * 0.07, 0.38, 0.06), (0.05, 0.14, 0.07))  # a hammer
+steel.box((0.0, 0.345, -1.5), (0.06, 0.03, 2.2))  # the rib between them
+shotgun.append((steel.build("shotgunSteel", "iron"), "steel"))
+
+brass = Mesh()
+brass.box((0.0, -0.04, -0.05), (0.05, 0.05, 0.34))  # the trigger guard
+brass.sphere((0.0, 0.37, SHOTGUN_MUZZLE[2] + 0.06), 0.035, rings=4, sides=6)  # the bead sight
+shotgun.append((brass.build("shotgunBrass", "gold"), "brass"))
+
+
 # --- review renders and export -------------------------------------------------
 
 def num(x):
@@ -462,6 +490,8 @@ if DO_RENDER:
     d = [o for o, _ in deputy]
     render(d, "iron_deputy.png", (-5.5, 4.5, -7.0), (0.0, 2.2, 0.0), lens=45)
     render(d, "iron_deputy_side.png", (-9.0, 3.0, 0.5), (0.0, 2.2, 0.0), lens=45)
+    g = [o for o, _ in shotgun]
+    render(g, "shotgun.png", (-3.2, 1.4, -2.4), (0.0, 0.1, -0.6), lens=45)
 
 
 def export(pieces, glb_name):
@@ -489,6 +519,7 @@ if DO_EXPORT:
     export(star, "SheriffStar.glb")
     export(keg, "PowderKeg.glb")
     export(deputy, "IronDeputy.glb")
+    export(shotgun, "Shotgun.glb")
     lua = f"""--!strict
 --[[
 	LegendaryArtTable: the pieces of the 2026-12-01 Legendaries' props, where
@@ -509,6 +540,10 @@ if DO_EXPORT:
 	ironDeputy (2026-12-02): standing on y 0, facing -Z. Each "leg" folds
 	about `hinge` (toward the post); everything else above the hub swivels
 	about `pivot` (about Y). `muzzles` are the two barrels' ends.
+	shotgun (2026-12-02, Collateral Damage): in grip space (the hand's
+	RightGripAttachment at the origin, -Z the muzzle, +Y up), like
+	DeadeyeArtTable's rifle. `muzzle` is between the two barrels' ends.
+	Its meshes are VfxArt.MODELS.shotgun.
 ]]
 
 export type Piece = {{ name: string, kind: string, tone: string, at: Vector3, size: Vector3 }}
@@ -543,6 +578,12 @@ local LegendaryArtTable = {{
 		muzzles = {{ {vec(MUZZLES[0])}, {vec(MUZZLES[1])} }},
 		pieces = {{
 {rows(deputy)}
+		}} :: {{ Piece }},
+	}},
+	shotgun = {{
+		muzzle = {vec(SHOTGUN_MUZZLE)},
+		pieces = {{
+{rows(shotgun)}
 		}} :: {{ Piece }},
 	}},
 }}

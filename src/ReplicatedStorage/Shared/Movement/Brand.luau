@@ -63,6 +63,15 @@
 	  Powder Keg (kind "keg")  set down, kicked (Brand.kegAt), shot
 	         (Brand.kegBlastAt)
 
+	The League of Legends inspired pair (2026-12-02):
+	  Curtain Call (kind "snipe")  down on one knee with the long rifle; the
+	         shots go off at Brand.snipeAt (their targets BrandService's,
+	         "brandSnipe")
+	  Collateral Damage (kind "slug")  the shotgun up and braced; the slug
+	         goes off as "fire" starts and the kick throws the body back
+	         (Brand.kickSpeed, the second Brand that moves it); the burst is
+	         BrandService's ("brandSlug")
+
 	While it lasts nothing else moves the body: no dash, roll, slide, crouch,
 	aiming, firing, drawing or reloading. It can't start during a roll or a
 	dash. It can start in the air. It is ready again `cooldown` seconds after
@@ -364,6 +373,32 @@ function Brand.dashSpeed(brand: Brands.Brand, elapsed: number): number
 	return (brand.dashDistance or 30) / act
 end
 
+-- Curtain Call: seconds into the use shot n (1 is the first) goes off, and
+-- how many shots there are.
+function Brand.snipeAt(brand: Brands.Brand, n: number): number
+	local times = brand.shotTimes
+	return brand.riseSeconds + (if times and times[n] then times[n] else (n - 1) * (brand.shotEvery or 0.6))
+end
+
+function Brand.snipeCount(brand: Brands.Brand): number
+	return if brand.shotTimes then #brand.shotTimes else 4
+end
+
+-- Collateral Damage: how fast the kick is throwing the body back `elapsed`
+-- seconds in (studs a second, against the aim). Hardest at the shot, easing
+-- to nothing over kickSeconds, kickDistance studs in all.
+function Brand.kickSpeed(brand: Brands.Brand, elapsed: number): number
+	if brand.kind ~= "slug" then
+		return 0
+	end
+	local kick = brand.kickSeconds or 0.3
+	local t = elapsed - brand.riseSeconds
+	if t < 0 or t >= kick then
+		return 0
+	end
+	return 2 * (brand.kickDistance or 14) / kick * (1 - t / kick)
+end
+
 -- Gun Kata: seconds into the use that jump n (1 is the first) starts, and
 -- that its two shots go off.
 function Brand.kataJumpAt(brand: Brands.Brand, n: number): number
@@ -648,6 +683,13 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 		local speed = Brand.dashSpeed(brand, now - started)
 		if speed > 0 then
 			drift = Brand.aim(character) * speed
+		end
+	end
+	-- Collateral Damage's kick: straight back against the aim.
+	if brand.kind == "slug" and started then
+		local speed = Brand.kickSpeed(brand, now - started)
+		if speed > 0 then
+			drift = -Brand.aim(character) * speed
 		end
 	end
 

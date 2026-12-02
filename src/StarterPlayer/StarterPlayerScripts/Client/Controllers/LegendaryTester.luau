@@ -39,6 +39,8 @@ local KIND_NAMES = {
 	star = "Boomerang",
 	dash = "Dash",
 	kata = "Gun Kata",
+	snipe = "Sniper",
+	slug = "Blast",
 	turret = "Summon",
 	keg = "Explosive",
 }

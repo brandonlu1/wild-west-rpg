@@ -45,8 +45,10 @@ export type Brand = {
 	-- up to six foes from impossible angles, then all of them again on the
 	-- holster click), "turret" (Iron Deputy: a twin-revolver
 	-- tripod that shoots on its own) and "keg" (Powder Keg: kicked rolling,
-	-- then shot).
-	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg",
+	-- then shot). Then "snipe" (Curtain Call: four kneeling rifle shots
+	-- across the map, the last a crit) and "slug" (Collateral Damage: one
+	-- explosive shotgun slug, the kick throwing the shooter back).
+	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg" | "snipe" | "slug",
 	cooldown: number, -- seconds from the end of one use to the next
 	-- The active power, in two halves: before the shooting starts
 	-- (riseSeconds: Dust Devil's rise, Deadeye's kneel, draw and charge) and
@@ -190,6 +192,29 @@ export type Brand = {
 	rollSeconds: number?,
 	shotDelay: number?,
 	edgeShare: number?,
+	-- Curtain Call. Down on one knee with the long rifle (sniperIn to
+	-- sniperOut); shot n goes off shotTimes[n] seconds into the fire phase.
+	-- Each finds the target nearest the aim line within `cone` degrees across
+	-- and `radius` studs that it can see, and hits it for `damage`; the last
+	-- shot does critMultiplier times that (the finisher) and throws NPCs back.
+	shotTimes: { number }?,
+	cone: number?,
+	critMultiplier: number?,
+	-- Collateral Damage. One explosive slug as the fire phase starts: the
+	-- kick throws the body kickDistance studs back over kickSeconds (easing
+	-- out). The slug flies slugSpeed studs a second along the aim, `width`
+	-- across, and stops at the first target (`damage`), the first wall, or
+	-- slugRange; there it bursts into a cone `radius` long and `cone` degrees
+	-- across, on along the aim: everyone in it takes coneDamage and NPCs are
+	-- thrown (launch: studs a second out, up). The shotgun is in the hands
+	-- from shotgunIn to shotgunOut.
+	kickDistance: number?,
+	kickSeconds: number?,
+	slugSpeed: number?,
+	slugRange: number?,
+	coneDamage: number?,
+	shotgunIn: number?,
+	shotgunOut: number?,
 }
 
 local Brands: { [string]: Brand } = {
@@ -600,6 +625,84 @@ local Brands: { [string]: Brand } = {
 		clips = { whole = "powderKeg" },
 		cameraDistance = 24,
 	},
+
+	-- The League of Legends inspired pair (user, 2026-12-02: High Noon and
+	-- "gun abilities that make sense in league", picked 2 and 3 of five).
+
+	-- Curtain Call (after Jhin's ult): down on one knee, four slow heavy
+	-- rifle shots across the map, the fourth a crit.
+	CurtainCall = {
+		key = "CurtainCall",
+		name = "Curtain Call",
+		rarity = "Legendary",
+		text = "Kneel with the long rifle and fire four heavy shots at whoever is in your sights, clear across the map. The fourth always crits.",
+		kind = "snipe",
+		cooldown = 2,
+		riseSeconds = 0.8, -- down on the knee, the rifle off the back 0.5; sighting 0.3
+		fireSeconds = 2.65, -- the four shots 2.1, the rifle back over the shoulder 0.55
+		drawSeconds = 0.5,
+		chargeSeconds = 0.3,
+		actSeconds = 2.1,
+		recoverSeconds = 0.55,
+		sniperIn = 0.2,
+		sniperOut = 3.2,
+		shotTimes = { 0.05, 0.65, 1.25, 2.0 }, -- the last after a held breath
+		cone = 50,
+		critMultiplier = 3,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.6,
+		radius = 150,
+		damage = 70, -- each of the first three; the fourth 210
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0,
+		maxPower = 100,
+		clips = { whole = "curtainCall" },
+		cameraDistance = 16,
+	},
+
+	-- Collateral Damage (after Graves' ult): one explosive shotgun slug, the
+	-- kick throwing the shooter back, a cone of fire past the first target.
+	CollateralDamage = {
+		key = "CollateralDamage",
+		name = "Collateral Damage",
+		rarity = "Legendary",
+		text = "One explosive slug from the shotgun, with a kick that throws you back through the dirt. It blasts the first foe it meets and bursts into a cone of fire behind them.",
+		kind = "slug",
+		cooldown = 2,
+		riseSeconds = 0.45, -- the shotgun up 0.25, braced 0.2
+		fireSeconds = 1.1, -- the kick and skid 0.5, the pump and the shotgun away 0.6
+		drawSeconds = 0.25,
+		chargeSeconds = 0.2,
+		actSeconds = 0.5,
+		recoverSeconds = 0.6,
+		shotgunIn = 0.08,
+		shotgunOut = 1.4,
+		kickDistance = 14,
+		kickSeconds = 0.3,
+		slugSpeed = 180,
+		slugRange = 28,
+		width = 3,
+		cone = 70,
+		coneDamage = 85,
+		launch = Vector2.new(40, 22),
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1,
+		radius = 20, -- the burst cone's length
+		damage = 110, -- the slug's own hit
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "collateralDamage" },
+		cameraDistance = 22,
+	},
 }
 
 
@@ -608,7 +711,8 @@ module.list = Brands
 
 -- The order the Legendary test panel lists them in (Client BrandTester).
 module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar",
-	"FlashDraw", "GunKata", "IronDeputy", "PowderKeg" }
+	"FlashDraw", "GunKata", "IronDeputy", "PowderKeg",
+	"CurtainCall", "CollateralDamage" }
 
 -- The CollectionService tag the server puts on every NPC model that can use
 -- a Brand (players' characters need none). Clients draw a Brand's effects
@@ -653,6 +757,10 @@ function module.shots(brand: Brand): number
 		return brand.cards or 5
 	elseif brand.kind == "kata" then
 		return brand.jumps or 6
+	elseif brand.kind == "snipe" then
+		return if brand.shotTimes then #brand.shotTimes else 4
+	elseif brand.kind == "slug" then
+		return 1
 	elseif brand.kind == "turret" then
 		return math.floor((brand.turretSeconds or 0) / brand.shotEvery + 1e-6)
 	end
