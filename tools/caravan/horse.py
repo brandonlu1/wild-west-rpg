@@ -664,7 +664,7 @@ _plain_head = Tube(head_stations(HEAD_ROWS), JH)
 EYE_T = _plain_head.t_where(head_f, 0.31)
 EYE_U = 0.41 * JH
 EYE = _plain_head.point(EYE_T, -EYE_U)   # -u is the horse's right (+x) on the head and neck
-EYE_R = 0.135
+EYE_R = 0.155                            # big, friendly eyes (stylized)
 NOSTRIL = _plain_head.point(_plain_head.t_where(head_f, 0.95), -0.34 * JH)
 HEAD = Tube(head_stations(HEAD_ROWS), JH, bulges=[
     ((EYE.x - 0.04, EYE.y + 0.15, EYE.z + 0.04), 0.18, 0.06),      # the brow over the eye
@@ -676,8 +676,18 @@ HEAD = Tube(head_stations(HEAD_ROWS), JH, bulges=[
 JAW = Tube(head_stations(JAW_ROWS), JL)
 
 
+def chunky(stations, below=2.1, k=1.22):
+    """Stylized legs: the lower leg thicker."""
+    out = []
+    for st in stations:
+        c, rx, top, bot = st[0], st[1], st[2], st[3]
+        f = 1 + (k - 1) * min(max((below - c[1]) / 0.6, 0.0), 1.0)
+        out.append((c, rx * f, top * f, bot * f, *st[4:]))
+    return out
+
+
 def front_leg(s):
-    return Tube([
+    return Tube(chunky([
         ((0.62 * s, 5.20, -2.05), 0.62, 0.36, 0.36),    # the shoulder, inside the body
         ((0.74 * s, 4.30, -2.05), 0.56, 0.40, 0.36),    # the upper arm
         ((0.80 * s, 3.40, -1.95), 0.48, 0.36, 0.32),    # the elbow
@@ -688,11 +698,11 @@ def front_leg(s):
         ((0.78 * s, 0.78, -2.15), 0.225, 0.19, 0.19),   # the fetlock
         ((0.78 * s, 0.50, -2.27), 0.16, 0.16, 0.16),    # the pastern slopes forward
         ((0.78 * s, 0.34, -2.36), 0.21, 0.20, 0.20),    # the coronet, at the top of the hoof
-    ], JL, ref=(1, 0, 0), bulges=[((0.88, 3.05, -1.82), 0.36, 0.05), ((0.78, 1.92, -2.24), 0.16, 0.04), ((0.78, 0.80, -1.99), 0.14, 0.04)])
+    ]), JL, ref=(1, 0, 0), bulges=[((0.88, 3.05, -1.82), 0.36, 0.05), ((0.78, 1.92, -2.24), 0.16, 0.04), ((0.78, 0.80, -1.99), 0.14, 0.04)])
 
 
 def hind_leg(s):
-    return Tube([
+    return Tube(chunky([
         ((0.66 * s, 5.10, 2.50), 0.85, 0.45, 0.45),     # inside the quarters
         ((0.82 * s, 4.40, 2.30), 0.80, 0.46, 0.42),     # the thigh
         ((0.90 * s, 3.90, 1.95), 0.62, 0.40, 0.34),     # the stifle
@@ -704,9 +714,17 @@ def hind_leg(s):
         ((0.80 * s, 0.78, 2.86), 0.225, 0.19, 0.19),    # the fetlock
         ((0.80 * s, 0.50, 2.74), 0.16, 0.16, 0.16),     # the pastern
         ((0.80 * s, 0.34, 2.66), 0.21, 0.20, 0.20),     # the coronet
-    ], JL, ref=(1, 0, 0), bulges=[((0.96, 3.35, 2.25), 0.40, 0.05), ((0.84, 2.48, 3.40), 0.16, 0.06), ((0.80, 0.80, 3.02), 0.14, 0.04)])
+    ]), JL, ref=(1, 0, 0), bulges=[((0.96, 3.35, 2.25), 0.40, 0.05), ((0.84, 2.48, 3.40), 0.16, 0.06), ((0.80, 0.80, 3.02), 0.14, 0.04)])
 
 
+TAIL_STATIONS = [
+    ((0, 5.62, 3.82), 0.17, 0.16, 0.17),
+    ((0, 5.30, 4.20), 0.22, 0.20, 0.22),
+    ((0, 4.75, 4.40), 0.26, 0.23, 0.26),
+    ((0, 3.60, 4.58), 0.30, 0.26, 0.30),
+    ((0, 2.60, 4.62), 0.26, 0.23, 0.26),
+    ((0, 1.80, 4.56), 0.10, 0.09, 0.10),
+]
 TAIL = Tube([
     ((0, 5.62, 3.82), 0.15, 0.14, 0.15),
     ((0, 5.30, 4.20), 0.19, 0.17, 0.19),
@@ -841,42 +859,55 @@ def build_body():
 
 
 def build_hair():
-    """The mane, forelock and tail as big flowing locks, fused into one smooth piece."""
+    """The mane, forelock and tail as big chunky locks (stylized), fused into one smooth piece."""
     F = sk.Forms()
     F.tag = "hair"
-    right = Vector((1, 0, 0))
-    # The mane: two layers of locks along the crest, falling to the right side.
-    count = 15
-    for layer in range(2):
-        for k in range(count):
-            t = 0.18 + 0.8 * (k + 0.5 * layer) / count
-            if t > 0.985:
-                continue
-            crest = NECK.point(t, 0)
-            n = NECK.normal(t, 0)
-            back = -NECK.frame(t)[0]
-            L = (1.25 - 0.35 * abs(t - 0.55) * 2) * (1.0 if layer == 0 else 0.8)
-            d = right * 0.85 + Vector((0, -1, 0)) * 0.55 + back * 0.35
-            lock(F, crest - n * 0.04 + right * (0.06 * layer), d, L, 0.2 if layer == 0 else 0.17, n + right, bend_out=0.18, droop=0.3)
-    # The forelock: three locks over the forehead.
-    for k, x in enumerate((-0.12, 0.0, 0.12)):
-        root = head_point(0.03, 0.22, x)
-        lock(F, root, HEAD_DIR * 0.9 + HEAD_UP * 0.25 + Vector((x * 2.0, 0, 0)), 0.62 - 0.08 * abs(k - 1), 0.12, HEAD_UP,
-             bend_out=0.1, droop=0.05)
-    # The tail: a dock, then big locks hanging from it, flaring and swinging out.
-    loft_into(F, TAIL, 0.1, 16)
-    dock = TAIL.centre(0.25)
-    for k in range(10):
-        a = 2 * math.pi * k / 10
-        out = Vector((math.cos(a), 0, math.sin(a) * 0.6))
-        root = TAIL.centre(0.18 + 0.05 * (k % 3)) + out * 0.12
-        d = Vector((0, -1, 0.18)) + out * 0.3
-        lock(F, root, d, 2.9 + 0.35 * math.sin(a * 2.3), 0.22, out + Vector((0, 0, 0.3)), bend_out=0.1, droop=0.0)
+    up = Vector((0, 1, 0))
+    # The mane: locks rooted on the crest that drape over the left side of the
+    # neck (+u on this file's tubes), a few falling right,
+    # and short spiky tufts standing along the crest.
+    for k in range(17):
+        t = 0.14 + 0.84 * k / 16
+        crest, n = NECK.point(t, 0), NECK.normal(t, 0)
+        back = -NECK.frame(t)[0]
+        fall = 0.3 + 0.15 * (1 - abs(t - 0.55) * 2)              # how far down the side (fraction of the half girth)
+        tt = max(t - 0.04, 0.0)
+        side_pt, side_n = NECK.point(tt, fall * JN), NECK.normal(tt, fall * JN)     # the mane falls to the left (+u)
+        root = crest + n * 0.05
+        tip = side_pt + side_n * 0.14 + back * 0.1
+        length = (tip - root).length * 1.15
+        F.spike(root, root + (tip - root).normalized() * length, 0.22, bend=(n + side_n).normalized() * (0.22 * length),
+                n=12, samples=10, squash=0.45, up=(n + side_n).normalized(), power=1.15, tip_r=0.01)
+        if k % 2 == 0:                                           # the right side: shorter
+            lp, ln = NECK.point(tt, -0.22 * JN), NECK.normal(tt, -0.22 * JN)
+            tip_l = lp + ln * 0.12 + back * 0.08
+            F.spike(root, tip_l, 0.17, bend=(n + ln).normalized() * 0.12, n=12, samples=8, squash=0.45,
+                    up=(n + ln).normalized(), power=1.15, tip_r=0.01)
+        if k % 2 == 1 and 0.2 < t < 0.95:                        # spiky tufts along the crest
+            F.spike(crest - n * 0.02, crest + (n * 0.8 + back * 0.6).normalized() * 0.42, 0.13, bend=back * 0.05, n=10,
+                    samples=6, squash=0.55, up=back, power=1.2, tip_r=0.008)
+    # The forelock: four locks over the forehead between the ears.
+    for x in (-0.14, -0.05, 0.05, 0.14):
+        root = head_point(0.02, 0.28, x)
+        tip = head_point(0.30 - abs(x) * 0.4, 0.3, x * 1.6)
+        F.spike(root, tip, 0.13, bend=HEAD_UP * 0.12, n=10, samples=8, squash=0.45, up=HEAD_UP, power=1.1, tip_r=0.008)
+    # The tail: a short dock, then a full fan of long flowing locks.
+    dock = Tube([TAIL_STATIONS[0], TAIL_STATIONS[1], TAIL_STATIONS[2]], 6)
+    loft_into(F, dock, 0.06, 16)
+    base = dock.centre(0.7)
+    for k in range(14):
+        a = 2 * math.pi * k / 14
+        out = Vector((math.cos(a), 0.0, math.sin(a) * 0.7))
+        root = dock.centre(0.45 + 0.4 * ((k * 7) % 5) / 5) + out * 0.1
+        length = 3.0 + 0.4 * math.sin(a * 2.7) - (0.35 if out.z < -0.3 else 0.0)
+        d = (Vector((0, -1, 0.22)) + out * 0.32).normalized()
+        F.spike(root, root + d * length, 0.27, bend=out * (0.22 * length) + Vector((0, 0, 0.2)), n=12, samples=10,
+                squash=0.55, up=out, power=1.05, tip_r=0.02)
     S = sk.Sculpt(F, "Hair", 0.026)
-    S.smooth(6, None, 0.4)
-    v = 200 + 55 * np.clip(S.along, 0, 1) ** 1.3               # darker at the roots, light at the tips
+    S.smooth(5, None, 0.4)
+    v = 196 + 59 * np.clip(S.along, 0, 1) ** 1.3                # darker at the roots, lighter at the tips
     cav = S.cavity(wide=6)
-    v *= 1 - 0.3 * np.clip(cav, 0, 1)
+    v *= 1 - 0.32 * np.clip(cav, 0, 1)
     S.colour = np.repeat(np.clip(S.blur(v, 1), 0, 255)[:, None], 3, axis=1)
     S.rough = np.full(len(S.P), 0.6)
     S.store_paint()
@@ -932,7 +963,7 @@ def piece(name, bone, group, build):
 def hoof(x, z_top, front):
     def build(B):
         z_ground = z_top - (0.07 if front else 0.07) * (1 if front else -1) * -1 if False else z_top + (-0.07 if front else -0.06)
-        levels = [(0.0, 0.31, z_ground), (0.13, 0.285, z_ground + 0.02), (0.27, 0.245, z_top + (-0.02 if front else -0.02)), (0.40, 0.215, z_top)]
+        levels = [(0.0, 0.37, z_ground), (0.13, 0.34, z_ground + 0.02), (0.27, 0.295, z_top + (-0.02 if front else -0.02)), (0.40, 0.26, z_top)]
         n = 14
         rings = []
         for y, r, zc in levels:
