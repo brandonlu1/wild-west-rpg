@@ -179,6 +179,7 @@ class Forms:
         self.bm = bmesh.new()
         self.tag_layer = self.bm.faces.layers.int.new("tag")
         self.flow_layers = [self.bm.faces.layers.float.new(n) for n in ("fx", "fy", "fz")]
+        self.along_layer = self.bm.faces.layers.float.new("along")   # 0 at a spike's root .. 1 at its tip
         self.tags = []          # tag names, by id
         self.tag = "fur"
 
@@ -195,6 +196,8 @@ class Forms:
         f[self.tag_layer] = self._tag_id()
         for layer, value in zip(self.flow_layers, flow):
             f[layer] = value
+        if len(flow) > 3:
+            f[self.along_layer] = flow[3]
 
     def _loft(self, rings, flows):
         """rings: lists of points (same count); closed with a fan at each end."""
@@ -279,16 +282,16 @@ class Forms:
             c = base + (tip - base) * t + bend * (4 * t * (1 - t))
             rr = r * (1 - t) ** power + tip_r
             pts.append([c + ax * (rr * math.cos(2 * math.pi * k / n)) + ay * (rr * squash * math.sin(2 * math.pi * k / n)) for k in range(n)])
-            flows.append(tuple(d))
+            flows.append((d.x, d.y, d.z, min(t + 0.5 / samples, 1.0)))
         self._loft(pts, flows)
 
     def finish(self, name):
-        """-> (object, BVH tree of the shapes, per-face tag ids, per-face flow)."""
+        """-> (object, BVH tree of the shapes, per-face tag ids, per-face flow (+ along, the 4th column))."""
         bm = self.bm
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.faces.ensure_lookup_table()
         tags = np.array([f[self.tag_layer] for f in bm.faces], dtype=np.int32)
-        flow = np.array([[f[layer] for layer in self.flow_layers] for f in bm.faces], dtype=np.float64)
+        flow = np.array([[f[layer] for layer in self.flow_layers] + [f[self.along_layer]] for f in bm.faces], dtype=np.float64)
         tree = BVHTree.FromBMesh(bm)
         me = bpy.data.meshes.new(name)
         bm.to_mesh(me)
@@ -321,7 +324,7 @@ class Sculpt:
         log(f"{name}: fused into {n} points")
         # What each point is, and its fur's flow: from the nearest shape.
         tag = np.zeros(n, dtype=np.int32)
-        flow = np.zeros((n, 3))
+        flow = np.zeros((n, 4))
         for i in range(n):
             x, y, z = self.P[i]
             hit = tree.find_nearest((-x, z, y))
@@ -329,7 +332,8 @@ class Sculpt:
                 tag[i] = face_tags[hit[2]]
                 flow[i] = face_flow[hit[2]]
         self.tag = tag
-        self.flow = flow
+        self.flow = flow[:, :3].copy()
+        self.along = flow[:, 3].copy()           # how far along its spike each point is (0 off any spike)
         e = np.empty(len(obj.data.edges) * 2, dtype=np.int32)
         obj.data.edges.foreach_get("vertices", e)
         self.edges = e.reshape(-1, 2)
@@ -754,7 +758,34 @@ def unwrap(low, boost=None, margin=0.003):
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
-def bake(high, low, size, out, name, extrusion=0.08, material=None):
+def toon_material(name="Toon", roughness=0.75):
+    """A stylized surface: the sculpt's painted colour (the `Col` attribute), matte, no fine detail."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    a = nt.nodes.new("ShaderNodeAttribute")
+    a.attribute_name = "Col"
+    nt.links.new(a.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = roughness
+    return m
+
+
+def flat_material(name, rgb, roughness=0.5, emission=0.0):
+    """One colour (sRGB 0..255), for previews of pieces the game colours by role."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    c = (*srgb_to_linear(np.array(rgb) / 255.0), 1.0)
+    bsdf.inputs["Base Color"].default_value = c
+    bsdf.inputs["Roughness"].default_value = roughness
+    if emission > 0:
+        bsdf.inputs["Emission Color"].default_value = c
+        bsdf.inputs["Emission Strength"].default_value = emission
+    return m
+
+
+def bake(high, low, size, out, name, extrusion=0.08, material=None, colour_only=False):
     """Bake the sculpt's colour, surface detail (normal) and roughness onto the
     game copy, from `material` on the sculpt (fur_material by default). Returns
     the material now on `low`."""
@@ -786,8 +817,11 @@ def bake(high, low, size, out, name, extrusion=0.08, material=None):
         return img, node
 
     col, col_node = image("Color", True)
-    nrm, nrm_node = image("Normal", False)
-    rgh, rgh_node = image("Roughness", False)
+    if colour_only:
+        nrm = rgh = nrm_node = rgh_node = None
+    else:
+        nrm, nrm_node = image("Normal", False)
+        rgh, rgh_node = image("Roughness", False)
 
     def run(kind, node, img, **kw):
         for n in lt.nodes:
@@ -805,16 +839,18 @@ def bake(high, low, size, out, name, extrusion=0.08, material=None):
         log(f"{name}: baked {kind.lower()} -> {os.path.basename(img.filepath_raw)}")
 
     run("DIFFUSE", col_node, col, pass_filter={"COLOR"})
-    run("NORMAL", nrm_node, nrm)
-    run("ROUGHNESS", rgh_node, rgh)
-
-    nmap = lt.nodes.new("ShaderNodeNormalMap")
-    sep = lt.nodes.new("ShaderNodeSeparateColor")
     lt.links.new(col_node.outputs["Color"], bsdf.inputs["Base Color"])
-    lt.links.new(nrm_node.outputs["Color"], nmap.inputs["Color"])
-    lt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
-    lt.links.new(rgh_node.outputs["Color"], sep.inputs["Color"])
-    lt.links.new(sep.outputs["Red"], bsdf.inputs["Roughness"])
+    if colour_only:
+        bsdf.inputs["Roughness"].default_value = 0.75
+    else:
+        run("NORMAL", nrm_node, nrm)
+        run("ROUGHNESS", rgh_node, rgh)
+        nmap = lt.nodes.new("ShaderNodeNormalMap")
+        sep = lt.nodes.new("ShaderNodeSeparateColor")
+        lt.links.new(nrm_node.outputs["Color"], nmap.inputs["Color"])
+        lt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+        lt.links.new(rgh_node.outputs["Color"], sep.inputs["Color"])
+        lt.links.new(sep.outputs["Red"], bsdf.inputs["Roughness"])
     bsdf.inputs["Metallic"].default_value = 0.0
     scene.render.engine = engine
     return lm

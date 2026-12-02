@@ -62,7 +62,7 @@ export type Variant = {
 	aggro: number,
 	respawn: number,
 	eyeGlow: Color3,
-	colors: { [string]: Color3 }, -- coat (the fur's base, under the fur texture), pale (jaw), tooth, bone, claw, tip (the coyote's tail tip)
+	colors: { [string]: Color3 }, -- coat (the fur's base, under the fur texture), pale (jaw), tooth, bone, claw, tip (the coyote's tail tip), pupil
 }
 
 Canine.VARIANTS = {
@@ -86,6 +86,7 @@ Canine.VARIANTS = {
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
 			claw = Color3.fromRGB(44, 38, 34),
+			pupil = Color3.fromRGB(12, 10, 10), -- the Pupils piece (wolf.py v4); the iris is the glowing Eyes piece
 			tip = Color3.fromRGB(38, 32, 28),
 		},
 	} :: Variant,
@@ -110,6 +111,7 @@ Canine.VARIANTS = {
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
 			claw = Color3.fromRGB(44, 38, 34),
+			pupil = Color3.fromRGB(12, 10, 10), -- the Pupils piece (wolf.py v4); the iris is the glowing Eyes piece
 			tip = Color3.fromRGB(38, 32, 28),
 		},
 	} :: Variant,
@@ -134,6 +136,7 @@ Canine.VARIANTS = {
 			tooth = Color3.fromRGB(240, 236, 224),
 			bone = Color3.fromRGB(214, 200, 172),
 			claw = Color3.fromRGB(44, 38, 34),
+			pupil = Color3.fromRGB(12, 10, 10), -- the Pupils piece (wolf.py v4); the iris is the glowing Eyes piece
 			tip = Color3.fromRGB(38, 32, 28),
 		},
 	} :: Variant,
