@@ -943,3 +943,37 @@ clip("Shockwave", shockwave(), loop=False, priority=ACTION4, group="Shotgun", la
      props=[("shotgun", [(0.0, "R")])],
      events=[(SHOCKWAVE_AT, "shot", "shotgun"), (SHOCKWAVE_AT, "ground", "shotgun")],
      lua=f"shotAt = {SHOCKWAVE_AT}")
+
+
+# --- the carry: low ready over the walk (2026-12-02) -----------------------------
+# The game plays these with the long gun out but down while the legs walk, run,
+# crouch or hang in the air (Shared/Movement/Animate): the walk's own arm swing
+# would otherwise swing the gun about. Upper body on the walk's hips (NEUTRAL),
+# both hands on the gun, the muzzle down and forward. The pose is the one the
+# draws and Lever Rush end on, so the hand-overs match; only a small bob and
+# breath move, slow and slight so it never fights the stride it is laid over
+# (it plays at its own speed, not the walk's).
+CARRY_SECONDS = 1.2
+
+
+def carry(forend, grip=(0.6, -0.32, -0.92), chest=(-3.0, -14.0, 0.0), hd=(4.0, 16.0, 0.0)):
+    g = guesses()
+
+    def at(lift=0.0, breath=0.0, sway=0.0):
+        c = (chest[0] - breath, chest[1] + sway, chest[2])
+        return merge_all(lean(NEUTRAL, c), head(hd[0] + 0.5 * breath, hd[1] - sway, hd[2]),
+                         two_hands(NEUTRAL, c, vadd(grip, (0.0, lift, 0.0)), READY_FWD, UP, g, forend))
+
+    a = at()
+    b = at(lift=-0.025, breath=1.0, sway=1.5)
+    return [K(0.0, a, CUBIC, INOUT), K(CARRY_SECONDS / 2, b, CUBIC, INOUT), K(CARRY_SECONDS, a, CUBIC, INOUT)]
+
+
+clip("RifleCarry", carry(RIFLE_FOREND), loop=True, priority=ACTION2, only=UPPER, group="Rifle", label="Carry",
+     desc="Low ready over the walk: both hands on, the stock by the right hip, the muzzle down and forward; a slight "
+          "bob and breath. Upper body, built on the walk's hips; the pose the draw and Lever Rush end on.",
+     props=[("rifle", [(0.0, "R")])], base="AnimeWalk")
+clip("ShotgunCarry", carry(SHOTGUN_FOREND), loop=True, priority=ACTION2, only=UPPER, group="Shotgun", label="Carry",
+     desc="Low ready over the walk, as the draw settles: both hands on, the muzzle down and forward; a slight bob "
+          "and breath. Upper body, built on the walk's hips.",
+     props=[("shotgun", [(0.0, "R")])], base="AnimeWalk")

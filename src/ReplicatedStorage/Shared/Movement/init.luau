@@ -16,9 +16,11 @@
 	Q: it beats every other push and blocks the rest while it lasts, and its
 	push also holds the body up in the air), then Momentum.step (the ground
 	speed climbs and falls over a moment, and letting go coasts to a stop on
-	the push), sets the one shared push, runs Equip.step (bare hands or pistol, key 1), Gun.step (aim
-	and fire once the pistols are drawn, animation only for now) and
-	Facing.step (while the pistols are out, face where the camera looks), then
+	the push), sets the one shared push, runs Equip.step (bare hands, the
+	pistols on key 1 or the long gun on key 2, never both), Gun.step (the
+	pistols' aim, fire, reload and Burst Fire once they are drawn),
+	LongGun.step (the same for the long gun, with its signature on Z) and
+	Facing.step (while either is out, face where the camera looks), then
 	Animate.step (which clips play). Looks that don't change the game (dust,
 	FOV punch, the touch buttons, the aim camera and crosshair) are in the
 	client's MovementController and AimController, outside the simulation.
@@ -46,12 +48,14 @@ local Facing = require(script.Facing)
 local Gun = require(script.Gun)
 local GunProp = require(script.GunProp)
 local Inputs = require(script.Inputs)
+local LongGun = require(script.LongGun)
+local LongGunProp = require(script.LongGunProp)
 local Momentum = require(script.Momentum)
 local Ride = require(script.Ride)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "Crouch", "Reload", "Brand", "Burst" }
+local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
 
 export type Rig = {
 	player: Player,
@@ -66,6 +70,7 @@ export type Rig = {
 	aimAction: InputAction?,
 	sprintAction: InputAction?,
 	equipAction: InputAction?,
+	equipLongAction: InputAction?, -- key 2, the long gun
 	crouchAction: InputAction?,
 	reloadAction: InputAction?,
 	brandAction: InputAction?,
@@ -84,6 +89,8 @@ Movement.Facing = Facing
 Movement.Crouch = Crouch
 Movement.Momentum = Momentum
 Movement.GunProp = GunProp
+Movement.LongGun = LongGun
+Movement.LongGunProp = LongGunProp
 Movement.Brand = Brand
 Movement.Ride = Ride
 
@@ -159,6 +166,7 @@ local function addRig(player: Player, character: Model)
 		aimAction = actions.Aim,
 		sprintAction = actions.Sprint,
 		equipAction = actions.Equip,
+		equipLongAction = actions.EquipLong,
 		crouchAction = actions.Crouch,
 		reloadAction = actions.Reload,
 		brandAction = actions.Brand,
@@ -242,9 +250,18 @@ function Movement.start()
 				end
 				local firedAt = Gun.firedAt(character)
 				local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
-				Equip.step(rig, now, shooting or Gun.isReloading(character, now) or Gun.isBursting(character, now))
+				Equip.step(
+					rig,
+					now,
+					shooting
+						or Gun.isReloading(character, now)
+						or Gun.isBursting(character, now)
+						or LongGun.isBusy(character, now)
+				)
 				local ready = Equip.isReady(character, now)
 				Gun.step(rig, now, not ready, ready)
+				local longReady = LongGun.isReady(character, now)
+				LongGun.step(rig, now, not longReady, longReady)
 				Facing.step(rig, false)
 				Animate.step(rig, now, deltaTime)
 				continue
@@ -274,12 +291,15 @@ function Movement.start()
 			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding)
 
 			-- After the slide's step, which may hand AutoRotate back as a slide
-			-- ends; the Brand holds it off again. It can't start mid Burst Fire,
-			-- whose shots are already on their way.
+			-- ends; the Brand holds it off again. It can't start mid Burst Fire
+			-- or mid long-gun signature, whose shots are already on their way.
 			local brandVelocity = Brand.step(
 				rig,
 				now,
-				Roll.isActive(character, now) or Dash.isActive(character, now) or Gun.isBursting(character, now)
+				Roll.isActive(character, now)
+					or Dash.isActive(character, now)
+					or Gun.isBursting(character, now)
+					or LongGun.isSignature(character, now)
 			)
 			branding = brandVelocity ~= nil
 			local carried = brandVelocity or rollVelocity or dashVelocity or slideVelocity
@@ -308,29 +328,43 @@ function Movement.start()
 			local rolling = Roll.isActive(character, now)
 			local running = Sprint.isRunning(rig)
 
-			-- Bare hands or pistols (key 1). Not mid-roll, not while a shot is
+			-- Bare hands, the pistols (key 1) or the long gun (key 2). Not
+			-- mid-roll, not while a shot, reload or signature of either is
 			-- playing, and not during the Brand.
 			local firedAt = Gun.firedAt(character)
 			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
 			Equip.step(
 				rig,
 				now,
-				rolling or shooting or Gun.isReloading(character, now) or Gun.isBursting(character, now) or branding
+				rolling
+					or shooting
+					or Gun.isReloading(character, now)
+					or Gun.isBursting(character, now)
+					or LongGun.isBusy(character, now)
+					or branding
 			)
 
 			local ready = Equip.isReady(character, now)
 			Gun.step(rig, now, rolling or running or branding or not ready, ready and not rolling and not branding)
+			local longReady = LongGun.isReady(character, now)
+			LongGun.step(
+				rig,
+				now,
+				rolling or running or branding or not longReady,
+				longReady and not rolling and not branding
+			)
 
-			-- Pistols out: the character faces where the camera looks (Fortnite
-			-- style, Config.Aim), except while it sprints or rolls. A slide keeps
-			-- facing where it goes unless the gun is up. The Brand turns the body itself.
+			-- Pistols or long gun out: the character faces where the camera
+			-- looks (Fortnite style, Config.Aim), except while it sprints or
+			-- rolls. A slide keeps facing where it goes unless the gun is up.
+			-- The Brand turns the body itself.
 			Facing.step(
 				rig,
-				Equip.isArmed(character)
+				(Equip.isArmed(character) or LongGun.isOut(character))
 					and not rolling
 					and not running
 					and not branding
-					and (not sliding or Gun.isRaised(character, now))
+					and (not sliding or Gun.isRaised(character, now) or LongGun.isRaised(character, now))
 			)
 
 			-- Strolling: walking with the guns drawn but down, nothing else going on.

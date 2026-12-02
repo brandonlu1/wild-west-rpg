@@ -24,8 +24,13 @@
 
 	Everything here is this client's own: the props and effects only you see,
 	nothing is saved or given (the clips replicate like any animation on
-	your own character). Pistols out (1) keep the click for themselves:
-	holster them first.
+	your own character). Pistols out (1) or a long gun out (2) keep the
+	click for themselves: put them away first.
+
+	The rifle and the shotgun are real long guns now (2026-12-02): their
+	rack prompt ("Carry") is the server's (TestRack sets the Player's
+	"RackLongGun"), so they are left alone here (LONG_GUNS), and the prompt
+	reads "Put back" on the one you carry.
 ]]
 
 local Players = game:GetService("Players")
@@ -57,6 +62,8 @@ local CHAIN_AT = 0.5 -- how far into a combo clip a buffered click plays the nex
 local COMBO_GAP = 0.6 -- seconds after a combo clip ends that a click still chains
 local THROW_SPEED = 48
 local THROW_LIFT = 16
+-- Rack items that are real long guns (TestRack keeps the same map).
+local LONG_GUNS = { rifle = "TrailbossRepeater", shotgun = "MessengerGun" }
 
 local items = {} -- id -> item from TestKit.racks
 for _, rack in TestKit.racks do
@@ -311,6 +318,10 @@ local function primary()
 		say("Holster the pistols first (1), then click.")
 		return
 	end
+	if Movement.LongGun.isOut(h.character) then
+		say("Put the long gun away first (2), then click.")
+		return
+	end
 	if item.air and h.humanoid.FloorMaterial == Enum.Material.Air then
 		play(item.air)
 		return
@@ -539,7 +550,13 @@ local function relabelPrompts()
 	end
 	for _, d in racks:GetDescendants() do
 		if d:IsA("ProximityPrompt") then
-			d.ActionText = if held and d:GetAttribute("TestItem") == held.item.id then "Put back" else "Take"
+			local id = d:GetAttribute("TestItem")
+			local long = if typeof(id) == "string" then LONG_GUNS[id] else nil
+			if long then
+				d.ActionText = if localPlayer:GetAttribute("RackLongGun") == long then "Put back" else "Carry"
+			else
+				d.ActionText = if held and id == held.item.id then "Put back" else "Take"
+			end
 		end
 	end
 end
@@ -639,10 +656,11 @@ function TestKitController.start()
 			return
 		end
 		local id = prompt:GetAttribute("TestItem")
-		if typeof(id) == "string" and items[id] then
+		if typeof(id) == "string" and items[id] and not LONG_GUNS[id] then
 			TestKitController.take(id)
 		end
 	end)
+	localPlayer:GetAttributeChangedSignal("RackLongGun"):Connect(relabelPrompts)
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or held == nil then

@@ -115,10 +115,11 @@ Config.Library = {
 	-- 134588704809972; spin 130276715381915.)
 
 	-- Weapons (2026-12-01; tools/animations/weapons, review reel in README
-	-- "Animations"). Uploaded, not yet played by any system: only the pistols
-	-- fire today. "Stand" clips are whole body on bladed hips; the others are
-	-- upper body over the walk. Each clip's props and its shot/hit/throw
-	-- moments are listed in the generator (common.py CLIPS).
+	-- "Animations"). "Stand" clips are whole body on bladed hips; the others
+	-- are upper body over the walk. Each clip's props and its shot/hit/throw
+	-- moments are listed in the generator (common.py CLIPS). The rifle's and
+	-- the shotgun's are played by the long gun (key 2) through their rows in
+	-- Tables.Guns (`clips`); Config.LongGunSlots below.
 	-- Rifle (lever action).
 	rifleAimStand = { id = 131556141226326 }, -- bladed, stock in the shoulder, cheek on it, left hand on the forend (loops)
 	rifleShotStand = { id = 89468241244317 }, -- kick snaps the muzzle up, hold, lever worked, settle (shot at 0.02 s)
@@ -143,6 +144,13 @@ Config.Library = {
 	bothBarrels = { id = 94752990549768 }, -- sink and brace, both barrels, thrown back over the rear foot, freeze frame (whole body; shot at 0.16 s)
 	pointBlank = { id = 125855458073672 }, -- sawed-off: coil, lunge in, shot at arm's length (whole body; shot at 0.3 s)
 	shockwave = { id = 122092303975290 }, -- gun raised high, slammed muzzle-down into the ground in a deep crouch, the blast throws the body up (whole body; shot at 0.42 s)
+	-- The long guns' carry (2026-12-02, longguns.py `carry`): low ready over
+	-- the walk, both hands on, muzzle down and forward (upper body, loops).
+	-- Built (dev/Animations/RifleCarry.rbxmx, ShotgunCarry.rbxmx), not yet
+	-- uploaded: put each id here in place of the nil. Until then Animate lays
+	-- the gun's moving aim on lightly instead (Config.LongGun.carryFallback).
+	rifleCarry = { id = nil :: number? }, -- id pending upload
+	shotgunCarry = { id = nil :: number? }, -- id pending upload
 	-- Knife (forward grip, arm locked at contact; redone 2026-12-02 at the
 	-- user's ask). The first reverse-grip set was 109971513834646 (idle),
 	-- 83955646581962 (draw), 112070633784570, 113487732706098 (slashes) and
@@ -396,6 +404,19 @@ Config.BurstFire = {
 	cooldown = 5, -- seconds from one press to the next that counts (a placeholder: Commons were pitched at 4 to 6)
 }
 
+-- The long gun (key 2; Shared.Movement.LongGun). Each gun's own clips,
+-- timings, spreads and zoom come from its row in Tables.Guns and the clips'
+-- rows in Tables.TestKit; these are the numbers every long gun shares.
+Config.LongGun = {
+	holdAfterShot = 0.9, -- a shot from the hip keeps the gun up this long (the pistols' too)
+	-- While the carry clip's id is still pending (Config.Library): the gun's
+	-- moving aim at this weight over the walk instead, so the arms at least
+	-- stay near the gun. 0 plays nothing.
+	carryFallback = 0.35,
+	-- Used only when a clip is missing from Tables.TestKit (warned once).
+	fallback = { drawSeconds = 0.7, drawSwapAt = 0.1, holsterSeconds = 0.5, holsterSwapAt = 0.4, seconds = 0.6 },
+}
+
 -- Bare hands or pistols, like the hotbar in Roblox anime RPGs: everyone
 -- spawns bare-handed with a pistol in each hip holster; the Equip input (key
 -- 1) draws and pressing it again holsters. The times must match the draw and
@@ -519,6 +540,10 @@ Config.Input = {
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },
+		-- The long gun (2026-12-02): hotbar slot 2. Clicking the right stick
+		-- on a gamepad: the d-pad's other three are taken (left Burst, right
+		-- the WeaponStand and rack prompts, down the horses' Ride prompt).
+		EquipLong = { keyboard = Enum.KeyCode.Two, gamepad = Enum.KeyCode.ButtonR3 },
 		Crouch = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonX }, -- slide while running
 		Reload = { keyboard = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonR1 },
 		-- The first weapon ability (2026-12-01). Z, as in Roblox anime games'
@@ -596,6 +621,12 @@ Config.FadeOut = {
 	roundupThrow = 0.25,
 	deadMansHand = 0.2,
 	sheriffStarThrow = 0.25,
+	-- Every long gun's draw, holster, reload and signature (by role; the
+	-- slots are "<gun>/<role>", Config.LongGunSlots).
+	longDraw = 0.2,
+	longHolster = 0.2,
+	longReload = 0.2,
+	longSignature = 0.2,
 }
 
 local function clip(id: number): string
@@ -665,6 +696,33 @@ Config.Clips = {
 	deadMansHand = fromSet("deadMansHand"), -- [none]
 	sheriffStarThrow = fromSet("sheriffStarThrow"), -- [none]
 }
+
+-- The long guns' clips (2026-12-02). Each row of Tables.Guns with `clips`
+-- gets one slot per role in Config.Clips, named "<gun>/<role>" (for example
+-- "TrailbossRepeater/aim"), so Animate plays and stops them like any other.
+-- Config.LongGunSlots[gun][role] is that slot name. A role whose library
+-- clip has no id yet (the carries) gets no slot; Animate covers for it.
+local Guns = require(script.Parent.Parent.Tables.Guns)
+Config.LongGunSlots = {} :: { [string]: { [string]: string } }
+do
+	local library: any = Config.Library
+	local clips: any = Config.Clips
+	for key, gun in Guns do
+		if gun.clips == nil then
+			continue
+		end
+		local slots = {}
+		for role, name in gun.clips :: { [string]: string } do
+			local entry = library[name]
+			if entry and entry.id then
+				local slot = key .. "/" .. role
+				clips[slot] = clip(entry.id)
+				slots[role] = slot
+			end
+		end
+		Config.LongGunSlots[key] = slots
+	end
+end
 
 -- Dash, roll and land on Action; the gun on top, so a shot plays over a run;
 -- the Brand over all of it.

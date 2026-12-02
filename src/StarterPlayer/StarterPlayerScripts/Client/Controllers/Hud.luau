@@ -4,10 +4,12 @@
 
 	Other controllers put their own slot in the hotbar and keep driving it:
 
-		local slot = controllers.Hud.slot("Brand", { name = "Brand", key = "Q", order = 2, action = "Brand" })
+		local slot = controllers.Hud.slot("Brand", { name = "Brand", key = "Q", order = 5, action = "Brand" })
 		slot.setCooldown(left, total); slot.setLit(true); ...
 
-	(call it from start(), after every init). `action` makes tapping the slot
+	(call it from start(), after every init). Orders: 1 to 4 are the
+	loadout's keys (1 PISTOL and 2 the long gun, LoadoutController; 3 and 4
+	kept for the blade and the throwable), then 5 the Brand, 6 DASH. `action` makes tapping the slot
 	that input on phones and with a mouse, through the action's Touch
 	InputBinding, as the old hotbar slots did. Slots are Ui.Surfaces.slot, so
 	their look comes from Ui.Skin.
@@ -113,7 +115,7 @@ end
 function Hud.start()
 	-- The touch DASH button (MovementController) already takes the Dash input
 	-- on phones, so this slot shows the cooldown and nothing else.
-	dashSlot = Hud.slot("Dash", { name = "Dash", icon = "dash", key = "F", order = 3 })
+	dashSlot = Hud.slot("Dash", { name = "Dash", icon = "dash", key = "F", order = 6 })
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
 	end)

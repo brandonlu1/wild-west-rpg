@@ -32,10 +32,28 @@
 	one at a trace of weight) and both pairs take their weights straight
 	from that one number, so the hips and the chest built on them stay
 	matched and the muzzle stays put.
+
+	The long gun (key 2, Shared.Movement.LongGun) plays its own clips from
+	its row in Tables.Guns (slots "<gun>/<role>", Config.LongGunSlots), the
+	same way with its own attributes ("LongRaise", "LongStance"):
+	  idle      its whole-body idle on the bottom layer while it is out and
+	            down (the pistol's idleArmed works the same way)
+	  carry     gun down while the legs stride, crouch, slide or leave the
+	            ground: its upper-body carry over them (Action2), weighted by
+	            the stride, so the walk's arm swing never swings the gun. A
+	            carry clip whose id is still pending: the moving aim at
+	            Config.LongGun.carryFallback instead
+	  aim       the pair aim / aimStand by LongRaise and LongStance
+	  fire      the pair fire / fireStand, punched in like the pistol's shot
+	  draw, holster, reload  over the legs (Action2)
+	  signature on Action3, over everything but the Brand
+	A pistol draw queued behind the long gun's holster (ArmedAt in the
+	future, Equip) waits for its moment, and so does a long-gun draw.
 ]]
 
 local Brand = require(script.Parent.Brand)
 local Config = require(script.Parent.Config)
+local LongGun = require(script.Parent.LongGun)
 local Roll = require(script.Parent.Roll)
 
 local Animate = {}
@@ -113,6 +131,17 @@ for slot, seconds in Config.FadeOut :: { [string]: number } do
 		stopFade[id] = seconds
 	end
 end
+-- The long guns' one-shot clips, by role.
+local LONG_FADE = { draw = "longDraw", holster = "longHolster", reload = "longReload", signature = "longSignature" }
+for _, slots in Config.LongGunSlots do
+	for role, slot in slots do
+		local name = LONG_FADE[role]
+		local id = (Config.Clips :: any)[slot]
+		if name and id then
+			stopFade[id] = (Config.FadeOut :: any)[name]
+		end
+	end
+end
 
 local function idFor(slot: string): string?
 	local clips = Config.Clips :: { [string]: string? }
@@ -170,9 +199,16 @@ local function ease(character: Model, name: string, goal: number, up: number, do
 end
 
 -- `gunUp`: the aim clip is about to go on top (aiming, or just after a shot).
+-- `longIdle`: the long gun's idle slot, while it is out and down.
 -- Returns 1 if the character is standing still on its feet (no direction
 -- held, not crouched) and 0 otherwise: what the standing aim heads for.
-local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boolean): number
+local function groundLocomotion(
+	wanted: { [string]: Want },
+	rig: any,
+	armed: boolean,
+	gunUp: boolean,
+	longIdle: string?
+): number
 	local L = Config.Locomotion
 	local P = Config.Priority
 	local fade = Config.Fade.locomotion
@@ -185,9 +221,8 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boo
 		fade = Config.Fade.crouch
 	end
 
-	-- With the pistol out the character stands and runs differently: its own
-	-- idle (pistol low in front) and run (pistol up in front).
-	local armed = character:GetAttribute("Armed") == true
+	-- With the pistol out (`armed`) the character stands and runs
+	-- differently: its own idle (pistol low in front) and run (pistol up in front).
 
 	-- The standing pose is always there on the bottom layer. The stride fades
 	-- in over it as the character gets going and back out as it stops.
@@ -198,7 +233,11 @@ local function groundLocomotion(wanted: { [string]: Want }, rig: any, gunUp: boo
 	-- crosshair standing still and swung every time the legs started or
 	-- stopped. The current one only shifts and tips its hips, but it also
 	-- poses for ten seconds at a time, which is no base for an aim.)
-	local idleSlot = if crouched then "crouchIdle" elseif armed and not gunUp then "idleArmed" else "idle"
+	local idleSlot = if crouched
+		then "crouchIdle"
+		elseif armed and not gunUp then "idleArmed"
+		elseif longIdle then longIdle
+		else "idle"
 	want(wanted, idleSlot, 1, 1, P.idle, fade, true)
 
 	-- How much the legs are striding, from the ground speed. While a
@@ -396,7 +435,10 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 
 	-- Is the gun up (aiming, or just after a shot)? The legs' idle, the slide
 	-- pose and the aim clips all depend on it.
-	local armed = character:GetAttribute("Armed") == true
+	-- Pistols out. A draw queued behind the long gun's holster (ArmedAt still
+	-- ahead, Equip) doesn't count until it starts.
+	local queuedAt = character:GetAttribute("ArmedAt") :: number?
+	local armed = character:GetAttribute("Armed") == true and (queuedAt == nil or now >= queuedAt)
 	local fireAt = character:GetAttribute("FireAt") :: number?
 	local reloadAt = character:GetAttribute("ReloadAt") :: number?
 	local reloading = armed and reloadAt ~= nil and now - reloadAt < Config.Reload.seconds
@@ -409,9 +451,24 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 			character:GetAttribute("Aiming") == true
 			or (fireAt ~= nil and now - fireAt < Config.Gun.holdAfterShot)
 		)
+	-- The long gun (key 2): out and its draw begun, and is it up.
+	local long = LongGun.of(character)
+	local longSlots: { [string]: string } = if long then long.slots else {}
+	local longOut = long ~= nil and LongGun.isDrawn(character, now)
+	local longUp = longOut and LongGun.isRaised(character, now)
+	local longIdle = if longOut and not longUp then longSlots.idle else nil
+	local function wantLong(role: string, ...)
+		local slot = longSlots[role]
+		if slot then
+			want(wanted, slot, ...)
+		end
+	end
 	-- How much of the character is standing still on its feet (1) and not
 	-- striding or doing anything else with its legs (0).
 	local standing = 0
+	-- How much the legs are striding (0 to 1), on the ground; 1 when they are
+	-- doing anything else (in the air, swimming, seated). The long gun's carry.
+	local striding = 1
 
 	local state = humanoid:GetState()
 	if state == Enum.HumanoidStateType.Dead then
@@ -445,7 +502,11 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 		if state == Enum.HumanoidStateType.Landed then
 			character:SetAttribute("LandAt", now)
 		end
-		standing = groundLocomotion(wanted, rig, gunUp)
+		standing = groundLocomotion(wanted, rig, armed, gunUp, longIdle)
+		if character:GetAttribute("Crouched") ~= true then
+			local planar = rig.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+			striding = math.clamp((planar.Magnitude - L.idleBelow) / (L.strideAt - L.idleBelow), 0, 1)
+		end
 		-- The landing crouch plants both feet, so it only plays when the
 		-- character lands slowly; landing at a run goes straight back to running.
 		local landAt = character:GetAttribute("LandAt") :: number?
@@ -510,8 +571,9 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	end
 
 	-- Drawing or holstering the pistols (key 1), over the legs, even at a run.
+	-- A draw queued behind the long gun's holster waits for its moment.
 	local armedAt = character:GetAttribute("ArmedAt") :: number?
-	if armedAt and not rolling and not branding then
+	if armedAt and now >= armedAt and not rolling and not branding then
 		local E = Config.Equip
 		if armed and now - armedAt < E.drawSeconds then
 			want(wanted, "draw", 1, 1, P.aim, F.equip, false, armedAt)
@@ -530,6 +592,30 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	-- pistol fanned from the hip over whatever the legs are doing.
 	if bursting and not rolling and not branding then
 		want(wanted, "burst", 1, 1, P.aim, F.aim, false, burstAt)
+	end
+
+	-- The long gun's draw and holster (key 2), reload (R) and signature (Z),
+	-- over whatever the legs are doing. A roll or a Brand hides them.
+	local longSwitching = false
+	local longBusy = false
+	if long and not rolling and not branding then
+		local longAt = LongGun.switchedAt(character)
+		if longAt and now >= longAt then
+			if character:GetAttribute("LongOut") == true and now - longAt < long.drawSeconds then
+				wantLong("draw", 1, 1, P.aim, F.equip, false, longAt)
+				longSwitching = true
+			elseif character:GetAttribute("LongOut") ~= true and now - longAt < long.holsterSeconds then
+				wantLong("holster", 1, 1, P.aim, F.holster, false, longAt)
+			end
+		end
+		if LongGun.isReloading(character, now) then
+			wantLong("reload", 1, 1, P.aim, F.aim, false, character:GetAttribute("LongReloadAt"))
+			longBusy = true
+		end
+		if LongGun.isSignature(character, now) then
+			wantLong("signature", 1, 1, P.fire, F.aim, false, LongGun.signatureAt(character))
+			longBusy = true
+		end
 	end
 
 	-- The gun arm, over whatever the legs are doing. Only with the pistols
@@ -593,6 +679,46 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 		local spinAt = character:GetAttribute("SpinAt") :: number?
 		if spinAt and not raised and not reloading and not bursting and now - spinAt < Config.Flourish.seconds then
 			want(wanted, "gunSpin", 1, 1, P.aim, F.aim, false, spinAt)
+		end
+	end
+
+	-- The long gun's aim and shot pairs, like the pistol's above, on their
+	-- own eased numbers (LongRaise, LongStance). A gun without a standing
+	-- pair uses the moving clips alone.
+	if long then
+		local longFree = longOut and not longSwitching and not rolling and not running and aimOnTop and not branding
+		local longPaired = longSlots.aimStand ~= nil and longSlots.fireStand ~= nil
+		local stanceStep = deltaTime / F.stance
+		local aiming = character:GetAttribute("LongAiming") == true
+		local stance = ease(character, "LongStance", if aiming and longPaired then standing else 0, stanceStep, stanceStep)
+		local raise = ease(
+			character,
+			"LongRaise",
+			if longFree and longUp then 1 else 0,
+			deltaTime / F.aim,
+			deltaTime / Config.FadeOut.default
+		)
+		local stand = if longPaired then math.clamp(stance, PAIR_TRACE, 1 - PAIR_TRACE) else 0
+		wantLong("aim", raise * (1 - stand), 1, P.aim, INSTANT, true, nil, INSTANT)
+		wantLong("aimStand", raise * stand, 1, P.aim, INSTANT, true, nil, INSTANT)
+
+		local longFireAt = LongGun.firedAt(character)
+		if longFree and longFireAt and now - longFireAt >= 0 and now - longFireAt < long.fireSeconds then
+			local punch = math.clamp((now - longFireAt + deltaTime) / F.fire, 0, 1)
+			wantLong("fire", punch * (1 - stand), 1, P.fire, INSTANT, false, longFireAt, INSTANT)
+			wantLong("fireStand", punch * stand, 1, P.fire, INSTANT, false, longFireAt, INSTANT)
+		end
+
+		-- The gun down while the legs stride (or crouch, slide, leave the
+		-- ground): the carry over them, so the arms stay on the gun. Standing
+		-- still the idle holds it.
+		if longOut and not longUp and not longSwitching and not longBusy and not rolling and not branding then
+			local carry = if sliding or character:GetAttribute("Crouched") == true then 1 else striding
+			if longSlots.carry then
+				wantLong("carry", carry, 1, P.aim, F.aim, true)
+			else
+				wantLong("aim", carry * Config.LongGun.carryFallback, 1, P.aim, F.aim, true)
+			end
 		end
 	end
 

@@ -94,6 +94,12 @@ local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.RespectCanCollide = true
 
+-- The zoom and spread of whatever gun is out (the pistols': Config.Aim). The
+-- last one stays while the view eases back out after a holster.
+type Look = { zoom: number, aimScale: number, hipSpread: number, aimSpread: number }
+local PISTOL_LOOK: Look = { zoom = Aim.zoom, aimScale = Aim.aimScale, hipSpread = Aim.hipSpread, aimSpread = Aim.aimSpread }
+local look: Look = PISTOL_LOOK
+
 local function smoothstep(x: number): number
 	return x * x * (3 - 2 * x)
 end
@@ -248,14 +254,31 @@ local function updateCamera(dt: number)
 	undoLockJump(camera)
 
 	local character = localPlayer.Character
-	local armed = character ~= nil and Movement.Equip.isArmed(character)
+	-- The long gun (key 2) brings the same camera as the pistols, with its
+	-- own aim zoom and spread (Tables.Guns: aimZoom, aimScale, hipSpread,
+	-- aimSpread); the pistols keep Config.Aim's.
+	local long = if character and Movement.LongGun.isOut(character) then Movement.LongGun.of(character) else nil
+	local armed = character ~= nil and (Movement.Equip.isArmed(character) or long ~= nil)
+	if long then
+		local gun = long.gun
+		look = {
+			zoom = gun.aimZoom or Aim.zoom,
+			aimScale = gun.aimScale or Aim.aimScale,
+			hipSpread = gun.hipSpread or Aim.hipSpread,
+			aimSpread = gun.aimSpread or Aim.aimSpread,
+		}
+	elseif character and Movement.Equip.isArmed(character) then
+		look = PISTOL_LOOK
+	end
 	-- During a Brand (the ultimate) the view is the regular one: centred
 	-- behind the character at the player's own zoom, no crosshair. It eases
 	-- out as the Brand starts and back over the shoulder as it ends (user,
 	-- 2026-11-30). Only the view changes: the mouse stays locked if it was,
 	-- so it keeps turning the camera and nothing has to be re-locked after.
 	local shooting = armed and character ~= nil and not Movement.Brand.isActive(character, time())
-	local aiming = shooting and character ~= nil and character:GetAttribute("Aiming") == true
+	local aiming = shooting
+		and character ~= nil
+		and (character:GetAttribute("Aiming") == true or (long ~= nil and character:GetAttribute("LongAiming") == true))
 
 	local step = dt / Aim.blendSeconds
 	drawnBlend = if shooting then math.min(1, drawnBlend + step) else math.max(0, drawnBlend - step)
@@ -263,12 +286,12 @@ local function updateCamera(dt: number)
 	local drawn = smoothstep(drawnBlend)
 	local zoomed = smoothstep(aimBlend)
 
-	local fov = Config.BaseFov - Aim.zoom * zoomed
+	local fov = Config.BaseFov - look.zoom * zoomed
 	if drawn > 0 and camera.CameraType == Enum.CameraType.Custom then
 		local cf = camera.CFrame
 		local distance = (cf.Position - camera.Focus.Position).Magnitude
 		local hipReach = math.max(Config.Camera.minZoom, distance * Aim.drawnScale)
-		local scale = Aim.drawnScale + (Aim.aimScale - Aim.drawnScale) * zoomed
+		local scale = Aim.drawnScale + (look.aimScale - Aim.drawnScale) * zoomed
 		local reach = math.max(Config.Camera.minZoom, distance * scale)
 		local pullIn = math.max(0, distance - reach) * drawn
 		-- Aiming zooms in on the crosshair at the centre of the screen, and the
@@ -307,7 +330,7 @@ local function updateCamera(dt: number)
 	if crosshair then
 		crosshair.Visible = drawn > 0.5
 		if crosshair.Visible then
-			setCrosshairSpread(camera, Aim.hipSpread + (Aim.aimSpread - Aim.hipSpread) * zoomed)
+			setCrosshairSpread(camera, look.hipSpread + (look.aimSpread - look.hipSpread) * zoomed)
 		end
 	end
 

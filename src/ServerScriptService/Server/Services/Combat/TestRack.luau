@@ -16,10 +16,18 @@
 	TestItem attribute. Taking, holding and playing happen on the taker's
 	client (TestKitController): no remotes, nothing saved, nothing given.
 
+	Except the rifle and the shotgun (2026-12-02): they are real long guns
+	now (key 2, Shared.Movement.LongGun). Their prompt reads "Carry": it
+	sets the taker's Player attribute "RackLongGun" to the gun's key in
+	Tables.Guns (LONG_GUNS below), which outlives a respawn; the same prompt
+	again clears it. WeaponService mirrors it onto the character as the
+	carried long gun. TestKitController leaves those two prompts alone.
+
 	The racks stand on an arc around the spawn, the WeaponStand in the middle.
 	To take them out: set ENABLED to false.
 ]]
 
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -29,6 +37,11 @@ local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local TestRack = {}
 
 local ENABLED = true
+
+-- Rack items that are real long guns: the rack id -> its key in Tables.Guns.
+-- (TestKitController keeps the same small map.)
+local LONG_GUNS = { rifle = "TrailbossRepeater", shotgun = "MessengerGun" }
+TestRack.LONG_GUNS = LONG_GUNS
 
 local LOOK = {
 	-- The arc: centred here, the WeaponStand (0, 0, -16) at its far point.
@@ -114,7 +127,7 @@ local function prompt(item, at: CFrame, parent: Instance)
 	spot.CanTouch = false
 	spot.Parent = parent
 	local p = Instance.new("ProximityPrompt")
-	p.ActionText = "Take"
+	p.ActionText = if LONG_GUNS[item.id] then "Carry" else "Take"
 	p.ObjectText = item.name
 	p.KeyboardKeyCode = Enum.KeyCode.G -- E is the roll
 	p.GamepadKeyCode = Enum.KeyCode.DPadRight
@@ -169,9 +182,30 @@ end
 
 function TestRack.init(_registry) end
 
+-- A rack long gun: carry it (it becomes your key 2), or put it back if it
+-- is the one you already carry.
+local function onPrompt(prompt: ProximityPrompt, player: Player)
+	local id = prompt:GetAttribute("TestItem")
+	local key = if typeof(id) == "string" then LONG_GUNS[id] else nil
+	if key == nil or not prompt:IsDescendantOf(Workspace) then
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local spot = prompt.Parent
+	if root == nil or not root:IsA("BasePart") or spot == nil or not spot:IsA("BasePart") then
+		return
+	end
+	if (root.Position - spot.Position).Magnitude > prompt.MaxActivationDistance + 4 then
+		return
+	end
+	player:SetAttribute("RackLongGun", if player:GetAttribute("RackLongGun") == key then nil else key)
+end
+
 function TestRack.start()
 	if ENABLED then
 		TestRack.build()
+		ProximityPromptService.PromptTriggered:Connect(onPrompt)
 	end
 end
 

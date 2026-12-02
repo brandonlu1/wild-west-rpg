@@ -43,7 +43,7 @@ local Remotes: { [string]: Spec } = {
 		kind = "Event",
 		from = "client",
 		perMinute = 900,
-		note = "As each pistol goes off: the crosshair's ray (a point beside the shooter, a direction)",
+		note = "As each pistol or long gun goes off: the crosshair's ray (a point beside the shooter, a direction); a long gun adds its pellets' directions and whether it is the signature",
 	},
 	Results = {
 		kind = "Event",

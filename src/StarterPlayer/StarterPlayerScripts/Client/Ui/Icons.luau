@@ -45,6 +45,26 @@ SHAPES.pistols = {}
 revolver(SHAPES.pistols, -8, -12, "leather", "brass", 1)
 revolver(SHAPES.pistols, 4, 10, "wood", "paper", 2)
 
+-- The long guns (2026-12-02), drawn level, muzzle to the right, on a slight
+-- tilt: the lever-action rifle (long barrel over its magazine tube, brass
+-- receiver, the lever loop) and the side-by-side double (two short fat
+-- barrels, the forend).
+SHAPES.rifle = {
+	{ 16, 58, 26, 14, -12, "wood", 1 }, -- stock
+	{ 36, 52, 18, 13, -6, "brass", 1 }, -- receiver
+	{ 66, 47, 52, 6, -6, "paperShade", 1 }, -- barrel
+	{ 62, 53, 40, 5, -6, "paperShade", 1 }, -- magazine tube
+	{ 54, 52, 18, 8, -6, "leather", 2 }, -- forend
+	{ 36, 63, 12, 9, 0, "paperShade", 3 }, -- lever loop
+}
+SHAPES.shotgun = {
+	{ 18, 60, 28, 16, -12, "wood", 1 }, -- stock
+	{ 38, 53, 16, 15, -6, "paperShade", 1 }, -- action
+	{ 63, 46, 40, 8, -6, "inkSoft", 1 }, -- top barrel
+	{ 63, 54, 40, 8, -6, "inkSoft", 1 }, -- bottom barrel
+	{ 54, 58, 18, 7, -6, "leather", 2 }, -- forend
+}
+
 SHAPES.dash = {
 	{ 22, 32, 30, 7, 0, "paper" }, -- speed lines
 	{ 18, 50, 38, 7, 0, "paper" },

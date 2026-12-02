@@ -203,7 +203,8 @@ end
 -- Hud's hotbar, after the pistols: the Brand's icon and name, its rarity
 -- band, lit while it runs, the cooldown draining. Its look is Ui.Skin's.
 local function makeSlot()
-	slot = controllers.Hud.slot("Brand", { name = "Brand", key = "Q", order = 2, action = "Brand" })
+	-- After the loadout's four (1 pistol, 2 long gun, 3 blade, 4 throwable).
+	slot = controllers.Hud.slot("Brand", { name = "Brand", key = "Q", order = 5, action = "Brand" })
 	slot.setVisible(false)
 end
 

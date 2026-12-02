@@ -66,6 +66,7 @@ local lastSlideSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) ::
 local slideDusted: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastBrandSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastShotSeen: number? = nil
+local lastLongShotSeen: number? = nil
 local firstKickAt: number? = nil
 local secondKickAt: number? = nil
 
@@ -75,13 +76,13 @@ local secondKickAt: number? = nil
 local punch: { startedAt: number, degrees: number, seconds: number }? = nil
 local punchDegrees = 0
 
--- The FIRE and AIM touch buttons, shown while the pistols are out.
+-- The FIRE and AIM touch buttons, shown while the pistols or the long gun are out.
 local gunButtons: { [string]: TextButton } = {}
 local gunButtonsShown: boolean? = nil
 
 local function updateGunButtons()
 	local character = localPlayer.Character
-	local armed = character ~= nil and Movement.Equip.isArmed(character)
+	local armed = character ~= nil and (Movement.Equip.isArmed(character) or Movement.LongGun.isOut(character))
 	if armed == gunButtonsShown then
 		return
 	end
@@ -285,6 +286,16 @@ local function watchMoves()
 		secondKickAt = nil
 		if punch == nil then
 			startFovPunch(Config.GunLook.fovPunch, Config.GunLook.fovSeconds)
+		end
+	end
+	-- The long gun's shot (key 2): the same kick, a touch bigger for the shotgun.
+	local long = character and Movement.LongGun.of(character)
+	local longAt = character and Movement.LongGun.firedAt(character)
+	if long and longAt and longAt ~= lastLongShotSeen then
+		lastLongShotSeen = longAt
+		if now - longAt < 0.2 and punch == nil then
+			local scale = if long.gun.class == "Shotgun" then 1.6 else 1.2
+			startFovPunch(Config.GunLook.fovPunch * scale, Config.GunLook.fovSeconds)
 		end
 	end
 end

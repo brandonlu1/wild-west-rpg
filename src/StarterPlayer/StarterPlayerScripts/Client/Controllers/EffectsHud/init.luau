@@ -47,6 +47,9 @@
 	  { kind = "hit", target, damage, crit, position, direction, health, maxHealth, shooter, killed }
 	  { kind = "impact", position, normal }
 	  { kind = "shot", origin, velocity, drop, life, shooter (UserId?), model (an NPC shooter)? }
+	  { kind = "shot", gun, origin, pellets = { velocity }, drop, life, size, shooter }
+	      a long gun's (rifle, shotgun): one tracer per pellet and the
+	      realistic flame and gunsmoke of LongGunArt (EffectsHud.longShot)
 
 	To build:
 	  [ ] Sounds: a hit tick, a heavier headshot, a knock-out (no audio yet)
@@ -65,7 +68,10 @@ local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
+local LongGunArt = require(script.LongGunArt)
 local ShotArt = require(script.ShotArt)
+
+local MOST_PELLETS = 16 -- tracers drawn for one of someone else's long-gun shots
 
 local EffectsHud = {}
 
@@ -183,6 +189,13 @@ end
 -- flash rides along with. `light` false: no blink of light with it.
 function EffectsHud.muzzleFlash(position: Vector3, direction: Vector3, follow: BasePart?, light: boolean?)
 	ShotArt.flash(position, direction, follow, light)
+end
+
+-- A long gun's shot (the rifle, the shotgun): the realistic flame and
+-- gunsmoke of LongGunArt at `tip` (-Z out of the barrel). `size` 1 the
+-- rifle, larger for the shotgun. The pistols keep muzzleFlash.
+function EffectsHud.longShot(tip: CFrame, size: number, follow: BasePart?)
+	LongGunArt.shot(tip, size, follow)
 end
 
 -- The folder effects parts live in (Workspace.Effects), for other controllers' art.
@@ -714,6 +727,25 @@ local function onResult(result: any)
 		-- A player's shot names the player; an NPC's (Gunslingers) sends its model.
 		local shooter = if result.shooter then Players:GetPlayerByUserId(result.shooter) else nil
 		local character = (shooter and shooter.Character) or result.model
+		if typeof(result.pellets) == "table" then
+			-- A long gun's: a tracer per pellet, the flame and smoke at the
+			-- barrel of the gun in their hands (LongGunProp), else at the origin.
+			for index, velocity in result.pellets do
+				if index > MOST_PELLETS then
+					break
+				end
+				if typeof(velocity) == "Vector3" then
+					EffectsHud.bullet(result.origin, velocity, result.drop, result.life, character)
+				end
+			end
+			local tip = if typeof(character) == "Instance" and character:IsA("Model")
+				then Movement.LongGunProp.tip(character)
+				else nil
+			local first = result.pellets[1]
+			local along = if typeof(first) == "Vector3" and first.Magnitude > 0 then first.Unit else Vector3.zAxis
+			EffectsHud.longShot(tip or CFrame.lookAt(result.origin, result.origin + along), result.size or 1)
+			return
+		end
 		EffectsHud.bullet(result.origin, result.velocity, result.drop, result.life, character)
 		-- The server starts every bullet at one spot by the shooter's right
 		-- hand (Ballistics.MUZZLE), so that is where their flash goes.
@@ -732,6 +764,7 @@ function EffectsHud.start()
 	effects.Name = "Effects"
 	effects.Parent = Workspace
 	ShotArt.setFolder(effects)
+	LongGunArt.setFolder(effects)
 	ShotArt.preload()
 	if FeelTuning.style ~= "feel" then
 		makeMarker() -- the backup look's hit marker; Feel has its own

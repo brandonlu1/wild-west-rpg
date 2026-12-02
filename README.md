@@ -279,6 +279,48 @@ fire clips move only the arms, shoulders and head, so they play over the
 walk. Not during a roll or while running. A placeholder revolver (`GunProp`)
 sits in each hand.
 
+### Long guns (key 2)
+
+The hotbar follows the Inventory's loadout: 1 the sidearm (the pistols, as
+above, unchanged), 2 the long gun, 3 and 4 kept for the blade and the
+throwable, then the Brand (Q) and DASH. Key 2 (gamepad: click the right
+stick, R3; the d-pad's other three are taken) or the slot draws the long gun
+the character carries (the rifle, Trailboss Repeater, or the shotgun,
+Messenger Gun) off its back and puts it back again; nothing carried, nothing
+happens. Only one of the two is ever out: 2 with the pistols out holsters
+them and then draws the long gun, and 1 with the long gun out does the
+reverse. The second draw is queued with a start time in the future (the
+end of the first holster), so it runs from the clock alone like everything
+else in the simulation; `ArmedAt` and `LongAt` may therefore lie ahead.
+`Armed` still means the pistols and nothing else.
+
+With the long gun out: RMB (L2) aims (`aim` on the move, `aimStand` standing,
+paired like the pistol's), LMB (R2) fires (`fire` / `fireStand`), R (R1)
+plays its reload (no ammo: it only blocks aiming and firing while it plays),
+Z (d-pad left) its signature with its own cooldown: the rifle's Lever Rush
+(four shots) and the shotgun's Both Barrels (both barrels, 16 pellets, Heavy
+knockback). Standing still with the gun down it plays its idle; walking,
+crouching or sliding the upper-body carry (`RifleCarry`, `ShotgunCarry`;
+built, not yet uploaded, so until their ids are in `Config.Library` the
+moving aim is laid on lightly instead).
+
+Everything about a gun is data: its row in `Shared/Tables/Guns.luau` names
+its clips by role (idle, draw, holster, aim, aimStand, fire, fireStand,
+reload, signature, carry), its prop, icon, pellets, spreads, aim zoom and
+muzzle, and its stats (from the design doc's Tools and weapons page). The
+timings (draw and holster length and the moment the gun changes hands,
+reload, shot and signature moments) come from the clips' own rows in
+`Tables/TestKit.luau`. A new long gun is a new row there plus its clips.
+
+| What | Where |
+| --- | --- |
+| State, timings, aim/fire/reload/signature (simulation) | `Movement/LongGun.luau`; the swap in `Movement/Equip.luau` |
+| Which clips play | `Movement/Animate.luau` (slots `"<gun>/<role>"`, `Config.LongGunSlots`) |
+| The gun on the back or in the hands, for every character | `Movement/LongGunProp.luau` (from `LoadoutController`) |
+| Which gun a character carries (`LongGun` on the character) | `WeaponService`, from the Player's `RackLongGun` (test rack) or `LongGun` (Inventory) |
+| Shots: pellets in the gun's spread, realistic flame and gunsmoke | `WeaponController`, `EffectsHud/LongGunArt` |
+| Aim zoom and crosshair spread per gun | `AimController` |
+
 ## Shots and hits
 
 Every pistol shot is a real projectile, not an instant hit: it takes time to
@@ -292,6 +334,7 @@ the drop over that distance, so a still target under the crosshair is hit.
 | --- | --- |
 | The pistol goes off in the clip; the client takes the crosshair's ray (bent by `Config.Aim.hipSpread` or `aimSpread`), flies its own tracer at once, and sends the ray | `WeaponController` -> `FireRequest` |
 | Checks the request (pistols out, ray starts near the shooter, not too fast), finds what the ray lands on, starts a bullet from the shooter's muzzle | `WeaponService` |
+| A long gun's shot sends every pellet's direction too; the server checks the long gun is out, the gun's own rate (`minGap`, the signature's cooldown and shot count), the pellet count and that each pellet is inside the gun's spread, then flies each pellet the same way | `WeaponController`, `WeaponService` |
 | Moves each bullet every Heartbeat with one short raycast; the first hitbox or wall ends it | `Projectiles` |
 | Rolls the damage, takes it off the target, shoves the target back | `DamageChain`, `Entities` |
 | Tells every client: `hit`, `impact`, or another player's `shot` | `Results` |
@@ -800,7 +843,12 @@ air) and X puts it back. Server `Combat/TestRack` builds the racks; client
 (no remotes). Both read `Shared/Tables/TestKit.luau`, which
 `python -I tools/animations/weapons/export_testkit.py` generates from
 `review/clips.json` and `Config.Library`: rerun it after uploading clips.
-Props are the reel's boxes (`Shared/Util/BoxProp`).
+Props are the reel's boxes (`Shared/Util/BoxProp`). The rifle and the
+shotgun are the exception: they are real long guns, so their prompt reads
+"Carry" and makes that gun your key 2 (the server sets the Player's
+`RackLongGun`, which outlives a respawn; the same prompt again puts it
+back). Their rack panel and its extra clips (SteadyAim, PointBlank and the
+rest) are no longer reachable from the rack.
 
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the

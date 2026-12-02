@@ -137,6 +137,8 @@ Skin.parts = {
 
 Skin.icons = {
 	pistols = { draw = "pistols" },
+	rifle = { draw = "rifle" }, -- the long gun slot (key 2), by Tables.Guns `icon`
+	shotgun = { draw = "shotgun" },
 	dash = { draw = "dash" },
 	star = { draw = "star" },
 	close = { draw = "close" },
