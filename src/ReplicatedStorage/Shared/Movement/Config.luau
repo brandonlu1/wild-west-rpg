@@ -161,42 +161,42 @@ Config.Library = {
 	knifeSlash3 = { id = 102931945413319 }, -- finisher: crouch, jump with a full spin (arm out, hit 0.27 s), then driven into the ground on landing (hit 0.50 s)
 	knifeAirStab = { id = 117138817167821 }, -- in the air: both hands overhead, plunged straight down below the feet (hit 0.17 s; hold the last pose until landing)
 	-- Fists.
-	fistGuard = { id = 138269796415681 }, -- boxer's guard, left side forward, bouncing (loops)
-	jab = { id = 90242643976388 }, -- left jab (hit 0.08 s)
-	cross = { id = 106793805676998 }, -- right cross (hit 0.12 s)
-	uppercut = { id = 75419514821803 }, -- dip and uppercut (hit 0.20 s)
+	fistGuard = { id = 139437294164244 }, -- boxer's guard, left side forward, bouncing (loops)
+	jab = { id = 77879809476949 }, -- left jab (hit 0.08 s)
+	cross = { id = 73933574465212 }, -- right cross (hit 0.12 s)
+	uppercut = { id = 85376237273177 }, -- dip and uppercut (hit 0.20 s)
 	-- Thrown.
-	dynamiteThrow = { id = 119066833557358 }, -- from the belt, lit at the chest, stepping overhand throw (release 0.70 s)
-	knifeThrow = { id = 76675518729724 }, -- snatched from the chest, whipped out side-arm (upper body; release 0.20 s)
+	dynamiteThrow = { id = 115117663095843 }, -- from the belt, lit at the chest, stepping overhand throw (release 0.70 s)
+	knifeThrow = { id = 133655858694240 }, -- snatched from the chest, whipped out side-arm (upper body; release 0.20 s)
 	-- (Saber clips are built but not uploaded: user, 2026-12-01, "skip the saber animations for now".)
 	-- Tools (2026-12-01, second pass: bigger, whole-body moves; user asked for
 	-- "more animations and bigger movements"). The clip's `lua` note in
 	-- tools_clips.py gives game timings (crackAt, dipAt and so on).
-	lassoSpin = { id = 73187355316972 }, -- loop spun flat overhead, shoulders swinging round with it (upper body, loops)
-	lassoThrow = { id = 71007623092438 }, -- swung back, a long stride and a lunge through the throw (whole body: play standing; release 0.42 s)
-	lassoPull = { id = 97593276616872 }, -- heels dug in, two hard yanks a loop, hand over hand (loops)
-	lassoTieDown = { id = 84672114409090 }, -- on one knee at a roped calf: rope wrapped twice, cinched (1.20 s), arms flung up
-	panSwirl = { id = 101652341166291 }, -- kneeling at the water, wide whole-torso swirls (loops)
-	panShake = { id = 124252591480059 }, -- pan shaken hard side to side (loops)
-	panScoop = { id = 100448793553660 }, -- leaned out, the pan plunged in (0.42 s), dragged and lifted out (0.86 s)
-	panFind = { id = 108299224045858 }, -- stops dead, plucks a nugget (0.60 s), holds it up to the light (1.08 s)
-	pickSwing = { id = 136665455269863 }, -- wound back over the shoulder, whipped down into the rock (hit 0.45 s, loops)
-	pickSwingSide = { id = 76682117126277 }, -- coiled, whipped round flat at hip height into the rock face (hit 0.32 s, loops)
-	pickPowerSwing = { id = 107546190665424 }, -- charged finisher: a crack (0.86 s), a huge second slam breaks it (1.26 s), ends leaning on the pick
-	pickPry = { id = 99224472129972 }, -- head wedged in a rock, handle hauled down until the chunk gives (0.54 s, loops)
-	pickReady = { id = 89830250045515 }, -- idle leaning on the pick, head on the ground (loops)
+	lassoSpin = { id = 125904526851773 }, -- loop spun flat overhead, shoulders swinging round with it (upper body, loops)
+	lassoThrow = { id = 107513680211301 }, -- swung back, a long stride and a lunge through the throw (whole body: play standing; release 0.42 s)
+	lassoPull = { id = 139937128478952 }, -- heels dug in, two hard yanks a loop, hand over hand (loops)
+	lassoTieDown = { id = 101161435696310 }, -- on one knee at a roped calf: rope wrapped twice, cinched (1.20 s), arms flung up
+	panSwirl = { id = 135855175609667 }, -- kneeling at the water, wide whole-torso swirls (loops)
+	panShake = { id = 125706930672324 }, -- pan shaken hard side to side (loops)
+	panScoop = { id = 123275206466619 }, -- leaned out, the pan plunged in (0.42 s), dragged and lifted out (0.86 s)
+	panFind = { id = 121217624395077 }, -- stops dead, plucks a nugget (0.60 s), holds it up to the light (1.08 s)
+	pickSwing = { id = 103910032139064 }, -- wound back over the shoulder, whipped down into the rock (hit 0.45 s, loops)
+	pickSwingSide = { id = 128952794343256 }, -- coiled, whipped round flat at hip height into the rock face (hit 0.32 s, loops)
+	pickPowerSwing = { id = 70750681350145 }, -- charged finisher: a crack (0.86 s), a huge second slam breaks it (1.26 s), ends leaning on the pick
+	pickPry = { id = 114106937037764 }, -- head wedged in a rock, handle hauled down until the chunk gives (0.54 s, loops)
+	pickReady = { id = 72394844044430 }, -- idle leaning on the pick, head on the ground (loops)
 	shovelDig = { id = 107063871309790 }, -- boot stamped on the blade (0.32 s), heave, dumped to the right (1.10 s, loops)
 	shovelToss = { id = 100107948296728 }, -- loaded low, driven round so the dirt flies over the left shoulder (0.58 s)
-	shovelFind = { id = 122689889720078 }, -- a jab that clanks (0.28 s), down on one knee, a relic pulled out (1.15 s)
-	lanternRaise = { id = 86500297824534 }, -- lantern out at arm's length, swept slowly across the dark (upper body, loops)
-	lanternSignal = { id = 124655496982439 }, -- lantern swung overhead in big arcs to signal (upper body, loops)
-	spyglass = { id = 105942191282443 }, -- glass at the eye, sweeping the horizon (upper body, loops)
-	spyglassSpot = { id = 75468568129688 }, -- snap stop, lean in, glass down and a hard point about 35 degrees left (upper body)
-	lockpick = { id = 122075304479448 }, -- crouched at a strongbox, tension wrench and pick raking (loops)
-	lockpickSuccess = { id = 128468486566647 }, -- the last turn, POP (0.26 s), jolted back, pick flipped up by the face
-	bearTrapSet = { id = 140641164774144 }, -- on one knee, jaws wrenched open (0.80 s), slammed down set (1.26 s)
-	drinkTonic = { id = 78338930140636 }, -- bottle off the belt, cork off (0.36 s), long chug (heal about 0.78 s), bottle tossed (1.38 s) (upper body; Roblox's text filter blanked its display name)
-	campKitPitch = { id = 117925830991955 }, -- bedroll off the back and rolled out, match struck, fire lit (1.86 s)
+	shovelFind = { id = 92479049846390 }, -- a jab that clanks (0.28 s), down on one knee, a relic pulled out (1.15 s)
+	lanternRaise = { id = 100292465386394 }, -- lantern out at arm's length, swept slowly across the dark (upper body, loops)
+	lanternSignal = { id = 138202297720830 }, -- lantern swung overhead in big arcs to signal (upper body, loops)
+	spyglass = { id = 83576037496476 }, -- glass at the eye, sweeping the horizon (upper body, loops)
+	spyglassSpot = { id = 71541191294347 }, -- snap stop, lean in, glass down and a hard point about 35 degrees left (upper body)
+	lockpick = { id = 74855113423815 }, -- crouched at a strongbox, tension wrench and pick raking (loops)
+	lockpickSuccess = { id = 100555229509451 }, -- the last turn, POP (0.26 s), jolted back, pick flipped up by the face
+	bearTrapSet = { id = 124365084908367 }, -- on one knee, jaws wrenched open (0.80 s), slammed down set (1.26 s)
+	drinkTonic = { id = 71943262582666 }, -- bottle off the belt, cork off (0.36 s), long chug (heal about 0.78 s), bottle tossed (1.38 s) (upper body; Roblox's text filter blanked its display name)
+	campKitPitch = { id = 92396272201953 }, -- bedroll off the back and rolled out, match struck, fire lit (1.86 s)
 
 	-- Saved for later use (named by the user, 2026-11-29).
 	gunslingerWalk = { id = 111147979557403, speed = 5.5 }, -- a hand on each holster, planted boots
