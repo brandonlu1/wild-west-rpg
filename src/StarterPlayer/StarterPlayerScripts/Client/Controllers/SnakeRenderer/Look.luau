@@ -66,6 +66,7 @@ local BELLY = 0.8 -- the spine sits this many radii above the ground
 local HINGED = { Jaw = true, Mouth = true }
 local ART_KEY = { snake = "snake", giant = "giantsnake" }
 local TURN_RATE = 6 -- radians/s: the head end turns toward the root's heading this fast at most
+local ROLL_RATE = 5 -- radians/s: a body bone rolls back toward "back up" this fast at most
 local BONE_ORDER = { "Seg1", "Head" }
 for k = 2, N do
 	table.insert(BONE_ORDER, "Seg" .. k)
@@ -125,6 +126,7 @@ export type Look = {
 	rootPart: BasePart?,
 	bones: { [string]: Bone },
 	restRot: { [string]: CFrame },
+	boneRot: { [string]: CFrame }, -- each body bone's world rotation last frame
 	rigid: { Rigid },
 	hingeInHead: Vector3,
 	fangRootInHead: Vector3,
@@ -201,7 +203,7 @@ local function layTrail(look: Look)
 	look.trail = {}
 	local d = 0
 	while d <= (N + 4) * CHORD * s do
-		table.insert(look.trail, base.Position + back * d + side * (0.7 * s * math.sin(d / (WAVE * s) * 2 * math.pi)))
+		table.insert(look.trail, base.Position + back * d + side * (0.7 * s * look.kind.weave * math.sin(d / (WAVE * s * look.kind.weave) * 2 * math.pi)))
 		d += 0.3 * s
 	end
 	look.lastRoot = base.Position
@@ -236,6 +238,7 @@ function Look.new(model: Model, root: BasePart): Look
 		rootPart = nil,
 		bones = {},
 		restRot = {},
+		boneRot = {},
 		rigid = {},
 		hingeInHead = Vector3.zero,
 		fangRootInHead = Vector3.zero,
@@ -483,6 +486,16 @@ local function basis(dir: Vector3, hint: Vector3, alt: Vector3): CFrame
 	return CFrame.fromMatrix(Vector3.zero, x, dir, z)
 end
 
+-- The smallest rotation taking unit vector `from` onto unit vector `to`.
+local function smallestTurn(from: Vector3, to: Vector3): CFrame
+	local axis = from:Cross(to)
+	local sine = axis.Magnitude
+	if sine < 1e-6 then
+		return CFrame.identity
+	end
+	return CFrame.fromAxisAngle(axis / sine, math.atan2(sine, from:Dot(to)))
+end
+
 -- The warning on the ground while it winds up (a disc for a bite, a strip for a lunge).
 local function warning(look: Look, fx: Instance, state: string, t: number, base: CFrame)
 	local kind = look.kind
@@ -602,9 +615,10 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local want = wanted(look, state, t)
 
 	-- The weave: swings with the distance travelled, so the trail is an S.
-	local swing = if want.weave then WEAVE * s * math.clamp(look.speed / (3 * s), 0, 1) else 0
+	local size = s * kind.weave -- bigger snakes slither wider and longer
+	local swing = if want.weave then WEAVE * size * math.clamp(look.speed / (3 * s), 0, 1) else 0
 	look.weave = approach(look.weave, swing, 4, dt)
-	look.phase += moved.Magnitude / (WAVE * s) * 2 * math.pi
+	look.phase += moved.Magnitude / (WAVE * size) * 2 * math.pi
 	local heading = if moved.Magnitude > 1e-4 then moved.Unit else ahead
 	local side = Vector3.new(-heading.Z, 0, heading.X)
 	local lateral = side * (look.weave * math.sin(look.phase))
@@ -702,8 +716,13 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		joints[k] = bezier(p0, p1, p2, headBase, 1 - k / NECK)
 	end
 
-	-- Bones: the root follows the base frame; each bone spans its joints,
-	-- rolled so its back stays up.
+	-- Bones: the root follows the base frame; each bone spans its joints.
+	-- The head turns from its rest pose by the smallest turn. Each body bone
+	-- turns from where it was last frame by the smallest turn, then rolls back
+	-- toward "back up" at ROLL_RATE at most, less the more upright it stands.
+	-- (Setting the roll from "up" every frame flipped the neck 180 degrees when
+	-- it stood near vertical, rearing up, so the head glitched as it came down:
+	-- user 2026-12-01.)
 	local rootCF = CFrame.lookAt(here, here + ahead)
 	if look.rootPart then
 		look.rootPart.CFrame = rootCF
@@ -723,14 +742,30 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			local k = tonumber(name:sub(4)) :: number
 			a, b = joints[k - 1], joints[k]
 		end
+		local parentBone = bone.Parent
 		local restWorld = rootRot * rest
 		local span = b - a
 		local turned = restWorld
 		if span.Magnitude > 1e-4 then
-			turned = basis(span.Unit, UP, ahead) * basis(restWorld.UpVector, UP, ahead):Inverse() * restWorld
+			local dir = span.Unit
+			local backUp = basis(dir, UP, ahead) * basis(restWorld.UpVector, UP, ahead):Inverse() * restWorld
+			local last = look.boneRot[name]
+			if name == "Head" then
+				turned = smallestTurn(restWorld.UpVector, dir) * restWorld
+			elseif last == nil then
+				turned = backUp
+			else
+				turned = smallestTurn(last.UpVector, dir) * last
+				-- the roll still to go, about the bone's own axis
+				local gap = turned:Inverse() * backUp
+				local roll = math.atan2(-gap.RightVector.Z, gap.RightVector.X)
+				local level = math.clamp((0.97 - math.abs(dir.Y)) / 0.4, 0, 1)
+				local most = ROLL_RATE * dt * level
+				turned *= CFrame.Angles(0, math.clamp(roll, -most, most), 0)
+			end
+			look.boneRot[name] = turned
 		end
 		local world = CFrame.new(a) * turned
-		local parentBone = bone.Parent
 		local parentCF = if parentBone and parentBone:IsA("Bone") then boneWorld[parentBone.Name] or rootCF else rootCF
 		bone.Transform = (parentCF * bone.CFrame):ToObjectSpace(world)
 		boneWorld[name] = world

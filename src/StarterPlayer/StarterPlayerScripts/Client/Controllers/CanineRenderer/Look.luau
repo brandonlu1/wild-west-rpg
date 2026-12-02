@@ -69,6 +69,9 @@ local TURN_RATE = 7
 -- A planted foot this far (studs, scale 1) from under its hip takes a
 -- quick catch-up step instead of the leg overreaching.
 local CATCH_UP = 1.5
+-- Radians the hock tips forward per stud the hind paw sits behind its
+-- standing spot (see the hind leg in Look.update).
+local HOCK_TILT = 0.45
 local SETTLE_TIME = 0.22
 
 -- Head poses: an offset of the back of the head from where it stands at rest
@@ -743,7 +746,15 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			local toe = leg.foot + UP * (joint["htoe" .. x].Y * s)
 			local hip = bodyJoint("hip" .. x)
 			local toPaw = yaw:VectorToWorldSpace((joint["hpaw" .. x] - joint["htoe" .. x]) * s)
-			local toHock = yaw:VectorToWorldSpace((joint["hock" .. x] - joint["hpaw" .. x]) * s)
+			-- The hock opens with the stride: a paw left behind the hip tips the
+			-- hock forward (a dog's heel lifting at push-off), a paw reaching ahead
+			-- tips it back a little. Held at its standing angle, a trailing leg
+			-- could only straighten at the knee and looked bent the wrong way
+			-- (user 2026-12-01: "the wolf legs are still so whack").
+			-- studs (scale 1) the paw is ahead of where it stands at rest
+			local reach = (toe - hip):Dot(ahead) / s + (joint["htoe" .. x].Z - joint["hip" .. x].Z)
+			local tilt = math.clamp(-reach * HOCK_TILT, -0.25, 0.8)
+			local toHock = CFrame.fromAxisAngle(right, -tilt):VectorToWorldSpace(yaw:VectorToWorldSpace((joint["hock" .. x] - joint["hpaw" .. x]) * s))
 			local knee, hock = ik2(hip, toe + toPaw + toHock,
 				(joint["knee" .. x] - joint["hip" .. x]).Magnitude * s,
 				(joint["hock" .. x] - joint["knee" .. x]).Magnitude * s,

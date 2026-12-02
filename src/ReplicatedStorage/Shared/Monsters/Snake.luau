@@ -73,6 +73,7 @@ export type Variant = {
 	npcType: string,
 	scale: number,
 	tempo: number,
+	weave: number, -- how wide (and long) its slither is, on top of its size (user 2026-12-01: bigger snakes, bigger slithers)
 	biteDamage: number,
 	lungeDamage: number,
 	speed: number,
@@ -89,6 +90,7 @@ Snake.VARIANTS = {
 		npcType = "Rattlesnake",
 		scale = 0.85,
 		tempo = 1,
+		weave = 1,
 		biteDamage = 18,
 		lungeDamage = 25,
 		speed = 11,
@@ -113,6 +115,7 @@ Snake.VARIANTS = {
 		npcType = "GiantRattlesnake",
 		scale = 1.7,
 		tempo = 0.9,
+		weave = 1.3,
 		biteDamage = 32,
 		lungeDamage = 45,
 		speed = 12,
