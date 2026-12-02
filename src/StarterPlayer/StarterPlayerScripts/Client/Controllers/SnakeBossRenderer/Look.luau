@@ -19,21 +19,30 @@
 	The spine is laid like the preview's (tools/monsters/snakeboss.py
 	lay_spine; the trail, weave, fold-free straightening and coil are
 	SnakeRenderer.Look's), at SnakeBoss.SCALE:
-	  Neck     a curve of a set length (per pose) from the root up to the
-	           back of the head, arriving along the head's line, so the head
-	           runs on from the neck with no corner: a tall S when it rears
-	           out of the coil, short and low when it slithers (user,
-	           2026-12-02: the head should flow from the neck "like a real
-	           snake"). Behind it the body lies along the trail or the coil;
-	           the coil turns under it after its heading
-	  Tail     the end of the tail rises out of the coil as one curve to
-	           hold the gun: straight up like the rattlesnakes' raised rattle
+	  Neck     a curve of a set length (per pose) from where the body leaves
+	           the ground up to the back of the head: it sets off along the
+	           body's own line tipped up NECK_RISE and arrives along the
+	           head's line, so it lifts off in a curve and the head runs on
+	           from it with no corner: a tall S when it rears out of the
+	           coil, short and low when it slithers (user, 2026-12-02: the
+	           head should flow from the neck "like a real snake"). Behind it
+	           the body lies along the trail or the coil, which starts on its
+	           inner ring round the root (COIL_R0) and turns under it after
+	           its heading
+	  Tail     the end of the tail rises out of the coil as one curve,
+	           setting off on along the coil tipped up a little, to hold the
+	           gun: straight up like the rattlesnakes' raised rattle
 	           at rest (rattling before a charge, higher in the taunt), swung
 	           over its back and aimed at `AimAt` in the gatling (its back
 	           exactly at SnakeBoss.gunBase, where the server's bullets start
 	           from), and laid out low and swung once round in the sweep, the
 	           coil spinning with it (SnakeBoss.sweepTurn, the turn the
 	           server hits along)
+	  Bends    no joint bends more than MAX_BEND (relax): the foot of the
+	           neck, where the tail lifts off and where it meets the gun are
+	           rounded off (user, 2026-12-02: "round out whereever the snake
+	           body curves in sharp angles ... a real snake would DIE if they
+	           did that")
 	  Roll     bones on the ground keep their backs up; off the ground each
 	           takes its neighbour's roll (snakeboss.py seg_axes), so the
 	           neck's S never flips over
@@ -89,23 +98,31 @@ local BEND_RADIUS = 2.4
 local FIRST_TURN = math.rad(70)
 local TURN_RATE = 5 -- radians/s: the head end turns toward the root's heading this fast at most
 local BELLY = 0.8 -- the spine sits this many radii above the ground
-local COIL_R0 = 1.3
+local COIL_R0 = 2.0 -- the coil starts on this inner ring round the root (scale 1), where the neck leaves the ground (snakeboss.py COIL_R0)
 local COIL_SPEED = 1.5 -- studs/s (scale 1): slower than this, it coils
-local COIL_TURN = 5.13 -- radians the coil's spiral is turned about the vertical (snakeboss.py COIL_TURN): the resting tail leaves it behind-right
+local COIL_TURN = math.rad(148) -- the coil's spiral turned about the vertical (snakeboss.py COIL_TURN): the neck leaves the inner ring heading back and right and rises in one curve over to the head; the firing tail leaves the coil behind the root, the resting one behind it on the right
 local COIL_FOLLOW = 3 -- radians/s: the coil turns under it after its heading this fast at most
 
 -- The neck (studs of body between the root and the back of the head, scale 1).
 local NECK_LOW = 3 -- slithering, lunging, limp
 local NECK_REARED = 8 -- reared out of the coil in a tall S (snakeboss.py NECK_REARED)
-local NECK_RATE = 4 -- how fast body slides out of the coil into the neck and back
-local START_LOW = Vector3.new(0, 0.35, -1).Unit -- a low neck sets off forward from the root
-local START_UP = Vector3.new(0, 1, 0.3).Unit -- a reared one straight up out of the coil, leaning back a little
+local NECK_REARED_SLITHER = 6 -- reared while slithering: the neck rises from right under the head, not from the coil's inner ring (with 8, the spare length kinked behind the head)
+local NECK_RATE = 4 -- how fast body slides out of the coil into the neck and back (Want.neckRate)
+local NECK_RISE = 0.36 -- the neck leaves the ground along the body's line tipped up this much a stud (20 degrees; snakeboss.py NECK_RISE)
 
-local FIRE_OUT = Vector3.new(0.2, 1, 0.35).Unit -- the firing tail sets off up out of the coil leaning back, to arc over in one C
+-- No sharp bends (relax; snakeboss.py relax).
+local MAX_BEND = math.rad(30) -- most a joint bends between its two bones
+local RELAX_PASSES = 8 -- passes a frame (each frame starts from the last one's answer)
+local RELAX_TWISTED = 24 -- more while the coil is turned away under the head (the sweep spins it once round)
+local RELAX_KINKED = 48 -- more while a quick change of pose leaves a joint bent sharply: none at KINK_FROM, all KINK_SPAN past it
+local KINK_FROM = math.rad(45)
+local KINK_SPAN = math.rad(60)
+local LIFT_RAMP = 3 -- studs of body (scale 1) on the ground either side of where it leaves it that may lift into the curve
+
 local RATTLE = 0.12 -- studs (scale 1) the raised gun shakes before a charge
 local SWEEP_TAIL = 6.5 -- studs of tail (scale 1) laid out low in the sweep
-local SWEEP_TIP = 14 -- studs from the root to the gun's back as the tail sweeps round
-local SWEEP_TRAIL = 0.9 -- radians: where the tail leaves the coil, before the tip in the coil's unwinding direction
+local SWEEP_TIP = 16.5 -- studs from the root to the gun's back as the tail sweeps round (past the 64-segment coil, about 13.4 out)
+local SWEEP_TRAIL = 0.72 -- radians: where the tail leaves the coil, before the tip in the coil's unwinding direction (the tail reaches the tip unstretched and clear of the coil)
 local BARREL_SPIN = 40 -- radians a second, flat out
 local J0_REST = Vector3.new(0, 1, 0) -- spine joint 0 (the back of the head), rest pose, scale 1
 local JN_REST: Vector3 = MESH.gunAxis -- spine joint N (the tail tip: the gun's back)
@@ -143,24 +160,26 @@ local SOUNDS = {
 -- Head poses (base frame, scale 1): where the back of the head is, which way
 -- it looks, and how much body stands in the neck. The reared ones were laid
 -- with snakeboss.py's own spine code and checked for kinks and for the body
--- passing through itself.
+-- passing through itself: on the 64-segment coil, relaxed, none bends more
+-- than about 33 degrees at a joint. The spit and charge poses stand 8 studs
+-- in the neck: with less it could not round the foot of the neck.
 type Pose = { at: Vector3, dir: Vector3, neck: number }
 local CALM: Pose = { at = Vector3.new(0, 1.25, -2.7), dir = Vector3.new(0, -0.12, -1), neck = NECK_LOW }
 local REST_UP: Pose = { at = Vector3.new(0, 5.0, -2.6), dir = Vector3.new(0, -0.28, -1), neck = NECK_REARED } -- the preview's rest pose
 local FIGHT: Pose = { at = Vector3.new(0, 4.8, -3.0), dir = Vector3.new(0, -0.3, -1), neck = NECK_REARED }
 local TAUNT: Pose = { at = Vector3.new(0, 6.0, -2.0), dir = Vector3.new(0, 0.12, -1), neck = NECK_REARED }
 local GUN: Pose = { at = Vector3.new(0, 4.6, -3.0), dir = Vector3.new(0, -0.32, -1), neck = NECK_REARED } -- the preview's firing pose
-local SPIT_DRAW: Pose = { at = Vector3.new(0, 6.0, -0.8), dir = Vector3.new(0, 0.35, -1), neck = 6 }
-local SPIT_SNAP: Pose = { at = Vector3.new(0, 4.4, -3.8), dir = Vector3.new(0, -0.3, -1), neck = 6 }
-local CHARGE_LOW: Pose = { at = Vector3.new(0, 2.8, -3.2), dir = Vector3.new(0, -0.15, -1), neck = 4 } -- on top of its coil
+local SPIT_DRAW: Pose = { at = Vector3.new(0, 6.0, -0.8), dir = Vector3.new(0, 0.35, -1), neck = NECK_REARED }
+local SPIT_SNAP: Pose = { at = Vector3.new(0, 4.8, -3.4), dir = Vector3.new(0, -0.3, -1), neck = NECK_REARED }
+local CHARGE_LOW: Pose = { at = Vector3.new(0, 3.8, -3.4), dir = Vector3.new(0, -0.5, -1), neck = NECK_REARED } -- head down over its coil
 local RUSH: Pose = { at = Vector3.new(0, 1.5, -2.9), dir = Vector3.new(0, -0.05, -1), neck = NECK_LOW }
 local SWEEP: Pose = { at = Vector3.new(0, 4.8, -2.4), dir = Vector3.new(0, -0.22, -1), neck = 7 }
 local LIMP: Pose = { at = Vector3.new(0, 0.6, -2.8), dir = Vector3.new(0, -0.25, -1), neck = NECK_LOW }
 
 -- How the tail holds the gun (scale 1; snakeboss.py lay_spine's tail):
 -- `length` studs rise from where the tail leaves the coil as one curve,
--- setting off on along the coil tipped up by `outRise` (or along FIRE_OUT)
--- to the gun's back; `bend` is the start handle's share against the end's
+-- setting off on along the coil tipped up by `outRise` (a stud), to the
+-- gun's back; `bend` is the start handle's share against the end's
 -- (lower: it turns sooner and rounder near the gun). An upright hold stands
 -- the gun straight up, `rise` above where the tail left the coil and
 -- `ahead` on along it. The gatling's hold is SnakeBoss.gunBase, the sweep's
@@ -169,8 +188,8 @@ type Tail = { length: number, outRise: number?, ahead: number?, rise: number?, b
 local TAILS: { [string]: Tail } = {
 	rest = { length = 5, outRise = 0.25, ahead = 2.6, rise = 3.4, bend = 1 }, -- the preview's rest pose: like a raised rattle
 	brandish = { length = 6.5, outRise = 0.6, ahead = 2.6, rise = 4.9, bend = 1 }, -- higher, in the taunt
-	aim = { length = RAISE, bend = 0.6 }, -- over its back, aimed (the preview's firing pose)
-	sweep = { length = SWEEP_TAIL, bend = 1 },
+	aim = { length = RAISE, outRise = 0.47, bend = 0.6 }, -- over its back, aimed (the preview's firing pose): it rises behind the root at 25 degrees and arcs over
+	sweep = { length = SWEEP_TAIL, outRise = 0.2, bend = 1 }, -- low, out to the tip
 }
 
 local BONE_ORDER = { "Seg1", "Head", "Jaw" } -- parents before children
@@ -183,14 +202,19 @@ for _, r in RADIUS do
 	WIDEST = math.max(WIDEST, r)
 end
 
--- The coil: SnakeRenderer.Look's spiral (tools/monsters/snake.py coil_path),
--- turned COIL_TURN about the vertical, run from the root (snakeboss.py
--- coil_ground). Point i is i * CHORD along that path from the root (scale
--- 1, the coil's own frame), so a distance along the body finds its place.
+-- The coil: a flat spiral round the root from its inner ring (COIL_R0) out,
+-- turned COIL_TURN about the vertical (snakeboss.py coil_ground). It starts
+-- on the inner ring at COIL_FOOT, where the neck leaves the ground, so the
+-- body runs on round that ring into the neck (it used to start at the root
+-- in its middle and met the spiral at a right angle). Point i is i * CHORD
+-- along it from there (scale 1, the coil's own frame), so a distance along
+-- the body finds its place.
+local COIL_FOOT = CFrame.Angles(0, COIL_TURN, 0):VectorToWorldSpace(Vector3.new(0, 0, COIL_R0))
+
 local function coilPoints(count: number): { Vector3 }
 	local pitch = 2.6 * WIDEST + 0.12
 	local turn = CFrame.Angles(0, COIL_TURN, 0)
-	local path = { Vector3.zero }
+	local path = { COIL_FOOT }
 	local theta, walked, target = 0, 0, CHORD
 	while #path < count + 2 do
 		local r = COIL_R0 + pitch * theta / (2 * math.pi)
@@ -204,7 +228,7 @@ local function coilPoints(count: number): { Vector3 }
 		end
 	end
 	local points: { Vector3 } = {}
-	local seg, before = 1, 0 -- path[seg] is `before` studs from the root
+	local seg, before = 1, 0 -- path[seg] is `before` studs from the inner end
 	for i = 1, count do
 		local d = i * CHORD
 		while seg < #path - 1 and before + (path[seg + 1] - path[seg]).Magnitude < d do
@@ -219,11 +243,11 @@ local function coilPoints(count: number): { Vector3 }
 end
 local COIL_POINTS = coilPoints(N + 4)
 
--- The coil's point `d` studs (scale 1) along it from the root, in its own frame.
+-- The coil's point `d` studs (scale 1) along it from its inner end, in its own frame.
 local function coilAt(d: number): Vector3
 	local q = d / CHORD
 	local i0 = math.floor(q)
-	local a = if i0 <= 0 then Vector3.zero else COIL_POINTS[math.min(i0, #COIL_POINTS)]
+	local a = if i0 <= 0 then COIL_FOOT else COIL_POINTS[math.min(i0, #COIL_POINTS)]
 	local b = COIL_POINTS[math.clamp(i0 + 1, 1, #COIL_POINTS)]
 	return a:Lerp(b, math.clamp(q - i0, 0, 1))
 end
@@ -280,6 +304,7 @@ export type Look = {
 	coilYaw: number,
 	tailLift: number,
 	tailLen: number, -- studs of tail (scale 1) risen out of the coil, smoothed
+	relaxOff: { Vector3 }, -- [k + 1]: how far relax moved joint k last frame (this frame starts there)
 	-- The raised tail, smoothed in the coil's frame (turned coilYaw):
 	tailOut: Vector3, -- the way it leaves the ground
 	tailBend: number,
@@ -501,6 +526,21 @@ local function layTrail(look: Look)
 	look.lastRoot = base.Position
 	look.phase = 0
 	look.weave = 0
+	look.relaxOff = table.create(N + 1, Vector3.zero)
+end
+
+-- The pose it starts in (Look.new's): coiled, reared, the gun up, facing
+-- the way the root does. Also on coming back after it was gone: left as it
+-- fell, it popped in dead where it respawned and its neck kinked as it rose.
+local function freshPose(look: Look)
+	local facing = look.root.CFrame.LookVector
+	look.yaw = math.atan2(-facing.X, -facing.Z)
+	look.coilYaw = look.yaw
+	look.speed = 0
+	look.headAt, look.headDir, look.neck = REST_UP.at, REST_UP.dir.Unit, REST_UP.neck
+	look.jawOpen, look.coil, look.tailLift = 0, 1, 1
+	look.tailLen, look.tailOut, look.tailBend = TAILS.rest.length, UP, 1
+	look.holdAt, look.holdDir, look.aim = nil, Vector3.new(0, 0, -1), nil
 end
 
 function Look.new(model: Model, root: BasePart): Look
@@ -540,6 +580,7 @@ function Look.new(model: Model, root: BasePart): Look
 		coilYaw = math.atan2(-facing.X, -facing.Z),
 		tailLift = 1,
 		tailLen = TAILS.rest.length,
+		relaxOff = table.create(N + 1, Vector3.zero),
 		tailOut = UP,
 		tailBend = 1,
 		holdAt = nil,
@@ -665,8 +706,9 @@ local function wrapAngle(a: number): number
 end
 
 -- The ground the body lies on, PATH_STEP studs (scale 1) a point back from
--- the root: the trail (`walk`, from sampleTrail) curled into the coil
--- round `centre`, turned `coilYaw`, by `coil` (0 to 1). The curl blends
+-- where the neck leaves it: the trail (`walk`, from sampleTrail; it starts
+-- at the root) curled into the coil round `centre`, turned `coilYaw`, by
+-- `coil` (0 to 1); coiled, it starts on the coil's inner ring. The curl blends
 -- how sharply the path turns at each step, not where its points are, so
 -- every step keeps its length: the body winds up and unwinds without
 -- pinching or folding through itself (blending the points did both:
@@ -678,7 +720,8 @@ local function curl(walk: { Vector3 }, centre: Vector3, coilYaw: number, coil: n
 		return walk
 	end
 	local step = PATH_STEP * S
-	local points: { Vector3 } = { walk[1]:Lerp(centre, coil) }
+	local foot = centre + CFrame.Angles(0, coilYaw, 0):VectorToWorldSpace(COIL_FOOT * S)
+	local points: { Vector3 } = { walk[1]:Lerp(foot, coil) }
 	local heading, walkLast, coilLast = 0, 0, 0
 	for n = 1, PATH_COUNT do
 		local a, b = walk[n], walk[n + 1]
@@ -738,6 +781,7 @@ type Want = {
 	at: Vector3,
 	dir: Vector3,
 	neck: number,
+	neckRate: number, -- how fast body slides between the coil and the neck
 	jaw: number,
 	rate: number,
 	jawRate: number,
@@ -763,6 +807,7 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		at = CALM.at,
 		dir = CALM.dir,
 		neck = CALM.neck,
+		neckRate = NECK_RATE,
 		jaw = 0,
 		rate = 5,
 		jawRate = 10,
@@ -783,6 +828,9 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 			neck = REST_UP.neck,
 		}
 		setPose(want, lerpPose(lerpPose(CALM, glance, look.coil), FIGHT, if alert then 1 else 0))
+		if alert then
+			want.neck = NECK_REARED_SLITHER + (NECK_REARED - NECK_REARED_SLITHER) * look.coil
+		end
 		want.tail = if look.coil > 0.5 then "rest" else "trail"
 		if state == "idle" then
 			want.coil = 1
@@ -833,6 +881,7 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		else
 			setPose(want, RUSH)
 			want.jaw, want.jawRate, want.rate = 1.1, 30, 14
+			want.neckRate = 14 -- the neck comes down off the coil fast, or 8 studs of it bunch up over the lunge
 			want.coil, want.coilRate, want.weave, want.tail = 0, 10, false, "trail"
 		end
 	elseif state == "sweep" then
@@ -845,6 +894,7 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		setPose(want, LIMP)
 		want.jaw, want.coil, want.weave, want.tail = 0.45, 0, false, "trail"
 		want.tongue, want.wiggle = 0.6, 0
+		want.neckRate = 14 -- the neck lies down as fast as the head drops, or the spare length bunches into kinks
 	end
 	return want
 end
@@ -1014,6 +1064,128 @@ local function bodyAxes(joints: { [number]: Vector3 }, kRoot: number, kBase: num
 	return ys, xs
 end
 
+-- No joint bends more than MAX_BEND (snakeboss.py relax): passes over the
+-- spine (position based, as cloth and rope solvers do) push a joint toward
+-- the line of its two neighbours while it bends more than MAX_BEND (the
+-- head's line counts as a bone ahead of joint 0, so the head runs on from
+-- the neck), put each bone back to its length and keep every joint off the
+-- ground. RELAX_FREE[k + 1] (0 pinned to 1 free) says how far joint k may
+-- move, RELAX_FLOOR[k + 1] the lowest its middle may go. A pass only tidies
+-- a few joints' worth of bend, so each frame starts from the last one's
+-- answer (look.relaxOff: how far it moved each joint from where it was
+-- laid) and keeps refining it.
+local H_MOST = 2 / 3 * CHORD * math.sin(MAX_BEND / 2) -- (scale 1) a joint's distance from its triangle's middle when it bends MAX_BEND
+local RELAX_FREE: { number } = table.create(N + 1, 0)
+local RELAX_FLOOR: { number } = table.create(N + 1, 0)
+local PTS: { Vector3 } = table.create(N + 2, Vector3.zero) -- [1]: a joint one bone ahead of the head on its line; [k + 2]: joint k
+local RAW: { Vector3 } = table.create(N + 2, Vector3.zero)
+local WEIGHT: { number } = table.create(N + 2, 0)
+local LOW: { number } = table.create(N + 2, 0)
+local MOVERS: { number } = table.create(N + 2, 0) -- the joints that may move (PTS indices)
+local BENDS: { number } = table.create(N + 2, 0) -- the joints whose bend touches one (the bend's middle)
+local BONES: { number } = table.create(N + 2, 0) -- the bones that touch one (the bone's far end)
+
+local function relax(look: Look, joints: { [number]: Vector3 }, headDir: Vector3, passes: number)
+	local c = CHORD * S
+	local hMost = H_MOST * S
+	local m = N + 2
+	local off = look.relaxOff
+	PTS[1] = joints[0] + headDir * c
+	RAW[1] = PTS[1]
+	WEIGHT[1] = 0
+	LOW[1] = -math.huge
+	local nm = 0
+	for k = 0, N do
+		local i = k + 2
+		local w = RELAX_FREE[k + 1]
+		local p = joints[k]
+		RAW[i] = p
+		WEIGHT[i] = w
+		LOW[i] = RELAX_FLOOR[k + 1]
+		if w > 0 then
+			local o = off[k + 1]
+			if o.Magnitude < 3 * c then
+				p += o
+			end
+			nm += 1
+			MOVERS[nm] = i
+		end
+		PTS[i] = p
+	end
+	if nm == 0 then
+		for k = 1, N + 1 do
+			off[k] = Vector3.zero
+		end
+		return
+	end
+	-- The bends and the bones that touch a joint that may move, and the
+	-- sharpest of those bends: a kink left by a quick change of pose (the
+	-- tail lifting or lying down, the coil unwinding for a lunge) gets more
+	-- passes.
+	local nb, nn = 0, 0
+	local sharpest = 1 -- the least cosine of a bend
+	for i = 2, m do
+		if i < m and WEIGHT[i - 1] + WEIGHT[i] + WEIGHT[i + 1] > 0 then
+			nb += 1
+			BENDS[nb] = i
+			local a, b = PTS[i] - PTS[i - 1], PTS[i + 1] - PTS[i]
+			local la, lb = a.Magnitude, b.Magnitude
+			if la > 1e-6 and lb > 1e-6 then
+				sharpest = math.min(sharpest, a:Dot(b) / (la * lb))
+			end
+		end
+		if WEIGHT[i - 1] + WEIGHT[i] > 0 then
+			nn += 1
+			BONES[nn] = i
+		end
+	end
+	passes += math.round(RELAX_KINKED * smoothstep((math.acos(math.clamp(sharpest, -1, 1)) - KINK_FROM) / KINK_SPAN))
+	for pass = 1, passes do
+		local forward = pass % 2 == 1
+		for n = 1, nb do
+			local i = BENDS[if forward then n else nb + 1 - n]
+			local wa, wb, wd = WEIGHT[i - 1], WEIGHT[i], WEIGHT[i + 1]
+			local a, b, d = PTS[i - 1], PTS[i], PTS[i + 1]
+			local bulge = b - (a + b + d) / 3
+			local h = bulge.Magnitude
+			if h > hMost then
+				local corr = bulge * ((1 - hMost / h) / (wa + 2 * wb + wd))
+				PTS[i - 1] = a + corr * (2 * wa)
+				PTS[i + 1] = d + corr * (2 * wd)
+				PTS[i] = b - corr * (4 * wb)
+			end
+		end
+		for n = 1, nn do
+			local i = BONES[if forward then n else nn + 1 - n]
+			local wa, wb = WEIGHT[i - 1], WEIGHT[i]
+			local v = PTS[i] - PTS[i - 1]
+			local length = v.Magnitude
+			if length > 1e-6 then
+				local corr = v * ((length - c) / length / (wa + wb))
+				PTS[i - 1] += corr * wa
+				PTS[i] -= corr * wb
+			end
+		end
+		for n = 1, nm do
+			local i = MOVERS[n]
+			local w = WEIGHT[i]
+			local p = PTS[i]
+			if w < 1 then
+				p = RAW[i] + (p - RAW[i]) * w
+			end
+			if p.Y < LOW[i] then
+				p = Vector3.new(p.X, LOW[i], p.Z)
+			end
+			PTS[i] = p
+		end
+	end
+	for k = 0, N do
+		local p = PTS[k + 2]
+		off[k + 1] = p - joints[k]
+		joints[k] = p
+	end
+end
+
 -- Warnings ------------------------------------------------------------------------
 
 local function warnPart(look: Look, fx: Instance, key: string, round: boolean): BasePart
@@ -1175,6 +1347,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	elseif not look.shown then
 		look.shown = true
 		look.folder.Parent = model
+		freshPose(look)
 		layTrail(look)
 	end
 
@@ -1243,7 +1416,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	-- The head's pose, and how much body stands in the neck.
 	look.headAt = look.headAt:Lerp(want.at, 1 - math.exp(-want.rate * dt))
 	look.headDir = look.headDir:Lerp(want.dir.Unit, 1 - math.exp(-want.rate * dt))
-	look.neck = approach(look.neck, want.neck, NECK_RATE, dt)
+	look.neck = approach(look.neck, want.neck, want.neckRate, dt)
 	look.jawOpen = approach(look.jawOpen, want.jaw, want.jawRate, dt)
 
 	-- The coil: still, the body winds round the neck; it fights from the coil.
@@ -1310,14 +1483,13 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		joints[k] = lift(bodyAt(k * CHORD - neck), k)
 	end
 
-	-- The neck: a curve `neck` long from the root up to the back of the
-	-- head, setting off straight up out of the coil when reared (forward
-	-- when low) and arriving along the head's line, so the head runs on
-	-- from it with no corner.
+	-- The neck: a curve `neck` long from where the body leaves the ground
+	-- up to the back of the head, setting off along the body's own line
+	-- there tipped up NECK_RISE (it lifts off in a curve, no corner) and
+	-- arriving along the head's line, so the head runs on from it.
 	local headBase = base:PointToWorldSpace(look.headAt * S) + lateral
 	local headDir = base:VectorToWorldSpace(look.headDir).Unit
-	local rear = math.clamp((neck - NECK_LOW) / (NECK_REARED - NECK_LOW), 0, 1)
-	local start = base:VectorToWorldSpace(START_LOW:Lerp(START_UP, rear).Unit)
+	local start = (flatUnit(bodyAt(0) - bodyAt(0.5), ahead) + UP * NECK_RISE).Unit
 	local p0 = lift(bodyAt(0), math.round(neck / CHORD))
 	local neckCurve = layCurve(p0, start, headBase, headDir, neck * S, 1)
 	for k = 0, kRoot do
@@ -1352,13 +1524,13 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			local tipDir = SnakeBoss.dirOf(tip)
 			at = Vector3.new(here.X, ground, here.Z) + tipDir * SWEEP_TIP + UP * (0.9 * S)
 			dir = tipDir
-			out = (SnakeBoss.dirOf(tip - SWEEP_TRAIL * 0.4) + UP * 0.25).Unit
+			out = (onward + UP * (TAILS.sweep.outRise or 0)).Unit
 		elseif want.tail == "aim" then
 			-- Over its back, exactly where the server's bullets start from.
 			at = SnakeBoss.gunBase(look.root.CFrame)
 			local aim = look.aim
 			dir = if aim and (aim - at).Magnitude > 1 then (aim - at).Unit else base.LookVector
-			out = base:VectorToWorldSpace(FIRE_OUT)
+			out = (onward + UP * (TAILS.aim.outRise or 0)).Unit
 			local burst = (model:GetAttribute("Burst") :: number?) or G.burst
 			if t >= G.spin and t < G.spin + burst then
 				at += Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * (0.07 * S)
@@ -1416,6 +1588,34 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		end
 		kBase = math.floor(from / CHORD)
 	end
+
+	-- No sharp bends (relax): the neck and a little of the ground either
+	-- side of where it leaves it may move, and so may the raised tail and
+	-- the ground just before it; the rest lies where it was laid. The gun's
+	-- two joints are held where they were laid once the tail is up (bullets
+	-- leave from its back, and it is up before the first shot); while it
+	-- lifts or lies down they move with the rest, or the gun folds back on
+	-- the tail. The more the coil is turned away under the head (the sweep
+	-- spins it), the more passes.
+	for k = 0, N do
+		local s = k * CHORD
+		RELAX_FREE[k + 1] = if k == 0 then 0 elseif s <= neck then 1 else 1 - smoothstep((s - neck) / LIFT_RAMP)
+	end
+	if look.tailLift > 0.001 then
+		local from = total - tailLen
+		local lifted = smoothstep(look.tailLift / 0.2)
+		local gunFree = 1 - smoothstep((look.tailLift - 0.85) / 0.15)
+		for k = kRoot + 1, N do
+			local s = k * CHORD
+			local w = if k >= N - 1 then gunFree elseif s > from then 1 else 1 - smoothstep((from - s) / LIFT_RAMP)
+			RELAX_FREE[k + 1] = math.max(RELAX_FREE[k + 1], w * lifted)
+		end
+	end
+	for k = 0, N do
+		RELAX_FLOOR[k + 1] = if k > kRoot and k <= kBase then joints[k].Y else ground + RADIUS[math.clamp(k, 1, N)] * BELLY * S
+	end
+	local twist = math.abs(wrapAngle(look.coilYaw - look.yaw)) * look.coil
+	relax(look, joints, headDir, RELAX_PASSES + math.round(RELAX_TWISTED * smoothstep(twist / (math.pi / 3))))
 
 	-- Each bone's line and roll, and the frames the rigid pieces ride: the
 	-- head looks along headDir (rest: -Z), kept upright; the gun runs along
