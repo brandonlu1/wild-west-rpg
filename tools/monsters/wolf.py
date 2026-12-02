@@ -101,9 +101,9 @@ WOLF = {
     ],
     "tail": [
         ((0, 3.68, 2.30), 0.20, 0.20, 0.20),
-        ((0, 3.30, 3.12), 0.24, 0.22, 0.24),
-        ((0, 2.62, 3.92), 0.24, 0.22, 0.24),
-        ((0, 2.10, 4.42), 0.17, 0.15, 0.17),
+        ((0, 3.30, 3.12), 0.34, 0.31, 0.34),
+        ((0, 2.62, 3.92), 0.36, 0.32, 0.36),
+        ((0, 2.10, 4.42), 0.24, 0.21, 0.24),
         ((0, 1.92, 4.60), 0.05, 0.05, 0.05),
     ],
     "front": [
@@ -316,8 +316,7 @@ def head_forms(F, H, spec):
 
     # Fur on the head: a ruff swept back off the cheeks, short fur over the crown.
     # (the head tube runs back to front, so "back" is negative here)
-    clump_field(F, head, 90, (0.0, 0.32), (0.16, 0.44), 0.36 * s, 0.06 * s, 0.1 * s, 0.25, -1.0, 0.3, seed=41)
-    clump_field(F, head, 40, (0.0, 0.22), (0.0, 0.16), 0.2 * s, 0.04 * s, 0.08 * s, 0.1, -1.0, 0.0, seed=42)
+    tuft_field(F, head, 90, (0.0, 0.30), (0.18, 0.44), 0.34 * s, 0.25, -1.0, 0.3, 0.055 * s, seed=41)
 
     # The ears: laid back a little, broad at the base.
     root, tip_ = Vector(H.joints["earBase.R"]), Vector(H.joints["earTip.R"])
@@ -455,6 +454,9 @@ def body_forms(which, spec, joints):
             F.tube(leg, cols=20, step=0.08)
             centre, toe_z = spec["paws"][key]
             paw(F, centre, toe_z, sd, spec["claw"], key == "front")
+            # feathering down the back of the upper leg
+            tuft_field(F, leg, 26, (0.08, 0.5), (0.34, 0.5), 0.2 * (spec["coat"] / 0.3), 0.15, 0.3, 1.0, 0.05,
+                       seed=(7 if key == "front" else 9) + (1 if sd > 0 else 2) + (100 if which == "dire" else 0), both=False)
     for c, radii in spec["muscles"]:
         for sd in (1, -1):
             F.tag = "fur"
@@ -462,13 +464,16 @@ def body_forms(which, spec, joints):
 
     # Fur clumps: the ruff and mane, raised hackles down the back, a shaggy coat, the belly fringe, the tail.
     ruff, hackles, coat = spec["ruff"], spec["hackles"], spec["coat"]
-    clump_field(F, trunk, 260, (0.0, 0.42), (0.0, 0.5), ruff * 0.75, 0.11, 0.16, 0.15, 1.0, 0.35, seed=11)    # the ruff / mane
-    clump_field(F, trunk, 240, (0.36, 0.95), (0.0, 0.44), coat * 0.9, 0.07, 0.14, 0.05, 1.0, 0.3, seed=14)    # the coat
-    clump_field(F, trunk, 90, (0.26, 0.74), (0.40, 0.5), coat * 1.2, 0.07, 0.12, 0.0, 0.6, 1.0, seed=15)     # the belly fringe
-    clump_field(F, tail, 240, (0.04, 1.0), (0.0, 0.5),
-                lambda t, u: spec["tail_fur"] * (0.7 + 0.5 * math.sin(math.pi * min(t * 1.3, 1))), 0.09, 0.13, 0.1, 1.0, 0.1, seed=16)
-    tuft_field(F, trunk, 70, (0.22, 0.70), (0.0, 0.07),
-               lambda t, u: hackles * 0.8 * (1.0 - 0.75 * (t - 0.22) / 0.48), 0.8, 0.7, 0.0, 0.07, seed=13)  # hackles along the spine
+    # The coat is the skin's own relief (combed locks) and the fur shader; spiky fur
+    # only where a wolf's outline is ragged: mane, ruff, belly fringe, breeches, tail.
+    tuft_field(F, trunk, 130, (0.04, 0.42), (0.0, 0.16), ruff * 0.8, 0.3, 1.0, 0.0, 0.065, seed=11)          # the mane
+    tuft_field(F, trunk, 110, (0.02, 0.20), (0.18, 0.46), ruff * 0.7, 0.25, 1.0, 0.35, 0.065, seed=12)       # the ruff's edge
+    tuft_field(F, trunk, 70, (0.22, 0.62), (0.0, 0.06),
+               lambda t, u: hackles * 0.7 * (1.0 - 0.7 * (t - 0.22) / 0.4), 0.7, 0.75, 0.0, 0.06, seed=13)   # hackles along the spine
+    tuft_field(F, trunk, 90, (0.24, 0.72), (0.42, 0.5), coat * 1.1, 0.1, 0.55, 1.0, 0.06, seed=15)          # the belly fringe
+    tuft_field(F, trunk, 60, (0.78, 0.98), (0.25, 0.45), coat * 1.1, 0.15, 0.7, 0.8, 0.06, seed=14)         # the breeches
+    tuft_field(F, tail, 150, (0.04, 1.0), (0.0, 0.5),
+               lambda t, u: spec["tail_fur"] * 0.8 * (0.7 + 0.5 * math.sin(math.pi * min(t * 1.3, 1))), 0.2, 1.0, 0.1, 0.07, seed=16)
     return F, info
 
 
@@ -623,8 +628,17 @@ def paint(S, spec, info, H, jaw=False):
     belly = sk.smoothstep((-up - 0.2) / 0.5)
     C = lerp(pal["side"], pal["back"], back)
     C = lerp(C, pal["belly"], belly)
-    legs = sk.smoothstep((2.3 - y) / 0.6) * sk.smoothstep((np.abs(x) - 0.3) / 0.15)
-    C = lerp(C, lerp(pal["leg"], pal["paw"], sk.smoothstep((0.5 - y) / 0.4)), legs)
+    # Legs: the coat runs down onto them, warming to tan, cream below the knee and
+    # on the inside; a dark stripe down the front of each foreleg.
+    legs = sk.smoothstep((2.6 - y) / 0.7) * sk.smoothstep((np.abs(x) - 0.3) / 0.15)
+    leg = lerp(C, pal["tan"] * 1.05, sk.smoothstep((2.5 - y) / 0.8))
+    leg = lerp(leg, pal["leg"] * 1.15, sk.smoothstep((1.3 - y) / 0.6) * (0.55 + 0.45 * sk.vnoise(P * 3.0, 19)))
+    inside = sk.smoothstep((-N[:, 0] * np.sign(x) - 0.2) / 0.5)
+    leg = lerp(leg, pal["belly"], inside * 0.6)
+    stripe = sk.smoothstep((-N[:, 2] - 0.55) / 0.25) * (z < -0.8) * sk.smoothstep((1.9 - y) / 0.3) * sk.smoothstep((y - 0.4) / 0.2)
+    leg = lerp(leg, pal["side"] * 0.6, stripe * 0.8)
+    leg = lerp(leg, pal["paw"], sk.smoothstep((0.45 - y) / 0.3))
+    C = lerp(C, leg, legs)
     flank = sk.smoothstep((np.abs(up) - 0.0) / 0.5) * 0 + (1 - back) * (1 - belly)
     C = lerp(C, pal["tan"], flank * 0.35 * sk.vnoise(P * 0.9, 12))
     C *= (0.82 + 0.36 * mottle)[:, None]
@@ -748,8 +762,8 @@ def sculpt_body(which, spec, joints):
     amount[S.is_tag("fur", "tuft")] = 0.045 * (spec["coat"] / 0.3) ** 0.5
     front = sk.smoothstep((H.p(0, 0, -3.55).z - S.P[:, 2]) / (0.2 * H.s))
     amount[S.is_tag("head")] = (0.022 - 0.014 * front)[S.is_tag("head")]
-    amount[S.is_tag("fur", "tuft")] *= 1.35
-    S.fur(amount, freq=3.6, stretch=3.5, seed=3)           # locks; the fine strands are in the fur shader
+    amount[S.is_tag("fur", "tuft")] *= 1.6
+    S.fur(amount, freq=2.6, stretch=4.5, seed=3)           # locks; the fine strands are in the fur shader
     S.smooth(1, w * 0.3, 0.5)
     log("fur")
     paint(S, spec, info, H)
