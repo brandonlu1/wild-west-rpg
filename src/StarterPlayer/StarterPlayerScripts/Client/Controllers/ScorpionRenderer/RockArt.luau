@@ -71,6 +71,8 @@ local function artPiece(name: string, width: number): MeshPart?
 	local piece = template:Clone()
 	local size = template.Size
 	piece.Size = size * (width / math.max(size.X, size.Y, size.Z))
+	piece.Color = Color3.new(1, 1, 1) -- its colours are the mesh's own (vertex colours)
+	piece.Material = Enum.Material.SmoothPlastic
 	piece.Anchored = true
 	piece.CanCollide = false
 	piece.CanQuery = false

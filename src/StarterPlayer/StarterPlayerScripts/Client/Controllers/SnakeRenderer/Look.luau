@@ -33,10 +33,11 @@
 	  Rattle   the tail tip lifts and shakes while it is alert or winding up
 	  Spit     rears up high with its head tipped back and its jaws opening
 	           while a glob of venom swells in its mouth, snaps its head
-	           forward and the glob arcs out (two droplets trailing) to land on
-	           `SpitTo`: a splash ring and droplets, then a puddle that spreads,
-	           sits while it burns (`PuddleUntil`) and shrinks away. Flat venom
-	           greens, hard cut-offs, no fades (the Brands' VFX style)
+	           forward and the glob arcs out (two droplets trailing), pointed
+	           along its flight and stretched by its speed, squashing as it
+	           lands on `SpitTo`: a splash crown bursts up and droplets fly
+	           out, fading, then a puddle spreads, sits while it burns
+	           (`PuddleUntil`) and fades away (the user asked for the fade)
 	  Warning  a red disc where a bite will land, a red strip where a lunge
 	           will go, a red disc where a spit will land, while it winds up;
 	           all snap off when it strikes
@@ -97,8 +98,10 @@ local SPIT_SNAP = { at = Vector3.new(0, 3.4, -1.9), dir = Vector3.new(0, -0.3, -
 -- Venom (flat colours, like the Brands' effects).
 local VENOM = Color3.fromRGB(150, 235, 70)
 local VENOM_DARK = Color3.fromRGB(68, 138, 40)
-local GLOB = 1.1 -- the glob's width (scale 1): big enough to read and dodge from across the pit
-local SPLASH_FOR = 0.3 -- seconds the splash shows
+local GLOB = 1.3 -- the glob's width (scale 1): big enough to read and dodge from across the pit
+local SPLASH_FOR = 0.55 -- seconds the splash shows (it fades out over most of it)
+-- The venom meshes carry their own colours (mesh vertex colours): left white.
+local VENOM_PAINTED = true
 local COIL_R0 = 1.3 -- studs (scale 1): the spiral's first loop round the neck
 local COIL_SPEED = 1.5 -- studs/s (scale 1): slower than this, a snake coils
 local REST = { at = Vector3.new(0, 1.45, -1.5), dir = Vector3.new(0, -0.18, -1) } -- calm and coiled: the head rests on the coil
@@ -186,6 +189,7 @@ type Venom = {
 	splashFor: number?, -- the StateAt of the spit whose splash is showing
 	splashAt: number, -- when it landed
 	splashPoint: Vector3,
+	turn: number, -- the splash and puddle's turn about the vertical (this spit)
 }
 
 -- Building -----------------------------------------------------------------
@@ -628,50 +632,94 @@ local function warning(look: Look, fx: Instance, state: string, t: number, base:
 end
 
 -- Venom ---------------------------------------------------------------------
+-- The Blender venom (tools/vfx/venom.py, ReplicatedStorage.Art.venom: Blob,
+-- Drop, Splash, Splat; long axis along Z, tail toward +Z) once it has
+-- loaded; plain balls and discs until then (user 2026-12-02: "a blob of
+-- venom, it will stretch when it is in the air, and it will have an impact
+-- splash when it hit the ground, and then fade away").
 
-local function venomPart(fx: Instance, shape: Enum.PartType, color: Color3): BasePart
-	local part = Instance.new("Part")
-	part.Shape = shape
-	part.Color = color
-	part.Material = Enum.Material.SmoothPlastic
+local function venomPart(fx: Instance, meshName: string?, shape: Enum.PartType, color: Color3): BasePart
+	local art = ReplicatedStorage:FindFirstChild("Art")
+	local set = art and art:FindFirstChild("venom")
+	local template = if meshName and set then set:FindFirstChild(meshName) else nil
+	local part: BasePart
+	if template and template:IsA("MeshPart") then
+		local mesh = template:Clone()
+		mesh:SetAttribute("Unit", template.Size / math.max(template.Size.X, template.Size.Y, template.Size.Z))
+		-- (painted: white, or the part colour dims the mesh's own colours)
+		mesh.Color = if VENOM_PAINTED then Color3.new(1, 1, 1) else color
+		mesh.Material = Enum.Material.SmoothPlastic
+		part = mesh
+	else
+		local ball = Instance.new("Part")
+		ball.Shape = shape
+		ball.Color = color
+		ball.Material = Enum.Material.SmoothPlastic
+		part = ball
+	end
 	part.Transparency = 1
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
-	part.Size = Vector3.one
 	part.Parent = fx
 	return part
+end
+
+-- Size a venom piece: `width` studs at its widest, stretched `along` times
+-- along its long axis (Z) and `across` times the other ways.
+local function sizeVenom(part: BasePart, width: number, along: number, across: number)
+	local unit = part:GetAttribute("Unit")
+	if typeof(unit) == "Vector3" then
+		part.Size = Vector3.new(unit.X * width * across, unit.Y * width * across, unit.Z * width * along)
+	elseif part.Shape == Enum.PartType.Cylinder then
+		part.Size = Vector3.new(width * 0.06 * along, width * across, width * across)
+	else
+		part.Size = Vector3.new(width * across, width * across, width * along)
+	end
+end
+
+-- A flat piece (splash, puddle) lying on the ground at `at`.
+local function lieOnGround(part: BasePart, at: Vector3, turn: number): CFrame
+	if part:GetAttribute("Unit") then
+		return CFrame.new(at + Vector3.new(0, part.Size.Y * 0.5, 0)) * CFrame.Angles(0, turn, 0)
+	end
+	return CFrame.new(at + Vector3.new(0, part.Size.X * 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+end
+
+-- Pointing a flying piece along `velocity` (its tail trails).
+local function pointAlong(at: Vector3, velocity: Vector3): CFrame
+	if velocity.Magnitude < 1e-3 then
+		return CFrame.new(at)
+	end
+	local up = if math.abs(velocity.Unit.Y) > 0.98 then Vector3.new(1, 0, 0) else UP
+	return CFrame.lookAt(at, at + velocity, up)
 end
 
 local function makeVenom(fx: Instance): Venom
 	local drops, splash = {}, {}
 	for _ = 1, 2 do
-		table.insert(drops, venomPart(fx, Enum.PartType.Ball, VENOM))
+		table.insert(drops, venomPart(fx, "Drop", Enum.PartType.Ball, VENOM))
 	end
-	for _ = 1, 6 do
-		table.insert(splash, venomPart(fx, Enum.PartType.Ball, VENOM))
+	for _ = 1, 7 do
+		table.insert(splash, venomPart(fx, "Drop", Enum.PartType.Ball, VENOM))
 	end
-	local glob = venomPart(fx, Enum.PartType.Ball, VENOM)
+	local glob = venomPart(fx, "Blob", Enum.PartType.Ball, VENOM)
 	glob.CastShadow = true
 	return {
 		glob = glob,
 		drops = drops,
-		ring = venomPart(fx, Enum.PartType.Cylinder, VENOM),
+		ring = venomPart(fx, "Splash", Enum.PartType.Cylinder, VENOM),
 		splash = splash,
-		puddle = venomPart(fx, Enum.PartType.Cylinder, VENOM),
-		rim = venomPart(fx, Enum.PartType.Cylinder, VENOM_DARK),
+		puddle = venomPart(fx, "Splat", Enum.PartType.Cylinder, VENOM),
+		rim = venomPart(fx, nil, Enum.PartType.Cylinder, VENOM_DARK),
 		from = nil,
 		splashFor = nil,
 		splashAt = -10,
 		splashPoint = Vector3.zero,
+		turn = 0,
 	}
-end
-
-local function flatDisc(part: BasePart, at: Vector3, width: number, height: number)
-	part.Size = Vector3.new(height, width, width)
-	part.CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.pi / 2)
 end
 
 -- The glob in the mouth and in the air, the splash, the puddle. `mouth` is
@@ -697,8 +745,9 @@ local function venom(look: Look, fx: Instance, state: string, t: number, now: nu
 	local v = made :: Venom
 	local stateAt = model:GetAttribute("StateAt")
 	local glob = GLOB * s
+	local jiggle = math.sin(now * 26) * 0.07
 
-	-- The glob: swelling in the mouth, then flying.
+	-- The glob: swelling in the mouth, then flying, stretched by its speed.
 	v.glob.Transparency = 1
 	for _, drop in v.drops do
 		drop.Transparency = 1
@@ -708,8 +757,8 @@ local function venom(look: Look, fx: Instance, state: string, t: number, now: nu
 		local swell = math.clamp((t - sp.spit * 0.3) / (sp.spit * 0.7), 0, 1)
 		if swell > 0 then
 			v.glob.Transparency = 0
-			v.glob.Size = Vector3.one * glob * (0.3 + 0.7 * swell)
-			v.glob.CFrame = CFrame.new(mouth :: Vector3)
+			sizeVenom(v.glob, glob * (0.3 + 0.7 * swell), 1 + jiggle, 1 - jiggle * 0.5)
+			v.glob.CFrame = pointAlong(mouth :: Vector3, model:GetPivot().LookVector)
 		end
 	elseif spitting and t >= sp.spit and t < sp.spit + sp.flight then
 		local target = to :: Vector3
@@ -717,63 +766,103 @@ local function venom(look: Look, fx: Instance, state: string, t: number, now: nu
 		v.from = from
 		local across = Vector3.new(target.X - from.X, 0, target.Z - from.Z).Magnitude
 		local arc = 1.5 * s + across * 0.18
-		local landing = target + UP * (glob * 0.5)
+		local landing = target + UP * (glob * 0.3)
 		local function at(u: number): Vector3
 			u = math.clamp(u, 0, 1)
 			return from:Lerp(landing, u) + UP * (arc * 4 * u * (1 - u))
 		end
+		local function velocity(u: number): Vector3
+			u = math.clamp(u, 0, 1)
+			return ((landing - from) + UP * (arc * (4 - 8 * u))) / sp.flight
+		end
 		local u = (t - sp.spit) / sp.flight
+		local vel = velocity(u)
+		-- Stretched along its flight the faster it goes (thinner as it
+		-- stretches), wobbling, squashed flat as it comes down.
+		local stretch = 1 + math.clamp(vel.Magnitude / (34 * s), 0, 1) * 0.9 + jiggle
+		local squash = math.clamp((u - 0.88) / 0.12, 0, 1)
 		v.glob.Transparency = 0
-		v.glob.Size = Vector3.one * glob
-		v.glob.CFrame = CFrame.new(at(u))
+		sizeVenom(v.glob, glob, stretch * (1 - 0.45 * squash), (1 / math.sqrt(stretch)) * (1 + 0.4 * squash))
+		v.glob.CFrame = pointAlong(at(u), vel)
 		for i, drop in v.drops do
-			local lag = u - 0.08 * i
+			local lag = u - 0.09 * i
 			if lag > 0 then
 				drop.Transparency = 0
-				drop.Size = Vector3.one * glob * (0.55 - 0.15 * i)
-				drop.CFrame = CFrame.new(at(lag))
+				sizeVenom(drop, glob * (0.45 - 0.1 * i), stretch * 1.2, 1 / math.sqrt(stretch * 1.2))
+				drop.CFrame = pointAlong(at(lag), velocity(lag))
 			end
 		end
 	else
 		v.from = nil
 	end
 
-	-- The splash, once per spit, when it lands.
+	-- The splash, once per spit, when it lands: a crown bursts up, droplets
+	-- fly out, and it all fades.
 	if spitting and t >= sp.spit + sp.flight and v.splashFor ~= stateAt then
 		v.splashFor = stateAt
 		v.splashAt = now
 		v.splashPoint = to :: Vector3
+		-- The splash sprays on the way the glob was going (its -Z).
+		local going = (to :: Vector3) - model:GetPivot().Position
+		v.turn = math.atan2(-going.X, -going.Z)
 	end
 	local since = now - v.splashAt
 	local splashing = since >= 0 and since < SPLASH_FOR
-	v.ring.Transparency = if splashing then 0 else 1
-	for _, drop in v.splash do
-		drop.Transparency = if splashing then 0 else 1
-	end
 	if splashing then
 		local p = since / SPLASH_FOR
 		local point = v.splashPoint
-		flatDisc(v.ring, point + UP * 0.2, sp.radius * 2 * (0.5 + 0.8 * p), 0.25 * (1 - p) + 0.05)
+		local burst = 1 - (1 - math.clamp(p / 0.3, 0, 1)) ^ 3
+		local fade = math.clamp((p - 0.3) / 0.7, 0, 1)
+		local width = sp.radius * 2 * (0.45 + 0.6 * burst)
+		local unit = v.ring:GetAttribute("Unit")
+		if typeof(unit) == "Vector3" then
+			-- The crown: up fast, then sinking back as it fades.
+			local tall = (0.4 + 0.9 * burst) * (1 - 0.6 * fade)
+			v.ring.Size = Vector3.new(unit.X * width, unit.Y * width * tall, unit.Z * width)
+		else
+			sizeVenom(v.ring, width, 1, 1)
+		end
+		v.ring.CFrame = lieOnGround(v.ring, point, v.turn)
+		v.ring.Transparency = 0.05 + 0.95 * fade
 		for i, drop in v.splash do
-			local angle = (i / #v.splash) * 2 * math.pi + 0.4
-			local out = Vector3.new(math.cos(angle), 0, math.sin(angle)) * (sp.radius * 0.9 * p)
-			local up = (2.2 * s) * 4 * p * (1 - p)
-			drop.Size = Vector3.one * glob * 0.4 * (1 - 0.5 * p)
-			drop.CFrame = CFrame.new(point + out + UP * (up + 0.2))
+			local angle = (i / #v.splash) * 2 * math.pi + v.turn
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local reach = sp.radius * (0.7 + 0.25 * math.sin(i * 2.3))
+			local height = (2.4 + 0.6 * math.cos(i * 1.7)) * s
+			local q = math.clamp(p * 1.15, 0, 1)
+			local at = point + out * (reach * q) + UP * (height * 4 * q * (1 - q) + 0.2)
+			local vel = out * reach + UP * (height * (4 - 8 * q))
+			drop.Transparency = 0.05 + 0.95 * fade
+			sizeVenom(drop, glob * 0.38, 1.5, 0.75)
+			drop.CFrame = pointAlong(at, vel)
+		end
+	else
+		v.ring.Transparency = 1
+		for _, drop in v.splash do
+			drop.Transparency = 1
 		end
 	end
 
-	-- The puddle: spreads, burns, shrinks away.
+	-- The puddle: spreads out, sits while it burns, fades away.
 	if puddling then
 		local point = puddleAt :: Vector3
 		local left = (puddleUntil :: number) - now
 		local age = sp.puddleFor - left
-		local grow = math.clamp(age / 0.15, 0, 1) * math.clamp(left / 0.6, 0, 1)
-		local width = sp.radius * 2 * (0.35 + 0.65 * grow)
-		v.puddle.Transparency = 0.15
-		v.rim.Transparency = 0
-		flatDisc(v.rim, point + UP * 0.06, width + 0.4 * s, 0.1)
-		flatDisc(v.puddle, point + UP * 0.09, width, 0.1)
+		local spread = 1 - (1 - math.clamp(age / 0.2, 0, 1)) ^ 2
+		local fade = 1 - math.clamp(left / 0.9, 0, 1)
+		local width = sp.radius * 2 * (0.4 + 0.6 * spread) * (1 - 0.1 * fade)
+		local unit = v.puddle:GetAttribute("Unit")
+		if typeof(unit) == "Vector3" then
+			v.puddle.Size = Vector3.new(unit.X * width, math.max(unit.Y * width, 0.06), unit.Z * width)
+			v.rim.Transparency = 1
+		else
+			sizeVenom(v.puddle, width, 1, 1)
+			sizeVenom(v.rim, width + 0.4 * s, 1, 1)
+			v.rim.CFrame = lieOnGround(v.rim, point + UP * 0.02, 0)
+			v.rim.Transparency = fade
+		end
+		v.puddle.CFrame = lieOnGround(v.puddle, point + UP * 0.04, v.turn)
+		v.puddle.Transparency = 0.1 + 0.9 * fade
 	else
 		v.puddle.Transparency = 1
 		v.rim.Transparency = 1
