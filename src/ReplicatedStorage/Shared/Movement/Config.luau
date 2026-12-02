@@ -173,8 +173,8 @@ Config.Library = {
 	pickPowerSwing = { id = 70750681350145 }, -- charged finisher: a crack (0.86 s), a huge second slam breaks it (1.26 s), ends leaning on the pick
 	pickPry = { id = 114106937037764 }, -- head wedged in a rock, handle hauled down until the chunk gives (0.54 s, loops)
 	pickReady = { id = 72394844044430 }, -- idle leaning on the pick, head on the ground (loops)
-	shovelDig = { id = 107063871309790 }, -- boot stamped on the blade (0.32 s), heave, dumped to the right (1.10 s, loops)
-	shovelToss = { id = 100107948296728 }, -- loaded low, driven round so the dirt flies over the left shoulder (0.58 s)
+	shovelDig = { id = 127600197718845 }, -- boot stomped on the blade (0.44 s), bent double to dig, flung way over the back on the toes (1.42 s, loops)
+	shovelToss = { id = 100245158908189 }, -- loaded low, driven round so the dirt flies over the left shoulder (0.58 s)
 	shovelFind = { id = 92479049846390 }, -- a jab that clanks (0.28 s), down on one knee, a relic pulled out (1.15 s)
 	lanternRaise = { id = 100292465386394 }, -- lantern out at arm's length, swept slowly across the dark (upper body, loops)
 	lanternSignal = { id = 138202297720830 }, -- lantern swung overhead in big arcs to signal (upper body, loops)
