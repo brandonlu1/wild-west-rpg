@@ -84,6 +84,12 @@ Skin.parts = {
 		},
 	},
 	barChunk = { fill = "white" },
+	barFillEnemy = { -- a boss's bar (Surfaces.bossBar)
+		fill = "ember",
+		lip = 3,
+		lipColour = "emberDeep",
+		states = { low = { fill = "emberDeep", lipColour = "ink" } },
+	},
 
 	-- Menus ----------------------------------------------------------------------
 	panel = {

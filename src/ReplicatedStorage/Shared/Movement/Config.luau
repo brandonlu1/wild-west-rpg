@@ -324,6 +324,14 @@ Config.Dash = {
 	animSeconds = 0.35, -- how long the dash clip owns the body
 }
 
+-- A hit that throws the character (Knock.luau; the snake boss's tail sweep).
+-- The throw's speed comes with each hit; these set how it plays out.
+Config.Knock = {
+	duration = 0.55, -- seconds the push carries the character, easing out
+	rise = 0.12, -- seconds of that it also lifts
+	up = 30, -- studs a second upward while lifting (about a 4 stud hop)
+}
+
 -- Roll: a forward tumble. The push starts at `speed` and falls to zero over
 -- `duration` (about 12 studs in all), or only to the walk or run speed if the
 -- roll's direction is still held (about 15.5 studs from a run). Ground only;
