@@ -35,9 +35,10 @@
 	           at rest (rattling before a charge, higher in the taunt), swung
 	           over its back and aimed at `AimAt` in the gatling (its back
 	           exactly at SnakeBoss.gunBase, where the server's bullets start
-	           from), and laid out low and swung once round in the sweep, the
-	           coil spinning with it (SnakeBoss.sweepTurn, the turn the
-	           server hits along)
+	           from), and laid out low in the sweep, drawn back to one end
+	           of SWEEP.arc (centred on the target) and swung half way round
+	           across it to where it rests, the coil turning with it
+	           (SnakeBoss.sweepTurn, the turn the server hits along)
 	  Bends    no joint bends more than MAX_BEND (relax): the foot of the
 	           neck, where the tail lifts off and where it meets the gun are
 	           rounded off (user, 2026-12-02: "round out whereever the snake
@@ -54,7 +55,8 @@
 	           it sticks out and hisses and wiggles")
 	  Venom    the volley's globs, splashes and puddles (Venom.luau)
 	  Warnings flat red, snapping off when the move lands: the charge's strip,
-	           the sweep's circle (a disc under each glob is Venom's)
+	           the sweep's half circle (a fan of wedges; a disc under each
+	           glob is Venom's)
 	  Sounds   hisses, the gun spinning up and firing, spits, splats, the
 	           tail's whoosh (free Creator Store sounds; ProSoundEffects ones
 	           where there was a good one)
@@ -113,7 +115,7 @@ local NECK_RISE = 0.36 -- the neck leaves the ground along the body's line tippe
 -- No sharp bends (relax; snakeboss.py relax).
 local MAX_BEND = math.rad(30) -- most a joint bends between its two bones
 local RELAX_PASSES = 8 -- passes a frame (each frame starts from the last one's answer)
-local RELAX_TWISTED = 24 -- more while the coil is turned away under the head (the sweep spins it once round)
+local RELAX_TWISTED = 24 -- more while the coil is turned away under the head (the sweep turns it half way round)
 local RELAX_KINKED = 48 -- more while a quick change of pose leaves a joint bent sharply: none at KINK_FROM, all KINK_SPAN past it
 local KINK_FROM = math.rad(45)
 local KINK_SPAN = math.rad(60)
@@ -123,6 +125,7 @@ local RATTLE = 0.12 -- studs (scale 1) the raised gun shakes before a charge
 local SWEEP_TAIL = 6.5 -- studs of tail (scale 1) laid out low in the sweep
 local SWEEP_TIP = 16.5 -- studs from the root to the gun's back as the tail sweeps round (past the 64-segment coil, about 13.4 out)
 local SWEEP_TRAIL = 0.72 -- radians: where the tail leaves the coil, before the tip in the coil's unwinding direction (the tail reaches the tip unstretched and clear of the coil)
+local SWEEP_DRAW = 4.5 -- radians/s at most the coil turns as the wind-up draws the tail to the arc's start (the swing peaks near 6)
 local BARREL_SPIN = 40 -- radians a second, flat out
 local J0_REST = Vector3.new(0, 1, 0) -- spine joint 0 (the back of the head), rest pose, scale 1
 local JN_REST: Vector3 = MESH.gunAxis -- spine joint N (the tail tip: the gun's back)
@@ -1216,7 +1219,56 @@ local function dropWarn(look: Look, key: string)
 	end
 end
 
--- The charge's strip while it winds up, the sweep's circle while the tail draws back.
+-- The sweep's half circle: a fan of flat wedges, two to a slice (a slice
+-- is split into two right triangles), the warning's red like the rest. A
+-- cylinder can only be a whole disc.
+local FAN_SLICES = 12
+
+local function warnWedge(look: Look, fx: Instance, key: string): BasePart
+	local part = look.warns[key]
+	if part == nil then
+		local p = Instance.new("WedgePart")
+		p.Color = WARN
+		p.Transparency = 0.45
+		p.Material = Enum.Material.SmoothPlastic
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.CastShadow = false
+		p.Parent = fx
+		look.warns[key] = p
+		part = p
+	end
+	return part :: BasePart
+end
+
+-- A wedge laid flat as the right triangle o, m, p (the right angle at m):
+-- its tall back edge on m to o, its slope running down to p.
+local function rightTriangle(part: BasePart, o: Vector3, m: Vector3, p: Vector3)
+	local up, back = o - m, p - m
+	local y, z = up.Unit, -back.Unit
+	part.Size = Vector3.new(0.12, up.Magnitude, back.Magnitude)
+	part.CFrame = CFrame.fromMatrix((o + p) / 2, y:Cross(z), y, z)
+end
+
+local function fan(look: Look, fx: Instance, centre: Vector3, from: number, arc: number, radius: number)
+	for i = 1, FAN_SLICES do
+		local p0 = centre + SnakeBoss.dirOf(from + arc * (i - 1) / FAN_SLICES) * radius
+		local p1 = centre + SnakeBoss.dirOf(from + arc * i / FAN_SLICES) * radius
+		local m = (p0 + p1) / 2
+		rightTriangle(warnWedge(look, fx, "fan" .. (2 * i - 1)), centre, m, p0)
+		rightTriangle(warnWedge(look, fx, "fan" .. (2 * i)), centre, m, p1)
+	end
+end
+
+local function dropFan(look: Look)
+	for i = 1, 2 * FAN_SLICES do
+		dropWarn(look, "fan" .. i)
+	end
+end
+
+-- The charge's strip while it winds up, the sweep's half circle while the tail draws back.
 local function warnings(look: Look, fx: Instance, state: string, t: number, ground: number)
 	local model = look.model
 	local from, to = model:GetAttribute("ChargeFrom"), model:GetAttribute("ChargeTo")
@@ -1232,13 +1284,12 @@ local function warnings(look: Look, fx: Instance, state: string, t: number, grou
 		dropWarn(look, "strip")
 	end
 	if state == "sweep" and t < SW.windup then
-		local d = SW.reach * 2 * math.clamp(t / SW.windup, 0.1, 1)
+		local from = (model:GetAttribute("SweepFrom") :: number?) or 0
+		local spin = (model:GetAttribute("SweepSpin") :: number?) or SW.spin
 		local here = look.root.Position
-		local circle = warnPart(look, fx, "circle", true)
-		circle.Size = Vector3.new(0.12, d, d)
-		circle.CFrame = CFrame.new(here.X, ground + 0.14, here.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		fan(look, fx, Vector3.new(here.X, ground + 0.14, here.Z), from, spin * SW.arc, SW.reach * math.clamp(t / SW.windup, 0.1, 1))
 	else
-		dropWarn(look, "circle")
+		dropFan(look)
 	end
 end
 
@@ -1443,20 +1494,33 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local total = N * CHORD
 	local d0 = total - tailLen - neck -- where the tail leaves the ground: studs (scale 1) behind the root
 
-	-- The sweep: the tail lies out low to its tip, once round, and the coil
-	-- spins with it so the tail always leaves the coil SWEEP_TRAIL before
+	-- The sweep: the tail lies out low to its tip, across SW.arc (half a
+	-- turn), and the coil turns with it so the tail always leaves the coil SWEEP_TRAIL before
 	-- the tip, the way the coil unwinds (the other way round it would cross
 	-- the coil). Otherwise the coil turns after the heading.
 	local sweeping = want.tail == "sweep"
 	local tipAngle = 0
 	if sweeping then
 		local from = (model:GetAttribute("SweepFrom") :: number?) or 0
-		local spin = (model:GetAttribute("SweepSpin") :: number?) or 1
-		tipAngle = from + spin * 2 * math.pi * SnakeBoss.sweepTurn(t)
+		local spin = (model:GetAttribute("SweepSpin") :: number?) or SW.spin
+		tipAngle = from + spin * SW.arc * SnakeBoss.sweepTurn(t)
 		local exit = coilAt(d0)
 		local yawWant = tipAngle - SWEEP_TRAIL - math.atan2(exit.X, exit.Z)
-		local diff = (yawWant - look.coilYaw + math.pi) % (2 * math.pi) - math.pi
-		look.coilYaw += if t >= SW.windup then diff else diff * (1 - math.exp(-10 * dt))
+		if t >= SW.windup then
+			look.coilYaw += wrapAngle(yawWant - look.coilYaw)
+		else
+			-- The wind-up takes the tail to the arc's start, the short way
+			-- unless that is most of a half turn the way it is about to swing:
+			-- then against the swing, across the arc, so it swings back the
+			-- way it came (from rest it is a half turn either way, and round
+			-- the back the tail went all the way round). Quick while the coil
+			-- is still forming (after a charge), at SWEEP_DRAW once it is
+			-- coiled, slower than the swing.
+			local lo = -math.pi - spin * 0.15 * math.pi
+			local diff = (yawWant - look.coilYaw - lo) % (2 * math.pi) + lo
+			local most = (SWEEP_DRAW + 20 * (1 - math.clamp(look.coil, 0, 1))) * dt
+			look.coilYaw += math.clamp(diff * (1 - math.exp(-10 * dt)), -most, most)
+		end
 	else
 		local diff = (look.yaw - look.coilYaw + math.pi) % (2 * math.pi) - math.pi
 		local most = COIL_FOLLOW * dt

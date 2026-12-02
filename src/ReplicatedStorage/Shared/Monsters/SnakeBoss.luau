@@ -33,11 +33,12 @@
 	  charge   lowers its head, the raised gun rattling, while a red strip
 	           shows the path (ChargeFrom, ChargeTo), then rushes down it:
 	           anyone it runs into is hurt and shoved aside
-	  sweep    straight after a charge: a red circle round it, then the tail
-	           lies out low and swings once all the way round, the coil
-	           spinning with it (SweepFrom, SweepSpin): anyone in
-	           the circle and on the ground is hurt and thrown (Movement
-	           Knock). Jump it or get out of the circle
+	  sweep    straight after a charge: a red half circle on the target's
+	           side while the tail lies out low and draws back to one end of
+	           it, then swings across it, half a turn, the coil turning with
+	           it (SweepFrom, SweepSpin; SWEEP.arc), ending where it rests:
+	           anyone in the half circle and on the ground is hurt and thrown
+	           (Movement Knock). Jump it, get out of it or get behind it
 	  down     knocked out;  gone  hidden until it comes back
 	Under half health it is `Enraged`: more globs, longer bursts, shorter
 	rests between moves.
@@ -156,9 +157,21 @@ SnakeBoss.CHARGE = {
 }
 
 -- The tail sweep, straight after the charge.
+-- Half a turn, slower (user, 2026-12-02: "i want the tail swipe to be
+-- slower, and it can be like half the tail, it doesn't need to be a full
+-- circle either"): it was a full turn in 0.45 s, the whole coil spinning
+-- once round under the head.
 SnakeBoss.SWEEP = {
-	windup = 0.75, -- the red circle grows while the tail draws back
-	swing = 0.45, -- one full turn
+	windup = 1.0, -- the red half circle grows while the tail draws back to the arc's start (was 0.75)
+	swing = 0.8, -- across the arc
+	arc = math.pi, -- radians the tail sweeps, centred on the target
+	-- Which way it swings (SweepSpin: +1 the way bearings grow). This way
+	-- the swing ends with the tail where it lies at rest, so nothing turns
+	-- back afterwards: the tail rests on the arc's far side (the renderer's
+	-- coil unwinds that way round), and the wind-up draws it across to the
+	-- start. The other way, the coil was left half a turn round and spun
+	-- back with the gun up in front of its face.
+	spin = -1,
 	recover = 0.6,
 	reach = 22.5, -- studs from the root: the gun's back passes 16.5 out (Client Look SWEEP_TIP, past the 64-segment coil), the muzzle about 24
 	clear = 2.0, -- studs a player's root must be above its standing height to jump it
@@ -201,9 +214,9 @@ function SnakeBoss.bearing(offset: Vector3): number
 	return math.atan2(offset.X, offset.Z)
 end
 
--- How much of its one turn the tail has swept, 0 to 1, `t` seconds into the
--- sweep: nothing in the wind-up, then speeding up and slowing down. The
--- server hits along this and devices draw it, so they agree.
+-- How much of its arc (SWEEP.arc) the tail has swept, 0 to 1, `t` seconds
+-- into the sweep: nothing in the wind-up, then speeding up and slowing down.
+-- The server hits along this and devices draw it, so they agree.
 function SnakeBoss.sweepTurn(t: number): number
 	local s = SnakeBoss.SWEEP
 	local p = math.clamp((t - s.windup) / s.swing, 0, 1)

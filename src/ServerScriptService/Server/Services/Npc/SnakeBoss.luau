@@ -25,11 +25,13 @@
 	             that burns whoever stands in it until it dries (user: "the
 	             venom will leave temporary puddles on the ground that will
 	             persist for a few seconds before fading away")
-	    Charge   rushes down a strip at the target: anyone it runs into is
-	             hurt and shoved aside; then, straight after,
-	    Sweep    the tail swings once all the way round: anyone within reach
-	             and on the ground is hurt and thrown (Movement.Knock). Also
-	             its answer to a player who hugs it
+	    Charge   rushes down a strip at the target (the root is driven down
+	             it, frame by frame): anyone it runs into is hurt and shoved
+	             aside; then, straight after,
+	    Sweep    the tail swings across half a circle centred on the target
+	             (SWEEP.arc): anyone in it, within reach and on the ground is
+	             hurt and thrown (Movement.Knock). Also its answer to a player
+	             who hugs it
 	  Enraged  under half health: more globs, longer bursts, shorter rests
 	  Calm     no living player within ARENA.leash for ARENA.calm seconds:
 	           back to full health and back to the middle
@@ -104,6 +106,7 @@ type Npc = {
 	chargeFrom: Vector3?,
 	chargeTo: Vector3?,
 	rushing: boolean,
+	rushFrom: Vector3?, -- where the root stood as the rush began
 	frontBefore: Vector3,
 	sweepFrom: number,
 	sweepSpin: number,
@@ -341,12 +344,14 @@ local function aimCharge(npc: Npc, targetRoot: BasePart?)
 end
 
 local function startSweep(npc: Npc, targetRoot: BasePart?)
-	-- The tail starts on the far side from the target, so it reaches them
-	-- half way round.
+	-- Half a turn (S.arc) centred on the target, so the tail reaches them
+	-- half way across; behind it is safe.
 	local toward = if targetRoot then flat(targetRoot.Position - npc.root.Position) else Vector3.zero
-	local from = if toward.Magnitude > 1e-3 then SnakeBoss.bearing(toward) + math.pi else roll:NextNumber(0, TAU)
-	npc.sweepFrom = from % TAU
-	npc.sweepSpin = if roll:NextNumber() < 0.5 then -1 else 1
+	if toward.Magnitude < 1e-3 then
+		toward = flat(npc.root.CFrame.LookVector)
+	end
+	npc.sweepSpin = S.spin -- always the way that ends where the tail rests (Shared SWEEP.spin)
+	npc.sweepFrom = (SnakeBoss.bearing(toward) - npc.sweepSpin * S.arc / 2) % TAU
 	npc.sweptBefore = 0
 	npc.model:SetAttribute("SweepFrom", npc.sweepFrom)
 	npc.model:SetAttribute("SweepSpin", npc.sweepSpin)
@@ -595,14 +600,29 @@ local function charge(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 		turnToward(npc, dir, TURN_FAST, dt)
 		return
 	end
-	local position = npc.root.Position
+	-- The rush: the root is put along the strip every frame, from where it
+	-- stood to the strip's end in C.rush seconds. Left to its Humanoid
+	-- (MoveTo at the rush's speed) it went nowhere (user, 2026-12-02: "the
+	-- lunge forwards doesn't move the snake"). The Humanoid is still sent the
+	-- same way so it doesn't pull back, and the velocity is set to match so
+	-- devices see it slide, not hop.
+	local speed = path.Magnitude / C.rush
 	if not npc.rushing then
 		npc.rushing = true
-		npc.frontBefore = position + dir * FRONT
-		npc.humanoid.WalkSpeed = math.max(path.Magnitude / C.rush * 1.1, ROAM.speed)
+		npc.rushFrom = npc.root.Position
+		npc.frontBefore = npc.root.Position + dir * FRONT
+		npc.humanoid.WalkSpeed = math.max(speed, ROAM.speed)
 		npc.humanoid:MoveTo(to)
-		npc.root.CFrame = CFrame.lookAt(position, position + dir)
+		pcall(function()
+			npc.root:SetNetworkOwner(nil) -- the server must own it to move it
+		end)
 	end
+	local start = npc.rushFrom :: Vector3
+	local u = math.clamp((t - C.windup) / C.rush, 0, 1)
+	local position = start:Lerp(Vector3.new(to.X, start.Y, to.Z), u)
+	npc.root.CFrame = CFrame.lookAt(position, position + dir)
+	local fall = npc.root.AssemblyLinearVelocity.Y
+	npc.root.AssemblyLinearVelocity = if u < 1 then Vector3.new(dir.X * speed, fall, dir.Z * speed) else Vector3.new(0, fall, 0)
 	-- Whoever the front of it passes is run into: hurt once and shoved aside.
 	local front = position + dir * FRONT
 	for _, player in Players:GetPlayers() do
@@ -620,7 +640,7 @@ local function charge(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 		end
 	end
 	npc.frontBefore = front
-	if t >= C.windup + C.rush or flat(to - position).Magnitude < 2.5 then
+	if u >= 1 then
 		npc.humanoid.WalkSpeed = ROAM.speed
 		startMove(npc, "sweep", now, targetRoot) -- straight into the tail sweep
 	end
@@ -634,7 +654,7 @@ local function sweep(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 	else
 		-- The tail passes each player once, at the angle round the root they
 		-- stand at: on the ground and within reach, they're hit.
-		local swept = SnakeBoss.sweepTurn(t) * TAU
+		local swept = SnakeBoss.sweepTurn(t) * S.arc -- players outside the arc are never reached
 		local before = npc.sweptBefore
 		npc.sweptBefore = swept
 		for _, player in Players:GetPlayers() do
@@ -815,9 +835,10 @@ local function build()
 		chargeFrom = nil,
 		chargeTo = nil,
 		rushing = false,
+		rushFrom = nil,
 		frontBefore = Vector3.zero,
 		sweepFrom = 0,
-		sweepSpin = 1,
+		sweepSpin = S.spin,
 		sweptBefore = 0,
 	}
 	standAt(npc, centre)
