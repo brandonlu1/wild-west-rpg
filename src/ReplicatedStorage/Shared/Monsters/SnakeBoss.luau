@@ -49,13 +49,14 @@ SnakeBoss.TAG = "SnakeBoss"
 SnakeBoss.NPC_TYPE = "SnakeBoss" -- its row in Tables.NpcTypes
 
 SnakeBoss.SCALE = 1.8 -- the Blender body is drawn this many times bigger
--- 52 segments: 40 (was 28) so it bends smoothly (user, 2026-12-02: "make the
+-- 64 segments: 40 (was 28) so it bends smoothly (user, 2026-12-02: "make the
 -- snake longer too please to allow for a more fluid movement"), then longer
 -- again ("lets maek the snake even longer too please, this will give us more
--- room to play with"). The head and neck kept their size; the extra length
--- is body and taper, one more ring round the coil. How many of them stand up
--- in the neck depends on the pose (Client SnakeBossRenderer).
-SnakeBoss.SEGMENTS = 52 -- body segments, neck to tail (SnakeBossMesh.radius gives each one's thickness)
+-- room to play with": 52), and again ("i say we make hte snake even longer":
+-- 64). The head and neck kept their size; the extra length is body and
+-- taper, a ring more round the coil each time. How many of them stand up in
+-- the neck depends on the pose (Client SnakeBossRenderer).
+SnakeBoss.SEGMENTS = 64 -- body segments, neck to tail (SnakeBossMesh.radius gives each one's thickness)
 SnakeBoss.CHORD = 1.0 -- studs between spine joints at scale 1
 SnakeBoss.RAISE = 12 -- studs of tail (scale 1) that rise out of the coil to hold the gun over its back
 
@@ -68,8 +69,8 @@ SnakeBoss.BAR_HEIGHT = 14 -- the overhead bar's anchor above the root: clear of 
 -- reared up (with the hat), measured on the preview's poses (tools/monsters/
 -- snakeboss.py lay_spine). Fixed boxes, not body parts (CLAUDE.md).
 SnakeBoss.HITBOXES = {
-	{ name = "Body", size = Vector3.new(21.2, 3.8, 24.4), offset = CFrame.new(1.1, 0.1, -1.4) }, -- the coil (52 segments: its outer ring reaches 13.3 ahead)
-	{ name = "Body", size = Vector3.new(4.4, 9.5, 6), offset = CFrame.new(0, 4.7, 0.5) },
+	{ name = "Body", size = Vector3.new(24.1, 3.8, 24.6), offset = CFrame.new(-0.3, 0.1, 1.1) }, -- the coil (64 segments, from its inner ring: 12.4 out to the left, 11.2 ahead, 13.4 behind)
+	{ name = "Body", size = Vector3.new(7.5, 10.7, 8.3), offset = CFrame.new(2.1, 3.55, -2.55) }, -- the neck: off the coil's inner ring on the right, arching over to the head
 	{ name = "Head", size = Vector3.new(6, 5.6, 8.5), offset = CFrame.new(0, 7.2, -6.75) },
 }
 
@@ -156,7 +157,7 @@ SnakeBoss.SWEEP = {
 	windup = 0.75, -- the red circle grows while the tail draws back
 	swing = 0.45, -- one full turn
 	recover = 0.6,
-	reach = 20, -- studs from the root: the gun's back passes 14 out, the muzzle about 21.6 (the v2 coil is bigger)
+	reach = 22.5, -- studs from the root: the gun's back passes 16.5 out (Client Look SWEEP_TIP, past the 64-segment coil), the muzzle about 24
 	clear = 2.0, -- studs a player's root must be above its standing height to jump it
 	damage = 18,
 	throw = 78, -- studs a second, outward (Movement Knock)
