@@ -36,6 +36,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
+local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
 local Canines = {}
@@ -91,6 +92,12 @@ type Npc = {
 	landing: Vector3?,
 	rallyUntil: number,
 	walkSpeed: number, -- the speed it was told to move at (frame() slows it while it turns)
+	jawsAt: Vector3?, -- in a pounce's flight: where its jaws were last frame
+	latched: Player?, -- in "latch": the player it hangs on
+	latchSide: Vector3, -- which side of them, in their root frame
+	latchTick: number, -- next bite while latched
+	latchDash: any, -- the player's DashStart / RollStart as it latched (a change = broke free)
+	latchRoll: any,
 }
 
 local services
@@ -152,7 +159,12 @@ local function randomDenSpot(den: string, share: number): Vector3
 	return denCentre(den) + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
 end
 
+local endLatch: (npc: Npc) -> ()
+
 local function setState(npc: Npc, state: string, now: number)
+	if npc.state == "latch" and state ~= "latch" then
+		endLatch(npc)
+	end
 	npc.state = state
 	npc.stateAt = now
 	npc.struck = false
@@ -296,6 +308,65 @@ local function thinkCoyote(npc: Npc, now: number, targetRoot: BasePart)
 	moveTo(npc, now, spot, kind.speed * 0.8)
 end
 
+-- Latching ----------------------------------------------------------------
+
+-- A player's speed while wolves hang on them: LATCH.slow for one, less for more.
+local function updateSlow(player: Player)
+	local count = 0
+	for _, other in npcs do
+		if other.state == "latch" and other.latched == player then
+			count += 1
+		end
+	end
+	local character = player.Character
+	if character then
+		character:SetAttribute("SpeedScale", if count == 0 then nil elseif count == 1 then Canine.LATCH.slow else Canine.LATCH.slow * 0.7)
+	end
+end
+
+local function latchOn(npc: Npc, now: number, player: Player)
+	local root = livingRoot(player)
+	local character = player.Character
+	if root == nil or character == nil then
+		return
+	end
+	local kind = npc.kind
+	npc.push.Enabled = false
+	npc.root.AssemblyLinearVelocity = Vector3.zero
+	local away = flat(npc.root.Position - root.Position)
+	away = if away.Magnitude > 1e-3 then away.Unit else -flat(npc.root.CFrame.LookVector).Unit
+	npc.latched = player
+	npc.latchSide = root.CFrame:VectorToObjectSpace(away)
+	npc.latchTick = now + kind.latch.tick
+	npc.latchDash = character:GetAttribute("DashStart")
+	npc.latchRoll = character:GetAttribute("RollStart")
+	-- Carried along by the server (anchored, out of the player's way).
+	NpcTurn.release(npc.root)
+	npc.root.Anchored = true
+	npc.root.CanCollide = false
+	hurt(player, damageOf(npc, now, kind.pounceDamage or 0))
+	npc.model:SetAttribute("LatchOn", player.UserId)
+	npc.model:SetAttribute("LatchSide", npc.latchSide)
+	setState(npc, "latch", now)
+	updateSlow(player)
+end
+
+function endLatch(npc: Npc)
+	local player = npc.latched
+	npc.latched = nil
+	npc.jawsAt = nil
+	npc.model:SetAttribute("LatchOn", nil)
+	npc.model:SetAttribute("LatchSide", nil)
+	npc.root.Anchored = false
+	npc.root.CanCollide = true
+	npc.root.AssemblyLinearVelocity = Vector3.zero
+	NpcTurn.snap(npc.root)
+	if player then
+		npc.state = "" -- (so it no longer counts)
+		updateSlow(player)
+	end
+end
+
 -- Lunge: a pounce that lands just short of where the target is heading
 -- and bites at leg height.
 local function lunge(npc: Npc, now: number, targetRoot: BasePart)
@@ -305,8 +376,9 @@ local function lunge(npc: Npc, now: number, targetRoot: BasePart)
 	npc.nextBite = math.max(npc.nextBite, now + kind.pounce.done)
 	local lead = flat(targetRoot.AssemblyLinearVelocity) * (kind.pounce.launch + kind.pounce.flight) * 0.5
 	local aim = flat(targetRoot.Position + lead - position)
-	local reach = math.max(aim.Magnitude - kind.biteReach * 0.5, 0)
-	local spot = position + (if aim.Magnitude > 1e-3 then aim.Unit else flat(npc.root.CFrame.LookVector).Unit) * math.min(reach, kind.pounce.max)
+	-- Aim past them, so they are in the way: the jaws meet them in flight.
+	local reach = math.clamp(aim.Magnitude + kind.pounce.past, kind.pounce.min, kind.pounce.max)
+	local spot = position + (if aim.Magnitude > 1e-3 then aim.Unit else flat(npc.root.CFrame.LookVector).Unit) * reach
 	npc.landing = Vector3.new(spot.X, groundAt(spot), spot.Z)
 	npc.model:SetAttribute("PounceTo", npc.landing)
 	setState(npc, "pounce", now)
@@ -349,7 +421,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 			setState(npc, "bite", now)
 			return
 		end
-		if distance > LUNGE_FROM * s and kind.pounceDamage and distance <= kind.pounce.max + kind.biteReach * 0.5 and now >= npc.nextPounce then
+		if distance > LUNGE_FROM * s and kind.pounceDamage and distance <= kind.pounce.max - kind.pounce.past * 0.5 and now >= npc.nextPounce then
 			lunge(npc, now, targetRoot) -- it got away mid-dart: lunge after it
 			return
 		end
@@ -361,7 +433,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 	end
 	-- Too far: lunge in if it can, or run in.
 	if distance > LUNGE_FROM * s then
-		if kind.pounceDamage and distance <= kind.pounce.max + kind.biteReach * 0.5 and now >= npc.nextPounce and not packDarting(npc) then
+		if kind.pounceDamage and distance <= kind.pounce.max - kind.pounce.past * 0.5 and now >= npc.nextPounce and not packDarting(npc) then
 			lunge(npc, now, targetRoot)
 			return
 		end
@@ -419,17 +491,9 @@ end
 -- Every frame -------------------------------------------------------------
 
 local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
-	want = flat(want)
-	local look = flat(npc.root.CFrame.LookVector)
-	if want.Magnitude < 1e-3 or look.Magnitude < 1e-3 then
-		return
-	end
-	local angle = math.atan2(look.Unit:Cross(want.Unit).Y, look.Unit:Dot(want.Unit))
-	local turn = math.clamp(angle, -rate * dt, rate * dt)
-	if math.abs(turn) < 1e-4 then
-		return
-	end
-	npc.root.CFrame = CFrame.new(npc.root.Position) * CFrame.Angles(0, turn, 0) * npc.root.CFrame.Rotation
+	-- (through a constraint: writing root.CFrame stops a Humanoid walking
+	-- under server authority, see Shared.Util.NpcTurn)
+	NpcTurn.toward(npc.root, want, rate, dt)
 end
 
 local function frame(npc: Npc, now: number, dt: number)
@@ -444,7 +508,9 @@ local function frame(npc: Npc, now: number, dt: number)
 		-- backed off, circled and darted, so it walked backwards and sideways:
 		-- user 2026-12-02 "unless they are leaping, they dont face the
 		-- direction they are walking".)
-		local going = flat(npc.humanoid.MoveDirection)
+		-- (MoveDirection reads zero on the server here: the walk target says
+		-- where it is going)
+		local going = NpcTurn.heading(npc.humanoid, npc.root)
 		local facing = if going.Magnitude > 1e-3 then going elseif toTarget and npc.mode ~= "wander" then toTarget else Vector3.zero
 		turnToward(npc, facing, if npc.mode == "wander" then TURN_RATE else TURN_RATE * 1.5, dt)
 		-- Going somewhere it is not facing: turn first, then go (at full
@@ -505,6 +571,23 @@ local function frame(npc: Npc, now: number, dt: number)
 			npc.push.Enabled = false
 			npc.root.AssemblyLinearVelocity = Vector3.new(0, npc.root.AssemblyLinearVelocity.Y, 0)
 		end
+		-- In flight: its jaws meeting a player (anywhere along their path
+		-- since the last frame) clamp onto their leg.
+		if landing and t >= p.launch and t < p.land + 0.1 and not npc.struck and kind.latchDamage then
+			local jaws = Canine.bitePoint(npc.root.CFrame, kind)
+			local from = npc.jawsAt or jaws
+			npc.jawsAt = jaws
+			for step = 0, 3 do
+				local victims = playersNear(from:Lerp(jaws, step / 3), p.radius * 0.75)
+				if victims[1] then
+					npc.struck = true
+					npc.landing = nil
+					npc.model:SetAttribute("PounceTo", nil)
+					latchOn(npc, now, victims[1])
+					return
+				end
+			end
+		end
 		if t >= p.land and not npc.struck then
 			npc.struck = true
 			-- the jaws, at leg height, just ahead of where it lands
@@ -514,9 +597,30 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		if t >= p.done then
 			npc.landing = nil
+			npc.jawsAt = nil
 			npc.model:SetAttribute("PounceTo", nil)
 			setState(npc, "roam", now)
 			backOff(npc, now)
+		end
+	elseif npc.state == "latch" then
+		local player = npc.latched
+		local root = player and livingRoot(player)
+		local character = player and player.Character
+		local free = root == nil or character == nil
+			or t >= kind.latch.hold
+			or character:GetAttribute("DashStart") ~= npc.latchDash
+			or character:GetAttribute("RollStart") ~= npc.latchRoll
+		if free or root == nil then
+			setState(npc, "roam", now)
+			backOff(npc, now)
+			return
+		end
+		-- Hanging off their leg: it goes where they go.
+		local base = Canine.latchBase(root.CFrame, npc.latchSide, kind, groundAt(root.Position))
+		npc.root.CFrame = base * CFrame.new(0, kind.rootY, 0)
+		if now >= npc.latchTick then
+			npc.latchTick = now + kind.latch.tick
+			hurt(player :: Player, damageOf(npc, now, kind.latchDamage or 0))
 		end
 	elseif npc.state == "howl" then
 		if t >= kind.howl.rally and not npc.struck then
@@ -541,6 +645,7 @@ local function standAt(npc: Npc, point: Vector3)
 	local spot = Vector3.new(point.X, groundAt(point) + npc.kind.rootY, point.Z)
 	local angle = roll:NextNumber(0, 2 * math.pi)
 	npc.model:PivotTo(CFrame.lookAt(spot, spot + Vector3.new(math.cos(angle), 0, math.sin(angle))))
+	NpcTurn.snap(npc.root)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	-- The server steers it (turns the root itself every frame), so the server
 	-- must own its physics. Left alone, Roblox hands a monster to the nearest
@@ -643,6 +748,12 @@ local function build(variant: string, den: string, index: number)
 		landing = nil,
 		rallyUntil = 0,
 		walkSpeed = kind.wander,
+		jawsAt = nil,
+		latched = nil,
+		latchSide = Vector3.zero,
+		latchTick = 0,
+		latchDash = nil,
+		latchRoll = nil,
 	}
 	setMode(npc, "wander")
 	standAt(npc, randomDenSpot(den, 0.6))

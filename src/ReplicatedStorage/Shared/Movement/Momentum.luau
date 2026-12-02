@@ -25,6 +25,10 @@
 	  Coasting  true while the push is carrying a coast
 
 	Returns the velocity the shared push should hold this frame, or nil.
+
+	`SpeedScale` (a number on the character, set by the server) scales the
+	speed the inputs ask for: a wolf latched on a leg sets it (Server
+	Npc/Canines). Read here so the predicting client slows the same way.
 ]]
 
 local Config = require(script.Parent.Config)
@@ -39,13 +43,15 @@ local GROUNDED = {
 
 -- The ground speed the inputs ask for: crouched, sprinting or walking.
 function Momentum.wishSpeed(character: Model): number
+	local scale = character:GetAttribute("SpeedScale")
+	local by = if type(scale) == "number" then math.clamp(scale, 0, 1) else 1
 	if character:GetAttribute("Crouched") == true then
-		return Config.Crouch.speed
+		return Config.Crouch.speed * by
 	end
 	if character:GetAttribute("Sprinting") == true then
-		return Config.Speed.run
+		return Config.Speed.run * by
 	end
-	return Config.Speed.walk
+	return Config.Speed.walk * by
 end
 
 -- How fast the character is travelling over the ground, and which way (nil

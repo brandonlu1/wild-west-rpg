@@ -29,6 +29,7 @@
 	writes) with Body and RootPart welded (it only bends as one assembly).
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -61,13 +62,29 @@ type Gait = { duty: number, stride: number, period: number, fastest: number, lif
 -- quicker steps, and every stance stays within the leg's reach.
 -- offsets: when each foot lifts, as a share of the cycle.
 local GAITS: { [string]: Gait } = {
-	walk = { duty = 0.62, stride = 2.3, period = 1.0, fastest = 0.5, lift = 0.38, bob = 0.07, rock = 0, offsets = { HL = 0, FL = 0.25, HR = 0.5, FR = 0.75 } },
-	trot = { duty = 0.48, stride = 3.6, period = 0.66, fastest = 0.36, lift = 0.5, bob = 0.1, rock = 0, offsets = { FR = 0, HL = 0, FL = 0.5, HR = 0.5 } },
-	gallop = { duty = 0.36, stride = 5.2, period = 0.48, fastest = 0.3, lift = 0.66, bob = 0.15, rock = 0.08, offsets = { HL = 0, HR = 0.1, FR = 0.5, FL = 0.6 } },
+	-- Graceful, not prancing (user 2026-12-02: "the wolf step is kinda goofy
+	-- now, it should be kinda graceful"): paws skim low, strides reach long,
+	-- and the back stays nearly level, so the trot floats. (Lift 0.5 and a
+	-- 0.1 bob twice a cycle read as a bouncy high-step.)
+	walk = { duty = 0.62, stride = 2.8, period = 1.1, fastest = 0.62, lift = 0.22, bob = 0.03, rock = 0, offsets = { HL = 0, FL = 0.25, HR = 0.5, FR = 0.75 } },
+	trot = { duty = 0.46, stride = 4.4, period = 0.78, fastest = 0.46, lift = 0.26, bob = 0.025, rock = 0, offsets = { FR = 0, HL = 0, FL = 0.5, HR = 0.5 } },
+	-- A bounding gallop (user 2026-12-02: "almost gallop instead of walking /
+	-- running with individual 4 leg movements"): the hind pair pushes off
+	-- nearly together, the body flies stretched out, the front pair lands
+	-- nearly together, then the hinds swing up under the gathered body.
+	gallop = { duty = 0.32, stride = 7.2, period = 0.56, fastest = 0.38, lift = 0.5, bob = 0.13, rock = 0.06, offsets = { HL = 0, HR = 0.07, FL = 0.45, FR = 0.52 } },
 }
 -- Speeds (studs/s at scale 1) where it changes gait; a little overlap stops flicker.
 local WALK_TO_TROT, TROT_TO_WALK = 4.8, 4.0
-local TROT_TO_GALLOP, GALLOP_TO_TROT = 11, 10
+local TROT_TO_GALLOP, GALLOP_TO_TROT = 8.5, 7.5
+-- The gallop's body: where in the cycle it flies stretched out (after the
+-- hinds push off, before the fronts land); half a cycle later it is
+-- gathered (hinds swinging under). FLEX: studs (scale 1) each end of the
+-- spine slides out (stretched) or in (gathered); ARCH: how far the middle of
+-- the back rises when gathered.
+local GALLOP_STRETCH = 0.38
+local GALLOP_FLEX = 0.2
+local GALLOP_ARCH = 0.16
 -- Moving (studs/s at scale 1): starts above MOVING_ON, stops below MOVING_OFF.
 local MOVING_ON, MOVING_OFF = 0.8, 0.35
 -- The body turns toward where the root faces at most this fast (radians/s):
@@ -108,7 +125,11 @@ local POSE: { [string]: Pose } = {
 	leap = { off = Vector3.new(0, -0.2, -0.4), dir = Vector3.new(0, -0.05, -1) },
 	howl = { off = Vector3.new(0, 0.45, 0.3), dir = Vector3.new(0, 1, -0.75) },
 	limp = { off = Vector3.new(0, -2.6, -0.1), dir = Vector3.new(0, -0.3, -1) },
+	-- clamped on a leg: head down and forward, muzzle into the calf
+	latch = { off = Vector3.new(0, -1.05, -0.45), dir = Vector3.new(0, -0.55, -1) },
 }
+local LATCH_TUG = 0.16 -- radians the body wrenches side to side, latched
+local LATCH_TUG_RATE = 13
 
 type Leg = {
 	key: string, -- FR, FL, HR, HL
@@ -168,6 +189,7 @@ export type Look = {
 	landDip: number, -- 1 on touching down, eases to 0: the body sinks to take the landing
 	bobAmp: number, -- the gait's bob and rock, eased across gait changes
 	rockAmp: number,
+	gallopMix: number, -- 0..1: how much the body moves like a gallop (eased in and out)
 	headOff: Vector3,
 	headDir: Vector3,
 	jawOpen: number,
@@ -271,6 +293,7 @@ function Look.new(model: Model, root: BasePart): Look
 		landDip = 0,
 		bobAmp = 0,
 		rockAmp = 0,
+		gallopMix = 0,
 		headOff = Vector3.zero,
 		headDir = (joint.nose - joint.neckTop).Unit,
 		jawOpen = 0,
@@ -416,6 +439,9 @@ local function wanted(look: Look, state: string, t: number, mood: string): Want
 			want.pose, want.lift, want.jaw, want.jawRate = POSE.stalk, -0.45, 0, 45
 		end
 		want.tail = 0.5
+	elseif state == "latch" then
+		-- Jaws clamped (barely open round the leg), low and braced, pulling.
+		want.pose, want.jaw, want.jawRate, want.lift, want.pitch, want.rate, want.tail = POSE.latch, 0.16, 40, -0.6, 0.16, 20, 0.55
 	elseif state == "howl" then
 		want.pose, want.pitch, want.lift, want.jaw, want.rate, want.tail = POSE.howl, -0.3, -0.1, 0.45, 5, -0.2
 	elseif state == "down" then
@@ -671,6 +697,26 @@ local function warning(look: Look, fx: Instance, state: string, t: number)
 	end
 end
 
+-- Latched: where it hangs off the player's leg, worked out from where the
+-- player is on THIS device (the server's copy of the wolf arrives a network
+-- step late and would trail behind the leg it is biting).
+local function latchedBase(model: Model, kind: Canine.Kind): CFrame?
+	local id = model:GetAttribute("LatchOn")
+	local side = model:GetAttribute("LatchSide")
+	if type(id) ~= "number" or typeof(side) ~= "Vector3" then
+		return nil
+	end
+	local player = Players:GetPlayerByUserId(id)
+	local character = player and player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if root == nil or not root:IsA("BasePart") or humanoid == nil then
+		return nil
+	end
+	local groundY = root.Position.Y - humanoid.HipHeight - root.Size.Y / 2
+	return Canine.latchBase(root.CFrame, side, kind, groundY)
+end
+
 -- Every frame ---------------------------------------------------------------
 
 function Look.update(look: Look, now: number, dt: number, fx: Instance)
@@ -705,14 +751,23 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		return
 	end
 
-	-- The body turns toward the root's heading, smoothly.
+	-- The body turns toward the root's heading, smoothly. Latched, it is
+	-- locked to the leg it bites, wrenching side to side.
 	local rootBase = Canine.base(look.root.CFrame, kind)
+	local latched = if state == "latch" then latchedBase(model, kind) else nil
+	if latched then
+		rootBase = latched
+	end
 	local facing = rootBase.LookVector
 	if Vector3.new(facing.X, 0, facing.Z).Magnitude > 1e-3 then
 		local target = math.atan2(-facing.X, -facing.Z)
-		local diff = (target - look.yaw + math.pi) % (2 * math.pi) - math.pi
-		local turn = TURN_RATE * dt
-		look.yaw += math.clamp(diff * (1 - math.exp(-14 * dt)), -turn, turn)
+		if latched then
+			look.yaw = target + math.sin(now * LATCH_TUG_RATE) * LATCH_TUG
+		else
+			local diff = (target - look.yaw + math.pi) % (2 * math.pi) - math.pi
+			local turn = TURN_RATE * dt
+			look.yaw += math.clamp(diff * (1 - math.exp(-14 * dt)), -turn, turn)
+		end
 	end
 	local base = CFrame.new(rootBase.Position) * CFrame.Angles(0, look.yaw, 0)
 	local ahead = flatUnit(base.LookVector, AHEAD)
@@ -757,8 +812,18 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local cycle = look.phase * 2 * math.pi
 	look.bobAmp = approach(look.bobAmp, g.bob, 5, dt)
 	look.rockAmp = approach(look.rockAmp, g.rock, 5, dt)
-	local bob = -look.bobAmp * (0.5 + 0.5 * math.cos(2 * cycle)) * look.moving
-	local rock = look.rockAmp * math.sin(cycle) * look.moving
+	-- Walk and trot: two dips a cycle (one per footfall pair). Gallop: one
+	-- big bound, highest in the stretched-out flight, lowest gathered, nose
+	-- up as it launches off the hinds and down as the fronts take it.
+	look.gallopMix = approach(look.gallopMix, if look.gait == "gallop" and look.isMoving and not look.airborne then 1 else 0, 6, dt)
+	local gm = look.gallopMix
+	local bound = math.cos(cycle - 2 * math.pi * GALLOP_STRETCH) -- 1 stretched .. -1 gathered
+	local bob = -look.bobAmp * ((1 - gm) * (0.5 + 0.5 * math.cos(2 * cycle)) + gm * (0.5 - 0.5 * bound)) * look.moving
+	-- (the pitch leads the bound a little: nose highest as the hinds drive,
+	-- lowest as the fronts take the weight)
+	local pitchBound = math.cos(cycle - 2 * math.pi * (GALLOP_STRETCH - 0.1))
+	local rock = look.rockAmp * ((1 - gm) * math.sin(cycle) - gm * pitchBound) * look.moving
+	local flex = bound * gm * look.moving
 	look.lift = approach(look.lift, want.lift, 10, dt)
 	look.pitch = approach(look.pitch, want.pitch, if look.airborne then 14 else 8, dt)
 	local poseDir = want.pose.dir or (joint.nose - joint.neckTop)
@@ -775,9 +840,19 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		* CFrame.new(0, (look.lift + bob - 0.55 * look.landDip) * s, 0)
 	stepLegs(look, base, bodyCF, want, dt, now)
 
-	-- Where every joint is this frame.
+	-- Where every joint is this frame. Galloping, the spine stretches and
+	-- gathers: the hind end and the front end slide apart and together, and
+	-- the middle of the back arches up when gathered.
+	local spineMid = (joint.withers.Z + joint.croup.Z) * 0.5
+	local spineHalf = math.max(math.abs(joint.croup.Z - joint.withers.Z) * 0.5, 0.1)
 	local function bodyJoint(name: string): Vector3
-		return bodyCF:PointToWorldSpace(joint[name] * s)
+		local at = joint[name]
+		if flex ~= 0 then
+			local w = math.clamp((at.Z - spineMid) / spineHalf, -1.3, 1.3) -- + hind end, - front end
+			local arch = math.max(0, 1 - w * w)
+			at += Vector3.new(0, -flex * GALLOP_ARCH * arch, flex * GALLOP_FLEX * w)
+		end
+		return bodyCF:PointToWorldSpace(at * s)
 	end
 	local P: { [string]: Vector3 } = {}
 	for _, name in { "croup", "loin", "ribs", "withers", "tailRoot" } do
@@ -814,7 +889,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 				(joint["wrist" .. x] - joint["elbow" .. x]).Magnitude * s,
 				-ahead)
 			-- The paw hangs from the wrist; it curls back as it swings.
-			local curl = CFrame.fromAxisAngle(right, -1.4 * swingCurl)
+			local curl = CFrame.fromAxisAngle(right, -0.9 * swingCurl) -- a soft flick, not a flip
 			P["shoulder" .. x], P["elbow" .. x], P["wrist" .. x] = shoulder, elbow, wrist
 			P["toe" .. x] = wrist + curl:VectorToWorldSpace(-toWrist)
 		else
