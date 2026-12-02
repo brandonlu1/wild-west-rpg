@@ -696,6 +696,11 @@ def eyeball(name, centre, gaze, r, material):
 
 # ---------------------------------------------------------------- 5 the game-weight copy and its maps
 def lowpoly(high, name, triangles):
+    # The game finds pieces by name ("Body", "Jaw"): the sculpt must not hold the name,
+    # or the copy becomes "Body.001" (the glTF importer names MeshParts after the mesh).
+    if high.name == name:
+        high.name = name + "_sculpt"
+        high.data.name = name + "_sculpt"
     low = high.copy()
     low.data = high.data.copy()
     low.name = name

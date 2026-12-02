@@ -44,6 +44,8 @@ import numpy as np  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
 import loftkit as lk  # noqa: E402
+import sculptkit as sk  # noqa: E402
+from mathutils.kdtree import KDTree  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = ARGS[0] if ARGS else os.path.join(os.getcwd(), "out")
@@ -763,75 +765,156 @@ def paint_of(part, tube):
     return f
 
 
+def loft_into(F, tube, step, cols, reverse=False):
+    """A tube of this file (bulges and all) added to a sculptkit Forms as a closed shape."""
+    ts = tube.rows(lambda st: step)
+    rings, flows = [], []
+    for t in ts:
+        rings.append([tube.point(t, -tube.J + 2 * tube.J * k / cols) for k in range(cols)])
+        tan = tube.frame(t)[0]
+        flows.append(tuple(-tan if reverse else tan))
+    F._loft(rings, flows)
+
+
+def lock(F, root, direction, length, r, normal, bend_out=0.12, droop=0.25):
+    """One big flowing lock of mane or tail: a flat curved spike."""
+    d = Vector(direction).normalized()
+    n = Vector(normal).normalized()
+    F.spike(root, root + d * length, r, bend=n * (bend_out * length) + Vector((0, -1, 0)) * (droop * length), n=12, samples=9,
+            squash=0.45, up=n, power=1.2, tip_r=0.008)
+
+
 def build_body():
-    B = Build()
-    skin(B, TRUNK, paint_of("trunk", TRUNK), lambda s: 0.13, caps=(tone(225), tone(170)))
-    neck_from = B.count()
-    skin(B, NECK, paint_of("neck", NECK), lambda s: 0.14, caps=(None, tone(225)))
-    neck_to = B.count()
-    for s in (1, -1):
+    """One smooth body: trunk, neck, head, legs and ears as overlapping forms, fused and smoothed.
+    Returns the sculpt (its points keep what they were: trunk, neck, head, leg)."""
+    F = sk.Forms()
+    F.tag = "trunk"
+    loft_into(F, TRUNK, 0.1, 40)
+    F.tag = "neck"
+    loft_into(F, NECK, 0.1, 32)
+    for side in (1, -1):
         for make in (front_leg, hind_leg):
-            tube = make(s)
-            skin(B, tube, paint_of("leg", tube), lambda st: 0.125, caps=(None, tone(140)))
-    head_from = B.count()
-    skin(B, HEAD, paint_of("head", HEAD), lambda s: 0.075, caps=(tone(225), tone(120)))
-    for s in (1, -1):
-        root = head_point(0.05, 0.16, 0.2 * s)
-        ear(B, root, root + Vector((0.12 * s, 0.86, -0.16)), 0.4, 0.13, tone(225), tone(150), tone(120), across=(1, 0, 0.9 * s))
-    return B.finish("Body"), head_from, (neck_from, neck_to)
+            F.tag = "leg"
+            loft_into(F, make(side), 0.08, 20)
+    F.tag = "head"
+    loft_into(F, HEAD, 0.05, 32, reverse=True)
+    for side in (1, -1):                     # the ears: big, pointed, up and a little forward
+        root = head_point(0.06, 0.18, 0.2 * side)
+        F.spike(root, root + Vector((0.12 * side, 0.92, -0.12)), 0.22, bend=Vector((0.03 * side, 0, 0.05)), n=14, samples=9,
+                squash=0.5, up=Vector((0.6 * side, 0, -0.8)), power=1.0, tip_r=0.02)
+    S = sk.Sculpt(F, "Body", 0.03)
+    S.smooth(14, None, 0.5)
+    # Details on the smooth skin: nostrils, eye sockets, the ears' hollows.
+    S.dent(tuple(NOSTRIL + Vector((0.0, 0.0, -0.05))), (0.06, 0.09, 0.08), (0.2, 0.15, 1))
+    S.dent(tuple(EYE), (EYE_R * 1.1, EYE_R * 0.95, 0.06), tuple(HEAD.normal(EYE_T, -EYE_U) * -1))
+    for side in (1, -1):
+        root = head_point(0.06, 0.18, 0.2 * side)
+        S.dent(tuple(root + Vector((0.11 * side, 0.45, -0.17))), (0.08, 0.26, 0.06), (0, 0, 1), mirror=False)
+    S.smooth(2, None, 0.4)
+
+    # Shading that multiplies the game's coat colour: a lighter belly, darker
+    # lower legs, a dark muzzle, darker round the eyes, creases.
+    P = S.P
+    N = S.blur(S.normals(), 6)
+    N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
+    up = N[:, 1]
+    soft = lambda v, w: sk.smoothstep(v / w)  # noqa: E731
+    v = np.full(len(P), 226.0)
+    v += 24 * soft(-up - 0.25, 0.3)                        # the belly and underside
+    v -= 14 * soft(up - 0.5, 0.3)                          # the back
+    legs = S.is_tag("leg")
+    v[legs] -= (46 * soft(1.9 - P[legs, 1], 0.6))          # the lower legs darker (the points)
+    head = S.is_tag("head")
+    hf_ = (P - np.array(POLL)) @ np.array(HEAD_DIR) / HEAD_LEN
+    v[head] -= (95 * soft(hf_[head] - 0.68, 0.15))         # the dark soft muzzle
+    for sd in (1, -1):
+        e = np.array((EYE.x * sd, EYE.y, EYE.z))
+        d = np.linalg.norm(P - e, axis=1)
+        v -= 60 * (1 - soft(d - EYE_R * 1.1, 0.1)) * head
+    cav = S.cavity(wide=8)
+    v *= 1 - 0.35 * np.clip(cav, 0, 1)
+    v = S.blur(v, 2)
+    S.colour = np.repeat(np.clip(v, 0, 255)[:, None], 3, axis=1)
+    S.rough = np.full(len(P), 0.7)
+    S.store_paint()
+    return S
 
 
 def build_hair():
-    B = Build()
+    """The mane, forelock and tail as big flowing locks, fused into one smooth piece."""
+    F = sk.Forms()
+    F.tag = "hair"
+    right = Vector((1, 0, 0))
+    # The mane: two layers of locks along the crest, falling to the right side.
+    count = 15
+    for layer in range(2):
+        for k in range(count):
+            t = 0.18 + 0.8 * (k + 0.5 * layer) / count
+            if t > 0.985:
+                continue
+            crest = NECK.point(t, 0)
+            n = NECK.normal(t, 0)
+            back = -NECK.frame(t)[0]
+            L = (1.25 - 0.35 * abs(t - 0.55) * 2) * (1.0 if layer == 0 else 0.8)
+            d = right * 0.85 + Vector((0, -1, 0)) * 0.55 + back * 0.35
+            lock(F, crest - n * 0.04 + right * (0.06 * layer), d, L, 0.2 if layer == 0 else 0.17, n + right, bend_out=0.18, droop=0.3)
+    # The forelock: three locks over the forehead.
+    for k, x in enumerate((-0.12, 0.0, 0.12)):
+        root = head_point(0.03, 0.22, x)
+        lock(F, root, HEAD_DIR * 0.9 + HEAD_UP * 0.25 + Vector((x * 2.0, 0, 0)), 0.62 - 0.08 * abs(k - 1), 0.12, HEAD_UP,
+             bend_out=0.1, droop=0.05)
+    # The tail: a dock, then big locks hanging from it, flaring and swinging out.
+    loft_into(F, TAIL, 0.1, 16)
+    dock = TAIL.centre(0.25)
+    for k in range(10):
+        a = 2 * math.pi * k / 10
+        out = Vector((math.cos(a), 0, math.sin(a) * 0.6))
+        root = TAIL.centre(0.18 + 0.05 * (k % 3)) + out * 0.12
+        d = Vector((0, -1, 0.18)) + out * 0.3
+        lock(F, root, d, 2.9 + 0.35 * math.sin(a * 2.3), 0.22, out + Vector((0, 0, 0.3)), bend_out=0.1, droop=0.0)
+    S = sk.Sculpt(F, "Hair", 0.026)
+    S.smooth(6, None, 0.4)
+    v = 200 + 55 * np.clip(S.along, 0, 1) ** 1.3               # darker at the roots, light at the tips
+    cav = S.cavity(wide=6)
+    v *= 1 - 0.3 * np.clip(cav, 0, 1)
+    S.colour = np.repeat(np.clip(S.blur(v, 1), 0, 255)[:, None], 3, axis=1)
+    S.rough = np.full(len(S.P), 0.6)
+    S.store_paint()
+    return S
 
-    def strand(i, k, salt):
-        return tone(205 + 50 * noise(i, k, salt))
 
-    # The mane: locks rooted along the crest, hanging down the right side (a few fall left).
-    rows, t = 0, 0.2
-    while t < 0.985:
-        speed = NECK.speed(t)
-        colw = NECK.girth(t) / (2 * JN)
-        tan = NECK.frame(t)[0]
-        for layer in range(3):
-            r = [noise(rows, layer, 20 + q) for q in range(4)]
-            side = 1 if layer == 2 else -1                              # -u = the right side
-            fade = min(1.0, (t - 0.2) / 0.12) * min(1.0, (0.985 - t) / 0.1 + 0.55)
-            L = (1.35 if side < 0 else 0.95) * (0.7 + 0.45 * r[0]) * (0.55 + 0.45 * fade) * (1.0 if layer != 1 else 0.75)
-            u0 = (r[1] - 0.5) * 0.4
-            pts, nrms = [], []
-            for q in range(6):
-                s = q / 5
-                u = u0 + side * (L * s) / colw
-                tt = min(t + (0.02 + 0.1 * r[2] + 0.03 * layer) * s / speed, 1.0)
-                n = NECK.normal(tt, u)
-                pts.append(NECK.point(tt, u) + n * (0.02 + 0.03 * math.sin(math.pi * s) + 0.02 * (2 - layer)))
-                nrms.append(n)
-            lock(B, pts, nrms, tan, 0.15, 0.03, [strand(rows, layer * 10 + q, 21) for q in range(6)])
-        t += 0.05 / speed
-        rows += 1
-    # The forelock: from between the ears down the forehead.
-    for k in range(9):
-        r = [noise(k, 3, 30 + q) for q in range(3)]
-        u0 = (k - 4) * 0.5
-        L = 0.62 * (0.75 + 0.5 * r[0])
-        t0 = hf(0.02)
-        speed = HEAD.speed(t0)
-        pts, nrms, acr = [], [], []
-        for q in range(5):
-            s = q / 4
-            tt = t0 + L * s / speed
-            u = u0 * (1 + 0.5 * s)
-            n = HEAD.normal(tt, u)
-            pts.append(HEAD.point(tt, u) + n * (0.04 + 0.05 * math.sin(math.pi * s)))
-            nrms.append(n)
-            acr.append(HEAD.frame(tt)[1])
-        lock(B, pts, nrms, acr, 0.12, 0.03, [strand(k, q, 31) for q in range(5)])
-    # The tail: a dock with long hair down it.
-    paint = lambda c, t, u: tone(205 + 50 * streak(t, u, 40, 0.05))  # noqa: E731
-    skin(B, TAIL, paint, lambda s: 0.2, caps=(tone(220), tone(200)))
-    tufts(B, TAIL, 0.13, 0.13, lambda c, t, u: (1.15, 0.05), paint, salt=41)
-    return B.finish("Hair")
+def game_copy(S, name, triangles):
+    """A game-weight copy of a sculpt that keeps its painted shading (vertex colours)."""
+    if S.obj.name == name:                      # the game finds "Body" / "Hair" by name: no ".001"
+        S.obj.name = name + "_sculpt"
+        S.obj.data.name = name + "_sculpt"
+    low = S.obj.copy()
+    low.data = S.obj.data.copy()
+    low.name = name
+    low.data.name = name
+    bpy.context.scene.collection.objects.link(low)
+    rough = low.data.color_attributes.get("Rough")
+    if rough:
+        low.data.color_attributes.remove(rough)
+    for a in ("flow", "fur"):
+        if low.data.attributes.get(a):
+            low.data.attributes.remove(low.data.attributes[a])
+    count = lk.decimate_to(low, triangles)
+    attr = low.data.color_attributes.get("Col")
+    # sculptkit keeps colours linear (for Blender's renders); Roblox shows a glb's
+    # vertex colours as sRGB values as stored (measured with the rattlesnake), so store sRGB.
+    arr = np.zeros(len(attr.data) * 4, dtype=np.float32)
+    attr.data.foreach_get("color", arr)
+    c = arr.reshape(-1, 4)
+    lin = np.clip(c[:, :3], 0, 1)
+    c[:, :3] = np.where(lin <= 0.0031308, lin * 12.92, 1.055 * lin ** (1 / 2.4) - 0.055)
+    attr.data.foreach_set("color", arr)
+    low.data.color_attributes.active_color = attr
+    low.data.color_attributes.render_color_index = list(low.data.color_attributes).index(attr)
+    S.obj.hide_render = True
+    S.obj.hide_set(True)
+    print(f"{name}: {count} triangles")
+    return low
 
 
 # ---------------------------------------------------------------- rigid pieces
@@ -873,7 +956,7 @@ def eyes(B):
     for s in (1, -1):
         e = Vector((EYE.x * s, EYE.y, EYE.z))
         n = HEAD.normal(EYE_T, -EYE_U * s)
-        lk.ball(B.bm, e - n * (EYE_R * 0.5), EYE_R, segs=12)
+        lk.ball(B.bm, e - n * (EYE_R * 0.55), EYE_R * 1.2, segs=16)
 
 
 def jaw(B):
@@ -975,16 +1058,27 @@ def blinker_bridle(B):
 
 
 lk.reset_scene()
-body, head_from, neck_range = build_body()
-hair = build_hair()
+BODY_SCULPT = build_body()
+HAIR_SCULPT = build_hair()
+body = game_copy(BODY_SCULPT, "Body", 11000)
+hair = game_copy(HAIR_SCULPT, "Hair", 4500)
 rig = lk.armature("Rig", BONES, J)
 for mesh in (body, hair):
     unweighted = lk.weigh_by_distance(mesh, rig, REACH)
     assert unweighted == 0, f"{mesh.name}: {unweighted} unweighted vertices"
-# The head's skin and the ears move with the Head bone alone.
+
+# What each game vertex was (head, neck, ...): from the nearest sculpt point.
+tree = KDTree(len(BODY_SCULPT.P))
+for i, q in enumerate(BODY_SCULPT.P):
+    tree.insert(q, i)
+tree.balance()
+names = BODY_SCULPT.tags
+was = [names[BODY_SCULPT.tag[tree.find(Vector(lk.to_roblox(v.co)))[1]]] for v in body.data.vertices]
+
+# The head (and the ears) move with the Head bone alone.
 group = body.vertex_groups["Head"]
-for v in body.data.vertices:
-    if v.index >= head_from:
+for v, w in zip(body.data.vertices, was):
+    if w == "head":
         for ge in list(v.groups):
             if body.vertex_groups[ge.group].name != "Head":
                 body.vertex_groups[ge.group].remove([v.index])
@@ -994,8 +1088,8 @@ for v in body.data.vertices:
 # swings out through the breast when the neck drops to graze.
 neck_root, neck_dir = NECK.centre(0.0), NECK.frame(0.1)[0]
 chest = body.vertex_groups["Chest"]
-for v in body.data.vertices:
-    if not (neck_range[0] <= v.index < neck_range[1]):
+for v, w in zip(body.data.vertices, was):
+    if w != "neck":
         continue
     along = (Vector(lk.to_roblox(v.co)) - neck_root).dot(neck_dir)
     keep = min(max((along - 0.9) / 1.2, 0.0), 1.0)           # 0 = all chest, 1 = as weighted
@@ -1003,11 +1097,11 @@ for v in body.data.vertices:
         continue
     others = [(body.vertex_groups[ge.group], ge.weight) for ge in v.groups if body.vertex_groups[ge.group].name != "Chest"]
     own = sum(ge.weight for ge in v.groups if body.vertex_groups[ge.group].name == "Chest")
-    for grp, w in others:
+    for grp, wt in others:
         if keep <= 0.0:
             grp.remove([v.index])
         else:
-            grp.add([v.index], w * keep, "REPLACE")
+            grp.add([v.index], wt * keep, "REPLACE")
     chest.add([v.index], own + (1 - own) * (1 - keep) if keep > 0.0 else 1.0, "REPLACE")
 
 # Piece names must not repeat a bone name (the importer then moves the bone onto the piece).
