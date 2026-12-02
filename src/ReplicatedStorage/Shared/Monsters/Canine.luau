@@ -54,8 +54,13 @@ Canine.HITBOXES = { -- root space
 Canine.BAR_HEIGHT = 3.2
 
 Canine.BITE = { turnUntil = 0.2, snap = 0.22, hit = 0.32, done = 0.7, point = Vector3.new(0, 1.4, -4.9), radius = 2.2 }
--- past: studs (scale 1) beyond the player it aims (the player is in its way)
-Canine.POUNCE = { turnUntil = 0.45, launch = 0.55, flight = 0.55, done = 1.6, radius = 3.0, min = 9, max = 26, past = 7 }
+-- past: studs (scale 1) beyond where the player will be when it lands (the
+-- player is in its way; user 2026-12-02: "aiming for a few feet behind the
+-- player"); it re-aims through the crouch until turnUntil. A miss: it skids
+-- on for `slide` seconds keeping `keep` of its flight speed (easing to a
+-- stop), swinging round to face them (user: "slide a little and turn their
+-- body").
+Canine.POUNCE = { turnUntil = 0.45, launch = 0.55, flight = 0.55, done = 1.6, radius = 3.0, min = 9, max = 30, past = 6, slide = 0.5, keep = 0.4 }
 -- hold: seconds it hangs on at most; tick: seconds between bites; slow: the
 -- share of their speed a player keeps (two or more on them: slow * 0.7).
 Canine.LATCH = { hold = 2.6, tick = 0.5, slow = 0.4 }
@@ -168,7 +173,7 @@ export type Kind = Variant & {
 	hitboxes: { { name: string, size: Vector3, offset: CFrame } },
 	biteReach: number,
 	bite: { turnUntil: number, snap: number, hit: number, done: number, point: Vector3, radius: number },
-	pounce: { turnUntil: number, launch: number, flight: number, land: number, done: number, radius: number, min: number, max: number, past: number },
+	pounce: { turnUntil: number, launch: number, flight: number, land: number, done: number, radius: number, min: number, max: number, past: number, slide: number, keep: number },
 	latch: { hold: number, tick: number, slow: number },
 	howl: { rally: number, done: number },
 }
@@ -209,11 +214,13 @@ function Canine.kind(name: string?): Kind
 		launch = p.launch * pace,
 		flight = p.flight,
 		land = p.launch * pace + p.flight,
-		done = p.done * pace + p.flight - 0.5,
+		done = p.done * pace + p.flight - 0.5 + p.slide * 0.6, -- (a beat after the skid, facing them)
 		radius = math.max(p.radius * s, 2.6),
 		min = p.min * s,
 		max = p.max * s,
 		past = p.past * s,
+		slide = p.slide,
+		keep = p.keep,
 	}
 	kind.latch = table.clone(Canine.LATCH)
 	kind.howl = { rally = h.rally * pace, done = h.done * pace }

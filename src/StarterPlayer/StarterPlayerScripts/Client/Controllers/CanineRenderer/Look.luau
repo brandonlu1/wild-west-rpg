@@ -127,7 +127,16 @@ local POSE: { [string]: Pose } = {
 	limp = { off = Vector3.new(0, -2.6, -0.1), dir = Vector3.new(0, -0.3, -1) },
 	-- clamped on a leg: head down and forward, muzzle into the calf
 	latch = { off = Vector3.new(0, -1.05, -0.45), dir = Vector3.new(0, -0.55, -1) },
+	-- skidding out of a missed pounce: head low, held up off the ground
+	skid = { off = Vector3.new(0, -0.75, -0.15), dir = Vector3.new(0, -0.2, -1) },
 }
+-- Skidding (a missed pounce): where the paws drag, from their standing spots
+-- (scale 1): the fronts braced out ahead, the hinds gathered under it, wide.
+local SKID_BRACE = { front = Vector3.new(0, 0, -0.85), hind = Vector3.new(0, 0, -0.45), wide = 1.2 }
+local SKID_PUFF_EVERY = 0.08 -- seconds between sand puffs off the dragging paws
+local SAND = Color3.fromRGB(238, 204, 150) -- (the scorpion's sand puffs' tones)
+local SAND_EDGE = Color3.fromRGB(176, 124, 78)
+local puffRoll = Random.new()
 local LATCH_TUG = 0.16 -- radians the body wrenches side to side, latched
 local LATCH_TUG_RATE = 13
 
@@ -198,6 +207,9 @@ export type Look = {
 	headDir: Vector3,
 	jawOpen: number,
 	tailLift: number,
+	skid: number, -- 0..1: skidding out of a missed pounce (eased)
+	nextPuff: number,
+	puffs: { { spot: Attachment, circle: Frame, born: number, life: number, drift: Vector3, at: Vector3 } },
 	ground: GroundRay.GroundRay, -- finds solid ground under a paw
 	warn: BasePart?,
 	state: string,
@@ -306,6 +318,9 @@ function Look.new(model: Model, root: BasePart): Look
 		headDir = (joint.nose - joint.neckTop).Unit,
 		jawOpen = 0,
 		tailLift = 0.2,
+		skid = 0,
+		nextPuff = 0,
+		puffs = {},
 		ground = GroundRay.new(model),
 		warn = nil,
 		state = "roam",
@@ -407,6 +422,10 @@ function Look.new(model: Model, root: BasePart): Look
 end
 
 function Look.destroy(look: Look)
+	for _, puff in look.puffs do
+		puff.spot:Destroy()
+	end
+	table.clear(look.puffs)
 	look.folder:Destroy()
 	if look.warn then
 		look.warn:Destroy()
@@ -415,11 +434,11 @@ end
 
 -- Poses ---------------------------------------------------------------------
 
-type Want = { pose: Pose, jaw: number, lift: number, pitch: number, rate: number, jawRate: number, tail: number, air: boolean, folded: boolean }
+type Want = { pose: Pose, jaw: number, lift: number, pitch: number, rate: number, jawRate: number, tail: number, air: boolean, folded: boolean, skid: boolean }
 
 local function wanted(look: Look, state: string, t: number, mood: string): Want
 	local kind = look.kind
-	local want: Want = { pose = POSE.calm, jaw = 0, lift = 0, pitch = 0, rate = 6, jawRate = 12, tail = 0.2, air = false, folded = false }
+	local want: Want = { pose = POSE.calm, jaw = 0, lift = 0, pitch = 0, rate = 6, jawRate = 12, tail = 0.2, air = false, folded = false, skid = false }
 	if mood == "stalk" then
 		want.pose, want.lift, want.pitch, want.tail = POSE.stalk, -0.25, 0.05, 0.45
 	elseif mood == "flee" then
@@ -443,10 +462,15 @@ local function wanted(look: Look, state: string, t: number, mood: string): Want
 			want.pose, want.lift, want.pitch, want.jaw, want.rate = POSE.crouch, -0.7, 0.07, 0.3, 10
 		elseif t < p.land then
 			want.pose, want.lift, want.pitch, want.jaw, want.rate, want.air = POSE.leap, 0, -0.1, 0.75, 18, true
+		elseif t < p.land + p.slide then
+			-- Missed: skidding on its braced front paws, sitting back on its
+			-- haunches, low, jaws still open (user 2026-12-02: "when they land
+			-- if they miss ... slide a little and turn their body").
+			want.pose, want.lift, want.pitch, want.jaw, want.jawRate, want.rate, want.skid = POSE.skid, -0.8, -0.16, 0.4, 20, 14, true
 		else
 			want.pose, want.lift, want.jaw, want.jawRate = POSE.stalk, -0.45, 0, 45
 		end
-		want.tail = 0.5
+		want.tail = if want.skid then 0.15 else 0.5
 	elseif state == "latch" then
 		-- Jaws clamped (barely open round the leg), low and braced, pulling.
 		want.pose, want.jaw, want.jawRate, want.lift, want.pitch, want.rate, want.tail = POSE.latch, 0.16, 40, -0.6, 0.16, 20, 0.55
@@ -588,6 +612,14 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 			end
 			continue
 		end
+		if want.skid and not look.airborne then
+			-- Skidding: the paws drag along braced where they are, no steps.
+			local brace = if leg.front then SKID_BRACE.front else SKID_BRACE.hind
+			local spot = base:PointToWorldSpace((Vector3.new(leg.rest.X * SKID_BRACE.wide, leg.rest.Y, leg.rest.Z) + brace) * s)
+			leg.foot = Vector3.new(spot.X, groundY(look, spot), spot.Z)
+			leg.swing, leg.settle, leg.q, leg.lastP = false, nil, 0, nil
+			continue
+		end
 		if look.airborne then
 			-- The paw leaves its last spot; `shown` blends it to the air pose
 			-- (worked out fresh each frame in the body's frame, so it never
@@ -727,6 +759,49 @@ local function latchedBase(model: Model, kind: Canine.Kind): CFrame?
 	return Canine.latchBase(root.CFrame, side, kind, groundY)
 end
 
+-- Sand kicked up by the dragging paws: flat drawn puffs (like the scorpion's)
+-- that pop up, drift and shrink away.
+local function puffAt(look: Look, at: Vector3, size: number, drift: Vector3, now: number)
+	local spot = Instance.new("Attachment")
+	spot.Position = at -- (in Terrain, at the origin: its position is the world's)
+	spot.Parent = Workspace.Terrain
+	local gui = Instance.new("BillboardGui")
+	gui.LightInfluence = 0
+	gui.Size = UDim2.fromScale(size, size)
+	local circle = Instance.new("Frame")
+	circle.AnchorPoint = Vector2.new(0.5, 0.5)
+	circle.Position = UDim2.fromScale(0.5, 0.5)
+	circle.Size = UDim2.fromScale(0.4, 0.4)
+	circle.BackgroundColor3 = SAND
+	circle.BorderSizePixel = 0
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = circle
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = SAND_EDGE
+	stroke.Thickness = 2
+	stroke.Parent = circle
+	circle.Parent = gui
+	gui.Parent = spot
+	table.insert(look.puffs, { spot = spot, circle = circle, born = now, life = puffRoll:NextNumber(0.35, 0.55), drift = drift, at = at })
+end
+
+function Look.updatePuffs(look: Look, now: number)
+	for i = #look.puffs, 1, -1 do
+		local puff = look.puffs[i]
+		local age = now - puff.born
+		if age >= puff.life or age < 0 then
+			puff.spot:Destroy()
+			table.remove(look.puffs, i)
+		else
+			local p = age / puff.life
+			local k = if p < 0.25 then 0.4 + 2.4 * p else 1 - (p - 0.25) / 0.75
+			puff.circle.Size = UDim2.fromScale(k, k)
+			puff.spot.Position = puff.at + puff.drift * age
+		end
+	end
+end
+
 -- Every frame ---------------------------------------------------------------
 
 function Look.update(look: Look, now: number, dt: number, fx: Instance)
@@ -739,6 +814,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local mood = (model:GetAttribute("Mood") :: string?) or "calm"
 	local t = now - stateAt
 	look.state = state
+	Look.updatePuffs(look, now)
 
 	if state == "gone" then
 		if look.shown then
@@ -801,6 +877,11 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		look.isMoving = speed / s > MOVING_ON
 	end
 	pickGait(look, speed)
+	local skidding = state == "pounce" and t >= kind.pounce.land and t < kind.pounce.land + kind.pounce.slide
+	if skidding then
+		look.isMoving = false -- (no gait: it slides on its braced paws)
+	end
+	look.skid = approach(look.skid, if skidding then 1 else 0, 12, dt)
 	local g = GAITS[look.gait]
 	look.moving = approach(look.moving, if look.isMoving then 1 else 0, 6, dt)
 
@@ -847,6 +928,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local pace = math.clamp(speed / (10 * s), 0, 1)
 	-- (yawRate + = turning left; roll + = leaning left: into the turn)
 	local bank = math.clamp(look.yawRate * pace * 0.09, -0.22, 0.22) * look.moving
+		+ math.clamp(look.yawRate * 0.07, -0.3, 0.3) * look.skid -- (swinging round in a skid: leans hard into it)
 	local bend = math.clamp(look.yawRate * 0.16, -0.4, 0.4) * look.moving
 	local weight = math.sin(cycle) * 0.045 * (1 - gm) * look.moving
 	local surge = math.clamp(look.accel / s * 0.012, -0.12, 0.12)
@@ -865,6 +947,17 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		* CFrame.new(-PIVOT * s)
 		* CFrame.new(0, (look.lift + bob - 0.55 * look.landDip) * s, 0)
 	stepLegs(look, base, bodyCF, want, dt, now)
+	if want.skid and speed > 3 * s and now >= look.nextPuff then
+		look.nextPuff = now + SKID_PUFF_EVERY
+		local flatV = Vector3.new(look.velocity.X, 0, look.velocity.Z)
+		for _, leg in look.legs do
+			if (leg.front and puffRoll:NextNumber() < 0.7) or puffRoll:NextNumber() < 0.15 then
+				local out = Vector3.new(puffRoll:NextNumber(-1, 1), 0, puffRoll:NextNumber(-1, 1))
+				puffAt(look, leg.foot + Vector3.new(0, 0.3 * s, 0), puffRoll:NextNumber(1.0, 1.8) * s,
+					flatV * 0.25 + out * 1.5 + Vector3.new(0, puffRoll:NextNumber(1, 2.5), 0), now)
+			end
+		end
+	end
 
 	-- Where every joint is this frame. Galloping, the spine stretches and
 	-- gathers: the hind end and the front end slide apart and together, and
