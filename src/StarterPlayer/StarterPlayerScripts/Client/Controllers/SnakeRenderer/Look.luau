@@ -37,7 +37,13 @@
 	           along its flight and stretched by its speed, squashing as it
 	           lands on `SpitTo`: a splash crown bursts up and droplets fly
 	           out, fading, then a puddle spreads, sits while it burns
-	           (`PuddleUntil`) and fades away (the user asked for the fade)
+	           (`PuddleUntil`) and fades away (the user asked for the fade).
+	           Only the Giant spits (Snake `spits`). Drawn anime-style (user
+	           2026-12-02: "more anime-like instead of cartoony 3D. like
+	           genshin impact ... dont make it glossy, make it matte
+	           textured"): the meshes carry flat cel bands and painted gleams,
+	           the parts are Fabric (matte, a fine grain; SmoothPlastic shone)
+	           and a Highlight draws a dark outline round the venom
 	  Warning  a red disc where a bite will land, a red strip where a lunge
 	           will go, a red disc where a spit will land, while it winds up;
 	           all snap off when it strikes
@@ -98,12 +104,15 @@ local SPIT_SNAP = { at = Vector3.new(0, 3.4, -1.9), dir = Vector3.new(0, -0.3, -
 -- Venom (flat colours, like the Brands' effects).
 local VENOM = Color3.fromRGB(150, 235, 70)
 local VENOM_DARK = Color3.fromRGB(68, 138, 40)
+local VENOM_LINE = Color3.fromRGB(20, 50, 34) -- the ink outline
+local VENOM_MATERIAL = Enum.Material.Fabric -- matte with a fine grain (user: "dont make it glossy, make it matte textured")
 local GLOB = 1.3 -- the glob's width (scale 1): big enough to read and dodge from across the pit
 local SPLASH_FOR = 0.55 -- seconds the splash shows (it fades out over most of it)
 -- The venom meshes carry their own colours (mesh vertex colours): left white.
 local VENOM_PAINTED = true
 local COIL_R0 = 1.3 -- studs (scale 1): the spiral's first loop round the neck
 local COIL_SPEED = 1.5 -- studs/s (scale 1): slower than this, a snake coils
+local COIL_TIME = 1.0 -- seconds to coil up or unwind
 local REST = { at = Vector3.new(0, 1.45, -1.5), dir = Vector3.new(0, -0.18, -1) } -- calm and coiled: the head rests on the coil
 local REST_UP = { at = Vector3.new(0, 3.0, -0.9), dir = Vector3.new(0, -0.28, -1) } -- the Boss's idle: coiled, head held up, looking about
 
@@ -167,7 +176,8 @@ export type Look = {
 	jawOpen: number,
 	alert: number,
 	extend: number, -- studs the strike reaches out right now
-	coil: number, -- 0 slithering .. 1 coiled
+	coil: number, -- 0 slithering .. 1 coiled (eased)
+	coilT: number, -- the coil's clock, 0..1, linear
 	coilYaw: number, -- the coil's facing, kept from when it formed
 	coilPoints: { Vector3 }, -- joints NECK+1..N when coiled (base frame, scale 1)
 	tongueAt: number,
@@ -179,6 +189,8 @@ export type Look = {
 }
 
 type Venom = {
+	holder: Model, -- every piece, outlined by `line`
+	line: Highlight?,
 	glob: BasePart,
 	drops: { BasePart }, -- trail the glob in the air
 	ring: BasePart, -- the splash ring
@@ -295,6 +307,7 @@ function Look.new(model: Model, root: BasePart): Look
 		alert = 0,
 		extend = 0,
 		coil = 0,
+		coilT = 0,
 		coilYaw = 0,
 		coilPoints = coilPoints(mesh.radius, N - NECK),
 		tongueAt = -10,
@@ -378,14 +391,7 @@ end
 local function destroyVenom(look: Look)
 	local v = look.venom
 	if v then
-		for _, part in { v.glob, v.ring, v.puddle, v.rim } do
-			part:Destroy()
-		end
-		for _, list in { v.drops, v.splash } do
-			for _, part in list do
-				part:Destroy()
-			end
-		end
+		v.holder:Destroy()
 		look.venom = nil
 	end
 end
@@ -648,13 +654,13 @@ local function venomPart(fx: Instance, meshName: string?, shape: Enum.PartType, 
 		mesh:SetAttribute("Unit", template.Size / math.max(template.Size.X, template.Size.Y, template.Size.Z))
 		-- (painted: white, or the part colour dims the mesh's own colours)
 		mesh.Color = if VENOM_PAINTED then Color3.new(1, 1, 1) else color
-		mesh.Material = Enum.Material.SmoothPlastic
+		mesh.Material = VENOM_MATERIAL
 		part = mesh
 	else
 		local ball = Instance.new("Part")
 		ball.Shape = shape
 		ball.Color = color
-		ball.Material = Enum.Material.SmoothPlastic
+		ball.Material = VENOM_MATERIAL
 		part = ball
 	end
 	part.Transparency = 1
@@ -698,6 +704,10 @@ local function pointAlong(at: Vector3, velocity: Vector3): CFrame
 end
 
 local function makeVenom(fx: Instance): Venom
+	local holder = Instance.new("Model")
+	holder.Name = "Venom"
+	holder.Parent = fx
+	fx = holder
 	local drops, splash = {}, {}
 	for _ = 1, 2 do
 		table.insert(drops, venomPart(fx, "Drop", Enum.PartType.Ball, VENOM))
@@ -707,7 +717,17 @@ local function makeVenom(fx: Instance): Venom
 	end
 	local glob = venomPart(fx, "Blob", Enum.PartType.Ball, VENOM)
 	glob.CastShadow = true
+	-- The ink line round it all (screen-space, crisp at any distance).
+	local line = Instance.new("Highlight")
+	line.FillTransparency = 1
+	line.OutlineColor = VENOM_LINE
+	line.OutlineTransparency = 1
+	line.DepthMode = Enum.HighlightDepthMode.Occluded
+	line.Adornee = holder
+	line.Parent = holder
 	return {
+		holder = holder,
+		line = line,
 		glob = glob,
 		drops = drops,
 		ring = venomPart(fx, "Splash", Enum.PartType.Cylinder, VENOM),
@@ -862,10 +882,21 @@ local function venom(look: Look, fx: Instance, state: string, t: number, now: nu
 			v.rim.Transparency = fade
 		end
 		v.puddle.CFrame = lieOnGround(v.puddle, point + UP * 0.04, v.turn)
-		v.puddle.Transparency = 0.1 + 0.9 * fade
+		v.puddle.Transparency = fade
 	else
 		v.puddle.Transparency = 1
 		v.rim.Transparency = 1
+	end
+
+	-- The outline fades with the most solid piece showing.
+	if v.line then
+		local solid = 1
+		for _, part in v.holder:GetChildren() do
+			if part:IsA("BasePart") then
+				solid = math.min(solid, part.Transparency)
+			end
+		end
+		v.line.OutlineTransparency = solid
 	end
 
 	if not spitting and not puddling and not splashing then
@@ -986,7 +1017,10 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	if coilWant > 0 and look.coil < 0.02 then
 		look.coilYaw = look.yaw
 	end
-	look.coil = approach(look.coil, coilWant, 2.5, dt)
+	-- Eased in and out over a second (it went linearly in 0.4 s, and the
+	-- Giant's raised head swept several studs in a flash as it uncoiled).
+	look.coilT += math.clamp(coilWant - look.coilT, -dt / COIL_TIME, dt / COIL_TIME)
+	look.coil = look.coilT * look.coilT * (3 - 2 * look.coilT)
 
 	-- The strike: how far the body reaches out right now (the server bites
 	-- along the same number). The root does not move.
