@@ -182,7 +182,9 @@ end
 
 local function dress(p: BasePart, color: Color3)
 	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
+	-- Fabric: matte, no shine off the sky (SmoothPlastic looked glossy: user
+	-- 2026-12-01, "can we make the wolves not glossy, matte textured?").
+	p.Material = Enum.Material.Fabric
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false

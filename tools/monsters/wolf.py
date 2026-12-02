@@ -695,7 +695,8 @@ def game_model(which, spec, game, S, J, parts):
 
     rig = lk.armature("Rig", BONES, joints)
     scale = 1.12 if which == "dire" else 1.0
-    unweighted = lk.weigh_by_distance(body, rig, {k: v * scale for k, v in REACH.items()})
+    limbs = [[f"{b}.{x}" for b in ("FrontUpper", "FrontLower", "FrontPaw")] for x in "LR"] +             [[f"{b}.{x}" for b in ("HindUpper", "HindLower", "Hock", "HindPaw")] for x in "LR"]
+    unweighted = lk.weigh_by_distance(body, rig, {k: v * scale for k, v in REACH.items()}, chains=limbs)
     assert unweighted == 0, f"{which}: {unweighted} unweighted vertices"
     head_z = joints["neckTop"][2] - 0.05
     group = body.vertex_groups["Head"]

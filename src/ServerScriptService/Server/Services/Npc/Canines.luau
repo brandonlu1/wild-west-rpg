@@ -8,10 +8,16 @@
 	Coyotes (style "coyote"): with a player near, the pack circles them a
 	CIRCLE away; one at a time darts in, bites, and runs back out to the
 	circle. Under FLEE_AT of its health a coyote runs away until calm.
-	Wolves (style "wolf"): stalk in; bite within biteReach; from pounce.min
-	to pounce.max now and then pounce: crouch, leap at where the target is
-	heading (`PounceTo`, so devices can draw the landing circle), land and
-	bite everyone within pounce.radius. The Dire Wolf howls every HOWL_GAP
+	Wolves (style "wolf"): hit and run, never parked on top of you (user
+	2026-12-01: "make them have like a pounce and back up attack pattern
+	instead of just being on top of us. if we get too far, they will lunge
+	towards us and bite our legs"). Within reach they snap a bite, then back
+	off (BACKOFF_FOR, still facing you) out to HOLD and circle there; after
+	ATTACK_GAP one of the pack darts back in for another bite. Run further
+	than LUNGE_FROM and one lunges (the pounce: crouch, leap to just short of
+	where you are heading, `PounceTo` so devices draw the landing circle, and
+	bite at leg height), then backs off again. One wolf of a den attacks at a
+	time. The Dire Wolf howls every HOWL_GAP
 	while it has a target: every wolf within HOWL.radius is rallied for
 	HOWL.lasts seconds (HOWL.speed times as fast, HOWL.damage times the bite).
 	All: wander the den when nobody is near; heal after CALM seconds of calm.
@@ -46,6 +52,11 @@ local FLEE_AT = 0.3
 local BITE_GAP = { 0.5, 1.1 }
 local DART_GAP = { 1.2, 2.6 }
 local POUNCE_GAP = { 3.5, 6 }
+local HOLD = 9 -- studs (scale 1) wolves back off to and circle at between attacks
+local LUNGE_FROM = 12 -- studs (scale 1): further than this, a wolf lunges in (if its pounce is ready)
+local BACKOFF_FOR = 0.9 -- seconds a wolf backs away after it bites or lands
+local ATTACK_GAP = { 1.2, 2.4 } -- seconds a wolf circles before it darts back in
+local DART_FOR = 2 -- seconds a dart may take before it gives up and circles again
 local HOWL_GAP = { 14, 20 }
 local TURN_RATE = 6
 local CALM = 8
@@ -66,7 +77,7 @@ type Npc = {
 	mode: string, -- in roam: wander, stalk, circle, dart, retreat, flee
 	modeUntil: number,
 	goal: Vector3?,
-	angle: number, -- where on the circle it runs (coyotes)
+	angle: number, -- where on the circle it runs (coyotes); which way it circles (wolves)
 	nextBite: number,
 	nextDart: number,
 	nextPounce: number,
@@ -225,10 +236,11 @@ local function moveTo(npc: Npc, now: number, goal: Vector3, speed: number)
 	npc.humanoid:MoveTo(npc.goal :: Vector3)
 end
 
--- Is another coyote of the same den darting in already?
+-- Is another of the same den going in already (darting, biting, pouncing)?
 local function packDarting(npc: Npc): boolean
 	for _, other in npcs do
-		if other ~= npc and other.den == npc.den and other.state ~= "down" and other.state ~= "gone" and (other.mode == "dart" or other.state == "bite") then
+		if other ~= npc and other.den == npc.den and other.state ~= "down" and other.state ~= "gone"
+			and (other.mode == "dart" or other.state == "bite" or other.state == "pounce") then
 			return true
 		end
 	end
@@ -279,39 +291,90 @@ local function thinkCoyote(npc: Npc, now: number, targetRoot: BasePart)
 	moveTo(npc, now, spot, kind.speed * 0.8)
 end
 
-local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
+-- Lunge: a pounce that lands just short of where the target is heading
+-- and bites at leg height.
+local function lunge(npc: Npc, now: number, targetRoot: BasePart)
 	local kind = npc.kind
 	local position = npc.root.Position
-	local distance = flat(targetRoot.Position - position).Magnitude
-	setMode(npc, "stalk")
+	npc.nextPounce = now + kind.pounce.done + between(POUNCE_GAP)
+	npc.nextBite = math.max(npc.nextBite, now + kind.pounce.done)
+	local lead = flat(targetRoot.AssemblyLinearVelocity) * (kind.pounce.launch + kind.pounce.flight) * 0.5
+	local aim = flat(targetRoot.Position + lead - position)
+	local reach = math.max(aim.Magnitude - kind.biteReach * 0.5, 0)
+	local spot = position + (if aim.Magnitude > 1e-3 then aim.Unit else flat(npc.root.CFrame.LookVector).Unit) * math.min(reach, kind.pounce.max)
+	npc.landing = Vector3.new(spot.X, groundAt(spot), spot.Z)
+	npc.model:SetAttribute("PounceTo", npc.landing)
+	setState(npc, "pounce", now)
+end
+
+-- After a bite or a landing: back away from the target, still facing it.
+local function backOff(npc: Npc, now: number)
+	setMode(npc, "backoff")
+	npc.modeUntil = now + BACKOFF_FOR
+	npc.nextDart = math.max(npc.nextDart, now + BACKOFF_FOR + between(ATTACK_GAP))
+	local targetRoot = npc.target and livingRoot(npc.target :: Player)
+	if targetRoot then
+		local away = flat(npc.root.Position - targetRoot.Position)
+		away = if away.Magnitude > 1e-3 then away.Unit else -flat(npc.root.CFrame.LookVector).Unit
+		moveTo(npc, now, targetRoot.Position + away * HOLD * npc.kind.scale, npc.kind.speed * 0.6)
+	end
+end
+
+local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
+	local kind = npc.kind
+	local s = kind.scale
+	local position = npc.root.Position
+	local toward = flat(targetRoot.Position - position)
+	local distance = toward.Magnitude
 	if kind.howls and now >= npc.nextHowl then
 		npc.nextHowl = now + between(HOWL_GAP)
 		setState(npc, "howl", now)
 		return
 	end
-	if distance <= kind.biteReach and now >= npc.nextBite then
-		npc.nextBite = now + kind.bite.done + between(BITE_GAP)
-		setState(npc, "bite", now)
+	if npc.mode == "backoff" and now < npc.modeUntil then
 		return
 	end
-	if kind.pounceDamage and distance >= kind.pounce.min and distance <= kind.pounce.max and now >= npc.nextPounce then
-		npc.nextPounce = now + kind.pounce.done + between(POUNCE_GAP)
-		npc.nextBite = math.max(npc.nextBite, now + kind.pounce.done)
-		-- Land where the target is heading.
-		local lead = flat(targetRoot.AssemblyLinearVelocity) * (kind.pounce.launch + kind.pounce.flight) * 0.5
-		local spot = targetRoot.Position + lead
-		local offset = flat(spot - position)
-		if offset.Magnitude > kind.pounce.max then
-			spot = position + offset.Unit * kind.pounce.max
+	-- Darting in: bite as soon as it is in reach.
+	if npc.mode == "dart" then
+		if distance <= kind.biteReach and now >= npc.nextBite then
+			npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+			setState(npc, "bite", now)
+			return
 		end
-		npc.landing = Vector3.new(spot.X, groundAt(spot), spot.Z)
-		npc.model:SetAttribute("PounceTo", npc.landing)
-		setState(npc, "pounce", now)
+		if distance > LUNGE_FROM * s and kind.pounceDamage and distance <= kind.pounce.max + kind.biteReach * 0.5 and now >= npc.nextPounce then
+			lunge(npc, now, targetRoot) -- it got away mid-dart: lunge after it
+			return
+		end
+		if now < npc.modeUntil then
+			moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
+			return
+		end
+		setMode(npc, "hold")
+	end
+	-- Too far: lunge in if it can, or run in.
+	if distance > LUNGE_FROM * s then
+		if kind.pounceDamage and distance <= kind.pounce.max + kind.biteReach * 0.5 and now >= npc.nextPounce and not packDarting(npc) then
+			lunge(npc, now, targetRoot)
+			return
+		end
+		setMode(npc, "stalk")
+		moveTo(npc, now, targetRoot.Position - toward.Unit * HOLD * s, kind.speed)
 		return
 	end
-	local away = flat(position - targetRoot.Position)
-	away = if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 0, 1)
-	moveTo(npc, now, targetRoot.Position + away * kind.biteReach * 0.6, kind.speed)
+	-- Its turn: dart in for a bite.
+	if now >= npc.nextDart and not packDarting(npc) then
+		setMode(npc, "dart")
+		npc.modeUntil = now + DART_FOR
+		npc.nextDart = now + DART_FOR + between(ATTACK_GAP)
+		moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
+		return
+	end
+	-- Hold: circle the target at HOLD, facing it.
+	setMode(npc, "hold")
+	-- (half the pack circles one way, half the other)
+	local around = math.atan2(-toward.Z, -toward.X) + 0.35 * (if math.floor(npc.angle) % 2 == 0 then 1 else -1)
+	local spot = targetRoot.Position + Vector3.new(math.cos(around), 0, math.sin(around)) * HOLD * s
+	moveTo(npc, now, spot, kind.speed * 0.55)
 end
 
 local function think(npc: Npc, now: number)
@@ -367,7 +430,8 @@ local function frame(npc: Npc, now: number, dt: number)
 	local toTarget = if targetRoot then targetRoot.Position - npc.root.Position else nil
 
 	if npc.state == "roam" then
-		local facing = if npc.mode == "stalk" and toTarget and toTarget.Magnitude < 20 then toTarget else npc.humanoid.MoveDirection
+		local facesTarget = npc.mode == "backoff" or npc.mode == "hold" or npc.mode == "dart" or (npc.mode == "stalk" and toTarget ~= nil and toTarget.Magnitude < 20)
+		local facing = if facesTarget and toTarget then toTarget else npc.humanoid.MoveDirection
 		turnToward(npc, facing, TURN_RATE, dt)
 	elseif npc.state == "bite" then
 		local b = kind.bite
@@ -381,6 +445,11 @@ local function frame(npc: Npc, now: number, dt: number)
 			end
 		end
 		if t >= b.done then
+			if kind.style == "wolf" then
+				setState(npc, "roam", now)
+				backOff(npc, now)
+				return
+			end
 			if kind.style == "coyote" then
 				-- Run back out to the circle.
 				setMode(npc, "retreat")
@@ -415,7 +484,8 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		if t >= p.land and not npc.struck then
 			npc.struck = true
-			for _, player in playersNear(npc.root.Position, p.radius) do
+			-- the jaws, at leg height, just ahead of where it lands
+			for _, player in playersNear(Canine.bitePoint(npc.root.CFrame, kind), p.radius) do
 				hurt(player, damageOf(npc, now, kind.pounceDamage or 0))
 			end
 		end
@@ -423,6 +493,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			npc.landing = nil
 			npc.model:SetAttribute("PounceTo", nil)
 			setState(npc, "roam", now)
+			backOff(npc, now)
 		end
 	elseif npc.state == "howl" then
 		if t >= kind.howl.rally and not npc.struck then

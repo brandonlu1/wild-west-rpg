@@ -23,8 +23,8 @@
 
 local MonsterArt = {
 	coyote = 118872572937522, -- lean, tall ears, black-tipped tail, furred, skinned (Shared.Tables.CanineMesh.coyote)
-	canine = 107442883648454, -- the wolf, v4 (tools/monsters/wolf.py): stylized and angry, a tawny desert wolf, one smooth body with fur spikes, a 1024 colour map (Shared.Tables.CanineMesh.wolf; v1 81091569348028)
-	direwolf = 125730232001626, -- the Dire Wolf, v4: stylized and angry, dark brown with rust spike tips, a hump, long fangs and claws (Shared.Tables.CanineMesh.dire; v1 104602126425527)
+	canine = 135166364123553, -- the wolf, v4.1 (2026-12-01): legs skinned to bend at their joints (loftkit chains; user: "give them joints ... make them move at their joints"); v4 107442883648454: stylized and angry, a tawny desert wolf, one smooth body with fur spikes, a 1024 colour map (Shared.Tables.CanineMesh.wolf; v1 81091569348028)
+	direwolf = 126551910505907, -- the Dire Wolf, v4.1 (2026-12-01): legs bend at their joints; v4 125730232001626: stylized and angry, dark brown with rust spike tips, a hump, long fangs and claws (Shared.Tables.CanineMesh.dire; v1 104602126425527)
 	snake = 122027888954726, -- v4.2 (2026-12-01): head another 10% smaller (snake.py head 0.765; user: "make the head smaller again please. by 10%"). v4.1 110416903234067: head 15% smaller (head 0.85). v4 117246304375871: rebuilt from scratch: real scale geometry coloured per scale (mesh vertex colours), head after the user's three references, the jaw the lower half of the head (Shared.Tables.SnakeMesh.snake; v3.3 107725584962081, v3.2 73704462543275, v3.1 87220105576614, v2 110112675776442)
 	giantsnake = 93407266729122, -- v4.2 (2026-12-01): head another 10% smaller (head 0.9). v4.1 73219610532202: head 13% smaller (head 1.0, was 1.15). v4 126458823160997: the same, bigger and thicker, rust red, back spikes (Shared.Tables.SnakeMesh.giant; v3.3 82093885814500, v3.2 120943148395467, v3.1 139950869748831, v2 73706205975680)
 	scorpion = 105774769631529, -- v4: bulky monster, no textures (v1 110238006065034 anatomical; v2/v3 90862462390672, 128393861601946 chitin textures)
