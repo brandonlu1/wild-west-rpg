@@ -3,18 +3,18 @@
 	SnakeBossRenderer.Look: Old Rattlebarrel drawn on this device.
 
 	The Blender boss (tools/monsters/snakeboss.py; Tables.SnakeBossMesh;
-	ReplicatedStorage.Art.snakeboss once it is uploaded and Tables.MonsterArt
-	has its id): one skinned body whose bones this lays along the spine every
+	ReplicatedStorage.Art.snakeboss, uploaded as Tables.MonsterArt.snakeboss,
+	2026-12-02): one skinned body whose bones this lays along the spine every
 	frame, its lower jaw on a Jaw bone that turns about the hinge, so the
 	mouth opens as part of the skin and the throat stretches after it (user,
 	2026-12-02: "can you make hte mouth blend into the body instead of being
 	a visibly disjointed piece?"); plus rigid pieces: fangs, eyes, hat (on
 	the head), the gun and its barrels (on the tail tip), and the tongue's
-	chain. Until that art
-	is in the game it is drawn as a STAND-IN of plain parts (balls down the
-	spine, a block head with a hat, a gun with three barrels), so the fight
-	can be played before the model is approved. The controller builds it
-	again when the art arrives.
+	chain. Until that art arrives (ArtService loads it a moment after the
+	server starts, or never if the asset fails to load) it is drawn as a
+	STAND-IN of plain parts (balls down the spine, a block head with a hat,
+	a gun with three barrels). The controller builds it again when the art
+	arrives.
 
 	The spine is laid like the preview's (tools/monsters/snakeboss.py
 	lay_spine; the trail, weave, fold-free straightening and coil are
