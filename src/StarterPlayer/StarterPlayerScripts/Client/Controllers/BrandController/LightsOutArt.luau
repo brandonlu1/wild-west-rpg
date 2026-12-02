@@ -1,6 +1,6 @@
 --[[
-	BrandController.PointBlankArt: what the Point Blank Legendary looks like
-	(Tables.Brands PointBlank). Drawn in StyleKit.Manga, the impact-frame look
+	BrandController.LightsOutArt: what the Lights Out Legendary looks like
+	(Tables.Brands LightsOut). Drawn in StyleKit.Manga, the impact-frame look
 	(Jujutsu Kaisen's Black Flash, One Punch Man): black lightning, red
 	sparks, speed lines, slammed-in sound words.
 
@@ -11,12 +11,12 @@
 	           impact frame; for everyone, black and red lightning from the
 	           gun into the foe, a white shock ring, black and red sparks
 	           and a slammed-in "ドンッ!!"
-	  Launch   (Results "brandPointBlank": who, from where to where, how long)
+	  Launch   (Results "brandLightsOut": who, from where to where, how long)
 	           speed lines along the flight, a white streak behind the body,
 	           and where it stops a dust crash and "ドゴォ"
 
-	PointBlankArt.update(dt, now, folder, users) runs every frame;
-	PointBlankArt.onBlast(result) takes the launch.
+	LightsOutArt.update(dt, now, folder, users) runs every frame;
+	LightsOutArt.onBlast(result) takes the launch.
 ]]
 
 local Players = game:GetService("Players")
@@ -27,7 +27,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local LegendFx = require(script.Parent.LegendFx)
 local StyleKit = require(script.Parent.StyleKit)
 
-local PointBlankArt = {}
+local LightsOutArt = {}
 
 local Manga = StyleKit.Manga
 
@@ -167,7 +167,7 @@ local function characterOf(result: any): Model?
 	return character
 end
 
-function PointBlankArt.onBlast(result: any)
+function LightsOutArt.onBlast(result: any)
 	if typeof(result) ~= "table" or typeof(result.point) ~= "Vector3" or typeof(result.finish) ~= "Vector3" then
 		return
 	end
@@ -192,14 +192,14 @@ function PointBlankArt.onBlast(result: any)
 	end
 end
 
-function PointBlankArt.update(_dt: number, now: number, _folder: Instance, users: { User })
+function LightsOutArt.update(_dt: number, now: number, _folder: Instance, users: { User })
 	local seen: { [Model]: boolean } = {}
 	for _, user in users do
 		local character = user.character
 		local brand = Movement.Brand.of(character)
 		local started = Movement.Brand.startedAt(character)
 		local live = false
-		if brand ~= nil and brand.kind == "pointblank" and started ~= nil then
+		if brand ~= nil and brand.kind == "lightsout" and started ~= nil then
 			local elapsed = now - started
 			live = elapsed >= 0 and elapsed < Brands.lasts(brand) + 0.5
 		end
@@ -240,4 +240,4 @@ function PointBlankArt.update(_dt: number, now: number, _folder: Instance, users
 	end
 end
 
-return PointBlankArt
+return LightsOutArt

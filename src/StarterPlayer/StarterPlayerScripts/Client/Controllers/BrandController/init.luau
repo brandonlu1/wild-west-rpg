@@ -31,7 +31,7 @@
 	           CollateralDamageArt (Results "brandSlug"). The anime-styles
 	           set draws with StyleKit (sunset, ink, neon, manga looks):
 	           HighNoonArt ("brandDuel"), InkBrandArt ("brandInk"),
-	           RicochetArt ("brandRicochet"), PointBlankArt ("brandPointBlank").
+	           RicochetArt ("brandRicochet"), LightsOutArt ("brandLightsOut").
 	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
@@ -79,7 +79,7 @@ local StyleKit = require(script.StyleKit)
 local HighNoonArt = require(script.HighNoonArt)
 local InkBrandArt = require(script.InkBrandArt)
 local RicochetArt = require(script.RicochetArt)
-local PointBlankArt = require(script.PointBlankArt)
+local LightsOutArt = require(script.LightsOutArt)
 
 local BrandController = {}
 
@@ -207,8 +207,8 @@ local function onResult(result: any)
 	elseif typeof(result) == "table" and result.kind == "brandRicochet" then
 		RicochetArt.onRun(result)
 		return
-	elseif typeof(result) == "table" and result.kind == "brandPointBlank" then
-		PointBlankArt.onBlast(result)
+	elseif typeof(result) == "table" and result.kind == "brandLightsOut" then
+		LightsOutArt.onBlast(result)
 		return
 	end
 	if typeof(result) ~= "table" or result.kind ~= "brandShot" then
@@ -297,7 +297,7 @@ function BrandController.start()
 		HighNoonArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		InkBrandArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		RicochetArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		PointBlankArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		LightsOutArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		StyleKit.update(dt)
 		updateSlot()
 	end)

@@ -48,8 +48,8 @@ export type Brand = {
 	-- then shot). Then "snipe" (Curtain Call: four kneeling rifle shots
 	-- across the map, the last a crit) and "slug" (Collateral Damage: one
 	-- explosive shotgun slug, the kick throwing the shooter back). Then
-	-- "duel" (High Noon), "ink" (Ink Brand), "ricochet" and "pointblank".
-	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg" | "snipe" | "slug" | "duel" | "ink" | "ricochet" | "pointblank",
+	-- "duel" (High Noon), "ink" (Ink Brand), "ricochet" and "lightsout".
+	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg" | "snipe" | "slug" | "duel" | "ink" | "ricochet" | "lightsout",
 	cooldown: number, -- seconds from the end of one use to the next
 	-- The active power, in two halves: before the shooting starts
 	-- (riseSeconds: Dust Devil's rise, Deadeye's kneel, draw and charge) and
@@ -242,7 +242,7 @@ export type Brand = {
 	bounceRange: number?,
 	boltSpeed: number?,
 	bounceGrowth: number?,
-	-- Point Blank. The dash is dashDistance studs over the act; at its end
+	-- Lights Out. The dash is dashDistance studs over the act; at its end
 	-- the foe right in front takes `damage` and (an NPC) is launched
 	-- launchSpeed studs a second along the aim; everyone within width/2 of
 	-- its line for `radius` studs takes `collateral` as it passes.
@@ -741,7 +741,7 @@ local Brands: { [string]: Brand } = {
 	-- ... different anime styles but have the same underlying stuff"). Each
 	-- plays in its own look from BrandController.StyleKit: High Noon the
 	-- spaghetti-western sunset silhouette, Ink Brand sumi-e ink, Ricochet neon
-	-- polygons, Point Blank manga impact frames.
+	-- polygons, Lights Out manga impact frames.
 
 	-- High Noon: a called-out duel. The sun drops behind the foe, the two of
 	-- you go black against it, three bells, then the draw.
@@ -853,14 +853,14 @@ local Brands: { [string]: Brand } = {
 		cameraDistance = 22,
 	},
 
-	-- Point Blank: dash in, the gun jammed into the foe, one shot that
+	-- Lights Out: dash in, the gun jammed into the foe, one shot that
 	-- launches them like a bowling ball through everyone behind.
-	PointBlank = {
-		key = "PointBlank",
-		name = "Point Blank",
+	LightsOut = {
+		key = "LightsOut",
+		name = "Lights Out",
 		rarity = "Legendary",
 		text = "Dash in, jam the gun into the foe and fire. They fly off like a cannonball, bowling through everyone behind them.",
-		kind = "pointblank",
+		kind = "lightsout",
 		cooldown = 2,
 		riseSeconds = 0.35, -- hand on the grip 0.2, coiled 0.15
 		fireSeconds = 1.25, -- the dash 0.2, the shot and the follow-through 1.05
@@ -885,7 +885,7 @@ local Brands: { [string]: Brand } = {
 		damagePerPower = 0.1,
 		radiusPerPower = 0,
 		maxPower = 100,
-		clips = { whole = "pointBlank" },
+		clips = { whole = "lightsOut" },
 		cameraDistance = 20,
 	},
 }
@@ -897,7 +897,7 @@ module.list = Brands
 -- The order the Legendary test panel lists them in (Client BrandTester).
 module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar",
 	"FlashDraw", "GunKata", "IronDeputy", "PowderKeg",
-	"CurtainCall", "CollateralDamage", "HighNoon", "InkBrand", "Ricochet", "PointBlank" }
+	"CurtainCall", "CollateralDamage", "HighNoon", "InkBrand", "Ricochet", "LightsOut" }
 
 -- The CollectionService tag the server puts on every NPC model that can use
 -- a Brand (players' characters need none). Clients draw a Brand's effects
@@ -944,7 +944,7 @@ function module.shots(brand: Brand): number
 		return brand.jumps or 6
 	elseif brand.kind == "snipe" then
 		return if brand.shotTimes then #brand.shotTimes else 4
-	elseif brand.kind == "slug" or brand.kind == "duel" or brand.kind == "pointblank" then
+	elseif brand.kind == "slug" or brand.kind == "duel" or brand.kind == "lightsout" then
 		return 1
 	elseif brand.kind == "ink" then
 		return brand.strokes or 6

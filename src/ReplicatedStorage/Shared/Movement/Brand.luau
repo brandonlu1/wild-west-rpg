@@ -81,8 +81,8 @@
 	         (Brand.inkEruptAt)
 	  Ricochet (kind "ricochet")  the bolt's run is BrandService's
 	         ("brandRicochet")
-	  Point Blank (kind "pointblank")  Flash Draw's dash (Brand.dashSpeed),
-	         the shot as it ends (Brand.blastAt; "brandPointBlank")
+	  Lights Out (kind "lightsout")  Flash Draw's dash (Brand.dashSpeed),
+	         the shot as it ends (Brand.blastAt; "brandLightsOut")
 
 	While it lasts nothing else moves the body: no dash, roll, slide, crouch,
 	aiming, firing, drawing or reloading. It can't start during a roll or a
@@ -379,7 +379,7 @@ end
 function Brand.dashSpeed(brand: Brands.Brand, elapsed: number): number
 	local from = brand.riseSeconds
 	local act = brand.actSeconds or 0.2
-	if (brand.kind ~= "dash" and brand.kind ~= "pointblank") or elapsed < from or elapsed >= from + act then
+	if (brand.kind ~= "dash" and brand.kind ~= "lightsout") or elapsed < from or elapsed >= from + act then
 		return 0
 	end
 	return (brand.dashDistance or 30) / act
@@ -442,7 +442,7 @@ function Brand.inkCentre(brand: Brands.Brand, at: Vector3, aim: Vector3): Vector
 	return at + flat * (brand.inkAhead or 12)
 end
 
--- Point Blank: seconds into the use that the shot goes off (the dash's end).
+-- Lights Out: seconds into the use that the shot goes off (the dash's end).
 function Brand.blastAt(brand: Brands.Brand): number
 	return brand.riseSeconds + (brand.actSeconds or 0.2)
 end
@@ -725,9 +725,9 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 	local flat = Vector3.new(move.X, 0, move.Z)
 	local drift = if flat.Magnitude > 0.1 then flat.Unit * math.min(flat.Magnitude, 1) * brand.drift else Vector3.zero
 
-	-- Flash Draw's (and Point Blank's) dash: straight along the aim, from the clock alone.
+	-- Flash Draw's (and Lights Out's) dash: straight along the aim, from the clock alone.
 	local started = Brand.startedAt(character)
-	if (brand.kind == "dash" or brand.kind == "pointblank") and started then
+	if (brand.kind == "dash" or brand.kind == "lightsout") and started then
 		local speed = Brand.dashSpeed(brand, now - started)
 		if speed > 0 then
 			drift = Brand.aim(character) * speed

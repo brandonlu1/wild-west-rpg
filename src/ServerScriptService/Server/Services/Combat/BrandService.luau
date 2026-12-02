@@ -95,8 +95,8 @@
 	    "brandInk"); as it erupts everyone inside takes the damage.
 	  - Ricochet: the bolt's whole run is worked out as it leaves (Results
 	    "brandRicochet"), and each foe is hit as it gets there.
-	  - Point Blank: as the dash ends the foe in front is shot and launched
-	    (Results "brandPointBlank"); its line bowls through whoever is on it.
+	  - Lights Out: as the dash ends the foe in front is shot and launched
+	    (Results "brandLightsOut"); its line bowls through whoever is on it.
 
 	  BrandService.addNpc(model, record, scale)   an NPC model that can use a
 	      Brand: its Entities record, and what its damage is multiplied by.
@@ -1300,10 +1300,10 @@ local function ricochet(user: User, brand: Brands.Brand, use: Use, started: numb
 	end
 end
 
--- Point Blank: as the dash ends, the foe right in front takes the shot and
--- (an NPC) is launched along the aim (Results "brandPointBlank"); everyone
+-- Lights Out: as the dash ends, the foe right in front takes the shot and
+-- (an NPC) is launched along the aim (Results "brandLightsOut"); everyone
 -- on its line is hit as it passes them.
-local function pointBlank(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+local function lightsOut(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
 	local elapsed = now - started
 	local blastAt = Movement.Brand.blastAt(brand)
 	if elapsed < blastAt or use.done then
@@ -1345,7 +1345,7 @@ local function pointBlank(user: User, brand: Brands.Brand, use: Use, started: nu
 		end
 		local shooter, model = from(user)
 		Net.toAll("Results", {
-			kind = "brandPointBlank",
+			kind = "brandLightsOut",
 			shooter = shooter,
 			model = model,
 			started = started,
@@ -1603,8 +1603,8 @@ local function deal(user: User, now: number)
 	elseif brand.kind == "ricochet" then
 		ricochet(user, brand, use :: Use, started, now)
 		return
-	elseif brand.kind == "pointblank" then
-		pointBlank(user, brand, use :: Use, started, now)
+	elseif brand.kind == "lightsout" then
+		lightsOut(user, brand, use :: Use, started, now)
 		return
 	elseif brand.kind == "turret" then
 		turret(user, brand, use :: Use, started, now)

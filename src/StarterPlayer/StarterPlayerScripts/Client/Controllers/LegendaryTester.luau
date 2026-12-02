@@ -44,7 +44,7 @@ local KIND_NAMES = {
 	duel = "Duel",
 	ink = "Ink Trap",
 	ricochet = "Chain",
-	pointblank = "Launch",
+	lightsout = "Launch",
 	turret = "Summon",
 	keg = "Explosive",
 }

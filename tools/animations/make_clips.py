@@ -3723,7 +3723,7 @@ def collateral_damage():
 
 
 # The anime-styles set (2026-12-02). Tables.Brands HighNoon, InkBrand,
-# Ricochet and PointBlank must match these timings.
+# Ricochet and LightsOut must match these timings.
 
 def _yaw(v, deg):
     """A root-space direction turned `deg` degrees about Y (+ to the left)."""
@@ -3890,20 +3890,20 @@ def ricochet():
     ]
 
 
-# Point Blank: the dash, the gun jammed in, the shot.
+# Lights Out: the dash, the gun jammed in, the shot.
 #   0.0  - 0.2   hand on the grip, sinking
-#   0.2  - 0.35  coiled low, drawn (POINT_BLANK_PISTOL_IN)
+#   0.2  - 0.35  coiled low, drawn (LIGHTS_OUT_PISTOL_IN)
 #   0.35 - 0.55  the dash (the simulation moves the body): bent forward, the
 #                gun arm driving ahead, the left arm back
 #   0.55         jammed in and fired: the arm locked out, then kicked
-#   0.6  - 1.3   the follow-through held, holstered (POINT_BLANK_PISTOL_OUT)
+#   0.6  - 1.3   the follow-through held, holstered (LIGHTS_OUT_PISTOL_OUT)
 #   1.3  - 1.6   standing
-POINT_BLANK_DRAW, POINT_BLANK_CHARGE, POINT_BLANK_ACT, POINT_BLANK_RECOVER = 0.2, 0.15, 0.2, 1.05
-POINT_BLANK_SECONDS = POINT_BLANK_DRAW + POINT_BLANK_CHARGE + POINT_BLANK_ACT + POINT_BLANK_RECOVER
-POINT_BLANK_PISTOL_IN, POINT_BLANK_PISTOL_OUT = 0.15, 1.3
+LIGHTS_OUT_DRAW, LIGHTS_OUT_CHARGE, LIGHTS_OUT_ACT, LIGHTS_OUT_RECOVER = 0.2, 0.15, 0.2, 1.05
+LIGHTS_OUT_SECONDS = LIGHTS_OUT_DRAW + LIGHTS_OUT_CHARGE + LIGHTS_OUT_ACT + LIGHTS_OUT_RECOVER
+LIGHTS_OUT_PISTOL_IN, LIGHTS_OUT_PISTOL_OUT = 0.15, 1.3
 
 
-def point_blank():
+def lights_out():
     g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
     stance = ((0.6, 0.1, 0.0), (0.6, -0.3, 0.0))
     low = ((0.65, -0.5, 0.0), (0.6, 0.7, -20.0))
@@ -3920,9 +3920,9 @@ def point_blank():
     locked = (86.0, -4.0, 2.0)
     kicked = (110.0, -4.0, 24.0)
 
-    D = POINT_BLANK_DRAW
-    C = D + POINT_BLANK_CHARGE
-    A = C + POINT_BLANK_ACT
+    D = LIGHTS_OUT_DRAW
+    C = D + LIGHTS_OUT_CHARGE
+    A = C + LIGHTS_OUT_ACT
     return [
         (0.0, pose(_hips(-2.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), stance, _right_loose, left_low), CUBIC, OUT_),
         (D, pose(_hips(-14.0, -14.0, -0.5), (-6.0, -4.0, 0.0), (10.0, 14.0, 0.0), low, _right_grip, left_low), CUBIC, OUT_),
@@ -3931,8 +3931,8 @@ def point_blank():
         (A - 0.01, pose(_hips(-26.0, -6.0, -0.7), (-12.0, -4.0, 0.0), (20.0, 6.0, 0.0), lunge, _right_gun(locked, AHEAD), left_back), LINEAR, IN),
         (A + 0.04, pose(_hips(-10.0, -6.0, -0.6), (4.0, -4.0, 0.0), (8.0, 6.0, 0.0), lunge, _right_gun(kicked, _unit((0.0, 0.6, -0.8))), left_back), CUBIC, OUT_),
         (A + 0.35, pose(_hips(-12.0, -6.0, -0.6), (-2.0, -4.0, 0.0), (10.0, 6.0, 0.0), lunge, _right_gun(HELD, AHEAD), left_back), CUBIC, INOUT),
-        (POINT_BLANK_PISTOL_OUT - 0.04, pose(_hips(-2.0, 0.0, -0.25), (0.0, 0.0, 0.0), (2.0, 0.0, 0.0), stance, _right_grip, left_low), CUBIC, INOUT),
-        (POINT_BLANK_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+        (LIGHTS_OUT_PISTOL_OUT - 0.04, pose(_hips(-2.0, 0.0, -0.25), (0.0, 0.0, 0.0), (2.0, 0.0, 0.0), stance, _right_grip, left_low), CUBIC, INOUT),
+        (LIGHTS_OUT_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
     ]
 
 
@@ -4111,7 +4111,7 @@ CLIPS = [
     ("HighNoon", high_noon(), False, ACTION4, None),
     ("InkBrand", ink_brand(), False, ACTION4, None),
     ("Ricochet", ricochet(), False, ACTION4, None),
-    ("PointBlank", point_blank(), False, ACTION4, None),
+    ("LightsOut", lights_out(), False, ACTION4, None),
     ("IronDeputy", iron_deputy(), False, ACTION4, None),
     ("PowderKeg", powder_keg(), False, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),
