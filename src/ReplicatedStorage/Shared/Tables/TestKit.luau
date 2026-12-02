@@ -475,8 +475,8 @@ return {
 			key = "pickSwing",
 			label = "Pick swing",
 			loop = true,
-			length = 1.5,
-			props = { { "pick", { { 0, "R" } } } },
+			length = 1.6,
+			props = { { "pick", { { 0, "R@0,0,0.85,0,0,0" } } } },
 			events = {},
 		},
 		PickSwingSide = {
@@ -492,7 +492,7 @@ return {
 			label = "Pick power swing",
 			loop = false,
 			length = 3,
-			props = { { "pick", { { 0, "R" } } } },
+			props = { { "pick", { { 0, "R@0,0,0.85,0,0,0" } } } },
 			events = {},
 		},
 		PickPry = {
@@ -532,7 +532,7 @@ return {
 			label = "Pan find",
 			loop = false,
 			length = 2.8,
-			props = { { "goldpan", { { 0, "R" } } }, { "nugget", { { 0, "hide" }, { 0.66, "L" } } } },
+			props = { { "goldpan", { { 0, "R" }, { 0.3, "L@1.469,0.007,0.004,0.00,-0.00,0.00" } } }, { "nugget", { { 0, "hide" }, { 0.66, "R" } } } },
 			events = {},
 		},
 		ShovelDig = {
@@ -540,7 +540,7 @@ return {
 			label = "Shovel dig",
 			loop = true,
 			length = 2.3,
-			props = { { "shovel", { { 0, "R" }, { 1, "hide" }, { 1.42, "R" } } }, { "shovel_dirt", { { 0, "hide" }, { 1, "R" }, { 1.42, "hide" } } } },
+			props = { { "shovel", { { 0, "R@0,0,0.60,0,0,0" }, { 1, "hide" }, { 1.42, "R@0,0,0.60,0,0,0" } } }, { "shovel_dirt", { { 0, "hide" }, { 1, "R@0,0,0.60,0,0,0" }, { 1.42, "hide" } } } },
 			events = {},
 		},
 		ShovelToss = {
@@ -548,7 +548,7 @@ return {
 			label = "Shovel toss",
 			loop = false,
 			length = 2.1,
-			props = { { "shovel_dirt", { { 0, "R" }, { 0.78, "hide" } } }, { "shovel", { { 0, "hide" }, { 0.78, "R" } } } },
+			props = { { "shovel_dirt", { { 0, "R@0,0,0.60,0,0,0" }, { 0.78, "hide" } } }, { "shovel", { { 0, "hide" }, { 0.78, "R@0,0,0.60,0,0,0" } } } },
 			events = {},
 		},
 		ShovelFind = {
@@ -556,7 +556,7 @@ return {
 			label = "Shovel find",
 			loop = false,
 			length = 3.1,
-			props = { { "shovel", { { 0, "R" } } }, { "relic", { { 0, "hide" }, { 1.62, "L" } } } },
+			props = { { "shovel", { { 0, "R@0,0,0.60,0,0,0" }, { 0.96, "ground:1.6,-3.112,-0.35,-40" } } }, { "relic", { { 0, "hide" }, { 1.62, "R" } } } },
 			events = {},
 		},
 		LanternRaise = {
