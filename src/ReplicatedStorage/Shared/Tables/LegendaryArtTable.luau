@@ -13,6 +13,11 @@
 	"wheel" turns about its own centre along X; each "rod" rides the big
 	wheels round. `stack` is the smokestack's top, `whistle` and `lamp`.
 	sheriffStar: lying flat, centred on the origin, spun about Y.
+	powderKeg (2026-12-02): on its side, its axis along X, centred on the
+	origin; it rolls about X. `fuseTip` is where the sparks come out.
+	ironDeputy (2026-12-02): standing on y 0, facing -Z. Each "leg" folds
+	about `hinge` (toward the post); everything else above the hub swivels
+	about `pivot` (about Y). `muzzles` are the two barrels' ends.
 ]]
 
 export type Piece = { name: string, kind: string, tone: string, at: Vector3, size: Vector3 }
@@ -51,6 +56,31 @@ local LegendaryArtTable = {
 			{ name = "starBalls", kind = "balls", tone = "bright", at = Vector3.new(0, 0, 0), size = Vector3.new(6.3583, 0.7761, 7.212) },
 			{ name = "starRing", kind = "ring", tone = "bronze", at = Vector3.new(0, 0, 0), size = Vector3.new(2.5, 0.84, 2.5) },
 			{ name = "starCore", kind = "core", tone = "core", at = Vector3.new(0, 0, 0), size = Vector3.new(1.9, 1.0883, 1.9) },
+		} :: { Piece },
+	},
+	powderKeg = {
+		radius = 1.1,
+		fuseTip = Vector3.new(1.7, 0.78, 0),
+		pieces = {
+			{ name = "kegBody", kind = "body", tone = "wood", at = Vector3.new(0, 0, 0), size = Vector3.new(2.3, 2.2, 2.1666) },
+			{ name = "kegHoops", kind = "hoops", tone = "iron", at = Vector3.new(0, 0, 0), size = Vector3.new(2.04, 2.2526, 2.2184) },
+			{ name = "kegBand", kind = "band", tone = "paint", at = Vector3.new(0, 0, 0), size = Vector3.new(0.4, 2.26, 2.2257) },
+			{ name = "kegFuse", kind = "fuse", tone = "fuse", at = Vector3.new(1.445, 0.505, 0), size = Vector3.new(0.69, 0.49, 0.18) },
+		} :: { Piece },
+	},
+	ironDeputy = {
+		hinge = Vector3.new(0, 2.3, 0),
+		pivot = Vector3.new(0, 3.3, 0),
+		muzzles = { Vector3.new(0.42, 3.3, -2.35), Vector3.new(-0.42, 3.3, -2.35) },
+		pieces = {
+			{ name = "deputyLeg1", kind = "leg", tone = "iron", at = Vector3.new(0, 1.15, 0.9235), size = Vector3.new(0.6, 2.5261, 2.153) },
+			{ name = "deputyLeg2", kind = "leg", tone = "iron", at = Vector3.new(-0.8044, 1.15, -0.4813), size = Vector3.new(1.9356, 2.5261, 1.3374) },
+			{ name = "deputyLeg3", kind = "leg", tone = "iron", at = Vector3.new(0.8044, 1.15, -0.4813), size = Vector3.new(1.9356, 2.5261, 1.3374) },
+			{ name = "deputyHub", kind = "hub", tone = "iron", at = Vector3.new(0, 2.525, 0), size = Vector3.new(0.9, 1.05, 0.8774) },
+			{ name = "deputyFrame", kind = "frame", tone = "iron", at = Vector3.new(0, 3.2875, 0.585), size = Vector3.new(1.44, 0.575, 2.27) },
+			{ name = "deputyGuns", kind = "guns", tone = "steel", at = Vector3.new(0, 3.3, -1.11), size = Vector3.new(1.48, 0.64, 2.52) },
+			{ name = "deputyShield", kind = "shield", tone = "iron", at = Vector3.new(0, 3.425, -0.83), size = Vector3.new(2.1, 1.45, 0.24) },
+			{ name = "deputyBadge", kind = "badge", tone = "gold", at = Vector3.new(0, 3.03, -0.95), size = Vector3.new(0.7373, 0.7977, 0.1039) },
 		} :: { Piece },
 	},
 }

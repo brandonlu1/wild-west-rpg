@@ -218,6 +218,25 @@ function LegendFx.mesh(folder: string, name: string): MeshPart?
 	return part
 end
 
+-- A bullet's line from `from` to `to`, there for `life` seconds (two or three
+-- frames by default) and then gone: a cut, never a fade.
+function LegendFx.tracer(from: Vector3, to: Vector3, colour: Color3, width: number?, life: number?)
+	local length = (to - from).Magnitude
+	if length < 0.3 then
+		return
+	end
+	local w = width or 0.18
+	local line = LegendFx.part({
+		Name = "Tracer",
+		Material = Enum.Material.Neon,
+		Color = colour,
+		Size = Vector3.new(w, w, length),
+		CFrame = CFrame.lookAt((from + to) / 2, to),
+		Parent = Workspace:FindFirstChild("Effects") or Workspace,
+	})
+	Debris:AddItem(line, life or 0.07)
+end
+
 -- A colour part of the way from `a` to `b` (t clamped to 0..1).
 function LegendFx.lerpColor(a: Color3, b: Color3, t: number): Color3
 	return a:Lerp(b, math.clamp(t, 0, 1))

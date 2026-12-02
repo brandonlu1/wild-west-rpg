@@ -45,6 +45,24 @@
 	         flies on after the thrower can move again (Brands.lasts), and
 	         the cooldown starts when it is home
 
+	The 2026-12-02 Legendaries, the same four phases:
+	  Flash Draw (kind "dash")  the hand on the grip ("draw"), coiled
+	         ("charge"), then the one Brand that moves the body: for the
+	         first actSeconds of "fire" it dashes dashDistance studs along
+	         the aim (the push carries it; walls stop it), then stands and
+	         holsters; the hits land cutAt after the dash (BrandService)
+	  Gun Kata (kind "kata")  both hands to the holsters, coiled; then the
+	         body vanishes where it stands (it never moves) while a double
+	         of it jumps target to target (Brand.kataJump, Brand.kataShotAt;
+	         the targets are BrandService's, "brandKata"); back at
+	         Brand.kataBackAt, the guns spun home and clicked in at
+	         Brand.kataClickAt
+	  Iron Deputy (kind "turret")  thrown down (Brand.turretAt,
+	         Brand.turretStage); it stands and shoots after the thrower can
+	         move again, and the cooldown starts when it folds up
+	  Powder Keg (kind "keg")  set down, kicked (Brand.kegAt), shot
+	         (Brand.kegBlastAt)
+
 	While it lasts nothing else moves the body: no dash, roll, slide, crouch,
 	aiming, firing, drawing or reloading. It can't start during a roll or a
 	dash. It can start in the air. It is ready again `cooldown` seconds after
@@ -334,7 +352,112 @@ function Brand.starAt(brand: Brands.Brand, elapsed: number, at: Vector3, aim: Ve
 	return nil, nil
 end
 
--- What the hands hold while a Brand is under way: "both" pistols (a spin),
+
+-- Flash Draw: is the body dashing `elapsed` seconds in, and how fast (studs
+-- a second along the aim)?
+function Brand.dashSpeed(brand: Brands.Brand, elapsed: number): number
+	local from = brand.riseSeconds
+	local act = brand.actSeconds or 0.2
+	if brand.kind ~= "dash" or elapsed < from or elapsed >= from + act then
+		return 0
+	end
+	return (brand.dashDistance or 30) / act
+end
+
+-- Gun Kata: seconds into the use that jump n (1 is the first) starts, and
+-- that its two shots go off.
+function Brand.kataJumpAt(brand: Brands.Brand, n: number): number
+	return brand.riseSeconds + (n - 1) * (brand.jumpGap or 0.2)
+end
+
+function Brand.kataShotAt(brand: Brands.Brand, n: number): number
+	return Brand.kataJumpAt(brand, n) + (brand.kataShot or 0.07)
+end
+
+-- Gun Kata: when the body is back (after the last jump) and when the guns
+-- click into their holsters (everyone shot is hit again).
+function Brand.kataBackAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.jumps or 6) * (brand.jumpGap or 0.2)
+end
+
+function Brand.kataClickAt(brand: Brands.Brand): number
+	return Brand.kataBackAt(brand) + (brand.clickAt or 0.6)
+end
+
+-- Gun Kata: the jump under way `elapsed` seconds in (1..jumps) and how far
+-- through it (0..1), or nil while the body is not away.
+function Brand.kataJump(brand: Brands.Brand, elapsed: number): (number?, number)
+	local gap = brand.jumpGap or 0.2
+	local into = elapsed - brand.riseSeconds
+	if into < 0 or elapsed >= Brand.kataBackAt(brand) then
+		return nil, 0
+	end
+	local n = math.floor(into / gap) + 1
+	return n, (into - (n - 1) * gap) / gap
+end
+
+-- Iron Deputy: where it stands, on the ground ahead of where the thrower was.
+function Brand.turretAt(brand: Brands.Brand, at: Vector3, aim: Vector3): Vector3
+	return at + aim * (brand.placeAhead or 5)
+end
+
+-- Iron Deputy: the stage it is in `elapsed` seconds into the use, with the
+-- share of that stage done: "carried" (on the thrower's back, then thrown:
+-- the draw and charge), "unfold", "firing", "fold", or nil once gone.
+function Brand.turretStage(brand: Brands.Brand, elapsed: number): (string?, number)
+	local landed = brand.riseSeconds
+	local unfolded = landed + (brand.unfoldSeconds or 0.4)
+	local fired = unfolded + (brand.turretSeconds or 6)
+	local gone = fired + (brand.foldSeconds or 0.3)
+	if elapsed < 0 then
+		return nil, 0
+	elseif elapsed < landed then
+		return "carried", elapsed / landed
+	elseif elapsed < unfolded then
+		return "unfold", (elapsed - landed) / math.max(unfolded - landed, 1e-3)
+	elseif elapsed < fired then
+		return "firing", (elapsed - unfolded) / math.max(fired - unfolded, 1e-3)
+	elseif elapsed < gone then
+		return "fold", (elapsed - fired) / math.max(gone - fired, 1e-3)
+	end
+	return nil, 0
+end
+
+-- Iron Deputy: seconds into the use that shot n (1 is the first) goes off.
+function Brand.turretShotAt(brand: Brands.Brand, n: number): number
+	return brand.riseSeconds + (brand.unfoldSeconds or 0.4) + (n - 1) * brand.shotEvery
+end
+
+-- Powder Keg: where the keg's middle is `elapsed` seconds in and how far it
+-- has rolled (studs; its turn is that over KEG_RADIUS). Set down at the
+-- feet halfway through the draw, kicked at the end of the charge, rolling
+-- rollDistance studs over rollSeconds (slowing, with little hops), then
+-- sitting there until the shot. nil before it is set down and after the blast.
+Brand.KEG_RADIUS = 1.1
+local KEG_FEET = 1.8 -- studs ahead of the feet it is set down
+function Brand.kegAt(brand: Brands.Brand, elapsed: number, at: Vector3, aim: Vector3): (Vector3?, number)
+	local set = (brand.drawSeconds or 0.3) * 0.5
+	local kicked = brand.riseSeconds
+	if elapsed < set or elapsed >= Brand.kegBlastAt(brand) then
+		return nil, 0
+	end
+	local lift = Vector3.new(0, Brand.KEG_RADIUS, 0)
+	if elapsed < kicked then
+		return at + aim * KEG_FEET + lift, 0
+	end
+	local u = math.clamp((elapsed - kicked) / (brand.rollSeconds or 0.8), 0, 1)
+	local along = KEG_FEET + ((brand.rollDistance or 20) - KEG_FEET) * (1 - (1 - u) * (1 - u))
+	local hop = 0.7 * math.abs(math.sin(u * 3 * math.pi)) * (1 - u)
+	return at + aim * along + lift + Vector3.new(0, hop, 0), along - KEG_FEET
+end
+
+-- Powder Keg: seconds into the use the shot blows it.
+function Brand.kegBlastAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.shotDelay or 0.85)
+end
+
+-- What the hands hold while a Brand is under way: "both" pistols (a spin;
+-- a kata between pistolIn and pistolOut),
 -- "right" (the right pistol: a train or cards Brand between pistolIn and
 -- pistolOut), "none" (the rifle, the gatling, the lasso, the cards, the
 -- star), or nil when no Brand is under way.
@@ -345,6 +468,9 @@ function Brand.hands(character: Model, now: number): string?
 	end
 	if brand.kind == "spin" then
 		return "both"
+	end
+	if brand.kind == "kata" then
+		return if Brand.pistolOut(character, now) then "both" else "none"
 	end
 	return if Brand.pistolOut(character, now) then "right" else "none"
 end
@@ -515,6 +641,15 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 	local move: Vector3 = humanoid.MoveDirection
 	local flat = Vector3.new(move.X, 0, move.Z)
 	local drift = if flat.Magnitude > 0.1 then flat.Unit * math.min(flat.Magnitude, 1) * brand.drift else Vector3.zero
+
+	-- Flash Draw's dash: straight along the aim, from the clock alone.
+	local started = Brand.startedAt(character)
+	if brand.kind == "dash" and started then
+		local speed = Brand.dashSpeed(brand, now - started)
+		if speed > 0 then
+			drift = Brand.aim(character) * speed
+		end
+	end
 
 	return drift + Vector3.new(0, vertical, 0)
 end

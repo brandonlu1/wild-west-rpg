@@ -39,8 +39,14 @@ export type Brand = {
 	-- (Roundup: a giant loop pulls everyone in, ties them and slams them),
 	-- "cards" (Dead Man's Hand: cards mark up to five targets, then a shot
 	-- each) and "star" (Sheriff's Star: a giant badge thrown out like a
-	-- boomerang, grinding where it stops, then home).
-	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star",
+	-- boomerang, grinding where it stops, then home). The 2026-12-02 set
+	-- adds "dash" (Flash Draw: a blink past everyone in a line, who are all
+	-- hit a beat later), "kata" (Gun Kata: a vanish, a point-blank shot into
+	-- up to six foes from impossible angles, then all of them again on the
+	-- holster click), "turret" (Iron Deputy: a twin-revolver
+	-- tripod that shoots on its own) and "keg" (Powder Keg: kicked rolling,
+	-- then shot).
+	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg",
 	cooldown: number, -- seconds from the end of one use to the next
 	-- The active power, in two halves: before the shooting starts
 	-- (riseSeconds: Dust Devil's rise, Deadeye's kneel, draw and charge) and
@@ -148,6 +154,42 @@ export type Brand = {
 	tick: number?,
 	pullRadius: number?,
 	pullSpeed: number?,
+	-- Flash Draw. Through the fire phase's first actSeconds the body dashes
+	-- dashDistance studs along the aim (walls stop it). Everyone within
+	-- width/2 of the line it really ran is marked as it stops and is hit
+	-- cutAt seconds after that, all at once (the finisher weight).
+	dashDistance: number?,
+	cutAt: number?,
+	-- Gun Kata. As the charge ends the body vanishes (it stays where it is,
+	-- unseen) and up to `jumps` targets within `radius` are picked, nearest
+	-- first (round again if there are fewer). Jump n starts jumpGap seconds
+	-- after the one before; kataShot seconds into it both pistols fire
+	-- point-blank into that jump's target (`damage`). After the last jump the
+	-- body is back; clickAt seconds later the pistols click into their
+	-- holsters and everyone the kata shot takes clickDamage (the finisher).
+	jumps: number?,
+	jumpGap: number?,
+	kataShot: number?,
+	clickAt: number?,
+	clickDamage: number?,
+	-- Iron Deputy. Slammed down placeAhead studs ahead at the end of the
+	-- charge; it unfolds (unfoldSeconds), then for turretSeconds fires one
+	-- shot every shotEvery at the nearest target within `radius` it can see
+	-- (`damage` each), then folds up and is gone (foldSeconds). The thrower
+	-- can move once the throw's recovery ends.
+	placeAhead: number?,
+	unfoldSeconds: number?,
+	turretSeconds: number?,
+	foldSeconds: number?,
+	-- Powder Keg. Kicked at the end of the charge, the keg rolls rollDistance
+	-- studs along the aim over rollSeconds (slowing); shotDelay seconds into
+	-- the fire phase the pistol shoots it and it blows: everyone within
+	-- `radius` takes `damage` at the middle down to damage * edgeShare at the
+	-- edge, and NPCs are thrown out (launch: studs a second out, up).
+	rollDistance: number?,
+	rollSeconds: number?,
+	shotDelay: number?,
+	edgeShare: number?,
 }
 
 local Brands: { [string]: Brand } = {
@@ -408,6 +450,156 @@ local Brands: { [string]: Brand } = {
 		clips = { whole = "sheriffStarThrow" },
 		cameraDistance = 22,
 	},
+
+	-- The 2026-12-02 Legendaries (user: "make 4 more completely unique
+	-- abilities, they can be gun themed too"). Each is a mechanic none of
+	-- the others has: a dash, a chain, a summon, a thrown explosive.
+
+	-- Flash Draw: the quick-draw anime beat. One blink and you are past
+	-- them, the revolver already back in its holster; then they all drop.
+	FlashDraw = {
+		key = "FlashDraw",
+		name = "Flash Draw",
+		rarity = "Legendary",
+		text = "Vanish in a blink and reappear 36 studs ahead, fanning the hammer as you pass. Holster the gun, and everyone you passed is hit at once.",
+		kind = "dash",
+		cooldown = 2,
+		riseSeconds = 0.45, -- hand on the grip 0.25, coiled 0.2
+		fireSeconds = 1.2, -- the dash 0.2, the stand and holster 1.0
+		drawSeconds = 0.25,
+		chargeSeconds = 0.2,
+		actSeconds = 0.2,
+		recoverSeconds = 1.0,
+		pistolIn = 0.4,
+		pistolOut = 1.15,
+		dashDistance = 36,
+		cutAt = 0.55, -- after the dash ends: just after the holster clicks
+		width = 10,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.1,
+		radius = 36,
+		damage = 140,
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0,
+		maxPower = 100,
+		clips = { whole = "flashDraw" },
+		cameraDistance = 22,
+	},
+
+	-- Gun Kata (user, 2026-12-02: "something flashier", picked over the
+	-- other pitches): omnislash with two revolvers. Vanish, flicker between
+	-- up to six foes shooting each one point-blank from an impossible angle,
+	-- reappear, spin the guns home, and on the click they all drop.
+	GunKata = {
+		key = "GunKata",
+		name = "Gun Kata",
+		rarity = "Legendary",
+		text = "Vanish and flicker between up to six foes, shooting each one point-blank from an impossible angle. Reappear, spin both guns home, and on the click they all drop.",
+		kind = "kata",
+		cooldown = 2,
+		riseSeconds = 0.45, -- both hands to the holsters 0.3, coiled 0.15
+		fireSeconds = 2.25, -- six jumps 1.2, back, the spin and the click 1.05
+		drawSeconds = 0.3,
+		chargeSeconds = 0.15,
+		actSeconds = 1.2,
+		recoverSeconds = 1.05,
+		pistolIn = 0.15,
+		pistolOut = 2.25, -- holstered on the click
+		jumps = 6,
+		jumpGap = 0.2,
+		kataShot = 0.07,
+		clickAt = 0.6,
+		clickDamage = 90,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.2,
+		radius = 40, -- who it can jump to
+		damage = 35, -- each jump's two shots; one foe alone takes all six and the click (300)
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "gunKata" },
+		cameraDistance = 26,
+	},
+
+	-- Iron Deputy: a summon (like a Genshin construct), cowboy style: a
+	-- tripod with two starsteel revolvers and a deputy's badge, slammed down
+	-- to hold the ground while you move on.
+	IronDeputy = {
+		key = "IronDeputy",
+		name = "Iron Deputy",
+		rarity = "Legendary",
+		text = "Slam down a tripod with two revolvers and a deputy's badge. For 6 seconds it turns and shoots every foe it can see.",
+		kind = "turret",
+		cooldown = 2, -- from when it folds up
+		riseSeconds = 0.6, -- over the shoulder 0.3, slammed down 0.3
+		fireSeconds = 0.6, -- held 0.2, standing up 0.4
+		drawSeconds = 0.3,
+		chargeSeconds = 0.3,
+		actSeconds = 0.2,
+		recoverSeconds = 0.4,
+		placeAhead = 5,
+		unfoldSeconds = 0.45,
+		turretSeconds = 6,
+		foldSeconds = 0.35,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.18,
+		radius = 32,
+		damage = 9, -- a shot
+		finisher = "Gunshot",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "ironDeputy" },
+		cameraDistance = 22,
+	},
+
+	-- Powder Keg: kicked rolling down the street, then shot. The blast has
+	-- a visible cause (a shot-up explosive), so it may throw people.
+	PowderKeg = {
+		key = "PowderKeg",
+		name = "Powder Keg",
+		rarity = "Legendary",
+		text = "Kick a lit powder keg rolling ahead, then draw and shoot it. The blast hits everything near it and throws foes into the air.",
+		kind = "keg",
+		cooldown = 2,
+		riseSeconds = 0.55, -- set down 0.3, the kick drawn back 0.25
+		fireSeconds = 1.45, -- the roll and the shot 0.95, braced 0.5
+		drawSeconds = 0.3,
+		chargeSeconds = 0.25,
+		actSeconds = 0.95,
+		recoverSeconds = 0.5,
+		pistolIn = 1.0,
+		pistolOut = 1.85,
+		rollDistance = 22,
+		rollSeconds = 0.8,
+		shotDelay = 0.85,
+		edgeShare = 0.4,
+		launch = Vector2.new(45, 55),
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.1,
+		radius = 18, -- the blast
+		damage = 150, -- at the middle
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "powderKeg" },
+		cameraDistance = 24,
+	},
 }
 
 
@@ -415,7 +607,8 @@ local module = {}
 module.list = Brands
 
 -- The order the Legendary test panel lists them in (Client BrandTester).
-module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar" }
+module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar",
+	"FlashDraw", "GunKata", "IronDeputy", "PowderKeg" }
 
 -- The CollectionService tag the server puts on every NPC model that can use
 -- a Brand (players' characters need none). Clients draw a Brand's effects
@@ -445,6 +638,9 @@ function module.lasts(brand: Brand): number
 	if brand.kind == "star" then
 		local flight = (brand.outSeconds or 0) + (brand.grindSeconds or 0) + (brand.backSeconds or 0)
 		return math.max(seconds, brand.riseSeconds + (brand.throwAt or 0) + flight)
+	elseif brand.kind == "turret" then
+		local standing = (brand.unfoldSeconds or 0) + (brand.turretSeconds or 0) + (brand.foldSeconds or 0)
+		return math.max(seconds, brand.riseSeconds + standing)
 	end
 	return seconds
 end
@@ -455,6 +651,10 @@ function module.shots(brand: Brand): number
 		return math.floor((brand.spraySeconds or 0) / brand.shotEvery + 1e-6)
 	elseif brand.kind == "cards" then
 		return brand.cards or 5
+	elseif brand.kind == "kata" then
+		return brand.jumps or 6
+	elseif brand.kind == "turret" then
+		return math.floor((brand.turretSeconds or 0) / brand.shotEvery + 1e-6)
 	end
 	return math.floor(brand.fireSeconds / brand.shotEvery + 1e-6)
 end
