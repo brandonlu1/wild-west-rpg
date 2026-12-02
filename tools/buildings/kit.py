@@ -174,11 +174,15 @@ SILVER = [(0, '#3f362e'), (0.3, '#665a4d'), (0.62, '#8c8273'), (1, '#ada597')]
 BROWN = [(0, '#33271d'), (0.35, '#54443a'), (0.7, '#75614c'), (1, '#917c63')]
 DARK = [(0, '#1f160f'), (0.5, '#35281d'), (1, '#4d3a2a')]
 DECKT = [(0, '#433830'), (0.4, '#665849'), (0.75, '#857a6b'), (1, '#9d9283')]
+LIGHTT = [(0, '#7a6650'), (0.35, '#9a8468'), (0.7, '#b49e80'), (1, '#c9b597')]   # pale sun-bleached boards (the bank)
+SALOONT = [(0, '#3f2d20'), (0.35, '#5c4331'), (0.7, '#795b41'), (1, '#937357')]   # the saloon pictures: one even weathered brown
 SUNBURNT = [(0, '#3d281c'), (0.35, '#553928'), (0.7, '#6a4631'), (1, '#7d553b')]   # Bodie's warm sun-browned boards
 BLEACH = '#a19a8e'   # sun-bleached grey that every exposed board drifts toward
 
 
-def wood(name, axis, tones, paint=None, cover=0.55, rough=0.86, dirt=True):
+def wood(name, axis, tones, paint=None, cover=0.55, rough=0.86, dirt=True, vary=0.6, streaks=0.0):
+    """vary: how far each board's tone drifts from its neighbours (0.6 = patchy, 0.12 = one even weathered wall).
+    streaks: strength of vertical rain and sun streaks down the boards."""
     m, t = new_mat(name)
     obj = obj_coords(t)
     r = rand_attr(t)
@@ -192,11 +196,17 @@ def wood(name, axis, tones, paint=None, cover=0.55, rough=0.86, dirt=True):
     sc = {'Z': (4.5, 4.5, 0.16), 'X': (0.16, 4.5, 4.5), 'Y': (4.5, 0.16, 4.5)}[axis]
     g1 = tex_noise(t, mapping(t, v, sc), 1.0, 8, 0.62, 2.2)
     g2 = tex_noise(t, mapping(t, v, tuple(c * 7 for c in sc)), 1.0, 3, 0.5, 0.3)
-    tone = mth(t, 'MULTIPLY_ADD', r, 0.6, mth(t, 'MULTIPLY', g1, 0.4))
+    tone = mth(t, 'MULTIPLY_ADD', r, vary, mth(t, 'MULTIPLY', g1, 1.0 - vary))
     col = ramp(t, tone, tones)
     bl = tex_noise(t, mapping(t, v, tuple(c * 0.25 for c in sc)), 1.0, 5, 0.6, 0.5)
-    bleach = ramp(t, mth(t, 'MULTIPLY_ADD', r, 0.35, mth(t, 'MULTIPLY', bl, 0.65)), [(0, grey(0.0)), (0.42, grey(0.15)), (0.7, grey(0.75))])
+    bv = 0.35 * vary / 0.6
+    bleach = ramp(t, mth(t, 'MULTIPLY_ADD', r, bv, mth(t, 'MULTIPLY', bl, 1.0 - bv)), [(0, grey(0.0)), (0.42, grey(0.15)), (0.7, grey(0.75))])
     col = mix(t, bleach, col, lin(BLEACH))
+    if streaks:
+        stn = tex_noise(t, mapping(t, v, (2.2, 2.2, 0.09)), 1.0, 5, 0.6, 0.3)   # stretched up and down
+        col = mix(t, mth(t, 'MULTIPLY', ramp(t, stn, [(0, grey(0)), (0.48, grey(0)), (0.68, grey(1))]), streaks), col, lin('#4a3e34'))
+        stl = tex_noise(t, mapping(t, v, (1.3, 1.3, 0.06)), 1.0, 4, 0.55, 0.2)
+        col = mix(t, mth(t, 'MULTIPLY', ramp(t, stl, [(0, grey(0)), (0.55, grey(0)), (0.72, grey(1))]), streaks * 0.6), col, lin(BLEACH))
     lines1 = ramp(t, mth(t, 'ABSOLUTE', mth(t, 'SUBTRACT', g1, 0.5)), [(0, grey(0.32)), (0.03, grey(1.0))])
     lines2 = ramp(t, mth(t, 'ABSOLUTE', mth(t, 'SUBTRACT', g2, 0.5)), [(0, grey(0.55)), (0.045, grey(1.0))])
     cracks = ramp(t, mth(t, 'ABSOLUTE', mth(t, 'SUBTRACT', tex_noise(t, mapping(t, v, tuple(c * 2.5 for c in sc)), 1.0, 2, 0.4, 0.2), 0.5)), [(0, grey(0.15)), (0.012, grey(1.0))])
@@ -360,7 +370,10 @@ def build_materials():
         wood_v=wood('WoodSilverV', 'Z', SILVER), wood_h=wood('WoodSilverH', 'X', SILVER),
         deck=wood('Deck', 'Y', DECKT), brown_v=wood('BrownV', 'Z', BROWN), brown_h=wood('BrownH', 'X', BROWN),
         brown_y=wood('BrownY', 'Y', BROWN), dark_v=wood('DoorDark', 'Z', DARK),
-        sun_h=wood('SunH', 'X', SUNBURNT), sun_v=wood('SunV', 'Z', SUNBURNT), shingle=wood('Shingle', 'X', BROWN),
+        sun_h=wood('SunH', 'X', SUNBURNT), sun_v=wood('SunV', 'Z', SUNBURNT),
+        sal_h=wood('SaloonH', 'X', SALOONT, vary=0.12, streaks=0.45), sal_y=wood('SaloonY', 'Y', SALOONT, vary=0.12, streaks=0.45),
+        sal_v=wood('SaloonV', 'Z', SALOONT, vary=0.12, streaks=0.45),
+        light_h=wood('LightH', 'X', LIGHTT, vary=0.15, streaks=0.3), light_y=wood('LightY', 'Y', LIGHTT, vary=0.15, streaks=0.3), shingle=wood('Shingle', 'X', BROWN),
         ghost=ghost_mat('SignPaint', '#ddd3bd'), ghost_dark=ghost_mat('SignPaintDark', '#2b211a', 0.9),
         figure=plain('Figure', '#7b8794', 0.6, bump=0),
         red_h=wood('PaintRedH', 'X', SILVER, '#6c271d', 0.6), red_v=wood('PaintRedV', 'Z', SILVER, '#6c271d', 0.6),
@@ -578,8 +591,10 @@ def wall_bb(b, x0, x1, zb, top, holes, mb, mbat=None, left_batten=True):
             b.box(x - 0.14, -0.12, s0, x + 0.14, 0.0, s1, mbat, 0.03, rot=(0, rng.gauss(0, 0.003), 0))
 
 
-def wall_lap(b, x0, x1, zb, top, holes, m, row=0.85):
-    """Horizontal lapped boards, staggered butt joints, bottom edge kicked out."""
+def wall_lap(b, x0, x1, zb, top, holes, m, row=0.85, run=(4.5, 9.0)):
+    """Horizontal lapped boards, staggered butt joints, bottom edge kicked out. run: board lengths
+    (the saloon's run the whole bay). Under a sloped or curved top the boards are cut short so the
+    top edge follows the curve in small steps."""
     tf = topfn(top)
     z = zb + 0.12
     while True:
@@ -602,14 +617,25 @@ def wall_lap(b, x0, x1, zb, top, holes, m, row=0.85):
         for ra, rb in runs:
             cuts = [(h0, h1) for h0, h1, hz0, hz1 in holes if z < hz1 and z1 > hz0]
             for s0, s1 in minus(ra, rb, cuts):
-                p = s0
-                while p < s1 - 0.05:
-                    q = min(s1, p + rng.uniform(4.5, 9.0))
-                    if s1 - q < 1.5:
-                        q = s1
-                    zt = min(z1, min(tf(p + 0.1), tf((p + q) / 2), tf(q - 0.1)))
-                    b.box(p + 0.015, 0.0, z, q - 0.015, 0.17, zt, m, 0.03, rot=(-0.05 + rng.gauss(0, 0.008), 0, rng.gauss(0, 0.002)))
-                    p = q
+                # where a sloped or curved top dips into this row, boards are cut short so the edge follows it;
+                # everywhere else in the row they keep their full length
+                spans, a, full = [], s0, tf(s0 + 0.01) >= z1
+                for x in [s0 + 0.25 * i for i in range(1, int((s1 - s0) / 0.25) + 1)] + [s1]:
+                    f = tf(min(x, s1 - 0.01)) >= z1
+                    if f != full:
+                        spans.append((a, x, full))
+                        a, full = x, f
+                spans.append((a, s1, full))
+                for a, c, full in spans:
+                    flat = full or abs(tf(a + 0.01) - tf(c - 0.01)) < 0.05
+                    p = a
+                    while p < c - 0.05:
+                        q = min(c, p + (rng.uniform(*run) if flat else 1.0))
+                        if c - q < (1.5 if flat else 0.3):
+                            q = c
+                        zt = min(z1, min(tf(p + 0.1), tf((p + q) / 2), tf(q - 0.1)))
+                        b.box(p + 0.015, 0.0, z, q - 0.015, 0.17, zt, m, 0.03, rot=(-0.05 + rng.gauss(0, 0.008), 0, rng.gauss(0, 0.002)))
+                        p = q
         z += row
     backing(b, x0, x1, zb, tf, holes, m, 0.16, 0.21)
 
@@ -681,7 +707,7 @@ def wall(b, style, x0, x1, zb, top, holes, mats):
     if style == 'bb':
         wall_bb(b, x0, x1, zb, top, holes, mats['wall'], mats.get('batten'))
     elif style == 'lap':
-        wall_lap(b, x0, x1, zb, top, holes, mats['wall'])
+        wall_lap(b, x0, x1, zb, top, holes, mats['wall'], run=mats.get('run', (4.5, 9.0)))
     elif style == 'stucco':
         wall_stucco(b, x0, x1, zb, top, holes, mats['wall'])
     elif style == 'brick':
@@ -1174,6 +1200,32 @@ def boxed_front(b, X, segs, m):
         corner(b, x, lo - 0.3, hi - 0.4, m, -side)
 
 
+def arch_fn(a0, a1, spring, crown):
+    """Segment of a circle from a0 to a1 (measured from the building's left corner), springing at
+    `spring` and rising to `crown` in the middle."""
+    half, rise = (a1 - a0) / 2, crown - spring
+    R = (half * half + rise * rise) / (2 * rise)
+    return lambda xl: spring + math.sqrt(max(0.0, R * R - (xl - a0 - half) ** 2)) - (R - rise)
+
+
+def arched_cap(b, X, W, shoulder, a0, a1, arch, m, n=24):
+    """Rounded false-front top (the building beside the bank in your iStock picture): a cap board and a
+    fascia band bent along the arch, hiding the board ends under it; flat shoulders either side."""
+    pts = [(X, shoulder), (X + a0, shoulder)]
+    for k in range(n + 1):
+        xl = a0 + (a1 - a0) * k / n
+        pts.append((X + xl, arch(xl)))
+    pts += [(X + a1, shoulder), (X + W, shoulder)]
+    cornice(b, pts, m, m, brackets=False, frieze=0.0)
+    for (px, pz), (qx, qz) in zip(pts, pts[1:]):
+        dx, dz = qx - px, qz - pz
+        if abs(dx) < 1e-3:
+            continue
+        L = math.hypot(dx, dz)
+        with b.at(px, 0, pz, ry=-math.atan2(dz, dx)):
+            b.box(-0.05, -0.3, -1.25, L + 0.05, 0.02, -0.18, m, 0.03)
+
+
 def painted(name, text, x, z, height, maxw, y=-0.05, font='ROCKEB.TTF', m=None):
     """Sign paint straight on the boards or brick (a decal in game). No shadow: it is paint."""
     o = text_mesh(name, text, font, height, (x, y, z), m or MAT['ghost'], 0.004, maxw)
@@ -1445,20 +1497,24 @@ def saloon(X):
     stair to the upper floor."""
     W, D = 56.0, 56.0
     g = 'Saloon'
-    mats = dict(wall=MAT['sun_h'], trim=MAT['sun_v'], door=MAT['brown_v'])
+    run = (60.0, 60.0)   # boards run the whole bay, as in your pictures
+    mats = dict(wall=MAT['sal_h'], trim=MAT['sal_v'], door=MAT['brown_v'], run=run)
+    smats = dict(mats, wall=MAT['sal_y'])   # side walls: the grain runs along y
     low = [('shop', 8, None, False)] * 3 + [('door', 8, 'batwing', False)] + [('shop', 8, None, False)] * 3
     up = [('window', 8, None, False)] * 3 + [('door', 8, 'glazed', False)] + [('window', 8, None, False)] * 3
-    tops = [(0, 20, 31.0), (20, 36, 34.5), (36, 56, 31.0)]
+    SH, A0, A1 = 30.0, 6.0, 50.0          # flat shoulders, then the rounded top from A0 to A1
+    arch = arch_fn(A0, A1, 31.0, 36.5)
+    tops = [(0, A0, SH), (A0, A1, arch), (A1, W, SH)]
     facade(g, g, X, 'lap', mats, [(0.0, low), (STORY, up)], tops, lambda zb: DECK if zb == 0 else zb + 0.3)
     t = piece(f'{g}_Trim', g)
-    boxed_front(t, X, tops, MAT['sun_h'])
-    belt(t, X, X + W, STORY, MAT['sun_h'])
+    arched_cap(t, X, W, SH, A0, A1, arch, MAT['sal_h'])
+    belt(t, X, X + W, STORY, MAT['sal_h'])
     for k in range(1, 7):   # trim boards between the upper bays
         x = X + 8.0 * k
-        t.box(x - 0.32, -0.3, STORY + 0.65, x + 0.32, 0.05, 2 * STORY + 1.0, MAT['sun_v'], 0.04)
+        t.box(x - 0.32, -0.3, STORY + 0.65, x + 0.32, 0.05, 2 * STORY + 1.0, MAT['sal_v'], 0.04)
     for x in (X, X + W):
-        corner(t, x, 0.0, 30.7, MAT['sun_v'], -1 if x == X else 1)
-    sign_board(t, X + 21.2, X + 34.8, 28.7, 32.7, 'SALOON', 'ROCKEB.TTF', MAT['sign_dark'], MAT['cream'], MAT['brown_h'], letter=0.6)
+        corner(t, x, 0.0, SH - 0.3, MAT['sal_v'], -1 if x == X else 1)
+    sign_board(t, X + 21.0, X + 35.0, 29.2, 33.4, 'SALOON', 'ROCKEB.TTF', MAT['sign_dark'], MAT['cream'], MAT['brown_h'], letter=0.6)
     p = piece(f'{g}_Porch', g)
     posts = [X - 7.6] + [X + 8.0 * k for k in range(7)] + [X + W - 0.4]
     porch(p, X - 8.0, X + W, 8.0, posts, 11.0, 12.2, 'plank', 'diag')   # nearly flat, so the wrap-around corner meets cleanly
@@ -1470,9 +1526,9 @@ def saloon(X):
         boardwalk(sp, 0.0, L, 8.0, [(L - 20.0, L - 14.0)])
     bal = piece(f'{g}_Balcony', g)   # over the entrance, reached through the upper door
     balcony(bal, X + 16.0, X + 40.0, 8.0, STORY + 0.3, [X + 16.0, X + 24.0, X + 32.0, X + 40.0])
-    side_wall(f'{g}_G', g, 'lap', mats, X, W, D, 0.0, STORY, [(4, 7.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2), (36, 39.6, 4.2, 10.2), (46, 49.6, 4.2, 10.2)],
+    side_wall(f'{g}_G', g, 'lap', smats, X, W, D, 0.0, STORY, [(4, 7.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2), (36, 39.6, 4.2, 10.2), (46, 49.6, 4.2, 10.2)],
               right=[(6, 9.6, 4.2, 10.2), (18, 21.6, 4.2, 10.2)], doors=[(-1, 14.0, 20.0)])
-    side_wall(f'{g}_U', g, 'lap', mats, X, W, D, STORY, 2 * STORY, [(8 + 12 * k, 11.6 + 12 * k, STORY + 4.2, STORY + 10.2) for k in range(4)])
+    side_wall(f'{g}_U', g, 'lap', smats, X, W, D, STORY, 2 * STORY, [(8 + 12 * k, 11.6 + 12 * k, STORY + 4.2, STORY + 10.2) for k in range(4)])
     rear_wall(f'{g}_G', g, 'lap', mats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (40, 43.6, 4.2, 10.2)], doors=[(25.0, 31.0)])
     rear_wall(f'{g}_U', g, 'lap', mats, X, W, D, STORY, gable_top(W, 2 * STORY, 8), [(10, 13.6, STORY + 4.2, STORY + 10.2), (42, 45.6, STORY + 4.2, STORY + 10.2)])
     r = piece(f'{g}_Roof', g)
@@ -1506,16 +1562,20 @@ def saloon(X):
             figure(crowd, x, y, DECK, rng.uniform(-PI, PI))
 
 
-def bank(X, wood=False):
+def bank(X, finish='light'):
     """Bank and vault: one tall story behind a stepped false front with a big framed sign, a braced porch
-    with a rail and steps, barred windows (your Fab and iStock references). Plain brick, as you asked;
-    wood=True builds the same bank in faded red boards like the Fab picture, to compare."""
+    with a rail and steps, barred windows (your Fab and iStock references). finish: 'light' (pale boards,
+    your pick), 'red' (painted boards like the Fab picture) or 'brick'."""
     W, D = 40.0, 40.0
-    g = 'BankWood' if wood else 'Bank'
-    if wood:
+    g = 'Bank' if finish == 'light' else 'Bank' + finish.title()
+    wood = finish != 'brick'
+    if finish == 'light':
+        style, mats = 'lap', dict(wall=MAT['light_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    elif finish == 'red':
         style, mats = 'lap', dict(wall=MAT['red_h'], trim=MAT['brown_v'], door=MAT['brown_v'])
     else:
         style, mats = 'brick', dict(wall=MAT['brick'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    smats = dict(mats, wall=MAT['light_y']) if finish == 'light' else mats
     mods = [('tall', 8, 'bars', False)] * 2 + [('door', 8, 'glazed', False)] + [('tall', 8, 'bars', False)] * 2
     tops = [(0, 9, 21.0), (9, 31, 24.5), (31, 40, 21.0)]
     facade(g, g, X, style, mats, [(0.0, mods)], tops, lambda zb: DECK)
@@ -1536,7 +1596,7 @@ def bank(X, wood=False):
     boardwalk(p, X, X + W, 8.0, [(X + 16.5, X + 23.5)])
     railing(p, X + 0.4, X + W - 0.4, -7.6, DECK, [(X + 16.3, X + 23.7)])
     side_top = STORY if wood else STORY + 1.0
-    side_wall(g, g, style, mats, X, W, D, 0.0, side_top, [(12, 15.6, 4.4, 11.4), (26, 29.6, 4.4, 11.4)])
+    side_wall(g, g, style, smats, X, W, D, 0.0, side_top, [(12, 15.6, 4.4, 11.4), (26, 29.6, 4.4, 11.4)])
     rear_wall(g, g, style, mats, X, W, D, 0.0, gable_top(W, STORY, 14) if wood else side_top, [(8, 11.6, 4.4, 11.4), (28.4, 32, 4.4, 11.4)], doors=[(17.0, 23.0)])
     r = piece(f'{g}_Roof', g)
     if wood:
@@ -1593,7 +1653,6 @@ def jail(X):
     ct.box(Xc + 0.3, 0.6, 0.0, Xc + Wc - 0.4, D - Yc - 0.4, DECK, MAT['stone'], 0.05)        # flagstone floor
     for b in PIECES[n0:]:
         b.V = [(v[0], v[1] + Yc, v[2]) for v in b.V]
-    painted(f'{g}_CellsSign_Text', 'JAIL', Xc + Wc / 2, 12.1, 2.5, 11.0, y=Yc - 0.2, m=MAT['ghost_dark'])
     pr = piece(f'{g}_Props', 'Props')
     bench(pr, X + 5.0, -2.0, 4.5)
     hitch_rail(pr, X + 1.0, -10.5)
@@ -1607,7 +1666,7 @@ def jail(X):
 
 def kit_sheet(Y):
     wood = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
-    sun = dict(wall=MAT['sun_h'], trim=MAT['sun_v'], door=MAT['brown_v'])
+    sun = dict(wall=MAT['sal_h'], trim=MAT['sal_v'], door=MAT['brown_v'], run=(60.0, 60.0))
     red = dict(wall=MAT['red_h'], trim=MAT['brown_v'], door=MAT['brown_v'])
     grey = dict(wall=MAT['wood_h'], trim=MAT['brown_v'])
     bri = dict(wall=MAT['brick'], trim=MAT['brown_v'], door=MAT['brown_v'])
@@ -1645,7 +1704,7 @@ def kit_sheet(Y):
 
 def kit_parts(Y, x=0.0):
     for name, roof, brace, size, back in (('Kit_Porch_Tin_Diag', 'tin', 'diag', 0.72, 'wood_v'),
-                                          ('Kit_Porch_Plank_Diag', 'plank', 'diag', 0.72, 'sun_h'),
+                                          ('Kit_Porch_Plank_Diag', 'plank', 'diag', 0.72, 'sal_h'),
                                           ('Kit_Porch_Plank_Plain', 'plank', 'none', 0.6, 'wood_h')):
         b = piece(name, 'Kit')
         with b.at(x, Y, 0):
@@ -1658,12 +1717,19 @@ def kit_parts(Y, x=0.0):
         boardwalk(b, 0, 10, 4.0)
         railing(b, 0.4, 9.6, -3.6, DECK, [(4.0, 6.0)])
     x += 14
+    b = piece('Kit_FalseFront_Arched', 'Kit')
+    with b.at(x, Y, 4.0):
+        ka = arch_fn(2.0, 14.0, 4.5, 6.5)
+        wall(b, 'lap', 0, 16, 0.0, lambda xx: ka(xx) if 2.0 <= xx <= 14.0 else 4.0, [], dict(wall=MAT['sal_h'], run=(60.0, 60.0)))
+        arched_cap(b, 0.0, 16.0, 4.0, 2.0, 14.0, ka, MAT['sal_h'], 12)
+        b.box(-0.2, -0.3, -4.0, 16.2, 0.6, 0.0, MAT['brown_h'], 0.05)
+    x += 20
     b = piece('Kit_FalseFront_Boxed', 'Kit')
     with b.at(x, Y, 4.0):
         segs = [(0, 4, 4.0), (4, 12, 6.0), (12, 16, 4.0)]
         for a, c, tt in segs:
-            wall(b, 'lap', a, c, 0.0, tt, [], dict(wall=MAT['sun_h']))
-        boxed_front(b, 0.0, segs, MAT['sun_h'])
+            wall(b, 'lap', a, c, 0.0, tt, [], dict(wall=MAT['sal_h']))
+        boxed_front(b, 0.0, segs, MAT['sal_h'])
         b.box(-0.2, -0.3, -4.0, 16.2, 0.6, 0.0, MAT['brown_h'], 0.05)
     x += 20
     b = piece('Kit_Parapet_Brick', 'Kit')
@@ -1813,7 +1879,6 @@ def main():
     saloon(46.0)
     bank(112.0)
     jail(162.0)
-    bank(330.0, wood=True)         # the same bank in boards, off to the side, for comparison
     KY, PX = 420.0, 300.0          # kit rows far behind the street; the parts row sits off to the side, out of the wall shots
     spans = kit_sheet(KY)
     parts_end = kit_parts(KY, PX)
@@ -1833,7 +1898,6 @@ def main():
     shoot(cam, 'saloon_cut', (34, -44, 66), (76, 30, 0), 28, hide=SALOON_CUT)
     shoot(cam, 'saloon_door', (64, -27, 5.5), (74, 0, 8.0), 34)
     shoot(cam, 'bank', (116, -50, 7), (132, 0, 13), 30)
-    shoot(cam, 'bank_wood', (334, -50, 7), (350, 0, 13), 30)
     shoot(cam, 'jail', (184, -50, 6.5), (186, 0, 10.5), 30)
     shoot(cam, 'detail', (5.0, -19.0, 5.2), (13.5, -2.0, 6.6), 38)
     def fit(name, a, c, y, zc, lens, res):
