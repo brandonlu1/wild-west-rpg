@@ -72,6 +72,10 @@ local CATCH_UP = 1.5
 -- Radians the hock tips forward per stud the hind paw sits behind its
 -- standing spot (see the hind leg in Look.update).
 local HOCK_TILT = 0.45
+-- Radians a swinging hind paw folds forward under the hock at mid-swing, and
+-- how far its toes droop back from that (see the hind leg in Look.update).
+local HOCK_FLEX = 0.9
+local TOE_DROOP = 1.5
 local SETTLE_TIME = 0.22
 
 -- Head poses: an offset of the back of the head from where it stands at rest
@@ -548,7 +552,11 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 				-- Land half a stance ahead of the hip, so the foot passes under it mid-stance.
 				local land = rest + flatVelocity * leg.lead
 				leg.to = Vector3.new(land.X, groundY(look, land), land.Z)
-				local e = q * q * (3 - 2 * q)
+				-- Half ease-in-out, half ease-out: the paw leaves the ground already
+				-- moving forward faster than the body, so it never drifts back behind
+				-- the hip after lifting (at a gallop it trailed 1.3 studs further back
+				-- and kicked up like a heel), and it still lands softly.
+				local e = 0.5 * q * q * (3 - 2 * q) + 0.5 * (1 - (1 - q) * (1 - q))
 				leg.foot = leg.from:Lerp(leg.to, e) + UP * (math.sin(math.pi * q) * leg.liftHeight * s)
 				leg.q = q
 				if q >= 1 then
@@ -759,10 +767,16 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 				(joint["knee" .. x] - joint["hip" .. x]).Magnitude * s,
 				(joint["hock" .. x] - joint["knee" .. x]).Magnitude * s,
 				ahead)
-			local curl = CFrame.fromAxisAngle(right, -0.8 * swingCurl)
-			local paw = hock - curl:VectorToWorldSpace(toHock)
+			-- A swinging hind paw folds FORWARD under the hock, toes hanging
+			-- down: the opposite of a front paw. (It used the front paw's curl,
+			-- so it kicked back behind the hock like a person's heel and the
+			-- hock read as a forward knee: user 2026-12-01, "i think the wolve
+			-- legs are inverted".)
+			local fold = CFrame.fromAxisAngle(right, HOCK_FLEX * swingCurl)
+			local droop = CFrame.fromAxisAngle(right, (HOCK_FLEX - TOE_DROOP) * swingCurl)
+			local paw = hock - fold:VectorToWorldSpace(toHock)
 			P["hip" .. x], P["knee" .. x], P["hock" .. x], P["hpaw" .. x] = hip, knee, hock, paw
-			P["htoe" .. x] = paw - curl:VectorToWorldSpace(toPaw)
+			P["htoe" .. x] = paw - droop:VectorToWorldSpace(toPaw)
 		end
 	end
 
