@@ -22,6 +22,12 @@
 	           (a strike: the snake itself stays where it is); anyone its
 	           head passes within hitRadius of takes lungeDamage (once). It
 	           lies stretched out a moment, then draws back: the opening
+	  Spit     a player between spitMin and spitMax when it can't lunge
+	           (too far, or the lunge is resting): rears up while a disc
+	           follows the player, the disc stops, and a glob of venom lands
+	           on it after a flight: spitDamage to whoever is in the splash,
+	           then a puddle that burns puddleDamage every tick for anyone
+	           standing in it (user 2026-12-01)
 	  Calm     no fight for CALM seconds: back to full health
 
 	Kinds, timings and hit points are Shared.Monsters.Snake; devices draw it
@@ -54,6 +60,7 @@ local TURN_RATE = 3.5
 local TURN_FAST = 7
 local BITE_GAP = { 0.6, 1.2 }
 local LUNGE_GAP = { 3.5, 6 }
+local SPIT_GAP = { 4, 7 }
 local CALM = 8
 local THINK = 1 / 8
 local DOWN_FOR = 2.5
@@ -70,6 +77,8 @@ type Npc = {
 	goal: Vector3?,
 	nextBite: number,
 	nextLunge: number,
+	nextSpit: number,
+	spitTo: Vector3?, -- where the glob will land (on the ground)
 	nextThink: number,
 	calmSince: number,
 	struck: boolean, -- this bite's damage is dealt
@@ -79,6 +88,9 @@ type Npc = {
 local services
 local folder: Folder
 local npcs: { Npc } = {}
+-- Venom puddles: they outlast the spit (and the snake being knocked out).
+type Puddle = { at: Vector3, radius: number, damage: number, dries: number, nextTick: number, tick: number }
+local puddles: { Puddle } = {}
 local roll = Random.new()
 
 local function clock(): number
@@ -141,6 +153,10 @@ local function setState(npc: Npc, state: string, now: number)
 	npc.hit = {}
 	npc.model:SetAttribute("State", state)
 	npc.model:SetAttribute("StateAt", now)
+	if state ~= "spit" and npc.spitTo then
+		npc.spitTo = nil
+		npc.model:SetAttribute("SpitTo", nil)
+	end
 	if state ~= "roam" then
 		npc.humanoid:MoveTo(npc.root.Position)
 	end
@@ -201,6 +217,22 @@ end
 
 -- Thinking ----------------------------------------------------------------
 
+-- The spit lands on the ground under the target, no further than it reaches.
+local function aimSpit(npc: Npc, targetRoot: BasePart)
+	local from = npc.root.Position
+	local offset = flat(targetRoot.Position - from)
+	if offset.Magnitude > npc.kind.spitMax then
+		offset = offset.Unit * npc.kind.spitMax
+	end
+	local point = from + offset
+	point = Vector3.new(point.X, groundAt(point), point.Z)
+	local before = npc.spitTo
+	if before == nil or (before - point).Magnitude > 0.3 then
+		npc.spitTo = point
+		npc.model:SetAttribute("SpitTo", point)
+	end
+end
+
 local function think(npc: Npc, now: number)
 	if npc.state ~= "roam" then
 		return
@@ -234,6 +266,14 @@ local function think(npc: Npc, now: number)
 		npc.nextLunge = now + kind.lunge.done + between(LUNGE_GAP)
 		npc.nextBite = math.max(npc.nextBite, now + kind.lunge.done)
 		setState(npc, "lunge", now)
+		return
+	end
+	if distance >= kind.spitMin and distance <= kind.spitMax and now >= npc.nextSpit then
+		npc.nextSpit = now + kind.spit.done + between(SPIT_GAP)
+		npc.nextLunge = math.max(npc.nextLunge, now + kind.spit.done + 0.8)
+		npc.nextBite = math.max(npc.nextBite, now + kind.spit.done)
+		setState(npc, "spit", now)
+		aimSpit(npc, targetRoot)
 		return
 	end
 	-- Slither in, stopping a little short of the target.
@@ -303,6 +343,40 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		if t >= l.done then
 			setState(npc, "roam", now)
+		end
+	elseif npc.state == "spit" then
+		local sp = kind.spit
+		if t < sp.turnUntil and targetRoot and toTarget then
+			turnToward(npc, toTarget, TURN_FAST, dt)
+			aimSpit(npc, targetRoot)
+		end
+		local at = npc.spitTo
+		if t >= sp.spit + sp.flight and not npc.struck and at then
+			npc.struck = true
+			for _, player in playersNear(at, sp.radius) do
+				hurt(player, kind.spitDamage)
+			end
+			table.insert(puddles, { at = at, radius = sp.radius, damage = kind.puddleDamage, dries = now + sp.puddleFor, nextTick = now + sp.tick, tick = sp.tick })
+			npc.model:SetAttribute("PuddleAt", at)
+			npc.model:SetAttribute("PuddleUntil", now + sp.puddleFor)
+		end
+		if t >= sp.done then
+			setState(npc, "roam", now)
+		end
+	end
+end
+
+-- Puddles burn whoever stands in them, a tick at a time, until they dry.
+local function burnPuddles(now: number)
+	for i = #puddles, 1, -1 do
+		local puddle = puddles[i]
+		if now >= puddle.dries then
+			table.remove(puddles, i)
+		elseif now >= puddle.nextTick then
+			puddle.nextTick += puddle.tick
+			for _, player in playersNear(puddle.at, puddle.radius) do
+				hurt(player, puddle.damage)
+			end
 		end
 	end
 end
@@ -388,6 +462,8 @@ local function build(variant: string, index: number)
 		goal = nil,
 		nextBite = now,
 		nextLunge = now + between(LUNGE_GAP) * 0.5,
+		nextSpit = now + between(SPIT_GAP) * 0.5,
+		spitTo = nil,
 		nextThink = now + roll:NextNumber(0, THINK),
 		calmSince = now,
 		struck = false,
@@ -461,6 +537,7 @@ function Snakes.start()
 
 	RunService.Heartbeat:Connect(function(dt)
 		local now = clock()
+		burnPuddles(now)
 		for _, npc in npcs do
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue

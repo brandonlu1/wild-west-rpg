@@ -29,6 +29,13 @@
 	         travel (user, 2026-12-01: "by lunge forward, i mean they would
 	         extend their body, not a physical lunge forward"): its root stays
 	         put, it lies stretched out a moment (the opening), then draws back
+	  spit   the ranged attack (user, 2026-12-01: "can we add a "spitting
+	         venom" attack to the snakes? or atleast the big snake"): rears
+	         up with its head tipped back while a disc on the ground follows
+	         the target (`SpitTo`), the disc stops following, it snaps its
+	         head forward and a glob of venom arcs out and lands on the disc
+	         (splash damage), leaving a puddle that burns whoever stands in
+	         it (`PuddleAt`, `PuddleUntil` = server time it dries)
 	  down   knocked out;  gone  hidden until it comes back
 ]]
 
@@ -69,6 +76,18 @@ Snake.LUNGE = {
 	head = Vector3.new(0, 0.7, -5.6), -- where it bites before it reaches out (Snake.lungeHead adds the reach)
 }
 
+-- The ranged attack.
+Snake.SPIT = {
+	turnUntil = 0.55, -- the disc follows the target until here, then stays put
+	spit = 0.75, -- the glob leaves the mouth
+	flight = 0.5, -- seconds in the air: it lands at spit + flight (splash damage)
+	done = 1.5,
+	range = 20, -- studs (scale 1) it spits from, at most
+	radius = 3, -- the splash and the puddle (scale 1)
+	puddleFor = 4, -- seconds the puddle lasts
+	tick = 0.5, -- seconds between the puddle's burns
+}
+
 export type Variant = {
 	npcType: string,
 	scale: number,
@@ -76,6 +95,8 @@ export type Variant = {
 	weave: number, -- how wide (and long) its slither is, on top of its size (user 2026-12-01: bigger snakes, bigger slithers)
 	biteDamage: number,
 	lungeDamage: number,
+	spitDamage: number, -- the glob's splash
+	puddleDamage: number, -- each burn standing in the puddle
 	speed: number,
 	wander: number,
 	aggro: number, -- studs: it notices a player this close
@@ -93,6 +114,8 @@ Snake.VARIANTS = {
 		weave = 1,
 		biteDamage = 18,
 		lungeDamage = 25,
+		spitDamage = 10,
+		puddleDamage = 3,
 		speed = 11,
 		wander = 4,
 		aggro = 26,
@@ -118,6 +141,8 @@ Snake.VARIANTS = {
 		weave = 1.3,
 		biteDamage = 32,
 		lungeDamage = 45,
+		spitDamage = 20,
+		puddleDamage = 6,
 		speed = 12,
 		wander = 4,
 		aggro = 38,
@@ -148,6 +173,9 @@ export type Kind = Variant & {
 	biteReach: number, -- root to target: close enough for the bite to land
 	lungeMin: number,
 	lungeMax: number,
+	spit: { turnUntil: number, spit: number, flight: number, done: number, radius: number, puddleFor: number, tick: number },
+	spitMin: number, -- root to target: spits from this far ...
+	spitMax: number, -- ... to this far
 	bite: { turnUntil: number, strike: number, hit: number, done: number, point: Vector3, radius: number },
 	lunge: { turnUntil: number, launch: number, land: number, done: number, distance: number, hitRadius: number, head: Vector3 },
 }
@@ -194,6 +222,18 @@ function Snake.kind(name: string?): Kind
 	kind.biteReach = 6.2 * s
 	kind.lungeMin = 7.5 * s
 	kind.lungeMax = (l.distance + 3) * s
+	local sp = Snake.SPIT
+	kind.spit = {
+		turnUntil = sp.turnUntil * pace,
+		spit = sp.spit * pace,
+		flight = sp.flight,
+		done = sp.done * pace,
+		radius = math.max(sp.radius * s, 2.5),
+		puddleFor = sp.puddleFor,
+		tick = sp.tick,
+	}
+	kind.spitMin = 8 * s
+	kind.spitMax = sp.range * s
 	kinds[key] = kind
 	return kind
 end
