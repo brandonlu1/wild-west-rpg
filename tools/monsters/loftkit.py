@@ -328,12 +328,19 @@ def armature(name, bones, joints):
     return rig
 
 
-def weigh_by_distance(body, rig, reach, skip=("Root", "HumanoidRootNode"), max_influences=4):
+def weigh_by_distance(body, rig, reach, skip=("Root", "HumanoidRootNode"), max_influences=4, chains=None, chain_power=12):
     """Skin `body` to `rig` by distance to each bone segment. Blender's bone
     heat fails on voxel-fused bodies (leaves every vertex unweighted), so
     this replaces it. `reach`: {bone name: studs of
     body thickness around it}; thicker bones pull further. Roblox: max 4
-    influences per vertex, none on the root."""
+    influences per vertex, none on the root.
+    `chains`: lists of bone names in order (a limb: upper, lower, paw). A
+    vertex keeps the share the whole limb pulls it by, but that share is split
+    along the limb by plain distance to the power `chain_power`, ignoring
+    reach: the skin changes bone in a narrow band right at each joint, so the
+    limb bends AT the elbow / knee / hock instead of like a hose, and a thick
+    upper bone no longer drags the top of the next one (user 2026-12-01,
+    wolves: "give them joints ... make them move at their joints")."""
     body.parent = rig
     mod = body.modifiers.new("Rig", "ARMATURE")
     mod.object = rig
@@ -341,13 +348,23 @@ def weigh_by_distance(body, rig, reach, skip=("Root", "HumanoidRootNode"), max_i
     bones = [b for b in rig.data.bones if b.name not in skip]
     names = [b.name for b in bones]
     w = np.zeros((len(co), len(bones)))
+    dist = np.zeros((len(co), len(bones)))
     for i, bone in enumerate(bones):
         a = np.array(bone.head_local[:]); b = np.array(bone.tail_local[:])
         ab = b - a
         t = np.clip(((co - a) @ ab) / max(ab @ ab, 1e-9), 0, 1)
         d = np.linalg.norm(co - (a + t[:, None] * ab), axis=1)
+        dist[:, i] = d
         r = reach.get(bone.name, reach.get(bone.name.split(".")[0], 0.5))
         w[:, i] = 1 / ((d / r) ** 4 + 1e-6)
+    for chain in chains or ():
+        idx = [names.index(nm) for nm in chain if nm in names]
+        if len(idx) < 2:
+            continue
+        share = w[:, idx].sum(axis=1)
+        split = 1 / (np.maximum(dist[:, idx], 1e-4) ** chain_power)
+        split /= split.sum(axis=1, keepdims=True)
+        w[:, idx] = split * share[:, None]
     keep = np.argsort(-w, axis=1)[:, :max_influences]
     groups = {nm: body.vertex_groups.get(nm) or body.vertex_groups.new(name=nm) for nm in names}
     for v in range(len(co)):
