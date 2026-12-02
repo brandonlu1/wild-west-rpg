@@ -105,6 +105,9 @@ const ORDER = ["LowerTorso","UpperTorso","Head","RightUpperArm","RightLowerArm",
 const COLOURS = {Head:0xecc496,UpperTorso:0xb04836,LowerTorso:0x46382e,RightUpperArm:0xc45640,RightLowerArm:0xc45640,RightHand:0xecc496,LeftUpperArm:0x8c3a2c,LeftLowerArm:0x8c3a2c,LeftHand:0xd6ac80,RightUpperLeg:0x465c82,RightLowerLeg:0x465c82,RightFoot:0x52321e,LeftUpperLeg:0x344666,LeftLowerLeg:0x344666,LeftFoot:0x422818};
 const PRIORITY = ["Idle","Movement","Action","Action2","Action3","Action4"];
 const GROUPS = ["Rifle","Shotgun","Knife","Saber","Fists","Thrown","Tools"];
+// Uploaded and in Config.Library (2026-12-01). Saber is on hold; Tools await review.
+const IN_GAME = new Set(["Rifle","Shotgun","Knife","Fists","Thrown"]);
+const status = c => IN_GAME.has(c.group) ? "uploaded" : c.group === "Saber" ? "on hold" : "new";
 const $ = id => document.getElementById(id);
 
 let data, byName = {}, clip = null, t = 0, playing = true, speed = 1, group = "Rifle", hold = 0;
@@ -349,7 +352,7 @@ function renderTabs() {
 function renderList() {
   $("list").innerHTML = data.clips.filter(c => c.group === group).map(c =>
     `<button class="item" aria-pressed="${clip && c.name === clip.name}" data-n="${esc(c.name)}"><span class="nm">${esc(c.label || c.name)}</span>` +
-    `<span class="sub">${esc(c.name)} · ${c.only ? "upper body" : "whole body"}${c.loop ? " · loops" : ""}</span>` +
+    `<span class="sub">${esc(c.name)} · ${c.only ? "upper body" : "whole body"}${c.loop ? " · loops" : ""} · ${status(c)}</span>` +
     `<span class="len">${c.keys[c.keys.length - 1][0].toFixed(2)} s</span></button>`).join("");
 }
 function select(name) {
@@ -359,7 +362,7 @@ function select(name) {
   $("desc").textContent = clip.desc || "";
   const ev = clip.events.filter(e => e[1] !== "swing").map(e => `${e[1]} ${e[0].toFixed(2)} s`);
   const rows = [["Clip", clip.name], ["Length", clip.len.toFixed(2) + " s" + (clip.loop ? ", loops" : "")],
-    ["Priority", PRIORITY[clip.priority] || clip.priority], ["Moves", clip.only ? "upper body (plays over the legs)" : "whole body"],
+    ["Priority", PRIORITY[clip.priority] || clip.priority], ["Moves", clip.only ? "upper body (plays over the legs)" : "whole body"], ["Status", status(clip)],
     ["Events", ev.length ? ev.join(", ") : "none"], ["Props", clip.props.map(p => p[0]).join(", ") || "none"]];
   $("facts").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
   const bar = $("bar");
@@ -407,7 +410,7 @@ fetch("clips.json").then(r => r.json()).then(d => {
   buildRig(); $("status").remove();
   const shown = data.clips.filter(c => GROUPS.includes(c.group));
   const counts = GROUPS.map(g => [g, shown.filter(c => c.group === g).length]).filter(x => x[1]);
-  $("sum").innerHTML = `<b>${shown.length} clips</b> · ` + counts.map(([g, n]) => `${esc(g)} ${n}`).join(" · ") + " · previews, not yet in the game";
+  $("sum").innerHTML = `<b>${shown.length} clips</b> · ` + counts.map(([g, n]) => `${esc(g)} ${n}`).join(" · ") + " · rifle, shotgun, knife, fists and thrown are uploaded; tools are new";
   data.clips = shown.concat(data.clips.filter(c => !GROUPS.includes(c.group)));
   let start = null; try { start = localStorage.getItem("reel-clip"); } catch (e) {}
   if (!byName[start] || !GROUPS.includes(byName[start].group)) start = shown[0].name;
