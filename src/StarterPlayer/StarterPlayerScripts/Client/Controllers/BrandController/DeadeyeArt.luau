@@ -101,12 +101,12 @@ local LOOK = {
 		jitter = 0.08, -- share the widths jump by each pick
 		burst = 2.6, -- radius of the burst feeding it at the muzzle
 		head = 2.4, -- radius of the burst at the head
-		filaments = 26,
+		filaments = 44, -- (26 for the first 90-stud beam; more now it is 180, so it stays as dense)
 		filamentRadius = { 2.2, 4.4 },
 		filamentLength = { 10, 28 },
 		filamentSpeed = { 90, 160 },
 		filamentWidth = { 0.5, 1.0 }, -- studs across (the mesh is crossed ribbons)
-		crescents = 5,
+		crescents = 8, -- (5 for the 90-stud beam)
 		crescentRadius = { 4.2, 6.4 },
 		light = { brightness = 5, range = 22 },
 	},
