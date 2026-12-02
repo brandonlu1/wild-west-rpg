@@ -51,9 +51,12 @@
 	         first actSeconds of "fire" it dashes dashDistance studs along
 	         the aim (the push carries it; walls stop it), then stands and
 	         holsters; the hits land cutAt after the dash (BrandService)
-	  Silver Dollar (kind "ricochet")  a coin flicked up (Brand.coinAt),
-	         shot as "fire" starts; the bounces' times are
-	         Brand.ricochetAt, their targets BrandService's ("brandChain")
+	  Gun Kata (kind "kata")  both hands to the holsters, coiled; then the
+	         body vanishes where it stands (it never moves) while a double
+	         of it jumps target to target (Brand.kataJump, Brand.kataShotAt;
+	         the targets are BrandService's, "brandKata"); back at
+	         Brand.kataBackAt, the guns spun home and clicked in at
+	         Brand.kataClickAt
 	  Iron Deputy (kind "turret")  thrown down (Brand.turretAt,
 	         Brand.turretStage); it stands and shoots after the thrower can
 	         move again, and the cooldown starts when it folds up
@@ -361,32 +364,36 @@ function Brand.dashSpeed(brand: Brands.Brand, elapsed: number): number
 	return (brand.dashDistance or 30) / act
 end
 
--- Silver Dollar: where the coin is `elapsed` seconds in (from `at`, BrandAt
--- on the ground, along `aim`): flicked up off the left hand at flipAt,
--- slowing to the top of its flight by the end of the charge, hanging there
--- (it is anime) until the shot knocks it away. nil before the flick and
--- after the shot.
-local COIN_FROM = Vector3.new(-0.7, 3.4, -0.9) -- the left hand at the flick (right, up, ahead)
-function Brand.coinAt(brand: Brands.Brand, elapsed: number, at: Vector3, aim: Vector3): Vector3?
-	local flip = brand.flipAt or 0.1
-	local shot = brand.riseSeconds + (brand.firstShot or 0)
-	if elapsed < flip or elapsed > shot then
-		return nil
-	end
-	local right = Vector3.new(-aim.Z, 0, aim.X)
-	local from = at + right * COIN_FROM.X + Vector3.new(0, COIN_FROM.Y, 0) + aim * -COIN_FROM.Z
-	local top = at + Vector3.new(0, brand.coinHeight or 7, 0) + aim * (brand.coinAhead or 5)
-	local u = math.clamp((elapsed - flip) / math.max(brand.riseSeconds - flip, 0.05), 0, 1)
-	local across = 1 - (1 - u) * (1 - u) -- out fast, easing in
-	local up = 1 - (1 - u) ^ 3 -- up faster still: an arc
-	local flat = from:Lerp(top, across)
-	return Vector3.new(flat.X, from.Y + (top.Y - from.Y) * up, flat.Z)
+-- Gun Kata: seconds into the use that jump n (1 is the first) starts, and
+-- that its two shots go off.
+function Brand.kataJumpAt(brand: Brands.Brand, n: number): number
+	return brand.riseSeconds + (n - 1) * (brand.jumpGap or 0.2)
 end
 
--- Silver Dollar: seconds into the use the bullet reaches bounce n (1 is the
--- first target; 0 is the coin itself).
-function Brand.ricochetAt(brand: Brands.Brand, n: number): number
-	return brand.riseSeconds + (brand.firstShot or 0) + n * (brand.bounceGap or 0.09)
+function Brand.kataShotAt(brand: Brands.Brand, n: number): number
+	return Brand.kataJumpAt(brand, n) + (brand.kataShot or 0.07)
+end
+
+-- Gun Kata: when the body is back (after the last jump) and when the guns
+-- click into their holsters (everyone shot is hit again).
+function Brand.kataBackAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.jumps or 6) * (brand.jumpGap or 0.2)
+end
+
+function Brand.kataClickAt(brand: Brands.Brand): number
+	return Brand.kataBackAt(brand) + (brand.clickAt or 0.6)
+end
+
+-- Gun Kata: the jump under way `elapsed` seconds in (1..jumps) and how far
+-- through it (0..1), or nil while the body is not away.
+function Brand.kataJump(brand: Brands.Brand, elapsed: number): (number?, number)
+	local gap = brand.jumpGap or 0.2
+	local into = elapsed - brand.riseSeconds
+	if into < 0 or elapsed >= Brand.kataBackAt(brand) then
+		return nil, 0
+	end
+	local n = math.floor(into / gap) + 1
+	return n, (into - (n - 1) * gap) / gap
 end
 
 -- Iron Deputy: where it stands, on the ground ahead of where the thrower was.
@@ -449,7 +456,8 @@ function Brand.kegBlastAt(brand: Brands.Brand): number
 	return brand.riseSeconds + (brand.shotDelay or 0.85)
 end
 
--- What the hands hold while a Brand is under way: "both" pistols (a spin),
+-- What the hands hold while a Brand is under way: "both" pistols (a spin;
+-- a kata between pistolIn and pistolOut),
 -- "right" (the right pistol: a train or cards Brand between pistolIn and
 -- pistolOut), "none" (the rifle, the gatling, the lasso, the cards, the
 -- star), or nil when no Brand is under way.
@@ -460,6 +468,9 @@ function Brand.hands(character: Model, now: number): string?
 	end
 	if brand.kind == "spin" then
 		return "both"
+	end
+	if brand.kind == "kata" then
+		return if Brand.pistolOut(character, now) then "both" else "none"
 	end
 	return if Brand.pistolOut(character, now) then "right" else "none"
 end

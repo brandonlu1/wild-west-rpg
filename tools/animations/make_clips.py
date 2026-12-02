@@ -3464,52 +3464,116 @@ def flash_draw():
     ]
 
 
-# Silver Dollar: the coin flicked off the left thumb, the pistol drawn and
-# fired up at it, then the arm tracking the ricochets.
-#   0.0  - 0.3   the thumb cocks and flicks (SILVER_DOLLAR_FLIP), eyes up
-#   0.3  - 0.65  drawn and raised to the coin at the top of its flight
-#   0.68         the shot, thrown up by it
-#   0.7  - 1.2   the arm swings level, following the bounces
-#   1.2  - 1.65  holstered (SILVER_DOLLAR_PISTOL_OUT), standing
-SILVER_DOLLAR_DRAW, SILVER_DOLLAR_CHARGE, SILVER_DOLLAR_ACT, SILVER_DOLLAR_RECOVER = 0.3, 0.35, 0.55, 0.45
-SILVER_DOLLAR_SECONDS = SILVER_DOLLAR_DRAW + SILVER_DOLLAR_CHARGE + SILVER_DOLLAR_ACT + SILVER_DOLLAR_RECOVER
-SILVER_DOLLAR_FLIP, SILVER_DOLLAR_PISTOL_IN, SILVER_DOLLAR_PISTOL_OUT = 0.12, 0.3, 1.5
-SILVER_DOLLAR_SHOT, SILVER_DOLLAR_GAP, SILVER_DOLLAR_BOUNCES = 0.68, 0.09, 6
+# Gun Kata: omnislash with two revolvers. The body vanishes as the charge
+# ends; BrandController.GunKataArt shows a double of it at each target by
+# playing this same clip in step, so the six jump poses below are what the
+# double shows. The art turns the double's root (upside down above the
+# target for jump 2, low for the slide in 3, rolled on its side for 5, its
+# back to the target for 6), so each pose here aims straight AHEAD (or, for
+# 6, straight back) in its own root space. Order = GunKataArt.STYLES.
+#   0.0  - 0.3   both hands to the holsters, drawn (GUN_KATA_PISTOL_IN)
+#   0.3  - 0.45  coiled low, both guns up by the face
+#   0.45 - 1.65  six jumps of 0.2 s: the pose, the shot at +0.07, the kick
+#   1.65 - 2.2   back: landed with both guns out, then spun round the
+#                trigger fingers
+#   2.25         holstered with a click (GUN_KATA_CLICK); 2.25 - 2.7 standing
+GUN_KATA_DRAW, GUN_KATA_CHARGE, GUN_KATA_ACT, GUN_KATA_RECOVER = 0.3, 0.15, 1.2, 1.05
+GUN_KATA_SECONDS = GUN_KATA_DRAW + GUN_KATA_CHARGE + GUN_KATA_ACT + GUN_KATA_RECOVER
+GUN_KATA_PISTOL_IN, GUN_KATA_JUMPS, GUN_KATA_GAP, GUN_KATA_SHOT = 0.15, 6, 0.2, 0.07
+GUN_KATA_BACK = GUN_KATA_DRAW + GUN_KATA_CHARGE + GUN_KATA_JUMPS * GUN_KATA_GAP
+GUN_KATA_CLICK = GUN_KATA_BACK + 0.6
 
 
-def silver_dollar():
+def gun_kata():
     g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
-    feet = ((0.6, 0.25, 0.0), (0.6, -0.35, 0.0))
 
-    def pose(hips, chest, head, right, left):
+    def gun(side, arm, muzzle, spin=0.0):
+        return lambda pelvis, chest: gun_arm(side, whole_chest(pelvis, chest), arm, muzzle, spin)
+
+    def kicked(arm, muzzle):
+        arm = (arm[0] + 20.0, arm[1], arm[2] + 16.0) + tuple(arm[3:])
+        return arm, _unit((muzzle[0], muzzle[1] + 0.45, muzzle[2]))
+
+    def both(r_arm, r_muzzle, l_arm, l_muzzle, kick=False, spin=0.0):
+        if kick:
+            r_arm, r_muzzle = kicked(r_arm, r_muzzle)
+            l_arm, l_muzzle = kicked(l_arm, l_muzzle)
+        return gun("Right", r_arm, r_muzzle, spin), gun("Left", l_arm, l_muzzle, -spin)
+
+    def standing(hips, chest, head, feet, arms):
         legs = _legs_free(hips, feet[0], feet[1], g)
-        return _body(hips, chest, head, legs, right, left)
+        return _body(hips, chest, head, legs, arms[0], arms[1])
 
-    thumb = _hand_at("Left", (-0.45, -0.35, -0.75), P(rx=10))
-    cocked = _hand_at("Left", (-0.5, -0.55, -0.65), P(rx=30))
-    flicked = _hand_at("Left", (-0.55, 0.55, -1.0), P(rx=-40), guess=(110.0, -10.0, 40.0, 0.0))
-    left_down = _hand_at("Left", (-1.0, -0.1, -0.4))
-    to_coin = _unit((-0.97, 2.95, -5.0))
-    up_more = _unit((-0.8, 4.0, -3.0))
+    def airborne(hips, chest, head, legs, arms):
+        return _body(hips, chest, head, legs, arms[0], arms[1])
 
-    hips = _hips(0.0, -10.0, -0.25)
-    back = _hips(4.0, -10.0, -0.25)
+    ahead = AHEAD
+    behind_r = _unit((0.2, -0.2, 1.0))
+    behind_l = _unit((-0.2, -0.2, 1.0))
+    back_arm = (-40.0, 14.0, 8.0)
+    crossed = (88.0, -38.0, 4.0)
+
+    def jump_pose(n, kick):
+        if n == 1:  # lunge, both guns jammed into them
+            return standing(_hips(-12.0, 0.0, -0.6), (-8.0, 0.0, 0.0), (8.0, 0.0, 0.0),
+                            ((0.65, -0.75, 0.0), (0.6, 0.85, -25.0)), both(HELD, ahead, HELD, ahead, kick))
+        if n == 2:  # upside down over them (the art flips the root)
+            legs = {"RightUpperLeg": P(rx=35), "RightLowerLeg": P(rx=-50), "RightFoot": P(rx=-30),
+                    "LeftUpperLeg": P(rx=-15), "LeftLowerLeg": P(rx=-70), "LeftFoot": P(rx=-40)}
+            return airborne(_hips(0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (20.0, 0.0, 0.0), legs, both(HELD, ahead, HELD, ahead, kick))
+        if n == 3:  # the slide: leaned back, one leg out long, one folded under
+            legs = {"RightUpperLeg": P(rx=40), "RightLowerLeg": P(rx=-5), "RightFoot": P(rx=-20),
+                    "LeftUpperLeg": P(rx=0), "LeftLowerLeg": P(rx=-95), "LeftFoot": P(rx=-10)}
+            return airborne(_hips(40.0, 0.0, 0.0), (-15.0, 0.0, 0.0), (-10.0, 0.0, 0.0), legs, both(HELD, ahead, HELD, ahead, kick))
+        if n == 4:  # arms crossed in an X, head bowed
+            return standing(_hips(-4.0, 0.0, -0.35), (-6.0, 0.0, 0.0), (14.0, 0.0, 0.0),
+                            ((0.85, -0.2, 0.0), (0.85, 0.3, 0.0)), both(crossed, ahead, crossed, ahead, kick))
+        if n == 5:  # a barrel roll, knees tucked (the art rolls the root)
+            return airborne(_hips(0.0, 0.0, 0.0), (-10.0, 0.0, 0.0), (6.0, 0.0, 0.0), dust_devil_legs(1.0),
+                            both(HELD, ahead, HELD, ahead, kick))
+        # 6: back to back with them, both guns fired back past the ribs
+        return standing(_hips(4.0, 0.0, -0.25), (6.0, 0.0, 0.0), (0.0, 50.0, 0.0),
+                        ((0.55, 0.0, 0.0), (0.55, 0.05, 0.0)), both(back_arm, behind_r, back_arm, behind_l, kick))
+
+    left_grip = gun("Left", PISTOL_GRIP, PISTOL_MUZZLE)
+    loose_left = lambda pelvis, chest: mirror(_right_loose(pelvis, chest))
+    stance = ((0.6, 0.1, 0.0), (0.6, -0.3, 0.0))
+    low = ((0.7, -0.4, 0.0), (0.7, 0.5, -15.0))
+    by_face = both(DEVIL_READY, DEVIL_UP, DEVIL_READY, _left(DEVIL_UP))
+    out_wide = both(DEVIL_OUT, DEVIL_AIM, DEVIL_OUT, _left(DEVIL_AIM))
+
+    B = GUN_KATA_BACK
     keys = [
-        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, thumb), CUBIC, OUT_),
-        (SILVER_DOLLAR_FLIP - 0.04, pose(hips, (2.0, 4.0, 0.0), (-6.0, 0.0, 0.0), _right_loose, cocked), CUBIC, IN),
-        (SILVER_DOLLAR_FLIP + 0.04, pose(hips, (6.0, 4.0, 0.0), (16.0, 0.0, 0.0), _right_loose, flicked), CUBIC, OUT_),
-        (SILVER_DOLLAR_PISTOL_IN, pose(hips, (6.0, -4.0, 0.0), (24.0, 0.0, 0.0), _right_grip, left_down), CUBIC, INOUT),
-        (SILVER_DOLLAR_SHOT - 0.05, pose(back, (8.0, -8.0, 0.0), (30.0, 0.0, 0.0), _right_gun(HELD, to_coin), left_down), CUBIC, INOUT),
-        (SILVER_DOLLAR_SHOT + 0.03, pose(back, (12.0, -8.0, 0.0), (32.0, 0.0, 0.0), _right_gun(THROWN, up_more), left_down), CUBIC, OUT_),
+        (0.0, standing(_hips(-2.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), stance, (_right_loose, loose_left)), CUBIC, OUT_),
+        (GUN_KATA_PISTOL_IN, standing(_hips(-6.0, 0.0, -0.3), (-4.0, 0.0, 0.0), (6.0, 0.0, 0.0), stance, (_right_grip, left_grip)), CUBIC, INOUT),
+        (GUN_KATA_DRAW, standing(_hips(-10.0, 0.0, -0.55), (-8.0, 0.0, 0.0), (12.0, 0.0, 0.0), low, by_face), CUBIC, INOUT),
+        (GUN_KATA_DRAW + GUN_KATA_CHARGE - 0.02, standing(_hips(-16.0, 0.0, -0.7), (-12.0, 0.0, 0.0), (16.0, 0.0, 0.0), low, by_face), CUBIC, IN),
     ]
-    for n in range(1, SILVER_DOLLAR_BOUNCES + 1):
-        t = SILVER_DOLLAR_SHOT + n * SILVER_DOLLAR_GAP
-        a = math.radians(18.0 if n % 2 else -14.0)
-        aim = _unit((math.sin(a), 0.1, -math.cos(a)))
-        keys.append((round(t, 3), pose(hips, (0.0, -10.0 + (8.0 if n % 2 else -8.0), 0.0), (0.0, 16.0 if n % 2 else -12.0, 0.0), _right_gun(HELD, aim), left_down), CUBIC, INOUT))
+    for n in range(1, GUN_KATA_JUMPS + 1):
+        j = GUN_KATA_DRAW + GUN_KATA_CHARGE + (n - 1) * GUN_KATA_GAP
+        aim = jump_pose(n, False)
+        keys += [
+            (round(j + 0.005, 3), aim, CUBIC, INOUT),
+            (round(j + GUN_KATA_SHOT, 3), aim, CUBIC, OUT_),
+            (round(j + GUN_KATA_SHOT + 0.03, 3), jump_pose(n, True), CUBIC, INOUT),
+            (round(j + GUN_KATA_GAP - 0.012, 3), aim, CUBIC, INOUT),
+        ]
+    keys.append((round(B + 0.01, 3), standing(_hips(-12.0, 0.0, -0.7), (-6.0, 0.0, 0.0), (10.0, 0.0, 0.0), low, out_wide), CUBIC, OUT_))
+    keys.append((round(B + 0.12, 3), standing(_hips(-6.0, 0.0, -0.45), (-4.0, 0.0, 0.0), (4.0, 0.0, 0.0), stance, out_wide), CUBIC, INOUT))
+    # the twirl: forearms level out in front, both guns spun round the
+    # trigger fingers, 120 degrees a step (under 180, so each step turns the
+    # right way), the last step home to the grip
+    spin = 0.0
+    t = B + 0.18
+    while t < GUN_KATA_CLICK - 0.12:
+        keys.append((round(t, 3), standing(_hips(-4.0, 0.0, -0.4), (-2.0, 0.0, 0.0), (6.0, 0.0, 0.0), stance,
+                                           both(OUT_FRONT, AHEAD, OUT_FRONT, AHEAD, spin=spin)), LINEAR, IN))
+        spin += 120.0
+        t += 0.045
     keys += [
-        (SILVER_DOLLAR_PISTOL_OUT - 0.05, pose(_hips(0.0, -4.0, -0.15), (0.0, -4.0, 0.0), (0.0, 0.0, 0.0), _right_grip, left_down), CUBIC, INOUT),
-        (SILVER_DOLLAR_SECONDS, merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
+        (round(GUN_KATA_CLICK - 0.05, 3), standing(_hips(-4.0, 0.0, -0.35), (-2.0, 0.0, 0.0), (8.0, 0.0, 0.0), stance, (_right_grip, left_grip)), CUBIC, OUT_),
+        (GUN_KATA_CLICK, standing(_hips(-6.0, 0.0, -0.42), (-4.0, 0.0, 0.0), (14.0, 0.0, 0.0), stance, (_right_grip, left_grip)), CUBIC, INOUT),
+        (round(GUN_KATA_SECONDS, 3), merge(STAND_UP, mirror({"RightUpperArm": ZERO})), CUBIC, OUT_),
     ]
     return keys
 
@@ -3683,7 +3747,7 @@ CLIPS = [
     ("DeadMansHand", dead_mans_hand(), False, ACTION4, None),
     ("SheriffStarThrow", sheriff_star_throw(), False, ACTION4, None),
     ("FlashDraw", flash_draw(), False, ACTION4, None),
-    ("SilverDollar", silver_dollar(), False, ACTION4, None),
+    ("GunKata", gun_kata(), False, ACTION4, None),
     ("IronDeputy", iron_deputy(), False, ACTION4, None),
     ("PowderKeg", powder_keg(), False, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),

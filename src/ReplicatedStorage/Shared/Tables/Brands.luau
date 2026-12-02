@@ -41,11 +41,12 @@ export type Brand = {
 	-- each) and "star" (Sheriff's Star: a giant badge thrown out like a
 	-- boomerang, grinding where it stops, then home). The 2026-12-02 set
 	-- adds "dash" (Flash Draw: a blink past everyone in a line, who are all
-	-- hit a beat later), "ricochet" (Silver Dollar: a shot off a flipped coin
-	-- bounces target to target), "turret" (Iron Deputy: a twin-revolver
+	-- hit a beat later), "kata" (Gun Kata: a vanish, a point-blank shot into
+	-- up to six foes from impossible angles, then all of them again on the
+	-- holster click), "turret" (Iron Deputy: a twin-revolver
 	-- tripod that shoots on its own) and "keg" (Powder Keg: kicked rolling,
 	-- then shot).
-	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "ricochet" | "turret" | "keg",
+	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg",
 	cooldown: number, -- seconds from the end of one use to the next
 	-- The active power, in two halves: before the shooting starts
 	-- (riseSeconds: Dust Devil's rise, Deadeye's kneel, draw and charge) and
@@ -159,21 +160,18 @@ export type Brand = {
 	-- cutAt seconds after that, all at once (the finisher weight).
 	dashDistance: number?,
 	cutAt: number?,
-	-- Silver Dollar. The coin leaves the left hand flipAt seconds in and hangs
-	-- at the top of its flight (coinHeight up, coinAhead out) by the end of
-	-- the charge; firstShot seconds into the fire phase the pistol hits it
-	-- and the bullet ricochets `bounces` times, bounceGap seconds apart:
-	-- first to the target nearest the coin within `radius`, then each time
-	-- to the nearest one not yet hit within `jump` (or back to the last one
-	-- off the ground, if there is nobody else). Each hit does `damage` times
-	-- bounceGrowth for every bounce before it; the last is the finisher.
-	flipAt: number?,
-	coinHeight: number?,
-	coinAhead: number?,
-	bounces: number?,
-	bounceGap: number?,
-	bounceGrowth: number?,
-	jump: number?,
+	-- Gun Kata. As the charge ends the body vanishes (it stays where it is,
+	-- unseen) and up to `jumps` targets within `radius` are picked, nearest
+	-- first (round again if there are fewer). Jump n starts jumpGap seconds
+	-- after the one before; kataShot seconds into it both pistols fire
+	-- point-blank into that jump's target (`damage`). After the last jump the
+	-- body is back; clickAt seconds later the pistols click into their
+	-- holsters and everyone the kata shot takes clickDamage (the finisher).
+	jumps: number?,
+	jumpGap: number?,
+	kataShot: number?,
+	clickAt: number?,
+	clickDamage: number?,
 	-- Iron Deputy. Slammed down placeAhead studs ahead at the end of the
 	-- charge; it unfolds (unfoldSeconds), then for turretSeconds fires one
 	-- shot every shotEvery at the nearest target within `radius` it can see
@@ -492,44 +490,43 @@ local Brands: { [string]: Brand } = {
 		cameraDistance = 22,
 	},
 
-	-- Silver Dollar: the trick-shooter's coin. Flicked up, shot, and the
-	-- bullet ricochets target to target, harder each time.
-	SilverDollar = {
-		key = "SilverDollar",
-		name = "Silver Dollar",
+	-- Gun Kata (user, 2026-12-02: "something flashier", picked over the
+	-- other pitches): omnislash with two revolvers. Vanish, flicker between
+	-- up to six foes shooting each one point-blank from an impossible angle,
+	-- reappear, spin the guns home, and on the click they all drop.
+	GunKata = {
+		key = "GunKata",
+		name = "Gun Kata",
 		rarity = "Legendary",
-		text = "Flick a silver dollar into the air and shoot it. The bullet ricochets from foe to foe six times, hitting harder with every bounce.",
-		kind = "ricochet",
+		text = "Vanish and flicker between up to six foes, shooting each one point-blank from an impossible angle. Reappear, spin both guns home, and on the click they all drop.",
+		kind = "kata",
 		cooldown = 2,
-		riseSeconds = 0.65, -- the flick 0.3, the draw and aim 0.35
-		fireSeconds = 1.0, -- the shot and the ricochets 0.55, holster 0.45
+		riseSeconds = 0.45, -- both hands to the holsters 0.3, coiled 0.15
+		fireSeconds = 2.25, -- six jumps 1.2, back, the spin and the click 1.05
 		drawSeconds = 0.3,
-		chargeSeconds = 0.35,
-		actSeconds = 0.55,
-		recoverSeconds = 0.45,
-		pistolIn = 0.3,
-		pistolOut = 1.5,
-		flipAt = 0.12,
-		coinHeight = 7,
-		coinAhead = 5,
-		firstShot = 0.03,
-		bounces = 6,
-		bounceGap = 0.09,
-		bounceGrowth = 1.25,
-		jump = 24,
+		chargeSeconds = 0.15,
+		actSeconds = 1.2,
+		recoverSeconds = 1.05,
+		pistolIn = 0.15,
+		pistolOut = 2.25, -- holstered on the click
+		jumps = 6,
+		jumpGap = 0.2,
+		kataShot = 0.07,
+		clickAt = 0.6,
+		clickDamage = 90,
 		hover = 0,
 		drift = 0,
 		turnsPerSecond = 0,
-		shotEvery = 0.1,
-		radius = 34, -- from the coin to the first target
-		damage = 40, -- the first hit; then x1.25 a bounce
+		shotEvery = 0.2,
+		radius = 40, -- who it can jump to
+		damage = 35, -- each jump's two shots; one foe alone takes all six and the click (300)
 		finisher = "Finisher",
 		hitsPlayers = true,
 		damagePerPower = 0.1,
 		radiusPerPower = 0.01,
 		maxPower = 100,
-		clips = { whole = "silverDollar" },
-		cameraDistance = 20,
+		clips = { whole = "gunKata" },
+		cameraDistance = 26,
 	},
 
 	-- Iron Deputy: a summon (like a Genshin construct), cowboy style: a
@@ -611,7 +608,7 @@ module.list = Brands
 
 -- The order the Legendary test panel lists them in (Client BrandTester).
 module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar",
-	"FlashDraw", "SilverDollar", "IronDeputy", "PowderKeg" }
+	"FlashDraw", "GunKata", "IronDeputy", "PowderKeg" }
 
 -- The CollectionService tag the server puts on every NPC model that can use
 -- a Brand (players' characters need none). Clients draw a Brand's effects
@@ -654,8 +651,8 @@ function module.shots(brand: Brand): number
 		return math.floor((brand.spraySeconds or 0) / brand.shotEvery + 1e-6)
 	elseif brand.kind == "cards" then
 		return brand.cards or 5
-	elseif brand.kind == "ricochet" then
-		return brand.bounces or 6
+	elseif brand.kind == "kata" then
+		return brand.jumps or 6
 	elseif brand.kind == "turret" then
 		return math.floor((brand.turretSeconds or 0) / brand.shotEvery + 1e-6)
 	end

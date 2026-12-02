@@ -106,7 +106,7 @@ Config.Library = {
 	deadMansHand = { id = 104397310091693 }, -- Dead Man's Hand (2.6 s): the cards fanned beside the face, flung out wide, the pistol drawn and five shots sweeping across, holstered
 	sheriffStarThrow = { id = 139754254000439 }, -- Sheriff's Star (1.3 s): the star off the chest, swung out, wound across the body and thrown like a discus
 	flashDraw = { id = 83820748704725 }, -- Flash Draw (1.65 s): hand on the grip, coiled, the dash bent double, skidded to a stop with the gun out, holstered, a touch of the hat brim
-	silverDollar = { id = 126574061055565 }, -- Silver Dollar (1.65 s): the coin flicked up off the left thumb, drawn and shot up at it, the arm tracking six ricochets, holstered
+	gunKata = { id = 133206991781275 }, -- Gun Kata (2.7 s): both hands to the holsters, coiled with the guns up by the face; six point-blank jump poses of 0.2 s (lunge, upside down, slide, crossed X, barrel roll, back to back; BrandController.GunKataArt poses a double with them); landed, both guns twirled and holstered with a click
 	ironDeputy = { id = 101639750416315 }, -- Iron Deputy (1.2 s): the tripod off the back over the right shoulder, swung over and slammed down, then the hat tipped to it
 	powderKeg = { id = 116034882456937 }, -- Powder Keg (2.0 s): the keg set down, kicked away, drawn on and shot, thrown back by the blast with an arm over the face
 	deadeyeShot = { id = 80439907318112 }, -- the whole Deadeye (2.55 s): down on the right knee, rifle off the back over the shoulder, shouldered, the long charge ending tucked into the stock, thrown back and shaking through the beam, rifle back over the shoulder, standing (the first, with a 0.5 s charge: 83664867845131)
@@ -197,7 +197,7 @@ Config.Set = {
 	deadMansHand = "deadMansHand",
 	sheriffStarThrow = "sheriffStarThrow",
 	flashDraw = "flashDraw",
-	silverDollar = "silverDollar",
+	gunKata = "gunKata",
 	ironDeputy = "ironDeputy",
 	powderKeg = "powderKeg",
 }
@@ -528,7 +528,7 @@ Config.FadeOut = {
 	deadMansHand = 0.2,
 	sheriffStarThrow = 0.25,
 	flashDraw = 0.2,
-	silverDollar = 0.2,
+	gunKata = 0.2,
 	ironDeputy = 0.25,
 	powderKeg = 0.25,
 }
@@ -600,7 +600,7 @@ Config.Clips = {
 	deadMansHand = fromSet("deadMansHand"), -- [none]
 	sheriffStarThrow = fromSet("sheriffStarThrow"), -- [none]
 	flashDraw = fromSet("flashDraw"), -- [none]
-	silverDollar = fromSet("silverDollar"), -- [none]
+	gunKata = fromSet("gunKata"), -- [none]
 	ironDeputy = fromSet("ironDeputy"), -- [none]
 	powderKeg = fromSet("powderKeg"), -- [none]
 }

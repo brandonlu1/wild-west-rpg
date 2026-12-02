@@ -392,7 +392,7 @@ the 2026-12-01 ones.
 | Brand | Kind | What it does | Art |
 | --- | --- | --- | --- |
 | Flash Draw | `dash` | The quick-draw blink: a 36-stud dash down the aim (the body really moves); everyone in the 10-stud lane it crossed is marked and, 0.55 s after the stop, cut all at once (140) and popped up | `FlashDrawArt` |
-| Silver Dollar | `ricochet` | A coin flipped up and shot: the bullet ricochets 6 times, first to the nearest target within 34, then up to 24 studs per jump, preferring someone not hit yet; 40 a bounce, x1.25 each one (the last 122). The server sends the chain (Results "brandChain") | `SilverDollarArt` |
+| Gun Kata | `kata` | Omnislash with two revolvers: the body vanishes and a double of it flickers between up to 6 targets within 40 (nearest first, round again if fewer), shooting each point-blank from a new angle (35 a jump: lunge, upside down, slide, crossed X, barrel roll, back to back); back home, both guns twirled and holstered, and on the click everyone shot takes 90 more. One foe alone takes all six and the click (300). The server sends the targets (Results "brandKata") | `GunKataArt` |
 | Iron Deputy | `turret` | A tripod with two revolvers slammed down 5 studs ahead: it unfolds, then shoots the nearest target in sight within 32 every 0.18 s for 6 s (9 a shot) and folds away. Each shot is Results "brandTurret" | `IronDeputyArt` (mesh `ironDeputy`) |
 | Powder Keg | `keg` | A powder keg kicked 22 studs down the street, then shot: 150 at the middle down to 40% at 18 studs, NPCs thrown outward | `PowderKegArt` (mesh `powderKeg`) |
 

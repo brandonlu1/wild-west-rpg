@@ -38,7 +38,7 @@ local KIND_NAMES = {
 	cards = "Domain",
 	star = "Boomerang",
 	dash = "Dash",
-	ricochet = "Chain",
+	kata = "Gun Kata",
 	turret = "Summon",
 	keg = "Explosive",
 }
