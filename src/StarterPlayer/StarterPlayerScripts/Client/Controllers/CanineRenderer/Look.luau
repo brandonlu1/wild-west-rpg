@@ -78,6 +78,16 @@ local HOCK_TILT = 0.45
 local HOCK_FLEX = 0.9
 local TOE_DROOP = 1.5
 local SETTLE_TIME = 0.22
+-- Off the ground: higher than this (studs, scale 1) above the ground under it,
+-- a wolf takes its leaping pose whatever its state says (the server's leap,
+-- a knockback, a ledge), so its paws never stretch down to the floor.
+local AIR_HEIGHT = 0.6
+-- Where the paws go in the air (base frame of the body, scale 1, offsets
+-- from the toe's standing spot): rising, the front legs reach out ahead and
+-- the hind legs stretch out behind from the push; falling, the front legs
+-- reach down to land and the hind legs tuck up under.
+local AIR_RISE = { front = Vector3.new(0, 1.5, -1.5), hind = Vector3.new(0, 1.0, 1.7) }
+local AIR_FALL = { front = Vector3.new(0, 0.5, -1.2), hind = Vector3.new(0, 1.3, 0.2) }
 
 -- Head poses: an offset of the back of the head from where it stands at rest
 -- (body frame, scale 1), and which way the head points (nil: as at rest).
@@ -113,6 +123,7 @@ type Leg = {
 	lead: number, -- seconds of travel it lands ahead of the hip
 	liftHeight: number, -- arc height (scale 1)
 	curl: number, -- the paw's curl, eased (0 flat .. 1 fully curled)
+	shown: Vector3, -- where the toe is drawn: `foot`, or blended toward the air pose
 }
 
 type Rigid = { part: BasePart, bone: string, offset: CFrame, hinged: boolean }
@@ -145,6 +156,10 @@ export type Look = {
 	lastSettle: number,
 	lift: number,
 	pitch: number,
+	air: number, -- 0 on the ground .. 1 in the air (eased): blends the paws to their air pose
+	airborne: boolean, -- off the ground this frame
+	wasAir: boolean, -- off the ground last frame
+	landDip: number, -- 1 on touching down, eases to 0: the body sinks to take the landing
 	bobAmp: number, -- the gait's bob and rock, eased across gait changes
 	rockAmp: number,
 	headOff: Vector3,
@@ -174,6 +189,7 @@ function Look.plantFeet(look: Look)
 	local base = Canine.base(look.root.CFrame, look.kind)
 	for _, leg in look.legs do
 		leg.foot = base:PointToWorldSpace(leg.rest * look.kind.scale)
+		leg.shown = leg.foot
 		leg.swing = false
 		leg.settle = nil
 	end
@@ -243,6 +259,10 @@ function Look.new(model: Model, root: BasePart): Look
 		lastSettle = 0,
 		lift = 0,
 		pitch = 0,
+		air = 0,
+		airborne = false,
+		wasAir = false,
+		landDip = 0,
 		bobAmp = 0,
 		rockAmp = 0,
 		headOff = Vector3.zero,
@@ -341,6 +361,7 @@ function Look.new(model: Model, root: BasePart): Look
 			lead = 0,
 			liftHeight = 0.3,
 			curl = 0,
+			shown = Vector3.zero,
 		})
 	end
 	Look.plantFeet(look)
@@ -499,9 +520,18 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 		look.lastSettle = now
 		settling = true
 	end
+	-- Touching down: every paw lands at once, just ahead of its standing spot
+	-- (they used to come down one at a time, the rest hanging in the air).
+	if look.wasAir and not look.airborne then
+		for _, leg in look.legs do
+			local spot = base:PointToWorldSpace(leg.rest * s) + flatVelocity * 0.06
+			leg.foot = Vector3.new(spot.X, groundY(look, spot), spot.Z)
+			leg.swing, leg.settle, leg.q = false, nil, 0
+		end
+	end
 	for _, leg in look.legs do
 		local rest = base:PointToWorldSpace(leg.rest * s)
-		if leg.settle and not want.air and not want.folded then
+		if leg.settle and not look.airborne and not want.folded then
 			leg.settle = (leg.settle :: number) + dt
 			local q = math.min(1, (leg.settle :: number) / leg.settleTime)
 			-- (the lead it set off with: the velocity eases, so this never jumps)
@@ -517,9 +547,11 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 			end
 			continue
 		end
-		if want.air then
-			local reach = if leg.front then Vector3.new(leg.rest.X, 1.0, leg.rest.Z - 1.1) else Vector3.new(leg.rest.X, 1.3, leg.rest.Z + 1.1)
-			leg.foot = leg.foot:Lerp(bodyCF:PointToWorldSpace(reach * s), 1 - math.exp(-18 * dt))
+		if look.airborne then
+			-- The paw leaves its last spot; `shown` blends it to the air pose
+			-- (worked out fresh each frame in the body's frame, so it never
+			-- trails behind a body falling 50 studs/s: it used to, and the legs
+			-- crumpled into the body as it landed).
 			leg.swing, leg.settle, leg.q = false, nil, 0
 			continue
 		end
@@ -584,6 +616,20 @@ local function stepLegs(look: Look, base: CFrame, bodyCF: CFrame, want: Want, dt
 			if drift > 0.3 * s and not settling and now - look.lastSettle > 0.06 then
 				settle(leg, rest)
 			end
+		end
+	end
+	-- Where each paw is drawn: on the ground, or (in the air) in its leaping
+	-- pose for the way the body is going, up or down.
+	local vy = look.velocity.Y
+	local falling = math.clamp(0.5 - vy / (40 * math.sqrt(s)), 0, 1)
+	for _, leg in look.legs do
+		if look.air > 0.001 then
+			local rise = if leg.front then AIR_RISE.front else AIR_RISE.hind
+			local fall = if leg.front then AIR_FALL.front else AIR_FALL.hind
+			local pose = leg.rest + rise:Lerp(fall, falling)
+			leg.shown = leg.foot:Lerp(bodyCF:PointToWorldSpace(pose * s), look.air)
+		else
+			leg.shown = leg.foot
 		end
 	end
 end
@@ -687,13 +733,27 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	look.moving = approach(look.moving, if look.isMoving then 1 else 0, 6, dt)
 
 	local want = wanted(look, state, t, mood)
+	-- Off the ground? (the leap's own window, or really up in the air)
+	local height = base.Position.Y - look.ground:y(base.Position, 40)
+	look.wasAir = look.airborne
+	look.airborne = (want.air or height > AIR_HEIGHT * s) and not want.folded
+	look.air = approach(look.air, if look.airborne then 1 else 0, 16, dt)
+	if look.airborne then
+		-- The body rides its arc: nose up as it rises, down as it comes in.
+		local across = math.max(Vector3.new(look.velocity.X, 0, look.velocity.Z).Magnitude, 6 * s)
+		want.pitch = math.clamp(-math.atan2(look.velocity.Y, across) * 0.8, -0.5, 0.5)
+		want.lift = 0
+	elseif look.wasAir then
+		look.landDip = 1 -- touched down: sink to take it
+	end
+	look.landDip = approach(look.landDip, 0, 6, dt)
 	local cycle = look.phase * 2 * math.pi
 	look.bobAmp = approach(look.bobAmp, g.bob, 5, dt)
 	look.rockAmp = approach(look.rockAmp, g.rock, 5, dt)
 	local bob = -look.bobAmp * (0.5 + 0.5 * math.cos(2 * cycle)) * look.moving
 	local rock = look.rockAmp * math.sin(cycle) * look.moving
 	look.lift = approach(look.lift, want.lift, 10, dt)
-	look.pitch = approach(look.pitch, want.pitch, 8, dt)
+	look.pitch = approach(look.pitch, want.pitch, if look.airborne then 14 else 8, dt)
 	local poseDir = want.pose.dir or (joint.nose - joint.neckTop)
 	look.headOff = look.headOff:Lerp(want.pose.off, 1 - math.exp(-want.rate * dt))
 	look.headDir = look.headDir:Lerp(poseDir.Unit, 1 - math.exp(-want.rate * dt))
@@ -705,7 +765,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		* CFrame.new(PIVOT * s)
 		* CFrame.Angles(-(look.pitch + rock), 0, 0)
 		* CFrame.new(-PIVOT * s)
-		* CFrame.new(0, (look.lift + bob) * s, 0)
+		* CFrame.new(0, (look.lift + bob - 0.55 * look.landDip) * s, 0)
 	stepLegs(look, base, bodyCF, want, dt, now)
 
 	-- Where every joint is this frame.
@@ -739,7 +799,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		leg.curl = approach(leg.curl, if leg.swing or leg.settle then math.sin(math.pi * leg.q) else 0, 30, dt)
 		local swingCurl = leg.curl
 		if leg.front then
-			local toe = leg.foot + UP * (joint["toe" .. x].Y * s)
+			local toe = leg.shown + UP * (joint["toe" .. x].Y * s)
 			local shoulder = bodyJoint("shoulder" .. x)
 			local toWrist = yaw:VectorToWorldSpace((joint["wrist" .. x] - joint["toe" .. x]) * s)
 			local elbow, wrist = ik2(shoulder, toe + toWrist,
@@ -751,7 +811,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			P["shoulder" .. x], P["elbow" .. x], P["wrist" .. x] = shoulder, elbow, wrist
 			P["toe" .. x] = wrist + curl:VectorToWorldSpace(-toWrist)
 		else
-			local toe = leg.foot + UP * (joint["htoe" .. x].Y * s)
+			local toe = leg.shown + UP * (joint["htoe" .. x].Y * s)
 			local hip = bodyJoint("hip" .. x)
 			local toPaw = yaw:VectorToWorldSpace((joint["hpaw" .. x] - joint["htoe" .. x]) * s)
 			-- The hock opens with the stride: a paw left behind the hip tips the
