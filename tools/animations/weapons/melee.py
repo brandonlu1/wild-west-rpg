@@ -44,18 +44,38 @@ def shoulder(side, pelvis, chest):
     return vadd(p, _apply(R, RIG["joints"][side + "UpperArm"]["c0"]))
 
 
+FOOT_MISS = []  # (studs raised, side, pelvis): a foot that couldn't reach where it was put
+
+
 def foot(side, pelvis, f, g):
     x, z, yaw, turn, lift, pitch = (tuple(f) + (0.0, 0.0, 0.0, 0.0))[:6]
     ankle = (x, sole_height(pitch) + lift, z)
     try:
         return leg_at(side, pelvis, ankle, turn, g, (pitch, yaw, 0.0))
     except ValueError:
-        # out of reach: let the foot come up toward the hip until it reaches
-        for k in range(1, 12):
-            try:
-                return leg_at(side, pelvis, (x, ankle[1] + 0.05 * k, z), turn, g, (pitch, yaw, 0.0))
-            except ValueError:
-                continue
+        pass
+    # the solver starts from the last key's leg and can stall; start it fresh
+    fresh = guesses()
+    try:
+        out = leg_at(side, pelvis, ankle, turn, fresh, (pitch, yaw, 0.0))
+        g[side.lower()] = fresh[side.lower()]
+        return out
+    except ValueError:
+        # out of reach (too far, or too close for the knee to fold): slide the
+        # ankle along the hip-to-ankle line, nearest first, and log how far
+        R, p = fk(lean(pelvis, (0.0, 0.0, 0.0)))["LowerTorso"]
+        hip = vadd(p, _apply(R, RIG["joints"][side + "UpperLeg"]["c0"]))
+        d = vsub(ankle, hip)
+        for k in range(1, 30):
+            for sgn in (-1.0, 1.0):
+                at = vadd(hip, vscale(d, 1.0 + sgn * 0.01 * k))
+                try:
+                    out = leg_at(side, pelvis, at, turn, g, (pitch, yaw, 0.0))
+                except ValueError:
+                    continue
+                miss = math.sqrt(dot(vsub(at, ankle), vsub(at, ankle)))
+                FOOT_MISS.append((round(miss, 3), side, tuple(round(v, 2) for v in pelvis), "short" if sgn < 0 else "long"))
+                return out
         raise
 
 
@@ -129,7 +149,7 @@ def aligned(side, pelvis, chest, grip, f, up, guess, flare=(0.45, -1.0, 0.35)):
     c = math.sqrt(dot(axis, axis))
     # the R15 upper arm's elbow sits off its own axis, so the arm never quite
     # straightens: shoulder-to-wrist runs from about 0.64 (bent 150) to 1.657
-    reach_max = math.hypot(_mc.RIG_UPPER_ARM[0], -_mc.RIG_UPPER_ARM[1] + LF) - 0.02
+    reach_max = math.hypot(_mc.RIG_UPPER_ARM[0], -_mc.RIG_UPPER_ARM[1] + LF) - 0.005
     c2 = max(0.7, min(reach_max, c))
     n = _unit(axis)
     W = vadd(S, vscale(n, c2))
@@ -183,11 +203,19 @@ def build(s, g):
     out = merge(lean(pel, chest), {"Head": P(*s.get("hd", (0, 0, 0)))},
                 foot("Right", pel, s["rf"], g), foot("Left", pel, s["lf"], g))
     sh_r = shoulder("Right", pel, chest)
-    if "grip" in s:
+    if "arm" in s:  # the blade carries on the arm's line: yaw, pitch, shoulder-to-wrist
+        f = bdir(s["arm"][0], s["arm"][1])
+        wrist = vadd(sh_r, vscale(f, s["arm"][2]))
+        arm, g["r"] = aligned("Right", pel, chest, vadd(wrist, vscale(f, GRIP_BACK)), f, s["up"], g["r"])
+        if "lw_r" in s:
+            s = with_(s, lw=tuple(vsub(vadd(wrist, s["lw_r"]), shoulder("Left", pel, chest))))
+    elif "grip" in s:
         arm, g["r"] = aligned("Right", pel, chest, vadd(sh_r, s["grip"]), bdir(*s["bl"]), s["up"], g["r"])
     else:
         arm = _empty_hand("Right", s, "rw", pel, chest, g, "r")
     out = merge(out, arm)
+    if "lw_at" in s:
+        s = with_(s, lw=tuple(vsub(s["lw_at"], shoulder("Left", pel, chest))))
     return merge(out, _empty_hand("Left", s, "lw", pel, chest, g, "l"))
 
 
@@ -202,6 +230,8 @@ def lerp(a, b, u):
     for k in set(a) | set(b):
         va, vb = a.get(k, b.get(k)), b.get(k, a.get(k))
         if isinstance(va, (tuple, list)):
+            n = max(len(va), len(vb))  # a short foot tuple means lift and pitch 0: pad, don't drop
+            va, vb = tuple(va) + (0.0,) * (n - len(va)), tuple(vb) + (0.0,) * (n - len(vb))
             out[k] = tuple(x + (y - x) * u for x, y in zip(va, vb))
         else:
             out[k] = va
@@ -290,158 +320,288 @@ def tip_of(keys, t, side, local):
 FIST = (0.0, 0.0, -0.25)  # the front of a closed hand, in its grip space
 
 
-# --- the Bowie knife: reverse grip -------------------------------------------------
-# A big Bowie, drawn chunky so it reads against the blocky arms. In the
-# reverse grip it juts out of the little-finger side, KNIFE_TILT degrees off
-# the forearm's line toward the grip's -Y: on R15 the forearm is a full stud
-# thick, so a blade lying back along it is buried inside it. The fist leads
-# and the steel trails it. The game model must match.
+# --- the Bowie knife: forward grip, full-reach cuts ----------------------------------
+# A big Bowie in a forward grip: the blade comes out of the top of the fist
+# and carries on the arm's line, so a locked-out arm and the steel make one
+# lever about 3.4 studs from the shoulder to the point. (The reverse grip
+# laid the steel back along a stud-thick forearm and every cut read small.)
+# Each cut is carried by the hips and shoulders turning hard: a coil, a
+# snap through a wide arc into the arm-straight contact pose, a few frames
+# held there, a follow-through, then back to the guard.
 
-def _tipped(boxes, rx):
+_BOWIE = [((0.16, 0.24, 0.48), (0, 0, 0.0), (0, 0, 0), (112, 66, 36)),            # handle, in the fist
+          ((0.44, 0.12, 0.08), (0, 0.02, -0.27), (0, 0, 0), (222, 170, 58)),      # brass guard
+          ((0.08, 0.3, 1.0), (0, 0.0, -0.8), (0, 0, 0), (196, 204, 214)),         # blade
+          ((0.08, 0.17, 0.3), (0, -0.06, -1.38), (-28, 0, 0), (196, 204, 214))]   # clip point
+PROPS["knife"] = dict(PROPS["knife"], boxes=_BOWIE, tip=(0, -0.08, -1.5))
+KNIFE_TIP = (0.0, 0.0, -1.15)  # the outer blade, where a cut lands
+REACH = 1.645  # shoulder to wrist with the elbow all but locked (about 13 degrees; the R15 arm tops out at 1.657)
+
+
+def F(x, z, yaw=0.0, turn=0.0, lift=0.0, pitch=0.0):
+    """A foot: ankle x, z (root space), toe yaw, thigh turn, lift, pitch."""
+    return (x, z, yaw, turn, lift, pitch)
+
+
+def arc(spec, t0, t1, a, b, n, step=None, lift=0.18):
+    """A fast LINEAR cut from a (at t0) to b (at t1). The arm's yaw, pitch
+    and reach are what blend, so the hand travels a true arc at full
+    stretch, not the chord. The spine trails the cut. `step` names a foot
+    that comes off the ground mid-way (a step). Returns the states."""
     out = []
-    R = matrix(rx, 0.0, 0.0)
-    for size, centre, rot, colour in boxes:
-        out.append((size, tuple(_apply(R, centre)), (rot[0] + rx, rot[1], rot[2]), colour))
+    for i in range(n + 1):
+        u = i / n
+        s = lerp(a, b, u)
+        d0 = bdir(*lerp(a, b, max(0.0, u - 0.03))["arm"][:2])
+        d1 = bdir(*lerp(a, b, min(1.0, u + 0.03))["arm"][:2])
+        back = vsub(d0, d1)
+        if math.sqrt(dot(back, back)) > 1e-4:
+            s["up"] = tuple(_unit(back))
+        if step and 0 < i < n:
+            f = list(s[step])
+            f[4] += lift * math.sin(math.pi * u)
+            s[step] = tuple(f)
+        if i or not spec or spec[-1][0] < t0 - 1e-6:
+            spec.append((t0 + (t1 - t0) * u, s, LINEAR, IN))
+        out.append(s)
     return out
 
 
-KNIFE_TILT = 65.0
-_BOWIE = [((0.16, 0.24, 0.48), (0, 0, 0.0), (0, 0, 0), (112, 66, 36)),
-          ((0.44, 0.12, 0.08), (0, 0.02, 0.27), (0, 0, 0), (222, 170, 58)),
-          ((0.08, 0.3, 1.0), (0, 0.0, 0.8), (0, 0, 0), (196, 204, 214)),
-          ((0.08, 0.17, 0.3), (0, -0.06, 1.38), (28, 0, 0), (196, 204, 214))]
-PROPS["knife_rev"] = dict(PROPS["knife_rev"])
-PROPS["knife_rev"]["boxes"] = [_BOWIE[0]] + _tipped(_BOWIE[1:], KNIFE_TILT)
-PROPS["knife_rev"]["tip"] = tuple(_apply(matrix(KNIFE_TILT, 0.0, 0.0), (0, -0.08, 1.5)))
-KNIFE_TIP = tuple(_apply(matrix(KNIFE_TILT, 0.0, 0.0), (0, -0.04, 0.75)))  # mid-blade: where a reverse-grip cut lands
+def turned(s, deg):
+    """State s with the hips (and so the feet and arm) turned `deg` more
+    about the vertical through the root."""
+    a = math.radians(deg)
+    c, sn = math.cos(a), math.sin(a)
+    out = dict(s)
+    p = list(s["pel"])
+    p[1] += deg
+    p[3], p[5] = p[3] * c + p[5] * sn, -p[3] * sn + p[5] * c
+    out["pel"] = tuple(p)
+    for k in ("rf", "lf"):
+        x, z, yaw, turn, lift, pitch = s[k]
+        out[k] = (x * c + z * sn, -x * sn + z * c, yaw + deg, turn, lift, pitch)
+    if "arm" in s:
+        out["arm"] = (s["arm"][0] + deg,) + tuple(s["arm"][1:])
+    if "lw_at" in s:
+        x, y, z = s["lw_at"]
+        out["lw_at"] = (x * c + z * sn, y, -x * sn + z * c)
+    return out
+
+
+def arm_to(s, point):
+    """State s with the right arm aimed so its grip lands on `point` (root
+    space), the blade carrying on the same line."""
+    sh = shoulder("Right", tuple(s["pel"]), tuple(s["chest"]))
+    d = vsub(point, sh)
+    L = math.sqrt(dot(d, d))
+    yaw = math.degrees(math.atan2(-d[0], -d[2]))
+    pitch = math.degrees(math.asin(d[1] / L))
+    return with_(s, arm=(yaw, pitch, L - GRIP_BACK))
+
 
 KNIFE = dict(
-    pel=(0.0, -25.0, 0.0, 0.0, -0.5, 0.0), chest=(-10.0, 6.0, 0.0), hd=(10.0, 19.0, -2.0),
-    rf=(0.85, 0.38, -32.0, 0.0), lf=(-0.62, -0.58, -14.0, -6.0),
-    grip=(0.05, -0.5, -0.8), bl=(-8.0, 48.0), up=(0.0, 0.0, 1.0),
-    lw=(0.5, -0.12, -1.15), lh=(-14.0, 0.0, -10.0),
+    pel=(0.0, -30.0, 0.0, 0.0, -0.62, 0.05), chest=(-12.0, 12.0, 0.0), hd=(10.0, 18.0, -2.0),
+    rf=F(0.95, 0.55, -40.0), lf=F(-0.7, -0.78, -12.0, -6.0),
+    arm=(-12.0, -22.0, 1.42), up=(0.0, 1.0, 0.0),
+    lw=(0.42, 0.22, -0.92), lh=(-14.0, 0.0, -10.0),
 )
 
 
 def knife_idle():
     def at(b):
-        s = with_(KNIFE, pel=(0.0, -25.0, 0.4 * b, 0.0, -0.5 - 0.03 * b, 0.0), chest=(-10.0 - 1.5 * b, 6.0, -0.4 * b),
-                  hd=(10.0 + 0.6 * b, 19.0, -2.0))
-        s["lw"] = (0.5, -0.12 + 0.03 * b, -1.15)
-        return s
+        return with_(KNIFE, pel=(0.0, -30.0, 0.0, 0.0, -0.62 - 0.035 * b, 0.05), chest=(-12.0 - 1.5 * b, 12.0, 0.0),
+                     hd=(10.0 + 0.8 * b, 18.0, -2.0), arm=(-12.0, -22.0 - 2.0 * b, 1.42))
     return keys_of([(0.0, at(0), CUBIC, INOUT), (1.5, at(1), CUBIC, INOUT), (3.0, at(0), CUBIC, INOUT)])
 
 
-clip("KnifeIdle", knife_idle(), loop=True, priority=IDLE, group="Knife", label="Idle",
-     desc="Bowie knife in a reverse grip: low crouch, left side toward the target, knife fist low and forward by "
-          "the right hip with the blade jutting back out of it, left hand open out in front as a guard. Breathing.",
-     props=[("knife_rev", [(0.0, "R")])])
-
-
 def knife_slash1():
-    """Reverse-grip hook: the fist cocked back by the right hip, then whipped
-    round to the left at chest height, the steel trailing it through the cut,
-    and the arm held out along the way the chest now faces."""
-    wind = with_(KNIFE, pel=(0.0, -38.0, 0.0, 0.0, -0.58, 0.06), chest=(-8.0, -20.0, 4.0), hd=(8.0, 50.0, 0.0),
-                 bl=(-60.0, 30.0), lw=(0.45, 0.0, -1.0))
-    wind = with_(wind, grip=(0.35, -0.35, 0.05))
-    through = with_(KNIFE, pel=(0.0, 14.0, 0.0, 0.0, -0.62, -0.12), chest=(-16.0, 34.0, -4.0), hd=(10.0, -42.0, 0.0),
-                    bl=(70.0, 8.0), lw=(0.6, -0.55, 0.0))
-    through = with_(through, grip=ahead(through, 1.35, -0.25, 0.25))
-    spec = [(0.0, KNIFE, CUBIC, OUT_), (0.09, wind, LINEAR, IN)]
-    end = swing(spec, 0.10, 0.155, wind, through, 4, curve=(0.0, 0.15, -0.5))
-    spec += [(0.3, end, CUBIC, INOUT), (0.5, KNIFE, CUBIC, INOUT)]
+    """Combo 1, right to left: coiled hard to the right with the arm cocked
+    out behind, then the hips and shoulders unwind and the locked arm sweeps
+    the blade in a flat arc across to the far left as the left foot lunges."""
+    wind = with_(KNIFE, pel=(0.0, -55.0, 0.0, 0.1, -0.66, 0.15), chest=(-6.0, -32.0, 4.0), hd=(8.0, 70.0, 0.0),
+                 arm=(-122.0, 8.0, 1.35), lw=(0.1, 0.12, -1.15), lh=(-20.0, 0.0, 0.0))
+    cocked = with_(wind, arm=(-128.0, 10.0, 1.42))
+    hit = with_(KNIFE, pel=(-4.0, 32.0, 0.0, -0.1, -0.95, -0.5), chest=(-16.0, 32.0, -4.0), hd=(12.0, -55.0, 0.0),
+                rf=F(0.95, 0.75, -30.0, 0.0, 0.0, -30.0), lf=F(-0.8, -1.55, 5.0, -6.0),
+                arm=(100.0, -6.0, REACH), lw=(0.85, -0.55, 0.45), lh=(0.0, 0.0, 0.0))
+    spec = [(0.0, KNIFE, CUBIC, OUT_), (0.08, wind, CUBIC, OUT_), (0.1, cocked, LINEAR, IN)]
+    end = arc(spec, 0.1, 0.16, cocked, hit, 6, step="lf")[-1]
+    held = with_(end, arm=(104.0, -7.0, REACH))
+    follow = with_(end, pel=(-6.0, 40.0, 0.0, -0.1, -0.98, -0.52), chest=(-18.0, 38.0, -6.0), hd=(14.0, -62.0, 0.0),
+                   arm=(122.0, -20.0, 1.5))
+    spec += [(0.21, held, LINEAR, IN), (0.3, follow, CUBIC, OUT_), (0.52, KNIFE, CUBIC, INOUT)]
     return keys_of(spec)
 
 
 def knife_slash2():
-    """Backhand rising cut: a dip to the left with the fist down by the left
-    knee, then it rips up and out to the right, the hips snapping back."""
-    wind = with_(KNIFE, pel=(0.0, 8.0, 0.0, 0.0, -0.72, 0.0), chest=(-22.0, 30.0, 6.0), hd=(14.0, -25.0, 0.0),
-                 bl=(80.0, -35.0), lw=(0.55, -0.55, 0.05))
-    wind = with_(wind, grip=ahead(wind, 1.0, -0.95, -0.15))
-    through = with_(KNIFE, pel=(0.0, -42.0, 0.0, 0.0, -0.46, 0.0), chest=(-4.0, -24.0, -6.0), hd=(2.0, 55.0, 0.0),
-                    bl=(-70.0, 55.0), lw=(0.35, -0.1, -1.05))
-    through = with_(through, grip=(0.55, 0.45, -0.85))
-    spec = [(0.0, KNIFE, CUBIC, OUT_), (0.1, wind, LINEAR, IN)]
-    end = swing(spec, 0.11, 0.165, wind, through, 4, curve=(0.1, -0.1, -0.5))
-    spec += [(0.3, end, CUBIC, INOUT), (0.52, KNIFE, CUBIC, INOUT)]
+    """Combo 2, the return: coiled to the left with the arm folded across
+    the body low, then a rising backhand ripped all the way out to the far
+    right at full stretch, the right foot stepping wide."""
+    wind = with_(KNIFE, pel=(0.0, 35.0, 0.0, -0.1, -0.72, -0.1), chest=(-16.0, 32.0, 6.0), hd=(10.0, -60.0, 0.0),
+                 arm=(112.0, -28.0, 1.2), lw=(0.35, -0.5, 0.4), lh=(0.0, 0.0, 0.0))
+    cocked = with_(wind, arm=(118.0, -30.0, 1.25))
+    hit = with_(KNIFE, pel=(0.0, -58.0, 0.0, 0.2, -0.8, 0.0), chest=(-8.0, -36.0, -6.0), hd=(4.0, 75.0, 0.0),
+                rf=F(1.45, -0.15, -80.0), lf=F(-0.6, -0.75, -45.0),
+                arm=(-112.0, 22.0, REACH), lw=(-0.95, -0.4, -0.55), lh=(0.0, 0.0, -20.0))
+    spec = [(0.0, KNIFE, CUBIC, OUT_), (0.08, wind, CUBIC, OUT_), (0.1, cocked, LINEAR, IN)]
+    end = arc(spec, 0.1, 0.16, cocked, hit, 6, step="rf")[-1]
+    held = with_(end, arm=(-116.0, 24.0, REACH))
+    follow = with_(end, pel=(0.0, -64.0, 0.0, 0.2, -0.82, 0.0), chest=(-6.0, -40.0, -8.0), hd=(4.0, 80.0, 0.0),
+                   arm=(-132.0, 34.0, 1.5))
+    spec += [(0.21, held, LINEAR, IN), (0.3, follow, CUBIC, OUT_), (0.54, KNIFE, CUBIC, INOUT)]
     return keys_of(spec)
 
 
-def knife_stab3():
-    """The finisher: rise with the fist high (icepick), the left foot lunges,
-    and the blade is driven down and forward, held, then the step comes back."""
-    rise = with_(KNIFE, pel=(4.0, -18.0, 0.0, 0.0, -0.28, 0.1), chest=(8.0, 0.0, 0.0), hd=(-4.0, 14.0, 0.0),
-                 grip=(-0.2, 0.85, -0.3), bl=(0.0, 85.0), up=(0.0, 0.0, 1.0), lw=(0.55, 0.15, -0.85),
-                 lh=(-30.0, 0.0, -10.0))
-    lunge = with_(KNIFE, pel=(-8.0, -12.0, 0.0, 0.0, -0.92, -0.55), chest=(-26.0, 10.0, 0.0), hd=(22.0, 8.0, 0.0),
-                  rf=(0.85, 0.38, -32.0, 0.0, 0.0, -35.0), lf=(-0.5, -1.55, -8.0, -6.0),
-                  grip=(-0.3, -0.55, -1.25), bl=(0.0, 30.0), up=(0.0, 0.0, 1.0), lw=(0.6, -0.65, 0.5),
-                  lh=(0.0, 0.0, 0.0))
-    spec = [(0.0, KNIFE, CUBIC, OUT_), (0.14, rise, LINEAR, IN),
-            (0.18, with_(rise, pel=(5.0, -18.0, 0.0, 0.0, -0.26, 0.12)), LINEAR, IN)]
-    mid = lerp(rise, lunge, 0.45)
-    mid["lf"] = (-0.52, -1.1, -10.0, -6.0, 0.35, 0.0)  # the lead foot in the air
-    spec.append((0.21, mid, LINEAR, IN))
-    spec.append((0.25, lunge, CUBIC, OUT_))
-    back = lerp(lunge, KNIFE, 0.5)
-    back["lf"] = (-0.55, -1.05, -12.0, -6.0, 0.3, 0.0)
-    spec += [(0.48, lunge, CUBIC, INOUT), (0.58, back, CUBIC, INOUT), (0.72, KNIFE, CUBIC, INOUT)]
+SPIN_T0, SPIN_T1 = 0.16, 0.38       # arm out, sweeping a full circle
+PLUNGE_T0, PLUNGE_T1 = 0.44, 0.5    # over the top and down into the ground
+
+
+def knife_slash3():
+    """The finisher: a deep crouch coiled right, a jump with a full turn and
+    more in the air, the locked arm held straight out so the blade sweeps a
+    circle round the body, then it comes up over the head and is driven
+    straight down into the ground in front as the body lands in a crouch on
+    one knee with the left hand planted. Held, then up to the guard."""
+    crouch = with_(KNIFE, pel=(6.0, -45.0, 0.0, 0.0, -1.0, 0.1), chest=(-20.0, -15.0, 0.0), hd=(16.0, 50.0, 0.0),
+                   rf=F(0.8, 0.45, -50.0), lf=F(-0.75, -0.6, -30.0, -6.0),
+                   arm=(40.0, -35.0, 1.05), up=(0.0, 1.0, 0.0), lw=(0.55, -0.35, -0.6), lh=(0.0, 0.0, 0.0))
+
+    def air(face, y, tuck, arm_pitch=-6.0, reach=REACH):
+        """In the air with the chest facing `face`, hips `y` up, feet tucked
+        `tuck` under, the arm straight out from the right side."""
+        s = dict(KNIFE, pel=(0.0, 0.0, 0.0, 0.0, y, 0.0), chest=(-8.0, -15.0, 0.0), hd=(6.0, 15.0, 0.0),
+                 rf=F(0.5, 0.35, 0.0, 0.0, y + tuck, -25.0), lf=F(-0.5, -0.25, 0.0, -6.0, y + tuck + 0.15, -10.0),
+                 arm=(-15.0 - 90.0, arm_pitch, reach), lw=(-0.2, 0.25, 0.75), lh=(0.0, 0.0, 0.0))
+        s = turned(s, face + 15.0)
+        s["up"] = tuple(bdir(face - 180.0, 0.0))  # the spine trails the turn
+        return s
+
+    spec = [(0.0, KNIFE, CUBIC, OUT_), (0.1, crouch, CUBIC, OUT_)]
+    spec.append((0.14, air(-60.0, -0.15, 0.05, -20.0, 1.3), LINEAR, IN))
+    n = 8
+    heights = [0.25, 0.5, 0.68, 0.78, 0.8, 0.76, 0.66, 0.55, 0.42]
+    for i in range(n + 1):
+        u = i / n
+        spec.append((SPIN_T0 + (SPIN_T1 - SPIN_T0) * u, air(-60.0 + 330.0 * u, heights[i], 0.55), LINEAR, IN))
+    # up over the head while the turn finishes and the body starts down
+    top = with_(air(320.0, 0.3, 0.45), chest=(10.0, -10.0, 0.0), hd=(-6.0, 10.0, 0.0), arm=(345.0, 78.0, 1.45),
+                up=(0.0, 0.0, 1.0), lw=(-0.25, 0.4, -0.8))
+    spec.append((PLUNGE_T0, top, CUBIC, IN))
+    land = with_(KNIFE, pel=(-10.0, 352.0, 0.0, 0.0, -1.22, -0.35), chest=(-32.0, 8.0, 0.0), hd=(24.0, -4.0, 0.0),
+                 rf=F(0.55, 0.85, 350.0, 0.0, 0.0, -55.0), lf=F(-0.6, -1.2, 350.0, -6.0),
+                 arm=(365.0, -64.0, REACH), lw_at=(-1.05, -2.95, -0.75), lh=(0.0, 0.0, 0.0))
+    land_end = arc(spec, PLUNGE_T0, PLUNGE_T1, top, land, 3)[-1]
+    sink = with_(land_end, pel=(-12.0, 352.0, 0.0, 0.0, -1.28, -0.37))
+    rise = lerp(land_end, turned(KNIFE, 360.0), 0.45)
+    rise["rf"] = F(0.75, 0.7, 340.0, 0.0, 0.08, -20.0)
+    rise.pop("lw_at", None)
+    rise["lw"] = (0.3, -0.6, -0.5)
+    spec += [(0.64, sink, CUBIC, OUT_), (0.82, sink, CUBIC, INOUT), (0.96, rise, CUBIC, INOUT),
+             (1.12, turned(KNIFE, 360.0), CUBIC, INOUT)]
+    return keys_of(spec)
+
+
+AIR_T0, AIR_T1 = 0.1, 0.17
+
+
+def knife_air_stab():
+    """Already in the air: both hands take the knife up over the head, the
+    body arching, then it plunges over the top and straight down below the
+    feet with the knees tucked up, and holds there for the fall."""
+    two = (-0.32, 0.0, 0.05)   # the left wrist beside the right: both hands on the knife
+    raise_ = dict(KNIFE, pel=(12.0, 0.0, 0.0, 0.0, 0.0, 0.0), chest=(12.0, 0.0, 0.0), hd=(-12.0, 0.0, 0.0),
+                  rf=F(0.45, 0.55, 0.0, 0.0, 0.7, -35.0), lf=F(-0.45, 0.3, 0.0, -6.0, 0.95, -25.0),
+                  arm=(0.0, 82.0, 1.45), up=(0.0, 0.0, 1.0), lw_r=two, lh=(0.0, 0.0, 0.0))
+    peak = with_(raise_, arm=(0.0, 86.0, 1.5), chest=(15.0, 0.0, 0.0))
+    plunge = dict(KNIFE, pel=(-22.0, 0.0, 0.0, 0.0, 0.15, 0.0), chest=(-26.0, 0.0, 0.0), hd=(28.0, 0.0, 0.0),
+                  rf=F(0.45, -0.35, 0.0, 0.0, 1.25, 10.0), lf=F(-0.45, -0.15, 0.0, -6.0, 1.1, 0.0),
+                  arm=(0.0, -86.0, REACH), up=(0.0, 0.0, -1.0), lw_r=two, lh=(0.0, 0.0, 0.0))
+    spec = [(0.0, raise_, CUBIC, OUT_), (0.08, peak, LINEAR, IN), (AIR_T0, peak, LINEAR, IN)]
+    arc(spec, AIR_T0, AIR_T1, peak, plunge, 4)
+    spec.append((0.45, with_(plunge, pel=(-24.0, 0.0, 0.0, 0.0, 0.12, 0.0)), CUBIC, INOUT))
     return keys_of(spec)
 
 
 def knife_draw():
-    """Hand back to the right hip where the knife rides handle up, out in a
-    forward grip, flipped once end over end in the fingers into the reverse
-    grip, and into the guard (upper body; worked out on level hips)."""
-    base = with_(KNIFE, pel=(0.0, 0.0, 0.0, 0.0, -0.04, 0.0), rf=(0.5, 0.0, 0.0, 0.0), lf=(-0.5, 0.0, 0.0, 0.0))
-    loose = with_(base, chest=(-2.0, 0.0, 0.0), hd=(2.0, 0.0, 0.0), grip=(0.45, -1.4, -0.35), bl=(0.0, -70.0),
+    """Hand back to the sheath on the right hip (handle up, blade down the
+    thigh), the knife ripped out and up in one rising arc out to the front
+    right at full stretch, held a beat, then down into the guard (upper
+    body; worked out on level hips)."""
+    base = dict(pel=(0.0, 0.0, 0.0, 0.0, -0.04, 0.0), rf=F(0.5, 0.0), lf=F(-0.5, 0.0))
+    loose = with_(KNIFE, **base, chest=(-2.0, 0.0, 0.0), hd=(2.0, 0.0, 0.0), arm=(0.0, -82.0, 1.45),
                   up=(0.0, 0.0, -1.0), lw=(-0.45, -1.4, -0.3), lh=(0.0, 0.0, 0.0))
-    # the hand aims back 25 degrees down, so the steel (KNIFE_TILT off the hand's line) hangs straight down the leg
-    grab = with_(base, chest=(-12.0, -18.0, -6.0), hd=(6.0, 10.0, 0.0), bl=(180.0, -25.0), up=(0.0, -0.907, -0.423),
+    grab = with_(KNIFE, **base, chest=(-10.0, -16.0, -6.0), hd=(6.0, 10.0, 0.0), up=(0.0, 0.0, -1.0),
                  lw=(-0.4, -1.3, -0.4), lh=(0.0, 0.0, 0.0))
-    grab = at_point(grab, (0.62, -0.72, 0.58))
-    out = with_(base, chest=(-6.0, 6.0, 0.0), hd=(6.0, 6.0, 0.0), grip=(-0.3, -0.35, -0.95), bl=(0.0, 15.0),
-                up=(0.0, 1.0, 0.0), lw=(0.45, -0.3, -1.0), lh=(-14.0, 0.0, -10.0))
-    toss = with_(out, grip=(-0.3, -0.2, -0.95))
-    guard = with_(KNIFE, pel=base["pel"], rf=base["rf"], lf=base["lf"])
-    spec = [(0.0, loose, CUBIC, OUT_), (0.1, grab, CUBIC, OUT_), (0.2, out, LINEAR, IN), (0.25, toss, LINEAR, IN),
-            (0.3, out, CUBIC, OUT_), (0.4, guard, CUBIC, INOUT)]
+    grab = arm_to(grab, (0.72, -0.72, 0.45))
+    flash = with_(KNIFE, **base, chest=(-2.0, -14.0, 0.0), hd=(-4.0, 12.0, 0.0), arm=(320.0, 32.0, REACH),
+                  lw=(0.35, -0.55, 0.35), lh=(0.0, 0.0, 0.0))
+    guard = with_(KNIFE, **base, arm=(348.0, -22.0, 1.42))
+    spec = [(0.0, loose, CUBIC, OUT_), (0.1, grab, LINEAR, IN), (0.12, grab, LINEAR, IN)]
+    arc(spec, 0.12, 0.19, grab, flash, 4)
+    spec += [(0.27, with_(spec[-1][1], arm=(322.0, 34.0, REACH)), CUBIC, INOUT), (0.4, guard, CUBIC, INOUT)]
     keys = keys_of(spec)
-    # the sheath sits wherever the hand closes on the handle; the knife is
-    # held flipped (forward grip) until the spin
-    PROPS["knife_rev"]["stow"] = stow_from(keys[1][1], "Right", "LowerTorso", flip=(180.0, 0.0, 0.0))
+    PROPS["knife"]["stow"] = stow_from(keys[1][1], "Right", "LowerTorso")
     return keys
 
 
+KNIFE_PROPS = [("knife", [(0.0, "R")])]
+clip("KnifeIdle", knife_idle(), loop=True, priority=IDLE, group="Knife", label="Idle",
+     desc="Bowie knife in a forward grip: low wide stance, left foot ahead, the knife arm out in front with the "
+          "point aimed low at the target, the left hand up open by the chin. Breathing.", props=KNIFE_PROPS)
 clip("KnifeDraw", knife_draw(), loop=False, priority=ACTION2, only=UPPER, group="Knife", label="Draw",
-     desc="Hand back to the sheath on the right hip, the knife out in a forward grip, flipped end over end in the "
-          "fingers into the reverse grip (0.2-0.3 s), into the guard. Upper body.",
-     props=[("knife_rev", [(0.0, "stow"), (0.1, "R@0,0,0,180,0,0"), (0.22, "R@0,0,0,225,0,0"),
-                           (0.245, "R@0,0,0,270,0,0"), (0.27, "R@0,0,0,315,0,0"), (0.295, "R")])],
-     lua="KnifeDraw: in the hand at 0.1 s (sheath -> hand, forward grip = grip turned 180 about X); "
-         "flip to the reverse grip 0.2-0.3 s")
+     desc="Hand back to the sheath on the right hip, the knife ripped out and up in one rising arc out to the front "
+          "right at full stretch, held a beat, then down into the guard. Upper body.",
+     props=[("knife", [(0.0, "stow"), (0.1, "R")])],
+     lua="KnifeDraw: in the hand at 0.1 s; the rising flourish 0.12-0.19 s (no hit)")
 
-_k1, _k2, _k3 = knife_slash1(), knife_slash2(), knife_stab3()
-KNIFE_PROPS = [("knife_rev", [(0.0, "R")])]
+
+def _hit(keys, t):
+    return tip_of(keys, t, "Right", KNIFE_TIP)
+
+
+def _front(keys, t0, t1):
+    """The key inside a sweep where the blade points most nearly straight ahead."""
+    best = None
+    for t, pose, _, _ in keys:
+        if t0 - 1e-6 <= t <= t1 + 1e-6:
+            a = grip_frame(fk(pose), "Right")[1]
+            b = tip_of([(t, pose)], t, "Right", KNIFE_TIP)
+            ahead_by = a[2] - b[2]  # how far the blade runs toward -Z
+            if best is None or ahead_by > best[0]:
+                best = (ahead_by, t)
+    return best[1]
+
+
+_k1, _k2, _k3, _ka = knife_slash1(), knife_slash2(), knife_slash3(), knife_air_stab()
+_h1, _h2, _h3 = _front(_k1, 0.1, 0.16), _front(_k2, 0.1, 0.16), _front(_k3, SPIN_T0, SPIN_T1)
 clip("KnifeSlash1", _k1, loop=False, priority=ACTION, group="Knife", label="Slash 1",
-     desc="Combo 1: fist cocked back by the hip, then a reverse-grip hook whipped round to the left, hips and "
-          "shoulders turning through it; held, then back to the guard.",
-     props=KNIFE_PROPS, events=[(0.10, "swing", ("knife_rev", 0.155)),
-                                (0.1275, "hit", tip_of(_k1, 0.1275, "Right", KNIFE_TIP))],
-     lua="KnifeSlash1: hit 0.13 s")
+     desc="Combo 1: coiled hard right with the arm cocked out behind, then the hips and shoulders unwind and the "
+          "locked arm sweeps the blade flat across to the far left as the left foot lunges; held, follow-through, "
+          "back to the guard.",
+     props=KNIFE_PROPS, events=[(0.1, "swing", ("knife", 0.16)), (_h1, "hit", _hit(_k1, _h1))],
+     lua="KnifeSlash1: hit %.3f s, chains from 0.24 s" % _h1)
 clip("KnifeSlash2", _k2, loop=False, priority=ACTION, group="Knife", label="Slash 2",
-     desc="Combo 2: a dip to the left, then a backhand cut ripped up and out to the right.",
-     props=KNIFE_PROPS, events=[(0.11, "swing", ("knife_rev", 0.165)),
-                                (0.1375, "hit", tip_of(_k2, 0.1375, "Right", KNIFE_TIP))],
-     lua="KnifeSlash2: hit 0.14 s")
-clip("KnifeStab3", _k3, loop=False, priority=ACTION, group="Knife", label="Stab 3",
-     desc="Finisher: rise with the knife high, lunge on the left foot and drive it down and forward, hold, step "
-          "back.",
-     props=KNIFE_PROPS, events=[(0.21, "swing", ("knife_rev", 0.25)),
-                                (0.25, "hit", tip_of(_k3, 0.25, "Right", KNIFE_TIP))],
-     lua="KnifeStab3: hit 0.25 s (lunge: the left foot steps 1 stud ahead and back)")
+     desc="Combo 2, the return: coiled left with the arm folded low across the body, then a rising backhand "
+          "ripped out to the far right at full stretch, the right foot stepping wide; held, follow-through.",
+     props=KNIFE_PROPS, events=[(0.1, "swing", ("knife", 0.16)), (_h2, "hit", _hit(_k2, _h2))],
+     lua="KnifeSlash2: hit %.3f s, chains from 0.24 s" % _h2)
+clip("KnifeSlash3", _k3, loop=False, priority=ACTION, group="Knife", label="Slash 3",
+     desc="Finisher: deep crouch, a jump with a full turn in the air, the locked arm out so the blade sweeps a "
+          "circle round the body, then up over the head and driven straight down into the ground as the body "
+          "lands on one knee with the left hand planted; held, then up to the guard.",
+     props=KNIFE_PROPS,
+     events=[(SPIN_T0, "swing", ("knife", SPIN_T1)), (_h3, "hit", _hit(_k3, _h3)),
+             (PLUNGE_T0, "swing", ("knife", PLUNGE_T1)), (PLUNGE_T1, "hit", _hit(_k3, PLUNGE_T1))],
+     lua="KnifeSlash3: spin 0.16-0.38 s (hit %.3f s in front; the blade circles the body, so a radius check "
+         "suits it), stab into the ground 0.50 s; feet off the ground 0.14-0.47 s; holds the landing to 0.82 s"
+         % _h3)
+clip("KnifeAirStab", _ka, loop=False, priority=ACTION, group="Knife", label="Air stab",
+     desc="In the air: both hands take the knife up over the head, the body arched, then it plunges over the "
+          "top and straight down below the feet with the knees tucked up; holds that pose for the fall.",
+     props=KNIFE_PROPS,
+     events=[(AIR_T0, "swing", ("knife", AIR_T1)), (AIR_T1, "hit", _hit(_ka, AIR_T1))],
+     lua="KnifeAirStab: plunge pose from 0.17 s, held to 0.45 s: freeze it there (AdjustSpeed 0) until the "
+         "landing, then deal the hit where the point lands")
 
 
 # --- the cavalry saber ---------------------------------------------------------------
@@ -500,7 +660,7 @@ def saber_slash3():
                    grip=(-0.25, 0.75, 0.05), bl=(0.0, 140.0), up=(0.0, -0.6, 0.8),
                    lw=(0.3, 0.55, -0.6), lh=(-20.0, 0.0, 0.0))
     air = with_(crouch, pel=(-4.0, 6.0, 0.0, 0.0, 0.22, -0.3), chest=(10.0, 6.0, 0.0), hd=(-10.0, -10.0, 0.0),
-                rf=(0.42, -0.65, 12.0, -2.0, 0.55, -20.0), lf=(-0.6, 0.05, 30.0, -10.0, 0.45, -30.0),
+                rf=(0.42, -0.65, 12.0, -2.0, 0.8, -20.0), lf=(-0.6, 0.05, 30.0, -10.0, 0.47, -30.0),
                 grip=(-0.2, 0.9, -0.15), bl=(0.0, 112.0), lw=(0.35, 0.75, -0.55))
     crash = with_(SABER, pel=(-10.0, 12.0, 0.0, 0.0, -1.05, -0.5), chest=(-30.0, 4.0, 0.0), hd=(24.0, -14.0, 0.0),
                   rf=(0.45, -1.4, 12.0, -2.0), lf=(-0.65, 0.55, 30.0, -10.0, 0.0, -40.0),

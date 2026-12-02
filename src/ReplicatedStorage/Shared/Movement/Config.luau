@@ -138,12 +138,16 @@ Config.Library = {
 	bothBarrels = { id = 94752990549768 }, -- sink and brace, both barrels, thrown back over the rear foot, freeze frame (whole body; shot at 0.16 s)
 	pointBlank = { id = 125855458073672 }, -- sawed-off: coil, lunge in, shot at arm's length (whole body; shot at 0.3 s)
 	shockwave = { id = 122092303975290 }, -- gun raised high, slammed muzzle-down into the ground in a deep crouch, the blast throws the body up (whole body; shot at 0.42 s)
-	-- Knife (reverse grip).
-	knifeIdle = { id = 109971513834646 }, -- low crouch, knife fist by the hip, blade jutting back, left hand guarding (loops)
-	knifeDraw = { id = 83955646581962 }, -- out of the hip sheath, flipped end over end into the reverse grip (upper body)
-	knifeSlash1 = { id = 112070633784570 }, -- combo 1: reverse-grip hook whipped round to the left (hit 0.13 s, chains from 0.30)
-	knifeSlash2 = { id = 113487732706098 }, -- combo 2: dip, then a backhand cut ripped up and out to the right (hit 0.14 s, chains from 0.30)
-	knifeStab3 = { id = 104333536305636 }, -- finisher: rise, lunge and drive it down and forward (hit 0.25 s)
+	-- Knife (forward grip, arm locked at contact; redone 2026-12-02 at the
+	-- user's ask). The first reverse-grip set was 109971513834646 (idle),
+	-- 83955646581962 (draw), 112070633784570, 113487732706098 (slashes) and
+	-- 104333536305636 (Stab3).
+	knifeIdle = { id = 121731800670452 }, -- low wide stance, left foot forward, knife arm out in front, point low (loops)
+	knifeDraw = { id = 121536449936740 }, -- ripped from the right hip sheath in one rising full-stretch arc, then the guard (upper body)
+	knifeSlash1 = { id = 90234611597660 }, -- combo 1: coil right, straight arm swept flat across to the far left with a lunge (hit 0.13 s, chains from 0.24)
+	knifeSlash2 = { id = 128778443285772 }, -- combo 2: rising backhand ripped out to the far right, right foot wide (hit 0.13 s, chains from 0.24)
+	knifeSlash3 = { id = 102931945413319 }, -- finisher: crouch, jump with a full spin (arm out, hit 0.27 s), then driven into the ground on landing (hit 0.50 s)
+	knifeAirStab = { id = 117138817167821 }, -- in the air: both hands overhead, plunged straight down below the feet (hit 0.17 s; hold the last pose until landing)
 	-- Fists.
 	fistGuard = { id = 138269796415681 }, -- boxer's guard, left side forward, bouncing (loops)
 	jab = { id = 90242643976388 }, -- left jab (hit 0.08 s)
