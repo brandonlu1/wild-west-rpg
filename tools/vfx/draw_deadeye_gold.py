@@ -7,7 +7,7 @@ ember), no outlines. Colour is in the texture, so the game tints them white.
 Run (numpy comes with Blender):
   blender.exe --background --factory-startup --python tools/vfx/draw_deadeye_gold.py -- <out folder>
 
-  core_a/b.png   128x256  Beam texture. A Beam lays its texture transposed:
+  core_a/b.png   128x256  Beam texture (soft white glow, fades into the body). A Beam lays its texture transposed:
                           X runs ACROSS the beam, Y ALONG it (tiles), so the
                           ramp is across X; the edge wobbles along Y
   body_a/b.png   128x256  the glow shell round the core: faint in the middle,
@@ -74,19 +74,25 @@ def waves(v, seed, amp):
 
 
 def beam_tex(name, seed, shell):
+    """Blended, not banded (user, 2026-12-01: "the colors arent blended"):
+    the body carries the whole ramp across its width, white-hot in the
+    middle through warm yellow and gold to ember at its crisp, wobbly edge;
+    the core is a soft white glow fading out into the body (no edge of its
+    own), so the two read as one continuous gradient."""
     w, h = 128, 256
     y, x = np.mgrid[0:h, 0:w]
     d = np.abs((x + 0.5) / w * 2 - 1)  # 0 middle, 1 edge of the image
     v = (y + 0.5) / h
-    edge = (0.78 if not shell else 0.86) + waves(v, seed, 0.1 if not shell else 0.14)
-    sd = d - edge
-    a = crisp(sd, 2 / w)
-    t = d / edge
     if shell:
-        rgb = ramp(t, [(0, WARM), (0.5, GOLDEN), (1, EMBER)])
-        a = a * (0.2 + 0.8 * np.clip(t, 0, 1) ** 1.4)
+        edge = 0.9 + waves(v, seed, 0.08)
+        t = d / edge
+        rgb = ramp(t, [(0, HOT), (0.22, HOT), (0.5, WARM), (0.78, GOLDEN), (1, EMBER)])
+        a = crisp(d - edge, 2 / w)
     else:
-        rgb = ramp(t, [(0, HOT), (0.55, HOT), (1, WARM)])
+        edge = 0.85 + waves(v, seed, 0.06)
+        t = np.clip(d / edge, 0, 1)
+        rgb = ramp(t, [(0, HOT), (1, WARM)])
+        a = (1 - t) ** 1.3  # soft: it fades into the body
     save(name, rgb, a)
 
 

@@ -21,7 +21,10 @@
 	           DustDevilArt module inside this one. Deadeye's rifle, charge
 	           sigil and beam: DeadeyeArt (no spray: it fires no pistols).
 	           Hailstorm's gatling, upward spray, rain and warning ring:
-	           HailstormArt (no pistol spray either).
+	           HailstormArt (no pistol spray either). The 2026-12-01
+	           Legendaries: GhostTrainArt, RoundupArt, DeadMansHandArt
+	           (it also takes Results "brandMarks") and SheriffStarArt,
+	           built from LegendFx's flipbook puffs, bursts and rings.
 	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
@@ -52,6 +55,11 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local DeadeyeArt = require(script.DeadeyeArt)
 local DustDevilArt = require(script.DustDevilArt)
 local HailstormArt = require(script.HailstormArt)
+-- The 2026-12-01 Legendaries (each draws only its own kind of Brand).
+local DeadMansHandArt = require(script.DeadMansHandArt)
+local GhostTrainArt = require(script.GhostTrainArt)
+local RoundupArt = require(script.RoundupArt)
+local SheriffStarArt = require(script.SheriffStarArt)
 
 local BrandController = {}
 
@@ -155,6 +163,10 @@ local function drawSprays(users: { DustDevilArt.User })
 end
 
 local function onResult(result: any)
+	if typeof(result) == "table" and result.kind == "brandMarks" then
+		DeadMansHandArt.onMarks(result)
+		return
+	end
 	if typeof(result) ~= "table" or result.kind ~= "brandShot" then
 		return
 	end
@@ -228,6 +240,10 @@ function BrandController.start()
 		DustDevilArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		DeadeyeArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		HailstormArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		GhostTrainArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		RoundupArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		DeadMansHandArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		SheriffStarArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		updateSlot()
 	end)
 end

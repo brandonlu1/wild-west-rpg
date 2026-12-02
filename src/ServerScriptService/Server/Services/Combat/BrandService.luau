@@ -56,6 +56,23 @@
 	  - the rain keeps falling after the shooter can move again; rounds still
 	    in the air when the shooter is knocked out never land.
 
+	The 2026-12-01 Legendaries, each from the same clock arithmetic clients
+	draw from (Movement.Brand), so nothing is sent except Dead Man's Hand's
+	marks:
+	  - Ghost Train: everyone in the track (width/2 of the aim's line) whose
+	    spot the locomotive's nose has reached is hit once, finisher weight,
+	    and thrown ahead and up (NPCs). Walls don't stop it.
+	  - Roundup: as the loop lands, everyone inside it is caught: a little
+	    damage, then an AlignPosition drags each NPC into a bundle at the
+	    middle, holds it, hauls it up and slams it down (the damage, finisher
+	    weight). Players caught take the damage but aren't moved. Every NPC
+	    caught carries the "Roped" attribute while tied.
+	  - Dead Man's Hand: up to `cards` targets in the domain, nearest first,
+	    picked as the cards leave the hand and sent (Results "brandMarks"),
+	    then each card's shot hurts its target and splashes those near it.
+	  - Sheriff's Star: every `tick` the star cuts everyone within reach of
+	    it, up to `cap` per target; grinding, it drags NPCs in.
+
 	  BrandService.addNpc(model, record, scale)   an NPC model that can use a
 	      Brand: its Entities record, and what its damage is multiplied by.
 	      The model carries the "Brand" attribute (and "Power", if not 1).
@@ -75,6 +92,7 @@
 	  [ ] A real cooldown and a charge meter instead of the 2-second dev cooldown
 ]]
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -115,6 +133,10 @@ type Use = {
 	struck: { [any]: boolean },
 	rounds: { any }?,
 	taken: { [any]: number },
+	caught: { any }?, -- Roundup: who the loop caught
+	slammed: boolean?,
+	done: boolean?,
+	marks: { any }?, -- Dead Man's Hand: the marked targets
 }
 local uses: { [Model]: Use } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -421,6 +443,369 @@ local function rain(user: User, brand: Brands.Brand, use: Use, started: number, 
 	end
 end
 
+-- The 2026-12-01 Legendaries -------------------------------------------------
+
+-- Everyone a Brand can hit near `point` (a wide net: `within` studs in a
+-- straight line), each as one target: its key (the Entities record, or the
+-- Player), its root, and how to hurt it. An NPC shooter never gets itself;
+-- a player's Brand reaches other players only if the Brand says so.
+type Target = {
+	key: any,
+	model: Model,
+	root: BasePart,
+	npc: boolean,
+	hurt: (amount: number, weight: string, position: Vector3, direction: Vector3) -> (),
+}
+
+local function targetsNear(user: User, brand: Brands.Brand, point: Vector3, within: number): { Target }
+	local list: { Target } = {}
+	for _, record in services.Entities.within(point, within) do
+		if record == user.record or not record.alive then
+			continue
+		end
+		table.insert(list, {
+			key = record,
+			model = record.model,
+			root = record.root,
+			npc = true,
+			hurt = function(amount, weight, position, direction)
+				services.DamageChain.hit({
+					target = record,
+					zone = "Body",
+					damage = amount,
+					weight = weight,
+					position = position,
+					direction = direction,
+					shooter = user.player,
+				})
+			end,
+		})
+	end
+	if user.player == nil or brand.hitsPlayers then
+		for _, other in Players:GetPlayers() do
+			local character = other.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if
+				other ~= user.player
+				and character
+				and humanoid
+				and humanoid.Health > 0
+				and root
+				and root:IsA("BasePart")
+				and (root.Position - point).Magnitude <= within
+			then
+				table.insert(list, {
+					key = other,
+					model = character,
+					root = root,
+					npc = false,
+					hurt = function(amount)
+						humanoid:TakeDamage(amount)
+					end,
+				})
+			end
+		end
+	end
+	return list
+end
+
+local function userAlive(user: User): boolean
+	if user.player then
+		local humanoid = user.model:FindFirstChildOfClass("Humanoid")
+		return humanoid ~= nil and humanoid.Health > 0
+	end
+	return user.record ~= nil and user.record.alive
+end
+
+local function powered(user: User, brand: Brands.Brand): (number, number)
+	local owner: Instance = user.player or user.model
+	local scaled = Brands.scaled(brand, owner:GetAttribute("Power"))
+	return scaled.damage * user.scale, scaled.radius
+end
+
+-- Ghost Train: everyone in the track whose spot the nose has reached is hit
+-- once and thrown ahead and up. A ghost: walls don't stop it.
+local function train(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	if elapsed < brand.riseSeconds or elapsed > brand.riseSeconds + (brand.actSeconds or 0) + 0.1 then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	if at == nil or not userAlive(user) then
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local nose = math.min(Movement.Brand.trainNose(brand, elapsed), reach)
+	local tail = nose - (brand.trainLength or 30) - 4
+	local half = (brand.width or 12) / 2
+	local launch = brand.launch or Vector2.new(40, 50)
+	local middle = at + aim * (reach / 2)
+	for _, target in targetsNear(user, brand, middle, reach / 2 + half + TALL + 4) do
+		if use.struck[target.key] then
+			continue
+		end
+		local position = target.root.Position
+		local off = position - at
+		local along = off:Dot(aim)
+		local side = Vector3.new(off.X, 0, off.Z) - aim * along
+		if along <= nose and along >= tail and side.Magnitude <= half and math.abs(off.Y) <= TALL then
+			use.struck[target.key] = true
+			local point = target.root.CFrame:PointToWorldSpace(BODY)
+			target.hurt(damage, brand.finisher, point, aim)
+			if target.npc and not target.root.Anchored then
+				-- thrown off the tracks: ahead, up, and a little to the side it stood on
+				local outward = if side.Magnitude > 0.1 then side.Unit else Vector3.zero
+				target.root.AssemblyLinearVelocity = aim * launch.X + outward * 12 + Vector3.new(0, launch.Y, 0)
+			end
+		end
+	end
+end
+
+-- Roundup: one AlignPosition per caught NPC, moving it where the catch says.
+type Caught = { target: Target, from: Vector3, slot: Vector3, attachment: Attachment?, align: AlignPosition? }
+
+local function holdAt(caught: Caught, goal: Vector3)
+	if not caught.target.npc or caught.target.root.Anchored or caught.target.root.Parent == nil then
+		return
+	end
+	if caught.align == nil then
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "RoundupHold"
+		attachment.Parent = caught.target.root
+		local align = Instance.new("AlignPosition")
+		align.Name = "RoundupHold"
+		align.Mode = Enum.PositionAlignmentMode.OneAttachment
+		align.Attachment0 = attachment
+		align.MaxForce = 1e7
+		align.MaxVelocity = 400
+		align.Responsiveness = 120
+		align.Parent = caught.target.root
+		-- never outlives the catch, whatever happens to the thrower
+		Debris:AddItem(attachment, 4)
+		Debris:AddItem(align, 4)
+		caught.attachment = attachment
+		caught.align = align
+	end
+	(caught.align :: AlignPosition).Position = goal
+end
+
+local function letGo(use: Use)
+	for _, caught in (use.caught or {}) :: { Caught } do
+		if caught.align then
+			caught.align:Destroy()
+			caught.align = nil
+		end
+		if caught.attachment then
+			caught.attachment:Destroy()
+			caught.attachment = nil
+		end
+		if caught.target.model.Parent then
+			caught.target.model:SetAttribute("Roped", nil)
+		end
+	end
+end
+
+local function lasso(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	local stage, u = Movement.Brand.lassoStage(brand, elapsed)
+	if stage == nil or stage == "swing" or stage == "flying" then
+		if use.caught and stage == nil and not use.done then
+			use.done = true
+			letGo(use)
+		end
+		return
+	end
+	if use.done then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	if at == nil then
+		return
+	end
+	if not userAlive(user) then
+		-- the rope goes slack: everyone caught drops where they are
+		use.done = true
+		letGo(use)
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local centre = groundAt(Movement.Brand.loopCentre(brand, at, aim))
+
+	if use.caught == nil then
+		-- The loop lands: everyone inside it is caught.
+		local caught: { Caught } = {}
+		for _, target in targetsNear(user, brand, centre, reach + TALL) do
+			local off = target.root.Position - centre
+			if Vector3.new(off.X, 0, off.Z).Magnitude <= reach and math.abs(off.Y) <= TALL then
+				table.insert(caught, { target = target, from = target.root.Position, slot = Vector3.zero })
+			end
+		end
+		-- packed round the middle in a tight bundle
+		for index, item in caught do
+			local angle = (index - 1) / math.max(#caught, 1) * 2 * math.pi
+			local ring = if #caught > 1 then 1.3 + 0.25 * #caught else 0
+			item.slot = Vector3.new(math.cos(angle) * ring, 0, math.sin(angle) * ring)
+			item.target.model:SetAttribute("Roped", true)
+			local inward = centre - item.from
+			item.target.hurt(
+				(brand.cinchDamage or 0) * damage / brand.damage,
+				"Gunshot",
+				item.target.root.CFrame:PointToWorldSpace(BODY),
+				if inward.Magnitude > 1e-3 then inward.Unit else aim
+			)
+		end
+		use.caught = caught
+	end
+
+	-- Where the bundle is: dragged in, held, hauled up and slammed.
+	local standing = 3 -- a root's height over the ground it stands on
+	for _, item in use.caught :: { Caught } do
+		local home = centre + item.slot + Vector3.new(0, standing, 0)
+		if stage == "cinch" then
+			local e = 1 - (1 - u) * (1 - u)
+			holdAt(item, item.from:Lerp(home, e))
+		elseif stage == "hold" then
+			holdAt(item, home + Vector3.new(0, 0.6, 0))
+		elseif stage == "slam" then
+			holdAt(item, home + Vector3.new(0, Movement.Brand.slamHeight(brand, u), 0))
+		end
+	end
+	if stage == "slam" and u >= Movement.Brand.SLAM_HIT and not use.slammed then
+		use.slammed = true
+		for _, item in use.caught :: { Caught } do
+			item.target.hurt(damage, brand.finisher, item.target.root.CFrame:PointToWorldSpace(BODY), Vector3.new(0, -1, 0))
+		end
+	end
+end
+
+-- Dead Man's Hand: the targets are picked as the cards leave the hand (the
+-- start of the charge), nearest first, and sent to clients so the cards fly
+-- to the same ones. Each card is shot on time.
+local function cards(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local elapsed = now - started
+	local count = brand.cards or 5
+	if elapsed < (brand.drawSeconds or 0) or use.fired >= count then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	if at == nil then
+		return
+	end
+	local damage, reach = powered(user, brand)
+	if use.marks == nil then
+		local found = {}
+		local root = user.model:FindFirstChild("HumanoidRootPart")
+		local from = if root and root:IsA("BasePart") then root.Position else at
+		for _, target in targetsNear(user, brand, from, reach + TALL) do
+			local off = target.root.Position - from
+			if Vector3.new(off.X, 0, off.Z).Magnitude <= reach and math.abs(off.Y) <= TALL then
+				table.insert(found, { target = target, distance = off.Magnitude })
+			end
+		end
+		table.sort(found, function(a, b)
+			return a.distance < b.distance
+		end)
+		local marks: { Target } = {}
+		for i = 1, math.min(count, #found) do
+			table.insert(marks, found[i].target)
+		end
+		use.marks = marks
+		local models = {}
+		for _, target in marks do
+			table.insert(models, target.model)
+		end
+		Net.toAll("Results", {
+			kind = "brandMarks",
+			shooter = if user.player then user.player.UserId else nil,
+			model = if user.player then nil else user.model,
+			started = started,
+			targets = models,
+		})
+	end
+	if not userAlive(user) then
+		use.fired = count -- the shooter is down: the cards never burst
+		return
+	end
+	local marks = use.marks :: { Target }
+	while use.fired < count and elapsed >= Movement.Brand.cardShotAt(brand, use.fired + 1) do
+		use.fired += 1
+		local n = use.fired
+		local last = n == count
+		local mark = if #marks > 0 then marks[(n - 1) % #marks + 1] else nil
+		local point
+		if mark and mark.root.Parent then
+			point = mark.root.CFrame:PointToWorldSpace(BODY)
+			mark.hurt(damage, if last then brand.finisher else "HeavyShot", point, aim)
+		else
+			-- nobody to mark: the card bursts on the ground ahead
+			local right = Vector3.new(-aim.Z, 0, aim.X)
+			point = groundAt(at + aim * (12 + 3 * n) + right * ((n - 3) * 4))
+		end
+		-- the burst splashes everyone else near the card
+		local splash = brand.splash or 6
+		local splashDamage = (brand.splashDamage or 0) * damage / brand.damage
+		if splashDamage > 0 then
+			for _, other in targetsNear(user, brand, point, splash + 2) do
+				if mark == nil or other.key ~= mark.key then
+					local away = other.root.Position - point
+					other.hurt(splashDamage, "Gunshot", other.root.CFrame:PointToWorldSpace(BODY), if away.Magnitude > 1e-3 then away.Unit else aim)
+				end
+			end
+		end
+	end
+end
+
+-- Sheriff's Star: every tick, everyone within reach of the star takes a cut,
+-- up to the cap; while it grinds it drags anyone near it in.
+local function star(user: User, brand: Brands.Brand, use: Use, started: number, now: number)
+	local tick = brand.tick or 0.1
+	local flight = (brand.outSeconds or 0) + (brand.grindSeconds or 0) + (brand.backSeconds or 0)
+	local total = math.floor(flight / tick + 1e-6)
+	if use.fired >= total then
+		return
+	end
+	local at, aim = Movement.Brand.origin(user.model)
+	if at == nil then
+		return
+	end
+	if not userAlive(user) then
+		use.fired = total -- the thrower is down: the star is gone
+		return
+	end
+	local damage, reach = powered(user, brand)
+	local grown = damage / (brand.damage * user.scale)
+	local cap = (brand.cap or math.huge) * grown * user.scale
+	local root = user.model:FindFirstChild("HumanoidRootPart")
+	local home = if root and root:IsA("BasePart") then root.Position + CHEST else nil
+	local released = brand.riseSeconds + (brand.throwAt or 0)
+	while use.fired < total and now - started >= released + (use.fired + 1) * tick do
+		use.fired += 1
+		local position, stage = Movement.Brand.starAt(brand, released + use.fired * tick, at, aim, home)
+		if position == nil then
+			continue
+		end
+		for _, target in targetsNear(user, brand, position, math.max(reach, brand.pullRadius or 0) + 4) do
+			local off = target.root.Position - position
+			local flat = Vector3.new(off.X, 0, off.Z)
+			if flat.Magnitude <= reach and math.abs(off.Y) <= reach then
+				local room = cap - (use.taken[target.key] or 0)
+				local amount = math.min(damage, room)
+				if amount > 0 then
+					use.taken[target.key] = (use.taken[target.key] or 0) + amount
+					target.hurt(amount, "Gunshot", target.root.CFrame:PointToWorldSpace(BODY), if flat.Magnitude > 1e-3 then flat.Unit else aim)
+				end
+			end
+			-- the grind drags them in
+			if stage == "grind" and target.npc and not target.root.Anchored and flat.Magnitude > 2.5 and flat.Magnitude <= (brand.pullRadius or 0) then
+				local inward = -flat.Unit * (brand.pullSpeed or 0)
+				local v = target.root.AssemblyLinearVelocity
+				target.root.AssemblyLinearVelocity = Vector3.new(inward.X, v.Y, inward.Z)
+			end
+		end
+	end
+end
+
 -- Deals whatever shots of this user's Brand have come due.
 local function deal(user: User, now: number)
 	local model = user.model
@@ -432,8 +817,25 @@ local function deal(user: User, now: number)
 	end
 	local use = uses[model]
 	if use == nil or use.started ~= started then
+		if use and use.caught and not use.done then
+			letGo(use) -- a new use before the last catch let go
+		end
 		use = { started = started, fired = 0, struck = {}, rounds = nil, taken = {} }
 		uses[model] = use
+	end
+
+	if brand.kind == "train" then
+		train(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "lasso" then
+		lasso(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "cards" then
+		cards(user, brand, use :: Use, started, now)
+		return
+	elseif brand.kind == "star" then
+		star(user, brand, use :: Use, started, now)
+		return
 	end
 
 	if brand.kind == "barrage" then
@@ -569,6 +971,16 @@ function BrandService.start()
 	Workspace:GetAttributeChangedSignal("DevBrand"):Connect(function()
 		for _, player in Players:GetPlayers() do
 			equip(player)
+		end
+	end)
+	-- The Legendary test panel (Client BrandTester): pick any Brand. Studio
+	-- only, or the game's owner in a live server.
+	Net.on("BrandPick", function(player: Player, key: any)
+		if not (RunService:IsStudio() or player.UserId == game.CreatorId) then
+			return
+		end
+		if typeof(key) == "string" and Brands.get(key) then
+			BrandService.choose(player, key)
 		end
 	end)
 	RunService.Heartbeat:Connect(update)

@@ -1,34 +1,41 @@
 --[[
 	BrandController.DeadeyeArt: what the Deadeye Brand looks like.
 
-	The look the user picked on 2026-12-01 ("lets go with the gold version"),
-	previewed in Blender by tools/vfx/deadeye_anime_beam.py and matched to a
-	reference screenshot they gave: anime, but not flat cartoon. Crisp
-	silhouettes with a colour ramp INSIDE each piece (white-hot -> warm ->
-	gold -> ember), light adding up where pieces cross, no black outlines,
-	pieces that switch to new shapes every few frames instead of easing. The
-	ramps are baked into the textures (tools/vfx/draw_deadeye_gold.py), so
-	everything here is tinted white.
+	The gold look the user picked (2026-12-01), previewed in Blender by
+	tools/vfx/deadeye_anime_beam.py and built in 3D from that preview's own
+	shapes (user: "i thought we were gonna make the beam and effects 3D through
+	blender?"): tools/vfx/deadeye_meshes.py exports them as one Model,
+	VfxArt.MODELS.deadeyeMeshes, which ArtService loads into
+	ReplicatedStorage.Art.deadeyeMeshes. Crisp shapes, colour blended inside
+	(white-hot -> warm -> gold -> ember), no black outlines, shapes switching
+	every few frames instead of easing.
+
+	How the blend works in Roblox, which can't run Blender's shaders: nested
+	shells. The beam is a white Neon tube inside warm, gold and ember Neon
+	tubes, each wider and more see-through, so from any side it is white in the
+	middle blending out to ember at the edge; the bursts are nested the same
+	way. A crescent is a long gold crescent with a shorter white-hot one inside
+	it, so it is white in the middle and gold at the tips. (A texture would
+	carry a gradient, but Roblox doesn't let a textured part glow.)
 
 	Following the Brand's phases (Shared.Movement.Brand):
 
 	  Rifle    in the right hand from the Brand's sniperIn to sniperOut
 	           (meshes from ReplicatedStorage.Art.deadeye, placed by
 	           Shared.Tables.DeadeyeArtTable).
-	  Wind-up  a ragged burst at the muzzle, crackling (a new drawing every
-	           few frames) and growing; filaments streaking in to the muzzle,
-	           more and more of them; crescents snapping round it near the
-	           end; a gold light building.
-	  Release  the burst flares huge for two frames; teardrop sparks and
-	           dark debris are thrown out.
-	  Beam     a white-hot core seen through a gold glow shell, both swapping
-	           shape and width every few frames, its head racing out to the
-	           Brand's reach or the first solid thing (BrandService measures
-	           hits along the same line); dozens of filaments streaming along
+	  Wind-up  a ragged burst at the muzzle, a new shape every few frames,
+	           growing; filaments streaking in to the muzzle, more and more;
+	           crescents snapping round it near the end; a gold light building.
+	  Release  the burst flares huge for two picks; teardrop sparks and dark
+	           debris are thrown out.
+	  Beam     the nested tubes from the muzzle to the Brand's reach or the
+	           first solid thing (BrandService measures hits along the same
+	           line), the head racing out, shapes and widths switching every
+	           pick; bursts at the muzzle and the head; filaments streaming along
 	           it; big tilted crescents snapping round it; sparks peeling off;
 	           six glass shields as an arrowhead ahead of the head.
-	  End      it pinches out (shell first, then the core) and bursts into
-	           sparks along its whole length.
+	  End      it pinches out, the outer shells first, and bursts into sparks
+	           along its length.
 
 	DeadeyeArt.update(dt, now, folder, users) runs every frame.
 ]]
@@ -51,11 +58,12 @@ local TAU = 2 * math.pi
 local HIDDEN = CFrame.new(0, -10000, 0)
 local TEX = VfxArt.DEADEYE_GOLD
 
--- The ramp's colours (the filaments' ColorSequence; the textures carry the rest).
-local HOT = Color3.fromRGB(255, 255, 246)
-local WARM = Color3.fromRGB(255, 238, 150)
-local GOLDEN = Color3.fromRGB(255, 196, 64)
-local EMBER = Color3.fromRGB(255, 132, 36)
+-- Neon pushes pale yellows toward lime, so these sit warmer than the
+-- preview's (checked in Studio).
+local HOT = Color3.fromRGB(255, 250, 235)
+local WARM = Color3.fromRGB(255, 184, 96)
+local GOLDEN = Color3.fromRGB(255, 142, 36)
+local EMBER = Color3.fromRGB(255, 92, 16)
 
 local LOOK = {
 	rifle = {
@@ -66,30 +74,38 @@ local LOOK = {
 	muzzleGuess = Vector3.new(0.42, 0, -5.4), -- from the root, while the rifle isn't in the hand
 	ahead = 0.35, -- studs in front of the muzzle the effect starts
 	step = 1 / 20, -- seconds a random pick holds: shapes switch, they don't ease
+	-- The nested shells, inside out: colour, radius (studs), see-through.
+	-- The outer ones go first when the beam pinches out (`cut`).
+	tube = {
+		{ colour = HOT, radius = 1.15, transparency = 0, cut = 0.3 },
+		{ colour = WARM, radius = 1.55, transparency = 0.6, cut = 0.2 },
+		{ colour = GOLDEN, radius = 2.0, transparency = 0.7, cut = 0.1 },
+		{ colour = EMBER, radius = 2.5, transparency = 0.8, cut = 0 },
+	},
+	burstShells = {
+		{ colour = HOT, scale = 1, transparency = 0 },
+		{ colour = WARM, scale = 1.3, transparency = 0.6 },
+		{ colour = GOLDEN, scale = 1.7, transparency = 0.75 },
+	},
 	charge = {
-		burst = { 0.7, 3.2 }, -- studs across, start and end of the wind-up
-		filaments = { 4, 18 }, -- how many are streaking in, start and end
-		filamentFrom = { 2, 5.5 }, -- studs out they start
+		burst = { 0.4, 2.4 }, -- radius, start and end of the wind-up
+		filaments = { 4, 18 },
+		filamentFrom = { 2.5, 6 }, -- studs out they start
 		crescentsFrom = 0.45, -- share of the wind-up after which crescents snap round it
 		light = { brightness = 5, range = { 6, 18 } },
 	},
-	flash = { size = { 6.5, 9 }, light = 9, lightRange = 30 },
+	flash = { radius = { 4.4, 5.6 }, light = 9, lightRange = 30 },
 	beam = {
 		race = 0.12, -- seconds for the head to reach its length
 		hold = 0.68, -- share of the beam's life before it pinches out
-		core = { width = 2.5, brightness = 1.6, glow = 1, textureLength = 8, speed = 24 },
-		-- glow: LightEmission. Full additive glow washes gold out to cream on a
-		-- bright scene (checked in Studio), so only the core gets it
-		shell = { width = 4.6, brightness = 1.1, glow = 0.25, textureLength = 10, speed = 16 },
-		jitter = 0.07, -- share the widths jump by each pick
-		burst = 4.4, -- studs across the burst feeding it at the muzzle
-		head = 5.5, -- studs across the burst at the head
-		filaments = 22,
-		filamentRadius = { 1.7, 4.2 },
-		filamentLength = { 8, 24 },
+		jitter = 0.08, -- share the widths jump by each pick
+		burst = 2.6, -- radius of the burst feeding it at the muzzle
+		head = 2.4, -- radius of the burst at the head
+		filaments = 26,
+		filamentRadius = { 2.2, 4.4 },
+		filamentLength = { 10, 28 },
 		filamentSpeed = { 90, 160 },
-		filamentWidth = { 0.3, 0.6 },
-		filamentGlow = 0.35,
+		filamentWidth = { 0.5, 1.0 }, -- studs across (the mesh is crossed ribbons)
 		crescents = 5,
 		crescentRadius = { 4.2, 6.4 },
 		light = { brightness = 5, range = 22 },
@@ -97,8 +113,8 @@ local LOOK = {
 	shields = {
 		count = 6,
 		size = 2.3, -- scale of the 2-stud panel
-		ahead = 2.2, -- studs ahead of the head
-		out = 2.4, -- studs out from the line
+		ahead = 2.2,
+		out = 2.4,
 		lean = math.rad(40),
 		jitterTurn = 0.12,
 		jitterLean = 0.1,
@@ -106,7 +122,7 @@ local LOOK = {
 		transparency = 0.55,
 	},
 	sparks = { start = 24, along = 3, finale = 30 },
-	recast = 0.1, -- seconds between looks for the first solid thing along the beam
+	recast = 0.1,
 }
 DeadeyeArt.LOOK = LOOK
 
@@ -121,6 +137,8 @@ task.spawn(function()
 end)
 
 type User = { character: Model, owner: Instance }
+-- A piece and its mesh's own size (sizes are set as multiples of it).
+type Piece = { part: MeshPart, base: Vector3 }
 
 local states: { [Model]: any } = {}
 
@@ -168,80 +186,20 @@ local function inert(part: BasePart)
 	part.CFrame = HIDDEN
 end
 
--- A Beam with the look's settings: white tint (the colour is in the texture),
--- additive, unlit.
-local function beam(a0: Attachment, a1: Attachment, texture: string?): Beam
-	local b = Instance.new("Beam")
-	b.Attachment0 = a0
-	b.Attachment1 = a1
-	b.FaceCamera = true
-	b.Segments = 1
-	if texture then
-		b.Texture = texture
-		b.TextureMode = Enum.TextureMode.Wrap
+-- A copy of one of the Deadeye meshes, glowing Neon in `colour`.
+local function piece(name: string, holder: Instance, colour: Color3, transparency: number): Piece?
+	local source = template("deadeyeMeshes", name)
+	if source == nil then
+		return nil
 	end
-	b.Color = ColorSequence.new(Color3.new(1, 1, 1))
-	b.Transparency = NumberSequence.new(0)
-	b.LightEmission = 1
-	b.LightInfluence = 0
-	b.Enabled = false
-	b.Parent = a0
-	return b
-end
-
--- The ragged burst: one drawing of the 2x2 sheet on a billboard.
-type Burst = { gui: BillboardGui, image: ImageLabel }
-
-local function burst(parent: Attachment): Burst
-	local gui = Instance.new("BillboardGui")
-	gui.LightInfluence = 0
-	gui.Brightness = 2
-	gui.AlwaysOnTop = false
-	gui.Enabled = false
-	local image = Instance.new("ImageLabel")
-	image.BackgroundTransparency = 1
-	image.Size = UDim2.fromScale(1, 1)
-	image.Image = TEX.burst
-	image.ImageRectSize = Vector2.new(512, 512)
-	image.Parent = gui
-	gui.Parent = parent
-	return { gui = gui, image = image }
-end
-
-local function showBurst(b: Burst, on: boolean, size: number?, drawing: number?, spin: number?)
-	b.gui.Enabled = on
-	if on then
-		local s = size :: number
-		b.gui.Size = UDim2.fromScale(s, s)
-		local i = ((drawing or 1) - 1) % 4
-		b.image.ImageRectOffset = Vector2.new((i % 2) * 512, math.floor(i / 2) * 512)
-		b.image.Rotation = spin or 0
-	end
-end
-
--- A crescent: a thin invisible part with the drawing on both faces.
-local function crescent(parent: Instance): Part
-	local part = Instance.new("Part")
-	part.Name = "DeadeyeCrescent"
-	part.Size = Vector3.new(1, 1, 0.05)
-	part.Transparency = 1
+	local part = source:Clone()
 	inert(part)
-	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = face
-		gui.LightInfluence = 0
-		gui.Brightness = 1.6
-		gui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
-		gui.CanvasSize = Vector2.new(256, 256)
-		local image = Instance.new("ImageLabel")
-		image.BackgroundTransparency = 1
-		image.Size = UDim2.fromScale(1, 1)
-		image.Image = TEX.crescent
-		image.Parent = gui
-		gui.Parent = part
-	end
-	part.Parent = parent
-	return part
+	part.Color = colour
+	part.Transparency = transparency
+	part.Material = Enum.Material.Neon
+	part.TextureID = ""
+	part.Parent = holder
+	return { part = part, base = source.Size }
 end
 
 local function emitter(parent: Attachment, texture: string): ParticleEmitter
@@ -277,53 +235,50 @@ local function build(user: User, brand: any, started: number, folder: Instance)
 		end
 	end
 
-	local spot = terrainSpot("DeadeyeMuzzle")
-	local tip = terrainSpot("DeadeyeTip")
-
-	-- the beam: the gold shell behind, the white-hot core in front
-	local shell = beam(spot, tip, TEX.bodyA)
-	shell.TextureLength = LOOK.beam.shell.textureLength
-	shell.TextureSpeed = LOOK.beam.shell.speed / LOOK.beam.shell.textureLength
-	shell.Brightness = LOOK.beam.shell.brightness
-	shell.LightEmission = LOOK.beam.shell.glow
-	local core = beam(spot, tip, TEX.coreA)
-	core.TextureLength = LOOK.beam.core.textureLength
-	core.TextureSpeed = LOOK.beam.core.speed / LOOK.beam.core.textureLength
-	core.Brightness = LOOK.beam.core.brightness
-	core.LightEmission = LOOK.beam.core.glow
-	core.ZOffset = 0.2
-
-	-- filaments: thin tapered streaks, hot at the head cooling to ember
-	local filaments = {}
-	local count = math.max(LOOK.beam.filaments, LOOK.charge.filaments[2])
-	for i = 1, count do
-		local head = terrainSpot("DeadeyeFilament")
-		local tail = terrainSpot("DeadeyeFilament")
-		local b = beam(head, tail, nil)
-		b.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, HOT),
-			ColorSequenceKeypoint.new(0.1, WARM),
-			ColorSequenceKeypoint.new(0.45, GOLDEN),
-			ColorSequenceKeypoint.new(1, EMBER),
-		})
-		b.Brightness = 1.2
-		b.LightEmission = LOOK.beam.filamentGlow
-		b.Width1 = 0
-		b.ZOffset = 0.3
-		table.insert(filaments, { beam = b, head = head, tail = tail, index = i })
+	-- the beam: per shell, one part per tube shape (the shown one swaps)
+	local tubes = {}
+	for layer, shell in LOOK.tube do
+		tubes[layer] = {}
+		for v = 0, 2 do
+			local p = piece("Tube" .. v, holder, shell.colour, shell.transparency)
+			if p then
+				table.insert(tubes[layer], p)
+			end
+		end
 	end
 
-	-- crescents
+	-- the bursts at the muzzle and the head: per shell, one part per shape
+	local function burstSet()
+		local set = {}
+		for layer, shell in LOOK.burstShells do
+			set[layer] = {}
+			for v = 0, 3 do
+				local p = piece("Burst" .. v, holder, shell.colour, shell.transparency)
+				if p then
+					table.insert(set[layer], p)
+				end
+			end
+		end
+		return set
+	end
+
+	local filaments = {}
+	for i = 1, math.max(LOOK.beam.filaments, LOOK.charge.filaments[2]) do
+		local p = piece("Filament" .. (i % 3), holder, if i % 3 == 0 then WARM else GOLDEN, 0.1)
+		if p then
+			table.insert(filaments, p)
+		end
+	end
+	-- each crescent: a long gold one with a shorter white-hot one inside
 	local crescents = {}
 	for _ = 1, math.max(LOOK.beam.crescents, 2) do
-		table.insert(crescents, crescent(holder))
+		local outer = piece("Crescent0", holder, GOLDEN, 0.1)
+		local inner = piece("Crescent1", holder, HOT, 0)
+		if outer and inner then
+			table.insert(crescents, { outer = outer, inner = inner })
+		end
 	end
 
-	-- the burst at the muzzle and at the head
-	local muzzleBurst = burst(spot)
-	local headBurst = burst(tip)
-
-	-- the six glass shields
 	local shields = {}
 	local shieldSource = template("deadeyeShield")
 	if shieldSource then
@@ -338,14 +293,13 @@ local function build(user: User, brand: any, started: number, folder: Instance)
 		end
 	end
 
-	-- light
+	local spot = terrainSpot("DeadeyeMuzzle")
 	local light = Instance.new("PointLight")
 	light.Color = GOLDEN
 	light.Shadows = false
 	light.Enabled = false
 	light.Parent = spot
 
-	-- sparks (teardrops along their flight) and dark debris
 	local sparkSpot = terrainSpot("DeadeyeSparks")
 	local sparks = emitter(sparkSpot, TEX.teardrop)
 	sparks.Orientation = Enum.ParticleOrientation.VelocityParallel
@@ -353,7 +307,7 @@ local function build(user: User, brand: any, started: number, folder: Instance)
 	sparks.LightInfluence = 0
 	sparks.Brightness = 2
 	sparks.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0) })
-	sparks.Squash = NumberSequence.new(1.2) -- long and thin along the flight
+	sparks.Squash = NumberSequence.new(1.2)
 	sparks.Lifetime = NumberRange.new(0.3, 0.55)
 	sparks.Speed = NumberRange.new(10, 26)
 	sparks.SpreadAngle = Vector2.new(70, 70)
@@ -382,15 +336,13 @@ local function build(user: User, brand: any, started: number, folder: Instance)
 		reach = Brands.scaled(brand, user.owner:GetAttribute("Power")).radius,
 		holder = holder,
 		rifle = rifle,
-		spot = spot,
-		tip = tip,
-		core = core,
-		shell = shell,
+		tubes = tubes,
+		muzzleBursts = burstSet(),
+		headBursts = burstSet(),
 		filaments = filaments,
 		crescents = crescents,
-		muzzleBurst = muzzleBurst,
-		headBurst = headBurst,
 		shields = shields,
+		spot = spot,
 		light = light,
 		sparkSpot = sparkSpot,
 		sparks = sparks,
@@ -439,7 +391,6 @@ local function beamLength(state, from: Vector3, aim: Vector3): number
 	return state.reach
 end
 
--- Throws `count` sparks from `at`, pointing roughly along `dir`.
 local function throwSparks(state, at: Vector3, dir: Vector3, count: number, spread: number?, speed: NumberRange?)
 	state.sparkSpot.WorldCFrame = CFrame.lookAt(at, at + dir)
 	state.sparks.SpreadAngle = Vector2.new(spread or 70, spread or 70)
@@ -447,10 +398,50 @@ local function throwSparks(state, at: Vector3, dir: Vector3, count: number, spre
 	state.sparks:Emit(count)
 end
 
-local function hideFilaments(state, from: number)
-	for i = from, #state.filaments do
-		state.filaments[i].beam.Enabled = false
+-- Collects the frame's moves for one BulkMoveTo.
+type Moves = { parts: { BasePart }, cframes: { CFrame } }
+
+local function move(m: Moves, part: BasePart, cf: CFrame)
+	table.insert(m.parts, part)
+	table.insert(m.cframes, cf)
+end
+
+-- A nested burst at `at`: one shape per shell (`drawing` picks it), all the
+-- shells `radius` scaled, turned `spin`. Every other shape is hidden.
+local function placeBurst(m: Moves, set, on: boolean, at: Vector3, radius: number, drawing: number, spin: CFrame)
+	for layer, shell in LOOK.burstShells do
+		for v, p in set[layer] do
+			if on and v == (drawing + layer) % #set[layer] + 1 then
+				p.part.Size = p.base * (radius * shell.scale)
+				move(m, p.part, CFrame.new(at) * spin)
+			else
+				move(m, p.part, HIDDEN)
+			end
+		end
 	end
+end
+
+-- A crescent: the gold one at `cf`, `r` scaled, the white one inside it.
+local function placeCrescent(m: Moves, c, cf: CFrame?, r: number)
+	if cf == nil then
+		move(m, c.outer.part, HIDDEN)
+		move(m, c.inner.part, HIDDEN)
+		return
+	end
+	c.outer.part.Size = c.outer.base * r
+	c.inner.part.Size = c.inner.base * (r * 0.97)
+	move(m, c.outer.part, cf)
+	-- the shorter arc shares the circle; nudged a hair toward its middle and
+	-- the viewer's side so it sits on top
+	move(m, c.inner.part, cf * CFrame.new(0, r * 0.1, 0.03))
+end
+
+-- A streak from `head` back `length` studs along -dir (the mesh's head is at
+-- its +Z end, its length along Z).
+local function placeFilament(m: Moves, p: Piece, head: Vector3, dir: Vector3, length: number, width: number)
+	p.part.Size = Vector3.new(p.base.X * width, p.base.Y * width, length)
+	local centre = head - dir * (length / 2)
+	move(m, p.part, CFrame.lookAt(centre, centre - dir))
 end
 
 local function step(state, now: number)
@@ -459,6 +450,7 @@ local function step(state, now: number)
 	local window = math.floor(elapsed / LOOK.step)
 	local p = pick(window, 1)
 	local reduced = FeelTuning.settings.flashReduction
+	local m: Moves = { parts = {}, cframes = {} }
 
 	-- the rifle
 	local hand = state.character:FindFirstChild("RightHand")
@@ -468,10 +460,8 @@ local function step(state, now: number)
 	if rifleOut and hand and hand:IsA("BasePart") and grip and grip:IsA("Attachment") then
 		gripCF = hand.CFrame * grip.CFrame
 	end
-	local parts, cframes = {}, {}
 	for _, piece in state.rifle do
-		table.insert(parts, piece.part)
-		table.insert(cframes, if gripCF then gripCF * CFrame.new(piece.spec.at) else HIDDEN)
+		move(m, piece.part, if gripCF then gripCF * CFrame.new(piece.spec.at) else HIDDEN)
 	end
 
 	local aim = Movement.Brand.aim(state.character)
@@ -481,6 +471,7 @@ local function step(state, now: number)
 	local at = muzzle + aim * LOOK.ahead
 	state.spot.WorldPosition = at
 	local frameCF = CFrame.lookAt(at, at + aim)
+	local spin = CFrame.Angles(p:NextNumber(0, TAU), p:NextNumber(0, TAU), p:NextNumber(0, TAU))
 
 	local draw = brand.drawSeconds or 0
 	local chargeSeconds = brand.chargeSeconds or 0
@@ -489,58 +480,53 @@ local function step(state, now: number)
 	local f = c - chargeSeconds
 	local charging = c >= 0 and c < chargeSeconds
 	local firing = f >= 0 and f < beamSeconds
+	local flaring = f >= 0 and f < 2 * LOOK.step
+	local B = LOOK.beam
+	local k = if firing then f / beamSeconds else 1
+	local pinch = if firing then math.max(0, (k - B.hold) / (1 - B.hold)) ^ 1.5 else 1
 
-	-- -- the wind-up
+	local usedFilaments, usedCrescents = 0, 0
+
+	-- the muzzle burst: growing through the wind-up, a flare, then feeding the beam
+	local burstOn, burstRadius = false, 0
+	if charging then
+		burstOn, burstRadius = true, lerp(LOOK.charge.burst[1], LOOK.charge.burst[2], (c / chargeSeconds) ^ 1.5)
+	elseif flaring then
+		burstOn = true
+		burstRadius = (if f < LOOK.step then LOOK.flash.radius[1] else LOOK.flash.radius[2]) * (if reduced then 0.6 else 1)
+	elseif firing and pinch < 0.9 then
+		burstOn, burstRadius = true, B.burst * (1 - pinch) * p:NextNumber(0.92, 1.08)
+	end
+	placeBurst(m, state.muzzleBursts, burstOn, at, burstRadius, window, spin)
+
+	-- the wind-up
 	local C = LOOK.charge
-	local usedFilaments = 0
-	local usedCrescents = 0
 	if charging then
 		local u = c / chargeSeconds
-		local size = lerp(C.burst[1], C.burst[2], u ^ 1.5)
-		showBurst(state.muzzleBurst, true, size, window, p:NextNumber(0, 360))
-		-- filaments streaking in to the muzzle
 		local n = math.floor(lerp(C.filaments[1], C.filaments[2], u))
 		for i = 1, math.min(n, #state.filaments) do
 			local q = pick(window, 2, i)
-			local dir = Vector3.new(q:NextNumber(-1, 1), q:NextNumber(-0.5, 1), q:NextNumber(-1, 1)).Unit
+			local out = Vector3.new(q:NextNumber(-1, 1), q:NextNumber(-0.5, 1), q:NextNumber(-1, 1)).Unit
 			local within = (elapsed % LOOK.step) / LOOK.step
 			local dist = q:NextNumber(C.filamentFrom[1], C.filamentFrom[2]) * (1 - 0.5 * within)
-			local len = q:NextNumber(1.2, 2.6)
-			local fil = state.filaments[i]
-			fil.head.WorldPosition = at + dir * dist
-			fil.tail.WorldPosition = at + dir * (dist + len)
-			fil.beam.Width0 = q:NextNumber(0.12, 0.22)
-			fil.beam.Enabled = true
+			-- flying in: the head toward the muzzle
+			placeFilament(m, state.filaments[i], at + out * dist, -out, q:NextNumber(1.4, 2.8), q:NextNumber(0.25, 0.45))
 			usedFilaments = i
 		end
-		-- crescents snapping round it near the end
 		if u > C.crescentsFrom then
-			for i = 1, 2 do
+			for i = 1, math.min(2, #state.crescents) do
 				local q = pick(window, 3, i)
 				local r = (1.2 + 1.6 * u) * q:NextNumber(0.9, 1.1)
-				state.crescents[i].Size = Vector3.new(r * 2, r * 2, 0.05)
-				table.insert(parts, state.crescents[i])
-				table.insert(cframes, frameCF * CFrame.Angles(0, 0, q:NextNumber(0, TAU)) * CFrame.Angles(q:NextNumber(-0.6, 0.6), 0, 0))
+				placeCrescent(m, state.crescents[i], frameCF * CFrame.Angles(0, 0, q:NextNumber(0, TAU)) * CFrame.Angles(q:NextNumber(-0.6, 0.6), 0, 0), r)
 				usedCrescents = i
 			end
 		end
-		if not reduced then
-			state.light.Enabled = true
-			state.light.Brightness = C.light.brightness * u * u * p:NextNumber(0.85, 1.15)
-			state.light.Range = lerp(C.light.range[1], C.light.range[2], u)
-		end
+		state.light.Enabled = not reduced
+		state.light.Brightness = C.light.brightness * u * u * p:NextNumber(0.85, 1.15)
+		state.light.Range = lerp(C.light.range[1], C.light.range[2], u)
 	end
 
-	-- -- the release: two frames of a huge flare, sparks and debris
-	local F = LOOK.flash
-	local flaring = f >= 0 and f < 2 * LOOK.step
-	if flaring then
-		local size = if f < LOOK.step then F.size[1] else F.size[2]
-		if reduced then
-			size *= 0.6
-		end
-		showBurst(state.muzzleBurst, true, size, window + 1, p:NextNumber(0, 360))
-	end
+	-- the release
 	if f >= 0 and not state.fired then
 		state.fired = true
 		throwSparks(state, at, aim, LOOK.sparks.start, 75)
@@ -548,38 +534,34 @@ local function step(state, now: number)
 		state.debris:Emit(10)
 	end
 
-	-- -- the beam
-	local B = LOOK.beam
+	-- the beam
 	local length = 0
 	if firing then
-		local k = f / beamSeconds
 		if now - state.castAt >= LOOK.recast or state.length <= 0 then
 			state.castAt = now
 			state.length = beamLength(state, at, aim)
 		end
 		length = math.max(state.length, 1) * easeOut(f / B.race)
-		state.tip.WorldPosition = at + aim * math.max(length, 0.5)
-		local pinch = math.max(0, (k - B.hold) / (1 - B.hold)) ^ 1.5
-		local jitter = 1 + B.jitter * p:NextNumber(-1, 1)
-		local variant = window % 2 == 0
-
-		local coreW = B.core.width * jitter * (1 - pinch)
-		local shellW = B.shell.width * jitter * (1 - pinch * 1.15)
-		state.core.Enabled = coreW > 0.05
-		state.core.Width0, state.core.Width1 = coreW, coreW
-		state.core.Texture = if variant then TEX.coreA else TEX.coreB
-		state.shell.Enabled = shellW > 0.05
-		state.shell.Width0, state.shell.Width1 = math.max(shellW, 0), math.max(shellW, 0)
-		state.shell.Texture = if variant then TEX.bodyA else TEX.bodyB
-
-		-- the burst feeding it at the muzzle, another at the head
-		if not flaring then
-			showBurst(state.muzzleBurst, pinch < 0.9, B.burst * (1 - pinch) * p:NextNumber(0.92, 1.08), window, p:NextNumber(0, 360))
+	end
+	local jitter = 1 + B.jitter * p:NextNumber(-1, 1)
+	for layer, shell in LOOK.tube do
+		local left = math.max(0, 1 - pinch * (1.3 - shell.cut)) -- the outer shells go first
+		local r = shell.radius * jitter * left
+		local shape = (window + layer) % #state.tubes[layer] + 1
+		for v, piece in state.tubes[layer] do
+			if firing and r > 0.04 and v == shape then
+				piece.part.Size = Vector3.new(piece.base.X * r, piece.base.Y * r, math.max(length, 0.1))
+				move(m, piece.part, frameCF * CFrame.new(0, 0, -length / 2) * CFrame.Angles(0, 0, p:NextNumber(0, TAU)))
+			else
+				move(m, piece.part, HIDDEN)
+			end
 		end
-		showBurst(state.headBurst, pinch < 0.9, B.head * (1 - pinch) * p:NextNumber(0.9, 1.1), window + 2, p:NextNumber(0, 360))
+	end
+	local tipAt = at + aim * length
+	placeBurst(m, state.headBursts, firing and pinch < 0.9, tipAt, B.head * (1 - pinch) * p:NextNumber(0.9, 1.1), window + 2, spin)
 
-		-- filaments streaming along it at different radii; some blink out
-		-- for a moment (flashes, not bounces)
+	if firing then
+		-- filaments streaming along it; some blink out for a moment
 		if pinch < 0.85 then
 			for i = 1, math.min(B.filaments, #state.filaments) do
 				local q = Random.new(i * 1009 + 7)
@@ -589,43 +571,37 @@ local function step(state, now: number)
 				local speed = q:NextNumber(B.filamentSpeed[1], B.filamentSpeed[2])
 				local d = (q:NextNumber(0, length) + speed * f) % math.max(length - span, 1)
 				local offset = (frameCF.RightVector * math.cos(angle) + frameCF.UpVector * math.sin(angle)) * radius
-				local fil = state.filaments[i]
-				fil.head.WorldPosition = at + aim * (d + span) + offset
-				fil.tail.WorldPosition = at + aim * d + offset
-				fil.beam.Width0 = q:NextNumber(B.filamentWidth[1], B.filamentWidth[2])
-				fil.beam.Enabled = pick(window, 4, i):NextNumber() < 0.85
-				usedFilaments = i
+				if pick(window, 4, i):NextNumber() < 0.85 then
+					placeFilament(m, state.filaments[i], at + aim * (d + span) + offset, aim, span, q:NextNumber(B.filamentWidth[1], B.filamentWidth[2]))
+					usedFilaments = math.max(usedFilaments, i)
+				else
+					move(m, state.filaments[i].part, HIDDEN)
+				end
 			end
 		end
-
 		-- crescents: tilted arcs wrapping the beam, a new set every pick
 		if pinch < 0.7 then
 			for i = 1, math.min(B.crescents, #state.crescents) do
 				local q = pick(window, 5, i)
 				local d = q:NextNumber(5, math.max(6, length - 4))
 				local r = q:NextNumber(B.crescentRadius[1], B.crescentRadius[2]) * (1 - pinch)
-				local part = state.crescents[i]
-				part.Size = Vector3.new(r * 2, r * 2, 0.05)
-				table.insert(parts, part)
-				table.insert(cframes, CFrame.lookAt(at + aim * d, at + aim * (d + 1))
+				placeCrescent(m, state.crescents[i], CFrame.lookAt(at + aim * d, at + aim * (d + 1))
 					* CFrame.Angles(0, 0, q:NextNumber(0, TAU))
-					* CFrame.Angles(q:NextNumber(-0.9, 0.9), 0, 0))
+					* CFrame.Angles(q:NextNumber(-0.9, 0.9), 0, 0), r)
 				usedCrescents = i
 			end
 		end
-
-		-- sparks peeling off along it, a few each pick
+		-- sparks peeling off, a few each pick
 		if pinch < 0.8 and window ~= state.lastSparkWindow then
 			state.lastSparkWindow = window
 			for i = 1, LOOK.sparks.along do
 				local q = pick(window, 6, i)
 				local along = at + aim * q:NextNumber(2, math.max(3, length - 2))
 				local out = (frameCF.RightVector * q:NextNumber(-1, 1) + frameCF.UpVector * q:NextNumber(-0.5, 1)).Unit
-				throwSparks(state, along + out * shellW * 0.5, (out + aim * 0.6).Unit, 1, 30, NumberRange.new(6, 14))
+				throwSparks(state, along + out * 2.5, (out + aim * 0.6).Unit, 1, 30, NumberRange.new(6, 14))
 			end
 		end
-
-		-- the end: as it pinches out it bursts into sparks along its length
+		-- the end: it bursts into sparks along its length
 		if k >= 0.8 and not state.finale then
 			state.finale = true
 			for i = 1, LOOK.sparks.finale do
@@ -634,67 +610,51 @@ local function step(state, now: number)
 				throwSparks(state, along, Vector3.new(q:NextNumber(-1, 1), q:NextNumber(0, 1), q:NextNumber(-1, 1)).Unit, 1, 60, NumberRange.new(6, 12))
 			end
 		end
-
-		-- the six glass shields, an arrowhead ahead of the head
-		local S = LOOK.shields
-		local tipAt = at + aim * length
-		for i, part in state.shields do
-			if pinch >= 0.6 then
-				table.insert(parts, part)
-				table.insert(cframes, HIDDEN)
-				continue
-			end
-			local q = pick(window, 7, i)
-			local turn = (i - 1) * TAU / S.count + q:NextNumber(-S.jitterTurn, S.jitterTurn)
-			local lean = S.lean + q:NextNumber(-S.jitterLean, S.jitterLean)
-			local outDir = frameCF.RightVector * math.cos(turn) + frameCF.UpVector * math.sin(turn)
-			local normal = (outDir * math.cos(lean) + aim * math.sin(lean)).Unit
-			local slant = (aim * math.cos(lean) - outDir * math.sin(lean)).Unit
-			local centre = tipAt + aim * S.ahead + outDir * S.out
-			local size = S.size * q:NextNumber(0.92, 1.08)
-			part.Size = Vector3.new(1.73, 0.16, 2) * size
-			table.insert(parts, part)
-			table.insert(cframes, CFrame.fromMatrix(centre, normal:Cross(slant), normal, slant))
-		end
-
 		if not reduced then
 			state.light.Enabled = pinch < 0.9
+			local F = LOOK.flash
 			local spike = if f < 0.25 then (F.light - B.light.brightness) * (1 - f / 0.25) ^ 2 else 0
 			state.light.Brightness = (B.light.brightness + spike) * (1 - pinch)
 			state.light.Range = lerp(F.lightRange, B.light.range, math.clamp(f / 0.25, 0, 1))
 		end
-	else
-		state.core.Enabled = false
-		state.shell.Enabled = false
-		showBurst(state.headBurst, false)
-		if not charging and not flaring then
-			showBurst(state.muzzleBurst, false)
-			state.light.Enabled = false
-		end
-		for _, part in state.shields do
-			table.insert(parts, part)
-			table.insert(cframes, HIDDEN)
-		end
+	elseif not charging then
+		state.light.Enabled = false
 	end
 
-	hideFilaments(state, usedFilaments + 1)
-	for i = usedCrescents + 1, #state.crescents do
-		table.insert(parts, state.crescents[i])
-		table.insert(cframes, HIDDEN)
+	-- the six glass shields, an arrowhead ahead of the head
+	local S = LOOK.shields
+	for i, part in state.shields do
+		if not firing or pinch >= 0.6 then
+			move(m, part, HIDDEN)
+			continue
+		end
+		local q = pick(window, 7, i)
+		local turn = (i - 1) * TAU / S.count + q:NextNumber(-S.jitterTurn, S.jitterTurn)
+		local lean = S.lean + q:NextNumber(-S.jitterLean, S.jitterLean)
+		local outDir = frameCF.RightVector * math.cos(turn) + frameCF.UpVector * math.sin(turn)
+		local normal = (outDir * math.cos(lean) + aim * math.sin(lean)).Unit
+		local slant = (aim * math.cos(lean) - outDir * math.sin(lean)).Unit
+		local centre = tipAt + aim * S.ahead + outDir * S.out
+		part.Size = Vector3.new(1.73, 0.16, 2) * (S.size * q:NextNumber(0.92, 1.08))
+		move(m, part, CFrame.fromMatrix(centre, normal:Cross(slant), normal, slant))
 	end
-	Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+
+	for i = usedFilaments + 1, #state.filaments do
+		if not firing or pinch >= 0.85 or i > B.filaments then
+			move(m, state.filaments[i].part, HIDDEN)
+		end
+	end
+	for i = usedCrescents + 1, #state.crescents do
+		placeCrescent(m, state.crescents[i], nil, 0)
+	end
+	Workspace:BulkMoveTo(m.parts, m.cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 local function finish(state)
-	for _, fil in state.filaments do
-		fil.head:Destroy()
-		fil.tail:Destroy()
-	end
 	for _, spot in state.particleSpots do
 		Debris:AddItem(spot, 1) -- let the sparks already out finish
 	end
 	state.spot:Destroy()
-	state.tip:Destroy()
 	state.holder:Destroy()
 end
 

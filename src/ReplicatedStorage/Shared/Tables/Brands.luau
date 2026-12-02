@@ -34,8 +34,13 @@ export type Brand = {
 	-- What kind of active power: "spin" (Dust Devil: rise, spin and spray
 	-- shots all round), "beam" (Deadeye: kneel, charge, one beam ahead) or
 	-- "barrage" (Hailstorm: a gatling sprays rounds up in a spiral, and they
-	-- rain down round the shooter).
-	kind: "spin" | "beam" | "barrage",
+	-- rain down round the shooter). The 2026-12-01 Legendaries add "train"
+	-- (Ghost Train: a ghost locomotive runs down a line ahead), "lasso"
+	-- (Roundup: a giant loop pulls everyone in, ties them and slams them),
+	-- "cards" (Dead Man's Hand: cards mark up to five targets, then a shot
+	-- each) and "star" (Sheriff's Star: a giant badge thrown out like a
+	-- boomerang, grinding where it stops, then home).
+	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star",
 	cooldown: number, -- seconds from the end of one use to the next
 	-- The active power, in two halves: before the shooting starts
 	-- (riseSeconds: Dust Devil's rise, Deadeye's kneel, draw and charge) and
@@ -91,6 +96,58 @@ export type Brand = {
 	elevation: number?, -- degrees the gatling points above level while it sprays
 	gatlingIn: number?, -- seconds in that the gatling appears in the hands
 	gatlingOut: number?, -- and is put away
+	-- The 2026-12-01 Legendaries all use the four phases draw, charge, fire
+	-- ("act": actSeconds) and recover, like the beam. Their own numbers:
+	actSeconds: number?, -- the "fire" phase: the train's run, the loop's flight, the card shots, the throw
+	pistolIn: number?, -- train, cards: seconds in that the right pistol is drawn
+	pistolOut: number?, -- and holstered again
+	-- Ghost Train. The locomotive's nose starts trainBehind studs behind
+	-- where the shooter stood and runs trainSpeed studs a second along the
+	-- aim through the fire phase, out to `radius`. It is a ghost: walls don't
+	-- stop it. Everyone whose body is within width/2 of its line when the
+	-- nose passes is hit once and thrown (launch: studs a second ahead, up).
+	trainBehind: number?,
+	trainSpeed: number?,
+	trainLength: number?,
+	launch: Vector2?,
+	-- Roundup. The loop lands throwDistance studs ahead at the end of the
+	-- fire phase with `radius` studs across its middle. Everyone inside is
+	-- pulled to the middle (cinchSeconds, cinchDamage), held tied
+	-- (holdSeconds), then hauled up slamLift studs and slammed down
+	-- (slamSeconds) for `damage` with the finisher weight. cinch + hold +
+	-- slam = recoverSeconds.
+	throwDistance: number?,
+	cinchSeconds: number?,
+	holdSeconds: number?,
+	slamSeconds: number?,
+	slamLift: number?,
+	cinchDamage: number?,
+	-- Dead Man's Hand. At the start of the charge up to `cards` targets
+	-- within `radius` (the domain) are picked, nearest first, and a card
+	-- flies to each (cardFlight seconds) and hangs over it. In the fire phase
+	-- the pistol fires one shot per card, firstShot seconds in and then every
+	-- shotGap: the card bursts, `damage` to its target and splashDamage to
+	-- anyone else within `splash`. With fewer targets than cards, they take
+	-- more than one; with none, the cards burst on the ground ahead.
+	cards: number?,
+	cardThrow: number?, -- seconds into the charge the cards leave the hand
+	cardFlight: number?,
+	firstShot: number?,
+	shotGap: number?,
+	splashDamage: number?,
+	-- Sheriff's Star. Thrown at the end of the charge (plus throwAt): it flies
+	-- out throwDistance studs over outSeconds, grinds there for
+	-- grindSeconds (pulling anyone within pullRadius in at pullSpeed), then
+	-- flies back to the thrower over backSeconds. The thrower can move once
+	-- the throw's recovery ends. Every `tick` seconds everyone within
+	-- `radius` of it takes `damage`, up to `cap` in all per target.
+	throwAt: number?,
+	outSeconds: number?,
+	grindSeconds: number?,
+	backSeconds: number?,
+	tick: number?,
+	pullRadius: number?,
+	pullSpeed: number?,
 }
 
 local Brands: { [string]: Brand } = {
@@ -195,10 +252,170 @@ local Brands: { [string]: Brand } = {
 		clips = { whole = "hailstormShot" },
 		cameraDistance = 30, -- far enough to see the whole circle
 	},
+
+	-- The 2026-12-01 Legendaries. User: "things that are a little different
+	-- from dust devil and deadeye but still in the same realm of being cool
+	-- ... a massive anime ghost train forwards, or ... a lasso that is huge
+	-- and grabs everything in the center"; "the legendaries should be pretty
+	-- OP"; inspired by Genshin Impact and Honkai: Star Rail ultimates, but
+	-- cowboy themed. Each is a different kind of power from the first three.
+	-- The timings must match their clips (make_clips.py GHOST_TRAIN_*,
+	-- ROUNDUP_*, DEAD_MANS_HAND_*, SHERIFF_STAR_*).
+
+	-- A line that moves: a ghost locomotive.
+	GhostTrain = {
+		key = "GhostTrain",
+		name = "Ghost Train",
+		rarity = "Legendary",
+		text = "Fire your revolver at the sky and a ghost locomotive thunders out behind you, running down everyone ahead.",
+		kind = "train",
+		cooldown = 2, -- dev value, like the others
+		riseSeconds = 1.0, -- draw 0.3, charge 0.7
+		fireSeconds = 1.8, -- the run 1.3, recover 0.5
+		drawSeconds = 0.3,
+		chargeSeconds = 0.7,
+		actSeconds = 1.3,
+		recoverSeconds = 0.5,
+		pistolIn = 0.08,
+		pistolOut = 2.7,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1.3, -- one shot: the whistle round
+		radius = 110, -- how far the train runs past the shooter
+		width = 12, -- the track's width for hits
+		trainBehind = 14,
+		trainSpeed = 95, -- (110 + 14) / 95 = 1.3 s, the fire phase
+		trainLength = 30,
+		launch = Vector2.new(40, 55),
+		damage = 110, -- once to each target: a Gunslinger (120) is left on 10
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "ghostTrainShot" },
+		cameraDistance = 24,
+	},
+
+	-- Crowd control: pull everything to one spot and slam it.
+	Roundup = {
+		key = "Roundup",
+		name = "Roundup",
+		rarity = "Legendary",
+		text = "Whirl a giant starsteel lasso and throw it: everyone inside is hauled to the middle, hogtied, and slammed into the dirt.",
+		kind = "lasso",
+		cooldown = 2,
+		riseSeconds = 1.1, -- draw 0.25, swing 0.85
+		fireSeconds = 2.4, -- throw 0.35, cinch 0.35, hold 1.1, slam 0.6
+		drawSeconds = 0.25,
+		chargeSeconds = 0.85,
+		actSeconds = 0.35,
+		recoverSeconds = 2.05,
+		cinchSeconds = 0.35,
+		holdSeconds = 1.1,
+		slamSeconds = 0.6,
+		slamLift = 9,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 2.4,
+		throwDistance = 26,
+		radius = 13, -- the loop's reach round its middle
+		cinchDamage = 15,
+		damage = 120, -- the slam: a Gunslinger (120) caught in it drops
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.02,
+		maxPower = 100,
+		clips = { whole = "roundupThrow" },
+		cameraDistance = 26,
+	},
+
+	-- Marks, then a shot each: a domain of cards.
+	DeadMansHand = {
+		key = "DeadMansHand",
+		name = "Dead Man's Hand",
+		rarity = "Legendary",
+		text = "The world fades to sepia. Five cards, aces and eights, fly out and hang over your foes; draw and shoot each card and it bursts.",
+		kind = "cards",
+		cooldown = 2,
+		riseSeconds = 1.2, -- fan the cards 0.35, fling 0.85
+		fireSeconds = 1.4, -- five shots 0.9, recover 0.5
+		drawSeconds = 0.35,
+		chargeSeconds = 0.85,
+		actSeconds = 0.9,
+		recoverSeconds = 0.5,
+		pistolIn = 1.15,
+		pistolOut = 2.45,
+		cards = 5,
+		cardThrow = 0.15,
+		cardFlight = 0.45,
+		firstShot = 0.12,
+		shotGap = 0.15,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.15,
+		radius = 40, -- the domain
+		damage = 65, -- per card, to its target
+		splash = 7,
+		splashDamage = 30,
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "deadMansHand" },
+		cameraDistance = 20,
+	},
+
+	-- Something that stays out in the world: a grinding boomerang.
+	SheriffStar = {
+		key = "SheriffStar",
+		name = "Sheriff's Star",
+		rarity = "Legendary",
+		text = "Hurl a giant spinning sheriff's star. It saws through everything in its path, grinds in place dragging foes in, then flies back to your hand.",
+		kind = "star",
+		cooldown = 2, -- from when the star is home again
+		riseSeconds = 0.65, -- draw 0.3, wind-up 0.35
+		fireSeconds = 0.65, -- throw 0.25, recover 0.4
+		drawSeconds = 0.3,
+		chargeSeconds = 0.35,
+		actSeconds = 0.25,
+		recoverSeconds = 0.4,
+		throwAt = 0.05,
+		outSeconds = 0.5,
+		grindSeconds = 1.4,
+		backSeconds = 0.55,
+		throwDistance = 42,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 0.1,
+		tick = 0.1,
+		radius = 6, -- the star's reach round itself
+		damage = 8, -- per tick
+		cap = 150,
+		pullRadius = 16,
+		pullSpeed = 16,
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.02,
+		maxPower = 100,
+		clips = { whole = "sheriffStarThrow" },
+		cameraDistance = 22,
+	},
 }
+
 
 local module = {}
 module.list = Brands
+
+-- The order the Legendary test panel lists them in (Client BrandTester).
+module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar" }
 
 -- The CollectionService tag the server puts on every NPC model that can use
 -- a Brand (players' characters need none). Clients draw a Brand's effects
@@ -220,10 +437,24 @@ function module.seconds(brand: Brand): number
 	return brand.riseSeconds + brand.fireSeconds
 end
 
+-- Seconds from the start until everything the power sent out is done: the
+-- use itself, or longer for a Sheriff's Star still flying home. The cooldown
+-- counts from here.
+function module.lasts(brand: Brand): number
+	local seconds = module.seconds(brand)
+	if brand.kind == "star" then
+		local flight = (brand.outSeconds or 0) + (brand.grindSeconds or 0) + (brand.backSeconds or 0)
+		return math.max(seconds, brand.riseSeconds + (brand.throwAt or 0) + flight)
+	end
+	return seconds
+end
+
 -- How many shots one use fires (a barrage: rounds sprayed up).
 function module.shots(brand: Brand): number
 	if brand.kind == "barrage" then
 		return math.floor((brand.spraySeconds or 0) / brand.shotEvery + 1e-6)
+	elseif brand.kind == "cards" then
+		return brand.cards or 5
 	end
 	return math.floor(brand.fireSeconds / brand.shotEvery + 1e-6)
 end
