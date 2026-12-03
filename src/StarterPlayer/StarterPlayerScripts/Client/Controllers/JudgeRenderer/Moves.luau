@@ -9,7 +9,7 @@
 	cut-offs). Ink for the ledger, sand for the desert, a cold blue for the
 	starsteel, gold for the coin.
 
-	  rifle      a red sight line from the muzzle (AimAt), stopping at
+	  rifle      (out of his moves since v4) a red sight line from the muzzle (AimAt), stopping at
 	             whatever cover is in the way; it locks white with a glint
 	             (LockAt), then the shot: flash, smoke, the crack (the bullet
 	             itself is drawn by EffectsHud from the server's Results)
@@ -36,6 +36,19 @@
 	             rolling out (Walls, it outlives the move)
 	  roar       dark smoke drawn in, then (RoarAt) a burst at his head, red
 	             rings, a red wall out to the blast's edge, a big shake
+	  quickdraw  (v4, fan the hammer) the hammer's click as the pistol comes
+	             up, then a flash, a puff of smoke and the bang for each shot
+	             (QUICKDRAW timings, Shots); no sight line
+	  stomp      a red ring at his feet closing in (StompAt); the slam is a
+	             landing (LandAt), so Walls draws it and its shock wall
+	  leash      the noose going round over his hand, a red ring where it
+	             will fall (LassoTo) with a wall closing on it, the noose
+	             flying on its rope (LassoFrom, LassoAt); caught (Leashed,
+	             LeashAt): the noose round them, the rope taut, then the
+	             leap's disc following them (LeapTo); missed: reeled in
+	  chase      a red mark over the hunted (Hunted), a red strip ahead of
+	             him while he runs, dust behind; a rock he runs through
+	             bursts (Smashed, SmashAt); someone bowled over (CaughtAt)
 
 	Fight v2 (user, 2026-12-02: "the effects are weird ... its not really
 	like oh my god hes this big unstoppable force and inbodiment of evil"):
@@ -73,6 +86,9 @@ local W = Judge.WITNESS
 local WG = Judge.WAGER
 local LP = Judge.LEAP
 local RO = Judge.ROAR
+local QD = Judge.QUICKDRAW
+local N = Judge.LEASH
+local CH = Judge.CHASE
 local S = Judge.SCALE
 local SOUNDS = JudgeArt.sounds
 local UP = Vector3.yAxis
@@ -293,27 +309,30 @@ end
 
 -- The moves -----------------------------------------------------------------------------
 
-local function rifle(look: any, fx: Instance, t: number, now: number)
+-- A gun move (`g`: Judge.RIFLE; the quickdraw had it until v4): the red sight line from the
+-- muzzle (root space `muzzlePoint`) to AimAt, stopping at cover; white with a
+-- glint once locked (LockAt); a flash, smoke and `sound` for each shot.
+local function sights(look: any, fx: Instance, t: number, now: number, g: any, muzzlePoint: Vector3, sound: number, flash: number)
 	local model = look.model
 	local shots = (model:GetAttribute("Shots") :: number?) or 1
-	local muzzle = look.root.CFrame:PointToWorldSpace(Judge.MUZZLE)
+	local muzzle = look.root.CFrame:PointToWorldSpace(muzzlePoint)
 	local aim = model:GetAttribute("AimAt")
 	local lockAt = model:GetAttribute("LockAt")
-	local lastFire = Judge.rifleFire(shots)
+	local lastFire = Judge.fireAt(g, shots)
 	local firing = false
 	for i = 1, shots do
-		local fire = Judge.rifleFire(i)
+		local fire = Judge.fireAt(g, i)
 		if t >= fire and t < fire + 0.12 then
 			firing = true
 		end
 		if t >= fire and cue(look, "fire" .. i) then
-			LegendFx.burst(muzzle, 7, FIRE, WHITE, 0.4)
-			LegendFx.puff(muzzle + look.root.CFrame.LookVector * 2, 6, SMOKE, 0.9)
-			soundAt(muzzle, SOUNDS.rifle, 1.4, 0.95)
-			shake(muzzle, 0.35, 90)
+			LegendFx.burst(muzzle, flash, FIRE, WHITE, 0.4)
+			LegendFx.puff(muzzle + look.root.CFrame.LookVector * 2, flash - 1, SMOKE, 0.9)
+			soundAt(muzzle, sound, 1.4, 0.95 + math.random() * 0.08)
+			shake(muzzle, flash * 0.05, 90)
 		end
 	end
-	if typeof(aim) ~= "Vector3" or t < R.raise * 0.6 or t >= lastFire or firing then
+	if typeof(aim) ~= "Vector3" or t < g.raise * 0.6 or t >= lastFire or firing then
 		drop(look, "sight")
 		drop(look, "glint")
 		return
@@ -324,8 +343,8 @@ local function rifle(look: any, fx: Instance, t: number, now: number)
 	end
 	local dir = aim - muzzle
 	dir = if dir.Magnitude > 1e-3 then dir.Unit else look.root.CFrame.LookVector
-	local hit = Workspace:Raycast(muzzle, dir * R.gun.range, sightParams(look))
-	local length = if hit then (hit.Position - muzzle).Magnitude else R.gun.range
+	local hit = Workspace:Raycast(muzzle, dir * g.gun.range, sightParams(look))
+	local length = if hit then (hit.Position - muzzle).Magnitude else g.gun.range
 	local width = if locked then 0.32 else 0.14
 	local line = keep(look, fx, "sight", { Material = Enum.Material.Neon })
 	line.Color = if locked then LOCKED else WARN
@@ -336,6 +355,30 @@ local function rifle(look: any, fx: Instance, t: number, now: number)
 		glint(look, fx, muzzle, 3 + 2 * math.sin(now * 25) ^ 2)
 	else
 		drop(look, "glint")
+	end
+end
+
+local function rifle(look: any, fx: Instance, t: number, now: number)
+	sights(look, fx, t, now, R, Judge.MUZZLE, SOUNDS.rifle, 7)
+end
+
+-- Fan the hammer: no sight line, only the click as the pistol comes up and
+-- each shot's flash, smoke and bang (the bullets are EffectsHud's, from the
+-- server's Results).
+local function quickdraw(look: any, fx: Instance, t: number, now: number)
+	if t >= 0.1 and cue(look, "draw") then
+		soundAt(look.root.Position, SOUNDS.glint, 0.8, 0.75) -- the hammer back
+	end
+	local shots = (look.model:GetAttribute("Shots") :: number?) or QD.shots
+	for i = 1, shots do
+		local at = Judge.quickdrawShot(i)
+		if t >= at and t < at + 0.15 and cue(look, "fan" .. i) then
+			local muzzle = look.root.CFrame:PointToWorldSpace(Judge.PISTOL)
+			LegendFx.burst(muzzle, 3.5, FIRE, WHITE, 0.18)
+			LegendFx.puff(muzzle + look.root.CFrame.LookVector * 1.5, 3, SMOKE, 0.6)
+			soundAt(muzzle, SOUNDS.revolver, 1.2, 0.94 + math.random() * 0.12)
+			shake(muzzle, 0.12, 60)
+		end
 	end
 end
 
@@ -997,6 +1040,301 @@ local function leap(look: any, fx: Instance, t: number, now: number)
 	end
 end
 
+-- The leash -------------------------------------------------------------------------
+
+local RAWHIDE = Color3.fromRGB(150, 108, 66)
+local ROPE_SEGMENTS = 12
+local NOOSE_SEGMENTS = 12
+
+-- His right hand (the arm block's end) where the clips have put it.
+local function handOf(look: any): Vector3
+	local arm = look.model:FindFirstChild("Right Arm")
+	if arm and arm:IsA("BasePart") then
+		return arm.CFrame:PointToWorldSpace(Vector3.new(0, -arm.Size.Y / 2, 0))
+	end
+	return look.root.CFrame:PointToWorldSpace(Judge.LASSO)
+end
+
+-- A short length of rope from `a` to `b`, kept under `key`.
+local function ropeBit(look: any, fx: Instance, key: string, a: Vector3, b: Vector3, thick: number)
+	local seg = keep(look, fx, key, { Color = RAWHIDE, Material = Enum.Material.SmoothPlastic })
+	local length = (b - a).Magnitude
+	seg.Size = Vector3.new(thick, thick, length + thick * 0.6)
+	seg.CFrame = if length > 1e-3 then CFrame.lookAt((a + b) / 2, b) else CFrame.new(a)
+end
+
+-- The rope from his hand `a` to `b`, sagging `sag` studs in the middle.
+local function rope(look: any, fx: Instance, a: Vector3, b: Vector3, sag: number)
+	local last = a
+	for i = 1, ROPE_SEGMENTS do
+		local p = i / ROPE_SEGMENTS
+		local at = a:Lerp(b, p) - UP * (sag * 4 * p * (1 - p))
+		ropeBit(look, fx, "rope" .. i, last, at, 0.5)
+		last = at
+	end
+end
+
+-- The noose: a flat loop of rope round `centre`, turned `spin` radians.
+local function noose(look: any, fx: Instance, centre: Vector3, radius: number, spin: number)
+	for i = 1, NOOSE_SEGMENTS do
+		local a0 = (i - 1) / NOOSE_SEGMENTS * TAU + spin
+		local a1 = i / NOOSE_SEGMENTS * TAU + spin
+		local p0 = centre + Vector3.new(math.cos(a0), 0, math.sin(a0)) * radius
+		local p1 = centre + Vector3.new(math.cos(a1), 0, math.sin(a1)) * radius
+		ropeBit(look, fx, "noose" .. i, p0, p1, 0.6)
+	end
+end
+
+local function dropRope(look: any)
+	for i = 1, ROPE_SEGMENTS do
+		drop(look, "rope" .. i)
+	end
+	for i = 1, NOOSE_SEGMENTS do
+		drop(look, "noose" .. i)
+	end
+end
+
+-- A red disc on the ground at `centre` and a red wall closing in on its edge
+-- as `p` (0 to 1) runs out (the leap's warning).
+local function closingDisc(look: any, fx: Instance, key: string, centre: Vector3, radius: number, p: number)
+	local disc = keepMesh(look, fx, key, "Disc", WARN_DISC_MESH, WARN_DISC) :: BasePart
+	discAt(disc, centre, radius)
+	local closing = keepMesh(look, fx, key .. "Close", "Wave", { Color = WARN, Material = Enum.Material.Neon, Transparency = 0.05 })
+	if closing then
+		local r = radius * (2.2 - 1.2 * math.clamp(p, 0, 1))
+		placeMesh(closing, "Wave", CFrame.new(centre), Vector3.new(r, 1.2, r))
+	end
+end
+
+local function dropDisc(look: any, key: string)
+	drop(look, key)
+	drop(look, key .. "Close")
+end
+
+local function leash(look: any, fx: Instance, t: number, now: number)
+	local model = look.model
+	local lands = Judge.leashLands()
+	local to = model:GetAttribute("LassoTo")
+	local thrownAt = model:GetAttribute("LassoAt")
+	local thrown = typeof(thrownAt) == "number" and thrownAt >= look.stateAt
+	local hand = handOf(look)
+	-- The ring where the noose will fall, a wall closing on it as it comes down.
+	if typeof(to) == "Vector3" and t < lands + 0.05 then
+		closingDisc(look, fx, "lassoDisc", to + UP * 0.12, N.radius, t / lands)
+	else
+		dropDisc(look, "lassoDisc")
+	end
+	if not thrown then
+		-- Whirling: the noose going round over his hand, a whoosh each turn.
+		if t >= 0.1 then
+			local centre = hand + UP * (0.9 * S)
+			noose(look, fx, centre, 1.5 * S, now * 10)
+			ropeBit(look, fx, "rope1", hand, centre + Vector3.new(math.cos(now * 10), 0, math.sin(now * 10)) * 1.5 * S, 0.5)
+			if cue(look, "whirl" .. math.floor(t / 0.48)) then
+				soundAt(hand, SOUNDS.whoosh, 0.8, 1.3)
+			end
+		end
+		return
+	end
+	local from = model:GetAttribute("LassoFrom")
+	local p = (now - (thrownAt :: number)) / N.flight
+	if p < 1 and typeof(from) == "Vector3" and typeof(to) == "Vector3" then
+		-- In the air: high over anything in the way, opening as it goes.
+		if cue(look, "throw") then
+			soundAt(hand, SOUNDS.whoosh, 1.4, 0.9)
+		end
+		local open = math.clamp(p, 0, 1)
+		local at = Judge.noose(from, to, open)
+		noose(look, fx, at, 1.5 * S + (N.radius * 0.85 - 1.5 * S) * open, now * 4)
+		rope(look, fx, hand, at, 4)
+		return
+	end
+	local leashAt = model:GetAttribute("LeashAt")
+	local caught = typeof(leashAt) == "number" and leashAt >= look.stateAt
+	if not caught then
+		-- Missed: it lies where it fell, then he reels it in.
+		if typeof(to) ~= "Vector3" then
+			dropRope(look)
+			return
+		end
+		local grace = 0.25 -- a catch (LeashAt) is still on its way from the server
+		if t < lands + grace then
+			noose(look, fx, to + UP * 0.3, N.radius * 0.85, 0)
+			rope(look, fx, hand, to + UP * 0.3, 2)
+			return
+		end
+		if cue(look, "miss") then
+			LegendFx.puff(to + UP, 6, dust(look), 0.6)
+		end
+		local q = math.clamp((t - lands - grace) / (N.reel - grace), 0, 1)
+		if q >= 1 then
+			dropRope(look)
+			return
+		end
+		local at = to + UP * 0.3
+		at = at:Lerp(hand, q * q)
+		noose(look, fx, at, N.radius * 0.85 * (1 - 0.7 * q), 0)
+		rope(look, fx, hand, at, 2 * (1 - q))
+		return
+	end
+	-- Caught: the noose round them, the rope taut, the yank; then he leaps.
+	local id = model:GetAttribute("Leashed")
+	local who = if typeof(id) == "number" then Players:GetPlayerByUserId(id) else nil
+	local root = who and who.Character and who.Character:FindFirstChild("HumanoidRootPart")
+	if cue(look, "caught") then
+		local at = if root and root:IsA("BasePart") then root.Position else to :: Vector3
+		LegendFx.burst(at, 8, WARN, WHITE, 0.4)
+		LegendFx.ring(at, 10, RAWHIDE, false, 0.4)
+		soundAt(at, SOUNDS.snap, 1.3, 0.7)
+		soundAt(look.root.Position, SOUNDS.laugh, 1.3, 0.6)
+		shake(at, 0.5, 40)
+	end
+	local launchAt = Judge.leashLaunch()
+	if root and root:IsA("BasePart") and t < launchAt + 0.08 then
+		noose(look, fx, root.Position, 1.6, 0)
+		rope(look, fx, hand, root.Position, 0.3)
+	else
+		dropRope(look)
+	end
+	local smash = Judge.leashSmash()
+	local leapTo = model:GetAttribute("LeapTo")
+	local landAt = model:GetAttribute("LandAt")
+	local landed = typeof(landAt) == "number" and landAt >= look.stateAt
+	if t >= launchAt - 0.05 and t < smash + 0.15 and not landed and typeof(leapTo) == "Vector3" then
+		closingDisc(look, fx, "leapDisc", leapTo + UP * 0.12, N.slam, (t - launchAt) / N.air)
+	else
+		dropDisc(look, "leapDisc")
+	end
+	local base = Judge.base(look.root.CFrame).Position
+	if t >= launchAt and cue(look, "launch") then
+		local tones = dust(look)
+		LegendFx.puff(base + UP, 14, tones, 1.0)
+		LegendFx.ring(base + UP * 0.4, 30, WHITE, true, 0.5)
+		soundAt(base, SOUNDS.whoosh, 1.5, 0.5)
+		shake(base, 0.4, 90)
+	end
+	if t >= launchAt and t < smash and now - (look.trailAt or 0) >= 0.05 then
+		look.trailAt = now
+		LegendFx.puff(look.root.Position - UP * 3, 8, DARK, 0.45)
+	end
+end
+
+-- The chase ------------------------------------------------------------------------
+
+-- A red mark over a player's head (the chase's hunted, kept in look.huntedMark).
+local function huntedMark(look: any, fx: Instance, head: BasePart)
+	local mark = look.huntedMark
+	if mark == nil or mark.Parent == nil then
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "JudgeHunted"
+		gui.Size = UDim2.fromOffset(60, 60)
+		gui.StudsOffset = Vector3.new(0, 3.4, 0)
+		gui.AlwaysOnTop = true
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.Font = Enum.Font.GothamBlack
+		label.Text = "\u{25BC}"
+		label.TextScaled = true
+		label.TextColor3 = WARN
+		label.TextStrokeTransparency = 0
+		label.Parent = gui
+		look.huntedMark = gui
+		mark = gui
+	end
+	mark.Adornee = head
+	mark.Parent = fx
+	local label = mark:FindFirstChildOfClass("TextLabel")
+	if label then
+		label.TextTransparency = 0.25 * math.sin(os.clock() * 14) ^ 2
+	end
+end
+
+local function chase(look: any, fx: Instance, t: number, now: number)
+	local model = look.model
+	local id = model:GetAttribute("Hunted")
+	local who = if typeof(id) == "number" then Players:GetPlayerByUserId(id) else nil
+	local head = who and who.Character and who.Character:FindFirstChild("Head")
+	if head and head:IsA("BasePart") then
+		huntedMark(look, fx, head)
+	elseif look.huntedMark then
+		look.huntedMark:Destroy()
+		look.huntedMark = nil
+	end
+	local base = Judge.base(look.root.CFrame).Position
+	if cue(look, "hunt") then
+		soundAt(look.root.Position, SOUNDS.laugh, 1.5, 0.55)
+	end
+	if t < CH.windup then
+		if now - (look.trailAt or 0) >= 0.1 then
+			look.trailAt = now
+			LegendFx.puff(base + look.root.CFrame.LookVector * 2 + UP, 6, dust(look), 0.5)
+		end
+		return
+	end
+	if cue(look, "charge") then
+		LegendFx.ring(base + UP * 0.4, 30, dust(look)[3], true, 0.5)
+		LegendFx.puff(base + UP, 12, dust(look), 0.9)
+		soundAt(base, SOUNDS.whoosh, 1.5, 0.6)
+		shake(base, 0.4, 80)
+	end
+	-- Running: the red strip where he catches, dust kicked up behind.
+	local v = look.root.AssemblyLinearVelocity
+	local speed = Vector3.new(v.X, 0, v.Z).Magnitude
+	if speed > CH.speed * 0.6 then
+		local look3 = look.root.CFrame.LookVector
+		local dir = Vector3.new(look3.X, 0, look3.Z)
+		dir = if dir.Magnitude > 1e-3 then dir.Unit else Vector3.new(0, 0, -1)
+		strip(keep(look, fx, "lane", WARN_STRIP), base - dir * 2, dir, CH.reach + 6, CH.width, groundY(base) + 0.15)
+		if now - (look.trailAt or 0) >= 0.06 then
+			look.trailAt = now
+			LegendFx.puff(base - dir * 4 + UP, 7, dust(look), 0.7)
+		end
+	else
+		drop(look, "lane")
+	end
+	-- A rock he ran through: it bursts.
+	local smashAt = model:GetAttribute("SmashAt")
+	if typeof(smashAt) == "number" and smashAt >= look.stateAt and look.smashSeen ~= smashAt then
+		look.smashSeen = smashAt
+		local name = model:GetAttribute("Smashed")
+		local folder = Workspace:FindFirstChild("Judge")
+		local rock = if typeof(name) == "string" and folder then folder:FindFirstChild(name) else nil
+		local at = if rock and rock:IsA("Model") then rock:GetPivot().Position else look.root.Position
+		LegendFx.burst(at + UP * 2, 16, SAND[2], WHITE, 0.5)
+		LegendFx.puff(at + UP * 2, 18, SAND, 1.2)
+		rubble(fx, at, 9, 46)
+		soundAt(at, SOUNDS.rubble, 1.6, 0.8)
+		soundAt(at, SOUNDS.slam, 1.3, 0.7)
+		shake(at, 0.7, 90)
+	end
+	-- Someone he ran into.
+	local caught = model:GetAttribute("CaughtAt")
+	if typeof(caught) == "number" and caught >= look.stateAt and cue(look, "caught" .. caught) then
+		local at = look.root.CFrame:PointToWorldSpace(Judge.GRAB)
+		LegendFx.burst(at, 10, WARN, WHITE, 0.45)
+		LegendFx.ring(at, 14, WHITE, false, 0.45)
+		soundAt(at, SOUNDS.slam, 1.4, 1.1)
+		shake(at, 0.6, 50)
+	end
+end
+
+-- The stomp ----------------------------------------------------------------------
+
+-- The red ring at his feet closing in until the slam (the slam and its
+-- wall are a landing: Moves.walls).
+local function stomp(look: any, fx: Instance, t: number, now: number)
+	local base = Judge.base(look.root.CFrame).Position
+	if cue(look, "coil") then
+		LegendFx.puff(base + UP, 8, dust(look), 0.5)
+	end
+	if t < Judge.STOMP.windup then
+		closingDisc(look, fx, "stompDisc", base + UP * 0.12, Judge.STOMP.radius, t / Judge.STOMP.windup)
+	else
+		dropDisc(look, "stompDisc")
+	end
+end
+
 -- A wall rolling out from `origin` (Moves.walls moves it): the Wave mesh,
 -- or a ring of segments while it has not loaded.
 local WALL_SEGMENTS = 36
@@ -1176,6 +1514,10 @@ local BY_STATE = {
 	roar = roar,
 	taunt = taunt,
 	rifle = rifle,
+	quickdraw = quickdraw,
+	leash = leash,
+	chase = chase,
+	stomp = stomp,
 	ledger = ledger,
 	heels = heels,
 	starsteel = starsteel,
@@ -1204,6 +1546,10 @@ function Moves.update(look: any, fx: Instance, state: string, t: number, now: nu
 	if state ~= "witness" and look.accusedMark then
 		look.accusedMark:Destroy()
 		look.accusedMark = nil
+	end
+	if state ~= "chase" and look.huntedMark then
+		look.huntedMark:Destroy()
+		look.huntedMark = nil
 	end
 	if state ~= "wager" and state ~= "stagger" then
 		look.flipHealth = nil
@@ -1236,7 +1582,7 @@ function Moves.destroy(look: any)
 		dropWall(w)
 	end
 	look.walls = {}
-	for _, item in { look.lump, look.accusedMark, look.rockBox, look.eyeLight } do
+	for _, item in { look.lump, look.accusedMark, look.huntedMark, look.rockBox, look.eyeLight } do
 		if item then
 			item:Destroy()
 		end

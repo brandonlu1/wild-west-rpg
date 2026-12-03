@@ -15,19 +15,24 @@
 
 local JudgeArt = {}
 
--- Image ids (the Decals' pictures). v4, 2026-12-02: no shading at all, line
--- art only (judge_face.py SHADING "none": every dark shape becomes its ink
--- outline, the lavender and grey become skin; user: "remove all the shadow
--- in his face, so the gray parts are white") and the faces at 0.9 size
--- ("make his face slightly bigger"); decals 83474601335619, 122469307627187,
--- 104046895861629. Earlier: v3 grey shading at 0.8 size (images
+-- Image ids (the Decals' pictures). v6, 2026-12-03: the v5 line art over the
+-- pictures' own shading turned faint light grey (judge_face.py SHADING
+-- "faint", SHADE_STRENGTH 0.15; user: "what if we make the shading light gray
+-- and pretty faint instead of gettign rid of it?"); decals 78734685304829,
+-- 115162057022456, 134479343974154.
+-- Earlier: v5 line art only, no shading at all (SHADING "lines"; images
+-- 79511090650034, 76037715281371, 75644795208539; decals 91921905433784,
+-- 110900947584734, 122011697894350), v4 every shadow fill turned into its
+-- outline, at 0.9 size (images
+-- 86978849508536, 115749438112622, 119124054254502; decals 83474601335619,
+-- 122469307627187, 104046895861629), v3 grey shading at 0.8 size (images
 -- 90182642975677, 123061286496219, 82573657044370), v2 grey only
 -- (129559605266625, 85212015547970, 124894000988588), v1 full black
 -- (87648827674409, 107377507479828, 132198079897295). Ears: decal 90170186639771.
 JudgeArt.faces = {
-	calm = 86978849508536,
-	grin = 115749438112622,
-	hurt = 119124054254502,
+	calm = 102292579264334,
+	grin = 134481416605667,
+	hurt = 80184514052649,
 }
 JudgeArt.ears = 86675477251162
 
@@ -56,6 +61,13 @@ JudgeArt.clips = {
 	LeapAir = 140001488374809, -- in the air, both fists overhead (holds)
 	LeapLand = 87039519882652, -- the landing: the fists smash down, then he rises
 	Roar = 72184474404196, -- the enrage: gathers in, then throws his arms and head back
+	-- fight v3, uploaded 2026-12-03
+	Run = 82795667484636, -- hunched hard over, long strides, fists pumping (loops; the chase, and roaming far)
+	PistolAim = 84748179864340, -- the pistol from the hip, out level (holds; the upper body, over the walk)
+	PistolKick = 100589901732815, -- a shot: the gun kicks up, the left hand chops across to fan the hammer
+	Lasso = 97361845763781, -- the noose whirled up at his right (loops; the upper body)
+	LassoThrow = 89068111834959, -- thrown with a lunge (holds)
+	Yank = 87380355976154, -- the rope seized in both hands and hauled back (holds)
 }
 
 JudgeArt.sounds = {

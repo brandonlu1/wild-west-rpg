@@ -480,6 +480,52 @@ HUNCH_B = merge(HUNCH_A, {"root": (-14, 0, -6, 0, -0.25, 0), "Head": (-16, 0, -1
 BOWED = {"root": (-38, 0, 0), "Right Arm": (45, 0, -55), "Left Arm": (-15, 0, -55), "Head": (-15, 0, 0),
          "Right Leg": (-8, 0, 3), "Left Leg": (0, 0, -3)}
 
+# Fight v3 (user, 2026-12-03: "give him more moves too, maybe just some simple
+# point gun at player and shoot them, and maybe a jump leash smash attack?",
+# "make him more mobile ... like he could chase us around").
+
+# The run (the chase, and roaming when his target is far): hunched hard over,
+# long reaching strides with a moment off the ground, fists pumping.
+RUN_SWING = 42
+RUN_DROP = 2 * (1 - math.cos(math.radians(RUN_SWING)))
+
+
+def run_pose(side, phase):
+    """side 1: right foot down ahead; phase 0 contact, 1 the drive off the ground."""
+    s = side
+    if phase == 0:
+        return {"root": (-22, -s * 9, s * 2, 0, -RUN_DROP, 0), "Head": (18, s * 8, -s * 2),
+                "Right Leg": (s * RUN_SWING, 0, 5), "Left Leg": (-s * 36, 0, -5),
+                "Right Arm": (-s * 48, 0, 12), "Left Arm": (s * 58, 0, -12)}
+    return {"root": (-18, 0, -s * 2, 0, 0.3, 0), "Head": (15, 0, s * 2),
+            "Right Leg": (-s * 14, 0, 5), "Left Leg": (s * 28, 0, -5),
+            "Right Arm": (s * 6, 0, 12), "Left Arm": (-s * 6, 0, -12)}
+
+
+# The quick-draw: the pistol up and out level at the target (the right arm as
+# DRAW_A, so Shared.Monsters.Judge.PISTOL holds), the left hand loose; each
+# shot kicks the gun up while the left hand chops across to fan the hammer.
+PISTOL_HIP = {"Right Arm": (-12, 0, 14), "Left Arm": (10, 0, -10), "Head": (2, 0, 0)}
+PISTOL_AIM = {"Right Arm": (92, 0, 0), "Left Arm": (24, 0, -18), "Head": (0, 0, 0)}
+PISTOL_KICK = {"Right Arm": (112, 0, 0), "Left Arm": (80, 0, 34), "Head": (4, 0, 0)}
+
+# The leash: the noose whirled over his head (the right hand going round), the
+# left hand low with the slack; thrown with a lunge; the rope seized in both
+# hands and hauled back.
+LASSO_ROUND = [
+    {"root": (4, 0, 0), "Right Arm": (148, 0, 30), "Left Arm": (34, 0, -12), "Head": (14, 0, 0)},
+    {"root": (4, 0, 0), "Right Arm": (162, 0, 38), "Left Arm": (34, 0, -12), "Head": (16, 0, 0)},
+    {"root": (4, 0, 0), "Right Arm": (148, 0, 50), "Left Arm": (34, 0, -12), "Head": (14, 0, 0)},
+    {"root": (4, 0, 0), "Right Arm": (134, 0, 38), "Left Arm": (34, 0, -12), "Head": (12, 0, 0)},
+]
+LASSO_THROW = {"root": (-16, -12, 0, 0, -0.2, -0.3), "Right Arm": (100, 0, -6), "Left Arm": (-20, 0, -12),
+               "Head": (2, 12, 0), "Right Leg": (-14, 0, 6), "Left Leg": (16, 0, -6)}
+LASSO_OUT = merge(LASSO_THROW, {"Right Arm": (86, 0, -4)})
+YANK_GRAB = {"root": (-10, 0, 0, 0, -0.2, 0), "Right Arm": (80, 0, -14), "Left Arm": (84, 0, 18), "Head": (4, 0, 0),
+             "Right Leg": (-12, 0, 6), "Left Leg": (14, 0, -6)}
+YANK_PULL = {"root": (12, 18, 0, 0, -0.3, 0.5), "Right Arm": (10, 0, 16), "Left Arm": (52, 0, 26), "Head": (-8, -14, 0),
+             "Right Leg": (-20, 0, 8), "Left Leg": (22, 0, -6)}
+
 
 def held(keys, until):
     """Adds a copy of the last pose at `until` (the clip holds it)."""
@@ -504,6 +550,18 @@ def walk_keys():
 
 WALK_KEYS = walk_keys()  # one stride (two steps) a second covers WALK_STUDS (R6 size)
 WALK_STUDS = 4 * 2 * math.sin(math.radians(SWING))
+
+
+def run_keys():
+    impact = lambda s: merge(run_pose(s, 0), {"root": (-25, -s * 9, s * 2, 0, -RUN_DROP - 0.2, 0)})
+    return [k(0, run_pose(1, 0)), k(0.07, impact(1), CUBIC, OUT_), k(0.175, run_pose(1, 1)),
+            k(0.35, run_pose(-1, 0)), k(0.42, impact(-1), CUBIC, OUT_), k(0.525, run_pose(-1, 1)),
+            k(0.7, run_pose(1, 0))]
+
+
+RUN_KEYS = run_keys()  # one stride (two steps) in 0.7 s covers RUN_STUDS (R6 size)
+# Each step: the front foot's reach plus the back foot's push, and the moment off the ground.
+RUN_STUDS = 2 * (2 * math.sin(math.radians(RUN_SWING)) + 2 * math.sin(math.radians(36))) * 1.1
 
 CLIPS = {
     # name: (keys, loop, priority, only, the pose shown in the check)
@@ -544,6 +602,18 @@ CLIPS = {
     "Stagger": ([k(0, REST), k(0.15, REEL, CUBIC, OUT_), k(0.6, HUNCH_A), k(1.2, HUNCH_B), k(1.8, HUNCH_A), k(2.6, REST)],
                 False, ACTION, None, REEL),
     "Bow": (held([k(0, REST), k(0.7, BOWED)], 3.0), False, ACTION, None, BOWED),
+    # fight v3
+    "Run": (RUN_KEYS, True, MOVEMENT, None, run_pose(1, 0)),
+    "PistolAim": (held([k(0, PISTOL_HIP), k(0.14, PISTOL_HIP), k(0.3, PISTOL_AIM, CUBIC, OUT_)], 0.6), False, ACTION,
+                  UPPER, PISTOL_AIM),
+    "PistolKick": ([k(0, PISTOL_AIM), k(0.05, PISTOL_KICK, CUBIC, OUT_), k(0.12, merge(PISTOL_KICK, {"Right Arm": (106, 0, 0)})),
+                    k(0.3, PISTOL_AIM)], False, ACTION, UPPER, PISTOL_KICK),
+    "Lasso": ([k(0, LASSO_ROUND[0]), k(0.12, LASSO_ROUND[1]), k(0.24, LASSO_ROUND[2]), k(0.36, LASSO_ROUND[3]),
+               k(0.48, LASSO_ROUND[0])], True, ACTION, UPPER_ROOT, LASSO_ROUND[1]),
+    "LassoThrow": (held([k(0, LASSO_ROUND[1]), k(0.12, LASSO_THROW, CUBIC, OUT_), k(0.4, LASSO_OUT)], 0.6), False, ACTION,
+                   None, LASSO_THROW),
+    "Yank": (held([k(0, LASSO_OUT), k(0.06, YANK_GRAB), k(0.22, YANK_PULL, CUBIC, OUT_)], 0.5), False, ACTION, None,
+             YANK_PULL),
 }
 
 
@@ -574,6 +644,10 @@ def report_points():
     print("right hand (lunge)", arm_point(LUNGE, "Right", (0, -1, 0)))
     print("right hand (draw)", arm_point(DRAW_A, "Right", (0, -1.45, -0.05)))
     print("right hand (flip)", arm_point(FLIP_FLICK, "Right", (0, -1, 0)))
+    print("pistol muzzle (pistol aim)", arm_point(PISTOL_AIM, "Right", (0, -1.45, -0.05)))
+    print("right hand (lasso, top of the swing)", arm_point(LASSO_ROUND[1], "Right", (0, -1, 0)))
+    print("right hand (lasso thrown)", arm_point(LASSO_THROW, "Right", (0, -1, 0)))
+    print(f"RUN_STUDS {RUN_STUDS:.2f} a loop (R6 size), Judge.RUN_STRIDE = {RUN_STUDS:.2f} * SCALE")
 
 
 def main():

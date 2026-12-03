@@ -19,9 +19,21 @@
 	fixed hitboxes (Entities shapes, Judge.HITBOXES), never his body parts.
 
 	Hits on players come straight off the Humanoid (a ForceField blocks them)
-	and throws go through Movement.Knock, except his bullets (the rifle, the
-	quick-draw), which are real projectiles (Server Projectiles) that rocks
-	and pillars stop.
+	and throws go through Movement.Knock (the leash's yank too), except his
+	bullets (the rifle, the quick-draw, the wager), which are real projectiles
+	(Server Projectiles) that rocks and pillars stop.
+
+	Fight v3 (2026-12-03): cover and distance stop being safe. Hidden from
+	him, he walks round the rock to see you (flankGoal) and picks the moves
+	that go over or through it; far off he runs (ROAM.run, the Run clip); the
+	leap and the leash's leap land beside a rock, past it, not short of it
+	(landingFor); the chase bursts rocks in its way (smashAhead).
+
+	Fight v4 (2026-12-03): harder, his health unchanged. The rifle is out of
+	his moves; the quick-draw fans the hammer (fanVictim: each shot at the
+	next player he can see). A player standing on him between moves sets off
+	the stomp (STOMP, think). He goes after whoever is hurting him (THREAT:
+	the record's onHit fills npc.hurtBy, pickTarget weighs it).
 
 	Between the halves everyone in the fight is moved into the hall behind a
 	black screen with Movement.Warp (a server-side PivotTo of a player does not
@@ -63,6 +75,11 @@ local FALL = Judge.FALL
 local BEATEN = Judge.BEATEN
 local LP = Judge.LEAP
 local RO = Judge.ROAR
+local QD = Judge.QUICKDRAW
+local N = Judge.LEASH
+local CH = Judge.CHASE
+local SP = Judge.STOMP
+local TH = Judge.THREAT
 local S = Judge.SCALE
 
 local THINK = 1 / 8
@@ -135,8 +152,22 @@ type Npc = {
 	landed: boolean,
 	roarPending: boolean,
 	roared: boolean,
-	danceStepAt: number,
+	stepAt: number, -- the last MoveTo of a move that walks (the dance's jig, the quick-draw's stride)
 	moveEnraged: boolean, -- enraged as the move began: its shot and ring counts (devices were told those)
+	-- fight v3
+	heading: Vector3?, -- the chase: the way he is running (turns at CHASE.turn)
+	running: boolean,
+	caught: boolean, -- the chase has its target
+	stopAt: number?, -- seconds into the chase its run ended
+	lassoTo: Vector3?, -- the leash: where the noose falls
+	lassoBlocked: boolean, -- a pillar caught it
+	lassoLanded: boolean,
+	leashed: Player?, -- who the noose caught
+	hurtBy: { { player: Player, amount: number, at: number } }, -- recent hits on him (THREAT)
+	stompReady: number, -- clock time the stomp can go again
+	crowdedSince: number?, -- since when someone has stood on him between moves (STOMP.dwell)
+	fanFor: number, -- the quick-draw shot fanRoot was picked for
+	fanRoot: BasePart?, -- who that shot goes at
 }
 
 type Flight = { from: Vector3, to: Vector3, leaves: number, lands: number, seed: number }
@@ -293,13 +324,25 @@ local function playersIn(around: Vector3, within: number): { Player }
 end
 
 local function pickTarget(npc: Npc, within: number): Player?
+	-- Who hurt him lately (THREAT): each point of damage counts as studs closer.
+	local now = clock()
+	local hurt: { [Player]: number } = {}
+	local kept = {}
+	for _, entry in npc.hurtBy do
+		if now - entry.at <= TH.window then
+			table.insert(kept, entry)
+			hurt[entry.player] = (hurt[entry.player] or 0) + entry.amount
+		end
+	end
+	npc.hurtBy = kept
 	local best, bestDistance = nil, math.huge
 	for _, player in playersIn(middle(npc), within) do
 		local root = livingRoot(player) :: BasePart
 		local distance = flat(root.Position - npc.root.Position).Magnitude
 		if player == npc.target then
-			distance *= 0.7
+			distance = distance * 0.7 - TH.stick
 		end
+		distance -= math.min((hurt[player] or 0) * TH.studsPerDamage, TH.most)
 		if distance < bestDistance then
 			best, bestDistance = player, distance
 		end
@@ -476,11 +519,13 @@ local function track(npc: Npc, name: string): AnimationTrack?
 	return loaded
 end
 
-local LOOPED = { Idle = true, Walk = true, Ledger = true, Fiddle = true, Jig = true }
+local LOOPED = { Idle = true, Walk = true, Run = true, Ledger = true, Fiddle = true, Jig = true, Lasso = true }
 local HELD = { -- hold their last pose until stopped
 	RifleAim = true, Heave = true, Kneel = true, Point = true, GrabReach = true, Draw = true, Bow = true,
 	FiddlePoint = true, LedgerSnap = true, Flip = true, LeapCrouch = true, LeapAir = true,
+	PistolAim = true, LassoThrow = true, Yank = true,
 }
+local BASE = { Idle = true, Walk = true, Run = true } -- baseClips' own: playOnly leaves them be
 
 -- Plays the move clips in `names` and stops every other move clip.
 local function playOnly(npc: Npc, names: { string })
@@ -489,7 +534,7 @@ local function playOnly(npc: Npc, names: { string })
 		want[name] = true
 	end
 	for name, on in npc.playing do
-		if on and not want[name] and name ~= "Idle" and name ~= "Walk" then
+		if on and not want[name] and not BASE[name] then
 			local t = npc.tracks[name]
 			if t then
 				t:Stop(0.25)
@@ -537,29 +582,36 @@ local function playOnce(npc: Npc, name: string)
 	end
 end
 
--- The idle and the walk underneath, by how fast he is going.
+-- The idle, and the walk or the run underneath, by how fast he is going.
+local function stride(clip: AnimationTrack?, on: boolean, rate: number)
+	if clip == nil then
+		return
+	end
+	if on then
+		if not clip.IsPlaying then
+			clip.Looped = true
+			clip.Priority = Enum.AnimationPriority.Movement
+			clip:Play(0.25)
+		end
+		clip:AdjustSpeed(rate)
+	elseif clip.IsPlaying then
+		clip:Stop(0.25)
+	end
+end
+
 local function baseClips(npc: Npc)
 	local idle = track(npc, "Idle")
-	local walk = track(npc, "Walk")
 	if idle and not idle.IsPlaying then
 		idle.Looped = true
 		idle.Priority = Enum.AnimationPriority.Idle
 		idle:Play(0.3)
 	end
-	if walk then
-		local speed = flat(npc.root.AssemblyLinearVelocity).Magnitude
-		if speed > 1.5 then
-			if not walk.IsPlaying then
-				walk.Looped = true
-				walk.Priority = Enum.AnimationPriority.Movement
-				walk:Play(0.3)
-			end
-			-- His own stride: the feet keep pace with the ground.
-			walk:AdjustSpeed(math.clamp(speed / Judge.WALK_STRIDE, 0.3, 2.2))
-		elseif walk.IsPlaying then
-			walk:Stop(0.3)
-		end
-	end
+	-- His own stride: the feet keep pace with the ground.
+	local speed = flat(npc.root.AssemblyLinearVelocity).Magnitude
+	local run = track(npc, "Run")
+	local running = run ~= nil and speed >= Judge.RUN_FROM
+	stride(track(npc, "Walk"), speed > 1.5 and not running, math.clamp(speed / Judge.WALK_STRIDE, 0.3, 2.2))
+	stride(run, running, math.clamp(speed / Judge.RUN_STRIDE, 0.6, 2.0))
 end
 
 local function showProp(npc: Npc, name: string, shown: boolean)
@@ -577,6 +629,8 @@ local PROP_STATES = {
 	LedgerHand = { ledger = true },
 	Pistol = { wager = true },
 }
+-- In the hall the fiddle and bow are put away for these (his hands are busy, or he is gone).
+local PUT_AWAY = { wager = true, quickdraw = true, leash = true, chase = true, gone = true, fade = true }
 
 local function setProps(npc: Npc)
 	local state = npc.state
@@ -584,10 +638,10 @@ local function setProps(npc: Npc)
 	showProp(npc, "RifleHand", inHand)
 	showProp(npc, "RifleBack", npc.phase == 1 and not inHand and state ~= "gone")
 	showProp(npc, "LedgerHand", PROP_STATES.LedgerHand[state] == true)
-	local fiddling = npc.phase == 2 or state == "cutscene"
-	showProp(npc, "Fiddle", fiddling and state ~= "wager" and state ~= "gone" and state ~= "fade")
-	showProp(npc, "Bow", fiddling and state ~= "wager" and state ~= "gone" and state ~= "fade")
-	showProp(npc, "Pistol", state == "wager" and npc.drawn > 0)
+	local fiddling = (npc.phase == 2 or state == "cutscene") and not PUT_AWAY[state]
+	showProp(npc, "Fiddle", fiddling)
+	showProp(npc, "Bow", fiddling)
+	showProp(npc, "Pistol", (state == "wager" and npc.drawn > 0) or state == "quickdraw")
 end
 
 local function setFace(npc: Npc)
@@ -624,6 +678,10 @@ local CLIPS = {
 	beaten = { "Bow" },
 	leap = { "LeapCrouch" },
 	roar = { "Roar" },
+	quickdraw = { "PistolAim" },
+	stomp = { "LeapCrouch" }, -- coiled; land() plays LeapLand for the slam
+	leash = { "Lasso" },
+	chase = { "Point" }, -- he points them out; the run itself is baseClips' Run
 }
 
 local function setState(npc: Npc, state: string, now: number)
@@ -632,7 +690,7 @@ local function setState(npc: Npc, state: string, now: number)
 	npc.hit = {}
 	npc.model:SetAttribute("State", state)
 	npc.model:SetAttribute("StateAt", now)
-	if state ~= "leap" and npc.push.Enabled then
+	if npc.push.Enabled then
 		-- Cut off mid-leap (beaten in the air): nothing carries him on.
 		npc.push.Enabled = false
 		npc.leaping = false
@@ -655,6 +713,7 @@ local function clearMoveAttributes(model: Model)
 	for _, name in {
 		"AimAt", "LockAt", "LedgerRock", "LedgerAt", "GrabFrom", "GrabTo", "ThrowFrom", "ThrowTo", "ThrowAt",
 		"ThrowSeed", "RingFrom", "RingCount", "Accused", "CoinFrom", "WagerLost", "Fired", "LeapTo", "LeapAt",
+		"Hunted", "LassoTo", "LassoFrom", "LassoAt", "Leashed", "LeashAt", "Smashed", "SmashAt", "StompAt",
 	} do
 		model:SetAttribute(name, nil)
 	end
@@ -674,15 +733,52 @@ local function sendAim(npc: Npc, now: number)
 	end
 end
 
--- Where the leap comes down: `aim`, or short of the first rock or pillar
--- on the straight line there (he would only crash into it).
-local function leapClear(npc: Npc, aim: Vector3): Vector3
-	local from = npc.root.Position
-	local to = Vector3.new(aim.X, from.Y, aim.Z)
+-- The hall's pillars, for the raycasts that only they stop (they reach the ceiling).
+local function pillarParams(): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = coverModels()
-	local hit = Workspace:Raycast(from, to - from, params)
+	local pillars = hallModel and hallModel:FindFirstChild("Pillars")
+	params.FilterDescendantsInstances = if pillars then { pillars } else {}
+	return params
+end
+
+-- Out of every standing rock: pushed off its middle, so he lands beside it
+-- (on whichever side `point` was; LEAP.clear past its radius). His body
+-- clears a rock in the air; only a landing on it would go wrong.
+local function clearOfRocks(point: Vector3): Vector3
+	local p = flat(point)
+	local now = clock()
+	for _ = 1, 3 do -- rocks can stand close: a few passes
+		local moved = false
+		for _, cover in covers do
+			if cover.goneUntil > now then
+				continue
+			end
+			local off = p - flat(cover.at)
+			local need = cover.radius * 1.1 + LP.clear
+			if off.Magnitude < need then
+				p = flat(cover.at) + (if off.Magnitude > 0.1 then off.Unit else Vector3.xAxis) * need
+				moved = true
+			end
+		end
+		if not moved then
+			break
+		end
+	end
+	return Vector3.new(p.X, point.Y, p.Z)
+end
+
+-- Where a leap comes down for `aim`: outside, beside any rock there (he goes
+-- over rocks); in the hall, short of the first pillar on the way (he would
+-- only crash into it).
+local function landingFor(npc: Npc, aim: Vector3): Vector3
+	if npc.phase == 1 then
+		return keepIn(npc, clearOfRocks(keepIn(npc, aim, 8)), 6)
+	end
+	aim = keepIn(npc, aim, 8)
+	local from = npc.root.Position
+	local to = Vector3.new(aim.X, from.Y, aim.Z)
+	local hit = Workspace:Raycast(from, to - from, pillarParams())
 	if hit == nil then
 		return aim
 	end
@@ -700,7 +796,9 @@ local function leapClear(npc: Npc, aim: Vector3): Vector3
 end
 
 local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePart?)
-	npc.lastMove = move
+	if move ~= "stomp" then
+		npc.lastMove = move -- the stomp answers crowding; it doesn't count against a repeat
+	end
 	clearMoveAttributes(npc.model)
 	local aim = if targetRoot then targetRoot.Position else npc.root.Position + npc.root.CFrame.LookVector * 20
 	npc.aimAt = aim
@@ -718,12 +816,35 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 	npc.leapTo = nil
 	npc.leaping = false
 	npc.landed = false
-	npc.danceStepAt = -math.huge
+	npc.stepAt = -math.huge
 	npc.moveEnraged = npc.enraged
+	npc.heading = nil
+	npc.running = false
+	npc.caught = false
+	npc.stopAt = nil
+	npc.lassoTo = nil
+	npc.lassoBlocked = false
+	npc.lassoLanded = false
+	npc.leashed = nil
+	npc.fanFor = 0
+	npc.fanRoot = nil
+	npc.crowdedSince = nil -- the stomp's dwell counts afresh after every move
 	setState(npc, move, now)
 	if move == "rifle" then
 		npc.model:SetAttribute("Shots", Judge.rifleShots(npc.enraged))
 		sendAim(npc, now)
+	elseif move == "quickdraw" then
+		npc.model:SetAttribute("Shots", Judge.quickdrawShots(npc.enraged))
+	elseif move == "stomp" then
+		npc.humanoid.WalkSpeed = 0
+		npc.model:SetAttribute("StompAt", now + SP.windup)
+	elseif move == "leash" then
+		npc.humanoid.WalkSpeed = 0
+	elseif move == "chase" then
+		npc.humanoid.WalkSpeed = 0
+		if npc.target then
+			npc.model:SetAttribute("Hunted", (npc.target :: Player).UserId)
+		end
 	elseif move == "ledger" then
 		-- The rock his target hides behind, or the ground under them.
 		local cover = if targetRoot then coverBetween(eye(npc), targetRoot.Position) else nil
@@ -743,7 +864,7 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 		npc.model:SetAttribute("ThrowSeed", roll:NextInteger(1, 1e6))
 	elseif move == "leap" then
 		npc.humanoid.WalkSpeed = 0
-		local clear = leapClear(npc, keepIn(npc, aim, 8))
+		local clear = landingFor(npc, aim)
 		npc.leapTo = Vector3.new(clear.X, groundAt(clear), clear.Z)
 		npc.model:SetAttribute("LeapTo", npc.leapTo)
 	elseif move == "dance" then
@@ -770,22 +891,33 @@ local function chooseMove(npc: Npc, distance: number, targetRoot: BasePart): str
 			table.insert(options, name)
 		end
 	end
+	-- Behind a rock (or a pillar): the moves that go over or through it come
+	-- up; far off, the ones that reach or close the distance (fight v3).
+	local hidden = blocked(eye(npc), targetRoot.Position)
+	local far = distance > ROAM.runFrom
+	if distance >= CH.minRange and distance <= CH.maxRange then
+		add("chase", if far or (hidden and npc.phase == 1) then 4 else 2)
+	end
+	if not hidden and distance <= QD.maxRange then
+		add("quickdraw", if far then 5 else 3) -- (v4: in the rifle's place too)
+	end
+	if distance >= N.minRange and distance <= N.maxRange then
+		add("leash", if hidden and npc.phase == 1 then 4 else 2)
+	end
 	if npc.phase == 1 then
-		local hidden = blocked(eye(npc), targetRoot.Position)
 		if distance <= H.maxRange then
 			add("heels", 3)
 		end
-		if not hidden and distance >= R.minRange and distance <= R.maxRange then
-			add("rifle", 3)
-		end
+		-- The rifle's laser shot is out (user, 2026-12-03: "i dont think we
+		-- need the 'laser power shot' move"); the quickdraw fans the hammer.
 		if distance <= L.reach then
-			add("ledger", if hidden then 6 else 1)
+			add("ledger", if hidden then 4 else 1)
 		end
 		if distance >= ST.minRange and distance <= ST.maxRange then
-			add("starsteel", 2)
+			add("starsteel", if hidden then 3 else 2)
 		end
 		if distance >= LP.minRange and distance <= LP.maxRange then
-			add("leap", if distance > 40 then 4 else 2) -- far off: he closes in from the air
+			add("leap", if far or hidden then 4 else 2) -- far off or behind a rock: he comes down on them
 		end
 	else
 		if distance <= H.maxRange then
@@ -952,6 +1084,27 @@ end
 
 -- Thinking ---------------------------------------------------------------------
 
+-- His target is hidden from him: a spot `keep` off them, round from where he
+-- stands (his circling side first), that he could see them from; nil if none.
+local function flankGoal(npc: Npc, targetRoot: BasePart, keep: number): Vector3?
+	local away = flat(npc.root.Position - targetRoot.Position)
+	local base = Judge.bearing(if away.Magnitude > 1e-3 then away else -flat(npc.root.CFrame.LookVector))
+	local eyeY = npc.root.Position.Y + Judge.EYE.Y -- the ground is level enough: his own eye height
+	for _, turn in ROAM.flank do
+		for _, side in { npc.circle, -npc.circle } do
+			local spot = keepIn(npc, targetRoot.Position + Judge.dirOf(base + side * turn) * keep, 8)
+			local from = Vector3.new(spot.X, eyeY, spot.Z)
+			if not blocked(from, targetRoot.Position) then
+				return spot
+			end
+			if turn >= math.pi then
+				break -- straight across: one spot, not two
+			end
+		end
+	end
+	return nil
+end
+
 local function think(npc: Npc, now: number)
 	if not npc.enraged and npc.record.health <= npc.record.maxHealth * Judge.ENRAGED then
 		npc.enraged = true
@@ -1027,6 +1180,17 @@ local function think(npc: Npc, now: number)
 
 	npc.calmSince = now
 	npc.model:SetAttribute("Alert", true)
+	-- Anyone staying right on him between moves: the stomp (STOMP), when ready.
+	if #playersNear(Judge.base(npc.root.CFrame).Position, SP.near) == 0 then
+		npc.crowdedSince = nil
+	elseif npc.crowdedSince == nil then
+		npc.crowdedSince = now
+	end
+	if npc.crowdedSince and now - npc.crowdedSince >= SP.dwell and now >= npc.stompReady then
+		npc.stompReady = now + SP.windup + (if npc.enraged then SP.cooldownEnraged else SP.cooldown)
+		startMove(npc, "stomp", now, targetRoot)
+		return
+	end
 	local distance = flat(targetRoot.Position - position).Magnitude
 	if now >= npc.nextMove then
 		local move = chooseMove(npc, distance, targetRoot)
@@ -1045,13 +1209,19 @@ local function think(npc: Npc, now: number)
 	if roll:NextNumber() < ROAM.flip * THINK then
 		npc.circle = -npc.circle
 	end
-	local goal = targetRoot.Position + Judge.dirOf(Judge.bearing(away) + npc.circle * ROAM.step) * keep
-	local kept = keepIn(npc, goal, 8)
-	if flat(kept - goal).Magnitude > 1 then
-		npc.circle = -npc.circle
+	-- Hidden from him: round the rock or pillar to a spot that sees them, running.
+	local hidden = blocked(eye(npc), targetRoot.Position)
+	local flanking = if hidden then flankGoal(npc, targetRoot, keep) else nil
+	local kept = flanking
+	if kept == nil then
+		local goal = targetRoot.Position + Judge.dirOf(Judge.bearing(away) + npc.circle * ROAM.step) * keep
+		kept = keepIn(npc, goal, 8)
+		if flat((kept :: Vector3) - goal).Magnitude > 1 then
+			npc.circle = -npc.circle
+		end
 	end
-	npc.humanoid.WalkSpeed = ROAM.speed
-	npc.humanoid:MoveTo(kept)
+	npc.humanoid.WalkSpeed = if hidden or distance > ROAM.runFrom then ROAM.run else ROAM.speed
+	npc.humanoid:MoveTo(kept :: Vector3)
 end
 
 -- Moves -----------------------------------------------------------------------------
@@ -1089,40 +1259,137 @@ local function bullet(npc: Npc, origin: Vector3, aim: Vector3, gun: any)
 	})
 end
 
-local function rifle(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
-	local total = Judge.rifleShots(npc.moveEnraged)
+-- A gun move's shots (`g`: Judge.RIFLE; the quickdraw had them until v4): each tracks the target
+-- (the sight line, AimAt), locks (LockAt), then fires from `muzzlePoint`
+-- (root space) and plays `kick`.
+local function gunShots(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?, g: any, total: number,
+	muzzlePoint: Vector3, turnRate: number, kick: string)
 	local nextShot = npc.shots + 1
-	if nextShot <= total then
-		local lockAt = Judge.rifleLock(nextShot)
-		if t < lockAt then
-			-- Tracking: the sight line follows the target's chest.
-			if targetRoot then
-				turnTo(npc, targetRoot.Position - npc.root.Position, TURN_AIM, dt)
-				-- Where they will be: running on one way runs into the shot.
-				local ahead = flat(targetRoot.AssemblyLinearVelocity) * R.lead
-				npc.aimAt = targetRoot.Position + ahead + Vector3.new(0, 0.6, 0)
-			end
-			sendAim(npc, now)
-		else
-			-- Locked: the line holds still; the shot goes at the end of the lock.
-			if npc.model:GetAttribute("LockAt") ~= npc.stateAt + lockAt then
-				npc.model:SetAttribute("AimAt", npc.aimAt)
-				npc.model:SetAttribute("LockAt", npc.stateAt + lockAt)
-			end
-			turnTo(npc, nil, TURN_AIM, dt)
-			if t >= Judge.rifleFire(nextShot) and npc.aimAt then
-				npc.shots = nextShot
-				npc.model:SetAttribute("LockAt", nil) -- the next shot tracks again before it locks
-				local muzzle = npc.root.CFrame:PointToWorldSpace(Judge.MUZZLE)
-				local aim = npc.aimAt :: Vector3
-				-- On past the aim point, so a miss carries on into the distance.
-				local far = muzzle + (aim - muzzle).Unit * R.gun.range
-				bullet(npc, muzzle, far, R.gun)
-				playOnce(npc, "RifleKick")
-			end
+	if nextShot > total then
+		return
+	end
+	local lockAt = Judge.lockAt(g, nextShot)
+	if t < lockAt then
+		-- Tracking: the sight line follows the target's chest.
+		if targetRoot then
+			turnTo(npc, targetRoot.Position - npc.root.Position, turnRate, dt)
+			-- Where they will be: running on one way runs into the shot.
+			local ahead = flat(targetRoot.AssemblyLinearVelocity) * g.lead
+			npc.aimAt = targetRoot.Position + ahead + Vector3.new(0, 0.6, 0)
+		end
+		sendAim(npc, now)
+		return
+	end
+	-- Locked: the line holds still; the shot goes at the end of the lock.
+	if npc.model:GetAttribute("LockAt") ~= npc.stateAt + lockAt then
+		npc.model:SetAttribute("AimAt", npc.aimAt)
+		npc.model:SetAttribute("LockAt", npc.stateAt + lockAt)
+	end
+	turnTo(npc, nil, turnRate, dt)
+	if t >= Judge.fireAt(g, nextShot) and npc.aimAt then
+		npc.shots = nextShot
+		npc.model:SetAttribute("LockAt", nil) -- the next shot tracks again before it locks
+		local muzzle = npc.root.CFrame:PointToWorldSpace(muzzlePoint)
+		local aim = npc.aimAt :: Vector3
+		-- On past the aim point, so a miss carries on into the distance.
+		local far = muzzle + (aim - muzzle).Unit * g.gun.range
+		bullet(npc, muzzle, far, g.gun)
+		playOnce(npc, kick)
+	end
+end
+
+local function rifle(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	gunShots(npc, now, t, dt, targetRoot, R, Judge.rifleShots(npc.moveEnraged), Judge.MUZZLE, TURN_AIM, "RifleKick")
+	if t >= Judge.rifleDone(npc.moveEnraged) then
+		endMove(npc, now)
+	end
+end
+
+local TURN_FAN = 10 -- radians a second: 1.7 between shots, past the cone, so he faces each in time
+local FAN_CONE = math.cos(math.rad(QD.cone))
+local FAN_FIRE = math.cos(math.rad(QD.fire))
+
+-- Who shot `i` of the fan goes at (picked once, as the shot before it goes):
+-- everyone in the fight he can see within range and in front of him
+-- (QD.cone), his target first, the rest in a fixed order; nil if nobody.
+-- The first shot can go at his target anywhere: the draw gives him time to turn.
+local function fanVictim(npc: Npc, i: number, targetRoot: BasePart?): BasePart?
+	local here = npc.root.Position
+	local look = flat(npc.root.CFrame.LookVector)
+	look = if look.Magnitude > 1e-3 then look.Unit else Vector3.zAxis
+	local from = eye(npc)
+	local seen: { { root: BasePart, key: number } } = {}
+	for _, player in playersIn(middle(npc), leash(npc)) do
+		local root = livingRoot(player)
+		local off = if root then flat(root.Position - here) else Vector3.zero
+		local ahead = off.Magnitude < 1 or off.Unit:Dot(look) >= FAN_CONE or (i == 1 and root == targetRoot)
+		if root and ahead and off.Magnitude <= QD.maxRange and not blocked(from, root.Position) then
+			table.insert(seen, { root = root, key = if root == targetRoot then -math.huge else player.UserId })
 		end
 	end
-	if t >= Judge.rifleDone(npc.moveEnraged) then
+	if #seen == 0 then
+		return nil
+	end
+	table.sort(seen, function(a, b)
+		return a.key < b.key
+	end)
+	return seen[(i - 1) % #seen + 1].root
+end
+
+-- Fan the hammer (QUICKDRAW): the pistol up level, then a shot every
+-- QD.every, each at the next player he can see, sidestepping round his
+-- target the while. Nobody in sight: the shots go at his target's cover.
+local function quickdraw(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local here = npc.root.Position
+	local total = Judge.quickdrawShots(npc.moveEnraged)
+	local nextShot = npc.shots + 1
+	if nextShot <= total and npc.fanFor ~= nextShot then
+		npc.fanFor = nextShot
+		npc.fanRoot = fanVictim(npc, nextShot, targetRoot) or targetRoot
+	end
+	local victim = if nextShot <= total then npc.fanRoot else targetRoot
+	turnTo(npc, if victim then victim.Position - here else nil, TURN_FAN, dt)
+	-- Sidestepping round the target, closing in if far off.
+	if targetRoot and t >= QD.draw * 0.5 and now - npc.stepAt >= 0.2 then
+		npc.stepAt = now
+		local toward = flat(targetRoot.Position - here)
+		if toward.Magnitude > 1 then
+			local side = Vector3.yAxis:Cross(toward.Unit) * npc.circle
+			local goal = here + side * 6 + (if toward.Magnitude > QD.far then toward.Unit * 4 else Vector3.zero)
+			local kept = keepIn(npc, goal, 8)
+			if flat(kept - goal).Magnitude > 1 then
+				npc.circle = -npc.circle -- the sand's edge: the other way
+			end
+			npc.humanoid.WalkSpeed = QD.strafe
+			npc.humanoid:MoveTo(kept)
+		end
+	end
+	if nextShot <= total and t >= Judge.quickdrawShot(nextShot) then
+		npc.shots = nextShot
+		local muzzle = npc.root.CFrame:PointToWorldSpace(Judge.PISTOL)
+		local look = flat(npc.root.CFrame.LookVector)
+		local aim: Vector3? = nil
+		if victim then
+			-- A little ahead of where they run, with scatter: keep changing direction.
+			local ahead = flat(victim.AssemblyLinearVelocity) * QD.lead
+			local scatter = Vector3.new(roll:NextNumber(-1, 1), roll:NextNumber(-0.4, 0.4), roll:NextNumber(-1, 1)) * QD.scatter
+			aim = victim.Position + ahead + scatter + Vector3.new(0, 0.4, 0)
+			-- Only where the pistol points: never back through him.
+			local off = flat((aim :: Vector3) - here)
+			if off.Magnitude < 1 or look.Magnitude < 1e-3 or off.Unit:Dot(look.Unit) < FAN_FIRE then
+				aim = nil
+			end
+		end
+		if aim == nil and look.Magnitude > 1e-3 then
+			aim = muzzle + look.Unit * 20 -- nobody in front of the pistol: straight ahead
+		end
+		if aim and ((aim :: Vector3) - muzzle).Magnitude > 1 then
+			bullet(npc, muzzle, muzzle + ((aim :: Vector3) - muzzle).Unit * QD.gun.range, QD.gun)
+		end
+		playOnce(npc, "PistolKick")
+	end
+	if t >= Judge.quickdrawDone(npc.moveEnraged) then
+		npc.humanoid:MoveTo(npc.root.Position)
 		endMove(npc, now)
 	end
 end
@@ -1257,8 +1524,8 @@ local function dance(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 	if targetRoot then
 		turnTo(npc, targetRoot.Position - npc.root.Position, TURN_RATE, dt)
 		-- He jigs toward them as he plays, so the rings come from somewhere new each beat.
-		if t >= D.windup and now - npc.danceStepAt >= 0.25 then
-			npc.danceStepAt = now
+		if t >= D.windup and now - npc.stepAt >= 0.25 then
+			npc.stepAt = now
 			local here = npc.root.Position
 			local off = flat(targetRoot.Position - here)
 			local goal = if off.Magnitude > 9 then targetRoot.Position - off.Unit * 8 else here
@@ -1280,12 +1547,55 @@ local function dance(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 	end
 end
 
+-- Up, to come down on `landing` `flight` seconds from now (the wolves'
+-- pounce: a push across, gravity for the arc; LeapAt is when he lands).
+local function launch(npc: Npc, landing: Vector3, flight: number, landAt: number)
+	npc.leaping = true
+	npc.model:SetAttribute("LeapTo", landing)
+	npc.model:SetAttribute("LeapAt", landAt)
+	playOnly(npc, { "LeapAir" })
+	local from = npc.root.Position
+	local across = flat(landing - from) / flight
+	npc.push.VectorVelocity = across
+	npc.push.Enabled = true
+	npc.humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+	local rise = 0.5 * Workspace.Gravity * flight + (landing.Y + Judge.ROOT_Y - from.Y) / flight
+	npc.root.AssemblyLinearVelocity = Vector3.new(across.X, rise, across.Z)
+end
+
+-- Down: the slam on everyone within `radius`, then the shock wall (LEAP.wave).
+local function land(npc: Npc, now: number, radius: number, damage: number, throw: number)
+	npc.leaping = false
+	npc.landed = true
+	npc.push.Enabled = false
+	local v = npc.root.AssemblyLinearVelocity
+	npc.root.AssemblyLinearVelocity = Vector3.new(0, math.min(v.Y, 0), 0)
+	playOnly(npc, { "LeapLand" })
+	local here = npc.root.Position
+	npc.humanoid:MoveTo(here) -- not back to where he left from
+	local at = Vector3.new(here.X, groundAt(here), here.Z)
+	npc.model:SetAttribute("LeapTo", at)
+	npc.model:SetAttribute("LandAt", now)
+	local slammed: { [Player]: boolean } = {}
+	for _, player in playersNear(at, radius) do
+		slammed[player] = true
+		hurt(player, damage)
+		local root = livingRoot(player)
+		if root then
+			local out = flat(root.Position - at)
+			knock(player, (if out.Magnitude > 0.1 then out.Unit else Vector3.new(0, 0, 1)) * throw)
+		end
+	end
+	-- The wall then rolls out; whoever the slam threw is past caring about it.
+	table.insert(rings, { origin = at, at = now, resolved = slammed, p = LP.wave })
+end
+
 -- The leap: crouched, the disc following where he will land; up; down on
 -- them with a slam, and a shock wall rolling out to jump.
 local function leap(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
 	if t < LP.crouch then
 		if targetRoot and t < LP.aimUntil then
-			local aim = leapClear(npc, keepIn(npc, targetRoot.Position + flat(targetRoot.AssemblyLinearVelocity) * LP.lead, 8))
+			local aim = landingFor(npc, targetRoot.Position + flat(targetRoot.AssemblyLinearVelocity) * LP.lead)
 			npc.leapTo = Vector3.new(aim.X, groundAt(aim), aim.Z)
 			if now - npc.aimSentAt >= AIM_SEND then
 				npc.aimSentAt = now
@@ -1299,53 +1609,274 @@ local function leap(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 	end
 	local landing = npc.leapTo or (npc.root.Position + flat(npc.root.CFrame.LookVector) * 30)
 	if not npc.leaping and not npc.landed then
-		-- Up (the wolves' pounce: a push across, gravity for the arc).
-		npc.leaping = true
-		npc.model:SetAttribute("LeapTo", landing)
-		npc.model:SetAttribute("LeapAt", npc.stateAt + Judge.leapLand())
-		playOnly(npc, { "LeapAir" })
-		local from = npc.root.Position
-		local across = flat(landing - from) / LP.flight
-		npc.push.VectorVelocity = across
-		npc.push.Enabled = true
-		npc.humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-		local rise = 0.5 * Workspace.Gravity * LP.flight + (landing.Y + Judge.ROOT_Y - from.Y) / LP.flight
-		npc.root.AssemblyLinearVelocity = Vector3.new(across.X, rise, across.Z)
+		launch(npc, landing, LP.flight, npc.stateAt + Judge.leapLand())
 	end
 	if npc.leaping then
 		turnTo(npc, flat(landing - npc.root.Position), TURN_FAST, dt)
-		if t < Judge.leapLand() then
-			return
+		if t >= Judge.leapLand() then
+			land(npc, now, LP.radius, LP.damage, LP.throw)
 		end
-		-- Down: the slam on everyone in the disc, then the shock wall.
-		npc.leaping = false
-		npc.landed = true
-		npc.push.Enabled = false
-		local v = npc.root.AssemblyLinearVelocity
-		npc.root.AssemblyLinearVelocity = Vector3.new(0, math.min(v.Y, 0), 0)
-		playOnly(npc, { "LeapLand" })
-		local here = npc.root.Position
-		npc.humanoid:MoveTo(here) -- not back to where he left from
-		local at = Vector3.new(here.X, groundAt(here), here.Z)
-		npc.model:SetAttribute("LeapTo", at)
-		npc.model:SetAttribute("LandAt", now)
-		local slammed: { [Player]: boolean } = {}
-		for _, player in playersNear(at, LP.radius) do
-			slammed[player] = true
-			hurt(player, LP.damage)
-			local root = livingRoot(player)
-			if root then
-				local out = flat(root.Position - at)
-				knock(player, (if out.Magnitude > 0.1 then out.Unit else Vector3.new(0, 0, 1)) * LP.throw)
-			end
-		end
-		-- The wall then rolls out; whoever the slam threw is past caring about it.
-		table.insert(rings, { origin = at, at = now, resolved = slammed, p = LP.wave })
 		return
 	end
 	turnTo(npc, if targetRoot then targetRoot.Position - npc.root.Position else nil, TURN_RATE, dt)
 	if t >= Judge.leapDone() then
 		endMove(npc, now)
+	end
+end
+
+-- The stomp (STOMP): coiled while the red ring closes at his feet, then both
+-- fists down where he stands: the slam and the shock wall, as a leap lands.
+local function stomp(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	if not npc.landed then
+		turnTo(npc, if targetRoot then targetRoot.Position - npc.root.Position else nil, TURN_FAST, dt)
+		if t >= SP.windup then
+			land(npc, now, SP.radius, SP.damage, SP.throw)
+		end
+		return
+	end
+	if t >= SP.windup + SP.recover then
+		endMove(npc, now)
+	end
+end
+
+-- The leash: the noose whirled, thrown over any rock to where the ring
+-- shows; whoever it falls on is yanked toward him, then he leaps on them,
+-- the landing following them until just before he comes down.
+local function leashMove(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local lands = Judge.leashLands()
+	if t < N.whirl then
+		if targetRoot then
+			turnTo(npc, targetRoot.Position - npc.root.Position, TURN_FAST, dt)
+			if t < N.aimUntil then
+				local aim = keepIn(npc, leadPoint(npc.target, targetRoot, N.lead), 4)
+				npc.lassoTo = Vector3.new(aim.X, groundAt(aim), aim.Z)
+				if now - npc.aimSentAt >= AIM_SEND then
+					npc.aimSentAt = now
+					npc.model:SetAttribute("LassoTo", npc.lassoTo)
+				end
+			end
+		end
+		return
+	end
+	if not npc.thrown then
+		npc.thrown = true
+		playOnly(npc, { "LassoThrow" })
+		local hand = npc.root.CFrame:PointToWorldSpace(Judge.LASSO)
+		local to = npc.lassoTo or Judge.base(npc.root.CFrame).Position + flat(npc.root.CFrame.LookVector) * 30
+		if npc.phase == 2 then
+			-- The hall's pillars reach the ceiling: one in the way catches the noose.
+			local low = Vector3.new(hand.X, to.Y + 6, hand.Z)
+			local hit = Workspace:Raycast(low, Vector3.new(to.X, to.Y + 6, to.Z) - low, pillarParams())
+			if hit then
+				to = Vector3.new(hit.Position.X, to.Y, hit.Position.Z)
+				npc.lassoBlocked = true
+			end
+		end
+		npc.lassoTo = to
+		npc.model:SetAttribute("LassoTo", to)
+		npc.model:SetAttribute("LassoFrom", hand)
+		npc.model:SetAttribute("LassoAt", now)
+	end
+	if t < lands then
+		return
+	end
+	if not npc.lassoLanded then
+		npc.lassoLanded = true
+		playOnly(npc, { "Yank" })
+		-- Caught: whoever is nearest the ring's middle, inside it.
+		local at = npc.lassoTo :: Vector3
+		local best = math.huge
+		if not npc.lassoBlocked then
+			for _, player in playersNear(at, N.radius) do
+				local root = livingRoot(player) :: BasePart
+				local d = flat(root.Position - at).Magnitude
+				if d < best then
+					npc.leashed, best = player, d
+				end
+			end
+		end
+		local caught = npc.leashed
+		if caught then
+			npc.model:SetAttribute("Leashed", caught.UserId)
+			npc.model:SetAttribute("LeashAt", now)
+			hurt(caught, N.damage)
+			local root = livingRoot(caught)
+			if root then
+				-- The yank: dragged toward him (a rock in the way stops them on it).
+				local toward = flat(npc.root.Position - root.Position)
+				local pull = math.clamp(toward.Magnitude - N.keep, 0, N.pull)
+				if pull > 2 then
+					knock(caught, toward.Unit * (pull / Judge.KNOCK_CARRY))
+				end
+			end
+		end
+	end
+	local caught = npc.leashed
+	if caught == nil then
+		-- Missed: he reels it in.
+		if t >= lands + N.reel then
+			endMove(npc, now)
+		end
+		return
+	end
+	local caughtRoot = livingRoot(caught)
+	local launchAt = Judge.leashLaunch()
+	local smashAt = Judge.leashSmash()
+	if t < launchAt then
+		if caughtRoot then
+			turnTo(npc, caughtRoot.Position - npc.root.Position, TURN_FAST, dt)
+		end
+		return
+	end
+	if not npc.leaping and not npc.landed then
+		local aim = if caughtRoot then caughtRoot.Position else npc.root.Position + flat(npc.root.CFrame.LookVector) * 20
+		local spot = landingFor(npc, aim)
+		npc.leapTo = Vector3.new(spot.X, groundAt(spot), spot.Z)
+		launch(npc, npc.leapTo :: Vector3, N.air, npc.stateAt + smashAt)
+	end
+	if npc.leaping then
+		-- On the rope: the landing follows them until just before he comes down.
+		local left = smashAt - t
+		if caughtRoot and left > N.homeUntil then
+			local spot = landingFor(npc, caughtRoot.Position)
+			npc.leapTo = Vector3.new(spot.X, (npc.leapTo :: Vector3).Y, spot.Z)
+			npc.push.VectorVelocity = flat((npc.leapTo :: Vector3) - npc.root.Position) / math.max(left, 0.1)
+			if now - npc.aimSentAt >= AIM_SEND then
+				npc.aimSentAt = now
+				npc.model:SetAttribute("LeapTo", npc.leapTo)
+			end
+		end
+		turnTo(npc, flat((npc.leapTo :: Vector3) - npc.root.Position), TURN_FAST, dt)
+		if t >= smashAt then
+			land(npc, now, N.slam, N.slamDamage, N.throw)
+		end
+		return
+	end
+	if t >= smashAt + LP.smash + N.recover then
+		endMove(npc, now)
+	end
+end
+
+-- The chase: a rock (or a starsteel shard) just ahead of him bursts, and
+-- its pieces hit whoever hid behind it (once a chase: npc.hit false =
+-- shards only, he can still run into them). Outside only: the hall lies
+-- right under the rocks.
+local function smashAhead(npc: Npc, here: Vector3, heading: Vector3, now: number)
+	if npc.phase ~= 1 then
+		return
+	end
+	local side = heading:Cross(Vector3.yAxis)
+	for _, cover in covers do
+		if cover.goneUntil > now then
+			continue
+		end
+		local rel = flat(cover.at - here)
+		local along = rel:Dot(heading)
+		local across = math.abs(rel:Dot(side))
+		local reach = cover.radius * 1.1
+		if along > -reach and along < reach + CH.smash + 1.3 * S and across < reach + 1.3 * S then
+			cover.goneUntil = now + (if cover.shard then 0.05 else Judge.COVER.back)
+			showCover(cover, false)
+			npc.model:SetAttribute("Smashed", cover.name)
+			npc.model:SetAttribute("SmashAt", now)
+			for _, player in playersNear(cover.at, reach + CH.shards) do
+				if npc.hit[player] ~= nil then
+					continue
+				end
+				npc.hit[player] = false
+				hurt(player, CH.shardDamage)
+				local root = livingRoot(player)
+				if root then
+					local out = flat(root.Position - cover.at)
+					knock(player, (if out.Magnitude > 0.1 then out.Unit else heading) * CH.shardThrow)
+				end
+			end
+		end
+	end
+end
+
+-- The chase: he points them out, then runs them down, turning only so fast;
+-- whoever he runs into is bowled over. Done once he has his target or his
+-- time is up: a skid, then he turns round.
+local function chase(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local here = npc.root.Position
+	if t < CH.windup then
+		if targetRoot then
+			turnTo(npc, targetRoot.Position - here, TURN_FAST, dt)
+			local want = flat(targetRoot.Position - here)
+			npc.heading = if want.Magnitude > 0.1 then want.Unit else nil
+		end
+		return
+	end
+	local heading = npc.heading or flat(npc.root.CFrame.LookVector).Unit
+	-- In the hall nothing bursts: a pillar just ahead stops him short.
+	local walled = npc.stopAt == nil
+		and npc.running
+		and npc.phase ~= 1
+		and Workspace:Raycast(here, heading * (CH.reach * 0.7), pillarParams()) ~= nil
+	if npc.stopAt == nil and (npc.caught or walled or t >= CH.windup + Judge.chaseRun(npc.moveEnraged)) then
+		-- The skid: on a little way, slowing, then he turns round.
+		npc.stopAt = t
+		npc.running = false
+		npc.humanoid.WalkSpeed = CH.speed * 0.5
+		npc.humanoid:MoveTo(keepIn(npc, here + heading * (CH.speed * 0.5 * CH.skid), 6))
+	end
+	if npc.stopAt then
+		if t >= (npc.stopAt :: number) + CH.skid and npc.humanoid.WalkSpeed > 0 then
+			npc.humanoid.WalkSpeed = 0
+			npc.humanoid:MoveTo(here)
+		end
+		turnTo(npc, if targetRoot then targetRoot.Position - here else nil, TURN_RATE, dt)
+		if t >= (npc.stopAt :: number) + CH.skid + CH.recover then
+			endMove(npc, now)
+		end
+		return
+	end
+	if not npc.running then
+		npc.running = true
+		playOnly(npc, {}) -- the point lets go; baseClips' run takes over
+		npc.humanoid.WalkSpeed = CH.speed
+	end
+	-- Steer at them, only so fast: a late sidestep and he runs on past.
+	if targetRoot then
+		local want = flat(targetRoot.Position - here)
+		if want.Magnitude > 0.5 then
+			local a = Judge.bearing(heading)
+			local turn = (Judge.bearing(want) - a + math.pi) % (2 * math.pi) - math.pi
+			heading = Judge.dirOf(a + math.clamp(turn, -CH.turn * dt, CH.turn * dt))
+		end
+	end
+	npc.heading = heading
+	turnTo(npc, heading, TURN_FAST, dt)
+	if now - npc.stepAt >= 0.1 then
+		npc.stepAt = now
+		npc.humanoid:MoveTo(keepIn(npc, here + heading * 30, 6))
+	end
+	smashAhead(npc, here, heading, now)
+	-- Whoever he runs into: bowled over, out to the side they were on.
+	local side = heading:Cross(Vector3.yAxis)
+	for _, player in Players:GetPlayers() do
+		if npc.hit[player] then
+			continue
+		end
+		local root = livingRoot(player)
+		if root == nil then
+			continue
+		end
+		local rel = flat(root.Position - here)
+		local along = rel:Dot(heading)
+		local across = rel:Dot(side)
+		local high = root.Position.Y - (here.Y - Judge.ROOT_Y)
+		if along >= -2 and along <= CH.reach and math.abs(across) <= CH.width / 2 and high < 14 then
+			npc.hit[player] = true
+			hurt(player, CH.damage)
+			knock(player, (heading * 0.6 + (if across >= 0 then side else -side) * 0.8).Unit * CH.throw)
+			npc.model:SetAttribute("CaughtAt", now)
+			playOnce(npc, "GrabFling")
+			if player == npc.target then
+				npc.caught = true
+			end
+		end
 	end
 end
 
@@ -1496,6 +2027,14 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 	elseif state == "rifle" then
 		rifle(npc, now, t, dt, targetRoot)
+	elseif state == "quickdraw" then
+		quickdraw(npc, now, t, dt, targetRoot)
+	elseif state == "stomp" then
+		stomp(npc, now, t, dt, targetRoot)
+	elseif state == "leash" then
+		leashMove(npc, now, t, dt, targetRoot)
+	elseif state == "chase" then
+		chase(npc, now, t, dt, targetRoot)
 	elseif state == "ledger" then
 		ledger(npc, now, t, dt, targetRoot)
 	elseif state == "heels" then
@@ -2093,8 +2632,21 @@ local function build()
 		landed = false,
 		roarPending = false,
 		roared = false,
-		danceStepAt = -math.huge,
+		stepAt = -math.huge,
 		moveEnraged = false,
+		heading = nil,
+		running = false,
+		caught = false,
+		stopAt = nil,
+		lassoTo = nil,
+		lassoBlocked = false,
+		lassoLanded = false,
+		leashed = nil,
+		hurtBy = {},
+		stompReady = now,
+		crowdedSince = nil,
+		fanFor = 0,
+		fanRoot = nil,
 	}
 
 	buildProps(npc, model)
@@ -2123,6 +2675,16 @@ local function build()
 				fall(npc)
 			else
 				beaten(npc)
+			end
+		end,
+		-- Who is hurting him (THREAT): he goes after them.
+		onHit = function(record, _, amount)
+			local shooter = record.lastHitBy -- DamageChain sets it just before
+			if shooter then
+				table.insert(npc.hurtBy, { player = shooter, amount = amount, at = clock() })
+				if #npc.hurtBy > 400 then
+					table.remove(npc.hurtBy, 1) -- pickTarget drops old ones; this only caps a flood
+				end
 			end
 		end,
 	})

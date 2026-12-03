@@ -47,6 +47,7 @@ export type Record = {
 	health: number,
 	maxHealth: number,
 	alive: boolean,
+	lastHitBy: Player?, -- who fired the latest hit (DamageChain sets it before onHit)
 	knockback: number, -- studs a second a hit shoves it (0: none)
 	hitboxes: { BasePart },
 	onDeath: ((Record) -> ())?,
