@@ -221,46 +221,31 @@ def golden(count, t0, t1, skip_below=-2.0):
 lk.reset_scene()
 
 CARA_Z = (-2.5, -0.42)
+# One smooth dome (user, 2026-12-03: "make his head a simpler shape"): the
+# front rises gently to the eyes and the back slopes away, no separate eye
+# mound and no painted grooves.
 CARA_KEYS = [
-    {"t": 0.0, "cy": 1.1, "rx": 0.34, "top": 0.1, "bot": 0.1, "p": 2.2},
-    {"t": 0.07, "cy": 1.12, "rx": 0.62, "top": 0.3, "bot": 0.12, "p": 2.3},
-    {"t": 0.24, "cy": 1.13, "rx": 0.84, "top": 0.43, "bot": 0.13, "p": 2.4},
-    {"t": 0.5, "cy": 1.12, "rx": 0.94, "top": 0.34, "bot": 0.13, "p": 2.4},
+    {"t": 0.0, "cy": 1.1, "rx": 0.36, "top": 0.16, "bot": 0.1, "p": 2.4},
+    {"t": 0.08, "cy": 1.12, "rx": 0.64, "top": 0.38, "bot": 0.12, "p": 2.5},
+    {"t": 0.24, "cy": 1.13, "rx": 0.84, "top": 0.46, "bot": 0.13, "p": 2.5},
+    {"t": 0.5, "cy": 1.12, "rx": 0.94, "top": 0.36, "bot": 0.13, "p": 2.5},
     {"t": 0.76, "cy": 1.11, "rx": 0.88, "top": 0.27, "bot": 0.12, "p": 2.4},
     {"t": 0.93, "cy": 1.1, "rx": 0.62, "top": 0.18, "bot": 0.11, "p": 2.3},
     {"t": 1.0, "cy": 1.1, "rx": 0.3, "top": 0.08, "bot": 0.08, "p": 2.2},
 ]
 FOVEA = Vector((0, 1.45, -1.28))
-GROOVES = [math.atan2(h[0], -(h[2] - FOVEA.z)) for h in HIPS]  # toward each leg, right side
 
 
 def cara_paint(p):
-    # The fovea: a dark dent; grooves run out from it toward the legs; the
-    # cephalic area in front is a shade lighter (thicker hair).
+    # Plain: a darker rim underneath, the front a shade lighter (thicker hair).
     if p.y < 1.06:
         return C["caraDark"]
-    off = Vector((p.x, 0, p.z - FOVEA.z))
-    r = off.length
-    if r < 0.13 and p.y > 1.3:
-        return C["caraDark"]
-    if 0.2 < r < 0.8 and p.y > 1.2:
-        a = math.atan2(abs(p.x), -(p.z - FOVEA.z))
-        for g in GROOVES:
-            if abs(a - g) < 0.09 * (1.1 - r):
-                return lerp(C["cara"], C["caraDark"], 0.75)
     head = min(max((-(p.z) - 1.5) / 0.8, 0), 1)
     return lerp(C["cara"], C["caraHair"], 0.25 * head)
 
 
 def carapace(B):
     B.loft(CARA_KEYS, *CARA_Z, cara_paint, samples=28, n=36)
-    # The eye mound, front and centre.
-    B.loft([
-        {"t": 0.0, "cy": 1.5, "rx": 0.06, "top": 0.04, "bot": 0.05},
-        {"t": 0.3, "cy": 1.52, "rx": 0.21, "top": 0.15, "bot": 0.08},
-        {"t": 0.75, "cy": 1.52, "rx": 0.2, "top": 0.14, "bot": 0.08},
-        {"t": 1.0, "cy": 1.5, "rx": 0.06, "top": 0.04, "bot": 0.05},
-    ], -2.4, -1.98, C["caraDark"], samples=8, n=14)
     # Hair: a fringe round the rim pointing out and down, a short coat on top
     # pointing back.
     z0, z1 = CARA_Z
@@ -276,36 +261,47 @@ def carapace(B):
         at, out = lk.surface(CARA_KEYS, z0, z1, t, th)
         if (Vector((at.x, 0, at.z)) - Vector((0, 0, FOVEA.z))).length < 0.16:
             continue
+        if at.z < -2.02 and abs(at.x) < 0.42:
+            continue  # bare round the eyes
         B.hair(at, out * 0.2 + Vector((0, 0.05, 1)), 0.15 * (0.8 + 0.4 * ((t * 9.1) % 1)), 0.016, C["cara"], C["caraHair"])
 
 
-EYES = [  # right side; the left mirrors
-    ((0.075, 1.7, -2.2), 0.065),
-    ((0.17, 1.63, -2.3), 0.05),
-    ((0.18, 1.63, -2.1), 0.045),
-    ((0.12, 1.61, -2.36), 0.04),
-]
+EYES = [  # right side, set into the dome: (t along the carapace, angle off the top, radius); the left mirrors
+    (0.13, 0.09, 0.085),  # the big front pair (these catch the light in the burrow)
+    (0.085, 0.2, 0.05),
+    (0.175, 0.22, 0.05),
+    (0.13, 0.3, 0.04),
+]  # (the dome's squared section spreads angles fast: these keep the cluster within about 0.3 of the middle)
 
 
 def eyes(B):
-    for (x, y, z), r in EYES:
+    z0, z1 = CARA_Z
+    for t, a, r in EYES:
         for side in (-1, 1):
-            B.ball((side * x, y, z), r, (255, 255, 255), segs=10)
+            at, out = lk.surface(CARA_KEYS, z0, z1, t, math.pi / 2 - side * a)
+            B.ball(tuple(at - out * r * 0.35), r, (255, 255, 255), segs=10)
 
 
 def chelicerae(B):
-    for side in (-1, 1):
-        keys = [
-            {"t": 0.0, "cx": side * 0.27, "cy": 1.08, "rx": 0.25, "top": 0.25, "bot": 0.24, "p": 2.3},
-            {"t": 0.35, "cx": side * 0.27, "cy": 1.1, "rx": 0.26, "top": 0.29, "bot": 0.26, "p": 2.4},
-            {"t": 0.75, "cx": side * 0.26, "cy": 1.07, "rx": 0.24, "top": 0.26, "bot": 0.24, "p": 2.4},
-            {"t": 1.0, "cx": side * 0.25, "cy": 1.02, "rx": 0.13, "top": 0.12, "bot": 0.1, "p": 2.2},
-        ]
-        z0, z1 = -2.3, -3.1
-        B.loft(keys, z0, z1, C["jaw"], samples=12, n=20)
-        for t, th in golden(44, 0.15, 0.94, skip_below=0.0):
-            at, out = lk.surface(keys, z0, z1, t, th)
-            B.hair(at, out * 0.4 + Vector((0, 0.2, -1)), 0.17, 0.018, C["jaw"], C["jawHair"])
+    # Both jaws as one squared block with a dark seam down the middle, short
+    # velvet hair (a simpler head: no pair of round balls).
+    keys = [
+        {"t": 0.0, "cy": 1.1, "rx": 0.46, "top": 0.26, "bot": 0.24, "p": 2.8},
+        {"t": 0.4, "cy": 1.1, "rx": 0.5, "top": 0.27, "bot": 0.26, "p": 3.0},
+        {"t": 0.8, "cy": 1.06, "rx": 0.45, "top": 0.23, "bot": 0.24, "p": 2.8},
+        {"t": 1.0, "cy": 1.0, "rx": 0.32, "top": 0.12, "bot": 0.13, "p": 2.4},
+    ]
+    z0, z1 = -2.3, -3.1
+
+    def paint(p):
+        return lerp(C["jaw"], C["fang"], 0.8) if abs(p.x) < 0.04 else C["jaw"]
+
+    B.loft(keys, z0, z1, paint, samples=12, n=32)
+    for t, th in golden(70, 0.12, 0.95, skip_below=0.0):
+        at, out = lk.surface(keys, z0, z1, t, th)
+        if abs(at.x) < 0.07:
+            continue  # keep the seam clear
+        B.hair(at, out * 0.3 + Vector((0, 0.15, -1)), 0.12, 0.015, C["jaw"], C["jawHair"])
 
 
 def sternum(B):
@@ -917,6 +913,7 @@ if DO_RENDER:
     shoot("side", (13, 2.2, -0.4), (0, 1.1, -0.4), 40)
     shoot("front", (0, 2.6, -12), (0, 1.0, -1.2), 40)
     shoot("top", (0.01, 16, -0.6), (0, 0, -0.6), 40)
+    shoot("head", (1.4, 3.6, -7.8), (0, 1.15, -2.2), 50)
     clear_copies()
     if not QUICK:
         # The threat pose: front raised, legs I and II up and spread, palps

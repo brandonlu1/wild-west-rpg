@@ -27,9 +27,9 @@ export type Piece = { kind: string, size: Vector3, at: Vector3, chord: number? }
 
 local TarantulaMesh: { pieces: { [string]: Piece } } = {
 	pieces = {
-		Carapace = { kind = "body", size = Vector3.new(2.2601, 0.6893, 2.08), at = Vector3.new(0.0002, 1.3326, -1.46) },
-		Eyes = { kind = "body", size = Vector3.new(0.4456, 0.195, 0.345), at = Vector3.new(0, 1.6675, -2.2275) },
-		Chelicerae = { kind = "body", size = Vector3.new(1.1761, 0.6418, 0.8889), at = Vector3.new(0.0006, 1.1466, -2.7444) },
+		Carapace = { kind = "body", size = Vector3.new(2.2618, 0.6303, 2.08), at = Vector3.new(0.0002, 1.303, -1.46) },
+		Eyes = { kind = "body", size = Vector3.new(0.6062, 0.17, 0.2872), at = Vector3.new(0, 1.5149, -2.2296) },
+		Chelicerae = { kind = "body", size = Vector3.new(1.0637, 0.593, 0.8595), at = Vector3.new(0.0005, 1.1157, -2.7298) },
 		Sternum = { kind = "body", size = Vector3.new(1.8236, 0.5603, 2.4614), at = Vector3.new(0, 1.0684, -1.3568) },
 		Abdomen = { kind = "abdomen", size = Vector3.new(2.7601, 1.7166, 3.5229), at = Vector3.new(0.0014, 0.4076, 1.6314) },
 		Fang = { kind = "fang", size = Vector3.new(0.22, 0.306, 0.7), at = Vector3.new(0, -0.053, -0.27) },
