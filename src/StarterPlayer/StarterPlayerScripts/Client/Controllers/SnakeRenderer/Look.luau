@@ -6,7 +6,8 @@
 	2026-12-01: "more like rattle snake monsters instead of caterpillars")
 	whose bones this lays along the spine every frame, its skin painted over
 	the kind's colour, plus rigid pieces on the bones. Nothing is drawn until
-	the art has loaded.
+	the art has loaded. The skin is shiny (opaque Glass) and the inside of the
+	mouth matte (Plaster: the Palate and Mouth pieces, and the tongue).
 
 	  Slither  the body follows the trail its root has laid, and the trail
 	           weaves from side to side as it moves, so every part of it
@@ -220,9 +221,18 @@ local function flatUnit(v: Vector3, fallback: Vector3): Vector3
 	return if f.Magnitude > 1e-4 then f.Unit else fallback
 end
 
+-- Shiny skin, matte mouth (user, 2026-12-03: "make the snakes shiny except
+-- the inside of the mouthes"). Glass, fully opaque, catches the sky like wet
+-- scales; SmoothPlastic only had a soft sheen under the game's lighting and
+-- Reflectance greyed the colours (compared side by side in Studio). Opaque
+-- Glass doesn't refract, so it draws like any other part. The mouth's lining
+-- (Palate, the floor in Mouth) and the tongue are matte Plaster.
+local SKIN = Enum.Material.Glass
+local MATTE: { [string]: boolean } = { Palate = true, Mouth = true, Tongue = true }
+
 local function dress(p: BasePart, color: Color3)
 	p.Color = color
-	p.Material = Enum.Material.SmoothPlastic
+	p.Material = SKIN
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
@@ -327,6 +337,7 @@ function Look.new(model: Model, root: BasePart): Look
 		body.Size = template.Size * s
 		local rootPart = rootTemplate:Clone()
 		dress(rootPart, kind.colors.body)
+		rootPart.Material = Enum.Material.SmoothPlastic -- invisible: no glass on it
 		rootPart.Transparency = 1
 		rootPart.CastShadow = false
 		rootPart.Size = Vector3.new(0.2, 0.2, 0.2)
@@ -365,6 +376,8 @@ function Look.new(model: Model, root: BasePart): Look
 				p.Size = partTemplate.Size * s
 				if info.role == "eye" then
 					p.Material = Enum.Material.Neon
+				elseif MATTE[name] then
+					p.Material = Enum.Material.Plaster
 				end
 				p.Parent = folder
 				local item: Rigid = {

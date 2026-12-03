@@ -38,7 +38,11 @@ skinned `Body`; rigid MeshParts built in place in the rest pose ride a bone;
 Jaw swings on `hinge`; Fangs are built down (open) and fold back about
 `fangRoot`; the Tongue is built at the origin along -z. Pieces with role
 "paint" (and the Body, `painted = true`) carry their own colours: the game
-leaves them white.
+leaves them white. The mouth's lining is cut out into its own pieces (user,
+2026-12-03: "make the snakes shiny except the inside of the mouthes"):
+`Palate` (the roof and the throat inside the head, on the Head bone) and
+`Mouth` (the floor, swinging with the Jaw); the game draws those matte and
+the rest shiny.
 
 Run headless (from the repo root):
   blender.exe --background --factory-startup --python tools/monsters/snake.py -- <out folder> [render] [export] [snake] [giant]
@@ -76,6 +80,7 @@ ASPECT = 1.45    # scale length / width
 HEAD_LEN = 3.0   # at head factor 1
 BELLY = 0.8      # Client SnakeRenderer: the spine sits this many radii above the ground
 NECK = 3         # Shared.Monsters.Snake.NECK
+HEAD_ONLY = -0.1  # x head factor: skin ahead of this z rides the Head bone alone (build)
 
 SNAKE = {
     "file": "Snake.glb", "giant": False, "head": 0.765, "rattle": 1.0,   # head 1.0, then 0.85, then 0.765 (user 2026-12-01: smaller, then "make the head smaller again please. by 10%")
@@ -536,6 +541,11 @@ def build_skin(spec):
     scales(B, grid, normals, lambda i, jj: colour(i, jj - J))
 
     # The underside: the roof of the mouth, the throat, then belly scutes (one per two rows).
+    # The lining inside the head (roof and throat up to HEAD_ONLY, where the
+    # skin rides the Head bone alone) is its own piece, `Palate`, so the game
+    # can draw it matte while the skin shines (user, 2026-12-03: "make the
+    # snakes shiny except the inside of the mouthes").
+    lining = Build()
     down = Vector((0, -1, 0))
     across = [-1.0, -0.6, -0.2, 0.2, 0.6, 1.0]
     tail0 = N - 5.2
@@ -552,12 +562,14 @@ def build_skin(spec):
             col = shade(pal["tail_dark"] if int((N + 0.3 - zm) / 0.62) % 2 == 0 else pal["tail_pale"], 1.0)
         else:
             col = shade(pal["belly"], 0.96 + 0.08 * noise(i0, 99))
+        into = lining if th < 0.55 and z1 < HEAD_ONLY * g else B
         bulge = 0.022 * th
-        strips = [[B.v(Q(spec, z, v) + down * (bulge if k == 1 else 0.0)) for v in across]
+        strips = [[into.v(Q(spec, z, v) + down * (bulge if k == 1 else 0.0)) for v in across]
                   for k, z in enumerate((z0, zm, z1))]
         for k in range(2):
             for a in range(len(across) - 1):
-                B.poly((strips[k][a], strips[k][a + 1], strips[k + 1][a + 1], strips[k + 1][a]), col, down)
+                into.poly((strips[k][a], strips[k][a + 1], strips[k + 1][a + 1], strips[k + 1][a]), col, down)
+    assert lining.painted, "no mouth lining inside the head"
 
     # The snout's front: a small dome (the rostral).
     z0 = zs[0]
@@ -604,7 +616,7 @@ def build_skin(spec):
         col = shade(pal["lip"], 0.95 + 0.1 * noise(k, 7))
         plate(zh, J - 1.25, 0.124, 1.2, 0.022, col, n=8, power=8.0, uhi=J - 0.02, ulo=-(J - 0.02))
     body = B.finish("Body")
-    return body, zs
+    return body, zs, lining.finish("Palate")
 
 
 # ---------------------------------------------------------------- the lower jaw (head factor 1)
@@ -665,6 +677,7 @@ def build_jaw(spec):
     grid = [[surf(zz * g, w) for w in range(-JW, JW + 1)] for zz in zs]
     normals = [[norm(zz * g, w) for w in range(-JW, JW + 1)] for zz in zs]
     B = Build()
+    floor = Build()   # the floor of the mouth: its own piece, `Mouth` (hinged with the Jaw), drawn matte
 
     def colour(i, jj):
         a = abs(jj - JW)
@@ -679,11 +692,11 @@ def build_jaw(spec):
     up = Vector((0, 1, 0))
     across = [-1.0, -0.5, 0.0, 0.5, 1.0]
     for i in range(len(zs) - 1):                       # the floor of the mouth
-        a_row = [B.v(H(jaw_floor(zs[i], v))) for v in across]
-        b_row = [B.v(H(jaw_floor(zs[i + 1], v))) for v in across]
+        a_row = [floor.v(H(jaw_floor(zs[i], v))) for v in across]
+        b_row = [floor.v(H(jaw_floor(zs[i + 1], v))) for v in across]
         col = pal["floor"] if zs[i] < ZC - 0.02 else pal["throat"]
         for a in range(len(across) - 1):
-            B.poly((a_row[a], a_row[a + 1], b_row[a + 1], b_row[a]), col, up)
+            floor.poly((a_row[a], a_row[a + 1], b_row[a + 1], b_row[a]), col, up)
     for end, zz, push in ((0, zs[0], -0.09), (-1, zs[-1], 0.03)):   # the chin's tip and the rear end
         loop = list(grid[end]) + [H(jaw_floor(zz, v)) for v in (0.5, 0.0, -0.5)]
         xj, yj, d = jaw_fields(zz)
@@ -704,7 +717,7 @@ def build_jaw(spec):
             xj, yj, _ = jaw_fields(zh)
             base = H(Vector((side * xj * 0.9, yj - 0.035, zh)))
             tusk(B, base, (-0.3 * side, 1, 0.25), 0.11 * g, 0.026 * g, pal["fang"], samples=2, n=5)
-    return B.finish("Jaw")
+    return B.finish("Jaw"), floor.finish("Mouth")
 
 
 # ---------------------------------------------------------------- small rigid pieces
@@ -820,7 +833,8 @@ def build(which):
     spec = BODIES[which]
     g = spec["head"]
     lk.reset_scene()
-    body, zs = build_skin(spec)
+    body, zs, palate = build_skin(spec)
+    jaw, mouth = build_jaw(spec)
 
     joints = {"snout": in_head(spec, (0, Y, -HEAD_LEN))}
     for k in range(N + 1):
@@ -836,14 +850,16 @@ def build(which):
     # ride that bone); the neck bends behind it.
     head_group = body.vertex_groups["Head"]
     for v in body.data.vertices:
-        if lk.to_roblox(v.co)[2] < -0.1 * g:
+        if lk.to_roblox(v.co)[2] < HEAD_ONLY * g:
             for ge in list(v.groups):
                 if body.vertex_groups[ge.group].name != "Head":
                     body.vertex_groups[ge.group].remove([v.index])
             head_group.add([v.index], 1.0, "REPLACE")
 
     rigid = [  # (name, bone, role, object)
-        ("Jaw", "Head", "paint", build_jaw(spec)),
+        ("Jaw", "Head", "paint", jaw),
+        ("Mouth", "Head", "paint", mouth),     # the floor of the mouth: swings with the Jaw (Client HINGED)
+        ("Palate", "Head", "paint", palate),   # the roof of the mouth and the throat inside the head
         ("Fangs", "Head", "paint", build_fangs(spec)),
         ("Eyes", "Head", "eye", build_eyes(spec)),
         ("Pupils", "Head", "tongue", build_pupils(spec)),
@@ -1027,6 +1043,7 @@ def render(which, spec, body, rig, rigid):
     shot("coil", (11 * s, 9 * s, -11 * s), (0, 1.6, 0), 35)
     rotate_x(parts["Fangs"], fang_root, -fold)             # striking: jaw open, fangs down
     rotate_x(parts["Jaw"], hinge, math.radians(52))
+    rotate_x(parts["Mouth"], hinge, math.radians(52))
     head_shots("open", at, d)
     print(f"rendered {which}")
 
@@ -1059,8 +1076,10 @@ if DO_EXPORT and len(ONLY) == 2:
 	  giant  MonsterArt.giantsnake  (Giant Rattlesnake)
 	Each asset holds `Body` (one skinned MeshPart; its Bone tree is on
 	`RootPart`) and rigid MeshParts that ride a bone (`rigid`: bone, colour
-	role, box centre and size in the rest pose). The Jaw swings on `hinge`;
-	the tongue grows out along -z from `mouthTip` (it is built at the
+	role, box centre and size in the rest pose). The Jaw and the Mouth (the
+	floor of the mouth) swing on `hinge`; the Palate (the roof of the mouth)
+	rides the head; the game draws those two matte, the rest shiny. The
+	tongue grows out along -z from `mouthTip` (it is built at the
 	origin). `radius`: each body segment's radius (keeps the belly on the
 	ground). v4: the skin is scale geometry coloured per scale with mesh
 	vertex colours (`painted`); Body and the pieces with role "paint" must

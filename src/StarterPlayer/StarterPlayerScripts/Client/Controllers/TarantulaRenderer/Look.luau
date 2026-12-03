@@ -28,7 +28,8 @@
 
 	Every shape is at scale 1 (Tarantula, TarantulaMesh) and the kind scales
 	it. The parts sit inside the server's model, so the hit flash covers them;
-	none of them collide or answer raycasts (the hitboxes do that).
+	none of them collide or answer raycasts (the hitboxes do that). All of it
+	is matte (Plaster) but the glossy eyes.
 ]]
 
 local Players = game:GetService("Players")
@@ -180,7 +181,11 @@ local function piece(parent: Instance, name: string, s: number): BasePart
 	end
 	p.Name = name
 	p.Size = MESH[name].size * s
-	p.Material = Enum.Material.SmoothPlastic
+	-- Plaster: matte, no shine off the sky (user, 2026-12-03: "make the spider
+	-- matte instead of shiny", then picked Plaster over Fabric, Rubber,
+	-- Leather, Carpet, Plastic and Concrete side by side in Studio). Only the
+	-- eyes keep a gloss (Look.update sets theirs every frame).
+	p.Material = Enum.Material.Plaster
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
