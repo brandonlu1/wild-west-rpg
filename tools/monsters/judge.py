@@ -1,21 +1,35 @@
-"""The Judge: a giant R6-style boss (user, 2026-12-02: "lets build him with
-R6 roblox model as the theme. he would be big, almost like a giant, and would
-have a custom model made in blender").
+"""The Judge, v2: a plain Roblox R6 body scaled up, dressed in custom
+accessories, with a custom head (user, 2026-12-02: "lowkey i think we just
+use an R6 model as itself, scale it really big, give it some clothes as
+custom accessory or something, and then mak a custom head that looks like
+the judge holden shape ... its jaw section would be bigger and its chin
+would stick out a little"; then "go" on my picks: a sculpted nose, a calm
+smile by default with a big grin swapped in for big moments, bare feet,
+faces drawn by me). v1 (a linen-coat block figure) is commit 33ca660.
 
-Inspired by the judge of Blood Meridian, under our own name: a hairless, pale
-giant with a small serene face, a linen frock coat (the suit made in one
-afternoon, Ch. 13), a wide black hat, small hands and small feet, a rifle
-with German-silver mounts slung on his back (Ch. 10) and his ledger in a coat
-pocket (Ch. 11 and 13).
+References the user gave, used for proportions and ideas only: a painted
+Holden (pear-shaped head, heavy jaw and jowls running into a thick neck,
+chin forward, dark eye sockets, a huge grin) and a 3D Holden on ArtStation
+for the outfit (wide flat hat, open leather duster with a shoulder cape and
+turned-back cuffs, patterned waistcoat with a watch chain, cream shirt,
+cloth sash, patched trousers, bare feet, a book in his hand).
 
-R6 theme: six blocks (Head, Torso, Left/Right Arm, Left/Right Leg) that turn
-at the real R6 joint points (Neck, shoulders, hips; Roblox's R6 Motor6D C0 /
-C1), so R6 animations and code-posed moves fit him. Each block is a group of
-solid-colour pieces (the game would set Part.Color, like the scorpion).
-Built at R6 size (5 studs to the crown) and drawn SCALE times bigger.
-
-Authored in ROBLOX axes (x right, y up, -z ahead, studs); Blender gets
-(-x, z, y). A character faces -z, so his RIGHT is +x.
+Layout (Roblox axes: x right, y up, -z ahead; R6 size, then SCALE):
+  R6 body   Head (custom mesh) on the Neck; Torso 2x2x1; arms and legs
+            1x2x1, joined at Roblox's R6 Motor6D points. All skin
+            coloured: the hands and feet are the ends of the arm and leg
+            blocks, as on any R6.
+  Clothes   rigid accessories, each riding ONE body part so it moves with
+            it: hat on the Head; duster body, shoulder cape, collar,
+            waistcoat, shirt and sash on the Torso; a duster sleeve with a
+            turned-back cuff on each arm; trousers, a bare foot and one half
+            of the duster's skirt on each leg (the coat is open at the
+            front, which hides the split). The ledger rides the right arm.
+  Face      the head's UVs project the box judge_face.TEX straight from the
+            front; faces turned away map to a plain skin pixel. The pictures
+            are art/monsters/judge/face_*.png (draw them first with
+            `python tools/monsters/judge_face.py`). In game an expression is
+            a swap of the head MeshPart's TextureID.
 
 Run (Blender 5.2, headless):
   blender --background --factory-startup --python tools/monsters/judge.py -- <outdir> [render] [only=front,hero,...]
@@ -28,7 +42,12 @@ import bmesh
 import bpy
 from mathutils import Euler, Matrix, Vector
 
-SCALE = 2.2  # drawn this many times an R6 body: 11.6 studs to the crown, 12.4 to the hat top (a player is ~5.2)
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import judge_face as face  # noqa: E402  (only its TEX box; Pillow is not needed here)
+
+SCALE = 2.6  # Model:ScaleTo in game: 14.0 studs to the crown, 14.8 to the hat top (a player is ~5.2)
+FACES = os.path.join(HERE, "..", "..", "art", "monsters", "judge")
 
 # ---------------------------------------------------------------- axes and colours
 C3 = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox (x, y, z) -> Blender (-x, z, y)
@@ -39,40 +58,60 @@ def B(p):
     return C3 @ Vector(p)
 
 
-def _lin(c):
-    c = c / 255
-    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-
-
-def col(rgb):
-    """sRGB 0-255 (what the game's Part.Color would be) -> Workbench linear."""
-    return (_lin(rgb[0]), _lin(rgb[1]), _lin(rgb[2]), 1)
-
-
-PAL = {
-    "skin": (240, 233, 226),     # very pale; he "shone like the moon"
-    "coat": (206, 190, 154),     # linen
-    "trim": (184, 166, 128),     # lapels, cuffs, seams, pocket
-    "vest": (72, 58, 50),
-    "shirt": (246, 244, 237),
-    "tie": (30, 27, 27),
-    "brass": (196, 158, 78),
-    "trousers": (164, 146, 112),
-    "boot": (34, 29, 27),
-    "hat": (40, 37, 36),
-    "band": (88, 66, 49),
-    "leather": (98, 61, 37),
-    "page": (232, 221, 194),
-    "wood": (118, 70, 37),
-    "steel": (62, 64, 70),
-    "silver": (205, 207, 212),   # German silver
-    "eye": (22, 20, 22),
-    "glint": (255, 255, 255),
-    # scale stand-in (a player)
+PAL = {  # sRGB, what the game's Part.Color would be
+    "skin": (238, 234, 229),
+    "duster": (66, 50, 39),
+    "cape": (74, 56, 43),
+    "edge": (140, 90, 52),       # worn leather edges
+    "vest": (80, 72, 64),
+    "button": (50, 43, 38),
+    "chain": (196, 160, 82),
+    "shirt": (214, 201, 172),
+    "sash": (176, 147, 106),
+    "trousers": (76, 69, 62),
+    "patch": (118, 106, 90),
+    "hat": (46, 39, 34),
+    "band": (82, 66, 52),
+    "ledger": (98, 46, 32),
+    "pages": (222, 204, 166),
     "dummy": (150, 150, 156),
     "dummyLegs": (96, 98, 106),
     "dummyHat": (122, 82, 50),
 }
+
+# ---------------------------------------------------------------- materials (Workbench shows the active image node)
+_mats = {}
+
+
+def _solid_image(key):
+    r, g, b = PAL[key]
+    img = bpy.data.images.new(f"col_{key}", 4, 4)
+    img.pixels = [r / 255, g / 255, b / 255, 1.0] * 16  # byte image: stored as sRGB
+    return img
+
+
+def material(key, image=None):
+    name = key if image is None else f"tex_{key}"
+    if name in _mats:
+        return _mats[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = image if image is not None else _solid_image(key)
+    tex.interpolation = "Linear"
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.nodes.active = tex
+    _mats[name] = m
+    return m
+
+
+def face_image(expr):
+    path = os.path.abspath(os.path.join(FACES, f"face_{expr}.png"))
+    if not os.path.exists(path):
+        raise SystemExit(f"missing {path}: run python tools/monsters/judge_face.py first")
+    return bpy.data.images.load(path, check_existing=True)
 
 
 # ---------------------------------------------------------------- primitives (Roblox axes)
@@ -96,8 +135,7 @@ def _box(size, bevel, segs):
 
 
 def _rev(prof, segs, closed):
-    """Revolve a (radius, y) profile about the y axis. r = 0 points close the
-    ends; closed=True joins the last ring back to the first (bands)."""
+    """Revolve a (radius, y) profile about the y axis; r = 0 closes an end."""
     t = bmesh.new()
     rings = []
     for r, y in prof:
@@ -161,13 +199,78 @@ def _tube(pts, r, segs=6):
     return t
 
 
+def _shell(path, y0, y1, th, closed=False, flare=0.0, centre=(0.0, 0.0)):
+    """A wall of thickness th along a 2D path (x, z) from height y0 down to
+    y1 (y0 > y1), pushed outward from `centre`; the bottom spreads by
+    `flare` studs. Coats, capes, sashes."""
+    cx, cz = centre
+    n = len(path)
+
+    def offset(i):
+        p = Vector(path[i])
+        a = Vector(path[i - 1]) if (i > 0 or closed) else None
+        b = Vector(path[(i + 1) % n]) if (i < n - 1 or closed) else None
+        ns = []
+        for u, v in ((a, p), (p, b)):
+            if u is None or v is None:
+                continue
+            d = (v - u).normalized()
+            nn = Vector((d.y, -d.x))
+            if nn.dot(p - Vector((cx, cz))) < 0:
+                nn = -nn
+            ns.append(nn)
+        m = (ns[0] + ns[-1]).normalized()
+        k = 1 / max(0.35, m.dot(ns[0]))
+        return m * k
+
+    t = bmesh.new()
+    rings = []  # per path point: [inner top, outer top, outer bottom, inner bottom]
+    for i in range(n):
+        p = Vector(path[i])
+        o = offset(i)
+        fl = (p - Vector((cx, cz))).normalized() * flare if flare else Vector((0, 0))
+        it, ot = p, p + o * th
+        ib, ob = p + fl, p + o * th + fl
+        rings.append([t.verts.new((it.x, y0, it.y)), t.verts.new((ot.x, y0, ot.y)),
+                      t.verts.new((ob.x, y1, ob.y)), t.verts.new((ib.x, y1, ib.y))])
+    segs = range(n) if closed else range(n - 1)
+    for i in segs:
+        a, b = rings[i], rings[(i + 1) % n]
+        for k in range(4):
+            t.faces.new((a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]))
+    if not closed:
+        t.faces.new(rings[0])
+        t.faces.new(list(reversed(rings[-1])))
+    return t
+
+
 def ellipse(rx, ry, n=16):
     return [(rx * math.cos(2 * math.pi * k / n), ry * math.sin(2 * math.pi * k / n)) for k in range(n)]
 
 
+def rounded_outline(hw, hd, r, n=6):
+    """A closed rounded rectangle (x, z) of half width hw, half depth hd, corner radius r."""
+    pts = []
+    for cx, cz, a0 in ((hw - r, hd - r, 0), (-hw + r, hd - r, 90), (-hw + r, -hd + r, 180), (hw - r, -hd + r, 270)):
+        for k in range(n + 1):
+            a = math.radians(a0 + 90 * k / n)
+            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    return pts
+
+
+def rounded_path(hw, hd, r, open_half, n=6):
+    """The same rounded rectangle as an open path: from the front at x = -open_half,
+    round the left side, the back and the right side, to the front at x = +open_half."""
+    ring = rounded_outline(hw, hd, r, n)  # corners: back-right, back-left, front-left, front-right
+    k = n + 1
+    path = [(-open_half, -hd)]
+    for c in (2, 1, 0, 3):                # each corner walked backwards = clockwise from the front-left
+        path += ring[c * k:(c + 1) * k][::-1]
+    path.append((open_half, -hd))
+    return path
+
+
 def superellipse_profile(R, H, n_top, n_bot, steps=16):
-    """(r, y) from the bottom pole to the top pole of a rounded cylinder
-    (the R6 head shape), centred on y = 0."""
     pts = []
     for i in range(steps + 1):
         th = -math.pi / 2 + math.pi * i / steps
@@ -177,15 +280,32 @@ def superellipse_profile(R, H, n_top, n_bot, steps=16):
     return pts
 
 
+def _link(name, bm, colour=None, image=None, parent=None, smooth_angle=30):
+    me = bpy.data.meshes.new(name)  # the glTF importer names the MeshPart after the mesh
+    bm.to_mesh(me)
+    bm.free()
+    if not me.uv_layers:
+        me.uv_layers.new(name="UVMap")
+    for p in me.polygons:
+        p.use_smooth = True
+    try:
+        me.set_sharp_from_angle(angle=math.radians(smooth_angle))
+    except Exception:
+        pass
+    me.materials.append(material(colour if image is None else name, image))
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.parent = parent
+    return obj
+
+
 class Piece:
-    """One solid-colour mesh (several primitives), built in its parent
-    joint's space in Roblox axes."""
+    """One solid-colour mesh (several primitives) in its parent joint's space."""
 
     def __init__(self, name, colour):
         self.name = name
         self.colour = colour
         self.bm = bmesh.new()
-        self.smooth = False
 
     def add(self, t, M):
         bmesh.ops.transform(t, matrix=M, verts=t.verts)
@@ -196,11 +316,10 @@ class Piece:
         bpy.data.meshes.remove(me)
         return self
 
-    def box(self, size, at=(0, 0, 0), rot=(0, 0, 0), bevel=0.05, segs=2):
+    def box(self, size, at=(0, 0, 0), rot=(0, 0, 0), bevel=0.04, segs=2):
         return self.add(_box(size, bevel, segs), T(*at) @ Rot(*rot))
 
     def rev(self, prof, at=(0, 0, 0), rot=(0, 0, 0), segs=32, closed=False, scale=(1, 1, 1)):
-        self.smooth = True
         return self.add(_rev(prof, segs, closed), T(*at) @ Rot(*rot) @ Matrix.Diagonal((*scale, 1)))
 
     def slab(self, pts, thick, at=(0, 0, 0), rot=(0, 0, 0)):
@@ -209,25 +328,15 @@ class Piece:
     def tube(self, pts, r, segs=6):
         return self.add(_tube(pts, r, segs), Matrix())
 
+    def shell(self, path, y0, y1, th, closed=False, flare=0.0, centre=(0, 0), at=(0, 0, 0)):
+        return self.add(_shell(path, y0, y1, th, closed, flare, centre), T(*at))
+
     def done(self, parent):
         b = self.bm
         bmesh.ops.transform(b, matrix=C4, verts=b.verts)
         bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5)
         bmesh.ops.recalc_face_normals(b, faces=b.faces)
-        me = bpy.data.meshes.new(self.name)  # the glTF importer names the MeshPart after the mesh
-        b.to_mesh(me)
-        b.free()
-        for p in me.polygons:
-            p.use_smooth = True
-        try:
-            me.set_sharp_from_angle(angle=math.radians(40 if self.smooth else 30))
-        except Exception:
-            pass
-        obj = bpy.data.objects.new(self.name, me)
-        bpy.context.scene.collection.objects.link(obj)
-        obj.parent = parent
-        obj.color = col(PAL[self.colour])
-        return obj
+        return _link(self.name, b, colour=self.colour, parent=parent)
 
 
 def empty(name, parent=None, at=(0, 0, 0)):
@@ -239,11 +348,10 @@ def empty(name, parent=None, at=(0, 0, 0)):
 
 
 def pose(e, at, rot=(0, 0, 0)):
-    """Joint at `at` (parent space), turned by Euler `rot` degrees, Roblox axes."""
     e.matrix_basis = Matrix.Translation(B(at)) @ (C4 @ Rot(*rot) @ C4.inverted())
 
 
-# ---------------------------------------------------------------- R6 joints (torso space, scale 1)
+# ---------------------------------------------------------------- R6 body (torso space, R6 size)
 JOINTS = {  # Roblox R6 Motor6D C0 points on the Torso
     "Neck": (0, 1, 0),
     "Right Shoulder": (1, 0.5, 0),
@@ -251,196 +359,247 @@ JOINTS = {  # Roblox R6 Motor6D C0 points on the Torso
     "Right Hip": (1, -1, 0),
     "Left Hip": (-1, -1, 0),
 }
-TORSO_Y = 3.0  # torso centre above the ground at scale 1 (legs are 2 tall)
+TORSO_Y = 3.0
 
-COAT_D = 1.1  # coat depth (the torso block is 1 deep; the coat sits round it)
-FRONT = -COAT_D / 2
-
-SLING = ((-0.8, 1.0), (0.95, -0.92))  # rifle sling: left shoulder to right hip (torso x, y)
-
-HEAD_R, HEAD_H = 0.66, 1.28  # bigger than an R6 head (1.2): a great bald egg
-HEAD_NT, HEAD_NB = 2.7, 4.2  # dome on top, straighter sides below
-HEAD_ZS = 0.96  # a little shallower than wide
-
-
-def head_radius(y):
-    """Head radius at height y above the neck."""
-    h = (y - HEAD_H / 2) / (HEAD_H / 2)
-    n = HEAD_NT if h > 0 else HEAD_NB
-    return HEAD_R * max(0.0, 1 - abs(h) ** n) ** (1 / n)
+# ---------------------------------------------------------------- the head (head space: y up from its base on the torso)
+HEAD_H = 1.4
+DOME0 = 1.08  # the crown rounds off above this
+# Pear-shaped: narrower at the temples, widest through the jaw and jowls,
+# tucked in underneath to a thick neck (the painted reference). Each table is
+# (height, value); a smooth monotone spline runs through the points.
+RX = [(0.0, 0.56), (0.07, 0.67), (0.18, 0.745), (0.32, 0.76), (0.5, 0.715), (0.72, 0.645), (0.92, 0.605), (DOME0, 0.585)]
+ZF = [(0.0, 0.48), (0.08, 0.585), (0.18, 0.665), (0.3, 0.665), (0.45, 0.64), (0.65, 0.615), (0.85, 0.625), (DOME0, 0.6)]
+ZB = [(0.0, 0.5), (0.25, 0.565), (0.6, 0.615), (0.9, 0.635), (DOME0, 0.62)]
+PW = [(0.0, 2.6), (0.4, 2.7), (0.8, 2.5), (DOME0, 2.3)]  # squareness of each ring
 
 
-def on_face(x, y, lift=0.004):
-    """Point on the front of the head and the yaw that faces its surface."""
-    r = head_radius(y)
-    z = -math.sqrt(max(r * r - x * x, 1e-6)) * HEAD_ZS - lift
-    return (x, y, z), -math.degrees(math.asin(max(-1, min(1, x / r))))
+def _smooth(table, y):
+    """Monotone cubic (Fritsch-Carlson) through the table: no ripples, no overshoot."""
+    if y <= table[0][0]:
+        return table[0][1]
+    if y >= table[-1][0]:
+        return table[-1][1]
+    ys = [a for a, _ in table]
+    vs = [b for _, b in table]
+    n = len(table)
+    d = [(vs[i + 1] - vs[i]) / (ys[i + 1] - ys[i]) for i in range(n - 1)]
+    m = [d[0]] + [0.0 if d[i - 1] * d[i] <= 0 else (d[i - 1] + d[i]) / 2 for i in range(1, n - 1)] + [0.0]
+    for i in range(n - 1):
+        if abs(d[i]) < 1e-12:
+            m[i] = m[i + 1] = 0.0
+            continue
+        a, b = m[i] / d[i], m[i + 1] / d[i]
+        h = a * a + b * b
+        if h > 9:
+            t = 3 / math.sqrt(h)
+            m[i], m[i + 1] = t * a * d[i], t * b * d[i]
+    for i in range(n - 1):
+        if y <= ys[i + 1]:
+            hgt = ys[i + 1] - ys[i]
+            t = (y - ys[i]) / hgt
+            h00, h10 = 2 * t ** 3 - 3 * t * t + 1, t ** 3 - 2 * t * t + t
+            h01, h11 = -2 * t ** 3 + 3 * t * t, t ** 3 - t * t
+            return h00 * vs[i] + h10 * hgt * m[i] + h01 * vs[i + 1] + h11 * hgt * m[i + 1]
+    return vs[-1]
+
+
+def _g(v, s):
+    return math.exp(-(v / s) ** 2)
+
+
+def _face_bumps(x, y):
+    """How far the front of the face stands out at (x, y): chin, nose, brow, sockets."""
+    chin = (0.08 * _g(x, 0.21) * _g(y - 0.19, 0.075)       # it juts forward a little
+            - 0.022 * _g(x, 0.17) * _g(y - 0.285, 0.035))  # the dip between lip and chin
+    nose = (0.095 * _g(x, 0.1) * _g(y - 0.545, 0.06)      # a soft button tip
+            + 0.025 * _g(x, 0.09) * _g(y - 0.68, 0.08)    # a low bridge
+            + 0.035 * _g(x, 0.17) * _g(y - 0.53, 0.045))  # nostril wings
+    brow = 0.03 * _g(y - 0.865, 0.05) * (1 / (1 + math.exp((abs(x) - 0.42) / 0.05)))
+    sockets = -0.03 * _g(abs(x) - 0.25, 0.11) * _g(y - 0.775, 0.06)
+    return chin + nose + brow + sockets
+
+
+def _head_rings():
+    ys = [i * 0.035 for i in range(4)]                                 # base to the jowls
+    ys += [0.14 + i * (0.8 / 34) for i in range(34)]                   # the face
+    ys += [0.94 + i * ((HEAD_H - 0.94) / 11) for i in range(1, 12)]    # forehead and crown
+    return ys
+
+
+def _head_angles():
+    front = [-math.pi + math.pi * k / 48 for k in range(48)]  # the half facing -z, dense
+    back = [math.pi * k / 22 for k in range(22)]
+    return front + back
+
+
+def build_head_mesh():
+    """The custom head in head space with front-projected UVs."""
+    t = bmesh.new()
+    angles = _head_angles()
+    rings = []
+    for y in _head_rings():
+        yy = min(y, DOME0)
+        f = 1.0
+        if y > DOME0:
+            u = (y - DOME0) / (HEAD_H - DOME0)
+            f = max(0.0, 1 - u ** 2.2) ** (1 / 2.2)
+        rx, zf, zb, pw = (_smooth(RX, yy) * f, _smooth(ZF, yy) * f, _smooth(ZB, yy) * f, _smooth(PW, yy))
+        if y >= HEAD_H - 1e-6:
+            rings.append([t.verts.new((0, HEAD_H, (zb - zf) / 2))])
+            continue
+        ring = []
+        for a in angles:
+            c, s = math.cos(a), math.sin(a)
+            x = rx * math.copysign(abs(c) ** (2 / pw), c)
+            depth = zf if s < 0 else zb
+            z = depth * math.copysign(abs(s) ** (2 / pw), s)
+            if z < 0:  # the face side: add the chin, nose and brow
+                w = (-z / max(zf, 1e-3)) ** 2
+                z -= _face_bumps(x, y) * w * f
+            ring.append(t.verts.new((x, y, z)))
+        rings.append(ring)
+    n = len(angles)
+    for a, c in zip(rings, rings[1:]):
+        if len(c) == 1:
+            for k in range(n):
+                t.faces.new((a[k], a[(k + 1) % n], c[0]))
+        else:
+            for k in range(n):
+                t.faces.new((a[k], a[(k + 1) % n], c[(k + 1) % n], c[k]))
+    t.faces.new(rings[0])  # flat base, sitting on the torso
+    bmesh.ops.recalc_face_normals(t, faces=t.faces)
+
+    # front projection of the face box; faces turned away get plain skin
+    uv = t.loops.layers.uv.new("UVMap")
+    X = face.TEX
+    for fc in t.faces:
+        fc.normal_update()
+        away = fc.normal.z > 0.05  # Roblox +z is the back
+        for lp in fc.loops:
+            if away:
+                lp[uv].uv = face.SKIN_CORNER
+            else:
+                p = lp.vert.co
+                lp[uv].uv = ((p.x - X["x0"]) / (X["x1"] - X["x0"]), (p.y - X["y0"]) / (X["y1"] - X["y0"]))
+    bmesh.ops.transform(t, matrix=C4, verts=t.verts)
+    return t
+
+
+def build_head(p, expr="calm"):
+    head = _link("Head", build_head_mesh(), image=face_image(expr), parent=p, smooth_angle=80)
+    hat = Piece("Head_Hat", "hat")
+    y0 = 1.16
+    hat.rev([(0, 0), (1.26, 0), (1.34, 0.06), (1.35, 0.09), (1.27, 0.075), (0.7, 0.06), (0, 0.06)],
+            at=(0, y0, 0.01), segs=48)
+    hat.rev([(0, 0.03), (0.665, 0.03), (0.655, 0.36), (0.63, 0.47), (0.58, 0.51), (0.3, 0.515), (0, 0.51)],
+            at=(0, y0, 0.01), segs=40)
+    hat.done(p)
+    band = Piece("Head_HatBand", "band")
+    band.rev([(0.655, 0.06), (0.68, 0.06), (0.675, 0.15), (0.65, 0.15)], at=(0, y0, 0.01), segs=40, closed=True)
+    band.done(p)
+    return head
+
+
+def set_expression(head, expr):
+    node = head.data.materials[0].node_tree.nodes.active
+    node.image = face_image(expr)
+
+
+# ---------------------------------------------------------------- clothes
+COAT_OPEN = 0.52  # half width of the duster's open front
 
 
 def build_torso(p):
-    coat = Piece("Torso_Coat", "coat")
-    coat.box((2.04, 2.0, COAT_D), bevel=0.13, segs=3)
-    coat.box((1.0, 0.14, 0.14), at=(0, 1.04, 0.38), bevel=0.05)  # low collar behind the neck
-    coat.done(p)
+    Piece("Torso", "skin").box((2, 2, 1), bevel=0.02).done(p)
 
-    vest = Piece("Torso_Vest", "vest")
-    vest.slab([(-0.44, 0.99), (0.44, 0.99), (0.21, -0.27), (-0.21, -0.27)], 0.04, at=(0, 0, FRONT - 0.012))
+    duster = Piece("Torso_Duster", "duster")
+    o = COAT_OPEN
+    duster.shell([(-o, -0.56), (-1.04, -0.56), (-1.04, 0.56), (1.04, 0.56), (1.04, -0.56), (o, -0.56)],
+                 1.0, -1.0, 0.06)
+    for s in (1, -1):  # big lapels lying back on the coat front
+        duster.slab([(s * o, 1.02), (s * 0.95, 1.04), (s * 0.84, 0.72), (s * 0.98, 0.62), (s * (o + 0.02), 0.08)],
+                    0.05, at=(0, 0, -0.66))
+    # the turned-up collar: one curved band round the back and sides of the jowls, flaring out at the top
+    duster.shell([(-0.8, -0.18), (-0.84, 0.2), (-0.62, 0.62), (0, 0.72), (0.62, 0.62), (0.84, 0.2), (0.8, -0.18)],
+                 0.98, 1.44, 0.09, flare=0.1)
+    duster.done(p)
+
+    cape = Piece("Torso_Cape", "cape")  # a short shoulder cape over the arms' tops
+    cape_path = rounded_path(2.08, 0.62, 0.34, 0.56)
+    cape.shell(cape_path, 1.08, 0.3, 0.07, flare=0.12)
+    cape.slab(rounded_outline(2.1, 0.64, 0.36), 0.1, at=(0, 1.05, 0.0), rot=(90, 0, 0))
+    cape.done(p)
+    edge = Piece("Torso_WornEdges", "edge")
+    edge.shell(cape_path, 0.36, 0.3, 0.085, flare=0.12)
+    for s in (1, -1):  # the duster's front edges
+        edge.box((0.05, 2.0, 0.07), at=(s * (o + 0.02), 0.0, -0.6), bevel=0.0)
+    edge.done(p)
+
+    vest = Piece("Torso_Waistcoat", "vest")
+    vest.slab([(-0.56, 0.96), (-0.3, 0.96), (0, 0.3), (0.3, 0.96), (0.56, 0.96), (0.56, -0.5), (0.3, -0.66),
+               (0.03, -0.5), (-0.03, -0.5), (-0.3, -0.66), (-0.56, -0.5)], 0.04, at=(0, 0, -0.535))
     vest.done(p)
+    buttons = Piece("Torso_Buttons", "button")
+    disc = [(0, 0), (0.04, 0), (0.04, 0.03), (0, 0.035)]
+    for y in (0.2, 0.03, -0.14, -0.31):
+        buttons.rev(disc, at=(0.03, y, -0.555), rot=(-90, 0, 0), segs=12)
+    buttons.done(p)
+    chain = Piece("Torso_WatchChain", "chain")
+    chain.tube([(0.03, -0.14, -0.565), (-0.1, -0.22, -0.565), (-0.24, -0.24, -0.565), (-0.38, -0.18, -0.565)], 0.014)
+    chain.done(p)
 
     shirt = Piece("Torso_Shirt", "shirt")
-    shirt.slab([(-0.22, 0.99), (0.22, 0.99), (0.0, 0.5)], 0.04, at=(0, 0, FRONT - 0.025))
-    for s in (1, -1):  # collar wings
-        shirt.slab([(0, 0.0), (s * 0.2, 0.02), (s * 0.13, -0.12)], 0.04, at=(s * 0.02, 0.98, FRONT - 0.04))
+    shirt.slab([(-0.3, 0.98), (0.3, 0.98), (0, 0.3)], 0.02, at=(0, 0, -0.515))
+    shirt.box((1.1, 0.28, 0.03), at=(0, -0.62, -0.515), bevel=0.0)  # untucked tails between vest and sash
+    for s in (1, -1):  # collar points
+        shirt.slab([(0, 0), (s * 0.26, 0.04), (s * 0.16, -0.16)], 0.04, at=(s * 0.04, 1.0, -0.56))
     shirt.done(p)
 
-    trim = Piece("Torso_Trim", "trim")
-    for s in (1, -1):  # notched lapels over the vest's edges
-        trim.slab([(s * 0.42, 0.99), (s * 0.7, 0.95), (s * 0.6, 0.78), (s * 0.66, 0.72),
-                   (s * 0.29, -0.13), (s * 0.2, -0.27)], 0.04, at=(0, 0, FRONT - 0.035))
-        trim.box((0.46, 0.1, 0.05), at=(s * 0.62, -0.5, FRONT - 0.03), bevel=0.02)  # pocket flaps
-    trim.box((0.035, 0.72, 0.03), at=(0, -0.63, FRONT - 0.01), bevel=0.0)  # closure seam below the vest
-    trim.box((0.035, 0.7, 0.03), at=(0, -0.62, -FRONT + 0.01), bevel=0.0)  # back vent
-    trim.done(p)
-
-    tie = Piece("Torso_Tie", "tie")
-    tie.box((0.07, 0.07, 0.05), at=(0, 0.9, FRONT - 0.055), bevel=0.015)  # knot
-    for s in (1, -1):
-        tie.slab([(0, 0.035), (s * 0.13, 0.07), (s * 0.13, -0.07), (0, -0.035)], 0.04, at=(0, 0.9, FRONT - 0.055))
-        tie.box((0.03, 0.36, 0.025), at=(s * 0.04, 0.7, FRONT - 0.05), rot=(0, 0, s * 6), bevel=0.0)
-    tie.done(p)
-
-    brass = Piece("Torso_Buttons", "brass")
-    disc = [(0, 0), (0.045, 0), (0.045, 0.03), (0, 0.035)]
-    for y in (0.36, 0.17, -0.02):
-        brass.rev(disc, at=(0, y, FRONT - 0.03), rot=(-90, 0, 0), segs=12)
-    for s in (1, -1):
-        brass.rev(disc, at=(s * 0.15, -0.42, FRONT - 0.005), rot=(-90, 0, 0), segs=12)
-        brass.rev(disc, at=(s * 0.2, -0.3, -FRONT + 0.005), rot=(90, 0, 0), segs=12)  # back waist buttons
-    # watch chain from the middle button to the left pocket
-    brass.tube([(0, 0.17, FRONT - 0.04), (-0.08, 0.1, FRONT - 0.04), (-0.17, 0.08, FRONT - 0.04),
-                (-0.26, 0.11, FRONT - 0.04)], 0.014)
-    brass.done(p)
-
-    # the ledger, standing in the left coat pocket
-    book = Piece("Torso_Ledger", "leather")
-    book.box((0.36, 0.5, 0.12), at=(-0.62, -0.33, FRONT - 0.07), rot=(0, 0, 8), bevel=0.02)
-    book.done(p)
-    page = Piece("Torso_LedgerPages", "page")
-    page.box((0.31, 0.02, 0.095), at=(-0.6, -0.075, FRONT - 0.07), rot=(0, 0, 8), bevel=0.0)
-    page.done(p)
-    pocket = Piece("Torso_Pocket", "coat")
-    pocket.box((0.5, 0.36, 0.05), at=(-0.62, -0.72, FRONT - 0.13), bevel=0.02)
-    pocket.done(p)
-
-    # rifle sling: left shoulder to right hip, front and back
-    sling = Piece("Torso_Sling", "leather")
-    for z in (FRONT - 0.09, -FRONT + 0.03):
-        a, b = Vector(SLING[0]), Vector(SLING[1])
-        d = b - a
-        sling.box((d.length, 0.15, 0.04), at=((a.x + b.x) / 2, (a.y + b.y) / 2, z),
-                  rot=(0, 0, math.degrees(math.atan2(d.y, d.x))), bevel=0.0)
-    sling.box((0.15, 0.04, COAT_D + 0.12), at=(-0.8, 1.005, -0.03), bevel=0.0)
-    sling.done(p)
-    buckle = Piece("Torso_Buckle", "brass")
-    buckle.box((0.2, 0.2, 0.05), at=(-0.27, 0.42, FRONT - 0.115), rot=(0, 0, -47.4), bevel=0.02)
-    buckle.done(p)
+    sash = Piece("Torso_Sash", "sash")
+    sash.shell([(-1.0, -0.5), (-1.0, 0.5), (1.0, 0.5), (1.0, -0.5)], -0.7, -1.0, 0.08, closed=True)
+    sash.rev([(0, -0.07), (0.1, -0.06), (0.14, 0), (0.1, 0.06), (0, 0.07)], at=(-0.3, -0.86, -0.6),
+             rot=(90, 0, 0), segs=14, scale=(1.5, 1, 0.55))                               # a flat knot
+    for dx, tilt, ln in ((-0.07, 16, 0.4), (0.07, -14, 0.32)):                            # two cloth tails, splayed
+        sash.slab([(-0.08, 0), (0.08, 0), (0.12, -ln), (0.0, -ln + 0.06), (-0.12, -ln)], 0.03,
+                  at=(-0.3 + dx, -0.9, -0.625), rot=(0, 0, tilt))
+    sash.done(p)
 
 
-def build_head(p):
-    head = Piece("Head_Skin", "skin")
-    head.rev(superellipse_profile(HEAD_R, HEAD_H, HEAD_NT, HEAD_NB, steps=20), at=(0, HEAD_H / 2, 0),
-             segs=40, scale=(1, 1, HEAD_ZS))
-    head.done(p)
-
-    eye = Piece("Head_Eyes", "eye")
-    for s in (1, -1):  # small eyes, no brows, no lashes
-        at, yaw = on_face(s * 0.22, 0.72, 0.0)
-        eye.slab(ellipse(0.042, 0.066), 0.03, at=at, rot=(0, yaw, 0))
-    # a small closed smile, corners turned up
-    n = 13
-    for i in range(n):
-        u = -1 + 2 * i / (n - 1)
-        x = u * 0.15
-        y = 0.43 + 0.028 * u * u
-        at, yaw = on_face(x, y, 0.0)
-        eye.box((0.032, 0.016, 0.03), at=at, rot=(0, yaw, math.degrees(math.atan(0.056 * u / 0.15))), bevel=0.0)
-    eye.done(p)
-
-
-    hat = Piece("Head_Hat", "hat")
-    y0 = 1.02
-    hat.rev([(0, 0), (1.24, 0), (1.33, 0.07), (1.34, 0.1), (1.26, 0.08), (0.7, 0.06), (0, 0.06)], at=(0, y0, 0), segs=48)
-    hat.rev([(0, 0.03), (0.69, 0.03), (0.68, 0.4), (0.655, 0.55), (0.6, 0.6), (0.3, 0.61), (0, 0.6)], at=(0, y0, 0), segs=40)
-    hat.done(p)
-    band = Piece("Head_HatBand", "band")
-    band.rev([(0.68, 0.06), (0.705, 0.06), (0.698, 0.19), (0.673, 0.19)], at=(0, y0, 0), segs=40, closed=True)
-    band.done(p)
-
-
-def build_arm(p, s):
-    """s = 1 right arm, -1 left. Joint at the arm's inner top edge (R6):
-    the arm runs x 0..s, y 0.5..-1.5."""
+def build_arm(p, s, ledger=False):
+    """s = 1 right arm, -1 left. R6: the joint is at the arm's inner top edge."""
     side = "Right" if s > 0 else "Left"
     cx = s * 0.5
-    sleeve = Piece(f"{side}Arm_Sleeve", "coat")
-    sleeve.box((1.0, 1.42, 1.0), at=(cx, -0.21, 0), bevel=0.12, segs=3)
-    sleeve.done(p)
-    cuff = Piece(f"{side}Arm_Cuff", "trim")
-    cuff.box((1.05, 0.17, 1.05), at=(cx, -0.85, 0), bevel=0.05)
-    cuff.done(p)
-    shirt = Piece(f"{side}Arm_ShirtCuff", "shirt")
-    shirt.box((0.84, 0.11, 0.84), at=(cx, -0.98, 0), bevel=0.03)
-    shirt.done(p)
-    hand = Piece(f"{side}Arm_Hand", "skin")  # small hands
-    hand.box((0.6, 0.46, 0.64), at=(cx, -1.27, 0.02), bevel=0.13, segs=3)
-    hand.box((0.15, 0.27, 0.17), at=(cx - s * 0.24, -1.2, -0.26), rot=(0, 0, s * 12), bevel=0.06)  # thumb
-    hand.done(p)
+    Piece(f"{side} Arm", "skin").box((1, 2, 1), at=(cx, -0.5, 0), bevel=0.02).done(p)
+    Piece(f"{side}Arm_Sleeve", "duster").box((1.14, 1.5, 1.14), at=(cx, -0.2, 0), bevel=0.06).done(p)
+    Piece(f"{side}Arm_Cuff", "cape").box((1.26, 0.3, 1.26), at=(cx, -0.99, 0), bevel=0.05).done(p)
+    Piece(f"{side}Arm_CuffEdge", "edge").box((1.27, 0.05, 1.27), at=(cx, -1.125, 0), bevel=0.0).done(p)
+    if ledger:
+        Piece("Ledger", "ledger").box((0.26, 0.86, 0.66), at=(cx, -1.72, -0.02), rot=(6, 0, 0), bevel=0.03).done(p)
+        Piece("Ledger_Pages", "pages").box((0.2, 0.8, 0.64), at=(cx, -1.72, -0.035), rot=(6, 0, 0), bevel=0.0).done(p)
 
 
-def build_leg(p, s):
-    """s = 1 right leg, -1 left. Joint at the leg's outer top edge (R6):
-    the leg runs x 0..-s, y 0..-2."""
+def build_leg(p, s, patch=False):
+    """s = 1 right leg, -1 left. R6: the joint is at the leg's outer top edge,
+    so the leg runs from x = 0 (outer) to x = -s (inner)."""
     side = "Right" if s > 0 else "Left"
     cx = -s * 0.5
-    legs = Piece(f"{side}Leg_Trousers", "trousers")
-    legs.box((0.97, 1.7, 0.97), at=(cx, -0.85, 0), bevel=0.06)
-    legs.box((0.99, 0.1, 0.99), at=(cx, -1.6, 0), bevel=0.03)  # hem over the boot
-    legs.done(p)
-    skirt = Piece(f"{side}Leg_CoatSkirt", "coat")  # the frock coat to the knee
-    skirt.box((1.06, 1.06, 1.1), at=(cx, -0.5, 0), bevel=0.06)
+    Piece(f"{side} Leg", "skin").box((1, 2, 1), at=(cx, -1, 0), bevel=0.02).done(p)
+    Piece(f"{side}Leg_Trousers", "trousers").box((1.08, 1.8, 1.08), at=(cx, -0.9, 0), bevel=0.05).done(p)
+    if patch:
+        Piece(f"{side}Leg_KneePatch", "patch").slab(
+            [(cx - 0.22, -0.86), (cx + 0.2, -0.84), (cx + 0.21, -1.24), (cx - 0.2, -1.22)], 0.03,
+            at=(0, 0, -0.555)).done(p)
+    foot = Piece(f"{side}Leg_Foot", "skin")  # bare feet
+    foot.box((0.98, 0.26, 1.2), at=(cx, -1.87, -0.1), bevel=0.11, segs=3)
+    for off, size in ((0.3, 0.25), (0.08, 0.19), (-0.12, 0.17), (-0.3, 0.15)):  # big toe on the inside
+        foot.box((size, 0.15, 0.18), at=(cx - s * off, -1.93, -0.7), bevel=0.06)
+    foot.done(p)
+    # this leg's half of the duster skirt: outer side, back, and the outer part of the front
+    skirt = Piece(f"{side}Leg_DusterSkirt", "duster")
+    path = [(-s * 0.42, -0.6), (s * 0.08, -0.6), (s * 0.08, 0.6), (-s * 1.0, 0.6)]
+    skirt.shell(path, 0.05, -1.74, 0.06, flare=0.12, centre=(cx, 0))
     skirt.done(p)
-    hem = Piece(f"{side}Leg_SkirtHem", "trim")
-    hem.box((1.08, 0.07, 1.12), at=(cx, -1.0, 0), bevel=0.02)
-    hem.done(p)
-    boot = Piece(f"{side}Leg_Boot", "boot")  # small feet
-    boot.box((0.66, 0.3, 0.66), at=(cx, -1.68, 0.02), bevel=0.05)  # shaft under the hem
-    boot.box((0.72, 0.3, 0.98), at=(cx, -1.85, -0.1), bevel=0.11, segs=3)
-    boot.box((0.6, 0.1, 0.3), at=(cx, -1.95, 0.24), bevel=0.02)  # heel
-    boot.done(p)
-
-
-def build_rifle(p):
-    """Built along -z (muzzle ahead), the receiver at the origin, top = +y."""
-    wood = Piece("Rifle_Wood", "wood")
-    stock = [(0.25, 0.0), (0.25, -0.12), (0.5, -0.17), (1.45, -0.33), (1.47, -0.31), (1.47, 0.07),
-             (1.42, 0.09), (0.55, 0.03), (0.35, 0.02)]
-    wood.slab([(z, y) for z, y in stock], 0.16, rot=(0, -90, 0))  # outline (z, y) turned to lie along z
-    wood.box((0.14, 0.11, 1.9), at=(0, -0.02, -0.7), bevel=0.03)  # forend
-    wood.done(p)
-    steel = Piece("Rifle_Steel", "steel")
-    steel.rev([(0, 0), (0.055, 0), (0.05, 2.75), (0, 2.75)], at=(0, 0.07, 0.3), rot=(-90, 0, 0), segs=8)  # octagon barrel
-    steel.box((0.15, 0.17, 0.42), at=(0, 0.03, 0.12), bevel=0.02)  # lock
-    steel.box((0.05, 0.12, 0.05), at=(0.06, 0.15, 0.3), rot=(-25, 0, 0), bevel=0.0)  # hammer
-    steel.done(p)
-    silver = Piece("Rifle_Silver", "silver")
-    silver.box((0.17, 0.42, 0.03), at=(0, -0.12, 1.475), bevel=0.01)  # butt plate
-    silver.slab(ellipse(0.16, 0.06), 0.02, at=(0.085, -0.05, 0.95), rot=(0, 90, 0))  # cheek plate
-    for z in (-0.65, -1.35):
-        silver.box((0.17, 0.26, 0.06), at=(0, 0.02, z), bevel=0.015)  # barrel bands
-    silver.box((0.15, 0.13, 0.08), at=(0, 0.0, -1.66), bevel=0.02)  # nose cap
-    silver.box((0.03, 0.08, 0.25), at=(0, -0.13, 0.22), bevel=0.0)  # trigger guard
-    silver.box((0.02, 0.05, 0.04), at=(0, 0.14, -2.38), bevel=0.0)  # front sight
-    silver.done(p)
+    Piece(f"{side}Leg_SkirtEdge", "edge").box((0.05, 1.8, 0.07), at=(-s * 0.44, -0.85, -0.63), bevel=0.0).done(p)
 
 
 def build_dummy(at):
@@ -452,7 +611,7 @@ def build_dummy(at):
             ("Dummy_LArm", "dummy", (1, 2, 1), (-1.5, 3, 0)),
             ("Dummy_RLeg", "dummyLegs", (1, 2, 1), (0.5, 1, 0)),
             ("Dummy_LLeg", "dummyLegs", (1, 2, 1), (-0.5, 1, 0))):
-        Piece(name, colour).box(size, at=c, bevel=0.06).done(root)
+        Piece(name, colour).box(size, at=c, bevel=0.04).done(root)
     Piece("Dummy_Head", "dummy").rev(superellipse_profile(0.6, 1.2, 4, 4), at=(0, 4.6, 0), segs=32).done(root)
     hat = Piece("Dummy_Hat", "dummyHat")
     hat.rev([(0, 0), (1.0, 0), (1.06, 0.08), (0.95, 0.06), (0, 0.06)], at=(0, 5.0, 0), segs=32)
@@ -461,39 +620,24 @@ def build_dummy(at):
     return root
 
 
-# ---------------------------------------------------------------- the whole figure
-def build_judge(at=(0, 0, 0), yaw=0.0):
+def build_judge(at=(0, 0, 0)):
     root = empty("Judge", None, at)
-    root.matrix_basis = Matrix.Translation(B(at)) @ (C4 @ Rot(0, yaw, 0) @ C4.inverted()) @ Matrix.Scale(SCALE, 4)
-    torso = empty("Torso", root, (0, TORSO_Y, 0))
+    root.matrix_basis = Matrix.Translation(B(at)) @ Matrix.Scale(SCALE, 4)
+    torso = empty("TorsoJoint", root, (0, TORSO_Y, 0))
     j = {name: empty(name, torso, pt) for name, pt in JOINTS.items()}
     build_torso(torso)
-    build_head(j["Neck"])
-    build_arm(j["Right Shoulder"], 1)
+    head = build_head(j["Neck"])
+    build_arm(j["Right Shoulder"], 1, ledger=True)
     build_arm(j["Left Shoulder"], -1)
-    build_leg(j["Right Hip"], 1)
+    build_leg(j["Right Hip"], 1, patch=True)
     build_leg(j["Left Hip"], -1)
-    # the rifle on his back, muzzle up over the left shoulder
-    rifle = empty("RifleMount", torso)
-    a, b = SLING
-    d = Vector((a[0] - b[0], a[1] - b[1], 0)).normalized()  # muzzle direction (torso space): along the sling
-    up = Vector((0, 0, 1))  # the rifle lies flat on the back: its side to the coat
-    fwd = -d  # the rifle's +z (toward the butt)
-    yv = up.cross(fwd).normalized()
-    xv = yv.cross(fwd)
-    mid = Vector(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -FRONT + 0.12))
-    origin = mid - d * 0.49
-    M = Matrix((xv, yv, fwd)).transposed().to_4x4()
-    M.translation = origin
-    rifle.matrix_basis = C4 @ M @ C4.inverted()
-    build_rifle(rifle)
-    return root, torso, j
+    return root, j, head
 
 
 POSES = {
     "rest": {},
-    "hero": {"Neck": (-5, -8, 4), "Right Shoulder": (8, 0, 3), "Left Shoulder": (-5, 0, -3),
-             "Right Hip": (-4, 0, 0), "Left Hip": (5, 0, 0)},
+    "hero": {"Neck": (-4, -10, 3), "Right Shoulder": (6, 0, 2), "Left Shoulder": (-4, 0, -4),
+             "Right Hip": (-3, 0, 0), "Left Hip": (4, 0, 0)},
 }
 
 
@@ -503,7 +647,9 @@ def apply_pose(j, name):
 
 
 # ---------------------------------------------------------------- scene and renders
-EXPOSURE = float(os.environ.get("JUDGE_EXPOSURE", "1.2"))  # studio light reads dim; this brings the part colours back
+EXPOSURE = float(os.environ.get("JUDGE_EXPOSURE", "1.2"))
+
+
 def reset_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -513,12 +659,12 @@ def reset_scene():
     sc.view_settings.exposure = EXPOSURE
     sc.display.render_aa = "16"
     sh = sc.display.shading
-    sh.light = os.environ.get("JUDGE_LIGHT", "STUDIO")
-    sh.color_type = "OBJECT"
+    sh.light = "STUDIO"
+    sh.color_type = "TEXTURE"
     sh.show_shadows = True
     sh.shadow_intensity = 0.35
     sh.show_cavity = True
-    sh.cavity_type = "SCREEN"  # world cavity drew a grid on the curved head and hands
+    sh.cavity_type = "SCREEN"
     sh.curvature_ridge_factor = 0.6
     sh.curvature_valley_factor = 1.0
     sh.show_specular_highlight = False
@@ -526,22 +672,17 @@ def reset_scene():
     sh.object_outline_color = (0.06, 0.05, 0.045)
     sc.display.light_direction = Vector((0.45, -0.55, 0.7)).normalized()
     world = bpy.data.worlds.new("Sky")
-    k = 2 ** -EXPOSURE  # keep the backdrop its colour under the raised exposure
-    world.color = tuple(c * k for c in col((226, 219, 204))[:3])
+    k = 2 ** -EXPOSURE
+    world.color = tuple(((c / 255 + 0.055) / 1.055) ** 2.4 * k for c in (226, 219, 204))
     sc.world = world
     return sc
 
 
-def ground(colour=(255, 236, 196), size=200):  # seen at a low angle, the studio light darkens it to sand
+def ground(size=300):
     bm = bmesh.new()
     bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=size)
-    me = bpy.data.meshes.new("Ground")
-    bm.to_mesh(me)
-    bm.free()
-    g = bpy.data.objects.new("Ground", me)
-    g.color = col(colour)
-    bpy.context.scene.collection.objects.link(g)
-    return g
+    PAL["ground"] = (255, 236, 196)  # seen at a low angle, the studio light darkens it to sand
+    return _link("Ground", bm, colour="ground")
 
 
 def camera(name, loc, look, lens=50, ortho=None):
@@ -569,17 +710,13 @@ def render(out, name, cam, res):
     print("rendered", sc.render.filepath)
 
 
-def triangles(objs):
-    n = 0
-    for o in objs:
-        if o.type == "MESH":
-            n += sum(len(p.vertices) - 2 for p in o.data.polygons)
-    return n
+def triangles(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    out = argv[0] if argv else os.path.join(os.path.dirname(__file__), "out", "judge")
+    out = argv[0] if argv else os.path.join(HERE, "out", "judge")
     os.makedirs(out, exist_ok=True)
     only = None
     for a in argv:
@@ -588,46 +725,59 @@ def main():
 
     reset_scene()
     ground()
-    root, torso, j = build_judge()
-    dummy = build_dummy((-7.2, 0, -1.5))
+    root, j, head = build_judge()
+    dummy = build_dummy((-9.5, 0, -1.5))
 
-    # triangle budget per R6 part
-    parts = {}
+    groups = {}
     for o in bpy.context.scene.objects:
-        if o.type == "MESH" and o.name.split("_")[0] in ("Torso", "Head", "RightArm", "LeftArm", "RightLeg", "LeftLeg", "Rifle"):
-            parts.setdefault(o.name.split("_")[0], []).append(o)
-    for k, v in sorted(parts.items()):
-        print(f"{k}: {triangles(v)} tris in {len(v)} pieces")
+        if o.type == "MESH" and not o.name.startswith(("Dummy", "Ground")):
+            groups.setdefault(o.parent.name if o.parent else "-", []).append(o)
+    total = 0
+    for k, v in sorted(groups.items()):
+        n = sum(triangles(o) for o in v)
+        total += n
+        print(f"{k}: {n} tris in {len(v)} pieces ({', '.join(o.name for o in v)})")
+    print("total", total)
 
     if "render" not in argv:
         return
-    top = (TORSO_Y + 1 + 1.02 + 0.61) * SCALE  # hat top
     want = lambda n: only is None or n in only
+    top = (TORSO_Y + 1 + 1.16 + 0.515) * SCALE  # hat top
+    mid = top * 0.5
+    headY = (TORSO_Y + 1) * SCALE  # base of the head
+
+    def show_dummy(v):
+        for o in [dummy] + list(dummy.children):
+            o.hide_render = not v
 
     apply_pose(j, "rest")
-    dummy.hide_render = True
-    for o in dummy.children:
-        o.hide_render = True
+    show_dummy(False)
     sheet = top * 1.08
-    mid = top * 0.5
     if want("front"):
-        render(out, "front", camera("CamFront", (0, mid + 4, -80), (0, mid, 0), ortho=sheet), (900, 1150))
+        render(out, "front", camera("CamFront", (0, mid + 4, -90), (0, mid, 0), ortho=sheet), (900, 1150))
     if want("side"):
-        render(out, "side", camera("CamSide", (80, mid + 4, 0), (0, mid, 0), ortho=sheet), (900, 1150))
+        render(out, "side", camera("CamSide", (90, mid + 4, 0), (0, mid, 0), ortho=sheet), (900, 1150))
     if want("back"):
-        render(out, "back", camera("CamBack", (0, mid + 4, 80), (0, mid, 0), ortho=sheet), (900, 1150))
-    if want("head"):
-        hy = (TORSO_Y + 1 + 0.75) * SCALE
-        render(out, "head", camera("CamHead", (2.2, hy + 0.6, -7.5), (0, hy - 0.1, 0), lens=60), (1000, 1000))
-
-    if want("hero") or want("scale"):
-        for o in [dummy] + list(dummy.children):
-            o.hide_render = False
+        render(out, "back", camera("CamBack", (0, mid + 4, 90), (0, mid, 0), ortho=sheet), (900, 1150))
+    hc = headY + 0.72 * SCALE
+    if want("face_calm") or want("face_grin"):
+        for expr in ("calm", "grin"):
+            if want(f"face_{expr}"):
+                set_expression(head, expr)
+                render(out, f"face_{expr}", camera(f"CamFace_{expr}", (2.6, hc + 0.5, -9.4), (0, hc - 0.05, 0), lens=60),
+                       (1000, 1000))
+        set_expression(head, "calm")
+    if want("profile"):
+        render(out, "profile", camera("CamProfile", (9.6, hc + 0.3, -0.6), (0, hc - 0.05, -0.3), lens=60), (1000, 1000))
+    show_dummy(True)
     if want("scale"):
-        render(out, "scale", camera("CamScale", (-2.6, mid + 3, -80), (-2.6, mid, 0), ortho=top * 1.12 * 1400 / 1100), (1400, 1100))
+        render(out, "scale", camera("CamScale", (-3.4, mid + 3, -90), (-3.4, mid, 0), ortho=top * 1.12 * 1400 / 1100),
+               (1400, 1100))
     if want("hero"):
         apply_pose(j, "hero")
-        render(out, "hero", camera("CamHero", (9.5, 2.6, -15.5), (-2.2, top * 0.5, 0), lens=28), (1200, 1120))
+        set_expression(head, "grin")
+        render(out, "hero", camera("CamHero", (11, 2.8, -17.5), (-2.4, top * 0.5, 0), lens=28), (1200, 1120))
+        set_expression(head, "calm")
 
 
 main()
