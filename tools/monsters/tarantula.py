@@ -953,22 +953,23 @@ if DO_RENDER:
         pose(base, fang=1.0, legs_up=up_feet, palps=(0.6, 1.6, -3.6), abd_pitch=0.15)
         shoot("leap", (9.5, 4.0, -10.0), (0, 1.8, -0.5), 38)
         clear_copies()
-        # Lurking in the burrow: nose up in the hole, front legs and palps over
-        # the rim, eyes glinting.
+        # Lurking in the burrow (Shared Tarantula.LURK, Client RIM_FEET): nose
+        # up in the hole, the top of its head and its glinting eyes at the rim,
+        # front legs and palps out over it (user: "stick out slightly").
         set_eye_colour((255, 120, 40))
         for nm in ("BurrowMound", "BurrowSilk", "BurrowHole"):
             put(copy(nm), I, pieces[nm]["at"])
         gp.hide_render = True
         under = ground_plane(C["sand"], 0.0)
         copies.append(under)
-        lurk = Matrix.Translation(V((0, -2.4, 0.25))) @ Matrix.Rotation(0.75, 4, "X")
+        lurk = Matrix.Translation(V((0, -1.8, 0.25))) @ Matrix.Rotation(0.65, 4, "X")
         rim = {}
         for side in (1, -1):
-            rim[(side, 0)] = (side * 1.25, 0.3, -1.95)
-            rim[(side, 1)] = (side * 1.6, 0.05, -0.85)
-            rim[(side, 2)] = (side * 1.3, -1.6, 0.4)
-            rim[(side, 3)] = (side * 1.0, -2.6, 1.2)
-        pose(lurk, legs_at=rim, palps_at=(0.45, 0.3, -1.75))
+            rim[(side, 0)] = (side * 1.4, 0.3, -2.3)
+            rim[(side, 1)] = (side * 1.9, 0.12, -1.05)
+            rim[(side, 2)] = (side * 1.45, -1.1, 0.35)
+            rim[(side, 3)] = (side * 1.1, -1.9, 1.15)
+        pose(lurk, legs_at=rim, palps_at=(0.5, 0.32, -2.05))
         # (everything under the hole's disc is out of sight in game: the
         # ground there is solid; here the ground plane hides it the same way)
         shoot("burrow", (5.5, 5.5, -7.5), (0, 0.4, 0), 36)

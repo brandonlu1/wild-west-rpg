@@ -86,13 +86,17 @@ local THREAT_FEET = { Vector3.new(1.9, 2.4, -5.0), Vector3.new(3.1, 1.9, -3.4) }
 local THREAT_PALP = Vector3.new(0.9, 1.5, -4.0)
 local THREAT = { lift = 0.3, pitch = -0.7, abdPitch = -0.55 } -- the front up ~40 degrees (tools/monsters/tarantula.py "threat")
 local SLAM_FEET = { Vector3.new(1.7, 0, -5.0), Vector3.new(3.0, 0, -3.6) } -- base space: where they come down
-local RIM_FEET = { -- hole frame: lurking, tarsi out on the lip (tools/monsters/tarantula.py "burrow")
-	Vector3.new(1.25, 0.3, -1.95),
-	Vector3.new(1.6, 0.05, -0.85),
-	Vector3.new(1.3, -1.6, 0.4),
-	Vector3.new(1.0, -2.6, 1.2),
+local RIM_FEET = { -- hole frame: lurking, legs I and II out over the lip, III and IV braced inside (tools/monsters/tarantula.py "burrow")
+	Vector3.new(1.4, 0.3, -2.3),
+	Vector3.new(1.9, 0.12, -1.05),
+	Vector3.new(1.45, -1.1, 0.35),
+	Vector3.new(1.1, -1.9, 1.15),
 }
-local RIM_PALP = Vector3.new(0.45, 0.3, -1.75)
+local RIM_PALP = Vector3.new(0.5, 0.32, -2.05)
+-- Into a hole (from a tunnel, a dive or a respawn): it comes up to the rim
+-- from this much deeper (scale 1) over PEEK_UP seconds, legs and all.
+local PEEK_SINK = 1.0
+local PEEK_UP = 0.6
 
 type Leg = {
 	hip: Vector3, -- body frame, scale 1
@@ -436,13 +440,15 @@ local function legIndex(side: number, i: number): number
 	return if side == 1 then i else 4 + i
 end
 
--- The lurk: down in the hole, nose up, front legs and palps over the rim,
--- tapping now and then as if feeling for footsteps.
-local function lurking(look: Look, hole: Vector3, now: number, rise: number): Want
+-- The lurk: in the hole, nose up, the top of its head and its glinting eyes
+-- at the rim, front legs and palps out over it, tapping now and then as if
+-- feeling for footsteps. `up` 0..1: coming up to the rim (1 = there).
+local function lurking(look: Look, hole: Vector3, now: number, rise: number, up: number): Want
 	local kind = look.kind
 	local s = kind.scale
 	local holeFrame = Tarantula.holeFrame(hole, look.facing)
-	local base = CFrame.new(0, 0.95 * s * rise, 0) * Tarantula.lurkBase(hole, look.facing, kind)
+	local below = (1 - up) * PEEK_SINK * s
+	local base = CFrame.new(0, 0.95 * s * rise - below, 0) * Tarantula.lurkBase(hole, look.facing, kind)
 	if rise > 0 then
 		-- About to burst: trembling.
 		base = base * CFrame.new(math.sin(now * 43) * 0.04 * s * rise, 0, math.cos(now * 37) * 0.03 * s * rise)
@@ -454,6 +460,11 @@ local function lurking(look: Look, hole: Vector3, now: number, rise: number): Wa
 	w.footRate = 12
 	w.feet = function()
 		local out = feetIn(holeFrame, RIM_FEET, RIM_PALP, s)
+		if below > 0 then
+			for i = 1, 10 do
+				out[i] -= Vector3.new(0, below, 0)
+			end
+		end
 		for index, side in { 1, -1 } do
 			local tap = math.max(0, math.sin(now * 1.7 + index * 2.1)) ^ 8
 			local lifted = Vector3.new(0, 0.18 * tap + 0.6 * rise, -0.4 * rise) * s
@@ -541,13 +552,13 @@ local function wanted(look: Look, state: string, t: number, now: number, hole: V
 	look.stage = ""
 
 	if state == "lurk" then
-		return lurking(look, hole, now, 0)
+		return lurking(look, hole, now, 0, smooth(phase(t, 0, PEEK_UP)))
 	elseif state == "burst" or state == "pounce" or state == "hop" or state == "flip" then
 		local leap = leapOf(model)
 		if leap == nil or now < leap.at then
 			look.stage = "before"
 			if state == "burst" then
-				return lurking(look, hole, now, smooth(t / kind.burst.tell))
+				return lurking(look, hole, now, smooth(t / kind.burst.tell), 1)
 			end
 			-- The pounce's crouch: low, head down, quivering.
 			local w = want(rootBase, "root", now)
