@@ -129,7 +129,7 @@ function SnakeBoss.poseFor(state: string, t: number, alert: boolean): Pose
 	elseif state == "gatling" then
 		return P.gun
 	elseif state == "volley" then
-		return P.spitSnap
+		return if t < SnakeBoss.globAt(1) then P.spitDraw else P.spitSnap
 	elseif state == "charge" then
 		return if t < SnakeBoss.CHARGE.windup then P.chargeLow else P.rush
 	elseif state == "sweep" then
@@ -140,22 +140,7 @@ function SnakeBoss.poseFor(state: string, t: number, alert: boolean): Pose
 	return P.fight
 end
 
--- Hitboxes: fixed boxes, not body parts (CLAUDE.md), placed by the server
--- where the body lies (SnakeBoss.boxes) every few frames. In Entities order:
--- BODY_BOXES along the body, the neck, the head.
-SnakeBoss.BODY_BOXES = 7
-SnakeBoss.BOX_WIDE = 4.2 -- studs added across the body's boxes: devices weave the body up to 2.1 either side of the server's trail
--- Coiled (root space): the coil round the neck's base and the neck's S,
--- measured on the preview's poses (tools/monsters/snakeboss.py lay_spine).
-SnakeBoss.COIL_BOX = { size = Vector3.new(24.1, 3.8, 24.6), offset = CFrame.new(-0.3, 0.1, 1.1) } -- the coil (64 segments, from its inner ring: 12.4 out to the left, 11.2 ahead, 13.4 behind)
-SnakeBoss.COIL_NECK_BOX = { size = Vector3.new(7.5, 10.7, 8.3), offset = CFrame.new(2.1, 3.55, -2.55) } -- the neck: off the coil's inner ring on the right, arching over to the head
-SnakeBoss.HEAD_BOX = Vector3.new(6, 5.6, 8.5)
-SnakeBoss.HITBOXES = {} -- as it lies at first (idle, coiled)
-for _ = 1, SnakeBoss.BODY_BOXES do
-	table.insert(SnakeBoss.HITBOXES, { name = "Body", size = SnakeBoss.COIL_BOX.size, offset = SnakeBoss.COIL_BOX.offset })
-end
-table.insert(SnakeBoss.HITBOXES, { name = "Body", size = SnakeBoss.COIL_NECK_BOX.size, offset = SnakeBoss.COIL_NECK_BOX.offset })
-table.insert(SnakeBoss.HITBOXES, { name = "Head", size = SnakeBoss.HEAD_BOX, offset = CFrame.new(0, 7.2, -6.75) })
+-- Where the body lies, and the hitboxes on it: Shared SnakeBossBody.
 
 -- Where it lives: a sand circle ahead of the spawn, past the Gunslingers'
 -- yard (spawn frame; -Z is ahead). 380 out, past the end of the test street
@@ -296,7 +281,6 @@ function SnakeBoss.muzzle(rootCFrame: CFrame, aimAt: Vector3): Vector3
 	return from + aim.Unit * SnakeBoss.MUZZLE_OUT
 end
 
-local UP = Vector3.new(0, 1, 0)
 local RADIUS: { number } = (SnakeBossMesh :: any).radius
 local WIDEST = 0
 for _, r in RADIUS do
@@ -336,56 +320,24 @@ function SnakeBoss.straighten(trail: { Vector3 }, ahead: Vector3)
 	Trail.straighten(trail, ahead, chord * SnakeBoss.SCALE, SnakeBoss.SEGMENTS - NECK.low, SnakeBoss.FIRST_TURN, chord / (SnakeBoss.BEND_RADIUS * WIDEST))
 end
 
--- Where each hitbox goes (offsets in root space) and how big, in Entities
--- order (HITBOXES): coiled, the coil's and its neck's fixed boxes (the
--- spare body boxes sit in the coil's); stretched out, BODY_BOXES along the
--- body as it lies back along `trail` (the server's, Shared SnakeBossTrail)
--- and one from where the neck leaves the ground to the back of the head;
--- then the head, in `pose`, turned to the body's heading `yaw`
--- (SnakeBoss.easeYaw), as devices draw it.
-type Box = { size: Vector3, offset: CFrame }
-function SnakeBoss.boxes(rootCFrame: CFrame, trail: { Vector3 }, coiled: boolean, pose: Pose, yaw: number): { Box }
-	local S = SnakeBoss.SCALE
-	local base = CFrame.new(SnakeBoss.base(rootCFrame).Position) * CFrame.Angles(0, yaw, 0)
-	local list: { Box } = {}
-	local headDir = base:VectorToWorldSpace(pose.dir.Unit)
-	local headBack = base:PointToWorldSpace(pose.at * S)
-	local headMid = headBack + headDir * (SnakeBoss.HEAD_LENGTH * S / 2)
-	local headFlat = Trail.flatUnit(headDir, base.LookVector)
-	if coiled then
-		for _ = 1, SnakeBoss.BODY_BOXES do
-			table.insert(list, SnakeBoss.COIL_BOX)
-		end
-		table.insert(list, SnakeBoss.COIL_NECK_BOX)
-	else
-		local ground = base.Position.Y
-		local count = SnakeBoss.BODY_BOXES
-		local laid = (SnakeBoss.SEGMENTS * SnakeBoss.CHORD - pose.neck) * S -- studs of body on the ground behind the root
-		for i = 1, count do
-			local d0, d1 = laid * (i - 1) / count, laid * i / count
-			local a, b = Trail.along(trail, d0), Trail.along(trail, d1)
-			local k = math.clamp(math.round((pose.neck + (d0 + d1) / 2 / S) / SnakeBoss.CHORD), 1, SnakeBoss.SEGMENTS)
-			local r = RADIUS[k] * S
-			local mid = (a + b) / 2
-			mid = Vector3.new(mid.X, ground + r, mid.Z)
-			local along = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
-			local cf = CFrame.lookAt(mid, mid + (if along.Magnitude > 1e-3 then along else base.LookVector), UP)
-			table.insert(list, {
-				size = Vector3.new(2 * r + SnakeBoss.BOX_WIDE, 2 * r + 0.4, along.Magnitude + 2 * r),
-				offset = rootCFrame:ToObjectSpace(cf),
-			})
-		end
-		-- The neck, from where it leaves the ground to the back of the head.
-		local r = RADIUS[3] * S
-		local foot = base.Position + UP * r
-		local span = headBack - foot
-		local mid = (foot + headBack) / 2
-		local upright = span.Magnitude > 1e-3 and math.abs(span.Unit.Y) > 0.97
-		local cf = CFrame.lookAt(mid, mid + (if span.Magnitude > 1e-3 then span else UP), if upright then base.LookVector else UP)
-		table.insert(list, { size = Vector3.new(2 * r + 1.5, 2 * r + 1.5, span.Magnitude + r), offset = rootCFrame:ToObjectSpace(cf) })
-	end
-	table.insert(list, { size = SnakeBoss.HEAD_BOX, offset = rootCFrame:ToObjectSpace(CFrame.lookAt(headMid, headMid + headFlat, UP)) })
-	return list
+-- A fresh trail, straight back from `base` (the ground under the root).
+function SnakeBoss.layTrail(base: CFrame): { Vector3 }
+	return Trail.lay(base, SnakeBoss.TRAIL_KEEP, 0.3 * SnakeBoss.SCALE, 0, 1)
+end
+
+-- One step of the trail. Devices and the server both lay it with this, and
+-- nothing else, so the body and its hitboxes lie the same way (devices once
+-- laid the S into it: straighten swung their trail differently after a
+-- sharp turn, and the far end of the body lay 25 studs from its boxes).
+-- `moved`: the root's flat move since the last step; `ahead`: its eased
+-- heading (easeYaw). Backing up slides the trail back with it; otherwise a
+-- point goes down under the root. Returns the rest of the move (forward or
+-- sideways), which the S counts (SnakeBossBody.travel).
+function SnakeBoss.followTrail(trail: { Vector3 }, here: Vector3, moved: Vector3, ahead: Vector3): Vector3
+	local rest = Trail.slideBack(trail, moved, ahead)
+	Trail.push(trail, here, SnakeBoss.TRAIL_GAP, SnakeBoss.TRAIL_KEEP)
+	SnakeBoss.straighten(trail, ahead)
+	return rest
 end
 
 -- Angles round the vertical: 0 is +Z, a quarter turn is +X.

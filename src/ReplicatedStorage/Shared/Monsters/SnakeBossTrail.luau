@@ -10,8 +10,9 @@
 	along it. Wherever the root goes it lays a point, so the body follows
 	the path its front took: the slither, the charge's rush, the dive's
 	landing (user, 2026-12-02: "the snake doesn't always need to be coiled
-	up"). Devices weave each point out to the side as it slithers (an S);
-	the server lays them straight (its hitboxes are wide enough for the S).
+	up"). Both lay it straight, with SnakeBoss.followTrail; Shared
+	SnakeBossBody sets the body out to the side of it in an S and curls it
+	into the coil, for the body devices draw and the server's hitboxes.
 ]]
 
 local Trail = {}
@@ -121,9 +122,9 @@ function Trail.slideBack(trail: Trail, moved: Vector3, ahead: Vector3): Vector3
 	return moved - shift
 end
 
--- The root's new point (`crumb`: under it, woven out to the side on
--- devices) goes on the front, in place of the last one while they are
--- closer than `gap`; the trail is cut to `keep` studs.
+-- The root's new point (`crumb`: the ground under it) goes on the front,
+-- in place of the last one while they are closer than `gap`; the trail is
+-- cut to `keep` studs.
 function Trail.push(trail: Trail, crumb: Vector3, gap: number, keep: number)
 	if #trail >= 2 and (crumb - trail[2]).Magnitude < gap then
 		trail[1] = crumb

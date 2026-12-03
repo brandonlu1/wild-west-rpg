@@ -45,9 +45,12 @@
 	`Arena` (the middle) for the boss bar.
 
 	Hitboxes follow the body: the server lays the same trail behind the root
-	as devices do (Shared SnakeBossTrail, without their side to side weave)
-	and puts boxes along it, or round the coil while it is coiled, and one on
-	the head where its pose has it (SnakeBoss.boxes), BOX_EVERY seconds.
+	as devices do (SnakeBoss.followTrail, from the same eased heading), eases
+	how it holds itself as they do (how wound the coil is, how much neck,
+	how the tail holds the gun: Shared SnakeBossBody.ease) and puts boxes on
+	the body that gives, stretched out, coiled or anywhere between: seven
+	along the body on the ground, one on the tail and its gun, one on the
+	neck and one on the head (SnakeBossBody.boxes), BOX_EVERY seconds.
 
 	Hits on players come straight off the Humanoid (a ForceField blocks them),
 	except the gatling's bullets, which go through Projectiles like any NPC
@@ -65,7 +68,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
-local Trail = require(ReplicatedStorage.Shared.Monsters.SnakeBossTrail)
+local Body = require(ReplicatedStorage.Shared.Monsters.SnakeBossBody)
 
 local Fight = {}
 
@@ -125,6 +128,9 @@ type Npc = {
 	trail: { Vector3 }, -- Shared SnakeBossTrail
 	trailLast: Vector3,
 	yaw: number, -- the body's heading (SnakeBoss.easeYaw), as devices draw it
+	held: Body.Held, -- how it holds itself (SnakeBossBody.ease), as devices ease it
+	pose: SnakeBoss.Pose, -- where its head is (SnakeBossBody.Shape.pose)
+	tip: number?, -- the sweep's tip bearing, sweeping
 	welds: { Weld }, -- the hitboxes' (Entities order), so they can be moved
 	boxesAt: number,
 }
@@ -513,7 +519,7 @@ end
 -- A fresh trail, straight back from where the root stands.
 local function layTrail(npc: Npc)
 	local base = SnakeBoss.base(npc.root.CFrame)
-	npc.trail = Trail.lay(base, SnakeBoss.TRAIL_KEEP, 0.3 * SnakeBoss.SCALE, 0, 1)
+	npc.trail = SnakeBoss.layTrail(base)
 	npc.trailLast = base.Position
 	npc.yaw = SnakeBoss.yawOf(base.LookVector)
 end
@@ -530,21 +536,36 @@ local function followTrail(npc: Npc, dt: number)
 	end
 	npc.trailLast = here
 	npc.yaw = SnakeBoss.easeYaw(npc.yaw, base.LookVector, dt)
-	local ahead = CFrame.Angles(0, npc.yaw, 0).LookVector
-	Trail.slideBack(npc.trail, moved, ahead)
-	Trail.push(npc.trail, here, SnakeBoss.TRAIL_GAP, SnakeBoss.TRAIL_KEEP)
-	SnakeBoss.straighten(npc.trail, ahead)
+	local rest = SnakeBoss.followTrail(npc.trail, here, moved, CFrame.Angles(0, npc.yaw, 0).LookVector)
+	Body.travel(npc.held, moved, rest, dt)
 end
 
--- The hitboxes where the body lies now (SnakeBoss.boxes).
+-- How it holds itself, eased every frame as devices ease it (Look.update):
+-- how wound the coil is, how much body stands in the neck, how the tail
+-- holds the gun, where the head is.
+local function holdBody(npc: Npc, now: number, dt: number)
+	local t = now - npc.stateAt
+	local held = npc.held
+	local shape = Body.shapeFor(npc.state, t, npc.model:GetAttribute("Alert") == true, held.speed)
+	local sweep: Body.Sweep? = if npc.state == "sweep" then { from = npc.sweepFrom, spin = npc.sweepSpin, t = t } else nil
+	npc.tip = Body.ease(held, shape, npc.yaw, dt, sweep)
+	npc.pose = shape.pose
+	if held.tailLift > 0.001 then
+		-- Where the tail holds the gun, eased on its own body as devices ease
+		-- it on theirs (they lie at another point of the S: near enough).
+		local here = SnakeBoss.base(npc.root.CFrame).Position
+		local ahead = CFrame.Angles(0, npc.yaw, 0).LookVector
+		Body.holdGun(held, Body.ground(npc.trail, here, ahead, held), ahead, here, npc.root.CFrame, npc.tip, t, npc.aimAt, dt)
+	end
+end
+
+-- The hitboxes where the body lies now (SnakeBossBody.boxes).
 local function placeBoxes(npc: Npc, now: number)
 	if now < npc.boxesAt then
 		return
 	end
 	npc.boxesAt = now + BOX_EVERY
-	local alert = npc.model:GetAttribute("Alert") == true
-	local pose = SnakeBoss.poseFor(npc.state, now - npc.stateAt, alert)
-	local boxes = SnakeBoss.boxes(npc.root.CFrame, npc.trail, SnakeBoss.coiled(npc.state), pose, npc.yaw)
+	local boxes = Body.boxes(npc.root.CFrame, npc.trail, npc.held, npc.yaw, npc.pose, npc.tip, now - npc.stateAt, npc.aimAt)
 	for i, weld in npc.welds do
 		local box = boxes[i]
 		local part = weld.Part1
@@ -843,6 +864,7 @@ local function standAt(npc: Npc, point: Vector3)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	layTrail(npc)
+	npc.held = Body.newHeld(npc.yaw) -- coiled and reared, as devices draw it coming back (Look's freshPose)
 	-- The server turns it every frame, so the server must own its physics
 	-- (see Snakes.standAt).
 	pcall(function()
@@ -931,6 +953,9 @@ local function build()
 		trail = {},
 		trailLast = root.Position,
 		yaw = 0,
+		held = Body.newHeld(0),
+		pose = SnakeBoss.POSES.restUp,
+		tip = nil,
 		welds = {},
 		boxesAt = -math.huge,
 	}
@@ -944,7 +969,7 @@ local function build()
 		level = row.level,
 		rank = row.rank,
 		maxHealth = row.health,
-		shapes = SnakeBoss.HITBOXES,
+		shapes = Body.HITBOXES,
 		onDeath = function(record)
 			npc.target = nil
 			model:SetAttribute("Alert", false)
@@ -978,7 +1003,7 @@ local function build()
 		local weld = Instance.new("Weld")
 		weld.Part0 = root
 		weld.Part1 = part
-		weld.C0 = SnakeBoss.HITBOXES[i].offset
+		weld.C0 = Body.HITBOXES[i].offset
 		weld.Parent = part
 		npc.welds[i] = weld
 	end
@@ -1040,6 +1065,7 @@ function Fight.start()
 		end
 		frame(npc, now, dt)
 		followTrail(npc, dt)
+		holdBody(npc, now, dt)
 		placeBoxes(npc, now)
 	end)
 end
