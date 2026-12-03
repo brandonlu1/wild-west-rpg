@@ -28,10 +28,13 @@ Layout (Roblox axes: x right, y up, -z ahead; R6 size, then SCALE):
   Face      the user's own face pictures (calm, grin, hurt), pasted onto a
             FLAT front with no nose (user, 2026-12-02: "i dont want them to be
             distored or anything, just paste them in theface section, make the
-            face section flat too (no nose)"). The flat front sits as far
-            forward as it can while every picture still lies on it whole. The
-            head's UVs project judge_face.TEX straight from the front; faces
-            turned away map to a plain skin pixel. Make the textures first
+            face section flat too (no nose)"). The flat front is tilted so the
+            chin sticks out like the jowls do at the sides ("lets make the
+            front of his face chin stick out too liek the sides / like it would
+            be at an angle thouh"). It sits as far forward as it can while
+            every picture still lies on it whole. The head's UVs project
+            judge_face.TEX onto it along the slope, so the pictures keep their
+            proportions; faces turned away map to a plain skin pixel. Make the textures first
             with `python tools/monsters/judge_face.py`. In game an expression
             is a swap of the head MeshPart's TextureID.
   Ears      the user's ears picture, each ear a thin slab cut to its outline,
@@ -386,7 +389,8 @@ DOME0 = 1.14  # the crown rounds off above this, under the hat (the faces reach 
 # tucked in underneath to a thick neck (the painted reference). Each table is
 # (height, value); a smooth monotone spline runs through the points.
 RX = [(0.0, 0.56), (0.07, 0.67), (0.18, 0.745), (0.32, 0.76), (0.5, 0.715), (0.72, 0.645), (0.92, 0.605), (DOME0, 0.585)]
-ZF = [(0.0, 0.48), (0.08, 0.585), (0.18, 0.665), (0.3, 0.665), (0.45, 0.64), (0.65, 0.615), (0.85, 0.625), (DOME0, 0.6)]
+# The lower front is deep, so the tilted face can come forward into a jutting chin.
+ZF = [(0.0, 0.52), (0.06, 0.74), (0.15, 0.88), (0.3, 0.88), (0.5, 0.79), (0.7, 0.7), (0.9, 0.64), (DOME0, 0.6)]
 ZB = [(0.0, 0.5), (0.25, 0.565), (0.6, 0.615), (0.9, 0.635), (DOME0, 0.62)]
 PW = [(0.0, 2.6), (0.4, 2.7), (0.8, 2.5), (DOME0, 2.3)]  # squareness of each ring
 
@@ -423,6 +427,9 @@ def _smooth(table, y):
 
 FACE_MARGIN = 0.03  # plain skin kept flat round the widest point of every face picture
 FLAT_BLEND = 0.04   # the flat front rounds into the sides over this depth
+FACE_TILT = 15.0    # degrees the flat face leans back at the top: the chin juts like the jowls (~14 deg)
+EYE_Y = face.EYE[1]  # the tilt pivots at eye height, where the pictures' eyes are
+_TAN, _COS = math.tan(math.radians(FACE_TILT)), math.cos(math.radians(FACE_TILT))
 
 
 def _smin(a, b, k):
@@ -431,12 +438,19 @@ def _smin(a, b, k):
     return min(a, b) - h * h * k * 0.25
 
 
+def pic_y(y):
+    """Height in the face pictures for a head height on the slope: distance along
+    the tilted face equals distance in the picture, so nothing is stretched."""
+    return EYE_Y + (y - EYE_Y) / _COS
+
+
 def _flat_depth():
-    """How far in front of the head's centre the flat face sits: the furthest
-    plane whose flat part still holds every face picture with FACE_MARGIN to
-    spare, so no picture bends round the head's sides."""
+    """How far in front of the head's centre the flat face sits at eye height:
+    the furthest tilted plane whose flat part still holds every face picture
+    with FACE_MARGIN to spare, so no picture bends round the head's sides."""
     best, at_y = 9.0, None
-    for y, hw in DATA["face_halfwidth"]:
+    for yt, hw in DATA["face_halfwidth"]:
+        y = EYE_Y + (yt - EYE_Y) * _COS  # picture height -> head height
         if y < 0.02 or y > DOME0:
             continue
         rx, zf, pw = _smooth(RX, y), _smooth(ZF, y), _smooth(PW, y)
@@ -444,14 +458,22 @@ def _flat_depth():
         if need >= 1:
             print(f"warning: the faces are wider than the head at y {y:.2f}")
             continue
-        d = zf * (1 - need ** pw) ** (1 / pw) - FLAT_BLEND
+        d = zf * (1 - need ** pw) ** (1 / pw) - FLAT_BLEND - (EYE_Y - y) * _TAN
         if d < best:
             best, at_y = d, y
-    print(f"flat face {best:.3f} in front of the head's centre (set by the faces' width at y {at_y:.2f})")
-    return best
+    return best, at_y
 
 
-FLAT = _flat_depth()
+FLAT, _bound_y = _flat_depth()
+
+
+def face_depth(y):
+    """How far in front of the head's centre the flat face is at height y."""
+    return FLAT + (EYE_Y - y) * _TAN
+
+
+print(f"flat face tilted {FACE_TILT:.0f} deg: {face_depth(1.13):.3f} in front at the forehead, "
+      f"{FLAT:.3f} at the eyes, {face_depth(0.1):.3f} at the chin (set by the faces' width at y {_bound_y:.2f})")
 
 
 def head_side_x(y, z):
@@ -495,8 +517,8 @@ def build_head_mesh():
             x = rx * math.copysign(abs(c) ** (2 / pw), c)
             depth = zf if s < 0 else zb
             z = depth * math.copysign(abs(s) ** (2 / pw), s)
-            if z < 0:  # the face side is flat, no nose
-                z = -_smin(-z, FLAT, FLAT_BLEND)
+            if z < 0:  # the face side is flat, no nose, tilted so the chin juts
+                z = -_smin(-z, face_depth(y), FLAT_BLEND)
             ring.append(t.verts.new((x, y, z)))
         rings.append(ring)
     n = len(angles)
@@ -521,7 +543,7 @@ def build_head_mesh():
                 lp[uv].uv = face.SKIN_CORNER
             else:
                 p = lp.vert.co
-                lp[uv].uv = ((p.x - X["x0"]) / (X["x1"] - X["x0"]), (p.y - X["y0"]) / (X["y1"] - X["y0"]))
+                lp[uv].uv = ((p.x - X["x0"]) / (X["x1"] - X["x0"]), (pic_y(p.y) - X["y0"]) / (X["y1"] - X["y0"]))
     bmesh.ops.transform(t, matrix=C4, verts=t.verts)
     return t
 
