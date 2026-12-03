@@ -47,8 +47,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX7">
+							<Properties>
+								<string name="Name">JudgeRightForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX7">
+					<Item class="Pose" referent="RBX8">
 						<Properties>
 							<string name="Name">Left Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
@@ -57,8 +67,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX9">
+							<Properties>
+								<string name="Name">JudgeLeftForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX8">
+					<Item class="Pose" referent="RBX10">
 						<Properties>
 							<string name="Name">Right Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
@@ -67,8 +87,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX11">
+							<Properties>
+								<string name="Name">JudgeRightShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX9">
+					<Item class="Pose" referent="RBX12">
 						<Properties>
 							<string name="Name">Left Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
@@ -77,16 +107,26 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX13">
+							<Properties>
+								<string name="Name">JudgeLeftShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
 				</Item>
 			</Item>
 		</Item>
-		<Item class="Keyframe" referent="RBX10">
+		<Item class="Keyframe" referent="RBX14">
 			<Properties>
 				<string name="Name">Keyframe</string>
 				<float name="Time">0.3500</float>
 			</Properties>
-			<Item class="Pose" referent="RBX11">
+			<Item class="Pose" referent="RBX15">
 				<Properties>
 					<string name="Name">HumanoidRootPart</string>
 					<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
@@ -95,7 +135,7 @@
 					<float name="Weight">0</float>
 					<float name="MaskWeight">0</float>
 				</Properties>
-				<Item class="Pose" referent="RBX12">
+				<Item class="Pose" referent="RBX16">
 					<Properties>
 						<string name="Name">Torso</string>
 						<CoordinateFrame name="CFrame"><X>0.000000</X><Y>-0.529919</Y><Z>-0.551952</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.848048</R11><R12>-0.529919</R12><R20>0.000000</R20><R21>0.529919</R21><R22>0.848048</R22></CoordinateFrame>
@@ -104,7 +144,7 @@
 						<float name="Weight">1</float>
 						<float name="MaskWeight">0</float>
 					</Properties>
-					<Item class="Pose" referent="RBX13">
+					<Item class="Pose" referent="RBX17">
 						<Properties>
 							<string name="Name">Head</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.927184</R11><R12>0.374607</R12><R20>0.000000</R20><R21>-0.374607</R21><R22>0.927184</R22></CoordinateFrame>
@@ -114,7 +154,7 @@
 							<float name="MaskWeight">0</float>
 						</Properties>
 					</Item>
-					<Item class="Pose" referent="RBX14">
+					<Item class="Pose" referent="RBX18">
 						<Properties>
 							<string name="Name">Right Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.819152</R00><R01>-0.564863</R01><R02>0.099601</R02><R10>0.573576</R10><R11>0.806707</R11><R12>-0.142244</R12><R20>0.000000</R20><R21>0.173648</R21><R22>0.984808</R22></CoordinateFrame>
@@ -123,8 +163,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX19">
+							<Properties>
+								<string name="Name">JudgeRightForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX15">
+					<Item class="Pose" referent="RBX20">
 						<Properties>
 							<string name="Name">Left Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.819152</R00><R01>0.564863</R01><R02>-0.099601</R02><R10>-0.573576</R10><R11>0.806707</R11><R12>-0.142244</R12><R20>0.000000</R20><R21>0.173648</R21><R22>0.984808</R22></CoordinateFrame>
@@ -133,8 +183,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX21">
+							<Properties>
+								<string name="Name">JudgeLeftForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX16">
+					<Item class="Pose" referent="RBX22">
 						<Properties>
 							<string name="Name">Right Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.998630</R00><R01>0.052049</R01><R02>0.005471</R02><R10>-0.052336</R10><R11>0.993159</R11><R12>0.104385</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -143,8 +203,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX23">
+							<Properties>
+								<string name="Name">JudgeRightShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX17">
+					<Item class="Pose" referent="RBX24">
 						<Properties>
 							<string name="Name">Left Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.342020</R00><R01>0.934545</R01><R02>0.098225</R02><R10>-0.939693</R10><R11>0.340147</R11><R12>0.035751</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -153,16 +223,26 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX25">
+							<Properties>
+								<string name="Name">JudgeLeftShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
 				</Item>
 			</Item>
 		</Item>
-		<Item class="Keyframe" referent="RBX18">
+		<Item class="Keyframe" referent="RBX26">
 			<Properties>
 				<string name="Name">Keyframe</string>
 				<float name="Time">0.6000</float>
 			</Properties>
-			<Item class="Pose" referent="RBX19">
+			<Item class="Pose" referent="RBX27">
 				<Properties>
 					<string name="Name">HumanoidRootPart</string>
 					<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
@@ -171,7 +251,7 @@
 					<float name="Weight">0</float>
 					<float name="MaskWeight">0</float>
 				</Properties>
-				<Item class="Pose" referent="RBX20">
+				<Item class="Pose" referent="RBX28">
 					<Properties>
 						<string name="Name">Torso</string>
 						<CoordinateFrame name="CFrame"><X>0.000000</X><Y>-0.406737</Y><Z>-0.386455</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.913545</R11><R12>-0.406737</R12><R20>0.000000</R20><R21>0.406737</R21><R22>0.913545</R22></CoordinateFrame>
@@ -180,7 +260,7 @@
 						<float name="Weight">1</float>
 						<float name="MaskWeight">0</float>
 					</Properties>
-					<Item class="Pose" referent="RBX21">
+					<Item class="Pose" referent="RBX29">
 						<Properties>
 							<string name="Name">Head</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.951057</R11><R12>0.309017</R12><R20>0.000000</R20><R21>-0.309017</R21><R22>0.951057</R22></CoordinateFrame>
@@ -190,7 +270,7 @@
 							<float name="MaskWeight">0</float>
 						</Properties>
 					</Item>
-					<Item class="Pose" referent="RBX22">
+					<Item class="Pose" referent="RBX30">
 						<Properties>
 							<string name="Name">Right Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.573576</R00><R01>-0.806707</R01><R02>0.142244</R02><R10>0.819152</R10><R11>0.564863</R11><R12>-0.099601</R12><R20>0.000000</R20><R21>0.173648</R21><R22>0.984808</R22></CoordinateFrame>
@@ -199,8 +279,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX31">
+							<Properties>
+								<string name="Name">JudgeRightForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX23">
+					<Item class="Pose" referent="RBX32">
 						<Properties>
 							<string name="Name">Left Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.573576</R00><R01>0.806707</R01><R02>-0.142244</R02><R10>-0.819152</R10><R11>0.564863</R11><R12>-0.099601</R12><R20>0.000000</R20><R21>0.173648</R21><R22>0.984808</R22></CoordinateFrame>
@@ -209,8 +299,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX33">
+							<Properties>
+								<string name="Name">JudgeLeftForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX24">
+					<Item class="Pose" referent="RBX34">
 						<Properties>
 							<string name="Name">Right Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.997564</R00><R01>0.069374</R01><R02>0.007292</R02><R10>-0.069756</R10><R11>0.992099</R11><R12>0.104274</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -219,8 +319,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX35">
+							<Properties>
+								<string name="Name">JudgeRightShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX25">
+					<Item class="Pose" referent="RBX36">
 						<Properties>
 							<string name="Name">Left Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.587785</R00><R01>0.804585</R01><R02>0.084565</R02><R10>-0.809017</R10><R11>0.584565</R11><R12>0.061440</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -229,16 +339,26 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX37">
+							<Properties>
+								<string name="Name">JudgeLeftShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
 				</Item>
 			</Item>
 		</Item>
-		<Item class="Keyframe" referent="RBX26">
+		<Item class="Keyframe" referent="RBX38">
 			<Properties>
 				<string name="Name">Keyframe</string>
 				<float name="Time">1.0000</float>
 			</Properties>
-			<Item class="Pose" referent="RBX27">
+			<Item class="Pose" referent="RBX39">
 				<Properties>
 					<string name="Name">HumanoidRootPart</string>
 					<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
@@ -247,7 +367,7 @@
 					<float name="Weight">0</float>
 					<float name="MaskWeight">0</float>
 				</Properties>
-				<Item class="Pose" referent="RBX28">
+				<Item class="Pose" referent="RBX40">
 					<Properties>
 						<string name="Name">Torso</string>
 						<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.104528</Y><Z>-0.005478</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.994522</R11><R12>0.104528</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -256,7 +376,7 @@
 						<float name="Weight">1</float>
 						<float name="MaskWeight">0</float>
 					</Properties>
-					<Item class="Pose" referent="RBX29">
+					<Item class="Pose" referent="RBX41">
 						<Properties>
 							<string name="Name">Head</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.913545</R11><R12>0.406737</R12><R20>0.000000</R20><R21>-0.406737</R21><R22>0.913545</R22></CoordinateFrame>
@@ -266,7 +386,7 @@
 							<float name="MaskWeight">0</float>
 						</Properties>
 					</Item>
-					<Item class="Pose" referent="RBX30">
+					<Item class="Pose" referent="RBX42">
 						<Properties>
 							<string name="Name">Right Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.990268</R00><R01>-0.137819</R01><R02>0.019369</R02><R10>0.139173</R10><R11>-0.980631</R11><R12>0.137819</R12><R20>0.000000</R20><R21>0.139173</R21><R22>0.990268</R22></CoordinateFrame>
@@ -275,8 +395,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX43">
+							<Properties>
+								<string name="Name">JudgeRightForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">1</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX31">
+					<Item class="Pose" referent="RBX44">
 						<Properties>
 							<string name="Name">Left Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.990268</R00><R01>0.137819</R01><R02>-0.019369</R02><R10>-0.139173</R10><R11>-0.980631</R11><R12>0.137819</R12><R20>0.000000</R20><R21>0.139173</R21><R22>0.990268</R22></CoordinateFrame>
@@ -285,8 +415,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX45">
+							<Properties>
+								<string name="Name">JudgeLeftForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">1</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX32">
+					<Item class="Pose" referent="RBX46">
 						<Properties>
 							<string name="Name">Right Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.970296</R00><R01>0.240597</R01><R02>0.025288</R02><R10>-0.241922</R10><R11>0.964980</R11><R12>0.101424</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -295,8 +435,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX47">
+							<Properties>
+								<string name="Name">JudgeRightShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">1</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX33">
+					<Item class="Pose" referent="RBX48">
 						<Properties>
 							<string name="Name">Left Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.997564</R00><R01>0.069374</R01><R02>0.007292</R02><R10>-0.069756</R10><R11>0.992099</R11><R12>0.104274</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -305,16 +455,26 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX49">
+							<Properties>
+								<string name="Name">JudgeLeftShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">1</token>
+								<token name="EasingStyle">5</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
 				</Item>
 			</Item>
 		</Item>
-		<Item class="Keyframe" referent="RBX34">
+		<Item class="Keyframe" referent="RBX50">
 			<Properties>
 				<string name="Name">Keyframe</string>
 				<float name="Time">1.5500</float>
 			</Properties>
-			<Item class="Pose" referent="RBX35">
+			<Item class="Pose" referent="RBX51">
 				<Properties>
 					<string name="Name">HumanoidRootPart</string>
 					<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
@@ -323,7 +483,7 @@
 					<float name="Weight">0</float>
 					<float name="MaskWeight">0</float>
 				</Properties>
-				<Item class="Pose" referent="RBX36">
+				<Item class="Pose" referent="RBX52">
 					<Properties>
 						<string name="Name">Torso</string>
 						<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.104528</Y><Z>-0.005478</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.994522</R11><R12>0.104528</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -332,7 +492,7 @@
 						<float name="Weight">1</float>
 						<float name="MaskWeight">0</float>
 					</Properties>
-					<Item class="Pose" referent="RBX37">
+					<Item class="Pose" referent="RBX53">
 						<Properties>
 							<string name="Name">Head</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.913545</R11><R12>0.406737</R12><R20>0.000000</R20><R21>-0.406737</R21><R22>0.913545</R22></CoordinateFrame>
@@ -342,7 +502,7 @@
 							<float name="MaskWeight">0</float>
 						</Properties>
 					</Item>
-					<Item class="Pose" referent="RBX38">
+					<Item class="Pose" referent="RBX54">
 						<Properties>
 							<string name="Name">Right Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.990268</R00><R01>-0.137819</R01><R02>0.019369</R02><R10>0.139173</R10><R11>-0.980631</R11><R12>0.137819</R12><R20>0.000000</R20><R21>0.139173</R21><R22>0.990268</R22></CoordinateFrame>
@@ -351,8 +511,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX55">
+							<Properties>
+								<string name="Name">JudgeRightForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">0</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX39">
+					<Item class="Pose" referent="RBX56">
 						<Properties>
 							<string name="Name">Left Arm</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>-0.990268</R00><R01>0.137819</R01><R02>-0.019369</R02><R10>-0.139173</R10><R11>-0.980631</R11><R12>0.137819</R12><R20>0.000000</R20><R21>0.139173</R21><R22>0.990268</R22></CoordinateFrame>
@@ -361,8 +531,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX57">
+							<Properties>
+								<string name="Name">JudgeLeftForearm</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">0</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX40">
+					<Item class="Pose" referent="RBX58">
 						<Properties>
 							<string name="Name">Right Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.970296</R00><R01>0.240597</R01><R02>0.025288</R02><R10>-0.241922</R10><R11>0.964980</R11><R12>0.101424</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -371,8 +551,18 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX59">
+							<Properties>
+								<string name="Name">JudgeRightShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">0</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
-					<Item class="Pose" referent="RBX41">
+					<Item class="Pose" referent="RBX60">
 						<Properties>
 							<string name="Name">Left Leg</string>
 							<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>0.997564</R00><R01>0.069374</R01><R02>0.007292</R02><R10>-0.069756</R10><R11>0.992099</R11><R12>0.104274</R12><R20>0.000000</R20><R21>-0.104528</R21><R22>0.994522</R22></CoordinateFrame>
@@ -381,6 +571,16 @@
 							<float name="Weight">1</float>
 							<float name="MaskWeight">0</float>
 						</Properties>
+						<Item class="Pose" referent="RBX61">
+							<Properties>
+								<string name="Name">JudgeLeftShin</string>
+								<CoordinateFrame name="CFrame"><X>0.000000</X><Y>0.000000</Y><Z>0.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame>
+								<token name="EasingDirection">2</token>
+								<token name="EasingStyle">0</token>
+								<float name="Weight">1</float>
+								<float name="MaskWeight">0</float>
+							</Properties>
+						</Item>
 					</Item>
 				</Item>
 			</Item>

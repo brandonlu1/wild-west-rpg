@@ -176,8 +176,12 @@ Judge.ROAM = {
 -- His own walk clip covers this many studs a loop at speed 1 (judge_clips.py
 -- WALK_STUDS at R6 size, times SCALE): the clip's speed is his speed over this.
 Judge.WALK_STRIDE = 4 * 2.6
--- The run (judge_clips.py RUN_STUDS): played instead of the walk from RUN_FROM studs a second.
-Judge.RUN_STRIDE = 5.53 * 2.6
+-- The run (judge_clips.py RUN_SPEED, studs a second at speed 1; v2 2026-12-03,
+-- the bounding stomp with bent knees): played instead of the walk from
+-- RUN_FROM studs a second. A foot comes down every RUN_STEP studs (RUN_SPEED
+-- times RUN_STEP's seconds), for the footfalls.
+Judge.RUN_STRIDE = 7.6 * 2.6
+Judge.RUN_STEP = 3.04 * 2.6
 Judge.RUN_FROM = 22.5
 
 Judge.RIFLE = {

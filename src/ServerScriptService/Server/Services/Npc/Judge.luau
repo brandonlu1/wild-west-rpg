@@ -679,7 +679,7 @@ local CLIPS = {
 	leap = { "LeapCrouch" },
 	roar = { "Roar" },
 	quickdraw = { "PistolAim" },
-	stomp = { "LeapCrouch" }, -- coiled; land() plays LeapLand for the slam
+	stomp = { "Stomp" }, -- the knee hauled up, the foot slammed down at STOMP.windup (land() keeps it playing)
 	leash = { "Lasso" },
 	chase = { "Point" }, -- he points them out; the run itself is baseClips' Run
 }
@@ -1002,8 +1002,9 @@ local function warpAll(list: { Player }, spots: { Vector3 }, look: Vector3)
 end
 
 -- The first half's clothes, or the hall's bare look (the book's last dance:
--- "huge and pale and hairless", the hat off); the R6 torso and arms hide
--- under the bare pieces.
+-- "huge and pale and hairless", the hat off); the R6 torso hides under the
+-- bare pieces. The R6 arms are always hidden once he is dressed: his sleeves
+-- and fists bend at the elbow (JudgeMesh.joints), the blocks can't.
 local function setOutfit(npc: Npc)
 	local two = npc.phase == 2
 	for _, part in npc.outfit[1] do
@@ -1013,10 +1014,14 @@ local function setOutfit(npc: Npc)
 		part.Transparency = if two then 0 else 1
 	end
 	if #npc.outfit[2] > 0 then
-		for _, name in { "Torso", "Right Arm", "Left Arm" } do
+		local torso = npc.model:FindFirstChild("Torso")
+		if torso and torso:IsA("BasePart") then
+			torso.Transparency = if two then 1 else 0
+		end
+		for _, name in { "Right Arm", "Left Arm" } do
 			local part = npc.model:FindFirstChild(name)
 			if part and part:IsA("BasePart") then
-				part.Transparency = if two then 1 else 0
+				part.Transparency = 1
 			end
 		end
 	end
@@ -1564,13 +1569,15 @@ local function launch(npc: Npc, landing: Vector3, flight: number, landAt: number
 end
 
 -- Down: the slam on everyone within `radius`, then the shock wall (LEAP.wave).
-local function land(npc: Npc, now: number, radius: number, damage: number, throw: number)
+-- `clip` is the slam's clip: LeapLand unless the move's own clip already
+-- lands it (the stomp).
+local function land(npc: Npc, now: number, radius: number, damage: number, throw: number, clip: string?)
 	npc.leaping = false
 	npc.landed = true
 	npc.push.Enabled = false
 	local v = npc.root.AssemblyLinearVelocity
 	npc.root.AssemblyLinearVelocity = Vector3.new(0, math.min(v.Y, 0), 0)
-	playOnly(npc, { "LeapLand" })
+	playOnly(npc, { clip or "LeapLand" })
 	local here = npc.root.Position
 	npc.humanoid:MoveTo(here) -- not back to where he left from
 	local at = Vector3.new(here.X, groundAt(here), here.Z)
@@ -1624,13 +1631,14 @@ local function leap(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 	end
 end
 
--- The stomp (STOMP): coiled while the red ring closes at his feet, then both
--- fists down where he stands: the slam and the shock wall, as a leap lands.
+-- The stomp (STOMP): his knee hauled up high while the red ring closes at his
+-- feet, then the foot slammed down where he stands (the Stomp clip lands it
+-- at SP.windup): the slam and the shock wall, as a leap lands.
 local function stomp(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
 	if not npc.landed then
 		turnTo(npc, if targetRoot then targetRoot.Position - npc.root.Position else nil, TURN_FAST, dt)
 		if t >= SP.windup then
-			land(npc, now, SP.radius, SP.damage, SP.throw)
+			land(npc, now, SP.radius, SP.damage, SP.throw, "Stomp")
 		end
 		return
 	end
@@ -2423,6 +2431,33 @@ local function dress(npc: Npc, model: Model): BasePart?
 	local head: BasePart? = nil
 	local made: { [string]: MeshPart } = {}
 	local meshProps: { [string]: { BasePart } } = {}
+	-- His elbows and knees (2026-12-03): an invisible part centred on each
+	-- bend, on its own Motor6D from the R6 limb. The clips pose it by its
+	-- name; the forearm and shin pieces below are welded to it.
+	for _, joint in JudgeMesh.joints do
+		local limb = model:FindFirstChild(joint.from)
+		if limb == nil or not limb:IsA("BasePart") or model:FindFirstChild(joint.part) then
+			continue
+		end
+		local bend = Instance.new("Part")
+		bend.Name = joint.part
+		bend.Size = Vector3.new(0.2, 0.2, 0.2)
+		bend.Transparency = 1
+		bend.Anchored = false
+		bend.CanCollide = false
+		bend.CanQuery = false
+		bend.CanTouch = false
+		bend.Massless = true
+		bend.CastShadow = false
+		bend.CFrame = limb.CFrame * joint.c0
+		local motor = Instance.new("Motor6D")
+		motor.Name = joint.part
+		motor.Part0 = limb
+		motor.Part1 = bend
+		motor.C0 = joint.c0
+		motor.Parent = limb
+		bend.Parent = model
+	end
 	for name, place in JudgeMesh.pieces do
 		local mesh = source:FindFirstChild(name)
 		local on = model:FindFirstChild(place.part)
@@ -2476,9 +2511,11 @@ local function dress(npc: Npc, model: Model): BasePart?
 		npc.props[prop] = list
 	end
 	-- The bow on its joint in the right hand; its other pieces ride the stick.
+	-- The joint is on the forearm (JudgeMesh.bow.c0 is from it), so the bow
+	-- stays in his fist when the elbow bends.
 	local bow = JudgeMesh.bow
 	local stick = made[bow.piece]
-	local arm = model:FindFirstChild("Right Arm")
+	local arm = model:FindFirstChild("JudgeRightForearm")
 	if stick and arm and arm:IsA("BasePart") then
 		local stickPlace = JudgeMesh.pieces[bow.piece].cframe
 		local old = stick:FindFirstChildOfClass("Weld")
@@ -2653,10 +2690,11 @@ local function build()
 	local head = dress(npc, model)
 	if head then
 		npc.head = head
-		for _, name in { "Left Leg", "Right Leg" } do
-			local leg = model:FindFirstChild(name) :: BasePart?
-			if leg then
-				leg.Transparency = 1 -- under the trousers; the feet are his own
+		-- Under the trousers (the feet are his own) and the sleeves (the fists are).
+		for _, name in { "Left Leg", "Right Leg", "Left Arm", "Right Arm" } do
+			local limb = model:FindFirstChild(name) :: BasePart?
+			if limb then
+				limb.Transparency = 1
 			end
 		end
 	end

@@ -24,6 +24,11 @@ tones, a hard edge between them: the vfx-anime-look rule).
           Origin: between its feet.
   Note    a music note (a quaver), 1 tall, 0.18 thick, facing -Z. Tintable
           (white face, grey sides). Origin: the bottom of the note head.
+  Gust    a crescent wind streak: a 110 degree slice of a ring of radius 1,
+          1 tall at its middle, pointed at both ends; grey below, white
+          above. Tintable. Origin: the ring's middle at mid height.
+  Whirl   a whirlwind band: 1.25 turns spiralling up from radius 0.75 to 1,
+          1 tall. Tintable. Origin: the middle of its base.
 
 Shared.Tables.JudgeFxMesh (written by this script) has each piece's box:
 its size and its middle from the origin (Roblox centres a MeshPart on its
@@ -442,7 +447,63 @@ def note():
     return b.finish("Note")
 
 
-PIECES = [wave(), disc(), crater(), cracks(), shade(), note()]
+def _ribbon(b, path, th):
+    """A thin standing band along `path` [(x, z, y, half), ...] (its middle
+    line and half height), `th` thick: grey below the middle, white above,
+    both sides, so it reads from anywhere."""
+    def ring(r_in):
+        rows = []
+        for x, z, y, half, (nx, nz) in path:
+            px, pz = x - nx * r_in, z - nz * r_in
+            rows.append([b.v((px, y - half, pz)), b.v((px, y, pz)), b.v((px, y + half, pz))])
+        return rows
+    out, inn = ring(0.0), ring(th)
+    for k in range(len(path) - 1):
+        j = k + 1
+        b.face((out[k][0], out[j][0], out[j][1], out[k][1]), "grey")
+        b.face((out[k][1], out[j][1], out[j][2], out[k][2]), "white")
+        b.face((inn[j][0], inn[k][0], inn[k][1], inn[j][1]), "grey")
+        b.face((inn[j][1], inn[k][1], inn[k][2], inn[j][2]), "white")
+        b.face((out[k][2], out[j][2], inn[j][2], inn[k][2]), "white")
+        b.face((inn[k][0], inn[j][0], out[j][0], out[k][0]), "grey")
+
+
+def gust():
+    """A gust of wind (2026-12-03): a crescent streak, a 110 degree slice of
+    a ring of radius 1, 1 tall at its middle and drawn to a point at both
+    ends, the leading end (+angle) the sharper. Tintable. Origin: the ring's
+    middle, at the streak's mid height; it spins about Y."""
+    b = Build()
+    n, span = 28, math.radians(110)
+    path = []
+    for k in range(n + 1):
+        u = k / n
+        a = -span / 2 + span * u
+        half = max(0.004, 0.5 * math.sin(math.pi * u ** 0.75) ** 0.9)
+        path.append((math.sin(a), -math.cos(a), 0.0, half, (math.sin(a), -math.cos(a))))
+    _ribbon(b, path, 0.02)
+    return b.finish("Gust")
+
+
+def whirl():
+    """A whirlwind band (2026-12-03): one and a quarter turns of a ribbon
+    spiralling up from radius 0.75 at the base to 1 at the top, 1 tall, thin
+    at both ends. Tintable. Origin: the middle of its base; it spins about Y."""
+    b = Build()
+    n, turns = 72, 1.25
+    path = []
+    for k in range(n + 1):
+        u = k / n
+        a = TAU * turns * u
+        r = 0.75 + 0.25 * u
+        half = max(0.004, 0.075 * math.sin(math.pi * u) ** 0.6)
+        y = min(max(u, half), 1 - half)
+        path.append((r * math.sin(a), -r * math.cos(a), y, half, (math.sin(a), -math.cos(a))))
+    _ribbon(b, path, 0.015)
+    return b.finish("Whirl")
+
+
+PIECES = [wave(), disc(), crater(), cracks(), shade(), note(), gust(), whirl()]
 
 # ---------------------------------------------------------------- the box table and the glb
 rows = []
@@ -504,10 +565,12 @@ def tint(o, colour):
 
 
 if DO_RENDER:
-    wave_o, disc_o, crater_o, cracks_o, shade_o, note_o = PIECES
+    wave_o, disc_o, crater_o, cracks_o, shade_o, note_o, gust_o, whirl_o = PIECES
     tint(wave_o, (255, 120, 60))
     tint(disc_o, (255, 72, 48))
     tint(note_o, (255, 120, 60))
+    tint(gust_o, (236, 232, 220))
+    tint(whirl_o, (236, 232, 220))
     for o in PIECES:
         linearise(o)
     scene.render.engine = "BLENDER_WORKBENCH"
@@ -542,6 +605,8 @@ if DO_RENDER:
     place(disc_o, (8, 0.01, 2), (6, 1, 6))
     place(shade_o, (-2, 0, -8), (1, 1, 1))
     place(note_o, (3, 3, -10), (2.5, 2.5, 2.5))
+    place(gust_o, (-6, 2, -14), (5, 1.6, 5))
+    place(whirl_o, (18, 0, -6), (4, 9, 4))
     scene.camera = lk.camera("Cam", (-2, 26, -40), (-2, 1, 0), lens=30)
     scene.render.filepath = os.path.join(OUT, "judge_fx_all.png")
     bpy.ops.render.render(write_still=True)
