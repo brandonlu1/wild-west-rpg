@@ -4,6 +4,12 @@ Desert terrain props for the Wild West RPG, anime look (user 2026-12-03:
 cactus, boulder (3 variants)", then "anime style!"). One glb, one MeshPart per
 object (named after the object). No textures: zero texture memory.
 
+ROCKS MOVED: the user rejected this file's boulders ("our boulders look
+NOTHING alike these", with Genshin rock pictures, 2026-12-03). The new
+hand-painted rocks are tools/terrain/rocks.py -> art/rocks/Rocks.glb. By
+default this script now builds and exports only the Cactus; pass `v1rocks`
+to rebuild the old boulders for comparison.
+
   Cactus        a saguaro about 10 studs tall: an 8-ribbed trunk with a
                 domed crown, two arms that elbow up, cream spine tufts along
                 every rib, white blossoms on the crown and one arm tip.
@@ -83,6 +89,7 @@ GLB = os.path.abspath(ARGS[0]) if ARGS else os.path.join(os.getcwd(), "Terrain.g
 OUT = os.path.dirname(GLB)
 PREVIEWS = os.path.join(OUT, "previews")
 DO_RENDER = "render" in ARGS[1:]
+V1_ROCKS = "v1rocks" in ARGS[1:]  # the rejected flat-band boulders, for comparison only
 os.makedirs(OUT, exist_ok=True)
 
 SINK = 0.35  # studs below ground level
@@ -872,7 +879,7 @@ def report(o, bands=None):
     print(f"{o.name}: {tris(o)} tris, size {size.x:.2f} x {size.y:.2f} x {size.z:.2f}")
 
 
-for build in (boulder_round, boulder_slab, boulder_spire):
+for build in ((boulder_round, boulder_slab, boulder_spire) if V1_ROCKS else ()):
     o, bands = build()
     h = bounds(o)[1].y
     paint(o, rock_rule(h, bands))
@@ -1014,12 +1021,22 @@ if DO_RENDER:
     bmesh.ops.create_grid(gb, x_segments=1, y_segments=1, size=120)
     g = link("Ground", gb)
     flat(g, GROUND)
-    cac, rnd_, slab, spire = PIECES
     dm = dummy((0, 0, 0))
     mat = vc_material()
     for o in (g, dm, *PIECES):
         o.data.materials.clear()
         o.data.materials.append(mat)
+    cac = PIECES[0]
+    if not V1_ROCKS:
+        w, h = 5.2, 10.6
+        s = max(w, h)
+        put(cac, (0, 0, 0), 0)
+        put(dm, (-(w / 2 + 1.8), 0, 2.2), 160)
+        shoot("terrain_Cactus", (s * 1.05, h * 0.6 + s * 0.3, -s * 2.0), (-0.6, h * 0.42, 0.4), 40)
+        put(dm, (w / 2 + 1.8, 0, -2.2), -20)
+        shoot("terrain_Cactus_back", (-s * 1.1, h * 0.55 + s * 0.32, s * 1.95), (0.4, h * 0.42, -0.4), 40, (1200, 900))
+        sys.exit(0)
+    cac, rnd_, slab, spire = PIECES
 
     # 1. line-up with a player for scale
     put(cac, (15, 0, 0), 0)

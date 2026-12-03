@@ -1,34 +1,4 @@
 {
-  "BoulderRound": {
-    "triangles": 1574,
-    "size": [
-      8.41,
-      5.47,
-      6.71
-    ],
-    "sink": 0.35,
-    "boxCentreAboveGround": 2.387
-  },
-  "BoulderSlab": {
-    "triangles": 1808,
-    "size": [
-      9.59,
-      3.81,
-      8.4
-    ],
-    "sink": 0.35,
-    "boxCentreAboveGround": 1.556
-  },
-  "BoulderSpire": {
-    "triangles": 1892,
-    "size": [
-      8.59,
-      8.22,
-      4.57
-    ],
-    "sink": 0.35,
-    "boxCentreAboveGround": 3.762
-  },
   "Cactus": {
     "triangles": 4290,
     "size": [

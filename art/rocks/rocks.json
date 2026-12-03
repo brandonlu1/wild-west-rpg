@@ -1,0 +1,47 @@
+{
+  "Boulder": {
+    "triangles": 256,
+    "size": [
+      9.39,
+      4.33,
+      7.11
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 1.814,
+    "maps": [
+      "Boulder_Color.png",
+      "Boulder_Normal.png"
+    ],
+    "mapSize": 1024
+  },
+  "Mesa": {
+    "triangles": 240,
+    "size": [
+      10.78,
+      4.73,
+      8.34
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 2.013,
+    "maps": [
+      "Mesa_Color.png",
+      "Mesa_Normal.png"
+    ],
+    "mapSize": 1024
+  },
+  "Spire": {
+    "triangles": 358,
+    "size": [
+      7.72,
+      8.91,
+      5.49
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 4.103,
+    "maps": [
+      "Spire_Color.png",
+      "Spire_Normal.png"
+    ],
+    "mapSize": 1024
+  }
+}
