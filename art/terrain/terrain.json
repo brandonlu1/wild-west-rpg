@@ -1,0 +1,12 @@
+{
+  "Cactus": {
+    "triangles": 4290,
+    "size": [
+      5.56,
+      10.08,
+      2.83
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 4.68
+  }
+}
