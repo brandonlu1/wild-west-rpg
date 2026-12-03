@@ -14,6 +14,8 @@
 	  held   how wound the coil is, how much body stands in the neck and how
 	         the tail holds the gun, eased toward each state's shape
 	         (shapeFor) at the same rates on both sides (ease)
+	  neck   stood up from the ground to the head with no sharp bends,
+	         bowing out to its right when it has length to spare (layNeck)
 
 	The server can't know where a device's S is (each starts counting the
 	distance slithered when it first draws the boss), so its boxes take in
@@ -63,12 +65,16 @@ Body.NECK_RATE = 4 -- how fast body slides out of the coil into the neck and bac
 Body.COIL_R0 = 2.0 -- the coil starts on this inner ring round the root, where the neck leaves the ground (snakeboss.py COIL_R0)
 Body.COIL_TURN = math.rad(148) -- the coil's spiral turned about the vertical (snakeboss.py COIL_TURN): the neck leaves the inner ring heading back and right and rises in one curve over to the head; the firing tail leaves the coil behind the root, the resting one behind it on the right
 Body.COIL_FOLLOW = 3 -- radians/s: the coil turns under it after its heading this fast at most
+Body.WIND_SPEED = 540 -- studs/s at most the far end of the body swings round as the coil winds up or lets out (ease)
+Body.WIND_REACH = 150 -- studs the far end swings for a whole coil's winding, coiled ...
+Body.WIND_REACH_OUT = 450 -- ... and this much more stretched out (curl turns the whole straight body round the root: measured 590 at a stretched start, 150 near coiled)
 Body.AIM_COILED = 0.9 -- how far wound the coil is before the gatling's tail swings the gun round to aim (sooner, the gun swung out from a tail still whirling round and passed through the head; user, 2026-12-02: "the gun when it is preparing to shoot kinda clips into the body")
 Body.SWEEP_COILED = 0.6 -- ... before the sweep's tail lays out low
-Body.SWEEP_TAIL = 6.5 -- studs of tail laid out low in the sweep
-Body.SWEEP_TIP = 16.5 -- studs at game size from the root to the gun's back as the tail sweeps round (past the 64-segment coil, about 13.4 out)
+Body.SWEEP_TAIL = 15 -- studs of tail unwound from the coil and laid out low in the sweep (was 6.5; user, 2026-12-02: "the tail swing can be bigger"): it leaves the coil about 12 studs out
+Body.SWEEP_TIP = 28 -- studs at game size from the root to the gun's back as the tail sweeps round (was 16.5): the muzzle passes about 35.6 out (SWEEP.reach)
 Body.SWEEP_TRAIL = 0.72 -- radians: where the tail leaves the coil, before the tip in the coil's unwinding direction (the tail reaches the tip unstretched and clear of the coil)
 Body.SWEEP_DRAW = 4.5 -- radians/s at most the coil turns as the wind-up draws the tail to the arc's start (the swing peaks near 6)
+Body.HOLD_CATCH = 0.25 -- seconds into the sweep's swing, or after the gatling's raise, that the gun's hold is exact (holdGun)
 
 -- How the tail holds the gun (snakeboss.py lay_spine's tail): `length`
 -- studs rise from where the tail leaves the ground as one curve, setting
@@ -321,6 +327,7 @@ export type Held = {
 	tailOut: Vector3,
 	phase: number, -- the S's at the root (weaveAt)
 	speed: number, -- studs/s it slithers
+	sweepWant: number?, -- where the sweep last wanted the coil turned (ease)
 }
 
 -- As it rises at first: coiled, reared, the gun up.
@@ -338,6 +345,7 @@ function Body.newHeld(yaw: number): Held
 		tailOut = UP,
 		phase = 0,
 		speed = 0,
+		sweepWant = nil,
 	}
 end
 
@@ -382,6 +390,18 @@ function Body.shapeFor(state: string, t: number, alert: boolean, speed: number):
 		end
 	elseif state == "sweep" then
 		shape.coilRate, shape.tail = 5, "sweep"
+	elseif state == "dive" then
+		local d = SnakeBoss.DIVE
+		local landed = d.rear + d.flight
+		if t < d.rear then
+			shape.neckRate = 8 -- rears up tall, all the way before it leaps
+		elseif t < landed + d.freeze then
+			-- The tall neck straightens into the arc as it leaps, its spare
+			-- length taken back into the body quickly (or it loops between the
+			-- root and the head), and the tail lies on along the body, through
+			-- the air and as it slams down.
+			shape.neckRate, shape.tail = 30, "trail"
+		end
 	elseif state == "down" then
 		-- The neck lies down as fast as the head drops, or the spare length
 		-- bunches into kinks.
@@ -418,7 +438,13 @@ function Body.ease(held: Held, shape: Shape, yaw: number, dt: number, sweep: Swe
 	if shape.coil > 0 and held.coil < 0.02 then
 		held.coilYaw = yaw
 	end
-	held.coil = approach(held.coil, shape.coil, shape.coilRate, dt)
+	-- Winding up from stretched out (after a charge, from a roam), each bit
+	-- of coil swings the far end of the body hundreds of studs round the
+	-- root: eased alone, the gun on its end flew 40 studs a frame. It winds
+	-- no faster than takes the far end WIND_SPEED a second.
+	local was = held.coil
+	local most = Body.WIND_SPEED / (Body.WIND_REACH + Body.WIND_REACH_OUT * (1 - math.clamp(was, 0, 1))) * dt
+	held.coil = math.clamp(approach(was, shape.coil, shape.coilRate, dt), was - most, was + most)
 	local tail = shape.tail
 	local round = tail == "aim" or tail == "sweep"
 	if round and held.coil < (if tail == "aim" then Body.AIM_COILED else Body.SWEEP_COILED) then
@@ -429,18 +455,34 @@ function Body.ease(held: Held, shape: Shape, yaw: number, dt: number, sweep: Swe
 		held.tailLen = approach(held.tailLen, spec.length, 6, dt)
 		held.tailBend = approach(held.tailBend, spec.bend, 6, dt)
 	end
-	held.tailLift = approach(held.tailLift, if spec then 1 else 0, if round then 12 else 5, dt)
-	if round then
-		held.tailLift = math.min(held.tailLift, held.coil)
+	local lift = approach(held.tailLift, if spec then 1 else 0, if round then 12 else 5, dt)
+	if round and lift > held.coil then
+		-- Never more raised than the coil is formed; raised further while it
+		-- waited (the rattle), it is let down to it quickly (at once, the
+		-- tail dropped 0.3 of the way as the sweep's tail came out).
+		lift = if held.tailLift > held.coil then approach(held.tailLift, held.coil, 12, dt) else held.coil
 	end
+	held.tailLift = lift
 	held.tail = tail
 
 	if shape.tail == "sweep" and sweep then
-		local tip = sweep.from + sweep.spin * SW.arc * SnakeBoss.sweepTurn(sweep.t)
-		local exit = Body.coilAt(N * CHORD - held.tailLen - held.neck)
-		local yawWant = tip - Body.SWEEP_TRAIL - math.atan2(exit.X, exit.Z)
+		-- The coil turns with the swing (sweepBase), the tail leaving it
+		-- SWEEP_TRAIL before it; the gun on the tail's end lags and snaps past
+		-- (sweepTip), the tail bending between.
+		local base = sweep.from + sweep.spin * SW.arc * SnakeBoss.sweepBase(sweep.t)
+		local tip = sweep.from + sweep.spin * SW.arc * SnakeBoss.sweepTip(sweep.t)
+		-- Where the coil stands with the whole sweep tail out, as the
+		-- server's hits take it (sweepAt): worked out from the tail as it
+		-- was, still coming out, the coil leapt 0.09 radians as the swing
+		-- began.
+		local exit = Body.coilAt(N * CHORD - Body.SWEEP_TAIL - shape.neck)
+		local yawWant = base - Body.SWEEP_TRAIL - math.atan2(exit.X, exit.Z)
 		if sweep.t >= SW.windup then
-			held.coilYaw += wrapAngle(yawWant - held.coilYaw)
+			-- It turns with the swing; what the wind-up had left to turn
+			-- (going the long way round, it can be 0.1 radians short) closes
+			-- in a tenth of a second (set at once, the gun leapt 3.4 studs).
+			local short = wrapAngle(held.coilYaw - (held.sweepWant or yawWant))
+			held.coilYaw += wrapAngle(yawWant + short * math.exp(-25 * dt) - held.coilYaw)
 		else
 			-- The wind-up takes the tail to the arc's start, the short way
 			-- unless that is most of a half turn the way it is about to swing:
@@ -448,14 +490,31 @@ function Body.ease(held: Held, shape: Shape, yaw: number, dt: number, sweep: Swe
 			-- way it came (from rest it is a half turn either way, and round
 			-- the back the tail went all the way round). Quick while the coil
 			-- is still forming (after a charge), at SWEEP_DRAW once it is
-			-- coiled, slower than the swing.
+			-- coiled, slower than the swing. Still forming, it never turns
+			-- the coil past half a turn off the body's heading, but goes the
+			-- other way round: curl blends a half-wound coil from straight
+			-- back, so past there the body flipped round (14 studs in a
+			-- frame, at 0.83 wound). Aimed at where the short resting tail
+			-- left the coil while it formed, it set off the wrong way and,
+			-- turned back the long way round, was 1.7 radians short as the
+			-- swing began.
 			local lo = -math.pi - sweep.spin * 0.15 * math.pi
 			local diff = (yawWant - held.coilYaw - lo) % TAU + lo
+			if held.coil < 0.99 then
+				local to = wrapAngle(held.coilYaw - yaw) + diff
+				if to > math.pi then
+					diff -= TAU
+				elseif to < -math.pi then
+					diff += TAU
+				end
+			end
 			local most = (Body.SWEEP_DRAW + 20 * (1 - math.clamp(held.coil, 0, 1))) * dt
 			held.coilYaw += math.clamp(diff * (1 - math.exp(-10 * dt)), -most, most)
 		end
+		held.sweepWant = yawWant
 		return tip
 	end
+	held.sweepWant = nil
 	local most = Body.COIL_FOLLOW * dt
 	held.coilYaw += math.clamp(wrapAngle(yaw - held.coilYaw), -most, most)
 	return nil
@@ -467,6 +526,127 @@ end
 -- `ahead`: the body's heading.
 function Body.ground(trail: { Vector3 }, here: Vector3, ahead: Vector3, held: Held, phase: number?): { Vector3 }
 	return Body.curl(Body.weave(trail, phase or held.phase, ahead), here, held.coilYaw, held.coil, math.atan2(-ahead.X, -ahead.Z))
+end
+
+-- The body's line where the neck leaves the ground (up or down it in the
+-- dive's arc).
+function Body.neckAlong(path: { Vector3 }, ahead: Vector3): Vector3
+	local along = Body.at(path, 0) - Body.at(path, 0.5)
+	return if along.Magnitude > 1e-4 then along.Unit else ahead
+end
+
+-- The neck --------------------------------------------------------------------------
+
+-- How the neck stands, as devices draw it and the server's boxes take it in.
+-- (They once took in the curve it was first laid on, which bent up to 127
+-- degrees a joint behind the head; devices took the bends out by bowing it
+-- out to the side, up to 4.7 studs off that curve, the only way that much
+-- neck fits in its S without sharp bends, and the neck stood up to 1.5
+-- studs out of its box.)
+Body.NECK_BEND = math.rad(30) -- the most it bends at a joint, the head's line counted (Look's MAX_BEND)
+Body.NECK_LEAVE = math.rad(40) -- the most it turns off the body's line where it leaves the ground (Look's relax lifts a little of the ground into the curve there)
+Body.NECK_BOW = 3.5 -- studs (game size) its middle is set out to its right before it is brought within NECK_BEND, when it has length to spare (it stands in an S that bows out to the side)
+Body.NECK_PASSES = 12 -- each from the head down and from the ground up
+
+local COS_BEND, SIN_BEND = math.cos(Body.NECK_BEND), math.sin(Body.NECK_BEND)
+local COS_LEAVE, SIN_LEAVE = math.cos(Body.NECK_LEAVE), math.sin(Body.NECK_LEAVE)
+
+-- `d` (unit) turned toward `ref` (unit) until it is within the angle whose
+-- cosine and sine are given; straight back along `ref`, it turns toward
+-- `fallback`.
+local function turnWithin(d: Vector3, ref: Vector3, cosMost: number, sinMost: number, fallback: Vector3): Vector3
+	local cos = d:Dot(ref)
+	if cos >= cosMost then
+		return d
+	end
+	local across = d - ref * cos
+	if across.Magnitude < 1e-5 then
+		across = fallback - ref * fallback:Dot(ref)
+	end
+	return ref * cosMost + across.Unit * sinMost
+end
+
+-- The neck's joints, [k + 1] joint k (0, the back of the head, to
+-- floor(neck)): `neck` studs of body (scale 1) from `p0`, where it leaves
+-- the ground, the body's line there `along`, up to the back of the head at
+-- `headBack`, arriving along `headDir`; `side` is the body's right. Laid on
+-- a curve (layCurve) set out toward `side` as far as it has length to
+-- spare, then brought within NECK_BEND at every joint with each bone kept
+-- its length (FABRIK: back down from the head, then up from the ground,
+-- each bone turned no further off the one before than it may bend); what
+-- is left between its end and the head is closed along it. Worked out
+-- afresh every time, from where the body and head are now, so devices and
+-- the server always agree. (Carried on from frame to frame, the server,
+-- placing its boxes every few frames, came to stand it another way than
+-- devices: 1.7 studs out of its box. Afresh, it switches from one way of
+-- standing to another now and then, as when the sweep turns the coil
+-- under it: devices glide through that, Look.)
+function Body.layNeck(p0: Vector3, along: Vector3, headBack: Vector3, headDir: Vector3, neck: number, side: Vector3): { Vector3 }
+	local c = CHORD * S
+	local kRoot = math.floor(neck / CHORD)
+	local first = (neck - kRoot * CHORD) * S -- from the ground to joint kRoot
+	local top = kRoot -- the chain's first joint off the ground
+	if first < 0.05 * c then -- joint kRoot is where it leaves the ground
+		top -= 1
+		first += c
+	end
+	if top < 0 then
+		return { headBack }
+	end
+	local length = neck * S
+	local spare = smoothstep((length / math.max((headBack - p0).Magnitude, 1e-3) - 1.05) / 0.35)
+	local bow = Body.NECK_BOW * spare
+	local curve = Body.layCurve(p0, (along + UP * Body.NECK_RISE).Unit, headBack, headDir, length, 1)
+	-- The chain from the ground up: X[1] the ground, X[n + 1] joint 0.
+	local X: { Vector3 } = { p0 }
+	local bones: { number } = {}
+	for k = top, 0, -1 do
+		local f = k * CHORD / neck
+		table.insert(X, Body.curveAt(curve, 1 - f) + side * (bow * math.sin(math.pi * f)))
+		table.insert(bones, if k == top then first else c)
+	end
+	local n = #bones
+	local floor = math.min(p0.Y, headBack.Y)
+	for _ = 1, Body.NECK_PASSES do
+		X[n + 1] = headBack
+		local was = headDir
+		for i = n, 1, -1 do
+			local d = X[i + 1] - X[i]
+			d = turnWithin(if d.Magnitude > 1e-6 then d.Unit else was, was, COS_BEND, SIN_BEND, side)
+			X[i] = X[i + 1] - d * bones[i]
+			was = d
+		end
+		X[1] = p0
+		was = along
+		for i = 1, n do
+			local d = X[i + 1] - X[i]
+			if i == 1 then
+				d = turnWithin(if d.Magnitude > 1e-6 then d.Unit else was, was, COS_LEAVE, SIN_LEAVE, side)
+			else
+				d = turnWithin(if d.Magnitude > 1e-6 then d.Unit else was, was, COS_BEND, SIN_BEND, side)
+			end
+			local p = X[i] + d * bones[i]
+			if p.Y < floor then
+				p = Vector3.new(p.X, floor, p.Z)
+			end
+			X[i + 1] = p
+			was = if (p - X[i]).Magnitude > 1e-6 then (p - X[i]).Unit else d
+		end
+	end
+	local gap = headBack - X[n + 1]
+	local total, run = 0, 0
+	for i = 1, n do
+		total += bones[i]
+	end
+	for i = 1, n do
+		run += bones[i]
+		X[i + 1] += gap * (run / total)
+	end
+	local joints: { Vector3 } = table.create(kRoot + 1)
+	for k = 0, kRoot do
+		joints[k + 1] = if k > top then p0 else X[n + 1 - k]
+	end
+	return joints
 end
 
 -- Where the tail leaves the ground (on its belly), and the way on along
@@ -486,7 +666,8 @@ end
 -- the tail leaves it, not yet SWEEP_TRAIL before the tip as the formed coil
 -- will: the tip keeps a little ahead of that, round the outside the way
 -- the coil unwinds, so the tail never reaches across the coil for it (on
--- the 52-segment body it ran the gun through the neck's ring); otherwise
+-- the 52-segment body it ran the gun through the neck's ring), rising over
+-- the end of the swing and slamming down (SnakeBoss.sweepSlam); otherwise
 -- upright at the end of the body like a raised rattle. `here`: the ground
 -- under the root.
 function Body.hold(tail: string, baseAt: Vector3, onward: Vector3, here: Vector3, rootCFrame: CFrame, tip: number?, t: number): (Vector3, Vector3)
@@ -500,7 +681,7 @@ function Body.hold(tail: string, baseAt: Vector3, onward: Vector3, here: Vector3
 			bearing = leaves + math.clamp(wrapAngle(bearing - leaves), Body.SWEEP_TRAIL * 0.4, Body.SWEEP_TRAIL * 1.6)
 		end
 		local tipDir = SnakeBoss.dirOf(bearing)
-		return here + tipDir * Body.SWEEP_TIP + UP * (0.9 * S), tipDir
+		return here + tipDir * Body.SWEEP_TIP + UP * (0.9 * S + SnakeBoss.sweepSlam(t)), tipDir
 	end
 	local spec = Body.TAILS[tail] or Body.TAILS.rest
 	return baseAt + onward * ((spec.ahead or 0) * S) + UP * ((spec.rise or 0) * S), UP
@@ -515,14 +696,34 @@ function Body.reach(baseAt: Vector3, hold: Vector3, tailLen: number): Vector3
 	return if reach.Magnitude > most then baseAt + reach.Unit * most else hold
 end
 
+-- How far round its arc the sweeping tail is `r` studs out from the root
+-- (radians from the arc's start, the way it swings), `t` seconds into the
+-- sweep, as devices draw it: the coil turns with the swing (sweepBase),
+-- the tail leaving it EXIT_R out, SWEEP_TRAIL ahead (inside that, the
+-- same: only the coil is there); out along the tail it runs from there to
+-- the gun (SWEEP_TIP out), which lags, then snaps past (SnakeBoss.sweepTip).
+-- The server hits along this. `spin`: SweepSpin.
+Body.EXIT_R = Body.coilAt(N * CHORD - Body.SWEEP_TAIL - SnakeBoss.POSES.sweep.neck).Magnitude * S
+function Body.sweepAt(r: number, t: number, spin: number): number
+	local leaves = SW.arc * SnakeBoss.sweepBase(t) - spin * Body.SWEEP_TRAIL
+	if r <= Body.EXIT_R then
+		return leaves
+	end
+	local tip = SW.arc * SnakeBoss.sweepTip(t)
+	return leaves + (tip - leaves) * math.clamp((r - Body.EXIT_R) / (Body.SWEEP_TIP - Body.EXIT_R), 0, 1)
+end
+
 -- One step of where the tail holds the gun (held.tail): eased toward hold
 -- in the frame of the body where the tail leaves the ground (turned to face
 -- on along it), so the gun keeps up as the boss rushes, the coil turns or
 -- lets out body and the S slides by (eased in the world, a charge stretched
 -- the tail to three times its length and a turning coil squashed it to a
--- fold); exact once the sweep swings and once the gatling's gun is up
--- (bullets leave from SnakeBoss.gunBase). Devices ease it on the body they
--- draw (adding `nudge`: the rattle, the recoil) and the server on its own,
+-- fold); exact HOLD_CATCH into the sweep's swing (closing on it faster
+-- and faster from where the wind-up left it, while the tip has hardly
+-- moved: exact at once, the gun leapt 3.4 studs) and after the gatling's
+-- raise, by its first shot (bullets leave from SnakeBoss.gunBase).
+-- Devices ease it on the body they draw (adding `nudge`: the rattle, the
+-- recoil) and the server on its own,
 -- every step the tail is raised, so the hitbox holds the gun devices draw
 -- (the server boxed where it was going, and the sweep's wind-up drew the gun
 -- 4 studs outside it). `aim`: where the gatling aims. Returns where the tail
@@ -539,9 +740,12 @@ function Body.holdGun(held: Held, path: { Vector3 }, ahead: Vector3, here: Vecto
 	end
 	local spec = Body.TAILS[tail] or Body.TAILS.rest
 	local out = (onward + UP * (spec.outRise or 0)).Unit
-	local blend = if tail == "sweep"
-		then (if t >= SW.windup then 1 else 1 - math.exp(-10 * dt))
-		elseif tail == "aim" then (if t >= G.raise then 1 else 1 - math.exp(-16 * dt))
+	local function catch(rate: number, from: number): number
+		local since = t - from
+		return if since >= Body.HOLD_CATCH then 1 else 1 - math.exp(-(rate + 600 * math.max(since, 0)) * dt)
+	end
+	local blend = if tail == "sweep" then catch(10, SW.windup)
+		elseif tail == "aim" then catch(16, G.raise)
 		else 1 - math.exp(-7 * dt)
 	local turn = CFrame.Angles(0, math.atan2(onward.X, onward.Z), 0)
 	local function smooth(last: Vector3?, goal: Vector3, unit: boolean): Vector3
@@ -584,11 +788,14 @@ end
 
 -- Fixed boxes, not body parts (CLAUDE.md), placed by the server where the
 -- body lies (boxes) every few frames. In Entities order: BODY_BOXES along
--- the body on the ground, the tail and its gun, the neck, the head.
+-- the body on the ground, TAIL_BOXES on the tail (the last with the gun),
+-- the neck, the head.
 Body.BODY_BOXES = 7
+Body.TAIL_BOXES = 2 -- the sweep's tail runs 27 studs round a curve: one box round it all was mostly empty
 Body.BOX_MARGIN = 1.5 -- studs added across and along the body's boxes (a device's body bends a little off its path: Look's relax)
 Body.GUN_RADIUS = 1.4 -- studs at game size: the gun's thickness either side of its line
-Body.GUN_SLACK = 4.5 -- studs at game size the tail's box grows by on each side while devices let the gun bend with the tail (gunFree): it was drawn up to 3.9 off the line the boxes take
+Body.GUN_SLACK = 4.5 -- studs at game size the tail's box grows by on each side while devices let the gun bend with the tail (gunFree): it was drawn up to 3.9 off the line the boxes take ...
+Body.SLACK_TAIL = 6.5 -- ... with this much tail raised; a longer tail swings the gun further off it (the sweep's wind-up whirls 12 of 15 studs round: 7.7 off), so the slack grows with it
 Body.HEAD_BOX = Vector3.new(6, 5.6, 8.5)
 
 local PHASES = { 0, 0.5 * math.pi, math.pi, 1.5 * math.pi } -- points of the S the boxes take in (any S is within these, a quarter of one apart)
@@ -650,11 +857,19 @@ function Body.boxes(rootCFrame: CFrame, trail: { Vector3 }, held: Held, yaw: num
 
 	-- The tail, raised to the gun or lying on (Look's tail), and the gun on
 	-- from its back: held where devices hold it (the eased hold, holdGun),
-	-- or before the tail first rises, where it will.
+	-- or before the tail first rises, where it will. Its joints are split
+	-- between TAIL_BOXES boxes along it, the gun in the last.
 	local spec = Body.TAILS[held.tail] or Body.TAILS.rest
 	local from = total - held.tailLen
 	local length = math.max(held.tailLen - CHORD, 0.5)
-	local tailPoints: { Vector3 } = {}
+	local kFirst = math.floor(from / CHORD) + 1
+	local tailParts: { { Vector3 } } = {}
+	for i = 1, Body.TAIL_BOXES do
+		tailParts[i] = {}
+	end
+	local function part(k: number): number -- which box joint k goes in (a joint on the line between two goes in both)
+		return math.clamp(math.floor((k - kFirst) / math.max(N - kFirst, 1) * Body.TAIL_BOXES) + 1, 1, Body.TAIL_BOXES)
+	end
 	local tailR = Body.GUN_RADIUS
 	for _, path in paths do
 		local baseAt, onward = Body.tailBase(held, path, ahead)
@@ -671,35 +886,49 @@ function Body.boxes(rootCFrame: CFrame, trail: { Vector3 }, held: Held, yaw: num
 			out = (onward + UP * (spec.outRise or 0)).Unit
 		end
 		local curve = Body.layCurve(baseAt, out, hold - holdDir * (CHORD * S), holdDir, length * S, held.tailBend)
-		for k = math.floor(from / CHORD) + 1, N do
+		local last = kFirst
+		local lastPoint = Vector3.zero
+		for k = kFirst, N do
 			local ground = Body.at(path, k * CHORD - neck) + UP * (RADIUS[k] * Body.BELLY * S)
 			local raised = if k == N then hold else Body.curveAt(curve, (k * CHORD - from) / length)
-			table.insert(tailPoints, ground:Lerp(raised, held.tailLift))
+			local point = ground:Lerp(raised, held.tailLift)
+			local i = part(k)
+			table.insert(tailParts[i], point)
+			if k > kFirst and part(k - 1) ~= i then
+				table.insert(tailParts[i], lastPoint) -- the boxes meet: the bone between them is in both
+			end
+			last, lastPoint = k, point
 			tailR = math.max(tailR, RADIUS[k] * S)
 		end
 		local lying = Trail.flatUnit(Body.at(path, total - neck) - Body.at(path, total - neck - CHORD), -ahead)
 		local gunDir = lying:Lerp(holdDir, held.tailLift)
 		gunDir = if gunDir.Magnitude > 1e-3 then gunDir.Unit else holdDir
-		table.insert(tailPoints, tailPoints[#tailPoints] + gunDir * SnakeBoss.MUZZLE_OUT)
+		table.insert(tailParts[part(last)], lastPoint + gunDir * SnakeBoss.MUZZLE_OUT)
 	end
 	local lifted, gunFree = Body.gunFree(held.tailLift)
-	table.insert(list, cover(tailPoints, tailPoints[#tailPoints] - tailPoints[1], side, tailR, 1 + 2 * Body.GUN_SLACK * lifted * gunFree, rootCFrame))
+	local slack = Body.GUN_SLACK * math.max(1, held.tailLen / Body.SLACK_TAIL) * lifted * gunFree
+	for i = 1, Body.TAIL_BOXES do
+		local points = tailParts[i]
+		if #points == 0 then -- a tail too short to split: the box sits on the one before
+			points = tailParts[math.max(i - 1, 1)]
+		end
+		table.insert(list, cover(points, points[#points] - points[1], side, tailR, 1 + 2 * slack, rootCFrame))
+	end
 
-	-- The neck, from where it leaves the ground up to the back of the head
-	-- (Look's neck: off along the body's line tipped up NECK_RISE, arriving
-	-- along the head's).
+	-- The neck, from where it leaves the ground up to the back of the head,
+	-- as devices stand it (layNeck).
 	local headBack = base:PointToWorldSpace(pose.at * S)
 	local headDir = base:VectorToWorldSpace(pose.dir.Unit)
 	local path = paths[1]
 	local kNeck = math.clamp(math.round(neck / CHORD), 1, N)
 	local p0 = Body.at(path, 0) + UP * (RADIUS[kNeck] * Body.BELLY * S)
-	local start = (Trail.flatUnit(Body.at(path, 0) - Body.at(path, 0.5), ahead) + UP * Body.NECK_RISE).Unit
-	local neckCurve = Body.layCurve(p0, start, headBack, headDir, neck * S, 1)
+	local neckPoints = Body.layNeck(p0, Body.neckAlong(path, ahead), headBack, headDir, neck, side)
+	table.insert(neckPoints, p0)
 	local neckR = 0
 	for k = 1, kNeck do
 		neckR = math.max(neckR, RADIUS[k])
 	end
-	table.insert(list, cover(neckCurve.points, headBack - p0, side, neckR * S, Body.BOX_MARGIN, rootCFrame))
+	table.insert(list, cover(neckPoints, headBack - p0, side, neckR * S, Body.BOX_MARGIN, rootCFrame))
 
 	-- The head.
 	local headMid = headBack + headDir * (SnakeBoss.HEAD_LENGTH * S / 2)

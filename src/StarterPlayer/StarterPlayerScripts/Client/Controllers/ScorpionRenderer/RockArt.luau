@@ -18,6 +18,8 @@
 	                   heaves up and cracks open, the boulder pushes up through
 	                   it (overshooting a touch and settling) throwing rock
 	                   chunks and dust, then the mound sinks away
+	  Impacts          the same sand ring and dust for another monster's heavy
+	                   landing (impact: Old Rattlebarrel's dive and tail slam)
 	Rock chunks and the sand mound are the Blender pieces
 	(tools/vfx/boulder.py, ReplicatedStorage.Art.boulder) once loaded.
 
@@ -297,6 +299,15 @@ function RockArt.landed(event: any)
 	sandRing(point, event.splashRadius or 7)
 	dustBurst(point, 7, 3)
 	shake(point, if event.direct then 0.55 else 0.4, 30)
+end
+
+-- Another monster's heavy landing (Old Rattlebarrel's dive and tail slam,
+-- SnakeBossRenderer.Look): the same sand ring, `dust` puffs within
+-- `radius`, and the camera shaken `strength` for a player within `reach`.
+function RockArt.impact(point: Vector3, radius: number, dust: number, strength: number, reach: number)
+	sandRing(point, radius)
+	dustBurst(point, dust, math.max(radius * 0.4, 1.5))
+	shake(point, strength, reach)
 end
 
 -- Per scorpion, per frame ---------------------------------------------------

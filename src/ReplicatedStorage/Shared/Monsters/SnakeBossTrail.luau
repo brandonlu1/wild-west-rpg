@@ -5,12 +5,12 @@
 	server (the hitboxes along the body, Server Npc/SnakeBoss), so both lay
 	it the same way.
 
-	A trail is a list of points on the ground, newest first: trail[1] is
-	under the root, where the neck leaves the ground, and the body lies back
-	along it. Wherever the root goes it lays a point, so the body follows
-	the path its front took: the slither, the charge's rush, the dive's
-	landing (user, 2026-12-02: "the snake doesn't always need to be coiled
-	up"). Both lay it straight, with SnakeBoss.followTrail; Shared
+	A trail is a list of points, newest first: trail[1] is under the root,
+	where the neck leaves the ground, and the body lies back along it.
+	Wherever the root goes it lays a point, so the body follows the path its
+	front took: the slither, the charge's rush, the dive's arc through the
+	air (user, 2026-12-02: "the snake doesn't always need to be coiled up"),
+	which falls to the ground once it lands (settle). Both lay it straight, with SnakeBoss.followTrail; Shared
 	SnakeBossBody sets the body out to the side of it in an S and curls it
 	into the coil, for the body devices draw and the server's hitboxes.
 ]]
@@ -139,6 +139,19 @@ function Trail.push(trail: Trail, crumb: Vector3, gap: number, keep: number)
 				table.remove(trail)
 			end
 			break
+		end
+	end
+end
+
+-- What is left up in the air (the dive's arc, laid as it flew) falls to
+-- `floor` (the ground under the root, once it has landed): a share `rate`
+-- of its height a second, the same however the steps fall.
+function Trail.settle(trail: Trail, floor: number, rate: number, dt: number)
+	local keep = math.exp(-rate * dt)
+	for i = 2, #trail do
+		local p = trail[i]
+		if p.Y > floor + 1e-3 then
+			trail[i] = Vector3.new(p.X, floor + (p.Y - floor) * keep, p.Z)
 		end
 	end
 end

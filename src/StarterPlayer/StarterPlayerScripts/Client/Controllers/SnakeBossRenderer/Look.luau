@@ -48,10 +48,17 @@
 	           at rest (rattling before a charge, higher in the taunt), swung
 	           over its back and aimed at `AimAt` in the gatling (its back
 	           exactly at SnakeBoss.gunBase, where the server's bullets start
-	           from), and laid out low in the sweep, drawn back to one end
-	           of SWEEP.arc (centred on the target) and swung half way round
-	           across it to where it rests, the coil turning with it
-	           (SnakeBoss.sweepTurn, the turn the server hits along)
+	           from), and in the sweep the long end of the body unwound and
+	           laid out low, drawn back to one end of SWEEP.arc (centred on
+	           the target) and swung half way round across it to where it
+	           rests, the coil turning with it, the gun lagging, then
+	           snapping past and slamming down (SnakeBoss.sweepBase,
+	           sweepTip, sweepSlam: the server hits along the same)
+	  Strike   the head drawn back over the body, darted out and snapped
+	           back (SnakeBoss.strikePose, where the server bites from)
+	  Dive     reared up tall, then the body follows its root's arc through
+	           the air (the trail is laid in the air), the head leading
+	           (SnakeBoss.divePose), and falls to the ground as it lands
 	  Bends    no joint bends more than MAX_BEND (relax): the foot of the
 	           neck, where the tail lifts off and where it meets the gun are
 	           rounded off (user, 2026-12-02: "round out whereever the snake
@@ -69,7 +76,10 @@
 	  Venom    the volley's globs, splashes and puddles (Venom.luau)
 	  Warnings flat red, snapping off when the move lands: the charge's strip,
 	           the sweep's half circle (a fan of wedges; a disc under each
-	           glob is Venom's)
+	           glob is Venom's), the strike's short strip, the dive's circle
+	  Impacts  the dive's landing and the gun slammed down at the end of the
+	           sweep: a ring of sand, dust and the camera shaken nearby (the
+	           Giant Scorpion's, ScorpionRenderer.RockArt.impact)
 	  Sounds   hisses, the gun spinning up and firing, spits, splats, the
 	           tail's whoosh (free Creator Store sounds; ProSoundEffects ones
 	           where there was a good one)
@@ -91,6 +101,7 @@ local Body = require(ReplicatedStorage.Shared.Monsters.SnakeBossBody)
 local SnakeBossMesh = require(ReplicatedStorage.Shared.Tables.SnakeBossMesh)
 
 local Venom = require(script.Parent.Venom)
+local RockArt = require(script.Parent.Parent.ScorpionRenderer.RockArt)
 
 local Look = {}
 
@@ -101,6 +112,8 @@ local CHORD = SnakeBoss.CHORD
 local G = SnakeBoss.GATLING
 local C = SnakeBoss.CHARGE
 local SW = SnakeBoss.SWEEP
+local K = SnakeBoss.STRIKE
+local D = SnakeBoss.DIVE
 local RADIUS: { number } = MESH.radius
 local UP = Vector3.new(0, 1, 0)
 local ART_KEY = "snakeboss"
@@ -117,6 +130,7 @@ local RELAX_KINKED = 48 -- more while a quick change of pose leaves a joint bent
 local KINK_FROM = math.rad(45)
 local KINK_SPAN = math.rad(60)
 local LIFT_RAMP = 3 -- studs of body (scale 1) on the ground either side of where it leaves it that may lift into the curve
+local NECK_GLIDE = 30 -- studs a second a neck joint may move beyond the head's own move (Body.layNeck switching how it stands)
 
 local RATTLE = 0.12 -- studs (scale 1) the raised gun shakes before a charge
 local BARREL_SPIN = 40 -- radians a second, flat out
@@ -151,6 +165,7 @@ local SOUNDS = {
 	spit = 124167895411967,
 	splat = { 96883255758820, 12222152 }, -- a wet goo splat, Roblox's splat
 	whoosh = 138269694368715,
+	slam = 9114036511, -- "Deep Impacts 7" (ProSoundEffects): the dive's landing, the gun slammed down
 }
 
 -- Head poses (base frame, scale 1; SnakeBoss.POSES, where the server puts
@@ -204,6 +219,8 @@ export type Look = {
 	headDir: Vector3,
 	jawOpen: number,
 	relaxOff: { Vector3 }, -- [k + 1]: how far relax moved joint k last frame (this frame starts there)
+	neckWas: { Vector3 }?, -- [k + 1]: neck joint k last frame, in the frame of the body's heading (the glide)
+	neckHeadWas: Vector3?, -- the back of the head last frame, in that frame
 	aim: Vector3?, -- where the gatling aims (AimAt, eased)
 	barrelAngle: number,
 	barrelSpeed: number,
@@ -417,6 +434,7 @@ local function layTrail(look: Look)
 	look.yaw = SnakeBoss.yawOf(base.LookVector)
 	look.held.phase = 0
 	look.relaxOff = table.create(N + 1, Vector3.zero)
+	look.neckWas, look.neckHeadWas = nil, nil
 end
 
 -- The pose it starts in (Look.new's): coiled, reared, the gun up, facing
@@ -427,6 +445,7 @@ local function freshPose(look: Look)
 	look.yaw = math.atan2(-facing.X, -facing.Z)
 	look.held = Body.newHeld(look.yaw)
 	look.headAt, look.headDir, look.jawOpen = REST_UP.at, REST_UP.dir.Unit, 0
+	look.neckWas, look.neckHeadWas = nil, nil
 	look.aim = nil
 end
 
@@ -461,6 +480,8 @@ function Look.new(model: Model, root: BasePart): Look
 		headDir = REST_UP.dir.Unit,
 		jawOpen = 0,
 		relaxOff = table.create(N + 1, Vector3.zero),
+		neckWas = nil,
+		neckHeadWas = nil,
 		aim = nil,
 		barrelAngle = 0,
 		barrelSpeed = 0,
@@ -582,7 +603,7 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		-- the gun held higher.
 		setPose(want, TAUNT)
 		want.at += Vector3.new(0, math.sin(t * 9) * 0.08, 0)
-		want.jaw, want.rate = 0.75, 6
+		want.jaw = 0.75
 		if t > 0.25 and t < SnakeBoss.TAUNT.duration - 0.15 then
 			want.tongue, want.wiggle = 1, 1
 		end
@@ -598,17 +619,16 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		if t < first then
 			-- Rearing back, the jaws opening as the venom swells.
 			setPose(want, SPIT_DRAW)
-			want.rate = 9
 			want.jaw, want.jawRate = 0.2 + 0.8 * math.clamp(t / first, 0, 1), 12
 		elseif t < SnakeBoss.globAt(count) + 0.2 then
 			-- A snap forward as each glob leaves, drawing back between.
 			local since = (t - first) % SnakeBoss.VOLLEY.gap
 			if since < 0.16 then
 				setPose(want, SPIT_SNAP)
-				want.jaw, want.rate, want.jawRate = 1.3, 40, 40
+				want.jaw, want.jawRate = 1.3, 40
 			else
 				setPose(want, lerpPose(SPIT_DRAW, SPIT_SNAP, 0.4))
-				want.jaw, want.rate, want.jawRate = 0.8, 18, 20
+				want.jaw, want.jawRate = 0.8, 20
 			end
 		else
 			setPose(want, FIGHT)
@@ -618,11 +638,11 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		if t < C.windup then
 			-- Head down, the raised gun rattling like a rattle.
 			setPose(want, CHARGE_LOW)
-			want.jaw, want.rate = 0.3, 8
+			want.jaw = 0.3
 			want.shake = math.clamp(t / 0.25, 0, 1)
 		else
 			setPose(want, RUSH)
-			want.jaw, want.jawRate, want.rate = 1.1, 30, 14
+			want.jaw, want.jawRate = 1.1, 30
 		end
 	elseif state == "sweep" then
 		setPose(want, SWEEP)
@@ -630,11 +650,46 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		if t < SW.windup then
 			want.tongue, want.wiggle = 1, 0.8
 		end
+	elseif state == "strike" then
+		-- Drawn back over its body, jaws parted and the raised gun rattling;
+		-- darted out with its jaws wide, held, then snapped back into its S.
+		-- Out, it keeps right on the pose the server bites from.
+		setPose(want, SnakeBoss.strikePose(t))
+		if t < K.draw then
+			want.jaw = 0.35
+			want.shake = math.clamp(t / 0.15, 0, 1)
+		elseif SnakeBoss.striking(t) then
+			want.jaw, want.jawRate = 1.3, 40
+		else
+			want.jaw, want.jawRate = 0, 14
+		end
+	elseif state == "dive" then
+		-- Reared up tall, hissing, the gun rattling; then it leaps, its head
+		-- leading the arc, slams its snout into the sand and holds it there
+		-- a moment (the freeze) before it lifts its head back up.
+		setPose(want, SnakeBoss.divePose(t))
+		local landed = SnakeBoss.diveLandAt()
+		if t < D.rear then
+			want.jaw = 0.7
+			want.shake = math.clamp((t - 0.3) / 0.3, 0, 1)
+			if t > 0.2 then
+				want.tongue, want.wiggle = 1, 1
+			end
+		elseif t < landed then
+			want.jaw, want.jawRate = 1.2, 20
+		elseif t < landed + D.freeze then
+			want.jaw, want.jawRate = 0.9, 30
+		else
+			want.jaw = 0
+		end
 	elseif state == "down" then
 		setPose(want, LIMP)
 		want.jaw = 0.45
 		want.tongue, want.wiggle = 0.6, 0
 	end
+	-- How fast the head eases there: the server eases its hitboxes' head the
+	-- same way (SnakeBoss.headRate).
+	want.rate = SnakeBoss.headRate(state, t, look.model:GetAttribute("GlobCount") :: number?)
 	return want
 end
 
@@ -665,8 +720,8 @@ local function frameAlong(pos: Vector3, z: Vector3, hint: Vector3, alt: Vector3)
 	return CFrame.fromMatrix(pos, y:Cross(z), y, z)
 end
 
--- The neck's and the raised tail's curves: Shared SnakeBossBody (the
--- server's hitboxes lay the same ones).
+-- The raised tail's curve (the neck: Body.layNeck): Shared SnakeBossBody
+-- (the server's hitboxes lay the same ones).
 local layCurve, curveAt = Body.layCurve, Body.curveAt
 
 local function smoothstep(t: number): number
@@ -949,20 +1004,42 @@ local function dropFan(look: Look)
 	end
 end
 
--- The charge's strip while it winds up, the sweep's half circle while the tail draws back.
+-- A flat strip on the ground from `from` toward `to`, grown `share` of the way.
+local function stripWarn(look: Look, fx: Instance, key: string, from: Vector3, to: Vector3, width: number, share: number, ground: number)
+	local path = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	local length = path.Magnitude * share
+	local dir = if path.Magnitude > 1e-3 then path.Unit else Vector3.new(0, 0, -1)
+	local mid = Vector3.new(from.X, ground + 0.15, from.Z) + dir * (length / 2)
+	local strip = warnPart(look, fx, key, false)
+	strip.Size = Vector3.new(width, 0.12, math.max(length, 0.2))
+	strip.CFrame = CFrame.lookAt(mid, mid + dir)
+end
+
+-- The charge's strip while it winds up, the sweep's half circle while the
+-- tail draws back, the strike's short strip while it draws its head back,
+-- the dive's circle until it lands on it.
 local function warnings(look: Look, fx: Instance, state: string, t: number, ground: number)
 	local model = look.model
 	local from, to = model:GetAttribute("ChargeFrom"), model:GetAttribute("ChargeTo")
 	if state == "charge" and t < C.windup and typeof(from) == "Vector3" and typeof(to) == "Vector3" then
-		local path = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
-		local length = path.Magnitude * math.clamp(t / C.aimUntil, 0.05, 1)
-		local dir = if path.Magnitude > 1e-3 then path.Unit else Vector3.new(0, 0, -1)
-		local mid = Vector3.new(from.X, ground + 0.15, from.Z) + dir * (length / 2)
-		local strip = warnPart(look, fx, "strip", false)
-		strip.Size = Vector3.new(C.width, 0.12, math.max(length, 0.2))
-		strip.CFrame = CFrame.lookAt(mid, mid + dir)
+		stripWarn(look, fx, "strip", from, to, C.width, math.clamp(t / C.aimUntil, 0.05, 1), ground)
 	else
 		dropWarn(look, "strip")
+	end
+	local biteTo = model:GetAttribute("StrikeTo")
+	if state == "strike" and t < K.draw and typeof(biteTo) == "Vector3" then
+		stripWarn(look, fx, "bite", look.root.Position, biteTo, K.width, math.clamp(t / K.aimUntil, 0.1, 1), ground)
+	else
+		dropWarn(look, "bite")
+	end
+	local diveAt = model:GetAttribute("DiveAt")
+	if state == "dive" and t < SnakeBoss.diveLandAt() and typeof(diveAt) == "Vector3" then
+		local d = D.radius * 2 * math.clamp(t / D.aimUntil, 0.15, 1)
+		local disc = warnPart(look, fx, "dive", true)
+		disc.Size = Vector3.new(0.12, d, d)
+		disc.CFrame = CFrame.new(diveAt.X, ground + 0.15, diveAt.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	else
+		dropWarn(look, "dive")
 	end
 	if state == "sweep" and t < SW.windup then
 		local from = (model:GetAttribute("SweepFrom") :: number?) or 0
@@ -1024,6 +1101,27 @@ local function sounds(look: Look, state: string, t: number)
 		if t >= SW.windup and cue(look, "swing") then
 			oneShot(root, SOUNDS.whoosh, 1.2, 0.6)
 		end
+	elseif state == "strike" then
+		if cue(look, "strikeHiss") then
+			hiss(look, 0.8, 1.15)
+		end
+		if t >= K.draw and cue(look, "dart") then
+			oneShot(root, SOUNDS.whoosh, 1, 1.5)
+		end
+	elseif state == "dive" then
+		if cue(look, "diveHiss") then
+			local voice = look.voice
+			if voice then
+				voice.SoundId = "rbxassetid://" .. SOUNDS.taunt
+				voice.Volume = 1.1
+				voice.PlaybackSpeed = 0.7
+				voice.TimePosition = 0
+				voice:Play()
+			end
+		end
+		if t >= D.rear and cue(look, "leap") then
+			oneShot(root, SOUNDS.whoosh, 1.2, 0.5)
+		end
 	elseif state == "down" and cue(look, "down") then
 		hiss(look, 1.2, 0.6)
 	end
@@ -1035,8 +1133,32 @@ local function sounds(look: Look, state: string, t: number)
 			loop:Stop()
 		end
 	end
-	if state ~= "taunt" and look.voice and look.voice.SoundId == "rbxassetid://" .. SOUNDS.taunt and look.voice.Playing then
+	if state ~= "taunt" and state ~= "dive" and look.voice and look.voice.SoundId == "rbxassetid://" .. SOUNDS.taunt and look.voice.Playing then
 		look.voice:Stop()
+	end
+end
+
+-- Heavy landings: the dive's head on its circle and the gun slammed down
+-- at the end of the sweep (at `gun`, its back), each a ring of sand, dust
+-- and the camera shaken for whoever is near (the Giant Scorpion's,
+-- RockArt.impact), and a deep thud. Once, and not long after (a device that
+-- only just started drawing the boss skips it).
+local function impacts(look: Look, state: string, t: number, ground: number, gun: Vector3)
+	if state == "dive" then
+		local landed = SnakeBoss.diveLandAt()
+		local at = look.model:GetAttribute("DiveAt")
+		if t >= landed and t < landed + 0.4 and typeof(at) == "Vector3" and cue(look, "land") then
+			local point = Vector3.new(at.X, ground, at.Z)
+			RockArt.impact(point, D.radius, 9, 0.6, 50)
+			oneShotAt(point, SOUNDS.slam, 1.3, 0.75)
+		end
+	elseif state == "sweep" then
+		local slam = SnakeBoss.sweepSlamAt()
+		if t >= slam and t < slam + 0.4 and cue(look, "slam") then
+			local point = Vector3.new(gun.X, ground, gun.Z)
+			RockArt.impact(point, 4.5, 5, 0.3, 40)
+			oneShotAt(point, SOUNDS.slam, 0.9, 1.15)
+		end
 	end
 end
 
@@ -1096,15 +1218,23 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	look.yaw = SnakeBoss.easeYaw(look.yaw, rootBase.LookVector, dt)
 	local base = CFrame.new(rootBase.Position) * CFrame.Angles(0, look.yaw, 0)
 	local here = base.Position
+	-- The ground: under the root, or in the dive's leap the arena's floor
+	-- (the warnings stay on it, and the neck may come down to it).
+	local airborne = SnakeBoss.airborne(state, t)
 	local ground = here.Y
+	local arena = model:GetAttribute("Arena")
+	if airborne and typeof(arena) == "Vector3" then
+		ground = math.min(ground, arena.Y)
+	end
 	local ahead = flatUnit(base.LookVector, Vector3.new(0, 0, -1))
 	local moved = Vector3.new(here.X - last.X, 0, here.Z - last.Z)
 	look.lastRoot = here
-	-- The trail, laid as the server lays it; the S moves on with the
-	-- distance slithered (backing up doesn't count: the body slides back).
+	-- The trail, laid as the server lays it (the dive's arc through the air
+	-- too, which falls once it lands); the S moves on with the distance
+	-- slithered (backing up doesn't count: the body slides back).
 	local trail = look.trail
 	local held = look.held
-	Body.travel(held, moved, SnakeBoss.followTrail(trail, here, moved, ahead), dt)
+	Body.travel(held, moved, SnakeBoss.followTrail(trail, here, moved, ahead, if airborne then nil else dt), dt)
 
 	local want = wanted(look, state, t, now, model:GetAttribute("Alert") == true)
 
@@ -1151,18 +1281,34 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		joints[k] = lift(bodyAt(k * CHORD - neck), k)
 	end
 
-	-- The neck: a curve `neck` long from where the body leaves the ground
-	-- up to the back of the head, setting off along the body's own line
-	-- there tipped up Body.NECK_RISE (it lifts off in a curve, no corner) and
-	-- arriving along the head's line, so the head runs on from it.
+	-- The neck: `neck` long from where the body leaves the ground up to the
+	-- back of the head, arriving along the head's line so the head runs on
+	-- from it, bent no more than the body may bend, bowing out to its right
+	-- when it has length to spare (Body.layNeck: the server's boxes stand
+	-- it the same way, so relax has little left to do there). Where layNeck
+	-- switches from one way of standing to another (the sweep turning the
+	-- coil under it), no joint leaps: in the frame of the body's heading
+	-- each moves no further a frame than the head does plus NECK_GLIDE
+	-- studs a second, so it glides across in a tenth of a second or so.
 	local headBase = base:PointToWorldSpace(look.headAt * S)
 	local headDir = base:VectorToWorldSpace(look.headDir).Unit
-	local start = (flatUnit(bodyAt(0) - bodyAt(0.5), ahead) + UP * Body.NECK_RISE).Unit
 	local p0 = lift(bodyAt(0), math.round(neck / CHORD))
-	local neckCurve = layCurve(p0, start, headBase, headDir, neck * S, 1)
+	local neckJoints = Body.layNeck(p0, Body.neckAlong(path, ahead), headBase, headDir, neck, ahead:Cross(UP))
+	local neckWas = look.neckWas
+	local headLocal = base:PointToObjectSpace(headBase)
+	local headStep = if look.neckHeadWas then (headLocal - look.neckHeadWas).Magnitude else 0
+	local most = 1.5 * headStep + NECK_GLIDE * dt
+	local neckNow: { Vector3 } = table.create(kRoot + 1)
 	for k = 0, kRoot do
-		joints[k] = curveAt(neckCurve, 1 - k * CHORD / neck)
+		local q = base:PointToObjectSpace(neckJoints[k + 1])
+		local w = if neckWas then neckWas[k + 1] else nil
+		if w and (q - w).Magnitude > most then
+			q = w + (q - w).Unit * most
+		end
+		neckNow[k + 1] = q
+		joints[k] = base:PointToWorldSpace(q)
 	end
+	look.neckWas, look.neckHeadWas = neckNow, headLocal
 
 	-- The tail: its last `tailLen` studs rise from where they leave the
 	-- ground as one curve to the gun's back, the last bone along the gun.
@@ -1398,6 +1544,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local mouth = headFrame:PointToWorldSpace((MESH.mouthTip - j0) * S)
 	Venom.update(look.venom, model, fx, now, state, t, mouth, venomSound)
 	sounds(look, state, t)
+	impacts(look, state, t, ground, joints[N])
 end
 
 return Look

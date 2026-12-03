@@ -12,10 +12,17 @@
 	           way players come from
 	  Taunt    a living player comes within ARENA.aggro of the middle: it
 	           rears up and hisses at them, then the fight starts
-	  Moves    picked by the target's distance, never the same one twice
-	           running, with a short slither between (ROAM.gap) round the
-	           target, ROAM.keep studs off it, its body trailing; the last
-	           ROAM.ready seconds of it, it stops and stands ready:
+	  Moves    picked by the target's distance (the strike twice as often,
+	           the dive at most every DIVE.cooldown seconds), never the same
+	           one twice running, with a short slither between (ROAM.gap)
+	           round the target, ROAM.keep studs off it, its body trailing;
+	           the last ROAM.ready seconds of it, it stops and stands ready:
+	    Strike   the head drawn back, then darted out down a short strip (the
+	             root lunging on with it for a target further off, frame by
+	             frame): whoever the head passes is bitten and shoved back
+	    Dive     reared up tall over a circle under the target, then the root
+	             is flown along an arc to land short of it, the head slamming
+	             down on it: whoever is in it on the ground is hurt and thrown
 	    Gatling  the tail gun spins up and fires a stream at where the target
 	             was GATLING.lag seconds ago (user: "slightly behind the player
 	             so they have time to dodge"), aimed low, so misses kick up
@@ -30,9 +37,11 @@
 	             it, frame by frame): anyone it runs into is hurt and shoved
 	             aside; then, straight after,
 	    Sweep    the tail swings across half a circle centred on the target
-	             (SWEEP.arc): anyone in it, within reach and on the ground is
-	             hurt and thrown (Movement.Knock). Also its answer to a player
-	             who hugs it
+	             (SWEEP.arc), its far end lagging, then snapping past: anyone
+	             in it, within reach and on the ground is hurt and thrown
+	             (Movement.Knock) as the tail passes them that far out
+	             (SnakeBossBody.sweepAt). Also its answer to a player who hugs
+	             it
 	  Enraged  under half health: more globs, longer bursts, shorter rests
 	  Calm     no living player within ARENA.leash for ARENA.calm seconds:
 	           back to full health and back to the middle
@@ -48,9 +57,11 @@
 	as devices do (SnakeBoss.followTrail, from the same eased heading), eases
 	how it holds itself as they do (how wound the coil is, how much neck,
 	how the tail holds the gun: Shared SnakeBossBody.ease) and puts boxes on
-	the body that gives, stretched out, coiled or anywhere between: seven
-	along the body on the ground, one on the tail and its gun, one on the
-	neck and one on the head (SnakeBossBody.boxes), BOX_EVERY seconds.
+	the body that gives, stretched out, coiled, in the air or anywhere
+	between: seven along the body, two on the tail and its gun, one on the
+	neck and one on the head (SnakeBossBody.boxes), BOX_EVERY seconds. In the
+	dive the trail is laid along the arc it flies, so the body and its boxes
+	follow it through the air, and falls to the ground once it lands.
 
 	Hits on players come straight off the Humanoid (a ForceField blocks them),
 	except the gatling's bullets, which go through Projectiles like any NPC
@@ -80,6 +91,8 @@ local G = SnakeBoss.GATLING
 local V = SnakeBoss.VOLLEY
 local C = SnakeBoss.CHARGE
 local S = SnakeBoss.SWEEP
+local K = SnakeBoss.STRIKE
+local D = SnakeBoss.DIVE
 
 local THINK = 1 / 8
 local TURN_RATE = 3 -- radians a second while it slithers
@@ -122,14 +135,26 @@ type Npc = {
 	frontBefore: Vector3,
 	sweepFrom: number,
 	sweepSpin: number,
-	sweptBefore: number,
+	sweptT: number, -- the sweep's time last frame (how far round the tail was then: SnakeBossBody.sweepAt)
+	strikeTo: Vector3?, -- the strip's end
+	strikeLunge: number, -- studs the root lunges on with the head
+	strikeDir: Vector3, -- the way the head darts
+	snoutBefore: Vector3, -- where the snout was last frame
+	diveAt: Vector3?, -- the circle's middle, on the ground
+	diveFrom: Vector3?, -- where the root left the ground ...
+	diveTo: Vector3?, -- ... and where it lands
+	diveDir: Vector3,
+	landed: boolean,
+	lastDive: number,
 	circle: number, -- which way round its target it slithers (1 or -1)
 	-- the body
 	trail: { Vector3 }, -- Shared SnakeBossTrail
 	trailLast: Vector3,
 	yaw: number, -- the body's heading (SnakeBoss.easeYaw), as devices draw it
 	held: Body.Held, -- how it holds itself (SnakeBossBody.ease), as devices ease it
-	pose: SnakeBoss.Pose, -- where its head is (SnakeBossBody.Shape.pose)
+	pose: SnakeBoss.Pose, -- where its head is: eased toward SnakeBossBody.Shape.pose as devices ease theirs
+	headAt: Vector3, -- (the eased head, in the pose's frame)
+	headDir: Vector3,
 	tip: number?, -- the sweep's tip bearing, sweeping
 	welds: { Weld }, -- the hitboxes' (Entities order), so they can be moved
 	boxesAt: number,
@@ -374,9 +399,47 @@ local function startSweep(npc: Npc, targetRoot: BasePart?)
 	end
 	npc.sweepSpin = S.spin -- always the way that ends where the tail rests (Shared SWEEP.spin)
 	npc.sweepFrom = (SnakeBoss.bearing(toward) - npc.sweepSpin * S.arc / 2) % TAU
-	npc.sweptBefore = 0
+	npc.sweptT = S.windup
 	npc.model:SetAttribute("SweepFrom", npc.sweepFrom)
 	npc.model:SetAttribute("SweepSpin", npc.sweepSpin)
+end
+
+-- The strike's strip: from where it lies the way it faces, as far as the
+-- head reaches, and the lunge on for a target further off (short of the
+-- arena's edge).
+local function aimStrike(npc: Npc, targetRoot: BasePart?)
+	local here = npc.root.Position
+	local from = Vector3.new(here.X, centre.Y, here.Z)
+	local ahead = flat(npc.root.CFrame.LookVector)
+	ahead = if ahead.Magnitude > 1e-3 then ahead.Unit else Vector3.new(0, 0, -1)
+	local distance = if targetRoot then flat(targetRoot.Position - here).Magnitude else 0
+	npc.strikeLunge = math.clamp(distance + 1 - K.reach, 0, math.min(K.lunge, edgeDistance(from, ahead, ARENA.radius - 4)))
+	local to = from + ahead * (K.reach + npc.strikeLunge)
+	local before = npc.strikeTo
+	npc.strikeTo = to
+	if before == nil or (before - to).Magnitude > 0.3 then
+		npc.model:SetAttribute("StrikeTo", to)
+	end
+end
+
+-- The dive's circle: under the target, inside the arena, within reach and
+-- no nearer than its head comes down (DIVE.head on from where it lands).
+local function aimDive(npc: Npc, targetRoot: BasePart?)
+	if targetRoot == nil then
+		return
+	end
+	local here = flat(npc.root.Position)
+	local at = flat(targetRoot.Position)
+	local away = at - here
+	local look = flat(npc.root.CFrame.LookVector)
+	local dir = if away.Magnitude > 1e-3 then away.Unit elseif look.Magnitude > 1e-3 then look.Unit else Vector3.new(0, 0, -1)
+	at = here + dir * math.clamp(away.Magnitude, D.head + 2, D.reach)
+	at = inArena(Vector3.new(at.X, centre.Y, at.Z), ARENA.radius - D.radius * 0.5)
+	local before = npc.diveAt
+	npc.diveAt = at
+	if before == nil or (before - at).Magnitude > 0.3 then
+		npc.model:SetAttribute("DiveAt", at)
+	end
 end
 
 local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePart?)
@@ -400,29 +463,45 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 		aimCharge(npc, targetRoot)
 	elseif move == "sweep" then
 		startSweep(npc, targetRoot)
+	elseif move == "strike" then
+		npc.strikeTo = nil
+		aimStrike(npc, targetRoot)
+	elseif move == "dive" then
+		npc.diveAt = nil
+		npc.landed = false
+		npc.lastDive = now
+		aimDive(npc, targetRoot)
 	end
 end
 
--- Which move, for a target this far off: never the same one twice running.
-local function chooseMove(npc: Npc, distance: number): string?
+-- Which move, for a target this far off: the strike twice as likely as
+-- the others, the dive at most every DIVE.cooldown seconds, never the same
+-- one twice running (while there is anything else).
+local function chooseMove(npc: Npc, distance: number, now: number): string?
 	local options = {}
-	if distance <= S.reach * 0.75 then
-		table.insert(options, "sweep")
-	end
-	if distance >= G.minRange and distance <= G.maxRange then
-		table.insert(options, "gatling")
-	end
-	if distance >= V.minRange and distance <= V.maxRange then
-		table.insert(options, "volley")
-	end
-	if distance >= C.minRange and distance <= C.maxRange then
-		table.insert(options, "charge")
-	end
-	if #options > 1 and npc.lastMove then
-		local i = table.find(options, npc.lastMove)
-		if i then
-			table.remove(options, i)
+	local function offer(move: string, low: number, high: number, weight: number)
+		if distance >= low and distance <= high then
+			for _ = 1, weight do
+				table.insert(options, move)
+			end
 		end
+	end
+	offer("sweep", 0, S.hug, 1)
+	offer("strike", K.minRange, K.maxRange, 2)
+	offer("gatling", G.minRange, G.maxRange, 1)
+	offer("volley", V.minRange, V.maxRange, 1)
+	offer("charge", C.minRange, C.maxRange, 1)
+	if now - npc.lastDive >= D.cooldown then
+		offer("dive", D.minRange, D.maxRange, 1)
+	end
+	local others = {}
+	for _, move in options do
+		if move ~= npc.lastMove then
+			table.insert(others, move)
+		end
+	end
+	if #others > 0 then
+		options = others
 	end
 	if #options == 0 then
 		return nil
@@ -482,7 +561,7 @@ local function think(npc: Npc, now: number)
 	npc.model:SetAttribute("Alert", true)
 	local distance = flat(targetRoot.Position - position).Magnitude
 	if now >= npc.nextMove then
-		local move = chooseMove(npc, distance)
+		local move = chooseMove(npc, distance, now)
 		if move then
 			startMove(npc, move, now, targetRoot)
 			return
@@ -525,8 +604,9 @@ local function layTrail(npc: Npc)
 end
 
 -- The root's path, as devices lay it (Look.update): the body lies back
--- along it, from the same eased heading.
-local function followTrail(npc: Npc, dt: number)
+-- along it, from the same eased heading; in the dive, along the arc it
+-- flies, which falls to the ground once it lands.
+local function followTrail(npc: Npc, now: number, dt: number)
 	local base = SnakeBoss.base(npc.root.CFrame)
 	local here = base.Position
 	local moved = flat(here - npc.trailLast)
@@ -536,20 +616,25 @@ local function followTrail(npc: Npc, dt: number)
 	end
 	npc.trailLast = here
 	npc.yaw = SnakeBoss.easeYaw(npc.yaw, base.LookVector, dt)
-	local rest = SnakeBoss.followTrail(npc.trail, here, moved, CFrame.Angles(0, npc.yaw, 0).LookVector)
+	local settle = if SnakeBoss.airborne(npc.state, now - npc.stateAt) then nil else dt
+	local rest = SnakeBoss.followTrail(npc.trail, here, moved, CFrame.Angles(0, npc.yaw, 0).LookVector, settle)
 	Body.travel(npc.held, moved, rest, dt)
 end
 
 -- How it holds itself, eased every frame as devices ease it (Look.update):
 -- how wound the coil is, how much body stands in the neck, how the tail
--- holds the gun, where the head is.
+-- holds the gun, where the head is (eased toward each move's pose at the
+-- rate devices ease theirs: SnakeBoss.headRate).
 local function holdBody(npc: Npc, now: number, dt: number)
 	local t = now - npc.stateAt
 	local held = npc.held
 	local shape = Body.shapeFor(npc.state, t, npc.model:GetAttribute("Alert") == true, held.speed)
 	local sweep: Body.Sweep? = if npc.state == "sweep" then { from = npc.sweepFrom, spin = npc.sweepSpin, t = t } else nil
 	npc.tip = Body.ease(held, shape, npc.yaw, dt, sweep)
-	npc.pose = shape.pose
+	local ease = 1 - math.exp(-SnakeBoss.headRate(npc.state, t, npc.globs) * dt)
+	npc.headAt = npc.headAt:Lerp(shape.pose.at, ease)
+	npc.headDir = npc.headDir:Lerp(shape.pose.dir.Unit, ease)
+	npc.pose = { at = npc.headAt, dir = npc.headDir, neck = shape.pose.neck }
 	if held.tailLift > 0.001 then
 		-- Where the tail holds the gun, eased on its own body as devices ease
 		-- it on theirs (they lie at another point of the S: near enough).
@@ -760,10 +845,11 @@ local function sweep(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 		end
 	else
 		-- The tail passes each player once, at the angle round the root they
-		-- stand at: on the ground and within reach, they're hit.
-		local swept = SnakeBoss.sweepTurn(t) * S.arc -- players outside the arc are never reached
-		local before = npc.sweptBefore
-		npc.sweptBefore = swept
+		-- stand at, as far round as it has swept that far out (its far end
+		-- lags, then snaps past: SnakeBossBody.sweepAt, as devices draw it):
+		-- inside the half circle, within reach and on the ground, they're hit.
+		local before = npc.sweptT
+		npc.sweptT = t
 		for _, player in Players:GetPlayers() do
 			if npc.resolved[player] then
 				continue
@@ -773,15 +859,16 @@ local function sweep(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 				continue
 			end
 			local offset = flat(root.Position - npc.root.Position)
-			if offset.Magnitude > S.reach then
+			local out = offset.Magnitude
+			if out > S.reach then
 				continue
 			end
 			local rel = ((SnakeBoss.bearing(offset) - npc.sweepFrom) * npc.sweepSpin) % TAU
-			if rel > swept then
-				continue -- not reached yet
+			if rel > S.arc or rel > Body.sweepAt(out, t, npc.sweepSpin) then
+				continue -- outside the half circle, or not reached yet
 			end
 			npc.resolved[player] = true
-			if rel < before then
+			if rel <= Body.sweepAt(out, before, npc.sweepSpin) then
 				continue -- came in behind the tail
 			end
 			local lift = (root.Position.Y - centre.Y) - (humanoid.HipHeight + root.Size.Y / 2)
@@ -792,6 +879,129 @@ local function sweep(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 		end
 	end
 	if t >= SnakeBoss.sweepDone() then
+		endMove(npc, now)
+	end
+end
+
+-- Where the snout is `t` seconds into the strike: its pose on the body's
+-- heading, as devices draw it (and the head's hitbox sits).
+local function snoutAt(npc: Npc, t: number): Vector3
+	local pose = SnakeBoss.strikePose(t)
+	local base = CFrame.new(SnakeBoss.base(npc.root.CFrame).Position) * CFrame.Angles(0, npc.yaw, 0)
+	local dir = base:VectorToWorldSpace(pose.dir.Unit)
+	return base:PointToWorldSpace(pose.at * SnakeBoss.SCALE) + dir * (SnakeBoss.HEAD_LENGTH * SnakeBoss.SCALE)
+end
+
+local function strike(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	if t < K.aimUntil then
+		if targetRoot then
+			turnToward(npc, targetRoot.Position - npc.root.Position, TURN_FAST, dt)
+		end
+		aimStrike(npc, targetRoot) -- the strip follows until it locks
+	end
+	if t < K.draw then
+		return
+	end
+	-- The dart: the head shoots out on the body's heading, and the root
+	-- lunges on with it for a target further off (put along the way frame
+	-- by frame, as the charge's rush).
+	if not npc.rushing then
+		npc.rushing = true
+		npc.rushFrom = npc.root.Position
+		local ahead = flat(npc.root.CFrame.LookVector) -- down the strip (aimStrike)
+		npc.strikeDir = if ahead.Magnitude > 1e-3 then ahead.Unit else CFrame.Angles(0, npc.yaw, 0).LookVector
+		npc.snoutBefore = snoutAt(npc, K.draw)
+		if npc.strikeLunge > 0.05 then
+			npc.humanoid:MoveTo((npc.rushFrom :: Vector3) + npc.strikeDir * npc.strikeLunge)
+			pcall(function()
+				npc.root:SetNetworkOwner(nil)
+			end)
+		end
+	end
+	local dir = npc.strikeDir
+	if npc.strikeLunge > 0.05 then
+		local u = math.clamp((t - K.draw) / K.dart, 0, 1)
+		local position = (npc.rushFrom :: Vector3) + dir * (npc.strikeLunge * SnakeBoss.strikeLunge(t))
+		npc.root.CFrame = CFrame.lookAt(position, position + dir)
+		local speed = 3 * (1 - u) ^ 2 * npc.strikeLunge / K.dart
+		npc.root.AssemblyLinearVelocity = Vector3.new(dir.X * speed, npc.root.AssemblyLinearVelocity.Y, dir.Z * speed)
+	end
+	-- Whoever the head passes, out and held, is bitten once and shoved back.
+	if SnakeBoss.striking(t) then
+		local snout = snoutAt(npc, t)
+		for _, player in Players:GetPlayers() do
+			if npc.hit[player] then
+				continue
+			end
+			local root = livingRoot(player)
+			if root and math.abs(root.Position.Y - snout.Y) < 5 and nearSegment(root.Position, npc.snoutBefore, snout, K.radius + 1) then
+				npc.hit[player] = true
+				hurt(player, K.damage)
+				knock(player, dir * K.shove)
+			end
+		end
+		npc.snoutBefore = snout
+	end
+	if t >= SnakeBoss.strikeDone() then
+		endMove(npc, now)
+	end
+end
+
+local function dive(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	if t < D.aimUntil then
+		aimDive(npc, targetRoot) -- the circle follows the target until it locks
+	end
+	local at = npc.diveAt
+	if at == nil then
+		endMove(npc, now)
+		return
+	end
+	if t < D.rear then
+		turnToward(npc, at - npc.root.Position, TURN_FAST, dt)
+		return
+	end
+	-- The leap: the root is put along the arc every frame, from where it
+	-- stood to DIVE.head short of the circle's middle (the head comes down
+	-- on it), as the charge's rush: the Humanoid sent the same way and the
+	-- velocity set to match, so devices see it fly, not hop.
+	if not npc.rushing then
+		npc.rushing = true
+		local from = npc.root.Position
+		local dir = flat(at - from)
+		dir = if dir.Magnitude > 1e-3 then dir.Unit else flat(npc.root.CFrame.LookVector).Unit
+		local land = inArena(Vector3.new(at.X, centre.Y, at.Z) - dir * D.head, ARENA.radius - 4)
+		npc.diveFrom = from
+		npc.diveTo = Vector3.new(land.X, groundAt(land) + SnakeBoss.ROOT_Y, land.Z)
+		npc.diveDir = dir
+		npc.humanoid:MoveTo(npc.diveTo :: Vector3)
+		pcall(function()
+			npc.root:SetNetworkOwner(nil)
+		end)
+	end
+	local from, to, dir = npc.diveFrom :: Vector3, npc.diveTo :: Vector3, npc.diveDir
+	local u = SnakeBoss.diveFlight(t)
+	local peak = D.lift * flat(to - from).Magnitude
+	local position = from:Lerp(to, u) + Vector3.new(0, 4 * peak * u * (1 - u), 0)
+	npc.root.CFrame = CFrame.lookAt(position, position + dir)
+	if u < 1 then
+		npc.root.AssemblyLinearVelocity = (to - from) / D.flight + Vector3.new(0, 4 * peak * (1 - 2 * u) / D.flight, 0)
+	else
+		npc.root.AssemblyLinearVelocity = Vector3.zero
+		if not npc.landed then
+			-- The slam: everyone in the circle, on the ground, is hurt and
+			-- thrown out of it.
+			npc.landed = true
+			for _, player in playersNear(at, D.radius) do
+				local root = livingRoot(player)
+				if root then
+					hurt(player, D.damage)
+					local away = flat(root.Position - at)
+					knock(player, (if away.Magnitude > 1e-3 then away.Unit else dir) * D.throw)
+				end
+			end
+		end
+	end
+	if t >= SnakeBoss.diveDone() then
 		endMove(npc, now)
 	end
 end
@@ -822,6 +1032,10 @@ local function frame(npc: Npc, now: number, dt: number)
 		charge(npc, now, t, dt, targetRoot)
 	elseif state == "sweep" then
 		sweep(npc, now, t, dt, targetRoot)
+	elseif state == "strike" then
+		strike(npc, now, t, dt, targetRoot)
+	elseif state == "dive" then
+		dive(npc, now, t, dt, targetRoot)
 	end
 end
 
@@ -865,6 +1079,7 @@ local function standAt(npc: Npc, point: Vector3)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	layTrail(npc)
 	npc.held = Body.newHeld(npc.yaw) -- coiled and reared, as devices draw it coming back (Look's freshPose)
+	npc.headAt, npc.headDir = SnakeBoss.POSES.restUp.at, SnakeBoss.POSES.restUp.dir.Unit
 	-- The server turns it every frame, so the server must own its physics
 	-- (see Snakes.standAt).
 	pcall(function()
@@ -948,13 +1163,25 @@ local function build()
 		frontBefore = Vector3.zero,
 		sweepFrom = 0,
 		sweepSpin = S.spin,
-		sweptBefore = 0,
+		sweptT = S.windup,
+		strikeTo = nil,
+		strikeLunge = 0,
+		strikeDir = Vector3.new(0, 0, -1),
+		snoutBefore = Vector3.zero,
+		diveAt = nil,
+		diveFrom = nil,
+		diveTo = nil,
+		diveDir = Vector3.new(0, 0, -1),
+		landed = false,
+		lastDive = -math.huge,
 		circle = 1,
 		trail = {},
 		trailLast = root.Position,
 		yaw = 0,
 		held = Body.newHeld(0),
 		pose = SnakeBoss.POSES.restUp,
+		headAt = SnakeBoss.POSES.restUp.at,
+		headDir = SnakeBoss.POSES.restUp.dir.Unit,
 		tip = nil,
 		welds = {},
 		boxesAt = -math.huge,
@@ -1064,7 +1291,7 @@ function Fight.start()
 			think(npc, now)
 		end
 		frame(npc, now, dt)
-		followTrail(npc, dt)
+		followTrail(npc, now, dt)
 		holdBody(npc, now, dt)
 		placeBoxes(npc, now)
 	end)
