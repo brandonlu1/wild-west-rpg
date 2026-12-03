@@ -6,8 +6,9 @@
 	Set before running:
 		SRC      the inserted model (anywhere in Workspace)
 		BUILDING "Gunsmith" | "Saloon" | "Bank" | "Jail" | "GeneralStore" | "Tailor" | "Saddlery" | "Hotel" | "House" | "Barn"
-		ORIGIN   Vector3: where the kit's (0, 0, 0) goes. Kit (x, y, z) lands at ORIGIN + (x, z, -y),
-		         so building fronts face +Z.
+		PLACE    CFrame: where the kit's (0, 0, 0) goes and which way the building faces. Kit (x, y, z)
+		         lands at PLACE * (x, z, -y), so an unturned front faces +Z. Main Street's are in
+		         Shared/Tables/TownGrid.luau (TownGrid.PLACE[BUILDING]). A Vector3 means CFrame.new(it).
 		TEXTURES the inserted DustwaterTextures model: TexAtlas (trim, posts, letters) and one Tex<Name> per
 		         tiling texture (TexSidingSaloon, TexPlankDeck, TexTinRoof, TexStucco, ...)
 
@@ -36,7 +37,7 @@ local function parse(name: string): (string, { string })
 	return base, string.split(tag, " ")
 end
 
-return function(SRC: Instance, BUILDING: string, ORIGIN: Vector3, TEXTURES: Instance)
+return function(SRC: Instance, BUILDING: string, PLACE: CFrame | Vector3, TEXTURES: Instance)
 	local report = { building = BUILDING }
 
 	-- 1. the texture sets from the carrier
@@ -70,7 +71,8 @@ return function(SRC: Instance, BUILDING: string, ORIGIN: Vector3, TEXTURES: Inst
 	assert(math.abs(d.Magnitude - 200) < 0.05 and math.abs(d.Y) < 0.05, "importer scaled or tilted the model")
 	local yaw = math.atan2(-d.Z, d.X) -- the importer's turn about Y
 	local A = CFrame.new(r0.Position) * CFrame.Angles(0, yaw, 0) * CFrame.new(-REF0)
-	local place = CFrame.new(ORIGIN) * A:Inverse()
+	local at = if typeof(PLACE) == "Vector3" then CFrame.new(PLACE) else PLACE
+	local place = at * A:Inverse()
 
 	-- 3. the building model and its folders
 	local town = workspace:FindFirstChild("Dustwater") or Instance.new("Model")

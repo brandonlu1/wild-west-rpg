@@ -1,15 +1,16 @@
 --!strict
 --[[
-	TownGrid: the hidden furniture grid inside Dustwater's buildings. A sizing reference, nothing
-	snaps to it and players never see it.
+	TownGrid: where Dustwater's buildings stand on Main Street, and the hidden furniture grid inside them.
+	A sizing reference, nothing snaps to it and players never see it.
 
 	One tile is 4 studs, the same tile as the barbershop game's ShopGrid.TILE, so a piece of furniture
 	sized for the barbershop takes the same number of tiles here. Ground floors are 13 studs from floor
 	to ceiling, close to the barbershop's 13.4, so its wall and ceiling heights carry over too.
 
-	Each floor is whole tiles counted from the building's front-left outer corner: column 0 is the left
-	wall, row 0 is the street front, rows count toward the back. The outer row and column of tiles lose
-	about half a stud to the wall (the barbershop has the same half-stud inset).
+	Each floor is whole tiles counted from its front-left corner, in the building's own kit coordinates
+	(x right along the front, y back from the front wall, z up): column 0 is the left side, row 0 is the
+	front, rows count toward the back. The outer row and column of tiles lose about half a stud to the
+	wall (the barbershop has the same half-stud inset).
 
 	In Studio every floor has an invisible part tagged "FurnitureGrid" (Workspace > Dustwater >
 	<Building> > FurnitureGrid) with Tile, Cols, Rows and Floor attributes. To show or hide the lines,
@@ -22,7 +23,7 @@ export type Floor = {
 	rows: number,
 	floorY: number, -- top of the floorboards, studs above the street
 	ceilingY: number,
-	corner: Vector3, -- kit position of the front-left outer corner (x right, y back, z up)
+	corner: Vector3, -- kit position of the floor's front-left corner (x right, y back, z up)
 	blocked: { { number } }?, -- {col, row} tiles the stairs take
 }
 
@@ -36,12 +37,37 @@ local TownGrid = {}
 
 TownGrid.TILE = 4
 
--- Workspace placement of the kit's (0, 0, 0). Kit (x, y, z) sits at ORIGIN + (x, z, -y): fronts face +Z.
-TownGrid.ORIGIN = Vector3.new(-260, 0, 120)
+--[[
+	Main Street (laid out 3 December 2026 from the town plan). The street runs along X, 60 studs from
+	front wall to front wall (Z 38 to 98). The spawn at (0, 0, 0) is the middle of Station Square, on the
+	north side; the Saloon and Hotel face it across the street.
+		North side, fronts facing +Z: Saddlery, Station Square, the empty Brand Forge lot, Bank, Jail.
+		    The Barn stands set back at the west end, doors facing +Z.
+		South side, turned to face -Z: House, Hotel, Saloon, General Store, Gunsmith, Tailor & Hatter.
+
+	PLACE[building] puts that building's kit (0, 0, 0): kit (x, y, z) lands at PLACE * Vector3.new(x, z, -y).
+	The assembler (tools/buildings/assemble.luau) takes the same CFrame.
+]]
+local TURN = CFrame.Angles(0, math.pi, 0) -- south side: front faces -Z
+TownGrid.PLACE = {
+	Barn = CFrame.new(-613, 0, -12),
+	Saddlery = CFrame.new(-409, 0, 38),
+	Bank = CFrame.new(-17, 0, 38),
+	Jail = CFrame.new(-17, 0, 38),
+	House = CFrame.new(373, 0, 98) * TURN,
+	Hotel = CFrame.new(367, 0, 98) * TURN,
+	Saloon = CFrame.new(113, 0, 98) * TURN,
+	GeneralStore = CFrame.new(344, 0, 98) * TURN,
+	Gunsmith = CFrame.new(168, 0, 98) * TURN,
+	Tailor = CFrame.new(480, 0, 98) * TURN,
+} :: { [string]: CFrame }
 
 local SALOON_STAIRS = {
 	{ 12, 7 }, { 13, 7 }, { 12, 8 }, { 13, 8 }, { 12, 9 }, { 13, 9 },
 	{ 12, 10 }, { 13, 10 }, { 12, 11 }, { 13, 11 }, { 12, 12 }, { 13, 12 },
+}
+local HOTEL_STAIRS = { -- the top step reaches half a stud into the dining room, at ceiling height
+	{ 5, 2 }, { 6, 2 }, { 5, 3 }, { 6, 3 }, { 5, 4 }, { 6, 4 }, { 5, 5 }, { 6, 5 }, { 5, 6 }, { 6, 6 },
 }
 
 TownGrid.BUILDINGS = {
@@ -58,6 +84,43 @@ TownGrid.BUILDINGS = {
 	Jail = {
 		Office = { cols = 6, rows = 8, floorY = 1, ceilingY = 14, corner = Vector3.new(162, 0, 0) },
 		Cells = { cols = 4, rows = 6, floorY = 1, ceilingY = 15, corner = Vector3.new(186, 8, 0) },
+	},
+	GeneralStore = {
+		Ground = { cols = 12, rows = 12, floorY = 1, ceilingY = 14, corner = Vector3.new(214, 0, 0) },
+	},
+	Tailor = {
+		Ground = { cols = 8, rows = 10, floorY = 1, ceilingY = 14, corner = Vector3.new(274, 0, 0) },
+	},
+	Saddlery = {
+		Ground = { cols = 8, rows = 10, floorY = 1, ceilingY = 14, corner = Vector3.new(318, 0, 0) },
+	},
+	Hotel = {
+		Lobby = { cols = 12, rows = 7, floorY = 1, ceilingY = 14, corner = Vector3.new(362, 0, 0), blocked = HOTEL_STAIRS },
+		Dining = { cols = 12, rows = 6, floorY = 1, ceilingY = 14, corner = Vector3.new(362, 28, 0) },
+		Suite1 = { cols = 5, rows = 7, floorY = 14.3, ceilingY = 28, corner = Vector3.new(362, 0, 0) },
+		Suite2 = { cols = 5, rows = 7, floorY = 14.3, ceilingY = 28, corner = Vector3.new(390, 0, 0) },
+		Hall = { cols = 12, rows = 2, floorY = 14.3, ceilingY = 28, corner = Vector3.new(362, 28, 0) },
+		Room1 = { cols = 4, rows = 4, floorY = 14.3, ceilingY = 28, corner = Vector3.new(362, 36, 0) },
+		Room2 = { cols = 4, rows = 4, floorY = 14.3, ceilingY = 28, corner = Vector3.new(378, 36, 0) },
+		Room3 = { cols = 4, rows = 4, floorY = 14.3, ceilingY = 28, corner = Vector3.new(394, 36, 0) },
+	},
+	House = {
+		Front = { cols = 8, rows = 6, floorY = 1, ceilingY = 14, corner = Vector3.new(422, 0, 0) },
+		Bedroom = { cols = 5, rows = 4, floorY = 1, ceilingY = 14, corner = Vector3.new(422, 24, 0) },
+		Pantry = { cols = 3, rows = 4, floorY = 1, ceilingY = 14, corner = Vector3.new(442, 24, 0) },
+	},
+	Barn = {
+		StallL1 = { cols = 3, rows = 3, floorY = 0.3, ceilingY = 12.2, corner = Vector3.new(466, 0, 0) },
+		StallR1 = { cols = 3, rows = 3, floorY = 0.3, ceilingY = 12.2, corner = Vector3.new(494, 0, 0) },
+		StallL2 = { cols = 3, rows = 3, floorY = 0.3, ceilingY = 12.2, corner = Vector3.new(466, 12, 0) },
+		StallR2 = { cols = 3, rows = 3, floorY = 0.3, ceilingY = 12.2, corner = Vector3.new(494, 12, 0) },
+		StallL3 = { cols = 3, rows = 3, floorY = 0.3, ceilingY = 12.2, corner = Vector3.new(466, 24, 0) },
+		StallR3 = { cols = 3, rows = 3, floorY = 0.3, ceilingY = 12.2, corner = Vector3.new(494, 24, 0) },
+		StallL4 = { cols = 3, rows = 3, floorY = 0.3, ceilingY = 12.2, corner = Vector3.new(466, 36, 0) },
+		StallR4 = { cols = 3, rows = 3, floorY = 0.3, ceilingY = 12.2, corner = Vector3.new(494, 36, 0) },
+		Aisle = { cols = 4, rows = 12, floorY = 0.3, ceilingY = 31.91, corner = Vector3.new(478, 0, 0) },
+		LoftL = { cols = 3, rows = 12, floorY = 12.6, ceilingY = 26.12, corner = Vector3.new(466, 0, 0) },
+		LoftR = { cols = 3, rows = 12, floorY = 12.6, ceilingY = 26.12, corner = Vector3.new(494, 0, 0) },
 	},
 } :: { [string]: { [string]: Floor } }
 
@@ -86,7 +149,7 @@ function TownGrid.tileCentre(building: string, floor: string, col: number, row: 
 	assert(col >= 0 and col < f.cols and row >= 0 and row < f.rows, "TownGrid.tileCentre: tile off the floor")
 	local x = f.corner.X + (col + 0.5) * TownGrid.TILE
 	local y = f.corner.Y + (row + 0.5) * TownGrid.TILE
-	return TownGrid.ORIGIN + Vector3.new(x, f.floorY, -y)
+	return TownGrid.PLACE[building] * Vector3.new(x, f.floorY, -y)
 end
 
 return table.freeze(TownGrid)

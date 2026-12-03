@@ -494,8 +494,11 @@ def tiles_over(X, Y, x0, x1, y0, y1):
 def grid(building, floor, x, y, z, w, d, ceiling, blocked=()):
     """A floor's furniture grid: whole 4-stud tiles from the outer corner (x, y), floor top z. Reference only."""
     assert abs(w / TILE - round(w / TILE)) < 1e-6 and abs(d / TILE - round(d / TILE)) < 1e-6, (building, w, d)
-    GRIDS.append(dict(building=building, floor=floor, x=x, y=y, z=z, cols=round(w / TILE), rows=round(d / TILE),
-                      ceiling=ceiling, blocked=sorted(set(blocked))))
+    cols, rows = round(w / TILE), round(d / TILE)
+    # a stair can run past the floor's edge (the hotel's top step ends in the dining room): keep only this floor's tiles
+    blocked = sorted({(c, r) for c, r in blocked if 0 <= c < cols and 0 <= r < rows})
+    GRIDS.append(dict(building=building, floor=floor, x=x, y=y, z=z, cols=cols, rows=rows,
+                      ceiling=ceiling, blocked=[list(t) for t in blocked]))
 
 # ------------------------------------------------------------------ geometry builder
 
