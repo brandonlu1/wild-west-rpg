@@ -9,20 +9,26 @@ ground and then pounce out at the player doing damage and clinging on to
 them."
 
 Built after photos of the Arizona blonde tarantula (Aphonopelma chalcodes):
-a low oval carapace with a dark pit (fovea) and grooves running out from
-it, eight eyes on a small mound at the front, two big hairy jaws
-(chelicerae) with black fangs folded under them, a waist (pedicel) and a
-big oval abdomen with two finger spinnerets, eight legs of three visible
-parts (femur; patella + tibia; metatarsus + tarsus with a blunt padded
-foot) and two short leg-like pedipalps in front. Hair is shown the way the
-user liked for animals: clean tapered spikes with lighter tips, in mesh
-vertex colours (no textures; the game leaves these parts white).
+a low smooth carapace dome with eight eyes set into its front in a tight
+cluster, the jaws (chelicerae) as one block with black fangs folded under
+it, a waist (pedicel) and a big oval abdomen with two finger spinnerets,
+eight legs of three visible parts (femur; patella + tibia; metatarsus +
+tarsus with a blunt padded foot) and two short leg-like pedipalps in front.
+The head is kept simple on purpose (user, 2026-12-03: "make his head a
+simpler shape").
+
+Cheap to draw (user, 2026-12-03: least memory, best client fps; "skip the
+fur ... add a few big fur things like we did for the wolves"): fur is a few
+dozen big flat tufts with lighter tips, not strands; low-sided tubes; colours
+in mesh vertex colours, no textures (the game leaves these parts white).
+The leg pieces are drawn ten times each (eight legs, two palps): keep them
+lean. About 13k triangles drawn per tarantula, 1.2k per burrow.
 
 Rigid pieces, like the Giant Scorpion: the game places and poses every
 piece by code (Client TarantulaRenderer: IK legs). One mesh per kind of
 piece; legs of other lengths stretch it along its length.
 
-  Carapace    the head shield (fovea, grooves, hair fringe) + eye mound
+  Carapace    the head shield (a smooth dome, a pale fringe of tufts)
   Eyes        the eight eyes (the game colours them; they glint in the burrow)
   Chelicerae  both jaws
   Sternum     the underside with the eight coxae
@@ -156,13 +162,43 @@ class Build:
     def tube(self, stations, paint, n=12, per=3):
         self.add(lambda bm: lk.path_loft(bm, stations, n=n, rings_per_station=per), paint)
 
-    def hair(self, base, direction, length, radius, c0, c1, bend=(0, 0, 0), samples=2, n=3):
-        base = Vector(base)
-        d = Vector(direction).normalized()
+    def tuft(self, base, direction, length, width, out, c0, c1, bend=0.0, squash=0.4, n=4, samples=3):
+        """One big clean fur spike (the wolves' style, cheap): a flat, curved
+        blade lying back along the body, `width` across and `width * squash`
+        thick (the flat side facing `out`), curling away from the body by
+        `bend` * length, base colour c0 shading to a lighter tip c1. Sink the
+        base into the surface. n=4, samples=3 is 24 triangles."""
+        base, d, out = Vector(base), Vector(direction).normalized(), Vector(out).normalized()
+        ax = d.cross(out)
+        ax = ax.normalized() if ax.length > 1e-6 else d.orthogonal().normalized()
+        ay = ax.cross(d).normalized()
+        tip = base + d * length
+        curl = ay * (bend * length)
+
+        def at(t):
+            return base + (tip - base) * t + curl * (t * t)
+
+        def make(bm):
+            rings = []
+            for s in range(samples):
+                t = s / samples
+                c, r = at(t), width * (1 - t ** 1.6)  # a lock: full most of the way, pinched at the tip
+                rings.append([bm.verts.new(lk.to_blender(c + ax * (r * math.cos(2 * math.pi * k / n))
+                                                         + ay * (r * squash * math.sin(2 * math.pi * k / n))))
+                              for k in range(n)])
+            end = bm.verts.new(lk.to_blender(at(1.0)))
+            root = bm.verts.new(lk.to_blender(base - d * width * 0.5))
+            for ra, rb in zip(rings, rings[1:]):
+                for k in range(n):
+                    bm.faces.new((ra[k], ra[(k + 1) % n], rb[(k + 1) % n], rb[k]))
+            for k in range(n):
+                bm.faces.new((rings[-1][k], rings[-1][(k + 1) % n], end))
+                bm.faces.new((rings[0][(k + 1) % n], rings[0][k], root))
 
         def paint(p):
-            return lerp(c0, c1, ((p - base).dot(d) / length) ** 0.7 if (p - base).dot(d) > 0 else 0)
-        self.add(lambda bm: lk.horn(bm, base, d, length, radius, bend, samples=samples, n=n), paint)
+            u = (p - base).dot(d) / length
+            return lerp(c0, c1, max(u, 0.0) ** 0.8)
+        self.add(make, paint)
 
     def ball(self, centre, r, paint, segs=10):
         self.add(lambda bm: lk.ball(bm, centre, r, segs=segs), paint)
@@ -205,18 +241,6 @@ def piece(name, kind, build, chord=None, pivot=(0, 0, 0)):
     return obj
 
 
-def golden(count, t0, t1, skip_below=-2.0):
-    """(t, th) spread evenly over a tube: t along it, th round it (golden angle)."""
-    out = []
-    for i in range(count):
-        t = t0 + (t1 - t0) * (i + 0.5) / count
-        th = (i * 2.39996323) % (2 * math.pi)
-        if math.sin(th) < skip_below:
-            continue
-        out.append((t, th))
-    return out
-
-
 # ---------------------------------------------------------------- the body
 lk.reset_scene()
 
@@ -233,7 +257,6 @@ CARA_KEYS = [
     {"t": 0.93, "cy": 1.1, "rx": 0.62, "top": 0.18, "bot": 0.11, "p": 2.3},
     {"t": 1.0, "cy": 1.1, "rx": 0.3, "top": 0.08, "bot": 0.08, "p": 2.2},
 ]
-FOVEA = Vector((0, 1.45, -1.28))
 
 
 def cara_paint(p):
@@ -245,25 +268,15 @@ def cara_paint(p):
 
 
 def carapace(B):
-    B.loft(CARA_KEYS, *CARA_Z, cara_paint, samples=28, n=36)
-    # Hair: a fringe round the rim pointing out and down, a short coat on top
-    # pointing back.
+    # (user, 2026-12-03: least memory and best client fps; a few big fur
+    # tufts like the wolves' instead of strand hair. The dome itself is bare.)
+    B.loft(CARA_KEYS, *CARA_Z, cara_paint, samples=12, n=22)
+    # A pale fringe: a few tufts along each side of the rim, swept back.
     z0, z1 = CARA_Z
-    for i in range(40):
-        t = 0.04 + 0.92 * i / 39
+    for t in (0.3, 0.48, 0.66, 0.84):
         for side in (-1, 1):
-            at, out = lk.surface(CARA_KEYS, z0, z1, t, math.pi / 2 - side * (math.pi / 2 - 0.25))
-            d = Vector((out.x, -0.3, -0.15 if t < 0.5 else 0.25))
-            B.hair(at, d, 0.2 * (0.8 + 0.4 * ((i * 0.618) % 1)), 0.02, C["cara"], C["caraHair"])
-    for t, th in golden(150, 0.06, 0.94):
-        if not (0.45 < th < 2.7):
-            continue
-        at, out = lk.surface(CARA_KEYS, z0, z1, t, th)
-        if (Vector((at.x, 0, at.z)) - Vector((0, 0, FOVEA.z))).length < 0.16:
-            continue
-        if at.z < -2.02 and abs(at.x) < 0.42:
-            continue  # bare round the eyes
-        B.hair(at, out * 0.2 + Vector((0, 0.05, 1)), 0.15 * (0.8 + 0.4 * ((t * 9.1) % 1)), 0.016, C["cara"], C["caraHair"])
+            at, out = lk.surface(CARA_KEYS, z0, z1, t, math.pi / 2 - side * (math.pi / 2 - 0.2))
+            B.tuft(at - out * 0.03, Vector((out.x * 0.7, -0.15, 1)), 0.34, 0.07, out, C["cara"], C["caraHair"], bend=0.15)
 
 
 EYES = [  # right side, set into the dome: (t along the carapace, angle off the top, radius); the left mirrors
@@ -279,7 +292,7 @@ def eyes(B):
     for t, a, r in EYES:
         for side in (-1, 1):
             at, out = lk.surface(CARA_KEYS, z0, z1, t, math.pi / 2 - side * a)
-            B.ball(tuple(at - out * r * 0.35), r, (255, 255, 255), segs=10)
+            B.ball(tuple(at - out * r * 0.35), r, (255, 255, 255), segs=8 if r > 0.06 else 6)
 
 
 def chelicerae(B):
@@ -296,12 +309,7 @@ def chelicerae(B):
     def paint(p):
         return lerp(C["jaw"], C["fang"], 0.8) if abs(p.x) < 0.04 else C["jaw"]
 
-    B.loft(keys, z0, z1, paint, samples=12, n=32)
-    for t, th in golden(70, 0.12, 0.95, skip_below=0.0):
-        at, out = lk.surface(keys, z0, z1, t, th)
-        if abs(at.x) < 0.07:
-            continue  # keep the seam clear
-        B.hair(at, out * 0.3 + Vector((0, 0.15, -1)), 0.12, 0.015, C["jaw"], C["jawHair"])
+    B.loft(keys, z0, z1, paint, samples=8, n=24)
 
 
 def sternum(B):
@@ -310,7 +318,7 @@ def sternum(B):
         {"t": 0.2, "cy": 0.95, "rx": 0.55, "top": 0.12, "bot": 0.11, "p": 2.4},
         {"t": 0.6, "cy": 0.95, "rx": 0.6, "top": 0.12, "bot": 0.12, "p": 2.4},
         {"t": 1.0, "cy": 0.97, "rx": 0.3, "top": 0.1, "bot": 0.08},
-    ], -2.35, -0.6, C["sternum"], samples=12, n=20)
+    ], -2.35, -0.6, C["sternum"], samples=6, n=14)
     # The coxae: a thick stub out to every hip (and the pedipalps').
     for side in (-1, 1):
         for hip in HIPS + [PALP_HIP]:
@@ -320,10 +328,10 @@ def sternum(B):
             B.tube([(tuple(inner), r * 0.9, r * 0.85, r * 0.85),
                     (tuple(inner.lerp(outer, 0.6)), r * 1.05, r, r),
                     (tuple(outer + (outer - inner).normalized() * 0.08), r * 0.95, r * 0.9, r * 0.9)],
-                   C["leg"], n=12)
+                   C["leg"], n=8, per=1)
     # The waist, from under the carapace back into the abdomen.
     B.tube([((0, 1.08, -0.7), 0.22, 0.18, 0.18), ((0, 1.12, -0.4), 0.2, 0.17, 0.17),
-            ((0, 1.15, -0.15), 0.22, 0.2, 0.2)], C["sternum"], n=12)
+            ((0, 1.15, -0.15), 0.22, 0.2, 0.2)], C["sternum"], n=8, per=1)
 
 
 ABD_Z = (-0.55, 2.45)
@@ -338,33 +346,43 @@ ABD_KEYS = [
 ]
 
 
+PATCH_R = 0.5  # the dark patch on top toward the rear
+
+
 def abd_paint(p):
     # A bare darker patch on the back toward the rear (where it flicks hair from).
     rear = Vector((0, 2.15, 1.3))
-    if p.y > 1.75 and (Vector((p.x * 0.9, p.y, p.z)) - rear).length < 0.75:
+    if p.y > 1.75 and (Vector((p.x * 0.9, p.y, p.z)) - rear).length < PATCH_R:
         return C["bald"]
     return C["abd"]
 
 
 def abdomen(B):
     z0, z1 = ABD_Z
-    B.loft(ABD_KEYS, z0, z1, abd_paint, samples=28, n=36)
+    B.loft(ABD_KEYS, z0, z1, abd_paint, samples=14, n=22)
     # Spinnerets: two fingers at the back.
     for side in (-1, 1):
         B.tube([((side * 0.1, 1.2, 2.2), 0.09, 0.08, 0.08), ((side * 0.2, 1.24, 2.6), 0.08, 0.075, 0.075),
-                ((side * 0.27, 1.32, 2.85), 0.05, 0.05, 0.05)], C["spin"], n=8)
-    # Hair: longer on the sides and the rear, back-swept; none underneath.
-    # (the patch of short dark hair on top is where it flicks its urticating
-    # hairs from; the long red-orange coat grows round it)
-    for t, th in golden(560, 0.1, 0.97, skip_below=-0.55):
-        at, out = lk.surface(ABD_KEYS, z0, z1, t, th)
-        if at.y > 1.75 and (Vector((at.x * 0.9, at.y, at.z)) - Vector((0, 2.15, 1.3))).length < 0.75:
-            B.hair(at, out * 0.3 + Vector((0, 0.05, 1)), 0.14, 0.02, C["bald"], lerp(C["bald"], C["abdHair"], 0.3))
-            continue
-        side_ness = abs(math.cos(th))
-        length = 0.3 + 0.16 * side_ness + 0.15 * max(t - 0.6, 0) / 0.4
-        length *= 0.75 + 0.5 * ((t * 11.7 + th * 3.1) % 1)
-        B.hair(at, out * 0.35 + Vector((0, 0.05, 1)), length, 0.022, C["abd"], C["abdHair"], bend=out * 0.08)
+                ((side * 0.27, 1.32, 2.85), 0.05, 0.05, 0.05)], C["spin"], n=5, per=1)
+    # The fur: rows of big red-orange tufts swept back, longer on the sides
+    # and toward the rear, none underneath; the dark patch on top (where it
+    # flicks its itchy hairs from) stays bare.
+    # A few broad locks lying close in overlapping rows (each row offset by
+    # half a step), tips curling out: a shaggy coat, not quills.
+    even = (-0.3, 0.45, 1.2, 1.94, 2.7, 3.45)
+    odd = (0.08, 0.83, 1.57, 2.31, 3.06)
+    rows = (  # (t along, angles round from +x (pi/2 = the top), length)
+        (0.2, odd, 0.6), (0.4, even, 0.72), (0.6, odd, 0.8), (0.8, even, 0.8), (0.95, (0.6, 1.57, 2.54), 0.62),
+    )
+    patch = Vector((0, 2.15, 1.3))
+    for r, (t, angles, length) in enumerate(rows):
+        for i, th in enumerate(angles):
+            at, out = lk.surface(ABD_KEYS, z0, z1, t, th)
+            if at.y > 1.75 and (Vector((at.x * 0.9, at.y, at.z)) - patch).length < PATCH_R:
+                continue
+            L = length * (0.85 + 0.3 * (((r * 7 + i) * 0.618) % 1)) * (1 + 0.15 * abs(math.cos(th)))
+            B.tuft(at - out * 0.06, out * 0.18 + Vector((0, 0.03, 1)), L, 0.3, out, C["abd"], C["abdHair"],
+                   bend=0.35, squash=0.28, n=4, samples=3)
 
 
 def fang(B):
@@ -376,7 +394,7 @@ def fang(B):
         {"t": 0.7, "rx": 0.055, "top": 0.05, "bot": 0.05, "cy": -0.07},
         {"t": 1.0, "rx": 0.006, "top": 0.006, "bot": 0.006, "cy": -0.2},
     ]
-    B.loft(keys, 0.08, -FANG_LEN, lambda p: lerp(C["fangBase"], C["fang"], (0.08 - p.z) / 0.3), samples=12, n=12)
+    B.loft(keys, 0.08, -FANG_LEN, lambda p: lerp(C["fangBase"], C["fang"], (0.08 - p.z) / 0.3), samples=7, n=8)
 
 
 piece("Carapace", "body", carapace)
@@ -388,31 +406,39 @@ piece("Fang", "fang", fang)
 
 
 # ---------------------------------------------------------------- the legs
-def leg_hair(B, keys, z0, z1, count, length, base_c, tip_c, t0=0.1, t1=0.92):
-    # Thin hairs lying back along the part (toward its far end), as on a real
-    # tarantula: a soft halo round the leg, fur not thorns.
-    for t, th in golden(count, t0, t1, skip_below=-0.85):
-        at, out = lk.surface(keys, z0, z1, t, th)
-        L = length * (0.6 + 0.7 * ((t * 7.3 + th) % 1))
-        B.hair(at, out * 0.35 + Vector((0, 0, -1)), L, 0.017, base_c, tip_c, bend=out * 0.05)
+def leg_cuff(B, keys, z0, z1, t, length, base_c, tip_c, width=0.13):
+    # Fur shown the stylized way (the wolves'): not hairs all over but a cuff
+    # of a few broad overlapping locks round the end of the part, pointing
+    # down the leg and flaring a little, over the joint (which also hides the
+    # seam to the next piece). The rest of the leg stays smooth. These legs
+    # are drawn ten times (eight legs, two palps): every triangle counts tenfold.
+    for i, a in enumerate((-1.7, -0.85, 0.0, 0.85, 1.7)):
+        at, out = lk.surface(keys, z0, z1, t, math.pi / 2 + a)
+        L = length * (0.9 + 0.2 * ((i * 0.618) % 1))
+        B.tuft(at - out * 0.05, out * 0.3 + Vector((0, 0, -1)), L, width, out, base_c, tip_c, bend=0.25, squash=0.3)
 
 
-FEMUR_KEYS = [
+def thick(keys, k=1.15):
+    """Leg keys made thicker: without strand hair the leg itself carries the bulk."""
+    return [{**key, **{f: key[f] * k for f in ("rx", "top", "bot") if f in key}} for key in keys]
+
+
+FEMUR_KEYS = thick([
     {"t": 0.0, "rx": 0.17, "top": 0.17, "bot": 0.17},
     {"t": 0.1, "rx": 0.21, "top": 0.22, "bot": 0.2, "p": 2.2},
     {"t": 0.5, "rx": 0.2, "top": 0.21, "bot": 0.19, "p": 2.2},
     {"t": 0.88, "rx": 0.19, "top": 0.2, "bot": 0.18, "p": 2.2},
     {"t": 1.0, "rx": 0.14, "top": 0.14, "bot": 0.13},
-]
+])
 
 
 def femur(B):
     z0, z1 = REF[0] / 2 + 0.12, -REF[0] / 2 - 0.04
-    B.loft(FEMUR_KEYS, z0, z1, C["leg"], samples=14, n=16)
-    leg_hair(B, FEMUR_KEYS, z0, z1, 80, 0.36, C["leg"], C["legHair"])
+    B.loft(FEMUR_KEYS, z0, z1, C["leg"], samples=8, n=10)
+    leg_cuff(B, FEMUR_KEYS, z0, z1, 0.8, 0.46, C["leg"], C["legHair"])
 
 
-TIBIA_KEYS = [
+TIBIA_KEYS = thick([
     {"t": 0.0, "rx": 0.14, "top": 0.14, "bot": 0.13},
     {"t": 0.07, "rx": 0.195, "top": 0.205, "bot": 0.18},  # the patella (knee)
     {"t": 0.2, "rx": 0.17, "top": 0.18, "bot": 0.16},
@@ -420,7 +446,7 @@ TIBIA_KEYS = [
     {"t": 0.33, "rx": 0.175, "top": 0.18, "bot": 0.165, "p": 2.2},
     {"t": 0.88, "rx": 0.16, "top": 0.17, "bot": 0.15, "p": 2.2},
     {"t": 1.0, "rx": 0.12, "top": 0.12, "bot": 0.11},
-]
+])
 
 
 def tibia_paint(p):
@@ -433,11 +459,11 @@ def tibia_paint(p):
 
 def tibia(B):
     z0, z1 = REF[1] / 2 + 0.06, -REF[1] / 2 - 0.04
-    B.loft(TIBIA_KEYS, z0, z1, tibia_paint, samples=20, n=16)
-    leg_hair(B, TIBIA_KEYS, z0, z1, 80, 0.34, C["shin"], C["shinHair"], t0=0.12)
+    B.loft(TIBIA_KEYS, z0, z1, tibia_paint, samples=12, n=10)
+    leg_cuff(B, TIBIA_KEYS, z0, z1, 0.8, 0.42, C["shin"], C["shinHair"])
 
 
-TARSUS_KEYS = [
+TARSUS_KEYS = thick([
     {"t": 0.0, "rx": 0.12, "top": 0.12, "bot": 0.11},
     {"t": 0.08, "rx": 0.14, "top": 0.145, "bot": 0.13, "p": 2.2},
     {"t": 0.58, "rx": 0.125, "top": 0.125, "bot": 0.12, "p": 2.2, "cy": 0.0},
@@ -445,7 +471,7 @@ TARSUS_KEYS = [
     {"t": 0.7, "rx": 0.125, "top": 0.12, "bot": 0.115, "cy": 0.02},
     {"t": 0.93, "rx": 0.14, "top": 0.11, "bot": 0.14, "p": 2.4, "cy": 0.07},  # the padded foot
     {"t": 1.0, "rx": 0.07, "top": 0.05, "bot": 0.07, "cy": 0.1},
-]
+])
 
 
 def tarsus(B):
@@ -456,18 +482,7 @@ def tarsus(B):
             return C["pad"]
         u = (z0 - p.z) / (z0 - z1)
         return lerp(C["shin"], C["foot"], (u - 0.55) / 0.12)
-    B.loft(TARSUS_KEYS, z0, z1, paint, samples=22, n=16)
-    for t, th in golden(70, 0.08, 0.9, skip_below=-0.85):
-        at, out = lk.surface(TARSUS_KEYS, z0, z1, t, th)
-        L = 0.28 * (0.6 + 0.7 * ((t * 7.3 + th) % 1))
-        base_c = C["shin"] if t < 0.6 else C["foot"]
-        tip_c = C["shinHair"] if t < 0.6 else lerp(C["foot"], C["shinHair"], 0.5)
-        B.hair(at, out * 0.35 + Vector((0, 0, -1)), L, 0.016, base_c, tip_c, bend=out * 0.05)
-    # The foot's tuft: short pale hairs fanning forward round the tip.
-    for k in range(7):
-        a = math.pi * (0.15 + 0.7 * k / 6)
-        at, out = lk.surface(TARSUS_KEYS, z0, z1, 0.94, a)
-        B.hair(at, out * 0.5 + Vector((0, 0, -1)), 0.16, 0.03, C["foot"], C["pad"])
+    B.loft(TARSUS_KEYS, z0, z1, paint, samples=12, n=10)
 
 
 piece("Femur", "limb", femur, chord=REF[0])
@@ -493,8 +508,8 @@ def mound_height(r, a):
 
 
 def burrow_mound(B):
-    rings = [1.32, 1.38, 1.44, 1.5, 1.6, 1.7, 1.75, 1.95, 2.2, 2.5, 2.8, 3.1, 3.4]
-    n = 40
+    rings = [1.32, 1.44, 1.6, 1.75, 2.0, 2.4, 2.9, 3.4]
+    n = 24
     verts = []
     for r in rings:
         row = []
@@ -522,8 +537,8 @@ def burrow_mound(B):
 
 
 def burrow_silk(B):
-    # A silk collar lining the rim, and trip lines out across the sand.
-    n = 32
+    # A silk collar lining the rim, and a few trip lines out across the sand.
+    n = 24
     def make(bm):
         rows = []
         for r, y, th in ((1.36, 0.07, 0.0), (1.47, 0.25, 0.0), (1.57, 0.31, 0.0)):
@@ -538,22 +553,22 @@ def burrow_silk(B):
             for i in (0, -1):
                 bm.faces.new((outer[i][k], outer[i][(k + 1) % n], inner[i][(k + 1) % n], inner[i][k]))
     B.add(make, C["silk"])
-    for k in range(7):
-        a = 2 * math.pi * (k + 0.3 * math.sin(k * 2.1)) / 7
+    for k in range(4):
+        a = 2 * math.pi * (k + 0.3 * math.sin(k * 2.1)) / 4 + 0.4
         d = Vector((math.cos(a), 0, math.sin(a)))
         reach = 1.5 + 1.1 * ((k * 0.618) % 1)
         stations = []
         for i in range(5):
             r = 1.58 + reach * i / 4
             stations.append((tuple(d * r + Vector((0, mound_height(r, a) + 0.025, 0))), 0.012 - 0.0015 * i, 0.008, 0.008))
-        B.tube(stations, C["silk"], n=4, per=3)
+        B.tube(stations, C["silk"], n=3, per=2)
 
 
 def burrow_hole(B):
     # The dark hole the tarantula hides in: a dark disc just over the ground
     # inside the rim (everything under it is out of sight), shading up to
     # the rim.
-    n = 40
+    n = 24
     radii = [0.95, 1.22, 1.42]
 
     def ring(bm, r, y):
