@@ -40,11 +40,23 @@
 	           shows the path (ChargeFrom, ChargeTo), then rushes down it:
 	           anyone it runs into is hurt and shoved aside
 	  sweep    straight after a charge: a red half circle on the target's
-	           side while the tail lies out low and draws back to one end of
-	           it, then swings across it, half a turn, the coil turning with
-	           it (SweepFrom, SweepSpin; SWEEP.arc), ending where it rests:
-	           anyone in the half circle and on the ground is hurt and thrown
-	           (Movement Knock). Jump it, get out of it or get behind it
+	           side while the long end of its body unwinds from the coil and
+	           draws back to one end of it, then swings across it, half a
+	           turn, the coil turning with it (SweepFrom, SweepSpin;
+	           SWEEP.arc), the gun at its end lagging behind, then snapping
+	           ahead and slamming down at the end: anyone in the half circle
+	           and on the ground is hurt and thrown (Movement Knock). Jump it,
+	           get out of it or get behind it
+	  strike   pulls its head back and rattles while a short red strip shows
+	           where it will bite (StrikeTo), then darts its head out down it
+	           (the body lunging on a few studs for a target further off) and
+	           snaps back: anyone the head passes is bitten and shoved back.
+	           Quick, and the move it picks most
+	  dive     rears up tall while a red circle under the target follows them
+	           (DiveAt), then launches head-first in an arc, its body
+	           following the arc through the air (its trail), and slams down
+	           on the circle: anyone in it is hurt and thrown out of it. A
+	           short freeze, a ring of sand, and it slithers on from there
 	  down     knocked out;  gone  hidden until it comes back
 	Under half health it is `Enraged`: more globs, longer bursts, shorter
 	rests between moves.
@@ -98,6 +110,8 @@ SnakeBoss.NECK = {
 	reared = 8, -- reared out of the coil in a tall S (snakeboss.py NECK_REARED)
 	slither = 6, -- reared while slithering: the neck rises from right under the head (with 8, the spare length kinked behind the head)
 	ready = 9, -- stretched out and still, the front raised in an S to strike
+	rear = 11, -- reared up tall before the dive, nearly straight (a tall S had more neck to shed as it leapt than the body could take back)
+	fly = 3.4, -- in the air, the head leading the arc
 }
 local NECK = SnakeBoss.NECK
 SnakeBoss.POSES = {
@@ -113,14 +127,32 @@ SnakeBoss.POSES = {
 	rush = { at = Vector3.new(0, 1.5, -2.9), dir = Vector3.new(0, -0.05, -1), neck = NECK.low },
 	sweep = { at = Vector3.new(0, 4.8, -2.4), dir = Vector3.new(0, -0.22, -1), neck = 7 },
 	limp = { at = Vector3.new(0, 0.6, -2.8), dir = Vector3.new(0, -0.25, -1), neck = NECK.low },
+	strikeDraw = { at = Vector3.new(0, 6.6, 0.6), dir = Vector3.new(0, -0.2, -1), neck = NECK.ready }, -- drawn back over its body, the S wound tight
+	strikeOut = { at = Vector3.new(0, 1.6, -8.6), dir = Vector3.new(0, -0.1, -1), neck = NECK.ready }, -- the bite: the neck all but straight
+	diveRear = { at = Vector3.new(0, 9.8, 1.8), dir = Vector3.new(0, -0.6, -1), neck = NECK.rear }, -- reared up tall, looking down at the target
+	diveSlam = { at = Vector3.new(0, 0.5, -3.6), dir = Vector3.new(0, -0.4, -1), neck = 3.6 }, -- landed, its snout in the sand
 }
 SnakeBoss.HEAD_LENGTH = 3.0 -- studs (scale 1) from the back of the head to the snout
 
+local function smoothstep(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+
+function SnakeBoss.lerpPose(a: Pose, b: Pose, p: number): Pose
+	return { at = a.at:Lerp(b.at, p), dir = a.dir:Lerp(b.dir, p), neck = a.neck + (b.neck - a.neck) * p }
+end
+local lerpPose = SnakeBoss.lerpPose
+
 -- The pose the server puts the head's hitbox in (devices blend and
--- time theirs more finely).
+-- time theirs more finely; the strike and the dive they take as it is).
 function SnakeBoss.poseFor(state: string, t: number, alert: boolean): Pose
 	local P = SnakeBoss.POSES
-	if state == "idle" then
+	if state == "strike" then
+		return SnakeBoss.strikePose(t)
+	elseif state == "dive" then
+		return SnakeBoss.divePose(t)
+	elseif state == "idle" then
 		return P.restUp
 	elseif state == "roam" then
 		return if alert then P.ready else P.calm
@@ -177,8 +209,8 @@ SnakeBoss.ROAM = {
 -- The tail gun. Bullets are real projectiles (Server Projectiles) that only
 -- players' hitboxes stop, aimed at where the target was `lag` seconds ago.
 SnakeBoss.GATLING = {
-	raise = 0.75, -- the body winds into its coil (from stretched out), then the tail swings the gun round to aim; aimed exactly from here
-	spin = 1.0, -- the barrels spin up; the first shot leaves here
+	raise = 0.95, -- the body winds into its coil (from stretched out), then the tail swings the gun round to aim; aimed exactly a little after (SnakeBossBody.HOLD_CATCH) (was 0.75: the coil winds no faster than SnakeBossBody.WIND_SPEED, so from a roam it is wound at 0.8)
+	spin = 1.2, -- the barrels spin up; the first shot leaves here (was 1.0)
 	burst = 2.6, -- seconds of fire
 	burstEnraged = 3.6,
 	cool = 0.7, -- spinning down after the last shot
@@ -231,7 +263,10 @@ SnakeBoss.CHARGE = {
 -- Half a turn, slower (user, 2026-12-02: "i want the tail swipe to be
 -- slower, and it can be like half the tail, it doesn't need to be a full
 -- circle either"): it was a full turn in 0.45 s, the whole coil spinning
--- once round under the head.
+-- once round under the head. Then bigger (user, 2026-12-02: "the tail
+-- swing can be bigger"): the long end of the body unwinds from the coil
+-- (SnakeBossBody.SWEEP_TAIL) and the gun on its end lags behind, snaps
+-- ahead and slams down at the end. It reached 22.5 studs.
 SnakeBoss.SWEEP = {
 	windup = 1.0, -- the red half circle grows while the tail draws back to the arc's start (was 0.75)
 	swing = 0.8, -- across the arc
@@ -243,11 +278,55 @@ SnakeBoss.SWEEP = {
 	-- start. The other way, the coil was left half a turn round and spun
 	-- back with the gun up in front of its face.
 	spin = -1,
-	recover = 0.6,
-	reach = 22.5, -- studs from the root: the gun's back passes 16.5 out (Client Look SWEEP_TIP, past the 64-segment coil), the muzzle about 24
+	lag = 0.12, -- of the arc: how far the gun trails the coil early in the swing and runs ahead of it late (sweepTip)
+	slamRise = 4.5, -- studs the gun rises over the end of the swing ...
+	slamDip = 1.2, -- ... before it slams down this far below its sweep height (on the ground) at the end
+	recover = 0.7,
+	reach = 35, -- studs from the root: the gun's back passes 28 out (SnakeBossBody.SWEEP_TIP), the muzzle about 35.6
+	hug = 20, -- it sweeps on its own (not after a charge) only at a target this close
 	clear = 2.0, -- studs a player's root must be above its standing height to jump it
 	damage = 18,
 	throw = 78, -- studs a second, outward (Movement Knock)
+}
+
+-- The strike: quick, and the move it picks most (user, 2026-12-02: "it
+-- will dive at us"; this is the everyday one, the dive the big one).
+SnakeBoss.STRIKE = {
+	draw = 0.55, -- pulls its head back and rattles; the head darts out from here
+	aimUntil = 0.42, -- it turns to the target and the strip follows them until here
+	dart = 0.12, -- seconds the head takes to shoot out
+	hold = 0.12, -- held out, jaws wide
+	recover = 0.45, -- snapping back into its S
+	lunge = 5, -- studs at most the body lunges on with the head, for a target further than the head reaches
+	width = 6, -- the strip
+	radius = 3.5, -- studs either side of the head's path that it bites
+	damage = 12,
+	shove = 34, -- studs a second, back (Movement Knock)
+	minRange = 0,
+	maxRange = 25,
+	reach = 0, -- studs from the root to the snout at the bite, without a lunge (set below, from the pose)
+}
+do
+	local out = SnakeBoss.POSES.strikeOut
+	SnakeBoss.STRIKE.reach = -(out.at + out.dir.Unit * SnakeBoss.HEAD_LENGTH).Z * SnakeBoss.SCALE
+end
+
+-- The dive: the big one.
+SnakeBoss.DIVE = {
+	rear = 1.1, -- rears up tall; it launches here
+	aimUntil = 0.8, -- the red circle follows the target until here, then stays put
+	flight = 0.75, -- seconds in the air
+	freeze = 0.18, -- the short freeze as it lands
+	recover = 0.7, -- lifting its head out of the sand
+	lift = 0.4, -- the arc's height, a share of how far it jumps (so the head always leaves and lands at the same slope)
+	head = 9, -- studs from where its root lands on to the circle's middle, where its head comes down
+	radius = 9, -- the circle
+	damage = 26,
+	throw = 60, -- studs a second, out of the circle (Movement Knock)
+	minRange = 24, -- (a hop of less than 15 studs barely leaves the ground)
+	maxRange = 46,
+	reach = 50, -- studs at most from where it stands to the circle's middle
+	cooldown = 10, -- seconds before it dives again
 }
 
 -- Where the gun's back (the tail tip, spine joint SEGMENTS) is held while it
@@ -325,18 +404,26 @@ function SnakeBoss.layTrail(base: CFrame): { Vector3 }
 	return Trail.lay(base, SnakeBoss.TRAIL_KEEP, 0.3 * SnakeBoss.SCALE, 0, 1)
 end
 
+SnakeBoss.TRAIL_FALL = 9 -- once it lands from the dive, the arc its body followed through the air falls this fast (a share a second, of the height left)
+
 -- One step of the trail. Devices and the server both lay it with this, and
 -- nothing else, so the body and its hitboxes lie the same way (devices once
 -- laid the S into it: straighten swung their trail differently after a
 -- sharp turn, and the far end of the body lay 25 studs from its boxes).
 -- `moved`: the root's flat move since the last step; `ahead`: its eased
 -- heading (easeYaw). Backing up slides the trail back with it; otherwise a
--- point goes down under the root. Returns the rest of the move (forward or
--- sideways), which the S counts (SnakeBossBody.travel).
-function SnakeBoss.followTrail(trail: { Vector3 }, here: Vector3, moved: Vector3, ahead: Vector3): Vector3
+-- point goes down under the root, in the air too (the dive's arc, which the
+-- body follows through the air). `settle`: the step's seconds, while it is
+-- not in the air (airborne): what is left of an arc falls to the ground
+-- under the root. Returns the rest of the move (forward or sideways), which
+-- the S counts (SnakeBossBody.travel).
+function SnakeBoss.followTrail(trail: { Vector3 }, here: Vector3, moved: Vector3, ahead: Vector3, settle: number?): Vector3
 	local rest = Trail.slideBack(trail, moved, ahead)
 	Trail.push(trail, here, SnakeBoss.TRAIL_GAP, SnakeBoss.TRAIL_KEEP)
 	SnakeBoss.straighten(trail, ahead)
+	if settle then
+		Trail.settle(trail, here.Y, SnakeBoss.TRAIL_FALL, settle)
+	end
 	return rest
 end
 
@@ -349,13 +436,177 @@ function SnakeBoss.bearing(offset: Vector3): number
 	return math.atan2(offset.X, offset.Z)
 end
 
--- How much of its arc (SWEEP.arc) the tail has swept, 0 to 1, `t` seconds
--- into the sweep: nothing in the wind-up, then speeding up and slowing down.
--- The server hits along this and devices draw it, so they agree.
-function SnakeBoss.sweepTurn(t: number): number
+-- How far round its arc (SWEEP.arc) the swing has carried the coil and the
+-- tail where it leaves it, 0 to 1, `t` seconds into the sweep: nothing in
+-- the wind-up, then speeding up and slowing down.
+function SnakeBoss.sweepBase(t: number): number
+	local s = SnakeBoss.SWEEP
+	return smoothstep((t - s.windup) / s.swing)
+end
+
+-- ... and the gun on the end of the tail, like the end of a whip: it trails
+-- the coil early in the swing (up to SWEEP.lag of the arc), catches up half
+-- way and runs ahead of it late, a little past the end, then settles back
+-- as the swing ends. The server hits along these (SnakeBossBody.sweepAt)
+-- and devices draw them, so they agree.
+function SnakeBoss.sweepTip(t: number): number
 	local s = SnakeBoss.SWEEP
 	local p = math.clamp((t - s.windup) / s.swing, 0, 1)
-	return p * p * (3 - 2 * p)
+	return SnakeBoss.sweepBase(t) - s.lag * math.sin(2 * math.pi * p) * smoothstep(p / 0.3)
+end
+
+-- How far above its sweep height the gun is (studs, game size), `t`
+-- seconds into the sweep: it rises over the end of the swing, slams down
+-- onto the ground as the swing ends (sweepSlamAt), then lifts off it.
+function SnakeBoss.sweepSlam(t: number): number
+	local s = SnakeBoss.SWEEP
+	local p = (t - s.windup) / s.swing
+	if p <= 0.5 then
+		return 0
+	elseif p <= 0.82 then
+		return s.slamRise * smoothstep((p - 0.5) / 0.32)
+	elseif p <= 1 then
+		local x = (p - 0.82) / 0.18
+		return s.slamRise - (s.slamRise + s.slamDip) * x * x
+	end
+	return -s.slamDip * (1 - smoothstep((t - s.windup - s.swing) / 0.35))
+end
+
+function SnakeBoss.sweepSlamAt(): number
+	local s = SnakeBoss.SWEEP
+	return s.windup + s.swing
+end
+
+-- The strike, `t` seconds in: where the head is (drawn back, darting out,
+-- held, snapping back into its S) ...
+function SnakeBoss.strikePose(t: number): Pose
+	local k, P = SnakeBoss.STRIKE, SnakeBoss.POSES
+	if t <= k.draw then
+		return P.strikeDraw
+	end
+	local u = (t - k.draw) / k.dart
+	if u < 1 then
+		return lerpPose(P.strikeDraw, P.strikeOut, 1 - (1 - u) ^ 3)
+	end
+	local back = (t - k.draw - k.dart - k.hold) / k.recover
+	if back <= 0 then
+		return P.strikeOut
+	end
+	return lerpPose(P.strikeOut, P.ready, smoothstep(back))
+end
+
+-- ... and how far on the body has lunged with it, 0 to 1 of its lunge.
+function SnakeBoss.strikeLunge(t: number): number
+	local k = SnakeBoss.STRIKE
+	local u = math.clamp((t - k.draw) / k.dart, 0, 1)
+	return 1 - (1 - u) ^ 3
+end
+
+-- Whether the head is out biting (the dart and the hold).
+function SnakeBoss.striking(t: number): boolean
+	local k = SnakeBoss.STRIKE
+	return t >= k.draw and t <= k.draw + k.dart + k.hold
+end
+
+function SnakeBoss.strikeDone(): number
+	local k = SnakeBoss.STRIKE
+	return k.draw + k.dart + k.hold + k.recover
+end
+
+-- The dive: how far through the air, 0 to 1, `t` seconds in.
+function SnakeBoss.diveFlight(t: number): number
+	local d = SnakeBoss.DIVE
+	return math.clamp((t - d.rear) / d.flight, 0, 1)
+end
+
+function SnakeBoss.diveLandAt(): number
+	local d = SnakeBoss.DIVE
+	return d.rear + d.flight
+end
+
+-- Whether it is in the air: its trail is left as it flew, and falls to the
+-- ground once it has landed (followTrail).
+function SnakeBoss.airborne(state: string, t: number): boolean
+	local d = SnakeBoss.DIVE
+	return state == "dive" and t >= d.rear and t < d.rear + d.flight
+end
+
+-- In the air the head leads the arc, along it: `u` of the way through the
+-- air, the arc's slope is the same however far it jumps (DIVE.lift).
+local function flyPose(u: number): Pose
+	local slope = 4 * SnakeBoss.DIVE.lift * (1 - 2 * u)
+	local dir = Vector3.new(0, slope, -1).Unit
+	return { at = Vector3.new(0, 0.64, 0) + dir * NECK.fly, dir = dir, neck = NECK.fly }
+end
+
+-- Where the head is `t` seconds into the dive: reared up tall, leading
+-- the arc (swung into it as it leaps), then over the second half of the
+-- flight brought down level with the sand ahead of it (diveSlam): on the
+-- arc's slope it would be in the ground before the root lands. It lands
+-- snout first, the body coming down steeply behind it, holds there, then
+-- lifts back into its S.
+function SnakeBoss.divePose(t: number): Pose
+	local d, P = SnakeBoss.DIVE, SnakeBoss.POSES
+	if t < d.rear then
+		return P.diveRear
+	end
+	local landed = d.rear + d.flight
+	if t < landed then
+		local u = (t - d.rear) / d.flight
+		local pose = flyPose(u)
+		if u > 0.5 then
+			pose = lerpPose(pose, P.diveSlam, smoothstep((u - 0.5) / 0.5))
+		end
+		local into = (t - d.rear) / 0.15
+		return if into < 1 then lerpPose(P.diveRear, pose, smoothstep(into)) else pose
+	end
+	local back = (t - landed - d.freeze) / d.recover
+	if back <= 0 then
+		return P.diveSlam
+	end
+	return lerpPose(P.diveSlam, P.ready, smoothstep(back))
+end
+
+function SnakeBoss.diveDone(): number
+	local d = SnakeBoss.DIVE
+	return d.rear + d.flight + d.freeze + d.recover
+end
+
+-- How fast the head eases toward its pose (a share a second), `t` seconds
+-- into `state`: devices draw it so (Look), and the server eases its
+-- hitboxes' head the same way, so the boxes follow the head drawn into
+-- each move (they once jumped to a move's pose while the head eased into
+-- it: the neck was up to 1.5 studs out of its box as a strike began).
+-- `count`: the volley's globs (GlobCount).
+function SnakeBoss.headRate(state: string, t: number, count: number?): number
+	if state == "taunt" then
+		return 6
+	elseif state == "volley" then
+		local v = SnakeBoss.VOLLEY
+		local first = SnakeBoss.globAt(1)
+		if t < first then
+			return 9 -- rearing back
+		elseif t < SnakeBoss.globAt(count or v.count) + 0.2 then
+			return if (t - first) % v.gap < 0.16 then 40 else 18 -- a snap forward as each glob leaves
+		end
+	elseif state == "charge" then
+		return if t < SnakeBoss.CHARGE.windup then 8 else 14
+	elseif state == "strike" then
+		if t < SnakeBoss.STRIKE.draw then
+			return 9
+		end
+		return if SnakeBoss.striking(t) then 60 else 14
+	elseif state == "dive" then
+		local d = SnakeBoss.DIVE
+		local landed = d.rear + d.flight
+		if t < d.rear then
+			return 5 -- rearing up, slowly
+		elseif t < landed then
+			return 30
+		end
+		return if t < landed + d.freeze then 60 else 8
+	end
+	return 5
 end
 
 -- The volley: when glob `i` leaves the mouth, `t` seconds into the state.

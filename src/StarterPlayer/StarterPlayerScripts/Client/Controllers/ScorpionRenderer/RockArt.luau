@@ -14,6 +14,8 @@
 	                   and dust while it tugs it out
 	  Digging          dust kicked up while it claws a boulder out of the sand
 	  Rising rocks     a new boulder in a den pushes up out of the sand
+	  Impacts          the same sand ring and dust for another monster's heavy
+	                   landing (impact: Old Rattlebarrel's dive and tail slam)
 
 	Big hits near this player's character shake the camera (Feel.CameraShake).
 ]]
@@ -265,6 +267,15 @@ function RockArt.landed(event: any)
 	sandRing(point, event.splashRadius or 7)
 	dustBurst(point, 7, 3)
 	shake(point, if event.direct then 0.55 else 0.4, 30)
+end
+
+-- Another monster's heavy landing (Old Rattlebarrel's dive and tail slam,
+-- SnakeBossRenderer.Look): the same sand ring, `dust` puffs within
+-- `radius`, and the camera shaken `strength` for a player within `reach`.
+function RockArt.impact(point: Vector3, radius: number, dust: number, strength: number, reach: number)
+	sandRing(point, radius)
+	dustBurst(point, dust, math.max(radius * 0.4, 1.5))
+	shake(point, strength, reach)
 end
 
 -- Per scorpion, per frame ---------------------------------------------------
