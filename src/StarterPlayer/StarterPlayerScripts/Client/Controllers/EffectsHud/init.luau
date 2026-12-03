@@ -49,9 +49,11 @@
 	  { kind = "shot", origin, velocity, drop, life, shooter (UserId?), model (an NPC shooter)?, flash? }
 	      an NPC whose gun this device draws where the server can't know
 	      exactly (Old Rattlebarrel's, at the end of a tail laid here) tells
-	      EffectsHud.muzzleFrom where its muzzle is: the tracer and flash leave
-	      from there, the tracer on the server's line. `flash` false: the
-	      tracer only (its Cloudburst's bullets coming down out of the sky)
+	      EffectsHud.muzzleFrom where its muzzle is: the tracer leaves from
+	      there, on the server's line, and no pistol flash goes with it (its
+	      renderer draws the gun's own fire: SnakeBossRenderer Gunfire).
+	      `flash` false: the tracer only (its Cloudburst's bullets coming down
+	      out of the sky)
 	  { kind = "shot", gun, origin, pellets = { velocity }, drop, life, size, shooter }
 	      a long gun's (rifle, shotgun): one tracer per pellet and the
 	      realistic flame and gunsmoke of LongGunArt (EffectsHud.longShot)
@@ -212,11 +214,12 @@ end
 -- For an NPC whose gun this device draws somewhere the server can't know
 -- exactly (Old Rattlebarrel's, at the end of a tail SnakeBossRenderer lays):
 -- `find` gives the drawn muzzle and the part it rides, and that NPC's shots
--- (Results "shot" naming its model) start their tracer and flash there, the
--- tracer on the server's line, not at the server's own muzzle a few studs
--- off the drawn gun (user, 2026-12-03: "its a bit glitchy with the gun
--- tail, it keeps like...spazzing and flashing all over the place"). Nil
--- forgets it.
+-- (Results "shot" naming its model) start their tracer there, on the
+-- server's line, not at the server's own muzzle a few studs off the drawn
+-- gun (user, 2026-12-03: "its a bit glitchy with the gun tail, it keeps
+-- like...spazzing and flashing all over the place"). They get no pistol
+-- flash: whoever draws that gun draws its fire too (a full-auto gun's
+-- flame, smoke and brass: SnakeBossRenderer Gunfire). Nil forgets it.
 function EffectsHud.muzzleFrom(model: Instance, find: MuzzleFinder?)
 	muzzles[model] = find
 end
@@ -783,7 +786,7 @@ local function onResult(result: any)
 			end
 		end
 		EffectsHud.bullet(origin, result.velocity, result.drop, result.life, character)
-		if result.flash ~= false then
+		if result.flash ~= false and find == nil then
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			EffectsHud.muzzleFlash(origin, result.velocity, follow or (if root and root:IsA("BasePart") then root else nil))
 		end

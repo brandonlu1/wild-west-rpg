@@ -62,11 +62,11 @@
 	             as the gatling's); enraged, a wider fan for longer
 	    Strafe   the Sidewinder: slithers past the target at speed, a little
 	             to one side and on beyond them, the gun up at the end of its
-	             tail firing bursts at where they were; whoever its front runs
+	             tail firing one stream at where they were; whoever its front runs
 	             into is hurt
 	    Noon     High Noon: rears up while rocks rise for cover, a sight
-	             line follows one player and locks, then one huge shot down
-	             it, stopped by the first rock. Enough damage to its head
+	             line follows one player and locks, then a stream rakes it
+	             (real bullets: the rocks stop them). Enough damage to its head
 	             before the draw stuns it (Entities onHit)
 	    Cloudburst  the gun held straight up fires a stream into the sky;
 	             red circles follow every player, stop, and it pours down on
@@ -74,27 +74,30 @@
 	             bullets falling into them are only drawn)
 	    Quickdraw  the gun over its back, a red sight line on every player
 	             (alone, QUICKDRAW.least on the one); each stops in turn and
-	             one heavy real bullet goes down it
+	             the stream goes down it, walking on from line to line
 	  Coil     a target close by and further round than it can turn where it
 	           lies (inPlace): it gathers into its coil and swings round to
 	           face them, then goes on into a strike or the whip (followUp)
 	  Brood    at BROOD.at of its health, once each a life: coiled, it
 	           calls rattlesnakes up out of the sand round the arena (Server
-	           Snakes summon) and fires a burst at its target every so often
+	           Snakes summon) and fires a stream at whoever hangs back every so often
 	           from the gun over its back until they are all down; they go
 	           when it is knocked out or calms down
 	  Sidearm  in the roam, the strike, the volley, the charge and the
-	           recover the gun, up at the end of its tail, fires short bursts
+	           recover the gun, up at the end of its tail, fires streams
 	           of its own (SnakeBoss.SIDE) at whoever hangs back (gunTarget:
 	           whoever has hurt it most lately and stands furthest off, not
 	           its head's target while there is anyone else); the gatling's
-	           stream and the brood's bursts go round the group the same way
+	           stream and the brood's streams go round the group the same way
 	           (user, 2026-12-03: "make it shoot the gun more")
 	  Group    made for three: its health is set for the players fighting it
 	           (SnakeBoss.GROUP), raised as more join, and its brood grows
 	           with them ("i want it to be made ideally for a group of 3 to
 	           complete with mild difficulty")
-	  Enraged  under half health: more globs, longer bursts, shorter rests
+	  Firing   one way only, full auto (SnakeBoss.AUTO: user, 2026-12-03:
+	           "no short burst style, and no power shot style"): every move
+	           that fires streams AUTO.rate rounds a second
+	  Enraged  under half health: more globs, longer streams, shorter rests
 	  Calm     no living player within ARENA.leash for ARENA.calm seconds:
 	           back to full health and back to the middle
 	  Down     knocked out: lies limp, hides, comes back ARENA.respawn
@@ -238,7 +241,6 @@ type Npc = {
 	noonAim: Vector3?, -- where High Noon's sight line ends
 	noonSentAt: number,
 	headTaken: number, -- damage its head has taken since High Noon began
-	fired: boolean,
 	lastStorm: number,
 	lastStrafe: number,
 	lastNoon: number,
@@ -267,9 +269,9 @@ type Npc = {
 	gunAimSentAt: number,
 	gunTarget: Player?, -- ... at whom (gunTarget)
 	sideFrom: number?, -- since when the tail has been free for it (nil: it isn't)
-	sideNext: number, -- its next burst may begin from here ...
-	sideAt: number?, -- ... the last one began (SideAt) ...
-	sideShots: number, -- ... and the shots of it fired
+	sideNext: number, -- its next stream may open from here ...
+	sideAt: number?, -- ... the last one opened (SideAt) ...
+	sideShots: number, -- ... and the rounds of it fired
 	gatTarget: Player?, -- the gatling's stream: on whom ...
 	gatHop: number, -- ... until it walks on to the next ...
 	gatSeen: { [Player]: boolean }, -- ... and whom it has been on this time round
@@ -284,7 +286,7 @@ type Npc = {
 	lastDraw: number,
 	draws: { Vector3 }, -- Quickdraw's lines' far ends (Draw1..) ...
 	drawWho: { Player }, -- ... whom each follows ...
-	drawFired: number, -- ... how many have had their shot ...
+	drawShots: { number }, -- ... the rounds fired down each ...
 	drawLocked: number, -- ... and how many had stopped when they were last sent
 	drawSentAt: number,
 	fighters: number, -- the players its health is set for (GROUP)
@@ -318,7 +320,7 @@ local boss: Npc? = nil
 -- the boss being knocked out).
 local globs: { Glob } = {}
 local puddles: { Puddle } = {}
--- High Noon's cover: they stand a while after the shot.
+-- High Noon's cover: they stand a while after the stream.
 local rocks: { Rock } = {}
 local history: { [Player]: { Sample } } = {}
 local threat: { [Player]: number } = {} -- the damage each player has done it lately (GROUP.threatFade)
@@ -464,7 +466,7 @@ local function fighters(within: number): { Player }
 	return list
 end
 
--- Whom the gun shoots on its own (the sidearm) and the brood's bursts go
+-- Whom the gun shoots on its own (the sidearm) and the brood's streams go
 -- at: whoever has hurt it most lately and stands furthest from `from`,
 -- within `range`; `except` (its head's target) only when there is nobody
 -- else. The one it shot at last counts a little more, so it doesn't flip
@@ -652,7 +654,7 @@ local function raiseRocks(npc: Npc, now: number)
 			part.Color = Color3.fromRGB(math.round(184 * shade), math.round(138 * shade), math.round(96 * shade))
 			part.Anchored = true
 			part.CanCollide = true
-			part.CanQuery = true -- the shot and every bullet stop on it
+			part.CanQuery = true -- every bullet stops on it
 			part.CanTouch = false
 			part.Parent = model
 		end
@@ -796,7 +798,7 @@ end
 -- Quickdraw's lines: each where whom it follows was QUICKDRAW.lag ago,
 -- chest high, until it stops (SnakeBoss.drawLock); sent to devices
 -- (Draw1..) AIM_SEND apart while any still follows, at once as each stops
--- (so devices hold it where the shot will go), or at once (`force`).
+-- (so devices hold it where the stream will go), or at once (`force`).
 local function aimDraws(npc: Npc, now: number, t: number, force: boolean)
 	local following = false
 	for i, player in npc.drawWho do
@@ -882,7 +884,7 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 	elseif move == "noon" then
 		npc.lastNoon = now
 		npc.headTaken = 0
-		npc.fired = false
+		npc.shots = 0
 		npc.noonAim = Vector3.new(aim.X, groundAt(aim) + NN.height, aim.Z)
 		npc.noonSentAt = now
 		npc.model:SetAttribute("NoonAt", npc.noonAim)
@@ -922,7 +924,7 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 		placeRain(npc, now, true)
 	elseif move == "quickdraw" then
 		npc.lastDraw = now
-		npc.drawFired = 0
+		npc.drawShots = {}
 		npc.drawLocked = 0
 		npc.drawSentAt = -math.huge
 		npc.draws, npc.drawWho = {}, {}
@@ -1434,10 +1436,10 @@ local function fireBullet(npc: Npc)
 end
 
 -- The sidearm (SnakeBoss.SIDE): while the state leaves its tail free
--- (SnakeBoss.sidearm) and the gun is up at the end of it, a burst at whoever
--- hangs back (gunTarget, picked afresh for each) every SIDE.every seconds,
--- from where the tail holds the gun (npc.gunAt, as devices draw it); between
--- bursts the gun follows them (GunAim).
+-- (SnakeBoss.sidearm) and the gun is up at the end of it, a stream at
+-- whoever hangs back (gunTarget, picked afresh for each), SIDE.rest apart,
+-- from where the tail holds the gun (npc.gunAt, as devices draw it); the
+-- gun follows them all the while (GunAim).
 local function sidearm(npc: Npc, now: number)
 	local alert = npc.model:GetAttribute("Alert") == true
 	if not SnakeBoss.sidearm(npc.state, alert) or npc.gunAt == nil or npc.held.tail ~= "rake" or npc.held.tailLift < 0.9 then
@@ -1455,7 +1457,7 @@ local function sidearm(npc: Npc, now: number)
 		if npc.gunTarget then
 			npc.sideAt = now
 			npc.sideShots = 0
-			npc.sideNext = now + (if npc.enraged then SD.everyEnraged else SD.every)
+			npc.sideNext = now + SnakeBoss.sideStream(npc.enraged) + (if npc.enraged then SD.restEnraged else SD.rest)
 			npc.model:SetAttribute("SideAt", now)
 		else
 			npc.sideNext = now + 0.25
@@ -1473,8 +1475,7 @@ local function sidearm(npc: Npc, now: number)
 	end
 	local sideAt = npc.sideAt
 	if sideAt and npc.gunAim then
-		local count = if npc.enraged then SD.shotsEnraged else SD.shots
-		local due = math.min(math.floor((now - sideAt) * SD.rate) + 1, count)
+		local due = SnakeBoss.streamDue(now - sideAt, SnakeBoss.sideStream(npc.enraged))
 		while npc.sideShots < due do
 			npc.sideShots += 1
 			fireAt(npc, npc.gunAim :: Vector3, SD.gun, SD.spread, from)
@@ -1767,7 +1768,7 @@ end
 -- first, as the roam slithers), heading for a point STRAFE.side studs to
 -- one side of them; once they are alongside or behind its head, on
 -- STRAFE.beyond studs past them, and it ends there (or after STRAFE.run
--- seconds). The gun up at the end of its tail fires bursts at where they
+-- seconds). The gun up at the end of its tail streams at where they
 -- were a moment ago, from where the tail holds it (npc.gunAt, as devices
 -- draw it); whoever its front runs into is hurt and shoved aside.
 local function strafe(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
@@ -1820,7 +1821,7 @@ local function strafe(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 			local root = livingRoot(player)
 			if root and math.abs(root.Position.Y - centre.Y - 3) < 6 and nearSegment(root.Position, npc.frontBefore, front, C.width / 2) then
 				npc.hit[player] = true
-				hurt(player, F.gun.damage * 2)
+				hurt(player, F.ram)
 				local side = flat(root.Position - front)
 				side -= facing * side:Dot(facing)
 				side = if side.Magnitude > 1e-3 then side.Unit else Vector3.new(-facing.Z, 0, facing.X)
@@ -1870,13 +1871,13 @@ end
 
 -- The brood: coiled, it rears up and rattles; at BROOD.emerge the
 -- rattlesnakes come up out of the sand where devices were told (Brood1..)
--- and fight (Server Snakes summon); the gun over its back fires a burst at
--- where its target was a moment ago every so often (SnakeBoss.broodDue, as
--- devices show it), until they are all down (or BROOD.most seconds; any
--- still up fight on).
+-- and fight (Server Snakes summon); the gun over its back fires a stream at
+-- where whoever hangs back was a moment ago every few seconds
+-- (SnakeBoss.broodDue, as devices show it), until they are all down (or
+-- BROOD.most seconds; any still up fight on).
 local function brood(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
-	-- Each burst at whoever hangs back (gunTarget, picked between bursts).
-	if npc.shots % BR.burst == 0 then
+	-- Each stream at whoever hangs back (gunTarget, picked between streams).
+	if npc.shots % SnakeBoss.streamRounds(BR.stream) == 0 then
 		npc.gunTarget = gunTarget(npc, npc.root.Position, BR.gun.range, nil) or npc.target
 	end
 	local who = npc.gunTarget or npc.target
@@ -1978,27 +1979,32 @@ local function cloudburst(npc: Npc, now: number, t: number, dt: number, targetRo
 	end
 end
 
--- Quickdraw: coiled, the gun over its back aimed at the next line to fire
--- (AimAt), the coil turning after it; each line's heavy bullet goes down
--- it from the muzzle (SnakeBoss.muzzle, as devices draw the line) at
--- SnakeBoss.drawFire.
+-- Quickdraw: coiled, the gun over its back aimed at the line it is raking
+-- or rakes next (AimAt), the coil turning after it; from
+-- SnakeBoss.drawFire the stream goes down each line for QUICKDRAW.stream,
+-- from the muzzle (SnakeBoss.muzzle, as devices draw the line).
 local function quickdraw(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
 	aimDraws(npc, now, t, false)
 	local count = #npc.drawWho
-	local nextLine = npc.draws[npc.drawFired + 1]
-	if nextLine then
-		npc.aimAt = nextLine
-		sendAim(npc, now)
-		turnToward(npc, nextLine - npc.root.Position, TURN_DRAW, dt)
+	local current = count
+	for i = 1, count do
+		if t < SnakeBoss.drawFire(i) + QD.stream then
+			current = i
+			break
+		end
 	end
-	while npc.drawFired < count and t >= SnakeBoss.drawFire(npc.drawFired + 1) do
-		npc.drawFired += 1
-		local aim = npc.draws[npc.drawFired]
-		if aim then
-			local origin = SnakeBoss.muzzle(npc.root.CFrame, aim)
-			if (aim - origin).Magnitude > 1 then
-				shoot(npc, origin, (aim - origin).Unit * QD.gun.bulletSpeed, QD.gun)
-			end
+	local line = npc.draws[current]
+	if line then
+		npc.aimAt = line
+		sendAim(npc, now)
+		turnToward(npc, line - npc.root.Position, TURN_DRAW, dt)
+	end
+	for i = 1, count do
+		local aim = npc.draws[i]
+		local due = SnakeBoss.streamDue(t - SnakeBoss.drawFire(i), QD.stream)
+		while aim and (npc.drawShots[i] or 0) < due do
+			npc.drawShots[i] = (npc.drawShots[i] or 0) + 1
+			fireAt(npc, aim, QD.gun, QD.spread)
 		end
 	end
 	if t >= SnakeBoss.quickdrawDone(count) then
@@ -2013,9 +2019,9 @@ local function eyeOf(npc: Npc): Vector3
 end
 
 -- High Noon: the line follows its target (NOON.track) until it locks, then
--- the shot, from the gun drawn over its back, down the line: it stops at
--- the first rock (or the ground, or NOON.length); anyone within
--- NOON.width of it is hit hard and thrown along it.
+-- the gun, drawn over its back, rakes it with a stream for NOON.stream
+-- (real bullets, from SnakeBoss.muzzle as devices draw the line: the
+-- rocks stop them).
 local function noon(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
 	if t < NN.flash and npc.headTaken >= NN.stun then
 		npc.model:SetAttribute("NoonAt", nil)
@@ -2039,38 +2045,10 @@ local function noon(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 		npc.model:SetAttribute("NoonAt", aim) -- exactly where it locked
 	end
 	npc.aimAt = aim -- the drawn gun aims down the line (SnakeBossBody.hold "aim")
-	if t >= NN.fire and not npc.fired then
-		npc.fired = true
-		local origin = SnakeBoss.muzzle(npc.root.CFrame, aim)
-		local dir = (aim - origin).Unit
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		local skip = services.Entities.bodies()
-		for _, item in services.PlayerHitboxes.characters() do
-			table.insert(skip, item)
-		end
-		for _, name in { "Hitboxes", "PlayerHitboxes" } do
-			local item = Workspace:FindFirstChild(name)
-			if item then
-				table.insert(skip, item)
-			end
-		end
-		params.FilterDescendantsInstances = skip
-		local result = Workspace:Raycast(origin, dir * NN.length, params)
-		local stop = if result then result.Position else origin + dir * NN.length
-		npc.model:SetAttribute("NoonEnd", stop)
-		npc.model:SetAttribute("NoonShot", npc.stateAt)
-		for _, player in Players:GetPlayers() do
-			local root = livingRoot(player)
-			if root then
-				local along = math.clamp((root.Position - origin):Dot(dir), 0, (stop - origin).Magnitude)
-				if (root.Position - (origin + dir * along)).Magnitude <= NN.width then
-					hurt(player, NN.damage)
-					local push = flat(dir)
-					knock(player, (if push.Magnitude > 1e-3 then push.Unit else Vector3.new(0, 0, 1)) * NN.throw)
-				end
-			end
-		end
+	local due = SnakeBoss.streamDue(t - NN.fire, NN.stream)
+	while npc.shots < due do
+		npc.shots += 1
+		fireAt(npc, aim, NN.gun, NN.spread)
 	end
 	if t >= SnakeBoss.noonDone() then
 		endMove(npc, now)
@@ -2412,7 +2390,6 @@ local function build()
 		noonAim = nil,
 		noonSentAt = -math.huge,
 		headTaken = 0,
-		fired = false,
 		lastStorm = -math.huge,
 		lastStrafe = -math.huge,
 		lastNoon = -math.huge,
@@ -2458,7 +2435,7 @@ local function build()
 		lastDraw = -math.huge,
 		draws = {},
 		drawWho = {},
-		drawFired = 0,
+		drawShots = {},
 		drawLocked = 0,
 		drawSentAt = -math.huge,
 		fighters = 1,
