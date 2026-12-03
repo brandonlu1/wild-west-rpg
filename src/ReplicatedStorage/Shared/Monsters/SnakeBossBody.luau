@@ -496,6 +496,15 @@ function Body.shapeFor(state: string, t: number, alert: boolean, speed: number, 
 		shape.tail = if t < SnakeBoss.NOON.flash then "trail" else "aim"
 	elseif state == "stunned" then
 		shape.neckRate, shape.tail = 14, "trail"
+	elseif state == "recover" then
+		shape.neckRate = 8 -- winded after the charge, lifting back into its S
+	elseif state == "coil" then
+		shape.coilRate = 5 -- gathers up quickly, then swings round
+	elseif state == "brood" then
+		-- Coils up quickly, rattling the gun held high as it calls them, then
+		-- swings it over its back to fire.
+		shape.coilRate = 5
+		shape.tail = if t < SnakeBoss.BROOD.call then "brandish" else "aim"
 	elseif state == "dive" then
 		local d = SnakeBoss.DIVE
 		local landed = d.rear + d.flight
@@ -615,6 +624,48 @@ function Body.neckAlong(path: { Vector3 }, ahead: Vector3): Vector3
 	return if along.Magnitude > 1e-4 then along.Unit else ahead
 end
 
+-- Steering ------------------------------------------------------------------------
+
+-- The way nearest `want` (flat, unit) its head can slither from `head` (on
+-- the ground) without running into its own body: each way is tried out
+-- `reach` studs and must keep `clear` studs off the body laid on `path`
+-- (Body.ground) from `skip` studs (scale 1) behind the root on, and stay
+-- inside `radius` of `centre`. None clear: the one that keeps furthest off.
+-- (Round a circle of its target, its 115 studs of body ran through itself:
+-- user, 2026-12-03, "the snake also slithering clips through its own tail".)
+local STEER_TRIES = { 0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4, 1.8, -1.8, 2.3, -2.3 }
+function Body.clearHeading(path: { Vector3 }, head: Vector3, want: Vector3, clear: number, reach: number, skip: number, centre: Vector3, radius: number): Vector3
+	local body: { Vector3 } = {}
+	local d = skip
+	while d <= N * CHORD do
+		table.insert(body, Body.at(path, d))
+		d += 1.5
+	end
+	local best, bestRoom = want, -math.huge
+	for _, turn in STEER_TRIES do
+		local c, sn = math.cos(turn), math.sin(turn)
+		local dir = Vector3.new(want.X * c + want.Z * sn, 0, want.Z * c - want.X * sn)
+		local room = math.huge
+		local step = 3
+		while step <= reach do
+			local p = head + dir * step
+			-- outside the circle counts as no room
+			room = math.min(room, radius - Vector3.new(p.X - centre.X, 0, p.Z - centre.Z).Magnitude + clear)
+			for _, q in body do
+				room = math.min(room, Vector3.new(p.X - q.X, 0, p.Z - q.Z).Magnitude)
+			end
+			step += 3
+		end
+		if room >= clear then
+			return dir
+		end
+		if room > bestRoom then
+			best, bestRoom = dir, room
+		end
+	end
+	return best
+end
+
 -- The neck --------------------------------------------------------------------------
 
 -- How the neck stands, as devices draw it and the server's boxes take it in.
@@ -730,12 +781,14 @@ function Body.layNeck(p0: Vector3, along: Vector3, headBack: Vector3, headDir: V
 end
 
 -- Where the tail leaves the ground (on its belly), and the way on along
--- the body there.
+-- the body there, from TAIL_LINE studs of body (scale 1) either side.
+Body.TAIL_LINE = 2.5
 function Body.tailBase(held: Held, path: { Vector3 }, ahead: Vector3): (Vector3, Vector3)
 	local d0 = N * CHORD - held.tailLen - held.neck
 	local k = math.clamp(N - math.round(held.tailLen), 1, N)
 	local at = Body.at(path, d0) + UP * (RADIUS[k] * Body.BELLY * S)
-	return at, Trail.flatUnit(Body.at(path, d0 + 0.5) - Body.at(path, d0), -ahead)
+	local line = Body.TAIL_LINE
+	return at, Trail.flatUnit(Body.at(path, d0 + line) - Body.at(path, math.max(d0 - line, 0)), -ahead)
 end
 
 -- Where the tail holds the gun's back held as `tail`, and the way the gun
