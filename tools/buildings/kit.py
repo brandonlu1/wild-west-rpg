@@ -391,6 +391,9 @@ def build_materials():
         stone=plain('Stone', '#b8a786', 0.85, bump=0.35, scale=2.0, var='#9c8b6c'),
         water=plain('Water', '#1c2216', 0.08, bump=0, spec=1.0), brass=plain('Brass', '#9c7a3c', 0.3, metal=1.0, bump=0),
         hay=plain('Hay', '#b99a55', 0.95, bump=0.5, scale=14, var='#8f733a'),
+        t_saloon=plain('SidingSaloon', '#5c4331', 0.85, bump=0), t_light=plain('SidingLight', '#9a8468', 0.85, bump=0),
+        t_silver=plain('SidingSilver', '#665a4d', 0.85, bump=0), t_batten=plain('BattenSilver', '#665a4d', 0.85, bump=0),
+        t_deck=plain('PlankDeck', '#665849', 0.85, bump=0), t_tin=plain('TinRoof', '#8b8e8e', 0.5, bump=0),
     )
 
 # ------------------------------------------------------------------ Roblox export data
@@ -399,6 +402,11 @@ TILE = 4.0                  # furniture grid, the barbershop game's ShopGrid.TIL
 LW = 24.0                   # studs of board covered by one pass across the texture atlas
 AXES = (Vector((1.0, 0.0, 0.0)), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0)))
 GRIDS = []                  # one hidden furniture grid per floor
+FLAT = EXPORT and 'detailed' not in argv   # export: walls, floors, decks and roofs are flat slabs; the boards are
+                                           # in tiling textures (rbx_export bakes them from real boards), so the game
+                                           # draws and collides a few big faces instead of thousands of boards
+TILE_FOR = {'SaloonH': 't_saloon', 'SaloonY': 't_saloon', 'SaloonV': 't_saloon', 'LightH': 't_light', 'LightY': 't_light',
+            'WoodSilverH': 't_silver', 'WoodSilverV': 't_batten', 'Stucco': 'stucco'}
 
 
 def uv_params(V, faces, G=None, A2=None):
@@ -551,6 +559,8 @@ class B:
         bm = bmesh.new()
         bmesh.ops.create_cube(bm, size=1.0)
         bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
+        if FLAT and min(sx, sy, sz) < 0.5:
+            bev = 0.0   # flat export: thin trim is a plain box (12 triangles, not 44); posts and beams keep the bevel
         bv = min(bev, 0.3 * min(sx, sy, sz))
         if bv > 0.004:
             bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bv, segments=1, affect='EDGES', profile=0.5)
@@ -847,7 +857,47 @@ def wall_brick(b, x0, x1, zb, top, holes, m):
         b.box(h1 - 0.02, 0.0, hz0, h1 + 0.02, 0.8, hz1, m, 0.0)
 
 
+def simplify(pts, tol=0.01):
+    """Drop outline points that sit on the line between their neighbours."""
+    out = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        (ax, az), (px, pz), (cx, cz) = out[-1], pts[i], pts[i + 1]
+        dx, dz = cx - ax, cz - az
+        L = math.hypot(dx, dz)
+        if L < 1e-9 or abs((px - ax) * dz - (pz - az) * dx) / L > tol:
+            out.append(pts[i])
+    out.append(pts[-1])
+    return out
+
+
+def wall_flat(b, x0, x1, zb, top, holes, m, y1=0.3):
+    """Export: the wall as a few flat slabs round its openings (front face at y = 0, inside face at y1). The boards
+    are in the tiling texture. A shaped top (gable, arch) is one slab cut to the curve. Every plain slab also
+    gets a collision box, so the wall itself needs no mesh collision."""
+    tf = topfn(top)
+    xs = sorted(set([x0, x1] + [e for h in holes for e in h[:2] if x0 + 1e-3 < e < x1 - 1e-3]))
+    for a, c in zip(xs, xs[1:]):
+        cuts = [(hz0, hz1) for h0, h1, hz0, hz1 in holes if h0 < c - 1e-3 and h1 > a + 1e-3]
+        n = max(2, int((c - a) / 0.25))
+        samp = [a + (c - a) * k / n for k in range(n + 1)]
+        hs = [tf(x) for x in samp]
+        shaped = max(hs) - min(hs) > 0.03
+        segs = minus(zb, max(hs), cuts)
+        for i, (s0, s1) in enumerate(segs):
+            if shaped and s1 > min(hs) + 1e-3:
+                pts = simplify([(a, s0), (c, s0)] + [(x, h) for x, h in reversed(list(zip(samp, hs)))])
+                b.prism(pts, 'xz', 0.0, y1, m)
+                if min(hs) - s0 > 0.2:
+                    solid(b, a, 0.0, s0, c, y1, min(hs))
+            else:
+                b.box(a, 0.0, s0, c, y1, s1, m, 0.0)
+                solid(b, a, 0.0, s0, c, y1, s1)
+
+
 def wall(b, style, x0, x1, zb, top, holes, mats):
+    if FLAT:
+        wall_flat(b, x0, x1, zb, top, holes, MAT[TILE_FOR[mats['wall'].name]], 0.6 if style == 'stucco' else 0.3)
+        return
     if style == 'bb':
         wall_bb(b, x0, x1, zb, top, holes, mats['wall'], mats.get('batten'))
     elif style == 'lap':
@@ -1061,7 +1111,7 @@ def bars(b, h, y, gap=0.45):
     n = max(2, int((x1 - x0) / gap))
     for i in range(1, n):
         x = x0 + (x1 - x0) * i / n
-        b.lathe((x, y, z0 - 0.1), [(0.0, 0.0), (0.075, 0.0), (0.075, z1 - z0 + 0.2), (0.0, z1 - z0 + 0.2)], MAT['iron'], 8)
+        b.lathe((x, y, z0 - 0.1), [(0.0, 0.0), (0.075, 0.0), (0.075, z1 - z0 + 0.2), (0.0, z1 - z0 + 0.2)], MAT['iron'], 6 if FLAT else 8)
     for z in (z0 + (z1 - z0) * 0.3, z0 + (z1 - z0) * 0.7):
         b.box(x0, y - 0.12, z - 0.1, x1, y - 0.06, z + 0.1, MAT['iron'], 0.01)
 
@@ -1165,6 +1215,8 @@ def sign_board(bb, x0, x1, z0, z1, text, font, mboard, mink, mframe, y=-0.42, le
 def wall_letters(bb, x0, x1, z0, z1, text, font, mink, face_y, letter=0.62, thick=0.14):
     """Cut-out letters straight on the boards, no sign board behind them. face_y: the most forward point of the
     wall there; the letters stand 0.02 in front of it, so nothing touches or overlaps."""
+    if FLAT:
+        face_y = 0.0   # flat walls: no battens or kicked-out boards stand forward
     o = text_mesh(bb.name + '_Text', text, font, (z1 - z0) * letter, ((x0 + x1) / 2, face_y, (z0 + z1) / 2), mink, 0.05, (x1 - x0) * 0.88)
     ys = [v.co.y for v in o.data.vertices]
     lo, hi = min(ys), max(ys)
@@ -1210,6 +1262,15 @@ def text_mesh(name, body, font, height, center, mat, depth, maxw):
 
 def boardwalk(b, x0, x1, depth, steps=()):
     """Deck planks run from the wall to the street; a rim board along the front."""
+    if FLAT:
+        b.box(x0, -depth, DECK - 0.2, x1, -0.02, DECK, MAT['t_deck'], 0.0)
+        b.box(x0, -depth - 0.12, 0.0, x1, -depth + 0.2, DECK - 0.2, MAT['brown_h'], 0.04)
+        solid(b, x0, -depth - 0.12, 0.0, x1, 0.0, DECK)
+        for sx0, sx1 in steps:
+            solid(b, sx0, -depth - 1.6, 0.0, sx1, -depth - 0.1, DECK / 2)
+            b.box(sx0, -depth - 1.6, DECK / 2 - 0.18, sx1, -depth - 0.1, DECK / 2, MAT['t_deck'], 0.0)
+            b.box(sx0, -depth - 1.6, 0.0, sx1, -depth - 1.3, DECK / 2 - 0.18, MAT['brown_h'], 0.03)
+        return
     for a, c in board_layout(x0, x1, [], 0.65, 0.92):
         y0 = -depth + rng.uniform(0.0, 0.12)
         if rng.random() < 0.07:
@@ -1265,7 +1326,10 @@ def porch(b, x0, x1, depth, posts, beam_z=11.0, wall_z=12.7, roof='tin', brace='
         b.beam((x, 0.0, wall_z - 0.25), (x, eave_y + 0.2, z_eave - 0.25), 0.28, 0.5, MAT['brown_y'])
         x += 2.0
     b.box(x0, -0.35, wall_z - 1.1, x1, 0.0, wall_z - 0.5, MAT['brown_h'], 0.04)   # ledger
-    if roof == 'tin':
+    if FLAT:
+        b.beam(((x0 + x1) / 2, 0.15, wall_z + 0.09), ((x0 + x1) / 2, eave_y, z_eave + 0.09), x1 - x0 + 0.8, 0.12,
+               MAT['t_tin'] if roof == 'tin' else MAT['t_deck'], 0.0)
+    elif roof == 'tin':
         sheet = 2.6
         x = x0 - 0.4
         while x < x1 + 0.4:
@@ -1406,6 +1470,10 @@ def gable_roof(b, x0, x1, y0, y1, eave_z, pitch_deg, m=None):
         xe = xr + side * (half + over)
         ze = eave_z - math.tan(math.radians(pitch_deg)) * over
         y = y0
+        if FLAT:
+            ym = (y0 + y1 + 0.12) / 2
+            b.beam((xr, ym, ridge + 0.11), (xe, ym, ze + 0.11), y1 - y0 + 0.12, 0.12, MAT['t_tin'], 0.0)
+            y = y1
         while y < y1:
             w = min(2.6, y1 - y)
             corrugated(b, (xr, y, ridge + 0.05), (0, w + 0.12, 0), (xe - xr, 0, ze - ridge), m)
@@ -1429,7 +1497,10 @@ def side_wall(name, group, style, mats, X, W, D, zb, top, windows=(), insert='sa
         with b.at(ox, D if side < 0 else 0.0, 0, rz=rz):
             holes = [loc(w0, w1) + (z0, z1) for (w0, w1, z0, z1) in wins]
             dh = [loc(y0, y1) + (z0d, z0d + 9.0) for s_, y0, y1 in doors if s_ == side]
-            wall(b, style, 0.0, D, zb, top, holes + dh, mats)
+            # flat export: the side wall stops at the inside of the front and rear walls, so no faces share a plane
+            # at the corners (pulling one back there opened a hairline slit along the wall top)
+            t = (0.6 if style == 'stucco' else 0.3) if FLAT else 0.0
+            wall(b, style, t, D - t, zb, top, holes + dh, mats)
             for h in holes:
                 casing(b, style, h, mats)
                 if insert == 'barred':
@@ -1472,6 +1543,14 @@ def gable_top(W, eave, pitch_deg):
 def floor_planks(b, x0, x1, y0, y1, z, cut=None, m=None):
     """Plank floor with its top at z, boards running front to back; cut = (x0, x1, y0, y1) left open (stairwell)."""
     m = m or MAT['deck']
+    if FLAT:
+        rects = [(x0, x1, y0, y1)]
+        if cut:
+            rects = [(x0, cut[0], y0, y1), (cut[1], x1, y0, y1), (cut[0], cut[1], y0, cut[2]), (cut[0], cut[1], cut[3], y1)]
+        for a, c, p, q in rects:
+            if c - a > 0.05 and q - p > 0.05:
+                b.box(a, p, z - 0.4, c, q, z, MAT['t_deck'], 0.0)
+        return
     for a, c in board_layout(x0, x1, [cut[0], cut[1]] if cut else [], 0.8, 1.15):
         spans = [(y0, y1)]
         if cut and a >= cut[0] - 1e-6 and c <= cut[1] + 1e-6:
@@ -1835,6 +1914,81 @@ def jail(X):
     sc = piece(f'{g}_People', 'Scale')
     figure(sc, X + 16.0, -3.0, DECK, 0.1)
     figure(sc, X + 8.5, -4.6, DECK, -0.8)
+
+# ------------------------------------------------------------------ tiling textures (export)
+# Patches of real boards that rbx_export bakes onto a flat face. Each patch repeats exactly: a board that runs
+# past the patch edge carries on in the copy next to it, with the same grain, so the texture has no seam.
+# 'wall' patches stand in the xz plane, faces toward -y (u = x, v = z); 'floor' patches lie flat, faces up (u = x, v = y).
+
+
+def tile_lap(name, m, run, Lu, Lv, rows):
+    """Lapped siding: rows along u, each board's bottom edge kicked out over the row below."""
+    b = B('TileSrc_' + name)
+    row = Lv / rows
+    for i in range(rows):
+        z = i * row
+        x0 = rng.uniform(0.0, Lu)
+        js, x = [x0], x0
+        while True:
+            x += rng.uniform(*run)
+            if x > x0 + Lu - 1.5:
+                break
+            js.append(x)
+        for p, q in zip(js, js[1:] + [x0 + Lu]):
+            b.box(p + 0.015, 0.0, z, q - 0.015, 0.17, z + row + 0.1, m, 0.03, rot=(-0.05 + rng.gauss(0, 0.008), 0, rng.gauss(0, 0.002)))
+    return b
+
+
+def tile_batten(name, m, Lu, Lv):
+    """Board-and-batten: tall boards with a batten over every seam; the end joints sit low, near the ground."""
+    b = B('TileSrc_' + name)
+    ws = [rng.uniform(0.85, 1.3) for _ in range(round(Lu / 1.05))]
+    k = Lu / sum(ws)
+    x = 0.0
+    for w in ws:
+        a, c = x, x + w * k
+        x = c
+        jz = rng.uniform(0.2, 1.6)
+        b.box(a + 0.02, 0.0, jz, c - 0.02, 0.2, jz + Lv - 0.04, m, 0.03, rot=(rng.gauss(0, 0.004), rng.gauss(0, 0.003), 0))
+        jz = rng.uniform(0.3, 1.8)
+        b.box(a - 0.14, -0.12, jz, a + 0.14, 0.0, jz + Lv - 0.04, m, 0.03, rot=(0, rng.gauss(0, 0.003), 0))
+    return b
+
+
+def tile_deck(name, m, Lu, Lv):
+    """Deck and floor planks lying flat, running along v, with butt joints here and there."""
+    b = B('TileSrc_' + name)
+    ws = [rng.uniform(0.8, 1.15) for _ in range(round(Lu / 0.97))]
+    k = Lu / sum(ws)
+    x = 0.0
+    for w in ws:
+        a, c = x, x + w * k
+        x = c
+        y0 = rng.uniform(0.0, Lv)
+        js, y = [y0], y0
+        while True:
+            y += rng.uniform(6.0, 14.0)
+            if y > y0 + Lv - 2.0:
+                break
+            js.append(y)
+        for p, q in zip(js, js[1:] + [y0 + Lv]):
+            top = max(-0.012, min(0.012, rng.gauss(0, 0.01)))
+            b.box(a + 0.03, p + 0.02, -0.2, c - 0.03, q - 0.02, top, m, 0.035, rot=(rng.gauss(0, 0.004), rng.gauss(0, 0.006), 0))
+    return b
+
+
+def tile_tin(name, m, U, V, pitch=0.42, amp=0.075):
+    """One corrugated sheet lying flat, ridges along v (down the roof), U x V plus a margin."""
+    b = B('TileSrc_' + name)
+    steps = int((U + 1.0) / pitch * 8)
+    verts = []
+    for i in range(steps + 1):
+        x = -0.5 + (U + 1.0) * i / steps
+        h = amp * math.sin(2 * PI * x / pitch)
+        verts += [(x, -0.5, h), (x, V + 0.5, h)]
+    b.raw(verts, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(steps)], m)
+    return b
+
 
 # ------------------------------------------------------------------ kit sheet (the pieces on their own)
 

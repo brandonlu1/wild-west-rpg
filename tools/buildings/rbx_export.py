@@ -34,8 +34,14 @@ SWATCH = {   # flat colour (sRGB), roughness, metalness
     'Interior': ('#1c1713', 0.95, 0.0), 'Water': ('#1c2216', 0.08, 0.0), 'Lace': ('#e9e4d8', 0.9, 0.0),
     'Hay': ('#b99a55', 0.95, 0.0),
 }
-TILES = {'Stucco': 12.0, 'Stone': 8.0}   # studs per repeat
-SUFFIX = {'atlas': '', 'glass': '_Glass', 'stucco': '_Stucco', 'stone': '_Stone'}
+TILES = {   # tiling textures: studs per repeat along u and v, pixels
+    'Stucco': (12.0, 12.0, 512, 512), 'Stone': (8.0, 8.0, 512, 512),
+    'SidingSaloon': (24.0, 12.0, 1024, 512), 'SidingLight': (24.0, 12.0, 1024, 512), 'SidingSilver': (24.0, 12.0, 1024, 512),
+    'BattenSilver': (12.0, 24.0, 512, 1024), 'PlankDeck': (12.0, 24.0, 512, 1024), 'TinRoof': (5.04, 10.08, 256, 512),
+}
+TILE_GROUPS = {k.lower() for k in TILES}
+SUFFIX = {'atlas': '', 'glass': '_Glass', **{k.lower(): '_' + k for k in TILES}}
+FLAT = False   # set by run(): flat walls collide through their own boxes
 
 
 def _rows():
@@ -151,8 +157,8 @@ def wrap_x(S, W):
     return out
 
 
-def wrap2(S, W):
-    return wrap_x(wrap_x(S, W).transpose(1, 0, 2), W).transpose(1, 0, 2)
+def wrap2(S, W, H=None):
+    return wrap_x(wrap_x(S, W).transpose(1, 0, 2), H or W).transpose(1, 0, 2)
 
 
 def renorm(nm):
@@ -221,7 +227,8 @@ def bake_all(K, tex):
         out[nm] = save_png(arr, os.path.join(tex, nm + '.png'), nc)
     # tiling textures
     TT = int(round(TILE_PX * (1 + OVER)))
-    for i, (name, Lt) in enumerate(TILES.items()):
+    for i, name in enumerate(('Stucco', 'Stone')):
+        Lt = TILES[name][0]
         m = K['stucco_mat']() if name == 'Stucco' else K['plain']('BakeStone', '#b8a786', 0.85, bump=0.35, scale=2.0, var='#9c8b6c')
         S = Lt * (1 + OVER)
         ob = bake_plane('Bake_' + name, 5000.0 + 100 * i, 5000.0 + 100 * i + S, 50.0, 50.0 + S, 5000.0, (0.0, 0.0, 1.0, 1.0), m)
@@ -234,9 +241,131 @@ def bake_all(K, tex):
             arr[..., 3] = 1.0
             key = f'{name.lower()}_{"color" if kind == "DIFFUSE" else "normal"}'
             out[key] = save_png(arr, os.path.join(tex, key + '.png'), noncolor)
+    if K.get('FLAT'):
+        out.update(bake_board_tiles(K, tex))
     for ob in bpy.data.objects:
-        if ob.name.startswith('Bake_'):
+        if ob.name.startswith(('Bake_', 'TileSrc_')):
             ob.hide_render = True
+    return out
+
+
+def bake_target(name, U, V, at, frame):
+    """A quad of U x V studs in front of a board patch, baked selected-to-active.
+    wall: faces -y at y = -0.8 (u = x, v = z); floor: faces up at z = 0.8 (u = x, v = y)."""
+    if frame == 'wall':
+        P = [(0, -0.8, 0), (U, -0.8, 0), (U, -0.8, V), (0, -0.8, V)]
+    else:
+        P = [(0, 0, 0.8), (U, 0, 0.8), (U, V, 0.8), (0, V, 0.8)]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(Vector(q) + at) for q in P], [], [(0, 1, 2, 3)])
+    uvl = me.uv_layers.new(name='UVMap')
+    for li, q in enumerate(((0, 0), (1, 0), (1, 1), (0, 1))):
+        uvl.data[li].uv = q
+    me.materials.append(exp_mat(name + 'Mat', (0.5, 0.5, 0.5)))
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    for a in ('visible_camera', 'visible_diffuse', 'visible_glossy', 'visible_transmission', 'visible_volume_scatter', 'visible_shadow'):
+        setattr(ob, a, False)   # never shades or shadows the patch it is baked from
+    return ob
+
+
+def bake_sel(hp, tgt, img, kind):
+    nt = tgt.data.materials[0].node_tree
+    node = nt.nodes.get('BakeTarget')
+    if node is None:
+        node = nt.nodes.new('ShaderNodeTexImage')
+        node.name = 'BakeTarget'
+    node.image = img
+    for n in nt.nodes:
+        n.select = False
+    node.select = True
+    nt.nodes.active = node
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in hp:
+        o.select_set(True)
+    tgt.select_set(True)
+    bpy.context.view_layer.objects.active = tgt
+    kw = dict(type=kind, margin=0, use_clear=True, target='IMAGE_TEXTURES', use_selected_to_active=True,
+              cage_extrusion=0.0, max_ray_distance=1.6)
+    if kind == 'DIFFUSE':
+        kw['pass_filter'] = {'COLOR'}
+    if kind == 'NORMAL':
+        kw['normal_space'] = 'TANGENT'
+    bpy.ops.object.bake(**kw)
+
+
+def bake_board_tiles(K, tex):
+    """Siding, board-and-batten, deck planks and corrugated tin as tiling textures for the flat export: a patch
+    of real boards baked onto a flat face (colour, normal, roughness, and the shadow in every groove).
+    Board patches are tiled by copies (the patch repeats exactly); the tin sheet is baked long and cross-faded."""
+    w, MAT = K['wood'], K['MAT']
+    spec = {   # builder, frame
+        'SidingSaloon': (lambda Lu, Lv: K['tile_lap']('SidingSaloon', w('TileSaloon', 'X', K['SALOONT'], vary=0.12, streaks=0.45, dirt=False),
+                                                     (60.0, 60.0), Lu, Lv, 14), 'wall'),
+        'SidingLight': (lambda Lu, Lv: K['tile_lap']('SidingLight', w('TileLight', 'X', K['LIGHTT'], vary=0.15, streaks=0.3, dirt=False),
+                                                    (60.0, 60.0), Lu, Lv, 14), 'wall'),
+        'SidingSilver': (lambda Lu, Lv: K['tile_lap']('SidingSilver', w('TileSilverH', 'X', K['SILVER'], dirt=False), (4.5, 9.0), Lu, Lv, 14), 'wall'),
+        'BattenSilver': (lambda Lu, Lv: K['tile_batten']('BattenSilver', w('TileSilverV', 'Z', K['SILVER'], dirt=False), Lu, Lv), 'wall'),
+        'PlankDeck': (lambda Lu, Lv: K['tile_deck']('PlankDeck', w('TileDeck', 'Y', K['DECKT'], dirt=False), Lu, Lv), 'floor'),
+        'TinRoof': (lambda Lu, Lv: K['tile_tin']('TinRoof', K['tin_mat'](), Lu * (1 + OVER), Lv * (1 + OVER)), 'floor'),
+    }
+    sc = bpy.context.scene
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new('World')
+    sc.world.light_settings.distance = 0.5   # ambient occlusion reach: the grooves between boards
+    out = {}
+    for i, (name, (build, frame)) in enumerate(spec.items()):
+        Lu, Lv, W, H = TILES[name]
+        t = time.time()
+        at = Vector((6000.0 + 200.0 * i, 0.0, 100.0))
+        ob = build(Lu, Lv).build()
+        ob.location = at
+        hp = [ob]
+        wrap = name == 'TinRoof'
+        if wrap:
+            U, V, pw, ph = Lu * (1 + OVER), Lv * (1 + OVER), int(round(W * (1 + OVER))), int(round(H * (1 + OVER)))
+        else:
+            U, V, pw, ph = Lu, Lv, W, H
+            for du in (-1, 0, 1):
+                for dv in (-1, 0, 1):
+                    if du or dv:
+                        c = bpy.data.objects.new(f'{ob.name}_{du}_{dv}', ob.data)
+                        bpy.context.scene.collection.objects.link(c)
+                        c.location = at + (Vector((du * Lu, 0, dv * Lv)) if frame == 'wall' else Vector((du * Lu, dv * Lv, 0)))
+                        hp.append(c)
+            back = K['B']('TileSrc_' + name + '_Back')   # what shows through the joints
+            if frame == 'wall':
+                back.box(-Lu, 0.16, -Lv, 2 * Lu, 0.34, 2 * Lv, MAT['dark'], 0.0)
+            else:
+                back.box(-Lu, -Lv, -0.42, 2 * Lu, 2 * Lv, -0.2, MAT['dark'], 0.0)
+            bo = back.build()
+            bo.location = at
+            hp.append(bo)
+        tgt = bake_target('Bake_' + name, U, V, at, frame)
+        got = {}
+        for kind, nc, samples in (('DIFFUSE', False, 16), ('NORMAL', True, 16), ('ROUGHNESS', True, 16), ('AO', True, 96)):
+            sc.cycles.samples = samples
+            img = new_img(f'Tile{name}_{kind}', pw, ph, nc)
+            bake_sel(hp, tgt, img, kind)
+            got[kind] = pixels(img)
+        sc.cycles.samples = 16
+        if wrap:
+            got = {k: wrap2(v, W, H) for k, v in got.items()}
+        ao = got['AO'][..., :1]
+        col = got['DIFFUSE'].copy()
+        col[..., :3] *= 1.0 - 0.55 * (1.0 - ao)
+        nrm = renorm(got['NORMAL'])
+        rgh = got['ROUGHNESS'].copy()
+        rgh[..., :3] = rgh[..., :1]
+        key = name.lower()
+        maps = [('color', col, False), ('normal', nrm, True), ('rough', rgh, True)]
+        if name == 'TinRoof':
+            met = np.full_like(col, 0.6)
+            maps.append(('metal', met, True))
+        for suf, arr, nc in maps:
+            arr[..., 3] = 1.0
+            out[f'{key}_{suf}'] = save_png(arr, os.path.join(tex, f'{key}_{suf}.png'), nc)
+        print(f'BAKED tile {name} {W}x{H} in {time.time() - t:.0f}s, ao {float(ao.mean()):.2f}, colour {float(col[..., :3].mean()):.2f}')
     return out
 
 # ------------------------------------------------------------------ splitting pieces into Roblox meshes
@@ -274,13 +403,15 @@ def face_uvs(kind, P, q, r, LW):
         return [(u / LW, (r0 + GUT + v * (BAND - 2 * GUT)) / ATLAS) for u, v in q]
     if kind[0] in ('sw', 'tile'):
         nm = newell(P)
-        T = np.array((1.0, 0.0, 0.0)) if abs(nm[2]) > 0.7 else np.cross((0.0, 0.0, 1.0), nm)
+        # tiles: u runs along the face's level line (walls, roof slopes: boards and tin ridges keep their way),
+        # v up the face; flat floors take u = x, v = y. Swatches only need some direction.
+        T = np.array((1.0, 0.0, 0.0)) if abs(nm[2]) > (0.999 if kind[0] == 'tile' else 0.7) else np.cross((0.0, 0.0, 1.0), nm)
         T /= np.linalg.norm(T)
         Bt = np.cross(nm, T)
         uv = [(float(p @ T), float(p @ Bt)) for p in P]
         if kind[0] == 'tile':
-            L = TILES[kind[1]]
-            return [(u / L, v / L) for u, v in uv]
+            Lu, Lv = TILES[kind[1]][:2]
+            return [(u / Lu, v / Lv) for u, v in uv]
         # a flat swatch: a small real patch inside the colour square (never one point, or the normal map has no direction)
         cu, cv = swatch_uv(kind[1])
         u0, v0 = min(q[0] for q in uv), min(q[1] for q in uv)
@@ -371,6 +502,8 @@ def split_piece(ob, name, role, EXPM, LW):
 
 def role_of(name, role):
     if role:
+        if FLAT and role in ('wall', 'parapet'):
+            return 'none'   # flat walls collide through the boxes wall_flat records
         return {'wall': 'precise', 'parapet': 'box', 'window': 'box', 'door': 'none'}[role]
     for suf, r in (('_Trim', 'none'), ('_PorchSide', 'none'), ('_Porch', 'none'), ('_Boardwalk', 'none'),
                    ('_Balcony', 'none'), ('_Props', 'none'), ('_Roof', 'hull'), ('_Stairs', 'hull'), ('_CellsTop', 'box')):
@@ -509,6 +642,8 @@ def prio(part):
         return 0
     if '_Props' in name or '_Text' in name:
         return 1
+    if grp in TILE_GROUPS:
+        return 5   # walls, floors, decks and roofs
     if role == 'none':
         return 2
     if role == 'box' and not any(s in name for s in ('_Floor', '_Parapet', '_CellsTop')):
@@ -721,6 +856,8 @@ def export_glb(objs, path):
 
 
 def run(K, out):
+    global FLAT
+    FLAT = bool(K.get('FLAT'))
     t0 = time.time()
     tex = os.path.join(out, 'tex')
     os.makedirs(tex, exist_ok=True)
@@ -751,8 +888,8 @@ def run(K, out):
     if not check:
         setup_cycles()
         imgs = bake_all(K, tex)
-    EXPM = {'atlas': exp_mat('RbxAtlas', (0.8, 0.8, 0.8)), 'stucco': exp_mat('RbxStucco', (0.75, 0.72, 0.66)),
-            'stone': exp_mat('RbxStone', (0.5, 0.45, 0.36)), 'glass': exp_mat('RbxGlass', (0.02, 0.03, 0.035))}
+    EXPM = {'atlas': exp_mat('RbxAtlas', (0.8, 0.8, 0.8)), 'glass': exp_mat('RbxGlass', (0.02, 0.03, 0.035))}
+    EXPM.update({k.lower(): exp_mat('Rbx' + k, (0.7, 0.7, 0.7)) for k in TILES})
     HELPM = exp_mat('RbxHelper', (1.0, 0.2, 0.6))
     manifest = {}
     allparts = []
@@ -830,8 +967,12 @@ def texture_carrier(imgs, out):
     """One small glb whose three quads carry the baked maps. Uploaded once; Studio copies its
     SurfaceAppearances onto every building part, so the atlas is not uploaded per building."""
     objs = []
-    for i, (key, maps) in enumerate((('Atlas', ('atlas_color', 'atlas_normal', 'atlas_rough', 'atlas_metal')),
-                                     ('Stucco', ('stucco_color', 'stucco_normal')), ('Stone', ('stone_color', 'stone_normal')))):
+    sets = [('Atlas', ('atlas_color', 'atlas_normal', 'atlas_rough', 'atlas_metal'))]
+    for k in TILES:
+        maps = tuple(f'{k.lower()}_{suf}' for suf in ('color', 'normal', 'rough', 'metal') if f'{k.lower()}_{suf}' in imgs)
+        if maps:
+            sets.append((k, maps))
+    for i, (key, maps) in enumerate(sets):
         m = exp_mat('Tex' + key, (1.0, 1.0, 1.0))
         textured(m, *[imgs[k] for k in maps])
         me = bpy.data.meshes.new('Tex' + key)
@@ -851,13 +992,12 @@ def preview(K, parts, imgs, out):
     """Render the exported meshes with the baked textures (what Roblox will get), to check the UVs."""
     mats = {g: m for o, r, g in parts for m in o.data.materials}
     textured(mats['atlas'], imgs['atlas_color'], imgs['atlas_normal'], imgs['atlas_rough'], imgs['atlas_metal'])
-    if 'stucco' in mats:
-        textured(mats['stucco'], imgs['stucco_color'], imgs['stucco_normal'])
-    if 'stone' in mats:
-        textured(mats['stone'], imgs['stone_color'], imgs['stone_normal'])
+    for g, m in mats.items():
+        if g in TILE_GROUPS:
+            textured(m, *[imgs[f'{g}_{suf}'] for suf in ('color', 'normal', 'rough', 'metal') if f'{g}_{suf}' in imgs])
     keep = {o.name for o, r, g in parts}   # only what Roblox gets (shoot() un-hides everything, so remove the rest)
     for o in list(bpy.data.objects):
-        if o.type == 'MESH' and o.name not in keep and (o.name.startswith(('SRC_', 'Bake_', 'Tex')) or '[' in o.name):
+        if o.type == 'MESH' and o.name not in keep and (o.name.startswith(('SRC_', 'Bake_', 'Tex', 'TileSrc_')) or '[' in o.name):
             bpy.data.objects.remove(o)
     for o in bpy.data.objects:
         if o.name.startswith(('SRC_', 'Bake_')):

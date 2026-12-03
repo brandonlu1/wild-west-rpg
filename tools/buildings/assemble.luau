@@ -8,9 +8,14 @@
 		BUILDING "Gunsmith" | "Saloon" | "Bank" | "Jail"
 		ORIGIN   Vector3: where the kit's (0, 0, 0) goes. Kit (x, y, z) lands at ORIGIN + (x, z, -y),
 		         so building fronts face +Z.
-		TEXTURES the inserted DustwaterTextures model (TexAtlas, TexStucco, TexStone)
+		TEXTURES the inserted DustwaterTextures model: TexAtlas (trim, posts, letters) and one Tex<Name> per
+		         tiling texture (TexSidingSaloon, TexPlankDeck, TexTinRoof, TexStucco, ...)
 
-	Tags: [precise|box|hull|none  atlas|stucco|stone|glass], [collider], [colliderR], [probe], [grid], [ref].
+	Tags: [precise|box|hull|none  <look>], <look> = atlas, glass or a tiling texture's name in lower case;
+	[collider], [colliderR], [probe], [grid], [ref].
+
+	Flat export: walls, floors, decks and roofs are a few flat faces with tiling textures. Walls do not collide
+	themselves (role none); their invisible box colliders do.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -45,7 +50,7 @@ return function(SRC: Instance, BUILDING: string, ORIGIN: Vector3, TEXTURES: Inst
 			end
 		end
 	end
-	assert(looks.atlas and looks.stucco and looks.stone, "texture carrier is missing a SurfaceAppearance")
+	assert(looks.atlas, "texture carrier is missing TexAtlas")
 
 	-- 2. undo the importer's move and turn with the two markers
 	local parts, refs = {}, {}
@@ -162,12 +167,15 @@ return function(SRC: Instance, BUILDING: string, ORIGIN: Vector3, TEXTURES: Inst
 				end
 			end
 			if look == "glass" then
-				p.Material = Enum.Material.Glass
+				-- plain see-through: the Glass material adds a refraction pass, costly with many windows
+				p.Material = Enum.Material.SmoothPlastic
 				p.Color = Color3.fromRGB(58, 66, 70)
-				p.Transparency = 0.45
+				p.Transparency = 0.5
+				p.Reflectance = 0.15
 				p.CastShadow = false
 				counts.glass += 1
 			else
+				assert(looks[look], "texture carrier has no Tex set for " .. look)
 				looks[look]:Clone().Parent = p
 				p.Color = Color3.new(1, 1, 1)
 				p.Material = Enum.Material.Wood
