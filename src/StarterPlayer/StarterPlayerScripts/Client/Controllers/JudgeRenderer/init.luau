@@ -12,6 +12,8 @@
 	             hall half starts
 	  Moves      every move's warnings, effects and sounds
 	  Cutscene   the black curtain, the hall cut scene and its music
+	  Coat       his duster's tails flying out behind him in the wind he
+	             makes as he moves (after the animation step)
 	  covers     dust as a burst rock rises back out of the sand; a cold
 	             glow on the starsteel rocks
 
@@ -31,6 +33,7 @@ local Ui = require(script:FindFirstAncestor("Client").Ui)
 local Controllers = script:FindFirstAncestor("Controllers")
 local LegendFx = require(Controllers.BrandController.LegendFx)
 
+local Coat = require(script.Coat)
 local Cutscene = require(script.Cutscene)
 local Moves = require(script.Moves)
 
@@ -295,6 +298,18 @@ function JudgeRenderer.start()
 			local ok, problem = pcall(covers, now)
 			if not ok then
 				warnOnce("covers", problem)
+			end
+		end
+	end)
+	-- The coat after the animation step, so no clip undoes it.
+	RunService.PreSimulation:Connect(function(dt: number)
+		local now = Workspace:GetServerTimeNow()
+		for model, look in looks do
+			if model.Parent ~= nil then
+				local ok, problem = pcall(Coat.update, look, dt, now)
+				if not ok then
+					warnOnce("coat", problem)
+				end
 			end
 		end
 	end)

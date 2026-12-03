@@ -829,18 +829,91 @@ def preview_entry(pose):
     return entry
 
 
-# The anime pass's key poses, for the Blender check (side and three-quarter views).
-EXTRA = [("run_down", run_pose(0.0)), ("run_stamp", run_pose(0.05)), ("run_mid", run_pose(0.11)),
-         ("run_push", run_pose(0.2)), ("run_air", run_pose(0.3)), ("run_knee", run_pose(0.58 - RUN_STEP)),
-         ("leap_crouch", LEAP_CROUCH), ("leap_coil", LEAP_COIL), ("leap_spring", LEAP_SPRING),
-         ("leap_tuck", LEAP_TUCK), ("leap_cock", LEAP_COCK), ("leap_smash", LEAP_SMASH), ("leap_rise", LEAP_RISE),
-         ("stomp_lift", STOMP_LIFT), ("stomp_down", STOMP_DOWN), ("walk_pass", walk_pose(1, 1))]
+# His duster's tails as the game swings them (JudgeRenderer/Coat with
+# Judge.COAT in Shared/Monsters/Judge.luau), for the renders: the angles each
+# tail settles on in a pose while he moves at `velocity` (studs a second,
+# root space, -Z ahead), without the flutter. Keep this in step with Coat.
+COAT = {"gust": 10, "backMost": 118, "forwardMost": 10, "clear": 0.15, "clearLegs": 0.1, "full": 30,
+        "curl": 18, "flare": 12, "sideBack": 0.9, "sideBackMost": 70}
+FLAP_WIDTH = 1.2  # a side flap's front edge (its hinge) to its back edge
+COAT_LENGTH = 1.79  # waist to hem (judge.py COAT_TOP to COAT_HEM)
+COAT_BACK = (0.54, -0.95, 0.6)  # the back tail's joint, torso space (s * x)
+COAT_FLAP = (1.08, -0.95, -0.6)  # the side flap's joint
+
+
+def coat_preview(pose, velocity):
+    R, d = solve(pose)["Torso"]
+    Rt = tr(R)
+    speed = min(max(math.sqrt(vdot(velocity, velocity)) / COAT["full"], 0.0), 1.3)
+    wind = (-velocity[0], -COAT["gust"] - velocity[1], -velocity[2])
+    size = math.sqrt(vdot(wind, wind))
+    out = {}
+    for side, s in (("Right", 1), ("Left", -1)):
+        dw = tuple(c / size for c in wind) if size > 1e-3 else (0.0, -1.0, 0.0)
+        back_at = (s * COAT_BACK[0], COAT_BACK[1], COAT_BACK[2])
+        flap_at = (s * COAT_FLAP[0], COAT_FLAP[1], COAT_FLAP[2])
+        pivot = vadd(d, apply(R, back_at))
+        if pivot[1] + COAT_LENGTH * dw[1] < GROUND + COAT["clear"]:
+            dy = max(-1.0, min(1.0, (GROUND + COAT["clear"] - pivot[1]) / COAT_LENGTH))
+            h = (dw[0], 0.0, dw[2])
+            if math.hypot(h[0], h[2]) < 0.05:
+                back = apply(R, (0.0, 0.0, 1.0))
+                h = (back[0], 0.0, back[2])
+            n = math.hypot(h[0], h[2]) or 1.0
+            r = math.sqrt(max(0.0, 1 - dy * dy))
+            dw = (h[0] / n * r, dy, h[2] / n * r)
+        dl = apply(Rt, dw)
+        rx = -math.atan2(dl[2], -dl[1])
+        if rx > math.pi / 2:
+            rx -= 2 * math.pi
+        rz = math.asin(max(-0.5, min(0.5, dl[0])))
+        # behind this side's knee and heel, the flap outside them
+        Rleg = mul(angles(*pose.get(f"{side} Leg", (0, 0, 0))), bend(f"{side} Knee", pose))
+        knee = vadd(vadd(d, apply(R, (s * 1.0, -1.0, 0.0))), apply(angles(*pose.get(f"{side} Leg", (0, 0, 0))),
+                                                                   (-s * 0.5, KNEE_Y, 0.0)))
+        need_back = need_out = -math.inf
+        for y in (0.0, -SHIN):
+            behind = vsub(apply(Rt, vsub(vadd(knee, apply(Rleg, (0.0, y, 0.54))), d)), back_at)
+            if behind[1] < 0:
+                need_back = max(need_back, math.atan2(behind[2] + COAT["clearLegs"], -behind[1]))
+            outside = vsub(apply(Rt, vsub(vadd(knee, apply(Rleg, (s * 0.54, y, 0.0))), d)), flap_at)
+            if outside[1] < 0:
+                need_out = max(need_out, math.atan2(s * outside[0] + COAT["clearLegs"], -outside[1]))
+        rx = max(-math.radians(COAT["backMost"]), min(math.radians(COAT["forwardMost"]), min(rx, -need_back)))
+        rz += s * math.radians(4) * speed
+        flare = max(0.0, min(math.radians(60), max(math.radians(COAT["flare"]) * min(speed, 1.0), need_out)))
+        flap_rx = max(-math.radians(COAT["sideBackMost"]), min(math.radians(5), rx * COAT["sideBack"]))
+        flap_pivot = vadd(d, apply(R, flap_at))
+        for _ in range(16):  # tipped back while its hem would be in the ground
+            turned = mul(R, angles(math.degrees(flap_rx), 0, math.degrees(s * flare)))
+            low = min(flap_pivot[1] + apply(turned, (0.0, -COAT_LENGTH, z))[1] for z in (0.0, FLAP_WIDTH))
+            if low >= GROUND + COAT["clear"] or flap_rx <= -math.radians(COAT["sideBackMost"]):
+                break
+            flap_rx = max(flap_rx - math.radians(5), -math.radians(COAT["sideBackMost"]))
+        out[f"{side} Coat Back"] = angles(math.degrees(rx), 0, math.degrees(rz))
+        out[f"{side} Coat Tail"] = angles(-COAT["curl"] * speed, 0, 0)
+        out[f"{side} Coat Side"] = angles(math.degrees(flap_rx), 0, math.degrees(s * flare))
+    return out
+
+
+# The anime pass's key poses, for the Blender check (side and three-quarter
+# views), each with the velocity the coat is shown in.
+RUN_V, WALK_V = (0.0, 0.0, -29.0), (0.0, 0.0, -12.0)  # Judge.CHASE.speed; a walk
+EXTRA = [("run_down", run_pose(0.0), RUN_V), ("run_stamp", run_pose(0.05), RUN_V),
+         ("run_mid", run_pose(0.11), RUN_V), ("run_push", run_pose(0.2), RUN_V), ("run_air", run_pose(0.3), RUN_V),
+         ("run_knee", run_pose(0.58 - RUN_STEP), RUN_V),
+         ("leap_crouch", LEAP_CROUCH, (0, 0, 0)), ("leap_coil", LEAP_COIL, (0, 0, 0)),
+         ("leap_spring", LEAP_SPRING, (0, 45, -40)), ("leap_tuck", LEAP_TUCK, (0, 5, -45)),
+         ("leap_cock", LEAP_COCK, (0, -45, -40)), ("leap_smash", LEAP_SMASH, (0, 0, 0)),
+         ("leap_rise", LEAP_RISE, (0, 0, 0)), ("stomp_lift", STOMP_LIFT, (0, 0, 0)),
+         ("stomp_down", STOMP_DOWN, (0, 0, 0)), ("walk_pass", walk_pose(1, 1), WALK_V),
+         ("stand", REST, (0, 0, 0))]
 
 
 def report_contacts():
     """How far each planted sole is off the ground and where the smash's
     fists end (R6 studs: 0 is on the ground)."""
-    for name, pose in EXTRA:
+    for name, pose, _ in EXTRA:
         p = fk(pose)
         print(f"{name:12s} soles {p['Right sole'][1] - GROUND:+.3f} {p['Left sole'][1] - GROUND:+.3f}  "
               f"fists {p['Right fist'][1] - GROUND:+.3f} {p['Left fist'][1] - GROUND:+.3f}  "
@@ -887,7 +960,11 @@ def main():
     with open(os.path.join(PREVIEW, "poses.json"), "w", encoding="utf-8") as f:
         json.dump(preview, f)
     with open(os.path.join(PREVIEW, "anime.json"), "w", encoding="utf-8") as f:
-        json.dump([{"name": n, "pose": preview_entry(p), "side": True} for n, p in EXTRA], f)
+        json.dump([{"name": n, "pose": preview_entry(p), "side": True, "coat": coat_preview(p, v)}
+                   for n, p, v in EXTRA], f)
+    for n, p, v in EXTRA:  # the back tail as shown: degrees back from hanging straight down
+        m = coat_preview(p, v)["Right Coat Back"]
+        print(f"coat {n:12s} back tail {math.degrees(math.atan2(m[2][1], m[1][1])):6.1f}")
     print(f"wrote {len(CLIPS)} clips to {OUT}")
     report_points()
     report_contacts()

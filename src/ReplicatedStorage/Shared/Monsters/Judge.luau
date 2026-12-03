@@ -182,6 +182,26 @@ Judge.WALK_STRIDE = 4 * 2.6
 -- times RUN_STEP's seconds), for the footfalls.
 Judge.RUN_STRIDE = 7.6 * 2.6
 Judge.RUN_STEP = 3.04 * 2.6
+
+-- His duster's tails (JudgeRenderer/Coat; user 2026-12-03: "it should fly
+-- behind as if he's super fast"). Each frame every tail points into the wind
+-- he makes as he moves, hanging down when he is still. Angles in degrees.
+-- tools/animations/judge_clips.py coat_preview mirrors this for the renders.
+Judge.COAT = {
+	gust = 10, -- studs a second of wind that blow the tails out to 45 degrees (a walk 50, his run 71, a leap near level)
+	follow = 12, -- how fast they catch up with the wind (per second; no overshoot)
+	backMost = 118, -- past level: as he drops they fly up behind him
+	forwardMost = 10, -- wind from behind can only push them a little between his legs
+	clear = 0.15, -- R6 studs the hem keeps off the ground (a deep crouch spreads them out behind)
+	clearLegs = 0.1, -- R6 studs the tails keep behind his knees and heels, the side flaps outside them
+	full = 30, -- studs a second that count as full speed for the curl, flare and flutter
+	curl = 18, -- the lower tail curls this much further back at full speed
+	flare = 12, -- the side flaps flare out this much at full speed
+	sideBack = 0.9, -- the side flaps sweep back (in their own plane) this share of the tail's angle
+	sideBackMost = 70,
+	flutter = { 6, 3 }, -- two quick waves at full speed, the lower tail half as much again
+	flutterRate = { 13, 21 }, -- radians a second
+}
 Judge.RUN_FROM = 22.5
 
 Judge.RIFLE = {
