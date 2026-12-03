@@ -588,10 +588,14 @@ SnakeBoss.MAX_BROOD = 4 -- Brood1.. attributes, at most
 -- lies (Server inPlace) has it gather into its coil and swing round to face
 -- them.
 SnakeBoss.COIL = {
-	turnFrom = 0.7, -- wound this far (a share), it turns round fast; before, slowly
+	turnFrom = 0.7, -- wound this far (a share), it swings round ...
+	turn = 2.8, -- ... radians a second (no faster than the coil turns under it, SnakeBossBody.COIL_FOLLOW) ...
+	turnSlow = 0.4, -- ... and before that, this slowly (turned as it winds, the front crossed the body)
 	least = 0.55, -- seconds at least
-	most = 1.5, -- seconds at most
-	faced = math.rad(20), -- this near facing them, it goes on
+	most = 2.2, -- seconds at most
+	faced = math.rad(20), -- this near facing them ...
+	caught = math.rad(25), -- ... and the coil turned under it this near its heading, it goes on (left behind, the
+	-- body it slithers out along still pointed the old way, and it coiled again at once)
 }
 
 -- Moves that run straight on into another, no slither between (Server
