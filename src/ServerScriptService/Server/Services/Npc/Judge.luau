@@ -29,6 +29,12 @@
 	leap and the leash's leap land beside a rock, past it, not short of it
 	(landingFor); the chase bursts rocks in its way (smashAhead).
 
+	Fight v4 (2026-12-03): harder, his health unchanged. The rifle is out of
+	his moves; the quick-draw fans the hammer (fanVictim: each shot at the
+	next player he can see). A player standing on him between moves sets off
+	the stomp (STOMP, think). He goes after whoever is hurting him (THREAT:
+	the record's onHit fills npc.hurtBy, pickTarget weighs it).
+
 	Between the halves everyone in the fight is moved into the hall behind a
 	black screen with Movement.Warp (a server-side PivotTo of a player does not
 	move a predicting client under Server Authority), after the server has
@@ -72,6 +78,8 @@ local RO = Judge.ROAR
 local QD = Judge.QUICKDRAW
 local N = Judge.LEASH
 local CH = Judge.CHASE
+local SP = Judge.STOMP
+local TH = Judge.THREAT
 local S = Judge.SCALE
 
 local THINK = 1 / 8
@@ -155,6 +163,11 @@ type Npc = {
 	lassoBlocked: boolean, -- a pillar caught it
 	lassoLanded: boolean,
 	leashed: Player?, -- who the noose caught
+	hurtBy: { { player: Player, amount: number, at: number } }, -- recent hits on him (THREAT)
+	stompReady: number, -- clock time the stomp can go again
+	crowdedSince: number?, -- since when someone has stood on him between moves (STOMP.dwell)
+	fanFor: number, -- the quick-draw shot fanRoot was picked for
+	fanRoot: BasePart?, -- who that shot goes at
 }
 
 type Flight = { from: Vector3, to: Vector3, leaves: number, lands: number, seed: number }
@@ -311,13 +324,25 @@ local function playersIn(around: Vector3, within: number): { Player }
 end
 
 local function pickTarget(npc: Npc, within: number): Player?
+	-- Who hurt him lately (THREAT): each point of damage counts as studs closer.
+	local now = clock()
+	local hurt: { [Player]: number } = {}
+	local kept = {}
+	for _, entry in npc.hurtBy do
+		if now - entry.at <= TH.window then
+			table.insert(kept, entry)
+			hurt[entry.player] = (hurt[entry.player] or 0) + entry.amount
+		end
+	end
+	npc.hurtBy = kept
 	local best, bestDistance = nil, math.huge
 	for _, player in playersIn(middle(npc), within) do
 		local root = livingRoot(player) :: BasePart
 		local distance = flat(root.Position - npc.root.Position).Magnitude
 		if player == npc.target then
-			distance *= 0.7
+			distance = distance * 0.7 - TH.stick
 		end
+		distance -= math.min((hurt[player] or 0) * TH.studsPerDamage, TH.most)
 		if distance < bestDistance then
 			best, bestDistance = player, distance
 		end
@@ -654,6 +679,7 @@ local CLIPS = {
 	leap = { "LeapCrouch" },
 	roar = { "Roar" },
 	quickdraw = { "PistolAim" },
+	stomp = { "LeapCrouch" }, -- coiled; land() plays LeapLand for the slam
 	leash = { "Lasso" },
 	chase = { "Point" }, -- he points them out; the run itself is baseClips' Run
 }
@@ -687,7 +713,7 @@ local function clearMoveAttributes(model: Model)
 	for _, name in {
 		"AimAt", "LockAt", "LedgerRock", "LedgerAt", "GrabFrom", "GrabTo", "ThrowFrom", "ThrowTo", "ThrowAt",
 		"ThrowSeed", "RingFrom", "RingCount", "Accused", "CoinFrom", "WagerLost", "Fired", "LeapTo", "LeapAt",
-		"Hunted", "LassoTo", "LassoFrom", "LassoAt", "Leashed", "LeashAt", "Smashed", "SmashAt",
+		"Hunted", "LassoTo", "LassoFrom", "LassoAt", "Leashed", "LeashAt", "Smashed", "SmashAt", "StompAt",
 	} do
 		model:SetAttribute(name, nil)
 	end
@@ -770,7 +796,9 @@ local function landingFor(npc: Npc, aim: Vector3): Vector3
 end
 
 local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePart?)
-	npc.lastMove = move
+	if move ~= "stomp" then
+		npc.lastMove = move -- the stomp answers crowding; it doesn't count against a repeat
+	end
 	clearMoveAttributes(npc.model)
 	local aim = if targetRoot then targetRoot.Position else npc.root.Position + npc.root.CFrame.LookVector * 20
 	npc.aimAt = aim
@@ -798,13 +826,18 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 	npc.lassoBlocked = false
 	npc.lassoLanded = false
 	npc.leashed = nil
+	npc.fanFor = 0
+	npc.fanRoot = nil
+	npc.crowdedSince = nil -- the stomp's dwell counts afresh after every move
 	setState(npc, move, now)
 	if move == "rifle" then
 		npc.model:SetAttribute("Shots", Judge.rifleShots(npc.enraged))
 		sendAim(npc, now)
 	elseif move == "quickdraw" then
 		npc.model:SetAttribute("Shots", Judge.quickdrawShots(npc.enraged))
-		sendAim(npc, now)
+	elseif move == "stomp" then
+		npc.humanoid.WalkSpeed = 0
+		npc.model:SetAttribute("StompAt", now + SP.windup)
 	elseif move == "leash" then
 		npc.humanoid.WalkSpeed = 0
 	elseif move == "chase" then
@@ -866,7 +899,7 @@ local function chooseMove(npc: Npc, distance: number, targetRoot: BasePart): str
 		add("chase", if far or (hidden and npc.phase == 1) then 4 else 2)
 	end
 	if not hidden and distance <= QD.maxRange then
-		add("quickdraw", if far then 4 else 2)
+		add("quickdraw", if far then 5 else 3) -- (v4: in the rifle's place too)
 	end
 	if distance >= N.minRange and distance <= N.maxRange then
 		add("leash", if hidden and npc.phase == 1 then 4 else 2)
@@ -875,9 +908,8 @@ local function chooseMove(npc: Npc, distance: number, targetRoot: BasePart): str
 		if distance <= H.maxRange then
 			add("heels", 3)
 		end
-		if not hidden and distance >= R.minRange and distance <= R.maxRange then
-			add("rifle", 2)
-		end
+		-- The rifle's laser shot is out (user, 2026-12-03: "i dont think we
+		-- need the 'laser power shot' move"); the quickdraw fans the hammer.
 		if distance <= L.reach then
 			add("ledger", if hidden then 4 else 1)
 		end
@@ -1148,6 +1180,17 @@ local function think(npc: Npc, now: number)
 
 	npc.calmSince = now
 	npc.model:SetAttribute("Alert", true)
+	-- Anyone staying right on him between moves: the stomp (STOMP), when ready.
+	if #playersNear(Judge.base(npc.root.CFrame).Position, SP.near) == 0 then
+		npc.crowdedSince = nil
+	elseif npc.crowdedSince == nil then
+		npc.crowdedSince = now
+	end
+	if npc.crowdedSince and now - npc.crowdedSince >= SP.dwell and now >= npc.stompReady then
+		npc.stompReady = now + SP.windup + (if npc.enraged then SP.cooldownEnraged else SP.cooldown)
+		startMove(npc, "stomp", now, targetRoot)
+		return
+	end
 	local distance = flat(targetRoot.Position - position).Magnitude
 	if now >= npc.nextMove then
 		local move = chooseMove(npc, distance, targetRoot)
@@ -1216,7 +1259,7 @@ local function bullet(npc: Npc, origin: Vector3, aim: Vector3, gun: any)
 	})
 end
 
--- A gun move's shots (`g`: Judge.RIFLE or QUICKDRAW): each tracks the target
+-- A gun move's shots (`g`: Judge.RIFLE; the quickdraw had them until v4): each tracks the target
 -- (the sight line, AimAt), locks (LockAt), then fires from `muzzlePoint`
 -- (root space) and plays `kick`.
 local function gunShots(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?, g: any, total: number,
@@ -1262,21 +1305,89 @@ local function rifle(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 	end
 end
 
--- The quick-draw: the pistol on them at any range, shot after shot, while
--- he strides at them.
-local function quickdraw(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
-	if targetRoot and t >= QD.raise and now - npc.stepAt >= 0.25 then
-		npc.stepAt = now
-		local here = npc.root.Position
-		local off = flat(targetRoot.Position - here)
-		if off.Magnitude > QD.near then
-			npc.humanoid.WalkSpeed = QD.walk
-			npc.humanoid:MoveTo(keepIn(npc, here + off.Unit * 8, 8))
-		else
-			npc.humanoid:MoveTo(here)
+local TURN_FAN = 10 -- radians a second: 1.7 between shots, past the cone, so he faces each in time
+local FAN_CONE = math.cos(math.rad(QD.cone))
+local FAN_FIRE = math.cos(math.rad(QD.fire))
+
+-- Who shot `i` of the fan goes at (picked once, as the shot before it goes):
+-- everyone in the fight he can see within range and in front of him
+-- (QD.cone), his target first, the rest in a fixed order; nil if nobody.
+-- The first shot can go at his target anywhere: the draw gives him time to turn.
+local function fanVictim(npc: Npc, i: number, targetRoot: BasePart?): BasePart?
+	local here = npc.root.Position
+	local look = flat(npc.root.CFrame.LookVector)
+	look = if look.Magnitude > 1e-3 then look.Unit else Vector3.zAxis
+	local from = eye(npc)
+	local seen: { { root: BasePart, key: number } } = {}
+	for _, player in playersIn(middle(npc), leash(npc)) do
+		local root = livingRoot(player)
+		local off = if root then flat(root.Position - here) else Vector3.zero
+		local ahead = off.Magnitude < 1 or off.Unit:Dot(look) >= FAN_CONE or (i == 1 and root == targetRoot)
+		if root and ahead and off.Magnitude <= QD.maxRange and not blocked(from, root.Position) then
+			table.insert(seen, { root = root, key = if root == targetRoot then -math.huge else player.UserId })
 		end
 	end
-	gunShots(npc, now, t, dt, targetRoot, QD, Judge.quickdrawShots(npc.moveEnraged), Judge.PISTOL, TURN_FAST, "PistolKick")
+	if #seen == 0 then
+		return nil
+	end
+	table.sort(seen, function(a, b)
+		return a.key < b.key
+	end)
+	return seen[(i - 1) % #seen + 1].root
+end
+
+-- Fan the hammer (QUICKDRAW): the pistol up level, then a shot every
+-- QD.every, each at the next player he can see, sidestepping round his
+-- target the while. Nobody in sight: the shots go at his target's cover.
+local function quickdraw(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local here = npc.root.Position
+	local total = Judge.quickdrawShots(npc.moveEnraged)
+	local nextShot = npc.shots + 1
+	if nextShot <= total and npc.fanFor ~= nextShot then
+		npc.fanFor = nextShot
+		npc.fanRoot = fanVictim(npc, nextShot, targetRoot) or targetRoot
+	end
+	local victim = if nextShot <= total then npc.fanRoot else targetRoot
+	turnTo(npc, if victim then victim.Position - here else nil, TURN_FAN, dt)
+	-- Sidestepping round the target, closing in if far off.
+	if targetRoot and t >= QD.draw * 0.5 and now - npc.stepAt >= 0.2 then
+		npc.stepAt = now
+		local toward = flat(targetRoot.Position - here)
+		if toward.Magnitude > 1 then
+			local side = Vector3.yAxis:Cross(toward.Unit) * npc.circle
+			local goal = here + side * 6 + (if toward.Magnitude > QD.far then toward.Unit * 4 else Vector3.zero)
+			local kept = keepIn(npc, goal, 8)
+			if flat(kept - goal).Magnitude > 1 then
+				npc.circle = -npc.circle -- the sand's edge: the other way
+			end
+			npc.humanoid.WalkSpeed = QD.strafe
+			npc.humanoid:MoveTo(kept)
+		end
+	end
+	if nextShot <= total and t >= Judge.quickdrawShot(nextShot) then
+		npc.shots = nextShot
+		local muzzle = npc.root.CFrame:PointToWorldSpace(Judge.PISTOL)
+		local look = flat(npc.root.CFrame.LookVector)
+		local aim: Vector3? = nil
+		if victim then
+			-- A little ahead of where they run, with scatter: keep changing direction.
+			local ahead = flat(victim.AssemblyLinearVelocity) * QD.lead
+			local scatter = Vector3.new(roll:NextNumber(-1, 1), roll:NextNumber(-0.4, 0.4), roll:NextNumber(-1, 1)) * QD.scatter
+			aim = victim.Position + ahead + scatter + Vector3.new(0, 0.4, 0)
+			-- Only where the pistol points: never back through him.
+			local off = flat((aim :: Vector3) - here)
+			if off.Magnitude < 1 or look.Magnitude < 1e-3 or off.Unit:Dot(look.Unit) < FAN_FIRE then
+				aim = nil
+			end
+		end
+		if aim == nil and look.Magnitude > 1e-3 then
+			aim = muzzle + look.Unit * 20 -- nobody in front of the pistol: straight ahead
+		end
+		if aim and ((aim :: Vector3) - muzzle).Magnitude > 1 then
+			bullet(npc, muzzle, muzzle + ((aim :: Vector3) - muzzle).Unit * QD.gun.range, QD.gun)
+		end
+		playOnce(npc, "PistolKick")
+	end
 	if t >= Judge.quickdrawDone(npc.moveEnraged) then
 		npc.humanoid:MoveTo(npc.root.Position)
 		endMove(npc, now)
@@ -1509,6 +1620,21 @@ local function leap(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 	end
 	turnTo(npc, if targetRoot then targetRoot.Position - npc.root.Position else nil, TURN_RATE, dt)
 	if t >= Judge.leapDone() then
+		endMove(npc, now)
+	end
+end
+
+-- The stomp (STOMP): coiled while the red ring closes at his feet, then both
+-- fists down where he stands: the slam and the shock wall, as a leap lands.
+local function stomp(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	if not npc.landed then
+		turnTo(npc, if targetRoot then targetRoot.Position - npc.root.Position else nil, TURN_FAST, dt)
+		if t >= SP.windup then
+			land(npc, now, SP.radius, SP.damage, SP.throw)
+		end
+		return
+	end
+	if t >= SP.windup + SP.recover then
 		endMove(npc, now)
 	end
 end
@@ -1903,6 +2029,8 @@ local function frame(npc: Npc, now: number, dt: number)
 		rifle(npc, now, t, dt, targetRoot)
 	elseif state == "quickdraw" then
 		quickdraw(npc, now, t, dt, targetRoot)
+	elseif state == "stomp" then
+		stomp(npc, now, t, dt, targetRoot)
 	elseif state == "leash" then
 		leashMove(npc, now, t, dt, targetRoot)
 	elseif state == "chase" then
@@ -2514,6 +2642,11 @@ local function build()
 		lassoBlocked = false,
 		lassoLanded = false,
 		leashed = nil,
+		hurtBy = {},
+		stompReady = now,
+		crowdedSince = nil,
+		fanFor = 0,
+		fanRoot = nil,
 	}
 
 	buildProps(npc, model)
@@ -2542,6 +2675,15 @@ local function build()
 				fall(npc)
 			else
 				beaten(npc)
+			end
+		end,
+		-- Who is hurting him (THREAT): he goes after them.
+		onHit = function(_, amount, shooter)
+			if shooter then
+				table.insert(npc.hurtBy, { player = shooter, amount = amount, at = clock() })
+				if #npc.hurtBy > 400 then
+					table.remove(npc.hurtBy, 1) -- pickTarget drops old ones; this only caps a flood
+				end
 			end
 		end,
 	})

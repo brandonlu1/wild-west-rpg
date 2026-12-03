@@ -49,6 +49,7 @@ export type Record = {
 	knockback: number, -- studs a second a hit shoves it (0: none)
 	hitboxes: { BasePart },
 	onDeath: ((Record) -> ())?,
+	onHit: ((Record, number, Player?) -> ())?, -- each hit: the damage and who shot (Combat DamageChain)
 }
 
 local BODY = { size = Vector3.new(2.6, 4.2, 1.6), offset = CFrame.new(0, -0.9, 0) }
@@ -83,7 +84,7 @@ local function hitbox(record: Record, name: string, shape): BasePart
 	return part
 end
 
--- info: name, level, maxHealth, and optionally rank, knockback, onDeath and shapes.
+-- info: name, level, maxHealth, and optionally rank, knockback, onDeath, onHit and shapes.
 function Entities.add(
 	model: Model,
 	info: {
@@ -93,6 +94,7 @@ function Entities.add(
 		rank: string?,
 		knockback: number?,
 		onDeath: ((Record) -> ())?,
+		onHit: ((Record, number, Player?) -> ())?,
 		-- Hitboxes other than the standard Body and Head (a monster's size):
 		-- each a name ("Body" or "Head"), a size and an offset from the root.
 		shapes: { { name: string, size: Vector3, offset: CFrame } }?,
@@ -116,6 +118,7 @@ function Entities.add(
 		knockback = info.knockback or 0,
 		hitboxes = {},
 		onDeath = info.onDeath,
+		onHit = info.onHit,
 	}
 	if info.shapes then
 		for _, shape in info.shapes do

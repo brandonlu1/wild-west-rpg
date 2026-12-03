@@ -72,9 +72,8 @@
 	too, maybe just some simple point gun at player and shoot them, and maybe
 	a jump leash smash attack?", "make him more mobile and move around the
 	arena, like he could chase us around"). Three new moves, both halves:
-	  quickdraw  the pistol out, walking at you: a red sight line follows
-	             you (AimAt), locks white (LockAt), a shot; again, 3 or 4
-	             times. Keep moving and break the line
+	  quickdraw  (v4: fan the hammer, below) the pistol up level and a
+	             stream of shots across everyone he can see, sidestepping
 	  leash      whirls a noose, a red ring follows where it will fall
 	             (LassoTo); thrown in a high arc over any rock (LassoFrom,
 	             LassoAt). Caught in the ring (Leashed, LeashAt): yanked
@@ -89,6 +88,18 @@
 	(ROAM.flank) and favours the moves that go over or through it; far off,
 	he runs at you (ROAM.run); the leap lands over a rock, beside it, not
 	short of it. Shorter rests, harder hits, the dance rings cross the hall.
+
+	Fight v4 (user, 2026-12-03: "he is suppsoed to take 4 players to kill and
+	should be pretty difficult ... it shouldn't be this easy to 100-0 him
+	without taking damage"; health left as it is):
+	  - The rifle's laser shot is out of his moves. The quickdraw is now
+	    QUICKDRAW, fan the hammer: no sight line, 6 shots (10 enraged), one
+	    every 0.17 s, each at the next player he can see.
+	  - STOMP: stay on him between moves (10 studs, 0.35 s) and he slams the ground
+	    (a closing red ring at his feet, StompAt), then the shock wall.
+	  - THREAT: he goes after whoever is hurting him, not just the nearest.
+	  - Enraged for the last 60% of each half (was 40%); shorter gaps
+	    between moves, quicker tells, shorter recoveries.
 ]]
 
 local Judge = {}
@@ -121,7 +132,7 @@ Judge.PISTOL = Vector3.new(1.5, 0.62, -2.4) * S -- the pistol's muzzle, drawn (D
 Judge.LASSO = Vector3.new(1.63, 0.17, -1.95) * S -- his right hand as the noose leaves it (LassoThrow)
 Judge.FIDDLE = Vector3.new(-0.78, 1.15, -1.15) * S -- where the bow meets the strings (judge_clips.py contact_point, the Fiddle pose)
 
-Judge.ENRAGED = 0.4 -- share of the half's health
+Judge.ENRAGED = 0.6 -- share of the half's health (v4; v3 0.4): enraged for the last 60%
 
 -- The water hole: ahead and right of the spawn, 220 right of Old
 -- Rattlebarrel's sand (both 380 ahead), clear of the yard, the dens and town.
@@ -157,8 +168,8 @@ Judge.ROAM = {
 	runFrom = 42, -- studs: farther off than this, he runs at them
 	flank = { 0.7, 1.4, 2.1, math.pi }, -- hidden: radians round the target he tries for a spot that sees them
 	wander = 7,
-	gap = { 0.45, 0.9 }, -- seconds between moves (v2 0.6 to 1.2, v1 1.0 to 1.8)
-	gapEnraged = { 0.2, 0.5 }, -- (v2 0.3 to 0.7)
+	gap = { 0.25, 0.55 }, -- seconds between moves (v3 0.45 to 0.9, v2 0.6 to 1.2, v1 1.0 to 1.8)
+	gapEnraged = { 0.08, 0.3 }, -- (v3 0.2 to 0.5, v2 0.3 to 0.7)
 	ready = 0.25,
 }
 
@@ -210,35 +221,77 @@ function Judge.rifleDone(enraged: boolean): number
 	return Judge.rifleFire(Judge.rifleShots(enraged)) + Judge.RIFLE.recover
 end
 
--- The quick-draw (both halves): the pistol at any range, shot after shot,
--- each with its own short lock; he walks at the target as he shoots.
+-- The rifle (above) is out of his moves (user, 2026-12-03: "i dont think we
+-- need the 'laser power shot' move"); its code stays for now.
+
+-- Fan the hammer (both halves; v4, user 2026-12-03: "one where he literally
+-- gets into the pistol aiming animation that we made and starts shooting at
+-- us"): the pistol up level (PistolAim) and a stream of shots, no sight line;
+-- each goes at the next player he can see (his target first), so a group
+-- is all under fire. He sidesteps round his target as he shoots. Bullets
+-- are fast but not instant, aimed a little ahead with some scatter: keep
+-- changing direction, or get behind a rock.
 Judge.QUICKDRAW = {
-	raise = 0.3, -- the pistol comes out
-	track = 0.45, -- the first shot's line follows the target
-	lock = 0.2, -- locked white: the shot goes at the end
-	again = 0.25, -- each later shot tracks this long, then locks
-	lead = 0.35,
-	shots = 3,
-	shotsEnraged = 4,
-	walk = 9, -- studs a second he strides at the target as he shoots
-	near = 16, -- he stops walking this close
-	recover = 0.45,
-	maxRange = 190,
-	gun = { damage = 16, range = 220, bulletSpeed = 640, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
+	draw = 0.35, -- the pistol comes up; the hammer clicks back (the only tell)
+	every = 0.17, -- seconds between shots (the left hand fanning)
+	shots = 6, -- a cylinder
+	shotsEnraged = 10,
+	lead = 0.15, -- seconds ahead of a running player
+	scatter = 1.6, -- studs either side the shot lands
+	strafe = 11, -- studs a second, sidestepping round the target
+	far = 50, -- farther off than this he closes in as he sidesteps
+	cone = 75, -- degrees either side of his facing: who the next shot can go at
+	fire = 60, -- degrees: a shot leaves at its player only this near his facing; past it, straight ahead
+	recover = 0.35,
+	maxRange = 170,
+	gun = { damage = 9, range = 220, bulletSpeed = 380, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
 }
 
 function Judge.quickdrawShots(enraged: boolean): number
 	return if enraged then Judge.QUICKDRAW.shotsEnraged else Judge.QUICKDRAW.shots
 end
 
-function Judge.quickdrawDone(enraged: boolean): number
-	return Judge.fireAt(Judge.QUICKDRAW, Judge.quickdrawShots(enraged)) + Judge.QUICKDRAW.recover
+-- When shot `i` goes, seconds into the move.
+function Judge.quickdrawShot(i: number): number
+	return Judge.QUICKDRAW.draw + (i - 1) * Judge.QUICKDRAW.every
 end
+
+function Judge.quickdrawDone(enraged: boolean): number
+	return Judge.quickdrawShot(Judge.quickdrawShots(enraged)) + Judge.QUICKDRAW.recover
+end
+
+-- The stomp (v4): stand next to him between moves and he slams both fists
+-- down at once: a red ring at his feet closes for `windup`, then the slam
+-- (thrown out) and the leap's shock wall rolling out to jump. Not again for
+-- `cooldown` seconds.
+Judge.STOMP = {
+	near = 10, -- studs: a player this close (under the hall's 12-stud circling, ROAM.keep * 0.75)
+	dwell = 0.35, -- for this long, between moves, sets it off: staying on him, not passing
+	windup = 0.32, -- he coils (LeapCrouch)
+	radius = 16,
+	damage = 26,
+	throw = 115,
+	recover = 0.45,
+	cooldown = 3.2,
+	cooldownEnraged = 2.0,
+}
+
+-- Who he goes after (v4): whoever hurt him most in the last `window`
+-- seconds counts `studsPerDamage` closer per point of damage, so a player
+-- shooting from far off draws him over; the target he has counts 0.7 of
+-- its distance and `stick` studs closer, so he doesn't flick between
+-- players near him on single hits.
+Judge.THREAT = {
+	window = 6,
+	studsPerDamage = 0.25,
+	most = 60, -- studs: no player counts more than this much closer
+	stick = 6,
+}
 
 Judge.LEDGER = {
 	open = 0.6, -- the ledger comes out and opens
-	sketch = 1.1, -- drawing: the ink outline grows over the rock (v2 1.3, v1 1.9)
-	recover = 0.5,
+	sketch = 0.9, -- drawing: the ink outline grows over the rock (v3 1.1, v2 1.3, v1 1.9)
+	recover = 0.35, -- (v3 0.5)
 	rockBlast = 15, -- studs round a sketched rock (v2 14, v1 11)
 	groundBlast = 13, -- round a mark on open ground (v1 9)
 	damage = 34, -- (v2 30)
@@ -255,10 +308,10 @@ function Judge.ledgerDone(): number
 end
 
 Judge.HEELS = {
-	windup = 0.65, -- leaning in, the strip shows (v1 0.8)
-	aimUntil = 0.42, -- the strip follows the target until here
+	windup = 0.52, -- leaning in, the strip shows (v3 0.65, v1 0.8)
+	aimUntil = 0.34, -- the strip follows the target until here (v3 0.42)
 	lunge = 0.3, -- down the strip: whoever the hand reaches is caught and hurled
-	recover = 0.8,
+	recover = 0.5, -- (v3 0.8)
 	length = 28, -- the strip, from his feet (v1 20)
 	width = 10,
 	travel = 16, -- studs he steps in the lunge (v1 9)
@@ -278,7 +331,7 @@ Judge.STARSTEEL = {
 	hold = 0.55, -- overhead; the disc shows from `warn`
 	warn = 0.5,
 	flight = 1.0,
-	recover = 0.6,
+	recover = 0.4, -- (v3 0.6)
 	radius = 15, -- (v1 12)
 	damage = 34, -- (v2 30)
 	throw = 70,
@@ -345,7 +398,7 @@ Judge.HALL = {
 }
 
 Judge.DANCE = {
-	windup = 0.9, -- the fiddle comes up
+	windup = 0.7, -- the fiddle comes up (v3 0.9)
 	beat = 0.45, -- seconds between rings (v1 0.55)
 	beats = 8,
 	beatsEnraged = 12,
@@ -422,11 +475,11 @@ end
 -- `aimUntil`, he leaps at `crouch` and lands `flight` later; the slam hits
 -- everyone in the disc, then a shock wall rolls out you must jump.
 Judge.LEAP = {
-	crouch = 0.75,
-	aimUntil = 0.6,
+	crouch = 0.6, -- (v3 0.75)
+	aimUntil = 0.48, -- (v3 0.6)
 	flight = 0.9, -- in the air
 	smash = 0.55, -- fists down after landing
-	recover = 0.7,
+	recover = 0.45, -- (v3 0.7)
 	lead = 0.5, -- aims this many seconds ahead of a moving target
 	radius = 15, -- the slam
 	damage = 40, -- (v2 34)
@@ -455,8 +508,8 @@ end
 -- carries you); `hop` later he leaps on you, the landing following you until
 -- `homeUntil` before he comes down `air` after leaving.
 Judge.LEASH = {
-	whirl = 0.95,
-	aimUntil = 0.75,
+	whirl = 0.8, -- (v3 0.95)
+	aimUntil = 0.62, -- (v3 0.75)
 	lead = 0.45, -- seconds ahead of a moving target the ring is put
 	flight = 0.4, -- the noose in the air
 	arc = 18, -- studs it rises over the straight line: over any rock
@@ -471,7 +524,7 @@ Judge.LEASH = {
 	slamDamage = 40,
 	throw = 95,
 	reel = 0.7, -- nobody caught: reeling it in
-	recover = 0.75,
+	recover = 0.5, -- (v3 0.75)
 	minRange = 14,
 	maxRange = 75,
 }
@@ -502,7 +555,7 @@ end
 -- turning at most `turn` radians a second. Whoever he runs into is bowled
 -- over; he stops once he has his target or after `run`, skidding.
 Judge.CHASE = {
-	windup = 0.7, -- he points them out
+	windup = 0.55, -- he points them out (v3 0.7)
 	run = 3.6, -- seconds at most
 	runEnraged = 4.6,
 	speed = 29, -- studs a second (a player runs 18, dashes 14 studs in 0.18 s)
@@ -516,7 +569,7 @@ Judge.CHASE = {
 	shardDamage = 16,
 	shardThrow = 70,
 	skid = 0.35, -- the run's end: he slides on this long
-	recover = 0.6,
+	recover = 0.4, -- (v3 0.6)
 	minRange = 22,
 	maxRange = 130,
 }
@@ -544,7 +597,8 @@ Judge.BEATEN = {
 -- Which face he wears (the head's TextureID; tools/monsters/judge_face.py).
 function Judge.faceFor(state: string): string
 	if state == "taunt" or state == "dance" or state == "cutscene" or state == "wager" or state == "witness"
-		or state == "roar" or state == "leap" or state == "leash" or state == "chase" then
+		or state == "roar" or state == "leap" or state == "leash" or state == "chase" or state == "quickdraw"
+		or state == "stomp" then
 		return "grin"
 	elseif state == "fallen" or state == "stagger" or state == "beaten" then
 		return "hurt"

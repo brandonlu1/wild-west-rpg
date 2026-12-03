@@ -9,7 +9,7 @@
 	cut-offs). Ink for the ledger, sand for the desert, a cold blue for the
 	starsteel, gold for the coin.
 
-	  rifle      a red sight line from the muzzle (AimAt), stopping at
+	  rifle      (out of his moves since v4) a red sight line from the muzzle (AimAt), stopping at
 	             whatever cover is in the way; it locks white with a glint
 	             (LockAt), then the shot: flash, smoke, the crack (the bullet
 	             itself is drawn by EffectsHud from the server's Results)
@@ -36,7 +36,11 @@
 	             rolling out (Walls, it outlives the move)
 	  roar       dark smoke drawn in, then (RoarAt) a burst at his head, red
 	             rings, a red wall out to the blast's edge, a big shake
-	  quickdraw  the rifle's sight line from the pistol, shot after shot
+	  quickdraw  (v4, fan the hammer) the hammer's click as the pistol comes
+	             up, then a flash, a puff of smoke and the bang for each shot
+	             (QUICKDRAW timings, Shots); no sight line
+	  stomp      a red ring at his feet closing in (StompAt); the slam is a
+	             landing (LandAt), so Walls draws it and its shock wall
 	  leash      the noose going round over his hand, a red ring where it
 	             will fall (LassoTo) with a wall closing on it, the noose
 	             flying on its rope (LassoFrom, LassoAt); caught (Leashed,
@@ -305,7 +309,7 @@ end
 
 -- The moves -----------------------------------------------------------------------------
 
--- A gun move (`g`: Judge.RIFLE or QUICKDRAW): the red sight line from the
+-- A gun move (`g`: Judge.RIFLE; the quickdraw had it until v4): the red sight line from the
 -- muzzle (root space `muzzlePoint`) to AimAt, stopping at cover; white with a
 -- glint once locked (LockAt); a flash, smoke and `sound` for each shot.
 local function sights(look: any, fx: Instance, t: number, now: number, g: any, muzzlePoint: Vector3, sound: number, flash: number)
@@ -358,11 +362,24 @@ local function rifle(look: any, fx: Instance, t: number, now: number)
 	sights(look, fx, t, now, R, Judge.MUZZLE, SOUNDS.rifle, 7)
 end
 
+-- Fan the hammer: no sight line, only the click as the pistol comes up and
+-- each shot's flash, smoke and bang (the bullets are EffectsHud's, from the
+-- server's Results).
 local function quickdraw(look: any, fx: Instance, t: number, now: number)
-	if t >= 0.12 and cue(look, "draw") then
-		soundAt(look.root.Position, SOUNDS.glint, 0.7, 0.8) -- the hammer back
+	if t >= 0.1 and cue(look, "draw") then
+		soundAt(look.root.Position, SOUNDS.glint, 0.8, 0.75) -- the hammer back
 	end
-	sights(look, fx, t, now, QD, Judge.PISTOL, SOUNDS.revolver, 5)
+	local shots = (look.model:GetAttribute("Shots") :: number?) or QD.shots
+	for i = 1, shots do
+		local at = Judge.quickdrawShot(i)
+		if t >= at and t < at + 0.15 and cue(look, "fan" .. i) then
+			local muzzle = look.root.CFrame:PointToWorldSpace(Judge.PISTOL)
+			LegendFx.burst(muzzle, 3.5, FIRE, WHITE, 0.18)
+			LegendFx.puff(muzzle + look.root.CFrame.LookVector * 1.5, 3, SMOKE, 0.6)
+			soundAt(muzzle, SOUNDS.revolver, 1.2, 0.94 + math.random() * 0.12)
+			shake(muzzle, 0.12, 60)
+		end
+	end
 end
 
 local function ledgerTarget(look: any): (Vector3?, number, Model?)
@@ -1302,6 +1319,22 @@ local function chase(look: any, fx: Instance, t: number, now: number)
 	end
 end
 
+-- The stomp ----------------------------------------------------------------------
+
+-- The red ring at his feet closing in until the slam (the slam and its
+-- wall are a landing: Moves.walls).
+local function stomp(look: any, fx: Instance, t: number, now: number)
+	local base = Judge.base(look.root.CFrame).Position
+	if cue(look, "coil") then
+		LegendFx.puff(base + UP, 8, dust(look), 0.5)
+	end
+	if t < Judge.STOMP.windup then
+		closingDisc(look, fx, "stompDisc", base + UP * 0.12, Judge.STOMP.radius, t / Judge.STOMP.windup)
+	else
+		dropDisc(look, "stompDisc")
+	end
+end
+
 -- A wall rolling out from `origin` (Moves.walls moves it): the Wave mesh,
 -- or a ring of segments while it has not loaded.
 local WALL_SEGMENTS = 36
@@ -1484,6 +1517,7 @@ local BY_STATE = {
 	quickdraw = quickdraw,
 	leash = leash,
 	chase = chase,
+	stomp = stomp,
 	ledger = ledger,
 	heels = heels,
 	starsteel = starsteel,
