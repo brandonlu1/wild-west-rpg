@@ -1491,7 +1491,8 @@ def gable_roof(b, x0, x1, y0, y1, eave_z, pitch_deg, m=None):
     return ridge
 
 
-def side_wall(name, group, style, mats, X, W, D, zb, top, windows=(), insert='sash', right=None, doors=(), sides=(-1, 1), floor=None):
+def side_wall(name, group, style, mats, X, W, D, zb, top, windows=(), insert='sash', right=None, doors=(), sides=(-1, 1), floor=None,
+              corners=(-1, 1)):
     """Side walls reuse the wall pieces, turned 90 degrees. Openings are measured from the street front (y)
     on both sides. right: other windows for the right wall; doors: (side, y0, y1) open doorways."""
     out = []
@@ -1520,7 +1521,8 @@ def side_wall(name, group, style, mats, X, W, D, zb, top, windows=(), insert='sa
                 casing(b, style, h, mats, sill=False)
                 door_frame(b, h, mats['trim'])
                 door_probe(b, h)
-            corner(b, 0.0 if side > 0 else D, zb, top, mats['trim'], -1 if side > 0 else 1)
+            if side in corners:   # a shaped top (gable end) stops the corner board at the eave
+                corner(b, 0.0 if side > 0 else D, zb, topfn(top)(0.0), mats['trim'], -1 if side > 0 else 1)
         out.append(b)
     return out
 
@@ -1676,6 +1678,29 @@ def lantern(b, x, y, z):
     b.box(x - 0.05, y, z + 0.6, x + 0.05, y + 0.9, z + 0.7, MAT['iron'], 0.0)
     b.lathe((x, y - 0.1, z - 0.4), [(0.0, 0.0), (0.28, 0.0), (0.3, 0.12), (0.22, 0.2), (0.25, 0.7), (0.3, 0.75), (0.18, 0.95), (0.05, 1.05), (0.0, 1.1)], MAT['iron'], 8)
     b.lathe((x, y - 0.1, z - 0.15), [(0.0, 0.0), (0.2, 0.0), (0.2, 0.55), (0.0, 0.55)], MAT['glass'], 8)
+
+def saddle_stand(b, x, y, z=0.0, rz=0.0):
+    """A saddle on a sawhorse: the saddlery's sign of trade out on its porch."""
+    with b.at(x, y, z, rz=rz):
+        solid(b, -1.7, -1.0, 0.0, 1.7, 1.0, 3.7)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                b.beam((sx * 1.2, sy * 0.12, 2.5), (sx * 1.35, sy * 0.6, 0.0), 0.2, 0.2, MAT['brown_v'], 0.03)
+        b.box(-1.6, -0.18, 2.45, 1.6, 0.18, 2.75, MAT['brown_h'], 0.04)                  # sawhorse beam
+        b.box(-1.2, -0.75, 2.75, 1.15, 0.75, 2.85, MAT['leather_dark'], 0.02)            # blanket
+        prof = [(-1.15, 2.85), (1.1, 2.85), (1.15, 3.05), (0.98, 3.45), (0.8, 3.4), (0.45, 3.12), (-0.35, 3.12),
+                (-0.72, 3.28), (-0.9, 3.52), (-1.1, 3.38)]
+        b.prism(prof, 'xz', -0.6, 0.6, MAT['leather'])                                    # seat, cantle and pommel
+        b.lathe((-0.98, 0.0, 3.4), [(0.0, 0.0), (0.11, 0.0), (0.09, 0.3), (0.2, 0.36), (0.18, 0.44), (0.0, 0.44)],
+                MAT['leather_dark'], 10)                                                   # horn
+        for sy in (-1, 1):
+            a, c = sorted((sy * 0.78, sy * 0.88))
+            b.prism([(-0.52, 1.32), (0.36, 1.32), (0.22, 2.95), (-0.38, 2.95)], 'xz', a, c, MAT['leather'])   # fender, wider at the foot
+            a, c = sorted((sy * 0.8, sy * 1.0))
+            b.box(-0.46, a, 0.92, 0.3, c, 1.04, MAT['leather_dark'], 0.02)               # stirrup: tread
+            for x0 in (-0.46, 0.2):
+                b.box(x0, a, 1.04, x0 + 0.1, c, 1.32, MAT['leather_dark'], 0.0)          # and its two sides
+
 
 # ------------------------------------------------------------------ buildings
 
@@ -1924,6 +1949,189 @@ def jail(X):
     sc = piece(f'{g}_People', 'Scale')
     figure(sc, X + 16.0, -3.0, DECK, 0.1)
     figure(sc, X + 8.5, -4.6, DECK, -0.8)
+
+def new_materials():
+    """Round 6 materials, made after the first four buildings so their boards stay exactly as approved."""
+    MAT.update(
+        sun_even_h=wood('SunEvenH', 'X', SUNBURNT, vary=0.12, streaks=0.35),
+        sun_even_y=wood('SunEvenY', 'Y', SUNBURNT, vary=0.12, streaks=0.35),
+        leather=plain('Leather', '#55361f', 0.68, bump=0.12, scale=6.0, var='#462c19'),   # worn, not orange
+        leather_dark=plain('LeatherDark', '#2f1d10', 0.7, bump=0.05),
+    )
+
+
+def general_store(X):
+    """General store: supplies and tools (pan, pick, lasso, lantern), selling loot. One tall story of warm
+    sun-browned boards behind a plain square false front with cream letters, a display window either side of
+    the door, a tin porch with crates and barrels."""
+    W, D = 40.0, 40.0   # 10 x 10 tiles
+    g = 'GeneralStore'
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
+    mats = dict(wall=MAT['sun_even_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    smats = dict(mats, wall=MAT['sun_even_y'])
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('plain', 4, None, False), ('door', 8, 'glazed', False),
+            ('plain', 4, None, False), ('shop', 8, None, False), ('plain', 4, None, False)]
+    tops = [(0, W, 23.0)]
+    facade(g, g, X, 'lap', mats, [(0.0, mods)], tops, lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    boxed_front(t, X, tops, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 22.7, MAT['brown_v'], -1 if x == X else 1)
+    belt(t, X, X + W, STORY, MAT['brown_h'])
+    wall_letters(t, X + 3.0, X + 37.0, 15.8, 20.8, 'GENERAL STORE', 'ROCKEB.TTF', MAT['cream'], -0.06)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 28.0, X + W - 0.4], 11.0, 12.6, 'tin', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 16.5, X + 23.5)])
+    side_wall(g, g, 'lap', smats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2)],
+              right=[(10, 13.6, 4.2, 10.2)], doors=[(1, 26.0, 32.0)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gable_top(W, STORY, 14), [(8, 11.6, 4.2, 10.2), (28.4, 32, 4.2, 10.2)], doors=[(17.0, 23.0)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 14)
+    stovepipe(r, X + 30.0, 26.0, STORY + math.tan(math.radians(14)) * 10.0 - 0.2, 6.0)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    pr = piece(f'{g}_Props', 'Props')
+    barrel(pr, X + 2.2, -6.4, DECK)
+    barrel(pr, X + 4.4, -6.7, DECK)
+    crate(pr, X + 30.4, -5.8, DECK)
+    crate(pr, X + 32.8, -5.6, DECK)
+    crate(pr, X + 31.5, -5.7, DECK + 2.2, 2.0)
+    lantern(pr, X + 15.5, -0.3, 10.3)
+    lantern(pr, X + 24.5, -0.3, 10.3)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 20.0, -3.0, DECK, 0.1)
+    figure(sc, X + 9.0, -5.0, DECK, -0.6)
+
+
+def tailor(X):
+    """Tailor & Hatter: outfits, hats and dyes, a try-on mirror inside. A front-gable building with no false
+    front (the steep roof shows to the street, a new outline for the town), pale boards like the bank, rake
+    boards up the gable, a plank porch."""
+    W, D, PITCH = 32.0, 40.0, 35   # 8 x 10 tiles
+    g = 'Tailor'
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
+    mats = dict(wall=MAT['light_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    smats = dict(mats, wall=MAT['light_y'])
+    gtop = gable_top(W, STORY, PITCH)
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'glazed', False), ('shop', 8, None, False), ('plain', 4, None, False)]
+    facade(g, g, X, 'lap', mats, [(0.0, mods)], [(0, W, gtop)], lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    belt(t, X, X + W, STORY, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, STORY, MAT['brown_v'], -1 if x == X else 1)
+    ridge = STORY + math.tan(math.radians(PITCH)) * W / 2
+    rake_boards(t, X + W / 2, W / 2, STORY, ridge, -0.95, PITCH, MAT['brown_h'])
+    # two lines, so the name reads from the street: the gable narrows toward the top
+    wall_letters(t, X + 9.0, X + 23.0, 17.2, 19.8, 'TAILOR', 'ROCKEB.TTF', MAT['ink'], -0.06, letter=0.92)
+    wall_letters(piece(f'{g}_Trim2', g), X + 7.0, X + 25.0, 14.75, 16.85, '& HATTER', 'ROCKEB.TTF', MAT['ink'], -0.06, letter=0.85)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 20.0, X + W - 0.4], 11.0, 12.6, 'plank', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 12.5, X + 19.5)])
+    side_wall(g, g, 'lap', smats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gtop, [(6, 9.6, 4.2, 10.2), (22.4, 26, 4.2, 10.2)], doors=[(13.0, 19.0)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, -0.9, D + 0.9, STORY, PITCH)
+    stovepipe(r, X + 8.0, 30.0, STORY + math.tan(math.radians(PITCH)) * 8.0 - 0.2, 5.0)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    pr = piece(f'{g}_Props', 'Props')
+    bench(pr, X + 23.0, -2.0, 4.5)
+    lantern(pr, X + 12.2, -0.3, 10.3)
+    lantern(pr, X + 19.8, -0.3, 10.3)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 16.0, -3.2, DECK, 0.2)
+    figure(sc, X + 26.0, -5.4, DECK, 1.1)
+
+
+def saddlery(X):
+    """Saddlery beside the stables: saddles, bridles and horse gear (horse cosmetics get their own shop). A
+    narrow shop of grey board-and-batten like the gunsmith, a square false front, a saddle on a sawhorse."""
+    W, D = 24.0, 40.0   # 6 x 10 tiles
+    g = 'Saddlery'
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
+    mats = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'plank', False), ('plain', 4, None, False)]
+    tops = [(0, W, 20.5)]
+    facade(g, g, X, 'bb', mats, [(0.0, mods)], tops, lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    boxed_front(t, X, tops, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 20.2, MAT['brown_v'], -1 if x == X else 1)
+    belt(t, X, X + W, STORY, MAT['brown_h'])   # covers the seam where the wall meets the false front
+    wall_letters(t, X + 2.5, X + 21.5, 15.4, 18.6, 'SADDLERY', 'ROCKEB.TTF', MAT['ink'], -0.15, letter=0.8)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 7.0, [X + 0.4, X + 12.0, X + W - 0.4], 10.6, 12.4, 'plank', 'diag')
+    boardwalk(p, X, X + W, 7.0, [(X + 13.5, X + 18.5)])
+    side_wall(g, g, 'bb', mats, X, W, D, 0.0, STORY, [(12, 15.6, 4.2, 10.2), (28, 31.6, 4.2, 10.2)])
+    rear_wall(g, g, 'bb', mats, X, W, D, 0.0, gable_top(W, STORY, 24), [(15.0, 18.6, 4.2, 10.2)], doors=[(4.0, 10.0)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 24)
+    stovepipe(r, X + 6.0, 28.0, STORY + math.tan(math.radians(24)) * 6.0 - 0.2, 5.0)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    pr = piece(f'{g}_Props', 'Props')
+    saddle_stand(pr, X + 4.2, -3.6, DECK, 0.15)
+    barrel(pr, X + 21.6, -5.6, DECK)
+    lantern(pr, X + 12.4, -0.3, 10.3)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 9.0, -4.6, DECK, -0.5)
+
+
+def motel(X):
+    """Motel (Pioneertown's): an office block with a square false front and the sign, and a long low wing of
+    guest rooms beside it, each room its own numbered door off one shared porch. Rooms are 16 x 16 (4 x 4
+    tiles), so each can become a player's room later; the office is where you would set your home spawn.
+    The office walls stand 18 high so its eaves clear the wing roof, whose ridge runs along the street."""
+    g = 'Motel'
+    OW, OD, OH = 16.0, 24.0, 18.0   # office: 4 x 6 tiles
+    RW, RD, N, PITCH = 16.0, 16.0, 3, 12
+    XW, WW = X + OW, RW * N
+    mats = dict(wall=MAT['sal_h'], trim=MAT['sal_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    smats = dict(mats, wall=MAT['sal_y'])
+    # the office
+    grid(g, 'Office', X, 0.0, DECK, OW, OD, OH)
+    otops = [(0, OW, 23.0)]
+    facade(f'{g}_Office', g, X, 'lap', mats, [(0.0, [('shop', 8, None, False), ('door', 8, 'glazed', False)])], otops, lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    boxed_front(t, X, otops, MAT['brown_h'])
+    corner(t, X, 0.0, 22.7, MAT['sal_v'], -1)
+    corner(t, XW, 14.6, 22.7, MAT['sal_v'], 1)   # above the wing roof
+    wall_letters(t, X + 1.4, X + 14.6, 16.8, 21.2, 'MOTEL', 'ROCKEB.TTF', MAT['cream'], -0.06, letter=0.72)
+    side_wall(f'{g}_Office', g, 'lap', smats, X, OW, OD, 0.0, OH, [(8.2, 11.8, 4.2, 10.2)], right=[(18.6, 22.2, 4.2, 10.2)], corners=(-1,))
+    rear_wall(f'{g}_Office', g, 'lap', mats, X, OW, OD, 0.0, gable_top(OW, OH, 24), [(6.2, 9.8, 4.2, 10.2)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, XW, 0.4, OD + 0.8, OH, 24)
+    stovepipe(r, X + 4.0, 16.0, OH + math.tan(math.radians(24)) * 4.0 - 0.2, 5.0)
+    floor_planks(piece(f'{g}_OfficeFloor', g), X + 0.25, XW - 0.25, 0.25, OD - 0.25, DECK)
+    # the wing: three rooms, a door and a window each, numbered beside the door
+    facade(f'{g}_Rooms', g, XW, 'lap', mats, [(0.0, [('door', 8, 'plank', False), ('window', 8, None, False)] * N)], [], lambda zb: DECK)
+    for k in range(N):
+        nt = piece(f'{g}_Room{k + 1}Trim', g)
+        wall_letters(nt, XW + RW * k + 7.75, XW + RW * k + 9.55, 6.6, 8.6, str(k + 1), 'ROCKEB.TTF', MAT['cream'], -0.06, letter=0.8)
+        grid(g, 'Room' + 'ABC'[k], XW + RW * k, 0.0, DECK, RW, RD, STORY)
+    side_wall(f'{g}_Rooms', g, 'lap', smats, XW, WW, RD, 0.0, gable_top(RD, STORY, PITCH), right=[(6.2, 9.8, 4.2, 10.2)], sides=(1,))
+    rear_wall(f'{g}_Rooms', g, 'lap', mats, XW, WW, RD, 0.0, STORY, [(RW * k + 6.2, RW * k + 9.8, 4.2, 10.2) for k in range(N)])
+    for k in range(1, N):   # walls between the rooms, from the floor up under the roof
+        pw = piece(f'{g}_RoomsWall{k}', g, 'wall')
+        with pw.at(XW + RW * k, RD, 0, rz=-PI / 2):
+            wall(pw, 'lap', 0.3, RD - 0.3, DECK, gable_top(RD, STORY, PITCH), [], smats)
+    floor_planks(piece(f'{g}_RoomsFloor', g), XW, XW + WW - 0.25, 0.25, RD - 0.25, DECK)
+    rr = piece(f'{g}_RoomsRoof', g)
+    with rr.at(XW + WW + 0.4, 0.0, 0.0, rz=PI / 2):   # turned so the ridge runs along the street
+        gable_roof(rr, 0.0, RD, 0.0, WW + 0.4, STORY, PITCH)
+    # one porch along the whole front
+    p = piece(f'{g}_Porch', g)
+    posts = [X + 0.4] + [XW + RW * k for k in range(N)] + [XW + WW - 0.4]
+    porch(p, X, XW + WW, 8.0, posts, 11.0, 12.6, 'plank', 'diag')
+    boardwalk(p, X, XW + WW, 8.0, [(X + 9.5, X + 14.5), (XW + RW + 1.5, XW + RW + 6.5)])
+    pr = piece(f'{g}_Props', 'Props')
+    barrel(pr, X + 1.8, -6.2, DECK)
+    for k in range(N):
+        bench(pr, XW + RW * k + 10.0, -2.0, 4.0)
+        lantern(pr, XW + RW * k + 8.65, -0.3, 10.3)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 12.0, -3.0, DECK, 0.2)
+    figure(sc, XW + RW + 4.0, -4.6, DECK, -0.5)
+    for k in range(N):
+        figure(sc, XW + RW * k + 8.0, 9.0, DECK, rng.uniform(-PI, PI))
+
 
 # ------------------------------------------------------------------ tiling textures (export)
 # Patches of real boards that rbx_export bakes onto a flat face. Each patch repeats exactly: a board that runs
@@ -2219,6 +2427,12 @@ def main():
     saloon(46.0)
     bank(112.0)
     jail(162.0)
+    if not EXPORT:   # round 6 designs: renders only until approved (then: BUILDINGS in rbx_export, a SidingSun tile)
+        new_materials()
+        general_store(214.0)
+        tailor(266.0)
+        saddlery(310.0)
+        motel(346.0)
     if EXPORT:   # tools/buildings/rbx_export.py: textures, UVs, z-fight check, one .glb per building
         sys.dont_write_bytecode = True
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -2246,6 +2460,13 @@ def main():
     shoot(cam, 'bank', (116, -50, 7), (132, 0, 13), 30)
     shoot(cam, 'jail', (184, -50, 6.5), (186, 0, 10.5), 30)
     shoot(cam, 'detail', (5.0, -19.0, 5.2), (13.5, -2.0, 6.6), 38)
+    shoot(cam, 'street_new', (312, -140, 11.0), (312, 0, 15.0), 22, (1900, 760))
+    shoot(cam, 'general', (200, -52, 7.0), (234, 0, 12.0), 30)
+    shoot(cam, 'tailor', (254, -46, 7.0), (282, 0, 14.0), 30)
+    shoot(cam, 'saddlery', (300, -36, 6.5), (322, 0, 10.5), 32)
+    shoot(cam, 'saddle', (311, -15, 5.0), (314.5, -3.6, 3.6), 45, (1200, 900))
+    shoot(cam, 'motel', (352, -74, 9.0), (378, 0, 11.0), 26)
+    shoot(cam, 'motel_rooms', (366, -30, 48), (380, 10, 0), 28, hide=('Motel_Roof', 'Motel_RoomsRoof', 'Motel_Porch'))
     def fit(name, a, c, y, zc, lens, res):
         cx = (a + c) / 2
         d = (c - a + 6) * lens / 36.0 * 1.04
