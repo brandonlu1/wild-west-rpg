@@ -31,13 +31,16 @@
 	           tongue flicking now and then. Nobody is near
 	  taunt    a player came in: it rears up high and hisses with its tongue
 	           out and wiggling, the gun spinning
-	  roam     slithering round its target between moves, head first along
-	           its body and weaving in and out of the circle, its head turned
-	           to watch the target (AimAt: SnakeBoss.watchTurn; user,
-	           2026-12-02: it didn't "give us that slither around feeling
-	           that snakes do": it slid round sideways, facing the target).
-	           `Weave`: where along its wave the S is, which devices keep
-	           theirs on
+	  roam     between moves it closes in on its target head first, weaving
+	           side to side, to ROAM.close studs (faster the further off
+	           they are: ROAM.hurry), picking its way so its head never runs
+	           into its own body (SnakeBossBody.clearHeading); there it
+	           stops and stands ready, turned to them, its head watching them
+	           (AimAt: SnakeBoss.watchTurn). It once circled them, and its
+	           body, longer than the circle, ran through itself (user,
+	           2026-12-03: "the snake also slithering clips through its own
+	           tail"). `Weave`: where along its wave the S is, which devices
+	           keep theirs on
 	  gatling  the tail swings the gun from upright over its back and aims it
 	           (`AimAt`), spins up, then fires a stream (`Burst` seconds) at where the
 	           target WAS a moment ago (GATLING.lag), so a player who keeps
@@ -46,9 +49,22 @@
 	           GlobAt1.. = server time each leaves the mouth). Each lands
 	           VOLLEY.flight later on its red disc (splash) and leaves a
 	           puddle that burns whoever stands in it, then fades away
-	  charge   lowers its head, the raised gun rattling, while a red strip
-	           shows the path (ChargeFrom, ChargeTo), then rushes down it:
-	           anyone it runs into is hurt and shoved aside
+	  charge   lowers its head, the raised gun rattling, then rushes at its
+	           target, turning after them as it goes (CHARGE.steer), so the
+	           dodge has to come late; once they are behind its head it runs
+	           on a moment and brakes. Whoever it runs into is hurt and
+	           shoved aside (user, 2026-12-03: "i think we can also have a
+	           charge attack so its not just shooting")
+	  recover  winded after a charge that missed, its head low, lifting back
+	           into its S: the opening
+	  coil     a target close by and further round than it can turn where it
+	           lies: it gathers into its coil, rattling, and swings round to
+	           face them (coiled, it turns any way), then strikes (or lashes
+	           its tail at whoever is by it). Stretched out, turning in place
+	           swung the front of the body over the rest, and slithering round
+	           in a loop to face someone circling close wound it through
+	           itself (user, 2026-12-03: "the snake also slithering clips
+	           through its own tail")
 	  whip     a player near its tail: only the end of the tail moves (user,
 	           2026-12-02: "for the tail whip it would be kinda small, but
 	           like 60% of the body flips"). A red fan grows round where the
@@ -65,8 +81,8 @@
 	           body holding still and the head turning to follow the gun
 	           (SprayAt: where the target stood; SprayArc; SpraySpin; Spray:
 	           seconds of fire). Enraged, a wider fan for longer
-	  strafe   Sidewinder: rattles, then slithers round its target (the
-	           roam's, faster, weaving further in and out), its head watching
+	  strafe   Sidewinder: rattles, then slithers past its target at speed,
+	           a little to one side and on beyond them, its head watching
 	           them, the gun held up at the end of its tail firing bursts at
 	           where they were a moment ago (AimAt); whoever its front runs
 	           into is hurt
@@ -89,9 +105,23 @@
 	           following the arc through the air (its trail), and slams down
 	           on the circle: anyone in it is hurt and thrown out of it. A
 	           short freeze, a ring of sand, and it slithers on from there
+	  brood    at BROOD.at of its health, once each: coils, rears up and
+	           rattles, and rattlesnakes burst out of the sand round the
+	           arena (Brood1.. where; BroodCount) to fight (Server Snakes
+	           summon); coiled, the gun over its back, it fires a burst at its
+	           target every couple of seconds until they are all knocked out
+	           (user, 2026-12-03: "maybe we have a phase where he spawns
+	           snakes that we have to fight, and during this time he
+	           periodically shoots at us too")
 	  down     knocked out;  gone  hidden until it comes back
 	Under half health it is `Enraged`: more globs, longer bursts, shorter
-	rests between moves.
+	rests between moves. It fights like a boss that doesn't let you stand back
+	(user, 2026-12-03: "if anything we should make it harder so the player has
+	to work to kite the snake rather than just stand and shoot at it from a
+	distance ... i want these fights to feel like elden ring boss fights"): it
+	closes in between moves, a target that stays far off is gone after with a
+	charge, a dive or the Sidewinder, and some moves run straight on into
+	another (a second strike, a strike or the whip after a charge or a dive).
 ]]
 
 local SnakeBossMesh = require(script.Parent.Parent.Tables.SnakeBossMesh)
@@ -123,7 +153,7 @@ SnakeBoss.BAR_HEIGHT = 14 -- the overhead bar's anchor above the root: clear of 
 -- when a state that doesn't want it begins, both lay the coil into the
 -- trail where it lies: SnakeBossBody.bake, so it slithers out of it).
 -- Otherwise it lies along its trail.
-SnakeBoss.COILED = { idle = true, taunt = true, gatling = true, storm = true, noon = true }
+SnakeBoss.COILED = { idle = true, taunt = true, gatling = true, storm = true, noon = true, brood = true, coil = true }
 
 function SnakeBoss.coiled(state: string): boolean
 	return SnakeBoss.COILED[state] == true
@@ -201,6 +231,12 @@ function SnakeBoss.poseFor(state: string, t: number, alert: boolean): Pose
 		return if t < SnakeBoss.globAt(1) then P.spitDraw else P.spitSnap
 	elseif state == "charge" then
 		return if t < SnakeBoss.CHARGE.windup then P.chargeLow else P.rush
+	elseif state == "recover" then
+		return lerpPose(P.rush, P.ready, smoothstep(t / SnakeBoss.CHARGE.recover))
+	elseif state == "coil" then
+		return P.ready
+	elseif state == "brood" then
+		return if t < SnakeBoss.BROOD.call then P.taunt else P.gun
 	elseif state == "whip" then
 		return P.ready
 	elseif state == "storm" then
@@ -218,8 +254,9 @@ function SnakeBoss.poseFor(state: string, t: number, alert: boolean): Pose
 end
 
 -- The head watching its target while the body goes its own way: in the
--- roam and the Sidewinder it slithers round them head first, the head
--- turned to them; in the storm the head follows the gun along its fan.
+-- roam it closes in on them and in the Sidewinder slithers past them, head
+-- first, the head turned to them; in the storm the head follows the gun
+-- along its fan.
 -- How far round (radians about the vertical, + to its left) from the
 -- body's heading `yaw`, the root over `here`, it is to `aim`, at most WATCH
 -- either way (further, the neck twists back past its own shoulder). Devices
@@ -274,21 +311,31 @@ SnakeBoss.TAUNT = {
 	duration = 1.9,
 }
 
--- Between moves it slithers round its target, this far off, weaving in and
--- out.
+-- Between moves it closes in on its target, head first, weaving side to
+-- side, and stands ready ROAM.close studs off them; the further off they
+-- are, the faster it comes. It used to circle them 22 studs off, and the
+-- body, 115 studs long, ran through itself round the circle (user,
+-- 2026-12-03: "the snake also slithering clips through its own tail"), and
+-- whoever stood back could shoot it all day ("all of them are countered by
+-- the player simply standing far away from the snake").
 SnakeBoss.ROAM = {
-	keep = 22,
-	weave = 5, -- studs in and out of that circle ...
-	weaveRate = 0.9, -- ... radians a second
-	step = 0.5, -- radians round that circle ahead it heads for
-	flip = 0.12, -- the chance a second it turns back the other way round
-	speed = 16,
+	close = 14, -- studs off its target it stops and stands ready (the strike reaches them from there)
+	closeEnraged = 11,
+	weave = 4, -- studs its line in weaves side to side ...
+	weaveRate = 1.3, -- ... radians a second
+	speed = 17, -- studs a second closing in (a player walks at 6 and sprints at 18)
 	speedEnraged = 20,
+	hurry = 24, -- studs a second when its target is hurryFrom studs or further off: a sprint won't keep ahead of it
+	hurryFrom = 30,
+	camp = 2.5, -- seconds a target may stay hurryFrom or further off before it goes for them (a charge, a dive or the Sidewinder)
+	turnRadius = 7, -- studs: it turns no tighter than this as it slithers (the body bends no tighter than about 4.8)
+	slack = 5, -- stopped, it sets off again once its target is this much further off than `close`
+	clear = 7, -- studs its head keeps off its own body as it picks its way (SnakeBossBody.clearHeading)
 	wander = 6,
-	gap = { 0.9, 1.6 }, -- seconds of slithering between moves
-	gapEnraged = { 0.4, 0.9 },
-	ready = 0.5, -- the end of that gap it stops and stands ready, its front raised in an S
-	readyEnraged = 0.25,
+	gap = { 0.5, 1.0 }, -- seconds between moves (it closes in meanwhile)
+	gapEnraged = { 0.2, 0.55 },
+	ready = 0.35, -- the end of that gap it stops and stands ready, its front raised in an S
+	readyEnraged = 0.2,
 }
 
 -- The tail gun. Bullets are real projectiles (Server Projectiles) that only
@@ -330,18 +377,29 @@ SnakeBoss.VOLLEY = {
 }
 SnakeBoss.MAX_GLOBS = math.max(SnakeBoss.VOLLEY.count, SnakeBoss.VOLLEY.countEnraged)
 
--- The charge.
+-- The charge: a rush that turns after its target as it goes (no strip on
+-- the sand: it would show where it won't go), so the dodge has to come late.
+-- Dodged, it runs on past them, brakes and stands winded (`recover`): the
+-- opening. It was a straight rush down a strip shown on the sand, 0.75
+-- seconds long, that a step aside beat.
 SnakeBoss.CHARGE = {
-	windup = 0.85, -- head down, drawing back; the strip shows the path
-	aimUntil = 0.6, -- the strip follows the target until here, then stays put
-	rush = 0.75, -- seconds down the strip
-	length = 46, -- studs, at most (stops short of the arena's edge)
-	overshoot = 10, -- studs past the target
-	width = 7, -- the strip: a player inside it as the head passes is run into
-	damage = 22,
-	shove = 30, -- studs a second, aside (Movement Knock)
-	minRange = 12,
-	maxRange = 52,
+	windup = 0.7, -- head down, the gun rattling, turning to the target
+	speed = 34, -- studs a second down the rush (a player sprints at 18)
+	speedEnraged = 38,
+	accel = 0.2, -- seconds to full speed
+	rush = 2.2, -- seconds at most
+	steer = 1.7, -- radians a second it turns after its target while they are ahead of it ...
+	steerEnraged = 2.1,
+	steerMost = math.rad(110), -- ... and in all over the rush (further round, it would run into its own body)
+	behind = -0.1, -- its target this far round behind its head's line (the cosine) is dodged: it stops turning
+	pass = 0.25, -- seconds it runs on once dodged
+	brake = 0.35, -- seconds slowing to a stop
+	recover = 0.85, -- winded after a miss: the opening
+	width = 7, -- a player this wide of its front's path is run into
+	damage = 24,
+	shove = 34, -- studs a second, aside (Movement Knock)
+	minRange = 14,
+	maxRange = 80,
 }
 
 -- The tail whip: only the end of the tail moves, round where it lifts off
@@ -375,7 +433,7 @@ SnakeBoss.STRIKE = {
 	dart = 0.12, -- seconds the head takes to shoot out
 	hold = 0.12, -- held out, jaws wide
 	recover = 0.45, -- snapping back into its S
-	lunge = 5, -- studs at most the body lunges on with the head, for a target further than the head reaches
+	lunge = 8, -- studs at most the body lunges on with the head, for a target further than the head reaches
 	width = 6, -- the strip
 	radius = 3.5, -- studs either side of the head's path that it bites
 	damage = 12,
@@ -401,10 +459,10 @@ SnakeBoss.DIVE = {
 	radius = 9, -- the circle
 	damage = 26,
 	throw = 60, -- studs a second, out of the circle (Movement Knock)
-	minRange = 24, -- (a hop of less than 15 studs barely leaves the ground)
-	maxRange = 46,
+	minRange = 20, -- (a hop of less than 15 studs barely leaves the ground)
+	maxRange = 50,
 	reach = 50, -- studs at most from where it stands to the circle's middle
-	cooldown = 10, -- seconds before it dives again
+	cooldown = 8, -- seconds before it dives again
 }
 
 -- Rattle Storm: coiled, its head low, the tail arches high over its body
@@ -435,26 +493,24 @@ SnakeBoss.STORM = {
 	cool = 0.7,
 	spread = 0.6, -- degrees
 	minRange = 8,
-	maxRange = 70,
+	maxRange = 38, -- (the fan reaches `far` studs: further off, the bullets came down short)
 	cooldown = 14,
 	gun = { damage = 8, range = 70, bulletSpeed = 42, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
 }
 
--- Sidewinder: it slithers round its target head first, weaving in and out
--- of the circle (the roam's, faster), its head turned to watch them, the
--- gun held up at the end of its tail firing bursts at where they were a
--- moment ago (user, 2026-12-02: "I also think it should slither around
--- while shooting us. It can still have the coiled shooting but also a
--- slither around would be nice"). It once raced round the arena's edge at
--- 50 studs a second, the root driven round.
+-- Sidewinder: it slithers past its target at speed, STRAFE.side studs to one
+-- side and on STRAFE.beyond studs past them, head first, its head turned to
+-- watch them, the gun held up at the end of its tail firing bursts at where
+-- they were a moment ago (user, 2026-12-02: "I also think it should slither
+-- around while shooting us"). It circled them (the body ran through itself:
+-- user, 2026-12-03), and before that raced round the arena's edge at 50
+-- studs a second, the root driven round.
 SnakeBoss.STRAFE = {
 	windup = 0.6, -- rattling, the gun raised, then it goes
-	run = 5.0, -- seconds slithering and shooting
-	keep = 20, -- studs off the target it circles ...
-	weave = 7, -- ... in and out of that circle by this much ...
-	weaveRate = 2.2, -- ... radians a second
-	step = 0.6, -- radians round that circle ahead it heads for
-	speed = 24, -- studs a second
+	run = 3.6, -- seconds at most down the pass
+	side = 12, -- studs to one side of its target it passes ...
+	beyond = 28, -- ... and on past them, once alongside
+	speed = 26, -- studs a second
 	fire = 0.35, -- seconds into the run the first burst
 	burst = 4, -- shots a burst ...
 	rate = 10, -- ... this many a second ...
@@ -464,9 +520,9 @@ SnakeBoss.STRAFE = {
 	spread = 2.0, -- degrees
 	ahead = 1.6, -- the gun's back, held up at the end of the body (scale 1): on along it ...
 	rise = 3.6, -- ... and up
-	minRange = 10,
-	maxRange = 75,
-	cooldown = 10,
+	minRange = 16,
+	maxRange = 60,
+	cooldown = 9,
 	gun = { damage = 6, range = 120, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
 }
 
@@ -499,6 +555,52 @@ SnakeBoss.NOON = {
 
 SnakeBoss.STUN = {
 	duration = 2.8,
+}
+
+-- The brood: at BROOD.at of its health (once each a life) it coils, rears up
+-- and rattles, and rattlesnakes burst out of the sand round the arena to
+-- fight (Server Snakes summon: Regular rattlesnakes, gone for good once
+-- knocked out); coiled, the gun over its back, it fires a burst at its
+-- target every so often until they are all down (user, 2026-12-03: "maybe
+-- we have a phase where he spawns snakes that we have to fight, and during
+-- this time he periodically shoots at us too").
+SnakeBoss.BROOD = {
+	at = { 0.7, 0.35 }, -- shares of its health it calls them at
+	count = { 3, 4 }, -- rattlesnakes the first time and the second
+	call = 1.4, -- rears up and rattles; then the gun swings over its back
+	emerge = 0.9, -- they burst out of the sand
+	ring = { 24, 40 }, -- studs from the arena's middle they come up, ...
+	apart = 16, -- ... at least this far from any player
+	fire = 2.2, -- its first burst
+	burst = 5, -- shots a burst ...
+	rate = 10, -- ... this many a second ...
+	every = 2.4, -- ... a burst every this many seconds
+	everyEnraged = 1.8,
+	lag = 0.3,
+	spread = 1.6, -- degrees
+	most = 24, -- seconds at most; it ends sooner once they are all down ...
+	after = 0.8, -- ... this long after the last one
+	gun = { damage = 6, range = 150, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
+}
+SnakeBoss.MAX_BROOD = 4 -- Brood1.. attributes, at most
+
+-- The coil: someone close by and further round than it can turn where it
+-- lies (Server inPlace) has it gather into its coil and swing round to face
+-- them.
+SnakeBoss.COIL = {
+	turnFrom = 0.7, -- wound this far (a share), it turns round fast; before, slowly
+	least = 0.55, -- seconds at least
+	most = 1.5, -- seconds at most
+	faced = math.rad(20), -- this near facing them, it goes on
+}
+
+-- Moves that run straight on into another, no slither between (Server
+-- followUp): the odds.
+SnakeBoss.FOLLOW = {
+	strike = 0.45, -- a second strike at a target still in front and in reach ...
+	strikeEnraged = 0.65, -- ... and enraged, a third
+	whip = 0.8, -- after the charge, the dive or the Sidewinder: the whip at anyone by its tail ...
+	after = 0.7, -- ... or a strike at a target in front and in reach (and after the coil)
 }
 
 -- Where the gun's back (the tail tip, spine joint SEGMENTS) is held while it
@@ -706,6 +808,26 @@ function SnakeBoss.strafeDone(): number
 	return f.windup + f.run + 0.3
 end
 
+-- The brood's bursts, `t` seconds in: how many of its shots are due ...
+function SnakeBoss.broodDue(t: number, enraged: boolean): number
+	local b = SnakeBoss.BROOD
+	local since = t - b.fire
+	if since < 0 then
+		return 0
+	end
+	local every = if enraged then b.everyEnraged else b.every
+	local n = math.floor(since / every)
+	return n * b.burst + math.min(math.floor((since - n * every) * b.rate) + 1, b.burst)
+end
+
+-- ... and whether a burst is under way.
+function SnakeBoss.broodFiring(t: number, enraged: boolean): boolean
+	local b = SnakeBoss.BROOD
+	local since = t - b.fire
+	local every = if enraged then b.everyEnraged else b.every
+	return since >= 0 and since % every < b.burst / b.rate
+end
+
 function SnakeBoss.noonDone(): number
 	local n = SnakeBoss.NOON
 	return n.fire + n.recover
@@ -825,6 +947,12 @@ function SnakeBoss.headRate(state: string, t: number, count: number?): number
 		end
 	elseif state == "charge" then
 		return if t < SnakeBoss.CHARGE.windup then 8 else 14
+	elseif state == "recover" then
+		return 6
+	elseif state == "coil" then
+		return 8
+	elseif state == "brood" then
+		return if t < SnakeBoss.BROOD.call then 6 else 8
 	elseif state == "strike" then
 		if t < SnakeBoss.STRIKE.draw then
 			return 9
@@ -855,10 +983,12 @@ end
 -- `state` (SnakeBossBody.holdGun closes on it from here, exact
 -- SnakeBossBody.HOLD_CATCH later): the gatling's aim (bullets leave from
 -- gunBase), the storm's (sprayBase, swept across its fan), High Noon's
--- draw, the whip's lash. Nil: eased.
+-- draw, the brood's bursts (from gunBase), the whip's lash. Nil: eased.
 function SnakeBoss.holdCatchFrom(state: string): number?
 	if state == "gatling" then
 		return SnakeBoss.GATLING.raise
+	elseif state == "brood" then
+		return SnakeBoss.BROOD.call
 	elseif state == "storm" then
 		return SnakeBoss.STORM.raise
 	elseif state == "noon" then
@@ -883,11 +1013,6 @@ end
 function SnakeBoss.gatlingDone(burst: number): number
 	local g = SnakeBoss.GATLING
 	return g.spin + burst + g.cool
-end
-
-function SnakeBoss.chargeDone(): number
-	local c = SnakeBoss.CHARGE
-	return c.windup + c.rush
 end
 
 return SnakeBoss

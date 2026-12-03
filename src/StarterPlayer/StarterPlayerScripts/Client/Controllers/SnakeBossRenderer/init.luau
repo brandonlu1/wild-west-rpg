@@ -2,9 +2,11 @@
 	SnakeBossRenderer (client)
 	Draws Old Rattlebarrel (Server Npc/SnakeBoss) on this device: the server
 	sends an invisible hull, its hitboxes and what it is doing (State,
-	StateAt, Alert, Enraged, Weave, AimAt, Burst, Glob1.., ChargeFrom/To,
-	WhipAt/From/Spin, Spray, NoonAt/End/Shot, StrikeTo, DiveAt); Look
-	builds and poses it every frame with its venom, warnings and sounds.
+	StateAt, Alert, Enraged, Weave, AimAt, Burst, Glob1.., WhipAt/From/Spin,
+	Spray, NoonAt/End/Shot, StrikeTo, DiveAt, Brood1../BroodCount); Look
+	builds and poses it every frame with its venom, warnings and sounds, and
+	tells EffectsHud where its gun's muzzle is drawn (EffectsHud.muzzleFrom),
+	so the tracers and flashes of its shots leave the gun you see.
 
 	Also its bar: the boss's name over a long health bar at the top of the
 	screen while this player is near its arena and the fight is on, and a
@@ -53,6 +55,14 @@ local function track(model: Instance)
 		waiting[model] = nil
 		if root and root:IsA("BasePart") and model.Parent and looks[model] == nil then
 			looks[model] = Look.new(model, root)
+			local boss = model :: Model
+			controllers.EffectsHud.muzzleFrom(boss, function()
+				local look = looks[boss]
+				if look == nil then
+					return nil, nil
+				end
+				return Look.muzzle(look)
+			end)
 		end
 	end)
 end
@@ -69,6 +79,7 @@ local function untrack(model: Instance)
 		bars[model :: Model] = nil
 	end
 	carded[model :: Model] = nil
+	controllers.EffectsHud.muzzleFrom(model, nil)
 end
 
 local function name(model: Model): string

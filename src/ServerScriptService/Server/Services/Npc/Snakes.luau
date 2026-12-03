@@ -9,6 +9,15 @@
 	One pit, right of the spawn (the scorpion den's mirror), for testing:
 	REGULARS rattlesnakes and one Giant Rattlesnake.
 
+	Summoned snakes: the snake boss's brood (Server SnakeBoss) calls
+	summon(at, home, radius) for a rattlesnake standing at `at` that lives in
+	a circle of `radius` round `home` instead of the pit. It fights at once,
+	going for any player within its leash however far off, and it is gone for
+	good once knocked out (it never respawns). alive(model) says whether a
+	snake is still up (not knocked out); dismiss(model) takes one away now.
+	Every snake keeps its own home, homeRadius and leash: the pit's numbers
+	for the pit snakes.
+
 	What a snake does (think() picks, THINK seconds apart; frame() runs the
 	timings):
 	  Slither  nobody near: winds about the pit, lying coiled a while at
@@ -49,6 +58,7 @@ local Workspace = game:GetService("Workspace")
 
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Snake = require(ReplicatedStorage.Shared.Monsters.Snake)
+local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Snakes = {}
 
@@ -57,7 +67,8 @@ Snakes.Needs = { "Entities", "PlayerHitboxes" }
 local REGULARS = 3
 local PIT_OFFSET = Vector3.new(70, 0, -30) -- right of and ahead of the spawn
 local PIT_RADIUS = 32
-local LEASH = PIT_RADIUS + 26 -- it lets go of a player this far from the pit
+local LEASH_BEYOND = 26 -- it lets go of a player this far outside its home circle
+local LEASH = PIT_RADIUS + LEASH_BEYOND -- the pit snakes': this far from the pit's centre
 local TURN_RATE = 3.5
 local TURN_FAST = 7
 local BITE_GAP = { 0.6, 1.2 }
@@ -82,16 +93,35 @@ type Npc = {
 	nextLunge: number,
 	nextSpit: number,
 	restUntil: number, -- no target: lies still (coiled) until then
+	walkSpeed: number, -- the speed it was told to move at (frame() holds it back while it turns)
 	spitTo: Vector3?, -- where the glob will land (on the ground)
 	nextThink: number,
 	calmSince: number,
 	struck: boolean, -- this bite's damage is dealt
 	hit: { [Player]: boolean }, -- who this lunge has bitten
+	home: Vector3, -- the centre of the circle it lives in (flat: Y is 0)
+	homeRadius: number, -- it wanders within this of home
+	leash: number, -- it lets go of a player this far from home
+	aggro: number, -- it notices a player this close to itself
+	summoned: boolean, -- called into a fight (the boss's brood): never respawns
+}
+
+-- Where a new snake lives and how it starts.
+type Options = {
+	label: string?, -- after its NpcTypes name ("2", "(brood)"); nil: the name alone
+	home: Vector3, -- (Y ignored)
+	homeRadius: number,
+	leash: number,
+	at: Vector3?, -- where it first stands; nil: a random spot near home
+	summoned: boolean,
 }
 
 local services
 local folder: Folder
 local npcs: { Npc } = {}
+-- Every snake in play, by its model (summon/alive/dismiss look them up here).
+-- A snake taken out for good leaves this map and `npcs`.
+local byModel: { [Model]: Npc } = {}
 -- Venom puddles: they outlast the spit (and the snake being knocked out).
 type Puddle = { at: Vector3, radius: number, damage: number, dries: number, nextTick: number, tick: number }
 local puddles: { Puddle } = {}
@@ -135,8 +165,9 @@ local function groundAt(point: Vector3): number
 	return if result then result.Position.Y else 0
 end
 
-local function inPit(point: Vector3, radius: number): Vector3
-	local centre = pitCentre()
+-- `point`, pulled back to within `radius` of the snake's home (flat).
+local function inHome(npc: Npc, point: Vector3, radius: number): Vector3
+	local centre = npc.home
 	local offset = flat(point - centre)
 	if offset.Magnitude <= radius then
 		return point
@@ -144,10 +175,11 @@ local function inPit(point: Vector3, radius: number): Vector3
 	return centre + offset.Unit * radius + Vector3.new(0, point.Y, 0)
 end
 
-local function randomPitSpot(radius: number): Vector3
+-- A random spot within `radius` of the snake's home (at Y 0, like home).
+local function homeSpot(npc: Npc, radius: number): Vector3
 	local angle = roll:NextNumber(0, 2 * math.pi)
 	local reach = radius * math.sqrt(roll:NextNumber())
-	return pitCentre() + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+	return npc.home + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
 end
 
 local function setState(npc: Npc, state: string, now: number)
@@ -187,17 +219,16 @@ end
 
 local function pickTarget(npc: Npc): Player?
 	local best, bestDistance = nil, math.huge
-	local pit = pitCentre()
 	for _, player in Players:GetPlayers() do
 		local root = livingRoot(player)
-		if root == nil or flat(root.Position - pit).Magnitude > LEASH then
+		if root == nil or flat(root.Position - npc.home).Magnitude > npc.leash then
 			continue
 		end
 		local distance = flat(root.Position - npc.root.Position).Magnitude
 		if player == npc.target then
 			distance *= 0.8
 		end
-		if distance < npc.kind.aggro and distance < bestDistance then
+		if distance < npc.aggro and distance < bestDistance then
 			best, bestDistance = player, distance
 		end
 	end
@@ -260,9 +291,9 @@ local function think(npc: Npc, now: number)
 				npc.humanoid:MoveTo(position)
 				return
 			end
-			npc.goal = randomPitSpot(PIT_RADIUS - 4)
+			npc.goal = homeSpot(npc, npc.homeRadius - 4)
 		end
-		npc.humanoid.WalkSpeed = kind.wander
+		npc.walkSpeed = kind.wander
 		npc.humanoid:MoveTo(npc.goal :: Vector3)
 		return
 	end
@@ -280,7 +311,7 @@ local function think(npc: Npc, now: number)
 		setState(npc, "lunge", now)
 		return
 	end
-	if distance >= kind.spitMin and distance <= kind.spitMax and now >= npc.nextSpit then
+	if kind.spits and distance >= kind.spitMin and distance <= kind.spitMax and now >= npc.nextSpit then
 		npc.nextSpit = now + kind.spit.done + between(SPIT_GAP)
 		npc.nextLunge = math.max(npc.nextLunge, now + kind.spit.done + 0.8)
 		npc.nextBite = math.max(npc.nextBite, now + kind.spit.done)
@@ -291,25 +322,17 @@ local function think(npc: Npc, now: number)
 	-- Slither in, stopping a little short of the target.
 	local away = flat(position - targetRoot.Position)
 	away = if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 0, 1)
-	npc.goal = inPit(targetRoot.Position + away * kind.biteReach * 0.6, LEASH)
-	npc.humanoid.WalkSpeed = kind.speed
+	npc.goal = inHome(npc, targetRoot.Position + away * kind.biteReach * 0.6, npc.leash)
+	npc.walkSpeed = kind.speed
 	npc.humanoid:MoveTo(npc.goal :: Vector3)
 end
 
 -- Every frame -------------------------------------------------------------
 
 local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
-	want = flat(want)
-	local look = flat(npc.root.CFrame.LookVector)
-	if want.Magnitude < 1e-3 or look.Magnitude < 1e-3 then
-		return
-	end
-	local angle = math.atan2(look.Unit:Cross(want.Unit).Y, look.Unit:Dot(want.Unit))
-	local turn = math.clamp(angle, -rate * dt, rate * dt)
-	if math.abs(turn) < 1e-4 then
-		return
-	end
-	npc.root.CFrame = CFrame.new(npc.root.Position) * CFrame.Angles(0, turn, 0) * npc.root.CFrame.Rotation
+	-- (through a constraint: writing root.CFrame stops a Humanoid walking
+	-- under server authority, see Shared.Util.NpcTurn)
+	NpcTurn.toward(npc.root, want, rate, dt)
 end
 
 local function frame(npc: Npc, now: number, dt: number)
@@ -319,7 +342,23 @@ local function frame(npc: Npc, now: number, dt: number)
 	local toTarget = if targetRoot then targetRoot.Position - npc.root.Position else nil
 
 	if npc.state == "roam" then
-		turnToward(npc, if toTarget then toTarget else npc.humanoid.MoveDirection, TURN_RATE, dt)
+		-- Slithering, it faces the way it goes (it used to face the target
+		-- while sliding sideways, and wandering it never turned at all:
+		-- MoveDirection reads zero on the server here). Still, it faces the
+		-- target if it has one.
+		local going = NpcTurn.heading(npc.humanoid, npc.root)
+		-- (a big snake turns slower: the Giant's raised head swept round too fast)
+		turnToward(npc, if going.Magnitude > 1e-3 then going else toTarget, TURN_RATE / math.sqrt(kind.scale), dt)
+		-- Turn first, then go: setting off at full speed toward a spot
+		-- behind it, it slid sideways while it turned and the Giant's raised
+		-- head whipped round at 14 studs/s (user 2026-12-02: "the head
+		-- doesn't update and glitches, and the animations are not smooth").
+		local heading = flat(npc.root.CFrame.LookVector)
+		local lined = if heading.Magnitude > 1e-3 and going.Magnitude > 1e-3 then heading.Unit:Dot(going.Unit) else 1
+		local speed = npc.walkSpeed * math.clamp((lined - 0.3) / 0.6, 0, 1)
+		if math.abs(npc.humanoid.WalkSpeed - speed) > 0.05 then
+			npc.humanoid.WalkSpeed = speed
+		end
 	elseif npc.state == "bite" then
 		local b = kind.bite
 		if toTarget and t < b.turnUntil then
@@ -402,6 +441,7 @@ local function standAt(npc: Npc, point: Vector3)
 		look = spot + Vector3.new(0, 0, -1)
 	end
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
+	NpcTurn.snap(npc.root)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	-- The server steers it (turns the root itself every frame), so the server
 	-- must own its physics. Left alone, Roblox hands a monster to the nearest
@@ -413,11 +453,30 @@ local function standAt(npc: Npc, point: Vector3)
 	end)
 end
 
-local function build(variant: string, index: number)
+-- Takes a snake out for good (a summoned one knocked out, or one dismissed):
+-- its record and hitboxes, its model, and its place in the list. It never
+-- runs inside the Heartbeat loop's walk of `npcs` (onDeath gets here after a
+-- task.wait, dismiss comes from the boss), and the loop skips dead models.
+local function drop(npc: Npc)
+	if byModel[npc.model] ~= npc then
+		return
+	end
+	byModel[npc.model] = nil
+	local index = table.find(npcs, npc)
+	if index then
+		table.remove(npcs, index)
+	end
+	if npc.record then
+		services.Entities.remove(npc.record)
+	end
+	npc.model:Destroy()
+end
+
+local function build(variant: string, options: Options): Npc?
 	local kind = Snake.kind(variant)
 	local row = NpcTypes[kind.npcType]
 	local model = Instance.new("Model")
-	model.Name = if variant == "Boss" then row.name else `{row.name} {index}`
+	model.Name = if options.label then `{row.name} {options.label}` else row.name
 	model:SetAttribute("Variant", variant)
 
 	local root = Instance.new("Part")
@@ -462,6 +521,7 @@ local function build(variant: string, index: number)
 	model.Parent = folder
 
 	local now = clock()
+	local summoned = options.summoned
 	local npc: Npc = {
 		kind = kind,
 		model = model,
@@ -475,15 +535,28 @@ local function build(variant: string, index: number)
 		nextBite = now,
 		nextLunge = now + between(LUNGE_GAP) * 0.5,
 		nextSpit = now + between(SPIT_GAP) * 0.5,
-		restUntil = now + between(REST) * 0.5,
+		-- A summoned snake is called to fight: it doesn't lie coiled first,
+		-- and it looks for a target on the very next frame.
+		restUntil = if summoned then now else now + between(REST) * 0.5,
+		walkSpeed = kind.wander,
 		spitTo = nil,
-		nextThink = now + roll:NextNumber(0, THINK),
+		nextThink = if summoned then now else now + roll:NextNumber(0, THINK),
 		calmSince = now,
 		struck = false,
 		hit = {},
+		home = flat(options.home),
+		homeRadius = options.homeRadius,
+		leash = options.leash,
+		-- Summoned, it goes for anyone within its leash however far off (the
+		-- leash check in pickTarget is then the only limit).
+		aggro = if summoned then math.huge else kind.aggro,
+		summoned = summoned,
 	}
-	standAt(npc, randomPitSpot(PIT_RADIUS * 0.6))
+	standAt(npc, options.at or homeSpot(npc, npc.homeRadius * 0.6))
 	setState(npc, "roam", now)
+	if summoned then
+		model:SetAttribute("Alert", true) -- reared up from the start; think() keeps it honest
+	end
 
 	npc.record = services.Entities.add(model, {
 		name = row.name,
@@ -497,10 +570,20 @@ local function build(variant: string, index: number)
 			setState(npc, "down", clock())
 			services.Entities.setTargetable(record, false)
 			task.wait(DOWN_FOR)
+			if byModel[model] ~= npc then
+				return -- dismissed while it lay knocked out
+			end
 			setState(npc, "gone", clock())
 			root.CanCollide = false
+			if npc.summoned then
+				drop(npc) -- the brood never comes back
+				return
+			end
 			task.wait(kind.respawn)
-			standAt(npc, randomPitSpot(PIT_RADIUS * 0.6))
+			if byModel[model] ~= npc then
+				return
+			end
+			standAt(npc, homeSpot(npc, npc.homeRadius * 0.6))
 			services.Entities.restore(record)
 			npc.goal = nil
 			npc.calmSince = clock()
@@ -511,10 +594,18 @@ local function build(variant: string, index: number)
 	})
 	if npc.record == nil then
 		model:Destroy()
-		return
+		return nil
 	end
 	CollectionService:AddTag(model, Snake.TAG)
 	table.insert(npcs, npc)
+	byModel[model] = npc
+	return npc
+end
+
+-- A pit snake's options: it lives round the pit (worked out once, when it is
+-- made: the spawn doesn't move).
+local function pitOptions(label: string?): Options
+	return { label = label, home = pitCentre(), homeRadius = PIT_RADIUS, leash = LEASH, summoned = false }
 end
 
 -- The pit floor: a patch of sand, so it can be found.
@@ -543,9 +634,9 @@ function Snakes.start()
 	folder.Name = "Snakes"
 	folder.Parent = Workspace
 	buildPit()
-	build("Boss", 1)
+	build("Boss", pitOptions(nil))
 	for index = 1, REGULARS do
-		build("Regular", index)
+		build("Regular", pitOptions(tostring(index)))
 	end
 
 	RunService.Heartbeat:Connect(function(dt)
@@ -562,6 +653,43 @@ function Snakes.start()
 			frame(npc, now, dt)
 		end
 	end)
+end
+
+-- Summoned snakes (the snake boss's brood) --------------------------------
+
+-- A rattlesnake standing at `at` (on the ground there) that lives in a
+-- circle of `radius` round `home` and fights at once. Knocked out, it is gone
+-- for good. Nil if it couldn't be made (or before start()).
+function Snakes.summon(at: Vector3, home: Vector3, radius: number): Model?
+	if folder == nil then
+		return nil
+	end
+	local npc = build("Regular", {
+		label = "(brood)",
+		home = home,
+		homeRadius = radius,
+		leash = radius + LEASH_BEYOND,
+		at = at,
+		summoned = true,
+	})
+	return if npc then npc.model else nil
+end
+
+-- Whether `model` is a snake still in play and up (not knocked out).
+function Snakes.alive(model: Model?): boolean
+	local npc = if model then byModel[model] else nil
+	if npc == nil or npc.model.Parent == nil or not npc.record.alive then
+		return false
+	end
+	return npc.state ~= "down" and npc.state ~= "gone"
+end
+
+-- Takes a snake away now, whatever it is doing (the brood when the fight ends).
+function Snakes.dismiss(model: Model?)
+	local npc = if model then byModel[model] else nil
+	if npc then
+		drop(npc)
+	end
 end
 
 return Snakes

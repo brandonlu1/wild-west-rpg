@@ -44,9 +44,10 @@
 	           head should flow from the neck "like a real snake"). Behind it
 	           the body lies along the trail or the coil, which leaves the
 	           root straight back and turns under it after its heading.
-	           Slithering round its target (the roam, the Sidewinder) the
-	           head turns to watch them, and in the storm it follows the
-	           gun (SnakeBoss.watchTurn, as the server's head hitbox turns)
+	           Closing in on its target (the roam) or slithering past them
+	           (the Sidewinder) the head turns to watch them, and in the
+	           storm it follows the gun (SnakeBoss.watchTurn, as the server's
+	           head hitbox turns)
 	  Tail     the end of the tail rises as one curve from wherever the body
 	           lies (the coil, or the end of the body stretched out), setting
 	           off on along it tipped up a little, to hold the gun: straight
@@ -75,21 +76,27 @@
 	           takes its neighbour's roll (snakeboss.py seg_axes), so the
 	           neck's S never flips over
 	  Gun      the barrels spin up, fire and spin down; tracers and muzzle
-	           flashes are EffectsHud's (the server's "shot" results)
+	           flashes are EffectsHud's (the server's "shot" results), started
+	           from the muzzle of the gun as drawn here (Look.muzzle,
+	           EffectsHud.muzzleFrom): the server's gun is where its own
+	           body lies, a little off this one, and its flashes jumped about
+	           the drawn gun (user, 2026-12-03: "its a bit glitchy with the
+	           gun tail, it keeps like...spazzing and flashing all over the
+	           place")
 	  Tongue   long and forked, from the floor of the mouth, riding the jaw:
 	           flicks out now and then, and in the taunt hangs out wiggling
 	           while it hisses (user, 2026-12-02: "have a forked tongue that
 	           it sticks out and hisses and wiggles")
 	  Venom    the volley's globs, splashes and puddles (Venom.luau)
-	  Warnings flat red, snapping off when the move lands: the charge's strip,
-	           the whip's fan and the storm's (wedges; a disc under each glob
-	           is Venom's),
+	  Warnings flat red, snapping off when the move lands: the whip's fan
+	           and the storm's (wedges; a disc under each glob is Venom's),
 	           the strike's short strip, the dive's circle, High Noon's sight
 	           line (trembling, then locked, flashing white before the shot;
 	           it stops at the first rock, as the shot does)
 	  Impacts  the dive's landing, the whip's crack, High Noon's shot and its
-	           rocks rising: a ring of sand, dust and the camera shaken
-	           nearby (the Giant Scorpion's, ScorpionRenderer.RockArt.impact)
+	           rocks rising, its brood bursting out of the sand: a ring of
+	           sand, dust and the camera shaken nearby (the Giant Scorpion's,
+	           ScorpionRenderer.RockArt.impact)
 	  Sounds   hisses, the gun spinning up and firing, spits, splats, the
 	           tail's whoosh, High Noon's bell and shot (free Creator Store
 	           sounds; ProSoundEffects ones where there was a good one)
@@ -128,6 +135,7 @@ local D = SnakeBoss.DIVE
 local ST = SnakeBoss.STORM
 local F = SnakeBoss.STRAFE
 local NN = SnakeBoss.NOON
+local BR = SnakeBoss.BROOD
 local RADIUS: { number } = MESH.radius
 local UP = Vector3.new(0, 1, 0)
 local ART_KEY = "snakeboss"
@@ -228,6 +236,7 @@ export type Look = {
 	fangs: { Piece },
 	gun: { Piece },
 	barrels: { Piece },
+	muzzleAt: Vector3?, -- the gun's muzzle as drawn last frame (nil: the tail is down)
 	tongue: { Piece }, -- Tongue1, Tongue2, then the fork twice
 	spine: { BasePart }, -- the stand-in's balls, joint 0 to N
 	yaw: number,
@@ -493,6 +502,7 @@ function Look.new(model: Model, root: BasePart): Look
 		fangs = {},
 		gun = {},
 		barrels = {},
+		muzzleAt = nil,
 		tongue = {},
 		spine = {},
 		yaw = math.atan2(-facing.X, -facing.Z),
@@ -670,6 +680,29 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		else
 			setPose(want, RUSH)
 			want.jaw, want.jawRate = 1.1, 30
+		end
+	elseif state == "coil" then
+		-- Gathered into its coil, rattling, swinging round to face them.
+		setPose(want, want.shape.pose)
+		want.jaw = 0.35
+		want.shake = 1
+		want.tongue, want.wiggle = 0.8, 0.6
+	elseif state == "recover" then
+		-- Winded after the charge, head low and lifting, jaws working.
+		setPose(want, want.shape.pose)
+		want.jaw, want.jawRate = 0.35 + 0.25 * math.sin(now * 8), 14
+	elseif state == "brood" then
+		-- Rears up and rattles with its jaws wide, calling them; then low in
+		-- its coil under the gun swung over its back.
+		setPose(want, want.shape.pose)
+		if t < BR.call then
+			want.jaw = 0.85
+			want.shake = math.clamp(t / 0.2, 0, 1)
+			if t > 0.2 then
+				want.tongue, want.wiggle = 1, 1
+			end
+		else
+			want.jaw = 0.2
 		end
 	elseif state == "whip" then
 		-- Up and ready, watching its tail lash.
@@ -1107,12 +1140,7 @@ end
 -- leaves: SnakeBoss.muzzle) and the shot's streak.
 local function warnings(look: Look, fx: Instance, state: string, t: number, ground: number)
 	local model = look.model
-	local from, to = model:GetAttribute("ChargeFrom"), model:GetAttribute("ChargeTo")
-	if state == "charge" and t < C.windup and typeof(from) == "Vector3" and typeof(to) == "Vector3" then
-		stripWarn(look, fx, "strip", from, to, C.width, math.clamp(t / C.aimUntil, 0.05, 1), ground)
-	else
-		dropWarn(look, "strip")
-	end
+	-- (The charge has no strip: it turns after its target as it rushes.)
 	local biteTo = model:GetAttribute("StrikeTo")
 	if state == "strike" and t < K.draw and typeof(biteTo) == "Vector3" then
 		stripWarn(look, fx, "bite", look.root.Position, biteTo, K.width, math.clamp(t / K.aimUntil, 0.1, 1), ground)
@@ -1213,6 +1241,8 @@ local function fireWindow(model: Model, state: string): (number?, number?)
 		return ST.fire, ST.fire + ((model:GetAttribute("Spray") :: number?) or ST.spray)
 	elseif state == "strafe" then
 		return F.windup + F.fire, F.windup + F.run
+	elseif state == "brood" then
+		return BR.fire, BR.most
 	end
 	return nil, nil
 end
@@ -1220,6 +1250,8 @@ end
 local function firingAt(model: Model, state: string, t: number): boolean
 	if state == "strafe" then
 		return SnakeBoss.strafeFiring(t, model:GetAttribute("Enraged") == true)
+	elseif state == "brood" then
+		return SnakeBoss.broodFiring(t, model:GetAttribute("Enraged") == true)
 	end
 	local from, to = fireWindow(model, state)
 	return from ~= nil and to ~= nil and t >= from and t < to
@@ -1271,6 +1303,22 @@ local function sounds(look: Look, state: string, t: number)
 		if t >= NN.fire and t < NN.fire + 0.5 and cue(look, "bigShot") then
 			oneShot(root, SOUNDS.bigShot, 1.6, 0.85)
 		end
+	elseif state == "coil" and cue(look, "coil") then
+		hiss(look, 0.9, 1)
+	elseif state == "brood" then
+		if cue(look, "call") then
+			local voice = look.voice
+			if voice then
+				voice.SoundId = "rbxassetid://" .. SOUNDS.taunt
+				voice.Volume = 1.3
+				voice.PlaybackSpeed = 0.62
+				voice.TimePosition = 0
+				voice:Play()
+			end
+		end
+		if t >= BR.call and cue(look, "broodSpin") then
+			oneShot(root, SOUNDS.spinUp, 0.9, 0.55)
+		end
 	elseif state == "stunned" and cue(look, "stunned") then
 		hiss(look, 1, 0.55)
 	elseif state == "strike" then
@@ -1305,7 +1353,7 @@ local function sounds(look: Look, state: string, t: number)
 			loop:Stop()
 		end
 	end
-	if state ~= "taunt" and state ~= "dive" and look.voice and look.voice.SoundId == "rbxassetid://" .. SOUNDS.taunt and look.voice.Playing then
+	if state ~= "taunt" and state ~= "dive" and state ~= "brood" and look.voice and look.voice.SoundId == "rbxassetid://" .. SOUNDS.taunt and look.voice.Playing then
 		look.voice:Stop()
 	end
 end
@@ -1323,6 +1371,17 @@ local function impacts(look: Look, state: string, t: number, ground: number, gun
 			local point = Vector3.new(at.X, ground, at.Z)
 			RockArt.impact(point, D.radius, 9, 0.6, 50)
 			oneShotAt(point, SOUNDS.slam, 1.3, 0.75)
+		end
+	elseif state == "brood" then
+		if t >= BR.emerge and t < BR.emerge + 0.5 and cue(look, "emerge") then
+			local count = (look.model:GetAttribute("BroodCount") :: number?) or 0
+			for i = 1, math.min(count, SnakeBoss.MAX_BROOD) do
+				local at = look.model:GetAttribute("Brood" .. i)
+				if typeof(at) == "Vector3" then
+					RockArt.impact(at, 3, 5, 0.2, 40)
+					oneShotAt(at, SOUNDS.slam, 0.7, 1.1)
+				end
+			end
 		end
 	elseif state == "whip" then
 		local crack = W.windup + W.swing
@@ -1372,6 +1431,17 @@ local function hide(look: Look, fx: Instance, now: number)
 		look.gunLoop:Stop()
 	end
 	Venom.update(look.venom, look.model, fx, now, "gone", 0, nil, venomSound)
+end
+
+-- The muzzle of the gun as drawn last frame and the part it rides (nil
+-- while the tail is down): EffectsHud starts the boss's tracers and muzzle
+-- flashes there (EffectsHud.muzzleFrom).
+function Look.muzzle(look: Look): (Vector3?, BasePart?)
+	if not look.shown then
+		return nil, nil
+	end
+	local piece = look.gun[1]
+	return look.muzzleAt, if piece then piece.part else nil
 end
 
 function Look.update(look: Look, now: number, dt: number, fx: Instance)
@@ -1599,6 +1669,11 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local ys, xs = bodyAxes(joints, kRoot, kBase, UP:Cross(-ahead))
 	local headFrame = frameAlong(joints[0], -headDir, UP, -ahead)
 	local gunFrame = CFrame.fromMatrix(joints[N], xs[N], ys[N]:Cross(xs[N]), ys[N])
+	-- The muzzle, MUZZLE_OUT on from the gun's back along the gun (the
+	-- server's shots leave MUZZLE_OUT on from its own gun's back): where
+	-- EffectsHud starts this boss's tracers and flashes (Look.muzzle).
+	local gunLine = joints[N] - joints[N - 1]
+	look.muzzleAt = if held.tailLift > 0.5 and gunLine.Magnitude > 1e-3 then joints[N] + gunLine.Unit * SnakeBoss.MUZZLE_OUT else nil
 	-- The lower jaw turns about the hinge: the model's Jaw bone (the skin of
 	-- the throat stretches after it), or the stand-in's jaw blocks.
 	local j0 = look.j0
