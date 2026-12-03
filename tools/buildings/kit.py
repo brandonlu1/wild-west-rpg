@@ -510,6 +510,7 @@ class B:
         s.name = name
         s.V, s.F, s.FM, s.FR, s.mats = [], [], [], [], []
         s.UVP, s.FS, s.COL, s.PROBES = [], [], [], []   # export only: texture params, two-sided faces, colliders, checks
+        s.SM = []   # per face: shade smooth (round parts)
         s.role = None
         s.M = Matrix.Identity(4)
 
@@ -537,7 +538,7 @@ class B:
         """Turn what is built inside about a vertical hinge line at (x, y): doors built open."""
         return B._At(s, Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rz, 4, 'Z') @ Matrix.Translation((-x, -y, 0)))
 
-    def raw(s, verts, faces, mat, r=None, uvp=None, twoside=False):
+    def raw(s, verts, faces, mat, r=None, uvp=None, twoside=False, smooth=False):
         r = rng.random() if r is None else r
         base = len(s.V)
         for v in verts:
@@ -553,6 +554,8 @@ class B:
             if EXPORT:
                 s.UVP.append([(u + uo, v) for u, v in uvp[k]])
                 s.FS.append(1 if twoside else 0)
+        for k in range(len(faces)):
+            s.SM.append(bool(smooth[k]) if isinstance(smooth, (list, tuple)) else bool(smooth))
 
     def box(s, x0, y0, z0, x1, y1, z1, mat, bev=0.035, r=None, rot=None):
         x0, x1 = min(x0, x1), max(x0, x1)
@@ -600,7 +603,10 @@ class B:
             s.box(0, -w / 2, -h / 2, L, w / 2, h / 2, mat, bev)
             s.M = old
 
-    def lathe(s, c, prof, mat, seg=10, axis='Z', r=None):
+    def lathe(s, c, prof, mat, seg=10, axis='Z', r=None, smooth=False):
+        if smooth:
+            s.lathe_smooth(c, prof, mat, seg, axis, r)
+            return
         verts, faces = [], []
         for rad, h in prof:
             for k in range(seg):
@@ -620,6 +626,41 @@ class B:
         elif axis == 'Y':
             R = Matrix.Rotation(-PI / 2, 3, 'X')
         s.raw([R @ v + Vector(c) for v in verts], faces, mat, r, uv_params(verts, faces, AXES[2], AXES[0]) if EXPORT else None)
+
+    def lathe_smooth(s, c, prof, mat, seg, axis, r):
+        """A lathe shaded smooth round its axis, crisp where the profile turns by more than 35 degrees (each run
+        between such corners gets its own vertices) and flat end caps."""
+        r = rng.random() if r is None else r
+        runs, cur = [], [prof[0]]
+        for i in range(1, len(prof)):
+            cur.append(prof[i])
+            if i < len(prof) - 1:
+                ax, ay = prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]
+                bx, by = prof[i + 1][0] - prof[i][0], prof[i + 1][1] - prof[i][1]
+                la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+                if la > 1e-6 and lb > 1e-6 and (ax * bx + ay * by) / (la * lb) < math.cos(math.radians(35)):
+                    runs.append(cur)
+                    cur = [prof[i]]
+        runs.append(cur)
+        R = Matrix.Identity(3)
+        if axis == 'X':
+            R = Matrix.Rotation(PI / 2, 3, 'Y')
+        elif axis == 'Y':
+            R = Matrix.Rotation(-PI / 2, 3, 'X')
+        C = Vector(c)
+
+        def ring_(rad, h):
+            return [Vector((rad * math.cos(2 * PI * k / seg), rad * math.sin(2 * PI * k / seg), h)) for k in range(seg)]
+        for run in runs:
+            verts = [v for rad, h in run for v in ring_(rad, h)]
+            faces = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k)
+                     for i in range(len(run) - 1) for k in range(seg)]
+            s.raw([R @ v + C for v in verts], faces, mat, r, uv_params(verts, faces, AXES[2], AXES[0]) if EXPORT else None, smooth=True)
+        for (rad, h), rev in ((prof[0], True), (prof[-1], False)):
+            if rad > 0:
+                verts = ring_(rad, h)
+                f = [tuple(reversed(range(seg))) if rev else tuple(range(seg))]
+                s.raw([R @ v + C for v in verts], f, mat, r, uv_params(verts, f, AXES[2], AXES[0]) if EXPORT else None)
 
     def prism(s, pts, plane, d0, d1, mat, r=None):
         """Extrude a 2D outline. plane 'xz': (u,v)->(u,d,v); 'yz': (u,v)->(d,u,v). Faces always point outward."""
@@ -647,6 +688,12 @@ class B:
         for m in s.mats:
             me.materials.append(m)
         me.polygons.foreach_set('material_index', s.FM)
+        if any(s.SM):
+            try:
+                me.polygons.foreach_set('use_smooth', s.SM)
+            except (AttributeError, TypeError):
+                sh = me.attributes.get('sharp_face') or me.attributes.new('sharp_face', 'BOOLEAN', 'FACE')
+                sh.data.foreach_set('value', [not q for q in s.SM])
         a = me.attributes.new('rand', 'FLOAT', 'FACE')
         a.data.foreach_set('value', s.FR)
         if EXPORT:
@@ -2845,6 +2892,52 @@ def disc(b, c, r, t, m, seg=16, axis='Y'):
     b.lathe(c, [(0.0, 0.0), (r, 0.0), (r, t), (0.0, t)], m, seg, axis)
 
 
+def pipe(b, pts, r, m, seg=8):
+    """A round pipe through the points (bends where they turn), shaded smooth, capped at both ends."""
+    P = [Vector(q) for q in pts]
+    n = len(P)
+    T = []
+    for i in range(n):
+        if i == 0:
+            t = P[1] - P[0]
+        elif i == n - 1:
+            t = P[-1] - P[-2]
+        else:
+            t = (P[i + 1] - P[i]).normalized() + (P[i] - P[i - 1]).normalized()
+        T.append(t.normalized())
+    ref = Vector((0, 0, 1)) if abs(T[0].z) < 0.9 else Vector((1, 0, 0))
+    nr = (ref - T[0] * ref.dot(T[0])).normalized()
+    V = []
+    for i in range(n):
+        nr = (nr - T[i] * nr.dot(T[i])).normalized()   # carried along the bends, so the pipe doesn't twist
+        bi = T[i].cross(nr)
+        for k in range(seg):
+            a = 2 * PI * k / seg
+            V.append(P[i] + (nr * math.cos(a) + bi * math.sin(a)) * r)
+    F = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k) for i in range(n - 1) for k in range(seg)]
+    sm = [True] * len(F) + [False, False]
+    F += [tuple(reversed(range(seg))), tuple(range((n - 1) * seg, n * seg))]
+    b.raw(V, F, m, smooth=sm)
+
+
+def spoked(b, x, y, r, m, n=10):
+    """An axle with two small spoked wheels (the leading truck): tyres on the rails, flanges inside, hubs outside."""
+    zc = ZR + r
+    t = 0.6
+    for s in (-1, 1):
+        yc = y + s * GAUGE / 2
+        y0 = yc - t / 2
+        ring(b, (x, y0, zc), r - 0.35, r, t, m, 24)
+        disc(b, (x, y0 + 0.05, zc), 0.55, t - 0.1, m, 10)
+        for k in range(n):
+            a = 2 * PI * k / n
+            b.beam((x + 0.45 * math.cos(a), yc, zc + 0.45 * math.sin(a)), (x + (r - 0.3) * math.cos(a), yc, zc + (r - 0.3) * math.sin(a)),
+                   0.2, 0.3, m, 0.0, up=(0, 1, 0))
+        ring(b, (x, y0 - 0.2 if s > 0 else y0 + t, zc), r - 0.45, r + 0.25, 0.2, m, 24)
+        disc(b, (x, y0 + t if s > 0 else y0 - 0.3, zc), 0.4, 0.3, MAT['iron'], 10)
+    disc(b, (x, y - GAUGE / 2, zc), 0.3, GAUGE, MAT['iron'], 8)
+
+
 def letters(name, text, center, height, maxw, m, rz=0.0, font='ROCKEB.TTF', depth=0.05):
     """Raised letters standing in front of a face whose plane passes through center; they face -y, turned by rz
     about the centre (PI faces +y, -PI/2 faces -x)."""
@@ -3741,11 +3834,15 @@ def truck(b, xc, y, r=2.0, wb=5.4, m=None):
 
 
 def loco(fx, y):
-    """A 4-4-0 locomotive after the user's three reference trains (12-03): a grey sheet-iron boiler with black bands
-    on a black frame, a cone stack, a box headlamp, black domes and a brass bell, black spoked drivers and pilot, a
-    maroon firebox, a brown wooden cab you can stand in with a gold-lined maroon panel each side and lamps on its
-    roof. No lettering or numbers. Faces +x with the pilot's tip
-    at fx. Returns the x of the cab's back, where the tender couples."""
+    """A 4-4-0 locomotive after the user's three reference trains (12-03), made more locomotive-like on their ask:
+    a smooth grey boiler with black bands on a black frame, the smokebox with a dished door on two hinges and its
+    dart, a ring of bolts and a hand rail; a big box headlamp on a bracket; a cone stack; rounded steam and sand
+    domes, the brass bell and whistle; outside steam pipes, sand pipes to the rails, feed pipes to the check
+    valves, an air pump; black cylinders with bright covers, valve rods, the reverse rod; spoked drivers and
+    leading wheels; running boards sweeping down to the front deck, marker lamps, the coupler and the pilot. A
+    brown wooden cab you can stand in, a gold-lined maroon panel each side, an arched roof with a vent and lamps.
+    No lettering or numbers. Faces +x with the pilot's tip at fx. Returns the x of the cab's back, where the
+    tender couples."""
     L = 49.5
     x0 = fx - L
     u = lambda v: x0 + v
@@ -3753,7 +3850,9 @@ def loco(fx, y):
     cab = piece('Train_LocoCab', 'Train')
     blk, brass, iron = MAT['loco_black'], MAT['brass'], MAT['iron']
     rus, mar = MAT['russia'], MAT['maroon']   # sheet-iron jacket, maroon firebox and cab panels
-    ZB, RB = ZR + 10.5, 3.2
+    ZB, RB = ZR + 10.5, 3.2        # boiler centre line and radius
+    RS = RB + 0.3                  # smokebox radius
+    top = ZB + RB - 0.25           # where the domes sit
     for s in (-1, 1):   # frames
         a, c = sorted((y + s * 2.55, y + s * 2.95))
         lo.box(u(0.5), a, ZR + 2.6, u(44.0), c, ZR + 5.6, blk, 0.05)
@@ -3762,14 +3861,23 @@ def loco(fx, y):
     drivers(lo, u(D1), y, RD, blk, phase, pin={-1: 1.3, 1: 1.3})
     drivers(lo, u(D2), y, RD, blk, phase)
     for xt in (33.5, 39.0):
-        wheelset(lo, u(xt), y, 1.9, blk)
+        spoked(lo, u(xt), y, 1.9, blk)
     lo.box(u(32.4), y - 2.3, ZR + 2.35, u(40.1), y + 2.3, ZR + 2.9, blk, 0.04)   # leading truck frame
-    ZC = ZR + 5.4   # cylinder centre line
+    # cylinders: black lagging, bright bands and covers, the valve chest and its rod, crosshead and rods
+    ZC = ZR + 5.4
     for s in (-1, 1):
         yc = y + s * 4.85
-        lo.lathe((u(32.8), yc, ZC), [(0.0, 0.0), (1.6, 0.0), (1.6, 0.3), (1.45, 0.3), (1.45, 5.5), (1.6, 5.5), (1.6, 5.8), (0.0, 5.8)], rus, 16, 'X')
+        lo.lathe((u(32.8), yc, ZC), [(0.0, 0.0), (1.6, 0.0), (1.6, 5.8), (0.0, 5.8)], blk, 32, 'X', smooth=True)
+        for v in (0.9, 4.65):
+            lo.lathe((u(32.8 + v), yc, ZC), [(0.0, 0.0), (1.66, 0.0), (1.66, 0.25), (0.0, 0.25)], rus, 32, 'X', smooth=True)
+        lo.lathe((u(38.6), yc, ZC), [(0.0, 0.0), (1.62, 0.0), (1.62, 0.22), (1.35, 0.42), (0.7, 0.58), (0.0, 0.62)], iron, 32, 'X', smooth=True)
+        lo.lathe((u(32.55), yc, ZC), [(0.0, 0.0), (1.64, 0.0), (1.64, 0.25), (0.0, 0.25)], iron, 32, 'X', smooth=True)
+        lo.lathe((u(32.1), yc, ZC), [(0.0, 0.0), (0.42, 0.0), (0.42, 0.45), (0.0, 0.45)], iron, 12, 'X', smooth=True)   # gland
         a, c = sorted((y + s * 4.0, y + s * 5.7))
-        lo.box(u(33.3), a, ZC + 1.2, u(38.1), c, ZC + 2.4, rus, 0.06)                 # valve chest
+        lo.box(u(33.3), a, ZC + 1.2, u(38.1), c, ZC + 2.4, blk, 0.06)                   # valve chest
+        lo.box(u(33.1), a - 0.1, ZC + 2.4, u(38.3), c + 0.1, ZC + 2.6, iron, 0.03)         # its lid
+        lo.box(u(29.6), yc - 0.1, ZC + 1.7, u(33.3), yc + 0.1, ZC + 1.9, iron, 0.0)         # valve rod
+        lo.box(u(29.4), yc - 0.14, ZC + 1.6, u(29.8), yc + 0.14, ZR + 8.5, iron, 0.02)      # its hanger
         for dz in (-0.55, 0.55):
             lo.box(u(26.0), yc - 0.12, ZC + dz - 0.1, u(32.9), yc + 0.12, ZC + dz + 0.1, iron, 0.0)   # guides
         ph = phase[s]
@@ -3779,43 +3887,113 @@ def loco(fx, y):
         lo.box(xh, yc - 0.1, ZC - 0.1, u(32.8), yc + 0.1, ZC + 0.1, iron, 0.0)                         # piston rod
         lo.beam((xh, yc, ZC), (px, yc, pz), 0.6, 0.3, iron, 0.03, up=(0, 1, 0))                        # main rod
         lo.beam((px, y + s * 4.3, pz), (u(D2) + 2.2 * math.cos(ph), y + s * 4.3, pz), 0.5, 0.3, iron, 0.03, up=(0, 1, 0))
+        # outside steam pipe from the smokebox, through the running board, into the valve chest
+        pipe(lo, [(u(37.2), y + s * 3.0, ZB - 0.7), (u(36.9), y + s * 3.9, ZB - 1.3), (u(36.4), y + s * 4.6, ZR + 8.6),
+                  (u(36.1), y + s * 4.8, ZC + 2.5)], 0.4, blk, 12)
+        # sand pipe from the sand dome down the boiler, through the board, to the rail ahead of the front driver
+        pipe(lo, [(u(19.8), y + s * 1.4, top + 0.1), (u(20.6), y + s * 2.4, ZB + 2.3), (u(23.5), y + s * 3.25, ZB + 0.75),
+                  (u(26.5), y + s * 3.45, ZB - 1.0), (u(28.0), y + s * 3.5, ZR + 8.4), (u(28.1), y + s * 3.5, ZR + 0.8)], 0.12, iron)
+        # feed pipe from the cab to the check valve on the boiler side
+        pipe(lo, [(u(10.2), y + s * 3.1, ZB - 1.55), (u(20.3), y + s * 3.1, ZB - 1.55), (u(20.9), y + s * 3.25, ZB - 0.6),
+                  (u(21.0), y + s * 3.3, ZB - 0.2)], 0.15, iron)
+        a, c = sorted((y + s * 3.0, y + s * 3.55))
+        lo.box(u(20.6), a, ZB - 0.35, u(21.4), c, ZB + 0.35, iron, 0.06)                       # check valve
+        lo.lathe((u(21.0), y + s * 3.3, ZB + 0.35), [(0.0, 0.0), (0.3, 0.0), (0.25, 0.3), (0.0, 0.38)], brass, 10, smooth=True)
     lo.box(u(33.6), y - 3.4, ZR + 4.0, u(38.0), y + 3.4, ZB - 1.0, blk, 0.06)                          # saddle
-    lo.lathe((u(9.8), y, ZB), [(0.0, 0.0), (RB, 0.0), (RB, 26.4), (0.0, 26.4)], rus, 28, 'X')          # boiler
-    lo.lathe((u(9.9), y, ZB), [(0.0, 0.0), (RB + 0.04, 0.0), (RB + 0.04, 3.6), (0.0, 3.6)], mar, 28, 'X')   # maroon by the cab
+    # boiler, bands, smokebox
+    lo.lathe((u(9.8), y, ZB), [(0.0, 0.0), (RB, 0.0), (RB, 26.4), (0.0, 26.4)], rus, 48, 'X', smooth=True)
+    lo.lathe((u(9.9), y, ZB), [(0.0, 0.0), (RB + 0.04, 0.0), (RB + 0.04, 3.6), (0.0, 3.6)], mar, 48, 'X', smooth=True)   # maroon by the cab
     for v in (14.0, 19.6, 25.0, 30.6):
-        lo.lathe((u(v), y, ZB), [(0.0, 0.0), (RB + 0.07, 0.0), (RB + 0.07, 0.35), (0.0, 0.35)], blk, 28, 'X')
-    lo.lathe((u(36.0), y, ZB), [(0.0, 0.0), (RB + 0.3, 0.0), (RB + 0.3, 7.4), (0.0, 7.4)], blk, 28, 'X')   # smokebox
-    lo.lathe((u(43.4), y, ZB), [(0.0, 0.0), (3.05, 0.0), (2.9, 0.3), (0.0, 0.42)], blk, 28, 'X')
-    for dz in (1.2, -1.2):
-        lo.box(u(43.5), y - 2.2, ZB + dz - 0.15, u(43.85), y + 0.4, ZB + dz + 0.15, iron, 0.02)
+        lo.lathe((u(v), y, ZB), [(0.0, 0.0), (RB + 0.07, 0.0), (RB + 0.07, 0.35), (0.0, 0.35)], blk, 48, 'X', smooth=True)
+    lo.lathe((u(36.0), y, ZB), [(0.0, 0.0), (RS, 0.0), (RS, 7.4), (0.0, 7.4)], blk, 48, 'X', smooth=True)
     lo.box(u(8.4), y - 2.45, ZR + 3.0, u(15.6), y + 2.45, ZB - 0.5, mar, 0.06)                          # firebox
-    top = ZB + RB - 0.25
-    lo.lathe((u(27.0), y, top), [(0.0, 0.0), (2.1, 0.0), (1.75, 0.6), (1.7, 2.6), (1.55, 3.2), (1.1, 3.6), (0.0, 3.75)], blk, 20)
-    lo.lathe((u(19.0), y, top), [(0.0, 0.0), (1.8, 0.0), (1.45, 0.5), (1.4, 1.9), (1.1, 2.4), (0.0, 2.6)], blk, 18)
-    lo.lathe((u(19.0), y, top + 1.1), [(0.0, 0.0), (1.48, 0.0), (1.48, 0.3), (0.0, 0.3)], rus, 18)
+    # the smokebox front: a ring of bolts, the dished door on two hinges, its dart, a hand rail round it
+    xf = u(43.4)
+    lo.lathe((xf, y, ZB), [(0.0, 0.0), (RS + 0.05, 0.0), (RS + 0.05, 0.22), (0.0, 0.22)], blk, 48, 'X', smooth=True)
+    dish = [(2.6, 0.0), (2.6, 0.2), (2.4, 0.38), (1.9, 0.56), (1.2, 0.7), (0.5, 0.77), (0.0, 0.79)]
+    lo.lathe((xf + 0.2, y, ZB), [(0.0, 0.0)] + dish, blk, 48, 'X', smooth=True)
+    for k in range(16):
+        a = 2 * PI * (k + 0.5) / 16
+        disc(lo, (xf + 0.22, y + 2.95 * math.cos(a), ZB + 2.95 * math.sin(a)), 0.13, 0.1, iron, 6, 'X')
+
+    def face_x(rr):   # the front surface at radius rr from the centre
+        if rr > 2.6:
+            return xf + 0.22
+        for (r1, d1), (r2, d2) in zip(dish[1:], dish[2:]):
+            if r2 <= rr <= r1:
+                return xf + 0.2 + d1 + (d2 - d1) * (r1 - rr) / (r1 - r2)
+        return xf + 0.99
+    for zz in (0.95, -0.95):
+        pts = [(face_x(math.hypot(t, zz)) + 0.07, y + t, ZB + zz) for t in (-3.15, -2.4, -1.6, -0.8, 0.1)]
+        for p0, p1 in zip(pts, pts[1:]):
+            lo.beam(p0, p1, 0.36, 0.12, iron, 0.0, up=(1, 0, 0))                                   # hinge strap
+        lo.lathe((xf + 0.4, y - 3.2, ZB + zz - 0.3), [(0.0, 0.0), (0.17, 0.0), (0.17, 0.6), (0.0, 0.6)], iron, 8, smooth=True)
+    xd = xf + 0.99
+    lo.lathe((xd, y, ZB), [(0.0, 0.0), (0.4, 0.0), (0.3, 0.35), (0.0, 0.42)], iron, 12, 'X', smooth=True)   # the dart
+    lo.box(xd + 0.3, y - 0.95, ZB - 0.09, xd + 0.48, y + 0.95, ZB + 0.09, iron, 0.02)
+    for yy in (-0.95, 0.95):
+        disc(lo, (xd + 0.3, y + yy, ZB), 0.16, 0.25, iron, 8, 'X')
+    arc = [(xf + 0.55, y + 3.05 * math.cos(math.radians(a)), ZB + 3.05 * math.sin(math.radians(a))) for a in range(28, 153, 8)]
+    pipe(lo, arc, 0.08, iron, 6)                                                                     # hand rail
+    for q in (arc[0], arc[-1]):
+        lo.box(xf + 0.2, q[1] - 0.06, q[2] - 0.06, q[0], q[1] + 0.06, q[2] + 0.06, iron, 0.0)
+    # domes, bell, whistle, stack
+    lo.lathe((u(27.0), y, top), [(0.0, -1.0), (2.3, -1.0), (2.3, -0.05), (1.98, 0.3), (1.78, 0.5), (1.72, 1.5), (1.7, 2.15), (1.6, 2.6),
+                                 (1.4, 2.95), (1.08, 3.2), (0.6, 3.35), (0.0, 3.4)], blk, 32, smooth=True)   # steam dome
+    lo.lathe((u(19.0), y, top), [(0.0, -1.0), (1.9, -1.0), (1.9, -0.05), (1.62, 0.25), (1.46, 0.42), (1.42, 1.1), (1.4, 1.5), (1.3, 1.85),
+                                 (1.1, 2.1), (0.8, 2.25), (0.4, 2.33), (0.0, 2.36)], blk, 28, smooth=True)   # sand dome
     for s in (-1, 1):   # the bell on its yoke
         lo.box(u(22.8), y + s * 1.05 - 0.1, top, u(23.2), y + s * 1.05 + 0.1, top + 2.7, brass, 0.0)
     lo.box(u(22.8), y - 1.15, top + 2.5, u(23.2), y + 1.15, top + 2.8, brass, 0.0)
-    lo.lathe((u(23.0), y, top + 0.6), [(0.0, 0.0), (0.95, 0.0), (0.8, 0.3), (0.62, 1.1), (0.5, 1.6), (0.0, 1.75)], brass, 18)
-    lo.lathe((u(11.2), y, top), [(0.0, 0.0), (0.3, 0.0), (0.25, 1.4), (0.38, 1.5), (0.38, 2.3), (0.22, 2.45), (0.0, 2.55)], brass, 12)
-    lo.lathe((u(40.0), y, ZB + 3.0), [(0.0, 0.0), (1.05, 0.0), (1.0, 1.9), (1.25, 2.5), (2.2, 6.4), (2.3, 6.7), (0.0, 6.7)], rus, 24)   # cone stack
-    lo.lathe((u(40.0), y, ZB + 3.0), [(0.0, 0.0), (1.3, 0.0), (1.3, 0.7), (0.0, 0.7)], blk, 20)
-    lo.lathe((u(40.0), y, ZB + 9.6), [(0.0, 0.0), (2.42, 0.0), (2.42, 0.5), (2.15, 0.7), (0.0, 0.7)], blk, 24)
-    lo.box(u(41.6), y - 0.8, ZB + 3.0, u(43.4), y + 0.8, ZB + 3.6, blk, 0.04)                            # headlamp
-    lo.box(u(41.4), y - 1.25, ZB + 3.6, u(44.0), y + 1.25, ZB + 6.0, blk, 0.08)
-    lo.lathe((u(44.0), y, ZB + 4.8), [(0.0, 0.0), (1.0, 0.0), (1.0, 0.2), (0.0, 0.2)], brass, 18, 'X')
-    lo.lathe((u(44.05), y, ZB + 4.8), [(0.0, 0.0), (0.85, 0.0), (0.85, 0.2), (0.0, 0.2)], MAT['glass'], 18, 'X')
-    lo.lathe((u(42.7), y, ZB + 6.0), [(0.0, 0.0), (0.35, 0.0), (0.3, 1.0), (0.55, 1.2), (0.0, 1.35)], blk, 10)
-    for s in (-1, 1):   # running boards over the drivers, handrails along the boiler
+    lo.lathe((u(23.0), y, top + 0.6), [(0.0, 0.0), (0.95, 0.0), (0.8, 0.3), (0.62, 1.1), (0.5, 1.6), (0.0, 1.75)], brass, 24, smooth=True)
+    lo.lathe((u(11.2), y, top), [(0.0, 0.0), (0.3, 0.0), (0.25, 1.4), (0.38, 1.5), (0.38, 2.3), (0.22, 2.45), (0.0, 2.55)], brass, 16, smooth=True)
+    lo.lathe((u(40.0), y, ZB + 3.0), [(0.0, 0.0), (1.05, 0.0), (1.0, 1.9), (1.25, 2.5), (2.2, 6.4), (2.3, 6.7), (0.0, 6.7)], rus, 32, smooth=True)   # cone stack
+    lo.lathe((u(40.0), y, ZB + 3.0), [(0.0, 0.0), (1.55, 0.0), (1.55, 0.7), (1.3, 1.0), (1.2, 1.1), (0.0, 1.1)], blk, 32, smooth=True)
+    lo.lathe((u(40.0), y, ZB + 9.6), [(0.0, 0.0), (2.42, 0.0), (2.42, 0.5), (2.15, 0.7), (0.0, 0.7)], blk, 32, smooth=True)
+    # the headlamp: a big box lamp on a bracket over the smokebox front, a curved roof, a chimney, a brass-rimmed lens
+    zl = ZB + 3.65
+    lo.box(u(41.7), y - 1.05, ZB + 3.2, u(44.0), y + 1.05, zl, blk, 0.04)
+    lo.box(u(42.1), y - 1.4, zl, u(45.1), y + 1.4, zl + 2.8, blk, 0.08)
+    lo.prism([(y - 1.65, zl + 2.8), (y + 1.65, zl + 2.8), (y + 1.65, zl + 3.0), (y + 0.9, zl + 3.5), (y, zl + 3.68),
+              (y - 0.9, zl + 3.5), (y - 1.65, zl + 3.0)], 'yz', u(41.9), u(45.35), blk)
+    lo.lathe((u(42.9), y, zl + 3.5), [(0.0, 0.0), (0.32, 0.0), (0.3, 0.8), (0.5, 0.95), (0.45, 1.15), (0.0, 1.2)], blk, 12, smooth=True)
+    lo.lathe((u(45.1), y, zl + 1.4), [(0.0, 0.0), (1.2, 0.0), (1.2, 0.22), (0.0, 0.22)], brass, 32, 'X', smooth=True)
+    lo.lathe((u(45.32), y, zl + 1.4), [(0.0, 0.0), (0.98, 0.0), (0.98, 0.06), (0.0, 0.06)], MAT['glass'], 32, 'X')
+    for s in (-1, 1):   # blank side glasses (no number)
+        a, c = sorted((y + s * 1.4, y + s * 1.46))
+        lo.box(u(42.6), a, zl + 0.6, u(44.6), c, zl + 2.2, MAT['glass'], 0.0)
+    # running boards over the drivers with a valance, sweeping down to the front deck; hand rails along the boiler
+    for s in (-1, 1):
         a, c = sorted((y + s * 3.3, y + s * 5.4))
         lo.box(u(9.8), a, ZR + 8.5, u(38.6), c, ZR + 8.75, blk, 0.02)
+        a2, c2 = sorted((y + s * 5.28, y + s * 5.45))
+        lo.box(u(9.8), a2, ZR + 7.85, u(38.6), c2, ZR + 8.5, blk, 0.0)
+        lo.beam((u(38.55), y + s * 4.35, ZR + 8.62), (u(42.7), y + s * 4.35, ZR + 4.5), 2.1, 0.25, blk, 0.02)
         hy = y + s * 3.6
-        lo.lathe((u(11.0), hy, ZB + 1.5), [(0.0, 0.0), (0.09, 0.0), (0.09, 31.0), (0.0, 31.0)], iron, 6, 'X')
+        lo.lathe((u(11.0), hy, ZB + 1.5), [(0.0, 0.0), (0.09, 0.0), (0.09, 31.0), (0.0, 31.0)], iron, 8, 'X', smooth=True)
         for v in (12.0, 20.0, 28.0, 35.0, 41.5):
             a, c = sorted((y + s * 2.8, hy))
             lo.box(u(v) - 0.06, a, ZB + 1.44, u(v) + 0.06, c, ZB + 1.56, iron, 0.0)
-    lo.box(u(43.6), y - 4.9, ZR + 2.6, u(44.5), y + 4.9, ZR + 4.4, blk, 0.06)    # front beam
-    tip, zt, zb = u(L), ZR + 3.6, ZR + 0.45                                    # the pilot
+    lo.box(u(42.6), y - 4.9, ZR + 4.4, u(44.6), y + 4.9, ZR + 4.6, blk, 0.03)          # front deck
+    # the air pump on the left side, standing on the running board, its steam pipe to the boiler
+    px_, py_ = u(17.6), y - 4.6
+    lo.lathe((px_, py_, ZR + 8.75), [(0.0, 0.0), (0.75, 0.0), (0.75, 1.3), (0.55, 1.45), (0.55, 2.0), (0.8, 2.15), (0.8, 3.6),
+                                      (0.6, 3.85), (0.0, 3.95)], iron, 20, smooth=True)
+    pipe(lo, [(px_, py_ + 0.4, ZB + 2.05), (px_ + 0.3, y - 3.4, ZB + 2.3), (px_ + 0.6, y - 2.4, ZB + 2.2)], 0.12, iron)
+    # the reverse rod on the right side, from the cab along the running board to its lifting arm
+    yr = y + 4.9
+    lo.box(u(10.0), yr - 0.08, ZR + 9.35, u(29.6), yr + 0.08, ZR + 9.55, iron, 0.0)
+    lo.box(u(29.4), yr - 0.12, ZR + 8.75, u(29.8), yr + 0.12, ZR + 9.6, iron, 0.02)
+    # the front: beam, marker lamps, coupler, pilot
+    lo.box(u(43.6), y - 4.9, ZR + 2.6, u(44.5), y + 4.9, ZR + 4.4, blk, 0.06)
+    for s in (-1, 1):
+        lx, ly = u(43.9), y + s * 4.4
+        lo.lathe((lx, ly, ZR + 4.6), [(0.0, 0.0), (0.32, 0.0), (0.32, 0.2), (0.0, 0.2)], blk, 10)
+        lo.lathe((lx, ly, ZR + 4.8), [(0.0, 0.0), (0.26, 0.0), (0.26, 0.6), (0.0, 0.6)], MAT['glass'], 10)
+        lo.lathe((lx, ly, ZR + 5.4), [(0.0, 0.0), (0.34, 0.0), (0.2, 0.3), (0.08, 0.45), (0.0, 0.5)], blk, 10, smooth=True)
+    lo.box(u(44.5), y - 0.45, ZR + 3.65, u(45.9), y + 0.45, ZR + 4.3, iron, 0.05)     # coupler
+    ring(lo, (u(46.3), y, ZR + 3.75), 0.25, 0.45, 0.2, iron, 10, 'Z')                    # its link
+    tip, zt, zb = u(L), ZR + 3.6, ZR + 0.45                                              # the pilot
     for s in (-1, 1):
         lo.beam((u(44.5), y + s * 4.7, zb), (tip, y, zb), 0.35, 0.35, blk, 0.03)
     for k in range(-5, 6):
@@ -3848,8 +4026,11 @@ def loco(fx, y):
     for s in (-1, 1):
         a, c = sorted((y + s * 4.75, y + s * 5.2))
         cab.box(u(-0.3), a, ZR + 5.0, u(0.25), c, ztop, blk, 0.03)   # back corner posts
-    cab.prism([(y - 5.8, ztop), (y + 5.8, ztop), (y + 5.8, ztop + 0.3), (y + 3.0, ztop + 0.95), (y, ztop + 1.15),
-               (y - 3.0, ztop + 0.95), (y - 5.8, ztop + 0.3)], 'yz', u(-1.2), u(11.0), blk)
+    rf = [(y - 5.9, ztop), (y + 5.9, ztop), (y + 5.9, ztop + 0.25), (y + 4.6, ztop + 0.8), (y + 2.6, ztop + 1.25), (y, ztop + 1.42),
+          (y - 2.6, ztop + 1.25), (y - 4.6, ztop + 0.8), (y - 5.9, ztop + 0.25)]
+    cab.prism(rf, 'yz', u(-1.7), u(11.6), blk)                                     # arched roof, deep overhangs
+    cab.box(u(3.6), y - 1.0, ztop + 1.2, u(6.4), y + 1.0, ztop + 1.9, blk, 0.06)    # roof vent
+    cab.box(u(3.4), y - 1.2, ztop + 1.9, u(6.6), y + 1.2, ztop + 2.05, blk, 0.03)
     cab.box(u(8.25), y - 0.9, ZR + 7.2, u(8.4), y + 0.9, ZR + 9.0, brass, 0.02)   # firebox door
     for dy in (-1.2, 1.2):
         disc(cab, (u(9.8), y + dy, ZB + 1.0), 0.45, 0.2, brass, 12, 'X')         # gauges
@@ -3861,11 +4042,11 @@ def loco(fx, y):
         for k, zz in enumerate((ZR + 2.6, ZR + 4.4)):
             cab.box(u(-0.4), a, zz - 0.2, u(1.4), c, zz, iron, 0.0)   # steps up into the cab
     for s in (-1, 1):   # lamps on the cab roof's back corners
-        lx, ly = u(-0.6), y + s * 5.2
-        cab.box(lx - 0.3, ly - 0.3, ztop + 0.25, lx + 0.3, ly + 0.3, ztop + 0.45, iron, 0.02)
-        cab.lathe((lx, ly, ztop + 0.45), [(0.0, 0.0), (0.28, 0.0), (0.3, 0.12), (0.22, 0.2), (0.25, 0.7), (0.3, 0.75), (0.18, 0.95),
-                                          (0.05, 1.05), (0.0, 1.1)], iron, 8)
-        cab.lathe((lx, ly, ztop + 0.7), [(0.0, 0.0), (0.2, 0.0), (0.2, 0.55), (0.0, 0.55)], MAT['glass'], 8)
+        lx, ly = u(-0.9), y + s * 5.2
+        cab.box(lx - 0.3, ly - 0.3, ztop + 0.45, lx + 0.3, ly + 0.3, ztop + 0.65, iron, 0.02)
+        cab.lathe((lx, ly, ztop + 0.65), [(0.0, 0.0), (0.28, 0.0), (0.3, 0.12), (0.22, 0.2), (0.25, 0.7), (0.3, 0.75), (0.18, 0.95),
+                                          (0.05, 1.05), (0.0, 1.1)], iron, 10, smooth=True)
+        cab.lathe((lx, ly, ztop + 0.9), [(0.0, 0.0), (0.2, 0.0), (0.2, 0.55), (0.0, 0.55)], MAT['glass'], 8)
     return x0
 
 
@@ -4482,6 +4663,8 @@ def main():
           sun=(14, -40))
     shoot(cam, 'train', (926, -60, 9.0), (878, -19.5, 10.0), 30)
     shoot(cam, 'train_side', (798, -180, 12.0), (798, 0, 12.0), 35, (2400, 560), ortho=232, hide=('Track_Poles', 'Depot'))
+    shoot(cam, 'loco', (924, -50, 15.0), (884, -19.5, 10.5), 32, hide=('Track_Poles',))
+    shoot(cam, 'loco_side', (880, -120, 12.0), (880, 0, 12.0), 35, (1800, 820), ortho=60, hide=('Track_Poles', 'Depot'))
     shoot(cam, 'cars_inside', (757, -44, 100.0), (757, -19.5, 4.0), 26, (1900, 760), hide=('Train_CarRoof',), sun=(14, -40))
     shoot(cam, 'halt', (1010, -62, 9.0), (1030, -6, 7.0), 28)
     def fit(name, a, c, y, zc, lens, res):
