@@ -1,486 +1,6 @@
 {
  "Gunsmith": {
   "meshes": {
-   "Gunsmith_S0_0_plain_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     2.0,
-     0.15,
-     7.0075
-    ],
-    "s": [
-     4.0,
-     0.3,
-     13.925
-    ],
-    "tris": 12
-   },
-   "Gunsmith_S0_1_shop_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     8.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Gunsmith_S0_1_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     8.0,
-     -0.275,
-     6.785
-    ],
-    "s": [
-     8.2,
-     0.6632,
-     8.47
-    ],
-    "tris": 72
-   },
-   "Gunsmith_S0_1_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     8.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Gunsmith_S0_1_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     8.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Gunsmith_S0_2_door_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     16.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Gunsmith_S0_2_door [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     16.0,
-     -0.215,
-     6.0
-    ],
-    "s": [
-     7.8,
-     0.53,
-     10.04
-    ],
-    "tris": 48
-   },
-   "Gunsmith_S0_2_door_plank [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     16.0,
-     2.89,
-     5.44
-    ],
-    "s": [
-     6.2,
-     6.08,
-     9.12
-    ],
-    "tris": 408
-   },
-   "Gunsmith_S0_3_shop_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     24.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Gunsmith_S0_3_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     24.0,
-     -0.275,
-     6.785
-    ],
-    "s": [
-     8.2,
-     0.6632,
-     8.47
-    ],
-    "tris": 72
-   },
-   "Gunsmith_S0_3_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     24.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Gunsmith_S0_3_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     24.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Gunsmith_S0_4_plain_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     30.0,
-     0.15,
-     6.9925
-    ],
-    "s": [
-     4.0,
-     0.3,
-     13.925
-    ],
-    "tris": 12
-   },
-   "Gunsmith_Parapet_0_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     1.985,
-     0.15,
-     16.1945
-    ],
-    "s": [
-     3.97,
-     0.3,
-     4.389
-    ],
-    "tris": 12
-   },
-   "Gunsmith_Parapet_1_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     7.985,
-     0.1275,
-     17.0
-    ],
-    "s": [
-     7.97,
-     0.255,
-     6.0
-    ],
-    "tris": 12
-   },
-   "Gunsmith_Parapet_2_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     16.0,
-     0.135,
-     18.0
-    ],
-    "s": [
-     8.0,
-     0.27,
-     8.0
-    ],
-    "tris": 12
-   },
-   "Gunsmith_Parapet_3_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     24.015,
-     0.1275,
-     17.0
-    ],
-    "s": [
-     7.97,
-     0.255,
-     6.0
-    ],
-    "tris": 12
-   },
-   "Gunsmith_Parapet_4_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     30.015,
-     0.105,
-     16.1945
-    ],
-    "s": [
-     3.97,
-     0.21,
-     4.389
-    ],
-    "tris": 12
-   },
-   "Gunsmith_Trim [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     16.0,
-     -0.15,
-     11.2
-    ],
-    "s": [
-     32.7,
-     1.0,
-     22.32
-    ],
-    "tris": 328
-   },
-   "Gunsmith_Porch [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     16.0,
-     -4.35,
-     6.798
-    ],
-    "s": [
-     32.6,
-     8.7436,
-     11.6022
-    ],
-    "tris": 496
-   },
-   "Gunsmith_Porch_TinRoof [none tinroof]": {
-    "role": "none",
-    "group": "tinroof",
-    "c": [
-     16.0,
-     -4.375,
-     12.3094
-    ],
-    "s": [
-     32.8,
-     9.0601,
-     0.8808
-    ],
-    "tris": 12
-   },
-   "Gunsmith_Boardwalk_PlankDeck [none plankdeck]": {
-    "role": "none",
-    "group": "plankdeck",
-    "c": [
-     16.0,
-     -4.81,
-     0.66
-    ],
-    "s": [
-     32.0,
-     9.58,
-     0.68
-    ],
-    "tris": 24
-   },
-   "Gunsmith_Boardwalk [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     16.0,
-     -8.7,
-     0.4
-    ],
-    "s": [
-     32.0,
-     1.8,
-     0.8
-    ],
-    "tris": 24
-   },
-   "Gunsmith_SideL_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     0.15,
-     16.0,
-     7.0
-    ],
-    "s": [
-     0.3,
-     31.4,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Gunsmith_SideL [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     -0.0283,
-     6.575,
-     7.0
-    ],
-    "s": [
-     1.1566,
-     13.85,
-     14.0
-    ],
-    "tris": 308
-   },
-   "Gunsmith_SideL_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     0.355,
-     10.8,
-     7.225
-    ],
-    "s": [
-     0.16,
-     2.7,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Gunsmith_SideR_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     31.85,
-     16.0,
-     7.0
-    ],
-    "s": [
-     0.3,
-     31.4,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Gunsmith_SideR [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     32.0283,
-     6.575,
-     7.0
-    ],
-    "s": [
-     1.1566,
-     13.85,
-     14.0
-    ],
-    "tris": 308
-   },
-   "Gunsmith_SideR_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     31.63,
-     10.8,
-     7.225
-    ],
-    "s": [
-     0.16,
-     2.7,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Gunsmith_Rear_BattenSilver [none battensilver]": {
-    "role": "none",
-    "group": "battensilver",
-    "c": [
-     16.0,
-     31.85,
-     10.5618
-    ],
-    "s": [
-     32.0,
-     0.3,
-     21.1237
-    ],
-    "tris": 52
-   },
-   "Gunsmith_Rear [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     16.0,
-     32.0283,
-     7.285
-    ],
-    "s": [
-     5.4,
-     1.1566,
-     7.87
-    ],
-    "tris": 264
-   },
-   "Gunsmith_Rear_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     16.0,
-     31.69,
-     7.225
-    ],
-    "s": [
-     2.7,
-     0.16,
-     5.05
-    ],
-    "tris": 24
-   },
    "Gunsmith_Roof_TinRoof [hull tinroof]": {
     "role": "hull",
     "group": "tinroof",
@@ -526,50 +46,80 @@
     ],
     "tris": 12
    },
-   "Gunsmith_Props [none atlas]": {
+   "Gunsmith_BattenSilver [none battensilver]": {
+    "role": "none",
+    "group": "battensilver",
+    "c": [
+     16.0,
+     16.0,
+     11.0
+    ],
+    "s": [
+     32.0,
+     32.0,
+     22.0
+    ],
+    "tris": 376
+   },
+   "Gunsmith_Detail [none atlas]": {
     "role": "none",
     "group": "atlas",
     "c": [
-     15.7494,
-     -3.6506,
-     6.0
+     16.0,
+     11.5033,
+     11.18
     ],
     "s": [
-     29.1013,
-     8.5013,
-     10.0
+     33.2132,
+     42.2066,
+     22.36
     ],
-    "tris": 1996
+    "tris": 5812
    },
-   "Gunsmith_Props_Glass [none glass]": {
+   "Gunsmith_Glass [none glass]": {
     "role": "none",
     "group": "glass",
     "c": [
-     16.0,
-     -0.4,
-     10.425
+     15.9925,
+     15.585,
+     7.25
     ],
     "s": [
-     8.0,
-     0.4,
-     0.55
+     31.435,
+     32.37,
+     6.9
     ],
-    "tris": 64
+    "tris": 160
    },
-   "Gunsmith_Trim_Text [none atlas]": {
+   "Gunsmith_TinRoof [none tinroof]": {
     "role": "none",
-    "group": "atlas",
+    "group": "tinroof",
     "c": [
      16.0,
-     -0.09,
-     16.7
+     -4.375,
+     12.3094
     ],
     "s": [
-     18.48,
-     0.14,
-     2.1158
+     32.8,
+     9.0601,
+     0.8808
     ],
-    "tris": 1272
+    "tris": 12
+   },
+   "Gunsmith_PlankDeck [none plankdeck]": {
+    "role": "none",
+    "group": "plankdeck",
+    "c": [
+     16.0,
+     -4.81,
+     0.66
+    ],
+    "s": [
+     32.0,
+     9.58,
+     0.68
+    ],
+    "tris": 24
    }
   },
   "colliders": [
@@ -716,6 +266,35 @@
      0.8000000000000007,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     8.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.3999999999999995,
+     0.3,
+     6.6
     ]
    },
    {
@@ -948,6 +527,35 @@
      0.8000000000000007,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     24.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.399999999999999,
+     0.3,
+     6.6
     ]
    },
    {
@@ -1445,6 +1053,35 @@
    },
    {
     "c": [
+     0.14999908208847046,
+     10.799999237060547,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
      31.850000381469727,
      4.650000095367432,
      7.0
@@ -1561,6 +1198,35 @@
    },
    {
     "c": [
+     31.850000381469727,
+     10.800000190734863,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999996,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
      24.899999618530273,
      31.849998474121094,
      7.0
@@ -1673,6 +1339,35 @@
      14.2,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     16.0,
+     31.849998474121094,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -1.0,
+      -8.742277657347586e-08,
+      0.0
+     ],
+     [
+      8.742277657347586e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
     ]
    },
    {
@@ -1811,1251 +1506,6 @@
  },
  "Saloon": {
   "meshes": {
-   "Saloon_S0_0_shop_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     50.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S0_0_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     50.0,
-     -0.2398,
-     6.7625
-    ],
-    "s": [
-     8.2,
-     0.5874,
-     8.425
-    ],
-    "tris": 72
-   },
-   "Saloon_S0_0_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     50.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Saloon_S0_0_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     50.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Saloon_S0_1_shop_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     58.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S0_1_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     58.0,
-     -0.2874,
-     6.7175
-    ],
-    "s": [
-     8.2,
-     0.6348,
-     8.335
-    ],
-    "tris": 72
-   },
-   "Saloon_S0_1_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     58.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Saloon_S0_1_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     58.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Saloon_S0_2_shop_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     66.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S0_2_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     66.0,
-     -0.26,
-     6.785
-    ],
-    "s": [
-     8.2,
-     0.6333,
-     8.47
-    ],
-    "tris": 72
-   },
-   "Saloon_S0_2_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     66.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Saloon_S0_2_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     66.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Saloon_S0_3_door_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     74.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S0_3_door [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     74.0,
-     -0.215,
-     6.0
-    ],
-    "s": [
-     7.8,
-     0.53,
-     10.04
-    ],
-    "tris": 48
-   },
-   "Saloon_S0_3_door_batwing [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     74.0,
-     1.3,
-     5.44
-    ],
-    "s": [
-     6.2,
-     2.9,
-     9.12
-    ],
-    "tris": 528
-   },
-   "Saloon_S0_4_shop_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     82.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S0_4_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     82.0,
-     -0.2398,
-     6.7625
-    ],
-    "s": [
-     8.2,
-     0.5874,
-     8.425
-    ],
-    "tris": 72
-   },
-   "Saloon_S0_4_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     82.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Saloon_S0_4_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     82.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Saloon_S0_5_shop_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     90.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S0_5_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     90.0,
-     -0.2874,
-     6.7175
-    ],
-    "s": [
-     8.2,
-     0.6348,
-     8.335
-    ],
-    "tris": 72
-   },
-   "Saloon_S0_5_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     90.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Saloon_S0_5_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     90.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Saloon_S0_6_shop_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     98.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S0_6_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     98.0,
-     -0.26,
-     6.785
-    ],
-    "s": [
-     8.2,
-     0.6333,
-     8.47
-    ],
-    "tris": 72
-   },
-   "Saloon_S0_6_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     98.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Saloon_S0_6_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     98.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Saloon_S1_0_window_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     50.0,
-     0.15,
-     21.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S1_0_window [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     50.0,
-     -0.275,
-     21.285
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     7.87
-    ],
-    "tris": 72
-   },
-   "Saloon_S1_0_window_window [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     50.0,
-     0.25,
-     21.2
-    ],
-    "s": [
-     3.6,
-     0.6,
-     6.0
-    ],
-    "tris": 216
-   },
-   "Saloon_S1_0_window_window_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     50.0,
-     0.3475,
-     21.225
-    ],
-    "s": [
-     2.7,
-     0.115,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Saloon_S1_1_window_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     58.0,
-     0.15,
-     21.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S1_1_window [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     58.0,
-     -0.275,
-     21.285
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     7.87
-    ],
-    "tris": 72
-   },
-   "Saloon_S1_1_window_window [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     58.0,
-     0.25,
-     21.2
-    ],
-    "s": [
-     3.6,
-     0.6,
-     6.0
-    ],
-    "tris": 216
-   },
-   "Saloon_S1_1_window_window_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     58.0,
-     0.3475,
-     21.225
-    ],
-    "s": [
-     2.7,
-     0.115,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Saloon_S1_2_window_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     66.0,
-     0.15,
-     21.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S1_2_window [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     66.0,
-     -0.275,
-     21.285
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     7.87
-    ],
-    "tris": 72
-   },
-   "Saloon_S1_2_window_window [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     66.0,
-     0.25,
-     21.2
-    ],
-    "s": [
-     3.6,
-     0.6,
-     6.0
-    ],
-    "tris": 216
-   },
-   "Saloon_S1_2_window_window_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     66.0,
-     0.3475,
-     21.225
-    ],
-    "s": [
-     2.7,
-     0.115,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Saloon_S1_3_door_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     74.0,
-     0.15,
-     21.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S1_3_door [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     74.0,
-     -0.225,
-     19.3
-    ],
-    "s": [
-     7.8,
-     0.51,
-     10.04
-    ],
-    "tris": 48
-   },
-   "Saloon_S1_3_door_glazed [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     74.0,
-     2.9,
-     18.74
-    ],
-    "s": [
-     6.2,
-     6.1,
-     9.12
-    ],
-    "tris": 314
-   },
-   "Saloon_S1_3_door_glazed_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     71.355,
-     3.2,
-     20.55
-    ],
-    "s": [
-     0.02,
-     4.4,
-     3.9
-    ],
-    "tris": 12
-   },
-   "Saloon_S1_4_window_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     82.0,
-     0.15,
-     21.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S1_4_window [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     82.0,
-     -0.275,
-     21.285
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     7.87
-    ],
-    "tris": 72
-   },
-   "Saloon_S1_4_window_window [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     82.0,
-     0.25,
-     21.2
-    ],
-    "s": [
-     3.6,
-     0.6,
-     6.0
-    ],
-    "tris": 216
-   },
-   "Saloon_S1_4_window_window_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     82.0,
-     0.3475,
-     21.225
-    ],
-    "s": [
-     2.7,
-     0.115,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Saloon_S1_5_window_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     90.0,
-     0.15,
-     21.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S1_5_window [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     90.0,
-     -0.275,
-     21.285
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     7.87
-    ],
-    "tris": 72
-   },
-   "Saloon_S1_5_window_window [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     90.0,
-     0.25,
-     21.2
-    ],
-    "s": [
-     3.6,
-     0.6,
-     6.0
-    ],
-    "tris": 216
-   },
-   "Saloon_S1_5_window_window_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     90.0,
-     0.3475,
-     21.225
-    ],
-    "s": [
-     2.7,
-     0.115,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Saloon_S1_6_window_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     98.0,
-     0.15,
-     21.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Saloon_S1_6_window [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     98.0,
-     -0.275,
-     21.285
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     7.87
-    ],
-    "tris": 72
-   },
-   "Saloon_S1_6_window_window [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     98.0,
-     0.25,
-     21.2
-    ],
-    "s": [
-     3.6,
-     0.6,
-     6.0
-    ],
-    "tris": 216
-   },
-   "Saloon_S1_6_window_window_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     98.0,
-     0.3475,
-     21.225
-    ],
-    "s": [
-     2.7,
-     0.115,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Saloon_Parapet_0_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     49.0,
-     0.15,
-     29.0
-    ],
-    "s": [
-     6.0,
-     0.3,
-     2.0
-    ],
-    "tris": 12
-   },
-   "Saloon_Parapet_1_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     74.0,
-     0.15,
-     32.2487
-    ],
-    "s": [
-     44.0,
-     0.3,
-     8.4973
-    ],
-    "tris": 60
-   },
-   "Saloon_Parapet_2_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     99.0,
-     0.15,
-     29.0
-    ],
-    "s": [
-     6.0,
-     0.3,
-     2.0
-    ],
-    "tris": 12
-   },
-   "Saloon_Trim [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     74.02,
-     -0.125,
-     16.93
-    ],
-    "s": [
-     56.66,
-     0.75,
-     33.78
-    ],
-    "tris": 316
-   },
-   "Saloon_Porch [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     70.0,
-     -4.7958,
-     6.0999
-    ],
-    "s": [
-     64.6,
-     9.6084,
-     12.1999
-    ],
-    "tris": 1052
-   },
-   "Saloon_Porch_PlankDeck [none plankdeck]": {
-    "role": "none",
-    "group": "plankdeck",
-    "c": [
-     70.0,
-     -4.724,
-     6.335
-    ],
-    "s": [
-     64.8,
-     9.7519,
-     12.03
-    ],
-    "tris": 36
-   },
-   "Saloon_PorchSide [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     41.2042,
-     16.0,
-     6.0999
-    ],
-    "s": [
-     9.6084,
-     32.6,
-     12.1999
-    ],
-    "tris": 588
-   },
-   "Saloon_PorchSide_PlankDeck [none plankdeck]": {
-    "role": "none",
-    "group": "plankdeck",
-    "c": [
-     41.276,
-     16.0,
-     6.335
-    ],
-    "s": [
-     9.7519,
-     32.8,
-     12.03
-    ],
-    "tris": 36
-   },
-   "Saloon_Balcony_PlankDeck [none plankdeck]": {
-    "role": "none",
-    "group": "plankdeck",
-    "c": [
-     74.0,
-     -4.0255,
-     14.1
-    ],
-    "s": [
-     24.0,
-     7.859,
-     0.4
-    ],
-    "tris": 12
-   },
-   "Saloon_Balcony [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     74.0,
-     -4.075,
-     12.935
-    ],
-    "s": [
-     24.72,
-     8.15,
-     1.97
-    ],
-    "tris": 212
-   },
-   "Saloon_G_SideL_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     46.15,
-     28.0,
-     7.0
-    ],
-    "s": [
-     0.3,
-     55.4,
-     14.0
-    ],
-    "tris": 192
-   },
-   "Saloon_G_SideL [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     45.9967,
-     25.075,
-     7.0
-    ],
-    "s": [
-     1.2066,
-     50.85,
-     14.0
-    ],
-    "tris": 1196
-   },
-   "Saloon_G_SideL_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     46.355,
-     26.8,
-     7.225
-    ],
-    "s": [
-     0.16,
-     44.7,
-     5.05
-    ],
-    "tris": 96
-   },
-   "Saloon_G_SideR_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     101.85,
-     28.0,
-     7.0
-    ],
-    "s": [
-     0.3,
-     55.4,
-     14.0
-    ],
-    "tris": 84
-   },
-   "Saloon_G_SideR [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     102.0283,
-     11.075,
-     7.0
-    ],
-    "s": [
-     1.1566,
-     22.85,
-     14.0
-    ],
-    "tris": 572
-   },
-   "Saloon_G_SideR_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     101.63,
-     13.8,
-     7.225
-    ],
-    "s": [
-     0.16,
-     14.7,
-     5.05
-    ],
-    "tris": 48
-   },
-   "Saloon_U_SideL_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     46.15,
-     28.0,
-     21.0
-    ],
-    "s": [
-     0.3,
-     55.4,
-     14.0
-    ],
-    "tris": 156
-   },
-   "Saloon_U_SideL [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     45.9717,
-     24.075,
-     21.0
-    ],
-    "s": [
-     1.1566,
-     48.85,
-     14.0
-    ],
-    "tris": 1100
-   },
-   "Saloon_U_SideL_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     46.355,
-     27.8,
-     21.225
-    ],
-    "s": [
-     0.16,
-     38.7,
-     5.05
-    ],
-    "tris": 96
-   },
-   "Saloon_U_SideR_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     101.85,
-     28.0,
-     21.0
-    ],
-    "s": [
-     0.3,
-     55.4,
-     14.0
-    ],
-    "tris": 156
-   },
-   "Saloon_U_SideR [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     102.0283,
-     24.075,
-     21.0
-    ],
-    "s": [
-     1.1566,
-     48.85,
-     14.0
-    ],
-    "tris": 1100
-   },
-   "Saloon_U_SideR_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     101.63,
-     27.8,
-     21.225
-    ],
-    "s": [
-     0.16,
-     38.7,
-     5.05
-    ],
-    "tris": 96
-   },
-   "Saloon_G_Rear_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     74.0,
-     55.85,
-     7.0
-    ],
-    "s": [
-     56.0,
-     0.3,
-     14.0
-    ],
-    "tris": 120
-   },
-   "Saloon_G_Rear [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     72.8,
-     56.0033,
-     6.05
-    ],
-    "s": [
-     35.4,
-     1.2066,
-     10.34
-    ],
-    "tris": 624
-   },
-   "Saloon_G_Rear_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     72.8,
-     55.645,
-     7.225
-    ],
-    "s": [
-     32.7,
-     0.16,
-     5.05
-    ],
-    "tris": 48
-   },
-   "Saloon_U_Rear_SidingSaloon [none sidingsaloon]": {
-    "role": "none",
-    "group": "sidingsaloon",
-    "c": [
-     74.0,
-     55.85,
-     22.9623
-    ],
-    "s": [
-     56.0,
-     0.3,
-     17.9247
-    ],
-    "tris": 92
-   },
-   "Saloon_U_Rear [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     73.8,
-     56.0283,
-     21.285
-    ],
-    "s": [
-     37.4,
-     1.1566,
-     7.87
-    ],
-    "tris": 528
-   },
-   "Saloon_U_Rear_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     73.8,
-     55.645,
-     21.225
-    ],
-    "s": [
-     34.7,
-     0.16,
-     5.05
-    ],
-    "tris": 48
-   },
    "Saloon_Roof_TinRoof [hull tinroof]": {
     "role": "hull",
     "group": "tinroof",
@@ -3161,50 +1611,65 @@
     ],
     "tris": 12
    },
-   "Saloon_Props [none atlas]": {
+   "Saloon_SidingSaloon [none sidingsaloon]": {
+    "role": "none",
+    "group": "sidingsaloon",
+    "c": [
+     74.0,
+     28.0,
+     18.2487
+    ],
+    "s": [
+     56.0,
+     56.0,
+     36.4973
+    ],
+    "tris": 1556
+   },
+   "Saloon_Detail [none atlas]": {
     "role": "none",
     "group": "atlas",
     "c": [
-     75.2506,
-     -6.86,
-     5.55
+     69.5033,
+     21.1433,
+     16.91
     ],
     "s": [
-     48.5013,
-     14.92,
-     11.1
+     66.2066,
+     70.9266,
+     33.82
     ],
-    "tris": 1220
+    "tris": 13478
    },
-   "Saloon_Props_Glass [none glass]": {
+   "Saloon_Glass [none glass]": {
     "role": "none",
     "group": "glass",
     "c": [
-     74.0,
-     -0.4,
-     10.51
+     73.9925,
+     27.5625,
+     13.775
     ],
     "s": [
-     9.2,
-     0.4,
-     0.52
+     55.435,
+     56.325,
+     19.95
     ],
-    "tris": 64
+    "tris": 724
    },
-   "Saloon_Trim_Text [none atlas]": {
+   "Saloon_PlankDeck [none plankdeck]": {
     "role": "none",
-    "group": "atlas",
+    "group": "plankdeck",
     "c": [
-     74.0,
-     -0.46,
-     30.5
+     69.4,
+     11.4,
+     7.31
     ],
     "s": [
-     19.36,
-     0.3489,
-     2.9653
+     66.0,
+     42.0,
+     13.98
     ],
-    "tris": 1224
+    "tris": 84
    }
   },
   "colliders": [
@@ -3326,6 +1791,35 @@
    },
    {
     "c": [
+     50.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.400000000000006,
+     0.3,
+     6.6
+    ]
+   },
+   {
+    "c": [
      54.400001525878906,
      0.15000000596046448,
      7.0
@@ -3442,6 +1936,35 @@
    },
    {
     "c": [
+     58.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.400000000000006,
+     0.3,
+     6.6
+    ]
+   },
+   {
+    "c": [
      62.400001525878906,
      0.15000000596046448,
      7.0
@@ -3554,6 +2077,35 @@
      0.7999999999999972,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     66.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.400000000000006,
+     0.3,
+     6.6
     ]
    },
    {
@@ -3790,6 +2342,35 @@
    },
    {
     "c": [
+     82.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.400000000000006,
+     0.3,
+     6.6
+    ]
+   },
+   {
+    "c": [
      86.4000015258789,
      0.15000000596046448,
      7.0
@@ -3902,6 +2483,35 @@
      0.7999999999999972,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     90.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.400000000000006,
+     0.3,
+     6.6
     ]
    },
    {
@@ -4022,6 +2632,35 @@
    },
    {
     "c": [
+     98.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.400000000000006,
+     0.3,
+     6.6
+    ]
+   },
+   {
+    "c": [
      47.099998474121094,
      0.15000000596046448,
      21.0
@@ -4134,6 +2773,35 @@
      2.200000000000003,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     50.0,
+     0.15000000596046448,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999943,
+     0.3,
+     6.0
     ]
    },
    {
@@ -4254,6 +2922,35 @@
    },
    {
     "c": [
+     58.0,
+     0.15000000596046448,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999943,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
      63.099998474121094,
      0.15000000596046448,
      21.0
@@ -4366,6 +3063,35 @@
      2.200000000000003,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     66.0,
+     0.15000000596046448,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999943,
+     0.3,
+     6.0
     ]
    },
    {
@@ -4602,6 +3328,35 @@
    },
    {
     "c": [
+     82.0,
+     0.15000000596046448,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999943,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
      87.0999984741211,
      0.15000000596046448,
      21.0
@@ -4718,6 +3473,35 @@
    },
    {
     "c": [
+     90.0,
+     0.15000000596046448,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999943,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
      95.0999984741211,
      0.15000000596046448,
      21.0
@@ -4830,6 +3614,35 @@
      2.200000000000003,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     98.0,
+     0.15000000596046448,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999943,
+     0.3,
+     6.0
     ]
    },
    {
@@ -5994,6 +4807,122 @@
    },
    {
     "c": [
+     46.14999771118164,
+     5.799999237060547,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
+     46.14999771118164,
+     27.799999237060547,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
+     46.14999771118164,
+     37.79999923706055,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
+     46.150001525878906,
+     47.79999923706055,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
      101.8499984741211,
      3.1500000953674316,
      7.0
@@ -6193,6 +5122,64 @@
      34.1,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     101.8499984741211,
+     7.800000190734863,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999996,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
+     101.8499984741211,
+     19.799999237060547,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
     ]
    },
    {
@@ -6574,6 +5561,122 @@
    },
    {
     "c": [
+     46.14999771118164,
+     9.799999237060547,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
+     46.14999771118164,
+     21.799999237060547,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
+     46.14999771118164,
+     33.79999923706055,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
+     46.14999771118164,
+     45.79999923706055,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
      101.8499984741211,
      4.150000095367432,
      21.0
@@ -6951,6 +6054,122 @@
    },
    {
     "c": [
+     101.8499984741211,
+     9.800000190734863,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999996,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
+     101.8499984741211,
+     21.799999237060547,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
+     101.8499984741211,
+     33.79999923706055,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
+     101.8499984741211,
+     45.79999923706055,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
      95.80000305175781,
      55.849998474121094,
      7.0
@@ -7241,6 +6460,64 @@
    },
    {
     "c": [
+     57.79999923706055,
+     55.84999465942383,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -1.0,
+      -8.742277657347586e-08,
+      0.0
+     ],
+     [
+      8.742277657347586e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
+     87.80000305175781,
+     55.849998474121094,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -1.0,
+      -8.742277657347586e-08,
+      0.0
+     ],
+     [
+      8.742277657347586e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
      96.80000305175781,
      55.849998474121094,
      21.0
@@ -7440,6 +6717,64 @@
      10.0,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     57.79999923706055,
+     55.84999465942383,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -1.0,
+      -8.742277657347586e-08,
+      0.0
+     ],
+     [
+      8.742277657347586e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
+    ]
+   },
+   {
+    "c": [
+     89.80000305175781,
+     55.849998474121094,
+     21.200000762939453
+    ],
+    "R": [
+     [
+      -1.0,
+      -8.742277657347586e-08,
+      0.0
+     ],
+     [
+      8.742277657347586e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     6.0
     ]
    },
    {
@@ -7832,546 +7167,6 @@
  },
  "Bank": {
   "meshes": {
-   "Bank_S0_0_tall_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     116.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Bank_S0_0_tall [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     116.0,
-     -0.275,
-     6.985
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     8.87
-    ],
-    "tris": 72
-   },
-   "Bank_S0_0_tall_bars [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     116.0,
-     0.25,
-     6.9
-    ],
-    "s": [
-     3.6,
-     0.6,
-     7.2
-    ],
-    "tris": 336
-   },
-   "Bank_S0_0_tall_bars_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     116.0,
-     0.34,
-     6.925
-    ],
-    "s": [
-     2.7,
-     0.16,
-     6.05
-    ],
-    "tris": 24
-   },
-   "Bank_S0_1_tall_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     124.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Bank_S0_1_tall [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     124.0,
-     -0.275,
-     6.985
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     8.87
-    ],
-    "tris": 72
-   },
-   "Bank_S0_1_tall_bars [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     124.0,
-     0.25,
-     6.9
-    ],
-    "s": [
-     3.6,
-     0.6,
-     7.2
-    ],
-    "tris": 336
-   },
-   "Bank_S0_1_tall_bars_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     124.0,
-     0.34,
-     6.925
-    ],
-    "s": [
-     2.7,
-     0.16,
-     6.05
-    ],
-    "tris": 24
-   },
-   "Bank_S0_2_door_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     132.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Bank_S0_2_door [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     132.0,
-     -0.215,
-     6.0
-    ],
-    "s": [
-     7.8,
-     0.53,
-     10.04
-    ],
-    "tris": 48
-   },
-   "Bank_S0_2_door_glazed [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     132.0,
-     2.9,
-     5.44
-    ],
-    "s": [
-     6.2,
-     6.1,
-     9.12
-    ],
-    "tris": 314
-   },
-   "Bank_S0_2_door_glazed_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     129.355,
-     3.2,
-     7.25
-    ],
-    "s": [
-     0.02,
-     4.4,
-     3.9
-    ],
-    "tris": 12
-   },
-   "Bank_S0_3_tall_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     140.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Bank_S0_3_tall [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     140.0,
-     -0.275,
-     6.985
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     8.87
-    ],
-    "tris": 72
-   },
-   "Bank_S0_3_tall_bars [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     140.0,
-     0.25,
-     6.9
-    ],
-    "s": [
-     3.6,
-     0.6,
-     7.2
-    ],
-    "tris": 336
-   },
-   "Bank_S0_3_tall_bars_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     140.0,
-     0.34,
-     6.925
-    ],
-    "s": [
-     2.7,
-     0.16,
-     6.05
-    ],
-    "tris": 24
-   },
-   "Bank_S0_4_tall_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     148.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Bank_S0_4_tall [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     148.0,
-     -0.275,
-     6.985
-    ],
-    "s": [
-     5.4,
-     0.6632,
-     8.87
-    ],
-    "tris": 72
-   },
-   "Bank_S0_4_tall_bars [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     148.0,
-     0.25,
-     6.9
-    ],
-    "s": [
-     3.6,
-     0.6,
-     7.2
-    ],
-    "tris": 336
-   },
-   "Bank_S0_4_tall_bars_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     148.0,
-     0.34,
-     6.925
-    ],
-    "s": [
-     2.7,
-     0.16,
-     6.05
-    ],
-    "tris": 24
-   },
-   "Bank_Parapet_0_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     116.5255,
-     0.15,
-     17.5
-    ],
-    "s": [
-     8.859,
-     0.3,
-     7.0
-    ],
-    "tris": 12
-   },
-   "Bank_Parapet_1_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     131.985,
-     0.15,
-     19.25
-    ],
-    "s": [
-     21.97,
-     0.3,
-     10.5
-    ],
-    "tris": 12
-   },
-   "Bank_Parapet_2_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     147.4595,
-     0.15,
-     17.5
-    ],
-    "s": [
-     8.859,
-     0.3,
-     7.0
-    ],
-    "tris": 12
-   },
-   "Bank_Trim [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     132.0,
-     -0.475,
-     12.48
-    ],
-    "s": [
-     41.1,
-     1.45,
-     24.88
-    ],
-    "tris": 344
-   },
-   "Bank_Porch [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     132.0,
-     -4.7891,
-     6.2995
-    ],
-    "s": [
-     40.6,
-     9.6218,
-     12.599
-    ],
-    "tris": 704
-   },
-   "Bank_Porch_TinRoof [none tinroof]": {
-    "role": "none",
-    "group": "tinroof",
-    "c": [
-     132.0,
-     -4.375,
-     12.3094
-    ],
-    "s": [
-     40.8,
-     9.0601,
-     0.8808
-    ],
-    "tris": 12
-   },
-   "Bank_Porch_PlankDeck [none plankdeck]": {
-    "role": "none",
-    "group": "plankdeck",
-    "c": [
-     132.0,
-     -4.81,
-     0.66
-    ],
-    "s": [
-     40.0,
-     9.58,
-     0.68
-    ],
-    "tris": 24
-   },
-   "Bank_SideL_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     112.15,
-     20.0,
-     7.0
-    ],
-    "s": [
-     0.3,
-     39.4,
-     14.0
-    ],
-    "tris": 84
-   },
-   "Bank_SideL [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     111.9717,
-     15.075,
-     7.0
-    ],
-    "s": [
-     1.1566,
-     30.85,
-     14.0
-    ],
-    "tris": 572
-   },
-   "Bank_SideL_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     112.355,
-     20.8,
-     7.925
-    ],
-    "s": [
-     0.16,
-     16.7,
-     6.05
-    ],
-    "tris": 48
-   },
-   "Bank_SideR_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     151.85,
-     20.0,
-     7.0
-    ],
-    "s": [
-     0.3,
-     39.4,
-     14.0
-    ],
-    "tris": 84
-   },
-   "Bank_SideR [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     152.0283,
-     15.075,
-     7.0
-    ],
-    "s": [
-     1.1566,
-     30.85,
-     14.0
-    ],
-    "tris": 572
-   },
-   "Bank_SideR_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     151.63,
-     20.8,
-     7.925
-    ],
-    "s": [
-     0.16,
-     16.7,
-     6.05
-    ],
-    "tris": 48
-   },
-   "Bank_Rear_SidingLight [none sidinglight]": {
-    "role": "none",
-    "group": "sidinglight",
-    "c": [
-     132.0,
-     39.85,
-     9.4933
-    ],
-    "s": [
-     40.0,
-     0.3,
-     18.9866
-    ],
-    "tris": 124
-   },
-   "Bank_Rear [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     132.0,
-     40.0033,
-     6.65
-    ],
-    "s": [
-     25.8,
-     1.2066,
-     11.54
-    ],
-    "tris": 624
-   },
-   "Bank_Rear_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     132.0,
-     39.645,
-     7.925
-    ],
-    "s": [
-     23.1,
-     0.16,
-     6.05
-    ],
-    "tris": 48
-   },
    "Bank_Roof_TinRoof [hull tinroof]": {
     "role": "hull",
     "group": "tinroof",
@@ -8417,50 +7212,80 @@
     ],
     "tris": 12
    },
-   "Bank_Props [none atlas]": {
+   "Bank_SidingLight [none sidinglight]": {
+    "role": "none",
+    "group": "sidinglight",
+    "c": [
+     132.0,
+     20.0,
+     12.25
+    ],
+    "s": [
+     40.0,
+     40.0,
+     24.5
+    ],
+    "tris": 568
+   },
+   "Bank_Detail [none atlas]": {
     "role": "none",
     "group": "atlas",
     "c": [
      132.0,
-     -0.15,
-     10.55
+     15.5033,
+     12.46
     ],
     "s": [
-     9.6,
-     1.3,
-     1.1
+     41.2132,
+     50.2066,
+     24.92
     ],
-    "tris": 248
+    "tris": 5666
    },
-   "Bank_Props_Glass [none glass]": {
+   "Bank_Glass [none glass]": {
     "role": "none",
     "group": "glass",
     "c": [
-     132.0,
-     -0.5,
-     10.525
+     131.9925,
+     19.5125,
+     7.425
     ],
     "s": [
-     9.4,
-     0.4,
-     0.55
+     39.435,
+     40.425,
+     7.05
     ],
-    "tris": 64
+    "tris": 316
    },
-   "Bank_Trim_Text [none atlas]": {
+   "Bank_TinRoof [none tinroof]": {
     "role": "none",
-    "group": "atlas",
+    "group": "tinroof",
     "c": [
      132.0,
-     -0.09,
-     19.0
+     -4.375,
+     12.3094
     ],
     "s": [
-     15.278,
-     0.14,
-     3.224
+     40.8,
+     9.0601,
+     0.8808
     ],
-    "tris": 608
+    "tris": 12
+   },
+   "Bank_PlankDeck [none plankdeck]": {
+    "role": "none",
+    "group": "plankdeck",
+    "c": [
+     132.0,
+     -4.81,
+     0.66
+    ],
+    "s": [
+     40.0,
+     9.58,
+     0.68
+    ],
+    "tris": 24
    }
   },
   "colliders": [
@@ -8582,6 +7407,35 @@
    },
    {
     "c": [
+     116.0,
+     0.15000000596046448,
+     6.900000095367432
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999943,
+     0.3,
+     7.0
+    ]
+   },
+   {
+    "c": [
      121.0999984741211,
      0.15000000596046448,
      7.0
@@ -8694,6 +7548,35 @@
      2.200000000000003,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     124.0,
+     0.15000000596046448,
+     6.900000095367432
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999943,
+     0.3,
+     7.0
     ]
    },
    {
@@ -8930,6 +7813,35 @@
    },
    {
     "c": [
+     140.0,
+     0.15000000596046448,
+     6.900000095367432
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000227,
+     0.3,
+     7.0
+    ]
+   },
+   {
+    "c": [
      145.10000610351562,
      0.15000000596046448,
      7.0
@@ -9042,6 +7954,35 @@
      2.1999999999999886,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     148.0,
+     0.15000000596046448,
+     6.900000095367432
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000227,
+     0.3,
+     7.0
     ]
    },
    {
@@ -9597,6 +8538,64 @@
    },
    {
     "c": [
+     112.1500015258789,
+     13.799999237060547,
+     7.900000095367432
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     7.0
+    ]
+   },
+   {
+    "c": [
+     112.1500015258789,
+     27.799999237060547,
+     7.900000095367432
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     7.0
+    ]
+   },
+   {
+    "c": [
      151.85000610351562,
      6.150000095367432,
      7.0
@@ -9796,6 +8795,64 @@
      10.100000000000001,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     151.85000610351562,
+     13.800000190734863,
+     7.900000095367432
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.5999999999999996,
+     0.3,
+     7.0
+    ]
+   },
+   {
+    "c": [
+     151.85000610351562,
+     27.799999237060547,
+     7.900000095367432
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     7.0
     ]
    },
    {
@@ -10087,6 +9144,64 @@
      0.3,
      14.0
     ]
+   },
+   {
+    "c": [
+     121.80000305175781,
+     39.849998474121094,
+     7.900000095367432
+    ],
+    "R": [
+     [
+      -1.0,
+      -8.742277657347586e-08,
+      0.0
+     ],
+     [
+      8.742277657347586e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     7.0
+    ]
+   },
+   {
+    "c": [
+     142.1999969482422,
+     39.849998474121094,
+     7.900000095367432
+    ],
+    "R": [
+     [
+      -1.0,
+      -8.742277657347586e-08,
+      0.0
+     ],
+     [
+      8.742277657347586e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     7.0
+    ]
    }
   ],
   "probes": [
@@ -10166,321 +9281,6 @@
  },
  "Jail": {
   "meshes": {
-   "Jail_S0_0_plain_SidingSilver [none sidingsilver]": {
-    "role": "none",
-    "group": "sidingsilver",
-    "c": [
-     164.0,
-     0.15,
-     7.0075
-    ],
-    "s": [
-     4.0,
-     0.3,
-     13.925
-    ],
-    "tris": 12
-   },
-   "Jail_S0_1_shop_SidingSilver [none sidingsilver]": {
-    "role": "none",
-    "group": "sidingsilver",
-    "c": [
-     170.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Jail_S0_1_shop [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     170.0,
-     -0.275,
-     6.785
-    ],
-    "s": [
-     8.2,
-     0.6632,
-     8.47
-    ],
-    "tris": 72
-   },
-   "Jail_S0_1_shop_shop [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     170.0,
-     0.175,
-     6.7
-    ],
-    "s": [
-     6.4,
-     0.45,
-     6.6
-    ],
-    "tris": 108
-   },
-   "Jail_S0_1_shop_shop_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     170.0,
-     0.21,
-     6.74
-    ],
-    "s": [
-     5.76,
-     0.02,
-     5.88
-    ],
-    "tris": 12
-   },
-   "Jail_S0_2_door_SidingSilver [none sidingsilver]": {
-    "role": "none",
-    "group": "sidingsilver",
-    "c": [
-     178.0,
-     0.15,
-     7.0
-    ],
-    "s": [
-     8.0,
-     0.3,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Jail_S0_2_door [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     178.0,
-     -0.215,
-     6.0
-    ],
-    "s": [
-     7.8,
-     0.53,
-     10.04
-    ],
-    "tris": 48
-   },
-   "Jail_S0_2_door_plank [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     178.0,
-     2.89,
-     5.44
-    ],
-    "s": [
-     6.2,
-     6.08,
-     9.12
-    ],
-    "tris": 408
-   },
-   "Jail_S0_3_plain_SidingSilver [none sidingsilver]": {
-    "role": "none",
-    "group": "sidingsilver",
-    "c": [
-     184.0,
-     0.15,
-     6.9925
-    ],
-    "s": [
-     4.0,
-     0.3,
-     13.925
-    ],
-    "tris": 12
-   },
-   "Jail_Parapet_0_SidingSilver [none sidingsilver]": {
-    "role": "none",
-    "group": "sidingsilver",
-    "c": [
-     173.9925,
-     0.15,
-     17.5
-    ],
-    "s": [
-     23.925,
-     0.3,
-     7.0
-    ],
-    "tris": 12
-   },
-   "Jail_Trim [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     174.0,
-     -0.475,
-     10.73
-    ],
-    "s": [
-     25.1,
-     1.45,
-     21.38
-    ],
-    "tris": 136
-   },
-   "Jail_Porch [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     174.0,
-     -4.2836,
-     6.1989
-    ],
-    "s": [
-     24.6,
-     8.6327,
-     12.3978
-    ],
-    "tris": 356
-   },
-   "Jail_Porch_PlankDeck [none plankdeck]": {
-    "role": "none",
-    "group": "plankdeck",
-    "c": [
-     174.0,
-     -4.2212,
-     6.4348
-    ],
-    "s": [
-     24.8,
-     8.7575,
-     12.2295
-    ],
-    "tris": 36
-   },
-   "Jail_SideL_SidingSilver [none sidingsilver]": {
-    "role": "none",
-    "group": "sidingsilver",
-    "c": [
-     162.15,
-     16.0,
-     7.0
-    ],
-    "s": [
-     0.3,
-     31.4,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Jail_SideL [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     161.9717,
-     7.075,
-     7.0
-    ],
-    "s": [
-     1.1566,
-     14.85,
-     14.0
-    ],
-    "tris": 308
-   },
-   "Jail_SideL_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     162.355,
-     11.8,
-     7.225
-    ],
-    "s": [
-     0.16,
-     2.7,
-     5.05
-    ],
-    "tris": 24
-   },
-   "Jail_SideR_SidingSilver [none sidingsilver]": {
-    "role": "none",
-    "group": "sidingsilver",
-    "c": [
-     185.85,
-     16.0,
-     7.0
-    ],
-    "s": [
-     0.3,
-     31.4,
-     14.0
-    ],
-    "tris": 48
-   },
-   "Jail_SideR [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     185.94,
-     11.275,
-     7.0
-    ],
-    "s": [
-     1.08,
-     23.25,
-     14.0
-    ],
-    "tris": 140
-   },
-   "Jail_Rear_SidingSilver [none sidingsilver]": {
-    "role": "none",
-    "group": "sidingsilver",
-    "c": [
-     174.0,
-     31.85,
-     8.9495
-    ],
-    "s": [
-     24.0,
-     0.3,
-     17.899
-    ],
-    "tris": 52
-   },
-   "Jail_Rear [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     174.0,
-     32.0283,
-     7.285
-    ],
-    "s": [
-     5.4,
-     1.1566,
-     7.87
-    ],
-    "tris": 264
-   },
-   "Jail_Rear_Glass [none glass]": {
-    "role": "none",
-    "group": "glass",
-    "c": [
-     174.0,
-     31.6675,
-     7.225
-    ],
-    "s": [
-     2.7,
-     0.115,
-     5.05
-    ],
-    "tris": 24
-   },
    "Jail_Roof_TinRoof [hull tinroof]": {
     "role": "hull",
     "group": "tinroof",
@@ -10526,141 +9326,6 @@
     ],
     "tris": 12
    },
-   "Jail_Cells_0_barred_Stucco [none stucco]": {
-    "role": "none",
-    "group": "stucco",
-    "c": [
-     190.0,
-     8.3,
-     7.5
-    ],
-    "s": [
-     8.0,
-     0.6,
-     15.0
-    ],
-    "tris": 48
-   },
-   "Jail_Cells_0_barred [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     190.0,
-     7.925,
-     7.6064
-    ],
-    "s": [
-     5.8035,
-     0.85,
-     5.9128
-    ],
-    "tris": 176
-   },
-   "Jail_Cells_0_barred_barred [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     190.0,
-     8.2725,
-     7.4
-    ],
-    "s": [
-     4.0,
-     0.185,
-     4.6
-    ],
-    "tris": 192
-   },
-   "Jail_Cells_1_barred_Stucco [none stucco]": {
-    "role": "none",
-    "group": "stucco",
-    "c": [
-     198.0,
-     8.3,
-     7.5
-    ],
-    "s": [
-     8.0,
-     0.6,
-     15.0
-    ],
-    "tris": 48
-   },
-   "Jail_Cells_1_barred [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     198.0,
-     7.925,
-     7.6251
-    ],
-    "s": [
-     5.8132,
-     0.85,
-     5.9502
-    ],
-    "tris": 176
-   },
-   "Jail_Cells_1_barred_barred [box atlas]": {
-    "role": "box",
-    "group": "atlas",
-    "c": [
-     198.0,
-     8.2725,
-     7.4
-    ],
-    "s": [
-     4.0,
-     0.185,
-     4.6
-    ],
-    "tris": 192
-   },
-   "Jail_Cells_SideR_Stucco [none stucco]": {
-    "role": "none",
-    "group": "stucco",
-    "c": [
-     201.7,
-     20.0225,
-     7.515
-    ],
-    "s": [
-     0.6,
-     22.755,
-     14.97
-    ],
-    "tris": 48
-   },
-   "Jail_Cells_SideR [none atlas]": {
-    "role": "none",
-    "group": "atlas",
-    "c": [
-     202.075,
-     14.2751,
-     7.495
-    ],
-    "s": [
-     0.85,
-     13.2502,
-     14.93
-    ],
-    "tris": 412
-   },
-   "Jail_Cells_Rear_Stucco [none stucco]": {
-    "role": "none",
-    "group": "stucco",
-    "c": [
-     194.0,
-     31.7,
-     7.515
-    ],
-    "s": [
-     16.0,
-     0.6,
-     14.97
-    ],
-    "tris": 12
-   },
    "Jail_CellsTop [box atlas]": {
     "role": "box",
     "group": "atlas",
@@ -10691,35 +9356,80 @@
     ],
     "tris": 44
    },
-   "Jail_Props [none atlas]": {
+   "Jail_SidingSilver [none sidingsilver]": {
     "role": "none",
-    "group": "atlas",
-    "c": [
-     175.7506,
-     -2.1006,
-     2.4
-    ],
-    "s": [
-     17.5013,
-     2.6013,
-     2.8
-    ],
-    "tris": 852
-   },
-   "Jail_Trim_Text [none atlas]": {
-    "role": "none",
-    "group": "atlas",
+    "group": "sidingsilver",
     "c": [
      174.0,
-     -0.09,
-     17.1
+     16.0,
+     10.5
     ],
     "s": [
-     16.544,
-     0.14,
-     2.3416
+     24.0,
+     32.0,
+     21.0
     ],
-    "tris": 1012
+    "tris": 280
+   },
+   "Jail_Detail [none atlas]": {
+    "role": "none",
+    "group": "atlas",
+    "c": [
+     181.9467,
+     12.0033,
+     10.71
+    ],
+    "s": [
+     41.1066,
+     41.2066,
+     21.42
+    ],
+    "tris": 4852
+   },
+   "Jail_Glass [none glass]": {
+    "role": "none",
+    "group": "glass",
+    "c": [
+     168.8125,
+     15.9625,
+     6.775
+    ],
+    "s": [
+     13.075,
+     31.525,
+     5.95
+    ],
+    "tris": 60
+   },
+   "Jail_PlankDeck [none plankdeck]": {
+    "role": "none",
+    "group": "plankdeck",
+    "c": [
+     174.0,
+     -4.2212,
+     6.4348
+    ],
+    "s": [
+     24.8,
+     8.7575,
+     12.2295
+    ],
+    "tris": 36
+   },
+   "Jail_Stucco [none stucco]": {
+    "role": "none",
+    "group": "stucco",
+    "c": [
+     194.0,
+     20.0,
+     7.5
+    ],
+    "s": [
+     16.0,
+     24.0,
+     15.0
+    ],
+    "tris": 156
    }
   },
   "colliders": [
@@ -10866,6 +9576,35 @@
      0.8000000000000114,
      0.3,
      14.0
+    ]
+   },
+   {
+    "c": [
+     170.0,
+     0.15000000596046448,
+     6.699999809265137
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     6.399999999999977,
+     0.3,
+     6.6
     ]
    },
    {
@@ -11334,6 +10073,35 @@
    },
    {
     "c": [
+     162.14999389648438,
+     11.799999237060547,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
      185.85000610351562,
      8.149999618530273,
      7.0
@@ -11566,6 +10334,35 @@
    },
    {
     "c": [
+     174.0,
+     31.849998474121094,
+     7.199999809265137
+    ],
+    "R": [
+     [
+      -1.0,
+      -8.742277657347586e-08,
+      0.0
+     ],
+     [
+      8.742277657347586e-08,
+      -1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     3.6000000000000014,
+     0.3,
+     5.999999999999999
+    ]
+   },
+   {
+    "c": [
      187.0,
      8.300000011920929,
      7.5
@@ -11678,6 +10475,35 @@
      2.0,
      0.6,
      15.0
+    ]
+   },
+   {
+    "c": [
+     190.0,
+     8.300000011920929,
+     7.400000095367432
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     4.0,
+     0.6,
+     4.3999999999999995
     ]
    },
    {
@@ -11798,6 +10624,35 @@
    },
    {
     "c": [
+     198.0,
+     8.300000011920929,
+     7.400000095367432
+    ],
+    "R": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     4.0,
+     0.6,
+     4.3999999999999995
+    ]
+   },
+   {
+    "c": [
      201.6999969482422,
      12.300000190734863,
      7.5
@@ -11910,6 +10765,35 @@
      11.399999999999999,
      0.6,
      15.0
+    ]
+   },
+   {
+    "c": [
+     201.6999969482422,
+     18.0,
+     7.400000095367432
+    ],
+    "R": [
+     [
+      -4.371138828673793e-08,
+      1.0,
+      0.0
+     ],
+     [
+      -1.0,
+      -4.371138828673793e-08,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "s": [
+     4,
+     0.6,
+     4.3999999999999995
     ]
    },
    {

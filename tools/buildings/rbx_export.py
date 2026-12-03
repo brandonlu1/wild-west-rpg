@@ -500,10 +500,59 @@ def split_piece(ob, name, role, EXPM, LW):
     return out
 
 
+def merge_none(parts, bn, EXPM, limit=18000):
+    """Flat export: everything of one building that does not collide is joined into one mesh per surface
+    (all trim, all glass, all saloon siding...), so the game draws a handful of meshes, not a hundred."""
+    keep, groups = [], {}
+    for o, role, grp in parts:
+        if role == 'none':
+            groups.setdefault(grp, []).append(o)
+        else:
+            keep.append((o, role, grp))
+    for grp, objs in groups.items():
+        chunks, cur, n = [], [], 0
+        for o in objs:
+            o.data.calc_loop_triangles()
+            t = len(o.data.loop_triangles)
+            if cur and n + t > limit:
+                chunks.append(cur)
+                cur, n = [], 0
+            cur.append(o)
+            n += t
+        chunks.append(cur)
+        label = {'atlas': 'Detail', 'glass': 'Glass'}.get(grp, SUFFIX.get(grp, '_' + grp)[1:])
+        for k, chunk in enumerate(chunks):
+            bm = bmesh.new()
+            uvl = bm.loops.layers.uv.new('UVMap')
+            for o in chunk:
+                me = o.data
+                src_uv = me.uv_layers['UVMap'].data
+                vs = [bm.verts.new(v.co) for v in me.vertices]
+                for poly in me.polygons:
+                    try:
+                        f = bm.faces.new([vs[i] for i in poly.vertices])
+                    except ValueError:
+                        continue
+                    for loop, li in zip(f.loops, poly.loop_indices):
+                        loop[uvl].uv = src_uv[li].uv.copy()
+            nm = f'{bn}_{label}' + (str(k + 1) if len(chunks) > 1 else '')
+            mesh = bpy.data.meshes.new(nm)
+            bm.to_mesh(mesh)
+            bm.free()
+            mesh.materials.append(EXPM[grp])
+            ob = bpy.data.objects.new(nm, mesh)
+            bpy.context.scene.collection.objects.link(ob)
+            assert ob.name == nm, ob.name
+            keep.append((ob, 'none', grp))
+            for o in chunk:
+                bpy.data.objects.remove(o)
+    return keep
+
+
 def role_of(name, role):
     if role:
-        if FLAT and role in ('wall', 'parapet'):
-            return 'none'   # flat walls collide through the boxes wall_flat records
+        if FLAT and role in ('wall', 'parapet', 'window'):
+            return 'none'   # flat walls and windows collide through the boxes the kit records
         return {'wall': 'precise', 'parapet': 'box', 'window': 'box', 'door': 'none'}[role]
     for suf, r in (('_Trim', 'none'), ('_PorchSide', 'none'), ('_Porch', 'none'), ('_Boardwalk', 'none'),
                    ('_Balcony', 'none'), ('_Props', 'none'), ('_Roof', 'hull'), ('_Stairs', 'hull'), ('_CellsTop', 'box')):
@@ -913,6 +962,10 @@ def run(K, out):
             json.dump(hits, f)
         if check:
             continue
+        if FLAT:
+            n0 = len(parts)
+            parts = merge_none(parts, bn, EXPM)
+            print(f'{bn}: {n0} meshes merged to {len(parts)}')
         meshes = {}
         for o, role, grp in parts:
             c, sz = bbox(o)

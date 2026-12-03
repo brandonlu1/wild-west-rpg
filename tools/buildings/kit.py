@@ -894,6 +894,12 @@ def wall_flat(b, x0, x1, zb, top, holes, m, y1=0.3):
                 solid(b, a, 0.0, s0, c, y1, s1)
 
 
+def window_solid(b, style, h):
+    """Flat export: a collision box filling a window opening (the window itself does not collide)."""
+    if FLAT:
+        solid(b, h[0], 0.0, h[2], h[1], 0.6 if style == 'stucco' else 0.3, h[3])
+
+
 def wall(b, style, x0, x1, zb, top, holes, mats):
     if FLAT:
         wall_flat(b, x0, x1, zb, top, holes, MAT[TILE_FOR[mats['wall'].name]], 0.6 if style == 'stucco' else 0.3)
@@ -1142,6 +1148,8 @@ def module(name, group, style, kind, mats, x0, w, zb, floor, top, variant=None, 
     wall(bw, style, x0, x0 + w, zb, top, holes, mats)
     if hole:
         casing(bw, style, hole, mats, sill=kind not in ('door',))
+        if kind != 'door':
+            window_solid(bw, style, hole)
         if kind == 'door':
             door_probe(bw, hole)
         bi = piece(name + '_' + (variant or kind), group, 'door' if kind == 'door' else 'window')
@@ -1503,6 +1511,7 @@ def side_wall(name, group, style, mats, X, W, D, zb, top, windows=(), insert='sa
             wall(b, style, t, D - t, zb, top, holes + dh, mats)
             for h in holes:
                 casing(b, style, h, mats)
+                window_solid(b, style, h)
                 if insert == 'barred':
                     window_barred(b, h, mats['trim'])
                 else:
@@ -1527,6 +1536,7 @@ def rear_wall(name, group, style, mats, X, W, D, zb, top, windows=(), doors=()):
         wall(b, style, 0.0, W, zb, lambda xl: tf(W - xl), holes + dh, mats)
         for h in holes:
             casing(b, style, h, mats)
+            window_solid(b, style, h)
             window_sash(b, h, mats['trim'], (2, 2))
         for h in dh:
             casing(b, style, h, mats, sill=False)
