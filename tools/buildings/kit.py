@@ -1,0 +1,3083 @@
+"""Dustwater exterior kit: reusable Western building pieces, four sample fronts, review renders.
+
+Run from the repo root:
+  "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" --background --factory-startup ^
+      --python tools/buildings/kit.py -- <outdir> [quick] [only=street,gunsmith,...]
+
+Units: 1 Blender unit = 1 stud. x runs along the street, fronts face -y (the street), z is up.
+Sizes follow the design doc: stories 14 studs, doors 6x9, lots 24/32/40/48 wide.
+Every piece is built from the same few helpers (boards, battens, lap siding, stucco, brick,
+casings, sashes, doors, cornices, porches, boardwalks), so a building is a list of pieces.
+Materials are Blender procedurals for review; for Roblox they get baked into one shared sheet.
+"""
+import bpy, bmesh, math, random, sys, os, json
+from mathutils import Vector, Matrix, Euler, noise
+
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+OUT = os.path.abspath(argv[0]) if argv else os.path.abspath('renders')
+QUICK = 'quick' in argv
+ONLY = sum([a[5:].split(',') for a in argv if a.startswith('only=')], [])
+os.makedirs(OUT, exist_ok=True)
+FONTS = 'C:/Windows/Fonts/'
+STORY = 14.0
+DECK = 1.0          # boardwalk / porch floor height
+rng = random.Random(1879)
+PI = math.pi
+OPEN_DOORS = False   # the Roblox export builds every door swung open into the room
+
+# ------------------------------------------------------------------ scene
+bpy.ops.wm.read_factory_settings(use_empty=True)
+SC = bpy.context.scene
+COLL = SC.collection
+
+
+def lin(h):
+    h = h.lstrip('#')
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple((x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4) for x in c) + (1.0,)
+
+
+def grey(v):
+    return (v, v, v, 1.0)
+
+# ------------------------------------------------------------------ shader helpers
+
+
+class NT:
+    def __init__(s, mat):
+        s.nt = mat.node_tree
+        s.N = s.nt.nodes
+        s.L = s.nt.links
+
+    def n(s, t, **kw):
+        node = s.N.new(t)
+        for k, v in kw.items():
+            setattr(node, k, v)
+        return node
+
+    def ln(s, a, b):
+        s.L.new(a, b)
+
+
+def S(node, key, out=False):
+    socks = node.outputs if out else node.inputs
+    for x in socks:
+        if x.identifier == key:
+            return x
+    for x in socks:
+        if x.name == key and x.enabled:
+            return x
+    raise KeyError(key)
+
+
+def setin(t, sock, v):
+    if isinstance(v, (int, float)):
+        sock.default_value = v
+    elif isinstance(v, tuple):
+        sock.default_value = v
+    else:
+        t.ln(v, sock)
+
+
+def mth(t, op, a, b=None, c=None):
+    m = t.n('ShaderNodeMath', operation=op)
+    for i, v in enumerate((a, b, c)):
+        if v is not None:
+            setin(t, m.inputs[i], v)
+    return m.outputs[0]
+
+
+def mix(t, fac, a, b, blend='MIX'):
+    m = t.n('ShaderNodeMix')
+    m.data_type = 'RGBA'
+    m.blend_type = blend
+    setin(t, S(m, 'Factor_Float'), fac)
+    setin(t, S(m, 'A_Color'), a)
+    setin(t, S(m, 'B_Color'), b)
+    return S(m, 'Result_Color', True)
+
+
+def ramp(t, fac, stops, interp='LINEAR'):
+    r = t.n('ShaderNodeValToRGB')
+    cr = r.color_ramp
+    cr.interpolation = interp
+    cr.elements[0].position = stops[0][0]
+    cr.elements[1].position = stops[-1][0]
+    for p, _ in stops[1:-1]:
+        cr.elements.new(p)
+    for e, (p, c) in zip(cr.elements, stops):
+        e.color = lin(c) if isinstance(c, str) else c
+    setin(t, S(r, 'Fac'), fac)
+    return S(r, 'Color', True)
+
+
+def tex_noise(t, vec, scale, detail=4.0, rough=0.5, dist=0.0):
+    n = t.n('ShaderNodeTexNoise')
+    n.noise_dimensions = '3D'
+    if vec is not None:
+        t.ln(vec, S(n, 'Vector'))
+    S(n, 'Scale').default_value = scale
+    S(n, 'Detail').default_value = detail
+    S(n, 'Roughness').default_value = rough
+    S(n, 'Distortion').default_value = dist
+    return S(n, 'Fac', True)
+
+
+def mapping(t, vec, scale=(1, 1, 1), loc=(0, 0, 0)):
+    m = t.n('ShaderNodeMapping')
+    t.ln(vec, S(m, 'Vector'))
+    S(m, 'Scale').default_value = scale
+    S(m, 'Location').default_value = loc
+    return S(m, 'Vector', True)
+
+
+def new_mat(name):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    return m, NT(m)
+
+
+def principled(t, color, rough, height=None, bstr=0.3, bdist=0.02, metal=0.0, spec=0.5):
+    bs = t.N['Principled BSDF']
+    setin(t, S(bs, 'Base Color'), color)
+    setin(t, S(bs, 'Roughness'), rough)
+    setin(t, S(bs, 'Metallic'), metal)
+    S(bs, 'Specular IOR Level').default_value = spec
+    if height is not None:
+        bp = t.n('ShaderNodeBump')
+        S(bp, 'Strength').default_value = bstr
+        S(bp, 'Distance').default_value = bdist
+        t.ln(height, S(bp, 'Height'))
+        t.ln(S(bp, 'Normal', True), S(bs, 'Normal'))
+    return bs
+
+
+def obj_coords(t):
+    tc = t.n('ShaderNodeTexCoord')
+    return S(tc, 'Object', True)
+
+
+def rand_attr(t):
+    at = t.n('ShaderNodeAttribute', attribute_name='rand')
+    return S(at, 'Fac', True)
+
+
+def ground_dirt(t, vec, col, top=2.5, low=0.62):
+    sep = t.n('ShaderNodeSeparateXYZ')
+    t.ln(vec, sep.inputs[0])
+    f = mth(t, 'MULTIPLY_ADD', mth(t, 'MINIMUM', mth(t, 'MAXIMUM', mth(t, 'DIVIDE', S(sep, 'Z', True), top), 0.0), 1.0), 1.0 - low, low)
+    return mix(t, 1.0, col, (1, 1, 1, 1), 'MULTIPLY') if f is None else mix(t, 1.0, col, f, 'MULTIPLY')
+
+# ------------------------------------------------------------------ materials
+
+
+SILVER = [(0, '#3f362e'), (0.3, '#665a4d'), (0.62, '#8c8273'), (1, '#ada597')]
+BROWN = [(0, '#33271d'), (0.35, '#54443a'), (0.7, '#75614c'), (1, '#917c63')]
+DARK = [(0, '#1f160f'), (0.5, '#35281d'), (1, '#4d3a2a')]
+DECKT = [(0, '#433830'), (0.4, '#665849'), (0.75, '#857a6b'), (1, '#9d9283')]
+LIGHTT = [(0, '#7a6650'), (0.35, '#9a8468'), (0.7, '#b49e80'), (1, '#c9b597')]   # pale sun-bleached boards (the bank)
+SALOONT = [(0, '#3f2d20'), (0.35, '#5c4331'), (0.7, '#795b41'), (1, '#937357')]   # the saloon pictures: one even weathered brown
+SUNBURNT = [(0, '#3d281c'), (0.35, '#553928'), (0.7, '#6a4631'), (1, '#7d553b')]   # Bodie's warm sun-browned boards
+BLEACH = '#a19a8e'   # sun-bleached grey that every exposed board drifts toward
+BARN_RED, BARN_COVER = '#7a2a1f', 0.5   # the barn: faded barn red over grey boards; about half the paint is left
+
+
+def wood(name, axis, tones, paint=None, cover=0.55, rough=0.86, dirt=True, vary=0.6, streaks=0.0):
+    """vary: how far each board's tone drifts from its neighbours (0.6 = patchy, 0.12 = one even weathered wall).
+    streaks: strength of vertical rain and sun streaks down the boards."""
+    m, t = new_mat(name)
+    obj = obj_coords(t)
+    r = rand_attr(t)
+    comb = t.n('ShaderNodeCombineXYZ')
+    for i, k in enumerate((37.1, 53.7, 71.3)):
+        t.ln(mth(t, 'MULTIPLY', r, k), comb.inputs[i])
+    va = t.n('ShaderNodeVectorMath', operation='ADD')
+    t.ln(obj, va.inputs[0])
+    t.ln(comb.outputs[0], va.inputs[1])
+    v = va.outputs[0]
+    sc = {'Z': (4.5, 4.5, 0.16), 'X': (0.16, 4.5, 4.5), 'Y': (4.5, 0.16, 4.5)}[axis]
+    g1 = tex_noise(t, mapping(t, v, sc), 1.0, 8, 0.62, 2.2)
+    g2 = tex_noise(t, mapping(t, v, tuple(c * 7 for c in sc)), 1.0, 3, 0.5, 0.3)
+    tone = mth(t, 'MULTIPLY_ADD', r, vary, mth(t, 'MULTIPLY', g1, 1.0 - vary))
+    col = ramp(t, tone, tones)
+    bl = tex_noise(t, mapping(t, v, tuple(c * 0.25 for c in sc)), 1.0, 5, 0.6, 0.5)
+    bv = 0.35 * vary / 0.6
+    bleach = ramp(t, mth(t, 'MULTIPLY_ADD', r, bv, mth(t, 'MULTIPLY', bl, 1.0 - bv)), [(0, grey(0.0)), (0.42, grey(0.15)), (0.7, grey(0.75))])
+    col = mix(t, bleach, col, lin(BLEACH))
+    if streaks:
+        stn = tex_noise(t, mapping(t, v, (2.2, 2.2, 0.09)), 1.0, 5, 0.6, 0.3)   # stretched up and down
+        col = mix(t, mth(t, 'MULTIPLY', ramp(t, stn, [(0, grey(0)), (0.48, grey(0)), (0.68, grey(1))]), streaks), col, lin('#4a3e34'))
+        stl = tex_noise(t, mapping(t, v, (1.3, 1.3, 0.06)), 1.0, 4, 0.55, 0.2)
+        col = mix(t, mth(t, 'MULTIPLY', ramp(t, stl, [(0, grey(0)), (0.55, grey(0)), (0.72, grey(1))]), streaks * 0.6), col, lin(BLEACH))
+    lines1 = ramp(t, mth(t, 'ABSOLUTE', mth(t, 'SUBTRACT', g1, 0.5)), [(0, grey(0.32)), (0.03, grey(1.0))])
+    lines2 = ramp(t, mth(t, 'ABSOLUTE', mth(t, 'SUBTRACT', g2, 0.5)), [(0, grey(0.55)), (0.045, grey(1.0))])
+    cracks = ramp(t, mth(t, 'ABSOLUTE', mth(t, 'SUBTRACT', tex_noise(t, mapping(t, v, tuple(c * 2.5 for c in sc)), 1.0, 2, 0.4, 0.2), 0.5)), [(0, grey(0.15)), (0.012, grey(1.0))])
+    col = mix(t, 1.0, col, lines1, 'MULTIPLY')
+    col = mix(t, 1.0, col, lines2, 'MULTIPLY')
+    col = mix(t, 1.0, col, cracks, 'MULTIPLY')
+    roughs = rough
+    height = mth(t, 'MULTIPLY_ADD', g2, 0.5, mth(t, 'MULTIPLY_ADD', g1, 0.3, mth(t, 'MULTIPLY', cracks, 0.35)))
+    if paint:
+        pn = tex_noise(t, mapping(t, v, tuple(c * 0.12 if c < 1 else c * 0.18 for c in sc)), 1.0, 6, 0.6, 0.4)
+        pv = mth(t, 'MULTIPLY_ADD', g2, 0.6, mth(t, 'MULTIPLY', pn, 0.4))   # wear follows the grain
+        mask = ramp(t, pv, [(0, grey(1)), (cover, grey(0))], 'CONSTANT')
+        pc = mix(t, 1.0, lin(paint), mth(t, 'MULTIPLY_ADD', g1, 0.3, 0.82), 'MULTIPLY')
+        col = mix(t, mask, col, pc)
+        roughs = mth(t, 'MULTIPLY_ADD', mask, -0.24, rough)
+        height = mth(t, 'MULTIPLY_ADD', mask, 0.35, height)
+    if dirt:
+        col = ground_dirt(t, obj, col)
+    principled(t, col, roughs, height, 0.6, 0.035, spec=0.3)
+    return m
+
+
+def plain(name, color, rough=0.6, metal=0.0, bump=0.15, scale=3.0, spec=0.5, var=None):
+    m, t = new_mat(name)
+    v = obj_coords(t)
+    n = tex_noise(t, v, scale, 6, 0.6)
+    col = lin(color)
+    if var:
+        col = mix(t, n, lin(var), lin(color))
+    principled(t, col, rough, n if bump else None, bump, 0.02, metal, spec)
+    return m
+
+
+def ghost_mat(name, color, keep=0.8):
+    """Old sign paint straight on the wall: flaking along the grain so the boards show through."""
+    m, t = new_mat(name)
+    v = obj_coords(t)
+    n1 = tex_noise(t, mapping(t, v, (0.25, 1.0, 7.0)), 1.0, 7, 0.66, 0.5)
+    n2 = tex_noise(t, v, 10.0, 5, 0.6)
+    a = ramp(t, mth(t, 'MULTIPLY_ADD', n2, 0.4, mth(t, 'MULTIPLY', n1, 0.6)), [(0, grey(0)), (0.43, grey(0)), (0.5, grey(keep * 0.75)), (0.62, grey(keep))])
+    bs = principled(t, lin(color), 0.92, None, spec=0.2)
+    t.ln(a, S(bs, 'Alpha'))
+    return m
+
+
+def iron_mat():
+    m, t = new_mat('Iron')
+    v = obj_coords(t)
+    n = tex_noise(t, v, 2.5, 8, 0.65)
+    rust = ramp(t, n, [(0, grey(0)), (0.58, grey(0)), (0.66, grey(1))])
+    col = mix(t, rust, lin('#262321'), lin('#5c3a22'))
+    rough = mth(t, 'MULTIPLY_ADD', rust, 0.3, 0.55)
+    principled(t, col, rough, n, 0.25, 0.02, metal=0.75)
+    return m
+
+
+def tin_mat():
+    m, t = new_mat('Tin')
+    v = obj_coords(t)
+    n = tex_noise(t, mapping(t, v, (0.5, 0.5, 2.5)), 1.0, 8, 0.62, 0.6)
+    st = tex_noise(t, mapping(t, v, (6, 6, 0.4)), 1.0, 4, 0.5)
+    rv = mth(t, 'MULTIPLY_ADD', st, 0.35, mth(t, 'MULTIPLY', n, 0.65))
+    rust = ramp(t, rv, [(0, grey(0)), (0.5, grey(0)), (0.62, grey(1))])
+    col = mix(t, rust, lin('#8b8e8e'), lin('#6a3a1f'))
+    col = mix(t, mth(t, 'MULTIPLY', st, 0.5), col, lin('#5a5d5f'))
+    rough = mth(t, 'MULTIPLY_ADD', rust, 0.45, 0.38)
+    metal = mth(t, 'MULTIPLY_ADD', rust, -0.65, 0.85)
+    principled(t, col, rough, n, 0.2, 0.02, metal=metal)
+    return m
+
+
+def brick_mat():
+    m, t = new_mat('Brick')
+    v = obj_coords(t)
+    sep = t.n('ShaderNodeSeparateXYZ')
+    t.ln(v, sep.inputs[0])
+    comb = t.n('ShaderNodeCombineXYZ')
+    t.ln(mth(t, 'ADD', S(sep, 'X', True), S(sep, 'Y', True)), comb.inputs[0])
+    t.ln(S(sep, 'Z', True), comb.inputs[1])
+    br = t.n('ShaderNodeTexBrick')
+    t.ln(comb.outputs[0], S(br, 'Vector'))
+    S(br, 'Color1').default_value = lin('#643a2f')
+    S(br, 'Color2').default_value = lin('#7a4a3c')
+    S(br, 'Mortar').default_value = lin('#948670')
+    S(br, 'Scale').default_value = 1.0
+    S(br, 'Mortar Size').default_value = 0.045
+    S(br, 'Mortar Smooth').default_value = 0.2
+    S(br, 'Bias').default_value = 0.0
+    S(br, 'Brick Width').default_value = 0.98
+    S(br, 'Row Height').default_value = 0.34
+    n = tex_noise(t, v, 4.0, 8, 0.6)
+    col = mix(t, 1.0, S(br, 'Color', True), mth(t, 'MULTIPLY_ADD', n, 0.6, 0.7), 'MULTIPLY')
+    soot = tex_noise(t, mapping(t, v, (0.6, 0.6, 0.12)), 1.0, 6, 0.6, 0.4)
+    col = mix(t, mth(t, 'MULTIPLY', ramp(t, soot, [(0, grey(0)), (0.5, grey(0)), (0.75, grey(1))]), 0.45), col, lin('#4a3a30'))
+    col = ground_dirt(t, v, col, 3.0, 0.7)
+    height = mth(t, 'MULTIPLY_ADD', mth(t, 'SUBTRACT', 1.0, S(br, 'Fac', True)), 0.8, mth(t, 'MULTIPLY', n, 0.2))
+    principled(t, col, 0.82, height, 0.55, 0.04, spec=0.3)
+    return m
+
+
+def stucco_mat():
+    m, t = new_mat('Stucco')
+    v = obj_coords(t)
+    n1 = tex_noise(t, v, 0.6, 8, 0.65, 0.5)
+    n2 = tex_noise(t, v, 9.0, 4, 0.5)
+    col = ramp(t, n1, [(0.3, '#b3a690'), (0.55, '#cfc4b0'), (0.75, '#ddd4c3')])
+    patch = ramp(t, tex_noise(t, v, 0.3, 6, 0.6, 1.0), [(0, grey(0)), (0.64, grey(0)), (0.67, grey(0.8))])
+    col = mix(t, patch, col, lin('#a08a70'))
+    streak = tex_noise(t, mapping(t, v, (1.2, 1.2, 0.08)), 1.0, 6, 0.6, 0.3)
+    col = mix(t, mth(t, 'MULTIPLY', ramp(t, streak, [(0, grey(0)), (0.45, grey(0)), (0.7, grey(1))]), 0.4), col, lin('#8a7a66'))
+    vor = t.n('ShaderNodeTexVoronoi')
+    vor.feature = 'DISTANCE_TO_EDGE'
+    t.ln(mapping(t, v, (0.4, 0.4, 0.4)), S(vor, 'Vector'))
+    crack = ramp(t, S(vor, 'Distance', True), [(0, grey(0.45)), (0.012, grey(1.0))])
+    col = mix(t, 1.0, col, crack, 'MULTIPLY')
+    sep = t.n('ShaderNodeSeparateXYZ')
+    t.ln(v, sep.inputs[0])
+    d = mth(t, 'MINIMUM', mth(t, 'MAXIMUM', mth(t, 'DIVIDE', S(sep, 'Z', True), 4.0), 0.0), 1.0)
+    col = mix(t, mth(t, 'MULTIPLY', mth(t, 'SUBTRACT', 1.0, d), 0.75), col, lin('#866548'))
+    height = mth(t, 'MULTIPLY_ADD', n2, 0.35, mth(t, 'MULTIPLY_ADD', n1, 0.55, mth(t, 'MULTIPLY', crack, 0.3)))
+    principled(t, col, 0.93, height, 0.7, 0.06, spec=0.25)
+    return m
+
+
+def glass_mat():
+    m, t = new_mat('Glass')
+    v = obj_coords(t)
+    n = tex_noise(t, v, 2.0, 6, 0.6)
+    rough = mth(t, 'MULTIPLY_ADD', ramp(t, n, [(0, grey(0)), (0.55, grey(0)), (0.75, grey(1))]), 0.35, 0.03)
+    principled(t, lin('#0d1215'), rough, None, spec=1.0)
+    return m
+
+
+def sand_mat():
+    m, t = new_mat('Sand')
+    v = obj_coords(t)
+    n1 = tex_noise(t, v, 0.05, 6, 0.6)
+    n2 = tex_noise(t, v, 3.0, 8, 0.7)
+    col = mix(t, n1, lin('#c5a77a'), lin('#dcc59c'))
+    col = mix(t, mth(t, 'MULTIPLY', n2, 0.35), col, lin('#b39368'))
+    principled(t, col, 0.95, n2, 0.4, 0.05, spec=0.2)
+    return m
+
+
+def lace_mat():
+    m, t = new_mat('Lace')
+    v = obj_coords(t)
+    vor = t.n('ShaderNodeTexVoronoi')
+    t.ln(mapping(t, v, (5, 5, 5)), S(vor, 'Vector'))
+    a = ramp(t, S(vor, 'Distance', True), [(0, grey(0.35)), (0.3, grey(1))])
+    bs = principled(t, lin('#e9e4d8'), 0.9)
+    t.ln(a, S(bs, 'Alpha'))
+    return m
+
+
+MAT = {}
+
+
+def build_materials():
+    MAT.update(
+        wood_v=wood('WoodSilverV', 'Z', SILVER), wood_h=wood('WoodSilverH', 'X', SILVER),
+        deck=wood('Deck', 'Y', DECKT), brown_v=wood('BrownV', 'Z', BROWN), brown_h=wood('BrownH', 'X', BROWN),
+        brown_y=wood('BrownY', 'Y', BROWN), dark_v=wood('DoorDark', 'Z', DARK),
+        sun_h=wood('SunH', 'X', SUNBURNT), sun_v=wood('SunV', 'Z', SUNBURNT),
+        sal_h=wood('SaloonH', 'X', SALOONT, vary=0.12, streaks=0.45), sal_y=wood('SaloonY', 'Y', SALOONT, vary=0.12, streaks=0.45),
+        sal_v=wood('SaloonV', 'Z', SALOONT, vary=0.12, streaks=0.45),
+        light_h=wood('LightH', 'X', LIGHTT, vary=0.15, streaks=0.3), light_y=wood('LightY', 'Y', LIGHTT, vary=0.15, streaks=0.3), shingle=wood('Shingle', 'X', BROWN),
+        ghost=ghost_mat('SignPaint', '#ddd3bd'), ghost_dark=ghost_mat('SignPaintDark', '#2b211a', 0.9),
+        figure=plain('Figure', '#7b8794', 0.6, bump=0),
+        red_h=wood('PaintRedH', 'X', SILVER, '#6c271d', 0.6), red_v=wood('PaintRedV', 'Z', SILVER, '#6c271d', 0.6),
+        white_v=wood('PaintWhiteV', 'Z', SILVER, '#cfc8b8', 0.62),
+        white_h=wood('PaintWhiteH', 'X', SILVER, '#cfc8b8', 0.62),
+        cream=wood('SignCream', 'X', SILVER, '#d7c7a0', 0.7, dirt=False),
+        sign_dark=wood('SignDark', 'X', DARK, '#2a2a24', 0.72, dirt=False),
+        green_v=wood('PaintGreenV', 'Z', BROWN, '#3c5340', 0.6),
+        cornice_dark=wood('CorniceDark', 'X', DARK, '#2d2823', 0.7, dirt=False),
+        ink=plain('Ink', '#1f1710', 0.75, bump=0), red_ink=plain('RedInk', '#8a2a1b', 0.7, bump=0),
+        gold=plain('Gold', '#b28a3a', 0.35, metal=0.9, bump=0),
+        iron=iron_mat(), tin=tin_mat(), glass=glass_mat(), dark=plain('Interior', '#120e0b', 0.95, bump=0),
+        lace=lace_mat(), brick=brick_mat(), stucco=stucco_mat(), sand=sand_mat(),
+        stone=plain('Stone', '#b8a786', 0.85, bump=0.35, scale=2.0, var='#9c8b6c'),
+        water=plain('Water', '#1c2216', 0.08, bump=0, spec=1.0), brass=plain('Brass', '#9c7a3c', 0.3, metal=1.0, bump=0),
+        hay=plain('Hay', '#b99a55', 0.95, bump=0.5, scale=14, var='#8f733a'),
+        t_saloon=plain('SidingSaloon', '#5c4331', 0.85, bump=0), t_light=plain('SidingLight', '#9a8468', 0.85, bump=0),
+        t_silver=plain('SidingSilver', '#665a4d', 0.85, bump=0), t_batten=plain('BattenSilver', '#665a4d', 0.85, bump=0),
+        t_deck=plain('PlankDeck', '#665849', 0.85, bump=0), t_tin=plain('TinRoof', '#8b8e8e', 0.5, bump=0),
+    )
+
+# ------------------------------------------------------------------ Roblox export data
+EXPORT = 'export' in argv   # build for Roblox instead of rendering: textures baked, doors open, colliders recorded
+TILE = 4.0                  # furniture grid, the barbershop game's ShopGrid.TILE (reference only, hidden in game)
+LW = 24.0                   # studs of board covered by one pass across the texture atlas
+AXES = (Vector((1.0, 0.0, 0.0)), Vector((0.0, 1.0, 0.0)), Vector((0.0, 0.0, 1.0)))
+GRIDS = []                  # one hidden furniture grid per floor
+FLAT = EXPORT and 'detailed' not in argv   # export: walls, floors, decks and roofs are flat slabs; the boards are
+                                           # in tiling textures (rbx_export bakes them from real boards), so the game
+                                           # draws and collides a few big faces instead of thousands of boards
+TILE_FOR = {'SaloonH': 't_saloon', 'SaloonY': 't_saloon', 'SaloonV': 't_saloon', 'LightH': 't_light', 'LightY': 't_light',
+            'WoodSilverH': 't_silver', 'WoodSilverV': 't_batten', 'Stucco': 'stucco',
+            'SunEvenH': 't_sun', 'SunEvenY': 't_sun', 'WoodSilverY': 't_silver', 'BarnRedV': 't_barnred', 'BarnRedH': 't_barnred'}
+
+
+def uv_params(V, faces, G=None, A2=None):
+    """Per corner (u in studs along the grain, v 0..1 across the face), turned into atlas UVs on export.
+    V: the primitive's own vertex positions; the grain runs along G (default: its longest extent)."""
+    if G is None:
+        lo = [min(v[i] for v in V) for i in range(3)]
+        hi = [max(v[i] for v in V) for i in range(3)]
+        order = sorted(range(3), key=lambda i: hi[i] - lo[i], reverse=True)
+        G, A2 = AXES[order[0]], AXES[order[1]]
+    out = []
+    for f in faces:
+        P = [V[k] for k in f]
+        n = Vector((0.0, 0.0, 0.0))
+        for i in range(len(P)):
+            a, c = P[i], P[(i + 1) % len(P)]
+            n += Vector(((a.y - c.y) * (a.z + c.z), (a.z - c.z) * (a.x + c.x), (a.x - c.x) * (a.y + c.y)))
+        if n.length < 1e-12:
+            out.append([(0.0, 0.5)] * len(P))
+            continue
+        n.normalize()
+        T = A2 if abs(n.dot(G)) > 0.75 else G
+        T = T - n * n.dot(T)
+        if T.length < 1e-9:
+            T = n.orthogonal()
+        T.normalize()
+        Bt = n.cross(T)
+        us = [q.dot(T) for q in P]
+        vs = [q.dot(Bt) for q in P]
+        lo_, sp = min(vs), max(vs) - min(vs)
+        out.append([(u, (v - lo_) / sp if sp > 1e-6 else 0.5) for u, v in zip(us, vs)])
+    return out
+
+
+def _obox(b, x0, y0, z0, x1, y1, z1):
+    c = b.M @ Vector(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+    R = b.M.to_3x3()
+    return dict(c=list(c), R=[list(R.col[i]) for i in range(3)], s=[abs(x1 - x0), abs(y1 - y0), abs(z1 - z0)])
+
+
+def _shifted(d, dy):
+    return dict(d, c=[d['c'][0], d['c'][1] + dy, d['c'][2]])
+
+
+def solid(b, x0, y0, z0, x1, y1, z1):
+    """An invisible collision box for the game (porch decks, posts, roofs, rails, props). Not drawn."""
+    if EXPORT:
+        b.COL.append(_obox(b, x0, y0, z0, x1, y1, z1))
+
+
+def solid_beam(b, p, q, w, h, up=(0, 0, 1)):
+    """A collision box from p to q, w wide and h thick (a sloped porch roof)."""
+    if not EXPORT:
+        return
+    p, q = Vector(p), Vector(q)
+    d = q - p
+    xa = d.normalized()
+    za = Vector(up) - xa * xa.dot(Vector(up))
+    za.normalize()
+    ya = za.cross(xa)
+    old = b.M
+    b.M = old @ Matrix.Translation(p) @ Matrix((xa, ya, za)).transposed().to_4x4()
+    solid(b, 0.0, -w / 2, -h / 2, d.length, w / 2, h / 2)
+    b.M = old
+
+
+def probe(b, x0, y0, z0, x1, y1, z1):
+    """A box checked in Studio after the build: nothing that collides may be inside it."""
+    if EXPORT:
+        b.PROBES.append(_obox(b, x0, y0, z0, x1, y1, z1))
+
+
+def door_probe(b, h):
+    x0, x1, z0, z1 = h
+    probe(b, x0 + 0.7, -1.5, z0 + 0.6, x1 - 0.7, 1.8, z0 + 6.0)   # a player walking through, either side
+
+
+def tiles_over(X, Y, x0, x1, y0, y1):
+    return [(c, r) for c in range(int((x0 - X) // TILE), int(math.ceil((x1 - X) / TILE)))
+            for r in range(int((y0 - Y) // TILE), int(math.ceil((y1 - Y) / TILE)))]
+
+
+def grid(building, floor, x, y, z, w, d, ceiling, blocked=()):
+    """A floor's furniture grid: whole 4-stud tiles from the outer corner (x, y), floor top z. Reference only."""
+    assert abs(w / TILE - round(w / TILE)) < 1e-6 and abs(d / TILE - round(d / TILE)) < 1e-6, (building, w, d)
+    cols, rows = round(w / TILE), round(d / TILE)
+    # a stair can run past the floor's edge (the hotel's top step ends in the dining room): keep only this floor's tiles
+    blocked = sorted({(c, r) for c, r in blocked if 0 <= c < cols and 0 <= r < rows})
+    GRIDS.append(dict(building=building, floor=floor, x=x, y=y, z=z, cols=cols, rows=rows,
+                      ceiling=ceiling, blocked=[list(t) for t in blocked]))
+
+# ------------------------------------------------------------------ geometry builder
+
+
+class B:
+    """Collects boxes, lathes, prisms and raw faces into one object (one kit piece)."""
+
+    def __init__(s, name):
+        s.name = name
+        s.V, s.F, s.FM, s.FR, s.mats = [], [], [], [], []
+        s.UVP, s.FS, s.COL, s.PROBES = [], [], [], []   # export only: texture params, two-sided faces, colliders, checks
+        s.role = None
+        s.M = Matrix.Identity(4)
+
+    def mi(s, mat):
+        if mat not in s.mats:
+            s.mats.append(mat)
+        return s.mats.index(mat)
+
+    class _At:
+        def __init__(s, b, M):
+            s.b, s.M = b, M
+
+        def __enter__(s):
+            s.old = s.b.M
+            s.b.M = s.b.M @ s.M
+            return s.b
+
+        def __exit__(s, *a):
+            s.b.M = s.old
+
+    def at(s, x=0, y=0, z=0, rz=0.0, ry=0.0, rx=0.0):
+        return B._At(s, Matrix.Translation((x, y, z)) @ Euler((rx, ry, rz), 'XYZ').to_matrix().to_4x4())
+
+    def hinge(s, x, y, rz):
+        """Turn what is built inside about a vertical hinge line at (x, y): doors built open."""
+        return B._At(s, Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rz, 4, 'Z') @ Matrix.Translation((-x, -y, 0)))
+
+    def raw(s, verts, faces, mat, r=None, uvp=None, twoside=False):
+        r = rng.random() if r is None else r
+        base = len(s.V)
+        for v in verts:
+            s.V.append(tuple(s.M @ Vector(v)))
+        i = s.mi(mat)
+        if EXPORT and uvp is None:
+            uvp = uv_params([Vector(v) for v in verts], faces)
+        uo = (r * 7919.31) % 1.0 * LW   # each board starts somewhere else along its strip
+        for k, f in enumerate(faces):
+            s.F.append([base + q for q in f])
+            s.FM.append(i)
+            s.FR.append(r)
+            if EXPORT:
+                s.UVP.append([(u + uo, v) for u, v in uvp[k]])
+                s.FS.append(1 if twoside else 0)
+
+    def box(s, x0, y0, z0, x1, y1, z1, mat, bev=0.035, r=None, rot=None):
+        x0, x1 = min(x0, x1), max(x0, x1)
+        y0, y1 = min(y0, y1), max(y0, y1)
+        z0, z1 = min(z0, z1), max(z0, z1)
+        sx, sy, sz = x1 - x0, y1 - y0, z1 - z0
+        if min(sx, sy, sz) < 1e-4:
+            return
+        bm = bmesh.new()
+        bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
+        if FLAT and min(sx, sy, sz) < 0.5:
+            bev = 0.0   # flat export: thin trim is a plain box (12 triangles, not 44); posts and beams keep the bevel
+        bv = min(bev, 0.3 * min(sx, sy, sz))
+        if bv > 0.004:
+            bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bv, segments=1, affect='EDGES', profile=0.5)
+        bm.verts.index_update()
+        fl = [[v.index for v in f.verts] for f in bm.faces]
+        ctr = Vector(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2))
+        uvp = None
+        if EXPORT:   # texture coordinates follow the board itself, before its little lean
+            order = sorted(range(3), key=lambda i: (sx, sy, sz)[i], reverse=True)
+            uvp = uv_params([v.co + ctr for v in bm.verts], fl, AXES[order[0]], AXES[order[1]])
+        if rot:
+            bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Euler(rot, 'XYZ').to_matrix())
+        bmesh.ops.translate(bm, verts=bm.verts, vec=ctr)
+        s.raw([v.co.copy() for v in bm.verts], fl, mat, r, uvp)
+        bm.free()
+
+    def beam(s, p, q, w, h, mat, bev=0.04, up=(0, 0, 1)):
+        """A box from point p to point q with cross-section w (sideways) x h (along 'up')."""
+        p, q = Vector(p), Vector(q)
+        d = q - p
+        L = d.length
+        xa = d.normalized()
+        za = Vector(up) - xa * xa.dot(Vector(up))
+        if za.length < 1e-4:
+            za = Vector((0, 1, 0)) - xa * xa.dot(Vector((0, 1, 0)))
+        za.normalize()
+        ya = za.cross(xa)
+        R = Matrix((xa, ya, za)).transposed().to_4x4()
+        with s.at() as _:
+            old = s.M
+            s.M = old @ Matrix.Translation(p) @ R
+            s.box(0, -w / 2, -h / 2, L, w / 2, h / 2, mat, bev)
+            s.M = old
+
+    def lathe(s, c, prof, mat, seg=10, axis='Z', r=None):
+        verts, faces = [], []
+        for rad, h in prof:
+            for k in range(seg):
+                a = 2 * PI * k / seg
+                verts.append(Vector((rad * math.cos(a), rad * math.sin(a), h)))
+        n = len(prof)
+        for i in range(n - 1):
+            for k in range(seg):
+                faces.append((i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k))
+        if prof[0][0] > 0:
+            faces.append(tuple(reversed(range(seg))))
+        if prof[-1][0] > 0:
+            faces.append(tuple(range((n - 1) * seg, n * seg)))
+        R = Matrix.Identity(3)
+        if axis == 'X':
+            R = Matrix.Rotation(PI / 2, 3, 'Y')
+        elif axis == 'Y':
+            R = Matrix.Rotation(-PI / 2, 3, 'X')
+        s.raw([R @ v + Vector(c) for v in verts], faces, mat, r, uv_params(verts, faces, AXES[2], AXES[0]) if EXPORT else None)
+
+    def prism(s, pts, plane, d0, d1, mat, r=None):
+        """Extrude a 2D outline. plane 'xz': (u,v)->(u,d,v); 'yz': (u,v)->(d,u,v). Faces always point outward."""
+        n = len(pts)
+        def P(u, v, d):
+            return (u, d, v) if plane == 'xz' else (d, u, v)
+        area = sum(pts[i][0] * pts[(i + 1) % n][1] - pts[(i + 1) % n][0] * pts[i][1] for i in range(n))
+        hand = -1 if plane == 'xz' else 1        # (u, v, d) -> world is left-handed for 'xz'
+        verts = [P(u, v, d0) for u, v in pts] + [P(u, v, d1) for u, v in pts]
+        faces = [tuple(reversed(range(n))), tuple(range(n, 2 * n))]
+        for i in range(n):
+            j = (i + 1) % n
+            faces.append((i, j, n + j, n + i))
+        if hand * (1 if area > 0 else -1) * (1 if d1 > d0 else -1) < 0:
+            faces = [tuple(reversed(f)) for f in faces]
+        s.raw(verts, faces, mat, r)
+
+    def open_box(s, x0, x1, y0, y1, z0, z1, mat):
+        v = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)]
+        s.raw(v, [(3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2), (4, 7, 6, 5), (0, 1, 2, 3)], mat, 0.5)
+
+    def build(s):
+        me = bpy.data.meshes.new(s.name)
+        me.from_pydata(s.V, [], s.F)
+        for m in s.mats:
+            me.materials.append(m)
+        me.polygons.foreach_set('material_index', s.FM)
+        a = me.attributes.new('rand', 'FLOAT', 'FACE')
+        a.data.foreach_set('value', s.FR)
+        if EXPORT:
+            uv = me.attributes.new('uvp', 'FLOAT2', 'CORNER')
+            uv.data.foreach_set('vector', [c for f in s.UVP for q in f for c in q])
+            tw = me.attributes.new('twoside', 'INT', 'FACE')
+            tw.data.foreach_set('value', s.FS)
+        me.update()
+        ob = bpy.data.objects.new(s.name, me)
+        COLL.objects.link(ob)
+        return ob
+
+
+PIECES = []      # (object, group) for the stats table
+
+
+def piece(name, group, role=None):
+    b = B(name)
+    b.group = group
+    b.role = role
+    PIECES.append(b)
+    return b
+
+# ------------------------------------------------------------------ walls
+
+
+def minus(a, b, cuts):
+    segs = [(a, b)]
+    for c0, c1 in sorted(cuts):
+        new = []
+        for s0, s1 in segs:
+            if c1 <= s0 or c0 >= s1:
+                new.append((s0, s1))
+                continue
+            if c0 > s0:
+                new.append((s0, c0))
+            if c1 < s1:
+                new.append((c1, s1))
+        segs = new
+    return [x for x in segs if x[1] - x[0] > 0.05]
+
+
+def topfn(top):
+    return top if callable(top) else (lambda x, t=top: t)
+
+
+def board_layout(x0, x1, breaks, wmin=0.85, wmax=1.3):
+    pts = sorted(set([x0, x1] + [p for p in breaks if x0 + 0.05 < p < x1 - 0.05]))
+    out = []
+    for a, c in zip(pts, pts[1:]):
+        span = c - a
+        n = max(1, round(span / 1.05))
+        ws = [rng.uniform(wmin, wmax) for _ in range(n)]
+        k = span / sum(ws)
+        x = a
+        for w in ws:
+            out.append((x, x + w * k))
+            x += w * k
+    return out
+
+
+def wall_bb(b, x0, x1, zb, top, holes, mb, mbat=None, left_batten=True):
+    """Vertical boards with battens over the seams (board-and-batten)."""
+    mbat = mbat or mb
+    tf = topfn(top)
+    boards = board_layout(x0, x1, [h[0] for h in holes] + [h[1] for h in holes])
+    for a, c in boards:
+        zt = tf((a + c) / 2) + rng.uniform(-0.04, 0.06)
+        segs = [(zb + rng.uniform(0.05, 0.22), zt)]
+        for h0, h1, hz0, hz1 in holes:
+            if a >= h0 - 1e-6 and c <= h1 + 1e-6:
+                segs = [s for seg in segs for s in minus(seg[0], seg[1], [(hz0, hz1)])]
+        for s0, s1 in segs:
+            b.box(a + 0.02, 0.0, s0, c - 0.02, 0.2, s1, mb, 0.03, rot=(rng.gauss(0, 0.004), rng.gauss(0, 0.003), 0))
+    seams = [x for (_, x) in boards[:-1]] + ([x0] if left_batten else [])
+    for x in seams:
+        zt = min(tf(x - 0.3), tf(x + 0.3)) - 0.05
+        cuts = [(hz0 - 0.4, hz1 + 1.0) for h0, h1, hz0, hz1 in holes if h0 - 0.6 <= x <= h1 + 0.6]
+        for s0, s1 in minus(zb + 0.12, zt, cuts):
+            b.box(x - 0.14, -0.12, s0, x + 0.14, 0.0, s1, mbat, 0.03, rot=(0, rng.gauss(0, 0.003), 0))
+
+
+def wall_lap(b, x0, x1, zb, top, holes, m, row=0.85, run=(4.5, 9.0)):
+    """Horizontal lapped boards, staggered butt joints, bottom edge kicked out. run: board lengths
+    (the saloon's run the whole bay). Under a sloped or curved top the top boards are cut to the curve,
+    so the edge follows it cleanly with no trim over it."""
+    tf = topfn(top)
+    z = zb + 0.12
+    while True:
+        z1 = z + row + 0.1
+        xs = [x0 + i * 0.25 for i in range(int((x1 - x0) / 0.25) + 1)]
+        runs, cur = [], None
+        for x in xs:
+            ok = tf(x) >= z + 0.2
+            if ok and cur is None:
+                cur = [x, x]
+            elif ok:
+                cur[1] = x
+            elif cur:
+                runs.append(cur)
+                cur = None
+        if cur:
+            runs.append(cur)
+        if not runs:
+            break
+        for ra, rb in runs:
+            cuts = [(h0, h1) for h0, h1, hz0, hz1 in holes if z < hz1 and z1 > hz0]
+            for s0, s1 in minus(ra, rb, cuts):
+                # where the top dips into this row the boards are cut to it; elsewhere they keep their full length
+                spans, a, full = [], s0, tf(s0 + 0.01) >= z1
+                for x in [s0 + 0.25 * i for i in range(1, int((s1 - s0) / 0.25) + 1)] + [s1]:
+                    f = tf(min(x, s1 - 0.01)) >= z1
+                    if f != full:
+                        spans.append((a, x, full))
+                        a, full = x, f
+                spans.append((a, s1, full))
+                for a, c, full in spans:
+                    hs = [tf(a + (c - a) * k / 8) for k in range(9)]
+                    flat = full or max(hs) - min(hs) < 0.03
+                    p = a
+                    while p < c - 0.05:
+                        q = min(c, p + rng.uniform(*run))
+                        if c - q < 1.5:
+                            q = c
+                        if flat:
+                            zt = min(z1, tf((p + q) / 2))
+                            b.box(p + 0.015, 0.0, z, q - 0.015, 0.17, zt, m, 0.03, rot=(-0.05 + rng.gauss(0, 0.008), 0, rng.gauss(0, 0.002)))
+                        else:
+                            sloped_board(b, p + 0.015, q - 0.015, z, z1, tf, m, 0.0, 0.17, -0.05 + rng.gauss(0, 0.008))
+                        p = q
+        z += row
+    backing(b, x0, x1, zb, tf, holes, m, 0.16, 0.21)
+
+
+def sloped_board(b, p, q, z, z1, tf, m, y0, y1, tilt=0.0, step=0.5):
+    """A board whose top edge follows a sloped or curved wall top (no cap board over it)."""
+    xs = [p] + [k * step for k in range(int(p / step) + 1, int(q / step) + 1) if p + 0.05 < k * step < q - 0.05] + [q]
+    tops = [max(z + 0.04, min(z1, tf(x))) for x in xs]
+    if max(tops) - z < 0.12:
+        return
+    zc = (z + z1) / 2
+    yc = (y0 + y1) / 2
+    pts = [(xs[0], z - zc), (xs[-1], z - zc)] + [(x, t - zc) for x, t in reversed(list(zip(xs, tops)))]
+    pts = [pts[0]] + pts[1:]
+    with b.at(0.0, yc, zc, rx=tilt):
+        b.prism(pts, 'xz', y0 - yc, y1 - yc, m)
+
+
+def backing(b, x0, x1, zb, tf, holes, m, y0, y1, step=2.0):
+    """Boards behind the face, cut around openings: no see-through gaps, and a solid inside for walk-in shells.
+    Under a sloped or curved top the top piece follows it."""
+    pts = sorted(set([x0, x1] + [e for hh in holes for e in hh[:2] if x0 < e < x1] +
+                     [x0 + step * k for k in range(1, int((x1 - x0) / step) + 1) if x0 + step * k < x1 - 0.05]))
+    for a, c in zip(pts, pts[1:]):
+        hs = [tf(a + 0.01 + (c - a - 0.02) * k / 6) for k in range(7)]
+        zt = min(hs) - 0.08
+        cuts = [(hz0, hz1) for h0, h1, hz0, hz1 in holes if h0 < c - 1e-3 and h1 > a + 1e-3]
+        for s0, s1 in minus(zb + 0.1, zt, cuts):
+            b.box(a, y0, s0, c, y1, s1, m, 0.0)
+        if max(hs) - min(hs) > 0.03 and not any(hz1 > zt for h0, h1, hz0, hz1 in holes if h0 < c - 1e-3 and h1 > a + 1e-3):
+            sloped_board(b, a, c, zt, max(hs), lambda x: tf(x) - 0.08, m, y0, y1, 0.0, 0.25)
+
+
+def wall_stucco(b, x0, x1, zb, top, holes, m, res=0.5):
+    tf = topfn(top)
+    nx = max(1, round((x1 - x0) / res))
+    zt_max = max(tf(x0 + (x1 - x0) * i / nx) for i in range(nx + 1))
+    nz = max(1, round((zt_max - zb) / res))
+    seed = rng.random() * 100
+    verts, faces = [], []
+    for j in range(nz + 1):
+        for i in range(nx + 1):
+            x = x0 + (x1 - x0) * i / nx
+            z = min(zb + (zt_max - zb) * j / nz, tf(x))
+            y = -0.07 * noise.noise(Vector((x * 0.3, z * 0.3, seed))) - 0.025 * noise.noise(Vector((x * 1.6, z * 1.6, seed + 7)))
+            if i in (0, nx):
+                y *= 0.3
+            verts.append((x, y - 0.05, z))
+    for j in range(nz):
+        for i in range(nx):
+            cx = x0 + (x1 - x0) * (i + 0.5) / nx
+            cz = zb + (zt_max - zb) * (j + 0.5) / nz
+            if cz > tf(cx):
+                continue
+            if any(h0 < cx < h1 and hz0 < cz < hz1 for h0, h1, hz0, hz1 in holes):
+                continue
+            a = j * (nx + 1) + i
+            faces.append((a, a + 1, a + nx + 2, a + nx + 1))
+    b.raw(verts, faces, m, 0.3)
+    for h0, h1, hz0, hz1 in holes:   # thick reveals
+        b.box(h0 - 0.05, -0.05, hz0, h0, 0.9, hz1, m, 0.0)
+        b.box(h1, -0.05, hz0, h1 + 0.05, 0.9, hz1, m, 0.0)
+        b.box(h0, -0.05, hz1, h1, 0.9, hz1 + 0.05, m, 0.0)
+    backing(b, x0, x1, zb, tf, holes, m, 0.05, 0.6)
+
+
+def wall_brick(b, x0, x1, zb, top, holes, m):
+    tf = topfn(top)
+    if callable(top) and len({round(tf(x0 + (x1 - x0) * f), 3) for f in (0.01, 0.5, 0.99)}) > 1:
+        n = max(1, int((x1 - x0) / 0.5))
+        for i in range(n):   # a shaped top (pediment) is built in narrow strips under the cornice
+            a, c = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
+            wall_brick(b, a, c, zb, tf((a + c) / 2), [h for h in holes if h[0] < c and h[1] > a], m)
+        return
+    zt = tf((x0 + x1) / 2)
+    edges = sorted(set([zb, zt] + [z for h in holes for z in (h[2], h[3]) if zb < z < zt]))
+    for a, c in zip(edges, edges[1:]):
+        cuts = [(h0, h1) for h0, h1, hz0, hz1 in holes if hz0 < c and hz1 > a]
+        for s0, s1 in minus(x0, x1, cuts):
+            b.box(s0, -0.02, a, s1, 0.6, c, m, 0.0, r=0.5)
+    for h0, h1, hz0, hz1 in holes:
+        b.box(h0 - 0.02, 0.0, hz0, h0 + 0.02, 0.8, hz1, m, 0.0)
+        b.box(h1 - 0.02, 0.0, hz0, h1 + 0.02, 0.8, hz1, m, 0.0)
+
+
+def simplify(pts, tol=0.01):
+    """Drop outline points that sit on the line between their neighbours."""
+    out = [pts[0]]
+    for i in range(1, len(pts) - 1):
+        (ax, az), (px, pz), (cx, cz) = out[-1], pts[i], pts[i + 1]
+        dx, dz = cx - ax, cz - az
+        L = math.hypot(dx, dz)
+        if L < 1e-9 or abs((px - ax) * dz - (pz - az) * dx) / L > tol:
+            out.append(pts[i])
+    out.append(pts[-1])
+    return out
+
+
+def wall_flat(b, x0, x1, zb, top, holes, m, y1=0.3):
+    """Export: the wall as a few flat slabs round its openings (front face at y = 0, inside face at y1). The boards
+    are in the tiling texture. A shaped top (gable, arch) is one slab cut to the curve. Every plain slab also
+    gets a collision box, so the wall itself needs no mesh collision."""
+    tf = topfn(top)
+    xs = sorted(set([x0, x1] + [e for h in holes for e in h[:2] if x0 + 1e-3 < e < x1 - 1e-3]))
+    for a, c in zip(xs, xs[1:]):
+        cuts = [(hz0, hz1) for h0, h1, hz0, hz1 in holes if h0 < c - 1e-3 and h1 > a + 1e-3]
+        n = max(2, int((c - a) / 0.25))
+        samp = [a + (c - a) * k / n for k in range(n + 1)]
+        hs = [tf(x) for x in samp]
+        shaped = max(hs) - min(hs) > 0.03
+        segs = minus(zb, max(hs), cuts)
+        for i, (s0, s1) in enumerate(segs):
+            if shaped and s1 > min(hs) + 1e-3:
+                pts = simplify([(a, s0), (c, s0)] + [(x, h) for x, h in reversed(list(zip(samp, hs)))])
+                b.prism(pts, 'xz', 0.0, y1, m)
+                if min(hs) - s0 > 0.2:
+                    solid(b, a, 0.0, s0, c, y1, min(hs))
+            else:
+                b.box(a, 0.0, s0, c, y1, s1, m, 0.0)
+                solid(b, a, 0.0, s0, c, y1, s1)
+
+
+def window_solid(b, style, h):
+    """Flat export: a collision box filling a window opening (the window itself does not collide)."""
+    if FLAT:
+        solid(b, h[0], 0.0, h[2], h[1], 0.6 if style == 'stucco' else 0.3, h[3])
+
+
+def wall(b, style, x0, x1, zb, top, holes, mats):
+    if FLAT:
+        wall_flat(b, x0, x1, zb, top, holes, MAT[TILE_FOR[mats['wall'].name]], 0.6 if style == 'stucco' else 0.3)
+        return
+    if style == 'bb':
+        wall_bb(b, x0, x1, zb, top, holes, mats['wall'], mats.get('batten'))
+    elif style == 'lap':
+        wall_lap(b, x0, x1, zb, top, holes, mats['wall'], run=mats.get('run', (4.5, 9.0)))
+    elif style == 'stucco':
+        wall_stucco(b, x0, x1, zb, top, holes, mats['wall'])
+    elif style == 'brick':
+        wall_brick(b, x0, x1, zb, top, holes, mats['wall'])
+
+# ------------------------------------------------------------------ trims around openings
+
+
+def casing_wood(b, h, m, sill=True):
+    x0, x1, z0, z1 = h
+    zb = z0 if sill else z0 - 0.02
+    b.box(x0 - 0.55, -0.26, zb, x0, 0.03, z1, m, 0.04)
+    b.box(x1, -0.26, zb, x1 + 0.55, 0.03, z1, m, 0.04)
+    b.box(x0 - 0.7, -0.28, z1, x1 + 0.7, 0.03, z1 + 0.8, m, 0.04)
+    b.box(x0 - 0.9, -0.48, z1 + 0.8, x1 + 0.9, 0.05, z1 + 1.02, m, 0.04)
+    if sill:
+        b.box(x0 - 0.85, -0.6, z0 - 0.24, x1 + 0.85, 0.05, z0, m, 0.04, rot=(-0.06, 0, 0))
+        b.box(x0 - 0.45, -0.2, z0 - 0.85, x1 + 0.45, 0.02, z0 - 0.24, m, 0.03)
+
+
+def casing_timber(b, h, m, sill=True):
+    x0, x1, z0, z1 = h
+    b.box(x0 - 0.9, -0.45, z1, x1 + 0.9, 0.35, z1 + 0.95, m, 0.08, rot=(0, rng.gauss(0, 0.01), 0))
+    b.box(x0 - 0.5, -0.32, z0 - (0.0 if sill else 0.02), x0, 0.35, z1, m, 0.07)
+    b.box(x1, -0.32, z0, x1 + 0.5, 0.35, z1, m, 0.07)
+    if sill:
+        b.box(x0 - 0.7, -0.5, z0 - 0.55, x1 + 0.7, 0.35, z0, m, 0.07)
+
+
+def casing_brick(b, h, m, sill=True):
+    """Plain brick: a slightly proud brick course over the opening and a wooden sill, nothing else."""
+    x0, x1, z0, z1 = h
+    b.box(x0 - 0.5, -0.1, z1, x1 + 0.5, 0.3, z1 + 0.95, MAT['brick'], 0.02)
+    if sill:
+        b.box(x0 - 0.3, -0.42, z0 - 0.3, x1 + 0.3, 0.3, z0, m, 0.04, rot=(-0.06, 0, 0))
+
+
+def casing(b, style, h, mats, sill=True):
+    {'bb': casing_wood, 'lap': casing_wood, 'stucco': casing_timber, 'brick': casing_brick}[style](b, h, mats['trim'], sill)
+
+# ------------------------------------------------------------------ inserts: windows and doors
+
+
+def sash(b, x0, x1, z0, z1, y, mf, cols, rows, bottom=0.22):
+    t = 0.2
+    b.box(x0, y, z0, x0 + t, y + 0.13, z1, mf, 0.025)
+    b.box(x1 - t, y, z0, x1, y + 0.13, z1, mf, 0.025)
+    b.box(x0 + t, y, z1 - t, x1 - t, y + 0.13, z1, mf, 0.025)
+    b.box(x0 + t, y, z0, x1 - t, y + 0.13, z0 + bottom, mf, 0.025)
+    gx0, gx1, gz0, gz1 = x0 + t, x1 - t, z0 + bottom, z1 - t
+    b.box(gx0, y + 0.06, gz0, gx1, y + 0.08, gz1, MAT['glass'], 0.0)
+    for i in range(1, cols):
+        x = gx0 + (gx1 - gx0) * i / cols
+        b.box(x - 0.045, y + 0.015, gz0, x + 0.045, y + 0.115, gz1, mf, 0.015)
+    for j in range(1, rows):
+        z = gz0 + (gz1 - gz0) * j / rows
+        b.box(gx0, y + 0.015, z - 0.045, gx1, y + 0.115, z + 0.045, mf, 0.015)
+
+
+def curtain(b, x0, x1, z0, z1, y=0.75):
+    n = int((x1 - x0) / 0.3) + 1
+    verts = []
+    for i in range(n + 1):
+        x = x0 + (x1 - x0) * i / n
+        yy = y + (0.09 if i % 2 else 0.0)
+        verts += [(x, yy, z0), (x, yy, z1)]
+    b.raw(verts, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)], MAT['lace'])
+
+
+def window_sash(b, h, mf, lites=(2, 3), lace=False):
+    x0, x1, z0, z1 = h
+    for xx in (x0, x1 - 0.25):
+        b.box(xx, 0.0, z0, xx + 0.25, 0.55, z1, mf, 0.02)
+    b.box(x0, 0.0, z1 - 0.25, x1, 0.55, z1, mf, 0.02)
+    b.box(x0, -0.05, z0, x1, 0.55, z0 + 0.2, mf, 0.02)
+    zm = (z0 + z1) / 2
+    sash(b, x0 + 0.25, x1 - 0.25, z0 + 0.2, zm + 0.07, 0.2, mf, lites[0], lites[1], 0.3)
+    sash(b, x0 + 0.25, x1 - 0.25, zm - 0.07, z1 - 0.25, 0.34, mf, lites[0], lites[1])
+    if lace:
+        curtain(b, x0 + 0.3, x1 - 0.3, z0 + 0.3, z1 - 0.35)
+
+
+def window_shop(b, h, mf, cols=4, rows=3):
+    x0, x1, z0, z1 = h
+    t = 0.32
+    b.box(x0, -0.05, z0, x0 + t, 0.4, z1, mf, 0.03)
+    b.box(x1 - t, -0.05, z0, x1, 0.4, z1, mf, 0.03)
+    b.box(x0, -0.05, z1 - t, x1, 0.4, z1, mf, 0.03)
+    b.box(x0, -0.05, z0, x1, 0.4, z0 + 0.4, mf, 0.03)
+    gx0, gx1, gz0, gz1 = x0 + t, x1 - t, z0 + 0.4, z1 - t
+    b.box(gx0, 0.2, gz0, gx1, 0.22, gz1, MAT['glass'], 0.0)
+    for i in range(1, cols):
+        x = gx0 + (gx1 - gx0) * i / cols
+        b.box(x - 0.06, 0.08, gz0, x + 0.06, 0.2, gz1, mf, 0.02)
+    for j in range(1, rows):
+        z = gz0 + (gz1 - gz0) * j / rows
+        b.box(gx0, 0.08, z - 0.06, gx1, 0.2, z + 0.06, mf, 0.02)
+
+
+def door_frame(b, h, mf):
+    x0, x1, z0, z1 = h
+    b.box(x0, 0.0, z0, x0 + 0.25, 0.6, z1, mf, 0.02)
+    b.box(x1 - 0.25, 0.0, z0, x1, 0.6, z1, mf, 0.02)
+    b.box(x0, 0.0, z1 - 0.25, x1, 0.6, z1, mf, 0.02)
+    b.box(x0 - 0.1, -0.15, z0 - 0.12, x1 + 0.1, 0.6, z0 + 0.08, MAT['brown_h'], 0.03)   # raised sill, never flush with a floor
+
+
+def strap(b, x0, z, length, y, side=1):
+    b.box(x0, y - 0.08, z - 0.13, x0 + side * length, y, z + 0.13, MAT['iron'], 0.02)
+    b.lathe((x0 + side * length, y - 0.04, z), [(0.0, -0.04), (0.2, -0.04), (0.2, 0.04), (0.0, 0.04)], MAT['iron'], 10, 'Y')
+    for k in range(3):
+        b.lathe((x0 + side * (0.4 + k * length / 3.2), y - 0.1, z), [(0.0, 0.0), (0.06, 0.0), (0.05, 0.05), (0.0, 0.07)], MAT['iron'], 6, 'Y')
+
+
+def door_plank(b, h, mf, mleaf):
+    x0, x1, z0, z1 = h
+    door_frame(b, h, mf)
+    lx0, lx1 = x0 + 0.25, x1 - 0.25
+    with b.hinge(lx0, 0.45, PI / 2 if OPEN_DOORS else 0.0):   # built open for the game, so players walk in
+        for a, c in board_layout(lx0, lx1, [], 0.9, 1.25):
+            b.box(a + 0.02, 0.25, z0 + 0.03, c - 0.02, 0.45, z1 - 0.25, mleaf, 0.03)
+        for z in (z0 + 1.6, z1 - 1.9):
+            strap(b, lx0 + 0.1, z, 2.6, 0.25)
+        b.lathe((lx1 - 0.55, 0.12, z0 + 4.3), [(0.0, -0.15), (0.13, -0.15), (0.13, 0.0), (0.0, 0.0)], MAT['iron'], 10, 'Y')
+        b.box(lx1 - 0.75, 0.15, z0 + 4.1, lx1 - 0.35, 0.25, z0 + 4.9, MAT['iron'], 0.02)
+
+
+def door_glazed(b, h, mf, mleaf, lites=(2, 3)):
+    x0, x1, z0, z1 = h
+    door_frame(b, h, mf)
+    lx0, lx1, top = x0 + 0.25, x1 - 0.25, z1 - 0.25
+    y0, y1 = 0.22, 0.45
+    with b.hinge(lx0, y1, PI / 2 if OPEN_DOORS else 0.0):
+        glazed_leaf(b, lx0, lx1, top, z0, y0, y1, mleaf, lites)
+
+
+def glazed_leaf(b, lx0, lx1, top, z0, y0, y1, mleaf, lites):
+    b.box(lx0, y0, z0, lx0 + 0.55, y1, top, mleaf, 0.03)
+    b.box(lx1 - 0.55, y0, z0, lx1, y1, top, mleaf, 0.03)
+    b.box(lx0 + 0.55, y0, top - 0.55, lx1 - 0.55, y1, top, mleaf, 0.03)
+    b.box(lx0 + 0.55, y0, z0 + 3.6, lx1 - 0.55, y1, z0 + 4.3, mleaf, 0.03)
+    b.box(lx0 + 0.55, y0, z0, lx1 - 0.55, y1, z0 + 0.9, mleaf, 0.03)
+    xm = (lx0 + lx1) / 2
+    b.box(xm - 0.25, y0, z0 + 0.9, xm + 0.25, y1, z0 + 3.6, mleaf, 0.03)
+    for a, c in ((lx0 + 0.55, xm - 0.25), (xm + 0.25, lx1 - 0.55)):
+        b.box(a, y0 + 0.08, z0 + 0.9, c, y1, z0 + 3.6, mleaf, 0.03)
+        b.box(a + 0.25, y0 - 0.02, z0 + 1.15, c - 0.25, y1, z0 + 3.35, mleaf, 0.12)
+    gx0, gx1, gz0, gz1 = lx0 + 0.55, lx1 - 0.55, z0 + 4.3, top - 0.55
+    b.box(gx0, y0 + 0.1, gz0, gx1, y0 + 0.12, gz1, MAT['glass'], 0.0)
+    for i in range(1, lites[0]):
+        x = gx0 + (gx1 - gx0) * i / lites[0]
+        b.box(x - 0.05, y0 + 0.03, gz0, x + 0.05, y0 + 0.11, gz1, mleaf, 0.015)
+    for j in range(1, lites[1]):
+        z = gz0 + (gz1 - gz0) * j / lites[1]
+        b.box(gx0, y0 + 0.03, z - 0.05, gx1, y0 + 0.11, z + 0.05, mleaf, 0.015)
+    curtain(b, gx0, gx1, gz0, gz1, 0.62)
+    b.lathe((lx1 - 0.45, y0, z0 + 4.0), [(0.0, 0.0), (0.06, 0.0), (0.06, -0.18), (0.16, -0.22), (0.14, -0.36), (0.0, -0.38)], MAT['brass'], 10, 'Y')
+
+
+def batwings(b, h, mf, mleaf):
+    x0, x1, z0, z1 = h
+    door_frame(b, h, mf)
+    xm = (x0 + x1) / 2
+    for a, c, side in ((x0 + 0.3, xm - 0.04, 1), (xm + 0.04, x1 - 0.3, -1)):
+        lo, hi = z0 + 1.4, z0 + 4.9   # knee to shoulder on a 5.2-stud player, so heads show over them
+        with b.hinge(a if side == 1 else c, 0.08, (side * PI / 2) if OPEN_DOORS else 0.0):
+            batwing_leaf(b, a, c, side, lo, hi, mleaf)
+
+
+def batwing_leaf(b, a, c, side, lo, hi, mleaf):
+    if True:
+        b.box(a, -0.12, lo, a + 0.3, 0.08, hi + (0.5 if side == 1 else 0.0), mleaf, 0.03)
+        b.box(c - 0.3, -0.12, lo, c, 0.08, hi + (0.0 if side == 1 else 0.5), mleaf, 0.03)
+        b.box(a, -0.12, lo, c, 0.08, lo + 0.45, mleaf, 0.03)
+        n = 7
+        for k in range(n):   # curved top rail in steps
+            u0, u1 = a + (c - a) * k / n, a + (c - a) * (k + 1) / n
+            f = (k + 0.5) / n
+            lift = 0.5 * ((1 - f) if side == 1 else f) ** 2
+            b.box(u0, -0.12, hi - 0.4 + lift, u1 + 0.01, 0.08, hi + lift, mleaf, 0.02)
+        z = lo + 0.55
+        while z < hi - 0.5:
+            b.box(a + 0.3, -0.05, z, c - 0.3, 0.02, z + 0.3, mleaf, 0.01, rot=(0.6, 0, 0))
+            z += 0.32
+        for zz in (lo + 0.8, hi - 0.6):
+            b.box(a if side == 1 else c - 0.02, -0.16, zz, (a + 0.02) if side == 1 else c, 0.0, zz + 0.4, MAT['iron'], 0.0)
+
+
+def door_heavy(b, h, mf):
+    x0, x1, z0, z1 = h
+    door_plank(b, h, mf, MAT['dark_v'])
+    for z in (z0 + 1.2, (z0 + z1) / 2, z1 - 1.5):
+        b.box(x0 + 0.3, 0.12, z - 0.18, x1 - 0.3, 0.22, z + 0.18, MAT['iron'], 0.02)
+        for k in range(7):
+            xx = x0 + 0.6 + k * (x1 - x0 - 1.2) / 6
+            b.lathe((xx, 0.12, z), [(0, 0), (0.07, 0), (0.05, -0.05), (0, -0.06)], MAT['iron'], 6, 'Y')
+    xm = (x0 + x1) / 2
+    b.box(xm - 0.7, 0.1, z1 - 3.6, xm + 0.7, 0.22, z1 - 2.4, MAT['iron'], 0.02)
+    for k in range(4):
+        xx = xm - 0.5 + k / 3
+        b.box(xx - 0.05, 0.04, z1 - 3.5, xx + 0.05, 0.12, z1 - 2.5, MAT['iron'], 0.0)
+
+
+def bars(b, h, y, gap=0.45):
+    """Round iron bars across an opening, two flat cross straps."""
+    x0, x1, z0, z1 = h
+    n = max(2, int((x1 - x0) / gap))
+    for i in range(1, n):
+        x = x0 + (x1 - x0) * i / n
+        b.lathe((x, y, z0 - 0.1), [(0.0, 0.0), (0.075, 0.0), (0.075, z1 - z0 + 0.2), (0.0, z1 - z0 + 0.2)], MAT['iron'], 6 if FLAT else 8)
+    for z in (z0 + (z1 - z0) * 0.3, z0 + (z1 - z0) * 0.7):
+        b.box(x0, y - 0.12, z - 0.1, x1, y - 0.06, z + 0.1, MAT['iron'], 0.01)
+
+
+def window_barred(b, h, mf):
+    bars(b, h, 0.3)
+
+
+# ------------------------------------------------------------------ story modules
+# A module is one 4- or 8-stud bay of one story: its wall, its opening, its casing.
+
+OPEN = {   # opening rectangle relative to the module: (x offset from centre, half width, z0, z1) from the story floor
+    'window': (1.8, 4.2, 10.2), 'shop': (3.2, 2.4, 9.0), 'door': (3.0, 0.0, 9.0), 'barred': (2.0, 5.2, 9.6),
+    'tall': (1.8, 3.4, 10.4),
+}
+
+
+def module(name, group, style, kind, mats, x0, w, zb, floor, top, variant=None, lace=False):
+    """Build one story module as two pieces: the wall (with casing) and its insert."""
+    bw = piece(name, group, 'wall')
+    hole = None
+    if kind in OPEN:
+        hw, a, c = OPEN[kind]
+        xc = x0 + w / 2
+        base = floor if kind in ('door', 'shop') else zb
+        hole = (xc - hw, xc + hw, base + a, base + c)
+    holes = [hole] if hole else []
+    wall(bw, style, x0, x0 + w, zb, top, holes, mats)
+    if hole:
+        casing(bw, style, hole, mats, sill=kind not in ('door',))
+        if kind != 'door':
+            window_solid(bw, style, hole)
+        if kind == 'door':
+            door_probe(bw, hole)
+        bi = piece(name + '_' + (variant or kind), group, 'door' if kind == 'door' else 'window')
+        mf = mats['trim']
+        if kind == 'window':
+            window_sash(bi, hole, mf, lace=lace)
+        elif kind == 'tall':
+            window_sash(bi, hole, mf, (1, 2), lace=lace)
+        elif kind == 'shop':
+            window_shop(bi, hole, mf)
+        elif kind == 'barred':
+            window_barred(bi, hole, mf)
+        if kind in ('window', 'tall') and variant == 'bars':
+            bars(bi, hole, 0.1, 0.5)
+        if kind == 'door':
+            v = variant or 'plank'
+            if v == 'plank':
+                door_plank(bi, hole, mf, MAT['dark_v'])
+            elif v == 'glazed':
+                door_glazed(bi, hole, mf, mats.get('door', MAT['green_v']))
+            elif v == 'batwing':
+                batwings(bi, hole, mf, mats.get('door', MAT['brown_v']))
+            elif v == 'heavy':
+                door_heavy(bi, hole, mf)
+    return bw
+
+
+def belt(b, x0, x1, z, m, deep=0.32):
+    b.box(x0, -deep, z - 0.45, x1, 0.02, z + 0.45, m, 0.04)
+    b.box(x0, -deep - 0.18, z + 0.45, x1, 0.02, z + 0.62, m, 0.03)
+
+
+def corner(b, x, z0, z1, m, side):
+    b.box(x - 0.35 if side < 0 else x - 0.25, -0.3, z0, x + 0.25 if side < 0 else x + 0.35, 0.25, z1, m, 0.04)
+
+# ------------------------------------------------------------------ false fronts and cornices
+
+
+def cornice(b, pts, mcap, mfr, brackets=True, cap_y=(-0.65, 0.35), frieze=1.1):
+    for (px, pz), (qx, qz) in zip(pts, pts[1:]):
+        dx, dz = qx - px, qz - pz
+        L = math.hypot(dx, dz)
+        if L < 1e-3:
+            continue
+        ang = math.atan2(dz, dx)
+        with b.at(px, 0, pz, ry=-ang):
+            b.box(-0.22, cap_y[0], 0.0, L + 0.22, cap_y[1], 0.36, mcap, 0.05)
+            b.box(-0.1, cap_y[0] + 0.12, -0.18, L + 0.1, cap_y[1], 0.0, mcap, 0.03)
+            if abs(dz) < 1e-3 and L > 1.0 and frieze:
+                b.box(0.0, -0.3, -0.18 - frieze, L, 0.02, -0.18, mfr, 0.03)
+                if brackets:
+                    n = max(1, int(L / 1.9))
+                    for k in range(n + 1):
+                        u = 0.35 + (L - 0.7) * k / n
+                        prof = [(0.0, 0.0), (-0.62, 0.0), (-0.62, -0.15), (-0.2, -0.45), (-0.1, -0.9), (0.0, -1.0)]
+                        b.prism([(y, z - 0.18) for y, z in prof], 'yz', u - 0.15, u + 0.15, mcap)
+
+
+def sign_board(bb, x0, x1, z0, z1, text, font, mboard, mink, mframe, y=-0.42, letter=0.62, depth=0.035):
+    rows = max(2, round((z1 - z0) / 0.9))
+    for k in range(rows):
+        a = z0 + (z1 - z0) * k / rows
+        c = z0 + (z1 - z0) * (k + 1) / rows
+        bb.box(x0, y, a + 0.01, x1, y + 0.18, c - 0.01, mboard, 0.03)
+    for (p0, q0, p1, q1) in ((x0 - 0.22, z0 - 0.22, x1 + 0.22, z0), (x0 - 0.22, z1, x1 + 0.22, z1 + 0.22), (x0 - 0.22, z0, x0, z1), (x1, z0, x1 + 0.22, z1)):
+        bb.box(p0, y - 0.08, q0, p1, y + 0.2, q1, mframe, 0.03)
+    if text:
+        text_mesh(bb.name + '_Text', text, font, (z1 - z0) * letter, ((x0 + x1) / 2, y, (z0 + z1) / 2), mink, depth, (x1 - x0) * 0.88)
+
+
+def wall_letters(bb, x0, x1, z0, z1, text, font, mink, face_y, letter=0.62, thick=0.14):
+    """Cut-out letters straight on the boards, no sign board behind them. face_y: the most forward point of the
+    wall there; the letters stand 0.02 in front of it, so nothing touches or overlaps."""
+    if FLAT:
+        face_y = 0.0   # flat walls: no battens or kicked-out boards stand forward
+    o = text_mesh(bb.name + '_Text', text, font, (z1 - z0) * letter, ((x0 + x1) / 2, face_y, (z0 + z1) / 2), mink, 0.05, (x1 - x0) * 0.88)
+    ys = [v.co.y for v in o.data.vertices]
+    lo, hi = min(ys), max(ys)
+    back = face_y - 0.02
+    for v in o.data.vertices:
+        v.co.y = back - (hi - v.co.y) * thick / (hi - lo)
+    return o
+
+
+FONT_CACHE = {}
+
+
+def text_mesh(name, body, font, height, center, mat, depth, maxw):
+    if font not in FONT_CACHE:
+        FONT_CACHE[font] = bpy.data.fonts.load(FONTS + font, check_existing=True)
+    cu = bpy.data.curves.new(name, 'FONT')
+    cu.body = body
+    cu.font = FONT_CACHE[font]
+    cu.size = 1.0
+    cu.align_x = 'CENTER'
+    cu.extrude = depth
+    cu.resolution_u = 4
+    ob = bpy.data.objects.new(name + '_tmp', cu)
+    COLL.objects.link(ob)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(dg))
+    bpy.data.objects.remove(ob)
+    xs = [v.co.x for v in me.vertices]
+    ys = [v.co.y for v in me.vertices]
+    w, h = max(xs) - min(xs), max(ys) - min(ys)
+    s = height / h
+    if w * s > maxw:
+        s = maxw / w
+    cx, cy = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2
+    me.transform(Matrix.Translation(Vector(center) + Vector((0, -depth - 0.005, 0))) @ Matrix.Rotation(PI / 2, 4, 'X') @ Matrix.Scale(s, 4) @ Matrix.Translation((-cx, -cy, 0)))
+    me.materials.append(mat)
+    o = bpy.data.objects.new(name, me)
+    COLL.objects.link(o)
+    return o
+
+# ------------------------------------------------------------------ porches, balconies, boardwalks
+
+
+def boardwalk(b, x0, x1, depth, steps=()):
+    """Deck planks run from the wall to the street; a rim board along the front."""
+    if FLAT:
+        b.box(x0, -depth, DECK - 0.2, x1, -0.02, DECK, MAT['t_deck'], 0.0)
+        b.box(x0, -depth - 0.12, 0.0, x1, -depth + 0.2, DECK - 0.2, MAT['brown_h'], 0.04)
+        solid(b, x0, -depth - 0.12, 0.0, x1, 0.0, DECK)
+        for sx0, sx1 in steps:
+            solid(b, sx0, -depth - 1.6, 0.0, sx1, -depth - 0.1, DECK / 2)
+            b.box(sx0, -depth - 1.6, DECK / 2 - 0.18, sx1, -depth - 0.1, DECK / 2, MAT['t_deck'], 0.0)
+            b.box(sx0, -depth - 1.6, 0.0, sx1, -depth - 1.3, DECK / 2 - 0.18, MAT['brown_h'], 0.03)
+        return
+    for a, c in board_layout(x0, x1, [], 0.65, 0.92):
+        y0 = -depth + rng.uniform(0.0, 0.12)
+        if rng.random() < 0.07:
+            y0 += rng.uniform(0.3, 1.2)
+        b.box(a + 0.03, y0, DECK - 0.2 + rng.gauss(0, 0.015), c - 0.03, -0.02, DECK + rng.gauss(0, 0.015), MAT['deck'], 0.035,
+              rot=(rng.gauss(0, 0.004), rng.gauss(0, 0.01), 0))
+    b.box(x0, -depth - 0.12, 0.0, x1, -depth + 0.2, DECK - 0.2, MAT['brown_h'], 0.04)
+    solid(b, x0, -depth - 0.12, 0.0, x1, 0.0, DECK)
+    for yy in (-depth + 1.5, -1.5):
+        b.box(x0, yy - 0.3, 0.0, x1, yy + 0.3, DECK - 0.2, MAT['brown_h'], 0.03)
+    for sx0, sx1 in steps:
+        solid(b, sx0, -depth - 1.6, 0.0, sx1, -depth - 0.1, DECK / 2)
+        for a, c in board_layout(sx0, sx1, [], 0.7, 0.95):
+            b.box(a + 0.03, -depth - 1.6, DECK / 2 - 0.18, c - 0.03, -depth - 0.1, DECK / 2, MAT['deck'], 0.035, rot=(0, rng.gauss(0, 0.01), 0))
+        b.box(sx0, -depth - 1.6, 0.0, sx1, -depth - 1.3, DECK / 2 - 0.18, MAT['brown_h'], 0.03)
+
+
+def post(b, x, y, z0, z1, m, size=0.72):
+    lean = (rng.gauss(0, 0.006), rng.gauss(0, 0.006), rng.gauss(0, 0.02))
+    b.box(x - size / 2, y - size / 2, z0, x + size / 2, y + size / 2, z1, m, 0.09, rot=lean)
+
+
+def bracket_curved(b, x, y, z, side, m, L=1.7):
+    pts = [(0.0, 0.0), (L, 0.0), (L, -0.28)]
+    r = L - 0.28
+    for k in range(1, 8):
+        a = PI / 2 + (PI / 2) * k / 8
+        pts.append((L + r * math.cos(a), -L + r * math.sin(a)))
+    pts += [(0.28, -L), (0.0, -L)]
+    b.prism([(x + side * u, z + v) for u, v in pts], 'xz', y - 0.17, y + 0.17, m)
+
+
+def porch(b, x0, x1, depth, posts, beam_z=11.0, wall_z=12.7, roof='tin', brace='diag', post_size=0.72):
+    yb = -depth + 0.4
+    for px in posts:
+        post(b, px, yb, DECK, beam_z, MAT['brown_v'], post_size)
+        solid(b, px - post_size / 2, yb - post_size / 2, DECK, px + post_size / 2, yb + post_size / 2, beam_z)
+        for side in (-1, 1):
+            if brace == 'none' or (side < 0 and px - 1.0 < x0) or (side > 0 and px + 1.0 > x1):
+                continue
+            if brace == 'curved':
+                bracket_curved(b, px + side * 0.36, yb, beam_z, side, MAT['brown_v'])
+            else:
+                b.beam((px + side * 0.3, yb, beam_z - 1.9), (px + side * 2.1, yb, beam_z - 0.05), 0.3, 0.38, MAT['brown_h'], up=(0, 1, 0))
+    b.box(x0 - 0.3, yb - 0.42, beam_z, x1 + 0.3, yb + 0.42, beam_z + 0.95, MAT['brown_h'], 0.06)
+    top_front = beam_z + 0.95
+    eave_y = -depth - 0.9
+    slope = (wall_z - top_front) / (0 - yb)
+    z_eave = top_front - slope * (yb - eave_y)
+    solid_beam(b, ((x0 + x1) / 2, 0.0, wall_z + 0.15), ((x0 + x1) / 2, eave_y, z_eave + 0.15), x1 - x0 + 0.8, 0.3)
+    x = x0 + 0.2
+    while x < x1:
+        b.beam((x, 0.0, wall_z - 0.25), (x, eave_y + 0.2, z_eave - 0.25), 0.28, 0.5, MAT['brown_y'])
+        x += 2.0
+    b.box(x0, -0.35, wall_z - 1.1, x1, 0.0, wall_z - 0.5, MAT['brown_h'], 0.04)   # ledger
+    if FLAT:
+        b.beam(((x0 + x1) / 2, 0.15, wall_z + 0.09), ((x0 + x1) / 2, eave_y, z_eave + 0.09), x1 - x0 + 0.8, 0.12,
+               MAT['t_tin'] if roof == 'tin' else MAT['t_deck'], 0.0)
+    elif roof == 'tin':
+        sheet = 2.6
+        x = x0 - 0.4
+        while x < x1 + 0.4:
+            w = min(sheet, x1 + 0.4 - x)
+            dz = rng.uniform(0, 0.03)
+            corrugated(b, (x, 0.15, wall_z + 0.03 + dz), (w + 0.15, 0, 0), (0, eave_y - 0.15, z_eave - wall_z), MAT['tin'])
+            x += sheet
+    else:
+        for a, c in board_layout(x0 - 0.4, x1 + 0.4, [], 0.8, 1.2):
+            b.beam(((a + c) / 2, 0.1, wall_z + 0.12), ((a + c) / 2, eave_y, z_eave + 0.12), c - a - 0.06, 0.16, MAT['brown_y'], 0.03)
+
+
+def corrugated(b, p0, u, v, m, pitch=0.42, amp=0.075):
+    p0, u, v = Vector(p0), Vector(u), Vector(v)
+    U = u.length
+    uu = u.normalized()
+    n = uu.cross(v.normalized()).normalized()
+    if n.z < 0:
+        n = -n
+    steps = max(2, int(U / pitch * 6))
+    verts = []
+    for i in range(steps + 1):
+        t = U * i / steps
+        off = n * amp * math.sin(2 * PI * t / pitch)
+        verts.append(p0 + uu * t + off)
+        verts.append(p0 + uu * t + off + v)
+    faces = [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(steps)]
+    uvp = None
+    if EXPORT:
+        vn = v.normalized()
+        vuv = [(q.dot(vn), (k // 2) / steps) for k, q in enumerate(verts)]
+        uvp = [[vuv[k] for k in f] for f in faces]
+    b.raw(verts, faces, m, uvp=uvp, twoside=True)
+
+
+# ------------------------------------------------------------------ roofs and side walls
+
+
+def shingle_roof(b, x0, x1, y0, y1, eave_z, pitch_deg, exp=0.72):
+    """Gable roof (ridge front to back) of split wood shingles. Each shingle is a tilted quad plus its butt
+    edge, so courses overlap like the real thing; a board sheathing underneath closes the gaps."""
+    p = math.radians(pitch_deg)
+    tp = math.tan(p)
+    half = (x1 - x0) / 2
+    xr = x0 + half
+    ridge = eave_z + tp * half
+    over = 1.1
+    for side in (-1, 1):
+        E = Vector((xr + side * (half + over), 0.0, eave_z - tp * over))
+        R = Vector((xr, 0.0, ridge))
+        u = R - E
+        L = u.length
+        u.normalize()
+        n = Vector((side * math.sin(p), 0.0, math.cos(p)))
+        Y = Vector((0.0, 1.0, 0.0))
+
+        def P(s, y, h):
+            return E + u * s + Y * y + n * h
+
+        quad = [P(0, y0, 0), P(0, y1, 0), P(L, y1, 0), P(L, y0, 0)]
+        b.raw(quad, [(0, 1, 2, 3) if side > 0 else (3, 2, 1, 0)], MAT['brown_y'])
+        s = 0.0
+        while s < L - 0.3:
+            st = min(L, s + exp * 2.4)
+            y = y0 - 0.12
+            while y < y1 + 0.1:
+                w = rng.uniform(0.55, 1.25)
+                ya, yb = y + 0.025, min(y + w, y1 + 0.12) - 0.025
+                sb = max(0.0, s + rng.uniform(-0.05, 0.05))
+                hb = 0.13 + rng.uniform(-0.02, 0.035)
+                v = [P(sb, ya, hb), P(sb, yb, hb), P(st, yb, 0.01), P(st, ya, 0.01), P(sb, ya, 0.0), P(sb, yb, 0.0)]
+                f = [(0, 1, 2, 3), (4, 5, 1, 0)]
+                b.raw(v, f if side > 0 else [tuple(reversed(q)) for q in f], MAT['shingle'])
+                y += w
+            s += exp
+        b.beam(E + Vector((0, y0, -0.35)), E + Vector((0, y1, -0.35)), 0.2, 0.7, MAT['brown_h'])   # eave fascia
+        with b.at(xr, 0.0, ridge + 0.15, ry=side * p):
+            b.box(min(0.0, side * 1.0), y0 - 0.15, 0.0, max(0.0, side * 1.0), y1 + 0.15, 0.13, MAT['shingle'], 0.03)
+    return ridge
+
+
+def rake_boards(b, xr, half, eave_z, ridge, y, pitch_deg, m):
+    """Fascia boards up the gable edges of a front-gable roof."""
+    tp = math.tan(math.radians(pitch_deg))
+    for side in (-1, 1):
+        xe, ze = xr + side * (half + 1.1), eave_z - tp * 1.1
+        b.beam((xe, y, ze - 0.3), (xr, y, ridge - 0.3), 0.22, 1.0, m)
+
+
+def stovepipe(b, x, y, z0, h=7.0):
+    b.lathe((x, y, z0), [(0.0, 0.0), (0.42, 0.0), (0.42, h), (0.0, h)], MAT['iron'], 12)
+    b.lathe((x, y, z0 + h), [(0.0, 0.0), (0.5, 0.0), (0.5, 0.15), (0.95, 0.65), (0.0, 0.95)], MAT['iron'], 12)
+    b.lathe((x, y, z0 - 0.1), [(0.0, 0.0), (0.9, 0.0), (0.42, 0.6), (0.0, 0.6)], MAT['tin'], 12)
+
+
+def boxed_cap(b, x0, x1, z, m, proj=1.0):
+    """Bodie-style false-front top: frieze board, boxed soffit, crown board and drip."""
+    b.box(x0, -0.34, z - 1.25, x1, 0.02, z - 0.3, m, 0.04)
+    b.box(x0 - 0.35, -proj, z - 0.42, x1 + 0.35, 0.02, z - 0.05, m, 0.04)
+    b.box(x0 - 0.55, -proj - 0.2, z - 0.05, x1 + 0.55, 0.12, z + 0.32, m, 0.05)
+    b.box(x0 - 0.45, -proj - 0.1, z + 0.32, x1 + 0.45, 0.05, z + 0.42, m, 0.03)
+
+
+def boxed_front(b, X, segs, m):
+    """Caps on every step of a false front, and a board up each exposed step edge."""
+    for a, c, top in segs:
+        boxed_cap(b, X + a, X + c, top, m)
+    for (a, c, t), (a2, c2, t2) in zip(segs, segs[1:]):
+        lo, hi = sorted((t, t2))
+        x = X + c
+        side = 1 if t2 > t else -1   # the board sits on the face of the taller step
+        corner(b, x, lo - 0.3, hi - 0.4, m, -side)
+
+
+def arch_fn(a0, a1, spring, crown):
+    """Segment of a circle from a0 to a1 (measured from the building's left corner), springing at
+    `spring` and rising to `crown` in the middle."""
+    half, rise = (a1 - a0) / 2, crown - spring
+    R = (half * half + rise * rise) / (2 * rise)
+    return lambda xl: spring + math.sqrt(max(0.0, R * R - (xl - a0 - half) ** 2)) - (R - rise)
+
+
+def painted(name, text, x, z, height, maxw, y=-0.05, font='ROCKEB.TTF', m=None):
+    """Sign paint straight on the boards or brick (a decal in game). No shadow: it is paint."""
+    o = text_mesh(name, text, font, height, (x, y, z), m or MAT['ghost'], 0.004, maxw)
+    o.visible_shadow = False
+    return o
+
+
+def gable_roof(b, x0, x1, y0, y1, eave_z, pitch_deg, m=None, trim=None):
+    m = m or MAT['tin']
+    half = (x1 - x0) / 2
+    rise = math.tan(math.radians(pitch_deg)) * half
+    xr = x0 + half
+    ridge = eave_z + rise
+    over = 0.9
+    for side in (-1, 1):
+        xe = xr + side * (half + over)
+        ze = eave_z - math.tan(math.radians(pitch_deg)) * over
+        y = y0
+        if FLAT:
+            ym = (y0 + y1 + 0.12) / 2
+            b.beam((xr, ym, ridge + 0.11), (xe, ym, ze + 0.11), y1 - y0 + 0.12, 0.12, MAT['t_tin'], 0.0)
+            y = y1
+        while y < y1:
+            w = min(2.6, y1 - y)
+            corrugated(b, (xr, y, ridge + 0.05), (0, w + 0.12, 0), (xe - xr, 0, ze - ridge), m)
+            y += 2.6
+        b.beam((xe, y0, ze - 0.3), (xe, y1, ze - 0.3), 0.18, 0.6, trim or MAT['brown_h'])
+    b.box(xr - 0.45, y0, ridge - 0.1, xr + 0.45, y1, ridge + 0.32, MAT['tin'], 0.1)
+    return ridge
+
+
+def side_wall(name, group, style, mats, X, W, D, zb, top, windows=(), insert='sash', right=None, doors=(), sides=(-1, 1), floor=None,
+              corners=(-1, 1)):
+    """Side walls reuse the wall pieces, turned 90 degrees. Openings are measured from the street front (y)
+    on both sides. right: other windows for the right wall; doors: (side, y0, y1) open doorways."""
+    out = []
+    z0d = floor if floor is not None else zb + DECK
+    for side, ox, rz in ((-1, X, -PI / 2), (1, X + W, PI / 2)):
+        if side not in sides:
+            continue
+        b = piece(f'{name}_Side{"L" if side < 0 else "R"}', group, 'wall')
+        wins = list(right) if (side > 0 and right is not None) else list(windows)
+        loc = (lambda p, q: (D - q, D - p)) if side < 0 else (lambda p, q: (p, q))
+        with b.at(ox, D if side < 0 else 0.0, 0, rz=rz):
+            holes = [loc(w0, w1) + (z0, z1) for (w0, w1, z0, z1) in wins]
+            dh = [loc(y0, y1) + (z0d, z0d + 9.0) for s_, y0, y1 in doors if s_ == side]
+            # flat export: the side wall stops at the inside of the front and rear walls, so no faces share a plane
+            # at the corners (pulling one back there opened a hairline slit along the wall top)
+            t = (0.6 if style == 'stucco' else 0.3) if FLAT else 0.0
+            wall(b, style, t, D - t, zb, top, holes + dh, mats)
+            for h in holes:
+                casing(b, style, h, mats)
+                window_solid(b, style, h)
+                if insert == 'barred':
+                    window_barred(b, h, mats['trim'])
+                else:
+                    window_sash(b, h, mats['trim'], (2, 2))
+            for h in dh:
+                casing(b, style, h, mats, sill=False)
+                door_frame(b, h, mats['trim'])
+                door_probe(b, h)
+            if side in corners:   # a shaped top (gable end) stops the corner board at the eave
+                corner(b, 0.0 if side > 0 else D, zb, topfn(top)(0.0), mats['trim'], -1 if side > 0 else 1)
+        out.append(b)
+    return out
+
+
+def rear_wall(name, group, style, mats, X, W, D, zb, top, windows=(), doors=()):
+    """The back wall, so every building is a closed shell you can walk into.
+    top: a number or f(x measured from the building's left corner); openings measured the same way."""
+    b = piece(f'{name}_Rear', group, 'wall')
+    tf = topfn(top)
+    with b.at(X + W, D, 0, rz=PI):
+        holes = [(W - w1, W - w0, z0, z1) for (w0, w1, z0, z1) in windows]
+        dh = [(W - x1, W - x0, zb + DECK, zb + DECK + 9.0) for x0, x1 in doors]
+        wall(b, style, 0.0, W, zb, lambda xl: tf(W - xl), holes + dh, mats)
+        for h in holes:
+            casing(b, style, h, mats)
+            window_solid(b, style, h)
+            window_sash(b, h, mats['trim'], (2, 2))
+        for h in dh:
+            casing(b, style, h, mats, sill=False)
+            door_frame(b, h, mats['trim'])
+            door_probe(b, h)
+    return b
+
+
+def gable_top(W, eave, pitch_deg):
+    tp = math.tan(math.radians(pitch_deg))
+    return lambda xr: eave + tp * (W / 2 - abs(xr - W / 2))
+
+
+def gambrel_top(W, eave, kx, low_deg, up_deg):
+    """The barn outline: steep lower slopes up to the knuckles kx in from each wall, shallow upper slopes to the ridge."""
+    tl, tu = math.tan(math.radians(low_deg)), math.tan(math.radians(up_deg))
+    def top(xr):
+        d = min(xr, W - xr)
+        return eave + (tl * d if d <= kx else tl * kx + tu * (d - kx))
+    return top
+
+
+def gambrel_roof(b, x0, x1, y0, y1, eave_z, kx, low_deg, up_deg, trim, over=0.6):
+    """A gambrel (barn) roof, ridge along y: tin sheets on four slopes. The flat export gets one tiled slab per slope.
+    Each slope also gets a thin collision box, because the roof mesh itself must not collide: as one hull it would
+    fill the hayloft under it. Returns (knuckle z, ridge z)."""
+    W = x1 - x0
+    tl, tu = math.tan(math.radians(low_deg)), math.tan(math.radians(up_deg))
+    zk = eave_z + tl * kx
+    ridge = zk + tu * (W / 2 - kx)
+    xr = x0 + W / 2
+    ym = (y0 + y1) / 2
+    for side in (-1, 1):
+        xk = xr + side * (W / 2 - kx)
+        xe = xr + side * (W / 2 + over)
+        ze = eave_z - tl * over
+        for (pa, pb) in (((xr, ridge), (xk, zk)), ((xk, zk), (xe, ze))):
+            if FLAT:
+                b.beam((pa[0], ym + 0.06, pa[1] + 0.11), (pb[0], ym + 0.06, pb[1] + 0.11), y1 - y0 + 0.12, 0.12, MAT['t_tin'], 0.0)
+            else:
+                y = y0
+                while y < y1:
+                    w = min(2.6, y1 - y)
+                    corrugated(b, (pa[0], y, pa[1] + 0.05), (0, w + 0.12, 0), (pb[0] - pa[0], 0, pb[1] - pa[1]), MAT['tin'])
+                    y += 2.6
+            solid_beam(b, (pa[0], ym, pa[1] - 0.15), (pb[0], ym, pb[1] - 0.15), y1 - y0, 0.25)
+        b.beam((xk, y0, zk + 0.02), (xk, y1, zk + 0.02), 0.34, 0.26, MAT['tin'], 0.05)   # flashing over the knuckle
+        b.beam((xe, y0, ze - 0.3), (xe, y1, ze - 0.3), 0.18, 0.6, trim)
+    b.box(xr - 0.45, y0, ridge - 0.1, xr + 0.45, y1, ridge + 0.32, MAT['tin'], 0.1)
+    return zk, ridge
+
+
+def floor_planks(b, x0, x1, y0, y1, z, cut=None, m=None):
+    """Plank floor with its top at z, boards running front to back; cut = (x0, x1, y0, y1) left open (stairwell)."""
+    m = m or MAT['deck']
+    if FLAT:
+        rects = [(x0, x1, y0, y1)]
+        if cut:
+            rects = [(x0, cut[0], y0, y1), (cut[1], x1, y0, y1), (cut[0], cut[1], y0, cut[2]), (cut[0], cut[1], cut[3], y1)]
+        for a, c, p, q in rects:
+            if c - a > 0.05 and q - p > 0.05:
+                b.box(a, p, z - 0.4, c, q, z, MAT['t_deck'], 0.0)
+        return
+    for a, c in board_layout(x0, x1, [cut[0], cut[1]] if cut else [], 0.8, 1.15):
+        spans = [(y0, y1)]
+        if cut and a >= cut[0] - 1e-6 and c <= cut[1] + 1e-6:
+            spans = minus(y0, y1, [(cut[2], cut[3])])
+        for s0, s1 in spans:
+            b.box(a + 0.02, s0, z - 0.4, c - 0.02, s1, z + max(-0.012, min(0.012, rng.gauss(0, 0.01))), m, 0.0)
+
+
+def stairs(b, x0, x1, y0, z0, z1, run=1.05):
+    """A straight stair climbing toward +y: treads, risers and two stringers. Returns where it ends."""
+    n = max(2, math.ceil((z1 - z0) / 0.7))
+    rise = (z1 - z0) / n
+    for i in range(n):
+        ya, zt = y0 + i * run, z0 + (i + 1) * rise
+        b.box(x0 + 0.3, ya, zt - 0.22, x1 - 0.3, ya + run + 0.08, zt, MAT['deck'], 0.02)
+        b.box(x0 + 0.3, ya, zt - rise, x1 - 0.3, ya + 0.12, zt - 0.22, MAT['brown_h'], 0.0)
+    for x in (x0 + 0.15, x1 - 0.15):
+        b.beam((x, y0, z0 - 0.35), (x, y0 + n * run, z1 - 0.35), 0.3, 1.1, MAT['brown_h'])
+    return y0 + n * run
+
+
+def railing(b, x0, x1, y, z, gaps=(), h=3.2):
+    """Plain porch rail: posts, a top rail and a mid rail; gaps (x0, x1) left open for steps."""
+    for a, c in minus(x0, x1, list(gaps)):
+        solid(b, a, y - 0.2, z, c, y + 0.2, z + h)
+        b.box(a, y - 0.2, z + h - 0.3, c, y + 0.2, z + h, MAT['brown_h'], 0.04)
+        b.box(a, y - 0.12, z + h * 0.45, c, y + 0.12, z + h * 0.45 + 0.28, MAT['brown_h'], 0.03)
+        n = max(1, round((c - a) / 4.0))
+        for k in range(n + 1):
+            xx = a + (c - a) * k / n
+            b.box(xx - 0.2, y - 0.2, z, xx + 0.2, y + 0.2, z + h, MAT['brown_v'], 0.04)
+
+
+def balcony(b, x0, x1, depth, z, posts, rail=False):
+    """A deck over the porch roof (the corner saloon in your references), with a plain rail on three sides
+    when rail is set (off for now: no outside railings). The porch posts carry on up to it; sloped side
+    boards close the gap down to the porch roof."""
+    floor_planks(b, x0, x1, -depth, 0.0, z)
+    solid(b, x0, -depth, z - 0.4, x1, 0.0, z)
+    yb = -depth + 0.4
+    for px in posts:
+        b.box(px - 0.36, yb - 0.36, 11.95, px + 0.36, yb + 0.36, z - 0.4, MAT['brown_v'], 0.06)
+    b.box(x0 - 0.1, -depth - 0.15, 11.95, x1 + 0.1, -depth + 0.25, z - 0.38, MAT['brown_h'], 0.04)   # front fascia
+    for x in (x0, x1):
+        b.prism([(-depth, 11.95), (0.0, 12.45), (0.0, z - 0.38), (-depth, z - 0.38)], 'yz', x - 0.15, x + 0.15, MAT['brown_h'])
+    if not rail:
+        return
+    railing(b, x0 + 0.2, x1 - 0.2, -depth + 0.2, z)
+    for x in (x0 + 0.2, x1 - 0.2):
+        with b.at(x, 0.0, 0.0, rz=PI / 2):   # side rails back to the wall
+            railing(b, -depth + 0.2, -0.3, 0.0, z)
+
+
+def figure(b, x, y, z=0.0, rz=0.0):
+    """Stand-in player at R15 size (5.2 studs tall), only for judging scale in the renders; not a kit piece."""
+    m = MAT['figure']
+    with b.at(x, y, z, rz=rz):
+        for sx in (-0.5, 0.5):
+            b.box(sx - 0.46, -0.48, 0.0, sx + 0.46, 0.48, 2.0, m, 0.14)
+        b.box(-1.0, -0.5, 2.0, 1.0, 0.5, 4.0, m, 0.18)
+        for sx in (-1.5, 1.5):
+            b.box(sx - 0.46, -0.46, 2.1, sx + 0.46, 0.46, 4.0, m, 0.14)
+        b.lathe((0, 0, 4.02), [(0.0, 0.0), (0.42, 0.0), (0.6, 0.25), (0.62, 0.6), (0.56, 0.95), (0.35, 1.13), (0.0, 1.18)], m, 14)
+
+# ------------------------------------------------------------------ props
+
+
+def barrel(b, x, y, z=0.0, h=2.8, r=0.95):
+    solid(b, x - r, y - r, z, x + r, y + r, z + h)
+    prof = [(0.0, 0.0)] + [(r * (0.9 + 0.12 * math.sin(PI * k / 8)), h * k / 8) for k in range(9)] + [(r * 0.86, h - 0.05), (0.0, h - 0.12)]
+    b.lathe((x, y, z), prof, MAT['brown_v'], 16)
+    for f in (0.12, 0.32, 0.68, 0.88):
+        rr = r * (0.9 + 0.12 * math.sin(PI * f)) + 0.02
+        b.lathe((x, y, z + h * f - 0.08), [(rr, 0.0), (rr + 0.03, 0.03), (rr + 0.03, 0.13), (rr, 0.16)], MAT['iron'], 16)
+
+
+def crate(b, x, y, z=0.0, s=2.2):
+    solid(b, x - 0.1, y - 0.1, z, x + s + 0.1, y + s + 0.1, z + s)
+    b.box(x, y, z, x + s, y + s, z + s, MAT['brown_h'], 0.06)
+    for k in range(4):
+        zz = z + 0.1 + k * (s - 0.2) / 4
+        b.box(x - 0.06, y - 0.06, zz, x + s + 0.06, y + s + 0.06, zz + (s - 0.2) / 4 - 0.08, MAT['wood_h'], 0.03)
+    for xx in (x - 0.1, x + s - 0.3):
+        b.box(xx, y - 0.1, z, xx + 0.4, y + s + 0.1, z + s, MAT['brown_v'], 0.04)
+
+
+def trough(b, x, y):
+    L, W, H = 6.0, 1.8, 1.6
+    solid(b, x - 0.15, y - 0.12, 0.0, x + L + 0.15, y + W + 0.12, H + 0.1)
+    b.box(x, y, 0.0, x + L, y + 0.22, H, MAT['wood_h'], 0.04)
+    b.box(x, y + W - 0.22, 0.0, x + L, y + W, H, MAT['wood_h'], 0.04)
+    b.box(x - 0.15, y - 0.1, 0.0, x + 0.15, y + W + 0.1, H + 0.1, MAT['brown_v'], 0.04)
+    b.box(x + L - 0.15, y - 0.1, 0.0, x + L + 0.15, y + W + 0.1, H + 0.1, MAT['brown_v'], 0.04)
+    b.box(x + 0.15, y + 0.22, 0.25, x + L - 0.15, y + W - 0.22, 1.25, MAT['water'], 0.0)
+    for xx in (x + 0.8, x + L - 1.1):
+        b.box(xx, y - 0.12, 0.0, xx + 0.3, y + W + 0.12, 0.35, MAT['brown_h'], 0.03)
+
+
+def hitch_rail(b, x, y, L=9.0):
+    for xx in (x, x + L):
+        post(b, xx, y, 0.0, 3.4, MAT['brown_v'], 0.6)
+    b.lathe((x - 0.5, y, 3.15), [(0.0, 0.0), (0.24, 0.0), (0.27, L * 0.5), (0.24, L + 1.0), (0.0, L + 1.0)], MAT['brown_h'], 10, 'X')
+
+
+def bench(b, x, y, L=5.0):
+    solid(b, x, y, DECK, x + L, y + 1.2, 1.85 + DECK)
+    b.box(x, y, 1.6 + DECK, x + L, y + 1.2, 1.85 + DECK, MAT['brown_h'], 0.04)
+    for xx in (x + 0.3, x + L - 0.6):
+        b.box(xx, y + 0.1, DECK, xx + 0.3, y + 1.1, 1.6 + DECK, MAT['brown_v'], 0.03)
+
+
+def lantern(b, x, y, z):
+    b.box(x - 0.05, y, z + 0.6, x + 0.05, y + 0.9, z + 0.7, MAT['iron'], 0.0)
+    b.lathe((x, y - 0.1, z - 0.4), [(0.0, 0.0), (0.28, 0.0), (0.3, 0.12), (0.22, 0.2), (0.25, 0.7), (0.3, 0.75), (0.18, 0.95), (0.05, 1.05), (0.0, 1.1)], MAT['iron'], 8)
+    b.lathe((x, y - 0.1, z - 0.15), [(0.0, 0.0), (0.2, 0.0), (0.2, 0.55), (0.0, 0.55)], MAT['glass'], 8)
+
+def saddle_stand(b, x, y, z=0.0, rz=0.0):
+    """A saddle on a sawhorse: the saddlery's sign of trade out on its porch."""
+    with b.at(x, y, z, rz=rz):
+        solid(b, -1.7, -1.0, 0.0, 1.7, 1.0, 3.7)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                b.beam((sx * 1.2, sy * 0.12, 2.5), (sx * 1.35, sy * 0.6, 0.0), 0.2, 0.2, MAT['brown_v'], 0.03)
+        b.box(-1.6, -0.18, 2.45, 1.6, 0.18, 2.75, MAT['brown_h'], 0.04)                  # sawhorse beam
+        b.box(-1.2, -0.75, 2.75, 1.15, 0.75, 2.85, MAT['leather_dark'], 0.02)            # blanket
+        prof = [(-1.15, 2.85), (1.1, 2.85), (1.15, 3.05), (0.98, 3.45), (0.8, 3.4), (0.45, 3.12), (-0.35, 3.12),
+                (-0.72, 3.28), (-0.9, 3.52), (-1.1, 3.38)]
+        b.prism(prof, 'xz', -0.6, 0.6, MAT['leather'])                                    # seat, cantle and pommel
+        b.lathe((-0.98, 0.0, 3.4), [(0.0, 0.0), (0.11, 0.0), (0.09, 0.3), (0.2, 0.36), (0.18, 0.44), (0.0, 0.44)],
+                MAT['leather_dark'], 10)                                                   # horn
+        for sy in (-1, 1):
+            a, c = sorted((sy * 0.78, sy * 0.88))
+            b.prism([(-0.52, 1.32), (0.36, 1.32), (0.22, 2.95), (-0.38, 2.95)], 'xz', a, c, MAT['leather'])   # fender, wider at the foot
+            a, c = sorted((sy * 0.8, sy * 1.0))
+            b.box(-0.46, a, 0.92, 0.3, c, 1.04, MAT['leather_dark'], 0.02)               # stirrup: tread
+            for x0 in (-0.46, 0.2):
+                b.box(x0, a, 1.04, x0 + 0.1, c, 1.32, MAT['leather_dark'], 0.0)          # and its two sides
+
+
+# ------------------------------------------------------------------ buildings
+
+
+def stepped(segs):
+    """segs: [(x0, x1, top)] -> cornice outline with vertical steps."""
+    pts = []
+    for x0, x1, t in segs:
+        if pts and abs(pts[-1][1] - t) > 1e-3:
+            pts.append((x0, t))
+        elif not pts:
+            pts.append((x0, t))
+        pts.append((x1, t))
+    return pts
+
+
+def facade(name, group, X, style, mats, stories, parapets, floor_of):
+    """stories: list of (zb, [(kind, w, variant, lace)]). parapets: [(x0, x1, top or fn)]."""
+    objs = []
+    for si, (zb, mods) in enumerate(stories):
+        x = 0.0
+        for k, (kind, w, variant, lace) in enumerate(mods):
+            with_top = zb + STORY
+            b = module(f'{name}_S{si}_{k}_{kind}', group, style, kind, mats, X + x, w, zb, floor_of(zb), with_top, variant, lace)
+            objs.append(b)
+            x += w
+    for k, (x0, x1, top) in enumerate(parapets):
+        b = piece(f'{name}_Parapet_{k}', group, 'parapet')
+        zb = stories[-1][0] + STORY
+        tf = topfn(top)
+        wall(b, style, X + x0, X + x1, zb, (lambda xx, tf=tf, X=X: tf(xx - X)), [], mats)
+    return objs
+
+
+def gunsmith(X):
+    W, D = 32.0, 32.0   # whole 4-stud tiles: 8 x 8
+    g = 'Gunsmith'
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
+    mats = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'plank', False), ('shop', 8, None, False), ('plain', 4, None, False)]
+    tops = [(0, 4, 18.5), (4, 12, 20.0), (12, 20, 22.0), (20, 28, 20.0), (28, 32, 18.5)]
+    facade(g, g, X, 'bb', mats, [(0.0, mods)], tops, lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    cornice(t, [(X + a, z) for a, z in stepped(tops)], MAT['wood_h'], MAT['wood_h'], brackets=False, frieze=0.0)
+    belt(t, X, X + W, STORY, MAT['wood_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 18.5, MAT['brown_v'], -1 if x == X else 1)
+    wall_letters(t, X + 5.5, X + 26.5, 15.4, 18.0, 'GUNSMITH', 'ROCKEB.TTF', MAT['ink'], -0.15, letter=0.85)   # battens stand out to -0.12
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 11.0, X + 21.0, X + W - 0.4], 11.0, 12.6, 'tin', 'diag')
+    bw = piece(f'{g}_Boardwalk', g)
+    boardwalk(bw, X, X + W, 8.0, [(X + 13, X + 19)])
+    side_wall(g, g, 'bb', mats, X, W, D, 0.0, STORY, [(9.0, 12.6, 4.2, 10.2)])
+    rear_wall(g, g, 'bb', mats, X, W, D, 0.0, gable_top(W, STORY, 24), [(14.2, 17.8, 4.2, 10.2)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 24)
+    fl = piece(f'{g}_Floor', g)
+    floor_planks(fl, X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    pr = piece(f'{g}_Props', 'Props')
+    barrel(pr, X + 2.2, -6.5, DECK)
+    barrel(pr, X + 4.4, -6.9, DECK)
+    crate(pr, X + 28.0, -4.0, DECK)
+    lantern(pr, X + 12.2, -0.3, 10.3)
+    lantern(pr, X + 19.8, -0.3, 10.3)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 16.0, -2.8, DECK, 0.15)
+    figure(sc, X + 7.0, -5.2, DECK, -0.7)
+
+
+SALOON_CUT = ('Saloon_S1', 'Saloon_U_', 'Saloon_Parapet', 'Saloon_Roof', 'Saloon_Floor2', 'Saloon_Trim', 'Saloon_Porch', 'Saloon_Balcony')
+
+
+def saloon(X):
+    """Two stories, the town's gathering hall (from your references: the corner saloon with a wraparound
+    porch, the Joshua Tree Saloon). 56 x 56 studs: the ground floor is one open hall for a crowd, with a
+    stair to the upper floor."""
+    W, D = 56.0, 56.0
+    g = 'Saloon'
+    run = (60.0, 60.0)   # boards run the whole bay, as in your pictures
+    mats = dict(wall=MAT['sal_h'], trim=MAT['sal_v'], door=MAT['brown_v'], run=run)
+    smats = dict(mats, wall=MAT['sal_y'])   # side walls: the grain runs along y
+    low = [('shop', 8, None, False)] * 3 + [('door', 8, 'batwing', False)] + [('shop', 8, None, False)] * 3
+    up = [('window', 8, None, False)] * 3 + [('door', 8, 'glazed', False)] + [('window', 8, None, False)] * 3
+    SH, A0, A1 = 30.0, 6.0, 50.0          # flat shoulders, then the rounded top from A0 to A1
+    arch = arch_fn(A0, A1, 31.0, 36.5)
+    tops = [(0, A0, SH), (A0, A1, arch), (A1, W, SH)]
+    facade(g, g, X, 'lap', mats, [(0.0, low), (STORY, up)], tops, lambda zb: DECK if zb == 0 else zb + 0.3)
+    t = piece(f'{g}_Trim', g)
+    belt(t, X, X + W, STORY, MAT['sal_h'])
+    SX0, SX1, SZ0, SZ1 = X + 17.0, X + 39.0, 27.4, 33.6     # the SALOON board: bigger and lower (round 5)
+    for k in range(1, 7):   # trim boards between the upper bays, stopping under the board
+        x = X + 8.0 * k
+        zt = SZ0 - 0.32 if SX0 - 0.6 < x < SX1 + 0.6 else 2 * STORY + 1.0
+        t.box(x - 0.32, -0.3, STORY + 0.65, x + 0.32, 0.05, zt, MAT['sal_v'], 0.04)
+    for x in (X, X + W):
+        corner(t, x, 0.0, SH - 0.3, MAT['sal_v'], -1 if x == X else 1)
+    sign_board(t, SX0, SX1, SZ0, SZ1, 'SALOON', 'ROCKEB.TTF', MAT['sign_dark'], MAT['cream'], MAT['brown_h'], letter=0.6)
+    p = piece(f'{g}_Porch', g)
+    posts = [X - 7.6] + [X + 8.0 * k for k in range(7)] + [X + W - 0.4]
+    porch(p, X - 8.0, X + W, 8.0, posts, 11.0, 12.2, 'plank', 'diag')   # nearly flat, so the wrap-around corner meets cleanly
+    boardwalk(p, X - 8.0, X + W, 8.0, [(X + 25, X + 31)])
+    L = 32.0   # the porch wraps 32 studs down the left side, past a side door
+    sp = piece(f'{g}_PorchSide', g)
+    with sp.at(X, L, 0, rz=-PI / 2):
+        porch(sp, 0.0, L, 8.0, [0.4, 8.0, 16.0, 24.0, L - 0.4], 11.0, 12.2, 'plank', 'diag')
+        boardwalk(sp, 0.0, L, 8.0, [(L - 20.0, L - 14.0)])
+    bal = piece(f'{g}_Balcony', g)   # over the entrance, reached through the upper door
+    balcony(bal, X + 16.0, X + 40.0, 8.0, STORY + 0.3, [X + 16.0, X + 24.0, X + 32.0, X + 40.0])
+    side_wall(f'{g}_G', g, 'lap', smats, X, W, D, 0.0, STORY, [(4, 7.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2), (36, 39.6, 4.2, 10.2), (46, 49.6, 4.2, 10.2)],
+              right=[(6, 9.6, 4.2, 10.2), (18, 21.6, 4.2, 10.2)], doors=[(-1, 14.0, 20.0)])
+    side_wall(f'{g}_U', g, 'lap', smats, X, W, D, STORY, 2 * STORY, [(8 + 12 * k, 11.6 + 12 * k, STORY + 4.2, STORY + 10.2) for k in range(4)])
+    rear_wall(f'{g}_G', g, 'lap', mats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (40, 43.6, 4.2, 10.2)], doors=[(25.0, 31.0)])
+    rear_wall(f'{g}_U', g, 'lap', mats, X, W, D, STORY, gable_top(W, 2 * STORY, 8), [(10, 13.6, STORY + 4.2, STORY + 10.2), (42, 45.6, STORY + 4.2, STORY + 10.2)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, 2 * STORY, 8)
+    stovepipe(r, X + 44.0, 30.0, 2 * STORY + math.tan(math.radians(8)) * 12.0 - 0.2, 7.0)
+    f1 = piece(f'{g}_Floor1', g)
+    floor_planks(f1, X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    st = piece(f'{g}_Stairs', g)   # along the right wall at the back, up to a landing by the rear wall
+    top_y = stairs(st, X + W - 6.9, X + W - 0.4, D - 25.0, DECK, STORY + 0.3)
+    cx0, cx1, cy0 = X + W - 7.2, X + W - 0.25, D - 26.0   # the upper floor in three slabs round the stairwell,
+    floor_planks(piece(f'{g}_Floor2', g), X + 0.25, cx0, 0.25, D - 0.25, STORY + 0.3)   # so each collides as a plain box
+    floor_planks(piece(f'{g}_Floor2Front', g), cx0, cx1, 0.25, cy0, STORY + 0.3)
+    floor_planks(piece(f'{g}_Floor2Back', g), cx0, cx1, top_y, D - 0.25, STORY + 0.3)
+    probe(st, X + W - 6.4, top_y - 6.0, 13.0, X + W - 1.0, top_y - 4.0, 15.6)   # head room up the stairwell
+    stair_tiles = tiles_over(X, 0.0, X + W - 6.9, X + W - 0.4, D - 25.0, top_y)
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY, stair_tiles)
+    grid(g, 'Upper', X, 0.0, STORY + 0.3, W, D, 2 * STORY, stair_tiles)
+    pr = piece(f'{g}_Props', 'Props')
+    trough(pr, X + 15.5, -14.2)
+    barrel(pr, X + 52.5, -6.4, DECK)
+    bench(pr, X + 5.0, -2.0)
+    bench(pr, X + 44.0, -2.0)
+    lantern(pr, X + 23.6, -0.3, 10.4)
+    lantern(pr, X + 32.4, -0.3, 10.4)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 27.0, -3.0, 0.2), (X + 12.0, -5.5, -0.7), (X + 46.0, -3.4, 0.9), (X - 4.0, 9.0, 1.6), (X + 30.5, -11.5, 2.6)):
+        figure(sc, x, y, DECK if y > -8 else 0.0, rz)
+    crowd = piece(f'{g}_Crowd', 'Scale')   # 30 players in the hall, to show it holds a crowd
+    for i in range(6):
+        for j in range(6):
+            x = X + 5.0 + i * 9.0 + rng.uniform(-2.2, 2.2)
+            y = 6.0 + j * 8.6 + rng.uniform(-2.2, 2.2)
+            if x > X + W - 10 and y > D - 28:
+                continue   # keep the stair clear
+            figure(crowd, x, y, DECK, rng.uniform(-PI, PI))
+
+
+def bank(X, finish='light'):
+    """Bank and vault: one tall story behind a stepped false front with a big framed sign, a braced porch
+    with a rail and steps, barred windows (your Fab and iStock references). finish: 'light' (pale boards,
+    your pick), 'red' (painted boards like the Fab picture) or 'brick'."""
+    W, D = 40.0, 40.0   # 10 x 10 tiles
+    g = 'Bank' if finish == 'light' else 'Bank' + finish.title()
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
+    wood = finish != 'brick'
+    if finish == 'light':
+        style, mats = 'lap', dict(wall=MAT['light_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    elif finish == 'red':
+        style, mats = 'lap', dict(wall=MAT['red_h'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    else:
+        style, mats = 'brick', dict(wall=MAT['brick'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    smats = dict(mats, wall=MAT['light_y']) if finish == 'light' else mats
+    mods = [('tall', 8, 'bars', False)] * 2 + [('door', 8, 'glazed', False)] + [('tall', 8, 'bars', False)] * 2
+    tops = [(0, 9, 21.0), (9, 31, 24.5), (31, 40, 21.0)]
+    facade(g, g, X, style, mats, [(0.0, mods)], tops, lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    if wood:
+        boxed_front(t, X, tops, MAT['brown_h'])
+        for x in (X, X + W):
+            corner(t, x, 0.0, 20.7, MAT['brown_v'], -1 if x == X else 1)
+        belt(t, X, X + W, STORY, MAT['brown_h'])
+    else:
+        for a, c, top in tops:
+            ea, ec = (0.15 if a == 0 else 0.0), (0.15 if c == W else 0.0)
+            t.box(X + a - ea, -0.22, top - 1.35, X + c + ec, 0.62, top - 0.85, MAT['brick'], 0.02)   # corbelled course
+            t.box(X + a - ea, -0.12, top, X + c + ec, 0.7, top + 0.3, MAT['brick'], 0.03)            # brick coping
+    wall_letters(t, X + 10.5, X + 29.5, 16.4, 21.6, 'BANK', 'ROCKEB.TTF', MAT['ink'], -0.06)   # dark letters read on the pale boards
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 9.0, X + 16.0, X + 24.0, X + 31.0, X + W - 0.4], 11.0, 12.6, 'tin', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 16.5, X + 23.5)])
+    side_top = STORY if wood else STORY + 1.0
+    side_wall(g, g, style, smats, X, W, D, 0.0, side_top, [(12, 15.6, 4.4, 11.4), (26, 29.6, 4.4, 11.4)])
+    rear_wall(g, g, style, mats, X, W, D, 0.0, gable_top(W, STORY, 14) if wood else side_top, [(8, 11.6, 4.4, 11.4), (28.4, 32, 4.4, 11.4)], doors=[(17.0, 23.0)])
+    r = piece(f'{g}_Roof', g)
+    if wood:
+        gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 14)
+    else:
+        r.box(X + 0.6, 0.6, STORY + 0.3, X + W - 0.6, D - 0.6, STORY + 0.6, MAT['dark'], 0.0)
+    stovepipe(r, X + 31.0, 24.0, STORY + (0.6 if not wood else math.tan(math.radians(14)) * 9.0 - 0.2), 7.0)
+    fl = piece(f'{g}_Floor', g)
+    floor_planks(fl, X + 0.3, X + W - 0.3, 0.3, D - 0.3, DECK)
+    pr = piece(f'{g}_Props', 'Props')
+    lantern(pr, X + 15.5, -0.4, 10.4)
+    lantern(pr, X + 24.5, -0.4, 10.4)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 20.0, -3.2, DECK, 0.0)
+    figure(sc, X + 30.0, -4.5, DECK, 0.9)
+
+
+def jail(X):
+    """Sheriff's office in front (wooden false front, framed sign, a small porch with a bench) with a
+    whitewashed cell block beside it (your Pixels and Utah ghost-town references)."""
+    W, D = 24.0, 32.0   # whole 4-stud tiles: 6 x 8
+    g = 'Jail'
+    grid(g, 'Office', X, 0.0, DECK, W, D, STORY)
+    mats = dict(wall=MAT['wood_h'], trim=MAT['brown_v'])
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'plank', False), ('plain', 4, None, False)]
+    tops = [(0, W, 21.0)]
+    facade(g, g, X, 'lap', mats, [(0.0, mods)], tops, lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    boxed_front(t, X, tops, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 20.7, MAT['brown_v'], -1 if x == X else 1)
+    wall_letters(t, X + 2.6, X + 21.4, 15.0, 19.2, 'SHERIFF', 'ROCKEB.TTF', MAT['ink'], -0.06, letter=0.6)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 7.0, [X + 0.4, X + 12.0, X + W - 0.4], 10.6, 12.4, 'plank', 'none', 0.6)
+    boardwalk(p, X, X + W, 7.0, [(X + 13.5, X + 18.5)])
+    side_wall(g, g, 'lap', mats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2)], right=[], doors=[(1, 16.0, 22.0)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gable_top(W, STORY, 18), [(10.2, 13.8, 4.2, 10.2)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 18)
+    stovepipe(r, X + 7.0, 20.0, STORY + math.tan(math.radians(18)) * 7.0 - 0.2, 6.0)
+    fl = piece(f'{g}_Floor', g)
+    floor_planks(fl, X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    # the cell block: whitewashed, flat-topped, set back 6 studs, reached through the office's right wall
+    Xc, Wc, Yc, Hc = X + W, 16.0, 8.0, 15.0   # set back 8 so the cells are 4 x 6 tiles
+    grid(g, 'Cells', Xc, Yc, DECK, Wc, D - Yc, Hc)
+    cm = dict(wall=MAT['stucco'], trim=MAT['brown_v'])
+    n0 = len(PIECES)
+    for k in range(2):
+        module(f'{g}_Cells_{k}_barred', g, 'stucco', 'barred', cm, Xc + 8.0 * k, 8.0, 0.0, DECK, Hc)
+    side_wall(f'{g}_Cells', g, 'stucco', cm, Xc, Wc, D - Yc, 0.0, Hc, right=[(8, 12, 5.2, 9.6)], insert='barred', sides=(1,))
+    rear_wall(f'{g}_Cells', g, 'stucco', cm, Xc, Wc, D - Yc, 0.0, Hc)
+    ct = piece(f'{g}_CellsTop', g)
+    ct.box(Xc - 0.1, -0.55, Hc - 0.1, Xc + Wc + 0.5, 0.7, Hc + 0.55, MAT['brown_h'], 0.1)   # timber cap
+    ct.box(Xc + 0.4, 0.6, Hc - 0.9, Xc + Wc - 0.4, D - Yc - 0.4, Hc - 0.6, MAT['dark'], 0.0)   # flat roof
+    ct.box(Xc + 0.3, 0.6, 0.0, Xc + Wc - 0.4, D - Yc - 0.4, DECK, MAT['stone'], 0.05)        # flagstone floor
+    for b in PIECES[n0:]:
+        b.V = [(v[0], v[1] + Yc, v[2]) for v in b.V]
+        b.COL = [_shifted(d, Yc) for d in b.COL]
+        b.PROBES = [_shifted(d, Yc) for d in b.PROBES]
+    pr = piece(f'{g}_Props', 'Props')
+    bench(pr, X + 5.0, -2.0, 4.5)
+    barrel(pr, X + 21.5, -2.4, DECK)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 16.0, -3.0, DECK, 0.1)
+    figure(sc, X + 8.5, -4.6, DECK, -0.8)
+
+def new_materials():
+    """Round 6 materials, made after the first four buildings so their boards stay exactly as approved."""
+    MAT.update(
+        sun_even_h=wood('SunEvenH', 'X', SUNBURNT, vary=0.12, streaks=0.35),
+        sun_even_y=wood('SunEvenY', 'Y', SUNBURNT, vary=0.12, streaks=0.35),
+        leather=plain('Leather', '#55361f', 0.68, bump=0.12, scale=6.0, var='#462c19'),   # worn, not orange
+        leather_dark=plain('LeatherDark', '#2f1d10', 0.7, bump=0.05),
+        wood_y=wood('WoodSilverY', 'Y', SILVER),   # grey lap boards on side walls (the house)
+        barn_red_v=wood('BarnRedV', 'Z', SILVER, BARN_RED, BARN_COVER, vary=0.35, streaks=0.4),
+        barn_red_h=wood('BarnRedH', 'X', SILVER, BARN_RED, BARN_COVER, vary=0.35, streaks=0.2),
+        t_sun=plain('SidingSun', '#553928', 0.85, bump=0), t_barnred=plain('BattenRed', '#6b3a2e', 0.85, bump=0),
+    )
+
+
+# ------------------------------------------------------------------ fit-out (renders only)
+# Stand-in furniture at real size, so the renders show each room holds what it is for: aisles, counters, beds,
+# stalls. Group 'Scale', like the grey figures, so rbx_export leaves it out; the game furnishes rooms on the grid.
+# Sizes follow the camera: it sits up to 12 studs behind the player (zoom 4 to 12), so a shop floor wants about
+# 24 studs clear across, and aisles and halls at least 8 (two players pass and the camera can follow).
+
+GOODS = ('brown_h', 'cream', 'tin', 'leather', 'sign_dark', 'red_ink', 'hay', 'green_v', 'iron')
+
+
+def fit_goods(b, x0, y0, x1, y1, z, h):
+    """Boxes, tins and sacks in a row along the longer side of (x0..x1, y0..y1), up to h tall."""
+    along_x = (x1 - x0) >= (y1 - y0)
+    L = (x1 - x0) if along_x else (y1 - y0)
+    t = 0.15
+    while True:
+        w = rng.uniform(0.5, 1.1)
+        if t + w > L - 0.15:
+            break
+        hh = rng.uniform(0.45, max(0.5, h))
+        m = MAT[rng.choice(GOODS)]
+        if along_x:
+            p = (y1 - y0) * 0.12
+            b.box(x0 + t, y0 + p, z, x0 + t + w, y1 - p, z + hh, m, 0.0)
+        else:
+            p = (x1 - x0) * 0.12
+            b.box(x0 + p, y0 + t, z, x1 - p, y0 + t + w, z + hh, m, 0.0)
+        t += w + rng.uniform(0.05, 0.3)
+
+
+def fit_shelves(b, x0, y0, x1, y1, z, h=9.0, levels=4):
+    """A shelf unit: end boards, a board at each level, goods on them. Against a wall, or free-standing (an aisle)."""
+    ax = (x1 - x0) >= (y1 - y0)
+    for a, c in (((x0, x0 + 0.25), (x1 - 0.25, x1)) if ax else ((y0, y0 + 0.25), (y1 - 0.25, y1))):
+        if ax:
+            b.box(a, y0, z, c, y1, z + h, MAT['brown_v'], 0.02)
+        else:
+            b.box(x0, a, z, x1, c, z + h, MAT['brown_v'], 0.02)
+    ix0, iy0, ix1, iy1 = (x0 + 0.25, y0, x1 - 0.25, y1) if ax else (x0, y0 + 0.25, x1, y1 - 0.25)
+    step = (h - 0.5) / levels
+    for k in range(levels + 1):
+        zz = z + 0.35 + k * step
+        b.box(ix0, iy0, zz - 0.15, ix1, iy1, zz, MAT['brown_h'], 0.0)
+        if k < levels:
+            fit_goods(b, ix0, iy0, ix1, iy1, zz, step - 0.45)
+
+
+def fit_counter(b, x0, y0, x1, y1, z, h=3.6):
+    b.box(x0 + 0.15, y0 + 0.15, z, x1 - 0.15, y1 - 0.15, z + h - 0.25, MAT['brown_v'], 0.03)
+    b.box(x0, y0, z + h - 0.25, x1, y1, z + h, MAT['brown_h'], 0.03)
+
+
+def fit_table(b, x0, y0, x1, y1, z, h=3.0):
+    b.box(x0, y0, z + h - 0.25, x1, y1, z + h, MAT['brown_h'], 0.03)
+    for x in (x0 + 0.2, x1 - 0.5):
+        for y in (y0 + 0.2, y1 - 0.5):
+            b.box(x, y, z, x + 0.3, y + 0.3, z + h - 0.25, MAT['brown_v'], 0.0)
+
+
+def fit_chair(b, x, y, z, rz=0.0):
+    """A plain chair, seat at 2 (where an R15 sits); it faces -y unless turned."""
+    with b.at(x, y, z, rz=rz):
+        b.box(-0.8, -0.8, 1.75, 0.8, 0.8, 2.0, MAT['brown_h'], 0.03)
+        for sx in (-0.7, 0.45):
+            for sy in (-0.7, 0.45):
+                b.box(sx, sy, 0.0, sx + 0.25, sy + 0.25, 1.75, MAT['brown_v'], 0.0)
+        b.box(-0.8, 0.55, 2.0, 0.8, 0.8, 4.3, MAT['brown_v'], 0.03)
+
+
+def fit_dining(b, x, y, z):
+    """A table for four with its chairs, centred on (x, y)."""
+    fit_table(b, x - 3.0, y - 2.0, x + 3.0, y + 2.0, z)
+    for sx in (-1.5, 1.5):
+        fit_chair(b, x + sx, y - 2.9, z, PI)
+        fit_chair(b, x + sx, y + 2.9, z)
+
+
+def fit_bed(b, x, y, z, rz=0.0):
+    """A bed 4.4 x 7.6, head at +y (turn it with rz)."""
+    with b.at(x, y, z, rz=rz):
+        b.box(-2.2, -3.8, 0.0, 2.2, 3.6, 1.3, MAT['brown_h'], 0.05)
+        b.box(-2.0, -3.6, 1.3, 2.0, 3.5, 2.0, MAT['cream'], 0.08)
+        b.box(-2.06, -3.66, 1.75, 2.06, 1.4, 2.15, MAT['red_ink'], 0.06)
+        b.box(-1.5, 2.1, 2.0, 1.5, 3.2, 2.5, MAT['cream'], 0.12)
+        b.box(-2.3, 3.6, 0.0, 2.3, 3.9, 4.4, MAT['brown_v'], 0.04)
+
+
+def fit_cabinet(b, x0, y0, x1, y1, z, h=7.5):
+    """Wardrobe, cupboard, chest or sideboard: a closed box with a top board."""
+    b.box(x0, y0, z, x1, y1, z + h, MAT['brown_v'], 0.05)
+    b.box(x0 - 0.1, y0 - 0.1, z + h, x1 + 0.1, y1 + 0.1, z + h + 0.3, MAT['brown_h'], 0.04)
+
+
+def fit_stove(b, x, y, z, ztop):
+    """Cast-iron stove, its pipe up to ztop (the ceiling or the roof)."""
+    b.box(x - 1.2, y - 1.0, z + 0.6, x + 1.2, y + 1.0, z + 2.8, MAT['iron'], 0.08)
+    for sx in (-0.95, 0.95):
+        for sy in (-0.75, 0.75):
+            b.box(x + sx - 0.12, y + sy - 0.12, z, x + sx + 0.12, y + sy + 0.12, z + 0.6, MAT['iron'], 0.0)
+    b.lathe((x + 0.5, y + 0.3, z + 2.8), [(0.0, 0.0), (0.3, 0.0), (0.3, ztop - z - 2.8), (0.0, ztop - z - 2.8)], MAT['iron'], 10)
+
+
+def fit_rack(b, x0, x1, y, z, h=5.6):
+    """Clothes rail along x with garments on it (the tailor's)."""
+    for x in (x0, x1 - 0.25):
+        b.box(x, y - 0.7, z, x + 0.25, y + 0.7, z + 0.2, MAT['brown_h'], 0.0)
+        b.box(x, y - 0.12, z, x + 0.25, y + 0.12, z + h, MAT['brown_v'], 0.0)
+    b.box(x0, y - 0.07, z + h - 0.3, x1, y + 0.07, z + h - 0.15, MAT['iron'], 0.0)
+    t = x0 + 0.5
+    while t < x1 - 0.8:
+        m = MAT[rng.choice(('cream', 'red_ink', 'sign_dark', 'leather', 'green_v', 'brown_h', 'light_h'))]
+        L = rng.uniform(2.4, 3.9)
+        b.box(t, y - 0.75, z + h - 0.35 - L, t + 0.26, y + 0.75, z + h - 0.35, m, 0.02)
+        t += rng.uniform(0.32, 0.5)
+
+
+def fit_mirror(b, x, y, z, rz=0.0):
+    """Standing mirror, the glass on its -y face."""
+    with b.at(x, y, z, rz=rz):
+        b.box(-1.3, -0.5, 0.0, 1.3, 0.5, 0.25, MAT['brown_h'], 0.03)
+        b.box(-1.25, -0.1, 0.25, 1.25, 0.1, 7.2, MAT['brown_v'], 0.04)
+        b.box(-1.0, -0.14, 0.6, 1.0, -0.1, 6.9, MAT['glass'], 0.0)
+
+
+def fit_booth(b, w, d, z, h=8.0):
+    """Fitting booth in local space: back along y = 0, sides out to y = -d, the open front at y = -d with a
+    curtain half drawn. Place it with b.at(..., rz) so the back stands against a wall."""
+    b.box(0.0, -d, z, 0.25, 0.0, z + h, MAT['brown_v'], 0.03)
+    b.box(w - 0.25, -d, z, w, 0.0, z + h, MAT['brown_v'], 0.03)
+    b.box(0.25, -0.25, z, w - 0.25, 0.0, z + h, MAT['brown_v'], 0.03)
+    b.box(0.25, -d - 0.05, z + h - 0.3, w - 0.25, -d + 0.05, z + h - 0.18, MAT['iron'], 0.0)
+    b.box(0.25, -d, z + 0.5, 0.25 + 0.45 * w, -d + 0.14, z + h - 0.3, MAT['red_ink'], 0.02)
+
+
+def fit_pegrail(b, x0, x1, y, z, face=-1):
+    """Tack wall: a peg rail with bridles and coiled rope, on a wall along x at y; face = the room's side."""
+    a, c = sorted((y, y + 0.25 * face))
+    b.box(x0, a, z + 6.6, x1, c, z + 7.0, MAT['brown_h'], 0.02)
+    a2, c2 = sorted((y + 0.25 * face, y + 0.5 * face))
+    t = x0 + 0.8
+    while t < x1 - 0.8:
+        if rng.random() < 0.65:
+            b.box(t - 0.12, a2, z + 3.1, t + 0.12, c2, z + 6.8, MAT['leather_dark'], 0.0)   # bridle
+            b.box(t - 0.4, a2, z + 3.5, t + 0.4, c2, z + 3.9, MAT['leather_dark'], 0.0)
+        else:
+            b.box(t - 0.55, a2, z + 4.5, t + 0.55, c2, z + 6.7, MAT['hay'], 0.15)          # coiled rope
+        t += rng.uniform(1.0, 1.5)
+
+
+def fit_bales(b, x0, y0, x1, y1, z, layers=2):
+    """Hay bales stacked in rows (a hayloft)."""
+    for k in range(layers):
+        y = y0
+        while y + 1.6 <= y1:
+            x = x0 + (0.0 if k % 2 == 0 else 1.0)
+            while x + 3.0 <= x1:
+                if rng.random() < 0.85 - 0.25 * k:
+                    b.box(x, y, z + k * 1.4, x + 3.0, y + 1.6, z + (k + 1) * 1.4, MAT['hay'], 0.12)
+                x += 3.1
+            y += 1.7
+
+
+def fit_horse(b, x, y, z=0.0, rz=0.0):
+    """Stand-in horse at the game's size (withers 6.0, about 9.5 nose to tail): only for judging stalls and doors."""
+    m = MAT['figure']
+    with b.at(x, y, z, rz=rz):   # faces -y
+        b.box(-1.2, -3.0, 3.6, 1.2, 3.0, 6.0, m, 0.5)
+        for sx in (-0.75, 0.75):
+            for sy in (-2.3, 2.3):
+                b.box(sx - 0.3, sy - 0.3, 0.0, sx + 0.3, sy + 0.3, 4.0, m, 0.1)
+        b.beam((0.0, -2.6, 5.3), (0.0, -4.2, 7.9), 1.2, 1.5, m)
+        b.beam((0.0, -4.0, 8.2), (0.0, -5.9, 7.0), 0.9, 1.0, m)
+        b.beam((0.0, 3.0, 5.6), (0.0, 3.8, 3.0), 0.5, 0.6, m)
+
+
+def inner_wall(name, g, along, c, a0, a1, zb, top, mats, doors=()):
+    """An inside wall, 0.3 thick on the + side of its line: along 'x' at y = c, or along 'y' at x = c, from a0 to
+    a1. doors: (s0, s1) open doorways 9 tall, in the same coordinate as a0..a1."""
+    b = piece(name, g, 'wall')
+    if along == 'x':
+        with b.at(0.0, c, 0.0):
+            holes = [(s0, s1, zb, zb + 9.0) for s0, s1 in doors]
+            wall(b, 'lap', a0, a1, zb, top, holes, mats)
+            for h in holes:
+                door_frame(b, h, mats['trim'])
+                door_probe(b, h)
+    else:
+        with b.at(c, a1, 0.0, rz=-PI / 2):   # local x runs from a1 back to a0 along y
+            holes = [(a1 - s1, a1 - s0, zb, zb + 9.0) for s0, s1 in doors]
+            wall(b, 'lap', 0.0, a1 - a0, zb, top, holes, mats)
+            for h in holes:
+                door_frame(b, h, mats['trim'])
+                door_probe(b, h)
+    return b
+
+
+# ------------------------------------------------------------------ round 6/7 buildings
+
+
+def general_store(X):
+    """General store: supplies and tools (pan, pick, lasso, lantern), selling loot. The busiest shop, so the
+    biggest of the new ones: 48 x 48 (12 x 12 tiles), one tall story of warm sun-browned boards behind a square
+    false front. Inside: shelves up both walls and behind the counter, two free-standing aisle runs (head high, so
+    the camera sees over them), the counter across the back with the loading door behind it. The side and back
+    windows sit high, above the 10-stud wall shelves."""
+    W, D = 48.0, 48.0
+    g = 'GeneralStore'
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
+    mats = dict(wall=MAT['sun_even_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    smats = dict(mats, wall=MAT['sun_even_y'])
+    shop, plain4 = ('shop', 8, None, False), ('plain', 4, None, False)
+    mods = [plain4, shop, shop, ('door', 8, 'glazed', False), shop, shop, plain4]
+    tops = [(0, W, 24.0)]
+    facade(g, g, X, 'lap', mats, [(0.0, mods)], tops, lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    boxed_front(t, X, tops, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 23.7, MAT['brown_v'], -1 if x == X else 1)
+    belt(t, X, X + W, STORY, MAT['brown_h'])
+    wall_letters(t, X + 4.0, X + 44.0, 16.2, 21.8, 'GENERAL STORE', 'ROCKEB.TTF', MAT['cream'], -0.06)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 20.0, X + 28.0, X + 36.0, X + W - 0.4], 11.0, 12.6, 'tin', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 20.5, X + 27.5)])
+    hi = lambda a: (a, a + 3.6, 10.4, 13.0)   # high windows, above the wall shelves
+    side_wall(g, g, 'lap', smats, X, W, D, 0.0, STORY, [hi(10), hi(22), hi(34)], right=[hi(10), hi(22)], doors=[(1, 37.0, 43.0)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gable_top(W, STORY, 14), [hi(8), hi(36.4)], doors=[(21.0, 27.0)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 14)
+    stovepipe(r, X + 36.0, 40.0, STORY + math.tan(math.radians(14)) * 12.0 - 0.2, 6.0)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    pr = piece(f'{g}_Props', 'Props')
+    barrel(pr, X + 2.2, -6.4, DECK)
+    barrel(pr, X + 4.4, -6.7, DECK)
+    crate(pr, X + 38.4, -5.8, DECK)
+    crate(pr, X + 40.8, -5.6, DECK)
+    crate(pr, X + 39.5, -5.7, DECK + 2.2, 2.0)
+    lantern(pr, X + 19.4, -0.3, 10.3)
+    lantern(pr, X + 28.6, -0.3, 10.3)
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    fit_shelves(f, X + 0.4, 5.0, X + 2.8, 44.0, z, 10.0, 5)             # left wall
+    fit_shelves(f, X + W - 2.8, 5.0, X + W - 0.4, 34.5, z, 10.0, 5)     # right wall, up to the loading door
+    fit_shelves(f, X + 12.0, 9.0, X + 15.0, 31.0, z, 6.0, 3)            # the two aisle runs
+    fit_shelves(f, X + 33.0, 9.0, X + 36.0, 31.0, z, 6.0, 3)
+    fit_counter(f, X + 10.0, 36.0, X + 38.0, 38.6, z)
+    fit_shelves(f, X + 3.0, D - 2.8, X + 20.0, D - 0.4, z, 10.0, 5)     # behind the counter, either side of the back door
+    fit_shelves(f, X + 28.0, D - 2.8, X + 45.0, D - 0.4, z, 10.0, 5)
+    barrel(f, X + 5.0, 2.6, z)
+    barrel(f, X + 7.2, 2.4, z)
+    crate(f, X + 39.6, 1.6, z)
+    crate(f, X + 42.0, 1.8, z)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 24.0, -3.0, 0.1), (X + 9.0, -5.0, -0.6), (X + 24.0, 41.5, 0.0), (X + 20.0, 33.4, PI),
+                     (X + 27.5, 33.8, PI + 0.3), (X + 7.4, 18.0, 1.6), (X + 40.6, 24.0, -1.4), (X + 24.0, 13.0, 0.3),
+                     (X + 21.5, 23.0, 2.8), (X + 30.0, 6.0, -0.4)):
+        figure(sc, x, y, DECK, rz)
+
+
+def tailor(X):
+    """Tailor & Hatter: outfits, hats and dyes. A front-gable building with no false front (the steep roof shows
+    to the street, a new outline for the town), pale boards like the bank, rake boards up the gable, a plank
+    porch. Inside: clothes racks, two fitting booths with curtains, a mirror, the counter and hat shelves."""
+    W, D, PITCH = 32.0, 40.0, 35   # 8 x 10 tiles
+    g = 'Tailor'
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
+    mats = dict(wall=MAT['light_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    smats = dict(mats, wall=MAT['light_y'])
+    gtop = gable_top(W, STORY, PITCH)
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'glazed', False), ('shop', 8, None, False), ('plain', 4, None, False)]
+    facade(g, g, X, 'lap', mats, [(0.0, mods)], [(0, W, gtop)], lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    belt(t, X, X + W, STORY, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, STORY, MAT['brown_v'], -1 if x == X else 1)
+    ridge = STORY + math.tan(math.radians(PITCH)) * W / 2
+    rake_boards(t, X + W / 2, W / 2, STORY, ridge, -0.95, PITCH, MAT['brown_h'])
+    # two lines, so the name reads from the street: the gable narrows toward the top
+    wall_letters(t, X + 9.0, X + 23.0, 17.2, 19.8, 'TAILOR', 'ROCKEB.TTF', MAT['ink'], -0.06, letter=0.92)
+    wall_letters(piece(f'{g}_Trim2', g), X + 7.0, X + 25.0, 14.75, 16.85, '& HATTER', 'ROCKEB.TTF', MAT['ink'], -0.06, letter=0.85)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 20.0, X + W - 0.4], 11.0, 12.6, 'plank', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 12.5, X + 19.5)])
+    side_wall(g, g, 'lap', smats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2)], right=[(28.0, 31.6, 4.2, 10.2)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gtop, [], doors=[(13.0, 19.0)])   # hat shelves fill the back wall
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, -0.9, D + 0.9, STORY, PITCH)
+    stovepipe(r, X + 8.0, 30.0, STORY + math.tan(math.radians(PITCH)) * 8.0 - 0.2, 5.0)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    pr = piece(f'{g}_Props', 'Props')
+    bench(pr, X + 23.0, -2.0, 4.5)
+    lantern(pr, X + 12.2, -0.3, 10.3)
+    lantern(pr, X + 19.8, -0.3, 10.3)
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    for y in (11.0, 18.5, 26.0):
+        fit_rack(f, X + 3.0, X + 12.5, y, z)
+    for yb in (17.0, 24.5):   # two fitting booths on the right wall, curtains toward the room
+        with f.at(X + W - 0.4, yb, 0.0, rz=-PI / 2):
+            fit_booth(f, 6.5, 6.0, z)
+    fit_mirror(f, X + W - 3.6, 29.0, z)
+    fit_counter(f, X + 8.0, 30.0, X + 24.0, 32.6, z)
+    fit_shelves(f, X + 1.0, D - 2.6, X + 12.0, D - 0.4, z, 9.0, 4)
+    fit_shelves(f, X + 20.0, D - 2.6, X + 31.0, D - 0.4, z, 9.0, 4)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 16.0, -3.2, 0.2), (X + 26.0, -5.4, 1.1), (X + 16.0, 35.5, 0.0), (X + 16.0, 27.4, PI),
+                     (X + 7.6, 14.8, 1.5), (X + 21.0, 21.0, -1.2), (X + 28.4, 25.6, 0.4)):
+        figure(sc, x, y, DECK, rz)
+
+
+def saddlery(X):
+    """Saddlery beside the stables: saddles, bridles and horse gear (horse cosmetics get their own shop). Grey
+    board-and-batten like the gunsmith, a square false front, a saddle on a sawhorse out front. 32 wide (it was 24),
+    so saddles stand along both walls and the floor between them stays 27 studs across."""
+    W, D = 32.0, 40.0   # 8 x 10 tiles
+    g = 'Saddlery'
+    grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
+    mats = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'plank', False), ('shop', 8, None, False), ('plain', 4, None, False)]
+    tops = [(0, W, 22.0)]
+    facade(g, g, X, 'bb', mats, [(0.0, mods)], tops, lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    boxed_front(t, X, tops, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 21.7, MAT['brown_v'], -1 if x == X else 1)
+    belt(t, X, X + W, STORY, MAT['brown_h'])   # covers the seam where the wall meets the false front
+    wall_letters(t, X + 4.0, X + 28.0, 15.8, 20.0, 'SADDLERY', 'ROCKEB.TTF', MAT['ink'], -0.15, letter=0.8)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 7.0, [X + 0.4, X + 12.0, X + 20.0, X + W - 0.4], 10.6, 12.4, 'plank', 'diag')
+    boardwalk(p, X, X + W, 7.0, [(X + 12.5, X + 19.5)])
+    side_wall(g, g, 'bb', mats, X, W, D, 0.0, STORY, [(12, 15.6, 4.2, 10.2), (28, 31.6, 4.2, 10.2)])
+    rear_wall(g, g, 'bb', mats, X, W, D, 0.0, gable_top(W, STORY, 24), [], doors=[(24.0, 30.0)])   # to the stable yard
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 24)
+    stovepipe(r, X + 8.0, 28.0, STORY + math.tan(math.radians(24)) * 8.0 - 0.2, 5.0)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    pr = piece(f'{g}_Props', 'Props')
+    saddle_stand(pr, X + 4.2, -3.6, DECK, 0.15)
+    barrel(pr, X + 29.6, -5.0, DECK)
+    lantern(pr, X + 11.4, -0.3, 10.3)
+    lantern(pr, X + 20.6, -0.3, 10.3)
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    for y in (7.0, 12.5, 18.0, 23.5):
+        saddle_stand(f, X + 1.7, y, z, PI / 2)        # saddles along both walls
+        saddle_stand(f, X + W - 1.7, y, z, PI / 2)
+    saddle_stand(f, X + 16.0, 16.0, z)               # and one out on the floor
+    fit_counter(f, X + 8.0, 29.0, X + 24.0, 31.6, z)
+    fit_pegrail(f, X + 1.0, X + 22.5, D - 0.4, z, -1)              # bridles and rope on the back wall
+    fit_shelves(f, X + W - 2.8, 26.5, X + W - 0.4, 36.5, z, 9.0, 4)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 9.0, -4.6, -0.5), (X + 16.0, 34.5, 0.0), (X + 16.0, 26.6, PI), (X + 6.4, 15.0, 1.4),
+                     (X + 25.4, 10.0, -1.6), (X + 12.0, 21.5, 2.4)):
+        figure(sc, x, y, DECK, rz)
+
+
+def hotel(X):
+    """Hotel: two stories behind a tall square false front, the boards of the saloon. Ground floor: the lobby with
+    a waiting area round the stove, the reception desk facing the door, the stair straight ahead, and a dining
+    room behind. Upper floor: a hall across the building at the top of the stair, two big front suites and three
+    rooms off it. Five rooms in all; each door could later lead to a player's own copy of the room, so the
+    building never needs more. 48 x 52 (12 x 13 tiles)."""
+    W, D = 48.0, 52.0
+    g = 'Hotel'
+    F2 = STORY + 0.3                # upper floor top
+    HALL0, HALL1 = 28.0, 36.0       # the upper hall runs across the building between these
+    mats = dict(wall=MAT['sal_h'], trim=MAT['sal_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    smats = dict(mats, wall=MAT['sal_y'])
+    shop, win, plain4 = ('shop', 8, None, False), ('window', 8, None, False), ('plain', 4, None, False)
+    low = [plain4, shop, shop, ('door', 8, 'glazed', False), shop, shop, plain4]
+    up = [plain4, win, win, win, win, win, plain4]   # the middle window lights the stair
+    tops = [(0, W, 35.5)]
+    facade(g, g, X, 'lap', mats, [(0.0, low), (STORY, up)], tops, lambda zb: DECK if zb == 0 else zb + 0.3)
+    t = piece(f'{g}_Trim', g)
+    boxed_front(t, X, tops, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 35.2, MAT['sal_v'], -1 if x == X else 1)
+    belt(t, X, X + W, STORY, MAT['sal_h'])
+    wall_letters(t, X + 9.0, X + 39.0, 29.0, 34.0, 'HOTEL', 'ROCKEB.TTF', MAT['cream'], -0.06, letter=0.72)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 20.0, X + 28.0, X + 36.0, X + W - 0.4], 11.0, 12.6, 'plank', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 20.5, X + 27.5)])
+    lw = lambda a, z0=0.0: (a, a + 3.6, z0 + 4.2, z0 + 10.2)
+    side_wall(f'{g}_G', g, 'lap', smats, X, W, D, 0.0, STORY, [lw(10), lw(20), lw(36), lw(44)], right=[lw(6), lw(36), lw(44)])
+    side_wall(f'{g}_U', g, 'lap', smats, X, W, D, STORY, 2 * STORY, [lw(8, STORY), lw(18, STORY), lw(30.2, STORY), lw(42, STORY)])
+    rear_wall(f'{g}_G', g, 'lap', mats, X, W, D, 0.0, STORY, [lw(6), lw(38.4)], doors=[(21.0, 27.0)])
+    rear_wall(f'{g}_U', g, 'lap', mats, X, W, D, STORY, gable_top(W, 2 * STORY, 14), [lw(16 * k + 6.2, STORY) for k in range(3)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, 2 * STORY, 14)
+    stovepipe(r, X + 4.5, 23.3, 2 * STORY + math.tan(math.radians(14)) * 4.5 - 0.2, 5.0)
+    # floors, the stair straight ahead from the door, the walls inside
+    floor_planks(piece(f'{g}_Floor1', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    st = piece(f'{g}_Stairs', g)
+    top_y = stairs(st, X + 20.75, X + 27.25, 8.0, DECK, F2)
+    floor_planks(piece(f'{g}_Floor2', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, F2, cut=(X + 20.3, X + 27.7, 0.0, top_y))
+    ce = piece(f'{g}_Ceiling', g)   # closes the rooms under the roof
+    ce.box(X + 0.25, 0.25, 2 * STORY, X + W - 0.25, D - 0.25, 2 * STORY + 0.3, MAT['brown_y'], 0.0)
+    inner_wall(f'{g}_GWallDining', g, 'x', HALL0, X + 0.3, X + W - 0.3, DECK, STORY - 0.15, mats, doors=[(X + 7.0, X + 13.0), (X + 37.0, X + 43.0)])
+    U0, U1 = F2, 2 * STORY
+    inner_wall(f'{g}_UWallStairL', g, 'y', X + 20.0, 0.3, HALL0, U0, U1, smats)
+    inner_wall(f'{g}_UWallStairR', g, 'y', X + 27.7, 0.3, HALL0, U0, U1, smats)
+    # the suites' back walls stand on the street side of the tile line, so the hall is a full 8 clear
+    inner_wall(f'{g}_UWallSuite1', g, 'x', HALL0 - 0.3, X + 0.3, X + 20.0, U0, U1, mats, doors=[(X + 13.0, X + 19.0)])
+    inner_wall(f'{g}_UWallSuite2', g, 'x', HALL0 - 0.3, X + 28.0, X + W - 0.3, U0, U1, mats, doors=[(X + 29.0, X + 35.0)])
+    inner_wall(f'{g}_UWallRooms', g, 'x', HALL1, X + 0.3, X + W - 0.3, U0, U1, mats, doors=[(X + 16 * k + 9.0, X + 16 * k + 15.0) for k in range(3)])
+    for k in (1, 2):
+        inner_wall(f'{g}_UWallRoom{k}', g, 'y', X + 16.0 * k, HALL1 + 0.3, D - 0.3, U0, U1, smats)
+    stair = tiles_over(X, 0.0, X + 20.75, X + 27.25, 8.0, top_y)
+    grid(g, 'Lobby', X, 0.0, DECK, W, HALL0, STORY, stair)
+    grid(g, 'Dining', X, HALL0, DECK, W, D - HALL0, STORY)
+    grid(g, 'Suite1', X, 0.0, F2, 20.0, HALL0, 2 * STORY)
+    grid(g, 'Suite2', X + 28.0, 0.0, F2, 20.0, HALL0, 2 * STORY)
+    grid(g, 'Hall', X, HALL0, F2, W, HALL1 - HALL0, 2 * STORY)
+    for k in range(3):
+        grid(g, f'Room{k + 1}', X + 16.0 * k, HALL1, F2, 16.0, D - HALL1, 2 * STORY)
+    pr = piece(f'{g}_Props', 'Props')
+    barrel(pr, X + 1.8, -6.2, DECK)
+    bench(pr, X + 4.0, -2.0, 6.0)
+    bench(pr, X + 38.0, -2.0, 6.0)
+    lantern(pr, X + 19.4, -0.3, 10.3)
+    lantern(pr, X + 28.6, -0.3, 10.3)
+    # ground floor: waiting area, reception, dining room
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    bench(f, X + 3.0, 6.0, 9.0)
+    bench(f, X + 3.0, 16.4, 9.0)
+    fit_table(f, X + 4.5, 9.2, X + 10.5, 13.2, z, 2.2)
+    fit_chair(f, X + 14.2, 11.2, z, -PI / 2)
+    fit_stove(f, X + 4.0, 23.0, z, STORY - 0.1)
+    fit_counter(f, X + 32.0, 18.0, X + 46.0, 20.6, z)     # the reception desk, facing the door
+    fit_counter(f, X + 32.0, 20.6, X + 34.6, 25.0, z)     # and its return
+    f.box(X + 38.0, 18.5, z + 3.6, X + 40.2, 20.0, z + 3.8, MAT['sign_dark'], 0.02)   # the register
+    f.box(X + 47.3, 21.5, z + 4.5, X + 47.7, 27.0, z + 8.6, MAT['brown_h'], 0.02)     # key board
+    for i in range(5):
+        for j in range(2):
+            f.box(X + 47.1, 22.2 + i * 1.0, z + 5.4 + j * 1.8, X + 47.3, 22.5 + i * 1.0, z + 6.3 + j * 1.8, MAT['brass'], 0.0)
+    for x, y in ((X + 8.0, 38.0), (X + 8.0, 46.5), (X + 24.0, 42.0), (X + 40.0, 38.0), (X + 40.0, 46.5)):
+        fit_dining(f, x, y, z)
+    fit_cabinet(f, X + 0.4, 29.5, X + 2.4, 34.5, z, 3.6)   # sideboard
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 24.0, -3.0, 0.1), (X + 12.0, -5.2, -0.6), (X + 24.0, 3.5, 0.0), (X + 38.5, 14.0, PI),
+                     (X + 41.0, 14.5, PI + 0.4), (X + 40.0, 23.5, 0.0), (X + 16.5, 9.0, 1.2), (X + 24.0, 47.5, 2.0)):
+        figure(sc, x, y, DECK, rz)
+    # upper floor: suites and rooms
+    fu = piece(f'{g}_FitU', 'Scale')
+    for sx, xo in ((1, X), (-1, X + W)):   # the two suites mirror each other
+        fit_bed(fu, xo + sx * 5.0, 23.2, F2)
+        a, c = sorted((xo + sx * 0.4, xo + sx * 2.4))
+        fit_cabinet(fu, a, 12.5, c, 16.5, F2)                                      # wardrobe
+        a, c = sorted((xo + sx * 6.0, xo + sx * 10.0))
+        fit_table(fu, a, 3.0, c, 6.0, F2)
+        fit_chair(fu, xo + sx * 8.0, 7.2, F2)
+        a, c = sorted((xo + sx * 10.5, xo + sx * 13.0))
+        fit_cabinet(fu, a, 25.0, c, 27.6, F2, 3.4)                                 # washstand
+    for k in range(3):
+        x0 = X + 16.0 * k
+        fit_bed(fu, x0 + 4.5, 47.4, F2)
+        fit_cabinet(fu, x0 + 2.6, 41.0, x0 + 6.4, 42.6, F2, 2.0)                   # chest at the bed's foot
+        fit_table(fu, x0 + 10.0, 46.0, x0 + 13.5, 49.0, F2, 2.8)
+        fit_chair(fu, x0 + 11.8, 44.6, F2, PI)
+    su = piece(f'{g}_PeopleU', 'Scale')
+    for x, y, rz in ((X + 24.0, 31.0, 0.0), (X + 40.0, 32.0, -1.5), (X + 9.0, 15.0, 0.8), (X + 24.0, 44.0, 2.4)):
+        figure(su, x, y, F2, rz)
+
+
+def house(X):
+    """Filler house, a real home and not just a front: one story of grey lap boards under a side-gable roof, a
+    porch across the front. Inside: the front room (stove, table, dry sink, cupboard), a bedroom, and a pantry with
+    the back door. 32 x 40 (8 x 10 tiles)."""
+    W, D, PITCH = 32.0, 40.0, 26
+    g = 'House'
+    mats = dict(wall=MAT['wood_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    smats = dict(mats, wall=MAT['wood_y'])
+    win = ('window', 8, None, False)
+    mods = [('plain', 4, None, False), win, ('door', 8, 'plank', False), win, ('plain', 4, None, False)]
+    facade(g, g, X, 'lap', mats, [(0.0, mods)], [], lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    for x in (X, X + W):
+        corner(t, x, 0.0, STORY, MAT['brown_v'], -1 if x == X else 1)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 7.0, [X + 0.4, X + 12.0, X + 20.0, X + W - 0.4], 10.6, 12.4, 'plank', 'diag')
+    boardwalk(p, X, X + W, 7.0, [(X + 12.5, X + 19.5)])
+    w = lambda a: (a, a + 3.6, 4.2, 10.2)
+    side_wall(g, g, 'lap', smats, X, W, D, 0.0, gable_top(D, STORY, PITCH), [w(10), w(30)], right=[w(10)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, STORY, [w(8)], doors=[(23.0, 29.0)])
+    r = piece(f'{g}_Roof', g)
+    with r.at(X + W + 0.6, 0.0, 0.0, rz=PI / 2):   # side gables: the ridge runs along the street
+        gable_roof(r, 0.0, D, 0.0, W + 1.2, STORY, PITCH)
+    zr = lambda y: STORY + math.tan(math.radians(PITCH)) * min(y, D - y)
+    stovepipe(r, X + 27.5, 17.3, zr(17.3) - 0.2, 4.0)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    inner_wall(f'{g}_WallBack', g, 'x', 24.0, X + 0.3, X + W - 0.3, DECK, STORY, mats, doors=[(X + 6.0, X + 12.0), (X + 23.0, X + 29.0)])
+    inner_wall(f'{g}_WallBed', g, 'y', X + 20.0, 24.3, D - 0.3, DECK, STORY, smats)
+    grid(g, 'Front', X, 0.0, DECK, W, 24.0, STORY)
+    grid(g, 'Bedroom', X, 24.0, DECK, 20.0, D - 24.0, STORY)
+    grid(g, 'Pantry', X + 20.0, 24.0, DECK, W - 20.0, D - 24.0, STORY)
+    pr = piece(f'{g}_Props', 'Props')
+    bench(pr, X + 22.5, -2.0, 4.5)
+    barrel(pr, X + 2.2, -5.4, DECK)
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    fit_dining(f, X + 10.0, 14.0, z)
+    fit_stove(f, X + 27.0, 17.0, z, zr(17.3) - 0.3)
+    fit_counter(f, X + 14.0, 21.2, X + 20.0, 23.8, z, 3.4)    # dry sink
+    fit_cabinet(f, X + 29.6, 1.5, X + 31.6, 6.0, z, 7.0)      # cupboard
+    fit_chair(f, X + 4.0, 4.2, z, PI * 0.75)
+    fit_bed(f, X + 5.0, 35.4, z)
+    fit_cabinet(f, X + 15.5, 35.5, X + 19.6, 39.5, z)          # wardrobe
+    fit_cabinet(f, X + 3.0, 29.4, X + 7.0, 31.0, z, 2.2)       # chest at the bed's foot
+    fit_shelves(f, X + W - 2.6, 25.5, X + W - 0.4, 34.5, z, 8.0, 4)   # pantry shelves
+    barrel(f, X + 21.8, 26.6, z)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 16.0, -3.0, 0.2), (X + 10.0, 8.6, 0.5), (X + 24.0, 12.0, -1.0), (X + 9.0, 28.0, 2.6)):
+        figure(sc, x, y, DECK, rz)
+
+
+def barn(X):
+    """Barn behind Main Street, red and run down: a gambrel roof over a big hayloft, faded barn-red boards peeling to
+    grey wood, white trim, white X-braced doors slid open at both ends (16 x 14 at the front, 12 x 13 at the back:
+    a rider fits through either), a hay door under a hood with its pulley, a louvred cupola on the ridge, a few
+    boards gone or hanging loose, patched tin. Inside: four 12 x 12 stalls a side either side of the aisle, lofts
+    over the stalls and a ladder up. The floor sits nearly at the ground so horses walk straight in. 40 x 48
+    (10 x 12 tiles)."""
+    W, D, EAVE = 40.0, 48.0, 14.0
+    KX, LOW, UP = 7.0, 60.0, 24.0          # knuckle 7 in from the walls; 60 degree lower slopes, 24 degree upper
+    g = 'Barn'
+    FL, LOFT = 0.3, 12.6
+    red, white, whiteh = MAT['barn_red_v'], MAT['white_v'], MAT['white_h']
+    leaf_m = MAT['t_barnred'] if FLAT else red   # big painted surfaces take the wall's board texture in the game
+    mats = dict(wall=red, batten=red, trim=white)
+    gtop = gambrel_top(W, EAVE, KX, LOW, UP)
+    tl, tu = math.tan(math.radians(LOW)), math.tan(math.radians(UP))
+    ZK = EAVE + tl * KX
+    RIDGE = ZK + tu * (W / 2 - KX)
+
+    def leaf(b, x0, x1, z0, z1, y):
+        """A painted door leaf with a white frame, a middle rail and an X in each half; its face at y (outside -y)."""
+        b.box(x0, y - 0.3, z0, x1, y, z1, leaf_m, 0.0)
+        solid(b, x0, y - 0.3, z0, x1, y, z1)
+        f, a, c = 0.55, y - 0.5, y - 0.3
+        zm = (z0 + z1) / 2
+        b.box(x0, a, z0, x0 + f, c, z1, white, 0.02)
+        b.box(x1 - f, a, z0, x1, c, z1, white, 0.02)
+        for zz in (z0, zm - f / 2, z1 - f):
+            b.box(x0 + f, a, zz, x1 - f, c, zz + f, whiteh, 0.02)
+        for za, zb_ in ((z0 + f, zm - f / 2), (zm + f / 2, z1 - f)):
+            b.beam((x0 + f, y - 0.39, za), (x1 - f, y - 0.39, zb_), 0.45, 0.16, whiteh, up=(0, 1, 0))
+            b.beam((x1 - f, y - 0.36, za), (x0 + f, y - 0.36, zb_), 0.45, 0.08, whiteh, up=(0, 1, 0))
+
+    def end(name, front):
+        """A gable end: the wall, the big doorway with two leaves slid open on an iron track, the white rake boards."""
+        b = piece(f'{g}_{name}', g, 'wall')
+        dr = piece(f'{g}_{name}Doors', g, 'door')
+        tr = piece(f'{g}_{name}Trim', g, 'none')
+        frame = (lambda p: p.at(X, 0.0, 0.0)) if front else (lambda p: p.at(X + W, D, 0.0, rz=PI))
+        bw, bh = (16.0, 14.0) if front else (12.0, 13.0)
+        x0d = (W - bw) / 2
+        big = (x0d, x0d + bw, FL, FL + bh)
+        hay = (16.5, 23.5, 19.5, 26.5)
+        win = (18.2, 21.8, 20.0, 23.0)
+        gone = [(6.3, 7.2, 3.0, 7.6)] if not front else [(37.6, 38.5, 4.0, 8.6)]   # a board gone
+        with frame(b):
+            wall(b, 'bb', 0.0, W, -0.7, gtop, [big, hay if front else win] + gone, mats)
+            casing(b, 'bb', big, mats, sill=False)
+            door_frame(b, big, mats['trim'])
+            door_probe(b, big)
+            if front:
+                casing(b, 'bb', hay, mats, sill=False)
+            else:
+                casing(b, 'bb', win, mats)
+                window_solid(b, 'bb', win)
+                window_sash(b, win, mats['trim'], (2, 2))
+            for e, s in ((0.0, -1), (W, 1)):
+                corner(b, e, -0.7, EAVE, white, s)
+        with frame(dr):
+            lw = bw / 2 + 0.2
+            z1 = FL + bh + 0.4
+            for x0 in (x0d - lw - 0.4, x0d + bw + 0.4):
+                leaf(dr, x0, x0 + lw, FL + 0.2, z1, -0.6)
+                for hx in (x0 + 0.9, x0 + lw - 1.2):   # hangers up to the track
+                    dr.box(hx, -1.2, z1 - 0.9, hx + 0.3, -1.12, z1 + 0.3, MAT['iron'], 0.0)
+            dr.box(x0d - lw - 0.9, -1.4, z1 + 0.1, x0d + bw + lw + 0.9, -1.1, z1 + 0.5, MAT['iron'], 0.02)   # the track
+            if front:
+                leaf(dr, *hay, 0.25)   # the hay door, shut
+        with frame(tr):
+            pts = [(-0.8, EAVE - tl * 0.8), (KX, ZK), (W / 2, RIDGE)]
+            for side in (-1, 1):
+                P = [(p if side < 0 else W - p, z) for p, z in pts]
+                if front:   # the hood covers the top of the front gable
+                    P[2] = (13.1 if side < 0 else W - 13.1, ZK + tu * (13.1 - KX))
+                for (ax, az), (bx, bz) in zip(P, P[1:]):
+                    tr.beam((ax, -0.95, az - 0.3), (bx, -0.95, bz - 0.3), 0.22, 1.0, white)
+
+    end('Front', True)
+    end('Back', False)
+    # side walls: a window per stall, a few boards gone, one hanging loose by each gap
+    sw = [(4.2, 7.8, 7.0, 10.0), (16.2, 19.8, 7.0, 10.0), (28.2, 31.8, 7.0, 10.0), (40.2, 43.8, 7.0, 10.0)]
+    gone = {-1: [(10.6, 11.5, 8.6, 13.2), (33.6, 34.5, 1.4, 5.2)], 1: [(21.9, 22.8, 8.2, 12.9)]}
+    for side, ox, rz in ((-1, X, -PI / 2), (1, X + W, PI / 2)):
+        b = piece(f'{g}_Side{"L" if side < 0 else "R"}', g, 'wall')
+        loc = (lambda p, q: (D - q, D - p)) if side < 0 else (lambda p, q: (p, q))
+        with b.at(ox, D if side < 0 else 0.0, 0.0, rz=rz):
+            wins = [loc(a, c) + (z0, z1) for a, c, z0, z1 in sw]
+            gaps = [loc(a, c) + (z0, z1) for a, c, z0, z1 in gone[side]]
+            t = 0.3 if FLAT else 0.0
+            wall(b, 'bb', t, D - t, -0.7, EAVE, wins + gaps, mats)
+            for h in wins:
+                casing(b, 'bb', h, mats)
+                window_solid(b, 'bb', h)
+                window_sash(b, h, mats['trim'], (2, 2))
+            for e, s in ((0.0, -1), (D, 1)):
+                corner(b, e, -0.7, EAVE - 0.05, white, s)
+            a, c, z0, z1 = gaps[0]
+            b.box(c + 0.15, -0.52, z0 - 1.0, c + 1.1, -0.4, z1 - 0.6, red, 0.0, rot=(0, 0.22, 0))   # loose board
+    # the roof, two patched sheets, the hood over the hay door with its beam, pulley and rope, the cupola
+    r = piece(f'{g}_Roof', g, 'none')
+    gambrel_roof(r, X, X + W, -0.9, D + 0.9, EAVE, KX, LOW, UP, whiteh)
+    zl = lambda d: EAVE + tl * d + 0.32          # just above the lower slope, d in from the wall
+    zu = lambda d: ZK + tu * (d - KX) + 0.32     # just above the upper slope
+    r.beam((X + 5.4, 30.0, zl(5.4)), (X + 1.4, 30.0, zl(1.4)), 3.4, 0.06, MAT['tin'], 0.0)
+    r.beam((X + W - 9.0, 13.2, zu(9.0)), (X + W - 13.5, 13.2, zu(13.5)), 2.8, 0.06, MAT['tin'], 0.0)
+    hd = piece(f'{g}_Hood', g, 'none')
+    zh = gtop(14.0)   # the hood carries the upper slopes out over the hay door
+    gable_roof(hd, X + 14.0, X + 26.0, -4.4, -1.02, zh, UP, trim=whiteh)
+    rake_boards(hd, X + 20.0, 6.0, zh, RIDGE, -4.55, UP, white)
+    hd.box(X + 19.55, -4.6, RIDGE - 3.3, X + 20.45, 0.0, RIDGE - 2.5, MAT['brown_h'], 0.04)
+    hd.lathe((X + 19.8, -3.8, RIDGE - 4.6), [(0.0, 0.0), (0.45, 0.0), (0.45, 0.4), (0.0, 0.4)], MAT['brown_h'], 12, 'X')
+    hd.box(X + 19.93, -3.85, RIDGE - 4.3, X + 20.07, -3.75, RIDGE - 3.3, MAT['iron'], 0.0)
+    hd.box(X + 19.95, -4.3, 16.5, X + 20.05, -4.2, RIDGE - 4.6, MAT['hay'], 0.0)
+    cu = piece(f'{g}_Cupola', g, 'none')
+    cx, cy, h = X + W / 2, D / 2, 2.2
+    zb = RIDGE - tu * h - 0.3   # the base sits down into the roof
+    cu.box(cx - h, cy - h, zb, cx + h, cy + h, RIDGE + 3.0, leaf_m, 0.0)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            px, py = cx + sx * (h - 0.2), cy + sy * (h - 0.2)
+            cu.box(px - 0.32, py - 0.32, zb + 0.1, px + 0.32, py + 0.32, RIDGE + 2.95, white, 0.02)
+    for k in range(4):   # a louvre on every side
+        with cu.at(cx, cy, 0.0, rz=k * PI / 2):
+            cu.box(-1.5, -h - 0.06, RIDGE + 0.6, 1.5, -h, RIDGE + 2.7, MAT['dark'], 0.0)
+            for j in range(4):
+                zc = RIDGE + 0.9 + j * 0.55
+                cu.box(-1.5, -h - 0.3, zc - 0.07, 1.5, -h - 0.1, zc + 0.07, whiteh, 0.0, rot=(0.6, 0, 0))
+    cu.box(cx - h - 0.2, cy - h - 0.2, RIDGE + 3.0, cx + h + 0.2, cy + h + 0.2, RIDGE + 3.4, whiteh, 0.02)
+    gable_roof(cu, cx - h - 0.3, cx + h + 0.3, cy - h - 0.6, cy + h + 0.6, RIDGE + 3.4, 32, trim=whiteh)
+    tz = math.tan(math.radians(32)) * (h + 0.3)
+    cu.prism([(cx - h - 0.3, RIDGE + 3.4), (cx + h + 0.3, RIDGE + 3.4), (cx, RIDGE + 3.4 + tz)], 'xz', cy - h - 0.2, cy + h + 0.2, leaf_m)
+    # inside: floor, stalls, posts, lofts, ladder
+    floor_planks(piece(f'{g}_Floor', g), X + 0.3, X + W - 0.3, 0.3, D - 0.3, FL)
+    s = piece(f'{g}_Stalls', g, 'none')
+    for xa, xb, xf in ((X + 0.3, X + 12.0, X + 12.0), (X + 28.0, X + W - 0.3, X + 27.7)):
+        for y in (12.0, 24.0, 36.0):   # plank walls between the stalls
+            s.box(xa, y - 0.15, FL, xb, y + 0.15, FL + 6.0, MAT['brown_h'], 0.03)
+            solid(s, xa, y - 0.15, FL, xb, y + 0.15, FL + 6.0)
+        for y0 in (0.0, 12.0, 24.0, 36.0):   # stall fronts on the aisle, a 5-wide way in to each
+            for a, c in ((y0 + 0.3, y0 + 3.5), (y0 + 8.5, y0 + 11.7 if y0 < 36.0 else D - 0.3)):
+                s.box(xf, a, FL, xf + 0.3, c, FL + 5.0, MAT['brown_h'], 0.03)
+                solid(s, xf, a, FL, xf + 0.3, c, FL + 5.0)
+    for xc in (X + 12.15, X + 27.85):   # posts and edge beams carry the lofts
+        for y in (0.7, 12.0, 24.0, 36.0, D - 0.7):
+            s.box(xc - 0.4, y - 0.4, FL, xc + 0.4, y + 0.4, LOFT - 0.4, MAT['brown_v'], 0.05)
+            solid(s, xc - 0.4, y - 0.4, FL, xc + 0.4, y + 0.4, LOFT - 0.4)
+        s.box(xc - 0.4, 0.3, LOFT - 1.3, xc + 0.4, D - 0.3, LOFT - 0.4, MAT['brown_h'], 0.04)
+    lo = piece(f'{g}_Loft', g, 'none')
+    for a, c in ((X + 0.3, X + 12.55), (X + 27.45, X + W - 0.3)):
+        floor_planks(lo, a, c, 0.3, D - 0.3, LOFT)
+        solid(lo, a, 0.3, LOFT - 0.4, c, D - 0.3, LOFT)
+        for y in range(4, int(D), 4):   # joists
+            lo.box(a, y - 0.25, LOFT - 1.0, c, y + 0.25, LOFT - 0.4, MAT['brown_h'], 0.02)
+    ld = piece(f'{g}_Ladder', g, 'none')   # every rung collides on its own with gaps between: a ladder players climb
+    for y in (37.0, 39.0):
+        ld.box(X + 12.6, y, FL, X + 12.9, y + 0.25, LOFT + 3.0, MAT['brown_v'], 0.02)
+    zz = FL + 1.0
+    while zz < LOFT + 2.6:
+        ld.box(X + 12.65, 37.0, zz, X + 12.85, 39.25, zz + 0.18, MAT['brown_h'], 0.0)
+        solid(ld, X + 12.6, 37.25, zz, X + 12.9, 39.0, zz + 0.18)
+        zz += 1.0
+    for k in range(4):
+        grid(g, f'StallL{k + 1}', X, 12.0 * k, FL, 12.0, 12.0, LOFT - 0.4)
+        grid(g, f'StallR{k + 1}', X + 28.0, 12.0 * k, FL, 12.0, 12.0, LOFT - 0.4)
+    grid(g, 'Aisle', X + 12.0, 0.0, FL, 16.0, D, RIDGE)
+    grid(g, 'LoftL', X, 0.0, LOFT, 12.0, D, ZK)
+    grid(g, 'LoftR', X + 28.0, 0.0, LOFT, 12.0, D, ZK)
+    pr = piece(f'{g}_Props', 'Props')
+    trough(pr, X + 1.0, -6.6)
+    hitch_rail(pr, X + 30.0, -7.6, 8.0)
+    for x0, z0 in ((X + 30.4, 0.0), (X + 33.5, 0.0), (X + 31.9, 1.4)):   # bales by the door
+        pr.box(x0, -3.6, z0, x0 + 3.0, -2.0, z0 + 1.4, MAT['hay'], 0.12)
+    f = piece(f'{g}_Fit', 'Scale')
+    for y0 in (12.0, 24.0, 36.0):   # straw bedding in the stalls
+        f.box(X + 0.8, y0 + 0.6, FL, X + 11.4, y0 + 11.4, FL + 0.25, MAT['hay'], 0.1)
+        f.box(X + 28.6, y0 - 11.4, FL, X + 39.2, y0 - 0.6, FL + 0.25, MAT['hay'], 0.1)
+    fit_horse(f, X + 6.2, 6.0, FL, PI / 2)            # heads over the stall fronts, into the aisle
+    fit_horse(f, X + 6.2, 30.0, FL, PI / 2)
+    fit_horse(f, X + W - 6.2, 18.0, FL, -PI / 2)
+    fit_horse(f, X + 20.0, 10.0, FL)                  # a rider coming in through the doors
+    fl = piece(f'{g}_FitLoft', 'Scale')
+    fit_bales(fl, X + 2.4, 1.0, X + 11.6, 20.0, LOFT, 2)    # clear of the low roof at the walls
+    fit_bales(fl, X + 28.4, 26.0, X + 37.6, 47.0, LOFT, 3)
+    figure(fl, X + 6.0, 30.0, LOFT, 0.6)               # someone up in the loft (hidden with it)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 20.0, 10.6, FL + 4.4, 0.0)          # the rider
+    for x, y, z, rz in ((X + 22.0, -4.6, 0.0, 0.3), (X + 15.0, 41.0, FL, 1.2), (X + 22.0, 30.0, FL, -2.0)):
+        figure(sc, x, y, z, rz)
+
+
+# ------------------------------------------------------------------ tiling textures (export)
+# Patches of real boards that rbx_export bakes onto a flat face. Each patch repeats exactly: a board that runs
+# past the patch edge carries on in the copy next to it, with the same grain, so the texture has no seam.
+# 'wall' patches stand in the xz plane, faces toward -y (u = x, v = z); 'floor' patches lie flat, faces up (u = x, v = y).
+
+
+def tile_lap(name, m, run, Lu, Lv, rows):
+    """Lapped siding: rows along u, each board's bottom edge kicked out over the row below."""
+    b = B('TileSrc_' + name)
+    row = Lv / rows
+    for i in range(rows):
+        z = i * row
+        x0 = rng.uniform(0.0, Lu)
+        js, x = [x0], x0
+        while True:
+            x += rng.uniform(*run)
+            if x > x0 + Lu - 1.5:
+                break
+            js.append(x)
+        for p, q in zip(js, js[1:] + [x0 + Lu]):
+            b.box(p + 0.015, 0.0, z, q - 0.015, 0.17, z + row + 0.1, m, 0.03, rot=(-0.05 + rng.gauss(0, 0.008), 0, rng.gauss(0, 0.002)))
+    return b
+
+
+def tile_batten(name, m, Lu, Lv):
+    """Board-and-batten: tall boards with a batten over every seam; the end joints sit low, near the ground."""
+    b = B('TileSrc_' + name)
+    ws = [rng.uniform(0.85, 1.3) for _ in range(round(Lu / 1.05))]
+    k = Lu / sum(ws)
+    x = 0.0
+    for w in ws:
+        a, c = x, x + w * k
+        x = c
+        jz = rng.uniform(0.2, 1.6)
+        b.box(a + 0.02, 0.0, jz, c - 0.02, 0.2, jz + Lv - 0.04, m, 0.03, rot=(rng.gauss(0, 0.004), rng.gauss(0, 0.003), 0))
+        jz = rng.uniform(0.3, 1.8)
+        b.box(a - 0.14, -0.12, jz, a + 0.14, 0.0, jz + Lv - 0.04, m, 0.03, rot=(0, rng.gauss(0, 0.003), 0))
+    return b
+
+
+def tile_deck(name, m, Lu, Lv):
+    """Deck and floor planks lying flat, running along v, with butt joints here and there."""
+    b = B('TileSrc_' + name)
+    ws = [rng.uniform(0.8, 1.15) for _ in range(round(Lu / 0.97))]
+    k = Lu / sum(ws)
+    x = 0.0
+    for w in ws:
+        a, c = x, x + w * k
+        x = c
+        y0 = rng.uniform(0.0, Lv)
+        js, y = [y0], y0
+        while True:
+            y += rng.uniform(6.0, 14.0)
+            if y > y0 + Lv - 2.0:
+                break
+            js.append(y)
+        for p, q in zip(js, js[1:] + [y0 + Lv]):
+            top = max(-0.012, min(0.012, rng.gauss(0, 0.01)))
+            b.box(a + 0.03, p + 0.02, -0.2, c - 0.03, q - 0.02, top, m, 0.035, rot=(rng.gauss(0, 0.004), rng.gauss(0, 0.006), 0))
+    return b
+
+
+def tile_tin(name, m, U, V, pitch=0.42, amp=0.075):
+    """One corrugated sheet lying flat, ridges along v (down the roof), U x V plus a margin."""
+    b = B('TileSrc_' + name)
+    steps = int((U + 1.0) / pitch * 8)
+    verts = []
+    for i in range(steps + 1):
+        x = -0.5 + (U + 1.0) * i / steps
+        h = amp * math.sin(2 * PI * x / pitch)
+        verts += [(x, -0.5, h), (x, V + 0.5, h)]
+    b.raw(verts, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(steps)], m)
+    return b
+
+
+# ------------------------------------------------------------------ kit sheet (the pieces on their own)
+
+
+def kit_sheet(Y):
+    wood = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
+    sun = dict(wall=MAT['sal_h'], trim=MAT['sal_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    red = dict(wall=MAT['red_h'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    grey = dict(wall=MAT['wood_h'], trim=MAT['brown_v'])
+    bri = dict(wall=MAT['brick'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    stu = dict(wall=MAT['stucco'], trim=MAT['brown_v'])
+    rows = [
+        ('Wall_BB_Plain', 'bb', 'plain', wood, None), ('Wall_BB_Window', 'bb', 'window', wood, None),
+        ('Wall_BB_Shop', 'bb', 'shop', wood, None), ('Wall_BB_Door', 'bb', 'door', wood, 'plank'),
+        ('Wall_Lap_Window', 'lap', 'window', sun, None), ('Wall_Lap_Shop', 'lap', 'shop', sun, None),
+        ('Wall_Lap_Batwing', 'lap', 'door', sun, 'batwing'), ('Wall_LapGrey_Door', 'lap', 'door', grey, 'plank'),
+        ('Wall_LapRed_Window', 'lap', 'tall', red, 'bars'),
+        ('Wall_Brick_Plain', 'brick', 'plain', bri, None), ('Wall_Brick_Window', 'brick', 'tall', bri, 'bars'),
+        ('Wall_Brick_Door', 'brick', 'door', bri, 'glazed'), ('Wall_Stucco_Barred', 'stucco', 'barred', stu, None),
+    ]
+    spans = {}
+    x = 0.0
+    for name, style, kind, mats, variant in rows:
+        if style in ('brick', 'stucco') and 'wood' not in spans:
+            spans['wood'] = (0.0, x - 3.0)
+            x += 40.0
+            start = x
+        module('Kit_' + name, 'Kit', style, kind, mats, x, 8.0, 0.0, DECK, STORY, variant, False)
+        x += 11.0
+    spans['masonry'] = (start, x - 3.0)
+    for b in PIECES:
+        if b.name.startswith('Kit_Wall'):
+            b.V = [(v[0], v[1] + Y, v[2]) for v in b.V]
+    base = piece('Kit_Bases', 'KitBase')   # a floor under each piece so nothing floats
+    for a, c in spans.values():
+        x0 = a
+        while x0 < c:
+            base.box(x0 - 0.5, Y - 2.5, 0.0, x0 + 8.5, Y + 1.0, DECK, MAT['brown_h'], 0.05)
+            x0 += 11.0
+    return spans
+
+
+def kit_parts(Y, x=0.0):
+    for name, roof, brace, size, back in (('Kit_Porch_Tin_Diag', 'tin', 'diag', 0.72, 'wood_v'),
+                                          ('Kit_Porch_Plank_Diag', 'plank', 'diag', 0.72, 'sal_h'),
+                                          ('Kit_Porch_Plank_Plain', 'plank', 'none', 0.6, 'wood_h')):
+        b = piece(name, 'Kit')
+        with b.at(x, Y, 0):
+            porch(b, 0, 8, 8.0, [0.4, 7.6], 11.0, 12.6, roof, brace, size)
+            boardwalk(b, 0, 8, 8.0)
+            b.box(0, 0, 0, 8, 0.4, 13.0, MAT[back], 0.05)
+        x += 13
+    b = piece('Kit_Railing', 'Kit')
+    with b.at(x, Y, 0):
+        boardwalk(b, 0, 10, 4.0)
+        railing(b, 0.4, 9.6, -3.6, DECK, [(4.0, 6.0)])
+    x += 14
+    b = piece('Kit_FalseFront_Arched', 'Kit')
+    with b.at(x, Y, 4.0):
+        ka = arch_fn(2.0, 14.0, 4.5, 6.5)
+        wall(b, 'lap', 0, 16, 0.0, lambda xx: ka(xx) if 2.0 <= xx <= 14.0 else 4.0, [], dict(wall=MAT['sal_h'], run=(60.0, 60.0)))
+        b.box(-0.2, -0.3, -4.0, 16.2, 0.6, 0.0, MAT['brown_h'], 0.05)
+    x += 20
+    b = piece('Kit_FalseFront_Boxed', 'Kit')
+    with b.at(x, Y, 4.0):
+        segs = [(0, 4, 4.0), (4, 12, 6.0), (12, 16, 4.0)]
+        for a, c, tt in segs:
+            wall(b, 'lap', a, c, 0.0, tt, [], dict(wall=MAT['sal_h']))
+        boxed_front(b, 0.0, segs, MAT['sal_h'])
+        b.box(-0.2, -0.3, -4.0, 16.2, 0.6, 0.0, MAT['brown_h'], 0.05)
+    x += 20
+    b = piece('Kit_Parapet_Brick', 'Kit')
+    with b.at(x, Y, 4.0):
+        for a, c, tt in ((0, 5, 3.5), (5, 11, 5.0), (11, 16, 3.5)):
+            wall(b, 'brick', a, c, 0.0, tt, [], dict(wall=MAT['brick']))
+            b.box(a, -0.22, tt - 1.35, c, 0.62, tt - 0.85, MAT['brick'], 0.02)
+            b.box(a, -0.12, tt, c, 0.7, tt + 0.3, MAT['brick'], 0.03)
+        b.box(-0.2, -0.3, -4.0, 16.2, 0.6, 0.0, MAT['brick'], 0.0)
+    x += 20
+    b = piece('Kit_SignBoard', 'Kit')   # framed board; the lettering is a separate decal
+    b.box(x + 1.0, Y + 0.0, 0.0, x + 1.5, Y + 0.5, 7.0, MAT['brown_v'], 0.05)
+    b.box(x + 11.5, Y + 0.0, 0.0, x + 12.0, Y + 0.5, 7.0, MAT['brown_v'], 0.05)
+    sign_board(b, x + 0.8, x + 12.2, 3.6, 7.6, 'DUSTWATER', 'ROCKEB.TTF', MAT['brown_h'], MAT['cream'], MAT['dark_v'], y=Y - 0.42, letter=0.5)
+    x += 16
+    b = piece('Kit_Stairs', 'Kit')
+    with b.at(x, Y - 6.0, 0):
+        stairs(b, 0.0, 6.0, 0.0, 0.0, 6.0)
+    x += 10
+    b = piece('Kit_Roof_Shingle', 'Kit')
+    with b.at(x, Y, 0):
+        tp = math.tan(math.radians(35))
+        ridge = shingle_roof(b, 0, 12, -1.0, 9.0, 6.0, 35)
+        wall(b, 'bb', 0, 12, 0.0, lambda xx: 6.0 + tp * (6.0 - abs(xx - 6.0)), [], dict(wall=MAT['brown_v']))
+        rake_boards(b, 6.0, 6.0, 6.0, ridge, -1.1, 35, MAT['brown_h'])
+        stovepipe(b, 8.5, 5.0, ridge - tp * 2.5 - 0.15, 3.5)
+    x += 18
+    b = piece('Kit_Props', 'Kit')
+    with b.at(x, Y, 0):
+        barrel(b, 1.0, -2.0)
+        crate(b, 3.0, -3.0)
+        trough(b, 7.0, -4.0)
+        hitch_rail(b, 1.0, -7.5, 8.0)
+        bench(b, 14.5, -4.0, 4.5)
+        lantern(b, 13.0, -1.0, 4.0)
+        stovepipe(b, 18.5, -1.0, 0.0, 4.0)
+    x += 24
+    sc = piece('Kit_People', 'Scale')
+    figure(sc, x - 3.0, Y - 3.0, 0.0, 0.3)
+    return x
+
+# ------------------------------------------------------------------ lights, camera, render
+
+
+def setup_render():
+    sc = SC
+    sc.render.engine = 'CYCLES'
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    for t in ('CUDA',):   # OptiX kernels fail to compile on the GTX 1060 here
+        try:
+            prefs.compute_device_type = t
+            prefs.get_devices()
+            for d in prefs.devices:
+                d.use = d.type != 'CPU'
+            sc.cycles.device = 'GPU'
+            break
+        except Exception:
+            continue
+    sc.cycles.samples = 24 if QUICK else 96
+    sc.cycles.use_denoising = True
+    sc.cycles.max_bounces = 6
+    sc.render.resolution_percentage = 50 if QUICK else 100
+    try:
+        sc.view_settings.view_transform = 'AgX'
+        sc.view_settings.look = 'AgX - Medium High Contrast'
+    except Exception:
+        pass
+    w = bpy.data.worlds.new('Sky')
+    sc.world = w
+    w.use_nodes = True
+    t = NT(w)
+    sky = t.n('ShaderNodeTexSky')
+    sky.sky_type = 'SINGLE_SCATTERING'
+    sky.sun_disc = False
+    sky.sun_elevation = math.radians(38)
+    sky.sun_rotation = math.radians(210)
+    bg = t.N['Background']
+    t.ln(S(sky, 'Color', True), S(bg, 'Color'))
+    S(bg, 'Strength').default_value = 0.15
+    sun = bpy.data.lights.new('Sun', 'SUN')
+    sun.energy = 6.5
+    sun.angle = math.radians(0.6)
+    sun.color = (1.0, 0.92, 0.8)
+    so = bpy.data.objects.new('Sun', sun)
+    so.rotation_euler = (math.radians(50), 0, math.radians(-58))   # raking from the left so boards cast shadows
+    COLL.objects.link(so)
+    hills()
+    me = bpy.data.meshes.new('Ground')
+    me.from_pydata([(-1300, -1300, 0), (1500, -1300, 0), (1500, 1700, 0), (-1300, 1700, 0)], [], [(0, 1, 2, 3)])
+    me.materials.append(MAT['sand'])
+    g = bpy.data.objects.new('Ground', me)
+    COLL.objects.link(g)
+    cd = bpy.data.cameras.new('Cam')
+    cam = bpy.data.objects.new('Cam', cd)
+    COLL.objects.link(cam)
+    sc.camera = cam
+    return cam
+
+
+def hills():
+    """A low ring of desert ridges far away so the horizon isn't empty."""
+    seg, verts, faces = 160, [], []
+    cx, cy = 100.0, 300.0
+    for k in range(seg):
+        a = 2 * PI * k / seg
+        r0, r1 = 1150.0, 1500.0
+        h = 35 + 90 * max(0.0, noise.noise(Vector((math.cos(a) * 3, math.sin(a) * 3, 0.5))) + 0.35) + 25 * noise.noise(Vector((math.cos(a) * 11, math.sin(a) * 11, 2.0)))
+        verts += [(cx + r0 * math.cos(a), cy + r0 * math.sin(a), -2.0), (cx + (r0 + 160) * math.cos(a), cy + (r0 + 160) * math.sin(a), max(4.0, h)),
+                  (cx + r1 * math.cos(a), cy + r1 * math.sin(a), max(4.0, h * 0.8))]
+    for k in range(seg):
+        j = (k + 1) % seg
+        faces += [(3 * k, 3 * j, 3 * j + 1, 3 * k + 1), (3 * k + 1, 3 * j + 1, 3 * j + 2, 3 * k + 2)]
+    me = bpy.data.meshes.new('Hills')
+    me.from_pydata(verts, [], faces)
+    me.materials.append(plain('Hills', '#b79f86', 0.95, bump=0.0, scale=0.01, var='#a58f7a'))
+    COLL.objects.link(bpy.data.objects.new('Hills', me))
+
+
+def shoot(cam, name, loc, target, lens=35, res=(1600, 1000), ortho=None, hide=(), sun=None):
+    """sun: (tilt from straight down, turn) in degrees for this shot only; the cutaways use a high sun so the
+    walls don't shade half the floor."""
+    if ONLY and name not in ONLY:
+        return
+    so = bpy.data.objects['Sun']
+    keep = so.rotation_euler.copy()
+    if sun:
+        so.rotation_euler = (math.radians(sun[0]), 0, math.radians(sun[1]))
+    cam.location = Vector(loc)
+    cam.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+    cam.data.type = 'ORTHO' if ortho else 'PERSP'
+    if ortho:
+        cam.data.ortho_scale = ortho
+    cam.data.lens = lens
+    cam.data.clip_end = 2000
+    for ob in bpy.data.objects:
+        if ob.type == 'MESH':   # kit sheets on plain ground and out of the building shots; cutaways drop the named pieces
+            kit = name.startswith('kit')
+            ob.hide_render = (ob.name == 'Hills' and kit) or (ob.name.startswith('Kit_') and not kit) or any(ob.name.startswith(p) for p in hide)
+    SC.render.resolution_x, SC.render.resolution_y = res
+    SC.render.filepath = os.path.join(OUT, name + '.png')
+    bpy.ops.render.render(write_still=True)
+    so.rotation_euler = keep
+    print('RENDERED', name)
+
+
+def tri_count(ob):
+    return sum(len(p.vertices) - 2 for p in ob.data.polygons)
+
+
+def main():
+    global OPEN_DOORS
+    build_materials()
+    OPEN_DOORS = EXPORT
+    # the four sample buildings in a row (lined up for review, not the town layout)
+    gunsmith(0.0)
+    saloon(46.0)
+    bank(112.0)
+    jail(162.0)
+    # the six of round 7, approved for the game 12-03 (same row)
+    new_materials()
+    general_store(214.0)
+    tailor(274.0)
+    saddlery(318.0)
+    hotel(362.0)
+    house(422.0)
+    barn(466.0)
+    if EXPORT:   # tools/buildings/rbx_export.py: textures, UVs, z-fight check, one .glb per building
+        sys.dont_write_bytecode = True
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import rbx_export
+        rbx_export.run(globals(), OUT)
+        return
+    KY, PX = 420.0, 300.0          # kit rows far behind the street; the parts row sits off to the side, out of the wall shots
+    spans = kit_sheet(KY)
+    parts_end = kit_parts(KY, PX)
+    stats = {}
+    for b in PIECES:
+        ob = b.build()
+        stats[b.name] = dict(group=b.group, tris=tri_count(ob))
+    for ob in bpy.data.objects:
+        if ob.type == 'MESH' and ob.name.endswith('_Text'):
+            stats[ob.name] = dict(group=ob.name.split('_')[0], tris=tri_count(ob))
+    with open(os.path.join(OUT, 'stats.json'), 'w') as f:
+        json.dump(stats, f, indent=1)
+    cam = setup_render()
+    shoot(cam, 'street', (101, -140, 11.0), (101, 0, 15.0), 22, (1900, 760))
+    shoot(cam, 'gunsmith', (-12, -40, 6.5), (16, 0, 11), 32)
+    shoot(cam, 'saloon', (50, -72, 8.5), (74, 0, 16.5), 28)
+    shoot(cam, 'saloon_cut', (34, -44, 66), (76, 30, 0), 28, hide=SALOON_CUT)
+    shoot(cam, 'saloon_door', (64, -27, 5.5), (74, 0, 8.0), 34)
+    shoot(cam, 'bank', (116, -50, 7), (132, 0, 13), 30)
+    shoot(cam, 'jail', (184, -50, 6.5), (186, 0, 10.5), 30)
+    shoot(cam, 'detail', (5.0, -19.0, 5.2), (13.5, -2.0, 6.6), 38)
+    def inside(name, cx, cy, depth, hide, z0=0.0, lens=36.0):   # roof (and front) off, looking down into the rooms
+        d = (depth + 8.0) / 0.9 * lens / 36.0 * 1.25            # frames the whole depth of the plan, with a margin
+        shoot(cam, name, (cx - d * 0.12, cy - d * 0.5, z0 + d * 0.88), (cx, cy, z0), lens, hide=hide, sun=(14, -40))
+    cut = lambda g, *more: tuple(f'{g}_{p}' for p in ('Roof', 'Parapet', 'Trim', 'Porch', 'S0') + more)
+    shoot(cam, 'street_new', (312, -150, 12.0), (312, 0, 17.0), 22, (1900, 760))
+    shoot(cam, 'backlot', (452, -100, 9.0), (466, 0, 12.0), 26)
+    shoot(cam, 'general', (200, -62, 8.0), (240, 0, 12.5), 30)
+    inside('general_inside', 238, 24, 48, cut('GeneralStore'))
+    shoot(cam, 'general_aisle', (238, 3.0, 6.3), (238, 40, 4.5), 22, hide=('GeneralStore_Roof',))
+    shoot(cam, 'tailor', (262, -46, 7.0), (290, 0, 14.0), 30)
+    inside('tailor_inside', 290, 20, 40, cut('Tailor'))
+    shoot(cam, 'saddlery', (306, -42, 6.5), (334, 0, 10.5), 32)
+    inside('saddlery_inside', 334, 20, 40, cut('Saddlery'))
+    shoot(cam, 'saddle', (319, -15, 5.0), (322.5, -3.6, 3.6), 45, (1200, 900))
+    shoot(cam, 'hotel', (362, -92, 12.0), (390, 0, 17.0), 26)
+    inside('hotel_ground', 386, 26, 52, cut('Hotel', 'S1', 'U', 'Floor2', 'Ceiling', 'FitU', 'PeopleU'))
+    inside('hotel_upper', 386, 26, 52, cut('Hotel', 'S1', 'Ceiling'), z0=14.3)
+    shoot(cam, 'house', (418, -44, 7.0), (440, 0, 9.5), 30)
+    inside('house_inside', 438, 20, 40, cut('House'))
+    shoot(cam, 'barn', (450, -58, 8.0), (488, 0, 14.0), 30)
+    inside('barn_inside', 486, 24, 48, ('Barn_Roof', 'Barn_Front', 'Barn_Hood', 'Barn_Cupola', 'Barn_Loft', 'Barn_FitLoft'))
+    shoot(cam, 'barn_aisle', (486, -9.0, 7.5), (486, 30, 7.0), 24, hide=('Barn_Roof', 'Barn_Hood', 'Barn_Cupola'))
+    shoot(cam, 'barn_back', (540, 92, 12.0), (486, 24, 13.0), 30)
+    def fit(name, a, c, y, zc, lens, res):
+        cx = (a + c) / 2
+        d = (c - a + 6) * lens / 36.0 * 1.04
+        shoot(cam, name, (cx - d * 0.22, y - d, zc + d * 0.07), (cx, y, zc), lens, res)
+    fit('kit_walls_wood', *spans['wood'], KY, 7.0, 70, (1900, 600))
+    fit('kit_walls_masonry', *spans['masonry'], KY, 7.0, 70, (1900, 720))
+    fit('kit_parts', PX - 2.0, parts_end, KY, 6.5, 62, (1900, 560))
+
+
+main()
