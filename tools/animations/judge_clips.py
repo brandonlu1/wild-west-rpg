@@ -114,6 +114,162 @@ def merge(*poses):
     return out
 
 
+# --- vectors ------------------------------------------------------------------------
+
+def vadd(a, b):
+    return tuple(a[i] + b[i] for i in range(3))
+
+
+def vsub(a, b):
+    return tuple(a[i] - b[i] for i in range(3))
+
+
+def vmul(a, k):
+    return tuple(x * k for x in a)
+
+
+def vdot(a, b):
+    return sum(a[i] * b[i] for i in range(3))
+
+
+def vcross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def vunit(a):
+    n = math.sqrt(vdot(a, a))
+    return tuple(x / n for x in a)
+
+
+def cols(x, y, z):
+    """The 3x3 matrix with these columns."""
+    return [[x[0], y[0], z[0]], [x[1], y[1], z[1]], [x[2], y[2], z[2]]]
+
+
+def arm_point(side, M, local):
+    """A point given in an arm's rest space (from the arm block's middle),
+    in torso space once the arm is turned by M about its shoulder."""
+    s = 1 if side == "Right" else -1
+    joint = (s * 1.0, 0.5, 0.0)
+    centre = (s * 1.5, 0.0, 0.0)
+    rel = vadd(vsub(centre, joint), local)
+    return vadd(joint, apply(M, rel))
+
+
+# --- the fiddle and the bow --------------------------------------------------------------
+# (user, 2026-12-02: "make sure the fiddle he plays is a real asset, and the
+# animation makes it look like he is actually playing"). The fiddle
+# (tools/monsters/judge.py, "Fiddle_*") rides his left hand, held the way it is
+# in FIDDLE_LEFT: its tail under his chin on the left, its neck over his hand.
+# The bow ("Bow_*") hangs on its own joint in his right hand (JudgeMesh.bow: a
+# Motor6D "JudgeBow" off the right arm), so the clips can turn it: in every
+# key of the fiddling the bow points from his hand through CONTACT, the spot
+# on the strings between the bridge and the fingerboard, so whatever the arm
+# does the hair stays on the strings and slides along them.
+#
+# Fiddle space (FS): origin at the tail end of the back plate, -Z along the
+# strings to the scroll, +Y out of the top, +X across. Sizes are R6 studs (a
+# real violin's proportions, 1.55 long).
+FIDDLE_LEFT = (88, 0, 5)          # the left arm holding it up
+FIDDLE_TAIL = (-0.4, 1.02, -0.66)  # torso space: the tail end, under his chin on the left
+FIDDLE_NECK_ABOVE_HAND = 0.45      # the neck rests on top of his hand (the R6 hand is the arm block's end)
+FIDDLE_ROLL = 30                   # degrees the top is turned toward the bow
+FIDDLE = {
+    "body": 0.94, "lower": 0.27, "upper": 0.22, "waist": 0.145,  # body length, half widths of the bouts and the waist
+    "rib": 0.08, "arch": 0.035,                                  # rib height, how far the top and back bulge
+    "bridge": 0.52, "bridge_h": 0.13,                            # along, and height over the top
+    "board_from": 0.66, "nut": 1.25, "scroll": 1.55,             # fingerboard's free end, the nut, the scroll's end
+}
+FIDDLE_SCALE = 1.2   # the whole fiddle, about its tail: a real violin's size read as a toy on him
+CONTACT_AT = 0.6     # along the strings (at FIDDLE size, before FIDDLE_SCALE), where the bow plays
+CONTACT_UP = 0.215   # over the back plate there (string height)
+BOW_GRIP = (0.0, -0.98, 0.0)  # arm rest space: the frog, in the hand (the block's end)
+BOW_LENGTH = 2.5     # longer than a real bow, so his hand stays out to his right and off his face
+STROKE_NEAR, STROKE_FAR = 0.95, 2.25  # how far the frog is off the strings at either end of a stroke
+# The bow joint's C0 turn: at rest (no clip) the bow carries on straight down
+# the arm, from the hand.
+BOW_C0 = angles(-90, 0, 0)
+BOW_PART = "JudgeBow"  # the bow stick's name in game: the Motor6D's Part1, so the clips' pose name
+
+
+def fiddle_frame():
+    """(origin, axis to the scroll, top normal, across) in torso space, with the
+    left arm at FIDDLE_LEFT."""
+    M = solve({"Left Arm": FIDDLE_LEFT})["Left Arm"][0]
+    neck = vadd(arm_point("Left", M, (0, -1, 0)), (0, FIDDLE_NECK_ABOVE_HAND, 0))
+    a = vunit(vsub(neck, FIDDLE_TAIL))
+    up = vunit(vsub((0, 1, 0), vmul(a, vdot((0, 1, 0), a))))
+    side = vunit(vcross(a, up))
+    if side[0] < 0:
+        side = vmul(side, -1)
+    r = math.radians(FIDDLE_ROLL)
+    n = vunit(vadd(vmul(up, math.cos(r)), vmul(side, math.sin(r))))
+    x = vcross(a, n)  # FS +X = FS +Y x FS +Z = n x (-a)
+    return FIDDLE_TAIL, a, n, x
+
+
+def fiddle_matrix():
+    """FS -> torso space (rotation, translation), with the left arm at FIDDLE_LEFT."""
+    o, a, n, x = fiddle_frame()
+    return cols(x, n, vmul(a, -1)), o
+
+
+def fiddle_in_arm():
+    """FS -> the left arm's rest space (rotation, translation from the
+    shoulder joint): where the fiddle sits on the arm, so it lands at
+    fiddle_matrix() when the arm is at FIDDLE_LEFT."""
+    M = solve({"Left Arm": FIDDLE_LEFT})["Left Arm"][0]
+    R, o = fiddle_matrix()
+    joint = (-1.0, 0.5, 0.0)
+    return mul(tr(M), R), apply(tr(M), vsub(o, joint))
+
+
+def contact_point():
+    o, a, n, _ = fiddle_frame()
+    return vadd(vadd(o, vmul(a, CONTACT_AT * FIDDLE_SCALE)), vmul(n, CONTACT_UP * FIDDLE_SCALE))
+
+
+def bow_transform(right_arm):
+    """The JudgeBow joint's Transform (rotation) for the right arm at these
+    angles: the bow from the frog in his hand through the contact point,
+    the stick on the side away from the fiddle's top. Bow space: the hair
+    along -Z from the frog, the stick toward +Y."""
+    M = solve({"Right Arm": right_arm})["Right Arm"][0]
+    grip = arm_point("Right", M, BOW_GRIP)
+    _, _, n, _ = fiddle_frame()
+    u = vunit(vsub(contact_point(), grip))
+    y = vunit(vsub(n, vmul(u, vdot(n, u))))
+    z = vmul(u, -1)
+    x = vcross(y, z)
+    world = cols(x, y, z)  # bow space -> torso space
+    # torso = M * C0 * T  ->  T = C0^-1 * M^-1 * world
+    return mul(tr(BOW_C0), mul(tr(M), world)), math.sqrt(vdot(vsub(contact_point(), grip), vsub(contact_point(), grip)))
+
+
+def solve_reach(target):
+    """The right arm angles (rx, 0, rz) whose frog comes closest to `target`."""
+    best = None
+    for rx in range(10, 140, 2):
+        for rz in range(-100, 70, 2):
+            M = solve({"Right Arm": (rx, 0, rz)})["Right Arm"][0]
+            d = math.dist(arm_point("Right", M, BOW_GRIP), target)
+            if best is None or d < best[0]:
+                best = (d, (rx, 0, rz))
+    return best[1]
+
+
+def stroke_arms(shares, tilt=-25):
+    """Right arm angles along a bow stroke: the frog `share` of the way from
+    STROKE_NEAR to STROKE_FAR off the contact point, along a line across the
+    strings tilted `tilt` degrees down off the top."""
+    _, a, n, x = fiddle_frame()
+    side = x if x[0] > 0 else vmul(x, -1)
+    t = math.radians(tilt)
+    b = vunit(vadd(vmul(side, math.cos(t)), vmul(n, math.sin(t))))
+    c = contact_point()
+    return [solve_reach(vadd(c, vmul(b, STROKE_NEAR + (STROKE_FAR - STROKE_NEAR) * s))) for s in shares]
+
+
 # --- writer -------------------------------------------------------------------------
 
 class Writer:
@@ -169,6 +325,13 @@ def write_clip(name, keys, loop, priority, only=None):
             for child, parent in PARENT.items():
                 if parent == joint:
                     emit(child, indent + 1)
+            if joint == "Right Arm" and "bow" in pose:
+                # The bow's own joint (JudgeMesh.bow): its Transform as given.
+                w.item("Pose", [("string", "Name", BOW_PART), ("CFrame", "CFrame", (pose["bow"], (0.0, 0.0, 0.0))),
+                                ("token", "EasingDirection", str(direction)),
+                                ("token", "EasingStyle", str(style)),
+                                ("float", "Weight", "1"), ("float", "MaskWeight", "0")], indent + 1)
+                w.close(indent + 1)
             w.close(indent)
 
         emit("HumanoidRootPart", 3)
@@ -221,9 +384,81 @@ STUMBLE = {"root": (-10, 0, 6, 0, -0.3, 0), "Right Arm": (20, 0, 15), "Left Arm"
 KNEEL = {"root": (-16, 0, 0, 0, -1.2, 0), "Left Arm": (55, 0, 15), "Right Arm": (12, 0, 10), "Head": (-25, 0, 6),
          "Left Leg": (70, 0, -4), "Right Leg": (-65, 0, 4)}
 
-BOW_A = {"Left Arm": (78, 0, -30), "Right Arm": (62, 0, -48), "Head": (-10, 8, 10)}  # up-bow: the hand in by the fiddle
-BOW_B = {"Left Arm": (78, 0, -30), "Right Arm": (58, 0, 15), "Head": (-8, 4, 14)}   # down-bow: the hand out to the right
-FIDDLE_POINT = {"Left Arm": (20, 0, -10), "Right Arm": (92, 0, -4), "Head": (0, 0, 0)}
+# Fiddling: the chin down on the fiddle, the right arm along a real stroke
+# (stroke_arms), the bow through the contact point in every key (bow_transform).
+FIDDLE_HEAD = (-14, 16, 10)  # looks down, turned and tilted to his left, onto the chinrest
+STROKE_SHARES = (0.0, 0.3, 0.62, 1.0)
+
+
+def fiddle_keys(t0, half, head_bob=3.0):
+    """One down-bow and one up-bow from t0, `half` seconds each."""
+    arms = stroke_arms(STROKE_SHARES)
+    keys = []
+    order = list(range(len(arms))) + list(range(len(arms) - 2, -1, -1))
+    steps = len(order) - 1
+    for i, k in enumerate(order):
+        share = STROKE_SHARES[k]
+        rx, ry, rz = FIDDLE_HEAD
+        beat = math.sin(math.pi * i / (steps / 2))  # the head nods once a stroke
+        pose = {"Left Arm": FIDDLE_LEFT, "Right Arm": arms[k],
+                "Head": (rx - head_bob * abs(beat), ry, rz + share * 3), "bow": bow_transform(arms[k])[0]}
+        keys.append(k_(t0 + half * 2 * i / steps, pose, LINEAR))
+    return keys
+
+
+def k_(t, pose, style=None, direction=None):
+    return (t, pose, CUBIC if style is None else style, INOUT if direction is None else direction)
+
+
+FIDDLE_POINT = {"Left Arm": (20, 0, -10), "Right Arm": (92, 0, -4), "Head": (0, 0, 0), "bow": I3}
+
+# The jig under the fiddling (the book: "his feet are light and nimble"):
+# little kicks on the beat, a hop each.
+JIG_DOWN = {"root": (-3, 0, 0, 0, 0, 0), "Right Leg": (2, 0, 5), "Left Leg": (2, 0, -5)}
+JIG_KICK_R = {"root": (2, 0, -4, 0, 0.22, 0), "Right Leg": (42, 0, 10), "Left Leg": (-6, 0, -5)}
+JIG_KICK_L = {"root": (2, 0, 4, 0, 0.22, 0), "Right Leg": (-6, 0, 5), "Left Leg": (42, 0, -10)}
+
+# His own idle and walk (Roblox's R6 ones made a giant look like any player):
+# heavy, hunched, breathing; the walk stamps.
+IDLE_A = {"root": (-5, 0, 0, 0, 0, 0), "Head": (-6, 0, 3), "Right Arm": (5, 0, 9), "Left Arm": (5, 0, -9),
+          "Right Leg": (0, 0, 7), "Left Leg": (0, 0, -7)}
+IDLE_B = {"root": (-7, 3, 0, 0, -0.06, 0), "Head": (-3, -7, -2), "Right Arm": (8, 0, 12), "Left Arm": (3, 0, -11),
+          "Right Leg": (0, 0, 7), "Left Leg": (0, 0, -7)}
+SWING = 30  # degrees each leg swings
+DROP = 2 * (1 - math.cos(math.radians(SWING)))  # the hips come down this much with both legs out
+
+
+def walk_pose(side, phase):
+    """side 1: right foot down ahead; phase 0 contact, 1 the passing pose."""
+    s = side
+    if phase == 0:
+        return {"root": (-9, -s * 7, s * 2, 0, -DROP - 0.06, 0), "Head": (6, s * 7, -s * 2),
+                "Right Leg": (s * SWING, 0, 4), "Left Leg": (-s * SWING, 0, -4),
+                "Right Arm": (-s * 22, 0, 6), "Left Arm": (s * 22, 0, -6)}
+    return {"root": (-7, 0, -s * 2, 0, 0.04, 0), "Head": (4, 0, s * 2),
+            "Right Leg": (-s * 6, 0, 4), "Left Leg": (s * 8, 0, -4),
+            "Right Arm": (s * 4, 0, 6), "Left Arm": (-s * 4, 0, -6)}
+
+
+# The leap: a wide gathered crouch, up with both fists overhead, and down in a
+# held two-fisted smash (the house anime-cool look: held impacts).
+LEAP_CROUCH = {"root": (-30, 0, 0, 0, -2 * (1 - math.cos(math.radians(42))), 0), "Head": (26, 0, 0),
+               "Right Arm": (-45, 0, 22), "Left Arm": (-45, 0, -22),
+               "Right Leg": (42, 0, 10), "Left Leg": (-42, 0, -10)}
+LEAP_AIR = {"root": (8, 0, 0, 0, 0, 0), "Head": (10, 0, 0),
+            "Right Arm": (168, 0, -14), "Left Arm": (168, 0, 14),
+            "Right Leg": (28, 0, 6), "Left Leg": (-24, 0, -6)}
+LEAP_SMASH = {"root": (-46, 0, 0, 0, -1.15, -0.2), "Head": (34, 0, 0),
+              "Right Arm": (62, 0, -12), "Left Arm": (62, 0, 12),
+              "Right Leg": (62, 0, 10), "Left Leg": (-58, 0, -8)}
+LEAP_RISE = {"root": (-12, 0, 0, 0, -0.2, 0), "Head": (6, 0, 0), "Right Arm": (20, 0, 14), "Left Arm": (20, 0, -14),
+             "Right Leg": (12, 0, 8), "Left Leg": (-10, 0, -8)}
+
+# The roar when he is pushed past ENRAGED: drawn in, then thrown open.
+ROAR_GATHER = {"root": (-22, 0, 0, 0, -0.3, 0), "Head": (-20, 0, 0), "Right Arm": (40, 0, -40), "Left Arm": (40, 0, 40),
+               "Right Leg": (14, 0, 10), "Left Leg": (-14, 0, -10)}
+ROAR_OPEN = {"root": (14, 0, 0, 0, 0.05, 0), "Head": (34, 0, 0), "Right Arm": (110, 0, 62), "Left Arm": (110, 0, -62),
+             "Right Leg": (14, 0, 12), "Left Leg": (-14, 0, -12)}
 
 POINT = {"root": (4, -10, 0), "Right Arm": (95, 0, 6), "Left Arm": (-15, 0, -8), "Head": (4, 10, 0),
          "Right Leg": (0, 0, 5), "Left Leg": (0, 0, -5)}
@@ -256,6 +491,20 @@ def k(t, pose, style=CUBIC, direction=INOUT):
     return (t, pose, style, direction)
 
 
+FIDDLE_KEYS = fiddle_keys(0, 0.45)
+LOWER_ROOT = {"Torso", "Right Leg", "Left Leg"}
+
+
+def walk_keys():
+    impact = lambda s: merge(walk_pose(s, 0), {"root": (-12, -s * 7, s * 2, 0, -DROP - 0.16, 0)})
+    return [k(0, walk_pose(1, 0)), k(0.08, impact(1), CUBIC, OUT_), k(0.25, walk_pose(1, 1)),
+            k(0.5, walk_pose(-1, 0)), k(0.58, impact(-1), CUBIC, OUT_), k(0.75, walk_pose(-1, 1)),
+            k(1.0, walk_pose(1, 0))]
+
+
+WALK_KEYS = walk_keys()  # one stride (two steps) a second covers WALK_STUDS (R6 size)
+WALK_STUDS = 4 * 2 * math.sin(math.radians(SWING))
+
 CLIPS = {
     # name: (keys, loop, priority, only, the pose shown in the check)
     "Taunt": ([k(0, REST), k(0.45, TAUNT_WIDE), k(0.7, merge(TAUNT_WIDE, {"Head": (14, 0, 4)})),
@@ -274,8 +523,19 @@ CLIPS = {
               None, CROUCH),
     "Hurl": ([k(0, OVERHEAD), k(0.14, THROW, CUBIC, OUT_), k(0.6, THROWN)], False, ACTION, None, THROW),
     "Kneel": (held([k(0, REST), k(0.25, STUMBLE), k(0.6, KNEEL, CUBIC, OUT_)], 2.4), False, ACTION, None, KNEEL),
-    "Fiddle": ([k(0, BOW_A), k(0.55, BOW_B), k(1.1, BOW_A)], True, ACTION, UPPER, BOW_A),
-    "FiddlePoint": (held([k(0, BOW_A), k(0.35, FIDDLE_POINT)], 0.6), False, ACTION, UPPER, FIDDLE_POINT),
+    "Fiddle": (FIDDLE_KEYS, True, ACTION, UPPER, FIDDLE_KEYS[3][1]),
+    "FiddlePoint": (held([k(0, FIDDLE_KEYS[0][1]), k(0.35, FIDDLE_POINT)], 0.6), False, ACTION, UPPER, FIDDLE_POINT),
+    "Jig": ([k(0, JIG_DOWN), k(0.225, JIG_KICK_R, CUBIC, OUT_), k(0.45, JIG_DOWN, CUBIC, IN),
+             k(0.675, JIG_KICK_L, CUBIC, OUT_), k(0.9, JIG_DOWN, CUBIC, IN)], True, ACTION, LOWER_ROOT, JIG_KICK_R),
+    "Idle": ([k(0, IDLE_A), k(1.7, IDLE_B), k(3.4, IDLE_A)], True, IDLE, None, IDLE_A),
+    "Walk": (WALK_KEYS, True, MOVEMENT, None, walk_pose(1, 0)),
+    "LeapCrouch": (held([k(0, REST), k(0.4, LEAP_CROUCH, CUBIC, OUT_)], 0.6), False, ACTION, None, LEAP_CROUCH),
+    "LeapAir": (held([k(0, LEAP_CROUCH), k(0.16, LEAP_AIR, CUBIC, OUT_)], 0.5), False, ACTION, None, LEAP_AIR),
+    "LeapLand": ([k(0, LEAP_AIR), k(0.07, LEAP_SMASH, CUBIC, OUT_), k(0.55, LEAP_SMASH), k(0.9, LEAP_RISE),
+                  k(1.25, REST)], False, ACTION, None, LEAP_SMASH),
+    "Roar": ([k(0, REST), k(0.35, ROAR_GATHER), k(0.5, ROAR_OPEN, CUBIC, OUT_),
+              k(1.1, merge(ROAR_OPEN, {"Head": (30, 8, 4)})), k(1.5, merge(ROAR_OPEN, {"Head": (34, -6, -3)})),
+              k(2.0, REST)], False, ACTION, None, ROAR_OPEN),
     "Point": (held([k(0, REST), k(0.35, POINT, CUBIC, OUT_)], 0.9), False, ACTION, None, POINT),
     "Flip": (held([k(0, REST), k(0.3, FLIP_READY), k(0.45, FLIP_FLICK, CUBIC, OUT_), k(0.7, FLIP_WATCH),
                    k(1.35, FLIP_TOP), k(2.2, FLIP_LAND)], 2.35), False, ACTION, UPPER, FLIP_TOP),
