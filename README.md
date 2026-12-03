@@ -352,9 +352,9 @@ other players; only a Brand, below, hurts them).
 ## Brands (the ultimate)
 
 A Brand is the player's ultimate, on Q (gamepad L1, or its hotbar slot on
-phones). Each one is a row of `Shared/Tables/Brands.luau`. Until Brand rolls
-exist, `BrandService` gives every character Dust Devil, and the cooldown is
-a 2-second dev value.
+phones). Each one is a row of `Shared/Tables/Brands.luau`; there are two,
+Dust Devil and Deadeye (below). Until Brand rolls exist, `BrandService` gives
+every character Dust Devil, and the cooldown is a 2-second dev value.
 
 Dust Devil (Legendary): the character rises 4.5 studs off the ground, both
 pistols out whether or not they were drawn, and spins for 2.2 seconds while
@@ -401,83 +401,35 @@ Other players are hit too (`hitsPlayers` in the Brand's row). There are no
 PvP zone rules yet, so this is the only thing in the game that lets one
 player hurt another, and it does so anywhere.
 
-### The 2026-12-01 Legendaries
+### Deadeye
 
-Four more Brands, each a new `kind` rather than a copy of an old one. Every
-one has its own clip (Action4, `tools/animations/make_clips.py`), server
-damage in `BrandService`, shared timing in `Movement/Brand.luau` (so the art
-and the hits run on one clock) and an art module in `BrandController`.
+The second Brand (Legendary; user, 2026-12-01: "a sniper special move where
+the player crouches down, pulls out their sniper, and fires a big anime style
+energy beam"). The character drops to one knee where it stands, facing where
+the camera looked as it began, takes the long rifle off its back and charges
+(1.35 seconds in all); then a beam runs straight ahead, level, up to 180
+studs or the first solid thing, for 0.7 seconds, and the character stands
+back up 0.5 seconds later. Everyone whose body comes within 3 studs of the
+beam's line is hit once for 100 (a Gunslinger is left on 20), with the
+finisher weight. Planted the whole time: no drift, no turn, the pistols
+holstered. Your camera eases out to at least 16 studs (Dust Devil's is 32),
+looking down the beam. Power adds 10% damage and 1% reach a point.
 
-| Brand | Kind | What it does | Art |
-| --- | --- | --- | --- |
-| Ghost Train | `train` | Pistol up, a whistle shot: rails lay out down the aim, a ghost locomotive bursts from a portal behind and runs 110 studs, hitting everyone in a 12-stud lane once (110) and launching NPCs | `GhostTrainArt` (mesh `ghostTrain`) |
-| Roundup | `lasso` | The loop whirls overhead and flies 26 studs out; everyone within 13 of where it lands is cinched to the middle (15), held, hauled up and slammed (120) | `RoundupArt` |
-| Dead Man's Hand | `cards` | A 40-stud domain (the world cuts to sepia inside it); five cards fly to the five nearest targets (Results "brandMarks") and each is shot in turn (65, splash 30 within 7) | `DeadMansHandArt` |
-| Sheriff's Star | `star` | The badge thrown as a buzzsaw 42 studs: it grinds in place 1.4 s, cutting (8 a tick, cap 150) and dragging NPCs in from 16 studs, then flies home | `SheriffStarArt` (mesh `sheriffStar`) |
+| Step | Where |
+| --- | --- |
+| The draw, charge, fire and recover phases and the aim (from `BrandYaw`), inside the simulation | `Movement/Brand.luau` |
+| The whole pose, one clip started with the power so its beats land on the phases | `Movement/Animate`, clip `DeadeyeShot` (`tools/animations/make_clips.py`) |
+| The beam's hits through the fire phase, along the same line clients draw (`BrandService.beamLine`); nothing is sent | `BrandService` |
+| The rifle in the hand, the wind-up at the muzzle, the 3D beam, its glass shields and the sparks | `BrandController/DeadeyeArt` (meshes `deadeye`, `deadeyeMeshes`, `deadeyeShield`; the rifle placed by `Shared/Tables/DeadeyeArtTable.luau`) |
 
-Their props are `tools/vfx/legendary_props.py` (Blender; placed by the
-generated `Shared/Tables/LegendaryArtTable.luau`); their flipbooks (cel puff,
-hit burst, torn ring, streak, cards, the domain ring) are
-`tools/vfx/draw_legendary_textures.py`, uploaded ids in `VfxArt.LEGENDARY`.
-`BrandController/LegendFx` stacks them as tinted ParticleEmitters.
+The weapon stand by the spawn (`Combat/WeaponStand`) picks between the two:
+take the pistols for Dust Devil or the sniper rifle for Deadeye; the pick is
+kept through respawns.
 
 Testing: in Studio (or as the game's owner) the LEGENDARY TEST panel
 (`Controllers/LegendaryTester`) cycles `Brands.ORDER` with PREV / NEXT or
 the `[` `]` keys (`\` hides it); it sends remote `BrandPick`, which the server
 only honours in Studio or for the owner. Then Q uses it.
-
-### The 2026-12-02 Legendaries
-
-Six gun Legendaries (the last two inspired by League of Legends, user
-2026-12-02), built the same way (clip, `BrandService`, timing in
-`Movement/Brand.luau`, art in `BrandController`). The panel lists them after
-the 2026-12-01 ones.
-
-| Brand | Kind | What it does | Art |
-| --- | --- | --- | --- |
-| Flash Draw | `dash` | The quick-draw blink: a 36-stud dash down the aim (the body really moves); everyone in the 10-stud lane it crossed is marked and, 0.55 s after the stop, cut all at once (140) and popped up | `FlashDrawArt` |
-| Gun Kata | `kata` | Omnislash with two revolvers: the body vanishes and a double of it flickers between up to 6 targets within 40 (nearest first, round again if fewer), shooting each point-blank from a new angle (35 a jump: lunge, upside down, slide, crossed X, barrel roll, back to back); back home, both guns twirled and holstered, and on the click everyone shot takes 90 more. One foe alone takes all six and the click (300). The server sends the targets (Results "brandKata") | `GunKataArt` |
-| Iron Deputy | `turret` | A tripod with two revolvers slammed down 5 studs ahead: it unfolds, then shoots the nearest target in sight within 32 every 0.18 s for 6 s (9 a shot) and folds away. Each shot is Results "brandTurret" | `IronDeputyArt` (mesh `ironDeputy`) |
-| Powder Keg | `keg` | A powder keg kicked 22 studs down the street, then shot: 150 at the middle down to 40% at 18 studs, NPCs thrown outward | `PowderKegArt` (mesh `powderKeg`) |
-| Curtain Call | `snipe` | After Jhin's ult: down on one knee with Deadeye's long rifle, four slow shots at 0.85, 1.45, 2.05 and 2.8 s. Each hits the target nearest the aim line within a 50° cone and 150 studs that the rifle can see (70); the fourth always crits (x3, 210) and throws NPCs back. Each shot is Results "brandSnipe" | `CurtainCallArt` (rifle from mesh `deadeye`) |
-| Collateral Damage | `slug` | After Graves' ult: one explosive shotgun slug. The kick throws the shooter 14 studs back (`Brand.kickSpeed`, an escape too). The slug stops at the first target in a 3-stud lane (110), a wall or 28 studs, then bursts into a 70° cone 20 studs long: 85 at the burst down to half at the far end, NPCs thrown. Results "brandSlug" carries where and when | `CollateralDamageArt` (mesh `shotgun`) |
-
-### The anime-styles set (2026-12-02)
-
-The user: the Legendaries "all look similar ... i want to get different anime
-styles but have the same underlying stuff". Same pipeline as every Brand
-(row, timing, `BrandService`, clip, art module); what differs is the look,
-drawn from `BrandController/StyleKit.luau`. Each kit there is usable by any
-Brand's art, so an older Legendary can be re-dressed in one of these looks.
-
-| Brand | Kind | Look (StyleKit) | What it does | Art |
-| --- | --- | --- | --- | --- |
-| High Noon | `duel` | `Sunset`: spaghetti-western anime (Trigun, Cowboy Bebop). A striped sun sinks behind the foe, both go black with a sun rim, letterbox bars, an orange grade, three bells counted 3 2 1, one white frame on the draw | The foe nearest the aim within 60° and 70 studs that you can see is called out (an NPC is held still); three bells; the draw at 2.6 s hits it for 260 and throws an NPC back. Results "brandDuel" | `HighNoonArt` |
-| Ink Brand | `ink` | `Ink`: sumi-e (Okami, Samurai Champloo). A dry-brush ensō painted into the dirt stroke by stroke, the world goes grey, a red hanko stamp (烙), ink blades and clouds | Six fanned shots paint a circle (radius 13) 13 studs ahead; it closes at 1.5 s and holds the NPCs inside; at 2.3 s the ink erupts: 120 to everyone inside, NPCs thrown up. Results "brandInk" | `InkBrandArt` (textures `VfxArt.INK`) |
-| Ricochet | `ricochet` | `Neon`: Trigger polygons (Promare, Edgerunners). A neon diamond shedding triangles, hexagon rings and triangle shards at every bounce, a starburst and pink flash on the last | A no-look shot to the foe nearest the aim (70°, 45 studs), then to the nearest new foe within 26 that it can see, up to 7, faster each hop; 40 the first hit, +25% each bounce (100 the seventh). Results "brandRicochet" | `RicochetArt` |
-| Lights Out | `lightsout` | `Manga`: impact frames (Jujutsu Kaisen's Black Flash, One Punch Man). Black lightning and red sparks, speed lines, Feel's black-and-white impact frame, "ドンッ!!" and "ドゴォ" | Flash Draw's dash, 14 studs; the foe right in front takes 150 and (an NPC) is launched at 120 studs/s; everyone within 2.5 studs of its 32-stud line takes 70 as it passes. Results "brandLightsOut" | `LightsOutArt` |
-
-Screen effects (grade, letterbox, flashes) show only to cameras near the
-moment (`StyleKit.near`), the impact frame only to the shooter and the foe,
-and flash reduction turns the full-screen frames into a light tint.
-
-### The ranged Wild West set (2026-12-02)
-
-The user: "ranged abilities instead of melee ... creative and unique ... cowboy
-themed or wild west themed", after Ghost Train. Each calls up a piece of the
-frontier where you aim: `Brand.start` casts the camera's ray once and stores
-the spot on the ground in `BrandTarget` (`Movement.Brand.target`), at most
-`aimRange` and at least `aimMin` studs away. What it calls up outlives the pose:
-the body is free after `riseSeconds + fireSeconds`, the use runs on to
-`riseSeconds + lingerSeconds` (`Brands.lasts`) and the cooldown counts from
-there. Four new StyleKit looks, one each.
-
-| Brand | Kind | Look (StyleKit) | What it does | Art |
-| --- | --- | --- | --- | --- |
-| Buzzard Circle | `buzzards` | `Omen`: the Western omen in flat black cut-outs and bone-white light. Six buzzards built from parts (soaring V, fingered wingtips) sweep in and wheel, their shadows spiralling in the dirt, a marching bone ring, the colour drained; each dive folds the wings behind speed lines and lands as three bone talon rakes, a black-and-bone burst and see-sawing feathers | One shot over the spot (up to 70 studs). The birds gather 0.9 s, wheel 0.9 s, then one dives every 0.25 s: each takes the foe within 16 studs of the spot it has dived on least (then the nearest), 45 a dive. Results "brandBuzzard" says who each takes | `BuzzardCircleArt` |
-| Hot Iron | `iron` | `Forge`: white-hot iron cooling in hard steps to char. A giant branding iron (a Rocking M ranch brand on a 30-stud shaft) drops 85 studs out of a glint, its shadow swelling inside an orange ring; one white frame, cracks, dust; the brand burned into the dirt steps white, yellow, orange, cherry, char, steaming, embers on every burn | The slam 0.6 s after the shot: 150 to everyone within 10 studs, NPCs thrown up and out. Then the brand burns everyone within 8 studs for 14 every 0.5 s, six times | `HotIronArt` |
-| Black Gold | `gusher` | `Boomtown`: glossy black crude with a rainbow sheen, then flat anime fire. A 30-stud gusher with a boiling crown rains glossy gobs (splats where they land) onto a spreading slick; the second shot turns it into a fire column of flat triangle tongues re-cut every other frame, "BOOM", fireballs, black smoke; the slick lies scorched | First shot strikes oil 0.3 s later: NPCs within 12 studs are held in it. The second shot lights it 1.3 s in: 150 to everyone in the oil (NPCs thrown up), then 12 twice from the burning rain | `BlackGoldArt` |
-| Telegraph Line | `telegraph` | `Morse`: cyan electric dots and dashes. Two telegraph poles burst out of the dirt 13 studs either side of the spot, the wire swings up taut; beads and bars of cyan light run it as it taps D-R-A-W, printed on a tape over it letter by letter; bolts and a white flicker on whoever is under it; "STOP", the wire flares, snaps and whips down | Everyone within 4 studs of the wire is hit as each pulse runs past: 9 a dot, 20 a dash (11 pulses). STOP at 4.5 s: 54 to everyone under it, NPCs thrown clear. Results "brandTelegraph" says who each pulse caught | `TelegraphLineArt` |
 
 Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
 that cuts off instead of fading, and everything kept moving. In practice:

@@ -7,27 +7,24 @@
 
 	  Pistols  a pair of revolvers     Q = Dust Devil
 	  Sniper   the Deadeye rifle       Q = Deadeye
-	  Gatling  the Hailstorm gatling   Q = Hailstorm
 
-	For now the pistols stay your everyday guns either way (the sniper and
-	the gatling have no ordinary shots yet); the pick changes the ultimate.
+	For now the pistols stay your everyday guns either way (the sniper has
+	no ordinary shots yet); the pick changes the ultimate.
 	Prompts use G (E is the roll) and can be clicked or tapped.
 
 	Built from code as the server starts, so it lives in the files (Rojo
 	doesn't sync Workspace). The revolvers are Movement.GunProp's; the rifle
-	and the gatling are their Brands' own meshes (ReplicatedStorage.Art.deadeye
-	and .hailstorm, from ArtService), so each waits for those to load. In
-	Studio, Workspace's DevBrand attribute still overrides any pick
-	(BrandService).
+	is Deadeye's own mesh (ReplicatedStorage.Art.deadeye, from ArtService),
+	so it waits for that to load. In Studio, Workspace's DevBrand attribute
+	still overrides any pick (BrandService).
 
-	Flow: reads Brands, Movement.GunProp, DeadeyeArtTable, HailstormArtTable, Art; calls BrandService.choose
+	Flow: reads Brands, Movement.GunProp, DeadeyeArtTable, Art; calls BrandService.choose
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local DeadeyeArtTable = require(ReplicatedStorage.Shared.Tables.DeadeyeArtTable)
-local HailstormArtTable = require(ReplicatedStorage.Shared.Tables.HailstormArtTable)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 
 local WeaponStand = {}
@@ -44,7 +41,6 @@ local LOOK = {
 	gold = Color3.fromRGB(255, 196, 80),
 	pistolScale = 1.5, -- the revolvers are shown bigger than life
 	rifleScale = 0.85, -- the rifle is long: a little smaller so it fits its slot
-	gatlingScale = 1,
 	-- The prop guns' plain tones, by the tone names in their art tables.
 	tones = {
 		wood = Color3.fromRGB(122, 74, 40),
@@ -56,11 +52,11 @@ local LOOK = {
 }
 
 -- What each slot holds: its name on the stand, the Brand it gives, and
--- where it sits on the board (studs along the stand, from its middle).
+-- where it sits on the board (studs along the stand, from its middle:
+-- halfway between two posts).
 local SLOTS = {
-	{ id = "Pistols", brand = "DustDevil", label = "PISTOLS", sub = "Q: DUST DEVIL", x = -LOOK.slot },
-	{ id = "Sniper", brand = "Deadeye", label = "SNIPER", sub = "Q: DEADEYE", x = 0 },
-	{ id = "Gatling", brand = "Hailstorm", label = "GATLING", sub = "Q: HAILSTORM", x = LOOK.slot },
+	{ id = "Pistols", brand = "DustDevil", label = "PISTOLS", sub = "Q: DUST DEVIL", x = -LOOK.slot / 2 },
+	{ id = "Sniper", brand = "Deadeye", label = "SNIPER", sub = "Q: DEADEYE", x = LOOK.slot / 2 },
 }
 
 local function block(name: string, size: Vector3, cframe: CFrame, colour: Color3, parent: Instance): Part
@@ -198,14 +194,6 @@ local function rifle(slot, base: CFrame, parent: Instance)
 	end, LOOK.rifleScale, 0.96)
 end
 
--- The Hailstorm gatling: from the crank (+0.75) to the muzzle (-2.8), its
--- middle 1.03 ahead of the grip.
-local function gatling(slot, base: CFrame, parent: Instance)
-	propGun(slot, base, parent, "Gatling", "hailstorm", HailstormArtTable, function()
-		return true
-	end, LOOK.gatlingScale, 1.03)
-end
-
 function WeaponStand.build(): Model
 	local stand = Instance.new("Model")
 	stand.Name = "WeaponStand"
@@ -232,10 +220,8 @@ function WeaponStand.build(): Model
 		prompt(slot, base, stand)
 		if slot.id == "Pistols" then
 			pistols(slot, base, stand)
-		elseif slot.id == "Sniper" then
-			rifle(slot, base, stand)
 		else
-			gatling(slot, base, stand)
+			rifle(slot, base, stand)
 		end
 	end
 	stand.Parent = Workspace

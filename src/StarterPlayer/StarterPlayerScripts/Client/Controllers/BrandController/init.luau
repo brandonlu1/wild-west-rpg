@@ -20,22 +20,7 @@
 	  Art      the wind, dust, ring and light around the character: the
 	           DustDevilArt module inside this one. Deadeye's rifle, charge
 	           sigil and beam: DeadeyeArt (no spray: it fires no pistols).
-	           Hailstorm's gatling, upward spray, rain and warning ring:
-	           HailstormArt (no pistol spray either). The 2026-12-01
-	           Legendaries: GhostTrainArt, RoundupArt, DeadMansHandArt
-	           (it also takes Results "brandMarks") and SheriffStarArt,
-	           built from LegendFx's flipbook puffs, bursts and rings.
-	           The 2026-12-02 ones: FlashDrawArt, GunKataArt (Results
-	           "brandKata"), IronDeputyArt (Results "brandTurret") and
-	           PowderKegArt. Then CurtainCallArt (Results "brandSnipe") and
-	           CollateralDamageArt (Results "brandSlug"). The anime-styles
-	           set draws with StyleKit (sunset, ink, neon, manga looks):
-	           HighNoonArt ("brandDuel"), InkBrandArt ("brandInk"),
-	           RicochetArt ("brandRicochet"), LightsOutArt ("brandLightsOut").
-	           The ranged Wild West set draws with StyleKit's Omen, Forge,
-	           Boomtown and Morse looks: BuzzardCircleArt ("brandBuzzard"),
-	           HotIronArt, BlackGoldArt, TelegraphLineArt ("brandTelegraph").
-	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
+	  Slot    "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
 	           through its Touch binding.
@@ -64,29 +49,6 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 local DeadeyeArt = require(script.DeadeyeArt)
 local DustDevilArt = require(script.DustDevilArt)
-local HailstormArt = require(script.HailstormArt)
--- The 2026-12-01 Legendaries (each draws only its own kind of Brand).
-local DeadMansHandArt = require(script.DeadMansHandArt)
-local GhostTrainArt = require(script.GhostTrainArt)
-local RoundupArt = require(script.RoundupArt)
-local SheriffStarArt = require(script.SheriffStarArt)
--- The 2026-12-02 Legendaries.
-local FlashDrawArt = require(script.FlashDrawArt)
-local GunKataArt = require(script.GunKataArt)
-local IronDeputyArt = require(script.IronDeputyArt)
-local PowderKegArt = require(script.PowderKegArt)
-local CurtainCallArt = require(script.CurtainCallArt)
-local CollateralDamageArt = require(script.CollateralDamageArt)
--- The anime-styles set, drawn with StyleKit.
-local StyleKit = require(script.StyleKit)
-local HighNoonArt = require(script.HighNoonArt)
-local InkBrandArt = require(script.InkBrandArt)
-local RicochetArt = require(script.RicochetArt)
-local LightsOutArt = require(script.LightsOutArt)
-local BuzzardCircleArt = require(script.BuzzardCircleArt)
-local HotIronArt = require(script.HotIronArt)
-local BlackGoldArt = require(script.BlackGoldArt)
-local TelegraphLineArt = require(script.TelegraphLineArt)
 
 local BrandController = {}
 
@@ -190,40 +152,6 @@ local function drawSprays(users: { DustDevilArt.User })
 end
 
 local function onResult(result: any)
-	if typeof(result) == "table" and result.kind == "brandMarks" then
-		DeadMansHandArt.onMarks(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandKata" then
-		GunKataArt.onKata(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandTurret" then
-		IronDeputyArt.onShot(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandSnipe" then
-		CurtainCallArt.onSnipe(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandSlug" then
-		CollateralDamageArt.onSlug(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandDuel" then
-		HighNoonArt.onDuel(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandInk" then
-		InkBrandArt.onInk(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandRicochet" then
-		RicochetArt.onRun(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandLightsOut" then
-		LightsOutArt.onBlast(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandBuzzard" then
-		BuzzardCircleArt.onDive(result)
-		return
-	elseif typeof(result) == "table" and result.kind == "brandTelegraph" then
-		TelegraphLineArt.onPulse(result)
-		return
-	end
 	if typeof(result) ~= "table" or result.kind ~= "brandShot" then
 		return
 	end
@@ -288,7 +216,6 @@ local function updateSlot()
 end
 
 function BrandController.start()
-	HailstormArt.setEffects(controllers.EffectsHud)
 	task.spawn(makeSlot)
 	Net.listen("Results", onResult)
 	RunService.RenderStepped:Connect(function(dt)
@@ -297,26 +224,6 @@ function BrandController.start()
 		-- EffectsHud makes Workspace.Effects as it starts; until then, the workspace.
 		DustDevilArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		DeadeyeArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		HailstormArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		GhostTrainArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		RoundupArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		DeadMansHandArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		SheriffStarArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		FlashDrawArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		GunKataArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		IronDeputyArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		PowderKegArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		CurtainCallArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		CollateralDamageArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		HighNoonArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		InkBrandArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		RicochetArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		LightsOutArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		BuzzardCircleArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		HotIronArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		BlackGoldArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		TelegraphLineArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
-		StyleKit.update(dt)
 		updateSlot()
 	end)
 end

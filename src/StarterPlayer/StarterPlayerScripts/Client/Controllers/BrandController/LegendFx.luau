@@ -1,6 +1,7 @@
 --[[
-	BrandController.LegendFx: the pieces the 2026-12-01 Legendaries' art is
-	built from (GhostTrainArt, RoundupArt, DeadMansHandArt, SheriffStarArt).
+	BrandController.LegendFx: flat cel effect pieces, first made for the
+	Legendaries' art and now drawn by the Judge fight (JudgeRenderer and
+	JudgeRenderer.Moves require it from here).
 
 	Art direction (user, 2026-11-30 and skill vfx-anime-look): flat anime
 	colours, three tones lit from one side, light that cuts off instead of
@@ -12,10 +13,9 @@
 	  burst(position, size, body, core, life?)   a one-shot hit burst, two layers
 	  ring(position, size, colour, flat?, life?)   a one-shot torn shock ring;
 	        flat lays it on the ground, else it faces the camera
-	  dashRing(count, colour, width)   a marching dashed ring on the ground
-	        (the warning ring look Hailstorm uses), placed each frame
-	  groundY(at)   the ground's height under a point (past characters and effects)
 	  part(props)   an anchored, untouchable effect part
+	  groundParams()   raycasts that find the ground past characters and effects
+	  mesh(folder, name)   a clone of a MeshPart ArtService loaded
 
 	The flipbook emitters copy the vfx-roblox-flipbook-playback stacking: one
 	Attachment, one ParticleEmitter per layer, the same flipbook settings on
@@ -32,7 +32,6 @@ local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 local LegendFx = {}
 
 local ART = VfxArt.LEGENDARY
-local TAU = 2 * math.pi
 local random = Random.new()
 
 -- One emitter of a stacked flipbook. Every layer of one effect gets the same
@@ -138,67 +137,6 @@ function LegendFx.groundParams(): RaycastParams
 	return params
 end
 
-function LegendFx.groundY(at: Vector3, params: RaycastParams?): number
-	local hit = Workspace:Raycast(at + Vector3.new(0, 20, 0), Vector3.new(0, -60, 0), params or LegendFx.groundParams())
-	return if hit then hit.Position.Y else at.Y
-end
-
--- A dashed ring on the ground, its dashes marching round (Hailstorm's
--- warning ring look). place(centre, radius, march) every frame it shows.
-export type DashRing = {
-	place: (self: DashRing, centre: Vector3, radius: number, march: number) -> (),
-	show: (self: DashRing, on: boolean) -> (),
-	destroy: (self: DashRing) -> (),
-}
-
-function LegendFx.dashRing(count: number, colour: Color3, width: number): DashRing
-	local dashes = {}
-	for _ = 1, count do
-		local from = Instance.new("Attachment")
-		from.Name = "LegendRing"
-		from.Parent = Workspace.Terrain
-		local to = Instance.new("Attachment")
-		to.Name = "LegendRing"
-		to.Parent = Workspace.Terrain
-		local line = Instance.new("Beam")
-		line.Attachment0 = from
-		line.Attachment1 = to
-		line.FaceCamera = true
-		line.Segments = 1
-		line.Width0 = width
-		line.Width1 = width
-		line.Color = ColorSequence.new(colour)
-		line.Transparency = NumberSequence.new(0)
-		line.LightEmission = 0
-		line.LightInfluence = 0
-		line.Enabled = false
-		line.Parent = from
-		table.insert(dashes, { from = from, to = to, line = line })
-	end
-	local ring = {}
-	function ring.place(_self, centre: Vector3, radius: number, march: number)
-		local slot = TAU / count
-		for index, dash in dashes do
-			local a0 = march + (index - 1) * slot
-			local a1 = a0 + slot * 0.6
-			dash.from.WorldPosition = centre + Vector3.new(-math.sin(a0) * radius, 0, -math.cos(a0) * radius)
-			dash.to.WorldPosition = centre + Vector3.new(-math.sin(a1) * radius, 0, -math.cos(a1) * radius)
-		end
-	end
-	function ring.show(_self, on: boolean)
-		for _, dash in dashes do
-			dash.line.Enabled = on
-		end
-	end
-	function ring.destroy(_self)
-		for _, dash in dashes do
-			dash.from:Destroy()
-			dash.to:Destroy()
-		end
-	end
-	return ring :: any
-end
-
 -- Clones the named MeshPart from ReplicatedStorage.Art.<folder>, or nil
 -- while ArtService hasn't loaded it.
 function LegendFx.mesh(folder: string, name: string): MeshPart?
@@ -216,30 +154,6 @@ function LegendFx.mesh(folder: string, name: string): MeshPart?
 	part.CastShadow = false
 	part.Material = Enum.Material.SmoothPlastic
 	return part
-end
-
--- A bullet's line from `from` to `to`, there for `life` seconds (two or three
--- frames by default) and then gone: a cut, never a fade.
-function LegendFx.tracer(from: Vector3, to: Vector3, colour: Color3, width: number?, life: number?)
-	local length = (to - from).Magnitude
-	if length < 0.3 then
-		return
-	end
-	local w = width or 0.18
-	local line = LegendFx.part({
-		Name = "Tracer",
-		Material = Enum.Material.Neon,
-		Color = colour,
-		Size = Vector3.new(w, w, length),
-		CFrame = CFrame.lookAt((from + to) / 2, to),
-		Parent = Workspace:FindFirstChild("Effects") or Workspace,
-	})
-	Debris:AddItem(line, life or 0.07)
-end
-
--- A colour part of the way from `a` to `b` (t clamped to 0..1).
-function LegendFx.lerpColor(a: Color3, b: Color3, t: number): Color3
-	return a:Lerp(b, math.clamp(t, 0, 1))
 end
 
 return LegendFx

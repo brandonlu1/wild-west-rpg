@@ -551,9 +551,8 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	-- lift-off pose while it rises, then the spin with both pistols firing
 	-- (a loop one right shot and one left shot long, started as the spin
 	-- starts, so the recoil kicks land on the shots).
-	-- A beam or barrage Brand (Deadeye, Hailstorm) has one clip for the
-	-- whole power, started with it, so its beats land on the simulation's
-	-- phases.
+	-- A beam Brand (Deadeye) has one clip for the whole power, started
+	-- with it, so its beats land on the simulation's phases.
 	local brandPhase = Brand.phase(character, now)
 	local branding = brandPhase ~= nil
 	if branding then

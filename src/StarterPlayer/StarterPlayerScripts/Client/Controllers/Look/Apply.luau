@@ -9,11 +9,11 @@
 
 	What it owns:
 	  ColorCorrectionEffect  only the one named "LookGrade" (made if missing).
-	                         Hit effects (Feel.ImpactFrame) and Brands
-	                         (DeadMansHandArt) add colour corrections of their
-	                         own at run time; those are never touched. The
-	                         place's first grade was named "Filter"; it is
-	                         taken over when there is no LookGrade.
+	                         Hit effects (Feel.ImpactFrame) add colour
+	                         corrections of their own at run time; those are
+	                         never touched. The place's first grade was named
+	                         "Filter"; it is taken over when there is no
+	                         LookGrade.
 	  Atmosphere, Bloom, SunRays, ColorGrading, Clouds
 	                         the first of its class (made if missing). Nothing
 	                         else in the game makes these, and two blooms would

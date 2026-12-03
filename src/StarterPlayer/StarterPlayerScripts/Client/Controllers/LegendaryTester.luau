@@ -32,25 +32,6 @@ local F = Ui.Tokens.font
 local KIND_NAMES = {
 	spin = "Spin",
 	beam = "Beam",
-	barrage = "Barrage",
-	train = "Charge",
-	lasso = "Catch",
-	cards = "Domain",
-	star = "Boomerang",
-	dash = "Dash",
-	kata = "Gun Kata",
-	snipe = "Sniper",
-	slug = "Blast",
-	duel = "Duel",
-	ink = "Ink Trap",
-	ricochet = "Chain",
-	lightsout = "Launch",
-	buzzards = "Dive Bomb",
-	iron = "Brand Stamp",
-	gusher = "Oil Strike",
-	telegraph = "Wire Trap",
-	turret = "Summon",
-	keg = "Explosive",
 }
 
 local gui: ScreenGui? = nil

@@ -50,10 +50,9 @@ local function update()
 		local character = player.Character
 		if character then
 			-- A Brand under way decides the hands (Movement.Brand.hands): Dust
-			-- Devil has both pistols out, drawn or not; Ghost Train and Dead
-			-- Man's Hand the right one for their shots; the rest holster them,
-			-- the hands are on the rifle, gatling, lasso, cards or star. The
-			-- long gun goes onto the back for all of them.
+			-- Devil has both pistols out, drawn or not; Deadeye holsters them,
+			-- the hands are on the rifle. The long gun goes onto the back for
+			-- both.
 			local hands = Movement.Brand.hands(character, now)
 			if hands == nil then
 				Movement.GunProp.show(character, Movement.Equip.gunsInHands(character, now), false)

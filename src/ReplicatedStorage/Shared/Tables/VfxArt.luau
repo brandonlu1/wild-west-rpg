@@ -45,20 +45,12 @@ VfxArt.MODELS = {
 	dustDevilDome = 119920006575909,
 	-- Deadeye's beam pieces and sniper rifle (2026-12-01), tools/vfx/deadeye_beam.py; Shared.Tables.DeadeyeArtTable.
 	deadeye = 107811242428553,
-	-- Hailstorm's gatling gun (2026-12-01), tools/vfx/hailstorm_gatling.py; Shared.Tables.HailstormArtTable.
-	hailstorm = 130148033622632,
 	-- Deadeye's glass shield, one bevelled hexagon panel facing +Y, 2 studs
 	-- across its corners (tools/vfx/deadeye_shield.py); cloned six times.
 	deadeyeShield = 79617556892562,
 	-- Deadeye's 3D beam pieces (2026-12-01, tools/vfx/deadeye_meshes.py):
 	-- Tube0..2, Burst0..3, Crescent0..1, Filament0..2; BrandController.DeadeyeArt.
 	deadeyeMeshes = 81434135888588,
-	-- The 2026-12-01 Legendaries' props (tools/vfx/legendary_props.py), placed
-	-- by Shared.Tables.LegendaryArtTable: Ghost Train's locomotive and tender
-	-- (body, trim, cowcatcher, face, lamp, ten wheels, two rods) and Sheriff's
-	-- Star (blade, ball tips, ring, core).
-	ghostTrain = 106973007591043,
-	sheriffStar = 131603811093840,
 	-- The snakes' venom spit (2026-12-02, tools/vfx/venom.py): Blob, Drop
 	-- (long axis Z, tail toward +Z), Splash (sprays toward -Z), Splat. Mesh
 	-- vertex colours: leave the parts white. Drawn by SnakeRenderer.Look.
@@ -79,11 +71,12 @@ VfxArt.MODELS = {
 	judgeFx = 136560315224329, -- v3 2026-12-03 adds Gust and Whirl (71594152954671 before)
 }
 
--- The 2026-12-01 Legendaries' drawn textures (tools/vfx/draw_legendary_textures.py;
--- skills vfx-draw-layered-textures + vfx-anime-look). Uploaded as Decals
--- under the owner account; these are the Decals' IMAGE ids (what a
--- ParticleEmitter, Beam or Decal texture takes). White layers are tinted
--- in game; puff/burst/ring are 4x4 flipbooks (Grid4x4, 16 frames).
+-- Flat cel flipbooks, first drawn for the 2026-12-01 Legendaries
+-- (tools/vfx/draw_legendary_textures.py; skills vfx-draw-layered-textures +
+-- vfx-anime-look) and now stacked by BrandController.LegendFx for the Judge
+-- fight. Uploaded as Decals under the owner account; these are the Decals'
+-- IMAGE ids (what a ParticleEmitter, Beam or Decal texture takes). White
+-- layers are tinted in game; all are 4x4 flipbooks (Grid4x4, 16 frames).
 VfxArt.LEGENDARY = {
 	puffBody = "rbxassetid://111268249503476", -- a cloud: the whole lumpy shape (decal 125127302708975)
 	puffShade = "rbxassetid://80109570796937", -- its dark side (lit from the upper left)
@@ -91,17 +84,6 @@ VfxArt.LEGENDARY = {
 	burstBody = "rbxassetid://111589266667882", -- a hit burst, spikes splitting into shards
 	burstCore = "rbxassetid://86250585266390", -- its hot middle, gone halfway
 	ring = "rbxassetid://76264053455531", -- a torn shock ring, widening and thinning
-	streak = "rbxassetid://131652804742441", -- a slash streak for Trails, thick head at the top
-	domainRing = "rbxassetid://98177904918021", -- a ring of suit marks (white)
-	-- Cards, coloured (not tinted): the black aces and eights, the hole card, the back.
-	cards = {
-		"rbxassetid://85169867509033", -- ace of spades
-		"rbxassetid://122961158042116", -- ace of clubs
-		"rbxassetid://101611487577678", -- eight of spades
-		"rbxassetid://138604409916713", -- eight of clubs
-		"rbxassetid://126588806809112", -- nine of diamonds
-	},
-	cardBack = "rbxassetid://82804340436835",
 }
 
 -- The realistic Deadeye's soft textures (2026-12-01, tools/vfx/draw_beam_textures.ps1):
@@ -147,32 +129,6 @@ VfxArt.ASPECT = {
 	muzzleBlast = 614 / 247,
 	dustTrail = 794 / 307,
 	slashStreak = 605 / 74,
-}
-
--- The 2026-12-02 Legendaries' props (tools/vfx/legendary_props.py, placed by
--- Shared.Tables.LegendaryArtTable): Powder Keg's barrel (staves, hoops, paint
--- band, fuse) and Iron Deputy's tripod (three legs, hub, frame, two
--- revolvers, gun shield, badge). Added here, apart from the MODELS list, so
--- branches that add to that list merge without a conflict.
-local laterModels = VfxArt.MODELS :: any
-laterModels.powderKeg = 92415302797601
-laterModels.ironDeputy = 85002983723210
--- Collateral Damage's double-barrel (2026-12-02): wood, steel, brass pieces in
--- grip space; LegendaryArtTable.shotgun. Curtain Call reuses Deadeye's rifle.
-laterModels.shotgun = 112433708640141
-
--- Ink Brand's sumi-e textures (2026-12-02, tools/vfx/draw_ink_textures.py):
--- white, tinted ink black in game. Uploaded as Decals (76371093426092,
--- 136821426257385, 82693294294599); these are their IMAGE ids. `enso` is a
--- 3x3 sheet of 340 px cells (InkBrandArt tiles it on a Texture and its
--- offsets pick one), the circle's radius 130 px of a cell; `stroke` lies on
--- its side for Beams, dry tail left, wet head right.
-VfxArt.INK = {
-	enso = "rbxassetid://121103742476410",
-	ensoCell = 340,
-	ensoRadius = 130,
-	splat = "rbxassetid://76573062443479",
-	stroke = "rbxassetid://88272201360752", -- lying on its side, head at the right (Decal 99142607169352)
 }
 
 return VfxArt

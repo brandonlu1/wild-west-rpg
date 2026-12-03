@@ -149,7 +149,7 @@ Skin.icons = {
 	star = { draw = "star" },
 	close = { draw = "close" },
 	["Dust Devil"] = { draw = "dustDevil" },
-	-- A Brand with no row (Deadeye, Hailstorm...) shows its initials until it gets one.
+	-- A Brand with no row (Deadeye) shows its initials until it gets one.
 }
 
 function Skin.row(name: string): Row
