@@ -82,7 +82,16 @@ LIFT_CURVE = 2.0           # how fast the lift dies away toward the light tones 
 # (lids, creases, mouth, smile lines), small marks standing on their own
 # (the nostrils), the eyes, the teeth and the inside of the mouth. "none"
 # (v4) turned each shadow fill into an outline of itself.
-SHADING = "lines"
+# The shading back, faint (user, 2026-12-03: "what if we make the shading
+# light gray and pretty faint instead of gettign rid of it? it looks really
+# weird right now"): SHADING "faint" is the "lines" line art over the
+# pictures' own shading turned to light grey: skin darkened in step with
+# the source, at most SHADE_STRENGTH (the black fills; the lavender about a
+# third of that), fading out over SHADE_EDGE_PX toward each picture's edge
+# so its outline never shows on the head.
+SHADING = "faint"
+SHADE_STRENGTH = 0.15      # "faint": the darkest shading is this much darker than skin (0.2 reads mid grey on the lit head)
+SHADE_EDGE_PX = 40         # source px over which the shading fades out toward the picture's edge
 FILL_PX = 21               # "lines": dark shapes thicker than about twice this (source px) are shadow fills
 FILL_GROW = 7              # each fill is cut this far past its edge, so no rim of it is left
 LINE_MIN_AREA = 500        # what is left of a line after the cut: pieces smaller than this (px) go
@@ -342,13 +351,30 @@ def deshade(rgb, a, irises, skin):
     return np.where(inside[..., None], out, rgb)
 
 
-def lines_only(rgb, a, irises, skin):
+def faint_shading(rgb, a, skin):
+    """Skin, darkened where the picture is shaded: in step with how dark the
+    source is, up to SHADE_STRENGTH, fading out toward the picture's edge."""
+    np = _np()
+    L = lum(rgb)
+    Ls = float(skin.mean())
+    d = np.clip((Ls - L) / Ls, 0.0, 1.0)
+    m = a > 128
+    dist = np.zeros(L.shape, np.float32)
+    for _ in range(SHADE_EDGE_PX):
+        dist += m
+        m = erode(m)
+    fade = dist / SHADE_EDGE_PX
+    fade = fade * fade * (3 - 2 * fade)
+    return skin[None, None, :] * (1.0 - SHADE_STRENGTH * d * fade)[..., None]
+
+
+def lines_only(rgb, a, irises, skin, base=None):
     """Line art without the shading's outlines: every dark shape thicker than
     about 2 x FILL_PX (a shadow fill) goes whole, cut FILL_GROW past its edge;
     the lines it leaves behind stay unless they are specks or stubby chips;
     small marks on their own (nostrils) stay whole. The eyes (whites, irises,
     pupils), the teeth and the dark inside of the mouth keep their drawn
-    colours; everything else is skin."""
+    colours; everything else is `base` (plain skin if none)."""
     np = _np()
     L = lum(rgb)
     inside = a > 128
@@ -380,7 +406,8 @@ def lines_only(rgb, a, irises, skin):
     for cx, cy in irises:
         eyes |= (xx - cx) ** 2 + (yy - cy) ** 2 < (iris_r * PUPIL_KEEP) ** 2
     k = box3(box3(ink.astype(np.float32)))  # soft edges
-    out = skin[None, None, :] * (1.0 - k[..., None]) + np.array([INK_GREY] * 3, np.float32) * k[..., None]
+    under = skin[None, None, :] if base is None else base
+    out = under * (1.0 - k[..., None]) + np.array([INK_GREY] * 3, np.float32) * k[..., None]
     keep = teeth | red | whites | (eyes & (L < INK_DARK))
     keep = dilate(keep) & inside & ~region | keep
     out = np.where(keep[..., None], rgb, out)
@@ -629,7 +656,9 @@ def main(debug_dir=None):
     for name, (rgb, a) in faces.items():
         pl, pr = iris_points(rgb, a)
         mid = ((pl[0] + pr[0]) / 2, (pl[1] + pr[1]) / 2)
-        if SHADING == "lines":
+        if SHADING == "faint":
+            rgb = lines_only(rgb, a, (pl, pr), skin, faint_shading(rgb, a, skin))
+        elif SHADING == "lines":
             rgb = lines_only(rgb, a, (pl, pr), skin)
         elif SHADING == "none":
             rgb = deshade(rgb, a, (pl, pr), skin)

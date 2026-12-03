@@ -15,21 +15,24 @@
 
 local JudgeArt = {}
 
--- Image ids (the Decals' pictures). v5, 2026-12-03: the shading's outlines
--- gone too (judge_face.py SHADING "lines": each shadow fill goes whole, only
--- what was drawn as a line stays, plus the nostrils, eyes, teeth and the
--- inside of the mouth; user: "is it possible to remove the outlines from the
--- shading as well?"); decals 91921905433784, 110900947584734, 122011697894350.
--- Earlier: v4 every shadow fill turned into its outline, at 0.9 size (images
+-- Image ids (the Decals' pictures). v6, 2026-12-03: the v5 line art over the
+-- pictures' own shading turned faint light grey (judge_face.py SHADING
+-- "faint", SHADE_STRENGTH 0.15; user: "what if we make the shading light gray
+-- and pretty faint instead of gettign rid of it?"); decals 78734685304829,
+-- 115162057022456, 134479343974154.
+-- Earlier: v5 line art only, no shading at all (SHADING "lines"; images
+-- 79511090650034, 76037715281371, 75644795208539; decals 91921905433784,
+-- 110900947584734, 122011697894350), v4 every shadow fill turned into its
+-- outline, at 0.9 size (images
 -- 86978849508536, 115749438112622, 119124054254502; decals 83474601335619,
 -- 122469307627187, 104046895861629), v3 grey shading at 0.8 size (images
 -- 90182642975677, 123061286496219, 82573657044370), v2 grey only
 -- (129559605266625, 85212015547970, 124894000988588), v1 full black
 -- (87648827674409, 107377507479828, 132198079897295). Ears: decal 90170186639771.
 JudgeArt.faces = {
-	calm = 79511090650034,
-	grin = 76037715281371,
-	hurt = 75644795208539,
+	calm = 102292579264334,
+	grin = 134481416605667,
+	hurt = 80184514052649,
 }
 JudgeArt.ears = 86675477251162
 
