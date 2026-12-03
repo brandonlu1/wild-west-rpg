@@ -32,6 +32,9 @@
 	           set draws with StyleKit (sunset, ink, neon, manga looks):
 	           HighNoonArt ("brandDuel"), InkBrandArt ("brandInk"),
 	           RicochetArt ("brandRicochet"), LightsOutArt ("brandLightsOut").
+	           The ranged Wild West set draws with StyleKit's Omen, Forge,
+	           Boomtown and Morse looks: BuzzardCircleArt ("brandBuzzard"),
+	           HotIronArt, BlackGoldArt, TelegraphLineArt ("brandTelegraph").
 	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
@@ -80,6 +83,10 @@ local HighNoonArt = require(script.HighNoonArt)
 local InkBrandArt = require(script.InkBrandArt)
 local RicochetArt = require(script.RicochetArt)
 local LightsOutArt = require(script.LightsOutArt)
+local BuzzardCircleArt = require(script.BuzzardCircleArt)
+local HotIronArt = require(script.HotIronArt)
+local BlackGoldArt = require(script.BlackGoldArt)
+local TelegraphLineArt = require(script.TelegraphLineArt)
 
 local BrandController = {}
 
@@ -210,6 +217,12 @@ local function onResult(result: any)
 	elseif typeof(result) == "table" and result.kind == "brandLightsOut" then
 		LightsOutArt.onBlast(result)
 		return
+	elseif typeof(result) == "table" and result.kind == "brandBuzzard" then
+		BuzzardCircleArt.onDive(result)
+		return
+	elseif typeof(result) == "table" and result.kind == "brandTelegraph" then
+		TelegraphLineArt.onPulse(result)
+		return
 	end
 	if typeof(result) ~= "table" or result.kind ~= "brandShot" then
 		return
@@ -298,6 +311,10 @@ function BrandController.start()
 		InkBrandArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		RicochetArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		LightsOutArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		BuzzardCircleArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		HotIronArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		BlackGoldArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		TelegraphLineArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		StyleKit.update(dt)
 		updateSlot()
 	end)

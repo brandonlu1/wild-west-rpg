@@ -49,7 +49,9 @@ export type Brand = {
 	-- across the map, the last a crit) and "slug" (Collateral Damage: one
 	-- explosive shotgun slug, the kick throwing the shooter back). Then
 	-- "duel" (High Noon), "ink" (Ink Brand), "ricochet" and "lightsout".
-	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg" | "snipe" | "slug" | "duel" | "ink" | "ricochet" | "lightsout",
+	-- Then the ranged Wild West set: "buzzards" (Buzzard Circle), "iron"
+	-- (Hot Iron), "gusher" (Black Gold) and "telegraph" (Telegraph Line).
+	kind: "spin" | "beam" | "barrage" | "train" | "lasso" | "cards" | "star" | "dash" | "kata" | "turret" | "keg" | "snipe" | "slug" | "duel" | "ink" | "ricochet" | "lightsout" | "buzzards" | "iron" | "gusher" | "telegraph",
 	cooldown: number, -- seconds from the end of one use to the next
 	-- The active power, in two halves: before the shooting starts
 	-- (riseSeconds: Dust Devil's rise, Deadeye's kneel, draw and charge) and
@@ -248,6 +250,56 @@ export type Brand = {
 	-- its line for `radius` studs takes `collateral` as it passes.
 	launchSpeed: number?,
 	collateral: number?,
+	-- The ranged Wild West set (2026-12-02). Each lands where the shooter's
+	-- camera ray met the ground as it began (BrandTarget, Movement.Brand
+	-- .target): at most aimRange and at least aimMin studs across the ground
+	-- from where they stood. What it calls up outlives the pose: the use
+	-- lasts riseSeconds + lingerSeconds (Brands.lasts, the cooldown counts
+	-- from there) though the body is free after riseSeconds + fireSeconds.
+	aimRange: number?,
+	aimMin: number?,
+	lingerSeconds: number?,
+	-- Buzzard Circle. `buzzards` birds gather over the target for
+	-- gatherSeconds and wheel there for circleSeconds, circleRadius studs out
+	-- and circleHeight up; then one dives every diveGap seconds, landing
+	-- diveSeconds later on a foe within `radius` of the target for `damage`.
+	buzzards: number?,
+	gatherSeconds: number?,
+	circleSeconds: number?,
+	circleRadius: number?,
+	circleHeight: number?,
+	diveGap: number?,
+	diveSeconds: number?,
+	-- Hot Iron. The iron slams dropAt seconds into the fire phase: `damage`
+	-- to everyone within `radius`. The brand it leaves then burns everyone
+	-- within burnRadius for burnDamage every burnEvery seconds, burnTicks
+	-- times. (Black Gold's burning rain uses the same three.)
+	dropAt: number?,
+	burnRadius: number?,
+	burnDamage: number?,
+	burnEvery: number?,
+	burnTicks: number?,
+	-- Black Gold. The gusher erupts gushAt seconds into the fire phase and
+	-- rains oil `radius` studs round, holding the NPCs in it; the second
+	-- shot ignites it igniteAt seconds in: `damage` to everyone in the oil,
+	-- then the burning rain.
+	gushAt: number?,
+	igniteAt: number?,
+	-- Telegraph Line. Two poles, shot in poleGap apart, `radius` studs either
+	-- side of the target across the aim and poleHeight tall. From pulsesAt
+	-- seconds into the fire phase the wire taps out `message` in Morse,
+	-- morseUnit seconds a dot; each pulse runs the wire in pulseSeconds and
+	-- hits everyone within width/2 of it as it passes, `damage` for a dot
+	-- and dashMultiplier times that for a dash. Then STOP: the wire snaps,
+	-- damage * snapMultiplier to everyone along it.
+	poleGap: number?,
+	poleHeight: number?,
+	message: string?,
+	pulsesAt: number?,
+	morseUnit: number?,
+	pulseSeconds: number?,
+	dashMultiplier: number?,
+	snapMultiplier: number?,
 }
 
 local Brands: { [string]: Brand } = {
@@ -888,6 +940,180 @@ local Brands: { [string]: Brand } = {
 		clips = { whole = "lightsOut" },
 		cameraDistance = 20,
 	},
+
+	-- The ranged Wild West set (2026-12-02): each calls up a piece of the
+	-- frontier where the shooter aims, like Ghost Train's locomotive (user:
+	-- "ranged abilities instead of melee ... cowboy themed or wild west
+	-- themed"), each in its own look (BrandController/StyleKit).
+
+	-- Buzzard Circle: the Western omen. One shot over the spot calls the
+	-- buzzards; they wheel there with their shadows in the dirt, then drop
+	-- on whoever is underneath.
+	BuzzardCircle = {
+		key = "BuzzardCircle",
+		name = "Buzzard Circle",
+		rarity = "Legendary",
+		text = "Fire one shot over the spot you aim at. Buzzards gather and wheel above it, their shadows circling in the dirt, then dive one by one onto whoever is below.",
+		kind = "buzzards",
+		cooldown = 2,
+		riseSeconds = 0.5, -- drawn 0.25, thrust at the sky 0.25
+		fireSeconds = 0.9, -- the shot 0.3, pointing at the spot and holstered 0.6
+		drawSeconds = 0.25,
+		chargeSeconds = 0.25,
+		actSeconds = 0.3,
+		recoverSeconds = 0.6,
+		pistolIn = 0.1,
+		pistolOut = 1.15,
+		aimRange = 70,
+		aimMin = 12,
+		lingerSeconds = 3.9, -- the last dive lands 3.35 in, then they fly off
+		buzzards = 6,
+		gatherSeconds = 0.9,
+		circleSeconds = 0.9,
+		circleRadius = 9,
+		circleHeight = 26,
+		diveGap = 0.25,
+		diveSeconds = 0.3,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1,
+		radius = 16, -- the circle the dives look for foes in
+		damage = 45, -- a dive
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "buzzardCircle" },
+		cameraDistance = 22,
+	},
+
+	-- Hot Iron: the Brand system's own namesake. A giant red-hot ranch
+	-- branding iron drops out of the sky and stamps the ground; the brand
+	-- glows and burns, cooling from white-hot to char.
+	HotIron = {
+		key = "HotIron",
+		name = "Hot Iron",
+		rarity = "Legendary",
+		text = "Fire a shot at the sky and a giant red-hot branding iron drops on the spot you aim at. It stamps your brand into the ground, and the brand keeps burning whoever stands on it.",
+		kind = "iron",
+		cooldown = 2,
+		riseSeconds = 0.55, -- drawn 0.25, thrust at the sky 0.3
+		fireSeconds = 0.95, -- the shot, the arm brought down like a gavel 0.35, holstered 0.6
+		drawSeconds = 0.25,
+		chargeSeconds = 0.3,
+		actSeconds = 0.35,
+		recoverSeconds = 0.6,
+		pistolIn = 0.12,
+		pistolOut = 1.38,
+		aimRange = 60,
+		aimMin = 10,
+		lingerSeconds = 4.1, -- the slam at 0.6, six burns 0.5 apart, then cold
+		dropAt = 0.6,
+		burnRadius = 8,
+		burnDamage = 14,
+		burnEvery = 0.5,
+		burnTicks = 6,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1,
+		radius = 10, -- the slam
+		damage = 150,
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "hotIron" },
+		cameraDistance = 22,
+	},
+
+	-- Black Gold: a boomtown oil strike. The first shot strikes oil, the
+	-- gusher rains black over everyone near, the second shot sets it all
+	-- alight.
+	BlackGold = {
+		key = "BlackGold",
+		name = "Black Gold",
+		rarity = "Legendary",
+		text = "Shoot the ground where you aim and strike oil: a black gusher erupts, raining on everyone near and gluing them in place. Then take aim once more, and one shot turns the whole thing into a column of fire.",
+		kind = "gusher",
+		cooldown = 2,
+		riseSeconds = 0.4, -- drawn 0.2, aimed at the dirt 0.2
+		fireSeconds = 1.85, -- the strike, watching the gusher, the second shot at 1.3, holstered
+		drawSeconds = 0.2,
+		chargeSeconds = 0.2,
+		actSeconds = 1.25,
+		recoverSeconds = 0.6,
+		pistolIn = 0.1,
+		pistolOut = 2.0,
+		aimRange = 55,
+		aimMin = 10,
+		lingerSeconds = 2.7, -- lit at 1.3, the burning rain 0.8, the smoke
+		gushAt = 0.3,
+		igniteAt = 1.3,
+		burnDamage = 12,
+		burnEvery = 0.4,
+		burnTicks = 2,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1,
+		radius = 12, -- the oil
+		damage = 150, -- the ignition
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0.01,
+		maxPower = 100,
+		clips = { whole = "blackGold" },
+		cameraDistance = 24,
+	},
+
+	-- Telegraph Line: the frontier's wire. Two shots plant the poles, the
+	-- line taps D-R-A-W in Morse through whoever stands under it, then STOP.
+	TelegraphLine = {
+		key = "TelegraphLine",
+		name = "Telegraph Line",
+		rarity = "Legendary",
+		text = "Two shots plant telegraph poles where you aim, a wire strung between them. The line taps out D-R-A-W in Morse, every pulse jolting whoever is under it, then STOP, and the wire snaps.",
+		kind = "telegraph",
+		cooldown = 2,
+		riseSeconds = 0.45, -- drawn 0.2, aimed at the first pole 0.25
+		fireSeconds = 1.1, -- the two shots 0.2 apart, the hammer tapped 0.5, holstered 0.6
+		drawSeconds = 0.2,
+		chargeSeconds = 0.25,
+		actSeconds = 0.5,
+		recoverSeconds = 0.6,
+		pistolIn = 0.1,
+		pistolOut = 1.3,
+		aimRange = 60,
+		aimMin = 14,
+		lingerSeconds = 4.4, -- the message runs 3 seconds, STOP at 4.52 into the use
+		poleGap = 0.2,
+		poleHeight = 10,
+		message = "DRAW",
+		pulsesAt = 0.6,
+		morseUnit = 0.075,
+		pulseSeconds = 0.32,
+		dashMultiplier = 2.2,
+		snapMultiplier = 6,
+		hover = 0,
+		drift = 0,
+		turnsPerSecond = 0,
+		shotEvery = 1,
+		radius = 13, -- either side of the target: the poles
+		width = 8, -- the corridor under the wire
+		damage = 9, -- a dot
+		finisher = "Finisher",
+		hitsPlayers = true,
+		damagePerPower = 0.1,
+		radiusPerPower = 0,
+		maxPower = 100,
+		clips = { whole = "telegraphLine" },
+		cameraDistance = 22,
+	},
 }
 
 
@@ -897,7 +1123,8 @@ module.list = Brands
 -- The order the Legendary test panel lists them in (Client BrandTester).
 module.ORDER = { "DustDevil", "Deadeye", "Hailstorm", "GhostTrain", "Roundup", "DeadMansHand", "SheriffStar",
 	"FlashDraw", "GunKata", "IronDeputy", "PowderKeg",
-	"CurtainCall", "CollateralDamage", "HighNoon", "InkBrand", "Ricochet", "LightsOut" }
+	"CurtainCall", "CollateralDamage", "HighNoon", "InkBrand", "Ricochet", "LightsOut",
+	"BuzzardCircle", "HotIron", "BlackGold", "TelegraphLine" }
 
 -- The CollectionService tag the server puts on every NPC model that can use
 -- a Brand (players' characters need none). Clients draw a Brand's effects
@@ -930,6 +1157,9 @@ function module.lasts(brand: Brand): number
 	elseif brand.kind == "turret" then
 		local standing = (brand.unfoldSeconds or 0) + (brand.turretSeconds or 0) + (brand.foldSeconds or 0)
 		return math.max(seconds, brand.riseSeconds + standing)
+	elseif brand.lingerSeconds then
+		-- the ranged Wild West set: what it called up is still out
+		return math.max(seconds, brand.riseSeconds + brand.lingerSeconds)
 	end
 	return seconds
 end
@@ -950,6 +1180,12 @@ function module.shots(brand: Brand): number
 		return brand.strokes or 6
 	elseif brand.kind == "ricochet" then
 		return brand.bounces or 7
+	elseif brand.kind == "buzzards" then
+		return brand.buzzards or 6
+	elseif brand.kind == "iron" then
+		return 1
+	elseif brand.kind == "gusher" or brand.kind == "telegraph" then
+		return 2
 	elseif brand.kind == "turret" then
 		return math.floor((brand.turretSeconds or 0) / brand.shotEvery + 1e-6)
 	end

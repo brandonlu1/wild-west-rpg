@@ -84,6 +84,20 @@
 	  Lights Out (kind "lightsout")  Flash Draw's dash (Brand.dashSpeed),
 	         the shot as it ends (Brand.blastAt; "brandLightsOut")
 
+	The ranged Wild West set (2026-12-02): each lands on BrandTarget, where
+	the camera looked when it began (Brand.target), and outlives the pose
+	(lingerSeconds):
+	  Buzzard Circle (kind "buzzards")  the dives (Brand.buzzardDiveAt,
+	         buzzardLandAt); who each one takes is BrandService's
+	         ("brandBuzzard")
+	  Hot Iron (kind "iron")  the slam (Brand.ironSlamAt), the burns
+	         (Brand.ironBurnAt)
+	  Black Gold (kind "gusher")  the gusher (Brand.gushAt), the second shot
+	         (Brand.igniteAt), the burning rain (Brand.gushBurnAt)
+	  Telegraph Line (kind "telegraph")  the poles (Brand.telegraphPoles,
+	         telegraphPoleAt), the Morse (Brand.telegraphPulses); who each
+	         pulse jolts is BrandService's ("brandTelegraph")
+
 	While it lasts nothing else moves the body: no dash, roll, slide, crouch,
 	aiming, firing, drawing or reloading. It can't start during a roll or a
 	dash. It can start in the air. It is ready again `cooldown` seconds after
@@ -100,6 +114,8 @@
 	  BrandYaw    the way the body faced when it began, radians
 	  BrandAt     where it began: the root's X and Z, and the ground's height
 	              under it (a barrage's rain is centred here)
+	  BrandTarget a ranged Brand's spot on the ground, where the camera
+	              looked (Brand.target)
 	  BrandLock   true while this module holds Humanoid.AutoRotate off
 
 	The body's turn comes straight from the clock (BrandYaw plus the spin
@@ -447,6 +463,105 @@ function Brand.blastAt(brand: Brands.Brand): number
 	return brand.riseSeconds + (brand.actSeconds or 0.2)
 end
 
+-- The ranged Wild West set ------------------------------------------------------
+
+-- Where a ranged Brand lands (BrandTarget: Brand.start put it where the
+-- camera's ray met the ground), or nil if it never started.
+function Brand.target(character: Model): Vector3?
+	local target = character:GetAttribute("BrandTarget")
+	return if typeof(target) == "Vector3" then target else nil
+end
+
+-- Buzzard Circle: seconds into the use that bird n (1 is the first) leaves
+-- the circle; it lands diveSeconds later.
+function Brand.buzzardDiveAt(brand: Brands.Brand, n: number): number
+	return brand.riseSeconds + (brand.gatherSeconds or 0.9) + (brand.circleSeconds or 0.9) + (n - 1) * (brand.diveGap or 0.25)
+end
+
+function Brand.buzzardLandAt(brand: Brands.Brand, n: number): number
+	return Brand.buzzardDiveAt(brand, n) + (brand.diveSeconds or 0.3)
+end
+
+-- Hot Iron: seconds into the use that the iron slams, and that burn n
+-- (1 is the first) comes.
+function Brand.ironSlamAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.dropAt or 0.6)
+end
+
+function Brand.ironBurnAt(brand: Brands.Brand, n: number): number
+	return Brand.ironSlamAt(brand) + n * (brand.burnEvery or 0.5)
+end
+
+-- Black Gold: seconds into the use that the gusher erupts, that the second
+-- shot lights it, and that burning-rain burn n (1 is the first) comes.
+function Brand.gushAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.gushAt or 0.3)
+end
+
+function Brand.igniteAt(brand: Brands.Brand): number
+	return brand.riseSeconds + (brand.igniteAt or 1.3)
+end
+
+function Brand.gushBurnAt(brand: Brands.Brand, n: number): number
+	return Brand.igniteAt(brand) + n * (brand.burnEvery or 0.4)
+end
+
+-- Telegraph Line: where the two poles stand (the first to the shooter's
+-- left), across the aim either side of the target.
+function Brand.telegraphPoles(brand: Brands.Brand, target: Vector3, aim: Vector3): (Vector3, Vector3)
+	local right = Vector3.new(-aim.Z, 0, aim.X)
+	right = if right.Magnitude > 1e-3 then right.Unit else Vector3.xAxis
+	local half = brand.radius
+	return target - right * half, target + right * half
+end
+
+-- Seconds into the use that pole n (1 or 2) is shot in.
+function Brand.telegraphPoleAt(brand: Brands.Brand, n: number): number
+	return brand.riseSeconds + (n - 1) * (brand.poleGap or 0.2)
+end
+
+local MORSE = {
+	A = ".-", B = "-...", C = "-.-.", D = "-..", E = ".", F = "..-.", G = "--.", H = "....",
+	I = "..", J = ".---", K = "-.-", L = ".-..", M = "--", N = "-.", O = "---", P = ".--.",
+	Q = "--.-", R = ".-.", S = "...", T = "-", U = "..-", V = "...-", W = ".--", X = "-..-",
+	Y = "-.--", Z = "--..",
+}
+
+-- Telegraph Line: the message's pulses in order, each { at = seconds into
+-- the use it leaves the first pole, long = a dash, letter = which letter of
+-- the message it ends (0 if it doesn't) }, and the seconds into the use
+-- that STOP snaps the wire. International Morse timing: a dash is three
+-- units, one unit between the pulses of a letter, three between letters.
+local schedules: { [any]: { pulses: { any }, snapAt: number } } = setmetatable({}, { __mode = "k" }) :: any
+
+function Brand.telegraphPulses(brand: Brands.Brand): ({ any }, number)
+	local cached = schedules[brand]
+	if cached then
+		return cached.pulses, cached.snapAt
+	end
+	local unit = brand.morseUnit or 0.075
+	local t = brand.riseSeconds + (brand.pulsesAt or 0.6)
+	local pulses = {}
+	local message = string.upper(brand.message or "DRAW")
+	for i = 1, #message do
+		local code = MORSE[string.sub(message, i, i)]
+		if code then
+			for j = 1, #code do
+				local long = string.sub(code, j, j) == "-"
+				table.insert(pulses, { at = t, long = long, letter = if j == #code then i else 0 })
+				t += (if long then 3 else 1) * unit
+				if j < #code then
+					t += unit
+				end
+			end
+			t += 3 * unit
+		end
+	end
+	local snapAt = t + (brand.pulseSeconds or 0.32) + 0.15
+	schedules[brand] = { pulses = pulses, snapAt = snapAt }
+	return pulses, snapAt
+end
+
 -- Gun Kata: seconds into the use that jump n (1 is the first) starts, and
 -- that its two shots go off.
 function Brand.kataJumpAt(brand: Brands.Brand, n: number): number
@@ -620,6 +735,55 @@ local function standingHeight(rig: any): (number, number)
 	return hit.Position.Y + hipHeight + root.Size.Y / 2, hit.Position.Y
 end
 
+-- A ranged Brand's target (BrandTarget): where the camera's ray meets the
+-- world, pulled in to at most aimRange and out to at least aimMin studs
+-- across the ground from `at`, then dropped to the ground there. Looking at
+-- the sky (no hit), or an NPC with no camera, gives a spot straight ahead.
+-- Read the same way on the server (the camera sent with the input) and on
+-- the predicting client.
+local function aimedGround(brand: Brands.Brand, character: Model, camera: CFrame?, at: Vector3, look: Vector3): Vector3
+	local range = brand.aimRange or 60
+	local nearest = math.min(brand.aimMin or 10, range)
+	local skip: { Instance } = { character }
+	for _, name in SKIP_FOLDERS do
+		local folder = workspace:FindFirstChild(name)
+		if folder then
+			table.insert(skip, folder)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	params.FilterDescendantsInstances = skip
+	local spot: Vector3? = nil
+	if camera then
+		local reach = (camera.Position - at).Magnitude + range + 10
+		local hit = workspace:Raycast(camera.Position, camera.LookVector * reach, params)
+		spot = if hit then hit.Position else nil
+	end
+	local offset = if spot then Vector3.new(spot.X - at.X, 0, spot.Z - at.Z) else look * (if camera then range else range * 0.6)
+	local direction = if offset.Magnitude > 1e-3 then offset.Unit else look
+	local distance = math.clamp(offset.Magnitude, nearest, range)
+	local flat = at + direction * distance
+	-- dropped from just above where it was aimed (or high, for the sky)
+	local top = if spot and distance >= offset.Magnitude - 0.01 then spot.Y + 3 else at.Y + 30
+	local drop = Vector3.new(0, -(math.max(top - at.Y, 0) + GROUND_SEARCH), 0)
+	-- the ground, not whoever was aimed at: anyone standing there is skipped
+	for _ = 1, 4 do
+		local down = workspace:Raycast(Vector3.new(flat.X, top, flat.Z), drop, params)
+		if down == nil then
+			break
+		end
+		local body = down.Instance:FindFirstAncestorWhichIsA("Model")
+		if body == nil or body:FindFirstChildOfClass("Humanoid") == nil then
+			return down.Position
+		end
+		table.insert(skip, body)
+		params.FilterDescendantsInstances = skip
+	end
+	return Vector3.new(flat.X, at.Y, flat.Z)
+end
+
 -- Starts the power now, from where the character stands and faces. The
 -- press does this (below); so does an NPC that decides to use its Brand
 -- (Server Gunslingers), which then calls Brand.step each frame like a player.
@@ -643,11 +807,17 @@ function Brand.start(rig: any, now: number)
 	end
 	local standing, ground = standingHeight(rig)
 	local position = root.CFrame.Position
+	local at = Vector3.new(position.X, ground, position.Z)
 	character:SetAttribute("BrandStart", now)
 	character:SetAttribute("BrandFloor", standing)
-	character:SetAttribute("BrandAt", Vector3.new(position.X, ground, position.Z))
+	character:SetAttribute("BrandAt", at)
 	character:SetAttribute("BrandYaw", math.atan2(-look.X, -look.Z))
 	character:SetAttribute("BrandLock", true)
+	if brand and brand.aimRange then
+		-- a ranged Brand: where the camera looks, on the ground
+		local state = if rig.player then rig.player:GetCameraState() else nil
+		character:SetAttribute("BrandTarget", aimedGround(brand, character, state and state.CFrame, at, look))
+	end
 end
 
 -- `blocked`: a roll or dash has the body, so a press does nothing. (An NPC

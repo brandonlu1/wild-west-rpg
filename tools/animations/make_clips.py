@@ -3936,6 +3936,201 @@ def lights_out():
     ]
 
 
+# The ranged Wild West set (2026-12-02). Tables.Brands BuzzardCircle,
+# HotIron, BlackGold and TelegraphLine must match these timings.
+
+def _west_pose(feet):
+    g = {"right": (20.0, 0.0, -30.0), "left": (10.0, 4.0, -30.0)}
+
+    def pose(hips, chest, head, right, left):
+        return _body(hips, chest, head, _legs_free(hips, feet[0], feet[1], g), right, left)
+
+    return pose
+
+
+def _stand():
+    return merge(STAND_UP, mirror({"RightUpperArm": ZERO}))
+
+
+# Buzzard Circle: the shot that calls the buzzards.
+#   0.0  - 0.25  drawn (BUZZARD_PISTOL_IN) and raised high over the spot,
+#                the left hand on the hat brim, looking up
+#   0.5          the shot into the sky over the spot; kicked
+#   0.8  - 0.95  the gun brought down to point at the spot, the head still
+#                tipped up at the gathering birds
+#   1.15         holstered (BUZZARD_PISTOL_OUT); 1.4 standing
+BUZZARD_DRAW, BUZZARD_CHARGE, BUZZARD_ACT, BUZZARD_RECOVER = 0.25, 0.25, 0.3, 0.6
+BUZZARD_SECONDS = BUZZARD_DRAW + BUZZARD_CHARGE + BUZZARD_ACT + BUZZARD_RECOVER
+BUZZARD_PISTOL_IN, BUZZARD_PISTOL_OUT = 0.1, 1.15
+
+
+def buzzard_circle():
+    pose = _west_pose(((0.6, 0.1, 0.0), (0.6, -0.3, 0.0)))
+    left_low = _hand_at("Left", (-1.0, -0.4, -0.3))
+    brim = _hand_at("Left", HAT_BRIM, P(rx=-20), guess=(140.0, -30.0, 130.0, 0.0))
+    raised = (140.0, 4.0, 8.0)
+    kicked = (158.0, 6.0, 18.0)
+    up_ahead = _unit((0.0, 0.77, -0.64))
+    pointing = (80.0, -4.0, 12.0)
+    at_spot = _unit((0.0, -0.3, -0.95))
+
+    R = BUZZARD_DRAW + BUZZARD_CHARGE
+    return [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, OUT_),
+        (BUZZARD_PISTOL_IN - 0.02, pose(_hips(-2.0, 0.0, -0.2), (-2.0, 0.0, 0.0), (4.0, 0.0, 0.0), _right_grip, left_low), CUBIC, OUT_),
+        (BUZZARD_DRAW, pose(_hips(2.0, -4.0, -0.2), (6.0, -4.0, 0.0), (-20.0, 0.0, 0.0), _right_gun(raised, up_ahead), brim), CUBIC, OUT_),
+        (R - 0.01, pose(_hips(3.0, -4.0, -0.22), (8.0, -4.0, 0.0), (-24.0, 0.0, 0.0), _right_gun(raised, up_ahead), brim), CUBIC, INOUT),
+        (R + 0.04, pose(_hips(5.0, -4.0, -0.2), (12.0, -4.0, 0.0), (-28.0, 0.0, 0.0), _right_gun(kicked, _unit((0.0, 0.95, -0.3))), brim), CUBIC, OUT_),
+        (R + 0.3, pose(_hips(-2.0, -6.0, -0.25), (-2.0, -6.0, 0.0), (-14.0, 4.0, 0.0), _right_gun(pointing, at_spot), left_low), CUBIC, INOUT),
+        (R + 0.45, pose(_hips(-2.0, -6.0, -0.25), (-2.0, -6.0, 0.0), (-18.0, -6.0, 0.0), _right_gun(pointing, at_spot), left_low), CUBIC, INOUT),
+        (BUZZARD_PISTOL_OUT - 0.04, pose(_hips(0.0, -2.0, -0.15), (0.0, -2.0, 0.0), (-10.0, 0.0, 0.0), _right_grip, left_low), CUBIC, INOUT),
+        (BUZZARD_SECONDS, _stand(), CUBIC, OUT_),
+    ]
+
+
+# Hot Iron: the shot at the sky, then the iron called down like a gavel.
+#   0.0  - 0.25  drawn (HOT_IRON_PISTOL_IN), feet wide, thrust straight up
+#   0.25 - 0.55  coiled, the left arm out pointing at the spot
+#   0.55         the shot; thrown back past vertical
+#   0.75         gathered overhead again
+#   1.15         brought down hard at the spot as the iron lands (dropAt)
+#   1.38         holstered (HOT_IRON_PISTOL_OUT); 1.5 standing
+HOT_IRON_DRAW, HOT_IRON_CHARGE, HOT_IRON_ACT, HOT_IRON_RECOVER = 0.25, 0.3, 0.35, 0.6
+HOT_IRON_SECONDS = HOT_IRON_DRAW + HOT_IRON_CHARGE + HOT_IRON_ACT + HOT_IRON_RECOVER
+HOT_IRON_PISTOL_IN, HOT_IRON_PISTOL_OUT = 0.12, 1.38
+HOT_IRON_DROP_AT = 0.6
+
+
+def hot_iron():
+    pose = _west_pose(((0.75, 0.15, 0.0), (0.75, -0.35, 0.0)))
+    left_low = _hand_at("Left", (-1.0, -0.4, -0.3))
+
+    def left_point(pelvis, chest):
+        return gun_arm("Left", whole_chest(pelvis, chest), (86.0, -6.0, 6.0), AHEAD)
+
+    high = (178.0, 6.0, 8.0)
+    coiled = (175.0, 6.0, 12.0)
+    thrown = (196.0, 8.0, 22.0)
+    gathered = (165.0, 4.0, 10.0)
+    gavel = (70.0, -4.0, 10.0)
+    at_spot = _unit((0.0, -0.5, -0.87))
+
+    R = HOT_IRON_DRAW + HOT_IRON_CHARGE
+    S = R + HOT_IRON_DROP_AT
+    return [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, OUT_),
+        (HOT_IRON_PISTOL_IN - 0.02, pose(_hips(-2.0, 0.0, -0.25), (-2.0, 0.0, 0.0), (4.0, 0.0, 0.0), _right_grip, left_low), CUBIC, OUT_),
+        (HOT_IRON_DRAW, pose(_hips(2.0, -6.0, -0.3), (4.0, -6.0, 0.0), (-18.0, 4.0, 0.0), _right_gun(high, SKYWARD), left_low), CUBIC, OUT_),
+        (R - 0.01, pose(_hips(-4.0, -10.0, -0.35), (-6.0, -10.0, 2.0), (-24.0, 6.0, 0.0), _right_gun(coiled, SKYWARD), left_point), CUBIC, INOUT),
+        (R + 0.04, pose(_hips(6.0, -4.0, -0.3), (12.0, -4.0, -2.0), (-30.0, 4.0, 0.0), _right_gun(thrown, _unit((0.0, 0.85, 0.5))), left_point), CUBIC, OUT_),
+        (R + 0.2, pose(_hips(2.0, -6.0, -0.3), (4.0, -6.0, 0.0), (-16.0, 4.0, 0.0), _right_gun(gathered, _unit((0.0, 0.9, -0.4))), left_point), CUBIC, INOUT),
+        (round(S - 0.12, 3), pose(_hips(4.0, -6.0, -0.32), (8.0, -6.0, 0.0), (-10.0, 4.0, 0.0), _right_gun(high, SKYWARD), left_low), CUBIC, IN),
+        (round(S - 0.01, 3), pose(_hips(-10.0, -6.0, -0.45), (-10.0, -6.0, 0.0), (10.0, 4.0, 0.0), _right_gun(gavel, at_spot), left_low), LINEAR, IN),
+        (round(S + 0.06, 3), pose(_hips(-12.0, -6.0, -0.5), (-12.0, -6.0, 0.0), (12.0, 4.0, 0.0), _right_gun(gavel, at_spot), left_low), CUBIC, OUT_),
+        (HOT_IRON_PISTOL_OUT - 0.04, pose(_hips(-2.0, -2.0, -0.25), (0.0, -2.0, 0.0), (4.0, 0.0, 0.0), _right_grip, left_low), CUBIC, INOUT),
+        (HOT_IRON_SECONDS, _stand(), CUBIC, OUT_),
+    ]
+
+
+# Black Gold: the strike and the light.
+#   0.0  - 0.4   drawn (BLACK_GOLD_PISTOL_IN), aimed at the dirt
+#   0.4          the first shot; kicked
+#   0.7  - 1.4   stepped back, the gun low, the left hand at the hat brim
+#                against the oil rain, looking up at the gusher
+#   1.4  - 1.7   a slow, steady aim at it
+#   1.7          the second shot (igniteAt); kicked
+#   1.85 - 2.0   the barrel up by the face, looking away from the fire,
+#                holstered (BLACK_GOLD_PISTOL_OUT); 2.25 standing
+BLACK_GOLD_DRAW, BLACK_GOLD_CHARGE, BLACK_GOLD_ACT, BLACK_GOLD_RECOVER = 0.2, 0.2, 1.25, 0.6
+BLACK_GOLD_SECONDS = BLACK_GOLD_DRAW + BLACK_GOLD_CHARGE + BLACK_GOLD_ACT + BLACK_GOLD_RECOVER
+BLACK_GOLD_PISTOL_IN, BLACK_GOLD_PISTOL_OUT = 0.1, 2.0
+BLACK_GOLD_IGNITE_AT = 1.3
+
+
+def black_gold():
+    pose = _west_pose(((0.6, 0.1, 0.0), (0.6, -0.3, 0.0)))
+    left_low = _hand_at("Left", (-1.0, -0.4, -0.3))
+    left_hip = _hand_at("Left", (-0.9, -0.3, 0.3), guess=(20.0, -30.0, 60.0, 0.0))
+    brim = _hand_at("Left", HAT_BRIM, P(rx=-20), guess=(140.0, -30.0, 130.0, 0.0))
+    at_dirt = (66.0, -4.0, 14.0)
+    dirt = _unit((0.0, -0.22, -0.97))
+    kicked = (86.0, -4.0, 26.0)
+    low = (24.0, -2.0, 12.0)
+    aimed = (86.0, -4.0, 6.0)
+    level = _unit((0.0, 0.12, -0.99))
+    kicked_hard = (104.0, -4.0, 30.0)
+    barrel_up = (24.0, 8.0, 128.0)
+
+    R = BLACK_GOLD_DRAW + BLACK_GOLD_CHARGE
+    L = R + BLACK_GOLD_IGNITE_AT
+    return [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, OUT_),
+        (BLACK_GOLD_PISTOL_IN - 0.02, pose(_hips(-2.0, 0.0, -0.2), (-2.0, 0.0, 0.0), (6.0, 0.0, 0.0), _right_grip, left_low), CUBIC, OUT_),
+        (BLACK_GOLD_DRAW, pose(_hips(-4.0, -6.0, -0.25), (-4.0, -6.0, 0.0), (10.0, 4.0, 0.0), _right_gun(at_dirt, dirt), left_hip), CUBIC, OUT_),
+        (R - 0.01, pose(_hips(-4.0, -6.0, -0.26), (-4.0, -6.0, 0.0), (10.0, 4.0, 0.0), _right_gun(at_dirt, dirt), left_hip), LINEAR, IN),
+        (R + 0.04, pose(_hips(2.0, -6.0, -0.25), (4.0, -6.0, 0.0), (4.0, 4.0, 0.0), _right_gun(kicked, _unit((0.0, 0.5, -0.86))), left_hip), CUBIC, OUT_),
+        (R + 0.3, pose(_hips(6.0, -2.0, -0.2), (8.0, -2.0, 0.0), (-16.0, 0.0, 0.0), _right_gun(low, _unit((0.0, -0.6, -0.8))), brim), CUBIC, INOUT),
+        (R + 0.75, pose(_hips(5.0, -2.0, -0.2), (6.0, -2.0, 0.0), (-20.0, -4.0, 0.0), _right_gun(low, _unit((0.0, -0.6, -0.8))), brim), CUBIC, INOUT),
+        (R + 1.0, pose(_hips(-2.0, -8.0, -0.25), (-2.0, -8.0, 0.0), (-4.0, 6.0, 0.0), _right_gun(aimed, level), left_hip), CUBIC, INOUT),
+        (round(L - 0.01, 3), pose(_hips(-3.0, -10.0, -0.26), (-3.0, -10.0, 0.0), (-4.0, 8.0, 0.0), _right_gun(aimed, level), left_hip), LINEAR, IN),
+        (round(L + 0.04, 3), pose(_hips(3.0, -10.0, -0.25), (6.0, -10.0, 0.0), (-8.0, 8.0, 0.0), _right_gun(kicked_hard, _unit((0.0, 0.7, -0.7))), left_hip), CUBIC, OUT_),
+        (round(L + 0.15, 3), pose(_hips(0.0, -4.0, -0.2), (0.0, -2.0, 0.0), (2.0, 40.0, 0.0), _right_gun(barrel_up, (0.0, 1.0, 0.0)), left_hip), CUBIC, OUT_),
+        (BLACK_GOLD_PISTOL_OUT - 0.04, pose(_hips(0.0, -2.0, -0.15), (0.0, 0.0, 0.0), (4.0, 30.0, 0.0), _right_grip, left_low), CUBIC, INOUT),
+        (BLACK_GOLD_SECONDS, _stand(), CUBIC, OUT_),
+    ]
+
+
+# Telegraph Line: a pole shot in to each side, then the line keyed.
+#   0.0  - 0.45  drawn (TELEGRAPH_PISTOL_IN), aimed left of the spot
+#   0.45         the first pole's shot; kicked
+#   0.62         swung right of the spot; 0.65 the second shot (poleGap)
+#   0.8  - 1.1   the barrel up by the face, the left hand out low tapping
+#                the key: dot, dot, dash
+#   1.3          holstered (TELEGRAPH_PISTOL_OUT); 1.55 standing
+TELEGRAPH_DRAW, TELEGRAPH_CHARGE, TELEGRAPH_ACT, TELEGRAPH_RECOVER = 0.2, 0.25, 0.5, 0.6
+TELEGRAPH_SECONDS = TELEGRAPH_DRAW + TELEGRAPH_CHARGE + TELEGRAPH_ACT + TELEGRAPH_RECOVER
+TELEGRAPH_PISTOL_IN, TELEGRAPH_PISTOL_OUT = 0.1, 1.3
+TELEGRAPH_POLE_GAP = 0.2
+
+
+def telegraph_line():
+    pose = _west_pose(((0.65, 0.1, 0.0), (0.65, -0.3, 0.0)))
+    left_low = _hand_at("Left", (-1.0, -0.4, -0.3))
+    left_hip = _hand_at("Left", (-0.9, -0.3, 0.3), guess=(20.0, -30.0, 60.0, 0.0))
+    key_up = _hand_at("Left", (-0.25, -0.1, -0.8), P(rx=-10), guess=(60.0, -20.0, 60.0, 0.0))
+    key_down = _hand_at("Left", (-0.25, -0.24, -0.8), P(rx=20), guess=(60.0, -20.0, 60.0, 0.0))
+    level = _unit((0.0, -0.1, -0.99))
+    kicked = (102.0, -4.0, 24.0)
+    barrel_up = (24.0, 8.0, 128.0)
+
+    R = TELEGRAPH_DRAW + TELEGRAPH_CHARGE
+    B = R + TELEGRAPH_POLE_GAP
+    left_aim = _yaw(level, 18.0)
+    right_aim = _yaw(level, -18.0)
+    keys = [
+        (0.0, pose(_hips(0.0, 0.0, -0.1), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), _right_loose, left_low), CUBIC, OUT_),
+        (TELEGRAPH_PISTOL_IN - 0.02, pose(_hips(-2.0, 0.0, -0.2), (-2.0, 0.0, 0.0), (4.0, 0.0, 0.0), _right_grip, left_low), CUBIC, OUT_),
+        (TELEGRAPH_DRAW, pose(_hips(-2.0, 8.0, -0.25), (-2.0, 8.0, 0.0), (2.0, 10.0, 0.0), _right_gun(HELD, left_aim), left_hip), CUBIC, OUT_),
+        (R - 0.01, pose(_hips(-2.0, 10.0, -0.25), (-2.0, 10.0, 0.0), (2.0, 12.0, 0.0), _right_gun(HELD, left_aim), left_hip), LINEAR, IN),
+        (R + 0.04, pose(_hips(2.0, 10.0, -0.25), (4.0, 10.0, 0.0), (-2.0, 12.0, 0.0), _right_gun(kicked, _unit((left_aim[0], 0.6, left_aim[2]))), left_hip), CUBIC, OUT_),
+        (round(B - 0.03, 3), pose(_hips(-2.0, -10.0, -0.25), (-2.0, -10.0, 0.0), (2.0, -12.0, 0.0), _right_gun(HELD, right_aim), left_hip), CUBIC, INOUT),
+        (round(B - 0.005, 3), pose(_hips(-2.0, -10.0, -0.25), (-2.0, -10.0, 0.0), (2.0, -12.0, 0.0), _right_gun(HELD, right_aim), left_hip), LINEAR, IN),
+        (round(B + 0.04, 3), pose(_hips(2.0, -10.0, -0.25), (4.0, -10.0, 0.0), (-2.0, -12.0, 0.0), _right_gun(kicked, _unit((right_aim[0], 0.6, right_aim[2]))), left_hip), CUBIC, OUT_),
+    ]
+    # the key: dot, dot, dash
+    t = B + 0.15
+    for down, hold in ((True, 0.05), (False, 0.05), (True, 0.05), (False, 0.05), (True, 0.14), (False, 0.05)):
+        hand = key_down if down else key_up
+        keys.append((round(t, 3), pose(_hips(-2.0, -2.0, -0.22), (-4.0, -2.0, 0.0), (10.0, 0.0, 0.0),
+                                       _right_gun(barrel_up, (0.0, 1.0, 0.0)), hand), LINEAR if down else CUBIC, IN if down else OUT_))
+        t += hold
+    keys += [
+        (TELEGRAPH_PISTOL_OUT - 0.04, pose(_hips(0.0, -2.0, -0.15), (0.0, 0.0, 0.0), (4.0, 0.0, 0.0), _right_grip, left_low), CUBIC, INOUT),
+        (TELEGRAPH_SECONDS, _stand(), CUBIC, OUT_),
+    ]
+    return keys
+
+
 # Iron Deputy: the tripod pulled off the back over the right shoulder with
 # both hands, swung over and slammed down ahead, then the hat tipped to it.
 #   0.0 - 0.3  both hands over the right shoulder
@@ -4112,6 +4307,10 @@ CLIPS = [
     ("InkBrand", ink_brand(), False, ACTION4, None),
     ("Ricochet", ricochet(), False, ACTION4, None),
     ("LightsOut", lights_out(), False, ACTION4, None),
+    ("BuzzardCircle", buzzard_circle(), False, ACTION4, None),
+    ("HotIron", hot_iron(), False, ACTION4, None),
+    ("BlackGold", black_gold(), False, ACTION4, None),
+    ("TelegraphLine", telegraph_line(), False, ACTION4, None),
     ("IronDeputy", iron_deputy(), False, ACTION4, None),
     ("PowderKeg", powder_keg(), False, ACTION4, None),
     ("StrafeForward", strafe_forward(), True, MOVEMENT, None),

@@ -418,6 +418,24 @@ Screen effects (grade, letterbox, flashes) show only to cameras near the
 moment (`StyleKit.near`), the impact frame only to the shooter and the foe,
 and flash reduction turns the full-screen frames into a light tint.
 
+### The ranged Wild West set (2026-12-02)
+
+The user: "ranged abilities instead of melee ... creative and unique ... cowboy
+themed or wild west themed", after Ghost Train. Each calls up a piece of the
+frontier where you aim: `Brand.start` casts the camera's ray once and stores
+the spot on the ground in `BrandTarget` (`Movement.Brand.target`), at most
+`aimRange` and at least `aimMin` studs away. What it calls up outlives the pose:
+the body is free after `riseSeconds + fireSeconds`, the use runs on to
+`riseSeconds + lingerSeconds` (`Brands.lasts`) and the cooldown counts from
+there. Four new StyleKit looks, one each.
+
+| Brand | Kind | Look (StyleKit) | What it does | Art |
+| --- | --- | --- | --- | --- |
+| Buzzard Circle | `buzzards` | `Omen`: the Western omen in flat black cut-outs and bone-white light. Six buzzards built from parts (soaring V, fingered wingtips) sweep in and wheel, their shadows spiralling in the dirt, a marching bone ring, the colour drained; each dive folds the wings behind speed lines and lands as three bone talon rakes, a black-and-bone burst and see-sawing feathers | One shot over the spot (up to 70 studs). The birds gather 0.9 s, wheel 0.9 s, then one dives every 0.25 s: each takes the foe within 16 studs of the spot it has dived on least (then the nearest), 45 a dive. Results "brandBuzzard" says who each takes | `BuzzardCircleArt` |
+| Hot Iron | `iron` | `Forge`: white-hot iron cooling in hard steps to char. A giant branding iron (a Rocking M ranch brand on a 30-stud shaft) drops 85 studs out of a glint, its shadow swelling inside an orange ring; one white frame, cracks, dust; the brand burned into the dirt steps white, yellow, orange, cherry, char, steaming, embers on every burn | The slam 0.6 s after the shot: 150 to everyone within 10 studs, NPCs thrown up and out. Then the brand burns everyone within 8 studs for 14 every 0.5 s, six times | `HotIronArt` |
+| Black Gold | `gusher` | `Boomtown`: glossy black crude with a rainbow sheen, then flat anime fire. A 30-stud gusher with a boiling crown rains glossy gobs (splats where they land) onto a spreading slick; the second shot turns it into a fire column of flat triangle tongues re-cut every other frame, "BOOM", fireballs, black smoke; the slick lies scorched | First shot strikes oil 0.3 s later: NPCs within 12 studs are held in it. The second shot lights it 1.3 s in: 150 to everyone in the oil (NPCs thrown up), then 12 twice from the burning rain | `BlackGoldArt` |
+| Telegraph Line | `telegraph` | `Morse`: cyan electric dots and dashes. Two telegraph poles burst out of the dirt 13 studs either side of the spot, the wire swings up taut; beads and bars of cyan light run it as it taps D-R-A-W, printed on a tape over it letter by letter; bolts and a white flicker on whoever is under it; "STOP", the wire flares, snaps and whips down | Everyone within 4 studs of the wire is hit as each pulse runs past: 9 a dot, 20 a dash (11 pulses). STOP at 4.5 s: 54 to everyone under it, NPCs thrown clear. Results "brandTelegraph" says who each pulse caught | `TelegraphLineArt` |
+
 Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
 that cuts off instead of fading, and everything kept moving. In practice:
 solid unlit colours with no see-through gradients; things end by snapping

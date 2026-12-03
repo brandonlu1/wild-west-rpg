@@ -45,6 +45,10 @@ local KIND_NAMES = {
 	ink = "Ink Trap",
 	ricochet = "Chain",
 	lightsout = "Launch",
+	buzzards = "Dive Bomb",
+	iron = "Brand Stamp",
+	gusher = "Oil Strike",
+	telegraph = "Wire Trap",
 	turret = "Summon",
 	keg = "Explosive",
 }
