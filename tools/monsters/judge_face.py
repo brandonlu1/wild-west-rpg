@@ -1,219 +1,424 @@
-"""The Judge's face textures, one flat front picture per expression (user,
-2026-12-02: "i think we can draw on the face tho"; picked: drawn faces, a
-calm smile by default with a big grin swapped in for big moments).
+"""The Judge's face and ear textures, made from the user's own pictures
+(user, 2026-12-02: "i downloaded lal the faces. i dont want them to be
+distored or anything, just paste them in theface section, make the face
+section flat too (no nose). also for the"hurt face" remove the black border.
+also for the ears remove the black line by the base, so it looks like the
+ears are connected to something"). My earlier drawn faces are in git history
+(f4e4b74).
 
-Each picture covers the box TEX in head space (Roblox axes: x right, y up
-from the bottom of the head, studs at R6 size). tools/monsters/judge.py
-projects that box straight from the front onto the custom head's UVs, so a
-point (x, y) here lands on the head at (x, y); faces of the head turned away
-from the front all map to SKIN_CORNER, a plain skin pixel. In game the
-expression is a swap of the head MeshPart's TextureID.
+Inputs, kept exactly as the user gave them, in art/monsters/judge/src/:
+  calm.png grin.png hurt.png   faces on transparent backgrounds
+  ears.png                     both ears, on a checkerboard painted into the picture
+Outputs, in art/monsters/judge/:
+  face_calm.png face_grin.png face_hurt.png   the head texture per expression (1024)
+  ears.png                                     both ears plus a skin strip (1024)
+  judge_faces.json                             skin colour, how wide the faces are at each
+                                               height, the ear outlines (read by judge.py)
 
-Style: flat colours with hard edges (cel), like the game's anime look. Calm
-= the book's serene face (heavy lids, small closed smile). Grin = the
-painted reference the user gave: dark sockets, small pale eyes with red
-irises, a wide grin of big yellowed teeth.
+Faces are pasted, never warped. All three use one scale, and each is moved so
+the midpoint of its two red irises lands at EYE, so swapping faces keeps the
+eyes still. Changes to the pictures: the hurt face loses its black sticker
+border and is evened to the calm face's skin, and faint stray specks are
+dropped. The head's skin colour is the calm face's skin, so the faces blend
+into the head with no edge.
 
-Run with normal Python + Pillow (Blender's Python has no Pillow):
-  python tools/monsters/judge_face.py [outdir]   (default art/monsters/judge)
-Writes face_calm.png and face_grin.png (1024 px).
+Ears: the checkerboard is cut away (a flood fill from the picture's edge,
+stopped by the black outline). The outline along each ear's front edge, the
+side that joins the head, is then removed. judge.py builds each ear as a thin
+slab cut to that outline, front edge on the head.
+
+Run with normal Python + Pillow + numpy (Blender's Python has no Pillow):
+  python tools/monsters/judge_face.py
 """
+import json
 import math
 import os
-import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+ART = os.path.normpath(os.path.join(HERE, "..", "..", "art", "monsters", "judge"))
+SRC = os.path.join(ART, "src")
+JSON_NAME = "judge_faces.json"
+
+# The head texture covers this box in head space (Roblox axes, R6 size: x right,
+# y up from the bottom of the head). judge.py projects it straight from the
+# front onto the flat face; parts of the head turned away use SKIN_CORNER.
 TEX = {"x0": -0.85, "x1": 0.85, "y0": -0.05, "y1": 1.65, "size": 1024}
-SKIN_CORNER = (0.004, 0.996)  # UV of a plain skin spot (top-left of the picture)
-EXPRESSIONS = ("calm", "grin")
+SKIN_CORNER = (0.004, 0.996)
+EXPRESSIONS = ("calm", "grin", "hurt")
+UNITS_PER_PX = 1.0 / 1215  # the calm picture is 1,215 px from forehead tip to chin: 1 head unit
+EYE = (0.0, 0.84)          # where the midpoint of the irises lands (head units)
+HURT_BORDER_PX = 15        # the hurt face's black border is ~13 px; peeling deeper bites into the face
 
-COL = {
-    "skin": (238, 234, 229),
-    "s1": (212, 204, 206),      # soft cel shadow
-    "s2": (158, 144, 154),      # creases
-    "deep": (96, 82, 96),       # grin eye sockets
-    "line": (52, 42, 48),
-    "white": (244, 241, 233),
-    "iris": (188, 72, 78),
-    "irisCalm": (128, 124, 134),
-    "pupil": (20, 16, 18),
-    "mouth": (62, 24, 30),
-    "teeth": (230, 214, 168),
-}
-SS = 4  # drawn this many times bigger, then shrunk: smooth edges, still hard
+EAR_ATLAS = 1024
+EAR_CELL_H = 900           # both ears are scaled to fit this height
+EAR_SKIN_UV = (0.5, 0.03)  # the skin strip under the ears: ear backs and edges
+BASE_ROWS = (0.12, 0.86)   # the part of each ear's height that joins the head
+DARK = 110                 # brightness below which a pixel counts as outline
 
 
-def _bez(pts, n=28):
-    """Points along a quadratic (3 points) or cubic (4 points) Bezier."""
-    out = []
-    for i in range(n + 1):
-        t = i / n
-        if len(pts) == 3:
-            (a, b, c) = pts
-            out.append(((1 - t) ** 2 * a[0] + 2 * (1 - t) * t * b[0] + t * t * c[0],
-                        (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * b[1] + t * t * c[1]))
-        else:
-            (a, b, c, d) = pts
-            u = 1 - t
-            out.append((u ** 3 * a[0] + 3 * u * u * t * b[0] + 3 * u * t * t * c[0] + t ** 3 * d[0],
-                        u ** 3 * a[1] + 3 * u * u * t * b[1] + 3 * u * t * t * c[1] + t ** 3 * d[1]))
+# ---------------------------------------------------------------- small image tools (numpy)
+def _np():
+    import numpy as np
+    return np
+
+
+def dilate(m):
+    np = _np()
+    H, W = m.shape
+    p = np.pad(m, 1)
+    out = m.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx or dy:
+                out |= p[1 + dy:1 + dy + H, 1 + dx:1 + dx + W]
     return out
 
 
-def _mirror(pts):
-    return [(-x, y) for x, y in pts]
+def erode(m):
+    return ~dilate(~m)
 
 
-class Canvas:
-    def __init__(self):
-        from PIL import Image, ImageDraw
-        self.S = TEX["size"] * SS
-        self.img = Image.new("RGB", (self.S, self.S), COL["skin"])
-        self.d = ImageDraw.Draw(self.img)
-
-    def P(self, x, y):
-        u = (x - TEX["x0"]) / (TEX["x1"] - TEX["x0"])
-        v = (y - TEX["y0"]) / (TEX["y1"] - TEX["y0"])
-        return (u * self.S, (1 - v) * self.S)
-
-    def poly(self, pts, c):
-        self.d.polygon([self.P(*p) for p in pts], fill=COL[c])
-
-    def ell(self, cx, cy, rx, ry, c, rot=0.0, n=56):
-        r = math.radians(rot)
-        pts = []
-        for k in range(n):
-            a = 2 * math.pi * k / n
-            x, y = rx * math.cos(a), ry * math.sin(a)
-            pts.append((cx + x * math.cos(r) - y * math.sin(r), cy + x * math.sin(r) + y * math.cos(r)))
-        self.poly(pts, c)
-
-    def stroke(self, pts, w, c, taper=True):
-        """A brush line of half width w (head units) along pts, tapered at both ends."""
-        left, right = [], []
-        n = len(pts)
-        for i, (x, y) in enumerate(pts):
-            ax, ay = pts[max(i - 1, 0)]
-            bx, by = pts[min(i + 1, n - 1)]
-            tx, ty = bx - ax, by - ay
-            L = math.hypot(tx, ty) or 1
-            nx, ny = -ty / L, tx / L
-            t = i / (n - 1)
-            ww = w * (math.sin(math.pi * t) ** 0.55 if taper else 1)
-            left.append((x + nx * ww, y + ny * ww))
-            right.append((x - nx * ww, y - ny * ww))
-        self.poly(left + right[::-1], c)
-
-    def both(self, fn, *args, **kw):
-        """Draw a left/right pair: fn gets side s = 1 (his right, +x) and -1."""
-        for s in (1, -1):
-            fn(s, *args, **kw)
-
-    def save(self, path):
-        from PIL import Image
-        self.img.resize((TEX["size"], TEX["size"]), Image.LANCZOS).save(path)
+def box3(a):
+    np = _np()
+    H, W = a.shape
+    p = np.pad(a, 1, mode="edge")
+    return sum(p[1 + dy:1 + dy + H, 1 + dx:1 + dx + W] for dy in (-1, 0, 1) for dx in (-1, 0, 1)) / 9
 
 
-# ---------------------------------------------------------------- shared parts
-def jaw(c, strong=False):
-    """Shadow under the jowls and chin, and the jowl crease above it."""
-    crease = _bez([(-0.84, 0.38), (-0.46, 0.04), (0.46, 0.04), (0.84, 0.38)], 40)
-    c.poly(crease + [(0.86, -0.06), (-0.86, -0.06)], "s1")
-    c.stroke(crease, 0.011 if strong else 0.008, "s2")
+def bleed(rgb, mask, steps):
+    """Spread the colours at a mask's edge outward, so edge texels never sample the background."""
+    np = _np()
+    rgb = rgb.copy()
+    have = mask.copy()
+    H, W = mask.shape
+    for _ in range(steps):
+        p_rgb = np.pad(rgb * have[..., None], ((1, 1), (1, 1), (0, 0)))
+        p_have = np.pad(have, 1).astype(np.float32)
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros((H, W), np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dx or dy:
+                    acc += p_rgb[1 + dy:1 + dy + H, 1 + dx:1 + dx + W]
+                    cnt += p_have[1 + dy:1 + dy + H, 1 + dx:1 + dx + W]
+        new = (~have) & (cnt > 0)
+        rgb[new] = acc[new] / cnt[new][:, None]
+        have |= new
+    return rgb, have
 
 
-def nose(c, strong=False):
-    c.poly(_bez([(-0.07, 0.5), (0, 0.475), (0.07, 0.5)]) + _bez([(0.07, 0.5), (0, 0.455), (-0.07, 0.5)]), "s1")
-    c.both(lambda s: c.ell(s * 0.052, 0.513, 0.025, 0.013, "line", rot=-s * 22))
-    if strong:
-        c.both(lambda s: c.stroke(_bez([(s * 0.1, 0.58), (s * 0.115, 0.535), (s * 0.085, 0.505)]), 0.006, "s2"))
+def lum(rgb):
+    return rgb.mean(axis=2)
 
 
-# ---------------------------------------------------------------- expressions
-def calm(c):
-    """The book's serene face: heavy lids, a small closed smile."""
-    jaw(c)
-    # eye sockets
-    c.both(lambda s: c.ell(s * 0.25, 0.79, 0.16, 0.085, "s1"))
-    c.both(lambda s: c.ell(s * 0.155, 0.75, 0.06, 0.05, "s1"))
-
-    def eye(s):
-        x, y = s * 0.25, 0.765
-        top = _bez([(x - 0.09, y), (x, y + 0.036), (x + 0.09, y)])
-        low = _bez([(x + 0.09, y), (x, y - 0.022), (x - 0.09, y)])
-        c.poly(top + low, "white")
-        c.ell(x + s * 0.004, y - 0.004, 0.03, 0.03, "irisCalm")
-        c.ell(x + s * 0.004, y - 0.004, 0.011, 0.011, "pupil")
-        # the heavy upper lid covers the top of the eye
-        lid = _bez([(x - 0.095, y), (x, y + 0.02), (x + 0.095, y)])
-        c.poly(lid + _bez([(x + 0.095, y), (x, y + 0.07), (x - 0.095, y)]), "s1")
-        c.stroke(lid, 0.011, "line")
-        c.stroke(_bez([(x - 0.07, y - 0.008), (x, y - 0.024), (x + 0.07, y - 0.008)]), 0.004, "s2")
-        c.stroke(_bez([(x - 0.08, y + 0.045), (x, y + 0.07), (x + 0.085, y + 0.042)]), 0.004, "s2")  # lid crease
-    c.both(eye)
-    nose(c)
-    # creases from the nose wings down past the mouth
-    c.both(lambda s: c.stroke(_bez([(s * 0.125, 0.55), (s * 0.245, 0.47), (s * 0.255, 0.33)]), 0.008, "s2"))
-    # a small closed smile, its corners tucked up
-    c.stroke(_bez([(-0.18, 0.396), (0, 0.352), (0.18, 0.396)]), 0.011, "line")
-    c.both(lambda s: c.stroke(_bez([(s * 0.165, 0.39), (s * 0.19, 0.398), (s * 0.205, 0.414)]), 0.006, "line"))
-    c.poly(_bez([(-0.11, 0.345), (0, 0.332), (0.11, 0.345)]) + _bez([(0.11, 0.345), (0, 0.305), (-0.11, 0.345)]), "s1")
-    c.stroke(_bez([(-0.09, 0.285), (0, 0.262), (0.09, 0.285)]), 0.006, "s2")  # above the chin
+def light_median(rgb, a):
+    np = _np()
+    sat = rgb.max(axis=2) - rgb.min(axis=2)
+    m = (a > 200) & (lum(rgb) > 215) & (sat < 30)
+    return np.median(rgb[m], axis=0)
 
 
-def grin(c):
-    """The painted reference: dark sockets, small pale eyes, a huge toothy grin."""
-    jaw(c, strong=True)
-    c.both(lambda s: c.ell(s * 0.25, 0.79, 0.195, 0.118, "deep"))
-    c.both(lambda s: c.ell(s * 0.14, 0.735, 0.085, 0.075, "deep"))
-    c.both(lambda s: c.ell(s * 0.33, 0.7, 0.09, 0.05, "deep", rot=-s * 20))
-
-    def eye(s):
-        x, y = s * 0.25, 0.778
-        c.ell(x, y, 0.082, 0.06, "white")
-        c.ell(x - s * 0.006, y - 0.006, 0.031, 0.031, "iris")
-        c.ell(x - s * 0.006, y - 0.006, 0.01, 0.01, "pupil")
-        c.stroke(_bez([(x - 0.088, y + 0.004), (x, y + 0.068), (x + 0.088, y + 0.004)]), 0.01, "line")
-    c.both(eye)
-    nose(c, strong=True)
-    # cheeks bunched up round the grin
-    c.both(lambda s: c.stroke(_bez([(s * 0.12, 0.565), (s * 0.46, 0.56), (s * 0.43, 0.28)]), 0.013, "s2"))
-    c.both(lambda s: c.stroke(_bez([(s * 0.3, 0.64), (s * 0.4, 0.6), (s * 0.47, 0.62)]), 0.006, "s2"))
-    # the grin
-    top = _bez([(-0.38, 0.47), (-0.2, 0.405), (0.2, 0.405), (0.38, 0.47)], 60)
-    bot = _bez([(-0.38, 0.47), (-0.22, 0.215), (0.22, 0.215), (0.38, 0.47)], 60)
-    c.poly(top + bot[::-1], "mouth")
-
-    def teeth(edge, other, count, depth, down):
-        n = len(edge) - 1
-        for i in range(count):
-            t0 = 0.05 + i * (0.9 / count)
-            t1 = t0 + 0.9 / count * 0.93
-            i0, i1 = int(t0 * n), int(t1 * n)
-            gap = min(abs(edge[i0][1] - other[i0][1]), abs(edge[i1][1] - other[i1][1]))
-            mid = 1 - abs((t0 + t1) - 1)
-            h = min(depth * (0.55 + 0.45 * mid), gap * 0.48)
-            sgn = -1 if down else 1
-            a, b = edge[i0], edge[i1]
-            c.poly([(a[0], a[1] - sgn * 0.01), (b[0], b[1] - sgn * 0.01),
-                    (b[0] - 0.004, b[1] + sgn * h), (a[0] + 0.004, a[1] + sgn * h)], "teeth")
-    teeth(top, bot, 10, 0.075, True)
-    teeth(bot, top, 8, 0.05, False)
-    c.stroke(top, 0.008, "line", taper=False)
-    c.stroke(bot, 0.008, "line", taper=False)
-    c.stroke(_bez([(-0.12, 0.19), (0, 0.165), (0.12, 0.19)]), 0.007, "s2")  # under the grin
+# ---------------------------------------------------------------- faces
+def load_face(name):
+    np = _np()
+    from PIL import Image
+    im = np.asarray(Image.open(os.path.join(SRC, name + ".png")).convert("RGBA")).astype(np.float32)
+    rgb, a = im[..., :3].copy(), im[..., 3].copy()
+    a = np.where(a < 40, 0.0, np.where(a > 200, 255.0, a))  # drop faint specks; the face itself is ~253
+    return rgb, a
 
 
-def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "..", "art", "monsters", "judge")
-    os.makedirs(out, exist_ok=True)
-    for name, fn in (("calm", calm), ("grin", grin)):
-        c = Canvas()
-        fn(c)
-        path = os.path.join(out, f"face_{name}.png")
-        c.save(path)
-        print("drew", os.path.abspath(path))
+def peel_border(rgb, a, depth):
+    """Remove a black outline running round the picture's edge: peel dark pixels
+    touching the outside, at most `depth` deep, then the grey seam behind them."""
+    np = _np()
+    L = lum(rgb)
+    gone = a < 128
+    for _ in range(depth):
+        ring = dilate(gone) & ~gone & (L < DARK)
+        if not ring.any():
+            break
+        gone |= ring
+    for _ in range(2):  # only the grey seam, never further into dark parts of the face
+        gone |= dilate(gone) & ~gone & (L >= DARK) & (L < 200)
+    return box3(np.where(gone, 0.0, 255.0))
+
+
+def iris_points(rgb, a):
+    """Centres of the two red irises (source px)."""
+    np = _np()
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    ys_all = np.nonzero(a > 128)[0]
+    top, bot = ys_all.min(), ys_all.max()
+    red = (a > 128) & (r > 170) & (g < 110) & (b < 120)  # the irises; not the pink of the eye whites
+    red[int(top + 0.55 * (bot - top)):] = False  # eyes are in the upper half
+    ys, xs = np.nonzero(red)
+    mid = np.median(xs)
+    left, right = xs < mid, xs >= mid
+    pl = (float(xs[left].mean()), float(ys[left].mean()))
+    pr = (float(xs[right].mean()), float(ys[right].mean()))
+    return pl, pr
+
+
+def paste(rgb, a, skin, eye_px):
+    """Paste one face onto a skin-coloured head texture. Returns the image and,
+    for every 0.01 of height, how far the face reaches from the centre line."""
+    np = _np()
+    from PIL import Image
+    S = TEX["size"]
+    k = S / (TEX["x1"] - TEX["x0"])  # texture px per head unit
+    H, W = a.shape
+    w, h = round(W * UNITS_PER_PX * k), round(H * UNITS_PER_PX * k)
+    rgba = Image.fromarray(np.dstack([rgb, a]).clip(0, 255).astype(np.uint8), "RGBA")
+    small = rgba.convert("RGBa").resize((w, h), Image.LANCZOS).convert("RGBA")  # premultiplied: no dark fringe
+    cx, cy = (EYE[0] - TEX["x0"]) * k, (TEX["y1"] - EYE[1]) * k
+    ox, oy = round(cx - eye_px[0] * w / W), round(cy - eye_px[1] * h / H)
+    canvas = Image.new("RGBA", (S, S), tuple(int(round(c)) for c in skin) + (255,))
+    canvas.alpha_composite(small, (ox, oy))
+    sa = np.asarray(small)[..., 3]
+    reach = {}
+    for row in range(h):
+        xs = np.nonzero(sa[row] > 128)[0]
+        if len(xs) == 0:
+            continue
+        y = TEX["y1"] - (oy + row + 0.5) / k
+        hw = max(abs(TEX["x0"] + (ox + xs[0] + 0.5) / k), abs(TEX["x0"] + (ox + xs[-1] + 0.5) / k))
+        key = round(y, 2)
+        reach[key] = max(reach.get(key, 0.0), hw)
+    box = {"top": TEX["y1"] - oy / k, "bottom": TEX["y1"] - (oy + h) / k,
+           "left": TEX["x0"] + ox / k, "right": TEX["x0"] + (ox + w) / k}
+    return canvas.convert("RGB"), reach, box
+
+
+# ---------------------------------------------------------------- ears
+def cut_ears():
+    """The ears picture as an ear mask: everything the flood from the edge can't reach."""
+    np = _np()
+    from PIL import Image, ImageDraw
+    rgb = np.asarray(Image.open(os.path.join(SRC, "ears.png")).convert("RGB")).astype(np.float32)
+    H, W, _ = rgb.shape
+    L = lum(rgb)
+    sat = rgb.max(axis=2) - rgb.min(axis=2)
+    m = Image.fromarray((((L > 145) & (sat < 22)) * 255).astype(np.uint8)).copy()  # copy: Pillow 13 fills a numpy-backed image in vain
+    border = [(x, 0) for x in range(W)] + [(x, H - 1) for x in range(W)] + \
+             [(0, y) for y in range(H)] + [(W - 1, y) for y in range(H)]
+    for xy in border:
+        if m.getpixel(xy) == 255:
+            ImageDraw.floodfill(m, xy, 128)
+    ear = np.asarray(m) != 128
+    ear = dilate(dilate(erode(erode(ear))))  # drop specks the flood couldn't reach
+    return rgb, ear
+
+
+def biggest_blob(mask):
+    """Keep only the blob holding the mask's centre of mass (the ear), dropping specks."""
+    np = _np()
+    from PIL import Image, ImageDraw
+    ys, xs = np.nonzero(mask)
+    cy, cx = int(np.median(ys)), int(np.median(xs))
+    if not mask[cy, cx]:  # step along the row to the nearest ear pixel
+        row = np.nonzero(mask[cy])[0]
+        cx = int(row[np.argmin(np.abs(row - cx))])
+    img = Image.fromarray((mask * 255).astype(np.uint8)).copy()
+    ImageDraw.floodfill(img, (cx, cy), 128)
+    return np.asarray(img) == 128
+
+
+def outline_thickness(mask, L, side):
+    """Median run of outline pixels at the ear's free edge (the side opposite the base)."""
+    np = _np()
+    ys = np.nonzero(mask.any(axis=1))[0]
+    runs = []
+    for y in range(int(ys[0] + 0.35 * (ys[-1] - ys[0])), int(ys[0] + 0.65 * (ys[-1] - ys[0])), 4):
+        xs = np.nonzero(mask[y])[0]
+        x, step = (xs[0], 1) if side == "right" else (xs[-1], -1)
+        n = 0
+        while mask[y, x + n * step] and L[y, x + n * step] < DARK:
+            n += 1
+        runs.append(n)
+    return int(np.median(runs))
+
+
+def remove_base_line(mask, L, side, th):
+    """Take the outline off the edge that joins the head. Returns that edge, (y, x) per row."""
+    np = _np()
+    ys = np.nonzero(mask.any(axis=1))[0]
+    y0, y1 = ys[0], ys[-1]
+    base = []
+    for y in range(int(y0 + BASE_ROWS[0] * (y1 - y0)), int(y0 + BASE_ROWS[1] * (y1 - y0)) + 1):
+        xs = np.nonzero(mask[y])[0]
+        if len(xs) == 0:
+            continue
+        x, step = (xs[-1], -1) if side == "right" else (xs[0], 1)
+
+        def strip(limit, test):
+            nonlocal x
+            n = 0
+            while n < limit and mask[y, x] and test(L[y, x]):
+                mask[y, x] = False
+                x += step
+                n += 1
+        strip(3, lambda v: DARK <= v < 215)  # soft fringe outside the line
+        strip(th + 4, lambda v: v < DARK)    # the line
+        strip(3, lambda v: v < 200)          # soft seam inside it
+        base.append((y, x))
+    return base
+
+
+def trace(mask):
+    """Outer boundary of a blob, in order (Moore neighbour tracing)."""
+    np = _np()
+    H, W = mask.shape
+    ys, xs = np.nonzero(mask)
+    i = np.lexsort((xs, ys))[0]
+    sx, sy = int(xs[i]), int(ys[i])
+    N = [(-1, 0), (-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1)]
+
+    def fg(x, y):
+        return 0 <= x < W and 0 <= y < H and bool(mask[y, x])
+    out = [(sx, sy)]
+    cx, cy, b = sx, sy, 0
+    first = None
+    for _ in range(8 * mask.size):
+        move = None
+        for j in range(1, 9):
+            d = (b + j) % 8
+            nx, ny = cx + N[d][0], cy + N[d][1]
+            if fg(nx, ny):
+                pd = (b + j - 1) % 8
+                b = N.index((cx + N[pd][0] - nx, cy + N[pd][1] - ny))
+                move = (nx, ny)
+                break
+        if move is None:
+            break
+        if first is None:
+            first = move
+        elif (cx, cy) == (sx, sy) and move == first:
+            break
+        cx, cy = move
+        out.append(move)
+    if len(out) > 1 and out[-1] == (sx, sy):
+        out.pop()
+    return out
+
+
+def simplify(pts, eps):
+    """Douglas-Peucker on a closed outline."""
+    def dp(chain):
+        keep = [True] + [False] * (len(chain) - 2) + [True]
+        stack = [(0, len(chain) - 1)]
+        while stack:
+            a, b = stack.pop()
+            (ax, ay), (bx, by) = chain[a], chain[b]
+            L = math.hypot(bx - ax, by - ay) or 1e-9
+            best, bi = -1.0, -1
+            for k in range(a + 1, b):
+                px, py = chain[k]
+                d = abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / L
+                if d > best:
+                    best, bi = d, k
+            if best > eps:
+                keep[bi] = True
+                stack += [(a, bi), (bi, b)]
+        return [p for p, k in zip(chain, keep) if k]
+    far = max(range(len(pts)), key=lambda k: (pts[k][0] - pts[0][0]) ** 2 + (pts[k][1] - pts[0][1]) ** 2)
+    a = dp(pts[:far + 1])
+    b = dp(pts[far:] + [pts[0]])
+    return a[:-1] + b[:-1]
+
+
+def build_ears(skin, debug_dir=None):
+    np = _np()
+    from PIL import Image
+    rgb, ear = cut_ears()
+    H, W = ear.shape
+    L = lum(rgb)
+    halves = {"right": ear.copy(), "left": ear.copy()}  # his right ear is the picture's left one
+    halves["right"][:, W // 2:] = False
+    halves["left"][:, :W // 2] = False
+    base_side = {"right": "right", "left": "left"}       # the picture's left ear joins the head on its right side
+    crops, bases = {}, {}
+    for key in halves:
+        m = halves[key] = biggest_blob(halves[key])
+        th = outline_thickness(m, L, base_side[key])
+        bases[key] = remove_base_line(m, L, base_side[key], th)
+        m &= dilate(erode(m))  # smooth the cut a touch
+        ys, xs = np.nonzero(m)
+        x0, x1, y0, y1 = xs.min() - 6, xs.max() + 7, ys.min() - 6, ys.max() + 7
+        crops[key] = (x0, y0, x1, y1, th)
+        halves[key] = m
+    sc = min(EAR_CELL_H / max(c[3] - c[1] for c in crops.values()),
+             (EAR_ATLAS // 2 - 16) / max(c[2] - c[0] for c in crops.values()))  # one scale for both, fits its half
+
+    atlas = Image.new("RGB", (EAR_ATLAS, EAR_ATLAS), tuple(int(round(c)) for c in skin))
+    out = {"texture": "ears.png", "skin_uv": list(EAR_SKIN_UV)}
+    debug = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    for cell, key in enumerate(("right", "left")):
+        x0, y0, x1, y1, th = crops[key]
+        m = halves[key][y0:y1, x0:x1]
+        col, near = bleed(rgb[y0:y1, x0:x1], m, 12)
+        col[~near] = skin  # no checkerboard left anywhere in the texture
+        w, h = round((x1 - x0) * sc), round((y1 - y0) * sc)
+        ox = cell * (EAR_ATLAS // 2) + (EAR_ATLAS // 2 - w) // 2
+        oy = 20
+        col_img = Image.fromarray(col.clip(0, 255).astype(np.uint8), "RGB").resize((w, h), Image.LANCZOS)
+        m_img = Image.fromarray((m * 255).astype(np.uint8), "L").resize((w, h), Image.LANCZOS)
+        atlas.paste(col_img, (ox, oy))
+        ms = np.asarray(m_img) > 127
+        poly = simplify(trace(ms), 1.2)
+        base = [((y - y0) * sc, (x - x0) * sc) for y, x in bases[key]]
+        out[key] = {
+            "base_side": base_side[key],
+            "h_px": h,
+            "w_px": w,
+            "poly": [[float(x), float(y), (ox + x + 0.5) / EAR_ATLAS, 1 - (oy + y + 0.5) / EAR_ATLAS] for x, y in poly],
+            "base": [[round(y, 2), round(x, 2)] for y, x in base[::4]],
+            "outline_px": th,
+        }
+        if debug_dir:
+            d = np.zeros((H, W, 4), np.uint8)
+            d[..., :3] = rgb.clip(0, 255).astype(np.uint8)
+            d[..., 3] = halves[key] * 255
+            debug.alpha_composite(Image.fromarray(d, "RGBA"))
+    atlas.save(os.path.join(ART, "ears.png"))
+    if debug_dir:
+        debug.save(os.path.join(debug_dir, "ears_cut.png"))
+    return out
+
+
+# ---------------------------------------------------------------- main
+def main(debug_dir=None):
+    faces = {n: load_face(n) for n in EXPRESSIONS}
+    skin = light_median(*faces["calm"])
+    rgb, a = faces["hurt"]
+    a = peel_border(rgb, a, HURT_BORDER_PX)
+    rgb = (rgb * (skin / light_median(rgb, a))).clip(0, 255)
+    faces["hurt"] = (rgb, a)
+
+    data = {"skin": [int(round(c)) for c in skin], "units_per_px": UNITS_PER_PX, "eye": list(EYE), "faces": {}}
+    reach = {}
+    for name, (rgb, a) in faces.items():
+        pl, pr = iris_points(rgb, a)
+        mid = ((pl[0] + pr[0]) / 2, (pl[1] + pr[1]) / 2)
+        img, r, box = paste(rgb, a, skin, mid)
+        img.save(os.path.join(ART, f"face_{name}.png"))
+        for y, hw in r.items():
+            reach[y] = max(reach.get(y, 0.0), hw)
+        data["faces"][name] = {"irises_px": [list(map(round, pl)), list(map(round, pr))],
+                               "box": {k: round(v, 3) for k, v in box.items()}}
+        print(f"{name}: irises {pl[0]:.0f},{pl[1]:.0f} / {pr[0]:.0f},{pr[1]:.0f}; "
+              f"on the head y {box['bottom']:.3f}..{box['top']:.3f}, x {box['left']:.3f}..{box['right']:.3f}")
+    data["face_halfwidth"] = [[y, round(reach[y], 4)] for y in sorted(reach)]
+    data["ears"] = build_ears(skin, debug_dir)
+    for key in ("right", "left"):
+        e = data["ears"][key]
+        print(f"ear {key}: {len(e['poly'])} outline points, outline {e['outline_px']} px, "
+              f"{len(e['base'])} base samples, {e['w_px']}x{e['h_px']} px in the atlas")
+    with open(os.path.join(ART, JSON_NAME), "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=1)
+    print("skin", data["skin"], "->", os.path.join(ART, JSON_NAME))
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

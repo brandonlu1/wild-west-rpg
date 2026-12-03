@@ -25,15 +25,23 @@ Layout (Roblox axes: x right, y up, -z ahead; R6 size, then SCALE):
             turned-back cuff on each arm; trousers, a bare foot and one half
             of the duster's skirt on each leg (the coat is open at the
             front, which hides the split). The ledger rides the right arm.
-  Face      the head's UVs project the box judge_face.TEX straight from the
-            front; faces turned away map to a plain skin pixel. The pictures
-            are art/monsters/judge/face_*.png (draw them first with
-            `python tools/monsters/judge_face.py`). In game an expression is
-            a swap of the head MeshPart's TextureID.
+  Face      the user's own face pictures (calm, grin, hurt), pasted onto a
+            FLAT front with no nose (user, 2026-12-02: "i dont want them to be
+            distored or anything, just paste them in theface section, make the
+            face section flat too (no nose)"). The flat front sits as far
+            forward as it can while every picture still lies on it whole. The
+            head's UVs project judge_face.TEX straight from the front; faces
+            turned away map to a plain skin pixel. Make the textures first
+            with `python tools/monsters/judge_face.py`. In game an expression
+            is a swap of the head MeshPart's TextureID.
+  Ears      the user's ears picture, each ear a thin slab cut to its outline,
+            on the Head. The front edge, where the outline was taken off,
+            sits on the side of the head so the ear looks joined to it.
 
 Run (Blender 5.2, headless):
   blender --background --factory-startup --python tools/monsters/judge.py -- <outdir> [render] [only=front,hero,...]
 """
+import json
 import math
 import os
 import sys
@@ -47,7 +55,12 @@ sys.path.insert(0, HERE)
 import judge_face as face  # noqa: E402  (only its TEX box; Pillow is not needed here)
 
 SCALE = 2.6  # Model:ScaleTo in game: 14.0 studs to the crown, 14.8 to the hat top (a player is ~5.2)
-FACES = os.path.join(HERE, "..", "..", "art", "monsters", "judge")
+FACES = face.ART
+_data_path = os.path.join(FACES, face.JSON_NAME)
+if not os.path.exists(_data_path):
+    raise SystemExit(f"missing {_data_path}: run python tools/monsters/judge_face.py first")
+with open(_data_path, encoding="utf-8") as _f:
+    DATA = json.load(_f)  # skin colour, face widths per height, ear outlines
 
 # ---------------------------------------------------------------- axes and colours
 C3 = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox (x, y, z) -> Blender (-x, z, y)
@@ -78,6 +91,7 @@ PAL = {  # sRGB, what the game's Part.Color would be
     "dummyLegs": (96, 98, 106),
     "dummyHat": (122, 82, 50),
 }
+PAL["skin"] = tuple(DATA["skin"])  # the faces' own skin, so they blend into the head and body
 
 # ---------------------------------------------------------------- materials (Workbench shows the active image node)
 _mats = {}
@@ -112,6 +126,10 @@ def face_image(expr):
     if not os.path.exists(path):
         raise SystemExit(f"missing {path}: run python tools/monsters/judge_face.py first")
     return bpy.data.images.load(path, check_existing=True)
+
+
+def ears_image():
+    return bpy.data.images.load(os.path.abspath(os.path.join(FACES, DATA["ears"]["texture"])), check_existing=True)
 
 
 # ---------------------------------------------------------------- primitives (Roblox axes)
@@ -363,7 +381,7 @@ TORSO_Y = 3.0
 
 # ---------------------------------------------------------------- the head (head space: y up from its base on the torso)
 HEAD_H = 1.4
-DOME0 = 1.08  # the crown rounds off above this
+DOME0 = 1.14  # the crown rounds off above this, under the hat (the faces reach 1.13)
 # Pear-shaped: narrower at the temples, widest through the jaw and jowls,
 # tucked in underneath to a thick neck (the painted reference). Each table is
 # (height, value); a smooth monotone spline runs through the points.
@@ -403,20 +421,44 @@ def _smooth(table, y):
     return vs[-1]
 
 
-def _g(v, s):
-    return math.exp(-(v / s) ** 2)
+FACE_MARGIN = 0.03  # plain skin kept flat round the widest point of every face picture
+FLAT_BLEND = 0.04   # the flat front rounds into the sides over this depth
 
 
-def _face_bumps(x, y):
-    """How far the front of the face stands out at (x, y): chin, nose, brow, sockets."""
-    chin = (0.08 * _g(x, 0.21) * _g(y - 0.19, 0.075)       # it juts forward a little
-            - 0.022 * _g(x, 0.17) * _g(y - 0.285, 0.035))  # the dip between lip and chin
-    nose = (0.095 * _g(x, 0.1) * _g(y - 0.545, 0.06)      # a soft button tip
-            + 0.025 * _g(x, 0.09) * _g(y - 0.68, 0.08)    # a low bridge
-            + 0.035 * _g(x, 0.17) * _g(y - 0.53, 0.045))  # nostril wings
-    brow = 0.03 * _g(y - 0.865, 0.05) * (1 / (1 + math.exp((abs(x) - 0.42) / 0.05)))
-    sockets = -0.03 * _g(abs(x) - 0.25, 0.11) * _g(y - 0.775, 0.06)
-    return chin + nose + brow + sockets
+def _smin(a, b, k):
+    """min(a, b) with the corner rounded over k (exactly min once they differ by k)."""
+    h = max(k - abs(a - b), 0.0) / k
+    return min(a, b) - h * h * k * 0.25
+
+
+def _flat_depth():
+    """How far in front of the head's centre the flat face sits: the furthest
+    plane whose flat part still holds every face picture with FACE_MARGIN to
+    spare, so no picture bends round the head's sides."""
+    best, at_y = 9.0, None
+    for y, hw in DATA["face_halfwidth"]:
+        if y < 0.02 or y > DOME0:
+            continue
+        rx, zf, pw = _smooth(RX, y), _smooth(ZF, y), _smooth(PW, y)
+        need = (hw + FACE_MARGIN) / rx
+        if need >= 1:
+            print(f"warning: the faces are wider than the head at y {y:.2f}")
+            continue
+        d = zf * (1 - need ** pw) ** (1 / pw) - FLAT_BLEND
+        if d < best:
+            best, at_y = d, y
+    print(f"flat face {best:.3f} in front of the head's centre (set by the faces' width at y {at_y:.2f})")
+    return best
+
+
+FLAT = _flat_depth()
+
+
+def head_side_x(y, z):
+    """The head's half width at height y and depth z (its side surface)."""
+    rx, pw = _smooth(RX, y), _smooth(PW, y)
+    depth = _smooth(ZF, y) if z < 0 else _smooth(ZB, y)
+    return rx * max(0.0, 1 - abs(z / depth) ** pw) ** (1 / pw)
 
 
 def _head_rings():
@@ -453,9 +495,8 @@ def build_head_mesh():
             x = rx * math.copysign(abs(c) ** (2 / pw), c)
             depth = zf if s < 0 else zb
             z = depth * math.copysign(abs(s) ** (2 / pw), s)
-            if z < 0:  # the face side: add the chin, nose and brow
-                w = (-z / max(zf, 1e-3)) ** 2
-                z -= _face_bumps(x, y) * w * f
+            if z < 0:  # the face side is flat, no nose
+                z = -_smin(-z, FLAT, FLAT_BLEND)
             ring.append(t.verts.new((x, y, z)))
         rings.append(ring)
     n = len(angles)
@@ -485,8 +526,65 @@ def build_head_mesh():
     return t
 
 
+EAR_H = 0.42    # an ear's height, about eye level down to the bottom of the nose
+EAR_Y0 = 0.5    # its lowest point
+EAR_Z = 0.02    # how far back its front edge meets the side of the head
+EAR_OUT = 20.0  # degrees it stands out from the head, hinged on that front edge
+EAR_T = 0.035   # thickness
+
+
+def build_ear(p, key):
+    """One ear: a thin slab cut to the outline in judge_faces.json. Each point
+    keeps its distance from the ear's joining edge (no stretching), wrapped
+    along the side of the head and swung out by EAR_OUT behind that edge."""
+    e = DATA["ears"][key]
+    s = 1 if key == "right" else -1                         # his right ear is on +x
+    k = EAR_H / e["h_px"]                                   # head units per atlas px
+    base = sorted(e["base"])                                # (y px, x px) along the joining edge
+    toward_face = 1 if e["base_side"] == "right" else -1    # +1: picture x grows toward his face
+    out = math.radians(EAR_OUT)
+
+    def base_x(py):
+        if py <= base[0][0]:
+            return base[0][1]
+        for (y0, x0), (y1, x1) in zip(base, base[1:]):
+            if py <= y1:
+                return x0 + (x1 - x0) * (py - y0) / max(y1 - y0, 1e-9)
+        return base[-1][1]
+
+    def place(px, py, inset):
+        y = EAR_Y0 + (e["h_px"] - py) * k
+        t = (base_x(py) - px) * toward_face * k  # > 0: behind the joining edge
+        z = EAR_Z + (t * math.cos(out) if t > 0 else t)
+        x = head_side_x(y, z) + max(t, 0.0) * math.sin(out) + 0.003 - inset
+        return (s * x, y, z)
+
+    poly = e["poly"]
+    t = bmesh.new()
+    front = [t.verts.new(place(px, py, 0.0)) for px, py, _, _ in poly]
+    back = [t.verts.new(place(px, py, EAR_T)) for px, py, _, _ in poly]
+    ff = t.faces.new(front)
+    t.faces.new(list(reversed(back)))
+    n = len(poly)
+    for i in range(n):
+        t.faces.new((front[i], front[(i + 1) % n], back[(i + 1) % n], back[i]))
+    bmesh.ops.recalc_face_normals(t, faces=t.faces)
+    uv = t.loops.layers.uv.new("UVMap")
+    skin = tuple(DATA["ears"]["skin_uv"])
+    pic = {v: (poly[i][2], poly[i][3]) for i, v in enumerate(front)}
+    for fc in t.faces:
+        for lp in fc.loops:
+            lp[uv].uv = pic[lp.vert] if fc is ff else skin  # back and edges: plain skin
+    bmesh.ops.triangulate(t, faces=list(t.faces), quad_method="BEAUTY", ngon_method="BEAUTY")
+    bmesh.ops.transform(t, matrix=C4, verts=t.verts)
+    side = "Right" if s > 0 else "Left"
+    return _link(f"Head_Ear{side}", t, image=ears_image(), parent=p, smooth_angle=40)
+
+
 def build_head(p, expr="calm"):
     head = _link("Head", build_head_mesh(), image=face_image(expr), parent=p, smooth_angle=80)
+    build_ear(p, "right")
+    build_ear(p, "left")
     hat = Piece("Head_Hat", "hat")
     y0 = 1.16
     hat.rev([(0, 0), (1.26, 0), (1.34, 0.06), (1.35, 0.09), (1.27, 0.075), (0.7, 0.06), (0, 0.06)],
@@ -527,7 +625,7 @@ def build_torso(p):
     cape = Piece("Torso_Cape", "cape")  # a short shoulder cape over the arms' tops
     cape_path = rounded_path(2.08, 0.62, 0.34, 0.56)
     cape.shell(cape_path, 1.08, 0.3, 0.07, flare=0.12)
-    cape.slab(rounded_outline(2.1, 0.64, 0.36), 0.1, at=(0, 1.05, 0.0), rot=(90, 0, 0))
+    cape.slab(rounded_outline(2.1, 0.64, 0.36), 0.06, at=(0, 1.03, 0.0), rot=(90, 0, 0))  # thin: the chin shows
     cape.done(p)
     edge = Piece("Torso_WornEdges", "edge")
     edge.shell(cape_path, 0.36, 0.3, 0.085, flare=0.12)
@@ -759,16 +857,19 @@ def main():
         render(out, "side", camera("CamSide", (90, mid + 4, 0), (0, mid, 0), ortho=sheet), (900, 1150))
     if want("back"):
         render(out, "back", camera("CamBack", (0, mid + 4, 90), (0, mid, 0), ortho=sheet), (900, 1150))
-    hc = headY + 0.72 * SCALE
-    if want("face_calm") or want("face_grin"):
-        for expr in ("calm", "grin"):
-            if want(f"face_{expr}"):
-                set_expression(head, expr)
-                render(out, f"face_{expr}", camera(f"CamFace_{expr}", (2.6, hc + 0.5, -9.4), (0, hc - 0.05, 0), lens=60),
-                       (1000, 1000))
-        set_expression(head, "calm")
+    hc = headY + 0.66 * SCALE
+    for expr in face.EXPRESSIONS:
+        if want(f"face_{expr}"):
+            set_expression(head, expr)
+            render(out, f"face_{expr}", camera(f"CamFace_{expr}", (1.8, hc + 0.5, -9.6), (0, hc - 0.05, 0), lens=60),
+                   (1000, 1000))
+    set_expression(head, "calm")
     if want("profile"):
         render(out, "profile", camera("CamProfile", (9.6, hc + 0.3, -0.6), (0, hc - 0.05, -0.3), lens=60), (1000, 1000))
+    if want("ears"):
+        render(out, "ears", camera("CamEars", (7.4, hc + 0.9, -6.6), (0.3, hc - 0.1, 0), lens=60), (1000, 1000))
+    if want("back34"):
+        render(out, "back34", camera("CamBack34", (-7.0, hc + 1.2, 6.8), (-0.3, hc - 0.1, 0), lens=60), (1000, 1000))
     show_dummy(True)
     if want("scale"):
         render(out, "scale", camera("CamScale", (-3.4, mid + 3, -90), (-3.4, mid, 0), ortho=top * 1.12 * 1400 / 1100),
