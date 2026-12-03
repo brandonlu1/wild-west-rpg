@@ -61,6 +61,13 @@ JudgeArt.clips = {
 	LeapAir = 140001488374809, -- in the air, both fists overhead (holds)
 	LeapLand = 87039519882652, -- the landing: the fists smash down, then he rises
 	Roar = 72184474404196, -- the enrage: gathers in, then throws his arms and head back
+	-- fight v3, uploaded 2026-12-03
+	Run = 82795667484636, -- hunched hard over, long strides, fists pumping (loops; the chase, and roaming far)
+	PistolAim = 84748179864340, -- the pistol from the hip, out level (holds; the upper body, over the walk)
+	PistolKick = 100589901732815, -- a shot: the gun kicks up, the left hand chops across to fan the hammer
+	Lasso = 97361845763781, -- the noose whirled up at his right (loops; the upper body)
+	LassoThrow = 89068111834959, -- thrown with a lunge (holds)
+	Yank = 87380355976154, -- the rope seized in both hands and hauled back (holds)
 }
 
 JudgeArt.sounds = {
