@@ -70,6 +70,12 @@ VfxArt.MODELS = {
 	-- boulder breaking out of the sand). Vertex colours: leave them white.
 	-- Shared.Monsters.Boulder and ScorpionRenderer.RockArt.
 	boulder = 104366190093657,
+	-- The Judge fight's effects (2026-12-02, tools/vfx/judge_fx.py): Wave
+	-- (the shock wall to jump), Disc (a warning disc), Crater and Cracks
+	-- (where he lands), Shade (False Witness), Note (off the fiddle).
+	-- Vertex colours: Wave, Disc and Note are white and grey for a tint;
+	-- leave the others white. Boxes: Shared.Tables.JudgeFxMesh.
+	judgeFx = 71594152954671,
 }
 
 -- The 2026-12-01 Legendaries' drawn textures (tools/vfx/draw_legendary_textures.py;

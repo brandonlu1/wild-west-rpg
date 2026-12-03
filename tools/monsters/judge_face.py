@@ -48,7 +48,7 @@ EXPRESSIONS = ("calm", "grin", "hurt")
 # Smaller faces, so the chin below the mouth shows as bare skin (user,
 # 2026-12-02: "make his face smaller too since his chin is supposed to be
 # big"). Was 1.0 (the calm face 1 head unit tall) with the eyes at 0.84.
-FACE_SCALE = 0.8
+FACE_SCALE = 0.9  # v4: "make his face slightly bigger" (was 0.8)
 UNITS_PER_PX = FACE_SCALE / 1215  # the calm picture is 1,215 px from forehead tip to chin
 EYE = (0.0, 0.87)          # where the midpoint of the irises lands (head units)
 HURT_BORDER_PX = 15        # the hurt face's black border is ~13 px; peeling deeper bites into the face
@@ -70,6 +70,18 @@ LINE_PX = 11               # dark shapes thinner than about twice this (source p
 PUPIL_KEEP = 1.7           # pupils kept black within this many iris radii of an iris centre
 MOUTH_PX = 40              # dark pixels this close to a tooth are the mouth: kept at LINE_GREY
 LIFT_CURVE = 2.0           # how fast the lift dies away toward the light tones (1 = linear)
+
+# No shading at all (user, 2026-12-02: "remove all teh shadow in his face, so
+# the gray plarts are white"): SHADING "none" keeps only the line art (thin
+# dark lines), the eyes (red irises, pink whites, pupils), the teeth and the
+# dark inside of the mouth; every shade tone and every big dark fill becomes
+# skin. "grey" is the softer v3 look (soften), "full" the pictures as drawn.
+SHADING = "none"
+INK_DARK = 120             # brightness below which a pixel is part of a dark shape (lavender, 144-176, is not)
+INK_PX = 9                 # ink outline width, source px
+INK_GREY = 28              # the ink's brightness
+SOLID_PX = 12              # a dark shape whose middle (past the outline) is thinner than ~2x this stays solid
+MOUTH_INK_PX = 16          # dark pixels this close to a tooth are the inside of the mouth: solid
 
 
 # ---------------------------------------------------------------- small image tools (numpy)
@@ -211,6 +223,64 @@ def soften(rgb, a, irises):
         near = (xx - cx) ** 2 + (yy - cy) ** 2 < (iris_r * PUPIL_KEEP) ** 2
         floor[near] = 0.0
     out = rgb + floor[..., None] * (1.0 - rgb / 255.0) ** LIFT_CURVE
+    return np.where(inside[..., None], out, rgb)
+
+
+def deshade(rgb, a, irises, skin):
+    """Line art only: every dark shape becomes its ink outline, INK_PX wide
+    (shapes thinner than twice that, like lines and nostrils, stay solid);
+    the lavender shading and the inside of the big shadow fills become skin.
+    The eyes (whites, irises, pupils), the teeth and the dark inside of the
+    mouth keep their drawn colours."""
+    np = _np()
+    L = lum(rgb)
+    inside = a > 128
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    region = inside & (L < INK_DARK)
+    for _ in range(2):                      # opening: drop specks
+        region = erode(region)
+    for _ in range(2):
+        region = dilate(region)
+    for _ in range(2):                      # closing: fill pinholes
+        region = dilate(region)
+    for _ in range(2):
+        region = erode(region)
+    region &= inside
+    # distance into the shape, outside the picture counting as shape so the
+    # picture's own edge never gets a line
+    solid = region | ~inside
+    core = solid.copy()
+    for _ in range(INK_PX):
+        core = erode(core)
+    ink = region & ~core
+    # shapes whose middle is narrow (nostrils, thick strokes) stay solid:
+    # what is left of a core after an opening of SOLID_PX is a real fill
+    big = core.copy()
+    for _ in range(SOLID_PX):
+        big = erode(big)
+    for _ in range(SOLID_PX + 2):
+        big = dilate(big)
+    ink |= region & core & ~big
+    teeth = inside & (r > 190) & (g > 160) & (b < 160) & (r - b > 45)
+    mouth = teeth.copy()
+    for _ in range(MOUTH_INK_PX):
+        mouth = dilate(mouth)
+    red = inside & (r > 170) & (g < 110) & (b < 120)
+    whites = inside & (L > 150) & (r - b > 12) & ~teeth
+    H, W = L.shape
+    yy, xx = np.mgrid[0:H, 0:W]
+    iris_r = math.sqrt(red.sum() / 2 / math.pi) if red.any() else 12.0
+    eyes = np.zeros_like(inside)
+    for cx, cy in irises:
+        eyes |= (xx - cx) ** 2 + (yy - cy) ** 2 < (iris_r * PUPIL_KEEP) ** 2
+    ink |= region & mouth                   # the inside of the mouth stays dark
+    k = ink.astype(np.float32)
+    k = box3(box3(k))                       # soft edges
+    out = skin[None, None, :] * (1.0 - k[..., None]) + np.array([INK_GREY] * 3, np.float32) * k[..., None]
+    keep = teeth | red | whites | (eyes & (L < INK_DARK))
+    for _ in range(1):
+        keep = dilate(keep) & inside & ~region | keep
+    out = np.where(keep[..., None], rgb, out)
     return np.where(inside[..., None], out, rgb)
 
 
@@ -454,7 +524,9 @@ def main(debug_dir=None):
     for name, (rgb, a) in faces.items():
         pl, pr = iris_points(rgb, a)
         mid = ((pl[0] + pr[0]) / 2, (pl[1] + pr[1]) / 2)
-        if SHADOW_GREY or LINE_GREY:
+        if SHADING == "none":
+            rgb = deshade(rgb, a, (pl, pr), skin)
+        elif SHADING == "grey":
             rgb = soften(rgb, a, (pl, pr))
         img, r, box = paste(rgb, a, skin, mid)
         img.save(os.path.join(ART, f"face_{name}.png"))

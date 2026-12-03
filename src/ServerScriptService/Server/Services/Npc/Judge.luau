@@ -61,6 +61,8 @@ local W = Judge.WITNESS
 local WG = Judge.WAGER
 local FALL = Judge.FALL
 local BEATEN = Judge.BEATEN
+local LP = Judge.LEAP
+local RO = Judge.ROAR
 local S = Judge.SCALE
 
 local THINK = 1 / 8
@@ -125,10 +127,21 @@ type Npc = {
 	playing: { [string]: boolean },
 	props: { [string]: { BasePart } },
 	face: string?,
+	-- fight v2
+	outfit: { { BasePart } }, -- [1] the first half's clothes, [2] the hall's bare look (JudgeMesh outfit)
+	push: LinearVelocity, -- carries him across in the leap
+	leapTo: Vector3?,
+	leaping: boolean,
+	landed: boolean,
+	roarPending: boolean,
+	roared: boolean,
+	danceStepAt: number,
+	moveEnraged: boolean, -- enraged as the move began: its shot and ring counts (devices were told those)
 }
 
 type Flight = { from: Vector3, to: Vector3, leaves: number, lands: number, seed: number }
-type Ring = { origin: Vector3, at: number, resolved: { [Player]: boolean } }
+-- `p`: the ring's numbers (Judge.DANCE or Judge.LEAP.wave)
+type Ring = { origin: Vector3, at: number, resolved: { [Player]: boolean }, p: any }
 
 local services
 local folder: Folder
@@ -463,10 +476,10 @@ local function track(npc: Npc, name: string): AnimationTrack?
 	return loaded
 end
 
-local LOOPED = { Idle = true, Walk = true, Ledger = true, Fiddle = true }
+local LOOPED = { Idle = true, Walk = true, Ledger = true, Fiddle = true, Jig = true }
 local HELD = { -- hold their last pose until stopped
 	RifleAim = true, Heave = true, Kneel = true, Point = true, GrabReach = true, Draw = true, Bow = true,
-	FiddlePoint = true, LedgerSnap = true, Flip = true,
+	FiddlePoint = true, LedgerSnap = true, Flip = true, LeapCrouch = true, LeapAir = true,
 }
 
 -- Plays the move clips in `names` and stops every other move clip.
@@ -541,7 +554,8 @@ local function baseClips(npc: Npc)
 				walk.Priority = Enum.AnimationPriority.Movement
 				walk:Play(0.3)
 			end
-			walk:AdjustSpeed(math.clamp(speed / 14, 0.35, 1.2))
+			-- His own stride: the feet keep pace with the ground.
+			walk:AdjustSpeed(math.clamp(speed / Judge.WALK_STRIDE, 0.3, 2.2))
 		elseif walk.IsPlaying then
 			walk:Stop(0.3)
 		end
@@ -600,14 +614,16 @@ local CLIPS = {
 	ledger = { "Ledger" },
 	heels = { "GrabReach" },
 	starsteel = { "Heave" },
-	dance = { "Fiddle" },
+	dance = { "Fiddle", "Jig" }, -- fiddling and dancing at once (the book's last dance)
 	witness = { "Point" },
 	wager = { "Flip" },
 	stagger = { "Stagger" },
 	fallen = { "Kneel" },
 	curtain = { "Kneel" },
-	cutscene = { "Fiddle" },
+	cutscene = { "Fiddle", "Jig" },
 	beaten = { "Bow" },
+	leap = { "LeapCrouch" },
+	roar = { "Roar" },
 }
 
 local function setState(npc: Npc, state: string, now: number)
@@ -616,6 +632,11 @@ local function setState(npc: Npc, state: string, now: number)
 	npc.hit = {}
 	npc.model:SetAttribute("State", state)
 	npc.model:SetAttribute("StateAt", now)
+	if state ~= "leap" and npc.push.Enabled then
+		-- Cut off mid-leap (beaten in the air): nothing carries him on.
+		npc.push.Enabled = false
+		npc.leaping = false
+	end
 	if state ~= "roam" then
 		npc.humanoid:MoveTo(npc.root.Position)
 	end
@@ -633,12 +654,13 @@ end
 local function clearMoveAttributes(model: Model)
 	for _, name in {
 		"AimAt", "LockAt", "LedgerRock", "LedgerAt", "GrabFrom", "GrabTo", "ThrowFrom", "ThrowTo", "ThrowAt",
-		"ThrowSeed", "RingFrom", "RingCount", "Accused", "CoinFrom", "WagerLost", "Fired",
+		"ThrowSeed", "RingFrom", "RingCount", "Accused", "CoinFrom", "WagerLost", "Fired", "LeapTo", "LeapAt",
 	} do
 		model:SetAttribute(name, nil)
 	end
 	for i = 1, math.max(Judge.DANCE.beatsEnraged, W.shades) do
 		model:SetAttribute("RingAt" .. i, nil)
+		model:SetAttribute("RingFrom" .. i, nil)
 		model:SetAttribute("LaneFrom" .. i, nil)
 		model:SetAttribute("LaneTo" .. i, nil)
 	end
@@ -650,6 +672,31 @@ local function sendAim(npc: Npc, now: number)
 		npc.aimSentAt = now
 		npc.model:SetAttribute("AimAt", aim)
 	end
+end
+
+-- Where the leap comes down: `aim`, or short of the first rock or pillar
+-- on the straight line there (he would only crash into it).
+local function leapClear(npc: Npc, aim: Vector3): Vector3
+	local from = npc.root.Position
+	local to = Vector3.new(aim.X, from.Y, aim.Z)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = coverModels()
+	local hit = Workspace:Raycast(from, to - from, params)
+	if hit == nil then
+		return aim
+	end
+	local dir = flat(to - from)
+	if dir.Magnitude < 1e-3 then
+		return aim
+	end
+	local short = flat(hit.Position) - dir.Unit * (3 * S)
+	local back = flat(from)
+	-- Never behind where he stands.
+	if (short - back):Dot(dir) <= 0 then
+		short = back
+	end
+	return Vector3.new(short.X, aim.Y, short.Z)
 end
 
 local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePart?)
@@ -668,6 +715,11 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 	npc.rings = 0
 	npc.lanes = {}
 	npc.drawn = 0
+	npc.leapTo = nil
+	npc.leaping = false
+	npc.landed = false
+	npc.danceStepAt = -math.huge
+	npc.moveEnraged = npc.enraged
 	setState(npc, move, now)
 	if move == "rifle" then
 		npc.model:SetAttribute("Shots", Judge.rifleShots(npc.enraged))
@@ -689,7 +741,13 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 		npc.humanoid.WalkSpeed = 0
 	elseif move == "starsteel" then
 		npc.model:SetAttribute("ThrowSeed", roll:NextInteger(1, 1e6))
+	elseif move == "leap" then
+		npc.humanoid.WalkSpeed = 0
+		local clear = leapClear(npc, keepIn(npc, aim, 8))
+		npc.leapTo = Vector3.new(clear.X, groundAt(clear), clear.Z)
+		npc.model:SetAttribute("LeapTo", npc.leapTo)
 	elseif move == "dance" then
+		npc.humanoid.WalkSpeed = D.walk
 		npc.model:SetAttribute("RingCount", Judge.danceBeats(npc.enraged))
 		npc.model:SetAttribute("RingFrom", Vector3.new(npc.root.Position.X, hallCentre.Y, npc.root.Position.Z))
 	elseif move == "witness" then
@@ -726,9 +784,15 @@ local function chooseMove(npc: Npc, distance: number, targetRoot: BasePart): str
 		if distance >= ST.minRange and distance <= ST.maxRange then
 			add("starsteel", 2)
 		end
+		if distance >= LP.minRange and distance <= LP.maxRange then
+			add("leap", if distance > 40 then 4 else 2) -- far off: he closes in from the air
+		end
 	else
 		if distance <= H.maxRange then
 			add("heels", 2)
+		end
+		if distance >= LP.minRange and distance <= LP.maxRange then
+			add("leap", 2)
 		end
 		add("dance", 3)
 		add("witness", 2)
@@ -805,8 +869,31 @@ local function warpAll(list: { Player }, spots: { Vector3 }, look: Vector3)
 	end
 end
 
+-- The first half's clothes, or the hall's bare look (the book's last dance:
+-- "huge and pale and hairless", the hat off); the R6 torso and arms hide
+-- under the bare pieces.
+local function setOutfit(npc: Npc)
+	local two = npc.phase == 2
+	for _, part in npc.outfit[1] do
+		part.Transparency = if two then 1 else 0
+	end
+	for _, part in npc.outfit[2] do
+		part.Transparency = if two then 0 else 1
+	end
+	if #npc.outfit[2] > 0 then
+		for _, name in { "Torso", "Right Arm", "Left Arm" } do
+			local part = npc.model:FindFirstChild(name)
+			if part and part:IsA("BasePart") then
+				part.Transparency = if two then 1 else 0
+			end
+		end
+	end
+end
+
 local function setPhase(npc: Npc, phase: number)
 	npc.phase = phase
+	npc.roarPending = false
+	setOutfit(npc)
 	npc.model:SetAttribute("Phase", phase)
 	npc.model:SetAttribute("Arena", middle(npc))
 	local row = NpcTypes[Judge.NPC_TYPE]
@@ -869,6 +956,7 @@ local function think(npc: Npc, now: number)
 	if not npc.enraged and npc.record.health <= npc.record.maxHealth * Judge.ENRAGED then
 		npc.enraged = true
 		npc.model:SetAttribute("Enraged", true)
+		npc.roarPending = npc.record.alive == true -- he roars as soon as the move under way ends
 	end
 
 	if npc.state == "idle" then
@@ -901,6 +989,14 @@ local function think(npc: Npc, now: number)
 
 	npc.target = pickTarget(npc, leash(npc))
 	local targetRoot = npc.target and livingRoot(npc.target :: Player)
+	if npc.roarPending then
+		npc.roarPending = false -- nobody left to roar at: let it go
+		if targetRoot then
+			npc.roared = false
+			setState(npc, "roar", now)
+			return
+		end
+	end
 	local position = npc.root.Position
 	if targetRoot == nil then
 		if npc.phase == 2 then
@@ -916,6 +1012,7 @@ local function think(npc: Npc, now: number)
 		end
 		if npc.enraged then
 			npc.enraged = false
+			npc.roarPending = false
 			npc.model:SetAttribute("Enraged", false)
 		end
 		npc.model:SetAttribute("Alert", false)
@@ -993,7 +1090,7 @@ local function bullet(npc: Npc, origin: Vector3, aim: Vector3, gun: any)
 end
 
 local function rifle(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
-	local total = Judge.rifleShots(npc.enraged)
+	local total = Judge.rifleShots(npc.moveEnraged)
 	local nextShot = npc.shots + 1
 	if nextShot <= total then
 		local lockAt = Judge.rifleLock(nextShot)
@@ -1001,7 +1098,9 @@ local function rifle(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 			-- Tracking: the sight line follows the target's chest.
 			if targetRoot then
 				turnTo(npc, targetRoot.Position - npc.root.Position, TURN_AIM, dt)
-				npc.aimAt = targetRoot.Position + Vector3.new(0, 0.6, 0)
+				-- Where they will be: running on one way runs into the shot.
+				local ahead = flat(targetRoot.AssemblyLinearVelocity) * R.lead
+				npc.aimAt = targetRoot.Position + ahead + Vector3.new(0, 0.6, 0)
 			end
 			sendAim(npc, now)
 		else
@@ -1023,7 +1122,7 @@ local function rifle(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 			end
 		end
 	end
-	if t >= Judge.rifleDone(npc.enraged) then
+	if t >= Judge.rifleDone(npc.moveEnraged) then
 		endMove(npc, now)
 	end
 end
@@ -1156,17 +1255,117 @@ end
 
 local function dance(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
 	if targetRoot then
-		turnTo(npc, targetRoot.Position - npc.root.Position, TURN_RATE * 0.5, dt)
+		turnTo(npc, targetRoot.Position - npc.root.Position, TURN_RATE, dt)
+		-- He jigs toward them as he plays, so the rings come from somewhere new each beat.
+		if t >= D.windup and now - npc.danceStepAt >= 0.25 then
+			npc.danceStepAt = now
+			local here = npc.root.Position
+			local off = flat(targetRoot.Position - here)
+			local goal = if off.Magnitude > 9 then targetRoot.Position - off.Unit * 8 else here
+			npc.humanoid:MoveTo(keepIn(npc, goal, 8))
+		end
 	end
-	local count = Judge.danceBeats(npc.enraged)
+	local count = Judge.danceBeats(npc.moveEnraged)
 	while npc.rings < count and t >= Judge.ringAt(npc.rings + 1) do
 		npc.rings += 1
 		local origin = Vector3.new(npc.root.Position.X, hallCentre.Y, npc.root.Position.Z)
 		npc.model:SetAttribute("RingFrom", origin)
+		npc.model:SetAttribute("RingFrom" .. npc.rings, origin) -- he walks as he plays: each ring has its own
 		npc.model:SetAttribute("RingAt" .. npc.rings, npc.stateAt + Judge.ringAt(npc.rings))
-		table.insert(rings, { origin = origin, at = npc.stateAt + Judge.ringAt(npc.rings), resolved = {} })
+		table.insert(rings, { origin = origin, at = npc.stateAt + Judge.ringAt(npc.rings), resolved = {}, p = D })
 	end
-	if t >= Judge.danceDone(npc.enraged) then
+	if t >= Judge.danceDone(npc.moveEnraged) then
+		npc.humanoid:MoveTo(npc.root.Position)
+		endMove(npc, now)
+	end
+end
+
+-- The leap: crouched, the disc following where he will land; up; down on
+-- them with a slam, and a shock wall rolling out to jump.
+local function leap(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	if t < LP.crouch then
+		if targetRoot and t < LP.aimUntil then
+			local aim = leapClear(npc, keepIn(npc, targetRoot.Position + flat(targetRoot.AssemblyLinearVelocity) * LP.lead, 8))
+			npc.leapTo = Vector3.new(aim.X, groundAt(aim), aim.Z)
+			if now - npc.aimSentAt >= AIM_SEND then
+				npc.aimSentAt = now
+				npc.model:SetAttribute("LeapTo", npc.leapTo)
+			end
+		end
+		if npc.leapTo then
+			turnTo(npc, (npc.leapTo :: Vector3) - npc.root.Position, TURN_FAST, dt)
+		end
+		return
+	end
+	local landing = npc.leapTo or (npc.root.Position + flat(npc.root.CFrame.LookVector) * 30)
+	if not npc.leaping and not npc.landed then
+		-- Up (the wolves' pounce: a push across, gravity for the arc).
+		npc.leaping = true
+		npc.model:SetAttribute("LeapTo", landing)
+		npc.model:SetAttribute("LeapAt", npc.stateAt + Judge.leapLand())
+		playOnly(npc, { "LeapAir" })
+		local from = npc.root.Position
+		local across = flat(landing - from) / LP.flight
+		npc.push.VectorVelocity = across
+		npc.push.Enabled = true
+		npc.humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+		local rise = 0.5 * Workspace.Gravity * LP.flight + (landing.Y + Judge.ROOT_Y - from.Y) / LP.flight
+		npc.root.AssemblyLinearVelocity = Vector3.new(across.X, rise, across.Z)
+	end
+	if npc.leaping then
+		turnTo(npc, flat(landing - npc.root.Position), TURN_FAST, dt)
+		if t < Judge.leapLand() then
+			return
+		end
+		-- Down: the slam on everyone in the disc, then the shock wall.
+		npc.leaping = false
+		npc.landed = true
+		npc.push.Enabled = false
+		local v = npc.root.AssemblyLinearVelocity
+		npc.root.AssemblyLinearVelocity = Vector3.new(0, math.min(v.Y, 0), 0)
+		playOnly(npc, { "LeapLand" })
+		local here = npc.root.Position
+		npc.humanoid:MoveTo(here) -- not back to where he left from
+		local at = Vector3.new(here.X, groundAt(here), here.Z)
+		npc.model:SetAttribute("LeapTo", at)
+		npc.model:SetAttribute("LandAt", now)
+		local slammed: { [Player]: boolean } = {}
+		for _, player in playersNear(at, LP.radius) do
+			slammed[player] = true
+			hurt(player, LP.damage)
+			local root = livingRoot(player)
+			if root then
+				local out = flat(root.Position - at)
+				knock(player, (if out.Magnitude > 0.1 then out.Unit else Vector3.new(0, 0, 1)) * LP.throw)
+			end
+		end
+		-- The wall then rolls out; whoever the slam threw is past caring about it.
+		table.insert(rings, { origin = at, at = now, resolved = slammed, p = LP.wave })
+		return
+	end
+	turnTo(npc, if targetRoot then targetRoot.Position - npc.root.Position else nil, TURN_RATE, dt)
+	if t >= Judge.leapDone() then
+		endMove(npc, now)
+	end
+end
+
+-- Enraged: he throws his head back and roars; everyone close is blown off him.
+local function roar(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	turnTo(npc, if targetRoot then targetRoot.Position - npc.root.Position else nil, TURN_RATE * 0.5, dt)
+	if not npc.roared and t >= RO.blast then
+		npc.roared = true
+		npc.model:SetAttribute("RoarAt", now)
+		local base = Judge.base(npc.root.CFrame).Position
+		for _, player in playersNear(base, RO.radius) do
+			hurt(player, RO.damage)
+			local root = livingRoot(player)
+			if root then
+				local out = flat(root.Position - base)
+				knock(player, (if out.Magnitude > 0.1 then out.Unit else Vector3.new(0, 0, 1)) * RO.throw)
+			end
+		end
+	end
+	if t >= RO.duration then
 		endMove(npc, now)
 	end
 end
@@ -1305,6 +1504,10 @@ local function frame(npc: Npc, now: number, dt: number)
 		starsteel(npc, now, t, dt, targetRoot)
 	elseif state == "dance" then
 		dance(npc, now, t, dt, targetRoot)
+	elseif state == "leap" then
+		leap(npc, now, t, dt, targetRoot)
+	elseif state == "roar" then
+		roar(npc, now, t, dt, targetRoot)
 	elseif state == "witness" then
 		witness(npc, now, t, dt, targetRoot)
 	elseif state == "wager" then
@@ -1417,8 +1620,9 @@ end
 local function spreadRings(now: number)
 	for i = #rings, 1, -1 do
 		local ring = rings[i]
-		local radius = (now - ring.at) * D.speed
-		if radius > D.reach then
+		local p = ring.p or D
+		local radius = (now - ring.at) * p.speed
+		if radius > p.reach then
 			table.remove(rings, i)
 			continue
 		end
@@ -1434,14 +1638,14 @@ local function spreadRings(now: number)
 				continue
 			end
 			local d = flat(root.Position - ring.origin).Magnitude
-			if d < radius - D.band then
+			if d < radius - p.band then
 				ring.resolved[player] = true -- it went by
-			elseif math.abs(d - radius) <= D.band / 2 then
-				if rootLift(root, ring.origin.Y) < D.clear and math.abs(root.Position.Y - ring.origin.Y) < 14 then
+			elseif math.abs(d - radius) <= p.band / 2 then
+				if rootLift(root, ring.origin.Y) < p.clear and math.abs(root.Position.Y - ring.origin.Y) < 14 then
 					ring.resolved[player] = true
-					hurt(player, D.damage)
+					hurt(player, p.damage)
 					local out = flat(root.Position - ring.origin)
-					knock(player, (if out.Magnitude > 0.1 then out.Unit else Vector3.new(0, 0, 1)) * D.throw)
+					knock(player, (if out.Magnitude > 0.1 then out.Unit else Vector3.new(0, 0, 1)) * p.throw)
 				end
 			end
 		end
@@ -1666,8 +1870,11 @@ local function buildProps(npc: Npc, model: Model)
 end
 
 -- The Blender pieces (MonsterArt.judge, places in JudgeMesh) on the R6 body,
--- at R6 size. Returns the custom head, if it is there.
-local function dress(model: Model): BasePart?
+-- at R6 size. Returns the custom head, if it is there. The fiddle and the
+-- bow meshes take the place of the block props (npc.props); the bow turns
+-- on its own Motor6D, "JudgeBow", which the fiddle clips pose so it strokes
+-- across the strings. Outfit pieces go to npc.outfit (setOutfit).
+local function dress(npc: Npc, model: Model): BasePart?
 	local art = ReplicatedStorage:FindFirstChild("Art")
 	local source = art and art:FindFirstChild("judge")
 	if source == nil then
@@ -1675,6 +1882,8 @@ local function dress(model: Model): BasePart?
 	end
 	local plain = model:FindFirstChild("Head") :: BasePart?
 	local head: BasePart? = nil
+	local made: { [string]: MeshPart } = {}
+	local meshProps: { [string]: { BasePart } } = {}
 	for name, place in JudgeMesh.pieces do
 		local mesh = source:FindFirstChild(name)
 		local on = model:FindFirstChild(place.part)
@@ -1704,8 +1913,56 @@ local function dress(model: Model): BasePart?
 		-- Never "Head": the Humanoid's own head keeps that name.
 		p.Name = if name == "Head" then "JudgeHead" else name
 		p.Parent = model
+		made[name] = p
 		if name == "Head" then
 			head = p
+		end
+		if place.prop then
+			meshProps[place.prop] = meshProps[place.prop] or {}
+			table.insert(meshProps[place.prop], p)
+			p:SetAttribute("Shown", 0)
+			p.Transparency = 1
+		end
+		if place.outfit then
+			table.insert(npc.outfit[place.outfit], p)
+			if place.outfit == 2 then
+				p.Transparency = 1
+			end
+		end
+	end
+	for prop, list in meshProps do
+		for _, old in npc.props[prop] or {} do
+			old:Destroy()
+		end
+		npc.props[prop] = list
+	end
+	-- The bow on its joint in the right hand; its other pieces ride the stick.
+	local bow = JudgeMesh.bow
+	local stick = made[bow.piece]
+	local arm = model:FindFirstChild("Right Arm")
+	if stick and arm and arm:IsA("BasePart") then
+		local stickPlace = JudgeMesh.pieces[bow.piece].cframe
+		local old = stick:FindFirstChildOfClass("Weld")
+		if old then
+			old:Destroy()
+		end
+		stick.Name = "JudgeBow" -- the clips' pose of this name turns it
+		local motor = Instance.new("Motor6D")
+		motor.Name = "JudgeBow"
+		motor.Part0 = arm
+		motor.Part1 = stick
+		motor.C0 = bow.c0
+		motor.C1 = stickPlace:Inverse() * bow.c0
+		motor.Parent = arm
+		for name, place in JudgeMesh.pieces do
+			local piece = made[name]
+			if place.prop == "Bow" and piece and piece ~= stick then
+				local weld = piece:FindFirstChildOfClass("Weld")
+				if weld then
+					weld.Part0 = stick
+					weld.C0 = stickPlace:Inverse() * place.cframe
+				end
+			end
 		end
 	end
 	if head and plain then
@@ -1718,6 +1975,26 @@ local function dress(model: Model): BasePart?
 		end
 	end
 	return head
+end
+
+-- What carries him across in the leap (the wolves' pounce, Npc/Canines):
+-- a push along the ground only, gravity does the arc. He is heavy (the
+-- scaled R6 body), so the force limit is high.
+local function makePush(root: BasePart): LinearVelocity
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "LeapAttachment"
+	attachment.Parent = root
+	local push = Instance.new("LinearVelocity")
+	push.Name = "LeapPush"
+	push.Attachment0 = attachment
+	push.RelativeTo = Enum.ActuatorRelativeTo.World
+	push.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	push.ForceLimitsEnabled = true
+	push.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	push.MaxAxesForce = Vector3.new(1e8, 0, 1e8)
+	push.Enabled = false
+	push.Parent = root
+	return push
 end
 
 local function build()
@@ -1809,10 +2086,19 @@ local function build()
 		playing = {},
 		props = {},
 		face = nil,
+		outfit = { {}, {} },
+		push = makePush(root),
+		leapTo = nil,
+		leaping = false,
+		landed = false,
+		roarPending = false,
+		roared = false,
+		danceStepAt = -math.huge,
+		moveEnraged = false,
 	}
 
 	buildProps(npc, model)
-	local head = dress(model)
+	local head = dress(npc, model)
 	if head then
 		npc.head = head
 		for _, name in { "Left Leg", "Right Leg" } do

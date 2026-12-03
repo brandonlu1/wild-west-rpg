@@ -30,12 +30,13 @@ Layout (Roblox axes: x right, y up, -z ahead; R6 size, then SCALE):
             instep, ball and five toes fused into one surface) and one half
             of the duster's skirt on each leg (the coat is open at the
             front, which hides the split). The ledger rides the right arm.
-  Head      round like a Roblox head, no corners or flat front (user,
-            2026-12-02: "make the head more rounded since right now it has
-            corners which don't really make sense"), pear-shaped (wide jowls),
-            with a chin that juts out in front below the mouth ("lets actually
-            make the bottom chin part of the head jut out in front of the head
-            ... instead of cutting the top part of the head off").
+  Head      v5: square in front, a flat face with hard corners and a jaw no
+            wider than the temples (user, 2026-12-02: "make his head more
+            square ... square in the front, so he looks kinda chad"); round at
+            the back. (v4 was round and pear-shaped with wide jowls: "it looks
+            like he is really fat".) A broad square chin juts out in front
+            below the mouth ("lets actually make the bottom chin part of the
+            head jut out in front of the head").
   Face      the user's own face pictures (calm, grin, hurt), front-projected
             like a Roblox face decal: from the front each looks exactly as
             pasted, and it curves round the head at the sides. No nose. The
@@ -45,9 +46,28 @@ Layout (Roblox axes: x right, y up, -z ahead; R6 size, then SCALE):
   Ears      the user's ears picture, each ear a thin slab cut to its outline,
             on the Head. The front edge, where the outline was taken off,
             sits on the side of the head so the ear looks joined to it.
+  Fiddle    a real violin (user, 2026-12-02: "make sure the fiddle he plays
+            is a real asset, and the animation makes it look like he is
+            actually playing"): body with ribs and arched plates, neck,
+            pegbox and scroll, ebony fingerboard, tailpiece, chinrest and
+            pegs, f-holes, bridge, four strings; FIDDLE_SCALE times a real
+            one so it reads on him. It rides the LEFT ARM (it lowers with the
+            hand), placed by tools/animations/judge_clips.py (fiddle_in_arm).
+  Bow       stick, hair and frog under "BowJoint" on the right arm: in game
+            its own Motor6D (Bow_Stick renamed JudgeBow), turned by the
+            fiddle clips so the hair strokes across the strings.
+  Hall look the book's last dance has him "huge and pale and hairless",
+            the dome of his skull bare: for the hall half the duster, cape,
+            waistcoat, shirt, sleeves and hat come off (OUTFIT_ONE) and a
+            bare square torso and bare arms show (OUTFIT_TWO); the sash,
+            trousers and feet stay. (He is naked in the book; this is the
+            Roblox-safe version.) JudgeMesh tags rows `outfit` and `prop`.
 
 Run (Blender 5.2, headless):
   blender --background --factory-startup --python tools/monsters/judge.py -- <outdir> [render] [only=front,hero,...]
+  (an ABSOLUTE <outdir>; views include phase2, fiddle (fiddle_0/3/5 and _top:
+  points along the bow stroke) and point; "export" writes judge.glb and
+  Shared.Tables.JudgeMesh; "poses=<json>" renders a key pose per clip)
 """
 import json
 import math
@@ -60,6 +80,8 @@ from mathutils import Euler, Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "animations"))
+import judge_clips as clips  # noqa: E402  (where the fiddle and the bow sit; pure Python)
 import judge_face as face  # noqa: E402  (only its TEX box; Pillow is not needed here)
 import loftkit as lk  # noqa: E402  (fuse, decimate_to)
 
@@ -96,6 +118,13 @@ PAL = {  # sRGB, what the game's Part.Color would be
     "band": (82, 66, 52),
     "ledger": (98, 46, 32),
     "pages": (222, 204, 166),
+    "fiddle": (150, 70, 34),      # varnished spruce and maple, reddish
+    "fiddleNeck": (112, 58, 32),  # neck, pegbox and scroll
+    "ebony": (28, 24, 22),        # fingerboard, tailpiece, chinrest, pegs, f-holes, the frog
+    "bridge": (222, 196, 150),
+    "strings": (206, 204, 196),
+    "bowStick": (70, 40, 26),
+    "bowHair": (238, 232, 216),
     "dummy": (150, 150, 156),
     "dummyLegs": (96, 98, 106),
     "dummyHat": (122, 82, 50),
@@ -394,18 +423,30 @@ DOME0 = 1.14  # the crown rounds off above this, under the hat (the faces reach 
 # Pear-shaped: narrower at the temples, widest through the jaw and jowls,
 # tucked in underneath to a thick neck (the painted reference). Each table is
 # (height, value); a smooth monotone spline runs through the points.
-RX = [(0.0, 0.56), (0.07, 0.67), (0.18, 0.745), (0.32, 0.76), (0.5, 0.715), (0.72, 0.645), (0.92, 0.605), (DOME0, 0.585)]
-ZF = [(0.0, 0.5), (0.08, 0.6), (0.2, 0.645), (0.4, 0.65), (0.7, 0.625), (0.95, 0.62), (DOME0, 0.6)]
+# v5 (user, 2026-12-02: "lets also make his head more square since right now
+# it looks like he is really fucking fat ... by square i mean square in the
+# front, so he looks kinda chad"): the jaw no wider than the temples, a flat
+# front with hard corners (PWF), a broad square chin. v4 was the pear (jowls
+# 0.76 against temples 0.585, round rings): commit 3242d78.
+RX = [(0.0, 0.6), (0.05, 0.655), (0.14, 0.675), (0.32, 0.675), (0.55, 0.66), (0.78, 0.64), (0.95, 0.625), (DOME0, 0.61)]
+ZF = [(0.0, 0.52), (0.06, 0.6), (0.18, 0.62), (0.4, 0.62), (0.7, 0.61), (0.95, 0.605), (DOME0, 0.59)]
 ZB = [(0.0, 0.5), (0.25, 0.565), (0.6, 0.615), (0.9, 0.635), (DOME0, 0.62)]
-PW = [(0.0, 2.1), (DOME0, 2.05)]  # roundness of each ring: 2 is an ellipse, so no corners
+# squareness of each ring (2 is an ellipse, higher is boxier): the front half
+# (PWF) is a block with rounded corners, hardest at the jaw; the back half
+# (PWB) stays round
+PWF = [(0.0, 5.0), (0.3, 4.6), (0.6, 3.8), (0.95, 3.2), (DOME0, 2.7)]
+PWB = [(0.0, 2.5), (DOME0, 2.2)]
 
 # The chin: a rounded jut below the mouth, in front of the face, tucking back
 # under to the neck. The pictures' mouths end about y 0.27 to 0.43.
-CHIN_OUT = 0.22    # how far it sticks out in front of the face (about 0.57 studs on the giant)
-CHIN_Y = 0.15      # height of its tip
-CHIN_UP = 0.14     # it grows out over about this much height below the mouth
-CHIN_DOWN = 0.065  # and tucks back under to the neck over this much
-CHIN_W = 0.32      # half width; it rounds off into the jowls
+# A block, not a knob: the whole lower face under the mouth comes forward
+# with a flat front (CHIN_OUT over CHIN_FLAT), rounding over at the bottom
+# edge and blending back into the face above (the faces end about y 0.17 to
+# 0.22, the mouths about 0.3).
+CHIN_OUT = 0.17      # how far it stands in front of the face (about 0.44 studs on the giant)
+CHIN_FLAT = (0.035, 0.2)  # heights over which it stands fully out
+CHIN_TOP = 0.44      # it has blended back into the face by here
+CHIN_W = 0.42        # half width: flat across the front with firm sides (the x falloff is ^6)
 
 
 def _smooth(table, y):
@@ -440,14 +481,22 @@ def _smooth(table, y):
 
 def chin(x, y):
     """How far the chin pushes the front of the head forward at (x, y)."""
-    sy = CHIN_UP if y > CHIN_Y else CHIN_DOWN
-    return CHIN_OUT * math.exp(-((y - CHIN_Y) / sy) ** 2) * math.exp(-(x / CHIN_W) ** 2)
+    lo, hi = CHIN_FLAT
+    if y < lo:
+        u = 1 - (lo - y) / lo
+        v = math.sqrt(max(0.0, 1 - (1 - u) ** 2)) * 0.6 + 0.4  # rounds over at the bottom edge
+    elif y <= hi:
+        v = 1.0
+    else:
+        u = min(1.0, (y - hi) / (CHIN_TOP - hi))
+        v = 1 - u * u * (3 - 2 * u)  # smoothstep back into the face
+    return CHIN_OUT * v * math.exp(-(x / CHIN_W) ** 6)
 
 
 def head_side_x(y, z):
     """The head's half width at height y and depth z (its side surface)."""
-    rx, pw = _smooth(RX, y), _smooth(PW, y)
-    depth = _smooth(ZF, y) if z < 0 else _smooth(ZB, y)
+    rx = _smooth(RX, y)
+    depth, pw = (_smooth(ZF, y), _smooth(PWF, y)) if z < 0 else (_smooth(ZB, y), _smooth(PWB, y))
     return rx * max(0.0, 1 - abs(z / depth) ** pw) ** (1 / pw)
 
 
@@ -475,13 +524,15 @@ def build_head_mesh():
         if y > DOME0:
             u = (y - DOME0) / (HEAD_H - DOME0)
             f = max(0.0, 1 - u ** 2.2) ** (1 / 2.2)
-        rx, zf, zb, pw = (_smooth(RX, yy) * f, _smooth(ZF, yy) * f, _smooth(ZB, yy) * f, _smooth(PW, yy))
+        rx, zf, zb = _smooth(RX, yy) * f, _smooth(ZF, yy) * f, _smooth(ZB, yy) * f
+        pwf, pwb = _smooth(PWF, yy), _smooth(PWB, yy)
         if y >= HEAD_H - 1e-6:
             rings.append([t.verts.new((0, HEAD_H, (zb - zf) / 2))])
             continue
         ring = []
         for a in angles:
             c, s = math.cos(a), math.sin(a)
+            pw = pwf if s < 0 else pwb  # both give (rx, 0) at the sides, so the halves meet
             x = rx * math.copysign(abs(c) ** (2 / pw), c)
             depth = zf if s < 0 else zb
             z = depth * math.copysign(abs(s) ** (2 / pw), s)
@@ -728,6 +779,226 @@ def build_leg(p, s, patch=False):
     Piece(f"{side}Leg_SkirtEdge", "edge").box((0.05, 1.8, 0.07), at=(-s * 0.44, -0.85, -0.63), bevel=0.0).done(p)
 
 
+# ---------------------------------------------------------------- the fiddle and the bow
+# Where they sit comes from tools/animations/judge_clips.py (FIDDLE_*, BOW_*),
+# so the clips and the pieces agree. Fiddle space (FS): origin at the tail end
+# of the back plate, -Z along the strings toward the scroll, +Y out of the
+# top. Bow space: the frog at the origin, the hair along -Z, the stick on +Y.
+F = clips.FIDDLE
+
+
+def _mat(R, t=(0.0, 0.0, 0.0)):
+    return Matrix(((R[0][0], R[0][1], R[0][2], t[0]), (R[1][0], R[1][1], R[1][2], t[1]),
+                   (R[2][0], R[2][1], R[2][2], t[2]), (0, 0, 0, 1)))
+
+
+def _hexa(c):
+    """A solid from 8 corners: bottom 4 then top 4, each counter-clockwise from above."""
+    t = bmesh.new()
+    v = [t.verts.new(p) for p in c]
+    for f in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
+        t.faces.new([v[i] for i in f])
+    return t
+
+
+def _taper(z0, z1, w0, w1, y0a, y1a, y0b, y1b):
+    """A bar along -Z from `along` z0 to z1 (FS), half widths w0 -> w1, from
+    height y0 to y1 at each end."""
+    a, b = -z0, -z1
+    return _hexa([(-w0, y0a, a), (w0, y0a, a), (w1, y0b, b), (-w1, y0b, b),
+                  (-w0, y1a, a), (w0, y1a, a), (w1, y1b, b), (-w1, y1b, b)])
+
+
+def _layers(rings, cap_bottom=True, cap_top=True):
+    """Closed rings of the same count, bottom to top, joined; the ends fanned
+    from their middles (the outlines are star-shaped from there)."""
+    t = bmesh.new()
+    vs = [[t.verts.new(p) for p in r] for r in rings]
+    n = len(rings[0])
+    for a, c in zip(vs, vs[1:]):
+        for k in range(n):
+            t.faces.new((a[k], a[(k + 1) % n], c[(k + 1) % n], c[k]))
+    for ring, top in ((vs[0], False), (vs[-1], True)):
+        if (top and not cap_top) or (not top and not cap_bottom):
+            continue
+        mid = t.verts.new(tuple(sum(v.co[i] for v in ring) / n for i in range(3)))
+        for k in range(n):
+            f = (ring[k], ring[(k + 1) % n], mid) if top else (ring[(k + 1) % n], ring[k], mid)
+            t.faces.new(f)
+    return t
+
+
+# A violin's outline: half width along the body (share of its length from the tail).
+FIDDLE_PLAN = [(0.0, 0.0), (0.02, 0.13), (0.06, 0.205), (0.12, 0.25), (0.2, 0.27), (0.3, 0.262), (0.38, 0.23),
+               (0.44, 0.19), (0.47, 0.165), (0.52, 0.145), (0.58, 0.152), (0.62, 0.175), (0.66, 0.2), (0.74, 0.22),
+               (0.84, 0.208), (0.92, 0.165), (0.97, 0.1), (1.0, 0.0)]
+
+
+def _plan_half(u):
+    for (u0, w0), (u1, w1) in zip(FIDDLE_PLAN, FIDDLE_PLAN[1:]):
+        if u <= u1:
+            s = (u - u0) / (u1 - u0)
+            s = s * s * (3 - 2 * s)
+            return w0 + (w1 - w0) * s
+    return 0.0
+
+
+def _fiddle_outline(inset, n=64):
+    """The body outline in FS (x, z), pulled in by `inset` all round."""
+    L = F["body"]
+    pts = []
+    for k in range(n):
+        th = 2 * math.pi * k / n
+        u = (1 - math.cos(th)) / 2          # tail (0) -> scroll end (1) -> tail
+        side = 1 if th < math.pi else -1
+        half = max(0.0, _plan_half(u) - inset)
+        along = inset + u * (L - 2 * inset)
+        pts.append((side * half, -along))
+    return pts
+
+
+def build_fiddle(p):
+    """The fiddle on the left arm (joint space), at the spot FIDDLE_LEFT puts it."""
+    R, t = clips.fiddle_in_arm()
+    k = clips.FIDDLE_SCALE
+    M = _mat(R, t) @ Matrix.Diagonal((k, k, k, 1))
+    body = Piece("Fiddle_Body", "fiddle")
+    rings = []
+    for inset, y in ((0.09, -0.022), (0.035, -0.008), (0.0, 0.012), (0.0, 0.094), (0.035, 0.116), (0.09, 0.133)):
+        rings.append([(x, y, z) for x, z in _fiddle_outline(inset)])
+    body.add(_layers(rings), M)
+    body.done(p)
+
+    neck = Piece("Fiddle_Neck", "fiddleNeck")
+    neck.add(_taper(F["body"] - 0.06, F["nut"] + 0.02, 0.06, 0.05, 0.06, 0.17, 0.09, 0.165), M)  # the neck
+    neck.add(_taper(F["nut"], F["scroll"] - 0.08, 0.045, 0.04, 0.09, 0.18, 0.07, 0.16), M)        # the pegbox
+    scroll = superellipse_profile(1.0, 2.0, 2, 2, steps=10)
+    for r, w in ((0.07, 0.05), (0.045, 0.07)):  # the scroll: a disc and the curl standing out of it
+        neck.add(_rev(scroll, 16, False), M @ T(0, 0.125, -(F["scroll"] - 0.06)) @ Rot(0, 0, 90)
+                 @ Matrix.Diagonal((r, w, r, 1)))
+    neck.done(p)
+
+    black = Piece("Fiddle_Ebony", "ebony")
+    black.add(_taper(F["board_from"], F["nut"], 0.065, 0.04, 0.16, 0.2, 0.15, 0.185), M)  # fingerboard
+    black.add(_taper(0.02, 0.27, 0.06, 0.085, 0.12, 0.15, 0.13, 0.16), M)                   # tailpiece
+    head = clips.vsub((0.0, 1.55, -0.35), clips.FIDDLE_TAIL)  # which side his chin is on, in FS
+    Rf, _ = clips.fiddle_matrix()
+    chin_x = 1 if clips.vdot(head, (Rf[0][0], Rf[1][0], Rf[2][0])) > 0 else -1
+    pad = superellipse_profile(1.0, 2.0, 2, 2, steps=8)
+    black.add(_rev(pad, 16, False), M @ T(chin_x * 0.14, 0.13, -0.1) @ Matrix.Diagonal((0.1, 0.035, 0.08, 1)))  # chinrest
+    for k, along in enumerate((F["nut"] + 0.04, F["nut"] + 0.08, F["nut"] + 0.12, F["nut"] + 0.16)):  # pegs
+        s = 1 if k % 2 == 0 else -1
+        black.add(_rev([(0.0, 0.0), (0.012, 0.0), (0.012, 0.13), (0.03, 0.14), (0.03, 0.17), (0.0, 0.17)], 8, False),
+                  M @ T(0, 0.13, -along) @ Rot(0, 0, -90 * s))
+    for s in (1, -1):  # f-holes: a slim S of slots either side of the bridge
+        for i in range(7):
+            u = i / 6
+            along = F["bridge"] - 0.1 + 0.2 * u
+            x = s * (0.1 + 0.025 * math.sin(u * math.pi * 2))
+            black.add(_box((0.014, 0.012, 0.034), 0.0, 1), M @ T(x, 0.128, -along) @ Rot(0, s * 20 * math.cos(u * math.pi * 2), 0))
+    black.done(p)
+
+    bridge = Piece("Fiddle_Bridge", "bridge")
+    bridge.add(_hexa([(-0.07, 0.125, 0.006), (0.07, 0.125, 0.006), (0.07, 0.125, -0.006), (-0.07, 0.125, -0.006),
+                      (-0.055, 0.218, 0.004), (0.055, 0.218, 0.004), (0.055, 0.218, -0.004), (-0.055, 0.218, -0.004)]),
+               M @ T(0, 0, -F["bridge"]))
+    bridge.done(p)
+
+    strings = Piece("Fiddle_Strings", "strings")
+    for i, (xb, xn) in enumerate(((-0.05, -0.024), (-0.017, -0.008), (0.017, 0.008), (0.05, 0.024))):
+        pts = [(xb * 0.7, 0.155, -0.26), (xb, 0.222, -F["bridge"]), (xn, 0.188, -F["nut"]), (xn * 0.5, 0.15, -(F["nut"] + 0.05))]
+        strings.add(_tube([tuple(M @ Vector(q)) for q in pts], 0.0075, segs=4), Matrix())
+    strings.done(p)
+
+
+def _bow_space():
+    """Bow space -> the right shoulder's joint space, at rest (no clip)."""
+    centre = Vector((0.5, -0.5, 0.0))  # the arm block's middle from the joint
+    return T(*(centre + Vector(clips.BOW_GRIP))) @ _mat(clips.BOW_C0)
+
+
+def build_bow(p):
+    """The bow under its own joint (an empty at the frog) on the right arm."""
+    joint = bpy.data.objects.new("BowJoint", None)
+    bpy.context.scene.collection.objects.link(joint)
+    joint.parent = p
+    joint.matrix_basis = C4 @ _bow_space() @ C4.inverted()
+    L = clips.BOW_LENGTH
+    stick = Piece("Bow_Stick", "bowStick")
+    n = 14
+    for i in range(n):  # tapered, cambered toward the hair in the middle
+        u0, u1 = i / n, (i + 1) / n
+        z0, z1 = 0.1 - u0 * (L + 0.1), 0.1 - u1 * (L + 0.1)
+        y = lambda u: 0.085 - 0.03 * math.sin(math.pi * min(1, u * 1.05))
+        r = 0.032 - 0.014 * u0
+        stick.add(_tube([(0, y(u0), z0), (0, y(u1), z1)], r, segs=8), Matrix())
+    stick.add(_hexa([(-0.022, 0.0, -L + 0.06), (0.022, 0.0, -L + 0.06), (0.018, 0.0, -L - 0.02), (-0.018, 0.0, -L - 0.02),
+                     (-0.022, 0.1, -L + 0.06), (0.022, 0.1, -L + 0.06), (0.018, 0.08, -L - 0.03), (-0.018, 0.08, -L - 0.03)]),
+              Matrix())  # the tip head
+    stick.done(joint)
+    hair = Piece("Bow_Hair", "bowHair")
+    hair.box((0.05, 0.01, L - 0.14), at=(0, 0.004, -(L - 0.14) / 2 - 0.06), bevel=0.0)
+    hair.done(joint)
+    frog = Piece("Bow_Frog", "ebony")
+    frog.add(_hexa([(-0.03, -0.012, 0.07), (0.03, -0.012, 0.07), (0.03, -0.012, -0.1), (-0.03, -0.012, -0.1),
+                    (-0.03, 0.07, 0.08), (0.03, 0.07, 0.08), (0.03, 0.07, -0.06), (-0.03, 0.07, -0.06)]), Matrix())
+    frog.add(_rev([(0.0, 0.0), (0.03, 0.0), (0.03, 0.06), (0.0, 0.06)], 10, False), T(0, 0.085, 0.1) @ Rot(90, 0, 0))
+    frog.done(joint)
+    return joint
+
+
+# ---------------------------------------------------------------- the second half's look
+# The book's last dance (Blood Meridian, the closing scene): "huge and pale and
+# hairless", "the lunar dome of his skull" bare under the lamps, dancing on
+# light, nimble feet and fiddling at once. He is naked in the book; here
+# (Roblox) he strips to the waist: the duster, the cape, the waistcoat, the
+# shirt and the hat come off for the hall, the sash and the trousers stay.
+OUTFIT_ONE = {"Torso_Duster", "Torso_Cape", "Torso_WornEdges", "Torso_Waistcoat", "Torso_Buttons",
+              "Torso_WatchChain", "Torso_Shirt", "RightArm_Sleeve", "RightArm_Cuff", "RightArm_CuffEdge",
+              "LeftArm_Sleeve", "LeftArm_Cuff", "LeftArm_CuffEdge", "RightLeg_DusterSkirt", "RightLeg_SkirtEdge",
+              "LeftLeg_DusterSkirt", "LeftLeg_SkirtEdge", "Head_Hat", "Head_HatBand"}
+OUTFIT_TWO = {"Torso_Bare", "RightArm_Bare", "LeftArm_Bare"}
+
+
+def build_bare_torso(p):
+    """A heavy, smooth, hairless torso over the R6 block: broad chest, rounded
+    shoulders into the arms, a full belly (the book's "enormous infant")."""
+    # Square like the head (a block with rounded corners, PE), the R6 block
+    # hidden under it in the hall; a hard chest, a heavy middle.
+    W = [(-1.0, 1.02), (-0.5, 1.04), (0.2, 1.06), (0.7, 1.07), (0.88, 1.04), (0.97, 0.92), (1.0, 0.7)]
+    FR = [(-1.0, 0.54), (-0.4, 0.57), (0.1, 0.56), (0.5, 0.58), (0.86, 0.55), (1.0, 0.45)]
+    BK = [(-1.0, 0.54), (0.0, 0.55), (0.6, 0.57), (0.9, 0.53), (1.0, 0.44)]
+    PE = [(-1.0, 4.6), (0.6, 4.8), (0.9, 3.6), (1.0, 2.6)]
+    ys = [-1.0 + i * 0.05 for i in range(41)]
+    n = 48
+    rings = []
+    for y in ys:
+        w, fr, bk, pe = _smooth(W, y), _smooth(FR, y), _smooth(BK, y), _smooth(PE, y)
+        ring = []
+        for k in range(n):
+            a = -math.pi + 2 * math.pi * k / n
+            c, s = math.cos(a), math.sin(a)
+            x = w * math.copysign(abs(c) ** (2 / pe), c)
+            depth = fr if s < 0 else bk
+            z = depth * math.copysign(abs(s) ** (2 / pe), s)
+            if z < 0:
+                share = (-z / fr) ** 2
+                # two flat slabs of chest with a firm lower edge, a groove between
+                pec = sum(0.05 * math.exp(-((x - sx) / 0.36) ** 4 - ((y - 0.45) / 0.22) ** 4) for sx in (-0.45, 0.45))
+                belly = 0.035 * math.exp(-(x / 0.6) ** 4 - ((y + 0.42) / 0.34) ** 2)
+                z -= (pec + belly) * share
+            ring.append((x, y, z))
+        rings.append(ring)
+    bare = Piece("Torso_Bare", "skin")
+    bare.add(_layers(rings), Matrix())
+    return bare.done(p)
+
+
+def build_bare_arm(p, s):
+    side = "Right" if s > 0 else "Left"
+    return Piece(f"{side}Arm_Bare", "skin").box((1.06, 2.04, 1.06), at=(s * 0.5, -0.5, 0), bevel=0.22, segs=3).done(p)
+
+
 def build_dummy(at):
     """A player-sized R6 stand-in (not scaled) for the size comparison."""
     root = empty("Dummy", None, at)
@@ -757,7 +1028,45 @@ def build_judge(at=(0, 0, 0)):
     build_arm(j["Left Shoulder"], -1)
     build_leg(j["Right Hip"], 1, patch=True)
     build_leg(j["Left Hip"], -1)
+    build_bare_torso(torso)
+    build_bare_arm(j["Right Shoulder"], 1)
+    build_bare_arm(j["Left Shoulder"], -1)
+    build_fiddle(j["Left Shoulder"])
+    j["Bow"] = build_bow(j["Right Shoulder"])
+    show_outfit(1, props=False)
     return root, j, head
+
+
+def show_outfit(phase, props):
+    """Renders only: the first half's clothes or the second half's bare look,
+    with or without the fiddle and the bow."""
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH":
+            continue
+        if o.name in OUTFIT_ONE:
+            o.hide_render = phase != 1
+        elif o.name in OUTFIT_TWO:
+            o.hide_render = phase != 2
+        elif o.name.startswith(("Fiddle_", "Bow_")):
+            o.hide_render = not props
+        elif o.name.startswith("Ledger"):
+            o.hide_render = phase != 1
+        elif o.name in ("Torso", "Right Arm", "Left Arm"):
+            o.hide_render = phase != 1  # the game hides the R6 blocks under the bare look too
+
+
+def pose_like(j, pose, bow=None):
+    """Renders only: a judge_clips pose (its own angle convention) on the
+    joints, the bow joint turned by `bow` (a Transform) if given."""
+    solved = clips.solve(pose)
+    torso = bpy.data.objects["TorsoJoint"]
+    conj = lambda R: C4 @ Matrix(R).to_4x4() @ C4.inverted()
+    R, d = solved["Torso"]
+    torso.matrix_basis = Matrix.Translation(B((d[0], TORSO_Y + d[1], d[2]))) @ conj(R)
+    for name, joint in clips.JOINT_OF.items():
+        j[joint].matrix_basis = Matrix.Translation(B(JOINTS[joint])) @ conj(solved[name][0])
+    rest = C4 @ _bow_space() @ C4.inverted()
+    j["Bow"].matrix_basis = rest @ (conj(bow) if bow is not None else Matrix())
 
 
 POSES = {
@@ -845,7 +1154,7 @@ def triangles(o):
 # The ledger is a prop the fight shows only while he uses it.
 STAND_INS = {"Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Ledger", "Ledger_Pages"}
 PART_OF = {"TorsoJoint": "Torso", "Neck": "Head", "Right Shoulder": "Right Arm", "Left Shoulder": "Left Arm",
-           "Right Hip": "Right Leg", "Left Hip": "Left Leg"}
+           "Right Hip": "Right Leg", "Left Hip": "Left Leg", "BowJoint": "Right Arm"}
 PART_AT = {"Torso": (0, 3, 0), "Head": (0, 4.5, 0), "Right Arm": (1.5, 3, 0), "Left Arm": (-1.5, 3, 0),
            "Right Leg": (0.5, 1, 0), "Left Leg": (-0.5, 1, 0)}  # R6 part middles at rest, root on the ground
 LUAU = os.path.normpath(os.path.join(HERE, "..", "..", "src", "ReplicatedStorage", "Shared", "Tables",
@@ -872,7 +1181,9 @@ def export(root, out):
         mat = o.data.materials[0].name if o.data.materials else ""
         texture = "face" if o.name == "Head" else ("ears" if o.name.startswith("Head_Ear") else None)
         colour = PAL["skin"] if texture else PAL.get(mat, PAL["skin"])
-        rows.append((o.data.name, part, mid, size, colour, texture, triangles(o)))
+        prop = "Fiddle" if o.name.startswith("Fiddle_") else ("Bow" if o.name.startswith("Bow_") else None)
+        outfit = 1 if o.name in OUTFIT_ONE else (2 if o.name in OUTFIT_TWO else None)
+        rows.append((o.data.name, part, mid, size, colour, texture, triangles(o), prop, outfit))
         o.data.materials.clear()
         objs.append(o)
     lk.export_glb(os.path.join(out, "judge.glb"), objs)
@@ -891,6 +1202,12 @@ def export(root, out):
         "\tcolor    Part.Color (sRGB 0-255)",
         "\ttexture  \"face\": the head (TextureID = one of JudgeArt.faces);",
         "\t         \"ears\": JudgeArt.ears",
+        "\tprop     \"Fiddle\" or \"Bow\": shown only while he has it out",
+        "\toutfit   1: the first half's clothes only; 2: the hall's bare look only",
+        "",
+        "\tbow      the bow's joint: a Motor6D from the Right Arm to `piece`",
+        "\t         (renamed JudgeBow, so the clips' pose of that name turns it),",
+        "\t         C0 = `c0`; the other Bow pieces are welded to it",
         "]]",
         "",
         "export type Piece = {",
@@ -899,18 +1216,28 @@ def export(root, out):
         "\tsize: Vector3,",
         "\tcolor: { number },",
         "\ttexture: string?,",
+        "\tprop: string?,",
+        "\toutfit: number?,",
         "}",
         "",
         "local JudgeMesh = {}",
         "",
         "JudgeMesh.pieces = {",
     ]
-    for name, part, mid, size, colour, texture, tris in rows:
+    for name, part, mid, size, colour, texture, tris, prop, outfit in rows:
         tex = f', texture = "{texture}"' if texture else ""
+        tex += f', prop = "{prop}"' if prop else ""
+        tex += f", outfit = {outfit}" if outfit else ""
         lines.append(f'\t["{name}"] = {{ part = "{part}", cframe = CFrame.new({f3(mid)}), '
                      f'size = Vector3.new({f3(size)}), color = {{ {", ".join(str(int(c)) for c in colour)} }}{tex} }}, '
                      f'-- {tris} tris')
-    lines += ["} :: { [string]: Piece }", "", "return JudgeMesh", ""]
+    g, R = clips.BOW_GRIP, clips.BOW_C0
+    rot = ", ".join(f"{R[i][j]:.4f}" for i in range(3) for j in range(3))
+    lines += ["} :: { [string]: Piece }", "",
+              "-- The frog in his right hand (from the arm's middle) and the bow's turn there",
+              "-- with no clip playing: straight on down the arm.",
+              f'JudgeMesh.bow = {{ piece = "Bow_Stick", c0 = CFrame.new({g[0]:.4f}, {g[1]:.4f}, {g[2]:.4f}, {rot}) }}',
+              "", "return JudgeMesh", ""]
     with open(LUAU, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines))
     print(f"wrote {LUAU}: {len(rows)} pieces")
@@ -1016,6 +1343,31 @@ def main():
         set_expression(head, "grin")
         render(out, "hero", camera("CamHero", (11, 2.8, -17.5), (-2.4, top * 0.5, 0), lens=28), (1200, 1120))
         set_expression(head, "calm")
+    show_dummy(False)
+    if want("phase2"):
+        apply_pose(j, "rest")
+        show_outfit(2, props=False)
+        render(out, "phase2", camera("CamPhase2", (0, mid + 4, -90), (0, mid, 0), ortho=sheet), (900, 1150))
+        render(out, "phase2_side", camera("CamPhase2S", (60, mid + 10, -60), (0, mid, 0), ortho=sheet), (900, 1150))
+    # The fiddling, at a few points of the stroke: the bow must cross the strings in each.
+    chest = (TORSO_Y + 0.8) * SCALE
+    for i in (0, 3, 5):
+        name = f"fiddle_{i}"
+        if want(name) or want("fiddle"):
+            show_outfit(2, props=True)
+            key = clips.FIDDLE_KEYS[i][1]
+            pose_like(j, key, key["bow"])
+            set_expression(head, "grin")
+            render(out, name, camera(f"Cam{name}", (-3, chest + 6, -26), (-1.2, chest + 0.6, -2), lens=45), (900, 900))
+            render(out, name + "_top", camera(f"Cam{name}T", (4, chest + 22, -14), (-1.2, chest + 1, -2), lens=45),
+                   (900, 900))
+            set_expression(head, "calm")
+    if want("point"):
+        show_outfit(2, props=True)
+        pose_like(j, clips.FIDDLE_POINT, clips.I3)
+        render(out, "point", camera("CamPoint", (14, chest + 4, -24), (0, chest, -2), lens=35), (900, 900))
+    apply_pose(j, "rest")
+    show_outfit(1, props=False)
 
 
 main()

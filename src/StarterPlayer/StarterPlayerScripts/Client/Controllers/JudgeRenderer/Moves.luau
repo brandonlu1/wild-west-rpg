@@ -29,6 +29,21 @@
 	             they must hurt him while it is up, the coin going red just
 	             before the draw, a flash per shot (Fired); a shattered coin
 	             if he lost (WagerLost)
+	  leap       the red disc where he will land (LeapTo) with a red wall
+	             closing on its edge as he comes down, the blast as he goes
+	             up, a dark trail in the air; landing (LandAt): a crater,
+	             cracks, flying rock, a heavy shake, and the shock wall
+	             rolling out (Walls, it outlives the move)
+	  roar       dark smoke drawn in, then (RoarAt) a burst at his head, red
+	             rings, a red wall out to the blast's edge, a big shake
+
+	Fight v2 (user, 2026-12-02: "the effects are weird ... its not really
+	like oh my god hes this big unstoppable force and inbodiment of evil"):
+	every step shakes the ground; dark smoke curls round his feet (embers and
+	a red glow in his eyes once enraged); the dance rings, shades, notes and
+	warning discs are Blender meshes (VfxArt.MODELS.judgeFx, boxes in
+	Shared.Tables.JudgeFxMesh), with the old part shapes kept as a fallback
+	until they have loaded.
 ]]
 
 local Debris = game:GetService("Debris")
@@ -40,6 +55,7 @@ local Workspace = game:GetService("Workspace")
 local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Judge = require(ReplicatedStorage.Shared.Monsters.Judge)
 local JudgeArt = require(ReplicatedStorage.Shared.Tables.JudgeArt)
+local JudgeFxMesh = require(ReplicatedStorage.Shared.Tables.JudgeFxMesh)
 local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 
 local Controllers = script:FindFirstAncestor("Controllers")
@@ -55,6 +71,8 @@ local ST = Judge.STARSTEEL
 local D = Judge.DANCE
 local W = Judge.WITNESS
 local WG = Judge.WAGER
+local LP = Judge.LEAP
+local RO = Judge.ROAR
 local S = Judge.SCALE
 local SOUNDS = JudgeArt.sounds
 local UP = Vector3.yAxis
@@ -72,6 +90,14 @@ local STEEL_DARK = Color3.fromRGB(46, 48, 60)
 local GOLD = Color3.fromRGB(255, 206, 84)
 local SHADE = Color3.fromRGB(20, 16, 24)
 local NOTE = Color3.fromRGB(255, 120, 60)
+local BLOOD = Color3.fromRGB(255, 64, 44) -- the roar
+local DARK = { Color3.fromRGB(30, 22, 36), Color3.fromRGB(10, 8, 14), Color3.fromRGB(86, 44, 66) }
+local EMBER = { Color3.fromRGB(110, 18, 24), Color3.fromRGB(46, 8, 12), Color3.fromRGB(255, 96, 60) }
+local HALL_DUST = { Color3.fromRGB(196, 184, 168), Color3.fromRGB(128, 116, 104), Color3.fromRGB(232, 226, 214) }
+local WALL = Color3.fromRGB(246, 232, 200) -- the shock wall after the leap
+local HALL_CRATER = Color3.fromRGB(170, 128, 96) -- the crater tinted to the hall's boards
+local TAU = 2 * math.pi
+local FX = "judgeFx" -- ReplicatedStorage.Art.judgeFx
 
 local RING_SEGMENTS = 36
 local SKETCH_SEGMENTS = 30
@@ -103,6 +129,53 @@ local function drop(look: any, key: string)
 		part:Destroy()
 		look.warns[key] = nil
 	end
+end
+
+-- One of the fight's effect meshes, set up with `props`; nil until ArtService has it.
+local function fxMesh(fx: Instance, name: string, props: { [string]: any }): MeshPart?
+	local part = LegendFx.mesh(FX, name)
+	if part == nil then
+		return nil
+	end
+	for key, value in props do
+		(part :: any)[key] = value
+	end
+	part.Parent = fx
+	return part
+end
+
+-- Puts a mesh at `origin` (its own origin, JudgeFxMesh), stretched by `k`.
+local function placeMesh(part: BasePart, name: string, origin: CFrame, k: Vector3)
+	local box = JudgeFxMesh[name]
+	part.Size = box.size * k
+	part.CFrame = origin * CFrame.new(box.middle * k)
+end
+
+-- Like `keep`, a mesh: the part shape `fallback` while the mesh has not loaded.
+local function keepMesh(look: any, fx: Instance, key: string, name: string, props: { [string]: any }, fallback: { [string]: any }?): BasePart?
+	local part = look.warns[key]
+	if part == nil or part.Parent == nil then
+		part = fxMesh(fx, name, props) or (if fallback then fxPart(fx, fallback) else nil)
+		look.warns[key] = part
+	end
+	return part
+end
+
+local function dust(look: any): { Color3 }
+	return if look.model:GetAttribute("Phase") == 2 then HALL_DUST else SAND
+end
+
+-- Ground marks: they stay a while, then sink away.
+local function fadeAway(part: BasePart, after: number, over: number)
+	task.delay(after, function()
+		if part.Parent then
+			TweenService:Create(part, TweenInfo.new(over, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Transparency = 1,
+				CFrame = part.CFrame - UP * part.Size.Y,
+			}):Play()
+		end
+	end)
+	Debris:AddItem(part, after + over + 0.1)
 end
 
 function Moves.clear(look: any)
@@ -172,6 +245,16 @@ end
 
 local WARN_STRIP = { Color = WARN, Transparency = 0.45 }
 local WARN_DISC = { Color = WARN, Transparency = 0.5, Shape = Enum.PartType.Cylinder }
+local WARN_DISC_MESH = { Color = WARN, Transparency = 0.35 }
+
+-- A warning disc, the mesh (a fill, a ring, a rim) or the plain cylinder.
+local function discAt(part: BasePart, centre: Vector3, radius: number)
+	if part:IsA("MeshPart") then
+		placeMesh(part, "Disc", CFrame.new(centre), Vector3.new(radius, 6, radius))
+	else
+		flatDisc(part, centre, radius)
+	end
+end
 
 -- Raycasts for the sight line: the world, not people or effects.
 local function sightParams(look: any): RaycastParams
@@ -451,7 +534,8 @@ function Moves.flights(look: any, fx: Instance, now: number)
 	local t = now - ((model:GetAttribute("StateAt") :: number?) or now)
 	local holding = state == "starsteel" and t >= ST.warn and t < Judge.starsteelThrow()
 	if holding and typeof(to) == "Vector3" then
-		flatDisc(keep(look, fx, "aimDisc", WARN_DISC), to + UP * 0.12, ST.radius)
+		local disc = keepMesh(look, fx, "aimDisc", "Disc", WARN_DISC_MESH, WARN_DISC) :: BasePart
+		discAt(disc, to + UP * 0.12, ST.radius)
 	else
 		drop(look, "aimDisc")
 	end
@@ -459,14 +543,15 @@ function Moves.flights(look: any, fx: Instance, now: number)
 		local f: Flight = look.flights[i]
 		local p = (now - f.at) / ST.flight
 		if f.disc == nil then
-			f.disc = fxPart(fx, WARN_DISC)
-			flatDisc(f.disc :: BasePart, f.to + UP * 0.12, ST.radius)
-			f.closing = fxPart(fx, { Color = WARN, Transparency = 0.2, Shape = Enum.PartType.Cylinder })
+			f.disc = fxMesh(fx, "Disc", WARN_DISC_MESH) or fxPart(fx, WARN_DISC)
+			discAt(f.disc :: BasePart, f.to + UP * 0.12, ST.radius)
+			f.closing = fxMesh(fx, "Disc", { Color = WARN, Transparency = 0.1 })
+				or fxPart(fx, { Color = WARN, Transparency = 0.2, Shape = Enum.PartType.Cylinder })
 			f.lump = Moves.lump(fx, f.seed)
 			soundAt(f.from, SOUNDS.whoosh, 1.4, 0.6)
 		end
 		if p < 1 then
-			flatDisc(f.closing :: BasePart, f.to + UP * 0.16, ST.radius * math.clamp(p, 0.05, 1))
+			discAt(f.closing :: BasePart, f.to + UP * 0.16, ST.radius * math.clamp(p, 0.05, 1))
 			local at = Judge.arc(f.from, f.to, math.clamp(p, 0, 1))
 			local flying = f.lump :: Model
 			flying:PivotTo(CFrame.new(at) * CFrame.Angles(now * 5, now * 3, 0))
@@ -495,9 +580,13 @@ function Moves.rings(look: any, fx: Instance, now: number)
 	local origin = model:GetAttribute("RingFrom")
 	for i = 1, count do
 		local at = model:GetAttribute("RingAt" .. i)
-		if typeof(at) == "number" and not look.ringSeen[at] and typeof(origin) == "Vector3" then
+		local from = model:GetAttribute("RingFrom" .. i)
+		if typeof(from) ~= "Vector3" then
+			from = origin
+		end
+		if typeof(at) == "number" and not look.ringSeen[at] and typeof(from) == "Vector3" then
 			look.ringSeen[at] = true
-			table.insert(look.rings, { origin = origin, at = at, parts = {} })
+			table.insert(look.rings, { origin = from, at = at, parts = {} })
 		end
 	end
 	for i = #look.rings, 1, -1 do
@@ -514,13 +603,24 @@ function Moves.rings(look: any, fx: Instance, now: number)
 			continue
 		end
 		if #ring.parts == 0 then
-			for k = 1, RING_SEGMENTS do
-				ring.parts[k] = fxPart(fx, { Color = NOTE, Material = Enum.Material.Neon, Transparency = 0.15 })
+			local wall = fxMesh(fx, "Wave", { Color = NOTE, Material = Enum.Material.Neon, Transparency = 0.1 })
+			if wall then
+				ring.parts[1] = wall
+			else
+				for k = 1, RING_SEGMENTS do
+					ring.parts[k] = fxPart(fx, { Color = NOTE, Material = Enum.Material.Neon, Transparency = 0.15 })
+				end
 			end
 			LegendFx.ring(ring.origin + UP * 0.5, 10, NOTE, true, 0.5)
 		end
 		local fade = math.clamp((D.reach - radius) / 12, 0, 1)
 		local r = math.max(radius, 0.5)
+		local wall = ring.parts[1]
+		if wall and wall:IsA("MeshPart") then
+			placeMesh(wall, "Wave", CFrame.new(ring.origin) * CFrame.Angles(0, radius * 0.02, 0), Vector3.new(r, 1.8, r))
+			wall.Transparency = 1 - 0.9 * fade
+			continue
+		end
 		local length = 2 * math.pi * r / RING_SEGMENTS + 0.15
 		for k, part in ring.parts do
 			local a = (k - 0.5) / RING_SEGMENTS * 2 * math.pi
@@ -532,8 +632,21 @@ function Moves.rings(look: any, fx: Instance, now: number)
 	end
 end
 
--- A note off the fiddle: it floats up and is gone.
+-- A note off the fiddle: it floats up, turning, and is gone.
 local function note(fx: Instance, at: Vector3, index: number)
+	local mesh = fxMesh(fx, "Note", { Color = NOTE, Material = Enum.Material.Neon })
+	if mesh then
+		local k = Vector3.one * 3.4
+		local turn = CFrame.Angles(0, index * 1.3, math.rad(if index % 2 == 0 then 12 else -12))
+		placeMesh(mesh, "Note", CFrame.new(at) * turn, k)
+		local drift = Judge.dirOf(index * 2.1) * 5
+		TweenService:Create(mesh, TweenInfo.new(1.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			CFrame = mesh.CFrame * CFrame.Angles(0, math.pi, 0) + drift + UP * 10,
+			Transparency = 0.4,
+		}):Play()
+		Debris:AddItem(mesh, 1.15) -- gone in a cut, not a fade
+		return
+	end
 	local holder = fxPart(fx, { Size = Vector3.one * 0.2, Transparency = 1 })
 	holder.CFrame = CFrame.new(at)
 	local gui = Instance.new("BillboardGui")
@@ -567,6 +680,17 @@ local function dance(look: any, fx: Instance, t: number, now: number)
 end
 
 local function shade(fx: Instance): Model
+	local mesh = LegendFx.mesh(FX, "Shade")
+	if mesh then
+		local m = Instance.new("Model")
+		m.Name = "Shade"
+		mesh.Transparency = 0.1
+		placeMesh(mesh, "Shade", CFrame.new(), Vector3.one * 1.15)
+		mesh.Parent = m
+		m.WorldPivot = CFrame.new() -- at its feet: PivotTo stands it on the lane
+		m.Parent = fx
+		return m
+	end
 	local m = Instance.new("Model")
 	m.Name = "Shade"
 	local body = fxPart(m, { Name = "Body", Size = Vector3.new(2.6, 3.4, 1.2), Color = SHADE, Transparency = 0.25 })
@@ -781,7 +905,275 @@ local function kneel(look: any, fx: Instance, t: number, now: number)
 	end
 end
 
+-- Flying rock off the landing.
+local function rubble(fx: Instance, at: Vector3, count: number, speed: number)
+	for i = 1, count do
+		local chunk = LegendFx.mesh("boulder", "Rock" .. (i % 3 + 1))
+		if chunk then
+			chunk.Size *= 2.2 + (i % 4) * 0.4
+			chunk.Parent = fx
+		else
+			chunk = fxPart(fx, { Size = Vector3.one * (0.8 + i % 3 * 0.5), Color = Color3.fromRGB(196, 150, 104), Material = Enum.Material.Sandstone }) :: any
+		end
+		local rock = chunk :: BasePart
+		rock.Anchored = false
+		rock.CanCollide = true
+		local a = i / count * TAU + math.random() * 0.4
+		rock.CFrame = CFrame.new(at + Judge.dirOf(a) * 3 + UP * 2) * CFrame.Angles(i, i * 2, 0)
+		rock.AssemblyLinearVelocity = Judge.dirOf(a) * (speed * (0.6 + math.random() * 0.6)) + UP * (34 + math.random() * 26)
+		rock.AssemblyAngularVelocity = Vector3.new(i, -i, i * 0.5)
+		Debris:AddItem(rock, 2.6)
+	end
+end
+
+-- Where he comes down: a crater of broken ground, cracks, rock, dust.
+local function landFx(look: any, fx: Instance, at: Vector3)
+	local yaw = math.random() * TAU
+	local hall = look.model:GetAttribute("Phase") == 2
+	local crater = fxMesh(fx, "Crater", { Color = if hall then HALL_CRATER else WHITE })
+	if crater then
+		placeMesh(crater, "Crater", CFrame.new(at) * CFrame.Angles(0, yaw, 0), Vector3.new(LP.radius * 0.7, 2.4, LP.radius * 0.7))
+		fadeAway(crater, 4, 1)
+	end
+	local cracks = fxMesh(fx, "Cracks", {})
+	if cracks then
+		placeMesh(cracks, "Cracks", CFrame.new(at + UP * 0.05) * CFrame.Angles(0, yaw + 0.4, 0), Vector3.new(LP.radius * 1.6, 12, LP.radius * 1.6))
+		fadeAway(cracks, 4.5, 1)
+	end
+	local tones = dust(look)
+	LegendFx.burst(at + UP * 3, LP.radius * 2, tones[1], WHITE, 0.55)
+	LegendFx.puff(at + UP * 2, LP.radius * 2.2, tones, 1.4)
+	LegendFx.ring(at + UP * 0.4, LP.radius * 3.4, WHITE, true, 0.55)
+	for i = 1, 8 do
+		LegendFx.puff(at + Judge.dirOf(i / 8 * TAU) * LP.radius * 0.9 + UP, 8, tones, 1.0)
+	end
+	rubble(fx, at, 10, 40)
+	soundAt(at, SOUNDS.slam, 1.8, 0.55)
+	soundAt(at, SOUNDS.rubble, 1.5, 0.7)
+	soundAt(at, SOUNDS.blast, 1.2, 0.5)
+	shake(at, 1.0, 160)
+end
+
+local function leap(look: any, fx: Instance, t: number, now: number)
+	local model = look.model
+	local to = model:GetAttribute("LeapTo")
+	local landing = Judge.leapLand()
+	local landAt = model:GetAttribute("LandAt")
+	local landed = typeof(landAt) == "number" and landAt >= look.stateAt
+	-- The disc where he will land, and a red wall closing on its edge as he comes down.
+	if typeof(to) == "Vector3" and not landed and t < landing + 0.15 then
+		local centre = Vector3.new(to.X, to.Y + 0.12, to.Z)
+		local disc = keepMesh(look, fx, "leapDisc", "Disc", WARN_DISC_MESH, WARN_DISC) :: BasePart
+		discAt(disc, centre, LP.radius)
+		local closing = keepMesh(look, fx, "leapClose", "Wave", { Color = WARN, Material = Enum.Material.Neon, Transparency = 0.05 })
+		if closing then
+			local r = LP.radius * (2.2 - 1.2 * math.clamp(t / landing, 0, 1))
+			placeMesh(closing, "Wave", CFrame.new(centre), Vector3.new(r, 1.2, r))
+		end
+	else
+		drop(look, "leapDisc")
+		drop(look, "leapClose")
+	end
+	local base = Judge.base(look.root.CFrame).Position
+	if t >= 0.08 and cue(look, "coil") then
+		soundAt(base, SOUNDS.rubble, 1.0, 0.5)
+		LegendFx.ring(base + UP * 0.4, 20, dust(look)[3], true, 0.45)
+		LegendFx.puff(base + UP, 9, DARK, 0.8)
+	end
+	if t >= LP.crouch and cue(look, "launch") then
+		local tones = dust(look)
+		LegendFx.puff(base + UP, 18, tones, 1.1)
+		LegendFx.burst(base + UP * 2, 14, tones[1], WHITE, 0.4)
+		LegendFx.ring(base + UP * 0.4, 36, WHITE, true, 0.5)
+		rubble(fx, base, 5, 18)
+		soundAt(base, SOUNDS.whoosh, 1.6, 0.5)
+		soundAt(base, SOUNDS.slam, 1.1, 0.75)
+		shake(base, 0.5, 100)
+	end
+	-- In the air: dark smoke trailing off him.
+	if t >= LP.crouch and t < landing and now - (look.trailAt or 0) >= 0.05 then
+		look.trailAt = now
+		LegendFx.puff(look.root.Position - UP * 3, 8, DARK, 0.45)
+	end
+end
+
+-- A wall rolling out from `origin` (Moves.walls moves it): the Wave mesh,
+-- or a ring of segments while it has not loaded.
+local WALL_SEGMENTS = 36
+local function newWall(fx: Instance, colour: Color3, origin: Vector3, at: number, speed: number, reach: number, height: number): any
+	local parts = {}
+	local mesh = fxMesh(fx, "Wave", { Color = colour, Material = Enum.Material.Neon, Transparency = 0.1 })
+	if mesh then
+		parts[1] = mesh
+	else
+		for k = 1, WALL_SEGMENTS do
+			parts[k] = fxPart(fx, { Color = colour, Material = Enum.Material.Neon, Transparency = 0.15 })
+		end
+	end
+	return { parts = parts, origin = origin, at = at, speed = speed, reach = reach, height = height }
+end
+
+local function dropWall(w: any)
+	for _, part in w.parts do
+		part:Destroy()
+	end
+end
+
+local function roar(look: any, fx: Instance, t: number, now: number)
+	local model = look.model
+	local base = Judge.base(look.root.CFrame).Position
+	local head = look.root.CFrame:PointToWorldSpace(Vector3.new(0, 1.75 * S, -0.3 * S))
+	if cue(look, "growl") then
+		soundAt(head, SOUNDS.laugh, 1.7, 0.42)
+	end
+	-- Gathering: dark smoke drawn in round his feet.
+	if t < RO.blast and now - (look.gatherAt or 0) >= 0.06 then
+		look.gatherAt = now
+		local r = RO.radius * (1 - t / RO.blast) * 0.8 + 3
+		LegendFx.puff(base + Judge.dirOf(math.random() * TAU) * r + UP * 2, 7, DARK, 0.4)
+	end
+	local roarAt = model:GetAttribute("RoarAt")
+	if typeof(roarAt) == "number" and roarAt >= look.stateAt - 0.1 and cue(look, "blast") then
+		LegendFx.burst(head, 28, DARK[1], BLOOD, 0.6)
+		LegendFx.ring(head, 48, BLOOD, false, 0.5)
+		for i, size in { RO.radius * 2, RO.radius * 3, RO.radius * 4.2 } do
+			task.delay((i - 1) * 0.1, function()
+				LegendFx.ring(base + UP * 0.4, size, if i == 1 then WHITE else BLOOD, true, 0.55)
+			end)
+		end
+		local tones = dust(look)
+		for i = 1, 10 do
+			LegendFx.puff(base + Judge.dirOf(i / 10 * TAU) * RO.radius * 0.65 + UP, 9, tones, 0.9)
+		end
+		soundAt(base, SOUNDS.blast, 1.6, 0.55)
+		soundAt(base, SOUNDS.slam, 1.3, 0.45)
+		shake(base, 1.0, 150)
+		look.walls = look.walls or {}
+		table.insert(look.walls, newWall(fx, BLOOD, base, now, RO.radius / 0.3, RO.radius, 6))
+	end
+end
+
+-- Walls rolling out along the ground: the shock wall after a leap (to
+-- jump, the server's LEAP.wave numbers) and the roar's blast edge.
+function Moves.walls(look: any, fx: Instance, now: number)
+	look.walls = look.walls or {}
+	local model = look.model
+	local landAt = model:GetAttribute("LandAt")
+	if typeof(landAt) == "number" and look.landSeen ~= landAt then
+		look.landSeen = landAt
+		local at = model:GetAttribute("LeapTo")
+		if typeof(at) == "Vector3" and now - landAt < 1 then
+			landFx(look, fx, at)
+			local wave = LP.wave
+			table.insert(look.walls, newWall(fx, WALL, at, landAt, wave.speed, wave.reach, wave.height))
+		end
+	end
+	for i = #look.walls, 1, -1 do
+		local w = look.walls[i]
+		local radius = (now - w.at) * w.speed
+		if radius > w.reach or w.parts[1].Parent == nil then
+			dropWall(w)
+			table.remove(look.walls, i)
+			continue
+		end
+		local r = math.max(radius, 0.5)
+		local fade = math.clamp((w.reach - radius) / (w.reach * 0.25), 0, 1)
+		local height = w.height * (0.6 + 0.4 * fade)
+		local first = w.parts[1]
+		if first:IsA("MeshPart") then
+			placeMesh(first, "Wave", CFrame.new(w.origin) * CFrame.Angles(0, radius * 0.015, 0), Vector3.new(r, height, r))
+			first.Transparency = 1 - 0.95 * fade
+		else
+			local count = #w.parts
+			local length = 2 * math.pi * r / count + 0.15
+			for k, part in w.parts do
+				local a = (k - 0.5) / count * TAU
+				local spot = w.origin + Judge.dirOf(a) * r + UP * (height / 2)
+				part.Size = Vector3.new(0.8, height, length)
+				part.CFrame = CFrame.lookAt(spot, spot + Judge.dirOf(a + math.pi / 2))
+				part.Transparency = 1 - 0.85 * fade
+			end
+		end
+	end
+end
+
+-- Every step he takes shakes the ground: dust under the foot, a thud.
+local STILL = { idle = true, gone = true, curtain = true, cutscene = true, fade = true }
+local NEAR = 300 -- studs from the camera: past this, no steps or smoke on this device
+
+local function far(look: any): boolean
+	local camera = Workspace.CurrentCamera
+	return camera == nil or (camera.CFrame.Position - look.root.Position).Magnitude > NEAR
+end
+
+local function footsteps(look: any, now: number)
+	if STILL[look.state] or far(look) then
+		look.stepFrom = nil
+		return
+	end
+	local base = Judge.base(look.root.CFrame).Position
+	local from = look.stepFrom
+	if from == nil then
+		look.stepFrom = base
+		return
+	end
+	local moved = Vector3.new(base.X - from.X, 0, base.Z - from.Z).Magnitude
+	if moved < Judge.WALK_STRIDE / 2 then
+		return
+	end
+	look.stepFrom = base
+	if moved > Judge.WALK_STRIDE * 2 then
+		return -- a leap or a move to the hall, not a step
+	end
+	local y = groundY(base)
+	if math.abs(base.Y - y) > 2.5 then
+		return -- in the air
+	end
+	look.foot = -(look.foot or 1)
+	local foot = look.root.CFrame:PointToWorldSpace(Vector3.new(look.foot * 0.5 * S, -Judge.ROOT_Y, -0.3 * S))
+	local at = Vector3.new(foot.X, y + 0.6, foot.Z)
+	LegendFx.puff(at, 6, dust(look), 0.6)
+	soundAt(at, SOUNDS.slam, 0.4, 0.42 + math.random() * 0.06)
+	shake(at, 0.14, 50)
+end
+
+-- Dark smoke curling round his feet while he fights; once enraged, embers
+-- and a red glow in his eyes.
+local function aura(look: any, now: number)
+	local model = look.model
+	local enraged = model:GetAttribute("Enraged") == true and not STILL[look.state]
+	local head = model:FindFirstChild("JudgeHead")
+	if enraged and head and head:IsA("BasePart") then
+		if look.eyeLight == nil or look.eyeLight.Parent == nil then
+			local light = Instance.new("PointLight")
+			light.Name = "JudgeEyes"
+			light.Color = BLOOD
+			light.Range = 16
+			light.Brightness = 3
+			light.Shadows = false
+			light.Parent = head
+			look.eyeLight = light
+		end
+	elseif look.eyeLight then
+		look.eyeLight:Destroy()
+		look.eyeLight = nil
+	end
+	if STILL[look.state] or look.state == "beaten" or look.state == "fallen" or far(look) then
+		return
+	end
+	local gap = if enraged then 0.1 else 0.28
+	if now - (look.auraAt or 0) < gap then
+		return
+	end
+	look.auraAt = now
+	local a = math.random() * TAU
+	local at = Judge.base(look.root.CFrame).Position + Judge.dirOf(a) * (0.6 + math.random() * 0.9) * S + UP * (0.4 + math.random() * 1.6)
+	LegendFx.puff(at, if enraged then 7 else 5.5, if enraged then EMBER else DARK, if enraged then 0.8 else 1.1)
+end
+
 local BY_STATE = {
+	leap = leap,
+	roar = roar,
 	taunt = taunt,
 	rifle = rifle,
 	ledger = ledger,
@@ -819,6 +1211,9 @@ function Moves.update(look: any, fx: Instance, state: string, t: number, now: nu
 	end
 	Moves.flights(look, fx, now)
 	Moves.rings(look, fx, now)
+	Moves.walls(look, fx, now)
+	footsteps(look, now)
+	aura(look, now)
 end
 
 function Moves.destroy(look: any)
@@ -837,7 +1232,11 @@ function Moves.destroy(look: any)
 		end
 	end
 	look.rings = {}
-	for _, item in { look.lump, look.accusedMark, look.rockBox } do
+	for _, w in look.walls or {} do
+		dropWall(w)
+	end
+	look.walls = {}
+	for _, item in { look.lump, look.accusedMark, look.rockBox, look.eyeLight } do
 		if item then
 			item:Destroy()
 		end

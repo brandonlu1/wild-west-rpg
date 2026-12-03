@@ -15,22 +15,25 @@
 
 local JudgeArt = {}
 
--- Image ids (the Decals' pictures). v3, 2026-12-02: the black shading
--- softened to grey (judge_face.py SHADOW_GREY) and the faces at 0.8 size so
--- the chin shows (FACE_SCALE); decals 130979165871707, 112768075047170,
--- 74590515064925. Earlier: v2 grey only (images 129559605266625,
--- 85212015547970, 124894000988588), v1 full black (87648827674409,
--- 107377507479828, 132198079897295). Ears: decal 90170186639771.
+-- Image ids (the Decals' pictures). v4, 2026-12-02: no shading at all, line
+-- art only (judge_face.py SHADING "none": every dark shape becomes its ink
+-- outline, the lavender and grey become skin; user: "remove all the shadow
+-- in his face, so the gray parts are white") and the faces at 0.9 size
+-- ("make his face slightly bigger"); decals 83474601335619, 122469307627187,
+-- 104046895861629. Earlier: v3 grey shading at 0.8 size (images
+-- 90182642975677, 123061286496219, 82573657044370), v2 grey only
+-- (129559605266625, 85212015547970, 124894000988588), v1 full black
+-- (87648827674409, 107377507479828, 132198079897295). Ears: decal 90170186639771.
 JudgeArt.faces = {
-	calm = 90182642975677,
-	grin = 123061286496219,
-	hurt = 82573657044370,
+	calm = 86978849508536,
+	grin = 115749438112622,
+	hurt = 119124054254502,
 }
 JudgeArt.ears = 86675477251162
 
 JudgeArt.clips = {
-	Idle = 180435571, -- Roblox's R6 idle
-	Walk = 180426354, -- Roblox's R6 walk
+	Idle = 108504632883806, -- his own: a slow heavy breath, head turning (loops; Roblox's R6 idle 180435571 before)
+	Walk = 93331012654519, -- his own heavy stride, 4 studs a cycle at R6 size (loops; Roblox's R6 walk 180426354 before)
 	Taunt = 98700452468443,
 	RifleAim = 130673939231301, -- raises the rifle and holds it at the shoulder
 	RifleKick = 93986858813385, -- the shot's kick
@@ -41,13 +44,18 @@ JudgeArt.clips = {
 	Heave = 103899478938710, -- bends and pulls the starsteel up over his head (holds)
 	Hurl = 104749482712966, -- throws it
 	Kneel = 91913804250987, -- down on one knee
-	Fiddle = 84664825602980, -- plays the fiddle (loops)
-	FiddlePoint = 89282121196529, -- lowers the fiddle and points the bow
+	Fiddle = 75401164363639, -- plays the fiddle: the bow (Motor6D JudgeBow) strokes across the strings, down then up (loops; 84664825602980 before the real fiddle)
+	FiddlePoint = 112139895625639, -- lowers the fiddle and points the bow (89282121196529 before)
+	Jig = 117646678604396, -- the legs only: stamping kicks while he fiddles (loops)
 	Point = 116729918818712, -- points out the accused
 	Flip = 112944792783972, -- flips the coin and watches it
 	Draw = 130078416799859, -- quick-draws and fans the hammer
 	Stagger = 85571170401642, -- reels back
 	Bow = 112385234322417, -- the bow at the end
+	LeapCrouch = 128468275053788, -- sinks and coils before the leap (holds)
+	LeapAir = 140001488374809, -- in the air, both fists overhead (holds)
+	LeapLand = 87039519882652, -- the landing: the fists smash down, then he rises
+	Roar = 72184474404196, -- the enrage: gathers in, then throws his arms and head back
 }
 
 JudgeArt.sounds = {

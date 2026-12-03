@@ -33,6 +33,11 @@
 	       starsteel  heaves a lump of starsteel out of the sand, holds it
 	                  overhead while a red disc marks where it lands
 	                  (ThrowTo), throws it. It lands as a rock: new cover
+	       leap       (both halves; user 2026-12-02: "maybe he has a move
+	                  where he jumps?") crouches while a red disc follows
+	                  where he will land (LeapTo), leaps (LeapAt: the landing
+	                  time) and smashes down: out of the disc, then jump the
+	                  shock wall that rolls out from it (LandAt)
 	     At no health he falls to one knee (fallen), the screen goes black
 	     (curtain: everyone in the fight is moved into the hall), the cut
 	     scene plays (cutscene), and the second half starts at full health.
@@ -54,8 +59,13 @@
 	States (`State`; `StateAt` = workspace:GetServerTimeNow() it began;
 	`Phase` = 1 outside, 2 in the hall): idle, taunt, roam, the moves above,
 	stagger, fallen, curtain, cutscene, beaten, fade, gone. `Enraged` under
-	ENRAGED of the half's health: shorter rests, the rifle fires twice, more
-	beats.
+	ENRAGED of the half's health: he roars first (roar: a blast that throws
+	everyone near him off), then shorter rests, a third rifle shot, more beats.
+
+	Fight v2 (user, 2026-12-02: "its really not that hard to dodge his stuff
+	even without rolling ... he also doesn't move around very often"): he
+	circles closer and faster, rests less, leads his shots, reaches further,
+	leaps, jigs toward you as he fiddles.
 ]]
 
 local Judge = {}
@@ -85,7 +95,7 @@ Judge.GRAB = Vector3.new(1.09, -0.4, -2.81) * S -- his right hand at the end of 
 Judge.OVERHEAD = Vector3.new(0, 2.7, 0.1) * S -- the starsteel held over his head (Heave)
 Judge.HAND = Vector3.new(0.96, 0.64, -1.57) * S -- his right hand as he flicks the coin (Flip)
 Judge.PISTOL = Vector3.new(1.5, 0.62, -2.4) * S -- the pistol's muzzle, drawn (Draw)
-Judge.FIDDLE = Vector3.new(-0.55, 0.95, -0.7) * S -- the fiddle under his chin
+Judge.FIDDLE = Vector3.new(-0.78, 1.15, -1.15) * S -- where the bow meets the strings (judge_clips.py contact_point, the Fiddle pose)
 
 Judge.ENRAGED = 0.4 -- share of the half's health
 
@@ -115,21 +125,26 @@ Judge.COVER = {
 Judge.TAUNT = { duration = 2.6 }
 
 Judge.ROAM = {
-	keep = 30, -- studs off the target he circles at
+	keep = 20, -- studs off the target he circles at (v1 30)
 	step = 0.45,
 	flip = 0.1,
-	speed = 12,
+	speed = 17, -- (v1 12)
 	wander = 7,
-	gap = { 1.0, 1.8 }, -- seconds between moves
-	gapEnraged = { 0.5, 1.0 },
-	ready = 0.45,
+	gap = { 0.6, 1.2 }, -- seconds between moves (v1 1.0 to 1.8)
+	gapEnraged = { 0.3, 0.7 },
+	ready = 0.3,
 }
 
+-- His own walk clip covers this many studs a loop at speed 1 (judge_clips.py
+-- WALK_STUDS at R6 size, times SCALE): the clip's speed is his speed over this.
+Judge.WALK_STRIDE = 4 * 2.6
+
 Judge.RIFLE = {
-	raise = 0.7, -- the rifle comes up to the shoulder
-	track = 1.25, -- the sight line follows the target
-	lock = 0.45, -- locked: the line goes white, the glint; the shot goes at the end
-	again = 0.6, -- enraged: the second shot tracks this long, then locks again
+	raise = 0.6, -- the rifle comes up to the shoulder
+	track = 0.95, -- the sight line follows the target (v1 1.25)
+	lock = 0.35, -- locked: the line goes white, the glint; the shot goes at the end (v1 0.45)
+	again = 0.45, -- each later shot tracks this long, then locks again
+	lead = 0.4, -- while tracking he aims where the target will be this many seconds on: keep running one way and you run into it
 	recover = 0.75,
 	minRange = 14,
 	maxRange = 125,
@@ -138,14 +153,14 @@ Judge.RIFLE = {
 }
 
 function Judge.rifleShots(enraged: boolean): number
-	return if enraged then 2 else 1
+	return if enraged then 3 else 2
 end
 
 -- When shot `i` (1 or 2) locks and fires, seconds into the move.
 function Judge.rifleLock(i: number): number
 	local r = Judge.RIFLE
 	local first = r.raise + r.track
-	return if i == 1 then first else first + r.lock + r.again
+	return if i == 1 then first else first + (i - 1) * (r.lock + r.again)
 end
 
 function Judge.rifleFire(i: number): number
@@ -158,11 +173,11 @@ end
 
 Judge.LEDGER = {
 	open = 0.6, -- the ledger comes out and opens
-	sketch = 1.9, -- drawing: the ink outline grows over the rock
-	recover = 0.7,
-	rockBlast = 11, -- studs round a sketched rock
-	groundBlast = 9, -- round a mark on open ground
-	damage = 26,
+	sketch = 1.3, -- drawing: the ink outline grows over the rock (v1 1.9)
+	recover = 0.6,
+	rockBlast = 14, -- studs round a sketched rock (v1 11)
+	groundBlast = 13, -- round a mark on open ground (v1 9)
+	damage = 30,
 	throw = 60, -- studs a second (Movement Knock)
 	reach = 95,
 }
@@ -176,17 +191,17 @@ function Judge.ledgerDone(): number
 end
 
 Judge.HEELS = {
-	windup = 0.8, -- leaning in, the strip shows
-	aimUntil = 0.5, -- the strip follows the target until here
+	windup = 0.65, -- leaning in, the strip shows (v1 0.8)
+	aimUntil = 0.42, -- the strip follows the target until here
 	lunge = 0.3, -- down the strip: whoever the hand reaches is caught and hurled
-	recover = 0.9,
-	length = 20, -- the strip, from his feet
-	width = 8,
-	travel = 9, -- studs he steps in the lunge
+	recover = 0.8,
+	length = 28, -- the strip, from his feet (v1 20)
+	width = 10,
+	travel = 16, -- studs he steps in the lunge (v1 9)
 	damage = 28,
 	throw = 115, -- studs a second (Movement Knock), out to his right
 	minRange = 0,
-	maxRange = 19,
+	maxRange = 26,
 }
 
 function Judge.heelsDone(): number
@@ -195,15 +210,15 @@ function Judge.heelsDone(): number
 end
 
 Judge.STARSTEEL = {
-	heave = 1.0, -- bends and pulls it out of the sand
+	heave = 0.8, -- bends and pulls it out of the sand
 	hold = 0.55, -- overhead; the disc shows from `warn`
 	warn = 0.5,
 	flight = 1.0,
 	recover = 0.6,
-	radius = 12,
+	radius = 15, -- (v1 12)
 	damage = 30,
 	throw = 70,
-	lead = 0.6, -- aims ahead of a moving target by this share of the flight
+	lead = 0.85, -- aims ahead of a moving target by this share of the flight
 	arc = 26, -- studs the flight rises over the straight line
 	shard = 3.4, -- the rock it lands as (Shared Boulder radius)
 	shardFor = 16, -- seconds it stays
@@ -267,16 +282,17 @@ Judge.HALL = {
 
 Judge.DANCE = {
 	windup = 0.9, -- the fiddle comes up
-	beat = 0.55, -- seconds between rings
-	beats = 6,
-	beatsEnraged = 9,
-	speed = 30, -- studs a second a ring spreads
+	beat = 0.45, -- seconds between rings (v1 0.55)
+	beats = 8,
+	beatsEnraged = 12,
+	speed = 36, -- studs a second a ring spreads (v1 30)
+	walk = 9, -- studs a second he jigs toward his target as he plays
 	band = 3.2, -- studs: a ring is this wide; on the ground inside it as it passes, you are hit
 	reach = 75, -- studs out a ring goes before it fades
 	clear = 2.0, -- studs a player's root must be above its standing height to jump one
-	damage = 14,
+	damage = 18,
 	throw = 34,
-	after = 0.9,
+	after = 0.7,
 }
 
 function Judge.danceBeats(enraged: boolean): number
@@ -295,10 +311,10 @@ end
 
 Judge.WITNESS = {
 	point = 0.9, -- he points out the accused; the lanes are laid at the end of this
-	warn = 1.0, -- the lanes show
+	warn = 0.8, -- the lanes show
 	rush = 0.55, -- seconds a shade takes down its lane
-	stagger = 0.16, -- between shades
-	shades = 5,
+	stagger = 0.13, -- between shades
+	shades = 7, -- (v1 5)
 	width = 6,
 	damage = 20,
 	throw = 45,
@@ -338,6 +354,42 @@ function Judge.coinHeight(t: number): number
 	return w.rise * 4 * p * (1 - p)
 end
 
+-- The leap: he crouches, the disc follows where he will land until
+-- `aimUntil`, he leaps at `crouch` and lands `flight` later; the slam hits
+-- everyone in the disc, then a shock wall rolls out you must jump.
+Judge.LEAP = {
+	crouch = 0.75,
+	aimUntil = 0.6,
+	flight = 0.9, -- in the air
+	smash = 0.55, -- fists down after landing
+	recover = 0.7,
+	lead = 0.5, -- aims this many seconds ahead of a moving target
+	radius = 15, -- the slam
+	damage = 34,
+	throw = 95,
+	minRange = 18,
+	maxRange = 80,
+	wave = { speed = 52, band = 3.4, reach = 46, clear = 2.0, damage = 16, throw = 45, height = 3.2 },
+}
+
+function Judge.leapLand(): number
+	return Judge.LEAP.crouch + Judge.LEAP.flight
+end
+
+function Judge.leapDone(): number
+	return Judge.leapLand() + Judge.LEAP.smash + Judge.LEAP.recover
+end
+
+-- The roar as he is first enraged: at `blast` everyone within `radius` is
+-- thrown off him.
+Judge.ROAR = {
+	duration = 2.0,
+	blast = 0.75,
+	radius = 26,
+	damage = 12,
+	throw = 120,
+}
+
 Judge.BEATEN = {
 	bow = 3.0, -- he lowers the fiddle and bows
 	black = 1.6, -- fade: black, everyone back outside at `move`
@@ -346,7 +398,8 @@ Judge.BEATEN = {
 
 -- Which face he wears (the head's TextureID; tools/monsters/judge_face.py).
 function Judge.faceFor(state: string): string
-	if state == "taunt" or state == "dance" or state == "cutscene" or state == "wager" or state == "witness" then
+	if state == "taunt" or state == "dance" or state == "cutscene" or state == "wager" or state == "witness"
+		or state == "roar" or state == "leap" then
 		return "grin"
 	elseif state == "fallen" or state == "stagger" or state == "beaten" then
 		return "hurt"
