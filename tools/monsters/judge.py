@@ -65,8 +65,9 @@ Layout (Roblox axes: x right, y up, -z ahead; R6 size, then SCALE):
 
 Run (Blender 5.2, headless):
   blender --background --factory-startup --python tools/monsters/judge.py -- <outdir> [render] [only=front,hero,...]
-  (an ABSOLUTE <outdir>; views include phase2, fiddle (fiddle_0/3/5 and _top:
-  points along the bow stroke) and point; "export" writes judge.glb and
+  (an ABSOLUTE <outdir>; views include phase2, bald (bald_front/_34/_side/
+  _back34: the bare head up close), fiddle (fiddle_0/3/5 and _top: points
+  along the bow stroke) and point; "export" writes judge.glb and
   Shared.Tables.JudgeMesh; "poses=<json>" renders a key pose per clip)
 """
 import json
@@ -418,30 +419,65 @@ JOINTS = {  # Roblox R6 Motor6D C0 points on the Torso
 TORSO_Y = 3.0
 
 # ---------------------------------------------------------------- the head (head space: y up from its base on the torso)
-HEAD_H = 1.4
-DOME0 = 1.14  # the crown rounds off above this, under the hat (the faces reach 1.13)
-# Pear-shaped: narrower at the temples, widest through the jaw and jowls,
-# tucked in underneath to a thick neck (the painted reference). Each table is
-# (height, value); a smooth monotone spline runs through the points.
-# v6 (user, 2026-12-02: "i dont want judge holden's chin to be pointed, i
-# just want the front of his head to be like a trapazoid. but curved ... the
-# chad face shape ... with the big chin"): no chin knob; the whole front of
-# the face leans forward as it goes down (ZF), so from the side the head is a
-# curved trapezoid, a narrow brow over a deep, heavy jaw; from the front the
-# jaw is a little wider than the temples (RX). The front stays a block with
-# rounded corners (PWF), the back round.
-# v5 (commit 653d39f): an upright flat face with a small block chin jutting
-# out under the mouth, which read as pointed in profile. v4 was the pear
-# (jowls 0.76 against temples 0.585, round rings): commit 3242d78.
-RX = [(0.0, 0.63), (0.04, 0.68), (0.12, 0.705), (0.3, 0.705), (0.5, 0.69), (0.72, 0.66), (0.95, 0.625), (DOME0, 0.61)]
-ZF = [(0.0, 0.64), (0.03, 0.73), (0.08, 0.785), (0.15, 0.8), (0.3, 0.775), (0.5, 0.715), (0.72, 0.655), (0.95, 0.61), (DOME0, 0.59)]
-ZB = [(0.0, 0.5), (0.25, 0.565), (0.6, 0.615), (0.9, 0.635), (DOME0, 0.62)]
-# squareness of each ring (2 is an ellipse, higher is boxier): the front half
-# (PWF) is a block with rounded corners, hardest at the jaw; the back half
-# (PWB) stays round
-PWF = [(0.0, 5.0), (0.3, 4.6), (0.6, 3.8), (0.95, 3.2), (DOME0, 2.7)]
-PWB = [(0.0, 2.5), (DOME0, 2.2)]
-
+# v7 (user, 2026-12-03: "can we make his chin more chiseled and his head shape
+# jsut more chad like in general? lets htink of a completely new head type
+# that looks more polished"): a new kind of head. Not stacked rings any more
+# but a box-modelled cage, smoothed (Catmull-Clark, HEAD_SUBDIV levels) with
+# creased edges, the way polished stylized game heads are made: flat planes
+# meeting in crisp, rounded edges.
+#   front: a flat face plate (the faces sit on it), square cheekbones, the jaw
+#          the widest part with sharp corners, a straight jawline down to a
+#          broad, square, jutting chin with a faint cleft
+#   side:  the jaw's lower edge one crisp diagonal from the chin up to the
+#          corner under the ear, the chin standing out in front of the face,
+#          the forehead sloping back into a round skull; a thick neck below
+# Each CAGE row is one loop round the head: 9 points from the front centre
+# (c0) round his right side (+x) to the back centre (c8), mirrored for the
+# left; (x, y, z) in head space (y up from the base on the torso, front -z).
+# The smoothing pulls the surface inside the cage, most where it is round.
+# v6 (commit 5d53b25) and earlier were ring heads (a curved trapezoid, a pear).
+CAGE = [
+    # r0 the neck's base, on the torso
+    [(0, 0, -0.36), (0.2, 0, -0.35), (0.34, 0, -0.3), (0.43, 0, -0.19), (0.47, 0, -0.05),
+     (0.47, 0, 0.1), (0.43, 0, 0.25), (0.28, 0, 0.36), (0, 0, 0.4)],
+    # r1 the neck's top: under the chin's flat underside, the jaw and the nape
+    [(0, 0.05, -0.42), (0.2, 0.05, -0.41), (0.35, 0.05, -0.36), (0.45, 0.08, -0.22), (0.5, 0.13, -0.06),
+     (0.5, 0.16, 0.1), (0.45, 0.22, 0.27), (0.3, 0.25, 0.38), (0, 0.26, 0.42)],
+    # r2 the jaw's lower edge, in profile an L: the chin's bottom edge, then
+    # the jawline running back almost level to a low jaw corner under the ear
+    [(0, 0.06, -0.755), (0.2, 0.06, -0.75), (0.37, 0.07, -0.72), (0.56, 0.11, -0.5), (0.68, 0.16, -0.2),
+     (0.7, 0.2, 0.04), (0.62, 0.3, 0.3), (0.4, 0.34, 0.5), (0, 0.35, 0.55)],
+    # r3 the chin's top (its front stands straight up from the bottom edge, a
+    # little proud of the face) and the jaw's flat sides, the widest part
+    [(0, 0.28, -0.765), (0.2, 0.28, -0.76), (0.39, 0.29, -0.73), (0.6, 0.33, -0.5), (0.71, 0.4, -0.18),
+     (0.72, 0.45, 0.06), (0.63, 0.5, 0.36), (0.42, 0.52, 0.56), (0, 0.52, 0.61)],
+    # r4 the mouth: the face plate, the cheeks hollow under the cheekbones
+    [(0, 0.48, -0.73), (0.25, 0.48, -0.73), (0.47, 0.49, -0.69), (0.57, 0.53, -0.47), (0.61, 0.58, -0.17),
+     (0.64, 0.6, 0.1), (0.61, 0.62, 0.37), (0.42, 0.63, 0.58), (0, 0.63, 0.63)],
+    # r5 the cheekbones, at the eyes
+    [(0, 0.8, -0.73), (0.27, 0.8, -0.73), (0.5, 0.8, -0.69), (0.66, 0.79, -0.43), (0.69, 0.8, -0.15),
+     (0.69, 0.8, 0.12), (0.63, 0.8, 0.4), (0.44, 0.8, 0.6), (0, 0.8, 0.65)],
+    # r6 the brow; from here up the head narrows, so the jaw is its widest part
+    [(0, 1.05, -0.72), (0.27, 1.05, -0.72), (0.5, 1.05, -0.67), (0.6, 1.05, -0.42), (0.63, 1.05, -0.14),
+     (0.63, 1.05, 0.12), (0.58, 1.05, 0.41), (0.42, 1.05, 0.61), (0, 1.05, 0.66)],
+    # r7 a high forehead, nearly upright (the hat's brim crosses here)
+    [(0, 1.32, -0.68), (0.26, 1.32, -0.67), (0.46, 1.32, -0.62), (0.56, 1.32, -0.39), (0.59, 1.32, -0.13),
+     (0.59, 1.32, 0.12), (0.55, 1.32, 0.39), (0.39, 1.32, 0.59), (0, 1.32, 0.64)],
+    # r8 the skull's top edge: broad and fairly flat, not a dome
+    [(0, 1.5, -0.55), (0.22, 1.5, -0.54), (0.37, 1.5, -0.5), (0.46, 1.5, -0.32), (0.49, 1.5, -0.1),
+     (0.49, 1.5, 0.1), (0.45, 1.5, 0.32), (0.32, 1.5, 0.5), (0, 1.5, 0.54)],
+]
+DOME_LIFT = 0.06          # the crown's middle above r8 (the top cap)
+JAW_ROW = 2
+CHIN_EDGE_CREASE = 1.0    # the chin's bottom edge, c0 to c2 (1 = a hard edge)
+JAW_CREASE = 0.95         # the jawline, c2 to c5
+CHIN_CREASE = 0.9         # the chin's corners, c2 from the jaw edge up to r3
+RAMUS_CREASE = 0.8        # the jaw's back edge, c5 from the jaw edge up to r3
+PLANE_CREASE = 0.5        # where the face plate turns into the sides, c3 from r3 to r6
+HEAD_SUBDIV = 3
+HEAD_TRIS = 9000          # decimated to about this after smoothing
+CLEFT = (0.014, 0.06, (0.08, 0.22))
+HAT_WIDE = 1.08          # the hat's crown and band, wider for the v7 skull (0.665 radius before)  # the chin's cleft: depth, half width, from and to heights
 
 
 def _smooth(table, y):
@@ -474,74 +510,122 @@ def _smooth(table, y):
     return vs[-1]
 
 
+_HEAD_BVH = None  # the head's surface in head space (build_head_mesh), for head_side_x
+
+
 def head_side_x(y, z):
-    """The head's half width at height y and depth z (its side surface)."""
-    rx = _smooth(RX, y)
-    depth, pw = (_smooth(ZF, y), _smooth(PWF, y)) if z < 0 else (_smooth(ZB, y), _smooth(PWB, y))
-    return rx * max(0.0, 1 - abs(z / depth) ** pw) ** (1 / pw)
+    """The head's half width at height y and depth z (its side surface): a ray
+    from the right, against the built head."""
+    hit = _HEAD_BVH.ray_cast(Vector((2.0, y, z)), Vector((-1.0, 0.0, 0.0)))[0]
+    return hit.x if hit is not None else 0.6
 
 
-def _head_rings():
-    ys = [i * 0.015 for i in range(10)]                                # the chin's underside, fine
-    ys += [0.15 + i * (0.8 / 34) for i in range(34)]                   # the face
-    ys += [0.95 + i * ((HEAD_H - 0.95) / 11) for i in range(1, 12)]    # forehead and crown
-    return ys
+def _cage_loop(row):
+    """CAGE row as 16 points round the head: k 0 front centre, 1..7 his right
+    side, 8 the back centre, 9..15 his left side."""
+    half = [Vector(q) for q in CAGE[row]]
+    return half + [Vector((-q.x, q.y, q.z)) for q in half[7:0:-1]]
 
 
-def _head_angles():
-    front = [-math.pi + math.pi * k / 48 for k in range(48)]  # the half facing -z, dense
-    back = [math.pi * k / 22 for k in range(22)]
-    return front + back
+def _cap(t, loop, lift):
+    """Close a 16-vertex loop with a 4 x 4 grid of quads (corners at k 2, 6,
+    10, 14), the inside points a Coons patch raised by `lift` in the middle."""
+    A = [loop[k] for k in (14, 15, 0, 1, 2)]    # front, left to right (j 0)
+    B = [loop[k] for k in (2, 3, 4, 5, 6)]      # right side, front to back (i 4)
+    C = [loop[k] for k in (10, 9, 8, 7, 6)]     # back, left to right (j 4)
+    D = [loop[k] for k in (14, 13, 12, 11, 10)]  # left side, front to back (i 0)
+    g = {}
+    for i in range(5):
+        for j in range(5):
+            if j == 0:
+                g[i, j] = A[i]
+            elif j == 4:
+                g[i, j] = C[i]
+            elif i == 0:
+                g[i, j] = D[j]
+            elif i == 4:
+                g[i, j] = B[j]
+            else:
+                u, v = i / 4, j / 4
+                a, c, d, b = A[i].co, C[i].co, D[j].co, B[j].co
+                q = ((1 - v) * a + v * c + (1 - u) * d + u * b
+                     - ((1 - u) * (1 - v) * A[0].co + u * (1 - v) * A[4].co
+                        + (1 - u) * v * C[0].co + u * v * C[4].co))
+                q.y += lift * math.sin(math.pi * u) * math.sin(math.pi * v)
+                g[i, j] = t.verts.new(q)
+    for i in range(4):
+        for j in range(4):
+            t.faces.new((g[i, j], g[i + 1, j], g[i + 1, j + 1], g[i, j + 1]))
+
+
+def _through(t, mods):
+    """`t` run through Blender modifiers [(type, {settings})]: a new bmesh."""
+    me = bpy.data.meshes.new("HeadWork")
+    t.to_mesh(me)
+    t.free()
+    obj = bpy.data.objects.new("HeadWork", me)
+    bpy.context.scene.collection.objects.link(obj)
+    for kind, settings in mods:
+        m = obj.modifiers.new(kind, kind)
+        for k, v in settings.items():
+            setattr(m, k, v)
+    ev = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    out = bpy.data.meshes.new_from_object(ev)
+    r = bmesh.new()
+    r.from_mesh(out)
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(me)
+    bpy.data.meshes.remove(out)
+    return r
 
 
 def build_head_mesh():
-    """The custom head in head space with front-projected UVs."""
+    """The head (v7): the CAGE smoothed with creases, a chin cleft, front-projected UVs."""
+    global _HEAD_BVH
+    from mathutils.bvhtree import BVHTree
     t = bmesh.new()
-    angles = _head_angles()
-    rings = []
-    for y in _head_rings():
-        yy = min(y, DOME0)
-        f = 1.0
-        if y > DOME0:
-            u = (y - DOME0) / (HEAD_H - DOME0)
-            f = max(0.0, 1 - u ** 2.2) ** (1 / 2.2)
-        rx, zf, zb = _smooth(RX, yy) * f, _smooth(ZF, yy) * f, _smooth(ZB, yy) * f
-        pwf, pwb = _smooth(PWF, yy), _smooth(PWB, yy)
-        if y >= HEAD_H - 1e-6:
-            rings.append([t.verts.new((0, HEAD_H, (zb - zf) / 2))])
-            continue
-        ring = []
-        for a in angles:
-            c, s = math.cos(a), math.sin(a)
-            pw = pwf if s < 0 else pwb  # both give (rx, 0) at the sides, so the halves meet
-            x = rx * math.copysign(abs(c) ** (2 / pw), c)
-            depth = zf if s < 0 else zb
-            z = depth * math.copysign(abs(s) ** (2 / pw), s)
-            ring.append(t.verts.new((x, y, z)))
-        rings.append(ring)
-    n = len(angles)
-    for a, c in zip(rings, rings[1:]):
-        if len(c) == 1:
-            for k in range(n):
-                t.faces.new((a[k], a[(k + 1) % n], c[0]))
-        else:
-            for k in range(n):
-                t.faces.new((a[k], a[(k + 1) % n], c[(k + 1) % n], c[k]))
-    t.faces.new(rings[0])  # flat base, sitting on the torso
+    loops = [[t.verts.new(q) for q in _cage_loop(r)] for r in range(len(CAGE))]
+    for a, c in zip(loops, loops[1:]):
+        for k in range(16):
+            t.faces.new((a[k], a[(k + 1) % 16], c[(k + 1) % 16], c[k]))
+    _cap(t, loops[-1], DOME_LIFT)
+    _cap(t, loops[0], 0.0)
     bmesh.ops.recalc_face_normals(t, faces=t.faces)
+    crease = t.edges.layers.float.get("crease_edge") or t.edges.layers.float.new("crease_edge")
+    jaw = loops[JAW_ROW]
+    for k in range(16):                                 # the jaw's lower edge, c0..c5 both sides
+        outer = k + 1 if k < 8 else 16 - k              # the edge's outer column
+        if outer <= 5:
+            t.edges.get((jaw[k], jaw[(k + 1) % 16]))[crease] = CHIN_EDGE_CREASE if outer <= 2 else JAW_CREASE
+    for k, value in ((2, CHIN_CREASE), (14, CHIN_CREASE), (5, RAMUS_CREASE), (11, RAMUS_CREASE)):
+        t.edges.get((jaw[k], loops[JAW_ROW + 1][k]))[crease] = value
+    for k in (3, 13):
+        for r in range(3, 6):
+            t.edges.get((loops[r][k], loops[r + 1][k]))[crease] = PLANE_CREASE
+    t = _through(t, [("SUBSURF", {"levels": HEAD_SUBDIV, "render_levels": HEAD_SUBDIV, "use_creases": True})])
+    depth, w, (lo, hi) = CLEFT
+    for v in t.verts:
+        x, y, z = v.co
+        if z < -0.6 and abs(x) < w and lo < y < hi:
+            v.co.z += depth * (0.5 + 0.5 * math.cos(math.pi * x / w)) * math.sin(math.pi * (y - lo) / (hi - lo))
+    tris = sum(len(f.verts) - 2 for f in t.faces)
+    t = _through(t, [("DECIMATE", {"ratio": min(1.0, HEAD_TRIS / tris)})])
+    bmesh.ops.triangulate(t, faces=[f for f in t.faces if len(f.verts) > 4])
+    bmesh.ops.recalc_face_normals(t, faces=t.faces)
+    _HEAD_BVH = BVHTree.FromBMesh(t)
 
     # front projection of the face box; faces turned away get plain skin
     uv = t.loops.layers.uv.new("UVMap")
     X = face.TEX
     for fc in t.faces:
         fc.normal_update()
-        away = fc.normal.z > 0.05 or fc.normal.y < -0.6  # the back (+z), and the chin's underside
+        away = fc.normal.z > 0.05 or fc.normal.y < -0.6  # the back (+z), and under the jaw
         for lp in fc.loops:
             if away:
                 lp[uv].uv = face.SKIN_CORNER
             else:
-                p = lp.vert.co
-                lp[uv].uv = ((p.x - X["x0"]) / (X["x1"] - X["x0"]), (p.y - X["y0"]) / (X["y1"] - X["y0"]))
+                q = lp.vert.co
+                lp[uv].uv = ((q.x - X["x0"]) / (X["x1"] - X["x0"]), (q.y - X["y0"]) / (X["y1"] - X["y0"]))
     bmesh.ops.transform(t, matrix=C4, verts=t.verts)
     return t
 
@@ -606,14 +690,16 @@ def build_head(p, expr="calm"):
     build_ear(p, "right")
     build_ear(p, "left")
     hat = Piece("Head_Hat", "hat")
-    y0 = 1.16
+    y0 = 1.26  # v7: higher, so more forehead shows and the long head reads tall (1.16 before)
+    wide = HAT_WIDE
     hat.rev([(0, 0), (1.26, 0), (1.34, 0.06), (1.35, 0.09), (1.27, 0.075), (0.7, 0.06), (0, 0.06)],
-            at=(0, y0, 0.01), segs=48)
+            at=(0, y0, 0.01), segs=48, scale=(1.05, 1, 1.05))
     hat.rev([(0, 0.03), (0.665, 0.03), (0.655, 0.36), (0.63, 0.47), (0.58, 0.51), (0.3, 0.515), (0, 0.51)],
-            at=(0, y0, 0.01), segs=40)
+            at=(0, y0, 0.01), segs=40, scale=(wide, 1, wide))
     hat.done(p)
     band = Piece("Head_HatBand", "band")
-    band.rev([(0.655, 0.06), (0.68, 0.06), (0.675, 0.15), (0.65, 0.15)], at=(0, y0, 0.01), segs=40, closed=True)
+    band.rev([(0.655, 0.06), (0.68, 0.06), (0.675, 0.15), (0.65, 0.15)], at=(0, y0, 0.01), segs=40, closed=True,
+             scale=(wide, 1, wide))
     band.done(p)
     return head
 
@@ -1328,6 +1414,14 @@ def main():
         show_outfit(2, props=False)
         render(out, "phase2", camera("CamPhase2", (0, mid + 4, -90), (0, mid, 0), ortho=sheet), (900, 1150))
         render(out, "phase2_side", camera("CamPhase2S", (60, mid + 10, -60), (0, mid, 0), ortho=sheet), (900, 1150))
+    # The bare head up close (the hall look): its shape with nothing on it.
+    for name, at, size in (("bald_front", (0, 0.4, -9.5), 1), ("bald_34", (6.2, 1.2, -7.2), 1),
+                           ("bald_side", (9.5, 0.4, 0), 1), ("bald_back34", (6.5, 1.6, 6.8), 1)):
+        if want(name) or want("bald"):
+            apply_pose(j, "rest")
+            show_outfit(2, props=False)
+            look = (0, hc - 0.1, 0)
+            render(out, name, camera(f"Cam{name}", (at[0], look[1] + at[1], at[2]), look, lens=55), (900, 900))
     # The fiddling, at a few points of the stroke: the bow must cross the strings in each.
     chest = (TORSO_Y + 0.8) * SCALE
     for i in (0, 3, 5):

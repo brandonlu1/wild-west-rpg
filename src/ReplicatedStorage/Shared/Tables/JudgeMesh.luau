@@ -40,11 +40,11 @@ JudgeMesh.pieces = {
 	["Fiddle_Ebony"] = { part = "Left Arm", cframe = CFrame.new(0.3502, -0.7657, -0.6260), size = Vector3.new(1.5120, 1.2985, 0.3836), color = { 28, 24, 22 }, prop = "Fiddle" }, -- 672 tris
 	["Fiddle_Neck"] = { part = "Left Arm", cframe = CFrame.new(-0.0618, -1.1096, -0.5747), size = Vector3.new(0.7102, 0.5971, 0.2125), color = { 112, 58, 32 }, prop = "Fiddle" }, -- 600 tris
 	["Fiddle_Strings"] = { part = "Left Arm", cframe = CFrame.new(0.3514, -0.8252, -0.6722), size = Vector3.new(1.0329, 0.8035, 0.1916), color = { 206, 204, 196 }, prop = "Fiddle" }, -- 112 tris
-	["Head"] = { part = "Head", cframe = CFrame.new(0.0000, 0.2000, -0.0825), size = Vector3.new(1.4100, 1.4000, 1.4350), color = { 235, 232, 232 }, texture = "face" }, -- 7558 tris
-	["Head_EarLeft"] = { part = "Head", cframe = CFrame.new(-0.6626, 0.2103, 0.1279), size = Vector3.new(0.1196, 0.4131, 0.2473), color = { 235, 232, 232 }, texture = "ears" }, -- 464 tris
-	["Head_EarRight"] = { part = "Head", cframe = CFrame.new(0.6629, 0.2103, 0.1287), size = Vector3.new(0.1189, 0.4131, 0.2478), color = { 235, 232, 232 }, texture = "ears" }, -- 380 tris
-	["Head_Hat"] = { part = "Head", cframe = CFrame.new(0.0000, 0.9175, 0.0100), size = Vector3.new(2.7000, 0.5150, 2.7000), color = { 46, 39, 34 }, outfit = 1 }, -- 880 tris
-	["Head_HatBand"] = { part = "Head", cframe = CFrame.new(0.0000, 0.7650, 0.0100), size = Vector3.new(1.3600, 0.0900, 1.3600), color = { 82, 66, 52 }, outfit = 1 }, -- 320 tris
+	["Head"] = { part = "Head", cframe = CFrame.new(0.0000, 0.2745, -0.0595), size = Vector3.new(1.4089, 1.5489, 1.3966), color = { 235, 232, 232 }, texture = "face" }, -- 9000 tris
+	["Head_EarLeft"] = { part = "Head", cframe = CFrame.new(-0.6736, 0.2103, 0.1279), size = Vector3.new(0.1096, 0.4131, 0.2473), color = { 235, 232, 232 }, texture = "ears" }, -- 464 tris
+	["Head_EarRight"] = { part = "Head", cframe = CFrame.new(0.6737, 0.2103, 0.1287), size = Vector3.new(0.1092, 0.4131, 0.2478), color = { 235, 232, 232 }, texture = "ears" }, -- 380 tris
+	["Head_Hat"] = { part = "Head", cframe = CFrame.new(0.0000, 1.0175, 0.0100), size = Vector3.new(2.8350, 0.5150, 2.8350), color = { 46, 39, 34 }, outfit = 1 }, -- 880 tris
+	["Head_HatBand"] = { part = "Head", cframe = CFrame.new(0.0000, 0.8650, 0.0100), size = Vector3.new(1.4688, 0.0900, 1.4688), color = { 82, 66, 52 }, outfit = 1 }, -- 320 tris
 	["LeftArm_Bare"] = { part = "Left Arm", cframe = CFrame.new(0.0000, 0.0000, 0.0000), size = Vector3.new(1.0600, 2.0400, 1.0600), color = { 235, 232, 232 }, outfit = 2 }, -- 188 tris
 	["LeftArm_Cuff"] = { part = "Left Arm", cframe = CFrame.new(-0.0000, -0.4900, 0.0000), size = Vector3.new(1.2600, 0.3000, 1.2600), color = { 74, 56, 43 }, outfit = 1 }, -- 108 tris
 	["LeftArm_CuffEdge"] = { part = "Left Arm", cframe = CFrame.new(0.0000, -0.6250, 0.0000), size = Vector3.new(1.2700, 0.0500, 1.2700), color = { 140, 90, 52 }, outfit = 1 }, -- 12 tris
