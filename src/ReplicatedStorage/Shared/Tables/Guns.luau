@@ -101,7 +101,7 @@ local Guns: { [string]: Gun } = {
 	TrailbossRepeater = {
 		name = "Trailboss Repeater",
 		class = "Rifle",
-		damage = 26,
+		damage = 260, -- TEST BOOST x10 (user 2026-12-02, "make our rifle do 1000% dmg"); the design's is 26
 		shotsPerSecond = 2.2,
 		holds = 12,
 		reloadSeconds = 3.2,
@@ -110,7 +110,7 @@ local Guns: { [string]: Gun } = {
 		bulletDrop = 12,
 		headshot = 2,
 		weight = "Gunshot",
-		damagePerSecond = 36.1,
+		damagePerSecond = 361, -- x10 with the test boost (design 36.1)
 		signature = { name = "Lever Rush", cooldown = 10, text = "Four quick shots." },
 		clips = {
 			idle = "rifleIdle",
