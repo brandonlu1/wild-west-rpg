@@ -1,0 +1,86 @@
+{
+  "Saguaro": {
+    "size": [
+      7.495,
+      14.88,
+      3.912
+    ],
+    "boxCentreAboveGround": 7.086,
+    "sink": 0.35,
+    "triangles": 3648,
+    "mapSize": 1024,
+    "maps": [
+      "Saguaro_Color.png"
+    ]
+  },
+  "SaguaroYoung": {
+    "size": [
+      2.081,
+      7.466,
+      2.007
+    ],
+    "boxCentreAboveGround": 3.375,
+    "sink": 0.35,
+    "triangles": 648,
+    "mapSize": 512,
+    "maps": [
+      "SaguaroYoung_Color.png"
+    ]
+  },
+  "BarrelCactus": {
+    "size": [
+      2.971,
+      2.909,
+      2.415
+    ],
+    "boxCentreAboveGround": 0.948,
+    "sink": 0.35,
+    "triangles": 1692,
+    "mapSize": 512,
+    "maps": [
+      "BarrelCactus_Color.png"
+    ]
+  },
+  "SageBush": {
+    "size": [
+      4.359,
+      2.935,
+      4.098
+    ],
+    "boxCentreAboveGround": 1.052,
+    "sink": 0.35,
+    "triangles": 1847,
+    "mapSize": 512,
+    "maps": [
+      "SageBush_Color.png"
+    ]
+  },
+  "DryBrush": {
+    "size": [
+      5.316,
+      3.526,
+      4.371
+    ],
+    "boxCentreAboveGround": 1.319,
+    "sink": 0.35,
+    "triangles": 2124,
+    "mapSize": 256,
+    "maps": [
+      "DryBrush_Color.png"
+    ]
+  },
+  "GrassTuft": {
+    "size": [
+      2.329,
+      1.748,
+      2.448
+    ],
+    "boxCentreAboveGround": 0.518,
+    "sink": 0.35,
+    "triangles": 504,
+    "mapSize": 128,
+    "maps": [
+      "GrassTuft_Color.png"
+    ]
+  }
+}
