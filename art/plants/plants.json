@@ -43,13 +43,13 @@
   },
   "SageBush": {
     "size": [
-      4.169,
-      3.558,
-      3.897
+      4.359,
+      2.935,
+      4.098
     ],
-    "boxCentreAboveGround": 1.398,
+    "boxCentreAboveGround": 1.052,
     "sink": 0.35,
-    "triangles": 2128,
+    "triangles": 1847,
     "mapSize": 512,
     "maps": [
       "SageBush_Color.png"
@@ -57,13 +57,13 @@
   },
   "DryBrush": {
     "size": [
-      5.316,
-      3.526,
-      4.371
+      5.954,
+      3.458,
+      7.045
     ],
-    "boxCentreAboveGround": 1.319,
+    "boxCentreAboveGround": 1.334,
     "sink": 0.35,
-    "triangles": 2124,
+    "triangles": 3350,
     "mapSize": 256,
     "maps": [
       "DryBrush_Color.png"

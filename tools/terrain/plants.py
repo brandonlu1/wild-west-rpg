@@ -385,50 +385,43 @@ def barrel_cactus():
 
 
 def sage_bush():
-    """A small desert shrub in bloom: a woody trunk that shows above the sand
-    (user 2026-12-03: "a body that shows above the ground"), forking into a
-    branch for every leafy clump of the crown, roots flaring into the sand,
-    and a few yellow daisies standing above it on short stalks."""
+    """A low dome of leafy clumps with a few yellow daisies standing above it
+    on short stalks (a desert shrub in bloom), stems showing at the foot."""
     m = Mesh()
     rnd = random.Random(61)
-    LIFT = 0.8  # the crown sits this much higher than a bush on the ground, so the trunk shows
-    fork = Vector((0.1, 0.95, -0.05))
-    stalk(m, [Vector((0, -SINK, 0)), Vector((0.04, 0.3, 0.02)), Vector((0.09, 0.65, -0.03)), fork], 0.21, 0.14,
-          sides=6, part=STEM, tone=0.3, t0=0.0, t1=0.35)
-    for k in range(4):
-        th = 2 * math.pi * k / 4 + 0.6 + rnd.uniform(-0.25, 0.25)
-        out = Vector((math.cos(th), 0, math.sin(th)))
-        stalk(m, [Vector((0, 0.25, 0)) + out * 0.05, out * 0.38 + Vector((0, 0.04, 0)), out * 0.62 + Vector((0, -SINK, 0))],
-              0.11, 0.06, sides=5, part=STEM, tone=0.2, t0=0.0, t1=0.15)
-    spots = [((0, 1.0 + LIFT, 0), 0.85)]
+    spots = [((0, 1.0, 0), 0.85)]
     for k in range(6):
         th = 2 * math.pi * k / 6 + rnd.uniform(-0.2, 0.2)
-        rr = rnd.uniform(1.1, 1.35)
-        spots.append(((math.cos(th) * rr, rnd.uniform(0.5, 0.65) + LIFT, math.sin(th) * rr * 0.9), rnd.uniform(0.6, 0.72)))
+        rr = rnd.uniform(1.15, 1.4)
+        spots.append(((math.cos(th) * rr, rnd.uniform(0.5, 0.65), math.sin(th) * rr * 0.9), rnd.uniform(0.6, 0.72)))
     for k in range(3):
         th = 2 * math.pi * k / 3 + 0.5
-        spots.append(((math.cos(th) * 0.6, rnd.uniform(1.35, 1.5) + LIFT, math.sin(th) * 0.55), rnd.uniform(0.52, 0.6)))
+        spots.append(((math.cos(th) * 0.6, rnd.uniform(1.35, 1.5), math.sin(th) * 0.55), rnd.uniform(0.52, 0.6)))
     for i, (c, r) in enumerate(spots):
-        c = Vector(c)
-        # a branch from the fork into the clump's middle, bowed upward (its end is buried in the clump)
-        start = fork + Vector((rnd.uniform(-0.06, 0.06), rnd.uniform(-0.12, 0.0), rnd.uniform(-0.06, 0.06)))
-        bow = (start + c) / 2 + Vector((0, 0.18, 0))
-        stalk(m, [start, bow, c], 0.1 if i else 0.12, 0.05, sides=5, part=STEM, tone=i / len(spots), t0=0.3, t1=0.8)
         leafy(m, c, (r * 0.92, r * 0.74, r * 0.92), 60 + i, leaves=28, core_subdiv=1, tone=rnd.random())
     for k in range(6):
+        th = 2 * math.pi * k / 6 + 0.4
+        out = Vector((math.cos(th), 0, math.sin(th)))
+        stalk(m, [Vector((0, -SINK, 0)) + out * 0.15, Vector((0, 0.15, 0)) + out * 0.9, Vector((0, 0.4, 0)) + out * 1.4],
+              0.08, 0.045, part=STEM, tone=k / 6)
+    for k in range(6):
         th = 2 * math.pi * k / 6 + rnd.uniform(-0.3, 0.3)
-        rr = rnd.uniform(0.4, 1.25)
-        foot = Vector((math.cos(th) * rr, 1.0 + LIFT, math.sin(th) * rr * 0.9))
-        top = foot + Vector((math.cos(th) * 0.22, rnd.uniform(0.95, 1.2), math.sin(th) * 0.22))
-        stalk(m, [foot, (foot + top) / 2 + Vector((0.05, 0, 0)), top], 0.035, 0.025, part=STEM, cap=False, t0=0.6, t1=0.9)
+        rr = rnd.uniform(0.4, 1.3)
+        foot = Vector((math.cos(th) * rr, 1.0, math.sin(th) * rr * 0.9))
+        top = foot + Vector((math.cos(th) * 0.25, rnd.uniform(1.15, 1.45), math.sin(th) * 0.25))
+        stalk(m, [foot, (foot + top) / 2 + Vector((0.05, 0, 0)), top], 0.035, 0.025, part=STEM, cap=False)
         flower(m, top - Vector((0, 0.05, 0)), Vector((math.cos(th) * 0.4, 1, math.sin(th) * 0.4)), 0.24, 7, PETALS,
                seed=70 + k)
     return m.finish("SageBush")
 
 
 def dry_brush():
-    """A wide, dense tangle of bare twigs, three levels of branching, a few
-    small olive tufts: low enough to step over, thick enough to hide a snake."""
+    """A low, wide, dense tangle of bare twigs on a woody body that shows above
+    the sand (user 2026-12-03: "a body that shows above the ground"; the
+    design's rattlesnakes hide in brush): a stubby trunk with roots flaring
+    into the sand, four gnarled limbs reaching out low, and the twigs
+    (three levels of branching, a few small olive tufts) growing out of those.
+    Low enough to step over, thick enough to hide a snake."""
     m = Mesh()
     rnd = random.Random(77)
 
@@ -439,7 +432,7 @@ def dry_brush():
         for s_ in range(segs):
             d = (d + Vector((rnd.uniform(-0.3, 0.3), rnd.uniform(-0.08, 0.12), rnd.uniform(-0.3, 0.3)))).normalized()
             pts.append(pts[-1] + d * (length / segs))
-        stalk(m, pts, r0, r0 * 0.4, sides=3, part=STEM, tone=tone)
+        stalk(m, pts, r0, r0 * 0.4, sides=3, part=STEM, tone=tone, t0=0.3 if depth == 0 else 0.5)
         if depth < 2:
             for k in range(3 if depth == 0 else 2):
                 at = rnd.uniform(0.35, 0.85)
@@ -447,15 +440,35 @@ def dry_brush():
                 base = pts[i] + (pts[i + 1] - pts[i]) * (at * segs - i)
                 side = Vector((rnd.uniform(-1, 1), rnd.uniform(0.1, 0.7), rnd.uniform(-1, 1)))
                 twig(base, (d + side * 0.9).normalized(), length * rnd.uniform(0.45, 0.65), r0 * 0.6, depth + 1, tone)
-        elif rnd.random() < 0.35:
-            leafy(m, pts[-1], (0.17, 0.13, 0.17), rnd.randint(0, 999), leaves=8, leaf=(0.2, 0.13, 0.04), core_subdiv=1,
+        elif rnd.random() < 0.5:
+            leafy(m, pts[-1], (0.17, 0.13, 0.17), rnd.randint(0, 999), leaves=6, leaf=(0.2, 0.13, 0.04), core_subdiv=1,
                   tone=rnd.random())
 
-    for k in range(9):
-        th = 2 * math.pi * k / 9 + rnd.uniform(-0.2, 0.2)
-        tilt = rnd.uniform(0.9, 1.7)
-        twig(Vector((math.cos(th) * 0.15, -SINK, math.sin(th) * 0.15)),
-             Vector((math.cos(th) * tilt, 1.0, math.sin(th) * tilt)), rnd.uniform(2.2, 2.9), 0.11, 0, k / 9)
+    # the body: a short thick trunk, leaning a little, roots into the sand
+    fork = Vector((0.08, 0.52, -0.03))
+    stalk(m, [Vector((0, -SINK, 0)), Vector((0.03, 0.12, 0.02)), Vector((0.06, 0.34, -0.01)), fork], 0.3, 0.23,
+          sides=6, part=STEM, tone=0.3, t0=0.0, t1=0.25)
+    for k in range(5):
+        th = 2 * math.pi * k / 5 + 0.3 + rnd.uniform(-0.25, 0.25)
+        out = Vector((math.cos(th), 0, math.sin(th)))
+        stalk(m, [Vector((0, 0.16, 0)) + out * 0.08, out * 0.45 + Vector((0, 0.02, 0)), out * 0.78 + Vector((0, -SINK, 0))],
+              0.15, 0.07, sides=5, part=STEM, tone=0.2, t0=0.0, t1=0.15)
+    # four gnarled limbs reaching out low from the top of the trunk; the twigs grow from them
+    limbs = []
+    for k in range(4):
+        th = 2 * math.pi * k / 4 + 0.4 + rnd.uniform(-0.2, 0.2)
+        out = Vector((math.cos(th), 0, math.sin(th)))
+        end = fork + out * rnd.uniform(0.55, 0.7) + Vector((0, rnd.uniform(0.12, 0.24), 0))
+        mid = (fork + end) / 2 + Vector((0, 0.1, 0)) + out.cross(Vector((0, 1, 0))) * rnd.uniform(-0.1, 0.1)
+        stalk(m, [fork + Vector((0, -0.08, 0)), mid, end], 0.18, 0.11, sides=5, part=STEM, tone=k / 4, t0=0.2, t1=0.35)
+        limbs.append((end, th))
+    # low, wide twigs: a dense cover a snake can sit under
+    for k in range(11):
+        end, lth = limbs[k % 4]
+        th = lth + (k // 4 - 1) * 0.6 + rnd.uniform(-0.2, 0.2)
+        tilt = rnd.uniform(1.7, 3.0)
+        start = end + Vector((rnd.uniform(-0.05, 0.05), rnd.uniform(-0.05, 0.0), rnd.uniform(-0.05, 0.05)))
+        twig(start, Vector((math.cos(th) * tilt, 1.0, math.sin(th) * tilt)), rnd.uniform(1.9, 2.4), 0.09, 0, k / 11)
     return m.finish("DryBrush")
 
 
@@ -659,16 +672,10 @@ if DO_RENDER:
     show("SaguaroYoung", (-1.4, 0, 3.2), 0)
     shoot("plants_small", (3.0, 4.4, -9.0), (1.2, 1.3, 0.6), 40, (1500, 900))
     clear()
-    if "SageBush" in OBJ:
-        dm.location = TB((-3.4, 0, 1.2))
-        show("SageBush", (0, 0, 0), 20)
-        show("GrassTuft", (1.9, 0, -1.2), 40)
-        shoot("plants_SageBush", (2.6, 1.9, -7.2), (0.1, 1.45, 0), 40, (1500, 900))
-        clear()
     dm.location = TB((-3.6, 0, 0.5))
     show("DryBrush", (0, 0, 0), 0)
     show("GrassTuft", (2.8, 0, -1.4), 60)
-    shoot("plants_DryBrush", (2.5, 4.0, -8.5), (0.3, 1.5, 0), 40, (1500, 900))
+    shoot("plants_DryBrush", (3.4, 2.4, -10.8), (0.2, 1.0, 0), 38, (1500, 900))
     clear()
 
     # a desert corner with the rocks already in the game
