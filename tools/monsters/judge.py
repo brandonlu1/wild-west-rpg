@@ -456,11 +456,11 @@ CAGE = [
      (0.66, 0.45, 0.08), (0.61, 0.5, 0.38), (0.42, 0.52, 0.58), (0, 0.52, 0.63)],
     # r4 to r6 (v8): one straight wall, the face plate flat, no hollow cheeks
     # and no cheekbones
-    [(0, 0.48, -0.72), (0.25, 0.48, -0.72), (0.47, 0.49, -0.68), (0.62, 0.53, -0.44), (0.66, 0.58, -0.15),
+    [(0, 0.48, -0.72), (0.25, 0.48, -0.72), (0.45, 0.49, -0.67), (0.6, 0.53, -0.46), (0.66, 0.58, -0.15),
      (0.66, 0.6, 0.12), (0.61, 0.62, 0.4), (0.43, 0.63, 0.6), (0, 0.63, 0.65)],
-    [(0, 0.8, -0.72), (0.27, 0.8, -0.72), (0.48, 0.8, -0.68), (0.63, 0.8, -0.43), (0.66, 0.8, -0.15),
+    [(0, 0.8, -0.72), (0.27, 0.8, -0.72), (0.46, 0.8, -0.67), (0.61, 0.8, -0.45), (0.66, 0.8, -0.15),
      (0.66, 0.8, 0.12), (0.61, 0.8, 0.4), (0.43, 0.8, 0.6), (0, 0.8, 0.65)],
-    [(0, 1.05, -0.72), (0.27, 1.05, -0.72), (0.48, 1.05, -0.68), (0.62, 1.05, -0.43), (0.65, 1.05, -0.14),
+    [(0, 1.05, -0.72), (0.27, 1.05, -0.72), (0.46, 1.05, -0.67), (0.6, 1.05, -0.45), (0.65, 1.05, -0.14),
      (0.65, 1.05, 0.12), (0.6, 1.05, 0.41), (0.43, 1.05, 0.61), (0, 1.05, 0.66)],
     # r7 a high forehead, nearly upright (the hat's brim crosses here)
     [(0, 1.32, -0.68), (0.26, 1.32, -0.67), (0.46, 1.32, -0.62), (0.56, 1.32, -0.39), (0.59, 1.32, -0.13),
@@ -471,11 +471,15 @@ CAGE = [
 ]
 DOME_LIFT = 0.06          # the crown's middle above r8 (the top cap)
 JAW_ROW = 2
-CHIN_EDGE_CREASE = 1.0    # the chin's bottom edge, c0 to c2 (1 = a hard edge)
-JAW_CREASE = 0.95         # the jawline, c2 to c5
-CHIN_CREASE = 0.9         # the chin's corners, c2 from the jaw edge up to r3
-RAMUS_CREASE = 0.8        # the jaw's back edge, c5 from the jaw edge up to r3
-PLANE_CREASE = 0.5        # where the face plate turns into the sides, c3 from r3 to r6
+# Edge sharpness, 0 (as round as the smoothing makes it) to 1 (a hard edge).
+# v9 (user, 2026-12-03: "lets make his face less sharp too, make the edges
+# more rounded"): every crease softened (v8: 1.0, 0.95, 0.9, 0.8, 0.5) and
+# the face plate's corners (c2, c3 of r4 to r6) pulled in a little.
+CHIN_EDGE_CREASE = 0.55   # the chin's bottom edge, c0 to c2
+JAW_CREASE = 0.5          # the jawline, c2 to c5
+CHIN_CREASE = 0.45        # the chin's corners, c2 from the jaw edge up to r3
+RAMUS_CREASE = 0.35       # the jaw's back edge, c5 from the jaw edge up to r3
+PLANE_CREASE = 0.0        # where the face plate turns into the sides, c3 from r3 to r6
 HEAD_SUBDIV = 3
 HEAD_TRIS = 9000          # decimated to about this after smoothing
 HAT_WIDE = 1.08          # the hat's crown and band, wider for the v7 skull (0.665 radius before)
