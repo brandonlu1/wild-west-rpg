@@ -28,6 +28,13 @@ like an actual terrain or landscape. maybe other BIG piles of boulder"):
 The paint scales with them (`S`: edge strokes, cracks, mottling, occlusion
 reach), and their bottoms under the sand are dropped (no texture spent).
 
+In the game (2026-12-03): Rocks.glb is the Model asset 85216237533917
+("Desert Rocks"); tools/terrain/place_rocks.luau loads it into
+ServerStorage.RockKit and places Workspace.DesertRocks. A rebuild here
+changes nothing in game until the new glb is uploaded (a new asset or a new
+version of that one) and ROCKS_ASSET is updated, RockKit deleted and the
+placement run again.
+
 How (all by script, Blender 5.2 headless):
   1 BLOCKS  each block is convex: a box cut by planes (ellipsoid-tangent for
             chunks, a tapered prism for the column)
