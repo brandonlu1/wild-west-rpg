@@ -2,9 +2,9 @@
 	SnakeBossRenderer (client)
 	Draws Old Rattlebarrel (Server Npc/SnakeBoss) on this device: the server
 	sends an invisible hull, its hitboxes and what it is doing (State,
-	StateAt, Alert, Enraged, AimAt, Burst, Glob1.., ChargeFrom/To,
-	SweepFrom/Spin); Look builds and poses it every frame with its venom,
-	warnings and sounds.
+	StateAt, Alert, Enraged, Weave, AimAt, Burst, Glob1.., ChargeFrom/To,
+	WhipAt/From/Spin, Spray, NoonAt/End/Shot, StrikeTo, DiveAt); Look
+	builds and poses it every frame with its venom, warnings and sounds.
 
 	Also its bar: the boss's name over a long health bar at the top of the
 	screen while this player is near its arena and the fight is on, and a

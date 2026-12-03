@@ -17,17 +17,21 @@
 	arrives. The skin and every piece but the eyes are matte (Fabric, as
 	the wolves; user, 2026-12-02: "make the texture of the boss matte").
 
-	In a fight it lies stretched out along the path it slithered (the trail,
-	Shared SnakeBossTrail, which the server's hitboxes follow too), its
-	front raised in an S that sways while it stands, the gun held up at the
-	end of its tail like a rattle (user, 2026-12-02: "the snake doesn't
-	always need to be coiled up"). It winds into its coil only to sleep, to
-	taunt, to brace the gatling and to swing its tail (SnakeBoss.COILED),
-	and lets it out along the trail after. The trail is laid exactly as the
-	server lays it (SnakeBoss.followTrail); where the body lies on it (the S
-	it slithers in, the coil as far as it is wound) and how it holds itself
-	come from Shared SnakeBossBody, eased as the server eases them, so the
-	body stays inside the hitboxes the server puts on it.
+	In a fight it lies along the path it slithered (the trail, Shared
+	SnakeBossTrail, which the server's hitboxes follow too) in deep S curves
+	that stay where they were laid as it slides along them, gathering deeper
+	when it stops (user, 2026-12-02: "it doesn't make sense for the snake to
+	just completely straighten"), its front raised in an S that sways while
+	it stands, the gun held up at the end of its tail like a rattle (user,
+	2026-12-02: "the snake doesn't always need to be coiled up"). It winds
+	into its coil only to sleep, to taunt, and to brace the gatling, the
+	storm and High Noon (SnakeBoss.COILED); after, the coil is laid into the
+	trail where it lies and it slithers out of it after its head
+	(SnakeBossBody.bake), never unrolling. The trail is laid exactly as the
+	server lays it (SnakeBoss.followTrail); where the body lies on it (the
+	S, kept on the server's: Weave; the coil as far as it is wound) and how
+	it holds itself come from Shared SnakeBossBody, eased as the server
+	eases them, so the body stays inside the hitboxes the server puts on it.
 
 	The spine is laid like the preview's (tools/monsters/snakeboss.py
 	lay_spine; the coil is SnakeRenderer.Look's), at SnakeBoss.SCALE:
@@ -38,22 +42,21 @@
 	           from it with no corner: a tall S when it rears out of the
 	           coil, short and low when it slithers (user, 2026-12-02: the
 	           head should flow from the neck "like a real snake"). Behind it
-	           the body lies along the trail or the coil, which starts on its
-	           inner ring round the root and turns under it after
-	           its heading
+	           the body lies along the trail or the coil, which leaves the
+	           root straight back and turns under it after its heading
 	  Tail     the end of the tail rises as one curve from wherever the body
 	           lies (the coil, or the end of the body stretched out), setting
 	           off on along it tipped up a little, to hold the gun: straight
 	           up like the rattlesnakes' raised rattle
 	           at rest (rattling before a charge, higher in the taunt), swung
-	           over its back and aimed at `AimAt` in the gatling (its back
-	           exactly at SnakeBoss.gunBase, where the server's bullets start
-	           from), and in the sweep the long end of the body unwound and
-	           laid out low, drawn back to one end of SWEEP.arc (centred on
-	           the target) and swung half way round across it to where it
-	           rests, the coil turning with it, the gun lagging, then
-	           snapping past and slamming down (SnakeBoss.sweepBase,
-	           sweepTip, sweepSlam: the server hits along the same)
+	           over its back and aimed at `AimAt` in the gatling and High
+	           Noon's draw (its back exactly at SnakeBoss.gunBase, where the
+	           server's bullets start from), laid on the sand at the coil's
+	           rim in the storm (STORM.hold, spinning round with the body),
+	           raised and aimed in at the end of the body in the strafe, and
+	           in the whip only its last WHIP.length studs lash across a fan
+	           round where it lifts (SnakeBoss.whipAt: the server hits along
+	           the same), the rest of the body staying where it lies
 	  Strike   the head drawn back over the body, darted out and snapped
 	           back (SnakeBoss.strikePose, where the server bites from)
 	  Dive     reared up tall, then the body follows its root's arc through
@@ -75,14 +78,16 @@
 	           it sticks out and hisses and wiggles")
 	  Venom    the volley's globs, splashes and puddles (Venom.luau)
 	  Warnings flat red, snapping off when the move lands: the charge's strip,
-	           the sweep's half circle (a fan of wedges; a disc under each
-	           glob is Venom's), the strike's short strip, the dive's circle
-	  Impacts  the dive's landing and the gun slammed down at the end of the
-	           sweep: a ring of sand, dust and the camera shaken nearby (the
-	           Giant Scorpion's, ScorpionRenderer.RockArt.impact)
+	           the whip's fan (wedges; a disc under each glob is Venom's),
+	           the strike's short strip, the dive's circle, High Noon's sight
+	           line (trembling, then locked, flashing white before the shot;
+	           it stops at the first rock, as the shot does)
+	  Impacts  the dive's landing, the whip's crack, High Noon's shot and its
+	           rocks rising: a ring of sand, dust and the camera shaken
+	           nearby (the Giant Scorpion's, ScorpionRenderer.RockArt.impact)
 	  Sounds   hisses, the gun spinning up and firing, spits, splats, the
-	           tail's whoosh (free Creator Store sounds; ProSoundEffects ones
-	           where there was a good one)
+	           tail's whoosh, High Noon's bell and shot (free Creator Store
+	           sounds; ProSoundEffects ones where there was a good one)
 	Enraged, its eyes burn red.
 
 	Every rigid piece is placed from its spot in the model's rest pose (scale
@@ -93,6 +98,7 @@
 ]]
 
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -111,9 +117,12 @@ local N = SnakeBoss.SEGMENTS
 local CHORD = SnakeBoss.CHORD
 local G = SnakeBoss.GATLING
 local C = SnakeBoss.CHARGE
-local SW = SnakeBoss.SWEEP
+local W = SnakeBoss.WHIP
 local K = SnakeBoss.STRIKE
 local D = SnakeBoss.DIVE
+local ST = SnakeBoss.STORM
+local F = SnakeBoss.STRAFE
+local NN = SnakeBoss.NOON
 local RADIUS: { number } = MESH.radius
 local UP = Vector3.new(0, 1, 0)
 local ART_KEY = "snakeboss"
@@ -125,12 +134,13 @@ local BELLY = Body.BELLY
 -- No sharp bends (relax; snakeboss.py relax).
 local MAX_BEND = math.rad(30) -- most a joint bends between its two bones
 local RELAX_PASSES = 8 -- passes a frame (each frame starts from the last one's answer)
-local RELAX_TWISTED = 24 -- more while the coil is turned away under the head (the sweep turns it half way round)
+local RELAX_TWISTED = 24 -- more while the coil is turned away under the head (it lags as the storm spins it)
 local RELAX_KINKED = 48 -- more while a quick change of pose leaves a joint bent sharply: none at KINK_FROM, all KINK_SPAN past it
 local KINK_FROM = math.rad(45)
 local KINK_SPAN = math.rad(60)
 local LIFT_RAMP = 3 -- studs of body (scale 1) on the ground either side of where it leaves it that may lift into the curve
 local NECK_GLIDE = 30 -- studs a second a neck joint may move beyond the head's own move (Body.layNeck switching how it stands)
+local PHASE_FIX = 6 -- a share a second of the gap to the server's S (Weave) closed
 
 local RATTLE = 0.12 -- studs (scale 1) the raised gun shakes before a charge
 local BARREL_SPIN = 40 -- radians a second, flat out
@@ -138,6 +148,9 @@ local J0_REST = Vector3.new(0, 1, 0) -- spine joint 0 (the back of the head), re
 local JN_REST: Vector3 = MESH.gunAxis -- spine joint N (the tail tip: the gun's back)
 
 local WARN = Color3.fromRGB(255, 72, 48)
+local FLASH = Color3.new(1, 1, 1) -- High Noon's line, the moment before the shot
+local SHOT = Color3.fromRGB(255, 240, 204) -- High Noon's shot
+local SHOT_FADE = 0.3 -- seconds the shot's streak hangs
 local EYE = Color3.fromRGB(255, 196, 40)
 local EYE_ENRAGED = Color3.fromRGB(255, 52, 30)
 local PUPIL = Color3.fromRGB(16, 12, 10)
@@ -165,7 +178,9 @@ local SOUNDS = {
 	spit = 124167895411967,
 	splat = { 96883255758820, 12222152 }, -- a wet goo splat, Roblox's splat
 	whoosh = 138269694368715,
-	slam = 9114036511, -- "Deep Impacts 7" (ProSoundEffects): the dive's landing, the gun slammed down
+	slam = 9114036511, -- "Deep Impacts 7" (ProSoundEffects): the dive's landing, the whip's crack, High Noon's rocks and shot
+	bell = 87058958593472, -- "Church Bell Toll" (Daily Sounds): High Noon, three tolls
+	bigShot = 7945552098, -- "NTW-20 shot": High Noon's one shot
 }
 
 -- Head poses (base frame, scale 1; SnakeBoss.POSES, where the server puts
@@ -183,7 +198,6 @@ local SPIT_DRAW: Pose = POSES.spitDraw
 local SPIT_SNAP: Pose = POSES.spitSnap
 local CHARGE_LOW: Pose = POSES.chargeLow
 local RUSH: Pose = POSES.rush
-local SWEEP: Pose = POSES.sweep
 local LIMP: Pose = POSES.limp
 
 local BONE_ORDER = { "Seg1", "Head", "Jaw" } -- parents before children
@@ -215,6 +229,8 @@ export type Look = {
 	trail: { Vector3 },
 	lastRoot: Vector3?,
 	held: Body.Held, -- how wound the coil is, how much body stands in the neck, how the tail is held: as the server's hitboxes have it
+	weaveSeen: number?, -- the server's S phase (Weave) last seen
+	phaseFix: number, -- what is left to close of the gap to it
 	headAt: Vector3,
 	headDir: Vector3,
 	jawOpen: number,
@@ -433,6 +449,8 @@ local function layTrail(look: Look)
 	look.lastRoot = base.Position
 	look.yaw = SnakeBoss.yawOf(base.LookVector)
 	look.held.phase = 0
+	look.held.plain = math.huge
+	look.weaveSeen, look.phaseFix = nil, 0
 	look.relaxOff = table.create(N + 1, Vector3.zero)
 	look.neckWas, look.neckHeadWas = nil, nil
 end
@@ -476,6 +494,8 @@ function Look.new(model: Model, root: BasePart): Look
 		trail = {},
 		lastRoot = nil,
 		held = Body.newHeld(math.atan2(-facing.X, -facing.Z)),
+		weaveSeen = nil,
+		phaseFix = 0,
 		headAt = REST_UP.at,
 		headDir = REST_UP.dir.Unit,
 		jawOpen = 0,
@@ -644,12 +664,42 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 			setPose(want, RUSH)
 			want.jaw, want.jawRate = 1.1, 30
 		end
-	elseif state == "sweep" then
-		setPose(want, SWEEP)
-		want.jaw = 0.5
-		if t < SW.windup then
+	elseif state == "whip" then
+		-- Up and ready, watching its tail lash.
+		setPose(want, want.shape.pose)
+		want.jaw = 0.45
+		if t < W.windup then
 			want.tongue, want.wiggle = 1, 0.8
 		end
+	elseif state == "storm" then
+		-- Coiled, reared over the gun as it spins round, jaws parted.
+		setPose(want, want.shape.pose)
+		want.jaw = if t < ST.fire then 0.3 else 0.6
+	elseif state == "strafe" then
+		-- Head low, the raised gun rattling; then away round the arena.
+		setPose(want, want.shape.pose)
+		if t < F.windup then
+			want.jaw = 0.3
+			want.shake = math.clamp(t / 0.2, 0, 1)
+		else
+			want.jaw, want.jawRate = 0.9, 20
+		end
+	elseif state == "noon" then
+		-- Reared up tall, its head bowed and the hat brim down over its eyes
+		-- while the bell tolls; at the lock the head comes up to stare down
+		-- the line.
+		setPose(want, want.shape.pose)
+		want.jaw = if t < NN.lock then 0 elseif t < NN.fire then 0.25 else 0.6
+	elseif state == "stunned" then
+		-- Dazed: head low and lolling, tongue hanging.
+		local pose = want.shape.pose
+		setPose(want, {
+			at = pose.at + Vector3.new(math.sin(now * 2.2) * 0.5, math.sin(now * 3.1) * 0.15, 0),
+			dir = pose.dir + Vector3.new(math.sin(now * 2.2 + 0.8) * 0.4, 0, 0),
+			neck = pose.neck,
+		})
+		want.jaw = 0.55
+		want.tongue, want.wiggle = 0.7, 0.15
 	elseif state == "strike" then
 		-- Drawn back over its body, jaws parted and the raised gun rattling;
 		-- darted out with its jaws wide, held, then snapped back into its S.
@@ -955,7 +1005,7 @@ local function dropWarn(look: Look, key: string)
 	end
 end
 
--- The sweep's half circle: a fan of flat wedges, two to a slice (a slice
+-- The whip's fan: flat wedges, two to a slice (a slice
 -- is split into two right triangles), the warning's red like the rest. A
 -- cylinder can only be a whole disc.
 local FAN_SLICES = 12
@@ -1015,9 +1065,34 @@ local function stripWarn(look: Look, fx: Instance, key: string, from: Vector3, t
 	strip.CFrame = CFrame.lookAt(mid, mid + dir)
 end
 
--- The charge's strip while it winds up, the sweep's half circle while the
--- tail draws back, the strike's short strip while it draws its head back,
--- the dive's circle until it lands on it.
+-- Where High Noon's line from `from` along `dir` (unit) stops: at the first
+-- thing in the way (a rock, the ground), as the server's shot stops; else
+-- NOON.length on.
+local function noonStop(look: Look, fx: Instance, from: Vector3, dir: Vector3): Vector3
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local skip: { Instance } = { look.model, fx }
+	for _, name in { "Hitboxes", "PlayerHitboxes" } do
+		local item = Workspace:FindFirstChild(name)
+		if item then
+			table.insert(skip, item)
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(skip, player.Character)
+		end
+	end
+	params.FilterDescendantsInstances = skip
+	local result = Workspace:Raycast(from, dir * NN.length, params)
+	return if result then result.Position else from + dir * NN.length
+end
+
+-- The charge's strip while it winds up, the whip's fan while the tail
+-- draws back, the strike's short strip while it draws its head back, the
+-- dive's circle until it lands on it, High Noon's sight line until the
+-- shot (from where the server's shot leaves: SnakeBoss.muzzle) and the
+-- shot's streak.
 local function warnings(look: Look, fx: Instance, state: string, t: number, ground: number)
 	local model = look.model
 	local from, to = model:GetAttribute("ChargeFrom"), model:GetAttribute("ChargeTo")
@@ -1041,13 +1116,47 @@ local function warnings(look: Look, fx: Instance, state: string, t: number, grou
 	else
 		dropWarn(look, "dive")
 	end
-	if state == "sweep" and t < SW.windup then
-		local from = (model:GetAttribute("SweepFrom") :: number?) or 0
-		local spin = (model:GetAttribute("SweepSpin") :: number?) or SW.spin
-		local here = look.root.Position
-		fan(look, fx, Vector3.new(here.X, ground + 0.14, here.Z), from, spin * SW.arc, SW.reach * math.clamp(t / SW.windup, 0.1, 1))
+	local whipAt = model:GetAttribute("WhipAt")
+	if state == "whip" and t < W.windup and typeof(whipAt) == "Vector3" then
+		local from = (model:GetAttribute("WhipFrom") :: number?) or 0
+		local spin = (model:GetAttribute("WhipSpin") :: number?) or 1
+		fan(look, fx, Vector3.new(whipAt.X, ground + 0.14, whipAt.Z), from, spin * W.arc, W.reach * math.clamp(t / W.windup, 0.1, 1))
 	else
 		dropFan(look)
+	end
+	local noonAt = model:GetAttribute("NoonAt")
+	if state == "noon" and t < NN.fire and typeof(noonAt) == "Vector3" then
+		-- Trembling at first, steadier as it closes on its target, still once
+		-- it locks; white the moment before the shot.
+		local from = SnakeBoss.muzzle(look.root.CFrame, noonAt)
+		local shake = NN.tremble * math.clamp(1 - t / NN.lock, 0, 1)
+		local to = noonAt + Vector3.new(math.random() - 0.5, (math.random() - 0.5) * 0.5, math.random() - 0.5) * (2 * shake)
+		if (to - from).Magnitude > 1 then
+			local stop = noonStop(look, fx, from, (to - from).Unit)
+			local flash = t >= NN.flash
+			local width = if flash then 0.7 else 0.2 + 0.12 * math.clamp(t / NN.lock, 0, 1)
+			local line = warnPart(look, fx, "noon", false)
+			line.Color = if flash then FLASH else WARN
+			line.Transparency = if flash then 0 else 0.2
+			line.Size = Vector3.new(width, width, math.max((stop - from).Magnitude, 0.2))
+			line.CFrame = CFrame.lookAt((from + stop) / 2, stop)
+		end
+	else
+		dropWarn(look, "noon")
+	end
+	local shotEnd = model:GetAttribute("NoonEnd")
+	local since = t - NN.fire
+	if state == "noon" and since >= 0 and since < SHOT_FADE and typeof(shotEnd) == "Vector3" and typeof(noonAt) == "Vector3" and model:GetAttribute("NoonShot") == look.stateAt then
+		local from = SnakeBoss.muzzle(look.root.CFrame, noonAt)
+		local span = shotEnd - from
+		local width = 0.3 + 1.5 * (1 - since / SHOT_FADE)
+		local streak = warnPart(look, fx, "noonShot", false)
+		streak.Color = SHOT
+		streak.Transparency = 0.6 * since / SHOT_FADE
+		streak.Size = Vector3.new(width, width, math.max(span.Magnitude, 0.2))
+		streak.CFrame = CFrame.lookAt(from + span / 2, shotEnd)
+	else
+		dropWarn(look, "noonShot")
 	end
 end
 
@@ -1073,9 +1182,26 @@ local function hiss(look: Look, volume: number, speed: number)
 	end
 end
 
+-- When the gun fires, seconds into `state`: from, to (nil: it doesn't).
+local function fireWindow(model: Model, state: string): (number?, number?)
+	if state == "gatling" then
+		return G.spin, G.spin + ((model:GetAttribute("Burst") :: number?) or G.burst)
+	elseif state == "storm" then
+		return ST.fire, ST.fire + ((model:GetAttribute("Spray") :: number?) or ST.spray)
+	elseif state == "strafe" then
+		return F.windup + F.fire, F.windup + F.run
+	end
+	return nil, nil
+end
+
+local function firingAt(model: Model, state: string, t: number): boolean
+	local from, to = fireWindow(model, state)
+	return from ~= nil and to ~= nil and t >= from and t < to
+end
+
 local function sounds(look: Look, state: string, t: number)
 	local root = look.root
-	local firing = false
+	local firing = firingAt(look.model, state, t)
 	if state == "taunt" and cue(look, "taunt") then
 		local voice = look.voice
 		if voice then
@@ -1089,18 +1215,39 @@ local function sounds(look: Look, state: string, t: number)
 		if cue(look, "spinUp") then
 			oneShot(root, SOUNDS.spinUp, 0.9, 0.55)
 		end
-		local burst = (look.model:GetAttribute("Burst") :: number?) or G.burst
-		firing = t >= G.spin and t < G.spin + burst
 	elseif state == "charge" and t >= C.windup and cue(look, "rush") then
 		oneShot(root, SOUNDS.whoosh, 1, 0.45)
 		hiss(look, 1, 0.8)
-	elseif state == "sweep" then
-		if cue(look, "sweepHiss") then
-			hiss(look, 0.9, 1)
+	elseif state == "whip" then
+		if cue(look, "whipHiss") then
+			hiss(look, 0.9, 1.05)
 		end
-		if t >= SW.windup and cue(look, "swing") then
-			oneShot(root, SOUNDS.whoosh, 1.2, 0.6)
+		if t >= W.windup and cue(look, "lash") then
+			oneShot(root, SOUNDS.whoosh, 1.1, 1.25)
 		end
+	elseif state == "storm" then
+		if cue(look, "stormSpin") then
+			oneShot(root, SOUNDS.spinUp, 0.9, 0.5)
+		end
+	elseif state == "strafe" then
+		if cue(look, "strafeHiss") then
+			hiss(look, 0.9, 0.9)
+		end
+		if t >= F.windup and cue(look, "dash") then
+			oneShot(root, SOUNDS.whoosh, 1.2, 0.55)
+			oneShot(root, SOUNDS.spinUp, 0.8, 0.7)
+		end
+	elseif state == "noon" then
+		for i, at in NN.tolls do
+			if t >= at and t < at + 0.6 and cue(look, "toll" .. i) then
+				oneShot(root, SOUNDS.bell, 1.4, 0.92)
+			end
+		end
+		if t >= NN.fire and t < NN.fire + 0.5 and cue(look, "bigShot") then
+			oneShot(root, SOUNDS.bigShot, 1.6, 0.85)
+		end
+	elseif state == "stunned" and cue(look, "stunned") then
+		hiss(look, 1, 0.55)
 	elseif state == "strike" then
 		if cue(look, "strikeHiss") then
 			hiss(look, 0.8, 1.15)
@@ -1138,11 +1285,11 @@ local function sounds(look: Look, state: string, t: number)
 	end
 end
 
--- Heavy landings: the dive's head on its circle and the gun slammed down
--- at the end of the sweep (at `gun`, its back), each a ring of sand, dust
--- and the camera shaken for whoever is near (the Giant Scorpion's,
--- RockArt.impact), and a deep thud. Once, and not long after (a device that
--- only just started drawing the boss skips it).
+-- Heavy landings: the dive's head on its circle, the whip's crack (at
+-- `gun`, its back), High Noon's rocks rising and its shot striking, each a
+-- ring of sand, dust and the camera shaken for whoever is near (the Giant
+-- Scorpion's, RockArt.impact), and a deep thud. Once, and not long after
+-- (a device that only just started drawing the boss skips it).
 local function impacts(look: Look, state: string, t: number, ground: number, gun: Vector3)
 	if state == "dive" then
 		local landed = SnakeBoss.diveLandAt()
@@ -1152,12 +1299,30 @@ local function impacts(look: Look, state: string, t: number, ground: number, gun
 			RockArt.impact(point, D.radius, 9, 0.6, 50)
 			oneShotAt(point, SOUNDS.slam, 1.3, 0.75)
 		end
-	elseif state == "sweep" then
-		local slam = SnakeBoss.sweepSlamAt()
-		if t >= slam and t < slam + 0.4 and cue(look, "slam") then
+	elseif state == "whip" then
+		local crack = W.windup + W.swing
+		if t >= crack and t < crack + 0.4 and cue(look, "crack") then
 			local point = Vector3.new(gun.X, ground, gun.Z)
-			RockArt.impact(point, 4.5, 5, 0.3, 40)
-			oneShotAt(point, SOUNDS.slam, 0.9, 1.15)
+			RockArt.impact(point, 3, 4, 0.15, 30)
+			oneShotAt(point, SOUNDS.slam, 0.6, 1.6)
+		end
+	elseif state == "noon" then
+		local arena = look.model.Parent
+		if t >= 0.15 and t < 1 and arena and cue(look, "rocks") then
+			-- Its cover rising out of the sand (the server's rocks, beside it).
+			for _, rock in arena:GetChildren() do
+				if rock.Name == "Rock" and rock:IsA("Model") then
+					local at = rock:GetPivot().Position
+					local point = Vector3.new(at.X, ground, at.Z)
+					RockArt.impact(point, 4.5, 6, 0.2, 40)
+					oneShotAt(point, SOUNDS.slam, 0.8, 0.55)
+				end
+			end
+		end
+		local hit = look.model:GetAttribute("NoonEnd")
+		if t >= NN.fire and t < NN.fire + 0.5 and typeof(hit) == "Vector3" and look.model:GetAttribute("NoonShot") == look.stateAt and cue(look, "noonHit") then
+			RockArt.impact(hit, 5, 8, 0.5, 70)
+			oneShotAt(hit, SOUNDS.slam, 1.2, 0.8)
 		end
 	end
 end
@@ -1243,22 +1408,46 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	look.headDir = look.headDir:Lerp(want.dir.Unit, 1 - math.exp(-want.rate * dt))
 	look.jawOpen = approach(look.jawOpen, want.jaw, want.jawRate, dt)
 
+	-- Where along its wave the S is: the server's (Weave), each time it
+	-- changes, the gap closed over a few frames (drawn for the first time,
+	-- at once). Closing on it every frame pulled the S back toward where it
+	-- was when the server sent it.
+	local weave = model:GetAttribute("Weave")
+	if typeof(weave) == "number" and weave ~= look.weaveSeen then
+		local gap = wrapAngle(weave - held.phase)
+		if look.weaveSeen == nil then
+			held.phase += gap
+			look.phaseFix = 0
+		else
+			look.phaseFix = gap
+		end
+		look.weaveSeen = weave
+	end
+	local fix = look.phaseFix * (1 - math.exp(-PHASE_FIX * dt))
+	held.phase += fix
+	look.phaseFix -= fix
+
 	-- How it holds itself (Shared SnakeBossBody.ease, as the server eases it
-	-- for its hitboxes): the body winds into the coil round the neck's base
-	-- for the moves that want it (SnakeBoss.coiled) and lets it out along
-	-- the trail after, body slides between the coil and the neck, and the
-	-- end of the tail rises from wherever the body lies to hold the gun, or
-	-- lies down. The coil turns under it after its heading, or in the sweep
-	-- with the tail, which lies out low to its tip across SW.arc.
-	local sweep: Body.Sweep? = nil
-	if want.shape.tail == "sweep" then
-		sweep = {
-			from = (model:GetAttribute("SweepFrom") :: number?) or 0,
-			spin = (model:GetAttribute("SweepSpin") :: number?) or SW.spin,
-			t = t,
+	-- for its hitboxes): the body winds into the coil round the root for the
+	-- moves that want it (SnakeBoss.coiled); when one that doesn't begins,
+	-- the coil is laid into the trail where it lies (Body.bake) and it
+	-- slithers out of it after its head. The S deepens as it slows, body
+	-- slides between the coil and the neck, and the end of the tail rises
+	-- from wherever the body lies to hold the gun, or lies down. The coil
+	-- turns under it after its heading.
+	if want.shape.coil < 0.5 and held.coil > 0.001 then
+		Body.bake(held, trail, here, ahead)
+	end
+	Body.ease(held, want.shape, look.yaw, dt)
+	local whip: Body.Whip? = nil
+	local whipAt = model:GetAttribute("WhipAt")
+	if state == "whip" and typeof(whipAt) == "Vector3" then
+		whip = {
+			at = whipAt,
+			from = (model:GetAttribute("WhipFrom") :: number?) or 0,
+			spin = (model:GetAttribute("WhipSpin") :: number?) or 1,
 		}
 	end
-	local tipAngle = Body.ease(held, want.shape, look.yaw, dt, sweep)
 	local tail = held.tail
 	local neck, tailLen = held.neck, held.tailLen
 	local total = N * CHORD
@@ -1286,8 +1475,8 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	-- from it, bent no more than the body may bend, bowing out to its right
 	-- when it has length to spare (Body.layNeck: the server's boxes stand
 	-- it the same way, so relax has little left to do there). Where layNeck
-	-- switches from one way of standing to another (the sweep turning the
-	-- coil under it), no joint leaps: in the frame of the body's heading
+	-- switches from one way of standing to another (the coil turning under
+	-- it), no joint leaps: in the frame of the body's heading
 	-- each moves no further a frame than the head does plus NECK_GLIDE
 	-- studs a second, so it glides across in a tenth of a second or so.
 	local headBase = base:PointToWorldSpace(look.headAt * S)
@@ -1312,27 +1501,26 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 
 	-- The tail: its last `tailLen` studs rise from where they leave the
 	-- ground as one curve to the gun's back, the last bone along the gun.
-	local aimAttr = model:GetAttribute("AimAt")
+	local aimAttr = model:GetAttribute(if state == "noon" then "NoonAt" else "AimAt")
 	if typeof(aimAttr) == "Vector3" then
 		look.aim = if look.aim then (look.aim :: Vector3):Lerp(aimAttr, 1 - math.exp(-14 * dt)) else aimAttr
 	end
 	local kBase = N -- the last joint on the ground
 	if held.tailLift > 0.001 then
 		-- Where it holds the gun (Shared SnakeBossBody.holdGun, eased as the
-		-- server eases it for its hitbox): out low at the sweep's tip, over
-		-- its back aimed in the gatling (exactly where the server's bullets
-		-- start from), upright at the end of the body like a raised rattle
-		-- otherwise; it rattles before a charge and shakes as it fires.
+		-- server eases it for its hitbox): over its back aimed in the gatling
+		-- and High Noon's draw (exactly where the server's bullets start
+		-- from), on the sand at the coil's rim in the storm, lashing round in
+		-- the whip, raised and aimed in the strafe, upright at the end of
+		-- the body like a raised rattle otherwise; it rattles before a
+		-- charge and shakes as it fires.
 		local nudge: Vector3? = nil
-		if tail == "aim" then
-			local burst = (model:GetAttribute("Burst") :: number?) or G.burst
-			if t >= G.spin and t < G.spin + burst then
-				nudge = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * (0.07 * S)
-			end
-		elseif tail ~= "sweep" and want.shake > 0 then
+		if firingAt(model, state, t) then
+			nudge = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * (0.07 * S)
+		elseif tail ~= "whip" and want.shake > 0 then
 			nudge = base.RightVector * (math.sin(now * 55) * RATTLE * S * want.shake)
 		end
-		local baseAt, onward = Body.holdGun(held, path, ahead, here, look.root.CFrame, tipAngle, t, look.aim, dt, nudge)
+		local baseAt, onward = Body.holdGun(held, path, ahead, here, look.root.CFrame, look.yaw, whip, t, look.aim, dt, SnakeBoss.holdCatchFrom(state), nudge)
 		local hold, holdDir, tailOut = Body.placeHold(held, baseAt, onward)
 		local length = math.max(tailLen - CHORD, 0.5)
 		local tailCurve = layCurve(baseAt, tailOut, hold - holdDir * (CHORD * S), holdDir, length * S, held.tailBend)
@@ -1350,8 +1538,8 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	-- two joints are held where they were laid once the tail is up (bullets
 	-- leave from its back, and it is up before the first shot); while it
 	-- lifts or lies down they move with the rest, or the gun folds back on
-	-- the tail. The more the coil is turned away under the head (the sweep
-	-- spins it), the more passes.
+	-- the tail. The more the coil is turned away under the head (it lags as
+	-- the storm spins it), the more passes.
 	for k = 0, N do
 		local s = k * CHORD
 		RELAX_FREE[k + 1] = if k == 0 then 0 elseif s <= neck then 1 else 1 - smoothstep((s - neck) / LIFT_RAMP)
@@ -1453,17 +1641,16 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	end
 
 	-- The gun, and its barrels spinning about its axis.
-	local spinWant = 0
-	if state == "gatling" then
-		local burst = (model:GetAttribute("Burst") :: number?) or G.burst
-		if t < G.spin then
-			spinWant = BARREL_SPIN * math.clamp(t / G.spin, 0, 1)
-		elseif t < G.spin + burst then
-			spinWant = BARREL_SPIN
+	local fireFrom, fireTo = fireWindow(model, state)
+	if fireFrom and fireTo then
+		-- Up to speed by the first shot, flat out while it fires, then down.
+		if t < fireFrom then
+			look.barrelSpeed = BARREL_SPIN * math.clamp(t / fireFrom, 0, 1)
+		elseif t < fireTo then
+			look.barrelSpeed = BARREL_SPIN
 		else
-			spinWant = BARREL_SPIN * math.clamp(1 - (t - G.spin - burst) / G.cool, 0, 1)
+			look.barrelSpeed = BARREL_SPIN * math.clamp(1 - (t - fireTo) / G.cool, 0, 1)
 		end
-		look.barrelSpeed = spinWant
 	else
 		look.barrelSpeed = approach(look.barrelSpeed, if state == "taunt" then 22 else 0, 1.5, dt)
 	end

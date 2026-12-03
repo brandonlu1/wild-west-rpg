@@ -13,8 +13,9 @@
 	  Taunt    a living player comes within ARENA.aggro of the middle: it
 	           rears up and hisses at them, then the fight starts
 	  Moves    picked by the target's distance (the strike twice as often,
-	           the dive at most every DIVE.cooldown seconds), never the same
-	           one twice running, with a short slither between (ROAM.gap)
+	           the dive, the storm, the strafe and High Noon each at most
+	           every so often, the whip whenever a player is near its tail),
+	           never the same one twice running, with a short slither between (ROAM.gap)
 	           round the target, ROAM.keep studs off it, its body trailing;
 	           the last ROAM.ready seconds of it, it stops and stands ready:
 	    Strike   the head drawn back, then darted out down a short strip (the
@@ -35,13 +36,22 @@
 	             persist for a few seconds before fading away")
 	    Charge   rushes down a strip at the target (the root is driven down
 	             it, frame by frame): anyone it runs into is hurt and shoved
-	             aside; then, straight after,
-	    Sweep    the tail swings across half a circle centred on the target
-	             (SWEEP.arc), its far end lagging, then snapping past: anyone
-	             in it, within reach and on the ground is hurt and thrown
-	             (Movement.Knock) as the tail passes them that far out
-	             (SnakeBossBody.sweepAt). Also its answer to a player who hugs
-	             it
+	             aside
+	    Whip     a player near its tail: only the end of the tail lashes,
+	             across a fan round where it lifts (WHIP.arc): anyone in it,
+	             within reach and on the ground is hurt and thrown
+	             (Movement.Knock) as the gun on its end passes them
+	    Storm    Rattle Storm: coiled, it spins on the spot, the gun laid at
+	             the coil's rim spraying slow bullets at shin height in a
+	             spiral (real bullets, as the gatling's); enraged it turns
+	             back half way
+	    Strafe   races round the arena's edge (the root driven round), the
+	             gun up at the end of its tail raking bullets in at where the
+	             target was; whoever its front runs into is hurt
+	    Noon     High Noon: rears up while rocks rise for cover, a sight
+	             line follows one player and locks, then one huge shot down
+	             it, stopped by the first rock. Enough damage to its head
+	             before the draw stuns it (Entities onHit)
 	  Enraged  under half health: more globs, longer bursts, shorter rests
 	  Calm     no living player within ARENA.leash for ARENA.calm seconds:
 	           back to full health and back to the middle
@@ -55,17 +65,20 @@
 
 	Hitboxes follow the body: the server lays the same trail behind the root
 	as devices do (SnakeBoss.followTrail, from the same eased heading), eases
-	how it holds itself as they do (how wound the coil is, how much neck,
-	how the tail holds the gun: Shared SnakeBossBody.ease) and puts boxes on
-	the body that gives, stretched out, coiled, in the air or anywhere
-	between: seven along the body, two on the tail and its gun, one on the
-	neck and one on the head (SnakeBossBody.boxes), BOX_EVERY seconds. In the
-	dive the trail is laid along the arc it flies, so the body and its boxes
-	follow it through the air, and falls to the ground once it lands.
+	how it holds itself as they do (how wound the coil is, how deep the S,
+	how much neck, how the tail holds the gun: Shared SnakeBossBody.ease),
+	lays the coil into the trail when a state that doesn't want it begins
+	(SnakeBossBody.bake), sends where along its wave the S is (`Weave`, which
+	devices close on) and puts boxes on the body that gives, in its curves,
+	coiled, in the air or anywhere between: ten along the body, two on the
+	tail and its gun, one on the neck and one on the head
+	(SnakeBossBody.boxes), BOX_EVERY seconds. In the dive the trail is laid
+	along the arc it flies, so the body and its boxes follow it through the
+	air, and falls to the ground once it lands.
 
 	Hits on players come straight off the Humanoid (a ForceField blocks them),
-	except the gatling's bullets, which go through Projectiles like any NPC
-	shot.
+	except the bullets (the gatling's, the storm's, the strafe's), which go
+	through Projectiles like any NPC shot.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -90,9 +103,12 @@ local ROAM = SnakeBoss.ROAM
 local G = SnakeBoss.GATLING
 local V = SnakeBoss.VOLLEY
 local C = SnakeBoss.CHARGE
-local S = SnakeBoss.SWEEP
+local W = SnakeBoss.WHIP
 local K = SnakeBoss.STRIKE
 local D = SnakeBoss.DIVE
+local ST = SnakeBoss.STORM
+local F = SnakeBoss.STRAFE
+local NN = SnakeBoss.NOON
 
 local THINK = 1 / 8
 local TURN_RATE = 3 -- radians a second while it slithers
@@ -105,6 +121,9 @@ local FRONT = 4 -- studs from the root to the front of its charge
 local TAU = 2 * math.pi
 local BOX_EVERY = 1 / 15 -- seconds between placing the hitboxes
 local BOX_MOVE = 0.15 -- studs a box must have moved to be placed again (each placing is sent to every device)
+local WEAVE_SEND = 0.1 -- seconds between Weave updates at most ...
+local WEAVE_MOVE = 0.08 -- ... and radians the S must have moved along its wave to be sent again
+local NOON_SEND = 1 / 12 -- seconds between NoonAt updates
 
 type Npc = {
 	model: Model,
@@ -120,7 +139,7 @@ type Npc = {
 	calmSince: number,
 	enraged: boolean,
 	hit: { [Player]: boolean }, -- who this move has hurt
-	resolved: { [Player]: boolean }, -- sweep: who the tail has passed
+	resolved: { [Player]: boolean }, -- whip: who the tail has passed
 	-- the move under way
 	aimAt: Vector3?,
 	aimSentAt: number,
@@ -133,9 +152,20 @@ type Npc = {
 	rushing: boolean,
 	rushFrom: Vector3?, -- where the root stood as the rush began
 	frontBefore: Vector3,
-	sweepFrom: number,
-	sweepSpin: number,
-	sweptT: number, -- the sweep's time last frame (how far round the tail was then: SnakeBossBody.sweepAt)
+	whip: Body.Whip?, -- where the tail lifts, the fan's start and which way round (WhipAt, WhipFrom, WhipSpin)
+	whipT: number, -- the whip's time last frame (how far across the gun was then: SnakeBoss.whipAt)
+	spray: number, -- the storm's seconds of fire
+	sprayBack: boolean, -- enraged: it turns back half way
+	strafeFrom: number, -- the strafe: the bearing round the middle it set off from ...
+	strafeOut: number, -- ... how far out from the middle
+	strafeSpin: number, -- ... which way round (+1 the way bearings grow)
+	noonAim: Vector3?, -- where High Noon's sight line ends
+	noonSentAt: number,
+	headTaken: number, -- damage its head has taken since High Noon began
+	fired: boolean,
+	lastStorm: number,
+	lastStrafe: number,
+	lastNoon: number,
 	strikeTo: Vector3?, -- the strip's end
 	strikeLunge: number, -- studs the root lunges on with the head
 	strikeDir: Vector3, -- the way the head darts
@@ -155,12 +185,16 @@ type Npc = {
 	pose: SnakeBoss.Pose, -- where its head is: eased toward SnakeBossBody.Shape.pose as devices ease theirs
 	headAt: Vector3, -- (the eased head, in the pose's frame)
 	headDir: Vector3,
-	tip: number?, -- the sweep's tip bearing, sweeping
+	gunAt: Vector3?, -- where the tail holds the gun's back now, and the way it points (SnakeBossBody.placeHold): the strafe fires from it
+	gunDir: Vector3,
+	weaveSent: number, -- the S's phase last sent (Weave), and when
+	weaveSentAt: number,
 	welds: { Weld }, -- the hitboxes' (Entities order), so they can be moved
 	boxesAt: number,
 }
 
 type Glob = { to: Vector3, lands: number }
+type Rock = { model: Model, at: CFrame, drop: number, risesAt: number, sinksAt: number }
 type Puddle = { at: Vector3, dries: number, nextTick: number }
 type Sample = { t: number, p: Vector3 }
 
@@ -173,6 +207,8 @@ local boss: Npc? = nil
 -- the boss being knocked out).
 local globs: { Glob } = {}
 local puddles: { Puddle } = {}
+-- High Noon's cover: they stand a while after the shot.
+local rocks: { Rock } = {}
 local history: { [Player]: { Sample } } = {}
 local roll = Random.new()
 
@@ -186,6 +222,11 @@ end
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function smoothstepOf(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
 end
 
 local function spawnFrame(): CFrame
@@ -390,18 +431,119 @@ local function aimCharge(npc: Npc, targetRoot: BasePart?)
 	end
 end
 
-local function startSweep(npc: Npc, targetRoot: BasePart?)
-	-- Half a turn (S.arc) centred on the target, so the tail reaches them
-	-- half way across; behind it is safe.
-	local toward = if targetRoot then flat(targetRoot.Position - npc.root.Position) else Vector3.zero
-	if toward.Magnitude < 1e-3 then
-		toward = flat(npc.root.CFrame.LookVector)
+-- Where the end of the tail lifts off the sand for the whip (on the ground,
+-- WHIP.length studs of body from its tip, on the body the server boxes),
+-- and the way on along the body there.
+local function whipBase(npc: Npc): (Vector3, Vector3)
+	local here = SnakeBoss.base(npc.root.CFrame).Position
+	local ahead = CFrame.Angles(0, npc.yaw, 0).LookVector
+	local path = Body.ground(npc.trail, here, ahead, npc.held)
+	local d0 = SnakeBoss.SEGMENTS * SnakeBoss.CHORD - W.length - npc.held.neck
+	local at = Body.at(path, d0)
+	local onward = flat(Body.at(path, d0 + 0.5) - at)
+	return Vector3.new(at.X, groundAt(at), at.Z), if onward.Magnitude > 1e-3 then onward.Unit else -ahead
+end
+
+-- The whip's fan: round where the tail lifts, centred on the way the body
+-- runs on there turned toward `toward` (WHIP.steer at most), lashing from
+-- the side nearer where the tail lies now.
+local function startWhip(npc: Npc, toward: Vector3?)
+	local at, onward = whipBase(npc)
+	local on = SnakeBoss.bearing(onward)
+	local steer = 0
+	if toward then
+		local off = flat(toward - at)
+		if off.Magnitude > 1e-3 then
+			steer = math.clamp((SnakeBoss.bearing(off) - on + math.pi) % TAU - math.pi, -W.steer, W.steer)
+		end
 	end
-	npc.sweepSpin = S.spin -- always the way that ends where the tail rests (Shared SWEEP.spin)
-	npc.sweepFrom = (SnakeBoss.bearing(toward) - npc.sweepSpin * S.arc / 2) % TAU
-	npc.sweptT = S.windup
-	npc.model:SetAttribute("SweepFrom", npc.sweepFrom)
-	npc.model:SetAttribute("SweepSpin", npc.sweepSpin)
+	local spin = if steer > 0.02 then 1 elseif steer < -0.02 then -1 elseif roll:NextNumber() < 0.5 then 1 else -1
+	local from = (on + steer - spin * W.arc / 2) % TAU
+	npc.whip = { at = at, from = from, spin = spin }
+	npc.whipT = 0
+	npc.model:SetAttribute("WhipAt", at)
+	npc.model:SetAttribute("WhipFrom", from)
+	npc.model:SetAttribute("WhipSpin", spin)
+end
+
+-- High Noon's cover: NOON.rocks boulders round the middle, spread out, not
+-- on the boss or on anyone, rising out of the sand (stepRocks).
+local function raiseRocks(npc: Npc, now: number)
+	local here = flat(npc.root.Position)
+	local turn = roll:NextNumber(0, TAU)
+	for i = 1, NN.rocks do
+		local spot: Vector3? = nil
+		for try = 0, 5 do
+			local bearing = turn + TAU * (i - 1) / NN.rocks + roll:NextNumber(-0.3, 0.3) + try * 0.5
+			local p = centre + SnakeBoss.dirOf(bearing) * roll:NextNumber(NN.rockFrom, NN.rockTo)
+			local clear = (flat(p) - here).Magnitude > 16
+			for _, player in Players:GetPlayers() do
+				local root = livingRoot(player)
+				if root and (flat(root.Position) - flat(p)).Magnitude < 7 then
+					clear = false
+				end
+			end
+			if clear then
+				spot = p
+				break
+			end
+		end
+		if spot == nil then
+			continue
+		end
+		local size = NN.rockSize * roll:NextNumber(0.85, 1.15)
+		local at = CFrame.new(spot.X, groundAt(spot) + size.Y / 2 - 0.6, spot.Z) * CFrame.Angles(0, roll:NextNumber(0, TAU), 0)
+		local model = Instance.new("Model")
+		model.Name = "Rock"
+		local function piece(name: string, part: BasePart, offset: CFrame, scale: Vector3, shade: number)
+			part.Name = name
+			part.Size = size * scale
+			part.CFrame = at * offset
+			part.Material = Enum.Material.Sandstone
+			part.Color = Color3.fromRGB(math.round(184 * shade), math.round(138 * shade), math.round(96 * shade))
+			part.Anchored = true
+			part.CanCollide = true
+			part.CanQuery = true -- the shot and every bullet stop on it
+			part.CanTouch = false
+			part.Parent = model
+		end
+		local tilt = CFrame.Angles(roll:NextNumber(-0.1, 0.1), 0, roll:NextNumber(-0.1, 0.1))
+		piece("Body", Instance.new("Part"), tilt, Vector3.one, 1)
+		piece("Side", Instance.new("Part"), CFrame.new(size.X * 0.42, -size.Y * 0.18, size.Z * 0.1) * CFrame.Angles(0, 0.6, 0.15), Vector3.new(0.55, 0.62, 0.7), 0.9)
+		piece("Cap", Instance.new("WedgePart"), tilt * CFrame.new(-size.X * 0.12, size.Y * 0.62, 0) * CFrame.Angles(0, math.pi / 2, 0), Vector3.new(0.6, 0.28, 0.7), 1.08)
+		model.PrimaryPart = model:FindFirstChild("Body") :: BasePart
+		local drop = size.Y * 1.3
+		model:PivotTo(at * CFrame.new(0, -drop, 0))
+		model.Parent = folder
+		table.insert(rocks, { model = model, at = at, drop = drop, risesAt = now, sinksAt = now + NN.rockRise + NN.rockStay })
+	end
+end
+
+-- Rocks rise out of the sand, stand, sink back and are gone.
+local function stepRocks(now: number)
+	for i = #rocks, 1, -1 do
+		local rock = rocks[i]
+		local down
+		if now >= rock.sinksAt + NN.rockRise then
+			rock.model:Destroy()
+			table.remove(rocks, i)
+			continue
+		elseif now >= rock.sinksAt then
+			down = smoothstepOf((now - rock.sinksAt) / NN.rockRise)
+		elseif now < rock.risesAt + NN.rockRise then
+			down = 1 - smoothstepOf((now - rock.risesAt) / NN.rockRise)
+		else
+			continue
+		end
+		rock.model:PivotTo(rock.at * CFrame.new(0, -rock.drop * down, 0))
+	end
+end
+
+-- All of them back into the sand now (it was knocked out).
+local function sinkRocks(now: number)
+	for _, rock in rocks do
+		rock.sinksAt = math.min(rock.sinksAt, now)
+	end
 end
 
 -- The strike's strip: from where it lies the way it faces, as far as the
@@ -461,8 +603,36 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 		npc.model:SetAttribute("GlobCount", npc.globs)
 	elseif move == "charge" then
 		aimCharge(npc, targetRoot)
-	elseif move == "sweep" then
-		startSweep(npc, targetRoot)
+	elseif move == "whip" then
+		startWhip(npc, if targetRoot then targetRoot.Position else nil)
+	elseif move == "storm" then
+		npc.lastStorm = now
+		npc.spray = if npc.enraged then ST.sprayEnraged else ST.spray
+		npc.sprayBack = npc.enraged
+		npc.shots = 0
+		npc.model:SetAttribute("Spray", npc.spray)
+		npc.model:SetAttribute("SprayBack", npc.sprayBack)
+	elseif move == "strafe" then
+		npc.lastStrafe = now
+		local off = flat(npc.root.Position - centre)
+		npc.strafeFrom = SnakeBoss.bearing(if off.Magnitude > 1e-3 then off else flat(npc.root.CFrame.LookVector))
+		npc.strafeOut = math.min(off.Magnitude, F.radius)
+		-- Round the way that passes its target.
+		local toward = if targetRoot then flat(targetRoot.Position - centre) else Vector3.zero
+		local turn = if toward.Magnitude > 1e-3 then (SnakeBoss.bearing(toward) - npc.strafeFrom + math.pi) % TAU - math.pi else 0
+		npc.strafeSpin = if turn > 0.05 then 1 elseif turn < -0.05 then -1 elseif roll:NextNumber() < 0.5 then 1 else -1
+		npc.shots = 0
+		npc.aimAt = Vector3.new(aim.X, centre.Y + AIM_HEIGHT, aim.Z)
+		npc.aimSentAt = -math.huge
+		sendAim(npc, now)
+	elseif move == "noon" then
+		npc.lastNoon = now
+		npc.headTaken = 0
+		npc.fired = false
+		npc.noonAim = Vector3.new(aim.X, groundAt(aim) + NN.height, aim.Z)
+		npc.noonSentAt = now
+		npc.model:SetAttribute("NoonAt", npc.noonAim)
+		raiseRocks(npc, now)
 	elseif move == "strike" then
 		npc.strikeTo = nil
 		aimStrike(npc, targetRoot)
@@ -475,9 +645,11 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 end
 
 -- Which move, for a target this far off: the strike twice as likely as
--- the others, the dive at most every DIVE.cooldown seconds, never the same
--- one twice running (while there is anything else).
-local function chooseMove(npc: Npc, distance: number, now: number): string?
+-- the others, the dive, the storm, the strafe and High Noon each at most
+-- every so often, the whip (three times as likely) when a player is near
+-- its tail (`tail`), never the same one twice running (while there is
+-- anything else).
+local function chooseMove(npc: Npc, distance: number, now: number, tail: boolean): string?
 	local options = {}
 	local function offer(move: string, low: number, high: number, weight: number)
 		if distance >= low and distance <= high then
@@ -486,13 +658,24 @@ local function chooseMove(npc: Npc, distance: number, now: number): string?
 			end
 		end
 	end
-	offer("sweep", 0, S.hug, 1)
+	if tail then
+		offer("whip", 0, math.huge, 3)
+	end
 	offer("strike", K.minRange, K.maxRange, 2)
 	offer("gatling", G.minRange, G.maxRange, 1)
 	offer("volley", V.minRange, V.maxRange, 1)
 	offer("charge", C.minRange, C.maxRange, 1)
 	if now - npc.lastDive >= D.cooldown then
 		offer("dive", D.minRange, D.maxRange, 1)
+	end
+	if now - npc.lastStorm >= ST.cooldown then
+		offer("storm", ST.minRange, ST.maxRange, 1)
+	end
+	if now - npc.lastStrafe >= F.cooldown then
+		offer("strafe", F.minRange, F.maxRange, 1)
+	end
+	if now - npc.lastNoon >= NN.cooldown then
+		offer("noon", NN.minRange, NN.maxRange, 1)
 	end
 	local others = {}
 	for _, move in options do
@@ -561,7 +744,19 @@ local function think(npc: Npc, now: number)
 	npc.model:SetAttribute("Alert", true)
 	local distance = flat(targetRoot.Position - position).Magnitude
 	if now >= npc.nextMove then
-		local move = chooseMove(npc, distance, now)
+		-- Anyone near its tail (and further from its head)?
+		local tail = false
+		local tailAt = whipBase(npc)
+		for _, player in Players:GetPlayers() do
+			local root = livingRoot(player)
+			if root then
+				local fromTail = flat(root.Position - tailAt).Magnitude
+				if fromTail <= W.near and fromTail < flat(root.Position - position).Magnitude then
+					tail = true
+				end
+			end
+		end
+		local move = chooseMove(npc, distance, now, tail)
 		if move then
 			startMove(npc, move, now, targetRoot)
 			return
@@ -622,25 +817,42 @@ local function followTrail(npc: Npc, now: number, dt: number)
 end
 
 -- How it holds itself, eased every frame as devices ease it (Look.update):
--- how wound the coil is, how much body stands in the neck, how the tail
--- holds the gun, where the head is (eased toward each move's pose at the
--- rate devices ease theirs: SnakeBoss.headRate).
+-- how wound the coil is (a state that doesn't want it lays it into the
+-- trail first, as devices do: SnakeBossBody.bake), how deep the S, how much
+-- body stands in the neck, how the tail holds the gun, where the head is
+-- (eased toward each move's pose at the rate devices ease theirs:
+-- SnakeBoss.headRate). Where the S is along its wave goes to devices
+-- (Weave), which close on it.
 local function holdBody(npc: Npc, now: number, dt: number)
 	local t = now - npc.stateAt
 	local held = npc.held
+	local here = SnakeBoss.base(npc.root.CFrame).Position
+	local ahead = CFrame.Angles(0, npc.yaw, 0).LookVector
 	local shape = Body.shapeFor(npc.state, t, npc.model:GetAttribute("Alert") == true, held.speed)
-	local sweep: Body.Sweep? = if npc.state == "sweep" then { from = npc.sweepFrom, spin = npc.sweepSpin, t = t } else nil
-	npc.tip = Body.ease(held, shape, npc.yaw, dt, sweep)
+	if shape.coil < 0.5 and held.coil > 0.001 then
+		Body.bake(held, npc.trail, here, ahead)
+	end
+	Body.ease(held, shape, npc.yaw, dt)
 	local ease = 1 - math.exp(-SnakeBoss.headRate(npc.state, t, npc.globs) * dt)
 	npc.headAt = npc.headAt:Lerp(shape.pose.at, ease)
 	npc.headDir = npc.headDir:Lerp(shape.pose.dir.Unit, ease)
 	npc.pose = { at = npc.headAt, dir = npc.headDir, neck = shape.pose.neck }
 	if held.tailLift > 0.001 then
 		-- Where the tail holds the gun, eased on its own body as devices ease
-		-- it on theirs (they lie at another point of the S: near enough).
-		local here = SnakeBoss.base(npc.root.CFrame).Position
-		local ahead = CFrame.Angles(0, npc.yaw, 0).LookVector
-		Body.holdGun(held, Body.ground(npc.trail, here, ahead, held), ahead, here, npc.root.CFrame, npc.tip, t, npc.aimAt, dt)
+		-- it on theirs.
+		local path = Body.ground(npc.trail, here, ahead, held)
+		local whip = if npc.state == "whip" then npc.whip else nil
+		local baseAt, onward = Body.holdGun(held, path, ahead, here, npc.root.CFrame, npc.yaw, whip, t, npc.aimAt, dt, SnakeBoss.holdCatchFrom(npc.state))
+		local hold, holdDir = Body.placeHold(held, baseAt, onward)
+		npc.gunAt, npc.gunDir = hold, holdDir
+	else
+		npc.gunAt = nil
+	end
+	local phase = held.phase % TAU
+	local moved = math.abs((phase - npc.weaveSent + math.pi) % TAU - math.pi)
+	if moved > WEAVE_MOVE and now - npc.weaveSentAt >= WEAVE_SEND then
+		npc.weaveSent, npc.weaveSentAt = phase, now
+		npc.model:SetAttribute("Weave", phase)
 	end
 end
 
@@ -650,7 +862,8 @@ local function placeBoxes(npc: Npc, now: number)
 		return
 	end
 	npc.boxesAt = now + BOX_EVERY
-	local boxes = Body.boxes(npc.root.CFrame, npc.trail, npc.held, npc.yaw, npc.pose, npc.tip, now - npc.stateAt, npc.aimAt)
+	local whip = if npc.state == "whip" then npc.whip else nil
+	local boxes = Body.boxes(npc.root.CFrame, npc.trail, npc.held, npc.yaw, npc.pose, whip, now - npc.stateAt, npc.aimAt)
 	for i, weld in npc.welds do
 		local box = boxes[i]
 		local part = weld.Part1
@@ -682,18 +895,11 @@ local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
 	npc.root.CFrame = CFrame.new(npc.root.Position) * CFrame.Angles(0, turn, 0) * npc.root.CFrame.Rotation
 end
 
-local function fireBullet(npc: Npc)
-	local aim = npc.aimAt :: Vector3
-	local origin = SnakeBoss.muzzle(npc.root.CFrame, aim)
-	local offset = aim - origin
-	if offset.Magnitude < 1 then
-		return
-	end
-	local gun = G.gun
-	local direction = Ballistics.spread(offset.Unit, G.spread, roll:NextNumber(), roll:NextNumber())
-	local velocity = Ballistics.launch(origin, origin + direction * offset.Magnitude, gun.bulletSpeed, gun.bulletDrop)
+-- One real bullet from `origin` at `velocity` (Server Projectiles), drawn
+-- by every device (EffectsHud, Results "shot").
+local function shoot(npc: Npc, origin: Vector3, velocity: Vector3, gun)
 	-- Through every character's body parts (the hitboxes stand in for
-	-- those) and through its own hitboxes.
+	-- those) and through its own hitboxes; High Noon's rocks stop it.
 	local skip = services.PlayerHitboxes.characters()
 	for _, part in npc.record.hitboxes do
 		table.insert(skip, part)
@@ -714,6 +920,22 @@ local function fireBullet(npc: Npc)
 		life = Ballistics.life(gun),
 		model = npc.model,
 	})
+end
+
+-- One of the gatling's bullets, from the muzzle at `aim` (or from `from`,
+-- the gun's back: the strafe's), `spread` degrees about it.
+local function fireAt(npc: Npc, aim: Vector3, gun, spread: number, from: Vector3?)
+	local origin = if from then from + (aim - from).Unit * SnakeBoss.MUZZLE_OUT else SnakeBoss.muzzle(npc.root.CFrame, aim)
+	local offset = aim - origin
+	if offset.Magnitude < 1 then
+		return
+	end
+	local direction = Ballistics.spread(offset.Unit, spread, roll:NextNumber(), roll:NextNumber())
+	shoot(npc, origin, Ballistics.launch(origin, origin + direction * offset.Magnitude, gun.bulletSpeed, gun.bulletDrop), gun)
+end
+
+local function fireBullet(npc: Npc)
+	fireAt(npc, npc.aimAt :: Vector3, G.gun, G.spread)
 end
 
 local function gatling(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
@@ -833,23 +1055,23 @@ local function charge(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 	end
 	npc.frontBefore = front
 	if u >= 1 then
-		npc.humanoid.WalkSpeed = ROAM.speed
-		startMove(npc, "sweep", now, targetRoot) -- straight into the tail sweep
+		endMove(npc, now)
 	end
 end
 
-local function sweep(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
-	if t < S.windup then
-		if targetRoot then
-			turnToward(npc, targetRoot.Position - npc.root.Position, TURN_RATE, dt)
-		end
-	else
-		-- The tail passes each player once, at the angle round the root they
-		-- stand at, as far round as it has swept that far out (its far end
-		-- lags, then snaps past: SnakeBossBody.sweepAt, as devices draw it):
-		-- inside the half circle, within reach and on the ground, they're hit.
-		local before = npc.sweptT
-		npc.sweptT = t
+local function whip(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local move = npc.whip
+	if move == nil then
+		endMove(npc, now)
+		return
+	end
+	if t >= W.windup then
+		-- The gun passes each player once, at the angle round where the tail
+		-- lifts they stand at (SnakeBoss.whipAt, as devices draw it): inside
+		-- the fan, within reach and on the ground, they're hit.
+		local before = SnakeBoss.whipAt(npc.whipT)
+		local across = SnakeBoss.whipAt(t)
+		npc.whipT = t
 		for _, player in Players:GetPlayers() do
 			if npc.resolved[player] then
 				continue
@@ -858,27 +1080,189 @@ local function sweep(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 			if root == nil or humanoid == nil then
 				continue
 			end
-			local offset = flat(root.Position - npc.root.Position)
-			local out = offset.Magnitude
-			if out > S.reach then
+			local offset = flat(root.Position - move.at)
+			if offset.Magnitude > W.reach then
 				continue
 			end
-			local rel = ((SnakeBoss.bearing(offset) - npc.sweepFrom) * npc.sweepSpin) % TAU
-			if rel > S.arc or rel > Body.sweepAt(out, t, npc.sweepSpin) then
-				continue -- outside the half circle, or not reached yet
+			local rel = ((SnakeBoss.bearing(offset) - move.from) * move.spin) % TAU
+			if rel > W.arc or rel > W.arc * across then
+				continue -- outside the fan, or not reached yet
 			end
 			npc.resolved[player] = true
-			if rel <= Body.sweepAt(out, before, npc.sweepSpin) then
+			if rel <= W.arc * before then
 				continue -- came in behind the tail
 			end
-			local lift = (root.Position.Y - centre.Y) - (humanoid.HipHeight + root.Size.Y / 2)
-			if lift < S.clear then
-				hurt(player, S.damage)
-				knock(player, (if offset.Magnitude > 1e-3 then offset.Unit else SnakeBoss.dirOf(npc.sweepFrom)) * S.throw)
+			local lift = (root.Position.Y - move.at.Y) - (humanoid.HipHeight + root.Size.Y / 2)
+			if lift < W.clear then
+				hurt(player, W.damage)
+				knock(player, (if offset.Magnitude > 1e-3 then offset.Unit else SnakeBoss.dirOf(move.from)) * W.throw)
+			end
+		end
+	else
+		npc.whipT = t
+	end
+	if t >= SnakeBoss.whipDone() then
+		endMove(npc, now)
+	end
+end
+
+-- Rattle Storm: it spins on the spot (the root turned round, so the body,
+-- the coil and the gun laid at its rim turn with it), the gun spraying.
+local function storm(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local spin = SnakeBoss.stormTurn(t, npc.spray, npc.sprayBack)
+	if spin ~= 0 then
+		npc.root.CFrame = CFrame.new(npc.root.Position) * CFrame.Angles(0, spin * ST.turn * dt, 0) * npc.root.CFrame.Rotation
+	elseif t < ST.fire and targetRoot then
+		turnToward(npc, targetRoot.Position - npc.root.Position, TURN_RATE, dt)
+	end
+	if t >= ST.fire then
+		local due = math.min(math.floor((t - ST.fire) * ST.rate) + 1, math.floor(npc.spray * ST.rate))
+		local gun = ST.gun
+		while npc.shots < due do
+			npc.shots += 1
+			local origin, dir = SnakeBoss.stormMuzzle(SnakeBoss.base(npc.root.CFrame).Position, npc.yaw)
+			local direction = Ballistics.spread(dir, ST.spread, roll:NextNumber(), roll:NextNumber())
+			shoot(npc, origin, direction * gun.bulletSpeed, gun)
+		end
+	end
+	if t >= SnakeBoss.stormDone(npc.spray) then
+		endMove(npc, now)
+	end
+end
+
+-- Where the strafe has the root `u` (0 to 1) of the way round its run.
+local function strafeAt(npc: Npc, u: number): Vector3
+	local out = npc.strafeOut + (F.radius - npc.strafeOut) * smoothstepOf(u / F.out)
+	return centre + SnakeBoss.dirOf(npc.strafeFrom + npc.strafeSpin * F.turns * TAU * u) * out
+end
+
+-- Sidewinder Strafe: the root is put along the run every frame (as the
+-- charge's rush), facing on along it; the gun at the end of its tail rakes
+-- in at where the target was a moment ago; whoever its front runs into is
+-- hurt and shoved aside.
+local function strafe(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	if targetRoot and npc.target then
+		local was = lagged(npc.target :: Player, now - F.lag) or targetRoot.Position
+		npc.aimAt = Vector3.new(was.X, centre.Y + AIM_HEIGHT, was.Z)
+	end
+	sendAim(npc, now)
+	local u = SnakeBoss.strafeRun(t)
+	local p = strafeAt(npc, u)
+	local onward = flat(strafeAt(npc, math.min(u + 0.01, 1)) - strafeAt(npc, math.max(u - 0.01, 0)))
+	local dir = if onward.Magnitude > 1e-3 then onward.Unit else flat(npc.root.CFrame.LookVector).Unit
+	if t < F.windup then
+		turnToward(npc, dir, TURN_FAST, dt)
+		npc.frontBefore = npc.root.Position + flat(npc.root.CFrame.LookVector).Unit * FRONT
+	else
+		if not npc.rushing then
+			npc.rushing = true
+			npc.humanoid.WalkSpeed = 0
+			pcall(function()
+				npc.root:SetNetworkOwner(nil)
+			end)
+		end
+		local y = npc.root.Position.Y
+		local position = Vector3.new(p.X, y, p.Z)
+		local before = npc.root.Position
+		npc.root.CFrame = CFrame.lookAt(position, position + dir)
+		npc.root.AssemblyLinearVelocity = if dt > 0 and u < 1 then flat(position - before) / dt else Vector3.zero
+		local front = position + dir * FRONT
+		for _, player in Players:GetPlayers() do
+			if npc.hit[player] then
+				continue
+			end
+			local root = livingRoot(player)
+			if root and math.abs(root.Position.Y - centre.Y - 3) < 6 and nearSegment(root.Position, npc.frontBefore, front, C.width / 2) then
+				npc.hit[player] = true
+				hurt(player, F.gun.damage * 2)
+				local side = flat(root.Position - front)
+				side -= dir * side:Dot(dir)
+				side = if side.Magnitude > 1e-3 then side.Unit else Vector3.new(-dir.Z, 0, dir.X)
+				knock(player, side * C.shove)
+			end
+		end
+		npc.frontBefore = front
+		if t >= F.windup + F.fire and t < F.windup + F.run and npc.aimAt and npc.gunAt then
+			local due = math.floor((t - F.windup - F.fire) * F.rate) + 1
+			while npc.shots < due do
+				npc.shots += 1
+				fireAt(npc, npc.aimAt :: Vector3, F.gun, F.spread, npc.gunAt)
 			end
 		end
 	end
-	if t >= SnakeBoss.sweepDone() then
+	if t >= SnakeBoss.strafeDone() then
+		npc.humanoid.WalkSpeed = ROAM.speed
+		endMove(npc, now)
+	end
+end
+
+-- Where High Noon's sight line starts: its eye, on the head as it is held now.
+local function eyeOf(npc: Npc): Vector3
+	local base = CFrame.new(SnakeBoss.base(npc.root.CFrame).Position) * CFrame.Angles(0, npc.yaw, 0)
+	return base:PointToWorldSpace(npc.headAt * SnakeBoss.SCALE) + base:VectorToWorldSpace(npc.headDir.Unit) * (1.5 * SnakeBoss.SCALE)
+end
+
+-- High Noon: the line follows its target (NOON.track) until it locks, then
+-- the shot, from the gun drawn over its back, down the line: it stops at
+-- the first rock (or the ground, or NOON.length); anyone within
+-- NOON.width of it is hit hard and thrown along it.
+local function noon(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	if t < NN.flash and npc.headTaken >= NN.stun then
+		npc.model:SetAttribute("NoonAt", nil)
+		setState(npc, "stunned", now)
+		return
+	end
+	local aim = npc.noonAim :: Vector3
+	if t < NN.lock and targetRoot then
+		turnToward(npc, targetRoot.Position - npc.root.Position, TURN_RATE, dt)
+		local want = Vector3.new(targetRoot.Position.X, groundAt(targetRoot.Position) + NN.height, targetRoot.Position.Z)
+		local eye = eyeOf(npc)
+		local most = NN.track * (want - eye).Magnitude * dt
+		local gap = want - aim
+		aim = if gap.Magnitude > most then aim + gap.Unit * most else want
+		npc.noonAim = aim
+		if now - npc.noonSentAt >= NOON_SEND then
+			npc.noonSentAt = now
+			npc.model:SetAttribute("NoonAt", aim)
+		end
+	elseif t >= NN.lock and npc.model:GetAttribute("NoonAt") ~= aim then
+		npc.model:SetAttribute("NoonAt", aim) -- exactly where it locked
+	end
+	npc.aimAt = aim -- the drawn gun aims down the line (SnakeBossBody.hold "aim")
+	if t >= NN.fire and not npc.fired then
+		npc.fired = true
+		local origin = SnakeBoss.muzzle(npc.root.CFrame, aim)
+		local dir = (aim - origin).Unit
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		local skip = services.Entities.bodies()
+		for _, item in services.PlayerHitboxes.characters() do
+			table.insert(skip, item)
+		end
+		for _, name in { "Hitboxes", "PlayerHitboxes" } do
+			local item = Workspace:FindFirstChild(name)
+			if item then
+				table.insert(skip, item)
+			end
+		end
+		params.FilterDescendantsInstances = skip
+		local result = Workspace:Raycast(origin, dir * NN.length, params)
+		local stop = if result then result.Position else origin + dir * NN.length
+		npc.model:SetAttribute("NoonEnd", stop)
+		npc.model:SetAttribute("NoonShot", npc.stateAt)
+		for _, player in Players:GetPlayers() do
+			local root = livingRoot(player)
+			if root then
+				local along = math.clamp((root.Position - origin):Dot(dir), 0, (stop - origin).Magnitude)
+				if (root.Position - (origin + dir * along)).Magnitude <= NN.width then
+					hurt(player, NN.damage)
+					local push = flat(dir)
+					knock(player, (if push.Magnitude > 1e-3 then push.Unit else Vector3.new(0, 0, 1)) * NN.throw)
+				end
+			end
+		end
+	end
+	if t >= SnakeBoss.noonDone() then
 		endMove(npc, now)
 	end
 end
@@ -1030,8 +1414,18 @@ local function frame(npc: Npc, now: number, dt: number)
 		volley(npc, now, t, dt, targetRoot)
 	elseif state == "charge" then
 		charge(npc, now, t, dt, targetRoot)
-	elseif state == "sweep" then
-		sweep(npc, now, t, dt, targetRoot)
+	elseif state == "whip" then
+		whip(npc, now, t, dt, targetRoot)
+	elseif state == "storm" then
+		storm(npc, now, t, dt, targetRoot)
+	elseif state == "strafe" then
+		strafe(npc, now, t, dt, targetRoot)
+	elseif state == "noon" then
+		noon(npc, now, t, dt, targetRoot)
+	elseif state == "stunned" then
+		if t >= SnakeBoss.STUN.duration then
+			endMove(npc, now)
+		end
 	elseif state == "strike" then
 		strike(npc, now, t, dt, targetRoot)
 	elseif state == "dive" then
@@ -1079,6 +1473,8 @@ local function standAt(npc: Npc, point: Vector3)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	layTrail(npc)
 	npc.held = Body.newHeld(npc.yaw) -- coiled and reared, as devices draw it coming back (Look's freshPose)
+	npc.weaveSent = -1
+	npc.model:SetAttribute("Weave", 0)
 	npc.headAt, npc.headDir = SnakeBoss.POSES.restUp.at, SnakeBoss.POSES.restUp.dir.Unit
 	-- The server turns it every frame, so the server must own its physics
 	-- (see Snakes.standAt).
@@ -1161,9 +1557,20 @@ local function build()
 		rushing = false,
 		rushFrom = nil,
 		frontBefore = Vector3.zero,
-		sweepFrom = 0,
-		sweepSpin = S.spin,
-		sweptT = S.windup,
+		whip = nil,
+		whipT = 0,
+		spray = ST.spray,
+		sprayBack = false,
+		strafeFrom = 0,
+		strafeOut = 0,
+		strafeSpin = 1,
+		noonAim = nil,
+		noonSentAt = -math.huge,
+		headTaken = 0,
+		fired = false,
+		lastStorm = -math.huge,
+		lastStrafe = -math.huge,
+		lastNoon = -math.huge,
 		strikeTo = nil,
 		strikeLunge = 0,
 		strikeDir = Vector3.new(0, 0, -1),
@@ -1182,7 +1589,10 @@ local function build()
 		pose = SnakeBoss.POSES.restUp,
 		headAt = SnakeBoss.POSES.restUp.at,
 		headDir = SnakeBoss.POSES.restUp.dir.Unit,
-		tip = nil,
+		gunAt = nil,
+		gunDir = Vector3.new(0, 1, 0),
+		weaveSent = -1,
+		weaveSentAt = -math.huge,
 		welds = {},
 		boxesAt = -math.huge,
 	}
@@ -1197,9 +1607,16 @@ local function build()
 		rank = row.rank,
 		maxHealth = row.health,
 		shapes = Body.HITBOXES,
+		-- Damage to its head during High Noon, before the draw, stuns it.
+		onHit = function(_, zone: string, amount: number)
+			if zone == "Head" and npc.state == "noon" and clock() - npc.stateAt < NN.flash then
+				npc.headTaken += amount
+			end
+		end,
 		onDeath = function(record)
 			npc.target = nil
 			model:SetAttribute("Alert", false)
+			sinkRocks(clock())
 			setState(npc, "down", clock())
 			services.Entities.setTargetable(record, false)
 			task.wait(ARENA.downFor)
@@ -1282,6 +1699,7 @@ function Fight.start()
 		recordHistory(now)
 		landGlobs(now)
 		burnPuddles(now)
+		stepRocks(now)
 		local npc = boss
 		if npc == nil or npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 			return
