@@ -46,10 +46,11 @@ export type Record = {
 	health: number,
 	maxHealth: number,
 	alive: boolean,
+	lastHitBy: Player?, -- who fired the latest hit (DamageChain sets it before onHit)
 	knockback: number, -- studs a second a hit shoves it (0: none)
 	hitboxes: { BasePart },
 	onDeath: ((Record) -> ())?,
-	onHit: ((Record, number, Player?) -> ())?, -- each hit: the damage and who shot (Combat DamageChain)
+	onHit: ((Record, string, number) -> ())?, -- after each hit that lands (DamageChain): the zone hit ("Head" or "Body") and the damage
 }
 
 local BODY = { size = Vector3.new(2.6, 4.2, 1.6), offset = CFrame.new(0, -0.9, 0) }
@@ -94,7 +95,7 @@ function Entities.add(
 		rank: string?,
 		knockback: number?,
 		onDeath: ((Record) -> ())?,
-		onHit: ((Record, number, Player?) -> ())?,
+		onHit: ((Record, string, number) -> ())?,
 		-- Hitboxes other than the standard Body and Head (a monster's size):
 		-- each a name ("Body" or "Head"), a size and an offset from the root.
 		shapes: { { name: string, size: Vector3, offset: CFrame } }?,

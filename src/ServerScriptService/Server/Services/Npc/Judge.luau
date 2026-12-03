@@ -2678,7 +2678,8 @@ local function build()
 			end
 		end,
 		-- Who is hurting him (THREAT): he goes after them.
-		onHit = function(_, amount, shooter)
+		onHit = function(record, _, amount)
+			local shooter = record.lastHitBy -- DamageChain sets it just before
 			if shooter then
 				table.insert(npc.hurtBy, { player = shooter, amount = amount, at = clock() })
 				if #npc.hurtBy > 400 then

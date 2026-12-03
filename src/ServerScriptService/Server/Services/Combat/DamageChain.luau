@@ -18,8 +18,8 @@
 	from the hit's weight: a normal gunshot has none, a knock-out is never
 	lighter than a Medium hit (1.5 studs), and a boss takes half. In "backup"
 	every hit shoves the target by its own Entities knockback, as before.
-	A record with an `onHit(record, amount, shooter)` function hears of each
-	hit (the Judge keeps a threat list with it).
+	Each hit sets the record's lastHitBy (the shooter, or nil) first, so its
+	onHit(record, zone, amount) can tell who hit it (Server Npc/Judge's threat).
 
 	The Results message for a hit:
 	  { kind = "hit", target = Model, damage, crit, weight, rank, position,
@@ -63,15 +63,11 @@ function DamageChain.hit(hit: {
 	if not target.alive then
 		return
 	end
+	target.lastHitBy = hit.shooter -- before onHit below, so it knows who (the Judge's threat)
 	local amount = math.max(1, math.round(hit.damage * (1 + roll:NextNumber(-VARIANCE, VARIANCE))))
 	local health = services.Entities.damage(target, amount)
 	if target.onHit then
-		-- Who hurt it (a boss's threat: Server Npc/Judge). Guarded so a bad
-		-- hook can never stop the killing hit's Results and onDeath below.
-		local ok, problem = pcall(target.onHit, target, amount, hit.shooter)
-		if not ok then
-			warn("DamageChain onHit:", problem)
-		end
+		task.spawn(target.onHit, target, hit.zone, amount)
 	end
 
 	-- A shove along the shot, flat on the ground.
