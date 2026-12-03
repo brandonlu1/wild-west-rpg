@@ -21,11 +21,13 @@ SW = 32                            # swatch size
 SWROW = ATLAS - 3 * SW             # swatches fill the top 96 rows
 OVER = 0.2                         # extra length baked, then cross-faded so each strip wraps without a seam
 TILE_PX = 512
-BUILDINGS = ('Gunsmith', 'Saloon', 'Bank', 'Jail')
+BUILDINGS = ('Gunsmith', 'Saloon', 'Bank', 'Jail', 'GeneralStore', 'Tailor', 'Saddlery', 'Hotel', 'House', 'Barn')
 
 FAMILY = {'WoodSilverV': 'silver', 'WoodSilverH': 'silver', 'Deck': 'deck', 'BrownV': 'brown', 'BrownH': 'brown',
           'BrownY': 'brown', 'DoorDark': 'dark', 'SaloonH': 'saloon', 'SaloonY': 'saloon', 'SaloonV': 'saloon',
-          'LightH': 'light', 'LightY': 'light', 'SignDark': 'signdark', 'Tin': 'tin'}
+          'LightH': 'light', 'LightY': 'light', 'SignDark': 'signdark', 'Tin': 'tin',
+          # round 7 (the atlas has no room for another strip): trim in these finishes borrows the nearest strip
+          'SunEvenH': 'brown', 'SunEvenY': 'brown', 'WoodSilverY': 'silver'}
 ORDER = [('saloon', 3), ('light', 3), ('silver', 4), ('brown', 4), ('deck', 4), ('dark', 2), ('signdark', 1), ('tin', 2)]
 NVAR = dict(ORDER)
 SWATCH = {   # flat colour (sRGB), roughness, metalness
@@ -33,11 +35,16 @@ SWATCH = {   # flat colour (sRGB), roughness, metalness
     'Iron': ('#2c2826', 0.6, 0.75), 'Brass': ('#9c7a3c', 0.3, 1.0), 'Gold': ('#b28a3a', 0.35, 0.9),
     'Interior': ('#1c1713', 0.95, 0.0), 'Water': ('#1c2216', 0.08, 0.0), 'Lace': ('#e9e4d8', 0.9, 0.0),
     'Hay': ('#b99a55', 0.95, 0.0),
+    # round 7, appended so the first ten keep their slots (the old buildings' UVs stay valid with the new atlas)
+    'Leather': ('#55361f', 0.68, 0.0), 'LeatherDark': ('#2f1d10', 0.7, 0.0),
+    'PaintWhiteV': ('#bdb4a3', 0.8, 0.0), 'PaintWhiteH': ('#bdb4a3', 0.8, 0.0),
+    'BarnRedV': ('#6e2b20', 0.8, 0.0), 'BarnRedH': ('#6e2b20', 0.8, 0.0),
 }
 TILES = {   # tiling textures: studs per repeat along u and v, pixels
     'Stucco': (12.0, 12.0, 512, 512), 'Stone': (8.0, 8.0, 512, 512),
     'SidingSaloon': (24.0, 12.0, 1024, 512), 'SidingLight': (24.0, 12.0, 1024, 512), 'SidingSilver': (24.0, 12.0, 1024, 512),
     'BattenSilver': (12.0, 24.0, 512, 1024), 'PlankDeck': (12.0, 24.0, 512, 1024), 'TinRoof': (5.04, 10.08, 256, 512),
+    'SidingSun': (24.0, 12.0, 1024, 512), 'BattenRed': (12.0, 24.0, 512, 1024),
 }
 TILE_GROUPS = {k.lower() for k in TILES}
 SUFFIX = {'atlas': '', 'glass': '_Glass', **{k.lower(): '_' + k for k in TILES}}
@@ -308,6 +315,10 @@ def bake_board_tiles(K, tex):
         'BattenSilver': (lambda Lu, Lv: K['tile_batten']('BattenSilver', w('TileSilverV', 'Z', K['SILVER'], dirt=False), Lu, Lv), 'wall'),
         'PlankDeck': (lambda Lu, Lv: K['tile_deck']('PlankDeck', w('TileDeck', 'Y', K['DECKT'], dirt=False), Lu, Lv), 'floor'),
         'TinRoof': (lambda Lu, Lv: K['tile_tin']('TinRoof', K['tin_mat'](), Lu * (1 + OVER), Lv * (1 + OVER)), 'floor'),
+        'SidingSun': (lambda Lu, Lv: K['tile_lap']('SidingSun', w('TileSun', 'X', K['SUNBURNT'], vary=0.12, streaks=0.35, dirt=False),
+                                                  (60.0, 60.0), Lu, Lv, 14), 'wall'),
+        'BattenRed': (lambda Lu, Lv: K['tile_batten']('BattenRed', w('TileRedV', 'Z', K['SILVER'], K['BARN_RED'], K['BARN_COVER'], dirt=False,
+                                                                     vary=0.35, streaks=0.4), Lu, Lv), 'wall'),
     }
     sc = bpy.context.scene
     if sc.world is None:
@@ -553,7 +564,7 @@ def role_of(name, role):
     if role:
         if FLAT and role in ('wall', 'parapet', 'window'):
             return 'none'   # flat walls and windows collide through the boxes the kit records
-        return {'wall': 'precise', 'parapet': 'box', 'window': 'box', 'door': 'none'}[role]
+        return {'wall': 'precise', 'parapet': 'box', 'window': 'box', 'door': 'none', 'none': 'none'}[role]
     for suf, r in (('_Trim', 'none'), ('_PorchSide', 'none'), ('_Porch', 'none'), ('_Boardwalk', 'none'),
                    ('_Balcony', 'none'), ('_Props', 'none'), ('_Roof', 'hull'), ('_Stairs', 'hull'), ('_CellsTop', 'box')):
         if name.endswith(suf):
@@ -1062,3 +1073,6 @@ def preview(K, parts, imgs, out):
     sh(cam, 'rbx_close', (5.0, -19.0, 5.2), (13.5, -2.0, 6.6), 38)
     sh(cam, 'rbx_inside', (60, 8, 6.5), (90, 40, 6.0), 26)
     sh(cam, 'rbx_jail', (184, -50, 6.5), (186, 0, 10.5), 30)
+    sh(cam, 'rbx_new', (312, -150, 12.0), (312, 0, 17.0), 22, (1900, 760))
+    sh(cam, 'rbx_hotel', (362, -92, 12.0), (390, 0, 17.0), 26)
+    sh(cam, 'rbx_barn', (450, -58, 8.0), (488, 0, 14.0), 30)

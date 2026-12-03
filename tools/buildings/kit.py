@@ -179,6 +179,7 @@ LIGHTT = [(0, '#7a6650'), (0.35, '#9a8468'), (0.7, '#b49e80'), (1, '#c9b597')]  
 SALOONT = [(0, '#3f2d20'), (0.35, '#5c4331'), (0.7, '#795b41'), (1, '#937357')]   # the saloon pictures: one even weathered brown
 SUNBURNT = [(0, '#3d281c'), (0.35, '#553928'), (0.7, '#6a4631'), (1, '#7d553b')]   # Bodie's warm sun-browned boards
 BLEACH = '#a19a8e'   # sun-bleached grey that every exposed board drifts toward
+BARN_RED, BARN_COVER = '#7a2a1f', 0.5   # the barn: faded barn red over grey boards; about half the paint is left
 
 
 def wood(name, axis, tones, paint=None, cover=0.55, rough=0.86, dirt=True, vary=0.6, streaks=0.0):
@@ -406,7 +407,8 @@ FLAT = EXPORT and 'detailed' not in argv   # export: walls, floors, decks and ro
                                            # in tiling textures (rbx_export bakes them from real boards), so the game
                                            # draws and collides a few big faces instead of thousands of boards
 TILE_FOR = {'SaloonH': 't_saloon', 'SaloonY': 't_saloon', 'SaloonV': 't_saloon', 'LightH': 't_light', 'LightY': 't_light',
-            'WoodSilverH': 't_silver', 'WoodSilverV': 't_batten', 'Stucco': 'stucco'}
+            'WoodSilverH': 't_silver', 'WoodSilverV': 't_batten', 'Stucco': 'stucco',
+            'SunEvenH': 't_sun', 'SunEvenY': 't_sun', 'WoodSilverY': 't_silver', 'BarnRedV': 't_barnred', 'BarnRedH': 't_barnred'}
 
 
 def uv_params(V, faces, G=None, A2=None):
@@ -1467,7 +1469,7 @@ def painted(name, text, x, z, height, maxw, y=-0.05, font='ROCKEB.TTF', m=None):
     return o
 
 
-def gable_roof(b, x0, x1, y0, y1, eave_z, pitch_deg, m=None):
+def gable_roof(b, x0, x1, y0, y1, eave_z, pitch_deg, m=None, trim=None):
     m = m or MAT['tin']
     half = (x1 - x0) / 2
     rise = math.tan(math.radians(pitch_deg)) * half
@@ -1486,7 +1488,7 @@ def gable_roof(b, x0, x1, y0, y1, eave_z, pitch_deg, m=None):
             w = min(2.6, y1 - y)
             corrugated(b, (xr, y, ridge + 0.05), (0, w + 0.12, 0), (xe - xr, 0, ze - ridge), m)
             y += 2.6
-        b.beam((xe, y0, ze - 0.3), (xe, y1, ze - 0.3), 0.18, 0.6, MAT['brown_h'])
+        b.beam((xe, y0, ze - 0.3), (xe, y1, ze - 0.3), 0.18, 0.6, trim or MAT['brown_h'])
     b.box(xr - 0.45, y0, ridge - 0.1, xr + 0.45, y1, ridge + 0.32, MAT['tin'], 0.1)
     return ridge
 
@@ -1550,6 +1552,45 @@ def rear_wall(name, group, style, mats, X, W, D, zb, top, windows=(), doors=()):
 def gable_top(W, eave, pitch_deg):
     tp = math.tan(math.radians(pitch_deg))
     return lambda xr: eave + tp * (W / 2 - abs(xr - W / 2))
+
+
+def gambrel_top(W, eave, kx, low_deg, up_deg):
+    """The barn outline: steep lower slopes up to the knuckles kx in from each wall, shallow upper slopes to the ridge."""
+    tl, tu = math.tan(math.radians(low_deg)), math.tan(math.radians(up_deg))
+    def top(xr):
+        d = min(xr, W - xr)
+        return eave + (tl * d if d <= kx else tl * kx + tu * (d - kx))
+    return top
+
+
+def gambrel_roof(b, x0, x1, y0, y1, eave_z, kx, low_deg, up_deg, trim, over=0.6):
+    """A gambrel (barn) roof, ridge along y: tin sheets on four slopes. The flat export gets one tiled slab per slope.
+    Each slope also gets a thin collision box, because the roof mesh itself must not collide: as one hull it would
+    fill the hayloft under it. Returns (knuckle z, ridge z)."""
+    W = x1 - x0
+    tl, tu = math.tan(math.radians(low_deg)), math.tan(math.radians(up_deg))
+    zk = eave_z + tl * kx
+    ridge = zk + tu * (W / 2 - kx)
+    xr = x0 + W / 2
+    ym = (y0 + y1) / 2
+    for side in (-1, 1):
+        xk = xr + side * (W / 2 - kx)
+        xe = xr + side * (W / 2 + over)
+        ze = eave_z - tl * over
+        for (pa, pb) in (((xr, ridge), (xk, zk)), ((xk, zk), (xe, ze))):
+            if FLAT:
+                b.beam((pa[0], ym + 0.06, pa[1] + 0.11), (pb[0], ym + 0.06, pb[1] + 0.11), y1 - y0 + 0.12, 0.12, MAT['t_tin'], 0.0)
+            else:
+                y = y0
+                while y < y1:
+                    w = min(2.6, y1 - y)
+                    corrugated(b, (pa[0], y, pa[1] + 0.05), (0, w + 0.12, 0), (pb[0] - pa[0], 0, pb[1] - pa[1]), MAT['tin'])
+                    y += 2.6
+            solid_beam(b, (pa[0], ym, pa[1] - 0.15), (pb[0], ym, pb[1] - 0.15), y1 - y0, 0.25)
+        b.beam((xk, y0, zk + 0.02), (xk, y1, zk + 0.02), 0.34, 0.26, MAT['tin'], 0.05)   # flashing over the knuckle
+        b.beam((xe, y0, ze - 0.3), (xe, y1, ze - 0.3), 0.18, 0.6, trim)
+    b.box(xr - 0.45, y0, ridge - 0.1, xr + 0.45, y1, ridge + 0.32, MAT['tin'], 0.1)
+    return zk, ridge
 
 
 def floor_planks(b, x0, x1, y0, y1, z, cut=None, m=None):
@@ -1958,6 +1999,9 @@ def new_materials():
         leather=plain('Leather', '#55361f', 0.68, bump=0.12, scale=6.0, var='#462c19'),   # worn, not orange
         leather_dark=plain('LeatherDark', '#2f1d10', 0.7, bump=0.05),
         wood_y=wood('WoodSilverY', 'Y', SILVER),   # grey lap boards on side walls (the house)
+        barn_red_v=wood('BarnRedV', 'Z', SILVER, BARN_RED, BARN_COVER, vary=0.35, streaks=0.4),
+        barn_red_h=wood('BarnRedH', 'X', SILVER, BARN_RED, BARN_COVER, vary=0.35, streaks=0.2),
+        t_sun=plain('SidingSun', '#553928', 0.85, bump=0), t_barnred=plain('BattenRed', '#6b3a2e', 0.85, bump=0),
     )
 
 
@@ -2476,48 +2520,139 @@ def house(X):
 
 
 def barn(X):
-    """Barn behind Main Street: four 12 x 12 stalls a side either side of a 16-wide aisle, a hayloft over the stalls
-    and a ladder up, big sliding doors on the gable end (16 x 14: a rider fits through), a hay door and hay beam
-    above. The floor sits nearly at the ground so horses walk straight in. 40 x 48 (10 x 12 tiles)."""
-    W, D, EAVE, PITCH = 40.0, 48.0, 16.0, 38
+    """Barn behind Main Street, red and run down: a gambrel roof over a big hayloft, faded barn-red boards peeling to
+    grey wood, white trim, white X-braced doors slid open at both ends (16 x 14 at the front, 12 x 13 at the back:
+    a rider fits through either), a hay door under a hood with its pulley, a louvred cupola on the ridge, a few
+    boards gone or hanging loose, patched tin. Inside: four 12 x 12 stalls a side either side of the aisle, lofts
+    over the stalls and a ladder up. The floor sits nearly at the ground so horses walk straight in. 40 x 48
+    (10 x 12 tiles)."""
+    W, D, EAVE = 40.0, 48.0, 14.0
+    KX, LOW, UP = 7.0, 60.0, 24.0          # knuckle 7 in from the walls; 60 degree lower slopes, 24 degree upper
     g = 'Barn'
     FL, LOFT = 0.3, 12.6
-    mats = dict(wall=MAT['sun_v'], batten=MAT['sun_v'], trim=MAT['brown_v'])
-    gtop = gable_top(W, EAVE, PITCH)
-    fw = piece(f'{g}_Front', g, 'wall')
-    big = (X + 12.0, X + 28.0, FL, FL + 14.0)
-    hay = (X + 16.5, X + 23.5, 18.5, 25.0)
-    wall(fw, 'bb', X, X + W, -0.7, lambda x: gtop(x - X), [big, hay], mats)
-    casing(fw, 'bb', big, mats, sill=False)
-    casing(fw, 'bb', hay, mats, sill=False)
-    door_frame(fw, big, mats['trim'])
-    door_probe(fw, big)
-    door_plank(piece(f'{g}_HayDoor', g, 'door'), hay, mats['trim'], MAT['dark_v'])
-    dr = piece(f'{g}_Doors', g, 'door')   # two sliding leaves, slid open either side of the doorway
-    dr.box(X + 3.0, -1.0, FL + 14.6, X + 37.0, -0.72, FL + 15.0, MAT['iron'], 0.02)   # the track
-    for x0 in (X + 3.6, X + 28.4):
-        dr.box(x0, -0.7, FL + 0.2, x0 + 8.0, -0.4, FL + 14.4, MAT['brown_v'], 0.03)
-        for a in (x0, x0 + 7.5):
-            dr.box(a, -0.9, FL + 0.2, a + 0.5, -0.7, FL + 14.4, MAT['brown_h'], 0.02)
-        for zz in (FL + 0.2, FL + 6.9, FL + 13.9):
-            dr.box(x0, -0.9, zz, x0 + 8.0, -0.7, zz + 0.5, MAT['brown_h'], 0.02)
-        dr.beam((x0 + 0.5, -0.8, FL + 0.7), (x0 + 7.5, -0.8, FL + 6.9), 0.5, 0.2, MAT['brown_h'], up=(0, 1, 0))
-        dr.beam((x0 + 0.5, -0.8, FL + 7.4), (x0 + 7.5, -0.8, FL + 13.9), 0.5, 0.2, MAT['brown_h'], up=(0, 1, 0))
-    hh = piece(f'{g}_Hood', g)   # hay beam, pulley and its little roof over the hay door
-    hh.box(X + 19.55, -4.6, 27.3, X + 20.45, 0.3, 28.1, MAT['brown_h'], 0.04)
-    hh.beam((X + 20.0, -2.2, 30.0), (X + 17.3, -2.2, 27.9), 4.6, 0.22, MAT['brown_h'], 0.02)
-    hh.beam((X + 20.0, -2.2, 30.0), (X + 22.7, -2.2, 27.9), 4.6, 0.22, MAT['brown_h'], 0.02)
-    hh.lathe((X + 19.8, -3.8, 26.6), [(0.0, 0.0), (0.45, 0.0), (0.45, 0.4), (0.0, 0.4)], MAT['brown_h'], 12, 'X')
-    hh.box(X + 19.93, -3.85, 26.9, X + 20.07, -3.75, 27.3, MAT['iron'], 0.0)
-    hh.box(X + 19.95, -4.3, 16.5, X + 20.05, -4.2, 26.6, MAT['hay'], 0.0)
-    sw = [(4.2, 7.8, 7.0, 10.0), (16.2, 19.8, 7.0, 10.0), (28.2, 31.8, 7.0, 10.0), (40.2, 43.8, 7.0, 10.0),
-          (10.2, 13.8, 13.2, 15.4), (34.2, 37.8, 13.2, 15.4)]   # a window per stall, two for the loft
-    side_wall(g, g, 'bb', mats, X, W, D, -0.7, EAVE, sw)
-    rear_wall(g, g, 'bb', mats, X, W, D, -0.7, gtop, [(18.2, 21.8, 20.0, 23.0)], doors=[(16.0, 24.0)])
-    r = piece(f'{g}_Roof', g)
-    gable_roof(r, X, X + W, -0.9, D + 0.9, EAVE, PITCH)
+    red, white, whiteh = MAT['barn_red_v'], MAT['white_v'], MAT['white_h']
+    leaf_m = MAT['t_barnred'] if FLAT else red   # big painted surfaces take the wall's board texture in the game
+    mats = dict(wall=red, batten=red, trim=white)
+    gtop = gambrel_top(W, EAVE, KX, LOW, UP)
+    tl, tu = math.tan(math.radians(LOW)), math.tan(math.radians(UP))
+    ZK = EAVE + tl * KX
+    RIDGE = ZK + tu * (W / 2 - KX)
+
+    def leaf(b, x0, x1, z0, z1, y):
+        """A painted door leaf with a white frame, a middle rail and an X in each half; its face at y (outside -y)."""
+        b.box(x0, y - 0.3, z0, x1, y, z1, leaf_m, 0.0)
+        solid(b, x0, y - 0.3, z0, x1, y, z1)
+        f, a, c = 0.55, y - 0.5, y - 0.3
+        zm = (z0 + z1) / 2
+        b.box(x0, a, z0, x0 + f, c, z1, white, 0.02)
+        b.box(x1 - f, a, z0, x1, c, z1, white, 0.02)
+        for zz in (z0, zm - f / 2, z1 - f):
+            b.box(x0 + f, a, zz, x1 - f, c, zz + f, whiteh, 0.02)
+        for za, zb_ in ((z0 + f, zm - f / 2), (zm + f / 2, z1 - f)):
+            b.beam((x0 + f, y - 0.39, za), (x1 - f, y - 0.39, zb_), 0.45, 0.16, whiteh, up=(0, 1, 0))
+            b.beam((x1 - f, y - 0.36, za), (x0 + f, y - 0.36, zb_), 0.45, 0.08, whiteh, up=(0, 1, 0))
+
+    def end(name, front):
+        """A gable end: the wall, the big doorway with two leaves slid open on an iron track, the white rake boards."""
+        b = piece(f'{g}_{name}', g, 'wall')
+        dr = piece(f'{g}_{name}Doors', g, 'door')
+        tr = piece(f'{g}_{name}Trim', g, 'none')
+        frame = (lambda p: p.at(X, 0.0, 0.0)) if front else (lambda p: p.at(X + W, D, 0.0, rz=PI))
+        bw, bh = (16.0, 14.0) if front else (12.0, 13.0)
+        x0d = (W - bw) / 2
+        big = (x0d, x0d + bw, FL, FL + bh)
+        hay = (16.5, 23.5, 19.5, 26.5)
+        win = (18.2, 21.8, 20.0, 23.0)
+        gone = [(6.3, 7.2, 3.0, 7.6)] if not front else [(37.6, 38.5, 4.0, 8.6)]   # a board gone
+        with frame(b):
+            wall(b, 'bb', 0.0, W, -0.7, gtop, [big, hay if front else win] + gone, mats)
+            casing(b, 'bb', big, mats, sill=False)
+            door_frame(b, big, mats['trim'])
+            door_probe(b, big)
+            if front:
+                casing(b, 'bb', hay, mats, sill=False)
+            else:
+                casing(b, 'bb', win, mats)
+                window_solid(b, 'bb', win)
+                window_sash(b, win, mats['trim'], (2, 2))
+            for e, s in ((0.0, -1), (W, 1)):
+                corner(b, e, -0.7, EAVE, white, s)
+        with frame(dr):
+            lw = bw / 2 + 0.2
+            z1 = FL + bh + 0.4
+            for x0 in (x0d - lw - 0.4, x0d + bw + 0.4):
+                leaf(dr, x0, x0 + lw, FL + 0.2, z1, -0.6)
+                for hx in (x0 + 0.9, x0 + lw - 1.2):   # hangers up to the track
+                    dr.box(hx, -1.2, z1 - 0.9, hx + 0.3, -1.12, z1 + 0.3, MAT['iron'], 0.0)
+            dr.box(x0d - lw - 0.9, -1.4, z1 + 0.1, x0d + bw + lw + 0.9, -1.1, z1 + 0.5, MAT['iron'], 0.02)   # the track
+            if front:
+                leaf(dr, *hay, 0.25)   # the hay door, shut
+        with frame(tr):
+            pts = [(-0.8, EAVE - tl * 0.8), (KX, ZK), (W / 2, RIDGE)]
+            for side in (-1, 1):
+                P = [(p if side < 0 else W - p, z) for p, z in pts]
+                if front:   # the hood covers the top of the front gable
+                    P[2] = (13.1 if side < 0 else W - 13.1, ZK + tu * (13.1 - KX))
+                for (ax, az), (bx, bz) in zip(P, P[1:]):
+                    tr.beam((ax, -0.95, az - 0.3), (bx, -0.95, bz - 0.3), 0.22, 1.0, white)
+
+    end('Front', True)
+    end('Back', False)
+    # side walls: a window per stall, a few boards gone, one hanging loose by each gap
+    sw = [(4.2, 7.8, 7.0, 10.0), (16.2, 19.8, 7.0, 10.0), (28.2, 31.8, 7.0, 10.0), (40.2, 43.8, 7.0, 10.0)]
+    gone = {-1: [(10.6, 11.5, 8.6, 13.2), (33.6, 34.5, 1.4, 5.2)], 1: [(21.9, 22.8, 8.2, 12.9)]}
+    for side, ox, rz in ((-1, X, -PI / 2), (1, X + W, PI / 2)):
+        b = piece(f'{g}_Side{"L" if side < 0 else "R"}', g, 'wall')
+        loc = (lambda p, q: (D - q, D - p)) if side < 0 else (lambda p, q: (p, q))
+        with b.at(ox, D if side < 0 else 0.0, 0.0, rz=rz):
+            wins = [loc(a, c) + (z0, z1) for a, c, z0, z1 in sw]
+            gaps = [loc(a, c) + (z0, z1) for a, c, z0, z1 in gone[side]]
+            t = 0.3 if FLAT else 0.0
+            wall(b, 'bb', t, D - t, -0.7, EAVE, wins + gaps, mats)
+            for h in wins:
+                casing(b, 'bb', h, mats)
+                window_solid(b, 'bb', h)
+                window_sash(b, h, mats['trim'], (2, 2))
+            for e, s in ((0.0, -1), (D, 1)):
+                corner(b, e, -0.7, EAVE - 0.05, white, s)
+            a, c, z0, z1 = gaps[0]
+            b.box(c + 0.15, -0.52, z0 - 1.0, c + 1.1, -0.4, z1 - 0.6, red, 0.0, rot=(0, 0.22, 0))   # loose board
+    # the roof, two patched sheets, the hood over the hay door with its beam, pulley and rope, the cupola
+    r = piece(f'{g}_Roof', g, 'none')
+    gambrel_roof(r, X, X + W, -0.9, D + 0.9, EAVE, KX, LOW, UP, whiteh)
+    zl = lambda d: EAVE + tl * d + 0.32          # just above the lower slope, d in from the wall
+    zu = lambda d: ZK + tu * (d - KX) + 0.32     # just above the upper slope
+    r.beam((X + 5.4, 30.0, zl(5.4)), (X + 1.4, 30.0, zl(1.4)), 3.4, 0.06, MAT['tin'], 0.0)
+    r.beam((X + W - 9.0, 13.2, zu(9.0)), (X + W - 13.5, 13.2, zu(13.5)), 2.8, 0.06, MAT['tin'], 0.0)
+    hd = piece(f'{g}_Hood', g, 'none')
+    zh = gtop(14.0)   # the hood carries the upper slopes out over the hay door
+    gable_roof(hd, X + 14.0, X + 26.0, -4.4, -1.02, zh, UP, trim=whiteh)
+    rake_boards(hd, X + 20.0, 6.0, zh, RIDGE, -4.55, UP, white)
+    hd.box(X + 19.55, -4.6, RIDGE - 3.3, X + 20.45, 0.0, RIDGE - 2.5, MAT['brown_h'], 0.04)
+    hd.lathe((X + 19.8, -3.8, RIDGE - 4.6), [(0.0, 0.0), (0.45, 0.0), (0.45, 0.4), (0.0, 0.4)], MAT['brown_h'], 12, 'X')
+    hd.box(X + 19.93, -3.85, RIDGE - 4.3, X + 20.07, -3.75, RIDGE - 3.3, MAT['iron'], 0.0)
+    hd.box(X + 19.95, -4.3, 16.5, X + 20.05, -4.2, RIDGE - 4.6, MAT['hay'], 0.0)
+    cu = piece(f'{g}_Cupola', g, 'none')
+    cx, cy, h = X + W / 2, D / 2, 2.2
+    zb = RIDGE - tu * h - 0.3   # the base sits down into the roof
+    cu.box(cx - h, cy - h, zb, cx + h, cy + h, RIDGE + 3.0, leaf_m, 0.0)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            px, py = cx + sx * (h - 0.2), cy + sy * (h - 0.2)
+            cu.box(px - 0.32, py - 0.32, zb + 0.1, px + 0.32, py + 0.32, RIDGE + 2.95, white, 0.02)
+    for k in range(4):   # a louvre on every side
+        with cu.at(cx, cy, 0.0, rz=k * PI / 2):
+            cu.box(-1.5, -h - 0.06, RIDGE + 0.6, 1.5, -h, RIDGE + 2.7, MAT['dark'], 0.0)
+            for j in range(4):
+                zc = RIDGE + 0.9 + j * 0.55
+                cu.box(-1.5, -h - 0.3, zc - 0.07, 1.5, -h - 0.1, zc + 0.07, whiteh, 0.0, rot=(0.6, 0, 0))
+    cu.box(cx - h - 0.2, cy - h - 0.2, RIDGE + 3.0, cx + h + 0.2, cy + h + 0.2, RIDGE + 3.4, whiteh, 0.02)
+    gable_roof(cu, cx - h - 0.3, cx + h + 0.3, cy - h - 0.6, cy + h + 0.6, RIDGE + 3.4, 32, trim=whiteh)
+    tz = math.tan(math.radians(32)) * (h + 0.3)
+    cu.prism([(cx - h - 0.3, RIDGE + 3.4), (cx + h + 0.3, RIDGE + 3.4), (cx, RIDGE + 3.4 + tz)], 'xz', cy - h - 0.2, cy + h + 0.2, leaf_m)
+    # inside: floor, stalls, posts, lofts, ladder
     floor_planks(piece(f'{g}_Floor', g), X + 0.3, X + W - 0.3, 0.3, D - 0.3, FL)
-    s = piece(f'{g}_Stalls', g)
+    s = piece(f'{g}_Stalls', g, 'none')
     for xa, xb, xf in ((X + 0.3, X + 12.0, X + 12.0), (X + 28.0, X + W - 0.3, X + 27.7)):
         for y in (12.0, 24.0, 36.0):   # plank walls between the stalls
             s.box(xa, y - 0.15, FL, xb, y + 0.15, FL + 6.0, MAT['brown_h'], 0.03)
@@ -2526,32 +2661,36 @@ def barn(X):
             for a, c in ((y0 + 0.3, y0 + 3.5), (y0 + 8.5, y0 + 11.7 if y0 < 36.0 else D - 0.3)):
                 s.box(xf, a, FL, xf + 0.3, c, FL + 5.0, MAT['brown_h'], 0.03)
                 solid(s, xf, a, FL, xf + 0.3, c, FL + 5.0)
-    for xc in (X + 12.15, X + 27.85):   # posts and edge beams carry the loft
+    for xc in (X + 12.15, X + 27.85):   # posts and edge beams carry the lofts
         for y in (0.7, 12.0, 24.0, 36.0, D - 0.7):
             s.box(xc - 0.4, y - 0.4, FL, xc + 0.4, y + 0.4, LOFT - 0.4, MAT['brown_v'], 0.05)
             solid(s, xc - 0.4, y - 0.4, FL, xc + 0.4, y + 0.4, LOFT - 0.4)
         s.box(xc - 0.4, 0.3, LOFT - 1.3, xc + 0.4, D - 0.3, LOFT - 0.4, MAT['brown_h'], 0.04)
-    lo = piece(f'{g}_Loft', g)
+    lo = piece(f'{g}_Loft', g, 'none')
     for a, c in ((X + 0.3, X + 12.55), (X + 27.45, X + W - 0.3)):
         floor_planks(lo, a, c, 0.3, D - 0.3, LOFT)
+        solid(lo, a, 0.3, LOFT - 0.4, c, D - 0.3, LOFT)
         for y in range(4, int(D), 4):   # joists
             lo.box(a, y - 0.25, LOFT - 1.0, c, y + 0.25, LOFT - 0.4, MAT['brown_h'], 0.02)
-    ld = piece(f'{g}_Ladder', g)   # in game it climbs only with a TrussPart (or rung colliders) behind it
-    for y in (42.0, 44.0):
+    ld = piece(f'{g}_Ladder', g, 'none')   # every rung collides on its own with gaps between: a ladder players climb
+    for y in (37.0, 39.0):
         ld.box(X + 12.6, y, FL, X + 12.9, y + 0.25, LOFT + 3.0, MAT['brown_v'], 0.02)
     zz = FL + 1.0
     while zz < LOFT + 2.6:
-        ld.box(X + 12.65, 42.0, zz, X + 12.85, 44.25, zz + 0.18, MAT['brown_h'], 0.0)
+        ld.box(X + 12.65, 37.0, zz, X + 12.85, 39.25, zz + 0.18, MAT['brown_h'], 0.0)
+        solid(ld, X + 12.6, 37.25, zz, X + 12.9, 39.0, zz + 0.18)
         zz += 1.0
     for k in range(4):
         grid(g, f'StallL{k + 1}', X, 12.0 * k, FL, 12.0, 12.0, LOFT - 0.4)
         grid(g, f'StallR{k + 1}', X + 28.0, 12.0 * k, FL, 12.0, 12.0, LOFT - 0.4)
-    grid(g, 'Aisle', X + 12.0, 0.0, FL, 16.0, D, EAVE)
-    grid(g, 'LoftL', X, 0.0, LOFT, 12.0, D, EAVE)
-    grid(g, 'LoftR', X + 28.0, 0.0, LOFT, 12.0, D, EAVE)
+    grid(g, 'Aisle', X + 12.0, 0.0, FL, 16.0, D, RIDGE)
+    grid(g, 'LoftL', X, 0.0, LOFT, 12.0, D, ZK)
+    grid(g, 'LoftR', X + 28.0, 0.0, LOFT, 12.0, D, ZK)
     pr = piece(f'{g}_Props', 'Props')
     trough(pr, X + 1.0, -6.6)
-    hitch_rail(pr, X + 30.0, -7.0, 8.0)
+    hitch_rail(pr, X + 30.0, -7.6, 8.0)
+    for x0, z0 in ((X + 30.4, 0.0), (X + 33.5, 0.0), (X + 31.9, 1.4)):   # bales by the door
+        pr.box(x0, -3.6, z0, x0 + 3.0, -2.0, z0 + 1.4, MAT['hay'], 0.12)
     f = piece(f'{g}_Fit', 'Scale')
     for y0 in (12.0, 24.0, 36.0):   # straw bedding in the stalls
         f.box(X + 0.8, y0 + 0.6, FL, X + 11.4, y0 + 11.4, FL + 0.25, MAT['hay'], 0.1)
@@ -2561,12 +2700,12 @@ def barn(X):
     fit_horse(f, X + W - 6.2, 18.0, FL, -PI / 2)
     fit_horse(f, X + 20.0, 10.0, FL)                  # a rider coming in through the doors
     fl = piece(f'{g}_FitLoft', 'Scale')
-    fit_bales(fl, X + 0.6, 1.0, X + 11.6, 20.0, LOFT, 2)
-    fit_bales(fl, X + 28.4, 26.0, X + 39.4, 47.0, LOFT, 3)
+    fit_bales(fl, X + 2.4, 1.0, X + 11.6, 20.0, LOFT, 2)    # clear of the low roof at the walls
+    fit_bales(fl, X + 28.4, 26.0, X + 37.6, 47.0, LOFT, 3)
     figure(fl, X + 6.0, 30.0, LOFT, 0.6)               # someone up in the loft (hidden with it)
     sc = piece(f'{g}_People', 'Scale')
     figure(sc, X + 20.0, 10.6, FL + 4.4, 0.0)          # the rider
-    for x, y, z, rz in ((X + 22.0, -4.0, 0.0, 0.3), (X + 15.0, 40.0, FL, 1.2), (X + 22.0, 30.0, FL, -2.0)):
+    for x, y, z, rz in ((X + 22.0, -4.6, 0.0, 0.3), (X + 15.0, 41.0, FL, 1.2), (X + 22.0, 30.0, FL, -2.0)):
         figure(sc, x, y, z, rz)
 
 
@@ -2871,14 +3010,14 @@ def main():
     saloon(46.0)
     bank(112.0)
     jail(162.0)
-    if not EXPORT:   # round 6/7 designs: renders only until approved (then: BUILDINGS in rbx_export, new tiles)
-        new_materials()
-        general_store(214.0)
-        tailor(274.0)
-        saddlery(318.0)
-        hotel(362.0)
-        house(422.0)
-        barn(466.0)
+    # the six of round 7, approved for the game 12-03 (same row)
+    new_materials()
+    general_store(214.0)
+    tailor(274.0)
+    saddlery(318.0)
+    hotel(362.0)
+    house(422.0)
+    barn(466.0)
     if EXPORT:   # tools/buildings/rbx_export.py: textures, UVs, z-fight check, one .glb per building
         sys.dont_write_bytecode = True
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -2926,8 +3065,9 @@ def main():
     shoot(cam, 'house', (418, -44, 7.0), (440, 0, 9.5), 30)
     inside('house_inside', 438, 20, 40, cut('House'))
     shoot(cam, 'barn', (450, -58, 8.0), (488, 0, 14.0), 30)
-    inside('barn_inside', 486, 24, 48,('Barn_Roof', 'Barn_Front', 'Barn_Doors', 'Barn_Hood', 'Barn_HayDoor', 'Barn_Loft', 'Barn_FitLoft'))
-    shoot(cam, 'barn_aisle', (486, -9.0, 7.5), (486, 30, 7.0), 24, hide=('Barn_Roof',))
+    inside('barn_inside', 486, 24, 48, ('Barn_Roof', 'Barn_Front', 'Barn_Hood', 'Barn_Cupola', 'Barn_Loft', 'Barn_FitLoft'))
+    shoot(cam, 'barn_aisle', (486, -9.0, 7.5), (486, 30, 7.0), 24, hide=('Barn_Roof', 'Barn_Hood', 'Barn_Cupola'))
+    shoot(cam, 'barn_back', (540, 92, 12.0), (486, 24, 13.0), 30)
     def fit(name, a, c, y, zc, lens, res):
         cx = (a + c) / 2
         d = (c - a + 6) * lens / 36.0 * 1.04

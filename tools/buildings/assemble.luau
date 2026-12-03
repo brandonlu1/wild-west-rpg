@@ -5,7 +5,7 @@
 
 	Set before running:
 		SRC      the inserted model (anywhere in Workspace)
-		BUILDING "Gunsmith" | "Saloon" | "Bank" | "Jail"
+		BUILDING "Gunsmith" | "Saloon" | "Bank" | "Jail" | "GeneralStore" | "Tailor" | "Saddlery" | "Hotel" | "House" | "Barn"
 		ORIGIN   Vector3: where the kit's (0, 0, 0) goes. Kit (x, y, z) lands at ORIGIN + (x, z, -y),
 		         so building fronts face +Z.
 		TEXTURES the inserted DustwaterTextures model: TexAtlas (trim, posts, letters) and one Tex<Name> per
@@ -149,7 +149,7 @@ return function(SRC: Instance, BUILDING: string, ORIGIN: Vector3, TEXTURES: Inst
 			p:SetAttribute("Tile", 4)
 			p:SetAttribute("Cols", math.floor(p.Size.X / 4 + 0.01))
 			p:SetAttribute("Rows", math.floor(p.Size.Z / 4 + 0.01))
-			p:SetAttribute("Floor", string.match(base, "_Grid(%a+)$"))
+			p:SetAttribute("Floor", string.match(base, "_Grid(%w+)$")) -- Room1, StallL1: digits too
 			CollectionService:AddTag(p, "FurnitureGrid")
 			p.Parent = grid
 			counts.grid += 1
