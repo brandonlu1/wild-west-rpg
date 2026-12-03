@@ -1,0 +1,1021 @@
+"""The Judge, v2: a plain Roblox R6 body scaled up, dressed in custom
+accessories, with a custom head (user, 2026-12-02: "lowkey i think we just
+use an R6 model as itself, scale it really big, give it some clothes as
+custom accessory or something, and then mak a custom head that looks like
+the judge holden shape ... its jaw section would be bigger and its chin
+would stick out a little"; then "go" on my picks: a sculpted nose, a calm
+smile by default with a big grin swapped in for big moments, bare feet,
+faces drawn by me). v1 (a linen-coat block figure) is commit 33ca660.
+
+References the user gave, used for proportions and ideas only: a painted
+Holden (pear-shaped head, heavy jaw and jowls running into a thick neck,
+chin forward, dark eye sockets, a huge grin) and a 3D Holden on ArtStation
+for the outfit (wide flat hat, open leather duster with a shoulder cape and
+turned-back cuffs, patterned waistcoat with a watch chain, cream shirt,
+cloth sash, patched trousers, bare feet, a book in his hand).
+
+Layout (Roblox axes: x right, y up, -z ahead; R6 size, then SCALE):
+  R6 body   Head (custom mesh) on the Neck; Torso 2x2x1; arms and legs
+            1x2x1, joined at Roblox's R6 Motor6D points. The hands are the
+            ends of the arm blocks, as on any R6. The leg blocks are hidden
+            (Transparency 1 in game; they still carry the animation) so each
+            foot can be a real foot (user, 2026-12-02: "lets give him a custom
+            feet asset that has his toes, instead of sticking his toes on a
+            regular rectangle roblox foot ... it doens't have to be crazy
+            detailed").
+  Clothes   rigid accessories, each riding ONE body part so it moves with
+            it: hat on the Head; duster body, shoulder cape, collar,
+            waistcoat, shirt and sash on the Torso; a duster sleeve with a
+            turned-back cuff on each arm; trousers, a bare foot (heel,
+            instep, ball and five toes fused into one surface) and one half
+            of the duster's skirt on each leg (the coat is open at the
+            front, which hides the split). The ledger rides the right arm.
+  Head      round like a Roblox head, no corners or flat front (user,
+            2026-12-02: "make the head more rounded since right now it has
+            corners which don't really make sense"), pear-shaped (wide jowls),
+            with a chin that juts out in front below the mouth ("lets actually
+            make the bottom chin part of the head jut out in front of the head
+            ... instead of cutting the top part of the head off").
+  Face      the user's own face pictures (calm, grin, hurt), front-projected
+            like a Roblox face decal: from the front each looks exactly as
+            pasted, and it curves round the head at the sides. No nose. The
+            chin's underside and every part turned away use plain skin. Make
+            the textures first with `python tools/monsters/judge_face.py`. In
+            game an expression is a swap of the head MeshPart's TextureID.
+  Ears      the user's ears picture, each ear a thin slab cut to its outline,
+            on the Head. The front edge, where the outline was taken off,
+            sits on the side of the head so the ear looks joined to it.
+
+Run (Blender 5.2, headless):
+  blender --background --factory-startup --python tools/monsters/judge.py -- <outdir> [render] [only=front,hero,...]
+"""
+import json
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Euler, Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import judge_face as face  # noqa: E402  (only its TEX box; Pillow is not needed here)
+import loftkit as lk  # noqa: E402  (fuse, decimate_to)
+
+SCALE = 2.6  # Model:ScaleTo in game: 14.0 studs to the crown, 14.8 to the hat top (a player is ~5.2)
+FACES = face.ART
+_data_path = os.path.join(FACES, face.JSON_NAME)
+if not os.path.exists(_data_path):
+    raise SystemExit(f"missing {_data_path}: run python tools/monsters/judge_face.py first")
+with open(_data_path, encoding="utf-8") as _f:
+    DATA = json.load(_f)  # skin colour, face widths per height, ear outlines
+
+# ---------------------------------------------------------------- axes and colours
+C3 = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox (x, y, z) -> Blender (-x, z, y)
+C4 = C3.to_4x4()
+
+
+def B(p):
+    return C3 @ Vector(p)
+
+
+PAL = {  # sRGB, what the game's Part.Color would be
+    "skin": (238, 234, 229),
+    "duster": (66, 50, 39),
+    "cape": (74, 56, 43),
+    "edge": (140, 90, 52),       # worn leather edges
+    "vest": (80, 72, 64),
+    "button": (50, 43, 38),
+    "chain": (196, 160, 82),
+    "shirt": (214, 201, 172),
+    "sash": (176, 147, 106),
+    "trousers": (76, 69, 62),
+    "patch": (118, 106, 90),
+    "hat": (46, 39, 34),
+    "band": (82, 66, 52),
+    "ledger": (98, 46, 32),
+    "pages": (222, 204, 166),
+    "dummy": (150, 150, 156),
+    "dummyLegs": (96, 98, 106),
+    "dummyHat": (122, 82, 50),
+}
+PAL["skin"] = tuple(DATA["skin"])  # the faces' own skin, so they blend into the head and body
+
+# ---------------------------------------------------------------- materials (Workbench shows the active image node)
+_mats = {}
+
+
+def _solid_image(key):
+    r, g, b = PAL[key]
+    img = bpy.data.images.new(f"col_{key}", 4, 4)
+    img.pixels = [r / 255, g / 255, b / 255, 1.0] * 16  # byte image: stored as sRGB
+    return img
+
+
+def material(key, image=None):
+    name = key if image is None else f"tex_{key}"
+    if name in _mats:
+        return _mats[name]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = image if image is not None else _solid_image(key)
+    tex.interpolation = "Linear"
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.nodes.active = tex
+    _mats[name] = m
+    return m
+
+
+def face_image(expr):
+    path = os.path.abspath(os.path.join(FACES, f"face_{expr}.png"))
+    if not os.path.exists(path):
+        raise SystemExit(f"missing {path}: run python tools/monsters/judge_face.py first")
+    return bpy.data.images.load(path, check_existing=True)
+
+
+def ears_image():
+    return bpy.data.images.load(os.path.abspath(os.path.join(FACES, DATA["ears"]["texture"])), check_existing=True)
+
+
+# ---------------------------------------------------------------- primitives (Roblox axes)
+def T(x=0.0, y=0.0, z=0.0):
+    return Matrix.Translation((x, y, z))
+
+
+def Rot(rx=0.0, ry=0.0, rz=0.0):
+    return Euler((math.radians(rx), math.radians(ry), math.radians(rz)), "XYZ").to_matrix().to_4x4()
+
+
+def _box(size, bevel, segs):
+    t = bmesh.new()
+    bmesh.ops.create_cube(t, size=1.0)
+    for v in t.verts:
+        v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    if bevel > 0:
+        bmesh.ops.bevel(t, geom=list(t.verts) + list(t.edges), offset=min(bevel, min(size) * 0.45),
+                        offset_type="OFFSET", segments=segs, profile=0.5, affect="EDGES", clamp_overlap=True)
+    return t
+
+
+def _rev(prof, segs, closed):
+    """Revolve a (radius, y) profile about the y axis; r = 0 closes an end."""
+    t = bmesh.new()
+    rings = []
+    for r, y in prof:
+        if r <= 1e-6:
+            rings.append([t.verts.new((0, y, 0))])
+        else:
+            rings.append([t.verts.new((r * math.cos(2 * math.pi * k / segs), y, r * math.sin(2 * math.pi * k / segs)))
+                          for k in range(segs)])
+    pairs = list(zip(rings, rings[1:]))
+    if closed:
+        pairs.append((rings[-1], rings[0]))
+    for a, c in pairs:
+        if len(a) == 1 and len(c) == 1:
+            continue
+        if len(a) == 1:
+            for k in range(segs):
+                t.faces.new((a[0], c[(k + 1) % segs], c[k]))
+        elif len(c) == 1:
+            for k in range(segs):
+                t.faces.new((a[k], a[(k + 1) % segs], c[0]))
+        else:
+            for k in range(segs):
+                t.faces.new((a[k], a[(k + 1) % segs], c[(k + 1) % segs], c[k]))
+    if not closed:
+        for ring in (rings[0], rings[-1]):
+            if len(ring) > 1:
+                t.faces.new(ring)
+    return t
+
+
+def _slab(pts, thick):
+    """A 2D outline (x, y) given thickness along z."""
+    t = bmesh.new()
+    f = [t.verts.new((x, y, -thick / 2)) for x, y in pts]
+    b = [t.verts.new((x, y, thick / 2)) for x, y in pts]
+    t.faces.new(f)
+    t.faces.new(list(reversed(b)))
+    n = len(pts)
+    for i in range(n):
+        j = (i + 1) % n
+        t.faces.new((f[i], f[j], b[j], b[i]))
+    return t
+
+
+def _tube(pts, r, segs=6):
+    t = bmesh.new()
+    pts = [Vector(p) for p in pts]
+    rings = []
+    for i, p in enumerate(pts):
+        tan = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        ref = Vector((0, 0, 1)) if abs(tan.z) < 0.9 else Vector((1, 0, 0))
+        side = ref.cross(tan).normalized()
+        up = tan.cross(side)
+        rings.append([t.verts.new(p + side * (r * math.cos(2 * math.pi * k / segs)) + up * (r * math.sin(2 * math.pi * k / segs)))
+                      for k in range(segs)])
+    for a, c in zip(rings, rings[1:]):
+        for k in range(segs):
+            t.faces.new((a[k], a[(k + 1) % segs], c[(k + 1) % segs], c[k]))
+    t.faces.new(rings[0])
+    t.faces.new(list(reversed(rings[-1])))
+    return t
+
+
+def _shell(path, y0, y1, th, closed=False, flare=0.0, centre=(0.0, 0.0)):
+    """A wall of thickness th along a 2D path (x, z) from height y0 down to
+    y1 (y0 > y1), pushed outward from `centre`; the bottom spreads by
+    `flare` studs. Coats, capes, sashes."""
+    cx, cz = centre
+    n = len(path)
+
+    def offset(i):
+        p = Vector(path[i])
+        a = Vector(path[i - 1]) if (i > 0 or closed) else None
+        b = Vector(path[(i + 1) % n]) if (i < n - 1 or closed) else None
+        ns = []
+        for u, v in ((a, p), (p, b)):
+            if u is None or v is None:
+                continue
+            d = (v - u).normalized()
+            nn = Vector((d.y, -d.x))
+            if nn.dot(p - Vector((cx, cz))) < 0:
+                nn = -nn
+            ns.append(nn)
+        m = (ns[0] + ns[-1]).normalized()
+        k = 1 / max(0.35, m.dot(ns[0]))
+        return m * k
+
+    t = bmesh.new()
+    rings = []  # per path point: [inner top, outer top, outer bottom, inner bottom]
+    for i in range(n):
+        p = Vector(path[i])
+        o = offset(i)
+        fl = (p - Vector((cx, cz))).normalized() * flare if flare else Vector((0, 0))
+        it, ot = p, p + o * th
+        ib, ob = p + fl, p + o * th + fl
+        rings.append([t.verts.new((it.x, y0, it.y)), t.verts.new((ot.x, y0, ot.y)),
+                      t.verts.new((ob.x, y1, ob.y)), t.verts.new((ib.x, y1, ib.y))])
+    segs = range(n) if closed else range(n - 1)
+    for i in segs:
+        a, b = rings[i], rings[(i + 1) % n]
+        for k in range(4):
+            t.faces.new((a[k], a[(k + 1) % 4], b[(k + 1) % 4], b[k]))
+    if not closed:
+        t.faces.new(rings[0])
+        t.faces.new(list(reversed(rings[-1])))
+    return t
+
+
+def ellipse(rx, ry, n=16):
+    return [(rx * math.cos(2 * math.pi * k / n), ry * math.sin(2 * math.pi * k / n)) for k in range(n)]
+
+
+def rounded_outline(hw, hd, r, n=6):
+    """A closed rounded rectangle (x, z) of half width hw, half depth hd, corner radius r."""
+    pts = []
+    for cx, cz, a0 in ((hw - r, hd - r, 0), (-hw + r, hd - r, 90), (-hw + r, -hd + r, 180), (hw - r, -hd + r, 270)):
+        for k in range(n + 1):
+            a = math.radians(a0 + 90 * k / n)
+            pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
+    return pts
+
+
+def rounded_path(hw, hd, r, open_half, n=6):
+    """The same rounded rectangle as an open path: from the front at x = -open_half,
+    round the left side, the back and the right side, to the front at x = +open_half."""
+    ring = rounded_outline(hw, hd, r, n)  # corners: back-right, back-left, front-left, front-right
+    k = n + 1
+    path = [(-open_half, -hd)]
+    for c in (2, 1, 0, 3):                # each corner walked backwards = clockwise from the front-left
+        path += ring[c * k:(c + 1) * k][::-1]
+    path.append((open_half, -hd))
+    return path
+
+
+def superellipse_profile(R, H, n_top, n_bot, steps=16):
+    pts = []
+    for i in range(steps + 1):
+        th = -math.pi / 2 + math.pi * i / steps
+        c, s = math.cos(th), math.sin(th)
+        n = n_top if s > 0 else n_bot
+        pts.append((R * abs(c) ** (2 / n), (H / 2) * math.copysign(abs(s) ** (2 / n), s)))
+    return pts
+
+
+def _link(name, bm, colour=None, image=None, parent=None, smooth_angle=30):
+    me = bpy.data.meshes.new(name)  # the glTF importer names the MeshPart after the mesh
+    bm.to_mesh(me)
+    bm.free()
+    if not me.uv_layers:
+        me.uv_layers.new(name="UVMap")
+    for p in me.polygons:
+        p.use_smooth = True
+    try:
+        me.set_sharp_from_angle(angle=math.radians(smooth_angle))
+    except Exception:
+        pass
+    me.materials.append(material(colour if image is None else name, image))
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.parent = parent
+    return obj
+
+
+class Piece:
+    """One solid-colour mesh (several primitives) in its parent joint's space."""
+
+    def __init__(self, name, colour):
+        self.name = name
+        self.colour = colour
+        self.bm = bmesh.new()
+
+    def add(self, t, M):
+        bmesh.ops.transform(t, matrix=M, verts=t.verts)
+        me = bpy.data.meshes.new("_tmp")
+        t.to_mesh(me)
+        t.free()
+        self.bm.from_mesh(me)
+        bpy.data.meshes.remove(me)
+        return self
+
+    def box(self, size, at=(0, 0, 0), rot=(0, 0, 0), bevel=0.04, segs=2):
+        return self.add(_box(size, bevel, segs), T(*at) @ Rot(*rot))
+
+    def rev(self, prof, at=(0, 0, 0), rot=(0, 0, 0), segs=32, closed=False, scale=(1, 1, 1)):
+        return self.add(_rev(prof, segs, closed), T(*at) @ Rot(*rot) @ Matrix.Diagonal((*scale, 1)))
+
+    def slab(self, pts, thick, at=(0, 0, 0), rot=(0, 0, 0)):
+        return self.add(_slab(pts, thick), T(*at) @ Rot(*rot))
+
+    def tube(self, pts, r, segs=6):
+        return self.add(_tube(pts, r, segs), Matrix())
+
+    def shell(self, path, y0, y1, th, closed=False, flare=0.0, centre=(0, 0), at=(0, 0, 0)):
+        return self.add(_shell(path, y0, y1, th, closed, flare, centre), T(*at))
+
+    def done(self, parent):
+        b = self.bm
+        bmesh.ops.transform(b, matrix=C4, verts=b.verts)
+        bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-5)
+        bmesh.ops.recalc_face_normals(b, faces=b.faces)
+        return _link(self.name, b, colour=self.colour, parent=parent)
+
+
+def empty(name, parent=None, at=(0, 0, 0)):
+    e = bpy.data.objects.new(name, None)
+    bpy.context.scene.collection.objects.link(e)
+    e.parent = parent
+    e.matrix_basis = Matrix.Translation(B(at))
+    return e
+
+
+def pose(e, at, rot=(0, 0, 0)):
+    e.matrix_basis = Matrix.Translation(B(at)) @ (C4 @ Rot(*rot) @ C4.inverted())
+
+
+# ---------------------------------------------------------------- R6 body (torso space, R6 size)
+JOINTS = {  # Roblox R6 Motor6D C0 points on the Torso
+    "Neck": (0, 1, 0),
+    "Right Shoulder": (1, 0.5, 0),
+    "Left Shoulder": (-1, 0.5, 0),
+    "Right Hip": (1, -1, 0),
+    "Left Hip": (-1, -1, 0),
+}
+TORSO_Y = 3.0
+
+# ---------------------------------------------------------------- the head (head space: y up from its base on the torso)
+HEAD_H = 1.4
+DOME0 = 1.14  # the crown rounds off above this, under the hat (the faces reach 1.13)
+# Pear-shaped: narrower at the temples, widest through the jaw and jowls,
+# tucked in underneath to a thick neck (the painted reference). Each table is
+# (height, value); a smooth monotone spline runs through the points.
+RX = [(0.0, 0.56), (0.07, 0.67), (0.18, 0.745), (0.32, 0.76), (0.5, 0.715), (0.72, 0.645), (0.92, 0.605), (DOME0, 0.585)]
+ZF = [(0.0, 0.5), (0.08, 0.6), (0.2, 0.645), (0.4, 0.65), (0.7, 0.625), (0.95, 0.62), (DOME0, 0.6)]
+ZB = [(0.0, 0.5), (0.25, 0.565), (0.6, 0.615), (0.9, 0.635), (DOME0, 0.62)]
+PW = [(0.0, 2.1), (DOME0, 2.05)]  # roundness of each ring: 2 is an ellipse, so no corners
+
+# The chin: a rounded jut below the mouth, in front of the face, tucking back
+# under to the neck. The pictures' mouths end about y 0.27 to 0.43.
+CHIN_OUT = 0.22    # how far it sticks out in front of the face (about 0.57 studs on the giant)
+CHIN_Y = 0.15      # height of its tip
+CHIN_UP = 0.14     # it grows out over about this much height below the mouth
+CHIN_DOWN = 0.065  # and tucks back under to the neck over this much
+CHIN_W = 0.32      # half width; it rounds off into the jowls
+
+
+def _smooth(table, y):
+    """Monotone cubic (Fritsch-Carlson) through the table: no ripples, no overshoot."""
+    if y <= table[0][0]:
+        return table[0][1]
+    if y >= table[-1][0]:
+        return table[-1][1]
+    ys = [a for a, _ in table]
+    vs = [b for _, b in table]
+    n = len(table)
+    d = [(vs[i + 1] - vs[i]) / (ys[i + 1] - ys[i]) for i in range(n - 1)]
+    m = [d[0]] + [0.0 if d[i - 1] * d[i] <= 0 else (d[i - 1] + d[i]) / 2 for i in range(1, n - 1)] + [0.0]
+    for i in range(n - 1):
+        if abs(d[i]) < 1e-12:
+            m[i] = m[i + 1] = 0.0
+            continue
+        a, b = m[i] / d[i], m[i + 1] / d[i]
+        h = a * a + b * b
+        if h > 9:
+            t = 3 / math.sqrt(h)
+            m[i], m[i + 1] = t * a * d[i], t * b * d[i]
+    for i in range(n - 1):
+        if y <= ys[i + 1]:
+            hgt = ys[i + 1] - ys[i]
+            t = (y - ys[i]) / hgt
+            h00, h10 = 2 * t ** 3 - 3 * t * t + 1, t ** 3 - 2 * t * t + t
+            h01, h11 = -2 * t ** 3 + 3 * t * t, t ** 3 - t * t
+            return h00 * vs[i] + h10 * hgt * m[i] + h01 * vs[i + 1] + h11 * hgt * m[i + 1]
+    return vs[-1]
+
+
+def chin(x, y):
+    """How far the chin pushes the front of the head forward at (x, y)."""
+    sy = CHIN_UP if y > CHIN_Y else CHIN_DOWN
+    return CHIN_OUT * math.exp(-((y - CHIN_Y) / sy) ** 2) * math.exp(-(x / CHIN_W) ** 2)
+
+
+def head_side_x(y, z):
+    """The head's half width at height y and depth z (its side surface)."""
+    rx, pw = _smooth(RX, y), _smooth(PW, y)
+    depth = _smooth(ZF, y) if z < 0 else _smooth(ZB, y)
+    return rx * max(0.0, 1 - abs(z / depth) ** pw) ** (1 / pw)
+
+
+def _head_rings():
+    ys = [i * 0.015 for i in range(10)]                                # the chin's underside, fine
+    ys += [0.15 + i * (0.8 / 34) for i in range(34)]                   # the face
+    ys += [0.95 + i * ((HEAD_H - 0.95) / 11) for i in range(1, 12)]    # forehead and crown
+    return ys
+
+
+def _head_angles():
+    front = [-math.pi + math.pi * k / 48 for k in range(48)]  # the half facing -z, dense
+    back = [math.pi * k / 22 for k in range(22)]
+    return front + back
+
+
+def build_head_mesh():
+    """The custom head in head space with front-projected UVs."""
+    t = bmesh.new()
+    angles = _head_angles()
+    rings = []
+    for y in _head_rings():
+        yy = min(y, DOME0)
+        f = 1.0
+        if y > DOME0:
+            u = (y - DOME0) / (HEAD_H - DOME0)
+            f = max(0.0, 1 - u ** 2.2) ** (1 / 2.2)
+        rx, zf, zb, pw = (_smooth(RX, yy) * f, _smooth(ZF, yy) * f, _smooth(ZB, yy) * f, _smooth(PW, yy))
+        if y >= HEAD_H - 1e-6:
+            rings.append([t.verts.new((0, HEAD_H, (zb - zf) / 2))])
+            continue
+        ring = []
+        for a in angles:
+            c, s = math.cos(a), math.sin(a)
+            x = rx * math.copysign(abs(c) ** (2 / pw), c)
+            depth = zf if s < 0 else zb
+            z = depth * math.copysign(abs(s) ** (2 / pw), s)
+            if z < 0:  # the face side: the chin juts out, fading toward the sides
+                z -= chin(x, y) * (-z / max(zf, 1e-3)) ** 2
+            ring.append(t.verts.new((x, y, z)))
+        rings.append(ring)
+    n = len(angles)
+    for a, c in zip(rings, rings[1:]):
+        if len(c) == 1:
+            for k in range(n):
+                t.faces.new((a[k], a[(k + 1) % n], c[0]))
+        else:
+            for k in range(n):
+                t.faces.new((a[k], a[(k + 1) % n], c[(k + 1) % n], c[k]))
+    t.faces.new(rings[0])  # flat base, sitting on the torso
+    bmesh.ops.recalc_face_normals(t, faces=t.faces)
+
+    # front projection of the face box; faces turned away get plain skin
+    uv = t.loops.layers.uv.new("UVMap")
+    X = face.TEX
+    for fc in t.faces:
+        fc.normal_update()
+        away = fc.normal.z > 0.05 or fc.normal.y < -0.6  # the back (+z), and the chin's underside
+        for lp in fc.loops:
+            if away:
+                lp[uv].uv = face.SKIN_CORNER
+            else:
+                p = lp.vert.co
+                lp[uv].uv = ((p.x - X["x0"]) / (X["x1"] - X["x0"]), (p.y - X["y0"]) / (X["y1"] - X["y0"]))
+    bmesh.ops.transform(t, matrix=C4, verts=t.verts)
+    return t
+
+
+EAR_H = 0.42    # an ear's height, about eye level down to the bottom of the nose
+EAR_Y0 = 0.5    # its lowest point
+EAR_Z = 0.02    # how far back its front edge meets the side of the head
+EAR_OUT = 20.0  # degrees it stands out from the head, hinged on that front edge
+EAR_T = 0.035   # thickness
+
+
+def build_ear(p, key):
+    """One ear: a thin slab cut to the outline in judge_faces.json. Each point
+    keeps its distance from the ear's joining edge (no stretching), wrapped
+    along the side of the head and swung out by EAR_OUT behind that edge."""
+    e = DATA["ears"][key]
+    s = 1 if key == "right" else -1                         # his right ear is on +x
+    k = EAR_H / e["h_px"]                                   # head units per atlas px
+    base = sorted(e["base"])                                # (y px, x px) along the joining edge
+    toward_face = 1 if e["base_side"] == "right" else -1    # +1: picture x grows toward his face
+    out = math.radians(EAR_OUT)
+
+    def base_x(py):
+        if py <= base[0][0]:
+            return base[0][1]
+        for (y0, x0), (y1, x1) in zip(base, base[1:]):
+            if py <= y1:
+                return x0 + (x1 - x0) * (py - y0) / max(y1 - y0, 1e-9)
+        return base[-1][1]
+
+    def place(px, py, inset):
+        y = EAR_Y0 + (e["h_px"] - py) * k
+        t = (base_x(py) - px) * toward_face * k  # > 0: behind the joining edge
+        z = EAR_Z + (t * math.cos(out) if t > 0 else t)
+        x = head_side_x(y, z) + max(t, 0.0) * math.sin(out) + 0.003 - inset
+        return (s * x, y, z)
+
+    poly = e["poly"]
+    t = bmesh.new()
+    front = [t.verts.new(place(px, py, 0.0)) for px, py, _, _ in poly]
+    back = [t.verts.new(place(px, py, EAR_T)) for px, py, _, _ in poly]
+    ff = t.faces.new(front)
+    t.faces.new(list(reversed(back)))
+    n = len(poly)
+    for i in range(n):
+        t.faces.new((front[i], front[(i + 1) % n], back[(i + 1) % n], back[i]))
+    bmesh.ops.recalc_face_normals(t, faces=t.faces)
+    uv = t.loops.layers.uv.new("UVMap")
+    skin = tuple(DATA["ears"]["skin_uv"])
+    pic = {v: (poly[i][2], poly[i][3]) for i, v in enumerate(front)}
+    for fc in t.faces:
+        for lp in fc.loops:
+            lp[uv].uv = pic[lp.vert] if fc is ff else skin  # back and edges: plain skin
+    bmesh.ops.triangulate(t, faces=list(t.faces), quad_method="BEAUTY", ngon_method="BEAUTY")
+    bmesh.ops.transform(t, matrix=C4, verts=t.verts)
+    side = "Right" if s > 0 else "Left"
+    return _link(f"Head_Ear{side}", t, image=ears_image(), parent=p, smooth_angle=40)
+
+
+def build_head(p, expr="calm"):
+    head = _link("Head", build_head_mesh(), image=face_image(expr), parent=p, smooth_angle=80)
+    build_ear(p, "right")
+    build_ear(p, "left")
+    hat = Piece("Head_Hat", "hat")
+    y0 = 1.16
+    hat.rev([(0, 0), (1.26, 0), (1.34, 0.06), (1.35, 0.09), (1.27, 0.075), (0.7, 0.06), (0, 0.06)],
+            at=(0, y0, 0.01), segs=48)
+    hat.rev([(0, 0.03), (0.665, 0.03), (0.655, 0.36), (0.63, 0.47), (0.58, 0.51), (0.3, 0.515), (0, 0.51)],
+            at=(0, y0, 0.01), segs=40)
+    hat.done(p)
+    band = Piece("Head_HatBand", "band")
+    band.rev([(0.655, 0.06), (0.68, 0.06), (0.675, 0.15), (0.65, 0.15)], at=(0, y0, 0.01), segs=40, closed=True)
+    band.done(p)
+    return head
+
+
+def set_expression(head, expr):
+    node = head.data.materials[0].node_tree.nodes.active
+    node.image = face_image(expr)
+
+
+# ---------------------------------------------------------------- clothes
+COAT_OPEN = 0.52  # half width of the duster's open front
+
+
+def build_torso(p):
+    Piece("Torso", "skin").box((2, 2, 1), bevel=0.02).done(p)
+
+    duster = Piece("Torso_Duster", "duster")
+    o = COAT_OPEN
+    duster.shell([(-o, -0.56), (-1.04, -0.56), (-1.04, 0.56), (1.04, 0.56), (1.04, -0.56), (o, -0.56)],
+                 1.0, -1.0, 0.06)
+    for s in (1, -1):  # big lapels lying back on the coat front
+        duster.slab([(s * o, 1.02), (s * 0.95, 1.04), (s * 0.84, 0.72), (s * 0.98, 0.62), (s * (o + 0.02), 0.08)],
+                    0.05, at=(0, 0, -0.66))
+    # the turned-up collar: one curved band round the back and sides of the jowls, flaring out at the top
+    duster.shell([(-0.8, -0.18), (-0.84, 0.2), (-0.62, 0.62), (0, 0.72), (0.62, 0.62), (0.84, 0.2), (0.8, -0.18)],
+                 0.98, 1.44, 0.09, flare=0.1)
+    duster.done(p)
+
+    cape = Piece("Torso_Cape", "cape")  # a short shoulder cape over the arms' tops
+    cape_path = rounded_path(2.08, 0.62, 0.34, 0.56)
+    cape.shell(cape_path, 1.08, 0.3, 0.07, flare=0.12)
+    cape.slab(rounded_outline(2.1, 0.64, 0.36), 0.06, at=(0, 1.03, 0.0), rot=(90, 0, 0))  # thin: the chin shows
+    cape.done(p)
+    edge = Piece("Torso_WornEdges", "edge")
+    edge.shell(cape_path, 0.36, 0.3, 0.085, flare=0.12)
+    for s in (1, -1):  # the duster's front edges
+        edge.box((0.05, 2.0, 0.07), at=(s * (o + 0.02), 0.0, -0.6), bevel=0.0)
+    edge.done(p)
+
+    vest = Piece("Torso_Waistcoat", "vest")
+    vest.slab([(-0.56, 0.96), (-0.3, 0.96), (0, 0.3), (0.3, 0.96), (0.56, 0.96), (0.56, -0.5), (0.3, -0.66),
+               (0.03, -0.5), (-0.03, -0.5), (-0.3, -0.66), (-0.56, -0.5)], 0.04, at=(0, 0, -0.535))
+    vest.done(p)
+    buttons = Piece("Torso_Buttons", "button")
+    disc = [(0, 0), (0.04, 0), (0.04, 0.03), (0, 0.035)]
+    for y in (0.2, 0.03, -0.14, -0.31):
+        buttons.rev(disc, at=(0.03, y, -0.555), rot=(-90, 0, 0), segs=12)
+    buttons.done(p)
+    chain = Piece("Torso_WatchChain", "chain")
+    chain.tube([(0.03, -0.14, -0.565), (-0.1, -0.22, -0.565), (-0.24, -0.24, -0.565), (-0.38, -0.18, -0.565)], 0.014)
+    chain.done(p)
+
+    shirt = Piece("Torso_Shirt", "shirt")
+    shirt.slab([(-0.3, 0.98), (0.3, 0.98), (0, 0.3)], 0.02, at=(0, 0, -0.515))
+    shirt.box((1.1, 0.28, 0.03), at=(0, -0.62, -0.515), bevel=0.0)  # untucked tails between vest and sash
+    for s in (1, -1):  # collar points
+        shirt.slab([(0, 0), (s * 0.26, 0.04), (s * 0.16, -0.16)], 0.04, at=(s * 0.04, 1.0, -0.56))
+    shirt.done(p)
+
+    sash = Piece("Torso_Sash", "sash")
+    sash.shell([(-1.0, -0.5), (-1.0, 0.5), (1.0, 0.5), (1.0, -0.5)], -0.7, -1.0, 0.08, closed=True)
+    sash.rev([(0, -0.07), (0.1, -0.06), (0.14, 0), (0.1, 0.06), (0, 0.07)], at=(-0.3, -0.86, -0.6),
+             rot=(90, 0, 0), segs=14, scale=(1.5, 1, 0.55))                               # a flat knot
+    for dx, tilt, ln in ((-0.07, 16, 0.4), (0.07, -14, 0.32)):                            # two cloth tails, splayed
+        sash.slab([(-0.08, 0), (0.08, 0), (0.12, -ln), (0.0, -ln + 0.06), (-0.12, -ln)], 0.03,
+                  at=(-0.3 + dx, -0.9, -0.625), rot=(0, 0, tilt))
+    sash.done(p)
+
+
+def build_arm(p, s, ledger=False):
+    """s = 1 right arm, -1 left. R6: the joint is at the arm's inner top edge."""
+    side = "Right" if s > 0 else "Left"
+    cx = s * 0.5
+    Piece(f"{side} Arm", "skin").box((1, 2, 1), at=(cx, -0.5, 0), bevel=0.02).done(p)
+    Piece(f"{side}Arm_Sleeve", "duster").box((1.14, 1.5, 1.14), at=(cx, -0.2, 0), bevel=0.06).done(p)
+    Piece(f"{side}Arm_Cuff", "cape").box((1.26, 0.3, 1.26), at=(cx, -0.99, 0), bevel=0.05).done(p)
+    Piece(f"{side}Arm_CuffEdge", "edge").box((1.27, 0.05, 1.27), at=(cx, -1.125, 0), bevel=0.0).done(p)
+    if ledger:
+        Piece("Ledger", "ledger").box((0.26, 0.86, 0.66), at=(cx, -1.72, -0.02), rot=(6, 0, 0), bevel=0.03).done(p)
+        Piece("Ledger_Pages", "pages").box((0.2, 0.8, 0.64), at=(cx, -1.72, -0.035), rot=(6, 0, 0), bevel=0.0).done(p)
+
+
+HEM = 1.68  # the trousers end this far below the hip, so the ankle and the top of the foot show
+SOLE = -2.0  # the bottom of the R6 leg: the ground
+# (inward offset, width, height, length, how far forward) per toe, big toe first; inward = toward his other foot
+# The toes sit lower than the ball of the foot and come out from under it.
+TOES = ((0.30, 0.12, 0.075, 0.15, -0.66), (0.09, 0.075, 0.06, 0.12, -0.65), (-0.075, 0.068, 0.055, 0.11, -0.62),
+        (-0.225, 0.062, 0.05, 0.10, -0.58), (-0.36, 0.056, 0.045, 0.09, -0.53))
+FOOT_TRIS = 2400
+
+
+def build_foot(p, s, cx, name):
+    """A bare foot in leg space: ankle, heel, instep sloping down to the ball,
+    and five toes, overlapped then fused into one smooth surface with a flat
+    sole on the ground. Simple on purpose (user: "it doens't have to be crazy
+    detailed")."""
+    ball = superellipse_profile(1.0, 2.0, 2, 2, steps=12)  # a unit sphere's profile, scaled per part
+    x = lambda inward: cx - s * inward
+    f = Piece(name, "skin")
+    f.rev([(0.0, -1.9), (0.8, -1.88), (1.0, -1.8), (1.0, -1.45), (0.0, -1.45)], at=(x(0.0), 0, 0.1),
+          scale=(0.27, 1, 0.26), segs=20)  # ankle, rounded off inside the heel
+    f.rev(ball, at=(x(0.0), -1.86, 0.24), scale=(0.28, 0.16, 0.28), segs=20)              # heel
+    f.rev(ball, at=(x(0.03), -1.86, -0.12), rot=(-14, 0, 0), scale=(0.36, 0.2, 0.46), segs=20)  # instep, dipping forward
+    f.rev(ball, at=(x(0.05), -1.9, -0.44), scale=(0.44, 0.12, 0.22), segs=20)             # ball of the foot
+    for inward, w, h, ln, z in TOES:
+        f.rev(ball, at=(x(inward), SOLE + h * 0.8, z), scale=(w, h, ln), segs=14)
+    obj = f.done(p)
+    lk.fuse(obj, voxel=0.015, smooth=0.5, iterations=8)
+    lk.decimate_to(obj, FOOT_TRIS)
+    m = obj.modifiers.new("Relax", "SMOOTH")  # even out what thinning crumpled
+    m.factor, m.iterations = 0.4, 4
+    lk.apply_mod(obj, m)
+    for v in obj.data.vertices:  # flat sole; Blender z is Roblox y
+        v.co.z = max(v.co.z, SOLE)
+    lk.clean(obj)
+    if not obj.data.uv_layers:
+        obj.data.uv_layers.new(name="UVMap")  # all at 0,0: the skin colour
+    for a in ("sharp_edge", "sharp_face"):  # smooth all over, no facets
+        if a in obj.data.attributes:
+            obj.data.attributes.remove(obj.data.attributes[a])
+    return obj
+
+
+def build_leg(p, s, patch=False):
+    """s = 1 right leg, -1 left. R6: the joint is at the leg's outer top edge,
+    so the leg runs from x = 0 (outer) to x = -s (inner)."""
+    side = "Right" if s > 0 else "Left"
+    cx = -s * 0.5
+    leg = Piece(f"{side} Leg", "skin").box((1, 2, 1), at=(cx, -1, 0), bevel=0.02).done(p)
+    leg.hide_render = True  # the R6 leg is Transparency 1 in game: the trousers and the foot show
+    Piece(f"{side}Leg_Trousers", "trousers").box((1.08, HEM, 1.08), at=(cx, -HEM / 2, 0), bevel=0.05).done(p)
+    if patch:
+        Piece(f"{side}Leg_KneePatch", "patch").slab(
+            [(cx - 0.22, -0.86), (cx + 0.2, -0.84), (cx + 0.21, -1.24), (cx - 0.2, -1.22)], 0.03,
+            at=(0, 0, -0.555)).done(p)
+    build_foot(p, s, cx, f"{side}Leg_Foot")
+    # this leg's half of the duster skirt: outer side, back, and the outer part of the front
+    skirt = Piece(f"{side}Leg_DusterSkirt", "duster")
+    path = [(-s * 0.42, -0.6), (s * 0.08, -0.6), (s * 0.08, 0.6), (-s * 1.0, 0.6)]
+    skirt.shell(path, 0.05, -1.74, 0.06, flare=0.12, centre=(cx, 0))
+    skirt.done(p)
+    Piece(f"{side}Leg_SkirtEdge", "edge").box((0.05, 1.8, 0.07), at=(-s * 0.44, -0.85, -0.63), bevel=0.0).done(p)
+
+
+def build_dummy(at):
+    """A player-sized R6 stand-in (not scaled) for the size comparison."""
+    root = empty("Dummy", None, at)
+    for name, colour, size, c in (
+            ("Dummy_Torso", "dummy", (2, 2, 1), (0, 3, 0)),
+            ("Dummy_RArm", "dummy", (1, 2, 1), (1.5, 3, 0)),
+            ("Dummy_LArm", "dummy", (1, 2, 1), (-1.5, 3, 0)),
+            ("Dummy_RLeg", "dummyLegs", (1, 2, 1), (0.5, 1, 0)),
+            ("Dummy_LLeg", "dummyLegs", (1, 2, 1), (-0.5, 1, 0))):
+        Piece(name, colour).box(size, at=c, bevel=0.04).done(root)
+    Piece("Dummy_Head", "dummy").rev(superellipse_profile(0.6, 1.2, 4, 4), at=(0, 4.6, 0), segs=32).done(root)
+    hat = Piece("Dummy_Hat", "dummyHat")
+    hat.rev([(0, 0), (1.0, 0), (1.06, 0.08), (0.95, 0.06), (0, 0.06)], at=(0, 5.0, 0), segs=32)
+    hat.rev([(0, 0), (0.55, 0), (0.5, 0.45), (0, 0.38)], at=(0, 5.0, 0), segs=32)
+    hat.done(root)
+    return root
+
+
+def build_judge(at=(0, 0, 0)):
+    root = empty("Judge", None, at)
+    root.matrix_basis = Matrix.Translation(B(at)) @ Matrix.Scale(SCALE, 4)
+    torso = empty("TorsoJoint", root, (0, TORSO_Y, 0))
+    j = {name: empty(name, torso, pt) for name, pt in JOINTS.items()}
+    build_torso(torso)
+    head = build_head(j["Neck"])
+    build_arm(j["Right Shoulder"], 1, ledger=True)
+    build_arm(j["Left Shoulder"], -1)
+    build_leg(j["Right Hip"], 1, patch=True)
+    build_leg(j["Left Hip"], -1)
+    return root, j, head
+
+
+POSES = {
+    "rest": {},
+    "hero": {"Neck": (-4, -10, 3), "Right Shoulder": (6, 0, 2), "Left Shoulder": (-4, 0, -4),
+             "Right Hip": (-3, 0, 0), "Left Hip": (4, 0, 0)},
+}
+
+
+def apply_pose(j, name):
+    for joint, pt in JOINTS.items():
+        pose(j[joint], pt, POSES[name].get(joint, (0, 0, 0)))
+
+
+# ---------------------------------------------------------------- scene and renders
+EXPOSURE = float(os.environ.get("JUDGE_EXPOSURE", "1.2"))
+
+
+def reset_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.engine = "BLENDER_WORKBENCH"
+    sc.render.image_settings.file_format = "PNG"
+    sc.view_settings.view_transform = "Standard"
+    sc.view_settings.exposure = EXPOSURE
+    sc.display.render_aa = "16"
+    sh = sc.display.shading
+    sh.light = "STUDIO"
+    sh.color_type = "TEXTURE"
+    sh.show_shadows = True
+    sh.shadow_intensity = 0.35
+    sh.show_cavity = True
+    sh.cavity_type = "SCREEN"
+    sh.curvature_ridge_factor = 0.6
+    sh.curvature_valley_factor = 1.0
+    sh.show_specular_highlight = False
+    sh.show_object_outline = True
+    sh.object_outline_color = (0.06, 0.05, 0.045)
+    sc.display.light_direction = Vector((0.45, -0.55, 0.7)).normalized()
+    world = bpy.data.worlds.new("Sky")
+    k = 2 ** -EXPOSURE
+    world.color = tuple(((c / 255 + 0.055) / 1.055) ** 2.4 * k for c in (226, 219, 204))
+    sc.world = world
+    return sc
+
+
+def ground(size=300):
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=size)
+    PAL["ground"] = (255, 236, 196)  # seen at a low angle, the studio light darkens it to sand
+    return _link("Ground", bm, colour="ground")
+
+
+def camera(name, loc, look, lens=50, ortho=None):
+    cd = bpy.data.cameras.new(name)
+    cd.clip_end = 1000
+    if ortho:
+        cd.type = "ORTHO"
+        cd.ortho_scale = ortho
+    else:
+        cd.lens = lens
+    c = bpy.data.objects.new(name, cd)
+    bpy.context.scene.collection.objects.link(c)
+    c.location = B(loc)
+    c.rotation_mode = "QUATERNION"
+    c.rotation_quaternion = (B(look) - B(loc)).to_track_quat("-Z", "Y")
+    return c
+
+
+def render(out, name, cam, res):
+    sc = bpy.context.scene
+    sc.camera = cam
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.render.filepath = os.path.join(out, f"judge_{name}.png")
+    bpy.ops.render.render(write_still=True)
+    print("rendered", sc.render.filepath)
+
+
+def triangles(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+# ---------------------------------------------------------------- export for the game
+# The game builds him on a real R6 rig, so the stand-in body boxes stay out.
+# The ledger is a prop the fight shows only while he uses it.
+STAND_INS = {"Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Ledger", "Ledger_Pages"}
+PART_OF = {"TorsoJoint": "Torso", "Neck": "Head", "Right Shoulder": "Right Arm", "Left Shoulder": "Left Arm",
+           "Right Hip": "Right Leg", "Left Hip": "Left Leg"}
+PART_AT = {"Torso": (0, 3, 0), "Head": (0, 4.5, 0), "Right Arm": (1.5, 3, 0), "Left Arm": (-1.5, 3, 0),
+           "Right Leg": (0.5, 1, 0), "Left Leg": (-0.5, 1, 0)}  # R6 part middles at rest, root on the ground
+LUAU = os.path.normpath(os.path.join(HERE, "..", "..", "src", "ReplicatedStorage", "Shared", "Tables",
+                                     "JudgeMesh.luau"))
+
+
+def export(root, out):
+    """judge.glb (every piece, plain, no materials: the game colours them and
+    swaps the face by TextureID) and Shared/Tables/JudgeMesh.luau (each
+    piece's R6 part, its box middle from that part's middle, its size and
+    colour, all at R6 size)."""
+    root.matrix_basis = Matrix()
+    bpy.context.view_layer.update()
+    rows, objs = [], []
+    for o in sorted(bpy.context.scene.objects, key=lambda o: o.name):
+        if o.type != "MESH" or o.name in STAND_INS or o.parent is None or o.parent.name not in PART_OF:
+            continue
+        part = PART_OF[o.parent.name]
+        pts = [C3 @ (o.matrix_world @ v.co) for v in o.data.vertices]  # back to Roblox axes
+        lo = [min(p[i] for p in pts) for i in range(3)]
+        hi = [max(p[i] for p in pts) for i in range(3)]
+        mid = [(lo[i] + hi[i]) / 2 - PART_AT[part][i] for i in range(3)]
+        size = [hi[i] - lo[i] for i in range(3)]
+        mat = o.data.materials[0].name if o.data.materials else ""
+        texture = "face" if o.name == "Head" else ("ears" if o.name.startswith("Head_Ear") else None)
+        colour = PAL["skin"] if texture else PAL.get(mat, PAL["skin"])
+        rows.append((o.data.name, part, mid, size, colour, texture, triangles(o)))
+        o.data.materials.clear()
+        objs.append(o)
+    lk.export_glb(os.path.join(out, "judge.glb"), objs)
+    f3 = lambda v: ", ".join(f"{x:.4f}" for x in v)
+    lines = [
+        "--!strict",
+        "--[[",
+        "\tJudgeMesh: where each of the Judge's Blender pieces (MonsterArt.judge) sits",
+        "\ton his R6 body. GENERATED by tools/monsters/judge.py (\"export\"): do not",
+        "\tedit by hand. R6 size (the game scales the dressed rig by Judge.SCALE).",
+        "",
+        "\tpart     the R6 body part it is welded to",
+        "\tcframe   its box middle from that part's middle (Roblox centres a",
+        "\t         MeshPart on its box)",
+        "\tsize     its box",
+        "\tcolor    Part.Color (sRGB 0-255)",
+        "\ttexture  \"face\": the head (TextureID = one of JudgeArt.faces);",
+        "\t         \"ears\": JudgeArt.ears",
+        "]]",
+        "",
+        "export type Piece = {",
+        "\tpart: string,",
+        "\tcframe: CFrame,",
+        "\tsize: Vector3,",
+        "\tcolor: { number },",
+        "\ttexture: string?,",
+        "}",
+        "",
+        "local JudgeMesh = {}",
+        "",
+        "JudgeMesh.pieces = {",
+    ]
+    for name, part, mid, size, colour, texture, tris in rows:
+        tex = f', texture = "{texture}"' if texture else ""
+        lines.append(f'\t["{name}"] = {{ part = "{part}", cframe = CFrame.new({f3(mid)}), '
+                     f'size = Vector3.new({f3(size)}), color = {{ {", ".join(str(int(c)) for c in colour)} }}{tex} }}, '
+                     f'-- {tris} tris')
+    lines += ["} :: { [string]: Piece }", "", "return JudgeMesh", ""]
+    with open(LUAU, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write("\n".join(lines))
+    print(f"wrote {LUAU}: {len(rows)} pieces")
+
+
+def render_poses(path, j, head, out):
+    """One picture per clip's key pose (tools/animations/judge_clips.py writes
+    the json: torso-space rotations in Roblox axes, rows)."""
+    with open(path, encoding="utf-8") as fh:
+        entries = json.load(fh)
+    for o in bpy.context.scene.objects:
+        if o.name.startswith("Ledger"):
+            o.hide_render = True
+    torso = bpy.data.objects["TorsoJoint"]
+    conj = lambda R: C4 @ Matrix(R).to_4x4() @ C4.inverted()
+    top = (TORSO_Y + 1 + 1.16 + 0.515) * SCALE
+    cam = camera("CamPose", (16, top * 0.55, -26), (0, top * 0.42, 0), lens=40)
+    set_expression(head, "grin")
+    for e in entries:
+        pose = e["pose"]
+        d = pose["root"]["d"]
+        torso.matrix_basis = Matrix.Translation(B((d[0], TORSO_Y + d[1], d[2]))) @ conj(pose["root"]["R"])
+        for joint, pt in JOINTS.items():
+            j[joint].matrix_basis = Matrix.Translation(B(pt)) @ conj(pose[joint])
+        render(out, f"pose_{e['name']}", cam, (420, 520))
+
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    out = argv[0] if argv else os.path.join(HERE, "out", "judge")
+    os.makedirs(out, exist_ok=True)
+    only = None
+    for a in argv:
+        if a.startswith("only="):
+            only = set(a[5:].split(","))
+
+    reset_scene()
+    ground()
+    root, j, head = build_judge()
+    if "export" in argv:
+        export(root, out)
+        return
+    for a in argv:
+        if a.startswith("poses="):
+            render_poses(a[6:], j, head, out)
+            return
+    dummy = build_dummy((-9.5, 0, -1.5))
+
+    groups = {}
+    for o in bpy.context.scene.objects:
+        if o.type == "MESH" and not o.name.startswith(("Dummy", "Ground")):
+            groups.setdefault(o.parent.name if o.parent else "-", []).append(o)
+    total = 0
+    for k, v in sorted(groups.items()):
+        n = sum(triangles(o) for o in v)
+        total += n
+        print(f"{k}: {n} tris in {len(v)} pieces ({', '.join(o.name for o in v)})")
+    print("total", total)
+
+    if "render" not in argv:
+        return
+    want = lambda n: only is None or n in only
+    top = (TORSO_Y + 1 + 1.16 + 0.515) * SCALE  # hat top
+    mid = top * 0.5
+    headY = (TORSO_Y + 1) * SCALE  # base of the head
+
+    def show_dummy(v):
+        for o in [dummy] + list(dummy.children):
+            o.hide_render = not v
+
+    apply_pose(j, "rest")
+    show_dummy(False)
+    sheet = top * 1.08
+    if want("front"):
+        render(out, "front", camera("CamFront", (0, mid + 4, -90), (0, mid, 0), ortho=sheet), (900, 1150))
+    if want("side"):
+        render(out, "side", camera("CamSide", (90, mid + 4, 0), (0, mid, 0), ortho=sheet), (900, 1150))
+    if want("back"):
+        render(out, "back", camera("CamBack", (0, mid + 4, 90), (0, mid, 0), ortho=sheet), (900, 1150))
+    hc = headY + 0.66 * SCALE
+    for expr in face.EXPRESSIONS:
+        if want(f"face_{expr}"):
+            set_expression(head, expr)
+            render(out, f"face_{expr}", camera(f"CamFace_{expr}", (1.8, hc + 0.5, -9.6), (0, hc - 0.05, 0), lens=60),
+                   (1000, 1000))
+    set_expression(head, "calm")
+    if want("profile"):
+        render(out, "profile", camera("CamProfile", (9.6, hc + 0.3, -0.6), (0, hc - 0.05, -0.3), lens=60), (1000, 1000))
+    if want("ears"):
+        render(out, "ears", camera("CamEars", (7.4, hc + 0.9, -6.6), (0.3, hc - 0.1, 0), lens=60), (1000, 1000))
+    if want("back34"):
+        render(out, "back34", camera("CamBack34", (-7.0, hc + 1.2, 6.8), (-0.3, hc - 0.1, 0), lens=60), (1000, 1000))
+    if want("feet"):
+        render(out, "feet", camera("CamFeet", (5.2, 2.6, -8.2), (0.2, 0.5, -0.9), lens=55), (1000, 1000))
+    if want("feet_side"):
+        render(out, "feet_side", camera("CamFeetSide", (9.0, 0.9, -1.0), (0, 0.5, -0.9), lens=55), (1000, 1000))
+    show_dummy(True)
+    if want("scale"):
+        render(out, "scale", camera("CamScale", (-3.4, mid + 3, -90), (-3.4, mid, 0), ortho=top * 1.12 * 1400 / 1100),
+               (1400, 1100))
+    if want("hero"):
+        apply_pose(j, "hero")
+        set_expression(head, "grin")
+        render(out, "hero", camera("CamHero", (11, 2.8, -17.5), (-2.4, top * 0.5, 0), lens=28), (1200, 1120))
+        set_expression(head, "calm")
+
+
+main()

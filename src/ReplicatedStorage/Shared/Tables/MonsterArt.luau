@@ -15,6 +15,10 @@
 	            Head, Jaw bones) plus its hat, eyes, fangs, gun, barrels and
 	            tongue, tools/monsters/snakeboss.py; sizes and places are
 	            Shared.Tables.SnakeBossMesh. Vertex colours, no texture.
+	judge       the Judge's clothes, head (with the faces' UVs), ears and
+	            feet, tools/monsters/judge.py "export"; each piece's R6 body
+	            part and place is Shared.Tables.JudgeMesh. No materials: the
+	            game colours them and sets the face picture (JudgeArt).
 	scorpion    every shell piece of the scorpions (2026-12-01), made by
 	            tools/monsters/scorpion.py; each piece's size and place is
 	            Shared.Tables.ScorpionMesh. New shapes = upload the glb again.
@@ -32,6 +36,7 @@ local MonsterArt = {
 	snake = 122027888954726, -- v4.2 (2026-12-01): head another 10% smaller (snake.py head 0.765; user: "make the head smaller again please. by 10%"). v4.1 110416903234067: head 15% smaller (head 0.85). v4 117246304375871: rebuilt from scratch: real scale geometry coloured per scale (mesh vertex colours), head after the user's three references, the jaw the lower half of the head (Shared.Tables.SnakeMesh.snake; v3.3 107725584962081, v3.2 73704462543275, v3.1 87220105576614, v2 110112675776442)
 	giantsnake = 93407266729122, -- v4.2 (2026-12-01): head another 10% smaller (head 0.9). v4.1 73219610532202: head 13% smaller (head 1.0, was 1.15). v4 126458823160997: the same, bigger and thicker, rust red, back spikes (Shared.Tables.SnakeMesh.giant; v3.3 82093885814500, v3.2 120943148395467, v3.1 139950869748831, v2 73706205975680)
 	snakeboss = 132041302239931, -- v4 (2026-12-02): 64 segments, bends rounded to 30 degrees a joint, the bullet belts all the way round the belly (user: "use the real model now")
+	judge = 112809228304414, -- v4 (2026-12-02): round head with the chin, ears, hat, duster, sleeves, trousers, bare feet with toes; no materials (Shared.Tables.JudgeMesh places them on his R6 body; faces are JudgeArt)
 	scorpion = 105774769631529, -- v4: bulky monster, no textures (v1 110238006065034 anatomical; v2/v3 90862462390672, 128393861601946 chitin textures)
 }
 

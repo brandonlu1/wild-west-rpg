@@ -1,0 +1,376 @@
+--!strict
+--[[
+	Judge: The Judge, the second boss fight (user, 2026-12-02: "can we make a
+	judge holden boss ... look at the blood meridian and judge holden's feats
+	in the book and lets devise a move set", then "lets start working on his
+	move set" and "when you are done with his boss fight and the moves and
+	the cut scene, put him into the game so i can play test"). An original
+	giant: a plain Roblox R6 body scaled up, dressed in accessories, with the
+	user's own faces (tools/monsters/judge.py).
+
+	Shared by the server (Server Npc/Judge: what hits) and devices (Client
+	JudgeRenderer: the warnings, effects, the cut scene). Numbers are at game
+	size. Positions in "root space" are from his HumanoidRootPart (the R6
+	torso's middle, ROOT_Y above the ground), -Z ahead, +X his right.
+
+	The fight has two halves (user's idea, 2026-12-02: beat him outside, the
+	screen goes black, a cut scene of him playing the fiddle in a hall, then
+	everyone is moved into the hall for the end):
+
+	  1. The water hole (ARENA): a pond and a ring of rocks in the desert.
+	     He hunts with a rifle, as in the book's only real fight with him.
+	       rifle      "Arcadia": shoulders the long rifle; a red sight line
+	                  follows the target (AimAt), then locks (the line goes
+	                  white, a glint at the muzzle: LockAt) and one heavy
+	                  shot goes down it. Break the line behind a rock, or
+	                  move once it locks. Enraged: a second shot
+	       ledger     opens his ledger and sketches the rock his target hides
+	                  behind (LedgerRock: its name) or, in the open, the
+	                  ground under them (LedgerAt); snaps it shut and what he
+	                  drew bursts. The rock is gone for COVER.back seconds
+	       heels      "By the Heels": leans in, a red strip ahead (GrabFrom,
+	                  GrabTo), lunges down it and hurls whoever he catches
+	       starsteel  heaves a lump of starsteel out of the sand, holds it
+	                  overhead while a red disc marks where it lands
+	                  (ThrowTo), throws it. It lands as a rock: new cover
+	     At no health he falls to one knee (fallen), the screen goes black
+	     (curtain: everyone in the fight is moved into the hall), the cut
+	     scene plays (cutscene), and the second half starts at full health.
+
+	  2. The hall (HALL): a sealed dance hall with pillars, his fiddle.
+	       dance      fiddles on the beat: a ring goes out along the floor
+	                  each beat (RingAt1..); jump each as it passes
+	       witness    "False Witness": points out one player (Accused); shades
+	                  of the hall's crowd rush across the floor down red
+	                  lanes that all cross where the accused stands
+	       wager      "The Wager": flips a coin (CoinAt); if the players hurt
+	                  him enough while it is in the air he loses the bet and
+	                  staggers; otherwise he draws as it lands and fires at
+	                  everyone he can see (hide behind a pillar)
+	       heels      as outside
+	     At no health he bows (beaten), the screen goes black (fade) and
+	     everyone is back at the water hole.
+
+	States (`State`; `StateAt` = workspace:GetServerTimeNow() it began;
+	`Phase` = 1 outside, 2 in the hall): idle, taunt, roam, the moves above,
+	stagger, fallen, curtain, cutscene, beaten, fade, gone. `Enraged` under
+	ENRAGED of the half's health: shorter rests, the rifle fires twice, more
+	beats.
+]]
+
+local Judge = {}
+
+Judge.TAG = "Judge"
+Judge.NPC_TYPE = "Judge" -- its row in Tables.NpcTypes (the first half's health)
+Judge.HEALTH_TWO = 4200 -- the second half's
+
+Judge.SCALE = 2.6 -- the R6 body (5 studs to the crown) is this many times bigger: 13 to the crown, 14.8 to the hat
+Judge.ROOT_Y = 3 * Judge.SCALE -- the root's height above the ground
+Judge.BAR_HEIGHT = 9 -- studs above the root for anything that needs a point over him
+
+local S = Judge.SCALE
+
+-- Fixed hitboxes (Entities shapes), offsets from the root: the body from the
+-- feet to the shoulders, and the head.
+Judge.HITBOXES = {
+	{ name = "Body", size = Vector3.new(4.2, 5.2, 1.5) * S, offset = CFrame.new(0, -0.4 * S, 0) },
+	{ name = "Head", size = Vector3.new(1.5, 1.5, 1.4) * S, offset = CFrame.new(0, 1.65 * S, -0.1 * S) },
+}
+
+-- Root-space points (R6 size, times SCALE), where the clips put them
+-- (tools/animations/judge_clips.py prints them).
+Judge.MUZZLE = Vector3.new(0.65, 0.71, -3.06) * S -- the rifle's muzzle, shouldered (RifleAim)
+Judge.EYE = Vector3.new(0, 1.55, -0.5) * S -- what he sees from (the ledger picks hidden players by it)
+Judge.GRAB = Vector3.new(1.09, -0.4, -2.81) * S -- his right hand at the end of the lunge (GrabFling)
+Judge.OVERHEAD = Vector3.new(0, 2.7, 0.1) * S -- the starsteel held over his head (Heave)
+Judge.HAND = Vector3.new(0.96, 0.64, -1.57) * S -- his right hand as he flicks the coin (Flip)
+Judge.PISTOL = Vector3.new(1.5, 0.62, -2.4) * S -- the pistol's muzzle, drawn (Draw)
+Judge.FIDDLE = Vector3.new(-0.55, 0.95, -0.7) * S -- the fiddle under his chin
+
+Judge.ENRAGED = 0.4 -- share of the half's health
+
+-- The water hole: ahead and right of the spawn, 220 right of Old
+-- Rattlebarrel's sand (both 380 ahead), clear of the yard, the dens and town.
+Judge.ARENA = {
+	offset = Vector3.new(220, 0, -380),
+	radius = 62, -- the sand; he stays inside this
+	aggro = 54, -- a living player this close to the middle wakes him
+	leash = 84, -- he lets go of a player this far out
+	calm = 8, -- seconds with nobody to fight before he heals and goes back
+	respawn = 90, -- seconds gone after he is beaten
+	pond = { at = Vector3.new(-16, 0, 10), radius = 12 }, -- from the middle
+}
+
+-- The rocks round the water hole: real cover (Shared Boulder, solid).
+-- `places`: { bearing in degrees from the entrance side, distance }.
+Judge.COVER = {
+	radius = 4.8,
+	back = 20, -- seconds a burst rock is gone
+	rise = 1.2, -- seconds it takes to rise back out of the sand (devices)
+	places = {
+		{ 20, 30 }, { 62, 38 }, { 105, 27 }, { 150, 36 }, { 200, 30 }, { 245, 40 }, { 290, 28 }, { 335, 37 }, { 0, 46 }, { 180, 48 },
+	},
+}
+
+Judge.TAUNT = { duration = 2.6 }
+
+Judge.ROAM = {
+	keep = 30, -- studs off the target he circles at
+	step = 0.45,
+	flip = 0.1,
+	speed = 12,
+	wander = 7,
+	gap = { 1.0, 1.8 }, -- seconds between moves
+	gapEnraged = { 0.5, 1.0 },
+	ready = 0.45,
+}
+
+Judge.RIFLE = {
+	raise = 0.7, -- the rifle comes up to the shoulder
+	track = 1.25, -- the sight line follows the target
+	lock = 0.45, -- locked: the line goes white, the glint; the shot goes at the end
+	again = 0.6, -- enraged: the second shot tracks this long, then locks again
+	recover = 0.75,
+	minRange = 14,
+	maxRange = 125,
+	height = 2.4, -- aims this far above the target's feet: the chest
+	gun = { damage = 32, range = 200, bulletSpeed = 520, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
+}
+
+function Judge.rifleShots(enraged: boolean): number
+	return if enraged then 2 else 1
+end
+
+-- When shot `i` (1 or 2) locks and fires, seconds into the move.
+function Judge.rifleLock(i: number): number
+	local r = Judge.RIFLE
+	local first = r.raise + r.track
+	return if i == 1 then first else first + r.lock + r.again
+end
+
+function Judge.rifleFire(i: number): number
+	return Judge.rifleLock(i) + Judge.RIFLE.lock
+end
+
+function Judge.rifleDone(enraged: boolean): number
+	return Judge.rifleFire(Judge.rifleShots(enraged)) + Judge.RIFLE.recover
+end
+
+Judge.LEDGER = {
+	open = 0.6, -- the ledger comes out and opens
+	sketch = 1.9, -- drawing: the ink outline grows over the rock
+	recover = 0.7,
+	rockBlast = 11, -- studs round a sketched rock
+	groundBlast = 9, -- round a mark on open ground
+	damage = 26,
+	throw = 60, -- studs a second (Movement Knock)
+	reach = 95,
+}
+
+function Judge.ledgerSnap(): number
+	return Judge.LEDGER.open + Judge.LEDGER.sketch
+end
+
+function Judge.ledgerDone(): number
+	return Judge.ledgerSnap() + Judge.LEDGER.recover
+end
+
+Judge.HEELS = {
+	windup = 0.8, -- leaning in, the strip shows
+	aimUntil = 0.5, -- the strip follows the target until here
+	lunge = 0.3, -- down the strip: whoever the hand reaches is caught and hurled
+	recover = 0.9,
+	length = 20, -- the strip, from his feet
+	width = 8,
+	travel = 9, -- studs he steps in the lunge
+	damage = 28,
+	throw = 115, -- studs a second (Movement Knock), out to his right
+	minRange = 0,
+	maxRange = 19,
+}
+
+function Judge.heelsDone(): number
+	local h = Judge.HEELS
+	return h.windup + h.lunge + h.recover
+end
+
+Judge.STARSTEEL = {
+	heave = 1.0, -- bends and pulls it out of the sand
+	hold = 0.55, -- overhead; the disc shows from `warn`
+	warn = 0.5,
+	flight = 1.0,
+	recover = 0.6,
+	radius = 12,
+	damage = 30,
+	throw = 70,
+	lead = 0.6, -- aims ahead of a moving target by this share of the flight
+	arc = 26, -- studs the flight rises over the straight line
+	shard = 3.4, -- the rock it lands as (Shared Boulder radius)
+	shardFor = 16, -- seconds it stays
+	minRange = 16,
+	maxRange = 85,
+}
+
+function Judge.starsteelThrow(): number
+	local s = Judge.STARSTEEL
+	return s.heave + s.hold
+end
+
+function Judge.starsteelDone(): number
+	return Judge.starsteelThrow() + Judge.STARSTEEL.recover
+end
+
+-- Where the starsteel is `p` (0 to 1) of the way from `from` to `to`.
+function Judge.arc(from: Vector3, to: Vector3, p: number): Vector3
+	local lift = Judge.STARSTEEL.arc * 4 * p * (1 - p)
+	return from:Lerp(to, p) + Vector3.new(0, lift, 0)
+end
+
+-- Between the halves.
+Judge.FALL = {
+	kneel = 2.4, -- fallen: down on one knee, his hurt face
+	black = 1.3, -- curtain: the screen goes black (devices fade over `fade`); everyone is moved at `move`
+	fade = 0.8,
+	move = 1.0,
+}
+
+-- The cut scene (devices): seconds from its start. He plays the fiddle on the
+-- stage in the lamplight; the camera comes in from the door, then low on his
+-- grin, then he points the bow at it.
+Judge.CUT = {
+	duration = 11.5,
+	shots = {
+		{ from = 0, to = 4.4 }, -- wide, from the door, coming in
+		{ from = 4.4, to = 8.0 }, -- low, circling his face
+		{ from = 8.0, to = 10.8 }, -- he lowers the fiddle and points the bow: pushing in
+	},
+	out = 10.8, -- fades to black from here, then the fight
+	inFade = 0.9, -- the first shot fades in from black
+}
+
+-- The hall: sealed, under the desert floor below the water hole, so nobody
+-- outside sees it and nobody walks in or out (the curtain moves people).
+-- Its middle, on its floor, is the arena's middle plus `offset`. The stage
+-- is at -Z, the doors at +Z.
+Judge.HALL = {
+	offset = Vector3.new(0, -300, 0),
+	width = 150, -- x
+	length = 112, -- z
+	height = 48,
+	stageZ = -40, -- his place on the stage
+	doorZ = 44, -- where players arrive
+	leash = 90,
+	pillars = { { -32, -12 }, { 32, -12 }, { -32, 20 }, { 32, 20 }, { 0, 4 } }, -- cover, x z from the middle
+	pillarSize = Vector3.new(6, 48, 6),
+	lamps = { { -50, -30 }, { 0, -30 }, { 50, -30 }, { -50, 16 }, { 0, 24 }, { 50, 16 } },
+}
+
+Judge.DANCE = {
+	windup = 0.9, -- the fiddle comes up
+	beat = 0.55, -- seconds between rings
+	beats = 6,
+	beatsEnraged = 9,
+	speed = 30, -- studs a second a ring spreads
+	band = 3.2, -- studs: a ring is this wide; on the ground inside it as it passes, you are hit
+	reach = 75, -- studs out a ring goes before it fades
+	clear = 2.0, -- studs a player's root must be above its standing height to jump one
+	damage = 14,
+	throw = 34,
+	after = 0.9,
+}
+
+function Judge.danceBeats(enraged: boolean): number
+	return if enraged then Judge.DANCE.beatsEnraged else Judge.DANCE.beats
+end
+
+-- When ring `i` leaves him, seconds into the dance.
+function Judge.ringAt(i: number): number
+	return Judge.DANCE.windup + (i - 1) * Judge.DANCE.beat
+end
+
+function Judge.danceDone(enraged: boolean): number
+	local d = Judge.DANCE
+	return Judge.ringAt(Judge.danceBeats(enraged)) + d.reach / d.speed * 0.5 + d.after
+end
+
+Judge.WITNESS = {
+	point = 0.9, -- he points out the accused; the lanes are laid at the end of this
+	warn = 1.0, -- the lanes show
+	rush = 0.55, -- seconds a shade takes down its lane
+	stagger = 0.16, -- between shades
+	shades = 5,
+	width = 6,
+	damage = 20,
+	throw = 45,
+	after = 0.6,
+}
+
+function Judge.witnessRun(i: number): number
+	local w = Judge.WITNESS
+	return w.point + w.warn + (i - 1) * w.stagger
+end
+
+function Judge.witnessDone(): number
+	local w = Judge.WITNESS
+	return Judge.witnessRun(w.shades) + w.rush + w.after
+end
+
+Judge.WAGER = {
+	flip = 0.45, -- the coin leaves his thumb here
+	air = 1.9, -- up and down again
+	rise = 26, -- studs over his hand at the top
+	breakDamage = 280, -- the players hurt him this much while it is up: he loses the bet
+	damage = 36,
+	bulletSpeed = 700,
+	gap = 0.12, -- seconds between his shots at each player
+	stagger = 2.6, -- lost the bet: stunned this long
+	recover = 0.8,
+}
+
+function Judge.wagerLands(): number
+	return Judge.WAGER.flip + Judge.WAGER.air
+end
+
+-- The coin's height over his hand `t` seconds into the wager.
+function Judge.coinHeight(t: number): number
+	local w = Judge.WAGER
+	local p = math.clamp((t - w.flip) / w.air, 0, 1)
+	return w.rise * 4 * p * (1 - p)
+end
+
+Judge.BEATEN = {
+	bow = 3.0, -- he lowers the fiddle and bows
+	black = 1.6, -- fade: black, everyone back outside at `move`
+	move = 1.0,
+}
+
+-- Which face he wears (the head's TextureID; tools/monsters/judge_face.py).
+function Judge.faceFor(state: string): string
+	if state == "taunt" or state == "dance" or state == "cutscene" or state == "wager" or state == "witness" then
+		return "grin"
+	elseif state == "fallen" or state == "stagger" or state == "beaten" then
+		return "hurt"
+	end
+	return "calm"
+end
+
+-- Angles round the vertical: 0 is +Z, a quarter turn is +X.
+function Judge.dirOf(angle: number): Vector3
+	return Vector3.new(math.sin(angle), 0, math.cos(angle))
+end
+
+function Judge.bearing(offset: Vector3): number
+	return math.atan2(offset.X, offset.Z)
+end
+
+-- The ground under the root.
+function Judge.base(rootCFrame: CFrame): CFrame
+	return rootCFrame * CFrame.new(0, -Judge.ROOT_Y, 0)
+end
+
+-- The hall's middle, on its floor, for an arena middle.
+function Judge.hallCentre(arenaCentre: Vector3): Vector3
+	return arenaCentre + Judge.HALL.offset
+end
+
+return Judge

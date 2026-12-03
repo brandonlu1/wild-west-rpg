@@ -51,6 +51,7 @@ local Gun = require(script.Gun)
 local GunProp = require(script.GunProp)
 local Inputs = require(script.Inputs)
 local Knock = require(script.Knock)
+local Warp = require(script.Warp)
 local LongGun = require(script.LongGun)
 local LongGunProp = require(script.LongGunProp)
 local Momentum = require(script.Momentum)
@@ -97,6 +98,7 @@ Movement.LongGunProp = LongGunProp
 Movement.Brand = Brand
 Movement.Ride = Ride
 Movement.Knock = Knock
+Movement.Warp = Warp
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -243,6 +245,9 @@ function Movement.start()
 		local now = time()
 		for _, rig in rigs do
 			local character = rig.character
+
+			-- Moved somewhere else (Warp: the Judge's hall and back) before anything else runs.
+			Warp.step(rig)
 
 			-- In the saddle: the horse moves, not the feet. Nothing that pushes
 			-- or turns the character's root may run (it is welded to the horse,

@@ -89,6 +89,18 @@ local NpcTypes: { [string]: NpcType } = {
 		brain = "snakeboss",
 		thinkRate = 8,
 	},
+	-- The second boss fight (Server Judge, user 2026-12-02): a giant R6
+	-- gunslinger with a rifle and a ledger, then a fiddle in a hall. This is
+	-- the first half's health (the water hole); Shared.Monsters.Judge
+	-- HEALTH_TWO is the hall's. Moves are Shared.Monsters.Judge.
+	Judge = {
+		name = "The Judge",
+		level = 40,
+		health = 3600,
+		rank = "boss",
+		brain = "judge",
+		thinkRate = 8,
+	},
 	-- Her brood: small and quick, they run at you and sting. Seven hits.
 	Scorpion = {
 		name = "Scorpion",
