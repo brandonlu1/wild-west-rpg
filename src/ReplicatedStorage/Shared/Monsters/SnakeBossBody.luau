@@ -530,7 +530,7 @@ function Body.shapeFor(state: string, t: number, alert: boolean, speed: number, 
 	end
 	if SnakeBoss.sidearm(state, alert) then
 		-- The gun up at the end of its tail, aimed at whoever hangs back
-		-- (GunAim), firing bursts of its own (SnakeBoss.SIDE).
+		-- (GunAim), firing streams of its own (SnakeBoss.SIDE).
 		shape.tail = "rake"
 	end
 	if turn and turn ~= 0 and SnakeBoss.watches(state, alert) then

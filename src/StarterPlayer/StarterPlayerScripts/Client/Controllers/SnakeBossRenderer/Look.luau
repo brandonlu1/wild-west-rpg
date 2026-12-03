@@ -75,8 +75,10 @@
 	  Roll     bones on the ground keep their backs up; off the ground each
 	           takes its neighbour's roll (snakeboss.py seg_axes), so the
 	           neck's S never flips over
-	  Gun      the barrels spin up, fire and spin down; tracers and muzzle
-	           flashes are EffectsHud's (the server's "shot" results), started
+	  Gun      the barrels spin up, fire and spin down, one way only: full
+	           auto (SnakeBoss.AUTO); the flame, light, gunsmoke and brass while
+	           it fires are Gunfire's (Gunfire.luau); the tracers are
+	           EffectsHud's (the server's "shot" results), started
 	           from the muzzle of the gun as drawn here (Look.muzzle,
 	           EffectsHud.muzzleFrom): the server's gun is where its own
 	           body lies, a little off this one, and its flashes jumped about
@@ -88,17 +90,19 @@
 	           while it hisses (user, 2026-12-02: "have a forked tongue that
 	           it sticks out and hisses and wiggles")
 	  Venom    the volley's globs, splashes and puddles (Venom.luau)
+	  Wind     sand kicked out of its bends and blown back along its body as
+	           it slithers (SlitherWind.luau)
 	  Warnings flat red, snapping off when the move lands: the whip's fan
 	           and the storm's (wedges; a disc under each glob is Venom's),
 	           the strike's short strip, the dive's circle, High Noon's sight
-	           line (trembling, then locked, flashing white before the shot;
-	           it stops at the first rock, as the shot does)
-	  Impacts  the dive's landing, the whip's crack, High Noon's shot and its
+	           line (trembling, then locked, flashing white before it fires;
+	           it stops at the first rock, as the bullets do)
+	  Impacts  the dive's landing, the whip's crack, High Noon's
 	           rocks rising, its brood bursting out of the sand: a ring of
 	           sand, dust and the camera shaken nearby (the Giant Scorpion's,
 	           ScorpionRenderer.RockArt.impact)
 	  Sounds   hisses, the gun spinning up and firing, spits, splats, the
-	           tail's whoosh, High Noon's bell and shot (free Creator Store
+	           tail's whoosh, High Noon's bell (free Creator Store
 	           sounds; ProSoundEffects ones where there was a good one)
 	Enraged, its eyes burn red.
 
@@ -119,6 +123,8 @@ local Body = require(ReplicatedStorage.Shared.Monsters.SnakeBossBody)
 local SnakeBossMesh = require(ReplicatedStorage.Shared.Tables.SnakeBossMesh)
 
 local Venom = require(script.Parent.Venom)
+local Gunfire = require(script.Parent.Gunfire)
+local SlitherWind = require(script.Parent.SlitherWind)
 local RockArt = require(script.Parent.Parent.ScorpionRenderer.RockArt)
 
 local Look = {}
@@ -163,9 +169,7 @@ local J0_REST = Vector3.new(0, 1, 0) -- spine joint 0 (the back of the head), re
 local JN_REST: Vector3 = MESH.gunAxis -- spine joint N (the tail tip: the gun's back)
 
 local WARN = Color3.fromRGB(255, 72, 48)
-local FLASH = Color3.new(1, 1, 1) -- High Noon's line, the moment before the shot
-local SHOT = Color3.fromRGB(255, 240, 204) -- High Noon's shot
-local SHOT_FADE = 0.3 -- seconds the shot's streak hangs
+local FLASH = Color3.new(1, 1, 1) -- High Noon's line, the moment before it fires
 local EYE = Color3.fromRGB(255, 196, 40)
 local EYE_ENRAGED = Color3.fromRGB(255, 52, 30)
 local PUPIL = Color3.fromRGB(16, 12, 10)
@@ -193,9 +197,8 @@ local SOUNDS = {
 	spit = 124167895411967,
 	splat = { 96883255758820, 12222152 }, -- a wet goo splat, Roblox's splat
 	whoosh = 138269694368715,
-	slam = 9114036511, -- "Deep Impacts 7" (ProSoundEffects): the dive's landing, the whip's crack, High Noon's rocks and shot
+	slam = 9114036511, -- "Deep Impacts 7" (ProSoundEffects): the dive's landing, the whip's crack, High Noon's rocks
 	bell = 87058958593472, -- "Church Bell Toll" (Daily Sounds): High Noon, three tolls
-	bigShot = 7945552098, -- "NTW-20 shot": High Noon's one shot
 }
 
 -- Head poses (base frame, scale 1; SnakeBoss.POSES, where the server puts
@@ -263,6 +266,8 @@ export type Look = {
 	enraged: boolean,
 	warns: { [string]: BasePart },
 	venom: Venom.State,
+	gunfire: Gunfire.State,
+	wind: SlitherWind.State,
 	voice: Sound?,
 	gunLoop: Sound?,
 	stateAt: number,
@@ -530,6 +535,8 @@ function Look.new(model: Model, root: BasePart): Look
 		enraged = false,
 		warns = {},
 		venom = Venom.new(),
+		gunfire = Gunfire.new(),
+		wind = SlitherWind.new(),
 		voice = nil,
 		gunLoop = nil,
 		stateAt = -1,
@@ -564,6 +571,8 @@ function Look.destroy(look: Look)
 	look.folder:Destroy()
 	clearWarns(look)
 	Venom.destroy(look.venom)
+	Gunfire.destroy(look.gunfire)
+	SlitherWind.destroy(look.wind)
 	for _, s in { look.voice, look.gunLoop } do
 		if s then
 			s:Destroy()
@@ -1130,7 +1139,7 @@ local function stripWarn(look: Look, fx: Instance, key: string, from: Vector3, t
 end
 
 -- Where High Noon's line from `from` along `dir` (unit) stops: at the first
--- thing in the way (a rock, the ground), as the server's shot stops; else
+-- thing in the way (a rock, the ground), as the server's bullets stop; else
 -- NOON.length on.
 local function noonStop(look: Look, fx: Instance, from: Vector3, dir: Vector3): Vector3
 	local params = RaycastParams.new()
@@ -1155,8 +1164,8 @@ end
 -- The charge's strip while it winds up, the whip's fan while the tail
 -- draws back, the storm's fan until the first shot, the strike's short
 -- strip while it draws its head back, the dive's circle until it lands on
--- it, High Noon's sight line until the shot (from where the server's shot
--- leaves: SnakeBoss.muzzle) and the shot's streak.
+-- it, High Noon's sight line until it fires (from where the server's
+-- bullets leave: SnakeBoss.muzzle).
 local function warnings(look: Look, fx: Instance, state: string, t: number, ground: number)
 	local model = look.model
 	-- (The charge has no strip: it turns after its target as it rushes.)
@@ -1266,20 +1275,6 @@ local function warnings(look: Look, fx: Instance, state: string, t: number, grou
 	else
 		dropWarn(look, "noon")
 	end
-	local shotEnd = model:GetAttribute("NoonEnd")
-	local since = t - NN.fire
-	if state == "noon" and since >= 0 and since < SHOT_FADE and typeof(shotEnd) == "Vector3" and typeof(noonAt) == "Vector3" and model:GetAttribute("NoonShot") == look.stateAt then
-		local from = SnakeBoss.muzzle(look.root.CFrame, noonAt)
-		local span = shotEnd - from
-		local width = 0.3 + 1.5 * (1 - since / SHOT_FADE)
-		local streak = warnPart(look, fx, "noonShot", false)
-		streak.Color = SHOT
-		streak.Transparency = 0.6 * since / SHOT_FADE
-		streak.Size = Vector3.new(width, width, math.max(span.Magnitude, 0.2))
-		streak.CFrame = CFrame.lookAt(from + span / 2, shotEnd)
-	else
-		dropWarn(look, "noonShot")
-	end
 end
 
 -- Sounds -----------------------------------------------------------------------------
@@ -1317,7 +1312,9 @@ local function fireWindow(model: Model, state: string): (number?, number?)
 	elseif state == "cloudburst" then
 		return CB.fire, CB.fire + CB.up
 	elseif state == "quickdraw" then
-		return QD.raise, SnakeBoss.drawFire(math.max((model:GetAttribute("DrawCount") :: number?) or 1, 1))
+		return SnakeBoss.drawFire(1), SnakeBoss.drawFire(math.max((model:GetAttribute("DrawCount") :: number?) or 1, 1)) + QD.stream
+	elseif state == "noon" then
+		return NN.fire, NN.fire + NN.stream
 	end
 	return nil, nil
 end
@@ -1327,10 +1324,8 @@ local function firingAt(model: Model, state: string, t: number): boolean
 		return SnakeBoss.strafeFiring(t, model:GetAttribute("Enraged") == true)
 	elseif state == "brood" then
 		return SnakeBoss.broodFiring(t, model:GetAttribute("Enraged") == true)
-	elseif state == "quickdraw" then
-		return false -- one heavy shot down each line, each its own bang (sounds)
 	elseif SnakeBoss.sidearm(state, model:GetAttribute("Alert") == true) then
-		-- The sidearm's bursts (SideAt).
+		-- The sidearm's streams (SideAt).
 		return SnakeBoss.sideFiring(model:GetAttribute("SideAt") :: number?, Workspace:GetServerTimeNow(), model:GetAttribute("Enraged") == true)
 	end
 	local from, to = fireWindow(model, state)
@@ -1380,8 +1375,8 @@ local function sounds(look: Look, state: string, t: number)
 				oneShot(root, SOUNDS.bell, 1.4, 0.92)
 			end
 		end
-		if t >= NN.fire and t < NN.fire + 0.5 and cue(look, "bigShot") then
-			oneShot(root, SOUNDS.bigShot, 1.6, 0.85)
+		if t >= NN.flash and cue(look, "noonSpin") then
+			oneShot(root, SOUNDS.spinUp, 0.9, 0.7)
 		end
 	elseif state == "coil" and cue(look, "coil") then
 		hiss(look, 0.9, 1)
@@ -1431,11 +1426,8 @@ local function sounds(look: Look, state: string, t: number)
 		if cue(look, "drawHiss") then
 			hiss(look, 0.8, 0.8)
 		end
-		for i = 1, math.min((look.model:GetAttribute("DrawCount") :: number?) or 0, SnakeBoss.MAX_DRAW) do
-			local fire = SnakeBoss.drawFire(i)
-			if t >= fire and t < fire + 0.3 and cue(look, "draw" .. i) then
-				oneShot(root, SOUNDS.bigShot, 1.2, 1.05)
-			end
+		if t >= QD.lock and cue(look, "drawSpin") then
+			oneShot(root, SOUNDS.spinUp, 0.9, 0.6)
 		end
 	elseif state == "down" and cue(look, "down") then
 		hiss(look, 1.2, 0.6)
@@ -1454,7 +1446,7 @@ local function sounds(look: Look, state: string, t: number)
 end
 
 -- Heavy landings: the dive's head on its circle, the whip's crack (at
--- `gun`, its back), High Noon's rocks rising and its shot striking, each a
+-- `gun`, its back), High Noon's rocks rising, each a
 -- ring of sand, dust and the camera shaken for whoever is near (the Giant
 -- Scorpion's, RockArt.impact), and a deep thud. Once, and not long after
 -- (a device that only just started drawing the boss skips it).
@@ -1510,11 +1502,6 @@ local function impacts(look: Look, state: string, t: number, ground: number, gun
 				end
 			end
 		end
-		local hit = look.model:GetAttribute("NoonEnd")
-		if t >= NN.fire and t < NN.fire + 0.5 and typeof(hit) == "Vector3" and look.model:GetAttribute("NoonShot") == look.stateAt and cue(look, "noonHit") then
-			RockArt.impact(hit, 5, 8, 0.5, 70)
-			oneShotAt(hit, SOUNDS.slam, 1.2, 0.8)
-		end
 	end
 end
 
@@ -1537,6 +1524,8 @@ local function hide(look: Look, fx: Instance, now: number)
 	if look.gunLoop and look.gunLoop.Playing then
 		look.gunLoop:Stop()
 	end
+	Gunfire.hide(look.gunfire)
+	SlitherWind.hide(look.wind)
 	Venom.update(look.venom, look.model, fx, now, "gone", 0, nil, venomSound)
 end
 
@@ -1875,7 +1864,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			look.barrelSpeed = BARREL_SPIN * math.clamp(1 - (t - fireTo) / G.cool, 0, 1)
 		end
 	elseif firingAt(model, state, t) then
-		look.barrelSpeed = approach(look.barrelSpeed, BARREL_SPIN, 12, dt) -- the sidearm's bursts
+		look.barrelSpeed = approach(look.barrelSpeed, BARREL_SPIN, 12, dt) -- the sidearm's streams
 	else
 		look.barrelSpeed = approach(look.barrelSpeed, if state == "taunt" then 22 else 0, 1.5, dt)
 	end
@@ -1957,6 +1946,10 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	Venom.update(look.venom, model, fx, now, state, t, mouth, venomSound)
 	sounds(look, state, t)
 	impacts(look, state, t, ground, joints[N])
+	-- The gun's flame, light, smoke and brass while it fires, and the sand
+	-- its slither kicks up and the wind blows back.
+	Gunfire.update(look.gunfire, fx, firingAt(model, state, t), look.muzzleAt, if gunLine.Magnitude > 1e-3 then gunLine.Unit else ahead, xs[N], ground, now, dt)
+	SlitherWind.update(look.wind, joints, ahead, held.speed, ground, airborne, dt)
 end
 
 return Look

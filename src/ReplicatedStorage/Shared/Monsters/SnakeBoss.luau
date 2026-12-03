@@ -83,17 +83,16 @@
 	           seconds of fire). Enraged, a wider fan for longer
 	  strafe   Sidewinder: rattles, then slithers past its target at speed,
 	           a little to one side and on beyond them, its head watching
-	           them, the gun held up at the end of its tail firing bursts at
-	           where they were a moment ago (AimAt); whoever its front runs
+	           them, the gun held up at the end of its tail firing one long
+	           stream at where they were a moment ago (AimAt); whoever its front runs
 	           into is hurt
 	  noon     High Noon: rears up tall in its coil, hat tipped down, the
 	           gun holstered (the tail laid down), while a bell tolls three
 	           times and rocks rise out of the sand for cover (Rock, in its
 	           folder). A trembling red sight line from where the gun will
 	           fire follows one player (NoonAt), locks, flashes white, and it
-	           draws and fires one huge shot down it (NoonEnd: where it
-	           stopped, at a rock or the edge; NoonShot: the StateAt it
-	           belongs to). Shooting its head enough before the draw stuns it
+	           draws and rakes the line with a stream (its rocks stop the
+	           bullets). Shooting its head enough before the draw stuns it
 	  stunned  dazed, its head down on the sand, for a moment
 	  strike   pulls its head back and rattles while a short red strip shows
 	           where it will bite (StrikeTo), then darts its head out down it
@@ -108,8 +107,8 @@
 	  brood    at BROOD.at of its health, once each: coils, rears up and
 	           rattles, and rattlesnakes burst out of the sand round the
 	           arena (Brood1.. where; BroodCount) to fight (Server Snakes
-	           summon); coiled, the gun over its back, it fires a burst at its
-	           target every couple of seconds until they are all knocked out
+	           summon); coiled, the gun over its back, it fires a stream at
+	           whoever hangs back every few seconds until they are all knocked out
 	           (user, 2026-12-03: "maybe we have a phase where he spawns
 	           snakes that we have to fight, and during this time he
 	           periodically shoots at us too")
@@ -122,10 +121,10 @@
 	  quickdraw  Quickdraw: coils, the gun over its back, and lays a red
 	           sight line on every player at once (Draw1.., DrawCount;
 	           alone, QUICKDRAW.least lines on the one); the lines follow
-	           them, stop one at a time, and a heavy shot goes down each a
-	           moment after it stops
+	           them, stop one at a time, and the stream goes down each a
+	           moment after it stops, walking from line to line
 	  down     knocked out;  gone  hidden until it comes back
-	Under half health it is `Enraged`: more globs, longer bursts, shorter
+	Under half health it is `Enraged`: more globs, longer streams, shorter
 	rests between moves. It fights like a boss that doesn't let you stand back
 	(user, 2026-12-03: "if anything we should make it harder so the player has
 	to work to kite the snake rather than just stand and shoot at it from a
@@ -136,13 +135,18 @@
 	The gun never rests for long (user, 2026-12-03: "make it shoot the gun
 	more ... it seems like it just needs to shoot its gun more"): in the
 	moves that leave its tail free (SIDEARM) the gun, held up at the end of
-	its tail, fires bursts of its own at whoever hangs back (`GunAim`;
-	`SideAt` = when the last burst began), the gatling's stream walks from
+	its tail, fires streams of its own at whoever hangs back (`GunAim`;
+	`SideAt` = when the last stream began), the gatling's stream walks from
 	one player to the next, and Cloudburst and Quickdraw find everyone. It
 	is made for a group of three ("the fight is pretty easy to solo, and i
 	want it to be made ideally for a group of 3 to complete with mild
 	difficulty"): its health and its brood grow with the players fighting
-	it (GROUP).
+	it (GROUP). The gun fires one way only, full auto (user, 2026-12-03:
+	"the machine gun should only have one form of firing, which will be a
+	fully automatic version. so no short burst style, and no power shot
+	style"): the barrels spin and it streams AUTO.rate rounds a second in
+	every move that fires it; moves differ only in where the stream goes and
+	for how long (SnakeBoss.streamDue).
 ]]
 
 local SnakeBossMesh = require(script.Parent.Parent.Tables.SnakeBossMesh)
@@ -373,6 +377,45 @@ SnakeBoss.ROAM = {
 	readyEnraged = 0.2,
 }
 
+-- The gun fires one way only: fully automatic, the barrels spinning and
+-- AUTO.rate rounds a second for as long as it fires (user, 2026-12-03: "i
+-- think the machine gun should onyl have one form of firing, which will be
+-- a fully automatic version. so no short burst style, and no power shot
+-- style"). The moves differ in where the stream goes and for how long,
+-- never in how it fires.
+SnakeBoss.AUTO = {
+	rate = 12, -- rounds a second, in every move
+}
+
+-- Rounds in a stream `length` seconds long.
+function SnakeBoss.streamRounds(length: number): number
+	return math.max(math.floor(length * SnakeBoss.AUTO.rate + 0.5), 1)
+end
+
+-- Rounds due `since` seconds into a stream `length` seconds long.
+function SnakeBoss.streamDue(since: number, length: number): number
+	if since < 0 then
+		return 0
+	end
+	return math.min(math.floor(since * SnakeBoss.AUTO.rate) + 1, SnakeBoss.streamRounds(length))
+end
+
+-- Streams `length` seconds long with `rest` seconds between them, the
+-- first opening at 0: the rounds due `since` seconds in ...
+function SnakeBoss.streamsDue(since: number, length: number, rest: number): number
+	if since < 0 then
+		return 0
+	end
+	local cycle = length + rest
+	local n = math.floor(since / cycle)
+	return n * SnakeBoss.streamRounds(length) + SnakeBoss.streamDue(since - n * cycle, length)
+end
+
+-- ... and whether one is under way.
+function SnakeBoss.streaming(since: number, length: number, rest: number): boolean
+	return since >= 0 and since % (length + rest) < length
+end
+
 -- The tail gun. Bullets are real projectiles (Server Projectiles) that only
 -- players' hitboxes stop, aimed at where the target was `lag` seconds ago.
 SnakeBoss.GATLING = {
@@ -381,7 +424,7 @@ SnakeBoss.GATLING = {
 	burst = 2.6, -- seconds of fire
 	burstEnraged = 3.6,
 	cool = 0.7, -- spinning down after the last shot
-	rate = 12, -- bullets a second
+	rate = SnakeBoss.AUTO.rate,
 	lag = 0.45,
 	spread = 1.4, -- degrees
 	hop = 1.1, -- seconds on one player before the stream walks on to the next in reach (user, 2026-12-03: a fight for a group of 3) ...
@@ -526,7 +569,7 @@ SnakeBoss.STORM = {
 	near = 16, -- studs out where the bullets come down to `height`: as far as its target stood, at least (nearer, the steepest shots grazed the coil) ...
 	far = 40, -- ... and at most
 	height = 2.2, -- studs above the sand
-	rate = 14, -- bullets a second
+	rate = SnakeBoss.AUTO.rate, -- (was 14)
 	cool = 0.7,
 	spread = 0.6, -- degrees
 	minRange = 8,
@@ -537,8 +580,8 @@ SnakeBoss.STORM = {
 
 -- Sidewinder: it slithers past its target at speed, STRAFE.side studs to one
 -- side and on STRAFE.beyond studs past them, head first, its head turned to
--- watch them, the gun held up at the end of its tail firing bursts at where
--- they were a moment ago (user, 2026-12-02: "I also think it should slither
+-- watch them, the gun held up at the end of its tail firing one stream at
+-- where they were a moment ago, from the first stretch of the run to its end (user, 2026-12-02: "I also think it should slither
 -- around while shooting us"). It circled them (the body ran through itself:
 -- user, 2026-12-03), and before that raced round the arena's edge at 50
 -- studs a second, the root driven round.
@@ -548,11 +591,7 @@ SnakeBoss.STRAFE = {
 	side = 12, -- studs to one side of its target it passes ...
 	beyond = 28, -- ... and on past them, once alongside
 	speed = 26, -- studs a second
-	fire = 0.35, -- seconds into the run the first burst
-	burst = 4, -- shots a burst ...
-	rate = 10, -- ... this many a second ...
-	pause = 0.55, -- ... and this long between bursts
-	pauseEnraged = 0.3,
+	fire = 0.35, -- seconds into the run it opens fire; it streams on to the run's end
 	lag = 0.35,
 	spread = 2.0, -- degrees
 	ahead = 1.6, -- the gun's back, held up at the end of the body (scale 1): on along it ...
@@ -560,24 +599,26 @@ SnakeBoss.STRAFE = {
 	minRange = 16,
 	maxRange = 60,
 	cooldown = 7, -- (was 9)
-	gun = { damage = 6, range = 120, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
+	ram = 12, -- whoever its front runs into
+	gun = { damage = 2, range = 120, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" }, -- (was 6 a round in bursts of 4)
 }
 
--- High Noon: the big one. One huge shot down a line a player was given
--- time to get out of, or to put a rock across.
+-- High Noon: the big one. A stream down a line a player was given time to
+-- get out of, or to put a rock across (the rocks stop its bullets). It was
+-- one huge shot (user, 2026-12-03: "no power shot style").
 SnakeBoss.NOON = {
 	tolls = { 0.55, 1.45, 2.35 }, -- the bell, three times
 	lock = 2.6, -- the sight line stops following; its head starts to come up
 	flash = 2.95, -- the line flashes white and the tail draws the gun (held exactly by flash + SnakeBossBody.HOLD_CATCH)
-	fire = 3.3,
+	fire = 3.3, -- the stream opens down the locked line ...
+	stream = 1.2, -- ... for this long
 	recover = 1.0,
 	track = 2.2, -- radians a second the line turns after its target, at most
 	tremble = 1.6, -- studs the line's far end shakes, at first (none once it locks)
 	height = 2.6, -- the line aims this far above the sand under its target (chest height)
-	width = 3.2, -- studs either side of the shot's line that it hits
-	length = 140, -- studs the shot carries, at most
-	damage = 48,
-	throw = 95, -- studs a second, along the shot (Movement Knock)
+	length = 140, -- studs the sight line carries, at most
+	spread = 0.8, -- degrees
+	gun = { damage = 4, range = 150, bulletSpeed = 260, bulletDrop = 0, headshot = 1, weight = "Gunshot" }, -- 14 rounds: 56 if all hit (was one 48 shot that threw you)
 	stun = 45, -- damage its head takes before the flash that stuns it (a few headshots)
 	rocks = 4,
 	rockFrom = 20, -- studs from the middle the rocks rise, from ...
@@ -597,8 +638,8 @@ SnakeBoss.STUN = {
 -- The brood: at BROOD.at of its health (once each a life) it coils, rears up
 -- and rattles, and rattlesnakes burst out of the sand round the arena to
 -- fight (Server Snakes summon: Regular rattlesnakes, gone for good once
--- knocked out); coiled, the gun over its back, it fires a burst at its
--- target every so often until they are all down (user, 2026-12-03: "maybe
+-- knocked out); coiled, the gun over its back, it fires a stream at
+-- whoever hangs back every few seconds until they are all down (user, 2026-12-03: "maybe
 -- we have a phase where he spawns snakes that we have to fight, and during
 -- this time he periodically shoots at us too").
 SnakeBoss.BROOD = {
@@ -608,16 +649,15 @@ SnakeBoss.BROOD = {
 	emerge = 0.9, -- they burst out of the sand
 	ring = { 24, 40 }, -- studs from the arena's middle they come up, ...
 	apart = 16, -- ... at least this far from any player
-	fire = 2.2, -- its first burst
-	burst = 5, -- shots a burst ...
-	rate = 10, -- ... this many a second ...
-	every = 2.4, -- ... a burst every this many seconds
-	everyEnraged = 1.8,
+	fire = 2.2, -- its first stream ...
+	stream = 1.2, -- ... this long ...
+	rest = 1.8, -- ... and this long between them
+	restEnraged = 1.2,
 	lag = 0.3,
 	spread = 1.6, -- degrees
 	most = 24, -- seconds at most; it ends sooner once they are all down ...
 	after = 0.8, -- ... this long after the last one
-	gun = { damage = 6, range = 150, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
+	gun = { damage = 3, range = 150, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" }, -- (was 6 a round in bursts of 5)
 }
 SnakeBoss.MAX_BROOD = 6 -- Brood1.. attributes, at most (more players, more of them: GROUP.brood)
 
@@ -646,7 +686,7 @@ SnakeBoss.FOLLOW = {
 }
 
 -- The sidearm: in the moves that leave its tail free, the gun held up at the
--- end of its tail (SnakeBossBody's "rake") fires short bursts of its own at
+-- end of its tail (SnakeBossBody's "rake") fires streams of its own at
 -- whoever hangs back (Server gunTarget: whoever has hurt it most lately and
 -- is furthest off, and not the one its head is after while there is anyone
 -- else), so nobody stands off and shoots it in peace (user, 2026-12-03:
@@ -654,31 +694,34 @@ SnakeBoss.FOLLOW = {
 -- gun more").
 SnakeBoss.SIDEARM = { roam = true, strike = true, volley = true, recover = true, charge = true }
 SnakeBoss.SIDE = {
-	raise = 0.5, -- seconds the gun takes to swing round and aim once raised for them: no burst before
-	shots = 4, -- a burst ...
-	shotsEnraged = 5,
-	rate = 10, -- ... this many a second ...
-	every = 1.5, -- ... one begun every this many seconds
-	everyEnraged = 1.0,
+	raise = 0.5, -- seconds the gun takes to swing round and aim once raised for them: no stream before
+	stream = 1.4, -- seconds a stream ...
+	streamEnraged = 1.8,
+	rest = 2.0, -- ... and between them
+	restEnraged = 1.3,
 	lag = 0.4,
 	spread = 2.2, -- degrees
 	range = 90, -- studs from the gun, at most
-	gun = { damage = 5, range = 120, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
+	gun = { damage = 3, range = 120, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" }, -- (was 5 a round in bursts of 4)
 }
 
 function SnakeBoss.sidearm(state: string, alert: boolean): boolean
 	return SnakeBoss.SIDEARM[state] == true and (alert or state ~= "roam")
 end
 
--- Whether the sidearm's burst begun at `sideAt` (server time; SideAt) is
+-- How long the sidearm's streams last.
+function SnakeBoss.sideStream(enraged: boolean): number
+	return if enraged then SnakeBoss.SIDE.streamEnraged else SnakeBoss.SIDE.stream
+end
+
+-- Whether the sidearm's stream opened at `sideAt` (server time; SideAt) is
 -- still firing at `now`.
 function SnakeBoss.sideFiring(sideAt: number?, now: number, enraged: boolean): boolean
 	if sideAt == nil then
 		return false
 	end
-	local s = SnakeBoss.SIDE
 	local since = now - sideAt
-	return since >= 0 and since < (if enraged then s.shotsEnraged else s.shots) / s.rate
+	return since >= 0 and since < SnakeBoss.sideStream(enraged)
 end
 
 -- Cloudburst: coiled and reared up, the gun held straight up, it fires a
@@ -704,7 +747,7 @@ SnakeBoss.CLOUDBURST = {
 	damage = 8,
 	drops = 9, -- tracers falling into each circle (the hurt is by the circle)
 	height = 70, -- studs above the sand they fall from
-	rate = 14, -- the stream into the sky, bullets a second
+	rate = SnakeBoss.AUTO.rate, -- the stream into the sky (was 14)
 	minRange = 0,
 	maxRange = 80,
 	cooldown = 12,
@@ -719,30 +762,33 @@ end
 
 -- Quickdraw: coiled, the gun over its back, it lays a red sight line on
 -- every player at once (alone, `least` lines on the one, one after
--- another); the lines follow them, then stop one at a time, and a heavy
--- shot goes down each `hold` after it stops. Step off your line once it
--- stops trembling.
+-- another); the lines follow them, then stop one at a time, and the
+-- stream goes down each `hold` after it stops, walking on from line to line
+-- (one heavy shot down each, once: user, 2026-12-03 "no power shot
+-- style"). Step off your line once it stops trembling.
 SnakeBoss.QUICKDRAW = {
 	raise = 0.9, -- coils, the gun swings over its back (held exactly by raise + SnakeBossBody.HOLD_CATCH)
 	mark = 0.7, -- the lines appear and follow
 	lock = 1.8, -- the first stops ...
 	gap = 0.5, -- ... and each next this much later
-	hold = 0.45, -- a line's shot this long after it stops
+	hold = 0.45, -- the stream opens down a line this long after it stops ...
+	stream = 0.5, -- ... and rakes it this long (the gap: one stream, walking line to line)
 	recover = 0.7,
 	least = 3, -- lines at least
 	most = 4, -- and at most (MAX_DRAW)
 	height = 2.6, -- the lines aim this far above the sand under each player (chest height)
 	lag = 0.15,
 	tremble = 1.2, -- studs a following line's far end shakes
-	length = 130, -- studs a line (and its shot) carries
+	length = 130, -- studs a line carries
 	minRange = 10,
 	maxRange = 90,
 	cooldown = 10,
-	gun = { damage = 20, range = 130, bulletSpeed = 320, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
+	spread = 0.8, -- degrees
+	gun = { damage = 4, range = 130, bulletSpeed = 260, bulletDrop = 0, headshot = 1, weight = "Gunshot" }, -- (was one 20 shot a line)
 }
 SnakeBoss.MAX_DRAW = SnakeBoss.QUICKDRAW.most -- Draw1.. attributes, at most
 
--- Line `i`: when it stops following, and when its shot goes.
+-- Line `i`: when it stops following, and when the stream opens down it.
 function SnakeBoss.drawLock(i: number): number
 	local q = SnakeBoss.QUICKDRAW
 	return q.lock + (i - 1) * q.gap
@@ -753,7 +799,8 @@ function SnakeBoss.drawFire(i: number): number
 end
 
 function SnakeBoss.quickdrawDone(count: number): number
-	return SnakeBoss.drawFire(count) + SnakeBoss.QUICKDRAW.recover
+	local q = SnakeBoss.QUICKDRAW
+	return SnakeBoss.drawFire(count) + q.stream + q.recover
 end
 
 -- Made for a group of three (user, 2026-12-03: "the fight is pretty easy to
@@ -947,34 +994,18 @@ function SnakeBoss.stormDone(spray: number): number
 	return st.fire + spray + st.cool
 end
 
--- The Sidewinder's bursts, `t` seconds in: seconds since the first burst
--- (none after the run), and how long a cycle is (a burst and the pause
--- after it, shorter enraged).
-local function strafeCycle(t: number, enraged: boolean): (number, number)
+-- The Sidewinder's stream, `t` seconds in: how many of its rounds are due
+-- (it opens STRAFE.fire into the run and streams on to the run's end) ...
+function SnakeBoss.strafeDue(t: number, _enraged: boolean): number
 	local f = SnakeBoss.STRAFE
-	local since = math.min(t, f.windup + f.run) - f.windup - f.fire
-	return since, f.burst / f.rate + (if enraged then f.pauseEnraged else f.pause)
+	return SnakeBoss.streamDue(t - f.windup - f.fire, f.run - f.fire)
 end
 
--- How many of its shots are due by `t`.
-function SnakeBoss.strafeDue(t: number, enraged: boolean): number
+-- ... and whether it is firing.
+function SnakeBoss.strafeFiring(t: number, _enraged: boolean): boolean
 	local f = SnakeBoss.STRAFE
-	local since, cycle = strafeCycle(t, enraged)
-	if since < 0 then
-		return 0
-	end
-	local n = math.floor(since / cycle)
-	return n * f.burst + math.min(math.floor((since - n * cycle) * f.rate) + 1, f.burst)
-end
-
--- Whether a burst is under way.
-function SnakeBoss.strafeFiring(t: number, enraged: boolean): boolean
-	local f = SnakeBoss.STRAFE
-	if t >= f.windup + f.run then
-		return false
-	end
-	local since, cycle = strafeCycle(t, enraged)
-	return since >= 0 and since % cycle < f.burst / f.rate
+	local since = t - f.windup - f.fire
+	return since >= 0 and since < f.run - f.fire
 end
 
 function SnakeBoss.strafeDone(): number
@@ -982,29 +1013,21 @@ function SnakeBoss.strafeDone(): number
 	return f.windup + f.run + 0.3
 end
 
--- The brood's bursts, `t` seconds in: how many of its shots are due ...
+-- The brood's streams, `t` seconds in: how many of its rounds are due ...
 function SnakeBoss.broodDue(t: number, enraged: boolean): number
 	local b = SnakeBoss.BROOD
-	local since = t - b.fire
-	if since < 0 then
-		return 0
-	end
-	local every = if enraged then b.everyEnraged else b.every
-	local n = math.floor(since / every)
-	return n * b.burst + math.min(math.floor((since - n * every) * b.rate) + 1, b.burst)
+	return SnakeBoss.streamsDue(t - b.fire, b.stream, if enraged then b.restEnraged else b.rest)
 end
 
--- ... and whether a burst is under way.
+-- ... and whether one is under way.
 function SnakeBoss.broodFiring(t: number, enraged: boolean): boolean
 	local b = SnakeBoss.BROOD
-	local since = t - b.fire
-	local every = if enraged then b.everyEnraged else b.every
-	return since >= 0 and since % every < b.burst / b.rate
+	return SnakeBoss.streaming(t - b.fire, b.stream, if enraged then b.restEnraged else b.rest)
 end
 
 function SnakeBoss.noonDone(): number
 	local n = SnakeBoss.NOON
-	return n.fire + n.recover
+	return n.fire + n.stream + n.recover
 end
 
 -- The strike, `t` seconds in: where the head is (drawn back, darting out,
@@ -1161,7 +1184,7 @@ end
 -- `state` (SnakeBossBody.holdGun closes on it from here, exact
 -- SnakeBossBody.HOLD_CATCH later): the gatling's aim (bullets leave from
 -- gunBase), the storm's (sprayBase, swept across its fan), High Noon's
--- draw, the brood's bursts (from gunBase), the whip's lash. Nil: eased.
+-- draw, the brood's streams (from gunBase), the whip's lash. Nil: eased.
 function SnakeBoss.holdCatchFrom(state: string): number?
 	if state == "gatling" then
 		return SnakeBoss.GATLING.raise
