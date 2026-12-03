@@ -13,9 +13,16 @@ the boulders we have in the game."
                    pieces, with the Boulder's own origin on the ground, so
                    they drop in exactly where a placed Boulder stands.
 
-How the pieces are made: Voronoi cells. Seed points inside the rock; each
-piece is the rock (exact Manifold intersect) cut down to the convex region
-nearer its seed than any other seed. A cell that comes out as two islands
+How the pieces are made: along the painted cracks (user 2026-12-03: "make it
+break where the cracks are"). The paint draws its cracks on the edges of a
+stretched 3D Voronoi pattern, shown only where a noise mask lets them and only
+on the sides. Those cells are read back out of Blender (the same texture code,
+evaluated in geometry nodes), and every cell wall is scored by how many studs
+of painted crack it carries on the rock's surface. Then, longest painted crack
+first, the piece that crack sits on is split in two along the crack's own flat
+plane (exact Manifold intersects), the way a real crack runs on straight
+through the stone, until the set has its piece count. So every break starts at
+a painted crack and carries straight on. A half that comes out as two islands
 becomes two pieces. The faces a break opens are marked 'fresh' and painted as
 clean, lighter sandstone with a fine grain; the outside keeps the rock's own
 paint (the same shader in the same object space), so the pieces match the
@@ -26,11 +33,16 @@ The break previews (render), on Roblox gravity (196.2 studs/s2): at the
 break frame every piece is given a burst velocity and spin, flies under Roblox gravity and bounces
 and slides on the sand on its lowest corner (a small Python debris sim,
 pieces never hit each other), dust puffs and a sand ring go off, the pieces
-settle, lie a moment and sink. The game would do the same on each client with
-unanchored copies of the pieces.
+settle, lie a moment and sink. Just before the burst the cracks open: the
+pieces part a little along them for a few frames. Pieces near the hit fly
+hardest; pieces far from it mostly slump and topple. The game would do the
+same on each client with unanchored copies of the pieces.
 
 Run headless (from the repo root):
-  blender.exe --background --factory-startup --python tools/terrain/breakables.py -- <out.glb> [render]
+  blender.exe --background --factory-startup --python tools/terrain/breakables.py -- <out.glb> [render] [stills] [analyse]
+  render: preview stills and the two break clips (frames; encode with Blender's FFmpeg)
+  stills: with render, stop after the stills (no clips)
+  analyse: only measure the painted cracks and plan the cuts, no bake or export
 """
 
 import os
@@ -53,10 +65,12 @@ def throw_rock():
 
 
 SETS = (
-    # name, shape, ground cut, pieces, paint (cell, amount, sand_from, seed) -- the Boulder's are rocks.py's own
-    dict(name="ThrowRock", make=throw_rock, cut=False, pieces=7, gap=1.1, cell=(1.3, 2.6, 1.3), amount=0.5,
+    # name, shape, ground cut, pieces wanted, paint (cell, amount, sand_from, seed) -- the Boulder's are rocks.py's own
+    # pieces: (fewest, most); crack: studs of painted crack a cell wall needs to stay a break line
+    # (the thrown rock paints more cracks than the desert rocks: it is made to break along them)
+    dict(name="ThrowRock", make=throw_rock, cut=False, pieces=(4, 8), crack=0.45, cell=(1.3, 2.6, 1.3), amount=1.0,
          sand_from=0.7, seed=31, intact=True),
-    dict(name="Boulder", make=boulder, cut=True, pieces=10, gap=1.5, cell=(1.8, 3.6, 1.8), amount=0.65,
+    dict(name="Boulder", make=boulder, cut=True, pieces=(5, 12), crack=0.5, cell=(1.8, 3.6, 1.8), amount=0.65,
          sand_from=0.55, seed=11, intact=False),
 )
 
@@ -99,41 +113,210 @@ def islands(bm):
     return groups
 
 
-def fracture(rock, blocks, count, gap, seed, name):
-    """Cut `rock` (closed) into Voronoi pieces. Returns one joined object with
-    FACE attributes 'fresh' (1 on faces the break opened) and 'piece'."""
-    rnd = np.random.default_rng(seed)
-    P = rbx(np.array([v.co[:] for v in rock.data.vertices]))
-    lo, hi = P.min(axis=0), P.max(axis=0)
-    floor = -SINK + 0.15
-    seeds, tries = [], 0
-    while len(seeds) < count and tries < 50000:
-        tries += 1
-        q = lo + rnd.random(3) * (hi - lo)
-        if q[1] < floor or min(b.depth(q[None])[0] for b in blocks) > -0.12:
-            continue
-        if all(np.linalg.norm(q - s) > gap for s in seeds):
-            seeds.append(q)
+def gn_eval(points, kind, setup, out_name, vector):
+    """Evaluate one texture node at `points` (fed straight into its Vector
+    input) in a geometry-node tree: the same texture code as the paint's
+    shader nodes, so the numbers are the painted rock's."""
+    me = bpy.data.meshes.new("probe")
+    me.vertices.add(len(points))
+    me.vertices.foreach_set("co", np.asarray(points, dtype=np.float32).ravel())
+    obj = bpy.data.objects.new("probe", me)
+    scene.collection.objects.link(obj)
+    ng = bpy.data.node_groups.new("probe", "GeometryNodeTree")
+    ng.interface.new_socket(name="Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    ng.interface.new_socket(name="Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    gi, go = ng.nodes.new("NodeGroupInput"), ng.nodes.new("NodeGroupOutput")
+    pos = ng.nodes.new("GeometryNodeInputPosition")
+    tex = ng.nodes.new(kind)
+    setup(tex)
+    ng.links.new(pos.outputs["Position"], tex.inputs["Vector"])
+    st = ng.nodes.new("GeometryNodeStoreNamedAttribute")
+    st.data_type, st.domain = ("FLOAT_VECTOR" if vector else "FLOAT"), "POINT"
+    st.inputs["Name"].default_value = "probe"
+    ng.links.new(gi.outputs[0], st.inputs["Geometry"])
+    ng.links.new(next(o for o in tex.outputs if out_name in (o.name, o.identifier) and o.enabled),
+                 next(i for i in st.inputs if i.name == "Value" and i.enabled))
+    ng.links.new(st.outputs["Geometry"], go.inputs[0])
+    obj.modifiers.new("probe", "NODES").node_group = ng
+    dg = bpy.context.evaluated_depsgraph_get()
+    res = bpy.data.meshes.new_from_object(obj.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    arr = np.zeros(len(points) * (3 if vector else 1), dtype=np.float32)
+    res.attributes["probe"].data.foreach_get("vector" if vector else "value", arr)
+    bpy.data.objects.remove(obj)
+    for m in (me, res):
+        bpy.data.meshes.remove(m)
+    bpy.data.node_groups.remove(ng)
+    return arr.reshape(-1, 3).astype(float) if vector else arr.astype(float)
+
+
+def smooth(e0, e1, x):
+    """The paint's smoothstep (Map Range SMOOTHSTEP; e0 > e1 falls)."""
+    lo, hi = min(e0, e1), max(e0, e1)
+    t = np.clip((x - lo) / (hi - lo), 0.0, 1.0)
+    v = t * t * (3 - 2 * t)
+    return 1 - v if e0 > e1 else v
+
+
+def crack_walls(rock, s):
+    """The rock's painted cracks, as cell walls. Returns a list of (studs of
+    painted crack, plane (Roblox normal, d), where the paint shows it
+    (Blender point)), longest first, and the painted samples (Roblox points,
+    weights) to measure how many of them a set of cuts opens."""
+    cx, cy, cz = s["cell"]
+    D = np.array((1 / cx, 1 / cz, 1 / cy))
+    off = np.array((s["seed"] * 3.17, s["seed"] * 1.31, s["seed"] * 2.03))
+    V = np.array([v.co[:] for v in rock.data.vertices])
+    Tri = np.array([p.vertices[:] for p in rock.data.polygons])
+    lo, hi = V.min(axis=0), V.max(axis=0)
+
+    # 1. the crack cells' centres: ask the paint's Voronoi (F1 Position) all over the rock
+    qlo, qhi = (lo + off) * D - 1.5, (hi + off) * D + 1.5
+    grid = np.stack(np.meshgrid(*[np.arange(a, b, 0.2) for a, b in zip(qlo, qhi)], indexing="ij"), -1).reshape(-1, 3)
+
+    def vor(t):
+        t.voronoi_dimensions, t.feature, t.distance = "3D", "F1", "EUCLIDEAN"
+        t.inputs["Scale"].default_value = 1.0
+        t.inputs["Randomness"].default_value = 1.0
+
+    found = np.unique(np.round(gn_eval(grid, "ShaderNodeTexVoronoi", vor, "Position", True), 3), axis=0)
+    sites = []
+    for f in found:
+        if all(np.abs(f - g).max() > 2e-3 for g in sites):
+            sites.append(f)
+    F = np.array(sites)
+
+    def label(q):
+        """nearest site, and the distance to (and site across) its nearest wall,
+        measured as the paint's DISTANCE_TO_EDGE measures it"""
+        I, J, E = [], [], []
+        for c in range(0, len(q), 4000):
+            qq = q[c:c + 4000]
+            i = ((qq[:, None] - F[None]) ** 2).sum(-1).argmin(axis=1)
+            fi = F[i]
+            diff = F[None] - fi[:, None]
+            L = np.linalg.norm(diff, axis=-1)
+            e = (((fi[:, None] + F[None]) / 2 - qq[:, None]) * diff).sum(-1) / np.maximum(L, 1e-9)
+            e[L < 1e-6] = np.inf
+            j = e.argmin(axis=1)
+            I.append(i)
+            J.append(j)
+            E.append(e[np.arange(len(qq)), j])
+        return np.concatenate(I), np.concatenate(J), np.concatenate(E)
+
+    # 2. the surface: where the paint draws a crack line, and how much of it shows (mask x sides)
+    rng = np.random.default_rng(5)
+    A, B, C = V[Tri[:, 0]], V[Tri[:, 1]], V[Tri[:, 2]]
+    cr = np.cross(B - A, C - A)
+    area = np.linalg.norm(cr, axis=1) / 2
+    Nz = np.abs(cr[:, 2]) / np.maximum(2 * area, 1e-12)
+    n = 150000
+    k = rng.choice(len(Tri), n, p=area / area.sum())
+    r1, r2 = np.sqrt(rng.random(n)), rng.random(n)
+    X = A[k] * (1 - r1)[:, None] + B[k] * (r1 * (1 - r2))[:, None] + C[k] * (r1 * r2)[:, None]
+    P = X + off
+    si, sj, se = label(P * D)
+
+    def noise(t):
+        t.inputs["Scale"].default_value = 1.0
+        t.inputs["Detail"].default_value = 2.0
+        t.inputs["Roughness"].default_value = 0.5
+
+    amt = s["amount"]
+    shows = smooth(0.62 - 0.2 * amt, 0.7 - 0.2 * amt, gn_eval(P * 0.32, "ShaderNodeTexNoise", noise, "Fac", False))
+    shows *= smooth(0.8, 0.5, Nz[k])
+    band = se * min(cx, cz) < 0.035
+    # samples -> studs of line: the band is about 2 x 0.035 studs wide
+    to_len = area.sum() / n / 0.07
+    wall_n, wall_v = {}, {}
+    for i, j, v in zip(si[band], sj[band], shows[band]):
+        key = (min(i, j), max(i, j))
+        wall_n[key] = wall_n.get(key, 0) + 1
+        wall_v[key] = wall_v.get(key, 0.0) + v
+
+    # 3. each wall: studs of painted crack on it, its plane, and where the crack shows
+    rows = []
+    painted = band & (shows > 0.05)
+    keys = np.minimum(si, sj) * 100000 + np.maximum(si, sj)
+    for key in np.unique(keys[painted]):
+        on = painted & (keys == key)
+        w = shows[on]
+        studs = float(w.sum() * to_len)
+        i, j = int(key // 100000), int(key % 100000)
+        nv, d = crack_planes(F, D, off, i, [j])[0]
+        rows.append((studs, (nv, d), Vector(tuple((X[on] * w[:, None]).sum(axis=0) / w.sum()))))
+    rows.sort(key=lambda r: -r[0])
+    sk.log(f"{rock.name}: {len(F)} crack cells around it; painted crack on its walls (studs): "
+           + ", ".join(f"{r[0]:.2f}" for r in rows[:16]))
+    return rows, (rbx(X[painted]), shows[painted])
+
+
+def crack_planes(F, D, off, i, others):
+    """The walls of crack cell i against `others`, as (normal, d) planes in
+    Roblox axes (inside: normal . p <= d), in the rock's own coordinates."""
+    planes = []
+    for k in others:
+        u = D * (F[k] - F[i])
+        L = float(np.linalg.norm(u))
+        rhs = float((F[k] @ F[k] - F[i] @ F[i]) / 2 - off @ u)
+        nb = u / L
+        planes.append((Vector((-nb[0], nb[2], nb[1])), rhs / L))
+    return planes
+
+
+def fracture(rock, blocks, s, name):
+    """Split `rock` (closed) along its painted cracks: longest crack first,
+    the piece it sits on is cut in two on the crack's plane. Returns one
+    joined object with FACE attributes 'fresh' (1 on faces the break opened)
+    and 'piece'."""
+    walls, (cracks_r, cracks_w) = crack_walls(rock, s)
+    lo, hi = box_of(rock)
     box = float(np.abs(np.concatenate((lo, hi))).max()) + 2.0
     rock_vol = volume(rock)
+    least = 0.012 * rock_vol  # a chip may be small, not a sliver
+    fewest, most = s["pieces"]
+    whole = rock.copy()
+    whole.data = rock.data.copy()
+    whole.name = f"{name}_piece"
+    scene.collection.objects.link(whole)
+    pieces, cuts = [whole], []
+    for studs, (nv, d), at in walls:
+        if len(pieces) >= most or (studs < s["crack"] and len(pieces) >= fewest):
+            break
+        holder = min(pieces, key=lambda o: (o.closest_point_on_mesh(at)[1] - at).length)
+        halves = []
+        for sign in (1.0, -1.0):
+            blk = Block([(nv * sign, d * sign)], (0, 0, 0), box=box)
+            side = mesh_object(f"{name}_side", blk.bm)
+            blk.bm.free()
+            half = holder.copy()
+            half.data = holder.data.copy()
+            half.name = f"{name}_piece"
+            scene.collection.objects.link(half)
+            mod = half.modifiers.new("side", "BOOLEAN")
+            mod.operation, mod.solver, mod.object = "INTERSECT", "MANIFOLD", side
+            apply_all(half)
+            bpy.data.objects.remove(side)
+            halves.append(half)
+        thick = []
+        for h, sign in zip(halves, (1.0, -1.0)):
+            proj = rbx(np.array([v.co[:] for v in h.data.vertices])) @ np.array(tuple(nv)) if len(h.data.vertices) else []
+            thick.append(float(sign * (d - min(proj)) if sign > 0 else max(proj) - d) if len(proj) else 0.0)
+        if min(abs(volume(h)) for h in halves) < least or min(thick) < 0.5:
+            for h in halves:
+                bpy.data.objects.remove(h)
+            continue
+        pieces.remove(holder)
+        bpy.data.objects.remove(holder)
+        pieces.extend(halves)
+        cuts.append((np.array(tuple(nv)), d))
+    opened = np.zeros(len(cracks_r), dtype=bool)
+    for nv, d in cuts:
+        opened |= np.abs(cracks_r @ nv - d) < 0.06
+    share = float(cracks_w[opened].sum() / max(cracks_w.sum(), 1e-9))
+    sk.log(f"{name}: {len(cuts)} cuts along painted cracks, {share:.0%} of the painted cracks open")
+    STATS.setdefault("_cracks", {})[name] = {"cuts": len(cuts), "paintedCracksOpened": round(share, 3)}
     parts = []
-    for i, si in enumerate(seeds):
-        planes = []
-        for j, sj in enumerate(seeds):
-            if i != j:
-                n = Vector(sj - si).normalized()
-                planes.append((n, n.dot(Vector((si + sj) / 2))))
-        cell = Block(planes, (0, 0, 0), box=box)
-        cell_obj = mesh_object(f"{name}_cell{i}", cell.bm)
-        cell.bm.free()
-        piece = rock.copy()
-        piece.data = rock.data.copy()
-        piece.name = f"{name}_cut{i}"
-        scene.collection.objects.link(piece)
-        mod = piece.modifiers.new("cell", "BOOLEAN")
-        mod.operation, mod.solver, mod.object = "INTERSECT", "MANIFOLD", cell_obj
-        apply_all(piece)
-        bpy.data.objects.remove(cell_obj)
+    for piece in pieces:
         bm = bmesh.new()
         bm.from_mesh(piece.data)
         bmesh.ops.triangulate(bm, faces=bm.faces)
@@ -143,15 +326,14 @@ def fracture(rock, blocks, count, gap, seed, name):
         C = np.array([tuple(f.calc_center_median()) for f in bm.faces]).reshape(-1, 3)
         Nr, Cr = rbx(N), rbx(C)
         fresh = np.zeros(len(bm.faces))
-        for n, d in planes:
-            n = np.array(tuple(n))
-            on = (np.abs(Cr @ n - d) < 2e-3) & (Nr @ n > 0.99)
+        for nv, d in cuts:
+            on = (np.abs(Cr @ nv - d) < 2e-3) & (np.abs(Nr @ nv) > 0.99)
             fresh[on] = 1.0
-        groups = islands(bm)
+        groups_f = islands(bm)
         layer = bm.faces.layers.float.new("fresh")
         for f in bm.faces:
             f[layer] = fresh[f.index]
-        for group in groups:
+        for group in groups_f:
             sub = bm.copy()
             sub.faces.ensure_lookup_table()
             sub.faces.index_update()
@@ -189,9 +371,51 @@ def fracture(rock, blocks, count, gap, seed, name):
     for p in obj.data.polygons:
         p.use_smooth = False
     fresh_share = np.array([a.value for a in obj.data.attributes["fresh"].data]).mean()
-    sk.log(f"{name}: {len(parts)} pieces from {len(seeds)} seeds, volume {sum(vols):.1f} of {rock_vol:.1f}, "
+    sk.log(f"{name}: {len(parts)} pieces, volume {sum(vols):.1f} of {rock_vol:.1f}, "
            f"{lk.triangles(obj)} triangles, {fresh_share:.0%} of faces fresh")
     return obj, len(parts)
+
+
+def break_lines(bits):
+    """Where the pieces part on the rock's surface: edges between a piece's
+    outside and a face the break opened (Blender coordinates)."""
+    bm = bmesh.new()
+    bm.from_mesh(bits.data)
+    fl = bm.faces.layers.float["fresh"]
+    segs = []
+    for e in bm.edges:
+        f = e.link_faces
+        if len(f) == 2 and (f[0][fl] > 0.5) != (f[1][fl] > 0.5):
+            segs.append((e.verts[0].co.copy(), e.verts[1].co.copy()))
+    bm.free()
+    return segs
+
+
+def line_tubes(name, segs, r=0.035, colour=(255, 214, 60)):
+    """Thin glowing tubes along segments (for the 'where it breaks' stills)."""
+    bm = bmesh.new()
+    for a, b in segs:
+        d = b - a
+        if d.length < 1e-5:
+            continue
+        z = d.normalized()
+        x = z.orthogonal().normalized()
+        y = z.cross(x)
+        ring = [[bm.verts.new(c + (x * math.cos(t) + y * math.sin(t)) * r) for t in (0.0, 2.094, 4.189)] for c in (a, b)]
+        for k in range(3):
+            bm.faces.new((ring[0][k], ring[0][(k + 1) % 3], ring[1][(k + 1) % 3], ring[1][k]))
+    obj = mesh_object(name, bm)
+    bm.free()
+    m = bpy.data.materials.new(name)
+    g = Graph(m)
+    bsdf = g.nodes["Principled BSDF"]
+    lin = (*[c ** 2.2 for c in rgb(colour)], 1)
+    bsdf.inputs["Base Color"].default_value = lin
+    bsdf.inputs["Emission Color"].default_value = lin
+    bsdf.inputs["Emission Strength"].default_value = 3.0
+    obj.data.materials.append(m)
+    obj.visible_shadow = False
+    return obj
 
 
 def split_pieces(obj, count, name):
@@ -233,20 +457,25 @@ for s in SETS:
     blocks = s["make"]()
     rock = union(name, blocks, cut=s["cut"])
     tag(rock, blocks, s["seed"])
+    if "analyse" in ARGS:
+        fracture(rock, blocks, s, name)
+        continue
     lo, hi = box_of(rock)
     top = float(hi[1])
-    bits, count = fracture(rock, blocks, s["pieces"], s["gap"], s["seed"] + 1000, name)
+    bits, count = fracture(rock, blocks, s, name)
     tag(bits, blocks, s["seed"])
+    lines = break_lines(bits)
     stat = {"pieces": {}, "pieceMap": PIECE_MAP}
     if s["intact"]:
         paint = paint_material(name, top, s["sand_from"], s["cell"], s["amount"], s["seed"])
         sk.unwrap(rock, margin=0.01)
         bake(rock, paint, size=PIECE_MAP)
         stat.update(size=r3(hi - lo), triangles=lk.triangles(rock), maps=[f"{name}_Color.png", f"{name}_Normal.png"])
-    # pieces: a wider brush (S) so edge light and cracks stay solid lines on a small shared map, and
-    # colour only (no normal map): they are on screen for two seconds, in motion
+    # pieces: a wider brush (S) so edge light and cracks stay solid lines on a small shared map, the
+    # whole rock's patterns (pattern_S 1: its cracks, in the same places), and colour only (no normal
+    # map): they are on screen for two seconds, in motion
     paint_bits = paint_material(name + "Bits", top, s["sand_from"], s["cell"], s["amount"], s["seed"], S=1.7,
-                                fresh=True)
+                                fresh=True, pattern_S=1.0)
     sk.unwrap(bits, margin=0.01)
     bake(bits, paint_bits, size=PIECE_MAP, normal=False)
     pieces = split_pieces(bits, count, name)
@@ -256,6 +485,7 @@ for s in SETS:
         origin = centre_of_mass(rock)
         for o in (rock, *pieces):
             o.data.transform(Matrix.Translation(-origin))
+        lines = [(a - origin, b - origin) for a, b in lines]
         stat["restingCentreAboveGround"] = round(float(origin.z), 3)
     for o in pieces:
         plo, phi = box_of(o)
@@ -276,9 +506,11 @@ for s in SETS:
         rock.hide_render = True
         rock.hide_set(True)
     EXPORT.extend(pieces)
-    BUILT[name] = (rock, pieces, origin)
+    BUILT[name] = (rock, pieces, origin, lines)
     print(f"{name}: {json.dumps({k: v for k, v in stat.items() if k != 'pieces'})}")
 
+if "analyse" in ARGS:
+    raise SystemExit(0)
 for o in scene.objects:
     o.select_set(o in EXPORT)
 bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
@@ -392,10 +624,50 @@ def dust(at, frame, count, spread, size, seed, rise=1.5):
     return made
 
 
-def debris(pieces, base, frame, centre, v_in, push, up, spin, seed, end=120, sink_from=92, sink_len=18):
-    """What the game would do on each client, in Python. Every piece starts
-    where it sat in the whole rock (`base`, its world matrix) at `frame`, with
-    the rock's own velocity v_in, a push out from `centre`, a lift and a spin.
+def support_point(pts):
+    """Contact points (x, y relative to the centre of mass) -> None if the
+    centre of mass is over the patch they span (the piece stands), else the
+    patch's nearest point to it (the piece tips over that)."""
+    pts = sorted(set((round(x, 4), round(y, 4)) for x, y in pts))
+    if len(pts) >= 3:
+        def turn(o, a, b):
+            return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+        lower, upper = [], []
+        for q in pts:
+            while len(lower) >= 2 and turn(lower[-2], lower[-1], q) <= 0:
+                lower.pop()
+            lower.append(q)
+        for q in reversed(pts):
+            while len(upper) >= 2 and turn(upper[-2], upper[-1], q) <= 0:
+                upper.pop()
+            upper.append(q)
+        hull = lower[:-1] + upper[:-1]
+        if len(hull) >= 3 and all(turn(hull[i], hull[(i + 1) % len(hull)], (0.0, 0.0)) > 0 for i in range(len(hull))):
+            return None
+    else:
+        hull = pts
+    best, best_d = None, 1e9
+    for i in range(len(hull)):
+        a, b = Vector((*hull[i], 0)), Vector((*hull[(i + 1) % len(hull)], 0))
+        ab = b - a
+        t = 0.0 if ab.length_squared < 1e-12 else max(0.0, min(1.0, -a.dot(ab) / ab.length_squared))
+        q = a + ab * t
+        if q.length < best_d:
+            best, best_d = q, q.length
+    return best
+
+
+def debris(pieces, base, frame, centre, v_in, push, up, spin, seed, end=120, sink_from=92, sink_len=18,
+           reach=6.0, open_frames=0, open_dist=0.0, tip=3.0):
+    """What the game would do on each client, in Python. The pieces appear
+    where they sat in the whole rock (`base`, its world matrix) open_frames
+    before `frame` and part along the cracks by open_dist (away from the
+    rock's middle). At `frame` each one gets the rock's own velocity v_in, a
+    push away from the hit at `centre` and a lift, both strongest next to the
+    hit and fading to 30% at `reach` studs (far pieces mostly slump), a spin,
+    and a tip outward (`tip` rad/s). On the sand, gravity turns a piece over
+    the edge it rests on whenever its weight hangs outside its footing, and it
+    rolls over that edge instead of skating, so standing slabs fall over.
     It flies under Roblox gravity, bounces and slides on the sand on its
     lowest corner (pieces never hit each other: in the game, a debris
     collision group that ignores itself), lies still, then sinks and shrinks.
@@ -404,6 +676,9 @@ def debris(pieces, base, frame, centre, v_in, push, up, spin, seed, end=120, sin
     rnd = random.Random(seed)
     sub = 6
     dt = 1.0 / FPS / sub
+    every = [base @ v.co for o in pieces for v in o.data.vertices]
+    middle = sum(every, Vector()) / len(every)
+    start = frame - open_frames
     for o in pieces:
         o.rotation_mode = "QUATERNION"
         o.matrix_world = base
@@ -414,8 +689,15 @@ def debris(pieces, base, frame, centre, v_in, push, up, spin, seed, end=120, sin
         out = com - Vector(centre)
         out.z = 0
         out = out.normalized() if out.length > 1e-4 else Vector((1, 0, 0))
-        vel = Vector(v_in) + out * push * rnd.uniform(0.6, 1.25) + Vector((0, 0, up * rnd.uniform(0.6, 1.2)))
-        w = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * spin
+        hit = max(0.3, 1.0 - (com - Vector(centre)).length / reach)
+        vel = Vector(v_in) + out * push * hit * rnd.uniform(0.8, 1.2) + Vector((0, 0, up * hit * rnd.uniform(0.6, 1.1)))
+        w = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(-1, 1))) * spin * (0.4 + 0.6 * hit)
+        gap = com - middle
+        flat = Vector((gap.x, gap.y, 0))
+        if flat.length > 1e-4:
+            w += Vector((0, 0, 1)).cross(flat.normalized()) * tip * rnd.uniform(0.7, 1.2)
+        gap = gap.normalized() * open_dist if gap.length > 1e-4 else Vector((0, 0, 0))
+        size2 = max(o.dimensions) ** 2 / 12
         pos, R = com.copy(), Matrix.Identity(3)
         depth = max(o.dimensions) * 0.9 + 0.3
         for f in range(1, end + 1):
@@ -425,16 +707,34 @@ def debris(pieces, base, frame, centre, v_in, push, up, spin, seed, end=120, sin
                     pos += vel * dt
                     if w.length > 1e-6:
                         R = Matrix.Rotation(w.length * dt, 3, w.normalized()) @ R
-                    low = min((R @ r).z for r in rel) + pos.z
-                    if low < 0:
-                        pos.z -= low
+                    world = [R @ r for r in rel]
+                    lowz = min(q.z for q in world)
+                    low = lowz + pos.z
+                    if low < 0.02:
+                        if low < 0:
+                            pos.z -= low
                         if vel.z < 0:  # a bounce: most of the drop and some of the slide and spin are lost
-                            vel.z = -vel.z * 0.28 if vel.z < -14 else 0.0
-                            vel.x, vel.y = vel.x * 0.62, vel.y * 0.62
-                            w *= 0.55
-                        k = max(0.0, 1 - 9 * dt)
-                        vel.x, vel.y = vel.x * k, vel.y * k
-                        w *= max(0.0, 1 - 7 * dt)
+                            hard = vel.z < -14
+                            vel.z = -vel.z * 0.28 if hard else 0.0
+                            if hard:
+                                vel.x, vel.y = vel.x * 0.62, vel.y * 0.62
+                                w *= 0.55
+                        touch = [q for q in world if q.z - lowz < 0.05]
+                        edge = support_point([(q.x, q.y) for q in touch])
+                        if edge is None:  # stands on its footing: settles
+                            c = sum(touch, Vector()) / len(touch)
+                            w *= max(0.0, 1 - 10 * dt)
+                        else:  # weight hangs past the edge: gravity tips it over
+                            c = Vector((edge.x, edge.y, lowz))
+                            w += (-edge).cross(Vector((0, 0, -GRAVITY))) / (edge.length_squared + size2) * dt
+                            w *= max(0.0, 1 - 2 * dt)
+                        # it rolls on the sand instead of skating: the contact point stops
+                        roll = -w.cross(c)
+                        k = min(1.0, 20 * dt)
+                        vel.x += (roll.x - vel.x) * k
+                        vel.y += (roll.y - vel.y) * k
+            elif f >= start and open_frames:
+                pos = com + gap * ((f - start) / open_frames)
             M = Matrix.Translation(pos) @ R.to_4x4() @ Matrix.Translation(-com) @ m0
             loc, rot, sc = M.decompose()
             if f >= sink_from:
@@ -447,9 +747,9 @@ def debris(pieces, base, frame, centre, v_in, push, up, spin, seed, end=120, sin
             o.keyframe_insert("rotation_quaternion", frame=f)
             o.keyframe_insert("scale", frame=f)
         o.hide_render = True
-        o.keyframe_insert("hide_render", frame=frame - 1)
+        o.keyframe_insert("hide_render", frame=start - 1)
         o.hide_render = False
-        o.keyframe_insert("hide_render", frame=frame)
+        o.keyframe_insert("hide_render", frame=start)
 
 
 def render_frames(tag, frames, eye, look, lens, size=(960, 540)):
@@ -471,8 +771,8 @@ def render_frames(tag, frames, eye, look, lens, size=(960, 540)):
 if DO_RENDER:
     dm = stage()
     scene.render.fps = FPS
-    throw, throw_pieces, throw_origin = BUILT["ThrowRock"]
-    _, boulder_pieces, _ = BUILT["Boulder"]
+    throw, throw_pieces, throw_origin, throw_lines = BUILT["ThrowRock"]
+    _, boulder_pieces, _, boulder_lines = BUILT["Boulder"]
     whole = import_boulder()
 
     # ---- stills: the thrown rock at game size next to the stand-in, and both sets pulled apart
@@ -488,6 +788,26 @@ if DO_RENDER:
     shoot("break_ThrowRock", (8.5, 4.6, -12.5), (2.2, 2.4, 0), 40, (1200, 900))
     throw.hide_render = True
     dm.hide_render = True
+
+    # where it breaks: each whole rock as the game would show it, then the same view with the
+    # lines its pieces part along drawn on (they should run through the painted cracks)
+    throw.hide_render = False
+    throw.location, throw.scale = TB((0, throw_origin.z, 0)), (1, 1, 1)
+    throw.rotation_euler = (0, 0, 0)
+    for tag_, eye, look in (("front", (4.6, 3.4, -6.4), (0, 1.25, 0)), ("back", (-4.6, 3.4, 6.4), (0, 1.25, 0))):
+        shoot(f"cracks_ThrowRock_{tag_}", eye, look, 40, (1000, 800))
+        tl = line_tubes("ThrowLines", throw_lines, r=0.025)
+        tl.location = throw.location
+        shoot(f"cracks_ThrowRock_{tag_}_lines", eye, look, 40, (1000, 800))
+        bpy.data.objects.remove(tl)
+    throw.hide_render = True
+    whole.hide_render = False
+    for tag_, eye, look in (("front", (7.0, 4.6, -8.6), (0, 1.5, 0)), ("back", (-7.0, 4.6, 8.6), (0, 1.5, 0))):
+        shoot(f"cracks_Boulder_{tag_}", eye, look, 38, (1000, 800))
+        bl = line_tubes("BoulderLines", boulder_lines)
+        shoot(f"cracks_Boulder_{tag_}_lines", eye, look, 38, (1000, 800))
+        bpy.data.objects.remove(bl)
+    whole.hide_render = True
 
     def exploded(pieces, centre, lift, spread, yaw):
         for o in pieces:
@@ -509,18 +829,22 @@ if DO_RENDER:
         o.rotation_euler[2] = 0
         o.hide_render = True
 
+    if "stills" in ARGS:
+        raise SystemExit(0)
     END = 120
 
     # A: the desert Boulder bursts (hit from its front left), at the origin
-    BREAK_A = 14
-    for f, dx in ((BREAK_A - 5, 0.0), (BREAK_A - 3, 0.12), (BREAK_A - 2, -0.1), (BREAK_A - 1, 0.06)):
+    BREAK_A, OPEN_A = 17, 3  # the cracks open over 3 frames, then the pieces go
+    SPLIT_A = BREAK_A - OPEN_A
+    for f, dx in ((SPLIT_A - 5, 0.0), (SPLIT_A - 3, 0.12), (SPLIT_A - 2, -0.1), (SPLIT_A - 1, 0.06)):
         whole.location = TB((dx, 0, 0))
         whole.keyframe_insert("location", frame=f)
     whole.hide_render = False
-    whole.keyframe_insert("hide_render", frame=BREAK_A - 1)
+    whole.keyframe_insert("hide_render", frame=SPLIT_A - 1)
     whole.hide_render = True
-    whole.keyframe_insert("hide_render", frame=BREAK_A)
-    debris(boulder_pieces, Matrix.Identity(4), BREAK_A, TB((-1.5, 1.2, -2.5)), (0, 0, 0), 15.0, 32.0, 9.0, 41, END)
+    whole.keyframe_insert("hide_render", frame=SPLIT_A)
+    debris(boulder_pieces, Matrix.Identity(4), BREAK_A, TB((-1.5, 1.2, -2.5)), (0, 0, 0), 18.0, 30.0, 9.0, 41, END,
+           reach=6.5, open_frames=OPEN_A, open_dist=0.14)
     dust((0, 0.2, 0), BREAK_A, 9, 6.5, 1.35, 51, rise=2.2)
 
     # B: the thrown rock comes in on an arc (the game's throw gravity, 70) and smashes
@@ -549,8 +873,8 @@ if DO_RENDER:
     scene.frame_set(LAND_B)
     base_b = throw.matrix_world.copy()
     v_in = TB((v_land.x * 0.35, 0.0, v_land.z * 0.35))
-    debris(throw_pieces, base_b, LAND_B, TB((land_b.x - 1.0, land_b.y + 0.8, land_b.z)), tuple(v_in), 12.0, 26.0, 10.0,
-           42, END)
+    debris(throw_pieces, base_b, LAND_B + 1, TB((land_b.x - 1.0, land_b.y + 0.8, land_b.z)), tuple(v_in), 14.0, 26.0,
+           10.0, 42, END, reach=5.5, open_frames=1, open_dist=0.1)
     dust((land_b.x, 0.2, land_b.z), LAND_B, 8, 5.0, 1.1, 52, rise=1.8)
 
 

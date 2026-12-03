@@ -339,13 +339,18 @@ FRESH_LOW = (190, 112, 72)   # a fresh break: unweathered sandstone, lighter and
 FRESH_HIGH = (226, 156, 104)
 
 
-def paint_material(name, height, sand_from, crack_cell, crack_amount, seed, S=1.0, strata=0.0, fresh=False):
-    """S scales every brush size (studs) for big pieces; strata > 0 paints
+def paint_material(name, height, sand_from, crack_cell, crack_amount, seed, S=1.0, strata=0.0, fresh=False,
+                   pattern_S=None):
+    """S scales every brush size (studs) for big pieces; pattern_S (default S)
+    scales only where the noise patterns fall (which cracks show, mottling,
+    sand), so broken pieces can paint with a wider brush and still put their
+    cracks exactly where the whole rock has them. strata > 0 paints
     horizontal rock bands that tall, on the sides. fresh=True reads the FACE
     attribute 'fresh' (1 on the faces a break opened): those get clean,
     lighter stone with a fine grain, no cracks and no sand."""
     m = bpy.data.materials.new(name + "_paint")
     g = Graph(m)
+    P = S if pattern_S is None else pattern_S
     bsdf = g.nodes["Principled BSDF"]
     tc = g.node("ShaderNodeTexCoord")
     pos, nrm = tc.outputs["Object"], tc.outputs["Normal"]
@@ -361,7 +366,7 @@ def paint_material(name, height, sand_from, crack_cell, crack_amount, seed, S=1.
     g.feed(g.vec("MULTIPLY", p, (1 / cx, 1 / cz, 1 / cy)), vor.inputs["Vector"])
     vor.inputs["Scale"].default_value = 1.0
     line = g.ss(0.035 * S, 0.0, g.math("MULTIPLY", vor.outputs["Distance"], min(cx, cz)))
-    mask = g.ss(0.62 - 0.2 * crack_amount, 0.7 - 0.2 * crack_amount, g.noise(g.vec("SCALE", p, scale=0.32 / S), 1.0))
+    mask = g.ss(0.62 - 0.2 * crack_amount, 0.7 - 0.2 * crack_amount, g.noise(g.vec("SCALE", p, scale=0.32 / P), 1.0))
     side = g.ss(0.8, 0.5, g.math("ABSOLUTE", nz))
     crack = g.math("MULTIPLY", g.math("MULTIPLY", line, mask), side)
     if fresh:
@@ -391,13 +396,13 @@ def paint_material(name, height, sand_from, crack_cell, crack_amount, seed, S=1.
     col = g.lerp(col, rgb(DEEP_BASE), g.ss(0.16, 0.0, h))
     col = g.lerp(col, rgb(TOP), g.ss(0.45, 0.8, nz))
     sandy = g.math("MULTIPLY", g.ss(0.8, 0.93, nz), g.ss(sand_from, sand_from + 0.18, h))
-    sandy = g.math("MULTIPLY", sandy, g.ss(0.38, 0.55, g.noise(g.vec("SCALE", p, scale=0.7 / S), 1.0, 3.0)))
+    sandy = g.math("MULTIPLY", sandy, g.ss(0.38, 0.55, g.noise(g.vec("SCALE", p, scale=0.7 / P), 1.0, 3.0)))
     if fresh:
         sandy = g.math("MULTIPLY", sandy, weathered)
     col = g.lerp(col, rgb(SAND), sandy)
     shade = g.math("MULTIPLY", g.attr("facet"), g.math("ADD", 0.9, g.math("MULTIPLY", g.attr("lh"), 0.16)))
-    m1 = g.math("SUBTRACT", g.noise(p, 0.45 / S, 2.0), 0.5)
-    m2 = g.math("SUBTRACT", g.noise(g.vec("MULTIPLY", p, (1.6, 1.6, 0.7)), 1.0 / S, 3.0, 0.6), 0.5)
+    m1 = g.math("SUBTRACT", g.noise(p, 0.45 / P, 2.0), 0.5)
+    m2 = g.math("SUBTRACT", g.noise(g.vec("MULTIPLY", p, (1.6, 1.6, 0.7)), 1.0 / P, 3.0, 0.6), 0.5)
     shade = g.math("MULTIPLY", shade, g.math("ADD", 1.0, g.math("ADD", g.math("MULTIPLY", m1, 0.22), g.math("MULTIPLY", m2, 0.14))))
     if strata > 0:
         # irregular bands: noise that changes fast going up, slowly sideways (so bands
