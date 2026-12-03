@@ -17,10 +17,11 @@
 	bow      the bow's joint: a Motor6D from JudgeRightForearm to `piece`
 	         (renamed JudgeBow, so the clips' pose of that name turns it),
 	         C0 = `c0`; the other Bow pieces are welded to it
-	joints   his elbows and knees: an invisible part named `part`, centred
-	         on the bend, on a Motor6D from the R6 limb `from` (C0 = `c0`,
-	         C1 = identity); the clips pose it by that name, and the pieces
-	         whose `part` it is are welded to it
+	joints   his elbows and knees, and his coat's tails: an invisible part
+	         named `part`, centred on the joint, on a Motor6D from the part
+	         `from` (C0 = `c0`, C1 = identity), listed after its `from`; the
+	         clips pose the bends by name, JudgeRenderer swings the coat, and
+	         the pieces whose `part` it is are welded to it
 ]]
 
 export type Piece = {
@@ -58,11 +59,13 @@ JudgeMesh.pieces = {
 	["LeftArm_Fist"] = { part = "JudgeLeftForearm", cframe = CFrame.new(0.0000, -0.6487, -0.0309), size = Vector3.new(0.9400, 0.5225, 1.0217), color = { 235, 232, 232 } }, -- 296 tris
 	["LeftArm_Forearm"] = { part = "JudgeLeftForearm", cframe = CFrame.new(0.0000, -0.1000, 0.0000), size = Vector3.new(1.1400, 0.5000, 1.1400), color = { 66, 50, 39 }, outfit = 1 }, -- 108 tris
 	["LeftArm_Sleeve"] = { part = "Left Arm", cframe = CFrame.new(0.0000, 0.4750, 0.0000), size = Vector3.new(1.1400, 1.1500, 1.1400), color = { 66, 50, 39 }, outfit = 1 }, -- 108 tris
-	["LeftLeg_DusterSkirt"] = { part = "Left Leg", cframe = CFrame.new(-0.0733, 0.1550, -0.0134), size = Vector3.new(1.3002, 1.7900, 1.5311), color = { 66, 50, 39 }, outfit = 1 }, -- 28 tris
+	["LeftCoat_Back"] = { part = "JudgeCoatLeftBack", cframe = CFrame.new(-0.0017, -0.4500, 0.0532), size = Vector3.new(1.1606, 0.9000, 0.1064), color = { 66, 50, 39 }, outfit = 1 }, -- 12 tris
+	["LeftCoat_Side"] = { part = "JudgeCoatLeftSide", cframe = CFrame.new(0.1783, -0.8950, 0.5537), size = Vector3.new(0.6434, 1.7900, 1.4652), color = { 66, 50, 39 }, outfit = 1 }, -- 20 tris
+	["LeftCoat_SideEdge"] = { part = "JudgeCoatLeftSide", cframe = CFrame.new(0.5200, -0.9000, -0.0300), size = Vector3.new(0.0500, 1.8000, 0.0700), color = { 140, 90, 52 }, outfit = 1 }, -- 12 tris
+	["LeftCoat_Tail"] = { part = "JudgeCoatLeftTail", cframe = CFrame.new(-0.0033, -0.4450, 0.0375), size = Vector3.new(1.2402, 0.8900, 0.1088), color = { 66, 50, 39 }, outfit = 1 }, -- 12 tris
 	["LeftLeg_Foot"] = { part = "JudgeLeftShin", cframe = CFrame.new(0.0314, -0.7756, -0.1422), size = Vector3.new(0.8798, 0.5487, 1.3069), color = { 235, 232, 232 } }, -- 2400 tris
 	["LeftLeg_Knee"] = { part = "Left Leg", cframe = CFrame.new(0.0000, 0.0500, 0.0000), size = Vector3.new(1.0600, 1.0700, 1.0700), color = { 76, 69, 62 } }, -- 224 tris
 	["LeftLeg_Shin"] = { part = "JudgeLeftShin", cframe = CFrame.new(0.0000, -0.2900, 0.0000), size = Vector3.new(1.0800, 0.8800, 1.0800), color = { 76, 69, 62 } }, -- 108 tris
-	["LeftLeg_SkirtEdge"] = { part = "Left Leg", cframe = CFrame.new(-0.0600, 0.1500, -0.6300), size = Vector3.new(0.0500, 1.8000, 0.0700), color = { 140, 90, 52 }, outfit = 1 }, -- 12 tris
 	["LeftLeg_Trousers"] = { part = "Left Leg", cframe = CFrame.new(0.0000, 0.5250, 0.0000), size = Vector3.new(1.0800, 0.9500, 1.0800), color = { 76, 69, 62 } }, -- 108 tris
 	["RightArm_Bare"] = { part = "Right Arm", cframe = CFrame.new(0.0000, 0.4600, 0.0000), size = Vector3.new(1.0600, 1.1200, 1.0600), color = { 235, 232, 232 }, outfit = 2 }, -- 188 tris
 	["RightArm_BareElbow"] = { part = "Right Arm", cframe = CFrame.new(0.0000, -0.1000, 0.0000), size = Vector3.new(1.0400, 1.0500, 1.0500), color = { 235, 232, 232 }, outfit = 2 }, -- 224 tris
@@ -73,12 +76,14 @@ JudgeMesh.pieces = {
 	["RightArm_Fist"] = { part = "JudgeRightForearm", cframe = CFrame.new(0.0000, -0.6487, -0.0309), size = Vector3.new(0.9400, 0.5225, 1.0217), color = { 235, 232, 232 } }, -- 296 tris
 	["RightArm_Forearm"] = { part = "JudgeRightForearm", cframe = CFrame.new(-0.0000, -0.1000, 0.0000), size = Vector3.new(1.1400, 0.5000, 1.1400), color = { 66, 50, 39 }, outfit = 1 }, -- 108 tris
 	["RightArm_Sleeve"] = { part = "Right Arm", cframe = CFrame.new(-0.0000, 0.4750, 0.0000), size = Vector3.new(1.1400, 1.1500, 1.1400), color = { 66, 50, 39 }, outfit = 1 }, -- 108 tris
-	["RightLeg_DusterSkirt"] = { part = "Right Leg", cframe = CFrame.new(0.0733, 0.1550, -0.0134), size = Vector3.new(1.3002, 1.7900, 1.5311), color = { 66, 50, 39 }, outfit = 1 }, -- 28 tris
+	["RightCoat_Back"] = { part = "JudgeCoatRightBack", cframe = CFrame.new(0.0017, -0.4500, 0.0532), size = Vector3.new(1.1606, 0.9000, 0.1064), color = { 66, 50, 39 }, outfit = 1 }, -- 12 tris
+	["RightCoat_Side"] = { part = "JudgeCoatRightSide", cframe = CFrame.new(-0.1783, -0.8950, 0.5537), size = Vector3.new(0.6434, 1.7900, 1.4652), color = { 66, 50, 39 }, outfit = 1 }, -- 20 tris
+	["RightCoat_SideEdge"] = { part = "JudgeCoatRightSide", cframe = CFrame.new(-0.5200, -0.9000, -0.0300), size = Vector3.new(0.0500, 1.8000, 0.0700), color = { 140, 90, 52 }, outfit = 1 }, -- 12 tris
+	["RightCoat_Tail"] = { part = "JudgeCoatRightTail", cframe = CFrame.new(0.0033, -0.4450, 0.0375), size = Vector3.new(1.2402, 0.8900, 0.1088), color = { 66, 50, 39 }, outfit = 1 }, -- 12 tris
 	["RightLeg_Foot"] = { part = "JudgeRightShin", cframe = CFrame.new(-0.0344, -0.7755, -0.1425), size = Vector3.new(0.8826, 0.5490, 1.3088), color = { 235, 232, 232 } }, -- 2400 tris
 	["RightLeg_Knee"] = { part = "Right Leg", cframe = CFrame.new(0.0000, 0.0500, 0.0000), size = Vector3.new(1.0600, 1.0700, 1.0700), color = { 76, 69, 62 } }, -- 224 tris
 	["RightLeg_KneePatch"] = { part = "JudgeRightShin", cframe = CFrame.new(-0.0050, -0.1300, -0.5550), size = Vector3.new(0.4300, 0.4000, 0.0300), color = { 118, 106, 90 } }, -- 12 tris
 	["RightLeg_Shin"] = { part = "JudgeRightShin", cframe = CFrame.new(0.0000, -0.2900, 0.0000), size = Vector3.new(1.0800, 0.8800, 1.0800), color = { 76, 69, 62 } }, -- 108 tris
-	["RightLeg_SkirtEdge"] = { part = "Right Leg", cframe = CFrame.new(0.0600, 0.1500, -0.6300), size = Vector3.new(0.0500, 1.8000, 0.0700), color = { 140, 90, 52 }, outfit = 1 }, -- 12 tris
 	["RightLeg_Trousers"] = { part = "Right Leg", cframe = CFrame.new(0.0000, 0.5250, 0.0000), size = Vector3.new(1.0800, 0.9500, 1.0800), color = { 76, 69, 62 } }, -- 108 tris
 	["Torso_Bare"] = { part = "Torso", cframe = CFrame.new(0.0000, 0.0000, -0.0287), size = Vector3.new(2.1400, 2.0000, 1.1975), color = { 235, 232, 232 }, outfit = 2 }, -- 3936 tris
 	["Torso_Buttons"] = { part = "Torso", cframe = CFrame.new(0.0300, -0.0550, -0.5725), size = Vector3.new(0.0800, 0.5900, 0.0350), color = { 50, 43, 38 }, outfit = 1 }, -- 192 tris
@@ -96,11 +101,19 @@ JudgeMesh.pieces = {
 JudgeMesh.bow = { piece = "Bow_Stick", c0 = CFrame.new(0.0000, -0.8800, 0.0000, 1.0000, 0.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, -1.0000, 0.0000) }
 
 -- Elbows and knees: each bend's part, its R6 limb, and the bend from that limb's middle.
+-- The coat's tails: `coat` (side, back or tail), `side` (1 his right, -1 his left), and
+-- `length` (R6 size, from the joint to the hem); the game swings them, no clip does.
 JudgeMesh.joints = {
 	{ part = "JudgeRightForearm", from = "Right Arm", c0 = CFrame.new(0.0000, -0.1000, 0.0000) },
 	{ part = "JudgeLeftForearm", from = "Left Arm", c0 = CFrame.new(0.0000, -0.1000, 0.0000) },
 	{ part = "JudgeRightShin", from = "Right Leg", c0 = CFrame.new(0.0000, 0.0500, 0.0000) },
 	{ part = "JudgeLeftShin", from = "Left Leg", c0 = CFrame.new(0.0000, 0.0500, 0.0000) },
-} :: { { part: string, from: string, c0: CFrame } }
+	{ part = "JudgeCoatRightSide", from = "Torso", c0 = CFrame.new(1.0800, -0.9500, -0.6000), coat = "side", side = 1, length = 1.7900 },
+	{ part = "JudgeCoatRightBack", from = "Torso", c0 = CFrame.new(0.5400, -0.9500, 0.6000), coat = "back", side = 1, length = 1.7900 },
+	{ part = "JudgeCoatRightTail", from = "JudgeCoatRightBack", c0 = CFrame.new(0.0000, -0.9000, 0.0603), coat = "tail", side = 1, length = 0.8900 },
+	{ part = "JudgeCoatLeftSide", from = "Torso", c0 = CFrame.new(-1.0800, -0.9500, -0.6000), coat = "side", side = -1, length = 1.7900 },
+	{ part = "JudgeCoatLeftBack", from = "Torso", c0 = CFrame.new(-0.5400, -0.9500, 0.6000), coat = "back", side = -1, length = 1.7900 },
+	{ part = "JudgeCoatLeftTail", from = "JudgeCoatLeftBack", c0 = CFrame.new(0.0000, -0.9000, 0.0603), coat = "tail", side = -1, length = 0.8900 },
+} :: { { part: string, from: string, c0: CFrame, coat: string?, side: number?, length: number? } }
 
 return JudgeMesh

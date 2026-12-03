@@ -256,10 +256,10 @@ def _tube(pts, r, segs=6):
     return t
 
 
-def _shell(path, y0, y1, th, closed=False, flare=0.0, centre=(0.0, 0.0)):
+def _shell(path, y0, y1, th, closed=False, flare=0.0, centre=(0.0, 0.0), flare_top=0.0):
     """A wall of thickness th along a 2D path (x, z) from height y0 down to
     y1 (y0 > y1), pushed outward from `centre`; the bottom spreads by
-    `flare` studs. Coats, capes, sashes."""
+    `flare` studs (the top by `flare_top`). Coats, capes, sashes."""
     cx, cz = centre
     n = len(path)
 
@@ -285,8 +285,9 @@ def _shell(path, y0, y1, th, closed=False, flare=0.0, centre=(0.0, 0.0)):
     for i in range(n):
         p = Vector(path[i])
         o = offset(i)
-        fl = (p - Vector((cx, cz))).normalized() * flare if flare else Vector((0, 0))
-        it, ot = p, p + o * th
+        out = (p - Vector((cx, cz))).normalized()
+        fl, f0 = out * flare, out * flare_top
+        it, ot = p + f0, p + o * th + f0
         ib, ob = p + fl, p + o * th + fl
         rings.append([t.verts.new((it.x, y0, it.y)), t.verts.new((ot.x, y0, ot.y)),
                       t.verts.new((ob.x, y1, ob.y)), t.verts.new((ib.x, y1, ib.y))])
@@ -385,8 +386,8 @@ class Piece:
     def tube(self, pts, r, segs=6):
         return self.add(_tube(pts, r, segs), Matrix())
 
-    def shell(self, path, y0, y1, th, closed=False, flare=0.0, centre=(0, 0), at=(0, 0, 0)):
-        return self.add(_shell(path, y0, y1, th, closed, flare, centre), T(*at))
+    def shell(self, path, y0, y1, th, closed=False, flare=0.0, centre=(0, 0), at=(0, 0, 0), flare_top=0.0):
+        return self.add(_shell(path, y0, y1, th, closed, flare, centre, flare_top), T(*at))
 
     def done(self, parent):
         b = self.bm
@@ -783,11 +784,14 @@ KNEE_Y = clips.KNEE_Y    # from the hip joint
 BEND_PART = {key: part for key, (part, _, _) in clips.BENDS.items()}  # "Right Elbow" -> "JudgeRightForearm"
 
 
-def onto(obj, joint):
+def onto(obj, joint, via=None):
     """A piece built in its limb's space, moved onto the limb's elbow or knee
-    empty (a child of the limb's own joint) without moving it at rest."""
+    empty (a child of the limb's own joint) without moving it at rest. `via`:
+    the joint's own parent empty when that is a child of the limb's joint too
+    (a coat tail under its coat back)."""
     obj.parent = joint
-    obj.matrix_parent_inverse = joint.matrix_basis.inverted()
+    rest = joint.matrix_basis if via is None else via.matrix_basis @ joint.matrix_basis
+    obj.matrix_parent_inverse = rest.inverted()
     return obj
 
 
@@ -889,13 +893,50 @@ def build_leg(p, s, patch=False):
     low.append(build_foot(p, s, cx, f"{side}Leg_Foot"))
     for o in low:
         onto(o, knee)
-    # this leg's half of the duster skirt: outer side, back, and the outer part of the front
-    skirt = Piece(f"{side}Leg_DusterSkirt", "duster")
-    path = [(-s * 0.42, -0.6), (s * 0.08, -0.6), (s * 0.08, 0.6), (-s * 1.0, 0.6)]
-    skirt.shell(path, 0.05, -1.74, 0.06, flare=0.12, centre=(cx, 0))
-    skirt.done(p)
-    Piece(f"{side}Leg_SkirtEdge", "edge").box((0.05, 1.8, 0.07), at=(-s * 0.44, -0.85, -0.63), bevel=0.0).done(p)
     return knee
+
+
+# The duster's tails (2026-12-03, user: "his coat is kinda weird cuz it
+# disconnects when he bends", then "instead of warping to his body, it should
+# fly behind as if he's super fast"). They hang from his waist now, not from
+# his legs: per side a flap down the outer side (hinged at its front top
+# corner, so it swings back and flares out without leaving the front edge)
+# and a tail down the back, cut in two at COAT_MID so it can curl. Each is on
+# its own joint (JudgeMesh.joints with `coat` = "side", "back" or "tail"),
+# which the game (JudgeRenderer/Coat) swings back into the wind he makes as he
+# moves. At rest they hang just where the old skirt did.
+COAT_TOP, COAT_MID, COAT_HEM = -0.95, -1.85, -2.74  # torso space, R6 size
+COAT_FLARE = 0.12  # the hem spreads this far out from each leg's middle
+COAT_KINDS = ("Side", "Back", "Tail")
+COAT_PART = {f"{side} Coat {kind}": f"JudgeCoat{side}{kind}" for side in ("Right", "Left") for kind in COAT_KINDS}
+REST_COAT = {}  # each coat joint's empty at rest (build_judge)
+
+
+def build_coat(p):
+    """p: the torso joint (torso space). Returns the coat joints' empties."""
+    made = {}
+    mid_flare = COAT_FLARE * (COAT_TOP - COAT_MID) / (COAT_TOP - COAT_HEM)
+    for s, side in ((1, "Right"), (-1, "Left")):
+        centre = (s * 0.5, 0)  # the leg's middle: the flare spreads from it, as the old skirt did
+        flap_joint = empty(f"{side} Coat Side", p, (s * 1.08, COAT_TOP, -0.6))
+        flap = Piece(f"{side}Coat_Side", "duster")
+        flap.shell([(s * 0.58, -0.6), (s * 1.08, -0.6), (s * 1.08, 0.6)], COAT_TOP, COAT_HEM, 0.06,
+                   flare=COAT_FLARE, centre=centre)
+        onto(flap.done(p), flap_joint)
+        edge = Piece(f"{side}Coat_SideEdge", "edge").box((0.05, 1.8, 0.07), at=(s * 0.56, -1.85, -0.63), bevel=0.0)
+        onto(edge.done(p), flap_joint)
+        back_joint = empty(f"{side} Coat Back", p, (s * 0.54, COAT_TOP, 0.6))
+        back = Piece(f"{side}Coat_Back", "duster")
+        back.shell([(s * 1.08, 0.6), (0.0, 0.6)], COAT_TOP, COAT_MID, 0.06, flare=mid_flare, centre=centre)
+        onto(back.done(p), back_joint)
+        tail_joint = empty(f"{side} Coat Tail", back_joint, (0.0, COAT_MID - COAT_TOP, mid_flare))
+        tail = Piece(f"{side}Coat_Tail", "duster")
+        tail.shell([(s * 1.08, 0.6), (0.0, 0.6)], COAT_MID, COAT_HEM, 0.06, flare=COAT_FLARE, centre=centre,
+                   flare_top=mid_flare)
+        onto(tail.done(p), tail_joint, via=back_joint)
+        for e in (flap_joint, back_joint, tail_joint):
+            made[e.name] = e
+    return made
 
 
 # ---------------------------------------------------------------- the fiddle and the bow
@@ -1074,8 +1115,9 @@ def build_bow(p):
 # shirt and the hat come off for the hall, the sash and the trousers stay.
 OUTFIT_ONE = {"Torso_Duster", "Torso_Cape", "Torso_WornEdges", "Torso_Waistcoat", "Torso_Buttons",
               "Torso_WatchChain", "Torso_Shirt", "RightArm_Sleeve", "RightArm_Cuff", "RightArm_CuffEdge",
-              "LeftArm_Sleeve", "LeftArm_Cuff", "LeftArm_CuffEdge", "RightLeg_DusterSkirt", "RightLeg_SkirtEdge",
-              "LeftLeg_DusterSkirt", "LeftLeg_SkirtEdge", "Head_Hat", "Head_HatBand",
+              "LeftArm_Sleeve", "LeftArm_Cuff", "LeftArm_CuffEdge", "Head_Hat", "Head_HatBand",
+              "RightCoat_Side", "RightCoat_SideEdge", "RightCoat_Back", "RightCoat_Tail",
+              "LeftCoat_Side", "LeftCoat_SideEdge", "LeftCoat_Back", "LeftCoat_Tail",
               "RightArm_Elbow", "RightArm_Forearm", "LeftArm_Elbow", "LeftArm_Forearm"}
 OUTFIT_TWO = {"Torso_Bare", "RightArm_Bare", "LeftArm_Bare", "RightArm_BareElbow", "RightArm_BareForearm",
               "LeftArm_BareElbow", "LeftArm_BareForearm"}
@@ -1161,6 +1203,9 @@ def build_judge(at=(0, 0, 0)):
     build_bare_arm(j["Left Shoulder"], -1, j["Left Elbow"])
     for key in BEND_PART:
         REST_BEND[key] = j[key].matrix_basis.copy()
+    j.update(build_coat(torso))
+    for key in COAT_PART:
+        REST_COAT[key] = j[key].matrix_basis.copy()
     build_fiddle(j["Left Shoulder"])
     j["Bow"] = build_bow(j["Right Shoulder"])
     # The fiddle and the bow ride the forearms, so they stay in his fists when
@@ -1205,6 +1250,8 @@ def pose_like(j, pose, bow=None):
         j[joint].matrix_basis = Matrix.Translation(B(JOINTS[joint])) @ conj(solved[name][0])
     for key in BEND_PART:
         j[key].matrix_basis = REST_BEND[key] @ conj(clips.bend(key, pose))
+    for key in COAT_PART:
+        j[key].matrix_basis = REST_COAT[key]
     rest = C4 @ _bow_space() @ C4.inverted()
     j["Bow"].matrix_basis = rest @ (conj(bow) if bow is not None else Matrix())
 
@@ -1223,6 +1270,8 @@ def apply_pose(j, name):
         pose(j[joint], pt, POSES[name].get(joint, (0, 0, 0)))
     for key in BEND_PART:
         j[key].matrix_basis = REST_BEND[key]
+    for key in COAT_PART:
+        j[key].matrix_basis = REST_COAT[key]
 
 
 # ---------------------------------------------------------------- scene and renders
@@ -1298,7 +1347,8 @@ def triangles(o):
 # The ledger is a prop the fight shows only while he uses it.
 STAND_INS = {"Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Ledger", "Ledger_Pages"}
 PART_OF = {"TorsoJoint": "Torso", "Neck": "Head", "Right Shoulder": "Right Arm", "Left Shoulder": "Left Arm",
-           "Right Hip": "Right Leg", "Left Hip": "Left Leg", "BowJoint": "JudgeRightForearm", **BEND_PART}
+           "Right Hip": "Right Leg", "Left Hip": "Left Leg", "BowJoint": "JudgeRightForearm", **BEND_PART,
+           **COAT_PART}
 PART_AT = {"Torso": (0, 3, 0), "Head": (0, 4.5, 0), "Right Arm": (1.5, 3, 0), "Left Arm": (-1.5, 3, 0),
            "Right Leg": (0.5, 1, 0), "Left Leg": (-0.5, 1, 0)}  # R6 part middles at rest, root on the ground
 # (the forearm and shin parts are centred on their elbow or knee: export adds them from the empties)
@@ -1313,12 +1363,22 @@ def export(root, out):
     colour, all at R6 size)."""
     root.matrix_basis = Matrix()
     bpy.context.view_layer.update()
-    joints = []
+    joints = []  # (part, from, c0, extra fields); a part always after the part it hangs from
     for key, part in BEND_PART.items():
         at = C3 @ bpy.data.objects[key].matrix_world.translation
         PART_AT[part] = tuple(round(at[i], 4) for i in range(3))
         limb = clips.BENDS[key][1]
-        joints.append((part, limb, [PART_AT[part][i] - PART_AT[limb][i] for i in range(3)]))
+        joints.append((part, limb, [PART_AT[part][i] - PART_AT[limb][i] for i in range(3)], ""))
+    for side, s in (("Right", 1), ("Left", -1)):
+        for kind in COAT_KINDS:
+            key = f"{side} Coat {kind}"
+            part = COAT_PART[key]
+            at = C3 @ bpy.data.objects[key].matrix_world.translation
+            PART_AT[part] = tuple(round(at[i], 4) for i in range(3))
+            parent = "Torso" if kind != "Tail" else COAT_PART[f"{side} Coat Back"]
+            length = (COAT_MID if kind == "Tail" else COAT_TOP) - COAT_HEM  # from this joint to the hem
+            joints.append((part, parent, [PART_AT[part][i] - PART_AT[parent][i] for i in range(3)],
+                           f', coat = "{kind.lower()}", side = {s}, length = {length:.4f}'))
     rows, objs = [], []
     for o in sorted(bpy.context.scene.objects, key=lambda o: o.name):
         if o.type != "MESH" or o.name in STAND_INS or o.parent is None or o.parent.name not in PART_OF:
@@ -1359,10 +1419,11 @@ def export(root, out):
         "\tbow      the bow's joint: a Motor6D from JudgeRightForearm to `piece`",
         "\t         (renamed JudgeBow, so the clips' pose of that name turns it),",
         "\t         C0 = `c0`; the other Bow pieces are welded to it",
-        "\tjoints   his elbows and knees: an invisible part named `part`, centred",
-        "\t         on the bend, on a Motor6D from the R6 limb `from` (C0 = `c0`,",
-        "\t         C1 = identity); the clips pose it by that name, and the pieces",
-        "\t         whose `part` it is are welded to it",
+        "\tjoints   his elbows and knees, and his coat's tails: an invisible part",
+        "\t         named `part`, centred on the joint, on a Motor6D from the part",
+        "\t         `from` (C0 = `c0`, C1 = identity), listed after its `from`; the",
+        "\t         clips pose the bends by name, JudgeRenderer swings the coat, and",
+        "\t         the pieces whose `part` it is are welded to it",
         "]]",
         "",
         "export type Piece = {",
@@ -1396,10 +1457,13 @@ def export(root, out):
               f'JudgeMesh.bow = {{ piece = "Bow_Stick", c0 = CFrame.new({g[0]:.4f}, {g[1]:.4f}, {g[2]:.4f}, {rot}) }}',
               "",
               "-- Elbows and knees: each bend's part, its R6 limb, and the bend from that limb's middle.",
+              "-- The coat's tails: `coat` (side, back or tail), `side` (1 his right, -1 his left), and",
+              "-- `length` (R6 size, from the joint to the hem); the game swings them, no clip does.",
               "JudgeMesh.joints = {"]
-    for part, limb, c0 in joints:
-        lines.append(f'\t{{ part = "{part}", from = "{limb}", c0 = CFrame.new({f3(c0)}) }},')
-    lines += ["} :: { { part: string, from: string, c0: CFrame } }", "", "return JudgeMesh", ""]
+    for part, limb, c0, extra in joints:
+        lines.append(f'\t{{ part = "{part}", from = "{limb}", c0 = CFrame.new({f3(c0)}){extra} }},')
+    lines += ["} :: { { part: string, from: string, c0: CFrame, coat: string?, side: number?, length: number? } }",
+              "", "return JudgeMesh", ""]
     with open(LUAU, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines))
     print(f"wrote {LUAU}: {len(rows)} pieces")
@@ -1427,6 +1491,9 @@ def render_poses(path, j, head, out):
             j[joint].matrix_basis = Matrix.Translation(B(pt)) @ conj(pose[joint])
         for key in BEND_PART:  # older pose files have no bends: straight
             j[key].matrix_basis = REST_BEND[key] @ (conj(pose[key]) if key in pose else Matrix())
+        coat = e.get("coat", {})  # the coat as the game would swing it (judge_clips coat_preview)
+        for key in COAT_PART:
+            j[key].matrix_basis = REST_COAT[key] @ (conj(coat[key]) if key in coat else Matrix())
         render(out, f"pose_{e['name']}", cam, (420, 520))
         if e.get("side"):
             render(out, f"side_{e['name']}", side, (420, 520))
