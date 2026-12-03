@@ -102,6 +102,17 @@ local NpcTypes: { [string]: NpcType } = {
 		thinkRate = 8,
 	},
 	-- Her brood: small and quick, they run at you and sting. Seven hits.
+	-- The Desert Tarantula (Server Tarantulas, user 2026-12-03): hides in a
+	-- burrow, bursts out at players and clings on. Kinds are
+	-- Shared.Monsters.Tarantula VARIANTS. About 40 pistol hits (22 each).
+	DesertTarantula = {
+		name = "Desert Tarantula",
+		level = 14,
+		health = 900,
+		rank = "elite",
+		brain = "tarantula",
+		thinkRate = 8,
+	},
 	Scorpion = {
 		name = "Scorpion",
 		level = 6,
