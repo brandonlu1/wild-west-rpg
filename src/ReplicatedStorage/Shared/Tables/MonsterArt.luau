@@ -22,6 +22,9 @@
 	scorpion    every shell piece of the scorpions (2026-12-01), made by
 	            tools/monsters/scorpion.py; each piece's size and place is
 	            Shared.Tables.ScorpionMesh. New shapes = upload the glb again.
+	tarantula   the Desert Tarantula's pieces and its burrow (mound, silk,
+	            hole), tools/monsters/tarantula.py "export"; sizes and places
+	            are Shared.Tables.TarantulaMesh. Vertex colours, no texture.
 	The coyote carries its fur as a SurfaceAppearance (Overlay: painted over the
 	part colour, which the game sets per kind). The wolves (v4) carry a colour
 	map (the MeshPart's TextureID) on Body and Jaw; the game leaves those white. The snakes (v4) have
@@ -38,6 +41,7 @@ local MonsterArt = {
 	snakeboss = 132041302239931, -- v4 (2026-12-02): 64 segments, bends rounded to 30 degrees a joint, the bullet belts all the way round the belly (user: "use the real model now")
 	judge = 106408026535949, -- v5 (2026-12-02): square-fronted head with a flat block chin, the fiddle and bow (props), the bare-chested hall look (outfit 2); no materials (Shared.Tables.JudgeMesh places them on his R6 body; faces are JudgeArt). v4 112809228304414 had the round head
 	scorpion = 105774769631529, -- v4: bulky monster, no textures (v1 110238006065034 anatomical; v2/v3 90862462390672, 128393861601946 chitin textures)
+	tarantula = 108196968667527, -- v1 (2026-12-03): simple domed head, fur as a few big locks, 13,392 triangles drawn per tarantula (user: "less usage in memory and better client fps"); art/monsters/Tarantula.glb
 }
 
 return MonsterArt
