@@ -9,8 +9,10 @@
 	  giant  MonsterArt.giantsnake  (Giant Rattlesnake)
 	Each asset holds `Body` (one skinned MeshPart; its Bone tree is on
 	`RootPart`) and rigid MeshParts that ride a bone (`rigid`: bone, colour
-	role, box centre and size in the rest pose). The Jaw swings on `hinge`;
-	the tongue grows out along -z from `mouthTip` (it is built at the
+	role, box centre and size in the rest pose). The Jaw and the Mouth (the
+	floor of the mouth) swing on `hinge`; the Palate (the roof of the mouth)
+	rides the head; the game draws those two matte, the rest shiny. The
+	tongue grows out along -z from `mouthTip` (it is built at the
 	origin). `radius`: each body segment's radius (keeps the belly on the
 	ground). v4: the skin is scale geometry coloured per scale with mesh
 	vertex colours (`painted`); Body and the pieces with role "paint" must
@@ -58,6 +60,8 @@ local SnakeMesh = {
 		radius = { 0.463, 0.508, 0.565, 0.628, 0.691, 0.749, 0.8, 0.84, 0.867, 0.879, 0.876, 0.865, 0.848, 0.827, 0.802, 0.774, 0.743, 0.708, 0.671, 0.632, 0.589, 0.545, 0.498, 0.448, 0.397, 0.343, 0.287, 0.23 },
 		rigid = {
 			Jaw = { bone = "Head", role = "paint", at = Vector3.new(0, 0.7005, -1.0098), size = Vector3.new(1.7133, 0.5555, 2.3409) },
+			Mouth = { bone = "Head", role = "paint", at = Vector3.new(0, 0.8052, -0.9868), size = Vector3.new(1.6517, 0.2232, 2.2491) },
+			Palate = { bone = "Head", role = "paint", at = Vector3.new(0, 0.9241, -1.2654), size = Vector3.new(1.7403, 0.1704, 1.8757) },
 			Fangs = { bone = "Head", role = "paint", at = Vector3.new(0, 0.6428, -1.9125), size = Vector3.new(0.6524, 0.8022, 0.2598) },
 			Eyes = { bone = "Head", role = "eye", at = Vector3.new(0, 1.2407, -1.2996), size = Vector3.new(1.2818, 0.2601, 0.2536) },
 			Pupils = { bone = "Head", role = "tongue", at = Vector3.new(0, 1.2947, -1.3405), size = Vector3.new(1.2952, 0.1378, 0.057) },
@@ -74,6 +78,8 @@ local SnakeMesh = {
 		radius = { 0.535, 0.587, 0.654, 0.727, 0.8, 0.868, 0.927, 0.974, 1.005, 1.019, 1.016, 1.002, 0.983, 0.959, 0.931, 0.898, 0.862, 0.823, 0.781, 0.735, 0.687, 0.635, 0.581, 0.525, 0.466, 0.404, 0.34, 0.274 },
 		rigid = {
 			Jaw = { bone = "Head", role = "paint", at = Vector3.new(0, 0.6475, -1.188), size = Vector3.new(2.0157, 0.6532, 2.754) },
+			Mouth = { bone = "Head", role = "paint", at = Vector3.new(0, 0.7708, -1.161), size = Vector3.new(1.9432, 0.2626, 2.646) },
+			Palate = { bone = "Head", role = "paint", at = Vector3.new(0, 0.9017, -1.3898), size = Vector3.new(2.0439, 0.2184, 2.4044) },
 			Fangs = { bone = "Head", role = "paint", at = Vector3.new(0, 0.5799, -2.25), size = Vector3.new(0.7676, 0.9436, 0.3056) },
 			Eyes = { bone = "Head", role = "eye", at = Vector3.new(-0, 1.2831, -1.529), size = Vector3.new(1.5079, 0.306, 0.2983) },
 			Pupils = { bone = "Head", role = "tongue", at = Vector3.new(0, 1.3467, -1.577), size = Vector3.new(1.5238, 0.1621, 0.0671) },
