@@ -1957,55 +1957,271 @@ def new_materials():
         sun_even_y=wood('SunEvenY', 'Y', SUNBURNT, vary=0.12, streaks=0.35),
         leather=plain('Leather', '#55361f', 0.68, bump=0.12, scale=6.0, var='#462c19'),   # worn, not orange
         leather_dark=plain('LeatherDark', '#2f1d10', 0.7, bump=0.05),
+        wood_y=wood('WoodSilverY', 'Y', SILVER),   # grey lap boards on side walls (the house)
     )
 
 
+# ------------------------------------------------------------------ fit-out (renders only)
+# Stand-in furniture at real size, so the renders show each room holds what it is for: aisles, counters, beds,
+# stalls. Group 'Scale', like the grey figures, so rbx_export leaves it out; the game furnishes rooms on the grid.
+# Sizes follow the camera: it sits up to 12 studs behind the player (zoom 4 to 12), so a shop floor wants about
+# 24 studs clear across, and aisles and halls at least 8 (two players pass and the camera can follow).
+
+GOODS = ('brown_h', 'cream', 'tin', 'leather', 'sign_dark', 'red_ink', 'hay', 'green_v', 'iron')
+
+
+def fit_goods(b, x0, y0, x1, y1, z, h):
+    """Boxes, tins and sacks in a row along the longer side of (x0..x1, y0..y1), up to h tall."""
+    along_x = (x1 - x0) >= (y1 - y0)
+    L = (x1 - x0) if along_x else (y1 - y0)
+    t = 0.15
+    while True:
+        w = rng.uniform(0.5, 1.1)
+        if t + w > L - 0.15:
+            break
+        hh = rng.uniform(0.45, max(0.5, h))
+        m = MAT[rng.choice(GOODS)]
+        if along_x:
+            p = (y1 - y0) * 0.12
+            b.box(x0 + t, y0 + p, z, x0 + t + w, y1 - p, z + hh, m, 0.0)
+        else:
+            p = (x1 - x0) * 0.12
+            b.box(x0 + p, y0 + t, z, x1 - p, y0 + t + w, z + hh, m, 0.0)
+        t += w + rng.uniform(0.05, 0.3)
+
+
+def fit_shelves(b, x0, y0, x1, y1, z, h=9.0, levels=4):
+    """A shelf unit: end boards, a board at each level, goods on them. Against a wall, or free-standing (an aisle)."""
+    ax = (x1 - x0) >= (y1 - y0)
+    for a, c in (((x0, x0 + 0.25), (x1 - 0.25, x1)) if ax else ((y0, y0 + 0.25), (y1 - 0.25, y1))):
+        if ax:
+            b.box(a, y0, z, c, y1, z + h, MAT['brown_v'], 0.02)
+        else:
+            b.box(x0, a, z, x1, c, z + h, MAT['brown_v'], 0.02)
+    ix0, iy0, ix1, iy1 = (x0 + 0.25, y0, x1 - 0.25, y1) if ax else (x0, y0 + 0.25, x1, y1 - 0.25)
+    step = (h - 0.5) / levels
+    for k in range(levels + 1):
+        zz = z + 0.35 + k * step
+        b.box(ix0, iy0, zz - 0.15, ix1, iy1, zz, MAT['brown_h'], 0.0)
+        if k < levels:
+            fit_goods(b, ix0, iy0, ix1, iy1, zz, step - 0.45)
+
+
+def fit_counter(b, x0, y0, x1, y1, z, h=3.6):
+    b.box(x0 + 0.15, y0 + 0.15, z, x1 - 0.15, y1 - 0.15, z + h - 0.25, MAT['brown_v'], 0.03)
+    b.box(x0, y0, z + h - 0.25, x1, y1, z + h, MAT['brown_h'], 0.03)
+
+
+def fit_table(b, x0, y0, x1, y1, z, h=3.0):
+    b.box(x0, y0, z + h - 0.25, x1, y1, z + h, MAT['brown_h'], 0.03)
+    for x in (x0 + 0.2, x1 - 0.5):
+        for y in (y0 + 0.2, y1 - 0.5):
+            b.box(x, y, z, x + 0.3, y + 0.3, z + h - 0.25, MAT['brown_v'], 0.0)
+
+
+def fit_chair(b, x, y, z, rz=0.0):
+    """A plain chair, seat at 2 (where an R15 sits); it faces -y unless turned."""
+    with b.at(x, y, z, rz=rz):
+        b.box(-0.8, -0.8, 1.75, 0.8, 0.8, 2.0, MAT['brown_h'], 0.03)
+        for sx in (-0.7, 0.45):
+            for sy in (-0.7, 0.45):
+                b.box(sx, sy, 0.0, sx + 0.25, sy + 0.25, 1.75, MAT['brown_v'], 0.0)
+        b.box(-0.8, 0.55, 2.0, 0.8, 0.8, 4.3, MAT['brown_v'], 0.03)
+
+
+def fit_dining(b, x, y, z):
+    """A table for four with its chairs, centred on (x, y)."""
+    fit_table(b, x - 3.0, y - 2.0, x + 3.0, y + 2.0, z)
+    for sx in (-1.5, 1.5):
+        fit_chair(b, x + sx, y - 2.9, z, PI)
+        fit_chair(b, x + sx, y + 2.9, z)
+
+
+def fit_bed(b, x, y, z, rz=0.0):
+    """A bed 4.4 x 7.6, head at +y (turn it with rz)."""
+    with b.at(x, y, z, rz=rz):
+        b.box(-2.2, -3.8, 0.0, 2.2, 3.6, 1.3, MAT['brown_h'], 0.05)
+        b.box(-2.0, -3.6, 1.3, 2.0, 3.5, 2.0, MAT['cream'], 0.08)
+        b.box(-2.06, -3.66, 1.75, 2.06, 1.4, 2.15, MAT['red_ink'], 0.06)
+        b.box(-1.5, 2.1, 2.0, 1.5, 3.2, 2.5, MAT['cream'], 0.12)
+        b.box(-2.3, 3.6, 0.0, 2.3, 3.9, 4.4, MAT['brown_v'], 0.04)
+
+
+def fit_cabinet(b, x0, y0, x1, y1, z, h=7.5):
+    """Wardrobe, cupboard, chest or sideboard: a closed box with a top board."""
+    b.box(x0, y0, z, x1, y1, z + h, MAT['brown_v'], 0.05)
+    b.box(x0 - 0.1, y0 - 0.1, z + h, x1 + 0.1, y1 + 0.1, z + h + 0.3, MAT['brown_h'], 0.04)
+
+
+def fit_stove(b, x, y, z, ztop):
+    """Cast-iron stove, its pipe up to ztop (the ceiling or the roof)."""
+    b.box(x - 1.2, y - 1.0, z + 0.6, x + 1.2, y + 1.0, z + 2.8, MAT['iron'], 0.08)
+    for sx in (-0.95, 0.95):
+        for sy in (-0.75, 0.75):
+            b.box(x + sx - 0.12, y + sy - 0.12, z, x + sx + 0.12, y + sy + 0.12, z + 0.6, MAT['iron'], 0.0)
+    b.lathe((x + 0.5, y + 0.3, z + 2.8), [(0.0, 0.0), (0.3, 0.0), (0.3, ztop - z - 2.8), (0.0, ztop - z - 2.8)], MAT['iron'], 10)
+
+
+def fit_rack(b, x0, x1, y, z, h=5.6):
+    """Clothes rail along x with garments on it (the tailor's)."""
+    for x in (x0, x1 - 0.25):
+        b.box(x, y - 0.7, z, x + 0.25, y + 0.7, z + 0.2, MAT['brown_h'], 0.0)
+        b.box(x, y - 0.12, z, x + 0.25, y + 0.12, z + h, MAT['brown_v'], 0.0)
+    b.box(x0, y - 0.07, z + h - 0.3, x1, y + 0.07, z + h - 0.15, MAT['iron'], 0.0)
+    t = x0 + 0.5
+    while t < x1 - 0.8:
+        m = MAT[rng.choice(('cream', 'red_ink', 'sign_dark', 'leather', 'green_v', 'brown_h', 'light_h'))]
+        L = rng.uniform(2.4, 3.9)
+        b.box(t, y - 0.75, z + h - 0.35 - L, t + 0.26, y + 0.75, z + h - 0.35, m, 0.02)
+        t += rng.uniform(0.32, 0.5)
+
+
+def fit_mirror(b, x, y, z, rz=0.0):
+    """Standing mirror, the glass on its -y face."""
+    with b.at(x, y, z, rz=rz):
+        b.box(-1.3, -0.5, 0.0, 1.3, 0.5, 0.25, MAT['brown_h'], 0.03)
+        b.box(-1.25, -0.1, 0.25, 1.25, 0.1, 7.2, MAT['brown_v'], 0.04)
+        b.box(-1.0, -0.14, 0.6, 1.0, -0.1, 6.9, MAT['glass'], 0.0)
+
+
+def fit_booth(b, w, d, z, h=8.0):
+    """Fitting booth in local space: back along y = 0, sides out to y = -d, the open front at y = -d with a
+    curtain half drawn. Place it with b.at(..., rz) so the back stands against a wall."""
+    b.box(0.0, -d, z, 0.25, 0.0, z + h, MAT['brown_v'], 0.03)
+    b.box(w - 0.25, -d, z, w, 0.0, z + h, MAT['brown_v'], 0.03)
+    b.box(0.25, -0.25, z, w - 0.25, 0.0, z + h, MAT['brown_v'], 0.03)
+    b.box(0.25, -d - 0.05, z + h - 0.3, w - 0.25, -d + 0.05, z + h - 0.18, MAT['iron'], 0.0)
+    b.box(0.25, -d, z + 0.5, 0.25 + 0.45 * w, -d + 0.14, z + h - 0.3, MAT['red_ink'], 0.02)
+
+
+def fit_pegrail(b, x0, x1, y, z, face=-1):
+    """Tack wall: a peg rail with bridles and coiled rope, on a wall along x at y; face = the room's side."""
+    a, c = sorted((y, y + 0.25 * face))
+    b.box(x0, a, z + 6.6, x1, c, z + 7.0, MAT['brown_h'], 0.02)
+    a2, c2 = sorted((y + 0.25 * face, y + 0.5 * face))
+    t = x0 + 0.8
+    while t < x1 - 0.8:
+        if rng.random() < 0.65:
+            b.box(t - 0.12, a2, z + 3.1, t + 0.12, c2, z + 6.8, MAT['leather_dark'], 0.0)   # bridle
+            b.box(t - 0.4, a2, z + 3.5, t + 0.4, c2, z + 3.9, MAT['leather_dark'], 0.0)
+        else:
+            b.box(t - 0.55, a2, z + 4.5, t + 0.55, c2, z + 6.7, MAT['hay'], 0.15)          # coiled rope
+        t += rng.uniform(1.0, 1.5)
+
+
+def fit_bales(b, x0, y0, x1, y1, z, layers=2):
+    """Hay bales stacked in rows (a hayloft)."""
+    for k in range(layers):
+        y = y0
+        while y + 1.6 <= y1:
+            x = x0 + (0.0 if k % 2 == 0 else 1.0)
+            while x + 3.0 <= x1:
+                if rng.random() < 0.85 - 0.25 * k:
+                    b.box(x, y, z + k * 1.4, x + 3.0, y + 1.6, z + (k + 1) * 1.4, MAT['hay'], 0.12)
+                x += 3.1
+            y += 1.7
+
+
+def fit_horse(b, x, y, z=0.0, rz=0.0):
+    """Stand-in horse at the game's size (withers 6.0, about 9.5 nose to tail): only for judging stalls and doors."""
+    m = MAT['figure']
+    with b.at(x, y, z, rz=rz):   # faces -y
+        b.box(-1.2, -3.0, 3.6, 1.2, 3.0, 6.0, m, 0.5)
+        for sx in (-0.75, 0.75):
+            for sy in (-2.3, 2.3):
+                b.box(sx - 0.3, sy - 0.3, 0.0, sx + 0.3, sy + 0.3, 4.0, m, 0.1)
+        b.beam((0.0, -2.6, 5.3), (0.0, -4.2, 7.9), 1.2, 1.5, m)
+        b.beam((0.0, -4.0, 8.2), (0.0, -5.9, 7.0), 0.9, 1.0, m)
+        b.beam((0.0, 3.0, 5.6), (0.0, 3.8, 3.0), 0.5, 0.6, m)
+
+
+def inner_wall(name, g, along, c, a0, a1, zb, top, mats, doors=()):
+    """An inside wall, 0.3 thick on the + side of its line: along 'x' at y = c, or along 'y' at x = c, from a0 to
+    a1. doors: (s0, s1) open doorways 9 tall, in the same coordinate as a0..a1."""
+    b = piece(name, g, 'wall')
+    if along == 'x':
+        with b.at(0.0, c, 0.0):
+            holes = [(s0, s1, zb, zb + 9.0) for s0, s1 in doors]
+            wall(b, 'lap', a0, a1, zb, top, holes, mats)
+            for h in holes:
+                door_frame(b, h, mats['trim'])
+                door_probe(b, h)
+    else:
+        with b.at(c, a1, 0.0, rz=-PI / 2):   # local x runs from a1 back to a0 along y
+            holes = [(a1 - s1, a1 - s0, zb, zb + 9.0) for s0, s1 in doors]
+            wall(b, 'lap', 0.0, a1 - a0, zb, top, holes, mats)
+            for h in holes:
+                door_frame(b, h, mats['trim'])
+                door_probe(b, h)
+    return b
+
+
+# ------------------------------------------------------------------ round 6/7 buildings
+
+
 def general_store(X):
-    """General store: supplies and tools (pan, pick, lasso, lantern), selling loot. One tall story of warm
-    sun-browned boards behind a plain square false front with cream letters, a display window either side of
-    the door, a tin porch with crates and barrels."""
-    W, D = 40.0, 40.0   # 10 x 10 tiles
+    """General store: supplies and tools (pan, pick, lasso, lantern), selling loot. The busiest shop, so the
+    biggest of the new ones: 48 x 48 (12 x 12 tiles), one tall story of warm sun-browned boards behind a square
+    false front. Inside: shelves up both walls and behind the counter, two free-standing aisle runs (head high, so
+    the camera sees over them), the counter across the back with the loading door behind it. The side and back
+    windows sit high, above the 10-stud wall shelves."""
+    W, D = 48.0, 48.0
     g = 'GeneralStore'
     grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
     mats = dict(wall=MAT['sun_even_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
     smats = dict(mats, wall=MAT['sun_even_y'])
-    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('plain', 4, None, False), ('door', 8, 'glazed', False),
-            ('plain', 4, None, False), ('shop', 8, None, False), ('plain', 4, None, False)]
-    tops = [(0, W, 23.0)]
+    shop, plain4 = ('shop', 8, None, False), ('plain', 4, None, False)
+    mods = [plain4, shop, shop, ('door', 8, 'glazed', False), shop, shop, plain4]
+    tops = [(0, W, 24.0)]
     facade(g, g, X, 'lap', mats, [(0.0, mods)], tops, lambda zb: DECK)
     t = piece(f'{g}_Trim', g)
     boxed_front(t, X, tops, MAT['brown_h'])
     for x in (X, X + W):
-        corner(t, x, 0.0, 22.7, MAT['brown_v'], -1 if x == X else 1)
+        corner(t, x, 0.0, 23.7, MAT['brown_v'], -1 if x == X else 1)
     belt(t, X, X + W, STORY, MAT['brown_h'])
-    wall_letters(t, X + 3.0, X + 37.0, 15.8, 20.8, 'GENERAL STORE', 'ROCKEB.TTF', MAT['cream'], -0.06)
+    wall_letters(t, X + 4.0, X + 44.0, 16.2, 21.8, 'GENERAL STORE', 'ROCKEB.TTF', MAT['cream'], -0.06)
     p = piece(f'{g}_Porch', g)
-    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 28.0, X + W - 0.4], 11.0, 12.6, 'tin', 'diag')
-    boardwalk(p, X, X + W, 8.0, [(X + 16.5, X + 23.5)])
-    side_wall(g, g, 'lap', smats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2)],
-              right=[(10, 13.6, 4.2, 10.2)], doors=[(1, 26.0, 32.0)])
-    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gable_top(W, STORY, 14), [(8, 11.6, 4.2, 10.2), (28.4, 32, 4.2, 10.2)], doors=[(17.0, 23.0)])
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 20.0, X + 28.0, X + 36.0, X + W - 0.4], 11.0, 12.6, 'tin', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 20.5, X + 27.5)])
+    hi = lambda a: (a, a + 3.6, 10.4, 13.0)   # high windows, above the wall shelves
+    side_wall(g, g, 'lap', smats, X, W, D, 0.0, STORY, [hi(10), hi(22), hi(34)], right=[hi(10), hi(22)], doors=[(1, 37.0, 43.0)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gable_top(W, STORY, 14), [hi(8), hi(36.4)], doors=[(21.0, 27.0)])
     r = piece(f'{g}_Roof', g)
     gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 14)
-    stovepipe(r, X + 30.0, 26.0, STORY + math.tan(math.radians(14)) * 10.0 - 0.2, 6.0)
+    stovepipe(r, X + 36.0, 40.0, STORY + math.tan(math.radians(14)) * 12.0 - 0.2, 6.0)
     floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
     pr = piece(f'{g}_Props', 'Props')
     barrel(pr, X + 2.2, -6.4, DECK)
     barrel(pr, X + 4.4, -6.7, DECK)
-    crate(pr, X + 30.4, -5.8, DECK)
-    crate(pr, X + 32.8, -5.6, DECK)
-    crate(pr, X + 31.5, -5.7, DECK + 2.2, 2.0)
-    lantern(pr, X + 15.5, -0.3, 10.3)
-    lantern(pr, X + 24.5, -0.3, 10.3)
+    crate(pr, X + 38.4, -5.8, DECK)
+    crate(pr, X + 40.8, -5.6, DECK)
+    crate(pr, X + 39.5, -5.7, DECK + 2.2, 2.0)
+    lantern(pr, X + 19.4, -0.3, 10.3)
+    lantern(pr, X + 28.6, -0.3, 10.3)
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    fit_shelves(f, X + 0.4, 5.0, X + 2.8, 44.0, z, 10.0, 5)             # left wall
+    fit_shelves(f, X + W - 2.8, 5.0, X + W - 0.4, 34.5, z, 10.0, 5)     # right wall, up to the loading door
+    fit_shelves(f, X + 12.0, 9.0, X + 15.0, 31.0, z, 6.0, 3)            # the two aisle runs
+    fit_shelves(f, X + 33.0, 9.0, X + 36.0, 31.0, z, 6.0, 3)
+    fit_counter(f, X + 10.0, 36.0, X + 38.0, 38.6, z)
+    fit_shelves(f, X + 3.0, D - 2.8, X + 20.0, D - 0.4, z, 10.0, 5)     # behind the counter, either side of the back door
+    fit_shelves(f, X + 28.0, D - 2.8, X + 45.0, D - 0.4, z, 10.0, 5)
+    barrel(f, X + 5.0, 2.6, z)
+    barrel(f, X + 7.2, 2.4, z)
+    crate(f, X + 39.6, 1.6, z)
+    crate(f, X + 42.0, 1.8, z)
     sc = piece(f'{g}_People', 'Scale')
-    figure(sc, X + 20.0, -3.0, DECK, 0.1)
-    figure(sc, X + 9.0, -5.0, DECK, -0.6)
+    for x, y, rz in ((X + 24.0, -3.0, 0.1), (X + 9.0, -5.0, -0.6), (X + 24.0, 41.5, 0.0), (X + 20.0, 33.4, PI),
+                     (X + 27.5, 33.8, PI + 0.3), (X + 7.4, 18.0, 1.6), (X + 40.6, 24.0, -1.4), (X + 24.0, 13.0, 0.3),
+                     (X + 21.5, 23.0, 2.8), (X + 30.0, 6.0, -0.4)):
+        figure(sc, x, y, DECK, rz)
 
 
 def tailor(X):
-    """Tailor & Hatter: outfits, hats and dyes, a try-on mirror inside. A front-gable building with no false
-    front (the steep roof shows to the street, a new outline for the town), pale boards like the bank, rake
-    boards up the gable, a plank porch."""
+    """Tailor & Hatter: outfits, hats and dyes. A front-gable building with no false front (the steep roof shows
+    to the street, a new outline for the town), pale boards like the bank, rake boards up the gable, a plank
+    porch. Inside: clothes racks, two fitting booths with curtains, a mirror, the counter and hat shelves."""
     W, D, PITCH = 32.0, 40.0, 35   # 8 x 10 tiles
     g = 'Tailor'
     grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
@@ -2026,8 +2242,8 @@ def tailor(X):
     p = piece(f'{g}_Porch', g)
     porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 20.0, X + W - 0.4], 11.0, 12.6, 'plank', 'diag')
     boardwalk(p, X, X + W, 8.0, [(X + 12.5, X + 19.5)])
-    side_wall(g, g, 'lap', smats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2)])
-    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gtop, [(6, 9.6, 4.2, 10.2), (22.4, 26, 4.2, 10.2)], doors=[(13.0, 19.0)])
+    side_wall(g, g, 'lap', smats, X, W, D, 0.0, STORY, [(10, 13.6, 4.2, 10.2), (26, 29.6, 4.2, 10.2)], right=[(28.0, 31.6, 4.2, 10.2)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, gtop, [], doors=[(13.0, 19.0)])   # hat shelves fill the back wall
     r = piece(f'{g}_Roof', g)
     gable_roof(r, X, X + W, -0.9, D + 0.9, STORY, PITCH)
     stovepipe(r, X + 8.0, 30.0, STORY + math.tan(math.radians(PITCH)) * 8.0 - 0.2, 5.0)
@@ -2036,101 +2252,322 @@ def tailor(X):
     bench(pr, X + 23.0, -2.0, 4.5)
     lantern(pr, X + 12.2, -0.3, 10.3)
     lantern(pr, X + 19.8, -0.3, 10.3)
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    for y in (11.0, 18.5, 26.0):
+        fit_rack(f, X + 3.0, X + 12.5, y, z)
+    for yb in (17.0, 24.5):   # two fitting booths on the right wall, curtains toward the room
+        with f.at(X + W - 0.4, yb, 0.0, rz=-PI / 2):
+            fit_booth(f, 6.5, 6.0, z)
+    fit_mirror(f, X + W - 3.6, 29.0, z)
+    fit_counter(f, X + 8.0, 30.0, X + 24.0, 32.6, z)
+    fit_shelves(f, X + 1.0, D - 2.6, X + 12.0, D - 0.4, z, 9.0, 4)
+    fit_shelves(f, X + 20.0, D - 2.6, X + 31.0, D - 0.4, z, 9.0, 4)
     sc = piece(f'{g}_People', 'Scale')
-    figure(sc, X + 16.0, -3.2, DECK, 0.2)
-    figure(sc, X + 26.0, -5.4, DECK, 1.1)
+    for x, y, rz in ((X + 16.0, -3.2, 0.2), (X + 26.0, -5.4, 1.1), (X + 16.0, 35.5, 0.0), (X + 16.0, 27.4, PI),
+                     (X + 7.6, 14.8, 1.5), (X + 21.0, 21.0, -1.2), (X + 28.4, 25.6, 0.4)):
+        figure(sc, x, y, DECK, rz)
 
 
 def saddlery(X):
-    """Saddlery beside the stables: saddles, bridles and horse gear (horse cosmetics get their own shop). A
-    narrow shop of grey board-and-batten like the gunsmith, a square false front, a saddle on a sawhorse."""
-    W, D = 24.0, 40.0   # 6 x 10 tiles
+    """Saddlery beside the stables: saddles, bridles and horse gear (horse cosmetics get their own shop). Grey
+    board-and-batten like the gunsmith, a square false front, a saddle on a sawhorse out front. 32 wide (it was 24),
+    so saddles stand along both walls and the floor between them stays 27 studs across."""
+    W, D = 32.0, 40.0   # 8 x 10 tiles
     g = 'Saddlery'
     grid(g, 'Ground', X, 0.0, DECK, W, D, STORY)
     mats = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
-    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'plank', False), ('plain', 4, None, False)]
-    tops = [(0, W, 20.5)]
+    mods = [('plain', 4, None, False), ('shop', 8, None, False), ('door', 8, 'plank', False), ('shop', 8, None, False), ('plain', 4, None, False)]
+    tops = [(0, W, 22.0)]
     facade(g, g, X, 'bb', mats, [(0.0, mods)], tops, lambda zb: DECK)
     t = piece(f'{g}_Trim', g)
     boxed_front(t, X, tops, MAT['brown_h'])
     for x in (X, X + W):
-        corner(t, x, 0.0, 20.2, MAT['brown_v'], -1 if x == X else 1)
+        corner(t, x, 0.0, 21.7, MAT['brown_v'], -1 if x == X else 1)
     belt(t, X, X + W, STORY, MAT['brown_h'])   # covers the seam where the wall meets the false front
-    wall_letters(t, X + 2.5, X + 21.5, 15.4, 18.6, 'SADDLERY', 'ROCKEB.TTF', MAT['ink'], -0.15, letter=0.8)
+    wall_letters(t, X + 4.0, X + 28.0, 15.8, 20.0, 'SADDLERY', 'ROCKEB.TTF', MAT['ink'], -0.15, letter=0.8)
     p = piece(f'{g}_Porch', g)
-    porch(p, X, X + W, 7.0, [X + 0.4, X + 12.0, X + W - 0.4], 10.6, 12.4, 'plank', 'diag')
-    boardwalk(p, X, X + W, 7.0, [(X + 13.5, X + 18.5)])
+    porch(p, X, X + W, 7.0, [X + 0.4, X + 12.0, X + 20.0, X + W - 0.4], 10.6, 12.4, 'plank', 'diag')
+    boardwalk(p, X, X + W, 7.0, [(X + 12.5, X + 19.5)])
     side_wall(g, g, 'bb', mats, X, W, D, 0.0, STORY, [(12, 15.6, 4.2, 10.2), (28, 31.6, 4.2, 10.2)])
-    rear_wall(g, g, 'bb', mats, X, W, D, 0.0, gable_top(W, STORY, 24), [(15.0, 18.6, 4.2, 10.2)], doors=[(4.0, 10.0)])
+    rear_wall(g, g, 'bb', mats, X, W, D, 0.0, gable_top(W, STORY, 24), [], doors=[(24.0, 30.0)])   # to the stable yard
     r = piece(f'{g}_Roof', g)
     gable_roof(r, X, X + W, 0.4, D + 0.8, STORY, 24)
-    stovepipe(r, X + 6.0, 28.0, STORY + math.tan(math.radians(24)) * 6.0 - 0.2, 5.0)
+    stovepipe(r, X + 8.0, 28.0, STORY + math.tan(math.radians(24)) * 8.0 - 0.2, 5.0)
     floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
     pr = piece(f'{g}_Props', 'Props')
     saddle_stand(pr, X + 4.2, -3.6, DECK, 0.15)
-    barrel(pr, X + 21.6, -5.6, DECK)
-    lantern(pr, X + 12.4, -0.3, 10.3)
+    barrel(pr, X + 29.6, -5.0, DECK)
+    lantern(pr, X + 11.4, -0.3, 10.3)
+    lantern(pr, X + 20.6, -0.3, 10.3)
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    for y in (7.0, 12.5, 18.0, 23.5):
+        saddle_stand(f, X + 1.7, y, z, PI / 2)        # saddles along both walls
+        saddle_stand(f, X + W - 1.7, y, z, PI / 2)
+    saddle_stand(f, X + 16.0, 16.0, z)               # and one out on the floor
+    fit_counter(f, X + 8.0, 29.0, X + 24.0, 31.6, z)
+    fit_pegrail(f, X + 1.0, X + 22.5, D - 0.4, z, -1)              # bridles and rope on the back wall
+    fit_shelves(f, X + W - 2.8, 26.5, X + W - 0.4, 36.5, z, 9.0, 4)
     sc = piece(f'{g}_People', 'Scale')
-    figure(sc, X + 9.0, -4.6, DECK, -0.5)
+    for x, y, rz in ((X + 9.0, -4.6, -0.5), (X + 16.0, 34.5, 0.0), (X + 16.0, 26.6, PI), (X + 6.4, 15.0, 1.4),
+                     (X + 25.4, 10.0, -1.6), (X + 12.0, 21.5, 2.4)):
+        figure(sc, x, y, DECK, rz)
 
 
-def motel(X):
-    """Motel (Pioneertown's): an office block with a square false front and the sign, and a long low wing of
-    guest rooms beside it, each room its own numbered door off one shared porch. Rooms are 16 x 16 (4 x 4
-    tiles), so each can become a player's room later; the office is where you would set your home spawn.
-    The office walls stand 18 high so its eaves clear the wing roof, whose ridge runs along the street."""
-    g = 'Motel'
-    OW, OD, OH = 16.0, 24.0, 18.0   # office: 4 x 6 tiles
-    RW, RD, N, PITCH = 16.0, 16.0, 3, 12
-    XW, WW = X + OW, RW * N
+def hotel(X):
+    """Hotel: two stories behind a tall square false front, the boards of the saloon. Ground floor: the lobby with
+    a waiting area round the stove, the reception desk facing the door, the stair straight ahead, and a dining
+    room behind. Upper floor: a hall across the building at the top of the stair, two big front suites and three
+    rooms off it. Five rooms in all; each door could later lead to a player's own copy of the room, so the
+    building never needs more. 48 x 52 (12 x 13 tiles)."""
+    W, D = 48.0, 52.0
+    g = 'Hotel'
+    F2 = STORY + 0.3                # upper floor top
+    HALL0, HALL1 = 28.0, 36.0       # the upper hall runs across the building between these
     mats = dict(wall=MAT['sal_h'], trim=MAT['sal_v'], door=MAT['brown_v'], run=(60.0, 60.0))
     smats = dict(mats, wall=MAT['sal_y'])
-    # the office
-    grid(g, 'Office', X, 0.0, DECK, OW, OD, OH)
-    otops = [(0, OW, 23.0)]
-    facade(f'{g}_Office', g, X, 'lap', mats, [(0.0, [('shop', 8, None, False), ('door', 8, 'glazed', False)])], otops, lambda zb: DECK)
+    shop, win, plain4 = ('shop', 8, None, False), ('window', 8, None, False), ('plain', 4, None, False)
+    low = [plain4, shop, shop, ('door', 8, 'glazed', False), shop, shop, plain4]
+    up = [plain4, win, win, win, win, win, plain4]   # the middle window lights the stair
+    tops = [(0, W, 35.5)]
+    facade(g, g, X, 'lap', mats, [(0.0, low), (STORY, up)], tops, lambda zb: DECK if zb == 0 else zb + 0.3)
     t = piece(f'{g}_Trim', g)
-    boxed_front(t, X, otops, MAT['brown_h'])
-    corner(t, X, 0.0, 22.7, MAT['sal_v'], -1)
-    corner(t, XW, 14.6, 22.7, MAT['sal_v'], 1)   # above the wing roof
-    wall_letters(t, X + 1.4, X + 14.6, 16.8, 21.2, 'MOTEL', 'ROCKEB.TTF', MAT['cream'], -0.06, letter=0.72)
-    side_wall(f'{g}_Office', g, 'lap', smats, X, OW, OD, 0.0, OH, [(8.2, 11.8, 4.2, 10.2)], right=[(18.6, 22.2, 4.2, 10.2)], corners=(-1,))
-    rear_wall(f'{g}_Office', g, 'lap', mats, X, OW, OD, 0.0, gable_top(OW, OH, 24), [(6.2, 9.8, 4.2, 10.2)])
-    r = piece(f'{g}_Roof', g)
-    gable_roof(r, X, XW, 0.4, OD + 0.8, OH, 24)
-    stovepipe(r, X + 4.0, 16.0, OH + math.tan(math.radians(24)) * 4.0 - 0.2, 5.0)
-    floor_planks(piece(f'{g}_OfficeFloor', g), X + 0.25, XW - 0.25, 0.25, OD - 0.25, DECK)
-    # the wing: three rooms, a door and a window each, numbered beside the door
-    facade(f'{g}_Rooms', g, XW, 'lap', mats, [(0.0, [('door', 8, 'plank', False), ('window', 8, None, False)] * N)], [], lambda zb: DECK)
-    for k in range(N):
-        nt = piece(f'{g}_Room{k + 1}Trim', g)
-        wall_letters(nt, XW + RW * k + 7.75, XW + RW * k + 9.55, 6.6, 8.6, str(k + 1), 'ROCKEB.TTF', MAT['cream'], -0.06, letter=0.8)
-        grid(g, 'Room' + 'ABC'[k], XW + RW * k, 0.0, DECK, RW, RD, STORY)
-    side_wall(f'{g}_Rooms', g, 'lap', smats, XW, WW, RD, 0.0, gable_top(RD, STORY, PITCH), right=[(6.2, 9.8, 4.2, 10.2)], sides=(1,))
-    rear_wall(f'{g}_Rooms', g, 'lap', mats, XW, WW, RD, 0.0, STORY, [(RW * k + 6.2, RW * k + 9.8, 4.2, 10.2) for k in range(N)])
-    for k in range(1, N):   # walls between the rooms, from the floor up under the roof
-        pw = piece(f'{g}_RoomsWall{k}', g, 'wall')
-        with pw.at(XW + RW * k, RD, 0, rz=-PI / 2):
-            wall(pw, 'lap', 0.3, RD - 0.3, DECK, gable_top(RD, STORY, PITCH), [], smats)
-    floor_planks(piece(f'{g}_RoomsFloor', g), XW, XW + WW - 0.25, 0.25, RD - 0.25, DECK)
-    rr = piece(f'{g}_RoomsRoof', g)
-    with rr.at(XW + WW + 0.4, 0.0, 0.0, rz=PI / 2):   # turned so the ridge runs along the street
-        gable_roof(rr, 0.0, RD, 0.0, WW + 0.4, STORY, PITCH)
-    # one porch along the whole front
+    boxed_front(t, X, tops, MAT['brown_h'])
+    for x in (X, X + W):
+        corner(t, x, 0.0, 35.2, MAT['sal_v'], -1 if x == X else 1)
+    belt(t, X, X + W, STORY, MAT['sal_h'])
+    wall_letters(t, X + 9.0, X + 39.0, 29.0, 34.0, 'HOTEL', 'ROCKEB.TTF', MAT['cream'], -0.06, letter=0.72)
     p = piece(f'{g}_Porch', g)
-    posts = [X + 0.4] + [XW + RW * k for k in range(N)] + [XW + WW - 0.4]
-    porch(p, X, XW + WW, 8.0, posts, 11.0, 12.6, 'plank', 'diag')
-    boardwalk(p, X, XW + WW, 8.0, [(X + 9.5, X + 14.5), (XW + RW + 1.5, XW + RW + 6.5)])
+    porch(p, X, X + W, 8.0, [X + 0.4, X + 12.0, X + 20.0, X + 28.0, X + 36.0, X + W - 0.4], 11.0, 12.6, 'plank', 'diag')
+    boardwalk(p, X, X + W, 8.0, [(X + 20.5, X + 27.5)])
+    lw = lambda a, z0=0.0: (a, a + 3.6, z0 + 4.2, z0 + 10.2)
+    side_wall(f'{g}_G', g, 'lap', smats, X, W, D, 0.0, STORY, [lw(10), lw(20), lw(36), lw(44)], right=[lw(6), lw(36), lw(44)])
+    side_wall(f'{g}_U', g, 'lap', smats, X, W, D, STORY, 2 * STORY, [lw(8, STORY), lw(18, STORY), lw(30.2, STORY), lw(42, STORY)])
+    rear_wall(f'{g}_G', g, 'lap', mats, X, W, D, 0.0, STORY, [lw(6), lw(38.4)], doors=[(21.0, 27.0)])
+    rear_wall(f'{g}_U', g, 'lap', mats, X, W, D, STORY, gable_top(W, 2 * STORY, 14), [lw(16 * k + 6.2, STORY) for k in range(3)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, 0.4, D + 0.8, 2 * STORY, 14)
+    stovepipe(r, X + 4.5, 23.3, 2 * STORY + math.tan(math.radians(14)) * 4.5 - 0.2, 5.0)
+    # floors, the stair straight ahead from the door, the walls inside
+    floor_planks(piece(f'{g}_Floor1', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    st = piece(f'{g}_Stairs', g)
+    top_y = stairs(st, X + 20.75, X + 27.25, 8.0, DECK, F2)
+    floor_planks(piece(f'{g}_Floor2', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, F2, cut=(X + 20.3, X + 27.7, 0.0, top_y))
+    ce = piece(f'{g}_Ceiling', g)   # closes the rooms under the roof
+    ce.box(X + 0.25, 0.25, 2 * STORY, X + W - 0.25, D - 0.25, 2 * STORY + 0.3, MAT['brown_y'], 0.0)
+    inner_wall(f'{g}_GWallDining', g, 'x', HALL0, X + 0.3, X + W - 0.3, DECK, STORY - 0.15, mats, doors=[(X + 7.0, X + 13.0), (X + 37.0, X + 43.0)])
+    U0, U1 = F2, 2 * STORY
+    inner_wall(f'{g}_UWallStairL', g, 'y', X + 20.0, 0.3, HALL0, U0, U1, smats)
+    inner_wall(f'{g}_UWallStairR', g, 'y', X + 27.7, 0.3, HALL0, U0, U1, smats)
+    # the suites' back walls stand on the street side of the tile line, so the hall is a full 8 clear
+    inner_wall(f'{g}_UWallSuite1', g, 'x', HALL0 - 0.3, X + 0.3, X + 20.0, U0, U1, mats, doors=[(X + 13.0, X + 19.0)])
+    inner_wall(f'{g}_UWallSuite2', g, 'x', HALL0 - 0.3, X + 28.0, X + W - 0.3, U0, U1, mats, doors=[(X + 29.0, X + 35.0)])
+    inner_wall(f'{g}_UWallRooms', g, 'x', HALL1, X + 0.3, X + W - 0.3, U0, U1, mats, doors=[(X + 16 * k + 9.0, X + 16 * k + 15.0) for k in range(3)])
+    for k in (1, 2):
+        inner_wall(f'{g}_UWallRoom{k}', g, 'y', X + 16.0 * k, HALL1 + 0.3, D - 0.3, U0, U1, smats)
+    stair = tiles_over(X, 0.0, X + 20.75, X + 27.25, 8.0, top_y)
+    grid(g, 'Lobby', X, 0.0, DECK, W, HALL0, STORY, stair)
+    grid(g, 'Dining', X, HALL0, DECK, W, D - HALL0, STORY)
+    grid(g, 'Suite1', X, 0.0, F2, 20.0, HALL0, 2 * STORY)
+    grid(g, 'Suite2', X + 28.0, 0.0, F2, 20.0, HALL0, 2 * STORY)
+    grid(g, 'Hall', X, HALL0, F2, W, HALL1 - HALL0, 2 * STORY)
+    for k in range(3):
+        grid(g, f'Room{k + 1}', X + 16.0 * k, HALL1, F2, 16.0, D - HALL1, 2 * STORY)
     pr = piece(f'{g}_Props', 'Props')
     barrel(pr, X + 1.8, -6.2, DECK)
-    for k in range(N):
-        bench(pr, XW + RW * k + 10.0, -2.0, 4.0)
-        lantern(pr, XW + RW * k + 8.65, -0.3, 10.3)
+    bench(pr, X + 4.0, -2.0, 6.0)
+    bench(pr, X + 38.0, -2.0, 6.0)
+    lantern(pr, X + 19.4, -0.3, 10.3)
+    lantern(pr, X + 28.6, -0.3, 10.3)
+    # ground floor: waiting area, reception, dining room
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    bench(f, X + 3.0, 6.0, 9.0)
+    bench(f, X + 3.0, 16.4, 9.0)
+    fit_table(f, X + 4.5, 9.2, X + 10.5, 13.2, z, 2.2)
+    fit_chair(f, X + 14.2, 11.2, z, -PI / 2)
+    fit_stove(f, X + 4.0, 23.0, z, STORY - 0.1)
+    fit_counter(f, X + 32.0, 18.0, X + 46.0, 20.6, z)     # the reception desk, facing the door
+    fit_counter(f, X + 32.0, 20.6, X + 34.6, 25.0, z)     # and its return
+    f.box(X + 38.0, 18.5, z + 3.6, X + 40.2, 20.0, z + 3.8, MAT['sign_dark'], 0.02)   # the register
+    f.box(X + 47.3, 21.5, z + 4.5, X + 47.7, 27.0, z + 8.6, MAT['brown_h'], 0.02)     # key board
+    for i in range(5):
+        for j in range(2):
+            f.box(X + 47.1, 22.2 + i * 1.0, z + 5.4 + j * 1.8, X + 47.3, 22.5 + i * 1.0, z + 6.3 + j * 1.8, MAT['brass'], 0.0)
+    for x, y in ((X + 8.0, 38.0), (X + 8.0, 46.5), (X + 24.0, 42.0), (X + 40.0, 38.0), (X + 40.0, 46.5)):
+        fit_dining(f, x, y, z)
+    fit_cabinet(f, X + 0.4, 29.5, X + 2.4, 34.5, z, 3.6)   # sideboard
     sc = piece(f'{g}_People', 'Scale')
-    figure(sc, X + 12.0, -3.0, DECK, 0.2)
-    figure(sc, XW + RW + 4.0, -4.6, DECK, -0.5)
-    for k in range(N):
-        figure(sc, XW + RW * k + 8.0, 9.0, DECK, rng.uniform(-PI, PI))
+    for x, y, rz in ((X + 24.0, -3.0, 0.1), (X + 12.0, -5.2, -0.6), (X + 24.0, 3.5, 0.0), (X + 38.5, 14.0, PI),
+                     (X + 41.0, 14.5, PI + 0.4), (X + 40.0, 23.5, 0.0), (X + 16.5, 9.0, 1.2), (X + 24.0, 47.5, 2.0)):
+        figure(sc, x, y, DECK, rz)
+    # upper floor: suites and rooms
+    fu = piece(f'{g}_FitU', 'Scale')
+    for sx, xo in ((1, X), (-1, X + W)):   # the two suites mirror each other
+        fit_bed(fu, xo + sx * 5.0, 23.2, F2)
+        a, c = sorted((xo + sx * 0.4, xo + sx * 2.4))
+        fit_cabinet(fu, a, 12.5, c, 16.5, F2)                                      # wardrobe
+        a, c = sorted((xo + sx * 6.0, xo + sx * 10.0))
+        fit_table(fu, a, 3.0, c, 6.0, F2)
+        fit_chair(fu, xo + sx * 8.0, 7.2, F2)
+        a, c = sorted((xo + sx * 10.5, xo + sx * 13.0))
+        fit_cabinet(fu, a, 25.0, c, 27.6, F2, 3.4)                                 # washstand
+    for k in range(3):
+        x0 = X + 16.0 * k
+        fit_bed(fu, x0 + 4.5, 47.4, F2)
+        fit_cabinet(fu, x0 + 2.6, 41.0, x0 + 6.4, 42.6, F2, 2.0)                   # chest at the bed's foot
+        fit_table(fu, x0 + 10.0, 46.0, x0 + 13.5, 49.0, F2, 2.8)
+        fit_chair(fu, x0 + 11.8, 44.6, F2, PI)
+    su = piece(f'{g}_PeopleU', 'Scale')
+    for x, y, rz in ((X + 24.0, 31.0, 0.0), (X + 40.0, 32.0, -1.5), (X + 9.0, 15.0, 0.8), (X + 24.0, 44.0, 2.4)):
+        figure(su, x, y, F2, rz)
+
+
+def house(X):
+    """Filler house, a real home and not just a front: one story of grey lap boards under a side-gable roof, a
+    porch across the front. Inside: the front room (stove, table, dry sink, cupboard), a bedroom, and a pantry with
+    the back door. 32 x 40 (8 x 10 tiles)."""
+    W, D, PITCH = 32.0, 40.0, 26
+    g = 'House'
+    mats = dict(wall=MAT['wood_h'], trim=MAT['brown_v'], door=MAT['brown_v'], run=(60.0, 60.0))
+    smats = dict(mats, wall=MAT['wood_y'])
+    win = ('window', 8, None, False)
+    mods = [('plain', 4, None, False), win, ('door', 8, 'plank', False), win, ('plain', 4, None, False)]
+    facade(g, g, X, 'lap', mats, [(0.0, mods)], [], lambda zb: DECK)
+    t = piece(f'{g}_Trim', g)
+    for x in (X, X + W):
+        corner(t, x, 0.0, STORY, MAT['brown_v'], -1 if x == X else 1)
+    p = piece(f'{g}_Porch', g)
+    porch(p, X, X + W, 7.0, [X + 0.4, X + 12.0, X + 20.0, X + W - 0.4], 10.6, 12.4, 'plank', 'diag')
+    boardwalk(p, X, X + W, 7.0, [(X + 12.5, X + 19.5)])
+    w = lambda a: (a, a + 3.6, 4.2, 10.2)
+    side_wall(g, g, 'lap', smats, X, W, D, 0.0, gable_top(D, STORY, PITCH), [w(10), w(30)], right=[w(10)])
+    rear_wall(g, g, 'lap', mats, X, W, D, 0.0, STORY, [w(8)], doors=[(23.0, 29.0)])
+    r = piece(f'{g}_Roof', g)
+    with r.at(X + W + 0.6, 0.0, 0.0, rz=PI / 2):   # side gables: the ridge runs along the street
+        gable_roof(r, 0.0, D, 0.0, W + 1.2, STORY, PITCH)
+    zr = lambda y: STORY + math.tan(math.radians(PITCH)) * min(y, D - y)
+    stovepipe(r, X + 27.5, 17.3, zr(17.3) - 0.2, 4.0)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    inner_wall(f'{g}_WallBack', g, 'x', 24.0, X + 0.3, X + W - 0.3, DECK, STORY, mats, doors=[(X + 6.0, X + 12.0), (X + 23.0, X + 29.0)])
+    inner_wall(f'{g}_WallBed', g, 'y', X + 20.0, 24.3, D - 0.3, DECK, STORY, smats)
+    grid(g, 'Front', X, 0.0, DECK, W, 24.0, STORY)
+    grid(g, 'Bedroom', X, 24.0, DECK, 20.0, D - 24.0, STORY)
+    grid(g, 'Pantry', X + 20.0, 24.0, DECK, W - 20.0, D - 24.0, STORY)
+    pr = piece(f'{g}_Props', 'Props')
+    bench(pr, X + 22.5, -2.0, 4.5)
+    barrel(pr, X + 2.2, -5.4, DECK)
+    f = piece(f'{g}_Fit', 'Scale')
+    z = DECK
+    fit_dining(f, X + 10.0, 14.0, z)
+    fit_stove(f, X + 27.0, 17.0, z, zr(17.3) - 0.3)
+    fit_counter(f, X + 14.0, 21.2, X + 20.0, 23.8, z, 3.4)    # dry sink
+    fit_cabinet(f, X + 29.6, 1.5, X + 31.6, 6.0, z, 7.0)      # cupboard
+    fit_chair(f, X + 4.0, 4.2, z, PI * 0.75)
+    fit_bed(f, X + 5.0, 35.4, z)
+    fit_cabinet(f, X + 15.5, 35.5, X + 19.6, 39.5, z)          # wardrobe
+    fit_cabinet(f, X + 3.0, 29.4, X + 7.0, 31.0, z, 2.2)       # chest at the bed's foot
+    fit_shelves(f, X + W - 2.6, 25.5, X + W - 0.4, 34.5, z, 8.0, 4)   # pantry shelves
+    barrel(f, X + 21.8, 26.6, z)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 16.0, -3.0, 0.2), (X + 10.0, 8.6, 0.5), (X + 24.0, 12.0, -1.0), (X + 9.0, 28.0, 2.6)):
+        figure(sc, x, y, DECK, rz)
+
+
+def barn(X):
+    """Barn behind Main Street: four 12 x 12 stalls a side either side of a 16-wide aisle, a hayloft over the stalls
+    and a ladder up, big sliding doors on the gable end (16 x 14: a rider fits through), a hay door and hay beam
+    above. The floor sits nearly at the ground so horses walk straight in. 40 x 48 (10 x 12 tiles)."""
+    W, D, EAVE, PITCH = 40.0, 48.0, 16.0, 38
+    g = 'Barn'
+    FL, LOFT = 0.3, 12.6
+    mats = dict(wall=MAT['sun_v'], batten=MAT['sun_v'], trim=MAT['brown_v'])
+    gtop = gable_top(W, EAVE, PITCH)
+    fw = piece(f'{g}_Front', g, 'wall')
+    big = (X + 12.0, X + 28.0, FL, FL + 14.0)
+    hay = (X + 16.5, X + 23.5, 18.5, 25.0)
+    wall(fw, 'bb', X, X + W, -0.7, lambda x: gtop(x - X), [big, hay], mats)
+    casing(fw, 'bb', big, mats, sill=False)
+    casing(fw, 'bb', hay, mats, sill=False)
+    door_frame(fw, big, mats['trim'])
+    door_probe(fw, big)
+    door_plank(piece(f'{g}_HayDoor', g, 'door'), hay, mats['trim'], MAT['dark_v'])
+    dr = piece(f'{g}_Doors', g, 'door')   # two sliding leaves, slid open either side of the doorway
+    dr.box(X + 3.0, -1.0, FL + 14.6, X + 37.0, -0.72, FL + 15.0, MAT['iron'], 0.02)   # the track
+    for x0 in (X + 3.6, X + 28.4):
+        dr.box(x0, -0.7, FL + 0.2, x0 + 8.0, -0.4, FL + 14.4, MAT['brown_v'], 0.03)
+        for a in (x0, x0 + 7.5):
+            dr.box(a, -0.9, FL + 0.2, a + 0.5, -0.7, FL + 14.4, MAT['brown_h'], 0.02)
+        for zz in (FL + 0.2, FL + 6.9, FL + 13.9):
+            dr.box(x0, -0.9, zz, x0 + 8.0, -0.7, zz + 0.5, MAT['brown_h'], 0.02)
+        dr.beam((x0 + 0.5, -0.8, FL + 0.7), (x0 + 7.5, -0.8, FL + 6.9), 0.5, 0.2, MAT['brown_h'], up=(0, 1, 0))
+        dr.beam((x0 + 0.5, -0.8, FL + 7.4), (x0 + 7.5, -0.8, FL + 13.9), 0.5, 0.2, MAT['brown_h'], up=(0, 1, 0))
+    hh = piece(f'{g}_Hood', g)   # hay beam, pulley and its little roof over the hay door
+    hh.box(X + 19.55, -4.6, 27.3, X + 20.45, 0.3, 28.1, MAT['brown_h'], 0.04)
+    hh.beam((X + 20.0, -2.2, 30.0), (X + 17.3, -2.2, 27.9), 4.6, 0.22, MAT['brown_h'], 0.02)
+    hh.beam((X + 20.0, -2.2, 30.0), (X + 22.7, -2.2, 27.9), 4.6, 0.22, MAT['brown_h'], 0.02)
+    hh.lathe((X + 19.8, -3.8, 26.6), [(0.0, 0.0), (0.45, 0.0), (0.45, 0.4), (0.0, 0.4)], MAT['brown_h'], 12, 'X')
+    hh.box(X + 19.93, -3.85, 26.9, X + 20.07, -3.75, 27.3, MAT['iron'], 0.0)
+    hh.box(X + 19.95, -4.3, 16.5, X + 20.05, -4.2, 26.6, MAT['hay'], 0.0)
+    sw = [(4.2, 7.8, 7.0, 10.0), (16.2, 19.8, 7.0, 10.0), (28.2, 31.8, 7.0, 10.0), (40.2, 43.8, 7.0, 10.0),
+          (10.2, 13.8, 13.2, 15.4), (34.2, 37.8, 13.2, 15.4)]   # a window per stall, two for the loft
+    side_wall(g, g, 'bb', mats, X, W, D, -0.7, EAVE, sw)
+    rear_wall(g, g, 'bb', mats, X, W, D, -0.7, gtop, [(18.2, 21.8, 20.0, 23.0)], doors=[(16.0, 24.0)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + W, -0.9, D + 0.9, EAVE, PITCH)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.3, X + W - 0.3, 0.3, D - 0.3, FL)
+    s = piece(f'{g}_Stalls', g)
+    for xa, xb, xf in ((X + 0.3, X + 12.0, X + 12.0), (X + 28.0, X + W - 0.3, X + 27.7)):
+        for y in (12.0, 24.0, 36.0):   # plank walls between the stalls
+            s.box(xa, y - 0.15, FL, xb, y + 0.15, FL + 6.0, MAT['brown_h'], 0.03)
+            solid(s, xa, y - 0.15, FL, xb, y + 0.15, FL + 6.0)
+        for y0 in (0.0, 12.0, 24.0, 36.0):   # stall fronts on the aisle, a 5-wide way in to each
+            for a, c in ((y0 + 0.3, y0 + 3.5), (y0 + 8.5, y0 + 11.7 if y0 < 36.0 else D - 0.3)):
+                s.box(xf, a, FL, xf + 0.3, c, FL + 5.0, MAT['brown_h'], 0.03)
+                solid(s, xf, a, FL, xf + 0.3, c, FL + 5.0)
+    for xc in (X + 12.15, X + 27.85):   # posts and edge beams carry the loft
+        for y in (0.7, 12.0, 24.0, 36.0, D - 0.7):
+            s.box(xc - 0.4, y - 0.4, FL, xc + 0.4, y + 0.4, LOFT - 0.4, MAT['brown_v'], 0.05)
+            solid(s, xc - 0.4, y - 0.4, FL, xc + 0.4, y + 0.4, LOFT - 0.4)
+        s.box(xc - 0.4, 0.3, LOFT - 1.3, xc + 0.4, D - 0.3, LOFT - 0.4, MAT['brown_h'], 0.04)
+    lo = piece(f'{g}_Loft', g)
+    for a, c in ((X + 0.3, X + 12.55), (X + 27.45, X + W - 0.3)):
+        floor_planks(lo, a, c, 0.3, D - 0.3, LOFT)
+        for y in range(4, int(D), 4):   # joists
+            lo.box(a, y - 0.25, LOFT - 1.0, c, y + 0.25, LOFT - 0.4, MAT['brown_h'], 0.02)
+    ld = piece(f'{g}_Ladder', g)   # in game it climbs only with a TrussPart (or rung colliders) behind it
+    for y in (42.0, 44.0):
+        ld.box(X + 12.6, y, FL, X + 12.9, y + 0.25, LOFT + 3.0, MAT['brown_v'], 0.02)
+    zz = FL + 1.0
+    while zz < LOFT + 2.6:
+        ld.box(X + 12.65, 42.0, zz, X + 12.85, 44.25, zz + 0.18, MAT['brown_h'], 0.0)
+        zz += 1.0
+    for k in range(4):
+        grid(g, f'StallL{k + 1}', X, 12.0 * k, FL, 12.0, 12.0, LOFT - 0.4)
+        grid(g, f'StallR{k + 1}', X + 28.0, 12.0 * k, FL, 12.0, 12.0, LOFT - 0.4)
+    grid(g, 'Aisle', X + 12.0, 0.0, FL, 16.0, D, EAVE)
+    grid(g, 'LoftL', X, 0.0, LOFT, 12.0, D, EAVE)
+    grid(g, 'LoftR', X + 28.0, 0.0, LOFT, 12.0, D, EAVE)
+    pr = piece(f'{g}_Props', 'Props')
+    trough(pr, X + 1.0, -6.6)
+    hitch_rail(pr, X + 30.0, -7.0, 8.0)
+    f = piece(f'{g}_Fit', 'Scale')
+    for y0 in (12.0, 24.0, 36.0):   # straw bedding in the stalls
+        f.box(X + 0.8, y0 + 0.6, FL, X + 11.4, y0 + 11.4, FL + 0.25, MAT['hay'], 0.1)
+        f.box(X + 28.6, y0 - 11.4, FL, X + 39.2, y0 - 0.6, FL + 0.25, MAT['hay'], 0.1)
+    fit_horse(f, X + 6.2, 6.0, FL, PI / 2)            # heads over the stall fronts, into the aisle
+    fit_horse(f, X + 6.2, 30.0, FL, PI / 2)
+    fit_horse(f, X + W - 6.2, 18.0, FL, -PI / 2)
+    fit_horse(f, X + 20.0, 10.0, FL)                  # a rider coming in through the doors
+    fl = piece(f'{g}_FitLoft', 'Scale')
+    fit_bales(fl, X + 0.6, 1.0, X + 11.6, 20.0, LOFT, 2)
+    fit_bales(fl, X + 28.4, 26.0, X + 39.4, 47.0, LOFT, 3)
+    figure(fl, X + 6.0, 30.0, LOFT, 0.6)               # someone up in the loft (hidden with it)
+    sc = piece(f'{g}_People', 'Scale')
+    figure(sc, X + 20.0, 10.6, FL + 4.4, 0.0)          # the rider
+    for x, y, z, rz in ((X + 22.0, -4.0, 0.0, 0.3), (X + 15.0, 40.0, FL, 1.2), (X + 22.0, 30.0, FL, -2.0)):
+        figure(sc, x, y, z, rz)
 
 
 # ------------------------------------------------------------------ tiling textures (export)
@@ -2394,9 +2831,15 @@ def hills():
     COLL.objects.link(bpy.data.objects.new('Hills', me))
 
 
-def shoot(cam, name, loc, target, lens=35, res=(1600, 1000), ortho=None, hide=()):
+def shoot(cam, name, loc, target, lens=35, res=(1600, 1000), ortho=None, hide=(), sun=None):
+    """sun: (tilt from straight down, turn) in degrees for this shot only; the cutaways use a high sun so the
+    walls don't shade half the floor."""
     if ONLY and name not in ONLY:
         return
+    so = bpy.data.objects['Sun']
+    keep = so.rotation_euler.copy()
+    if sun:
+        so.rotation_euler = (math.radians(sun[0]), 0, math.radians(sun[1]))
     cam.location = Vector(loc)
     cam.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
     cam.data.type = 'ORTHO' if ortho else 'PERSP'
@@ -2411,6 +2854,7 @@ def shoot(cam, name, loc, target, lens=35, res=(1600, 1000), ortho=None, hide=()
     SC.render.resolution_x, SC.render.resolution_y = res
     SC.render.filepath = os.path.join(OUT, name + '.png')
     bpy.ops.render.render(write_still=True)
+    so.rotation_euler = keep
     print('RENDERED', name)
 
 
@@ -2427,12 +2871,14 @@ def main():
     saloon(46.0)
     bank(112.0)
     jail(162.0)
-    if not EXPORT:   # round 6 designs: renders only until approved (then: BUILDINGS in rbx_export, a SidingSun tile)
+    if not EXPORT:   # round 6/7 designs: renders only until approved (then: BUILDINGS in rbx_export, new tiles)
         new_materials()
         general_store(214.0)
-        tailor(266.0)
-        saddlery(310.0)
-        motel(346.0)
+        tailor(274.0)
+        saddlery(318.0)
+        hotel(362.0)
+        house(422.0)
+        barn(466.0)
     if EXPORT:   # tools/buildings/rbx_export.py: textures, UVs, z-fight check, one .glb per building
         sys.dont_write_bytecode = True
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -2460,13 +2906,28 @@ def main():
     shoot(cam, 'bank', (116, -50, 7), (132, 0, 13), 30)
     shoot(cam, 'jail', (184, -50, 6.5), (186, 0, 10.5), 30)
     shoot(cam, 'detail', (5.0, -19.0, 5.2), (13.5, -2.0, 6.6), 38)
-    shoot(cam, 'street_new', (312, -140, 11.0), (312, 0, 15.0), 22, (1900, 760))
-    shoot(cam, 'general', (200, -52, 7.0), (234, 0, 12.0), 30)
-    shoot(cam, 'tailor', (254, -46, 7.0), (282, 0, 14.0), 30)
-    shoot(cam, 'saddlery', (300, -36, 6.5), (322, 0, 10.5), 32)
-    shoot(cam, 'saddle', (311, -15, 5.0), (314.5, -3.6, 3.6), 45, (1200, 900))
-    shoot(cam, 'motel', (352, -74, 9.0), (378, 0, 11.0), 26)
-    shoot(cam, 'motel_rooms', (366, -30, 48), (380, 10, 0), 28, hide=('Motel_Roof', 'Motel_RoomsRoof', 'Motel_Porch'))
+    def inside(name, cx, cy, depth, hide, z0=0.0, lens=36.0):   # roof (and front) off, looking down into the rooms
+        d = (depth + 8.0) / 0.9 * lens / 36.0 * 1.25            # frames the whole depth of the plan, with a margin
+        shoot(cam, name, (cx - d * 0.12, cy - d * 0.5, z0 + d * 0.88), (cx, cy, z0), lens, hide=hide, sun=(14, -40))
+    cut = lambda g, *more: tuple(f'{g}_{p}' for p in ('Roof', 'Parapet', 'Trim', 'Porch', 'S0') + more)
+    shoot(cam, 'street_new', (312, -150, 12.0), (312, 0, 17.0), 22, (1900, 760))
+    shoot(cam, 'backlot', (452, -100, 9.0), (466, 0, 12.0), 26)
+    shoot(cam, 'general', (200, -62, 8.0), (240, 0, 12.5), 30)
+    inside('general_inside', 238, 24, 48, cut('GeneralStore'))
+    shoot(cam, 'general_aisle', (238, 3.0, 6.3), (238, 40, 4.5), 22, hide=('GeneralStore_Roof',))
+    shoot(cam, 'tailor', (262, -46, 7.0), (290, 0, 14.0), 30)
+    inside('tailor_inside', 290, 20, 40, cut('Tailor'))
+    shoot(cam, 'saddlery', (306, -42, 6.5), (334, 0, 10.5), 32)
+    inside('saddlery_inside', 334, 20, 40, cut('Saddlery'))
+    shoot(cam, 'saddle', (319, -15, 5.0), (322.5, -3.6, 3.6), 45, (1200, 900))
+    shoot(cam, 'hotel', (362, -92, 12.0), (390, 0, 17.0), 26)
+    inside('hotel_ground', 386, 26, 52, cut('Hotel', 'S1', 'U', 'Floor2', 'Ceiling', 'FitU', 'PeopleU'))
+    inside('hotel_upper', 386, 26, 52, cut('Hotel', 'S1', 'Ceiling'), z0=14.3)
+    shoot(cam, 'house', (418, -44, 7.0), (440, 0, 9.5), 30)
+    inside('house_inside', 438, 20, 40, cut('House'))
+    shoot(cam, 'barn', (450, -58, 8.0), (488, 0, 14.0), 30)
+    inside('barn_inside', 486, 24, 48,('Barn_Roof', 'Barn_Front', 'Barn_Doors', 'Barn_Hood', 'Barn_HayDoor', 'Barn_Loft', 'Barn_FitLoft'))
+    shoot(cam, 'barn_aisle', (486, -9.0, 7.5), (486, 30, 7.0), 24, hide=('Barn_Roof',))
     def fit(name, a, c, y, zc, lens, res):
         cx = (a + c) / 2
         d = (c - a + 6) * lens / 36.0 * 1.04
