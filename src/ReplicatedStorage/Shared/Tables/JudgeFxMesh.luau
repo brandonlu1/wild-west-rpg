@@ -19,6 +19,8 @@ local JudgeFxMesh: { [string]: Box } = {
 	Cracks = { size = Vector3.new(2.0000, 0.0100, 2.0000), middle = Vector3.new(0.0000, 0.0050, 0.0000) }, -- 1312 tris
 	Shade = { size = Vector3.new(4.0683, 6.5158, 8.3132), middle = Vector3.new(0.0001, 3.5079, 0.6934) }, -- 1018 tris
 	Note = { size = Vector3.new(0.8475, 1.0164, 0.1800), middle = Vector3.new(0.0462, 0.4918, 0.0000) }, -- 170 tris
+	Gust = { size = Vector3.new(1.6383, 0.9999, 0.4379), middle = Vector3.new(0.0000, 0.0000, -0.7811) }, -- 336 tris
+	Whirl = { size = Vector3.new(1.8993, 1.0000, 1.8010), middle = Vector3.new(0.0503, 0.5000, -0.0500) }, -- 864 tris
 }
 
 return JudgeFxMesh

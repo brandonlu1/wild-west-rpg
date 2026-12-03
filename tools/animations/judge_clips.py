@@ -156,6 +156,135 @@ def arm_point(side, M, local):
     return vadd(joint, apply(M, rel))
 
 
+# --- elbows and knees ---------------------------------------------------------------
+# (user, 2026-12-03: "make his animations more dynamic and look anime-style like
+# his run should be a swing bent arm running stomping (i think we dont bend the
+# arms right now). the jump and slam should feel like he is powerful"). The R6
+# arms and legs are one block each, so tools/monsters/judge.py splits his
+# pieces at the elbow and the knee: the lower half rides an invisible part on
+# its own Motor6D from the R6 limb (Shared.Tables.JudgeMesh.joints), and the
+# clips pose that part by name. A pose gives each joint as one number, degrees
+# bent: an elbow brings the forearm forward, a knee folds the shin back. Every
+# clip poses all four (0 unless it says so) with its limb's weight, so a bent
+# run underneath never shows through an aim, the fiddle or a leap.
+BENDS = {  # pose key: (the part the clips pose, its R6 limb, the sign of rx)
+    "Right Elbow": ("JudgeRightForearm", "Right Arm", 1),
+    "Left Elbow": ("JudgeLeftForearm", "Left Arm", 1),
+    "Right Knee": ("JudgeRightShin", "Right Leg", -1),
+    "Left Knee": ("JudgeLeftShin", "Left Leg", -1),
+}
+ELBOW_Y = -0.6  # the elbow, from the shoulder joint (the R6 arm's joint is 0.5 below its top)
+KNEE_Y = -0.95  # the knee, from the hip joint (the R6 leg's joint is at its top)
+THIGH, SHIN = -KNEE_Y, 2.0 + KNEE_Y  # hip joint to knee, knee to the sole
+GROUND = -3.0  # root space: the R6 root stands 3 above the ground
+
+
+def bend(key, pose):
+    """The Motor6D Transform of an elbow or a knee: a turn about the limb's X."""
+    return angles(BENDS[key][2] * pose.get(key, 0), 0, 0)
+
+
+def fk(pose):
+    """Root-space points of a pose (R6 size): each hip joint, sole (the leg
+    block's bottom middle), shoulder joint and fist (the arm block's bottom
+    middle)."""
+    R, d = solve(pose)["Torso"]
+    pts = {}
+    for side, s in (("Right", 1), ("Left", -1)):
+        hip = vadd(d, apply(R, (s * 1.0, -1.0, 0.0)))
+        knee = (-s * 0.5, KNEE_Y, 0.0)
+        local = vadd(knee, apply(bend(f"{side} Knee", pose), vsub((-s * 0.5, -2.0, 0.0), knee)))
+        pts[f"{side} hip"] = hip
+        pts[f"{side} sole"] = vadd(hip, apply(angles(*pose.get(f"{side} Leg", (0, 0, 0))), local))
+        shoulder = vadd(d, apply(R, (s * 1.0, 0.5, 0.0)))
+        elbow = (s * 0.5, ELBOW_Y, 0.0)
+        local = vadd(elbow, apply(bend(f"{side} Elbow", pose), vsub((s * 0.5, -1.5, 0.0), elbow)))
+        pts[f"{side} shoulder"] = shoulder
+        pts[f"{side} fist"] = vadd(shoulder, apply(mul(R, angles(*pose.get(f"{side} Arm", (0, 0, 0)))), local))
+    return pts
+
+
+def leg_ik(hip, sole):
+    """Swing and knee (degrees) putting a sole at `sole` from its hip joint
+    `hip`, in the side view (forward is -Z)."""
+    fwd = -(sole[2] - hip[2])
+    down = hip[1] - sole[1]
+    r = min(math.hypot(fwd, down), THIGH + SHIN - 1e-4)
+    knee = math.pi - math.acos(max(-1.0, min(1.0, (THIGH ** 2 + SHIN ** 2 - r ** 2) / (2 * THIGH * SHIN))))
+    swing = math.atan2(fwd, down) + math.acos(max(-1.0, min(1.0, (THIGH ** 2 + r ** 2 - SHIN ** 2) / (2 * THIGH * r))))
+    return math.degrees(swing), math.degrees(knee)
+
+
+def plant(pose, side, target, out):
+    """Bends this leg so its sole sits on `target` (root space), the leg turned
+    `out` degrees away from the other (a few passes: the turn lifts it)."""
+    s = 1 if side == "Right" else -1
+    goal = target
+    for _ in range(6):
+        swing, knee = leg_ik(fk(pose)[f"{side} hip"], goal)
+        pose[f"{side} Leg"] = (swing, 0, s * out)
+        pose[f"{side} Knee"] = knee
+        got = fk(pose)[f"{side} sole"]
+        goal = (goal[0], goal[1] + target[1] - got[1], goal[2] + target[2] - got[2])
+    return pose
+
+
+def grounded(base, feet):
+    """`base` with each foot in `feet` (side: (forward, out)) planted on the
+    ground `forward` ahead of the root, the leg turned `out` degrees."""
+    pose = dict(base)
+    for side, (fwd, out) in feet.items():
+        s = 1 if side == "Right" else -1
+        pose.setdefault(f"{side} Leg", (0, 0, s * out))
+        plant(pose, side, (s * 0.5, GROUND, -fwd), out)
+    return pose
+
+
+def reach(pose, side, target, elbow):
+    """Turns this arm (rx and rz, the elbow kept at `elbow`) so its fist ends
+    at `target` (root space): a coarse search, then finer."""
+    key = f"{side} Arm"
+    best = (math.inf, 0.0, 0.0)
+    for step, span in ((5.0, None), (1.0, 6), (0.2, 1.2)):
+        if span is None:
+            rxs = [-60 + step * i for i in range(int(260 / step) + 1)]
+            rzs = [-90 + step * i for i in range(int(180 / step) + 1)]
+        else:
+            rxs = [best[1] - span + step * i for i in range(int(2 * span / step) + 1)]
+            rzs = [best[2] - span + step * i for i in range(int(2 * span / step) + 1)]
+        for rx in rxs:
+            for rz in rzs:
+                pose[key] = (rx, 0, rz)
+                pose[f"{side} Elbow"] = elbow
+                e = math.dist(fk(pose)[f"{side} fist"], target)
+                if e < best[0]:
+                    best = (e, rx, rz)
+    pose[key] = (round(best[1], 2), 0, round(best[2], 2))
+    return pose
+
+
+def _catmull(points, t, period=None):
+    """Catmull-Rom through (time, value) points, times ascending; with a
+    period they repeat (the last point runs on into the first)."""
+    pts = list(points)
+    if period is not None:
+        t = (t - pts[0][0]) % period + pts[0][0]
+        pts = [(pts[-1][0] - period, pts[-1][1])] + pts + [(pts[0][0] + period, pts[0][1]), (pts[1][0] + period, pts[1][1])]
+    else:
+        t = min(max(t, pts[0][0]), pts[-1][0])
+        pts = [pts[0]] + pts + [pts[-1]]
+    for i in range(1, len(pts) - 2):
+        (ta, va), (t0, v0), (t1, v1), (tb, vb) = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
+        if t0 <= t <= t1:
+            h = t1 - t0
+            u = (t - t0) / h
+            m0 = (v1 - va) / (t1 - ta) * h
+            m1 = (vb - v0) / (tb - t0) * h
+            return ((2 * u ** 3 - 3 * u ** 2 + 1) * v0 + (u ** 3 - 2 * u ** 2 + u) * m0
+                    + (-2 * u ** 3 + 3 * u ** 2) * v1 + (u ** 3 - u ** 2) * m1)
+    return pts[-2][1]
+
+
 # --- the fiddle and the bow --------------------------------------------------------------
 # (user, 2026-12-02: "make sure the fiddle he plays is a real asset, and the
 # animation makes it look like he is actually playing"). The fiddle
@@ -325,13 +454,25 @@ def write_clip(name, keys, loop, priority, only=None):
             for child, parent in PARENT.items():
                 if parent == joint:
                     emit(child, indent + 1)
-            if joint == "Right Arm" and "bow" in pose:
-                # The bow's own joint (JudgeMesh.bow): its Transform as given.
-                w.item("Pose", [("string", "Name", BOW_PART), ("CFrame", "CFrame", (pose["bow"], (0.0, 0.0, 0.0))),
-                                ("token", "EasingDirection", str(direction)),
-                                ("token", "EasingStyle", str(style)),
-                                ("float", "Weight", "1"), ("float", "MaskWeight", "0")], indent + 1)
-                w.close(indent + 1)
+            for key, (part, limb, _) in BENDS.items():
+                if limb == joint:
+                    # The elbow or knee under this limb, weighed as the limb is.
+                    w.item("Pose", [("string", "Name", part), ("CFrame", "CFrame", (bend(key, pose), (0.0, 0.0, 0.0))),
+                                    ("token", "EasingDirection", str(direction)),
+                                    ("token", "EasingStyle", str(style)),
+                                    ("float", "Weight", "1" if only is None or limb in only else "0"),
+                                    ("float", "MaskWeight", "0")], indent + 1)
+                    if part == "JudgeRightForearm" and "bow" in pose:
+                        # The bow's own joint (JudgeMesh.bow), on the right forearm
+                        # since the elbows (so it stays in his fist when it bends):
+                        # its Transform as given.
+                        w.item("Pose", [("string", "Name", BOW_PART),
+                                        ("CFrame", "CFrame", (pose["bow"], (0.0, 0.0, 0.0))),
+                                        ("token", "EasingDirection", str(direction)),
+                                        ("token", "EasingStyle", str(style)),
+                                        ("float", "Weight", "1"), ("float", "MaskWeight", "0")], indent + 2)
+                        w.close(indent + 2)
+                    w.close(indent + 1)
             w.close(indent)
 
         emit("HumanoidRootPart", 3)
@@ -421,9 +562,9 @@ JIG_KICK_L = {"root": (2, 0, 4, 0, 0.22, 0), "Right Leg": (-6, 0, 5), "Left Leg"
 # His own idle and walk (Roblox's R6 ones made a giant look like any player):
 # heavy, hunched, breathing; the walk stamps.
 IDLE_A = {"root": (-5, 0, 0, 0, 0, 0), "Head": (-6, 0, 3), "Right Arm": (5, 0, 9), "Left Arm": (5, 0, -9),
-          "Right Leg": (0, 0, 7), "Left Leg": (0, 0, -7)}
+          "Right Leg": (0, 0, 7), "Left Leg": (0, 0, -7), "Right Elbow": 14, "Left Elbow": 14}
 IDLE_B = {"root": (-7, 3, 0, 0, -0.06, 0), "Head": (-3, -7, -2), "Right Arm": (8, 0, 12), "Left Arm": (3, 0, -11),
-          "Right Leg": (0, 0, 7), "Left Leg": (0, 0, -7)}
+          "Right Leg": (0, 0, 7), "Left Leg": (0, 0, -7), "Right Elbow": 20, "Left Elbow": 16}
 SWING = 30  # degrees each leg swings
 DROP = 2 * (1 - math.cos(math.radians(SWING)))  # the hips come down this much with both legs out
 
@@ -434,25 +575,58 @@ def walk_pose(side, phase):
     if phase == 0:
         return {"root": (-9, -s * 7, s * 2, 0, -DROP - 0.06, 0), "Head": (6, s * 7, -s * 2),
                 "Right Leg": (s * SWING, 0, 4), "Left Leg": (-s * SWING, 0, -4),
-                "Right Arm": (-s * 22, 0, 6), "Left Arm": (s * 22, 0, -6)}
+                "Right Arm": (-s * 22, 0, 6), "Left Arm": (s * 22, 0, -6),
+                "Right Elbow": 19 - 7 * s, "Left Elbow": 19 + 7 * s}  # (2026-12-03) the front arm a little more bent
     return {"root": (-7, 0, -s * 2, 0, 0.04, 0), "Head": (4, 0, s * 2),
             "Right Leg": (-s * 6, 0, 4), "Left Leg": (s * 8, 0, -4),
-            "Right Arm": (s * 4, 0, 6), "Left Arm": (-s * 4, 0, -6)}
+            "Right Arm": (s * 4, 0, 6), "Left Arm": (-s * 4, 0, -6),
+            "Right Elbow": 18, "Left Elbow": 18,
+            "Right Knee": 23 - 15 * s, "Left Knee": 23 + 15 * s}  # the passing foot lifts clear
 
 
-# The leap: a wide gathered crouch, up with both fists overhead, and down in a
-# held two-fisted smash (the house anime-cool look: held impacts).
-LEAP_CROUCH = {"root": (-30, 0, 0, 0, -2 * (1 - math.cos(math.radians(42))), 0), "Head": (26, 0, 0),
-               "Right Arm": (-45, 0, 22), "Left Arm": (-45, 0, -22),
-               "Right Leg": (42, 0, 10), "Left Leg": (-42, 0, -10)}
-LEAP_AIR = {"root": (8, 0, 0, 0, 0, 0), "Head": (10, 0, 0),
-            "Right Arm": (168, 0, -14), "Left Arm": (168, 0, 14),
-            "Right Leg": (28, 0, 6), "Left Leg": (-24, 0, -6)}
-LEAP_SMASH = {"root": (-46, 0, 0, 0, -1.15, -0.2), "Head": (34, 0, 0),
-              "Right Arm": (62, 0, -12), "Left Arm": (62, 0, 12),
-              "Right Leg": (62, 0, 10), "Left Leg": (-58, 0, -8)}
-LEAP_RISE = {"root": (-12, 0, 0, 0, -0.2, 0), "Head": (6, 0, 0), "Right Arm": (20, 0, 14), "Left Arm": (20, 0, -14),
-             "Right Leg": (12, 0, 8), "Left Leg": (-10, 0, -8)}
+# The leap (v2, 2026-12-03, with knees and elbows; the house anime-cool look:
+# slow anticipation, a near-instant strike, a held impact). He sinks into a
+# deep coil, knees folded, fists drawn back past his hips, the head up on
+# where he will land; springs with everything flung straight; tucks his knees
+# with both fists together overhead; cocks them back behind his head as he
+# comes down; and hammers both into the ground from a wide squat, held. The
+# feet on the ground are placed by plant(): planted, never sliding or sunk.
+LEAP_CROUCH = grounded({"root": (-38, 0, 0, 0, -0.62, 0), "Head": (32, 0, 0),
+                        "Right Arm": (-24, 0, 16), "Left Arm": (-24, 0, -16), "Right Elbow": 45, "Left Elbow": 45},
+                       {"Right": (0.25, 10), "Left": (-0.15, 10)})
+LEAP_COIL = grounded({"root": (-44, 0, 0, 0, -0.76, 0), "Head": (38, 0, 0),
+                      "Right Arm": (-30, 0, 20), "Left Arm": (-30, 0, -20), "Right Elbow": 34, "Left Elbow": 34},
+                     {"Right": (0.25, 11), "Left": (-0.15, 11)})
+LEAP_SPRING = {"root": (10, 0, 0, 0, 0.3, 0), "Head": (26, 0, 0),
+               "Right Arm": (168, 0, -6), "Left Arm": (168, 0, 6), "Right Elbow": 8, "Left Elbow": 8,
+               "Right Leg": (-16, 0, 5), "Left Leg": (-24, 0, -5), "Right Knee": 4, "Left Knee": 14}
+LEAP_TUCK = {"root": (-6, 0, 0, 0, 0.25, 0), "Head": (14, 0, 0),
+             "Right Arm": (172, 0, -16), "Left Arm": (172, 0, 16), "Right Elbow": 28, "Left Elbow": 28,
+             "Right Leg": (62, 0, 8), "Left Leg": (44, 0, -8), "Right Knee": 105, "Left Knee": 112}
+LEAP_COCK = {"root": (16, 0, 0, 0, 0.2, 0), "Head": (-22, 0, 0),
+             "Right Arm": (196, 0, -12), "Left Arm": (196, 0, 12), "Right Elbow": 78, "Left Elbow": 78,
+             "Right Leg": (34, 0, 7), "Left Leg": (16, 0, -7), "Right Knee": 70, "Left Knee": 88}
+# The smash: both fists hammered into the ground before him from a wide, deep
+# squat, the head up on whoever is in front. (A one-fist three-point landing
+# was tried: R6 arms reach only 1.5 below the shoulder, so the back knee or
+# the rigid feet went through the ground.)
+LEAP_SMASH = grounded({"root": (-64, 0, 0, 0, -1.05, 0), "Head": (56, 0, 0)},
+                      {"Right": (0.1, 26), "Left": (0.1, 26)})
+reach(LEAP_SMASH, "Right", (0.7, GROUND + 0.05, -1.6), 12)
+reach(LEAP_SMASH, "Left", (-0.7, GROUND + 0.05, -1.6), 12)
+LEAP_RISE = grounded({"root": (-16, 0, 0, 0, -0.3, 0), "Head": (10, 0, 0), "Right Arm": (22, 0, 14),
+                      "Left Arm": (22, 0, -14), "Right Elbow": 30, "Left Elbow": 30},
+                     {"Right": (0.15, 8), "Left": (-0.05, 8)})
+
+# The stomp (fight v4's STOMP): the right knee hauled up high, fists up and
+# out, then the foot driven down ahead with everything behind it, held.
+STOMP_LIFT = grounded({"root": (8, 0, 6, 0, -0.08, 0), "Head": (-4, 0, -4),
+                       "Right Leg": (80, 0, 8), "Right Knee": 96,
+                       "Right Arm": (55, 0, 48), "Left Arm": (55, 0, -48), "Right Elbow": 85, "Left Elbow": 85},
+                      {"Left": (0.0, 6)})
+STOMP_DOWN = grounded({"root": (-24, 0, 0, 0, -0.42, 0), "Head": (22, 0, 0),
+                       "Right Arm": (-12, 0, 30), "Left Arm": (-12, 0, -30), "Right Elbow": 40, "Left Elbow": 40},
+                      {"Right": (0.55, 10), "Left": (0.0, 8)})
 
 # The roar when he is pushed past ENRAGED: drawn in, then thrown open.
 ROAR_GATHER = {"root": (-22, 0, 0, 0, -0.3, 0), "Head": (-20, 0, 0), "Right Arm": (40, 0, -40), "Left Arm": (40, 0, 40),
@@ -484,22 +658,53 @@ BOWED = {"root": (-38, 0, 0), "Right Arm": (45, 0, -55), "Left Arm": (-15, 0, -5
 # point gun at player and shoot them, and maybe a jump leash smash attack?",
 # "make him more mobile ... like he could chase us around").
 
-# The run (the chase, and roaming when his target is far): hunched hard over,
-# long reaching strides with a moment off the ground, fists pumping.
-RUN_SWING = 42
-RUN_DROP = 2 * (1 - math.cos(math.radians(RUN_SWING)))
+# The run (the chase, and roaming when his target is far). v2 (2026-12-03,
+# user: "a swing bent arm running stomping"): leaning hard in, bounding
+# strides with a long moment off the ground, each foot stamped down from
+# above with the knee driven high before it, the heel kicked up behind; the
+# fists pump on bent arms, the front one up by his chin. Worked out every
+# 0.05 s: while a foot is down plant() pins it to the ground, sliding back at
+# RUN_SPEED (so Judge.RUN_STRIDE is RUN_SPEED at SCALE); in the air it
+# follows RUN_AIR.
+RUN_T = 0.8  # a loop: two steps
+RUN_STEP = RUN_T / 2
+RUN_STANCE = 0.2  # seconds each foot is down; the rest of its step is in the air
+RUN_REACH, RUN_PUSH = 0.62, 0.9  # the foot lands this far ahead of the root, leaves this far behind
+RUN_SPEED = (RUN_REACH + RUN_PUSH) / RUN_STANCE  # R6 studs a second at speed 1
+RUN_HIPS = [(0.0, 1.85), (0.05, 1.77), (0.11, 1.81), (0.2, 1.74), (0.3, 1.94)]  # hip height over a step: the stamp dips
+RUN_LEAN = [(0.0, -24), (0.05, -28), (0.11, -25), (0.2, -22), (0.3, -21)]
+RUN_AIR = [(0.3, -10, 95), (0.45, 30, 115), (0.58, 68, 105), (0.7, 52, 45), (0.76, 42, 28)]  # (since down, swing, knee)
 
 
-def run_pose(side, phase):
-    """side 1: right foot down ahead; phase 0 contact, 1 the drive off the ground."""
-    s = side
-    if phase == 0:
-        return {"root": (-22, -s * 9, s * 2, 0, -RUN_DROP, 0), "Head": (18, s * 8, -s * 2),
-                "Right Leg": (s * RUN_SWING, 0, 5), "Left Leg": (-s * 36, 0, -5),
-                "Right Arm": (-s * 48, 0, 12), "Left Arm": (s * 58, 0, -12)}
-    return {"root": (-18, 0, -s * 2, 0, 0.3, 0), "Head": (15, 0, s * 2),
-            "Right Leg": (-s * 14, 0, 5), "Left Leg": (s * 28, 0, -5),
-            "Right Arm": (s * 6, 0, 12), "Left Arm": (-s * 6, 0, -12)}
+def run_root(u):
+    """The body at `u` seconds into the loop (the right foot comes down at 0)."""
+    step = u % RUN_STEP
+    turn = math.cos(2 * math.pi * u / RUN_T)
+    lean = _catmull(RUN_LEAN, step, RUN_STEP)
+    return {"root": (lean, -6 * turn, 2 * turn, 0, _catmull(RUN_HIPS, step, RUN_STEP) - 2.0, 0),
+            "Head": (-0.75 * lean, 5 * turn, -2 * turn)}
+
+
+def run_pose(u):
+    pose = run_root(u)
+    swing = math.cos(2 * math.pi * (u - 0.06) / RUN_T)  # 1: the left fist forward
+    for side, f in (("Right", -swing), ("Left", swing)):
+        out = 6 - 10 * f  # the front fist comes in a little, the back one swings out
+        pose[f"{side} Arm"] = (16 + 56 * f, 0, out if side == "Right" else -out)
+        pose[f"{side} Elbow"] = 88 + 14 * f
+    for side, s, down in (("Right", 1, 0.0), ("Left", -1, RUN_STEP)):
+        p = (u - down) % RUN_T
+        if p <= RUN_STANCE + 1e-9:
+            plant(pose, side, (s * 0.5, GROUND, -RUN_REACH + RUN_SPEED * p), 4)
+            continue
+        ends = []
+        for at in (down + RUN_STANCE, down):  # leaving the ground, and coming down again
+            planted = plant(run_root(at), side, (s * 0.5, GROUND, -RUN_REACH + RUN_SPEED * (at - down)), 4)
+            ends.append((planted[f"{side} Leg"][0], planted[f"{side} Knee"]))
+        path = [(RUN_STANCE,) + ends[0]] + RUN_AIR + [(RUN_T,) + ends[1]]
+        pose[f"{side} Leg"] = (_catmull([(t, a) for t, a, _ in path], p), 0, s * 4)
+        pose[f"{side} Knee"] = _catmull([(t, b) for t, _, b in path], p)
+    return pose
 
 
 # The quick-draw: the pistol up and out level at the target (the right arm as
@@ -552,16 +757,7 @@ WALK_KEYS = walk_keys()  # one stride (two steps) a second covers WALK_STUDS (R6
 WALK_STUDS = 4 * 2 * math.sin(math.radians(SWING))
 
 
-def run_keys():
-    impact = lambda s: merge(run_pose(s, 0), {"root": (-25, -s * 9, s * 2, 0, -RUN_DROP - 0.2, 0)})
-    return [k(0, run_pose(1, 0)), k(0.07, impact(1), CUBIC, OUT_), k(0.175, run_pose(1, 1)),
-            k(0.35, run_pose(-1, 0)), k(0.42, impact(-1), CUBIC, OUT_), k(0.525, run_pose(-1, 1)),
-            k(0.7, run_pose(1, 0))]
-
-
-RUN_KEYS = run_keys()  # one stride (two steps) in 0.7 s covers RUN_STUDS (R6 size)
-# Each step: the front foot's reach plus the back foot's push, and the moment off the ground.
-RUN_STUDS = 2 * (2 * math.sin(math.radians(RUN_SWING)) + 2 * math.sin(math.radians(36))) * 1.1
+RUN_KEYS = [k(round(0.05 * i, 2), run_pose(0.05 * i), LINEAR) for i in range(16)] + [k(RUN_T, run_pose(0.0), LINEAR)]
 
 CLIPS = {
     # name: (keys, loop, priority, only, the pose shown in the check)
@@ -587,10 +783,15 @@ CLIPS = {
              k(0.675, JIG_KICK_L, CUBIC, OUT_), k(0.9, JIG_DOWN, CUBIC, IN)], True, ACTION, LOWER_ROOT, JIG_KICK_R),
     "Idle": ([k(0, IDLE_A), k(1.7, IDLE_B), k(3.4, IDLE_A)], True, IDLE, None, IDLE_A),
     "Walk": (WALK_KEYS, True, MOVEMENT, None, walk_pose(1, 0)),
-    "LeapCrouch": (held([k(0, REST), k(0.4, LEAP_CROUCH, CUBIC, OUT_)], 0.6), False, ACTION, None, LEAP_CROUCH),
-    "LeapAir": (held([k(0, LEAP_CROUCH), k(0.16, LEAP_AIR, CUBIC, OUT_)], 0.5), False, ACTION, None, LEAP_AIR),
-    "LeapLand": ([k(0, LEAP_AIR), k(0.07, LEAP_SMASH, CUBIC, OUT_), k(0.55, LEAP_SMASH), k(0.9, LEAP_RISE),
+    # v2 (2026-12-03): the slow sink keeps going until he springs (Judge.LEAP.crouch 0.6)
+    "LeapCrouch": (held([k(0, REST), k(0.36, LEAP_CROUCH), k(0.6, LEAP_COIL)], 0.7), False, ACTION, None, LEAP_COIL),
+    "LeapAir": (held([k(0, LEAP_COIL), k(0.07, LEAP_SPRING, CUBIC, OUT_), k(0.3, LEAP_TUCK), k(0.55, LEAP_COCK)], 0.9),
+                False, ACTION, None, LEAP_COCK),
+    "LeapLand": ([k(0, LEAP_COCK), k(0.06, LEAP_SMASH, CUBIC, OUT_), k(0.55, LEAP_SMASH), k(0.9, LEAP_RISE),
                   k(1.25, REST)], False, ACTION, None, LEAP_SMASH),
+    # the stomp's slam lands at Judge.STOMP.windup (0.32): the foot accelerates into it
+    "Stomp": ([k(0, REST), k(0.2, STOMP_LIFT, CUBIC, OUT_), k(0.26, STOMP_LIFT), k(0.32, STOMP_DOWN, CUBIC, IN),
+               k(0.62, STOMP_DOWN), k(0.95, REST)], False, ACTION, None, STOMP_DOWN),
     "Roar": ([k(0, REST), k(0.35, ROAR_GATHER), k(0.5, ROAR_OPEN, CUBIC, OUT_),
               k(1.1, merge(ROAR_OPEN, {"Head": (30, 8, 4)})), k(1.5, merge(ROAR_OPEN, {"Head": (34, -6, -3)})),
               k(2.0, REST)], False, ACTION, None, ROAR_OPEN),
@@ -603,7 +804,7 @@ CLIPS = {
                 False, ACTION, None, REEL),
     "Bow": (held([k(0, REST), k(0.7, BOWED)], 3.0), False, ACTION, None, BOWED),
     # fight v3
-    "Run": (RUN_KEYS, True, MOVEMENT, None, run_pose(1, 0)),
+    "Run": (RUN_KEYS, True, MOVEMENT, None, run_pose(0.05)),
     "PistolAim": (held([k(0, PISTOL_HIP), k(0.14, PISTOL_HIP), k(0.3, PISTOL_AIM, CUBIC, OUT_)], 0.6), False, ACTION,
                   UPPER, PISTOL_AIM),
     "PistolKick": ([k(0, PISTOL_AIM), k(0.05, PISTOL_KICK, CUBIC, OUT_), k(0.12, merge(PISTOL_KICK, {"Right Arm": (106, 0, 0)})),
@@ -623,7 +824,35 @@ def preview_entry(pose):
     entry = {"root": {"R": R, "d": d}}
     for name in LIMBS:
         entry[JOINT_OF[name]] = solved[name][0]
+    for key in BENDS:
+        entry[key] = bend(key, pose)  # judge.py's empties of the same names
     return entry
+
+
+# The anime pass's key poses, for the Blender check (side and three-quarter views).
+EXTRA = [("run_down", run_pose(0.0)), ("run_stamp", run_pose(0.05)), ("run_mid", run_pose(0.11)),
+         ("run_push", run_pose(0.2)), ("run_air", run_pose(0.3)), ("run_knee", run_pose(0.58 - RUN_STEP)),
+         ("leap_crouch", LEAP_CROUCH), ("leap_coil", LEAP_COIL), ("leap_spring", LEAP_SPRING),
+         ("leap_tuck", LEAP_TUCK), ("leap_cock", LEAP_COCK), ("leap_smash", LEAP_SMASH), ("leap_rise", LEAP_RISE),
+         ("stomp_lift", STOMP_LIFT), ("stomp_down", STOMP_DOWN), ("walk_pass", walk_pose(1, 1))]
+
+
+def report_contacts():
+    """How far each planted sole is off the ground and where the smash's
+    fists end (R6 studs: 0 is on the ground)."""
+    for name, pose in EXTRA:
+        p = fk(pose)
+        print(f"{name:12s} soles {p['Right sole'][1] - GROUND:+.3f} {p['Left sole'][1] - GROUND:+.3f}  "
+              f"fists {p['Right fist'][1] - GROUND:+.3f} {p['Left fist'][1] - GROUND:+.3f}  "
+              f"knees {pose.get('Right Knee', 0):5.1f} {pose.get('Left Knee', 0):5.1f}")
+    slide = []
+    for i in range(5):  # the right foot's stance: it should stay put on the ground
+        u = 0.05 * i
+        sole = fk(run_pose(u))["Right sole"]
+        slide.append((round(sole[2] - RUN_SPEED * u, 3), round(sole[1] - GROUND, 3)))
+    print("run: the planted right sole (z less the root's travel, height):", slide)
+    print(f"RUN_SPEED {RUN_SPEED:.2f} R6 studs a second at speed 1: Judge.RUN_STRIDE = {RUN_SPEED:.2f} * SCALE; "
+          f"a step every {RUN_SPEED * RUN_STEP:.2f} R6 studs")
 
 
 def report_points():
@@ -647,7 +876,6 @@ def report_points():
     print("pistol muzzle (pistol aim)", arm_point(PISTOL_AIM, "Right", (0, -1.45, -0.05)))
     print("right hand (lasso, top of the swing)", arm_point(LASSO_ROUND[1], "Right", (0, -1, 0)))
     print("right hand (lasso thrown)", arm_point(LASSO_THROW, "Right", (0, -1, 0)))
-    print(f"RUN_STUDS {RUN_STUDS:.2f} a loop (R6 size), Judge.RUN_STRIDE = {RUN_STUDS:.2f} * SCALE")
 
 
 def main():
@@ -658,8 +886,11 @@ def main():
         preview.append({"name": name, "pose": preview_entry(shown)})
     with open(os.path.join(PREVIEW, "poses.json"), "w", encoding="utf-8") as f:
         json.dump(preview, f)
+    with open(os.path.join(PREVIEW, "anime.json"), "w", encoding="utf-8") as f:
+        json.dump([{"name": n, "pose": preview_entry(p), "side": True} for n, p in EXTRA], f)
     print(f"wrote {len(CLIPS)} clips to {OUT}")
     report_points()
+    report_contacts()
 
 
 if __name__ == "__main__":

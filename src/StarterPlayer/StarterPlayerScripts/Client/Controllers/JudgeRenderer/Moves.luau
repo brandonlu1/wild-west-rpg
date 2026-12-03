@@ -30,17 +30,22 @@
 	             before the draw, a flash per shot (Fired); a shattered coin
 	             if he lost (WagerLost)
 	  leap       the red disc where he will land (LeapTo) with a red wall
-	             closing on its edge as he comes down, the blast as he goes
-	             up, a dark trail in the air; landing (LandAt): a crater,
-	             cracks, flying rock, a heavy shake, and the shock wall
+	             closing on its edge as he comes down; the coil: gusts of
+	             wind drawn in round him, the ground cracking open under
+	             him; the blast as he goes up with a whirlwind torn up off
+	             the ground and gusts blown out flat; a dark trail and
+	             rings of wind in the air; landing (LandAt): a crater, two
+	             sets of cracks running far out, a ring of gusts blasting
+	             outward, flying rock, a heavy shake, and the shock wall
 	             rolling out (Walls, it outlives the move)
 	  roar       dark smoke drawn in, then (RoarAt) a burst at his head, red
 	             rings, a red wall out to the blast's edge, a big shake
 	  quickdraw  (v4, fan the hammer) the hammer's click as the pistol comes
 	             up, then a flash, a puff of smoke and the bang for each shot
 	             (QUICKDRAW timings, Shots); no sight line
-	  stomp      a red ring at his feet closing in (StompAt); the slam is a
-	             landing (LandAt), so Walls draws it and its shock wall
+	  stomp      a red ring at his feet closing in (StompAt), gusts drawn
+	             in round him as the knee comes up; the slam is a landing
+	             (LandAt), so Walls draws it and its shock wall
 	  leash      the noose going round over his hand, a red ring where it
 	             will fall (LassoTo) with a wall closing on it, the noose
 	             flying on its rope (LassoFrom, LassoAt); caught (Leashed,
@@ -948,6 +953,76 @@ local function kneel(look: any, fx: Instance, t: number, now: number)
 	end
 end
 
+-- Wind (2026-12-03, user: "the jump and slam should feel like he is
+-- powerful ... wind VFX"): the Gust and Whirl meshes, white and grey in the
+-- flat anime look. Each piece spins about its own origin while it grows or
+-- closes from k0 to k1 over `life` (fast, then settling), and in its last
+-- fifth pinches away to nothing: a Gust thins to a line, a Whirl squeezes
+-- shut. Nothing fades.
+local WIND = Color3.fromRGB(240, 236, 226)
+
+local function wind(look: any, fx: Instance, name: string, origin: CFrame, k0: Vector3, k1: Vector3, spin: number, life: number, now: number)
+	local part = fxMesh(fx, name, { Color = WIND, Material = Enum.Material.Neon, Transparency = 0.3, CastShadow = false })
+	if part == nil then
+		return
+	end
+	look.winds = look.winds or {}
+	table.insert(look.winds, { part = part, name = name, origin = origin, k0 = k0, k1 = k1, spin = spin, at = now, life = life })
+	placeMesh(part, name, origin, k0)
+end
+
+-- `count` gusts spaced round `origin`'s Y axis, all going the same way.
+local function gusts(look: any, fx: Instance, count: number, origin: CFrame, k0: Vector3, k1: Vector3, spin: number, life: number, now: number)
+	local yaw = math.random() * TAU
+	for i = 1, count do
+		wind(look, fx, "Gust", origin * CFrame.Angles(0, yaw + i / count * TAU, 0), k0, k1, spin, life, now)
+	end
+end
+
+local function winds(look: any, now: number)
+	local list = look.winds
+	if list == nil then
+		return
+	end
+	for i = #list, 1, -1 do
+		local w = list[i]
+		local p = (now - w.at) / w.life
+		if p >= 1 or w.part.Parent == nil then
+			w.part:Destroy()
+			table.remove(list, i)
+			continue
+		end
+		local k = w.k0:Lerp(w.k1, 1 - (1 - p) ^ 3)
+		if p > 0.8 then
+			local s = 1 - (p - 0.8) / 0.2
+			k = if w.name == "Whirl" then Vector3.new(k.X * s, k.Y, k.Z * s) else Vector3.new(k.X, k.Y * s, k.Z)
+		end
+		placeMesh(w.part, w.name, w.origin * CFrame.Angles(0, w.spin * (now - w.at), 0), k)
+	end
+end
+
+-- Cracks under him that open while he gathers himself (the leap's coil),
+-- kept under `key` and widened to `radius`; `settle` leaves them on the
+-- ground to sink away like the landing's.
+local function coilCracks(look: any, fx: Instance, key: string, at: Vector3, radius: number)
+	local cracks = keepMesh(look, fx, key, "Cracks", {})
+	if cracks then
+		if cracks:GetAttribute("Yaw") == nil then
+			cracks:SetAttribute("Yaw", math.random() * TAU)
+		end
+		local yaw = cracks:GetAttribute("Yaw") :: number
+		placeMesh(cracks, "Cracks", CFrame.new(at + UP * 0.05) * CFrame.Angles(0, yaw, 0), Vector3.new(radius, 10, radius))
+	end
+end
+
+local function settle(look: any, key: string)
+	local part = look.warns[key]
+	if part then
+		look.warns[key] = nil -- Moves.clear no longer owns it: it stays and sinks
+		fadeAway(part, 2.5, 0.8)
+	end
+end
+
 -- Flying rock off the landing.
 local function rubble(fx: Instance, at: Vector3, count: number, speed: number)
 	for i = 1, count do
@@ -969,8 +1044,10 @@ local function rubble(fx: Instance, at: Vector3, count: number, speed: number)
 	end
 end
 
--- Where he comes down: a crater of broken ground, cracks, rock, dust.
-local function landFx(look: any, fx: Instance, at: Vector3)
+-- Where he comes down: a crater of broken ground, cracks running far out
+-- (two sets, crossed), a ring of wind blasting outward low over the ground,
+-- rock, dust.
+local function landFx(look: any, fx: Instance, at: Vector3, now: number)
 	local yaw = math.random() * TAU
 	local hall = look.model:GetAttribute("Phase") == 2
 	local crater = fxMesh(fx, "Crater", { Color = if hall then HALL_CRATER else WHITE })
@@ -978,15 +1055,22 @@ local function landFx(look: any, fx: Instance, at: Vector3)
 		placeMesh(crater, "Crater", CFrame.new(at) * CFrame.Angles(0, yaw, 0), Vector3.new(LP.radius * 0.7, 2.4, LP.radius * 0.7))
 		fadeAway(crater, 4, 1)
 	end
-	local cracks = fxMesh(fx, "Cracks", {})
-	if cracks then
-		placeMesh(cracks, "Cracks", CFrame.new(at + UP * 0.05) * CFrame.Angles(0, yaw + 0.4, 0), Vector3.new(LP.radius * 1.6, 12, LP.radius * 1.6))
-		fadeAway(cracks, 4.5, 1)
+	for i, reach in { 2.3, 1.4 } do
+		local cracks = fxMesh(fx, "Cracks", {})
+		if cracks then
+			placeMesh(cracks, "Cracks", CFrame.new(at + UP * (0.04 + 0.02 * i)) * CFrame.Angles(0, yaw + 0.4 * i, 0),
+				Vector3.new(LP.radius * reach, 12, LP.radius * reach))
+			fadeAway(cracks, 6, 1)
+		end
 	end
+	local ground = CFrame.new(at + UP * 1.6)
+	gusts(look, fx, 6, ground, Vector3.new(5, 3.4, 5), Vector3.new(LP.radius * 2.6, 1.4, LP.radius * 2.6), 1.2, 0.42, now)
+	gusts(look, fx, 4, ground * CFrame.new(0, 2.4, 0), Vector3.new(4, 2.4, 4), Vector3.new(LP.radius * 1.8, 1, LP.radius * 1.8), -1.6, 0.36, now)
 	local tones = dust(look)
 	LegendFx.burst(at + UP * 3, LP.radius * 2, tones[1], WHITE, 0.55)
 	LegendFx.puff(at + UP * 2, LP.radius * 2.2, tones, 1.4)
 	LegendFx.ring(at + UP * 0.4, LP.radius * 3.4, WHITE, true, 0.55)
+	LegendFx.ring(at + UP * 0.6, LP.radius * 4.6, WIND, true, 0.35)
 	for i = 1, 8 do
 		LegendFx.puff(at + Judge.dirOf(i / 8 * TAU) * LP.radius * 0.9 + UP, 8, tones, 1.0)
 	end
@@ -1023,20 +1107,42 @@ local function leap(look: any, fx: Instance, t: number, now: number)
 		LegendFx.ring(base + UP * 0.4, 20, dust(look)[3], true, 0.45)
 		LegendFx.puff(base + UP, 9, DARK, 0.8)
 	end
+	-- The coil (2026-12-03): the wind drawn in round him in two rushes, and
+	-- the ground cracking open under his feet as he sinks (he only turns).
+	if t >= 0.08 and t < LP.crouch then
+		coilCracks(look, fx, "coilCracks", base, 3 + 11 * math.clamp(t / LP.crouch, 0, 1) ^ 2)
+	end
+	for i, at in { 0.1, 0.34 } do
+		if t >= at and t < LP.crouch and cue(look, "draw" .. i) then
+			local middle = CFrame.new(base + UP * (3 + 2 * i))
+			gusts(look, fx, 3, middle, Vector3.new(15, 2.6, 15), Vector3.new(4, 1.2, 4), 6 + 2 * i, 0.42, now)
+			soundAt(base, SOUNDS.rush, 0.8, 0.6 + 0.15 * i)
+		end
+	end
 	if t >= LP.crouch and cue(look, "launch") then
+		settle(look, "coilCracks")
 		local tones = dust(look)
 		LegendFx.puff(base + UP, 18, tones, 1.1)
 		LegendFx.burst(base + UP * 2, 14, tones[1], WHITE, 0.4)
 		LegendFx.ring(base + UP * 0.4, 36, WHITE, true, 0.5)
+		-- A whirlwind torn up off the ground with him, and gusts blown out flat.
+		wind(look, fx, "Whirl", CFrame.new(base), Vector3.new(5, 6, 5), Vector3.new(9, 30, 9), 16, 0.5, now)
+		gusts(look, fx, 5, CFrame.new(base + UP * 1.4), Vector3.new(4, 2.6, 4), Vector3.new(24, 1, 24), 2, 0.38, now)
 		rubble(fx, base, 5, 18)
 		soundAt(base, SOUNDS.whoosh, 1.6, 0.5)
 		soundAt(base, SOUNDS.slam, 1.1, 0.75)
 		shake(base, 0.5, 100)
 	end
-	-- In the air: dark smoke trailing off him.
+	-- In the air: dark smoke trailing off him, and rings of wind torn off
+	-- round him that stay where he passed.
 	if t >= LP.crouch and t < landing and now - (look.trailAt or 0) >= 0.05 then
 		look.trailAt = now
 		LegendFx.puff(look.root.Position - UP * 3, 8, DARK, 0.45)
+	end
+	if t >= LP.crouch and t < landing and now - (look.whirlAt or 0) >= 0.12 then
+		look.whirlAt = now
+		local body = look.root.CFrame * CFrame.new(0, -1.6 * S, 0)
+		wind(look, fx, "Whirl", CFrame.new(body.Position), Vector3.new(3.4 * S, 3.4 * S, 3.4 * S), Vector3.new(4.4 * S, 3.8 * S, 4.4 * S), 12, 0.28, now)
 	end
 end
 
@@ -1046,10 +1152,15 @@ local RAWHIDE = Color3.fromRGB(150, 108, 66)
 local ROPE_SEGMENTS = 12
 local NOOSE_SEGMENTS = 12
 
--- His right hand (the arm block's end) where the clips have put it.
+-- His right hand (the arm block's end) where the clips have put it: down the
+-- forearm when he has one (JudgeMesh.joints: the elbow is a twentieth of the
+-- arm below its middle, so the hand is 0.45 of the arm past the elbow).
 local function handOf(look: any): Vector3
 	local arm = look.model:FindFirstChild("Right Arm")
-	if arm and arm:IsA("BasePart") then
+	local forearm = look.model:FindFirstChild("JudgeRightForearm")
+	if arm and arm:IsA("BasePart") and forearm and forearm:IsA("BasePart") then
+		return forearm.CFrame:PointToWorldSpace(Vector3.new(0, -arm.Size.Y * 0.45, 0))
+	elseif arm and arm:IsA("BasePart") then
 		return arm.CFrame:PointToWorldSpace(Vector3.new(0, -arm.Size.Y / 2, 0))
 	end
 	return look.root.CFrame:PointToWorldSpace(Judge.LASSO)
@@ -1322,11 +1433,14 @@ end
 -- The stomp ----------------------------------------------------------------------
 
 -- The red ring at his feet closing in until the slam (the slam and its
--- wall are a landing: Moves.walls).
+-- wall are a landing: Moves.walls). As his knee comes up the wind is
+-- dragged in round him.
 local function stomp(look: any, fx: Instance, t: number, now: number)
 	local base = Judge.base(look.root.CFrame).Position
 	if cue(look, "coil") then
 		LegendFx.puff(base + UP, 8, dust(look), 0.5)
+		gusts(look, fx, 3, CFrame.new(base + UP * 4), Vector3.new(13, 2.4, 13), Vector3.new(4, 1, 4), 8, Judge.STOMP.windup, now)
+		soundAt(base, SOUNDS.rush, 0.7, 0.8)
 	end
 	if t < Judge.STOMP.windup then
 		closingDisc(look, fx, "stompDisc", base + UP * 0.12, Judge.STOMP.radius, t / Judge.STOMP.windup)
@@ -1401,7 +1515,7 @@ function Moves.walls(look: any, fx: Instance, now: number)
 		look.landSeen = landAt
 		local at = model:GetAttribute("LeapTo")
 		if typeof(at) == "Vector3" and now - landAt < 1 then
-			landFx(look, fx, at)
+			landFx(look, fx, at, now)
 			local wave = LP.wave
 			table.insert(look.walls, newWall(fx, WALL, at, landAt, wave.speed, wave.reach, wave.height))
 		end
@@ -1444,7 +1558,7 @@ local function far(look: any): boolean
 	return camera == nil or (camera.CFrame.Position - look.root.Position).Magnitude > NEAR
 end
 
-local function footsteps(look: any, now: number)
+local function footsteps(look: any, fx: Instance, now: number)
 	if STILL[look.state] or far(look) then
 		look.stepFrom = nil
 		return
@@ -1455,12 +1569,18 @@ local function footsteps(look: any, now: number)
 		look.stepFrom = base
 		return
 	end
+	-- Running (the Run clip, 2026-12-03): fewer, heavier steps, each foot
+	-- stamped down from high up: a bigger thud, dust kicked out, the ground
+	-- cracking under it.
+	local velocity = look.root.AssemblyLinearVelocity
+	local running = Vector3.new(velocity.X, 0, velocity.Z).Magnitude >= Judge.RUN_FROM
+	local step = if running then Judge.RUN_STEP else Judge.WALK_STRIDE / 2
 	local moved = Vector3.new(base.X - from.X, 0, base.Z - from.Z).Magnitude
-	if moved < Judge.WALK_STRIDE / 2 then
+	if moved < step then
 		return
 	end
 	look.stepFrom = base
-	if moved > Judge.WALK_STRIDE * 2 then
+	if moved > step * 4 then
 		return -- a leap or a move to the hall, not a step
 	end
 	local y = groundY(base)
@@ -1470,6 +1590,18 @@ local function footsteps(look: any, now: number)
 	look.foot = -(look.foot or 1)
 	local foot = look.root.CFrame:PointToWorldSpace(Vector3.new(look.foot * 0.5 * S, -Judge.ROOT_Y, -0.3 * S))
 	local at = Vector3.new(foot.X, y + 0.6, foot.Z)
+	if running then
+		LegendFx.puff(at, 10, dust(look), 0.7)
+		LegendFx.ring(at, 12, dust(look)[3], true, 0.3)
+		local cracks = fxMesh(fx, "Cracks", {})
+		if cracks then
+			placeMesh(cracks, "Cracks", CFrame.new(Vector3.new(at.X, y + 0.05, at.Z)) * CFrame.Angles(0, math.random() * TAU, 0), Vector3.new(4.5, 6, 4.5))
+			fadeAway(cracks, 1.4, 0.5)
+		end
+		soundAt(at, SOUNDS.slam, 0.6, 0.38 + math.random() * 0.06)
+		shake(at, 0.24, 60)
+		return
+	end
 	LegendFx.puff(at, 6, dust(look), 0.6)
 	soundAt(at, SOUNDS.slam, 0.4, 0.42 + math.random() * 0.06)
 	shake(at, 0.14, 50)
@@ -1558,7 +1690,8 @@ function Moves.update(look: any, fx: Instance, state: string, t: number, now: nu
 	Moves.flights(look, fx, now)
 	Moves.rings(look, fx, now)
 	Moves.walls(look, fx, now)
-	footsteps(look, now)
+	footsteps(look, fx, now)
+	winds(look, now)
 	aura(look, now)
 end
 
@@ -1582,6 +1715,10 @@ function Moves.destroy(look: any)
 		dropWall(w)
 	end
 	look.walls = {}
+	for _, w in look.winds or {} do
+		w.part:Destroy()
+	end
+	look.winds = {}
 	for _, item in { look.lump, look.accusedMark, look.huntedMark, look.rockBox, look.eyeLight } do
 		if item then
 			item:Destroy()

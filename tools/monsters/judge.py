@@ -772,17 +772,60 @@ def build_torso(p):
     sash.done(p)
 
 
+# Elbows and knees (2026-12-03, user: "his run should be a swing bent arm
+# running stomping ... the jump and slam should feel like he is powerful"):
+# each arm and leg is split there, the lower half on an empty the clips bend
+# (tools/animations/judge_clips.py BENDS; in game a Motor6D from the R6 limb to
+# an invisible part, JudgeMesh.joints). A cylinder across the joint (hinge)
+# fills the corner a bend opens; at rest it sits inside the two halves.
+ELBOW_Y = clips.ELBOW_Y  # from the shoulder joint
+KNEE_Y = clips.KNEE_Y    # from the hip joint
+BEND_PART = {key: part for key, (part, _, _) in clips.BENDS.items()}  # "Right Elbow" -> "JudgeRightForearm"
+
+
+def onto(obj, joint):
+    """A piece built in its limb's space, moved onto the limb's elbow or knee
+    empty (a child of the limb's own joint) without moving it at rest."""
+    obj.parent = joint
+    obj.matrix_parent_inverse = joint.matrix_basis.inverted()
+    return obj
+
+
+def hinge(name, colour, at, r, length):
+    """A rounded cylinder across the limb (along X) through a bend's pivot."""
+    h, e = length / 2, min(0.05, r * 0.1)
+    prof = [(0, -h), (r - e, -h), (r, -h + e), (r, h - e), (r - e, h), (0, h)]
+    return Piece(name, colour).rev(prof, at=at, rot=(0, 0, 90), segs=28)
+
+
 def build_arm(p, s, ledger=False):
-    """s = 1 right arm, -1 left. R6: the joint is at the arm's inner top edge."""
+    """s = 1 right arm, -1 left. R6: the joint is at the arm's inner top edge.
+    The sleeve, the elbow and the forearm with the cuff and the fist; the R6
+    block is hidden in game now (the fist is the hand)."""
     side = "Right" if s > 0 else "Left"
     cx = s * 0.5
-    Piece(f"{side} Arm", "skin").box((1, 2, 1), at=(cx, -0.5, 0), bevel=0.02).done(p)
-    Piece(f"{side}Arm_Sleeve", "duster").box((1.14, 1.5, 1.14), at=(cx, -0.2, 0), bevel=0.06).done(p)
-    Piece(f"{side}Arm_Cuff", "cape").box((1.26, 0.3, 1.26), at=(cx, -0.99, 0), bevel=0.05).done(p)
-    Piece(f"{side}Arm_CuffEdge", "edge").box((1.27, 0.05, 1.27), at=(cx, -1.125, 0), bevel=0.0).done(p)
+    elbow = empty(f"{side} Elbow", p, (cx, ELBOW_Y, 0))
+    arm = Piece(f"{side} Arm", "skin").box((1, 2, 1), at=(cx, -0.5, 0), bevel=0.02).done(p)
+    arm.hide_render = True
+    top = 0.55
+    Piece(f"{side}Arm_Sleeve", "duster").box((1.14, top - ELBOW_Y, 1.14), at=(cx, (top + ELBOW_Y) / 2, 0),
+                                             bevel=0.06).done(p)
+    hinge(f"{side}Arm_Elbow", "duster", (cx, ELBOW_Y, 0), 0.565, 1.12).done(p)
+    low = [Piece(f"{side}Arm_Forearm", "duster").box((1.14, 0.5, 1.14), at=(cx, ELBOW_Y - 0.1, 0), bevel=0.06).done(p),
+           Piece(f"{side}Arm_Cuff", "cape").box((1.26, 0.3, 1.26), at=(cx, -0.99, 0), bevel=0.05).done(p),
+           Piece(f"{side}Arm_CuffEdge", "edge").box((1.27, 0.05, 1.27), at=(cx, -1.125, 0), bevel=0.0).done(p)]
+    fist = Piece(f"{side}Arm_Fist", "skin")
+    fist.box((0.94, 0.5, 0.96), at=(cx, -1.26, 0), bevel=0.16, segs=3)
+    fist.box((0.24, 0.34, 0.26), at=(cx - s * 0.3, -1.16, -0.4), rot=(-12, 0, 0), bevel=0.1, segs=2)  # the thumb
+    low.append(fist.done(p))
     if ledger:
-        Piece("Ledger", "ledger").box((0.26, 0.86, 0.66), at=(cx, -1.72, -0.02), rot=(6, 0, 0), bevel=0.03).done(p)
-        Piece("Ledger_Pages", "pages").box((0.2, 0.8, 0.64), at=(cx, -1.72, -0.035), rot=(6, 0, 0), bevel=0.0).done(p)
+        low.append(Piece("Ledger", "ledger").box((0.26, 0.86, 0.66), at=(cx, -1.72, -0.02), rot=(6, 0, 0),
+                                                 bevel=0.03).done(p))
+        low.append(Piece("Ledger_Pages", "pages").box((0.2, 0.8, 0.64), at=(cx, -1.72, -0.035), rot=(6, 0, 0),
+                                                      bevel=0.0).done(p))
+    for o in low:
+        onto(o, elbow)
+    return elbow
 
 
 HEM = 1.68  # the trousers end this far below the hip, so the ankle and the top of the foot show
@@ -831,20 +874,28 @@ def build_leg(p, s, patch=False):
     so the leg runs from x = 0 (outer) to x = -s (inner)."""
     side = "Right" if s > 0 else "Left"
     cx = -s * 0.5
+    knee = empty(f"{side} Knee", p, (cx, KNEE_Y, 0))
     leg = Piece(f"{side} Leg", "skin").box((1, 2, 1), at=(cx, -1, 0), bevel=0.02).done(p)
     leg.hide_render = True  # the R6 leg is Transparency 1 in game: the trousers and the foot show
-    Piece(f"{side}Leg_Trousers", "trousers").box((1.08, HEM, 1.08), at=(cx, -HEM / 2, 0), bevel=0.05).done(p)
+    # The thigh, the knee, and the shin with the patch and the foot (2026-12-03).
+    Piece(f"{side}Leg_Trousers", "trousers").box((1.08, -KNEE_Y, 1.08), at=(cx, KNEE_Y / 2, 0), bevel=0.05).done(p)
+    hinge(f"{side}Leg_Knee", "trousers", (cx, KNEE_Y, 0), 0.535, 1.06).done(p)
+    low = [Piece(f"{side}Leg_Shin", "trousers").box((1.08, HEM + KNEE_Y + 0.15, 1.08),
+                                                    at=(cx, (KNEE_Y + 0.15 - HEM) / 2, 0), bevel=0.05).done(p)]
     if patch:
-        Piece(f"{side}Leg_KneePatch", "patch").slab(
-            [(cx - 0.22, -0.86), (cx + 0.2, -0.84), (cx + 0.21, -1.24), (cx - 0.2, -1.22)], 0.03,
-            at=(0, 0, -0.555)).done(p)
-    build_foot(p, s, cx, f"{side}Leg_Foot")
+        low.append(Piece(f"{side}Leg_KneePatch", "patch").slab(
+            [(cx - 0.22, -0.9), (cx + 0.2, -0.88), (cx + 0.21, -1.28), (cx - 0.2, -1.26)], 0.03,
+            at=(0, 0, -0.555)).done(p))
+    low.append(build_foot(p, s, cx, f"{side}Leg_Foot"))
+    for o in low:
+        onto(o, knee)
     # this leg's half of the duster skirt: outer side, back, and the outer part of the front
     skirt = Piece(f"{side}Leg_DusterSkirt", "duster")
     path = [(-s * 0.42, -0.6), (s * 0.08, -0.6), (s * 0.08, 0.6), (-s * 1.0, 0.6)]
     skirt.shell(path, 0.05, -1.74, 0.06, flare=0.12, centre=(cx, 0))
     skirt.done(p)
     Piece(f"{side}Leg_SkirtEdge", "edge").box((0.05, 1.8, 0.07), at=(-s * 0.44, -0.85, -0.63), bevel=0.0).done(p)
+    return knee
 
 
 # ---------------------------------------------------------------- the fiddle and the bow
@@ -1024,8 +1075,10 @@ def build_bow(p):
 OUTFIT_ONE = {"Torso_Duster", "Torso_Cape", "Torso_WornEdges", "Torso_Waistcoat", "Torso_Buttons",
               "Torso_WatchChain", "Torso_Shirt", "RightArm_Sleeve", "RightArm_Cuff", "RightArm_CuffEdge",
               "LeftArm_Sleeve", "LeftArm_Cuff", "LeftArm_CuffEdge", "RightLeg_DusterSkirt", "RightLeg_SkirtEdge",
-              "LeftLeg_DusterSkirt", "LeftLeg_SkirtEdge", "Head_Hat", "Head_HatBand"}
-OUTFIT_TWO = {"Torso_Bare", "RightArm_Bare", "LeftArm_Bare"}
+              "LeftLeg_DusterSkirt", "LeftLeg_SkirtEdge", "Head_Hat", "Head_HatBand",
+              "RightArm_Elbow", "RightArm_Forearm", "LeftArm_Elbow", "LeftArm_Forearm"}
+OUTFIT_TWO = {"Torso_Bare", "RightArm_Bare", "LeftArm_Bare", "RightArm_BareElbow", "RightArm_BareForearm",
+              "LeftArm_BareElbow", "LeftArm_BareForearm"}
 
 
 def build_bare_torso(p):
@@ -1062,9 +1115,16 @@ def build_bare_torso(p):
     return bare.done(p)
 
 
-def build_bare_arm(p, s):
+def build_bare_arm(p, s, elbow):
+    """The hall's bare arm, split at the elbow like the sleeve (the fist is
+    build_arm's, in both looks)."""
     side = "Right" if s > 0 else "Left"
-    return Piece(f"{side}Arm_Bare", "skin").box((1.06, 2.04, 1.06), at=(s * 0.5, -0.5, 0), bevel=0.22, segs=3).done(p)
+    cx, top = s * 0.5, 0.52
+    Piece(f"{side}Arm_Bare", "skin").box((1.06, top - ELBOW_Y, 1.06), at=(cx, (top + ELBOW_Y) / 2, 0), bevel=0.22,
+                                         segs=3).done(p)
+    hinge(f"{side}Arm_BareElbow", "skin", (cx, ELBOW_Y, 0), 0.525, 1.04).done(p)
+    onto(Piece(f"{side}Arm_BareForearm", "skin").box((1.06, 0.62, 1.06), at=(cx, ELBOW_Y - 0.16, 0), bevel=0.14,
+                                                     segs=2).done(p), elbow)
 
 
 def build_dummy(at):
@@ -1092,15 +1152,23 @@ def build_judge(at=(0, 0, 0)):
     j = {name: empty(name, torso, pt) for name, pt in JOINTS.items()}
     build_torso(torso)
     head = build_head(j["Neck"])
-    build_arm(j["Right Shoulder"], 1, ledger=True)
-    build_arm(j["Left Shoulder"], -1)
-    build_leg(j["Right Hip"], 1, patch=True)
-    build_leg(j["Left Hip"], -1)
+    j["Right Elbow"] = build_arm(j["Right Shoulder"], 1, ledger=True)
+    j["Left Elbow"] = build_arm(j["Left Shoulder"], -1)
+    j["Right Knee"] = build_leg(j["Right Hip"], 1, patch=True)
+    j["Left Knee"] = build_leg(j["Left Hip"], -1)
     build_bare_torso(torso)
-    build_bare_arm(j["Right Shoulder"], 1)
-    build_bare_arm(j["Left Shoulder"], -1)
+    build_bare_arm(j["Right Shoulder"], 1, j["Right Elbow"])
+    build_bare_arm(j["Left Shoulder"], -1, j["Left Elbow"])
+    for key in BEND_PART:
+        REST_BEND[key] = j[key].matrix_basis.copy()
     build_fiddle(j["Left Shoulder"])
     j["Bow"] = build_bow(j["Right Shoulder"])
+    # The fiddle and the bow ride the forearms, so they stay in his fists when
+    # his elbows bend (in the hall he carries them while he walks, runs and leaps).
+    for o in list(j["Left Shoulder"].children):
+        if o.name.startswith("Fiddle_"):
+            onto(o, j["Left Elbow"])
+    onto(j["Bow"], j["Right Elbow"])
     show_outfit(1, props=False)
     return root, j, head
 
@@ -1119,8 +1187,10 @@ def show_outfit(phase, props):
             o.hide_render = not props
         elif o.name.startswith("Ledger"):
             o.hide_render = phase != 1
-        elif o.name in ("Torso", "Right Arm", "Left Arm"):
+        elif o.name == "Torso":
             o.hide_render = phase != 1  # the game hides the R6 blocks under the bare look too
+        elif o.name in ("Right Arm", "Left Arm"):
+            o.hide_render = True  # the fists are the hands now
 
 
 def pose_like(j, pose, bow=None):
@@ -1133,9 +1203,13 @@ def pose_like(j, pose, bow=None):
     torso.matrix_basis = Matrix.Translation(B((d[0], TORSO_Y + d[1], d[2]))) @ conj(R)
     for name, joint in clips.JOINT_OF.items():
         j[joint].matrix_basis = Matrix.Translation(B(JOINTS[joint])) @ conj(solved[name][0])
+    for key in BEND_PART:
+        j[key].matrix_basis = REST_BEND[key] @ conj(clips.bend(key, pose))
     rest = C4 @ _bow_space() @ C4.inverted()
     j["Bow"].matrix_basis = rest @ (conj(bow) if bow is not None else Matrix())
 
+
+REST_BEND = {}  # each elbow's and knee's empty at rest (build_judge)
 
 POSES = {
     "rest": {},
@@ -1147,6 +1221,8 @@ POSES = {
 def apply_pose(j, name):
     for joint, pt in JOINTS.items():
         pose(j[joint], pt, POSES[name].get(joint, (0, 0, 0)))
+    for key in BEND_PART:
+        j[key].matrix_basis = REST_BEND[key]
 
 
 # ---------------------------------------------------------------- scene and renders
@@ -1222,9 +1298,10 @@ def triangles(o):
 # The ledger is a prop the fight shows only while he uses it.
 STAND_INS = {"Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg", "Ledger", "Ledger_Pages"}
 PART_OF = {"TorsoJoint": "Torso", "Neck": "Head", "Right Shoulder": "Right Arm", "Left Shoulder": "Left Arm",
-           "Right Hip": "Right Leg", "Left Hip": "Left Leg", "BowJoint": "Right Arm"}
+           "Right Hip": "Right Leg", "Left Hip": "Left Leg", "BowJoint": "JudgeRightForearm", **BEND_PART}
 PART_AT = {"Torso": (0, 3, 0), "Head": (0, 4.5, 0), "Right Arm": (1.5, 3, 0), "Left Arm": (-1.5, 3, 0),
            "Right Leg": (0.5, 1, 0), "Left Leg": (-0.5, 1, 0)}  # R6 part middles at rest, root on the ground
+# (the forearm and shin parts are centred on their elbow or knee: export adds them from the empties)
 LUAU = os.path.normpath(os.path.join(HERE, "..", "..", "src", "ReplicatedStorage", "Shared", "Tables",
                                      "JudgeMesh.luau"))
 
@@ -1236,6 +1313,12 @@ def export(root, out):
     colour, all at R6 size)."""
     root.matrix_basis = Matrix()
     bpy.context.view_layer.update()
+    joints = []
+    for key, part in BEND_PART.items():
+        at = C3 @ bpy.data.objects[key].matrix_world.translation
+        PART_AT[part] = tuple(round(at[i], 4) for i in range(3))
+        limb = clips.BENDS[key][1]
+        joints.append((part, limb, [PART_AT[part][i] - PART_AT[limb][i] for i in range(3)]))
     rows, objs = [], []
     for o in sorted(bpy.context.scene.objects, key=lambda o: o.name):
         if o.type != "MESH" or o.name in STAND_INS or o.parent is None or o.parent.name not in PART_OF:
@@ -1273,9 +1356,13 @@ def export(root, out):
         "\tprop     \"Fiddle\" or \"Bow\": shown only while he has it out",
         "\toutfit   1: the first half's clothes only; 2: the hall's bare look only",
         "",
-        "\tbow      the bow's joint: a Motor6D from the Right Arm to `piece`",
+        "\tbow      the bow's joint: a Motor6D from JudgeRightForearm to `piece`",
         "\t         (renamed JudgeBow, so the clips' pose of that name turns it),",
         "\t         C0 = `c0`; the other Bow pieces are welded to it",
+        "\tjoints   his elbows and knees: an invisible part named `part`, centred",
+        "\t         on the bend, on a Motor6D from the R6 limb `from` (C0 = `c0`,",
+        "\t         C1 = identity); the clips pose it by that name, and the pieces",
+        "\t         whose `part` it is are welded to it",
         "]]",
         "",
         "export type Piece = {",
@@ -1299,13 +1386,20 @@ def export(root, out):
         lines.append(f'\t["{name}"] = {{ part = "{part}", cframe = CFrame.new({f3(mid)}), '
                      f'size = Vector3.new({f3(size)}), color = {{ {", ".join(str(int(c)) for c in colour)} }}{tex} }}, '
                      f'-- {tris} tris')
-    g, R = clips.BOW_GRIP, clips.BOW_C0
+    R = clips.BOW_C0
+    # BOW_GRIP is from the arm block's middle; the bow's joint is on the forearm part (the elbow).
+    g = [clips.BOW_GRIP[i] - (PART_AT["JudgeRightForearm"][i] - PART_AT["Right Arm"][i]) for i in range(3)]
     rot = ", ".join(f"{R[i][j]:.4f}" for i in range(3) for j in range(3))
     lines += ["} :: { [string]: Piece }", "",
-              "-- The frog in his right hand (from the arm's middle) and the bow's turn there",
-              "-- with no clip playing: straight on down the arm.",
+              "-- The frog in his right hand (from the right forearm part's middle, the elbow)",
+              "-- and the bow's turn there with no clip playing: straight on down the arm.",
               f'JudgeMesh.bow = {{ piece = "Bow_Stick", c0 = CFrame.new({g[0]:.4f}, {g[1]:.4f}, {g[2]:.4f}, {rot}) }}',
-              "", "return JudgeMesh", ""]
+              "",
+              "-- Elbows and knees: each bend's part, its R6 limb, and the bend from that limb's middle.",
+              "JudgeMesh.joints = {"]
+    for part, limb, c0 in joints:
+        lines.append(f'\t{{ part = "{part}", from = "{limb}", c0 = CFrame.new({f3(c0)}) }},')
+    lines += ["} :: { { part: string, from: string, c0: CFrame } }", "", "return JudgeMesh", ""]
     with open(LUAU, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("\n".join(lines))
     print(f"wrote {LUAU}: {len(rows)} pieces")
@@ -1323,6 +1417,7 @@ def render_poses(path, j, head, out):
     conj = lambda R: C4 @ Matrix(R).to_4x4() @ C4.inverted()
     top = (TORSO_Y + 1 + 1.16 + 0.515) * SCALE
     cam = camera("CamPose", (16, top * 0.55, -26), (0, top * 0.42, 0), lens=40)
+    side = camera("CamSide", (34, top * 0.42, -1.5), (0, top * 0.42, -1.5), lens=45)  # his right side, level
     set_expression(head, "grin")
     for e in entries:
         pose = e["pose"]
@@ -1330,7 +1425,11 @@ def render_poses(path, j, head, out):
         torso.matrix_basis = Matrix.Translation(B((d[0], TORSO_Y + d[1], d[2]))) @ conj(pose["root"]["R"])
         for joint, pt in JOINTS.items():
             j[joint].matrix_basis = Matrix.Translation(B(pt)) @ conj(pose[joint])
+        for key in BEND_PART:  # older pose files have no bends: straight
+            j[key].matrix_basis = REST_BEND[key] @ (conj(pose[key]) if key in pose else Matrix())
         render(out, f"pose_{e['name']}", cam, (420, 520))
+        if e.get("side"):
+            render(out, f"side_{e['name']}", side, (420, 520))
 
 
 def main():
