@@ -76,7 +76,18 @@ LIFT_CURVE = 2.0           # how fast the lift dies away toward the light tones 
 # dark lines), the eyes (red irises, pink whites, pupils), the teeth and the
 # dark inside of the mouth; every shade tone and every big dark fill becomes
 # skin. "grey" is the softer v3 look (soften), "full" the pictures as drawn.
-SHADING = "none"
+# No shading outlines either (user, 2026-12-03: "is it possible to remove the
+# outlines from the shading as well?"): SHADING "lines" drops every shadow
+# fill whole, its outline too, and keeps only what was drawn as a line
+# (lids, creases, mouth, smile lines), small marks standing on their own
+# (the nostrils), the eyes, the teeth and the inside of the mouth. "none"
+# (v4) turned each shadow fill into an outline of itself.
+SHADING = "lines"
+FILL_PX = 21               # "lines": dark shapes thicker than about twice this (source px) are shadow fills
+FILL_GROW = 7              # each fill is cut this far past its edge, so no rim of it is left
+LINE_MIN_AREA = 500        # what is left of a line after the cut: pieces smaller than this (px) go
+LINE_MIN_LEN = 80          # and pieces shorter than this (px): the stubby chips where a fill narrowed
+BLOB_AREA = (300, 6000)    # a dark shape of this size not joined to anything (a nostril) stays whole
 INK_DARK = 120             # brightness below which a pixel is part of a dark shape (lavender, 144-176, is not)
 INK_PX = 9                 # ink outline width, source px
 INK_GREY = 28              # the ink's brightness
@@ -104,6 +115,53 @@ def dilate(m):
 
 def erode(m):
     return ~dilate(~m)
+
+
+def grow(m, steps, shrink=False):
+    """Dilate (or erode) by `steps`, alternating square and cross steps: an
+    octagon, so a shape cut with it ends round, not square."""
+    np = _np()
+    m = ~m if shrink else m.copy()
+    H, W = m.shape
+    for i in range(steps):
+        p = np.pad(m, 1)
+        out = m.copy()
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if (dx or dy) and (i % 2 == 0 or dx == 0 or dy == 0):
+                    out |= p[1 + dy:1 + dy + H, 1 + dx:1 + dx + W]
+        m = out
+    return ~m if shrink else m
+
+
+def drop_small(mask, min_area, min_len=0):
+    """The mask's 8-connected pieces with at least `min_area` px and a bounding
+    box at least `min_len` px long on one side."""
+    from collections import deque
+    np = _np()
+    H, W = mask.shape
+    seen = np.zeros_like(mask)
+    keep = np.zeros_like(mask)
+    ys, xs = np.nonzero(mask)
+    for y0, x0 in zip(ys.tolist(), xs.tolist()):
+        if seen[y0, x0]:
+            continue
+        piece = []
+        q = deque([(y0, x0)])
+        seen[y0, x0] = True
+        while q:
+            y, x = q.popleft()
+            piece.append((y, x))
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    yy, xx = y + dy, x + dx
+                    if 0 <= yy < H and 0 <= xx < W and mask[yy, xx] and not seen[yy, xx]:
+                        seen[yy, xx] = True
+                        q.append((yy, xx))
+        py, px = zip(*piece)
+        if len(piece) >= min_area and max(max(py) - min(py), max(px) - min(px)) >= min_len:
+            keep[list(py), list(px)] = True
+    return keep
 
 
 def box3(a):
@@ -282,6 +340,53 @@ def deshade(rgb, a, irises, skin):
         keep = dilate(keep) & inside & ~region | keep
     out = np.where(keep[..., None], rgb, out)
     return np.where(inside[..., None], out, rgb)
+
+
+def lines_only(rgb, a, irises, skin):
+    """Line art without the shading's outlines: every dark shape thicker than
+    about 2 x FILL_PX (a shadow fill) goes whole, cut FILL_GROW past its edge;
+    the lines it leaves behind stay unless they are specks or stubby chips;
+    small marks on their own (nostrils) stay whole. The eyes (whites, irises,
+    pupils), the teeth and the dark inside of the mouth keep their drawn
+    colours; everything else is skin."""
+    np = _np()
+    L = lum(rgb)
+    inside = a > 128
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    region = inside & (L < INK_DARK)
+    for _ in range(2):                      # opening: drop specks
+        region = erode(region)
+    for _ in range(2):
+        region = dilate(region)
+    for _ in range(2):                      # closing: fill pinholes
+        region = dilate(region)
+    for _ in range(2):
+        region = erode(region)
+    region &= inside
+    fill = grow(grow(region, FILL_PX, shrink=True), FILL_PX + FILL_GROW)
+    ink = drop_small(region & ~fill, LINE_MIN_AREA, LINE_MIN_LEN)
+    ink |= drop_small(region, BLOB_AREA[0]) & ~drop_small(region, BLOB_AREA[1])
+    teeth = inside & (r > 190) & (g > 160) & (b < 160) & (r - b > 45)
+    mouth = teeth.copy()
+    for _ in range(MOUTH_INK_PX):
+        mouth = dilate(mouth)
+    ink |= region & mouth                   # the inside of the mouth stays dark
+    red = inside & (r > 170) & (g < 110) & (b < 120)
+    whites = inside & (L > 150) & (r - b > 12) & ~teeth
+    H, W = L.shape
+    yy, xx = np.mgrid[0:H, 0:W]
+    iris_r = math.sqrt(red.sum() / 2 / math.pi) if red.any() else 12.0
+    eyes = np.zeros_like(inside)
+    for cx, cy in irises:
+        eyes |= (xx - cx) ** 2 + (yy - cy) ** 2 < (iris_r * PUPIL_KEEP) ** 2
+    k = box3(box3(ink.astype(np.float32)))  # soft edges
+    out = skin[None, None, :] * (1.0 - k[..., None]) + np.array([INK_GREY] * 3, np.float32) * k[..., None]
+    keep = teeth | red | whites | (eyes & (L < INK_DARK))
+    keep = dilate(keep) & inside & ~region | keep
+    out = np.where(keep[..., None], rgb, out)
+    # the picture's soft edge is skin too: its old shading colour showed as a
+    # faint ring round where the picture ended
+    return np.where(inside[..., None], out, skin[None, None, :])
 
 
 def paste(rgb, a, skin, eye_px):
@@ -524,7 +629,9 @@ def main(debug_dir=None):
     for name, (rgb, a) in faces.items():
         pl, pr = iris_points(rgb, a)
         mid = ((pl[0] + pr[0]) / 2, (pl[1] + pr[1]) / 2)
-        if SHADING == "none":
+        if SHADING == "lines":
+            rgb = lines_only(rgb, a, (pl, pr), skin)
+        elif SHADING == "none":
             rgb = deshade(rgb, a, (pl, pr), skin)
         elif SHADING == "grey":
             rgb = soften(rgb, a, (pl, pr))
