@@ -31,9 +31,13 @@
 	           tongue flicking now and then. Nobody is near
 	  taunt    a player came in: it rears up high and hisses with its tongue
 	           out and wiggling, the gun spinning
-	  roam     slithering round its target between moves, body trailing
-	           (`Weave`: where along its wave the S is, which devices keep
-	           theirs on)
+	  roam     slithering round its target between moves, head first along
+	           its body and weaving in and out of the circle, its head turned
+	           to watch the target (AimAt: SnakeBoss.watchTurn; user,
+	           2026-12-02: it didn't "give us that slither around feeling
+	           that snakes do": it slid round sideways, facing the target).
+	           `Weave`: where along its wave the S is, which devices keep
+	           theirs on
 	  gatling  the tail swings the gun from upright over its back and aims it
 	           (`AimAt`), spins up, then fires a stream (`Burst` seconds) at where the
 	           target WAS a moment ago (GATLING.lag), so a player who keeps
@@ -53,16 +57,19 @@
 	           WHIP.arc), the gun on its end snapping through last: anyone in
 	           the fan and on the ground is hurt and thrown (Movement Knock).
 	           Jump it or get out of it
-	  storm    Rattle Storm: coils, holds the gun straight up with the
-	           barrels spinning, then lays it down at the coil's rim and
-	           spins round on the spot like a sprinkler, firing a stream of
-	           slow bullets at shin height that sweeps the arena in a spiral
-	           (jump the line as it comes round). Enraged, it turns back the
-	           other way half way through, so a second spiral crosses the
-	           first
-	  strafe   Sidewinder Strafe: rattles, then races round the arena's
-	           edge, the gun held up at the end of its tail raking bullets
-	           in at where the target was a moment ago (AimAt)
+	  storm    Rattle Storm: coils, its head low and hissing, while a red fan
+	           on the sand shows where it will spray and the tail arches high
+	           over its body like a scorpion's sting, the gun at the top
+	           pointing down at the fan's first edge (STORM.hold); then the
+	           gun sweeps across the fan and back, spraying slow bullets, the
+	           body holding still and the head turning to follow the gun
+	           (SprayAt: where the target stood; SprayArc; SpraySpin; Spray:
+	           seconds of fire). Enraged, a wider fan for longer
+	  strafe   Sidewinder: rattles, then slithers round its target (the
+	           roam's, faster, weaving further in and out), its head watching
+	           them, the gun held up at the end of its tail firing bursts at
+	           where they were a moment ago (AimAt); whoever its front runs
+	           into is hurt
 	  noon     High Noon: rears up tall in its coil, hat tipped down, the
 	           gun holstered (the tail laid down), while a bell tolls three
 	           times and rocks rise out of the sand for cover (Rock, in its
@@ -156,7 +163,8 @@ SnakeBoss.POSES = {
 	strikeOut = { at = Vector3.new(0, 1.6, -8.6), dir = Vector3.new(0, -0.1, -1), neck = NECK.ready }, -- the bite: the neck all but straight
 	diveRear = { at = Vector3.new(0, 9.8, 1.8), dir = Vector3.new(0, -0.6, -1), neck = NECK.rear }, -- reared up tall, looking down at the target
 	diveSlam = { at = Vector3.new(0, 0.5, -3.6), dir = Vector3.new(0, -0.4, -1), neck = 3.6 }, -- landed, its snout in the sand
-	storm = { at = Vector3.new(0, 5.4, -2.2), dir = Vector3.new(0, -0.15, -1), neck = NECK.reared }, -- reared over its coil, spinning
+	slither = { at = Vector3.new(0, 4.8, -3.0), dir = Vector3.new(0, -0.3, -1), neck = NECK.slither }, -- slithering fast, the head riding high on a short neck (the Sidewinder)
+	spray = { at = Vector3.new(0, 4.8, -2.6), dir = Vector3.new(0, -0.35, -1), neck = 7 }, -- Rattle Storm: low in its coil under the arched tail, hissing along the gun (its face turned to follow it: watchTurn). Reared tall, it took the bullets from the gun over its back through its neck
 	noonRear = { at = Vector3.new(0, 9.0, 1.0), dir = Vector3.new(0, -1.3, -1), neck = NECK.rear }, -- reared up tall, its head tipped down so the hat's brim hides its eyes
 	noonDraw = { at = Vector3.new(0, 9.4, 0.4), dir = Vector3.new(0, -0.22, -1), neck = NECK.rear }, -- the head comes up: it stares down the line
 	dazed = { at = Vector3.new(0.9, 0.6, -3.0), dir = Vector3.new(0.35, -0.3, -1), neck = NECK.low }, -- stunned, its head down on the sand
@@ -196,9 +204,9 @@ function SnakeBoss.poseFor(state: string, t: number, alert: boolean): Pose
 	elseif state == "whip" then
 		return P.ready
 	elseif state == "storm" then
-		return if t < SnakeBoss.STORM.lower then P.taunt else P.storm
+		return if t < SnakeBoss.STORM.raise then P.taunt else P.spray
 	elseif state == "strafe" then
-		return if t < SnakeBoss.STRAFE.windup then P.chargeLow else P.rush
+		return if t < SnakeBoss.STRAFE.windup then P.chargeLow else P.slither
 	elseif state == "noon" then
 		return if t < SnakeBoss.NOON.lock then P.noonRear else P.noonDraw
 	elseif state == "stunned" then
@@ -207,6 +215,42 @@ function SnakeBoss.poseFor(state: string, t: number, alert: boolean): Pose
 		return P.limp
 	end
 	return P.fight
+end
+
+-- The head watching its target while the body goes its own way: in the
+-- roam and the Sidewinder it slithers round them head first, the head
+-- turned to them; in the storm the head follows the gun along its fan.
+-- How far round (radians about the vertical, + to its left) from the
+-- body's heading `yaw`, the root over `here`, it is to `aim`, at most WATCH
+-- either way (further, the neck twists back past its own shoulder). Devices
+-- and the server both turn the pose by it (SnakeBossBody.shapeFor), the
+-- server toward its own aim and devices toward AimAt.
+SnakeBoss.WATCH = math.rad(80)
+
+function SnakeBoss.watches(state: string, alert: boolean): boolean
+	return (state == "roam" and alert) or state == "strafe" or state == "storm"
+end
+
+function SnakeBoss.watchTurn(here: Vector3, yaw: number, aim: Vector3?): number
+	if aim == nil then
+		return 0
+	end
+	local l = (CFrame.new(here) * CFrame.Angles(0, yaw, 0)):PointToObjectSpace(aim)
+	if l.X * l.X + l.Z * l.Z < 4 then
+		return 0
+	end
+	return math.clamp(math.atan2(-l.X, -l.Z), -SnakeBoss.WATCH, SnakeBoss.WATCH)
+end
+
+-- `pose` turned `turn` radians about the root's vertical; `faceOnly`, only
+-- the way the head looks, where it is staying put (the storm's, under the
+-- gun's arch: moved round, its neck bulged out of the hitboxes).
+function SnakeBoss.turnPose(pose: Pose, turn: number, faceOnly: boolean?): Pose
+	if turn == 0 then
+		return pose
+	end
+	local r = CFrame.Angles(0, turn, 0)
+	return { at = if faceOnly then pose.at else r * pose.at, dir = r * pose.dir, neck = pose.neck }
 end
 
 -- Where the body lies, and the hitboxes on it: Shared SnakeBossBody.
@@ -230,12 +274,16 @@ SnakeBoss.TAUNT = {
 	duration = 1.9,
 }
 
--- Between moves it slithers round its target, this far off.
+-- Between moves it slithers round its target, this far off, weaving in and
+-- out.
 SnakeBoss.ROAM = {
 	keep = 22,
+	weave = 5, -- studs in and out of that circle ...
+	weaveRate = 0.9, -- ... radians a second
 	step = 0.5, -- radians round that circle ahead it heads for
 	flip = 0.12, -- the chance a second it turns back the other way round
 	speed = 16,
+	speedEnraged = 20,
 	wander = 6,
 	gap = { 0.9, 1.6 }, -- seconds of slithering between moves
 	gapEnraged = { 0.4, 0.9 },
@@ -359,51 +407,66 @@ SnakeBoss.DIVE = {
 	cooldown = 10, -- seconds before it dives again
 }
 
--- Rattle Storm: coiled, the gun held straight up while the barrels spin
--- up, then laid down at the coil's rim pointing out, and it spins round on
--- the spot, the stream of slow bullets sweeping the arena in a spiral at
--- shin height, so it can be jumped as it comes round. Real bullets (Server
--- Projectiles), like the gatling's, from SnakeBoss.stormMuzzle.
+-- Rattle Storm: coiled, its head low, the tail arches high over its body
+-- like a scorpion's sting (user, 2026-12-02: "maybe we give it a new
+-- special pose for the spray animation?"), the gun at the top pointing at
+-- one edge of a fan toward where its target stood; then it sweeps the gun
+-- across the fan and back (`pass` seconds a crossing), spraying slow
+-- bullets you can see coming: real ones (Server Projectiles) from
+-- sprayBase, as the gatling's leave from gunBase. The body holds still; the
+-- head turns to follow the gun. Fired from over its back (gunBase), the
+-- bullets crossed its raised neck whenever the fan swung to its left; from
+-- up here they leave in front of it. It once spun round on the spot like a
+-- sprinkler, the gun laid at the coil's rim (user, 2026-12-02: "its kinda
+-- weird when the entire snake turns when the gun is shooting its fan").
 SnakeBoss.STORM = {
-	lower = 1.1, -- the gun comes down to the rim here (held exactly by lower + SnakeBossBody.HOLD_CATCH)
-	fire = 1.5, -- the first bullet leaves
+	hold = Vector3.new(1.0, 11.0, 0.5), -- the gun's back, arched high over the root (scale 1; +X its right, +Z back): sprayBase
+	raise = 1.0, -- the gun is up at the fan's first edge (held exactly by raise + SnakeBossBody.HOLD_CATCH)
+	fire = 1.4, -- the first bullet leaves
 	spray = 4.2, -- seconds of fire
-	sprayEnraged = 4.8,
-	turn = 1.45, -- radians a second it spins round, the gun with it
-	back = 0.5, -- enraged, it turns back the other way this share of the way through
-	rate = 10, -- bullets a second
+	sprayEnraged = 5.0,
+	pass = 1.4, -- seconds the gun takes across the fan, one way
+	arc = math.rad(100), -- the fan, centred on where its target stood
+	arcEnraged = math.rad(130),
+	near = 16, -- studs out where the bullets come down to `height`: as far as its target stood, at least (nearer, the steepest shots grazed the coil) ...
+	far = 40, -- ... and at most
+	height = 2.2, -- studs above the sand
+	rate = 14, -- bullets a second
 	cool = 0.7,
-	spread = 0.5, -- degrees
-	-- Where the gun's back lies, base frame at game size (+X its right, +Z
-	-- back): on the sand just outside the coil's rim, behind and to the
-	-- right, pointing out (the coil reaches about 16.4 out).
-	hold = Vector3.new(16.5, 1.6, 9.5),
-	dir = Vector3.new(0.866, 0, 0.5),
+	spread = 0.6, -- degrees
 	minRange = 8,
 	maxRange = 70,
 	cooldown = 14,
-	gun = { damage = 7, range = 36, bulletSpeed = 36, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
+	gun = { damage = 8, range = 70, bulletSpeed = 42, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
 }
 
--- Sidewinder Strafe: it races round the arena near its edge, the gun up at
--- the end of its tail raking bullets in at where the target was a moment
--- ago (as the gatling's). The root is driven round, frame by frame (as the
--- charge's rush).
+-- Sidewinder: it slithers round its target head first, weaving in and out
+-- of the circle (the roam's, faster), its head turned to watch them, the
+-- gun held up at the end of its tail firing bursts at where they were a
+-- moment ago (user, 2026-12-02: "I also think it should slither around
+-- while shooting us. It can still have the coiled shooting but also a
+-- slither around would be nice"). It once raced round the arena's edge at
+-- 50 studs a second, the root driven round.
 SnakeBoss.STRAFE = {
-	windup = 0.7, -- rattling, head low, then it goes
-	run = 3.4, -- seconds round
-	turns = 0.62, -- of a full circle round the arena's middle
-	radius = 40, -- studs from the middle it races round ...
-	out = 0.3, -- ... getting out to it over this share of the run, from wherever it was
-	fire = 0.35, -- seconds into the run the gun starts
-	rate = 9,
-	lag = 0.4,
-	spread = 2.2, -- degrees
+	windup = 0.6, -- rattling, the gun raised, then it goes
+	run = 5.0, -- seconds slithering and shooting
+	keep = 20, -- studs off the target it circles ...
+	weave = 7, -- ... in and out of that circle by this much ...
+	weaveRate = 2.2, -- ... radians a second
+	step = 0.6, -- radians round that circle ahead it heads for
+	speed = 24, -- studs a second
+	fire = 0.35, -- seconds into the run the first burst
+	burst = 4, -- shots a burst ...
+	rate = 10, -- ... this many a second ...
+	pause = 0.55, -- ... and this long between bursts
+	pauseEnraged = 0.3,
+	lag = 0.35,
+	spread = 2.0, -- degrees
 	ahead = 1.6, -- the gun's back, held up at the end of the body (scale 1): on along it ...
 	rise = 3.6, -- ... and up
-	minRange = 12,
-	maxRange = 80,
-	cooldown = 12,
+	minRange = 10,
+	maxRange = 75,
+	cooldown = 10,
 	gun = { damage = 6, range = 120, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
 }
 
@@ -457,6 +520,11 @@ end
 
 function SnakeBoss.gunBase(rootCFrame: CFrame): Vector3
 	return SnakeBoss.base(rootCFrame):PointToWorldSpace(SnakeBoss.GUN_HOLD)
+end
+
+-- The storm's gun's back, arched high over its body (STORM.hold).
+function SnakeBoss.sprayBase(rootCFrame: CFrame): Vector3
+	return SnakeBoss.base(rootCFrame):PointToWorldSpace(SnakeBoss.STORM.hold * SnakeBoss.SCALE)
 end
 
 -- Where bullets leave: from the gun's back, MUZZLE_OUT along the aim.
@@ -573,23 +641,29 @@ function SnakeBoss.whipDone(): number
 	return w.windup + w.swing + w.recover
 end
 
--- Rattle Storm: where its bullets leave, the body turned to `yaw` with its
--- root over `here` (the ground): the gun's back at STORM.hold and the
--- muzzle MUZZLE_OUT on along STORM.dir; and that way.
-function SnakeBoss.stormMuzzle(here: Vector3, yaw: number): (Vector3, Vector3)
-	local base = CFrame.new(here) * CFrame.Angles(0, yaw, 0)
-	local dir = base:VectorToWorldSpace(SnakeBoss.STORM.dir.Unit)
-	return base:PointToWorldSpace(SnakeBoss.STORM.hold) + dir * SnakeBoss.MUZZLE_OUT, dir
+-- How far across its fan the storm's gun is, -1 (the first edge) to 1,
+-- `t` seconds in: held at the first edge until the first shot, then across
+-- and back, slowing at each edge.
+function SnakeBoss.sprayAt(t: number): number
+	local st = SnakeBoss.STORM
+	if t < st.fire then
+		return -1
+	end
+	return -math.cos(math.pi * (t - st.fire) / st.pass)
 end
 
--- Which way it spins, `t` seconds into the storm (`spray`: its seconds of
--- fire; `back`: enraged, it turns back): +1, -1, or 0 before and after.
-function SnakeBoss.stormTurn(t: number, spray: number, back: boolean): number
+-- Where the storm's gun aims `t` seconds in, the root over `here` (the
+-- ground): toward `at` (SprayAt: the sand under where its target stood) as
+-- far out as that (within STORM.near and far), turned across `arc` radians
+-- the way `spin` goes (+1 the way bearings grow), STORM.height above the
+-- sand. The server shoots along it; devices aim the gun and the head along
+-- it.
+function SnakeBoss.sprayAim(here: Vector3, at: Vector3, t: number, arc: number, spin: number): Vector3
 	local st = SnakeBoss.STORM
-	if t < st.fire - 0.3 or t > st.fire + spray then
-		return 0
-	end
-	return if back and t > st.fire + spray * st.back then -1 else 1
+	local off = Vector3.new(at.X - here.X, 0, at.Z - here.Z)
+	local mid = if off.Magnitude > 1e-3 then SnakeBoss.bearing(off) else 0
+	local p = here + SnakeBoss.dirOf(mid + spin * arc / 2 * SnakeBoss.sprayAt(t)) * math.clamp(off.Magnitude, st.near, st.far)
+	return Vector3.new(p.X, at.Y + st.height, p.Z)
 end
 
 function SnakeBoss.stormDone(spray: number): number
@@ -597,12 +671,34 @@ function SnakeBoss.stormDone(spray: number): number
 	return st.fire + spray + st.cool
 end
 
--- The strafe: how far round its run the root is, 0 to 1, `t` seconds in
--- (a dash: quick off the mark, easing at the end).
-function SnakeBoss.strafeRun(t: number): number
+-- The Sidewinder's bursts, `t` seconds in: seconds since the first burst
+-- (none after the run), and how long a cycle is (a burst and the pause
+-- after it, shorter enraged).
+local function strafeCycle(t: number, enraged: boolean): (number, number)
 	local f = SnakeBoss.STRAFE
-	local u = math.clamp((t - f.windup) / f.run, 0, 1)
-	return 0.75 * u + 0.25 * smoothstep(u)
+	local since = math.min(t, f.windup + f.run) - f.windup - f.fire
+	return since, f.burst / f.rate + (if enraged then f.pauseEnraged else f.pause)
+end
+
+-- How many of its shots are due by `t`.
+function SnakeBoss.strafeDue(t: number, enraged: boolean): number
+	local f = SnakeBoss.STRAFE
+	local since, cycle = strafeCycle(t, enraged)
+	if since < 0 then
+		return 0
+	end
+	local n = math.floor(since / cycle)
+	return n * f.burst + math.min(math.floor((since - n * cycle) * f.rate) + 1, f.burst)
+end
+
+-- Whether a burst is under way.
+function SnakeBoss.strafeFiring(t: number, enraged: boolean): boolean
+	local f = SnakeBoss.STRAFE
+	if t >= f.windup + f.run then
+		return false
+	end
+	local since, cycle = strafeCycle(t, enraged)
+	return since >= 0 and since % cycle < f.burst / f.rate
 end
 
 function SnakeBoss.strafeDone(): number
@@ -744,7 +840,9 @@ function SnakeBoss.headRate(state: string, t: number, count: number?): number
 		end
 		return if t < landed + d.freeze then 60 else 8
 	elseif state == "strafe" then
-		return if t < SnakeBoss.STRAFE.windup then 8 else 12
+		return if t < SnakeBoss.STRAFE.windup then 8 else 7
+	elseif state == "storm" then
+		return if t < SnakeBoss.STORM.raise then 6 else 9 -- following the gun across the fan
 	elseif state == "noon" then
 		return if t < SnakeBoss.NOON.lock then 4 else 16 -- rears up slowly; the head snaps up to stare down the line
 	elseif state == "stunned" then
@@ -756,13 +854,13 @@ end
 -- When the way the tail holds the gun must be exact, `t` seconds into
 -- `state` (SnakeBossBody.holdGun closes on it from here, exact
 -- SnakeBossBody.HOLD_CATCH later): the gatling's aim (bullets leave from
--- gunBase), the storm's gun laid at the rim, High Noon's draw, the whip's
--- lash. Nil: eased.
+-- gunBase), the storm's (sprayBase, swept across its fan), High Noon's
+-- draw, the whip's lash. Nil: eased.
 function SnakeBoss.holdCatchFrom(state: string): number?
 	if state == "gatling" then
 		return SnakeBoss.GATLING.raise
 	elseif state == "storm" then
-		return SnakeBoss.STORM.lower
+		return SnakeBoss.STORM.raise
 	elseif state == "noon" then
 		return SnakeBoss.NOON.flash
 	elseif state == "whip" then

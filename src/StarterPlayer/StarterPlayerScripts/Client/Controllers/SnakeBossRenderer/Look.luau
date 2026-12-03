@@ -43,7 +43,10 @@
 	           coil, short and low when it slithers (user, 2026-12-02: the
 	           head should flow from the neck "like a real snake"). Behind it
 	           the body lies along the trail or the coil, which leaves the
-	           root straight back and turns under it after its heading
+	           root straight back and turns under it after its heading.
+	           Slithering round its target (the roam, the Sidewinder) the
+	           head turns to watch them, and in the storm it follows the
+	           gun (SnakeBoss.watchTurn, as the server's head hitbox turns)
 	  Tail     the end of the tail rises as one curve from wherever the body
 	           lies (the coil, or the end of the body stretched out), setting
 	           off on along it tipped up a little, to hold the gun: straight
@@ -51,9 +54,10 @@
 	           at rest (rattling before a charge, higher in the taunt), swung
 	           over its back and aimed at `AimAt` in the gatling and High
 	           Noon's draw (its back exactly at SnakeBoss.gunBase, where the
-	           server's bullets start from), laid on the sand at the coil's
-	           rim in the storm (STORM.hold, spinning round with the body),
-	           raised and aimed in at the end of the body in the strafe, and
+	           server's bullets start from), arched high over the body like a
+	           scorpion's sting and swept across its fan in the storm
+	           (SnakeBoss.sprayBase, sprayAim), raised and aimed in at the
+	           end of the body in the Sidewinder, and
 	           in the whip only its last WHIP.length studs lash across a fan
 	           round where it lifts (SnakeBoss.whipAt: the server hits along
 	           the same), the rest of the body staying where it lies
@@ -78,7 +82,8 @@
 	           it sticks out and hisses and wiggles")
 	  Venom    the volley's globs, splashes and puddles (Venom.luau)
 	  Warnings flat red, snapping off when the move lands: the charge's strip,
-	           the whip's fan (wedges; a disc under each glob is Venom's),
+	           the whip's fan and the storm's (wedges; a disc under each glob
+	           is Venom's),
 	           the strike's short strip, the dive's circle, High Noon's sight
 	           line (trembling, then locked, flashing white before the shot;
 	           it stops at the first rock, as the shot does)
@@ -134,7 +139,7 @@ local BELLY = Body.BELLY
 -- No sharp bends (relax; snakeboss.py relax).
 local MAX_BEND = math.rad(30) -- most a joint bends between its two bones
 local RELAX_PASSES = 8 -- passes a frame (each frame starts from the last one's answer)
-local RELAX_TWISTED = 24 -- more while the coil is turned away under the head (it lags as the storm spins it)
+local RELAX_TWISTED = 24 -- more while the coil is turned away under the head (it lags as the body turns in place)
 local RELAX_KINKED = 48 -- more while a quick change of pose leaves a joint bent sharply: none at KINK_FROM, all KINK_SPAN past it
 local KINK_FROM = math.rad(45)
 local KINK_SPAN = math.rad(60)
@@ -582,14 +587,16 @@ local function setPose(want: Want, pose: Pose)
 	want.at, want.dir = pose.at, pose.dir
 end
 
-local function wanted(look: Look, state: string, t: number, now: number, alert: boolean): Want
+-- `turn`: how far round the head turns to watch its target, in the states
+-- it does (SnakeBoss.watchTurn).
+local function wanted(look: Look, state: string, t: number, now: number, alert: boolean, turn: number): Want
 	local want: Want = {
 		at = CALM.at,
 		dir = CALM.dir,
 		jaw = 0,
 		rate = 5,
 		jawRate = 10,
-		shape = Body.shapeFor(state, t, alert, look.held.speed),
+		shape = Body.shapeFor(state, t, alert, look.held.speed, turn),
 		shake = 0,
 		tongue = 0,
 		wiggle = 0,
@@ -605,15 +612,15 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		if alert then
 			-- Stretched out along its trail, the gun held up at the end of its
 			-- tail like a rattle. Slithering, the head rides high on a short
-			-- neck; stopped, the front rises in a tall S over the body and
-			-- sways, ready to strike.
+			-- neck, turned to watch its target; stopped, the front rises in a
+			-- tall S over the body and sways, ready to strike.
 			local still = 1 - math.clamp(look.held.speed / (6 * S), 0, 1)
 			local sway = math.sin(now * 1.35)
-			setPose(want, lerpPose(FIGHT, {
+			setPose(want, SnakeBoss.turnPose(lerpPose(FIGHT, {
 				at = READY.at + Vector3.new(sway * 0.55, math.sin(now * 2.1) * 0.12, 0),
 				dir = READY.dir + Vector3.new(math.sin(now * 1.35 - 0.5) * 0.3, 0, 0),
 				neck = READY.neck,
-			}, still))
+			}, still), turn))
 		else
 			-- Nobody to fight: low to the ground, the tail laid down.
 			setPose(want, CALM)
@@ -672,11 +679,16 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 			want.tongue, want.wiggle = 1, 0.8
 		end
 	elseif state == "storm" then
-		-- Coiled, reared over the gun as it spins round, jaws parted.
+		-- Low in its coil under the arched tail, its face turned to follow
+		-- the gun across the fan, jaws open, hissing.
 		setPose(want, want.shape.pose)
-		want.jaw = if t < ST.fire then 0.3 else 0.6
+		want.jaw = if t < ST.fire then 0.35 else 0.75
+		if t < ST.fire then
+			want.tongue, want.wiggle = 1, 0.6
+		end
 	elseif state == "strafe" then
-		-- Head low, the raised gun rattling; then away round the arena.
+		-- Head low, the raised gun rattling; then away round its target,
+		-- head high and turned to watch them.
 		setPose(want, want.shape.pose)
 		if t < F.windup then
 			want.jaw = 0.3
@@ -1089,10 +1101,10 @@ local function noonStop(look: Look, fx: Instance, from: Vector3, dir: Vector3): 
 end
 
 -- The charge's strip while it winds up, the whip's fan while the tail
--- draws back, the strike's short strip while it draws its head back, the
--- dive's circle until it lands on it, High Noon's sight line until the
--- shot (from where the server's shot leaves: SnakeBoss.muzzle) and the
--- shot's streak.
+-- draws back, the storm's fan until the first shot, the strike's short
+-- strip while it draws its head back, the dive's circle until it lands on
+-- it, High Noon's sight line until the shot (from where the server's shot
+-- leaves: SnakeBoss.muzzle) and the shot's streak.
 local function warnings(look: Look, fx: Instance, state: string, t: number, ground: number)
 	local model = look.model
 	local from, to = model:GetAttribute("ChargeFrom"), model:GetAttribute("ChargeTo")
@@ -1117,10 +1129,21 @@ local function warnings(look: Look, fx: Instance, state: string, t: number, grou
 		dropWarn(look, "dive")
 	end
 	local whipAt = model:GetAttribute("WhipAt")
+	local sprayAt = model:GetAttribute("SprayAt")
 	if state == "whip" and t < W.windup and typeof(whipAt) == "Vector3" then
 		local from = (model:GetAttribute("WhipFrom") :: number?) or 0
 		local spin = (model:GetAttribute("WhipSpin") :: number?) or 1
 		fan(look, fx, Vector3.new(whipAt.X, ground + 0.14, whipAt.Z), from, spin * W.arc, W.reach * math.clamp(t / W.windup, 0.1, 1))
+	elseif state == "storm" and t < ST.fire and typeof(sprayAt) == "Vector3" then
+		-- Round the root, across the fan the gun will sweep (SnakeBoss.sprayAim),
+		-- out a little past where its bullets come down.
+		local here = SnakeBoss.base(look.root.CFrame).Position
+		local arc = (model:GetAttribute("SprayArc") :: number?) or ST.arc
+		local spin = (model:GetAttribute("SpraySpin") :: number?) or 1
+		local off = Vector3.new(sprayAt.X - here.X, 0, sprayAt.Z - here.Z)
+		local mid = if off.Magnitude > 1e-3 then SnakeBoss.bearing(off) else 0
+		local reach = math.clamp(off.Magnitude, ST.near, ST.far) + 6
+		fan(look, fx, Vector3.new(here.X, ground + 0.14, here.Z), mid - spin * arc / 2, spin * arc, reach * math.clamp(t / ST.raise, 0.1, 1))
 	else
 		dropFan(look)
 	end
@@ -1195,6 +1218,9 @@ local function fireWindow(model: Model, state: string): (number?, number?)
 end
 
 local function firingAt(model: Model, state: string, t: number): boolean
+	if state == "strafe" then
+		return SnakeBoss.strafeFiring(t, model:GetAttribute("Enraged") == true)
+	end
 	local from, to = fireWindow(model, state)
 	return from ~= nil and to ~= nil and t >= from and t < to
 end
@@ -1234,7 +1260,6 @@ local function sounds(look: Look, state: string, t: number)
 			hiss(look, 0.9, 0.9)
 		end
 		if t >= F.windup and cue(look, "dash") then
-			oneShot(root, SOUNDS.whoosh, 1.2, 0.55)
 			oneShot(root, SOUNDS.spinUp, 0.8, 0.7)
 		end
 	elseif state == "noon" then
@@ -1401,7 +1426,20 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local held = look.held
 	Body.travel(held, moved, SnakeBoss.followTrail(trail, here, moved, ahead, if airborne then nil else dt), dt)
 
-	local want = wanted(look, state, t, now, model:GetAttribute("Alert") == true)
+	-- Where it aims (the gun, and the head watching its target): AimAt
+	-- eased (High Noon's NoonAt), or in the storm exactly along its fan
+	-- (SnakeBoss.sprayAim, as the server shoots along it).
+	local sprayAt = model:GetAttribute("SprayAt")
+	if state == "storm" and typeof(sprayAt) == "Vector3" then
+		look.aim = SnakeBoss.sprayAim(here, sprayAt, t, (model:GetAttribute("SprayArc") :: number?) or ST.arc, (model:GetAttribute("SpraySpin") :: number?) or 1)
+	else
+		local aimAttr = model:GetAttribute(if state == "noon" then "NoonAt" else "AimAt")
+		if typeof(aimAttr) == "Vector3" then
+			look.aim = if look.aim then (look.aim :: Vector3):Lerp(aimAttr, 1 - math.exp(-14 * dt)) else aimAttr
+		end
+	end
+
+	local want = wanted(look, state, t, now, model:GetAttribute("Alert") == true, SnakeBoss.watchTurn(here, look.yaw, look.aim))
 
 	-- The head's pose.
 	look.headAt = look.headAt:Lerp(want.at, 1 - math.exp(-want.rate * dt))
@@ -1501,18 +1539,14 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 
 	-- The tail: its last `tailLen` studs rise from where they leave the
 	-- ground as one curve to the gun's back, the last bone along the gun.
-	local aimAttr = model:GetAttribute(if state == "noon" then "NoonAt" else "AimAt")
-	if typeof(aimAttr) == "Vector3" then
-		look.aim = if look.aim then (look.aim :: Vector3):Lerp(aimAttr, 1 - math.exp(-14 * dt)) else aimAttr
-	end
 	local kBase = N -- the last joint on the ground
 	if held.tailLift > 0.001 then
 		-- Where it holds the gun (Shared SnakeBossBody.holdGun, eased as the
-		-- server eases it for its hitbox): over its back aimed in the gatling
-		-- and High Noon's draw (exactly where the server's bullets start
-		-- from), on the sand at the coil's rim in the storm, lashing round in
-		-- the whip, raised and aimed in the strafe, upright at the end of
-		-- the body like a raised rattle otherwise; it rattles before a
+		-- server eases it for its hitbox): over its back aimed in the
+		-- gatling and High Noon's draw, arched over the body in the storm
+		-- (exactly where the server's bullets start from), lashing round in
+		-- the whip, raised and aimed in the Sidewinder, upright at the end
+		-- of the body like a raised rattle otherwise; it rattles before a
 		-- charge and shakes as it fires.
 		local nudge: Vector3? = nil
 		if firingAt(model, state, t) then
@@ -1539,7 +1573,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	-- leave from its back, and it is up before the first shot); while it
 	-- lifts or lies down they move with the rest, or the gun folds back on
 	-- the tail. The more the coil is turned away under the head (it lags as
-	-- the storm spins it), the more passes.
+	-- the body turns in place), the more passes.
 	for k = 0, N do
 		local s = k * CHORD
 		RELAX_FREE[k + 1] = if k == 0 then 0 elseif s <= neck then 1 else 1 - smoothstep((s - neck) / LIFT_RAMP)
