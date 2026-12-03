@@ -20,9 +20,11 @@
 
 	States (the model's `State` attribute; `StateAt` is
 	workspace:GetServerTimeNow() when it began):
-	  lurk     hidden in a burrow (`Burrow` = the hole's centre on the ground,
-	           `Facing` = which way it looks out): only the tips of its front
-	           legs and pedipalps over the rim and its eyes glinting in the dark
+	  lurk     in a burrow (`Burrow` = the hole's centre on the ground,
+	           `Facing` = which way it looks out), sticking out a little: the
+	           top of its head with the eyes glinting at the rim, its front
+	           legs and pedipalps out over it (user, 2026-12-03: "make them
+	           stick out slightly from their little holes as the default")
 	  burst    THE SPECIAL: out of the burrow at a player. BURST.tell seconds
 	           of warning (it rises in the hole, sand trembles off the rim, the
 	           front legs lift), then a leap (`LeapFrom`, `LeapTo`, `LeapAt`,
@@ -166,9 +168,9 @@ Tarantula.CLING = {
 Tarantula.HOP = { flight = 0.5, back = 6.5, height = 2.2, done = 0.3 } -- lets go: springs off backwards
 Tarantula.FLIP = { flight = 0.45, back = 5, height = 2.8, done = 1.6 } -- flung off: on its back until done (after landing)
 Tarantula.LURK = {
-	depth = 2.4, -- scale 1: its base frame this far under the hole ...
+	depth = 1.8, -- scale 1: its base frame this far under the hole ... (was 2.4: only leg tips showed)
 	back = 0.25, -- ... this far back ...
-	pitch = 0.75, -- ... nose up this much (radians): the eyes just under the rim
+	pitch = 0.65, -- ... nose up this much (radians): the eyes at the rim, the head peeking out
 	min = 1.0, -- seconds in a hole before it can burst out (or tunnel on)
 	max = 7, -- with a player about but out of reach this long, it climbs out
 }

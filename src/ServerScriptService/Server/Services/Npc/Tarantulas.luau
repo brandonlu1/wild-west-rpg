@@ -8,8 +8,9 @@
 	the spawn, for testing.
 
 	The fight goes round like this:
-	  Lurk     hidden in a burrow, untouchable: only its front legs over the
-	           rim and its eyes glinting. It turns to watch whoever comes near.
+	  Lurk     in a burrow, untouchable, sticking out a little: the top of its
+	           head and glinting eyes at the rim, its front legs out over it
+	           (user, 2026-12-03). It turns to watch whoever comes near.
 	           Out of reach of this hole but nearer another, it tunnels there
 	           (sand trickles into that hole just before it arrives)
 	  Burst    a player within BURST.range of its hole: the sand trembles for
@@ -784,7 +785,9 @@ local function buildNest()
 	patch.Name = "NestSand"
 	patch.Shape = Enum.PartType.Cylinder
 	patch.Size = Vector3.new(0.2, NEST_RADIUS * 2 + 10, NEST_RADIUS * 2 + 10)
-	patch.CFrame = CFrame.new(centre.X, groundAt(centre, params) + 0.1, centre.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	-- Its top just above the ground (no flicker), under the burrows: at +0.2
+	-- it covered the holes' dark mouths and the lurker's legs on the rim.
+	patch.CFrame = CFrame.new(centre.X, groundAt(centre, params) + 0.02 - patch.Size.X / 2, centre.Z) * CFrame.Angles(0, 0, math.pi / 2)
 	patch.Color = Color3.fromRGB(214, 180, 128)
 	patch.Material = Enum.Material.SmoothPlastic
 	patch.Anchored = true
