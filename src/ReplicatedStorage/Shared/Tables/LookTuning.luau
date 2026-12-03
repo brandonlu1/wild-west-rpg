@@ -61,7 +61,7 @@ LookTuning.layers = {
 	bloom = true,
 	sunRays = true,
 	tone = true,
-	clouds = true,
+	clouds = false, -- off: the user turned clouds off (2026-12-02)
 	vignette = true,
 }
 
