@@ -408,7 +408,8 @@ FLAT = EXPORT and 'detailed' not in argv   # export: walls, floors, decks and ro
                                            # draws and collides a few big faces instead of thousands of boards
 TILE_FOR = {'SaloonH': 't_saloon', 'SaloonY': 't_saloon', 'SaloonV': 't_saloon', 'LightH': 't_light', 'LightY': 't_light',
             'WoodSilverH': 't_silver', 'WoodSilverV': 't_batten', 'Stucco': 'stucco',
-            'SunEvenH': 't_sun', 'SunEvenY': 't_sun', 'WoodSilverY': 't_silver', 'BarnRedV': 't_barnred', 'BarnRedH': 't_barnred'}
+            'SunEvenH': 't_sun', 'SunEvenY': 't_sun', 'WoodSilverY': 't_silver', 'BarnRedV': 't_barnred', 'BarnRedH': 't_barnred',
+            'ChapelWhiteH': 't_chapel', 'ChapelWhiteY': 't_chapel'}   # round 9
 
 
 def uv_params(V, faces, G=None, A2=None):
@@ -2766,10 +2767,13 @@ def barn(X):
 GAUGE = 7.0        # rail centre to rail centre (a 4 ft 8 in track at the train's 1.5 studs a foot)
 ZR = 1.95          # rail top above the ground
 TRACK_Y = -19.5    # a station's track centre line, measured out from the back edge of its platform
+SEG = 50.4         # the game's track segment: 18 ties, one telegraph pole; copies laid end to end keep both spacings
+WASH = '#d4c79f'   # the chapel's cream whitewash, as in the user's picture
 
 
-def sheet_tin_mat():
-    """Flat sheet tin gone rusty (the chapel's roofs): more rust than the corrugated tin, a warmer grey."""
+def sheet_tin_mat(bake=False):
+    """Flat sheet tin gone rusty (the chapel's roofs): more rust than the corrugated tin, a warmer grey.
+    bake: no metalness, so the export's colour bake sees the whole colour (a metal's diffuse colour bakes dark)."""
     m, t = new_mat('SheetTin')
     v = obj_coords(t)
     n = tex_noise(t, mapping(t, v, (0.6, 0.6, 2.0)), 1.0, 8, 0.62, 0.6)
@@ -2780,7 +2784,7 @@ def sheet_tin_mat():
     col = mix(t, mth(t, 'MULTIPLY', st, 0.45), col, lin('#5e5a52'))
     rough = mth(t, 'MULTIPLY_ADD', rust, 0.4, 0.45)
     metal = mth(t, 'MULTIPLY_ADD', rust, -0.6, 0.75)
-    principled(t, col, rough, n, 0.2, 0.02, metal=metal)
+    principled(t, col, rough, n, 0.2, 0.02, metal=0.0 if bake else metal)
     return m
 
 
@@ -2792,7 +2796,7 @@ def round9_materials():
     bs = principled(t, col, 0.85, None)
     setin(t, S(bs, 'Emission Color'), col)
     S(bs, 'Emission Strength').default_value = 5.0
-    wash = '#d4c79f'   # cream, as in the user's chapel picture
+    wash = WASH
     MAT.update(
         ember=m,
         coal=plain('Coal', '#1c1a18', 0.8, bump=0.6, scale=9.0, var='#0e0d0c'),
@@ -2811,6 +2815,7 @@ def round9_materials():
         chap_trim_y=wood('ChapelTrimY', 'Y', SILVER, '#6b6150', 0.82, vary=0.3),
         chap_door=wood('ChapelDoor', 'Z', SILVER, '#575047', 0.88, vary=0.2),
         tin_sheet=sheet_tin_mat(),
+        t_chapel=plain('SidingChapel', '#b5ab8c', 0.85, bump=0),   # export: the chapel's walls take this tile
         # the train (user's three pictures): sheet-iron boiler, maroon panels, brown wood, black running gear
         car_brown=wood('CarVarnish', 'Z', SALOONT, None, 0.55, dirt=False, vary=0.1, streaks=0.15),
         car_maroon=wood('CarMaroon', 'Z', BROWN, '#58201b', 0.92, dirt=False, vary=0.1, streaks=0.15),
@@ -3547,6 +3552,26 @@ def railway(x0, x1, y):
             tp.beam((a, yp + dy, 22.3), (c, yp + dy, 22.3), 0.07, 0.07, MAT['iron'], 0.0)
 
 
+def track_segment(x0, y):
+    """Export: one SEG length of the line, with one telegraph pole and its wires on to the next pole (toward -x). The
+    game lays copies end to end and drops the wires of the copy at the end of the line (they are their own mesh).
+    Collision: the ballast bank, the ties and the rails as boxes (the mesh itself does not collide)."""
+    b = piece('Track_Main', 'Track', 'none')
+    track(b, x0, x0 + SEG, y)
+    solid(b, x0, y - 7.0, -0.3, x0 + SEG, y + 7.0, 0.5)
+    solid(b, x0, y - 5.4, 0.5, x0 + SEG, y + 5.4, 1.22)
+    for sgn in (-1, 1):
+        yc = y + sgn * GAUGE / 2
+        solid(b, x0, yc - 0.38, 1.22, x0 + SEG, yc + 0.38, ZR)
+    tp = piece('Track_Poles', 'Track', 'none')
+    yp, xp = y - 17.0, x0 + 10.0
+    telegraph_pole(tp, xp, yp)
+    solid(tp, xp - 0.42, yp - 0.42, 0.0, xp + 0.42, yp + 0.42, 21.4)
+    tw = piece('Track_Wires', 'Track', 'solo')
+    for dy in (-2.6, 2.6):
+        tw.beam((xp, yp + dy, 22.3), (xp - SEG, yp + dy, 22.3), 0.07, 0.07, MAT['iron'], 0.0)
+
+
 def water_tower(b, x, y, ztank=15.0, r=6.5, h=9.0):
     """Railway water tank on a timber trestle: four splayed legs, X-bracing, a stave tank with iron hoops under a
     tin cone, the spout swung up toward the track (it drops over a tender's hatch)."""
@@ -3851,6 +3876,12 @@ def loco(fx, y):
     blk, brass, iron = MAT['loco_black'], MAT['brass'], MAT['iron']
     rus, mar = MAT['russia'], MAT['maroon']   # sheet-iron jacket, maroon firebox and cab panels
     ZB, RB = ZR + 10.5, 3.2        # boiler centre line and radius
+    # export collision (the meshes do not collide): wheels and frames, boiler, smokebox and stack, the pilot
+    solid(lo, u(0.5), y - 5.2, ZR - 1.9, u(44.0), y + 5.2, ZR + 5.6)
+    solid(lo, u(10.0), y - RB, ZB - RB, u(40.0), y + RB, ZB + RB)
+    solid(lo, u(40.0), y - RB - 0.3, ZB - RB - 0.3, u(45.2), y + RB + 0.3, ZB + RB + 0.3)
+    solid(lo, u(38.5), y - 1.2, ZB + RB, u(41.5), y + 1.2, ZR + 21.0)
+    solid(lo, u(44.0), y - 4.6, ZR - 1.5, u(L), y + 4.6, ZR + 3.0)
     RS = RB + 0.3                  # smokebox radius
     top = ZB + RB - 0.25           # where the domes sit
     for s in (-1, 1):   # frames
@@ -4057,6 +4088,7 @@ def tender(fx, y):
     x1, x0 = fx, fx - L
     td = piece('Train_Tender', 'Train')
     blk = MAT['loco_black']
+    solid(td, x0, y - BW, ZR - 1.9, x1, y + BW, ZR + 3.9 + 6.6)   # export collision: the whole tender as one box
     truck(td, x0 + 6.0, y, 1.9)
     truck(td, x1 - 6.0, y, 1.9)
     zf = ZR + 3.9
@@ -4116,7 +4148,7 @@ def car(fx, y, kind='coach'):
     nm = 'Coach' if coach else 'Express'
     body = piece(f'Train_{nm}', g)
     roof = piece(f'Train_CarRoof_{nm}', g)
-    fit = piece(f'Train_Fit{nm}', 'Scale')
+    fit = piece(f'Train_Fit{nm}', 'Train' if EXPORT else 'Scale')   # seats and the strongbox go to the game
     truck(body, x0 + 8.0, y, 2.0)
     truck(body, x1 - 8.0, y, 2.0)
     body.box(x0, y - BW, zu, x1, y + BW, zf - 0.05, MAT['brown_h'], 0.04)   # underframe and floor
@@ -4165,15 +4197,17 @@ def car(fx, y, kind='coach'):
                 for u in (0.0, 10.55, 21.1, 30.3, 40.85, Lb - 0.6):
                     body.box(u, -0.2, zu - 0.2, u + 0.6, 0.0, zw - 0.35, blk, 0.02)
                 for u0, u1 in ((0.6, 10.55), (11.15, 21.1), (30.9, 40.85), (41.45, Lb - 0.6)):
-                    for pa, pb in (((u0 + 0.3, zf + 0.3), (u1 - 0.3, zf + 5.7)), ((u0 + 0.3, zf + 5.7), (u1 - 0.3, zf + 0.3))):
-                        body.beam((pa[0], -0.12, pa[1]), (pb[0], -0.12, pb[1]), 0.45, 0.2, MAT['brown_h'], 0.02, up=(0, 1, 0))
+                    for i, (pa, pb) in enumerate((((u0 + 0.3, zf + 0.3), (u1 - 0.3, zf + 5.7)), ((u0 + 0.3, zf + 5.7), (u1 - 0.3, zf + 0.3)))):
+                        yb = -0.12 - 0.04 * i   # the second arm of the X lies over the first (no two faces in one plane)
+                        body.beam((pa[0], yb, pa[1]), (pb[0], yb, pb[1]), 0.45, 0.2, MAT['brown_h'], 0.02, up=(0, 1, 0))
                     body.box(u0, -0.18, zf + 5.8, u1, -0.02, zf + 6.15, MAT['brown_h'], 0.02)
                 dx0, dx1, dz0, dz1 = Lb / 2 - 4.3, Lb / 2 + 4.3, zf + 0.1, zf + 7.8
                 body.box(dx0, -0.45, dz0, dx1, -0.15, dz1, side_m, 0.02)              # the sliding door, shut
                 for p0, q0, p1, q1 in ((dx0, dz0, dx1, dz0 + 0.5), (dx0, dz1 - 0.5, dx1, dz1), (dx0, dz0, dx0 + 0.5, dz1), (dx1 - 0.5, dz0, dx1, dz1)):
                     body.box(p0, -0.6, q0, p1, -0.45, q1, MAT['brown_h'], 0.02)
-                for pa, pb in (((dx0 + 0.5, dz0 + 0.5), (dx1 - 0.5, dz1 - 0.5)), ((dx0 + 0.5, dz1 - 0.5), (dx1 - 0.5, dz0 + 0.5))):
-                    body.beam((pa[0], -0.53, pa[1]), (pb[0], -0.53, pb[1]), 0.5, 0.15, MAT['brown_h'], 0.02, up=(0, 1, 0))
+                for i, (pa, pb) in enumerate((((dx0 + 0.5, dz0 + 0.5), (dx1 - 0.5, dz1 - 0.5)), ((dx0 + 0.5, dz1 - 0.5), (dx1 - 0.5, dz0 + 0.5)))):
+                    yb = -0.53 - 0.04 * i
+                    body.beam((pa[0], yb, pa[1]), (pb[0], yb, pb[1]), 0.5, 0.15, MAT['brown_h'], 0.02, up=(0, 1, 0))
                 body.box(Lb / 2 - 9.0, -0.6, zf + 7.9, Lb / 2 + 9.0, -0.3, zf + 8.2, MAT['iron'], 0.0)   # its track
     # the ends: a glazed door each, platforms with steps at the corners, a hand rail, the brake wheel, drawbars
     for front in (True, False):
@@ -4233,6 +4267,7 @@ def car(fx, y, kind='coach'):
             roof.box(x1 - 12.8, a, zw + 2.2, x1 - 9.2, c, zw + 3.2, MAT['glass'], 0.0)
     for (ya, za), (yb, zb) in zip(arc, arc[1:]):
         roof.beam((xm, y + ya, za), (xm, y + yb, zb), Lr, 0.2, MAT['car_roof'], 0.0)
+    solid(roof, ra, y - BW - 0.5, zw, rb, y + BW + 0.5, (zc + 0.6) if coach else (zw + 1.6))   # export: walk the roofs
     # inside
     if coach:
         xr = x0 + 5.0
@@ -4589,10 +4624,16 @@ def main():
     hotel(362.0)
     house(422.0)
     barn(466.0)
-    if not EXPORT:   # round 9 (12-03): the Brand Forge, the Noon Bell Chapel, the railway; renders only until approved
-        round9_materials()
-        forge(540.0)
-        chapel(600.0)
+    # round 9, approved for the game 12-03: the Brand Forge, the Noon Bell Chapel, the railway
+    round9_materials()
+    forge(540.0)
+    chapel(600.0)
+    if EXPORT:   # the railway as separate models: depot, halt and train where the review scene had them, one track segment
+        depot(720.0, 'DUSTWATER')
+        halt(1010.0, 'RELAY')
+        train(906.3, TRACK_Y)
+        track_segment(0.0, TRACK_Y)
+    else:
         station_scene()
     if EXPORT:   # tools/buildings/rbx_export.py: textures, UVs, z-fight check, one .glb per building
         sys.dont_write_bytecode = True
