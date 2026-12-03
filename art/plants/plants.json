@@ -43,13 +43,13 @@
   },
   "SageBush": {
     "size": [
-      4.359,
-      2.935,
-      4.098
+      4.169,
+      3.558,
+      3.897
     ],
-    "boxCentreAboveGround": 1.052,
+    "boxCentreAboveGround": 1.398,
     "sink": 0.35,
-    "triangles": 1847,
+    "triangles": 2128,
     "mapSize": 512,
     "maps": [
       "SageBush_Color.png"

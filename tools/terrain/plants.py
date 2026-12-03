@@ -277,7 +277,7 @@ def leafy(m, centre, half, seed, leaves=22, leaf=(0.36, 0.22, 0.06), core_subdiv
                 m.face((vs[0], vs[1], vs[3]))], None)
 
 
-def stalk(m, path, r0, r1, sides=3, part=STEM, tone=0.0, cap=True, hint=None):
+def stalk(m, path, r0, r1, sides=3, part=STEM, tone=0.0, cap=True, hint=None, t0=0.0, t1=1.0):
     """A thin tapered prism along path (twigs, grass blades); `r` may be a
     (width, thickness) pair for flat blades, the width along `hint`."""
     F = frames(path, hint)
@@ -290,13 +290,13 @@ def stalk(m, path, r0, r1, sides=3, part=STEM, tone=0.0, cap=True, hint=None):
         r = r0 + (r1 - r0) * f if not isinstance(r0, tuple) else tuple(a0 + (a1 - a0) * f for a0, a1 in zip(r0, r1))
         rw, rt = (r, r) if not isinstance(r, tuple) else r
         rings.append([m.vert(c + n * (rw * math.cos(2 * math.pi * k / sides)) + b * (rt * math.sin(2 * math.pi * k / sides)),
-                             part=part, t=f, tone=tone) for k in range(sides)])
+                             part=part, t=t0 + (t1 - t0) * f, tone=tone) for k in range(sides)])
     faces = []
     for r0_, r1_ in zip(rings, rings[1:]):
         for k in range(sides):
             faces.append(m.face((r0_[k], r0_[(k + 1) % sides], r1_[(k + 1) % sides], r1_[k])))
     if cap:
-        tip = m.vert(path[-1] + F[-1][0] * 0.02, part=part, t=1.0, tone=tone)
+        tip = m.vert(path[-1] + F[-1][0] * 0.02, part=part, t=t1, tone=tone)
         for k in range(sides):
             faces.append(m.face((rings[-1][k], rings[-1][(k + 1) % sides], tip)))
     faces.append(m.face(list(reversed(rings[0]))))
@@ -385,31 +385,42 @@ def barrel_cactus():
 
 
 def sage_bush():
-    """A low dome of leafy clumps with a few yellow daisies standing above it
-    on short stalks (a desert shrub in bloom), stems showing at the foot."""
+    """A small desert shrub in bloom: a woody trunk that shows above the sand
+    (user 2026-12-03: "a body that shows above the ground"), forking into a
+    branch for every leafy clump of the crown, roots flaring into the sand,
+    and a few yellow daisies standing above it on short stalks."""
     m = Mesh()
     rnd = random.Random(61)
-    spots = [((0, 1.0, 0), 0.85)]
+    LIFT = 0.8  # the crown sits this much higher than a bush on the ground, so the trunk shows
+    fork = Vector((0.1, 0.95, -0.05))
+    stalk(m, [Vector((0, -SINK, 0)), Vector((0.04, 0.3, 0.02)), Vector((0.09, 0.65, -0.03)), fork], 0.21, 0.14,
+          sides=6, part=STEM, tone=0.3, t0=0.0, t1=0.35)
+    for k in range(4):
+        th = 2 * math.pi * k / 4 + 0.6 + rnd.uniform(-0.25, 0.25)
+        out = Vector((math.cos(th), 0, math.sin(th)))
+        stalk(m, [Vector((0, 0.25, 0)) + out * 0.05, out * 0.38 + Vector((0, 0.04, 0)), out * 0.62 + Vector((0, -SINK, 0))],
+              0.11, 0.06, sides=5, part=STEM, tone=0.2, t0=0.0, t1=0.15)
+    spots = [((0, 1.0 + LIFT, 0), 0.85)]
     for k in range(6):
         th = 2 * math.pi * k / 6 + rnd.uniform(-0.2, 0.2)
-        rr = rnd.uniform(1.15, 1.4)
-        spots.append(((math.cos(th) * rr, rnd.uniform(0.5, 0.65), math.sin(th) * rr * 0.9), rnd.uniform(0.6, 0.72)))
+        rr = rnd.uniform(1.1, 1.35)
+        spots.append(((math.cos(th) * rr, rnd.uniform(0.5, 0.65) + LIFT, math.sin(th) * rr * 0.9), rnd.uniform(0.6, 0.72)))
     for k in range(3):
         th = 2 * math.pi * k / 3 + 0.5
-        spots.append(((math.cos(th) * 0.6, rnd.uniform(1.35, 1.5), math.sin(th) * 0.55), rnd.uniform(0.52, 0.6)))
+        spots.append(((math.cos(th) * 0.6, rnd.uniform(1.35, 1.5) + LIFT, math.sin(th) * 0.55), rnd.uniform(0.52, 0.6)))
     for i, (c, r) in enumerate(spots):
+        c = Vector(c)
+        # a branch from the fork into the clump's middle, bowed upward (its end is buried in the clump)
+        start = fork + Vector((rnd.uniform(-0.06, 0.06), rnd.uniform(-0.12, 0.0), rnd.uniform(-0.06, 0.06)))
+        bow = (start + c) / 2 + Vector((0, 0.18, 0))
+        stalk(m, [start, bow, c], 0.1 if i else 0.12, 0.05, sides=5, part=STEM, tone=i / len(spots), t0=0.3, t1=0.8)
         leafy(m, c, (r * 0.92, r * 0.74, r * 0.92), 60 + i, leaves=28, core_subdiv=1, tone=rnd.random())
     for k in range(6):
-        th = 2 * math.pi * k / 6 + 0.4
-        out = Vector((math.cos(th), 0, math.sin(th)))
-        stalk(m, [Vector((0, -SINK, 0)) + out * 0.15, Vector((0, 0.15, 0)) + out * 0.9, Vector((0, 0.4, 0)) + out * 1.4],
-              0.08, 0.045, part=STEM, tone=k / 6)
-    for k in range(6):
         th = 2 * math.pi * k / 6 + rnd.uniform(-0.3, 0.3)
-        rr = rnd.uniform(0.4, 1.3)
-        foot = Vector((math.cos(th) * rr, 1.0, math.sin(th) * rr * 0.9))
-        top = foot + Vector((math.cos(th) * 0.25, rnd.uniform(1.15, 1.45), math.sin(th) * 0.25))
-        stalk(m, [foot, (foot + top) / 2 + Vector((0.05, 0, 0)), top], 0.035, 0.025, part=STEM, cap=False)
+        rr = rnd.uniform(0.4, 1.25)
+        foot = Vector((math.cos(th) * rr, 1.0 + LIFT, math.sin(th) * rr * 0.9))
+        top = foot + Vector((math.cos(th) * 0.22, rnd.uniform(0.95, 1.2), math.sin(th) * 0.22))
+        stalk(m, [foot, (foot + top) / 2 + Vector((0.05, 0, 0)), top], 0.035, 0.025, part=STEM, cap=False, t0=0.6, t1=0.9)
         flower(m, top - Vector((0, 0.05, 0)), Vector((math.cos(th) * 0.4, 1, math.sin(th) * 0.4)), 0.24, 7, PETALS,
                seed=70 + k)
     return m.finish("SageBush")
@@ -648,6 +659,12 @@ if DO_RENDER:
     show("SaguaroYoung", (-1.4, 0, 3.2), 0)
     shoot("plants_small", (3.0, 4.4, -9.0), (1.2, 1.3, 0.6), 40, (1500, 900))
     clear()
+    if "SageBush" in OBJ:
+        dm.location = TB((-3.4, 0, 1.2))
+        show("SageBush", (0, 0, 0), 20)
+        show("GrassTuft", (1.9, 0, -1.2), 40)
+        shoot("plants_SageBush", (2.6, 1.9, -7.2), (0.1, 1.45, 0), 40, (1500, 900))
+        clear()
     dm.location = TB((-3.6, 0, 0.5))
     show("DryBrush", (0, 0, 0), 0)
     show("GrassTuft", (2.8, 0, -1.4), 60)
