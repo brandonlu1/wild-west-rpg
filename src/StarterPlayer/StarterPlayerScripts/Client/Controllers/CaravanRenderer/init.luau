@@ -7,7 +7,9 @@
 	each horse swung to its pull, four wheels rolling with the ground they
 	cover, and the leather between wagon and team: each horse's two traces
 	from its hames to its singletree, and four reins from the bits to the
-	driver's hands. The horses themselves are HorseRenderer's.
+	driver's hands. The horses themselves are HorseRenderer's, drawn here
+	with the wagon. Off screen or far away a wagon and its team are drawn
+	less often (RenderLod).
 
 	The server moves the wagon by anchored CFrames, which arrive in steps;
 	this eases toward them at the same rate HorseRenderer eases a hitched
@@ -24,6 +26,7 @@ local Workspace = game:GetService("Workspace")
 local Caravan = require(ReplicatedStorage.Shared.Mounts.Caravan)
 local CaravanMesh = require(ReplicatedStorage.Shared.Tables.CaravanMesh)
 local Horse = require(ReplicatedStorage.Shared.Mounts.Horse)
+local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 
 local CaravanRenderer = {}
 
@@ -32,9 +35,11 @@ CaravanRenderer.Needs = { "HorseRenderer" }
 local SMOOTH = 18 -- matches HorseRenderer.Look's SMOOTH_HITCHED
 local TRACE = Vector3.new(0.14, 0.06, 1)
 local REIN_SAG = 0.6
+local REACH = 18 -- studs a wagon and its team reach from the wagon's middle, for RenderLod
 
 local controllers
 local looks: { [Model]: any } = {}
+local gates: { [Model]: RenderLod.Gate } = {} -- how often each is drawn (RenderLod)
 
 local COLORS = {
 	Bed = Color3.fromRGB(58, 92, 142),
@@ -289,6 +294,7 @@ local function untrack(model: Instance)
 		look.folder:Destroy()
 		looks[model :: Model] = nil
 	end
+	gates[model :: Model] = nil
 end
 
 local function track(model: Instance)
@@ -309,6 +315,7 @@ function CaravanRenderer.start()
 	end
 	RunService.PreRender:Connect(function(dt)
 		local now = Workspace:GetServerTimeNow()
+		local view = RenderLod.view()
 		for model, look in looks do
 			if model.Parent == nil then
 				untrack(model)
@@ -319,7 +326,17 @@ function CaravanRenderer.start()
 				look = build(model)
 				looks[model] = look
 			end
-			local ok, problem = pcall(update, look, now, dt)
+			local gate = gates[model]
+			if gate == nil then
+				gate = RenderLod.gate()
+				gates[model] = gate
+			end
+			local at = if look.wagon then (look.wagon :: CFrame).Position else model:GetPivot().Position
+			local step = RenderLod.step(gate, view, at, REACH, dt)
+			if step == nil then
+				continue
+			end
+			local ok, problem = pcall(update, look, now, step)
 			if not ok then
 				warn("[CaravanRenderer] " .. tostring(problem))
 			end

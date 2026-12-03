@@ -27,6 +27,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Judge = require(ReplicatedStorage.Shared.Monsters.Judge)
+local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 local JudgeArt = require(ReplicatedStorage.Shared.Tables.JudgeArt)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 
@@ -44,6 +45,7 @@ JudgeRenderer.Needs = { "EffectsHud" }
 local QUIET = { idle = true, gone = true, curtain = true, cutscene = true, fade = true }
 local CARD_LATE = 0.6 -- seconds into the taunt after which its title card is skipped
 local COVER_SCAN = 0.25 -- seconds between looks at the rocks
+local REACH = 12 -- studs his coat tails reach from his root, for RenderLod
 local SAND = { Color3.fromRGB(214, 182, 132), Color3.fromRGB(158, 122, 84), Color3.fromRGB(242, 224, 188) }
 local STEEL = Color3.fromRGB(120, 166, 255)
 
@@ -54,6 +56,7 @@ local localPlayer = Players.LocalPlayer
 local gui: ScreenGui
 local looks: { [Model]: any } = {}
 local waiting: { [Model]: boolean } = {}
+local coatGates: { [Model]: RenderLod.Gate } = {} -- how often each coat is posed (RenderLod)
 local bars: { [Model]: Bar } = {}
 local carded: { [Model]: number } = {} -- the taunt (its StateAt) a title card was shown for
 local cards: { [number]: any } = {} -- per half
@@ -106,6 +109,7 @@ local function untrack(model: Instance)
 		looks[model :: Model] = nil
 		Cutscene.stop()
 	end
+	coatGates[model :: Model] = nil
 	local bar = bars[model :: Model]
 	if bar then
 		bar.root:Destroy()
@@ -302,11 +306,23 @@ function JudgeRenderer.start()
 		end
 	end)
 	-- The coat after the animation step, so no clip undoes it.
+	-- Off screen or far away it is posed less often (RenderLod), every frame
+	-- in this player's fight; his moves and the cut scene above always run.
 	RunService.PreSimulation:Connect(function(dt: number)
 		local now = Workspace:GetServerTimeNow()
+		local view = RenderLod.view()
 		for model, look in looks do
 			if model.Parent ~= nil then
-				local ok, problem = pcall(Coat.update, look, dt, now)
+				local gate = coatGates[model]
+				if gate == nil then
+					gate = RenderLod.gate()
+					coatGates[model] = gate
+				end
+				local step = RenderLod.step(gate, view, look.root.Position, REACH, dt, look.fighting)
+				if step == nil then
+					continue
+				end
+				local ok, problem = pcall(Coat.update, look, step, now)
 				if not ok then
 					warnOnce("coat", problem)
 				end

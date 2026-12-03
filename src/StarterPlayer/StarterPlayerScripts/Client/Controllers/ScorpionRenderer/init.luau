@@ -17,9 +17,12 @@ local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
+local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 
 local Look = require(script.Look)
 local RockArt = require(script.RockArt)
+
+local REACH = 10 -- studs a scorpion reaches from its root (claws and tail; the mother is the biggest), for RenderLod
 
 local ScorpionRenderer = {}
 
@@ -28,6 +31,7 @@ ScorpionRenderer.Needs = { "EffectsHud" }
 local controllers
 local looks: { [Model]: any } = {}
 local waiting: { [Model]: boolean } = {}
+local gates: { [Model]: RenderLod.Gate } = {} -- how often each is posed (RenderLod)
 
 local function track(model: Instance)
 	if not model:IsA("Model") or looks[model] or waiting[model] then
@@ -49,6 +53,7 @@ local function untrack(model: Instance)
 		Look.destroy(look)
 		looks[model :: Model] = nil
 	end
+	gates[model :: Model] = nil
 	RockArt.forget(model :: Model)
 end
 
@@ -83,6 +88,7 @@ function ScorpionRenderer.start()
 
 	RunService.PreRender:Connect(function(dt)
 		local now = Workspace:GetServerTimeNow()
+		local view = RenderLod.view()
 		for model, look in looks do
 			if model.Parent == nil then
 				untrack(model)
@@ -94,7 +100,18 @@ function ScorpionRenderer.start()
 				look = Look.new(model, look.root)
 				looks[model] = look
 			end
-			local ok, problem = pcall(Look.update, look, now, dt)
+			-- Off screen or far away it is posed less often (RenderLod); what
+			-- follows its pose waits for the pose.
+			local gate = gates[model]
+			if gate == nil then
+				gate = RenderLod.gate()
+				gates[model] = gate
+			end
+			local step = RenderLod.step(gate, view, look.root.Position, REACH, dt)
+			if step == nil then
+				continue
+			end
+			local ok, problem = pcall(Look.update, look, now, step)
 			if not ok then
 				warn("[ScorpionRenderer] " .. tostring(problem))
 				untrack(model)
