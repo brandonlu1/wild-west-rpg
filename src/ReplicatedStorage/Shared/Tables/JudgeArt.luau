@@ -1,0 +1,69 @@
+--!strict
+--[[
+	JudgeArt: the Judge's uploaded pictures, clips and sounds (Server Npc/Judge,
+	Client JudgeRenderer). His meshes are MonsterArt.judge (tools/monsters/
+	judge.py); each piece's place on the R6 body is Shared.Tables.JudgeMesh.
+
+	faces   the user's three faces (calm, grin, hurt) as image ids: the head
+	        MeshPart's TextureID is swapped to change his expression
+	        (tools/monsters/judge_face.py). ears: the ears' picture
+	clips   R6 Animation ids (tools/animations/judge_clips.py, uploaded
+	        2026-12-02). 0 = none: that move plays without a clip. Walk
+	        and Idle are Roblox's own R6 clips
+	sounds  Creator Store audio (free), picked 2026-12-02
+]]
+
+local JudgeArt = {}
+
+-- Image ids (the Decals' pictures). v3, 2026-12-02: the black shading
+-- softened to grey (judge_face.py SHADOW_GREY) and the faces at 0.8 size so
+-- the chin shows (FACE_SCALE); decals 130979165871707, 112768075047170,
+-- 74590515064925. Earlier: v2 grey only (images 129559605266625,
+-- 85212015547970, 124894000988588), v1 full black (87648827674409,
+-- 107377507479828, 132198079897295). Ears: decal 90170186639771.
+JudgeArt.faces = {
+	calm = 90182642975677,
+	grin = 123061286496219,
+	hurt = 82573657044370,
+}
+JudgeArt.ears = 86675477251162
+
+JudgeArt.clips = {
+	Idle = 180435571, -- Roblox's R6 idle
+	Walk = 180426354, -- Roblox's R6 walk
+	Taunt = 98700452468443,
+	RifleAim = 130673939231301, -- raises the rifle and holds it at the shoulder
+	RifleKick = 93986858813385, -- the shot's kick
+	Ledger = 119288145564082, -- the ledger open in the left hand, sketching with the right (loops)
+	LedgerSnap = 86841158818930, -- claps it shut and thrusts it out
+	GrabReach = 99632247087900, -- leans in, right arm back
+	GrabFling = 95992034772724, -- lunges, catches, hurls across
+	Heave = 103899478938710, -- bends and pulls the starsteel up over his head (holds)
+	Hurl = 104749482712966, -- throws it
+	Kneel = 91913804250987, -- down on one knee
+	Fiddle = 84664825602980, -- plays the fiddle (loops)
+	FiddlePoint = 89282121196529, -- lowers the fiddle and points the bow
+	Point = 116729918818712, -- points out the accused
+	Flip = 112944792783972, -- flips the coin and watches it
+	Draw = 130078416799859, -- quick-draws and fans the hammer
+	Stagger = 85571170401642, -- reels back
+	Bow = 112385234322417, -- the bow at the end
+}
+
+JudgeArt.sounds = {
+	music = 113726403994642, -- "Fiddler's Frenzy - 60 - Underscore" (APM): the cut scene and the hall
+	rifle = 130570662564570, -- a heavy rifle shot and its bolt
+	glint = 9119669160, -- the lock: a short pop
+	scribble = 94341868758440,
+	snap = 9113819036, -- the ledger clapped shut
+	blast = 86043814502994,
+	rubble = 93220377112152, -- stone breaking: a rock bursting, the starsteel coming out of the sand
+	slam = 94552730819110, -- the starsteel landing
+	whoosh = 138269694368715,
+	rush = 9113080102, -- a shade rushing past
+	coin = 107780908057714,
+	revolver = 88054212401153,
+	laugh = 85117252069089, -- "super evil chuckle", played low: the taunt
+}
+
+return JudgeArt
