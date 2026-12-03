@@ -74,7 +74,7 @@ Body.WIND_SPEED = 540 -- studs/s at most the far end of the body swings round as
 Body.WIND_REACH = 150 -- studs the far end swings for a whole coil's winding, coiled ...
 Body.WIND_REACH_OUT = 450 -- ... and this much more stretched out (curl turns the whole straight body round the root: measured 590 at a stretched start, 150 near coiled)
 Body.AIM_COILED = 0.9 -- how far wound the coil is before the gatling's (and the storm's) tail swings the gun round (sooner, the gun swung out from a tail still whirling round and passed through the head; user, 2026-12-02: "the gun when it is preparing to shoot kinda clips into the body")
-Body.HOLD_CATCH = 0.25 -- seconds after SnakeBoss.holdCatchFrom (the gatling's raise, the storm's lowering, High Noon's draw, the whip's start) that the gun's hold is exact (holdGun)
+Body.HOLD_CATCH = 0.25 -- seconds after SnakeBoss.holdCatchFrom (the gatling's raise, the storm's, High Noon's draw, the whip's start) that the gun's hold is exact (holdGun)
 
 -- How the tail holds the gun (snakeboss.py lay_spine's tail): `length`
 -- studs rise from where the tail leaves the ground as one curve, setting
@@ -82,14 +82,15 @@ Body.HOLD_CATCH = 0.25 -- seconds after SnakeBoss.holdCatchFrom (the gatling's r
 -- `bend` is the start handle's share against the end's (lower: it turns
 -- sooner and rounder near the gun). An upright hold stands the gun straight
 -- up, `rise` above where the tail left the ground and `ahead` on along it.
--- The gatling's hold is SnakeBoss.gunBase; the others are hold's.
-export type Tail = { length: number, outRise: number?, ahead: number?, rise: number?, bend: number }
+-- The gatling's hold is SnakeBoss.gunBase, the storm's sprayBase; the
+-- others are hold's. `pad`: studs more round its hitboxes.
+export type Tail = { length: number, outRise: number?, ahead: number?, rise: number?, bend: number, pad: number? }
 Body.TAILS = {
 	rest = { length = 5, outRise = 0.25, ahead = 2.6, rise = 3.4, bend = 1 }, -- the preview's rest pose: like a raised rattle
 	brandish = { length = 6.5, outRise = 0.6, ahead = 2.6, rise = 4.9, bend = 1 }, -- higher, in the taunt
 	aim = { length = SnakeBoss.RAISE, outRise = 0.47, bend = 0.6 }, -- over its back, aimed (the preview's firing pose): it rises behind the root at 25 degrees and arcs over
+	spray = { length = 14, outRise = 0.47, bend = 0.6, pad = 1 }, -- the storm's: arched high over its body like a scorpion's sting (Look rounds its curled end off up to 0.8 studs from the curve the boxes take)
 	whip = { length = SnakeBoss.WHIP.length, outRise = 0.15, bend = 1 }, -- low, lashing round where it lifts
-	storm = { length = 8, outRise = 0.3, bend = 1 }, -- out over the coil's rim to the gun laid on the sand (SnakeBoss.STORM.hold)
 	rake = { length = 6, outRise = 0.5, bend = 1 }, -- held up at the end of the body, aimed in (the strafe)
 } :: { [string]: Tail }
 
@@ -443,10 +444,11 @@ end
 -- winds or lets out, how much body stands in its neck and how fast that
 -- changes, how the tail is held, and where the head is (`pose`: the
 -- server's hitbox; devices sway it and time it more finely). `speed`: how
--- fast it slithers.
+-- fast it slithers; `turn`: how far round its head turns to watch its
+-- target, in the states it does (SnakeBoss.watchTurn).
 export type Shape = { coil: number, coilRate: number, neck: number, neckRate: number, tail: string, pose: SnakeBoss.Pose }
 
-function Body.shapeFor(state: string, t: number, alert: boolean, speed: number): Shape
+function Body.shapeFor(state: string, t: number, alert: boolean, speed: number, turn: number?): Shape
 	local pose = SnakeBoss.poseFor(state, t, alert)
 	local shape: Shape = {
 		coil = if SnakeBoss.coiled(state) then 1 else 0,
@@ -481,10 +483,10 @@ function Body.shapeFor(state: string, t: number, alert: boolean, speed: number):
 	elseif state == "whip" then
 		shape.tail = "whip"
 	elseif state == "storm" then
-		-- Coils up quickly, the gun held straight up while the barrels spin
-		-- up, then laid down at the rim.
+		-- Coils up quickly, the gun held high while the barrels spin up,
+		-- then arched over its body and swept across the fan.
 		shape.coilRate = 5
-		shape.tail = if t < SnakeBoss.STORM.lower then "brandish" else "storm"
+		shape.tail = if t < SnakeBoss.STORM.raise then "brandish" else "spray"
 	elseif state == "strafe" then
 		shape.tail = if t < SnakeBoss.STRAFE.windup then "rest" else "rake"
 	elseif state == "noon" then
@@ -510,6 +512,9 @@ function Body.shapeFor(state: string, t: number, alert: boolean, speed: number):
 		-- The neck lies down as fast as the head drops, or the spare length
 		-- bunches into kinks.
 		shape.neckRate, shape.tail = 14, "trail"
+	end
+	if turn and turn ~= 0 and SnakeBoss.watches(state, alert) then
+		shape.pose = SnakeBoss.turnPose(shape.pose, turn, state == "storm")
 	end
 	return shape
 end
@@ -551,7 +556,7 @@ export type Whip = { at: Vector3, from: number, spin: number }
 -- One step toward `shape`: body slides between the coil and the neck, the
 -- coil winds up (a state that doesn't want it lays it into the trail
 -- first: bake), the S deepens as it slows, the tail rises or lies down.
--- The gatling's aim and the storm's gun reach round the coil, so until it
+-- The gatling's and the storm's aim reach round the coil, so until it
 -- has formed (AIM_COILED) the gun waits up like a rattle (they often start
 -- stretched out: the end of the body whirls round the boss as it winds up),
 -- and it is never more raised than the coil is formed. The coil turns
@@ -572,7 +577,7 @@ function Body.ease(held: Held, shape: Shape, yaw: number, dt: number)
 	local most = Body.WIND_SPEED / (Body.WIND_REACH + Body.WIND_REACH_OUT * (1 - math.clamp(was, 0, 1))) * dt
 	held.coil = math.clamp(approach(was, shape.coil, shape.coilRate, dt), was - most, was + most)
 	local tail = shape.tail
-	local round = tail == "aim" or tail == "storm"
+	local round = tail == "aim" or tail == "spray"
 	if round and held.coil < Body.AIM_COILED then
 		tail, round = "rest", false
 	end
@@ -736,19 +741,18 @@ end
 -- Where the tail holds the gun's back held as `tail`, and the way the gun
 -- points, from where the tail leaves the ground (`baseAt`, on along
 -- `onward`: tailBase): over its back at SnakeBoss.gunBase in the gatling
--- and High Noon's draw (aimed wherever it aims: holdGun); on the sand at
--- the coil's rim, pointing out, in the storm (STORM.hold, turned with the
--- body's heading `yaw`); lashing round where the tail lifts in the whip
--- (`whip`, `t` seconds in: SnakeBoss.whipAt, whipLift; the gun trailing
--- the lash); up at the end of the body in the strafe (aimed in: holdGun);
--- otherwise upright at the end of the body like a raised rattle. `here`:
--- the ground under the root.
+-- and High Noon's draw, arched high over its body at sprayBase in the storm
+-- (aimed wherever it aims: holdGun); lashing round where the tail lifts in
+-- the whip (`whip`, `t` seconds in: SnakeBoss.whipAt, whipLift; the gun
+-- trailing the lash); up at the end of the body in the Sidewinder (aimed
+-- in: holdGun); otherwise upright at the end of the body like a raised
+-- rattle. `here`: the ground under the root; `yaw`: the body's heading
+-- (unused since the storm's gun stopped lying at the coil's rim).
 function Body.hold(tail: string, baseAt: Vector3, onward: Vector3, here: Vector3, rootCFrame: CFrame, yaw: number, whip: Whip?, t: number): (Vector3, Vector3)
 	if tail == "aim" then
 		return SnakeBoss.gunBase(rootCFrame), Trail.flatUnit(rootCFrame.LookVector, onward)
-	elseif tail == "storm" then
-		local base = CFrame.new(here) * CFrame.Angles(0, yaw, 0)
-		return base:PointToWorldSpace(SnakeBoss.STORM.hold), base:VectorToWorldSpace(SnakeBoss.STORM.dir.Unit)
+	elseif tail == "spray" then
+		return SnakeBoss.sprayBase(rootCFrame), Trail.flatUnit(rootCFrame.LookVector, onward)
 	elseif tail == "whip" and whip then
 		local w = SnakeBoss.WHIP
 		local p = math.clamp((t - w.windup) / w.swing, 0, 1)
@@ -780,18 +784,19 @@ end
 -- the tail to three times its length and a turning coil squashed it to a
 -- fold); exact HOLD_CATCH after `catchFrom` (SnakeBoss.holdCatchFrom: the
 -- gatling's raise, by its first shot, as bullets leave from
--- SnakeBoss.gunBase; the storm's gun laid down; High Noon's draw; the
+-- SnakeBoss.gunBase; the storm's at sprayBase; High Noon's draw; the
 -- whip's lash), closing on it faster and faster from where it was (exact
 -- at once, the gun leapt 3.4 studs). Devices ease it on the body they draw
 -- (adding `nudge`: the rattle, the recoil) and the server on its own,
 -- every step the tail is raised, so the hitbox holds the gun devices draw.
--- `aim`: where the gatling (High Noon, the strafe) aims. Returns where the
--- tail leaves the ground and the way on along the body there (tailBase).
+-- `aim`: where the gatling (the storm, High Noon, the Sidewinder) aims.
+-- Returns where the tail leaves the ground and the way on along the body
+-- there (tailBase).
 function Body.holdGun(held: Held, path: { Vector3 }, ahead: Vector3, here: Vector3, rootCFrame: CFrame, yaw: number, whip: Whip?, t: number, aim: Vector3?, dt: number, catchFrom: number?, nudge: Vector3?): (Vector3, Vector3)
 	local tail = held.tail
 	local baseAt, onward = Body.tailBase(held, path, ahead)
 	local at, dir = Body.hold(tail, baseAt, onward, here, rootCFrame, yaw, whip, t)
-	if (tail == "aim" or tail == "rake") and aim and (aim - at).Magnitude > 1 then
+	if (tail == "aim" or tail == "spray" or tail == "rake") and aim and (aim - at).Magnitude > 1 then
 		dir = (aim - at).Unit
 	end
 	if nudge then
@@ -803,7 +808,7 @@ function Body.holdGun(held: Held, path: { Vector3 }, ahead: Vector3, here: Vecto
 		local since = t - from
 		return if since >= Body.HOLD_CATCH then 1 else 1 - math.exp(-(rate + 600 * math.max(since, 0)) * dt)
 	end
-	local caught = catchFrom and (tail == "aim" or tail == "storm" or tail == "whip")
+	local caught = catchFrom and (tail == "aim" or tail == "spray" or tail == "whip")
 	local blend = if caught then catch(if tail == "whip" then 10 else 16, catchFrom :: number) else 1 - math.exp(-7 * dt)
 	local turn = CFrame.Angles(0, math.atan2(onward.X, onward.Z), 0)
 	local function smooth(last: Vector3?, goal: Vector3, unit: boolean): Vector3
@@ -823,11 +828,11 @@ end
 -- The eased hold (holdGun) on a body whose tail leaves the ground at
 -- `baseAt` along `onward` (tailBase): the gun's back, the way it points and
 -- the way the tail leaves the ground. Out of the tail's reach it is brought
--- within it (reach); the gatling's is left alone.
+-- within it (reach); the gatling's and the storm's are left alone.
 function Body.placeHold(held: Held, baseAt: Vector3, onward: Vector3): (Vector3, Vector3, Vector3)
 	local turn = CFrame.Angles(0, math.atan2(onward.X, onward.Z), 0)
 	local hold = baseAt + turn:VectorToWorldSpace(held.holdAt or Vector3.zero)
-	if held.tail ~= "aim" then
+	if held.tail ~= "aim" and held.tail ~= "spray" then
 		hold = Body.reach(baseAt, hold, held.tailLen)
 	end
 	return hold, turn:VectorToWorldSpace(held.holdDir), turn:VectorToWorldSpace(held.tailOut)
@@ -931,10 +936,10 @@ function Body.boxes(rootCFrame: CFrame, trail: { Vector3 }, held: Held, yaw: num
 			hold, holdDir, out = Body.placeHold(held, baseAt, onward)
 		else
 			hold, holdDir = Body.hold(held.tail, baseAt, onward, here, rootCFrame, yaw, whip, t)
-			if (held.tail == "aim" or held.tail == "rake") and aim and (aim - hold).Magnitude > 1 then
+			if (held.tail == "aim" or held.tail == "spray" or held.tail == "rake") and aim and (aim - hold).Magnitude > 1 then
 				holdDir = (aim - hold).Unit
 			end
-			if held.tail ~= "aim" then
+			if held.tail ~= "aim" and held.tail ~= "spray" then
 				hold = Body.reach(baseAt, hold, held.tailLen)
 			end
 			out = (onward + UP * (spec.outRise or 0)).Unit
@@ -966,7 +971,7 @@ function Body.boxes(rootCFrame: CFrame, trail: { Vector3 }, held: Held, yaw: num
 		if #points == 0 then -- a tail too short to split: the box sits on the one before
 			points = tailParts[math.max(i - 1, 1)]
 		end
-		table.insert(list, cover(points, points[#points] - points[1], side, tailR, 1 + 2 * slack, rootCFrame))
+		table.insert(list, cover(points, points[#points] - points[1], side, tailR, 1 + 2 * slack + (spec.pad or 0), rootCFrame))
 	end
 
 	-- The neck, from where it leaves the ground up to the back of the head,
