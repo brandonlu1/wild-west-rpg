@@ -160,4 +160,18 @@ laterModels.ironDeputy = 85002983723210
 -- grip space; LegendaryArtTable.shotgun. Curtain Call reuses Deadeye's rifle.
 laterModels.shotgun = 112433708640141
 
+-- Ink Brand's sumi-e textures (2026-12-02, tools/vfx/draw_ink_textures.py):
+-- white, tinted ink black in game. Uploaded as Decals (76371093426092,
+-- 136821426257385, 82693294294599); these are their IMAGE ids. `enso` is a
+-- 3x3 sheet of 340 px cells (InkBrandArt tiles it on a Texture and its
+-- offsets pick one), the circle's radius 130 px of a cell; `stroke` lies on
+-- its side for Beams, dry tail left, wet head right.
+VfxArt.INK = {
+	enso = "rbxassetid://121103742476410",
+	ensoCell = 340,
+	ensoRadius = 130,
+	splat = "rbxassetid://76573062443479",
+	stroke = "rbxassetid://88272201360752", -- lying on its side, head at the right (Decal 99142607169352)
+}
+
 return VfxArt

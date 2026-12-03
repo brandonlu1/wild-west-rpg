@@ -28,7 +28,13 @@
 	           The 2026-12-02 ones: FlashDrawArt, GunKataArt (Results
 	           "brandKata"), IronDeputyArt (Results "brandTurret") and
 	           PowderKegArt. Then CurtainCallArt (Results "brandSnipe") and
-	           CollateralDamageArt (Results "brandSlug").
+	           CollateralDamageArt (Results "brandSlug"). The anime-styles
+	           set draws with StyleKit (sunset, ink, neon, manga looks):
+	           HighNoonArt ("brandDuel"), InkBrandArt ("brandInk"),
+	           RicochetArt ("brandRicochet"), LightsOutArt ("brandLightsOut").
+	           The ranged Wild West set draws with StyleKit's Omen, Forge,
+	           Boomtown and Morse looks: BuzzardCircleArt ("brandBuzzard"),
+	           HotIronArt, BlackGoldArt, TelegraphLineArt ("brandTelegraph").
 	  Slot     "Q <BRAND NAME>" beside the pistol slot: gold while the Brand
 	           is under way, dark with the seconds left while it cools down.
 	           On phones (and with a mouse) tapping it is the Brand input,
@@ -71,6 +77,16 @@ local IronDeputyArt = require(script.IronDeputyArt)
 local PowderKegArt = require(script.PowderKegArt)
 local CurtainCallArt = require(script.CurtainCallArt)
 local CollateralDamageArt = require(script.CollateralDamageArt)
+-- The anime-styles set, drawn with StyleKit.
+local StyleKit = require(script.StyleKit)
+local HighNoonArt = require(script.HighNoonArt)
+local InkBrandArt = require(script.InkBrandArt)
+local RicochetArt = require(script.RicochetArt)
+local LightsOutArt = require(script.LightsOutArt)
+local BuzzardCircleArt = require(script.BuzzardCircleArt)
+local HotIronArt = require(script.HotIronArt)
+local BlackGoldArt = require(script.BlackGoldArt)
+local TelegraphLineArt = require(script.TelegraphLineArt)
 
 local BrandController = {}
 
@@ -189,6 +205,24 @@ local function onResult(result: any)
 	elseif typeof(result) == "table" and result.kind == "brandSlug" then
 		CollateralDamageArt.onSlug(result)
 		return
+	elseif typeof(result) == "table" and result.kind == "brandDuel" then
+		HighNoonArt.onDuel(result)
+		return
+	elseif typeof(result) == "table" and result.kind == "brandInk" then
+		InkBrandArt.onInk(result)
+		return
+	elseif typeof(result) == "table" and result.kind == "brandRicochet" then
+		RicochetArt.onRun(result)
+		return
+	elseif typeof(result) == "table" and result.kind == "brandLightsOut" then
+		LightsOutArt.onBlast(result)
+		return
+	elseif typeof(result) == "table" and result.kind == "brandBuzzard" then
+		BuzzardCircleArt.onDive(result)
+		return
+	elseif typeof(result) == "table" and result.kind == "brandTelegraph" then
+		TelegraphLineArt.onPulse(result)
+		return
 	end
 	if typeof(result) ~= "table" or result.kind ~= "brandShot" then
 		return
@@ -274,6 +308,15 @@ function BrandController.start()
 		PowderKegArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		CurtainCallArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
 		CollateralDamageArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		HighNoonArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		InkBrandArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		RicochetArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		LightsOutArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		BuzzardCircleArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		HotIronArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		BlackGoldArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		TelegraphLineArt.update(dt, time(), controllers.EffectsHud.folder() or Workspace, users)
+		StyleKit.update(dt)
 		updateSlot()
 	end)
 end

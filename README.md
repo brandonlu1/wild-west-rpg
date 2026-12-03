@@ -442,6 +442,43 @@ the 2026-12-01 ones.
 | Curtain Call | `snipe` | After Jhin's ult: down on one knee with Deadeye's long rifle, four slow shots at 0.85, 1.45, 2.05 and 2.8 s. Each hits the target nearest the aim line within a 50° cone and 150 studs that the rifle can see (70); the fourth always crits (x3, 210) and throws NPCs back. Each shot is Results "brandSnipe" | `CurtainCallArt` (rifle from mesh `deadeye`) |
 | Collateral Damage | `slug` | After Graves' ult: one explosive shotgun slug. The kick throws the shooter 14 studs back (`Brand.kickSpeed`, an escape too). The slug stops at the first target in a 3-stud lane (110), a wall or 28 studs, then bursts into a 70° cone 20 studs long: 85 at the burst down to half at the far end, NPCs thrown. Results "brandSlug" carries where and when | `CollateralDamageArt` (mesh `shotgun`) |
 
+### The anime-styles set (2026-12-02)
+
+The user: the Legendaries "all look similar ... i want to get different anime
+styles but have the same underlying stuff". Same pipeline as every Brand
+(row, timing, `BrandService`, clip, art module); what differs is the look,
+drawn from `BrandController/StyleKit.luau`. Each kit there is usable by any
+Brand's art, so an older Legendary can be re-dressed in one of these looks.
+
+| Brand | Kind | Look (StyleKit) | What it does | Art |
+| --- | --- | --- | --- | --- |
+| High Noon | `duel` | `Sunset`: spaghetti-western anime (Trigun, Cowboy Bebop). A striped sun sinks behind the foe, both go black with a sun rim, letterbox bars, an orange grade, three bells counted 3 2 1, one white frame on the draw | The foe nearest the aim within 60° and 70 studs that you can see is called out (an NPC is held still); three bells; the draw at 2.6 s hits it for 260 and throws an NPC back. Results "brandDuel" | `HighNoonArt` |
+| Ink Brand | `ink` | `Ink`: sumi-e (Okami, Samurai Champloo). A dry-brush ensō painted into the dirt stroke by stroke, the world goes grey, a red hanko stamp (烙), ink blades and clouds | Six fanned shots paint a circle (radius 13) 13 studs ahead; it closes at 1.5 s and holds the NPCs inside; at 2.3 s the ink erupts: 120 to everyone inside, NPCs thrown up. Results "brandInk" | `InkBrandArt` (textures `VfxArt.INK`) |
+| Ricochet | `ricochet` | `Neon`: Trigger polygons (Promare, Edgerunners). A neon diamond shedding triangles, hexagon rings and triangle shards at every bounce, a starburst and pink flash on the last | A no-look shot to the foe nearest the aim (70°, 45 studs), then to the nearest new foe within 26 that it can see, up to 7, faster each hop; 40 the first hit, +25% each bounce (100 the seventh). Results "brandRicochet" | `RicochetArt` |
+| Lights Out | `lightsout` | `Manga`: impact frames (Jujutsu Kaisen's Black Flash, One Punch Man). Black lightning and red sparks, speed lines, Feel's black-and-white impact frame, "ドンッ!!" and "ドゴォ" | Flash Draw's dash, 14 studs; the foe right in front takes 150 and (an NPC) is launched at 120 studs/s; everyone within 2.5 studs of its 32-stud line takes 70 as it passes. Results "brandLightsOut" | `LightsOutArt` |
+
+Screen effects (grade, letterbox, flashes) show only to cameras near the
+moment (`StyleKit.near`), the impact frame only to the shooter and the foe,
+and flash reduction turns the full-screen frames into a light tint.
+
+### The ranged Wild West set (2026-12-02)
+
+The user: "ranged abilities instead of melee ... creative and unique ... cowboy
+themed or wild west themed", after Ghost Train. Each calls up a piece of the
+frontier where you aim: `Brand.start` casts the camera's ray once and stores
+the spot on the ground in `BrandTarget` (`Movement.Brand.target`), at most
+`aimRange` and at least `aimMin` studs away. What it calls up outlives the pose:
+the body is free after `riseSeconds + fireSeconds`, the use runs on to
+`riseSeconds + lingerSeconds` (`Brands.lasts`) and the cooldown counts from
+there. Four new StyleKit looks, one each.
+
+| Brand | Kind | Look (StyleKit) | What it does | Art |
+| --- | --- | --- | --- | --- |
+| Buzzard Circle | `buzzards` | `Omen`: the Western omen in flat black cut-outs and bone-white light. Six buzzards built from parts (soaring V, fingered wingtips) sweep in and wheel, their shadows spiralling in the dirt, a marching bone ring, the colour drained; each dive folds the wings behind speed lines and lands as three bone talon rakes, a black-and-bone burst and see-sawing feathers | One shot over the spot (up to 70 studs). The birds gather 0.9 s, wheel 0.9 s, then one dives every 0.25 s: each takes the foe within 16 studs of the spot it has dived on least (then the nearest), 45 a dive. Results "brandBuzzard" says who each takes | `BuzzardCircleArt` |
+| Hot Iron | `iron` | `Forge`: white-hot iron cooling in hard steps to char. A giant branding iron (a Rocking M ranch brand on a 30-stud shaft) drops 85 studs out of a glint, its shadow swelling inside an orange ring; one white frame, cracks, dust; the brand burned into the dirt steps white, yellow, orange, cherry, char, steaming, embers on every burn | The slam 0.6 s after the shot: 150 to everyone within 10 studs, NPCs thrown up and out. Then the brand burns everyone within 8 studs for 14 every 0.5 s, six times | `HotIronArt` |
+| Black Gold | `gusher` | `Boomtown`: glossy black crude with a rainbow sheen, then flat anime fire. A 30-stud gusher with a boiling crown rains glossy gobs (splats where they land) onto a spreading slick; the second shot turns it into a fire column of flat triangle tongues re-cut every other frame, "BOOM", fireballs, black smoke; the slick lies scorched | First shot strikes oil 0.3 s later: NPCs within 12 studs are held in it. The second shot lights it 1.3 s in: 150 to everyone in the oil (NPCs thrown up), then 12 twice from the burning rain | `BlackGoldArt` |
+| Telegraph Line | `telegraph` | `Morse`: cyan electric dots and dashes. Two telegraph poles burst out of the dirt 13 studs either side of the spot, the wire swings up taut; beads and bars of cyan light run it as it taps D-R-A-W, printed on a tape over it letter by letter; bolts and a white flicker on whoever is under it; "STOP", the wire flares, snaps and whips down | Everyone within 4 studs of the wire is hit as each pulse runs past: 9 a dot, 20 a dash (11 pulses). STOP at 4.5 s: 54 to everyone under it, NPCs thrown clear. Results "brandTelegraph" says who each pulse caught | `TelegraphLineArt` |
+
 Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
 that cuts off instead of fading, and everything kept moving. In practice:
 solid unlit colours with no see-through gradients; things end by snapping
