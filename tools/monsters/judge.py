@@ -425,9 +425,12 @@ TORSO_Y = 3.0
 # but a box-modelled cage, smoothed (Catmull-Clark, HEAD_SUBDIV levels) with
 # creased edges, the way polished stylized game heads are made: flat planes
 # meeting in crisp, rounded edges.
-#   front: a flat face plate (the faces sit on it), square cheekbones, the jaw
-#          the widest part with sharp corners, a straight jawline down to a
-#          broad, square, jutting chin with a faint cleft
+# v8 (user, 2026-12-03: "make his head shape simpler, and alos keep the chin
+# jutting out style"; "i dont like the chin dimple"): straight sides from the
+# jaw to the brow (no hollow cheeks, no cheekbones, the jaw no wider than the
+# head), no cleft; the jutting chin, the L jawline and the crown are kept.
+#   front: a flat face plate (the faces sit on it), straight sides, square
+#          jaw corners, a broad, square chin jutting out in front
 #   side:  the jaw's lower edge one crisp diagonal from the chin up to the
 #          corner under the ear, the chin standing out in front of the face,
 #          the forehead sloping back into a round skull; a thick neck below
@@ -445,21 +448,20 @@ CAGE = [
      (0.5, 0.16, 0.1), (0.45, 0.22, 0.27), (0.3, 0.25, 0.38), (0, 0.26, 0.42)],
     # r2 the jaw's lower edge, in profile an L: the chin's bottom edge, then
     # the jawline running back almost level to a low jaw corner under the ear
-    [(0, 0.06, -0.755), (0.2, 0.06, -0.75), (0.37, 0.07, -0.72), (0.56, 0.11, -0.5), (0.68, 0.16, -0.2),
-     (0.7, 0.2, 0.04), (0.62, 0.3, 0.3), (0.4, 0.34, 0.5), (0, 0.35, 0.55)],
-    # r3 the chin's top (its front stands straight up from the bottom edge, a
-    # little proud of the face) and the jaw's flat sides, the widest part
-    [(0, 0.28, -0.765), (0.2, 0.28, -0.76), (0.39, 0.29, -0.73), (0.6, 0.33, -0.5), (0.71, 0.4, -0.18),
-     (0.72, 0.45, 0.06), (0.63, 0.5, 0.36), (0.42, 0.52, 0.56), (0, 0.52, 0.61)],
-    # r4 the mouth: the face plate, the cheeks hollow under the cheekbones
-    [(0, 0.48, -0.73), (0.25, 0.48, -0.73), (0.47, 0.49, -0.69), (0.57, 0.53, -0.47), (0.61, 0.58, -0.17),
-     (0.64, 0.6, 0.1), (0.61, 0.62, 0.37), (0.42, 0.63, 0.58), (0, 0.63, 0.63)],
-    # r5 the cheekbones, at the eyes
-    [(0, 0.8, -0.73), (0.27, 0.8, -0.73), (0.5, 0.8, -0.69), (0.66, 0.79, -0.43), (0.69, 0.8, -0.15),
-     (0.69, 0.8, 0.12), (0.63, 0.8, 0.4), (0.44, 0.8, 0.6), (0, 0.8, 0.65)],
-    # r6 the brow; from here up the head narrows, so the jaw is its widest part
-    [(0, 1.05, -0.72), (0.27, 1.05, -0.72), (0.5, 1.05, -0.67), (0.6, 1.05, -0.42), (0.63, 1.05, -0.14),
-     (0.63, 1.05, 0.12), (0.58, 1.05, 0.41), (0.42, 1.05, 0.61), (0, 1.05, 0.66)],
+    [(0, 0.06, -0.775), (0.2, 0.06, -0.77), (0.37, 0.07, -0.74), (0.56, 0.11, -0.49), (0.65, 0.16, -0.19),
+     (0.66, 0.2, 0.04), (0.6, 0.3, 0.3), (0.4, 0.34, 0.5), (0, 0.35, 0.55)],
+    # r3 the chin's top (its front stands straight up from the bottom edge,
+    # out in front of the face) and the jaw's flat sides, no wider than the head
+    [(0, 0.28, -0.785), (0.2, 0.28, -0.78), (0.39, 0.29, -0.75), (0.6, 0.33, -0.47), (0.66, 0.4, -0.16),
+     (0.66, 0.45, 0.08), (0.61, 0.5, 0.38), (0.42, 0.52, 0.58), (0, 0.52, 0.63)],
+    # r4 to r6 (v8): one straight wall, the face plate flat, no hollow cheeks
+    # and no cheekbones
+    [(0, 0.48, -0.72), (0.25, 0.48, -0.72), (0.47, 0.49, -0.68), (0.62, 0.53, -0.44), (0.66, 0.58, -0.15),
+     (0.66, 0.6, 0.12), (0.61, 0.62, 0.4), (0.43, 0.63, 0.6), (0, 0.63, 0.65)],
+    [(0, 0.8, -0.72), (0.27, 0.8, -0.72), (0.48, 0.8, -0.68), (0.63, 0.8, -0.43), (0.66, 0.8, -0.15),
+     (0.66, 0.8, 0.12), (0.61, 0.8, 0.4), (0.43, 0.8, 0.6), (0, 0.8, 0.65)],
+    [(0, 1.05, -0.72), (0.27, 1.05, -0.72), (0.48, 1.05, -0.68), (0.62, 1.05, -0.43), (0.65, 1.05, -0.14),
+     (0.65, 1.05, 0.12), (0.6, 1.05, 0.41), (0.43, 1.05, 0.61), (0, 1.05, 0.66)],
     # r7 a high forehead, nearly upright (the hat's brim crosses here)
     [(0, 1.32, -0.68), (0.26, 1.32, -0.67), (0.46, 1.32, -0.62), (0.56, 1.32, -0.39), (0.59, 1.32, -0.13),
      (0.59, 1.32, 0.12), (0.55, 1.32, 0.39), (0.39, 1.32, 0.59), (0, 1.32, 0.64)],
@@ -476,8 +478,10 @@ RAMUS_CREASE = 0.8        # the jaw's back edge, c5 from the jaw edge up to r3
 PLANE_CREASE = 0.5        # where the face plate turns into the sides, c3 from r3 to r6
 HEAD_SUBDIV = 3
 HEAD_TRIS = 9000          # decimated to about this after smoothing
-CLEFT = (0.014, 0.06, (0.08, 0.22))
-HAT_WIDE = 1.08          # the hat's crown and band, wider for the v7 skull (0.665 radius before)  # the chin's cleft: depth, half width, from and to heights
+HAT_WIDE = 1.08          # the hat's crown and band, wider for the v7 skull (0.665 radius before)
+# No chin cleft (user, 2026-12-03: "i dont like the chin dimple thing you gave
+# him"); v7 pressed one into the chin (CLEFT = depth 0.014, half width 0.06,
+# heights 0.08 to 0.22).
 
 
 def _smooth(table, y):
@@ -580,7 +584,7 @@ def _through(t, mods):
 
 
 def build_head_mesh():
-    """The head (v7): the CAGE smoothed with creases, a chin cleft, front-projected UVs."""
+    """The head (v8): the CAGE smoothed with creases, front-projected UVs."""
     global _HEAD_BVH
     from mathutils.bvhtree import BVHTree
     t = bmesh.new()
@@ -603,11 +607,6 @@ def build_head_mesh():
         for r in range(3, 6):
             t.edges.get((loops[r][k], loops[r + 1][k]))[crease] = PLANE_CREASE
     t = _through(t, [("SUBSURF", {"levels": HEAD_SUBDIV, "render_levels": HEAD_SUBDIV, "use_creases": True})])
-    depth, w, (lo, hi) = CLEFT
-    for v in t.verts:
-        x, y, z = v.co
-        if z < -0.6 and abs(x) < w and lo < y < hi:
-            v.co.z += depth * (0.5 + 0.5 * math.cos(math.pi * x / w)) * math.sin(math.pi * (y - lo) / (hi - lo))
     tris = sum(len(f.verts) - 2 for f in t.faces)
     t = _through(t, [("DECIMATE", {"ratio": min(1.0, HEAD_TRIS / tris)})])
     bmesh.ops.triangulate(t, faces=[f for f in t.faces if len(f.verts) > 4])
