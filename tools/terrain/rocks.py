@@ -15,6 +15,19 @@ edges, brushy mottling. Original shapes; only the style is taken.
   Spire    about 7.5 x 8.5 x 5.5: a faceted column broken into three
            segments, boulders and a slab at its foot, shards. Landmark.
 
+Landscape scale (user 2026-12-03: "a version of the mesa but it will be BIG,
+like an actual terrain or landscape. maybe other BIG piles of boulder"):
+  BigMesa      about 90 x 40 x 70: fluted cliffs (a core and buttress
+               columns), a two-tier caprock, painted strata bands, a talus
+               skirt of boulders and slabs fallen against the cliff.
+               Split into 2 x 2 tiles (BigMesa_1..4), each with its own maps,
+               all painted from the one full mesh so the paint runs across.
+  BoulderPile  about 40 x 14 x 32: a climbable heap of Boulder-style chunks.
+  RockArch     about 30 x 22 x 16: two huge slabs leaning together under a
+               capstone; players walk through underneath.
+The paint scales with them (`S`: edge strokes, cracks, mottling, occlusion
+reach), and their bottoms under the sand are dropped (no texture spent).
+
 How (all by script, Blender 5.2 headless):
   1 BLOCKS  each block is convex: a box cut by planes (ellipsoid-tangent for
             chunks, a tapered prism for the column)
@@ -146,7 +159,9 @@ class Block:
     axes). Keeps its world planes (only those that make a face) and its
     height range, for tagging faces after the union."""
 
-    def __init__(self, planes, centre, rot=(0, 0, 0), box=8.0):
+    def __init__(self, planes, centre, rot=(0, 0, 0), box=None):
+        if box is None:
+            box = max(8.0, 2.5 * max(abs(d) for _, d in planes))
         self.rot = (Matrix.Rotation(math.radians(rot[1]), 3, "Y") @ Matrix.Rotation(math.radians(rot[0]), 3, "X")
                     @ Matrix.Rotation(math.radians(rot[2]), 3, "Z"))
         self.centre = Vector(centre)
@@ -369,7 +384,9 @@ class Graph:
         return n.outputs["X"], n.outputs["Y"], n.outputs["Z"]
 
 
-def paint_material(name, height, sand_from, crack_cell, crack_amount, seed):
+def paint_material(name, height, sand_from, crack_cell, crack_amount, seed, S=1.0, strata=0.0):
+    """S scales every brush size (studs) for big pieces; strata > 0 paints
+    horizontal rock bands that tall, on the sides."""
     m = bpy.data.materials.new(name + "_paint")
     g = Graph(m)
     bsdf = g.nodes["Principled BSDF"]
@@ -386,20 +403,20 @@ def paint_material(name, height, sand_from, crack_cell, crack_amount, seed):
     vor = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", voronoi_dimensions="3D")
     g.feed(g.vec("MULTIPLY", p, (1 / cx, 1 / cz, 1 / cy)), vor.inputs["Vector"])
     vor.inputs["Scale"].default_value = 1.0
-    line = g.ss(0.035, 0.0, g.math("MULTIPLY", vor.outputs["Distance"], min(cx, cz)))
-    mask = g.ss(0.62 - 0.2 * crack_amount, 0.7 - 0.2 * crack_amount, g.noise(g.vec("SCALE", p, scale=0.32), 1.0))
+    line = g.ss(0.035 * S, 0.0, g.math("MULTIPLY", vor.outputs["Distance"], min(cx, cz)))
+    mask = g.ss(0.62 - 0.2 * crack_amount, 0.7 - 0.2 * crack_amount, g.noise(g.vec("SCALE", p, scale=0.32 / S), 1.0))
     side = g.ss(0.8, 0.5, g.math("ABSOLUTE", nz))
     crack = g.math("MULTIPLY", g.math("MULTIPLY", line, mask), side)
 
     # rounded edges and the light on them; local occlusion for seams
     bev = g.node("ShaderNodeBevel", samples=12)
-    bev.inputs["Radius"].default_value = 0.07
+    bev.inputs["Radius"].default_value = 0.07 * S
     geo = g.node("ShaderNodeNewGeometry")
     bend = g.vec("DOT_PRODUCT", bev.outputs["Normal"], geo.outputs["Normal"])
     edge = g.ss(0.995, 0.93, bend)
     _, _, bz = g.split(bev.outputs["Normal"])
     ao = g.node("ShaderNodeAmbientOcclusion", samples=16, only_local=True)
-    ao.inputs["Distance"].default_value = 0.6
+    ao.inputs["Distance"].default_value = 0.6 * S
     ao_v = ao.outputs["AO"]
     cavity = g.ss(0.95, 0.5, ao_v)
     edge = g.math("MULTIPLY", g.math("MULTIPLY", edge, g.ss(0.8, 0.95, ao_v)), g.ss(-0.2, 0.35, bz))
@@ -410,12 +427,18 @@ def paint_material(name, height, sand_from, crack_cell, crack_amount, seed):
     col = g.lerp(col, rgb(DEEP_BASE), g.ss(0.16, 0.0, h))
     col = g.lerp(col, rgb(TOP), g.ss(0.45, 0.8, nz))
     sandy = g.math("MULTIPLY", g.ss(0.8, 0.93, nz), g.ss(sand_from, sand_from + 0.18, h))
-    sandy = g.math("MULTIPLY", sandy, g.ss(0.38, 0.55, g.noise(g.vec("SCALE", p, scale=0.7), 1.0, 3.0)))
+    sandy = g.math("MULTIPLY", sandy, g.ss(0.38, 0.55, g.noise(g.vec("SCALE", p, scale=0.7 / S), 1.0, 3.0)))
     col = g.lerp(col, rgb(SAND), sandy)
     shade = g.math("MULTIPLY", g.attr("facet"), g.math("ADD", 0.9, g.math("MULTIPLY", g.attr("lh"), 0.16)))
-    m1 = g.math("SUBTRACT", g.noise(p, 0.45, 2.0), 0.5)
-    m2 = g.math("SUBTRACT", g.noise(g.vec("MULTIPLY", p, (1.6, 1.6, 0.7)), 1.0, 3.0, 0.6), 0.5)
+    m1 = g.math("SUBTRACT", g.noise(p, 0.45 / S, 2.0), 0.5)
+    m2 = g.math("SUBTRACT", g.noise(g.vec("MULTIPLY", p, (1.6, 1.6, 0.7)), 1.0 / S, 3.0, 0.6), 0.5)
     shade = g.math("MULTIPLY", shade, g.math("ADD", 1.0, g.math("ADD", g.math("MULTIPLY", m1, 0.22), g.math("MULTIPLY", m2, 0.14))))
+    if strata > 0:
+        # irregular bands: noise that changes fast going up, slowly sideways (so bands
+        # of uneven width that wander), two tones, sides only
+        bands = g.noise(g.vec("MULTIPLY", p, (0.018, 0.018, 1.0 / strata)), 1.0, 1.0, 0.5)
+        band = g.ss(0.44, 0.56, bands)
+        shade = g.math("MULTIPLY", shade, g.math("ADD", 1.0, g.math("MULTIPLY", g.math("MULTIPLY", g.math("SUBTRACT", band, 0.5), side), 0.13)))
     col = g.vec("SCALE", col, scale=shade)
     dark = g.math("MINIMUM", g.math("ADD", g.math("MULTIPLY", cavity, 0.8), g.math("MULTIPLY", crack, 0.92)), 1.0)
     col = g.lerp(col, rgb(SEAM), dark)
@@ -428,7 +451,7 @@ def paint_material(name, height, sand_from, crack_cell, crack_amount, seed):
     # surface: rounded edges, cracks pressed in
     bump = g.node("ShaderNodeBump", invert=True)
     bump.inputs["Strength"].default_value = 1.0
-    bump.inputs["Distance"].default_value = 0.05
+    bump.inputs["Distance"].default_value = 0.05 * S
     g.feed(crack, bump.inputs["Height"])
     g.feed(bev.outputs["Normal"], bump.inputs["Normal"])
     g.feed(bump.outputs["Normal"], bsdf.inputs["Normal"])
@@ -437,13 +460,25 @@ def paint_material(name, height, sand_from, crack_cell, crack_amount, seed):
 
 
 # ================================================================ 5 bake
-def bake(obj, paint):
+def bake(obj, paint, high=None):
+    """Bake `paint` onto obj's own surface, or (with `high`) from the full
+    painted mesh onto obj, a tile cut from it: the shader then sees the whole
+    rock (occlusion, edges) and the paint runs across the tile joins."""
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
     scene.cycles.samples = BAKE_SAMPLES
-    obj.data.materials.clear()
-    obj.data.materials.append(paint)
-    nt = paint.node_tree
+    if high is None:
+        obj.data.materials.clear()
+        obj.data.materials.append(paint)
+        nt = paint.node_tree
+    else:
+        high.data.materials.clear()
+        high.data.materials.append(paint)
+        target = bpy.data.materials.new(obj.name + "_target")
+        target.use_nodes = True
+        obj.data.materials.clear()
+        obj.data.materials.append(target)
+        nt = target.node_tree
     images = {}
     for suffix, colour in (("Color", True), ("Normal", False)):
         img = bpy.data.images.new(f"{obj.name}_{suffix}", MAP, MAP, alpha=False)
@@ -455,15 +490,16 @@ def bake(obj, paint):
         node.image = img
         images[suffix] = (img, node)
     for o in scene.objects:
-        o.select_set(o is obj)
+        o.select_set(o is obj or o is high)
     bpy.context.view_layer.objects.active = obj
+    reach = {} if high is None else {"use_selected_to_active": True, "cage_extrusion": 0.08, "max_ray_distance": 0.3}
     for suffix, kind, kw in (("Color", "DIFFUSE", {"pass_filter": {"COLOR"}}), ("Normal", "NORMAL", {"normal_space": "TANGENT"})):
         img, node = images[suffix]
         for n in nt.nodes:
             n.select = False
         node.select = True
         nt.nodes.active = node
-        bpy.ops.object.bake(type=kind, use_selected_to_active=False, margin=12, **kw)
+        bpy.ops.object.bake(type=kind, **({"use_selected_to_active": False} | reach), margin=12, **kw)
         img.save()
         sk.log(f"{obj.name}: baked {suffix.lower()}")
 
@@ -487,6 +523,58 @@ def bake(obj, paint):
         pass
     obj.data.materials.clear()
     obj.data.materials.append(m)
+
+
+# ================================================================ big-piece helpers
+def drop_bottom(obj):
+    """Delete the level cap under the sand: never seen, would take texture space."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    floor = TB((0, -SINK, 0)).z + 1e-3
+    gone = [f for f in bm.faces if f.normal.z < -0.99 and all(v.co.z < floor for v in f.verts)]
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    bm.to_mesh(obj.data)
+    bm.free()
+    sk.log(f"{obj.name}: dropped {len(gone)} faces under the sand")
+
+
+def split_tiles(rock, name, nx, nz):
+    """Cut the rock into nx x nz tiles (Roblox x, z) with the same origin; the
+    cuts stay open (inside the rock, never seen)."""
+    P = np.array([lk.to_roblox(v.co) for v in rock.data.vertices])
+    xs = np.linspace(P[:, 0].min(), P[:, 0].max(), nx + 1)
+    zs = np.linspace(P[:, 2].min(), P[:, 2].max(), nz + 1)
+    tiles = []
+    for i in range(nx):
+        for j in range(nz):
+            bm = bmesh.new()
+            bm.from_mesh(rock.data)
+            cuts = []
+            if i > 0:
+                cuts.append(((xs[i], 0, 0), (-1, 0, 0)))
+            if i < nx - 1:
+                cuts.append(((xs[i + 1], 0, 0), (1, 0, 0)))
+            if j > 0:
+                cuts.append(((0, 0, zs[j]), (0, 0, -1)))
+            if j < nz - 1:
+                cuts.append(((0, 0, zs[j + 1]), (0, 0, 1)))
+            for co, no in cuts:
+                geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+                bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=TB(co), plane_no=TB(no), clear_outer=True)
+            bmesh.ops.triangulate(bm, faces=bm.faces)
+            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+            t = mesh_object(f"{name}_{len(tiles) + 1}", bm)
+            bm.free()
+            for poly in t.data.polygons:
+                poly.use_smooth = False
+            tiles.append(t)
+            sk.log(f"{t.name}: {lk.triangles(t)} triangles")
+    return tiles
+
+
+def visible(o, on):
+    for x in (o, *o.children):
+        x.hide_render = not on
 
 
 # ================================================================ the rocks
@@ -520,35 +608,172 @@ def spire():
     ]
 
 
-ROCKS = (
-    # name, blocks, crack cell (x, y, z studs), crack amount, sand from (fraction of height), seed
-    ("Boulder", boulder, (1.8, 3.6, 1.8), 0.65, 0.55, 11),
-    ("Spire", spire, (1.8, 3.2, 1.8), 0.5, 0.5, 13),
-)
+def ellipse_r(a, rx, rz):
+    """Radius of the rx x rz ellipse toward angle a."""
+    return 1 / math.sqrt((math.cos(a) / rx) ** 2 + (math.sin(a) / rz) ** 2)
 
-ROCK_OBJS, STATS = [], {}
-for name, make, cell, amount, sand_from, seed in ROCKS:
-    blocks = make()
+
+def big_mesa():
+    rnd = random.Random(401)
+    E = ellipsoid_planes
+    RX, RZ = 36.0, 27.0
+    out = [Block(prism_planes(RX, RZ, 13, 401, flare=-0.12, top=17, bottom=-19), (0, 18, 0))]
+    # buttress columns: the fluted cliff, some full height, some lower (steps)
+    for k in range(10):
+        a = 2 * math.pi * k / 10 + rnd.uniform(-0.15, 0.15)
+        r = ellipse_r(a, RX, RZ) * rnd.uniform(0.93, 1.0)
+        top = rnd.uniform(24, 34)
+        w = rnd.uniform(5.0, 8.0)
+        out.append(Block(prism_planes(w, w * rnd.uniform(0.6, 0.85), rnd.randint(6, 8), 410 + k, flare=-0.1,
+                                      top=top / 2, bottom=-top / 2 - 1),
+                         (r * math.cos(a), top / 2 - 0.5, r * math.sin(a)),
+                         (rnd.uniform(-3, 3), -math.degrees(a) - 90 + rnd.uniform(-20, 20), rnd.uniform(-3, 3))))
+    # caprock in two tiers
+    out.append(Block(E((38.5, 2.4, 29.5), 18, 420, (0.95, 1.0), flat_top=0.8, flat_bottom=0.8, chips=3), (0.5, 35.6, 0.3), (0, 6, 0)))
+    out.append(Block(E((31.0, 2.2, 23.0), 16, 421, (0.94, 1.0), flat_top=0.8, flat_bottom=0.8, chips=2), (-4.5, 38.6, 3.0), (0, -9, 0)))
+    # talus: boulders round the foot
+    for k in range(18):
+        a = 2 * math.pi * (k + rnd.uniform(-0.4, 0.4)) / 18
+        r = ellipse_r(a, RX, RZ) + rnd.uniform(1.5, 6.0)
+        sz = rnd.uniform(2.5, 6.5)
+        out.append(Block(E((sz * 1.05, sz * 0.8, sz * 0.92), rnd.randint(10, 13), 440 + k, (0.86, 1.0), jitter=0.36, chips=2),
+                         (r * math.cos(a), sz * 0.45, r * math.sin(a)),
+                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    # slabs fallen against the cliff
+    for k in range(4):
+        a = 2 * math.pi * (k + 0.5) / 4 + rnd.uniform(-0.3, 0.3)
+        r = ellipse_r(a, RX, RZ) + 2.0
+        h = rnd.uniform(7, 11)
+        out.append(Block(E((1.4, h, h * 0.7), 10, 450 + k, (0.9, 1.0), jitter=0.3),
+                         (r * math.cos(a), h * 0.8, r * math.sin(a)), (0, -math.degrees(a), rnd.uniform(12, 20))))
+    return out
+
+
+def boulder_pile():
+    rnd = random.Random(501)
+    E = ellipsoid_planes
+    out = []
+
+    def chunk(c, s, seed, flat=None):
+        hx, hy, hz = s * rnd.uniform(0.9, 1.1), s * rnd.uniform(0.72, 0.92), s * rnd.uniform(0.8, 1.0)
+        rot = (rnd.uniform(-12, 12), rnd.uniform(0, 360), rnd.uniform(-12, 12))
+        out.append(Block(E((hx, hy, hz), rnd.randint(11, 14), seed, (0.86, 1.0), flat_top=flat, jitter=0.36, chips=3), c, rot))
+
+    for k in range(8):  # the base ring
+        a = 2 * math.pi * k / 8 + rnd.uniform(-0.2, 0.2)
+        s = rnd.uniform(4.2, 6.2)
+        r = rnd.uniform(9.5, 12.0)
+        chunk((r * math.cos(a) * 1.15, s * 0.55, r * math.sin(a) * 0.9), s, 510 + k)
+    for k in range(5):  # the middle
+        a = 2 * math.pi * k / 5 + 0.4 + rnd.uniform(-0.25, 0.25)
+        s = rnd.uniform(4.0, 5.4)
+        r = rnd.uniform(4.5, 6.5)
+        chunk((r * math.cos(a) * 1.1, 5.5 + s * 0.4, r * math.sin(a) * 0.9), s, 520 + k)
+    chunk((rnd.uniform(-1.5, 1.5), 10.5, rnd.uniform(-1.5, 1.5)), 4.2, 530, flat=0.8)  # the top
+    chunk((3.5, 9.0, -2.5), 3.2, 531)
+    for k in range(7):  # shards round it
+        a = 2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / 7
+        s = rnd.uniform(0.8, 1.8)
+        r = rnd.uniform(16.0, 19.0)
+        chunk((r * math.cos(a) * 1.1, s * 0.25, r * math.sin(a) * 0.9), s, 540 + k)
+    return out
+
+
+def rock_arch():
+    E = ellipsoid_planes
+    return [
+        # two slabs leaning together: a walk-through gap underneath, about 12 studs wide at the ground
+        Block(E((2.8, 10.5, 7.0), 12, 601, (0.9, 1.0), jitter=0.3, chips=2), (-6.0, 9.2, 0), (0, 8, -17)),
+        Block(E((2.5, 9.5, 6.5), 12, 602, (0.9, 1.0), jitter=0.3, chips=2), (6.0, 8.3, 0.8), (0, -10, 19)),
+        Block(E((5.8, 3.3, 5.2), 14, 603, (0.86, 1.0), flat_top=0.8, jitter=0.36, chips=3), (0.2, 18.4, 0.4), (4, 30, -5)),
+        Block(E((4.6, 3.6, 4.3), 12, 604, (0.86, 1.0), jitter=0.36, chips=3), (-10.5, 2.4, -3.0), (6, 40, 8)),
+        Block(E((3.9, 3.1, 3.7), 12, 605, (0.86, 1.0), jitter=0.36, chips=2), (10.8, 2.0, -2.0), (-5, -25, 6)),
+        Block(E((3.2, 2.6, 3.0), 11, 606, (0.86, 1.0), jitter=0.36, chips=2), (-8.0, 1.7, 6.5), (0, 10, -8)),
+        Block(E((1.4, 1.0, 1.3), 9, 607), (4.5, 0.4, -7.5), (10, 20, 12)),
+        Block(E((1.0, 0.8, 0.9), 8, 608), (-3.5, 0.3, 7.5), (0, 50, -10)),
+        Block(E((0.7, 0.5, 0.6), 8, 609), (13.5, 0.2, 4.0), (12, 0, 0)),
+    ]
+
+
+ROCKS = (
+    # crack cell (x, y, z studs), crack amount, sand from (fraction of height), S paint scale, strata band height
+    dict(name="Boulder", make=boulder, cell=(1.8, 3.6, 1.8), amount=0.65, sand_from=0.55, seed=11),
+    dict(name="Spire", make=spire, cell=(1.8, 3.2, 1.8), amount=0.5, sand_from=0.5, seed=13),
+    dict(name="BigMesa", make=big_mesa, cell=(7.0, 20.0, 7.0), amount=0.6, sand_from=0.8, seed=21, S=4.0, strata=3.4,
+         tiles=(2, 2), open_bottom=True),
+    dict(name="BoulderPile", make=boulder_pile, cell=(5.0, 9.0, 5.0), amount=0.4, sand_from=0.5, seed=22, S=2.5,
+         open_bottom=True),
+    dict(name="RockArch", make=rock_arch, cell=(3.5, 9.0, 3.5), amount=0.55, sand_from=0.55, seed=23, S=2.5,
+         open_bottom=True),
+)
+ONLY = next((a.split("=", 1)[1].split(",") for a in ARGS[1:] if a.startswith("only=")), None)
+
+ROCK_OBJS, OBJ, STATS, BOUNDS, EXPORT, TILES = [], {}, {}, {}, [], {}
+for r in ROCKS:
+    name = r["name"]
+    if ONLY and name not in ONLY:
+        continue
+    blocks = r["make"]()
     rock = union(name, blocks)
-    tag(rock, blocks, seed)
-    sk.unwrap(rock, margin=0.01)
+    if r.get("open_bottom"):
+        drop_bottom(rock)
+    tag(rock, blocks, r["seed"])
     pts = np.array([lk.to_roblox(v.co) for v in rock.data.vertices])
     lo, hi = pts.min(axis=0), pts.max(axis=0)
-    bake(rock, paint_material(name, float(hi[1]), sand_from, cell, amount, seed))
-    rock.hide_render = True
-    ROCK_OBJS.append(rock)
-    STATS[name] = {"triangles": lk.triangles(rock), "size": [round(float(x), 2) for x in hi - lo], "sink": SINK,
-                   "boxCentreAboveGround": round(float(hi[1] + lo[1]) / 2, 3),
-                   "maps": [f"{name}_Color.png", f"{name}_Normal.png"], "mapSize": MAP}
-    print(f"{name}: {STATS[name]}")
+    BOUNDS[name] = (lo, hi)
+    paint = paint_material(name, float(hi[1]), r["sand_from"], r["cell"], r["amount"], r["seed"],
+                           S=r.get("S", 1.0), strata=r.get("strata", 0.0))
+    stat = {"size": [round(float(x), 2) for x in hi - lo], "sink": SINK,
+            "boxCentreAboveGround": round(float(hi[1] + lo[1]) / 2, 3), "mapSize": MAP}
+    if r.get("tiles"):
+        rock.name = rock.data.name = name + "_full"
+        tiles = split_tiles(rock, name, *r["tiles"])
+        stat["tiles"] = {}
+        for t in tiles:
+            sk.unwrap(t, margin=0.01)
+            bake(t, paint, high=rock)
+            tp = np.array([lk.to_roblox(v.co) for v in t.data.vertices])
+            stat["tiles"][t.name] = {"triangles": lk.triangles(t),
+                                     "boxCentre": [round(float(x), 3) for x in (tp.min(axis=0) + tp.max(axis=0)) / 2],
+                                     "maps": [f"{t.name}_Color.png", f"{t.name}_Normal.png"]}
+            t.hide_render = True
+        stat["triangles"] = sum(v["triangles"] for v in stat["tiles"].values())
+        rock.hide_render = True
+        rock.hide_set(True)
+        TILES[name] = tiles
+        EXPORT.extend(tiles)
+        obj = None
+    else:
+        sk.unwrap(rock, margin=0.01)
+        bake(rock, paint)
+        rock.hide_render = True
+        stat["triangles"] = lk.triangles(rock)
+        stat["maps"] = [f"{name}_Color.png", f"{name}_Normal.png"]
+        EXPORT.append(rock)
+        obj = rock
+    STATS[name] = stat
+    if obj is not None:
+        ROCK_OBJS.append(obj)
+        OBJ[name] = obj
+    print(f"{name}: {stat}")
 
-for o in scene.objects:
-    o.select_set(o in ROCK_OBJS)
-bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
-                          export_image_format="AUTO")
-print("exported", GLB)
-with open(os.path.join(OUT, "rocks.json"), "w") as fh:
-    json.dump(STATS, fh, indent=2)
+if not ONLY:
+    for o in scene.objects:
+        o.select_set(o in EXPORT)
+    bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
+                              export_image_format="AUTO")
+    print("exported", GLB)
+    with open(os.path.join(OUT, "rocks.json"), "w") as fh:
+        json.dump(STATS, fh, indent=2)
+
+# tiled pieces move as one in the renders
+for name, tiles in TILES.items():
+    holder = bpy.data.objects.new(name, None)
+    scene.collection.objects.link(holder)
+    for t in tiles:
+        t.parent = holder
+    ROCK_OBJS.append(holder)
+    OBJ[name] = holder
 
 
 # ================================================================ review renders
@@ -585,9 +810,26 @@ def put(o, at, yaw=0.0, scale=1.0, copy=False):
 def shoot(name, eye, look, lens, size=(1600, 900)):
     scene.render.resolution_x, scene.render.resolution_y = size
     scene.camera = lk.camera("Cam_" + name, eye, look, lens)
+    scene.camera.data.clip_end = 5000
     scene.render.filepath = os.path.join(PREVIEWS, name)
     bpy.ops.render.render(write_still=True)
     print("rendered", scene.render.filepath)
+
+
+COPIES = []
+
+
+def place(o, at, yaw=0.0, scale=1.0, copy=False):
+    o = put(o, at, yaw, scale, copy)
+    visible(o, True)
+    if copy:
+        COPIES.append(o)
+    return o
+
+
+def only(*objs):
+    for x in ROCK_OBJS + COPIES:
+        visible(x, x in objs)
 
 
 if DO_RENDER:
@@ -619,25 +861,30 @@ if DO_RENDER:
     bg.inputs[1].default_value = 0.8
     scene.world = world
     gb = bmesh.new()
-    bmesh.ops.create_grid(gb, x_segments=1, y_segments=1, size=120)
+    bmesh.ops.create_grid(gb, x_segments=1, y_segments=1, size=900)
     gm = bpy.data.meshes.new("Ground")
     gb.to_mesh(gm)
     gb.free()
     gm.materials.append(sk.flat_material("GroundMat", (226, 196, 146), 0.95))
     g = bpy.data.objects.new("Ground", gm)
     scene.collection.objects.link(g)
-
-    bld, spr = ROCK_OBJS
     dm = dummy((0, 0, 0))
-    put(bld, (6.5, 0, 0))
-    put(dm, (-1.0, 0, -1), -15)
-    put(spr, (-8.0, 0, 0))
-    shoot("rocks_lineup", (-0.5, 8, -34), (-0.5, 3.2, 0), 36, (1800, 760))
 
-    for o, w, h in ((bld, 9.3, 4.5), (spr, 7.7, 8.5)):
-        for x in ROCK_OBJS:
-            x.hide_render = x is not o
-        put(o, (0, 0, 0))
+    small = "Boulder" in OBJ and "Spire" in OBJ
+    if small:
+        bld, spr = OBJ["Boulder"], OBJ["Spire"]
+        only(bld, spr)
+        place(bld, (6.5, 0, 0))
+        put(dm, (-1.0, 0, -1), -15)
+        place(spr, (-8.0, 0, 0))
+        shoot("rocks_lineup", (-0.5, 8, -34), (-0.5, 3.2, 0), 36, (1800, 760))
+
+    for name, w, h in (("Boulder", 9.3, 4.5), ("Spire", 7.7, 8.5)):
+        if name not in OBJ:
+            continue
+        o = OBJ[name]
+        only(o)
+        place(o, (0, 0, 0))
         put(dm, (-(w / 2 + 1.8), 0, 2.2), 160)
         s = max(w, h)
         shoot(f"rocks_{o.name}", (s * 0.95, h * 0.55 + s * 0.3, -s * 1.9), (-0.5, h * 0.45, 0.4), 38)
@@ -646,13 +893,58 @@ if DO_RENDER:
         put(dm, (-(w / 2 + 6), 0, 6), 160)
         shoot(f"rocks_{o.name}_close", (s * 0.42, h * 0.75 + s * 0.1, -s * 0.9), (0, h * 0.5, 0), 40, (1200, 900))
 
-    for x in ROCK_OBJS:
-        x.hide_render = False
-    put(bld, (-6, 0, 3), 40)
-    put(bld, (7, 0, -4), 200, 0.55, copy=True)
-    put(bld, (9, 0, 7), -25, 0.85, copy=True)
-    put(spr, (-2, 0, 13), 130)
-    put(spr, (-14, 0, 6), 250, 0.6, copy=True)
-    put(bld, (-1, 0, -7), 75, 0.4, copy=True)
-    put(dm, (1.8, 0, -1.5), 200)
-    shoot("rocks_scene", (7, 8.5, -27), (0.5, 3.2, 4), 34, (1800, 900))
+    if small:
+        only(bld, spr)
+        place(bld, (-6, 0, 3), 40)
+        place(bld, (7, 0, -4), 200, 0.55, copy=True)
+        place(bld, (9, 0, 7), -25, 0.85, copy=True)
+        place(spr, (-2, 0, 13), 130)
+        place(spr, (-14, 0, 6), 250, 0.6, copy=True)
+        place(bld, (-1, 0, -7), 75, 0.4, copy=True)
+        put(dm, (1.8, 0, -1.5), 200)
+        shoot("rocks_scene", (7, 8.5, -27), (0.5, 3.2, 4), 34, (1800, 900))
+
+    # ---- landscape pieces: hero, back, and a player's-eye close-up
+    BIG = [n for n in ("BigMesa", "BoulderPile", "RockArch") if n in OBJ]
+    for name in BIG:
+        o = OBJ[name]
+        lo, hi = BOUNDS[name]
+        w, h, d = hi - lo
+        cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+        span = max(w, d)
+        only(o)
+        place(o, (0, 0, 0))
+        front = (cx - w * 0.12, 0, lo[2] - 3)
+        put(dm, front, 160)
+        shoot(f"rocks_{name}", (cx + w * 0.7, h * 0.5 + span * 0.2, cz - span * 1.25), (cx, h * 0.38, cz), 30)
+        shoot(f"rocks_{name}_close", (front[0] + 7, 6.0, front[2] - 13), (front[0] - 2.5, 5.0, front[2] + 8), 32, (1200, 900))
+        put(dm, (cx + w * 0.12, 0, hi[2] + 3), -20)
+        shoot(f"rocks_{name}_back", (cx - w * 0.75, h * 0.5 + span * 0.2, cz + span * 1.25), (cx, h * 0.38, cz), 30, (1200, 900))
+
+    if len(BIG) == 3:
+        # line-up of the big three with a player
+        only(*[OBJ[n] for n in BIG])
+        x = 0.0
+        for name in ("BoulderPile", "RockArch"):
+            lo, hi = BOUNDS[name]
+            place(OBJ[name], (x - lo[0], 0, 0))
+            x += hi[0] - lo[0] + 6
+        put(dm, (x + 1, 0, -4), 180)
+        x += 8
+        lo, hi = BOUNDS["BigMesa"]
+        place(OBJ["BigMesa"], (x - lo[0], 0, 0))
+        x += hi[0] - lo[0]
+        dist = x * 0.55 / math.tan(math.radians(27))
+        shoot("rocks_big_lineup", (x / 2, 22, -dist), (x / 2, 14, 0), 35, (1800, 760))
+
+        # a desert view: the mesa behind, the piles, the small rocks in front
+        only(*ROCK_OBJS)
+        place(OBJ["BigMesa"], (0, 0, 72), 15)
+        place(OBJ["BoulderPile"], (-30, 0, 14), 30)
+        place(OBJ["RockArch"], (30, 0, 20), -25)
+        if small:
+            place(bld, (-8, 0, -8), 40)
+            place(bld, (12, 0, -12), 200, 0.6, copy=True)
+            place(spr, (19, 0, 2), 130)
+        put(dm, (1.5, 0, -15), 200)
+        shoot("rocks_landscape", (2, 9, -52), (2, 13, 40), 28, (1800, 900))
