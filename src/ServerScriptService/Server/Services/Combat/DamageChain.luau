@@ -64,7 +64,7 @@ function DamageChain.hit(hit: {
 	local amount = math.max(1, math.round(hit.damage * (1 + roll:NextNumber(-VARIANCE, VARIANCE))))
 	local health = services.Entities.damage(target, amount)
 	if target.onHit then
-		task.spawn(target.onHit, target, hit.zone, amount)
+		task.spawn(target.onHit, target, hit.zone, amount, hit.shooter)
 	end
 
 	-- A shove along the shot, flat on the ground.

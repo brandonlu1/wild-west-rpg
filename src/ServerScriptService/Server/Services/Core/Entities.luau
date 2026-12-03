@@ -11,6 +11,7 @@
 	  Entities.fromHitbox(part)      the record a hitbox belongs to, and "Head" or "Body"
 	  Entities.damage(record, n)     take health off; returns what is left
 	  Entities.restore(record)       back to full health
+	  Entities.setMaxHealth(r, n)    a new most health, its share of health kept
 	  Entities.setTargetable(r, on)  hitboxes answer raycasts, or don't
 	  Entities.bodies()              every record's model, for raycasts to skip
 	  Entities.within(pos, radius)   every living record that close, for area effects
@@ -49,7 +50,7 @@ export type Record = {
 	knockback: number, -- studs a second a hit shoves it (0: none)
 	hitboxes: { BasePart },
 	onDeath: ((Record) -> ())?,
-	onHit: ((Record, string, number) -> ())?, -- after each hit that lands (DamageChain): the zone hit ("Head" or "Body") and the damage
+	onHit: ((Record, string, number, Player?) -> ())?, -- after each hit that lands (DamageChain): the zone hit ("Head" or "Body"), the damage and who shot it
 }
 
 local BODY = { size = Vector3.new(2.6, 4.2, 1.6), offset = CFrame.new(0, -0.9, 0) }
@@ -94,7 +95,7 @@ function Entities.add(
 		rank: string?,
 		knockback: number?,
 		onDeath: ((Record) -> ())?,
-		onHit: ((Record, string, number) -> ())?,
+		onHit: ((Record, string, number, Player?) -> ())?,
 		-- Hitboxes other than the standard Body and Head (a monster's size):
 		-- each a name ("Body" or "Head"), a size and an offset from the root.
 		shapes: { { name: string, size: Vector3, offset: CFrame } }?,
@@ -162,6 +163,19 @@ end
 function Entities.restore(record: Record)
 	record.health = record.maxHealth
 	record.alive = true
+	record.model:SetAttribute("Health", record.health)
+end
+
+-- A new most health, with the same share of it left (the snake boss grows
+-- with the players fighting it: Server SnakeBoss, Shared SnakeBoss.GROUP).
+function Entities.setMaxHealth(record: Record, maxHealth: number)
+	maxHealth = math.max(math.round(maxHealth), 1)
+	if record.alive then
+		local share = if record.maxHealth > 0 then record.health / record.maxHealth else 1
+		record.health = math.clamp(math.round(maxHealth * share), 1, maxHealth)
+	end
+	record.maxHealth = maxHealth
+	record.model:SetAttribute("MaxHealth", record.maxHealth)
 	record.model:SetAttribute("Health", record.health)
 end
 
