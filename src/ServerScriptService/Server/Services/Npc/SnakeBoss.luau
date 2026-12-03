@@ -1495,11 +1495,12 @@ local function coil(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 	local faced = false
 	if targetRoot then
 		local to = flat(targetRoot.Position - npc.root.Position)
-		turnToward(npc, to, if npc.held.coil >= CO.turnFrom then TURN_FAST else 1, dt)
+		turnToward(npc, to, if npc.held.coil >= CO.turnFrom then CO.turn else CO.turnSlow, dt)
 		local facing = flat(npc.root.CFrame.LookVector)
 		faced = to.Magnitude < 1e-3 or (facing.Magnitude > 1e-3 and facing.Unit:Dot(to.Unit) >= math.cos(CO.faced))
 	end
-	if (t >= CO.least and faced) or t >= CO.most then
+	local behind = math.abs((npc.held.coilYaw - npc.yaw + math.pi) % TAU - math.pi)
+	if (t >= CO.least and faced and behind <= CO.caught) or t >= CO.most then
 		-- (The coil isn't one of its moves: back to its slither, it keeps the
 		-- time its next move was due.)
 		local due = npc.nextMove
