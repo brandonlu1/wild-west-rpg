@@ -4,23 +4,20 @@ Desert rocks v2 for the Wild West RPG, Genshin-style hand-painted look.
 User 2026-12-03, on v1 (tools/terrain/terrain.py, flat colour bands): "wtf
 our boulders look NOTHING alike these", with five Genshin rock pictures. What
 those pictures share, and what this script builds: rocks made of chiselled
-angular BLOCKS (stacked plates, leaning slabs, a column with boulders at its
-foot, a flat-topped mesa with a layered rim), dark crevices where the blocks
+angular BLOCKS (leaning slabs, a column with boulders at its foot), dark
+crevices where the blocks
 meet, and HAND-PAINTED colour: soft gradients, lighter and warmer on top,
 deeper at the foot, dark seams and cracks, thin light strokes along the upper
 edges, brushy mottling. Original shapes; only the style is taken.
 
   Boulder  about 9 x 4.5 x 7: a big flat-topped chunk, a second chunk
            against its back, a slab leaning on its side, shards. Cover.
-  Mesa     about 11 x 4.5 x 8.5: a flat-topped pedestal: a fissured stem
-           narrowing to the ground under two layered cap plates, a fallen
-           piece of the cap and a pebble. Climbable.
   Spire    about 7.5 x 8.5 x 5.5: a faceted column broken into three
            segments, boulders and a slab at its foot, shards. Landmark.
 
 How (all by script, Blender 5.2 headless):
   1 BLOCKS  each block is convex: a box cut by planes (ellipsoid-tangent for
-            chunks, a tapered prism for the mesa stem and the column)
+            chunks, a tapered prism for the column)
   2 UNION   the Manifold boolean joins them exactly: flat faces, crisp edges,
             a few hundred triangles. That IS the game mesh. Cut level at
             -SINK, checked closed and outward (signed volume)
@@ -505,17 +502,6 @@ def boulder():
     ]
 
 
-def mesa():
-    E = ellipsoid_planes
-    return [
-        Block(prism_planes(2.9, 2.5, 9, 201, flare=0.3, top=1.75, bottom=-2.1), (0, 1.55, 0), (0, 0, 0)),
-        Block(E((3.7, 0.42, 3.2), 14, 202, (0.94, 1.0), flat_top=0.78, flat_bottom=0.8), (0.1, 3.15, -0.05), (0, 8, 1)),
-        Block(E((4.5, 0.5, 3.95), 15, 203, (0.94, 1.0), flat_top=0.76, flat_bottom=0.8), (-0.15, 3.66, 0.1), (1.5, -6, -1)),
-        Block(E((1.1, 0.42, 0.9), 9, 204, (0.9, 1.0), flat_top=0.8), (4.7, 0.15, 1.7), (8, 35, 14)),
-        Block(E((0.5, 0.35, 0.45), 8, 205), (-4.2, 0.1, -2.3), (0, 20, -10)),
-    ]
-
-
 def spire():
     E = ellipsoid_planes
     return [
@@ -537,7 +523,6 @@ def spire():
 ROCKS = (
     # name, blocks, crack cell (x, y, z studs), crack amount, sand from (fraction of height), seed
     ("Boulder", boulder, (1.8, 3.6, 1.8), 0.65, 0.55, 11),
-    ("Mesa", mesa, (1.3, 6.0, 1.3), 0.7, 0.6, 12),
     ("Spire", spire, (1.8, 3.2, 1.8), 0.5, 0.5, 13),
 )
 
@@ -642,15 +627,14 @@ if DO_RENDER:
     g = bpy.data.objects.new("Ground", gm)
     scene.collection.objects.link(g)
 
-    bld, msa, spr = ROCK_OBJS
+    bld, spr = ROCK_OBJS
     dm = dummy((0, 0, 0))
-    put(bld, (11, 0, 0))
-    put(dm, (5.0, 0, -1), -15)
-    put(msa, (-1.5, 0, 0))
-    put(spr, (-12.5, 0, 0))
-    shoot("rocks_lineup", (-1.0, 10, -44), (-0.8, 3.2, 0), 36, (1800, 760))
+    put(bld, (6.5, 0, 0))
+    put(dm, (-1.0, 0, -1), -15)
+    put(spr, (-8.0, 0, 0))
+    shoot("rocks_lineup", (-0.5, 8, -34), (-0.5, 3.2, 0), 36, (1800, 760))
 
-    for o, w, h in ((bld, 9.3, 4.5), (msa, 10.8, 4.5), (spr, 7.7, 8.5)):
+    for o, w, h in ((bld, 9.3, 4.5), (spr, 7.7, 8.5)):
         for x in ROCK_OBJS:
             x.hide_render = x is not o
         put(o, (0, 0, 0))
@@ -666,9 +650,9 @@ if DO_RENDER:
         x.hide_render = False
     put(bld, (-6, 0, 3), 40)
     put(bld, (7, 0, -4), 200, 0.55, copy=True)
-    put(msa, (9, 0, 7), -25)
+    put(bld, (9, 0, 7), -25, 0.85, copy=True)
     put(spr, (-2, 0, 13), 130)
     put(spr, (-14, 0, 6), 250, 0.6, copy=True)
-    put(msa, (-1, 0, -7), 75, 0.4, copy=True)
+    put(bld, (-1, 0, -7), 75, 0.4, copy=True)
     put(dm, (1.8, 0, -1.5), 200)
     shoot("rocks_scene", (7, 8.5, -27), (0.5, 3.2, 4), 34, (1800, 900))

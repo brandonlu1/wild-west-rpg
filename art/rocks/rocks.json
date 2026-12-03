@@ -14,21 +14,6 @@
     ],
     "mapSize": 1024
   },
-  "Mesa": {
-    "triangles": 240,
-    "size": [
-      10.78,
-      4.73,
-      8.34
-    ],
-    "sink": 0.35,
-    "boxCentreAboveGround": 2.013,
-    "maps": [
-      "Mesa_Color.png",
-      "Mesa_Normal.png"
-    ],
-    "mapSize": 1024
-  },
   "Spire": {
     "triangles": 358,
     "size": [
