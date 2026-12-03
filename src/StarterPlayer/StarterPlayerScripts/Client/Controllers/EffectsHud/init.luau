@@ -46,11 +46,12 @@
 	Results messages (from DamageChain, Projectiles and WeaponService):
 	  { kind = "hit", target, damage, crit, position, direction, health, maxHealth, shooter, killed }
 	  { kind = "impact", position, normal }
-	  { kind = "shot", origin, velocity, drop, life, shooter (UserId?), model (an NPC shooter)? }
+	  { kind = "shot", origin, velocity, drop, life, shooter (UserId?), model (an NPC shooter)?, flash? }
 	      an NPC whose gun this device draws where the server can't know
 	      exactly (Old Rattlebarrel's, at the end of a tail laid here) tells
 	      EffectsHud.muzzleFrom where its muzzle is: the tracer and flash leave
-	      from there, the tracer on the server's line
+	      from there, the tracer on the server's line. `flash` false: the
+	      tracer only (its Cloudburst's bullets coming down out of the sky)
 	  { kind = "shot", gun, origin, pellets = { velocity }, drop, life, size, shooter }
 	      a long gun's (rifle, shotgun): one tracer per pellet and the
 	      realistic flame and gunsmoke of LongGunArt (EffectsHud.longShot)
@@ -782,8 +783,10 @@ local function onResult(result: any)
 			end
 		end
 		EffectsHud.bullet(origin, result.velocity, result.drop, result.life, character)
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		EffectsHud.muzzleFlash(origin, result.velocity, follow or (if root and root:IsA("BasePart") then root else nil))
+		if result.flash ~= false then
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			EffectsHud.muzzleFlash(origin, result.velocity, follow or (if root and root:IsA("BasePart") then root else nil))
+		end
 	end
 end
 

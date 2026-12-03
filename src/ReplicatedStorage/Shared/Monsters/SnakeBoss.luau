@@ -113,6 +113,17 @@
 	           (user, 2026-12-03: "maybe we have a phase where he spawns
 	           snakes that we have to fight, and during this time he
 	           periodically shoots at us too")
+	  cloudburst
+	           Cloudburst: coils and rears, the gun held straight up, and
+	           fires a stream into the sky; red circles open under every
+	           player (Rain1.., RainCount; alone, spare ones round them) and
+	           follow them, stop, and the bullets come down on them: anyone
+	           in a circle as it pours is hurt, a tick at a time
+	  quickdraw  Quickdraw: coils, the gun over its back, and lays a red
+	           sight line on every player at once (Draw1.., DrawCount;
+	           alone, QUICKDRAW.least lines on the one); the lines follow
+	           them, stop one at a time, and a heavy shot goes down each a
+	           moment after it stops
 	  down     knocked out;  gone  hidden until it comes back
 	Under half health it is `Enraged`: more globs, longer bursts, shorter
 	rests between moves. It fights like a boss that doesn't let you stand back
@@ -122,6 +133,16 @@
 	closes in between moves, a target that stays far off is gone after with a
 	charge, a dive or the Sidewinder, and some moves run straight on into
 	another (a second strike, a strike or the whip after a charge or a dive).
+	The gun never rests for long (user, 2026-12-03: "make it shoot the gun
+	more ... it seems like it just needs to shoot its gun more"): in the
+	moves that leave its tail free (SIDEARM) the gun, held up at the end of
+	its tail, fires bursts of its own at whoever hangs back (`GunAim`;
+	`SideAt` = when the last burst began), the gatling's stream walks from
+	one player to the next, and Cloudburst and Quickdraw find everyone. It
+	is made for a group of three ("the fight is pretty easy to solo, and i
+	want it to be made ideally for a group of 3 to complete with mild
+	difficulty"): its health and its brood grow with the players fighting
+	it (GROUP).
 ]]
 
 local SnakeBossMesh = require(script.Parent.Parent.Tables.SnakeBossMesh)
@@ -153,7 +174,17 @@ SnakeBoss.BAR_HEIGHT = 14 -- the overhead bar's anchor above the root: clear of 
 -- when a state that doesn't want it begins, both lay the coil into the
 -- trail where it lies: SnakeBossBody.bake, so it slithers out of it).
 -- Otherwise it lies along its trail.
-SnakeBoss.COILED = { idle = true, taunt = true, gatling = true, storm = true, noon = true, brood = true, coil = true }
+SnakeBoss.COILED = {
+	idle = true,
+	taunt = true,
+	gatling = true,
+	storm = true,
+	noon = true,
+	brood = true,
+	coil = true,
+	cloudburst = true,
+	quickdraw = true,
+}
 
 function SnakeBoss.coiled(state: string): boolean
 	return SnakeBoss.COILED[state] == true
@@ -247,6 +278,10 @@ function SnakeBoss.poseFor(state: string, t: number, alert: boolean): Pose
 		return if t < SnakeBoss.NOON.lock then P.noonRear else P.noonDraw
 	elseif state == "stunned" then
 		return P.dazed
+	elseif state == "cloudburst" then
+		return if t < SnakeBoss.CLOUDBURST.rain then P.taunt else P.fight -- hissing at the sky, then down at them
+	elseif state == "quickdraw" then
+		return P.gun
 	elseif state == "down" then
 		return P.limp
 	end
@@ -349,6 +384,8 @@ SnakeBoss.GATLING = {
 	rate = 12, -- bullets a second
 	lag = 0.45,
 	spread = 1.4, -- degrees
+	hop = 1.1, -- seconds on one player before the stream walks on to the next in reach (user, 2026-12-03: a fight for a group of 3) ...
+	sweep = 38, -- ... studs a second at most its aim walks along the sand between them, firing all the way
 	minRange = 0,
 	maxRange = 95,
 	gun = { damage = 6, range = 150, bulletSpeed = 230, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
@@ -462,7 +499,7 @@ SnakeBoss.DIVE = {
 	minRange = 20, -- (a hop of less than 15 studs barely leaves the ground)
 	maxRange = 50,
 	reach = 50, -- studs at most from where it stands to the circle's middle
-	cooldown = 8, -- seconds before it dives again
+	cooldown = 6, -- seconds before it dives again (was 8; user, 2026-12-03: "make it do everything more")
 }
 
 -- Rattle Storm: coiled, its head low, the tail arches high over its body
@@ -494,7 +531,7 @@ SnakeBoss.STORM = {
 	spread = 0.6, -- degrees
 	minRange = 8,
 	maxRange = 38, -- (the fan reaches `far` studs: further off, the bullets came down short)
-	cooldown = 14,
+	cooldown = 11, -- (was 14)
 	gun = { damage = 8, range = 70, bulletSpeed = 42, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
 }
 
@@ -522,7 +559,7 @@ SnakeBoss.STRAFE = {
 	rise = 3.6, -- ... and up
 	minRange = 16,
 	maxRange = 60,
-	cooldown = 9,
+	cooldown = 7, -- (was 9)
 	gun = { damage = 6, range = 120, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
 }
 
@@ -550,7 +587,7 @@ SnakeBoss.NOON = {
 	rockStay = 7, -- seconds they stand once risen, then sink back
 	minRange = 18,
 	maxRange = 80,
-	cooldown = 22,
+	cooldown = 18, -- (was 22)
 }
 
 SnakeBoss.STUN = {
@@ -582,7 +619,7 @@ SnakeBoss.BROOD = {
 	after = 0.8, -- ... this long after the last one
 	gun = { damage = 6, range = 150, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
 }
-SnakeBoss.MAX_BROOD = 4 -- Brood1.. attributes, at most
+SnakeBoss.MAX_BROOD = 6 -- Brood1.. attributes, at most (more players, more of them: GROUP.brood)
 
 -- The coil: someone close by and further round than it can turn where it
 -- lies (Server inPlace) has it gather into its coil and swing round to face
@@ -605,7 +642,140 @@ SnakeBoss.FOLLOW = {
 	strikeEnraged = 0.65, -- ... and enraged, a third
 	whip = 0.8, -- after the charge, the dive or the Sidewinder: the whip at anyone by its tail ...
 	after = 0.7, -- ... or a strike at a target in front and in reach (and after the coil)
+	recharge = 0.5, -- enraged, a charge that missed: at once a second one instead of standing winded (once)
 }
+
+-- The sidearm: in the moves that leave its tail free, the gun held up at the
+-- end of its tail (SnakeBossBody's "rake") fires short bursts of its own at
+-- whoever hangs back (Server gunTarget: whoever has hurt it most lately and
+-- is furthest off, and not the one its head is after while there is anyone
+-- else), so nobody stands off and shoots it in peace (user, 2026-12-03:
+-- "make it shoot the gun more ... it seems like it just needs to shoot its
+-- gun more").
+SnakeBoss.SIDEARM = { roam = true, strike = true, volley = true, recover = true, charge = true }
+SnakeBoss.SIDE = {
+	raise = 0.5, -- seconds the gun takes to swing round and aim once raised for them: no burst before
+	shots = 4, -- a burst ...
+	shotsEnraged = 5,
+	rate = 10, -- ... this many a second ...
+	every = 1.5, -- ... one begun every this many seconds
+	everyEnraged = 1.0,
+	lag = 0.4,
+	spread = 2.2, -- degrees
+	range = 90, -- studs from the gun, at most
+	gun = { damage = 5, range = 120, bulletSpeed = 200, bulletDrop = 6, headshot = 1, weight = "Gunshot" },
+}
+
+function SnakeBoss.sidearm(state: string, alert: boolean): boolean
+	return SnakeBoss.SIDEARM[state] == true and (alert or state ~= "roam")
+end
+
+-- Whether the sidearm's burst begun at `sideAt` (server time; SideAt) is
+-- still firing at `now`.
+function SnakeBoss.sideFiring(sideAt: number?, now: number, enraged: boolean): boolean
+	if sideAt == nil then
+		return false
+	end
+	local s = SnakeBoss.SIDE
+	local since = now - sideAt
+	return since >= 0 and since < (if enraged then s.shotsEnraged else s.shots) / s.rate
+end
+
+-- Cloudburst: coiled and reared up, the gun held straight up, it fires a
+-- stream into the sky; red circles open on the sand under every player and
+-- follow them, stop, and the bullets come down on them. Out of your circle
+-- before it pours, or be hurt each tick you stand in it. A player alone (or
+-- two) gets spare circles round them, `least` in all, so a step aside
+-- isn't always enough.
+SnakeBoss.CLOUDBURST = {
+	raise = 0.8, -- coils and rears, the gun held straight up, the barrels spinning up
+	fire = 0.9, -- the stream into the sky ...
+	up = 1.2, -- ... this long
+	mark = 1.0, -- the circles open under everyone ...
+	lock = 2.1, -- ... and follow them until here, then stay
+	rain = 2.7, -- the bullets come down ...
+	pour = 1.2, -- ... for this long
+	after = 0.6,
+	radius = 7,
+	radiusEnraged = 8.5,
+	least = 3, -- circles at least (the spare ones round the players there)
+	spare = { 7, 13 }, -- studs from a player its spare circles land
+	tick = 0.3, -- seconds between the hurts in a circle as it pours
+	damage = 8,
+	drops = 9, -- tracers falling into each circle (the hurt is by the circle)
+	height = 70, -- studs above the sand they fall from
+	rate = 14, -- the stream into the sky, bullets a second
+	minRange = 0,
+	maxRange = 80,
+	cooldown = 12,
+	gun = { damage = 0, range = 90, bulletSpeed = 220, bulletDrop = 0, headshot = 1, weight = "Gunshot" }, -- (drawn only: up, and coming down)
+}
+SnakeBoss.MAX_RAIN = 6 -- Rain1.. attributes, at most
+
+function SnakeBoss.cloudburstDone(): number
+	local c = SnakeBoss.CLOUDBURST
+	return c.rain + c.pour + c.after
+end
+
+-- Quickdraw: coiled, the gun over its back, it lays a red sight line on
+-- every player at once (alone, `least` lines on the one, one after
+-- another); the lines follow them, then stop one at a time, and a heavy
+-- shot goes down each `hold` after it stops. Step off your line once it
+-- stops trembling.
+SnakeBoss.QUICKDRAW = {
+	raise = 0.9, -- coils, the gun swings over its back (held exactly by raise + SnakeBossBody.HOLD_CATCH)
+	mark = 0.7, -- the lines appear and follow
+	lock = 1.8, -- the first stops ...
+	gap = 0.5, -- ... and each next this much later
+	hold = 0.45, -- a line's shot this long after it stops
+	recover = 0.7,
+	least = 3, -- lines at least
+	most = 4, -- and at most (MAX_DRAW)
+	height = 2.6, -- the lines aim this far above the sand under each player (chest height)
+	lag = 0.15,
+	tremble = 1.2, -- studs a following line's far end shakes
+	length = 130, -- studs a line (and its shot) carries
+	minRange = 10,
+	maxRange = 90,
+	cooldown = 10,
+	gun = { damage = 20, range = 130, bulletSpeed = 320, bulletDrop = 0, headshot = 1, weight = "Gunshot" },
+}
+SnakeBoss.MAX_DRAW = SnakeBoss.QUICKDRAW.most -- Draw1.. attributes, at most
+
+-- Line `i`: when it stops following, and when its shot goes.
+function SnakeBoss.drawLock(i: number): number
+	local q = SnakeBoss.QUICKDRAW
+	return q.lock + (i - 1) * q.gap
+end
+
+function SnakeBoss.drawFire(i: number): number
+	return SnakeBoss.drawLock(i) + SnakeBoss.QUICKDRAW.hold
+end
+
+function SnakeBoss.quickdrawDone(count: number): number
+	return SnakeBoss.drawFire(count) + SnakeBoss.QUICKDRAW.recover
+end
+
+-- Made for a group of three (user, 2026-12-03: "the fight is pretty easy to
+-- solo, and i want it to be made ideally for a group of 3 to complete with
+-- mild difficulty"): NpcTypes' health is for three players; fewer or more
+-- fighting it (in the arena as it wakes, or joining) scale it, and each
+-- player past the first adds `brood` rattlesnakes to its brood.
+SnakeBoss.GROUP = {
+	health = { 0.6, 0.8, 1.0, 1.2 }, -- shares of NpcTypes' health for 1, 2, 3 and 4 players ...
+	more = 0.15, -- ... and this much more for each past that
+	brood = 1,
+	threatFade = 8, -- seconds for the damage a player did it to count half (the sidearm's pick)
+}
+
+function SnakeBoss.healthShare(players: number): number
+	local g = SnakeBoss.GROUP
+	players = math.max(players, 1)
+	if players <= #g.health then
+		return g.health[players]
+	end
+	return g.health[#g.health] + (players - #g.health) * g.more
+end
 
 -- Where the gun's back (the tail tip, spine joint SEGMENTS) is held while it
 -- shoots: up behind the coil and out to its right, the tail rising over to
@@ -979,6 +1149,10 @@ function SnakeBoss.headRate(state: string, t: number, count: number?): number
 		return if t < SnakeBoss.NOON.lock then 4 else 16 -- rears up slowly; the head snaps up to stare down the line
 	elseif state == "stunned" then
 		return 10
+	elseif state == "cloudburst" then
+		return 6
+	elseif state == "quickdraw" then
+		return 8
 	end
 	return 5
 end
@@ -997,6 +1171,8 @@ function SnakeBoss.holdCatchFrom(state: string): number?
 		return SnakeBoss.STORM.raise
 	elseif state == "noon" then
 		return SnakeBoss.NOON.flash
+	elseif state == "quickdraw" then
+		return SnakeBoss.QUICKDRAW.raise
 	elseif state == "whip" then
 		return 0
 	end

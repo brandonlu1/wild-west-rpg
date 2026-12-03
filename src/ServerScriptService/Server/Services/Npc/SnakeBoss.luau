@@ -68,6 +68,13 @@
 	             line follows one player and locks, then one huge shot down
 	             it, stopped by the first rock. Enough damage to its head
 	             before the draw stuns it (Entities onHit)
+	    Cloudburst  the gun held straight up fires a stream into the sky;
+	             red circles follow every player, stop, and it pours down on
+	             them: a hurt each CLOUDBURST.tick to anyone in one (the
+	             bullets falling into them are only drawn)
+	    Quickdraw  the gun over its back, a red sight line on every player
+	             (alone, QUICKDRAW.least on the one); each stops in turn and
+	             one heavy real bullet goes down it
 	  Coil     a target close by and further round than it can turn where it
 	           lies (inPlace): it gathers into its coil and swings round to
 	           face them, then goes on into a strike or the whip (followUp)
@@ -76,6 +83,17 @@
 	           Snakes summon) and fires a burst at its target every so often
 	           from the gun over its back until they are all down; they go
 	           when it is knocked out or calms down
+	  Sidearm  in the roam, the strike, the volley, the charge and the
+	           recover the gun, up at the end of its tail, fires short bursts
+	           of its own (SnakeBoss.SIDE) at whoever hangs back (gunTarget:
+	           whoever has hurt it most lately and stands furthest off, not
+	           its head's target while there is anyone else); the gatling's
+	           stream and the brood's bursts go round the group the same way
+	           (user, 2026-12-03: "make it shoot the gun more")
+	  Group    made for three: its health is set for the players fighting it
+	           (SnakeBoss.GROUP), raised as more join, and its brood grows
+	           with them ("i want it to be made ideally for a group of 3 to
+	           complete with mild difficulty")
 	  Enraged  under half health: more globs, longer bursts, shorter rests
 	  Calm     no living player within ARENA.leash for ARENA.calm seconds:
 	           back to full health and back to the middle
@@ -115,8 +133,9 @@
 	to them (slither: no tighter than ROAM.turnRadius at the speed it goes).
 
 	Hits on players come straight off the Humanoid (a ForceField blocks them),
-	except the bullets (the gatling's, the storm's, the strafe's), which go
-	through Projectiles like any NPC shot.
+	except the bullets (the gatling's, the storm's, the strafe's, the
+	sidearm's, the brood's, Quickdraw's), which go through Projectiles like
+	any NPC shot, and Cloudburst's, which hurt whoever is in a circle.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -152,11 +171,16 @@ local NN = SnakeBoss.NOON
 local BR = SnakeBoss.BROOD
 local CO = SnakeBoss.COIL
 local FOLLOW = SnakeBoss.FOLLOW
+local SD = SnakeBoss.SIDE
+local CB = SnakeBoss.CLOUDBURST
+local QD = SnakeBoss.QUICKDRAW
+local GR = SnakeBoss.GROUP
 
 local THINK = 1 / 8
 local TURN_RATE = 3 -- radians a second while it slithers (no faster than its speed over ROAM.turnRadius)
 local TURN_FAST = 6 -- lining up a move
 local TURN_GUN = 2.5 -- following the target while the gun fires
+local TURN_DRAW = 3 -- Quickdraw, from one line to the next (no faster than its coil turns under it: SnakeBossBody.COIL_FOLLOW)
 local AIM_SEND = 1 / 12 -- seconds between AimAt updates
 local AIM_HEIGHT = 1.2 -- the gatling aims this far above the ground: at the shins
 local HISTORY = 1 -- seconds of each player's positions kept (the gatling aims behind)
@@ -239,6 +263,31 @@ type Npc = {
 	brood: { Model }, -- ... the rattlesnakes it called (Server Snakes) ...
 	broodOut: boolean, -- ... whether they are up out of the sand ...
 	broodDownAt: number?, -- ... and when the last of them went down (seconds in)
+	gunAim: Vector3?, -- where the sidearm aims (GunAim) ...
+	gunAimSentAt: number,
+	gunTarget: Player?, -- ... at whom (gunTarget)
+	sideFrom: number?, -- since when the tail has been free for it (nil: it isn't)
+	sideNext: number, -- its next burst may begin from here ...
+	sideAt: number?, -- ... the last one began (SideAt) ...
+	sideShots: number, -- ... and the shots of it fired
+	gatTarget: Player?, -- the gatling's stream: on whom ...
+	gatHop: number, -- ... until it walks on to the next ...
+	gatSeen: { [Player]: boolean }, -- ... and whom it has been on this time round
+	lastCloud: number,
+	rain: { Vector3 }, -- Cloudburst's circles (Rain1..) ...
+	rainFollow: { Player }, -- ... whom each follows ...
+	rainOff: { Vector3 }, -- ... and how far off them (the spare ones)
+	rainSentAt: number,
+	rainLocked: boolean, -- they stopped following
+	rainTicks: number, -- hurts dealt as it pours
+	rainDrops: number, -- falling bullets drawn
+	lastDraw: number,
+	draws: { Vector3 }, -- Quickdraw's lines' far ends (Draw1..) ...
+	drawWho: { Player }, -- ... whom each follows ...
+	drawFired: number, -- ... how many have had their shot ...
+	drawLocked: number, -- ... and how many had stopped when they were last sent
+	drawSentAt: number,
+	fighters: number, -- the players its health is set for (GROUP)
 	-- the body
 	trail: { Vector3 }, -- Shared SnakeBossTrail
 	trailLast: Vector3,
@@ -272,6 +321,8 @@ local puddles: { Puddle } = {}
 -- High Noon's cover: they stand a while after the shot.
 local rocks: { Rock } = {}
 local history: { [Player]: { Sample } } = {}
+local threat: { [Player]: number } = {} -- the damage each player has done it lately (GROUP.threatFade)
+local baseHealth = 1 -- NpcTypes' health: for three players (GROUP)
 local roll = Random.new()
 
 local function clock(): number
@@ -399,6 +450,64 @@ local function pickTarget(npc: Npc, within: number): Player?
 		end
 	end
 	return best
+end
+
+-- Every living player within `within` studs of the arena's middle.
+local function fighters(within: number): { Player }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		local root = livingRoot(player)
+		if root and flat(root.Position - centre).Magnitude <= within then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+-- Whom the gun shoots on its own (the sidearm) and the brood's bursts go
+-- at: whoever has hurt it most lately and stands furthest from `from`,
+-- within `range`; `except` (its head's target) only when there is nobody
+-- else. The one it shot at last counts a little more, so it doesn't flip
+-- between two.
+local function gunTarget(npc: Npc, from: Vector3, range: number, except: Player?): Player?
+	local best, bestScore, fallback = nil, -math.huge, nil
+	for _, player in fighters(ARENA.leash) do
+		local root = livingRoot(player) :: BasePart
+		local distance = (root.Position - from).Magnitude
+		if distance > range then
+			continue
+		end
+		if player == except then
+			fallback = player
+			continue
+		end
+		local score = (threat[player] or 0) + distance
+		if player == npc.gunTarget then
+			score += 10
+		end
+		if score > bestScore then
+			best, bestScore = player, score
+		end
+	end
+	return best or fallback
+end
+
+-- Its health for `count` players fighting it (GROUP), the share it has left
+-- kept; in a fight only ever raised (someone leaving doesn't heal it).
+local function scaleHealth(npc: Npc, count: number)
+	if count <= npc.fighters then
+		return
+	end
+	npc.fighters = count
+	services.Entities.setMaxHealth(npc.record, baseHealth * SnakeBoss.healthShare(count))
+end
+
+-- Back to full health, set for one player (it calmed down, or came back).
+local function resetHealth(npc: Npc)
+	npc.fighters = 1
+	services.Entities.setMaxHealth(npc.record, baseHealth * SnakeBoss.healthShare(1))
+	services.Entities.restore(npc.record)
+	table.clear(threat)
 end
 
 -- Where each player near the arena has been, for the gatling's lag.
@@ -665,6 +774,54 @@ local function dismissBrood(npc: Npc)
 	table.clear(npc.brood)
 end
 
+-- Cloudburst's circles: under whom each follows (and its offset from them)
+-- until they stop (CLOUDBURST.lock); sent to devices (Rain1..) AIM_SEND
+-- apart, or at once (`force`).
+local function placeRain(npc: Npc, now: number, force: boolean)
+	for i, player in npc.rainFollow do
+		local root = livingRoot(player)
+		if root then
+			local at = root.Position + npc.rainOff[i]
+			npc.rain[i] = Vector3.new(at.X, groundAt(at), at.Z)
+		end
+	end
+	if force or now - npc.rainSentAt >= AIM_SEND then
+		npc.rainSentAt = now
+		for i = 1, SnakeBoss.MAX_RAIN do
+			npc.model:SetAttribute("Rain" .. i, npc.rain[i])
+		end
+	end
+end
+
+-- Quickdraw's lines: each where whom it follows was QUICKDRAW.lag ago,
+-- chest high, until it stops (SnakeBoss.drawLock); sent to devices
+-- (Draw1..) AIM_SEND apart while any still follows, at once as each stops
+-- (so devices hold it where the shot will go), or at once (`force`).
+local function aimDraws(npc: Npc, now: number, t: number, force: boolean)
+	local following = false
+	for i, player in npc.drawWho do
+		if t < SnakeBoss.drawLock(i) or npc.draws[i] == nil then
+			local root = livingRoot(player)
+			local was = if root then lagged(player, now - QD.lag) or root.Position else nil
+			if was then
+				npc.draws[i] = Vector3.new(was.X, groundAt(was) + QD.height, was.Z)
+				following = true
+			end
+		end
+	end
+	local locked = 0
+	while locked < #npc.drawWho and t >= SnakeBoss.drawLock(locked + 1) do
+		locked += 1
+	end
+	if force or locked > npc.drawLocked or (following and now - npc.drawSentAt >= AIM_SEND) then
+		npc.drawLocked = locked
+		npc.drawSentAt = now
+		for i = 1, SnakeBoss.MAX_DRAW do
+			npc.model:SetAttribute("Draw" .. i, npc.draws[i])
+		end
+	end
+end
+
 local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePart?)
 	if move ~= "coil" then
 		npc.lastMove = move -- (the coil isn't one of its moves: it only turns it round)
@@ -675,6 +832,12 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 	if move == "gatling" then
 		npc.burst = if npc.enraged then G.burstEnraged else G.burst
 		npc.shots = 0
+		npc.gatTarget = npc.target
+		npc.gatHop = now + G.spin + G.hop
+		table.clear(npc.gatSeen)
+		if npc.target then
+			npc.gatSeen[npc.target :: Player] = true
+		end
 		npc.aimAt = Vector3.new(aim.X, centre.Y + AIM_HEIGHT, aim.Z)
 		npc.aimSentAt = -math.huge
 		npc.model:SetAttribute("Burst", npc.burst)
@@ -732,6 +895,57 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 		npc.landed = false
 		npc.lastDive = now
 		aimDive(npc, targetRoot)
+	elseif move == "cloudburst" then
+		npc.lastCloud = now
+		npc.shots = 0
+		npc.rainTicks = 0
+		npc.rainDrops = 0
+		npc.rainLocked = false
+		npc.rainSentAt = -math.huge
+		npc.rain, npc.rainFollow, npc.rainOff = {}, {}, {}
+		local everyone = fighters(ARENA.leash)
+		for _, player in everyone do
+			if #npc.rainFollow < SnakeBoss.MAX_RAIN then
+				table.insert(npc.rainFollow, player)
+				table.insert(npc.rainOff, Vector3.zero)
+			end
+		end
+		-- Alone (or two), spare circles round them.
+		local i = 0
+		while #npc.rainFollow < math.min(CB.least, SnakeBoss.MAX_RAIN) and #everyone > 0 do
+			i += 1
+			table.insert(npc.rainFollow, everyone[(i - 1) % #everyone + 1])
+			table.insert(npc.rainOff, SnakeBoss.dirOf(roll:NextNumber(0, TAU)) * between(CB.spare))
+		end
+		npc.model:SetAttribute("RainRadius", if npc.enraged then CB.radiusEnraged else CB.radius)
+		npc.model:SetAttribute("RainCount", #npc.rainFollow)
+		placeRain(npc, now, true)
+	elseif move == "quickdraw" then
+		npc.lastDraw = now
+		npc.drawFired = 0
+		npc.drawLocked = 0
+		npc.drawSentAt = -math.huge
+		npc.draws, npc.drawWho = {}, {}
+		-- A line on everyone in reach, furthest first (alone, QUICKDRAW.least on the one).
+		local everyone, away = {}, {}
+		for _, player in fighters(ARENA.leash) do
+			local root = livingRoot(player) :: BasePart
+			local distance = flat(root.Position - npc.root.Position).Magnitude
+			if distance <= QD.maxRange then
+				table.insert(everyone, player)
+				away[player] = distance
+			end
+		end
+		table.sort(everyone, function(a, b)
+			return away[a] > away[b]
+		end)
+		if #everyone > 0 then
+			for i = 1, math.clamp(#everyone, QD.least, QD.most) do
+				table.insert(npc.drawWho, everyone[(i - 1) % #everyone + 1])
+			end
+		end
+		npc.model:SetAttribute("DrawCount", #npc.drawWho)
+		aimDraws(npc, now, 0, true)
 	elseif move == "brood" then
 		npc.broods += 1
 		npc.shots = 0
@@ -740,7 +954,8 @@ local function startMove(npc: Npc, move: string, now: number, targetRoot: BasePa
 		npc.aimAt = Vector3.new(aim.X, centre.Y + AIM_HEIGHT, aim.Z)
 		npc.aimSentAt = -math.huge
 		sendAim(npc, now)
-		local spots = broodSpots(BR.count[math.min(npc.broods, #BR.count)])
+		local extra = (math.max(npc.fighters, #fighters(ARENA.leash)) - 1) * GR.brood -- (more players, more of them)
+		local spots = broodSpots(BR.count[math.min(npc.broods, #BR.count)] + extra)
 		npc.broodSpots = spots
 		for i = 1, SnakeBoss.MAX_BROOD do
 			npc.model:SetAttribute("Brood" .. i, spots[i])
@@ -772,12 +987,14 @@ end
 -- standing far away"), and only those once a target has stayed far off
 -- (`camping`); the dive, the storm, the Sidewinder and High Noon each at
 -- most every so often; never the same one twice running (while there is
--- anything else).
+-- anything else). Cloudburst and Quickdraw find everyone wherever they
+-- stand, so they are offered to a camping target too (user, 2026-12-03:
+-- "make it shoot the gun more").
 local function chooseMove(npc: Npc, distance: number, now: number, tail: boolean, front: boolean, camping: boolean): string?
 	local options = {}
 	local far = distance >= ROAM.hurryFrom
 	local function offer(move: string, low: number, high: number, weight: number)
-		local closer = move == "charge" or move == "dive" or move == "strafe"
+		local closer = move == "charge" or move == "dive" or move == "strafe" or move == "cloudburst" or move == "quickdraw"
 		if distance >= low and distance <= high and (closer or not camping) then
 			for _ = 1, weight do
 				table.insert(options, move)
@@ -794,7 +1011,7 @@ local function chooseMove(npc: Npc, distance: number, now: number, tail: boolean
 	if now - npc.lastDive >= D.cooldown then
 		offer("dive", D.minRange, D.maxRange, if far then 3 else 1)
 	end
-	offer("gatling", G.minRange, G.maxRange, 1)
+	offer("gatling", G.minRange, G.maxRange, 2)
 	offer("volley", V.minRange, V.maxRange, 1)
 	if now - npc.lastStorm >= ST.cooldown then
 		offer("storm", ST.minRange, ST.maxRange, 1)
@@ -804,6 +1021,12 @@ local function chooseMove(npc: Npc, distance: number, now: number, tail: boolean
 	end
 	if now - npc.lastNoon >= NN.cooldown then
 		offer("noon", NN.minRange, NN.maxRange, 1)
+	end
+	if now - npc.lastCloud >= CB.cooldown then
+		offer("cloudburst", CB.minRange, CB.maxRange, 2)
+	end
+	if now - npc.lastDraw >= QD.cooldown then
+		offer("quickdraw", QD.minRange, QD.maxRange, 2)
 	end
 	local others = {}
 	for _, move in options do
@@ -913,6 +1136,11 @@ end
 -- Thinking ---------------------------------------------------------------------
 
 local function think(npc: Npc, now: number)
+	-- What each player has done it fades (GROUP.threatFade).
+	local keep = 0.5 ^ (THINK / GR.threatFade)
+	for player, amount in threat do
+		threat[player] = if amount * keep > 1 then amount * keep else nil
+	end
 	if not npc.enraged and npc.record.health <= npc.record.maxHealth * 0.5 then
 		npc.enraged = true
 		npc.model:SetAttribute("Enraged", true)
@@ -924,6 +1152,7 @@ local function think(npc: Npc, now: number)
 			npc.target = target
 			npc.calmSince = now
 			npc.model:SetAttribute("Alert", true)
+			scaleHealth(npc, #fighters(ARENA.leash))
 			setState(npc, "taunt", now)
 		end
 		return
@@ -942,8 +1171,8 @@ local function think(npc: Npc, now: number)
 		if now - npc.calmSince < ARENA.calm then
 			return
 		end
-		if npc.record.health < npc.record.maxHealth then
-			services.Entities.restore(npc.record)
+		if npc.record.health < npc.record.maxHealth or npc.fighters ~= 1 then
+			resetHealth(npc)
 		end
 		dismissBrood(npc)
 		npc.broods = 0
@@ -964,6 +1193,7 @@ local function think(npc: Npc, now: number)
 
 	npc.calmSince = now
 	npc.model:SetAttribute("Alert", true)
+	scaleHealth(npc, #fighters(ARENA.leash))
 	-- Its brood, at its share of health (once each a life).
 	local callAt = BR.at[npc.broods + 1]
 	if callAt and npc.record.health <= npc.record.maxHealth * callAt then
@@ -1044,6 +1274,16 @@ local function followTrail(npc: Npc, now: number, dt: number)
 	Body.travel(npc.held, moved, rest, dt)
 end
 
+-- Where the gun aims: in the moves that leave its tail free (the
+-- sidearm), at whoever hangs back (GunAim); otherwise where the move aims
+-- (AimAt).
+local function gunAimOf(npc: Npc): Vector3?
+	if SnakeBoss.sidearm(npc.state, npc.model:GetAttribute("Alert") == true) then
+		return npc.gunAim or npc.aimAt
+	end
+	return npc.aimAt
+end
+
 -- How it holds itself, eased every frame as devices ease it (Look.update):
 -- how wound the coil is (a state that doesn't want it lays it into the
 -- trail first, as devices do: SnakeBossBody.bake), how deep the S, how much
@@ -1070,7 +1310,7 @@ local function holdBody(npc: Npc, now: number, dt: number)
 		-- it on theirs.
 		local path = Body.ground(npc.trail, here, ahead, held)
 		local whip = if npc.state == "whip" then npc.whip else nil
-		local baseAt, onward = Body.holdGun(held, path, ahead, here, npc.root.CFrame, npc.yaw, whip, t, npc.aimAt, dt, SnakeBoss.holdCatchFrom(npc.state))
+		local baseAt, onward = Body.holdGun(held, path, ahead, here, npc.root.CFrame, npc.yaw, whip, t, gunAimOf(npc), dt, SnakeBoss.holdCatchFrom(npc.state))
 		local hold, holdDir = Body.placeHold(held, baseAt, onward)
 		npc.gunAt, npc.gunDir = hold, holdDir
 	else
@@ -1091,7 +1331,7 @@ local function placeBoxes(npc: Npc, now: number)
 	end
 	npc.boxesAt = now + BOX_EVERY
 	local whip = if npc.state == "whip" then npc.whip else nil
-	local boxes = Body.boxes(npc.root.CFrame, npc.trail, npc.held, npc.yaw, npc.pose, whip, now - npc.stateAt, npc.aimAt)
+	local boxes = Body.boxes(npc.root.CFrame, npc.trail, npc.held, npc.yaw, npc.pose, whip, now - npc.stateAt, gunAimOf(npc))
 	for i, weld in npc.welds do
 		local box = boxes[i]
 		local part = weld.Part1
@@ -1163,6 +1403,20 @@ local function shoot(npc: Npc, origin: Vector3, velocity: Vector3, gun)
 	})
 end
 
+-- A bullet every device draws and nothing more (Cloudburst's, into the sky
+-- and coming down); `flash` false: no muzzle flash where it starts.
+local function tracer(npc: Npc, origin: Vector3, velocity: Vector3, gun, flash: boolean)
+	Net.toAll("Results", {
+		kind = "shot",
+		origin = origin,
+		velocity = velocity,
+		drop = gun.bulletDrop,
+		life = Ballistics.life(gun),
+		model = npc.model,
+		flash = if flash then nil else false,
+	})
+end
+
 -- One of the gatling's bullets, from the muzzle at `aim` (or from `from`,
 -- the gun's back: the Sidewinder's, the storm's), `spread` degrees about it.
 local function fireAt(npc: Npc, aim: Vector3, gun, spread: number, from: Vector3?)
@@ -1179,11 +1433,110 @@ local function fireBullet(npc: Npc)
 	fireAt(npc, npc.aimAt :: Vector3, G.gun, G.spread)
 end
 
+-- The sidearm (SnakeBoss.SIDE): while the state leaves its tail free
+-- (SnakeBoss.sidearm) and the gun is up at the end of it, a burst at whoever
+-- hangs back (gunTarget, picked afresh for each) every SIDE.every seconds,
+-- from where the tail holds the gun (npc.gunAt, as devices draw it); between
+-- bursts the gun follows them (GunAim).
+local function sidearm(npc: Npc, now: number)
+	local alert = npc.model:GetAttribute("Alert") == true
+	if not SnakeBoss.sidearm(npc.state, alert) or npc.gunAt == nil or npc.held.tail ~= "rake" or npc.held.tailLift < 0.9 then
+		npc.sideFrom = nil
+		npc.sideAt = nil
+		return
+	end
+	local from = npc.gunAt :: Vector3
+	if npc.sideFrom == nil then
+		npc.sideFrom = now
+		npc.gunTarget = gunTarget(npc, from, SD.range, npc.target)
+	end
+	if now >= npc.sideNext and now - (npc.sideFrom :: number) >= SD.raise then
+		npc.gunTarget = gunTarget(npc, from, SD.range, npc.target)
+		if npc.gunTarget then
+			npc.sideAt = now
+			npc.sideShots = 0
+			npc.sideNext = now + (if npc.enraged then SD.everyEnraged else SD.every)
+			npc.model:SetAttribute("SideAt", now)
+		else
+			npc.sideNext = now + 0.25
+		end
+	end
+	local who = npc.gunTarget
+	local root = if who then livingRoot(who) else nil
+	if who and root then
+		local was = lagged(who, now - SD.lag) or root.Position
+		npc.gunAim = Vector3.new(was.X, centre.Y + AIM_HEIGHT, was.Z)
+		if now - npc.gunAimSentAt >= AIM_SEND then
+			npc.gunAimSentAt = now
+			npc.model:SetAttribute("GunAim", npc.gunAim)
+		end
+	end
+	local sideAt = npc.sideAt
+	if sideAt and npc.gunAim then
+		local count = if npc.enraged then SD.shotsEnraged else SD.shots
+		local due = math.min(math.floor((now - sideAt) * SD.rate) + 1, count)
+		while npc.sideShots < due do
+			npc.sideShots += 1
+			fireAt(npc, npc.gunAim :: Vector3, SD.gun, SD.spread, from)
+		end
+	end
+end
+
+-- The next player the gatling's stream walks on to: whoever has hurt it
+-- most lately and stands furthest off, of those in reach it hasn't been on
+-- this time round (all of them been on: round again from the one it is
+-- on). Nil: nobody else.
+local function nextInStream(npc: Npc): Player?
+	for pass = 1, 2 do
+		local best, bestScore = nil, -math.huge
+		for _, player in fighters(ARENA.leash) do
+			local root = livingRoot(player) :: BasePart
+			local distance = flat(root.Position - npc.root.Position).Magnitude
+			if distance <= G.maxRange and not npc.gatSeen[player] then
+				local score = (threat[player] or 0) + distance
+				if score > bestScore then
+					best, bestScore = player, score
+				end
+			end
+		end
+		if best then
+			return best
+		end
+		table.clear(npc.gatSeen)
+		if npc.gatTarget then
+			npc.gatSeen[npc.gatTarget :: Player] = true
+		end
+	end
+	return nil
+end
+
+-- The stream walks from player to player, GATLING.hop seconds on each,
+-- its aim crossing the sand between them no faster than GATLING.sweep and
+-- firing all the way (user, 2026-12-03: a fight for a group of 3); the
+-- coil turns after the aim. Alone, it stays on them.
 local function gatling(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
-	if targetRoot and npc.target then
-		turnToward(npc, targetRoot.Position - npc.root.Position, TURN_GUN, dt)
-		local was = lagged(npc.target :: Player, now - G.lag) or targetRoot.Position
-		npc.aimAt = Vector3.new(was.X, centre.Y + AIM_HEIGHT, was.Z)
+	if now >= npc.gatHop then
+		npc.gatHop = now + G.hop
+		local nextOne = nextInStream(npc)
+		if nextOne then
+			npc.gatTarget = nextOne
+			npc.gatSeen[nextOne] = true
+		end
+	end
+	local who = npc.gatTarget
+	local root = if who then livingRoot(who) else nil
+	if root == nil then
+		who, root = npc.target, targetRoot
+		npc.gatTarget = who
+	end
+	if who and root then
+		local was = lagged(who, now - G.lag) or root.Position
+		local want = Vector3.new(was.X, centre.Y + AIM_HEIGHT, was.Z)
+		local aim = npc.aimAt or want
+		local step = want - aim
+		local most = G.sweep * dt
+		npc.aimAt = if step.Magnitude > most then aim + step.Unit * most else want
+		turnToward(npc, (npc.aimAt :: Vector3) - npc.root.Position, TURN_GUN, dt)
 	end
 	sendAim(npc, now)
 	if t >= G.spin and npc.aimAt then
@@ -1331,6 +1684,10 @@ local function charge(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 		npc.humanoid:MoveTo(position)
 		if npc.chargeHit then
 			finish(npc, now, targetRoot)
+		elseif npc.enraged and npc.chain < 1 and targetRoot and roll:NextNumber() < FOLLOW.recharge then
+			-- Enraged, a miss turns straight round into a second charge (once).
+			npc.chain += 1
+			startMove(npc, "charge", now, targetRoot)
 		else
 			setState(npc, "recover", now)
 		end
@@ -1518,9 +1875,15 @@ end
 -- devices show it), until they are all down (or BROOD.most seconds; any
 -- still up fight on).
 local function brood(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
-	if targetRoot and npc.target then
-		turnToward(npc, targetRoot.Position - npc.root.Position, TURN_GUN, dt)
-		local was = lagged(npc.target :: Player, now - BR.lag) or targetRoot.Position
+	-- Each burst at whoever hangs back (gunTarget, picked between bursts).
+	if npc.shots % BR.burst == 0 then
+		npc.gunTarget = gunTarget(npc, npc.root.Position, BR.gun.range, nil) or npc.target
+	end
+	local who = npc.gunTarget or npc.target
+	local root = if who then livingRoot(who) else nil
+	if who and root then
+		turnToward(npc, root.Position - npc.root.Position, TURN_GUN, dt)
+		local was = lagged(who, now - BR.lag) or root.Position
 		npc.aimAt = Vector3.new(was.X, centre.Y + AIM_HEIGHT, was.Z)
 	end
 	sendAim(npc, now)
@@ -1552,6 +1915,93 @@ local function brood(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 	end
 	local down = npc.broodDownAt
 	if (down and t >= down + BR.after and t >= BR.call + 0.5) or t >= BR.most then
+		endMove(npc, now)
+	end
+end
+
+-- Cloudburst: coiled and reared up, the gun held straight up (the tail's
+-- brandish) fires a stream into the sky; the circles follow everyone until
+-- CLOUDBURST.lock, then stay; from CLOUDBURST.rain it pours: bullets drawn
+-- falling into each circle, and a hurt every CLOUDBURST.tick to anyone in
+-- one (once a tick, however many circles they stand in).
+local function cloudburst(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	if targetRoot then
+		turnToward(npc, targetRoot.Position - npc.root.Position, TURN_GUN, dt)
+	end
+	local gunAt = npc.gunAt
+	if t >= CB.fire and gunAt then
+		local due = math.min(math.floor((t - CB.fire) * CB.rate) + 1, math.floor(CB.up * CB.rate))
+		while npc.shots < due do
+			npc.shots += 1
+			local up = (npc.gunDir + Vector3.new(roll:NextNumber(-0.08, 0.08), 0, roll:NextNumber(-0.08, 0.08))).Unit
+			tracer(npc, gunAt + npc.gunDir * SnakeBoss.MUZZLE_OUT, up * CB.gun.bulletSpeed, CB.gun, true)
+		end
+	end
+	if t < CB.lock then
+		placeRain(npc, now, false)
+	elseif not npc.rainLocked then
+		npc.rainLocked = true
+		placeRain(npc, now, true)
+	end
+	local radius = if npc.enraged then CB.radiusEnraged else CB.radius
+	local count = #npc.rainFollow
+	local from = CB.rain - CB.height / CB.gun.bulletSpeed
+	if t >= from and count > 0 then
+		local due = math.min(math.floor((t - from) / CB.pour * CB.drops) + 1, CB.drops) * count
+		while npc.rainDrops < due do
+			npc.rainDrops += 1
+			local at = npc.rain[(npc.rainDrops - 1) % count + 1]
+			if at then
+				local land = at + SnakeBoss.dirOf(roll:NextNumber(0, TAU)) * (radius * 0.9 * math.sqrt(roll:NextNumber()))
+				local top = land + Vector3.new(roll:NextNumber(-4, 4), CB.height, roll:NextNumber(-4, 4))
+				tracer(npc, top, (land - top).Unit * CB.gun.bulletSpeed, CB.gun, false)
+			end
+		end
+	end
+	if t >= CB.rain then
+		local due = math.min(math.floor((t - CB.rain) / CB.tick) + 1, math.ceil(CB.pour / CB.tick - 1e-6))
+		while npc.rainTicks < due do
+			npc.rainTicks += 1
+			local caught: { [Player]: boolean } = {}
+			for _, at in npc.rain do
+				for _, player in playersNear(at, radius) do
+					caught[player] = true
+				end
+			end
+			for player in caught do
+				hurt(player, CB.damage)
+			end
+		end
+	end
+	if t >= SnakeBoss.cloudburstDone() then
+		endMove(npc, now)
+	end
+end
+
+-- Quickdraw: coiled, the gun over its back aimed at the next line to fire
+-- (AimAt), the coil turning after it; each line's heavy bullet goes down
+-- it from the muzzle (SnakeBoss.muzzle, as devices draw the line) at
+-- SnakeBoss.drawFire.
+local function quickdraw(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	aimDraws(npc, now, t, false)
+	local count = #npc.drawWho
+	local nextLine = npc.draws[npc.drawFired + 1]
+	if nextLine then
+		npc.aimAt = nextLine
+		sendAim(npc, now)
+		turnToward(npc, nextLine - npc.root.Position, TURN_DRAW, dt)
+	end
+	while npc.drawFired < count and t >= SnakeBoss.drawFire(npc.drawFired + 1) do
+		npc.drawFired += 1
+		local aim = npc.draws[npc.drawFired]
+		if aim then
+			local origin = SnakeBoss.muzzle(npc.root.CFrame, aim)
+			if (aim - origin).Magnitude > 1 then
+				shoot(npc, origin, (aim - origin).Unit * QD.gun.bulletSpeed, QD.gun)
+			end
+		end
+	end
+	if t >= SnakeBoss.quickdrawDone(count) then
 		endMove(npc, now)
 	end
 end
@@ -1811,6 +2261,10 @@ local function frame(npc: Npc, now: number, dt: number)
 		coil(npc, now, t, dt, targetRoot)
 	elseif state == "brood" then
 		brood(npc, now, t, dt, targetRoot)
+	elseif state == "cloudburst" then
+		cloudburst(npc, now, t, dt, targetRoot)
+	elseif state == "quickdraw" then
+		quickdraw(npc, now, t, dt, targetRoot)
 	elseif state == "strike" then
 		strike(npc, now, t, dt, targetRoot)
 	elseif state == "dive" then
@@ -1983,6 +2437,31 @@ local function build()
 		brood = {},
 		broodOut = false,
 		broodDownAt = nil,
+		gunAim = nil,
+		gunAimSentAt = -math.huge,
+		gunTarget = nil,
+		sideFrom = nil,
+		sideNext = 0,
+		sideAt = nil,
+		sideShots = 0,
+		gatTarget = nil,
+		gatHop = 0,
+		gatSeen = {},
+		lastCloud = -math.huge,
+		rain = {},
+		rainFollow = {},
+		rainOff = {},
+		rainSentAt = -math.huge,
+		rainLocked = false,
+		rainTicks = 0,
+		rainDrops = 0,
+		lastDraw = -math.huge,
+		draws = {},
+		drawWho = {},
+		drawFired = 0,
+		drawLocked = 0,
+		drawSentAt = -math.huge,
+		fighters = 1,
 		trail = {},
 		trailLast = root.Position,
 		yaw = 0,
@@ -2002,14 +2481,19 @@ local function build()
 	model:SetAttribute("Alert", false)
 	setState(npc, "idle", now)
 
+	baseHealth = row.health
 	npc.record = services.Entities.add(model, {
 		name = row.name,
 		level = row.level,
 		rank = row.rank,
-		maxHealth = row.health,
+		maxHealth = math.round(baseHealth * SnakeBoss.healthShare(1)), -- (set for the players fighting it as it wakes: scaleHealth)
 		shapes = Body.HITBOXES,
-		-- Damage to its head during High Noon, before the draw, stuns it.
-		onHit = function(_, zone: string, amount: number)
+		-- Who hurts it is who the gun goes after (threat: gunTarget); damage to
+		-- its head during High Noon, before the draw, stuns it.
+		onHit = function(_, zone: string, amount: number, shooter: Player?)
+			if typeof(shooter) == "Instance" and shooter:IsA("Player") then
+				threat[shooter] = (threat[shooter] or 0) + amount
+			end
 			if zone == "Head" and npc.state == "noon" and clock() - npc.stateAt < NN.flash then
 				npc.headTaken += amount
 			end
@@ -2026,7 +2510,7 @@ local function build()
 			root.CanCollide = false
 			task.wait(ARENA.respawn)
 			standAt(npc, centre)
-			services.Entities.restore(record)
+			resetHealth(npc)
 			npc.enraged = false
 			model:SetAttribute("Enraged", false)
 			npc.broods = 0
@@ -2095,6 +2579,7 @@ function Fight.start()
 
 	Players.PlayerRemoving:Connect(function(player)
 		history[player] = nil
+		threat[player] = nil
 	end)
 
 	RunService.Heartbeat:Connect(function(dt)
@@ -2114,6 +2599,7 @@ function Fight.start()
 		frame(npc, now, dt)
 		followTrail(npc, now, dt)
 		holdBody(npc, now, dt)
+		sidearm(npc, now)
 		placeBoxes(npc, now)
 	end)
 end

@@ -81,10 +81,13 @@ local NpcTypes: { [string]: NpcType } = {
 	},
 	-- The first boss fight (Server SnakeBoss, user 2026-12-02): a gunslinger
 	-- rattlesnake with a gatling tail. Moves are Shared.Monsters.SnakeBoss.
+	-- Health for a group of three (user, 2026-12-03: "made ideally for a
+	-- group of 3 to complete with mild difficulty"); fewer or more players
+	-- scale it (Shared.Monsters.SnakeBoss GROUP: alone, 0.6 of it).
 	SnakeBoss = {
 		name = "Old Rattlebarrel",
 		level = 25,
-		health = 4000,
+		health = 7000,
 		rank = "boss",
 		brain = "snakeboss",
 		thinkRate = 8,

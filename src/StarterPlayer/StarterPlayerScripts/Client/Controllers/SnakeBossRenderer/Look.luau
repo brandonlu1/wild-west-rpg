@@ -136,6 +136,8 @@ local ST = SnakeBoss.STORM
 local F = SnakeBoss.STRAFE
 local NN = SnakeBoss.NOON
 local BR = SnakeBoss.BROOD
+local CB = SnakeBoss.CLOUDBURST
+local QD = SnakeBoss.QUICKDRAW
 local RADIUS: { number } = MESH.radius
 local UP = Vector3.new(0, 1, 0)
 local ART_KEY = "snakeboss"
@@ -252,6 +254,7 @@ export type Look = {
 	neckWas: { Vector3 }?, -- [k + 1]: neck joint k last frame, in the frame of the body's heading (the glide)
 	neckHeadWas: Vector3?, -- the back of the head last frame, in that frame
 	aim: Vector3?, -- where the gatling aims (AimAt, eased)
+	gunAim: Vector3?, -- where the sidearm aims (GunAim, eased)
 	barrelAngle: number,
 	barrelSpeed: number,
 	tongueOut: number,
@@ -518,6 +521,7 @@ function Look.new(model: Model, root: BasePart): Look
 		neckWas = nil,
 		neckHeadWas = nil,
 		aim = nil,
+		gunAim = nil,
 		barrelAngle = 0,
 		barrelSpeed = 0,
 		tongueOut = 0,
@@ -777,6 +781,21 @@ local function wanted(look: Look, state: string, t: number, now: number, alert: 
 		else
 			want.jaw = 0
 		end
+	elseif state == "cloudburst" then
+		-- Reared in its coil, hissing up at the sky as the gun fires into it,
+		-- then looking down on them as it pours.
+		setPose(want, want.shape.pose)
+		if t < CB.rain then
+			want.jaw = 0.8
+			want.tongue, want.wiggle = 0.8, 0.8
+		else
+			want.jaw = 0.4
+		end
+	elseif state == "quickdraw" then
+		-- Low in its coil under the gun swung over its back, staring down
+		-- each line in turn.
+		setPose(want, want.shape.pose)
+		want.jaw = 0.15
 	elseif state == "down" then
 		setPose(want, LIMP)
 		want.jaw = 0.45
@@ -1175,6 +1194,58 @@ local function warnings(look: Look, fx: Instance, state: string, t: number, grou
 	else
 		dropFan(look)
 	end
+	-- Cloudburst's circles, from when they open until it has poured:
+	-- fainter while they follow, stronger once they stop, flickering as it
+	-- pours.
+	local rainCount = if state == "cloudburst" then math.min((model:GetAttribute("RainCount") :: number?) or 0, SnakeBoss.MAX_RAIN) else 0
+	local rainRadius = (model:GetAttribute("RainRadius") :: number?) or CB.radius
+	for i = 1, SnakeBoss.MAX_RAIN do
+		local at = model:GetAttribute("Rain" .. i)
+		if i <= rainCount and t >= CB.mark and t < CB.rain + CB.pour and typeof(at) == "Vector3" then
+			local d = rainRadius * 2 * math.clamp((t - CB.mark) / 0.3, 0.15, 1)
+			local disc = warnPart(look, fx, "rain" .. i, true)
+			disc.Transparency = if t < CB.lock then 0.55 elseif t < CB.rain then 0.3 else 0.2 + 0.25 * math.random()
+			disc.Size = Vector3.new(0.12, d, d)
+			disc.CFrame = CFrame.new(at.X, at.Y + 0.15 + i * 0.01, at.Z) * CFrame.Angles(0, 0, math.pi / 2)
+		else
+			dropWarn(look, "rain" .. i)
+		end
+	end
+	-- Quickdraw's lines, from the muzzle as it would aim down each (where
+	-- the server's shot leaves: SnakeBoss.muzzle) on to the sand: trembling
+	-- while they follow, steady once they stop, white the moment before the
+	-- shot.
+	local drawCount = if state == "quickdraw" then math.min((model:GetAttribute("DrawCount") :: number?) or 0, SnakeBoss.MAX_DRAW) else 0
+	for i = 1, SnakeBoss.MAX_DRAW do
+		local at = model:GetAttribute("Draw" .. i)
+		local fire = SnakeBoss.drawFire(i)
+		local drawn = false
+		if i <= drawCount and t >= QD.mark and t < fire and typeof(at) == "Vector3" then
+			local from = SnakeBoss.muzzle(look.root.CFrame, at)
+			local lock = SnakeBoss.drawLock(i)
+			local shake = if t < lock then QD.tremble else 0
+			local to = at + Vector3.new(math.random() - 0.5, (math.random() - 0.5) * 0.5, math.random() - 0.5) * (2 * shake)
+			if (to - from).Magnitude > 1 then
+				local dir = (to - from).Unit
+				local reach = QD.length
+				if dir.Y < -1e-3 then
+					reach = math.min(reach, (from.Y - ground) / -dir.Y)
+				end
+				local stop = from + dir * reach
+				local flash = t >= fire - 0.12
+				local width = if flash then 0.6 elseif t >= lock then 0.3 else 0.18
+				local line = warnPart(look, fx, "draw" .. i, false)
+				line.Color = if flash then FLASH else WARN
+				line.Transparency = if flash then 0 elseif t >= lock then 0.15 else 0.35
+				line.Size = Vector3.new(width, width, math.max(reach, 0.2))
+				line.CFrame = CFrame.lookAt((from + stop) / 2, stop)
+				drawn = true
+			end
+		end
+		if not drawn then
+			dropWarn(look, "draw" .. i)
+		end
+	end
 	local noonAt = model:GetAttribute("NoonAt")
 	if state == "noon" and t < NN.fire and typeof(noonAt) == "Vector3" then
 		-- Trembling at first, steadier as it closes on its target, still once
@@ -1243,6 +1314,10 @@ local function fireWindow(model: Model, state: string): (number?, number?)
 		return F.windup + F.fire, F.windup + F.run
 	elseif state == "brood" then
 		return BR.fire, BR.most
+	elseif state == "cloudburst" then
+		return CB.fire, CB.fire + CB.up
+	elseif state == "quickdraw" then
+		return QD.raise, SnakeBoss.drawFire(math.max((model:GetAttribute("DrawCount") :: number?) or 1, 1))
 	end
 	return nil, nil
 end
@@ -1252,6 +1327,11 @@ local function firingAt(model: Model, state: string, t: number): boolean
 		return SnakeBoss.strafeFiring(t, model:GetAttribute("Enraged") == true)
 	elseif state == "brood" then
 		return SnakeBoss.broodFiring(t, model:GetAttribute("Enraged") == true)
+	elseif state == "quickdraw" then
+		return false -- one heavy shot down each line, each its own bang (sounds)
+	elseif SnakeBoss.sidearm(state, model:GetAttribute("Alert") == true) then
+		-- The sidearm's bursts (SideAt).
+		return SnakeBoss.sideFiring(model:GetAttribute("SideAt") :: number?, Workspace:GetServerTimeNow(), model:GetAttribute("Enraged") == true)
 	end
 	local from, to = fireWindow(model, state)
 	return from ~= nil and to ~= nil and t >= from and t < to
@@ -1342,6 +1422,21 @@ local function sounds(look: Look, state: string, t: number)
 		if t >= D.rear and cue(look, "leap") then
 			oneShot(root, SOUNDS.whoosh, 1.2, 0.5)
 		end
+	elseif state == "cloudburst" then
+		if cue(look, "cloudSpin") then
+			oneShot(root, SOUNDS.spinUp, 0.9, 0.6)
+			hiss(look, 0.9, 0.85)
+		end
+	elseif state == "quickdraw" then
+		if cue(look, "drawHiss") then
+			hiss(look, 0.8, 0.8)
+		end
+		for i = 1, math.min((look.model:GetAttribute("DrawCount") :: number?) or 0, SnakeBoss.MAX_DRAW) do
+			local fire = SnakeBoss.drawFire(i)
+			if t >= fire and t < fire + 0.3 and cue(look, "draw" .. i) then
+				oneShot(root, SOUNDS.bigShot, 1.2, 1.05)
+			end
+		end
 	elseif state == "down" and cue(look, "down") then
 		hiss(look, 1.2, 0.6)
 	end
@@ -1380,6 +1475,18 @@ local function impacts(look: Look, state: string, t: number, ground: number, gun
 				if typeof(at) == "Vector3" then
 					RockArt.impact(at, 3, 5, 0.2, 40)
 					oneShotAt(at, SOUNDS.slam, 0.7, 1.1)
+				end
+			end
+		end
+	elseif state == "cloudburst" then
+		if t >= CB.rain and t < CB.rain + 0.4 and cue(look, "pour") then
+			local count = math.min((look.model:GetAttribute("RainCount") :: number?) or 0, SnakeBoss.MAX_RAIN)
+			local radius = (look.model:GetAttribute("RainRadius") :: number?) or CB.radius
+			for i = 1, count do
+				local at = look.model:GetAttribute("Rain" .. i)
+				if typeof(at) == "Vector3" then
+					RockArt.impact(at, radius * 0.8, 6, 0.2, 40)
+					oneShotAt(at, SOUNDS.slam, 0.5, 1.4)
 				end
 			end
 		end
@@ -1508,6 +1615,11 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 			look.aim = if look.aim then (look.aim :: Vector3):Lerp(aimAttr, 1 - math.exp(-14 * dt)) else aimAttr
 		end
 	end
+	-- Where the sidearm aims: GunAim, eased.
+	local gunAttr = model:GetAttribute("GunAim")
+	if typeof(gunAttr) == "Vector3" then
+		look.gunAim = if look.gunAim then (look.gunAim :: Vector3):Lerp(gunAttr, 1 - math.exp(-14 * dt)) else gunAttr
+	end
 
 	local want = wanted(look, state, t, now, model:GetAttribute("Alert") == true, SnakeBoss.watchTurn(here, look.yaw, look.aim))
 
@@ -1615,16 +1727,18 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		-- server eases it for its hitbox): over its back aimed in the
 		-- gatling and High Noon's draw, arched over the body in the storm
 		-- (exactly where the server's bullets start from), lashing round in
-		-- the whip, raised and aimed in the Sidewinder, upright at the end
-		-- of the body like a raised rattle otherwise; it rattles before a
-		-- charge and shakes as it fires.
+		-- the whip, raised and aimed in the Sidewinder and at whoever hangs
+		-- back in the moves that leave the tail free (the sidearm: GunAim),
+		-- upright at the end of the body like a raised rattle otherwise; it
+		-- rattles before a charge and shakes as it fires.
 		local nudge: Vector3? = nil
 		if firingAt(model, state, t) then
 			nudge = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * (0.07 * S)
 		elseif tail ~= "whip" and want.shake > 0 then
 			nudge = base.RightVector * (math.sin(now * 55) * RATTLE * S * want.shake)
 		end
-		local baseAt, onward = Body.holdGun(held, path, ahead, here, look.root.CFrame, look.yaw, whip, t, look.aim, dt, SnakeBoss.holdCatchFrom(state), nudge)
+		local gunAim = if SnakeBoss.sidearm(state, model:GetAttribute("Alert") == true) then look.gunAim or look.aim else look.aim
+		local baseAt, onward = Body.holdGun(held, path, ahead, here, look.root.CFrame, look.yaw, whip, t, gunAim, dt, SnakeBoss.holdCatchFrom(state), nudge)
 		local hold, holdDir, tailOut = Body.placeHold(held, baseAt, onward)
 		local length = math.max(tailLen - CHORD, 0.5)
 		local tailCurve = layCurve(baseAt, tailOut, hold - holdDir * (CHORD * S), holdDir, length * S, held.tailBend)
@@ -1760,6 +1874,8 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		else
 			look.barrelSpeed = BARREL_SPIN * math.clamp(1 - (t - fireTo) / G.cool, 0, 1)
 		end
+	elseif firingAt(model, state, t) then
+		look.barrelSpeed = approach(look.barrelSpeed, BARREL_SPIN, 12, dt) -- the sidearm's bursts
 	else
 		look.barrelSpeed = approach(look.barrelSpeed, if state == "taunt" then 22 else 0, 1.5, dt)
 	end

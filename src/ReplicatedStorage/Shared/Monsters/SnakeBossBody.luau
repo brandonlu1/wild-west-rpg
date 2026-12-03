@@ -517,10 +517,21 @@ function Body.shapeFor(state: string, t: number, alert: boolean, speed: number, 
 			-- the air and as it slams down.
 			shape.neckRate, shape.tail = 30, "trail"
 		end
+	elseif state == "cloudburst" then
+		-- Coils up quickly, the gun held straight up for the stream into the sky.
+		shape.coilRate, shape.tail = 5, "brandish"
+	elseif state == "quickdraw" then
+		-- Coils up quickly, the gun swung over its back to fire down each line.
+		shape.coilRate, shape.tail = 5, "aim"
 	elseif state == "down" then
 		-- The neck lies down as fast as the head drops, or the spare length
 		-- bunches into kinks.
 		shape.neckRate, shape.tail = 14, "trail"
+	end
+	if SnakeBoss.sidearm(state, alert) then
+		-- The gun up at the end of its tail, aimed at whoever hangs back
+		-- (GunAim), firing bursts of its own (SnakeBoss.SIDE).
+		shape.tail = "rake"
 	end
 	if turn and turn ~= 0 and SnakeBoss.watches(state, alert) then
 		shape.pose = SnakeBoss.turnPose(shape.pose, turn, state == "storm")
