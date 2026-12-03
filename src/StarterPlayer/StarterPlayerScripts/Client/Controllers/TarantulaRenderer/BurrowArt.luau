@@ -63,7 +63,7 @@ local function part(parent: Instance, name: string): BasePart
 end
 
 local function settle(p: BasePart)
-	p.Material = Enum.Material.SmoothPlastic
+	p.Material = Enum.Material.Fabric -- matte sand and silk, like the tarantula (no shine off the sky)
 	p.Anchored = true
 	p.CanCollide = false
 	p.CanQuery = false
