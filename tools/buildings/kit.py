@@ -408,7 +408,8 @@ FLAT = EXPORT and 'detailed' not in argv   # export: walls, floors, decks and ro
                                            # draws and collides a few big faces instead of thousands of boards
 TILE_FOR = {'SaloonH': 't_saloon', 'SaloonY': 't_saloon', 'SaloonV': 't_saloon', 'LightH': 't_light', 'LightY': 't_light',
             'WoodSilverH': 't_silver', 'WoodSilverV': 't_batten', 'Stucco': 'stucco',
-            'SunEvenH': 't_sun', 'SunEvenY': 't_sun', 'WoodSilverY': 't_silver', 'BarnRedV': 't_barnred', 'BarnRedH': 't_barnred'}
+            'SunEvenH': 't_sun', 'SunEvenY': 't_sun', 'WoodSilverY': 't_silver', 'BarnRedV': 't_barnred', 'BarnRedH': 't_barnred',
+            'ChapelWhiteH': 't_chapel', 'ChapelWhiteY': 't_chapel'}   # round 9
 
 
 def uv_params(V, faces, G=None, A2=None):
@@ -510,6 +511,7 @@ class B:
         s.name = name
         s.V, s.F, s.FM, s.FR, s.mats = [], [], [], [], []
         s.UVP, s.FS, s.COL, s.PROBES = [], [], [], []   # export only: texture params, two-sided faces, colliders, checks
+        s.SM = []   # per face: shade smooth (round parts)
         s.role = None
         s.M = Matrix.Identity(4)
 
@@ -537,7 +539,7 @@ class B:
         """Turn what is built inside about a vertical hinge line at (x, y): doors built open."""
         return B._At(s, Matrix.Translation((x, y, 0)) @ Matrix.Rotation(rz, 4, 'Z') @ Matrix.Translation((-x, -y, 0)))
 
-    def raw(s, verts, faces, mat, r=None, uvp=None, twoside=False):
+    def raw(s, verts, faces, mat, r=None, uvp=None, twoside=False, smooth=False):
         r = rng.random() if r is None else r
         base = len(s.V)
         for v in verts:
@@ -553,6 +555,8 @@ class B:
             if EXPORT:
                 s.UVP.append([(u + uo, v) for u, v in uvp[k]])
                 s.FS.append(1 if twoside else 0)
+        for k in range(len(faces)):
+            s.SM.append(bool(smooth[k]) if isinstance(smooth, (list, tuple)) else bool(smooth))
 
     def box(s, x0, y0, z0, x1, y1, z1, mat, bev=0.035, r=None, rot=None):
         x0, x1 = min(x0, x1), max(x0, x1)
@@ -600,7 +604,10 @@ class B:
             s.box(0, -w / 2, -h / 2, L, w / 2, h / 2, mat, bev)
             s.M = old
 
-    def lathe(s, c, prof, mat, seg=10, axis='Z', r=None):
+    def lathe(s, c, prof, mat, seg=10, axis='Z', r=None, smooth=False):
+        if smooth:
+            s.lathe_smooth(c, prof, mat, seg, axis, r)
+            return
         verts, faces = [], []
         for rad, h in prof:
             for k in range(seg):
@@ -620,6 +627,41 @@ class B:
         elif axis == 'Y':
             R = Matrix.Rotation(-PI / 2, 3, 'X')
         s.raw([R @ v + Vector(c) for v in verts], faces, mat, r, uv_params(verts, faces, AXES[2], AXES[0]) if EXPORT else None)
+
+    def lathe_smooth(s, c, prof, mat, seg, axis, r):
+        """A lathe shaded smooth round its axis, crisp where the profile turns by more than 35 degrees (each run
+        between such corners gets its own vertices) and flat end caps."""
+        r = rng.random() if r is None else r
+        runs, cur = [], [prof[0]]
+        for i in range(1, len(prof)):
+            cur.append(prof[i])
+            if i < len(prof) - 1:
+                ax, ay = prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]
+                bx, by = prof[i + 1][0] - prof[i][0], prof[i + 1][1] - prof[i][1]
+                la, lb = math.hypot(ax, ay), math.hypot(bx, by)
+                if la > 1e-6 and lb > 1e-6 and (ax * bx + ay * by) / (la * lb) < math.cos(math.radians(35)):
+                    runs.append(cur)
+                    cur = [prof[i]]
+        runs.append(cur)
+        R = Matrix.Identity(3)
+        if axis == 'X':
+            R = Matrix.Rotation(PI / 2, 3, 'Y')
+        elif axis == 'Y':
+            R = Matrix.Rotation(-PI / 2, 3, 'X')
+        C = Vector(c)
+
+        def ring_(rad, h):
+            return [Vector((rad * math.cos(2 * PI * k / seg), rad * math.sin(2 * PI * k / seg), h)) for k in range(seg)]
+        for run in runs:
+            verts = [v for rad, h in run for v in ring_(rad, h)]
+            faces = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k)
+                     for i in range(len(run) - 1) for k in range(seg)]
+            s.raw([R @ v + C for v in verts], faces, mat, r, uv_params(verts, faces, AXES[2], AXES[0]) if EXPORT else None, smooth=True)
+        for (rad, h), rev in ((prof[0], True), (prof[-1], False)):
+            if rad > 0:
+                verts = ring_(rad, h)
+                f = [tuple(reversed(range(seg))) if rev else tuple(range(seg))]
+                s.raw([R @ v + C for v in verts], f, mat, r, uv_params(verts, f, AXES[2], AXES[0]) if EXPORT else None)
 
     def prism(s, pts, plane, d0, d1, mat, r=None):
         """Extrude a 2D outline. plane 'xz': (u,v)->(u,d,v); 'yz': (u,v)->(d,u,v). Faces always point outward."""
@@ -647,6 +689,12 @@ class B:
         for m in s.mats:
             me.materials.append(m)
         me.polygons.foreach_set('material_index', s.FM)
+        if any(s.SM):
+            try:
+                me.polygons.foreach_set('use_smooth', s.SM)
+            except (AttributeError, TypeError):
+                sh = me.attributes.get('sharp_face') or me.attributes.new('sharp_face', 'BOOLEAN', 'FACE')
+                sh.data.foreach_set('value', [not q for q in s.SM])
         a = me.attributes.new('rand', 'FLOAT', 'FACE')
         a.data.foreach_set('value', s.FR)
         if EXPORT:
@@ -2712,6 +2760,1561 @@ def barn(X):
         figure(sc, x, y, z, rz)
 
 
+# ------------------------------------------------------------------ round 9: Brand Forge, Noon Bell Chapel, the railway
+# Renders only for now (12-03). Before any of it goes to Roblox: the chapel's whitewash needs its own tiling texture,
+# and the train is a moving model (its own export, not a building).
+
+GAUGE = 7.0        # rail centre to rail centre (a 4 ft 8 in track at the train's 1.5 studs a foot)
+ZR = 1.95          # rail top above the ground
+TRACK_Y = -19.5    # a station's track centre line, measured out from the back edge of its platform
+SEG = 50.4         # the game's track segment: 18 ties, one telegraph pole; copies laid end to end keep both spacings
+WASH = '#d4c79f'   # the chapel's cream whitewash, as in the user's picture
+
+
+def sheet_tin_mat(bake=False):
+    """Flat sheet tin gone rusty (the chapel's roofs): more rust than the corrugated tin, a warmer grey.
+    bake: no metalness, so the export's colour bake sees the whole colour (a metal's diffuse colour bakes dark)."""
+    m, t = new_mat('SheetTin')
+    v = obj_coords(t)
+    n = tex_noise(t, mapping(t, v, (0.6, 0.6, 2.0)), 1.0, 8, 0.62, 0.6)
+    st = tex_noise(t, mapping(t, v, (7, 7, 0.25)), 1.0, 4, 0.5)
+    rv = mth(t, 'MULTIPLY_ADD', st, 0.6, mth(t, 'MULTIPLY', n, 0.4))
+    rust = ramp(t, rv, [(0, grey(0)), (0.5, grey(0)), (0.62, grey(1))])
+    col = mix(t, rust, lin('#6f6b62'), lin('#8c5124'))
+    col = mix(t, mth(t, 'MULTIPLY', st, 0.45), col, lin('#5e5a52'))
+    rough = mth(t, 'MULTIPLY_ADD', rust, 0.4, 0.45)
+    metal = mth(t, 'MULTIPLY_ADD', rust, -0.6, 0.75)
+    principled(t, col, rough, n, 0.2, 0.02, metal=0.0 if bake else metal)
+    return m
+
+
+def round9_materials():
+    """Forge fire, railway paint and the chapel's whitewash, made after round 8 so nothing approved changes."""
+    m, t = new_mat('Ember')
+    n = tex_noise(t, obj_coords(t), 5.0, 4, 0.6)
+    col = mix(t, n, lin('#ff4a0a'), lin('#ffb03a'))
+    bs = principled(t, col, 0.85, None)
+    setin(t, S(bs, 'Emission Color'), col)
+    S(bs, 'Emission Strength').default_value = 5.0
+    wash = WASH
+    MAT.update(
+        ember=m,
+        coal=plain('Coal', '#1c1a18', 0.8, bump=0.6, scale=9.0, var='#0e0d0c'),
+        cinder=plain('CinderFloor', '#5a4f44', 0.95, bump=0.5, scale=4.0, var='#3f3730'),   # the smithy's packed floor
+        ballast=plain('Ballast', '#7b7064', 0.95, bump=0.6, scale=14.0, var='#5a5148'),
+        rail_top=plain('RailTop', '#8e8c87', 0.32, metal=1.0, bump=0),
+        loco_black=plain('LocoBlack', '#1e1d1c', 0.5, metal=0.35, bump=0.04, var='#2a2622'),
+        car_roof=plain('CarRoof', '#3b3733', 0.85, bump=0.1),
+        bronze=plain('Bronze', '#6f5530', 0.38, metal=1.0, bump=0.05, var='#4f3c22'),
+        rope=plain('Rope', '#9a8460', 0.95, bump=0.2, scale=20.0),
+        # the chapel (user's picture): cream whitewash peeling off grey boards, taupe trim, rusty sheet tin
+        chap_h=wood('ChapelWhiteH', 'X', SILVER, wash, 0.5, vary=0.45, streaks=0.4),
+        chap_y=wood('ChapelWhiteY', 'Y', SILVER, wash, 0.5, vary=0.45, streaks=0.4),
+        chap_trim=wood('ChapelTrimV', 'Z', SILVER, '#6b6150', 0.82, vary=0.3),
+        chap_trim_h=wood('ChapelTrimH', 'X', SILVER, '#6b6150', 0.82, vary=0.3),
+        chap_trim_y=wood('ChapelTrimY', 'Y', SILVER, '#6b6150', 0.82, vary=0.3),
+        chap_door=wood('ChapelDoor', 'Z', SILVER, '#575047', 0.88, vary=0.2),
+        tin_sheet=sheet_tin_mat(),
+        t_chapel=plain('SidingChapel', '#b5ab8c', 0.85, bump=0),   # export: the chapel's walls take this tile
+        # the train (user's three pictures): sheet-iron boiler, maroon panels, brown wood, black running gear
+        car_brown=wood('CarVarnish', 'Z', SALOONT, None, 0.55, dirt=False, vary=0.1, streaks=0.15),
+        car_maroon=wood('CarMaroon', 'Z', BROWN, '#58201b', 0.92, dirt=False, vary=0.1, streaks=0.15),
+        car_plank=wood('CarPlank', 'Z', SALOONT, None, 0.5, vary=0.35, streaks=0.3),
+        russia=plain('RussiaIron', '#565c60', 0.66, metal=0.3, bump=0.04, var='#575d62'),
+        maroon=plain('LocoMaroon', '#561c18', 0.5, bump=0.03, var='#46160f'),
+    )
+
+
+# ---- small shared pieces
+
+def plank_leaf(b, x0, x1, z0, z1, y, m, mb):
+    """A board door leaf, its outside face at y (outside is -y): three ledges and a brace on that face."""
+    b.box(x0, y, z0, x1, y + 0.25, z1, m, 0.02)
+    solid(b, x0, y, z0, x1, y + 0.25, z1)
+    zm = (z0 + z1) / 2
+    for zz in (z0 + 0.8, zm - 0.35, z1 - 1.5):
+        b.box(x0 + 0.3, y - 0.2, zz, x1 - 0.3, y, zz + 0.7, mb, 0.03)
+    b.beam((x0 + 0.6, y - 0.12, z0 + 1.5), (x1 - 0.6, y - 0.12, zm - 0.35), 0.6, 0.16, mb, up=(0, 1, 0))
+
+
+def tin_slope(b, p0, along, down, m=None):
+    """One roof slope of corrugated tin: the high edge runs from p0 to p0 + along, the slope drops by `down` to the
+    eave. The flat export gets one tiled slab. A thin collision box goes under it either way."""
+    m = m or MAT['tin']
+    p0, A, Dn = Vector(p0), Vector(along), Vector(down)
+    L = A.length
+    a = A.normalized()
+    mid = p0 + A / 2
+    if FLAT:
+        b.beam(mid + Vector((0, 0, 0.11)), mid + Dn + Vector((0, 0, 0.11)), L + 0.12, 0.12, MAT['t_tin'], 0.0)
+    else:
+        t = 0.0
+        while t < L - 1e-6:
+            w = min(2.6, L - t)
+            corrugated(b, p0 + a * t + Vector((0, 0, 0.05)), a * (w + 0.12), Dn, m)
+            t += 2.6
+    solid_beam(b, mid - Vector((0, 0, 0.15)), mid + Dn - Vector((0, 0, 0.15)), L, 0.25)
+
+
+def frustum(b, r0, z0, r1, z1, m):
+    """A box narrowing from rectangle r0 = (x0, y0, x1, y1) at z0 to r1 at z1 (a forge hood)."""
+    (a0, b0, c0, d0), (a1, b1, c1, d1) = r0, r1
+    V = [(a0, b0, z0), (c0, b0, z0), (c0, d0, z0), (a0, d0, z0), (a1, b1, z1), (c1, b1, z1), (c1, d1, z1), (a1, d1, z1)]
+    b.raw(V, [(0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], m)
+
+
+def pyramid(b, x0, y0, x1, y1, z0, apex, m):
+    """A four-sided spire from the rectangle at z0 up to the apex point."""
+    V = [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0), tuple(apex)]
+    b.raw(V, [(0, 3, 2, 1), (0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], m)
+
+
+def ring(b, c, r0, r1, t, m, seg=24, axis='Y'):
+    """A flat ring round an axle (a tyre, a bell wheel): radii r0..r1, t thick from c along the axis (X, Y or Z)."""
+    cx, cy, cz = c
+    V, F = [], []
+    for k in range(seg):
+        a = 2 * PI * k / seg
+        ca, sa = math.cos(a), math.sin(a)
+        for rr, tt in ((r0, 0.0), (r1, 0.0), (r1, t), (r0, t)):
+            if axis == 'Y':
+                V.append((cx + rr * ca, cy + tt, cz + rr * sa))
+            elif axis == 'X':
+                V.append((cx + tt, cy + rr * ca, cz + rr * sa))
+            else:
+                V.append((cx + rr * ca, cy + rr * sa, cz + tt))
+    for k in range(seg):
+        j = (k + 1) % seg
+        for q in range(4):
+            q2 = (q + 1) % 4
+            f = (4 * k + q, 4 * j + q, 4 * j + q2, 4 * k + q2)
+            F.append(tuple(reversed(f)) if axis == 'Y' else f)   # outward either way
+    b.raw(V, F, m)
+
+
+def disc(b, c, r, t, m, seg=16, axis='Y'):
+    """A solid disc (a wheel, a hub, an axle), t thick from c along the axis."""
+    b.lathe(c, [(0.0, 0.0), (r, 0.0), (r, t), (0.0, t)], m, seg, axis)
+
+
+def pipe(b, pts, r, m, seg=8):
+    """A round pipe through the points (bends where they turn), shaded smooth, capped at both ends."""
+    P = [Vector(q) for q in pts]
+    n = len(P)
+    T = []
+    for i in range(n):
+        if i == 0:
+            t = P[1] - P[0]
+        elif i == n - 1:
+            t = P[-1] - P[-2]
+        else:
+            t = (P[i + 1] - P[i]).normalized() + (P[i] - P[i - 1]).normalized()
+        T.append(t.normalized())
+    ref = Vector((0, 0, 1)) if abs(T[0].z) < 0.9 else Vector((1, 0, 0))
+    nr = (ref - T[0] * ref.dot(T[0])).normalized()
+    V = []
+    for i in range(n):
+        nr = (nr - T[i] * nr.dot(T[i])).normalized()   # carried along the bends, so the pipe doesn't twist
+        bi = T[i].cross(nr)
+        for k in range(seg):
+            a = 2 * PI * k / seg
+            V.append(P[i] + (nr * math.cos(a) + bi * math.sin(a)) * r)
+    F = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k) for i in range(n - 1) for k in range(seg)]
+    sm = [True] * len(F) + [False, False]
+    F += [tuple(reversed(range(seg))), tuple(range((n - 1) * seg, n * seg))]
+    b.raw(V, F, m, smooth=sm)
+
+
+def spoked(b, x, y, r, m, n=10):
+    """An axle with two small spoked wheels (the leading truck): tyres on the rails, flanges inside, hubs outside."""
+    zc = ZR + r
+    t = 0.6
+    for s in (-1, 1):
+        yc = y + s * GAUGE / 2
+        y0 = yc - t / 2
+        ring(b, (x, y0, zc), r - 0.35, r, t, m, 24)
+        disc(b, (x, y0 + 0.05, zc), 0.55, t - 0.1, m, 10)
+        for k in range(n):
+            a = 2 * PI * k / n
+            b.beam((x + 0.45 * math.cos(a), yc, zc + 0.45 * math.sin(a)), (x + (r - 0.3) * math.cos(a), yc, zc + (r - 0.3) * math.sin(a)),
+                   0.2, 0.3, m, 0.0, up=(0, 1, 0))
+        ring(b, (x, y0 - 0.2 if s > 0 else y0 + t, zc), r - 0.45, r + 0.25, 0.2, m, 24)
+        disc(b, (x, y0 + t if s > 0 else y0 - 0.3, zc), 0.4, 0.3, MAT['iron'], 10)
+    disc(b, (x, y - GAUGE / 2, zc), 0.3, GAUGE, MAT['iron'], 8)
+
+
+def letters(name, text, center, height, maxw, m, rz=0.0, font='ROCKEB.TTF', depth=0.05):
+    """Raised letters standing in front of a face whose plane passes through center; they face -y, turned by rz
+    about the centre (PI faces +y, -PI/2 faces -x)."""
+    o = text_mesh(name, text, font, height, (0.0, 0.0, 0.0), m, depth, maxw)
+    o.data.transform(Matrix.Translation(Vector(center)) @ Matrix.Rotation(rz, 4, 'Z'))
+    return o
+
+
+def ladder(b, x, y0, y1, z0, z1):
+    """A ladder flat against a wall along y (rails at y0 and y1, x its middle) from z0 up past z1 (rails run 3 more
+    to hold on to at the top). Every rung collides on its own, with gaps between, so players climb it."""
+    for y in (y0, y1 - 0.25):
+        b.box(x - 0.15, y, z0, x + 0.15, y + 0.25, z1 + 3.0, MAT['brown_v'], 0.02)
+    zz = z0 + 1.0
+    while zz < z1 + 0.2:
+        b.box(x - 0.1, y0, zz, x + 0.1, y1, zz + 0.18, MAT['brown_h'], 0.0)
+        solid(b, x - 0.15, y0 + 0.25, zz, x + 0.15, y1 - 0.25, zz + 0.18)
+        zz += 1.0
+
+
+def louvre(b, h, m=None):
+    """Slats across an opening (a tower vent): dark behind, boards tilted to shed the rain."""
+    x0, x1, z0, z1 = h
+    m = m or MAT['brown_h']
+    b.box(x0, 0.25, z0, x1, 0.32, z1, MAT['dark'], 0.0)
+    n = max(3, int((z1 - z0) / 0.55))
+    for k in range(n):
+        zc = z0 + (k + 0.5) * (z1 - z0) / n
+        b.box(x0, -0.1, zc - 0.07, x1, 0.22, zc + 0.07, m, 0.0, rot=(0.6, 0, 0))
+
+
+def fit_pew(b, x0, x1, y, z, face=1, back=4.3):
+    """A plank bench with a back, x0..x1 long: the seat (top 2.0 above the floor, where an R15 sits) is 1.6 deep on
+    the `face` side of y and the back stands along y. face = +1: people sit facing +y."""
+    a, c = sorted((y, y + face * 1.6))
+    b.box(x0, a, z + 1.75, x1, c, z + 2.0, MAT['brown_h'], 0.03)
+    a2, c2 = sorted((y - face * 0.05, y + face * 0.2))
+    b.box(x0, a2, z + 2.0, x1, c2, z + back, MAT['brown_h'], 0.03)
+    for xx in (x0, x1 - 0.25):
+        b.box(xx, min(a, a2), z, xx + 0.25, max(c, c2), z + 2.6, MAT['brown_v'], 0.02)
+
+
+def fit_blades(b, x0, x1, y, z, face=-1):
+    """Weapon wall: two rails with sabers, Bowie knives and hatchets hung on them; face = the room's side of y."""
+    a, c = sorted((y, y + 0.25 * face))
+    for zz in (z + 4.2, z + 7.2):
+        b.box(x0, a, zz, x1, c, zz + 0.35, MAT['brown_h'], 0.02)
+    a2, c2 = sorted((y + 0.25 * face, y + 0.4 * face))
+    t, k = x0 + 0.8, 0
+    while t < x1 - 0.8:
+        if k % 3 == 0:     # saber, hilt up on the top rail
+            b.box(t - 0.09, a2, z + 3.4, t + 0.09, c2, z + 7.0, MAT['iron'], 0.0)
+            b.box(t - 0.35, a2, z + 7.0, t + 0.35, c2, z + 7.15, MAT['brass'], 0.0)
+            b.box(t - 0.1, a2, z + 7.15, t + 0.1, c2, z + 7.9, MAT['leather_dark'], 0.0)
+        elif k % 3 == 1:   # Bowie knife on the lower rail
+            b.box(t - 0.15, a2, z + 2.9, t + 0.15, c2, z + 4.2, MAT['iron'], 0.0)
+            b.box(t - 0.3, a2, z + 4.2, t + 0.3, c2, z + 4.3, MAT['brass'], 0.0)
+            b.box(t - 0.12, a2, z + 4.3, t + 0.12, c2, z + 4.95, MAT['brown_v'], 0.0)
+        else:              # hatchet
+            b.box(t - 0.08, a2, z + 3.4, t + 0.08, c2, z + 5.6, MAT['brown_v'], 0.0)
+            b.box(t - 0.08, a2, z + 3.2, t + 0.55, c2, z + 3.8, MAT['iron'], 0.0)
+        t += rng.uniform(1.1, 1.5)
+        k += 1
+
+
+def inner_wall_y(name, g, x, a0, a1, zb, top, mats, holes, style='bb'):
+    """An inside wall along y at x (0.3 thick on its +x side) from y a0 to a1. holes (y0, y1, z0, z1): one that
+    reaches the floor is a doorway with a frame, the rest get a casing (a ticket window)."""
+    b = piece(name, g, 'wall')
+    with b.at(x, a1, 0.0, rz=-PI / 2):   # local x runs from a1 back to a0 along y
+        hs = [(a1 - s1, a1 - s0, z0, z1) for s0, s1, z0, z1 in holes]
+        wall(b, style, 0.0, a1 - a0, zb, top, hs, mats)
+        for h in hs:
+            if h[2] <= zb + DECK + 0.01:
+                door_frame(b, h, mats['trim'])
+                door_probe(b, h)
+            else:
+                casing(b, style, h, mats)
+    return b
+
+
+# ---- the Brand Forge
+
+
+def forge(X):
+    """Brand Forge, the town's metalworks (an L on a 40 x 40 lot). The smithy hall, 24 x 40: grey board-and-batten
+    with its big doors swung open to the street and BRAND FORGE across the gable, a vent along the ridge for the
+    heat, a brick hearth at the back under a tall chimney (seen from the square; a Legendary roll can send
+    starlight up it). Inside: the hearth and its bellows, the anvil where Brands are struck, a quench trough, a
+    grinding wheel, racks of branding irons and bar iron, a packed cinder floor at the street's level. Beside it the
+    weaponsmith's shop, 16 x 28, under a square false front: blades on the walls, a counter, a glass case, a door
+    through to the hall. A coal heap in the yard behind the shop."""
+    g = 'Forge'
+    HW, HD, HE, HP = 24.0, 40.0, 16.0, 30
+    FL = 0.3
+    SX, SW, SD = X + HW, 16.0, 28.0
+    hm = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
+    sm = dict(wall=MAT['sun_even_h'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    smy = dict(sm, wall=MAT['sun_even_y'])
+    gtop = gable_top(HW, HE, HP)
+    tp = math.tan(math.radians(HP))
+    RIDGE = HE + tp * HW / 2
+    # the hall front: a gable end with the big doorway, the doors swung out, the name across the gable
+    big = (5.0, 19.0, FL, FL + 12.5)
+    b = piece(f'{g}_Front', g, 'wall')
+    with b.at(X, 0.0, 0.0):
+        wall(b, 'bb', 0.0, HW, -0.5, gtop, [big], hm)
+        casing(b, 'bb', big, hm, sill=False)
+        door_frame(b, big, hm['trim'])
+        door_probe(b, big)
+        for e, s in ((0.0, -1), (HW, 1)):
+            corner(b, e, -0.5, HE, hm['trim'], s)
+    dr = piece(f'{g}_Doors', g, 'door')
+    for hx, x0, x1, rz in ((X + 5.0, X + 5.0, X + 12.0, -1.75), (X + 19.0, X + 12.0, X + 19.0, 1.75)):
+        with dr.hinge(hx, -0.3, rz):
+            plank_leaf(dr, x0 + 0.05, x1 - 0.05, FL + 0.1, FL + 12.3, -0.3, MAT['dark_v'], MAT['brown_h'])
+    t = piece(f'{g}_Trim', g)
+    wall_letters(t, X + 1.5, X + 22.5, 13.9, 17.2, 'BRAND FORGE', 'ROCKEB.TTF', MAT['ink'], -0.15, letter=0.78)
+    for side in (-1, 1):   # rake boards up the gable
+        xe = X + HW / 2 + side * (HW / 2 + 0.9)
+        t.beam((xe, -0.35, HE - tp * 0.9 - 0.3), (X + HW / 2, -0.35, RIDGE - 0.3), 0.22, 1.0, MAT['brown_h'])
+    w = lambda a: (a, a + 3.6, 4.6, 10.6)
+    side_wall(g, g, 'bb', hm, X, HW, HD, -0.5, HE, [w(12.0), w(24.0)], right=[w(31.0)], doors=[(1, 9.0, 15.0)], floor=DECK)
+    rear_wall(g, g, 'bb', hm, X, HW, HD, -0.5, gtop, [(2.8, 6.4, 4.6, 10.6)])
+    r = piece(f'{g}_Roof', g)
+    gable_roof(r, X, X + HW, 0.4, HD + 0.8, HE, HP)
+    # the vent along the ridge: louvred sides under its own little roof
+    mo = piece(f'{g}_Monitor', g)
+    xr = X + HW / 2
+    zb = RIDGE - tp * 2.5 - 0.3
+    for side in (-1, 1):
+        xs = xr + side * 2.5
+        a, c = sorted((xs, xs - side * 0.15))
+        mo.box(a, 4.0, zb, c, 26.0, RIDGE + 1.6, MAT['dark'], 0.0)
+        for k in range(4):
+            zc = RIDGE - 0.45 + k * 0.52
+            mo.box(xs - 0.12, 4.0, zc - 0.07, xs + 0.12, 26.0, zc + 0.07, MAT['brown_h'], 0.0)
+            mo.box(xs + side * 0.05 - 0.1, 4.0, zc - 0.25, xs + side * 0.05 + 0.1, 26.0, zc + 0.25, MAT['brown_h'], 0.0,
+                   rot=(0, side * 0.75, 0))
+    for y in (4.0, 25.75):
+        mo.box(xr - 2.5, y, zb, xr + 2.5, y + 0.25, RIDGE + 1.6, MAT['wood_v'], 0.0)
+    gable_roof(mo, xr - 2.6, xr + 2.6, 3.4, 26.6, RIDGE + 1.6, HP)
+    # the hearth: fieldstone with a brick top, a fire pot of coals, a brick hood narrowing to the flue
+    h = piece(f'{g}_Hearth', g)
+    hx0, hx1, hy0, hy1 = X + 8.0, X + 16.0, 33.5, 39.7
+    h.box(hx0, hy0, FL - 0.1, hx1, hy1, FL + 1.8, MAT['stone'], 0.08)
+    h.box(hx0 - 0.15, hy0 - 0.15, FL + 1.8, hx1 + 0.15, hy1, FL + 2.4, MAT['brick'], 0.05)
+    solid(h, hx0, hy0, FL, hx1, hy1, FL + 2.4)
+    h.box(X + 10.4, 34.6, FL + 2.3, X + 13.6, 37.6, FL + 2.5, MAT['coal'], 0.06)
+    h.box(X + 10.9, 35.0, FL + 2.4, X + 13.1, 37.2, FL + 2.75, MAT['ember'], 0.1)
+    for xx in (hx0 + 0.2, hx1 - 1.4):   # the hood stands on two brick piers at the back corners
+        h.box(xx, hy1 - 2.2, FL + 2.4, xx + 1.2, hy1, FL + 7.2, MAT['brick'], 0.04)
+    h.box(hx0 + 1.4, hy1 - 0.5, FL + 2.4, hx1 - 1.4, hy1, FL + 7.2, MAT['brick'], 0.02)   # brick behind the fire
+    frustum(h, (hx0 + 0.2, hy0 + 0.8, hx1 - 0.2, hy1), FL + 7.2, (X + 10.0, 35.5, X + 14.0, hy1), FL + 11.0, MAT['brick'])
+    st = piece(f'{g}_Stack', g)
+    st.box(X + 10.0, 35.5, FL + 11.0, X + 14.0, 39.5, 37.0, MAT['brick'], 0.04)
+    st.box(X + 9.6, 35.1, 37.0, X + 14.4, 39.9, 37.8, MAT['brick'], 0.04)   # corbelled cap
+    st.box(X + 10.4, 35.9, 37.8, X + 13.6, 39.1, 37.86, MAT['dark'], 0.0)    # soot round the flue
+    solid(st, X + 10.0, 35.5, FL + 11.0, X + 14.0, 39.5, 37.8)
+    fl = piece(f'{g}_Floor', g)
+    fl.box(X + 0.3, 0.3, FL - 0.4, X + HW - 0.3, HD - 0.3, FL, MAT['cinder'], 0.0)
+    for x0, z1 in ((X + 21.9, FL + 0.35), (X + 22.8, DECK)):   # two steps up to the shop's floor
+        fl.box(x0, 9.0, FL, X + 23.7, 15.0, z1, MAT['deck'], 0.02)
+        solid(fl, x0, 9.0, FL, X + 23.7, 15.0, z1)
+    # the weaponsmith's shop: square false front, shed roof down from under the hall's eave
+    mods = [('shop', 8, None, False), ('door', 8, 'glazed', False)]
+    facade(f'{g}_Shop', g, SX, 'lap', sm, [(0.0, mods)], [(0, SW, 21.0)], lambda zb: DECK)
+    boxed_front(t, SX, [(0, SW, 21.0)], MAT['brown_h'])
+    corner(t, SX + SW, 0.0, 20.7, MAT['brown_v'], 1)
+    corner(t, SX, HE + 0.05, 20.7, MAT['brown_v'], -1)
+    belt(t, SX, SX + SW, STORY, MAT['brown_h'])
+    wall_letters(t, SX + 1.0, SX + SW - 1.0, 15.3, 19.9, 'WEAPONS', 'ROCKEB.TTF', MAT['ink'], -0.06, letter=0.62)
+    slope = 2.4 / 16.6
+    side_wall(f'{g}_Shop', g, 'lap', smy, SX, SW, SD, 0.0, 12.9, right=[(10.0, 13.6, 4.4, 10.4)], sides=(1,))
+    rear_wall(f'{g}_Shop', g, 'lap', sm, SX, SW, SD, 0.0, lambda xl: 15.0 - slope * xl, [], doors=[(9.0, 15.0)])
+    sr = piece(f'{g}_ShopRoof', g)
+    tin_slope(sr, (SX + 0.3, 0.35, 15.25), (0.0, SD + 0.45, 0.0), (SW + 0.6, 0.0, -2.4))
+    sr.beam((SX + SW + 0.6, 0.35, 12.55), (SX + SW + 0.6, SD + 0.8, 12.55), 0.18, 0.6, MAT['brown_h'])
+    floor_planks(piece(f'{g}_FloorShop', g), SX + 0.25, SX + SW - 0.25, 0.25, SD - 0.25, DECK)
+    p = piece(f'{g}_Porch', g)
+    porch(p, SX, SX + SW, 7.0, [SX + 0.4, SX + 8.0, SX + SW - 0.4], 10.6, 12.4, 'plank', 'diag', 0.6)
+    boardwalk(p, SX, SX + SW, 7.0, [(SX + 9.0, SX + 15.0)])
+    grid(g, 'Hall', X, 0.0, FL, HW, HD, HE, tiles_over(X, 0.0, hx0, hx1, hy0, hy1) + tiles_over(X, 0.0, X + 1.0, X + 7.6, 33.5, 38.5))
+    grid(g, 'Shop', SX, 0.0, DECK, SW, SD, 12.9)
+    # the smith's gear (exported with the building: the anvil is where Brands are struck)
+    pr = piece(f'{g}_Props', 'Props')
+    ax, ay = X + 12.0, 25.0
+    pr.lathe((ax, ay, FL), [(0.0, 0.0), (1.1, 0.0), (1.05, 1.15), (0.95, 1.25), (0.0, 1.25)], MAT['brown_v'], 12)   # stump
+    solid(pr, ax - 1.1, ay - 1.1, FL, ax + 1.1, ay + 1.1, FL + 2.25)
+    with pr.at(ax, ay, FL + 1.25):   # anvil, horn toward -x
+        pr.box(-0.75, -0.6, 0.0, 0.75, 0.6, 0.25, MAT['iron'], 0.04)
+        pr.box(-0.45, -0.38, 0.25, 0.45, 0.38, 0.6, MAT['iron'], 0.04)
+        pr.box(-1.05, -0.5, 0.6, 0.85, 0.5, 1.0, MAT['iron'], 0.05)
+        pr.box(0.85, -0.38, 0.7, 1.35, 0.38, 1.0, MAT['iron'], 0.04)
+        pr.lathe((-2.1, 0.0, 0.82), [(0.0, 0.0), (0.05, 0.0), (0.36, 1.05), (0.0, 1.05)], MAT['iron'], 10, 'X')
+    bx = X + 1.2
+    for xx in (bx + 0.3, bx + 5.4):   # bellows on its frame, nozzle into the hearth's side
+        for yy in (34.2, 37.6):
+            pr.box(xx, yy, FL, xx + 0.3, yy + 0.3, FL + 2.3, MAT['brown_v'], 0.02)
+    pr.prism([(bx, FL + 2.3), (bx + 6.2, FL + 3.1), (bx + 6.2, FL + 3.4), (bx, FL + 4.4)], 'xz', 34.1, 38.0, MAT['leather'])
+    pr.beam((bx - 0.2, 36.05, FL + 4.5), (bx + 6.4, 36.05, FL + 3.45), 4.0, 0.2, MAT['brown_h'], 0.02)
+    pr.lathe((bx + 6.2, 36.05, FL + 3.25), [(0.0, 0.0), (0.25, 0.0), (0.25, 1.0), (0.0, 1.0)], MAT['iron'], 10, 'X')
+    pr.beam((bx + 0.4, 36.05, FL + 4.6), (bx - 0.6, 36.05, FL + 7.6), 0.25, 0.25, MAT['brown_v'], 0.02)   # lever
+    solid(pr, bx, 34.1, FL, bx + 6.2, 38.0, FL + 4.5)
+    trough(pr, X + 17.0, 30.5)
+    gx, gy = X + 20.6, 20.5   # grinding wheel on its trough frame
+    for sx in (-1.4, 1.1):
+        for sy in (-0.75, 0.45):
+            pr.box(gx + sx, gy + sy, FL, gx + sx + 0.3, gy + sy + 0.3, FL + 1.9, MAT['brown_v'], 0.02)
+    pr.box(gx - 1.5, gy - 0.85, FL + 1.4, gx + 1.5, gy + 0.85, FL + 1.9, MAT['brown_h'], 0.03)
+    disc(pr, (gx, gy - 0.3, FL + 2.75), 1.35, 0.6, MAT['stone'], 20)
+    disc(pr, (gx, gy - 1.0, FL + 2.75), 0.12, 2.0, MAT['iron'], 8)
+    pr.box(gx - 0.08, gy + 0.9, FL + 2.0, gx + 0.08, gy + 1.05, FL + 2.85, MAT['iron'], 0.0)   # crank
+    solid(pr, gx - 1.6, gy - 0.9, FL, gx + 1.6, gy + 0.9, FL + 4.1)
+    pr.box(X + 0.3, 21.0, FL + 6.6, X + 0.7, 31.0, FL + 7.1, MAT['brown_h'], 0.02)   # branding irons, hung by the hearth
+    for k in range(9):
+        yy = 21.8 + k * 1.05
+        pr.box(X + 0.75, yy - 0.06, FL + 2.4, X + 0.87, yy + 0.06, FL + 7.0, MAT['iron'], 0.0)
+        pr.box(X + 0.65, yy - 0.34, FL + 2.0, X + 0.97, yy + 0.34, FL + 2.45, MAT['iron'], 0.0)
+    pr.lathe((SX + 6.0, SD + 6.0, 0.0), [(0.0, 0.0), (3.4, 0.0), (1.2, 2.2), (0.0, 2.45)], MAT['coal'], 12)   # coal heap
+    barrel(pr, SX + 12.5, SD + 3.4, 0.0)
+    barrel(pr, SX + 1.6, -5.4, DECK)
+    lantern(pr, SX + 7.4, -0.3, 10.3)
+    f = piece(f'{g}_Fit', 'Scale')
+    fit_counter(f, X + 0.3, 4.0, X + 3.0, 12.0, FL, 3.0)   # workbench with a vice
+    f.box(X + 2.4, 7.6, FL + 3.0, X + 3.3, 8.4, FL + 3.8, MAT['iron'], 0.03)
+    for zz in (FL + 2.0, FL + 4.0, FL + 6.0):   # bar iron racked on the wall
+        f.box(X + 0.3, 13.5, zz, X + 1.4, 19.5, zz + 0.2, MAT['brown_h'], 0.0)
+        for k in range(5):
+            f.box(X + 0.5 + k * 0.17, 13.2, zz + 0.2, X + 0.62 + k * 0.17, 19.8, zz + 0.32, MAT['iron'], 0.0)
+    fit_counter(f, SX + 2.5, 16.5, SX + 14.5, 19.0, DECK)          # the weaponsmith's counter
+    fit_blades(f, SX + 1.0, SX + 8.6, SD - 0.3, DECK, -1)          # blades on the back wall, beside the back door
+    with f.at(SX + SW - 0.3, 3.0, 0.0, rz=PI / 2):                 # and down the right wall
+        fit_blades(f, 0.0, 10.5, 0.0, DECK, 1)
+    f.box(SX + 2.0, 3.2, DECK, SX + 7.0, 5.2, DECK + 2.6, MAT['brown_v'], 0.03)   # glass case by the window
+    f.box(SX + 2.1, 3.3, DECK + 2.6, SX + 6.9, 5.1, DECK + 3.4, MAT['glass'], 0.0)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, z, rz in ((X + 9.8, 25.4, FL, PI / 2), (X + 6.0, 22.0, FL, -0.6),
+                        (X + 6.0, 6.0, FL, -0.4), (SX + 8.5, 21.0, DECK, PI), (SX + 7.0, 12.0, DECK, 0.3), (SX + 4.0, -3.6, DECK, -0.5)):
+        figure(sc, x, y, z, rz)
+
+
+# ---- the Noon Bell Chapel
+
+
+def sheet_slope(b, p0, along, down, m=None, seam=3.0):
+    """One roof slope of flat sheet tin (the chapel): the high edge runs from p0 to p0 + along, the slope drops by
+    `down` to the eave; raised seams run down the slope every `seam` studs."""
+    m = m or MAT['tin_sheet']
+    p0, A, Dn = Vector(p0), Vector(along), Vector(down)
+    L = A.length
+    a = A.normalized()
+    nrm = Dn.cross(A).normalized()
+    if nrm.z < 0:
+        nrm = -nrm
+    mid = p0 + A / 2
+    b.beam(mid + nrm * 0.06, mid + Dn + nrm * 0.06, L, 0.12, m, 0.0, up=tuple(nrm))
+    t = seam / 2
+    while t < L - 0.2:
+        q = p0 + a * t + nrm * 0.16
+        b.beam(q, q + Dn, 0.14, 0.1, m, 0.0, up=tuple(nrm))
+        t += seam
+    solid_beam(b, mid - Vector((0, 0, 0.15)), mid + Dn - Vector((0, 0, 0.15)), L, 0.25)
+
+
+def lancet(b, x0, x1, zs, zsp, zap, mt):
+    """A pointed (lancet) window for a rectangular hole x0..x1, zs..zap already cut in a wall (outside face y = 0,
+    outside toward -y): dark trim fills the corners over the arch and bands it, side casings and a sill, a frame
+    round the glass, and a mullion forking into two small arches (Y tracery), as in the user's chapel picture."""
+    a = (x1 - x0) / 2
+    xm = x0 + a
+    h = zap - zsp
+    R = (a * a + h * h) / (2 * a)   # each side is an arc about the far side's spring line
+    cx = x0 + R
+
+    def left(r, n=8):   # the left arc at radius r, from the spring up to the centre line
+        te = math.acos(max(-1.0, min(1.0, (a - R) / r)))
+        return [(cx + r * math.cos(PI + (te - PI) * k / n), zsp + r * math.sin(PI + (te - PI) * k / n)) for k in range(n + 1)]
+
+    def mir(pts):
+        return [(2 * xm - u, v) for u, v in pts]
+    wb, fw = 0.5, 0.22
+    sp = left(R) + [(x0, zap + 0.02)]
+    band = left(R) + list(reversed(left(R + wb)))
+    fr = left(R) + list(reversed(left(R - fw)))
+    for q in (sp, mir(sp)):
+        b.prism(q, 'xz', -0.04, 0.26, mt)
+    for q in (band, mir(band)):
+        b.prism(q, 'xz', -0.2, -0.02, mt)
+    for q in (fr, mir(fr)):
+        b.prism(q, 'xz', 0.04, 0.2, mt)
+    for u0, u1 in ((x0 - wb, x0), (x1, x1 + wb)):
+        b.box(u0, -0.2, zs, u1, 0.02, zsp, mt, 0.02)
+    for u0, u1 in ((x0, x0 + fw), (x1 - fw, x1)):
+        b.box(u0, 0.04, zs, u1, 0.2, zsp, mt, 0.0)
+    b.box(x0 - wb - 0.2, -0.45, zs - 0.3, x1 + wb + 0.2, 0.05, zs, mt, 0.03, rot=(-0.06, 0, 0))
+    b.box(x0, 0.04, zs, x1, 0.2, zs + 0.3, mt, 0.0)
+    b.prism([(x0, zs), (x1, zs)] + mir(left(R)) + list(reversed(left(R)))[1:], 'xz', 0.1, 0.12, MAT['glass'])
+    b.box(xm - 0.09, 0.05, zs + 0.3, xm + 0.09, 0.19, zsp + 0.05, mt, 0.0)   # mullion
+    for la, lb in ((x0 + fw, xm - 0.09), (xm + 0.09, x1 - fw)):           # a small arch over each light
+        a2, h2 = (lb - la) / 2, 0.5 * h
+        R2 = (a2 * a2 + h2 * h2) / (2 * a2)
+        te = math.acos(max(-1.0, min(1.0, (a2 - R2) / R2)))
+        pts = [(la + R2 + R2 * math.cos(PI + (te - PI) * k / 6), zsp + R2 * math.sin(PI + (te - PI) * k / 6)) for k in range(7)]
+        pts = pts + [(2 * (la + a2) - u, v) for u, v in reversed(pts[:-1])]
+        for (u, v), (p_, q_) in zip(pts, pts[1:]):
+            b.beam((u, 0.12, v), (p_, 0.12, q_), 0.14, 0.12, mt, 0.0, up=(0, 1, 0))
+        zmid = zs + 0.3 + (zsp - zs - 0.3) * 0.5
+        b.box(la, 0.07, zmid - 0.06, lb, 0.17, zmid + 0.06, mt, 0.0)
+
+
+def chapel(X):
+    """Noon Bell Chapel, after the user's reference picture (12-03): rough lap boards in peeling cream whitewash
+    over a skirt of grey boards, the floor raised three steps, a gabled entry porch with a lamp each side of the
+    door, pointed (lancet) windows in dark frames, wide taupe trim, rusty sheet-tin roofs with raised seams. The
+    bell tower stands astride the ridge over the entrance: a boarded base, an open belfry with arched braces
+    between four posts and the Noon Bell inside, a pyramid roof with a cross on top (the user asked for it), and a
+    second cross on the front gable as in the picture. 28 x 44 (7 x 11 tiles), 56 to the top of the cross.
+    Inside: the vestibule under a choir loft (the Noon Bell's table), the nave with pews either side of an 8-stud
+    aisle, a raised platform with the pulpit and a reed organ, a stove. The way to the bell (a later boss is broken
+    by ringing it at noon): a ladder up to the loft, a doorway into the tower, two ladders through hatches to the
+    belfry. A notice board by the street with blank notices pinned on it."""
+    g = 'Chapel'
+    W, D, PITCH = 28.0, 44.0, 45
+    FL = 2.6                       # the floor, three steps up from the street
+    EAVE = FL + 14.0
+    tp = math.tan(math.radians(PITCH))
+    RIDGE = EAVE + tp * W / 2      # 30.6
+    LF, LD = FL + 10.5, 16.0       # choir loft: floor and depth
+    TX0, TX1, TY0, TY1 = 8.0, 20.0, 1.0, 13.0   # the tower (3 x 3 tiles), from the left front corner
+    RR = 24.5                      # landing inside the tower
+    TT = RIDGE + 5.0               # belfry floor (35.6)
+    BT = TT + 8.5                  # top of the belfry posts (44.1)
+    tx0, tx1, cx, cy = X + TX0, X + TX1, X + (TX0 + TX1) / 2, (TY0 + TY1) / 2
+    trim, trim_h = MAT['chap_trim'], MAT['chap_trim_h']
+    skirt = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=trim)
+    gtop = gable_top(W, EAVE, PITCH)
+
+    def lap(b, x0, x1, zb, top, holes, side=False):   # side: a wall running along y, its boards need the Y grain
+        m = MAT['chap_y' if side else 'chap_h']
+        if FLAT:
+            wall(b, 'lap', x0, x1, zb, top, holes, dict(wall=m))
+        else:
+            wall_lap(b, x0, x1, zb, top, holes, m, row=1.05, run=(7.0, 14.0))
+    sideways = lambda frame: len(frame) > 3 and abs(abs(frame[3]) - PI / 2) < 0.1
+    short = lambda c, w=3.2: (c - w / 2, c + w / 2, FL + 3.2, FL + 7.4, FL + 9.4)   # x0, x1, sill, spring, apex
+    tall = lambda c, w=3.6: (c - w / 2, c + w / 2, FL + 3.2, FL + 8.8, FL + 11.4)
+    hole = lambda l: (l[0], l[1], l[2], l[4])
+
+    def shell(name, frame, L, top, wins, doors=(), corners=True):
+        """An outside wall in its own frame (outside face y = 0): the grey skirt, the water table, the boards,
+        the lancets, corner boards (front and back walls only, so no two overlap)."""
+        b = piece(f'{g}_{name}', g, 'wall')
+        with b.at(*frame):
+            wall(b, 'bb', 0.0, L, 0.0, FL - 0.3, [], skirt)
+            sd_ = sideways(frame)
+            b.box(-0.35, -0.3, FL - 0.55, L + 0.35, 0.05, FL - 0.15, MAT['chap_trim_y'] if sd_ else trim_h, 0.03)   # water table
+            lap(b, 0.0, L, FL - 0.2, top, [hole(w) for w in wins] + list(doors), sd_)
+            for w in wins:
+                lancet(b, *w, trim)
+            if corners:
+                for e, sd in ((0.0, -1), (L, 1)):
+                    corner(b, e, 0.0, topfn(top)(e), trim, sd)
+        return b
+    dh = (11.0, 17.0, FL, FL + 9.2)
+    fr = shell('Front', (X, 0.0, 0.0), W, gtop, [short(4.0), short(24.0)], [dh])
+    with fr.at(X, 0.0, 0.0):
+        casing(fr, 'lap', dh, dict(trim=trim), sill=False)
+        door_frame(fr, dh, trim)
+        door_probe(fr, dh)
+    shell('Rear', (X + W, D, 0.0, PI), W, gtop, [tall(7.0), tall(21.0)])
+    sides = [short(8.0)] + [tall(c) for c in (22.0, 30.0, 38.0)]
+    shell('SideL', (X, D, 0.0, -PI / 2), D, EAVE, [(D - l[1], D - l[0]) + l[2:] for l in sides], corners=False)
+    shell('SideR', (X + W, 0.0, 0.0, PI / 2), D, EAVE, sides, corners=False)
+    dl = piece(f'{g}_Door', g, 'door')   # one panelled door, as in the picture; opens inward for the game
+    lx0, lx1, z0, z1 = X + 11.25, X + 16.75, FL + 0.05, FL + 8.95
+    with dl.hinge(lx0, 0.45, PI / 2 if OPEN_DOORS else 0.0):
+        dl.box(lx0, 0.25, z0, lx1, 0.45, z1, MAT['chap_door'], 0.03)
+        xmd = (lx0 + lx1) / 2
+        for px0, px1 in ((lx0 + 0.55, xmd - 0.3), (xmd + 0.3, lx1 - 0.55)):
+            for pz0, pz1 in ((z0 + 0.8, z0 + 3.6), (z0 + 4.4, z1 - 0.7)):
+                dl.box(px0, 0.17, pz0, px1, 0.25, pz1, MAT['chap_door'], 0.05)
+        dl.lathe((lx1 - 0.6, 0.25, z0 + 4.0), [(0.0, -0.15), (0.14, -0.15), (0.14, 0.0), (0.0, 0.0)], MAT['iron'], 10, 'Y')
+    # the entry porch: deck on its own skirt, three steps, two rough posts, a beam, its own gable and roof
+    po = piece(f'{g}_Porch', g)
+    PX0, PX1, PY = X + 8.0, X + 20.0, -7.0
+    PE = FL + 10.2                  # top of the porch beam
+    PR = PE + tp * 6.0              # porch ridge
+    floor_planks(po, PX0, PX1, PY, 0.0, FL)
+    for frame, L in (((PX0, PY, 0.0), PX1 - PX0), ((PX0, 0.0, 0.0, -PI / 2), -PY), ((PX1, PY, 0.0, PI / 2), -PY)):
+        with po.at(*frame):
+            wall(po, 'bb', 0.0, L, 0.0, FL - 0.3, [], skirt)
+    po.box(PX0 - 0.2, PY - 0.25, FL - 0.55, PX1 + 0.2, PY + 0.1, FL - 0.1, trim_h, 0.03)   # rim board
+    sx0, sx1 = PX0 + 1.2, PX1 - 1.2
+    for k in range(1, 4):
+        ya, yb, zt = PY - 1.2 * k, PY - 1.2 * (k - 1), FL - 0.65 * k
+        po.box(sx0, ya, 0.0, sx1, yb, zt, MAT['deck'], 0.03)
+        solid(po, sx0, ya, 0.0, sx1, yb, zt)
+    for xx in (sx0 - 0.3, sx1 + 0.3):   # stringers
+        po.beam((xx, PY + 0.1, FL - 0.2), (xx, PY - 3.7, -0.1), 0.3, 0.9, trim, 0.03)
+    for xx in (PX0 + 0.45, PX1 - 0.45):
+        post(po, xx, PY + 0.45, FL, PE - 0.8, trim, 0.8)
+        solid(po, xx - 0.4, PY + 0.05, FL, xx + 0.4, PY + 0.85, PE - 0.8)
+    po.box(PX0 - 0.1, PY - 0.05, PE - 0.8, PX1 + 0.1, PY + 0.75, PE, trim_h, 0.04)
+    for xa in (PX0 + 0.05, PX1 - 0.85):
+        po.box(xa, PY, PE - 0.8, xa + 0.8, 0.0, PE, trim, 0.04)
+    with po.at(PX0, PY, 0.0):
+        lap(po, 0.0, PX1 - PX0, PE - 0.1, lambda xl: PE + tp * (6.0 - abs(xl - 6.0)) - 0.05, [])
+    pr_ = piece(f'{g}_PorchRoof', g)
+    for sd in (-1, 1):
+        xe = X + 14.0 + sd * 6.8
+        sheet_slope(pr_, (X + 14.0, PY - 0.9, PR + 0.06), (0.0, 0.9 - PY, 0.0), (xe - X - 14.0, 0.0, -tp * 6.8))
+        pr_.beam((xe, PY - 0.95, PE - 0.8 * tp - 0.35), (X + 14.0, PY - 0.95, PR - 0.35), 0.3, 1.0, trim_h)   # barge board
+        pr_.beam((xe, PY - 0.9, PE - 0.8 * tp - 0.4), (xe, 0.0, PE - 0.8 * tp - 0.4), 0.2, 0.7, MAT['chap_trim_y'])   # fascia
+    pr_.box(X + 13.65, PY - 0.9, PR - 0.05, X + 14.35, 0.0, PR + 0.3, MAT['tin_sheet'], 0.08)
+    # the main roof, open round the tower
+    r = piece(f'{g}_Roof', g)
+    xr, ov = X + W / 2, 0.9
+    ye0, ye1 = -ov, D + ov
+    ze = EAVE - tp * ov
+    for sd in (-1, 1):
+        xe = xr + sd * (W / 2 + ov)
+        for ya, yb in ((ye0, TY0), (TY1, ye1)):
+            sheet_slope(r, (xr, ya, RIDGE + 0.06), (0.0, yb - ya, 0.0), (xe - xr, 0.0, -tp * (W / 2 + ov)))
+        xt = tx0 if sd < 0 else tx1
+        sheet_slope(r, (xt, TY0, EAVE + tp * TX0 + 0.06), (0.0, TY1 - TY0, 0.0), (xe - xt, 0.0, -tp * abs(xe - xt)))
+        r.beam((xe, ye0, ze - 0.35), (xe, ye1, ze - 0.35), 0.22, 0.8, MAT['chap_trim_y'])   # fascia
+        for yb_ in (ye0, ye1):                                                        # wide barge boards
+            r.beam((xe, yb_, ze - 0.4), (xr, yb_, RIDGE - 0.4), 0.3, 1.2, trim_h)
+    for ya, yb in ((ye0, TY0), (TY1, ye1)):
+        r.box(xr - 0.4, ya, RIDGE - 0.05, xr + 0.4, yb, RIDGE + 0.3, MAT['tin_sheet'], 0.08)
+    # the tower: a boarded shaft from the loft up through the roof, a doorway from the loft at the back
+    tw = piece(f'{g}_Tower', g, 'wall')
+    td = (TX1 - 16.5, TX1 - 11.5, LF, LF + 7.5)   # the doorway, in the back wall's frame
+    for frame, holes in (((tx0, TY0, 0.0), []), ((tx1, TY1, 0.0, PI), [td]), ((tx0, TY1, 0.0, -PI / 2), []), ((tx1, TY0, 0.0, PI / 2), [])):
+        with tw.at(*frame):
+            lap(tw, 0.0, 12.0, LF, TT, holes, sideways(frame))
+            for h_ in holes:
+                door_frame(tw, h_, trim)
+                door_probe(tw, h_)
+            if len(frame) == 3 or frame[3] == PI:
+                for e, sd in ((0.0, -1), (12.0, 1)):
+                    corner(tw, e, LF, TT, trim, sd)
+    for a_, b_, c_, d_ in ((tx0 - 0.35, TY0 - 0.35, tx1 + 0.35, TY0 + 0.05), (tx0 - 0.35, TY1 - 0.05, tx1 + 0.35, TY1 + 0.35),
+                           (tx0 - 0.35, TY0 + 0.05, tx0 + 0.05, TY1 - 0.05), (tx1 - 0.05, TY0 + 0.05, tx1 + 0.35, TY1 - 0.05)):
+        tw.box(a_, b_, TT - 0.5, c_, d_, TT + 0.2, trim_h, 0.03)   # cap round the base
+    tf_ = piece(f'{g}_TowerFloors', g)
+    floor_planks(tf_, tx0 + 0.3, tx1 - 0.3, TY0 + 0.3, TY1 - 0.3, RR, cut=(tx0 + 0.3, tx0 + 3.2, TY1 - 3.8, TY1 - 0.3))
+    floor_planks(tf_, tx0 + 0.3, tx1 - 0.3, TY0 + 0.3, TY1 - 0.3, TT, cut=(tx1 - 3.2, tx1 - 0.3, TY1 - 3.8, TY1 - 0.3))
+    tl = piece(f'{g}_TowerLadders', g)
+    ladder(tl, tx0 + 0.6, TY1 - 3.4, TY1 - 0.8, LF, RR)
+    ladder(tl, tx1 - 0.6, TY1 - 3.4, TY1 - 0.8, RR, TT)
+    # the belfry: four posts, lintels, arched braces between the posts, a frieze; open sides as in the picture
+    bf = piece(f'{g}_Belfry', g)
+    for px, py in ((tx0, TY0), (tx1, TY0), (tx0, TY1), (tx1, TY1)):
+        qx, qy = px + (0.5 if px == tx0 else -0.5), py + (0.5 if py == TY0 else -0.5)
+        bf.box(qx - 0.5, qy - 0.5, TT + 0.2, qx + 0.5, qy + 0.5, BT, trim, 0.06)
+    for a_, b_, c_, d_ in ((tx0, TY0, tx1, TY0 + 0.8), (tx0, TY1 - 0.8, tx1, TY1), (tx0, TY0, tx0 + 0.8, TY1), (tx1 - 0.8, TY0, tx1, TY1)):
+        bf.box(a_, b_, BT - 1.1, c_, d_, BT, trim_h, 0.03)
+    bf.box(tx0 - 0.25, TY0 - 0.25, BT, tx1 + 0.25, TY1 + 0.25, BT + 0.6, trim_h, 0.04)
+    zA, zT = BT - 4.6, BT - 1.1
+
+    def arch(P, u0, u1):   # quarter ellipses from each post up to the middle of the lintel, P(u, z) -> point
+        um = (u0 + u1) / 2
+        for sgn in (-1, 1):
+            pts = [(um + sgn * (um - u0) * math.cos(t * PI / 16), zA + (zT - zA) * math.sin(t * PI / 16)) for t in range(9)]
+            for (u, z), (u2, z2) in zip(pts, pts[1:]):
+                bf.beam(P(u, z)[:3], P(u2, z2)[:3], 0.4, 0.5, trim, 0.02, up=P(u, z)[3])
+        q = P(um, zT)
+        bf.box(q[0] - 0.25, q[1] - 0.25, zT - 0.7, q[0] + 0.25, q[1] + 0.25, zT, trim, 0.03)   # the little drop
+    arch(lambda u, z: (u, TY0 + 0.4, z, (0, 1, 0)), tx0 + 1.0, tx1 - 1.0)
+    arch(lambda u, z: (u, TY1 - 0.4, z, (0, 1, 0)), tx0 + 1.0, tx1 - 1.0)
+    arch(lambda u, z: (tx0 + 0.4, u, z, (1, 0, 0)), TY0 + 1.0, TY1 - 1.0)
+    arch(lambda u, z: (tx1 - 0.4, u, z, (1, 0, 0)), TY0 + 1.0, TY1 - 1.0)
+    # its pyramid roof of sheet tin, seams and hip caps, a soffit and fascia under the eaves
+    br = piece(f'{g}_BelfryRoof', g)
+    o, zr0, apex = 1.8, BT + 0.6, BT + 7.2
+    pyramid(br, tx0 - o, TY0 - o, tx1 + o, TY1 + o, zr0, (cx, cy, apex), MAT['tin_sheet'])
+    br.box(tx0 - o, TY0 - o, zr0 - 0.14, tx1 + o, TY1 + o, zr0 - 0.02, MAT['brown_h'], 0.0)
+    cs = [(tx0 - o, TY0 - o), (tx1 + o, TY0 - o), (tx1 + o, TY1 + o), (tx0 - o, TY1 + o)]
+    top_ = Vector((cx, cy, apex))
+    for (ax, ay), (bx_, by_) in zip(cs, cs[1:] + cs[:1]):
+        br.beam((ax, ay, zr0 + 0.08), (cx, cy, apex + 0.05), 0.32, 0.2, MAT['tin_sheet'], 0.0)
+        for k in (1, 2, 3):
+            f_ = k / 4
+            e_ = Vector((ax + (bx_ - ax) * f_, ay + (by_ - ay) * f_, zr0))
+            q = e_ + (top_ - e_) * 0.86
+            br.beam(tuple(e_ + Vector((0, 0, 0.1))), tuple(q + Vector((0, 0, 0.1))), 0.12, 0.1, MAT['tin_sheet'], 0.0)
+        a_, c_ = sorted((ax, bx_))
+        b_, d_ = sorted((ay, by_))
+        br.box(a_ - 0.12, b_ - 0.12, zr0 - 0.6, max(c_, a_ + 0.12) + 0.12, max(d_, b_ + 0.12) + 0.12, zr0 - 0.12, trim_h, 0.02)
+    # the crosses: on the tower roof (the user asked for it) and on the front gable (as in the picture)
+    cr = piece(f'{g}_Cross', g)
+    for x_, y_, z_, hgt, arm, t_ in ((cx, cy, apex - 0.6, 6.2, 3.4, 0.55), (xr, -1.05, RIDGE - 0.2, 4.6, 2.6, 0.45)):
+        cr.box(x_ - t_ / 2, y_ - t_ / 2, z_, x_ + t_ / 2, y_ + t_ / 2, z_ + hgt, trim, 0.04)
+        za_ = z_ + hgt * 0.68
+        cr.box(x_ - arm / 2, y_ - t_ / 2, za_ - t_ / 2, x_ + arm / 2, y_ + t_ / 2, za_ + t_ / 2, trim, 0.04)
+    # the Noon Bell, hung from a beam across the belfry, its wheel and rope
+    bl = piece(f'{g}_Bell', g)
+    za = BT - 2.4   # the bell's axle
+    bl.box(tx0 + 0.6, cy - 0.35, BT - 1.7, tx1 - 0.6, cy + 0.35, BT - 1.1, trim_h, 0.04)
+    for xx in (cx - 1.1, cx + 1.1):
+        bl.box(xx - 0.12, cy - 0.12, za, xx + 0.12, cy + 0.12, BT - 1.7, MAT['iron'], 0.0)
+    disc(bl, (cx - 1.4, cy, za), 0.16, 2.8, MAT['iron'], 8, 'X')
+    bl.box(cx - 1.1, cy - 0.5, za - 0.5, cx + 1.1, cy + 0.5, za + 0.4, MAT['brown_h'], 0.04)
+    zl = za - 0.5 - 3.6
+    bl.lathe((cx, cy, zl), [(0.0, 0.0), (2.1, 0.0), (2.16, 0.28), (1.9, 0.62), (1.52, 1.55), (1.34, 2.55), (1.3, 3.1),
+                            (1.02, 3.45), (0.0, 3.6)], MAT['bronze'], 28)
+    bl.lathe((cx, cy, zl + 0.15), [(0.0, 0.0), (0.35, 0.08), (0.45, 0.45), (0.35, 0.82), (0.0, 0.9)], MAT['iron'], 10)   # clapper
+    wx = cx + 1.75
+    ring(bl, (wx, cy, za), 1.5, 1.72, 0.22, MAT['brown_h'], 24, 'X')
+    for k in range(4):
+        an = PI / 4 + k * PI / 2
+        bl.beam((wx + 0.11, cy, za), (wx + 0.11, cy + 1.55 * math.cos(an), za + 1.55 * math.sin(an)), 0.18, 0.18, MAT['brown_h'], 0.0)
+    bl.box(wx + 0.04, cy + 1.62, TT + 1.0, wx + 0.18, cy + 1.76, za, MAT['rope'], 0.0)
+    # floors, the choir loft over the vestibule, its ladder from the nave
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, FL)
+    lo = piece(f'{g}_Loft', g)
+    floor_planks(lo, X + 0.25, X + W - 0.25, 0.25, LD, LF)
+    lo.box(X + 0.25, LD - 0.45, LF - 1.0, X + W - 0.25, LD, LF - 0.35, trim_h, 0.03)   # edge beam
+    for xx in (X + 9.6, X + 18.4):
+        post(lo, xx, LD - 0.35, FL, LF - 1.0, trim, 0.7)
+    for a_, c_ in ((X + 0.3, X + 2.6), (X + 6.0, X + W - 0.3)):   # a knee wall along the edge, open where the ladder comes up
+        lo.box(a_, LD - 0.25, LF, c_, LD, LF + 3.0, MAT['chap_y'], 0.02)
+        lo.box(a_, LD - 0.4, LF + 3.0, c_, LD + 0.1, LF + 3.25, trim_h, 0.02)
+    ld = piece(f'{g}_Ladder', g)
+    with ld.at(X + 8.4, LD + 0.35, 0.0, rz=PI / 2):
+        ladder(ld, 0.0, 2.8, 5.6, FL, LF)
+    # the chancel, a plain cross on the back wall
+    ch = piece(f'{g}_Chancel', g)
+    zc = FL + 1.4
+    ch.box(X + 0.3, 34.4, FL, X + W - 0.3, D - 0.3, zc, MAT['deck'], 0.03)
+    solid(ch, X + 0.3, 34.4, FL, X + W - 0.3, D - 0.3, zc)
+    ch.box(X + 9.0, 33.2, FL, X + 19.0, 34.4, FL + 0.7, MAT['deck'], 0.03)
+    solid(ch, X + 9.0, 33.2, FL, X + 19.0, 34.4, FL + 0.7)
+    ch.box(X + 13.7, D - 0.62, zc + 3.2, X + 14.3, D - 0.32, zc + 9.2, MAT['brown_v'], 0.02)
+    ch.box(X + 12.2, D - 0.62, zc + 6.8, X + 15.8, D - 0.32, zc + 7.4, MAT['brown_h'], 0.02)
+    # the notice board by the street: blank notices pinned on it (no lettering)
+    nb = piece(f'{g}_Board', g)
+    for xx in (X + 0.7, X + 6.7):
+        nb.box(xx - 0.2, -9.42, 0.0, xx + 0.2, -9.02, 6.9, MAT['brown_v'], 0.03)
+    sign_board(nb, X + 0.2, X + 7.2, 3.4, 6.6, None, 'ROCKEB.TTF', MAT['brown_h'], MAT['ink'], trim_h, y=-9.62)
+    for u0, z0_, w_, h_, rt in ((0.6, 4.5, 1.5, 1.8, 0.05), (2.5, 3.8, 1.3, 1.5, -0.06), (4.4, 4.3, 1.6, 1.9, 0.03), (2.7, 5.5, 1.2, 0.85, 0.0)):
+        nb.box(X + 0.2 + u0, -9.7, z0_, X + 0.2 + u0 + w_, -9.64, z0_ + h_, MAT['cream'], 0.0, rot=(0, rt, 0))
+    # lamps either side of the door
+    pr = piece(f'{g}_Props', 'Props')
+    for xx in (X + 9.6, X + 18.4):
+        lantern(pr, xx, -0.95, FL + 6.4)
+    grid(g, 'Vestibule', X, 0.0, FL, W, LD, LF - 1.0)
+    grid(g, 'Nave', X, LD, FL, W, D - LD, EAVE)
+    grid(g, 'Loft', X, 0.0, LF, W, LD, EAVE, tiles_over(X, 0.0, tx0, tx1, TY0, TY1))
+    grid(g, 'Belfry', tx0, TY0, TT, TX1 - TX0, TY1 - TY0, BT)
+    f = piece(f'{g}_Fit', 'Scale')
+    for y in (19.3, 23.0, 26.7, 30.4):
+        fit_pew(f, X + 1.0, X + 9.8, y, FL, 1)
+        fit_pew(f, X + 18.2, X + 27.0, y, FL, 1)
+    f.prism([(X + 12.4, zc), (X + 15.6, zc), (X + 15.6, zc + 4.0), (X + 12.4, zc + 4.4)], 'xz', 37.0, 38.8, MAT['brown_v'])   # pulpit
+    fit_cabinet(f, X + 2.0, 40.6, X + 6.4, 43.2, zc, 4.2)   # reed organ
+    fit_chair(f, X + 4.2, 39.2, zc, PI)
+    fit_stove(f, X + 25.0, 20.5, FL, EAVE + 2.6)
+    fit_table(f, X + 21.8, 3.0, X + 26.0, 7.4, FL)   # the Noon Bell's table in the vestibule
+    for k in range(4):
+        f.box(X + 22.4 + k * 0.7, 4.0, FL + 3.0, X + 22.9 + k * 0.7, 4.5, FL + 3.6, MAT['brass'], 0.0)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, z, rz in ((X + 14.0, 39.6, zc, PI), (X + 14.0, 25.0, FL, 0.2), (X + 5.0, 21.0, FL, 0.0), (X + 22.0, 28.5, FL, 0.0),
+                        (X + 24.0, 8.6, FL, PI), (X + 12.0, -3.6, FL, 0.3), (X + 3.6, -5.0, 0.0, -0.4)):
+        figure(sc, x, y, z, rz)
+    figure(piece(f'{g}_PeopleLoft', 'Scale'), X + 15.0, 14.6, LF, 0.0)
+    figure(piece(f'{g}_PeopleBelfry', 'Scale'), cx - 3.2, cy + 3.0, TT, 0.6)   # someone up at the bell
+
+
+# ---- the railway: track, depot, relay halt, telegraph line
+
+
+def track(b, x0, x1, y):
+    """Straight track along x: a ballast bank, ties every 2.8, two rails GAUGE apart (rail top at ZR)."""
+    b.prism([(y - 8.0, -0.3), (y + 8.0, -0.3), (y + 6.2, 0.55), (y - 6.2, 0.55)], 'yz', x0, x1, MAT['ballast'])
+    x = x0 + 1.0
+    while x < x1 - 0.6:
+        b.box(x - 0.55, y - 5.4, 0.5, x + 0.55, y + 5.4, 1.22, MAT['brown_y'], 0.04, rot=(0, 0, rng.gauss(0, 0.012)))
+        x += 2.8
+    for s in (-1, 1):
+        yc = y + s * GAUGE / 2
+        b.box(x0, yc - 0.38, 1.22, x1, yc + 0.38, 1.36, MAT['iron'], 0.0)       # foot
+        b.box(x0, yc - 0.09, 1.36, x1, yc + 0.09, 1.6, MAT['iron'], 0.0)        # web
+        b.box(x0, yc - 0.24, 1.6, x1, yc + 0.24, ZR - 0.05, MAT['iron'], 0.0)   # head
+        b.box(x0, yc - 0.2, ZR - 0.05, x1, yc + 0.2, ZR, MAT['rail_top'], 0.0)  # the bright running face
+
+
+def telegraph_pole(b, x, y):
+    b.lathe((x, y, 0.0), [(0.0, 0.0), (0.42, 0.0), (0.3, 23.2), (0.0, 23.3)], MAT['brown_v'], 10)
+    b.box(x - 0.25, y - 3.3, 21.4, x + 0.25, y + 3.3, 21.9, MAT['brown_h'], 0.03)
+    for dy in (-2.6, 2.6):
+        b.lathe((x, y + dy, 21.9), [(0.0, 0.0), (0.16, 0.0), (0.22, 0.25), (0.14, 0.5), (0.0, 0.55)], MAT['glass'], 8)
+
+
+def railway(x0, x1, y):
+    """The line: track, and a telegraph line on poles every 50 studs along the far side with two wires."""
+    track(piece('Track_Main', 'Track'), x0, x1, y)
+    tp = piece('Track_Poles', 'Track')
+    yp = y - 17.0
+    xs = list(range(int(x0) + 10, int(x1), 50))
+    for x in xs:
+        telegraph_pole(tp, x, yp)
+    for a, c in zip(xs, xs[1:]):
+        for dy in (-2.6, 2.6):
+            tp.beam((a, yp + dy, 22.3), (c, yp + dy, 22.3), 0.07, 0.07, MAT['iron'], 0.0)
+
+
+def track_segment(x0, y):
+    """Export: one SEG length of the line, with one telegraph pole and its wires on to the next pole (toward -x). The
+    game lays copies end to end and drops the wires of the copy at the end of the line (they are their own mesh).
+    Collision: the ballast bank, the ties and the rails as boxes (the mesh itself does not collide)."""
+    b = piece('Track_Main', 'Track', 'none')
+    track(b, x0, x0 + SEG, y)
+    solid(b, x0, y - 7.0, -0.3, x0 + SEG, y + 7.0, 0.5)
+    solid(b, x0, y - 5.4, 0.5, x0 + SEG, y + 5.4, 1.22)
+    for sgn in (-1, 1):
+        yc = y + sgn * GAUGE / 2
+        solid(b, x0, yc - 0.38, 1.22, x0 + SEG, yc + 0.38, ZR)
+    tp = piece('Track_Poles', 'Track', 'none')
+    yp, xp = y - 17.0, x0 + 10.0
+    telegraph_pole(tp, xp, yp)
+    solid(tp, xp - 0.42, yp - 0.42, 0.0, xp + 0.42, yp + 0.42, 21.4)
+    tw = piece('Track_Wires', 'Track', 'solo')
+    for dy in (-2.6, 2.6):
+        tw.beam((xp, yp + dy, 22.3), (xp - SEG, yp + dy, 22.3), 0.07, 0.07, MAT['iron'], 0.0)
+
+
+def water_tower(b, x, y, ztank=15.0, r=6.5, h=9.0):
+    """Railway water tank on a timber trestle: four splayed legs, X-bracing, a stave tank with iron hoops under a
+    tin cone, the spout swung up toward the track (it drops over a tender's hatch)."""
+    lx = r - 1.6
+    leg = lambda sx, sy, z: (x + sx * (lx + 0.9 * (1 - z / ztank)), y + sy * (lx + 0.9 * (1 - z / ztank)), z)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.beam(leg(sx, sy, 0.0), leg(sx, sy, ztank), 1.0, 1.0, MAT['brown_v'], 0.06)
+            solid(b, leg(sx, sy, 0)[0] - 0.6, leg(sx, sy, 0)[1] - 0.6, 0.0, leg(sx, sy, 0)[0] + 0.6, leg(sx, sy, 0)[1] + 0.6, ztank)
+    faces = [((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))]
+    for A, Bq in faces:
+        for z0, z1 in ((0.6, 7.6), (7.6, ztank - 0.6)):
+            b.beam(leg(*A, z0), leg(*Bq, z1), 0.3, 0.45, MAT['brown_h'], 0.02)
+            b.beam(leg(*Bq, z0), leg(*A, z1), 0.3, 0.45, MAT['brown_h'], 0.02)
+        b.beam(leg(*A, 7.6), leg(*Bq, 7.6), 0.4, 0.5, MAT['brown_h'], 0.02)
+    b.box(x - r - 0.4, y - r - 0.4, ztank - 0.7, x + r + 0.4, y + r + 0.4, ztank, MAT['brown_h'], 0.05)
+    b.lathe((x, y, ztank), [(0.0, 0.0), (r, 0.0), (r, h), (0.0, h)], MAT['brown_v'], 32)
+    for zz in (0.9, 3.2, 5.5, 7.8):
+        b.lathe((x, y, ztank + zz), [(0.0, 0.0), (r + 0.06, 0.0), (r + 0.06, 0.25), (0.0, 0.25)], MAT['iron'], 32)
+    b.lathe((x, y, ztank + h), [(0.0, 0.0), (r + 0.6, 0.0), (r + 0.6, 0.25), (0.35, 3.3), (0.0, 3.45)], MAT['tin'], 32)
+    a = math.radians(48)
+    p = Vector((x, y - r + 0.3, ztank + 1.6))
+    q = p + Vector((0.0, -9.0 * math.cos(a), 9.0 * math.sin(a)))
+    b.beam(p, q, 1.2, 1.2, MAT['tin'], 0.1)
+    b.box(x - 0.05, q.y - 0.05, q.z, x + 0.05, q.y + 0.05, ztank + h + 0.5, MAT['iron'], 0.0)   # the chain
+
+
+def baggage_cart(b, x, y, z=DECK, rz=0.0):
+    """A four-wheel baggage cart with a trunk and a crate on it."""
+    with b.at(x, y, z, rz=rz):
+        b.box(-3.0, -1.4, 1.4, 3.0, 1.4, 1.7, MAT['brown_h'], 0.04)
+        b.box(-3.0, -1.4, 1.7, -2.8, 1.4, 2.6, MAT['brown_h'], 0.03)
+        for sx in (-2.0, 2.0):
+            for sy in (-1, 1):
+                disc(b, (sx, sy * 1.5 - 0.1, 0.75), 0.75, 0.2, MAT['iron'], 12)
+        b.beam((3.0, 0.0, 1.55), (5.6, 0.0, 3.3), 0.25, 0.25, MAT['brown_h'], 0.02)
+        b.box(-2.4, -1.1, 1.7, 0.2, 1.1, 3.4, MAT['leather'], 0.08)
+        b.box(0.6, -1.0, 1.7, 2.6, 1.0, 3.0, MAT['brown_h'], 0.05)
+        solid(b, -3.0, -1.5, 0.0, 3.0, 1.5, 3.4)
+
+
+def platform(b, x0, x1, depth):
+    """A station platform: the boardwalk deck at DECK from the back edge (y 0) out to -depth, a ramp at each end."""
+    boardwalk(b, x0, x1, depth)
+    for xa, xb, xz in ((x0 - 3.0, x0, x0), (x1, x1 + 3.0, x1)):
+        b.prism([(xa, 0.0), (xb, 0.0), (xz, DECK)], 'xz', -depth, 0.0, MAT['deck'])
+        solid_beam(b, (xa if xz == x0 else xb, -depth / 2, -0.1), (xz, -depth / 2, DECK - 0.1), depth, 0.2)
+
+
+def post_sign(b, x0, x1, y, z0, z1, text):
+    """A name board on two posts facing the track (-y), for riders looking out of the train."""
+    for xx in (x0 + 0.5, x1 - 0.5):
+        b.box(xx - 0.22, y + 0.25, DECK - 0.2, xx + 0.22, y + 0.7, z1 + 0.5, MAT['brown_v'], 0.03)
+        solid(b, xx - 0.22, y + 0.25, DECK - 0.2, xx + 0.22, y + 0.7, z1 + 0.5)
+    sign_board(b, x0, x1, z0, z1, text, 'ROCKEB.TTF', MAT['cream'], MAT['ink'], MAT['brown_h'], y=y, letter=0.62)
+
+
+def depot(X, name='DUSTWATER'):
+    """Dustwater's railway station, the hero landmark where players arrive: one long story of grey board-and-batten
+    under a tin roof with deep eaves on knee braces, sheltering the platform 7 studs out. The waiting room with its
+    benches and the ticket window (tickets and fast travel), the agent's office with the telegraph bay looking up
+    and down the line (the daily-jobs window), the express room with its big sliding door. A long plank platform,
+    name boards on both gables and on posts by the track, a train-order board over the bay, a water tower past the
+    platform's end. 64 x 24 (16 x 6 tiles), 21 tall; the track centre runs 19.5 out from the front wall."""
+    g = 'Depot'
+    W, D, EAVE, PITCH = 64.0, 24.0, STORY, 30
+    mats = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'], door=MAT['brown_v'])
+    tp = math.tan(math.radians(PITCH))
+    RIDGE = EAVE + tp * D / 2
+    roofz = lambda y: RIDGE - tp * abs(y - D / 2)
+    # the platform side: waiting room by modules, the office round the bay, the express room
+    mods = [('plain', 4, None, False), ('window', 8, None, False), ('door', 8, 'glazed', False), ('window', 8, None, False)]
+    facade(g, g, X, 'bb', mats, [(0.0, mods)], [], lambda zb: DECK)
+    bx0, bx1, BY = X + 29.6, X + 38.4, 3.5
+    of = piece(f'{g}_Office', g, 'wall')
+    wall(of, 'bb', X + 28.0, X + 40.0, 0.0, EAVE, [(bx0, bx1, DECK, 11.0)], mats)
+    bay = piece(f'{g}_Bay', g, 'wall')
+    with bay.at(0.0, -BY, 0.0):
+        hs = [(bx0 + 0.7, bx0 + 4.1, 3.6, 9.6), (bx1 - 4.1, bx1 - 0.7, 3.6, 9.6)]
+        wall(bay, 'bb', bx0, bx1, 0.0, 11.0, hs, mats)
+        for hh in hs:
+            casing(bay, 'bb', hh, mats)
+            window_solid(bay, 'bb', hh)
+            window_sash(bay, hh, mats['trim'], (2, 2))
+        for e, s in ((bx0, -1), (bx1, 1)):
+            corner(bay, e, 0.0, 11.0, mats['trim'], s)
+    for ox, oy, rz in ((bx0, 0.0, -PI / 2), (bx1, -BY, PI / 2)):
+        with bay.at(ox, oy, 0.0, rz=rz):
+            hh = (0.6, 2.9, 3.6, 9.6)
+            wall(bay, 'bb', 0.0, BY, 0.0, 11.0, [hh], mats)
+            casing(bay, 'bb', hh, mats)
+            window_solid(bay, 'bb', hh)
+            window_sash(bay, hh, mats['trim'], (1, 2))
+    bay.box(bx0 - 0.4, -BY - 0.4, 11.0, bx1 + 0.4, 0.0, 11.35, MAT['brown_h'], 0.03)
+    ex = piece(f'{g}_Express', g, 'wall')
+    fd = (X + 48.0, X + 56.0, DECK, DECK + 10.0)
+    ew = (X + 42.2, X + 45.8, 4.2, 10.2)
+    wall(ex, 'bb', X + 40.0, X + W, 0.0, EAVE, [fd, ew], mats)
+    casing(ex, 'bb', fd, mats, sill=False)
+    door_frame(ex, fd, mats['trim'])
+    door_probe(ex, fd)
+    casing(ex, 'bb', ew, mats)
+    window_solid(ex, 'bb', ew)
+    window_sash(ex, ew, mats['trim'], (2, 2))
+    sl = piece(f'{g}_ExpressDoor', g, 'door')   # slid back along its track
+    plank_leaf(sl, X + 56.1, X + 64.1, DECK + 0.1, DECK + 10.2, -0.75, MAT['brown_v'], MAT['brown_h'])
+    sl.box(X + 47.0, -1.25, DECK + 10.4, X + 64.6, -0.9, DECK + 10.8, MAT['iron'], 0.02)
+    t = piece(f'{g}_Trim', g)
+    for x in (X, X + W):
+        corner(t, x, 0.0, EAVE, MAT['brown_v'], -1 if x == X else 1)
+    # gable ends, the road side, inside walls
+    gw = [(10.2, 13.8, 4.2, 10.2)]
+    side_wall(g, g, 'bb', mats, X, W, D, 0.0, gable_top(D, EAVE, PITCH), gw, right=gw)
+    rear_wall(g, g, 'bb', mats, X, W, D, 0.0, EAVE, [(a, a + 3.6, 4.2, 10.2) for a in (3.0, 20.0, 31.0, 44.0, 57.0)], doors=[(10.0, 16.0)])
+    inner_wall_y(f'{g}_WallTicket', g, X + 28.0, 0.3, D - 0.3, 0.0, EAVE, mats,
+                 [(6.0, 10.0, DECK + 3.4, DECK + 7.0), (16.0, 22.0, DECK, DECK + 9.0)])
+    inner_wall_y(f'{g}_WallExpress', g, X + 40.0, 0.3, D - 0.3, 0.0, EAVE, mats, [(15.0, 21.0, DECK, DECK + 9.0)])
+    tw = piece(f'{g}_TicketWindow', g)
+    tw.box(X + 26.8, 5.8, DECK + 3.2, X + 29.6, 10.2, DECK + 3.45, MAT['brown_h'], 0.03)   # the counter through the window
+    with tw.at(X + 28.0, D - 0.3, 0.0, rz=-PI / 2):
+        bars(tw, (D - 0.3 - 10.0, D - 0.3 - 6.0, DECK + 4.0, DECK + 7.0), 0.1, 0.55)
+    floor_planks(piece(f'{g}_Floor', g), X + 0.25, X + W - 0.25, 0.25, D - 0.25, DECK)
+    # the roof: deep eaves on the platform side, braces under them, exposed rafter tails
+    r = piece(f'{g}_Roof', g)
+    xa, xb = X - 2.0, X + W + 2.0
+    FY, BYK = -7.0, D + 3.0   # how far the eaves reach
+    tin_slope(r, (xa, D / 2, RIDGE), (xb - xa, 0.0, 0.0), (0.0, FY - D / 2, -tp * (D / 2 - FY)))
+    tin_slope(r, (xa, D / 2, RIDGE), (xb - xa, 0.0, 0.0), (0.0, BYK - D / 2, -tp * (BYK - D / 2)))
+    r.box(xa, D / 2 - 0.45, RIDGE - 0.1, xb, D / 2 + 0.45, RIDGE + 0.32, MAT['tin'], 0.1)
+    for ye in (FY, BYK):
+        r.beam((xa, ye, roofz(ye) - 0.35), (xb, ye, roofz(ye) - 0.35), 0.18, 0.7, MAT['brown_h'])   # fascia
+    for xe in (xa, xb):   # barge boards
+        for ye in (FY, BYK):
+            r.beam((xe, D / 2, RIDGE - 0.25), (xe, ye, roofz(ye) - 0.25), 0.22, 0.8, MAT['brown_h'])
+    x = X + 0.2
+    while x < X + W:
+        r.beam((x, 0.0, roofz(0.0) - 0.3), (x, FY + 0.2, roofz(FY + 0.2) - 0.3), 0.28, 0.5, MAT['brown_y'])
+        x += 2.6
+    for x in [X + 0.4] + [X + 8.0 * k for k in range(1, 8)] + [X + W - 0.4]:
+        if bx0 - 0.5 < x < bx1 + 0.5:
+            continue
+        r.beam((x, -0.2, 8.6), (x, -4.8, roofz(-4.8) - 0.55), 0.32, 0.4, MAT['brown_h'], up=(1, 0, 0))   # knee brace
+    # name boards on both gables (the letters face out of the ends)
+    for gx, rz in ((X, -PI / 2), (X + W, PI / 2)):
+        nb = piece(f'{g}_SignGable{"L" if rz < 0 else "R"}', g)
+        with nb.at(gx, D / 2, 0.0, rz=rz):
+            sign_board(nb, -5.5, 5.5, 14.8, 17.2, None, 'ROCKEB.TTF', MAT['cream'], MAT['ink'], MAT['brown_h'])
+        out = Vector((math.cos(rz - PI / 2), math.sin(rz - PI / 2), 0.0))   # -y turned by rz
+        letters(f'{nb.name}_Text', name, Vector((gx, D / 2, 16.0)) + out * 0.42, 1.5, 9.6, MAT['ink'], rz)
+    # the platform, its signs, the train-order board, the water tower
+    pl = piece(f'{g}_Platform', g)
+    platform(pl, X - 16.0, X + W + 24.0, 13.0)
+    ps = piece(f'{g}_SignPosts', g)
+    post_sign(ps, X - 10.0, X + 2.0, -10.6, 5.0, 7.2, name)   # back from the edge: the cars overhang it
+    post_sign(ps, X + W + 6.0, X + W + 18.0, -10.6, 5.0, 7.2, name)
+    to = piece(f'{g}_OrderBoard', g)
+    mx = (bx0 + bx1) / 2
+    to.lathe((mx, -BY - 0.25, 11.35), [(0.0, 0.0), (0.24, 0.0), (0.2, 11.5), (0.0, 11.6)], MAT['iron'], 10)
+    for s in (-1, 1):
+        a, c = sorted((mx + s * 0.35, mx + s * 4.2))
+        to.box(a, -BY - 0.45, 21.6, c, -BY - 0.3, 22.6, MAT['red_ink'], 0.02)
+    wt = piece(f'{g}_WaterTower', g)
+    water_tower(wt, X + W + 56.0, -4.0)
+    pr = piece(f'{g}_Props', 'Props')
+    bench(pr, X + 1.0, -1.6, 6.0)
+    bench(pr, X + 20.5, -1.6, 6.0)
+    bench(pr, X + 58.0, -1.6, 5.0)
+    baggage_cart(pr, X + 52.0, -6.5, DECK, 0.1)
+    for x0, y0 in ((X - 6.0, -4.0), (X - 3.4, -3.6)):
+        crate(pr, x0, y0, DECK)
+    for x in (X + 12.0, X + 45.0):
+        lantern(pr, x, -0.3, 10.0)
+    f = piece(f'{g}_Fit', 'Scale')
+    for x0, x1 in ((X + 3.0, X + 12.0), (X + 16.0, X + 25.0)):   # back-to-back benches in the waiting room
+        fit_pew(f, x0, x1, 12.0, DECK, -1)
+        fit_pew(f, x0, x1, 12.3, DECK, 1)
+    fit_stove(f, X + 8.2, 20.5, DECK, EAVE)
+    fit_counter(f, X + 28.4, 4.0, X + 30.8, 12.0, DECK)              # ticket counter
+    fit_table(f, bx0 + 0.6, -3.0, bx1 - 0.6, -1.0, DECK)              # the telegraph table in the bay
+    f.box(X + 33.4, -2.4, DECK + 3.0, X + 34.6, -1.6, DECK + 3.5, MAT['brass'], 0.02)
+    fit_chair(f, X + 34.0, 0.6, DECK)
+    fit_shelves(f, X + 30.0, D - 2.8, X + 38.0, D - 0.4, DECK, 8.0, 4)   # pigeonholes
+    for x0, y0 in ((X + 42.0, 18.0), (X + 44.6, 18.4), (X + 58.0, 16.0), (X + 58.0, 19.0), (X + 43.0, 3.0)):
+        crate(f, x0, y0, DECK)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 6.0, -6.0, 0.6), (X + 9.5, -9.5, 2.6), (X + 24.0, -5.0, -0.4), (X + 34.0, -1.6, PI), (X + 52.0, -9.8, 0.0),
+                     (X + 8.0, 9.6, 0.0), (X + 20.0, 15.0, PI), (X + 26.0, 8.0, -PI / 2), (X + 50.0, 10.0, 0.4)):
+        figure(sc, x, y, DECK, rz)
+
+
+def halt(X, name='RELAY'):
+    """A relay halt for the stations out on the line (Relay, Boot Hill and the rest): the depot's plank platform,
+    48 long, a three-sided board shelter open toward the track with a bench and the name along its roof, and a name
+    board on posts at the platform edge."""
+    g = 'Halt'
+    PL, PD = 48.0, 13.0
+    mats = dict(wall=MAT['wood_v'], batten=MAT['wood_v'], trim=MAT['brown_v'])
+    pl = piece(f'{g}_Platform', g)
+    platform(pl, X, X + PL, PD)
+    x0, x1, yf = X + 16.0, X + 32.0, -8.0
+    zl, zh = 9.1, 10.7   # wall tops at the back and at the front, the roof 0.1 over them
+    sh = piece(f'{g}_Shelter', g, 'wall')
+    with sh.at(x1, 0.0, 0.0, rz=PI):   # back wall, its outside facing away from the track
+        wall(sh, 'bb', 0.0, x1 - x0, DECK - 0.2, zl, [], mats)
+    for ox, oy, rz, tf in ((x0, 0.0, -PI / 2, lambda xl: zl + (zh - zl) * xl / -yf), (x1, yf, PI / 2, lambda xl: zh - (zh - zl) * xl / -yf)):
+        with sh.at(ox, oy, 0.0, rz=rz):
+            wall(sh, 'bb', 0.0, -yf, DECK - 0.2, tf, [(2.6, 5.4, 4.6, 8.0)], mats)
+            corner(sh, 0.0 if rz > 0 else -yf, DECK - 0.2, zh - 0.1, mats['trim'], -1 if rz > 0 else 1)
+    for px in (x0 + 0.4, x1 - 0.4):
+        post(sh, px, yf + 0.4, DECK, zh - 0.9, MAT['brown_v'], 0.6)
+        solid(sh, px - 0.3, yf + 0.1, DECK, px + 0.3, yf + 0.7, zh - 0.9)
+    sh.box(x0, yf, zh - 0.9, x1, yf + 0.8, zh - 0.1, MAT['brown_h'], 0.04)   # front beam
+    r = piece(f'{g}_Roof', g)
+    tin_slope(r, (x0 - 0.6, yf - 1.0, zh + 0.3), (x1 - x0 + 1.2, 0.0, 0.0), (0.0, -yf + 1.8, -0.2 * (-yf + 1.8)))
+    sign_board(r, x0 + 1.5, x1 - 1.5, zh + 0.5, zh + 2.6, name, 'ROCKEB.TTF', MAT['cream'], MAT['ink'], MAT['brown_h'], y=yf - 1.2)
+    for xx in (x0 + 2.0, x1 - 2.0):
+        r.box(xx - 0.15, yf - 1.05, zh - 0.1, xx + 0.15, yf - 0.85, zh + 0.6, MAT['brown_v'], 0.02)
+    ps = piece(f'{g}_SignPosts', g)
+    post_sign(ps, X + 2.0, X + 12.0, -10.6, 5.0, 7.0, name)
+    post_sign(ps, X + PL - 12.0, X + PL - 2.0, -10.6, 5.0, 7.0, name)
+    pr = piece(f'{g}_Props', 'Props')
+    bench(pr, x0 + 2.0, -1.8, 12.0)
+    for x0_, y0 in ((X + 38.0, -4.0), (X + 40.4, -3.4)):
+        crate(pr, x0_, y0, DECK)
+    barrel(pr, X + 43.5, -2.2, DECK)
+    sc = piece(f'{g}_People', 'Scale')
+    for x, y, rz in ((X + 22.0, -3.8, 0.2), (X + 28.0, -10.0, -0.6), (X + 8.0, -8.0, 1.2)):
+        figure(sc, x, y, DECK, rz)
+
+
+# ---- the train (1.5 studs a foot: wide enough inside for players and the camera)
+
+
+def wheelset(b, x, y, r, m):
+    """One axle with two solid wheels: treads on the rails, flanges inside, hubs outside."""
+    zc = ZR + r
+    t = 0.7
+    for s in (-1, 1):
+        y0 = y + s * GAUGE / 2 - t / 2
+        disc(b, (x, y0, zc), r, t, m, 20)
+        ring(b, (x, y0 - 0.2 if s > 0 else y0 + t, zc), r - 0.5, r + 0.28, 0.2, m, 20)
+        disc(b, (x, y0 + t if s > 0 else y0 - 0.3, zc), 0.6, 0.3, MAT['iron'], 10)
+    disc(b, (x, y - GAUGE / 2, zc), 0.35, GAUGE, MAT['iron'], 8)
+
+
+def drivers(b, x, y, r, m, phase, pin=None):
+    """A pair of spoked driving wheels on their axle: tyres on the rails, 14 spokes, a counterweight opposite the
+    crank, the crank pin standing out (pin: its length per side). phase: crank angle per side (-1, +1)."""
+    zc = ZR + r
+    t = 0.75
+    for s in (-1, 1):
+        yc = y + s * GAUGE / 2
+        y0 = yc - t / 2
+        ring(b, (x, y0, zc), r - 0.5, r, t, m, 32)
+        disc(b, (x, y0 + 0.05, zc), 1.0, t - 0.1, m)
+        for k in range(14):
+            a = 2 * PI * k / 14
+            b.beam((x + 0.9 * math.cos(a), yc, zc + 0.9 * math.sin(a)),
+                   (x + (r - 0.4) * math.cos(a), yc, zc + (r - 0.4) * math.sin(a)), 0.3, 0.42, m, 0.0, up=(0, 1, 0))
+        ph = phase[s]
+        arc = lambda rr, a0, a1: [(x + rr * math.cos(a0 + (a1 - a0) * k / 8), zc + rr * math.sin(a0 + (a1 - a0) * k / 8)) for k in range(9)]
+        b.prism(arc(r - 0.45, ph + PI - 0.75, ph + PI + 0.75) + arc(1.1, ph + PI + 0.75, ph + PI - 0.75), 'xz', yc - 0.24, yc + 0.24, m)
+        px, pz = x + 2.2 * math.cos(ph), zc + 2.2 * math.sin(ph)
+        L = (pin or {}).get(s, 0.75)
+        disc(b, (px, y0 + t if s > 0 else y0 - L, pz), 0.38, L, MAT['iron'], 10)
+        ring(b, (x, y0 - 0.22 if s > 0 else y0 + t, zc), r - 0.6, r + 0.32, 0.22, m, 32)
+    disc(b, (x, y - GAUGE / 2, zc), 0.45, GAUGE, MAT['iron'], 10)
+
+
+def truck(b, xc, y, r=2.0, wb=5.4, m=None):
+    """A four-wheel arch-bar truck: two wheelsets, iron side frames outside the wheels, journal boxes, a bolster
+    whose top is at ZR + r + 1.7."""
+    m = m or MAT['loco_black']
+    for dx in (-wb / 2, wb / 2):
+        wheelset(b, xc + dx, y, r, m)
+    zc = ZR + r
+    for s in (-1, 1):
+        a, c = sorted((y + s * (GAUGE / 2 + 0.8), y + s * (GAUGE / 2 + 1.1)))
+        b.box(xc - wb / 2 - 1.3, a, zc - 0.45, xc + wb / 2 + 1.3, c, zc - 0.1, m, 0.03)
+        b.box(xc - wb / 2 - 0.9, a, zc + 0.95, xc + wb / 2 + 0.9, c, zc + 1.3, m, 0.03)
+        for dx in (-wb / 2, wb / 2):
+            b.box(xc + dx - 0.55, a - 0.1, zc - 0.55, xc + dx + 0.55, c + 0.1, zc + 0.95, m, 0.05)
+        b.box(xc - 0.7, a, zc - 0.45, xc + 0.7, c, zc + 1.3, m, 0.03)
+    b.box(xc - 0.8, y - GAUGE / 2 - 0.8, zc + 1.0, xc + 0.8, y + GAUGE / 2 + 0.8, zc + 1.7, MAT['brown_h'], 0.05)
+
+
+def loco(fx, y):
+    """A 4-4-0 locomotive after the user's three reference trains (12-03), made more locomotive-like on their ask:
+    a smooth grey boiler with black bands on a black frame, the smokebox with a dished door on two hinges and its
+    dart, a ring of bolts and a hand rail; a big box headlamp on a bracket; a cone stack; rounded steam and sand
+    domes, the brass bell and whistle; outside steam pipes, sand pipes to the rails, feed pipes to the check
+    valves, an air pump; black cylinders with bright covers, valve rods, the reverse rod; spoked drivers and
+    leading wheels; running boards sweeping down to the front deck, marker lamps, the coupler and the pilot. A
+    brown wooden cab you can stand in, a gold-lined maroon panel each side, an arched roof with a vent and lamps.
+    No lettering or numbers. Faces +x with the pilot's tip at fx. Returns the x of the cab's back, where the
+    tender couples."""
+    L = 49.5
+    x0 = fx - L
+    u = lambda v: x0 + v
+    lo = piece('Train_Loco', 'Train')
+    cab = piece('Train_LocoCab', 'Train')
+    blk, brass, iron = MAT['loco_black'], MAT['brass'], MAT['iron']
+    rus, mar = MAT['russia'], MAT['maroon']   # sheet-iron jacket, maroon firebox and cab panels
+    ZB, RB = ZR + 10.5, 3.2        # boiler centre line and radius
+    # export collision (the meshes do not collide): wheels and frames, boiler, smokebox and stack, the pilot
+    solid(lo, u(0.5), y - 5.2, ZR - 1.9, u(44.0), y + 5.2, ZR + 5.6)
+    solid(lo, u(10.0), y - RB, ZB - RB, u(40.0), y + RB, ZB + RB)
+    solid(lo, u(40.0), y - RB - 0.3, ZB - RB - 0.3, u(45.2), y + RB + 0.3, ZB + RB + 0.3)
+    solid(lo, u(38.5), y - 1.2, ZB + RB, u(41.5), y + 1.2, ZR + 21.0)
+    solid(lo, u(44.0), y - 4.6, ZR - 1.5, u(L), y + 4.6, ZR + 3.0)
+    RS = RB + 0.3                  # smokebox radius
+    top = ZB + RB - 0.25           # where the domes sit
+    for s in (-1, 1):   # frames
+        a, c = sorted((y + s * 2.55, y + s * 2.95))
+        lo.box(u(0.5), a, ZR + 2.6, u(44.0), c, ZR + 5.6, blk, 0.05)
+    D1, D2, RD = 13.0, 23.0, 4.2
+    phase = {-1: 0.0, 1: PI / 2}   # the two sides quartered
+    drivers(lo, u(D1), y, RD, blk, phase, pin={-1: 1.3, 1: 1.3})
+    drivers(lo, u(D2), y, RD, blk, phase)
+    for xt in (33.5, 39.0):
+        spoked(lo, u(xt), y, 1.9, blk)
+    lo.box(u(32.4), y - 2.3, ZR + 2.35, u(40.1), y + 2.3, ZR + 2.9, blk, 0.04)   # leading truck frame
+    # cylinders: black lagging, bright bands and covers, the valve chest and its rod, crosshead and rods
+    ZC = ZR + 5.4
+    for s in (-1, 1):
+        yc = y + s * 4.85
+        lo.lathe((u(32.8), yc, ZC), [(0.0, 0.0), (1.6, 0.0), (1.6, 5.8), (0.0, 5.8)], blk, 32, 'X', smooth=True)
+        for v in (0.9, 4.65):
+            lo.lathe((u(32.8 + v), yc, ZC), [(0.0, 0.0), (1.66, 0.0), (1.66, 0.25), (0.0, 0.25)], rus, 32, 'X', smooth=True)
+        lo.lathe((u(38.6), yc, ZC), [(0.0, 0.0), (1.62, 0.0), (1.62, 0.22), (1.35, 0.42), (0.7, 0.58), (0.0, 0.62)], iron, 32, 'X', smooth=True)
+        lo.lathe((u(32.55), yc, ZC), [(0.0, 0.0), (1.64, 0.0), (1.64, 0.25), (0.0, 0.25)], iron, 32, 'X', smooth=True)
+        lo.lathe((u(32.1), yc, ZC), [(0.0, 0.0), (0.42, 0.0), (0.42, 0.45), (0.0, 0.45)], iron, 12, 'X', smooth=True)   # gland
+        a, c = sorted((y + s * 4.0, y + s * 5.7))
+        lo.box(u(33.3), a, ZC + 1.2, u(38.1), c, ZC + 2.4, blk, 0.06)                   # valve chest
+        lo.box(u(33.1), a - 0.1, ZC + 2.4, u(38.3), c + 0.1, ZC + 2.6, iron, 0.03)         # its lid
+        lo.box(u(29.6), yc - 0.1, ZC + 1.7, u(33.3), yc + 0.1, ZC + 1.9, iron, 0.0)         # valve rod
+        lo.box(u(29.4), yc - 0.14, ZC + 1.6, u(29.8), yc + 0.14, ZR + 8.5, iron, 0.02)      # its hanger
+        for dz in (-0.55, 0.55):
+            lo.box(u(26.0), yc - 0.12, ZC + dz - 0.1, u(32.9), yc + 0.12, ZC + dz + 0.1, iron, 0.0)   # guides
+        ph = phase[s]
+        px, pz = u(D1) + 2.2 * math.cos(ph), ZR + RD + 2.2 * math.sin(ph)
+        xh = px + math.sqrt(14.0 ** 2 - (ZC - pz) ** 2)
+        lo.box(xh - 0.55, yc - 0.3, ZC - 0.45, xh + 0.55, yc + 0.3, ZC + 0.45, iron, 0.04)            # crosshead
+        lo.box(xh, yc - 0.1, ZC - 0.1, u(32.8), yc + 0.1, ZC + 0.1, iron, 0.0)                         # piston rod
+        lo.beam((xh, yc, ZC), (px, yc, pz), 0.6, 0.3, iron, 0.03, up=(0, 1, 0))                        # main rod
+        lo.beam((px, y + s * 4.3, pz), (u(D2) + 2.2 * math.cos(ph), y + s * 4.3, pz), 0.5, 0.3, iron, 0.03, up=(0, 1, 0))
+        # outside steam pipe from the smokebox, through the running board, into the valve chest
+        pipe(lo, [(u(37.2), y + s * 3.0, ZB - 0.7), (u(36.9), y + s * 3.9, ZB - 1.3), (u(36.4), y + s * 4.6, ZR + 8.6),
+                  (u(36.1), y + s * 4.8, ZC + 2.5)], 0.4, blk, 12)
+        # sand pipe from the sand dome down the boiler, through the board, to the rail ahead of the front driver
+        pipe(lo, [(u(19.8), y + s * 1.4, top + 0.1), (u(20.6), y + s * 2.4, ZB + 2.3), (u(23.5), y + s * 3.25, ZB + 0.75),
+                  (u(26.5), y + s * 3.45, ZB - 1.0), (u(28.0), y + s * 3.5, ZR + 8.4), (u(28.1), y + s * 3.5, ZR + 0.8)], 0.12, iron)
+        # feed pipe from the cab to the check valve on the boiler side
+        pipe(lo, [(u(10.2), y + s * 3.1, ZB - 1.55), (u(20.3), y + s * 3.1, ZB - 1.55), (u(20.9), y + s * 3.25, ZB - 0.6),
+                  (u(21.0), y + s * 3.3, ZB - 0.2)], 0.15, iron)
+        a, c = sorted((y + s * 3.0, y + s * 3.55))
+        lo.box(u(20.6), a, ZB - 0.35, u(21.4), c, ZB + 0.35, iron, 0.06)                       # check valve
+        lo.lathe((u(21.0), y + s * 3.3, ZB + 0.35), [(0.0, 0.0), (0.3, 0.0), (0.25, 0.3), (0.0, 0.38)], brass, 10, smooth=True)
+    lo.box(u(33.6), y - 3.4, ZR + 4.0, u(38.0), y + 3.4, ZB - 1.0, blk, 0.06)                          # saddle
+    # boiler, bands, smokebox
+    lo.lathe((u(9.8), y, ZB), [(0.0, 0.0), (RB, 0.0), (RB, 26.4), (0.0, 26.4)], rus, 48, 'X', smooth=True)
+    lo.lathe((u(9.9), y, ZB), [(0.0, 0.0), (RB + 0.04, 0.0), (RB + 0.04, 3.6), (0.0, 3.6)], mar, 48, 'X', smooth=True)   # maroon by the cab
+    for v in (14.0, 19.6, 25.0, 30.6):
+        lo.lathe((u(v), y, ZB), [(0.0, 0.0), (RB + 0.07, 0.0), (RB + 0.07, 0.35), (0.0, 0.35)], blk, 48, 'X', smooth=True)
+    lo.lathe((u(36.0), y, ZB), [(0.0, 0.0), (RS, 0.0), (RS, 7.4), (0.0, 7.4)], blk, 48, 'X', smooth=True)
+    lo.box(u(8.4), y - 2.45, ZR + 3.0, u(15.6), y + 2.45, ZB - 0.5, mar, 0.06)                          # firebox
+    # the smokebox front: a ring of bolts, the dished door on two hinges, its dart, a hand rail round it
+    xf = u(43.4)
+    lo.lathe((xf, y, ZB), [(0.0, 0.0), (RS + 0.05, 0.0), (RS + 0.05, 0.22), (0.0, 0.22)], blk, 48, 'X', smooth=True)
+    dish = [(2.6, 0.0), (2.6, 0.2), (2.4, 0.38), (1.9, 0.56), (1.2, 0.7), (0.5, 0.77), (0.0, 0.79)]
+    lo.lathe((xf + 0.2, y, ZB), [(0.0, 0.0)] + dish, blk, 48, 'X', smooth=True)
+    for k in range(16):
+        a = 2 * PI * (k + 0.5) / 16
+        disc(lo, (xf + 0.22, y + 2.95 * math.cos(a), ZB + 2.95 * math.sin(a)), 0.13, 0.1, iron, 6, 'X')
+
+    def face_x(rr):   # the front surface at radius rr from the centre
+        if rr > 2.6:
+            return xf + 0.22
+        for (r1, d1), (r2, d2) in zip(dish[1:], dish[2:]):
+            if r2 <= rr <= r1:
+                return xf + 0.2 + d1 + (d2 - d1) * (r1 - rr) / (r1 - r2)
+        return xf + 0.99
+    for zz in (0.95, -0.95):
+        pts = [(face_x(math.hypot(t, zz)) + 0.07, y + t, ZB + zz) for t in (-3.15, -2.4, -1.6, -0.8, 0.1)]
+        for p0, p1 in zip(pts, pts[1:]):
+            lo.beam(p0, p1, 0.36, 0.12, iron, 0.0, up=(1, 0, 0))                                   # hinge strap
+        lo.lathe((xf + 0.4, y - 3.2, ZB + zz - 0.3), [(0.0, 0.0), (0.17, 0.0), (0.17, 0.6), (0.0, 0.6)], iron, 8, smooth=True)
+    xd = xf + 0.99
+    lo.lathe((xd, y, ZB), [(0.0, 0.0), (0.4, 0.0), (0.3, 0.35), (0.0, 0.42)], iron, 12, 'X', smooth=True)   # the dart
+    lo.box(xd + 0.3, y - 0.95, ZB - 0.09, xd + 0.48, y + 0.95, ZB + 0.09, iron, 0.02)
+    for yy in (-0.95, 0.95):
+        disc(lo, (xd + 0.3, y + yy, ZB), 0.16, 0.25, iron, 8, 'X')
+    arc = [(xf + 0.55, y + 3.05 * math.cos(math.radians(a)), ZB + 3.05 * math.sin(math.radians(a))) for a in range(28, 153, 8)]
+    pipe(lo, arc, 0.08, iron, 6)                                                                     # hand rail
+    for q in (arc[0], arc[-1]):
+        lo.box(xf + 0.2, q[1] - 0.06, q[2] - 0.06, q[0], q[1] + 0.06, q[2] + 0.06, iron, 0.0)
+    # domes, bell, whistle, stack
+    lo.lathe((u(27.0), y, top), [(0.0, -1.0), (2.3, -1.0), (2.3, -0.05), (1.98, 0.3), (1.78, 0.5), (1.72, 1.5), (1.7, 2.15), (1.6, 2.6),
+                                 (1.4, 2.95), (1.08, 3.2), (0.6, 3.35), (0.0, 3.4)], blk, 32, smooth=True)   # steam dome
+    lo.lathe((u(19.0), y, top), [(0.0, -1.0), (1.9, -1.0), (1.9, -0.05), (1.62, 0.25), (1.46, 0.42), (1.42, 1.1), (1.4, 1.5), (1.3, 1.85),
+                                 (1.1, 2.1), (0.8, 2.25), (0.4, 2.33), (0.0, 2.36)], blk, 28, smooth=True)   # sand dome
+    for s in (-1, 1):   # the bell on its yoke
+        lo.box(u(22.8), y + s * 1.05 - 0.1, top, u(23.2), y + s * 1.05 + 0.1, top + 2.7, brass, 0.0)
+    lo.box(u(22.8), y - 1.15, top + 2.5, u(23.2), y + 1.15, top + 2.8, brass, 0.0)
+    lo.lathe((u(23.0), y, top + 0.6), [(0.0, 0.0), (0.95, 0.0), (0.8, 0.3), (0.62, 1.1), (0.5, 1.6), (0.0, 1.75)], brass, 24, smooth=True)
+    lo.lathe((u(11.2), y, top), [(0.0, 0.0), (0.3, 0.0), (0.25, 1.4), (0.38, 1.5), (0.38, 2.3), (0.22, 2.45), (0.0, 2.55)], brass, 16, smooth=True)
+    lo.lathe((u(40.0), y, ZB + 3.0), [(0.0, 0.0), (1.05, 0.0), (1.0, 1.9), (1.25, 2.5), (2.2, 6.4), (2.3, 6.7), (0.0, 6.7)], rus, 32, smooth=True)   # cone stack
+    lo.lathe((u(40.0), y, ZB + 3.0), [(0.0, 0.0), (1.55, 0.0), (1.55, 0.7), (1.3, 1.0), (1.2, 1.1), (0.0, 1.1)], blk, 32, smooth=True)
+    lo.lathe((u(40.0), y, ZB + 9.6), [(0.0, 0.0), (2.42, 0.0), (2.42, 0.5), (2.15, 0.7), (0.0, 0.7)], blk, 32, smooth=True)
+    # the headlamp: a big box lamp on a bracket over the smokebox front, a curved roof, a chimney, a brass-rimmed lens
+    zl = ZB + 3.65
+    lo.box(u(41.7), y - 1.05, ZB + 3.2, u(44.0), y + 1.05, zl, blk, 0.04)
+    lo.box(u(42.1), y - 1.4, zl, u(45.1), y + 1.4, zl + 2.8, blk, 0.08)
+    lo.prism([(y - 1.65, zl + 2.8), (y + 1.65, zl + 2.8), (y + 1.65, zl + 3.0), (y + 0.9, zl + 3.5), (y, zl + 3.68),
+              (y - 0.9, zl + 3.5), (y - 1.65, zl + 3.0)], 'yz', u(41.9), u(45.35), blk)
+    lo.lathe((u(42.9), y, zl + 3.5), [(0.0, 0.0), (0.32, 0.0), (0.3, 0.8), (0.5, 0.95), (0.45, 1.15), (0.0, 1.2)], blk, 12, smooth=True)
+    lo.lathe((u(45.1), y, zl + 1.4), [(0.0, 0.0), (1.2, 0.0), (1.2, 0.22), (0.0, 0.22)], brass, 32, 'X', smooth=True)
+    lo.lathe((u(45.32), y, zl + 1.4), [(0.0, 0.0), (0.98, 0.0), (0.98, 0.06), (0.0, 0.06)], MAT['glass'], 32, 'X')
+    for s in (-1, 1):   # blank side glasses (no number)
+        a, c = sorted((y + s * 1.4, y + s * 1.46))
+        lo.box(u(42.6), a, zl + 0.6, u(44.6), c, zl + 2.2, MAT['glass'], 0.0)
+    # running boards over the drivers with a valance, sweeping down to the front deck; hand rails along the boiler
+    for s in (-1, 1):
+        a, c = sorted((y + s * 3.3, y + s * 5.4))
+        lo.box(u(9.8), a, ZR + 8.5, u(38.6), c, ZR + 8.75, blk, 0.02)
+        a2, c2 = sorted((y + s * 5.28, y + s * 5.45))
+        lo.box(u(9.8), a2, ZR + 7.85, u(38.6), c2, ZR + 8.5, blk, 0.0)
+        lo.beam((u(38.55), y + s * 4.35, ZR + 8.62), (u(42.7), y + s * 4.35, ZR + 4.5), 2.1, 0.25, blk, 0.02)
+        hy = y + s * 3.6
+        lo.lathe((u(11.0), hy, ZB + 1.5), [(0.0, 0.0), (0.09, 0.0), (0.09, 31.0), (0.0, 31.0)], iron, 8, 'X', smooth=True)
+        for v in (12.0, 20.0, 28.0, 35.0, 41.5):
+            a, c = sorted((y + s * 2.8, hy))
+            lo.box(u(v) - 0.06, a, ZB + 1.44, u(v) + 0.06, c, ZB + 1.56, iron, 0.0)
+    lo.box(u(42.6), y - 4.9, ZR + 4.4, u(44.6), y + 4.9, ZR + 4.6, blk, 0.03)          # front deck
+    # the air pump on the left side, standing on the running board, its steam pipe to the boiler
+    px_, py_ = u(17.6), y - 4.6
+    lo.lathe((px_, py_, ZR + 8.75), [(0.0, 0.0), (0.75, 0.0), (0.75, 1.3), (0.55, 1.45), (0.55, 2.0), (0.8, 2.15), (0.8, 3.6),
+                                      (0.6, 3.85), (0.0, 3.95)], iron, 20, smooth=True)
+    pipe(lo, [(px_, py_ + 0.4, ZB + 2.05), (px_ + 0.3, y - 3.4, ZB + 2.3), (px_ + 0.6, y - 2.4, ZB + 2.2)], 0.12, iron)
+    # the reverse rod on the right side, from the cab along the running board to its lifting arm
+    yr = y + 4.9
+    lo.box(u(10.0), yr - 0.08, ZR + 9.35, u(29.6), yr + 0.08, ZR + 9.55, iron, 0.0)
+    lo.box(u(29.4), yr - 0.12, ZR + 8.75, u(29.8), yr + 0.12, ZR + 9.6, iron, 0.02)
+    # the front: beam, marker lamps, coupler, pilot
+    lo.box(u(43.6), y - 4.9, ZR + 2.6, u(44.5), y + 4.9, ZR + 4.4, blk, 0.06)
+    for s in (-1, 1):
+        lx, ly = u(43.9), y + s * 4.4
+        lo.lathe((lx, ly, ZR + 4.6), [(0.0, 0.0), (0.32, 0.0), (0.32, 0.2), (0.0, 0.2)], blk, 10)
+        lo.lathe((lx, ly, ZR + 4.8), [(0.0, 0.0), (0.26, 0.0), (0.26, 0.6), (0.0, 0.6)], MAT['glass'], 10)
+        lo.lathe((lx, ly, ZR + 5.4), [(0.0, 0.0), (0.34, 0.0), (0.2, 0.3), (0.08, 0.45), (0.0, 0.5)], blk, 10, smooth=True)
+    lo.box(u(44.5), y - 0.45, ZR + 3.65, u(45.9), y + 0.45, ZR + 4.3, iron, 0.05)     # coupler
+    ring(lo, (u(46.3), y, ZR + 3.75), 0.25, 0.45, 0.2, iron, 10, 'Z')                    # its link
+    tip, zt, zb = u(L), ZR + 3.6, ZR + 0.45                                              # the pilot
+    for s in (-1, 1):
+        lo.beam((u(44.5), y + s * 4.7, zb), (tip, y, zb), 0.35, 0.35, blk, 0.03)
+    for k in range(-5, 6):
+        yy = 4.6 * k / 5
+        xb = u(44.5) + (tip - u(44.5)) * (1 - abs(yy) / 4.7)
+        lo.beam((u(44.6), y + yy, zt), (xb, y + yy, zb + 0.1), 0.3, 0.3, blk, 0.02)
+    lo.box(u(-0.8), y - 0.35, ZR + 3.0, u(0.6), y + 0.35, ZR + 3.6, iron, 0.03)   # drawbar
+    # the cab
+    zf = ZR + 6.6
+    ztop = ZR + 16.6
+    cab.box(u(-0.6), y - 5.0, ZR + 6.1, u(10.0), y + 5.0, zf, MAT['deck'], 0.03)
+    solid(cab, u(-0.6), y - 5.0, ZR + 6.1, u(10.0), y + 5.0, zf)
+    wins = [(1.4, 4.4, ZR + 10.6, ZR + 14.4), (5.6, 8.6, ZR + 10.6, ZR + 14.4)]
+    for s in (-1, 1):
+        with cab.at(u(0.0) if s < 0 else u(10.0), y + s * 5.0, 0.0, rz=0.0 if s < 0 else PI):
+            wall_flat(cab, 0.0, 10.0, ZR + 5.0, ztop, wins, MAT['car_brown'], 0.3)
+            for hh in wins:
+                window_sash(cab, hh, blk, (1, 1))
+            cab.box(-0.1, -0.15, ZR + 9.8, 10.1, 0.0, ZR + 10.1, blk, 0.02)   # arm rest
+            cab.box(0.9, -0.12, ZR + 5.6, 9.1, 0.0, ZR + 9.5, mar, 0.03)       # maroon panel, gold-lined, no number
+            for p0, q0, p1, q1 in ((1.15, ZR + 5.85, 8.85, ZR + 5.95), (1.15, ZR + 9.15, 8.85, ZR + 9.25),
+                                   (1.15, ZR + 5.85, 1.25, ZR + 9.25), (8.75, ZR + 5.85, 8.85, ZR + 9.25)):
+                cab.box(p0, -0.16, q0, p1, -0.12, q1, MAT['gold'], 0.0)
+    with cab.at(u(10.0), y - 5.0, 0.0, rz=PI / 2):   # the front, cut round the boiler
+        holes = [(1.6, 8.4, ZR + 5.0, ZB + 1.5), (2.6, 7.4, ZB + 1.5, ZB + 2.8), (3.6, 6.4, ZB + 2.8, ZB + 3.35),
+                 (0.4, 1.4, ZR + 11.6, ZR + 14.6), (8.6, 9.6, ZR + 11.6, ZR + 14.6)]
+        wall_flat(cab, 0.0, 10.0, ZR + 5.0, ztop, holes, MAT['car_brown'], 0.3)
+        for hh in holes[3:]:
+            cab.box(hh[0], 0.1, hh[2], hh[1], 0.16, hh[3], MAT['glass'], 0.0)
+    for s in (-1, 1):
+        a, c = sorted((y + s * 4.75, y + s * 5.2))
+        cab.box(u(-0.3), a, ZR + 5.0, u(0.25), c, ztop, blk, 0.03)   # back corner posts
+    rf = [(y - 5.9, ztop), (y + 5.9, ztop), (y + 5.9, ztop + 0.25), (y + 4.6, ztop + 0.8), (y + 2.6, ztop + 1.25), (y, ztop + 1.42),
+          (y - 2.6, ztop + 1.25), (y - 4.6, ztop + 0.8), (y - 5.9, ztop + 0.25)]
+    cab.prism(rf, 'yz', u(-1.7), u(11.6), blk)                                     # arched roof, deep overhangs
+    cab.box(u(3.6), y - 1.0, ztop + 1.2, u(6.4), y + 1.0, ztop + 1.9, blk, 0.06)    # roof vent
+    cab.box(u(3.4), y - 1.2, ztop + 1.9, u(6.6), y + 1.2, ztop + 2.05, blk, 0.03)
+    cab.box(u(8.25), y - 0.9, ZR + 7.2, u(8.4), y + 0.9, ZR + 9.0, brass, 0.02)   # firebox door
+    for dy in (-1.2, 1.2):
+        disc(cab, (u(9.8), y + dy, ZB + 1.0), 0.45, 0.2, brass, 12, 'X')         # gauges
+    cab.beam((u(9.6), y - 0.6, ZB - 0.4), (u(6.8), y - 1.6, ZB - 1.4), 0.2, 0.2, iron, 0.0)   # throttle
+    for s in (-1, 1):
+        a, c = sorted((y + s * 3.0, y + s * 4.7))
+        cab.box(u(2.5), a, zf, u(6.0), c, zf + 3.4, MAT['brown_h'], 0.04)   # seat boxes
+        a, c = sorted((y + s * 4.5, y + s * 5.3))
+        for k, zz in enumerate((ZR + 2.6, ZR + 4.4)):
+            cab.box(u(-0.4), a, zz - 0.2, u(1.4), c, zz, iron, 0.0)   # steps up into the cab
+    for s in (-1, 1):   # lamps on the cab roof's back corners
+        lx, ly = u(-0.9), y + s * 5.2
+        cab.box(lx - 0.3, ly - 0.3, ztop + 0.45, lx + 0.3, ly + 0.3, ztop + 0.65, iron, 0.02)
+        cab.lathe((lx, ly, ztop + 0.65), [(0.0, 0.0), (0.28, 0.0), (0.3, 0.12), (0.22, 0.2), (0.25, 0.7), (0.3, 0.75), (0.18, 0.95),
+                                          (0.05, 1.05), (0.0, 1.1)], iron, 10, smooth=True)
+        cab.lathe((lx, ly, ztop + 0.9), [(0.0, 0.0), (0.2, 0.0), (0.2, 0.55), (0.0, 0.55)], MAT['glass'], 8)
+    return x0
+
+
+def tender(fx, y):
+    """The tender: a maroon water tank wrapped round the coal, gold-lined panels on its sides (no lettering), a
+    brown wooden sole, grab rails, on two trucks. fx is its front; returns its back."""
+    L, BW = 30.0, 5.0
+    x1, x0 = fx, fx - L
+    td = piece('Train_Tender', 'Train')
+    blk = MAT['loco_black']
+    solid(td, x0, y - BW, ZR - 1.9, x1, y + BW, ZR + 3.9 + 6.6)   # export collision: the whole tender as one box
+    truck(td, x0 + 6.0, y, 1.9)
+    truck(td, x1 - 6.0, y, 1.9)
+    zf = ZR + 3.9
+    mar = MAT['maroon']
+    td.box(x0, y - BW, ZR + 3.6, x1, y + BW, zf, MAT['car_brown'], 0.05)
+    zt = zf + 6.6
+    td.box(x0 + 0.2, y - BW + 0.1, zf, x1 - 0.4, y + BW - 0.1, zf + 3.0, mar, 0.08)
+    td.box(x0 + 0.2, y - BW + 0.1, zf + 3.0, x0 + 18.0, y + BW - 0.1, zt, mar, 0.08)
+    for s in (-1, 1):
+        a, c = sorted((y + s * (BW - 0.1), y + s * (BW - 1.4)))
+        td.box(x0 + 18.0, a, zf + 3.0, x1 - 0.4, c, zt, mar, 0.06)
+        a, c = sorted((y + s * (BW - 0.1), y + s * (BW - 0.4)))
+        td.box(x0 + 17.8, a, zt, x1 - 0.4, c, zt + 1.1, blk, 0.02)   # coal boards
+    td.box(x1 - 0.6, y - 3.6, zf + 3.0, x1 - 0.4, y + 3.6, zf + 4.6, blk, 0.02)
+    td.prism([(y - 3.6, zf + 2.9), (y + 3.6, zf + 2.9), (y + 2.6, zt + 0.9), (y + 0.6, zt + 1.5), (y - 1.6, zt + 1.1), (y - 2.6, zt + 0.8)],
+             'yz', x0 + 18.0, x1 - 1.0, MAT['coal'])
+    td.lathe((x0 + 8.0, y, zt), [(0.0, 0.0), (1.3, 0.0), (1.3, 0.5), (0.0, 0.5)], blk, 16)   # water hatch
+    td.box(x0 + 1.0, y - 2.0, zt, x0 + 3.0, y + 2.0, zt + 1.4, MAT['brown_h'], 0.05)        # tool box
+    td.box(x0 - 0.2, y - 0.35, ZR + 3.0, x0 + 0.8, y + 0.35, ZR + 3.6, MAT['iron'], 0.03)
+    td.box(x1 - 0.4, y - 0.35, ZR + 3.0, x1 + 0.8, y + 0.35, ZR + 3.6, MAT['iron'], 0.03)
+    td.box(x0 + 0.1, y - BW, zt, x0 + 18.1, y + BW, zt + 0.2, blk, 0.03)   # deck over the water tank
+    for s in (-1, 1):   # three gold-lined panels a side, a grab rail along the top
+        a, c = sorted((y + s * (BW - 0.1), y + s * (BW - 0.04)))
+        for i in range(3):
+            u0 = x0 + 1.0 + i * (L - 2.6) / 3 + 0.3
+            u1 = x0 + 1.0 + (i + 1) * (L - 2.6) / 3 - 0.3
+            for p0, q0, p1, q1 in ((u0, zf + 0.9, u1, zf + 1.0), (u0, zt - 1.0, u1, zt - 0.9), (u0, zf + 0.9, u0 + 0.1, zt - 0.9),
+                                   (u1 - 0.1, zf + 0.9, u1, zt - 0.9)):
+                td.box(p0, a, q0, p1, c, q1, MAT['gold'], 0.0)
+        yr = y + s * (BW + 0.25)
+        td.lathe((x0 + 1.0, yr, zt - 0.6), [(0.0, 0.0), (0.09, 0.0), (0.09, L - 3.0), (0.0, L - 3.0)], MAT['iron'], 6, 'X')
+        for xx in (x0 + 1.2, x0 + L / 2, x1 - 2.2):
+            a, c = sorted((y + s * (BW - 0.1), yr))
+            td.box(xx - 0.06, a, zt - 0.66, xx + 0.06, c, zt - 0.54, MAT['iron'], 0.0)
+    return x0
+
+
+def car(fx, y, kind='coach'):
+    """A car on two four-wheel trucks with a trussed underframe, open platforms with steps at both ends and a
+    floor 5 above the rail, 10 inside to the eaves; no lettering. kind 'coach': 64-stud maroon body with gold-lined
+    panels, a clerestory roof, lamps at the ends, forward-facing seats either side of a 5-stud aisle, a stove;
+    'express': 52, a brown plank boxcar after the user's reference (X braces, an X-braced sliding door each side,
+    small barred windows, an arched roof with a roof walk and a lookout box), the strongbox the gang is after,
+    crates and mail. fx is its front end; returns its back."""
+    g = 'Train'
+    coach = kind == 'coach'
+    Lb = 64.0 if coach else 52.0
+    P, BW = 4.0, 7.0
+    x1 = fx - P
+    x0 = x1 - Lb
+    zf = ZR + 5.0
+    zw, ze = zf + 10.0, zf + 11.3
+    zc = ze + 2.2
+    zu = ZR + 3.7   # top of the bolsters
+    side_m = MAT['car_maroon'] if coach else MAT['car_plank']
+    blk = MAT['loco_black']
+    nm = 'Coach' if coach else 'Express'
+    body = piece(f'Train_{nm}', g)
+    roof = piece(f'Train_CarRoof_{nm}', g)
+    fit = piece(f'Train_Fit{nm}', 'Train' if EXPORT else 'Scale')   # seats and the strongbox go to the game
+    truck(body, x0 + 8.0, y, 2.0)
+    truck(body, x1 - 8.0, y, 2.0)
+    body.box(x0, y - BW, zu, x1, y + BW, zf - 0.05, MAT['brown_h'], 0.04)   # underframe and floor
+    body.box(x0 + 0.3, y - BW + 0.3, zf - 0.05, x1 - 0.3, y + BW - 0.3, zf, MAT['deck'], 0.0)
+    solid(body, x0, y - BW, zu, x1, y + BW, zf)
+    for s in (-1, 1):   # truss rods under the body, over two queen posts
+        yy = y + s * 5.6
+        q1, q2 = x0 + Lb / 3, x0 + 2 * Lb / 3
+        pts = [(x0 + 1.0, zu + 0.4), (q1, zu - 2.0), (q2, zu - 2.0), (x1 - 1.0, zu + 0.4)]
+        for (a, za), (c, zc_) in zip(pts, pts[1:]):
+            body.beam((a, yy, za), (c, yy, zc_), 0.16, 0.16, MAT['iron'], 0.0)
+        for q in (q1, q2):
+            body.box(q - 0.2, yy - 0.2, zu - 2.05, q + 0.2, yy + 0.2, zu, MAT['brown_h'], 0.02)
+
+    def prof(yy):   # the roof outline across the car, for the end walls
+        if not coach:
+            return zw + 1.3 * max(0.0, 1 - (yy / (BW + 0.5)) ** 2)
+        a = abs(yy)
+        if a >= 3.6:
+            return zw + (ze - zw) * (BW + 0.4 - a) / (BW + 0.4 - 3.6)
+        return zc + 0.55 * (1 - (yy / 4.1) ** 2)
+    # the sides: windows (coach) or the big door and four small high windows (express), a letterboard
+    if coach:
+        holes = [(c - 1.3, c + 1.3, zf + 3.4, zf + 7.8) for c in [6.0 + 4.0 * k for k in range(14)]]
+    else:
+        holes = [(Lb / 2 - 4.0, Lb / 2 + 4.0, zf + 0.2, zf + 7.6)] + [(c - 1.1, c + 1.1, zf + 6.3, zf + 8.3) for c in (5.575, 16.125, Lb - 16.125, Lb - 5.575)]
+    for s in (-1, 1):
+        with body.at(x0 if s < 0 else x1, y + s * BW, 0.0, rz=0.0 if s < 0 else PI):
+            wall_flat(body, 0.0, Lb, zu - 0.2, zw, holes, side_m, 0.3)
+            for hh in (holes if coach else holes[1:]):
+                sash(body, hh[0], hh[1], hh[2], hh[3], 0.12, blk, 1, 2)
+                if not coach:
+                    bars(body, hh, -0.08, 0.45)
+            body.box(0.0, -0.15, zw - 0.35, Lb, 0.0, zw, blk, 0.02)                    # eave
+            if coach:
+                body.box(0.0, -0.12, zf + 3.1, Lb, 0.0, zf + 3.35, blk, 0.02)             # sill band
+                body.box(0.3, -0.1, zf + 8.25, Lb - 0.3, 0.0, zf + 9.75, blk, 0.02)       # plain band over the windows
+                k = 7   # gold-lined panels under the windows
+                for i in range(k):
+                    u0 = 0.8 + i * (Lb - 1.6) / k + 0.25
+                    u1 = 0.8 + (i + 1) * (Lb - 1.6) / k - 0.25
+                    for p0, q0, p1, q1 in ((u0, zf + 0.5, u1, zf + 0.6), (u0, zf + 2.6, u1, zf + 2.7), (u0, zf + 0.5, u0 + 0.1, zf + 2.7),
+                                           (u1 - 0.1, zf + 0.5, u1, zf + 2.7)):
+                        body.box(p0, -0.14, q0, p1, -0.1, q1, MAT['gold'], 0.0)
+            else:   # boxcar: black frame posts, X braces under the high windows, the sliding door X-braced too
+                for u in (0.0, 10.55, 21.1, 30.3, 40.85, Lb - 0.6):
+                    body.box(u, -0.2, zu - 0.2, u + 0.6, 0.0, zw - 0.35, blk, 0.02)
+                for u0, u1 in ((0.6, 10.55), (11.15, 21.1), (30.9, 40.85), (41.45, Lb - 0.6)):
+                    for i, (pa, pb) in enumerate((((u0 + 0.3, zf + 0.3), (u1 - 0.3, zf + 5.7)), ((u0 + 0.3, zf + 5.7), (u1 - 0.3, zf + 0.3)))):
+                        yb = -0.12 - 0.04 * i   # the second arm of the X lies over the first (no two faces in one plane)
+                        body.beam((pa[0], yb, pa[1]), (pb[0], yb, pb[1]), 0.45, 0.2, MAT['brown_h'], 0.02, up=(0, 1, 0))
+                    body.box(u0, -0.18, zf + 5.8, u1, -0.02, zf + 6.15, MAT['brown_h'], 0.02)
+                dx0, dx1, dz0, dz1 = Lb / 2 - 4.3, Lb / 2 + 4.3, zf + 0.1, zf + 7.8
+                body.box(dx0, -0.45, dz0, dx1, -0.15, dz1, side_m, 0.02)              # the sliding door, shut
+                for p0, q0, p1, q1 in ((dx0, dz0, dx1, dz0 + 0.5), (dx0, dz1 - 0.5, dx1, dz1), (dx0, dz0, dx0 + 0.5, dz1), (dx1 - 0.5, dz0, dx1, dz1)):
+                    body.box(p0, -0.6, q0, p1, -0.45, q1, MAT['brown_h'], 0.02)
+                for i, (pa, pb) in enumerate((((dx0 + 0.5, dz0 + 0.5), (dx1 - 0.5, dz1 - 0.5)), ((dx0 + 0.5, dz1 - 0.5), (dx1 - 0.5, dz0 + 0.5)))):
+                    yb = -0.53 - 0.04 * i
+                    body.beam((pa[0], yb, pa[1]), (pb[0], yb, pb[1]), 0.5, 0.15, MAT['brown_h'], 0.02, up=(0, 1, 0))
+                body.box(Lb / 2 - 9.0, -0.6, zf + 7.9, Lb / 2 + 9.0, -0.3, zf + 8.2, MAT['iron'], 0.0)   # its track
+    # the ends: a glazed door each, platforms with steps at the corners, a hand rail, the brake wheel, drawbars
+    for front in (True, False):
+        xe = x1 if front else x0
+        o = 1 if front else -1
+        with body.at(xe, y - o * BW, 0.0, rz=o * PI / 2):
+            tf = (lambda xl: prof(xl - BW)) if front else (lambda xl: prof(BW - xl))
+            wall_flat(body, 0.0, 2 * BW, zu, tf, [(BW - 2.5, BW + 2.5, zf, zf + 9.0)], side_m, 0.3)
+            body.box(BW - 2.5, 0.05, zf, BW + 2.5, 0.25, zf + 9.0, side_m, 0.02)
+            body.box(BW - 1.7, -0.02, zf + 5.0, BW + 1.7, 0.05, zf + 8.2, MAT['glass'], 0.0)
+            if coach:
+                lantern(body, BW + 3.6, -0.95, zf + 6.2)
+        xa, xb = (x1, x1 + P) if front else (x0 - P, x0)
+        body.box(xa, y - 3.4, zu, xb, y + 3.4, zf, MAT['brown_h'], 0.03)
+        solid(body, xa, y - 3.4, zu, xb, y + 3.4, zf)
+        xo = xb if front else xa   # the outer edge
+        for s in (-1, 1):
+            for k in range(1, 5):   # steps down at the corner, outward
+                a, c = sorted((y + s * (3.4 + 0.9 * (k - 1)), y + s * (3.4 + 0.9 * k)))
+                body.box(xa + 0.3, a, zf - k - 0.15, xb - 0.3, c, zf - k, MAT['brown_h'], 0.02)
+                solid(body, xa + 0.3, a, zf - k - 0.15, xb - 0.3, c, zf - k)
+            for xx in (xa + 0.15, xb - 0.35):
+                body.beam((xx + 0.1, y + s * 3.5, zf - 0.5), (xx + 0.1, y + s * 6.9, zf - 4.4), 0.2, 0.9, blk, 0.0)
+            yy = y + s * 3.3
+            body.box(xo - 0.15 * o - 0.12, yy - 0.12, zf, xo - 0.15 * o + 0.12, yy + 0.12, zf + 3.6, blk, 0.0)   # rail post
+            a, c = sorted((xe, xo - 0.15 * o))
+            body.box(a, yy - 0.08, zf + 3.4, c, yy + 0.08, zf + 3.6, blk, 0.0)
+        bw_x = xo - 0.5 * o
+        disc(body, (bw_x, y + 2.4, zf), 0.1, 4.0, MAT['iron'], 8, 'Z')
+        ring(body, (bw_x, y + 2.4, zf + 4.0), 0.55, 0.8, 0.15, MAT['iron'], 16, 'Z')
+        a, c = sorted((xo - 0.2 * o, xo + 0.8 * o))
+        body.box(a, y - 0.35, ZR + 3.0, c, y + 0.35, ZR + 3.6, MAT['iron'], 0.03)
+    # the roof: lower deck either side, the clerestory with its little windows, the arched top, all over the platforms
+    ra, rb = x0 - P + 0.4, x1 + P - 0.4
+    xm, Lr = (ra + rb) / 2, rb - ra
+    if coach:
+        for s in (-1, 1):
+            roof.beam((xm, y + s * 3.5, ze + 0.05), (xm, y + s * (BW + 0.5), zw - 0.05), Lr, 0.22, MAT['car_roof'], 0.02)
+            a, c = sorted((y + s * 3.6, y + s * 3.85))
+            roof.box(ra + 0.6, a, ze - 0.1, rb - 0.6, c, zc, side_m, 0.0)
+            a2, c2 = sorted((y + s * 3.85, y + s * 3.92))
+            xx = x0 + 2.0
+            while xx < x1 - 2.0:
+                roof.box(xx - 0.7, a2, ze + 0.5, xx + 0.7, c2, zc - 0.5, MAT['glass'], 0.0)
+                xx += 3.0
+        for xx in (ra + 0.6, rb - 0.85):
+            roof.box(xx, y - 3.6, ze - 0.1, xx + 0.25, y + 3.6, zc, side_m, 0.0)
+        arc = [(-4.1, zc - 0.05), (-2.3, zc + 0.42), (0.0, zc + 0.6), (2.3, zc + 0.42), (4.1, zc - 0.05)]
+    else:   # boxcar: one low arch, a roof walk, a lookout box near the front
+        hw = BW + 0.5
+        arc = [(t, zw + 0.05 + 1.35 * (1 - (t / hw) ** 2)) for t in [-hw + 2 * hw * k / 8 for k in range(9)]]
+        roof.box(ra + 1.0, y - 0.9, zw + 1.45, rb - 1.0, y + 0.9, zw + 1.65, MAT['brown_h'], 0.02)
+        roof.box(x1 - 14.0, y - 2.6, zw + 1.2, x1 - 8.0, y + 2.6, zw + 3.6, side_m, 0.04)
+        roof.box(x1 - 14.3, y - 2.9, zw + 3.6, x1 - 7.7, y + 2.9, zw + 3.9, MAT['car_roof'], 0.04)
+        for s in (-1, 1):
+            a, c = sorted((y + s * 2.6, y + s * 2.66))
+            roof.box(x1 - 12.8, a, zw + 2.2, x1 - 9.2, c, zw + 3.2, MAT['glass'], 0.0)
+    for (ya, za), (yb, zb) in zip(arc, arc[1:]):
+        roof.beam((xm, y + ya, za), (xm, y + yb, zb), Lr, 0.2, MAT['car_roof'], 0.0)
+    solid(roof, ra, y - BW - 0.5, zw, rb, y + BW + 0.5, (zc + 0.6) if coach else (zw + 1.6))   # export: walk the roofs
+    # inside
+    if coach:
+        xr = x0 + 5.0
+        while xr < x1 - 3.0:
+            for s in (-1, 1):
+                with fit.at(xr, y + s * 4.6, 0.0, rz=PI / 2):
+                    fit_pew(fit, -2.0, 2.0, 0.0, zf, -1, 4.0)
+            xr += 4.2
+        fit_stove(fit, x0 + 1.8, y + 5.0, zf, ze)
+        barrel(fit, x0 + 1.8, y - 5.2, zf, 2.6, 0.8)
+        for xx in (x0 + Lb / 4, x0 + Lb / 2, x0 + 3 * Lb / 4):
+            lantern(fit, xx, y, ze - 1.4)
+    else:
+        sb = (x0 + 6.0, y + 2.6)   # the strongbox
+        fit.box(sb[0], sb[1], zf, sb[0] + 3.0, sb[1] + 2.6, zf + 3.2, MAT['iron'], 0.08)
+        disc(fit, (sb[0] + 1.5, sb[1] - 0.12, zf + 2.0), 0.4, 0.12, MAT['brass'], 14)
+        fit.box(sb[0] + 0.3, sb[1] - 0.1, zf + 0.4, sb[0] + 2.7, sb[1], zf + 0.6, MAT['brass'], 0.0)
+        for x_, y_ in ((x0 + 14.0, y + 3.4), (x0 + 16.4, y + 3.8), (x1 - 10.0, y - 6.2), (x1 - 12.6, y - 6.0), (x1 - 7.0, y + 3.6)):
+            crate(fit, x_, y_, zf)
+        for k in range(4):
+            fit.lathe((x1 - 16.0 + k * 1.5, y + 4.6, zf), [(0.0, 0.0), (0.7, 0.0), (0.75, 1.2), (0.4, 2.0), (0.0, 2.1)], MAT['cream'], 10)
+        fit_chair(fit, x0 + 12.0, y - 4.0, zf, -PI / 2)
+    return x0 - P
+
+
+def train(fx, y):
+    """The Meridian Pacific train (no lettering on it): locomotive, tender, the express car and a coach.
+    fx: the pilot's tip."""
+    x = loco(fx, y)
+    x = tender(x - 1.6, y)
+    x = car(x - 1.6, y, 'express')
+    x = car(x - 1.6, y, 'coach')
+    sc = piece('Train_People', 'Scale')
+    for xx, yy, zz, rz in ((fx - 44.5, y - 2.0, ZR + 6.6, -PI / 2), (fx - 70.0, y - 10.0, 0.0, 0.4)):
+        figure(sc, xx, yy, zz, rz)
+    return x
+
+
+def station_scene():
+    """Out of town (the review renders): Dustwater's depot with the train at its platform, a relay halt further
+    down the line, the track and the telegraph line."""
+    depot(720.0, 'DUSTWATER')
+    halt(1010.0, 'RELAY')
+    railway(680.0, 1160.0, TRACK_Y)
+    train(906.3, TRACK_Y)
+
+
 # ------------------------------------------------------------------ tiling textures (export)
 # Patches of real boards that rbx_export bakes onto a flat face. Each patch repeats exactly: a board that runs
 # past the patch edge carries on in the copy next to it, with the same grain, so the texture has no seam.
@@ -3021,6 +4624,17 @@ def main():
     hotel(362.0)
     house(422.0)
     barn(466.0)
+    # round 9, approved for the game 12-03: the Brand Forge, the Noon Bell Chapel, the railway
+    round9_materials()
+    forge(540.0)
+    chapel(600.0)
+    if EXPORT:   # the railway as separate models: depot, halt and train where the review scene had them, one track segment
+        depot(720.0, 'DUSTWATER')
+        halt(1010.0, 'RELAY')
+        train(906.3, TRACK_Y)
+        track_segment(0.0, TRACK_Y)
+    else:
+        station_scene()
     if EXPORT:   # tools/buildings/rbx_export.py: textures, UVs, z-fight check, one .glb per building
         sys.dont_write_bytecode = True
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -3071,6 +4685,29 @@ def main():
     inside('barn_inside', 486, 24, 48, ('Barn_Roof', 'Barn_Front', 'Barn_Hood', 'Barn_Cupola', 'Barn_Loft', 'Barn_FitLoft'))
     shoot(cam, 'barn_aisle', (486, -9.0, 7.5), (486, 30, 7.0), 24, hide=('Barn_Roof', 'Barn_Hood', 'Barn_Cupola'))
     shoot(cam, 'barn_back', (540, 92, 12.0), (486, 24, 13.0), 30)
+    # round 9
+    shoot(cam, 'forge', (526, -62, 10.0), (562, 10, 15.0), 26)
+    inside('forge_inside', 560, 20, 40, ('Forge_Roof', 'Forge_Monitor', 'Forge_Stack', 'Forge_Front', 'Forge_Doors', 'Forge_Trim',
+                                         'Forge_Shop', 'Forge_Porch'))
+    shoot(cam, 'forge_hearth', (559, 12.0, 7.5), (551.5, 36, 4.0), 24, hide=('Forge_Roof', 'Forge_Monitor'))
+    shoot(cam, 'chapel', (578, -80, 16.0), (614, 10, 25.0), 26)
+    inside('chapel_inside', 614, 22, 44, ('Chapel_Roof', 'Chapel_Front', 'Chapel_Tower', 'Chapel_Belfry', 'Chapel_Bell', 'Chapel_Cross', 'Chapel_BelfryRoof', 'Chapel_PorchRoof',
+                                          'Chapel_Porch', 'Chapel_Door', 'Chapel_TowerFloors', 'Chapel_TowerLadders', 'Chapel_Loft', 'Chapel_Board', 'Chapel_PeopleBelfry',
+                                          'Chapel_PeopleLoft'))
+    shoot(cam, 'chapel_loft', (620, 41, 9.5), (612, 8, 14.0), 22, hide=('Chapel_Roof',))
+    shoot(cam, 'chapel_belfry', (590, -22, 47.0), (614, 7, 39.5), 30)
+    shoot(cam, 'station', (708, -128, 98.0), (772, -5, 3.0), 26, (1900, 900))
+    shoot(cam, 'depot_front', (702, -78, 30.0), (756, -2, 6.0), 28, hide=('Train_', 'Track_Poles'))
+    shoot(cam, 'depot', (698, -7.0, 6.2), (746, -0.5, 8.5), 22)
+    shoot(cam, 'depot_inside', (752, -36, 62.0), (752, 11, 0.0), 30, hide=('Depot_Roof', 'Depot_S0', 'Depot_Office', 'Depot_Bay',
+                                                                            'Depot_Express', 'Depot_Trim', 'Depot_OrderBoard', 'Depot_Sign', 'Train_'),
+          sun=(14, -40))
+    shoot(cam, 'train', (926, -60, 9.0), (878, -19.5, 10.0), 30)
+    shoot(cam, 'train_side', (798, -180, 12.0), (798, 0, 12.0), 35, (2400, 560), ortho=232, hide=('Track_Poles', 'Depot'))
+    shoot(cam, 'loco', (924, -50, 15.0), (884, -19.5, 10.5), 32, hide=('Track_Poles',))
+    shoot(cam, 'loco_side', (880, -120, 12.0), (880, 0, 12.0), 35, (1800, 820), ortho=60, hide=('Track_Poles', 'Depot'))
+    shoot(cam, 'cars_inside', (757, -44, 100.0), (757, -19.5, 4.0), 26, (1900, 760), hide=('Train_CarRoof',), sun=(14, -40))
+    shoot(cam, 'halt', (1010, -62, 9.0), (1030, -6, 7.0), 28)
     def fit(name, a, c, y, zc, lens, res):
         cx = (a + c) / 2
         d = (c - a + 6) * lens / 36.0 * 1.04

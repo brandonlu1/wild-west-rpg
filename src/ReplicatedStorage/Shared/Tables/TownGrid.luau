@@ -41,9 +41,13 @@ TownGrid.TILE = 4
 	Main Street (laid out 3 December 2026 from the town plan). The street runs along X, 60 studs from
 	front wall to front wall (Z 38 to 98). The spawn at (0, 0, 0) is the middle of Station Square, on the
 	north side; the Saloon and Hotel face it across the street.
-		North side, fronts facing +Z: Saddlery, Station Square, the empty Brand Forge lot, Bank, Jail.
+		North side, fronts facing +Z: Saddlery, Station Square, Brand Forge, Bank, Jail, Noon Bell Chapel.
 		    The Barn stands set back at the west end, doors facing +Z.
 		South side, turned to face -Z: House, Hotel, Saloon, General Store, Gunsmith, Tailor & Hatter.
+
+	The railway (added 3 December 2026) runs east-west north of town (RAILWAY below). Dustwater Depot
+	stands out of town to the north-east, its back to the town and its platform on the line, with the
+	train standing at it; a relay halt sits near the east end of the line.
 
 	PLACE[building] puts that building's kit (0, 0, 0): kit (x, y, z) lands at PLACE * Vector3.new(x, z, -y).
 	The assembler (tools/buildings/assemble.luau) takes the same CFrame.
@@ -60,7 +64,24 @@ TownGrid.PLACE = {
 	GeneralStore = CFrame.new(344, 0, 98) * TURN,
 	Gunsmith = CFrame.new(168, 0, 98) * TURN,
 	Tailor = CFrame.new(480, 0, 98) * TURN,
+	-- round 9: the Brand Forge on its lot beside Station Square, the chapel east of the Jail
+	Forge = CFrame.new(-496, 0, 38),
+	Chapel = CFrame.new(-400, 0, 38),
+	-- the railway: turned so the platforms face the line, north of the buildings
+	Depot = CFrame.new(1016, 0, -130.5) * TURN,
+	Train = CFrame.new(1016, 0, -130.5) * TURN, -- standing at the depot platform, locomotive to the west
+	Halt = CFrame.new(1938, 0, -130.5) * TURN,
+	Track = CFrame.new(150.4, 0, -130.5) * TURN, -- the first segment; copy n (from 0) sits RAILWAY.segment * n further east
 } :: { [string]: CFrame }
+
+TownGrid.RAILWAY = {
+	trackZ = -150, -- the track's centre line
+	fromX = 100, -- the west end of the line (Studio X); it runs east to the map's edge
+	segment = 50.4, -- one Track copy: 18 ties at 2.8 and one telegraph pole
+	segments = 18,
+	gauge = 7, -- rail centre to rail centre
+	railTop = 1.95, -- rail top above the ground
+}
 
 local SALOON_STAIRS = {
 	{ 12, 7 }, { 13, 7 }, { 12, 8 }, { 13, 8 }, { 12, 9 }, { 13, 9 },
@@ -121,6 +142,26 @@ TownGrid.BUILDINGS = {
 		Aisle = { cols = 4, rows = 12, floorY = 0.3, ceilingY = 31.91, corner = Vector3.new(478, 0, 0) },
 		LoftL = { cols = 3, rows = 12, floorY = 12.6, ceilingY = 26.12, corner = Vector3.new(466, 0, 0) },
 		LoftR = { cols = 3, rows = 12, floorY = 12.6, ceilingY = 26.12, corner = Vector3.new(494, 0, 0) },
+	},
+	-- round 9 (12-03); the depot and the halt have no furniture grid
+	Forge = {
+		Hall = { -- the hearth and the gear beside it take the back two rows on the left
+			cols = 6, rows = 10, floorY = 0.3, ceilingY = 16, corner = Vector3.new(540, 0, 0),
+			blocked = { { 0, 8 }, { 0, 9 }, { 1, 8 }, { 1, 9 }, { 2, 8 }, { 2, 9 }, { 3, 8 }, { 3, 9 } },
+		},
+		Shop = { cols = 4, rows = 7, floorY = 1, ceilingY = 12.9, corner = Vector3.new(564, 0, 0) },
+	},
+	Chapel = {
+		Vestibule = { cols = 7, rows = 4, floorY = 2.6, ceilingY = 12.1, corner = Vector3.new(600, 0, 0) },
+		Nave = { cols = 7, rows = 7, floorY = 2.6, ceilingY = 16.6, corner = Vector3.new(600, 16, 0) },
+		Loft = { -- the middle three columns are the tower's foot
+			cols = 7, rows = 4, floorY = 13.1, ceilingY = 16.6, corner = Vector3.new(600, 0, 0),
+			blocked = {
+				{ 2, 0 }, { 2, 1 }, { 2, 2 }, { 2, 3 }, { 3, 0 }, { 3, 1 },
+				{ 3, 2 }, { 3, 3 }, { 4, 0 }, { 4, 1 }, { 4, 2 }, { 4, 3 },
+			},
+		},
+		Belfry = { cols = 3, rows = 3, floorY = 35.6, ceilingY = 44.1, corner = Vector3.new(608, 1, 0) },
 	},
 } :: { [string]: { [string]: Floor } }
 

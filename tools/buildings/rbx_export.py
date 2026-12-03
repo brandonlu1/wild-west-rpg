@@ -1,6 +1,9 @@
 """Roblox export for the Dustwater kit. Run through kit.py:
 
-  blender --background --factory-startup --python tools/buildings/kit.py -- art/buildings export [preview]
+  blender --background --factory-startup --python tools/buildings/kit.py -- art/buildings export [preview] [check] [bld=A,B]
+
+bld= exports only the named buildings (the manifest keeps the others); check stops after the overlap check.
+The texture carrier is written every run with every tile, so a new carrier upload covers all buildings.
 
 1. Bakes the Blender look into one shared texture atlas: wood strips that wrap seamlessly along the grain
    (several tones per finish), flat swatches for paint, iron and letters. Stucco and flagstone get their own
@@ -21,13 +24,17 @@ SW = 32                            # swatch size
 SWROW = ATLAS - 3 * SW             # swatches fill the top 96 rows
 OVER = 0.2                         # extra length baked, then cross-faded so each strip wraps without a seam
 TILE_PX = 512
-BUILDINGS = ('Gunsmith', 'Saloon', 'Bank', 'Jail', 'GeneralStore', 'Tailor', 'Saddlery', 'Hotel', 'House', 'Barn')
+BUILDINGS = ('Gunsmith', 'Saloon', 'Bank', 'Jail', 'GeneralStore', 'Tailor', 'Saddlery', 'Hotel', 'House', 'Barn',
+             'Forge', 'Chapel', 'Depot', 'Halt', 'Track', 'Train')   # round 9 (12-03); `bld=Forge,Chapel` exports only those
 
 FAMILY = {'WoodSilverV': 'silver', 'WoodSilverH': 'silver', 'Deck': 'deck', 'BrownV': 'brown', 'BrownH': 'brown',
           'BrownY': 'brown', 'DoorDark': 'dark', 'SaloonH': 'saloon', 'SaloonY': 'saloon', 'SaloonV': 'saloon',
           'LightH': 'light', 'LightY': 'light', 'SignDark': 'signdark', 'Tin': 'tin',
           # round 7 (the atlas has no room for another strip): trim in these finishes borrows the nearest strip
-          'SunEvenH': 'brown', 'SunEvenY': 'brown', 'WoodSilverY': 'silver'}
+          'SunEvenH': 'brown', 'SunEvenY': 'brown', 'WoodSilverY': 'silver',
+          # round 9 trim: the chapel's whitewash on the pale strip, its taupe trim and door on the grey one
+          'ChapelWhiteH': 'light', 'ChapelWhiteY': 'light', 'ChapelTrimV': 'silver', 'ChapelTrimH': 'silver',
+          'ChapelTrimY': 'silver', 'ChapelDoor': 'silver'}
 ORDER = [('saloon', 3), ('light', 3), ('silver', 4), ('brown', 4), ('deck', 4), ('dark', 2), ('signdark', 1), ('tin', 2)]
 NVAR = dict(ORDER)
 SWATCH = {   # flat colour (sRGB), roughness, metalness
@@ -39,15 +46,24 @@ SWATCH = {   # flat colour (sRGB), roughness, metalness
     'Leather': ('#55361f', 0.68, 0.0), 'LeatherDark': ('#2f1d10', 0.7, 0.0),
     'PaintWhiteV': ('#bdb4a3', 0.8, 0.0), 'PaintWhiteH': ('#bdb4a3', 0.8, 0.0),
     'BarnRedV': ('#6e2b20', 0.8, 0.0), 'BarnRedH': ('#6e2b20', 0.8, 0.0),
+    # round 9, appended after round 7's
+    'Coal': ('#1c1a18', 0.85, 0.0), 'CinderFloor': ('#5a4f44', 0.95, 0.0), 'Ballast': ('#7b7064', 0.95, 0.0),
+    'RailTop': ('#8e8c87', 0.32, 1.0), 'LocoBlack': ('#1e1d1c', 0.5, 0.35), 'CarRoof': ('#3b3733', 0.85, 0.0),
+    'Bronze': ('#6f5530', 0.38, 1.0), 'Rope': ('#9a8460', 0.95, 0.0), 'RussiaIron': ('#565c60', 0.66, 0.3),
+    'LocoMaroon': ('#561c18', 0.5, 0.0),
 }
 TILES = {   # tiling textures: studs per repeat along u and v, pixels
     'Stucco': (12.0, 12.0, 512, 512), 'Stone': (8.0, 8.0, 512, 512),
     'SidingSaloon': (24.0, 12.0, 1024, 512), 'SidingLight': (24.0, 12.0, 1024, 512), 'SidingSilver': (24.0, 12.0, 1024, 512),
     'BattenSilver': (12.0, 24.0, 512, 1024), 'PlankDeck': (12.0, 24.0, 512, 1024), 'TinRoof': (5.04, 10.08, 256, 512),
     'SidingSun': (24.0, 12.0, 1024, 512), 'BattenRed': (12.0, 24.0, 512, 1024),
+    # round 9: the chapel's whitewashed lap boards (12 rows of 1.05), its rusty sheet tin, the train's car sides
+    'SidingChapel': (24.0, 12.6, 1024, 512), 'SheetTin': (12.0, 12.0, 512, 512), 'CarMaroon': (12.0, 12.0, 512, 512),
+    'CarPlank': (12.0, 12.0, 512, 512), 'CarVarnish': (12.0, 12.0, 512, 512), 'Brick': (8.0, 8.0, 512, 512),
 }
+PROC_TILES = ('Stucco', 'Stone', 'SheetTin', 'CarMaroon', 'CarPlank', 'CarVarnish', 'Brick')   # baked straight off a flat face
 TILE_GROUPS = {k.lower() for k in TILES}
-SUFFIX = {'atlas': '', 'glass': '_Glass', **{k.lower(): '_' + k for k in TILES}}
+SUFFIX = {'atlas': '', 'glass': '_Glass', 'neon': '_Neon', **{k.lower(): '_' + k for k in TILES}}
 FLAT = False   # set by run(): flat walls collide through their own boxes
 
 
@@ -234,9 +250,15 @@ def bake_all(K, tex):
         out[nm] = save_png(arr, os.path.join(tex, nm + '.png'), nc)
     # tiling textures
     TT = int(round(TILE_PX * (1 + OVER)))
-    for i, name in enumerate(('Stucco', 'Stone')):
+    MAT = K['MAT']
+    proc = {'Stucco': lambda: K['stucco_mat'](),
+            'Stone': lambda: K['plain']('BakeStone', '#b8a786', 0.85, bump=0.35, scale=2.0, var='#9c8b6c'),
+            'SheetTin': lambda: K['sheet_tin_mat'](bake=True),
+            'CarMaroon': lambda: MAT['car_maroon'], 'CarPlank': lambda: MAT['car_plank'], 'CarVarnish': lambda: MAT['car_brown'],
+            'Brick': lambda: brick_for_bake(K)}
+    for i, name in enumerate(PROC_TILES):
         Lt = TILES[name][0]
-        m = K['stucco_mat']() if name == 'Stucco' else K['plain']('BakeStone', '#b8a786', 0.85, bump=0.35, scale=2.0, var='#9c8b6c')
+        m = proc[name]()
         S = Lt * (1 + OVER)
         ob = bake_plane('Bake_' + name, 5000.0 + 100 * i, 5000.0 + 100 * i + S, 50.0, 50.0 + S, 5000.0, (0.0, 0.0, 1.0, 1.0), m)
         for kind, noncolor in (('DIFFUSE', False), ('NORMAL', True)):
@@ -301,6 +323,17 @@ def bake_sel(hp, tgt, img, kind):
     bpy.ops.object.bake(**kw)
 
 
+def brick_for_bake(K):
+    """The kit's brick with bricks exactly 1 x 1/3 stud (0.98 x 0.34 in the renders), so 8 studs hold whole bricks
+    and whole pairs of rows: the 8-stud tile repeats with its mortar lines meeting."""
+    m = K['brick_mat']()
+    for n in m.node_tree.nodes:
+        if n.type == 'TEX_BRICK':
+            n.inputs['Brick Width'].default_value = 1.0
+            n.inputs['Row Height'].default_value = 1.0 / 3.0
+    return m
+
+
 def bake_board_tiles(K, tex):
     """Siding, board-and-batten, deck planks and corrugated tin as tiling textures for the flat export: a patch
     of real boards baked onto a flat face (colour, normal, roughness, and the shadow in every groove).
@@ -319,6 +352,8 @@ def bake_board_tiles(K, tex):
                                                   (60.0, 60.0), Lu, Lv, 14), 'wall'),
         'BattenRed': (lambda Lu, Lv: K['tile_batten']('BattenRed', w('TileRedV', 'Z', K['SILVER'], K['BARN_RED'], K['BARN_COVER'], dirt=False,
                                                                      vary=0.35, streaks=0.4), Lu, Lv), 'wall'),
+        'SidingChapel': (lambda Lu, Lv: K['tile_lap']('SidingChapel', w('TileChapel', 'X', K['SILVER'], K['WASH'], 0.5, vary=0.45, streaks=0.4),
+                                                     (7.0, 14.0), Lu, Lv, 12), 'wall'),
     }
     sc = bpy.context.scene
     if sc.world is None:
@@ -392,6 +427,8 @@ def classify(mname):
         return base.lower(), ('tile', base)
     if base == 'Glass':
         return 'glass', ('glass',)
+    if base == 'Ember':   # the forge fire: Neon in the game
+        return 'neon', ('neon',)
     raise KeyError(f'no Roblox surface for material {mname}')
 
 
@@ -462,6 +499,15 @@ def split_piece(ob, name, role, EXPM, LW):
     uvp = attr(me, 'uvp', len(me.loops), 2)
     two = attr(me, 'twoside', nP, 1)
     two = two if two is not None else np.zeros(nP, np.int32)
+    smooth = np.zeros(nP, bool)   # round parts (boiler, domes, bell) stay smooth-shaded in the game
+    try:
+        me.polygons.foreach_get('use_smooth', smooth)
+    except (AttributeError, TypeError, RuntimeError):
+        sh = me.attributes.get('sharp_face')
+        if sh is not None:
+            sharp = np.zeros(nP, bool)
+            sh.data.foreach_get('value', sharp)
+            smooth = ~sharp
     cls = [classify(m.name) for m in me.materials]
     groups = {}
     for f in range(nP):
@@ -490,10 +536,12 @@ def split_piece(ob, name, role, EXPM, LW):
             for loop, uv in zip(bf.loops, face_uvs(cls[mi[f]][1], co[idx], q, float(rnd[f]), LW)):
                 loop[uvl].uv = uv
             bf[tw] = int(two[f])
+            bf.smooth = bool(smooth[f])
         bmesh.ops.dissolve_degenerate(bm, dist=1e-5, edges=bm.edges[:])
         for bf in [f for f in bm.faces if f[tw]]:   # sheets seen from both sides: a reversed copy
             loops = list(reversed(bf.loops))
             nf = bm.faces.new([bm.verts.new(l.vert.co) for l in loops])
+            nf.smooth = bf.smooth
             for l, src in zip(nf.loops, loops):
                 l[uvl].uv = src[uvl].uv.copy()
         if not bm.faces:
@@ -507,7 +555,7 @@ def split_piece(ob, name, role, EXPM, LW):
         o = bpy.data.objects.new(nm, mesh)
         bpy.context.scene.collection.objects.link(o)
         assert o.name == nm and mesh.name == nm, (o.name, mesh.name)
-        out.append((o, 'none' if grp == 'glass' else role, grp))
+        out.append((o, 'none' if grp in ('glass', 'neon') else role, grp))
     return out
 
 
@@ -531,7 +579,7 @@ def merge_none(parts, bn, EXPM, limit=18000):
             cur.append(o)
             n += t
         chunks.append(cur)
-        label = {'atlas': 'Detail', 'glass': 'Glass'}.get(grp, SUFFIX.get(grp, '_' + grp)[1:])
+        label = {'atlas': 'Detail', 'glass': 'Glass', 'neon': 'Neon'}.get(grp, SUFFIX.get(grp, '_' + grp)[1:])
         for k, chunk in enumerate(chunks):
             bm = bmesh.new()
             uvl = bm.loops.layers.uv.new('UVMap')
@@ -544,6 +592,7 @@ def merge_none(parts, bn, EXPM, limit=18000):
                         f = bm.faces.new([vs[i] for i in poly.vertices])
                     except ValueError:
                         continue
+                    f.smooth = poly.use_smooth
                     for loop, li in zip(f.loops, poly.loop_indices):
                         loop[uvl].uv = src_uv[li].uv.copy()
             nm = f'{bn}_{label}' + (str(k + 1) if len(chunks) > 1 else '')
@@ -561,10 +610,12 @@ def merge_none(parts, bn, EXPM, limit=18000):
 
 
 def role_of(name, role):
+    if name.startswith('Train_') and not role:
+        return 'none'   # the train collides through the boxes the kit records (no mesh collision on a moving model)
     if role:
         if FLAT and role in ('wall', 'parapet', 'window'):
             return 'none'   # flat walls and windows collide through the boxes the kit records
-        return {'wall': 'precise', 'parapet': 'box', 'window': 'box', 'door': 'none', 'none': 'none'}[role]
+        return {'wall': 'precise', 'parapet': 'box', 'window': 'box', 'door': 'none', 'none': 'none', 'solo': 'box'}[role]
     for suf, r in (('_Trim', 'none'), ('_PorchSide', 'none'), ('_Porch', 'none'), ('_Boardwalk', 'none'),
                    ('_Balcony', 'none'), ('_Props', 'none'), ('_Roof', 'hull'), ('_Stairs', 'hull'), ('_CellsTop', 'box')):
         if name.endswith(suf):
@@ -948,12 +999,18 @@ def run(K, out):
     if not check:
         setup_cycles()
         imgs = bake_all(K, tex)
-    EXPM = {'atlas': exp_mat('RbxAtlas', (0.8, 0.8, 0.8)), 'glass': exp_mat('RbxGlass', (0.02, 0.03, 0.035))}
+    EXPM = {'atlas': exp_mat('RbxAtlas', (0.8, 0.8, 0.8)), 'glass': exp_mat('RbxGlass', (0.02, 0.03, 0.035)),
+            'neon': exp_mat('RbxNeon', (1.0, 0.45, 0.1))}
     EXPM.update({k.lower(): exp_mat('Rbx' + k, (0.7, 0.7, 0.7)) for k in TILES})
     HELPM = exp_mat('RbxHelper', (1.0, 0.2, 0.6))
     manifest = {}
     allparts = []
+    only = next((a[4:].split(',') for a in K['argv'] if a.startswith('bld=')), None)
+    done = []
     for bn in BUILDINGS:
+        if only and bn not in only:
+            continue
+        done.append(bn)
         parts = []
         for name, (ob, b) in src.items():
             if name.split('_')[0] == bn:
@@ -997,11 +1054,15 @@ def run(K, out):
     if check:
         return
     texture_carrier(imgs, out)
-    with open(os.path.join(out, 'manifest.json'), 'w') as f:
+    mp = os.path.join(out, 'manifest.json')
+    if only and os.path.exists(mp):   # keep the buildings this run did not export
+        with open(mp) as f:
+            manifest = dict(json.load(f), **manifest)
+    with open(mp, 'w') as f:
         json.dump(manifest, f, indent=1)
     print(f'EXPORTED in {time.time() - t0:.0f}s')
     if 'preview' in K['argv']:
-        preview(K, allparts, imgs, out)
+        preview(K, allparts, imgs, out, done)
 
 
 def textured(m, colour, normal, rough=None, metal=None):
@@ -1052,7 +1113,7 @@ def texture_carrier(imgs, out):
     export_glb(objs, os.path.join(out, 'DustwaterTextures.glb'))
 
 
-def preview(K, parts, imgs, out):
+def preview(K, parts, imgs, out, done=BUILDINGS):
     """Render the exported meshes with the baked textures (what Roblox will get), to check the UVs."""
     mats = {g: m for o, r, g in parts for m in o.data.materials}
     textured(mats['atlas'], imgs['atlas_color'], imgs['atlas_normal'], imgs['atlas_rough'], imgs['atlas_metal'])
@@ -1068,11 +1129,24 @@ def preview(K, parts, imgs, out):
             o.hide_render = True
     cam = K['setup_render']()
     sh = K['shoot']
-    sh(cam, 'rbx_street', (101, -140, 11.0), (101, 0, 15.0), 22, (1900, 760))
-    sh(cam, 'rbx_saloon', (50, -72, 8.5), (74, 0, 16.5), 28)
-    sh(cam, 'rbx_close', (5.0, -19.0, 5.2), (13.5, -2.0, 6.6), 38)
-    sh(cam, 'rbx_inside', (60, 8, 6.5), (90, 40, 6.0), 26)
-    sh(cam, 'rbx_jail', (184, -50, 6.5), (186, 0, 10.5), 30)
-    sh(cam, 'rbx_new', (312, -150, 12.0), (312, 0, 17.0), 22, (1900, 760))
-    sh(cam, 'rbx_hotel', (362, -92, 12.0), (390, 0, 17.0), 26)
-    sh(cam, 'rbx_barn', (450, -58, 8.0), (488, 0, 14.0), 30)
+    shots = [
+        ('Saloon', 'rbx_street', (101, -140, 11.0), (101, 0, 15.0), 22, (1900, 760)),
+        ('Saloon', 'rbx_saloon', (50, -72, 8.5), (74, 0, 16.5), 28),
+        ('Gunsmith', 'rbx_close', (5.0, -19.0, 5.2), (13.5, -2.0, 6.6), 38),
+        ('Saloon', 'rbx_inside', (60, 8, 6.5), (90, 40, 6.0), 26),
+        ('Jail', 'rbx_jail', (184, -50, 6.5), (186, 0, 10.5), 30),
+        ('Hotel', 'rbx_new', (312, -150, 12.0), (312, 0, 17.0), 22, (1900, 760)),
+        ('Hotel', 'rbx_hotel', (362, -92, 12.0), (390, 0, 17.0), 26),
+        ('Barn', 'rbx_barn', (450, -58, 8.0), (488, 0, 14.0), 30),
+        # round 9 (the train, the depot and the halt stand where the review scene had them; the track segment is at x 0)
+        ('Forge', 'rbx_forge', (548, -66, 9.0), (560, 0, 13.0), 30),
+        ('Chapel', 'rbx_chapel', (578, -80, 16.0), (614, 10, 25.0), 26),
+        ('Depot', 'rbx_depot', (700, -95, 12.0), (752, 0, 10.0), 26),
+        ('Train', 'rbx_train', (924, -50, 15.0), (884, -19.5, 10.5), 32),
+        ('Train', 'rbx_train_side', (798, -150, 12.0), (798, 0, 12.0), 35, (1900, 760)),
+        ('Track', 'rbx_track', (-10, -60, 14.0), (25, -19.5, 3.0), 30),
+        ('Halt', 'rbx_halt', (1000, -60, 9.0), (1034, -6, 5.0), 30),
+    ]
+    for bn, *args in shots:
+        if bn in done:
+            sh(cam, *args)

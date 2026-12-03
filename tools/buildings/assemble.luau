@@ -6,13 +6,14 @@
 	Set before running:
 		SRC      the inserted model (anywhere in Workspace)
 		BUILDING "Gunsmith" | "Saloon" | "Bank" | "Jail" | "GeneralStore" | "Tailor" | "Saddlery" | "Hotel" | "House" | "Barn"
+		         | "Forge" | "Chapel" | "Depot" | "Halt" | "Track" | "Train"
 		PLACE    CFrame: where the kit's (0, 0, 0) goes and which way the building faces. Kit (x, y, z)
 		         lands at PLACE * (x, z, -y), so an unturned front faces +Z. Main Street's are in
 		         Shared/Tables/TownGrid.luau (TownGrid.PLACE[BUILDING]). A Vector3 means CFrame.new(it).
 		TEXTURES the inserted DustwaterTextures model: TexAtlas (trim, posts, letters) and one Tex<Name> per
 		         tiling texture (TexSidingSaloon, TexPlankDeck, TexTinRoof, TexStucco, ...)
 
-	Tags: [precise|box|hull|none  <look>], <look> = atlas, glass or a tiling texture's name in lower case;
+	Tags: [precise|box|hull|none  <look>], <look> = atlas, glass, neon or a tiling texture's name in lower case;
 	[collider], [colliderR], [probe], [grid], [ref].
 
 	Flat export: walls, floors, decks and roofs are a few flat faces with tiling textures. Walls do not collide
@@ -176,6 +177,12 @@ return function(SRC: Instance, BUILDING: string, PLACE: CFrame | Vector3, TEXTUR
 				p.Reflectance = 0.15
 				p.CastShadow = false
 				counts.glass += 1
+			elseif look == "neon" then
+				-- the forge fire: glows on its own
+				p.Material = Enum.Material.Neon
+				p.Color = Color3.fromRGB(255, 110, 30)
+				p.CastShadow = false
+				counts.neon = (counts.neon or 0) + 1
 			else
 				assert(looks[look], "texture carrier has no Tex set for " .. look)
 				looks[look]:Clone().Parent = p
