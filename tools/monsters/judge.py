@@ -423,13 +423,18 @@ DOME0 = 1.14  # the crown rounds off above this, under the hat (the faces reach 
 # Pear-shaped: narrower at the temples, widest through the jaw and jowls,
 # tucked in underneath to a thick neck (the painted reference). Each table is
 # (height, value); a smooth monotone spline runs through the points.
-# v5 (user, 2026-12-02: "lets also make his head more square since right now
-# it looks like he is really fucking fat ... by square i mean square in the
-# front, so he looks kinda chad"): the jaw no wider than the temples, a flat
-# front with hard corners (PWF), a broad square chin. v4 was the pear (jowls
-# 0.76 against temples 0.585, round rings): commit 3242d78.
-RX = [(0.0, 0.6), (0.05, 0.655), (0.14, 0.675), (0.32, 0.675), (0.55, 0.66), (0.78, 0.64), (0.95, 0.625), (DOME0, 0.61)]
-ZF = [(0.0, 0.52), (0.06, 0.6), (0.18, 0.62), (0.4, 0.62), (0.7, 0.61), (0.95, 0.605), (DOME0, 0.59)]
+# v6 (user, 2026-12-02: "i dont want judge holden's chin to be pointed, i
+# just want the front of his head to be like a trapazoid. but curved ... the
+# chad face shape ... with the big chin"): no chin knob; the whole front of
+# the face leans forward as it goes down (ZF), so from the side the head is a
+# curved trapezoid, a narrow brow over a deep, heavy jaw; from the front the
+# jaw is a little wider than the temples (RX). The front stays a block with
+# rounded corners (PWF), the back round.
+# v5 (commit 653d39f): an upright flat face with a small block chin jutting
+# out under the mouth, which read as pointed in profile. v4 was the pear
+# (jowls 0.76 against temples 0.585, round rings): commit 3242d78.
+RX = [(0.0, 0.63), (0.04, 0.68), (0.12, 0.705), (0.3, 0.705), (0.5, 0.69), (0.72, 0.66), (0.95, 0.625), (DOME0, 0.61)]
+ZF = [(0.0, 0.64), (0.03, 0.73), (0.08, 0.785), (0.15, 0.8), (0.3, 0.775), (0.5, 0.715), (0.72, 0.655), (0.95, 0.61), (DOME0, 0.59)]
 ZB = [(0.0, 0.5), (0.25, 0.565), (0.6, 0.615), (0.9, 0.635), (DOME0, 0.62)]
 # squareness of each ring (2 is an ellipse, higher is boxier): the front half
 # (PWF) is a block with rounded corners, hardest at the jaw; the back half
@@ -437,16 +442,6 @@ ZB = [(0.0, 0.5), (0.25, 0.565), (0.6, 0.615), (0.9, 0.635), (DOME0, 0.62)]
 PWF = [(0.0, 5.0), (0.3, 4.6), (0.6, 3.8), (0.95, 3.2), (DOME0, 2.7)]
 PWB = [(0.0, 2.5), (DOME0, 2.2)]
 
-# The chin: a rounded jut below the mouth, in front of the face, tucking back
-# under to the neck. The pictures' mouths end about y 0.27 to 0.43.
-# A block, not a knob: the whole lower face under the mouth comes forward
-# with a flat front (CHIN_OUT over CHIN_FLAT), rounding over at the bottom
-# edge and blending back into the face above (the faces end about y 0.17 to
-# 0.22, the mouths about 0.3).
-CHIN_OUT = 0.17      # how far it stands in front of the face (about 0.44 studs on the giant)
-CHIN_FLAT = (0.035, 0.2)  # heights over which it stands fully out
-CHIN_TOP = 0.44      # it has blended back into the face by here
-CHIN_W = 0.42        # half width: flat across the front with firm sides (the x falloff is ^6)
 
 
 def _smooth(table, y):
@@ -477,20 +472,6 @@ def _smooth(table, y):
             h01, h11 = -2 * t ** 3 + 3 * t * t, t ** 3 - t * t
             return h00 * vs[i] + h10 * hgt * m[i] + h01 * vs[i + 1] + h11 * hgt * m[i + 1]
     return vs[-1]
-
-
-def chin(x, y):
-    """How far the chin pushes the front of the head forward at (x, y)."""
-    lo, hi = CHIN_FLAT
-    if y < lo:
-        u = 1 - (lo - y) / lo
-        v = math.sqrt(max(0.0, 1 - (1 - u) ** 2)) * 0.6 + 0.4  # rounds over at the bottom edge
-    elif y <= hi:
-        v = 1.0
-    else:
-        u = min(1.0, (y - hi) / (CHIN_TOP - hi))
-        v = 1 - u * u * (3 - 2 * u)  # smoothstep back into the face
-    return CHIN_OUT * v * math.exp(-(x / CHIN_W) ** 6)
 
 
 def head_side_x(y, z):
@@ -536,8 +517,6 @@ def build_head_mesh():
             x = rx * math.copysign(abs(c) ** (2 / pw), c)
             depth = zf if s < 0 else zb
             z = depth * math.copysign(abs(s) ** (2 / pw), s)
-            if z < 0:  # the face side: the chin juts out, fading toward the sides
-                z -= chin(x, y) * (-z / max(zf, 1e-3)) ** 2
             ring.append(t.verts.new((x, y, z)))
         rings.append(ring)
     n = len(angles)
