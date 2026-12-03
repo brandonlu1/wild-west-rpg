@@ -16,27 +16,32 @@ cloth sash, patched trousers, bare feet, a book in his hand).
 
 Layout (Roblox axes: x right, y up, -z ahead; R6 size, then SCALE):
   R6 body   Head (custom mesh) on the Neck; Torso 2x2x1; arms and legs
-            1x2x1, joined at Roblox's R6 Motor6D points. All skin
-            coloured: the hands and feet are the ends of the arm and leg
-            blocks, as on any R6.
+            1x2x1, joined at Roblox's R6 Motor6D points. The hands are the
+            ends of the arm blocks, as on any R6. The leg blocks are hidden
+            (Transparency 1 in game; they still carry the animation) so each
+            foot can be a real foot (user, 2026-12-02: "lets give him a custom
+            feet asset that has his toes, instead of sticking his toes on a
+            regular rectangle roblox foot ... it doens't have to be crazy
+            detailed").
   Clothes   rigid accessories, each riding ONE body part so it moves with
             it: hat on the Head; duster body, shoulder cape, collar,
             waistcoat, shirt and sash on the Torso; a duster sleeve with a
-            turned-back cuff on each arm; trousers, a bare foot and one half
+            turned-back cuff on each arm; trousers, a bare foot (heel,
+            instep, ball and five toes fused into one surface) and one half
             of the duster's skirt on each leg (the coat is open at the
             front, which hides the split). The ledger rides the right arm.
-  Face      the user's own face pictures (calm, grin, hurt), pasted onto a
-            FLAT front with no nose (user, 2026-12-02: "i dont want them to be
-            distored or anything, just paste them in theface section, make the
-            face section flat too (no nose)"). The flat front is tilted so the
-            chin sticks out like the jowls do at the sides ("lets make the
-            front of his face chin stick out too liek the sides / like it would
-            be at an angle thouh"). It sits as far forward as it can while
-            every picture still lies on it whole. The head's UVs project
-            judge_face.TEX onto it along the slope, so the pictures keep their
-            proportions; faces turned away map to a plain skin pixel. Make the textures first
-            with `python tools/monsters/judge_face.py`. In game an expression
-            is a swap of the head MeshPart's TextureID.
+  Head      round like a Roblox head, no corners or flat front (user,
+            2026-12-02: "make the head more rounded since right now it has
+            corners which don't really make sense"), pear-shaped (wide jowls),
+            with a chin that juts out in front below the mouth ("lets actually
+            make the bottom chin part of the head jut out in front of the head
+            ... instead of cutting the top part of the head off").
+  Face      the user's own face pictures (calm, grin, hurt), front-projected
+            like a Roblox face decal: from the front each looks exactly as
+            pasted, and it curves round the head at the sides. No nose. The
+            chin's underside and every part turned away use plain skin. Make
+            the textures first with `python tools/monsters/judge_face.py`. In
+            game an expression is a swap of the head MeshPart's TextureID.
   Ears      the user's ears picture, each ear a thin slab cut to its outline,
             on the Head. The front edge, where the outline was taken off,
             sits on the side of the head so the ear looks joined to it.
@@ -56,6 +61,7 @@ from mathutils import Euler, Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import judge_face as face  # noqa: E402  (only its TEX box; Pillow is not needed here)
+import loftkit as lk  # noqa: E402  (fuse, decimate_to)
 
 SCALE = 2.6  # Model:ScaleTo in game: 14.0 studs to the crown, 14.8 to the hat top (a player is ~5.2)
 FACES = face.ART
@@ -389,10 +395,17 @@ DOME0 = 1.14  # the crown rounds off above this, under the hat (the faces reach 
 # tucked in underneath to a thick neck (the painted reference). Each table is
 # (height, value); a smooth monotone spline runs through the points.
 RX = [(0.0, 0.56), (0.07, 0.67), (0.18, 0.745), (0.32, 0.76), (0.5, 0.715), (0.72, 0.645), (0.92, 0.605), (DOME0, 0.585)]
-# The lower front is deep, so the tilted face can come forward into a jutting chin.
-ZF = [(0.0, 0.52), (0.06, 0.74), (0.15, 0.88), (0.3, 0.88), (0.5, 0.79), (0.7, 0.7), (0.9, 0.64), (DOME0, 0.6)]
+ZF = [(0.0, 0.5), (0.08, 0.6), (0.2, 0.645), (0.4, 0.65), (0.7, 0.625), (0.95, 0.62), (DOME0, 0.6)]
 ZB = [(0.0, 0.5), (0.25, 0.565), (0.6, 0.615), (0.9, 0.635), (DOME0, 0.62)]
-PW = [(0.0, 2.6), (0.4, 2.7), (0.8, 2.5), (DOME0, 2.3)]  # squareness of each ring
+PW = [(0.0, 2.1), (DOME0, 2.05)]  # roundness of each ring: 2 is an ellipse, so no corners
+
+# The chin: a rounded jut below the mouth, in front of the face, tucking back
+# under to the neck. The pictures' mouths end about y 0.27 to 0.43.
+CHIN_OUT = 0.22    # how far it sticks out in front of the face (about 0.57 studs on the giant)
+CHIN_Y = 0.15      # height of its tip
+CHIN_UP = 0.14     # it grows out over about this much height below the mouth
+CHIN_DOWN = 0.065  # and tucks back under to the neck over this much
+CHIN_W = 0.32      # half width; it rounds off into the jowls
 
 
 def _smooth(table, y):
@@ -425,55 +438,10 @@ def _smooth(table, y):
     return vs[-1]
 
 
-FACE_MARGIN = 0.03  # plain skin kept flat round the widest point of every face picture
-FLAT_BLEND = 0.04   # the flat front rounds into the sides over this depth
-FACE_TILT = 15.0    # degrees the flat face leans back at the top: the chin juts like the jowls (~14 deg)
-EYE_Y = face.EYE[1]  # the tilt pivots at eye height, where the pictures' eyes are
-_TAN, _COS = math.tan(math.radians(FACE_TILT)), math.cos(math.radians(FACE_TILT))
-
-
-def _smin(a, b, k):
-    """min(a, b) with the corner rounded over k (exactly min once they differ by k)."""
-    h = max(k - abs(a - b), 0.0) / k
-    return min(a, b) - h * h * k * 0.25
-
-
-def pic_y(y):
-    """Height in the face pictures for a head height on the slope: distance along
-    the tilted face equals distance in the picture, so nothing is stretched."""
-    return EYE_Y + (y - EYE_Y) / _COS
-
-
-def _flat_depth():
-    """How far in front of the head's centre the flat face sits at eye height:
-    the furthest tilted plane whose flat part still holds every face picture
-    with FACE_MARGIN to spare, so no picture bends round the head's sides."""
-    best, at_y = 9.0, None
-    for yt, hw in DATA["face_halfwidth"]:
-        y = EYE_Y + (yt - EYE_Y) * _COS  # picture height -> head height
-        if y < 0.02 or y > DOME0:
-            continue
-        rx, zf, pw = _smooth(RX, y), _smooth(ZF, y), _smooth(PW, y)
-        need = (hw + FACE_MARGIN) / rx
-        if need >= 1:
-            print(f"warning: the faces are wider than the head at y {y:.2f}")
-            continue
-        d = zf * (1 - need ** pw) ** (1 / pw) - FLAT_BLEND - (EYE_Y - y) * _TAN
-        if d < best:
-            best, at_y = d, y
-    return best, at_y
-
-
-FLAT, _bound_y = _flat_depth()
-
-
-def face_depth(y):
-    """How far in front of the head's centre the flat face is at height y."""
-    return FLAT + (EYE_Y - y) * _TAN
-
-
-print(f"flat face tilted {FACE_TILT:.0f} deg: {face_depth(1.13):.3f} in front at the forehead, "
-      f"{FLAT:.3f} at the eyes, {face_depth(0.1):.3f} at the chin (set by the faces' width at y {_bound_y:.2f})")
+def chin(x, y):
+    """How far the chin pushes the front of the head forward at (x, y)."""
+    sy = CHIN_UP if y > CHIN_Y else CHIN_DOWN
+    return CHIN_OUT * math.exp(-((y - CHIN_Y) / sy) ** 2) * math.exp(-(x / CHIN_W) ** 2)
 
 
 def head_side_x(y, z):
@@ -484,9 +452,9 @@ def head_side_x(y, z):
 
 
 def _head_rings():
-    ys = [i * 0.035 for i in range(4)]                                 # base to the jowls
-    ys += [0.14 + i * (0.8 / 34) for i in range(34)]                   # the face
-    ys += [0.94 + i * ((HEAD_H - 0.94) / 11) for i in range(1, 12)]    # forehead and crown
+    ys = [i * 0.015 for i in range(10)]                                # the chin's underside, fine
+    ys += [0.15 + i * (0.8 / 34) for i in range(34)]                   # the face
+    ys += [0.95 + i * ((HEAD_H - 0.95) / 11) for i in range(1, 12)]    # forehead and crown
     return ys
 
 
@@ -517,8 +485,8 @@ def build_head_mesh():
             x = rx * math.copysign(abs(c) ** (2 / pw), c)
             depth = zf if s < 0 else zb
             z = depth * math.copysign(abs(s) ** (2 / pw), s)
-            if z < 0:  # the face side is flat, no nose, tilted so the chin juts
-                z = -_smin(-z, face_depth(y), FLAT_BLEND)
+            if z < 0:  # the face side: the chin juts out, fading toward the sides
+                z -= chin(x, y) * (-z / max(zf, 1e-3)) ** 2
             ring.append(t.verts.new((x, y, z)))
         rings.append(ring)
     n = len(angles)
@@ -537,13 +505,13 @@ def build_head_mesh():
     X = face.TEX
     for fc in t.faces:
         fc.normal_update()
-        away = fc.normal.z > 0.05  # Roblox +z is the back
+        away = fc.normal.z > 0.05 or fc.normal.y < -0.6  # the back (+z), and the chin's underside
         for lp in fc.loops:
             if away:
                 lp[uv].uv = face.SKIN_CORNER
             else:
                 p = lp.vert.co
-                lp[uv].uv = ((p.x - X["x0"]) / (X["x1"] - X["x0"]), (pic_y(p.y) - X["y0"]) / (X["y1"] - X["y0"]))
+                lp[uv].uv = ((p.x - X["x0"]) / (X["x1"] - X["x0"]), (p.y - X["y0"]) / (X["y1"] - X["y0"]))
     bmesh.ops.transform(t, matrix=C4, verts=t.verts)
     return t
 
@@ -698,22 +666,60 @@ def build_arm(p, s, ledger=False):
         Piece("Ledger_Pages", "pages").box((0.2, 0.8, 0.64), at=(cx, -1.72, -0.035), rot=(6, 0, 0), bevel=0.0).done(p)
 
 
+HEM = 1.68  # the trousers end this far below the hip, so the ankle and the top of the foot show
+SOLE = -2.0  # the bottom of the R6 leg: the ground
+# (inward offset, width, height, length, how far forward) per toe, big toe first; inward = toward his other foot
+# The toes sit lower than the ball of the foot and come out from under it.
+TOES = ((0.30, 0.12, 0.075, 0.15, -0.66), (0.09, 0.075, 0.06, 0.12, -0.65), (-0.075, 0.068, 0.055, 0.11, -0.62),
+        (-0.225, 0.062, 0.05, 0.10, -0.58), (-0.36, 0.056, 0.045, 0.09, -0.53))
+FOOT_TRIS = 2400
+
+
+def build_foot(p, s, cx, name):
+    """A bare foot in leg space: ankle, heel, instep sloping down to the ball,
+    and five toes, overlapped then fused into one smooth surface with a flat
+    sole on the ground. Simple on purpose (user: "it doens't have to be crazy
+    detailed")."""
+    ball = superellipse_profile(1.0, 2.0, 2, 2, steps=12)  # a unit sphere's profile, scaled per part
+    x = lambda inward: cx - s * inward
+    f = Piece(name, "skin")
+    f.rev([(0.0, -1.9), (0.8, -1.88), (1.0, -1.8), (1.0, -1.45), (0.0, -1.45)], at=(x(0.0), 0, 0.1),
+          scale=(0.27, 1, 0.26), segs=20)  # ankle, rounded off inside the heel
+    f.rev(ball, at=(x(0.0), -1.86, 0.24), scale=(0.28, 0.16, 0.28), segs=20)              # heel
+    f.rev(ball, at=(x(0.03), -1.86, -0.12), rot=(-14, 0, 0), scale=(0.36, 0.2, 0.46), segs=20)  # instep, dipping forward
+    f.rev(ball, at=(x(0.05), -1.9, -0.44), scale=(0.44, 0.12, 0.22), segs=20)             # ball of the foot
+    for inward, w, h, ln, z in TOES:
+        f.rev(ball, at=(x(inward), SOLE + h * 0.8, z), scale=(w, h, ln), segs=14)
+    obj = f.done(p)
+    lk.fuse(obj, voxel=0.015, smooth=0.5, iterations=8)
+    lk.decimate_to(obj, FOOT_TRIS)
+    m = obj.modifiers.new("Relax", "SMOOTH")  # even out what thinning crumpled
+    m.factor, m.iterations = 0.4, 4
+    lk.apply_mod(obj, m)
+    for v in obj.data.vertices:  # flat sole; Blender z is Roblox y
+        v.co.z = max(v.co.z, SOLE)
+    lk.clean(obj)
+    if not obj.data.uv_layers:
+        obj.data.uv_layers.new(name="UVMap")  # all at 0,0: the skin colour
+    for a in ("sharp_edge", "sharp_face"):  # smooth all over, no facets
+        if a in obj.data.attributes:
+            obj.data.attributes.remove(obj.data.attributes[a])
+    return obj
+
+
 def build_leg(p, s, patch=False):
     """s = 1 right leg, -1 left. R6: the joint is at the leg's outer top edge,
     so the leg runs from x = 0 (outer) to x = -s (inner)."""
     side = "Right" if s > 0 else "Left"
     cx = -s * 0.5
-    Piece(f"{side} Leg", "skin").box((1, 2, 1), at=(cx, -1, 0), bevel=0.02).done(p)
-    Piece(f"{side}Leg_Trousers", "trousers").box((1.08, 1.8, 1.08), at=(cx, -0.9, 0), bevel=0.05).done(p)
+    leg = Piece(f"{side} Leg", "skin").box((1, 2, 1), at=(cx, -1, 0), bevel=0.02).done(p)
+    leg.hide_render = True  # the R6 leg is Transparency 1 in game: the trousers and the foot show
+    Piece(f"{side}Leg_Trousers", "trousers").box((1.08, HEM, 1.08), at=(cx, -HEM / 2, 0), bevel=0.05).done(p)
     if patch:
         Piece(f"{side}Leg_KneePatch", "patch").slab(
             [(cx - 0.22, -0.86), (cx + 0.2, -0.84), (cx + 0.21, -1.24), (cx - 0.2, -1.22)], 0.03,
             at=(0, 0, -0.555)).done(p)
-    foot = Piece(f"{side}Leg_Foot", "skin")  # bare feet
-    foot.box((0.98, 0.26, 1.2), at=(cx, -1.87, -0.1), bevel=0.11, segs=3)
-    for off, size in ((0.3, 0.25), (0.08, 0.19), (-0.12, 0.17), (-0.3, 0.15)):  # big toe on the inside
-        foot.box((size, 0.15, 0.18), at=(cx - s * off, -1.93, -0.7), bevel=0.06)
-    foot.done(p)
+    build_foot(p, s, cx, f"{side}Leg_Foot")
     # this leg's half of the duster skirt: outer side, back, and the outer part of the front
     skirt = Piece(f"{side}Leg_DusterSkirt", "duster")
     path = [(-s * 0.42, -0.6), (s * 0.08, -0.6), (s * 0.08, 0.6), (-s * 1.0, 0.6)]
@@ -892,6 +898,10 @@ def main():
         render(out, "ears", camera("CamEars", (7.4, hc + 0.9, -6.6), (0.3, hc - 0.1, 0), lens=60), (1000, 1000))
     if want("back34"):
         render(out, "back34", camera("CamBack34", (-7.0, hc + 1.2, 6.8), (-0.3, hc - 0.1, 0), lens=60), (1000, 1000))
+    if want("feet"):
+        render(out, "feet", camera("CamFeet", (5.2, 2.6, -8.2), (0.2, 0.5, -0.9), lens=55), (1000, 1000))
+    if want("feet_side"):
+        render(out, "feet_side", camera("CamFeetSide", (9.0, 0.9, -1.0), (0, 0.5, -0.9), lens=55), (1000, 1000))
     show_dummy(True)
     if want("scale"):
         render(out, "scale", camera("CamScale", (-3.4, mid + 3, -90), (-3.4, mid, 0), ortho=top * 1.12 * 1400 / 1100),
