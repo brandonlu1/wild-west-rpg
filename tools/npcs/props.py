@@ -450,10 +450,115 @@ def arm_bandana(n=40, squareness=6.0):
     return {"ArmBandana": lk.finish("ArmBandana", bm)}
 
 
+# ---------------------------------------------------------------- frontier pieces
+def bible():
+    """A Bible held at the left hand, a gold cross on its cover (body frame, rides the left arm)."""
+    cx, cy, cz = -1.5, 2.28, -0.56
+    book = bmesh.new()
+    box(book, (cx, cy, cz), (0.34, 0.44, 0.11))
+    cross = bmesh.new()
+    box(cross, (cx, cy + 0.04, cz - 0.06), (0.04, 0.2, 0.012))
+    box(cross, (cx, cy + 0.08, cz - 0.06), (0.14, 0.04, 0.012))
+    return {"Bible": lk.finish("Bible", book, smooth=False), "BibleCross": lk.finish("BibleCross", cross, smooth=False)}
+
+
+SHOTGUN_BUTT = Vector((0.68, 2.12, 0.6))  # body frame: across the back, muzzle over the left shoulder
+SHOTGUN_MUZZLE = Vector((-0.78, 4.4, 0.6))
+
+
+def shotgun():
+    """A double-barrel shotgun slung across the back (body frame, rides the torso)."""
+    axis = (SHOTGUN_MUZZLE - SHOTGUN_BUTT).normalized()
+    across = axis.cross(Vector((0, 0, 1))).normalized()  # in the plane of the back
+    receiver = SHOTGUN_BUTT + axis * 0.75
+    steel = bmesh.new()
+    for s in (-1, 1):
+        start = receiver + across * (s * 0.045)
+        cylinder(steel, start, SHOTGUN_MUZZLE + across * (s * 0.045), 0.045, segments=10)
+    box_along(steel, receiver - axis * 0.06, axis, across, (0.2, 0.2, 0.1))
+    wood = bmesh.new()
+    wrist = SHOTGUN_BUTT + axis * 0.4
+    cylinder(wood, SHOTGUN_BUTT, wrist, 0.09, segments=10)
+    cylinder(wood, wrist, receiver - axis * 0.12, 0.055, segments=10)
+    return {"ShotgunWood": lk.finish("ShotgunWood", wood), "ShotgunSteel": lk.finish("ShotgunSteel", steel)}
+
+
+def box_along(bm, centre, axis, across, size):
+    """A box centred on `centre`, its length along `axis`, width along `across` (Roblox axes)."""
+    depth = axis.cross(across).normalized()
+    corners = []
+    for a in (-1, 1):
+        for b in (-1, 1):
+            for c in (-1, 1):
+                p = centre + axis * (a * size[0] / 2) + across * (b * size[1] / 2) + depth * (c * size[2] / 2)
+                corners.append(bm.verts.new(lk.to_blender(p)))
+    v = corners
+    for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+        bm.faces.new([v[i] for i in f])
+
+
+def conductor_cap(y=-0.3):
+    """A railway conductor's cap: a stiff flat-topped crown, a black band and visor, a brass badge."""
+    squash = (1.0, 1.08)
+    crown = bmesh.new()
+    lathe(crown, [(0.64, y), (0.655, y + 0.2), (0.672, y + 0.27), (0.6, y + 0.288), (0.0, y + 0.292)], squash=squash)
+    band = bmesh.new()
+    _ring_band(band, y - 0.005, y + 0.08, 0.64, 0.66, squash)
+    visor = []
+    for i in range(13):
+        a = math.radians(-150 + 120 * i / 12)
+        w = 0.2 + 0.8 * math.sin(math.pi * i / 12)
+        visor.append([((0.645 + 0.22 * w * t) * math.cos(a), y - 0.06 * w * t,
+                       (0.645 + 0.22 * w * t) * math.sin(a) * squash[1]) for t in (0.0, 0.5, 1.0)])
+    thick_sheet(band, visor, 0.025)
+    badge = bmesh.new()
+    box(badge, (0.0, y + 0.15, -0.66 * squash[1] - 0.012), (0.16, 0.09, 0.02))
+    return {"ConductorCap": lk.finish("ConductorCap", crown), "CapBand": lk.finish("CapBand", band),
+            "CapBadge": lk.finish("CapBadge", badge, smooth=False)}
+
+
+def headband():
+    """A cloth headband round the brow, knotted at the left side with two short tails (head frame)."""
+    bm = bmesh.new()
+    r = CLASSIC_HEAD_R
+    y0, y1 = 0.2 - r, 0.32 - r  # heights above the head's centre, in the head frame
+    lathe(bm, [(0.6, y0), (0.625, y0), (0.632, (y0 + y1) / 2), (0.625, y1), (0.6, y1)], segments=40, closed=True)
+    knot = (-0.65, (y0 + y1) / 2, 0.12)
+    lk.ball(bm, knot, 0.06, segs=10)
+    for k in range(1, 4):
+        lk.ball(bm, (knot[0] - 0.01, knot[1] - 0.06 * k, knot[2] + 0.03 * k), 0.04 - 0.005 * k, segs=8)
+    return {"Headband": lk.finish("Headband", bm)}
+
+
+def hair_braids():
+    """Long hair parted in the middle and worn in two braids hanging in front of the shoulders."""
+    bm = bmesh.new()
+    _hair_shell(bm, **LONG_HAIR)
+    for s in (-1, 1):
+        path = [Vector((s * 0.56, -0.72, 0.05)), Vector((s * 0.56, -1.02, -0.42)), Vector((s * 0.52, -1.68, -0.62))]
+        links = 9
+        for k in range(links):
+            t = k / (links - 1)
+            p = path[0].lerp(path[1], t * 2) if t < 0.5 else path[1].lerp(path[2], (t - 0.5) * 2)
+            lk.ball(bm, tuple(p), 0.085 - 0.03 * t, segs=10)
+    return {"HairBraids": lk.finish("HairBraids", bm)}
+
+
+def hair_knot():
+    """Long hair gathered into a knot at the nape, bound in the middle (head frame)."""
+    bm = bmesh.new()
+    _hair_shell(bm, **LONG_HAIR)
+    for s in (-1, 1):
+        lk.ball(bm, (s * 0.08, -0.66, 0.6), 0.13, segs=12)
+    cylinder(bm, (0.0, -0.75, 0.6), (0.0, -0.57, 0.6), 0.07, segments=12)
+    return {"HairKnot": lk.finish("HairKnot", bm)}
+
+
 BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,
             "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel,
             "hair_bun": hair_bun, "hair_braid": hair_braid, "sunbonnet": sunbonnet, "mask": bandana_mask,
-            "arm_bandana": arm_bandana}
+            "arm_bandana": arm_bandana, "bible": bible, "shotgun": shotgun, "conductor_cap": conductor_cap,
+            "headband": headband, "hair_braids": hair_braids, "hair_knot": hair_knot}
 
 
 def build(set_name):

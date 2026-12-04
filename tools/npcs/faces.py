@@ -407,11 +407,69 @@ def cowgirl(pen):
     lips(pen, colour=(170, 80, 72, 255), smile=0.02, width=0.06)
 
 
+def preacher(pen):
+    """The preacher: solemn, heavy-lidded eyes, long grey sideburns, a thin, patient mouth."""
+    grey = (150, 144, 138, 255)
+    for s in (-1, 1):
+        pts = [(0.5 + s * 0.3, 0.36), (0.5 + s * 0.33, 0.5), (0.5 + s * 0.32, 0.64), (0.5 + s * 0.27, 0.7),
+               (0.5 + s * 0.255, 0.6), (0.5 + s * 0.265, 0.36)]
+        pen.poly(pts, grey, INK, 0.007)
+    eyes(pen, squint=0.35, size=0.046, glint=False)
+    for s in (-1, 1):
+        pen.line(curve((0.5 + s * (EYE_X - 0.05), EYE_Y - 0.03), (0.5 + s * (EYE_X + 0.05), EYE_Y - 0.03), 0.0), INK, 0.012)
+    brows(pen, inner_y=0.375, outer_y=0.39, thick=0.022, bend=0.01)
+    nose(pen)
+    pen.line([(0.45, 0.72), (0.55, 0.72)], INK, 0.009)
+
+
+def deputy(pen):
+    """The deputy: young and earnest, brows set, a short moustache."""
+    stubble(pen, colour=(60, 46, 36, 35), seed=41)
+    eyes(pen, squint=0.62, size=0.048, tilt=0.03)
+    brows(pen, inner_y=0.4, outer_y=0.38, thick=0.03, bend=-0.004)
+    nose(pen)
+    pen.poly([(0.42, 0.66), (0.5, 0.648), (0.58, 0.66), (0.575, 0.684), (0.5, 0.676), (0.425, 0.684)],
+             (84, 58, 40, 255), INK, 0.006)
+    pen.line([(0.46, 0.725), (0.54, 0.725)], INK, 0.009)
+
+
+def conductor(pen):
+    """The conductor: kindly eyes, rosy cheeks, a big grey walrus moustache."""
+    blush(pen, (200, 100, 80, 45))
+    eyes(pen, squint=0.62, size=0.045)
+    crows_feet(pen)
+    brows(pen, inner_y=0.385, outer_y=0.37, thick=0.03, bend=0.01)
+    nose(pen)
+    pts = [(0.36, 0.67), (0.42, 0.635), (0.5, 0.63), (0.58, 0.635), (0.64, 0.67), (0.65, 0.73), (0.6, 0.72),
+           (0.55, 0.745), (0.5, 0.735), (0.45, 0.745), (0.4, 0.72), (0.35, 0.73)]
+    pen.poly(pts, (184, 178, 170, 255), INK, 0.008)
+
+
+def scout(pen):
+    """The scout: calm, watchful eyes and strong level brows."""
+    eyes(pen, squint=0.5, size=0.048)
+    brows(pen, inner_y=0.395, outer_y=0.39, thick=0.032, bend=-0.002)
+    nose(pen)
+    pen.line(curve((0.5, 0.52), (0.52, 0.6), -0.01), SHADE, 0.012)
+    pen.line([(0.455, 0.715), (0.545, 0.715)], INK, 0.01)
+
+
+def weaver(pen):
+    """The weaver: warm eyes and a gentle smile."""
+    blush(pen, (190, 100, 80, 35))
+    eyes(pen, squint=0.66, size=0.047)
+    lashes(pen)
+    brows(pen, inner_y=0.385, outer_y=0.375, thick=0.02, bend=0.01)
+    nose(pen)
+    lips(pen, colour=(150, 76, 68, 255), smile=0.018, width=0.06)
+
+
 FACES = {"drover": drover, "kid": kid, "grizzled": grizzled, "gunsmith": gunsmith, "sheriff": sheriff,
          "clerk": clerk, "saddler": saddler, "farmer": farmer, "bartender": bartender,
          "bandit": bandit, "bandit_scar": bandit_scar, "bandit_patch": bandit_patch, "gunslinger": gunslinger,
          "gangster": gangster,
-         "waitress": waitress, "pioneer": pioneer, "teacher": teacher, "cowgirl": cowgirl}
+         "waitress": waitress, "pioneer": pioneer, "teacher": teacher, "cowgirl": cowgirl,
+         "preacher": preacher, "deputy": deputy, "conductor": conductor, "scout": scout, "weaver": weaver}
 
 
 def main():
