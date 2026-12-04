@@ -257,7 +257,7 @@ end
 local function placeRock(position: Vector3, rising: boolean): Rock
 	local seed = roll:NextInteger(1, 1e6)
 	local radius = MOTHER.boulderRadius
-	local model = Boulder.build(seed, true, radius)
+	local model = Boulder.build(seed, true, radius, Boulder.THROW_LOOK)
 	local spot = Vector3.new(position.X, groundAt(position) + radius * 0.75, position.Z)
 	model:PivotTo(CFrame.new(spot) * CFrame.Angles(0, roll:NextNumber(0, 2 * math.pi), 0))
 	model:SetAttribute("Seed", seed)
@@ -923,7 +923,7 @@ function Scorpions.start()
 	-- Rocks built before the Blender boulders loaded get them when they do.
 	task.spawn(function()
 		local art = ReplicatedStorage:WaitForChild("Art", 60)
-		if art and art:WaitForChild("boulder", 60) then
+		if art and art:WaitForChild(Boulder.setFor(Boulder.THROW_LOOK), 60) then
 			for _, rock in rocks do
 				Boulder.dress(rock.model, rock.seed, MOTHER.boulderRadius)
 			end

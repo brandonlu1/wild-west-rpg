@@ -1,0 +1,321 @@
+{
+  "_cracks": {
+    "ThrowRock": {
+      "cuts": 7,
+      "paintedCracksOpened": 0.454
+    },
+    "Boulder": {
+      "cuts": 7,
+      "paintedCracksOpened": 0.493
+    }
+  },
+  "ThrowRock": {
+    "pieces": {
+      "ThrowRock_P1": {
+        "boxCentre": [
+          -0.115,
+          -0.44,
+          -1.327
+        ],
+        "size": [
+          3.399,
+          3.921,
+          1.839
+        ],
+        "volume": 5.678,
+        "triangles": 48
+      },
+      "ThrowRock_P2": {
+        "boxCentre": [
+          -0.591,
+          0.906,
+          -1.016
+        ],
+        "size": [
+          2.709,
+          2.017,
+          1.15
+        ],
+        "volume": 0.925,
+        "triangles": 28
+      },
+      "ThrowRock_P3": {
+        "boxCentre": [
+          -0.651,
+          0.69,
+          0.62
+        ],
+        "size": [
+          3.295,
+          2.537,
+          2.851
+        ],
+        "volume": 6.77,
+        "triangles": 68
+      },
+      "ThrowRock_P4": {
+        "boxCentre": [
+          0.119,
+          -0.363,
+          -0.077
+        ],
+        "size": [
+          4.204,
+          4.068,
+          2.304
+        ],
+        "volume": 10.611,
+        "triangles": 92
+      },
+      "ThrowRock_P5": {
+        "boxCentre": [
+          1.116,
+          -0.733,
+          0.775
+        ],
+        "size": [
+          2.279,
+          2.146,
+          1.947
+        ],
+        "volume": 0.914,
+        "triangles": 28
+      },
+      "ThrowRock_P6": {
+        "boxCentre": [
+          0.297,
+          -1.614,
+          0.439
+        ],
+        "size": [
+          1.842,
+          1.841,
+          2.306
+        ],
+        "volume": 0.854,
+        "triangles": 32
+      },
+      "ThrowRock_P7": {
+        "boxCentre": [
+          1.498,
+          0.271,
+          0.891
+        ],
+        "size": [
+          1.663,
+          1.448,
+          1.989
+        ],
+        "volume": 0.579,
+        "triangles": 44
+      },
+      "ThrowRock_P8": {
+        "boxCentre": [
+          0.295,
+          -0.153,
+          0.948
+        ],
+        "size": [
+          3.871,
+          3.407,
+          2.227
+        ],
+        "volume": 5.458,
+        "triangles": 88
+      }
+    },
+    "pieceMap": 512,
+    "size": [
+      4.627,
+      4.493,
+      4.308
+    ],
+    "triangles": 68,
+    "maps": [
+      "ThrowRock_Color.png",
+      "ThrowRock_Normal.png"
+    ],
+    "restingCentreAboveGround": 1.232,
+    "pieceMaps": [
+      "ThrowRockBits_Color.png"
+    ],
+    "pieceTriangles": 428
+  },
+  "Boulder": {
+    "pieces": {
+      "Boulder_P1": {
+        "boxCentre": [
+          -3.996,
+          1.219,
+          0.518
+        ],
+        "size": [
+          1.957,
+          3.138,
+          3.628
+        ],
+        "volume": 2.975,
+        "triangles": 82
+      },
+      "Boulder_P2": {
+        "boxCentre": [
+          -2.237,
+          1.729,
+          -0.129
+        ],
+        "size": [
+          4.817,
+          4.158,
+          5.298
+        ],
+        "volume": 13.531,
+        "triangles": 126
+      },
+      "Boulder_P3": {
+        "boxCentre": [
+          1.045,
+          -0.051,
+          -3.302
+        ],
+        "size": [
+          0.759,
+          0.598,
+          1.008
+        ],
+        "volume": 0.199,
+        "triangles": 44
+      },
+      "Boulder_P4": {
+        "boxCentre": [
+          -1.063,
+          1.849,
+          -0.64
+        ],
+        "size": [
+          3.113,
+          4.257,
+          3.264
+        ],
+        "volume": 3.424,
+        "triangles": 44
+      },
+      "Boulder_P5": {
+        "boxCentre": [
+          -2.033,
+          1.427,
+          0.687
+        ],
+        "size": [
+          5.081,
+          3.555,
+          4.916
+        ],
+        "volume": 16.043,
+        "triangles": 110
+      },
+      "Boulder_P6": {
+        "boxCentre": [
+          0.236,
+          1.746,
+          0.295
+        ],
+        "size": [
+          4.914,
+          4.193,
+          6.024
+        ],
+        "volume": 25.11,
+        "triangles": 146
+      },
+      "Boulder_P7": {
+        "boxCentre": [
+          1.262,
+          -0.052,
+          -3.2
+        ],
+        "size": [
+          0.64,
+          0.595,
+          0.977
+        ],
+        "volume": 0.094,
+        "triangles": 40
+      },
+      "Boulder_P8": {
+        "boxCentre": [
+          3.305,
+          0.272,
+          -2.041
+        ],
+        "size": [
+          1.416,
+          1.245,
+          1.485
+        ],
+        "volume": 0.842,
+        "triangles": 40
+      },
+      "Boulder_P9": {
+        "boxCentre": [
+          -1.122,
+          2.131,
+          0.221
+        ],
+        "size": [
+          2.97,
+          3.656,
+          6.077
+        ],
+        "volume": 7.51,
+        "triangles": 62
+      },
+      "Boulder_P10": {
+        "boxCentre": [
+          3.031,
+          1.633,
+          0.263
+        ],
+        "size": [
+          2.623,
+          3.965,
+          3.966
+        ],
+        "volume": 9.395,
+        "triangles": 96
+      },
+      "Boulder_P11": {
+        "boxCentre": [
+          3.686,
+          0.315,
+          -1.835
+        ],
+        "size": [
+          1.466,
+          1.329,
+          1.371
+        ],
+        "volume": 0.631,
+        "triangles": 42
+      },
+      "Boulder_P12": {
+        "boxCentre": [
+          1.041,
+          1.707,
+          0.807
+        ],
+        "size": [
+          5.519,
+          4.114,
+          4.997
+        ],
+        "volume": 24.574,
+        "triangles": 162
+      }
+    },
+    "pieceMap": 512,
+    "pieceMaps": [
+      "BoulderBits_Color.png"
+    ],
+    "pieceTriangles": 994
+  }
+}

@@ -131,4 +131,16 @@ VfxArt.ASPECT = {
 	slashStreak = 605 / 74,
 }
 
+-- The breakable rocks (2026-12-03, tools/terrain/breakables.py, Model "Breakable
+-- Rocks"): ThrowRock (the Mother Scorpion's rock: colour + normal map, origin
+-- at its centre of mass) with ThrowRock_P1..P8, and Boulder_P1..P12 (the
+-- desert Boulder of art/rocks/Rocks.glb cut along its painted cracks; origin
+-- on the ground). Each piece sits where the glb put it, measured from its
+-- rock's origin. Colour maps: leave the parts white. Hull corners for the
+-- falling pieces: Shared.Tables.BreakableHulls. Used by Shared.Monsters.Boulder
+-- and ScorpionRenderer.RockBreak. Added apart from the MODELS list so branches
+-- that add to that list merge without a conflict.
+local laterModels = VfxArt.MODELS :: any
+laterModels.breakables = 99562498043535
+
 return VfxArt

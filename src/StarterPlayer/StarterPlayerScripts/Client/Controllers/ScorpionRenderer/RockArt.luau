@@ -8,8 +8,11 @@
 	                   comes: under the stinger's point while it rears, and
 	                   where a thrown boulder will land while it flies
 	  Boulder flight   the thrown rock, tumbling along the server's arc
-	  Shatter          the rock breaks into chunks that fly and shrink away,
-	                   a sand ring bursts out and dust puffs pop up
+	  Shatter          the rock breaks along its painted cracks into the
+	                   pieces it was cut into (RockBreak: they burst away from
+	                   the hit, tumble, topple and roll, lie a moment and sink),
+	                   a sand ring bursts out and dust puffs pop up (chunks
+	                   that fly and shrink away until the pieces have loaded)
 	  Sting impact     the same sand ring and dust where the stinger lands,
 	                   and dust while it tugs it out
 	  Digging          dust bursting up round its feet while it shakes its
@@ -20,6 +23,10 @@
 	                   chunks and dust, then the mound sinks away
 	  Impacts          the same sand ring and dust for another monster's heavy
 	                   landing (impact: Old Rattlebarrel's dive and tail slam)
+	  Desert boulders  a Boulder in Workspace.DesertRocks shot apart
+	                   (boulderBreak, for DesertRockRenderer): it shakes, its
+	                   cracks open and it bursts the same way; growing back
+	                   it pushes up out of the sand like a rising rock
 	Rock chunks and the sand mound are the Blender pieces
 	(tools/vfx/boulder.py, ReplicatedStorage.Art.boulder) once loaded.
 
@@ -33,6 +40,7 @@ local Workspace = game:GetService("Workspace")
 local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
 local CameraShake = require(script.Parent.Parent.Feel.CameraShake)
+local RockBreak = require(script.Parent.RockBreak)
 
 local RockArt = {}
 
@@ -270,7 +278,7 @@ end
 -- Thrown boulders -----------------------------------------------------------
 
 function RockArt.thrown(event: any)
-	local rock = Boulder.build(event.seed, false, event.radius)
+	local rock = Boulder.build(event.seed, false, event.radius, Boulder.THROW_LOOK)
 	rock.Parent = folder
 	local landing = event.landing :: Vector3
 	flights[event.id] = {
@@ -287,15 +295,53 @@ function RockArt.thrown(event: any)
 	}
 end
 
+-- The thrown rock breaks where it lands, along its cracks: turned as it was
+-- tumbling, lifted to sit on the ground (or where it met a player, in the
+-- air), hit from the side it came in on. The numbers are the approved
+-- preview's (breakables.py clip B, at the Mother's size).
+local function breakThrown(flight: Flight, event: any): boolean
+	local origin, scale = Boulder.origin(flight.rock)
+	if origin == nil or scale == nil then
+		return false
+	end
+	local point = event.position :: Vector3
+	local incoming = flight.velocity - Vector3.new(0, Scorpion.GRAVITY * flight.flight, 0)
+	local flat = Vector3.new(incoming.X, 0, incoming.Z)
+	local along = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.xAxis
+	local step = RockBreak.burst("ThrowRock", CFrame.new(point) * origin.Rotation, scale, {
+		centre = point - along * 1.0 + Vector3.new(0, 0.8, 0),
+		velocity = flat * 0.35,
+		push = 14,
+		up = 26,
+		spin = 10,
+		tip = 3,
+		reach = 5.5,
+		open = 1 / 30,
+		openDist = 0.1,
+		lie = 2.2,
+		sink = 0.6,
+		rest = if event.direct then nil else point.Y,
+	}, folder)
+	if step == nil then
+		return false
+	end
+	add({ age = 0, update = step })
+	return true
+end
+
 function RockArt.landed(event: any)
 	local flight = flights[event.id]
+	local broke = false
 	if flight then
+		broke = breakThrown(flight, event)
 		flight.rock:Destroy()
 		flight.marker:Destroy()
 		flights[event.id] = nil
 	end
 	local point = event.position :: Vector3
-	chunks(point, 9)
+	if not broke then
+		chunks(point, 9)
+	end
 	sandRing(point, event.splashRadius or 7)
 	dustBurst(point, 7, 3)
 	shake(point, if event.direct then 0.55 else 0.4, 30)
@@ -377,16 +423,19 @@ end
 -- Den boulders ---------------------------------------------------------------
 
 -- A boulder just grown in a den: pushed up from under the sand.
-function RockArt.rising(rock: Model)
+-- `size`: the rock's radius (default the Mother's boulder); `height`: its
+-- pivot above the ground (default a den boulder's, 0.75 x radius; a desert
+-- Boulder's pivot is its foot, 0).
+function RockArt.rising(rock: Model, size: number?, height: number?)
 	local riseAt = rock:GetAttribute("RiseAt") :: number?
 	if riseAt == nil or clock() - riseAt > 0.6 then
 		return
 	end
 	local final = rock:GetPivot()
-	local radius = Scorpion.kind("Mother").boulderRadius
+	local radius = size or Scorpion.kind("Mother").boulderRadius
 	local depth = radius * 2.2
 	local life = 0.55
-	local ground = final.Position - Vector3.new(0, radius * 0.75, 0)
+	local ground = final.Position - Vector3.new(0, height or radius * 0.75, 0)
 	rock:PivotTo(final - Vector3.new(0, depth, 0))
 	-- The sand heaves up first, then cracks open as the rock comes through.
 	local mound = artPiece("SandMound", radius * 3.2)
@@ -431,6 +480,43 @@ function RockArt.rising(rock: Model)
 			return mound ~= nil or p < 1
 		end,
 	})
+end
+
+-- A desert Boulder (Workspace.DesertRocks, tools/terrain/place_rocks.luau)
+-- shot apart at `from` (Server DesertBoulders hides the whole rock): its
+-- pieces shake, the cracks open and they burst, as in the approved preview
+-- (breakables.py clip A), sized by the rock's own scale. False if the
+-- pieces haven't loaded.
+function RockArt.boulderBreak(model: Model, from: Vector3): boolean
+	local origin = model:GetPivot()
+	local scale = model:GetScale()
+	local middle = origin.Position + Vector3.new(0, 1.5 * scale, 0)
+	local side = Vector3.new(middle.X - from.X, 0, middle.Z - from.Z)
+	local step = RockBreak.burst("Boulder", origin, scale, {
+		centre = from,
+		push = 18,
+		up = 30,
+		spin = 9,
+		tip = 3,
+		reach = 6.5 * scale,
+		shake = 0.13,
+		shakeDir = if side.Magnitude > 1e-3 then side.Unit else Vector3.xAxis,
+		open = 0.1,
+		openDist = 0.14 * scale,
+		lie = 2.5,
+		sink = 0.6,
+	}, folder)
+	if step == nil then
+		return false
+	end
+	add({ age = 0, update = step })
+	local ground = origin.Position
+	task.delay(0.23, function()
+		sandRing(ground, 5.5 * scale)
+		dustBurst(ground, 9, 3 * scale)
+		shake(ground, 0.35, 40)
+	end)
+	return true
 end
 
 function RockArt.update(dt: number)

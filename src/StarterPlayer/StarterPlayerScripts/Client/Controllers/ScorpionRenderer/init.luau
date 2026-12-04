@@ -20,6 +20,7 @@ local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
 
 local Look = require(script.Look)
 local RockArt = require(script.RockArt)
+local RockBreak = require(script.RockBreak)
 
 local ScorpionRenderer = {}
 
@@ -58,6 +59,7 @@ end
 
 function ScorpionRenderer.start()
 	RockArt.setFolder(controllers.EffectsHud.folder() or Workspace)
+	RockBreak.preload()
 
 	CollectionService:GetInstanceAddedSignal(Scorpion.TAG):Connect(track)
 	CollectionService:GetInstanceRemovedSignal(Scorpion.TAG):Connect(untrack)
