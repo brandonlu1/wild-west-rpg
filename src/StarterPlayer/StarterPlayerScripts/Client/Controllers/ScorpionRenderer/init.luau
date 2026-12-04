@@ -21,6 +21,7 @@ local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 
 local Look = require(script.Look)
 local RockArt = require(script.RockArt)
+local RockBreak = require(script.RockBreak)
 
 local REACH = 10 -- studs a scorpion reaches from its root (claws and tail; the mother is the biggest), for RenderLod
 
@@ -63,6 +64,7 @@ end
 
 function ScorpionRenderer.start()
 	RockArt.setFolder(controllers.EffectsHud.folder() or Workspace)
+	RockBreak.preload()
 
 	CollectionService:GetInstanceAddedSignal(Scorpion.TAG):Connect(track)
 	CollectionService:GetInstanceRemovedSignal(Scorpion.TAG):Connect(untrack)

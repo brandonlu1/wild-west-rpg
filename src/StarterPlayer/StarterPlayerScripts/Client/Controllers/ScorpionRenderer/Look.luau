@@ -716,7 +716,7 @@ function Look.update(look: Look, now: number, dt: number)
 			if look.rock then
 				look.rock:Destroy()
 			end
-			look.rock = Boulder.build(seed, false, kind.boulderRadius)
+			look.rock = Boulder.build(seed, false, kind.boulderRadius, Boulder.THROW_LOOK)
 			look.rockSeed = seed
 			look.rock.Parent = look.folder
 		end

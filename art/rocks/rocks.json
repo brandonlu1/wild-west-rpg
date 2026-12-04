@@ -1,0 +1,123 @@
+{
+  "Boulder": {
+    "size": [
+      9.39,
+      4.33,
+      7.11
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 1.814,
+    "mapSize": 1024,
+    "triangles": 256,
+    "maps": [
+      "Boulder_Color.png",
+      "Boulder_Normal.png"
+    ]
+  },
+  "Spire": {
+    "size": [
+      7.72,
+      8.91,
+      5.49
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 4.103,
+    "mapSize": 1024,
+    "triangles": 358,
+    "maps": [
+      "Spire_Color.png",
+      "Spire_Normal.png"
+    ]
+  },
+  "BigMesa": {
+    "size": [
+      88.41,
+      41.41,
+      71.82
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 20.356,
+    "mapSize": 1024,
+    "tiles": {
+      "BigMesa_1": {
+        "triangles": 392,
+        "boxCentre": [
+          -23.273,
+          20.021,
+          -17.336
+        ],
+        "maps": [
+          "BigMesa_1_Color.png",
+          "BigMesa_1_Normal.png"
+        ]
+      },
+      "BigMesa_2": {
+        "triangles": 315,
+        "boxCentre": [
+          -21.442,
+          20.199,
+          16.985
+        ],
+        "maps": [
+          "BigMesa_2_Color.png",
+          "BigMesa_2_Normal.png"
+        ]
+      },
+      "BigMesa_3": {
+        "triangles": 340,
+        "boxCentre": [
+          20.932,
+          20.241,
+          -17.787
+        ],
+        "maps": [
+          "BigMesa_3_Color.png",
+          "BigMesa_3_Normal.png"
+        ]
+      },
+      "BigMesa_4": {
+        "triangles": 330,
+        "boxCentre": [
+          20.787,
+          20.356,
+          18.123
+        ],
+        "maps": [
+          "BigMesa_4_Color.png",
+          "BigMesa_4_Normal.png"
+        ]
+      }
+    },
+    "triangles": 1377
+  },
+  "BoulderPile": {
+    "size": [
+      37.06,
+      14.08,
+      32.29
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 6.691,
+    "mapSize": 1024,
+    "triangles": 1261,
+    "maps": [
+      "BoulderPile_Color.png",
+      "BoulderPile_Normal.png"
+    ]
+  },
+  "RockArch": {
+    "size": [
+      30.63,
+      21.72,
+      20.27
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 10.511,
+    "mapSize": 1024,
+    "triangles": 422,
+    "maps": [
+      "RockArch_Color.png",
+      "RockArch_Normal.png"
+    ]
+  }
+}
