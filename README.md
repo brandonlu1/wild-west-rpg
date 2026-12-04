@@ -640,7 +640,8 @@ backends"). The look is throwaway; the wiring is what stays.
   the gamepad's View button, a SATCHEL button on phones; K, J, M jump to
   Skills, Journal, Map). Rules from p9:
   - One screen at a time; popups sit above screens.
-  - HUD bits show once the server sends their data.
+  - HUD bits show once the server sends their data. In Studio every bit starts
+    with its sample, titled "(sample)", so they show before their backends exist.
   - Toasts show two at a time, and title cards queue.
 - `UiBridge` (server, `Services/Core`) is the one door: every button arrives
   as `UiIntents (requestId, intent, payload)`, is checked against the Spec by
