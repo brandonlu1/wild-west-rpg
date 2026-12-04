@@ -102,6 +102,7 @@ type Entry = { spec: any, root: GuiObject, panel: any?, body: any? }
 local controllers: any -- every other controller, by name (set in init)
 local localPlayer = Players.LocalPlayer
 local isDev = RunService:IsStudio() or localPlayer.UserId == game.CreatorId
+local SHOW_HUD_SAMPLES = RunService:IsStudio() -- every hud bit with its sample until a backend fills it
 
 local dataOf: { [string]: any } = {} -- what the server last sent, by surface
 local shown: { [string]: Entry } = {} -- everything on screen, by surface
@@ -392,8 +393,9 @@ function draw(entry: Entry)
 	end
 	local data, isSample = current(entry.spec)
 	local panel = entry.panel
-	if panel then
-		panel.title.Text = string.upper(entry.spec.title .. (if isSample then " (sample)" else ""))
+	local title = if panel then panel.title else entry.root:FindFirstChild("Title")
+	if title and title:IsA("TextLabel") then
+		title.Text = string.upper(entry.spec.title .. (if isSample then " (sample)" else ""))
 	end
 	entry.body = Render.body(if panel then panel.content else entry.root, entry.spec, data, {
 		compact = panel == nil,
@@ -464,6 +466,7 @@ local function showHud(spec: any)
 	title.Size = UDim2.new(1, 0, 0, 14)
 	title.LayoutOrder = 0
 	title.ZIndex = 3
+	title.Name = "Title"
 	title.Text = string.upper(spec.title)
 	title.Parent = box
 	box.Parent = anchors[spec.place] or anchors.left
@@ -807,6 +810,19 @@ function ScreenController.start()
 	end)
 
 	WorldLabels.start()
+
+	-- In Studio every hud bit shows its sample (titled "(sample)") until a
+	-- backend sends real data, so they can be seen while the backends are
+	-- built (user, 2026-12-03: "i dont see the HUD UI's stuff"). Live
+	-- servers show a bit only once its backend fills it.
+	if SHOW_HUD_SAMPLES then
+		for _, spec in Screens.list do
+			if spec.group == "hud" then
+				showHud(spec)
+			end
+		end
+	end
+
 	if isDev then
 		DevList.start({
 			open = ScreenController.open,
@@ -829,9 +845,11 @@ function ScreenController.start()
 					showHud(spec)
 				end
 			end,
+			hudSamplesShown = SHOW_HUD_SAMPLES,
 			hudSamples = function(on: boolean)
 				for _, spec in Screens.list do
-					if spec.group == "hud" then
+					-- bits a backend already filled stay up either way
+					if spec.group == "hud" and dataOf[spec.id] == nil then
 						if on then
 							showHud(spec)
 						else

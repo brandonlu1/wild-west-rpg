@@ -104,7 +104,7 @@ function DevList.start(api: any)
 	end
 
 	heading(scroll, `SCREENS (F6): {#Screens.list} placeholders`, nextOrder())
-	local hudOn = false
+	local hudOn = api.hudSamplesShown == true
 	button("All HUD samples", function()
 		hudOn = not hudOn
 		api.hudSamples(hudOn)
