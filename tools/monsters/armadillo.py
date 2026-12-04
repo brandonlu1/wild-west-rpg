@@ -22,9 +22,17 @@ Glassback coyote), palette ink, ember, starsteel.
   threat  reared on its hind legs and hunched, the shell arched over its back
           in a hump, the head thrust forward low under the shell's spiked rim,
           the left forearm's sickle claws dug into the ground, the fort's
-          cannon clamped under the right arm, the spiked tail club behind
-  ball    curled: the bands wrap round, starsteel bursting from the seams,
-          two ember eyes and the cigar in the gap
+          cannon (too big to hold any other way) clamped under the right arm,
+          cowboy boots its claws have burst through, a cannonball bandolier
+          with two tin stars taken off lawmen, the spiked tail club behind
+  ball    curled for rolling: only the shell, starsteel bursting from it (user,
+          2026-12-04: "when he is rolling, it would only show the ball, no
+          eyes, no cigar, no cannon")
+
+The shell, after "make the shell look more monster like": every scute a
+pointed osteoderm, tallest down the spine and worn pale at the tip, the bands'
+back edges saw-toothed, curved bone horns breaking out of the hump between the
+crystals.
 
 Built from the poses for review (no rig yet). Soft parts are the sculpt
 (Body, painted per point); armour, teeth, spikes, hat, cigar and gun are hard
@@ -65,7 +73,7 @@ PAL = {
     # the armour: black iron and old bone, rust in its chips
     "shell": (46, 40, 38), "tile": (64, 56, 52), "groove": (24, 20, 20), "lip": (122, 102, 78),
     "under": (20, 16, 16), "scar": (148, 126, 98), "iron": (32, 30, 32), "rust": (112, 54, 30),
-    "bone": (204, 190, 160), "vein": (62, 146, 174),
+    "bone": (204, 190, 160), "vein": (62, 146, 174), "bone_worn": (150, 132, 104),
     # the hide (painted on the sculpt)
     "back": (50, 39, 33), "side": (84, 64, 51), "light": (124, 99, 76), "belly": (142, 116, 90),
     "dust": (150, 128, 100), "mask": (14, 10, 9), "lip_line": (22, 13, 11), "mouth": (46, 10, 14),
@@ -76,7 +84,10 @@ PAL = {
     # what it wears and carries
     "hat": (28, 24, 22), "hat_top": (36, 31, 28), "hat_band": (16, 12, 11), "silver": (160, 162, 168),
     "cigar": (88, 52, 30), "cigar_band": (120, 28, 24), "ash": (146, 142, 136), "brass": (170, 132, 60),
-    "bronze": (116, 86, 50), "bronze_dark": (72, 52, 30), "bore": (12, 10, 9), "rope": (120, 98, 70),
+    "bronze": (98, 78, 52), "bronze_dark": (70, 78, 62), "bore": (12, 10, 9), "rope": (120, 98, 70),   # weathered bronze, its rings gone green
+    "boot": (122, 78, 44), "boot_trim": (68, 42, 24), "boot_dark": (50, 32, 20), "sole": (26, 18, 14), "torn": (16, 10, 8),
+    "stitch": (210, 180, 130),
+    "strap": (70, 46, 30), "strap_edge": (44, 28, 18),
     "ground": (176, 152, 118), "figure": (90, 110, 150),
 }
 
@@ -210,6 +221,23 @@ def ellipsoid(B, centre, radii, colour, m3=None, segs=16):
         B.face((bottom, grid[-1][k], grid[-1][k1]), colour)
         for i in range(len(grid) - 1):
             B.face((grid[i][k], grid[i][k1], grid[i + 1][k1], grid[i + 1][k]), colour)
+
+
+def torus(B, centre, m3, big, small, colour, n_big=28, n_small=8):
+    """A ring about local z (m3's third column) through `centre`."""
+    rings = []
+    for i in range(n_big):
+        a = 2 * math.pi * i / n_big
+        ring = []
+        for j in range(n_small):
+            b = 2 * math.pi * j / n_small
+            r = big + small * math.cos(b)
+            ring.append(B.v(Vector(centre) + m3 @ Vector((r * math.cos(a), r * math.sin(a), small * math.sin(b)))))
+        rings.append(ring)
+    for i in range(n_big):
+        a, b = rings[i], rings[(i + 1) % n_big]
+        for j in range(n_small):
+            B.face((a[j], a[(j + 1) % n_small], b[(j + 1) % n_small], b[j]), colour)
 
 
 def lathe(B, profile, m4, colour, n=24):
@@ -356,11 +384,11 @@ def crystal_cluster(B, centre, normal, size, seed, count=6):
 SHELL = [
     (-6.0, 3.6, 2.8, 5.0, 2.0),
     (-4.6, 4.5, 4.1, 4.95, 2.35),
-    (-2.8, 5.1, 4.9, 4.9, 2.55),
-    (-0.8, 5.35, 5.3, 4.85, 2.6),
-    (1.2, 5.4, 5.45, 4.8, 2.6),
-    (3.2, 5.25, 5.3, 4.75, 2.6),
-    (5.0, 4.8, 4.6, 4.65, 2.5),
+    (-2.8, 5.1, 5.35, 4.9, 2.55),
+    (-0.8, 5.35, 5.85, 4.85, 2.6),
+    (1.2, 5.4, 6.0, 4.8, 2.6),
+    (3.2, 5.25, 5.8, 4.75, 2.6),
+    (5.0, 4.8, 5.0, 4.65, 2.5),
     (6.5, 3.9, 3.4, 4.5, 1.1),   # the skirt draws in round the rump (standing, it stays behind the legs)
     (7.4, 2.9, 2.2, 4.4, 0.45),
 ]
@@ -376,7 +404,10 @@ SCAP_END = -1.6           # the shoulder shield's back edge
 PELVIC_START = SCAP_END + BANDS * BAND_W
 LIP_H, LIP_RISE, LIP_W = 0.18, 0.45, 0.14
 SIDE_W = 0.17
-TILE_H, GROOVE = 0.14, 0.11
+GROOVE = 0.11
+OSTEO = (0.1, 0.6)        # a scute's point: its height on the skirt, and how much more along the spine
+SAW = 0.7                 # studs between the teeth on a plate's back edge
+LIP_SAW = 0.38
 STEP = 0.08
 
 _prof_cache = {}
@@ -487,23 +518,27 @@ def shell_piece(B, mp, z0, z1, kind, seed=0):
         to_back = mp.along(z1) - mp.along(u)
         to_side = abs(mp.across(u, PHI_MIN)) - abs(b)
         p2 = Vector((a, b))
-        h = LIP_H * smooth01((LIP_RISE - to_back) / LIP_RISE) + 0.1 * smooth01(1 - to_side / 0.4)
+        saw = 1 - 2 * abs((b / SAW) % 1.0 - 0.5)          # 0 .. 1 .. 0 across each tooth
+        h = (LIP_H + LIP_SAW * saw) * smooth01((LIP_RISE - to_back) / LIP_RISE) + 0.1 * smooth01(1 - to_side / 0.4)
         if kind == "front":
-            h += 0.14 * smooth01(1 - a / 0.4)
+            h += (0.14 + 0.3 * saw) * smooth01(1 - a / 0.5)
         if a < 0:
             return h, PAL["shell"]
         if to_back < LIP_W or to_side < SIDE_W or (kind == "front" and a < 0.16):
             return h, PAL["lip"]
         e, key = tile_at(a, b + lb / 2, la, lb, shield, GROOVE)
         colour = PAL["groove"]
-        if e > 0:
-            chip = jitter(key, 0.35)                       # some scutes worn down, some proud
-            h += TILE_H * chip * (1 - (1 - min(e / 0.3, 1.0)) ** 2)
-            if key[1] == 0:                                # knobs down the spine
-                h += (0.24 if shield else 0.14) * smooth01(e / 0.3)
+        if e > 0:                                          # a pointed osteoderm, tallest down the spine
+            c = min(e / (min(la, lb) / 2 - GROOVE / 2), 1.0)
+            top = max(0.0, 1 - abs(b) / max(abs(mp.across(u, PHI_MIN)), 1e-3))
+            chip = jitter(key, 0.35)                       # some worn down, some proud
+            h += 0.07 * smooth01(e / 0.1) + chip * (OSTEO[0] + OSTEO[1] * top ** 1.5) * c ** 2.4
+            if key[1] == 0:
+                h += (0.3 if shield else 0.18) * c ** 2
             colour = shade(PAL["tile"], jitter((key[1], key[0]), 0.12))
             if jitter((key[0] + 7, key[1] + 3), 1.0) < 0.3:
                 colour = mix(colour, PAL["rust"], 0.45)    # rusted scutes
+            colour = mix(colour, PAL["bone_worn"], 0.65 * c ** 5 * (0.3 + 0.7 * top))     # tips worn pale
         for c, r in craters:
             d = (p2 - c).length
             if d < r * 1.55:
@@ -566,6 +601,20 @@ def shell_spikes(B, mp):
         p, n = surface_at(mp, Z_FRONT + 0.25, phi)
         d = (n * 0.75 + Vector((0, 0, -1))).normalized()
         spike(B, p + n * 0.15, d, 1.1 if k % 2 == 0 else 0.8, 0.3, PAL["bone"], bend=n * 0.25)
+
+
+HORNS = [  # z, phi, length: curved bone horns breaking out of the hump between the crystals
+    (-5.0, 1.15, 1.6), (-5.0, 2.0, 1.4), (-4.2, 0.55, 1.3), (-4.2, 2.6, 1.4), (-2.0, 0.95, 2.0), (-0.2, 2.35, 1.8),
+    (0.2, 1.2, 2.3), (2.9, 1.95, 2.1), (3.6, 0.8, 1.6), (5.0, 0.7, 1.7), (6.3, 2.2, 1.3), (6.5, 1.0, 1.1),
+]
+
+
+def shell_horns(B, mp):
+    for z, phi, length in HORNS:
+        p, n = surface_at(mp, z, phi)
+        d = (n * 0.8 + Vector((0, 0, 0.6))).normalized()        # swept back toward the tail
+        spike(B, p - n * 0.1, d, length, length * 0.24, PAL["bone"], bend=Vector((0, 0, length * 0.35)) + n * (length * 0.1),
+              n=10)
 
 
 def shell_crystals(B, mp):
@@ -896,20 +945,31 @@ CANNON = [   # along the gun (local -z = the muzzle), origin at the trunnions
     (-2.85, 0.78, None), (-3.2, 0.87, "bronze_dark"), (-3.55, 0.93, "bronze_dark"), (-3.78, 0.91, "bronze_dark"),
     (-3.82, 0.56, "bore"), (-3.82, 0.48, "bore"), (-2.2, 0.48, "bore"), (-2.2, 0.0, None),
 ]
-CANNON_SCALE = 1.2
+CANNON_SCALE = 2.0        # a fort gun: so big it can only be carried clamped under an arm (user, 2026-12-04)
+CANNON_HOOPS = ((1.3, 0.91), (-1.0, 0.82), (-2.35, 0.73))     # local z, barrel radius there
 
 
 def build_cannon(B, glow, m4):
-    m4 = m4 @ Matrix.Scale(CANNON_SCALE, 4)
-    lathe(B, CANNON, m4, PAL["bronze"], n=28)
+    k = CANNON_SCALE
+    m4 = m4 @ Matrix.Scale(k, 4)
+    lathe(B, CANNON, m4, PAL["bronze"], n=32)
     for side in (-1, 1):
-        tube(B, [m4 @ Vector((0.6 * side, 0, 0)), m4 @ Vector((1.32 * side, 0, 0))], [0.3, 0.3], PAL["bronze_dark"], n=14)
-        tube(B, [m4 @ Vector((1.28 * side, 0, 0)), m4 @ Vector((1.42 * side, 0, 0))], [0.4, 0.4], PAL["bronze_dark"], n=14)
+        tube(B, [m4 @ Vector((0.6 * side, 0, 0)), m4 @ Vector((1.32 * side, 0, 0))], [0.3 * k, 0.3 * k], PAL["bronze_dark"], n=14)
+        tube(B, [m4 @ Vector((1.28 * side, 0, 0)), m4 @ Vector((1.42 * side, 0, 0))], [0.4 * k, 0.4 * k], PAL["bronze_dark"], n=14)
+    r3 = m4.to_3x3().normalized()
+    for z, r in CANNON_HOOPS:                              # riveted iron hoops the fort bound it with
+        torus(B, m4 @ Vector((0, 0, z)), r3, r * k + 0.06, 0.1 * k, PAL["iron"], n_big=36, n_small=6)
+        for i in range(10):
+            a = 2 * math.pi * i / 10
+            ellipsoid(B, m4 @ Vector((r * 1.12 * math.cos(a), r * 1.12 * math.sin(a), z)), (0.1 * k,) * 3, PAL["iron"], segs=8)
+    for side in (-1, 1):                                   # the two lifting handles on top
+        pts = [m4 @ Vector((0.32 * side, 0.85 + 0.38 * math.sin(math.pi * i / 6), 0.95 - 0.9 * i / 6)) for i in range(7)]
+        tube(B, pts, [0.1 * k] * 7, PAL["bronze_dark"], n=8)
     vent = m4 @ Vector((0, 0.95, 2.05))
-    up, back = m4.to_3x3() @ Vector((0, 1, 0)), m4.to_3x3() @ Vector((0, 0, 1))
-    pts = [vent, vent + up * 0.3 + back * 0.05, vent + up * 0.5 + back * 0.25, vent + up * 0.55 + back * 0.45]
-    tube(B, pts, [0.06, 0.06, 0.05, 0.045], PAL["rope"], n=6)
-    ellipsoid(glow, pts[-1], (0.13, 0.13, 0.13), PAL["ember"], segs=10)
+    up, back = r3 @ Vector((0, 1, 0)), r3 @ Vector((0, 0, 1))
+    pts = [vent, vent + up * 0.5 + back * 0.1, vent + up * 0.85 + back * 0.4, vent + up * 0.95 + back * 0.8]
+    tube(B, pts, [0.1, 0.1, 0.09, 0.08], PAL["rope"], n=6)
+    ellipsoid(glow, pts[-1], (0.2, 0.2, 0.2), PAL["ember"], segs=10)
 
 
 # ---------------------------------------------------------------- the body (sculptkit, as the wolves)
@@ -1022,12 +1082,16 @@ def body_forms(pose):
         out = j[1] - (j[0] + j[2]) / 2
         out = out.normalized() if out.length > 1e-6 else Vector((1, 0, 0))
         F.ball(j[1].lerp(j[2], 0.3) + out * (r[1] * 0.25), r[1] * 0.95)      # the forearm's or calf's muscle
+        if limb.get("boot"):                               # the boot is the foot
+            continue
         F.capsule(j[2], j[3], r[2], r[3] * 0.8, n=18)
         d = Vector(limb["paw_dir"]).normalized()
         side, up = perpendicular(d)
         F.ball(j[3], (r[3], r[3] * 0.55, r[3] * 1.1), axes=(tuple(side), tuple(up if up.y > 0 else -up), tuple(d)))
     F.tag = "claw"
     for limb in pose["limbs"]:
+        if limb.get("boot"):
+            continue
         paw = Vector(limb["joints"][3])
         d = Vector(limb["paw_dir"]).normalized()
         across = Vector((0, 1, 0)).cross(d)
@@ -1153,15 +1217,12 @@ def sculpt_body(pose):
 
 # ---------------------------------------------------------------- limbs' and tail's hard parts
 def limb_armour(B, limb):
-    """Bone spikes down the outside of each forearm, one off each elbow and heel."""
+    """Bone spikes down the outside of each forearm, one off each elbow and knee."""
     j = [Vector(p) for p in limb["joints"]]
     out = j[1] - (j[0] + j[2]) / 2
     out = out.normalized() if out.length > 1e-6 else Vector((1, 0, 0))
     r = limb["radii"][1]
     spike(B, j[1] + out * (r * 0.7), (out - (j[2] - j[1]).normalized() * 0.5).normalized(), 1.6, 0.36, PAL["bone"])
-    if limb["kind"] == "leg":
-        back = Vector((0, 0.3, 1))
-        spike(B, j[2] + back.normalized() * (limb["radii"][2] * 0.7), back, 1.0, 0.3, PAL["bone"])
     if limb["kind"] == "arm":
         along = (j[2] - j[1]).normalized()
         side = Vector((limb["side"], 0, 0))
@@ -1224,6 +1285,167 @@ def tail_club(B, glow, stations):
     crystal_cluster(glow, c + t2 * 1.2, t2, 1.4, 21, count=4)
 
 
+# ---------------------------------------------------------------- what it wears: boots, spurs, a cannonball bandolier
+def star(B, centre, normal, radius, colour, points=5, thick=0.1):
+    """A tin star facing `normal`, a bullet hole through it."""
+    n = Vector(normal).normalized()
+    t1, t2 = perpendicular(n)
+    ring_f, ring_b = [], []
+    for k in range(points * 2):
+        a = math.pi / 2 + math.pi * k / points
+        r = radius if k % 2 == 0 else radius * 0.42
+        p = Vector(centre) + (t1 * math.cos(a) + t2 * math.sin(a)) * r
+        ring_f.append(B.v(p + n * thick / 2))
+        ring_b.append(B.v(p - n * thick / 2))
+    cf, cb = B.v(Vector(centre) + n * (thick / 2 + 0.04)), B.v(Vector(centre) - n * thick / 2)
+    m = len(ring_f)
+    for k in range(m):
+        k1 = (k + 1) % m
+        B.face((ring_f[k], ring_f[k1], cf), colour)
+        B.face((ring_b[k1], ring_b[k], cb), colour)
+        B.face((ring_f[k], ring_b[k], ring_b[k1], ring_f[k1]), colour)
+    ellipsoid(B, Vector(centre) + t1 * (radius * 0.18) + n * (thick / 2 + 0.03), (0.08, 0.08, 0.03), PAL["bore"],
+              m3=along_dir(n), segs=8)
+
+
+def build_spur(B, heel, d):
+    """A heavy spur on a boot's heel: strap, shank, a big jagged rowel."""
+    across = Vector((0, 1, 0)).cross(d).normalized()
+    torus(B, heel + d * 0.5 + Vector((0, 0.05, 0)), along_dir(Vector((0, 1, 0.25))), 1.05, 0.12, PAL["strap_edge"],
+          n_big=28, n_small=6)
+    start = heel - d * 0.45
+    end = start - d * 0.75 + Vector((0, -0.08, 0))
+    tube(B, [start, end], [0.12, 0.09], PAL["silver"], n=8)
+    v0 = B.nv()
+    pts_f, pts_b = [], []
+    for k in range(20):
+        r = 0.7 if k % 2 == 0 else 0.22
+        a = 2 * math.pi * k / 20
+        pts_f.append(B.v(Vector((r * math.cos(a), r * math.sin(a), 0.06))))
+        pts_b.append(B.v(Vector((r * math.cos(a), r * math.sin(a), -0.06))))
+    cf, cb = B.v(Vector((0, 0, 0.06))), B.v(Vector((0, 0, -0.06)))
+    for k in range(20):
+        k1 = (k + 1) % 20
+        B.face((pts_f[k], pts_f[k1], cf), PAL["silver"])
+        B.face((pts_b[k1], pts_b[k], cb), PAL["silver"])
+        B.face((pts_f[k], pts_b[k], pts_b[k1], pts_f[k1]), PAL["silver"])
+    B.move(v0, frame4(Matrix((d, Vector((0, 1, 0)), across)).transposed(), end - d * 0.42))
+
+
+BOOT_HEEL = 0.75           # how high the stacked heel lifts the back of the boot
+
+
+def build_boot(B, limb):
+    """A worn cowboy boot on a hind foot: a tall shaft up to the knee with
+    pull straps and stitched swirls, a stacked heel, a long pointed toe the
+    claws have burst out of, a spur."""
+    j = [Vector(p) for p in limb["joints"]]
+    d = Vector(limb["paw_dir"])
+    d.y = 0
+    d.normalize()
+    across = Vector((0, 1, 0)).cross(d).normalized()
+    level = Matrix((across, Vector((0, 1, 0)), d)).transposed()
+    ankle = j[2]
+    top = j[1].lerp(j[2], 0.12)
+    axis = (top - ankle).normalized()
+    shaft = (top - ankle).length + 0.35
+    rs, rt = limb["radii"][2] * 1.3, limb["radii"][1] * 1.12      # round the ankle, round the calf at the top
+    base = ankle - axis * 0.35
+    m = frame4(along_dir(axis), base)
+    lathe(B, [(0.0, 0.0, "boot_dark"), (0.0, rs, "boot"), (shaft * 0.55, (rs + rt) / 2, "boot"), (shaft - 0.3, rt, "boot_trim"),
+              (shaft, rt * 1.06, "boot_trim"), (shaft, rt * 0.85, "torn"), (shaft - 0.5, 0.0, None)], m, PAL["boot"], n=28)
+    m3 = m.to_3x3()
+    front = math.atan2(d.dot(m3.col[1]), d.dot(m3.col[0]))    # the shaft's front, round its axis
+    for k, f in enumerate((0.3, 0.48, 0.66)):                 # stitched swirls up the front
+        h = shaft * f
+        r = (rs + (rt - rs) * min(h / (shaft * 0.55), 1.0)) * 1.03 if f < 0.55 else rt * 1.03
+        pts = [base + m3 @ Vector((r * math.cos(front + a), r * math.sin(front + a), h + 0.2 * math.sin(3 * a + k)))
+               for a in (-1.1 + 2.2 * i / 14 for i in range(15))]
+        tube(B, pts, [0.05] * len(pts), PAL["stitch"], n=6)
+    for s in (-1, 1):                                         # pull straps at the top
+        ang = front + s * math.pi / 2
+        out = m3 @ Vector((math.cos(ang), math.sin(ang), 0))
+        torus(B, base + m3 @ Vector((rt * math.cos(ang), rt * math.sin(ang), shaft + 0.22)), along_dir(out), 0.3, 0.08,
+              PAL["boot_trim"], n_big=16, n_small=6)
+    heel = Vector((ankle.x, 0.0, ankle.z)) - d * 0.75
+    f0 = B.nf()
+    lk.path_loft(B.bm, [(heel + Vector((0, BOOT_HEEL + 0.62, 0)), 1.0, 0.68, 0.6),
+                        (heel + d * 1.1 + Vector((0, BOOT_HEEL + 0.5, 0)), 1.1, 0.82, 0.58),
+                        (heel + d * 2.5 + Vector((0, 0.72, 0)), 1.04, 0.56, 0.5), (heel + d * 3.6 + Vector((0, 0.5, 0)), 0.7, 0.4, 0.36),
+                        (heel + d * 4.6 + Vector((0, 0.56, 0)), 0.18, 0.14, 0.14)], n=22, rings_per_station=4)
+    B.paint(f0, PAL["boot"])
+    f0 = B.nf()
+    lk.path_loft(B.bm, [(heel + d * 2.0 + Vector((0, 0.36, 0)), 1.0, 0.08, 0.08), (heel + d * 2.6 + Vector((0, 0.2, 0)), 1.06, 0.08, 0.08),
+                        (heel + d * 3.6 + Vector((0, 0.12, 0)), 0.74, 0.08, 0.08), (heel + d * 4.55 + Vector((0, 0.22, 0)), 0.2, 0.06, 0.06)],
+                    n=16, rings_per_station=3)
+    B.paint(f0, PAL["sole"])
+    box(B, frame4(level, heel + d * 0.22 + Vector((0, BOOT_HEEL - 0.18, 0))), (1.25, 0.36, 1.05), PAL["boot_dark"])   # the stacked heel
+    box(B, frame4(level, heel + d * 0.3 + Vector((0, (BOOT_HEEL - 0.36) / 2, 0))), (1.0, BOOT_HEEL - 0.36, 0.85), PAL["sole"])
+    hole = heel + d * 3.85 + Vector((0, 0.5, 0))
+    ellipsoid(B, hole, (0.58, 0.3, 0.42), PAL["torn"], m3=level, segs=14)
+    for k, off in enumerate((-0.55, -0.2, 0.2, 0.55)):     # torn leather curling back off the hole
+        spike(B, hole + across * off + Vector((0, 0.2 if k % 2 else -0.15, 0)), d * 0.6 + across * off + Vector((0, 0.3, 0)),
+              0.42, 0.13, PAL["boot"])
+    for off in (-0.32, 0.0, 0.32):                         # the claws that came through
+        spike(B, hole + across * off - d * 0.2, d + Vector((0, -0.22, 0)), 1.5 if off == 0 else 1.25, 0.27, PAL["bone"],
+              bend=Vector((0, -0.25, 0)))
+    build_spur(B, heel + Vector((0, BOOT_HEEL + 0.55, 0)), d)
+
+
+CORE_TUBE = Tube([((0.0, cy, z), rx, top, bot, 2.2) for z, cy, rx, top, bot in CORE_ROWS])
+_CORE_U_SIGN = 1 if CORE_TUBE.point(0.5, 0.25).x > 0 else -1
+
+
+def core_at(z, th, off=0.0):
+    """Torso space: a point on the soft body round z (th: 0 = its right,
+    -pi/2 = the belly) and its outward normal."""
+    lo, hi = 0.0, 1.0
+    for _ in range(30):                                    # the tube's t whose centre is at z
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if CORE_TUBE.centre(mid).z < z else (lo, mid)
+    t = (lo + hi) / 2
+    u = (_CORE_U_SIGN * (math.pi / 2 - th) / (2 * math.pi)) % 1.0
+    n = CORE_TUBE.normal(t, u)
+    return CORE_TUBE.point(t, u) + n * off, n
+
+
+def ribbon(B, pts, across, width, thick, colour, edge):
+    """A strap through pts [(point, outward)], across[i] its width."""
+    rows = [[B.v(p - a * width / 2), B.v(p + a * width / 2), B.v(p + n * thick + a * width / 2), B.v(p + n * thick - a * width / 2)]
+            for (p, n), a in zip(pts, across)]
+    for a, b in zip(rows, rows[1:]):
+        B.face((a[3], a[2], b[2], b[3]), colour)
+        B.face((a[0], b[0], b[1], a[1]), edge)
+        B.face((a[1], b[1], b[2], a[2]), edge)
+        B.face((a[0], a[3], b[3], b[0]), edge)
+    for r in (rows[0], rows[-1]):
+        B.face(r, edge)
+
+
+BANDOLIER = (-4.0, 3.4)        # torso z it runs between: left shoulder to right hip
+BANDOLIER_W, BANDOLIER_T = 1.15, 0.2
+
+
+def build_bandolier(B):
+    """Torso space. A heavy strap across the chest carrying cannonballs in
+    leather cups, two tin stars pinned on it, taken off lawmen."""
+    n_pts = 36
+    pts = [core_at(BANDOLIER[0] + (BANDOLIER[1] - BANDOLIER[0]) * i / n_pts,
+                   -math.pi + 0.75 + (math.pi - 1.5) * i / n_pts, 0.3) for i in range(n_pts + 1)]
+    across = []
+    for i, (p, n) in enumerate(pts):
+        tan = pts[min(i + 1, n_pts)][0] - pts[max(i - 1, 0)][0]
+        across.append(n.cross(tan).normalized())
+    ribbon(B, pts, across, BANDOLIER_W, BANDOLIER_T, PAL["strap"], PAL["strap_edge"])
+    for i in range(7, n_pts - 4, 5):
+        p, n = pts[i]
+        ellipsoid(B, p + n * (BANDOLIER_T + 0.36), (0.5, 0.5, 0.5), PAL["iron"], segs=14)
+        torus(B, p + n * (BANDOLIER_T + 0.12), along_dir(n), 0.44, 0.13, PAL["strap_edge"], n_big=18, n_small=6)
+    for i in (4, 10):
+        p, n = pts[i]
+        star(B, p + n * (BANDOLIER_T + 0.06) + across[i] * 0.05, n, 0.55, PAL["silver"])
+
+
 # ---------------------------------------------------------------- the threat pose
 UPRIGHT = math.radians(50)        # the torso reared up from lying flat: hunched, leaning in
 HIP = Vector((0, 4.5, 4.6))       # torso space: the hip line
@@ -1239,21 +1461,21 @@ def threat_pose():
     neck = [(tuple(T @ Vector((0, 5.0, -3.4))), 2.5, 2.4, 2.4), (tuple(exit_), 2.35, 2.25, 2.3),
             (tuple(Hm @ Vector((0, 0.1, 1.4))), 2.2, 2.0, 2.1), (tuple(Hm @ Vector((0, 0.1, 0.2))), 2.05, 1.85, 1.95)]
     sl, sr = T @ Vector((-3.0, 4.4, -3.6)), T @ Vector((3.0, 4.4, -3.6))
-    cannon = (Matrix.Translation((4.5, 9.2, -6.6)) @ Matrix.Rotation(math.radians(6), 4, "Y")
-              @ Matrix.Rotation(math.radians(-8), 4, "X"))
+    cannon = (Matrix.Translation((7.4, 9.2, -4.6)) @ Matrix.Rotation(math.radians(6), 4, "Y")   # against the right flank
+              @ Matrix.Rotation(math.radians(-6), 4, "X"))
     limbs = [
         {"kind": "arm", "side": -1, "radii": (1.6, 1.25, 0.92, 1.25),  # planted: the sickle claws dug in
          "joints": [sl, Vector((-6.0, 7.8, -4.4)), Vector((-5.4, 3.0, -7.0)), Vector((-5.2, 1.9, -8.4))],
          "paw_dir": (0.08, -0.25, -1), "curl": (0, -1, 0)},
-        {"kind": "arm", "side": 1, "radii": (1.6, 1.25, 0.92, 1.25),   # the cannon clamped under it
-         "joints": [sr, Vector((6.4, 8.9, -2.6)), Vector((6.3, 8.0, -7.0)), Vector((5.5, 7.9, -8.2))],
-         "paw_dir": (-0.8, -0.2, -0.55), "curl": (0, 1, 0), "grip": 0.7},
+        {"kind": "arm", "side": 1, "radii": (1.6, 1.25, 0.92, 1.25),   # over the barrel, the claws hooked under it
+         "joints": [sr, Vector((9.0, 12.1, -1.8)), Vector((10.0, 8.9, -5.6)), Vector((9.0, 7.3, -6.8))],
+         "paw_dir": (-0.8, -0.4, -0.45), "curl": (0, 1, 0), "grip": 0.75},
     ]
     for side in (-1, 1):
         limbs.append({"kind": "leg", "side": side, "radii": (2.15, 1.55, 1.05, 1.35),
                       "joints": [T @ Vector((3.2 * side, 4.5, 4.6)), Vector((4.4 * side, 3.4, -0.6)),
                                  Vector((4.2 * side, 1.35, 1.3)), Vector((4.3 * side, 0.7, -0.4))],
-                      "paw_dir": (0.1 * side, -0.25, -1), "curl": (0, -1, 0)})
+                      "paw_dir": (0.1 * side, -0.25, -1), "curl": (0, -1, 0), "boot": True})
     tail = [(tuple(T @ Vector((0, 4.25, 6.0))), 2.0, 2.0, 2.0, 2.0), ((0, 3.4, 4.8), 1.7, 1.7, 1.7, 2.0),   # out behind the legs
             ((0, 2.2, 6.8), 1.3, 1.3, 1.3, 2.0), ((0, 1.5, 9.2), 1.0, 1.0, 1.0, 2.0),
             ((0, 1.4, 11.4), 0.8, 0.8, 0.8, 2.0), ((0, 1.7, 13.0), 0.65, 0.65, 0.65, 2.0)]
@@ -1267,6 +1489,7 @@ def build_threat(pose):
     v0 = hard.nv()
     build_shell(hard, mp)
     shell_spikes(hard, mp)
+    shell_horns(hard, mp)
     hard.move(v0, T)
     g0 = glow.nv()
     shell_crystals(glow, mp)
@@ -1277,6 +1500,12 @@ def build_threat(pose):
         limb_armour(hard, limb)
     tail_rings(hard, pose["tail"])
     tail_club(hard, glow, pose["tail"])
+    d0 = dress.nv()
+    build_bandolier(dress)
+    dress.move(d0, T)
+    for limb in pose["limbs"]:
+        if limb.get("boot"):
+            build_boot(dress, limb)
     build_hat(dress, Hm)
     corner = skull(CIGAR_T, CIGAR_TH)
     cigar(dress, glow, Hm @ frame4(along_dir(CIGAR_DIR), corner - Vector((0.6, 0, 0))))
@@ -1287,12 +1516,13 @@ def build_threat(pose):
 
 # ---------------------------------------------------------------- the ball
 def build_ball():
-    """Curled: the shell wraps round into a ball, starsteel bursting out of
-    it; the head shield and tail plug the gap; two ember eyes glare out of the
-    seam over the cigar."""
-    hard, glow, dress = Build(), Build(), Build()
+    """Curled for rolling: the shell wraps round into a ball, starsteel and
+    horns bursting out of it; the head shield and tail plug the gap. Nothing
+    else shows: no eyes, no cigar, no cannon."""
+    hard, glow = Build(), Build()
     mp = BallMap()
     build_shell(hard, mp)
+    shell_horns(hard, mp)
     shell_crystals(glow, mp)
     ellipsoid(hard, BALL_C, (BALL_R - 0.35,) * 3, PAL["back"], segs=40)
     gap0 = BALL_FRONT + math.radians(2)
@@ -1353,18 +1583,7 @@ def build_ball():
         slab(hard, P, ref, math.pi / 2 - 0.02, BALL_LAT - 0.05, 26, 0.0, 2 * math.pi, 90, lambda u, v: cap_feat(u, v)[0],
              lambda u, v: -0.3, lambda u, v: cap_feat(u, v)[1], periodic=True)
         spike(hard, BALL_C + Vector((side * (BALL_R - 0.2), 0, 0)), (side, 0, 0), 1.4, 0.5, PAL["bone"])
-    eye_a = gap0 + math.radians(5)
-    for side in (-1, 1):
-        out = ball_dir(eye_a, side * math.radians(13))
-        at = BALL_C + out * (BALL_R + 0.05)
-        across = Vector((side, 0, 0)) - out * out.x
-        m3 = Matrix((across.normalized(), out.cross(across).normalized(), out)).transposed()
-        ellipsoid(glow, at, (0.42, 0.14, 0.12), PAL["eye"], m3=m3, segs=14)
-    cig_a = gap0 + math.radians(12)
-    start = BALL_C + ball_dir(cig_a, math.radians(18)) * (BALL_R - 0.6)
-    d = (ball_dir(cig_a, math.radians(18)) + Vector((0.55, 0.35, -0.2))).normalized()
-    cigar(dress, glow, frame4(along_dir(d), start))
-    return [hard.finish("Armour", sharp=50), dress.finish("Dress", sharp=50), glow.finish("Glow", sharp=30)]
+    return [hard.finish("Armour", sharp=50), glow.finish("Glow", sharp=30)]
 
 
 # ---------------------------------------------------------------- review renders (Cycles, as the wolves)
@@ -1447,6 +1666,8 @@ def render(sets, poses):
         shot("face_34", head + r @ Vector((5.5, 1.4, -7.5)), head, 40)
         shot("face_front", head + r @ Vector((0.5, 0.9, -10.0)), head, 40)
         shot("face_side", head + r @ Vector((10.0, 0.6, -1.0)), head, 40)
+        shot("boots", (11, 2.6, -10), (4.2, 1.0, -1.2), 35)
+        shot("cannon_arm", (19, 12, -16), (7.5, 9.5, -5.0), 35)
         fig.hide_render = False
         fig.location = lk.to_blender((-10.0, 0, -11.0))
         shot("scale", (16, 9, -42), (-3, 8.5, -4), 30)
