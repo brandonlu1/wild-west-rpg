@@ -456,6 +456,10 @@ local PADS = {
 	{ "Waystation", { -95, 800 }, 110 },
 	{ "Relay station", L(1134, 742), 120 },
 }
+-- Monster homes (WorldMap Homes): flat pads for the dens and boss arenas
+for name, home in WorldMap.Homes do
+	table.insert(PADS, { "Home:" .. name, { home.x, home.z }, home.radius })
+end
 -- Dirt roads between them (caravan routes)
 local function P(name)
 	for _, p in PADS do

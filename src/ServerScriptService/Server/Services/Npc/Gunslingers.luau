@@ -2,8 +2,9 @@
 	Gunslingers (server)
 	Armed NPCs that fight (user, 2026-11-30: "make the NPCs run around, roll,
 	jump, and shoot at me or each other ... also make them reload"). A few
-	stand in a yard past the training dummies; each picks the nearest enemy
-	it can see, a player or another gunslinger, and duels it:
+	stand in a yard at the Gunslingers home on the world map
+	(Shared.Tables.WorldMap Homes); each picks the nearest enemy it can see,
+	a player or another gunslinger, and duels it:
 
 	  Strafe    side-steps while facing its target, gun up, keeping between
 	            KEEP.near and KEEP.far studs away; changes side now and then
@@ -56,6 +57,7 @@ local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local Dress = require(ReplicatedStorage.Shared.Avatar.Dress)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -69,9 +71,12 @@ Gunslingers.Needs = { "Entities", "Projectiles", "PlayerHitboxes", "BrandService
 
 local COUNT = 4
 local TYPE = NpcTypes.Gunslinger
--- The yard: a circle this far in front of the spawn, this wide.
-local YARD_AHEAD = 80
+local HOME = "Gunslingers" -- the yard's home in WorldMap.Homes
 local YARD_RADIUS = 25
+-- Ground rays start this far above the yard floor (or the point, if higher):
+-- never under the ground, even where the pad's edge rises.
+local GROUND_CAST_ABOVE = 60
+local GROUND_CAST_DEPTH = 300
 local COLORS = {
 	Color3.fromRGB(140, 60, 48),
 	Color3.fromRGB(58, 84, 120),
@@ -141,6 +146,7 @@ type Npc = {
 }
 
 local services -- every other service, by name (set in init)
+local yardCentre: Vector3 -- on the ground, set in start()
 local folder: Folder
 local npcs: { Npc } = {}
 local roll = Random.new()
@@ -151,15 +157,6 @@ end
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
-end
-
-local function spawnFrame(): CFrame
-	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	return if spawn then spawn.CFrame else CFrame.new()
-end
-
-local function yardCentre(): Vector3
-	return spawnFrame():PointToWorldSpace(Vector3.new(0, 0, -YARD_AHEAD))
 end
 
 -- Raycasts for sight and the ground skip every body and hitbox.
@@ -180,30 +177,31 @@ local function clearParams(): RaycastParams
 end
 
 local function groundAt(point: Vector3): number
-	local result = Workspace:Raycast(point + Vector3.new(0, 50, 0), Vector3.new(0, -200, 0), clearParams())
-	return if result then result.Position.Y else point.Y
+	local from = Vector3.new(point.X, math.max(point.Y, yardCentre.Y) + GROUND_CAST_ABOVE, point.Z)
+	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), clearParams())
+	return if result then result.Position.Y else yardCentre.Y
 end
 
--- A point inside the yard (within `radius` of its centre, on the ground plane).
+-- A point inside the yard (within `radius` of its centre, at the point's height).
 local function keepInYard(point: Vector3, radius: number): (Vector3, boolean)
-	local centre = yardCentre()
-	local offset = flat(point - centre)
+	local offset = flat(point - yardCentre)
 	if offset.Magnitude <= radius then
 		return point, false
 	end
-	return centre + offset.Unit * radius + Vector3.new(0, point.Y - centre.Y, 0), true
+	local edge = yardCentre + offset.Unit * radius
+	return Vector3.new(edge.X, point.Y, edge.Z), true
 end
 
 local function randomSpot(): Vector3
 	local angle = roll:NextNumber(0, 2 * math.pi)
 	local reach = YARD_RADIUS * math.sqrt(roll:NextNumber())
-	return yardCentre() + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+	return yardCentre + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
 end
 
 local function standAt(npc: Npc, point: Vector3)
 	local height = groundAt(point) + npc.humanoid.HipHeight + npc.root.Size.Y / 2
 	local spot = Vector3.new(point.X, height, point.Z)
-	local towards = flat(yardCentre() - spot)
+	local towards = flat(yardCentre - spot)
 	local look = if towards.Magnitude > 1e-3 then spot + towards else spot + Vector3.new(0, 0, -1)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
 	NpcTurn.snap(npc.root)
@@ -669,6 +667,7 @@ function Gunslingers.start()
 	folder = Instance.new("Folder")
 	folder.Name = "Gunslingers"
 	folder.Parent = Workspace
+	yardCentre = HomeGround.centre(HOME)
 	for index = 1, COUNT do
 		build(index)
 	end

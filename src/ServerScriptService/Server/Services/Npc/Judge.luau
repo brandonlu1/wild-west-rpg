@@ -4,10 +4,11 @@
 	on his move set", then "when you are done with his boss fight and the
 	moves and the cut scene, put him into the game so i can play test").
 
-	One giant at a water hole ahead and right of the spawn (Shared.Monsters.
-	Judge ARENA), and a sealed hall far off (HALL) for the second half. What
-	he does and when is in Shared.Monsters.Judge; think() picks, THINK
-	seconds apart, frame() runs the timings every Heartbeat.
+	One giant at a water hole on his home's pad (Shared.Tables.WorldMap
+	Homes.Judge; its numbers are Shared.Monsters.Judge ARENA), and a sealed
+	hall far below it (HALL) for the second half. What he does and when is
+	in Shared.Monsters.Judge; think() picks, THINK seconds apart, frame()
+	runs the timings every Heartbeat.
 
 	His body is a real Roblox R6 rig (Players:CreateHumanoidModelFromDescription)
 	scaled SCALE times, dressed in the Blender pieces (MonsterArt.judge,
@@ -52,6 +53,7 @@ local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Judge = require(ReplicatedStorage.Shared.Monsters.Judge)
 local JudgeArt = require(ReplicatedStorage.Shared.Tables.JudgeArt)
 local JudgeMesh = require(ReplicatedStorage.Shared.Tables.JudgeMesh)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
@@ -89,6 +91,12 @@ local TURN_AIM = 2.0 -- following the target down the rifle
 local AIM_SEND = 1 / 12
 local WIPE = 6 -- seconds with nobody alive in the hall before the fight resets
 local ART_WAIT = 20 -- seconds to wait for his meshes before building him plain
+local HOME = "Judge" -- the water hole's home in WorldMap.Homes
+-- Ground rays start this far above the point: under the hall's ceiling
+-- (HALL.height), so in the hall they find its floor, not its roof ...
+local GROUND_CAST_ABOVE = 40
+-- ... and reach this far down: never to the hall's roof from the water hole.
+local GROUND_CAST_DEPTH = 200
 local SKIN = Color3.fromRGB(235, 232, 232) -- the faces' own skin (judge_face.py)
 
 type Cover = {
@@ -177,9 +185,9 @@ type Ring = { origin: Vector3, at: number, resolved: { [Player]: boolean }, p: a
 local services
 local folder: Folder
 local hallModel: Model
-local centre = Vector3.zero
+local centre = Vector3.zero -- the water hole's middle, on the ground
 local hallCentre = Vector3.zero
-local entrance = Vector3.new(0, 0, 1)
+local entrance = Vector3.new(0, 0, 1) -- the home's approach: the way players come from
 local boss: Npc? = nil
 local covers: { Cover } = {}
 local flights: { Flight } = {}
@@ -196,11 +204,6 @@ end
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
-end
-
-local function spawnFrame(): CFrame
-	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	return if spawn then spawn.CFrame else CFrame.new()
 end
 
 local function middle(npc: Npc): Vector3
@@ -233,8 +236,12 @@ local function groundAt(point: Vector3): number
 		end
 	end
 	params.FilterDescendantsInstances = skip
-	local result = Workspace:Raycast(point + Vector3.new(0, 40, 0), Vector3.new(0, -200, 0), params)
-	return if result then result.Position.Y else 0
+	local result = Workspace:Raycast(point + Vector3.new(0, GROUND_CAST_ABOVE, 0), Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
+	if result then
+		return result.Position.Y
+	end
+	-- Nothing under it: the floor of whichever half it is nearer.
+	return if math.abs(point.Y - hallCentre.Y) < math.abs(point.Y - centre.Y) then hallCentre.Y else centre.Y
 end
 
 local function inCircle(point: Vector3, around: Vector3, radius: number): Vector3
@@ -2753,10 +2760,8 @@ function Fight.start()
 	folder = Instance.new("Folder")
 	folder.Name = "Judge"
 	folder.Parent = Workspace
-	local spawn = spawnFrame()
-	entrance = spawn.Position
-	local point = spawn:PointToWorldSpace(ARENA.offset)
-	centre = Vector3.new(point.X, groundAt(point), point.Z)
+	centre = HomeGround.centre(HOME)
+	entrance = HomeGround.approach(HOME)
 	hallCentre = Judge.hallCentre(centre)
 	buildArena()
 	buildHall()

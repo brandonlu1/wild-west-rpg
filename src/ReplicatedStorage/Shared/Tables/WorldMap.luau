@@ -53,6 +53,32 @@ function WorldMap.inDeadMansZone(x: number, z: number): boolean
 	return WorldMap.deadMansDepth(x, z) < 1
 end
 
+-- ---------------------------------------------------------------- monster homes
+-- Where each monster group and boss lives, replacing the demo spots round the
+-- spawn (user, 2026-12-04: "Monsters move to region homes"; levels rise the
+-- further you ride from Dustwater). radius: the flat pad territory.luau levels
+-- there (plus its 220-stud blend). approach: the side players come from;
+-- bosses idle facing it and the Judge sends the posse back there.
+export type Home = { x: number, z: number, radius: number, approachX: number, approachZ: number }
+
+local function home(px: number, py: number, radius: number, approachPx: number?, approachPy: number?): Home
+	local x, z = WorldMap.fromPlan(px, py)
+	local ax, az = WorldMap.fromPlan(approachPx or px, approachPy or (py + 40))
+	return { x = x, z = z, radius = radius, approachX = ax, approachZ = az }
+end
+
+WorldMap.Homes = {
+	Coyotes = home(555, 935, 60), -- level 4: the open range south of Dustwater
+	Gunslingers = home(652, 881, 50), -- 5: the Sundown Gang's camp under the southern mesas
+	Scorpions = home(759, 770, 60), -- 6, the Mother 18: the salt flats, west of the queen's pit
+	Snakes = home(822, 795, 50), -- 8, the Giant 20: Rattlesnake Canyon's east rim, below the trestles
+	Wolves = home(330, 330, 60), -- 10: Timberline's pines
+	Tarantulas = home(1150, 900, 50), -- 14: a burrow field in the saguaro desert
+	DireWolf = home(300, 1040, 60), -- 22: the badland hoodoos
+	SnakeBoss = home(802, 975, 70, 800, 900), -- Old Rattlebarrel, 25: where the canyon opens at its south end
+	Judge = home(565, 300, 80, 600, 380), -- The Judge, 40: a water hole in the bluffs below Boot Hill
+}
+
 -- ---------------------------------------------------------------- caves
 -- User, 2026-12-04: "build a cave entrance, players will be able to go into
 -- the cave to mine for ores and stuff". Hollow Mesa stands north-west of
@@ -95,13 +121,16 @@ local function chamber(name: string, dx: number, dz: number, radius: number, hei
 	return { name = name, x = x, z = z, radius = radius, height = height, rise = rise, ore = ore, veins = veins }
 end
 
-local mouthX, mouthZ = at(0, 228)
+-- the mouth sits out on the slope below the cliff: the mesa's rough outline
+-- reaches past its nominal half-size (territory.luau mesaLift)
+local mouthX, mouthZ = at(0, 300)
 WorldMap.Caves = {
 	HollowMesa = {
 		name = "Hollow Mesa",
 		mesa = { x = mesaX, z = mesaZ, halfX = 230, halfZ = 200, height = 110 },
 		mouth = { x = mouthX, z = mouthZ },
 		path = {
+			point(0, 300, 11, 0),
 			point(0, 228, 11, 0),
 			point(0, 175, 10, 0),
 			point(18, 120, 10, 1),
@@ -113,9 +142,9 @@ WorldMap.Caves = {
 			point(25, -140, 10, -6), -- the Gold Pocket
 		},
 		chambers = {
-			chamber("Copper Gallery", 32, 68, 34, 22, 2, "CopperOre", 7),
-			chamber("Silver Hall", -88, -24, 46, 28, 3, "SilverOre", 9),
-			chamber("Gold Pocket", 30, -146, 26, 18, -6, "GoldOre", 4),
+			chamber("Copper Gallery", 32, 68, 34, 18, 2, "CopperOre", 7),
+			chamber("Silver Hall", -88, -24, 46, 22, 3, "SilverOre", 9),
+			chamber("Gold Pocket", 30, -146, 26, 15, -6, "GoldOre", 4),
 		},
 		branches = {
 			{ point(-75, -20, 10, 3), point(-140, 15, 9, 4), point(-170, 45, 8, 5) },

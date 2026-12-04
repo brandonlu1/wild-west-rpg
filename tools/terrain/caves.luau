@@ -10,7 +10,8 @@
 	Per cave: the floor height is read at its mouth (outside the cliff); the
 	tunnel is a chain of air balls along the path, low on a flat dirt floor
 	laid under them; a chamber is a ring of balls round its middle, wide and
-	low, on the same floor; side branches like the tunnel. Lanterns (a post
+	low, on the same floor; side branches like the tunnel. A sandstone shell
+	ROOF studs thick goes round all of it but the open approach first. Lanterns (a post
 	and a warm light; plain parts until the art exists) stand every
 	LANTERN_EVERY studs along the way and round each chamber, in
 	Workspace.Caves.<key>.Lanterns. The ore veins are the Mining service's,
@@ -25,6 +26,8 @@ local LANTERN_EVERY = 34 -- studs along a tunnel
 local STEP = 3 -- studs between the balls of a tunnel
 local FLOOR = Enum.Material.Ground
 local AIR = Enum.Material.Air
+local SHELL = Enum.Material.Sandstone -- the rock kept round the cave
+local ROOF = 8 -- studs of shell round every tunnel and room
 local LANTERN_LIGHT = Color3.fromRGB(255, 184, 110)
 
 -- Studio caches require() per session; a clone reads an edited WorldMap fresh
@@ -51,8 +54,24 @@ local function surfaceAt(x, z)
 	return hit.Position.Y
 end
 
--- a tunnel from a to b: balls whose bottoms dip under the floor, then the floor laid flat under them
-local function tunnel(a, b, floorY)
+-- The cave's floor: the lowest ground from the mouth out along the way in,
+-- so a mouth that lands on the talus still opens at the mesa's foot.
+local MOUTH_REACH = 80 -- studs out from the mouth searched for the foot
+local function floorOf(cave)
+	local a, b = cave.path[2], cave.path[1]
+	local out = Vector3.new(b.x - a.x, 0, b.z - a.z).Unit
+	local lowest = math.huge
+	for d = 0, MOUTH_REACH, 8 do
+		lowest = math.min(lowest, surfaceAt(cave.mouth.x + out.X * d, cave.mouth.z + out.Z * d))
+	end
+	return lowest
+end
+
+-- The cave is collected as balls of air (with a rock shell round all but the
+-- open approach) and floors, then written in passes: shells, air, floors. A
+-- mesa's lower tiers can be thinner than a room is tall; the shell keeps a
+-- roof over every room (seen 2026-12-04: rooms broke through to daylight).
+local function tunnelShape(a, b, floorY, shape, roofed)
 	local from = Vector3.new(a.x, floorY + a.rise, a.z)
 	local to = Vector3.new(b.x, floorY + b.rise, b.z)
 	local length = (to - from).Magnitude
@@ -60,32 +79,48 @@ local function tunnel(a, b, floorY)
 	for i = 0, steps do
 		local t = i / steps
 		local r = a.radius + (b.radius - a.radius) * t
-		local at = from:Lerp(to, t)
-		Terrain:FillBall(at + Vector3.new(0, r * 0.55, 0), r, AIR)
+		table.insert(shape.air, { at = from:Lerp(to, t) + Vector3.new(0, r * 0.55, 0), r = r, roofed = roofed })
 	end
 	local r = math.max(a.radius, b.radius)
-	local mid = (from + to) / 2
 	local thick = r * 0.5 + 3
-	local frame = CFrame.lookAt(mid, to + Vector3.new(0, 0, 0.001)) * CFrame.new(0, -thick / 2, 0)
-	Terrain:FillBlock(frame, Vector3.new(r * 1.9, thick, length + r), FLOOR)
+	local frame = CFrame.lookAt((from + to) / 2, to + Vector3.new(0, 0, 0.001)) * CFrame.new(0, -thick / 2, 0)
+	table.insert(shape.floors, function()
+		Terrain:FillBlock(frame, Vector3.new(r * 1.9, thick, length + r), FLOOR)
+	end)
 end
 
-local function chamber(c, floorY)
+local function chamberShape(c, floorY, shape)
 	local floorC = floorY + c.rise
 	local rb = c.height * 0.6 -- ball radius: the room is about this tall over the floor
 	local ring = math.max(c.radius - rb * 0.7, 0)
-	Terrain:FillBall(Vector3.new(c.x, floorC + rb * 0.55, c.z), rb, AIR)
+	table.insert(shape.air, { at = Vector3.new(c.x, floorC + rb * 0.55, c.z), r = rb, roofed = true })
 	for _, dist in { ring, ring * 0.5 } do
 		if dist > rb * 0.4 then
 			local count = math.ceil(2 * math.pi * dist / (rb * 0.8))
 			for k = 1, count do
 				local angle = 2 * math.pi * k / count
-				Terrain:FillBall(Vector3.new(c.x + math.cos(angle) * dist, floorC + rb * 0.55, c.z + math.sin(angle) * dist), rb, AIR)
+				table.insert(shape.air, { at = Vector3.new(c.x + math.cos(angle) * dist, floorC + rb * 0.55, c.z + math.sin(angle) * dist), r = rb, roofed = true })
 			end
 		end
 	end
 	local thick = rb * 0.5 + 3
-	Terrain:FillCylinder(CFrame.new(c.x, floorC - thick / 2, c.z), thick, c.radius + rb * 0.3, FLOOR)
+	table.insert(shape.floors, function()
+		Terrain:FillCylinder(CFrame.new(c.x, floorC - thick / 2, c.z), thick, c.radius + rb * 0.3, FLOOR)
+	end)
+end
+
+local function carve(shape)
+	for _, ball in shape.air do
+		if ball.roofed then
+			Terrain:FillBall(ball.at, ball.r + ROOF, SHELL)
+		end
+	end
+	for _, ball in shape.air do
+		Terrain:FillBall(ball.at, ball.r, AIR)
+	end
+	for _, lay in shape.floors do
+		lay()
+	end
 end
 
 local function lantern(folder, at)
@@ -129,7 +164,7 @@ root.Name = "Caves"
 root.Parent = workspace
 local report = {}
 for key, cave in WorldMap.Caves do
-	local floorY = surfaceAt(cave.mouth.x, cave.mouth.z) - 0.5
+	local floorY = floorOf(cave) - 0.5
 	local old = root:FindFirstChild(key)
 	if old then
 		old:Destroy()
@@ -141,11 +176,12 @@ for key, cave in WorldMap.Caves do
 	lanterns.Name = "Lanterns"
 	lanterns.Parent = folder
 
+	local shape = { air = {}, floors = {} }
 	local walked, side = 0, 1
-	local function walk(path)
+	local function walk(path, open)
 		for i = 1, #path - 1 do
 			local a, b = path[i], path[i + 1]
-			tunnel(a, b, floorY)
+			tunnelShape(a, b, floorY, shape, not (open and i == 1)) -- the approach to the mouth has no shell
 			walked += math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
 			if walked >= LANTERN_EVERY then
 				walked = 0
@@ -157,17 +193,18 @@ for key, cave in WorldMap.Caves do
 			end
 		end
 	end
-	walk(cave.path)
+	walk(cave.path, true)
 	for _, branch in cave.branches do
-		walk(branch)
+		walk(branch, false)
 	end
 	for _, c in cave.chambers do
-		chamber(c, floorY)
+		chamberShape(c, floorY, shape)
 		for k = 1, 3 do
 			local angle = 2 * math.pi * k / 3 + 0.5
 			lantern(lanterns, Vector3.new(c.x + math.cos(angle) * c.radius * 0.7, floorY + c.rise, c.z + math.sin(angle) * c.radius * 0.7))
 		end
 	end
+	carve(shape)
 	folder.Parent = root
 	table.insert(report, string.format("%s: floor %.1f, %d lanterns", key, floorY, #lanterns:GetChildren() // 2))
 end
