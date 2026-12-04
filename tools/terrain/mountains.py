@@ -21,6 +21,15 @@ players will be able to go into the cave to mine for ores".
                 for the malpais of the Dead Man's Zone.
   CaveMouth     about 36 x 27 x 14: two pillars and a lintel framing a
                 20 x 18 opening, for the mouth of the Hollow Mesa cave.
+  SierraPeak    about 300 x 300 x 300: a granite mountain (three tiers,
+                a crown of spires, ridges, crags, ledges, talus) for the
+                Sawtooth Sierra, baked in 3 x 3 tiles so it stays sharp.
+  RedCliff      about 400 x 150 x 120: a red rock cliff wall of narrow
+                flutes, three broken ledge bands, caprock, talus, for the
+                Red Rock Range's foot and canyon walls; 4 x 1 tiles.
+                User 2026-12-04 asked whether terrain can look like the
+                painted assets: its surface can be repainted, but its shape is
+                smooth 4-stud voxels, so cliffs and peaks are meshes like these.
   OreVein       about 6 x 3 x 5: a rock knob that sits on a cave wall,
                 its +Y out of the wall. Its ore is a separate unpainted
                 mesh, OreVeinOre, coloured in game per ore (copper, silver,
@@ -158,6 +167,87 @@ def ore_crystals():
     return out
 
 
+def sierra_peak():
+    rnd = random.Random(851)
+    out = [
+        # tiers, each sitting inside the one below (v1's summit overhung like a cap)
+        Block(prism_planes(125, 100, 9, 851, flare=-0.3, top=40, bottom=-50), (0, 40, 0)),
+        Block(prism_planes(88, 70, 8, 852, flare=-0.35, top=45, bottom=-45, top_tilt=(0.15, -0.1)), (6, 115, -4), (0, 20, 0)),
+        Block(prism_planes(55, 44, 7, 853, flare=-0.4, top=40, bottom=-40, top_tilt=(0.25, 0.1)), (10, 185, -8), (0, 50, 0)),
+    ]
+    for k, (dx, dz, h, lean) in enumerate(((10, -8, 95, (6, -4)), (-22, 12, 70, (-10, 8)), (30, 18, 62, (12, 10)), (2, 30, 55, (4, 14)))):
+        # the summit: a crown of leaning spires
+        out.append(Block(prism_planes(14 - k * 1.5, 11 - k, 6, 855 + k, flare=-0.35, top=h / 2, bottom=-h / 2 - 8,
+                                      top_tilt=(rnd.uniform(-0.6, 0.6), rnd.uniform(-0.6, 0.6))),
+                         (dx, 205 + h / 2, dz), (lean[0], rnd.uniform(0, 360), lean[1])))
+    for k in range(8):  # ridges running down from the shoulders
+        a = 2 * math.pi * k / 8 + rnd.uniform(-0.25, 0.25)
+        r = rnd.uniform(80, 110)
+        h = rnd.uniform(70, 150)
+        out.append(Block(prism_planes(rnd.uniform(14, 24), rnd.uniform(36, 56), 6, 860 + k, flare=-0.5, top=h / 2, bottom=-h / 2 - 10,
+                                      top_tilt=(rnd.uniform(-0.5, 0.5), rnd.uniform(-0.5, 0.5))),
+                         (r * math.cos(a), h / 2, r * math.sin(a)), (rnd.uniform(-8, 8), -math.degrees(a), rnd.uniform(-12, 12))))
+    for k in range(10):  # crags standing off the tiers
+        a = 2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / 10
+        tier = k % 3
+        r = (100, 72, 48)[tier] + rnd.uniform(-4, 6)
+        y = (70, 140, 200)[tier] + rnd.uniform(-10, 10)
+        h = rnd.uniform(22, 40)
+        out.append(Block(prism_planes(rnd.uniform(6, 10), rnd.uniform(5, 8), 6, 870 + k, flare=-0.15, top=h / 2, bottom=-h / 2,
+                                      top_tilt=(rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4))),
+                         (r * math.cos(a), y, r * math.sin(a)), (rnd.uniform(-10, 10), rnd.uniform(0, 360), rnd.uniform(-10, 10))))
+    for k in range(9):  # ledges sticking out of the tiers' sides
+        a = 2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / 9
+        tier = k % 3
+        r = (118, 84, 54)[tier]
+        y = (55, 125, 185)[tier] + rnd.uniform(-8, 8)
+        out.append(Block(E((rnd.uniform(14, 24), 3.5, rnd.uniform(9, 14)), 12, 880 + k, (0.92, 1.0), flat_top=0.85, flat_bottom=0.85, chips=2),
+                         (r * math.cos(a), y, r * math.sin(a)), (rnd.uniform(-6, 6), -math.degrees(a) + 90, rnd.uniform(-6, 6))))
+    for k in range(20):  # talus round the foot
+        a = 2 * math.pi * (k + rnd.uniform(-0.4, 0.4)) / 20
+        r = rnd.uniform(122, 146)
+        sz = rnd.uniform(5, 15)
+        out.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, 890 + k, (0.86, 1.0), jitter=0.35, chips=2),
+                         (r * math.cos(a) * 1.1, sz * 0.4, r * math.sin(a) * 0.9),
+                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    return out
+
+
+def red_cliff():
+    rnd = random.Random(901)
+    out = []
+    x, k = -195.0, 0
+    while x < 195:  # narrow fluted buttresses side by side, every few a lower step or a set-back
+        w = rnd.uniform(10, 18)
+        h = rnd.uniform(78, 100) if k % 4 == 0 else rnd.uniform(110, 148)
+        d = rnd.uniform(18, 30)
+        z = rnd.uniform(-6, 6) + (8 if k % 5 == 2 else 0)
+        out.append(Block(prism_planes(w / 2, d, rnd.randint(5, 7), 901 + k, flare=-0.05, top=h / 2, bottom=-h / 2 - 6,
+                                      top_tilt=(rnd.uniform(-0.2, 0.2), rnd.uniform(-0.1, 0.1))),
+                         (x + w / 2, h / 2 - 3, z), (rnd.uniform(-2, 2), rnd.uniform(-8, 8), rnd.uniform(-2, 2))))
+        x += w * 0.82
+        k += 1
+    out.append(Block(prism_planes(200, 40, 10, 950, flare=0.0, top=60, bottom=-66), (0, 60, 34)))  # the mass behind, so it reads as one cliff
+    for band, y in enumerate((36.0, 72.0, 106.0)):  # ledge bands along the face, broken into lengths
+        xx = -190.0
+        while xx < 185:
+            length = rnd.uniform(26, 52)
+            if rnd.random() > 0.25:
+                out.append(Block(E((length / 2, rnd.uniform(2.2, 3.4), rnd.uniform(6, 9)), 12, 1000 + band * 40 + int(xx + 200) % 40,
+                                   (0.92, 1.0), flat_top=0.85, flat_bottom=0.85, chips=2),
+                                 (xx + length / 2, y + rnd.uniform(-4, 4), -rnd.uniform(14, 20)), (0, rnd.uniform(-5, 5), rnd.uniform(-3, 3))))
+            xx += length + rnd.uniform(4, 14)
+    for k in range(5):  # caprock ledges on top
+        out.append(Block(E((48, 5, 30), 16, 960 + k, (0.94, 1.0), flat_top=0.85, flat_bottom=0.85, chips=3),
+                         (-160 + k * 80 + rnd.uniform(-10, 10), 123, 14), (0, rnd.uniform(-8, 8), 0)))
+    for k in range(28):  # talus along the foot (the front faces -Z)
+        sz = rnd.uniform(3, 11)
+        out.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, 970 + k, (0.86, 1.0), jitter=0.35, chips=2),
+                         (rnd.uniform(-185, 185), sz * 0.4, -rnd.uniform(30, 54)),
+                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    return out
+
+
 ROCKS = (
     # crack cell (x, y, z studs), crack amount, sand from (fraction of height), S paint scale, strata band height
     dict(name="GraniteTor", make=granite_tor, cell=(2.4, 3.0, 2.4), amount=0.55, sand_from=0.75, seed=31, S=1.6, palette=GRANITE),
@@ -166,11 +256,15 @@ ROCKS = (
     dict(name="Scree", make=scree, cell=(1.4, 1.4, 1.4), amount=0.4, sand_from=0.95, seed=34, S=1.0, palette=GRANITE, open_bottom=True),
     dict(name="LavaRock", make=lava_rock, cell=(1.2, 2.0, 1.2), amount=0.8, sand_from=0.9, seed=35, S=1.0, palette=LAVA),
     dict(name="CaveMouth", make=cave_mouth, cell=(3.5, 8.0, 3.5), amount=0.6, sand_from=0.7, seed=36, S=2.5, strata=2.6, open_bottom=True),
+    dict(name="SierraPeak", make=sierra_peak, cell=(6.0, 14.0, 6.0), amount=0.5, sand_from=0.97, seed=38, S=3.5,
+         palette=GRANITE, tiles=(3, 3), open_bottom=True),
+    dict(name="RedCliff", make=red_cliff, cell=(5.0, 12.0, 5.0), amount=0.45, sand_from=0.85, seed=39, S=3.5, strata=4.0,
+         tiles=(4, 1), open_bottom=True),
     dict(name="OreVein", make=ore_vein, cell=(1.4, 1.4, 1.4), amount=0.6, sand_from=1.5, seed=37, S=0.8),
 )
 ONLY = next((a.split("=", 1)[1].split(",") for a in ARGS[1:] if a.startswith("only=")), None)
 
-OBJ, STATS, EXPORT = {}, {}, []
+OBJ, STATS, EXPORT, BIG = {}, {}, [], {}
 for r in ROCKS:
     name = r["name"]
     if ONLY and name not in ONLY:
@@ -184,12 +278,33 @@ for r in ROCKS:
     lo, hi = pts.min(axis=0), pts.max(axis=0)
     paint = paint_material(name, float(hi[1]), r["sand_from"], r["cell"], r["amount"], r["seed"],
                            S=r.get("S", 1.0), strata=r.get("strata", 0.0), palette=r.get("palette"))
+    STATS[name] = {"size": [round(float(x), 2) for x in hi - lo], "sink": SINK,
+                   "boxCentreAboveGround": round(float(hi[1] + lo[1]) / 2, 3), "mapSize": MAP}
+    if r.get("tiles"):
+        # a huge piece bakes per tile, so each 1024 map covers a tile, not the whole mountain
+        rock.name = rock.data.name = name + "_full"
+        tiles = split_tiles(rock, name, *r["tiles"])
+        STATS[name]["tiles"] = {}
+        for t in tiles:
+            sk.unwrap(t, margin=0.01)
+            bake(t, paint, high=rock)
+            tp = np.array([lk.to_roblox(v.co) for v in t.data.vertices])
+            STATS[name]["tiles"][t.name] = {"triangles": lk.triangles(t),
+                                            "boxCentre": [round(float(x), 3) for x in (tp.min(axis=0) + tp.max(axis=0)) / 2],
+                                            "maps": [f"{t.name}_Color.png", f"{t.name}_Normal.png"]}
+            t.hide_render = True
+        STATS[name]["triangles"] = sum(v["triangles"] for v in STATS[name]["tiles"].values())
+        rock.hide_render = True
+        rock.hide_set(True)
+        BIG[name] = tiles
+        EXPORT.extend(tiles)
+        print(f"{name}: {STATS[name]['size']} {STATS[name]['triangles']} triangles in {len(tiles)} tiles")
+        continue
     sk.unwrap(rock, margin=0.01)
     bake(rock, paint)
     rock.hide_render = True
-    STATS[name] = {"size": [round(float(x), 2) for x in hi - lo], "sink": SINK,
-                   "boxCentreAboveGround": round(float(hi[1] + lo[1]) / 2, 3), "mapSize": MAP,
-                   "triangles": lk.triangles(rock), "maps": [f"{name}_Color.png", f"{name}_Normal.png"]}
+    STATS[name]["triangles"] = lk.triangles(rock)
+    STATS[name]["maps"] = [f"{name}_Color.png", f"{name}_Normal.png"]
     EXPORT.append(rock)
     OBJ[name] = rock
     print(f"{name}: {STATS[name]}")
@@ -257,6 +372,19 @@ if DO_RENDER:
         shoot("mountains_OreVeins", (-3.0, 8.0, -21.0), (-3.0, 1.8, 0), 34, (1400, 800))
         for o in shown:
             bpy.data.objects.remove(o)
+    for name, tiles in BIG.items():
+        for t in tiles:
+            t.hide_render = False
+        if name == "SierraPeak":
+            dm.location = TB((-40.0, 0, -160.0))
+            shoot("mountains_SierraPeak", (230.0, 110.0, -560.0), (0.0, 135.0, 0.0), 30, (1500, 1000))
+            shoot("mountains_SierraPeak_foot", (-30.0, 6.0, -178.0), (10.0, 120.0, 0.0), 22, (1500, 1000))
+        else:
+            dm.location = TB((-20.0, 0, -80.0))
+            shoot("mountains_RedCliff", (90.0, 55.0, -380.0), (0.0, 70.0, 0.0), 30, (1600, 900))
+            shoot("mountains_RedCliff_foot", (8.0, 6.0, -96.0), (0.0, 85.0, 0.0), 22, (1500, 1000))
+        for t in tiles:
+            t.hide_render = True
     if not ONLY:
         # a slope's worth together: crag on top, tors and ledge below, scree at the foot
         dm.location = TB((0.0, 0, -6.0))

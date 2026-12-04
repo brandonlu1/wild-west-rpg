@@ -17,10 +17,10 @@ PonderosaPine and DeadSnag.
                with roots gripping the ground, five big limbs, and a broad
                crown of leaf clumps, darker underneath. The tree of creeks,
                water holes and town streets, and the only real shade.
-  PonderosaPine about 25 studs tall: a straight trunk in cinnamon plated
-               bark, bare low down, then whorls of upturned branches ending
-               in rings of needle clumps that narrow into a rough cone. About
-               three quarters of a cottonwood's triangles.
+  PonderosaPine about 26 studs tall: a straight trunk in cinnamon plated
+               bark, bare low down, then nine star-rimmed tiers of foliage
+               (drooping skirts with pointed rims and needle tufts) narrowing
+               to a spike; each tier shades as one soft cone.
   DeadSnag     about 12 studs tall: a weathered grey trunk, leaning, with
                crooked bare limbs; the malpais and Boot Hill's tree.
 
@@ -246,38 +246,93 @@ def cottonwood():
     return m.finish("Cottonwood")
 
 
+def star_tier(m, centre, reach, droop, spikes, rnd, tone, thick=1.4):
+    """One tier of the pine's foliage: a closed, drooping skirt whose rim is a
+    star of points (long spikes, short notches) with needle tufts on every
+    point and a few blades standing off its top. Full like a Genshin conifer,
+    pointed instead of cloud-like (user 2026-12-04: the clumps read as "a
+    collection of blobs"). t runs from the trunk (0) to the points (1)."""
+    V = Vector
+    n = spikes * 2
+    rings = (0.2, 0.58, 1.0)
+    phase = rnd.uniform(0, 2 * math.pi)
+    rim = [reach * (rnd.uniform(0.92, 1.08) if j % 2 == 0 else rnd.uniform(0.6, 0.72)) for j in range(n)]
+    dirs = [V((math.cos(phase + 2 * math.pi * j / n), 0, math.sin(phase + 2 * math.pi * j / n))) for j in range(n)]
+
+    def point(k, j):
+        r = rim[j] if k == len(rings) - 1 else reach * rings[k] * 0.9
+        drop = droop * min(1.0, r / reach) ** 1.5
+        if k == len(rings) - 1 and j % 2 == 0:
+            drop -= 0.2 * droop  # the points turn up a little
+        return centre + dirs[j] * r + V((0, -drop, 0))
+
+    def t_of(k, j):
+        return (0.15, 0.5, 1.0 if j % 2 == 0 else 0.82)[k]
+
+    top = [[m.vert(point(k, j), part=LEAF, t=t_of(k, j), tone=tone) for j in range(n)] for k in range(len(rings))]
+    bot = []
+    for k in range(len(rings)):
+        under = 0.12 if k == len(rings) - 1 else thick * (1.0 - 0.6 * rings[k])
+        bot.append([m.vert(point(k, j) + V((0, -under, 0)), part=LEAF, t=t_of(k, j) * 0.8, tone=tone) for j in range(n)])
+    hub_top = m.vert(centre + V((0, 0.25, 0)), part=LEAF, t=0.0, tone=tone)
+    hub_bot = m.vert(centre + V((0, -thick, 0)), part=LEAF, t=0.0, tone=tone)
+    faces = []
+    for j in range(n):
+        jn = (j + 1) % n
+        faces.append(m.face((hub_top, top[0][jn], top[0][j])))
+        faces.append(m.face((hub_bot, bot[0][j], bot[0][jn])))
+        for k in range(len(rings) - 1):
+            faces.append(m.face((top[k][j], top[k][jn], top[k + 1][jn], top[k + 1][j])))
+            faces.append(m.face((bot[k][j], bot[k + 1][j], bot[k + 1][jn], bot[k][jn])))
+        last = len(rings) - 1
+        faces.append(m.face((top[last][j], top[last][jn], bot[last][jn], bot[last][j])))
+    m.part(faces, None)
+
+    for j in range(0, n, 2):  # needle tufts on the points
+        tip = point(len(rings) - 1, j)
+        side = dirs[j].cross(V((0, 1, 0))).normalized()
+        for spread in (-0.45, 0.0, 0.45):
+            way = (dirs[j] + side * spread + V((0, -0.2, 0))).normalized()
+            wedge(m, tip - dirs[j] * 0.5, tip + way * reach * 0.2, way.cross(V((0, 1, 0))).normalized(),
+                  V((0, 1, 0)), 0.42, 0.1, LEAF, tone, 0.75, 1.0)
+        mid = point(1, j)  # a blade standing off the top
+        way = (dirs[j] + V((0, 0.8, 0))).normalized()
+        wedge(m, mid, mid + way * reach * 0.24, side, way.cross(side).normalized(), 0.4, 0.1, LEAF, tone, 0.45, 0.9)
+        # needles hanging under the rim fill the gap to the tier below
+        hang = point(len(rings) - 1, j) - dirs[j] * reach * 0.25 + V((0, -0.3, 0))
+        way = (dirs[j] * 0.45 + V((0, -1.0, 0))).normalized()
+        wedge(m, hang, hang + way * droop * 0.6, side, dirs[j], 0.55, 0.12, LEAF, tone, 0.3, 0.75)
+
+
 def ponderosa_pine():
     m = TreeMesh()
     rnd = random.Random(41)
     V = Vector
-    top = V((0.3, 25.0, 0.2))
-    branch(m, [V((0, -SINK, 0)), V((0.08, 6.0, 0.04)), V((0.2, 14.0, 0.12)), top], 0.95, 0.16, sides=8, tone=0.1, step=0.8)
+    top = V((0.3, 25.5, 0.2))
+    branch(m, [V((0, -SINK, 0)), V((0.08, 6.0, 0.04)), V((0.2, 14.0, 0.12)), top], 0.95, 0.14, sides=8, tone=0.1, step=0.8)
     for k in range(4):  # the root flare
         th = 2 * math.pi * k / 4 + 0.3
         out = V((math.cos(th), 0, math.sin(th)))
         stalk(m, [out * 0.4 + V((0, 0.9, 0)), out * 1.1 + V((0, 0.15, 0)), out * 1.7 + V((0, -SINK, 0))],
               0.45, 0.15, sides=6, part=STEM, tone=0.2)
-    # v2 (2026-12-04): separate flat pads read as a bonsai, so each whorl is a
-    # ring of round clumps close in, overlapping into one tier; tiers narrow
-    # going up into a rough cone, the low trunk stays bare
-    whorls = 6
-    for w in range(whorls):
-        f = w / (whorls - 1)  # 0 = the lowest whorl
-        y = 9.0 + f * 13.5
-        reach = 4.6 * (1 - f) + 1.3
-        count = 4 if f < 0.75 else 3
-        r = 2.9 * (1 - f) + 1.3
-        for k in range(count):
-            th = 2 * math.pi * (k + rnd.uniform(-0.15, 0.15)) / count + w * 0.8
-            d = V((math.cos(th), 0, math.sin(th)))
-            base = V((0.1 + 0.2 * f, y, 0.08))
-            tip = base + d * reach + V((0, 0.9 - 0.7 * (1 - f), 0))
-            branch(m, [base, base + d * reach * 0.5 + V((0, 0.5, 0)), tip], 0.24 * (1 - f) + 0.09, 0.07, sides=5,
-                   tone=rnd.random(), step=0.6)
-            c = base + d * reach * 0.72 + V((0, 0.6, 0))
-            broadleaf(m, c, (r * 1.05, r * 0.72, r * 1.05), 400 + w * 10 + k, leaves=12, leaf=(1.05, 0.15, 0.05),
-                      tone=rnd.random())
-    broadleaf(m, top + V((0, 0.3, 0)), (1.0, 1.7, 1.0), 600, leaves=12, leaf=(1.0, 0.15, 0.05), tone=0.5)  # the leader
+    # v4 (2026-12-04, "genshin impact style but not ... cloud like"): nine
+    # star-rimmed tiers narrowing to a spike. Each tier shades as one soft cone
+    # (a TreeMesh clump: smooth anime light) while its rim stays a ring of points.
+    tiers = [(7.2, 7.0, 3.4, 13), (9.3, 6.3, 3.2, 12), (11.3, 5.6, 3.0, 12), (13.2, 4.9, 2.8, 11), (15.0, 4.2, 2.6, 10),
+             (16.8, 3.5, 2.3, 9), (18.5, 2.8, 2.0, 8), (20.2, 2.1, 1.7, 7), (21.8, 1.4, 1.4, 6)]
+    for w, (y, reach, droop, spikes) in enumerate(tiers):
+        f = w / (len(tiers) - 1)
+        centre = V((0.1 + 0.2 * f, y, 0.08))
+        m.clumps.append((centre + V((0, -droop * 0.5, 0)), V((reach, droop + 0.8, reach))))
+        m.current = len(m.clumps)
+        star_tier(m, centre, reach, droop, spikes, rnd, rnd.uniform(0.2, 0.8))
+        m.current = 0
+    # the leader: a last small tier and one upright spike
+    m.clumps.append((top + V((0, -1.2, 0)), V((1.0, 1.6, 1.0))))
+    m.current = len(m.clumps)
+    star_tier(m, top + V((0, -1.6, 0)), 0.9, 0.9, 5, rnd, 0.5, thick=0.6)
+    wedge(m, top + V((0, -1.6, 0)), top + V((0, 1.2, 0)), V((1, 0, 0)), V((0, 0, 1)), 0.55, 0.3, LEAF, 0.5, 0.5, 1.0)
+    m.current = 0
     return m.finish("PonderosaPine")
 
 
