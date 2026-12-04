@@ -1,0 +1,30 @@
+{
+  "JoshuaTree": {
+    "size": [
+      11.104,
+      12.842,
+      7.467
+    ],
+    "boxCentreAboveGround": 5.988,
+    "sink": 0.35,
+    "triangles": 3018,
+    "mapSize": 512,
+    "maps": [
+      "JoshuaTree_Color.png"
+    ]
+  },
+  "Cottonwood": {
+    "size": [
+      22.391,
+      21.626,
+      18.671
+    ],
+    "boxCentreAboveGround": 10.292,
+    "sink": 0.35,
+    "triangles": 4436,
+    "mapSize": 1024,
+    "maps": [
+      "Cottonwood_Color.png"
+    ]
+  }
+}
