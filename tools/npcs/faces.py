@@ -464,12 +464,51 @@ def weaver(pen):
     lips(pen, colour=(150, 76, 68, 255), smile=0.018, width=0.06)
 
 
+def soot(pen, spots):
+    for x, y, r in spots:
+        pen.ellipse((x, y), r, r * 0.7, (40, 30, 26, 60))
+
+
+def breaker(pen):
+    """The horse breaker: sure, steady eyes and a quiet half smile."""
+    eyes(pen, squint=0.55, size=0.048, tilt=0.03)
+    brows(pen, inner_y=0.395, outer_y=0.385, thick=0.03, bend=0.002)
+    nose(pen)
+    pen.line(curve((0.45, 0.715), (0.56, 0.705), 0.012), INK, 0.01)
+
+
+def forgeman(pen):
+    """The forge smith: heavy brows, a full dark beard, soot on the cheeks."""
+    soot(pen, ((0.3, 0.58, 0.05), (0.7, 0.5, 0.04)))
+    eyes(pen, squint=0.48, size=0.047, tilt=0.05)
+    brows(pen, inner_y=0.405, outer_y=0.38, thick=0.04, bend=-0.008)
+    nose(pen)
+    beard = (40, 30, 24, 255)
+    pts = [(0.25, 0.55), (0.32, 0.64), (0.42, 0.635), (0.5, 0.645), (0.58, 0.635), (0.68, 0.64), (0.75, 0.55),
+           (0.76, 0.72), (0.66, 0.86), (0.5, 0.93), (0.34, 0.86), (0.24, 0.72)]
+    pen.poly(pts, beard, INK, 0.008)
+    pen.poly([(0.44, 0.7), (0.56, 0.7), (0.545, 0.73), (0.455, 0.73)], (90, 44, 36, 255), INK, 0.005)
+
+
+def miner(pen):
+    """The miner: tired eyes, a drooping moustache, mine dirt on the face."""
+    soot(pen, ((0.28, 0.62, 0.06), (0.66, 0.36, 0.05), (0.72, 0.64, 0.04)))
+    eyes(pen, squint=0.5, size=0.046)
+    crows_feet(pen)
+    brows(pen, inner_y=0.385, outer_y=0.395, thick=0.03, bend=0.004)
+    nose(pen)
+    pts = [(0.4, 0.665), (0.46, 0.645), (0.5, 0.652), (0.54, 0.645), (0.6, 0.665), (0.6, 0.72), (0.57, 0.725),
+           (0.55, 0.685), (0.5, 0.678), (0.45, 0.685), (0.43, 0.725), (0.4, 0.72)]
+    pen.poly(pts, (88, 64, 44, 255), INK, 0.007)
+
+
 FACES = {"drover": drover, "kid": kid, "grizzled": grizzled, "gunsmith": gunsmith, "sheriff": sheriff,
          "clerk": clerk, "saddler": saddler, "farmer": farmer, "bartender": bartender,
          "bandit": bandit, "bandit_scar": bandit_scar, "bandit_patch": bandit_patch, "gunslinger": gunslinger,
          "gangster": gangster,
          "waitress": waitress, "pioneer": pioneer, "teacher": teacher, "cowgirl": cowgirl,
-         "preacher": preacher, "deputy": deputy, "conductor": conductor, "scout": scout, "weaver": weaver}
+         "preacher": preacher, "deputy": deputy, "conductor": conductor, "scout": scout, "weaver": weaver,
+         "breaker": breaker, "forgeman": forgeman, "miner": miner}
 
 
 def main():

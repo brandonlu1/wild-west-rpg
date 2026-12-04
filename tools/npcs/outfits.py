@@ -1133,6 +1133,57 @@ def necklace(c: Canvas, p: dict, top: float = 3.95, drop: float = 0.45, half: fl
          p["silver"])
 
 
+# ---------------------------------------------------------------- bare skin (working men)
+SKIN_SHADE = (60, 34, 24)
+FRONT_Z, BACK_Z = -0.5, 0.5
+
+
+def skin_stroke(c: Canvas, a, b, width: float, alpha: float, sides=("front",), parts=("Torso",)):
+    """A soft shadow line over bare skin. It is see-through, so the body's own colour
+    (any skin tone) shows under it."""
+    a, b = np.array(a, float), np.array(b, float)
+    shade = col(SKIN_SHADE)
+    for f in c.faces:
+        if f.part not in parts or f.side not in sides:
+            continue
+        d, t = seg3(f, a, b)
+        g = np.exp(-(d / width) ** 2) * np.sin(np.pi * t) ** 0.5 * alpha
+        if g.max() > 0.01:
+            c.over(f, np.broadcast_to(shade, (*f.shape, 3)).copy(), g)
+
+
+def bare_torso(c: Canvas):
+    """A bare chest and arms: collarbones, chest, a lean stomach, shoulder blades and
+    spine, all as faint shadow so the skin itself stays the body's colour."""
+    for s in (1, -1):
+        skin_stroke(c, (0.15 * s, 3.86, FRONT_Z), (0.75 * s, 3.93, FRONT_Z), 0.03, 0.22)
+        skin_stroke(c, (0.04 * s, 3.2, FRONT_Z), (0.45 * s, 3.14, FRONT_Z), 0.045, 0.28)
+        skin_stroke(c, (0.45 * s, 3.14, FRONT_Z), (0.86 * s, 3.46, FRONT_Z), 0.045, 0.28)
+        skin_stroke(c, (0.62 * s, 2.95, FRONT_Z), (0.42 * s, 2.3, FRONT_Z), 0.035, 0.15)
+        for y in (2.88, 2.62):
+            skin_stroke(c, (0.06 * s, y, FRONT_Z), (0.3 * s, y + 0.02, FRONT_Z), 0.02, 0.15)
+        skin_stroke(c, (0.3 * s, 3.78, BACK_Z), (0.36 * s, 3.08, BACK_Z), 0.04, 0.13, ("back",))  # shoulder blades
+        skin_stroke(c, (0.36 * s, 3.1, BACK_Z), (0.66 * s, 3.04, BACK_Z), 0.04, 0.09, ("back",))
+        arm = 1.5 * s
+        skin_stroke(c, (arm - 0.3, 3.55, FRONT_Z), (arm + 0.3, 3.6, FRONT_Z), 0.04, 0.14, ("front",), ARMS)
+        skin_stroke(c, (arm - 0.2, 2.95, FRONT_Z), (arm + 0.2, 2.95, FRONT_Z), 0.03, 0.12, ("front",), ARMS)
+    skin_stroke(c, (0.0, 3.75, FRONT_Z), (0.0, 3.15, FRONT_Z), 0.025, 0.18)
+    skin_stroke(c, (0.0, 3.05, FRONT_Z), (0.0, 2.3, FRONT_Z), 0.022, 0.16)
+    skin_stroke(c, (0.0, 3.92, BACK_Z), (0.0, 2.3, BACK_Z), 0.03, 0.2, ("back",))
+    mark(c, lambda f: f.part == "Torso" and front(f) and dist3(f, (0.0, 2.42, FRONT_Z)) < 0.025, SKIN_SHADE, 0.35)
+
+
+def ketoh(c: Canvas, p: dict, arm: str = "LeftArm"):
+    """A Dine bow guard: a leather wrist band with a silver plate on the outside."""
+    outer = "left" if arm == "LeftArm" else "right"
+    lay(c, lambda f: f.part == arm and f.side in SIDES and (f.y >= HAND) & (f.y < HAND + 0.24),
+        leather(p["ketoh"], 61, 0.06), Look(outline=0.45, stitch=p["stitch"], stitch_inset=2))
+    lay(c, lambda f: f.part == arm and f.side == outer and (np.hypot(f.z / 0.17, (f.y - HAND - 0.12) / 0.085) < 1),
+        plain(p["silver"], 0.02), Look(outline=0.4))
+    mark(c, lambda f: f.part == arm and f.side == outer and dist3(f, (f.x.mean(), HAND + 0.12, 0.0)) < 0.035,
+         p["turquoise"])
+
+
 def apron_bib(shirt: Canvas, fabric: Fabric, p: dict, look: Look, top: float = 3.5):
     """The bib of a pinafore apron and its straps over the shoulders, crossed at the back."""
     def bib(f):
@@ -1298,6 +1349,17 @@ OUTFITS = {
     "weaver": Outfit("weaver", {
         "blouse": (84, 40, 74), "shirt_button": (204, 206, 212), "silver": (204, 206, 212),
         "turquoise": (64, 170, 170), "skirt": (176, 92, 60), "shoes": (170, 130, 92)}),
+    # Working men stripped to the waist for hot work (user agreed 2026-12-04: shirtless
+    # because of the job, never because of who they are).
+    "horse_breaker": Outfit("horse_breaker", {
+        "trousers": (96, 84, 70), "ketoh": (92, 60, 38), "silver": (204, 206, 212), "turquoise": (64, 170, 170),
+        "moccasin": (176, 140, 100), "rawhide": (214, 196, 160)}),
+    "forge_smith": Outfit("forge_smith", {
+        "apron": (82, 52, 32), "apron_stitch": (176, 140, 96), "cuffs": (64, 42, 28), "trousers": (60, 56, 52),
+        "boots": (54, 38, 26), "lace": (30, 24, 20), "pencil": (206, 164, 62), "handle": (140, 96, 56)}),
+    "miner": Outfit("miner", {
+        "suspenders": (60, 40, 28), "trousers": (120, 102, 76), "patch": (96, 82, 62), "boots": (70, 48, 32),
+        "lace": (34, 26, 20)}),
 }
 
 
@@ -1544,12 +1606,49 @@ def paint_weaver(shirt: Canvas, pants: Canvas, p: dict, seed: int):
     shoes(pants, leather(p["shoes"], seed + 1), p, top=0.14)
 
 
+def paint_horse_breaker(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    bare_torso(shirt)
+    ketoh(shirt, p)
+    trousers(pants, plain(p["trousers"], 0.04), p, bottom=0.95)
+    concho_belt(pants, p, *BELT)
+    moccasins(pants, leather(p["moccasin"], seed + 1, 0.06), p)
+    for i, spot in enumerate(((0.5, 1.3, -0.5), (-0.5, 1.2, -0.5))):  # corral dust
+        blotch(pants, spot, 0.22, 0.84, seed + 10 + i)
+
+
+def paint_forge_smith(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    bare_torso(shirt)
+    for s in (1, -1):  # soot up the forearms
+        skin_stroke(shirt, (1.5 * s, 2.8, FRONT_Z), (1.45 * s, 3.3, FRONT_Z), 0.12, 0.22, ("front",), ARMS)
+    wrist_cuffs(shirt, leather(p["cuffs"], seed + 2), p, top=2.78)  # long gauntlets
+    apron = leather(p["apron"], seed, 0.12)
+    apron_top(shirt, apron, p, seed)
+    trousers(pants, plain(p["trousers"], 0.04), p, bottom=0.42)
+    belt(pants, p, cartridges=False)
+    work_boots(pants, leather(p["boots"], seed + 1), p)
+    apron_legs(pants, apron, p)
+
+
+def paint_miner(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    bare_torso(shirt)
+    for spot in ((0.4, 2.7, FRONT_Z), (-0.6, 3.3, FRONT_Z), (1.5, 2.6, FRONT_Z)):  # mine dirt
+        skin_stroke(shirt, spot, (spot[0] + 0.1, spot[1] + 0.12, spot[2]), 0.12, 0.2,
+                    ("front",), ("Torso",) + ARMS)
+    suspenders(shirt, p["suspenders"], p, seed + 3)
+    trousers(pants, plain(p["trousers"], 0.05), p, bottom=0.42, rise=WAIST)
+    knee_patches(pants, plain(p["patch"], 0.04), p)
+    for i, spot in enumerate(((0.5, 1.0, -0.5), (-0.5, 0.8, -0.5), (0.4, 1.4, 0.5), (-0.6, 1.6, -0.5))):
+        blotch(pants, spot, 0.24, 0.8, seed + 10 + i)
+    work_boots(pants, leather(p["boots"], seed + 1), p)
+
+
 PAINTERS = {"cowboy": paint_cowboy, "smith": paint_smith, "sheriff": paint_sheriff, "clerk": paint_clerk,
             "saddler": paint_saddler, "farmer": paint_farmer, "bartender": paint_bartender,
             "bandit": paint_bandit, "gunslinger": paint_gunslinger, "gangster": paint_gangster,
             "waitress": paint_waitress, "pioneer": paint_pioneer, "teacher": paint_teacher, "cowgirl": paint_cowgirl,
             "preacher": paint_preacher, "deputy": paint_deputy, "conductor": paint_conductor, "scout": paint_scout,
-            "weaver": paint_weaver}
+            "weaver": paint_weaver, "horse_breaker": paint_horse_breaker, "forge_smith": paint_forge_smith,
+            "miner": paint_miner}
 
 
 def paint(name: str) -> tuple[Canvas, Canvas]:

@@ -100,6 +100,10 @@ PROP_RIDES = {
     "headband": (HEAD_TOP, "Head"),
     "scout_hair": (HEAD_TOP, "Head"),
     "weaver_hair": (HEAD_TOP, "Head"),
+    "lariat": ((0.0, 0.0, 0.0), "LeftLeg"),
+    "goggles": (HEAD_TOP, "Head"),
+    "miner_candle": (HEAD_TOP, "Head"),
+    "pickaxe": ((0.0, 0.0, 0.0), "Torso"),
     "hammer": ((-0.6, 1.84, -0.58), "LeftLeg"),  # on the apron's loop over the left thigh
     "towel": ((0.0, 0.0, 0.0), "Torso"),  # built in the body's own frame
 }
@@ -598,6 +602,7 @@ BANDITS = ("bandit", "bandit_b", "bandit_c")
 OUTLAWS = BANDITS + ("gunslinger", "gunslinger_b", "gangster", "gangster_b")
 WOMEN = ("waitress", "waitress_b", "pioneer", "pioneer_b", "teacher", "cowgirl")
 FRONTIER = ("preacher", "deputy", "conductor", "scout", "weaver")
+WORKERS = ("horse_breaker", "forge_smith", "miner")
 LINEUP_DISTANCE = 31  # camera distance for five NPCs; more NPCs pull it back in proportion
 
 
@@ -670,6 +675,8 @@ def main():
         view_lineup("women", WOMEN)
     if "frontier" in VIEWS:
         view_lineup("frontier", FRONTIER, (("front", 0), ("34", 35), ("back", 180)))
+    if "workers" in VIEWS:
+        view_lineup("workers", WORKERS, (("front", 0), ("34", 35), ("back", 180)))
     if "native_hair" in VIEWS:
         view_closeup("native_hair", ("scout", "weaver"), (("front", 25), ("back", 155)))
     if "town" in VIEWS:

@@ -618,11 +618,87 @@ def weaver_hair():
     return {"WeaverHair": lk.finish("WeaverHair", hair), "HairTie": lk.finish("HairTie", yarn)}
 
 
+# ---------------------------------------------------------------- working men
+def ring_tube(bm, centre, u, v, radius, tube, n=24, m=8):
+    """A torus: a tube of radius `tube` round a circle in the plane of u and v (Roblox axes)."""
+    c, u, v = Vector(centre), Vector(u).normalized(), Vector(v).normalized()
+    w = u.cross(v).normalized()
+    rings = []
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        out = u * math.cos(a) + v * math.sin(a)
+        rings.append([bm.verts.new(lk.to_blender(c + out * radius + (out * math.cos(b) + w * math.sin(b)) * tube))
+                      for b in (2 * math.pi * j / m for j in range(m))])
+    for i in range(n):
+        ra, rb = rings[i], rings[(i + 1) % n]
+        for j in range(m):
+            bm.faces.new((ra[j], ra[(j + 1) % m], rb[(j + 1) % m], rb[j]))
+
+
+LARIAT_CENTRE = (-1.13, 1.5, -0.12)  # body frame: outside the left thigh, a little forward, clear of the hand
+
+
+def lariat():
+    """A coiled lariat hanging at the left hip, its coils bound at the top (rides the left leg)."""
+    bm = bmesh.new()
+    cx, cy, cz = LARIAT_CENTRE
+    for dx, r in ((0.05, 0.33), (0.0, 0.36), (-0.05, 0.34), (-0.1, 0.37)):
+        ring_tube(bm, (cx + dx, cy, cz), (0, 1, 0), (0, 0, 1), r, 0.036)
+    cylinder(bm, (cx + 0.09, cy + 0.34, cz), (cx - 0.14, cy + 0.34, cz), 0.055, segments=10)
+    return {"LariatCoil": lk.finish("LariatCoil", bm)}
+
+
+def goggles(y=-0.29):
+    """Smith's goggles pushed up on the forehead: a strap round the head, two lens cups (head frame)."""
+    strap = bmesh.new()
+    lathe(strap, [(0.605, y - 0.04), (0.632, y - 0.04), (0.632, y + 0.04), (0.605, y + 0.04)], segments=40, closed=True)
+    glass = bmesh.new()
+    for s in (-1, 1):
+        cylinder(strap, (s * 0.17, y, -0.58), (s * 0.17, y, -0.7), 0.085, segments=14)
+        cylinder(glass, (s * 0.17, y, -0.7), (s * 0.17, y, -0.712), 0.068, segments=14)
+    box(strap, (0.0, y, -0.66), (0.12, 0.03, 0.03))
+    return {"Goggles": lk.finish("Goggles", strap), "GogglesGlass": lk.finish("GogglesGlass", glass)}
+
+
+def miner_candle():
+    """A candle in a tin holder on the front of a miner's hat, as 1880s miners lit their way (head frame)."""
+    holder = bmesh.new()
+    box(holder, (0.0, -0.12, -0.72), (0.07, 0.14, 0.02))
+    box(holder, (0.0, -0.08, -0.77), (0.03, 0.03, 0.1))
+    candle = bmesh.new()
+    cylinder(candle, (0.0, -0.08, -0.8), (0.0, 0.06, -0.8), 0.032, segments=12)
+    flame = bmesh.new()
+    ellipsoid(flame, (0.0, 0.11, -0.8), (0.025, 0.045, 0.025))
+    return {"CandleHolder": lk.finish("CandleHolder", holder, smooth=False), "Candle": lk.finish("Candle", candle),
+            "CandleFlame": lk.finish("CandleFlame", flame)}
+
+
+PICK_BOTTOM = Vector((0.55, 2.15, 0.62))  # body frame: across the back, head over the left shoulder
+PICK_TOP = Vector((-0.62, 4.05, 0.62))
+
+
+def pickaxe():
+    """A miner's pick slung across the back (rides the torso)."""
+    axis = (PICK_TOP - PICK_BOTTOM).normalized()
+    across = axis.cross(Vector((0, 0, 1))).normalized()
+    wood = bmesh.new()
+    cylinder(wood, PICK_BOTTOM, PICK_TOP, 0.042, segments=10)
+    steel = bmesh.new()
+    cylinder(steel, PICK_TOP - axis * 0.06, PICK_TOP + axis * 0.06, 0.065, segments=12)
+    for s in (-1, 1):
+        mid = PICK_TOP + across * (s * 0.24) - axis * 0.03
+        tip = PICK_TOP + across * (s * 0.44) - axis * 0.1
+        cylinder(steel, PICK_TOP, mid, 0.042, segments=8)
+        cylinder(steel, mid, tip, 0.024, segments=8)
+    return {"PickHandle": lk.finish("PickHandle", wood), "PickHead": lk.finish("PickHead", steel)}
+
+
 BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,
             "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel,
             "hair_bun": hair_bun, "hair_braid": hair_braid, "sunbonnet": sunbonnet, "mask": bandana_mask,
             "arm_bandana": arm_bandana, "bible": bible, "shotgun": shotgun, "conductor_cap": conductor_cap,
-            "headband": headband, "scout_hair": scout_hair, "weaver_hair": weaver_hair}
+            "headband": headband, "scout_hair": scout_hair, "weaver_hair": weaver_hair, "lariat": lariat,
+            "goggles": goggles, "miner_candle": miner_candle, "pickaxe": pickaxe}
 
 
 def build(set_name):

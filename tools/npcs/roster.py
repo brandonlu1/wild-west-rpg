@@ -45,6 +45,10 @@ SETS: dict[str, dict[str, str]] = {
     "headband": {"Headband": "headband"},
     "scout_hair": {"ScoutHair": "hair", "BraidWraps": "headband"},
     "weaver_hair": {"WeaverHair": "hair", "HairTie": "yarn"},
+    "lariat": {"LariatCoil": "rope"},
+    "goggles": {"Goggles": "goggle_strap", "GogglesGlass": "glass"},
+    "miner_candle": {"CandleHolder": "steel", "Candle": "wax", "CandleFlame": "flame"},
+    "pickaxe": {"PickHandle": "wood", "PickHead": "steel"},
 }
 
 GEAR_COLOURS: dict[str, RGB] = {
@@ -53,6 +57,8 @@ GEAR_COLOURS: dict[str, RGB] = {
     "straw": (214, 184, 118), "ribbon": (140, 52, 40), "visor": (58, 112, 78), "hair": (58, 40, 30),
     "towel": (232, 228, 214), "bonnet": (220, 210, 186), "book": (28, 24, 24), "gunmetal": (70, 72, 78),
     "cap": (36, 44, 66), "cap_band": (22, 20, 22), "headband": (58, 78, 120), "yarn": (236, 230, 214),
+    "rope": (190, 164, 118), "goggle_strap": (60, 42, 30), "glass": (170, 120, 50), "wax": (236, 228, 206),
+    "flame": (255, 190, 80),
 }
 GANG_RED: RGB = (150, 40, 34)  # outfits.GANG_RED, on the outlaws' hat bands and masks
 GEAR_COLOURS["mask"] = GANG_RED
@@ -122,4 +128,10 @@ NPCS: dict[str, Npc] = {
     "conductor": Npc("conductor", "conductor", "ruddy", ("conductor_cap",)),
     "scout": Npc("scout", "scout", "tan", ("headband", "scout_hair"), {"hair": (24, 20, 18)}),
     "weaver": Npc("weaver", "weaver", "brown", ("weaver_hair",), {"hair": (22, 18, 16)}),
+    # Working men stripped to the waist for hot work: shirtless because of the job.
+    "horse_breaker": Npc("horse_breaker", "breaker", "brown", ("headband", "scout_hair", "lariat"),
+                         {"hair": (24, 20, 18), "headband": (150, 110, 50)}),
+    "forge_smith": Npc("forge_smith", "forgeman", "deep", ("hair", "goggles", "hammer"), {"hair": (20, 18, 16)}),
+    "miner": Npc("miner", "miner", "ruddy", ("straw_hat", "miner_candle", "pickaxe"),
+                 {"straw": (84, 64, 46), "ribbon": (50, 40, 32)}),
 }
