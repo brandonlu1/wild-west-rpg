@@ -21,6 +21,12 @@ players will be able to go into the cave to mine for ores".
                 for the malpais of the Dead Man's Zone.
   CaveMouth     about 36 x 27 x 14: two pillars and a lintel framing a
                 20 x 18 opening, for the mouth of the Hollow Mesa cave.
+  Hoodoo        about 13 x 32 x 12: one badland hoodoo, a flared skirt of
+                soft rock, one column that swells and pinches, a neck and a
+                harder caprock overhanging it (user 2026-12-04, on the
+                terrain hoodoos in Studio: "can we build an asset for this?").
+  HoodooCluster about 50 x 42 x 44: six hoodoos of different heights on a
+                shared rubble mound.
   SierraPeak    about 300 x 300 x 300: a granite mountain (three tiers,
                 a crown of spires, ridges, crags, ledges, talus) for the
                 Sawtooth Sierra, baked in 3 x 3 tiles so it stays sharp.
@@ -167,6 +173,67 @@ def ore_crystals():
     return out
 
 
+def hoodoo_blocks(x, z, height, width, seed, lean=(0.0, 0.0)):
+    """One hoodoo standing at (x, z): a skirt, a column that swells and
+    pinches, a neck and a caprock. The column is cut from one profile: every
+    segment shares the same facets (same seed) and tapers from one radius to
+    the next, so it reads as one rock, not stacked blocks (seen in v1).
+    lean tilts it (studs sideways per stud up)."""
+    rnd = random.Random(seed)
+    out = []
+    sides = rnd.randint(6, 8)
+    turn = rnd.uniform(0, 360)
+
+    def at(y):
+        return (x + lean[0] * y, y, z + lean[1] * y)
+
+    foot = height * 0.18
+    out.append(Block(prism_planes(width * 0.95, width * 0.85, 8, seed, flare=-0.6, top=foot / 2, bottom=-foot / 2 - 1.5),
+                     at(foot / 2 - 0.5), (0, turn, 0)))
+    # the column's profile: (fraction of the height, radius as a share of the width)
+    profile = [(0.16, 0.62), (0.3, rnd.uniform(0.4, 0.46)), (0.45, rnd.uniform(0.56, 0.64)),
+               (0.6, rnd.uniform(0.36, 0.42)), (0.74, rnd.uniform(0.48, 0.55)), (0.86, 0.28)]
+    for (f0, r0), (f1, r1) in zip(profile, profile[1:]):
+        y0, y1 = height * f0, height * f1
+        h = y1 - y0
+        rx = width * (r0 + r1) / 2
+        flare = (r1 - r0) * width / h
+        out.append(Block(prism_planes(rx, rx * 0.9, sides, seed + 7, flare=flare, top=h / 2 + 0.15, bottom=-h / 2 - 0.15),
+                         at((y0 + y1) / 2), (0, turn, 0)))
+    y = height * 0.86
+    cap = width * rnd.uniform(0.72, 0.95)
+    out.append(Block(E((cap, height * 0.055, cap * 0.85), 14, seed + 30, (0.93, 1.0), flat_top=0.85, flat_bottom=0.85, chips=2),
+                     at(y + height * 0.045), (rnd.uniform(-8, 8), rnd.uniform(0, 360), rnd.uniform(-8, 8))))
+    return out
+
+
+def hoodoo():
+    rnd = random.Random(1101)
+    out = hoodoo_blocks(0, 0, 32, 6.0, 1101, (0.02, -0.01))
+    for k in range(6):  # pieces of caprock that fell
+        a = 2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / 6
+        sz = rnd.uniform(0.6, 1.6)
+        out.append(Block(E((sz * 1.3, sz * 0.6, sz), 10, 1120 + k, (0.86, 1.0), jitter=0.35, chips=1),
+                         (math.cos(a) * rnd.uniform(6, 8), sz * 0.3, math.sin(a) * rnd.uniform(5, 7)),
+                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    return out
+
+
+def hoodoo_cluster():
+    rnd = random.Random(1201)
+    out = [Block(E((22, 4.5, 18), 18, 1201, (0.9, 1.0), flat_bottom=0.9, jitter=0.3, chips=4), (0, 1.5, 0))]  # the mound they share
+    stands = [(0, 0, 40, 7.0), (-11, 6, 30, 5.5), (10, 7, 26, 5.0), (-6, -9, 22, 4.6), (12, -7, 34, 6.0), (-17, -3, 18, 4.0)]
+    for k, (x, z, h, w) in enumerate(stands):
+        out += hoodoo_blocks(x, z, h, w, 1210 + k * 40, (rnd.uniform(-0.04, 0.04), rnd.uniform(-0.04, 0.04)))
+    for k in range(14):  # rubble round the mound
+        a = 2 * math.pi * (k + rnd.uniform(-0.4, 0.4)) / 14
+        sz = rnd.uniform(0.8, 2.6)
+        out.append(Block(E((sz * 1.3, sz * 0.6, sz), 10, 1500 + k, (0.86, 1.0), jitter=0.35, chips=1),
+                         (math.cos(a) * rnd.uniform(20, 25), sz * 0.3, math.sin(a) * rnd.uniform(16, 21)),
+                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    return out
+
+
 def sierra_peak():
     rnd = random.Random(851)
     out = [
@@ -256,6 +323,9 @@ ROCKS = (
     dict(name="Scree", make=scree, cell=(1.4, 1.4, 1.4), amount=0.4, sand_from=0.95, seed=34, S=1.0, palette=GRANITE, open_bottom=True),
     dict(name="LavaRock", make=lava_rock, cell=(1.2, 2.0, 1.2), amount=0.8, sand_from=0.9, seed=35, S=1.0, palette=LAVA),
     dict(name="CaveMouth", make=cave_mouth, cell=(3.5, 8.0, 3.5), amount=0.6, sand_from=0.7, seed=36, S=2.5, strata=2.6, open_bottom=True),
+    dict(name="Hoodoo", make=hoodoo, cell=(2.0, 4.0, 2.0), amount=0.45, sand_from=0.9, seed=40, S=1.4, strata=1.3),
+    dict(name="HoodooCluster", make=hoodoo_cluster, cell=(2.4, 5.0, 2.4), amount=0.45, sand_from=0.9, seed=41, S=2.0, strata=1.6,
+         open_bottom=True),
     dict(name="SierraPeak", make=sierra_peak, cell=(6.0, 14.0, 6.0), amount=0.5, sand_from=0.97, seed=38, S=3.5,
          palette=GRANITE, tiles=(3, 3), open_bottom=True),
     dict(name="RedCliff", make=red_cliff, cell=(5.0, 12.0, 5.0), amount=0.45, sand_from=0.85, seed=39, S=3.5, strata=4.0,
@@ -371,6 +441,23 @@ if DO_RENDER:
             shown.append(put("OreVeinOre", (x, 0, 0), 25 * k, colour=colour))
         shoot("mountains_OreVeins", (-3.0, 8.0, -21.0), (-3.0, 1.8, 0), 34, (1400, 800))
         for o in shown:
+            bpy.data.objects.remove(o)
+    if "Hoodoo" in OBJ and "HoodooCluster" in OBJ:
+        dm.location = TB((-4.0, 0, -6.0))
+        o = put("Hoodoo", (0, 0, 0))
+        shoot("mountains_Hoodoo", (6.0, 12.0, -44.0), (0.0, 15.0, 0.0), 34, (1100, 1300))
+        bpy.data.objects.remove(o)
+        dm.location = TB((-8.0, 0, -26.0))
+        o = put("HoodooCluster", (0, 0, 0))
+        shoot("mountains_HoodooCluster", (14.0, 18.0, -78.0), (0.0, 16.0, 0.0), 34, (1500, 1000))
+        bpy.data.objects.remove(o)
+        # the badlands at a player's eye, like the Studio shot of the terrain hoodoos
+        dm.location = TB((3.0, 0, -30.0))
+        scene_objs = [put("HoodooCluster", (-18, 0, 20), 30), put("Hoodoo", (14, 0, 4), 0), put("Hoodoo", (30, 0, 40), 140, 1.3),
+                      put("HoodooCluster", (46, 0, 90), 200, 1.2), put("Hoodoo", (-40, 0, 70), 80, 0.9), put("Hoodoo", (8, 0, 120), 260, 1.5)]
+        dm.location = TB((-14.0, 0, -22.0))
+        shoot("mountains_HoodooBadlands", (0.0, 6.0, -42.0), (4.0, 14.0, 40.0), 26, (1600, 900))
+        for o in scene_objs:
             bpy.data.objects.remove(o)
     for name, tiles in BIG.items():
         for t in tiles:
