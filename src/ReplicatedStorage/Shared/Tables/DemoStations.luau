@@ -15,6 +15,7 @@
 	it here too:
 	  SnakeBoss    Shared.Monsters.SnakeBoss.ARENA (read from there)
 	  Judge        Shared.Monsters.Judge.ARENA (read from there)
+	  Ironsides    Shared.Monsters.Armadillo.ARENA (read from there)
 	  Tarantulas   Services/Npc/Tarantulas NEST_OFFSET, NEST_RADIUS 26
 	  Scorpions    Services/Npc/Scorpions DEN_OFFSET
 	  Snakes       Services/Npc/Snakes PIT_OFFSET, PIT_RADIUS 32
@@ -27,6 +28,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local Judge = require(ReplicatedStorage.Shared.Monsters.Judge)
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
 
@@ -49,6 +51,12 @@ local DemoStations: { Station } = {
 		sub = "boss  ·  walk in to wake him",
 		offset = Judge.ARENA.offset,
 		keep = Judge.ARENA.aggro + 12,
+	},
+	{
+		name = "Ironsides",
+		sub = "armadillo boss  ·  walk in to wake it",
+		offset = Armadillo.ARENA.offset,
+		keep = Armadillo.ARENA.aggro + 12,
 	},
 	{ name = "Tarantula Nest", sub = "tarantulas", offset = Vector3.new(150, 0, -120), keep = 40 },
 	{ name = "Scorpion Den", sub = "scorpions", offset = Vector3.new(-70, 0, -30), keep = 36 },

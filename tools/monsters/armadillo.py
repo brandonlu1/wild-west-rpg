@@ -34,15 +34,22 @@ pointed osteoderm, tallest down the spine and worn pale at the tip, the bands'
 back edges saw-toothed, curved bone horns breaking out of the hump between the
 crystals.
 
-Built from the poses for review (no rig yet). Soft parts are the sculpt
-(Body, painted per point); armour, teeth, spikes, hat, cigar and gun are hard
-pieces with a colour per face; Glow is everything Neon in game (starsteel,
-eyes, the cigar's ember, the fuse).
+Soft parts are the sculpt (Body, painted per point); armour, teeth, spikes,
+hat, cigar, boots and gun are hard pieces with a colour per face, each piece
+riding one bone in game; glowing pieces (starsteel, eyes, the cigar's ember,
+the fuse's spark) are Neon in game.
+
+`export` builds the game copy: Body thinned, skinned to the rig and its paint
+baked to a map; Shell and Ball thinned and their face colours baked; the rest
+as they are (face colours as vertex colours). Writes art/monsters/Armadillo.glb
+and src/ReplicatedStorage/Shared/Tables/ArmadilloMesh.luau, plus the bakes and
+previews of the game copy (armadillo_game_*.png) into <out folder>.
 
 All positions are Roblox axes (x right, y up, -z ahead), studs, game size.
 
 Run headless (from the repo root):
   blender.exe --background --factory-startup --python tools/monsters/armadillo.py -- <out folder> render [threat] [ball] [fast]
+  blender.exe --background --factory-startup --python tools/monsters/armadillo.py -- <out folder> export
 """
 
 import math
@@ -67,6 +74,7 @@ FLAGS = ARGS[1:]
 DO_RENDER = "render" in FLAGS
 POSES = [p for p in ("threat", "ball") if p in FLAGS] or ["threat", "ball"]
 FAST = "fast" in FLAGS                    # quick look: fewer samples, smaller frames
+EXPORT = "export" in FLAGS                # the game copy: art/monsters/Armadillo.glb + Tables/ArmadilloMesh.luau
 os.makedirs(OUT, exist_ok=True)
 
 PAL = {
@@ -617,10 +625,11 @@ def shell_horns(B, mp):
               n=10)
 
 
-def shell_crystals(B, mp):
-    for z, phi, size, seed in CRYSTALS:
+def shell_crystals(build_for, mp):
+    """Each cluster into build_for(k), k counting CRYSTALS from 1: each is its own weak point."""
+    for k, (z, phi, size, seed) in enumerate(CRYSTALS, 1):
         p, n = surface_at(mp, z, phi)
-        crystal_cluster(B, p, n, size, seed)
+        crystal_cluster(build_for(k), p, n, size, seed)
 
 
 # ---------------------------------------------------------------- the head (head space: -z ahead, origin at the back of the skull)
@@ -1237,8 +1246,11 @@ TAIL_RINGS = 10
 TAIL_ARMOUR_FROM = 0.18    # the first stretch of tail stays inside the body
 
 
-def tail_rings(B, stations):
+def tail_rings(build_for, stations):
+    """Armour rings down the tail; each into build_for(k), k the tail bone
+    (1 = the first span between stations) the ring sits on."""
     lk_st = [(Vector(s[0]), s[1], s[2], s[3]) for s in stations]
+    spans = len(stations) - 1
     ts = [TAIL_ARMOUR_FROM + (0.97 - TAIL_ARMOUR_FROM) * k / TAIL_RINGS for k in range(TAIL_RINGS + 1)]
     length = sum((a[0] - b[0]).length for a, b in zip(lk_st, lk_st[1:]))
 
@@ -1265,7 +1277,9 @@ def tail_rings(B, stations):
                 return h, PAL["groove"]
             return h + 0.1 * smooth01(e / 0.1), shade(PAL["tile"], jitter((k, int(th / (2 * math.pi) * 14)), 0.12))
 
-        slab(B, S, ref, t0, t1, 8, 0.0, 2 * math.pi, 56, lambda u, v: feat(u, v)[0], lambda u, v: -0.28,
+        mid = lk.station(lk_st, (t0 + t1) / 2)[0]
+        bone = 1 + min(range(spans), key=lambda i: seg_dist(mid, lk_st[i][0], lk_st[i + 1][0]))
+        slab(build_for(bone), S, ref, t0, t1, 8, 0.0, 2 * math.pi, 56, lambda u, v: feat(u, v)[0], lambda u, v: -0.28,
              lambda u, v: feat(u, v)[1], periodic=True)
 
 
@@ -1335,12 +1349,13 @@ def build_spur(B, heel, d):
 BOOT_HEEL = 0.75           # how high the stacked heel lifts the back of the boot
 
 
-def build_boot(B, limb):
+def build_boot(B, F, limb):
     """A dark leather outlaw boot on a hind foot (user, 2026-12-04: "make the
     boots look cooler ... spikey at the end instead of having his claws poke
     through ... dark leather"): a tall stitched shaft with pull straps and a
-    ring of steel studs, a harness strap and buckle over the instep, a stacked
-    heel, a steel toe cap ending in spikes, a spur."""
+    ring of steel studs (into B, it rides the shin), a harness strap and buckle
+    over the instep, a stacked heel, a steel toe cap ending in spikes, a spur
+    (into F, it rides the foot)."""
     j = [Vector(p) for p in limb["joints"]]
     d = Vector(limb["paw_dir"])
     d.y = 0
@@ -1369,43 +1384,43 @@ def build_boot(B, limb):
         out = m3 @ Vector((math.cos(ang), math.sin(ang), 0))
         torus(B, base + m3 @ Vector((rt * math.cos(ang), rt * math.sin(ang), shaft + 0.22)), along_dir(out), 0.3, 0.08,
               PAL["boot_trim"], n_big=16, n_small=6)
-    heel = Vector((ankle.x, 0.0, ankle.z)) - d * 0.75
-    f0 = B.nf()
-    lk.path_loft(B.bm, [(heel + Vector((0, BOOT_HEEL + 0.62, 0)), 1.0, 0.68, 0.6),
-                        (heel + d * 1.1 + Vector((0, BOOT_HEEL + 0.5, 0)), 1.1, 0.82, 0.58),
-                        (heel + d * 2.5 + Vector((0, 0.72, 0)), 1.04, 0.56, 0.5), (heel + d * 3.6 + Vector((0, 0.5, 0)), 0.7, 0.4, 0.36),
-                        (heel + d * 4.6 + Vector((0, 0.56, 0)), 0.18, 0.14, 0.14)], n=22, rings_per_station=4)
-    B.paint(f0, PAL["boot"])
-    f0 = B.nf()
-    lk.path_loft(B.bm, [(heel + d * 2.0 + Vector((0, 0.36, 0)), 1.0, 0.08, 0.08), (heel + d * 2.6 + Vector((0, 0.2, 0)), 1.06, 0.08, 0.08),
-                        (heel + d * 3.6 + Vector((0, 0.12, 0)), 0.74, 0.08, 0.08), (heel + d * 4.55 + Vector((0, 0.22, 0)), 0.2, 0.06, 0.06)],
-                    n=16, rings_per_station=3)
-    B.paint(f0, PAL["sole"])
-    box(B, frame4(level, heel + d * 0.22 + Vector((0, BOOT_HEEL - 0.18, 0))), (1.25, 0.36, 1.05), PAL["boot_dark"])   # the stacked heel
-    box(B, frame4(level, heel + d * 0.3 + Vector((0, (BOOT_HEEL - 0.36) / 2, 0))), (1.0, BOOT_HEEL - 0.36, 0.85), PAL["sole"])
-    up = Vector((0, 1, 0))
-    f0 = B.nf()                                            # the steel toe cap, over the last of the toe
-    lk.path_loft(B.bm, [(heel + d * 3.3 + Vector((0, 0.55, 0)), 0.84, 0.48, 0.42), (heel + d * 4.0 + Vector((0, 0.5, 0)), 0.6, 0.36, 0.32),
-                        (heel + d * 4.78 + Vector((0, 0.58, 0)), 0.16, 0.12, 0.12)], n=20, rings_per_station=4)
-    B.paint(f0, PAL["steel"])
-    tip = heel + d * 4.55 + Vector((0, 0.58, 0))
-    spike(B, tip, d + up * 0.12, 1.45, 0.22, PAL["steel"])                         # spikes off the end of the toe
-    for s in (-1, 1):
-        spike(B, heel + d * 3.95 + across * (0.48 * s) + Vector((0, 0.5, 0)), d + across * (0.9 * s) + up * 0.15, 1.0, 0.18,
-              PAL["steel"])
-        spike(B, heel + d * 3.65 + across * (0.22 * s) + Vector((0, 0.86, 0)), d * 0.45 + up, 0.6, 0.15, PAL["steel"])
     for i in range(10):                                    # steel studs round the top of the shaft
         a = 2 * math.pi * i / 10
         out = m3 @ Vector((math.cos(a), math.sin(a), 0))
         spike(B, base + m3 @ Vector((rt * 1.05 * math.cos(a), rt * 1.05 * math.sin(a), shaft - 0.15)), out, 0.45, 0.13,
               PAL["steel"])
+    heel = Vector((ankle.x, 0.0, ankle.z)) - d * 0.75
+    f0 = F.nf()
+    lk.path_loft(F.bm, [(heel + Vector((0, BOOT_HEEL + 0.62, 0)), 1.0, 0.68, 0.6),
+                        (heel + d * 1.1 + Vector((0, BOOT_HEEL + 0.5, 0)), 1.1, 0.82, 0.58),
+                        (heel + d * 2.5 + Vector((0, 0.72, 0)), 1.04, 0.56, 0.5), (heel + d * 3.6 + Vector((0, 0.5, 0)), 0.7, 0.4, 0.36),
+                        (heel + d * 4.6 + Vector((0, 0.56, 0)), 0.18, 0.14, 0.14)], n=22, rings_per_station=4)
+    F.paint(f0, PAL["boot"])
+    f0 = F.nf()
+    lk.path_loft(F.bm, [(heel + d * 2.0 + Vector((0, 0.36, 0)), 1.0, 0.08, 0.08), (heel + d * 2.6 + Vector((0, 0.2, 0)), 1.06, 0.08, 0.08),
+                        (heel + d * 3.6 + Vector((0, 0.12, 0)), 0.74, 0.08, 0.08), (heel + d * 4.55 + Vector((0, 0.22, 0)), 0.2, 0.06, 0.06)],
+                    n=16, rings_per_station=3)
+    F.paint(f0, PAL["sole"])
+    box(F, frame4(level, heel + d * 0.22 + Vector((0, BOOT_HEEL - 0.18, 0))), (1.25, 0.36, 1.05), PAL["boot_dark"])   # the stacked heel
+    box(F, frame4(level, heel + d * 0.3 + Vector((0, (BOOT_HEEL - 0.36) / 2, 0))), (1.0, BOOT_HEEL - 0.36, 0.85), PAL["sole"])
+    up = Vector((0, 1, 0))
+    f0 = F.nf()                                            # the steel toe cap, over the last of the toe
+    lk.path_loft(F.bm, [(heel + d * 3.3 + Vector((0, 0.55, 0)), 0.84, 0.48, 0.42), (heel + d * 4.0 + Vector((0, 0.5, 0)), 0.6, 0.36, 0.32),
+                        (heel + d * 4.78 + Vector((0, 0.58, 0)), 0.16, 0.12, 0.12)], n=20, rings_per_station=4)
+    F.paint(f0, PAL["steel"])
+    tip = heel + d * 4.55 + Vector((0, 0.58, 0))
+    spike(F, tip, d + up * 0.12, 1.45, 0.22, PAL["steel"])                         # spikes off the end of the toe
+    for s in (-1, 1):
+        spike(F, heel + d * 3.95 + across * (0.48 * s) + Vector((0, 0.5, 0)), d + across * (0.9 * s) + up * 0.15, 1.0, 0.18,
+              PAL["steel"])
+        spike(F, heel + d * 3.65 + across * (0.22 * s) + Vector((0, 0.86, 0)), d * 0.45 + up, 0.6, 0.15, PAL["steel"])
     outer = across if across.x * limb["side"] > 0 else -across
     strap = heel + d * 1.45 + Vector((0, BOOT_HEEL + 0.42, 0))    # a harness strap over the instep, buckled outside
-    v0 = B.nv()
-    torus(B, Vector((0, 0, 0)), Matrix.Identity(3), 1.0, 0.11, PAL["boot_trim"], n_big=32, n_small=6)
-    B.move(v0, frame4(level, strap) @ Matrix.Diagonal((1.17, 0.86, 1.0, 1.0)))
-    box(B, frame4(level, strap + outer * 1.2), (0.14, 0.55, 0.45), PAL["steel"])
-    build_spur(B, heel + Vector((0, BOOT_HEEL + 0.55, 0)), d)
+    v0 = F.nv()
+    torus(F, Vector((0, 0, 0)), Matrix.Identity(3), 1.0, 0.11, PAL["boot_trim"], n_big=32, n_small=6)
+    F.move(v0, frame4(level, strap) @ Matrix.Diagonal((1.17, 0.86, 1.0, 1.0)))
+    box(F, frame4(level, strap + outer * 1.2), (0.14, 0.55, 0.45), PAL["steel"])
+    build_spur(F, heel + Vector((0, BOOT_HEEL + 0.55, 0)), d)
 
 
 CORE_TUBE = Tube([((0.0, cy, z), rx, top, bot, 2.2) for z, cy, rx, top, bot in CORE_ROWS])
@@ -1498,36 +1513,79 @@ def threat_pose():
     return {"name": "threat", "T": T, "H": Hm, "neck": neck, "limbs": limbs, "tail": tail, "cannon": cannon}
 
 
+# ---------------------------------------------------------------- pieces: each one MeshPart in game, riding one bone
+KIND_SHARP = {"armour": 50, "dress": 50, "cannon": 40, "glow": 30, "eye": 30, "ember": 30}
+GLOWING = ("glow", "eye", "ember")     # Neon in game, coloured by role: they ship without colours
+
+
+def side_tag(limb):
+    return "L" if limb["side"] < 0 else "R"    # the beast faces -z, so its left is -x
+
+
+class Pieces:
+    """Named Builds, each one MeshPart in game riding one bone (None: not on
+    the rig, the ball). kind: how it is coloured (KIND_SHARP)."""
+
+    def __init__(self):
+        self.builds, self.spec = {}, {}
+
+    def __call__(self, name, bone, kind):
+        if name not in self.builds:
+            self.builds[name] = Build()
+            self.spec[name] = (bone, kind)
+        if self.spec[name] != (bone, kind):
+            raise ValueError(f"piece {name} is {self.spec[name]}, asked for as {(bone, kind)}")
+        return self.builds[name]
+
+    def finish(self):
+        objs = []
+        for name, B in self.builds.items():
+            bone, kind = self.spec[name]
+            o = B.finish(name, sharp=KIND_SHARP[kind])
+            o["bone"], o["kind"] = bone or "", kind
+            objs.append(o)
+        return objs
+
+
 def build_threat(pose):
-    hard, glow, dress, gun = Build(), Build(), Build(), Build()
+    """The standing beast: [the sculpted Body] + its pieces. Sets
+    pose["shell_plates"]: Shell's first vertices that are the plates alone
+    (its hitbox leaves out the horns and spikes)."""
+    P = Pieces()
     mp = StandMap()
     T, Hm = pose["T"], pose["H"]
-    v0 = hard.nv()
-    build_shell(hard, mp)
-    shell_spikes(hard, mp)
-    shell_horns(hard, mp)
-    hard.move(v0, T)
-    g0 = glow.nv()
-    shell_crystals(glow, mp)
-    glow.move(g0, T)
-    head_shield(hard, Hm)
-    head_hard(hard, glow, Hm)
+    shell = P("Shell", "Torso", "armour")
+    build_shell(shell, mp)
+    plates = shell.nv()
+    shell_spikes(shell, mp)
+    shell_horns(shell, mp)
+    shell.move(0, T)
+    shell_crystals(lambda k: P(f"Crystal{k}", "Torso", "glow"), mp)
+    for k in range(1, len(CRYSTALS) + 1):
+        P(f"Crystal{k}", "Torso", "glow").move(0, T)
+    plate = P("HeadPlate", "Head", "armour")
+    head_shield(plate, Hm)
+    head_hard(plate, P("Eyes", "Head", "eye"), Hm)
     for limb in pose["limbs"]:
-        limb_armour(hard, limb)
-    tail_rings(hard, pose["tail"])
-    tail_club(hard, glow, pose["tail"])
-    d0 = dress.nv()
-    build_bandolier(dress)
-    dress.move(d0, T)
-    for limb in pose["limbs"]:
-        if limb.get("boot"):
-            build_boot(dress, limb)
-    build_hat(dress, Hm)
+        s = side_tag(limb)
+        if limb["kind"] == "arm":
+            limb_armour(P(f"ArmSpikes{s}", f"Forearm{s}", "armour"), limb)
+        else:
+            limb_armour(P(f"KneeSpike{s}", f"Shin{s}", "armour"), limb)
+            build_boot(P(f"BootShaft{s}", f"Shin{s}", "dress"), P(f"Boot{s}", f"Foot{s}", "dress"), limb)
+    tail_rings(lambda k: P(f"TailArmour{k}", f"Tail{k}", "armour"), pose["tail"])
+    last = f"Tail{len(pose['tail']) - 1}"
+    tail_club(P("TailClub", last, "armour"), P("TailCrystals", last, "glow"), pose["tail"])
+    band = P("Bandolier", "Torso", "dress")
+    build_bandolier(band)
+    band.move(0, T)
+    build_hat(P("Hat", "Head", "dress"), Hm)
     corner = skull(CIGAR_T, CIGAR_TH)
-    cigar(dress, glow, Hm @ frame4(along_dir(CIGAR_DIR), corner - Vector((0.6, 0, 0))))
-    build_cannon(gun, glow, pose["cannon"])
-    return [sculpt_body(pose), hard.finish("Armour", sharp=50), dress.finish("Dress", sharp=50),
-            gun.finish("Cannon", sharp=40), glow.finish("Glow", sharp=30)]
+    cigar(P("Cigar", "Head", "dress"), P("Ember", "Head", "ember"),
+          Hm @ frame4(along_dir(CIGAR_DIR), corner - Vector((0.6, 0, 0))))
+    build_cannon(P("Cannon", "Torso", "cannon"), P("Spark", "Torso", "ember"), pose["cannon"])
+    pose["shell_plates"] = plates
+    return [sculpt_body(pose)] + P.finish()
 
 
 # ---------------------------------------------------------------- the ball
@@ -1535,11 +1593,12 @@ def build_ball():
     """Curled for rolling: the shell wraps round into a ball, starsteel and
     horns bursting out of it; the head shield and tail plug the gap. Nothing
     else shows: no eyes, no cigar, no cannon."""
-    hard, glow = Build(), Build()
+    parts = Pieces()
+    hard = parts("Ball", None, "armour")
     mp = BallMap()
     build_shell(hard, mp)
     shell_horns(hard, mp)
-    shell_crystals(glow, mp)
+    shell_crystals(lambda k: parts(f"BallCrystal{k}", None, "glow"), mp)
     ellipsoid(hard, BALL_C, (BALL_R - 0.35,) * 3, PAL["back"], segs=40)
     gap0 = BALL_FRONT + math.radians(2)
     gap1 = BALL_FRONT + (2 * math.pi - BALL_SPAN) + math.radians(2)
@@ -1599,7 +1658,7 @@ def build_ball():
         slab(hard, P, ref, math.pi / 2 - 0.02, BALL_LAT - 0.05, 26, 0.0, 2 * math.pi, 90, lambda u, v: cap_feat(u, v)[0],
              lambda u, v: -0.3, lambda u, v: cap_feat(u, v)[1], periodic=True)
         spike(hard, BALL_C + Vector((side * (BALL_R - 0.2), 0, 0)), (side, 0, 0), 1.4, 0.5, PAL["bone"])
-    return [hard.finish("Armour", sharp=50), glow.finish("Glow", sharp=30)]
+    return parts.finish()
 
 
 # ---------------------------------------------------------------- review renders (Cycles, as the wolves)
@@ -1631,6 +1690,13 @@ def face_material(name, roughness, metallic=0.0, emission=0.0):
     return m
 
 
+def piece_materials():
+    """Per kind: the face colours (`Col`) as the game will show them."""
+    glow = face_material("Starsteel", 0.2, emission=1.6)
+    return {"armour": face_material("Armour", 0.55, 0.15), "dress": face_material("Dress", 0.7),
+            "cannon": face_material("CannonBronze", 0.38, 0.6), "glow": glow, "eye": glow, "ember": glow}
+
+
 def to_linear(objs):
     """The pieces store sRGB; Blender renders linear."""
     for ob in objs:
@@ -1645,19 +1711,19 @@ def to_linear(objs):
 
 def render(sets, poses):
     sk.studio(ground=PAL["ground"], samples=12 if FAST else 40, size=(960, 540) if FAST else (1280, 720))
-    mats = {"Body": sk.vertex_material(), "Armour": face_material("Armour", 0.55, 0.15),
-            "Dress": face_material("Dress", 0.7), "Cannon": face_material("CannonBronze", 0.38, 0.6),
-            "Glow": face_material("Starsteel", 0.2, emission=1.6), "Figure": face_material("Figure", 0.6)}
+    mats = piece_materials()
+    body_mat = sk.vertex_material()
     fig = figure()
     pieces = [fig]
-    fig.data.materials.append(mats["Figure"])
+    fig.data.materials.append(face_material("Figure", 0.6))
     for objs in sets.values():
         for o in objs:
-            key = o.name.split(".")[0]
             o.data.materials.clear()
-            o.data.materials.append(mats[key])
-            if key != "Body":
+            if "kind" in o:
+                o.data.materials.append(mats[o["kind"]])
                 pieces.append(o)
+            else:
+                o.data.materials.append(body_mat)
     to_linear(pieces)
     fig.hide_render = True
 
@@ -1696,11 +1762,398 @@ def render(sets, poses):
     print("rendered")
 
 
+# ---------------------------------------------------------------- the game copy: rig, bakes, the glb and its Luau table
+REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
+GLB = os.path.join(REPO, "art", "monsters", "Armadillo.glb")
+TABLE = os.path.join(REPO, "src", "ReplicatedStorage", "Shared", "Tables", "ArmadilloMesh.luau")
+MAX_TRIS = 20000             # Roblox: per mesh
+STAND_BUDGET = 90000         # every standing mesh together
+BODY_TRIS = 16000
+BAKED_TRIS = 18000           # the shell and the ball: thinned, their face colours baked to a map
+TEX = 1024
+BODY_CAGE, HARD_CAGE = 0.06, 0.12    # bake ray reach: thinning a spiky hard piece moves its surface further
+FACE_TEXELS = 1.6            # the face gets this much more of the body's map
+PAW_REACH = 2.0              # an arm's Paw bone runs on past the wrist toward the claw tips
+LIMB_BONES = {"arm": ("UpperArm", "Forearm", "Paw"), "leg": ("Thigh", "Shin", "Foot")}
+REACH = {"Torso": 4.5, "Neck": 2.3, "Head": 2.2, "UpperArm": 1.7, "Forearm": 1.3, "Paw": 1.2, "Thigh": 2.1, "Shin": 1.5,
+         "Foot": 1.2}
+TAIL_REACH = (2.0, 1.7, 1.3, 1.0, 0.8)
+HEAD_BOX = ((-3.2, 3.2), (-3.6, 3.6), (-6.8, -0.3))    # head space: skin in here is all Head, so the face never smears
+THIN_TO = {"HeadPlate": 9000, "TailArmour": 3000}   # painted pieces thinned (face colours kept) to fit STAND_BUDGET
+CRYSTAL_HIT = 0.5            # a cluster's hit radius, per unit of its size
+PREVIEW = dict(samples=16, size=(960, 540))
+
+
+def rig_bones(pose):
+    """[(name, head, tail, parent)], Roblox axes, parents first."""
+    T, Hm = pose["T"], pose["H"]
+    J = Hm.to_translation()
+    bones = [("Torso", HIP_AT.copy(), T @ Vector((0, 4.4, -3.6)), None),
+             ("Neck", T @ Vector((0, 5.0, -3.4)), J, "Torso"),
+             ("Head", J, Hm @ Vector((0, 0, -5.0)), "Neck")]
+    for limb in pose["limbs"]:
+        s = side_tag(limb)
+        j = [Vector(p) for p in limb["joints"]]
+        upper, lower, end = (f"{b}{s}" for b in LIMB_BONES[limb["kind"]])
+        tip = j[3] + Vector(limb["paw_dir"]).normalized() * PAW_REACH if limb["kind"] == "arm" else j[3]
+        bones += [(upper, j[0], j[1], "Torso"), (lower, j[1], j[2], upper), (end, j[2], tip, lower)]
+    centres = [Vector(s[0]) for s in pose["tail"]]
+    for k in range(1, len(centres)):
+        bones.append((f"Tail{k}", centres[k - 1], centres[k], "Torso" if k == 1 else f"Tail{k - 1}"))
+    return bones
+
+
+def bone_reach(name):
+    if name.startswith("Tail"):
+        return TAIL_REACH[int(name[4:]) - 1]
+    return REACH[name] if name in REACH else REACH[name[:-1]]
+
+
+def build_rig(bones):
+    joints, rows = {}, []
+    for name, head, tail, parent in bones:
+        joints[name + ">head"], joints[name + ">tail"] = tuple(head), tuple(tail)
+        rows.append((name, name + ">head", name + ">tail", parent))
+    return lk.armature("Rig", rows, joints)
+
+
+def skin(body, rig, bones, pose):
+    names = [b[0] for b in bones]
+    chains = [[f"{b}{s}" for b in LIMB_BONES[kind]] for kind in LIMB_BONES for s in "LR"]
+    chains.append([n for n in names if n.startswith("Tail")])
+    unweighted = lk.weigh_by_distance(body, rig, {n: bone_reach(n) for n in names}, chains=chains)
+    if unweighted:
+        raise RuntimeError(f"Body: {unweighted} unweighted vertices")
+    to_head = pose["H"].inverted()
+    head = body.vertex_groups["Head"]
+    held = 0
+    for v in body.data.vertices:
+        p = to_head @ Vector(lk.to_roblox(v.co))
+        if all(lo <= c <= hi for c, (lo, hi) in zip(p, HEAD_BOX)):
+            for g in list(v.groups):
+                if g.group != head.index:
+                    body.vertex_groups[g.group].remove([v.index])
+            head.add([v.index], 1.0, "REPLACE")
+            held += 1
+    log(f"Body: {held} face vertices held to Head alone")
+
+
+def dominant_bones(body):
+    names = {g.index: g.name for g in body.vertex_groups}
+    return [names[max(v.groups, key=lambda e: e.weight).group] for v in body.data.vertices]
+
+
+def points_of(obj, first=None):
+    vs = obj.data.vertices
+    n = len(vs) if first is None else first
+    return np.array([lk.to_roblox(vs[i].co) for i in range(n)])
+
+
+def bake_hard(high, name):
+    """A face-coloured piece thinned to the budget, its colours baked to a map."""
+    to_linear([high])                                    # Col is stored sRGB; the bake reads it as linear
+    low = sk.lowpoly(high, name, BAKED_TRIS)
+    sk.unwrap(low)
+    sk.bake(high, low, TEX, OUT, f"Armadillo_{name}", extrusion=HARD_CAGE, material=sk.toon_material(f"{name}Toon"),
+            colour_only=True)
+    low["baked"] = True
+    high.hide_render = True
+    high.hide_set(True)
+    return low
+
+
+def bake_body(high, pose):
+    low = sk.lowpoly(high, "Body", BODY_TRIS)
+    to_head = pose["H"].inverted()
+    face = ((HEAD_BOX[0][0], HEAD_BOX[0][1]), (HEAD_BOX[1][0], HEAD_BOX[1][1]), (HEAD_BOX[2][0], HEAD_BOX[2][1] + 1.5))
+
+    def boost(pt):
+        p = to_head @ Vector(pt)
+        return FACE_TEXELS if all(lo <= c <= hi for c, (lo, hi) in zip(p, face)) else 1.0
+
+    sk.unwrap(low, boost)
+    sk.bake(high, low, TEX, OUT, "Armadillo_Body", extrusion=BODY_CAGE, material=sk.toon_material(), colour_only=True)
+    high.hide_render = True
+    high.hide_set(True)
+    return low
+
+
+def frame_back(back, up=Vector((0, 1, 0))):
+    """Rotation, columns right, up, back (a Roblox CFrame's), its back along `back`."""
+    b = Vector(back).normalized()
+    r = Vector(up).cross(b)
+    r = (r if r.length > 1e-6 else Vector((1, 0, 0)).cross(b)).normalized()
+    return Matrix((r, b.cross(r).normalized(), b)).transposed()
+
+
+def frame_up(up, back=Vector((0, 0, 1))):
+    """Rotation, columns right, up, back, its up along `up`."""
+    u = Vector(up).normalized()
+    r = u.cross(Vector(back)).normalized()
+    return Matrix((r, u, r.cross(u).normalized())).transposed()
+
+
+def box_round(points, R):
+    """The box round points (N x 3) with the axes of R: (centre, R, size)."""
+    local = points @ np.array(R)
+    lo, hi = local.min(axis=0), local.max(axis=0)
+    return R @ Vector(tuple(map(float, (lo + hi) / 2))), R, Vector(tuple(map(float, hi - lo)))
+
+
+def hitboxes(pose, body, by_name, shell_high):
+    T, Hm = pose["T"], pose["H"]
+    P = points_of(body)
+    owner = np.array(dominant_bones(body))
+
+    def skin_of(*bones):
+        return P[np.isin(owner, list(bones))]
+
+    def with_pieces(pts, *names):
+        return np.concatenate([pts] + [points_of(by_name[n]) for n in names])
+
+    torso_local = (P - np.array(T.translation)) @ np.array(T.to_3x3())
+    belly = P[(owner == "Torso") & (torso_local[:, 1] < BELLY_LINE)]
+    boxes = {"Shell": box_round(points_of(shell_high, pose["shell_plates"]), T.to_3x3()),
+             "Belly": box_round(belly, T.to_3x3()),
+             "Head": box_round(with_pieces(skin_of("Head"), "HeadPlate"), Hm.to_3x3())}
+    for limb in pose["limbs"]:
+        s = side_tag(limb)
+        j = [Vector(p) for p in limb["joints"]]
+        bones = [f"{b}{s}" for b in LIMB_BONES[limb["kind"]]]
+        if limb["kind"] == "arm":
+            boxes[f"Arm{s}"] = box_round(with_pieces(skin_of(*bones), f"ArmSpikes{s}"), frame_up(j[0] - j[2]))
+        else:
+            boxes[f"Leg{s}"] = box_round(with_pieces(skin_of(*bones), f"KneeSpike{s}", f"BootShaft{s}", f"Boot{s}"),
+                                         frame_up(j[0] - j[2]))
+    spans = len(pose["tail"]) - 1
+    rings = [n for n in by_name if n.startswith("TailArmour")]     # the first span's armour is inside the body
+    tail = with_pieces(skin_of(*(f"Tail{k}" for k in range(1, spans + 1))), "TailClub", "TailCrystals", *rings)
+    boxes["Tail"] = box_round(tail, frame_back(Vector(pose["tail"][-1][0]) - Vector(pose["tail"][0][0])))
+    return boxes
+
+
+def crystal_rows(pose):
+    stand, ball = StandMap(), BallMap()
+    rows = []
+    for k, (z, phi, size, _) in enumerate(CRYSTALS, 1):
+        p, n = surface_at(stand, z, phi)
+        q, m = surface_at(ball, z, phi)
+        rows.append({"piece": f"Crystal{k}", "ballPiece": f"BallCrystal{k}", "stand": pose["T"] @ (p + n * (size * 0.3)),
+                     "ball": q + m * (size * 0.3), "radius": size * CRYSTAL_HIT})
+    return rows
+
+
+def thin(objs):
+    for o in objs:
+        cap = THIN_TO.get(o.name.rstrip("0123456789"))
+        if cap and lk.triangles(o) > cap:
+            before = lk.triangles(o)
+            log(f"{o.name}: thinned {before} -> {lk.decimate_to(o, cap)} triangles")
+
+
+def strip_colours(objs):
+    """Glowing pieces ship plain: the game makes them Neon in their role's colour."""
+    for o in objs:
+        for attr in list(o.data.color_attributes):
+            o.data.color_attributes.remove(attr)
+        o.data.materials.clear()
+
+
+def export_glb(path, objects):
+    """Skinned body + rig, rigid pieces with face colours as vertex colours (no material), baked pieces with their map."""
+    for o in bpy.context.scene.objects:
+        o.select_set(False)
+    for o in objects:
+        o.hide_set(False)
+        o.hide_render = False
+        o.select_set(True)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=False,
+                              export_vertex_color="ACTIVE", export_active_vertex_color_when_no_material=True)
+    log(f"exported {len(objects)} objects to {path} ({os.path.getsize(path) / 1e6:.2f} MB)")
+
+
+def num(x):
+    s = f"{x:.3f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def vec(p):
+    return f"Vector3.new({num(p[0])}, {num(p[1])}, {num(p[2])})"
+
+
+def cframe(centre, R):
+    return "CFrame.new(" + ", ".join(num(x) for x in (*centre, *R[0], *R[1], *R[2])) + ")"
+
+
+def aabb(obj):
+    P = points_of(obj)
+    lo, hi = P.min(axis=0), P.max(axis=0)
+    return (lo + hi) / 2, hi - lo
+
+
+def role_of(obj):
+    return obj["kind"] if obj["kind"] in GLOWING else "paint"
+
+
+TABLE_HEAD = """--!strict
+--[[
+	ArmadilloMesh: Ironsides, the armadillo boss, as built in Blender: the
+	standing (threat) pose at game size (Roblox axes, studs, feet on y = 0,
+	facing -z, its left at -x). GENERATED by tools/monsters/armadillo.py
+	(export); don't edit by hand, change the script and export again.
+
+	MonsterArt.armadillo holds `Body` (one skinned MeshPart with a baked
+	colour map; its Bones as the snake boss's) and rigid MeshParts built in
+	place that each ride one bone (`rigid`: bone, role, box centre and size).
+	Roles: "paint" pieces carry their own colours (vertex colours, or a baked
+	map on Shell and Ball): leave them white; "glow" is starsteel, Neon;
+	"eye" and "ember" glow ember. `bones`: each bone's joints and parent,
+	`boneOrder` parents first.
+	`ball`: the rolled-up pieces (no bone), shown alone while it rolls,
+	centred on `ballCentre`, `ballRadius` round. `crystals`: the starsteel
+	weak points, each a standing piece and its ball twin, hit spheres at
+	`stand` / `ball` of `radius`. The cannon (on Torso) fires from `muzzle`
+	along `cannonAxis`. `mouth`: the front of the mouth, between the jaws.
+	`hitboxes`: boxes in model space, standing pose. `height`: the top of
+	the standing model.
+]]
+
+local ArmadilloMesh = {
+"""
+
+
+def write_table(pose, bones, body, stand, ball, boxes):
+    by_name = {o.name: o for o in stand + ball}
+    L = ["\tbones = {"]
+    for name, head, tail, parent in bones:
+        par = f'"{parent}"' if parent else "nil"
+        L.append(f'\t\t{name} = {{ head = {vec(head)}, tail = {vec(tail)}, parent = {par} }},')
+    L.append("\t},")
+    L.append("\tboneOrder = { " + ", ".join(f'"{b[0]}"' for b in bones) + " },")
+    L.append("\trigid = {")
+    for o in stand:
+        if o is body:
+            continue
+        at, size = aabb(o)
+        L.append(f'\t\t{o.name} = {{ bone = "{o["bone"]}", role = "{role_of(o)}", at = {vec(at)}, size = {vec(size)} }},')
+    L.append("\t},")
+    L.append("\tball = {")
+    for o in ball:
+        at, size = aabb(o)
+        L.append(f'\t\t{o.name} = {{ role = "{role_of(o)}", at = {vec(at)}, size = {vec(size)} }},')
+    L.append("\t},")
+    L.append(f"\tballCentre = {vec(BALL_C)},")
+    L.append(f"\tballRadius = {num(BALL_R)},")
+    L.append("\tcrystals = {")
+    for c in crystal_rows(pose):
+        L.append(f'\t\t{{ piece = "{c["piece"]}", ballPiece = "{c["ballPiece"]}", stand = {vec(c["stand"])}, '
+                 f'ball = {vec(c["ball"])}, radius = {num(c["radius"])} }},')
+    L.append("\t},")
+    gun = pose["cannon"] @ Matrix.Scale(CANNON_SCALE, 4)
+    L.append(f"\tmuzzle = {vec(gun @ Vector((0, 0, min(z for z, _, _ in CANNON))))},")
+    L.append(f"\tcannonAxis = {vec((pose['cannon'].to_3x3() @ Vector((0, 0, -1))).normalized())},")
+    Hm = pose["H"]
+    L.append(f"\tmouth = {vec((Hm @ mouth_line(-1)[-1] + Hm @ mouth_line(1)[-1]) / 2)},")
+    L.append("\thitboxes = {")
+    for name, (centre, R, size) in boxes.items():
+        L.append(f"\t\t{name} = {{ cframe = {cframe(centre, R)}, size = {vec(size)} }},")
+    L.append("\t},")
+    L.append(f"\theight = {num(max(points_of(o)[:, 1].max() for o in stand))},")
+    text = TABLE_HEAD + "\n".join(L) + "\n}\n\nreturn ArmadilloMesh\n"
+    with open(TABLE, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    log(f"wrote {TABLE}")
+
+
+def report(stand, ball):
+    rows = [(o.name, o.get("bone", "(skinned)") or "-", o.get("kind", "body"), lk.triangles(o)) for o in stand + ball]
+    for name, bone, kind, tris in rows:
+        print(f"  {name:<14} {bone:<10} {kind:<7} {tris:>6}")
+    over = [r for r in rows if r[3] >= MAX_TRIS]
+    standing = sum(lk.triangles(o) for o in stand)
+    print(f"  standing total {standing}, ball total {sum(lk.triangles(o) for o in ball)}")
+    if over:
+        raise RuntimeError(f"meshes over {MAX_TRIS} triangles: {over}")
+    if standing > STAND_BUDGET:
+        raise RuntimeError(f"standing model is {standing} triangles, over {STAND_BUDGET}")
+
+
+def game_previews(pose, stand, ball, rig):
+    """What the game gets: the baked and thinned copy, glowing pieces flat Neon; then posed through the rig."""
+    sk.studio(ground=PAL["ground"], **PREVIEW)
+    mats = piece_materials()
+    neon = {"glow": sk.flat_material("NeonStarsteel", PAL["starsteel"], 0.2, emission=2.0),
+            "eye": sk.flat_material("NeonEye", PAL["eye"], 0.2, emission=2.0),
+            "ember": sk.flat_material("NeonEmber", PAL["ember"], 0.2, emission=2.0)}
+    painted = []
+    for o in stand + ball:
+        kind = o.get("kind")
+        if kind in GLOWING:
+            o.data.materials.append(neon[kind])
+        elif kind and not o.get("baked"):
+            o.data.materials.append(mats[kind])
+            painted.append(o)
+    to_linear(painted)
+
+    def show(objs):
+        for o in stand + ball:
+            o.hide_render = o not in objs
+
+    def shot(name, loc, look, lens=32):
+        sk.shot(os.path.join(OUT, f"armadillo_game_{name}.png"), tuple(loc), tuple(look), lens)
+
+    show(stand)
+    shot("hero", (23, 9, -31), (0, 8.5, -3), 30)
+    shot("back", (-24, 15, 30), (0, 7, 2), 30)
+    head = pose["H"] @ Vector((0, 0.3, -2.6))
+    shot("face", head + pose["H"].to_3x3() @ Vector((5.5, 1.4, -7.5)), head, 40)
+    show(ball)
+    shot("ball", (14, 8, -16), (0, 5.6, 0), 32)
+    show(stand)
+    bpy.context.view_layer.update()
+    for o in stand:
+        if o.get("bone"):
+            world = o.matrix_world.copy()
+            o.parent, o.parent_type, o.parent_bone = rig, "BONE", o["bone"]
+            bpy.context.view_layer.update()
+            o.matrix_world = world
+    for name, angle in (("Head", (0.35, 0, 0.2)), ("Neck", (0.15, 0, 0)), ("ForearmL", (-0.6, 0, 0)), ("ThighR", (0.4, 0, 0)),
+                        ("UpperArmR", (0, 0, 0.3)), *((f"Tail{k}", (0, 0, 0.18)) for k in range(1, len(pose["tail"])))):
+        pb = rig.pose.bones[name]
+        pb.rotation_mode = "XYZ"
+        pb.rotation_euler = angle
+    shot("posed", (23, 9, -31), (0, 8.5, -3), 30)
+
+
+def game_export(pose, stand, ball):
+    high_body, pieces = stand[0], stand[1:]
+    shell_high = next(o for o in pieces if o.name == "Shell")
+    ball_high = next(o for o in ball if o.name == "Ball")
+    body = bake_body(high_body, pose)
+    shell = bake_hard(shell_high, "Shell")
+    stand = [body] + [shell if o is shell_high else o for o in pieces]
+    ball = [bake_hard(ball_high, "Ball") if o is ball_high else o for o in ball]
+    bones = rig_bones(pose)
+    rig = build_rig(bones)
+    skin(body, rig, bones, pose)
+    thin(stand)
+    report(stand, ball)
+    boxes = hitboxes(pose, body, {o.name: o for o in stand}, shell_high)
+    strip_colours([o for o in stand + ball if o.get("kind") in GLOWING])
+    export_glb(GLB, [body, rig] + stand[1:] + ball)
+    write_table(pose, bones, body, stand, ball, boxes)
+    game_previews(pose, stand, ball, rig)
+
+
 def main():
     global HAT_LIFT
     HAT_LIFT = measure_hat_lift()
     print(f"hat lifted {HAT_LIFT:.3f} so the brim clears the head")
     lk.reset_scene()
+    if EXPORT:
+        pose = threat_pose()
+        game_export(pose, build_threat(pose), build_ball())
+        return
     sets, poses = {}, {}
     if "threat" in POSES:
         poses["threat"] = threat_pose()

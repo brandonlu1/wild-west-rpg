@@ -135,6 +135,13 @@ local function step(bullet: Bullet, dt: number): boolean
 				end
 			end
 		end
+		local position = result.Position
+		if target and owner == nil then
+			local weak, at = services.Entities.weakPointAlong(target, position, stretch.Unit)
+			if weak and at then
+				zone, position = weak.Name, at
+			end
+		end
 		if target then
 			local damage = Ballistics.damage(gun, flown)
 			if zone == "Head" then
@@ -146,7 +153,7 @@ local function step(bullet: Bullet, dt: number): boolean
 				zone = zone or "Body",
 				damage = damage,
 				weight = gun.weight,
-				position = result.Position,
+				position = position,
 				direction = stretch.Unit,
 				shooter = bullet.shooter,
 			})
