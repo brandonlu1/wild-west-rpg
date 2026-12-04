@@ -170,6 +170,8 @@ def _text_bm(text, size, depth):
     curve.body = text
     curve.size = size
     curve.extrude = depth / 2
+    # The default 12 steps per glyph curve cost ~15k triangles a line; 3 still reads as serif.
+    curve.resolution_u = 3
     curve.align_x = "CENTER"
     curve.align_y = "CENTER"
     if os.path.exists(INSCRIPTION_FONT):

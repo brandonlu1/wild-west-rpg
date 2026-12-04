@@ -149,7 +149,8 @@ def material(role):
         wave = _node(nt, "ShaderNodeTexWave", (-450, -150))
         wave.wave_type = "BANDS"
         wave.bands_direction = "Z" if along == "X" else "Y"
-        wave.inputs["Scale"].default_value = 7.0
+        # Large smooth parts (a big grip) need a finer grain, or the bands read as stripes.
+        wave.inputs["Scale"].default_value = f.get("grain_scale", 7.0)
         wave.inputs["Distortion"].default_value = 4.0
         wave.inputs["Detail"].default_value = 4.0
         nt.links.new(mapping.outputs["Vector"], wave.inputs["Vector"])
