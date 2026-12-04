@@ -28,6 +28,7 @@ local ArmadilloMesh = require(ReplicatedStorage.Shared.Tables.ArmadilloMesh)
 local CameraShake = require(script.Parent.Parent.Feel.CameraShake)
 local Cannon = require(script.Parent.Cannon)
 local Ease = require(script.Parent.Ease)
+local Reactions = require(script.Parent.Reactions)
 local RockArt = require(script.Parent.Parent.ScorpionRenderer.RockArt)
 
 local Look = {}
@@ -76,6 +77,15 @@ local SOUNDS = {
 local WARN_LIFT = 0.15 -- studs warnings float over the ground
 local FAN_SLICES = 10
 local WALK_STRIDE = 7 -- studs a full step cycle covers
+local EYE_FLARE = Color3.fromRGB(255, 236, 200) -- its eyes, white-hot, as a shot hurts it
+local SQUINT = 0.55 -- share of its eyes' height that narrows as it flinches
+local GRUNT_GAP = 0.8 -- seconds between grunts as it is shot
+local GRUNT_LENGTH = 0.45 -- seconds of the roar played as a grunt
+local STARS = 3 -- sparks circling its head while dizzy
+local STAR_ORBIT = 2.4 -- studs round
+local STAR_RATE = 6 -- radians a second
+local STAR_LIFT = 3 -- studs over its hat
+local STEP_DUST = 0.4 -- walking at least this hard, its steps kick up dust
 local SMOKE_EVERY = { 1.2, 2.6 } -- seconds between puffs off the cigar
 local GLANCE_GAP = 0.06 -- seconds between ricochet effects (a fast gun's hits share one)
 local SHELL_SIZE = 2.4 -- studs across a cannonball as drawn
@@ -124,6 +134,13 @@ export type Look = {
 	muzzleDir: Vector3?, -- the way the muzzle points, as drawn last
 	loaded: BasePart, -- the ball being loaded into the cannon
 	clock: number, -- the time of the last pose (effects are timed by it)
+	hitAt: number, -- the last hit that made it flinch (pose clock) ...
+	hitPower: number, -- ... and how hard (Reactions.flinch)
+	gruntAt: number,
+	flared: boolean, -- its eyes were flared or squinting last pose
+	eyes: { { part: BasePart, size: Vector3 } },
+	stars: { BasePart },
+	stepSign: number, -- which way its stride was swinging last pose
 }
 
 -- Building ---------------------------------------------------------------------------
@@ -330,6 +347,13 @@ function Look.new(model: Model, root: BasePart): Look
 		muzzleDir = nil,
 		loaded = nil :: any, -- (made below)
 		clock = 0,
+		hitAt = -math.huge,
+		hitPower = 0,
+		gruntAt = -math.huge,
+		flared = false,
+		eyes = {},
+		stars = {},
+		stepSign = 0,
 	}
 	look.voice.PlaybackSpeed = 0.7
 	look.rumble.PlaybackSpeed = 0.8
@@ -341,6 +365,15 @@ function Look.new(model: Model, root: BasePart): Look
 	loaded.Transparency = 1
 	loaded.Parent = folder
 	look.loaded = loaded
+	for _ = 1, STARS do
+		local star = Instance.new("Part")
+		star.Name = "DizzyStar"
+		star.Size = Vector3.new(0.6, 0.6, 0.6)
+		dress(star, SPARK, "glow")
+		star.Transparency = 1
+		star.Parent = folder
+		table.insert(look.stars, star)
+	end
 
 	local source = art()
 	local template = source and source:FindFirstChild("Body")
@@ -349,6 +382,11 @@ function Look.new(model: Model, root: BasePart): Look
 		meshes(look, source, template, rootTemplate)
 	else
 		standIn(look)
+	end
+	for _, piece in look.pieces do
+		if piece.role == "eye" then
+			table.insert(look.eyes, { part = piece.part, size = piece.part.Size })
+		end
 	end
 	folder.Parent = model
 	return look
@@ -657,7 +695,7 @@ local function rot(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(x, y, z)
 end
 
-type Pose = { deltas: { [string]: CFrame }, body: CFrame, cannon: Cannon.Pose? }
+type Pose = { deltas: { [string]: CFrame }, body: CFrame, cannon: Cannon.Pose?, flinch: number }
 
 -- How it holds itself `t` seconds into `state`: each bone's turn about its
 -- joint in the model's axes (+X tips a hanging limb forward and a body
@@ -710,6 +748,7 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		add("Neck", rot(cannon.neck, 0, 0))
 		add("Head", rot(cannon.head, cannon.headYaw, 0))
 		body = body * cannon.body
+		Reactions.stumble(add, Cannon.kickShare(cannon))
 	elseif state == "stagger" then
 		local reel = window(t, 0, 0.15, 0.6, Armadillo.STAGGER.duration)
 		add("Torso", rot(0.25 * reel, 0.15 * math.sin(t * 9) * reel, 0))
@@ -739,6 +778,10 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		body = body * CFrame.new(0, -2.2 * slump, 0) * CFrame.Angles(0, 0, 0.5 * slump)
 	end
 
+	-- Flinching when shot, reeling dizzy, shaking its head clear.
+	local flinch = Reactions.flinch(look.clock - look.hitAt, look.hitPower)
+	body = body * Reactions.pose(add, state, t, now, flinch)
+
 	-- Into or out of the ball: it hunches down and tucks before the ball shows.
 	local tuck = Armadillo.ballShare(state, t)
 	if tuck > 0 then
@@ -751,7 +794,7 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		end
 		body = body * CFrame.new(0, -2.5 * hunch, 0)
 	end
-	return { deltas = d, body = body, cannon = cannon }
+	return { deltas = d, body = body, cannon = cannon, flinch = flinch }
 end
 
 -- Each bone's move from rest in the model's frame (posed = move * rest).
@@ -960,6 +1003,71 @@ local function loading(look: Look, fx: Instance, state: string, t: number, ball:
 	end
 end
 
+-- What keeps it looking alive (Reactions): its eyes flaring white-hot and
+-- narrowing as it flinches, stars circling its head while it reels, dust
+-- and a thud under each heavy step, a ring of chimes while it is dizzy.
+local function living(look: Look, fx: Instance, state: string, t: number, ball: boolean, flinch: number, modelFrame: CFrame, moves: { [string]: CFrame }, walking: number)
+	local flaring = flinch > 0 and not ball
+	if flaring or look.flared then
+		look.flared = flaring
+		local base = if look.enraged then EYE_ENRAGED else EYE
+		local share = math.clamp(flinch, 0, 1)
+		for _, eye in look.eyes do
+			eye.part.Color = base:Lerp(EYE_FLARE, share)
+			eye.part.Size = Vector3.new(eye.size.X, eye.size.Y * (1 - SQUINT * share), eye.size.Z)
+		end
+	end
+
+	local dizzy = state == "dizzy" and not ball
+	local over = modelFrame * (moves.Head or CFrame.identity) * ((MESH.rigid.Hat.at :: Vector3) * S + Vector3.new(0, STAR_LIFT, 0))
+	for i, star in look.stars do
+		if dizzy then
+			local a = look.clock * STAR_RATE + (i - 1) * 2 * math.pi / STARS
+			star.CFrame = CFrame.new(over + Vector3.new(math.cos(a), 0.3 * math.sin(a * 2), math.sin(a)) * STAR_ORBIT) * CFrame.Angles(a, a * 0.7, 0)
+		end
+		star.Transparency = if dizzy then 0 else 1
+	end
+	if state == "dizzy" and t < Armadillo.DIZZY.open and cue(look, "pop") then
+		dust(look, fx, modelFrame.Position, 8, 8, 2.2)
+		soundAt(modelFrame.Position, SOUNDS.clank, 0.8, 0.5)
+	end
+	if dizzy and math.random() < 0.06 then
+		soundAt(over, SOUNDS.chime, 0.35, 1.7 + math.random() * 0.5)
+	end
+
+	-- A step lands each time the stride swings through.
+	local sign = if math.sin(look.walkPhase) >= 0 then 1 else -1
+	if walking >= STEP_DUST and sign ~= look.stepSign and not ball then
+		local foot = if sign > 0 then "FootR" else "FootL"
+		local at = modelFrame * (moves[foot] or CFrame.identity) * ((MESH.bones[foot].tail :: Vector3) * S)
+		dust(look, fx, at, 3, 2.5, 1.4)
+		soundAt(at, SOUNDS.boom, 0.25, 2.2)
+	end
+	look.stepSign = sign
+end
+
+-- A grunt: a moment of its roar, pitched up.
+local function grunt(look: Look)
+	local s = sound(look.root, SOUNDS.roar, 0.6)
+	s.PlaybackSpeed = 1.35 + math.random() * 0.15
+	s:Play()
+	Debris:AddItem(s, GRUNT_LENGTH)
+end
+
+-- It was shot (Results "hit" on its model): it flinches, harder in the
+-- face, barely when the shell turns the shot; it grunts when it hurts.
+function Look.hit(look: Look, result: any)
+	if look.clock - look.hitAt < Reactions.FLINCH_GAP then
+		return
+	end
+	look.hitAt = look.clock
+	look.hitPower = if result.glance then 0.35 elseif result.crit then 1.4 else 1
+	if not result.glance and look.clock - look.gruntAt >= GRUNT_GAP then
+		look.gruntAt = look.clock
+		grunt(look)
+	end
+end
+
 -- A shot glanced off its armour (Results "hit", glance): a spark and a clank.
 function Look.glance(look: Look, fx: Instance, at: Vector3)
 	local now = os.clock()
@@ -1085,6 +1193,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	look.muzzleAt = if ball then nil else modelFrame * mouth
 	look.muzzleDir = modelFrame:VectorToWorldSpace(axis)
 	loading(look, fx, state, t, ball, cannon, modelFrame, moves, torsoMove, gun)
+	living(look, fx, state, t, ball, pose.flinch, modelFrame, moves, walking)
 	warnings(look, fx, state, t, now, base)
 	events(look, fx, state, t, now, base, look.muzzleAt)
 

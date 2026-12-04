@@ -4,8 +4,8 @@
 	an invisible hull, its hitboxes and what it is doing as attributes; Look
 	builds and poses it with its warnings, cannonballs, dust and sounds
 	(every frame in this player's fight, less often off screen or far away:
-	RenderLod). Shots that glance off its shell (Results "hit", glance)
-	spark and clank where they hit.
+	RenderLod). It flinches at every hit (Results "hit"); shots that glance
+	off its shell spark and clank where they hit.
 
 	Also its bar: the boss's name over a long health bar at the top of the
 	screen while this player is near its arena and the fight is on, and a
@@ -138,11 +138,15 @@ local function showBar(model: Model, now: number)
 end
 
 local function onResult(result: any)
-	if typeof(result) ~= "table" or result.kind ~= "hit" or not result.glance then
+	if typeof(result) ~= "table" or result.kind ~= "hit" then
 		return
 	end
 	local look = looks[result.target]
-	if look and typeof(result.position) == "Vector3" then
+	if look == nil then
+		return
+	end
+	Look.hit(look, result)
+	if result.glance and typeof(result.position) == "Vector3" then
 		Look.glance(look, controllers.EffectsHud.folder() or Workspace, result.position)
 	end
 end

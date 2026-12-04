@@ -24,7 +24,10 @@
 	  roll     curls into the ball, revs in place and rolls at its target,
 	           steering after them and bouncing off the rim (Bounces,
 	           BounceAt); the last rim it hits flips it over
-	  flipped  on its back, belly up, legs kicking: the opening
+	  dizzy    out of the ball after a roll, reeling round in a slow circle,
+	           seeing stars, until it topples onto its back
+	  flipped  on its back, belly up, legs kicking: the opening; then it
+	           rolls back onto its feet and shakes its head clear
 	  pound    curled, it leaps onto its target and slams down: PoundAt (the
 	           circle), PoundFrom, Hop (which leap), HopAt (its takeoff)
 	  curl     curled tight against fire, then springs open with a shockwave
@@ -125,7 +128,9 @@ Armadillo.CANNON = {
 	throw = 55,
 	after = 0.9, -- seconds after the last shot before it moves again
 	minRange = 14, -- studs: closer than this it never picks the cannon
-	recoil = 1.6, -- studs the body kicks back as each shot fires (drawn only)
+	recoil = 1.6, -- studs the body kicks back as each shot fires (drawn, on top of `knock`)
+	knock = 2.5, -- studs each shot shoves it back along the ground
+	knockTime = 0.25, -- seconds the shove takes
 }
 Armadillo.MAX_SHOTS = Armadillo.CANNON.shotsEnraged
 
@@ -148,10 +153,21 @@ Armadillo.ROLL = {
 	minRange = 16,
 }
 
+-- Every roll ends with it dizzy (user, 2026-12-04: "after rolling he gets
+-- super dizzy, and spins a little before falling down, and then shakes his
+-- head and starts fighting again"): it reels round, topples onto its back
+-- (FLIP: the belly's opening), gets up and shakes its head.
+Armadillo.DIZZY = {
+	duration = 1.7, -- seconds reeling before it topples
+	open = 0.35, -- popping out of the ball as it starts
+	spin = 1.8, -- radians a second it turns as it reels
+}
+
 Armadillo.FLIP = {
-	duration = 3.6, -- on its back
+	duration = 4.3, -- toppling, on its back, getting up and shaking its head
 	fall = 0.4, -- tipping over onto its back
-	right = 0.7, -- rolling back onto its feet, at the end
+	right = 0.7, -- rolling back onto its feet ...
+	shake = 0.7, -- ... then shaking its head clear, on its feet
 	tip = math.rad(18), -- past flat on its back, so the belly faces a little forward
 }
 
@@ -307,6 +323,8 @@ function Armadillo.ballShare(state: string, t: number): number
 		return 1 - smoothstep((t - Armadillo.curlBurst()) / CU.open)
 	elseif state == "uncurl" then
 		return 1 - smoothstep(t / Armadillo.UNCURL.duration)
+	elseif state == "dizzy" then
+		return 1 - smoothstep(t / Armadillo.DIZZY.open)
 	end
 	return 0
 end
@@ -323,11 +341,23 @@ function Armadillo.flipShare(state: string, t: number): number
 	if t < F.fall then
 		return smoothstep(t / F.fall)
 	end
-	local rightFrom = F.duration - F.right
-	if t > rightFrom then
+	local shakeFrom = F.duration - F.shake
+	local rightFrom = shakeFrom - F.right
+	if t >= shakeFrom then
+		return 0
+	elseif t > rightFrom then
 		return 1 - smoothstep((t - rightFrom) / F.right)
 	end
 	return 1
+end
+
+-- 0..1 how hard it is shaking its head clear, at the end of being flipped.
+function Armadillo.headShake(state: string, t: number): number
+	if state ~= "flipped" then
+		return 0
+	end
+	local into = t - (F.duration - F.shake)
+	return if into > 0 then 1 - into / F.shake else 0
 end
 
 -- A lobbed flight from `from` to `to`, `u` (0..1) of the way, `peak` studs over the straight line.

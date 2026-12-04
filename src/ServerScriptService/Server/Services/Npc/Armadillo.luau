@@ -80,6 +80,7 @@ type Npc = {
 	shotsFired: number,
 	shotAim: { Vector3 },
 	aimSentAt: number,
+	knockUntil: number, -- the cannon's shove back is under way until here
 	rolling: boolean,
 	rollDir: Vector3,
 	rollPrev: Vector3,
@@ -608,7 +609,19 @@ local function cannon(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 			npc.model:SetAttribute("ShotAt" .. i, npc.stateAt + fireT)
 			table.insert(shells, { to = to, lands = npc.stateAt + fireT + C.flight })
 			npc.aimSentAt = -math.huge
+			npc.knockUntil = now + C.knockTime
+			NpcOwnership.claim(npc.root) -- the server shoves it
 		end
+	end
+	-- Each shot shoves it back along the ground, facing where it fired.
+	if now < npc.knockUntil then
+		local facing = flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1))
+		local speed = C.knock / C.knockTime
+		local position = inArena(npc.root.Position - facing * (speed * dt), ARENA.radius - WALK_INSIDE)
+		npc.root.CFrame = CFrame.lookAt(position, position + facing)
+		NpcTurn.snap(npc.root)
+		npc.humanoid:MoveTo(position)
+		npc.root.AssemblyLinearVelocity = Vector3.new(-facing.X * speed, npc.root.AssemblyLinearVelocity.Y, -facing.Z * speed)
 	end
 	if t >= Armadillo.cannonDone(npc.shotCount) then
 		endMove(npc, now)
@@ -634,8 +647,9 @@ local function nearSegment(p: Vector3, a: Vector3, b: Vector3, r: number): boole
 end
 
 -- Curls, revs aimed at its target, then rolls: steering after them while
--- they are ahead, bouncing off the rim `bouncesLeft` times; the next rim it
--- meets flips it onto its back. Out of time, it skids and uncurls.
+-- they are ahead, bouncing off the rim `bouncesLeft` times, until the next
+-- rim it meets or it runs out of time and skids. Either way it comes out
+-- dizzy (then topples onto its back: frame's "dizzy").
 local function rollMove(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
 	local go = Armadillo.rollGo()
 	if t < go then
@@ -683,10 +697,10 @@ local function rollMove(npc: Npc, now: number, t: number, dt: number, targetRoot
 			npc.model:SetAttribute("Bounces", npc.bounces)
 			npc.model:SetAttribute("BounceAt", now)
 		elseif stop == nil then
-			-- Into the posts: it flips over onto its back, belly to the sand's middle.
+			-- Into the posts: it comes out of the ball dizzy, facing the sand's middle.
 			drive(npc, position, -normal, Vector3.zero)
 			npc.humanoid:MoveTo(position)
-			setState(npc, "flipped", now)
+			setState(npc, "dizzy", now)
 			return
 		end
 	end
@@ -712,7 +726,7 @@ local function rollMove(npc: Npc, now: number, t: number, dt: number, targetRoot
 	npc.rollPrev = position
 	if stop and rushT - stop >= R.skid then
 		npc.root.AssemblyLinearVelocity = Vector3.new(0, npc.root.AssemblyLinearVelocity.Y, 0)
-		setState(npc, "uncurl", now)
+		setState(npc, "dizzy", now)
 	end
 end
 
@@ -798,6 +812,13 @@ local function frame(npc: Npc, now: number, dt: number)
 		pound(npc, now, t, dt, targetRoot)
 	elseif state == "curl" then
 		curl(npc, now, t)
+	elseif state == "dizzy" then
+		-- Reeling round on the spot, then it topples onto its back.
+		local facing = flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1))
+		turnToward(npc, CFrame.Angles(0, math.pi / 2, 0):VectorToWorldSpace(facing), Armadillo.DIZZY.spin, dt)
+		if t >= Armadillo.DIZZY.duration then
+			setState(npc, "flipped", now)
+		end
 	elseif state == "flipped" then
 		if t >= F.duration then
 			endMove(npc, now)
@@ -994,6 +1015,7 @@ local function build()
 		shotsFired = 0,
 		shotAim = {},
 		aimSentAt = -math.huge,
+		knockUntil = -math.huge,
 		rolling = false,
 		rollDir = Vector3.new(0, 0, -1),
 		rollPrev = Vector3.zero,
