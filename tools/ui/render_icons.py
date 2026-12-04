@@ -184,6 +184,11 @@ def camera_and_light(objs, name):
     direction = Vector((0.55, -1.0, float(os.environ.get("CAM_ELEV", "0.55")))).normalized()
     cam.location = direction * 12
     cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
+    roll = float(os.environ.get("CAM_ROLL", "0"))
+    if roll:
+        from mathutils import Quaternion
+        q = cam.rotation_euler.to_quaternion() @ Quaternion((0, 0, 1), math.radians(roll))
+        cam.rotation_euler = q.to_euler()
     sc.camera = cam
     bpy.context.view_layer.update()
     # fit: project every vertex into camera space
@@ -248,6 +253,35 @@ def gear(pieces, colours, yaw, pitch, shine=(), lift=1.0):
         o.data.materials.clear()
         c = tuple(min(255, v * lift) for v in colours[o.name])
         o.data.materials.append(toon(o.name, c, shine=o.name in shine))
+    normalise(keep, yaw, pitch)
+    for o in keep:
+        outline(o)
+    return keep
+
+
+def glb(path, colours, yaw, pitch, shine=()):
+    """Any glb, each mesh coloured by its first material's name (colours[name])."""
+    clear()
+    bpy.ops.import_scene.gltf(filepath=path)
+    keep = []
+    for o in list(bpy.data.objects):
+        if o.type == "MESH":
+            keep.append(o)
+        else:
+            bpy.data.objects.remove(o, do_unlink=True)
+    for o in keep:
+        # glbs written in Roblox axes are mirrored, so their faces point inward: fix before shading
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)  # flat-shaded exports arrive as loose faces
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(o.data); bm.free()
+        cn = o.data.attributes.get("custom_normal")
+        if cn:
+            o.data.attributes.remove(cn)  # stored normals override the fixed faces
+        mname = o.data.materials[0].name.split(".")[0] if o.data.materials else ""
+        o.data.materials.clear()
+        o.data.materials.append(toon(o.name, colours.get(mname, (180, 180, 180)), shine=mname in shine))
+        shade_smooth(o, False)
     normalise(keep, yaw, pitch)
     for o in keep:
         outline(o)
@@ -381,6 +415,9 @@ SUBJECTS = {
                           {"BootVamp": rgb(66, 40, 26), "BootSole": rgb(30, 22, 17), "BootShaft": rgb(66, 40, 26),
                            "BootTrim": rgb(42, 27, 19), "Spur": rgb(176, 180, 188)}, yaw=float(os.environ.get("BOOT_YAW", "-90")), pitch=float(os.environ.get("BOOT_PITCH", "14")), shine=("Spur",), lift=1.7),
     "shard": shard,
+    # the Legendary shotgun (tools/vfx/legendary_props.py export); pass its path as SHOTGUN
+    "shotgun": lambda: glb(os.environ["SHOTGUN"], {"gold": rgb(201, 162, 75), "iron": rgb(78, 80, 90), "wood": rgb(150, 96, 56)},
+                           yaw=120, pitch=0, shine=("gold", "iron")),
     "dustdevil": dust_devil,
 }
 only = args[2:] or list(SUBJECTS)
