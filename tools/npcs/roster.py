@@ -33,14 +33,19 @@ SETS: dict[str, dict[str, str]] = {
     "hair": {"HairCap": "hair"},
     "hair_parted": {"HairParted": "hair"},
     "towel": {"BarTowel": "towel"},
+    "twin_holsters": {"HolsterRight": "belt", "HolsterLeft": "belt"},
+    "hair_bun": {"HairBun": "hair"},
+    "hair_braid": {"HairBraid": "hair"},
+    "sunbonnet": {"Sunbonnet": "bonnet"},
 }
 
 GEAR_COLOURS: dict[str, RGB] = {
     "band": (70, 44, 30), "boot": (66, 40, 26), "sole": (30, 22, 17), "steel": (150, 154, 162),
     "trim": (42, 27, 19), "belt": (50, 32, 21), "brass": (214, 170, 90), "wood": (132, 88, 52),
     "straw": (214, 184, 118), "ribbon": (140, 52, 40), "visor": (58, 112, 78), "hair": (58, 40, 30),
-    "towel": (232, 228, 214),
+    "towel": (232, 228, 214), "bonnet": (220, 210, 186),
 }
+GANG_RED: RGB = (150, 40, 34)  # outfits.GANG_RED, on the outlaws' hat bands
 
 
 @dataclass(frozen=True)
@@ -79,4 +84,21 @@ NPCS: dict[str, Npc] = {
     "farmer_b": Npc("farmer_b", "kid", "brown", ("straw_hat",), {"straw": (196, 166, 104), "ribbon": (52, 70, 96)}),
     "bartender": Npc("bartender", "bartender", "fair", ("hair_parted", "towel"), {"hair": (30, 24, 20)}),
     "bartender_b": Npc("bartender_b", "bartender", "tan", ("hair_parted", "towel"), {"hair": (88, 60, 40)}),
+    # Outlaws for the quest: all wear the gang's red.
+    "bandit": Npc("bandit", "bandit", "tan", COWHAND_GEAR, {"felt": (92, 76, 60), "band": GANG_RED}),
+    "bandit_b": Npc("bandit_b", "bandit_scar", "brown", COWHAND_GEAR, {"felt": (58, 48, 40), "band": GANG_RED}),
+    "gunslinger": Npc("gunslinger", "gunslinger", "fair", ("flat_hat", "boots", "gunbelt", "twin_holsters"),
+                      {"felt": (28, 26, 26), "band": (170, 172, 178), "belt": (30, 24, 20)}),
+    "gunslinger_b": Npc("gunslinger_b", "gunslinger", "tan", ("flat_hat", "boots", "gunbelt", "twin_holsters"),
+                        {"felt": (110, 84, 60), "band": GANG_RED}),
+    "gangster": Npc("gangster", "gangster", "ruddy", ("bowler",), {"felt": (30, 28, 28), "band": GANG_RED}),
+    "gangster_b": Npc("gangster_b", "gangster", "deep", ("bowler",), {"felt": (70, 56, 44), "band": GANG_RED}),
+    # Women of the town and the trail.
+    "waitress": Npc("waitress", "waitress", "fair", ("hair_bun",), {"hair": (120, 72, 40)}),
+    "waitress_b": Npc("waitress_b", "waitress", "brown", ("hair_bun",), {"hair": (30, 22, 18)}),
+    "pioneer": Npc("pioneer", "pioneer", "ruddy", ("sunbonnet",), {"bonnet": (92, 112, 150)}),
+    "pioneer_b": Npc("pioneer_b", "pioneer", "tan", ("sunbonnet",), {"bonnet": (214, 200, 170)}),
+    "teacher": Npc("teacher", "teacher", "tan", ("hair_bun",), {"hair": (70, 50, 38)}),
+    "cowgirl": Npc("cowgirl", "cowgirl", "fair", ("cattleman", "boots", "hair_braid"),
+                   {"felt": (150, 110, 70), "band": (90, 50, 30), "hair": (160, 90, 40)}),
 }

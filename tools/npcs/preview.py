@@ -67,7 +67,9 @@ GEAR_AT = {  # Tables.GearMesh pieces: frame and box centre in it
     "Spur": ("foot", (0, 0.21, 0.5666)), "BootShaft": ("lowerLeg", (0, 0.475, 0.0009)),
     "BootTrim": ("lowerLeg", (0, 0.865, 0.0009)), "GunBelt": ("waist", (0, 0.06, 0)),
     "Buckle": ("waist", (0, 0.06, -0.5815)), "HolsterRight": ("hip", (0.125, -0.435, -0.13)),
+    "HolsterLeft": ("hip", (0.125, -0.435, 0.13)),
 }
+HOLSTER_SIDE = {"HolsterRight": (1, "RightLeg"), "HolsterLeft": (-1, "LeftLeg")}
 BOOT_SHAFT_Y = 0.68
 FOOT_HEIGHT = 0.312
 WAIST_Y = 2.16
@@ -87,6 +89,9 @@ PROP_RIDES = {
     "eyeshade": (HEAD_TOP, "Head"),
     "hair": (HEAD_TOP, "Head"),
     "hair_parted": (HEAD_TOP, "Head"),
+    "hair_bun": (HEAD_TOP, "Head"),
+    "hair_braid": (HEAD_TOP, "Head"),
+    "sunbonnet": (HEAD_TOP, "Head"),
     "hammer": ((-0.6, 1.84, -0.58), "LeftLeg"),  # on the apron's loop over the left thigh
     "towel": ((0.0, 0.0, 0.0), "Torso"),  # built in the body's own frame
 }
@@ -472,11 +477,12 @@ def wear_gear(npc, parts, coll):
             for leg, leg_x in legs:
                 obj = piece_obj(name, GEAR[name], npc.colour(slot), coll, matte)
                 if frame == "hip":
-                    hm = hip_matrix(1, (0.5, 1.0, 0.0))
+                    side, rider_leg = HOLSTER_SIDE[name]
+                    hm = hip_matrix(side, (0.5 * side, 1.0, 0.0))
                     obj.matrix_world = hm @ Matrix.Translation(B(at))
-                    for o in [obj] + revolver(1, coll, hm):
-                        o.parent = parts["RightLeg"]
-                        o.matrix_parent_inverse = parts["RightLeg"].matrix_world.inverted()
+                    for o in [obj] + revolver(side, coll, hm):
+                        o.parent = parts[rider_leg]
+                        o.matrix_parent_inverse = parts[rider_leg].matrix_world.inverted()
                     continue
                 fm = frame_matrix(frame, leg_x)
                 obj.matrix_world = fm @ Matrix.Translation(B(at))
@@ -580,13 +586,21 @@ TOWN_ROLES = ("sheriff", "clerk", "saddler", "farmer", "bartender")
 LINEUP_GAP = 4.6  # R6 arms span 4 studs
 
 
-def view_lineup():
-    """The town roles side by side: from the front, the back and three-quarters."""
-    for tag, yaw in (("lineup_front", 0), ("lineup_back", 180), ("lineup_34", 35)):
-        coll = new_collection(tag)
-        for i, key in enumerate(TOWN_ROLES):
-            build_npc(key, (LINEUP_GAP * (2 - i), 0, 0), yaw, coll)
-        render(tag, coll, (0, 3.2, -31), (0, 2.8, 0), 50, (2400, 1000))
+OUTLAWS = ("bandit", "bandit_b", "gunslinger", "gunslinger_b", "gangster", "gangster_b")
+WOMEN = ("waitress", "waitress_b", "pioneer", "pioneer_b", "teacher", "cowgirl")
+LINEUP_DISTANCE = 31  # camera distance for five NPCs; more NPCs pull it back in proportion
+
+
+def view_lineup(tag, roles, turns=(("front", 0), ("back", 180))):
+    """NPCs side by side, once per turn (front, back, three-quarters)."""
+    n = len(roles)
+    dist = LINEUP_DISTANCE * max(1.0, n / 5)
+    width = round(2400 * max(1.0, n / 5) ** 0.5 / 100) * 100
+    for name, yaw in turns:
+        coll = new_collection(f"{tag}_{name}")
+        for i, key in enumerate(roles):
+            build_npc(key, (LINEUP_GAP * ((n - 1) / 2 - i), 0, 0), yaw, coll)
+        render(f"{tag}_{name}", coll, (0, 3.2, -dist), (0, 2.8, 0), 50, (width, 1000))
 
 
 TOWN = [  # (npc, position, yaw, pose)
@@ -627,7 +641,11 @@ def main():
         view_crowd(True)
         view_crowd(False)
     if "lineup" in VIEWS:
-        view_lineup()
+        view_lineup("lineup", TOWN_ROLES, (("front", 0), ("back", 180), ("34", 35)))
+    if "outlaws" in VIEWS:
+        view_lineup("outlaws", OUTLAWS)
+    if "women" in VIEWS:
+        view_lineup("women", WOMEN)
     if "town" in VIEWS:
         view_town()
 

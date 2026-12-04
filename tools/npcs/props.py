@@ -244,13 +244,12 @@ PART_DEPTH = 0.03
 PART_WIDTH = 0.07  # radians either side of the parting line
 
 
-def hair_cap(name="HairCap", part=None, back=-0.62, front=-0.2, lift=0.035, top_lift=0.06, n_a=36, n_k=9):
+def _hair_shell(bm, part=None, back=-0.62, front=-0.2, lift=0.035, top_lift=0.06, n_a=36, n_k=9):
     """Short slicked hair: a shell over the top and back of the classic head. The
     hairline sits high at the front and low at the back; the first ring touches the
     skin so the hair grows out of the head instead of floating on it. `part` (an
     angle round the head, -pi/2 = the front) combs a parting from the hairline
     toward the crown, the hair lifted a little either side of it."""
-    bm = bmesh.new()
     r_head = CLASSIC_HEAD_R
     rings = []
     for k in range(n_k + 1):
@@ -278,12 +277,96 @@ def hair_cap(name="HairCap", part=None, back=-0.62, front=-0.2, lift=0.035, top_
     centre = bm.verts.new(lk.to_blender((0, top_lift + 0.005, 0)))
     for i in range(n_a):
         bm.faces.new((rings[-1][i], rings[-1][(i + 1) % n_a], centre))
+
+
+def hair_cap(name="HairCap", **shape):
+    bm = bmesh.new()
+    _hair_shell(bm, **shape)
     return {name: lk.finish(name, bm)}
 
 
 def hair_parted():
     """Slicked hair parted down the middle (the bartender): finer rings round the head so the parting reads."""
     return hair_cap("HairParted", part=-math.pi / 2, n_a=96)
+
+
+# Long hair worn up: parted in the middle and swept down over the ears, so it frames
+# the face instead of sitting on the head like a cap.
+LONG_HAIR = {"part": -math.pi / 2, "back": -0.82, "front": -0.22, "lift": 0.06, "top_lift": 0.09, "n_a": 96}
+
+
+def hair_bun():
+    """Hair pinned up into a bun on the crown, high enough to show from the front."""
+    bm = bmesh.new()
+    _hair_shell(bm, **LONG_HAIR)
+    lk.ball(bm, (0.0, 0.02, 0.4), 0.21, segs=14)
+    return {"HairBun": lk.finish("HairBun", bm)}
+
+
+BRAID_LINKS = 7
+
+
+def hair_braid():
+    """Hair in one long braid down the back, over the torso's back (head frame)."""
+    bm = bmesh.new()
+    _hair_shell(bm, **LONG_HAIR)
+    for k in range(BRAID_LINKS):
+        t = k / (BRAID_LINKS - 1)
+        lk.ball(bm, (0.0, -0.52 - 1.0 * t, 0.63 - 0.02 * t), 0.095 - 0.035 * t, segs=10)
+    return {"HairBraid": lk.finish("HairBraid", bm)}
+
+
+def thick_sheet(bm, grid, thick):
+    """A sheet through a grid of points (rows x columns, Roblox axes), given
+    thickness along its own normal; closed all round."""
+    n, m = len(grid), len(grid[0])
+    pts = [[Vector(q) for q in row] for row in grid]
+
+    def normal(i, j):
+        du = pts[min(i + 1, n - 1)][j] - pts[max(i - 1, 0)][j]
+        dv = pts[i][min(j + 1, m - 1)] - pts[i][max(j - 1, 0)]
+        nn = du.cross(dv)
+        return nn.normalized() if nn.length > 1e-9 else Vector((0, 1, 0))
+    top = [[bm.verts.new(lk.to_blender(pts[i][j])) for j in range(m)] for i in range(n)]
+    bottom = [[bm.verts.new(lk.to_blender(pts[i][j] - normal(i, j) * thick)) for j in range(m)] for i in range(n)]
+    for i in range(n - 1):
+        for j in range(m - 1):
+            bm.faces.new((top[i][j], top[i + 1][j], top[i + 1][j + 1], top[i][j + 1]))
+            bm.faces.new((bottom[i][j + 1], bottom[i + 1][j + 1], bottom[i + 1][j], bottom[i][j]))
+        for j in (0, m - 1):
+            bm.faces.new((top[i][j], bottom[i][j], bottom[i + 1][j], top[i + 1][j]))
+    for j in range(m - 1):
+        for i in (0, n - 1):
+            bm.faces.new((top[i][j], top[i][j + 1], bottom[i][j + 1], bottom[i][j]))
+
+
+def sunbonnet(rows=14, cols=4):
+    """A pioneer's sunbonnet (head frame): a deep crown over the head, a stiff brim
+    framing the face and reaching past it, a curtain over the back of the neck."""
+    bm = bmesh.new()
+    _hair_shell(bm, back=-0.95, front=-0.3, lift=0.07, top_lift=0.1)
+    centre_y = -CLASSIC_HEAD_R  # the head's centre in the head frame
+    brim = []
+    for i in range(rows + 1):  # from the right cheek, over the top, to the left cheek
+        phi = math.pi * i / rows
+        row = []
+        for j in range(cols + 1):
+            t = j / cols
+            reach = 0.67 + 0.14 * t
+            row.append((reach * math.cos(phi), centre_y - 0.25 + (0.92 + 0.14 * t) * math.sin(phi), -0.25 - 0.72 * t))
+        brim.append(row)
+    thick_sheet(bm, brim, 0.03)
+    curtain = []
+    for i in range(rows + 1):  # round the back of the neck
+        a = math.pi * i / rows
+        row = []
+        for j in range(cols + 1):
+            t = j / cols
+            r = 0.68 + 0.2 * t
+            row.append((r * math.cos(a), -0.92 - 0.16 * t, r * math.sin(a) * 1.05))
+        curtain.append(row)
+    thick_sheet(bm, curtain, 0.03)
+    return {"Sunbonnet": lk.finish("Sunbonnet", bm)}
 
 
 # ---------------------------------------------------------------- bar towel (body frame)
@@ -298,7 +381,8 @@ def bar_towel():
 
 
 BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,
-            "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel}
+            "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel,
+            "hair_bun": hair_bun, "hair_braid": hair_braid, "sunbonnet": sunbonnet}
 
 
 def build(set_name):

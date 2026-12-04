@@ -280,8 +280,118 @@ def bartender(pen):
     pen.line(curve((0.44, 0.712), (0.56, 0.712), 0.022), INK, 0.01)
 
 
+GANG_RED = (150, 40, 34, 255)  # outfits.GANG_RED: every outlaw wears it
+
+
+def bandana_mask(pen):
+    """The outlaw's mask: a bandana tied over the nose and mouth."""
+    pts = [(0.16, 0.555), (0.32, 0.535), (0.5, 0.53), (0.68, 0.535), (0.84, 0.555), (0.83, 0.7), (0.72, 0.82),
+           (0.6, 0.9), (0.5, 0.96), (0.4, 0.9), (0.28, 0.82), (0.17, 0.7)]
+    pen.poly(pts, GANG_RED, INK, 0.009)
+    for a, b, bend in (((0.5, 0.56), (0.5, 0.9), 0.0), ((0.36, 0.6), (0.44, 0.86), 0.01), ((0.64, 0.6), (0.56, 0.86), -0.01)):
+        pen.line(curve(a, b, bend), (90, 20, 18, 120), 0.009)
+    for x, y in ((0.3, 0.64), (0.7, 0.64), (0.42, 0.76), (0.58, 0.76), (0.5, 0.67)):
+        pen.ellipse((x, y), 0.008, 0.008, (236, 222, 200, 200))
+
+
+def bandit(pen):
+    """A masked bandit: hard, angry eyes over the gang's red bandana."""
+    eyes(pen, squint=0.4, size=0.05, tilt=0.14)
+    brows(pen, inner_y=0.42, outer_y=0.37, thick=0.036, bend=-0.012)
+    bandana_mask(pen)
+
+
+def bandit_scar(pen):
+    """A second bandit: one eye under a scar, the same red mask."""
+    eyes(pen, squint=0.5, size=0.05, tilt=0.1)
+    brows(pen, inner_y=0.415, outer_y=0.38, thick=0.034, bend=-0.01)
+    pen.line([(0.36, 0.33), (0.4, 0.52)], (150, 90, 80, 170), 0.012)
+    bandana_mask(pen)
+
+
+def gunslinger(pen):
+    """The gunslinger: cold, level eyes, a thin moustache, stubble, a scar on the cheek."""
+    stubble(pen, colour=(50, 40, 34, 60), seed=23)
+    eyes(pen, squint=0.34, size=0.05, tilt=0.06, glint=False)
+    brows(pen, inner_y=0.41, outer_y=0.385, thick=0.03, bend=-0.004)
+    nose(pen)
+    for s in (-1, 1):
+        pen.line([(0.5 + s * 0.015, 0.652), (0.5 + s * 0.1, 0.672), (0.5 + s * 0.12, 0.72)], (40, 30, 24, 255), 0.011)
+    pen.line([(0.47, 0.725), (0.53, 0.722)], INK, 0.009)
+    pen.line([(0.68, 0.52), (0.72, 0.62)], (150, 90, 80, 160), 0.01)
+
+
+def gangster(pen):
+    """The gangster: a sneer on one side, a goatee, a gold tooth."""
+    eyes(pen, squint=0.55, size=0.046, tilt=0.06)
+    brows(pen, inner_y=0.4, outer_y=0.37, thick=0.028, bend=-0.006, lift=(0.0, 0.02))
+    nose(pen)
+    pen.poly([(0.46, 0.78), (0.54, 0.78), (0.525, 0.85), (0.5, 0.87), (0.475, 0.85)], (48, 34, 26, 255), INK, 0.006)
+    pen.line([(0.43, 0.71), (0.5, 0.716), (0.57, 0.7), (0.6, 0.68)], INK, 0.011)
+    pen.poly([(0.535, 0.708), (0.555, 0.705), (0.553, 0.722), (0.537, 0.724)], (220, 176, 70, 255))
+
+
+def lashes(pen):
+    for s in (-1, 1):
+        x = 0.5 + s * (EYE_X + 0.048)
+        pen.line([(x, EYE_Y - 0.012), (x + s * 0.028, EYE_Y - 0.03)], INK, 0.009)
+        pen.line([(x - s * 0.015, EYE_Y - 0.03), (x + s * 0.008, EYE_Y - 0.052)], INK, 0.008)
+
+
+def lips(pen, colour=(176, 74, 70, 255), smile=0.016, width=0.065):
+    pen.poly([(0.5 - width, 0.71), (0.5, 0.7 + smile * 0.3), (0.5 + width, 0.71), (0.5 + width * 0.5, 0.735),
+              (0.5, 0.742), (0.5 - width * 0.5, 0.735)], colour, None)
+    pen.line(curve((0.5 - width, 0.71), (0.5 + width, 0.71), smile), INK, 0.008)
+
+
+def waitress(pen):
+    """The waitress: bright, welcoming eyes, an easy smile."""
+    blush(pen, (210, 110, 100, 50))
+    eyes(pen, squint=0.75, size=0.047)
+    lashes(pen)
+    brows(pen, inner_y=0.38, outer_y=0.37, thick=0.018, bend=0.014)
+    nose(pen)
+    lips(pen, smile=0.022)
+
+
+def pioneer(pen):
+    """The pioneer: steady eyes, freckles from the trail, a determined half smile."""
+    for x, y in ((0.36, 0.58), (0.39, 0.6), (0.34, 0.61), (0.64, 0.58), (0.61, 0.6), (0.66, 0.61), (0.5, 0.56)):
+        pen.ellipse((x, y), 0.006, 0.006, (150, 90, 60, 120))
+    eyes(pen, squint=0.62, size=0.047, tilt=0.04)
+    lashes(pen)
+    brows(pen, inner_y=0.39, outer_y=0.375, thick=0.02, bend=0.006)
+    nose(pen)
+    lips(pen, colour=(160, 84, 74, 255), smile=0.01, width=0.055)
+
+
+def teacher(pen):
+    """The schoolteacher: small round spectacles, one brow raised, a prim smile."""
+    eyes(pen, squint=0.65, size=0.04, glint=False)
+    lashes(pen)
+    rim = (120, 100, 80, 255)
+    for s in (-1, 1):
+        pen.ellipse((0.5 + s * EYE_X, EYE_Y), 0.07, 0.065, (220, 236, 240, 40), rim, 0.01)
+    pen.line(curve((0.5 - EYE_X + 0.07, EYE_Y - 0.01), (0.5 + EYE_X - 0.07, EYE_Y - 0.01), 0.015), rim, 0.01)
+    brows(pen, inner_y=0.37, outer_y=0.36, thick=0.018, bend=0.01, lift=(0.03, 0.0))
+    nose(pen)
+    lips(pen, colour=(168, 86, 82, 255), smile=0.01, width=0.05)
+
+
+def cowgirl(pen):
+    """The rancher: a confident look, one brow cocked, a crooked smile."""
+    blush(pen, (210, 110, 90, 45))
+    eyes(pen, squint=0.6, size=0.048, tilt=0.06)
+    lashes(pen)
+    brows(pen, inner_y=0.39, outer_y=0.37, thick=0.02, bend=0.008, lift=(0.0, 0.02))
+    nose(pen)
+    lips(pen, colour=(170, 80, 72, 255), smile=0.02, width=0.06)
+
+
 FACES = {"drover": drover, "kid": kid, "grizzled": grizzled, "gunsmith": gunsmith, "sheriff": sheriff,
-         "clerk": clerk, "saddler": saddler, "farmer": farmer, "bartender": bartender}
+         "clerk": clerk, "saddler": saddler, "farmer": farmer, "bartender": bartender,
+         "bandit": bandit, "bandit_scar": bandit_scar, "gunslinger": gunslinger, "gangster": gangster,
+         "waitress": waitress, "pioneer": pioneer, "teacher": teacher, "cowgirl": cowgirl}
 
 
 def main():
