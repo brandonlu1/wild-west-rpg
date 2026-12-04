@@ -24,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Fight = {}
@@ -335,13 +336,6 @@ local function drive(npc: Npc, position: Vector3, dir: Vector3, velocity: Vector
 	npc.root.AssemblyLinearVelocity = velocity
 end
 
--- The server moves it, so the server must own it. Under server authority it
--- already does, and the ownership API throws there.
-local function ownPhysics(npc: Npc)
-	if Workspace.AuthorityMode ~= Enum.AuthorityMode.Server then
-		npc.root:SetNetworkOwner(nil)
-	end
-end
 
 local function breakCrystal(npc: Npc, i: number)
 	if npc.broken[i] then
@@ -656,7 +650,7 @@ local function rollMove(npc: Npc, now: number, t: number, dt: number, targetRoot
 		npc.rolling = true
 		npc.rollDir = flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1))
 		npc.rollPrev = here
-		ownPhysics(npc)
+		NpcOwnership.claim(npc.root) -- the server moves it
 	end
 	local dir = npc.rollDir
 	if targetRoot and npc.rollStop == nil then
@@ -748,7 +742,7 @@ local function pound(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 		npc.model:SetAttribute("Hop", k)
 		npc.model:SetAttribute("HopAt", npc.stateAt + takeoff)
 		npc.poundAt = nil
-		ownPhysics(npc)
+		NpcOwnership.claim(npc.root) -- the server moves it
 	end
 	local u = math.clamp((t - takeoff) / P.flight, 0, 1)
 	local from, to = npc.hopFrom, npc.hopTo
@@ -869,7 +863,7 @@ local function standAt(npc: Npc, point: Vector3)
 	npc.model:PivotTo(CFrame.lookAt(spot, Vector3.new(entrance.X, spot.Y, entrance.Z)))
 	NpcTurn.snap(npc.root)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
-	ownPhysics(npc)
+	NpcOwnership.claim(npc.root) -- the server moves it
 end
 
 local function respawn(npc: Npc)
