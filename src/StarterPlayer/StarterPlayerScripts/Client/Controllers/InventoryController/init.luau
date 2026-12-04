@@ -19,8 +19,8 @@
 	Snapshots carry a revision number; an older one arriving late is dropped.
 
 	Roblox's own backpack is switched off: the game's items aren't Tools.
-	The Satchel (Tab) is a plain working screen for now (Satchel.luau);
-	its look comes later.
+	The inventory screen is a plain working screen for now (Satchel.luau),
+	shown as the Inventory tab of the Satchel hub; its look comes later.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -101,6 +101,18 @@ local function onMessage(kind: string, a: any, b: any, c: any)
 			callback(b == true, c)
 		end
 	end
+end
+
+function InventoryController.setSatchelOpen(on: boolean)
+	Satchel.setOpen(on)
+end
+
+function InventoryController.isSatchelOpen(): boolean
+	return Satchel.isOpen()
+end
+
+function InventoryController.onSatchelClosed(fn: () -> ())
+	Satchel.onClosed(fn)
 end
 
 function InventoryController.init(_registry) end
