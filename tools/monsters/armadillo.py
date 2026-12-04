@@ -85,8 +85,8 @@ PAL = {
     "hat": (28, 24, 22), "hat_top": (36, 31, 28), "hat_band": (16, 12, 11), "silver": (160, 162, 168),
     "cigar": (88, 52, 30), "cigar_band": (120, 28, 24), "ash": (146, 142, 136), "brass": (170, 132, 60),
     "bronze": (98, 78, 52), "bronze_dark": (70, 78, 62), "bore": (12, 10, 9), "rope": (120, 98, 70),   # weathered bronze, its rings gone green
-    "boot": (122, 78, 44), "boot_trim": (68, 42, 24), "boot_dark": (50, 32, 20), "sole": (26, 18, 14), "torn": (16, 10, 8),
-    "stitch": (210, 180, 130),
+    "boot": (42, 29, 23), "boot_trim": (24, 17, 13), "boot_dark": (18, 13, 10), "sole": (16, 12, 10), "torn": (12, 8, 7),
+    "stitch": (112, 88, 64), "steel": (88, 90, 96),   # dark outlaw leather, gunmetal toes and studs
     "strap": (70, 46, 30), "strap_edge": (44, 28, 18),
     "ground": (176, 152, 118), "figure": (90, 110, 150),
 }
@@ -1336,9 +1336,11 @@ BOOT_HEEL = 0.75           # how high the stacked heel lifts the back of the boo
 
 
 def build_boot(B, limb):
-    """A worn cowboy boot on a hind foot: a tall shaft up to the knee with
-    pull straps and stitched swirls, a stacked heel, a long pointed toe the
-    claws have burst out of, a spur."""
+    """A dark leather outlaw boot on a hind foot (user, 2026-12-04: "make the
+    boots look cooler ... spikey at the end instead of having his claws poke
+    through ... dark leather"): a tall stitched shaft with pull straps and a
+    ring of steel studs, a harness strap and buckle over the instep, a stacked
+    heel, a steel toe cap ending in spikes, a spur."""
     j = [Vector(p) for p in limb["joints"]]
     d = Vector(limb["paw_dir"])
     d.y = 0
@@ -1381,14 +1383,28 @@ def build_boot(B, limb):
     B.paint(f0, PAL["sole"])
     box(B, frame4(level, heel + d * 0.22 + Vector((0, BOOT_HEEL - 0.18, 0))), (1.25, 0.36, 1.05), PAL["boot_dark"])   # the stacked heel
     box(B, frame4(level, heel + d * 0.3 + Vector((0, (BOOT_HEEL - 0.36) / 2, 0))), (1.0, BOOT_HEEL - 0.36, 0.85), PAL["sole"])
-    hole = heel + d * 3.85 + Vector((0, 0.5, 0))
-    ellipsoid(B, hole, (0.58, 0.3, 0.42), PAL["torn"], m3=level, segs=14)
-    for k, off in enumerate((-0.55, -0.2, 0.2, 0.55)):     # torn leather curling back off the hole
-        spike(B, hole + across * off + Vector((0, 0.2 if k % 2 else -0.15, 0)), d * 0.6 + across * off + Vector((0, 0.3, 0)),
-              0.42, 0.13, PAL["boot"])
-    for off in (-0.32, 0.0, 0.32):                         # the claws that came through
-        spike(B, hole + across * off - d * 0.2, d + Vector((0, -0.22, 0)), 1.5 if off == 0 else 1.25, 0.27, PAL["bone"],
-              bend=Vector((0, -0.25, 0)))
+    up = Vector((0, 1, 0))
+    f0 = B.nf()                                            # the steel toe cap, over the last of the toe
+    lk.path_loft(B.bm, [(heel + d * 3.3 + Vector((0, 0.55, 0)), 0.84, 0.48, 0.42), (heel + d * 4.0 + Vector((0, 0.5, 0)), 0.6, 0.36, 0.32),
+                        (heel + d * 4.78 + Vector((0, 0.58, 0)), 0.16, 0.12, 0.12)], n=20, rings_per_station=4)
+    B.paint(f0, PAL["steel"])
+    tip = heel + d * 4.55 + Vector((0, 0.58, 0))
+    spike(B, tip, d + up * 0.12, 1.45, 0.22, PAL["steel"])                         # spikes off the end of the toe
+    for s in (-1, 1):
+        spike(B, heel + d * 3.95 + across * (0.48 * s) + Vector((0, 0.5, 0)), d + across * (0.9 * s) + up * 0.15, 1.0, 0.18,
+              PAL["steel"])
+        spike(B, heel + d * 3.65 + across * (0.22 * s) + Vector((0, 0.86, 0)), d * 0.45 + up, 0.6, 0.15, PAL["steel"])
+    for i in range(10):                                    # steel studs round the top of the shaft
+        a = 2 * math.pi * i / 10
+        out = m3 @ Vector((math.cos(a), math.sin(a), 0))
+        spike(B, base + m3 @ Vector((rt * 1.05 * math.cos(a), rt * 1.05 * math.sin(a), shaft - 0.15)), out, 0.45, 0.13,
+              PAL["steel"])
+    outer = across if across.x * limb["side"] > 0 else -across
+    strap = heel + d * 1.45 + Vector((0, BOOT_HEEL + 0.42, 0))    # a harness strap over the instep, buckled outside
+    v0 = B.nv()
+    torus(B, Vector((0, 0, 0)), Matrix.Identity(3), 1.0, 0.11, PAL["boot_trim"], n_big=32, n_small=6)
+    B.move(v0, frame4(level, strap) @ Matrix.Diagonal((1.17, 0.86, 1.0, 1.0)))
+    box(B, frame4(level, strap + outer * 1.2), (0.14, 0.55, 0.45), PAL["steel"])
     build_spur(B, heel + Vector((0, BOOT_HEEL + 0.55, 0)), d)
 
 
