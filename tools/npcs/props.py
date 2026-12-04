@@ -7,6 +7,7 @@ ahead, studs) like the gear, each in the frame of the part it rides:
          the head's centre); the bowler's brim sits at forehead height
   hang   origin where the hammer's head rests in its loop; the handle hangs
          down -y, the head runs along x
+  body   the R6 body's own frame (feet on y = 0): the bar towel, on the torso
 
 Each builder returns {piece name: object}; the caller places and colours them.
 """
@@ -21,6 +22,21 @@ import loftkit as lk
 SEGMENTS = 32
 BOWLER_BRIM_Y = -0.36
 BOWLER_SQUASH = (1.0, 1.08)  # the crown and brim run a little longer front to back
+FLAT_BRIM_Y = -0.34
+STRAW_BRIM_Y = -0.3
+EYESHADE_Y = -0.33
+# The classic head (content/avatar/heads/head.mesh): a cylinder of this radius,
+# half as tall as wide each way from its centre, edges rounded on arcs of R/2.
+CLASSIC_HEAD_R = 0.601212
+
+
+def head_radius(yc):
+    """The classic head's radius at height yc above its centre."""
+    r = CLASSIC_HEAD_R
+    d = abs(yc) - r / 2
+    if d <= 0:
+        return r
+    return r / 2 + math.sqrt(max(0.0, (r / 2) ** 2 - d * d))
 
 
 def lathe(bm, profile, segments=SEGMENTS, squash=(1.0, 1.0), lift=None, closed=False):
@@ -150,7 +166,139 @@ def hammer():
     return {"HammerHandle": lk.finish("HammerHandle", handle), "HammerHead": lk.finish("HammerHead", head, smooth=False)}
 
 
-BUILDERS = {"bowler": bowler, "hammer": hammer}
+# ---------------------------------------------------------------- more hats (head frame)
+def _ring_band(bm, y0, y1, r0, r1, squash):
+    lathe(bm, [(r0, y0), (r1, y0), (r1, y1), (r0, y1)], squash=squash, closed=True)
+
+
+def flat_hat():
+    """A working man's hat: straight-sided flat crown, a stiff flat brim dipping a little front and back."""
+    y = FLAT_BRIM_Y
+    squash = (1.0, 1.1)
+    crown = bmesh.new()
+    lathe(crown, [(0.645, y), (0.64, y + 0.34), (0.625, y + 0.4), (0.58, y + 0.425), (0.0, y + 0.43)], squash=squash)
+
+    def lift(a, r):
+        t = min(1.0, max(0.0, (r - 0.64) / 0.35))
+        return -0.04 * math.sin(a) ** 2 * t + 0.02 * math.cos(a) ** 2 * t
+    lathe(crown, [(0.62, y + 0.02), (0.8, y + 0.02), (0.97, y + 0.015), (0.99, y), (0.97, y - 0.02),
+                  (0.8, y - 0.025), (0.62, y - 0.025)], squash=(1.0, 1.06), lift=lift, closed=True)
+    band = bmesh.new()
+    _ring_band(band, y + 0.005, y + 0.1, 0.648, 0.66, squash)
+    return {"FlatHat": lk.finish("FlatHat", crown), "FlatHatBand": lk.finish("FlatHatBand", band)}
+
+
+def straw_hat():
+    """A farmer's straw hat: a round crown and a wide brim that droops, a little uneven."""
+    y = STRAW_BRIM_Y
+    squash = (1.0, 1.06)
+    crown = bmesh.new()
+    lathe(crown, [(0.66, y), (0.67, y + 0.12), (0.65, y + 0.26), (0.58, y + 0.37), (0.44, y + 0.44),
+                  (0.24, y + 0.47), (0.0, y + 0.48)], squash=squash)
+
+    def lift(a, r):
+        t = min(1.0, max(0.0, (r - 0.64) / 0.55))
+        return 0.025 * math.sin(5 * a + 0.7) * t + 0.015 * math.sin(3 * a) * t
+
+    lathe(crown, [(0.64, y + 0.02), (0.85, y + 0.0), (1.05, y - 0.05), (1.16, y - 0.1), (1.19, y - 0.12),
+                  (1.16, y - 0.135), (1.04, y - 0.085), (0.85, y - 0.03), (0.64, y - 0.015)],
+          squash=(1.0, 1.04), lift=lift, closed=True)
+    band = bmesh.new()
+    _ring_band(band, y + 0.005, y + 0.09, 0.665, 0.68, squash)
+    return {"StrawHat": lk.finish("StrawHat", crown), "StrawHatBand": lk.finish("StrawHatBand", band)}
+
+
+def eyeshade(n_a=16, n_r=5, inner=0.63, reach=0.33, drop=0.11, thick=0.022):
+    """A clerk's eyeshade: a band round the head and a visor out over the eyes,
+    widest in the middle and narrowing round the temples."""
+    bm = bmesh.new()
+    _ring_band(bm, EYESHADE_Y - 0.07, EYESHADE_Y + 0.01, 0.612, 0.632, (1.0, 1.0))
+    a0, a1 = math.radians(-160), math.radians(-20)  # the front half (-z)
+    top, bottom = [], []
+    for i in range(n_a + 1):
+        a = a0 + (a1 - a0) * i / n_a
+        w = 0.15 + 0.85 * math.sin(math.pi * i / n_a) ** 0.6
+        rt, rb = [], []
+        for j in range(n_r + 1):
+            t = j / n_r
+            r, yy = inner + reach * w * t, EYESHADE_Y - drop * w * t
+            rt.append(bm.verts.new(lk.to_blender((r * math.cos(a), yy, r * math.sin(a)))))
+            rb.append(bm.verts.new(lk.to_blender((r * math.cos(a), yy - thick, r * math.sin(a)))))
+        top.append(rt)
+        bottom.append(rb)
+    for i in range(n_a):
+        for j in range(n_r):
+            bm.faces.new((top[i][j], top[i + 1][j], top[i + 1][j + 1], top[i][j + 1]))
+            bm.faces.new((bottom[i][j + 1], bottom[i + 1][j + 1], bottom[i + 1][j], bottom[i][j]))
+        for j in (0, n_r):  # the inner and outer rims
+            bm.faces.new((top[i][j], bottom[i][j], bottom[i + 1][j], top[i + 1][j]))
+    for i in (0, n_a):  # the two ends
+        for j in range(n_r):
+            bm.faces.new((top[i][j], top[i][j + 1], bottom[i][j + 1], bottom[i][j]))
+    return {"Eyeshade": lk.finish("Eyeshade", bm, smooth=False)}
+
+
+# ---------------------------------------------------------------- hair (head frame)
+HAIR_SKIN_GAP = 0.004  # the hairline ring sits this close to the skin
+PART_DEPTH = 0.03
+PART_WIDTH = 0.07  # radians either side of the parting line
+
+
+def hair_cap(name="HairCap", part=None, back=-0.62, front=-0.2, lift=0.035, top_lift=0.06, n_a=36, n_k=9):
+    """Short slicked hair: a shell over the top and back of the classic head. The
+    hairline sits high at the front and low at the back; the first ring touches the
+    skin so the hair grows out of the head instead of floating on it. `part` (an
+    angle round the head, -pi/2 = the front) combs a parting from the hairline
+    toward the crown, the hair lifted a little either side of it."""
+    bm = bmesh.new()
+    r_head = CLASSIC_HEAD_R
+    rings = []
+    for k in range(n_k + 1):
+        t = k / n_k
+        ring = []
+        for i in range(n_a):
+            a = 2 * math.pi * i / n_a
+            front_w = max(0.0, -math.sin(a))
+            hairline = back + (front - back) * front_w ** 1.3
+            y = hairline * (1 - t)
+            off = HAIR_SKIN_GAP if k == 0 else lift + (top_lift - lift) * t
+            if part is not None and k > 0:
+                da = (a - part + math.pi) % (2 * math.pi) - math.pi
+                fade = min(1.0, max(0.0, (0.9 - t) / 0.3))
+                off += 0.015 * front_w * (1 - t)
+                off = max(HAIR_SKIN_GAP, off - PART_DEPTH * math.exp(-(da / PART_WIDTH) ** 2) * fade)
+            r = head_radius(y + r_head) + off
+            ring.append(bm.verts.new(lk.to_blender((r * math.cos(a), y + 0.5 * top_lift * t, r * math.sin(a)))))
+        rings.append(ring)
+    rings.append([bm.verts.new(lk.to_blender((0.16 * math.cos(2 * math.pi * i / n_a), top_lift,
+                                              0.16 * math.sin(2 * math.pi * i / n_a)))) for i in range(n_a)])
+    for ra, rb in zip(rings, rings[1:]):
+        for i in range(n_a):
+            bm.faces.new((ra[i], ra[(i + 1) % n_a], rb[(i + 1) % n_a], rb[i]))
+    centre = bm.verts.new(lk.to_blender((0, top_lift + 0.005, 0)))
+    for i in range(n_a):
+        bm.faces.new((rings[-1][i], rings[-1][(i + 1) % n_a], centre))
+    return {name: lk.finish(name, bm)}
+
+
+def hair_parted():
+    """Slicked hair parted down the middle (the bartender): finer rings round the head so the parting reads."""
+    return hair_cap("HairParted", part=-math.pi / 2, n_a=96)
+
+
+# ---------------------------------------------------------------- bar towel (body frame)
+def bar_towel():
+    """A bar towel over the left shoulder: it rides the torso, front end hanging lower."""
+    bm = bmesh.new()
+    x = -0.74
+    path = [(x, 3.22, -0.53), (x, 3.75, -0.535), (x, 3.97, -0.51), (x, 4.03, -0.38), (x, 4.035, 0.0),
+            (x, 4.03, 0.38), (x, 3.97, 0.51), (x, 3.75, 0.535), (x, 3.42, 0.53)]
+    tube(bm, path, 0.17, lambda t: 0.022)
+    return {"BarTowel": lk.finish("BarTowel", bm)}
+
+
+BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,
+            "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel}
 
 
 def build(set_name):

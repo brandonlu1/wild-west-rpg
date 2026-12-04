@@ -196,7 +196,92 @@ def gunsmith(pen):
     nose(pen)
 
 
-FACES = {"drover": drover, "kid": kid, "grizzled": grizzled, "gunsmith": gunsmith}
+def crows_feet(pen):
+    for s in (-1, 1):
+        x = 0.5 + s * (EYE_X + 0.075)
+        for dy in (-0.012, 0.012):
+            pen.line([(x, EYE_Y + dy), (x + s * 0.03, EYE_Y + dy * 2.2)], SHADE, 0.007)
+
+
+def blush(pen, colour=(200, 90, 70, 60)):
+    for s in (-1, 1):
+        pen.ellipse((0.5 + s * 0.22, 0.6), 0.065, 0.035, colour)
+
+
+def sheriff(pen):
+    """The lawman: a level, steely squint, heavy brows, a thick chevron moustache."""
+    stubble(pen, colour=(60, 46, 36, 45), seed=11)
+    crows_feet(pen)
+    eyes(pen, squint=0.38, size=0.05, tilt=0.05)
+    brows(pen, inner_y=0.405, outer_y=0.39, thick=0.038, bend=-0.004)
+    nose(pen)
+    stache = (92, 76, 62, 255)
+    pts = [(0.37, 0.668), (0.42, 0.64), (0.5, 0.632), (0.58, 0.64), (0.63, 0.668),
+           (0.645, 0.708), (0.58, 0.7), (0.5, 0.705), (0.42, 0.7), (0.355, 0.708)]
+    pen.poly(pts, stache, INK, 0.008)
+    for x in (0.44, 0.5, 0.56):
+        pen.line([(x, 0.65), (x, 0.69)], (70, 56, 46, 255), 0.005)
+    pen.line([(0.465, 0.735), (0.535, 0.735)], INK, 0.009)
+
+
+def clerk(pen):
+    """The store clerk: neat brows, an attentive look, a pencil moustache, a polite smile."""
+    eyes(pen, squint=0.7, size=0.044)
+    brows(pen, inner_y=0.385, outer_y=0.375, thick=0.022, bend=0.01)
+    nose(pen)
+    for s in (-1, 1):
+        pen.line([(0.5 + s * 0.012, 0.655), (0.5 + s * 0.085, 0.664)], (52, 36, 26, 255), 0.01)
+    pen.line(curve((0.45, 0.705), (0.55, 0.705), 0.014), INK, 0.009)
+
+
+def saddler(pen):
+    """The saddler: focused squint, brows knit, a moustache running into a short goatee."""
+    crows_feet(pen)
+    eyes(pen, squint=0.48, size=0.047, tilt=0.08)
+    brows(pen, inner_y=0.42, outer_y=0.385, thick=0.032, bend=-0.008)
+    nose(pen)
+    beard = (70, 50, 36, 255)
+    pts = [(0.41, 0.665), (0.46, 0.645), (0.5, 0.652), (0.54, 0.645), (0.59, 0.665), (0.585, 0.71),
+           (0.56, 0.76), (0.535, 0.83), (0.5, 0.85), (0.465, 0.83), (0.44, 0.76), (0.415, 0.71)]
+    pen.poly(pts, beard, INK, 0.008)
+    pen.poly([(0.46, 0.715), (0.54, 0.715), (0.53, 0.738), (0.47, 0.738)], (64, 34, 30, 255), INK, 0.005)
+
+
+def farmer(pen):
+    """The farmer: open friendly eyes, sunburnt cheeks, a chin-curtain beard with no moustache."""
+    blush(pen)
+    eyes(pen, squint=0.8, size=0.046)
+    brows(pen, inner_y=0.375, outer_y=0.385, thick=0.026, bend=0.016)
+    nose(pen)
+    beard = (150, 96, 56, 255)
+    outer = [(0.2, 0.5), (0.22, 0.66), (0.3, 0.8), (0.4, 0.88), (0.5, 0.905), (0.6, 0.88), (0.7, 0.8),
+             (0.78, 0.66), (0.8, 0.5)]
+    inner = [(0.755, 0.5), (0.73, 0.64), (0.66, 0.75), (0.58, 0.8), (0.5, 0.815), (0.42, 0.8), (0.34, 0.75),
+             (0.27, 0.64), (0.245, 0.5)]
+    pen.poly(outer + inner, beard, None)
+    pen.line(outer, INK, 0.008)
+    pen.line(inner, INK, 0.008)
+    pen.line(curve((0.42, 0.69), (0.58, 0.69), 0.03), INK, 0.011)
+
+
+def bartender(pen):
+    """The bartender: bright eyes, one brow cocked, a waxed handlebar moustache, a grin."""
+    blush(pen, (200, 100, 80, 40))
+    eyes(pen, squint=0.72, size=0.046)
+    brows(pen, inner_y=0.38, outer_y=0.37, thick=0.026, bend=0.012, lift=(0.0, 0.025))
+    nose(pen)
+    stache = (48, 34, 26, 255)
+    for s in (-1, 1):
+        pts = [(0.5, 0.645), (0.5 + s * 0.06, 0.648), (0.5 + s * 0.13, 0.665), (0.5 + s * 0.175, 0.66),
+               (0.5 + s * 0.2, 0.635), (0.5 + s * 0.197, 0.612), (0.5 + s * 0.185, 0.61),
+               (0.5 + s * 0.183, 0.635), (0.5 + s * 0.165, 0.648), (0.5 + s * 0.12, 0.682),
+               (0.5 + s * 0.06, 0.678), (0.5, 0.672)]
+        pen.poly(pts, stache, INK, 0.007)
+    pen.line(curve((0.44, 0.712), (0.56, 0.712), 0.022), INK, 0.01)
+
+
+FACES = {"drover": drover, "kid": kid, "grizzled": grizzled, "gunsmith": gunsmith, "sheriff": sheriff,
+         "clerk": clerk, "saddler": saddler, "farmer": farmer, "bartender": bartender}
 
 
 def main():

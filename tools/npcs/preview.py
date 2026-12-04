@@ -21,7 +21,7 @@ R6 frames for the player gear (Tables.GearMesh is built for R15 parts):
   hip       the leg's top front-outer corner, as gear.py's preview
 
 Run (Blender 5.1, headless, from the repo root; outfits.py and faces.py first):
-  blender -b --factory-startup --python tools/npcs/preview.py -- <outdir> [views=hero,turn,compare,crowd]
+  blender -b --factory-startup --python tools/npcs/preview.py -- <outdir> [views=hero,turn,compare,crowd,lineup,town]
 """
 import math
 import os
@@ -45,7 +45,7 @@ import template as T  # noqa: E402
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = os.path.abspath(ARGS[0]) if ARGS else os.path.join(HERE, "out")
 VIEWS = next((a.split("=", 1)[1].split(",") for a in ARGS[1:] if a.startswith("views=")),
-             ["hero", "turn", "compare", "crowd"])
+             ["hero", "turn", "compare", "crowd", "lineup", "town"])
 SAMPLES = 64
 
 ART = os.path.join(REPO, "art", "npcs")
@@ -53,7 +53,7 @@ GEAR_GLB = os.path.join(REPO, "art", "gear", "Gear.glb")
 
 # ---------------------------------------------------------------- R6 layout (Roblox axes, feet on y = 0)
 HEAD_CENTRE = (0.0, 4.5, 0.0)
-HEAD_R = 0.601212  # classic head.mesh
+HEAD_R = props.CLASSIC_HEAD_R
 HEAD_WIDTH = 2 * 0.5989
 FACE_SPAN = 1.2  # the face picture covers this square on the front of the head
 SHOULDER_Y, HIP_Y = 3.5, 2.0
@@ -79,9 +79,16 @@ HOLSTER_GUN = (0.15, 0.05, 0.0)  # Tables.GearMesh holster.gun
 GUN_WOOD = (96, 58, 36)
 GUN_STEEL = (64, 66, 74)
 # Where the NPC-only props ride: their frame's origin and the part they move with.
+HEAD_TOP = (HEAD_CENTRE[0], HEAD_CENTRE[1] + HEAD_R, HEAD_CENTRE[2])
 PROP_RIDES = {
-    "bowler": ((HEAD_CENTRE[0], HEAD_CENTRE[1] + HEAD_R, HEAD_CENTRE[2]), "Head"),
+    "bowler": (HEAD_TOP, "Head"),
+    "flat_hat": (HEAD_TOP, "Head"),
+    "straw_hat": (HEAD_TOP, "Head"),
+    "eyeshade": (HEAD_TOP, "Head"),
+    "hair": (HEAD_TOP, "Head"),
+    "hair_parted": (HEAD_TOP, "Head"),
     "hammer": ((-0.6, 1.84, -0.58), "LeftLeg"),  # on the apron's loop over the left thigh
+    "towel": ((0.0, 0.0, 0.0), "Torso"),  # built in the body's own frame
 }
 
 TO_B = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox <-> Blender axes (its own inverse)
@@ -569,6 +576,42 @@ def view_crowd(gear):
     render(tag, coll, (0, 10, -46), (0, 2.2, 3), 50, (1600, 900))
 
 
+TOWN_ROLES = ("sheriff", "clerk", "saddler", "farmer", "bartender")
+LINEUP_GAP = 4.6  # R6 arms span 4 studs
+
+
+def view_lineup():
+    """The town roles side by side: from the front, the back and three-quarters."""
+    for tag, yaw in (("lineup_front", 0), ("lineup_back", 180), ("lineup_34", 35)):
+        coll = new_collection(tag)
+        for i, key in enumerate(TOWN_ROLES):
+            build_npc(key, (LINEUP_GAP * (2 - i), 0, 0), yaw, coll)
+        render(tag, coll, (0, 3.2, -31), (0, 2.8, 0), 50, (2400, 1000))
+
+
+TOWN = [  # (npc, position, yaw, pose)
+    ("sheriff", (-1, 0, -3), 10, None),
+    ("bartender", (-10, 0, 6), 30, None),
+    ("clerk", (7, 0, 7), -25, None),
+    ("farmer", (12, 0, -1), -70, WALK),
+    ("saddler_b", (-14, 0, -2), 60, None),
+    ("drover", (3.5, 0, 2), 160, {k: -v for k, v in WALK.items()}),
+    ("gunsmith", (-5, 0, 10), 15, None),
+    ("farmer_b", (-6, 0, 1), 120, WALK),
+    ("clerk_b", (15, 0, 9), -40, None),
+    ("sheriff_b", (9, 0, -6), -15, WALK),
+    ("bartender_b", (-15, 0, 11), 50, None),
+    ("saddler", (1, 0, 12), 0, None),
+]
+
+
+def view_town():
+    coll = new_collection("town")
+    for key, at, yaw, pose in TOWN:
+        build_npc(key, at, yaw, coll, pose=pose)
+    render("town", coll, (0, 11, -50), (0, 2.2, 3), 50, (1800, 1000))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     setup_scene()
@@ -583,6 +626,10 @@ def main():
     if "crowd" in VIEWS:
         view_crowd(True)
         view_crowd(False)
+    if "lineup" in VIEWS:
+        view_lineup()
+    if "town" in VIEWS:
+        view_town()
 
 
 main()
