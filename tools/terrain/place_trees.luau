@@ -27,7 +27,11 @@ local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local InsertService = game:GetService("InsertService")
 local ServerStorage = game:GetService("ServerStorage")
 
-local TREES_ASSET = 130843986517203 -- "Desert Trees" (Trees.glb, 2026-12-03)
+-- "Desert Trees v2" (Trees.glb, 2026-12-03): colour + normal maps, so it loads
+-- as a SurfaceAppearance (matte, bark scales catch the light). v1 was colour
+-- only (MeshPart.TextureID on SmoothPlastic), which looked plastic; switching
+-- the part's Material (Concrete etc.) barely changed that, the texture covers it.
+local TREES_ASSET = 137629009223967
 local TAG = "DesertTree"
 local SEED = 20261204
 local EDGE = 960
@@ -240,8 +244,8 @@ local function tryPlace(kind: string, x: number, z: number, free: boolean?): boo
 	tree.CanQuery = false
 	tree.CanTouch = false
 	tree.CastShadow = true
-	tree.Color = Color3.new(1, 1, 1) -- the colour map draws it
-	tree.Material = Enum.Material.SmoothPlastic
+	tree.Color = Color3.new(1, 1, 1) -- the SurfaceAppearance draws it
+	tree.Material = Enum.Material.Wood -- sounds only: the SurfaceAppearance covers the look
 	tree:SetAttribute("Offset", nil)
 	tree:SetAttribute("Kind", kind)
 	CollectionService:AddTag(tree, TAG)

@@ -31,9 +31,11 @@ from plantlib import *  # noqa: E402,F401,F403
 ONLY = next((a[5:].split(",") for a in ARGS[1:] if a.startswith("only=")), None)
 
 # ---------------------------------------------------------------- palette (sRGB 0..255)
-JOSHUA = dict(deep=(50, 82, 70), mid=(94, 130, 96), light=(158, 178, 118), tip=(204, 202, 138))
-JOSHUA_BARK = dict(dark=(84, 72, 60), mid=(132, 116, 92), light=(178, 160, 124))
-SHAG_C = dict(dark=(98, 82, 60), light=(190, 166, 116))
+# Joshua v2 (user 2026-12-03: "make the joshua tree not plastic looking"): dusty olive
+# leaves instead of blue-teal, grey-brown bark painted as overlapping scales.
+JOSHUA = dict(deep=(72, 82, 44), mid=(128, 138, 70), light=(182, 182, 100), tip=(222, 212, 148))
+JOSHUA_BARK = dict(dark=(52, 43, 36), mid=(110, 95, 76), light=(166, 148, 116))
+SHAG_C = dict(dark=(70, 57, 43), light=(184, 160, 110))
 COTTON = dict(deep=(58, 82, 54), mid=(100, 126, 72), light=(154, 166, 96), top=(194, 192, 124))
 COTTON_BARK = dict(dark=(76, 68, 62), mid=(128, 118, 104), light=(182, 172, 152))
 
@@ -261,12 +263,39 @@ def tree_material(name, kind):
 
     # bark: plates split by long vertical furrows (noise stretched up the trunk)
     B = JOSHUA_BARK if kind == "joshua" else COTTON_BARK
-    stretched = g.vec("MULTIPLY", pos, (2.4, 2.4, 0.28))
-    furrow = g.ss(0.5, 0.62, g.noise(stretched, 1.6, 3.0))
-    bark = g.lerp(rgb(B["mid"]), rgb(B["light"]), g.math("MULTIPLY", g.ss(0.42, 0.62, g.noise(pos, 2.2, 2.0)), 0.7))
-    bark = g.lerp(bark, rgb(B["light"]), g.math("MULTIPLY", up, 0.5))
-    bark = g.lerp(bark, rgb(B["dark"]), g.math("MULTIPLY", furrow, 0.85))
-    bark = g.lerp(bark, rgb(B["dark"]), g.math("MULTIPLY", under, 0.4))
+    if kind == "joshua":
+        # overlapping scales (old leaf bases), each its own tone, lit at the top and
+        # shadowed where the scale above overlaps it; dark gaps between; fine fibres
+        cell = (1 / 0.34, 1 / 0.34, 1 / 0.46)
+        vp = g.vec("MULTIPLY", pos, cell)
+        edges = g.node("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", voronoi_dimensions="3D")
+        g.feed(vp, edges.inputs["Vector"])
+        edges.inputs["Scale"].default_value = 1.0
+        cells = g.node("ShaderNodeTexVoronoi", feature="F1", voronoi_dimensions="3D")
+        g.feed(vp, cells.inputs["Vector"])
+        cells.inputs["Scale"].default_value = 1.0
+        gap = g.ss(0.12, 0.02, edges.outputs["Distance"])
+        _, _, cz = g.split(cells.outputs["Position"])
+        _, _, vz = g.split(vp)
+        lift = g.ss(-0.45, 0.4, g.math("SUBTRACT", vz, cz))  # 0 at a scale's foot, 1 at its top
+        rnd_c, _, _ = g.split(cells.outputs["Color"])
+        fibre = g.noise(g.vec("MULTIPLY", pos, (14.0, 14.0, 1.1)), 1.0, 2.0, 0.6)
+        bark = g.lerp(rgb(B["mid"]), rgb(B["light"]), g.math("MULTIPLY", lift, 0.75))
+        bark = g.vec("SCALE", bark, scale=g.math("ADD", 0.84, g.math("MULTIPLY", rnd_c, 0.3)))
+        bark = g.vec("SCALE", bark, scale=g.math("ADD", 0.9, g.math("MULTIPLY", fibre, 0.2)))
+        bark = g.lerp(bark, rgb(B["light"]), g.math("MULTIPLY", up, 0.35))
+        bark = g.lerp(bark, rgb(B["dark"]), g.math("MULTIPLY", gap, 0.9))
+        bark = g.lerp(bark, rgb(B["dark"]), g.math("MULTIPLY", under, 0.45))
+        bark_height = g.math("ADD", g.math("MULTIPLY", g.math("SUBTRACT", 1.0, gap), g.math("ADD", 0.5, g.math("MULTIPLY", lift, 0.5))),
+                             g.math("MULTIPLY", fibre, 0.15))
+    else:
+        stretched = g.vec("MULTIPLY", pos, (2.4, 2.4, 0.28))
+        furrow = g.ss(0.5, 0.62, g.noise(stretched, 1.6, 3.0))
+        bark = g.lerp(rgb(B["mid"]), rgb(B["light"]), g.math("MULTIPLY", g.ss(0.42, 0.62, g.noise(pos, 2.2, 2.0)), 0.7))
+        bark = g.lerp(bark, rgb(B["light"]), g.math("MULTIPLY", up, 0.5))
+        bark = g.lerp(bark, rgb(B["dark"]), g.math("MULTIPLY", furrow, 0.85))
+        bark = g.lerp(bark, rgb(B["dark"]), g.math("MULTIPLY", under, 0.4))
+        bark_height = g.math("SUBTRACT", 1.0, furrow)
     bark = g.lerp(bark, rgb(SAND), g.ss(0.3, -0.3, z))  # sand dusting the foot
 
     if kind == "joshua":
@@ -274,10 +303,17 @@ def tree_material(name, kind):
         leaf = g.lerp(rgb(L["deep"]), rgb(L["mid"]), g.ss(0.0, 0.5, t))
         leaf = g.lerp(leaf, rgb(L["light"]), g.math("MULTIPLY", g.ss(0.45, 0.9, t), g.math("ADD", 0.45, g.math("MULTIPLY", up, 0.5))))
         leaf = g.lerp(leaf, rgb(L["tip"]), g.ss(0.88, 1.0, t))
-        shag = g.lerp(rgb(SHAG_C["dark"]), rgb(SHAG_C["light"]), g.math("ADD", g.math("MULTIPLY", t, 0.75),
-                                                                        g.math("MULTIPLY", tone, 0.25)))
+        # a few darker leaves in each rosette, so it isn't one smooth colour
+        leaf = g.vec("SCALE", leaf, scale=g.math("ADD", 0.86, g.math("MULTIPLY", tone, 0.2)))
+        # dead leaves: straw tips, dark bases, fibrous stripes down their length
+        straw = g.noise(g.vec("MULTIPLY", pos, (34.0, 34.0, 2.5)), 1.0, 2.0, 0.5)
+        shag = g.lerp(rgb(SHAG_C["dark"]), rgb(SHAG_C["light"]), g.math("ADD", g.math("MULTIPLY", t, 0.7),
+                                                                        g.math("MULTIPLY", tone, 0.2)))
+        shag = g.vec("SCALE", shag, scale=g.math("ADD", 0.82, g.math("MULTIPLY", straw, 0.36)))
         col = g.lerp(bark, leaf, is_part(LEAF))
         col = g.lerp(col, shag, is_part(SHAG))
+        surface = g.lerp(bark_height, g.math("MULTIPLY", straw, 0.6), is_part(SHAG))
+        surface = g.lerp(surface, g.math("MULTIPLY", g.noise(g.vec("SCALE", pos, scale=24.0), 1.0, 1.0), 0.3), is_part(LEAF))
     else:
         L = COTTON
         leaf = g.lerp(rgb(L["deep"]), rgb(L["mid"]), g.ss(0.0, 0.55, t))
@@ -290,19 +326,27 @@ def tree_material(name, kind):
         leaf = g.vec("SCALE", leaf, scale=g.math("ADD", 0.95, g.math("ADD", g.math("MULTIPLY", mot, 0.16),
                                                                        g.math("MULTIPLY", tone, 0.08))))
         col = g.lerp(bark, leaf, is_part(LEAF))
+        surface = g.lerp(bark_height, (0.5, 0.5, 0.5), is_part(LEAF))
     dark = g.lerp(rgb(B["dark"]), rgb(L["deep"]), is_part(LEAF))  # crevices: bark-dark, or leaf-deep in a clump
     col = g.lerp(col, dark, g.math("MULTIPLY", cavity, 0.55))
     gam = g.node("ShaderNodeGamma")
     g.feed(col, gam.inputs["Color"])
     gam.inputs["Gamma"].default_value = 2.2
     g.feed(gam.outputs["Color"], bsdf.inputs["Base Color"])
-    bsdf.inputs["Roughness"].default_value = 0.85
+    # the bump the normal map carries (v2): scales, fibres, straw; so the game draws
+    # the tree matte through a SurfaceAppearance instead of shiny SmoothPlastic
+    bump = g.node("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 1.0
+    bump.inputs["Distance"].default_value = 0.035
+    g.feed(surface, bump.inputs["Height"])
+    g.feed(bump.outputs["Normal"], bsdf.inputs["Normal"])
+    bsdf.inputs["Roughness"].default_value = 0.9
     return m
 
 
 TREES = (
     # name, builder, paint, map size
-    ("JoshuaTree", joshua_tree, "joshua", 512),
+    ("JoshuaTree", joshua_tree, "joshua", 1024),
     ("Cottonwood", cottonwood, "cottonwood", 1024),
 )
 
@@ -313,12 +357,12 @@ for name, build, kind, size in TREES:
     obj = build()
     paint = tree_material(name, kind)
     sk.unwrap(obj, margin=0.01)
-    bake(obj, paint, size=size, normal=False)
+    bake(obj, paint, size=size, normal=True)
     co = np.array([v.co[:] for v in obj.data.vertices])
     P = np.stack((-co[:, 0], co[:, 2], co[:, 1]), axis=1)
     lo, hi = P.min(axis=0), P.max(axis=0)
     STATS[name] = {"size": [round(float(x), 3) for x in hi - lo], "boxCentreAboveGround": round(float((lo[1] + hi[1]) / 2), 3),
-                   "sink": SINK, "triangles": lk.triangles(obj), "mapSize": size, "maps": [f"{name}_Color.png"]}
+                   "sink": SINK, "triangles": lk.triangles(obj), "mapSize": size, "maps": [f"{name}_Color.png", f"{name}_Normal.png"]}
     print(name, STATS[name])
     OBJ[name] = obj
 

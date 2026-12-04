@@ -8,9 +8,10 @@
     "boxCentreAboveGround": 5.988,
     "sink": 0.35,
     "triangles": 3018,
-    "mapSize": 512,
+    "mapSize": 1024,
     "maps": [
-      "JoshuaTree_Color.png"
+      "JoshuaTree_Color.png",
+      "JoshuaTree_Normal.png"
     ]
   },
   "Cottonwood": {
@@ -24,7 +25,8 @@
     "triangles": 4436,
     "mapSize": 1024,
     "maps": [
-      "Cottonwood_Color.png"
+      "Cottonwood_Color.png",
+      "Cottonwood_Normal.png"
     ]
   }
 }
