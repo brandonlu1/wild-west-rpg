@@ -83,6 +83,19 @@ local Remotes: { [string]: Spec } = {
 		perMinute = 30,
 		note = "Search, list, buy; limited per player per minute",
 	},
+
+	-- Screens (placeholder UI for every surface in Shared/Screens; UiBridge on the server)
+	UiIntents = {
+		kind = "Event",
+		from = "client",
+		perMinute = 240,
+		note = "(requestId, intent, payload): a button on a screen, e.g. 'Gunsmith.Buy' {id = 'Peacekeeper'}; the server checks the payload against Shared/Screens and answers on UiPush",
+	},
+	UiPush = {
+		kind = "Event",
+		from = "server",
+		note = "('result', requestId, ok, error) per intent; ('open', id, data), ('set', id, data), ('close', id), ('toast', text, tone), ('moment', text, sub)",
+	},
 }
 
 return Remotes
