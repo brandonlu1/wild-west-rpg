@@ -41,7 +41,8 @@ return function(t)
 		Energy.step(c, now + E.delay * 0.5, 0.05, false)
 		expect.equal(Energy.get(c), 0)
 		local t2 = now + E.delay
-		while Energy.get(c) < E.recover - 1 do
+		-- up to one step short of `recover`: still winded
+		while Energy.get(c) + E.regain * 0.05 < E.recover do
 			t2 += 0.05
 			Energy.step(c, t2, 0.05, false)
 		end
