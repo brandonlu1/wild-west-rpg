@@ -43,8 +43,8 @@ SETS: dict[str, dict[str, str]] = {
     "shotgun": {"ShotgunWood": "wood", "ShotgunSteel": "gunmetal"},
     "conductor_cap": {"ConductorCap": "cap", "CapBand": "cap_band", "CapBadge": "brass"},
     "headband": {"Headband": "headband"},
-    "hair_braids": {"HairBraids": "hair"},
-    "hair_knot": {"HairKnot": "hair"},
+    "scout_hair": {"ScoutHair": "hair", "BraidWraps": "headband"},
+    "weaver_hair": {"WeaverHair": "hair", "HairTie": "yarn"},
 }
 
 GEAR_COLOURS: dict[str, RGB] = {
@@ -52,7 +52,7 @@ GEAR_COLOURS: dict[str, RGB] = {
     "trim": (42, 27, 19), "belt": (50, 32, 21), "brass": (214, 170, 90), "wood": (132, 88, 52),
     "straw": (214, 184, 118), "ribbon": (140, 52, 40), "visor": (58, 112, 78), "hair": (58, 40, 30),
     "towel": (232, 228, 214), "bonnet": (220, 210, 186), "book": (28, 24, 24), "gunmetal": (70, 72, 78),
-    "cap": (36, 44, 66), "cap_band": (22, 20, 22), "headband": (58, 78, 120),
+    "cap": (36, 44, 66), "cap_band": (22, 20, 22), "headband": (58, 78, 120), "yarn": (236, 230, 214),
 }
 GANG_RED: RGB = (150, 40, 34)  # outfits.GANG_RED, on the outlaws' hat bands and masks
 GEAR_COLOURS["mask"] = GANG_RED
@@ -120,6 +120,6 @@ NPCS: dict[str, Npc] = {
     "deputy": Npc("deputy", "deputy", "brown", ("cattleman", "boots", "gunbelt", "holster", "shotgun"),
                   {"felt": (120, 92, 64), "band": (60, 40, 28)}),
     "conductor": Npc("conductor", "conductor", "ruddy", ("conductor_cap",)),
-    "scout": Npc("scout", "scout", "tan", ("headband", "hair_braids"), {"hair": (24, 20, 18)}),
-    "weaver": Npc("weaver", "weaver", "brown", ("hair_knot",), {"hair": (22, 18, 16)}),
+    "scout": Npc("scout", "scout", "tan", ("headband", "scout_hair"), {"hair": (24, 20, 18)}),
+    "weaver": Npc("weaver", "weaver", "brown", ("weaver_hair",), {"hair": (22, 18, 16)}),
 }

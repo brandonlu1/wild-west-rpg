@@ -15,7 +15,7 @@ import math
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 import loftkit as lk
 
@@ -244,12 +244,15 @@ PART_DEPTH = 0.03
 PART_WIDTH = 0.07  # radians either side of the parting line
 
 
-def _hair_shell(bm, part=None, back=-0.62, front=-0.2, lift=0.035, top_lift=0.06, n_a=36, n_k=9):
+def _hair_shell(bm, part=None, back=-0.62, front=-0.2, lift=0.035, top_lift=0.06, n_a=36, n_k=9,
+                ridges=None, tips=None):
     """Short slicked hair: a shell over the top and back of the classic head. The
     hairline sits high at the front and low at the back; the first ring touches the
     skin so the hair grows out of the head instead of floating on it. `part` (an
     angle round the head, -pi/2 = the front) combs a parting from the hairline
-    toward the crown, the hair lifted a little either side of it."""
+    toward the crown, the hair lifted a little either side of it. `ridges(a, t, x, z)`
+    raises the surface into clumps of hair (a = angle round the head, t = 0 at the
+    hairline to 1 at the crown); `tips(a)` drops the hairline into points."""
     r_head = CLASSIC_HEAD_R
     rings = []
     for k in range(n_k + 1):
@@ -258,7 +261,7 @@ def _hair_shell(bm, part=None, back=-0.62, front=-0.2, lift=0.035, top_lift=0.06
         for i in range(n_a):
             a = 2 * math.pi * i / n_a
             front_w = max(0.0, -math.sin(a))
-            hairline = back + (front - back) * front_w ** 1.3
+            hairline = back + (front - back) * front_w ** 1.3 - (tips(a) if tips else 0.0)
             y = hairline * (1 - t)
             off = HAIR_SKIN_GAP if k == 0 else lift + (top_lift - lift) * t
             if part is not None and k > 0:
@@ -266,6 +269,8 @@ def _hair_shell(bm, part=None, back=-0.62, front=-0.2, lift=0.035, top_lift=0.06
                 fade = min(1.0, max(0.0, (0.9 - t) / 0.3))
                 off += 0.015 * front_w * (1 - t)
                 off = max(HAIR_SKIN_GAP, off - PART_DEPTH * math.exp(-(da / PART_WIDTH) ** 2) * fade)
+            if ridges and k > 0:
+                off += ridges(a, t, math.cos(a), math.sin(a))
             r = head_radius(y + r_head) + off
             ring.append(bm.verts.new(lk.to_blender((r * math.cos(a), y + 0.5 * top_lift * t, r * math.sin(a)))))
         rings.append(ring)
@@ -530,35 +535,94 @@ def headband():
     return {"Headband": lk.finish("Headband", bm)}
 
 
-def hair_braids():
-    """Long hair parted in the middle and worn in two braids hanging in front of the shoulders."""
-    bm = bmesh.new()
-    _hair_shell(bm, **LONG_HAIR)
-    for s in (-1, 1):
-        path = [Vector((s * 0.56, -0.72, 0.05)), Vector((s * 0.56, -1.02, -0.42)), Vector((s * 0.52, -1.68, -0.62))]
-        links = 9
-        for k in range(links):
-            t = k / (links - 1)
-            p = path[0].lerp(path[1], t * 2) if t < 0.5 else path[1].lerp(path[2], (t - 0.5) * 2)
-            lk.ball(bm, tuple(p), 0.085 - 0.03 * t, segs=10)
-    return {"HairBraids": lk.finish("HairBraids", bm)}
+# ---------------------------------------------------------------- Native hair (head frame)
+def ellipsoid(bm, centre, radii, rotation=None, segs=10):
+    """An ellipsoid (Roblox axes): `radii` along x, y, z, then turned by `rotation`
+    (a 3x3 matrix in Roblox axes)."""
+    m = bmesh.ops.create_uvsphere(bm, u_segments=segs, v_segments=max(6, segs // 2), radius=1.0)
+    rot = rotation or Matrix.Identity(3)
+    for v in m["verts"]:
+        p = Vector((-v.co.x * radii[0], v.co.z * radii[1], v.co.y * radii[2]))  # Blender -> Roblox, scaled
+        v.co = lk.to_blender(Vector(centre) + rot @ p)
 
 
-def hair_knot():
-    """Long hair gathered into a knot at the nape, bound in the middle (head frame)."""
-    bm = bmesh.new()
-    _hair_shell(bm, **LONG_HAIR)
+def along(path, t):
+    """The point and direction at share t of the way along a polyline."""
+    pts = [Vector(p) for p in path]
+    lengths = [(b - a).length for a, b in zip(pts, pts[1:])]
+    target = t * sum(lengths)
+    for (a, b), length in zip(zip(pts, pts[1:]), lengths):
+        if target <= length or (a, b) == (pts[-2], pts[-1]):
+            u = min(1.0, target / length) if length else 0.0
+            return a.lerp(b, u), (b - a).normalized()
+        target -= length
+
+
+def braid(bm, path, width=0.08, links=16, tilt=0.5):
+    """A three-strand braid along a path: pairs of lobes crossing left and right,
+    each tilted along the braid, thinning toward the end."""
+    for k in range(links):
+        t = k / (links - 1)
+        p, ahead = along(path, t)
+        side = (Vector((1, 0, 0)) - ahead * ahead.x).normalized()
+        facing = ahead.cross(side).normalized()
+        s = 1 if k % 2 == 0 else -1
+        w = width * (1 - 0.35 * t)
+        long_axis = (ahead * math.cos(tilt) + side * (s * math.sin(tilt))).normalized()
+        across = long_axis.cross(facing).normalized()
+        rot = Matrix((across, long_axis, facing)).transposed()
+        ellipsoid(bm, p + side * (s * w * 0.4), (w * 0.8, w * 1.55, w * 0.75), rot)  # long enough to overlap
+
+
+SCOUT_CLUMPS = 22  # locks of hair round the head; n_a below is a multiple so each lock gets 6 columns
+SCOUT_BRAID = [(0.6, -0.78, 0.05), (0.6, -1.0, -0.3), (0.58, -1.12, -0.58), (0.55, -1.75, -0.64)]
+
+
+def scout_hair():
+    """Long hair parted in the middle, falling in locks over the ears, worn in two
+    braids hanging in front of the shoulders, wrapped in cloth top and bottom."""
+    hair = bmesh.new()
+
+    def lock(a):
+        return (0.5 + 0.5 * math.cos(SCOUT_CLUMPS * a)) ** 2
+
+    _hair_shell(hair, **{**LONG_HAIR, "n_a": SCOUT_CLUMPS * 6},
+                ridges=lambda a, t, x, z: 0.02 * lock(a) * (1 - 0.6 * t),
+                tips=lambda a: 0.05 * lock(a) ** 1.5 * max(0.0, 1 - 1.5 * max(0.0, -math.sin(a))))
+    wraps = bmesh.new()
     for s in (-1, 1):
-        lk.ball(bm, (s * 0.08, -0.66, 0.6), 0.13, segs=12)
-    cylinder(bm, (0.0, -0.75, 0.6), (0.0, -0.57, 0.6), 0.07, segments=12)
-    return {"HairKnot": lk.finish("HairKnot", bm)}
+        path = [(s * x, y, z) for x, y, z in SCOUT_BRAID]
+        braid(hair, path)
+        end, ahead = along(path, 1.0)
+        ellipsoid(hair, end + ahead * 0.05, (0.035, 0.07, 0.035))  # the tuft below the last wrap
+        for t in (0.14, 0.88):
+            p, ahead = along(path, t)
+            cylinder(wraps, p - ahead * 0.05, p + ahead * 0.05, 0.068, segments=12)
+    return {"ScoutHair": lk.finish("ScoutHair", hair), "BraidWraps": lk.finish("BraidWraps", wraps)}
+
+
+WEAVER_COMB = 0.11  # studs between the combed-back ridges
+
+
+def weaver_hair():
+    """Hair combed back from a center part and gathered at the nape in the
+    traditional Dine bun: folded in a figure eight, bound round the middle with yarn."""
+    hair = bmesh.new()
+    _hair_shell(hair, **{**LONG_HAIR, "n_a": 120, "back": -0.7},
+                ridges=lambda a, t, x, z: 0.012 * (0.5 + 0.5 * math.cos(2 * math.pi * x * CLASSIC_HEAD_R / WEAVER_COMB))
+                * (1 - 0.5 * t))
+    for y in (-0.54, -0.83):
+        ellipsoid(hair, (0.0, y, 0.68), (0.18, 0.12, 0.1), segs=14)
+    yarn = bmesh.new()
+    cylinder(yarn, (0.0, -0.735, 0.68), (0.0, -0.635, 0.68), 0.095, segments=16)
+    return {"WeaverHair": lk.finish("WeaverHair", hair), "HairTie": lk.finish("HairTie", yarn)}
 
 
 BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,
             "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel,
             "hair_bun": hair_bun, "hair_braid": hair_braid, "sunbonnet": sunbonnet, "mask": bandana_mask,
             "arm_bandana": arm_bandana, "bible": bible, "shotgun": shotgun, "conductor_cap": conductor_cap,
-            "headband": headband, "hair_braids": hair_braids, "hair_knot": hair_knot}
+            "headband": headband, "scout_hair": scout_hair, "weaver_hair": weaver_hair}
 
 
 def build(set_name):

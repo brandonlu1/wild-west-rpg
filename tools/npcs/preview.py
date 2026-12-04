@@ -98,8 +98,8 @@ PROP_RIDES = {
     "shotgun": ((0.0, 0.0, 0.0), "Torso"),
     "conductor_cap": (HEAD_TOP, "Head"),
     "headband": (HEAD_TOP, "Head"),
-    "hair_braids": (HEAD_TOP, "Head"),
-    "hair_knot": (HEAD_TOP, "Head"),
+    "scout_hair": (HEAD_TOP, "Head"),
+    "weaver_hair": (HEAD_TOP, "Head"),
     "hammer": ((-0.6, 1.84, -0.58), "LeftLeg"),  # on the apron's loop over the left thigh
     "towel": ((0.0, 0.0, 0.0), "Torso"),  # built in the body's own frame
 }
@@ -636,6 +636,16 @@ def view_town():
     render("town", coll, (0, 11, -50), (0, 2.2, 3), 50, (1800, 1000))
 
 
+def view_closeup(tag, roles, turns):
+    """Heads and shoulders up close, for hair and hats."""
+    n = len(roles)
+    for name, yaw in turns:
+        coll = new_collection(f"{tag}_{name}")
+        for i, key in enumerate(roles):
+            build_npc(key, (LINEUP_GAP * ((n - 1) / 2 - i), 0, 0), yaw, coll)
+        render(f"{tag}_{name}", coll, (0, 4.9, -7.5), (0, 4.4, 0), 40, (1600, 900))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     setup_scene()
@@ -660,6 +670,8 @@ def main():
         view_lineup("women", WOMEN)
     if "frontier" in VIEWS:
         view_lineup("frontier", FRONTIER, (("front", 0), ("34", 35), ("back", 180)))
+    if "native_hair" in VIEWS:
+        view_closeup("native_hair", ("scout", "weaver"), (("front", 25), ("back", 155)))
     if "town" in VIEWS:
         view_town()
 
