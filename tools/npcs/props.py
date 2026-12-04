@@ -380,9 +380,80 @@ def bar_towel():
     return {"BarTowel": lk.finish("BarTowel", bm)}
 
 
+# ---------------------------------------------------------------- bandana mask (head frame)
+MASK_OFFSET = 0.03  # how far the cloth stands off the head
+
+
+def bandana_mask(n_a=48, n_k=8):
+    """An outlaw's bandana tied over the nose and mouth, all the way round the head:
+    the top edge runs just under the eyes and rises toward the knot at the back,
+    the bottom edge hangs to a point over the chin, the cloth falls straight below
+    the jaw, and a knot with two tails sits at the back."""
+    bm = bmesh.new()
+    r_head = CLASSIC_HEAD_R
+    rings = []
+    for k in range(n_k + 1):
+        t = k / n_k
+        ring = []
+        for i in range(n_a):
+            a = 2 * math.pi * i / n_a
+            front, back = max(0.0, -math.sin(a)), max(0.0, math.sin(a))
+            point = min(1.0, max(0.0, (front - 0.55) / 0.45))
+            top, bottom = -0.04 + 0.1 * back, -0.33 - 0.3 * point  # heights above the head's centre
+            yc = top + (bottom - top) * t
+            r = max(head_radius(yc), r_head) + MASK_OFFSET + 0.03 * point * t
+            ring.append(bm.verts.new(lk.to_blender((r * math.cos(a), yc - r_head, r * math.sin(a)))))
+        rings.append(ring)
+    for ra, rb in zip(rings, rings[1:]):
+        for i in range(n_a):
+            bm.faces.new((ra[i], ra[(i + 1) % n_a], rb[(i + 1) % n_a], rb[i]))
+    knot_y, knot_z = -0.12 - r_head, r_head + MASK_OFFSET + 0.04
+    lk.ball(bm, (0.0, knot_y, knot_z), 0.07, segs=10)
+    for s in (-1, 1):
+        for k in range(1, 4):
+            lk.ball(bm, (s * (0.03 + 0.025 * k), knot_y - 0.07 * k, knot_z + 0.005 * k), 0.045 - 0.006 * k, segs=8)
+    return {"BandanaMask": lk.finish("BandanaMask", bm)}
+
+
+ARM_CENTRE = (-1.5, 3.0, 0.0)  # the R6 left arm (body frame)
+ARM_BAND_Y = (3.36, 3.58)
+
+
+def arm_bandana(n=40, squareness=6.0):
+    """A bandana knotted round the left upper arm (body frame): a cloth ring hugging
+    the square R6 arm, the knot and two tails on its front outer corner."""
+    bm = bmesh.new()
+    cx, _, cz = ARM_CENTRE
+    y0, y1 = ARM_BAND_Y
+
+    def around(a, half):
+        c, s = math.cos(a), math.sin(a)
+        e = 2 / squareness
+        return cx + half * math.copysign(abs(c) ** e, c), cz + half * math.copysign(abs(s) ** e, s)
+    profile = [(0.535, y0), (0.545, (y0 + y1) / 2), (0.535, y1), (0.5, y1), (0.5, y0)]
+    rings = []
+    for half, y in profile:
+        ring = []
+        for i in range(n):
+            x, z = around(2 * math.pi * i / n, half)
+            ring.append(bm.verts.new(lk.to_blender((x, y, z))))
+        rings.append(ring)
+    for ra, rb in zip(rings, rings[1:] + rings[:1]):
+        for i in range(n):
+            bm.faces.new((ra[i], ra[(i + 1) % n], rb[(i + 1) % n], rb[i]))
+    knot = (cx - 0.5, (y0 + y1) / 2, cz - 0.5)
+    lk.ball(bm, knot, 0.075, segs=10)
+    for s in (-1, 1):
+        for k in range(1, 4):
+            lk.ball(bm, (knot[0] - 0.02, knot[1] - 0.07 * k, knot[2] + s * (0.03 + 0.02 * k) - 0.02), 0.045 - 0.006 * k,
+                    segs=8)
+    return {"ArmBandana": lk.finish("ArmBandana", bm)}
+
+
 BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,
             "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel,
-            "hair_bun": hair_bun, "hair_braid": hair_braid, "sunbonnet": sunbonnet}
+            "hair_bun": hair_bun, "hair_braid": hair_braid, "sunbonnet": sunbonnet, "mask": bandana_mask,
+            "arm_bandana": arm_bandana}
 
 
 def build(set_name):

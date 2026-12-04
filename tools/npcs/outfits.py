@@ -1005,6 +1005,19 @@ def chaps(c: Canvas, fabric: Fabric, p: dict, top: float = 1.98, hem: float = 1.
         mark(c, lambda f, y=y: leg_outer(f) and dist3(f, (f.x.mean(), y, 0.22)) < 0.032, p["button"])
 
 
+def armband(c: Canvas, colour: RGB, p: dict, arm: str = "LeftArm", y: float = 3.42):
+    """A bandana knotted round the upper arm: a band all round, the knot and two
+    tails on the outer side."""
+    outer = "left" if arm == "LeftArm" else "right"
+    lay(c, lambda f: f.part == arm and f.side in SIDES and (f.y >= y) & (f.y < y + 0.13),
+        plain(colour, 0.03), Look(outline=0.5))
+    for f_side_tail in (-1, 1):
+        lay(c, lambda f, s=f_side_tail: f.part == arm and f.side == outer and (f.y < y + 0.02) & (f.y > y - 0.26)
+            & (np.abs(f.z - s * (0.04 + 0.12 * (y - f.y))) < 0.035), plain(colour, 0.03), Look(outline=0.5))
+    lay(c, lambda f: f.part == arm and f.side == outer and (np.hypot(f.z / 0.06, (f.y - y - 0.06) / 0.06) < 1),
+        dim(plain(colour), 0.85), Look(outline=0.5))
+
+
 def necktie(c: Canvas, colour: RGB, top: float = 3.92, bottom: float = 3.15):
     """A long tie: knot at the collar, the blade widening to a point."""
     lay(c, lambda f: f.part == "Torso" and front(f) and (np.abs(f.x) < 0.05 - 0.012 * (top - f.y) / 0.08)
@@ -1175,13 +1188,18 @@ OUTFITS = {
         "vest": (40, 70, 56), "stripe": (20, 36, 28), "chain": (206, 206, 212), "tie": (30, 26, 24),
         "apron": (226, 218, 198), "trousers": (66, 56, 48), "shoes": (36, 28, 22)}),
     # Outlaws for the quest (user, 2026-12-04: "stop bandits and gunslingers and gangsters").
+    # Three bandits, one per place the bandana goes (user, 2026-12-04: "one with the mask,
+    # one with the bandana around the neck, and one with it around their arm").
     "bandit": Outfit("bandit", {
-        "style": "poncho", "shirt": (150, 132, 108), "trousers": (112, 92, 66), "boots": (60, 40, 28),
-        "poncho": ((120, 64, 40), (64, 40, 28), (176, 150, 110), GANG_RED, (64, 40, 28)),
+        "style": "poncho", "bandana": "mask", "shirt": (150, 132, 108), "trousers": (112, 92, 66),
+        "boots": (60, 40, 28), "poncho": ((120, 64, 40), (64, 40, 28), (176, 150, 110), GANG_RED, (64, 40, 28)),
         "fringe": (176, 150, 110)}),
     "bandit_b": Outfit("bandit", {
-        "style": "chaps", "shirt": (96, 88, 80), "vest": (54, 40, 30), "chaps": (98, 64, 40),
+        "style": "chaps", "bandana": "neck", "shirt": (96, 88, 80), "vest": (54, 40, 30), "chaps": (98, 64, 40),
         "trousers": (80, 72, 62), "boots": (52, 34, 24)}),
+    "bandit_c": Outfit("bandit", {
+        "style": "duster", "bandana": "arm", "shirt": (120, 110, 96), "coat": (138, 118, 88),
+        "coat_button": (60, 48, 36), "trousers": (70, 62, 54), "boots": (58, 38, 26)}),
     "gunslinger": Outfit("gunslinger", {
         "shirt": (36, 34, 36), "shirt_dark": (20, 20, 22), "vest": (24, 22, 22), "button": (200, 202, 208),
         "trousers": (60, 58, 60), "boots": (30, 24, 20)}),
@@ -1310,12 +1328,31 @@ def paint_bandit(shirt: Canvas, pants: Canvas, p: dict, seed: int):
     cowboy_boots(pants, leather(p["boots"], seed + 1), p)
     for i, spot in enumerate(((0.5, 1.15, -0.5), (-0.5, 1.2, -0.5), (0.5, 1.3, 0.5))):
         blotch(pants, spot, 0.2, 0.84, seed + 10 + i)
-    if p["style"] == "poncho":
+    style = p["style"]
+    if style == "poncho":
         poncho(shirt, blanket(p["poncho"], (0.16, 0.05, 0.08, 0.05, 0.05)), p["fringe"])
-    else:
+    elif style == "chaps":
         vest(shirt, leather(p["vest"], seed, 0.1), p)
-        bandolier(shirt, p)
         chaps(pants, leather(p["chaps"], seed + 2, 0.12), p)
+    elif style == "duster":
+        duster = leather(p["coat"], seed + 3, 0.08)
+        long_coat(shirt, pants, duster, p)
+        grime(shirt, seed + 30, spots=((0.8, 2.5, -0.5), (-0.7, 2.4, -0.5), (0.0, 2.8, 0.5)))
+        for i, spot in enumerate(((0.75, 1.3, 0.5), (-0.75, 1.25, 0.5), (0.85, 1.4, -0.5))):
+            blotch(pants, spot, 0.22, 0.82, seed + 40 + i)
+    else:
+        raise ValueError(f"unknown bandit style {style!r}")
+    # Where the gang's red bandana goes: over the face (the mask is a 3D piece
+    # plus the face picture), round the neck, or knotted round the left arm.
+    wear = p["bandana"]
+    if wear == "neck":
+        bandana(shirt, plain(GANG_RED, 0.03), p)
+    elif wear == "arm":
+        armband(shirt, GANG_RED, p)
+    elif wear != "mask":
+        raise ValueError(f"unknown bandana placement {wear!r}")
+    if style == "chaps":
+        bandolier(shirt, p)
 
 
 def paint_gunslinger(shirt: Canvas, pants: Canvas, p: dict, seed: int):

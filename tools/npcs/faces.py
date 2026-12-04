@@ -301,12 +301,31 @@ def bandit(pen):
     bandana_mask(pen)
 
 
+def snarl(pen):
+    pen.line([(0.43, 0.72), (0.48, 0.705), (0.53, 0.712), (0.58, 0.69)], INK, 0.011)
+    pen.poly([(0.535, 0.708), (0.55, 0.703), (0.548, 0.72), (0.537, 0.722)], (236, 228, 210, 255))
+
+
 def bandit_scar(pen):
-    """A second bandit: one eye under a scar, the same red mask."""
+    """The bandit who wears his bandana round his neck: a scar over one eye, stubble, a snarl."""
+    stubble(pen, colour=(54, 42, 34, 75), seed=31)
     eyes(pen, squint=0.5, size=0.05, tilt=0.1)
     brows(pen, inner_y=0.415, outer_y=0.38, thick=0.034, bend=-0.01)
     pen.line([(0.36, 0.33), (0.4, 0.52)], (150, 90, 80, 170), 0.012)
-    bandana_mask(pen)
+    nose(pen)
+    snarl(pen)
+
+
+def bandit_patch(pen):
+    """The bandit with the bandana on his arm: a patch over one eye, a hard squint, stubble."""
+    stubble(pen, colour=(54, 42, 34, 75), seed=37)
+    s = -1  # the open eye
+    pen.poly(lens(0.5 + s * EYE_X, EYE_Y, 0.05, 0.05, 0.4, 0.45), INK)
+    pen.line([(0.2, 0.33), (0.5 + EYE_X, EYE_Y), (0.84, 0.56)], INK, 0.013)
+    pen.ellipse((0.5 + EYE_X, EYE_Y + 0.005), 0.07, 0.058, INK)
+    brows(pen, inner_y=0.42, outer_y=0.375, thick=0.036, bend=-0.012)
+    nose(pen)
+    pen.line(curve((0.44, 0.72), (0.57, 0.71), -0.012), INK, 0.011)
 
 
 def gunslinger(pen):
@@ -390,7 +409,8 @@ def cowgirl(pen):
 
 FACES = {"drover": drover, "kid": kid, "grizzled": grizzled, "gunsmith": gunsmith, "sheriff": sheriff,
          "clerk": clerk, "saddler": saddler, "farmer": farmer, "bartender": bartender,
-         "bandit": bandit, "bandit_scar": bandit_scar, "gunslinger": gunslinger, "gangster": gangster,
+         "bandit": bandit, "bandit_scar": bandit_scar, "bandit_patch": bandit_patch, "gunslinger": gunslinger,
+         "gangster": gangster,
          "waitress": waitress, "pioneer": pioneer, "teacher": teacher, "cowgirl": cowgirl}
 
 

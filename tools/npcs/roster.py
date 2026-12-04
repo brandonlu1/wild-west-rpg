@@ -37,6 +37,8 @@ SETS: dict[str, dict[str, str]] = {
     "hair_bun": {"HairBun": "hair"},
     "hair_braid": {"HairBraid": "hair"},
     "sunbonnet": {"Sunbonnet": "bonnet"},
+    "mask": {"BandanaMask": "mask"},
+    "arm_bandana": {"ArmBandana": "mask"},
 }
 
 GEAR_COLOURS: dict[str, RGB] = {
@@ -45,7 +47,8 @@ GEAR_COLOURS: dict[str, RGB] = {
     "straw": (214, 184, 118), "ribbon": (140, 52, 40), "visor": (58, 112, 78), "hair": (58, 40, 30),
     "towel": (232, 228, 214), "bonnet": (220, 210, 186),
 }
-GANG_RED: RGB = (150, 40, 34)  # outfits.GANG_RED, on the outlaws' hat bands
+GANG_RED: RGB = (150, 40, 34)  # outfits.GANG_RED, on the outlaws' hat bands and masks
+GEAR_COLOURS["mask"] = GANG_RED
 
 
 @dataclass(frozen=True)
@@ -85,8 +88,12 @@ NPCS: dict[str, Npc] = {
     "bartender": Npc("bartender", "bartender", "fair", ("hair_parted", "towel"), {"hair": (30, 24, 20)}),
     "bartender_b": Npc("bartender_b", "bartender", "tan", ("hair_parted", "towel"), {"hair": (88, 60, 40)}),
     # Outlaws for the quest: all wear the gang's red.
-    "bandit": Npc("bandit", "bandit", "tan", COWHAND_GEAR, {"felt": (92, 76, 60), "band": GANG_RED}),
+    # Bandits: the gang's bandana over the face (3D mask; the face picture keeps a drawn
+    # one for when the 3D pieces drop away at distance), round the neck, or on the arm.
+    "bandit": Npc("bandit", "bandit", "tan", COWHAND_GEAR + ("mask",), {"felt": (92, 76, 60), "band": GANG_RED}),
     "bandit_b": Npc("bandit_b", "bandit_scar", "brown", COWHAND_GEAR, {"felt": (58, 48, 40), "band": GANG_RED}),
+    "bandit_c": Npc("bandit_c", "bandit_patch", "ruddy", COWHAND_GEAR + ("arm_bandana",),
+                    {"felt": (104, 96, 86), "band": GANG_RED}),
     "gunslinger": Npc("gunslinger", "gunslinger", "fair", ("flat_hat", "boots", "gunbelt", "twin_holsters"),
                       {"felt": (28, 26, 26), "band": (170, 172, 178), "belt": (30, 24, 20)}),
     "gunslinger_b": Npc("gunslinger_b", "gunslinger", "tan", ("flat_hat", "boots", "gunbelt", "twin_holsters"),

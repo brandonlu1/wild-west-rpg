@@ -92,6 +92,8 @@ PROP_RIDES = {
     "hair_bun": (HEAD_TOP, "Head"),
     "hair_braid": (HEAD_TOP, "Head"),
     "sunbonnet": (HEAD_TOP, "Head"),
+    "mask": (HEAD_TOP, "Head"),
+    "arm_bandana": ((0.0, 0.0, 0.0), "LeftArm"),  # built in the body's own frame
     "hammer": ((-0.6, 1.84, -0.58), "LeftLeg"),  # on the apron's loop over the left thigh
     "towel": ((0.0, 0.0, 0.0), "Torso"),  # built in the body's own frame
 }
@@ -586,7 +588,8 @@ TOWN_ROLES = ("sheriff", "clerk", "saddler", "farmer", "bartender")
 LINEUP_GAP = 4.6  # R6 arms span 4 studs
 
 
-OUTLAWS = ("bandit", "bandit_b", "gunslinger", "gunslinger_b", "gangster", "gangster_b")
+BANDITS = ("bandit", "bandit_b", "bandit_c")
+OUTLAWS = BANDITS + ("gunslinger", "gunslinger_b", "gangster", "gangster_b")
 WOMEN = ("waitress", "waitress_b", "pioneer", "pioneer_b", "teacher", "cowgirl")
 LINEUP_DISTANCE = 31  # camera distance for five NPCs; more NPCs pull it back in proportion
 
@@ -644,6 +647,8 @@ def main():
         view_lineup("lineup", TOWN_ROLES, (("front", 0), ("back", 180), ("34", 35)))
     if "outlaws" in VIEWS:
         view_lineup("outlaws", OUTLAWS)
+    if "bandits" in VIEWS:  # the three bandanas from the angles that show the mask wrapping round
+        view_lineup("bandits", BANDITS, (("front", 0), ("34", 40), ("side", 90), ("back", 180)))
     if "women" in VIEWS:
         view_lineup("women", WOMEN)
     if "town" in VIEWS:
