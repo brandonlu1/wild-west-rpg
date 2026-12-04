@@ -56,6 +56,12 @@ local Remotes: { [string]: Spec } = {
 		perMinute = 60,
 		note = "The Legendary test panel: (key) the Brand to carry; Studio or the game's owner only",
 	},
+	DemoWarp = {
+		kind = "Event",
+		from = "client",
+		perMinute = 60,
+		note = "The demo key (B): (index) the Shared.Tables.DemoStations spot to jump to; Studio or the game's owner only",
+	},
 
 	-- Trading and auctions
 	TradeRequests = {
