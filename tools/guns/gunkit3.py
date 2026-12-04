@@ -124,6 +124,13 @@ def material(role):
         bsdf.inputs["Coat Roughness"].default_value = 0.12
     if f.get("film") and "Thin Film Thickness" in bsdf.inputs:
         bsdf.inputs["Thin Film Thickness"].default_value = f["film"]
+    if f.get("transmit"):
+        # Cut gems: clear coloured glass that catches the light.
+        bsdf.inputs["Transmission Weight"].default_value = f["transmit"]
+        bsdf.inputs["IOR"].default_value = 1.75
+    if f.get("emit"):
+        bsdf.inputs["Emission Color"].default_value = srgb(f["color"])
+        bsdf.inputs["Emission Strength"].default_value = f["emit"]
     coords = _node(nt, "ShaderNodeTexCoord", (-900, 0))
     if f.get("mottle"):
         noise = _node(nt, "ShaderNodeTexNoise", (-650, 200))
@@ -777,8 +784,9 @@ def _mesh_corners():
     return pts
 
 
-def render_side(path, res_x=1600, margin=1.06):
-    """Flat side view, orthographic, gun's right side to camera, muzzle to the right."""
+def render_side(path, res_x=1600, margin=1.06, front=0.0):
+    """Flat side view, orthographic, gun's right side to camera, muzzle to the right.
+    `front` keeps that fraction of the front softbox (0 hides it)."""
     scene = bpy.context.scene
     pts = _mesh_corners()
     ys = [p.y for p in pts]
@@ -797,14 +805,17 @@ def render_side(path, res_x=1600, margin=1.06):
     scene.collection.objects.link(obj)
     scene.camera = obj
     scene.render.filepath = path
-    # Square-on, the flat sides would mirror the front softbox and wash out; the
-    # three-quarter view keeps it.
-    front = scene.objects.get("SoftFront")
-    if front:
-        front.hide_render = True
+    # Square-on, the flat sides would mirror the front softbox at full power and wash
+    # out; the three-quarter view keeps it.
+    box = scene.objects.get("SoftFront")
+    power = box.data.energy if box else 0.0
+    if box:
+        box.data.energy = power * front
+        box.hide_render = front <= 0
     bpy.ops.render.render(write_still=True)
-    if front:
-        front.hide_render = False
+    if box:
+        box.data.energy = power
+        box.hide_render = False
 
 
 def render_hero(path, res=(1600, 1000), direction=(1.0, 0.62, 0.42), lens=70, fill=1.0):
