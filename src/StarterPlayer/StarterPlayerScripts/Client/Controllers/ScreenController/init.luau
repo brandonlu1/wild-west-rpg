@@ -102,7 +102,9 @@ type Entry = { spec: any, root: GuiObject, panel: any?, body: any? }
 local controllers: any -- every other controller, by name (set in init)
 local localPlayer = Players.LocalPlayer
 local isDev = RunService:IsStudio() or localPlayer.UserId == game.CreatorId
-local SHOW_HUD_SAMPLES = RunService:IsStudio() -- every hud bit with its sample until a backend fills it
+-- Off: all 18 hud samples at once covered the whole screen (user, 2026-12-03:
+-- "i cant see anything"). F6, All HUD samples, still turns them on.
+local SHOW_HUD_SAMPLES = false
 
 local dataOf: { [string]: any } = {} -- what the server last sent, by surface
 local shown: { [string]: Entry } = {} -- everything on screen, by surface
