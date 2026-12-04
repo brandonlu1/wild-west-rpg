@@ -19,15 +19,18 @@
 	territory render (8.78 studs a px), L(px, py) = the launch-region render
 	(2.93 studs a px).
 
-	  north (-z)   Timberline (forest, Silver Lake) | Boot Hill (dry bluffs) | Lost Mountains (peaks, snow)
-	  middle       Tallgrass (prairie)              | Dustwater + Salt Flats | Iron Line (rolling hills)
-	  south (+z)   Badlands (terraced hoodoos)      | San Lazaro (green river valley) | Saguaro Basin (desert, red buttes)
+	BIOMES (2026-12-04): seed-grown, not a 3x3 grid (see "biomes" below):
+	pines, prairie, sagebrush, salt flats, red rock mesas, badlands, saguaro
+	desert, granite highlands, and the malpais of the Dead Man's Zone round the
+	crater; four dry ranges on the edges (Sawtooth Sierra north, Red Rock Range
+	east, Ponderosa Ridges west, Sundown Cliffs south). No snow: the user wants
+	only land the Old West had. The plan: claude.ai/artifact/3RNZizXW5B4ATNo86qUd4G.
 
 	The map sits so the Dustwater already built is where the doc puts it, on
-	the Sweetwater River at the west edge of the Salt Flats. Everything the
-	game already uses near the spawn (the town, the rail, the test dens and
-	boss arenas, the look-test street, the monster preview floor) stays on
-	flat ground at y = 0 (FLAT).
+	the Sweetwater River at the west edge of the Salt Flats. Only Dustwater's
+	footprint (its buildings and sample track) stays flat at y = 0 (DUSTWATER).
+	Shared places (the Dead Man's Zone, Hollow Mesa and its cave) come from
+	Shared/Tables/WorldMap, which this tool requires, so sync it first.
 
 	HOW: like Roblox's own terrain generator: a noise height field per biome,
 	blended at the borders, landforms stamped on top (mesas, the crater, the
@@ -37,7 +40,7 @@
 	point up to the surface, nothing deeper (less memory; nothing sees under).
 
 	RUN: paste the whole file into execute_luau (Edit). It starts a background
-	job and returns at once; workspace attribute TerritoryProgress goes 0 to 1
+	job and returns at once (or drive it in steps, below); workspace attribute TerritoryProgress goes 0 to 1
 	and TerritoryReport holds the summary. Running again clears the terrain
 	first. At the end the old grey Baseplate is hidden (kept, so nothing that
 	names it breaks).
@@ -47,6 +50,12 @@
 	                             terrain (see "props" below; same attributes)
 	  _G.TerritoryPreview = 128  writes nothing, returns a top-down sample for
 	                             territory_preview.py (picture beside the doc)
+	  _G.TerritoryStep = { first = k, count = n, clear = bool }
+	                             builds chunks k .. k + n - 1 (row by row, 0
+	                             based) right away and returns; clear wipes the
+	                             terrain first. For a driver outside Studio:
+	                             Edit-mode background threads can stall while
+	                             Studio is in the background.
 
 	Timberline's trees are cottonwood groves for now: the cottonwood is about
 	4,400 triangles, too heavy for a real forest; a light pine is the next
@@ -54,6 +63,30 @@
 ]]
 
 local Terrain = workspace.Terrain
+
+-- _G.TerritoryNoYield: run straight through without task.wait, for a driver
+-- calling from outside (Edit-mode threads that yield may never resume)
+local NO_YIELD = _G.TerritoryNoYield == true
+_G.TerritoryNoYield = nil
+local function breathe()
+	if not NO_YIELD then
+		task.wait()
+	end
+end
+
+-- Studio caches require() per session; a clone reads an edited WorldMap fresh
+local function freshRequire(module)
+	local sandbox = Instance.new("Folder")
+	sandbox.Name = "TerritorySandbox"
+	local copy = module:Clone()
+	copy.Parent = sandbox
+	sandbox.Parent = game:GetService("ServerStorage")
+	local ok, result = pcall(require, copy)
+	sandbox:Destroy()
+	assert(ok, result)
+	return result
+end
+local WorldMap = freshRequire(game:GetService("ReplicatedStorage").Shared.Tables.WorldMap)
 
 local SIZE = 12288
 local CX, CZ = 1380, -692 -- the map's middle (the launch region's middle)
@@ -88,7 +121,7 @@ local COLOURS = {
 	[LEAFY] = { 106, 134, 62 },
 	[ROCK] = { 128, 117, 106 },
 	[SLATE] = { 94, 90, 92 },
-	[BASALT] = { 66, 62, 74 },
+	[BASALT] = { 46, 42, 48 }, -- near-black lava rock (the malpais, the crater floor)
 	[SALT] = { 238, 233, 220 },
 	[MUD] = { 108, 88, 66 },
 	[SNOW] = { 236, 242, 248 },
@@ -148,29 +181,67 @@ local function terrace(h, step, sharp)
 	return (base + ss(1 - sharp, 1, q - base)) * step
 end
 
--- ---------------------------------------------------------------- regions (biomes)
-local TIMBER, BOOT, PEAKS, PRAIRIE, LAUNCH, IRON, BADLANDS, LAZARO, SAGUARO = 1, 2, 3, 4, 5, 6, 7, 8, 9
-local GRID = { { TIMBER, BOOT, PEAKS }, { PRAIRIE, LAUNCH, IRON }, { BADLANDS, LAZARO, SAGUARO } }
-local BLEND = 0.045 -- share of the map each side of a region border (about 550 studs)
+-- what the current chunk can touch (cullFor sets it; ALL, below, covers the whole map)
+local F
+
+-- ---------------------------------------------------------------- biomes
+-- User, 2026-12-04: "lets make the map biomes more dynamic instead of a 3x3
+-- grid" and "i want to only have landscape that was in the wild west" (so no
+-- snow). Biomes grow from seed points as a weighted Voronoi: each seed claims
+-- ground in proportion to its size and noise bends every border, so patches
+-- come in many shapes and sizes and interlock. Heights blend over a wide band
+-- (BLEND_H), the top material over a narrow, dithered one (DITHER). Four dry
+-- ranges stand on the edges, and the malpais of the Dead Man's Zone
+-- (WorldMap) lies round the crater.
+local PINES, PRAIRIE, SAGE, SALTLAND, MESA, BADLANDS, SAGUARO, GRANITE, MALPAIS = 1, 2, 3, 4, 5, 6, 7, 8, 9
+local SIERRA, REDROCK, RIDGES, CLIFFS = 10, 11, 12, 13 -- the edge ranges: north, east, west, south
+
+-- plan px, biome, size; the plan page's mock (wild-west-rpg-tools/biomes.py) uses the same list
+local SEED_PLAN = {
+	{ 230, 270, PINES, 1.25 }, { 420, 190, PINES, 0.8 }, { 1110, 230, PINES, 0.75 }, { 1230, 430, PINES, 0.55 },
+	{ 1235, 905, PINES, 0.32 }, { 1010, 1180, PINES, 0.22 }, -- pine islands on desert high ground
+	{ 230, 650, PRAIRIE, 1.3 }, { 330, 880, PRAIRIE, 0.95 }, { 1060, 760, PRAIRIE, 0.85 }, { 1230, 640, PRAIRIE, 0.65 },
+	{ 560, 660, SAGE, 1.0 }, { 600, 930, SAGE, 0.85 }, { 470, 1040, SAGE, 0.7 }, { 560, 400, SAGE, 0.75 },
+	{ 1150, 860, SAGE, 0.7 }, { 940, 1000, SAGE, 0.6 }, { 330, 420, SAGE, 0.35 }, { 1180, 560, SAGE, 0.3 },
+	{ 760, 790, SALTLAND, 0.95 }, { 880, 860, SALTLAND, 0.55 },
+	{ 700, 1060, MESA, 1.0 }, { 860, 1140, MESA, 0.8 }, { 1270, 1180, MESA, 0.85 }, { 440, 580, MESA, 0.3 },
+	{ 200, 1150, BADLANDS, 1.2 }, { 660, 210, BADLANDS, 0.8 }, { 380, 1210, BADLANDS, 0.55 },
+	{ 1100, 1000, SAGUARO, 1.05 }, { 1170, 1260, SAGUARO, 0.8 }, { 980, 1260, SAGUARO, 0.7 }, { 980, 860, SAGUARO, 0.3 },
+	{ 1250, 160, GRANITE, 1.0 }, { 990, 120, GRANITE, 0.65 },
+}
+local SEEDS = {}
+for _, s in SEED_PLAN do
+	local p = T(s[1], s[2])
+	table.insert(SEEDS, { x = p[1], z = p[2], b = s[3], w = s[4], id = #SEEDS + 1 })
+end
+-- math.noise swings about a third of its nominal range, so the amplitudes are large
+local WARP = { { 1400, 2985, 3 }, { 950, 965, 2 }, { 260, 307, 2 } } -- amplitude, scale, octaves (studs)
+local WARP_REACH = 2650 -- the most the warp can move a point, rounded up
+local BLEND_H = 180 -- studs: how far heights blend across a border
+local DITHER = 60 -- studs: how far materials interleave across a border
+-- Border noise: each of the few nearest seeds gets its own noise added to its
+-- distance, so every border wiggles on its own; the big warp alone leaves the
+-- border between two like-sized seeds nearly straight (probed 2026-12-04).
+local NEAREST = 4 -- seeds that can own or blend into a spot
+local BORDER = 1400 -- studs of border wobble before math.noise's damping
+local BORDER_SCALE = 650
 
 local HEIGHT = {
-	[TIMBER] = function(x, z)
+	[PINES] = function(x, z)
 		return 70 + 80 * fbm(x, z, 1100, 3, 11) + 30 * fbm(x, z, 380, 2, 12)
-	end,
-	[BOOT] = function(x, z)
-		return 34 + 70 * ridged(x, z, 900, 3, 21) + 14 * fbm(x, z, 300, 2, 22)
-	end,
-	[PEAKS] = function(x, z)
-		return 150 + 560 * ridged(x, z, 1500, 5, 31) + 30 * fbm(x, z, 260, 2, 32)
 	end,
 	[PRAIRIE] = function(x, z)
 		return 14 + 24 * fbm(x, z, 1500, 3, 41) + 8 * fbm(x, z, 420, 2, 42)
 	end,
-	[LAUNCH] = function(x, z)
-		return 5 + 10 * fbm(x, z, 800, 3, 51) + 3 * fbm(x, z, 220, 2, 52)
+	[SAGE] = function(x, z)
+		return 12 + 22 * fbm(x, z, 1300, 3, 61) + 7 * fbm(x, z, 400, 2, 62)
 	end,
-	[IRON] = function(x, z)
-		return 22 + 32 * fbm(x, z, 1300, 3, 61) + 10 * fbm(x, z, 400, 2, 62)
+	[SALTLAND] = function(x, z)
+		return 2 + 2 * fbm(x, z, 900, 2, 51)
+	end,
+	[MESA] = function(x, z)
+		local tables = fbm(x, z, 1230, 2, 102) -- where the flat-topped tables stand
+		return 20 + 14 * fbm(x, z, 1000, 3, 101) + 85 * ss(0.17, 0.22, tables)
 	end,
 	[BADLANDS] = function(x, z)
 		local h = 36 + 70 * fbm(x, z, 900, 3, 71)
@@ -180,72 +251,160 @@ local HEIGHT = {
 		end
 		return terrace(h, 14, 0.3)
 	end,
-	[LAZARO] = function(x, z)
-		return 7 + 10 * fbm(x, z, 1200, 3, 81) + 4 * fbm(x, z, 350, 2, 82)
-	end,
 	[SAGUARO] = function(x, z)
-		return 9 + 12 * fbm(x, z, 1300, 3, 91) + 5 * fbm(x, z, 400, 2, 92)
+		return 9 + 12 * fbm(x, z, 1300, 3, 91) + 5 * fbm(x, z, 400, 2, 92) + 60 * ss(0.40, 0.45, fbm(x, z, 1050, 2, 93))
+	end,
+	[GRANITE] = function(x, z)
+		return 110 + 360 * ridged(x, z, 1500, 5, 31) + 30 * fbm(x, z, 260, 2, 32)
+	end,
+	[MALPAIS] = function(x, z)
+		-- lava flows: lobes ending in low steps, sharp pressure ridges, broken
+		-- crust (seen flat and dull from the trail, 2026-12-04)
+		local flows = terrace(26 + 22 * fbm(x, z, 650, 3, 111), 7, 0.55)
+		local ridges = 30 * ridged(x, z, 220, 3, 112) ^ 1.6
+		return flows + ridges + 4 * noise(x / 18, z / 18, 113)
 	end,
 }
 -- top, sub (under the top two voxels), cliff (steep faces)
 local MATS = {
-	[TIMBER] = { LEAFY, GROUND, ROCK },
-	[BOOT] = { SAND, STRATA, STRATA },
-	[PEAKS] = { ROCK, ROCK, SLATE },
+	[PINES] = { LEAFY, GROUND, ROCK },
 	[PRAIRIE] = { GRASS, GROUND, GROUND },
-	[LAUNCH] = { SAND, STRATA, STRATA },
-	[IRON] = { SAND, GROUND, ROCK },
+	[SAGE] = { SAND, GROUND, STRATA },
+	[SALTLAND] = { SALT, SAND, SANDSTONE },
+	[MESA] = { SAND, STRATA, STRATA },
 	[BADLANDS] = { SAND, STRATA, STRATA },
-	[LAZARO] = { SAND, GROUND, SANDSTONE },
 	[SAGUARO] = { SAND, STRATA, STRATA },
+	[GRANITE] = { ROCK, ROCK, SLATE },
+	[MALPAIS] = { BASALT, BASALT, BASALT },
+	[SIERRA] = { ROCK, ROCK, SLATE },
+	[REDROCK] = { SANDSTONE, STRATA, STRATA },
+	[RIDGES] = { LEAFY, GROUND, ROCK },
+	[CLIFFS] = { SAND, STRATA, STRATA },
 }
 
-local function axisWeights(t)
-	local a = ss(1 / 3 - BLEND, 1 / 3 + BLEND, t)
-	local b = ss(2 / 3 - BLEND, 2 / 3 + BLEND, t)
-	return 1 - a, a - b, b
-end
-
--- the blended biome height, the strongest biome, and the edge ridge
-local function biome(x, z)
-	local u = (x - X0) / SIZE + 0.035 * noise(x / 1800, z / 1800, 101.3) + 0.012 * noise(x / 500, z / 500, 102.9)
-	local v = (z - Z0) / SIZE + 0.035 * noise(x / 1800, z / 1800, 103.7) + 0.012 * noise(x / 500, z / 500, 104.1)
-	local c1, c2, c3 = axisWeights(u)
-	local r1, r2, r3 = axisWeights(v)
-	local cw, rw = { c1, c2, c3 }, { r1, r2, r3 }
-	local h, best, bestW = 0, LAUNCH, -1
-	for r = 1, 3 do
-		local wr = rw[r]
-		if wr > 0.001 then
-			for c = 1, 3 do
-				local w = wr * cw[c]
-				if w > 0.001 then
-					local b = GRID[r][c]
-					h += w * HEIGHT[b](x, z)
-					-- dither the border so materials interleave instead of meeting on a line
-					local jitter = w + 0.12 * noise(x / 70, z / 70, b * 9.1)
-					if jitter > bestW then
-						bestW, best = jitter, b
-					end
-				end
-			end
+-- The edge ranges (the plan page draws the same shapes): how far each reaches
+-- in from its side in plan px, by position t along the side (0 to 1); how
+-- tall it stands; how sharp its inner foot is (the south is a cliff wall).
+local EDGES = {
+	{ b = SIERRA, tall = 420, sharp = 0.7, depth = function(t)
+		return 110 + 120 * math.max(0, (t - 0.72) / 0.28)
+	end },
+	{ b = REDROCK, tall = 380, sharp = 0.7, depth = function(t)
+		return 105 + 120 * math.max(0, (0.28 - t) / 0.28)
+	end },
+	{ b = RIDGES, tall = 300, sharp = 0.7, depth = function()
+		return 100
+	end },
+	{ b = CLIFFS, tall = 200, sharp = 0.2, depth = function(t)
+		return 55 + 45 * t
+	end },
+}
+-- the strongest side's weight (0 outside, 1 deep in) and its index
+local function edgeWeight(x, z)
+	local u, v = (x - X0) / SIZE, (z - Z0) / SIZE
+	local along = { { v, u }, { 1 - u, v }, { u, v }, { 1 - v, u } } -- share of the map in from the side, position along it
+	local best, bi = 0, 1
+	for i, e in EDGES do
+		local d, t = along[i][1] * 1400, along[i][2]
+		local D = e.depth(t) + 16 * math.sin(t * 23 + (i - 1) * 1.7) + 9 * math.sin(t * 57 + (i - 1) * 3.1)
+		local w = ss(D, D * (1 - e.sharp), d)
+		if w > best then
+			best, bi = w, i
 		end
 	end
-	-- the world's edge: a ring of high ground (the rivers cut gorges through it)
-	local d = math.min(x - X0, X0 + SIZE - x, z - Z0, Z0 + SIZE - z)
-	if d < 560 then
-		local e = ss(560, 0, d)
-		h += 360 * e ^ 1.4 * (0.75 + 0.5 * noise(x / 300, z / 300, 5.5))
+	return best, bi
+end
+
+local function warped(x, z)
+	local wx, wz = x, z
+	for i, w in WARP do
+		wx += w[1] * fbm(x, z, w[2], w[3], 200 + i * 10)
+		wz += w[1] * fbm(x, z, w[2], w[3], 300 + i * 10)
+	end
+	return wx, wz
+end
+
+-- the blended height and the biome that owns the spot
+local function biome(x, z)
+	local wx, wz = warped(x, z)
+	local seeds = F.seeds or SEEDS
+	-- the NEAREST seeds by weighted distance, closest first
+	local near, nearD = {}, {}
+	for _, sd in seeds do
+		local d = math.sqrt((wx - sd.x) ^ 2 + (wz - sd.z) ^ 2) / sd.w
+		if #near < NEAREST or d < nearD[#near] then
+			local k = math.min(#near + 1, NEAREST)
+			while k > 1 and nearD[k - 1] > d do
+				near[k], nearD[k] = near[k - 1], nearD[k - 1]
+				k -= 1
+			end
+			near[k], nearD[k] = sd, d
+		end
+	end
+	local nearest = math.huge
+	for k, sd in near do
+		nearD[k] += BORDER * fbm(x, z, BORDER_SCALE, 3, sd.id * 13.7) / sd.w
+		nearest = math.min(nearest, nearD[k])
+	end
+	local weightOf, total = {}, 0
+	local best, bestD = SAGE, math.huge
+	for k, sd in near do
+		local over = (nearD[k] - nearest) * sd.w -- roughly studs past the border
+		if over < BLEND_H * 3 then
+			local w = math.exp(-over / BLEND_H)
+			weightOf[sd.b] = (weightOf[sd.b] or 0) + w
+			total += w
+		end
+		local dithered = nearD[k] + DITHER * noise(x / 70, z / 70, sd.b * 9.1) / sd.w
+		if dithered < bestD then
+			bestD, best = dithered, sd.b
+		end
+	end
+	local h = 0
+	for b, w in weightOf do
+		h += w / total * HEIGHT[b](x, z)
+	end
+
+	-- the malpais round the crater
+	local zq = WorldMap.deadMansDepth(x, z)
+	if zq < 1.15 then
+		h = lerp(h, HEIGHT[MALPAIS](x, z), ss(1.15, 0.95, zq))
+		if zq < 1 + 0.04 * noise(x / 60, z / 60, 31.7) then
+			best = MALPAIS
+		end
+	end
+
+	-- the edge ranges (the rivers cut gorges through them)
+	local e, side = edgeWeight(x, z)
+	if e > 0 then
+		local range = EDGES[side]
+		local lift
+		if range.b == CLIFFS then
+			lift = range.tall * e * (0.85 + 0.3 * fbm(x, z, 600, 2, 130))
+			lift = terrace(lift, 22, 0.35)
+		else
+			-- big ridges, then spurs and gullies that grow stronger deeper in, so a
+			-- slope reads as a mountain from the trail, not a smooth hump
+			local rugged = 0.45 + 0.65 * ridged(x, z, 1100, 3, 120 + side)
+				+ e * (0.35 * ridged(x, z, 340, 3, 140 + side) + 0.12 * ridged(x, z, 120, 2, 160 + side))
+			lift = range.tall * e ^ 1.25 * rugged
+			if range.b == SIERRA then
+				lift *= 0.75 + 0.5 * ridged(x, z, 520, 2, 170) ^ 1.5 -- sharper granite crests
+			elseif range.b == REDROCK then
+				lift = terrace(lift, 26, 0.5) -- red rock steps up in ledges
+			end
+		end
+		h += lift
+		if e > 0.3 + 0.12 * noise(x / 80, z / 80, 33.3) then
+			best = range.b
+		end
 	end
 	return h, best
 end
 
 -- ---------------------------------------------------------------- landforms
--- Existing game ground, kept flat at y = 0: the town, the rail and depot, the
--- test dens and boss arenas (Judge water hole (220,-380), snake boss (0,-380),
--- tarantula (150,-120), dens near the spawn), the look-test street and the
--- monster preview floor (495..705).
-local FLAT = { x0 = -230, x1 = 1100, z0 = -470, z1 = 770, fall = 240 }
+-- Dustwater's footprint (its buildings and sample track), kept flat at y = 0
+local DUSTWATER = { x0 = -230, x1 = 1060, z0 = -220, z1 = 210, fall = 200 }
 
 local function rectDist(x, z, r)
 	local dx = math.max(r.x0 - x, 0, x - r.x1)
@@ -253,19 +412,8 @@ local function rectDist(x, z, r)
 	return math.sqrt(dx * dx + dz * dz)
 end
 
--- Salt Flats: the white pan east of town (launch render x 560..1250, y 640..1200)
-local function rectSigned(x, z, r) -- negative inside
-	if x >= r.x0 and x <= r.x1 and z >= r.z0 and z <= r.z1 then
-		return -math.min(x - r.x0, r.x1 - x, z - r.z0, r.z1 - z)
-	end
-	return rectDist(x, z, r)
-end
-local SALTPAN = { x0 = 970, x1 = 2990, z0 = -868, z1 = 772 }
 -- Dunes at the pan's south-east corner (launch render 1090..1260, 980..1170)
 local DUNES = { cx = 2770, cz = 410, rx = 330, rz = 320 }
--- Open range: the grass south of town, between the river and the southern mesas
-local RANGE = { x0 = -300, x1 = 520, z0 = 840, z1 = 1750 }
-
 -- Mesas and buttes: x, z, half-x, half-z, height (launch render, page 3)
 local MESAS = {
 	{ -536, -2051, 103, 278, 120 }, -- north-west, west of the river (10..80, 140..330)
@@ -282,9 +430,12 @@ local MESAS = {
 	{ T(995, 1260)[1], T(995, 1260)[2], 430, 400, 75 },
 	{ T(1165, 1230)[1], T(1165, 1230)[2], 300, 180, 60 },
 	{ T(1195, 1285)[1], T(1195, 1285)[2], 220, 170, 70 },
-	-- Iron Line's east escarpment buttes
-	{ T(1300, 600)[1], T(1300, 600)[2], 300, 520, 110 },
 }
+-- Hollow Mesa, the cave mesa (caves.luau carves its cave)
+do
+	local m = WorldMap.Caves.HollowMesa.mesa
+	table.insert(MESAS, { m.x, m.z, m.halfX, m.halfZ, m.height })
+end
 -- Starfall Crater (launch render centre 1055,375, radius 180 px)
 local CRATER = { x = 2419, z = -1641, r = 530 }
 -- Rattlesnake Canyon: from inside the crater's south wall, south past the trestle and Old Rattler's lair
@@ -363,7 +514,8 @@ local LAKES = {
 -- ---------------------------------------------------------------- the ground (no water)
 local function mesaLift(x, z, m)
 	local dx, dz = math.abs(x - m[1]) / m[3], math.abs(z - m[2]) / m[4]
-	local rn = (dx ^ 3 + dz ^ 3) ^ (1 / 3) * (1 + 0.1 * noise(x / 60, z / 60, m[1] * 0.01))
+	-- a rough outline: a long wobble and a short one, so tables don't read as boxes
+	local rn = (dx ^ 3 + dz ^ 3) ^ (1 / 3) * (1 + 0.16 * noise(x / 160, z / 160, m[1] * 0.01) + 0.07 * noise(x / 45, z / 45, m[2] * 0.01))
 	if rn >= 1.45 then
 		return nil
 	end
@@ -402,13 +554,13 @@ end
 -- What ground() looks at: everything (ALL) when tracing the rivers, only what
 -- is near the current chunk while writing (cullFor), so a column checks a few
 -- features instead of every road and mesa on the map.
-local ALL = { mesas = MESAS, pads = PADS, roads = {}, crater = true, canyon = true, pit = true, dunes = true, salt = true, range = true }
+local ALL = { mesas = MESAS, pads = PADS, roads = {}, crater = true, canyon = true, pit = true, dunes = true }
 for _, r in ROADS do
 	for i = 1, #r - 1 do
 		table.insert(ALL.roads, { r[i], r[i + 1] })
 	end
 end
-local F = ALL
+F = ALL
 
 local function boxHit(x0, z0, x1, z1, bx0, bz0, bx1, bz1)
 	return x1 >= bx0 and x0 <= bx1 and z1 >= bz0 and z0 <= bz1
@@ -443,8 +595,20 @@ local function cullFor(x0, z0, x1, z1)
 	end
 	f.pit = boxHit(x0, z0, x1, z1, PIT.x - 80, PIT.z - 80, PIT.x + 80, PIT.z + 80)
 	f.dunes = boxHit(x0, z0, x1, z1, DUNES.cx - DUNES.rx * 1.35, DUNES.cz - DUNES.rz * 1.35, DUNES.cx + DUNES.rx * 1.35, DUNES.cz + DUNES.rz * 1.35)
-	f.salt = boxHit(x0, z0, x1, z1, SALTPAN.x0 - 270, SALTPAN.z0 - 270, SALTPAN.x1 + 270, SALTPAN.z1 + 270)
-	f.range = boxHit(x0, z0, x1, z1, RANGE.x0 - 100, RANGE.z0 - 100, RANGE.x1 + 100, RANGE.z1 + 100)
+	-- seeds that can own or blend into any spot of the box
+	local cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+	local reach = WARP_REACH + math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2) / 2
+	local farthest = math.huge
+	for _, sd in SEEDS do
+		farthest = math.min(farthest, (math.sqrt((cx - sd.x) ^ 2 + (cz - sd.z) ^ 2) + reach) / sd.w)
+	end
+	f.seeds = {}
+	for _, sd in SEEDS do
+		local near = (math.sqrt((cx - sd.x) ^ 2 + (cz - sd.z) ^ 2) - reach) / sd.w
+		if near <= farthest + (BLEND_H * 3 + DITHER + 2 * BORDER) / sd.w then
+			table.insert(f.seeds, sd)
+		end
+	end
 	return f
 end
 
@@ -460,51 +624,34 @@ local function ground(x, z)
 		if noise(x / 160, z / 160, 8.8) > 0.22 then
 			top = LEAFY
 		end
-	elseif b == IRON then
-		local n = noise(x / 160, z / 160, 8.8)
-		if n > 0.3 then
-			top = GRASS
-		elseif n < -0.15 then
-			top = GROUND
-		end
-	elseif b == TIMBER then
+	elseif b == PINES or b == RIDGES then
 		local n = noise(x / 140, z / 140, 9.9)
 		if n > 0.3 then
 			top = GRASS
 		elseif n < -0.32 then
 			top = GROUND
 		end
-	elseif b == BOOT then
-		if noise(x / 150, z / 150, 6.6) > 0.2 then
+	elseif b == SAGE or b == SAGUARO then
+		if noise(x / 130, z / 130, 7.1) > 0.3 then
 			top = GROUND
 		end
-	elseif b == BADLANDS then
+	elseif b == BADLANDS or b == MESA or b == CLIFFS then
 		if noise(x / 120, z / 120, 6.1) > 0.15 then
 			top = SANDSTONE
 		end
-	elseif b == PEAKS then
-		if h < 240 then
-			top = if noise(x / 120, z / 120, 4.4) > 0 then GROUND else LEAFY
-		elseif h > 520 + 60 * noise(x / 220, z / 220, 2.2) then
-			top = SNOW
+	elseif b == GRANITE or b == SIERRA then
+		if h < 170 + 50 * noise(x / 220, z / 220, 2.2) then
+			top = if noise(x / 120, z / 120, 4.4) > 0 then GROUND else LEAFY -- pines low down
 		end
-	elseif b == SAGUARO or b == LAUNCH then
-		if noise(x / 130, z / 130, 7.1) > 0.33 then
-			top = GROUND
+	elseif b == MALPAIS then
+		local n = noise(x / 45, z / 45, 34.4)
+		if n > 0.3 then
+			top = MUD -- scorched ground between the lava rock
+		elseif n < -0.35 then
+			top = SLATE
 		end
 	end
 
-	-- Salt Flats: the pan, level at 0
-	if F.salt then
-		local sd = rectSigned(x, z, SALTPAN) - 90 * noise(x / 260, z / 260, 12.5)
-		if sd < 160 then
-			local w = ss(160, 0, sd)
-			h = lerp(h, 0, w)
-			if sd < 0 then
-				top, fixedTop = SALT, true
-			end
-		end
-	end
 	-- Dunes
 	if F.dunes then
 		local dx, dz = (x - DUNES.cx) / DUNES.rx, (z - DUNES.cz) / DUNES.rz
@@ -520,10 +667,6 @@ local function ground(x, z)
 			end
 		end
 	end
-	-- Open range grass
-	if F.range and rectSigned(x, z, RANGE) - 80 * noise(x / 200, z / 200, 13.1) < 0 then
-		top = if noise(x / 90, z / 90, 13.7) > 0.25 then LEAFY else GRASS
-	end
 	-- Mesas and buttes
 	for _, m in F.mesas do
 		if math.abs(x - m[1]) < m[3] * 1.6 and math.abs(z - m[2]) < m[4] * 1.6 then
@@ -533,7 +676,9 @@ local function ground(x, z)
 				if base + lift > h then
 					h = base + lift
 					sub, cliff = STRATA, STRATA
-					if onTop then
+					if onTop and b == MALPAIS then
+						top = BASALT
+					elseif onTop then
 						top, fixedTop = if noise(x / 50, z / 50, 1.7) > 0 then SAND else GROUND, false
 					end
 				end
@@ -606,10 +751,10 @@ local function ground(x, z)
 			end
 		end
 	end
-	-- The flat test ground round the spawn (wins over everything above)
-	local fd = rectDist(x, z, FLAT)
-	if fd < FLAT.fall then
-		h = lerp(h, 0, ss(FLAT.fall, 0, fd))
+	-- Dustwater's footprint (wins over everything above)
+	local fd = rectDist(x, z, DUSTWATER)
+	if fd < DUSTWATER.fall then
+		h = lerp(h, 0, ss(DUSTWATER.fall, 0, fd))
 		if fd <= 0 then
 			top, fixedTop = SAND, true
 		end
@@ -628,8 +773,8 @@ end
 -- pad heights: the ground at each pad's middle
 for _, p in PADS do
 	p.h = (biome(p[2][1], p[2][2]))
-	if p[1] == "Waystation" or p[1] == "Relay station" then
-		p.h = 0 -- on the flat ground and the salt pan
+	if p[1] == "Relay station" then
+		p.h = 0 -- level with the salt pan
 	end
 end
 
@@ -759,6 +904,8 @@ LAKES.gap.W = (function()
 end)()
 
 -- ---------------------------------------------------------------- the column: ground + water
+-- dry tops a river or lake bank turns green (not salt, lava rock or bare rock)
+local GREENABLE = { [SAND] = true, [GROUND] = true, [GRASS] = true, [LEAFY] = true, [SANDSTONE] = true, [LIMESTONE] = true }
 -- rivers/lakes near this chunk only
 local function waterFor(x, z, rivers, lakes, h, top)
 	local W = nil
@@ -789,8 +936,10 @@ local function waterFor(x, z, rivers, lakes, h, top)
 					local s = ss(hw, hw + bw, best)
 					local target = math.max(Wv + 2, math.min(h, Lv + 4))
 					h = lerp(target, h, s)
-					if best < hw + 40 and top ~= SNOW then
-						top = LEAFY
+					-- a green valley along the banks, wider and narrower as it goes
+					local valley = 40 + 120 * math.max(0, noise(x / 260, z / 260, 24.4) + 0.15)
+					if best < hw + valley and GREENABLE[top] then
+						top = if best < hw + 40 then LEAFY else GRASS
 					end
 				end
 			end
@@ -812,7 +961,7 @@ local function waterFor(x, z, rivers, lakes, h, top)
 			h = lerp(target, h, s)
 			if q < 1.12 then
 				top = SAND
-			elseif top ~= SNOW then
+			elseif GREENABLE[top] then
 				top = LEAFY
 			end
 		end
@@ -1043,16 +1192,26 @@ local TREE_KINDS = { -- as place_trees.luau
 -- Per biome, per million square studs: rocks { Boulder, BoulderPile, Spire,
 -- RockArch, BigMesa }; cactus stands; brush patches; single fill plants (of
 -- fillKinds); lone Joshua trees; cottonwood groves (3 to 7 trees).
+local DESERT_MIX = { rocks = { 6, 3, 1.5, 0.2, 0.3 }, stands = 8, brush = 10, fill = 30, fillKinds = { "GrassTuft", "SageBush", "BarrelCactus" }, joshua = 10, groves = 0 }
+local PINE_MIX = { rocks = { 5, 2.5, 1, 0, 0 }, stands = 0, brush = 2, fill = 30, fillKinds = { "GrassTuft", "SageBush", "GrassTuft" }, joshua = 0, groves = 9 }
+local ROCKY_MIX = { rocks = { 8, 5, 3, 0, 0 }, stands = 0, brush = 0, fill = 10, fillKinds = { "GrassTuft", "SageBush" }, joshua = 0, groves = 1.5 }
+local BLUFF_MIX = { rocks = { 8, 4, 4, 0.3, 0.5 }, stands = 2, brush = 10, fill = 30, fillKinds = { "SageBush", "GrassTuft", "DryBrush" }, joshua = 6, groves = 0 }
+local BADLAND_MIX = { rocks = { 6, 4, 10, 0.6, 0.6 }, stands = 2.5, brush = 9, fill = 18, fillKinds = { "DryBrush", "SageBush", "BarrelCactus" }, joshua = 3, groves = 0 }
 local MIX = {
-	[TIMBER] = { rocks = { 5, 2.5, 1, 0, 0 }, stands = 0, brush = 2, fill = 30, fillKinds = { "GrassTuft", "SageBush", "GrassTuft" }, joshua = 0, groves = 9 },
-	[BOOT] = { rocks = { 8, 4, 4, 0.3, 0.5 }, stands = 2, brush = 10, fill = 30, fillKinds = { "SageBush", "GrassTuft", "DryBrush" }, joshua = 6, groves = 0 },
-	[PEAKS] = { rocks = { 8, 5, 3, 0, 0 }, stands = 0, brush = 0, fill = 10, fillKinds = { "GrassTuft", "SageBush" }, joshua = 0, groves = 1.5 },
+	[PINES] = PINE_MIX,
+	[RIDGES] = PINE_MIX,
 	[PRAIRIE] = { rocks = { 2.5, 1.2, 0, 0, 0 }, stands = 0, brush = 2, fill = 35, fillKinds = { "GrassTuft", "GrassTuft", "SageBush" }, joshua = 0, groves = 1.5 },
-	[LAUNCH] = { rocks = { 6, 3, 1.5, 0.2, 0.3 }, stands = 8, brush = 10, fill = 30, fillKinds = { "GrassTuft", "SageBush", "BarrelCactus" }, joshua = 10, groves = 0 },
-	[IRON] = { rocks = { 4.5, 2, 1, 0, 0.15 }, stands = 1.5, brush = 7, fill = 35, fillKinds = { "GrassTuft", "SageBush", "GrassTuft" }, joshua = 2.5, groves = 1 },
-	[BADLANDS] = { rocks = { 6, 4, 10, 0.6, 0.6 }, stands = 2.5, brush = 9, fill = 18, fillKinds = { "DryBrush", "SageBush", "BarrelCactus" }, joshua = 3, groves = 0 },
-	[LAZARO] = { rocks = { 3, 1.5, 0.6, 0, 0 }, stands = 3, brush = 5, fill = 35, fillKinds = { "GrassTuft", "SageBush", "GrassTuft" }, joshua = 1.5, groves = 1.5 },
+	[SAGE] = DESERT_MIX,
+	[SALTLAND] = DESERT_MIX,
+	[MESA] = BLUFF_MIX,
+	[CLIFFS] = BLUFF_MIX,
+	[BADLANDS] = BADLAND_MIX,
+	[REDROCK] = BADLAND_MIX,
 	[SAGUARO] = { rocks = { 6, 3, 2.5, 0.3, 0.5 }, stands = 12, brush = 8, fill = 25, fillKinds = { "BarrelCactus", "GrassTuft", "SageBush" }, joshua = 7, groves = 0 },
+	[GRANITE] = ROCKY_MIX,
+	[SIERRA] = ROCKY_MIX,
+	-- the malpais: lava rock, a few boulders, dry brush, nothing green
+	[MALPAIS] = { rocks = { 6, 3, 2, 0, 0 }, stands = 0, brush = 3, fill = 6, fillKinds = { "DryBrush" }, joshua = 0, groves = 0 },
 }
 local NO_PLANTS = { [SALT] = true, [SNOW] = true, [WATER] = true, [BASALT] = true }
 
@@ -1174,7 +1333,7 @@ local function props()
 									local a = k / 12 * 2 * math.pi
 									local px, pz = at.X + math.cos(a) * ring * 30, at.Z + math.sin(a) * ring * 30
 									local h2 = groundHit(px, pz)
-									if h2 and h2.Normal.Y > 0.85 and rectDist(px, pz, FLAT) > r + 20 and not wetNear(px, pz, r * 0.8) then
+									if h2 and h2.Normal.Y > 0.85 and rectDist(px, pz, DUSTWATER) > r + 20 and not wetNear(px, pz, r * 0.8) then
 										x, z, found = px, pz, true
 										break
 									end
@@ -1243,10 +1402,10 @@ local function props()
 		if not inOld and math.abs(x) < OLD and math.abs(z) < OLD then
 			return skip("old baseplate area")
 		end
-		if rectDist(x, z, FLAT) < r + 40 then
-			return skip("flat test ground")
+		if rectDist(x, z, DUSTWATER) < r + 40 then
+			return skip("Dustwater")
 		end
-		if rectSigned(x, z, SALTPAN) < 0 then
+		if select(2, biome(x, z)) == SALTLAND then
 			return skip("salt pan")
 		end
 		for _, p in F.pads do
@@ -1600,7 +1759,7 @@ local function preview(n)
 				end
 			end
 		end
-		task.wait()
+		breathe()
 	end
 	local rle, run, last = {}, 0, nil
 	for k = 1, n * n + 1 do
@@ -1633,6 +1792,25 @@ if _G.TerritoryProps then
 	_G.TerritoryProps = nil
 	task.spawn(props)
 	return "territory props job started"
+end
+
+if _G.TerritoryStep then
+	local step = _G.TerritoryStep
+	_G.TerritoryStep = nil
+	local t0 = os.clock()
+	if step.clear then
+		Terrain:Clear()
+		for mat, c in COLOURS do
+			Terrain:SetMaterialColor(mat, Color3.fromRGB(c[1], c[2], c[3]))
+		end
+		Terrain.WaterColor = WATER_COLOUR
+	end
+	local total = NCH * NCH
+	local last = math.min(step.first + step.count, total) - 1
+	for k = step.first, last do
+		buildChunk(k % NCH, k // NCH)
+	end
+	return string.format("built chunks %d..%d of %d in %.1f s", step.first, last, total, os.clock() - t0)
 end
 
 if _G.TerritoryPreview then

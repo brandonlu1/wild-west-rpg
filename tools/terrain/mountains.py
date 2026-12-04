@@ -1,0 +1,265 @@
+"""
+Mountain, malpais and cave rocks for the rebuilt Meridian map, painted like the
+desert rocks (rocks.py, the shared kit rocklib.py): chiselled blocks joined by
+an exact union, the baked paint with dark seams and lit edges.
+
+User 2026-12-04: "make sure ... the mountains actually look like mountains
+close up at the scale of player walking" and "if you need to build new
+blender assets to do this, please do ... in the same style as the assets
+already created (for terrain and nature)". Also "build a cave entrance,
+players will be able to go into the cave to mine for ores".
+
+  GraniteTor    about 14 x 10 x 12: rounded granite blocks stacked on a
+                slab, for the Sawtooth Sierra and the granite highlands.
+  GraniteCrag   about 13 x 19 x 9: upright jointed columns with fallen
+                blocks at the foot; breaks a ridgeline's outline.
+  RedLedge      about 32 x 10 x 17: red sandstone slabs stepping back in
+                bands; ledges for the Red Rock Range and mesa slopes.
+  Scree         about 26 x 2 x 19: a fan of angular granite rubble lying
+                at a slope's foot.
+  LavaRock      about 9 x 5 x 8: a black basalt boulder of jointed columns,
+                for the malpais of the Dead Man's Zone.
+  CaveMouth     about 36 x 27 x 14: two pillars and a lintel framing a
+                20 x 18 opening, for the mouth of the Hollow Mesa cave.
+  OreVein       about 6 x 3 x 5: a rock knob that sits on a cave wall,
+                its +Y out of the wall. Its ore is a separate unpainted
+                mesh, OreVeinOre, coloured in game per ore (copper, silver,
+                gold), so one model serves every vein.
+
+Granite and lava rock use their own palettes (rocklib DESERT is the red rock).
+Origin: the centre of the footprint at ground level; each sinks SINK below it.
+
+Run headless (from the repo root):
+  blender.exe --background --factory-startup --python tools/terrain/mountains.py -- art/rocks/Mountains.glb [render] [only=A,B]
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from rocklib import *  # noqa: E402,F401,F403
+
+# ---------------------------------------------------------------- palettes (sRGB 0..255)
+GRANITE = dict(deep=(88, 84, 82), low=(122, 118, 112), high=(166, 160, 150), top=(182, 176, 162),
+               sand=(212, 200, 176), seam=(54, 50, 50), edge=(226, 220, 206))
+LAVA = dict(deep=(30, 27, 29), low=(48, 43, 45), high=(70, 62, 62), top=(98, 78, 68),
+            sand=(128, 108, 94), seam=(18, 16, 18), edge=(122, 112, 108))
+E = ellipsoid_planes
+
+
+def granite_tor():
+    rnd = random.Random(701)
+    out = [
+        Block(E((6.6, 2.4, 5.4), 18, 701, (0.92, 1.0), flat_top=0.85, flat_bottom=0.9, jitter=0.18), (0, 1.6, 0), (0, 10, 3)),
+        Block(E((4.6, 2.6, 3.9), 18, 702, (0.93, 1.0), flat_bottom=0.85, jitter=0.16), (-0.8, 5.2, 0.4), (4, 35, -3)),
+        Block(E((3.4, 2.2, 2.9), 16, 703, (0.93, 1.0), flat_bottom=0.85, jitter=0.16), (0.9, 8.3, -0.3), (-5, 70, 6)),
+        Block(E((2.6, 2.0, 2.3), 15, 704, (0.92, 1.0), jitter=0.2), (4.6, 4.3, 1.8), (8, 20, 12)),
+    ]
+    for k in range(6):  # blocks that came off it
+        a = 2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / 6
+        s = rnd.uniform(0.8, 2.0)
+        r = rnd.uniform(6.8, 8.5)
+        out.append(Block(E((s * 1.1, s * 0.8, s), 12, 710 + k, (0.9, 1.0), jitter=0.25), (r * math.cos(a) * 1.1, s * 0.5, r * math.sin(a) * 0.9),
+                         (rnd.uniform(-10, 10), rnd.uniform(0, 360), rnd.uniform(-10, 10))))
+    return out
+
+
+def granite_crag():
+    rnd = random.Random(721)
+    out = []
+    # upright columns split along joints, tallest at the back, each leaning a little
+    cols = [((-3.2, 0.8), 2.4, 15.5), ((0.0, 0.0), 2.8, 18.5), ((3.1, 0.9), 2.3, 13.0), ((-1.2, 3.0), 2.2, 11.0), ((1.9, -2.4), 1.9, 8.5)]
+    for k, ((x, z), w, h) in enumerate(cols):
+        out.append(Block(prism_planes(w, w * rnd.uniform(0.7, 0.9), rnd.randint(5, 7), 721 + k, flare=-0.08, top=h / 2, bottom=-h / 2 - 0.5,
+                                      top_tilt=(rnd.uniform(-0.3, 0.3), rnd.uniform(-0.3, 0.3))),
+                         (x, h / 2 - 0.3, z), (rnd.uniform(-4, 4), rnd.uniform(0, 360), rnd.uniform(-4, 4))))
+    for k in range(7):  # the fallen blocks
+        a = 2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / 7
+        s = rnd.uniform(0.9, 2.2)
+        r = rnd.uniform(5.0, 7.0)
+        out.append(Block(E((s * 1.2, s * 0.8, s), 11, 730 + k, (0.88, 1.0), jitter=0.32, chips=1), (r * math.cos(a), s * 0.45, r * math.sin(a) * 0.8),
+                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    return out
+
+
+def red_ledge():
+    rnd = random.Random(741)
+    out = []
+    # three bands of slab, each stepping back and a little shorter
+    for k, (y, hx, hz, back) in enumerate(((1.6, 16.0, 8.0, 0.0), (4.6, 13.0, 6.8, 2.2), (7.4, 9.5, 5.2, 4.0))):
+        out.append(Block(E((hx, 1.7, hz), 18, 741 + k, (0.94, 1.0), flat_top=0.82, flat_bottom=0.82, chips=3, jitter=0.2),
+                         (rnd.uniform(-1, 1), y, back), (0, rnd.uniform(-6, 6), 0)))
+    for k in range(5):  # broken-off slabs and blocks along the front
+        s = rnd.uniform(1.2, 2.6)
+        out.append(Block(E((s * 1.4, s * 0.7, s), 11, 750 + k, (0.88, 1.0), jitter=0.3, chips=1),
+                         (rnd.uniform(-14, 14), s * 0.4, rnd.uniform(-11, -8.5)), (rnd.uniform(-12, 12), rnd.uniform(0, 360), rnd.uniform(-8, 8))))
+    return out
+
+
+def scree():
+    rnd = random.Random(761)
+    out = []
+    for k in range(30):
+        # denser and bigger toward the back, where it came off the slope
+        u, v = rnd.uniform(-1, 1), rnd.random()
+        s = 0.5 + 1.4 * v * rnd.uniform(0.6, 1.0)
+        out.append(Block(E((s * 1.3, s * 0.55, s), 9, 761 + k, (0.85, 1.0), jitter=0.4, chips=1),
+                         (u * (6 + 7 * v), s * 0.25, 8 - 16 * v), (rnd.uniform(-20, 20), rnd.uniform(0, 360), rnd.uniform(-20, 20))))
+    return out
+
+
+def lava_rock():
+    rnd = random.Random(781)
+    out = [Block(prism_planes(3.4, 2.8, 6, 781, flare=0.06, top=1.9, bottom=-2.4, top_tilt=(0.1, -0.05)), (0, 1.9, 0), (0, 15, 0)),
+           Block(prism_planes(2.4, 2.0, 6, 782, flare=0.05, top=1.3, bottom=-1.6, top_tilt=(-0.12, 0.1)), (3.2, 1.2, 1.0), (4, 40, -6)),
+           Block(E((1.9, 1.3, 1.6), 10, 783, (0.86, 1.0), jitter=0.4, chips=2), (-3.0, 0.8, 1.4), (10, 0, 12))]
+    for k in range(4):
+        s = rnd.uniform(0.5, 1.1)
+        a = rnd.uniform(0, 2 * math.pi)
+        out.append(Block(E((s, s * 0.7, s * 0.9), 8, 790 + k), (math.cos(a) * 4.8, s * 0.3, math.sin(a) * 3.8), (0, rnd.uniform(0, 360), 0)))
+    return out
+
+
+def cave_mouth():
+    rnd = random.Random(801)
+    out = [
+        # the pillars: their inner faces stand 10 studs either side of the middle
+        Block(E((5.2, 11.5, 6.4), 16, 801, (0.92, 1.0), flat_bottom=0.9, jitter=0.22, chips=2), (-15.0, 10.6, 0.0), (0, 6, -3)),
+        Block(E((5.0, 10.8, 6.0), 16, 802, (0.92, 1.0), flat_bottom=0.9, jitter=0.22, chips=2), (15.2, 10.0, 0.4), (0, -8, 3)),
+        # the lintel: its underside at about 18.5
+        Block(E((17.5, 4.2, 7.0), 18, 803, (0.93, 1.0), flat_top=0.85, flat_bottom=0.9, chips=3, jitter=0.18), (0.3, 22.4, 0.2), (0, 3, -2)),
+        Block(E((9.0, 3.0, 5.4), 14, 804, (0.9, 1.0), jitter=0.3, chips=2), (-4.0, 27.4, 1.0), (4, 20, 3)),
+    ]
+    for k in range(6):  # fallen rock either side of the way in
+        side = -1 if k % 2 == 0 else 1
+        s = rnd.uniform(1.4, 3.2)
+        out.append(Block(E((s * 1.2, s * 0.8, s), 11, 810 + k, (0.88, 1.0), jitter=0.34, chips=1),
+                         (side * rnd.uniform(20, 23), s * 0.45, rnd.uniform(-6, 5)), (rnd.uniform(-12, 12), rnd.uniform(0, 360), rnd.uniform(-12, 12))))
+    return out
+
+
+def ore_vein():
+    return [
+        Block(E((3.0, 1.5, 2.4), 14, 821, (0.88, 1.0), flat_bottom=0.9, jitter=0.34, chips=3), (0, 0.9, 0), (0, 20, 0)),
+        Block(E((1.8, 1.2, 1.5), 12, 822, (0.88, 1.0), jitter=0.34, chips=2), (1.5, 1.6, 0.6), (8, 40, -6)),
+        Block(E((1.4, 0.9, 1.2), 11, 823, (0.88, 1.0), jitter=0.34), (-1.7, 1.3, -0.7), (-6, 70, 8)),
+    ]
+
+
+def ore_crystals():
+    """The ore in the vein: bright faceted nuggets poking out of the knob."""
+    rnd = random.Random(831)
+    spots = [(0.4, 2.2, 0.2), (1.6, 2.4, 0.8), (-1.2, 2.0, -0.4), (-0.4, 1.9, 1.2), (2.4, 1.6, -0.3), (-2.3, 1.4, 0.5), (0.9, 1.9, -1.3)]
+    out = []
+    for k, c in enumerate(spots):
+        s = rnd.uniform(0.35, 0.7)
+        out.append(Block(E((s, s * 1.3, s * 0.9), 8, 831 + k, (0.8, 1.0), jitter=0.45), c,
+                         (rnd.uniform(-35, 35), rnd.uniform(0, 360), rnd.uniform(-35, 35))))
+    return out
+
+
+ROCKS = (
+    # crack cell (x, y, z studs), crack amount, sand from (fraction of height), S paint scale, strata band height
+    dict(name="GraniteTor", make=granite_tor, cell=(2.4, 3.0, 2.4), amount=0.55, sand_from=0.75, seed=31, S=1.6, palette=GRANITE),
+    dict(name="GraniteCrag", make=granite_crag, cell=(1.6, 5.0, 1.6), amount=0.7, sand_from=0.9, seed=32, S=1.6, palette=GRANITE),
+    dict(name="RedLedge", make=red_ledge, cell=(4.0, 2.4, 4.0), amount=0.5, sand_from=0.6, seed=33, S=2.2, strata=1.4, open_bottom=True),
+    dict(name="Scree", make=scree, cell=(1.4, 1.4, 1.4), amount=0.4, sand_from=0.95, seed=34, S=1.0, palette=GRANITE, open_bottom=True),
+    dict(name="LavaRock", make=lava_rock, cell=(1.2, 2.0, 1.2), amount=0.8, sand_from=0.9, seed=35, S=1.0, palette=LAVA),
+    dict(name="CaveMouth", make=cave_mouth, cell=(3.5, 8.0, 3.5), amount=0.6, sand_from=0.7, seed=36, S=2.5, strata=2.6, open_bottom=True),
+    dict(name="OreVein", make=ore_vein, cell=(1.4, 1.4, 1.4), amount=0.6, sand_from=1.5, seed=37, S=0.8),
+)
+ONLY = next((a.split("=", 1)[1].split(",") for a in ARGS[1:] if a.startswith("only=")), None)
+
+OBJ, STATS, EXPORT = {}, {}, []
+for r in ROCKS:
+    name = r["name"]
+    if ONLY and name not in ONLY:
+        continue
+    blocks = r["make"]()
+    rock = union(name, blocks)
+    if r.get("open_bottom"):
+        drop_bottom(rock)
+    tag(rock, blocks, r["seed"])
+    pts = np.array([lk.to_roblox(v.co) for v in rock.data.vertices])
+    lo, hi = pts.min(axis=0), pts.max(axis=0)
+    paint = paint_material(name, float(hi[1]), r["sand_from"], r["cell"], r["amount"], r["seed"],
+                           S=r.get("S", 1.0), strata=r.get("strata", 0.0), palette=r.get("palette"))
+    sk.unwrap(rock, margin=0.01)
+    bake(rock, paint)
+    rock.hide_render = True
+    STATS[name] = {"size": [round(float(x), 2) for x in hi - lo], "sink": SINK,
+                   "boxCentreAboveGround": round(float(hi[1] + lo[1]) / 2, 3), "mapSize": MAP,
+                   "triangles": lk.triangles(rock), "maps": [f"{name}_Color.png", f"{name}_Normal.png"]}
+    EXPORT.append(rock)
+    OBJ[name] = rock
+    print(f"{name}: {STATS[name]}")
+
+if not ONLY or "OreVein" in ONLY:
+    ore = union("OreVeinOre", ore_crystals())
+    ore.data.materials.clear()
+    ore.data.materials.append(sk.flat_material("OreMat", (236, 236, 236), 0.4))
+    opts = np.array([lk.to_roblox(v.co) for v in ore.data.vertices])
+    STATS["OreVeinOre"] = {"size": [round(float(x), 2) for x in opts.max(axis=0) - opts.min(axis=0)],
+                           "boxCentre": [round(float(x), 3) for x in (opts.max(axis=0) + opts.min(axis=0)) / 2],
+                           "triangles": lk.triangles(ore), "note": "unpainted: the game colours it per ore"}
+    ore.hide_render = True
+    EXPORT.append(ore)
+    OBJ["OreVeinOre"] = ore
+
+if not ONLY:
+    for o in scene.objects:
+        o.select_set(o in EXPORT)
+    bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
+                              export_image_format="AUTO")
+    print("exported", GLB)
+    with open(os.path.join(OUT, "mountains.json"), "w") as fh:
+        json.dump(STATS, fh, indent=2)
+
+
+# ================================================================ review renders
+def put(name, at, yaw=0.0, scale=1.0, colour=None):
+    c = OBJ[name].copy()
+    scene.collection.objects.link(c)
+    c.location = TB(at)
+    c.rotation_euler = (0, 0, math.radians(yaw))
+    c.scale = (scale,) * 3
+    c.hide_render = False
+    if colour:
+        c.data = c.data.copy()
+        c.data.materials.clear()
+        c.data.materials.append(sk.flat_material(name + "Tint", colour, 0.35))
+    return c
+
+
+if DO_RENDER:
+    dm = stage()
+    shots = {
+        "GraniteTor": ((0, 0, 0), (4.0, 9.0, -30.0), (0, 4.5, 0), 34),
+        "GraniteCrag": ((0, 0, 0), (5.0, 10.0, -32.0), (0, 8.0, 0), 34),
+        "RedLedge": ((0, 0, 0), (8.0, 12.0, -48.0), (0, 4.0, 0), 34),
+        "Scree": ((0, 0, 0), (6.0, 14.0, -34.0), (0, 0.5, 0), 34),
+        "LavaRock": ((0, 0, 0), (3.0, 6.0, -20.0), (0, 2.0, 0), 34),
+        "CaveMouth": ((0, 0, 0), (8.0, 14.0, -62.0), (0, 12.0, 0), 34),
+    }
+    for name, (at, eye, look, lens) in shots.items():
+        if name not in OBJ:
+            continue
+        dm.location = TB((at[0] - 6.0 if name != "CaveMouth" else 0.0, 0, at[2] - 4.0))
+        o = put(name, at)
+        shoot("mountains_" + name, eye, look, lens, (1400, 900))
+        bpy.data.objects.remove(o)
+    if "OreVein" in OBJ:
+        dm.location = TB((-13.0, 0, 1.0))
+        shown = []
+        for k, (colour, x) in enumerate((((196, 112, 64), -7.0), ((214, 218, 226), 0.0), ((236, 190, 70), 7.0))):
+            shown.append(put("OreVein", (x, 0, 0), 25 * k))
+            shown.append(put("OreVeinOre", (x, 0, 0), 25 * k, colour=colour))
+        shoot("mountains_OreVeins", (-3.0, 8.0, -21.0), (-3.0, 1.8, 0), 34, (1400, 800))
+        for o in shown:
+            bpy.data.objects.remove(o)
+    if not ONLY:
+        # a slope's worth together: crag on top, tors and ledge below, scree at the foot
+        dm.location = TB((0.0, 0, -6.0))
+        group = [put("GraniteCrag", (-14, 0, 22), 20), put("GraniteTor", (12, 0, 16), 60), put("Scree", (-2, 0, 8), 0),
+                 put("RedLedge", (30, 0, 34), -15), put("LavaRock", (-24, 0, 6), 30)]
+        shoot("mountains_lineup", (2.0, 13.0, -46.0), (2.0, 7.0, 14.0), 30, (1800, 900))
