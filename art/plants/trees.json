@@ -31,13 +31,13 @@
   },
   "PonderosaPine": {
     "size": [
-      16.37,
-      27.16,
-      16.562
+      13.655,
+      24.48,
+      13.319
     ],
-    "boxCentreAboveGround": 13.12,
+    "boxCentreAboveGround": 11.78,
     "sink": 0.35,
-    "triangles": 4470,
+    "triangles": 2842,
     "mapSize": 1024,
     "maps": [
       "PonderosaPine_Color.png",

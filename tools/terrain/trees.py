@@ -18,9 +18,9 @@ PonderosaPine and DeadSnag.
                crown of leaf clumps, darker underneath. The tree of creeks,
                water holes and town streets, and the only real shade.
   PonderosaPine about 26 studs tall: a straight trunk in cinnamon plated
-               bark, bare low down, then nine star-rimmed tiers of foliage
-               (drooping skirts with pointed rims and needle tufts) narrowing
-               to a spike; each tier shades as one soft cone.
+               bark, bare low down, then nine full tiers of foliage with soft
+               scalloped rims overlapping into one cone under a rounded cap;
+               each tier shades as one soft cone (Genshin's layered pines).
   DeadSnag     about 12 studs tall: a weathered grey trunk, leaning, with
                crooked bare limbs; the malpais and Boot Hill's tree.
 
@@ -46,7 +46,7 @@ JOSHUA_BARK = dict(dark=(52, 43, 36), mid=(110, 95, 76), light=(166, 148, 116))
 SHAG_C = dict(dark=(70, 57, 43), light=(184, 160, 110))
 COTTON = dict(deep=(58, 82, 54), mid=(100, 126, 72), light=(154, 166, 96), top=(194, 192, 124))
 COTTON_BARK = dict(dark=(76, 68, 62), mid=(128, 118, 104), light=(182, 172, 152))
-PINE = dict(deep=(34, 58, 40), mid=(58, 92, 56), light=(98, 128, 72), top=(140, 156, 92))
+PINE = dict(deep=(30, 70, 64), mid=(52, 112, 92), light=(98, 158, 108), top=(176, 204, 122))  # Genshin teal green, sunny tops
 PINE_BARK = dict(dark=(58, 36, 26), mid=(142, 86, 52), light=(188, 124, 80))  # ponderosa: cinnamon plates, dark furrows
 SNAG_BARK = dict(dark=(72, 68, 64), mid=(142, 136, 126), light=(198, 192, 178))  # sun-bleached dead wood
 BARKS = {"joshua": JOSHUA_BARK, "cottonwood": COTTON_BARK, "pine": PINE_BARK, "snag": SNAG_BARK}
@@ -246,92 +246,78 @@ def cottonwood():
     return m.finish("Cottonwood")
 
 
-def star_tier(m, centre, reach, droop, spikes, rnd, tone, thick=1.4):
-    """One tier of the pine's foliage: a closed, drooping skirt whose rim is a
-    star of points (long spikes, short notches) with needle tufts on every
-    point and a few blades standing off its top. Full like a Genshin conifer,
-    pointed instead of cloud-like (user 2026-12-04: the clumps read as "a
-    collection of blobs"). t runs from the trunk (0) to the points (1)."""
+def scallop_tier(m, centre, reach, droop, lobes, rnd, tone, thick=2.0):
+    """One tier of the pine's foliage: a thick, closed, drooping skirt whose
+    rim is a ring of rounded scallops, like the soft layered conifers in
+    Genshin (user 2026-12-04: "no need for the triangle spike things just make
+    the tree look full and in the genshin impact style"). t runs from the
+    trunk (0) to the rim (1): dark inside, bright at the edge."""
     V = Vector
-    n = spikes * 2
-    rings = (0.2, 0.58, 1.0)
+    n = lobes * 3
+    rings = (0.25, 0.62, 1.0)
     phase = rnd.uniform(0, 2 * math.pi)
-    rim = [reach * (rnd.uniform(0.92, 1.08) if j % 2 == 0 else rnd.uniform(0.6, 0.72)) for j in range(n)]
+    wobble = [rnd.uniform(0.94, 1.04) for _ in range(lobes)]
+
+    def rim_radius(j):
+        theta = 2 * math.pi * j / n
+        lobe = j // 3
+        scallop = abs(math.cos(lobes * theta / 2)) ** 0.5  # round bumps meeting in soft notches
+        return reach * wobble[lobe] * (0.84 + 0.16 * scallop)
+
     dirs = [V((math.cos(phase + 2 * math.pi * j / n), 0, math.sin(phase + 2 * math.pi * j / n))) for j in range(n)]
 
     def point(k, j):
-        r = rim[j] if k == len(rings) - 1 else reach * rings[k] * 0.9
-        drop = droop * min(1.0, r / reach) ** 1.5
-        if k == len(rings) - 1 and j % 2 == 0:
-            drop -= 0.2 * droop  # the points turn up a little
-        return centre + dirs[j] * r + V((0, -drop, 0))
+        r = rim_radius(j) if k == len(rings) - 1 else reach * rings[k] * 0.95
+        return centre + dirs[j] * r + V((0, -droop * min(1.0, r / reach) ** 1.6, 0))
 
-    def t_of(k, j):
-        return (0.15, 0.5, 1.0 if j % 2 == 0 else 0.82)[k]
-
-    top = [[m.vert(point(k, j), part=LEAF, t=t_of(k, j), tone=tone) for j in range(n)] for k in range(len(rings))]
+    t_of = (0.15, 0.55, 1.0)
+    top = [[m.vert(point(k, j), part=LEAF, t=t_of[k], tone=tone) for j in range(n)] for k in range(len(rings))]
     bot = []
     for k in range(len(rings)):
-        under = 0.12 if k == len(rings) - 1 else thick * (1.0 - 0.6 * rings[k])
-        bot.append([m.vert(point(k, j) + V((0, -under, 0)), part=LEAF, t=t_of(k, j) * 0.8, tone=tone) for j in range(n)])
-    hub_top = m.vert(centre + V((0, 0.25, 0)), part=LEAF, t=0.0, tone=tone)
+        under = 0.35 if k == len(rings) - 1 else thick * (1.0 - 0.55 * rings[k])
+        bot.append([m.vert(point(k, j) + V((0, -under, 0)), part=LEAF, t=t_of[k] * 0.6, tone=tone) for j in range(n)])
+    hub_top = m.vert(centre + V((0, 0.4, 0)), part=LEAF, t=0.0, tone=tone)
     hub_bot = m.vert(centre + V((0, -thick, 0)), part=LEAF, t=0.0, tone=tone)
     faces = []
+    last = len(rings) - 1
     for j in range(n):
         jn = (j + 1) % n
         faces.append(m.face((hub_top, top[0][jn], top[0][j])))
         faces.append(m.face((hub_bot, bot[0][j], bot[0][jn])))
-        for k in range(len(rings) - 1):
+        for k in range(last):
             faces.append(m.face((top[k][j], top[k][jn], top[k + 1][jn], top[k + 1][j])))
             faces.append(m.face((bot[k][j], bot[k + 1][j], bot[k + 1][jn], bot[k][jn])))
-        last = len(rings) - 1
         faces.append(m.face((top[last][j], top[last][jn], bot[last][jn], bot[last][j])))
     m.part(faces, None)
-
-    for j in range(0, n, 2):  # needle tufts on the points
-        tip = point(len(rings) - 1, j)
-        side = dirs[j].cross(V((0, 1, 0))).normalized()
-        for spread in (-0.45, 0.0, 0.45):
-            way = (dirs[j] + side * spread + V((0, -0.2, 0))).normalized()
-            wedge(m, tip - dirs[j] * 0.5, tip + way * reach * 0.2, way.cross(V((0, 1, 0))).normalized(),
-                  V((0, 1, 0)), 0.42, 0.1, LEAF, tone, 0.75, 1.0)
-        mid = point(1, j)  # a blade standing off the top
-        way = (dirs[j] + V((0, 0.8, 0))).normalized()
-        wedge(m, mid, mid + way * reach * 0.24, side, way.cross(side).normalized(), 0.4, 0.1, LEAF, tone, 0.45, 0.9)
-        # needles hanging under the rim fill the gap to the tier below
-        hang = point(len(rings) - 1, j) - dirs[j] * reach * 0.25 + V((0, -0.3, 0))
-        way = (dirs[j] * 0.45 + V((0, -1.0, 0))).normalized()
-        wedge(m, hang, hang + way * droop * 0.6, side, dirs[j], 0.55, 0.12, LEAF, tone, 0.3, 0.75)
 
 
 def ponderosa_pine():
     m = TreeMesh()
     rnd = random.Random(41)
     V = Vector
-    top = V((0.3, 25.5, 0.2))
+    top = V((0.3, 24.0, 0.2))
     branch(m, [V((0, -SINK, 0)), V((0.08, 6.0, 0.04)), V((0.2, 14.0, 0.12)), top], 0.95, 0.14, sides=8, tone=0.1, step=0.8)
     for k in range(4):  # the root flare
         th = 2 * math.pi * k / 4 + 0.3
         out = V((math.cos(th), 0, math.sin(th)))
         stalk(m, [out * 0.4 + V((0, 0.9, 0)), out * 1.1 + V((0, 0.15, 0)), out * 1.7 + V((0, -SINK, 0))],
               0.45, 0.15, sides=6, part=STEM, tone=0.2)
-    # v4 (2026-12-04, "genshin impact style but not ... cloud like"): nine
-    # star-rimmed tiers narrowing to a spike. Each tier shades as one soft cone
-    # (a TreeMesh clump: smooth anime light) while its rim stays a ring of points.
-    tiers = [(7.2, 7.0, 3.4, 13), (9.3, 6.3, 3.2, 12), (11.3, 5.6, 3.0, 12), (13.2, 4.9, 2.8, 11), (15.0, 4.2, 2.6, 10),
-             (16.8, 3.5, 2.3, 9), (18.5, 2.8, 2.0, 8), (20.2, 2.1, 1.7, 7), (21.8, 1.4, 1.4, 6)]
-    for w, (y, reach, droop, spikes) in enumerate(tiers):
+    # v5 (2026-12-04): nine full scalloped tiers overlapping into one soft cone
+    # and a rounded cap, no spikes. Each tier shades as one soft cone (a
+    # TreeMesh clump), dark underneath and bright on its rim and top.
+    tiers = [(7.4, 7.0, 3.6, 9), (9.4, 6.4, 3.4, 9), (11.3, 5.8, 3.2, 8), (13.1, 5.1, 3.0, 8), (14.9, 4.4, 2.8, 7),
+             (16.6, 3.7, 2.5, 7), (18.3, 3.0, 2.2, 6), (19.9, 2.3, 1.9, 6), (21.4, 1.6, 1.6, 5)]
+    for w, (y, reach, droop, lobes) in enumerate(tiers):
         f = w / (len(tiers) - 1)
         centre = V((0.1 + 0.2 * f, y, 0.08))
-        m.clumps.append((centre + V((0, -droop * 0.5, 0)), V((reach, droop + 0.8, reach))))
+        m.clumps.append((centre + V((0, -droop * 0.5, 0)), V((reach, droop + 1.2, reach))))
         m.current = len(m.clumps)
-        star_tier(m, centre, reach, droop, spikes, rnd, rnd.uniform(0.2, 0.8))
+        scallop_tier(m, centre, reach, droop, lobes, rnd, rnd.uniform(0.2, 0.8))
         m.current = 0
-    # the leader: a last small tier and one upright spike
-    m.clumps.append((top + V((0, -1.2, 0)), V((1.0, 1.6, 1.0))))
+    # the cap: a last small rounded tier
+    m.clumps.append((top + V((0, -1.4, 0)), V((1.2, 1.8, 1.2))))
     m.current = len(m.clumps)
-    star_tier(m, top + V((0, -1.6, 0)), 0.9, 0.9, 5, rnd, 0.5, thick=0.6)
-    wedge(m, top + V((0, -1.6, 0)), top + V((0, 1.2, 0)), V((1, 0, 0)), V((0, 0, 1)), 0.55, 0.3, LEAF, 0.5, 0.5, 1.0)
+    scallop_tier(m, top + V((0, -0.6, 0)), 1.1, 1.3, 4, rnd, 0.5, thick=1.4)
     m.current = 0
     return m.finish("PonderosaPine")
 
@@ -439,13 +425,18 @@ def tree_material(name, kind):
         surface = g.lerp(bark_height, g.math("MULTIPLY", straw, 0.6), is_part(SHAG))
         surface = g.lerp(surface, g.math("MULTIPLY", g.noise(g.vec("SCALE", pos, scale=24.0), 1.0, 1.0), 0.3), is_part(LEAF))
     else:
-        L = PINE if kind == "pine" else COTTON
+        pine = kind == "pine"
+        L = PINE if pine else COTTON
         leaf = g.lerp(rgb(L["deep"]), rgb(L["mid"]), g.ss(0.0, 0.55, t))
         leaf = g.lerp(leaf, rgb(L["light"]), g.math("MULTIPLY", g.ss(0.4, 1.0, t), g.math("ADD", 0.3, g.math("MULTIPLY", up, 0.7))))
-        leaf = g.lerp(leaf, rgb(L["top"]), g.math("MULTIPLY", g.ss(0.55, 0.95, nz), g.ss(0.5, 1.0, t)))
-        # the crown's shade: darker underneath and low in the crown
+        # the pine's drooping tiers face up only gently, so its lit top starts lower
+        # and reaches in from the rim: Genshin's bright layer tops over dark undersides
+        top_from, top_to, rim_from = (0.05, 0.6, 0.3) if pine else (0.55, 0.95, 0.5)
+        leaf = g.lerp(leaf, rgb(L["top"]), g.math("MULTIPLY", g.ss(top_from, top_to, nz), g.ss(rim_from, 1.0, t)))
+        # the crown's shade: darker underneath and, for the broad cottonwood, low in the crown
         leaf = g.lerp(leaf, rgb(L["deep"]), g.math("MULTIPLY", under, 0.55))
-        leaf = g.lerp(leaf, rgb(L["deep"]), g.math("MULTIPLY", g.ss(15.0, 11.0, z), 0.35))
+        if not pine:
+            leaf = g.lerp(leaf, rgb(L["deep"]), g.math("MULTIPLY", g.ss(15.0, 11.0, z), 0.35))
         mot = g.math("SUBTRACT", g.noise(pos, 0.35, 2.0), 0.5)
         leaf = g.vec("SCALE", leaf, scale=g.math("ADD", 0.95, g.math("ADD", g.math("MULTIPLY", mot, 0.16),
                                                                        g.math("MULTIPLY", tone, 0.08))))
