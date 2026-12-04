@@ -97,7 +97,7 @@ export type Look = {
 	restMS: { [string]: CFrame }, -- each bone at rest, in the model's frame
 	pieces: { Piece }, -- standing (and the skinned body, on Torso)
 	ballPieces: { Piece },
-	ballShown: boolean,
+	ballShown: boolean?, -- which set is showing (nil: neither set up yet)
 	spin: CFrame, -- the ball's turn about its middle
 	lastBase: Vector3?,
 	walkPhase: number,
@@ -300,7 +300,7 @@ function Look.new(model: Model, root: BasePart): Look
 		restMS = {},
 		pieces = {},
 		ballPieces = {},
-		ballShown = true, -- (shown so the first frame hides it)
+		ballShown = nil,
 		spin = CFrame.identity,
 		lastBase = nil,
 		walkPhase = 0,
