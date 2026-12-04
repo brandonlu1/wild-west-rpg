@@ -109,9 +109,14 @@ type Entry = { spec: any, root: GuiObject, panel: any?, body: any? }
 local controllers: any -- every other controller, by name (set in init)
 local localPlayer = Players.LocalPlayer
 local isDev = RunService:IsStudio() or localPlayer.UserId == game.CreatorId
--- Off: all 18 hud samples at once covered the whole screen (user, 2026-12-03:
--- "i cant see anything"). F6, All HUD samples, still turns them on.
+-- The placeholder hud boxes: off, as all 18 samples at once covered the
+-- whole screen (user, 2026-12-03: "i cant see anything"). F6, All HUD
+-- samples, still turns them on.
 local SHOW_HUD_SAMPLES = false
+-- The real HUD's pieces (claimHud) are small and sit where the HUD plan
+-- canvas puts them, so in Studio they show their samples until a backend
+-- sends data; the HUD's corner note lists which.
+local CLAIMED_SAMPLES = RunService:IsStudio()
 
 local dataOf: { [string]: any } = {} -- what the server last sent, by surface
 local shown: { [string]: Entry } = {} -- everything on screen, by surface
@@ -687,7 +692,7 @@ function ScreenController.claimHud(id: string, paint: (any, boolean) -> ())
 	end
 	if dataOf[id] ~= nil then
 		paint(dataOf[id], false)
-	elseif SHOW_HUD_SAMPLES then
+	elseif CLAIMED_SAMPLES then
 		paint(spec.sample, true)
 	else
 		paint(nil, false)
@@ -878,7 +883,7 @@ function ScreenController.start()
 					showHud(spec)
 				end
 			end,
-			hudSamplesShown = false,
+			hudSamplesShown = SHOW_HUD_SAMPLES,
 			hudSamples = function(on: boolean)
 				for _, spec in Screens.list do
 					-- bits a backend already filled stay up either way
