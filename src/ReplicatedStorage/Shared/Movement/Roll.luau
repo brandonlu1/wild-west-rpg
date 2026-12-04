@@ -24,6 +24,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Energy = require(script.Parent.Energy)
 
 local Roll = {}
 
@@ -75,10 +76,12 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 	local started = Roll.startedAt(character)
 	if held and not wasHeld and not blocked then
 		local ready = started == nil or now - started >= Config.Roll.cooldown
-		if ready and ALLOWED[humanoid:GetState()] then
+		-- It costs Config.Energy.roll, paid as it starts; with less it doesn't start.
+		if ready and ALLOWED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.roll) then
 			local direction = flat(humanoid.MoveDirection) or flat(rig.root.CFrame.LookVector)
 			if direction then
 				started = now
+				Energy.spend(character, Config.Energy.roll, now)
 				character:SetAttribute("RollStart", now)
 				character:SetAttribute("RollDir", direction)
 				-- Face the roll and hold that facing until it ends.

@@ -118,7 +118,6 @@ local function barFor(model: Model): Bar
 		local camera = Workspace.CurrentCamera
 		local width = if camera then math.clamp(math.floor(camera.ViewportSize.X * 0.45), 280, 520) else 480
 		local made = Ui.Surfaces.bossBar(gui, { title = name(model), width = width })
-		made.root.Position = UDim2.new(0.5, 0, 0, 10)
 		bars[model] = made
 		bar = made
 	end

@@ -4,6 +4,11 @@
 	a backend sends it data (UiBridge.set). Page numbers are the design
 	document's (p9 is the interface page).
 
+	The HUD (Controllers/Hud) draws Level, Money, Compass, TrackedQuest, Ammo,
+	StatusEffects and ZoneStatus for real (ScreenController.claimHud), from the
+	same data; the rest stay placeholder boxes, kept for later (the HUD plan,
+	2026-12-03).
+
 	Already built, so not listed here: health (Hud), the hotbar and weapon
 	slots (Hud, LoadoutController), the Brand button (BrandController), the
 	touch buttons (MovementTouch), the crosshair (AimController), boss bars
@@ -33,10 +38,10 @@ return {
 	Make.hud({
 		id = "Compass",
 		place = "top",
-		doc = "p9 layout: compass and objective, top centre; a tap opens the Map",
-		blocks = { stat("heading", "Heading"), text("objective", "Objective"), stat("distance", "Distance") },
+		doc = "p9 layout: compass and objective, top centre; a tap opens the Map. The client turns the strip with the camera and works out the distance; x and z place the objective's pin",
+		blocks = { text("objective", "Objective"), stat("x", "X"), stat("z", "Z") },
 		actions = { here("Compass.OpenMap", "Map") },
-		sample = { heading = "NW", objective = "Ride to Dustwater", distance = "420 studs" },
+		sample = { objective = "Rattlesnake den", x = 240, z = -380 },
 	}),
 	Make.hud({
 		id = "Minimap",
@@ -50,9 +55,9 @@ return {
 		title = "Tracked quest",
 		place = "right",
 		doc = "p9: tracked quest, one line; the Journal tracks up to 3",
-		blocks = { text("line") },
+		blocks = { text("title"), text("line") },
 		actions = { here("TrackedQuest.OpenJournal", "Journal") },
-		sample = { line = "Clear the rattlesnake den (3/8)" },
+		sample = { title = "Skins for the Tanner", line = "Rattlesnake skins 3/5" },
 	}),
 	Make.hud({
 		id = "Ammo",

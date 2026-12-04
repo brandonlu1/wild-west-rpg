@@ -35,6 +35,13 @@
 	  ScreenController.handle(intent, fn(payload) -> (ok?, error?))  for the
 	      buttons Shared/Screens marks as handled on this device (Make.here)
 	  ScreenController.describe(intent, error)   the error in plain words
+	  ScreenController.claimHud(id, paint(data?, isSample))  a real HUD piece
+	      (Hud) draws this hud bit instead of the placeholder box: paint gets
+	      the server's data (in Studio the sample until data comes), nil to hide
+	  ScreenController.toggleSatchel(tab?)  the Satchel button (Hud)
+
+	Hud bits nobody claims stay hidden until data comes; F6 "All HUD samples"
+	shows them in Studio.
 
 	To build:
 	  [ ] The real look (the polish board on the design canvas), per surface
@@ -106,6 +113,8 @@ local SHOW_HUD_SAMPLES = RunService:IsStudio() -- every hud bit with its sample 
 
 local dataOf: { [string]: any } = {} -- what the server last sent, by surface
 local shown: { [string]: Entry } = {} -- everything on screen, by surface
+local claimed: { [string]: (any, boolean) -> () } = {} -- hud bits a real HUD piece draws (claimHud)
+local claimShowing: { [string]: boolean } = {} -- which of those it last drew with data
 local clientHandlers: { [string]: (any) -> (boolean?, string?) } = {}
 local waiting: { [number]: ((boolean, string?) -> ()) | false } = {}
 local nextRequest = 0
@@ -430,6 +439,11 @@ local function openPanel(spec: any, gui: ScreenGui): Entry
 end
 
 local function showHud(spec: any)
+	local paint = claimed[spec.id]
+	if paint then
+		paint(current(spec))
+		return
+	end
 	local entry = shown[spec.id]
 	if entry then
 		draw(entry)
@@ -476,6 +490,11 @@ local function showHud(spec: any)
 end
 
 function closeSurface(id: string, tell: boolean)
+	local paint = claimed[id]
+	if paint then
+		paint(nil, false)
+		return
+	end
 	local entry = shown[id]
 	if entry == nil then
 		return
@@ -488,6 +507,17 @@ function closeSurface(id: string, tell: boolean)
 		local payload = Render.argsFor({ args = info and info.args }, nil, (current(entry.spec)), {})
 		ScreenController.request(closeIntent, payload or {})
 	end
+end
+
+-- A screen that tells the server when it closes (a trade, a lobby) only
+-- closes with its X, so a stray Tab or Satchel press can't cancel it.
+local function busy(): boolean
+	for _, entry in shown do
+		if entry.spec.group == "screen" and entry.spec.closeIntent then
+			return true
+		end
+	end
+	return false
 end
 
 -- The Satchel hub ---------------------------------------------------------
@@ -640,6 +670,36 @@ function ScreenController.isOpen(id: string): boolean
 	return shown[id] ~= nil
 end
 
+function ScreenController.claimHud(id: string, paint: (any, boolean) -> ())
+	local spec = Screens.get(id)
+	assert(spec and spec.group == "hud", `ScreenController: '{id}' isn't a hud bit`)
+	claimed[id] = function(data: any, isSample: boolean)
+		claimShowing[id] = data ~= nil
+		paint(data, isSample)
+	end
+	paint = claimed[id]
+	local entry = shown[id]
+	if entry then
+		shown[id] = nil
+		entry.root:Destroy()
+	end
+	if dataOf[id] ~= nil then
+		paint(dataOf[id], false)
+	elseif SHOW_HUD_SAMPLES then
+		paint(spec.sample, true)
+	else
+		paint(nil, false)
+	end
+end
+
+function ScreenController.toggleSatchel(tab: string?)
+	if hubOpen and (tab == nil or hubTab == tab) then
+		closeHub()
+	elseif hubOpen or not busy() then
+		openHub(tab or hubTab)
+	end
+end
+
 function ScreenController.handle(intent: string, fn: (any) -> (boolean?, string?))
 	local info = Screens.intent(intent)
 	assert(info and info.clientOnly, `ScreenController: '{intent}' isn't a button handled on this device`)
@@ -723,18 +783,7 @@ local function build()
 	toastLayout.Padding = UDim.new(0, 4)
 	toastLayout.Parent = toastList
 
-	-- phones have no Tab key: a button opens the Satchel (p9 "the ☰ button")
-	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
-		local open = Render.smallButton(hudGui, "Satchel", "secondary", 0, 96)
-		open.button.Position = UDim2.fromOffset(34, 52)
-		open.button.Activated:Connect(function()
-			if hubOpen then
-				closeHub()
-			else
-				openHub(hubTab)
-			end
-		end)
-	end
+	-- (the SATCHEL button, phones' only way in, is the HUD's: Hud calls toggleSatchel)
 
 	for i, spec in Screens.list do
 		orderOf[spec.id] = i
@@ -773,17 +822,6 @@ function ScreenController.start()
 
 	Net.listen("UiPush", onPush)
 
-	-- a screen that tells the server when it closes (a trade, a lobby) only
-	-- closes with its X, so a stray Tab can't cancel it
-	local function busy(): boolean
-		for _, entry in shown do
-			if entry.spec.group == "screen" and entry.spec.closeIntent then
-				return true
-			end
-		end
-		return false
-	end
-
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
 			return
@@ -811,17 +849,10 @@ function ScreenController.start()
 
 	WorldLabels.start()
 
-	-- In Studio every hud bit shows its sample (titled "(sample)") until a
-	-- backend sends real data, so they can be seen while the backends are
-	-- built (user, 2026-12-03: "i dont see the HUD UI's stuff"). Live
-	-- servers show a bit only once its backend fills it.
-	if SHOW_HUD_SAMPLES then
-		for _, spec in Screens.list do
-			if spec.group == "hud" then
-				showHud(spec)
-			end
-		end
-	end
+	-- In Studio the HUD's real pieces show their samples until a backend
+	-- sends data (claimHud; user, 2026-12-03: "i dont see the HUD UI's
+	-- stuff"). The hud bits the HUD plan keeps for later stay off; F6 "All
+	-- HUD samples" shows them. Live servers show a bit only once it has data.
 
 	if isDev then
 		DevList.start({
@@ -839,17 +870,18 @@ function ScreenController.start()
 				if spec == nil then
 					return
 				end
-				if shown[id] then
+				if shown[id] or claimShowing[id] then
 					closeSurface(id, false)
 				else
 					showHud(spec)
 				end
 			end,
-			hudSamplesShown = SHOW_HUD_SAMPLES,
+			hudSamplesShown = false,
 			hudSamples = function(on: boolean)
 				for _, spec in Screens.list do
 					-- bits a backend already filled stay up either way
-					if spec.group == "hud" and dataOf[spec.id] == nil then
+					-- the HUD's own pieces (claimHud) keep their samples either way
+					if spec.group == "hud" and dataOf[spec.id] == nil and claimed[spec.id] == nil then
 						if on then
 							showHud(spec)
 						else

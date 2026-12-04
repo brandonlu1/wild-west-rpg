@@ -9,7 +9,11 @@
 	Runs inside the simulation on the server and the predicting client, so
 	the server decides the speed and a client can't just claim to be running.
 	The attribute is also there for other code to read (HUD, stamina).
+	A winded character (Energy, out of energy) doesn't run until it recovers,
+	even with the input held.
 ]]
+
+local Energy = require(script.Parent.Energy)
 
 local Sprint = {}
 
@@ -29,7 +33,9 @@ end
 
 function Sprint.step(rig: any)
 	local character: Model = rig.character
-	local sprinting = rig.sprintAction ~= nil and rig.sprintAction:GetState() == true
+	local sprinting = rig.sprintAction ~= nil
+		and rig.sprintAction:GetState() == true
+		and not Energy.isWinded(character)
 	if sprinting ~= (character:GetAttribute("Sprinting") == true) then
 		character:SetAttribute("Sprinting", sprinting)
 	end

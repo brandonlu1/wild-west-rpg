@@ -374,6 +374,20 @@ Config.Roll = {
 	runOutAt = 0.45, -- rolling on into a run: the clip lets go here, as the feet come under, and fades into the run
 }
 
+-- Energy (Energy.luau, the HUD's ENERGY bar): running drains it, a roll or a
+-- dash costs a chunk up front, and it refills a moment after the last spend.
+-- Empty leaves the character winded (no running) until it is back to
+-- `recover`. Numbers are a first draft to tune in playtests.
+Config.Energy = {
+	max = 100,
+	runDrain = 12, -- a second while running: about 8 seconds from full
+	dash = 25, -- a dash's cost; it can't start with less
+	roll = 20, -- a roll's cost
+	delay = 1, -- seconds after the last spend before it refills
+	regain = 25, -- a second while refilling: 4 seconds from empty
+	recover = 30, -- winded (no running) until it is back to this
+}
+
 -- Crouch and slide, both on the Crouch input (Left Ctrl). Pressed while
 -- moving fast it is a slide; held any other time it is a crouch (not a toggle).
 -- Looks only for now: the physics body keeps its standing height.
