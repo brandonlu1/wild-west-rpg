@@ -14,6 +14,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Energy = require(script.Parent.Energy)
 
 local Dash = {}
 
@@ -62,10 +63,12 @@ function Dash.step(rig: any, now: number, blocked: boolean): Vector3?
 	if held and not wasHeld and not blocked then
 		local ready = started == nil or now - started >= Config.Dash.cooldown
 		-- (Humanoid.Health has no simulation access; the Dead state covers it.)
-		if ready and not BLOCKED[humanoid:GetState()] then
+		-- It costs Config.Energy.dash, paid as it starts; with less it doesn't start.
+		if ready and not BLOCKED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.dash) then
 			local direction = flat(humanoid.MoveDirection) or flat(rig.root.CFrame.LookVector)
 			if direction then
 				started = now
+				Energy.spend(character, Config.Energy.dash, now)
 				character:SetAttribute("DashStart", now)
 				character:SetAttribute("DashDir", direction)
 			end

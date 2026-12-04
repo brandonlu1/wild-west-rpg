@@ -16,9 +16,12 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
+local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 
 local BurrowArt = require(script.BurrowArt)
 local Look = require(script.Look)
+
+local REACH = 6 -- studs a tarantula reaches from its root (legs), for RenderLod
 
 local TarantulaRenderer = {}
 
@@ -26,6 +29,7 @@ TarantulaRenderer.Needs = {}
 
 local looks: { [Model]: any } = {}
 local waiting: { [Model]: boolean } = {}
+local gates: { [Model]: RenderLod.Gate } = {} -- how often each is posed (RenderLod)
 
 local function track(model: Instance)
 	if not model:IsA("Model") or looks[model] or waiting[model] then
@@ -47,6 +51,7 @@ local function untrack(model: Instance)
 		Look.destroy(look)
 		looks[model :: Model] = nil
 	end
+	gates[model :: Model] = nil
 end
 
 -- The sand for what it is doing this frame.
@@ -91,6 +96,7 @@ function TarantulaRenderer.start()
 
 	RunService.PreRender:Connect(function(dt)
 		local now = Workspace:GetServerTimeNow()
+		local view = RenderLod.view()
 		if Look.meshesReady() then
 			BurrowArt.refresh()
 		end
@@ -105,7 +111,18 @@ function TarantulaRenderer.start()
 				look = Look.new(model, look.root)
 				looks[model] = look
 			end
-			local ok, problem = pcall(Look.update, look, now, dt)
+			-- Off screen or far away it is posed less often (RenderLod); what
+			-- follows its pose waits for the pose.
+			local gate = gates[model]
+			if gate == nil then
+				gate = RenderLod.gate()
+				gates[model] = gate
+			end
+			local step = RenderLod.step(gate, view, look.root.Position, REACH, dt)
+			if step == nil then
+				continue
+			end
+			local ok, problem = pcall(Look.update, look, now, step)
 			if not ok then
 				warn("[TarantulaRenderer] " .. tostring(problem))
 				untrack(model)

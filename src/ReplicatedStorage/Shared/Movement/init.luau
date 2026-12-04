@@ -45,6 +45,7 @@ local Brand = require(script.Brand)
 local Config = require(script.Config)
 local Crouch = require(script.Crouch)
 local Dash = require(script.Dash)
+local Energy = require(script.Energy)
 local Equip = require(script.Equip)
 local Facing = require(script.Facing)
 local Gun = require(script.Gun)
@@ -86,6 +87,7 @@ local Movement = {}
 Movement.Config = Config
 Movement.Inputs = Inputs
 Movement.Dash = Dash
+Movement.Energy = Energy
 Movement.Roll = Roll
 Movement.Gun = Gun
 Movement.Equip = Equip
@@ -254,6 +256,7 @@ function Movement.start()
 			-- so Facing would spin the horse); the pistols still work.
 			if rig.mount and Ride.isRiding(rig) then
 				Ride.step(rig, deltaTime)
+				Energy.step(character, now, deltaTime, false) -- the rider's own energy only refills
 				if rig.push.Enabled then
 					rig.push.Enabled = false
 				end
@@ -352,6 +355,17 @@ function Movement.start()
 
 			local rolling = Roll.isActive(character, now)
 			local running = Sprint.isRunning(rig)
+			-- Running drains energy: only while actually covering ground (not
+			-- pushing into a wall) and not mid roll, dash, knock or Brand, which
+			-- paid as they started or aren't the legs. Empty is winded, and
+			-- Sprint won't run again until it has recovered.
+			local draining = running
+				and speed > 4
+				and not rolling
+				and not Dash.isActive(character, now)
+				and not branding
+				and not knocked
+			Energy.step(character, now, deltaTime, draining)
 
 			-- Bare hands, the pistols (key 1) or the long gun (key 2). Not
 			-- mid-roll, not while a shot, reload or signature of either is

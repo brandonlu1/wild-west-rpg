@@ -4,7 +4,8 @@
 	sends an invisible hull, its hitboxes and what it is doing (State,
 	StateAt, Alert, Enraged, Weave, AimAt, Burst, Glob1.., WhipAt/From/Spin,
 	Spray, NoonAt/End/Shot, StrikeTo, DiveAt, Brood1../BroodCount); Look
-	builds and poses it every frame with its venom, warnings and sounds, and
+	builds and poses it with its venom, warnings and sounds (every frame in
+	this player's fight, less often off screen or far away: RenderLod), and
 	tells EffectsHud where its gun's muzzle is drawn (EffectsHud.muzzleFrom),
 	so the tracers and flashes of its shots leave the gun you see.
 
@@ -22,6 +23,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
+local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 
 local Look = require(script.Look)
@@ -32,6 +34,10 @@ SnakeBossRenderer.Needs = { "EffectsHud" }
 
 local QUIET = { idle = true, gone = true } -- no bar while it sleeps or is away
 local CARD_LATE = 0.6 -- seconds into the taunt after which its title card is skipped
+local REACH = 45 -- studs its body, coil and swept tail reach from its root, for RenderLod
+-- Poses a second at least while it is awake, wherever it is: its pose starts
+-- and stops its gun's looped fire and its voice, which would play on unposed.
+local AWAKE_RATE = 6
 
 type Bar = { root: GuiObject, set: (value: number, max: number) -> () }
 
@@ -40,6 +46,8 @@ local localPlayer = Players.LocalPlayer
 local gui: ScreenGui
 local looks: { [Model]: any } = {}
 local waiting: { [Model]: boolean } = {}
+local gates: { [Model]: RenderLod.Gate } = {} -- how often each is posed (RenderLod)
+local posedAwake: { [Model]: boolean } = {} -- its last pose was while it was awake
 local bars: { [Model]: Bar } = {}
 local carded: { [Model]: number } = {} -- the taunt (its StateAt) a title card was shown for
 local card = nil
@@ -79,6 +87,8 @@ local function untrack(model: Instance)
 		bars[model :: Model] = nil
 	end
 	carded[model :: Model] = nil
+	gates[model :: Model] = nil
+	posedAwake[model :: Model] = nil
 	controllers.EffectsHud.muzzleFrom(model, nil)
 end
 
@@ -108,7 +118,6 @@ local function barFor(model: Model): Bar
 		local camera = Workspace.CurrentCamera
 		local width = if camera then math.clamp(math.floor(camera.ViewportSize.X * 0.45), 280, 520) else 480
 		local made = Ui.Surfaces.bossBar(gui, { title = name(model), width = width })
-		made.root.Position = UDim2.new(0.5, 0, 0, 10)
 		bars[model] = made
 		bar = made
 	end
@@ -162,6 +171,7 @@ function SnakeBossRenderer.start()
 
 	RunService.PreRender:Connect(function(dt)
 		local now = Workspace:GetServerTimeNow()
+		local view = RenderLod.view()
 		for model, look in looks do
 			if model.Parent == nil then
 				untrack(model)
@@ -173,11 +183,28 @@ function SnakeBossRenderer.start()
 				look = Look.new(model, look.root)
 				looks[model] = look
 			end
-			local ok, problem = pcall(Look.update, look, now, dt, fx)
-			if not ok then
-				warn("[SnakeBossRenderer] " .. tostring(problem))
-				untrack(model)
-				continue
+			-- Posed less often off screen or far away (RenderLod), every frame
+			-- while this player is in its fight (its warnings, venom and muzzle
+			-- must follow it), and AWAKE_RATE at least while it is awake and
+			-- once more after (that pose stops what it started). It cost
+			-- ~1.9 ms a frame asleep in its arena.
+			local gate = gates[model]
+			if gate == nil then
+				gate = RenderLod.gate()
+				gates[model] = gate
+			end
+			local state = (model:GetAttribute("State") :: string?) or "idle"
+			local awake = not QUIET[state]
+			local least = if awake or posedAwake[model] then AWAKE_RATE else nil
+			local step = RenderLod.step(gate, view, look.root.Position, REACH, dt, inFight(model, state), least)
+			if step then
+				posedAwake[model] = awake
+				local ok, problem = pcall(Look.update, look, now, step, fx)
+				if not ok then
+					warn("[SnakeBossRenderer] " .. tostring(problem))
+					untrack(model)
+					continue
+				end
 			end
 			local shown, why = pcall(showBar, model, now)
 			if not shown and not barBroken then

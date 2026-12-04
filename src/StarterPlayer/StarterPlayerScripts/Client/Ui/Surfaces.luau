@@ -24,6 +24,7 @@
 
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Face = require(script.Parent.Face)
 local Icons = require(script.Parent.Icons)
@@ -318,6 +319,8 @@ function Surfaces.bar(parent: Instance, opts: BarOptions)
 
 	local shown = 1
 	local chunkToken = 0
+	local forced: string? = nil -- a state held by setState
+	local low = false
 	local bar = { root = root }
 
 	-- The fill jumps at once; the white chunk of what was lost holds for a
@@ -327,7 +330,8 @@ function Surfaces.bar(parent: Instance, opts: BarOptions)
 		if numbers then
 			numbers.Text = `{math.ceil(value)}`
 		end
-		fillFace:set(if f <= (opts.lowAt or 0.3) then "low" else nil)
+		low = f <= (opts.lowAt or 0.3)
+		fillFace:set(forced or (if low then "low" else nil))
 		if f == shown then
 			return
 		end
@@ -346,6 +350,13 @@ function Surfaces.bar(parent: Instance, opts: BarOptions)
 		shown = f
 	end
 
+	-- Holds the fill in one of its Skin row's states (an energy bar's
+	-- "winded"); nil goes back to following the value.
+	function bar.setState(state: string?)
+		forced = state
+		fillFace:set(state or (if low then "low" else nil))
+	end
+
 	return bar
 end
 
@@ -355,7 +366,16 @@ export type BossBarOptions = { title: string, width: number }
 -- bar. bar.set(value, max) as Surfaces.bar; bar.root to place or hide it.
 function Surfaces.bossBar(parent: Instance, opts: BossBarOptions)
 	local root = holder(parent, "BossBar", 1)
-	root.AnchorPoint = Vector2.new(0.5, 0)
+	-- Where it sits, with the HUD (Controllers/Hud) round it: under the
+	-- compass and the zone chip; on phones, whose top is full (vitals,
+	-- compass, money), just above the hotbar.
+	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+		root.AnchorPoint = Vector2.new(0.5, 1)
+		root.Position = UDim2.new(0.5, 0, 1, -116)
+	else
+		root.AnchorPoint = Vector2.new(0.5, 0)
+		root.Position = UDim2.new(0.5, 0, 0, 92)
+	end
 	root.Size = UDim2.fromOffset(opts.width, 52)
 	local title = text(root, "Title", Tokens.font.title, Tokens.size.text.heading, C.textOnInk, 3)
 	title.Size = UDim2.new(1, 0, 0, 24)

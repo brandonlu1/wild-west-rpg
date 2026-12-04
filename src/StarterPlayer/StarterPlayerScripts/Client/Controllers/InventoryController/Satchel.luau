@@ -1,7 +1,8 @@
 --!strict
 --[[
-	Satchel: a plain, working inventory screen (Tab or the gamepad's View
-	button). Its look is a stand-in; the real Satchel (tabs, item cards,
+	Satchel: a plain, working inventory screen, the Inventory tab of the
+	Satchel hub (Tab or the gamepad's View button; ScreenController opens
+	it). Its look is a stand-in; the real Satchel (tabs, item cards,
 	the avatar) comes later and should keep using InventoryController.
 
 	  left   one row per slot: what's worn (and its look). Click to take it off.
@@ -14,7 +15,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local Slots = require(ReplicatedStorage.Shared.Inventory).Slots
@@ -26,7 +26,7 @@ local Surfaces = Ui.Surfaces
 local Tokens = Ui.Tokens
 
 local controller: any
-local gui: ScreenGui
+local gui: ScreenGui = nil :: any
 local slotList: Frame
 local bagGrid: ScrollingFrame
 local header: TextLabel
@@ -127,10 +127,23 @@ local function rebuild(snapshot: any)
 	header.Text = `Bag {#snapshot.bag}/{snapshot.capacity}{waiting}     Health +{snapshot.stats.maxHealth}   Armor {snapshot.stats.armor}`
 end
 
-local function toggle()
-	gui.Enabled = not gui.Enabled
-	if gui.Enabled then
+local closedListeners: { () -> () } = {}
+
+local function setOpen(on: boolean)
+	if gui == nil or gui.Enabled == on then
+		return
+	end
+	gui.Enabled = on
+	if on then
 		rebuild(controller.get())
+	end
+end
+
+-- The panel's own X: closes it and tells the Satchel hub (ScreenController).
+local function closedByPlayer()
+	setOpen(false)
+	for _, fn in closedListeners do
+		task.spawn(fn)
 	end
 end
 
@@ -145,7 +158,7 @@ local function build()
 
 	local panel = Surfaces.panel(gui, { title = "Satchel", size = Vector2.new(680, 440) })
 	panel.close.Modal = true -- frees the mouse while open (aiming locks it to the centre)
-	panel.close.Activated:Connect(toggle)
+	panel.close.Activated:Connect(closedByPlayer)
 	local content = panel.content
 
 	slotList = Instance.new("Frame")
@@ -225,14 +238,20 @@ function Satchel.start(inventoryController: any)
 			rebuild(snapshot)
 		end
 	end)
-	UserInputService.InputBegan:Connect(function(input, processed)
-		if processed then
-			return
-		end
-		if input.KeyCode == Enum.KeyCode.Tab or input.KeyCode == Enum.KeyCode.ButtonSelect then
-			toggle()
-		end
-	end)
+end
+
+-- The Satchel hub (ScreenController) owns Tab and shows this as its
+-- Inventory tab.
+function Satchel.setOpen(on: boolean)
+	setOpen(on)
+end
+
+function Satchel.isOpen(): boolean
+	return gui ~= nil and gui.Enabled
+end
+
+function Satchel.onClosed(fn: () -> ())
+	table.insert(closedListeners, fn)
 end
 
 return Satchel

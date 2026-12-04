@@ -90,6 +90,37 @@ Skin.parts = {
 		lipColour = "emberDeep",
 		states = { low = { fill = "emberDeep", lipColour = "ink" } },
 	},
+	-- Energy (paper cream, so it never reads as health or Eagles) and the XP line.
+	barFillEnergy = {
+		fill = "paper",
+		lip = 2,
+		lipColour = "paperShade",
+		states = { winded = { fill = "paperShade", lipColour = "ink" } },
+	},
+	barFillXp = { fill = "sun" },
+
+	-- The HUD (Hud) --------------------------------------------------------------
+	hudPlate = { fill = "ink", corner = 3, shadow = 3, shadowAlpha = 0.45 }, -- money, ammo, effects
+	hudPlateSoft = { fill = "ink", fillAlpha = 0.18, corner = 3 }, -- the tracked quest, over the world
+	hudBadge = { -- the level
+		fill = "brass",
+		ink = "ink",
+		inkWidth = 2,
+		corner = 3,
+		lip = 3,
+		lipColour = "brassDeep",
+		shadow = 3,
+		shadowAlpha = 0.45,
+	},
+	compass = { fill = "inkSoft", ink = "ink", inkWidth = 2, corner = 3, shadow = 3, shadowAlpha = 0.45 },
+	compassPin = { fill = "sun", ink = "ink", inkWidth = 2 },
+	zoneChip = { -- Outlaw ground; the states are the other two
+		fill = "leather",
+		ink = "ink",
+		inkWidth = 2,
+		corner = 2,
+		states = { safe = { fill = "inkSoft" }, lawless = { fill = "emberDeep" } },
+	},
 
 	-- Menus ----------------------------------------------------------------------
 	panel = {
