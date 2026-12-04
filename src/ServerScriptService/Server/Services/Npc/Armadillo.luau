@@ -589,7 +589,7 @@ end
 local function cannon(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
 	local i = npc.shotsFired + 1
 	if i <= npc.shotCount then
-		local fireT = Armadillo.shotFire(i)
+		local fireT = Armadillo.shotFire(i, npc.shotCount)
 		local aimed = shotTarget(npc, i)
 		if aimed then
 			turnToward(npc, aimed.Position - npc.root.Position, WK.turnFast, dt)

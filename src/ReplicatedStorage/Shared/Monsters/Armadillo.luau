@@ -18,7 +18,8 @@
 	  taunt    a player came in: rears back and roars
 	  walk     closes in on its target between moves
 	  swipe    a sweep of its claws at whoever is close in front (a fan)
-	  cannon   swings the cannon onto its target and lobs cannonballs:
+	  cannon   loads a ball by hand (off the bandolier, down the muzzle,
+	           punched home), levels the cannon onto its target and lobs it:
 	           Shot{i} = where each lands, ShotAt{i} = when it was fired
 	  roll     curls into the ball, revs in place and rolls at its target,
 	           steering after them and bouncing off the rim (Bounces,
@@ -106,10 +107,16 @@ Armadillo.SWIPE = {
 	throw = 45, -- studs a second, flat (Movement.Knock)
 }
 
+-- A muzzle-loader: each shot is loaded by hand (user, 2026-12-04: "make an
+-- animation for the boss loading the cannon with a cannon ball, and then
+-- another one of it firing"): a ball off the bandolier, the muzzle tipped
+-- up, the ball dropped in and punched down; then it levels the cannon onto
+-- its target with the fuse fizzing, braces, and fires.
 Armadillo.CANNON = {
-	aim = 1.15, -- seconds swinging it round and the fuse burning before the first shot
+	load = 1.5, -- seconds loading each ball
+	loadQuick = 0.9, -- the same in a hurry, for the enraged volley
+	aim = 0.7, -- then levelling it onto its target, the fuse fizzing, until it fires
 	lock = 0.3, -- the circle stops following its target this long before each shot
-	gap = 0.65, -- seconds between shots
 	shots = 1,
 	shotsEnraged = 3,
 	flight = 1.2, -- seconds in the air
@@ -230,13 +237,27 @@ function Armadillo.shots(enraged: boolean): number
 	return if enraged then C.shotsEnraged else C.shots
 end
 
--- Seconds into the cannon move that shot `i` leaves the muzzle.
-function Armadillo.shotFire(i: number): number
-	return C.aim + (i - 1) * C.gap
+-- Seconds loading each ball, in a move of `count` shots (a volley loads quicker).
+function Armadillo.loadTime(count: number): number
+	return if count > 1 then C.loadQuick else C.load
+end
+
+-- Seconds each shot takes, loading and aiming.
+function Armadillo.shotCycle(count: number): number
+	return Armadillo.loadTime(count) + C.aim
+end
+
+-- Seconds into the cannon move that loading shot `i` begins, and that it leaves the muzzle.
+function Armadillo.loadAt(i: number, count: number): number
+	return (i - 1) * Armadillo.shotCycle(count)
+end
+
+function Armadillo.shotFire(i: number, count: number): number
+	return i * Armadillo.shotCycle(count)
 end
 
 function Armadillo.cannonDone(count: number): number
-	return Armadillo.shotFire(count) + C.after
+	return Armadillo.shotFire(count, count) + C.after
 end
 
 function Armadillo.hops(enraged: boolean): number

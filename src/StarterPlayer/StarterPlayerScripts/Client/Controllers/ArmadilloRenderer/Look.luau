@@ -19,11 +19,15 @@
 ]]
 
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local ArmadilloMesh = require(ReplicatedStorage.Shared.Tables.ArmadilloMesh)
+local CameraShake = require(script.Parent.Parent.Feel.CameraShake)
+local Cannon = require(script.Parent.Cannon)
+local Ease = require(script.Parent.Ease)
 local RockArt = require(script.Parent.Parent.ScorpionRenderer.RockArt)
 
 local Look = {}
@@ -82,6 +86,7 @@ type Piece = {
 	rest: CFrame, -- in the model's frame at rest (ball pieces: from the ball's middle)
 	role: string,
 	crystal: number?, -- one of the breakable crystals
+	gun: boolean, -- the cannon's: it kicks up in its arm as it fires (Cannon.gunFrame)
 }
 
 type Flash = { part: BasePart, born: number, bit: Bit, velocity: Vector3 }
@@ -116,6 +121,9 @@ export type Look = {
 	voice: Sound,
 	rumble: Sound,
 	muzzleAt: Vector3?,
+	muzzleDir: Vector3?, -- the way the muzzle points, as drawn last
+	loaded: BasePart, -- the ball being loaded into the cannon
+	clock: number, -- the time of the last pose (effects are timed by it)
 }
 
 -- Building ---------------------------------------------------------------------------
@@ -190,12 +198,12 @@ local function standIn(look: Look)
 		local length = (to - from).Magnitude
 		local width = if name == "Torso" then 6 elseif string.find(name, "Tail") then 1.4 else 2
 		local p = block(look, Vector3.new(width, width, math.max(length, 0.5)), STAND_IN.hide, "paint")
-		table.insert(look.pieces, { part = p, bone = name, rest = CFrame.lookAt((from + to) / 2, to), role = "paint" })
+		table.insert(look.pieces, { part = p, bone = name, rest = CFrame.lookAt((from + to) / 2, to), role = "paint", gun = false })
 	end
 	for name, info in MESH.rigid do
 		local role = info.role :: string
 		local p = block(look, (info.size :: Vector3) * S, roleColour(role, standInColour(name)), role)
-		table.insert(look.pieces, { part = p, bone = info.bone, rest = CFrame.new((info.at :: Vector3) * S), role = role, crystal = crystalOf(name) })
+		table.insert(look.pieces, { part = p, bone = info.bone, rest = CFrame.new((info.at :: Vector3) * S), role = role, crystal = crystalOf(name), gun = Cannon.isGun(name) })
 	end
 	local centre = (MESH.ballCentre :: Vector3) * S
 	for name, info in MESH.ball do
@@ -235,7 +243,7 @@ local function meshes(look: Look, source: Instance, template: MeshPart, rootTemp
 	dress(body, PAINTED, "paint")
 	body.Size = template.Size * S
 	body.Parent = look.folder
-	table.insert(look.pieces, { part = body, bone = nil, rest = scaled(rootTemplate.CFrame:ToObjectSpace(template.CFrame)), role = "paint" })
+	table.insert(look.pieces, { part = body, bone = nil, rest = scaled(rootTemplate.CFrame:ToObjectSpace(template.CFrame)), role = "paint", gun = false })
 
 	local centre = (MESH.ballCentre :: Vector3) * S
 	local function add(name: string, info: any, list: { Piece }, inBall: boolean)
@@ -253,7 +261,7 @@ local function meshes(look: Look, source: Instance, template: MeshPart, rootTemp
 		if inBall then
 			rest = CFrame.new(rest.Position - centre) * rest.Rotation
 		end
-		table.insert(list, { part = p, bone = if inBall then nil else info.bone, rest = rest, role = role, crystal = crystalOf(name) })
+		table.insert(list, { part = p, bone = if inBall then nil else info.bone, rest = rest, role = role, crystal = crystalOf(name), gun = not inBall and Cannon.isGun(name) })
 	end
 	for name, info in MESH.rigid do
 		add(name, info, look.pieces, false)
@@ -319,9 +327,20 @@ function Look.new(model: Model, root: BasePart): Look
 		voice = sound(root, SOUNDS.roar, 1.4),
 		rumble = sound(root, SOUNDS.rumble, 0.9, true),
 		muzzleAt = nil,
+		muzzleDir = nil,
+		loaded = nil :: any, -- (made below)
+		clock = 0,
 	}
 	look.voice.PlaybackSpeed = 0.7
 	look.rumble.PlaybackSpeed = 0.8
+	local loaded = Instance.new("Part")
+	loaded.Name = "LoadedBall"
+	loaded.Shape = Enum.PartType.Ball
+	loaded.Size = Vector3.one * SHELL_SIZE
+	dress(loaded, IRON, "paint")
+	loaded.Transparency = 1
+	loaded.Parent = folder
+	look.loaded = loaded
 
 	local source = art()
 	local template = source and source:FindFirstChild("Body")
@@ -392,11 +411,11 @@ local function flash(look: Look, fx: Instance, bit: Bit)
 	p.CastShadow = false
 	p.CFrame = CFrame.new(bit.at) * CFrame.Angles(math.random() * TAU, math.random() * TAU, 0)
 	p.Parent = fx
-	table.insert(look.flashes, { part = p, born = os.clock(), bit = bit, velocity = bit.velocity })
+	table.insert(look.flashes, { part = p, born = look.clock, bit = bit, velocity = bit.velocity })
 end
 
 local function stepFlashes(look: Look, dt: number)
-	local now = os.clock()
+	local now = look.clock
 	for i = #look.flashes, 1, -1 do
 		local f = look.flashes[i]
 		local bit = f.bit
@@ -451,12 +470,43 @@ local function smoke(look: Look, fx: Instance, at: Vector3, size: number, sizeTo
 	flash(look, fx, { at = at, colour = SMOKE, neon = false, round = true, size = size, sizeTo = sizeTo, life = life, velocity = velocity, fall = 0 })
 end
 
+-- The ground and camera shake for this player near `point` (none without a character).
+local function shake(point: Vector3, strength: number, reach: number)
+	local player = Players.LocalPlayer
+	local character = player and player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return
+	end
+	local distance = (root.Position - point).Magnitude
+	if distance < reach then
+		CameraShake.addTrauma(strength * (1 - distance / reach))
+	end
+end
+
 local function blast(look: Look, fx: Instance, at: Vector3, radius: number)
 	flash(look, fx, { at = at, colour = EMBER, neon = true, round = true, size = radius * 0.5, sizeTo = radius * 1.1, life = 0.18, velocity = Vector3.zero, fall = 0 })
 	for _ = 1, 6 do
 		local off = Vector3.new(math.random() - 0.5, math.random() * 0.6, math.random() - 0.5) * radius
 		smoke(look, fx, at + off, radius * 0.35, 0, 0.7 + math.random() * 0.4, off * 0.8 + Vector3.new(0, 6, 0))
 	end
+end
+
+-- The cannon going off: a flash out of the muzzle, a burst of smoke along
+-- the shot's way that rolls out and rises, and a jolt for anyone near.
+local FIRE_FLASH = 5.5 -- studs across the muzzle flash at its biggest
+local FIRE_SMOKE = 9 -- puffs of smoke
+local FIRE_SHAKE = 0.45
+local FIRE_SHAKE_REACH = 70
+
+local function fireBlast(look: Look, fx: Instance, at: Vector3, dir: Vector3)
+	flash(look, fx, { at = at + dir * 1.5, colour = EMBER, neon = true, round = true, size = FIRE_FLASH * 0.6, sizeTo = FIRE_FLASH, life = 0.16, velocity = dir * 10, fall = 0 })
+	flash(look, fx, { at = at + dir * 3, colour = SPARK, neon = true, round = true, size = FIRE_FLASH * 0.4, sizeTo = 0, life = 0.1, velocity = dir * 30, fall = 0 })
+	for k = 1, FIRE_SMOKE do
+		local spread = Vector3.new(math.random() - 0.5, math.random() - 0.3, math.random() - 0.5) * 3
+		smoke(look, fx, at + dir * (1 + k * 0.6) + spread * 0.3, 1.6 + math.random(), 3.2 + math.random() * 1.5, 1.1 + math.random() * 0.6, dir * (14 - k) + spread + Vector3.new(0, 2.5, 0))
+	end
+	shake(at, FIRE_SHAKE, FIRE_SHAKE_REACH)
 end
 
 -- Warnings ---------------------------------------------------------------------------
@@ -601,30 +651,13 @@ end
 
 -- Posing -----------------------------------------------------------------------------
 
-local function smoothstep(x: number): number
-	x = math.clamp(x, 0, 1)
-	return x * x * (3 - 2 * x)
-end
-
--- 0 -> 1 over [a, b] seconds, then back to 0 over [c, d].
-local function window(t: number, a: number, b: number, c: number, d: number): number
-	if t < a or t > d then
-		return 0
-	end
-	if t < b then
-		return smoothstep((t - a) / (b - a))
-	end
-	if t > c then
-		return 1 - smoothstep((t - c) / (d - c))
-	end
-	return 1
-end
+local smoothstep, window = Ease.smoothstep, Ease.window
 
 local function rot(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(x, y, z)
 end
 
-type Pose = { deltas: { [string]: CFrame }, body: CFrame }
+type Pose = { deltas: { [string]: CFrame }, body: CFrame, cannon: Cannon.Pose? }
 
 -- How it holds itself `t` seconds into `state`: each bone's turn about its
 -- joint in the model's axes (+X tips a hanging limb forward and a body
@@ -632,6 +665,7 @@ type Pose = { deltas: { [string]: CFrame }, body: CFrame }
 local function poseFor(look: Look, state: string, t: number, now: number, walking: number): Pose
 	local d: { [string]: CFrame } = {}
 	local body = CFrame.identity
+	local cannon: Cannon.Pose? = nil
 	local breathe = math.sin(now * 1.7)
 	local phase = look.walkPhase
 	local function add(name: string, frame: CFrame)
@@ -670,18 +704,12 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		add("UpperArmL", rot(0.7 * back + 0.9 * across, 0.9 * back - 1.1 * across, 0))
 		add("ForearmL", rot(0.4 * back, 0, 0))
 	elseif state == "cannon" then
-		local aim = window(t, 0, 0.5, Armadillo.cannonDone(Armadillo.MAX_SHOTS), Armadillo.cannonDone(Armadillo.MAX_SHOTS) + 0.5)
-		add("Torso", rot(0.08 * aim, 0, 0))
-		local count = (look.model:GetAttribute("ShotCount") :: number?) or 1
-		for i = 1, count do
-			local since = t - Armadillo.shotFire(i)
-			if since >= 0 and since < 0.4 then
-				local kick = 1 - smoothstep(since / 0.4)
-				body = body * CFrame.new(0, 0, C.recoil * kick)
-				add("Torso", rot(0.14 * kick, 0, 0))
-				add("Head", rot(0.1 * kick, 0, 0))
-			end
-		end
+		-- Loading each ball, aiming, firing (Cannon); the left arm reaches after the bones are laid (update).
+		cannon = Cannon.pose(t, (look.model:GetAttribute("ShotCount") :: number?) or 1)
+		add("Torso", rot(cannon.torso, 0, 0))
+		add("Neck", rot(cannon.neck, 0, 0))
+		add("Head", rot(cannon.head, cannon.headYaw, 0))
+		body = body * cannon.body
 	elseif state == "stagger" then
 		local reel = window(t, 0, 0.15, 0.6, Armadillo.STAGGER.duration)
 		add("Torso", rot(0.25 * reel, 0.15 * math.sin(t * 9) * reel, 0))
@@ -723,7 +751,7 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		end
 		body = body * CFrame.new(0, -2.5 * hunch, 0)
 	end
-	return { deltas = d, body = body }
+	return { deltas = d, body = body, cannon = cannon }
 end
 
 -- Each bone's move from rest in the model's frame (posed = move * rest).
@@ -872,8 +900,8 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 			part.Parent = fx
 			shell = { part = part, from = from }
 			look.shells[firedAt] = shell
-			blast(look, fx, from, 3)
-			soundAt(from, SOUNDS.cannon, 1.5, 0.7)
+			fireBlast(look, fx, from, look.muzzleDir or base.LookVector)
+			soundAt(from, SOUNDS.cannon, 1.6, 0.65)
 		end
 		if shell then
 			local u = math.clamp((now - firedAt) / C.flight, 0, 1)
@@ -891,10 +919,6 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 		end
 	end
 
-	-- The fuse sparks while it aims.
-	if state == "cannon" and muzzle and math.random() < 0.6 then
-		sparks(look, fx, muzzle - base.LookVector * 2, EMBER, 1, 6, 0.35)
-	end
 end
 
 local function hide(look: Look)
@@ -906,6 +930,33 @@ local function hide(look: Look)
 	clearShells(look)
 	if look.rumble.Playing then
 		look.rumble:Stop()
+	end
+end
+
+-- Loading the cannon (Cannon): the ball in its paw and down the bore, a
+-- clunk as it drops in and a thump as it is punched home; the fuse fizzing
+-- while it aims.
+local function loading(look: Look, fx: Instance, state: string, t: number, ball: boolean, cannon: Cannon.Pose?, modelFrame: CFrame, moves: { [string]: CFrame }, torsoMove: CFrame, gun: CFrame)
+	local held = if cannon and not ball then Cannon.ballAt(moves, torsoMove, cannon) else nil
+	if held then
+		look.loaded.CFrame = modelFrame * CFrame.new(held)
+	end
+	look.loaded.Transparency = if held then 0 else 1
+	if cannon == nil or state ~= "cannon" then
+		return
+	end
+	local count = (look.model:GetAttribute("ShotCount") :: number?) or 1
+	local i = cannon.shot
+	if t >= Cannon.dropAt(i, count) and cue(look, "drop" .. i) then
+		soundAt(look.muzzleAt or modelFrame.Position, SOUNDS.clank, 0.9, 0.45)
+	end
+	if t >= Cannon.punchAt(i, count) and cue(look, "punch" .. i) then
+		local mouth = look.muzzleAt or modelFrame.Position
+		soundAt(mouth, SOUNDS.boom, 0.6, 1.8)
+		smoke(look, fx, mouth, 0.8, 2, 0.6, Vector3.new(0, 3, 0))
+	end
+	if cannon.fuse > 0 and math.random() < 0.3 + 0.7 * cannon.fuse then
+		sparks(look, fx, modelFrame * Cannon.fuse(torsoMove, gun), EMBER, 1 + math.floor(cannon.fuse * 2), 7, 0.3)
 	end
 end
 
@@ -925,6 +976,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local state = (model:GetAttribute("State") :: string?) or "idle"
 	local stateAt = (model:GetAttribute("StateAt") :: number?) or now
 	local t = now - stateAt
+	look.clock = now
 	if stateAt ~= look.stateAt then
 		look.stateAt = stateAt
 		look.cues = {}
@@ -986,6 +1038,12 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local lying = CFrame.identity:Lerp(Armadillo.FLIP_FRAME, Armadillo.flipShare(state, t))
 	local modelFrame = base * lying * pose.body
 	local moves = solve(pose.deltas)
+	local cannon = pose.cannon
+	if cannon and cannon.reach > 0 then
+		Cannon.reach(pose.deltas, moves.Torso or CFrame.identity, cannon)
+		moves = solve(pose.deltas)
+	end
+	local gun = Cannon.gunFrame(if cannon then cannon.gun else 0)
 
 	if not ball then
 		if look.meshes then
@@ -1008,7 +1066,8 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		end
 		for _, piece in look.pieces do
 			local move = if piece.bone then moves[piece.bone] else nil
-			put(piece.part, modelFrame * (if move then move * piece.rest else piece.rest))
+			local carried = if move then move else CFrame.identity
+			put(piece.part, modelFrame * carried * (if piece.gun then gun * piece.rest else piece.rest))
 		end
 	end
 
@@ -1022,7 +1081,10 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 
 	local torsoMove = moves.Torso or CFrame.identity
-	look.muzzleAt = if ball then nil else modelFrame * torsoMove * ((MESH.muzzle :: Vector3) * S)
+	local mouth, axis = Cannon.muzzle(torsoMove, gun)
+	look.muzzleAt = if ball then nil else modelFrame * mouth
+	look.muzzleDir = modelFrame:VectorToWorldSpace(axis)
+	loading(look, fx, state, t, ball, cannon, modelFrame, moves, torsoMove, gun)
 	warnings(look, fx, state, t, now, base)
 	events(look, fx, state, t, now, base, look.muzzleAt)
 
