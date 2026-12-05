@@ -8,9 +8,10 @@
 rojo-serve.log
 sourcemap.json
 
-# Blender preview renders (tools/vfx/*.py and tools/npcs/preview.py write here)
+# Blender preview renders (tools/vfx, tools/npcs/preview.py and tools/guns write here)
 tools/vfx/out/
 tools/npcs/out/
+tools/guns/out/
 
 # Python cache
 __pycache__/
