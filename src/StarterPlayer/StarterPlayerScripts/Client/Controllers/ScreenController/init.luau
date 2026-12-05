@@ -113,10 +113,10 @@ local isDev = RunService:IsStudio() or localPlayer.UserId == game.CreatorId
 -- whole screen (user, 2026-12-03: "i cant see anything"). F6, All HUD
 -- samples, still turns them on.
 local SHOW_HUD_SAMPLES = false
--- The real HUD's pieces (claimHud) are small and sit where the HUD plan
--- canvas puts them, so in Studio they show their samples until a backend
--- sends data; the HUD's corner note lists which.
-local CLAIMED_SAMPLES = RunService:IsStudio()
+-- The real HUD's pieces (claimHud) show only what a backend sends: their
+-- samples together covered the screen once claimHud stopped overflowing
+-- (user, 2026-12-04: "i cant' even see because of the overlay").
+local CLAIMED_SAMPLES = false
 
 local dataOf: { [string]: any } = {} -- what the server last sent, by surface
 local shown: { [string]: Entry } = {} -- everything on screen, by surface
