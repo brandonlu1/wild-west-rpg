@@ -22,9 +22,11 @@ from guns_pistols3 import slab, torus, washer
 # Finer patterns for this gun's big flat receiver and long smooth grip: the stock
 # CaseHard mottle and walnut grain are sized for smaller parts and read as camo
 # blotches and stripes here.
-kit.FINISHES["CaseHardFine"] = dict(kit.FINISHES["CaseHard"], mottle_scale=30.0)
-kit.FINISHES["WalnutGripFine"] = dict(kit.FINISHES["WalnutGrip"], grain_scale=18.0)
-kit.FINISHES["WalnutFine"] = dict(kit.FINISHES["Walnut"], grain_scale=16.0)
+# Muted too: the stock straw and violet patches turn tie-dye across a receiver this big.
+kit.FINISHES["CaseHardFine"] = dict(kit.FINISHES["CaseHard"], mottle_scale=30.0,
+                                    mottle=("343A48", "3C3850", "4A4436", "383E4A"))
+kit.FINISHES["WalnutGripFine"] = dict(kit.FINISHES["WalnutGrip"], grain_scale=12.0)
+kit.FINISHES["WalnutFine"] = dict(kit.FINISHES["Walnut"], grain_scale=11.0)
 
 BORE_Z = 0.32
 MUZZLE = 1.36
