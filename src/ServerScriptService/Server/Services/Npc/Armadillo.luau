@@ -36,7 +36,8 @@ Fight.Needs = { "Entities", "PlayerHitboxes" }
 
 local ARENA = Armadillo.ARENA
 local WK = Armadillo.WALK
-local SW = Armadillo.SWIPE
+local CO = Armadillo.COMBO
+local RG = Armadillo.RAGE
 local C = Armadillo.CANNON
 local R = Armadillo.ROLL
 local CR = Armadillo.CRASH
@@ -52,14 +53,15 @@ local AIM_SEND = 0.1 -- seconds between updates of a following circle (Shot{i}, 
 local WALK_INSIDE = 6 -- studs inside the sand its walk goals are kept (the posts stand at the edge)
 local HOME_NEAR = 3 -- studs from the middle that count as home
 local HIT_HEIGHT = 7 -- studs above the ground a player may be and still be hit by a slam or a roll
-local CROWD_ANGLE = 0.3 -- cos: a swipe only answers a target this far in front
+local CROWD_ANGLE = 0.3 -- cos: the claws only answer a target this far in front
 local PLAYER_HALF_WIDTH = 1.5 -- studs from a player's root to the side of them, for the cannonball
 local POST_SPACING = 6 -- studs between the arena's posts, round the rim (gaps a player walks through)
 local POST_SIZE = Vector3.new(1.4, 5, 1.4)
 local POST_COLOUR = Color3.fromRGB(92, 64, 42)
 local TAU = 2 * math.pi
 -- A crystal breaking makes it reel out of these (not mid-roll, mid-leap or on its back).
-local REELS_FROM = { walk = true, swipe = true, sweep = true, cannon = true, curl = true, taunt = true }
+local REELS_FROM = { walk = true, combo = true, sweep = true, cannon = true, curl = true, taunt = true }
+local STEP_IN = 0.25 -- seconds before the backhand it steps in
 
 type Npc = {
 	model: Model,
@@ -92,6 +94,10 @@ type Npc = {
 	lungeFrom: Vector3?, -- the lunge: where it sprang from ...
 	lungeTo: Vector3?, -- ... and lands
 	raked: boolean,
+	comboCount: number, -- the combo: its strikes (ComboHits) ...
+	comboHold: number, -- ... how long the slam is held (ComboHold) ...
+	comboStruck: number, -- ... and how many have landed
+	stepFrom: Vector3?, -- where the backhand's step in began
 	crashFrom: Vector3, -- where it smashed into the posts ...
 	crashAway: Vector3, -- ... and the way it is thrown back (flat, unit)
 	rolling: boolean,
@@ -391,7 +397,7 @@ local function clearMoveAttributes(npc: Npc)
 		npc.model:SetAttribute("Shot" .. i, nil)
 		npc.model:SetAttribute("ShotAt" .. i, nil)
 	end
-	for _, name in { "ShotCount", "Bounces", "BounceAt", "PoundAt", "PoundFrom", "Hop", "HopAt", "Hops", "LungeTo" } do
+	for _, name in { "ShotCount", "Bounces", "BounceAt", "PoundAt", "PoundFrom", "Hop", "HopAt", "Hops", "LungeTo", "ComboHits", "ComboHold" } do
 		npc.model:SetAttribute(name, nil)
 	end
 end
@@ -399,8 +405,15 @@ end
 local function startMove(npc: Npc, move: string, now: number)
 	npc.lastMove = move
 	clearMoveAttributes(npc)
-	if move == "swipe" or move == "sweep" then
+	if move == "sweep" or move == "rage" then
 		npc.swung = false
+	elseif move == "combo" then
+		npc.comboCount = if npc.enraged or roll:NextNumber() < CO.slamChance then 3 else 2
+		npc.comboHold = between(if npc.enraged then CO.holdEnraged else CO.hold)
+		npc.comboStruck = 0
+		npc.stepFrom = nil
+		npc.model:SetAttribute("ComboHits", npc.comboCount)
+		npc.model:SetAttribute("ComboHold", npc.comboHold)
 	elseif move == "lunge" then
 		npc.lungeFrom = nil
 		npc.lungeTo = nil
@@ -439,8 +452,8 @@ local function chooseMove(npc: Npc, targetRoot: BasePart, distance: number, now:
 	local inFront = facing:Dot(flatUnit(targetRoot.Position - npc.root.Position, facing)) > CROWD_ANGLE
 	local far = distance > WK.hurryFrom
 	local weights: { [string]: number } = {}
-	if distance <= SW.range and inFront then
-		weights.swipe = 6
+	if distance <= CO.range and inFront then
+		weights.combo = 6
 	end
 	-- Beside or behind it, or several close round it: the tail.
 	if (distance <= SWP.range and not inFront) or #playersNear(npc.root.Position, SWP.range) >= 2 then
@@ -526,9 +539,9 @@ local function think(npc: Npc, now: number)
 	end
 	npc.calmSince = now
 
-	if not npc.enraged and npc.record.health <= npc.record.maxHealth * Armadillo.ENRAGED then
-		npc.enraged = true
-		npc.model:SetAttribute("Enraged", true)
+	if not npc.enraged and npc.state == "walk" and npc.record.health <= npc.record.maxHealth * Armadillo.ENRAGED then
+		startMove(npc, "rage", now)
+		return
 	end
 	if npc.state ~= "walk" then
 		return
@@ -593,15 +606,51 @@ local function walk(npc: Npc, dt: number, targetRoot: BasePart?)
 end
 
 -- A sweep of its claws: everyone in the fan in front of it when it lands.
-local function swipe(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
-	if t < SW.lock and targetRoot then
+-- Its claws in a string: a rake, a backhand as it steps in, and maybe an
+-- overhead slam held a beat at the top. It turns after its target until
+-- just before each strike, then commits; it stands open after the last.
+local function combo(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local times = Armadillo.comboHits(npc.comboCount, npc.comboHold)
+	local nextStrike = times[npc.comboStruck + 1]
+	local facing = flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1))
+	if nextStrike and targetRoot and t < nextStrike - CO.track then
 		turnToward(npc, targetRoot.Position - npc.root.Position, WK.turnFast, dt)
 	end
-	if not npc.swung and t >= SW.hit then
-		npc.swung = true
-		rake(npc.root.Position, flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1)), SW.reach, SW.arc, SW.damage, SW.throw)
+	local backhand = times[2]
+	if t >= backhand - STEP_IN and t < backhand then
+		if npc.stepFrom == nil then
+			npc.stepFrom = npc.root.Position
+			NpcOwnership.claim(npc.root) -- the server moves it
+		end
+		local u = (t - (backhand - STEP_IN)) / STEP_IN
+		local position = inArena((npc.stepFrom :: Vector3) + facing * (CO.step * u), ARENA.radius - WALK_INSIDE)
+		drive(npc, position, facing, facing * (CO.step / STEP_IN))
 	end
-	if t >= SW.done then
+	if nextStrike and t >= nextStrike then
+		npc.comboStruck += 1
+		local here = npc.root.Position
+		if npc.comboStruck < 3 then
+			if npc.comboStruck == 2 then
+				npc.humanoid:MoveTo(here) -- (the step in is over)
+				npc.root.AssemblyLinearVelocity = Vector3.zero
+			end
+			rake(here, facing, CO.reach, CO.arc, CO.damage, CO.throw)
+		else
+			-- The slam: a strip straight ahead.
+			local side = Vector3.new(-facing.Z, 0, facing.X)
+			for _, player in playersNear(here, CO.slamReach + 2) do
+				local root = livingRoot(player)
+				if root then
+					local off = flat(root.Position - here)
+					if off:Dot(facing) >= -1 and off:Dot(facing) <= CO.slamReach and math.abs(off:Dot(side)) <= CO.slamWidth / 2 + PLAYER_HALF_WIDTH then
+						hurt(player, CO.slamDamage)
+						knock(player, facing * CO.slamThrow)
+					end
+				end
+			end
+		end
+	end
+	if t >= Armadillo.comboDone(npc.comboCount, npc.comboHold) then
 		endMove(npc, now)
 	end
 end
@@ -643,7 +692,12 @@ local function lunge(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 		rake(to, dir, LG.rake, LG.arc, LG.damage, LG.throw)
 	end
 	if t >= Armadillo.lungeDone() then
-		endMove(npc, now)
+		local close = targetRoot and flat(targetRoot.Position - npc.root.Position).Magnitude <= CO.range
+		if npc.enraged and close then
+			startMove(npc, "combo", now)
+		else
+			endMove(npc, now)
+		end
 	end
 end
 
@@ -966,8 +1020,19 @@ local function frame(npc: Npc, now: number, dt: number)
 			npc.nextMove = now + 0.4
 			setState(npc, "walk", now)
 		end
-	elseif state == "swipe" then
-		swipe(npc, now, t, dt, targetRoot)
+	elseif state == "combo" then
+		combo(npc, now, t, dt, targetRoot)
+	elseif state == "rage" then
+		-- Phase two: it roars, and the blast throws everyone back.
+		if not npc.swung and t >= RG.blast then
+			npc.swung = true
+			npc.enraged = true
+			npc.model:SetAttribute("Enraged", true)
+			slam(npc.root.Position, RG.radius, RG.damage, RG.throw, npc.root.CFrame.LookVector)
+		end
+		if t >= RG.duration then
+			endMove(npc, now)
+		end
 	elseif state == "lunge" then
 		lunge(npc, now, t, dt, targetRoot)
 	elseif state == "sweep" then
@@ -1190,6 +1255,10 @@ local function build()
 		lungeFrom = nil,
 		lungeTo = nil,
 		raked = false,
+		comboCount = 2,
+		comboHold = 0,
+		comboStruck = 0,
+		stepFrom = nil,
 		crashFrom = Vector3.zero,
 		crashAway = Vector3.new(0, 0, 1),
 		rolling = false,

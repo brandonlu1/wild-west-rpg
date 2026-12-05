@@ -21,11 +21,15 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
+local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Net = require(ReplicatedStorage.Shared.Net)
 local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 
 local Look = require(script.Look)
+local CameraShake = require(script.Parent.Feel.CameraShake)
+local HitFlash = require(script.Parent.Feel.HitFlash)
+local Hitstop = require(script.Parent.Feel.Hitstop)
 
 local ArmadilloRenderer = {}
 
@@ -35,6 +39,9 @@ local QUIET = { idle = true, gone = true } -- no bar while it waits or is away
 local CARD_LATE = 0.6 -- seconds into the taunt after which its title card is skipped
 local REACH = 30 -- studs its body and tail reach from its root, for RenderLod
 local AWAKE_RATE = 6 -- poses a second at least while awake: its rumble starts and stops with its pose
+local BLOW_LEAST = 6 -- health lost at once that counts as one of its blows landing on this player ...
+local BLOW_HEAVY = 25 -- ... and as a heavy one
+local FRAME = 1 / 60
 
 type Bar = { root: GuiObject, set: (value: number, max: number) -> () }
 
@@ -161,8 +168,43 @@ function ArmadilloRenderer.init(registry)
 	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 end
 
+-- One of its blows landing on this player, in its fight: the freeze, the
+-- flash and the camera's jolt of a heavy hit (FeelTuning's rows), so it
+-- lands like a boss's.
+local function onBlow(character: Model, lost: number)
+	for model in looks do
+		local state = (model:GetAttribute("State") :: string?) or "idle"
+		if inFight(model, state) then
+			local row = FeelTuning.weights[if lost >= BLOW_HEAVY then "Heavy" else "Medium"]
+			Hitstop.start(character, row.stopTarget * FRAME, row.shake, false, nil)
+			HitFlash.flash(character, row.flash, row.fade)
+			CameraShake.addTrauma(row.traumaTgt + (if lost >= BLOW_HEAVY then 0.25 else 0))
+			return
+		end
+	end
+end
+
+local function watchBlows(character: Model)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if humanoid == nil or not humanoid:IsA("Humanoid") then
+		return
+	end
+	local last = humanoid.Health
+	humanoid.HealthChanged:Connect(function(health)
+		local lost = last - health
+		last = health
+		if lost >= BLOW_LEAST then
+			onBlow(character, lost)
+		end
+	end)
+end
+
 function ArmadilloRenderer.start()
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
+	localPlayer.CharacterAdded:Connect(watchBlows)
+	if localPlayer.Character then
+		task.spawn(watchBlows, localPlayer.Character)
+	end
 	local fx = controllers.EffectsHud.folder() or Workspace
 	CollectionService:GetInstanceAddedSignal(Armadillo.TAG):Connect(track)
 	CollectionService:GetInstanceRemovedSignal(Armadillo.TAG):Connect(untrack)

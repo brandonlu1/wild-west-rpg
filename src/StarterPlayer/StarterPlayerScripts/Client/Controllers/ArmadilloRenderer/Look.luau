@@ -35,7 +35,8 @@ local Look = {}
 local MESH = ArmadilloMesh :: any
 local S = Armadillo.SCALE
 local ROOT_Y = Armadillo.ROOT_Y
-local SW = Armadillo.SWIPE
+local CO = Armadillo.COMBO
+local RG = Armadillo.RAGE
 local LG = Armadillo.LUNGE
 local SWP = Armadillo.SWEEP
 local CR = Armadillo.CRASH
@@ -640,10 +641,26 @@ local function warnings(look: Look, fx: Instance, state: string, t: number, now:
 	local facing = Vector3.new(base.LookVector.X, 0, base.LookVector.Z)
 	facing = if facing.Magnitude > 1e-3 then facing.Unit else Vector3.new(0, 0, -1)
 
-	if state == "swipe" and t < SW.hit then
-		fanWarn(look, fx, ground, facing, SW.arc, SW.reach)
+	local count = (model:GetAttribute("ComboHits") :: number?) or 2
+	local hits = Armadillo.comboHits(count, (model:GetAttribute("ComboHold") :: number?) or 0)
+	local fanning = false
+	for k = 1, math.min(#hits, 2) do
+		fanning = fanning or (state == "combo" and t >= hits[k] - CO.warn and t < hits[k])
+	end
+	if fanning then
+		fanWarn(look, fx, ground, facing, CO.arc, CO.reach)
 	else
 		dropFan(look)
+	end
+	if state == "combo" and count >= 3 and t >= hits[2] + 0.1 and t < hits[3] then
+		stripWarn(look, fx, "slam", ground, facing, CO.slamReach, CO.slamWidth)
+	else
+		dropWarn(look, "slam")
+	end
+	if state == "rage" and t >= 0.2 and t < RG.blast then
+		discWarn(look, fx, "rage", ground, RG.radius, (t - 0.2) / (RG.blast - 0.2))
+	else
+		dropWarn(look, "rage")
 	end
 
 	if state == "roll" and t >= R.curl and t < Armadillo.rollGo() then
@@ -717,6 +734,47 @@ local function rot(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(x, y, z)
 end
 
+-- Keyframes { time, value... } sampled at `t`, eased between neighbours.
+local function keyed(keys: { { number } }, t: number): { number }
+	local first, last = keys[1], keys[#keys]
+	if t <= first[1] then
+		return table.move(first, 2, #first, 1, {})
+	end
+	for k = 1, #keys - 1 do
+		local a, b = keys[k], keys[k + 1]
+		if t <= b[1] then
+			local u = smoothstep((t - a[1]) / math.max(b[1] - a[1], 1e-3))
+			local out = {}
+			for v = 2, #a do
+				out[v - 1] = a[v] + (b[v] - a[v]) * u
+			end
+			return out
+		end
+	end
+	return table.move(last, 2, #last, 1, {})
+end
+
+-- The claw combo's keyframes: { time, arm pitch, arm yaw, body pitch, body yaw, dip }.
+-- Wound back, raked across, wound the other way, backhanded through; with
+-- three strikes the claws go up, are held, and come down with its weight.
+local function comboKeys(count: number, hold: number): { { number } }
+	local hits = Armadillo.comboHits(count, hold)
+	local keys = {
+		{ 0, 0, 0, 0, 0, 0 },
+		{ hits[1] - 0.05, 0.7, 0.9, 0.08, 0.3, 0 },
+		{ hits[1] + 0.08, 0.9, -1.1, -0.05, -0.4, 0.3 },
+		{ hits[2] - 0.18, 0.8, -1.2, 0.05, -0.45, 0 },
+		{ hits[2] + 0.08, 0.9, 1.0, -0.05, 0.45, 0.3 },
+	}
+	if count >= 3 then
+		table.insert(keys, { hits[2] + CO.raise, 2.0, 0.2, 0.28, 0, -0.3 })
+		table.insert(keys, { hits[3] - 0.06, 2.1, 0.2, 0.3, 0, -0.3 })
+		table.insert(keys, { hits[3] + 0.06, -0.2, 0.1, -0.4, 0, 1.4 })
+	end
+	table.insert(keys, { Armadillo.comboDone(count, hold), 0, 0, 0, 0, 0 })
+	return keys
+end
+
 type Pose = { deltas: { [string]: CFrame }, body: CFrame, cannon: Cannon.Pose?, flinch: number }
 
 -- How it holds itself `t` seconds into `state`: each bone's turn about its
@@ -757,12 +815,24 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		add("Head", rot(0.3 * up + 0.04 * math.sin(now * 30) * up, 0, 0))
 		add("UpperArmL", rot(0.9 * up, 0.3 * up, 0))
 		add("ForearmL", rot(0.5 * up, 0, 0))
-	elseif state == "swipe" then
-		local back = window(t, 0, SW.windup, SW.windup, SW.hit)
-		local across = window(t, SW.windup, SW.hit, SW.hit + 0.15, SW.done)
-		add("Torso", rot(0.08 * back, 0.3 * back - 0.4 * across, 0))
-		add("UpperArmL", rot(0.7 * back + 0.9 * across, 0.9 * back - 1.1 * across, 0))
-		add("ForearmL", rot(0.4 * back, 0, 0))
+	elseif state == "combo" then
+		local count = (look.model:GetAttribute("ComboHits") :: number?) or 2
+		local k = keyed(comboKeys(count, (look.model:GetAttribute("ComboHold") :: number?) or 0), t)
+		add("UpperArmL", rot(k[1], k[2], 0))
+		add("ForearmL", rot(0.25 * math.max(k[1], 0), 0, 0))
+		add("Torso", rot(k[3], k[4], 0))
+		add("Head", rot(-0.3 * k[3], -0.3 * k[4], 0))
+		body = body * CFrame.new(0, -k[5], 0)
+	elseif state == "rage" then
+		-- Reared up high, arms out, roaring at the sky, shuddering.
+		local up = window(t, 0.1, 0.7, 1.9, RG.duration)
+		local shudder = math.sin(now * 38) * 0.04 * up
+		add("Torso", rot(0.4 * up + shudder, 0, 0))
+		add("Neck", rot(0.3 * up, 0, 0))
+		add("Head", rot(0.45 * up + shudder, 0, 0))
+		add("UpperArmL", rot(0.6 * up, 0.9 * up, 0))
+		add("ForearmL", rot(0.4 * up, 0, 0))
+		body = body * CFrame.new(0, 0.6 * up, 0)
 	elseif state == "cannon" then
 		-- Loading each ball, aiming, firing (Cannon); the left arm reaches after the bones are laid (update).
 		cannon = Cannon.pose(t, (look.model:GetAttribute("ShotCount") :: number?) or 1)
@@ -896,12 +966,35 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 	local model = look.model
 	local ground = base.Position
 	if state == "taunt" and t > 0.25 and cue(look, "roar") then
+		look.voice.PlaybackSpeed = 0.7
 		look.voice:Play()
-	elseif state == "swipe" and t >= SW.windup and cue(look, "swish") then
-		soundAt(ground, SOUNDS.whoosh, 1, 0.7)
-	elseif state == "swipe" and t >= SW.hit and cue(look, "swipeDust") then
-		dust(look, fx, ground + base.LookVector * 9, 6, 6, 1.6)
-		shake(ground + base.LookVector * 6, HIT_SHAKE, HIT_SHAKE_REACH)
+	elseif state == "combo" then
+		local hits = Armadillo.comboHits((model:GetAttribute("ComboHits") :: number?) or 2, (model:GetAttribute("ComboHold") :: number?) or 0)
+		for k, at in hits do
+			if t >= at - 0.12 and cue(look, "swish" .. k) then
+				soundAt(ground, SOUNDS.whoosh, 1.1, if k == 3 then 0.5 else 0.75)
+			end
+			if t >= at and cue(look, "strike" .. k) then
+				if k < 3 then
+					dust(look, fx, ground + base.LookVector * 9, 6, 6, 1.6)
+					shake(ground + base.LookVector * 6, HIT_SHAKE, HIT_SHAKE_REACH)
+				else
+					-- The slam: its claws into the sand with all its weight.
+					local smash = ground + base.LookVector * 10
+					RockArt.impact(smash, 8, 14, 0.9, 80)
+					dust(look, fx, ground + base.LookVector * (CO.slamReach / 2), 14, CO.slamReach, 2.4)
+					soundAt(smash, SOUNDS.boom, 1.7, 0.75)
+				end
+			end
+		end
+	elseif state == "rage" and t >= 0.15 and cue(look, "roar") then
+		look.voice.PlaybackSpeed = 0.55
+		look.voice:Play()
+	elseif state == "rage" and t >= RG.blast and cue(look, "blast") then
+		RockArt.impact(ground, RG.radius, 24, 1.2, 140)
+		sparks(look, fx, ground + UP * 8, STARSTEEL, 26, 42, 0.8)
+		dust(look, fx, ground, 20, RG.radius * 1.4, 2.6)
+		soundAt(ground, SOUNDS.boom, 2, 0.5)
 	elseif state == "pound" then
 		local hopAt = model:GetAttribute("HopAt")
 		local hop = model:GetAttribute("Hop")

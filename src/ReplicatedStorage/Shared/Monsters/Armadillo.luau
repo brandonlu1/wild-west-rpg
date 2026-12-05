@@ -17,7 +17,11 @@
 	  idle     stands in its arena facing the way players come, smoking
 	  taunt    a player came in: rears back and roars
 	  walk     closes in on its target between moves
-	  swipe    a sweep of its claws at whoever is close in front (a fan)
+	  combo    its claws at whoever is close in front, a string of strikes
+	           (ComboHits, ComboHold): a rake, a backhand as it steps in,
+	           and sometimes an overhead slam held a beat before it falls
+	  rage     at half health: it rears and roars, a blast throwing everyone
+	           back, and fights on enraged (phase two)
 	  lunge    springs at a target a little way off and rakes its claws as
 	           it lands (LungeTo: where it lands)
 	  sweep    spins round once, its spiked tail swinging through whoever is
@@ -104,16 +108,39 @@ Armadillo.WALK = {
 	gapEnraged = { 0.4, 0.9 },
 }
 
-Armadillo.SWIPE = {
-	range = 12, -- studs: a target this close and in front draws a swipe
-	reach = 14,
-	arc = math.rad(150),
-	windup = 0.7, -- the fan shows; it stops turning at `lock`
-	lock = 0.5,
-	hit = 0.85,
-	done = 1.5,
-	damage = 24,
-	throw = 45, -- studs a second, flat (Movement.Knock)
+-- Its claws, in strings like a final boss's (user, 2026-12-05: "make the
+-- attacks feel like a final boss from elden ring"): it tracks its target
+-- until just before each strike and then commits, the last strike can be
+-- held a varying beat to catch an early dodge, and it stands open after.
+Armadillo.COMBO = {
+	range = 12, -- studs: a target this close and in front draws a combo
+	reach = 14, -- the rake and the backhand: a fan this far ...
+	arc = math.rad(150), -- ... and this wide
+	windup = 0.55, -- seconds to the first strike
+	gap = 0.5, -- seconds from the rake to the backhand
+	track = 0.22, -- it stops turning this long before each strike
+	warn = 0.32, -- each strike's warning shows this long before it
+	step = 3, -- studs it steps in with the backhand
+	raise = 0.5, -- the slam: claws raised overhead after the backhand ...
+	hold = { 0.15, 0.6 }, -- ... held this long (random) before they fall
+	holdEnraged = { 0.35, 1.0 },
+	slamReach = 17, -- studs the slam reaches ahead, a strip this wide
+	slamWidth = 6,
+	damage = 22,
+	slamDamage = 36,
+	throw = 50, -- studs a second, flat (Movement.Knock)
+	slamThrow = 75,
+	slamChance = 0.4, -- of ending on the slam (always when enraged)
+	recover = 0.9, -- stood open after the last strike
+}
+
+-- Phase two, at half health: a roar and a blast that throws everyone back.
+Armadillo.RAGE = {
+	duration = 2.6,
+	blast = 0.9, -- seconds into the roar the blast goes out
+	radius = 22,
+	damage = 12,
+	throw = 95,
 }
 
 -- Melee for a target a little way off (user, 2026-12-05: "no leap, no melee
@@ -396,6 +423,22 @@ end
 function Armadillo.crashAt(from: Vector3, away: Vector3, u: number): Vector3
 	local out = 1 - (1 - u) * (1 - u) -- fast off the posts, slowing
 	return from + away * (Armadillo.CRASH.back * out) + Vector3.new(0, 4 * Armadillo.CRASH.hop * u * (1 - u), 0)
+end
+
+-- When each of a combo's strikes lands: the rake, the backhand, and the
+-- slam if it has three (held `hold` seconds at the top).
+function Armadillo.comboHits(count: number, hold: number): { number }
+	local CO = Armadillo.COMBO
+	local times = { CO.windup, CO.windup + CO.gap }
+	if count >= 3 then
+		table.insert(times, times[2] + CO.raise + hold)
+	end
+	return times
+end
+
+function Armadillo.comboDone(count: number, hold: number): number
+	local times = Armadillo.comboHits(count, hold)
+	return times[#times] + Armadillo.COMBO.recover
 end
 
 function Armadillo.lungeDone(): number
