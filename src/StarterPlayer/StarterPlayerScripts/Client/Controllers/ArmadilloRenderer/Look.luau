@@ -13,9 +13,8 @@
 
 	Posing: each bone turns about its joint by a rotation in the model's own
 	axes (forward kinematics, `deltas`), carrying its children and pieces;
-	the whole body rides the base frame, laid on its back by
-	Armadillo.FLIP_FRAME while flipped (the server's hitboxes lie the same
-	way). Warnings, cannonballs, dust and sparks are drawn here too.
+	the whole body rides the base frame. Warnings, the cannonball in
+	flight, dust, sparks and shakes are drawn here too.
 ]]
 
 local Debris = game:GetService("Debris")
@@ -37,6 +36,10 @@ local MESH = ArmadilloMesh :: any
 local S = Armadillo.SCALE
 local ROOT_Y = Armadillo.ROOT_Y
 local SW = Armadillo.SWIPE
+local LG = Armadillo.LUNGE
+local SWP = Armadillo.SWEEP
+local CR = Armadillo.CRASH
+local DZ = Armadillo.DAZED
 local C = Armadillo.CANNON
 local R = Armadillo.ROLL
 local P = Armadillo.POUND
@@ -81,7 +84,11 @@ local EYE_FLARE = Color3.fromRGB(255, 236, 200) -- its eyes, white-hot, as a sho
 local SQUINT = 0.55 -- share of its eyes' height that narrows as it flinches
 local GRUNT_GAP = 0.8 -- seconds between grunts as it is shot
 local GRUNT_LENGTH = 0.45 -- seconds of the roar played as a grunt
-local STARS = 3 -- sparks circling its head while dizzy
+local STARS = 3 -- sparks circling its head while dazed
+local AIM_LINE = 70 -- studs the cannon's aim line runs out along the ground
+local SHELL_TRAIL = 0.5 -- chance a frame the flying ball leaves a puff of smoke
+local HIT_SHAKE = 0.35 -- the camera's jolt for whoever is close when a blow lands ...
+local HIT_SHAKE_REACH = 30 -- ... studs out
 local STAR_ORBIT = 2.4 -- studs round
 local STAR_RATE = 6 -- radians a second
 local STAR_LIFT = 3 -- studs over its hat
@@ -120,8 +127,9 @@ export type Look = {
 	enraged: boolean,
 	warns: { [string]: BasePart },
 	flashes: { Flash },
-	shells: { [number]: { part: BasePart, from: Vector3 } }, -- cannonballs in the air, by ShotAt
-	landed: { [number]: boolean }, -- ShotAt of cannonballs that came down
+	shell: { part: BasePart, id: number, from: Vector3, dir: Vector3, at: number }?, -- the cannonball in flight (ShellId)
+	shellSeen: number, -- the last ShellId whose flight began here ...
+	burstSeen: number, -- ... and the last ShellHitId that burst
 	stateAt: number,
 	state: string,
 	cues: { [string]: boolean },
@@ -333,8 +341,9 @@ function Look.new(model: Model, root: BasePart): Look
 		enraged = false,
 		warns = {},
 		flashes = {},
-		shells = {},
-		landed = {},
+		shell = nil,
+		shellSeen = (model:GetAttribute("ShellId") :: number?) or 0, -- (one fired before this device saw it isn't replayed)
+		burstSeen = (model:GetAttribute("ShellHitId") :: number?) or 0,
 		stateAt = -1,
 		state = "idle",
 		cues = {},
@@ -400,9 +409,10 @@ local function clearWarns(look: Look)
 end
 
 local function clearShells(look: Look)
-	for key, shell in look.shells do
+	local shell = look.shell
+	if shell then
 		shell.part:Destroy()
-		look.shells[key] = nil
+		look.shell = nil
 	end
 end
 
@@ -672,18 +682,30 @@ local function warnings(look: Look, fx: Instance, state: string, t: number, now:
 		dropWarn(look, "curl")
 	end
 
-	-- Cannonballs: each shot's circle from its first aim until it lands.
+	-- The cannon's aim line, out along the ground toward whom it aims, until it fires.
 	for i = 1, Armadillo.MAX_SHOTS do
 		local key = "shot" .. i
 		local at = model:GetAttribute("Shot" .. i)
-		local firedAt = model:GetAttribute("ShotAt" .. i)
-		local live = typeof(at) == "Vector3" and (typeof(firedAt) ~= "number" or now < firedAt + C.flight)
-		if live and (state == "cannon" or typeof(firedAt) == "number") then
-			local share = if typeof(firedAt) == "number" then 0.6 + 0.4 * (now - firedAt) / C.flight else 0.6
-			discWarn(look, fx, key, at :: Vector3, C.radius, share)
+		if state == "cannon" and typeof(at) == "Vector3" and model:GetAttribute("ShotAt" .. i) == nil then
+			local way = Vector3.new(at.X - ground.X, 0, at.Z - ground.Z)
+			stripWarn(look, fx, key, ground, if way.Magnitude > 1e-3 then way.Unit else facing, AIM_LINE, C.hitRadius * 2)
 		else
 			dropWarn(look, key)
 		end
+	end
+
+	local lungeTo = model:GetAttribute("LungeTo")
+	if state == "lunge" and t < LG.windup and typeof(lungeTo) == "Vector3" then
+		local way = Vector3.new(lungeTo.X - ground.X, 0, lungeTo.Z - ground.Z)
+		stripWarn(look, fx, "lunge", ground, if way.Magnitude > 1e-3 then way.Unit else facing, way.Magnitude + LG.rake, LG.rake)
+	else
+		dropWarn(look, "lunge")
+	end
+
+	if state == "sweep" and t < SWP.windup + SWP.spin / 2 then
+		discWarn(look, fx, "sweep", ground, SWP.radius, t / (SWP.windup + SWP.spin / 2))
+	else
+		dropWarn(look, "sweep")
 	end
 end
 
@@ -754,21 +776,30 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		add("Torso", rot(0.25 * reel, 0.15 * math.sin(t * 9) * reel, 0))
 		add("Head", rot(0.2 * reel, 0.3 * math.sin(t * 11) * reel, 0))
 		body = body * CFrame.new(0, 0, 1.2 * reel)
-	elseif state == "flipped" then
-		-- On its back: legs and arms kicking, head and tail thrashing.
-		local kick = Armadillo.flipShare(state, t)
-		add("ThighL", rot(0.5 * math.sin(now * 13) * kick, 0, 0))
-		add("ThighR", rot(0.5 * math.sin(now * 13 + 2) * kick, 0, 0))
-		add("ShinL", rot(-0.5 * math.max(0, math.sin(now * 13 + 1)) * kick, 0, 0))
-		add("ShinR", rot(-0.5 * math.max(0, math.sin(now * 13 + 3)) * kick, 0, 0))
-		add("UpperArmL", rot(0.6 * math.sin(now * 11 + 1) * kick, 0, 0))
-		add("Head", rot(0, 0.35 * math.sin(now * 7) * kick, 0))
-		-- The tail swung forward under it, so it points up out of the sand once it lies on its back.
-		add("Tail1", rot(1.2 * kick, 0, 0))
-		for k = 2, 5 do
-			add("Tail" .. k, rot((0.2 + 0.2 * math.sin(now * 9 + k)) * kick, 0, 0))
+	elseif state == "lunge" then
+		-- Crouched to spring, claws up through the leap, raked across as it lands.
+		local crouch = window(t, 0, LG.windup * 0.8, LG.windup, LG.windup + 0.1)
+		local air = window(t, LG.windup, LG.windup + 0.1, LG.windup + LG.leap - 0.05, LG.windup + LG.leap)
+		local landAt = LG.windup + LG.leap
+		local across = window(t, landAt - 0.05, landAt + 0.1, landAt + 0.25, Armadillo.lungeDone())
+		add("Torso", rot(-0.25 * crouch - 0.15 * air, -0.4 * across, 0))
+		add("ThighL", rot(0.35 * crouch - 0.3 * air, 0, 0))
+		add("ThighR", rot(0.35 * crouch - 0.3 * air, 0, 0))
+		add("ShinL", rot(-0.4 * crouch + 0.4 * air, 0, 0))
+		add("ShinR", rot(-0.4 * crouch + 0.4 * air, 0, 0))
+		add("UpperArmL", rot(1.0 * air + 0.9 * across, 0.6 * air - 1.1 * across, 0))
+		add("Head", rot(-0.15 * crouch, 0, 0))
+		body = body * CFrame.new(0, -1.2 * crouch, 0)
+	elseif state == "sweep" then
+		-- Wound up the other way, then once round with the tail out and up.
+		local wind = window(t, 0, SWP.windup, SWP.windup, SWP.windup + 0.1)
+		local spinning = math.clamp((t - SWP.windup) / SWP.spin, 0, 1)
+		local out = window(t, SWP.windup - 0.1, SWP.windup + 0.05, SWP.windup + SWP.spin, Armadillo.sweepDone())
+		add("Torso", rot(-0.12 * wind, 0.5 * wind, 0))
+		for k = 1, 5 do
+			add("Tail" .. k, rot(0.12 * out, (0.25 * wind - 0.1 * out) * (if k == 1 then 1 else 0.6), 0))
 		end
-		body = body * CFrame.Angles(0, 0, 0.06 * math.sin(now * 6) * kick)
+		body = body * CFrame.new(0, -0.8 * wind, 0) * CFrame.Angles(0, -2 * math.pi * smoothstep(spinning), 0)
 	elseif state == "down" then
 		local slump = smoothstep(t / 0.8)
 		add("Torso", rot(-0.35 * slump, 0, 0))
@@ -778,7 +809,7 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		body = body * CFrame.new(0, -2.2 * slump, 0) * CFrame.Angles(0, 0, 0.5 * slump)
 	end
 
-	-- Flinching when shot, reeling dizzy, shaking its head clear.
+	-- Flinching when shot, reeling dazed, shaking its head clear.
 	local flinch = Reactions.flinch(look.clock - look.hitAt, look.hitPower)
 	body = body * Reactions.pose(add, state, t, now, flinch)
 
@@ -870,6 +901,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 		soundAt(ground, SOUNDS.whoosh, 1, 0.7)
 	elseif state == "swipe" and t >= SW.hit and cue(look, "swipeDust") then
 		dust(look, fx, ground + base.LookVector * 9, 6, 6, 1.6)
+		shake(ground + base.LookVector * 6, HIT_SHAKE, HIT_SHAKE_REACH)
 	elseif state == "pound" then
 		local hopAt = model:GetAttribute("HopAt")
 		local hop = model:GetAttribute("Hop")
@@ -887,10 +919,27 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 	elseif state == "curl" and t >= Armadillo.curlBurst() and cue(look, "burst") then
 		RockArt.impact(ground, CU.radius, 10, 0.5, 50)
 		soundAt(ground, SOUNDS.boom, 1.3, 1.1)
-	elseif state == "flipped" and cue(look, "crash") then
-		RockArt.impact(ground, 8, 12, 0.9, 70)
-		soundAt(ground, SOUNDS.boom, 1.6, 0.7)
-		soundAt(ground, SOUNDS.clank, 1.2, 0.5)
+	elseif state == "crash" and cue(look, "crash") then
+		-- Smashed into the posts: a burst of sand and splinters behind it, a clang, a jolt.
+		local posts = ground - base.LookVector * Armadillo.BALL_RADIUS
+		RockArt.impact(posts, 9, 14, 1, 80)
+		sparks(look, fx, posts + UP * 3, SPARK, 10, 24, 0.5)
+		soundAt(posts, SOUNDS.boom, 1.7, 0.7)
+		soundAt(posts, SOUNDS.clank, 1.3, 0.45)
+	elseif state == "crash" and t >= CR.duration * 0.9 and cue(look, "crashLand") then
+		RockArt.impact(ground, 6, 8, 0.4, 50)
+	elseif state == "lunge" and t >= LG.windup and cue(look, "spring") then
+		dust(look, fx, ground, 8, 6, 2)
+		soundAt(ground, SOUNDS.whoosh, 1.1, 0.6)
+	elseif state == "lunge" and t >= LG.windup + LG.leap and cue(look, "rake") then
+		RockArt.impact(ground, 5, 8, 0.3, 40)
+		soundAt(ground, SOUNDS.whoosh, 1.2, 0.85)
+		shake(ground + base.LookVector * 6, HIT_SHAKE, HIT_SHAKE_REACH)
+	elseif state == "sweep" and t >= SWP.windup and cue(look, "spin") then
+		soundAt(ground, SOUNDS.whoosh, 1.3, 0.5)
+	elseif state == "sweep" and t >= SWP.windup + SWP.spin / 2 and cue(look, "sweepHit") then
+		dust(look, fx, ground, 12, SWP.radius * 1.2, 2)
+		shake(ground, HIT_SHAKE, HIT_SHAKE_REACH)
 	elseif state == "down" and t > 0.5 and cue(look, "fall") then
 		RockArt.impact(ground, 10, 10, 0.4, 50)
 		soundAt(ground, SOUNDS.boom, 1.2, 0.6)
@@ -921,16 +970,15 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 		soundAt(rim, SOUNDS.clank, 1, 0.6)
 	end
 
-	-- The cannon: flash and smoke at the muzzle, each ball flying its arc, a blast where it lands.
-	for i = 1, Armadillo.MAX_SHOTS do
-		local firedAt = model:GetAttribute("ShotAt" .. i)
-		local to = model:GetAttribute("Shot" .. i)
-		if typeof(firedAt) ~= "number" or typeof(to) ~= "Vector3" or look.landed[firedAt] then
-			continue
-		end
-		local shell = look.shells[firedAt]
-		if shell == nil and now < firedAt + C.flight then
-			local from = muzzle or (ground + UP * 8)
+	-- The cannon: fired straight, like a bullet (ShellId), the flash and
+	-- smoke out of the muzzle and a kick of dust round its feet; the ball
+	-- flies its line until the server says where it burst (ShellHitId).
+	local shellId = model:GetAttribute("ShellId")
+	if typeof(shellId) == "number" and shellId > look.shellSeen then
+		look.shellSeen = shellId
+		local from, dir, at = model:GetAttribute("ShellFrom"), model:GetAttribute("ShellDir"), model:GetAttribute("ShellAt")
+		if typeof(from) == "Vector3" and typeof(dir) == "Vector3" and typeof(at) == "number" then
+			clearShells(look)
 			local part = Instance.new("Part")
 			part.Shape = Enum.PartType.Ball
 			part.Size = Vector3.one * SHELL_SIZE
@@ -941,24 +989,33 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 			part.CanQuery = false
 			part.CanTouch = false
 			part.Parent = fx
-			shell = { part = part, from = from }
-			look.shells[firedAt] = shell
-			fireBlast(look, fx, from, look.muzzleDir or base.LookVector)
-			soundAt(from, SOUNDS.cannon, 1.6, 0.65)
+			look.shell = { part = part, id = shellId, from = from, dir = dir, at = at }
+			fireBlast(look, fx, muzzle or from, dir)
+			soundAt(muzzle or from, SOUNDS.cannon, 1.7, 0.6)
+			dust(look, fx, ground, 12, 9, 2.6)
+			RockArt.impact(ground, 6, 8, 0.35, 50)
 		end
-		if shell then
-			local u = math.clamp((now - firedAt) / C.flight, 0, 1)
-			shell.part.CFrame = CFrame.new(Armadillo.lob(shell.from, to, u, Armadillo.shotPeak(shell.from, to)))
-		end
-		if now >= firedAt + C.flight then
-			look.landed[firedAt] = true
-			if shell then
-				shell.part:Destroy()
-				look.shells[firedAt] = nil
+	end
+	local shell = look.shell
+	if shell then
+		local hitId = model:GetAttribute("ShellHitId")
+		local hit = model:GetAttribute("ShellHit")
+		if typeof(hitId) == "number" and hitId >= shell.id and hitId > look.burstSeen and typeof(hit) == "Vector3" then
+			look.burstSeen = hitId
+			clearShells(look)
+			RockArt.impact(hit, C.splash, 12, 0.7, 70)
+			blast(look, fx, hit + UP, C.splash * 0.7)
+			soundAt(hit, SOUNDS.boom, 1.6, 0.9)
+		else
+			local along = math.min((now - shell.at) * C.speed, C.range)
+			local at = shell.from + shell.dir * along
+			shell.part.CFrame = CFrame.new(at)
+			if math.random() < SHELL_TRAIL then
+				smoke(look, fx, at, 1, 0, 0.45, Vector3.new(0, 1.5, 0))
 			end
-			RockArt.impact(to, C.radius, 10, 0.6, 60)
-			blast(look, fx, to + UP, C.radius * 0.6)
-			soundAt(to, SOUNDS.boom, 1.5, 1)
+			if along >= C.range and now - shell.at > C.range / C.speed + 1 then
+				clearShells(look) -- (spent, and no burst came)
+			end
 		end
 	end
 
@@ -1005,7 +1062,7 @@ end
 
 -- What keeps it looking alive (Reactions): its eyes flaring white-hot and
 -- narrowing as it flinches, stars circling its head while it reels, dust
--- and a thud under each heavy step, a ring of chimes while it is dizzy.
+-- and a thud under each heavy step, a ring of chimes while it is dazed.
 local function living(look: Look, fx: Instance, state: string, t: number, ball: boolean, flinch: number, modelFrame: CFrame, moves: { [string]: CFrame }, walking: number)
 	local flaring = flinch > 0 and not ball
 	if flaring or look.flared then
@@ -1018,20 +1075,20 @@ local function living(look: Look, fx: Instance, state: string, t: number, ball: 
 		end
 	end
 
-	local dizzy = state == "dizzy" and not ball
+	local dazed = Armadillo.dazedReel(state, t) > 0.05 and not ball
 	local over = modelFrame * (moves.Head or CFrame.identity) * ((MESH.rigid.Hat.at :: Vector3) * S + Vector3.new(0, STAR_LIFT, 0))
 	for i, star in look.stars do
-		if dizzy then
+		if dazed then
 			local a = look.clock * STAR_RATE + (i - 1) * 2 * math.pi / STARS
 			star.CFrame = CFrame.new(over + Vector3.new(math.cos(a), 0.3 * math.sin(a * 2), math.sin(a)) * STAR_ORBIT) * CFrame.Angles(a, a * 0.7, 0)
 		end
-		star.Transparency = if dizzy then 0 else 1
+		star.Transparency = if dazed then 0 else 1
 	end
-	if state == "dizzy" and t < Armadillo.DIZZY.open and cue(look, "pop") then
+	if state == "dazed" and t < DZ.open and cue(look, "pop") then
 		dust(look, fx, modelFrame.Position, 8, 8, 2.2)
 		soundAt(modelFrame.Position, SOUNDS.clank, 0.8, 0.5)
 	end
-	if dizzy and math.random() < 0.06 then
+	if dazed and math.random() < 0.06 then
 		soundAt(over, SOUNDS.chime, 0.35, 1.7 + math.random() * 0.5)
 	end
 
@@ -1143,8 +1200,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	end
 
 	local pose = poseFor(look, state, t, now, walking)
-	local lying = CFrame.identity:Lerp(Armadillo.FLIP_FRAME, Armadillo.flipShare(state, t))
-	local modelFrame = base * lying * pose.body
+	local modelFrame = base * pose.body
 	local moves = solve(pose.deltas)
 	local cannon = pose.cannon
 	if cannon and cannon.reach > 0 then

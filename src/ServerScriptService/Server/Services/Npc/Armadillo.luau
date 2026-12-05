@@ -8,8 +8,10 @@
 	Flow: Heartbeat -> think (8 a second: wake, target, pick a move) and
 	frame (every step: the move under way) -> hitboxes placed for its form.
 	Network: attributes on its model only (State, StateAt, Alert, Enraged,
-	Arena, Shot{i}/ShotAt{i}, Bounces/BounceAt, PoundAt/PoundFrom/Hop/HopAt,
-	CrystalBroken{i}); bullets and hits go through Projectiles/DamageChain.
+	Arena, Shot{i}/ShotAt{i}, ShellId/ShellFrom/ShellDir/ShellAt and
+	ShellHit/ShellHitAt/ShellHitId for the cannonball in flight, LungeTo,
+	Bounces/BounceAt, PoundAt/PoundFrom/Hop/HopAt, CrystalBroken{i});
+	bullets and hits go through Projectiles/DamageChain.
 
 	Its arena is temporary sand with a ring of posts (Armadillo.ARENA; user,
 	2026-12-04: "its okay to keep a temporary arena for it for now").
@@ -37,7 +39,10 @@ local WK = Armadillo.WALK
 local SW = Armadillo.SWIPE
 local C = Armadillo.CANNON
 local R = Armadillo.ROLL
-local F = Armadillo.FLIP
+local CR = Armadillo.CRASH
+local DZ = Armadillo.DAZED
+local LG = Armadillo.LUNGE
+local SWP = Armadillo.SWEEP
 local P = Armadillo.POUND
 local CU = Armadillo.CURL
 
@@ -48,12 +53,13 @@ local WALK_INSIDE = 6 -- studs inside the sand its walk goals are kept (the post
 local HOME_NEAR = 3 -- studs from the middle that count as home
 local HIT_HEIGHT = 7 -- studs above the ground a player may be and still be hit by a slam or a roll
 local CROWD_ANGLE = 0.3 -- cos: a swipe only answers a target this far in front
+local PLAYER_HALF_WIDTH = 1.5 -- studs from a player's root to the side of them, for the cannonball
 local POST_SPACING = 6 -- studs between the arena's posts, round the rim (gaps a player walks through)
 local POST_SIZE = Vector3.new(1.4, 5, 1.4)
 local POST_COLOUR = Color3.fromRGB(92, 64, 42)
 local TAU = 2 * math.pi
 -- A crystal breaking makes it reel out of these (not mid-roll, mid-leap or on its back).
-local REELS_FROM = { walk = true, swipe = true, cannon = true, curl = true, taunt = true }
+local REELS_FROM = { walk = true, swipe = true, sweep = true, cannon = true, curl = true, taunt = true }
 
 type Npc = {
 	model: Model,
@@ -82,6 +88,12 @@ type Npc = {
 	shotAim: { Vector3 },
 	aimSentAt: number,
 	knockUntil: number, -- the cannon's shove back is under way until here
+	shellId: number, -- cannonballs fired this life (ShellId)
+	lungeFrom: Vector3?, -- the lunge: where it sprang from ...
+	lungeTo: Vector3?, -- ... and lands
+	raked: boolean,
+	crashFrom: Vector3, -- where it smashed into the posts ...
+	crashAway: Vector3, -- ... and the way it is thrown back (flat, unit)
 	rolling: boolean,
 	rollDir: Vector3,
 	rollPrev: Vector3,
@@ -107,7 +119,8 @@ type Npc = {
 	targetable: boolean,
 }
 
-type Shell = { to: Vector3, lands: number }
+-- A cannonball fired straight along `dir` from `from` at `at` (CANNON.speed), `travelled` studs so far.
+type Shell = { id: number, from: Vector3, dir: Vector3, at: number, travelled: number }
 
 local services
 local folder: Folder
@@ -227,6 +240,21 @@ local function slam(point: Vector3, radius: number, damage: number, throw: numbe
 		if root then
 			hurt(player, damage)
 			knock(player, flatUnit(root.Position - point, fallback) * throw)
+		end
+	end
+end
+
+-- Everyone in the fan in front of `origin` (flat `facing`, `arc` wide, `reach` out) is hurt and thrown away from it.
+local function rake(origin: Vector3, facing: Vector3, reach: number, arc: number, damage: number, throw: number)
+	local cosHalf = math.cos(arc / 2)
+	for _, player in playersNear(origin, reach) do
+		local root = livingRoot(player)
+		if root then
+			local away = flatUnit(root.Position - origin, facing)
+			if facing:Dot(away) >= cosHalf then
+				hurt(player, damage)
+				knock(player, away * throw)
+			end
 		end
 	end
 end
@@ -363,7 +391,7 @@ local function clearMoveAttributes(npc: Npc)
 		npc.model:SetAttribute("Shot" .. i, nil)
 		npc.model:SetAttribute("ShotAt" .. i, nil)
 	end
-	for _, name in { "ShotCount", "Bounces", "BounceAt", "PoundAt", "PoundFrom", "Hop", "HopAt", "Hops" } do
+	for _, name in { "ShotCount", "Bounces", "BounceAt", "PoundAt", "PoundFrom", "Hop", "HopAt", "Hops", "LungeTo" } do
 		npc.model:SetAttribute(name, nil)
 	end
 end
@@ -371,8 +399,13 @@ end
 local function startMove(npc: Npc, move: string, now: number)
 	npc.lastMove = move
 	clearMoveAttributes(npc)
-	if move == "swipe" then
+	if move == "swipe" or move == "sweep" then
 		npc.swung = false
+	elseif move == "lunge" then
+		npc.lungeFrom = nil
+		npc.lungeTo = nil
+		npc.raked = false
+		npc.aimSentAt = -math.huge
 	elseif move == "cannon" then
 		npc.shotCount = Armadillo.shots(npc.enraged)
 		npc.shotsFired = 0
@@ -409,6 +442,13 @@ local function chooseMove(npc: Npc, targetRoot: BasePart, distance: number, now:
 	if distance <= SW.range and inFront then
 		weights.swipe = 6
 	end
+	-- Beside or behind it, or several close round it: the tail.
+	if (distance <= SWP.range and not inFront) or #playersNear(npc.root.Position, SWP.range) >= 2 then
+		weights.sweep = 6
+	end
+	if distance >= LG.minRange and distance <= LG.maxRange then
+		weights.lunge = 4.5
+	end
 	if distance <= CU.crowdRange and now >= npc.lastCurl + CU.cooldown then
 		weights.curl = 2.5
 	end
@@ -419,7 +459,7 @@ local function chooseMove(npc: Npc, targetRoot: BasePart, distance: number, now:
 		weights.roll = if far then 4.5 else 3
 	end
 	if distance >= P.minRange then
-		weights.pound = if far then 3.5 else 2.4
+		weights.pound = if far then 4 else 3
 	end
 	local total = 0
 	for move, weight in weights do
@@ -559,21 +599,61 @@ local function swipe(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 	end
 	if not npc.swung and t >= SW.hit then
 		npc.swung = true
-		local here = npc.root.Position
-		local facing = flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1))
-		local cosHalf = math.cos(SW.arc / 2)
-		for _, player in playersNear(here, SW.reach) do
-			local root = livingRoot(player)
-			if root then
-				local away = flatUnit(root.Position - here, facing)
-				if facing:Dot(away) >= cosHalf then
-					hurt(player, SW.damage)
-					knock(player, away * SW.throw)
-				end
-			end
-		end
+		rake(npc.root.Position, flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1)), SW.reach, SW.arc, SW.damage, SW.throw)
 	end
 	if t >= SW.done then
+		endMove(npc, now)
+	end
+end
+
+-- Springs at its target (the landing follows them while it crouches, then
+-- locks) and rakes its claws in a fan as it lands.
+local function lunge(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local facing = flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1))
+	if t < LG.windup then
+		if targetRoot and t < LG.windup - LG.lock then
+			turnToward(npc, targetRoot.Position - npc.root.Position, WK.turnFast, dt)
+			local here = npc.root.Position
+			local off = flat(targetRoot.Position - here)
+			local spring = math.clamp(off.Magnitude - LG.stopShort, 0, LG.reach)
+			local to = inArena(here + flatUnit(off, facing) * spring, Armadillo.RIM)
+			npc.lungeTo = Vector3.new(to.X, here.Y, to.Z)
+			if now - npc.aimSentAt >= AIM_SEND then
+				npc.aimSentAt = now
+				npc.model:SetAttribute("LungeTo", groundUnder(npc.lungeTo :: Vector3))
+			end
+		end
+		return
+	end
+	if npc.lungeFrom == nil then
+		npc.lungeFrom = npc.root.Position
+		npc.lungeTo = npc.lungeTo or npc.root.Position + facing * LG.stopShort
+		npc.model:SetAttribute("LungeTo", groundUnder(npc.lungeTo :: Vector3))
+		NpcOwnership.claim(npc.root) -- the server moves it
+	end
+	local from, to = npc.lungeFrom :: Vector3, npc.lungeTo :: Vector3
+	local dir = flatUnit(to - from, facing)
+	local u = math.clamp((t - LG.windup) / LG.leap, 0, 1)
+	if u < 1 then
+		drive(npc, Armadillo.lob(from, to, u, LG.hop), dir, (to - from) / LG.leap)
+	elseif not npc.raked then
+		npc.raked = true
+		drive(npc, to, dir, Vector3.zero)
+		npc.humanoid:MoveTo(to)
+		rake(to, dir, LG.rake, LG.arc, LG.damage, LG.throw)
+	end
+	if t >= Armadillo.lungeDone() then
+		endMove(npc, now)
+	end
+end
+
+-- Spins round once, its spiked tail through everyone close about it, mid-spin.
+local function sweep(npc: Npc, now: number, t: number)
+	if not npc.swung and t >= SWP.windup + SWP.spin / 2 then
+		npc.swung = true
+		slam(npc.root.Position, SWP.radius, SWP.damage, SWP.throw, npc.root.CFrame.LookVector)
+	end
+	if t >= Armadillo.sweepDone() then
 		endMove(npc, now)
 	end
 end
@@ -604,18 +684,24 @@ local function cannon(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 			turnToward(npc, aimed.Position - npc.root.Position, WK.turnFast, dt)
 		end
 		if t < fireT - C.lock then
-			-- The circle follows whom it aims at until just before it fires.
+			-- The aim line follows whom it aims at until just before it fires.
 			if aimed and now - npc.aimSentAt >= AIM_SEND then
 				npc.aimSentAt = now
-				npc.shotAim[i] = groundUnder(aimed.Position)
+				npc.shotAim[i] = aimed.Position
 				npc.model:SetAttribute("Shot" .. i, npc.shotAim[i])
 			end
 		elseif t >= fireT then
 			npc.shotsFired = i
-			local to = npc.shotAim[i] or groundUnder(npc.root.Position + npc.root.CFrame.LookVector * 20)
-			npc.model:SetAttribute("Shot" .. i, to)
+			local from = (npc.root.CFrame * CFrame.new(0, -Armadillo.ROOT_Y, 0)) * Armadillo.MUZZLE
+			local aim = npc.shotAim[i] or from + npc.root.CFrame.LookVector * 30
+			local dir = (aim - from).Unit
+			npc.shellId += 1
 			npc.model:SetAttribute("ShotAt" .. i, npc.stateAt + fireT)
-			table.insert(shells, { to = to, lands = npc.stateAt + fireT + C.flight })
+			npc.model:SetAttribute("ShellFrom", from)
+			npc.model:SetAttribute("ShellDir", dir)
+			npc.model:SetAttribute("ShellAt", now)
+			npc.model:SetAttribute("ShellId", npc.shellId)
+			table.insert(shells, { id = npc.shellId, from = from, dir = dir, at = now, travelled = 0 })
 			npc.aimSentAt = -math.huge
 			npc.knockUntil = now + C.knockTime
 			NpcOwnership.claim(npc.root) -- the server shoves it
@@ -636,12 +722,81 @@ local function cannon(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 	end
 end
 
-local function landShells(now: number)
+-- What a cannonball can strike besides players: the ground, the posts, cover.
+local function shellParams(): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local skip = services.Entities.bodies()
+	for _, item in services.PlayerHitboxes.characters() do
+		table.insert(skip, item)
+	end
+	for _, name in { "Hitboxes", "PlayerHitboxes" } do
+		local item = Workspace:FindFirstChild(name)
+		if item then
+			table.insert(skip, item)
+		end
+	end
+	params.FilterDescendantsInstances = skip
+	return params
+end
+
+-- A cannonball bursts: everyone else close by is caught in it; devices draw it (ShellHit).
+local function burstShell(shell: Shell, point: Vector3, struck: Player?)
+	for _, player in playersNear(point, C.splash) do
+		local root = livingRoot(player)
+		if root and player ~= struck then
+			hurt(player, C.splashDamage)
+			knock(player, flatUnit(root.Position - point, shell.dir) * C.splashThrow)
+		end
+	end
+	local npc = boss
+	if npc then
+		npc.model:SetAttribute("ShellHit", point)
+		npc.model:SetAttribute("ShellHitAt", clock())
+		npc.model:SetAttribute("ShellHitId", shell.id)
+	end
+end
+
+-- Cannonballs fly straight, like bullets: the first player within
+-- hitRadius of the way it went this step is struck and thrown, and it
+-- bursts there, or on the ground or a post, or once spent.
+local function stepShells(now: number)
 	for i = #shells, 1, -1 do
 		local shell = shells[i]
-		if now >= shell.lands then
+		local reach = math.min((now - shell.at) * C.speed, C.range)
+		local a = shell.from + shell.dir * shell.travelled
+		local step = reach - shell.travelled
+		local struck: Player? = nil
+		local hitAlong = math.huge
+		for _, player in Players:GetPlayers() do
+			local root = livingRoot(player)
+			if root then
+				local along = (root.Position - a):Dot(shell.dir)
+				if along >= -C.hitRadius and along <= step + C.hitRadius then
+					local closest = a + shell.dir * math.clamp(along, 0, step)
+					if (root.Position - closest).Magnitude <= C.hitRadius + PLAYER_HALF_WIDTH and along < hitAlong then
+						struck, hitAlong = player, along
+					end
+				end
+			end
+		end
+		local ground = if step > 0 then Workspace:Raycast(a, shell.dir * step, shellParams()) else nil
+		local point: Vector3? = nil
+		if ground and (ground.Position - a).Magnitude < hitAlong then
+			struck, point = nil, ground.Position
+		elseif struck then
+			point = a + shell.dir * math.clamp(hitAlong, 0, step)
+			hurt(struck, C.damage)
+			knock(struck, flatUnit(shell.dir, Vector3.new(0, 0, -1)) * C.throw)
+		end
+		if point then
 			table.remove(shells, i)
-			slam(shell.to, C.radius, C.damage, C.throw, Vector3.new(0, 0, -1))
+			burstShell(shell, point, struck)
+		elseif reach >= C.range then
+			table.remove(shells, i)
+			burstShell(shell, shell.from + shell.dir * reach, nil)
+		else
+			shell.travelled = reach
 		end
 	end
 end
@@ -655,9 +810,9 @@ local function nearSegment(p: Vector3, a: Vector3, b: Vector3, r: number): boole
 end
 
 -- Curls, revs aimed at its target, then rolls: steering after them while
--- they are ahead, bouncing off the rim `bouncesLeft` times, until the next
--- rim it meets or it runs out of time and skids. Either way it comes out
--- dizzy (then topples onto its back: frame's "dizzy").
+-- they are ahead, bouncing off the rim `bouncesLeft` times. The next rim
+-- it meets it smashes into and is thrown back off, dazed (frame's "crash",
+-- "dazed"); out of time, it skids and uncurls.
 local function rollMove(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
 	local go = Armadillo.rollGo()
 	if t < go then
@@ -705,10 +860,11 @@ local function rollMove(npc: Npc, now: number, t: number, dt: number, targetRoot
 			npc.model:SetAttribute("Bounces", npc.bounces)
 			npc.model:SetAttribute("BounceAt", now)
 		elseif stop == nil then
-			-- Into the posts: it comes out of the ball dizzy, facing the sand's middle.
+			-- Into the posts: it is thrown back off them, then dazed (crash, dazed).
+			npc.crashFrom = position
+			npc.crashAway = -normal
 			drive(npc, position, -normal, Vector3.zero)
-			npc.humanoid:MoveTo(position)
-			setState(npc, "dizzy", now)
+			setState(npc, "crash", now)
 			return
 		end
 	end
@@ -734,7 +890,7 @@ local function rollMove(npc: Npc, now: number, t: number, dt: number, targetRoot
 	npc.rollPrev = position
 	if stop and rushT - stop >= R.skid then
 		npc.root.AssemblyLinearVelocity = Vector3.new(0, npc.root.AssemblyLinearVelocity.Y, 0)
-		setState(npc, "dizzy", now)
+		setState(npc, "uncurl", now)
 	end
 end
 
@@ -812,6 +968,10 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 	elseif state == "swipe" then
 		swipe(npc, now, t, dt, targetRoot)
+	elseif state == "lunge" then
+		lunge(npc, now, t, dt, targetRoot)
+	elseif state == "sweep" then
+		sweep(npc, now, t)
 	elseif state == "cannon" then
 		cannon(npc, now, t, dt, targetRoot)
 	elseif state == "roll" then
@@ -820,15 +980,17 @@ local function frame(npc: Npc, now: number, dt: number)
 		pound(npc, now, t, dt, targetRoot)
 	elseif state == "curl" then
 		curl(npc, now, t)
-	elseif state == "dizzy" then
-		-- Reeling round on the spot, then it topples onto its back.
-		local facing = flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1))
-		turnToward(npc, CFrame.Angles(0, math.pi / 2, 0):VectorToWorldSpace(facing), Armadillo.DIZZY.spin, dt)
-		if t >= Armadillo.DIZZY.duration then
-			setState(npc, "flipped", now)
+	elseif state == "crash" then
+		-- Thrown back off the posts, bouncing, facing the sand's middle.
+		local u = math.clamp(t / CR.duration, 0, 1)
+		local velocity = npc.crashAway * (2 * CR.back * (1 - u) / CR.duration)
+		drive(npc, Armadillo.crashAt(npc.crashFrom, npc.crashAway, u), npc.crashAway, velocity)
+		if u >= 1 then
+			npc.root.AssemblyLinearVelocity = Vector3.zero
+			setState(npc, "dazed", now)
 		end
-	elseif state == "flipped" then
-		if t >= F.duration then
+	elseif state == "dazed" then
+		if t >= DZ.duration then
 			endMove(npc, now)
 		end
 	elseif state == "uncurl" then
@@ -1024,6 +1186,12 @@ local function build()
 		shotAim = {},
 		aimSentAt = -math.huge,
 		knockUntil = -math.huge,
+		shellId = 0,
+		lungeFrom = nil,
+		lungeTo = nil,
+		raked = false,
+		crashFrom = Vector3.zero,
+		crashAway = Vector3.new(0, 0, 1),
 		rolling = false,
 		rollDir = Vector3.new(0, 0, -1),
 		rollPrev = Vector3.zero,
@@ -1147,7 +1315,7 @@ function Fight.start()
 
 	RunService.Heartbeat:Connect(function(dt)
 		local now = clock()
-		landShells(now)
+		stepShells(now)
 		local npc = boss
 		if npc == nil or npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 			return

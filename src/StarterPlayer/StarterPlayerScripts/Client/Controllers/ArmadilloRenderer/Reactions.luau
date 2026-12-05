@@ -2,8 +2,8 @@
 --[[
 	ArmadilloRenderer.Reactions: what makes Ironsides look alive between and
 	under its moves (user, 2026-12-04: "make the boss feel like a real living
-	thing instead of a robot"): it flinches when shot, reels dizzy after a
-	roll and topples, shakes its head clear once it is back up, and stumbles
+	thing instead of a robot"): it flinches when shot, reels dazed on its
+	feet after smashing into the posts, shakes its head clear, and stumbles
 	a step from the cannon's kick.
 
 	Turns about the joints in the model's axes, added on top of Look's
@@ -17,15 +17,13 @@ local Ease = require(script.Parent.Ease)
 
 local Reactions = {}
 
-local D = Armadillo.DIZZY
 local smoothstep = Ease.smoothstep
 
 local FLINCH = 0.35 -- seconds a flinch takes to settle
 local FLINCH_ATTACK = 0.05 -- seconds to its sharpest
 Reactions.FLINCH_GAP = 0.2 -- seconds before another hit can flinch it again
-local REEL_RATE = 5 -- radians a second its dizzy sway goes round
+local REEL_RATE = 5 -- radians a second its dazed sway goes round
 local SHAKE_RATE = 24 -- radians a second its head shakes from side to side
-local TOPPLE = 0.4 -- seconds at the end of the reeling it tips over backwards
 
 export type Add = (name: string, turn: CFrame) -> ()
 
@@ -54,10 +52,10 @@ function Reactions.pose(add: Add, state: string, t: number, now: number, flinch:
 		body *= CFrame.new(0, 0, 0.3 * flinch)
 	end
 
-	if state == "dizzy" then
+	local reel = Armadillo.dazedReel(state, t)
+	if reel > 0 then
 		-- Reeling: the body sways round in circles, head lolling, arms
-		-- hanging loose, feet stumbling; at the end it tips over backwards.
-		local reel = smoothstep((t - D.open) / 0.3)
+		-- hanging loose, feet stumbling.
 		local w = now * REEL_RATE
 		add("Torso", rot(0.14 * math.sin(w) * reel, 0, 0.18 * math.cos(w) * reel))
 		add("Neck", rot(-0.2 * reel, 0, 0))
@@ -65,8 +63,6 @@ function Reactions.pose(add: Add, state: string, t: number, now: number, flinch:
 		add("UpperArmL", rot((-0.25 + 0.2 * math.sin(w + 1)) * reel, 0, 0.2 * reel))
 		add("ThighL", rot(0.25 * math.sin(w * 0.8) * reel, 0, 0))
 		add("ThighR", rot(-0.25 * math.sin(w * 0.8) * reel, 0, 0))
-		local topple = smoothstep((t - (D.duration - TOPPLE)) / TOPPLE)
-		add("Torso", rot(0.3 * topple, 0, 0))
 		body *= CFrame.new(0, -0.5 * reel, 0)
 	end
 

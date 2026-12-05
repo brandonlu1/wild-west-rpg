@@ -18,16 +18,21 @@
 	  taunt    a player came in: rears back and roars
 	  walk     closes in on its target between moves
 	  swipe    a sweep of its claws at whoever is close in front (a fan)
+	  lunge    springs at a target a little way off and rakes its claws as
+	           it lands (LungeTo: where it lands)
+	  sweep    spins round once, its spiked tail swinging through whoever is
+	           close about it (a ring)
 	  cannon   loads a ball by hand (off the bandolier, down the muzzle,
-	           punched home), levels the cannon onto its target and lobs it:
-	           Shot{i} = where each lands, ShotAt{i} = when it was fired
+	           punched home), levels the cannon onto its target and fires it
+	           straight, like a bullet: Shot{i} = where it aims, ShotAt{i} =
+	           when it fired, ShotHit{i} / ShotHitAt{i} = where and when the
+	           ball burst
 	  roll     curls into the ball, revs in place and rolls at its target,
 	           steering after them and bouncing off the rim (Bounces,
-	           BounceAt); the last rim it hits flips it over
-	  dizzy    out of the ball after a roll, reeling round in a slow circle,
-	           seeing stars, until it topples onto its back
-	  flipped  on its back, belly up, legs kicking: the opening; then it
-	           rolls back onto its feet and shakes its head clear
+	           BounceAt); the last rim it meets it smashes into
+	  crash    thrown back off the posts it smashed into, still a ball
+	  dazed    out of the ball, reeling on its feet and seeing stars, its
+	           belly open; then it shakes its head clear
 	  pound    curled, it leaps onto its target and slams down: PoundAt (the
 	           circle), PoundFrom, Hop (which leap), HopAt (its takeoff)
 	  curl     curled tight against fire, then springs open with a shockwave
@@ -36,7 +41,7 @@
 	  down     knocked out; gone: away until it respawns
 
 	Armour (armorOf): the shell turns most of a shot, the face, belly and
-	limbs don't; on its back its belly takes double. The starsteel crystals
+	limbs don't; dazed, its belly takes double. The starsteel crystals
 	on its shell are weak points (as the design doc's bosses): each breaks
 	after CRYSTAL.health of damage (CrystalBroken{i}), staggers it, and
 	cracks the shell a little more for the rest of that fight.
@@ -64,6 +69,7 @@ Armadillo.ROOT_Y = Armadillo.HIP_HEIGHT + Armadillo.HULL.Y / 2 -- the root's hei
 Armadillo.HEIGHT = MESH.height * S -- the top of its hat, standing
 Armadillo.BAR_HEIGHT = Armadillo.HEIGHT + 2 - Armadillo.ROOT_Y -- the overhead bar's anchor above the root
 Armadillo.BALL_RADIUS = MESH.ballRadius * S
+Armadillo.MUZZLE = (MESH.muzzle :: Vector3) * S -- the cannon's mouth at rest, in the base frame
 -- The ball sits on the ground right under the root (the renderer centres
 -- the mesh's ball there), so the server can roll the root.
 Armadillo.BALL_CENTRE = Vector3.new(0, Armadillo.BALL_RADIUS, 0)
@@ -110,6 +116,35 @@ Armadillo.SWIPE = {
 	throw = 45, -- studs a second, flat (Movement.Knock)
 }
 
+-- Melee for a target a little way off (user, 2026-12-05: "no leap, no melee
+-- attack, no slashing attacks"): it springs at them and rakes as it lands.
+Armadillo.LUNGE = {
+	minRange = 9, -- studs: a target this far off ...
+	maxRange = 26, -- ... to this far draws a lunge
+	windup = 0.5, -- crouched, the strip warns where it lands (locked at `lock`)
+	lock = 0.15, -- seconds before the leap the landing stops following its target
+	leap = 0.35,
+	hop = 2.5, -- studs high
+	reach = 18, -- studs at most it springs
+	stopShort = 4, -- studs short of its target it lands
+	rake = 12, -- studs its claws reach from where it lands, in a fan ...
+	arc = math.rad(130),
+	damage = 26,
+	throw = 55,
+	recover = 0.7,
+}
+
+-- Whoever gets beside or behind it: it spins round once with its spiked tail out.
+Armadillo.SWEEP = {
+	range = 13, -- studs: anyone this close and not in front draws a sweep
+	windup = 0.55, -- the ring warns
+	spin = 0.45, -- once round
+	radius = 15,
+	damage = 22,
+	throw = 60,
+	recover = 0.5,
+}
+
 -- A muzzle-loader: each shot is loaded by hand (user, 2026-12-04: "make an
 -- animation for the boss loading the cannon with a cannon ball, and then
 -- another one of it firing"): a ball off the bandolier, the muzzle tipped
@@ -119,17 +154,23 @@ Armadillo.CANNON = {
 	load = 1.5, -- seconds loading each ball
 	loadQuick = 0.9, -- the same in a hurry, for the enraged volley
 	aim = 0.7, -- then levelling it onto its target, the fuse fizzing, until it fires
-	lock = 0.3, -- the circle stops following its target this long before each shot
+	lock = 0.3, -- the aim line stops following its target this long before each shot
 	shots = 1,
 	shotsEnraged = 3,
-	flight = 1.2, -- seconds in the air
-	radius = 9,
-	damage = 30,
-	throw = 55,
+	-- Fired straight, like a bullet (user, 2026-12-05: "the cannon should be
+	-- moving straight, instead of a lob ... like a bullet but a cannon").
+	speed = 130, -- studs a second
+	range = 150, -- studs it flies before it is spent
+	hitRadius = 2.5, -- studs from its path a player is struck
+	damage = 34, -- on whoever it strikes ...
+	throw = 85, -- ... thrown along its way (studs a second)
+	splash = 7, -- studs round where it bursts others are hurt
+	splashDamage = 14,
+	splashThrow = 45,
 	after = 0.9, -- seconds after the last shot before it moves again
 	minRange = 14, -- studs: closer than this it never picks the cannon
 	recoil = 1.6, -- studs the body kicks back as each shot fires (drawn, on top of `knock`)
-	knock = 2.5, -- studs each shot shoves it back along the ground
+	knock = 3.5, -- studs each shot shoves it back along the ground
 	knockTime = 0.25, -- seconds the shove takes
 }
 Armadillo.MAX_SHOTS = Armadillo.CANNON.shotsEnraged
@@ -146,29 +187,26 @@ Armadillo.ROLL = {
 	ahead = 0.2, -- cos: further round than this and it stops steering
 	rush = 4.5, -- seconds at most before it skids to a stop
 	skid = 0.7,
-	bounces = 1, -- rims it bounces off before the one that flips it
+	bounces = 1, -- rims it bounces off before the one it smashes into
 	bouncesEnraged = 2,
 	damage = 30,
 	throw = 75,
 	minRange = 16,
 }
 
--- Every roll ends with it dizzy (user, 2026-12-04: "after rolling he gets
--- super dizzy, and spins a little before falling down, and then shakes his
--- head and starts fighting again"): it reels round, topples onto its back
--- (FLIP: the belly's opening), gets up and shakes its head.
-Armadillo.DIZZY = {
-	duration = 1.7, -- seconds reeling before it topples
-	open = 0.35, -- popping out of the ball as it starts
-	spin = 1.8, -- radians a second it turns as it reels
+-- Smashing into the posts throws it back and leaves it dazed on its feet
+-- (user, 2026-12-05: "when he hits a wall from rolling, he should be
+-- knocked back and physically dazed"): the opening, its belly bare.
+Armadillo.CRASH = {
+	duration = 0.7, -- thrown back off the posts, still a ball
+	back = 9, -- studs
+	hop = 3, -- studs high at the top of its bounce
 }
 
-Armadillo.FLIP = {
-	duration = 4.3, -- toppling, on its back, getting up and shaking its head
-	fall = 0.4, -- tipping over onto its back
-	right = 0.7, -- rolling back onto its feet ...
-	shake = 0.7, -- ... then shaking its head clear, on its feet
-	tip = math.rad(18), -- past flat on its back, so the belly faces a little forward
+Armadillo.DAZED = {
+	duration = 3.4, -- out of the ball, reeling, then the head shake
+	open = 0.35, -- popping out of the ball
+	shake = 0.7, -- shaking its head clear, at the end
 }
 
 Armadillo.POUND = {
@@ -209,7 +247,7 @@ Armadillo.ARMOR = {
 	perCrystal = 0.05, -- more for each crystal broken this fight
 	curled = 0.5, -- times the shell's, while curled up against fire
 	belly = 1,
-	flippedBelly = 2,
+	dazedBelly = 2,
 	head = 1, -- (the gun's headshot bonus still applies)
 	limb = 0.75,
 	tail = 0.4,
@@ -240,7 +278,8 @@ end
 
 local C = Armadillo.CANNON
 local R = Armadillo.ROLL
-local F = Armadillo.FLIP
+local DZ = Armadillo.DAZED
+local LG = Armadillo.LUNGE
 local P = Armadillo.POUND
 local CU = Armadillo.CURL
 
@@ -323,8 +362,10 @@ function Armadillo.ballShare(state: string, t: number): number
 		return 1 - smoothstep((t - Armadillo.curlBurst()) / CU.open)
 	elseif state == "uncurl" then
 		return 1 - smoothstep(t / Armadillo.UNCURL.duration)
-	elseif state == "dizzy" then
-		return 1 - smoothstep(t / Armadillo.DIZZY.open)
+	elseif state == "crash" then
+		return 1
+	elseif state == "dazed" then
+		return 1 - smoothstep(t / DZ.open)
 	end
 	return 0
 end
@@ -333,42 +374,41 @@ function Armadillo.isBall(state: string, t: number): boolean
 	return Armadillo.ballShare(state, t) >= 0.5
 end
 
--- How far onto its back it is (0 on its feet, 1 on its back).
-function Armadillo.flipShare(state: string, t: number): number
-	if state ~= "flipped" then
+-- 0..1 how hard it reels while dazed (out of the ball, before the head shake).
+function Armadillo.dazedReel(state: string, t: number): number
+	if state ~= "dazed" then
 		return 0
 	end
-	if t < F.fall then
-		return smoothstep(t / F.fall)
-	end
-	local shakeFrom = F.duration - F.shake
-	local rightFrom = shakeFrom - F.right
-	if t >= shakeFrom then
-		return 0
-	elseif t > rightFrom then
-		return 1 - smoothstep((t - rightFrom) / F.right)
-	end
-	return 1
+	local shakeFrom = DZ.duration - DZ.shake
+	return smoothstep((t - DZ.open) / 0.3) * (1 - smoothstep((t - shakeFrom) / 0.2))
 end
 
--- 0..1 how hard it is shaking its head clear, at the end of being flipped.
+-- 0..1 how hard it is shaking its head clear, at the end of being dazed.
 function Armadillo.headShake(state: string, t: number): number
-	if state ~= "flipped" then
+	if state ~= "dazed" then
 		return 0
 	end
-	local into = t - (F.duration - F.shake)
-	return if into > 0 then 1 - into / F.shake else 0
+	local into = t - (DZ.duration - DZ.shake)
+	return if into > 0 then 1 - into / DZ.shake else 0
+end
+
+-- Thrown back off the posts: from where it struck along `away` (flat, unit), `u` (0..1) of the way.
+function Armadillo.crashAt(from: Vector3, away: Vector3, u: number): Vector3
+	local out = 1 - (1 - u) * (1 - u) -- fast off the posts, slowing
+	return from + away * (Armadillo.CRASH.back * out) + Vector3.new(0, 4 * Armadillo.CRASH.hop * u * (1 - u), 0)
+end
+
+function Armadillo.lungeDone(): number
+	return LG.windup + LG.leap + LG.recover
+end
+
+function Armadillo.sweepDone(): number
+	return Armadillo.SWEEP.windup + Armadillo.SWEEP.spin + Armadillo.SWEEP.recover
 end
 
 -- A lobbed flight from `from` to `to`, `u` (0..1) of the way, `peak` studs over the straight line.
 function Armadillo.lob(from: Vector3, to: Vector3, u: number, peak: number): Vector3
 	return from:Lerp(to, u) + Vector3.new(0, 4 * peak * u * (1 - u), 0)
-end
-
--- A cannonball's arc rises higher the further it goes.
-function Armadillo.shotPeak(from: Vector3, to: Vector3): number
-	local flat = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Magnitude
-	return math.max(6, flat * 0.3)
 end
 
 -- The ball tumbles forward once over each leap (base frame, about its middle).
@@ -382,14 +422,15 @@ end
 
 export type Form = {
 	ball: boolean,
-	flipped: boolean,
+	dazed: boolean, -- reeling on its feet after smashing into the posts: its belly bare
 	curled: boolean, -- curled up against fire (the curl move, before it springs open)
 }
 
 function Armadillo.formOf(state: string, t: number): Form
+	local ball = Armadillo.isBall(state, t)
 	return {
-		ball = Armadillo.isBall(state, t),
-		flipped = Armadillo.flipShare(state, t) >= 0.5,
+		ball = ball,
+		dazed = state == "dazed" and not ball,
 		curled = state == "curl" and t < Armadillo.curlBurst(),
 	}
 end
@@ -403,7 +444,7 @@ function Armadillo.armorOf(zone: string, form: Form, broken: number): number
 		local share = A.shell + A.perCrystal * broken
 		return if form.curled then share * A.curled else share
 	elseif zone == "Belly" then
-		return if form.flipped then A.flippedBelly else A.belly
+		return if form.dazed then A.dazedBelly else A.belly
 	elseif zone == "Head" then
 		return A.head
 	elseif zone == "Tail" then
@@ -440,28 +481,6 @@ local function crystalSize(i: number): Vector3
 	return Vector3.one * (MESH.crystals[i].radius * 2 * S)
 end
 
--- On its back: turned about its side so the shell's back faces the ground,
--- tipped FLIP.tip further so the belly faces ahead (the server turns it to
--- face the sand's middle), about the shell's middle, then lifted to rest on it.
-local function flipFrame(): CFrame
-	local shell = MESH.hitboxes.Shell
-	local box = scaled(shell.cframe)
-	local up = box.UpVector -- out of its back
-	local angle = math.pi - math.atan2(up.Z, up.Y) - F.tip
-	local turned = CFrame.new(box.Position) * CFrame.Angles(angle, 0, 0) * CFrame.new(-box.Position)
-	local placed = turned * box
-	local half = (shell.size :: Vector3) * S / 2
-	local lowest = placed.Position.Y
-		- math.max(
-			math.abs(placed.RightVector.Y) * half.X,
-			math.abs(placed.UpVector.Y) * half.Y,
-			math.abs(placed.LookVector.Y) * half.Z
-		)
-	return CFrame.new(0, -lowest, 0) * turned
-end
-
-Armadillo.FLIP_FRAME = flipFrame() -- base frame -> where the standing body lies on its back
-
 -- Entities order, standing: the body's boxes, then Crystal1.. (for Entities.add).
 Armadillo.HITBOXES = {} :: { { name: string, size: Vector3, offset: CFrame, weak: boolean } }
 for _, name in BODY_BOXES do
@@ -478,7 +497,6 @@ end
 function Armadillo.boxes(form: Form, spin: CFrame?, broken: { boolean }): { Box }
 	local list: { Box } = {}
 	local ballMiddle = ROOT_TO_BASE * CFrame.new(Armadillo.BALL_CENTRE)
-	local lying = if form.flipped then Armadillo.FLIP_FRAME else CFrame.identity
 	for _, name in BODY_BOXES do
 		local box = MESH.hitboxes[name]
 		if form.ball then
@@ -488,7 +506,7 @@ function Armadillo.boxes(form: Form, spin: CFrame?, broken: { boolean }): { Box 
 				table.insert(list, { name = name, size = TUCKED, offset = ballMiddle, round = false, live = false })
 			end
 		else
-			table.insert(list, { name = name, size = (box.size :: Vector3) * S, offset = ROOT_TO_BASE * lying * scaled(box.cframe), round = false, live = true })
+			table.insert(list, { name = name, size = (box.size :: Vector3) * S, offset = ROOT_TO_BASE * scaled(box.cframe), round = false, live = true })
 		end
 	end
 	for i = 1, Armadillo.CRYSTALS do
@@ -498,8 +516,7 @@ function Armadillo.boxes(form: Form, spin: CFrame?, broken: { boolean }): { Box 
 			local offset = if spin then ballMiddle * CFrame.new(spin:VectorToWorldSpace(crystalBall[i])) else ballMiddle
 			table.insert(list, { name = name, size = crystalSize(i), offset = offset, round = false, live = whole and spin ~= nil })
 		else
-			-- On its back the crystals are under it, against the ground.
-			table.insert(list, { name = name, size = crystalSize(i), offset = ROOT_TO_BASE * lying * CFrame.new(crystalStand[i]), round = false, live = whole and not form.flipped })
+			table.insert(list, { name = name, size = crystalSize(i), offset = ROOT_TO_BASE * CFrame.new(crystalStand[i]), round = false, live = whole })
 		end
 	end
 	return list
