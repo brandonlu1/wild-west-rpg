@@ -90,6 +90,14 @@ local Remotes: { [string]: Spec } = {
 		note = "Search, list, buy; limited per player per minute",
 	},
 
+	-- Mining (Services/World/Mining, Controllers/MiningController)
+	MiningSwing = {
+		kind = "Event",
+		from = "client",
+		perMinute = 120,
+		note = "(vein Model, good boolean) one timed swing at an ore vein; the server checks reach, pace and the vein, counts good swings and pays out the ore",
+	},
+
 	-- Screens (placeholder UI for every surface in Shared/Screens; UiBridge on the server)
 	UiIntents = {
 		kind = "Event",

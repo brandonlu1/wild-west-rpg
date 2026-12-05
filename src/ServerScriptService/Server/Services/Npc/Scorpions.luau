@@ -7,8 +7,8 @@
 	throws boulders").
 
 	The den is a patch of sand with boulders lying about (real cover: they
-	block bullets and players). One den, left of the spawn, for testing:
-	the mother and BROOD small ones.
+	block bullets and players). One den, at the Scorpions home on the world
+	map (Shared.Tables.WorldMap Homes): the mother and BROOD small ones.
 
 	The mother (think: keepAway):
 	  Keep away  with a player in range she backs off inside keep.near studs,
@@ -42,9 +42,8 @@
 	Players take damage straight off the Humanoid (like PlayerHitboxes does
 	for NPC bullets); a ForceField blocks it.
 
-	To build: fold into NpcDirector -> Brain once those exist; dens from the
-	world map instead of DEN_OFFSET; knockback on players (Server Authority
-	movement needs it done in the simulation).
+	To build: fold into NpcDirector -> Brain once those exist; knockback on
+	players (Server Authority movement needs it done in the simulation).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -57,6 +56,7 @@ local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
@@ -65,8 +65,7 @@ local Scorpions = {}
 Scorpions.Needs = { "Entities", "PlayerHitboxes" }
 
 local BROOD = 3 -- small scorpions with the mother
--- The den: this far left of and ahead of the spawn, this wide.
-local DEN_OFFSET = Vector3.new(-70, 0, -30)
+local HOME = "Scorpions" -- the den's home in WorldMap.Homes
 local DEN_RADIUS = 34
 local BOULDERS = 6 -- lying in the den at once
 local REGROW = { 6, 10 } -- seconds before a taken boulder grows back
@@ -86,6 +85,10 @@ local LEAD = 0.6 -- share of a moving target's travel she throws ahead
 local CALM = 8 -- seconds without a target before it heals
 local THINK = 1 / 8
 local DOWN_FOR = 2.5 -- seconds lying there knocked out before it vanishes
+-- Ground rays start this far above the den floor (or the point, if higher):
+-- never under the ground, even where the pad's edge rises.
+local GROUND_CAST_ABOVE = 60
+local GROUND_CAST_DEPTH = 300
 
 type Rock = { model: Model, position: Vector3, seed: number, claimed: boolean }
 
@@ -132,6 +135,7 @@ type Flight = {
 }
 
 local services
+local denCentre: Vector3 -- on the ground, set in start()
 local folder: Folder
 local rockFolder: Folder
 local npcs: { Npc } = {}
@@ -151,13 +155,6 @@ end
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
-end
-
-local function denCentre(): Vector3
-	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	local frame = if spawn then spawn.CFrame else CFrame.new()
-	local point = frame:PointToWorldSpace(DEN_OFFSET)
-	return Vector3.new(point.X, 0, point.Z)
 end
 
 -- Raycasts skip every body, hitbox and the scorpions themselves.
@@ -180,23 +177,24 @@ local function worldParams(): RaycastParams
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	local result = Workspace:Raycast(point + Vector3.new(0, 40, 0), Vector3.new(0, -200, 0), params or worldParams())
-	return if result then result.Position.Y else 0
+	local from = Vector3.new(point.X, math.max(point.Y, denCentre.Y) + GROUND_CAST_ABOVE, point.Z)
+	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params or worldParams())
+	return if result then result.Position.Y else denCentre.Y
 end
 
 local function inDen(point: Vector3, radius: number): (Vector3, boolean)
-	local centre = denCentre()
-	local offset = flat(point - centre)
+	local offset = flat(point - denCentre)
 	if offset.Magnitude <= radius then
 		return point, false
 	end
-	return centre + offset.Unit * radius + Vector3.new(0, point.Y, 0), true
+	local edge = denCentre + offset.Unit * radius
+	return Vector3.new(edge.X, point.Y, edge.Z), true
 end
 
 local function randomDenSpot(radius: number): Vector3
 	local angle = roll:NextNumber(0, 2 * math.pi)
 	local reach = radius * math.sqrt(roll:NextNumber())
-	return denCentre() + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+	return denCentre + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
 end
 
 local function setState(npc: Npc, state: string, now: number)
@@ -236,10 +234,9 @@ end
 
 local function pickTarget(npc: Npc): Player?
 	local best, bestDistance = nil, math.huge
-	local den = denCentre()
 	for _, player in Players:GetPlayers() do
 		local root = livingRoot(player)
-		if root == nil or flat(root.Position - den).Magnitude > LEASH then
+		if root == nil or flat(root.Position - denCentre).Magnitude > LEASH then
 			continue
 		end
 		local distance = flat(root.Position - npc.root.Position).Magnitude
@@ -751,7 +748,7 @@ end
 local function standAt(npc: Npc, point: Vector3)
 	local height = groundAt(point) + npc.kind.rootY
 	local spot = Vector3.new(point.X, height, point.Z)
-	local towards = flat(denCentre() - spot)
+	local towards = flat(denCentre - spot)
 	local look = if towards.Magnitude > 1 then spot + towards else spot + Vector3.new(0, 0, -1)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
 	NpcTurn.snap(npc.root)
@@ -888,7 +885,7 @@ end
 
 -- The den floor: a patch of sand, so it can be found.
 local function buildDen()
-	local centre = denCentre()
+	local centre = denCentre
 	local patch = Instance.new("Part")
 	patch.Name = "DenSand"
 	patch.Shape = Enum.PartType.Cylinder
@@ -915,6 +912,7 @@ function Scorpions.start()
 	rockFolder.Name = "ScorpionBoulders"
 	rockFolder.Parent = Workspace
 
+	denCentre = HomeGround.centre(HOME)
 	buildDen()
 	for _ = 1, BOULDERS do
 		placeRock(freeSpot(), false)

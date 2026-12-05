@@ -4,8 +4,8 @@
 	tarantula hiding in one of them (user, 2026-12-03: "a desert tarantula
 	monster that the player can fight ... It will have a special attack where
 	it will hide in a burrow in the ground and then pounce out at the player
-	doing damage and clinging on to them"). One nest, right of and ahead of
-	the spawn, for testing.
+	doing damage and clinging on to them"). One nest, at the Tarantulas home
+	on the world map (Shared.Tables.WorldMap Homes).
 
 	The fight goes round like this:
 	  Lurk     in a burrow, untouchable, sticking out a little: the top of its
@@ -44,8 +44,7 @@
 	the same attribute; the two live in different places, so they are not
 	made to share it.
 
-	To build: fold into NpcDirector -> Brain once those exist; nests from the
-	world map instead of NEST_OFFSET.
+	To build: fold into NpcDirector -> Brain once those exist.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -54,6 +53,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
@@ -63,11 +63,9 @@ local Tarantulas = {}
 
 Tarantulas.Needs = { "Entities", "PlayerHitboxes" }
 
--- The nest: this far right of and ahead of the spawn (open baseplate,
--- checked in Studio 2026-12-03), this wide.
-local NEST_OFFSET = Vector3.new(150, 0, -120)
+local HOME = "Tarantulas" -- the nest's home in WorldMap.Homes
 local NEST_RADIUS = 26
-local HOLES = { -- the burrows, from the nest's centre (spawn axes)
+local HOLES = { -- the burrows, from the nest's centre (world axes)
 	Vector3.new(0, 0, 2),
 	Vector3.new(-15, 0, -9),
 	Vector3.new(13, 0, -13),
@@ -88,6 +86,10 @@ local CATCH_BODY = 1.3 -- a player's body, added to the jaws' reach
 local FACING_STEP = 0.12 -- radians: a lurker's Facing attribute changes by at least this
 local CALM = 8 -- seconds without a target before it heals
 local THINK = 1 / 8
+-- Ground rays start this far above the nest floor (or the point, if higher):
+-- underground points (a burrow, a tunnel) still find the surface above them.
+local GROUND_CAST_ABOVE = 60
+local GROUND_CAST_DEPTH = 300
 
 type Hole = { position: Vector3, marker: BasePart }
 
@@ -129,6 +131,7 @@ type Npc = {
 }
 
 local services
+local nestCentre: Vector3 -- on the ground, set in start()
 local folder: Folder
 local holes: { Hole } = {}
 local npcs: { Npc } = {}
@@ -154,16 +157,6 @@ local function flatUnit(v: Vector3, fallback: Vector3): Vector3
 	return if f.Magnitude > 1e-3 then f.Unit else fallback
 end
 
-local function spawnFrame(): CFrame
-	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	return if spawn then spawn.CFrame else CFrame.new()
-end
-
-local function nestCentre(): Vector3
-	local point = spawnFrame():PointToWorldSpace(NEST_OFFSET)
-	return Vector3.new(point.X, 0, point.Z)
-end
-
 -- Raycasts skip every body, hitbox and the tarantulas themselves.
 local function worldParams(): RaycastParams
 	local params = RaycastParams.new()
@@ -184,8 +177,9 @@ local function worldParams(): RaycastParams
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	local result = Workspace:Raycast(Vector3.new(point.X, 40, point.Z), Vector3.new(0, -200, 0), params or worldParams())
-	return if result then result.Position.Y else 0
+	local from = Vector3.new(point.X, math.max(point.Y, nestCentre.Y) + GROUND_CAST_ABOVE, point.Z)
+	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params or worldParams())
+	return if result then result.Position.Y else nestCentre.Y
 end
 
 local function onGround(point: Vector3): Vector3
@@ -193,12 +187,12 @@ local function onGround(point: Vector3): Vector3
 end
 
 local function inNest(point: Vector3, radius: number): Vector3
-	local centre = nestCentre()
-	local offset = flat(point - centre)
+	local offset = flat(point - nestCentre)
 	if offset.Magnitude <= radius then
 		return point
 	end
-	return centre + offset.Unit * radius + Vector3.new(0, point.Y, 0)
+	local edge = nestCentre + offset.Unit * radius
+	return Vector3.new(edge.X, point.Y, edge.Z)
 end
 
 local function closestOnSegment(a: Vector3, b: Vector3, p: Vector3): Vector3
@@ -245,10 +239,9 @@ end
 
 local function pickTarget(npc: Npc, from: Vector3): Player?
 	local best, bestDistance = nil, math.huge
-	local nest = nestCentre()
 	for _, player in Players:GetPlayers() do
 		local root = livingRoot(player)
-		if root == nil or flat(root.Position - nest).Magnitude > LEASH then
+		if root == nil or flat(root.Position - nestCentre).Magnitude > LEASH then
 			continue
 		end
 		local distance = flat(root.Position - from).Magnitude
@@ -778,7 +771,7 @@ end
 -- Spawning ----------------------------------------------------------------
 
 local function buildNest()
-	local centre = nestCentre()
+	local centre = nestCentre
 	local params = worldParams()
 	local patch = Instance.new("Part")
 	patch.Name = "NestSand"
@@ -795,10 +788,9 @@ local function buildNest()
 	patch.CanTouch = false
 	patch.Parent = folder
 
-	local axes = spawnFrame().Rotation
 	local scale = Tarantula.kind("Desert").scale
 	for index, offset in HOLES do
-		local point = centre + axes:VectorToWorldSpace(offset)
+		local point = centre + offset
 		local position = Vector3.new(point.X, groundAt(point, params), point.Z)
 		-- Each burrow's marker: devices draw the mound, the silk and the hole on it.
 		local marker = Instance.new("Part")
@@ -877,7 +869,7 @@ local function build(variant: string)
 		stateAt = now,
 		target = nil,
 		hole = first,
-		facing = flatUnit(first.position - nestCentre(), Vector3.new(0, 0, -1)),
+		facing = flatUnit(first.position - nestCentre, Vector3.new(0, 0, -1)),
 		leap = nil,
 		launched = false,
 		landedAt = nil,
@@ -928,7 +920,7 @@ local function build(variant: string)
 			task.wait(Tarantula.DOWN_FOR)
 			setState(npc, "gone", clock())
 			local hole = holes[roll:NextInteger(1, #holes)]
-			npc.facing = flatUnit(hole.position - nestCentre(), Vector3.new(0, 0, -1))
+			npc.facing = flatUnit(hole.position - nestCentre, Vector3.new(0, 0, -1))
 			hideIn(npc, hole)
 			task.wait(kind.respawn)
 			services.Entities.restore(record)
@@ -956,6 +948,7 @@ function Tarantulas.start()
 	folder.Name = "Tarantulas"
 	folder.Parent = Workspace
 
+	nestCentre = HomeGround.centre(HOME)
 	buildNest()
 	build("Desert")
 

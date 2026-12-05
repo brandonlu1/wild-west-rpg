@@ -6,8 +6,8 @@
 	bite animation, and its special attack will be it lunges forwards and
 	tries to bite ... two variants, regular and boss snake").
 
-	One pit, right of the spawn (the scorpion den's mirror), for testing:
-	REGULARS rattlesnakes and one Giant Rattlesnake.
+	One pit, at the Snakes home on the world map (Shared.Tables.WorldMap
+	Homes): REGULARS rattlesnakes and one Giant Rattlesnake.
 
 	Summoned snakes: the snake boss's brood (Server SnakeBoss) calls
 	summon(at, home, radius) for a rattlesnake standing at `at` that lives in
@@ -58,6 +58,7 @@ local Workspace = game:GetService("Workspace")
 
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Snake = require(ReplicatedStorage.Shared.Monsters.Snake)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
@@ -66,7 +67,7 @@ local Snakes = {}
 Snakes.Needs = { "Entities", "PlayerHitboxes" }
 
 local REGULARS = 3
-local PIT_OFFSET = Vector3.new(70, 0, -30) -- right of and ahead of the spawn
+local HOME = "Snakes" -- the pit's home in WorldMap.Homes
 local PIT_RADIUS = 32
 local LEASH_BEYOND = 26 -- it lets go of a player this far outside its home circle
 local LEASH = PIT_RADIUS + LEASH_BEYOND -- the pit snakes': this far from the pit's centre
@@ -79,6 +80,10 @@ local REST = { 6, 12 } -- seconds it lies coiled at each spot it wanders to
 local CALM = 8
 local THINK = 1 / 8
 local DOWN_FOR = 2.5
+-- Ground rays start this far above a snake's home floor (or the point, if
+-- higher): never under the ground, even where the pad's edge rises.
+local GROUND_CAST_ABOVE = 60
+local GROUND_CAST_DEPTH = 300
 
 type Npc = {
 	kind: Snake.Kind,
@@ -100,7 +105,7 @@ type Npc = {
 	calmSince: number,
 	struck: boolean, -- this bite's damage is dealt
 	hit: { [Player]: boolean }, -- who this lunge has bitten
-	home: Vector3, -- the centre of the circle it lives in (flat: Y is 0)
+	home: Vector3, -- the centre of the circle it lives in, on the ground
 	homeRadius: number, -- it wanders within this of home
 	leash: number, -- it lets go of a player this far from home
 	aggro: number, -- it notices a player this close to itself
@@ -110,7 +115,7 @@ type Npc = {
 -- Where a new snake lives and how it starts.
 type Options = {
 	label: string?, -- after its NpcTypes name ("2", "(brood)"); nil: the name alone
-	home: Vector3, -- (Y ignored)
+	home: Vector3, -- on the ground: its Y is the floor ground rays start above
 	homeRadius: number,
 	leash: number,
 	at: Vector3?, -- where it first stands; nil: a random spot near home
@@ -118,6 +123,7 @@ type Options = {
 }
 
 local services
+local pitCentre: Vector3 -- on the ground, set in start()
 local folder: Folder
 local npcs: { Npc } = {}
 -- Every snake in play, by its model (summon/alive/dismiss look them up here).
@@ -140,14 +146,8 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
-local function pitCentre(): Vector3
-	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	local frame = if spawn then spawn.CFrame else CFrame.new()
-	local point = frame:PointToWorldSpace(PIT_OFFSET)
-	return Vector3.new(point.X, 0, point.Z)
-end
-
-local function groundAt(point: Vector3): number
+-- The ground under `point`, for a snake whose home floor is at `floorY`.
+local function groundAt(point: Vector3, floorY: number): number
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local skip = services.Entities.bodies()
@@ -162,21 +162,22 @@ local function groundAt(point: Vector3): number
 	end
 	table.insert(skip, folder)
 	params.FilterDescendantsInstances = skip
-	local result = Workspace:Raycast(point + Vector3.new(0, 40, 0), Vector3.new(0, -200, 0), params)
-	return if result then result.Position.Y else 0
+	local from = Vector3.new(point.X, math.max(point.Y, floorY) + GROUND_CAST_ABOVE, point.Z)
+	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
+	return if result then result.Position.Y else floorY
 end
 
 -- `point`, pulled back to within `radius` of the snake's home (flat).
 local function inHome(npc: Npc, point: Vector3, radius: number): Vector3
-	local centre = npc.home
-	local offset = flat(point - centre)
+	local offset = flat(point - npc.home)
 	if offset.Magnitude <= radius then
 		return point
 	end
-	return centre + offset.Unit * radius + Vector3.new(0, point.Y, 0)
+	local edge = npc.home + offset.Unit * radius
+	return Vector3.new(edge.X, point.Y, edge.Z)
 end
 
--- A random spot within `radius` of the snake's home (at Y 0, like home).
+-- A random spot within `radius` of the snake's home (at home's height).
 local function homeSpot(npc: Npc, radius: number): Vector3
 	local angle = roll:NextNumber(0, 2 * math.pi)
 	local reach = radius * math.sqrt(roll:NextNumber())
@@ -261,7 +262,7 @@ local function aimSpit(npc: Npc, targetRoot: BasePart)
 		offset = offset.Unit * npc.kind.spitMax
 	end
 	local point = from + offset
-	point = Vector3.new(point.X, groundAt(point), point.Z)
+	point = Vector3.new(point.X, groundAt(point, npc.home.Y), point.Z)
 	local before = npc.spitTo
 	if before == nil or (before - point).Magnitude > 0.3 then
 		npc.spitTo = point
@@ -436,7 +437,7 @@ end
 -- Spawning ----------------------------------------------------------------
 
 local function standAt(npc: Npc, point: Vector3)
-	local spot = Vector3.new(point.X, groundAt(point) + npc.kind.rootY, point.Z)
+	local spot = Vector3.new(point.X, groundAt(point, npc.home.Y) + npc.kind.rootY, point.Z)
 	local look = spot + Vector3.new(roll:NextNumber(-1, 1), 0, roll:NextNumber(-1, 1))
 	if flat(look - spot).Magnitude < 1e-3 then
 		look = spot + Vector3.new(0, 0, -1)
@@ -543,7 +544,7 @@ local function build(variant: string, options: Options): Npc?
 		calmSince = now,
 		struck = false,
 		hit = {},
-		home = flat(options.home),
+		home = options.home,
 		homeRadius = options.homeRadius,
 		leash = options.leash,
 		-- Summoned, it goes for anyone within its leash however far off (the
@@ -601,20 +602,19 @@ local function build(variant: string, options: Options): Npc?
 	return npc
 end
 
--- A pit snake's options: it lives round the pit (worked out once, when it is
--- made: the spawn doesn't move).
+-- A pit snake's options: it lives round the pit.
 local function pitOptions(label: string?): Options
-	return { label = label, home = pitCentre(), homeRadius = PIT_RADIUS, leash = LEASH, summoned = false }
+	return { label = label, home = pitCentre, homeRadius = PIT_RADIUS, leash = LEASH, summoned = false }
 end
 
 -- The pit floor: a patch of sand, so it can be found.
 local function buildPit()
-	local centre = pitCentre()
+	local centre = pitCentre
 	local patch = Instance.new("Part")
 	patch.Name = "PitSand"
 	patch.Shape = Enum.PartType.Cylinder
 	patch.Size = Vector3.new(0.2, PIT_RADIUS * 2 + 8, PIT_RADIUS * 2 + 8)
-	patch.CFrame = CFrame.new(centre.X, groundAt(centre) + 0.1, centre.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	patch.CFrame = CFrame.new(centre.X, groundAt(centre, centre.Y) + 0.1, centre.Z) * CFrame.Angles(0, 0, math.pi / 2)
 	patch.Color = Color3.fromRGB(206, 170, 118)
 	patch.Material = Enum.Material.SmoothPlastic
 	patch.Anchored = true
@@ -632,6 +632,7 @@ function Snakes.start()
 	folder = Instance.new("Folder")
 	folder.Name = "Snakes"
 	folder.Parent = Workspace
+	pitCentre = HomeGround.centre(HOME)
 	buildPit()
 	build("Boss", pitOptions(nil))
 	for index = 1, REGULARS do
@@ -657,8 +658,9 @@ end
 -- Summoned snakes (the snake boss's brood) --------------------------------
 
 -- A rattlesnake standing at `at` (on the ground there) that lives in a
--- circle of `radius` round `home` and fights at once. Knocked out, it is gone
--- for good. Nil if it couldn't be made (or before start()).
+-- circle of `radius` round `home` (on the ground) and fights at once.
+-- Knocked out, it is gone for good. Nil if it couldn't be made (or before
+-- start()).
 function Snakes.summon(at: Vector3, home: Vector3, radius: number): Model?
 	if folder == nil then
 		return nil

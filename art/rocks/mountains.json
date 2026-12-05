@@ -1,0 +1,121 @@
+{
+  "GraniteTor": {
+    "size": [
+      19.15,
+      10.99,
+      17.32
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 5.146,
+    "mapSize": 1024,
+    "triangles": 548,
+    "maps": [
+      "GraniteTor_Color.png",
+      "GraniteTor_Normal.png"
+    ]
+  },
+  "GraniteCrag": {
+    "size": [
+      15.55,
+      19.26,
+      14.28
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 9.279,
+    "mapSize": 1024,
+    "triangles": 476,
+    "maps": [
+      "GraniteCrag_Color.png",
+      "GraniteCrag_Normal.png"
+    ]
+  },
+  "RedLedge": {
+    "size": [
+      31.06,
+      9.5,
+      23.65
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 4.401,
+    "mapSize": 1024,
+    "triangles": 440,
+    "maps": [
+      "RedLedge_Color.png",
+      "RedLedge_Normal.png"
+    ]
+  },
+  "Scree": {
+    "size": [
+      22.96,
+      3.96,
+      18.23
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 1.628,
+    "mapSize": 1024,
+    "triangles": 1162,
+    "maps": [
+      "Scree_Color.png",
+      "Scree_Normal.png"
+    ]
+  },
+  "LavaRock": {
+    "size": [
+      11.58,
+      4.57,
+      8.13
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 1.937,
+    "mapSize": 1024,
+    "triangles": 216,
+    "maps": [
+      "LavaRock_Color.png",
+      "LavaRock_Normal.png"
+    ]
+  },
+  "CaveMouth": {
+    "size": [
+      50.31,
+      32.57,
+      17.4
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 15.937,
+    "mapSize": 1024,
+    "triangles": 567,
+    "maps": [
+      "CaveMouth_Color.png",
+      "CaveMouth_Normal.png"
+    ]
+  },
+  "OreVein": {
+    "size": [
+      6.27,
+      3.49,
+      5.31
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 1.393,
+    "mapSize": 1024,
+    "triangles": 158,
+    "maps": [
+      "OreVein_Color.png",
+      "OreVein_Normal.png"
+    ]
+  },
+  "OreVeinOre": {
+    "size": [
+      6.73,
+      2.66,
+      4.16
+    ],
+    "boxCentre": [
+      0.19,
+      1.976,
+      0.116
+    ],
+    "triangles": 172,
+    "note": "unpainted: the game colours it per ore"
+  }
+}

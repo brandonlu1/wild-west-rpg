@@ -28,5 +28,35 @@
       "Cottonwood_Color.png",
       "Cottonwood_Normal.png"
     ]
+  },
+  "PonderosaPine": {
+    "size": [
+      13.655,
+      24.48,
+      13.319
+    ],
+    "boxCentreAboveGround": 11.78,
+    "sink": 0.35,
+    "triangles": 2842,
+    "mapSize": 1024,
+    "maps": [
+      "PonderosaPine_Color.png",
+      "PonderosaPine_Normal.png"
+    ]
+  },
+  "DeadSnag": {
+    "size": [
+      6.87,
+      13.048,
+      3.891
+    ],
+    "boxCentreAboveGround": 6.098,
+    "sink": 0.35,
+    "triangles": 482,
+    "mapSize": 512,
+    "maps": [
+      "DeadSnag_Color.png",
+      "DeadSnag_Normal.png"
+    ]
   }
 }

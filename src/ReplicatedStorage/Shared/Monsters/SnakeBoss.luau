@@ -331,13 +331,9 @@ end
 
 -- Where the body lies, and the hitboxes on it: Shared SnakeBossBody.
 
--- Where it lives: a sand circle ahead of the spawn, past the Gunslingers'
--- yard (spawn frame; -Z is ahead). 380 out, past the end of the test street
--- (Workspace.LookTestSet, to about 300 ahead): at 230 its butte and mesas
--- stood in the circle, and the arena was built on top of the butte, out of
--- reach (user, 2026-12-02: "the arena is lifted so i cant get to it").
+-- Where it lives: a sand circle on its home's flat pad (Shared.Tables.WorldMap
+-- Homes.SnakeBoss, placed by the server's SnakeBoss service).
 SnakeBoss.ARENA = {
-	offset = Vector3.new(0, 0, -380),
 	radius = 50, -- the sand; it stays inside this
 	aggro = 46, -- a living player this close to the centre wakes it
 	leash = 72, -- it lets go of a player this far from the centre

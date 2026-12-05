@@ -1,0 +1,155 @@
+--[[
+	WorldMap: where things are on the Meridian Territory, in world studs. The
+	game reads it (zone rules, mining) and so do the terrain tools
+	(tools/terrain/territory.luau and caves.luau require a clone of it in
+	Studio), so a place is written down once.
+
+	Plan coordinates are the map plan's 1400 x 1400 picture (the design doc's
+	territory render, 8.78 studs a pixel, x east, y south); fromPlan turns them
+	into world x, z. The plan page: claude.ai/artifact/3RNZizXW5B4ATNo86qUd4G
+	(user, 2026-12-04: "lets build this").
+]]
+
+local WorldMap = {}
+
+WorldMap.SIZE = 12288 -- studs a side
+WorldMap.CENTRE_X = 1380 -- the map's middle in world studs
+WorldMap.CENTRE_Z = -692
+WorldMap.PLAN_PIXELS = 1400
+WorldMap.STUDS_PER_PIXEL = WorldMap.SIZE / WorldMap.PLAN_PIXELS
+
+function WorldMap.fromPlan(px: number, py: number): (number, number)
+	local half = WorldMap.PLAN_PIXELS / 2
+	return WorldMap.CENTRE_X + (px - half) * WorldMap.STUDS_PER_PIXEL, WorldMap.CENTRE_Z + (py - half) * WorldMap.STUDS_PER_PIXEL
+end
+
+-- ---------------------------------------------------------------- the Dead Man's Zone
+-- Lawless ground (design doc p3: anyone can be attacked) round Starfall
+-- Crater. User, 2026-12-04: "a deadmans zone where PVP is allowed, and its
+-- full of mosnters". Its edge is an ellipse whose radius wobbles with three
+-- lobes, so the border reads as a coastline, not a circle.
+local ZONE_LOBES = { { 3, 0.10, 1.1 }, { 7, 0.06, 2.3 }, { 13, 0.035, 0.4 } } -- count, depth, phase
+local zoneX, zoneZ = WorldMap.fromPlan(805, 490)
+WorldMap.DeadMansZone = {
+	x = zoneX,
+	z = zoneZ,
+	radiusX = 190 * WorldMap.STUDS_PER_PIXEL,
+	radiusZ = 175 * WorldMap.STUDS_PER_PIXEL,
+}
+
+-- 0 at the middle, 1 on the border, above 1 outside
+function WorldMap.deadMansDepth(x: number, z: number): number
+	local zone = WorldMap.DeadMansZone
+	local dx, dz = (x - zone.x) / zone.radiusX, (z - zone.z) / zone.radiusZ
+	local angle = math.atan2(z - zone.z, x - zone.x)
+	local wobble = 1
+	for _, lobe in ZONE_LOBES do
+		wobble += lobe[2] * math.sin(lobe[1] * angle + lobe[3])
+	end
+	return math.sqrt(dx * dx + dz * dz) / wobble
+end
+
+function WorldMap.inDeadMansZone(x: number, z: number): boolean
+	return WorldMap.deadMansDepth(x, z) < 1
+end
+
+-- ---------------------------------------------------------------- monster homes
+-- Where each monster group and boss lives, replacing the demo spots round the
+-- spawn (user, 2026-12-04: "Monsters move to region homes"; levels rise the
+-- further you ride from Dustwater). radius: the flat pad territory.luau levels
+-- there (plus its 220-stud blend). approach: the side players come from;
+-- bosses idle facing it and the Judge sends the posse back there.
+export type Home = { x: number, z: number, radius: number, approachX: number, approachZ: number }
+
+local function home(px: number, py: number, radius: number, approachPx: number?, approachPy: number?): Home
+	local x, z = WorldMap.fromPlan(px, py)
+	local ax, az = WorldMap.fromPlan(approachPx or px, approachPy or (py + 40))
+	return { x = x, z = z, radius = radius, approachX = ax, approachZ = az }
+end
+
+WorldMap.Homes = {
+	Coyotes = home(555, 935, 60), -- level 4: the open range south of Dustwater
+	Gunslingers = home(652, 881, 50), -- 5: the Sundown Gang's camp under the southern mesas
+	Scorpions = home(759, 770, 60), -- 6, the Mother 18: the salt flats, west of the queen's pit
+	Snakes = home(822, 795, 50), -- 8, the Giant 20: Rattlesnake Canyon's east rim, below the trestles
+	Wolves = home(330, 330, 60), -- 10: Timberline's pines
+	Tarantulas = home(1150, 900, 50), -- 14: a burrow field in the saguaro desert
+	DireWolf = home(300, 1040, 60), -- 22: the badland hoodoos
+	SnakeBoss = home(802, 975, 70, 800, 900), -- Old Rattlebarrel, 25: where the canyon opens at its south end
+	Judge = home(565, 300, 80, 600, 380), -- The Judge, 40: a water hole in the bluffs below Boot Hill
+}
+
+-- ---------------------------------------------------------------- caves
+-- User, 2026-12-04: "build a cave entrance, players will be able to go into
+-- the cave to mine for ores and stuff". Hollow Mesa stands north-west of
+-- Dustwater; its cave runs north from a mouth in the south cliff through
+-- three chambers, richer the deeper you go.
+--
+-- path: the tunnel's centre line from the mouth inward, { x, z, radius, rise }
+-- (rise = floor height over the mouth's floor). chambers: wide rooms carved
+-- round a point, each with its ore and how many veins line its walls.
+export type CavePoint = { x: number, z: number, radius: number, rise: number }
+export type Chamber = {
+	name: string,
+	x: number,
+	z: number,
+	radius: number, -- studs from the middle to the wall
+	height: number, -- floor to ceiling
+	rise: number,
+	ore: string, -- Items id of what its veins give
+	veins: number,
+}
+export type Cave = {
+	name: string,
+	mesa: { x: number, z: number, halfX: number, halfZ: number, height: number },
+	mouth: { x: number, z: number }, -- outside the cliff, where the floor height is read
+	path: { CavePoint },
+	chambers: { Chamber },
+	branches: { { CavePoint } }, -- side tunnels, each starting from a path point
+}
+
+local mesaX, mesaZ = WorldMap.fromPlan(440, 580)
+local function at(dx: number, dz: number): (number, number)
+	return mesaX + dx, mesaZ + dz
+end
+local function point(dx: number, dz: number, radius: number, rise: number): CavePoint
+	local x, z = at(dx, dz)
+	return { x = x, z = z, radius = radius, rise = rise }
+end
+local function chamber(name: string, dx: number, dz: number, radius: number, height: number, rise: number, ore: string, veins: number): Chamber
+	local x, z = at(dx, dz)
+	return { name = name, x = x, z = z, radius = radius, height = height, rise = rise, ore = ore, veins = veins }
+end
+
+-- the mouth sits out on the slope below the cliff: the mesa's rough outline
+-- reaches past its nominal half-size (territory.luau mesaLift)
+local mouthX, mouthZ = at(0, 300)
+WorldMap.Caves = {
+	HollowMesa = {
+		name = "Hollow Mesa",
+		mesa = { x = mesaX, z = mesaZ, halfX = 230, halfZ = 200, height = 110 },
+		mouth = { x = mouthX, z = mouthZ },
+		path = {
+			point(0, 300, 11, 0),
+			point(0, 228, 11, 0),
+			point(0, 175, 10, 0),
+			point(18, 120, 10, 1),
+			point(30, 70, 11, 2), -- the Copper Gallery
+			point(-20, 20, 10, 2),
+			point(-75, -20, 11, 3), -- the Silver Hall
+			point(-50, -80, 10, 1),
+			point(5, -120, 9, -4),
+			point(25, -140, 10, -6), -- the Gold Pocket
+		},
+		chambers = {
+			chamber("Copper Gallery", 32, 68, 34, 18, 2, "CopperOre", 7),
+			chamber("Silver Hall", -88, -24, 46, 22, 3, "SilverOre", 9),
+			chamber("Gold Pocket", 30, -146, 26, 15, -6, "GoldOre", 4),
+		},
+		branches = {
+			{ point(-75, -20, 10, 3), point(-140, 15, 9, 4), point(-170, 45, 8, 5) },
+		},
+	} :: Cave,
+}
+
+return WorldMap

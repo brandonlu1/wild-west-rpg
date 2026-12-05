@@ -24,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
@@ -139,6 +140,12 @@ local function spawnFrame(): CFrame
 	return if spawn then spawn.CFrame else CFrame.new()
 end
 
+-- The rebuilt terrain is not flat at y = 0 round the spawn any more: rays start
+-- above whichever is higher, the point or the arena (whose pad the terrain tool
+-- levels), and miss to the arena's height.
+local GROUND_CAST_ABOVE = 60
+local GROUND_CAST_DEPTH = 300
+
 local function groundAt(point: Vector3): number
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -156,7 +163,8 @@ local function groundAt(point: Vector3): number
 		table.insert(skip, folder)
 	end
 	params.FilterDescendantsInstances = skip
-	local result = Workspace:Raycast(point + Vector3.new(0, 40, 0), Vector3.new(0, -200, 0), params)
+	local from = Vector3.new(point.X, math.max(point.Y, centre.Y) + GROUND_CAST_ABOVE, point.Z)
+	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
 	return if result then result.Position.Y else centre.Y
 end
 
@@ -1133,7 +1141,7 @@ function Fight.start()
 	local spawn = spawnFrame()
 	entrance = spawn.Position
 	local point = spawn:PointToWorldSpace(ARENA.offset)
-	centre = Vector3.new(point.X, groundAt(point), point.Z)
+	centre = HomeGround.at(point.X, point.Z, "Ironsides' demo arena")
 	buildArena()
 	build()
 

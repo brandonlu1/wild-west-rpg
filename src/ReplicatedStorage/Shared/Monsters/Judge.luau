@@ -134,10 +134,9 @@ Judge.FIDDLE = Vector3.new(-0.78, 1.15, -1.15) * S -- where the bow meets the st
 
 Judge.ENRAGED = 0.6 -- share of the half's health (v4; v3 0.4): enraged for the last 60%
 
--- The water hole: ahead and right of the spawn, 220 right of Old
--- Rattlebarrel's sand (both 380 ahead), clear of the yard, the dens and town.
+-- The water hole: on its home's flat pad (Shared.Tables.WorldMap
+-- Homes.Judge, placed by the server's Judge service).
 Judge.ARENA = {
-	offset = Vector3.new(220, 0, -380),
 	radius = 62, -- the sand; he stays inside this
 	aggro = 54, -- a living player this close to the middle wakes him
 	leash = 84, -- he lets go of a player this far out
