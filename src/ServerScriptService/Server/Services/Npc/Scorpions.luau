@@ -57,6 +57,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
+local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Scorpions = {}
@@ -757,9 +758,7 @@ local function standAt(npc: Npc, point: Vector3)
 	-- player's device, the server's turns are overwritten, and it walks on
 	-- facing the old way: backwards or sideways (user 2026-12-01: "when the
 	-- wolves are idle they walk backwards").
-	pcall(function()
-		npc.root:SetNetworkOwner(nil)
-	end)
+	NpcOwnership.claim(npc.root)
 end
 
 local function setPresent(npc: Npc, present: boolean)

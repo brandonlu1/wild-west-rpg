@@ -153,6 +153,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
 local Body = require(ReplicatedStorage.Shared.Monsters.SnakeBossBody)
@@ -1619,9 +1620,7 @@ local function charge(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 		local ahead = flat(npc.root.CFrame.LookVector)
 		npc.chargeDir = if ahead.Magnitude > 1e-3 then ahead.Unit else CFrame.Angles(0, npc.yaw, 0).LookVector
 		npc.frontBefore = npc.root.Position + npc.chargeDir * FRONT
-		pcall(function()
-			npc.root:SetNetworkOwner(nil) -- the server must own it to move it
-		end)
+		NpcOwnership.claim(npc.root) -- the server must own it to move it
 	end
 	local here = npc.root.Position
 	local dir = npc.chargeDir
@@ -2088,9 +2087,7 @@ local function strike(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 		npc.snoutBefore = snoutAt(npc, K.draw)
 		if npc.strikeLunge > 0.05 then
 			npc.humanoid:MoveTo((npc.rushFrom :: Vector3) + npc.strikeDir * npc.strikeLunge)
-			pcall(function()
-				npc.root:SetNetworkOwner(nil)
-			end)
+			NpcOwnership.claim(npc.root)
 		end
 	end
 	local dir = npc.strikeDir
@@ -2150,9 +2147,7 @@ local function dive(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 		npc.diveTo = Vector3.new(land.X, groundAt(land) + SnakeBoss.ROOT_Y, land.Z)
 		npc.diveDir = dir
 		npc.humanoid:MoveTo(npc.diveTo :: Vector3)
-		pcall(function()
-			npc.root:SetNetworkOwner(nil)
-		end)
+		NpcOwnership.claim(npc.root)
 	end
 	local from, to, dir = npc.diveFrom :: Vector3, npc.diveTo :: Vector3, npc.diveDir
 	local u = SnakeBoss.diveFlight(t)
@@ -2299,9 +2294,7 @@ local function standAt(npc: Npc, point: Vector3)
 	npc.headAt, npc.headDir = SnakeBoss.POSES.restUp.at, SnakeBoss.POSES.restUp.dir.Unit
 	-- The server turns it every frame, so the server must own its physics
 	-- (see Snakes.standAt).
-	pcall(function()
-		npc.root:SetNetworkOwner(nil)
-	end)
+	NpcOwnership.claim(npc.root)
 end
 
 local function build()

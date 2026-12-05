@@ -56,6 +56,7 @@ local JudgeMesh = require(ReplicatedStorage.Shared.Tables.JudgeMesh)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
+local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
@@ -965,9 +966,7 @@ local function standAt(npc: Npc, point: Vector3, facing: Vector3)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	NpcTurn.snap(npc.root)
-	pcall(function()
-		npc.root:SetNetworkOwner(nil)
-	end)
+	NpcOwnership.claim(npc.root)
 end
 
 -- Spots `count` players can stand at: rows of 8 across `side` through `at`,

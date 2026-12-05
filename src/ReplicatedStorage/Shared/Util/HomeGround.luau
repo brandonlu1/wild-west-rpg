@@ -5,6 +5,8 @@
 
 	  HomeGround.centre(name)    the home's middle on the ground
 	  HomeGround.approach(name)  the point players come from, on the ground
+	  HomeGround.at(x, z, what)  any spot on the ground, e.g. a demo arena that
+	                             isn't on the map (what names it in a warning)
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,6 +36,10 @@ local function homeOf(name: string): WorldMap.Home
 	local home = WorldMap.Homes[name]
 	assert(home, "HomeGround: no home named " .. tostring(name))
 	return home
+end
+
+function HomeGround.at(x: number, z: number, what: string): Vector3
+	return onGround(x, z, what)
 end
 
 function HomeGround.centre(name: string): Vector3

@@ -54,6 +54,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
+local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
@@ -296,9 +297,7 @@ local function land(npc: Npc, at: Vector3, facing: Vector3)
 	npc.root.AssemblyLinearVelocity = Vector3.zero
 	NpcTurn.snap(npc.root)
 	-- The server steers it, so the server must own its physics (Scorpions.standAt).
-	pcall(function()
-		npc.root:SetNetworkOwner(nil)
-	end)
+	NpcOwnership.claim(npc.root)
 	npc.humanoid:MoveTo(spot)
 end
 

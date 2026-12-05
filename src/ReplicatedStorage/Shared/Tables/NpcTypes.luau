@@ -96,6 +96,17 @@ local NpcTypes: { [string]: NpcType } = {
 	-- gunslinger with a rifle and a ledger, then a fiddle in a hall. This is
 	-- the first half's health (the water hole); Shared.Monsters.Judge
 	-- HEALTH_TWO is the hall's. Moves are Shared.Monsters.Judge.
+	-- The third boss fight (Server Armadillo, user 2026-12-04): Ironsides, a
+	-- giant starsteel armadillo with a cannon. Health for a group of three,
+	-- scaled by Shared.Monsters.Armadillo GROUP; its shell turns most shots.
+	Armadillo = {
+		name = "Ironsides",
+		level = 30,
+		health = 9000,
+		rank = "boss",
+		brain = "armadillo",
+		thinkRate = 8,
+	},
 	Judge = {
 		name = "The Judge",
 		level = 40,
