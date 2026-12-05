@@ -38,6 +38,10 @@ FINISHES = {
     # Colour case hardening: steel grey with faint blue, violet and straw patches.
     "CaseHard": dict(color="3A4050", metal=1.0, rough=0.28, mottle=("2C3650", "433A5C", "6A5838", "3A4250"),
                      mottle_scale=12.0),
+    # For big flat case-hardened sides (receivers, actions): finer and muted, or the
+    # straw and violet patches read as tie-dye camo.
+    "CaseHardFine": dict(color="3A4050", metal=1.0, rough=0.28, mottle=("343A48", "3C3850", "4A4436", "383E4A"),
+                         mottle_scale=30.0),
     "Steel": dict(color="8C9099", metal=1.0, rough=0.3),
     "Gunmetal": dict(color="3B3E45", metal=1.0, rough=0.38),
     "BlackIron": dict(color="1B1C20", metal=0.9, rough=0.42),

@@ -19,12 +19,8 @@ from mathutils.geometry import tessellate_polygon
 import gunkit3 as kit
 from guns_pistols3 import slab, torus, washer
 
-# Finer patterns for this gun's big flat receiver and long smooth grip: the stock
-# CaseHard mottle and walnut grain are sized for smaller parts and read as camo
-# blotches and stripes here.
-# Muted too: the stock straw and violet patches turn tie-dye across a receiver this big.
-kit.FINISHES["CaseHardFine"] = dict(kit.FINISHES["CaseHard"], mottle_scale=30.0,
-                                    mottle=("343A48", "3C3850", "4A4436", "383E4A"))
+# Finer grain for this gun's long smooth grip and forend: the stock walnut grain is
+# sized for smaller parts and reads as stripes here.
 kit.FINISHES["WalnutGripFine"] = dict(kit.FINISHES["WalnutGrip"], grain_scale=12.0)
 kit.FINISHES["WalnutFine"] = dict(kit.FINISHES["Walnut"], grain_scale=11.0)
 
