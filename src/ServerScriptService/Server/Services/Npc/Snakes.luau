@@ -58,6 +58,7 @@ local Workspace = game:GetService("Workspace")
 
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Snake = require(ReplicatedStorage.Shared.Monsters.Snake)
+local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Snakes = {}
@@ -448,9 +449,7 @@ local function standAt(npc: Npc, point: Vector3)
 	-- player's device, the server's turns are overwritten, and it walks on
 	-- facing the old way: backwards or sideways (user 2026-12-01: "when the
 	-- wolves are idle they walk backwards").
-	pcall(function()
-		npc.root:SetNetworkOwner(nil)
-	end)
+	NpcOwnership.claim(npc.root)
 end
 
 -- Takes a snake out for good (a summoned one knocked out, or one dismissed):
