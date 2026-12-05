@@ -680,22 +680,23 @@ end
 function ScreenController.claimHud(id: string, paint: (any, boolean) -> ())
 	local spec = Screens.get(id)
 	assert(spec and spec.group == "hud", `ScreenController: '{id}' isn't a hud bit`)
-	claimed[id] = function(data: any, isSample: boolean)
+	-- Its own name: reassigning `paint` here would make the wrapper call itself forever.
+	local function show(data: any, isSample: boolean)
 		claimShowing[id] = data ~= nil
 		paint(data, isSample)
 	end
-	paint = claimed[id]
+	claimed[id] = show
 	local entry = shown[id]
 	if entry then
 		shown[id] = nil
 		entry.root:Destroy()
 	end
 	if dataOf[id] ~= nil then
-		paint(dataOf[id], false)
+		show(dataOf[id], false)
 	elseif CLAIMED_SAMPLES then
-		paint(spec.sample, true)
+		show(spec.sample, true)
 	else
-		paint(nil, false)
+		show(nil, false)
 	end
 end
 
