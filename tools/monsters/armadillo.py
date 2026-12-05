@@ -594,12 +594,14 @@ def shell_piece(B, mp, z0, z1, kind, seed=0):
             ellipsoid(B, p + n * (r * 0.25), (r, r, r), PAL["iron"], segs=18)
 
 
-def build_shell(B, mp):
-    shell_piece(B, mp, Z_FRONT, SCAP_END, "front", seed=11)
+def build_shell(B, mp, pick=None):
+    """The plates into B, or each into pick(z) by its middle (torso-space z), so the shell can ride the spine's bones."""
+    to = pick or (lambda z: B)
+    shell_piece(to((Z_FRONT + SCAP_END) / 2), mp, Z_FRONT, SCAP_END, "front", seed=11)
     for k in range(BANDS):
         z0 = SCAP_END + k * BAND_W - TUCK
-        shell_piece(B, mp, z0, z0 + TUCK + BAND_W, "band", seed=20 + k)
-    shell_piece(B, mp, PELVIC_START - TUCK, Z_BACK, "back", seed=31)
+        shell_piece(to(z0 + (TUCK + BAND_W) / 2), mp, z0, z0 + TUCK + BAND_W, "band", seed=20 + k)
+    shell_piece(to((PELVIC_START - TUCK + Z_BACK) / 2), mp, PELVIC_START - TUCK, Z_BACK, "back", seed=31)
 
 
 def shell_spikes(B, mp):
@@ -617,11 +619,12 @@ HORNS = [  # z, phi, length: curved bone horns breaking out of the hump between 
 ]
 
 
-def shell_horns(B, mp):
+def shell_horns(B, mp, pick=None):
+    to = pick or (lambda z: B)
     for z, phi, length in HORNS:
         p, n = surface_at(mp, z, phi)
         d = (n * 0.8 + Vector((0, 0, 0.6))).normalized()        # swept back toward the tail
-        spike(B, p - n * 0.1, d, length, length * 0.24, PAL["bone"], bend=Vector((0, 0, length * 0.35)) + n * (length * 0.1),
+        spike(to(z), p - n * 0.1, d, length, length * 0.24, PAL["bone"], bend=Vector((0, 0, length * 0.35)) + n * (length * 0.1),
               n=10)
 
 
@@ -735,8 +738,11 @@ def head_shield(B, Hm):
          lambda u, v: feat(u, v)[0], lambda u, v: -0.24, lambda u, v: feat(u, v)[1])
 
 
-def head_hard(B, glow, Hm):
-    """Glowing slit eyes, teeth bared in a snarl, two tusks, bone spikes off the jowls."""
+def head_hard(B, glow, Hm, jaw=None):
+    """Glowing slit eyes, teeth bared in a snarl, two tusks, bone spikes off the
+    jowls. The lower teeth and the tusks (they grow from below the mouth line)
+    go into `jaw` when given, so they open with it."""
+    jaw = jaw or B
     r3 = Hm.to_3x3()
     for side in (-1, 1):
         hit, g, a, v = eye_frame(side)
@@ -750,9 +756,9 @@ def head_hard(B, glow, Hm):
             up = r3 @ Vector((0.12 * side, 1.0, -0.12))
             length = 0.5 if k % 2 == 0 else 0.34
             spike(B, Hm @ (p + Vector((0, 0.16, 0))), down, length, 0.13, PAL["tooth"])
-            spike(B, Hm @ (p - Vector((0, 0.16, 0)) + Vector((0, 0, -0.18))), up, length * 0.8, 0.12, PAL["tooth"])
+            spike(jaw, Hm @ (p - Vector((0, 0.16, 0)) + Vector((0, 0, -0.18))), up, length * 0.8, 0.12, PAL["tooth"])
         base = skull(0.84, -MOUTH_TH - 0.15 if side > 0 else math.pi + MOUTH_TH + 0.15, -0.15)
-        spike(B, Hm @ base, r3 @ Vector((0.38 * side, 1.0, -0.28)), 2.0, 0.34, PAL["bone"],
+        spike(jaw, Hm @ base, r3 @ Vector((0.38 * side, 1.0, -0.28)), 2.0, 0.34, PAL["bone"],
               bend=r3 @ Vector((0.3 * side, 0, 0.05)), n=10)
         for k, (t, th) in enumerate(((0.16, 0.05), (0.26, -0.2), (0.12, -0.35))):
             th = th if side > 0 else math.pi - th
@@ -1481,6 +1487,15 @@ def build_bandolier(B):
 UPRIGHT = math.radians(50)        # the torso reared up from lying flat: hunched, leaning in
 HIP = Vector((0, 4.5, 4.6))       # torso space: the hip line
 HIP_AT = Vector((0, 6.0, 2.0))    # where the hips stand
+CHEST_AT = Vector((0, 4.4, -3.6))  # torso space: the shoulders, where the spine ends
+SPINE_BONES = ("Hips", "Spine", "Chest")   # the torso, hips to shoulders in three equal spans, so it bends
+SHELL_PIECES = {"Hips": "ShellRear", "Spine": "ShellMid", "Chest": "ShellFront"}   # the shell rides them
+
+
+def spine_bone(z):
+    """The spine bone over torso-space z (+z toward the tail)."""
+    u = (HIP.z - z) / (HIP.z - CHEST_AT.z)
+    return SPINE_BONES[0] if u < 1 / 3 else SPINE_BONES[1] if u < 2 / 3 else SPINE_BONES[2]
 
 
 def threat_pose():
@@ -1549,23 +1564,31 @@ class Pieces:
 
 def build_threat(pose):
     """The standing beast: [the sculpted Body] + its pieces. Sets
-    pose["shell_plates"]: Shell's first vertices that are the plates alone
-    (its hitbox leaves out the horns and spikes)."""
+    pose["shell_plates"]: each shell piece's first vertices that are the
+    plates alone (the shell's hitbox leaves out the horns and spikes)."""
     P = Pieces()
     mp = StandMap()
     T, Hm = pose["T"], pose["H"]
-    shell = P("Shell", "Torso", "armour")
-    build_shell(shell, mp)
-    plates = shell.nv()
-    shell_spikes(shell, mp)
-    shell_horns(shell, mp)
-    shell.move(0, T)
-    shell_crystals(lambda k: P(f"Crystal{k}", "Torso", "glow"), mp)
+
+    def shell_for(z):
+        bone = spine_bone(z)
+        return P(SHELL_PIECES[bone], bone, "armour")
+
+    for bone in SPINE_BONES:
+        P(SHELL_PIECES[bone], bone, "armour")   # made in spine order, so they list that way
+    build_shell(None, mp, shell_for)
+    plates = {name: P(name, bone, "armour").nv() for bone, name in SHELL_PIECES.items()}
+    shell_spikes(shell_for(Z_FRONT), mp)
+    shell_horns(None, mp, shell_for)
+    for bone, name in SHELL_PIECES.items():
+        P(name, bone, "armour").move(0, T)
+    crystal_bone = {k: spine_bone(z) for k, (z, _, _, _) in enumerate(CRYSTALS, 1)}
+    shell_crystals(lambda k: P(f"Crystal{k}", crystal_bone[k], "glow"), mp)
     for k in range(1, len(CRYSTALS) + 1):
-        P(f"Crystal{k}", "Torso", "glow").move(0, T)
+        P(f"Crystal{k}", crystal_bone[k], "glow").move(0, T)
     plate = P("HeadPlate", "Head", "armour")
     head_shield(plate, Hm)
-    head_hard(plate, P("Eyes", "Head", "eye"), Hm)
+    head_hard(plate, P("Eyes", "Head", "eye"), Hm, jaw=P("JawPlate", "Jaw", "armour"))
     for limb in pose["limbs"]:
         s = side_tag(limb)
         if limb["kind"] == "arm":
@@ -1576,14 +1599,14 @@ def build_threat(pose):
     tail_rings(lambda k: P(f"TailArmour{k}", f"Tail{k}", "armour"), pose["tail"])
     last = f"Tail{len(pose['tail']) - 1}"
     tail_club(P("TailClub", last, "armour"), P("TailCrystals", last, "glow"), pose["tail"])
-    band = P("Bandolier", "Torso", "dress")
+    band = P("Bandolier", "Chest", "dress")
     build_bandolier(band)
     band.move(0, T)
     build_hat(P("Hat", "Head", "dress"), Hm)
     corner = skull(CIGAR_T, CIGAR_TH)
     cigar(P("Cigar", "Head", "dress"), P("Ember", "Head", "ember"),
           Hm @ frame4(along_dir(CIGAR_DIR), corner - Vector((0.6, 0, 0))))
-    build_cannon(P("Cannon", "Torso", "cannon"), P("Spark", "Torso", "ember"), pose["cannon"])
+    build_cannon(P("Cannon", "Chest", "cannon"), P("Spark", "Chest", "ember"), pose["cannon"])
     pose["shell_plates"] = plates
     return [sculpt_body(pose)] + P.finish()
 
@@ -1769,37 +1792,59 @@ TABLE = os.path.join(REPO, "src", "ReplicatedStorage", "Shared", "Tables", "Arma
 MAX_TRIS = 20000             # Roblox: per mesh
 STAND_BUDGET = 90000         # every standing mesh together
 BODY_TRIS = 16000
-BAKED_TRIS = 18000           # the shell and the ball: thinned, their face colours baked to a map
+BAKED_TRIS = 18000           # the ball: thinned, its face colours baked to a map
+SHELL_TRIS = 6000            # each of the shell's three pieces, the same: together the old single shell's budget
 TEX = 1024
 BODY_CAGE, HARD_CAGE = 0.06, 0.12    # bake ray reach: thinning a spiky hard piece moves its surface further
 FACE_TEXELS = 1.6            # the face gets this much more of the body's map
 PAW_REACH = 2.0              # an arm's Paw bone runs on past the wrist toward the claw tips
 LIMB_BONES = {"arm": ("UpperArm", "Forearm", "Paw"), "leg": ("Thigh", "Shin", "Foot")}
-REACH = {"Torso": 4.5, "Neck": 2.3, "Head": 2.2, "UpperArm": 1.7, "Forearm": 1.3, "Paw": 1.2, "Thigh": 2.1, "Shin": 1.5,
-         "Foot": 1.2}
+REACH = {"Hips": 4.3, "Spine": 4.3, "Chest": 4.5, "Neck": 2.3, "Head": 2.2, "Jaw": 1.2, "UpperArm": 1.7, "Forearm": 1.3,
+         "Paw": 1.2, "Thigh": 2.1, "Shin": 1.5, "Foot": 1.2}
 TAIL_REACH = (2.0, 1.7, 1.3, 1.0, 0.8)
 HEAD_BOX = ((-3.2, 3.2), (-3.6, 3.6), (-6.8, -0.3))    # head space: skin in here is all Head, so the face never smears
-THIN_TO = {"HeadPlate": 9000, "TailArmour": 3000}   # painted pieces thinned (face colours kept) to fit STAND_BUDGET
+THIN_TO = {"HeadPlate": 6500, "JawPlate": 2500, "TailArmour": 3000}   # painted pieces thinned (face colours kept) to fit STAND_BUDGET
 CRYSTAL_HIT = 0.5            # a cluster's hit radius, per unit of its size
 PREVIEW = dict(samples=16, size=(960, 540))
+JAW_PREVIEW_OPEN = math.radians(30)   # the jaw opened this far in the preview (its sign checked by eye)
+
+
+def jaw_hinge(Hm):
+    """Where the jaw turns: the mouth line's back corners, between them."""
+    return Hm @ ((mouth_line(-1)[0] + mouth_line(1)[0]) / 2)
+
+
+def jaw_chin(Hm):
+    return Hm @ skull(MOUTH_T[1], -math.pi / 2)
+
+
+def mouth_heights():
+    """Head space: the mouth line's (z, y) from the hinge forward, both sides between them."""
+    return [(float(p.z), float(p.y)) for p in ((a + b) / 2 for a, b in zip(mouth_line(-1), mouth_line(1)))]
 
 
 def rig_bones(pose):
-    """[(name, head, tail, parent)], Roblox axes, parents first."""
+    """[(name, head, tail, parent)], Roblox axes, parents first. The torso is
+    Hips, Spine and Chest in three equal spans, so it can bend; the jaw turns
+    on the Head."""
     T, Hm = pose["T"], pose["H"]
     J = Hm.to_translation()
-    bones = [("Torso", HIP_AT.copy(), T @ Vector((0, 4.4, -3.6)), None),
-             ("Neck", T @ Vector((0, 5.0, -3.4)), J, "Torso"),
-             ("Head", J, Hm @ Vector((0, 0, -5.0)), "Neck")]
+    hips, chest = HIP_AT.copy(), T @ CHEST_AT
+    a, b = hips.lerp(chest, 1 / 3), hips.lerp(chest, 2 / 3)
+    bones = [("Hips", hips, a, None), ("Spine", a, b, "Hips"), ("Chest", b, chest, "Spine"),
+             ("Neck", T @ Vector((0, 5.0, -3.4)), J, "Chest"),
+             ("Head", J, Hm @ Vector((0, 0, -5.0)), "Neck"),
+             ("Jaw", jaw_hinge(Hm), jaw_chin(Hm), "Head")]
     for limb in pose["limbs"]:
         s = side_tag(limb)
         j = [Vector(p) for p in limb["joints"]]
         upper, lower, end = (f"{b}{s}" for b in LIMB_BONES[limb["kind"]])
         tip = j[3] + Vector(limb["paw_dir"]).normalized() * PAW_REACH if limb["kind"] == "arm" else j[3]
-        bones += [(upper, j[0], j[1], "Torso"), (lower, j[1], j[2], upper), (end, j[2], tip, lower)]
+        root = "Chest" if limb["kind"] == "arm" else "Hips"
+        bones += [(upper, j[0], j[1], root), (lower, j[1], j[2], upper), (end, j[2], tip, lower)]
     centres = [Vector(s[0]) for s in pose["tail"]]
     for k in range(1, len(centres)):
-        bones.append((f"Tail{k}", centres[k - 1], centres[k], "Torso" if k == 1 else f"Tail{k - 1}"))
+        bones.append((f"Tail{k}", centres[k - 1], centres[k], "Hips" if k == 1 else f"Tail{k - 1}"))
     return bones
 
 
@@ -1821,21 +1866,38 @@ def skin(body, rig, bones, pose):
     names = [b[0] for b in bones]
     chains = [[f"{b}{s}" for b in LIMB_BONES[kind]] for kind in LIMB_BONES for s in "LR"]
     chains.append([n for n in names if n.startswith("Tail")])
+    chains.append([*SPINE_BONES, "Neck", "Head"])
     unweighted = lk.weigh_by_distance(body, rig, {n: bone_reach(n) for n in names}, chains=chains)
     if unweighted:
         raise RuntimeError(f"Body: {unweighted} unweighted vertices")
+    # The face is the Head's alone, so it never smears; of it, the lower
+    # jaw (below the mouth line, ahead of the hinge) is the Jaw's.
     to_head = pose["H"].inverted()
+    hinge_z = float((to_head @ jaw_hinge(pose["H"])).z)
+    line = mouth_heights()
+
+    def below_mouth(p):
+        if p.z > hinge_z:
+            return False
+        for (z0, y0), (z1, y1) in zip(line, line[1:]):
+            if z1 <= p.z <= z0:
+                return p.y < y0 + (y1 - y0) * (p.z - z0) / (z1 - z0)
+        return p.y < line[-1][1]
+
     head = body.vertex_groups["Head"]
-    held = 0
+    jaw = body.vertex_groups.get("Jaw") or body.vertex_groups.new(name="Jaw")
+    held = lower = 0
     for v in body.data.vertices:
         p = to_head @ Vector(lk.to_roblox(v.co))
         if all(lo <= c <= hi for c, (lo, hi) in zip(p, HEAD_BOX)):
+            owner = jaw if below_mouth(p) else head
             for g in list(v.groups):
-                if g.group != head.index:
+                if g.group != owner.index:
                     body.vertex_groups[g.group].remove([v.index])
-            head.add([v.index], 1.0, "REPLACE")
+            owner.add([v.index], 1.0, "REPLACE")
             held += 1
-    log(f"Body: {held} face vertices held to Head alone")
+            lower += owner is jaw
+    log(f"Body: {held} face vertices held to Head alone, {lower} of them the lower jaw's (Jaw)")
 
 
 def dominant_bones(body):
@@ -1849,10 +1911,10 @@ def points_of(obj, first=None):
     return np.array([lk.to_roblox(vs[i].co) for i in range(n)])
 
 
-def bake_hard(high, name):
-    """A face-coloured piece thinned to the budget, its colours baked to a map."""
+def bake_hard(high, name, tris=BAKED_TRIS):
+    """A face-coloured piece thinned to `tris`, its colours baked to a map."""
     to_linear([high])                                    # Col is stored sRGB; the bake reads it as linear
-    low = sk.lowpoly(high, name, BAKED_TRIS)
+    low = sk.lowpoly(high, name, tris)
     sk.unwrap(low)
     sk.bake(high, low, TEX, OUT, f"Armadillo_{name}", extrusion=HARD_CAGE, material=sk.toon_material(f"{name}Toon"),
             colour_only=True)
@@ -1900,7 +1962,8 @@ def box_round(points, R):
     return R @ Vector(tuple(map(float, (lo + hi) / 2))), R, Vector(tuple(map(float, hi - lo)))
 
 
-def hitboxes(pose, body, by_name, shell_high):
+def hitboxes(pose, body, by_name, shell_highs):
+    """`shell_highs`: the shell's three pieces as built (before thinning), by name."""
     T, Hm = pose["T"], pose["H"]
     P = points_of(body)
     owner = np.array(dominant_bones(body))
@@ -1912,10 +1975,11 @@ def hitboxes(pose, body, by_name, shell_high):
         return np.concatenate([pts] + [points_of(by_name[n]) for n in names])
 
     torso_local = (P - np.array(T.translation)) @ np.array(T.to_3x3())
-    belly = P[(owner == "Torso") & (torso_local[:, 1] < BELLY_LINE)]
-    boxes = {"Shell": box_round(points_of(shell_high, pose["shell_plates"]), T.to_3x3()),
+    belly = P[np.isin(owner, SPINE_BONES) & (torso_local[:, 1] < BELLY_LINE)]
+    plates = np.concatenate([points_of(high, pose["shell_plates"][name]) for name, high in shell_highs.items()])
+    boxes = {"Shell": box_round(plates, T.to_3x3()),
              "Belly": box_round(belly, T.to_3x3()),
-             "Head": box_round(with_pieces(skin_of("Head"), "HeadPlate"), Hm.to_3x3())}
+             "Head": box_round(with_pieces(skin_of("Head", "Jaw"), "HeadPlate", "JawPlate"), Hm.to_3x3())}
     for limb in pose["limbs"]:
         s = side_tag(limb)
         j = [Vector(p) for p in limb["joints"]]
@@ -2012,8 +2076,12 @@ TABLE_HEAD = """--!strict
 	`ball`: the rolled-up pieces (no bone), shown alone while it rolls,
 	centred on `ballCentre`, `ballRadius` round. `crystals`: the starsteel
 	weak points, each a standing piece and its ball twin, hit spheres at
-	`stand` / `ball` of `radius`. The cannon (on Torso) fires from `muzzle`
+	`stand` / `ball` of `radius`. The cannon (on Chest) fires from `muzzle`
 	along `cannonAxis`. `mouth`: the front of the mouth, between the jaws.
+	The torso bends on three bones, Hips, Spine and Chest, and the shell
+	rides them in three pieces (ShellRear, ShellMid, ShellFront); the lower
+	jaw (skin, JawPlate: lower teeth, tusks) turns on Jaw, about `jawHinge`,
+	toward `chin`.
 	`hitboxes`: boxes in model space, standing pose. `height`: the top of
 	the standing model.
 ]]
@@ -2054,6 +2122,8 @@ def write_table(pose, bones, body, stand, ball, boxes):
     L.append(f"\tcannonAxis = {vec((pose['cannon'].to_3x3() @ Vector((0, 0, -1))).normalized())},")
     Hm = pose["H"]
     L.append(f"\tmouth = {vec((Hm @ mouth_line(-1)[-1] + Hm @ mouth_line(1)[-1]) / 2)},")
+    L.append(f"\tjawHinge = {vec(jaw_hinge(Hm))},")
+    L.append(f"\tchin = {vec(jaw_chin(Hm))},")
     L.append("\thitboxes = {")
     for name, (centre, R, size) in boxes.items():
         L.append(f"\t\t{name} = {{ cframe = {cframe(centre, R)}, size = {vec(size)} }},")
@@ -2117,28 +2187,39 @@ def game_previews(pose, stand, ball, rig):
             o.parent, o.parent_type, o.parent_bone = rig, "BONE", o["bone"]
             bpy.context.view_layer.update()
             o.matrix_world = world
-    for name, angle in (("Head", (0.35, 0, 0.2)), ("Neck", (0.15, 0, 0)), ("ForearmL", (-0.6, 0, 0)), ("ThighR", (0.4, 0, 0)),
-                        ("UpperArmR", (0, 0, 0.3)), *((f"Tail{k}", (0, 0, 0.18)) for k in range(1, len(pose["tail"])))):
-        pb = rig.pose.bones[name]
-        pb.rotation_mode = "XYZ"
-        pb.rotation_euler = angle
+    def pose_bones(angles):
+        for pb in rig.pose.bones:
+            pb.rotation_mode = "XYZ"
+            pb.rotation_euler = angles.get(pb.name, (0, 0, 0))
+        bpy.context.view_layer.update()
+
+    bend = math.radians(15)
+    spine = {name: (bend, bend, 0) for name in SPINE_BONES}     # each spine bone bent and twisted
+    pose_bones(spine)
+    shot("spine", (23, 9, -31), (0, 8.5, -3), 30)
+    shot("spine_back", (-24, 15, 30), (0, 7, 2), 30)
+    pose_bones({"Jaw": (JAW_PREVIEW_OPEN, 0, 0)})
+    shot("jaw", head + pose["H"].to_3x3() @ Vector((5.5, 1.4, -7.5)), head, 40)
+    pose_bones({**spine, "Jaw": (JAW_PREVIEW_OPEN, 0, 0), "Head": (0.2, 0, 0), "ForearmL": (-0.6, 0, 0),
+                **{f"Tail{k}": (0, 0, 0.18) for k in range(1, len(pose["tail"]))}})
     shot("posed", (23, 9, -31), (0, 8.5, -3), 30)
 
 
 def game_export(pose, stand, ball):
     high_body, pieces = stand[0], stand[1:]
-    shell_high = next(o for o in pieces if o.name == "Shell")
+    shell_highs = {o.name: o for o in pieces if o.name in SHELL_PIECES.values()}
     ball_high = next(o for o in ball if o.name == "Ball")
     body = bake_body(high_body, pose)
-    shell = bake_hard(shell_high, "Shell")
-    stand = [body] + [shell if o is shell_high else o for o in pieces]
+    # (baking renames each built piece "<name>_sculpt": the baked copies are found by object, not name)
+    baked = {high.as_pointer(): bake_hard(high, name, SHELL_TRIS) for name, high in shell_highs.items()}
+    stand = [body] + [baked.get(o.as_pointer(), o) for o in pieces]
     ball = [bake_hard(ball_high, "Ball") if o is ball_high else o for o in ball]
     bones = rig_bones(pose)
     rig = build_rig(bones)
     skin(body, rig, bones, pose)
     thin(stand)
     report(stand, ball)
-    boxes = hitboxes(pose, body, {o.name: o for o in stand}, shell_high)
+    boxes = hitboxes(pose, body, {o.name: o for o in stand}, shell_highs)
     strip_colours([o for o in stand + ball if o.get("kind") in GLOWING])
     export_glb(GLB, [body, rig] + stand[1:] + ball)
     write_table(pose, bones, body, stand, ball, boxes)

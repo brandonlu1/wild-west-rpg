@@ -26,6 +26,7 @@ local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local ArmadilloMesh = require(ReplicatedStorage.Shared.Tables.ArmadilloMesh)
 local CameraShake = require(script.Parent.Parent.Feel.CameraShake)
 local Cannon = require(script.Parent.Cannon)
+local Combo = require(script.Parent.Combo)
 local Ease = require(script.Parent.Ease)
 local Reactions = require(script.Parent.Reactions)
 local RockArt = require(script.Parent.Parent.ScorpionRenderer.RockArt)
@@ -730,49 +731,14 @@ end
 
 local smoothstep, window = Ease.smoothstep, Ease.window
 
+-- A turn of the whole body spread up the spine, when the model has one
+-- (the rig before had a single rigid Torso).
+local SPINE: { { bone: string, share: number } }? = if MESH.bones.Chest
+	then { { bone = "Hips", share = 0.3 }, { bone = "Spine", share = 0.3 }, { bone = "Chest", share = 0.4 } }
+	else nil
+
 local function rot(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(x, y, z)
-end
-
--- Keyframes { time, value... } sampled at `t`, eased between neighbours.
-local function keyed(keys: { { number } }, t: number): { number }
-	local first, last = keys[1], keys[#keys]
-	if t <= first[1] then
-		return table.move(first, 2, #first, 1, {})
-	end
-	for k = 1, #keys - 1 do
-		local a, b = keys[k], keys[k + 1]
-		if t <= b[1] then
-			local u = smoothstep((t - a[1]) / math.max(b[1] - a[1], 1e-3))
-			local out = {}
-			for v = 2, #a do
-				out[v - 1] = a[v] + (b[v] - a[v]) * u
-			end
-			return out
-		end
-	end
-	return table.move(last, 2, #last, 1, {})
-end
-
--- The claw combo's keyframes: { time, arm pitch, arm yaw, body pitch, body yaw, dip }.
--- Wound back, raked across, wound the other way, backhanded through; with
--- three strikes the claws go up, are held, and come down with its weight.
-local function comboKeys(count: number, hold: number): { { number } }
-	local hits = Armadillo.comboHits(count, hold)
-	local keys = {
-		{ 0, 0, 0, 0, 0, 0 },
-		{ hits[1] - 0.05, 0.7, 0.9, 0.08, 0.3, 0 },
-		{ hits[1] + 0.08, 0.9, -1.1, -0.05, -0.4, 0.3 },
-		{ hits[2] - 0.18, 0.8, -1.2, 0.05, -0.45, 0 },
-		{ hits[2] + 0.08, 0.9, 1.0, -0.05, 0.45, 0.3 },
-	}
-	if count >= 3 then
-		table.insert(keys, { hits[2] + CO.raise, 2.0, 0.2, 0.28, 0, -0.3 })
-		table.insert(keys, { hits[3] - 0.06, 2.1, 0.2, 0.3, 0, -0.3 })
-		table.insert(keys, { hits[3] + 0.06, -0.2, 0.1, -0.4, 0, 1.4 })
-	end
-	table.insert(keys, { Armadillo.comboDone(count, hold), 0, 0, 0, 0, 0 })
-	return keys
 end
 
 type Pose = { deltas: { [string]: CFrame }, body: CFrame, cannon: Cannon.Pose?, flinch: number }
@@ -787,6 +753,13 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 	local breathe = math.sin(now * 1.7)
 	local phase = look.walkPhase
 	local function add(name: string, frame: CFrame)
+		if name == "Torso" and SPINE then
+			-- One turn of the whole body, bent up the spine instead.
+			for _, part in SPINE do
+				d[part.bone] = (d[part.bone] or CFrame.identity) * CFrame.identity:Lerp(frame, part.share)
+			end
+			return
+		end
 		d[name] = (d[name] or CFrame.identity) * frame
 	end
 
@@ -812,23 +785,21 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		local up = window(t, 0.2, 0.7, 1.7, 2.2)
 		add("Torso", rot(0.22 * up, 0, 0))
 		add("Neck", rot(0.25 * up, 0, 0))
+		add("Jaw", rot(-0.6 * up, 0, 0))
 		add("Head", rot(0.3 * up + 0.04 * math.sin(now * 30) * up, 0, 0))
 		add("UpperArmL", rot(0.9 * up, 0.3 * up, 0))
 		add("ForearmL", rot(0.5 * up, 0, 0))
 	elseif state == "combo" then
+		-- The whole body: coiled, snapped through, followed through (Combo).
 		local count = (look.model:GetAttribute("ComboHits") :: number?) or 2
-		local k = keyed(comboKeys(count, (look.model:GetAttribute("ComboHold") :: number?) or 0), t)
-		add("UpperArmL", rot(k[1], k[2], 0))
-		add("ForearmL", rot(0.25 * math.max(k[1], 0), 0, 0))
-		add("Torso", rot(k[3], k[4], 0))
-		add("Head", rot(-0.3 * k[3], -0.3 * k[4], 0))
-		body = body * CFrame.new(0, -k[5], 0)
+		body = body * Combo.pose(add, t, count, (look.model:GetAttribute("ComboHold") :: number?) or 0)
 	elseif state == "rage" then
 		-- Reared up high, arms out, roaring at the sky, shuddering.
 		local up = window(t, 0.1, 0.7, 1.9, RG.duration)
 		local shudder = math.sin(now * 38) * 0.04 * up
 		add("Torso", rot(0.4 * up + shudder, 0, 0))
 		add("Neck", rot(0.3 * up, 0, 0))
+		add("Jaw", rot(-0.7 * up, 0, 0))
 		add("Head", rot(0.45 * up + shudder, 0, 0))
 		add("UpperArmL", rot(0.6 * up, 0.9 * up, 0))
 		add("ForearmL", rot(0.4 * up, 0, 0))
@@ -1297,7 +1268,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local moves = solve(pose.deltas)
 	local cannon = pose.cannon
 	if cannon and cannon.reach > 0 then
-		Cannon.reach(pose.deltas, moves.Torso or CFrame.identity, cannon)
+		Cannon.reach(pose.deltas, moves.Chest or moves.Torso or CFrame.identity, cannon)
 		moves = solve(pose.deltas)
 	end
 	local gun = Cannon.gunFrame(if cannon then cannon.gun else 0)
@@ -1337,7 +1308,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	end
 	Workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 
-	local torsoMove = moves.Torso or CFrame.identity
+	local torsoMove = moves.Chest or moves.Torso or CFrame.identity -- (what carries the cannon)
 	local mouth, axis = Cannon.muzzle(torsoMove, gun)
 	look.muzzleAt = if ball then nil else modelFrame * mouth
 	look.muzzleDir = modelFrame:VectorToWorldSpace(axis)

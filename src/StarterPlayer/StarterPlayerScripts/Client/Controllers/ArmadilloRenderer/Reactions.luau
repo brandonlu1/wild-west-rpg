@@ -48,6 +48,7 @@ function Reactions.pose(add: Add, state: string, t: number, now: number, flinch:
 		-- Head snapped back, a twitch through the neck and shoulders.
 		add("Head", rot(0.35 * flinch, 0.15 * flinch * math.sin(now * 40), 0))
 		add("Neck", rot(0.12 * flinch, 0, 0))
+		add("Jaw", rot(-0.35 * flinch, 0, 0)) -- a snarl
 		add("Torso", rot(0.06 * flinch, 0, 0))
 		body *= CFrame.new(0, 0, 0.3 * flinch)
 	end
