@@ -26,6 +26,8 @@ local REEL_RATE = 5 -- radians a second its dazed sway goes round
 local LURCH_RATE = 4 -- radians a second its weight lurches about as it reels ...
 local LURCH = 1.4 -- ... studs out (its feet stumble after it)
 local SHAKE_RATE = 24 -- radians a second its head shakes from side to side
+local ARMS_OUT = 1.2 -- radians its arms are thrown out to the sides, dazed (off the ground) ...
+local ARMS_WAVE = 0.15 -- ... waving for balance
 local SIT_SINK = 1.3 -- studs it bounces down as its rump hits the sand (Ease.bounce) ...
 local SIT_JOLT = 0.35 -- ... radians its head snaps down with it
 
@@ -62,24 +64,37 @@ function Reactions.pose(add: Add, state: string, t: number, now: number, flinch:
 	local reel = Armadillo.dazedReel(state, t)
 	local sit = Armadillo.sitShare(state, t)
 	if reel > 0 then
-		-- Reeling: the body sways round in circles, head lolling, arms
-		-- hanging loose; on its feet, its weight lurches about.
+		-- Reeling: the body sways round in circles, head lolling; on its
+		-- feet, its weight lurches about.
 		local w = now * REEL_RATE
 		add("Torso", rot(0.14 * math.sin(w) * reel, 0, 0.18 * math.cos(w) * reel))
 		add("Neck", rot(-0.2 * reel, 0, 0))
 		add("Head", rot((-0.15 + 0.12 * math.sin(w * 1.3)) * reel, 0.35 * math.sin(w * 0.7) * reel, 0.25 * math.cos(w * 1.1) * reel))
-		add("UpperArmL", rot((-0.25 + 0.2 * math.sin(w + 1)) * reel, 0, 0.2 * reel))
 		local l = now * LURCH_RATE
 		local off = Vector3.new(LURCH * math.sin(l), 0, 0.8 * LURCH * math.cos(l * 0.7)) * reel * (1 - sit)
 		lurch = off
 		body *= CFrame.new(off.X, -0.5 * reel, off.Z)
 	end
 
+	local out = math.max(reel, sit)
+	if out > 0 then
+		-- Dazed, reeling or sat down, its arms are thrown out to the sides
+		-- waving for balance, clear of the sand (user, 2026-12-05: "have his
+		-- arms OUT while he is dizzy, so they don't clip through the
+		-- ground"). The right one only shows bare-handed: holding the
+		-- cannon, it holds it out (Look).
+		local wave = math.sin(now * 2.3)
+		add("UpperArmL", rot((0.25 + ARMS_WAVE * wave) * out, 0, (-ARMS_OUT + ARMS_WAVE * math.cos(now * 1.9)) * out))
+		add("ForearmL", rot(0.35 * out, 0, 0))
+		add("UpperArmR", rot((0.25 - ARMS_WAVE * wave) * out, 0, (ARMS_OUT - ARMS_WAVE * math.cos(now * 1.7)) * out))
+		add("ForearmR", rot(0.35 * out, 0, 0))
+	end
+
 	if sit > 0 then
 		-- Down on the back of its shell: leaning back, legs stuck out flat
-		-- in front, toes up, the tail lying out behind (its left paw props
-		-- it up: Look lays it on the sand). Tipping the hips back already
-		-- swings the legs forward, so the thighs turn only a little more.
+		-- in front, toes up, the tail lying out behind. Tipping the hips
+		-- back already swings the legs forward, so the thighs turn only a
+		-- little more.
 		local D = Armadillo.DAZED
 		add("Hips", rot(0.6 * sit, 0, 0))
 		add("Spine", rot(-0.1 * sit, 0, 0))

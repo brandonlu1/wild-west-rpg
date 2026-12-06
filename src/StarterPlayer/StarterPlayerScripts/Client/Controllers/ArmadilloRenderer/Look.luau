@@ -34,7 +34,6 @@ local Arms = require(script.Parent.Arms)
 local Ease = require(script.Parent.Ease)
 local Feet = require(script.Parent.Feet)
 local Gaze = require(script.Parent.Gaze)
-local Grip = require(script.Parent.Grip)
 local Reactions = require(script.Parent.Reactions)
 local RockArt = require(script.Parent.Parent.ScorpionRenderer.RockArt)
 
@@ -173,7 +172,6 @@ export type Look = {
 	stepSign: number, -- which way its stride was swinging last pose
 	feet: Feet.Feet, -- where its feet stand on the ground
 	gaze: Gaze.Gaze, -- where its head is looking
-	grip: Grip.Grip, -- where its right paw holds the cannon
 	gunSwing: Vector2, -- the held cannon swinging in its arm (radians: pitch, yaw) ...
 	gunSwingRate: Vector2, -- ... and how fast
 	lastChest: CFrame?, -- the chest's turn last pose (the cannon lags behind it)
@@ -397,7 +395,6 @@ function Look.new(model: Model, root: BasePart): Look
 		stepSign = 0,
 		feet = Feet.new(),
 		gaze = Gaze.new(),
-		grip = Grip.new(),
 		gunSwing = Vector2.zero,
 		gunSwingRate = Vector2.zero,
 		lastChest = nil,
@@ -838,7 +835,8 @@ type Pose = {
 	plant: number, -- how much its feet stand on the ground (Feet; 0: the legs follow the pose)
 	steps: Feet.Steps?, -- where the move puts its feet
 	gaze: number, -- how steadily it holds its head on its target (Gaze)
-	droop: number, -- radians the held cannon sags in its arm
+	droop: number, -- radians the held cannon sags in its arm ...
+	out: number, -- ... and is held out to its right
 	paws: { L: Vector3?, R: Vector3? }?, -- the slam's claws in the sand (ground frame) ...
 	grip: number, -- ... this much
 }
@@ -850,9 +848,8 @@ local SWAY_RATE = 0.55 -- radians a second its weight shifts from foot to foot .
 local SWAY = 0.3 -- ... studs either way
 local CANNON_LEAN = 0.07 -- radians it leans away from the cannon's weight on its right
 local GAZE_HELD = 0.85 -- how steadily it holds its head on its target, fighting
-local DAZED_DROOP = 0.35 -- radians the cannon sags as it reels ...
-local SIT_DROOP = 1.0 -- ... and as it sits, the muzzle down on the sand
-local SIT_PROP = Vector3.new(-6, 2.2, 2.5) -- where its left wrist props it up, sitting (ground frame)
+local DAZED_DROOP = 0.15 -- radians the cannon sags, dazed ...
+local DAZED_OUT = 0.6 -- ... held out to its right, its arm out like the other (clear of the sand)
 local HURL_STANCE = { L = Vector3.new(-0.9, 0, 0.6), R = Vector3.new(0.9, 0, 1.0) } -- feet braced back to hoist the cannon ...
 local HURL_STEP = Vector3.new(-0.6, 0, -2.8) -- ... the left stamped forward to throw it
 local PICKUP_STANCE = { L = Vector3.new(-1.0, 0, -0.8), R = Vector3.new(1.0, 0, -0.8) } -- feet wide to squat over the cannon
@@ -1020,11 +1017,6 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		plant, gaze = 0, 0
 	end
 
-	-- Bare-handed, the right arm hangs free instead of clamping the cannon (after its own turns).
-	if not armed then
-		Combo.freeRightArm(add, if state == "pickup" then 1 - window(t, PK.grab, PK.grab + 0.3, PK.duration, PK.duration + 1) else 1)
-	end
-
 	-- Straining under a weight: a tremble through the chest.
 	if strain > 0 then
 		add("Chest", rot(0.015 * math.sin(now * TREMBLE_RATE) * strain, 0, 0.012 * math.sin(now * TREMBLE_RATE * 0.9) * strain))
@@ -1040,10 +1032,7 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 	local reel, sit = Armadillo.dazedReel(state, t), Armadillo.sitShare(state, t)
 	gaze *= (1 - reel) * (1 - sit) -- dazed, its head lolls
 	plant *= 1 - sit -- sat down, its legs stick out
-	if sit > 0 then
-		paws, grip = { L = SIT_PROP }, sit
-	end
-	local droop = if armed then DAZED_DROOP * reel * (1 - sit) + SIT_DROOP * sit else 0
+	local dazed = if armed then math.max(reel, sit) else 0
 
 	-- Into or out of the ball: it hunches down and tucks before the ball shows.
 	local tuck = Armadillo.ballShare(state, t)
@@ -1059,6 +1048,12 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		body = body * CFrame.new(0, -2.5 * hunch, 0)
 		gaze *= 1 - hunch
 	end
+
+	-- Bare-handed, the right arm and paw are free like the left instead of
+	-- clamping the cannon (last, after every other turn of that arm).
+	if not armed then
+		Combo.freeRightArm(add, if state == "pickup" then 1 - window(t, PK.grab, PK.grab + 0.3, PK.duration, PK.duration + 1) else 1)
+	end
 	return {
 		deltas = d,
 		body = body,
@@ -1067,7 +1062,8 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		plant = plant,
 		steps = steps,
 		gaze = gaze,
-		droop = droop,
+		droop = DAZED_DROOP * dazed,
+		out = DAZED_OUT * dazed,
 		paws = paws,
 		grip = grip,
 	}
@@ -1429,8 +1425,9 @@ end
 
 -- The held cannon in its arm (Cannon.gunFrame, the chest's frame): its
 -- kick, its weight lagging behind the chest's turns and swinging back,
--- sagging as it droops, and hoisted over its shoulder to throw.
-local function heldGun(look: Look, state: string, t: number, cannon: Cannon.Pose?, droop: number, chestWorld: CFrame?, dt: number): CFrame
+-- sagging as it droops or held out to its right, and hoisted over its
+-- shoulder to throw.
+local function heldGun(look: Look, state: string, t: number, cannon: Cannon.Pose?, droop: number, out: number, chestWorld: CFrame?, dt: number): CFrame
 	local last = look.lastChest
 	look.lastChest = chestWorld
 	if last and chestWorld and dt > 0 then
@@ -1444,7 +1441,7 @@ local function heldGun(look: Look, state: string, t: number, cannon: Cannon.Pose
 		local swing = look.gunSwing + look.gunSwingRate * dt
 		look.gunSwing = Vector2.new(math.clamp(swing.X, -SWING_MAX, SWING_MAX), math.clamp(swing.Y, -SWING_MAX, SWING_MAX))
 	end
-	local gun = Cannon.gunFrame((if cannon then cannon.gun else 0) + look.gunSwing.X - droop, look.gunSwing.Y)
+	local gun = Cannon.gunFrame((if cannon then cannon.gun else 0) + look.gunSwing.X - droop, look.gunSwing.Y - out)
 	if state == "hurl" then
 		local hoist = window(t, 0, HU.windup * 0.85, HU.windup, HU.windup + 0.01)
 		local clamp = (MESH.rigid.Cannon.at :: Vector3) * S
@@ -1497,11 +1494,8 @@ end
 local function layLimbs(look: Look, state: string, t: number, now: number, dt: number, ball: boolean, pose: Pose, moves: { [string]: CFrame }, modelFrame: CFrame, base: CFrame, chest: CFrame, gun: CFrame, loose: CFrame?): { Vector3 }
 	local deltas = pose.deltas
 	if look.model:GetAttribute("Armed") ~= false and not ball and not lifting(state, t) then
-		-- The right paw keeps hold of the barrel, alive on it (Grip); to throw it, the left takes hold too.
-		local slack = math.max(Armadillo.dazedReel(state, t), Armadillo.sitShare(state, t))
-		local wrist, around, curl = Grip.hold(look.grip, state, now, dt, pose.cannon, slack)
-		local fore = Arms.reach(deltas, moves, "R", chest * gun * wrist, 1)
-		Grip.lay(deltas, chest * gun, fore, around, curl)
+		-- The right paw keeps hold of the barrel; to throw it, the left takes hold too.
+		Arms.hold(deltas, moves, chest * gun)
 		if state == "hurl" then
 			Arms.reach(deltas, moves, "L", chest * gun * HOIST_HOLD, window(t, 0, HU.windup * 0.6, HU.windup, HU.windup + 0.01))
 		end
@@ -1652,7 +1646,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local moves = solve(pose.deltas)
 	local chest = moves.Chest or moves.Torso or CFrame.identity -- (what carries the cannon)
 	local cannon = pose.cannon
-	local gun = heldGun(look, state, t, cannon, pose.droop, if ball then nil else modelFrame * chest, dt)
+	local gun = heldGun(look, state, t, cannon, pose.droop, pose.out, if ball then nil else modelFrame * chest, dt)
 	if cannon and cannon.reach > 0 then
 		Cannon.reach(pose.deltas, chest, gun, cannon)
 	end

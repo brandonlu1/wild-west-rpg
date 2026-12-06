@@ -381,14 +381,32 @@ end
 local FREE_UPPER = Limb.between(boneDir("UpperArmR"), mirrorX(boneDir("UpperArmL")))
 local FREE_FORE = Limb.between(FREE_UPPER:VectorToWorldSpace(boneDir("ForearmR")), mirrorX(boneDir("ForearmL")))
 
--- `share` (0..1) of the way from holding the cannon to hanging free. Added
--- after the pose's own turns of that arm, so they turn the free arm.
+-- The paws' claws as modelled (tools/monsters/armadillo.py): the right's
+-- hook up round the barrel's underside, the left's curl down into the sand.
+local CLAW_CURL_R, CLAW_CURL_L = Vector3.yAxis, -Vector3.yAxis
+
+-- A paw's frame from its length and the way its claws curl.
+local function pawFrame(along: Vector3, curl: Vector3): CFrame
+	local d = along.Unit
+	return CFrame.fromMatrix(Vector3.zero, d, (curl - d * curl:Dot(d)).Unit)
+end
+
+-- The right paw turned to lie and curl as the left one does (mirrored),
+-- relative to the freed forearm.
+local FREE_PAW = pawFrame(mirrorX(boneDir("PawL")), mirrorX(CLAW_CURL_L)) * pawFrame(boneDir("PawR"), CLAW_CURL_R):Inverse() * (FREE_FORE * FREE_UPPER):Inverse()
+
+-- `share` (0..1) of the way from holding the cannon to free, as the left
+-- one is: the arm hanging the same, the paw's claws turned from hooking up
+-- to curling down (user, 2026-12-05: "his claw ... like the other claw when
+-- he releases the cannon"). Added after every other turn of that arm, so
+-- they turn the free arm.
 function Combo.freeRightArm(add: Add, share: number)
 	if share <= 0 then
 		return
 	end
 	add("UpperArmR", CFrame.identity:Lerp(FREE_UPPER, share))
 	add("ForearmR", CFrame.identity:Lerp(FREE_FORE, share))
+	add("PawR", CFrame.identity:Lerp(FREE_PAW, share))
 end
 
 return Combo

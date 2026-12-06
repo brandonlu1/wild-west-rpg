@@ -157,11 +157,6 @@ function Cannon.gunFrame(pitch: number, yaw: number?): CFrame
 	return CFrame.new(CLAMP) * CFrame.Angles(pitch, yaw or 0, 0) * CFrame.new(-CLAMP)
 end
 
--- How much of the cannon's kick is on it (0..1): the paw holding it clenches with it (Grip).
-function Cannon.kickShare(pose: Pose): number
-	return pose.gun / GUN_KICK
-end
-
 function Cannon.isGun(pieceName: string): boolean
 	return pieceName == "Cannon" or pieceName == "Spark"
 end

@@ -1,7 +1,7 @@
 --!strict
 --[[
 	ArmadilloRenderer.Arms: Ironsides' paws reaching for things (Limb): the
-	right one keeping hold of the cannon's barrel as it kicks, swings and
+	right one holding the cannon's barrel still as it kicks, swings and
 	droops; both on the cannon to hoist it or pick it up; the claws driven
 	into the sand in the slam (user, 2026-12-05: in the slam its face, not
 	its claws, hit the ground).
@@ -72,6 +72,14 @@ function Arms.reach(deltas: { [string]: CFrame }, moves: { [string]: CFrame }, s
 	deltas[info.upper] = (deltas[info.upper] or CFrame.identity):Lerp(upperTurn, weight)
 	deltas[info.fore] = (deltas[info.fore] or CFrame.identity):Lerp(foreTurn, weight)
 	return foreTurn * upperTurn * chest.Rotation
+end
+
+-- The right paw holding the cannon (`carried`: the chest's move and the
+-- cannon's turn in its arm): the arm reaches the barrel and the paw is
+-- turned with it, so the claws stay hooked where they are under it.
+function Arms.hold(deltas: { [string]: CFrame }, moves: { [string]: CFrame }, carried: CFrame)
+	local fore = Arms.reach(deltas, moves, "R", carried * Arms.GRIP, 1)
+	deltas.PawR = carried.Rotation * fore.Rotation:Inverse()
 end
 
 return Arms
