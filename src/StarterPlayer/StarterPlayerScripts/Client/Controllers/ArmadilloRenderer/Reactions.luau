@@ -26,7 +26,8 @@ local REEL_RATE = 5 -- radians a second its dazed sway goes round
 local LURCH_RATE = 4 -- radians a second its weight lurches about as it reels ...
 local LURCH = 1.4 -- ... studs out (its feet stumble after it)
 local SHAKE_RATE = 24 -- radians a second its head shakes from side to side
-local SIT_SINK = 0.7 -- studs it bounces down as its rump hits the sand (Ease.bounce)
+local SIT_SINK = 1.3 -- studs it bounces down as its rump hits the sand (Ease.bounce) ...
+local SIT_JOLT = 0.35 -- ... radians its head snaps down with it
 
 export type Add = (name: string, turn: CFrame) -> ()
 
@@ -90,7 +91,10 @@ function Reactions.pose(add: Add, state: string, t: number, now: number, flinch:
 		add("FootL", rot(-0.4 * sit, 0, 0))
 		add("FootR", rot(-0.4 * sit, 0, 0))
 		add("Tail1", rot(-0.6 * sit, 0, 0))
+		-- The thud: the whole body jolts down into the sand and settles, the head snapping down.
 		local thud = Ease.bounce(t - (D.open + D.reel + D.sit))
+		add("Chest", rot(-0.3 * SIT_JOLT * thud, 0, 0))
+		add("Neck", rot(-SIT_JOLT * thud, 0, 0))
 		body *= CFrame.new(0, -D.drop * sit - SIT_SINK * thud, D.back * sit)
 	end
 

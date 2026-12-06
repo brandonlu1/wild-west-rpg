@@ -34,6 +34,7 @@ local Arms = require(script.Parent.Arms)
 local Ease = require(script.Parent.Ease)
 local Feet = require(script.Parent.Feet)
 local Gaze = require(script.Parent.Gaze)
+local Grip = require(script.Parent.Grip)
 local Reactions = require(script.Parent.Reactions)
 local RockArt = require(script.Parent.Parent.ScorpionRenderer.RockArt)
 
@@ -107,6 +108,9 @@ local HIT_SHAKE = 0.35 -- the camera's jolt for whoever is close when a blow lan
 local HIT_SHAKE_REACH = 30 -- ... studs out
 local STAR_ORBIT = 2.4 -- studs round
 local STAR_RATE = 6 -- radians a second
+local SIT_CRACK = 7 -- studs round the sand cracks as it drops onto its rump ...
+local SIT_SHAKE = 0.8 -- ... the camera's jolt ...
+local SIT_SHAKE_REACH = 80 -- ... studs out
 local STAR_LIFT = 3 -- studs over its hat
 local STEP_DUST = 0.4 -- walking at least this hard, its steps kick up dust
 local SMOKE_EVERY = { 1.2, 2.6 } -- seconds between puffs off the cigar
@@ -169,6 +173,7 @@ export type Look = {
 	stepSign: number, -- which way its stride was swinging last pose
 	feet: Feet.Feet, -- where its feet stand on the ground
 	gaze: Gaze.Gaze, -- where its head is looking
+	grip: Grip.Grip, -- where its right paw holds the cannon
 	gunSwing: Vector2, -- the held cannon swinging in its arm (radians: pitch, yaw) ...
 	gunSwingRate: Vector2, -- ... and how fast
 	lastChest: CFrame?, -- the chest's turn last pose (the cannon lags behind it)
@@ -392,6 +397,7 @@ function Look.new(model: Model, root: BasePart): Look
 		stepSign = 0,
 		feet = Feet.new(),
 		gaze = Gaze.new(),
+		grip = Grip.new(),
 		gunSwing = Vector2.zero,
 		gunSwingRate = Vector2.zero,
 		lastChest = nil,
@@ -548,6 +554,26 @@ local function dust(look: Look, fx: Instance, at: Vector3, count: number, spread
 			sizeTo = 0,
 			life = 0.5 + math.random() * 0.4,
 			velocity = off * 1.5 + Vector3.new(0, 3 + math.random() * 3, 0),
+			fall = 0,
+			haze = DUST_HAZE,
+		})
+	end
+end
+
+-- A ring of dust blown out flat along the ground from `at` (a heavy body landing).
+local function dustRing(look: Look, fx: Instance, at: Vector3, count: number, radius: number, size: number)
+	for i = 1, count do
+		local a = (i / count + math.random() * 0.05) * TAU
+		local out = Vector3.new(math.cos(a), 0, math.sin(a))
+		flash(look, fx, {
+			at = at + out * radius * 0.8,
+			colour = DUST,
+			neon = false,
+			round = true,
+			size = size,
+			sizeTo = size * 1.6,
+			life = 0.7 + math.random() * 0.3,
+			velocity = out * radius * 2.6 + Vector3.new(0, 1.5 + math.random() * 1.5, 0),
 			fall = 0,
 			haze = DUST_HAZE,
 		})
@@ -1335,11 +1361,15 @@ local function living(look: Look, fx: Instance, state: string, t: number, ball: 
 		soundAt(modelFrame.Position, SOUNDS.clank, 0.8, 0.5)
 	end
 	if state == "dazed" and Armadillo.sitShare(state, t) >= 0.95 and t < DZ.duration - DZ.rise and cue(look, "sat") then
-		-- Down on its rump with a thud.
-		local seat = modelFrame * ((MESH.bones.Hips.head :: Vector3) * S)
-		dust(look, fx, Vector3.new(seat.X, modelFrame.Position.Y, seat.Z), 10, 8, 2.4)
-		soundAt(seat, SOUNDS.boom, 1, 0.55)
-		shake(seat, 0.25, 40)
+		-- Its whole weight dropped onto its rump: the sand cracks and blows
+		-- out round it, the shell clangs, the ground shakes.
+		local under = modelFrame.Position -- (round its whole body, not just behind its legs)
+		local ground = Vector3.new(under.X, look.root.Position.Y - ROOT_Y, under.Z)
+		RockArt.impact(ground, SIT_CRACK, 14, SIT_SHAKE, SIT_SHAKE_REACH)
+		dustRing(look, fx, ground, 16, SIT_CRACK, 2.6)
+		dust(look, fx, ground, 8, 6, 3)
+		soundAt(ground, SOUNDS.boom, 2.2, 0.38)
+		soundAt(ground, SOUNDS.clank, 1.2, 0.3)
 	end
 	if dazed and math.random() < 0.06 then
 		soundAt(over, SOUNDS.chime, 0.35, 1.7 + math.random() * 0.5)
@@ -1467,8 +1497,11 @@ end
 local function layLimbs(look: Look, state: string, t: number, now: number, dt: number, ball: boolean, pose: Pose, moves: { [string]: CFrame }, modelFrame: CFrame, base: CFrame, chest: CFrame, gun: CFrame, loose: CFrame?): { Vector3 }
 	local deltas = pose.deltas
 	if look.model:GetAttribute("Armed") ~= false and not ball and not lifting(state, t) then
-		-- The right paw keeps hold of the barrel; to throw it, the left takes hold too.
-		Arms.reach(deltas, moves, "R", chest * gun * Arms.GRIP, 1)
+		-- The right paw keeps hold of the barrel, alive on it (Grip); to throw it, the left takes hold too.
+		local slack = math.max(Armadillo.dazedReel(state, t), Armadillo.sitShare(state, t))
+		local wrist, around, curl = Grip.hold(look.grip, state, now, dt, pose.cannon, slack)
+		local fore = Arms.reach(deltas, moves, "R", chest * gun * wrist, 1)
+		Grip.lay(deltas, chest * gun, fore, around, curl)
 		if state == "hurl" then
 			Arms.reach(deltas, moves, "L", chest * gun * HOIST_HOLD, window(t, 0, HU.windup * 0.6, HU.windup, HU.windup + 0.01))
 		end

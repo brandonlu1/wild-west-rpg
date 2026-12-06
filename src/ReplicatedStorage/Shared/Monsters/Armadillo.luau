@@ -241,7 +241,7 @@ Armadillo.DAZED = {
 	duration = 4.6, -- out of the ball, reeling, sitting dazed, the head shake, up again
 	open = 0.6, -- unrolling out of the ball
 	reel = 0.9, -- staggering on its feet before it sits
-	sit = 0.35, -- dropping onto its rump
+	sit = 0.3, -- dropping onto its rump
 	shake = 0.7, -- shaking its head clear, still sitting ...
 	rise = 0.6, -- ... then pushing itself back up
 	drop = 3.3, -- studs its body drops as it sits, onto the back of its shell (its hitboxes go too)
@@ -446,7 +446,8 @@ function Armadillo.dazedReel(state: string, t: number): number
 	return smoothstep((t - DZ.open) / 0.3) * (1 - smoothstep((t - shakeFrom) / 0.2))
 end
 
--- 0..1 how far down onto its rump it is while dazed.
+-- 0..1 how far down onto its rump it is while dazed: it drops faster and
+-- faster and hits the sand at full speed (the thud), then later rises.
 function Armadillo.sitShare(state: string, t: number): number
 	if state ~= "dazed" then
 		return 0
@@ -456,7 +457,8 @@ function Armadillo.sitShare(state: string, t: number): number
 	if t >= riseFrom then
 		return 1 - smoothstep((t - riseFrom) / DZ.rise)
 	end
-	return smoothstep((t - sitFrom) / DZ.sit)
+	local u = math.clamp((t - sitFrom) / DZ.sit, 0, 1)
+	return u * u
 end
 
 -- 0..1 how hard it is shaking its head clear, sitting, near the end of being dazed.

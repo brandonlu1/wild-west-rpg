@@ -57,10 +57,11 @@ Arms.GRIP = ARMS.R.wrist
 
 -- Turns one arm (`deltas`, as Look's poseFor, whose solve gave `moves`) so
 -- its wrist reaches `target` (model frame), `weight` of the way from the
--- pose's own turns.
-function Arms.reach(deltas: { [string]: CFrame }, moves: { [string]: CFrame }, side: Side, target: Vector3, weight: number)
+-- pose's own turns. Returns the forearm's turn once it reaches (model
+-- frame), for laying the paw.
+function Arms.reach(deltas: { [string]: CFrame }, moves: { [string]: CFrame }, side: Side, target: Vector3, weight: number): CFrame
 	if weight <= 0 then
-		return
+		return CFrame.identity
 	end
 	local info = ARMS[side]
 	local chest = moves.Chest or CFrame.identity
@@ -70,6 +71,7 @@ function Arms.reach(deltas: { [string]: CFrame }, moves: { [string]: CFrame }, s
 	local foreTurn = Limb.between((upperTurn * chest.Rotation):VectorToWorldSpace(info.foreDir), (reached - elbow).Unit)
 	deltas[info.upper] = (deltas[info.upper] or CFrame.identity):Lerp(upperTurn, weight)
 	deltas[info.fore] = (deltas[info.fore] or CFrame.identity):Lerp(foreTurn, weight)
+	return foreTurn * upperTurn * chest.Rotation
 end
 
 return Arms
