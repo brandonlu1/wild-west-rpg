@@ -1043,7 +1043,7 @@ local function setPhase(npc: Npc, phase: number)
 	local max = if phase == 2 then Judge.HEALTH_TWO else row.health
 	npc.record.maxHealth = max
 	npc.model:SetAttribute("MaxHealth", max)
-	services.Entities.restore(npc.record)
+	services.Entities.restore(npc.record, phase == 2) -- the hall is the same fight: keep who fought the first half
 	npc.enraged = false
 	npc.model:SetAttribute("Enraged", false)
 	setProps(npc)

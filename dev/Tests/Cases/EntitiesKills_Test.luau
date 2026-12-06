@@ -107,7 +107,7 @@ return function(t)
 		cleanNpc()
 	end)
 
-	t.test("a boss's first half isn't the kill; its last is, once", function()
+	t.test("a boss's first half isn't the kill; its last is, once, shared with the first half's fighters", function()
 		local phase = 1
 		local record, kills, cleanup = creature({
 			type = "Judge",
@@ -116,16 +116,30 @@ return function(t)
 				return phase == 2
 			end,
 		})
-		hit(record, alice, 100)
+		hit(record, alice, 100) -- Alice fights only the first half
 		expect.equal(#kills(), 0)
 		phase = 2
-		Entities.restore(record)
-		hit(record, alice, 60)
+		Entities.restore(record, true)
+		hit(record, bob, 60)
 		hit(record, bob, 60)
 		hit(record, bob, 60) -- already down: no second kill
 		expect.equal(#kills(), 1)
 		expect.equal(names(kills()[1].killers), "Alice,Bob")
 		expect.equal(kills()[1].reward, "boss")
+		cleanup()
+	end)
+
+	t.test("healing while hidden starts credit over and leaves it out of reach", function()
+		local record, kills, cleanup = creature({ type = "DesertTarantula", name = "Test Tarantula" })
+		hit(record, alice, 30)
+		record.alive = false -- in its burrow, as Tarantulas does
+		Entities.heal(record)
+		expect.equal(record.health, record.maxHealth)
+		expect.falsy(record.alive)
+		expect.equal(hit(record, bob, 30), record.maxHealth) -- can't be hurt while hidden
+		record.alive = true
+		hit(record, bob, 100)
+		expect.equal(names(kills()[1].killers), "Bob")
 		cleanup()
 	end)
 

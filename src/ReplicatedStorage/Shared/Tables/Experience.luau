@@ -24,6 +24,9 @@ Experience.KILLS_PER_LEVEL = 12
 Experience.FULL_GAP = 4 -- full XP up to this many levels below you
 Experience.REDUCED_GAP = 7 -- REDUCED_SHARE from FULL_GAP + 1 up to this many below; nothing past it
 Experience.REDUCED_SHARE = 0.25
+-- Enemies further above you pay as if this many levels above, so one shot
+-- at a high boss can't carry a new player up several levels.
+Experience.OVER_GAP = 5
 
 -- Each Renown level past the cap: about an hour at 6 kills' worth a minute.
 Experience.RENOWN_KILLS = 360

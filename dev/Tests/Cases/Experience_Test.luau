@@ -52,7 +52,7 @@ return function(t)
 
 	t.test("a creature pays its tier's kills at its level, cut by the gap", function()
 		expect.equal(Levels.forCreature(5, 5, "grind"), 25)
-		expect.equal(Levels.forCreature(5, 14, "elite"), 4 * 52)
+		expect.equal(Levels.forCreature(5, 9, "elite"), 4 * 37)
 		expect.equal(Levels.forCreature(18, 18, "miniboss"), 15 * 64)
 		expect.equal(Levels.forCreature(25, 25, "boss"), 40 * 85)
 		expect.equal(Levels.forCreature(10, 5, "grind"), math.round(25 * 0.25))
@@ -60,6 +60,13 @@ return function(t)
 		expect.throws(function()
 			Levels.forCreature(5, 5, "dragon" :: any)
 		end)
+	end)
+
+	t.test("enemies far above you pay as if only OVER_GAP levels above", function()
+		local over = Experience.OVER_GAP
+		expect.equal(Levels.forCreature(25, 25 + over, "boss"), 40 * Levels.killWorth(25 + over))
+		expect.equal(Levels.forCreature(1, 40, "boss"), 40 * Levels.killWorth(1 + over))
+		expect.equal(Levels.forCreature(5, 14, "elite"), 4 * Levels.killWorth(5 + over))
 	end)
 
 	t.test("quests, events, discoveries and mining are priced in kills at your level", function()

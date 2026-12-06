@@ -154,7 +154,10 @@ local function crack(vein: Vein, player: Player)
 		warn(string.format("Mining: %s's %d %s not granted: %s", player.Name, count, vein.ore, tostring(err)))
 		services.UiBridge.toast(player, "The ore slipped away", "bad")
 	else
-		services.Experience.award(player, "mining")
+		local xp, why = services.Experience.award(player, "mining")
+		if xp == nil then
+			warn(string.format("Mining: %s's XP not granted: %s", player.Name, tostring(why)))
+		end
 		services.UiBridge.toast(player, string.format("+%d %s", count, Items[vein.ore].name), "good")
 		if result.overflowed > 0 then
 			services.UiBridge.toast(player, "Bag full: the rest waits until you make room", "bad")

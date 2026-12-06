@@ -11,6 +11,7 @@
 	  Levels.toNext(level)                           XP from this level to the next (a Renown level at the cap)
 	  Levels.gapShare(playerLevel, enemyLevel)       1, REDUCED_SHARE or 0
 	  Levels.forCreature(playerLevel, enemyLevel, tier)  XP one player gets for a creature kill
+	                                                 (priced at most OVER_GAP levels above the player)
 	  Levels.forSource(playerLevel, source)          XP for a quest, event, discovery or mining
 	  Levels.add(progress, amount)                   new progress, levels gained, Renown levels gained
 	  Levels.repair(raw)                             valid progress from whatever a save holds
@@ -59,7 +60,8 @@ end
 function Levels.forCreature(playerLevel: number, enemyLevel: number, tier: Experience.Tier): number
 	local kills = Experience.creatures[tier]
 	assert(kills ~= nil, `Levels.forCreature: no tier '{tier}' in Tables/Experience`)
-	return math.round(kills * Levels.killWorth(enemyLevel) * Levels.gapShare(playerLevel, enemyLevel))
+	local priced = math.min(enemyLevel, playerLevel + Experience.OVER_GAP)
+	return math.round(kills * Levels.killWorth(priced) * Levels.gapShare(playerLevel, enemyLevel))
 end
 
 function Levels.forSource(playerLevel: number, source: string): number

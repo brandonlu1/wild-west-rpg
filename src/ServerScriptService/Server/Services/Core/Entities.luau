@@ -11,7 +11,8 @@
 	  Entities.fromHitbox(part)      the record a hitbox belongs to, and "Head" or "Body"
 	  Entities.weakPointAlong(r, p, d)  a weak point a shot finds just inside another box
 	  Entities.damage(record, n)     take health off; returns what is left
-	  Entities.restore(record)       back to full health
+	  Entities.restore(record, keepCredit?)  back to full health and alive
+	  Entities.heal(record)          back to full health, alive or not (a hidden creature stays hidden)
 	  Entities.setMaxHealth(r, n)    a new most health, its share of health kept
 	  Entities.setTargetable(r, on)  hitboxes answer raycasts, or don't
 	  Entities.bodies()              every record's model, for raycasts to skip
@@ -21,8 +22,9 @@
 
 	Kill credit: every player who hurts a record (its lastHitBy, which
 	DamageChain sets before each hit) is credited with its kill. Credit
-	clears when it heals to full (restore: respawn, calm heal, a new phase)
-	and when a player leaves. On its final death (a creature with phases
+	clears when it heals to full (restore, heal: respawn, calm heal) and when
+	a player leaves; a new phase of the same fight keeps it (restore's
+	keepCredit). On its final death (a creature with phases
 	says which with finalDeath) onKilled listeners get a Kill naming its
 	NpcTypes row, level, rank, reward tier and credited players. Practice
 	targets (reward "none"), records with no type and kills no player had a
@@ -48,6 +50,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local Experience = require(ReplicatedStorage.Shared.Tables.Experience)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
 local Entities = {}
@@ -79,7 +82,7 @@ export type Kill = {
 	name: string,
 	level: number,
 	rank: string,
-	reward: string, -- its NpcTypes reward tier, never "none"
+	reward: Experience.Tier, -- its NpcTypes reward tier ("none" never fires)
 	position: Vector3,
 	killers: { Player }, -- every player credited, all still in the game
 }
@@ -238,7 +241,7 @@ local function creditKill(record: Record)
 		name = record.name,
 		level = record.level,
 		rank = record.rank,
-		reward = row.reward,
+		reward = row.reward :: Experience.Tier, -- "none" returned above
 		position = record.root.Position,
 		killers = killers,
 	}
@@ -267,12 +270,25 @@ function Entities.damage(record: Record, amount: number): number
 	return record.health
 end
 
--- Back to full health. Credit for its kill starts over.
-function Entities.restore(record: Record)
+local function fill(record: Record, keepCredit: boolean?)
 	record.health = record.maxHealth
-	record.alive = true
-	table.clear(record.hurtBy)
+	if not keepCredit then
+		table.clear(record.hurtBy) -- a full heal starts a new fight
+	end
 	record.model:SetAttribute("Health", record.health)
+end
+
+-- Back to full health and alive. keepCredit: the next phase of the same
+-- fight (the Judge's hall), so whoever fought the first half shares the kill.
+function Entities.restore(record: Record, keepCredit: boolean?)
+	fill(record, keepCredit)
+	record.alive = true
+end
+
+-- Back to full health, leaving `alive` as it is: a creature that heals
+-- while hidden (a tarantula in its burrow) stays out of reach.
+function Entities.heal(record: Record)
+	fill(record)
 end
 
 -- A new most health, with the same share of it left (the snake boss grows

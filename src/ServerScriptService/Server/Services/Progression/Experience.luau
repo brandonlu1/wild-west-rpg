@@ -9,9 +9,9 @@
 
 	Where XP comes from:
 	  creature kills   each player credited with a kill (Entities.onKilled)
-	                   gets the creature's tier worth at its level, cut by
-	                   how far below them it is. Players and practice
-	                   targets never pay.
+	                   gets the creature's tier worth at its level (at most
+	                   OVER_GAP above theirs), cut by how far below them it
+	                   is. Players and practice targets never pay.
 	  everything else  Experience.award(player, source): a key of
 	                   Tables/Experience.sources (storyQuest, discovery,
 	                   mining, ...), priced at the player's own level.
@@ -31,6 +31,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Entities = require(script.Parent.Parent.Core.Entities) -- for its Kill type; the service comes from the registry
 local ExperienceTable = require(ReplicatedStorage.Shared.Tables.Experience)
 local Levels = require(ReplicatedStorage.Shared.Progression.Levels)
 local Renown = require(ReplicatedStorage.Shared.Tables.Renown)
@@ -53,12 +54,12 @@ local function show(player: Player, progress: Levels.Progress)
 	services.UiBridge.set(player, "Level", Levels.hud(progress))
 end
 
--- The newest Renown reward earned between `from` (exclusive) and `to`.
-local function rewardBetween(from: number, to: number): Renown.Reward?
-	local found = nil
+-- Every Renown reward earned between `from` (exclusive) and `to`, in order.
+local function rewardsBetween(from: number, to: number): { Renown.Reward }
+	local found = {}
 	for _, reward in Renown.rewards do
 		if reward.renown > from and reward.renown <= to then
-			found = reward
+			table.insert(found, reward)
 		end
 	end
 	return found
@@ -69,12 +70,14 @@ local function celebrate(player: Player, progress: Levels.Progress, levelsGained
 		services.UiBridge.moment(player, "LEVEL UP", `Level {progress.level}`)
 	end
 	if renownGained > 0 then
-		local reward = rewardBetween(progress.renown - renownGained, progress.renown)
-		local sub = `Renown {progress.renown}`
-		if reward then
-			sub ..= if reward.kind == "title" then `: title '{reward.name}'` else `: {reward.name}`
+		local rewards = rewardsBetween(progress.renown - renownGained, progress.renown)
+		if #rewards == 0 then
+			services.UiBridge.moment(player, "RENOWN", `Renown {progress.renown}`)
 		end
-		services.UiBridge.moment(player, "RENOWN", sub)
+		for _, reward in rewards do -- title cards queue, one each
+			local what = if reward.kind == "title" then `title '{reward.name}'` else reward.name
+			services.UiBridge.moment(player, "RENOWN", `Renown {reward.renown}: {what}`)
+		end
 	end
 end
 
@@ -90,11 +93,13 @@ local function grant(player: Player, amount: number)
 	celebrate(player, progress, levelsGained, renownGained)
 end
 
-local function onKilled(kill)
+local function onKilled(kill: Entities.Kill)
 	for _, player in kill.killers do
 		local progress = progressOf(player)
 		if progress then
-			grant(player, Levels.forCreature(progress.level, kill.level, kill.reward :: ExperienceTable.Tier))
+			grant(player, Levels.forCreature(progress.level, kill.level, kill.reward))
+		else
+			warn(`[Experience] {player.Name} got no XP for {kill.name}: their save isn't loaded`)
 		end
 	end
 end
