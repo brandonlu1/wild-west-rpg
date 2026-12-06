@@ -136,7 +136,7 @@
 	swing round to face them (Coil, below); further off, it slithers round
 	to them (slither: no tighter than ROAM.turnRadius at the speed it goes).
 
-	Hits on players come straight off the Humanoid (a ForceField blocks them),
+	Hits on players go through DamageChain.hurtPlayer (armor; a ForceField blocks them),
 	except the bullets (the gatling's, the storm's, the strafe's, the
 	sidearm's, the brood's, Quickdraw's), which go through Projectiles like
 	any NPC shot, and Cloudburst's, which hurt whoever is in a circle.
@@ -161,7 +161,7 @@ local Trail = require(ReplicatedStorage.Shared.Monsters.SnakeBossTrail)
 
 local Fight = {}
 
-Fight.Needs = { "Entities", "PlayerHitboxes", "Projectiles", "Snakes" }
+Fight.Needs = { "Entities", "PlayerHitboxes", "Projectiles", "Snakes", "DamageChain" }
 
 local ARENA = SnakeBoss.ARENA
 local ROAM = SnakeBoss.ROAM
@@ -408,11 +408,9 @@ local function livingRoot(player: Player): (BasePart?, Humanoid?)
 	return root, humanoid
 end
 
+-- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
-	local _, humanoid = livingRoot(player)
-	if humanoid then
-		humanoid:TakeDamage(amount)
-	end
+	services.DamageChain.hurtPlayer(player, amount)
 end
 
 -- Throws the player (Movement.Knock); `push` is flat, studs a second.

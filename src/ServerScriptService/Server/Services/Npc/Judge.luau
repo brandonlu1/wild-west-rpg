@@ -19,7 +19,7 @@
 	every device sees; his face is the head's TextureID. Hits on him go to
 	fixed hitboxes (Entities shapes, Judge.HITBOXES), never his body parts.
 
-	Hits on players come straight off the Humanoid (a ForceField blocks them)
+	Hits on players go through DamageChain.hurtPlayer (armor; a ForceField blocks them)
 	and throws go through Movement.Knock (the leash's yank too), except his
 	bullets (the rifle, the quick-draw, the wager), which are real projectiles
 	(Server Projectiles) that rocks and pillars stop.
@@ -62,7 +62,7 @@ local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
 local Fight = {}
 
-Fight.Needs = { "Entities", "PlayerHitboxes", "Projectiles" }
+Fight.Needs = { "Entities", "PlayerHitboxes", "Projectiles", "DamageChain" }
 
 local ARENA = Judge.ARENA
 local HALL = Judge.HALL
@@ -283,11 +283,9 @@ local function livingRoot(player: Player): (BasePart?, Humanoid?)
 	return root, humanoid
 end
 
+-- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
-	local _, humanoid = livingRoot(player)
-	if humanoid then
-		humanoid:TakeDamage(amount)
-	end
+	services.DamageChain.hurtPlayer(player, amount)
 end
 
 local function knock(player: Player, push: Vector3)

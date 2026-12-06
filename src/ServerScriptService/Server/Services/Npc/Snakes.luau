@@ -47,7 +47,9 @@
 	read: Variant, State, StateAt (workspace:GetServerTimeNow()), Alert (a
 	player is near).
 
-	Players take damage straight off the Humanoid; a ForceField blocks it.
+	Players take damage through DamageChain.hurtPlayer (their armor turns
+	part); a ForceField blocks it. Each strike (bite or lunge) also leaves
+	STRIKE_POISON stacks of Poison (design p4: the rattlesnake's poison bite).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -64,7 +66,7 @@ local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Snakes = {}
 
-Snakes.Needs = { "Entities", "PlayerHitboxes" }
+Snakes.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects" }
 
 local REGULARS = 3
 local HOME = "Snakes" -- the pit's home in WorldMap.Homes
@@ -76,6 +78,7 @@ local TURN_FAST = 7
 local BITE_GAP = { 0.6, 1.2 }
 local LUNGE_GAP = { 3.5, 6 }
 local SPIT_GAP = { 4, 7 }
+local STRIKE_POISON = 1 -- Poison stacks each bite or lunge leaves (StatusEffects)
 local REST = { 6, 12 } -- seconds it lies coiled at each spot it wanders to
 local CALM = 8
 local THINK = 1 / 8
@@ -212,11 +215,15 @@ local function livingRoot(player: Player): (BasePart?, Humanoid?)
 	return root, humanoid
 end
 
+-- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
-	local _, humanoid = livingRoot(player)
-	if humanoid then
-		humanoid:TakeDamage(amount)
-	end
+	services.DamageChain.hurtPlayer(player, amount)
+end
+
+-- A fanged strike: the blow, and the venom after it.
+local function strike(player: Player, amount: number)
+	hurt(player, amount)
+	services.StatusEffects.apply(player, "Poison", { stacks = STRIKE_POISON })
 end
 
 local function pickTarget(npc: Npc): Player?
@@ -369,7 +376,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		if t >= b.hit and not npc.struck then
 			npc.struck = true
 			for _, player in playersNear(Snake.bitePoint(npc.root.CFrame, kind), b.radius) do
-				hurt(player, kind.biteDamage)
+				strike(player, kind.biteDamage)
 			end
 		end
 		if t >= b.done then
@@ -389,7 +396,7 @@ local function frame(npc: Npc, now: number, dt: number)
 				for _, player in playersNear(Snake.lungeHead(npc.root.CFrame, kind, at), l.hitRadius) do
 					if not npc.hit[player] then
 						npc.hit[player] = true
-						hurt(player, kind.lungeDamage)
+						strike(player, kind.lungeDamage)
 					end
 				end
 			end

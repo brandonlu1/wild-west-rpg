@@ -1,0 +1,297 @@
+--!strict
+--[[
+	StatusEffects (server)
+	Poison, burning, stun and slow on players and creatures, one system for
+	both (design p4). The numbers are in Shared/Tables/StatusEffects and the
+	rules in Shared/Combat/Status; this keeps each target's state, runs the
+	clock, deals the ticks and shows what is on.
+
+	Flow: a creature (Snakes' strikes poison) or a hold (Canines' latch,
+	      Tarantulas' cling) -> StatusEffects -> DamageChain.effectTick
+	Network: none of its own. A player's effects go to their HUD's
+	         "StatusEffects" bit (UiBridge.set, Shared/Screens/Hud); ticks
+	         on creatures go out as Results "tick" (DamageChain).
+
+	For other services (target = a Player or an Entities record):
+	  StatusEffects.apply(target, kind, options?)      -> whether it landed
+	      options = { stacks, duration, speed, by = Player? (who caused it) }
+	  StatusEffects.hold(target, kind, holder, speed?)  on until released;
+	      holder is any name unique to the cause ("Wolves", "Tarantula12")
+	  StatusEffects.release(target, kind, holder)
+	  StatusEffects.remove(target, kind)                a cure
+	  StatusEffects.isStunned(target), StatusEffects.speedScale(target)
+
+	It sets, on the player's character or the creature's model:
+	  SpeedScale  the share of speed kept, nil at full (Movement.Momentum
+	              slows players by it)
+	  Stunned     true while stunned
+
+	Everything comes off on death, respawn and leaving, and when a creature
+	is out of reach (dead, or untargetable like a tarantula underground).
+	A ForceField (spawn protection) keeps new effects off; holds still land.
+
+	To build:
+	  [ ] Movement (dash, roll, jump) and weapons honour Stunned on players
+	      (today a stun only roots them, through SpeedScale)
+	  [ ] Creature AIs honour SpeedScale and Stunned
+	  [ ] Icons, and tick numbers in FeelTuning.numbers.colors (EffectsHud)
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Status = require(ReplicatedStorage.Shared.Combat.Status)
+local Effects = require(ReplicatedStorage.Shared.Tables.StatusEffects)
+
+local StatusEffects = {}
+
+StatusEffects.Needs = { "DamageChain", "UiBridge" }
+
+export type Options = {
+	stacks: number?,
+	duration: number?,
+	speed: number?,
+	by: Player?, -- who caused it (credit for a creature's ticks)
+}
+
+type Entry = {
+	player: Player?,
+	record: any?, -- an Entities record
+	model: Model, -- where SpeedScale and Stunned go
+	state: Status.State,
+	by: Player?, -- who caused the latest effect
+	shown: string, -- the HUD lines last sent, as text ("" = none)
+}
+
+local STEP = 0.1 -- seconds between clock steps; a tick lands at most this late
+local HUD = "StatusEffects" -- the HUD bit (Shared/Screens/Hud)
+
+local services -- every other service, by name (set in init)
+local entries: { [any]: Entry } = {} -- by Player or Entities record
+local stepper: RBXScriptConnection? = nil
+local sinceStep = 0
+
+local function isPlayer(target: any): boolean
+	return typeof(target) == "Instance" and target:IsA("Player")
+end
+
+local function check(target: any, kind: string?)
+	if not isPlayer(target) and not (type(target) == "table" and typeof(target.model) == "Instance") then
+		error("StatusEffects: the target must be a Player or an Entities record", 3)
+	end
+	if kind ~= nil and Effects[kind] == nil then
+		error(`StatusEffects: no status effect '{kind}' (Shared/Tables/StatusEffects)`, 3)
+	end
+end
+
+local function livingCharacter(player: Player): Model?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid == nil or humanoid.Health <= 0 then
+		return nil
+	end
+	return character
+end
+
+-- The model effects can be on: a player's living character, a creature
+-- that is alive and targetable.
+local function reachableModel(target: any): Model?
+	if isPlayer(target) then
+		return livingCharacter(target)
+	end
+	if target.alive and target.model.Parent ~= nil then
+		return target.model
+	end
+	return nil
+end
+
+local function linesKey(lines: { Status.Line }): string
+	local parts = table.create(#lines)
+	for i, line in lines do
+		parts[i] = `{line.name}x{line.stacks}:{line.seconds or "-"}`
+	end
+	return table.concat(parts, ",")
+end
+
+-- Puts the state where others see it: the attributes, and the HUD when its lines change.
+local function show(entry: Entry, now: number)
+	local scale = Status.speedScale(entry.state, now)
+	local speedScale = if scale < 1 then scale else nil
+	if entry.model:GetAttribute("SpeedScale") ~= speedScale then
+		entry.model:SetAttribute("SpeedScale", speedScale)
+	end
+	local stunned = if Status.stunned(entry.state, now) then true else nil
+	if entry.model:GetAttribute("Stunned") ~= stunned then
+		entry.model:SetAttribute("Stunned", stunned)
+	end
+	local player = entry.player
+	if player then
+		local lines = Status.lines(entry.state, now)
+		local key = linesKey(lines)
+		if key ~= entry.shown then
+			entry.shown = key
+			services.UiBridge.set(player, HUD, { effects = lines })
+		end
+	end
+end
+
+local function drop(target: any, entry: Entry)
+	entries[target] = nil
+	Status.clear(entry.state)
+	entry.model:SetAttribute("SpeedScale", nil)
+	entry.model:SetAttribute("Stunned", nil)
+	local player = entry.player
+	if player and player.Parent ~= nil and entry.shown ~= "" then
+		services.UiBridge.set(player, HUD, { effects = {} })
+	end
+end
+
+local function step(dt: number)
+	sinceStep += dt
+	if sinceStep < STEP then
+		return
+	end
+	sinceStep = 0
+	local now = time()
+	-- A snapshot: a tick can kill, and a death handler may touch the effects.
+	local targets = {}
+	for target in entries do
+		table.insert(targets, target)
+	end
+	for _, target in targets do
+		local entry = entries[target]
+		if entry == nil then
+			continue
+		end
+		if reachableModel(target) ~= entry.model then
+			drop(target, entry)
+			continue
+		end
+		local ticks = Status.step(entry.state, now)
+		if ticks then
+			for kind, amount in ticks do
+				services.DamageChain.effectTick(target, kind, amount, entry.by)
+			end
+		end
+		if entries[target] ~= entry then
+			continue -- dropped while its ticks landed
+		end
+		if Status.isIdle(entry.state) then
+			drop(target, entry)
+		else
+			show(entry, now)
+		end
+	end
+	if next(entries) == nil and stepper then
+		stepper:Disconnect()
+		stepper = nil
+	end
+end
+
+-- The target's entry, made if it is reachable; nil if it isn't.
+local function entryFor(target: any): Entry?
+	local model = reachableModel(target)
+	local entry = entries[target]
+	if entry and entry.model ~= model then
+		drop(target, entry) -- from an earlier life
+		entry = nil
+	end
+	if entry == nil and model ~= nil then
+		local player = if isPlayer(target) then target :: Player else nil
+		entry = {
+			player = player,
+			record = if player then nil else target,
+			model = model,
+			state = Status.new(),
+			shown = "",
+		}
+		entries[target] = entry
+		if stepper == nil then
+			sinceStep = 0
+			stepper = RunService.Heartbeat:Connect(step)
+		end
+	end
+	return entry
+end
+
+-- Puts `kind` on the target for its timer. Returns whether it landed (not
+-- when the target is dead, out of reach, spawn-protected or immune).
+function StatusEffects.apply(target: any, kind: string, options: Options?): boolean
+	check(target, kind)
+	local model = reachableModel(target)
+	if model == nil or model:FindFirstChildOfClass("ForceField") then
+		return false
+	end
+	local entry = entryFor(target) :: Entry
+	local now = time()
+	local rules = if options then { stacks = options.stacks, duration = options.duration, speed = options.speed } else nil
+	if not Status.apply(entry.state, kind, now, rules) then
+		return false
+	end
+	if options and options.by then
+		entry.by = options.by
+	end
+	show(entry, now)
+	return true
+end
+
+-- Holds `kind` on the target until release(target, kind, holder), leaving
+-- `speed` of their speed. Cheap to call every frame.
+function StatusEffects.hold(target: any, kind: string, holder: string, speed: number?)
+	check(target, kind)
+	local entry = entryFor(target)
+	if entry == nil then
+		return
+	end
+	local now = time()
+	if Status.hold(entry.state, kind, holder, now, speed) then
+		show(entry, now)
+	end
+end
+
+function StatusEffects.release(target: any, kind: string, holder: string)
+	check(target, kind)
+	local entry = entries[target]
+	if entry == nil then
+		return
+	end
+	local now = time()
+	if Status.release(entry.state, kind, holder, now) then
+		show(entry, now)
+	end
+end
+
+-- Takes `kind` off at once (a cure: the Doctor, a tonic).
+function StatusEffects.remove(target: any, kind: string)
+	check(target, kind)
+	local entry = entries[target]
+	if entry and Status.remove(entry.state, kind) then
+		show(entry, time())
+	end
+end
+
+function StatusEffects.isStunned(target: any): boolean
+	check(target)
+	local entry = entries[target]
+	return entry ~= nil and Status.stunned(entry.state, time())
+end
+
+-- The share of their speed the target keeps (1 when nothing slows it).
+function StatusEffects.speedScale(target: any): number
+	check(target)
+	local entry = entries[target]
+	return if entry then Status.speedScale(entry.state, time()) else 1
+end
+
+function StatusEffects.init(registry)
+	services = registry
+end
+
+function StatusEffects.start()
+	Players.PlayerRemoving:Connect(function(player)
+		entries[player] = nil -- leaving: nothing to show or reset
+	end)
+end
+
+return StatusEffects

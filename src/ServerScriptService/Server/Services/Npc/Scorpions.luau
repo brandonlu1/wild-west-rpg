@@ -39,8 +39,8 @@
 	CarryFrom. Boulder flights are NpcEvents: "boulderThrow" when one leaves
 	the claws (enough to draw the whole arc) and "boulderLand" when it hits.
 
-	Players take damage straight off the Humanoid (like PlayerHitboxes does
-	for NPC bullets); a ForceField blocks it.
+	Players take damage through DamageChain.hurtPlayer (their armor turns
+	part, as for NPC bullets); a ForceField blocks it.
 
 	To build: fold into NpcDirector -> Brain once those exist; knockback on
 	players (Server Authority movement needs it done in the simulation).
@@ -62,7 +62,7 @@ local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Scorpions = {}
 
-Scorpions.Needs = { "Entities", "PlayerHitboxes" }
+Scorpions.Needs = { "Entities", "PlayerHitboxes", "DamageChain" }
 
 local BROOD = 3 -- small scorpions with the mother
 local HOME = "Scorpions" -- the den's home in WorldMap.Homes
@@ -225,11 +225,9 @@ local function livingRoot(player: Player): (BasePart?, Humanoid?)
 	return root, humanoid
 end
 
+-- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
-	local _, humanoid = livingRoot(player)
-	if humanoid then
-		humanoid:TakeDamage(amount)
-	end
+	services.DamageChain.hurtPlayer(player, amount)
 end
 
 local function pickTarget(npc: Npc): Player?

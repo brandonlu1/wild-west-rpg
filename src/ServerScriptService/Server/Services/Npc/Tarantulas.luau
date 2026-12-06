@@ -37,12 +37,11 @@
 	.Tarantula has the list). In the air, on a player and underground the
 	root is anchored and carried along the same paths clients draw (the leap
 	arcs come from LeapFrom/LeapTo/LeapAt/LeapFor/LeapHeight). Players take
-	damage straight off the Humanoid; a ForceField blocks it.
+	damage through DamageChain.hurtPlayer (armor); a ForceField blocks it.
 
-	SpeedScale: the cling sets the character's SpeedScale (Movement.Momentum)
-	and clears it only if it still holds its own value. The wolves' latch sets
-	the same attribute; the two live in different places, so they are not
-	made to share it.
+	Slow: the cling holds a Slow on the player (StatusEffects, one holder per
+	tarantula) until it lets go. The wolves' latch holds its own; the
+	strongest counts, and neither clears the other's.
 
 	To build: fold into NpcDirector -> Brain once those exist.
 ]]
@@ -61,7 +60,7 @@ local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
 
 local Tarantulas = {}
 
-Tarantulas.Needs = { "Entities", "PlayerHitboxes" }
+Tarantulas.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects" }
 
 local HOME = "Tarantulas" -- the nest's home in WorldMap.Homes
 local NEST_RADIUS = 26
@@ -216,11 +215,9 @@ local function livingRoot(player: Player): (BasePart?, Humanoid?)
 	return root, humanoid
 end
 
+-- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
-	local _, humanoid = livingRoot(player)
-	if humanoid and amount > 0 then
-		humanoid:TakeDamage(amount)
-	end
+	services.DamageChain.hurtPlayer(player, amount)
 end
 
 local function playersNear(point: Vector3, radius: number): { Player }
@@ -410,6 +407,11 @@ end
 
 -- Clinging ------------------------------------------------------------------
 
+-- This tarantula's name for the Slow its cling holds on a player (StatusEffects).
+local function clingHolder(npc: Npc): string
+	return `Tarantula{npc.record.id}`
+end
+
 local function clingOn(npc: Npc, now: number, player: Player)
 	local root = livingRoot(player)
 	local character = player.Character
@@ -430,7 +432,7 @@ local function clingOn(npc: Npc, now: number, player: Player)
 	setState(npc, "cling", now)
 	npc.model:SetAttribute("ClingOn", player.UserId)
 	npc.model:SetAttribute("ClingBack", back)
-	character:SetAttribute("SpeedScale", kind.cling.slow)
+	services.StatusEffects.hold(player, "Slow", clingHolder(npc), kind.cling.slow)
 	setTouchable(npc, true)
 	hurt(player, kind.burstDamage)
 end
@@ -440,9 +442,8 @@ function endCling(npc: Npc)
 	npc.clingOn = nil
 	npc.model:SetAttribute("ClingOn", nil)
 	npc.model:SetAttribute("ClingBack", nil)
-	local character = player and player.Character
-	if character and character:GetAttribute("SpeedScale") == npc.kind.cling.slow then
-		character:SetAttribute("SpeedScale", nil)
+	if player then
+		services.StatusEffects.release(player, "Slow", clingHolder(npc))
 	end
 end
 
@@ -712,9 +713,6 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		-- Wrapped round them: it goes where they go.
 		npc.root.CFrame = Tarantula.rootOf(Tarantula.clingBase(root.CFrame, npc.clingBack), kind)
-		if character:GetAttribute("SpeedScale") == nil then
-			character:SetAttribute("SpeedScale", kind.cling.slow)
-		end
 		if now >= npc.clingTick then
 			npc.clingTick = now + kind.cling.tick
 			hurt(player :: Player, kind.clingDamage)
