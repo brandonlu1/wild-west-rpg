@@ -175,5 +175,6 @@ end
 
 ChangeHistoryService:SetWaypoint("Place mesas")
 table.sort(report)
-return string.format("%d mesas placed in Workspace.Mesas\n%s\n\nproblems (%d):\n%s", #folder:GetChildren(),
-	table.concat(report, "\n"), #problems, table.concat(problems, "\n"))
+local NL = string.char(10) -- not a backslash escape: the MCP bridge unescapes code once more
+return string.format("%d mesas placed in Workspace.Mesas%s%s%s%sproblems (%d):%s%s", #folder:GetChildren(), NL,
+	table.concat(report, NL), NL, NL, #problems, NL, table.concat(problems, NL))

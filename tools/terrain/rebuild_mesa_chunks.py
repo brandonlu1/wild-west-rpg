@@ -5,7 +5,9 @@ wild-west-rpg-tools/territory_run.py, one call per run of neighbouring chunks.
     python -X utf8 rebuild_mesa_chunks.py [--dry]
 
 Reads the mesa list from src/ReplicatedStorage/Shared/Tables/WorldMap.luau (the same table the
-place and territory.luau read), so sync that file into Studio first.
+place and territory.luau read), so sync that file into Studio first. Each chunk is emptied before
+it is rebuilt. Run tools/terrain/caves.luau afterwards: rebuilt chunks fill any cave in them
+(Hollow Mesa's tunnels reach into NorthWestWest's chunks).
 """
 import math
 import re
@@ -66,6 +68,20 @@ def chunk_runs(mesas):
     return runs
 
 
+CLEAR_BOTTOM, CLEAR_TOP = -400, 1200  # studs, beyond the map's lowest bed and highest peak
+
+
+def clear_chunks(studio, first, stop):
+    """Empties chunks first .. stop - 1 to air, full height. territory.luau writes a chunk as a shell
+    from its lowest point up to its new surface and only clears on a full build, so the old voxel
+    mesas above the new surface would otherwise stay (seen 2026-12-06: all 13 survived a rebuild)."""
+    for k in range(first, stop):
+        row, col = divmod(k, CHUNKS_A_SIDE)
+        x0, z0 = X0 + col * CHUNK_STUDS, Z0 + row * CHUNK_STUDS
+        studio.luau(f"workspace.Terrain:FillRegion(Region3.new(Vector3.new({x0}, {CLEAR_BOTTOM}, {z0}), "
+                    f"Vector3.new({x0 + CHUNK_STUDS}, {CLEAR_TOP}, {z0 + CHUNK_STUDS})), 4, Enum.Material.Air) return 'ok'")
+
+
 def main():
     mesas = model_mesas()
     runs = chunk_runs(mesas)
@@ -73,7 +89,11 @@ def main():
     if "--dry" in sys.argv:
         print(runs)
         return
+    sys.path.insert(0, str(RUNNER.parent))
+    from territory_run import Studio  # noqa: E402 (the tools folder's MCP helper)
+    studio = Studio()
     for first, stop in runs:
+        clear_chunks(studio, first, stop)
         cmd = [sys.executable, "-X", "utf8", str(RUNNER), str(REPO / "tools/terrain/territory.luau"), "build",
                str(CHUNKS_PER_CALL), str(first), str(stop)]
         run = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
