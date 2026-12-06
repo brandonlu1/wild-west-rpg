@@ -35,8 +35,14 @@
 	           steering after them and bouncing off the rim (Bounces,
 	           BounceAt); the last rim it meets it smashes into
 	  crash    thrown back off the posts it smashed into, still a ball
-	  dazed    out of the ball, reeling on its feet and seeing stars, its
-	           belly open; then it shakes its head clear
+	  dazed    out of the ball it reels, then drops onto its rump and sits
+	           seeing stars, its belly open; it shakes its head clear and
+	           pushes itself back up
+	  hurl     hoists the cannon over its shoulder and throws it, tumbling,
+	           at its target (HurlTo); it lies where it lands (CannonAt) and
+	           Ironsides fights bare-handed (Armed false) ...
+	  pickup   ... until it goes back for it, stoops, and clamps it under its
+	           arm again (not in phase two: there it fights on bare-handed)
 	  pound    curled, it leaps onto its target and slams down: PoundAt (the
 	           circle), PoundFrom, Hop (which leap), HopAt (its takeoff)
 	  curl     curled tight against fire, then springs open with a shockwave
@@ -230,11 +236,41 @@ Armadillo.CRASH = {
 	hop = 3, -- studs high at the top of its bounce
 }
 
+-- User, 2026-12-05: "i would like him to be sitting down after he gets dizzy".
 Armadillo.DAZED = {
-	duration = 3.4, -- out of the ball, reeling, then the head shake
+	duration = 4.6, -- out of the ball, reeling, sitting dazed, the head shake, up again
 	open = 0.35, -- popping out of the ball
-	shake = 0.7, -- shaking its head clear, at the end
+	reel = 0.9, -- staggering on its feet before it sits
+	sit = 0.35, -- dropping onto its rump
+	shake = 0.7, -- shaking its head clear, still sitting ...
+	rise = 0.6, -- ... then pushing itself back up
+	drop = 2.8, -- studs its body drops as it sits (its hitboxes go too)
+	back = 0.8, -- studs it sits back
 }
+
+-- It throws the cannon itself (user, 2026-12-05: "its also fine if he has a
+-- move where he throws the cannon itself, and there is a section or moveset
+-- and animations where he is completely melee without the cannon").
+Armadillo.HURL = {
+	windup = 1.0, -- hoisting it over its shoulder; the circle follows its target until `lock`
+	lock = 0.3,
+	flight = 0.9, -- seconds tumbling through the air ...
+	peak = 12, -- ... this high
+	radius = 9, -- where it lands
+	damage = 38,
+	throw = 70,
+	recover = 0.7,
+	minRange = 14,
+	maxRange = 50,
+}
+
+Armadillo.PICKUP = {
+	duration = 1.3, -- stooping, grabbing, clamping it back under its arm
+	grab = 0.55, -- it has it from here
+	reach = 6, -- studs from the cannon it stops to pick it up
+	after = 14, -- seconds bare-handed (phase one) before it goes back for it
+}
+
 
 Armadillo.POUND = {
 	curl = 0.5,
@@ -401,22 +437,39 @@ function Armadillo.isBall(state: string, t: number): boolean
 	return Armadillo.ballShare(state, t) >= 0.5
 end
 
--- 0..1 how hard it reels while dazed (out of the ball, before the head shake).
+-- 0..1 how hard it reels while dazed (out of the ball, until the head shake).
 function Armadillo.dazedReel(state: string, t: number): number
 	if state ~= "dazed" then
 		return 0
 	end
-	local shakeFrom = DZ.duration - DZ.shake
+	local shakeFrom = DZ.duration - DZ.rise - DZ.shake
 	return smoothstep((t - DZ.open) / 0.3) * (1 - smoothstep((t - shakeFrom) / 0.2))
 end
 
--- 0..1 how hard it is shaking its head clear, at the end of being dazed.
+-- 0..1 how far down onto its rump it is while dazed.
+function Armadillo.sitShare(state: string, t: number): number
+	if state ~= "dazed" then
+		return 0
+	end
+	local sitFrom = DZ.open + DZ.reel
+	local riseFrom = DZ.duration - DZ.rise
+	if t >= riseFrom then
+		return 1 - smoothstep((t - riseFrom) / DZ.rise)
+	end
+	return smoothstep((t - sitFrom) / DZ.sit)
+end
+
+-- 0..1 how hard it is shaking its head clear, sitting, near the end of being dazed.
 function Armadillo.headShake(state: string, t: number): number
 	if state ~= "dazed" then
 		return 0
 	end
-	local into = t - (DZ.duration - DZ.shake)
-	return if into > 0 then 1 - into / DZ.shake else 0
+	local into = t - (DZ.duration - DZ.rise - DZ.shake)
+	return if into > 0 and into < DZ.shake then 1 - into / DZ.shake else 0
+end
+
+function Armadillo.hurlDone(): number
+	return Armadillo.HURL.windup + Armadillo.HURL.flight + Armadillo.HURL.recover
 end
 
 -- Thrown back off the posts: from where it struck along `away` (flat, unit), `u` (0..1) of the way.
@@ -465,7 +518,8 @@ end
 
 export type Form = {
 	ball: boolean,
-	dazed: boolean, -- reeling on its feet after smashing into the posts: its belly bare
+	dazed: boolean, -- reeling after smashing into the posts: its belly bare
+	sitting: number, -- 0..1 down on its rump (dazed): its hitboxes drop with it
 	curled: boolean, -- curled up against fire (the curl move, before it springs open)
 }
 
@@ -474,6 +528,7 @@ function Armadillo.formOf(state: string, t: number): Form
 	return {
 		ball = ball,
 		dazed = state == "dazed" and not ball,
+		sitting = Armadillo.sitShare(state, t),
 		curled = state == "curl" and t < Armadillo.curlBurst(),
 	}
 end
@@ -540,6 +595,7 @@ end
 function Armadillo.boxes(form: Form, spin: CFrame?, broken: { boolean }): { Box }
 	local list: { Box } = {}
 	local ballMiddle = ROOT_TO_BASE * CFrame.new(Armadillo.BALL_CENTRE)
+	local seat = ROOT_TO_BASE * CFrame.new(0, -DZ.drop * form.sitting, DZ.back * form.sitting)
 	for _, name in BODY_BOXES do
 		local box = MESH.hitboxes[name]
 		if form.ball then
@@ -549,7 +605,7 @@ function Armadillo.boxes(form: Form, spin: CFrame?, broken: { boolean }): { Box 
 				table.insert(list, { name = name, size = TUCKED, offset = ballMiddle, round = false, live = false })
 			end
 		else
-			table.insert(list, { name = name, size = (box.size :: Vector3) * S, offset = ROOT_TO_BASE * scaled(box.cframe), round = false, live = true })
+			table.insert(list, { name = name, size = (box.size :: Vector3) * S, offset = seat * scaled(box.cframe), round = false, live = true })
 		end
 	end
 	for i = 1, Armadillo.CRYSTALS do
@@ -559,7 +615,7 @@ function Armadillo.boxes(form: Form, spin: CFrame?, broken: { boolean }): { Box 
 			local offset = if spin then ballMiddle * CFrame.new(spin:VectorToWorldSpace(crystalBall[i])) else ballMiddle
 			table.insert(list, { name = name, size = crystalSize(i), offset = offset, round = false, live = whole and spin ~= nil })
 		else
-			table.insert(list, { name = name, size = crystalSize(i), offset = ROOT_TO_BASE * CFrame.new(crystalStand[i]), round = false, live = whole })
+			table.insert(list, { name = name, size = crystalSize(i), offset = seat * CFrame.new(crystalStand[i]), round = false, live = whole })
 		end
 	end
 	return list

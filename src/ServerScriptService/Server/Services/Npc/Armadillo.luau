@@ -37,6 +37,8 @@ Fight.Needs = { "Entities", "PlayerHitboxes" }
 local ARENA = Armadillo.ARENA
 local WK = Armadillo.WALK
 local CO = Armadillo.COMBO
+local HU = Armadillo.HURL
+local PK = Armadillo.PICKUP
 local RG = Armadillo.RAGE
 local C = Armadillo.CANNON
 local R = Armadillo.ROLL
@@ -94,6 +96,14 @@ type Npc = {
 	lungeFrom: Vector3?, -- the lunge: where it sprang from ...
 	lungeTo: Vector3?, -- ... and lands
 	raked: boolean,
+	armed: boolean, -- it has its cannon (Armed); thrown, it lies at cannonAt ...
+	cannonAt: Vector3?,
+	disarmedAt: number, -- ... since here
+	fetching: boolean, -- walking back to pick it up
+	grabbed: boolean,
+	hurlTo: Vector3?, -- the throw: where it lands ...
+	hurled: boolean, -- ... it has let go ...
+	hurlLanded: boolean, -- ... and it has come down
 	comboCount: number, -- the combo: its strikes (ComboHits) ...
 	comboHold: number, -- ... how long the slam is held (ComboHold) ...
 	comboStruck: number, -- ... and how many have landed
@@ -323,12 +333,24 @@ local function restoreCrystals(npc: Npc)
 	end
 end
 
--- Back to full health, set for one player, crystals whole (it calmed down, or came back).
+-- It has its cannon, or has let go of it (Armed; CannonAt while it lies on the sand).
+local function arm(npc: Npc, on: boolean)
+	npc.armed = on
+	npc.fetching = false
+	npc.model:SetAttribute("Armed", on)
+	if on then
+		npc.cannonAt = nil
+		npc.model:SetAttribute("CannonAt", nil)
+	end
+end
+
+-- Back to full health, set for one player, crystals whole, its cannon back (it calmed down, or came back).
 local function resetHealth(npc: Npc)
 	npc.fighters = 1
 	services.Entities.setMaxHealth(npc.record, baseHealth * Armadillo.healthShare(1))
 	services.Entities.restore(npc.record)
 	restoreCrystals(npc)
+	arm(npc, true)
 	npc.enraged = false
 	npc.model:SetAttribute("Enraged", false)
 	table.clear(npc.recent)
@@ -397,7 +419,7 @@ local function clearMoveAttributes(npc: Npc)
 		npc.model:SetAttribute("Shot" .. i, nil)
 		npc.model:SetAttribute("ShotAt" .. i, nil)
 	end
-	for _, name in { "ShotCount", "Bounces", "BounceAt", "PoundAt", "PoundFrom", "Hop", "HopAt", "Hops", "LungeTo", "ComboHits", "ComboHold" } do
+	for _, name in { "ShotCount", "Bounces", "BounceAt", "PoundAt", "PoundFrom", "Hop", "HopAt", "Hops", "LungeTo", "ComboHits", "ComboHold", "HurlTo", "HurledAt" } do
 		npc.model:SetAttribute(name, nil)
 	end
 end
@@ -407,6 +429,14 @@ local function startMove(npc: Npc, move: string, now: number)
 	clearMoveAttributes(npc)
 	if move == "sweep" or move == "rage" then
 		npc.swung = false
+	elseif move == "hurl" then
+		npc.hurlTo = nil
+		npc.hurled = false
+		npc.hurlLanded = false
+		npc.aimSentAt = -math.huge
+	elseif move == "pickup" then
+		npc.fetching = false
+		npc.grabbed = false
 	elseif move == "combo" then
 		npc.comboCount = if npc.enraged or roll:NextNumber() < CO.slamChance then 3 else 2
 		npc.comboHold = between(if npc.enraged then CO.holdEnraged else CO.hold)
@@ -465,8 +495,11 @@ local function chooseMove(npc: Npc, targetRoot: BasePart, distance: number, now:
 	if distance <= CU.crowdRange and now >= npc.lastCurl + CU.cooldown then
 		weights.curl = 2.5
 	end
-	if distance >= C.minRange then
+	if npc.armed and distance >= C.minRange then
 		weights.cannon = 3
+	end
+	if npc.armed and distance >= HU.minRange and distance <= HU.maxRange then
+		weights.hurl = 2
 	end
 	if distance >= R.minRange then
 		weights.roll = if far then 4.5 else 3
@@ -556,7 +589,10 @@ local function think(npc: Npc, now: number)
 			return
 		end
 	end
-	if now < npc.nextMove then
+	if not npc.armed and not npc.enraged and npc.cannonAt and now - npc.disarmedAt >= PK.after then
+		npc.fetching = true -- (walk takes it there, then it picks it up)
+	end
+	if now < npc.nextMove or npc.fetching then
 		return
 	end
 	local move = chooseMove(npc, targetRoot, flat(targetRoot.Position - npc.root.Position).Magnitude, now)
@@ -573,6 +609,12 @@ local function walk(npc: Npc, dt: number, targetRoot: BasePart?)
 	local keep: number
 	if npc.home then
 		goal, keep = centre, 0
+	elseif npc.fetching and npc.cannonAt then
+		goal, keep = npc.cannonAt :: Vector3, PK.reach
+		if flat(goal - here).Magnitude <= keep + 1 then
+			startMove(npc, "pickup", clock())
+			return
+		end
 	elseif targetRoot then
 		goal, keep = targetRoot.Position, WK.close
 	else
@@ -698,6 +740,56 @@ local function lunge(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 		else
 			endMove(npc, now)
 		end
+	end
+end
+
+-- Hoists the cannon over its shoulder (the circle follows its target, then
+-- locks) and throws it; it slams down there and lies where it fell.
+local function hurl(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
+	local facing = flatUnit(npc.root.CFrame.LookVector, Vector3.new(0, 0, -1))
+	if t < HU.windup then
+		if targetRoot and t < HU.windup - HU.lock then
+			turnToward(npc, targetRoot.Position - npc.root.Position, WK.turnFast, dt)
+			if now - npc.aimSentAt >= AIM_SEND then
+				npc.aimSentAt = now
+				npc.hurlTo = groundUnder(inArena(targetRoot.Position, Armadillo.RIM))
+				npc.model:SetAttribute("HurlTo", npc.hurlTo)
+			end
+		end
+		return
+	end
+	if not npc.hurled then
+		npc.hurled = true
+		npc.hurlTo = npc.hurlTo or groundUnder(npc.root.Position + facing * 25)
+		npc.model:SetAttribute("HurlTo", npc.hurlTo)
+		npc.model:SetAttribute("HurledAt", npc.stateAt + HU.windup)
+		arm(npc, false)
+	end
+	if not npc.hurlLanded and t >= HU.windup + HU.flight then
+		npc.hurlLanded = true
+		local at = npc.hurlTo :: Vector3
+		slam(at, HU.radius, HU.damage, HU.throw, facing)
+		npc.cannonAt = at
+		npc.disarmedAt = now
+		npc.model:SetAttribute("CannonAt", at)
+	end
+	if t >= Armadillo.hurlDone() then
+		endMove(npc, now)
+	end
+end
+
+-- Stoops over the cannon, grabs it and clamps it back under its arm.
+local function pickup(npc: Npc, now: number, t: number, dt: number)
+	local at = npc.cannonAt
+	if at and t < PK.grab then
+		turnToward(npc, at - npc.root.Position, WK.turnFast, dt)
+	end
+	if not npc.grabbed and t >= PK.grab then
+		npc.grabbed = true
+		arm(npc, true)
+	end
+	if t >= PK.duration then
+		endMove(npc, now)
 	end
 end
 
@@ -1031,10 +1123,18 @@ local function frame(npc: Npc, now: number, dt: number)
 			slam(npc.root.Position, RG.radius, RG.damage, RG.throw, npc.root.CFrame.LookVector)
 		end
 		if t >= RG.duration then
-			endMove(npc, now)
+			if npc.armed then
+				startMove(npc, "hurl", now) -- phase two: the cannon thrown at them, bare-handed from here on
+			else
+				endMove(npc, now)
+			end
 		end
 	elseif state == "lunge" then
 		lunge(npc, now, t, dt, targetRoot)
+	elseif state == "hurl" then
+		hurl(npc, now, t, dt, targetRoot)
+	elseif state == "pickup" then
+		pickup(npc, now, t, dt)
 	elseif state == "sweep" then
 		sweep(npc, now, t)
 	elseif state == "cannon" then
@@ -1255,6 +1355,14 @@ local function build()
 		lungeFrom = nil,
 		lungeTo = nil,
 		raked = false,
+		armed = true,
+		cannonAt = nil,
+		disarmedAt = -math.huge,
+		fetching = false,
+		grabbed = false,
+		hurlTo = nil,
+		hurled = false,
+		hurlLanded = false,
 		comboCount = 2,
 		comboHold = 0,
 		comboStruck = 0,

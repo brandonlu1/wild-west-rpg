@@ -26,6 +26,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
+local ArmadilloMesh = require(ReplicatedStorage.Shared.Tables.ArmadilloMesh)
 local Ease = require(script.Parent.Ease)
 
 local Combo = {}
@@ -49,6 +50,9 @@ local LEADS: { [string]: number } = {
 	UpperArmL = 0,
 	ForearmL = -0.03,
 	PawL = -0.05,
+	UpperArmR = 0,
+	ForearmR = -0.03,
+	PawR = -0.05,
 	ThighL = 0.09,
 	ThighR = 0.09,
 	ShinL = 0.07,
@@ -222,28 +226,64 @@ local POSES: { [string]: Pose } = {
 	},
 }
 
+-- The same pose for the other side: left and right swapped, turns about Y and Z reversed.
+local function mirror(pose: Pose): Pose
+	local out: Pose = {}
+	for part, turn in pose do
+		if part == "body" then
+			out.body = { -turn[1], turn[2], turn[3] }
+		else
+			local last = string.sub(part, -1)
+			local name = if last == "L" then string.sub(part, 1, -2) .. "R" elseif last == "R" then string.sub(part, 1, -2) .. "L" else part
+			out[name] = { turn[1], -turn[2], -turn[3] }
+		end
+	end
+	return out
+end
+
+-- The pose with both arms doing what the left one does.
+local function bothArms(pose: Pose): Pose
+	local out: Pose = table.clone(pose)
+	for part, turn in mirror(pose) do
+		if string.sub(part, -1) == "R" then
+			out[part] = turn
+		end
+	end
+	return out
+end
+
+-- Bare-handed (the cannon thrown): a rake with each hand in turn, the
+-- left's follow-through already the right's coil, and both fists slammed down.
+POSES.coilR = mirror(POSES.coil)
+POSES.rakeR = mirror(POSES.rake)
+POSES.rakeThroughR = mirror(POSES.rakeThrough)
+POSES.raise2 = bothArms(POSES.raise)
+POSES.slam2 = bothArms(POSES.slam)
+POSES.slamLow2 = bothArms(POSES.slamLow)
+
 -- Which poses are strikes: the move into them accelerates (snaps into the hit).
-local STRIKES = { rake = true, backhand = true, slam = true }
+local STRIKES = { rake = true, backhand = true, slam = true, rakeR = true, slam2 = true }
 
 type Key = { t: number, pose: string }
 
--- The combo's timeline: the key poses at their times.
-local function timeline(count: number, hold: number): { Key }
+-- The combo's timeline: the key poses at their times (bare-handed: both hands).
+local function timeline(count: number, hold: number, armed: boolean): { Key }
 	local hits = Armadillo.comboHits(count, hold)
 	local keys: { Key } = {
 		{ t = 0, pose = "rest" },
 		{ t = hits[1] - 0.14, pose = "coil" },
 		{ t = hits[1], pose = "rake" },
 		{ t = hits[1] + 0.12, pose = "rakeThrough" },
-		{ t = hits[2] - 0.16, pose = "backCoil" },
-		{ t = hits[2], pose = "backhand" },
-		{ t = hits[2] + 0.12, pose = "backThrough" },
+		{ t = hits[2] - 0.16, pose = if armed then "backCoil" else "coilR" },
+		{ t = hits[2], pose = if armed then "backhand" else "rakeR" },
+		{ t = hits[2] + 0.12, pose = if armed then "backThrough" else "rakeThroughR" },
 	}
 	if count >= 3 then
-		table.insert(keys, { t = hits[2] + CO.raise, pose = "raise" })
-		table.insert(keys, { t = hits[3] - 0.07, pose = "raise" })
-		table.insert(keys, { t = hits[3], pose = "slam" })
-		table.insert(keys, { t = hits[3] + 0.3, pose = "slamLow" })
+		local raise, slam, low = if armed then "raise" else "raise2", if armed then "slam" else "slam2", if armed then "slamLow" else "slamLow2"
+		table.insert(keys, { t = hits[2] + CO.raise, pose = raise })
+		table.insert(keys, { t = hits[3] - 0.07, pose = raise })
+		table.insert(keys, { t = hits[3], pose = slam })
+		table.insert(keys, { t = hits[3] + 0.3, pose = low })
 	end
 	table.insert(keys, { t = Armadillo.comboDone(count, hold), pose = "rest" })
 	return keys
@@ -269,10 +309,11 @@ end
 
 export type Add = (name: string, turn: CFrame) -> ()
 
--- Its pose `t` seconds into a combo of `count` strikes, the slam held `hold`:
--- turns through `add`, and the whole body's offset.
-function Combo.pose(add: Add, t: number, count: number, hold: number): CFrame
-	local keys = timeline(count, hold)
+-- Its pose `t` seconds into a combo of `count` strikes, the slam held `hold`
+-- (`armed`: the cannon under its arm; else both hands): turns through `add`,
+-- and the whole body's offset.
+function Combo.pose(add: Add, t: number, count: number, hold: number, armed: boolean): CFrame
+	local keys = timeline(count, hold, armed)
 	for part, lead in LEADS do
 		if part ~= "body" then
 			local turn = sample(keys, part, t + lead)
@@ -283,6 +324,41 @@ function Combo.pose(add: Add, t: number, count: number, hold: number): CFrame
 	end
 	local body = sample(keys, "body", t + LEADS.body)
 	return CFrame.new(body[1], body[2], body[3])
+end
+
+-- The right arm free of the cannon: turned from holding it to hang as the
+-- left one does (mirrored), so the bare-handed poses fit it.
+local MESH = ArmadilloMesh :: any
+
+local function boneDir(name: string): Vector3
+	local bone = MESH.bones[name]
+	return ((bone.tail :: Vector3) - (bone.head :: Vector3)).Unit
+end
+
+local function mirrorX(v: Vector3): Vector3
+	return Vector3.new(-v.X, v.Y, v.Z)
+end
+
+local function between(from: Vector3, to: Vector3): CFrame
+	local axis = from:Cross(to)
+	local s = axis.Magnitude
+	if s < 1e-6 then
+		return CFrame.identity
+	end
+	return CFrame.fromAxisAngle(axis / s, math.atan2(s, from:Dot(to)))
+end
+
+local FREE_UPPER = between(boneDir("UpperArmR"), mirrorX(boneDir("UpperArmL")))
+local FREE_FORE = between(FREE_UPPER:VectorToWorldSpace(boneDir("ForearmR")), mirrorX(boneDir("ForearmL")))
+
+-- `share` (0..1) of the way from holding the cannon to hanging free. Added
+-- after the pose's own turns of that arm, so they turn the free arm.
+function Combo.freeRightArm(add: Add, share: number)
+	if share <= 0 then
+		return
+	end
+	add("UpperArmR", CFrame.identity:Lerp(FREE_UPPER, share))
+	add("ForearmR", CFrame.identity:Lerp(FREE_FORE, share))
 end
 
 return Combo

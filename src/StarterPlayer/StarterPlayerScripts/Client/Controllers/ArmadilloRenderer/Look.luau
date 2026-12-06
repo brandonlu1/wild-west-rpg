@@ -37,6 +37,8 @@ local MESH = ArmadilloMesh :: any
 local S = Armadillo.SCALE
 local ROOT_Y = Armadillo.ROOT_Y
 local CO = Armadillo.COMBO
+local HU = Armadillo.HURL
+local PK = Armadillo.PICKUP
 local RG = Armadillo.RAGE
 local LG = Armadillo.LUNGE
 local SWP = Armadillo.SWEEP
@@ -87,6 +89,10 @@ local SQUINT = 0.55 -- share of its eyes' height that narrows as it flinches
 local GRUNT_GAP = 0.8 -- seconds between grunts as it is shot
 local GRUNT_LENGTH = 0.45 -- seconds of the roar played as a grunt
 local STARS = 3 -- sparks circling its head while dazed
+local CANNON_REST_HEIGHT = 2.9 -- studs the cannon's middle sits above the sand, lying on its side
+local CANNON_TUMBLE = 2 -- turns end over end as it flies
+local HOIST_LIFT = Vector3.new(-1, 5, 2) -- studs the cannon is hoisted (model axes) over its shoulder ...
+local HOIST_TIP = 1.1 -- ... and tipped back, radians
 local AIM_LINE = 70 -- studs the cannon's aim line runs out along the ground
 local SHELL_TRAIL = 0.5 -- chance a frame the flying ball leaves a puff of smoke
 local HIT_SHAKE = 0.35 -- the camera's jolt for whoever is close when a blow lands ...
@@ -142,6 +148,8 @@ export type Look = {
 	rumble: Sound,
 	muzzleAt: Vector3?,
 	muzzleDir: Vector3?, -- the way the muzzle points, as drawn last
+	loose: { { part: BasePart, rest: CFrame } }, -- the cannon on its own: thrown, or lying on the sand
+	gunWorld: CFrame?, -- where the held cannon was last drawn (its middle)
 	loaded: BasePart, -- the ball being loaded into the cannon
 	clock: number, -- the time of the last pose (effects are timed by it)
 	hitAt: number, -- the last hit that made it flinch (pose clock) ...
@@ -356,6 +364,8 @@ function Look.new(model: Model, root: BasePart): Look
 		rumble = sound(root, SOUNDS.rumble, 0.9, true),
 		muzzleAt = nil,
 		muzzleDir = nil,
+		loose = {},
+		gunWorld = nil,
 		loaded = nil :: any, -- (made below)
 		clock = 0,
 		hitAt = -math.huge,
@@ -394,9 +404,22 @@ function Look.new(model: Model, root: BasePart): Look
 	else
 		standIn(look)
 	end
+	local cannonRest: CFrame? = nil
 	for _, piece in look.pieces do
 		if piece.role == "eye" then
 			table.insert(look.eyes, { part = piece.part, size = piece.part.Size })
+		end
+		if piece.part.Name == "Cannon" then
+			cannonRest = piece.rest
+		end
+	end
+	for _, piece in look.pieces do
+		if piece.gun and cannonRest then
+			local copy = piece.part:Clone()
+			copy.Name = "Loose" .. piece.part.Name
+			copy.Transparency = 1
+			copy.Parent = folder
+			table.insert(look.loose, { part = copy, rest = cannonRest:Inverse() * piece.rest })
 		end
 	end
 	folder.Parent = model
@@ -658,6 +681,12 @@ local function warnings(look: Look, fx: Instance, state: string, t: number, now:
 	else
 		dropWarn(look, "slam")
 	end
+	local hurlTo = model:GetAttribute("HurlTo")
+	if state == "hurl" and typeof(hurlTo) == "Vector3" and t < HU.windup + HU.flight then
+		discWarn(look, fx, "hurl", hurlTo, HU.radius, math.clamp(t / (HU.windup + HU.flight), 0.3, 1))
+	else
+		dropWarn(look, "hurl")
+	end
 	if state == "rage" and t >= 0.2 and t < RG.blast then
 		discWarn(look, fx, "rage", ground, RG.radius, (t - 0.2) / (RG.blast - 0.2))
 	else
@@ -792,7 +821,31 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 	elseif state == "combo" then
 		-- The whole body: coiled, snapped through, followed through (Combo).
 		local count = (look.model:GetAttribute("ComboHits") :: number?) or 2
-		body = body * Combo.pose(add, t, count, (look.model:GetAttribute("ComboHold") :: number?) or 0)
+		body = body * Combo.pose(add, t, count, (look.model:GetAttribute("ComboHold") :: number?) or 0, look.model:GetAttribute("Armed") ~= false)
+	elseif state == "hurl" then
+		-- Hoisted over its right shoulder with both hands, coiled back; then
+		-- the whole body snaps forward through the throw.
+		local hoist = window(t, 0, HU.windup * 0.85, HU.windup, HU.windup + 0.01)
+		local through = window(t, HU.windup - 0.05, HU.windup + 0.12, HU.windup + 0.35, Armadillo.hurlDone())
+		add("Torso", rot(0.28 * hoist - 0.35 * through, -0.45 * hoist + 0.45 * through, 0))
+		add("UpperArmR", rot(1.5 * hoist + 0.6 * through, 0, 0.3 * hoist))
+		add("UpperArmL", rot(1.7 * hoist + 0.9 * through, -0.8 * hoist, 0))
+		add("ForearmL", rot(0.6 * hoist, 0, 0))
+		add("Head", rot(-0.1 * hoist, 0.25 * hoist, 0))
+		add("Jaw", rot(-0.5 * through, 0, 0))
+		add("ThighR", rot(0.25 * hoist, 0, 0))
+		add("ThighL", rot(0.35 * through, 0, 0))
+		body = body * CFrame.new(0, -0.8 * hoist, 0.6 * hoist - 1.4 * through)
+	elseif state == "pickup" then
+		-- Stooped over the cannon, both hands down to it, then up with it.
+		local stoop = window(t, 0, PK.grab * 0.9, PK.grab + 0.1, PK.duration)
+		add("Torso", rot(-0.55 * stoop, 0, 0))
+		add("Neck", rot(-0.25 * stoop, 0, 0))
+		add("UpperArmL", rot(0.8 * stoop, 0, 0))
+		add("UpperArmR", rot(0.8 * stoop, 0, 0))
+		add("ThighL", rot(0.4 * stoop, 0, 0))
+		add("ThighR", rot(0.4 * stoop, 0, 0))
+		body = body * CFrame.new(0, -1.6 * stoop, -0.6 * stoop)
 	elseif state == "rage" then
 		-- Reared up high, arms out, roaring at the sky, shuddering.
 		local up = window(t, 0.1, 0.7, 1.9, RG.duration)
@@ -848,6 +901,12 @@ local function poseFor(look: Look, state: string, t: number, now: number, walkin
 		add("Head", rot(-0.3 * slump, 0, 0))
 		add("UpperArmL", rot(-0.3 * slump, 0, 0))
 		body = body * CFrame.new(0, -2.2 * slump, 0) * CFrame.Angles(0, 0, 0.5 * slump)
+	end
+
+	-- Bare-handed, the right arm hangs free instead of clamping the cannon (after its own turns).
+	local armed = look.model:GetAttribute("Armed") ~= false
+	if not armed then
+		Combo.freeRightArm(add, if state == "pickup" then 1 - window(t, PK.grab, PK.grab + 0.3, PK.duration, PK.duration + 1) else 1)
 	end
 
 	-- Flinching when shot, reeling dazed, shaking its head clear.
@@ -1189,6 +1248,65 @@ function Look.hit(look: Look, result: any)
 	end
 end
 
+-- The cannon in its hands, or not: drawn under its arm while it has it;
+-- thrown, tumbling end over end from where it let go to where it lands,
+-- then lying on its side there until it is picked up.
+local function looseCannon(look: Look, fx: Instance, state: string, t: number, now: number, ball: boolean, modelFrame: CFrame, torsoMove: CFrame, gun: CFrame)
+	local model = look.model
+	local armed = model:GetAttribute("Armed") ~= false
+	local held = armed and not ball
+	-- Every frame: the ball's swap shows and hides all the pieces, the cannon's among them.
+	for _, piece in look.pieces do
+		if piece.gun then
+			piece.part.Transparency = if held then 0 else 1
+		end
+	end
+	local cannonRest: CFrame? = nil
+	for _, piece in look.pieces do
+		if piece.part.Name == "Cannon" then
+			cannonRest = piece.rest
+		end
+	end
+	if held and cannonRest then
+		look.gunWorld = modelFrame * torsoMove * gun * cannonRest
+	end
+
+	local frame: CFrame? = nil
+	local hurledAt, hurlTo = model:GetAttribute("HurledAt"), model:GetAttribute("HurlTo")
+	local lying = model:GetAttribute("CannonAt")
+	if not armed and state == "hurl" and typeof(hurledAt) == "number" and typeof(hurlTo) == "Vector3" and now < hurledAt + HU.flight and look.gunWorld then
+		local from = look.gunWorld :: CFrame
+		local u = math.clamp((now - hurledAt) / HU.flight, 0, 1)
+		local to = hurlTo + Vector3.new(0, CANNON_REST_HEIGHT, 0)
+		frame = CFrame.new(Armadillo.lob(from.Position, to, u, HU.peak)) * from.Rotation * CFrame.Angles(-2 * math.pi * CANNON_TUMBLE * u, 0, 0)
+	elseif not armed and typeof(lying) == "Vector3" then
+		local yaw = (math.abs(lying.X * 7.3 + lying.Z * 3.1) % (2 * math.pi)) -- (a fixed turn for where it lies)
+		frame = CFrame.new(lying + Vector3.new(0, CANNON_REST_HEIGHT, 0)) * CFrame.Angles(0, yaw, math.pi / 2)
+	end
+	for _, piece in look.loose do
+		if frame then
+			piece.part.CFrame = frame * piece.rest
+		end
+		piece.part.Transparency = if frame then 0 else 1
+	end
+
+	-- Its landing, and the grab.
+	if state == "hurl" and typeof(hurledAt) == "number" and typeof(hurlTo) == "Vector3" then
+		if now >= hurledAt and cue(look, "throw") then
+			soundAt(modelFrame.Position, SOUNDS.whoosh, 1.4, 0.45)
+		end
+		if now >= hurledAt + HU.flight and cue(look, "cannonLands") then
+			RockArt.impact(hurlTo, HU.radius, 16, 1, 90)
+			dust(look, fx, hurlTo, 14, HU.radius * 1.4, 2.6)
+			soundAt(hurlTo, SOUNDS.boom, 1.8, 0.6)
+			soundAt(hurlTo, SOUNDS.clank, 1.3, 0.4)
+		end
+	elseif state == "pickup" and t >= PK.grab and cue(look, "grab") then
+		soundAt(modelFrame.Position, SOUNDS.clank, 1, 0.5)
+		dust(look, fx, modelFrame.Position + modelFrame.LookVector * PK.reach, 6, 5, 1.8)
+	end
+end
+
 -- A shot glanced off its armour (Results "hit", glance): a spark and a clank.
 function Look.glance(look: Look, fx: Instance, at: Vector3)
 	local now = os.clock()
@@ -1272,6 +1390,12 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 		moves = solve(pose.deltas)
 	end
 	local gun = Cannon.gunFrame(if cannon then cannon.gun else 0)
+	if state == "hurl" then
+		-- Hoisted over its shoulder for the throw.
+		local hoist = window(t, 0, HU.windup * 0.85, HU.windup, HU.windup + 0.01)
+		local clamp = (MESH.rigid.Cannon.at :: Vector3) * S
+		gun = CFrame.new(HOIST_LIFT * hoist) * CFrame.new(clamp) * CFrame.Angles(HOIST_TIP * hoist, 0, 0) * CFrame.new(-clamp) * gun
+	end
 
 	if not ball then
 		if look.meshes then
@@ -1313,6 +1437,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	look.muzzleAt = if ball then nil else modelFrame * mouth
 	look.muzzleDir = modelFrame:VectorToWorldSpace(axis)
 	loading(look, fx, state, t, ball, cannon, modelFrame, moves, torsoMove, gun)
+	looseCannon(look, fx, state, t, now, ball, modelFrame, torsoMove, gun)
 	living(look, fx, state, t, ball, pose.flinch, modelFrame, moves, walking)
 	warnings(look, fx, state, t, now, base)
 	events(look, fx, state, t, now, base, look.muzzleAt)
