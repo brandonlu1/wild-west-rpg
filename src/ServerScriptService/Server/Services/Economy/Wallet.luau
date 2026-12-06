@@ -135,7 +135,10 @@ local function onKilled(kill: Entities.Kill)
 		return
 	end
 	for _, player in kill.killers do
-		Wallet.pay(player, dollars, "kill") -- refused only while a save loads or a purse is full
+		local ok, err = Wallet.pay(player, dollars, "kill")
+		if not ok then
+			warn(`[Wallet] {player.Name} got no dollars for {kill.name}: {err}`)
+		end
 	end
 end
 

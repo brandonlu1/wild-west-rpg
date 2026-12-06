@@ -5,7 +5,7 @@
 	the counters live in Tables.Vendors; the rules in Shared.Economy.
 
 	The design names no dollar amounts, so these are first guesses to tune
-	in playtests (2026-12-06). A creature pays like its XP does (p4): its
+	in playtests. A creature pays like its XP does (p4): its
 	reward tier's kills' worth (Tables.Experience.creatures: grind 1,
 	elite 4, miniboss 15, boss 40) times a kill's dollars at its level.
 

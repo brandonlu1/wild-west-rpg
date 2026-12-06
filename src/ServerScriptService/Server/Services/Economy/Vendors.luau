@@ -11,7 +11,8 @@
 
 	A counter only trades with a player the server opened it for
 	(Vendors.open, from the counter's prompt) while they stay within REACH
-	of where they opened it, so nobody shops from across the map. Every
+	of where they opened it, so nobody shops from across the map; walking
+	off or losing the character closes it. Every
 	intent goes to the counter the player has open on that intent's screen,
 	so a second Gunsmith or Stables is only a row in Tables.Vendors. Trades
 	are at most one per TRADE_GAP per player. Each trade checks everything
@@ -74,7 +75,11 @@ end
 local function counterFor(player: Player, screen: string): (string?, string?)
 	local visit = visits[player]
 	local root = rootOf(player)
-	if visit == nil or Vendor.get(visit.vendor).screen ~= screen or root == nil or (root.Position - visit.at).Magnitude > REACH then
+	if visit and (root == nil or (root.Position - visit.at).Magnitude > REACH) then
+		visits[player] = nil -- walked off: the prompt must open it again
+		visit = nil
+	end
+	if visit == nil or Vendor.get(visit.vendor).screen ~= screen then
 		return nil, "not at the counter"
 	end
 	local now = os.clock()
@@ -138,14 +143,11 @@ end
 
 local function buyItem(player: Player, id: string, key: string): (boolean, string?)
 	local dollars = services.Wallet.balance(player)
-	if dollars == nil then
+	local room = services.Inventory.roomFor(player, key)
+	if dollars == nil or room == nil then
 		return false, "not loaded"
 	end
-	local price, refused = Vendor.buyItem(id, key, {
-		level = levelOf(player),
-		dollars = dollars,
-		room = services.Inventory.roomFor(player, key),
-	})
+	local price, refused = Vendor.buyItem(id, key, { level = levelOf(player), dollars = dollars, room = room })
 	if price == nil then
 		return false, refused
 	end
@@ -191,9 +193,11 @@ local function sellRecord(player: Player, id: string, serial: string): (boolean,
 	end
 	local paid, payErr = services.Wallet.pay(player, total, `sell:{record.key}`)
 	if not paid then
-		-- Checked just above without a yield, so this is a broken invariant: give the item back.
-		local back, backErr = services.Inventory.attach(player, removed, `unsold:{id}`)
-		warn(`[Vendors] {id} took {record.key} from {player.UserId} but couldn't pay ({payErr}); returned: {back or backErr}`)
+		-- Checked just above without a yield, so this is a broken invariant: give the item back,
+		-- under its serial if its slot is still free, else as a fresh grant (overflow never loses it).
+		local back = services.Inventory.attach(player, removed, `unsold:{id}`)
+			or services.Inventory.grant(player, removed.key, removed.count, `unsold:{id}`) ~= nil
+		warn(`[Vendors] {id} took {record.key} from {player.UserId} but couldn't pay ({payErr}); given back: {back}`)
 		return false, payErr
 	end
 	refresh(player, id)
@@ -231,9 +235,12 @@ local function sellAll(player: Player, id: string, only: string?): (boolean, str
 	if not paid then
 		-- Checked just above without a yield, so this is a broken invariant: give the goods back.
 		for _, line in taken do
-			services.Inventory.grant(player, line.key, line.count, `unsold:{id}`)
+			local back, backErr = services.Inventory.grant(player, line.key, line.count, `unsold:{id}`)
+			if back == nil then
+				warn(`[Vendors] couldn't give {line.count} {line.key} back to {player.UserId} ({backErr})`)
+			end
 		end
-		warn(`[Vendors] {id} took goods worth {owed} from {player.UserId} but couldn't pay ({payErr}); returned them`)
+		warn(`[Vendors] {id} took goods worth {owed} from {player.UserId} but couldn't pay ({payErr})`)
 		return false, payErr
 	end
 	refresh(player, id)
@@ -309,6 +316,15 @@ function Vendors.start()
 		return sellAll(player, id)
 	end)
 
+	local function watch(player: Player)
+		player.CharacterRemoving:Connect(function()
+			visits[player] = nil -- died or respawned: away from the counter
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		visits[player] = nil
 		lastTrade[player] = nil

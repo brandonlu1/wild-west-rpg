@@ -20,7 +20,7 @@
 
 	Stock never runs out (the design has no restocks). Eagle goods (the
 	Gunsmith's Case, outfits and horse cosmetics, design p6) come with the
-	Eagles feature. First-guess prices to tune in playtests (2026-12-06):
+	Eagles feature. First-guess prices to tune in playtests:
 	tools cost a few minutes of play, a horse about a quarter of an hour,
 	a level-15 long gun about twenty minutes at that level.
 ]]

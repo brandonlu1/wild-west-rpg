@@ -20,7 +20,7 @@
 	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
 	  Inventory.countOf(player, key)             -> number
 	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
-	      none of it to overflow (shops check it before selling)
+	      none of it to overflow (shops check it before selling); nil until loaded
 	  Inventory.bag(player)                      -> { { serial, key, count } } the bag
 	      in order, as copies
 	  Inventory.bagRecord(player, serial)        -> { key, count }? one bag record, a copy
@@ -330,9 +330,9 @@ function Inventory.countOf(player: Player, key: string): number
 	return if state then Model.countOf(state.data, key) else 0
 end
 
-function Inventory.roomFor(player: Player, key: string): number
+function Inventory.roomFor(player: Player, key: string): number?
 	local state = states[player]
-	return if state then Model.roomFor(state.data, key) else 0
+	return if state then Model.roomFor(state.data, key) else nil
 end
 
 function Inventory.bag(player: Player): { { serial: string, key: string, count: number } }
