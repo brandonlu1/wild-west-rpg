@@ -16,15 +16,15 @@ game (Client TestKitController.SwingWind) colours, places and moves them.
            slowing.
   Band1    wind bands: the roll's 3D wind (user, 2026-12-06: "i want the roll to
   Band2    have the wind around the player in like a 3D manner, look at how
-  Band3    wind burst work in genshin"). Wide bands wrapped round an axis (their
-           +Y), like the translucent bands of Kazuha's Chihayaburu or a Genshin
-           tornado: pointed at both ends, spiralling up or down a little,
-           flaring out as they trail and cupped like a vortex blade (the lower
-           edge a little further in). The game tints them pale and leaves them
-           half see-through.
-  Band1Edge  the bright edge of each band: a thin stroke along its upper edge
-  Band2Edge  (crossed bands, like the Ribbons), white and solid, because a
-  Band3Edge  Roblox mesh cannot fade from a bright edge into a clear body.
+  Band3    wind burst work in genshin"; the first, plain bands "looks not
+           good"). Wide sheets wrapped round an axis (their +Y) on the circle
+           of radius 1, from -Z round towards +X, spiralling a little,
+           flaring as they trail and cupped like a vortex blade. Their look
+           is a drawn texture (tools/vfx/wind_band_texture.py: a bright edge
+           over a dark line, a body fading to clear, streaks, a torn tail),
+           wrapped with u along the band (0 head, 1 tail) and v across it
+           (the image's top row on the band's upper, leading edge). Thin
+           closed shells, so both faces carry it.
   Wake     a roll's wake: five straight speed lines of uneven length lying flat
            (normal +Y), running from the origin back along +Z to z = 1.
   Mist     a flat SPIRAL of 18 streaks, radius 1 (normal +Y): air dragged
@@ -95,16 +95,22 @@ class Build:
     def __init__(self):
         self.bm = bmesh.new()
         self.shade = self.bm.faces.layers.float.new("shade")
+        self.uv = self.bm.loops.layers.uv.new("UVMap")
 
     def v(self, p):
         return self.bm.verts.new(TB(Vector(p)))
 
-    def quad(self, a, b, c, d, shade=1.0):
+    def quad(self, a, b, c, d, shade=1.0, uvs=None):
+        """A face; `uvs` gives each corner's texture coordinate (Blender's
+        UV space: v up)."""
         try:
             f = self.bm.faces.new((a, b, c, d))
         except ValueError:
             return
         f[self.shade] = shade
+        if uvs:
+            for loop, uv in zip(f.loops, uvs):
+                loop[self.uv].uv = uv
 
     def finish(self, name):
         bm = self.bm
@@ -228,49 +234,57 @@ def ribbons():
     ]
 
 
-def band(name, span, width, head, tail, rise, flare, cup, edge_width):
-    """A wind band round +Y and the bright stroke along its upper edge: the
-    band's middle runs round the circle of radius 1 from -Z towards +X over
-    `span`, rising `rise`, its radius growing by `flare` towards the tail;
-    `width` (along Y) swells from a point over `head` and runs out to a point
-    with `tail`; the lower edge sits `cup` further in. Returns (band, edge)."""
-    sheet, line = Build(), Build()
+BAND_ROWS = 4  # rows of quads across a band
+
+
+def band(name, span, width, rise, flare, cup):
+    """A wind band round +Y: its middle runs round the circle of radius 1
+    from -Z towards +X over `span`, rising `rise`, its radius growing by
+    `flare` towards the tail; `width` (along Y) narrows a little towards the
+    tail; the lower edge sits `cup` further in. A thin closed shell with the
+    texture's u along it and v across it on both faces."""
+    b = Build()
     up = Vector((0, 1, 0))
-    top_l, top_r, top_n = [], [], []
-    e_flat_l, e_flat_r, e_flat_n, e_up_l, e_up_r, e_up_n = [], [], [], [], [], []
-    for k in range(STEPS + 1):
-        u = k / STEPS
+    n = STEPS
+    outer, inner = [], []  # [k][j] verts of the two faces
+    for k in range(n + 1):
+        u = k / n
         out = arc_point(span * u, 1.0)
         r = 1 + flare * u
         y = rise * u
-        w = max(width * smooth(u / head) ** 0.7 * max(1 - u, 0) ** tail, 0.003)
-        upper = out * r + up * (y + w / 2)
-        lower = out * r * (1 - cup * w / max(width, 1e-6)) + up * (y - w / 2)
-        top_l.append(upper)
-        top_r.append(lower)
-        top_n.append(out)
-        ew = max(edge_width * min(1.0, w / (width * 0.35)), 0.002)
-        e_flat_l.append(upper + out * ew / 2)
-        e_flat_r.append(upper - out * ew / 2)
-        e_flat_n.append(up)
-        e_up_l.append(upper + up * ew * UPRIGHT / 2)
-        e_up_r.append(upper - up * ew * UPRIGHT / 2)
-        e_up_n.append(out)
-    strip(sheet, top_l, top_r, top_n, SHEET)
-    strip(line, e_flat_l, e_flat_r, e_flat_n, SHEET)
-    strip(line, e_up_l, e_up_r, e_up_n, SHEET)
-    return sheet.finish(name), line.finish(name + "Edge")
+        w = width * (1 - 0.45 * u)
+        row_o, row_i = [], []
+        for j in range(BAND_ROWS + 1):
+            t = j / BAND_ROWS  # 0 the upper (leading) edge, 1 the lower
+            p = out * r * (1 - cup * t) + up * (y + w / 2 - w * t)
+            row_o.append(b.v(p + out * SHEET))
+            row_i.append(b.v(p - out * SHEET))
+        outer.append(row_o)
+        inner.append(row_i)
+    for k in range(n):
+        u0, u1 = k / n, (k + 1) / n
+        for j in range(BAND_ROWS):
+            v0, v1 = 1 - j / BAND_ROWS, 1 - (j + 1) / BAND_ROWS  # Blender UVs: the top row of the image is v = 1
+            b.quad(outer[k][j], outer[k + 1][j], outer[k + 1][j + 1], outer[k][j + 1], uvs=((u0, v0), (u1, v0), (u1, v1), (u0, v1)))
+            b.quad(inner[k][j + 1], inner[k + 1][j + 1], inner[k + 1][j], inner[k][j], uvs=((u0, v1), (u1, v1), (u1, v0), (u0, v0)))
+        # The two long edges close the shell.
+        b.quad(inner[k][0], inner[k + 1][0], outer[k + 1][0], outer[k][0], uvs=((u0, 1), (u1, 1), (u1, 1), (u0, 1)))
+        last = BAND_ROWS
+        b.quad(outer[k][last], outer[k + 1][last], inner[k + 1][last], inner[k][last], uvs=((u0, 0), (u1, 0), (u1, 0), (u0, 0)))
+    for k in (0, n):  # and the two ends
+        for j in range(BAND_ROWS):
+            b.quad(outer[k][j], outer[k][j + 1], inner[k][j + 1], inner[k][j], uvs=((k / n, 1),) * 4)
+    return b.finish(name)
 
 
+# TODO: the game still runs asset v7 (plain Band1..3 + Band1..3Edge); upload this textured build only
+# together with RollWind spawning textured bands, once the user picks a style (artifact 5xhhyMeHi7qtW1S8y4tjzU).
 def bands():
-    out = []
-    for args in (
-        ("Band1", math.radians(240), 0.42, 0.12, 1.1, 0.35, 0.08, 0.12, 0.035),  # broad, rising
-        ("Band2", math.radians(190), 0.30, 0.15, 0.9, -0.25, -0.05, 0.18, 0.03),  # shorter, falling, deeper cup
-        ("Band3", math.radians(300), 0.22, 0.10, 1.4, 0.15, 0.12, 0.08, 0.028),  # long and thin, flaring out
-    ):
-        out.extend(band(*args))
-    return out
+    return [
+        band("Band1", math.radians(240), 0.95, 0.35, 0.08, 0.12),  # broad, rising (the gust texture)
+        band("Band2", math.radians(190), 0.70, -0.25, -0.05, 0.18),  # shorter, falling, deeper cup (streak)
+        band("Band3", math.radians(300), 0.50, 0.15, 0.12, 0.08),  # long and thinner, flaring out (streak)
+    ]
 
 
 def wake():
