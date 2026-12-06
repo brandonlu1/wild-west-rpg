@@ -25,12 +25,12 @@ local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
-local MESA_ASSETS = { -- Model asset ids of art/rocks/Mesas_<version>.glb
-	MesaHuge = 0,
-	MesaWide = 0,
-	MesaLong = 0,
-	Butte = 0,
-	LowButte = 0,
+local MESA_ASSETS = { -- Model asset ids of art/rocks/Mesas_<version>.glb (uploaded 2026-12-06)
+	MesaHuge = 76651190504835,
+	MesaWide = 92857877702854,
+	MesaLong = 82245771519402,
+	Butte = 92515541452874,
+	LowButte = 87376795016358,
 }
 local TAG = "Mesa"
 local EDGE_SAMPLES = 32 -- ground rays round each cliff line
