@@ -6,6 +6,7 @@
 anime_sky.png (sky.py); renders land in <review dir>/<renders subdir>/.
 """
 import json
+import math
 import subprocess
 import sys
 from pathlib import Path
@@ -33,7 +34,21 @@ def mesa_over_voxels(seed, x, z, hx, hz, height):
             "palette": "sandstone", "x": x, "z": z, "yaw": 0.0, "cover_voxels": True}
 
 
+def asset_mesa(x, z, level_half, scale, yaw=0.0):
+    """The RedMesa rock-kit asset (mountains.py) standing where a live voxel mesa is (centre and
+    level_half measured from the live terrain); the ground under it is levelled first."""
+    return {"kind": "asset", "glb": "landform/RedMesa.glb", "x": x, "z": z, "yaw": yaw, "scale": scale,
+            "level_half": level_half}
+
+
 MODEL_SETS = {
+    # RedMesa is about 546 x 486 x 125 studs with its apron; scaled toward each live mesa's footprint and top
+    "hollow_mesa_assets": [
+        asset_mesa(-1026, -1606, [358, 336], [1.3, 1.12, 1.38]),
+        asset_mesa(-544, -2048, [100, 254], [0.95, 1.09, 0.55], math.pi / 2),
+        asset_mesa(-80, -2026, [176, 304], [1.1, 1.25, 0.75], math.pi / 2),
+        asset_mesa(-72, -1252, [192, 158], [0.72, 0.9, 0.66]),
+    ],
     # territory.luau MESAS inside the Hollow Mesa region, Hollow Mesa itself first (WorldMap.Caves)
     "hollow_mesa": [
         mesa_over_voxels(1, -902, -1745, 230, 200, 110),
@@ -59,6 +74,8 @@ SPOTS = {
     "hollow_mesa_voxel": ("hollow_mesa", "-790,14,-1120", "-902,50,-1745", None),
     "hollow_mesa": ("hollow_mesa", "-790,14,-1120", "-902,50,-1745", "hollow_mesa"),
     "crater_salt": ("crater_salt", "2250,18,-350", "2419,40,-1250", None),
+    "hollow_mesa_assets": ("hollow_mesa", "-790,14,-1120", "-1000,60,-1606", "hollow_mesa_assets"),
+    "mesa_overview": ("hollow_mesa", "-420,70,-760", "-850,40,-1750", "hollow_mesa_assets"),
 }
 
 
@@ -94,7 +111,12 @@ def main():
                str(region), str(textures), str(out), cam, look_at, f"sky={sky}"]
         if model_set:
             models = review / "models" / f"{model_set}.json"
-            models.write_text(json.dumps(MODEL_SETS[model_set]))
+            specs = [dict(s, glb=str(review / s["glb"])) if "glb" in s else s for s in MODEL_SETS[model_set]]
+            missing = [s["glb"] for s in specs if "glb" in s and not Path(s["glb"]).exists()]
+            if missing:
+                raise FileNotFoundError(f"no asset {missing[0]}; make it with: blender.exe --background --factory-startup "
+                                        f"--python tools/terrain/mountains.py -- {missing[0]} only=RedMesa export")
+            models.write_text(json.dumps(specs))
             cmd.append(f"models={models}")
         if quick:
             cmd.append("quick")

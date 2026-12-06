@@ -8,8 +8,9 @@ both box-projected in world studs at each texture's studs-per-tile.
 Positions are Roblox world studs; "above" is studs over the terrain at that x, z. Blender gets (x, -z, y).
 Grass stays Roblox's own: it is drawn as the manifest's flat stand-in colours, with blade geometry
 near the camera standing in for Roblox's grass decoration. A region's "stones" are drawn as rocks.
-models= lists landform models (tools/terrain/landforms.py) to stand on the terrain:
-[{"kind", "seed", "half": [hx, hz], "height", "palette", "x", "z", "yaw"}].
+models= lists models to stand on the terrain: rock-kit exports {"kind": "asset", "glb", "x", "z",
+"yaw", "scale": [x, y, z]} or landforms.py shapes {"kind", "seed", "half", "height", "palette", "x", "z",
+"yaw"}; either may carry "level_half": [hx, hz] to level the ground under it first.
 """
 import json
 import math
@@ -66,6 +67,21 @@ cx, cz = region["centre"]
 step = size / n
 heights = np.array(region["heights"], dtype=np.float32)  # [row j along z, column i along x]
 mat_names = np.array(region["materials"])
+xs = cx - size / 2 + (np.arange(n) + 0.5) * step
+zs = cz - size / 2 + (np.arange(n) + 0.5) * step
+X, Z = np.meshgrid(xs, zs)
+
+# What the generator would do under a model: no voxel mesa left beneath it. Flat out to
+# LEVEL_INNER x the model's level_half, blending back to the old ground by LEVEL_OUTER.
+LEVEL_INNER, LEVEL_OUTER = 1.05, 1.3
+for spec in MODELS:
+    if "level_half" in spec:
+        lx, lz = spec["level_half"]
+        d = np.sqrt(((X - spec["x"]) / lx) ** 2 + ((Z - spec["z"]) / lz) ** 2)
+        base = float(heights[(d > LEVEL_OUTER) & (d < LEVEL_OUTER + 0.15)].min())
+        t = np.clip((d - LEVEL_INNER) / (LEVEL_OUTER - LEVEL_INNER), 0, 1)
+        heights = np.where(d < LEVEL_OUTER, base + (heights - base) * t * t * (3 - 2 * t), heights).astype(np.float32)
+        spec["base"] = base
 
 
 def ground_at(x, z):
@@ -82,9 +98,6 @@ def to_blender(x, above, z):
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
-xs = cx - size / 2 + (np.arange(n) + 0.5) * step
-zs = cz - size / 2 + (np.arange(n) + 0.5) * step
-X, Z = np.meshgrid(xs, zs)
 verts = np.stack([X, -Z, heights], axis=-1).reshape(-1, 3)
 I, J = np.meshgrid(np.arange(n - 1), np.arange(n - 1))
 a = (J * n + I).ravel()
@@ -430,8 +443,48 @@ for stone in region.get("stones", []):
     rock.rotation_euler = (0, 0, stone["yaw"])
     rock.data.materials.append(stone_mat)
 
-# ------------------------------------------------------------------ landform models
-if MODELS:
+# ------------------------------------------------------------------ models
+ROCK_KIT_TURN = math.pi  # tools/terrain/rocklib axes (Roblox x mirrored) are a half turn from this script's
+fogged = set()
+
+
+def add_fog(material):
+    if material.name in fogged:
+        return
+    fogged.add(material.name)
+    tree = material.node_tree
+    bsdf = next((nd for nd in tree.nodes if nd.type == "BSDF_PRINCIPLED"), None)
+    if bsdf is None:
+        return
+    for node in [nd for nd in tree.nodes if nd.type == "OUTPUT_MATERIAL"]:
+        tree.nodes.remove(node)
+    fog_wrap(tree, bsdf.outputs["BSDF"])
+
+
+def place_asset(spec):
+    """A rock-kit export (mountains.py ... only=<name> export), stood on its levelled ground.
+    scale is Roblox (x, y up, z)."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=str(Path(spec["glb"]).resolve()))
+    holder = bpy.data.objects.new(Path(spec["glb"]).stem, None)
+    scene.collection.objects.link(holder)
+    for obj in [o for o in bpy.data.objects if o not in before and o is not holder]:
+        if obj.parent is None:
+            obj.parent = holder
+        for slot in obj.material_slots:
+            if slot.material:
+                add_fog(slot.material)
+    sx, sy, sz = spec.get("scale", (1.0, 1.0, 1.0))
+    holder.location = (spec["x"], -spec["z"], spec["base"])
+    holder.rotation_euler = (0, 0, ROCK_KIT_TURN + spec.get("yaw", 0.0))
+    holder.scale = (sx, sz, sy)
+
+
+for spec in MODELS:
+    if spec["kind"] == "asset":
+        place_asset(spec)
+
+if any(spec["kind"] != "asset" for spec in MODELS):
     import landforms
 
     edge_angles = np.linspace(0, math.tau, 48, endpoint=False)
@@ -461,10 +514,10 @@ if MODELS:
                       half=[float(xs_in.max() - xs_in.min()) / 2 * 1.06 + 4, float(zs_in.max() - zs_in.min()) / 2 * 1.06 + 4])
         return dict(fitted, height=top - base_under(fitted) + 6)
 
-    for spec in MODELS:
+    for spec in [s for s in MODELS if s["kind"] != "asset"]:
         if spec.get("cover_voxels"):
             spec = fit_over_voxels(spec)
-        base = base_under(spec)
+        base = spec.get("base", base_under(spec))
         landform = landforms.build(spec)
         scene.collection.objects.link(landform)
         landform.location = (spec["x"], -spec["z"], base)

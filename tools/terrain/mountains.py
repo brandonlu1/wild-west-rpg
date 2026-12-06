@@ -315,6 +315,126 @@ def red_cliff():
     return out
 
 
+APRON_SHARE = 0.42  # share of a mesa's height buried in its slope of fallen rock
+APRON_SLOPE_DEG = 34  # about the angle loose rock rests at
+
+
+def mesa_blocks(hx, hz, height, seed):
+    """A red rock mesa: RedCliff's fluted buttresses closed into a ring round a
+    solid core, broken ledge bands, caprock slabs for the flat top and a broken
+    caprock rim, talus round the foot. hx, hz: half footprint of the cliff line;
+    the talus spreads about 35 studs further. User 2026-12-05: make the mesas
+    "look like the mesa and rock assets we built in blender"."""
+    rnd = random.Random(seed)
+    out = []
+    core_x, core_z = hx * 0.92, hz * 0.92
+
+    def rim(a):
+        """Point on the cliff line at angle a: boxy like territory.luau's mesas, with lobes and bays
+        so it never reads as a drum (seen in v1)."""
+        c, s = math.cos(a), math.sin(a)
+        r = (abs(c) ** 3 + abs(s) ** 3) ** (-1 / 3) * (1 + 0.16 * math.sin(2 * a + seed) + 0.11 * math.sin(5 * a + 3 * seed)
+                                                   + 0.05 * math.sin(9 * a + 2 * seed))
+        return r * hx * c, r * hz * s
+
+    def walk(step_of):
+        """Angles round the cliff line, spaced by arc length; step_of(k) gives each gap in studs."""
+        a, k = 0.0, 0
+        while a < 2 * math.pi:
+            yield k, a
+            x0, z0 = rim(a)
+            x1, z1 = rim(a + 1e-3)
+            a += step_of(k) / (math.hypot(x1 - x0, z1 - z0) / 1e-3)
+            k += 1
+
+    def facing(x, z):
+        """Outward direction and the yaw that puts a block's +Z outward (its X along the cliff)."""
+        out_dir = math.atan2(z, x)
+        return out_dir, 90 - math.degrees(out_dir)
+
+    widths = []
+    for k, a in walk(lambda k: widths[k] * 0.82):
+        w = rnd.uniform(10, 18)
+        widths.append(w)
+        x, z = rim(a)
+        out_dir, yaw = facing(x, z)
+        sector = 1 + 0.1 * math.sin(a + seed)  # the top dips toward one side, so it is not a level drum
+        h = height * sector * (rnd.uniform(0.66, 0.82) if k % 4 == 0 else rnd.uniform(0.9, 1.06))
+        reach = math.hypot(x, z) - 1 / math.sqrt((math.cos(out_dir) / core_x) ** 2 + (math.sin(out_dir) / core_z) ** 2)
+        d = max(rnd.uniform(18, 30), (reach + 6) / 2)  # deep enough that its back meets the core
+        out.append(Block(prism_planes(w / 2, d, rnd.randint(5, 7), seed + k, flare=-0.05, top=h / 2, bottom=-h / 2 - 6,
+                                      top_tilt=(rnd.uniform(-0.2, 0.2), rnd.uniform(-0.1, 0.1))),
+                         (x - math.cos(out_dir) * d, h / 2 - 3, z - math.sin(out_dir) * d),
+                         (rnd.uniform(-2, 2), yaw + rnd.uniform(-8, 8), rnd.uniform(-2, 2))))
+    out.append(Block(prism_planes(core_x, core_z, 16, seed + 500, flare=0.0, top=height * 0.47, bottom=-height * 0.47 - 6),
+                     (0, height * 0.47 - 3, 0)))  # the mass inside, so it reads as one rock
+    # the apron: a real mesa is a cliff band on top of a long slope of fallen rock (v1 was cliff to the ground)
+    apron_h = height * APRON_SHARE
+    run = apron_h / math.tan(math.radians(APRON_SLOPE_DEG))
+    for k, a in walk(lambda k: rnd.uniform(40, 60)):  # wide, overlapping pieces, so the slope reads as one skirt
+        x, z = rim(a)
+        out_dir, yaw = facing(x, z)
+        w = rnd.uniform(110, 150)
+        h = apron_h * rnd.uniform(0.9, 1.05)
+        out.append(Block(prism_planes(w / 2, run * 0.8, 10, seed + 600 + k, flare=-1.0 / math.tan(math.radians(APRON_SLOPE_DEG)),
+                                      top=h / 2, bottom=-h / 2 - 4),
+                         (x, h / 2 - 2, z), (0, yaw + rnd.uniform(-6, 6), 0)))
+        for j in range(rnd.randint(1, 3)):  # big fallen blocks resting on the apron
+            sz = rnd.uniform(8, 16)
+            r = rnd.uniform(0.2, 0.7) * run
+            out.append(Block(E((sz * 1.2, sz * 0.8, sz), 12, seed + 700 + k * 4 + j, (0.86, 1.0), jitter=0.3, chips=2),
+                             (x + math.cos(out_dir) * r + rnd.uniform(-20, 20), apron_h * (1 - r / run) * 0.9 + sz * 0.3,
+                              z + math.sin(out_dir) * r + rnd.uniform(-20, 20)),
+                             (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    for band, f in enumerate((0.72,)):  # one ledge band in the cliff, broken into lengths
+        lengths = []
+        for k, a in walk(lambda k: lengths[k] + rnd.uniform(4, 14)):
+            length = rnd.uniform(34, 60)
+            lengths.append(length)
+            if rnd.random() < 0.25:
+                continue
+            x, z = rim(a)
+            out_dir, yaw = facing(x, z)
+            inset = rnd.uniform(4, 10)
+            out.append(Block(E((length / 2, rnd.uniform(2.2, 3.4), rnd.uniform(6, 9)), 12, seed + 1000 + band * 400 + k,
+                               (0.92, 1.0), flat_top=0.85, flat_bottom=0.85, chips=2),
+                             (x - math.cos(out_dir) * inset, height * f + rnd.uniform(-4, 4), z - math.sin(out_dir) * inset),
+                             (0, yaw + rnd.uniform(-5, 5), rnd.uniform(-3, 3))))
+    for k, a in walk(lambda k: rnd.uniform(40, 60)):  # broken caprock along the rim
+        x, z = rim(a)
+        out_dir, yaw = facing(x, z)
+        out.append(Block(E((rnd.uniform(22, 30), 5, rnd.uniform(14, 18)), 16, seed + 2000 + k, (0.94, 1.0),
+                           flat_top=0.85, flat_bottom=0.85, chips=3),
+                         (x - math.cos(out_dir) * rnd.uniform(14, 20), height + rnd.uniform(-2, 2), z - math.sin(out_dir) * rnd.uniform(14, 20)),
+                         (0, yaw + rnd.uniform(-8, 8), 0)))  # flush or a little proud: v1's even overhang read as a lid
+    # a remnant butte on one side of the top: the next layer up, mostly worn away
+    ra = rnd.uniform(0, 2 * math.pi)
+    rx_, rz_ = rim(ra)
+    bh = height * 0.22
+    out.append(Block(prism_planes(hx * 0.3, hz * 0.26, 9, seed + 800, flare=-0.08, top=bh / 2, bottom=-bh / 2 - 6,
+                                  top_tilt=(rnd.uniform(-0.05, 0.05), rnd.uniform(-0.05, 0.05))),
+                     (rx_ * 0.45, height + bh / 2, rz_ * 0.45), (0, rnd.uniform(0, 360), 0)))
+    for gx in range(int(-hx * 0.8), int(hx * 0.8) + 1, 75):  # caprock slabs across the top
+        for gz in range(int(-hz * 0.8), int(hz * 0.8) + 1, 60):
+            out.append(Block(E((rnd.uniform(36, 48), 5, rnd.uniform(28, 36)), 16, seed + 3000 + gx * 7 + gz, (0.94, 1.0),
+                               flat_top=0.85, flat_bottom=0.85, chips=3),
+                             (gx + rnd.uniform(-12, 12), height + rnd.uniform(-2, 1), gz + rnd.uniform(-10, 10)),
+                             (0, rnd.uniform(0, 360), 0)))
+    for k, a in walk(lambda k: rnd.uniform(9, 16)):  # talus round the foot of the apron
+        x, z = rim(a)
+        out_dir, _ = facing(x, z)
+        sz = rnd.uniform(3, 11)
+        r = run * rnd.uniform(0.85, 1.25)
+        out.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, seed + 4000 + k, (0.86, 1.0), jitter=0.35, chips=2),
+                         (x + math.cos(out_dir) * r, sz * 0.4, z + math.sin(out_dir) * r),
+                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    return out
+
+
+def red_mesa():
+    return mesa_blocks(180, 150, 120, 1301)
+
+
 ROCKS = (
     # crack cell (x, y, z studs), crack amount, sand from (fraction of height), S paint scale, strata band height
     dict(name="GraniteTor", make=granite_tor, cell=(2.4, 3.0, 2.4), amount=0.55, sand_from=0.75, seed=31, S=1.6, palette=GRANITE),
@@ -330,6 +450,8 @@ ROCKS = (
          palette=GRANITE, tiles=(3, 3), open_bottom=True),
     dict(name="RedCliff", make=red_cliff, cell=(5.0, 12.0, 5.0), amount=0.45, sand_from=0.85, seed=39, S=3.5, strata=4.0,
          tiles=(4, 1), open_bottom=True),
+    dict(name="RedMesa", make=red_mesa, cell=(5.0, 12.0, 5.0), amount=0.45, sand_from=0.92, seed=42, S=3.5, strata=4.0,
+         tiles=(3, 3), open_bottom=True),
     dict(name="OreVein", make=ore_vein, cell=(1.4, 1.4, 1.4), amount=0.6, sand_from=1.5, seed=37, S=0.8),
 )
 ONLY = next((a.split("=", 1)[1].split(",") for a in ARGS[1:] if a.startswith("only=")), None)
@@ -391,7 +513,7 @@ if not ONLY or "OreVein" in ONLY:
     EXPORT.append(ore)
     OBJ["OreVeinOre"] = ore
 
-if not ONLY:
+if not ONLY or "export" in ARGS[1:]:  # "export" with only=: write just those, to a review path, not over Mountains.glb
     for o in scene.objects:
         o.select_set(o in EXPORT)
     bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
@@ -466,6 +588,10 @@ if DO_RENDER:
             dm.location = TB((-40.0, 0, -160.0))
             shoot("mountains_SierraPeak", (230.0, 110.0, -560.0), (0.0, 135.0, 0.0), 30, (1500, 1000))
             shoot("mountains_SierraPeak_foot", (-30.0, 6.0, -178.0), (10.0, 120.0, 0.0), 22, (1500, 1000))
+        elif name == "RedMesa":
+            dm.location = TB((-30.0, 0, -200.0))
+            shoot("mountains_RedMesa", (300.0, 120.0, -620.0), (0.0, 55.0, 0.0), 30, (1600, 900))
+            shoot("mountains_RedMesa_foot", (40.0, 6.0, -330.0), (0.0, 70.0, 0.0), 22, (1600, 900))  # outside the apron
         else:
             dm.location = TB((-20.0, 0, -80.0))
             shoot("mountains_RedCliff", (90.0, 55.0, -380.0), (0.0, 70.0, 0.0), 30, (1600, 900))
