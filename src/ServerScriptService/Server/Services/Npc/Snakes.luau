@@ -559,9 +559,7 @@ local function build(variant: string, options: Options): Npc?
 	end
 
 	npc.record = services.Entities.add(model, {
-		name = row.name,
-		level = row.level,
-		rank = row.rank,
+		type = kind.npcType,
 		maxHealth = row.health,
 		shapes = kind.hitboxes,
 		onDeath = function(record)
