@@ -58,6 +58,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Magazine = require(script.Parent.Magazine)
 local Guns = require(script.Parent.Parent.Tables.Guns)
 local TestKit = require(script.Parent.Parent.Tables.TestKit)
 
@@ -78,7 +79,7 @@ export type Spec = {
 	holsterSwapAt: number, -- the gun is back on the back
 	holds: number, -- rounds in a full magazine
 	reloadSeconds: number, -- how long a reload takes (Tables.Guns)
-	reloadClipSeconds: number, -- the reload clip's own length (played stretched to reloadSeconds)
+	reloadClipSpeed: number, -- the reload clip plays at this speed so it lasts reloadSeconds
 	fireSeconds: number, -- the shot clips' length
 	shotAt: number, -- the bullet leaves, seconds into the shot clip
 	shotInterval: number, -- the least time between two shots
@@ -181,7 +182,7 @@ function LongGun.spec(key: any): Spec?
 		holsterSwapAt = propTime(rows.holster, prop, "stow") or F.holsterSwapAt,
 		holds = gun.holds,
 		reloadSeconds = gun.reloadSeconds,
-		reloadClipSeconds = length("reload", F.seconds),
+		reloadClipSpeed = length("reload", F.seconds) / gun.reloadSeconds,
 		fireSeconds = fireSeconds,
 		shotAt = shots[1] or 0,
 		-- The design's rate, but never faster than the shot clip: a shot that
@@ -266,18 +267,13 @@ end
 -- Rounds in the carried gun's magazine (0 with none carried).
 function LongGun.loaded(character: Model): number
 	local spec = LongGun.of(character)
-	if spec == nil then
-		return 0
-	end
-	local loaded = character:GetAttribute("LongLoaded")
-	return if type(loaded) == "number" then loaded else spec.holds
+	return if spec then Magazine.loaded(character, Magazine.LONG, spec.holds) else 0
 end
 
 -- How many of the last signature's shots the magazine paid for.
 function LongGun.signatureShotsPaid(character: Model): number
 	local spec = LongGun.of(character)
-	local shots = character:GetAttribute("LongSigShots")
-	return if type(shots) == "number" then shots elseif spec then #spec.signatureShots else 0
+	return if spec then Magazine.shotsPaid(character, "LongSigShots", #spec.signatureShots) else 0
 end
 
 function LongGun.isReloading(character: Model, now: number): boolean
@@ -346,7 +342,7 @@ function LongGun.action(character: Model, now: number): (string?, number)
 	if LongGun.isReloading(character, now) then
 		-- In the clip's own time, so the props keep up with a stretched clip.
 		local elapsed = now - (character:GetAttribute("LongReloadAt") :: number)
-		return "reload", elapsed * spec.reloadClipSeconds / spec.reloadSeconds
+		return "reload", elapsed * spec.reloadClipSpeed
 	end
 	if LongGun.isSignature(character, now) then
 		return "signature", now - (LongGun.signatureAt(character) :: number)
@@ -371,25 +367,23 @@ end
 function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	local character: Model = rig.character
 	local spec = LongGun.of(character)
-	local stunned = character:GetAttribute("Stunned") == true
 
 	local reloadPressed = edge(character, rig.reloadAction, "LongReloadHeld")
 	local sigPressed = edge(character, rig.burstAction, "LongSigHeld")
 	local firePressed = edge(character, rig.fireAction, "LongFireHeld")
 
+	-- No gun carried: WeaponService already cleared its magazine when it changed.
+	if spec == nil then
+		return
+	end
+	local out = character:GetAttribute("LongOut") == true
+	local stunned = out and character:GetAttribute("Stunned") == true -- on the back, nothing to stop
+
 	-- A reload under way: once it has run, the magazine is full; the gun
 	-- going away or a stun cut it short with nothing loaded.
-	local reloadAt = character:GetAttribute("LongReloadAt") :: number?
-	if reloadAt ~= nil then
-		if spec and now - reloadAt >= spec.reloadSeconds then
-			character:SetAttribute("LongLoaded", spec.holds)
-			character:SetAttribute("LongReloadAt", nil)
-		elseif spec == nil or stunned or not LongGun.isOut(character) then
-			character:SetAttribute("LongReloadAt", nil)
-		end
-	end
+	local reloadAt = Magazine.settleReload(character, Magazine.LONG, now, spec.reloadSeconds, spec.holds, out and not stunned)
 
-	if spec == nil or not LongGun.isOut(character) then
+	if not out then
 		if character:GetAttribute("LongAiming") == true then
 			character:SetAttribute("LongAiming", false)
 		end
@@ -400,20 +394,21 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 
 	local lastShot = LongGun.firedAt(character)
 	local shotPlaying = lastShot ~= nil and now - lastShot < spec.fireSeconds
-	local loaded = LongGun.loaded(character)
+	local loaded = Magazine.loaded(character, Magazine.LONG, spec.holds)
 
 	-- Reload: on the press with rounds missing, or by itself when empty; not
 	-- while one is playing, a shot still is, or the signature.
 	if
-		((reloadPressed and loaded < spec.holds) or loaded <= 0)
+		Magazine.wantsReload(reloadPressed, loaded, spec.holds)
 		and canReload
 		and not shotPlaying
-		and not LongGun.isReloading(character, now)
+		and reloadAt == nil
 		and not LongGun.isSignature(character, now)
 	then
 		character:SetAttribute("LongReloadAt", now)
+		reloadAt = now
 	end
-	blocked = blocked or LongGun.isReloading(character, now)
+	blocked = blocked or reloadAt ~= nil
 
 	-- The signature: like a shot (not while blocked), once its cooldown has
 	-- run, firing as many of its shots as the magazine pays for.
@@ -425,11 +420,11 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 		and not LongGun.isSignature(character, now)
 		and LongGun.signatureLeft(character, now) <= 0
 	then
-		local shots = math.min(#spec.signatureShots, math.floor(loaded / spec.signatureRounds))
+		local shots = Magazine.paidShots(loaded, #spec.signatureShots, spec.signatureRounds)
 		if shots > 0 then
 			character:SetAttribute("LongSigAt", now)
 			character:SetAttribute("LongSigShots", shots)
-			character:SetAttribute("LongLoaded", loaded - shots * spec.signatureRounds)
+			Magazine.set(character, Magazine.LONG, loaded - shots * spec.signatureRounds)
 		end
 	end
 	blocked = blocked or LongGun.isSignature(character, now)
@@ -441,7 +436,7 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 
 	if firePressed and not blocked and loaded > 0 and (lastShot == nil or now - lastShot >= spec.shotInterval) then
 		character:SetAttribute("LongFireAt", now)
-		character:SetAttribute("LongLoaded", loaded - 1)
+		Magazine.set(character, Magazine.LONG, loaded - 1)
 	end
 end
 

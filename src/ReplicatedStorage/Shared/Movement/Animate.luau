@@ -442,7 +442,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	local armed = character:GetAttribute("Armed") == true and (queuedAt == nil or now >= queuedAt)
 	local fireAt = character:GetAttribute("FireAt") :: number?
 	local reloadAt = character:GetAttribute("ReloadAt") :: number?
-	local reloading = armed and Gun.isReloading(character, now)
+	local reloading = armed and reloadAt ~= nil and now - reloadAt < Gun.gun.reloadSeconds
 	local burstAt = character:GetAttribute("BurstAt") :: number?
 	local bursting = armed and burstAt ~= nil and now - burstAt < Config.BurstFire.seconds
 	local gunUp = armed
@@ -609,8 +609,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 			end
 		end
 		if LongGun.isReloading(character, now) then
-			local speed = long.reloadClipSeconds / long.reloadSeconds -- stretched to the gun's reload time
-			wantLong("reload", 1, speed, P.aim, F.aim, false, character:GetAttribute("LongReloadAt"))
+			wantLong("reload", 1, long.reloadClipSpeed, P.aim, F.aim, false, character:GetAttribute("LongReloadAt"))
 			longBusy = true
 		end
 		if LongGun.isSignature(character, now) then

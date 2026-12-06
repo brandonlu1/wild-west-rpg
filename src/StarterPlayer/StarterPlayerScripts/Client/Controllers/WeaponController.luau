@@ -237,7 +237,7 @@ local function updateLong(character: Model, now: number)
 	if sigAt and sigAt ~= lastSignature then
 		lastSignature = sigAt
 		if now - sigAt < 0.3 then
-			for i = 1, math.min(#spec.signatureShots, Movement.LongGun.signatureShotsPaid(character)) do
+			for i = 1, Movement.LongGun.signatureShotsPaid(character) do
 				table.insert(longDue, { at = sigAt + spec.signatureShots[i], signature = true, raised = true })
 			end
 		end
@@ -289,7 +289,7 @@ local function update()
 	if burstAt and burstAt ~= lastBurst then
 		lastBurst = burstAt
 		if now - burstAt < 0.3 then
-			for i = 1, math.min(#Config.BurstFire.shotsAt, Movement.Gun.burstShots(character)) do
+			for i = 1, Movement.Gun.burstShots(character) do
 				table.insert(due, { at = burstAt + Config.BurstFire.shotsAt[i], prop = "GunProp", raised = true })
 			end
 		end

@@ -225,6 +225,6 @@ return function(t)
 		longStep(rig, 1, false, true)
 		local action, seconds = LongGun.action(rig.character, 1 + spec.reloadSeconds / 2)
 		expect.equal(action, "reload")
-		expect.near(seconds, spec.reloadClipSeconds / 2)
+		expect.near(seconds, spec.reloadSeconds / 2 * spec.reloadClipSpeed)
 	end)
 end

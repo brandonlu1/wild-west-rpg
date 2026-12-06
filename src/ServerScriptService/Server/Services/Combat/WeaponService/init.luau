@@ -28,7 +28,7 @@
 	private Ledger, one per gun slot), refilled only when the server's own
 	simulation ran a reload (its ReloadAt / LongReloadAt). A shot is turned
 	away when the magazine is empty, during a reload, or while the shooter
-	is Stunned (StatusEffects). A signature's shot spends the gun's
+	is stunned (StatusEffects.isStunned). A signature's shot spends the gun's
 	`signature.rounds`. Carrying a different long gun starts it full.
 
 	Long guns (key 2, 2026-12-02). Which one a character carries is its
@@ -65,7 +65,7 @@ local Ledger = require(script.Ledger)
 
 local WeaponService = {}
 
-WeaponService.Needs = { "HitCheck", "Projectiles", "Inventory", "Entities" }
+WeaponService.Needs = { "HitCheck", "Projectiles", "Inventory", "Entities", "StatusEffects" }
 
 local NEAR = 12 -- studs: the aim ray must start this close to the shooter
 local MIN_GAP = 0.12 -- seconds: the least time between two shots from one player
@@ -93,6 +93,7 @@ end
 -- One long-gun shot (see the header for the checks).
 local function onLongFire(
 	player: Player,
+	book: Book,
 	character: Model,
 	root: BasePart,
 	origin: Vector3,
@@ -122,10 +123,6 @@ local function onLongFire(
 		directions[i] = d.Unit
 	end
 
-	local book = books[player]
-	if book == nil then
-		return
-	end
 	local now = os.clock()
 	if signature then
 		local current = signatures[player]
@@ -140,7 +137,7 @@ local function onLongFire(
 		if c.shots >= math.max(1, #spec.signatureShots) or now - (lastShot[player] or 0) < MIN_GAP then
 			return
 		end
-		if not Ledger.spend(book.long, time(), spec.signatureRounds, spec.reloadSeconds, spec.holds) then
+		if not Ledger.spend(book.long, time(), spec.signatureRounds) then
 			return
 		end
 		c.shots += 1
@@ -148,7 +145,7 @@ local function onLongFire(
 		if now - (lastLong[player] or 0) < (gun.minGap or MIN_GAP) then
 			return
 		end
-		if not Ledger.spend(book.long, time(), 1, spec.reloadSeconds, spec.holds) then
+		if not Ledger.spend(book.long, time(), 1) then
 			return
 		end
 		lastLong[player] = now
@@ -205,26 +202,23 @@ local function onFire(player: Player, origin: any, direction: any, pellets: any,
 	if character == nil or root == nil or not root:IsA("BasePart") then
 		return
 	end
-	if character:GetAttribute("Stunned") == true then
+	local book = books[player]
+	if book == nil or services.StatusEffects.isStunned(player) then
 		return
 	end
 	if pellets ~= nil then
 		-- A long gun's shot (key 2).
-		onLongFire(player, character, root, origin, direction.Unit, pellets, signature == true)
+		onLongFire(player, book, character, root, origin, direction.Unit, pellets, signature == true)
 		return
 	end
 	if not Movement.Equip.isArmed(character) or (origin - root.Position).Magnitude > NEAR then
 		return
 	end
 	local now = os.clock()
-	local book = books[player]
-	if book == nil or now - (lastShot[player] or 0) < MIN_GAP then
+	if now - (lastShot[player] or 0) < MIN_GAP or not Ledger.spend(book.pistol, time(), 1) then
 		return
 	end
 	local gun = Movement.Gun.gun
-	if not Ledger.spend(book.pistol, time(), 1, gun.reloadSeconds, gun.holds) then
-		return
-	end
 	lastShot[player] = now
 
 	direction = direction.Unit
@@ -267,6 +261,12 @@ local function carried(player: Player): string?
 	return nil
 end
 
+-- A full magazine for the long gun `key` (an empty one when nothing is carried).
+local function longMagazine(key: string?): Ledger.Mag
+	local spec = Movement.LongGun.spec(key)
+	return if spec then Ledger.new(spec.holds, spec.reloadSeconds) else Ledger.new(0, 0)
+end
+
 local function mirrorLongGun(player: Player)
 	local character = player.Character
 	if character == nil then
@@ -287,9 +287,8 @@ local function mirrorLongGun(player: Player)
 	character:SetAttribute("LongLoaded", nil)
 	character:SetAttribute("LongGun", key)
 	local book = books[player]
-	local spec = Movement.LongGun.spec(key)
 	if book then
-		book.long = Ledger.new(if spec then spec.holds else 0)
+		book.long = longMagazine(key)
 	end
 end
 
@@ -307,38 +306,31 @@ end
 -- reloads feed the count.
 local function openBook(player: Player, character: Model)
 	closeBook(player)
-	local pistol = Movement.Gun.gun
-	local book: Book = { pistol = Ledger.new(pistol.holds), long = Ledger.new(0), connections = {} }
-	books[player] = book
 	mirrorLongGun(player)
-	local spec = Movement.LongGun.of(character)
-	book.long = Ledger.new(if spec then spec.holds else 0)
+	local pistol = Movement.Gun.gun
+	local book: Book = {
+		pistol = Ledger.new(pistol.holds, pistol.reloadSeconds),
+		long = longMagazine(character:GetAttribute("LongGun") :: string?),
+		connections = {},
+	}
+	books[player] = book
 
-	local function follow(attribute: string, mag: () -> Ledger.Mag, sizes: () -> (number, number))
+	-- The server's simulation starting and ending each slot's reloads.
+	local function follow(attribute: string, slot: "pistol" | "long")
 		table.insert(
 			book.connections,
 			character:GetAttributeChangedSignal(attribute):Connect(function()
 				local at = character:GetAttribute(attribute)
 				if type(at) == "number" then
-					Ledger.reloadStarted(mag(), at)
+					Ledger.reloadStarted(book[slot], at)
 				else
-					local seconds, holds = sizes()
-					Ledger.reloadStopped(mag(), time(), seconds, holds)
+					Ledger.reloadStopped(book[slot], time())
 				end
 			end)
 		)
 	end
-	follow("ReloadAt", function()
-		return book.pistol
-	end, function()
-		return pistol.reloadSeconds, pistol.holds
-	end)
-	follow("LongReloadAt", function()
-		return book.long
-	end, function()
-		local carried = Movement.LongGun.of(character)
-		return if carried then carried.reloadSeconds else 0, if carried then carried.holds else 0
-	end)
+	follow("ReloadAt", "pistol")
+	follow("LongReloadAt", "long")
 end
 
 local function watchPlayer(player: Player)

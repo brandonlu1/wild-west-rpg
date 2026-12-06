@@ -39,6 +39,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Magazine = require(script.Parent.Magazine)
 local Guns = require(script.Parent.Parent.Tables.Guns)
 
 local Gun = {}
@@ -52,8 +53,7 @@ end
 
 -- Rounds in the magazine.
 function Gun.loaded(character: Model): number
-	local loaded = character:GetAttribute("Loaded")
-	return if type(loaded) == "number" then loaded else Gun.gun.holds
+	return Magazine.loaded(character, Magazine.PISTOL, Gun.gun.holds)
 end
 
 -- The speed the reload clip plays at so it lasts the gun's reloadSeconds.
@@ -63,8 +63,7 @@ end
 
 -- How many of the last Burst Fire's shots the magazine paid for.
 function Gun.burstShots(character: Model): number
-	local shots = character:GetAttribute("BurstShots")
-	return if type(shots) == "number" then shots else #Config.BurstFire.shotsAt
+	return Magazine.shotsPaid(character, "BurstShots", #Config.BurstFire.shotsAt)
 end
 
 -- The time of the last shot, or nil if this character never fired.
@@ -115,19 +114,12 @@ end
 function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	local character: Model = rig.character
 	local holds = Gun.gun.holds
-	local stunned = character:GetAttribute("Stunned") == true
+	local armed = character:GetAttribute("Armed") == true
+	local stunned = armed and character:GetAttribute("Stunned") == true -- holstered, nothing to stop
 
 	-- A reload under way: once it has run, the magazine is full; the pistols
 	-- going away or a stun cut it short with nothing loaded.
-	local reloadAt = character:GetAttribute("ReloadAt") :: number?
-	if reloadAt ~= nil then
-		if now - reloadAt >= Gun.gun.reloadSeconds then
-			character:SetAttribute("Loaded", holds)
-			character:SetAttribute("ReloadAt", nil)
-		elseif stunned or character:GetAttribute("Armed") ~= true then
-			character:SetAttribute("ReloadAt", nil)
-		end
-	end
+	local reloadAt = Magazine.settleReload(character, Magazine.PISTOL, now, Gun.gun.reloadSeconds, holds, armed and not stunned)
 	blocked = blocked or stunned
 	canReload = canReload and not stunned
 
@@ -139,19 +131,19 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 		character:SetAttribute("ReloadHeld", reloadHeld)
 	end
 	local loaded = Gun.loaded(character)
-	local wanted = (reloadHeld and not reloadWasHeld and loaded < holds) or loaded <= 0
 	if
-		wanted
+		Magazine.wantsReload(reloadHeld and not reloadWasHeld, loaded, holds)
 		and canReload
-		and not Gun.isReloading(character, now)
+		and reloadAt == nil
 		and not Gun.isBursting(character, now)
 	then
 		local lastShot = Gun.firedAt(character)
 		if lastShot == nil or now - lastShot >= Config.Gun.fireSeconds then
 			character:SetAttribute("ReloadAt", now)
+			reloadAt = now
 		end
 	end
-	blocked = blocked or Gun.isReloading(character, now)
+	blocked = blocked or reloadAt ~= nil
 
 	-- Burst Fire: on the press, like a shot (not while blocked), once the
 	-- cooldown has run and any shot still playing has finished.
@@ -160,17 +152,17 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	if burstHeld ~= burstWasHeld then
 		character:SetAttribute("BurstHeld", burstHeld)
 	end
-	if burstHeld and not burstWasHeld and not blocked and Config.Clips.burst ~= nil and loaded > 0 then
+	local burstShots = Magazine.paidShots(loaded, #Config.BurstFire.shotsAt, 1)
+	if burstHeld and not burstWasHeld and not blocked and Config.Clips.burst ~= nil and burstShots > 0 then
 		local lastBurst = Gun.burstAt(character)
 		local lastShot = Gun.firedAt(character)
 		if
 			(lastBurst == nil or now - lastBurst >= Config.BurstFire.cooldown)
 			and (lastShot == nil or now - lastShot >= Config.Gun.fireSeconds)
 		then
-			local shots = math.min(#Config.BurstFire.shotsAt, loaded)
 			character:SetAttribute("BurstAt", now)
-			character:SetAttribute("BurstShots", shots)
-			character:SetAttribute("Loaded", loaded - shots)
+			character:SetAttribute("BurstShots", burstShots)
+			Magazine.set(character, Magazine.PISTOL, loaded - burstShots)
 		end
 	end
 	blocked = blocked or Gun.isBursting(character, now)
@@ -190,7 +182,7 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 		local firedAt = Gun.firedAt(character)
 		if firedAt == nil or now - firedAt >= Config.Gun.shotInterval then
 			character:SetAttribute("FireAt", now)
-			character:SetAttribute("Loaded", loaded - cost)
+			Magazine.set(character, Magazine.PISTOL, loaded - cost)
 		end
 	end
 end

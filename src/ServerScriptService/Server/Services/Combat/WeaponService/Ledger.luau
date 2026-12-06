@@ -24,13 +24,16 @@ Ledger.RACE = 0.2 -- seconds a shot may race the server's simulation at a reload
 local STEP = 0.1 -- seconds: a reload the simulation ends this close to its full time ran its course
 
 export type Mag = {
+	holds: number, -- rounds in a full magazine
+	seconds: number, -- how long a reload takes
 	rounds: number, -- left in the magazine
 	reloadStart: number?, -- time() the server's simulation began the reload under way
 	owed: number, -- rounds taken on credit against that reload's refill
 }
 
-function Ledger.new(holds: number): Mag
-	return { rounds = holds, reloadStart = nil, owed = 0 }
+-- A full magazine of `holds` rounds that takes `seconds` to reload.
+function Ledger.new(holds: number, seconds: number): Mag
+	return { holds = holds, seconds = seconds, rounds = holds, reloadStart = nil, owed = 0 }
 end
 
 function Ledger.reloadStarted(mag: Mag, at: number)
@@ -39,11 +42,11 @@ function Ledger.reloadStarted(mag: Mag, at: number)
 end
 
 -- The simulation cleared its reload at `now`: full (less any credit) if it
--- ran `seconds`, else cut short, with the credit still spent.
-function Ledger.reloadStopped(mag: Mag, now: number, seconds: number, holds: number)
+-- ran its time, else cut short, with the credit still spent.
+function Ledger.reloadStopped(mag: Mag, now: number)
 	local start = mag.reloadStart
-	if start ~= nil and now >= start + seconds - STEP then
-		mag.rounds = holds - mag.owed
+	if start ~= nil and now >= start + mag.seconds - STEP then
+		mag.rounds = mag.holds - mag.owed
 	else
 		mag.rounds = math.max(0, mag.rounds - mag.owed)
 	end
@@ -53,14 +56,14 @@ end
 
 -- A shot at `now` that spends `cost` rounds. Returns whether the magazine
 -- allows it, and why not.
-function Ledger.spend(mag: Mag, now: number, cost: number, seconds: number, holds: number): (boolean, string?)
+function Ledger.spend(mag: Mag, now: number, cost: number): (boolean, string?)
 	local start = mag.reloadStart
 	if start ~= nil and now > start + Ledger.RACE then
-		if now < start + seconds - Ledger.RACE then
+		if now < start + mag.seconds - Ledger.RACE then
 			return false, "reloading"
 		end
 		-- The reload is ending; the server's step will say so in a moment.
-		if mag.owed + cost > holds then
+		if mag.owed + cost > mag.holds then
 			return false, "empty"
 		end
 		mag.owed += cost

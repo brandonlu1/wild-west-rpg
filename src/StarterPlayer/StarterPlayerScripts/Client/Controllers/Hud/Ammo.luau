@@ -37,9 +37,9 @@ local function magazineOf(character: Model): (number?, number?)
 	if Movement.Equip.isArmed(character) then
 		return Movement.Gun.loaded(character), Movement.Gun.gun.holds
 	end
-	local long = if Movement.LongGun.isOut(character) then Movement.LongGun.of(character) else nil
-	if long then
-		return Movement.LongGun.loaded(character), long.holds
+	local long = Movement.LongGun.of(character)
+	if long and character:GetAttribute("LongOut") == true then
+		return Movement.Magazine.loaded(character, Movement.Magazine.LONG, long.holds), long.holds
 	end
 	return nil, nil
 end
