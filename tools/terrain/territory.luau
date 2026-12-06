@@ -27,14 +27,16 @@
 	only land the Old West had. The plan: claude.ai/artifact/3RNZizXW5B4ATNo86qUd4G.
 
 	The map sits so the Dustwater already built is where the doc puts it, on
-	the Sweetwater River at the west edge of the Salt Flats. Only Dustwater's
-	footprint (its buildings and sample track) stays flat at y = 0 (DUSTWATER).
-	Shared places (the Dead Man's Zone, Hollow Mesa and its cave) come from
-	Shared/Tables/WorldMap, which this tool requires, so sync it first.
+	the Sweetwater River at the west edge of the Salt Flats. Every town is a
+	"town flat" (WorldMap.Towns, shaped by Shared/Util/TownGround): Dustwater
+	level at y = 0 where it is built, the rest fitted to the land by
+	tools/terrain/town_sites.py. Shared places (the Dead Man's Zone, the towns,
+	Hollow Mesa and its cave) come from Shared/Tables/WorldMap, which this tool
+	requires, so sync it (and TownGround) first.
 
 	HOW: like Roblox's own terrain generator: a noise height field per biome,
 	blended at the borders, landforms stamped on top (mesas, the crater, the
-	canyon, salt flats, dunes, the nest pit, town pads, roads), rivers and
+	canyon, salt flats, dunes, the nest pit, town flats, roads), rivers and
 	lakes carved last, written 256 studs at a time with WriteVoxels. The
 	terrain is a shell: each chunk is solid from a little below its lowest
 	point up to the surface, nothing deeper (less memory; nothing sees under).
@@ -87,6 +89,7 @@ local function freshRequire(module)
 	return result
 end
 local WorldMap = freshRequire(game:GetService("ReplicatedStorage").Shared.Tables.WorldMap)
+local TownGround = freshRequire(game:GetService("ReplicatedStorage").Shared.Util.TownGround)
 
 local SIZE = 12288
 local CX, CZ = 1380, -692 -- the map's middle (the launch region's middle)
@@ -185,7 +188,7 @@ end
 
 -- what the current chunk can touch (cullFor sets it; ALL, below, covers the whole map)
 local F
--- sample() sets it: ground() leaves the town sites and Dustwater's footprint natural
+-- sample() sets it: ground() leaves the towns' ground natural (homes keep their pads)
 local TOWNS_NATURAL = false
 
 -- ---------------------------------------------------------------- biomes
@@ -428,14 +431,19 @@ local function biome(x, z)
 end
 
 -- ---------------------------------------------------------------- landforms
--- Dustwater's footprint (its buildings and sample track), kept flat at y = 0
-local DUSTWATER = { x0 = -230, x1 = 1060, z0 = -220, z1 = 210, fall = 200 }
-
-local function rectDist(x, z, r)
-	local dx = math.max(r.x0 - x, 0, x - r.x1)
-	local dz = math.max(r.z0 - z, 0, z - r.z1)
-	return math.sqrt(dx * dx + dz * dz)
+-- Town flats (user, 2026-12-06: towns lie on the land, not on platforms; "as long as its flat and
+-- looks natural"). Each town's ground is its fitted level (TownGround.levelAt) inside its wandering
+-- edge, eased back into the land: slowly where it raised the ground, so no bank looks built; sooner
+-- where it cut into rising land, so a hill still rises close to town.
+local TOWNS = {}
+for _, town in WorldMap.Towns do
+	table.insert(TOWNS, town)
 end
+local TOWN_FILL_BLEND = 400 -- studs from the edge back to the land where the town raised it
+local TOWN_CUT_BLEND = 160 -- ... and where it cut into rising land
+local TOWN_WORN_IN = 100 -- an unbuilt town's worn ground: solid this far inside its edge ...
+local TOWN_WORN_OUT = 40 -- ... thinning out in patches to this far outside
+local TOWN_WORN_GRAIN = 24 -- studs: the size of the worn patches
 
 -- Dunes at the pan's south-east corner (launch render 1090..1260, 980..1170)
 local DUNES = { cx = 2770, cz = 410, rx = 330, rz = 320 }
@@ -458,19 +466,8 @@ local CANYON_REACH = CANYON_CLIFF + CANYON_WALL[2] + 6
 -- The Scorpion Queen's nest: a pit in the pan (launch render 780,1105)
 local PIT = { x = 1614, z = 495, r = 48, depth = 34 }
 
--- Town sites for the regions to come, flattened (territory render labels)
-local PADS = {
-	{ "Longhorn", T(238, 672), 240 },
-	{ "Elkhorn", T(210, 322), 220 },
-	{ "Boot Hill", T(686, 196), 230 },
-	{ "Bonanza", T(1078, 266), 220 },
-	{ "Meridian City", T(952, 672), 300 },
-	{ "San Lazaro", T(616, 1260), 250 },
-	{ "Perdition", T(215, 1190), 200 },
-	{ "Fort Ransom", T(1022, 1162), 240 },
-	{ "Waystation", { -95, 800 }, 110 },
-	{ "Relay station", L(1134, 742), 120 },
-}
+-- Flat pads: monster homes and the demo arenas (towns are town flats, above)
+local PADS = {}
 -- Monster homes (WorldMap Homes): flat pads for the dens and boss arenas
 for name, home in WorldMap.Homes do
 	table.insert(PADS, { "Home:" .. name, { home.x, home.z }, home.radius })
@@ -488,24 +485,21 @@ do
 		end
 	end
 end
--- Dirt roads between them (caravan routes)
-local function P(name)
-	for _, p in PADS do
-		if p[1] == name then
-			return p[2]
-		end
-	end
-	error(name)
+-- Dirt roads between the towns (caravan routes), to each town's middle
+local function P(key)
+	local town = WorldMap.Towns[key]
+	assert(town, "a road goes to a town WorldMap.Towns doesn't have: " .. key)
+	return { town.x, town.z }
 end
 local ROADS = {
-	{ { 335, 60 }, { 1500, -300 }, P("Relay station"), P("Meridian City") },
+	{ { 335, 60 }, { 1500, -300 }, P("RelayStation"), P("MeridianCity") },
 	{ { -175, 60 }, { -1200, -500 }, P("Longhorn"), { -2850, -2600 }, P("Elkhorn") },
-	{ { 100, -470 }, { 330, -2100 }, { 700, -3500 }, P("Boot Hill") },
-	{ { 100, 770 }, P("Waystation"), { 200, 2400 }, P("San Lazaro") },
-	{ P("San Lazaro"), { -1200, 3900 }, P("Perdition") },
-	{ P("San Lazaro"), { 2400, 3600 }, P("Fort Ransom") },
-	{ P("Meridian City"), { 4300, -2600 }, P("Bonanza") },
-	{ P("Meridian City"), { 4100, 1200 }, P("Fort Ransom") },
+	{ { 100, -470 }, { 330, -2100 }, { 700, -3500 }, P("BootHill") },
+	{ { 100, 770 }, P("Waystation"), { 200, 2400 }, P("SanLazaro") },
+	{ P("SanLazaro"), { -1200, 3900 }, P("Perdition") },
+	{ P("SanLazaro"), { 2400, 3600 }, P("FortRansom") },
+	{ P("MeridianCity"), { 4300, -2600 }, P("Bonanza") },
+	{ P("MeridianCity"), { 4100, 1200 }, P("FortRansom") },
 }
 local ROAD_HALF = 9
 
@@ -586,7 +580,7 @@ end
 -- What ground() looks at: everything (ALL) when tracing the rivers, only what
 -- is near the current chunk while writing (cullFor), so a column checks a few
 -- features instead of every road and mesa on the map.
-local ALL = { mesas = MESAS, pads = PADS, roads = {}, crater = true, canyon = true, pit = true, dunes = true }
+local ALL = { mesas = MESAS, pads = PADS, towns = TOWNS, roads = {}, crater = true, canyon = true, pit = true, dunes = true }
 for _, r in ROADS do
 	for i = 1, #r - 1 do
 		table.insert(ALL.roads, { r[i], r[i + 1] })
@@ -601,7 +595,7 @@ local function boxHit(x0, z0, x1, z1, bx0, bz0, bx1, bz1)
 	return x1 >= bx0 and x0 <= bx1 and z1 >= bz0 and z0 <= bz1
 end
 local function cullFor(x0, z0, x1, z1)
-	local f = { mesas = {}, pads = {}, roads = {} }
+	local f = { mesas = {}, pads = {}, towns = {}, roads = {} }
 	for _, m in MESAS do
 		if boxHit(x0, z0, x1, z1, m[1] - m[3] * 1.6, m[2] - m[4] * 1.6, m[1] + m[3] * 1.6, m[2] + m[4] * 1.6) then
 			table.insert(f.mesas, m)
@@ -611,6 +605,12 @@ local function cullFor(x0, z0, x1, z1)
 		local r = p[3] + 230
 		if boxHit(x0, z0, x1, z1, p[2][1] - r, p[2][2] - r, p[2][1] + r, p[2][2] + r) then
 			table.insert(f.pads, p)
+		end
+	end
+	for _, t in TOWNS do
+		local r = TownGround.reach(t) + TOWN_FILL_BLEND + 8
+		if boxHit(x0, z0, x1, z1, t.x - r, t.z - r, t.x + r, t.z + r) then
+			table.insert(f.towns, t)
 		end
 	end
 	for _, s in ALL.roads do
@@ -782,23 +782,33 @@ local function ground(x, z)
 			end
 		end
 	end
-	if not TOWNS_NATURAL then
-		-- Town pads
-		for _, p in F.pads do
-			local d = math.sqrt((x - p[2][1]) ^ 2 + (z - p[2][2]) ^ 2)
-			if d < p[3] + 220 and p.h then
-				h = lerp(h, p.h, ss(p[3] + 220, p[3], d))
-				if d < p[3] then
-					top, fixedTop = if noise(x / 40, z / 40, 18.8) > 0.1 then GROUND else SAND, true
-				end
+	-- Monster homes' and demo arenas' pads
+	for _, p in F.pads do
+		local d = math.sqrt((x - p[2][1]) ^ 2 + (z - p[2][2]) ^ 2)
+		if d < p[3] + 220 and p.h then
+			h = lerp(h, p.h, ss(p[3] + 220, p[3], d))
+			if d < p[3] then
+				top, fixedTop = if noise(x / 40, z / 40, 18.8) > 0.1 then GROUND else SAND, true
 			end
 		end
-		-- Dustwater's footprint (wins over everything above)
-		local fd = rectDist(x, z, DUSTWATER)
-		if fd < DUSTWATER.fall then
-			h = lerp(h, 0, ss(DUSTWATER.fall, 0, fd))
-			if fd <= 0 then
-				top, fixedTop = SAND, true
+	end
+	-- Town flats (win over everything above)
+	if not TOWNS_NATURAL then
+		for _, t in F.towns do
+			local out = TownGround.outside(t, x, z)
+			if out < TOWN_FILL_BLEND then
+				local level = TownGround.levelAt(t, x, z)
+				h = lerp(level, h, ss(0, if h > level then TOWN_CUT_BLEND else TOWN_FILL_BLEND, out))
+				local paint = if out < 0 then TownGround.paintAt(t, x, z) else nil
+				if paint then
+					top, fixedTop = if paint == "street" then DIRT_ROAD else HARDPAN, true -- yards and the rail bed: hardpan
+				elseif not t.ground then
+					-- an unbuilt town's trodden ground; a built one shows its own streets and yards
+					local worn = ss(TOWN_WORN_OUT, -TOWN_WORN_IN, out)
+					if noise(x / TOWN_WORN_GRAIN, z / TOWN_WORN_GRAIN, 21.7) < worn - 0.5 then
+						top, fixedTop = if top == SAND or top == SALT then HARDPAN else GROUND, true
+					end
+				end
 			end
 		end
 	end
@@ -817,9 +827,6 @@ end
 -- pad heights: the ground at each pad's middle
 for _, p in PADS do
 	p.h = (biome(p[2][1], p[2][2]))
-	if p[1] == "Relay station" then
-		p.h = 0 -- level with the salt pan
-	end
 end
 
 -- ---------------------------------------------------------------- water: profiles
@@ -1397,7 +1404,7 @@ local function props()
 									local a = k / 12 * 2 * math.pi
 									local px, pz = at.X + math.cos(a) * ring * 30, at.Z + math.sin(a) * ring * 30
 									local h2 = groundHit(px, pz)
-									if h2 and h2.Normal.Y > 0.85 and rectDist(px, pz, DUSTWATER) > r + 20 and not wetNear(px, pz, r * 0.8) then
+									if h2 and h2.Normal.Y > 0.85 and not TownGround.near(px, pz, r + 20, WorldMap.Towns) and not wetNear(px, pz, r * 0.8) then
 										x, z, found = px, pz, true
 										break
 									end
@@ -1466,15 +1473,16 @@ local function props()
 		if not inOld and math.abs(x) < OLD and math.abs(z) < OLD then
 			return skip("old baseplate area")
 		end
-		if rectDist(x, z, DUSTWATER) < r + 40 then
-			return skip("Dustwater")
+		local town = TownGround.near(x, z, r + 40, WorldMap.Towns)
+		if town then
+			return skip(town.name)
 		end
 		if select(2, biome(x, z)) == SALTLAND then
 			return skip("salt pan")
 		end
 		for _, p in F.pads do
 			if math.sqrt((x - p[2][1]) ^ 2 + (z - p[2][2]) ^ 2) < p[3] + r + 30 then
-				return skip("town site")
+				return skip("a home's pad")
 			end
 		end
 		for _, s in F.roads do

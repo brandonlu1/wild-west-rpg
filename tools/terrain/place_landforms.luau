@@ -96,6 +96,7 @@ local STONE_SCALE = NumberRange.new(0.8, 1.5)
 local OUTCROP_RISE = 20 -- studs a bank must climb within OUTCROP_PROBE of the water for a rock outcrop
 local OUTCROP_PROBE = 50
 local OUTCROP_SPACING = 160 -- studs between outcrops
+local TOWN_CLEAR = 60 -- studs round a town's ground left without stones or outcrops, so the town reaches its water
 local OUTCROP_SET = 24 -- studs up the bank from the waterline an outcrop's cliff line stands
 
 local NL = string.char(10) -- not a backslash escape: the MCP bridge unescapes code once more
@@ -115,6 +116,7 @@ local function freshRequire(module: ModuleScript)
 end
 
 local WorldMap = freshRequire(ReplicatedStorage.Shared.Tables.WorldMap)
+local TownGround = freshRequire(ReplicatedStorage.Shared.Util.TownGround)
 local rng = Random.new(20261206) -- fixed, so a re-run lays the same map
 
 -- ---------------------------------------------------------------- the kit
@@ -629,7 +631,7 @@ local function placeWaterlines(stoneFolder: Folder, cliffFolder: Folder)
 		task.wait()
 	end
 	local stoneCells, outcrops = {}, {}
-	local stones, rocks = 0, 0
+	local stones, rocks, townShores = 0, 0, 0
 	-- a fixed shuffle, so a re-run lays the same stones
 	for i = #shores, 2, -1 do
 		local j = rng:NextInteger(1, i)
@@ -639,6 +641,10 @@ local function placeWaterlines(stoneFolder: Folder, cliffFolder: Folder)
 		local edge = shore.edge
 		local out = shoreOut(edge)
 		if not out then
+			continue
+		end
+		if TownGround.near(edge.X, edge.Z, TOWN_CLEAR, WorldMap.Towns) then
+			townShores += 1
 			continue
 		end
 		local probe = groundAt(edge.X + out.X * OUTCROP_PROBE, edge.Z + out.Z * OUTCROP_PROBE)
@@ -676,7 +682,8 @@ local function placeWaterlines(stoneFolder: Folder, cliffFolder: Folder)
 			task.wait()
 		end
 	end
-	table.insert(report, string.format("waterlines: %d shore points, %d stone clusters, %d rock outcrops", #shores, stones, rocks))
+	table.insert(report, string.format("waterlines: %d shore points (%d by towns, kept clear), %d stone clusters, %d rock outcrops",
+		#shores, townShores, stones, rocks))
 end
 
 -- ---------------------------------------------------------------- run

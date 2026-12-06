@@ -208,10 +208,6 @@ end
 local overlap = OverlapParams.new()
 overlap.FilterType = Enum.RaycastFilterType.Exclude
 local ignore = { folder, workspace:FindFirstChild("Baseplate") }
-local town = workspace:FindFirstChild("Dustwater")
-if town and town:FindFirstChild("Ground") then
-	table.insert(ignore, town.Ground)
-end
 overlap.FilterDescendantsInstances = ignore
 for _, rock in folder:GetChildren() do
 	for _, part in rock:GetChildren() do

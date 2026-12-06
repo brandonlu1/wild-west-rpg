@@ -53,6 +53,66 @@ function WorldMap.inDeadMansZone(x: number, z: number): boolean
 	return WorldMap.deadMansDepth(x, z) < 1
 end
 
+-- ---------------------------------------------------------------- towns
+-- Every town's ground is a "town flat" (user, 2026-12-06: towns should lie on the land, not on their
+-- own platforms; "as long as its flat and looks natural, then go ahead"; plan page
+-- claude.ai/artifact/9tqgWo9c9EgRg4VhfSHUpb). Shared/Util/TownGround gives a town's shape;
+-- tools/terrain/territory.luau levels it and eases it back into the land.
+-- x, z: the middle. radius: studs to its wandering edge, or rect: the ground of a town with a
+-- street plan. level: the ground's height at the middle. slope: rise per stud along x and z (at most
+-- 2 %, so it reads flat; each building's lot is levelled on its own). ground: painted streets, yards and rail beds.
+export type TownPaint = "street" | "yard" | "rail"
+export type TownPatch = { kind: TownPaint, x0: number, x1: number, z0: number, z1: number }
+export type Town = {
+	name: string,
+	x: number,
+	z: number,
+	radius: number?,
+	rect: { x0: number, x1: number, z0: number, z1: number }?,
+	level: number,
+	slope: { x: number, z: number },
+	ground: { TownPatch }?,
+}
+
+local function town(name: string, x: number, z: number, radius: number, level: number, slopeX: number, slopeZ: number): Town
+	return { name = name, x = x, z = z, radius = radius, level = level, slope = { x = slopeX, z = slopeZ } }
+end
+
+WorldMap.Towns = {
+	-- Built: level at 0 where its buildings, spawn and track stand. Its streets and yards were
+	-- SmoothPlastic slabs (Workspace.Dustwater.Ground) until 2026-12-06; now they are painted ground.
+	Dustwater = {
+		name = "Dustwater",
+		x = 415,
+		z = -5,
+		rect = { x0 = -230, x1 = 1060, z0 = -220, z1 = 210 },
+		level = 0,
+		slope = { x = 0, z = 0 },
+		ground = {
+			{ kind = "street", x0 = -156, x1 = 218, z0 = 38, z1 = 98 }, -- Main Street
+			{ kind = "yard", x0 = -170, x1 = 232, z0 = -50, z1 = 170 }, -- round the two rows
+			{ kind = "yard", x0 = -170, x1 = -80, z0 = -75, z1 = -50 }, -- the barn's yard
+			{ kind = "yard", x0 = 186, x1 = 330, z0 = -106, z1 = -50 }, -- the depot's yard
+			{ kind = "rail", x0 = 90, x1 = 1024, z0 = -185, z1 = -106 }, -- the rail bed
+		},
+	} :: Town,
+	-- tools/terrain/town_sites.py writes the towns below (each design site moved at most 300 studs to
+	-- the flattest dry ground near it, its level fitted to the natural ground): run it again after
+	-- changing the land.
+	-- town_sites.py: begin
+	Longhorn = town("Longhorn", -2675, -938, 240, 11.4, -0.0074, -0.0125),
+	Elkhorn = town("Elkhorn", -3171, -4110, 220, 83.5, -0.0169, 0.0106),
+	BootHill = town("Boot Hill", 1107, -4866, 230, 43.8, -0.0080, -0.0183),
+	Bonanza = town("Bonanza", 4698, -4201, 220, 83.5, -0.0025, -0.0198),
+	MeridianCity = town("Meridian City", 3592, -938, 300, 14.6, 0.0184, -0.0012),
+	SanLazaro = town("San Lazaro", 643, 3923, 250, 15.8, 0.0018, -0.0031),
+	Perdition = town("Perdition", -2777, 3609, 200, 37.9, -0.0107, -0.0169),
+	FortRansom = town("Fort Ransom", 3956, 3313, 240, 22.7, 0.0057, -0.0006),
+	Waystation = town("Waystation", -95, 800, 110, 11.5, -0.0016, 0.0096),
+	RelayStation = town("Relay station", 2650, -569, 120, 2.4, 0.0026, -0.0032),
+	-- town_sites.py: end
+}
+
 -- ---------------------------------------------------------------- monster homes
 -- Where each monster group and boss lives, replacing the demo spots round the
 -- spawn (user, 2026-12-04: "Monsters move to region homes"; levels rise the

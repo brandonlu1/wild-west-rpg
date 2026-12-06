@@ -62,15 +62,14 @@ local WATER_HOLE = { x = 220, z = -380, sand = 62 }
 local WATER_TREES = { { 148, 74 }, { 122, 80 }, { 174, 77 } } -- bearing (degrees, from +x toward +z), distance
 
 -- Dustwater: buildings x -148..207; the south row ends at z 48, the north
--- row starts at z 84, and the Main Street ground (Dustwater.Ground.MainStreet)
--- is x -156..218, z 38..98. Spots past the street's ends and behind the
--- rows; each is still checked against the buildings. Town trees may stand
--- on the town's own ground slabs, but never on Main Street or the railway.
+-- row starts at z 84, and Main Street (WorldMap.Towns.Dustwater's painted
+-- street) is x -156..218, z 38..98. Spots past the street's ends and behind
+-- the rows; each is still checked against the buildings. Town trees may stand
+-- on the town's painted yards, but never on Main Street or the rail bed.
 local TOWN_TREES = {
 	{ -178, 112 }, { -176, 20 }, { 252, 104 }, { 252, 22 }, { 58, 182 }, { 112, -34 }, { 332, -92 },
 }
 local MAIN_STREET = { x0 = -156, x1 = 218, z0 = 38, z1 = 98 }
-local NOT_UNDER_TREES = { MainStreet = true, Railway = true }
 
 local KEEP_CLEAR = {
 	rects = {
@@ -146,8 +145,18 @@ probe.Transparency = 1
 probe.Parent = workspace
 
 local plantsFolder = workspace:FindFirstChild("DesertPlants")
-local town = workspace:FindFirstChild("Dustwater")
-local townSlabs = town and town:FindFirstChild("Ground")
+-- clones, so an edited table is read fresh instead of from Studio's require cache
+local function freshRequire(module: ModuleScript)
+	local copy = module:Clone()
+	copy.Parent = ServerStorage
+	local ok, result = pcall(require, copy)
+	copy:Destroy()
+	assert(ok, result)
+	return result
+end
+local Shared = game:GetService("ReplicatedStorage").Shared
+local dustwater = freshRequire(Shared.Tables.WorldMap).Towns.Dustwater
+local TownGround = freshRequire(Shared.Util.TownGround)
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
 groundParams.FilterDescendantsInstances = { folder, kit, probe, plantsFolder }
@@ -213,9 +222,8 @@ local function tryPlace(kind: string, x: number, z: number, free: boolean?): boo
 	local hit = workspace:Raycast(Vector3.new(x, 300, z), Vector3.new(0, -600, 0), groundParams)
 	local townGround = free
 		and hit ~= nil
-		and townSlabs ~= nil
-		and hit.Instance:IsDescendantOf(townSlabs)
-		and not NOT_UNDER_TREES[hit.Instance.Name]
+		and hit.Instance == workspace.Terrain
+		and TownGround.paintAt(dustwater, x, z) == "yard"
 	if hit == nil or (hit.Instance ~= baseplate and not townGround) then
 		return skip("not on open ground")
 	end
