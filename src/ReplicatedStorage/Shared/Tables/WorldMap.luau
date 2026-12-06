@@ -215,4 +215,21 @@ WorldMap.Canyons = {
 	} :: Canyon,
 }
 
+-- ---------------------------------------------------------------- lakes
+-- Each lake's centre, radii and depth, studs. territory.luau carves it (its water level from the
+-- lowest bank round it, or from the river for a lake on one) and eases a sand beach round it;
+-- tools/terrain/place_landforms.luau scatters beach stones along the waterline.
+export type Lake = { x: number, z: number, rx: number, rz: number, depth: number, river: number? }
+
+local function planLake(px: number, py: number, rx: number, rz: number, depth: number, river: number?): Lake
+	local x, z = WorldMap.fromPlan(px, py)
+	return { x = x, z = z, rx = rx, rz = rz, depth = depth, river = river }
+end
+
+WorldMap.Lakes = {
+	silver = planLake(245, 230, 632, 404, 26), -- Silver Lake, the Sweetwater's source
+	tarn = planLake(1300, 45, 200, 170, 18), -- up in the Sawtooth Sierra
+	gap = planLake(1196, 400, 170, 320, 16, 1), -- on the Rio Lazaro (river 1)
+}
+
 return WorldMap

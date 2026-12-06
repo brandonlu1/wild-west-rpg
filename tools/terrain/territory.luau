@@ -512,11 +512,11 @@ local RIVERS = {
 		joins = 1,
 	},
 }
-local LAKES = {
-	silver = { at = T(245, 230), rx = 632, rz = 404, depth = 26 },
-	tarn = { at = T(1300, 45), rx = 200, rz = 170, depth = 18 },
-	gap = { at = T(1196, 400), rx = 170, rz = 320, depth = 16, river = 1 }, -- a lake on the Rio Lazaro
-}
+-- WorldMap.Lakes, copied: the water levels worked out below are written onto these
+local LAKES = {}
+for name, lake in WorldMap.Lakes do
+	LAKES[name] = { at = { lake.x, lake.z }, rx = lake.rx, rz = lake.rz, depth = lake.depth, river = lake.river }
+end
 
 -- ---------------------------------------------------------------- the ground (no water)
 local function mesaLift(x, z, m)

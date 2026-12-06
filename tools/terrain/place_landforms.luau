@@ -14,6 +14,7 @@
 	  the wall behind it, floor to rim; a run tapers with end pieces.
 	- Peaks: the granite peak along the Sawtooth Sierra's inner foot, which is found on the terrain
 	  (where the range comes down to within FOOT_RISE of the plains), not copied from the generator.
+	- Beach stones: small clusters along each WorldMap.Lakes waterline, where the beach is sand.
 
 	Every piece is set so each vertex built to sit under its ground line stays under the terrain:
 	the kit's bottoms are cut flat (user, 2026-12-06: "rocks with flat bottoms but the bottom isn't
@@ -77,6 +78,14 @@ local FOOT_RISE = 70 -- the range's foot: where the ground comes within this of 
 local FOOT_HOLD = 300 -- studs the ground must stay that low south of the foot (a gorge is not the foot)
 local PEAK_INSET = 180 -- studs a peak's centre stands up the slope from the foot
 local PEAK_CLEAR = 260 -- studs round a peak (times its scale) that must be dry land
+
+-- beach stones
+local STONE_EVERY = 34 -- studs of shore between chances of a cluster
+local STONE_CHANCE = 0.5
+local STONE_OUT = NumberRange.new(2, 14) -- studs past the waterline
+local STONE_SCALE = NumberRange.new(0.8, 1.5)
+local SHORE_SEARCH = NumberRange.new(0.8, 1.35) -- share of a lake's radius the waterline is looked for in
+local SHORE_STEP = 0.01
 
 local NL = string.char(10) -- not a backslash escape: the MCP bridge unescapes code once more
 
@@ -404,6 +413,51 @@ local function placeSierraPeaks(folder: Folder)
 	table.insert(report, string.format("Sawtooth Sierra: %d peaks (%d spots by water, %d with no foot found)", count, wet, noFoot))
 end
 
+-- ---------------------------------------------------------------- beach stones
+-- Clusters along each lake's waterline, where its beach is sand. The waterline is found on the
+-- terrain, walking out from the lake's middle, since territory.luau roughens the shore with noise.
+local function placeBeachStones(folder: Folder)
+	local counts = {}
+	for lakeName, lake in WorldMap.Lakes do
+		local rx, rz = lake.rx, lake.rz
+		local perimeter = math.pi * (3 * (rx + rz) - math.sqrt((3 * rx + rz) * (rx + 3 * rz))) -- Ramanujan
+		local count = 0
+		local samples = math.floor(perimeter / STONE_EVERY)
+		for k = 1, samples do
+			if rng:NextNumber() > STONE_CHANCE then
+				continue
+			end
+			local a = 2 * math.pi * (k + rng:NextNumber(-0.4, 0.4)) / samples
+			local reach = Vector3.new(math.cos(a) * rx, 0, math.sin(a) * rz)
+			local centre = Vector3.new(lake.x, 0, lake.z)
+			local shore = nil
+			for f = SHORE_SEARCH.Min, SHORE_SEARCH.Max, SHORE_STEP do
+				local p = centre + reach * f
+				local hit = hitAt(p.X, p.Z)
+				if hit and hit.Material ~= Enum.Material.Water then
+					shore = p
+					break
+				end
+			end
+			if not shore then
+				continue
+			end
+			local spot = shore + reach.Unit * rng:NextNumber(STONE_OUT.Min, STONE_OUT.Max)
+			local ground = hitAt(spot.X, spot.Z)
+			if not ground or ground.Material ~= Enum.Material.Sand then
+				continue -- a rocky bank, a town, a river mouth: no beach here
+			end
+			local name = string.format("%sStones%03d", lakeName, k)
+			if place("BeachStones", name, spot.X, spot.Z, rng:NextNumber(0, 2 * math.pi), Vector3.one * rng:NextNumber(STONE_SCALE.Min, STONE_SCALE.Max),
+				folder, "BeachStones") then
+				count += 1
+			end
+		end
+		table.insert(counts, lakeName .. " " .. count)
+	end
+	table.insert(report, "beach stones: " .. table.concat(counts, ", "))
+end
+
 -- ---------------------------------------------------------------- run
 for _, oldName in { "Mesas", "Landforms" } do -- Workspace.Mesas: place_mesas.luau's folder, before this tool
 	local old = workspace:FindFirstChild(oldName)
@@ -414,7 +468,7 @@ end
 local root = Instance.new("Folder")
 root.Name = "Landforms"
 local folders = {}
-for _, kind in { "Mesas", "Cliffs", "Peaks" } do
+for _, kind in { "Mesas", "Cliffs", "Peaks", "BeachStones" } do
 	folders[kind] = Instance.new("Folder")
 	folders[kind].Name = kind
 	folders[kind].Parent = root
@@ -426,11 +480,15 @@ task.wait()
 placeCanyonCliffs(folders.Cliffs)
 task.wait()
 placeSierraPeaks(folders.Peaks)
+task.wait()
+placeBeachStones(folders.BeachStones)
 
 -- Collision is set in place: a fidelity set outside the DataModel is silently dropped (place_rocks.luau,
--- measured 2026-12-03), and stretched parts need it rebuilt anyway. Peaks are scenery, never climbed.
+-- measured 2026-12-03), and stretched parts need it rebuilt anyway. Peaks are scenery, never climbed;
+-- beach stones are small, so their default decomposition is close enough.
 for kind, folder in folders do
-	local fidelity = if kind == "Peaks" then Enum.CollisionFidelity.Default else Enum.CollisionFidelity.PreciseConvexDecomposition
+	local fidelity = if kind == "Peaks" or kind == "BeachStones" then Enum.CollisionFidelity.Default
+		else Enum.CollisionFidelity.PreciseConvexDecomposition
 	for _, model in folder:GetChildren() do
 		for _, part in model:GetChildren() do
 			part.CollisionFidelity = fidelity
