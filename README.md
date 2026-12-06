@@ -688,8 +688,10 @@ Built 2026-12-06 (design p4). Not played yet.
 Rules it keeps:
 
 - **Kills.** Each credited player gets the creature's tier (NpcTypes `reward`:
-  grind 1 kill, elite 4, miniboss 15, boss 40) at its level: full up to 4
-  levels below you, a quarter at 5 to 7, nothing at 8 or more. Practice
+  grind 1 kill, elite 4, miniboss 15, boss 40) at its level, counted as at
+  most 5 levels above yours: full up to 4 levels below you, a quarter at 5
+  to 7, nothing at 8 or more. Credit survives a new phase of the same fight
+  (`Entities.restore(record, true)`); a full heal starts it over. Practice
   targets (`reward = "none"`) and records with no type pay nothing; players
   aren't records yet, and when they are they get no type, so a player kill
   never pays XP.
