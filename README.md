@@ -960,9 +960,14 @@ sand stirred at the feet. No sparkles. The pieces are Blender meshes from `tools
 
 Rolls throw air too (`Controllers/WindController/RollWind`, user 2026-12-06:
 "lets implement airflow ribbons for the knife and roll"): for every player's
-roll (seen through the character's `RollStart` and `RollDir` attributes), airflow
-ribbons wrap round the tumble axis and turn the way the body tumbles, riding
-with it until it comes up, a wake of speed lines lies flat on the ground behind
+roll (seen through the character's `RollStart` and `RollDir` attributes), wind
+bands wrap the body in 3D (user: "look at how wind burst work in genshin"):
+wide pale sheets with white edges, a tight ring and four wider bands, on axes
+leaning off the tumble axis so they cross in front of and behind the body from
+the camera behind the player, turning the way the body tumbles and riding with
+it until it comes up. `tools/vfx/roll_wind_preview.py` renders the roll's wind
+from the game's meshes as frames, for a preview page instead of a playtest.
+A wake of speed lines lies flat on the ground behind
 the dive, and a little dust lands with the shoulder (a routine move: no camera
 shake). Timings follow the Shoulder Roll clip's keys; numbers are in
 `Tables.SwingWind.ROLL`. `WindController/Pieces` spawns and moves every wind

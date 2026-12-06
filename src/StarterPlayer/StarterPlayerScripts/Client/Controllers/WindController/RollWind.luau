@@ -1,12 +1,18 @@
 --[[
-	WindController.RollWind: a roll's air (user, 2026-12-06: "lets implement
-	airflow ribbons for the knife and roll"), for every player's character,
-	under the wind rules of Shared.Tables.SwingWind:
-	  ribbons  the body tumbles forward once round its hips, so the air wraps
-	           round the tumble axis (across the roll) and turns the same way
-	           (rule 2: it turns because the move turns). The ribbons ride
-	           with the body while it tumbles and are left behind as it
-	           comes up, turning on, fast, then slowing.
+	WindController.RollWind: a roll's air, for every player's character, under
+	the wind rules of Shared.Tables.SwingWind (user, 2026-12-06: "lets
+	implement airflow ribbons for the knife and roll", then "i want the roll
+	to have the wind around the player in like a 3D manner, look at how wind
+	burst work in genshin"; preview https://claude.ai/artifact/7P7Tc6iRhWDSjjza7RLD4a):
+	  bands    the body tumbles forward once round its hips, so the air wraps
+	           round it and turns the same way (rule 2: it turns because the
+	           move turns). Like Kazuha's skill: wide pale bands with a white
+	           edge, a tight ring round the body and wider bands outside, on
+	           axes leaning off the tumble axis so they cross in front of and
+	           behind the body (round the tumble axis alone they were edge-on
+	           to the camera behind the player). They ride with the body while
+	           it tumbles and are left behind as it comes up, turning on, fast,
+	           then slowing.
 	  wake     straight speed lines lying flat on the ground behind the dive,
 	           running back the way the body came (rules 1 and 7).
 	  dust     a little where the right shoulder meets the ground. A roll is a
@@ -35,8 +41,7 @@ local RollWind = {}
 
 local UP = Vector3.yAxis
 local TAU = math.pi * 2
-local RIBBONS = { "Ribbon1", "Ribbon2", "Ribbon3" }
-local PALE_EVERY = 2 -- every second ribbon is pale blue, the rest white
+local AXIS_NEAR_UP = 0.95 -- |cos| above which an axis counts as straight up (pick another helper)
 local SAME_ROLL = Config.Roll.cooldown / 2 -- seconds: a RollStart change this soon after the last is the same roll
 local GROUND_SEARCH = 12 -- studs down from the hips to look for the ground
 local WAKE_LIFT = 0.05 -- studs the wake sits above the ground (no flicker)
@@ -52,31 +57,46 @@ local function groundBelow(at: Vector3): Vector3?
 	return hit and hit.Position
 end
 
--- Ribbons wrapped round the tumble axis. A forward tumble turns positively
--- about the body's left (UP x the roll's way), and a ribbon trails a turn
--- about its +Y, so each ribbon's +Y is laid along that axis.
-local function ribbons(root: BasePart, way: Vector3, spec)
-	local axis = UP:Cross(way).Unit
-	local aboutAxis = CFrame.fromMatrix(Vector3.zero, axis:Cross(UP), axis, UP)
+-- A rotation whose +Y is `axis` (a unit vector).
+local function aboutAxis(axis: Vector3, way: Vector3): CFrame
+	local helper = if math.abs(axis:Dot(UP)) < AXIS_NEAR_UP then UP else way
+	local z = axis:Cross(helper).Unit
+	return CFrame.fromMatrix(Vector3.zero, axis:Cross(z), axis, z)
+end
+
+-- The wind bands round the tumbling body: each a pale sheet and its white
+-- edge, on an axis leaning off the tumble axis (the body's left, UP x the
+-- roll's way) towards or against the roll's way, so they cross in front of
+-- and behind the body from any camera. A forward tumble turns positively
+-- about the body's left and every axis keeps a part of it, so each band
+-- (which trails a turn about its +Y) turns with the body.
+local function bands(root: BasePart, way: Vector3, spec)
+	local left = UP:Cross(way).Unit
 	local started = os.clock()
-	for i = 1, spec.count do
+	for i, band in spec.list do
+		local tilt = math.rad(band.tilt)
+		local axis = (left * math.cos(tilt) + way * math.sin(tilt)).Unit
 		local along = random:NextNumber(-spec.spread, spec.spread)
-		local turned = aboutAxis * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
+		local turned = aboutAxis(axis, way) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
 		local function follow(): CFrame?
 			if root.Parent == nil or os.clock() - started > spec.ride then
 				return nil -- the body has come up: the air is left behind
 			end
 			return CFrame.new(root.Position + axis * along) * turned
 		end
-		local k1 = Vector3.one * random:NextNumber(spec.radius[1], spec.radius[2])
-		Pieces.spawn(RIBBONS[1 + (i - 1) % #RIBBONS], CFrame.new(root.Position + axis * along) * turned, k1 * spec.snap, k1, random:NextNumber(spec.life[1], spec.life[2]), {
-			colour = if i % PALE_EVERY == 0 then Tuning.FROST.pale else Tuning.FROST.core,
-			material = Tuning.MATERIAL.slash,
-			look = Tuning.LOOK.lines,
-			delay = spec.every * (i - 1),
-			sweep = math.rad(spec.sweep),
-			follow = follow,
-		})
+		local origin = CFrame.new(root.Position + axis * along) * turned
+		local k1 = Vector3.one * random:NextNumber(band.radius[1], band.radius[2])
+		local life = random:NextNumber(spec.life[1], spec.life[2])
+		for _, layer in { { band.mesh, Tuning.FROST.band, Tuning.LOOK.bandSheet }, { band.mesh .. "Edge", Tuning.FROST.core, Tuning.LOOK.bandEdge } } do
+			Pieces.spawn(layer[1], origin, k1 * spec.snap, k1, life, {
+				colour = layer[2],
+				material = Tuning.MATERIAL.slash,
+				look = layer[3],
+				delay = spec.every * (i - 1),
+				sweep = math.rad(spec.sweep),
+				follow = follow,
+			})
+		end
 	end
 end
 
@@ -125,7 +145,7 @@ local function begin(character: Model)
 	end
 	way = way.Unit
 	local spec = Tuning.ROLL
-	ribbons(root, way, spec.wrap)
+	bands(root, way, spec.bands)
 	wake(root.Position, way, spec.wake)
 	task.delay(spec.dust.at, dust, root, spec.dust)
 end

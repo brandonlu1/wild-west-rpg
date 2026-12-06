@@ -16,6 +16,12 @@ local SwingWindMesh: { [string]: Box } = {
 	Ribbon1 = { size = Vector3.new(2.0294, 0.2740, 2.0240), middle = Vector3.new(0.0028, 0.1250, -0.0000) }, -- 1920 tris
 	Ribbon2 = { size = Vector3.new(1.5978, 0.1740, 1.9710), middle = Vector3.new(0.1998, -0.0750, -0.0265) }, -- 1800 tris
 	Ribbon3 = { size = Vector3.new(1.0475, 0.1240, 2.0569), middle = Vector3.new(0.5237, 0.0500, 0.0165) }, -- 2056 tris
+	Band1 = { size = Vector3.new(1.9877, 0.4952, 2.0840), middle = Vector3.new(0.0482, 0.1039, 0.0300) }, -- 516 tris
+	Band1Edge = { size = Vector3.new(1.9932, 0.3740, 2.0840), middle = Vector3.new(0.0509, 0.1765, 0.0300) }, -- 1032 tris
+	Band2 = { size = Vector3.new(1.1555, 0.3463, 1.9766), middle = Vector3.new(0.4107, -0.0784, -0.0237) }, -- 516 tris
+	Band2Edge = { size = Vector3.new(1.1585, 0.3673, 1.9766), middle = Vector3.new(0.4122, -0.0769, -0.0237) }, -- 1032 tris
+	Band3 = { size = Vector3.new(2.1676, 0.2325, 2.0958), middle = Vector3.new(-0.0363, 0.0352, 0.0359) }, -- 516 tris
+	Band3Edge = { size = Vector3.new(2.1696, 0.1740, 2.0958), middle = Vector3.new(-0.0353, 0.0765, 0.0359) }, -- 1032 tris
 	Wake = { size = Vector3.new(0.6582, 0.0240, 0.8423), middle = Vector3.new(-0.0084, 0.0000, 0.4293) }, -- 1300 tris
 	Mist = { size = Vector3.new(1.8521, 0.0240, 1.8190), middle = Vector3.new(-0.0353, 0.0100, 0.0179) }, -- 3384 tris
 	Cone = { size = Vector3.new(0.8507, 0.8624, 1.0000), middle = Vector3.new(0.0004, 0.0007, -0.5000) }, -- 2296 tris

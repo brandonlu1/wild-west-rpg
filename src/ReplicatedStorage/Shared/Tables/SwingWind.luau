@@ -97,6 +97,7 @@ SwingWind.WAY_WINDOW = 0.08
 SwingWind.FROST = {
 	core = Color3.fromRGB(255, 255, 255),
 	pale = Color3.fromRGB(190, 222, 255),
+	band = Color3.fromRGB(150, 205, 255), -- a wind band's sheet (its edge is core)
 }
 
 -- The slash's layers (white drawings, VfxArt.slash), each tinted on its own:
@@ -141,7 +142,9 @@ SwingWind.SOUNDS = {
 -- The slash does not glow, so it can be solid.
 SwingWind.LOOK = {
 	slash = 0, -- the flipbook slash's layers (the drawing's alpha carries the shape)
-	lines = 0.1, -- the airflow ribbons round a slash, a spin or a roll
+	lines = 0.1, -- the airflow ribbons round a slash or a spin
+	bandSheet = 0.4, -- a roll's wind band, half see-through (Genshin's bands are clear in the middle)
+	bandEdge = 0, -- the band's bright edge, solid
 	crown = 0,
 	rays = 0.5,
 	swirl = 0.5,
@@ -307,18 +310,39 @@ SwingWind.HITS = {
 -- turns once forward round the hips from 0.09 to 0.52 s. A roll is a routine
 -- move (roll rulebook: small dust, no shake), so it stays smaller than a hit.
 --   at     seconds after the roll starts that its air starts (the dive)
---   wrap   ribbons round the tumble axis (across the roll, at the hips),
---          turning the way the body tumbles (rule 2): how many, radius range
---          and `spread` along the axis (studs), `ride` (seconds they move
---          with the body before it leaves them), seconds range, sweep
---          (degrees), every (seconds between them), snap (start size share)
+--   bands  the 3D wind round the tumbling body (user, 2026-12-06: "i want the
+--          roll to have the wind around the player in like a 3D manner, look
+--          at how wind burst work in genshin"; preview page
+--          https://claude.ai/artifact/7P7Tc6iRhWDSjjza7RLD4a): wide pale
+--          bands with a white edge, after Kazuha's skill. Each is { mesh,
+--          tilt (degrees its axis leans off the tumble axis towards the
+--          roll's way; the tumble axis alone is edge-on to the camera behind
+--          the player), radius range (studs) }; the first is the tight ring
+--          round the body. All turn the way the body tumbles (rule 2):
+--          `spread` along their axis (studs), `ride` (seconds they move with
+--          the body before it leaves them), seconds range, sweep (degrees),
+--          every (seconds between them), snap (start size share)
 --   wake   Wake speed lines flat on the ground behind the dive: scale from ->
 --          to (width, 1, length), seconds
 --   dust   at the shoulder's contact: seconds after `at`, ring size and
 --          seconds, puff size
 SwingWind.ROLL = {
 	at = 0.06,
-	wrap = { count = 3, radius = { 1.5, 2.1 }, spread = 0.7, ride = 0.4, life = { 0.4, 0.55 }, sweep = 220, every = 0.04, snap = 0.75 },
+	bands = {
+		list = {
+			{ mesh = "Band3", tilt = 15, radius = { 1.4, 1.6 } },
+			{ mesh = "Band1", tilt = 40, radius = { 2.6, 3.0 } },
+			{ mesh = "Band2", tilt = -35, radius = { 2.4, 2.8 } },
+			{ mesh = "Band1", tilt = -60, radius = { 3.0, 3.4 } },
+			{ mesh = "Band3", tilt = 55, radius = { 2.8, 3.2 } },
+		},
+		spread = 0.3,
+		ride = 0.45,
+		life = { 0.6, 0.75 },
+		sweep = 300,
+		every = 0.03,
+		snap = 0.75,
+	},
 	wake = { from = Vector3.new(2, 1, 1.5), to = Vector3.new(2.6, 1, 6), life = 0.45 },
 	dust = { at = 0.14, ring = 3.5, ringLife = 0.35, puff = 1.6 },
 }

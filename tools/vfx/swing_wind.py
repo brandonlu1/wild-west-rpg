@@ -14,6 +14,17 @@ game (Client TestKitController.SwingWind) colours, places and moves them.
            The game lays them round the swing (its plane) or round a body (a
            spin, a roll) and turns them on the way the move went, fast, then
            slowing.
+  Band1    wind bands: the roll's 3D wind (user, 2026-12-06: "i want the roll to
+  Band2    have the wind around the player in like a 3D manner, look at how
+  Band3    wind burst work in genshin"). Wide bands wrapped round an axis (their
+           +Y), like the translucent bands of Kazuha's Chihayaburu or a Genshin
+           tornado: pointed at both ends, spiralling up or down a little,
+           flaring out as they trail and cupped like a vortex blade (the lower
+           edge a little further in). The game tints them pale and leaves them
+           half see-through.
+  Band1Edge  the bright edge of each band: a thin stroke along its upper edge
+  Band2Edge  (crossed bands, like the Ribbons), white and solid, because a
+  Band3Edge  Roblox mesh cannot fade from a bright edge into a clear body.
   Wake     a roll's wake: five straight speed lines of uneven length lying flat
            (normal +Y), running from the origin back along +Z to z = 1.
   Mist     a flat SPIRAL of 18 streaks, radius 1 (normal +Y): air dragged
@@ -217,6 +228,51 @@ def ribbons():
     ]
 
 
+def band(name, span, width, head, tail, rise, flare, cup, edge_width):
+    """A wind band round +Y and the bright stroke along its upper edge: the
+    band's middle runs round the circle of radius 1 from -Z towards +X over
+    `span`, rising `rise`, its radius growing by `flare` towards the tail;
+    `width` (along Y) swells from a point over `head` and runs out to a point
+    with `tail`; the lower edge sits `cup` further in. Returns (band, edge)."""
+    sheet, line = Build(), Build()
+    up = Vector((0, 1, 0))
+    top_l, top_r, top_n = [], [], []
+    e_flat_l, e_flat_r, e_flat_n, e_up_l, e_up_r, e_up_n = [], [], [], [], [], []
+    for k in range(STEPS + 1):
+        u = k / STEPS
+        out = arc_point(span * u, 1.0)
+        r = 1 + flare * u
+        y = rise * u
+        w = max(width * smooth(u / head) ** 0.7 * max(1 - u, 0) ** tail, 0.003)
+        upper = out * r + up * (y + w / 2)
+        lower = out * r * (1 - cup * w / max(width, 1e-6)) + up * (y - w / 2)
+        top_l.append(upper)
+        top_r.append(lower)
+        top_n.append(out)
+        ew = max(edge_width * min(1.0, w / (width * 0.35)), 0.002)
+        e_flat_l.append(upper + out * ew / 2)
+        e_flat_r.append(upper - out * ew / 2)
+        e_flat_n.append(up)
+        e_up_l.append(upper + up * ew * UPRIGHT / 2)
+        e_up_r.append(upper - up * ew * UPRIGHT / 2)
+        e_up_n.append(out)
+    strip(sheet, top_l, top_r, top_n, SHEET)
+    strip(line, e_flat_l, e_flat_r, e_flat_n, SHEET)
+    strip(line, e_up_l, e_up_r, e_up_n, SHEET)
+    return sheet.finish(name), line.finish(name + "Edge")
+
+
+def bands():
+    out = []
+    for args in (
+        ("Band1", math.radians(240), 0.42, 0.12, 1.1, 0.35, 0.08, 0.12, 0.035),  # broad, rising
+        ("Band2", math.radians(190), 0.30, 0.15, 0.9, -0.25, -0.05, 0.18, 0.03),  # shorter, falling, deeper cup
+        ("Band3", math.radians(300), 0.22, 0.10, 1.4, 0.15, 0.12, 0.08, 0.028),  # long and thin, flaring out
+    ):
+        out.extend(band(*args))
+    return out
+
+
 def wake():
     """Straight speed lines flat on the ground, running back along +Z."""
     rng = random.Random(83)
@@ -390,7 +446,7 @@ def crown():
     return b.finish("Crown")
 
 
-PIECES = [*ribbons(), wake(), mist(), cone(), rays(), crown()]
+PIECES = [*ribbons(), *bands(), wake(), mist(), cone(), rays(), crown()]
 
 
 # ---------------------------------------------------------------- the box table and the glb
