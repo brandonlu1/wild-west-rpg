@@ -87,10 +87,6 @@ PROP_RIDES = {
     "flat_hat": (HEAD_TOP, "Head"),
     "straw_hat": (HEAD_TOP, "Head"),
     "eyeshade": (HEAD_TOP, "Head"),
-    "hair": (HEAD_TOP, "Head"),
-    "hair_parted": (HEAD_TOP, "Head"),
-    "hair_bun": (HEAD_TOP, "Head"),
-    "hair_braid": (HEAD_TOP, "Head"),
     "sunbonnet": (HEAD_TOP, "Head"),
     "mask": (HEAD_TOP, "Head"),
     "arm_bandana": ((0.0, 0.0, 0.0), "LeftArm"),  # built in the body's own frame
@@ -118,6 +114,7 @@ PROP_RIDES = {
     "shovel": ((0.0, 0.0, 0.0), "Torso"),
     "gold_pan": ((0.0, 0.0, 0.0), "LeftArm"),
     "camera": ((0.0, 0.0, 0.0), "RightArm"),
+    "news_bag": ((0.0, 0.0, 0.0), "Torso"),
     "ladle": ((0.0, 0.0, 0.0), "RightArm"),
 }
 
@@ -514,6 +511,22 @@ def wear_gear(npc, parts, coll):
                 rider = parts[leg] if leg else parts["Torso"]
                 obj.parent = rider
                 obj.matrix_parent_inverse = rider.matrix_world.inverted()
+    if npc.hair:
+        wear_hair(npc, parts["Head"], coll)
+
+
+def wear_hair(npc, head, coll):
+    """The NPC's hair from the kit, trimmed to fit under whatever it wears on its head.
+    A little glossier than the matte gear, as polished hair is."""
+    sheen = object_colour_material("HairSheen", rough=0.55)
+    covers = [props.HAIR_COVERS[s] for s in npc.sets if s in props.HAIR_COVERS]
+    for name, obj in props.hair(npc.hair.style, covers).items():
+        link(obj, coll)
+        obj.data.materials.append(sheen)
+        obj.color = srgb(npc.hair_colour(name))
+        obj.matrix_world = Matrix.Translation(B(HEAD_TOP))
+        obj.parent = head
+        obj.matrix_parent_inverse = head.matrix_world.inverted()
 
 
 # ---------------------------------------------------------------- one NPC
@@ -688,6 +701,31 @@ def view_closeup(tag, roles, turns):
         render(f"{tag}_{name}", coll, (0, 4.9, -7.5), (0, 4.4, 0), 40, (1600, 900))
 
 
+# Head and shoulders, two at a time: every hair style bare, and under each kind of hat.
+HAIR_HEADS = {
+    "heads_a": ("clerk", "bartender"),  # side part, centre part
+    "heads_b": ("card_sharp", "padre"),  # slicked back, receding
+    "heads_c": ("waitress", "photographer"),  # bun, braid
+    "heads_d": ("forge_smith", "newsboy"),  # close crop, messy under a cap
+    "heads_e": ("drover", "prospector"),  # shaggy and wild under hats
+    "heads_f": ("trapper", "lumberjack"),  # under a fur cap and a knit cap
+    "heads_g": ("pioneer", "cowgirl"),  # under a sunbonnet, a braid under a hat
+    "heads_h": ("doctor", "trooper"),  # short under a bowler, crop under a kepi
+}
+HEAD_GAP = 4.6  # R6 arms span 4 studs
+
+
+def view_heads(tag, roles, turns, look_y=4.3, lens=50):
+    """Two or so NPCs side by side, framed close on the heads (look_y) or wherever asked."""
+    n = len(roles)
+    dist = HEAD_GAP * n * lens / 36 * 0.75  # the pair fills the frame's width, outer shoulders cropped
+    for name, yaw in turns:
+        coll = new_collection(f"{tag}_{name}")
+        for i, key in enumerate(roles):
+            build_npc(key, (HEAD_GAP * ((n - 1) / 2 - i), 0, 0), yaw, coll)
+        render(f"{tag}_{name}", coll, (0, look_y + 0.4, -dist), (0, look_y, 0), lens, (1600, 760))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     setup_scene()
@@ -717,6 +755,11 @@ def main():
     for tag, roles in TRADES_GROUPS.items():
         if tag in VIEWS:
             view_lineup(tag, roles, (("front", 0), ("34", 35), ("back", 180)))
+    for tag, roles in HAIR_HEADS.items():
+        if tag in VIEWS:
+            view_heads(tag, roles, (("front", 20), ("back", 160)))
+    if "kit_close" in VIEWS:  # the newsboy's bag and the photographer's camera
+        view_heads("kit_close", ("newsboy", "photographer"), (("34", 40), ("side", 75)), look_y=2.1, lens=30)
     if "native_hair" in VIEWS:
         view_closeup("native_hair", ("scout", "weaver"), (("front", 25), ("back", 155)))
     if "town" in VIEWS:

@@ -12,6 +12,7 @@ ahead, studs) like the gear, each in the frame of the part it rides:
 Each builder returns {piece name: object}; the caller places and colours them.
 """
 import math
+import random
 
 import bmesh
 import bpy
@@ -284,41 +285,9 @@ def _hair_shell(bm, part=None, back=-0.62, front=-0.2, lift=0.035, top_lift=0.06
         bm.faces.new((rings[-1][i], rings[-1][(i + 1) % n_a], centre))
 
 
-def hair_cap(name="HairCap", **shape):
-    bm = bmesh.new()
-    _hair_shell(bm, **shape)
-    return {name: lk.finish(name, bm)}
-
-
-def hair_parted():
-    """Slicked hair parted down the middle (the bartender): finer rings round the head so the parting reads."""
-    return hair_cap("HairParted", part=-math.pi / 2, n_a=96)
-
-
 # Long hair worn up: parted in the middle and swept down over the ears, so it frames
-# the face instead of sitting on the head like a cap.
+# the face instead of sitting on the head like a cap (the weaver's shell).
 LONG_HAIR = {"part": -math.pi / 2, "back": -0.82, "front": -0.22, "lift": 0.06, "top_lift": 0.09, "n_a": 96}
-
-
-def hair_bun():
-    """Hair pinned up into a bun on the crown, high enough to show from the front."""
-    bm = bmesh.new()
-    _hair_shell(bm, **LONG_HAIR)
-    lk.ball(bm, (0.0, 0.02, 0.4), 0.21, segs=14)
-    return {"HairBun": lk.finish("HairBun", bm)}
-
-
-BRAID_LINKS = 7
-
-
-def hair_braid():
-    """Hair in one long braid down the back, over the torso's back (head frame)."""
-    bm = bmesh.new()
-    _hair_shell(bm, **LONG_HAIR)
-    for k in range(BRAID_LINKS):
-        t = k / (BRAID_LINKS - 1)
-        lk.ball(bm, (0.0, -0.52 - 1.0 * t, 0.63 - 0.02 * t), 0.095 - 0.035 * t, segs=10)
-    return {"HairBraid": lk.finish("HairBraid", bm)}
 
 
 def thick_sheet(bm, grid, thick):
@@ -1010,27 +979,152 @@ def gold_pan():
     return {"GoldPan": lk.finish("GoldPan", pan), "PanGold": lk.finish("PanGold", gold)}
 
 
-CAMERA_AT = Vector((1.5, 2.12, -0.66))  # the back of the camera, in front of the right hand
+# A whole-plate field camera of the 1880s, opened out, carried by the handle on its back
+# standard (user, 2026-12-05: "a real camera, make it look more realistic and detailed").
+CAMERA_X, CAMERA_Y = 1.5, 1.6  # under the right hand, the lens's height
+CAMERA_BACK = 0.12  # z of the back standard's middle (the lens looks ahead, -z)
+CAMERA_FRONT = -0.4  # z of the front standard's middle
+CAMERA_BASE_Y = CAMERA_Y - 0.27  # top of the baseboard
+
+
+def _frame(bm, centre, outer, inner, depth):
+    """A square wooden frame (Roblox axes, facing z): `outer` and `inner` (width, height)."""
+    cx, cy, cz = centre
+    (ow, oh), (iw, ih) = outer, inner
+    side_w, top_h = (ow - iw) / 2, (oh - ih) / 2
+    for sx in (-1, 1):
+        box(bm, (cx + sx * (iw + side_w) / 2, cy, cz), (side_w, oh, depth))
+    for sy in (-1, 1):
+        box(bm, (cx, cy + sy * (ih + top_h) / 2, cz), (iw, top_h, depth))
 
 
 def camera():
-    """A folding plate camera carried in the right hand: wooden back and front, black
-    bellows between, a brass lens to the front (rides the right arm)."""
-    wood, bellows, brass = bmesh.new(), bmesh.new(), bmesh.new()
-    x, y, z = CAMERA_AT
-    box(wood, (x, y, z), (0.42, 0.4, 0.16))  # about eight inches square, a whole-plate camera
-    for k in range(4):
-        side = 0.37 - 0.03 * k
-        box(bellows, (x, y, z - 0.115 - 0.065 * k), (side, side, 0.066))
-    box(wood, (x, y, z - 0.4), (0.32, 0.34, 0.05))
-    cylinder(brass, (x, y, z - 0.42), (x, y, z - 0.54), 0.085, segments=14)
-    cylinder(brass, (x, y, z - 0.54), (x, y, z - 0.565), 0.1, segments=14)
+    """The photographer's field camera hanging from her right hand by its leather handle:
+    a mahogany back standard holding a plate holder, pleated bellows, a front standard and
+    lens board on a baseboard with brass rails and a focusing knob, a brass lens with its
+    glass, brass corner plates (rides the right arm)."""
+    wood, bellows, brass, glass, leather = (bmesh.new() for _ in range(5))
+    x, y = CAMERA_X, CAMERA_Y
+    zb, zf = CAMERA_BACK, CAMERA_FRONT
+    # The back standard: a frame round the plate holder, its dark slide's brass pull at the top.
+    _frame(wood, (x, y, zb), (0.5, 0.52), (0.38, 0.4), 0.08)
+    box(bellows, (x, y, zb + 0.005), (0.4, 0.42, 0.06))
+    box(brass, (x, y + 0.23, zb + 0.045), (0.12, 0.03, 0.012))
     for sx in (-1, 1):
         for sy in (-1, 1):
-            box(brass, (x + 0.2 * sx, y + 0.19 * sy, z - 0.082), (0.04, 0.04, 0.012))
+            box(brass, (x + sx * 0.235, y + sy * 0.245, zb + 0.042), (0.05, 0.05, 0.008))
+            box(brass, (x + sx * 0.253, y + sy * 0.245, zb), (0.006, 0.05, 0.08))
+    # The baseboard, its two brass rails and the focusing knob on its right side.
+    base_mid = (zb + 0.06 + zf - 0.12) / 2
+    base_len = zb + 0.06 - (zf - 0.12)
+    box(wood, (x, CAMERA_BASE_Y - 0.02, base_mid), (0.5, 0.04, base_len))
+    for sx in (-1, 1):
+        cylinder(brass, (x + sx * 0.15, CAMERA_BASE_Y + 0.008, zb), (x + sx * 0.15, CAMERA_BASE_Y + 0.008, zf - 0.1),
+                 0.012, segments=8)
+    cylinder(brass, (x + 0.25, CAMERA_BASE_Y - 0.02, zf + 0.1), (x + 0.31, CAMERA_BASE_Y - 0.02, zf + 0.1), 0.04,
+             segments=14)
+    # The bellows: square folds, each pleat a little smaller toward the front.
+    pleats, rings = 9, []
+    for k in range(2 * pleats + 1):
+        t = k / (2 * pleats)
+        half = (0.2 - 0.04 * t) + (0.018 if k % 2 else 0.0)
+        z = zb - 0.04 + (zf + 0.03 - (zb - 0.04)) * t
+        rings.append([bellows.verts.new(lk.to_blender((x + half * cx, y + half * cy, z)))
+                      for cx, cy in ((1, 1), (-1, 1), (-1, -1), (1, -1))])
+    for ra, rb in zip(rings, rings[1:]):
+        for j in range(4):
+            bellows.faces.new((ra[j], ra[(j + 1) % 4], rb[(j + 1) % 4], rb[j]))
+    # The front standard: two uprights on the baseboard holding the lens board.
+    for sx in (-1, 1):
+        box(wood, (x + sx * 0.19, (CAMERA_BASE_Y + y + 0.22) / 2, zf), (0.04, y + 0.22 - CAMERA_BASE_Y, 0.05))
+    box(wood, (x, y, zf - 0.01), (0.34, 0.36, 0.03))
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            cylinder(brass, (x + sx * 0.14, y + sy * 0.15, zf - 0.025), (x + sx * 0.14, y + sy * 0.15, zf - 0.035),
+                     0.012, segments=8)
+    # The lens: flange, barrel, the stop slot's tab, a ring, the hood; its glass set in.
+    zl = zf - 0.025
+    cylinder(brass, (x, y, zl), (x, y, zl - 0.02), 0.1, segments=20)
+    cylinder(brass, (x, y, zl - 0.02), (x, y, zl - 0.13), 0.072, segments=20)
+    box(brass, (x, y + 0.08, zl - 0.07), (0.03, 0.03, 0.012))
+    cylinder(brass, (x, y, zl - 0.06), (x, y, zl - 0.08), 0.082, segments=20)
+    cylinder(brass, (x, y, zl - 0.13), (x, y, zl - 0.2), 0.08, segments=20)
+    cylinder(glass, (x, y, zl - 0.15), (x, y, zl - 0.165), 0.066, segments=20)
+    # The carrying handle on top of the back standard, up into the hand.
+    top = Vector((x, y + 0.26, zb))
+    tube(leather, [top + Vector((0, 0.2 * math.sin(math.pi * k / 10), 0.1 * math.cos(math.pi * k / 10)))
+                   for k in range(11)], 0.035, lambda t: 0.018, segments=8)
+    for sz in (-1, 1):
+        box(brass, (x, y + 0.265, zb + sz * 0.1), (0.07, 0.02, 0.04))
     return {"CameraWood": lk.finish("CameraWood", wood, smooth=False),
             "CameraBellows": lk.finish("CameraBellows", bellows, smooth=False),
-            "CameraBrass": lk.finish("CameraBrass", brass)}
+            "CameraBrass": lk.finish("CameraBrass", brass),
+            "CameraLens": lk.finish("CameraLens", glass),
+            "CameraHandle": lk.finish("CameraHandle", leather)}
+
+
+# The newsboy's satchel (user, 2026-12-05: "give the news boy a real bag instead of a drawn
+# on asset"). It hangs outside his right leg, forward of the hip, so the papers can stand
+# up in front of his hand without going through it.
+SATCHEL = Vector((1.13, 1.69, -0.45))  # the bag's middle; the arm fills z -0.5 to 0.5 above y 2
+SATCHEL_SIZE = (0.24, 0.58, 0.74)  # through, high, long
+STRAP_W = 0.1
+
+
+def ribbon(bm, path, normals, width, thick):
+    """A flat strap along `path` (Roblox axes), lying on the surfaces whose `normals` are given per point."""
+    pts = [Vector(p) for p in path]
+    rows = []
+    for i, (p, n) in enumerate(zip(pts, normals)):
+        ahead = pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]
+        across = ahead.cross(Vector(n).normalized()).normalized() * (width / 2)
+        rows.append([tuple(p - across), tuple(p), tuple(p + across)])
+    thick_sheet(bm, rows, thick)
+
+
+def news_bag():
+    """A newsboy's canvas satchel: a soft box with rounded bottom corners, a flap buckled
+    down over its outer side, a leather strap up across his chest from the left shoulder
+    and down his back, and the day's papers fanned up out of its front end (rides the torso)."""
+    canvas, strap, brass, paper, ink = (bmesh.new() for _ in range(5))
+    tx, hy, lz = (d / 2 for d in SATCHEL_SIZE)
+    corner = 0.1
+    outline = [(lz, hy)]  # (z, y) round the bag's side, the bottom corners rounded
+    for cz, a0 in ((lz - corner, 0.0), (-lz + corner, -90.0)):
+        for k in range(5):
+            a = math.radians(a0 - 90 * k / 4)
+            outline.append((cz + corner * math.cos(a), -hy + corner + corner * math.sin(a)))
+    outline.append((-lz, hy))
+    slab(canvas, SATCHEL, (0, 0, 1), (0, 1, 0), outline, SATCHEL_SIZE[0])
+    # The flap over the outer side (+x), its tab and buckle, and the lid along the top.
+    flap = [(lz + 0.01, hy + 0.01), (lz + 0.01, -0.02), (0.18, -0.12), (-0.18, -0.12), (-lz - 0.01, -0.02),
+            (-lz - 0.01, hy + 0.01)]
+    slab(canvas, SATCHEL + Vector((tx + 0.012, 0, 0)), (0, 0, 1), (0, 1, 0), flap, 0.025)
+    box(canvas, SATCHEL + Vector((0, hy + 0.012, 0.145)), (SATCHEL_SIZE[0] + 0.05, 0.025, 0.45))
+    box(strap, SATCHEL + Vector((tx + 0.03, -0.17, 0)), (0.012, 0.16, 0.07))
+    box(brass, SATCHEL + Vector((tx + 0.04, -0.12, 0)), (0.012, 0.05, 0.08))
+    # The strap: from the bag's front end up across the chest, over the left shoulder, down the back.
+    top_y = SATCHEL.y + hy
+    path = [(SATCHEL.x - 0.02, top_y, SATCHEL.z - lz + 0.06), (0.98, 2.1, -0.53), (-0.75, 3.98, -0.525),
+            (-0.75, 4.025, -0.4), (-0.75, 4.025, 0.0), (-0.75, 4.025, 0.4), (-0.75, 3.98, 0.525), (0.98, 2.1, 0.53),
+            (1.06, 1.985, 0.45), (SATCHEL.x - 0.02, top_y, SATCHEL.z + lz - 0.06)]
+    normals = [(0.6, 0.6, -0.5), (0, 0, -1), (0, 0, -1), (0, 0.7, -0.7), (0, 1, 0), (0, 0.7, 0.7), (0, 0, 1),
+               (0, 0, 1), (0.6, 0.6, 0.5), (0.6, 0.6, 0.5)]
+    ribbon(strap, path, normals, STRAP_W, 0.025)
+    # Four folded papers standing up out of the front end (all ahead of the hand), fanned,
+    # a headline band printed on each.
+    face = Vector((1, 0, 0))
+    for k, lean in enumerate((-0.2, -0.07, 0.06, 0.16)):
+        centre = SATCHEL + Vector((-0.05 + 0.035 * k, hy + 0.06, -lz + 0.1 + 0.025 * k))
+        up = Vector((0.0, 1.0, lean)).normalized()
+        across = face.cross(up).normalized()
+        box_along(paper, centre, up, across, (0.34, 0.22, 0.02))
+        for off in (0.1, 0.02):
+            box_along(ink, centre + up * off + face * 0.012, up, across, (0.03, 0.19, 0.004))
+    return {"NewsBag": lk.finish("NewsBag", canvas, smooth=False), "BagStrap": lk.finish("BagStrap", strap),
+            "BagBuckle": lk.finish("BagBuckle", brass, smooth=False),
+            "NewsPapers": lk.finish("NewsPapers", paper, smooth=False),
+            "NewsPrint": lk.finish("NewsPrint", ink, smooth=False)}
 
 
 LADLE_GRIP = Vector((1.5, 1.9, -0.62))  # the handle's end, gripped in the right hand
@@ -1061,15 +1155,409 @@ def _merge(target, other):
     return target
 
 
+# ---------------------------------------------------------------- hair kit (head frame)
+# Polished hair after Roblox UGC hair (user, 2026-12-05: "give them polished roblox hair"):
+# chunky locks tapering to points, laid in layers over a darker under-layer (HairUnder),
+# the top layer a shade lighter (HairTop), so flat colours read as volume and shine.
+# Locks are placed in hair coordinates: the head unrolled from the middle of its flat top,
+# a point (X, Z) lying in the direction (X, Z) round the head, its length the distance
+# along the surface (on the flat top that is the head's own x and z). Angles round the
+# head are degrees: -90 the front (-z), 0 the right side (+x), 90 the back.
+S_TOP = CLASSIC_HEAD_R / 2  # the flat top's radius, and its rounded edge's
+S_SIDE = S_TOP + math.pi / 2 * S_TOP  # where the rounded edge meets the side, along the surface
+HAIR_PIECES = ("Hair", "HairTop", "HairUnder")
+
+
+def head_profile(s):
+    """The classic head's surface `s` along it from the top's middle: (radius, height,
+    the normal's radial and upward parts). Below the rounded edge it runs straight down,
+    so long hair falls past the jaw instead of wrapping under it."""
+    if s <= S_TOP:
+        return s, 0.0, 0.0, 1.0
+    if s <= S_SIDE:
+        th = (s - S_TOP) / S_TOP
+        return S_TOP * (1 + math.sin(th)), S_TOP * (math.cos(th) - 1), math.sin(th), math.cos(th)
+    return CLASSIC_HEAD_R, -S_TOP - (s - S_SIDE), 1.0, 0.0
+
+
+def on_head(X, Z, lift):
+    """A point in hair coordinates, `lift` off the head, and the head's normal there (Roblox axes)."""
+    a = math.atan2(Z, X)
+    r, y, nr, ny = head_profile(math.hypot(X, Z))
+    normal = Vector((nr * math.cos(a), ny, nr * math.sin(a)))
+    return Vector((r * math.cos(a), y, r * math.sin(a))) + normal * lift, normal
+
+
+def polar(s, deg):
+    a = math.radians(deg)
+    return s * math.cos(a), s * math.sin(a)
+
+
+def reach(front, side, back):
+    """How far down the head (as a hair-coordinate length) hair reaches, by angle round it."""
+    def at(deg):
+        k = math.sin(math.radians(deg))
+        return side + (front - side) * -k if k < 0 else side + (back - side) * k
+    return at
+
+
+def _spline(keys, u):
+    """Catmull-Rom through `keys` (tuples of equal length), u from 0 to 1 over all of them."""
+    n = len(keys) - 1
+    x = min(max(u, 0.0), 1.0) * n
+    i = min(int(x), n - 1)
+    t = x - i
+    k0, k1, k2, k3 = keys[max(i - 1, 0)], keys[i], keys[i + 1], keys[min(i + 2, n)]
+    return tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
+                 for a, b, c, d in zip(k0, k1, k2, k3))
+
+
+def hair_lock(bm, keys, width, thick, n=10, m=4, root=1.0):
+    """One lock of hair along `keys` ((X, Z, lift) in hair coordinates): lens-shaped across,
+    `width` either side of its middle and `thick` proud of the head at the root, tapering to
+    a point at the tip. `root` < 1 narrows the root as well (hair growing from a hairline)."""
+    pts = [on_head(*_spline(keys, i / n)) for i in range(n + 1)]
+    across_v = [-1 + 2 * j / m for j in range(m + 1)]
+    loops = []
+    for i in range(n):
+        u = i / n
+        p, normal = pts[i]
+        across = (pts[i + 1][0] - pts[max(i - 1, 0)][0]).cross(normal)
+        across = across.normalized() if across.length > 1e-9 else Vector((1, 0, 0))
+        # Full width and body most of the way, then a quick taper: chunky clumps, not needles.
+        w = width * (1 - u ** 3) * min(1.0, root + (1 - root) * u / 0.25)
+        h = thick * (1 - u ** 2.2) ** 0.7
+        loop = [p + across * (w * v) + normal * (h * (1 - v * v)) for v in across_v]
+        loop += [p + across * (w * v) - normal * (0.25 * h * (1 - v * v)) for v in reversed(across_v[1:-1])]
+        loops.append([bm.verts.new(lk.to_blender(q)) for q in loop])
+    tip = bm.verts.new(lk.to_blender(pts[n][0]))
+    k = len(loops[0])
+    bm.faces.new(loops[0])
+    for la, lb in zip(loops, loops[1:]):
+        for j in range(k):
+            bm.faces.new((la[j], la[(j + 1) % k], lb[(j + 1) % k], lb[j]))
+    for j in range(k):
+        bm.faces.new((loops[-1][j], loops[-1][(j + 1) % k], tip))
+
+
+def flow_lock(bm, root, deg, reach_fn, frac=1.0, bend=0.0, lifts=(0.035, 0.07, 0.04), width=0.11, thick=0.05,
+              overhang=0.03, root_w=1.0):
+    """A lock from `root` (hair coordinates) toward angle `deg`, ending `frac` of the way to
+    the hairline (and `overhang` past it), bowed sideways by `bend`."""
+    x0, z0 = root
+    x1, z1 = polar(reach_fn(deg) * frac + overhang, deg)
+    dx, dz = x1 - x0, z1 - z0
+    length = math.hypot(dx, dz) or 1.0
+    px, pz = -dz / length, dx / length
+    keys = [(x0 + dx * t + px * bend * b, z0 + dz * t + pz * bend * b, lift)
+            for t, b, lift in ((0.0, 0.0, lifts[0]), (0.33, 0.8, lifts[1]), (0.66, 1.0, (lifts[1] + lifts[2]) / 2),
+                               (1.0, 0.3, lifts[2]))]
+    hair_lock(bm, keys, width, thick, root=root_w)
+
+
+def crown_flow(bm, rnd, reach_fn, crown, count, start=0.0, span=360.0, frac=(1.0, 1.0), twist=(0.0, 0.0),
+               bend=0.04, lifts=(0.035, 0.07, 0.04), width=0.13, thick=0.05):
+    """`count` locks spread out from the crown round `span` degrees from `start`, each turned a
+    random `twist` as it goes, so the hair swirls rather than combing straight out."""
+    for i in range(count):
+        deg = start + span * (i + 0.5) / count + rnd.uniform(-4, 4)
+        root = (crown[0] + 0.05 * math.cos(math.radians(deg)), crown[1] + 0.05 * math.sin(math.radians(deg)))
+        flow_lock(bm, root, deg + rnd.uniform(*twist), reach_fn, frac=rnd.uniform(*frac),
+                  bend=rnd.uniform(-bend, bend), lifts=lifts, width=width * rnd.uniform(0.9, 1.15),
+                  thick=thick * rnd.uniform(0.85, 1.15))
+
+
+def hair_under(bm, reach_fn, lift=0.012, n_a=72, n_k=12, start=0.0, arc=None, bumps=None):
+    """A thin shell over the scalp out to the hairline, so no skin shows between locks.
+    `start` > 0 leaves the top bare; `arc` (degrees from, to) covers only part of the way
+    round; bumps(X, Z) raises it (tight curls)."""
+    a0, a1 = arc or (0.0, 360.0)
+    cols = n_a if arc is None else n_a + 1
+    rings = []
+    for k in (range(1, n_k + 1) if start == 0 else range(n_k + 1)):
+        t = k / n_k
+        ring = []
+        for i in range(cols):
+            deg = a0 + (a1 - a0) * i / n_a
+            X, Z = polar(start + (reach_fn(deg) - start) * t, deg)
+            ring.append(bm.verts.new(lk.to_blender(on_head(X, Z, lift + (bumps(X, Z) if bumps else 0.0))[0])))
+        rings.append(ring)
+    for ra, rb in zip(rings, rings[1:]):
+        for i in range(n_a):
+            bm.faces.new((ra[i], ra[(i + 1) % cols], rb[(i + 1) % cols], rb[i]))
+    if start == 0:
+        centre = bm.verts.new(lk.to_blender(on_head(0.0, 0.0, lift)[0]))
+        for i in range(n_a):
+            bm.faces.new((rings[0][(i + 1) % cols], rings[0][i], centre))
+
+
+def _layers():
+    return {name: bmesh.new() for name in HAIR_PIECES}
+
+
+SHORT = reach(0.78, 0.99, 1.22)
+
+
+def hair_short():
+    """Short men's hair growing out from the crown, a shorter layer swirled over the top."""
+    rnd, b = random.Random(11), _layers()
+    hair_under(b["HairUnder"], SHORT)
+    crown_flow(b["Hair"], rnd, SHORT, (0.03, 0.14), 26, twist=(8, 20))
+    crown_flow(b["HairTop"], rnd, SHORT, (0.03, 0.14), 12, start=7, frac=(0.45, 0.62), twist=(10, 25),
+               lifts=(0.05, 0.085, 0.07), width=0.145)
+    return b
+
+
+SIDE_PART_X = -0.18  # the parting, on the left of the top
+
+
+def hair_side_part():
+    """Neat short hair parted on the left, the big side swept over the top and down to the right."""
+    rnd, b = random.Random(12), _layers()
+    hair_under(b["HairUnder"], SHORT)
+    crown_flow(b["Hair"], rnd, SHORT, (0.0, 0.16), 16, start=-20, span=220, twist=(4, 12))
+    for k in range(7):
+        t = k / 6
+        flow_lock(b["HairTop"], (SIDE_PART_X + 0.02, -0.62 + 0.66 * t), -64 + 92 * t, SHORT, bend=-0.07,
+                  lifts=(0.03, 0.095, 0.045), width=0.155, thick=0.055)
+    for k in range(5):
+        t = k / 4
+        flow_lock(b["Hair"], (SIDE_PART_X - 0.04, -0.58 + 0.56 * t), -116 - 58 * t, SHORT, bend=0.03,
+                  lifts=(0.03, 0.06, 0.04), width=0.145, thick=0.045)
+    return b
+
+
+def hair_parted():
+    """Slick hair parted down the middle and combed down either side (the bartender)."""
+    rnd, b = random.Random(13), _layers()
+    hair_under(b["HairUnder"], SHORT)
+    crown_flow(b["Hair"], rnd, SHORT, (0.0, 0.22), 12, start=20, span=140, twist=(-4, 4),
+               lifts=(0.025, 0.045, 0.03), thick=0.035)
+    for side in (1, -1):
+        for k in range(8):
+            t = k / 7
+            deg = -70 + 140 * t
+            flow_lock(b["HairTop"], (0.025 * side, -0.62 + 0.74 * t), deg if side > 0 else 180 - deg, SHORT,
+                      bend=-0.04 * side, lifts=(0.02, 0.05, 0.03), width=0.145, thick=0.035)
+    return b
+
+
+SLICK = reach(0.74, 0.97, 1.2)
+
+
+def hair_slick():
+    """Hair slicked straight back from the brow with pomade: long flat locks over the top."""
+    rnd, b = random.Random(14), _layers()
+    hair_under(b["HairUnder"], SLICK)
+    count = 17  # wide, flat and overlapping, so it lies smooth like combed pomade
+    for k in range(count):
+        t = k / (count - 1)
+        deg = -155 + 130 * t
+        x0, z0 = polar(SLICK(deg) - 0.04, deg)
+        x1, z1 = polar(SLICK(-deg) + 0.03, -deg)  # the same angle mirrored to the back
+        keys = [(x0, z0, 0.018), (x0 * 0.95, z0 * 0.6, 0.03), ((x0 + x1) / 2 * 1.06, (z0 + z1) / 2, 0.034),
+                (x1 * 0.85, z1 * 0.85, 0.028), (x1, z1, 0.018)]
+        hair_lock(b["HairTop"] if 4 <= k <= 12 else b["Hair"], keys, 0.15, 0.022, root=0.65)
+    crown_flow(b["Hair"], rnd, SLICK, (0.0, 0.3), 9, start=40, span=100, lifts=(0.02, 0.03, 0.022), thick=0.025)
+    return b
+
+
+MESSY = reach(0.84, 1.02, 1.24)
+
+
+def hair_messy():
+    """Tousled short hair: locks going every which way, the top layer flicking up."""
+    rnd, b = random.Random(15), _layers()
+    hair_under(b["HairUnder"], SHORT)
+    crown_flow(b["Hair"], rnd, MESSY, (0.02, 0.1), 28, frac=(0.85, 1.08), twist=(-30, 30), bend=0.06,
+               lifts=(0.04, 0.09, 0.075), width=0.145, thick=0.055)
+    crown_flow(b["HairTop"], rnd, MESSY, (0.02, 0.1), 16, frac=(0.3, 0.55), twist=(-40, 40), bend=0.06,
+               lifts=(0.06, 0.12, 0.14), width=0.135)
+    return b
+
+
+def hair_shaggy(seed=16, reach_fn=reach(0.86, 1.38, 1.62), twist=(-12.0, 12.0), tip_lift=0.08, count=32):
+    """Hair grown to the collar: long locks over the ears and down the neck, the ends flicking out."""
+    rnd, b = random.Random(seed), _layers()
+    hair_under(b["HairUnder"], reach(0.8, 1.3, 1.55))
+    crown_flow(b["Hair"], rnd, reach_fn, (0.0, 0.12), count, frac=(0.92, 1.05), twist=twist,
+               lifts=(0.04, 0.08, tip_lift), width=0.16, thick=0.06)
+    crown_flow(b["HairTop"], rnd, reach_fn, (0.0, 0.12), 18, frac=(0.5, 0.7), twist=twist,
+               lifts=(0.06, 0.11, tip_lift + 0.03), width=0.155, thick=0.055)
+    return b
+
+
+def hair_wild():
+    """An old prospector's mane: long, thick and going every which way."""
+    return hair_shaggy(seed=17, reach_fn=reach(0.84, 1.45, 1.72), twist=(-32.0, 32.0), tip_lift=0.13, count=36)
+
+
+RECEDING = reach(0.9, 1.0, 1.18)
+
+
+def hair_receding():
+    """A bald crown with a horseshoe of hair round the sides and back."""
+    rnd, b = random.Random(18), _layers()
+    # Cut close, so a textured band rather than locks: separate lobes round a bald crown read as teeth.
+    hair_under(b["Hair"], RECEDING, lift=0.028, start=0.62, arc=(-40.0, 220.0), n_k=10, n_a=110,
+               bumps=lambda X, Z: 0.01 * (0.5 + 0.5 * math.sin(58 * X + 1) * math.sin(58 * Z)))
+    for i in range(34):  # fine tufts softening the bottom edge, combed toward the nape
+        deg = -35 + 250 * (i + 0.5) / 34 + rnd.uniform(-2, 2)
+        flow_lock(b["Hair"], polar(RECEDING(deg) - 0.14, deg), deg + (90 - deg) * 0.1, RECEDING, overhang=0.02,
+                  lifts=(0.03, 0.035, 0.02), width=0.06, thick=0.02, root_w=0.6)
+    return b
+
+
+CROP = reach(0.76, 0.95, 1.18)
+
+
+def _coils(X, Z):
+    """Tight curls: two crossed ripples, uneven so they don't read as a grid."""
+    return 0.014 * (0.5 + 0.25 * (math.sin(46 * X + 3) * math.sin(46 * Z)
+                                  + math.sin(33 * (0.8 * X + 0.6 * Z)) * math.sin(33 * (0.8 * Z - 0.6 * X) + 1)))
+
+
+def hair_crop():
+    """Hair cut close to the head in tight curls, a crisp line round the edge."""
+    b = _layers()
+    hair_under(b["Hair"], CROP, lift=0.022, n_a=128, n_k=28, bumps=_coils)
+    return b
+
+
+WOMAN = reach(0.8, 1.27, 1.22)  # swept down over the ears: the hair frames the face (a cap read as male)
+BUN_AT = (0.0, 0.2)  # hair coordinates: high on the back of the crown, so it shows from the front
+BUN_RISE = 0.22  # the bun's middle above the head
+NAPE = (0.0, 1.18)
+
+
+def _swept_back(b, end):
+    """A centre parting, each side swept down over the ear and back up to `end` (hair coordinates)."""
+    ex, ez = end
+    for side in (1, -1):
+        for k in range(8):
+            t = k / 7
+            deg = -60 + 95 * t
+            sd = deg if side > 0 else 180 - deg
+            sx, sz = polar(WOMAN(sd) * 0.93, sd)
+            z0 = -0.62 + 0.7 * t
+            keys = [(0.02 * side, z0, 0.03), (sx * 0.6, z0 * 0.5 + sz * 0.5, 0.06), (sx, sz, 0.055),
+                    (sx * 0.6 + ex * 0.4, sz * 0.6 + ez * 0.4, 0.05), (ex + 0.06 * side, ez, 0.04)]
+            hair_lock(b["HairTop"] if k < 4 else b["Hair"], keys, 0.12, 0.05)
+
+
+def hair_bun():
+    """Hair parted in the middle, swept back over the ears and up into a coiled bun on the crown."""
+    rnd, b = random.Random(19), _layers()
+    hair_under(b["HairUnder"], WOMAN)
+    _swept_back(b, BUN_AT)
+    ex, ez = BUN_AT
+    for i in range(9):  # the back, swept up from the nape
+        deg = 40 + 100 * (i + 0.5) / 9 + rnd.uniform(-3, 3)
+        x0, z0 = polar(WOMAN(deg) + 0.02, deg)
+        hair_lock(b["Hair"], [(x0, z0, 0.03), (x0 * 0.7 + ex * 0.3, z0 * 0.7 + ez * 0.3, 0.05),
+                              (ex + x0 * 0.15, ez + 0.1, 0.04)], 0.13, 0.045, root=0.5)
+    base, normal = on_head(*BUN_AT, 0.0)
+    centre = base + normal * BUN_RISE
+    lk.ball(b["Hair"], centre, 0.2, segs=16)
+    ring_tube(b["HairTop"], centre + Vector((0, -0.04, 0)), (1, 0, 0), (0, 0, 1), 0.165, 0.06, n=28, m=8)
+    ring_tube(b["HairTop"], centre + Vector((0, 0.08, 0)), (1, 0, 0), (0, 0, 1), 0.11, 0.05, n=24, m=8)
+    return b
+
+
+def hair_braid():
+    """Hair parted in the middle and swept back over the ears to the nape, one long braid down the back."""
+    rnd, b = random.Random(20), _layers()
+    hair_under(b["HairUnder"], WOMAN)
+    _swept_back(b, NAPE)
+    crown_flow(b["Hair"], rnd, reach(0.8, 1.2, 1.18), (0.0, 0.15), 9, start=50, span=80, twist=(-3, 3),
+               lifts=(0.04, 0.06, 0.045))
+    knot, _ = on_head(*NAPE, 0.06)
+    path = [knot, knot + Vector((0, -0.4, 0.02)), knot + Vector((0, -0.8, 0.0)), knot + Vector((0, -1.12, -0.03))]
+    braid(b["Hair"], path, width=0.11, links=12, tilt=0.5)
+    ring_tube(b["HairTop"], path[-1] + Vector((0, 0.04, 0)), (1, 0, 0), (0, 0, 1), 0.05, 0.022, n=12, m=6)
+    return b
+
+
+HAIR_STYLES = {"short": hair_short, "side_part": hair_side_part, "parted": hair_parted, "slick": hair_slick,
+               "messy": hair_messy, "shaggy": hair_shaggy, "wild": hair_wild, "receding": hair_receding,
+               "crop": hair_crop, "bun": hair_bun, "braid": hair_braid}
+
+# What each head piece does to the hair under it. ("cap", line): the piece covers the head
+# down to line(a) (head-frame height by angle round the head, radians, -pi/2 the front), so
+# hair above it folds under and hair just below is pressed in toward the head. ("band", y0,
+# y1, r): a band round the head from y0 to y1 at radius r presses the hair under it.
+CAP_GAP = 0.012  # hair stops this far under a cap's edge
+HAT_PRESS = 0.14  # hair this close under a cap's edge is pressed toward the head
+BAND_EASE = 0.04  # how far either side of a band it eases the hair in
+HAIR_COVERS = {
+    "cattleman": ("cap", lambda a: -0.47),  # the player gear's crown comes down to -0.469 on the R6 head
+    "bowler": ("cap", lambda a: BOWLER_BRIM_Y - 0.035),
+    "flat_hat": ("cap", lambda a: FLAT_BRIM_Y - 0.03),
+    "straw_hat": ("cap", lambda a: STRAW_BRIM_Y - 0.02),
+    "top_hat": ("cap", lambda a: TOP_HAT_Y - 0.03),
+    "sombrero": ("cap", lambda a: -0.36),
+    "kepi": ("cap", lambda a: -0.31),
+    "conductor_cap": ("cap", lambda a: -0.31),
+    "newsboy_cap": ("cap", lambda a: -0.31),
+    "knit_cap": ("cap", lambda a: hairline(*KNIT_EDGE)(a) - 0.01),
+    "fur_cap": ("cap", lambda a: FUR_CAP_EDGE(a) - 0.03),
+    "sunbonnet": ("cap", lambda a: hairline(-0.95, -0.3)(a) - 0.01),
+    "eyeshade": ("band", EYESHADE_Y - 0.07, EYESHADE_Y + 0.01, 0.612),
+    "goggles": ("band", -0.33, -0.25, 0.605),
+}
+
+
+def _skin_radius(y):
+    """The bare head's radius at head-frame height y (straight down the side below its middle)."""
+    yc = y + CLASSIC_HEAD_R
+    return head_radius(yc) if yc > 0 else CLASSIC_HEAD_R
+
+
+def press_hair(bm, covers):
+    """Fit hair under what is worn over it (HAIR_COVERS entries)."""
+    for vert in bm.verts:
+        x, y, z = lk.to_roblox(vert.co)
+        r, a = math.hypot(x, z), math.atan2(z, x)
+        new_r = r
+        for cover in covers:
+            if cover[0] == "cap":
+                line = cover[1](a) - CAP_GAP
+                y = min(y, line)
+                skin = _skin_radius(y)
+                if new_r > skin:
+                    new_r = skin + (new_r - skin) * (0.45 + 0.55 * min(1.0, (line - y) / HAT_PRESS))
+            else:
+                _, y0, y1, inner = cover
+                outside = max(y0 - y, y - y1, 0.0)
+                if outside < BAND_EASE:
+                    new_r += (min(new_r, inner - 0.004) - new_r) * (1 - outside / BAND_EASE)
+        scale = new_r / r if r > 1e-9 else 1.0
+        vert.co = lk.to_blender((x * scale, y, z * scale))
+
+
+def hair(style, covers=()):
+    """Fresh objects for one hair style ({piece name: object}, head frame), fitted under
+    `covers`. Pieces a style has no locks for are left out."""
+    objs = {}
+    for name, bm in HAIR_STYLES[style]().items():
+        if not bm.verts:
+            bm.free()
+            continue
+        press_hair(bm, covers)
+        obj = lk.finish(name, bm)
+        bpy.context.scene.collection.objects.unlink(obj)
+        objs[name] = obj
+    return objs
+
+
 BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,
-            "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel,
-            "hair_bun": hair_bun, "hair_braid": hair_braid, "sunbonnet": sunbonnet, "mask": bandana_mask,
+            "eyeshade": eyeshade, "towel": bar_towel, "sunbonnet": sunbonnet, "mask": bandana_mask,
             "arm_bandana": arm_bandana, "bible": bible, "shotgun": shotgun, "conductor_cap": conductor_cap,
             "headband": headband, "scout_hair": scout_hair, "weaver_hair": weaver_hair, "lariat": lariat,
             "goggles": goggles, "miner_candle": miner_candle, "pickaxe": pickaxe,
             "top_hat": top_hat, "weeper": weeper, "kepi": kepi, "sombrero": sombrero, "fur_cap": fur_cap,
             "knit_cap": knit_cap, "newsboy_cap": newsboy_cap, "doctor_bag": doctor_bag, "axe": axe,
-            "shovel": shovel, "gold_pan": gold_pan, "camera": camera, "ladle": ladle}
+            "shovel": shovel, "gold_pan": gold_pan, "camera": camera, "ladle": ladle, "news_bag": news_bag}
 
 
 def build(set_name):

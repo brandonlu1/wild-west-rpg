@@ -1441,29 +1441,6 @@ def scissors(c: Canvas, at, colour: RGB, part: str = "RightLeg"):
          colour)
 
 
-def news_bag(shirt: Canvas, pants: Canvas, p: dict):
-    """A newsboy's canvas bag: the strap from the left shoulder to the right hip, the bag on the
-    right hip with folded papers standing out of it."""
-    bandolier(shirt, {**p, "belt": p["strap"]}, width=0.1, rounds=False)
-    bag = plain(p["bag"], 0.04)
-    look = Look(outline=0.5, stitch=p["trouser_stitch"], stitch_inset=2)
-
-    def papers(f):
-        if f.part == "Torso" and front(f):
-            return (f.x > 0.36) & (f.x < 0.9) & (f.y < 2.1)
-        if f.part == "RightLeg" and front(f):
-            return (f.x > 0.36) & (f.x < 0.9) & (f.y >= 1.85)
-        return None
-    for sheet in (shirt, pants):
-        lay(sheet, papers, plain(p["papers"], 0.02), Look(outline=0.6))
-        for y in (1.93, 1.99, 2.05):
-            mark(sheet, lambda f, y=y: papers(f) is not None and (np.abs(f.y - y) < 0.6 * PX) & (f.x > 0.42)
-                 & (f.x < 0.84), p["print"], 0.7)
-    lay(pants, lambda f: f.part == "RightLeg" and ((front(f) & (f.x > 0.28)) if f.side == "front" else
-                                                   (f.z < 0.1) if f.side == "right" else False)
-        & (f.y > 1.3) & (f.y < 1.95), bag, look)
-
-
 def gauntlets(c: Canvas, fabric: Fabric, p: dict, top: float = 2.62):
     """Leather gauntlets: the hand and a flared cuff halfway to the elbow."""
     lay(c, lambda f: is_part(f, *ARMS) and (f.side == "down" or (f.side in SIDES and f.y < top)), fabric,
@@ -1810,8 +1787,7 @@ OUTFITS = {
         "vest": (36, 34, 36), "tie": (40, 70, 120), "trousers": (84, 72, 60), "shoes": (50, 36, 28)}),
     "newsboy": Outfit("newsboy", {
         "shirt": (226, 220, 206), "knickers": (96, 86, 72), "fleck": (156, 146, 124), "stockings": (52, 50, 54),
-        "shoes": (44, 32, 26), "jacket": (112, 98, 76), "patch": (76, 66, 52), "strap": (176, 160, 124),
-        "bag": (200, 186, 150), "papers": (238, 234, 222), "print": (120, 116, 110)}),
+        "shoes": (44, 32, 26), "jacket": (112, 98, 76), "patch": (76, 66, 52)}),
     "photographer": Outfit("photographer", {
         "blouse": (238, 232, 216), "brooch": (206, 166, 92), "skirt": (54, 62, 50), "band": (36, 40, 32),
         "shoes": (32, 26, 22), "jacket": (78, 56, 46)}),
@@ -2393,7 +2369,7 @@ def paint_newsboy(shirt: Canvas, pants: Canvas, p: dict, seed: int):
     lay(shirt, lambda f: f.part == "LeftArm" and f.side in SIDES and (np.abs(f.y - 2.95) < 0.13)
         & (np.abs(around(f) - 3.5) < 0.42), plain(p["patch"], 0.05),
         Look(outline=0.5, stitch=p["trouser_stitch"], stitch_inset=2))  # a patched elbow
-    news_bag(shirt, pants, p)
+    # His newspaper bag and its strap are 3D (props.news_bag), not drawn.
 
 
 def paint_photographer(shirt: Canvas, pants: Canvas, p: dict, seed: int):
