@@ -13,15 +13,12 @@
 export type Box = { size: Vector3, middle: Vector3 }
 
 local SwingWindMesh: { [string]: Box } = {
-	Arc = { size = Vector3.new(1.0000, 0.0240, 1.9848), middle = Vector3.new(0.5000, 0.0000, -0.0076) }, -- 1548 tris
-	ArcGlow = { size = Vector3.new(1.0943, 0.0960, 2.0739), middle = Vector3.new(0.4927, 0.0000, -0.0030) }, -- 516 tris
-	Shell = { size = Vector3.new(2.0329, 0.9628, 1.9032), middle = Vector3.new(-0.0180, 0.5290, 0.0064) }, -- 4400 tris
-	ShellB = { size = Vector3.new(1.9330, 0.9711, 2.0307), middle = Vector3.new(-0.0104, 0.5182, -0.0205) }, -- 4400 tris
-	Veil = { size = Vector3.new(1.9640, 0.9339, 1.9640), middle = Vector3.new(0.0000, 0.4670, 0.0000) }, -- 1920 tris
+	Edge = { size = Vector3.new(1.0013, 0.0332, 1.8695), middle = Vector3.new(0.5006, 0.0000, -0.0843) }, -- 1032 tris
+	Stroke1 = { size = Vector3.new(0.9529, 0.0240, 1.5236), middle = Vector3.new(0.4764, 0.0000, -0.2502) }, -- 1032 tris
+	Stroke2 = { size = Vector3.new(1.0361, 0.0240, 2.0668), middle = Vector3.new(0.5180, 0.0000, 0.0214) }, -- 1032 tris
+	Stroke3 = { size = Vector3.new(0.9771, 0.0240, 1.0967), middle = Vector3.new(0.4886, 0.0000, -0.4636) }, -- 1032 tris
 	Mist = { size = Vector3.new(1.8521, 0.0240, 1.8190), middle = Vector3.new(-0.0353, 0.0100, 0.0179) }, -- 3384 tris
 	Cone = { size = Vector3.new(0.8507, 0.8624, 1.0000), middle = Vector3.new(0.0004, 0.0007, -0.5000) }, -- 2296 tris
-	Strands = { size = Vector3.new(1.0000, 0.0240, 1.9848), middle = Vector3.new(0.5000, 0.0000, -0.0076) }, -- 2580 tris
-	Burst = { size = Vector3.new(2.0046, 0.9475, 2.0578), middle = Vector3.new(-0.0331, 0.5120, 0.0040) }, -- 5280 tris
 	Rays = { size = Vector3.new(1.6838, 0.0240, 1.6341), middle = Vector3.new(-0.0335, 0.0100, 0.0589) }, -- 3224 tris
 	Crown = { size = Vector3.new(1.9162, 0.5732, 1.9234), middle = Vector3.new(0.0265, 0.2740, -0.0490) }, -- 2816 tris
 }

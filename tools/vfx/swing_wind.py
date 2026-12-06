@@ -5,25 +5,16 @@ you use blender to build the effects?" after plain Roblox Trails looked
 nothing like them). One glb for a Model asset, like the Judge's effects; the
 game (Client TestKitController.SwingWind) colours, places and moves them.
 
-  Arc      Frosted Crescent blade: a torn crescent in the XZ plane (normal +Y),
-           outer edge on radius 1, head at -Z, trailing round towards +X over
-           170 degrees; thick head, long thin tail, two thin streaks inside.
-           The game lays it in the swing's plane with -Z at the blade's tip
-           and the swing going -X.
-  ArcGlow  the halo round Arc: the same crescent a little wider, smooth and
-           thicker so it encloses the blade (white Neon core inside a
-           see-through icy shell, like Deadeye's nested layers).
-  Strands  the Frosted Crescent's wisps: five thin parallel crescent lines on
-           Arc's circle (radius 1 down to 0.74), each shorter than the one
-           outside it, so a crescent reads as streaks, not a solid blade.
-  Shell    a dome of 20 thin wind strokes SPIRALLING up a hemisphere of radius
-           1 (origin at the middle of its base): only for blows that spin.
-  ShellB   the same, twisting the other way, other strokes.
-  Burst    Battleground Shells for a plunge: a dome of 24 STRAIGHT strokes
-           running from the ground out and up along the hemisphere's
-           meridians (no twist: a stab squeezes air out, it does not turn it).
-  Veil     a faint smooth dome skin under the strokes, radius 0.97 (not
-           used in game: on bright sand it bloomed into a white blob).
+  Edge     a cut's bold leading line: one clean brush stroke round the circle
+           of radius 1 in the XZ plane (normal +Y), pointed head at -Z, thick
+           just behind the head, trailing round towards +X over 150 degrees
+           to a fine tail. The game lays it in the swing's plane with -Z at
+           the blade's tip and the swing going -X.
+  Stroke1  the battleground shell's thin lines, laid like Edge: shorter,
+  Stroke2  longer or fatter brush strokes, curling in or flaring out at the
+  Stroke3  tail, so a shell of them layered round the swing never repeats.
+           (User, 2026-12-05, after a torn frosted crescent: "it doesn't feel
+           impactful and visually it doesnt look like the battleground swing".)
   Mist     a flat SPIRAL of 18 streaks, radius 1 (normal +Y): air dragged
            round by a spin.
   Rays     26 STRAIGHT streaks running out from the middle along the ground,
@@ -35,12 +26,14 @@ game (Client TestKitController.SwingWind) colours, places and moves them.
            radius 0.42 at z = -1, with two torn rings round them.
 
 Wind rules (Shared.Tables.SwingWind): air goes the way the thing that pushed
-it went, and nothing turns unless the move turns. So twisted pieces (Shell,
-ShellB, Mist) are only for spins; straight ones (Burst, Rays, Cone, Arc and
-Strands laid in the swing's plane) for everything else.
+it went, and nothing turns unless the move turns. So the twisted piece
+(Mist) is only for spins; straight ones (Rays, Cone, Edge and the Strokes
+laid in the swing's plane) for everything else.
 
 Every piece is white (the game tints it), double-sided with a little
-thickness so it reads edge-on. Authored in ROBLOX axes (studs, +Y up, -Z
+thickness. Edge and the Strokes are two bands crossed along the line, one
+flat and one upright, so they still read as lines when the swing's plane is
+seen edge-on (a flat slash at camera height). Authored in ROBLOX axes (studs, +Y up, -Z
 ahead), written into Blender through loftkit.to_blender, exported glTF +Y up.
 
 Shared.Tables.SwingWindMesh (written by this script) holds each piece's box
@@ -58,7 +51,7 @@ import sys
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "monsters"))
@@ -73,9 +66,8 @@ os.makedirs(OUT, exist_ok=True)
 
 TAU = 2 * math.pi
 SHEET = 0.012  # half thickness of a thin sheet (studs at size 1)
-ARC_SPAN = math.radians(170)
-ARC_HEAD = 0.13  # the blade's width at its head, as a share of the radius
-STEPS = 64  # samples along a crescent
+STEPS = 64  # samples along a stroke
+UPRIGHT = 0.5  # a stroke's upright band, as a share of its flat width: any wider and it reads as a tube
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -155,100 +147,44 @@ def arc_point(a, r):
     return Vector((math.sin(a) * r, 0.0, -math.cos(a) * r))
 
 
-def crescent(b, r_out, width, span, head_taper, tail_power, tear, half, seed, start=0.0):
-    """A crescent band: outer edge on `r_out`, `width` (share of the radius)
-    at the head, tapering to a point at the tail; the head sharpened over
-    `head_taper` of the span; `tear` jags the inner edge along the flow."""
-    rng = random.Random(seed)
-    jag = [rng.uniform(-1, 1) for _ in range(STEPS + 1)]
-    left, right, normals = [], [], []
+def brush(name, span, width, head, tail, curl):
+    """A clean tapered wind stroke round the circle of radius 1 in the XZ
+    plane: a pointed head at -Z swelling to `width` (share of the radius) over
+    `head` of the stroke, then thinning to a fine tail `span` round towards
+    +X; the line drifts out (`curl` > 0) or in as it goes. Two bands cross
+    along it, one flat and one upright, so it reads as a line from any side."""
+    b = Build()
     up = Vector((0, 1, 0))
+    flat_l, flat_r, flat_n, up_l, up_r, up_n = [], [], [], [], [], []
     for k in range(STEPS + 1):
         u = k / STEPS
-        a = start + span * u
-        w = width * smooth(u / head_taper) * (1 - u) ** tail_power
-        w *= 1 + tear * jag[k] * (0.4 + 0.6 * u)
-        w = max(w, 0.002)
-        left.append(arc_point(a, r_out))
-        right.append(arc_point(a, r_out - w))
-        normals.append(up)
-    strip(b, left, right, normals, half)
-
-
-def arc():
-    b = Build()
-    crescent(b, 1.0, ARC_HEAD, ARC_SPAN, 0.07, 1.0, 0.22, SHEET, seed=3)
-    # Two thin streaks inside: the speed lines that make it read fast.
-    crescent(b, 0.8, 0.035, ARC_SPAN * 0.62, 0.1, 1.0, 0.1, SHEET, seed=5, start=math.radians(10))
-    crescent(b, 0.68, 0.02, ARC_SPAN * 0.4, 0.12, 1.0, 0.1, SHEET, seed=7, start=math.radians(22))
-    return b.finish("Arc")
-
-
-def arc_glow():
-    b = Build()
-    crescent(b, 1.04, ARC_HEAD + 0.09, ARC_SPAN * 1.04, 0.05, 0.6, 0.0, SHEET * 4, seed=11, start=-math.radians(3))
-    return b.finish("ArcGlow")
-
-
-def sphere_point(lon, lat, r):
-    """lon round Y from -Z towards +X, lat up from the ground (radians)."""
-    c = math.cos(lat)
-    return Vector((math.sin(lon) * c * r, math.sin(lat) * r, -math.cos(lon) * c * r))
-
-
-def stroke_on_sphere(b, lon0, twist, lat0, lat1, width, r, n=28):
-    """A tapered wind stroke lying on the sphere, spiralling from (lon0, lat0)
-    to (lon0 + twist, lat1)."""
-    pts, normals = [], []
-    for k in range(n + 1):
-        u = k / n
-        lat = lat0 + (lat1 - lat0) * smooth(u)
-        lon = lon0 + twist * u
-        p = sphere_point(lon, lat, r)
-        pts.append(p)
-        normals.append(p.normalized())
-    left, right = [], []
-    for k in range(n + 1):
-        u = k / n
-        ahead = pts[min(k + 1, n)] - pts[max(k - 1, 0)]
-        side = ahead.cross(normals[k]).normalized()
-        w = width * math.sin(math.pi * u) ** 0.7
-        left.append(pts[k] + side * w / 2)
-        right.append(pts[k] - side * w / 2)
-    strip(b, left, right, normals, SHEET)
-
-
-def shell(name, seed, turn):
-    rng = random.Random(seed)
-    b = Build()
-    count = 20
-    for i in range(count):
-        lon0 = i / count * TAU + rng.uniform(-0.12, 0.12)
-        twist = turn * rng.uniform(math.radians(55), math.radians(120))
-        lat0 = math.radians(rng.uniform(2, 22))
-        lat1 = math.radians(rng.uniform(38, 82))
-        width = rng.uniform(0.012, 0.04)
-        stroke_on_sphere(b, lon0, twist, lat0, lat1, width, rng.uniform(0.94, 1.03))
+        a = span * u
+        out = arc_point(a, 1.0)
+        centre = out * (1 + curl * u * u)
+        w = max(width * smooth(u / head) * (1 - u) ** tail, 0.002)
+        flat_l.append(centre + out * w / 2)
+        flat_r.append(centre - out * w / 2)
+        flat_n.append(up)
+        up_l.append(centre + up * w * UPRIGHT / 2)
+        up_r.append(centre - up * w * UPRIGHT / 2)
+        up_n.append(out)
+    strip(b, flat_l, flat_r, flat_n, SHEET)
+    strip(b, up_l, up_r, up_n, SHEET)
     return b.finish(name)
 
 
-def veil():
-    b = Build()
-    rows, cols = 10, 48
-    lat_top = math.radians(72)
-    grid = []
-    for i in range(rows + 1):
-        lat = lat_top * i / rows
-        grid.append([sphere_point(j / cols * TAU, lat, 0.97) for j in range(cols + 1)])
-    for i in range(rows):
-        for j in range(cols):
-            p00, p01, p10, p11 = grid[i][j], grid[i][j + 1], grid[i + 1][j], grid[i + 1][j + 1]
-            ns = [p.normalized() for p in (p00, p01, p10, p11)]
-            v = [b.v(p + n * SHEET) for p, n in zip((p00, p01, p11, p10), (ns[0], ns[1], ns[3], ns[2]))]
-            w = [b.v(p - n * SHEET) for p, n in zip((p00, p01, p11, p10), (ns[0], ns[1], ns[3], ns[2]))]
-            b.quad(*v)
-            b.quad(*reversed(w))
-    return b.finish("Veil")
+def edge():
+    return brush("Edge", math.radians(150), 0.075, 0.07, 1.5, -0.03)
+
+
+def strokes():
+    return [
+        brush("Stroke1", math.radians(125), 0.03, 0.16, 1.2, -0.12),  # curls in
+        brush("Stroke2", math.radians(165), 0.022, 0.1, 1.5, 0.08),  # long, flares out
+        brush("Stroke3", math.radians(95), 0.038, 0.22, 1.0, -0.04),  # a short fat flick
+    ]
+
+
 
 
 def mist():
@@ -323,33 +259,6 @@ def torn_ring(b, z, r, a0, span, width, n=20):
         right.append(out * (r - w) + Vector((0, 0, z)))
         normals.append(normal)
     strip(b, left, right, normals, SHEET)
-
-
-def strands():
-    b = Build()
-    lines = (  # radius, head width, share of the span, start (degrees)
-        (1.0, 0.028, 1.0, 0),
-        (0.95, 0.02, 0.86, 4),
-        (0.89, 0.016, 0.72, 9),
-        (0.82, 0.013, 0.56, 15),
-        (0.74, 0.011, 0.4, 22),
-    )
-    for k, (r, w, share, start) in enumerate(lines):
-        crescent(b, r, w, ARC_SPAN * share, 0.12, 0.9, 0.0, SHEET, seed=60 + k, start=math.radians(start))
-    return b.finish("Strands")
-
-
-def burst():
-    rng = random.Random(71)
-    b = Build()
-    count = 24
-    for i in range(count):
-        lon = i / count * TAU + rng.uniform(-0.1, 0.1)
-        lat0 = math.radians(rng.uniform(2, 8))
-        lat1 = math.radians(rng.uniform(35, 75))
-        width = rng.uniform(0.015, 0.045)
-        stroke_on_sphere(b, lon, 0.0, lat0, lat1, width, rng.uniform(0.92, 1.04))
-    return b.finish("Burst")
 
 
 def rays():
@@ -429,7 +338,7 @@ def crown():
     return b.finish("Crown")
 
 
-PIECES = [arc(), arc_glow(), shell("Shell", 31, 1), shell("ShellB", 47, -1), veil(), mist(), cone(), strands(), burst(), rays(), crown()]
+PIECES = [edge(), *strokes(), mist(), cone(), rays(), crown()]
 
 
 # ---------------------------------------------------------------- the box table and the glb
@@ -568,10 +477,11 @@ if DO_RENDER:
     sand = solid("Sand", (214, 186, 140))
     cloth = solid("Cloth", (52, 60, 78))
     skin = solid("Skin", (200, 160, 120))
-    core = emissive("Core", (255, 255, 255), 6.0, 0.95)
-    halo = emissive("Halo", (150, 205, 255), 3.0, 0.42)
+    # The slash is SmoothPlastic in game (lit, no glow): plain lit materials here.
+    white = solid("White", (245, 248, 255))
+    pale = solid("Pale", (190, 222, 255))
+    blue = solid("Blue", (90, 170, 255))
     strokes = emissive("Strokes", (240, 246, 255), 3.5, 0.45)
-    skin_veil = emissive("Veil", (235, 244, 255), 2.0, 0.14)
     mist_m = emissive("Mist", (235, 244, 255), 3.0, 0.35)
 
     ground = block("Ground", (200, 0.2, 200), (0, -0.1, 0), sand)
@@ -583,7 +493,8 @@ if DO_RENDER:
     block("ArmL", (0.9, 2, 0.9), (-1.5, 3, 0), cloth)
     block("ArmR", (0.9, 0.9, 2), (1.5, 3.6, -1), cloth)
 
-    arc_o, glow_o, shell_o, shellb_o, veil_o, mist_o, cone_o = PIECES[:7]
+    P = {o.data.name: o for o in PIECES}
+    C4 = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # Roblox <-> Blender axes (its own inverse)
 
     def shot(path, cam_from, cam_at):
         scene.camera = lk.camera("Cam", cam_from, cam_at, lens=32)
@@ -591,34 +502,69 @@ if DO_RENDER:
         bpy.ops.render.render(write_still=True)
         print("rendered", scene.render.filepath)
 
-    # 1. A slash: two crescents laid in a tilted swing plane round the chest
-    #    (the second further out, the echo), as the game lays them.
-    made = [
-        copy(arc_o, "SlashArc", (0, 3.4, 0), (3.2, 1, 3.2), (14, 40, 0), core),
-        copy(glow_o, "SlashGlow", (0, 3.4, 0), (3.2, 1, 3.2), (14, 40, 0), halo),
-        copy(arc_o, "EchoArc", (0, 3.3, 0), (4.1, 1, 4.1), (14, 25, 0), core),
-        copy(glow_o, "EchoGlow", (0, 3.3, 0), (4.1, 1, 4.1), (14, 25, 0), halo),
-    ]
-    shot("swing_slash.png", (7, 6.5, -11), (0, 3, -1))
+    def put(o, name, m, k, material):
+        """A render copy of a piece at Roblox frame `m`, scaled k."""
+        c = o.copy()
+        c.data = o.data.copy()
+        c.data.materials.clear()
+        c.data.materials.append(material)
+        c.name = name
+        c.hide_render = False
+        scene.collection.objects.link(c)
+        c.matrix_world = C4 @ m @ Matrix.Diagonal((k, k, k, 1.0)) @ C4
+        return c
+
+    def swing_frame(centre, tip, way):
+        """As SwingWind.luau's swingFrame: -Z at the tip, the swing going -X."""
+        r = tip - centre
+        normal = r.cross(way).normalized()
+        flat = r - normal * r.dot(normal)
+        back = -flat.normalized()
+        x = normal.cross(back)
+        m = Matrix.Identity(4)
+        for i in range(3):
+            m[i][0], m[i][1], m[i][2], m[i][3] = x[i], normal[i], back[i], centre[i]
+        return m, flat.length
+
+    def slash(frame, reach, seed, count):
+        """Roughly the game's cut (SwingWind.luau `slash`, Tables.SwingWind
+        HITS.cut): the blue Edge with a white core, then a shell of strokes
+        further out or in, lagging back and fanned up or down off the plane."""
+        rng = random.Random(seed)
+        radius = max(reach * 1.9, 5.0)
+        made = [put(P["Edge"], "Edge", frame, radius, blue), put(P["Stroke2"], "Core", frame, radius * 0.97, white)]
+        for i in range(count):
+            name = rng.choice(("Stroke1", "Stroke2", "Stroke3"))
+            lift = rng.uniform(-0.12, 0.12) * radius
+            lag = math.radians(rng.uniform(0, 30))
+            fan = math.radians(rng.uniform(-20, 20))
+            m = frame @ Matrix.Translation((0, lift, 0)) @ Matrix.Rotation(-lag, 4, "Y") @ Matrix.Rotation(fan, 4, "Z")
+            made.append(put(P[name], f"Line{i}", m, radius * rng.uniform(0.85, 1.2), pale if i % 3 == 0 else white))
+        return made
+
+    chest = Vector((0, 3.4, 0))
+    game_camera = ((3, 7, 13), (0, 3.5, -2))  # behind and above the right shoulder, like Roblox's
+
+    # 1. A diagonal cut, down from the right, in front of the swinger.
+    frame, reach = swing_frame(chest, chest + Vector((1.8, 0.9, -2.0)), Vector((-1, -0.6, -0.2)))
+    made = slash(frame, reach, 5, 7)
+    shot("swing_slash.png", *game_camera)
     for o in made:
         o.hide_render = True
 
-    # 2. A heavy blow: two counter-twisting stroke domes over the veil, the
-    #    mist swirl on the ground.
-    made = [
-        copy(shell_o, "DomeA", (0, 0, -3), (7, 4, 7), (0, 0, 0), strokes),
-        copy(shellb_o, "DomeB", (0, 0, -3), (6.2, 3.4, 6.2), (0, 40, 0), strokes),
-        copy(veil_o, "DomeVeil", (0, 0, -3), (6.6, 3.7, 6.6), (0, 0, 0), skin_veil),
-        copy(mist_o, "Swirl", (0, 0.05, -3), (11, 1, 11), (0, 0, 0), mist_m),
-    ]
-    shot("swing_heavy.png", (10, 9, -20), (0, 2, -3))
+    # 2. A flat spin at chest height (the plane nearly edge-on to the camera)
+    #    with the Mist swirl on the ground.
+    frame, reach = swing_frame(chest, chest + Vector((2.5, 0, -0.5)), Vector((0, 0, -1)))
+    made = slash(frame, reach, 9, 9)
+    made.append(copy(P["Mist"], "Swirl", (0, 0.05, 0), (7, 1, 7), (0, 0, 0), mist_m))
+    shot("swing_spin.png", *game_camera)
     for o in made:
         o.hide_render = True
 
     # 3. A punch: the cone of air off the right fist, straight ahead.
     made = [
-        copy(cone_o, "Punch", (1.5, 3.6, -2), (2.2, 2.2, 4.5), (0, 0, 0), strokes),
-        copy(cone_o, "Punch2", (1.5, 3.6, -2.6), (1.6, 1.6, 3.4), (0, 0, 35), mist_m),
+        copy(P["Cone"], "Punch", (1.5, 3.6, -2), (2.2, 2.2, 4.5), (0, 0, 0), strokes),
+        copy(P["Cone"], "Punch2", (1.5, 3.6, -2.6), (1.6, 1.6, 3.4), (0, 0, 35), mist_m),
     ]
     shot("swing_punch.png", (8, 5.5, -9), (1, 3.4, -3.5))
     for o in made:
@@ -626,7 +572,7 @@ if DO_RENDER:
 
     # 4. A landing: the dust crown round the feet, tinted sand by its shade
     #    (the vertex greys times the sand colour, as Part.Color does in game).
-    crown_o = PIECES[10]
+    crown_o = P["Crown"]
     dust = bpy.data.materials.new("Dust")
     dust.use_nodes = True
     nt = dust.node_tree

@@ -21,21 +21,24 @@
 	  2. Nothing turns unless the move turns. Spirals and spin (Mist) only on
 	     spins; everything else is straight.
 	  3. The kind of push decides the pieces (HITS):
-	       cut     a blade swept across: crescents in the swing's plane,
-	               sweeping on the way it moved, echoes trailing as its wake
-	       spin    the body turning round with the blade out: crescents, and a
-	               swirl at blade height turning the same way as the body
+	       cut     a blade swept across: the battleground swing, a bold line in
+	               the swing's plane trailing from the blade and a shell of
+	               thin lines round it (air off every point of the blade and
+	               past it), lagging behind and sweeping on the way it moved
+	       spin    the body turning round with the blade out: the cut's lines,
+	               and a swirl at blade height turning the same way as the body
 	       thrust  a punch or a stab straight ahead: a cone of straight streaks
 	               and rings travelling out along it
-	       rise    a blow upward: crescents in the upright plane, a cone up
-	       bite    a pick biting rock: small crescents, dust thrown back out of
+	       rise    a blow upward: the cut's lines in the upright plane, a cone up
+	       bite    a pick biting rock: a few lines, dust thrown back out of
 	               the bite (against the swing, and up)
 	       plunge  a blade driven into the ground: no swing plane, so the
 	               air and dust are squeezed out along the ground (rule 7)
 	       landing the whole body coming down: a bigger plunge
 	       chop    a cut that ends in the ground: a cut, then a plunge
 	  4. Ground pieces sit on the ground under the point that hit it; dust and
-	     rocks only ever move away from that point.
+	     rocks only ever move away from that point. A swing on the ground also
+	     stirs the sand at the feet (the step under it); in the air it doesn't.
 	  5. Size follows force: a cut is smaller than a chop or a plunge.
 	  6. Wind lingers and thins away (the reference arcs hold about 0.4 s);
 	     only a light flash would cut off at once.
@@ -47,6 +50,9 @@
 	     dust rolls outward along the ground and slows, thin wind streaks and a
 	     shock ring run out flat, rocks fly out low, and a cracked mark stays
 	     on the ground a moment after the dust is gone.
+	  8. Every swing is heard and felt (user, 2026-12-05: "it doesn't feel
+	     impactful"): a sound at the blade, and this player's camera kicked
+	     the way their swing went, springing back.
 
 	clips[name]  (names as in Tables.TestKit)
 	  blade   which blade pushes the air: a prop in Tables.TestKit.props, or
@@ -55,7 +61,11 @@
 	  hits    { { seconds into the clip, kind } }: kind is a key of HITS
 	  land    the kind played when the clip ends on landing (air moves)
 
-	The hit times are the clips' own (Movement.Config.Library notes).
+	A hit fires where the blade's sweep ENDS, not where it starts: the wind
+	is measured off the path just before the hit (WAY_WINDOW), so a hit on
+	the wind-up throws the wind backwards. Knife and fist times were measured
+	in Studio from the tip's path; the pick's are the Library's contact times
+	(each held after the hit).
 ]]
 
 export type Clip = {
@@ -73,18 +83,24 @@ SwingWind.BASE = 0.3
 -- A fist's blade, in its grip frame: across the knuckles.
 SwingWind.FIST = { base = Vector3.new(0, 0, 0.3), tip = Vector3.new(0, 0, -0.3) }
 
--- The swing turns round this point: the swinger's root, raised to the chest.
-SwingWind.CHEST = 1.0
+-- The swing turns round this point: the swinger's root, raised to the
+-- shoulder (the arm's pivot).
+SwingWind.CHEST = 1.5
 
--- Tip positions kept to measure the swing's way (frames).
-SwingWind.HISTORY = 4
+-- Seconds of clip time the swing's way is measured over. The anime clips
+-- snap between held poses (a knife sweep is one 7-stud jump inside 0.07 s),
+-- so the window is in clip time, not frames, and must reach back past the
+-- pose before the sweep.
+SwingWind.WAY_WINDOW = 0.08
 
+-- The slash's colours: white lines, a few pale blue, the bold leading line blue.
 SwingWind.FROST = {
 	core = Color3.fromRGB(255, 255, 255),
-	rim = Color3.fromRGB(90, 170, 255), -- the icy rim round the slash's blade
+	pale = Color3.fromRGB(190, 222, 255),
+	rim = Color3.fromRGB(90, 170, 255),
 }
 
--- What the pieces are made of. The slash (Arc, Strands, ArcGlow) is plain
+-- What the pieces are made of. The slash (Edge and the Strokes) is plain
 -- SmoothPlastic, lit by the world like any part, so it does not glow (user,
 -- 2026-12-05: "make the slash not have a light value, so it doesnt glow");
 -- dust is plain too; the rest of the wind stays Neon.
@@ -96,13 +112,19 @@ SwingWind.MATERIAL = {
 
 SwingWind.SHELL = Color3.fromRGB(236, 246, 255)
 
+-- Sounds (Roblox audio ids, the Judge fight's own uploads, JudgeArt.sounds).
+SwingWind.SOUNDS = {
+	whoosh = 138269694368715,
+	rubble = 93220377112152, -- stone breaking: a pick biting rock
+	slam = 94552730819110,
+}
+
 -- How see-through each piece starts. The Neon wind strokes stay faint: any
 -- more and they bloom into a white blob on bright sand (tried 2026-12-05).
--- The slash does not glow, so it can be nearly solid.
+-- The slash does not glow, so it can be solid.
 SwingWind.LOOK = {
-	arc = 0.15, -- the slash's blade; the strands carry its edge
-	strands = 0,
-	glow = 0.55, -- the icy rim round the blade (ArcGlow; no longer a glow)
+	edge = 0, -- the slash's bold leading line and the white line along it
+	lines = 0.1, -- the slash's shell of thin lines
 	crown = 0,
 	rays = 0.5,
 	swirl = 0.5,
@@ -122,10 +144,18 @@ SwingWind.SAND = {
 }
 
 -- What each kind of push adds. Every piece is optional.
---   arcs    crescents in the swing plane: how many (each further out, a beat
---           later and turned back: the wake), reach (radius over the tip's
---           distance from the chest), at least `min` studs, seconds, sweep
---           (degrees they turn on, the way the blade went)
+--   slash   the battleground swing in the swing plane: the bold Edge (radius:
+--           reach times the tip's distance from the chest, at least `min`
+--           studs) and a white line along it, then `lines` thin strokes, each
+--           `spread` of the radius in or out, `lift` of it above or below
+--           the plane, lagging up to `lag` degrees behind, fanned up to
+--           `fan` degrees off the plane and `every` seconds after the last;
+--           seconds (each line 0.85 to 1.2 of it), sweep (degrees they turn
+--           on, the way the blade went), snap (the size they start at, as a
+--           share: they snap out to full size). A steep swing's circle is
+--           shrunk so it reaches at most `dip` studs into the ground (air
+--           does not go into the ground; at a 6.5 radius round the chest a
+--           backhand lost half its arc in the sand), but never below `floor`.
 --   swirl   Mist round the swinger at blade height, turning the way the body
 --           turns: radius from -> to, seconds, turn (radians a second)
 --   jet     the Cone along the push: scale from -> to (X, Y across, Z along),
@@ -143,8 +173,35 @@ SwingWind.SAND = {
 --   cracks  the cracked mark left on the ground: size (studs across), how
 --           long it stays, how long it then takes to go (seconds)
 --   rocks   rocks thrown out of the ground, low: count
+--   footing the sand stirred at the feet of a grounded swing: ring size and
+--           seconds, dust (as roll)
+--   sound   at the blade: id (a key of SOUNDS), volume, speed range (pitch)
+--   kick    studs this player's camera is pushed the way the swing went
 --   shake   camera trauma (Feel.CameraShake)
-local ARCS = { count = 3, reach = 1.3, min = 3, life = 0.4, sweep = 40 }
+local SLASH = {
+	lines = 7,
+	reach = 1.9,
+	min = 5,
+	dip = 1,
+	floor = 3,
+	life = 0.5,
+	sweep = 40,
+	snap = 0.7,
+	spread = { 0.85, 1.2 },
+	lift = 0.12,
+	lag = 30,
+	fan = 20,
+	every = 0.012,
+}
+-- Small on purpose: at 7 studs and light sand the ring outshone the slash.
+local FOOTING = {
+	ring = 4.5,
+	ringLife = 0.35,
+	dust = { count = 4, radius = 0.7, size = { 0.8, 1.4 }, speed = { 5, 8 }, life = 0.45 },
+}
+local function whoosh(low: number, high: number, volume: number)
+	return { id = "whoosh", speed = { low, high }, volume = volume }
+end
 -- Radius 6 at most: bigger, and a dome round a hit a few studs ahead
 -- swallows the camera (seen 2026-12-05 as giant white walls).
 local PLUNGE = {
@@ -154,6 +211,8 @@ local PLUNGE = {
 	ring = { size = 12, life = 0.55 },
 	cracks = { size = 5, stay = 1.2, fade = 0.5 },
 	rocks = 4,
+	sound = { id = "slam", speed = { 1.15, 1.3 }, volume = 0.6 },
+	kick = 0.35,
 	shake = 0.26,
 }
 local LANDING = {
@@ -163,6 +222,8 @@ local LANDING = {
 	ring = { size = 16, life = 0.6 },
 	cracks = { size = 7, stay = 1.4, fade = 0.6 },
 	rocks = 6,
+	sound = { id = "slam", speed = { 0.95, 1.05 }, volume = 0.8 },
+	kick = 0.5,
 	shake = 0.34,
 }
 
@@ -175,26 +236,40 @@ local function with(base: { [string]: any }, more: { [string]: any }): { [string
 end
 
 SwingWind.HITS = {
-	cut = { arcs = ARCS },
-	spin = { arcs = ARCS, swirl = { from = 2.5, to = 7, life = 0.45, turn = 6 } },
+	cut = { slash = SLASH, footing = FOOTING, sound = whoosh(1.05, 1.2, 0.6), kick = 0.35 },
+	spin = {
+		slash = with(SLASH, { lines = 9 }),
+		swirl = { from = 2.5, to = 7, life = 0.45, turn = 6 },
+		footing = FOOTING,
+		sound = whoosh(0.85, 0.95, 0.7),
+		kick = 0.3,
+	},
 	thrust = {
 		jet = { from = Vector3.new(0.6, 0.6, 0.8), to = Vector3.new(2, 2, 4.5), life = 0.3 },
 		rings = { count = 2, size = 3, spacing = 1.6, every = 0.05 },
+		sound = whoosh(1.3, 1.45, 0.45),
+		kick = 0.4,
 		shake = 0.06,
 	},
 	rise = {
-		arcs = ARCS,
+		slash = SLASH,
 		jet = { from = Vector3.new(0.8, 0.8, 1), to = Vector3.new(2.6, 2.6, 5.5), life = 0.35 },
+		footing = FOOTING,
+		sound = whoosh(0.95, 1.05, 0.6),
+		kick = 0.4,
 		shake = 0.18,
 	},
 	bite = {
-		arcs = { count = 2, reach = 1.15, min = 3, life = 0.3, sweep = 30 },
+		slash = with(SLASH, { lines = 3, reach = 1.4, min = 3.5, life = 0.35, sweep = 30 }),
 		kickup = { count = 3, size = 2.4, distance = 1.4 },
+		footing = FOOTING,
+		sound = { id = "rubble", speed = { 1.1, 1.25 }, volume = 0.5 },
+		kick = 0.3,
 		shake = 0.08,
 	},
 	plunge = PLUNGE,
 	landing = LANDING,
-	chop = with(PLUNGE, { arcs = ARCS }),
+	chop = with(PLUNGE, { slash = SLASH }),
 }
 
 -- Thrown rocks: speed out and up (studs a second; low arcs, rule 7), size
@@ -205,16 +280,22 @@ SwingWind.ROCK = { out = { 10, 18 }, up = { 7, 12 }, size = { 0.35, 0.7 }, life 
 SwingWind.SHAKE_REACH = 60
 
 SwingWind.clips = {
-	KnifeSlash1 = { blade = "knife", hits = { { 0.13, "cut" } } }, -- swept flat across
-	KnifeSlash2 = { blade = "knife", hits = { { 0.13, "cut" } } }, -- rising backhand
-	-- The finisher: a jumping full spin with the arm out, then the knife
-	-- driven straight down into the ground.
-	KnifeSlash3 = { blade = "knife", hits = { { 0.27, "spin" }, { 0.5, "plunge" } } },
+	-- Knife hit times measured in Studio (2026-12-05) from the tip's path: each
+	-- sweep is one pose jump, and its cut fires just after the jump lands, so
+	-- the way and the trail come from the sweep, not the wind-up before it.
+	KnifeSlash1 = { blade = "knife", hits = { { 0.22, "cut" } } }, -- swept flat across, right to left (lands 0.16 to 0.21)
+	KnifeSlash2 = { blade = "knife", hits = { { 0.18, "cut" } } }, -- rising backhand, left-low to front-right (lands 0.15)
+	-- The finisher: a jumping full spin with the arm out (right-front to
+	-- front-left lands 0.30), then the knife driven straight down into the
+	-- ground (lands 0.51).
+	KnifeSlash3 = { blade = "knife", hits = { { 0.32, "spin" }, { 0.53, "plunge" } } },
 	-- Plunged straight down below the feet in the air, then the landing.
 	KnifeAirStab = { blade = "knife", hits = { { 0.17, "thrust" } }, land = "landing" },
-	Jab = { blade = "fist", hand = "Left", hits = { { 0.08, "thrust" } } },
-	Cross = { blade = "fist", hand = "Right", hits = { { 0.12, "thrust" } } },
-	Uppercut = { blade = "fist", hand = "Right", hits = { { 0.2, "rise" } } },
+	-- Fist hit times measured in Studio (2026-12-05): the Library's times are
+	-- where each punch starts; these are where the fist reaches full extension.
+	Jab = { blade = "fist", hand = "Left", hits = { { 0.13, "thrust" } } }, -- out 0.08 to 0.13
+	Cross = { blade = "fist", hand = "Right", hits = { { 0.18, "thrust" } } }, -- out 0.12 to 0.18
+	Uppercut = { blade = "fist", hand = "Right", hits = { { 0.31, "rise" } } }, -- dips to 0.18, up 0.25 to 0.32
 	PickSwing = { blade = "pick", hits = { { 0.6, "bite" } } }, -- cut down on a diagonal into the rock
 	PickSwingSide = { blade = "pick", hits = { { 0.32, "bite" } } }, -- whipped round flat into the rock face
 	PickPowerSwing = { blade = "pick", hits = { { 1, "chop" }, { 1.6, "chop" } } }, -- two deep overhead hits

@@ -7,13 +7,17 @@
 	Every piece follows THE WIND RULES written at the top of
 	Shared.Tables.SwingWind: air goes the way the thing that pushed it went,
 	and nothing turns unless the move turns. Each hit names its kind of push:
-	  cut     Frosted Crescent: crescents (halo, blade, wisps) in the swing's
-	          own plane, found from the blade tip's last few frames; they sweep
-	          on the way the blade went, echoes trailing as its wake
-	  spin    crescents, and a swirl at blade height turning with the body
+	  cut     the battleground swing: a bold blue line trailing from the blade
+	          in the swing's own plane (found from the blade tip's last few
+	          frames) and a shell of thin lines round it, snapping out and
+	          sweeping on the way the blade went
+	  spin    the cut's lines, and a swirl at blade height turning with the body
 	  thrust  a cone of straight streaks and rings travelling out along it
-	  rise    crescents in the upright plane and a cone upward
-	  bite    small crescents, dust thrown back out of the bite
+	  rise    the cut's lines in the upright plane and a cone upward
+	  bite    a few lines, dust thrown back out of the bite
+	Every swing is heard and felt (rule 8): a sound at the blade, this
+	player's camera kicked the way their swing went, and on the ground the
+	sand stirred at the feet.
 	  plunge  a blade into the ground, kept low (rule 7): a dust crown splashing
 	          out and sinking back, dust rolling out along the ground, thin
 	          streaks and a torn ring running out flat, rocks thrown low, a
@@ -70,10 +74,13 @@ local ROCK_NAMES = { "Rock1", "Rock2", "Rock3" }
 local CRACKS_FOLDER = "judgeFx" -- the Judge's landing cracks (JudgeFxMesh.Cracks)
 local ROLL_LIFT = 3 -- studs a second squared: rolling dust rises as it grows, so its bottom stays on the ground
 local GROUND_SEARCH = 30 -- studs down from a hit to look for the ground
-local ECHO_STEP = 0.28 -- each echo crescent is this much further out
-local ECHO_LAG = math.rad(12) -- and turned back this far behind the swing
-local ECHO_DELAY = 0.03 -- and comes this many seconds later
-local ARC_THICKNESS = 0.5 -- a crescent's sheet thickness, as a share of its radius scale
+local STROKES = { "Stroke1", "Stroke2", "Stroke3" } -- the slash's thin lines
+local CORE_STROKE, CORE_IN = "Stroke2", 0.97 -- the white line along the Edge, just inside it
+local PALE_EVERY = 3 -- every third thin line is pale blue, the rest white
+local LINE_LIFE = { 0.85, 1.2 } -- a thin line's seconds, as shares of the slash's
+local FOOT_REACH = 4 -- studs from the root down to the ground for the feet to be on it
+local SOUND_NEAR, SOUND_FAR = 25, 220 -- studs: full volume within NEAR, silent past FAR
+local SOUND_KEEP = 4 -- seconds a sound's holder is kept
 
 local random = Random.new()
 
@@ -97,7 +104,11 @@ type Piece = {
 }
 
 local pieces: { Piece } = {}
-local history: { Vector3 } = {} -- the blade tip's last few positions, from the swinger's root
+-- The blade tip's recent positions from the swinger's root, by clip time,
+-- reaching back Tuning.WAY_WINDOW.
+type TipSample = { t: number, at: Vector3 }
+local history: { TipSample } = {}
+local historyClip: string? = nil -- the clip the samples are from
 local rocks: { any } = {}
 
 local function folder(): Folder
@@ -223,22 +234,45 @@ local function along(at: Vector3, way: Vector3): CFrame
 	return CFrame.lookAt(at, at + way, hint)
 end
 
--- Cut: crescents (icy rim, blade, wisps; plain, not glowing) laid in the swing plane, sweeping on
--- the way the blade went; each echo further out, a beat later and turned
--- back: the wake.
-local function arcs(frame: CFrame, reach: number, spec)
+-- Cut, the battleground swing (plain, lit like the world, no glow): the bold
+-- blue Edge trailing from the blade in the swing plane with a white line
+-- along it, then a shell of thin lines round it. Each line is further in or
+-- out (air off every point of the blade and past it), above or below the
+-- plane, lagging behind, fanned off the plane behind the blade and a beat
+-- later. Everything snaps out from `snap` of its size and sweeps on the way
+-- the blade went.
+local function slash(frame: CFrame, reach: number, spec, groundY: number?)
 	local radius = math.max(reach * spec.reach, spec.min)
+	-- Air does not go into the ground: a steep swing's circle is shrunk to
+	-- reach at most `dip` below it. `drop` is how far below the centre the
+	-- circle reaches per stud of radius (0 for a flat swing).
+	local drop = math.sqrt(math.max(0, 1 - frame.UpVector.Y ^ 2))
+	if groundY and drop > 1e-3 then
+		local fit = (frame.Position.Y - groundY + spec.dip) / drop
+		radius = math.max(math.min(radius, fit), spec.floor)
+	end
 	local sweep = math.rad(spec.sweep)
-	for i = 1, spec.count do
-		local rr = radius * (1 + ECHO_STEP * (i - 1))
-		local origin = frame * CFrame.Angles(0, -ECHO_LAG * (i - 1), 0)
-		local k0 = Vector3.new(rr, rr * ARC_THICKNESS, rr)
-		local k1 = k0 * 1.08
-		local delay = ECHO_DELAY * (i - 1)
-		local slash = Tuning.MATERIAL.slash -- lit like the world, no glow
-		spawnPiece("ArcGlow", origin, k0, k1, spec.life, { colour = Tuning.FROST.rim, material = slash, look = Tuning.LOOK.glow, delay = delay, sweep = sweep })
-		spawnPiece("Arc", origin, k0, k1, spec.life, { colour = Tuning.FROST.core, material = slash, look = Tuning.LOOK.arc, delay = delay, sweep = sweep })
-		spawnPiece("Strands", origin, k0, k1, spec.life, { colour = Tuning.FROST.core, material = slash, look = Tuning.LOOK.strands, delay = delay, sweep = sweep })
+	local function line(name: string, origin: CFrame, r: number, colour: Color3, look: number, delay: number, life: number)
+		local k1 = Vector3.one * r
+		spawnPiece(name, origin, k1 * spec.snap, k1, life, {
+			colour = colour,
+			material = Tuning.MATERIAL.slash,
+			look = look,
+			delay = delay,
+			sweep = sweep,
+		})
+	end
+	line("Edge", frame, radius, Tuning.FROST.rim, Tuning.LOOK.edge, 0, spec.life)
+	line(CORE_STROKE, frame, radius * CORE_IN, Tuning.FROST.core, Tuning.LOOK.edge, 0, spec.life)
+	for i = 1, spec.lines do
+		local lift = random:NextNumber(-spec.lift, spec.lift) * radius
+		local lag = math.rad(random:NextNumber(0, spec.lag))
+		local fan = math.rad(random:NextNumber(-spec.fan, spec.fan))
+		local origin = frame * CFrame.new(0, lift, 0) * CFrame.Angles(0, -lag, 0) * CFrame.Angles(0, 0, fan)
+		local r = radius * random:NextNumber(spec.spread[1], spec.spread[2])
+		local colour = if i % PALE_EVERY == 0 then Tuning.FROST.pale else Tuning.FROST.core
+		local life = spec.life * random:NextNumber(LINE_LIFE[1], LINE_LIFE[2])
+		line(STROKES[random:NextInteger(1, #STROKES)], origin, r, colour, Tuning.LOOK.lines, spec.every * i, life)
 	end
 end
 
@@ -386,6 +420,49 @@ local function throwRocks(centre: Vector3, count: number)
 	end
 end
 
+-- A grounded swing (rule 4): the step under it stirs the sand at the feet, a
+-- small dust ring and a little dust rolling out. Nothing while the swinger
+-- is in the air (the jumping spin).
+local function footing(swinger: Swinger, spec)
+	local root = swinger.root.Position
+	local ground = groundBelow(swinger, root)
+	if ground == nil or root.Y - ground.Y > FOOT_REACH then
+		return
+	end
+	LegendFx.ring(ground + UP * 0.25, spec.ring, Tuning.SAND[1], true, spec.ringLife)
+	roll(ground, spec.dust)
+end
+
+-- Rule 8: a one-shot sound at the blade.
+local function sound(at: Vector3, spec)
+	local id = Tuning.SOUNDS[spec.id]
+	if id == nil then
+		warn(`[SwingWind] no sound "{spec.id}" in Tables.SwingWind.SOUNDS`)
+		return
+	end
+	local holder = Instance.new("Attachment")
+	holder.Name = "SwingWindSound"
+	holder.WorldPosition = at
+	holder.Parent = Workspace.Terrain
+	local s = Instance.new("Sound")
+	s.SoundId = "rbxassetid://" .. id
+	s.Volume = spec.volume
+	s.PlaybackSpeed = random:NextNumber(spec.speed[1], spec.speed[2])
+	s.RollOffMode = Enum.RollOffMode.InverseTapered
+	s.RollOffMinDistance = SOUND_NEAR
+	s.RollOffMaxDistance = SOUND_FAR
+	s.Parent = holder
+	s:Play()
+	Debris:AddItem(holder, SOUND_KEEP)
+end
+
+-- Rule 8: this player's own swing kicks their camera the way it went.
+local function kick(swinger: Swinger, way: Vector3, studs: number)
+	if swinger.character == Players.LocalPlayer.Character then
+		CameraShake.kick(way, studs)
+	end
+end
+
 -- A shake that fades with distance from this player's character.
 local function shake(at: Vector3, amount: number)
 	local character = Players.LocalPlayer.Character
@@ -407,11 +484,12 @@ local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, g
 		warn(`[SwingWind] no hit kind "{kind}" in Tables.SwingWind.HITS`)
 		return
 	end
-	if spec.arcs or spec.swirl then
+	if spec.slash or spec.swirl then
 		local frame, reach = swingFrame(swinger, tip, way)
 		if frame then
-			if spec.arcs then
-				arcs(frame, reach, spec.arcs)
+			if spec.slash then
+				local ground = groundBelow(swinger, frame.Position)
+				slash(frame, reach, spec.slash, ground and ground.Y)
 			end
 			if spec.swirl then
 				swirl(swinger, tip, frame, spec.swirl)
@@ -449,6 +527,15 @@ local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, g
 		if spec.rocks then
 			throwRocks(ground, spec.rocks)
 		end
+	end
+	if spec.footing then
+		footing(swinger, spec.footing)
+	end
+	if spec.sound then
+		sound(tip, spec.sound)
+	end
+	if spec.kick then
+		kick(swinger, way, spec.kick)
 	end
 	if spec.shake then
 		shake(tip, spec.shake)
@@ -515,13 +602,20 @@ function SwingWind.follow(_dt: number, swinger: Swinger, clip: string?, t: numbe
 	-- The blade's path round the swinger (rule 1): kept from the root, so a
 	-- jump, lunge or dash carrying the whole body does not tilt the swing.
 	local fromRoot = tip - swinger.root.Position
-	table.insert(history, fromRoot)
-	if #history > Tuning.HISTORY then
+	-- Samples are only comparable within one pass of one clip.
+	local newest = history[#history]
+	if historyClip ~= clip or (newest and newest.t > t) then
+		table.clear(history)
+		historyClip = clip
+	end
+	table.insert(history, { t = t, at = fromRoot })
+	-- Keep exactly one sample at or before the window's start.
+	while #history > 1 and history[2].t <= t - Tuning.WAY_WINDOW do
 		table.remove(history, 1)
 	end
 
-	-- The swing's way over the last few frames: steadier than one frame's step.
-	local way = fromRoot - history[1]
+	-- The swing's way over the window: across the last pose jump, not one frame's step.
+	local way = fromRoot - history[1].at
 	if way.Magnitude < 1e-3 then
 		way = swinger.root.CFrame.LookVector
 	end
@@ -544,6 +638,7 @@ end
 
 function SwingWind.clear()
 	table.clear(history)
+	historyClip = nil
 end
 
 return SwingWind

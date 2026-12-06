@@ -20,9 +20,10 @@
 	    until you land)
 	  - shots get a short muzzle flame and gunsmoke, throws send the prop
 	    flying (plain and realistic, no flashes)
-	  - swings throw wind (SwingWind, a private part: frosted arcs on every
-	    knife, fist and pick swing, wind shells on heavy blows; numbers and
-	    timings in Shared.Tables.SwingWind)
+	  - swings throw wind (SwingWind, a private part: battleground lines,
+	    a whoosh and a camera kick on every knife, fist and pick swing, dust
+	    and cracks where a blow hits the ground; numbers and timings in
+	    Shared.Tables.SwingWind)
 	G at the same rack slot, X, or the panel's PUT BACK / close puts it back.
 
 	Everything here is this client's own: the props and effects only you see,
@@ -65,6 +66,7 @@ local FADE = 0.1 -- seconds a clip fades in and out
 local IDLE_WEIGHT = 10 -- the item's idle over the character's own idle
 local CHAIN_AT = 0.5 -- how far into a combo clip a buffered click plays the next one
 local COMBO_GAP = 0.6 -- seconds after a combo clip ends that a click still chains
+local LOAD_WAIT = 10 -- seconds a clip may take to load before its loop flag is given up on
 local THROW_SPEED = 48
 local THROW_LIFT = 16
 -- Rack items that are real long guns (TestRack keeps the same map).
@@ -275,6 +277,27 @@ local function fire(h, event)
 end
 
 -- Playing ---------------------------------------------------------------------
+
+-- A track's Looped set before its animation has loaded is overwritten by the
+-- asset's own loop flag when it does (seen 2026-12-05: KnifeSlash1, uploaded
+-- looping, swung forever), so it is set again once the clip has loaded.
+local function setLooped(track: AnimationTrack, looped: boolean, name: string)
+	track.Looped = looped
+	if track.Length > 0 then
+		return
+	end
+	task.spawn(function()
+		local waited = 0
+		while track.Length == 0 and waited < LOAD_WAIT do
+			waited += task.wait()
+		end
+		if track.Length == 0 then
+			warn(`[TestKit] {name} did not load in {LOAD_WAIT} s; its loop flag may be the asset's`)
+			return
+		end
+		track.Looped = looped
+	end)
+end
 
 local panelHint: TextLabel? = nil
 
@@ -631,7 +654,7 @@ function TestKitController.take(id: string)
 		local animation = Instance.new("Animation")
 		animation.AnimationId = "rbxassetid://" .. entry.id
 		local track = animator:LoadAnimation(animation)
-		track.Looped = clip.loop
+		setLooped(track, clip.loop, name)
 		tracks[name] = track
 		for _, p in clip.props do
 			propNames[p[1]] = true
