@@ -383,19 +383,24 @@ def roll():
             next_time, next_pose = stations[i + 1]
             keys.append(((time + next_time) / 2, halfway(pose, next_pose)))
 
-    # The spin runs at a steady rate (Linear); standing up from the knee eases
-    # in, then out (the last three keys).
+    # Anime timing by easing alone, so the key count (and ROLL_GROUND_Y) stays:
+    # snap into the dive, hold the stretched dive and then whip into the tuck,
+    # spin at full speed, snap into the kneel and hold it, then rise.
+    easing = {
+        0: (CUBIC, OUT_),  # coil -> dive: snap
+        1: (CUBIC, IN),  # dive held, then accelerating into the tuck
+        8: (CUBIC, OUT_),  # into the kneel: snap and settle
+        9: (CUBIC, IN),  # the kneel held, then up
+        10: (CUBIC, OUT_),
+        11: (CUBIC, OUT_),
+    }
     out = []
     for i, (time, pose) in enumerate(keys):
         hips = ROLL_GROUND_Y[i] if len(ROLL_GROUND_Y) == len(keys) else 0.0
         rx, ry, rz = pose["LowerTorso"][:3]
         pose = dict(pose, LowerTorso=(rx, ry, rz, 0.0, hips, 0.0))
-        if i == len(keys) - 3:
-            out.append((time, pose, CUBIC, IN))
-        elif i >= len(keys) - 2:
-            out.append((time, pose, CUBIC, OUT_))
-        else:
-            out.append((time, pose, LINEAR, IN))
+        style, direction = easing.get(i, (LINEAR, IN))
+        out.append((time, pose, style, direction))
     return out
 
 
@@ -1106,12 +1111,15 @@ def jump_anime():
     pointed, the chest pushed forward and both pistols swept back."""
     def pose(stretch):
         return {
-            "LowerTorso": P(rx=-10),
-            "UpperTorso": P(rx=-12 - stretch), "Head": P(rx=16),
-            "RightUpperLeg": P(rx=80 - 2 * stretch), "RightLowerLeg": P(rx=-105), "RightFoot": P(rx=-20),
-            "LeftUpperLeg": P(rx=-28 - stretch), "LeftLowerLeg": P(rx=-18), "LeftFoot": P(rx=-42),
-            "RightUpperArm": P(rx=-62, rz=26), "RightLowerArm": P(rx=12), "RightHand": P(rx=-10),
-            "LeftUpperArm": P(rx=-62, rz=-26), "LeftLowerArm": P(rx=12), "LeftHand": P(rx=-10),
+            # Bigger leap (2026-12-06): the knee driven well above the hip, the
+            # trailing leg long behind, the chest arched forward and both pistols
+            # swept back and up, so the split reads from across the street.
+            "LowerTorso": P(rx=-12),
+            "UpperTorso": P(rx=-16 - stretch), "Head": P(rx=24),
+            "RightUpperLeg": P(rx=100 - 2 * stretch), "RightLowerLeg": P(rx=-120), "RightFoot": P(rx=-22),
+            "LeftUpperLeg": P(rx=-44 - stretch), "LeftLowerLeg": P(rx=-12), "LeftFoot": P(rx=-45),
+            "RightUpperArm": P(rx=-92, rz=24), "RightLowerArm": P(rx=10), "RightHand": P(rx=-12),
+            "LeftUpperArm": P(rx=-92, rz=-24), "LeftLowerArm": P(rx=10), "LeftHand": P(rx=-12),
         }
     # Second version (2026-12-06, anime movement rules): the jump leaves on the
     # press frame in a stretched launch pose, both legs pushed long under the
@@ -1135,7 +1143,7 @@ def jump_anime():
     ]
 
 
-JUMP_LAUNCH_HOLD = 0.05  # 3 frames at 60 fps
+JUMP_LAUNCH_HOLD = 0.07  # 4 frames at 60 fps, long enough to read
 JUMP_SNAP = 0.05  # into the leap in 3 more
 
 
@@ -2195,9 +2203,19 @@ POWER_RUN_SPEED = RUN_ANIME_SPEED  # same legs and ground speed as the sprint
 # driven through in front, and the flight held a beat while both feet are off
 # the ground. Planted feet still move at exactly the ground speed.
 POWER_RUN_SECONDS = 0.40
-POWER_RUN_HEEL = 1.1
-POWER_RUN_KNEE = 0.6
-POWER_RUN_FLIGHT_HOLD = 0.55
+POWER_RUN_HEEL = 1.45  # studs: the heel folded up toward the seat behind
+POWER_RUN_KNEE = 0.95  # the knee driven high through the front
+POWER_RUN_FLIGHT_HOLD = 0.8
+POWER_RUN_SINK = 0.13  # studs: how far the hips drop onto each foot (was 0.08)
+POWER_RUN_ARM_MID = 5.0  # degrees against the chest
+POWER_RUN_ARM_SWING = 65.0  # back to -60 (elbow high behind), forward to +70 (fist by the chin)
+SNAP_POWER = 0.45  # below 1, a wave lingers at its ends and snaps through the middle
+
+
+def snap_wave(c):
+    """A -1..1 wave reshaped the anime way: it holds near each extreme and
+    snaps through zero. Used for arms and twists, never for the planted legs."""
+    return math.copysign(abs(c) ** SNAP_POWER, c)
 
 
 def run_power():
@@ -2223,7 +2241,7 @@ def run_power():
             5 * math.cos(2 * math.pi * p),  # the stepping side leads, a little
             2 * math.sin(drive),
             0.03 * math.sin(drive),
-            -0.2 - 0.08 * math.cos(2 * drive),  # a dip onto each foot, rising in the air
+            -0.22 - POWER_RUN_SINK * math.cos(2 * drive),  # the force goes into the sink onto each foot, rising in the air
             0.0,
         )
 
@@ -2233,10 +2251,14 @@ def run_power():
         return -45 + 41 * smooth(down, 0.9, p)
 
     def pump(p):
-        c = math.cos(2 * math.pi * p)  # 1 as the right foot lands: the right arm is back
+        c = snap_wave(math.cos(2 * math.pi * p))  # 1 as the right foot lands: the right arm is back
+        # Anime pump (third version): the fist comes up by the chin in front and
+        # the elbow drives high behind, each held a beat at its extreme and
+        # snapped through the middle. Elbows stay in at the sides (rz 3), so it
+        # still moves along the line of the run, not the old crab walk.
         return {
-            "RightUpperArm": P(rx=-6 - 46 * c, rz=3),
-            "RightLowerArm": P(rx=74 - 20 * c),
+            "RightUpperArm": P(rx=POWER_RUN_ARM_MID - POWER_RUN_ARM_SWING * c, rz=3),
+            "RightLowerArm": P(rx=90 - 22 * c),  # bent hardest when in front
             "RightHand": P(rx=-6),
         }
 
@@ -2244,7 +2266,7 @@ def run_power():
         count=24, length=POWER_RUN_SECONDS, speed=POWER_RUN_SPEED, stance_share=down, front_share=0.39,
         width=RIG_HIP[0] - 0.06, turnout=0.0, toe_yaw=0.0,
         pelvis=pelvis,
-        chest=lambda p: (-20.0, -7 * math.cos(2 * math.pi * p), -2 * math.sin(2 * math.pi * (p - mid))),
+        chest=lambda p: (-22.0, -7 * snap_wave(math.cos(2 * math.pi * p)), -2 * math.sin(2 * math.pi * (p - mid))),
         head=lambda p: P(rx=25, ry=3 * math.cos(2 * math.pi * p)),
         sole_pitch=sole_pitch,
         lift=heel_kick_lift(heel=POWER_RUN_HEEL, knee=POWER_RUN_KNEE),

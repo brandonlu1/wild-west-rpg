@@ -75,7 +75,7 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0}
       <div id="status">Loading the stage…</div>
       <div class="cliptag" id="tag"></div>
       <div class="views">
-        <button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Behind</button>
+        <button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Behind</button><button id="compare" type="button">Side by side: on</button>
       </div>
     </div>
     <div class="transport">
@@ -91,7 +91,7 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0}
   </div>
   <aside>
     <div class="tabs" id="tabs"></div>
-    <p class="legend">Pick a move, then play Before and After at ¼× in the Side view. The ground lines scroll at the speed the character really travels (18 studs a second for runs, the roll's push curve for rolls), so sliding feet and a tumble that outruns its travel both show. Nothing here is uploaded yet.</p>
+    <p class="legend">Side by side plays Before (grey, left) and After (right) together; try ¼× speed. The ground lines scroll at the speed the clip picked in the list really travels (18 studs a second for runs, the roll's push curve for rolls), so sliding feet and a tumble that outruns its travel both show. Nothing here is uploaded yet.</p>
     <div class="list" id="list"></div>
   </aside>
 </main>
@@ -158,6 +158,41 @@ function groundX(c, time) { // studs travelled since the clip began
   return g.kind === "quad" ? g.peak * g.duration * (u - u * u * u / 3)
     : g.peak * g.duration * (1 - (1 - u) ** (g.exp + 1)) / (g.exp + 1);
 }
+// Side by side: After in full colour on the right, Before muted on the left,
+// both playing in step. The ground lines follow the clip picked in the list.
+const isAfter = c => / after$/.test(c.name);
+function pairOf(c) {
+  const n = isAfter(c) ? c.name.replace(/ after$/, " before") : c.name.replace(/ before$/, " after");
+  return n !== c.name ? byName[n] || null : null;
+}
+const muted = c => { const m = v => Math.round(v * 0.5 + 160 * 0.5); return (m((c >> 16) & 255) << 16) | (m((c >> 8) & 255) << 8) | m(c & 255); };
+function buildCompareRig() {
+  for (const name of ORDER) {
+    const m = boxMesh(data.rig.parts[name].size, muted(COLOURS[name]));
+    m.matrixAutoUpdate = false; m.visible = false; scene.add(m); parts2[name] = m;
+  }
+}
+const COMPARE_GAP = 2.8; // studs either side of centre, along the run
+const OFFSET_AFTER = new THREE.Matrix4().makeTranslation(0, 0, -COMPARE_GAP);
+const OFFSET_BEFORE = new THREE.Matrix4().makeTranslation(0, 0, COMPARE_GAP);
+function placeRigs(world, time) {
+  const other = compare ? pairOf(clip) : null;
+  if (!other) {
+    for (const j of ORDER) { parts[j].matrix.copy(world[j]); parts2[j].visible = false; }
+    return;
+  }
+  const after = isAfter(clip) ? clip : other, before = isAfter(clip) ? other : clip;
+  const wa = solve(pose(after, time));
+  for (const j of ORDER) parts[j].matrix.multiplyMatrices(OFFSET_AFTER, wa[j]);
+  const wb = solve(pose(before, time));
+  for (const j of ORDER) { parts2[j].matrix.multiplyMatrices(OFFSET_BEFORE, wb[j]); parts2[j].visible = true; }
+}
+function compareTag() { return compare && clip && pairOf(clip) ? "Before (grey, left) · After (right)" : clip ? clip.name : ""; }
+document.getElementById("compare").addEventListener("click", e => {
+  compare = !compare;
+  e.currentTarget.textContent = compare ? "Side by side: on" : "Side by side: off";
+  if (clip) $("tag").textContent = compareTag();
+});
 function placeLines() {
   const show = !!(clip && clip.ground);
   lines.forEach((m, i) => {
@@ -179,7 +214,7 @@ function boxMesh(size, colour) {
 const rgb = c => (c[0] << 16) | (c[1] << 8) | c[2];
 
 // --- rig ---------------------------------------------------------------------
-let parts = {}, joints = {};
+let parts = {}, joints = {}, parts2 = {}, compare = true;
 function buildRig() {
   for (const name of ORDER) {
     const m = boxMesh(data.rig.parts[name].size, COLOURS[name]);
@@ -360,7 +395,7 @@ function drawEffects(c, time) {
 // --- one frame ---------------------------------------------------------------
 function frame(time) {
   const world = solve(pose(clip, time));
-  for (const j of ORDER) parts[j].matrix.copy(world[j]);
+  placeRigs(world, time);
   for (const n in propMeshes) propMeshes[n].visible = false;
   for (const [name, tl] of clip.props) {
     const f = propFrame(world, name, placeOf(tl, localTime(clip, time)));
@@ -385,7 +420,7 @@ function renderList() {
 }
 function select(name) {
   clip = byName[name]; prepare(clip); t = 0; hold = 0; travel = 0;
-  $("tag").textContent = clip.name;
+  $("tag").textContent = compareTag();
   $("title").textContent = (clip.group || "") + ": " + (clip.label || clip.name);
   $("desc").textContent = clip.desc || "";
   const ev = clip.events.filter(e => e[1] !== "swing").map(e => `${e[1]} ${e[0].toFixed(2)} s`);
@@ -436,7 +471,7 @@ function loop(now) {
 fetch("clips.json").then(r => r.json()).then(d => {
   data = d;
   for (const c of data.clips) { c.props = c.props || []; c.events = c.events || []; byName[c.name] = c; }
-  buildRig(); $("status").remove();
+  buildRig(); buildCompareRig(); $("status").remove();
   const shown = data.clips.filter(c => GROUPS.includes(c.group));
   const counts = GROUPS.map(g => [g, shown.filter(c => c.group === g).length]).filter(x => x[1]);
   $("sum").innerHTML = `<b>${shown.length} clips</b> · four moves rebuilt under the anime movement rules, each shown before and after · nothing uploaded yet`;

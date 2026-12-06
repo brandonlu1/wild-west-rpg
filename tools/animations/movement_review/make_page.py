@@ -35,6 +35,41 @@ function groundX(c, time) { // studs travelled since the clip began
   return g.kind === "quad" ? g.peak * g.duration * (u - u * u * u / 3)
     : g.peak * g.duration * (1 - (1 - u) ** (g.exp + 1)) / (g.exp + 1);
 }
+// Side by side: After in full colour on the right, Before muted on the left,
+// both playing in step. The ground lines follow the clip picked in the list.
+const isAfter = c => / after$/.test(c.name);
+function pairOf(c) {
+  const n = isAfter(c) ? c.name.replace(/ after$/, " before") : c.name.replace(/ before$/, " after");
+  return n !== c.name ? byName[n] || null : null;
+}
+const muted = c => { const m = v => Math.round(v * 0.5 + 160 * 0.5); return (m((c >> 16) & 255) << 16) | (m((c >> 8) & 255) << 8) | m(c & 255); };
+function buildCompareRig() {
+  for (const name of ORDER) {
+    const m = boxMesh(data.rig.parts[name].size, muted(COLOURS[name]));
+    m.matrixAutoUpdate = false; m.visible = false; scene.add(m); parts2[name] = m;
+  }
+}
+const COMPARE_GAP = 2.8; // studs either side of centre, along the run
+const OFFSET_AFTER = new THREE.Matrix4().makeTranslation(0, 0, -COMPARE_GAP);
+const OFFSET_BEFORE = new THREE.Matrix4().makeTranslation(0, 0, COMPARE_GAP);
+function placeRigs(world, time) {
+  const other = compare ? pairOf(clip) : null;
+  if (!other) {
+    for (const j of ORDER) { parts[j].matrix.copy(world[j]); parts2[j].visible = false; }
+    return;
+  }
+  const after = isAfter(clip) ? clip : other, before = isAfter(clip) ? other : clip;
+  const wa = solve(pose(after, time));
+  for (const j of ORDER) parts[j].matrix.multiplyMatrices(OFFSET_AFTER, wa[j]);
+  const wb = solve(pose(before, time));
+  for (const j of ORDER) { parts2[j].matrix.multiplyMatrices(OFFSET_BEFORE, wb[j]); parts2[j].visible = true; }
+}
+function compareTag() { return compare && clip && pairOf(clip) ? "Before (grey, left) · After (right)" : clip ? clip.name : ""; }
+document.getElementById("compare").addEventListener("click", e => {
+  compare = !compare;
+  e.currentTarget.textContent = compare ? "Side by side: on" : "Side by side: off";
+  if (clip) $("tag").textContent = compareTag();
+});
 function placeLines() {
   const show = !!(clip && clip.ground);
   lines.forEach((m, i) => {
@@ -43,9 +78,10 @@ function placeLines() {
   });
 }"""
 
-LEGEND = ('<p class="legend">Pick a move, then play Before and After at ¼× in the Side view. The ground lines scroll '
-          'at the speed the character really travels (18 studs a second for runs, the roll\'s push curve for rolls), '
-          'so sliding feet and a tumble that outruns its travel both show. Nothing here is uploaded yet.</p>')
+LEGEND = ('<p class="legend">Side by side plays Before (grey, left) and After (right) together; try ¼× speed. The ground '
+          'lines scroll at the speed the clip picked in the list really travels (18 studs a second for runs, the '
+          'roll\'s push curve for rolls), so sliding feet and a tumble that outruns its travel both show. Nothing '
+          'here is uploaded yet.</p>')
 
 REPLACEMENTS = [
     ("<title>Weapon Animation Reel</title>", "<title>Movement Rebuild Review</title>"),
@@ -57,6 +93,12 @@ REPLACEMENTS = [
     ('group = "Rifle", hold = 0;', 'group = "Run", hold = 0, travel = 0;'),
     ("ground.rotation.x = -Math.PI / 2; scene.add(ground);", GROUND_CODE),
     ("  drawEffects(clip, localTime(clip, time));\n}", "  drawEffects(clip, localTime(clip, time));\n  placeLines();\n}"),
+    ("  for (const j of ORDER) parts[j].matrix.copy(world[j]);\n", "  placeRigs(world, time);\n"),
+    ("let parts = {}, joints = {};", "let parts = {}, joints = {}, parts2 = {}, compare = true;"),
+    ('<button data-view="back">Behind</button>',
+     '<button data-view="back">Behind</button><button id="compare" type="button">Side by side: on</button>'),
+    ('  buildRig(); $("status").remove();', '  buildRig(); buildCompareRig(); $("status").remove();'),
+    ('  $("tag").textContent = clip.name;', '  $("tag").textContent = compareTag();'),
     ("  clip = byName[name]; prepare(clip); t = 0; hold = 0;", "  clip = byName[name]; prepare(clip); t = 0; hold = 0; travel = 0;"),
     ('t = clip.len * Number(e.target.value) / 1000; hold = 0; });',
      't = clip.len * Number(e.target.value) / 1000; hold = 0; travel = groundX(clip, t); });'),

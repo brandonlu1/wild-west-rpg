@@ -55,16 +55,16 @@ run_ground = {"kind": "constant", "speed": new.RUN_ANIME_SPEED}
 PAIRS = [
     ("Run", "run_power", "PowerRun", True, new.MOVEMENT, run_ground, run_ground,
      "The everyday run, 0.42 s a stride (12.6 frames a step), even timing, heel lifted about 1 stud.",
-     "12 frames a step, the heel kicked above knee height behind, the knee driven through in front, the flight held a beat while both feet are off the ground. Feet stay planted at 18 studs a second."),
+     "12 frames a step. The arms pump hard and hold at each end (fist up by the chin, elbow high behind), snapping through the middle; the heel folds up toward the seat and the knee drives high; the hips sink onto each foot; the flight is held a beat. Elbows stay in, shoulders stay square. Feet stay planted at 18 studs a second."),
     ("Naruto sprint", "run_anime_guns", "AnimeSprint", True, new.MOVEMENT, run_ground, run_ground,
      "The arms-swept-back sprint: 32 degrees of lean, arms about 20 degrees above level, even timing.",
      "Measured from Naruto himself (Naruto Shippuden OP12, Naruto OP5): 48 degrees of lean, both arms straight back near level and nearly still, chin up, heel kicked toward hip height, the flight held a beat. 12 frames a step."),
     ("Jump", "jump_anime", "AnimeJump", True, new.MOVEMENT, None, None,
      "The leap: the knee is already up on the first frame, so the take-off never reads.",
-     "Leaves on the press frame in a stretched launch pose (legs long, toes pointed, pistols swept back) held 3 frames, then snaps into the knee-up leap. The fall clip takes over at 0.31 s as before."),
+     "Leaves on the press frame in a stretched launch pose (legs long, toes pointed, pistols swept back) held 4 frames, then snaps into a bigger leap: the knee driven above the hip, the trailing leg long, the chest arched, the pistols swept back and up. The fall clip takes over at 0.31 s as before."),
     ("Roll", "roll", "Roll", False, new.ACTION, OLD_ROLL_PUSH, NEW_ROLL_PUSH,
      "A steady tumble, about 12 degrees a frame, on a push of 30 studs a second easing as 1 - t^2 over 0.6 s: the body is still sliding when it kneels.",
-     "Dive by 0.06 s, tucked spin about 18 degrees a frame, shoulder-to-hip contact done by 0.29 s, up on a knee at 0.40. The push peaks at 60 studs a second and falls as (1 - t)^1.25 over 0.45 s: the same 12 studs, 90% covered while tucked."),
+     "Snaps into the dive and holds the stretch, whips into a fast tuck (about 18 degrees a frame), snaps into a held kneel at 0.40 s, then rises. The push peaks at 60 studs a second and falls as (1 - t)^1.25 over 0.45 s: the same 12 studs, 90% covered while tucked."),
 ]
 
 clips = []
