@@ -286,7 +286,9 @@ local MATS = {
 -- in from its side in plan px, by position t along the side (0 to 1); how
 -- tall it stands; how sharp its inner foot is (the south is a cliff wall).
 local EDGES = {
-	{ b = SIERRA, tall = 420, sharp = 0.7, depth = function(t)
+	-- 220, not 420: the granite peaks (WorldMap.Peaks, 370 to 475 studs) make the Sierra's skyline,
+	-- the voxel range only the foothills behind them (2026-12-06)
+	{ b = SIERRA, tall = 220, sharp = 0.7, depth = function(t)
 		return 110 + 120 * math.max(0, (t - 0.72) / 0.28)
 	end },
 	{ b = REDROCK, tall = 380, sharp = 0.7, depth = function(t)
@@ -313,6 +315,21 @@ local function edgeWeight(x, z)
 		end
 	end
 	return best, bi
+end
+
+-- How much of a granite peak's footprint (x, z) is in: 1 well inside (PEAK_BASE[1] of its half
+-- size), 0 past PEAK_BASE[2]. The Sierra's lift is kept off it, so the peak stands on the plains.
+local PEAK_BASE = { 0.85, 1.3 }
+local function peakBase(x, z)
+	local most = 0
+	for _, peak in WorldMap.Peaks do
+		local half = WorldMap.PeakVersion.half * peak.scale
+		local d = math.sqrt((x - peak.x) ^ 2 + (z - peak.z) ^ 2)
+		if d < half * PEAK_BASE[2] then
+			most = math.max(most, ss(half * PEAK_BASE[2], half * PEAK_BASE[1], d))
+		end
+	end
+	return most
 end
 
 local function warped(x, z)
@@ -390,6 +407,7 @@ local function biome(x, z)
 			lift = range.tall * e ^ 1.25 * rugged
 			if range.b == SIERRA then
 				lift *= 0.75 + 0.5 * ridged(x, z, 520, 2, 170) ^ 1.5 -- sharper granite crests
+				lift *= 1 - peakBase(x, z)
 			elseif range.b == REDROCK then
 				lift = terrace(lift, 26, 0.5) -- red rock steps up in ledges
 			end

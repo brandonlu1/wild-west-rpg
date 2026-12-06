@@ -232,4 +232,40 @@ WorldMap.Lakes = {
 	gap = planLake(1196, 400, 170, 320, 16, 1), -- on the Rio Lazaro (river 1)
 }
 
+-- ---------------------------------------------------------------- peaks
+-- The Sawtooth Sierra's granite peaks (art/rocks/Kit_GranitePeak.glb), a row along the range's
+-- inner foot (0.7 of its depth in from the north edge, territory.luau EDGES), clear of the corners,
+-- the Rio Lazaro and the tarn. territory.luau keeps the range's lift off each footprint, so a peak
+-- stands on the plains with its back in the range (set into the range's slope, the range swallowed
+-- its uphill side: 2026-12-06); tools/terrain/place_landforms.luau stands the model there.
+-- scale: of the built peak; yaw: degrees.
+export type Peak = { x: number, z: number, scale: number, yaw: number }
+
+local function peak(x: number, z: number, scale: number, yaw: number): Peak
+	return { x = x, z = z, scale = scale, yaw = yaw }
+end
+
+-- The built peak (mountains.py peak_blocks): its half footprint with the slope round its foot, and height.
+WorldMap.PeakVersion = { half = 250, height = 296 }
+
+WorldMap.Peaks = {
+	peak(-4046, -6075, 1.27, 138),
+	peak(-3394, -6103, 1.36, 178),
+	peak(-2805, -6191, 1.34, 232),
+	peak(-2118, -6272, 1.36, 238),
+	peak(-1504, -6147, 1.36, 323),
+	peak(-837, -6107, 1.50, 259),
+	peak(-160, -6056, 1.49, 203),
+	peak(359, -6230, 1.59, 84),
+	peak(975, -6200, 1.34, 198),
+	peak(1729, -6253, 1.37, 0),
+	peak(2332, -6040, 1.26, 327),
+	peak(2924, -6114, 1.31, 301),
+	peak(3571, -6104, 1.43, 262),
+	peak(4304, -6259, 1.32, 150),
+	peak(4937, -5993, 1.60, 268),
+	peak(5568, -5836, 1.28, 244),
+	peak(6893, -5575, 1.49, 60),
+}
+
 return WorldMap

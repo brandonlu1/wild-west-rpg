@@ -12,8 +12,8 @@
 	  line, where territory.luau leaves the floor flat) lined with cliff modules every MODULE_STEP
 	  studs, facing the floor. A module's height class (tall, mid, low) and its stretch come from
 	  the wall behind it, floor to rim; a run tapers with end pieces.
-	- Peaks: the granite peak along the Sawtooth Sierra's inner foot, which is found on the terrain
-	  (where the range comes down to within FOOT_RISE of the plains), not copied from the generator.
+	- Peaks: the granite peaks of WorldMap.Peaks along the Sawtooth Sierra's inner foot, where
+	  territory.luau keeps the range's lift off each footprint.
 	- Beach stones: small clusters along each WorldMap.Lakes waterline, where the beach is sand.
 
 	Every piece is set so each vertex built to sit under its ground line stays under the terrain:
@@ -69,19 +69,6 @@ local CLIFF_CLASSES = { -- tallest first: suffix, built height, least wall it st
 }
 local CLIFF_STRETCH = NumberRange.new(0.8, 1.35) -- most a module is stretched up or squashed to fit its wall
 local CLIFF_JITTER = { height = 0.06, shift = 6, yaw = 0.08 } -- so a run never reads as a built wall
-
--- peaks
--- TODO: the generator must leave each peak a base first. Set into the voxel range's steep foot, a peak
--- sinks to its lowest buried vertex and the range swallows its uphill side (seen 2026-12-06: stumps
--- and stray apron plates). Needs WorldMap.Peaks read by territory.luau, as the canyon's cliffAt is.
-local PLACE_PEAKS = false
-local PEAK_SPACING = 760 -- studs between peaks along the range
-local PEAK_SCALE = NumberRange.new(1.25, 1.6) -- the built peak is 296 studs tall; the Sierra stands 420
-local PLAINS_PROBE = 2600 -- studs in from the north edge, past the Sierra's deepest reach, where the plains are read
-local FOOT_RISE = 70 -- the range's foot: where the ground comes within this of the plains
-local FOOT_HOLD = 300 -- studs the ground must stay that low south of the foot (a gorge is not the foot)
-local PEAK_INSET = 180 -- studs a peak's centre stands up the slope from the foot
-local PEAK_CLEAR = 260 -- studs round a peak (times its scale) that must be dry land
 
 -- beach stones
 local STONE_EVERY = 34 -- studs of shore between chances of a cluster
@@ -373,48 +360,22 @@ local function dryRound(x: number, z: number, radius: number): boolean
 	return true
 end
 
-local function placeSierraPeaks(folder: Folder)
-	local north = WorldMap.CENTRE_Z - WorldMap.SIZE / 2
-	local west = WorldMap.CENTRE_X - WorldMap.SIZE / 2
-	local count, wet, noFoot = 0, 0, 0
-	local k = 0
-	for x0 = west + PEAK_SPACING / 2, west + WorldMap.SIZE - PEAK_SPACING / 2, PEAK_SPACING do
-		k += 1
-		local x = x0 + rng:NextNumber(-0.2, 0.2) * PEAK_SPACING
-		local plains = groundAt(x, north + PLAINS_PROBE)
-		local footZ = nil
-		if plains then
-			for z = north + 200, north + PLAINS_PROBE - FOOT_HOLD, 16 do
-				local low = true
-				for dz = 0, FOOT_HOLD, 50 do
-					local y = groundAt(x, z + dz)
-					if not y or y > plains + FOOT_RISE then
-						low = false
-						break
-					end
-				end
-				if low then
-					footZ = z
-					break
-				end
-			end
-		end
-		if not footZ then
-			noFoot += 1
-			continue
-		end
-		local scale = rng:NextNumber(PEAK_SCALE.Min, PEAK_SCALE.Max)
-		local z = footZ - PEAK_INSET * scale
-		if not dryRound(x, z, PEAK_CLEAR * scale) then
-			wet += 1
-			continue
-		end
+-- The granite peaks of WorldMap.Peaks, where territory.luau left them the plains to stand on.
+-- A peak with water under its footprint is a mistake in the table (it would dam a river), so it
+-- is left out and reported.
+local function placePeaks(folder: Folder)
+	local count = 0
+	for k, peak in WorldMap.Peaks do
 		local name = string.format("SierraPeak%02d", k)
-		if place("GranitePeak", name, x, z, rng:NextNumber(0, 2 * math.pi), Vector3.one * scale, folder, "Peak") then
+		if not dryRound(peak.x, peak.z, WorldMap.PeakVersion.half * peak.scale) then
+			table.insert(problems, name .. ": water under its footprint, left out (move it in WorldMap.Peaks)")
+			continue
+		end
+		if place("GranitePeak", name, peak.x, peak.z, math.rad(peak.yaw), Vector3.one * peak.scale, folder, "Peak") then
 			count += 1
 		end
 	end
-	table.insert(report, string.format("Sawtooth Sierra: %d peaks (%d spots by water, %d with no foot found)", count, wet, noFoot))
+	table.insert(report, string.format("Sawtooth Sierra: %d of %d peaks", count, #WorldMap.Peaks))
 end
 
 -- ---------------------------------------------------------------- beach stones
@@ -483,10 +444,8 @@ placeMesas(folders.Mesas)
 task.wait()
 placeCanyonCliffs(folders.Cliffs)
 task.wait()
-if PLACE_PEAKS then
-	placeSierraPeaks(folders.Peaks)
-	task.wait()
-end
+placePeaks(folders.Peaks)
+task.wait()
 placeBeachStones(folders.BeachStones)
 
 -- Collision is set in place: a fidelity set outside the DataModel is silently dropped (place_rocks.luau,
