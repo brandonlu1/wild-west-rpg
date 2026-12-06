@@ -11,8 +11,9 @@
 	        flipbook layers (VfxArt.LEGENDARY puffBody/Shade/Light) stacked on
 	        one spot, each tinted: tones = { body, shade, light } colours
 	  burst(position, size, body, core, life?)   a one-shot hit burst, two layers
-	  ring(position, size, colour, flat?, life?)   a one-shot torn shock ring;
-	        flat lays it on the ground, else it faces the camera
+	  ring(position, size, colour, flat?, life?, facing?)   a one-shot torn shock
+	        ring; flat lays it on the ground, facing stands it across that
+	        direction (a punch's air ring), else it faces the camera
 	  part(props)   an anchored, untouchable effect part
 	  groundParams()   raycasts that find the ground past characters and effects
 	  mesh(folder, name)   a clone of a MeshPart ArtService loaded
@@ -93,10 +94,14 @@ function LegendFx.burst(position: Vector3, size: number, body: Color3, core: Col
 	layer(a, ART.burstCore, core, size, t, 0.3, r, false, 0.6):Emit(1)
 end
 
-function LegendFx.ring(position: Vector3, size: number, colour: Color3, flat: boolean?, life: number?)
+function LegendFx.ring(position: Vector3, size: number, colour: Color3, flat: boolean?, life: number?, facing: Vector3?)
 	local t = math.max(MIN_LIFE, life or 0.6)
 	local a = spot(position, t)
-	layer(a, ART.ring, colour, size, t, 0.15, random:NextNumber(0, 360), flat == true, 0.2):Emit(1)
+	if facing and facing.Magnitude > 1e-3 then
+		-- The flat ring lies across the attachment's Top: point Top along `facing`.
+		a.WorldCFrame = CFrame.lookAt(position, position + facing) * CFrame.Angles(-math.pi / 2, 0, 0)
+	end
+	layer(a, ART.ring, colour, size, t, 0.15, random:NextNumber(0, 360), flat == true or facing ~= nil, 0.2):Emit(1)
 end
 
 -- An anchored effect part nothing can touch, hit or collide with.

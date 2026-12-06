@@ -930,6 +930,18 @@ shotgun are the exception: they are real long guns, so their prompt reads
 back). Their rack panel and its extra clips (SteadyAim, PointBlank and the
 rest) are no longer reachable from the rack.
 
+Swings throw wind (`TestKitController/SwingWind`, user 2026-12-05: "like the
+battleground shells one or the frosted crescent"). On each hit, frosted
+crescents (a white Neon blade in an icy halo, an echo further out) are laid in
+the swing's own plane, found from the blade tip's last few frames, then sweep
+on and are cut away; sparkles shed off the tip while it moves fast. Heavy blows
+and slams add two counter-spinning domes of wind strokes, a mist swirl and a
+torn ring on the ground, sand puffs, thrown rocks and a camera shake; punches
+throw a cone of twisted air. The pieces are Blender meshes from
+`tools/vfx/swing_wind.py` (one Model asset, `VfxArt.MODELS.swingWind`, boxes
+in `Shared/Tables/SwingWindMesh`); each clip's hit times and every look number
+are in `Shared/Tables/SwingWind.luau`. A clip not listed there throws no wind.
+
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
 body on the ground. Re-measure that list if the roll poses change.

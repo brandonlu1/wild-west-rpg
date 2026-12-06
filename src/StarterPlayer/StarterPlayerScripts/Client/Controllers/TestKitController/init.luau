@@ -20,6 +20,9 @@
 	    until you land)
 	  - shots get a short muzzle flame and gunsmoke, throws send the prop
 	    flying (plain and realistic, no flashes)
+	  - swings throw wind (SwingWind, a private part: frosted arcs on every
+	    knife, fist and pick swing, wind shells on heavy blows; numbers and
+	    timings in Shared.Tables.SwingWind)
 	G at the same rack slot, X, or the panel's PUT BACK / close puts it back.
 
 	Everything here is this client's own: the props and effects only you see,
@@ -45,6 +48,8 @@ local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local Ui = require(script.Parent.Parent.Ui)
+
+local SwingWind = require(script.SwingWind)
 
 local TestKitController = {}
 TestKitController.Needs = {}
@@ -353,6 +358,7 @@ end
 
 local function update(dt: number)
 	fly(dt)
+	SwingWind.animate(dt)
 	local h = held
 	if h == nil then
 		return
@@ -380,8 +386,10 @@ local function update(dt: number)
 
 	-- Shots and throws that came up since the last frame (before the props
 	-- move, so a throw leaves from where the hand last held it).
+	local swingLast = t
 	if current and clip then
 		local last = current.lastT
+		swingLast = last
 		local wrapped = t < last
 		for _, event in clip.events do
 			local at = event[1]
@@ -397,6 +405,7 @@ local function update(dt: number)
 			if inAir and t >= clip.length - 0.03 then
 				current.track:AdjustSpeed(0)
 			elseif not inAir and current.track.Speed == 0 then
+				SwingWind.landed(h.swinger, current.name)
 				stopCurrent(h)
 			end
 		end
@@ -431,6 +440,9 @@ local function update(dt: number)
 			model.Parent = nil
 		end
 	end
+
+	-- The wind of a swing, from where the props are now.
+	SwingWind.follow(dt, h.swinger, if current then current.name else nil, t, swingLast)
 end
 
 -- Panel -----------------------------------------------------------------------
@@ -569,6 +581,7 @@ function TestKitController.putBack()
 		return
 	end
 	held = nil
+	SwingWind.clear()
 	for _, track in h.tracks do
 		track:Stop(FADE)
 		task.delay(FADE + 0.05, track.Destroy, track)
@@ -640,6 +653,14 @@ function TestKitController.take(id: string)
 		step = 0,
 		comboEnds = -math.huge,
 		queued = false,
+		swinger = {
+			character = character,
+			root = root,
+			props = props,
+			grip = function(side: string): CFrame?
+				return gripFrame(character, side)
+			end,
+		},
 	}
 	if held.idle then
 		held.idle:Play(0.2, IDLE_WEIGHT)

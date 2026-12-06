@@ -142,5 +142,12 @@ VfxArt.ASPECT = {
 -- that add to that list merge without a conflict.
 local laterModels = VfxArt.MODELS :: any
 laterModels.breakables = 99562498043535
+-- The swing wind (2026-12-05, tools/vfx/swing_wind.py, Model "Swing Wind VFX"):
+-- Arc and ArcGlow (the frosted crescent and its halo), Shell and ShellB (the
+-- battleground wind dome), Mist (the ground swirl), Cone (a punch's air).
+-- Veil (a smooth dome skin) is in the model but not used: it bloomed white.
+-- White: the game tints them. Boxes: Shared.Tables.SwingWindMesh. Drawn by
+-- Client TestKitController.SwingWind.
+laterModels.swingWind = 140727348549323
 
 return VfxArt
