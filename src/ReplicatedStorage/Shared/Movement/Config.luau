@@ -245,7 +245,7 @@ Config.Set = {
 	spin = "gunSpin",
 	draw = if PISTOLS == 2 then "drawGuns" else "drawPistol",
 	holster = if PISTOLS == 2 then "holsterGuns" else "holsterPistol",
-	reload = if PISTOLS == 1 then "reloadPistol" else nil, -- no two-pistol reload yet: the input does nothing then
+	reload = if PISTOLS == 1 then "reloadPistol" else nil, -- no two-pistol reload clip yet: the reload still runs (ammo), unseen
 	burst = if PISTOLS == 1 then "burstFire" else nil, -- fanning needs the free left hand: the input does nothing with two pistols
 	crouchIdle = "crouchIdle",
 	crouchWalk = "crouchWalk",

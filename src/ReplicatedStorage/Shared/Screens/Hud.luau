@@ -4,10 +4,11 @@
 	a backend sends it data (UiBridge.set). Page numbers are the design
 	document's (p9 is the interface page).
 
-	The HUD (Controllers/Hud) draws Level, Money, Compass, TrackedQuest, Ammo,
+	The HUD (Controllers/Hud) draws Level, Money, Compass, TrackedQuest,
 	StatusEffects and ZoneStatus for real (ScreenController.claimHud), from the
-	same data; the rest stay placeholder boxes, kept for later (the HUD plan,
-	2026-12-03).
+	same data, and Ammo for real from the simulation's own magazine (no
+	server data; a tap on it is the Reload input); the rest stay placeholder
+	boxes, kept for later (the HUD plan, 2026-12-03).
 
 	Already built, so not listed here: health (Hud), the hotbar and weapon
 	slots (Hud, LoadoutController), the Brand button (BrandController), the

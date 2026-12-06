@@ -63,9 +63,11 @@ function Ammo.build(parent: Instance): Ammo
 	task.spawn(function()
 		local action = Movement.Inputs.waitFor(Players.LocalPlayer, "Reload", INPUT_WAIT)
 		local binding = action and action:FindFirstChild(Movement.Config.Input.ammoTap)
-		if binding and binding:IsA("InputBinding") then
-			binding.UIButton = root :: TextButton
+		if binding == nil or not binding:IsA("InputBinding") then
+			warn(`[Hud.Ammo] no Reload input binding '{Movement.Config.Input.ammoTap}' (Config.Input); the counter can't reload`)
+			return
 		end
+		binding.UIButton = root :: TextButton
 	end)
 
 	local shownLoaded, shownHolds = -1, -1

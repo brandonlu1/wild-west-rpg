@@ -223,6 +223,8 @@ function Hud.start()
 	claim("Compass", top.setObjective)
 	claim("ZoneStatus", top.setZone)
 	claim("TrackedQuest", top.setQuest)
+	-- Ammo reads the simulation, not server data; claiming it keeps the placeholder box away.
+	controllers.ScreenController.claimHud("Ammo", function() end)
 
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)

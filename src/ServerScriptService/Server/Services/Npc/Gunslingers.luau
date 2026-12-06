@@ -326,7 +326,7 @@ local function fire(npc: Npc, now: number, targetRoot: BasePart)
 
 	npc.ammo -= 1
 	if npc.ammo <= 0 then
-		npc.reloadUntil = now + Movement.Gun.gun.reloadSeconds -- as long as Animate plays a pistol reload
+		npc.reloadUntil = now + npc.gun.reloadSeconds
 		npc.model:SetAttribute("ReloadAt", now)
 		npc.nextRelocate = now -- run for it while reloading
 	end
