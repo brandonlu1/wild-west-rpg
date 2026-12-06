@@ -167,12 +167,15 @@ were a wide, low shuffle with the feet pointing ahead; the user called it
 crab walking.) Crouched, there are no side steps yet (the crouch-walk
 forward or reversed).
 
-Reload: R, gamepad R1, or the on-screen LOAD button, with the pistol out.
+Reload: R, gamepad R1, the on-screen LOAD button, or a tap or click on the
+HUD's ammo counter, with the pistol out and rounds missing; an empty
+magazine reloads by itself (see "Ammo" under Shots and hits).
 `ReloadPistol` (1.15 seconds, upper body, so it plays over standing, walking,
 running and sliding): the pistol snaps up and open in front of the chest,
 the left hand presses rounds home twice, the wrist flicks it shut, it spins
-once and settles. No aiming or firing until it ends (`Gun.isReloading`,
-`Config.Reload`). There is no ammo yet, so nothing forces a reload.
+once and settles. No aiming or firing until it ends (`Gun.isReloading`);
+it lasts the gun's `reloadSeconds`, the clip stretched to fit. Holstering
+(a swap) or a stun cuts it short with nothing loaded.
 
 Burst Fire: Z, gamepad d-pad left, or the on-screen BURST button, with the
 pistol out (one pistol only). The pistol's first weapon ability: three shots
@@ -298,7 +301,7 @@ else in the simulation; `ArmedAt` and `LongAt` may therefore lie ahead.
 
 With the long gun out: RMB (L2) aims (`aim` on the move, `aimStand` standing,
 paired like the pistol's), LMB (R2) fires (`fire` / `fireStand`), R (R1)
-plays its reload (no ammo: it only blocks aiming and firing while it plays),
+reloads (its own magazine and reload time, as the pistol's),
 Z (d-pad left) its signature with its own cooldown: the rifle's Lever Rush
 (four shots) and the shotgun's Both Barrels (both barrels, 16 pellets, Heavy
 knockback). Standing still with the gun down it plays its idle; walking,
@@ -347,9 +350,23 @@ Damage is the gun's (`Tables/Guns.luau`) at point blank, falling in a
 straight line to half at the gun's range; a hit on the head hitbox doubles
 it; each hit rolls 8% either side. Hitboxes are fixed boxes, not body parts:
 `Entities.add(model, ...)` gives a model a "Body" and a "Head" box in
-`Workspace.Hitboxes`, and its health as attributes on the model. No ammo, no
-reloads, no lag rewind and no player-versus-player yet (bullets pass through
-other players; only a Brand, below, hurts them).
+`Workspace.Hitboxes`, and its health as attributes on the model. No lag
+rewind and no player-versus-player yet (bullets pass through other players;
+only a Brand, below, hurts them).
+
+**Ammo.** Each gun's magazine (`holds`) and reload time (`reloadSeconds`)
+are its row in `Tables/Guns.luau`; reserve ammo never runs out. The
+simulation predicts the magazine on both sides (`Movement/Gun.luau`
+`Loaded`, `Movement/LongGun.luau` `LongLoaded`): a shot spends a round, a
+signature's shot its `signature.rounds` (Burst Fire and Lever Rush fire only
+as many shots as are loaded, Both Barrels needs both shells), an empty gun
+reloads by itself, R reloads early, a finished reload fills it, and a swap
+or a stun cuts a reload short. The HUD's ammo counter reads it on the device
+and is the Reload input's `AmmoCounter` button. WeaponService checks every
+shot against its own count (`WeaponService/Ledger.luau`), refilled only when
+the server's simulation ran a reload: no shots from an empty magazine,
+during a reload, or while `Stunned`. Tests: `Magazine_Test`,
+`WeaponLedger_Test`.
 
 ## Armor and status effects
 
