@@ -28,6 +28,7 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
 | Trading and auctions | TradeWindow, AuctionHouse, InventoryController (Satchel) | TradeRequests, MarketRequests, InventoryRequests, Inventory | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer, ArtService (effect meshes); Cloud: PlayerStore |
+| Experience, levels and Renown (design p4; see Experience and levels) | Hud (the level line) | UiPush | Progression/Experience; kill credit in Entities |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
 | HUD, menus and screens (placeholders for every surface in the design doc; see UI) | ScreenController (Satchel hub, screens, popups, toasts, title cards, world labels); the surface list is Shared/Screens | UiIntents, UiPush | UiBridge (the door every backend claims its buttons through) |
 
@@ -698,6 +699,58 @@ are refused, never downgraded.
 In Studio without "Enable Studio Access to API Services", Saves runs
 **offline**: everyone starts fresh, nothing is written, one warning in Output.
 
+## Experience and levels
+
+Built 2026-12-06 (design p4). Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Numbers | `Shared/Tables/Experience` | the curve (level 1 takes 40 kills, each level 12 more; a kill is worth 10 + 3 x its level), the level gap, creature tiers, and quests, events, discoveries and mining priced in kills |
+| Rules | `Shared/Progression/Levels` | plain functions: XP for a kill or a source, XP through the levels into Renown, repairing a save |
+| Renown rewards | `Shared/Tables/Renown` | titles and cosmetics by Renown level; data only, placeholder names |
+| Experience | `Server/Services/Progression/Experience` | the save section `progression`, the Player attribute `Level`, the HUD bit `Level`, the LEVEL UP and RENOWN title cards |
+| Kill credit | `Server/Services/Core/Entities` | every player who hurt a creature since it last healed gets its kill; `onKilled` tells listeners |
+
+Rules it keeps:
+
+- **Kills.** Each credited player gets the creature's tier (NpcTypes `reward`:
+  grind 1 kill, elite 4, miniboss 15, boss 40) at its level, counted as at
+  most 5 levels above yours: full up to 4 levels below you, a quarter at 5
+  to 7, nothing at 8 or more. Credit survives a new phase of the same fight
+  (`Entities.restore(record, true)`); a full heal starts it over. Practice
+  targets (`reward = "none"`) and records with no type pay nothing; players
+  aren't records yet, and when they are they get no type, so a player kill
+  never pays XP.
+- **Everything else** is priced at the player's own level.
+- **Past 30** the level stays 30 and the bar fills Renown levels (360 kills'
+  worth each, about an hour).
+- **Creatures** pass `type` (their NpcTypes key) and `maxHealth` to
+  `Entities.add`; the row gives name, level and rank unless overridden. One
+  with phases passes `finalDeath`: the Judge's first half ends at zero health
+  but only the hall's is the kill. A creature that heals while hidden calls
+  `Entities.heal` (keeps it out of reach), not `restore`.
+
+For other services:
+
+```lua
+services.Experience.award(player, "discovery")  -- a key of Tables/Experience.sources: XP granted, or nil, "not loaded"
+local stop = services.Entities.onKilled(function(kill)
+	-- kill = { type, name, level, rank, reward, position, killers = { Player } }
+end)
+```
+
+**Testing.** `dev/Tests/Cases/Experience_Test` (the curve against the design's
+pacing, the gap, the prices, Renown, repair) and `EntitiesKills_Test` (who
+gets a kill). Cases that need no running game also run outside Studio with
+Lune: `lune run tools/tests/run_case.luau Experience_Test` from the repo
+root. Both runners share the assertions in `dev/Tests/Expect`.
+
+**Not built yet:**
+
+- [ ] XP boosts (the 2x XP pass, the XP Tonic)
+- [ ] Handing out Renown rewards, once titles and cosmetics exist
+- [ ] The daily job's three-a-day and the dungeon's once-a-day limits (those systems)
+
 ## Inventory and gear
 
 Built 2026-12-01 (user: our own inventory, not Roblox's backpack; gear slots
@@ -722,7 +775,7 @@ Rules the Model keeps:
   when room opens. Nothing is ever lost to a full bag.
 - **Wearing** swaps with whatever was in the slot, so it works with a full
   bag. Item level and slot level are both checked (Player attribute `Level`,
-  1 until the Experience system sets it). Taking off needs a free slot.
+  set by Experience). Taking off needs a free slot.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
   never give stats (Robux never buys power).
 - **All or nothing.** Every change checks before it writes; a refused change

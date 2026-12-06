@@ -814,9 +814,7 @@ local function build(variant: string, den: string, index: number)
 	setState(npc, "roam", now)
 
 	npc.record = services.Entities.add(model, {
-		name = row.name,
-		level = row.level,
-		rank = row.rank,
+		type = kind.npcType,
 		maxHealth = row.health,
 		shapes = kind.hitboxes,
 		onDeath = function(record)

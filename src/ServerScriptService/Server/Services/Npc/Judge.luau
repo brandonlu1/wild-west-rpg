@@ -1041,7 +1041,7 @@ local function setPhase(npc: Npc, phase: number)
 	local max = if phase == 2 then Judge.HEALTH_TWO else row.health
 	npc.record.maxHealth = max
 	npc.model:SetAttribute("MaxHealth", max)
-	services.Entities.restore(npc.record)
+	services.Entities.restore(npc.record, phase == 2) -- the hall is the same fight: keep who fought the first half
 	npc.enraged = false
 	npc.model:SetAttribute("Enraged", false)
 	setProps(npc)
@@ -2707,11 +2707,13 @@ local function build()
 	model.Parent = folder
 
 	npc.record = services.Entities.add(model, {
-		name = row.name,
-		level = row.level,
-		rank = row.rank,
+		type = Judge.NPC_TYPE,
 		maxHealth = row.health,
 		shapes = Judge.HITBOXES,
+		-- The first half ends at zero health too; only the hall's is the kill.
+		finalDeath = function()
+			return npc.phase == 2
+		end,
 		onDeath = function(record)
 			if npc.phase == 1 then
 				fall(npc)

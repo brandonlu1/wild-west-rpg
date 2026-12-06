@@ -1404,9 +1404,7 @@ local function build()
 
 	baseHealth = row.health
 	npc.record = services.Entities.add(model, {
-		name = row.name,
-		level = row.level,
-		rank = row.rank,
+		type = Armadillo.NPC_TYPE,
 		maxHealth = math.round(baseHealth * Armadillo.healthShare(1)), -- (set for the players fighting it as it wakes: scaleHealth)
 		shapes = Armadillo.HITBOXES,
 		armor = function(_, zone: string, amount: number): number
