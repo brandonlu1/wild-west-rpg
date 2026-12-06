@@ -14,7 +14,8 @@
 	(MiningController), which sends MiningSwing (vein, good) per swing. The
 	server checks reach, pace (one swing per SWING_SECONDS) and that the vein
 	is whole; GOOD_HITS good swings break it and the ore goes into the bag
-	(Inventory.grant; a full bag keeps it in overflow). A broken vein hides,
+	(Inventory.grant; a full bag keeps it in overflow) with a kill's worth of
+	XP (Experience.award "mining", design p4). A broken vein hides,
 	sets BrokeAt, and grows back after its ore's regrow time.
 
 	Needs the cave carved first: tools/terrain/caves.luau leaves the floor
@@ -22,7 +23,7 @@
 	no veins and a warning says why.
 
 	Architecture: the world (server side).
-	Flow: prompt -> MiningController -> MiningSwing -> Mining -> Inventory
+	Flow: prompt -> MiningController -> MiningSwing -> Mining -> Inventory, Experience
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -36,7 +37,7 @@ local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 
 local Mining = {}
 
-Mining.Needs = { "Inventory", "UiBridge" }
+Mining.Needs = { "Inventory", "UiBridge", "Experience" }
 
 local TAG = "OreVein"
 local GOOD_HITS = 3
@@ -153,6 +154,7 @@ local function crack(vein: Vein, player: Player)
 		warn(string.format("Mining: %s's %d %s not granted: %s", player.Name, count, vein.ore, tostring(err)))
 		services.UiBridge.toast(player, "The ore slipped away", "bad")
 	else
+		services.Experience.award(player, "mining")
 		services.UiBridge.toast(player, string.format("+%d %s", count, Items[vein.ore].name), "good")
 		if result.overflowed > 0 then
 			services.UiBridge.toast(player, "Bag full: the rest waits until you make room", "bad")
