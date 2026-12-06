@@ -1,10 +1,14 @@
 """Hand-painted, seamless terrain textures for the Wild West RPG (review set, nothing uploaded).
 
-Style: the rock pack's look (soft painted gradients, light lips, dark painted cracks, no photo
-noise), Old West land only. Each texture writes <name>.png (colour) and <name>_h.png (height,
-for bump/normal maps later). Everything is built on a periodic lattice so every tile is seamless.
+Style (user, 2026-12-05: "genshin impact or valheim"): Genshin-like by default: big soft shapes,
+little surface noise, saturated warm lights with cool blue-violet crevices, pale worn paths.
+--style valheim turns the same designs into Valheim-like chunky pixel textures (muted, specked).
+Grass is not here: grassland keeps Roblox's own grass. Old West land only.
 
-    python textures.py <out_dir> [res]
+Each texture writes <name>.png (colour) and <name>_h.png (height, for bump/normal maps later),
+plus manifest.json. Everything is built on a periodic lattice so every tile is seamless.
+
+    python textures.py <out_dir> [res] [--style genshin|valheim]
 """
 import json
 import sys
@@ -13,7 +17,10 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-RES = int(sys.argv[2]) if len(sys.argv) > 2 else 512
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+RES = int(ARGS[1]) if len(ARGS) > 1 else 512
+STYLE = sys.argv[sys.argv.index("--style") + 1] if "--style" in sys.argv else "genshin"
+VALHEIM_TEXELS = 32  # texels a tile (under a stud each, chunky like Valheim's ground); upscaled with nearest so Roblox's bilinear filtering keeps the pixels crisp
 
 
 def hexc(h):
@@ -167,9 +174,9 @@ def sand(seed=1):
     ripple_phase = (y * 9 + 0.9 * (fbm(x, y, 3, seed + 5, 2) - 0.5) * 3) % 1.0
     ripple = smooth(0.0, 0.18, ripple_phase) * (1 - smooth(0.18, 0.55, ripple_phase))
     v = painterly(0.55 * patch + 0.45 * fbm(x, y, 6, seed + 9, 2))
-    col = ramp(v, [(0, "#d6b47c"), (0.5, "#e7cc96"), (1, "#f2dfb2")])
-    col = blend(col, "#f8ebc6", 0.35 * ripple * smooth(0.35, 0.7, patch))
-    col = over(col, pebbles(seed + 7, 12, 0.003, 0.008, "#f3e7cb", "#d9bf92", "#c2a77e"))  # soft, so they never read as holes
+    col = ramp(v, [(0, "#e0b47f"), (0.5, "#eec896"), (1, "#f8e0b6")])
+    col = blend(col, "#fff0cf", 0.4 * ripple * smooth(0.35, 0.7, patch))
+    col = over(col, pebbles(seed + 7, 8, 0.003, 0.008, "#f6ead0", "#dcc095", "#c4a582"))  # soft, so they never read as holes
     return col, 0.5 * patch + 0.25 * ripple
 
 
@@ -180,25 +187,9 @@ def ground(seed=2):
     col = ramp(v, [(0, "#8f6a45"), (0.45, "#b48a5c"), (1, "#cfa677")])
     f1, f2, _ = wobbly_voronoi(x, y, 9, seed + 4, 0.14)
     crack = (1 - smooth(0.0, 0.005, f2 - f1)) * smooth(0.5, 0.65, fbm(x, y, 4, seed + 8, 2))
-    col = blend(col, "#6e4f33", 0.5 * crack)
+    col = blend(col, "#6b5552", 0.4 * crack)  # crevices lean cool, as in Genshin
     col = over(col, pebbles(seed + 5, 34, 0.005, 0.016, "#d8c4a2", "#a38866", "#6f5a44"))
     return col, 0.5 * patch - 0.4 * crack
-
-
-def grass(seed=3, palette=("#7d8040", "#a8a456", "#d0c977"), blades=("#8f9447", "#b3ad5c", "#d6cf7a", "#c2b765"), soil="#b49766"):
-    x, y = grid()
-    patch = warped(x, y, 3, seed, 0.7)
-    v = painterly(0.6 * patch + 0.4 * fbm(x, y, 7, seed + 2, 2))
-    col = ramp(v, [(0, palette[0]), (0.55, palette[1]), (1, palette[2])])
-    bare = smooth(0.62, 0.72, fbm(x, y, 4, seed + 11, 3))
-    col = blend(col, soil, 0.65 * bare)
-    col = over(col, grass_blades(seed + 4, 55, 16, 0.05, list(blades)))
-    return col, 0.4 * patch
-
-
-def leafy_grass(seed=4):
-    # leans teal to sit with the approved pines
-    return grass(seed, ("#3f6b3f", "#5f8f4a", "#93b867"), ("#4f8050", "#6c9a52", "#9cbd68", "#4f8a64"), "#8c9a5a")
 
 
 def earth_bank(seed=5):
@@ -238,7 +229,7 @@ def cracked_plates(seed, count, palette, crack, lip, patch_period=3, crack_w=0.0
 
 
 def sandstone_top(seed=6):
-    col, h = cracked_plates(seed, 7, [(0, "#b45f36"), (0.5, "#cf7a45"), (1, "#e59c62")], "#6d321e", "#f0b47a",
+    col, h = cracked_plates(seed, 7, [(0, "#c8693f"), (0.5, "#de8550"), (1, "#f0a96c")], "#6a3a40", "#ffd09a",
                             wobble=0.12, keep=0.7, tone_weight=0.2)
     x, y = grid()
     sand_in = smooth(0.66, 0.78, fbm(x, y, 5, seed + 21, 2))
@@ -267,30 +258,33 @@ def strata(seed, palette, bands_per_tile=7, crack_count=9):
         wobble = 0.04 * (fbm(x, y, 6, seed + 40 + k, 2) - 0.5) + 0.06 * (rng.random() - 0.5) * y  # long, slightly slanted
         dx = np.abs(((x - jx + wobble) + 0.5) % 1.0 - 0.5)
         joints = np.maximum(joints, (1 - smooth(0.0015, 0.0045, dx)) * in_span)
-    col = blend(col, "#5e2a18", 0.8 * joints)
+    # desert varnish: soft dark streaks running down from the ledges, as on Sumeru-like cliffs
+    streak = smooth(0.62, 0.82, value_noise(x, np.zeros_like(y), 23, seed + 60)) * (1 - 0.6 * t_in)
+    col = blend(col, "#8a4a46", 0.22 * streak)
+    col = blend(col, "#6a3a40", 0.7 * joints)
     return col, 1 - 0.7 * t_in - 0.3 * joints
 
 
 def sandstone_side(seed=7):
-    return strata(seed, ["#a94f30", "#c4643a", "#d9884f", "#e8b07a", "#b8583a", "#efc79a", "#c97046"], crack_count=3)
+    return strata(seed, ["#b5553a", "#cf6d43", "#e39058", "#f2c08a", "#c45f3e", "#f7d6a6", "#d97a4a"], crack_count=3)
 
 
 def rock_top(seed=8):
     # warm, sun-baked granite: cool pale greys read as snow at a distance (user rule: no snow)
-    return cracked_plates(seed, 6, [(0, "#7f7a72"), (0.5, "#9c968c"), (1, "#bab3a7")], "#4b4640", "#d0c9bc", 3, 0.006,
+    return cracked_plates(seed, 6, [(0, "#8e877c"), (0.5, "#a69e91"), (1, "#bdb4a4")], "#55536a", "#d8cfbe", 3, 0.006,
                           wobble=0.14, keep=0.6, tone_weight=0.1)
 
 
 def rock_side(seed=9):
     """Granite faces: tall blocks split by joints, light lips along the edges."""
     x, y = grid()
-    f1, f2, ids = voronoi(x, (y * 0.45) % 1.0, 10, seed)
+    f1, f2, ids = voronoi(x, (y * 0.45) % 1.0, 6, seed)  # few big planar facets
     cell_tone = np.random.default_rng(seed + 1).random(ids.max() + 1)[ids]
     v = painterly(0.5 * cell_tone + 0.5 * warped(x, y, 3, seed + 2, 0.4), 4, 0.5)
-    col = ramp(v, [(0, "#78736b"), (0.5, "#958f85"), (1, "#b5aea2")])
+    col = ramp(v, [(0, "#857e73"), (0.5, "#9d958a"), (1, "#b8afa0")])
     line = 1 - smooth(0.0, 0.008, f2 - f1)
-    col = blend(col, "#cbc4b7", 0.45 * (1 - smooth(0.008, 0.02, f2 - f1)) * (1 - line))
-    col = blend(col, "#48433d", 0.9 * line)
+    col = blend(col, "#d3cab9", 0.45 * (1 - smooth(0.008, 0.02, f2 - f1)) * (1 - line))
+    col = blend(col, "#4f4e60", 0.85 * line)
     return col, 0.6 * smooth(0.0, 0.05, f2 - f1) - 0.5 * line
 
 
@@ -300,7 +294,7 @@ def slate(seed=10):
     v = painterly(0.5 * (1 - layer) + 0.5 * fbm(x, y, 5, seed + 2, 2), 4, 0.55)
     col = ramp(v, [(0, "#45474f"), (0.5, "#646771"), (1, "#8d909a")])
     col = blend(col, "#a9acb5", 0.5 * (1 - smooth(0.0, 0.06, layer)))
-    col = blend(col, "#2f3036", 0.6 * smooth(0.9, 1.0, layer))
+    col = blend(col, "#33334a", 0.6 * smooth(0.9, 1.0, layer))
     return col, 1 - layer
 
 
@@ -349,13 +343,68 @@ def mud(seed=14):
     return col, 0.4 * patch - 0.5 * dry_crack
 
 
+# ------------------------------------------------------------------ the road kit
+# Roads are painted into terrain along the generator's road lines: DirtRoad (or Hardpan on sand)
+# for the bed, a broken one-voxel PathEdge band where it meets grass, Footpath for trails.
+ROBLOX_GRASS_GREENS = ("#969e50", "#7f8a45", "#6a863e", "#a9ad62")  # live Grass/LeafyGrass colours, for edge tufts
+
+
+def dirt_road(seed=15):
+    """Wagon road: packed warm tan dirt, lighter worn patches, very few stones; no ruts (terrain
+    textures are world-aligned, so ruts could never follow the road)."""
+    x, y = grid()
+    patch = warped(x, y, 3, seed, 0.7)
+    worn = smooth(0.55, 0.75, warped(x, y, 2, seed + 3, 0.5))
+    v = painterly(0.65 * patch + 0.35 * fbm(x, y, 6, seed + 5, 2), 4, 0.45)
+    col = ramp(v, [(0, "#a87e5c"), (0.5, "#c29a70"), (1, "#d8b78c")])
+    col = blend(col, "#e6cba0", 0.55 * worn)
+    col = over(col, pebbles(seed + 7, 12, 0.004, 0.01, "#f1e3c8", "#bda489", "#7a6a66"))
+    return col, 0.5 * patch - 0.2 * worn
+
+
+def footpath(seed=16):
+    """Trail: paler and smoother than the road, the Genshin worn-path look."""
+    x, y = grid()
+    patch = warped(x, y, 3, seed, 0.6)
+    v = painterly(0.7 * patch + 0.3 * fbm(x, y, 5, seed + 2, 2), 4, 0.4)
+    col = ramp(v, [(0, "#c0a07c"), (0.5, "#d5b993"), (1, "#e8d2ac")])
+    col = over(col, pebbles(seed + 4, 7, 0.003, 0.008, "#f4e8d2", "#c8b195", "#857570"))
+    return col, 0.4 * patch
+
+
+def path_edge(seed=17):
+    """Border band between a path and grass: path dirt broken by tufts and patches in Roblox's
+    grass colours, plus stones, so the edge reads ragged instead of ruler-straight."""
+    x, y = grid()
+    col, h = footpath(seed + 1)
+    turf = smooth(0.5, 0.62, warped(x, y, 4, seed + 2, 0.8))
+    col = blend(col, "#8f9a4e", 0.85 * turf)
+    col = over(col, grass_blades(seed + 3, 26, 12, 0.045, list(ROBLOX_GRASS_GREENS)))
+    col = over(col, pebbles(seed + 5, 18, 0.004, 0.012, "#efe6d6", "#b3a594", "#6f6670"))
+    return col, h + 0.3 * turf
+
+
+def hardpan(seed=18):
+    """Desert road bed: sand packed hard by wheels, a shade darker than the dunes, faint crazing."""
+    x, y = grid()
+    patch = warped(x, y, 3, seed, 0.6)
+    col = ramp(painterly(patch, 4, 0.45), [(0, "#c99f74"), (0.5, "#d9b285"), (1, "#e7c79c")])
+    f1, f2, _ = wobbly_voronoi(x, y, 12, seed + 3, 0.12)
+    craze = (1 - smooth(0.0, 0.005, f2 - f1)) * smooth(0.45, 0.6, fbm(x, y, 4, seed + 4, 2))
+    col = blend(col, "#a5806a", 0.35 * craze)
+    col = over(col, pebbles(seed + 6, 10, 0.003, 0.008, "#f3e3c6", "#c9a882", "#8a7266"))
+    return col, 0.4 * patch - 0.3 * craze
+
+
 # name: (builder, label, studs per tile in game)
 TEXTURES = {
     "sand": (sand, "Sand", 32),
     "ground": (ground, "Ground", 24),
-    "grass": (grass, "Grass", 24),
-    "leafy_grass": (leafy_grass, "Leafy grass", 24),
     "earth_bank": (earth_bank, "Earth bank (sides)", 24),
+    "dirt_road": (dirt_road, "Dirt road", 24),
+    "footpath": (footpath, "Footpath", 20),
+    "path_edge": (path_edge, "Path edge", 20),
+    "hardpan": (hardpan, "Hardpan (desert road)", 28),
     "sandstone_top": (sandstone_top, "Sandstone top", 40),
     "sandstone_side": (sandstone_side, "Sandstone side", 48),
     "rock_top": (rock_top, "Rock top", 32),
@@ -368,12 +417,15 @@ TEXTURES = {
 }
 
 
-# Roblox terrain material -> (top texture, side texture); Roblox draws the side one on steep faces
+# terrain material -> (top texture, side texture); Roblox draws the side one on steep faces.
+# DirtRoad, Footpath, PathEdge and Hardpan are new custom materials (Expanded Terrain).
 TERRAIN_SLOTS = {
     "Sand": ("sand", "sand"),
     "Ground": ("ground", "earth_bank"),
-    "Grass": ("grass", "earth_bank"),
-    "LeafyGrass": ("leafy_grass", "earth_bank"),
+    "DirtRoad": ("dirt_road", "earth_bank"),
+    "Footpath": ("footpath", "earth_bank"),
+    "PathEdge": ("path_edge", "earth_bank"),
+    "Hardpan": ("hardpan", "sand"),
     "Sandstone": ("sandstone_top", "sandstone_side"),
     "Rock": ("rock_top", "rock_side"),
     "Slate": ("slate", "slate"),
@@ -382,6 +434,8 @@ TERRAIN_SLOTS = {
     "Limestone": ("limestone", "limestone"),
     "Mud": ("mud", "mud"),
 }
+# grassland keeps Roblox's own textures; previews draw these flat colours (the live material colours) as stand-ins
+STOCK_STANDINS = {"Grass": "#969e50", "LeafyGrass": "#6a863e"}
 WATER = {"colour": "#3f8794", "transparency": 0.35, "current": "#40747c"}  # proposed vs live Terrain.WaterColor
 
 
@@ -395,18 +449,39 @@ def soften_seamless(img):
     return tiled.filter(ImageFilter.SMOOTH).crop((w, h, 2 * w, 2 * h))
 
 
+def valheim_look(col):
+    """Valheim-like: few big texels (box-averaged, so the tile stays seamless), muted toward grey,
+    dark specks, coarse steps, then nearest-upscaled so the pixels survive bilinear filtering."""
+    small = Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).resize((VALHEIM_TEXELS,) * 2, Image.BOX)
+    a = np.asarray(small).astype(np.float32)
+    a = 0.85 * a + 0.15 * a.mean(axis=2, keepdims=True)
+    a *= np.array([0.9, 0.83, 0.74], np.float32)  # darker and warmer: Valheim's dirt is a rich red-brown
+    specks = np.random.default_rng(99).random(a.shape[:2]) < 0.08
+    a[specks] *= 0.62
+    a = np.round(a / 10) * 10
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).resize((RES, RES), Image.NEAREST)
+
+
 def main():
-    out = Path(sys.argv[1])
+    if STYLE not in ("genshin", "valheim"):
+        raise ValueError(f"unknown --style {STYLE!r}")
+    out = Path(ARGS[0])
     out.mkdir(parents=True, exist_ok=True)
     for name, (build, _, _) in TEXTURES.items():
         col, h = build()
-        soften_seamless(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8))).save(out / f"{name}.png")
+        if STYLE == "valheim":
+            img = valheim_look(col)
+        else:
+            img = soften_seamless(Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)))
+        img.save(out / f"{name}.png")
         h = (h - h.min()) / max(1e-6, h.max() - h.min())
         Image.fromarray((h * 255).astype(np.uint8)).save(out / f"{name}_h.png")
         print("wrote", name)
     manifest = {
+        "style": STYLE,
         "textures": {name: {"label": label, "studsPerTile": spt} for name, (_, label, spt) in TEXTURES.items()},
         "slots": {material: {"top": top, "side": side} for material, (top, side) in TERRAIN_SLOTS.items()},
+        "stockStandins": STOCK_STANDINS,
         "water": WATER,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1))

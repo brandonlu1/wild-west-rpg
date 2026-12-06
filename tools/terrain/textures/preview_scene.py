@@ -3,9 +3,11 @@ the way Roblox terrain maps them: the top texture on flat ground, the side textu
 both box-projected in world studs at each texture's studs-per-tile.
 
   blender.exe --background --factory-startup --python preview_scene.py -- <region.json> <textures dir> <out.png>
-      <cam x,above,z> <look x,above,z> [quick]
+      <cam x,above,z> <look x,above,z> [quick] [look=genshin|valheim]
 
 Positions are Roblox world studs; "above" is studs over the terrain at that x, z. Blender gets (x, -z, y).
+Grass stays Roblox's own: it is drawn as the manifest's flat stand-in colours, with blade geometry
+near the camera standing in for Roblox's grass decoration. A region's "stones" are drawn as rocks.
 """
 import json
 import math
@@ -22,12 +24,32 @@ REGION_PATH, TEX_DIR, OUT_PATH = Path(ARGS[0]).resolve(), Path(ARGS[1]).resolve(
 CAM_SPEC = [float(v) for v in ARGS[3].split(",")]
 LOOK_SPEC = [float(v) for v in ARGS[4].split(",")]
 QUICK = "quick" in ARGS[5:]
+LOOK_NAME = next((a.split("=", 1)[1] for a in ARGS[5:] if a.startswith("look=")), "genshin")
+
+# Lighting presets; in game these map to Lighting + Atmosphere settings, not to the textures.
+LOOKS = {
+    # Genshin-like: high clean sun, saturated blue sky, cool blue distance haze
+    "genshin": {"sky": ("#dbe8f0", "#6fa8e0"), "haze": "#cfe0ee", "fog": (600.0, 3200.0, 0.9),
+                "sun": (48, 35, 2.8, (1.0, 0.97, 0.92))},
+    # Valheim-like: low warm sun, pink-violet haze that swallows the distance
+    "valheim": {"sky": ("#e7c9c0", "#8aa0c8"), "haze": "#d8bfbd", "fog": (250.0, 1800.0, 0.95),
+                "sun": (22, 50, 3.4, (1.0, 0.82, 0.66))},
+}
+if LOOK_NAME not in LOOKS:
+    raise ValueError(f"unknown look {LOOK_NAME!r}")
+LOOK = LOOKS[LOOK_NAME]
+SKY_HORIZON, SKY_ZENITH = LOOK["sky"]
+FOG_START, FOG_END, FOG_MAX = LOOK["fog"]  # studs; also hides the sampled region's edge
+SUN_ELEVATION_DEG, SUN_TURN_DEG, SUN_ENERGY, SUN_COLOUR = LOOK["sun"]  # turn: from behind the camera, to its left
 
 ROBLOX_VERTICAL_FOV_DEG = 70  # default Camera.FieldOfView
 SIDE_FROM, SIDE_TO = 0.55, 0.78  # normal.z where ground turns from side texture to top texture
-FOG_START, FOG_END, FOG_MAX = 600.0, 3200.0, 0.9  # studs; hides the sampled region's edge like Roblox haze
-SKY_HORIZON, SKY_ZENITH = "#dfe6e4", "#7fb0de"
-SUN_ELEVATION_DEG, SUN_TURN_DEG = 42, 35  # sun behind the camera, turned to its left
+GRASS_RADIUS = 120  # studs round the camera that get blades (render cost)
+GRASS_DENSITY = 7.0  # blades per square stud of grass: Roblox's decoration grass is a dense, short carpet
+GRASS_HEIGHT = (0.5, 1.0)  # studs
+GRASS_HALF_WIDTH = 0.16  # studs at the base
+GRASS_COLOURS = ("#5a6a2c", "#b9bd6a")  # blade base, blade tip
+STONE_RGB = "#a39c91"
 FIGURE_RGB = "#6f84b5"  # the blue scale dummy from earlier review renders
 FALLBACK_RGB = "#ff00ff"  # a material with no texture shows magenta, so a gap is obvious
 BLEND_RADIUS = 1  # samples; Roblox blends neighbouring voxel materials over about one voxel
@@ -103,7 +125,7 @@ def fog_wrap(nt, surface_out):
     fog.clamp = True
     links.new(cam.outputs["View Distance"], fog.inputs["Value"])
     haze = nodes.new("ShaderNodeEmission")
-    haze.inputs["Color"].default_value = lin(SKY_HORIZON)
+    haze.inputs["Color"].default_value = lin(LOOK["haze"])
     mix = nodes.new("ShaderNodeMixShader")
     links.new(fog.outputs["Result"], mix.inputs["Fac"])
     links.new(surface_out, mix.inputs[1])
@@ -146,6 +168,22 @@ def land_material(land_names):
         links.new(mapping.outputs["Vector"], tex.inputs["Vector"])
         return tex
 
+    def stock_standin(hex_colour):
+        """Flat colour with a soft brightness wobble: stands in for a Roblox stock texture."""
+        noise = nodes.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value = 0.08
+        links.new(coord.outputs["Object"], noise.inputs["Vector"])
+        vary = nodes.new("ShaderNodeMapRange")
+        vary.inputs["To Min"].default_value, vary.inputs["To Max"].default_value = 0.85, 1.12
+        links.new(noise.outputs["Fac"], vary.inputs["Value"])
+        flat = nodes.new("ShaderNodeRGB")
+        flat.outputs["Color"].default_value = lin(hex_colour)
+        tint = nodes.new("ShaderNodeVectorMath")
+        tint.operation = "SCALE"
+        links.new(flat.outputs["Color"], tint.inputs["Vector"])
+        links.new(vary.outputs["Result"], tint.inputs["Scale"])
+        return tint.outputs["Vector"]
+
     def top_or_side(slot, colour):
         kind = "RGBA" if colour else "VALUE"
         mix = nodes.new("ShaderNodeMix")
@@ -160,7 +198,10 @@ def land_material(land_names):
         weight = nodes.new("ShaderNodeAttribute")
         weight.attribute_name = f"w_{name}"
         slot = manifest["slots"].get(name)
-        if slot is None:
+        standin = manifest.get("stockStandins", {}).get(name)
+        if standin:
+            colour, height = stock_standin(standin), None
+        elif slot is None:
             flat = nodes.new("ShaderNodeRGB")
             flat.outputs["Color"].default_value = lin(FALLBACK_RGB)
             colour, height = flat.outputs["Color"], None
@@ -230,7 +271,7 @@ mesh.materials.append(land_material(land_names))
 mesh.materials.append(water_material())
 corner_water = is_water[:-1, :-1].astype(int) + is_water[1:, :-1] + is_water[:-1, 1:] + is_water[1:, 1:]
 mesh.polygons.foreach_set("material_index", (corner_water >= 3).astype(np.int32).ravel())
-missing = [nm for nm in land_names if nm not in manifest["slots"]]
+missing = [nm for nm in land_names if nm not in manifest["slots"] and nm not in manifest.get("stockStandins", {})]
 if missing:
     print("NO TEXTURE FOR (magenta):", missing)
 
@@ -277,9 +318,9 @@ behind = Vector((behind.x * math.cos(turn) - behind.y * math.sin(turn), behind.x
 elev = math.radians(SUN_ELEVATION_DEG)
 to_sun = (behind * math.cos(elev) + Vector((0, 0, math.sin(elev)))).normalized()
 sun_data = bpy.data.lights.new("Sun", "SUN")
-sun_data.energy = 2.6
+sun_data.energy = SUN_ENERGY
 sun_data.angle = math.radians(1.5)
-sun_data.color = (1.0, 0.96, 0.9)
+sun_data.color = SUN_COLOUR
 sun = bpy.data.objects.new("Sun", sun_data)
 scene.collection.objects.link(sun)
 sun.rotation_euler = to_sun.to_track_quat("Z", "Y").to_euler()
@@ -305,6 +346,79 @@ for part, (w, d, h, z0, side) in {
     block.location = Vector((spot.x, spot.y, base + z0 + h / 2)) + offset
     block.rotation_euler = (0, 0, yaw)
     block.data.materials.append(figure_mat)
+
+
+# ------------------------------------------------------------------ grass blades and edge stones
+def height_at(px, pz):
+    """Bilinear surface height at world x, z arrays."""
+    fi = np.clip((px - (cx - size / 2)) / step - 0.5, 0, n - 1.001)
+    fj = np.clip((pz - (cz - size / 2)) / step - 0.5, 0, n - 1.001)
+    i0, j0 = fi.astype(int), fj.astype(int)
+    tx, tz = fi - i0, fj - j0
+    return (heights[j0, i0] * (1 - tx) * (1 - tz) + heights[j0, i0 + 1] * tx * (1 - tz)
+            + heights[j0 + 1, i0] * (1 - tx) * tz + heights[j0 + 1, i0 + 1] * tx * tz)
+
+
+def flat_material(name, hex_colour, roughness):
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    m.node_tree.nodes.clear()
+    bsdf = m.node_tree.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Base Color"].default_value = lin(hex_colour)
+    bsdf.inputs["Roughness"].default_value = roughness
+    fog_wrap(m.node_tree, bsdf.outputs["BSDF"])
+    return m, bsdf
+
+
+standin_names = [nm for nm in land_names if nm in manifest.get("stockStandins", {})]
+if standin_names:
+    # blades only where the ground is grass, with the same soft borders as the textures, so they stop at path edges
+    grass_share = sum(weights[nm] for nm in standin_names) / total
+    rng = np.random.default_rng(5)
+    count = int(GRASS_DENSITY * math.pi * GRASS_RADIUS ** 2)
+    r = GRASS_RADIUS * np.sqrt(rng.random(count))
+    theta = rng.random(count) * math.tau
+    bx, bz = CAM_SPEC[0] + r * np.cos(theta), CAM_SPEC[2] + r * np.sin(theta)
+    ii = np.clip(np.round((bx - (cx - size / 2)) / step - 0.5).astype(int), 0, n - 1)
+    jj = np.clip(np.round((bz - (cz - size / 2)) / step - 0.5).astype(int), 0, n - 1)
+    keep = rng.random(count) < grass_share[jj, ii] ** 3  # Roblox grows blades on grass voxels only, so none in a path bed
+    bx, bz = bx[keep], bz[keep]
+    k = len(bx)
+    by = height_at(bx, bz)
+    tall = rng.uniform(*GRASS_HEIGHT, k)
+    yaw = rng.random(k) * math.tau
+    lean_dir = rng.random(k) * math.tau
+    lean = rng.uniform(0, 0.35, k) * tall
+    half_w = GRASS_HALF_WIDTH
+    base_l = np.stack([bx - half_w * np.cos(yaw), -(bz - half_w * np.sin(yaw)), by], 1)
+    base_r = np.stack([bx + half_w * np.cos(yaw), -(bz + half_w * np.sin(yaw)), by], 1)
+    tips = np.stack([bx + lean * np.cos(lean_dir), -(bz + lean * np.sin(lean_dir)), by + tall], 1)
+    blade_mesh = bpy.data.meshes.new("GrassBlades")
+    blade_mesh.from_pydata(np.concatenate([base_l, base_r, tips]).tolist(), [],
+                           np.stack([np.arange(k), np.arange(k) + k, np.arange(k) + 2 * k], 1).tolist())
+    tip_attr = blade_mesh.attributes.new("tip", "FLOAT", "POINT")
+    tip_attr.data.foreach_set("value", np.concatenate([np.zeros(2 * k), np.ones(k)]).astype(np.float32))
+    blade_mat, blade_bsdf = flat_material("GrassBlade", GRASS_COLOURS[0], 0.8)
+    tip_node = blade_mat.node_tree.nodes.new("ShaderNodeAttribute")
+    tip_node.attribute_name = "tip"
+    blade_ramp = blade_mat.node_tree.nodes.new("ShaderNodeValToRGB")
+    blade_ramp.color_ramp.elements[0].color = lin(GRASS_COLOURS[0])
+    blade_ramp.color_ramp.elements[1].color = lin(GRASS_COLOURS[1])
+    blade_mat.node_tree.links.new(tip_node.outputs["Fac"], blade_ramp.inputs["Fac"])
+    blade_mat.node_tree.links.new(blade_ramp.outputs["Color"], blade_bsdf.inputs["Base Color"])
+    blade_mesh.materials.append(blade_mat)
+    scene.collection.objects.link(bpy.data.objects.new("GrassBlades", blade_mesh))
+    print(f"grass blades: {k}")
+
+stone_mat, _ = flat_material("EdgeStone", STONE_RGB, 0.85)
+for stone in region.get("stones", []):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=stone["radius"])
+    rock = bpy.context.active_object
+    rock.scale = (1.0, 0.8, 0.55)
+    ground = float(height_at(np.array([stone["x"]]), np.array([stone["z"]]))[0])
+    rock.location = (stone["x"], -stone["z"], ground + 0.15 * stone["radius"])
+    rock.rotation_euler = (0, 0, stone["yaw"])
+    rock.data.materials.append(stone_mat)
 
 # ------------------------------------------------------------------ render
 scene.render.engine = "CYCLES"
