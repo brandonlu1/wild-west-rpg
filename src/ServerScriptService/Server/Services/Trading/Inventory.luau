@@ -19,6 +19,12 @@
 	      anything (it waits in overflow and moves in when there is room)
 	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
 	  Inventory.countOf(player, key)             -> number
+	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
+	      none of it to overflow (shops check it before selling)
+	  Inventory.bag(player)                      -> { { serial, key, count } } the bag
+	      in order, as copies
+	  Inventory.removeFromBag(player, serial, why) -> record?, error?   a whole bag
+	      record, gone for good (sold, used up); worn items can't go
 	  Inventory.worn(player, slot)               -> item key in that slot, or nil
 	  Inventory.appearance(player)               -> { [slot] = look key }: what shows
 	      on the body (a cosmetic over the gear in its slot; Tables.Looks)
@@ -321,6 +327,40 @@ end
 function Inventory.countOf(player: Player, key: string): number
 	local state = states[player]
 	return if state then Model.countOf(state.data, key) else 0
+end
+
+function Inventory.roomFor(player: Player, key: string): number
+	local state = states[player]
+	return if state then Model.roomFor(state.data, key) else 0
+end
+
+function Inventory.bag(player: Player): { { serial: string, key: string, count: number } }
+	local state = states[player]
+	local out = {}
+	if state == nil then
+		return out
+	end
+	for _, id in state.data.bag do
+		local record = state.data.items[id]
+		if record then
+			table.insert(out, { serial = id, key = record.key, count = record.count })
+		end
+	end
+	return out
+end
+
+function Inventory.removeFromBag(player: Player, serial: string, why: string)
+	local state = states[player]
+	if state == nil then
+		return nil, "not loaded"
+	end
+	local record, err = Model.detach(state.data, serial)
+	if record then
+		log(serial, record.key, record.count, userTag(player), "void:" .. why, why)
+		drain(player, state)
+		changed(player, false)
+	end
+	return record, err
 end
 
 function Inventory.worn(player: Player, slot: string): string?

@@ -90,6 +90,22 @@ return function(t)
 		expect.equal(#data.bag, 0)
 	end)
 
+	-- roomFor counts stack top-ups plus a full stack per free slot, so a
+	-- shop never sells into overflow.
+	t.test("roomFor counts stack room and free slots", function()
+		local data, newId = fresh(2)
+		expect.equal(M.roomFor(data, "Hat"), 2)
+		expect.equal(M.roomFor(data, "Ore"), 20)
+		M.grant(data, "Ore", 4, "test", 0, newId)
+		expect.equal(M.roomFor(data, "Ore"), 16) -- 6 on the stack, 10 in the free slot
+		M.grant(data, "Hat", 1, "test", 0, newId)
+		expect.equal(M.roomFor(data, "Hat"), 0)
+		expect.equal(M.roomFor(data, "Ore"), 6) -- only the stack's top-up
+		expect.equal(M.roomFor(data, "Nope"), 0)
+		local result = M.grant(data, "Ore", 6, "test", 0, newId)
+		expect.equal(result.overflowed, 0) -- exactly what roomFor promised fits
+	end)
+
 	-- A full bag sends the rest to overflow instead of losing it.
 	t.test("a full bag overflows instead of losing items", function()
 		local data, newId = fresh(2)
