@@ -106,6 +106,19 @@ PROP_RIDES = {
     "pickaxe": ((0.0, 0.0, 0.0), "Torso"),
     "hammer": ((-0.6, 1.84, -0.58), "LeftLeg"),  # on the apron's loop over the left thigh
     "towel": ((0.0, 0.0, 0.0), "Torso"),  # built in the body's own frame
+    "top_hat": (HEAD_TOP, "Head"),
+    "weeper": (HEAD_TOP, "Head"),
+    "kepi": (HEAD_TOP, "Head"),
+    "sombrero": (HEAD_TOP, "Head"),
+    "fur_cap": (HEAD_TOP, "Head"),
+    "knit_cap": (HEAD_TOP, "Head"),
+    "newsboy_cap": (HEAD_TOP, "Head"),
+    "doctor_bag": ((0.0, 0.0, 0.0), "LeftArm"),  # the held and slung tools are built in the body's own frame
+    "axe": ((0.0, 0.0, 0.0), "Torso"),
+    "shovel": ((0.0, 0.0, 0.0), "Torso"),
+    "gold_pan": ((0.0, 0.0, 0.0), "LeftArm"),
+    "camera": ((0.0, 0.0, 0.0), "RightArm"),
+    "ladle": ((0.0, 0.0, 0.0), "RightArm"),
 }
 
 TO_B = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox <-> Blender axes (its own inverse)
@@ -603,6 +616,14 @@ OUTLAWS = BANDITS + ("gunslinger", "gunslinger_b", "gangster", "gangster_b")
 WOMEN = ("waitress", "waitress_b", "pioneer", "pioneer_b", "teacher", "cowgirl")
 FRONTIER = ("preacher", "deputy", "conductor", "scout", "weaver")
 WORKERS = ("horse_breaker", "forge_smith", "miner")
+# The trades batch (2026-12-05), five or six to a lineup so each figure stays sharp.
+TRADES_GROUPS = {
+    "shops": ("doctor", "banker", "tailor", "stable_master", "hotel_clerk"),
+    "trades": ("assayer", "trapper", "fence", "stage_driver", "undertaker"),
+    "outposts": ("gravedigger", "trooper", "officer", "padre", "vaquero", "lumberjack"),
+    "boomtowns": ("prospector", "card_sharp", "piano_player", "newsboy", "photographer", "rail_worker"),
+    "caravan": ("wagon_master", "cook", "gang_leader", "rustler", "claim_jumper", "train_robber"),
+}
 LINEUP_DISTANCE = 31  # camera distance for five NPCs; more NPCs pull it back in proportion
 
 
@@ -634,11 +655,27 @@ TOWN = [  # (npc, position, yaw, pose)
 ]
 
 
-def view_town():
-    coll = new_collection("town")
-    for key, at, yaw, pose in TOWN:
+TRADES_TOWN = [  # the trades batch mingling in the street
+    ("gang_leader", (-1, 0, -3), 10, None),
+    ("trooper", (-10, 0, 6), 30, None),
+    ("vaquero", (7, 0, 7), -25, None),
+    ("prospector", (12, 0, -1), -70, WALK),
+    ("undertaker", (-14, 0, -2), 60, None),
+    ("newsboy", (3.5, 0, 2), 160, {k: -v for k, v in WALK.items()}),
+    ("banker", (-5, 0, 10), 15, None),
+    ("lumberjack", (-6, 0, 1), 120, WALK),
+    ("photographer", (15, 0, 9), -40, None),
+    ("doctor", (9, 0, -6), -15, WALK),
+    ("cook", (-15, 0, 11), 50, None),
+    ("trapper", (1, 0, 12), 0, None),
+]
+
+
+def view_town(tag, cast):
+    coll = new_collection(tag)
+    for key, at, yaw, pose in cast:
         build_npc(key, at, yaw, coll, pose=pose)
-    render("town", coll, (0, 11, -50), (0, 2.2, 3), 50, (1800, 1000))
+    render(tag, coll, (0, 11, -50), (0, 2.2, 3), 50, (1800, 1000))
 
 
 def view_closeup(tag, roles, turns):
@@ -677,10 +714,15 @@ def main():
         view_lineup("frontier", FRONTIER, (("front", 0), ("34", 35), ("back", 180)))
     if "workers" in VIEWS:
         view_lineup("workers", WORKERS, (("front", 0), ("34", 35), ("back", 180)))
+    for tag, roles in TRADES_GROUPS.items():
+        if tag in VIEWS:
+            view_lineup(tag, roles, (("front", 0), ("34", 35), ("back", 180)))
     if "native_hair" in VIEWS:
         view_closeup("native_hair", ("scout", "weaver"), (("front", 25), ("back", 155)))
     if "town" in VIEWS:
-        view_town()
+        view_town("town", TOWN)
+    if "trades_town" in VIEWS:
+        view_town("trades_town", TRADES_TOWN)
 
 
 main()

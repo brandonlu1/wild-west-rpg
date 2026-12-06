@@ -43,20 +43,49 @@ class Pen:
     def w(self, v):
         return max(1, int(v * SIZE * SUPER))
 
+    def _paint(self, colour, corners, draw):
+        """Run draw(d, shift) for one shape. ImageDraw on an RGBA image REPLACES pixels
+        instead of blending, so a see-through colour (a lens, a shadow) would wipe out
+        what is under it: those go on a small layer composited over the face instead."""
+        if colour is None:
+            return
+        if len(colour) < 4 or colour[3] == 255:
+            draw(self.d, lambda q: q)
+            return
+        n = SIZE * SUPER
+        xs, ys = [q[0] for q in corners], [q[1] for q in corners]
+        x0, y0 = max(0, int(min(xs)) - 2), max(0, int(min(ys)) - 2)
+        x1, y1 = min(n, int(max(xs)) + 3), min(n, int(max(ys)) + 3)
+        if x1 <= x0 or y1 <= y0:
+            return
+        layer = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+        draw(ImageDraw.Draw(layer, "RGBA"), lambda q: (q[0] - x0, q[1] - y0))
+        self.img.alpha_composite(layer, (x0, y0))
+
     def poly(self, pts, fill, outline=None, width=0.0):
-        self.d.polygon([self.p(*q) for q in pts], fill=fill)
+        px = [self.p(*q) for q in pts]
+        self._paint(fill, px, lambda d, shift: d.polygon([shift(q) for q in px], fill=fill))
         if outline:
             self.line(pts + [pts[0]], outline, width)
 
     def line(self, pts, colour, width):
-        self.d.line([self.p(*q) for q in pts], fill=colour, width=self.w(width), joint="curve")
-        r = width / 2
-        for q in (pts[0], pts[-1]):  # round caps
-            self.ellipse(q, r, r, colour)
+        px = [self.p(*q) for q in pts]
+        r = self.w(width) / 2
+        pad = [(x + dx, y + dy) for x, y in px for dx, dy in ((-r, -r), (r, r))]
+
+        def draw(d, shift):
+            d.line([shift(q) for q in px], fill=colour, width=self.w(width), joint="curve")
+            for q in (px[0], px[-1]):  # round caps, on the same layer so a see-through line stays even
+                cx, cy = shift(q)
+                d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=colour)
+        self._paint(colour, pad, draw)
 
     def ellipse(self, c, rx, ry, fill, outline=None, width=0.0):
         box = [self.p(c[0] - rx, c[1] - ry), self.p(c[0] + rx, c[1] + ry)]
-        self.d.ellipse(box, fill=fill, outline=outline, width=self.w(width) if outline else 0)
+        self._paint(fill, box, lambda d, shift: d.ellipse([shift(q) for q in box], fill=fill))
+        if outline:
+            self._paint(outline, box, lambda d, shift: d.ellipse([shift(q) for q in box], outline=outline,
+                                                                 width=self.w(width)))
 
     def save(self, path):
         self.img.resize((SIZE, SIZE), Image.LANCZOS).save(path)
@@ -98,7 +127,7 @@ def eyes(pen, squint=0.55, size=0.05, tilt=0.0, glint=True):
             pen.ellipse((cx - 0.012 * s + 0.01, EYE_Y - 0.012), 0.011, 0.011, GLINT)
 
 
-def brows(pen, inner_y, outer_y, thick=0.032, inner=0.06, outer=0.25, bend=0.0, lift=(0.0, 0.0)):
+def brows(pen, inner_y, outer_y, thick=0.032, inner=0.06, outer=0.25, bend=0.0, lift=(0.0, 0.0), colour=INK):
     """Both brows; `lift` raises the picture's left and right brow (share of the picture)."""
     for s, up in zip((-1, 1), lift):
         a = (0.5 + s * inner, inner_y - up)
@@ -106,7 +135,7 @@ def brows(pen, inner_y, outer_y, thick=0.032, inner=0.06, outer=0.25, bend=0.0, 
         top = curve(a, b, bend * s)
         bottom = [(x, y + thick * (0.55 + 0.45 * (1 - abs(x - 0.5 - s * inner) / (outer - inner))))
                   for x, y in reversed(top)]
-        pen.poly(top + bottom, INK)
+        pen.poly(top + bottom, colour, INK if colour != INK else None, 0.005)
 
 
 def stubble(pen, colour=(60, 46, 36, 70), seed=3):
@@ -170,18 +199,22 @@ def grizzled(pen):
     nose(pen)
 
 
-def gunsmith(pen):
-    """The gunsmith: round wire spectacles, mutton chops, one brow up, a dry smile."""
-    chops = (122, 104, 88, 255)
-    for s in (-1, 1):  # sideburns down the cheeks, widening at the jaw, into the moustache
+def mutton_chops(pen, colour):
+    """Sideburns down the cheeks, widening at the jaw, running into the moustache."""
+    for s in (-1, 1):
         pts = [(0.5 + s * 0.3, 0.36), (0.5 + s * 0.325, 0.48), (0.5 + s * 0.325, 0.6), (0.5 + s * 0.29, 0.69),
                (0.5 + s * 0.21, 0.715), (0.5 + s * 0.13, 0.69), (0.5 + s * 0.06, 0.672), (0.5, 0.668),
                (0.5, 0.645), (0.5 + s * 0.07, 0.638), (0.5 + s * 0.16, 0.632), (0.5 + s * 0.235, 0.6),
                (0.5 + s * 0.258, 0.5), (0.5 + s * 0.262, 0.36)]
-        pen.poly(pts, chops, None)
+        pen.poly(pts, colour, None)
         pen.line(pts[:7], INK, 0.008)
         pen.line(pts[9:], INK, 0.008)
         pen.line([pts[-1], pts[0]], INK, 0.008)
+
+
+def gunsmith(pen):
+    """The gunsmith: round wire spectacles, mutton chops, one brow up, a dry smile."""
+    mutton_chops(pen, (122, 104, 88, 255))
     pen.line(curve((0.45, 0.715), (0.56, 0.705), 0.012), INK, 0.01)
     eyes(pen, squint=0.6, size=0.032, glint=False)
     rim = (176, 138, 74, 255)
@@ -502,13 +535,433 @@ def miner(pen):
     pen.poly(pts, (88, 64, 44, 255), INK, 0.007)
 
 
+# ---------------------------------------------------------------- the trades batch (2026-12-05)
+GREY_HAIR = (176, 170, 160, 255)
+WHITE_HAIR = (230, 226, 218, 255)
+DARK_HAIR = (36, 28, 24, 255)
+DUST = (150, 120, 90, 60)
+
+
+def closed_eye(pen, s, tilt=0.012):
+    """One eye screwed shut: a curved lid line."""
+    pen.line(curve((0.5 + s * EYE_X - 0.05, EYE_Y + 0.005), (0.5 + s * EYE_X + 0.05, EYE_Y - 0.005), tilt), INK, 0.014)
+
+
+def one_eye(pen, s, squint=0.6, size=0.05, glint_dx=0.012):
+    pen.poly(lens(0.5 + s * EYE_X, EYE_Y, size, size, squint, 0.45), INK)
+    pen.ellipse((0.5 + s * EYE_X + glint_dx, EYE_Y - 0.012), 0.011, 0.011, GLINT)
+
+
+def moustache(pen, colour, width=0.1, drop=0.0, top=0.64, thick=0.035):
+    """A plain moustache under the nose; `drop` lets the ends hang down past the mouth."""
+    pts = [(0.5 - width, top + 0.02), (0.5 - width * 0.5, top), (0.5, top + 0.005), (0.5 + width * 0.5, top),
+           (0.5 + width, top + 0.02), (0.5 + width + 0.01, top + thick + drop), (0.5 + width - 0.02, top + thick + drop),
+           (0.5 + width * 0.5, top + thick), (0.5, top + thick - 0.005), (0.5 - width * 0.5, top + thick),
+           (0.5 - width + 0.02, top + thick + drop), (0.5 - width - 0.01, top + thick + drop)]
+    pen.poly(pts, colour, INK, 0.007)
+
+
+def full_beard(pen, colour, bottom=0.9, top=0.5, width=0.3):
+    """A full beard from the cheekbones round the chin, the mouth showing as a gap."""
+    pts = [(0.5 - width, top), (0.5 - width + 0.02, top + 0.15), (0.5 - width * 0.85, top + 0.28),
+           (0.5 - width * 0.55, bottom - 0.04), (0.5, bottom), (0.5 + width * 0.55, bottom - 0.04),
+           (0.5 + width * 0.85, top + 0.28), (0.5 + width - 0.02, top + 0.15), (0.5 + width, top),
+           (0.5 + width * 0.7, top + 0.1), (0.5 + width * 0.35, 0.63), (0.5, 0.64), (0.5 - width * 0.35, 0.63),
+           (0.5 - width * 0.7, top + 0.1)]
+    pen.poly(pts, colour, INK, 0.008)
+
+
+def hair_strokes(pen, colour, box, n=14, seed=5, length=0.04):
+    """Short darker strokes over a beard, so it reads as hair."""
+    import random
+    rnd = random.Random(seed)
+    (x0, y0), (x1, y1) = box
+    for _ in range(n):
+        x, y = rnd.uniform(x0, x1), rnd.uniform(y0, y1)
+        pen.line([(x, y), (x + rnd.uniform(-0.01, 0.01), y + length)], colour, 0.006)
+
+
+def doctor(pen):
+    """The doctor: pince-nez on a cord, a level professional look, a neat moustache and pointed goatee."""
+    eyes(pen, squint=0.6, size=0.04, glint=False)
+    rim = (176, 138, 74, 255)
+    for s in (-1, 1):
+        c = (0.5 + s * EYE_X, EYE_Y)
+        pen.ellipse(c, 0.07, 0.06, (220, 236, 240, 40), INK, 0.012)
+        pen.ellipse(c, 0.066, 0.056, None, rim, 0.006)
+    pen.line(curve((0.5 - EYE_X + 0.07, EYE_Y - 0.01), (0.5 + EYE_X - 0.07, EYE_Y - 0.01), 0.03), INK, 0.012)
+    pen.line(curve((0.5 + EYE_X + 0.07, EYE_Y + 0.01), (0.8, 0.86), -0.05), (60, 50, 40, 200), 0.006)
+    brows(pen, inner_y=0.375, outer_y=0.365, thick=0.024, bend=0.008)
+    nose(pen)
+    hair = (88, 66, 50, 255)
+    moustache(pen, hair, width=0.08, thick=0.03)
+    pen.poly([(0.46, 0.76), (0.54, 0.76), (0.53, 0.83), (0.5, 0.89), (0.47, 0.83)], hair, INK, 0.006)
+    pen.line([(0.46, 0.722), (0.54, 0.722)], INK, 0.009)
+
+
+def banker(pen):
+    """The banker: well fed and pleased, a monocle in one eye, grey mutton chops into the moustache."""
+    blush(pen, (200, 110, 90, 55))
+    mutton_chops(pen, GREY_HAIR)
+    pen.line(curve((0.43, 0.715), (0.57, 0.715), 0.02), INK, 0.01)
+    pen.line(curve((0.38, 0.9), (0.62, 0.9), 0.03), SHADE, 0.014)  # the double chin
+    one_eye(pen, -1, squint=0.55, size=0.045)
+    one_eye(pen, 1, squint=0.75, size=0.048)
+    c = (0.5 + EYE_X, EYE_Y)
+    pen.ellipse(c, 0.078, 0.078, (220, 236, 240, 50), INK, 0.012)
+    pen.ellipse(c, 0.072, 0.072, None, (214, 172, 92, 255), 0.008)
+    pen.line(curve((c[0] + 0.07, c[1] + 0.03), (0.86, 0.8), -0.04), (214, 172, 92, 220), 0.006)
+    brows(pen, inner_y=0.385, outer_y=0.375, thick=0.026, bend=0.01, lift=(0.0, 0.03), colour=GREY_HAIR)
+    nose(pen)
+
+
+def tailor(pen):
+    """The tailor: half-moon reading glasses low on her nose, a pin held in her lips."""
+    eyes(pen, squint=0.62, size=0.044)
+    lashes(pen)
+    brows(pen, inner_y=0.385, outer_y=0.37, thick=0.018, bend=0.012, lift=(0.0, 0.02))
+    nose(pen)
+    rim = (150, 120, 80, 255)
+    for s in (-1, 1):  # half-moon lenses: only the bottom halves
+        cx = 0.5 + s * EYE_X
+        pts = [(cx - 0.075 + 0.15 * i / 16, EYE_Y + 0.03 + 0.065 * math.sin(math.pi * i / 16)) for i in range(17)]
+        pen.poly(pts, (220, 236, 240, 50))
+        pen.line(pts + [pts[0]], rim, 0.009)
+    pen.line([(0.5 - EYE_X + 0.075, EYE_Y + 0.035), (0.5 + EYE_X - 0.075, EYE_Y + 0.035)], rim, 0.009)
+    lips(pen, colour=(160, 70, 76, 255), smile=0.006, width=0.05)
+    pen.line([(0.53, 0.718), (0.65, 0.7)], (200, 202, 208, 255), 0.007)
+    pen.ellipse((0.655, 0.699), 0.011, 0.011, (40, 60, 140, 255))
+
+
+def stableman(pen):
+    """The stable master: weathered, grey stubble and brows, a short pipe in the corner of his mouth."""
+    stubble(pen, colour=(120, 112, 104, 70), seed=51)
+    crows_feet(pen)
+    eyes(pen, squint=0.5, size=0.046, tilt=0.04)
+    brows(pen, inner_y=0.4, outer_y=0.38, thick=0.04, bend=-0.006, colour=GREY_HAIR)
+    nose(pen)
+    moustache(pen, GREY_HAIR, width=0.09, thick=0.032)
+    pen.line([(0.45, 0.722), (0.55, 0.722)], INK, 0.009)
+    wood = (110, 70, 44, 255)
+    pen.poly([(0.55, 0.715), (0.68, 0.745), (0.678, 0.76), (0.548, 0.73)], (40, 32, 28, 255), INK, 0.005)
+    pen.poly([(0.67, 0.69), (0.74, 0.69), (0.735, 0.79), (0.675, 0.79)], wood, INK, 0.008)
+    pen.ellipse((0.705, 0.69), 0.035, 0.01, (40, 30, 26, 255))
+
+
+def hotelier(pen):
+    """The hotel clerk: eager raised brows, a broad welcoming smile, short neat sideburns."""
+    for s in (-1, 1):
+        pen.poly([(0.5 + s * 0.295, 0.37), (0.5 + s * 0.3, 0.46), (0.5 + s * 0.282, 0.47), (0.5 + s * 0.278, 0.37)],
+                 (78, 58, 42, 255))
+    eyes(pen, squint=0.82, size=0.044)
+    brows(pen, inner_y=0.355, outer_y=0.365, thick=0.022, bend=0.018)
+    nose(pen)
+    pen.poly(curve((0.41, 0.685), (0.59, 0.685), 0.06), (90, 40, 36, 255), INK, 0.01)
+    pen.poly([(0.43, 0.69), (0.57, 0.69), (0.56, 0.705), (0.44, 0.705)], (246, 242, 232, 255))
+    for s in (-1, 1):
+        pen.line([(0.5 + s * 0.095, 0.675), (0.5 + s * 0.11, 0.7)], SHADE, 0.008)
+
+
+def assayer(pen):
+    """The assayer: a jeweller's loupe screwed into one eye, the other squeezed shut, a thin moustache."""
+    closed_eye(pen, -1)
+    c = (0.5 + EYE_X, EYE_Y)
+    pen.ellipse(c, 0.085, 0.085, (44, 40, 38, 255), INK, 0.01)
+    pen.ellipse(c, 0.06, 0.06, (200, 224, 232, 255), INK, 0.006)
+    pen.poly(lens(c[0], c[1], 0.042, 0.042, 0.85, 0.7), INK)
+    pen.ellipse((c[0] + 0.015, c[1] - 0.018), 0.012, 0.012, GLINT)
+    brows(pen, inner_y=0.405, outer_y=0.4, thick=0.026, bend=-0.004, lift=(0.0, 0.035))
+    nose(pen)
+    for s in (-1, 1):
+        pen.line([(0.5 + s * 0.012, 0.655), (0.5 + s * 0.09, 0.666)], (70, 52, 40, 255), 0.009)
+    pen.line(curve((0.46, 0.72), (0.54, 0.72), -0.006), INK, 0.009)
+
+
+def trapper(pen):
+    """The trapper: a great bushy beard and moustache, sharp eyes under heavy brows."""
+    beard = (104, 72, 48, 255)
+    full_beard(pen, beard, bottom=0.98, top=0.46, width=0.34)
+    hair_strokes(pen, (70, 46, 30, 255), ((0.24, 0.62), (0.76, 0.9)), n=40, seed=71)
+    moustache(pen, beard, width=0.14, drop=0.06, top=0.63, thick=0.05)
+    pen.ellipse((0.5, 0.73), 0.035, 0.012, (60, 34, 28, 255))
+    eyes(pen, squint=0.55, size=0.045)
+    brows(pen, inner_y=0.405, outer_y=0.38, thick=0.042, bend=-0.01)
+    nose(pen)
+
+
+def fence(pen):
+    """The fence: eyes slid to one side, a thin curled moustache, a sly grin."""
+    stubble(pen, colour=(54, 42, 34, 55), seed=61)
+    for s in (-1, 1):
+        one_eye(pen, s, squint=0.48, size=0.047, glint_dx=-0.028)
+    brows(pen, inner_y=0.395, outer_y=0.375, thick=0.026, bend=0.004, lift=(0.03, 0.0))
+    nose(pen)
+    for s in (-1, 1):
+        pen.line(curve((0.5 + s * 0.01, 0.655), (0.5 + s * 0.12, 0.65), 0.012 * s), (40, 30, 24, 255), 0.009)
+        pen.line(curve((0.5 + s * 0.12, 0.65), (0.5 + s * 0.13, 0.625), -0.01 * s), (40, 30, 24, 255), 0.007)
+    pen.line(curve((0.43, 0.7), (0.58, 0.72), 0.028), INK, 0.011)
+
+
+def driver(pen):
+    """The stage driver: squinting into the wind, road dust round the eyes, a big drooping moustache."""
+    for s in (-1, 1):
+        pen.ellipse((0.5 + s * EYE_X, EYE_Y + 0.01), 0.1, 0.07, DUST)
+    crows_feet(pen)
+    eyes(pen, squint=0.3, size=0.05, tilt=0.1)
+    brows(pen, inner_y=0.41, outer_y=0.385, thick=0.036, bend=-0.008)
+    nose(pen)
+    moustache(pen, (120, 96, 72, 255), width=0.13, drop=0.09, thick=0.045)
+    pen.line([(0.47, 0.73), (0.53, 0.73)], INK, 0.009)
+
+
+def undertaker(pen):
+    """The undertaker: gaunt, hollow cheeks, heavy lids, a long thin mouth turned down."""
+    for s in (-1, 1):
+        pen.line(curve((0.5 + s * 0.24, 0.6), (0.5 + s * 0.19, 0.7), 0.012 * s), SHADE, 0.022)
+        pen.ellipse((0.5 + s * EYE_X, EYE_Y + 0.05), 0.06, 0.018, SHADE)
+    eyes(pen, squint=0.32, size=0.042, glint=False)
+    for s in (-1, 1):
+        pen.line(curve((0.5 + s * (EYE_X - 0.05), EYE_Y - 0.028), (0.5 + s * (EYE_X + 0.05), EYE_Y - 0.022), 0.0),
+                 INK, 0.01)
+    brows(pen, inner_y=0.37, outer_y=0.4, thick=0.02, bend=0.004)
+    pen.line([(0.505, 0.5), (0.49, 0.63)], SHADE, 0.012)
+    pen.line(curve((0.43, 0.745), (0.57, 0.745), -0.018), INK, 0.009)
+
+
+def gravedigger(pen):
+    """The gravedigger: an old man's gap-toothed grin, grey stubble, one eye screwed up."""
+    stubble(pen, colour=(120, 112, 104, 80), seed=81)
+    one_eye(pen, -1, squint=0.6, size=0.047)
+    closed_eye(pen, 1)
+    brows(pen, inner_y=0.39, outer_y=0.37, thick=0.03, bend=0.004, lift=(0.02, 0.0), colour=GREY_HAIR)
+    nose(pen)
+    mouth = curve((0.4, 0.69), (0.6, 0.69), 0.055)
+    pen.poly(mouth, (70, 34, 30, 255), INK, 0.01)
+    for x in (0.445, 0.475, 0.535, 0.565):  # one front tooth gone
+        pen.poly([(x - 0.013, 0.693), (x + 0.013, 0.693), (x + 0.012, 0.715), (x - 0.012, 0.715)], (232, 222, 196, 255))
+
+
+def trooper(pen):
+    """The cavalry trooper: steady level eyes and a neat moustache."""
+    eyes(pen, squint=0.55, size=0.047)
+    brows(pen, inner_y=0.395, outer_y=0.385, thick=0.032, bend=-0.002)
+    nose(pen)
+    moustache(pen, DARK_HAIR, width=0.085, thick=0.028)
+    pen.line([(0.465, 0.722), (0.535, 0.722)], INK, 0.009)
+
+
+def officer(pen):
+    """The cavalry officer: a stern stare, a waxed moustache and a pointed imperial."""
+    hair = (150, 110, 72, 255)
+    eyes(pen, squint=0.45, size=0.047, tilt=0.06)
+    brows(pen, inner_y=0.405, outer_y=0.38, thick=0.034, bend=-0.008)
+    nose(pen)
+    for s in (-1, 1):
+        pts = [(0.5, 0.648), (0.5 + s * 0.07, 0.65), (0.5 + s * 0.15, 0.662), (0.5 + s * 0.2, 0.64), (0.5 + s * 0.215, 0.61),
+               (0.5 + s * 0.2, 0.63), (0.5 + s * 0.15, 0.675), (0.5 + s * 0.07, 0.676), (0.5, 0.672)]
+        pen.poly(pts, hair, INK, 0.006)
+    pen.poly([(0.48, 0.76), (0.52, 0.76), (0.505, 0.85), (0.495, 0.85)], hair, INK, 0.005)
+    pen.line([(0.46, 0.722), (0.54, 0.722)], INK, 0.009)
+
+
+def padre(pen):
+    """The padre: kind, crinkled eyes, soft grey brows, a gentle smile."""
+    blush(pen, (200, 110, 90, 35))
+    crows_feet(pen)
+    eyes(pen, squint=0.62, size=0.044)
+    brows(pen, inner_y=0.38, outer_y=0.385, thick=0.026, bend=0.014, colour=GREY_HAIR)
+    nose(pen)
+    pen.line(curve((0.44, 0.705), (0.56, 0.705), 0.024), INK, 0.01)
+
+
+def vaquero(pen):
+    """The vaquero: a confident look and a thick black moustache drooping past the mouth."""
+    stubble(pen, colour=(54, 42, 34, 40), seed=91)
+    eyes(pen, squint=0.55, size=0.048, tilt=0.05)
+    brows(pen, inner_y=0.4, outer_y=0.38, thick=0.034, bend=-0.004)
+    nose(pen)
+    moustache(pen, DARK_HAIR, width=0.12, drop=0.08, thick=0.042)
+    pen.line([(0.47, 0.728), (0.53, 0.728)], INK, 0.009)
+
+
+def lumberjack(pen):
+    """The lumberjack: a big ginger beard, rosy cheeks, a hearty grin."""
+    blush(pen, (210, 100, 80, 60))
+    beard = (178, 96, 46, 255)
+    full_beard(pen, beard, bottom=0.94, top=0.48, width=0.32)
+    hair_strokes(pen, (130, 66, 30, 255), ((0.26, 0.62), (0.74, 0.88)), n=34, seed=101)
+    pen.poly(curve((0.42, 0.68), (0.58, 0.68), 0.05), (80, 36, 30, 255), INK, 0.009)
+    pen.poly([(0.44, 0.683), (0.56, 0.683), (0.55, 0.698), (0.45, 0.698)], (244, 238, 224, 255))
+    moustache(pen, beard, width=0.12, top=0.635, thick=0.04)
+    crows_feet(pen)
+    eyes(pen, squint=0.5, size=0.046)
+    brows(pen, inner_y=0.385, outer_y=0.37, thick=0.034, bend=0.01, colour=beard)
+    nose(pen)
+
+
+def prospector(pen):
+    """The old prospector: a long white beard, wild brows, one eye wide with gold fever."""
+    full_beard(pen, WHITE_HAIR, bottom=1.0, top=0.5, width=0.31)
+    hair_strokes(pen, (190, 184, 174, 255), ((0.25, 0.62), (0.75, 0.95)), n=40, seed=111, length=0.05)
+    moustache(pen, WHITE_HAIR, width=0.13, drop=0.05, top=0.635, thick=0.045)
+    one_eye(pen, -1, squint=0.55, size=0.045)
+    one_eye(pen, 1, squint=0.95, size=0.06)
+    brows(pen, inner_y=0.4, outer_y=0.36, thick=0.04, bend=0.01, lift=(0.0, 0.03), colour=WHITE_HAIR)
+    for s, x in ((-1, 0.27), (1, 0.73)):  # stray hairs off the brows
+        pen.line([(x, 0.36), (x + s * 0.04, 0.33)], INK, 0.006)
+    nose(pen)
+
+
+def cardsharp(pen):
+    """The card sharp: a knowing smirk, one brow raised, a pencil moustache and a tuft under the lip."""
+    eyes(pen, squint=0.5, size=0.046, tilt=0.03)
+    brows(pen, inner_y=0.39, outer_y=0.37, thick=0.024, bend=0.006, lift=(0.0, 0.035))
+    nose(pen)
+    for s in (-1, 1):
+        pen.line([(0.5 + s * 0.012, 0.656), (0.5 + s * 0.095, 0.662)], DARK_HAIR, 0.009)
+    pen.line(curve((0.45, 0.722), (0.58, 0.705), 0.02), INK, 0.01)
+    pen.poly([(0.49, 0.755), (0.51, 0.755), (0.505, 0.79), (0.495, 0.79)], DARK_HAIR)
+
+
+def pianist(pen):
+    """The piano player: round spectacles, a cheerful grin, a small brush moustache."""
+    eyes(pen, squint=0.7, size=0.038, glint=False)
+    wire = (176, 138, 74, 255)
+    for s in (-1, 1):
+        pen.ellipse((0.5 + s * EYE_X, EYE_Y), 0.068, 0.068, (220, 236, 240, 40), INK, 0.011)
+        pen.ellipse((0.5 + s * EYE_X, EYE_Y), 0.064, 0.064, None, wire, 0.006)
+    pen.line(curve((0.5 - EYE_X + 0.068, EYE_Y - 0.01), (0.5 + EYE_X - 0.068, EYE_Y - 0.01), 0.02), INK, 0.01)
+    brows(pen, inner_y=0.36, outer_y=0.36, thick=0.024, bend=0.016)
+    nose(pen)
+    moustache(pen, (80, 56, 40, 255), width=0.05, thick=0.026)
+    pen.line(curve((0.42, 0.7), (0.58, 0.7), 0.035), INK, 0.011)
+
+
+def newsboy(pen):
+    """The newsboy: freckles, brows up, mouth wide open calling the headlines."""
+    for x, y in ((0.35, 0.58), (0.38, 0.6), (0.33, 0.61), (0.65, 0.58), (0.62, 0.6), (0.67, 0.61), (0.36, 0.55),
+                 (0.64, 0.55)):
+        pen.ellipse((x, y), 0.006, 0.006, (150, 90, 60, 130))
+    eyes(pen, squint=0.85, size=0.048)
+    brows(pen, inner_y=0.35, outer_y=0.36, thick=0.024, bend=0.016)
+    nose(pen)
+    pen.ellipse((0.5, 0.73), 0.055, 0.045, (80, 34, 32, 255), INK, 0.01)
+    pen.ellipse((0.5, 0.755), 0.032, 0.016, (200, 100, 96, 255))
+
+
+def photographer(pen):
+    """The photographer: an appraising look, one eye narrowed as if sighting a picture, a small smile."""
+    one_eye(pen, -1, squint=0.68, size=0.045)
+    one_eye(pen, 1, squint=0.34, size=0.045)
+    lashes(pen)
+    brows(pen, inner_y=0.38, outer_y=0.37, thick=0.018, bend=0.01, lift=(0.015, -0.01))
+    nose(pen)
+    lips(pen, colour=(164, 82, 76, 255), smile=0.014, width=0.052)
+
+
+def railman(pen):
+    """The rail worker: strong level brows, a short boxed beard, a steady look."""
+    beard = (40, 32, 28, 255)
+    full_beard(pen, beard, bottom=0.86, top=0.5, width=0.27)
+    moustache(pen, beard, width=0.1, top=0.636, thick=0.036)
+    pen.line([(0.46, 0.725), (0.54, 0.725)], (120, 70, 60, 255), 0.01)
+    eyes(pen, squint=0.55, size=0.047)
+    brows(pen, inner_y=0.395, outer_y=0.39, thick=0.04, bend=-0.002)
+    nose(pen)
+
+
+def wagonmaster(pen):
+    """The wagon master: a hard, far-seeing squint, deep crow's feet, a grey chevron moustache, stubble."""
+    stubble(pen, colour=(120, 112, 104, 70), seed=121)
+    crows_feet(pen)
+    for s in (-1, 1):
+        pen.line([(0.5 + s * (EYE_X + 0.07), EYE_Y + 0.04), (0.5 + s * (EYE_X + 0.11), EYE_Y + 0.07)], SHADE, 0.007)
+    eyes(pen, squint=0.36, size=0.05, tilt=0.04)
+    brows(pen, inner_y=0.405, outer_y=0.39, thick=0.04, bend=-0.006, colour=GREY_HAIR)
+    nose(pen)
+    moustache(pen, GREY_HAIR, width=0.12, thick=0.045)
+    pen.line([(0.465, 0.73), (0.535, 0.73)], INK, 0.009)
+
+
+def cook(pen):
+    """The chuckwagon cook: a cranky scowl, a red nose, bushy grey brows and moustache."""
+    stubble(pen, colour=(120, 112, 104, 70), seed=131)
+    pen.ellipse((0.5, 0.585), 0.05, 0.035, (200, 90, 80, 110))
+    eyes(pen, squint=0.4, size=0.046, tilt=0.12)
+    brows(pen, inner_y=0.42, outer_y=0.365, thick=0.042, bend=-0.012, colour=GREY_HAIR)
+    nose(pen)
+    moustache(pen, GREY_HAIR, width=0.14, drop=0.03, thick=0.05)
+    pen.line(curve((0.45, 0.745), (0.55, 0.745), -0.016), INK, 0.01)
+
+
+def boss(pen):
+    """The gang leader: cold heavy-lidded eyes, a scar from brow to jaw, a black Van Dyke, a sneer."""
+    eyes(pen, squint=0.34, size=0.05, tilt=0.1, glint=False)
+    for s in (-1, 1):
+        pen.line(curve((0.5 + s * (EYE_X - 0.055), EYE_Y - 0.022), (0.5 + s * (EYE_X + 0.055), EYE_Y - 0.03), 0.0),
+                 INK, 0.012)
+    brows(pen, inner_y=0.415, outer_y=0.37, thick=0.036, bend=-0.012)
+    nose(pen)
+    for s in (-1, 1):
+        pts = [(0.5, 0.645), (0.5 + s * 0.08, 0.648), (0.5 + s * 0.13, 0.67), (0.5 + s * 0.12, 0.685),
+               (0.5 + s * 0.07, 0.672), (0.5, 0.668)]
+        pen.poly(pts, DARK_HAIR, INK, 0.006)
+    pen.poly([(0.455, 0.76), (0.545, 0.76), (0.53, 0.86), (0.5, 0.92), (0.47, 0.86)], DARK_HAIR, INK, 0.006)
+    pen.line([(0.44, 0.72), (0.5, 0.726), (0.56, 0.712), (0.59, 0.695)], INK, 0.011)
+    scar = (176, 100, 90, 200)
+    pen.line([(0.6, 0.32), (0.66, 0.5), (0.7, 0.7)], scar, 0.014)
+    for t in (0.25, 0.5, 0.75):
+        x, y = 0.6 + 0.1 * t, 0.32 + 0.38 * t
+        pen.line([(x - 0.018, y + 0.006), (x + 0.018, y - 0.006)], scar, 0.006)
+
+
+def rustler(pen):
+    """The rustler: young and cocky, a chipped-tooth grin, stubble, a nick on the chin."""
+    stubble(pen, colour=(54, 42, 34, 60), seed=141)
+    eyes(pen, squint=0.5, size=0.047, tilt=0.08)
+    brows(pen, inner_y=0.4, outer_y=0.37, thick=0.028, bend=-0.006, lift=(0.0, 0.025))
+    nose(pen)
+    pen.poly(curve((0.43, 0.7), (0.58, 0.69), 0.04), (80, 36, 30, 255), INK, 0.009)
+    pen.poly([(0.46, 0.703), (0.5, 0.703), (0.5, 0.716), (0.46, 0.716)], (240, 232, 214, 255))
+    pen.poly([(0.51, 0.703), (0.55, 0.701), (0.55, 0.709), (0.53, 0.714), (0.51, 0.714)], (240, 232, 214, 255))
+    pen.line([(0.55, 0.84), (0.58, 0.86)], (150, 90, 80, 170), 0.009)
+
+
+def jumper(pen):
+    """The claim jumper: a snarl under a scraggly moustache, a broken nose, dirt on the cheeks."""
+    soot(pen, ((0.3, 0.6, 0.05), (0.72, 0.4, 0.04)))
+    stubble(pen, colour=(54, 42, 34, 70), seed=151)
+    eyes(pen, squint=0.42, size=0.048, tilt=0.14)
+    brows(pen, inner_y=0.425, outer_y=0.37, thick=0.036, bend=-0.012)
+    pen.line([(0.51, 0.5), (0.53, 0.55), (0.49, 0.6)], SHADE, 0.014)  # broken and set crooked
+    for s in (-1, 1):
+        for k in range(4):
+            x = 0.5 + s * (0.02 + 0.025 * k)
+            pen.line([(x, 0.65), (x + s * 0.01, 0.69 + 0.005 * k)], (70, 52, 38, 255), 0.008)
+    snarl(pen)
+
+
+def robber(pen):
+    """The train robber: narrowed eyes over the gang's red bandana, a scar through one brow."""
+    eyes(pen, squint=0.35, size=0.05, tilt=0.1, glint=False)
+    brows(pen, inner_y=0.415, outer_y=0.375, thick=0.034, bend=-0.01)
+    pen.line([(0.64, 0.33), (0.68, 0.43)], (150, 90, 80, 170), 0.012)
+    bandana_mask(pen)
+
+
 FACES = {"drover": drover, "kid": kid, "grizzled": grizzled, "gunsmith": gunsmith, "sheriff": sheriff,
          "clerk": clerk, "saddler": saddler, "farmer": farmer, "bartender": bartender,
          "bandit": bandit, "bandit_scar": bandit_scar, "bandit_patch": bandit_patch, "gunslinger": gunslinger,
          "gangster": gangster,
          "waitress": waitress, "pioneer": pioneer, "teacher": teacher, "cowgirl": cowgirl,
          "preacher": preacher, "deputy": deputy, "conductor": conductor, "scout": scout, "weaver": weaver,
-         "breaker": breaker, "forgeman": forgeman, "miner": miner}
+         "breaker": breaker, "forgeman": forgeman, "miner": miner,
+         "doctor": doctor, "banker": banker, "tailor": tailor, "stableman": stableman, "hotelier": hotelier,
+         "assayer": assayer, "trapper": trapper, "fence": fence, "driver": driver, "undertaker": undertaker,
+         "gravedigger": gravedigger, "trooper": trooper, "officer": officer, "padre": padre, "vaquero": vaquero,
+         "lumberjack": lumberjack, "prospector": prospector, "cardsharp": cardsharp, "pianist": pianist,
+         "newsboy": newsboy, "photographer": photographer, "railman": railman, "wagonmaster": wagonmaster,
+         "cook": cook, "boss": boss, "rustler": rustler, "jumper": jumper, "robber": robber}
 
 
 def main():

@@ -11,8 +11,9 @@ Style: the game's painted look at classic-clothing size (64 px a stud). Flat
 fabric with gentle per-face light, darker outlines, stitching, a few folds and
 wear; bold enough to read from across the street, no logos or text.
 
-    python tools/npcs/outfits.py      writes art/npcs/outfits/<outfit>_shirt.png and
-                                      _pants.png (585x559, real alpha) for every OUTFITS entry
+    python tools/npcs/outfits.py [name ...]   writes art/npcs/outfits/<outfit>_shirt.png and
+                                              _pants.png (585x559, real alpha) for the named
+                                              outfits, or every OUTFITS entry
 
 Transparent pixels show the body's own colour (Roblox BodyColors), which the
 NPC sets to its skin: hands, rolled-up forearms and open collars are left
@@ -21,6 +22,7 @@ stops at WAIST and the Pants draw the belt below it.
 
 Needs Pillow and numpy (normal Python; Blender's Python has no Pillow).
 """
+import sys
 import zlib
 from dataclasses import dataclass
 from pathlib import Path
@@ -778,13 +780,17 @@ def watch_chain(c: Canvas, a, b, sag: float, colour: RGB, links: int = 18):
         mark(c, lambda f, x=x, y=y: f.part == "Torso" and front(f) and dist3(f, (x, y, -0.5)) < 0.016, colour)
 
 
+def coat_opening(y):
+    """Half-width of a long_coat's open front at height y: straight below the lapels, widening above."""
+    return np.where(y < 3.0, 0.2, 0.2 + (y - 3.0) * 0.27)
+
+
 def long_coat(shirt: Canvas, pants: Canvas, fabric: Fabric, p: dict, hem: float = 1.12, skirt: bool = True):
     """A knee-length duster, open at the front over the vest, with lapels, turned-back
     cuffs, hip pocket flaps and a half belt at the back. Its skirt goes on the legs
     (Pants), split between them like any R6 coat, and stops above the 3D boots.
     skirt=False makes a suit jacket instead: hip length, no half belt."""
-    def opening(y):
-        return np.where(y < 3.0, 0.2, 0.2 + (y - 3.0) * 0.27)
+    opening = coat_opening
 
     def body(f):
         if f.side == "down":
@@ -965,10 +971,11 @@ def poncho(c: Canvas, fabric: Fabric, fringe: RGB, hem: float = 2.45, sleeve: fl
     mark(c, lambda f: f.part == "Torso" and front(f) and (np.abs(f.x) < 0.8 * PX) & (f.y > 3.6), (40, 30, 24), 0.8)
 
 
-def bandolier(c: Canvas, p: dict, width: float = 0.13, rounds: bool = True):
-    """A cartridge belt slung from the left shoulder to the right hip, front and back.
-    rounds=False leaves a plain strap (a long gun's sling)."""
-    top, bottom = (-0.8, 4.0), (0.8, 2.35)
+def bandolier(c: Canvas, p: dict, width: float = 0.13, rounds: bool = True, flip: bool = False):
+    """A cartridge belt slung from the left shoulder to the right hip, front and back
+    (flip: the right shoulder to the left hip). rounds=False leaves a plain strap
+    (a long gun's sling, a bag's strap)."""
+    top, bottom = ((0.8, 4.0), (-0.8, 2.35)) if flip else ((-0.8, 4.0), (0.8, 2.35))
 
     def strap(f):
         if f.part != "Torso":
@@ -1184,6 +1191,375 @@ def ketoh(c: Canvas, p: dict, arm: str = "LeftArm"):
          p["turquoise"])
 
 
+# ---------------------------------------------------------------- more trades
+def full_top(f: T.Face, hem: float = 2.0):
+    """Torso from `hem` up and both arms to the wrist (a coat, robe or uniform closed all round)."""
+    if f.side == "down":
+        return None
+    if f.part == "Torso":
+        return f.y >= hem
+    return f.y >= HAND if f.part in ARMS else None
+
+
+def robe(shirt: Canvas, pants: Canvas, fabric: Fabric, p: dict):
+    """A friar's habit from neck to ankle: a cord belt with knotted ends, a hood on the back."""
+    lay(shirt, full_top, fabric, Look(outline=0.5))
+    long_skirt(shirt, pants, fabric, p, hem=0.1, band=plain(p["cord"], 0.03))
+    lay(pants, lambda f: f.part == "RightLeg" and front(f) and (np.abs(f.x - 0.32) < 0.025) & (f.y > 1.3),
+        plain(p["cord"], 0.03), Look(outline=0.5))
+    for y in (1.75, 1.52, 1.32):
+        mark(pants, lambda f, y=y: f.part == "RightLeg" and front(f) and dist3(f, (0.32, y, -0.5)) < 0.04, p["cord"])
+    lay(shirt, lambda f: f.part == "Torso" and f.side == "back" and (np.hypot(f.x / 0.46, (f.y - 3.62) / 0.36) < 1),
+        dim(fabric, 0.9), Look(outline=0.45))
+
+
+def uniform_jacket(c: Canvas, fabric: Fabric, trim: RGB, p: dict, buttons: int = 5):
+    """A cavalry blouse buttoned to the throat: standing collar and cuffs in the arm's colour."""
+    lay(c, full_top, fabric, Look(outline=0.5))
+    lay(c, lambda f: f.part == "Torso" and f.side in SIDES and f.y >= 3.86, plain(trim, 0.02), Look(outline=0.5))
+    lay(c, lambda f: is_part(f, *ARMS) and f.side in SIDES and (f.y >= HAND) & (f.y < HAND + 0.1), plain(trim, 0.02),
+        Look(outline=0.5))
+    mark(c, lambda f: f.part == "Torso" and front(f) and (np.abs(f.x) < 0.6 * PX) & (f.y < 3.86), p["seam"], 0.7)
+    for y in np.linspace(2.4, 3.72, buttons):
+        stud(c, (0.0, y, -0.5), 0.032, p["brass"], p["seam"])
+    lay(c, lambda f: f.part == "Torso" and f.side in SIDES and (f.y >= 2.2) & (f.y < 2.34), leather((30, 26, 24), 71),
+        Look(outline=0.5))
+    lay(c, lambda f: f.part == "Torso" and front(f) and (np.abs(f.x) < 0.12) & (f.y >= 2.18) & (f.y < 2.36),
+        plain(p["brass"]), Look(outline=0.5))
+
+
+def side_stripe(c: Canvas, colour: RGB, width: float = 0.07, bottom: float = 0.3):
+    """A stripe down the outside of each trouser leg (cavalry yellow)."""
+    lay(c, lambda f: leg_outer(f) and (np.abs(f.s - 0.5) < width / 2) & (f.y >= bottom), plain(colour, 0.02),
+        Look(outline=0.6))
+
+
+def shoulder_boards(c: Canvas, colour: RGB):
+    lay(c, lambda f: f.part == "Torso" and f.side == "up" and (np.abs(np.abs(f.x) - 0.76) < 0.14) & (np.abs(f.z) < 0.2),
+        plain(colour), Look(outline=0.45))
+    lay(c, lambda f: f.part == "Torso" and front(f) and (np.abs(np.abs(f.x) - 0.76) < 0.14) & (f.y > 3.93),
+        plain(colour), Look(outline=0.45))
+
+
+def sash(c: Canvas, colour: RGB, y0: float = 2.16, y1: float = 2.46):
+    """A wide sash round the waist, knotted on the left hip with two ends."""
+    lay(c, lambda f: f.part == "Torso" and f.side in SIDES and (f.y >= y0) & (f.y < y1), plain(colour, 0.04),
+        Look(outline=0.5))
+    for f_dz in (-0.12, 0.12):
+        lay(c, lambda f, dz=f_dz: f.part == "Torso" and f.side == "left" and (np.abs(f.z - dz) < 0.06) & (f.y >= 2.0)
+            & (f.y < y0), dim(plain(colour), 0.85), Look(outline=0.5))
+
+
+def bolero(c: Canvas, fabric: Fabric, trim: RGB):
+    """A short open jacket ending above the waist, its edges and cuffs worked in silver."""
+    def jacket(f):
+        if f.side == "down":
+            return None
+        if f.part == "Torso":
+            if front(f):
+                return (np.abs(f.x) >= 0.28 + 0.1 * np.clip((3.9 - f.y) / 0.9, 0, 1)) & (f.y >= 2.95)
+            return f.y >= (2.7 if f.side == "back" else 2.95)
+        return f.y >= HAND + 0.12 if f.part in ARMS else None
+    lay(c, jacket, fabric, Look(outline=0.45, stitch=trim, stitch_inset=2))
+    for y in np.arange(3.05, 3.85, 0.13):
+        for sx in (1, -1):
+            edge_x = 0.28 + 0.1 * np.clip((3.9 - y) / 0.9, 0, 1) + 0.05
+            mark(c, lambda f, x=sx * edge_x, y=y: f.part == "Torso" and front(f) and dist3(f, (x, y, -0.5)) < 0.022, trim)
+
+
+def side_buttons(c: Canvas, colour: RGB, y0: float = 0.4, y1: float = 1.9, step: float = 0.16):
+    for y in np.arange(y0, y1, step):
+        mark(c, lambda f, y=y: leg_outer(f) and dist3(f, (f.x.mean(), y, 0.0)) < 0.028, colour)
+
+
+def gloves(c: Canvas, colour: RGB):
+    lay(c, lambda f: is_part(f, *ARMS) and (f.side == "down" or (f.side in SIDES and f.y < HAND)),
+        plain(colour, 0.03), Look(outline=0.6))
+
+
+def tape_measure(c: Canvas, colour: RGB, p: dict):
+    """A tailor's tape hung round the neck, both ends down the front, marked every inch."""
+    def tape(f):
+        if f.part != "Torso":
+            return None
+        if front(f):
+            return (np.abs(np.abs(f.x) - 0.26) < 0.04) & (f.y > 3.0)
+        if f.side == "up":
+            return np.abs(np.abs(f.x) - 0.3) < 0.04
+        return (f.y > 3.88) & (np.abs(f.x) < 0.34) if f.side == "back" else None
+    lay(c, tape, plain(colour, 0.02), Look(outline=0.55))
+    for y in np.arange(3.05, 3.95, 0.06):
+        mark(c, lambda f, y=y: f.part == "Torso" and front(f) and (np.abs(np.abs(f.x) - 0.26) < 0.04)
+             & (np.abs(f.y - y) < 0.5 * PX), p["seam"], 0.7)
+
+
+def card_in_cuff(c: Canvas):
+    """An ace peeking out of the right cuff."""
+    lay(c, lambda f: f.part == "RightArm" and front(f) and (np.abs(f.x - 1.62) < 0.05) & (f.y > 2.22) & (f.y < 2.36),
+        plain((246, 244, 236), 0.01), Look(outline=0.5))
+    mark(c, lambda f: f.part == "RightArm" and front(f) and dist3(f, (1.62, 2.3, -0.5)) < 0.018, (170, 30, 30))
+
+
+def fringe_band(c: Canvas, colour: RGB, mask_fn: MaskFn, across: bool):
+    """Buckskin fringe: thin strands inside the band, running down (across=False) or out (across=True)."""
+    def strands(f):
+        m = mask_fn(f)
+        if m is None:
+            return None
+        u = (f.y * 22) % 1 if across else (around(f) * 20) % 1
+        return np.asarray(m, bool) & (u < 0.5)
+    lay(c, strands, plain(colour, 0.04), Look(outline=0.7))
+
+
+def coat_pockets(c: Canvas, fabric: Fabric, spots, size=(0.2, 0.16)):
+    for x, y in spots:
+        lay(c, lambda f, x=x, y=y: f.part == "Torso" and front(f) and (np.abs(f.x - x) < size[0] / 2)
+            & (np.abs(f.y - y) < size[1] / 2), dim(fabric, 0.86), Look(outline=0.45, stitch=(150, 130, 100), stitch_inset=2))
+
+
+def knickers(pants: Canvas, fabric: Fabric, stockings: RGB, p: dict, knee: float = 1.0):
+    """A boy's knee breeches, buckled under the knee, and wool stockings to the shoes."""
+    trousers(pants, fabric, p, bottom=knee, rise=WAIST)
+    lay(pants, lambda f: is_part(f, *LEGS) and f.side in SIDES and (f.y >= knee) & (f.y < knee + 0.08),
+        dim(fabric, 0.85), Look(outline=0.5))
+    lay(pants, lambda f: is_part(f, *LEGS) and f.side in SIDES and (f.y < knee) & (f.y >= 0.2),
+        plain(stockings, 0.05), Look(outline=0.6))
+
+
+def buffalo(base: RGB, dark: RGB, period: float = 0.4) -> Fabric:
+    """Buffalo check: big even blocks of the colour and black, darkest where they cross."""
+    def fill(f, rng):
+        u = ((around(f) / period) % 1 < 0.5).astype(float)
+        v = ((height(f) / period) % 1 < 0.5).astype(float)
+        k = ((u + v) / 2)[..., None]
+        c = col(base) * (1 - k) + col(dark) * k
+        return c * (1 + 0.04 * rng.standard_normal(f.shape))[..., None]
+    return fill
+
+
+def tweed(base: RGB, fleck: RGB, share: float = 0.06) -> Fabric:
+    """Tweed: a coarse grain with flecks of a second colour."""
+    def fill(f, rng):
+        c = _grain(f, rng, base, 0.06)
+        on = rng.random(f.shape) < share
+        c[on] = c[on] * 0.4 + col(fleck) * 0.6
+        return c
+    return fill
+
+
+def corduroy(base: RGB, period: float = 0.05) -> Fabric:
+    """Corduroy: soft ribs running down the garment."""
+    def fill(f, rng):
+        c = _grain(f, rng, base, 0.03)
+        rib = 0.5 + 0.5 * np.cos(2 * np.pi * around(f) / period)
+        return c * (0.9 + 0.12 * rib)[..., None]
+    return fill
+
+
+def figured(base: RGB, figure: RGB, spacing: float = 0.16) -> Fabric:
+    """A figured silk for a fancy waistcoat: small diamonds, a dot between them, half-drop repeat."""
+    def fill(f, rng):
+        c = _grain(f, rng, base, 0.02)
+        u, v = around(f) / spacing, height(f) / spacing
+        v = v + 0.5 * (np.floor(u) % 2)
+        du, dv = np.abs((u % 1) - 0.5), np.abs((v % 1) - 0.5)
+        c[(du + dv) * spacing < 0.035] = col(figure)
+        c[np.hypot(0.5 - du, 0.5 - dv) * spacing < 0.012] = col(figure)
+        return c
+    return fill
+
+
+def henley(c: Canvas, fabric: Fabric, p: dict):
+    """A wool union-suit top worn as a shirt: long sleeves to ribbed cuffs, a round neck, three buttons."""
+    def neck(f):
+        return np.hypot(f.x / 0.3, (f.y - 4.0) / 0.16) < 1
+
+    def body(f):
+        if f.side == "down":
+            return None
+        if f.part == "Torso":
+            return (f.y >= WAIST) & ~(neck(f) if front(f) else np.zeros(f.shape, bool))
+        return f.y >= HAND
+    lay(c, body, fabric, Look(outline=0.6))
+    lay(c, lambda f: f.part == "Torso" and front(f) and (np.abs(np.hypot(f.x / 0.3, (f.y - 4.0) / 0.16) - 1.08) < 0.08),
+        dim(fabric, 0.86), Look(outline=0.5))
+    lay(c, lambda f: is_part(f, *ARMS) and f.side in SIDES and (f.y >= HAND) & (f.y < HAND + 0.13), dim(fabric, 0.88),
+        Look(outline=0.5))
+    mark(c, lambda f: is_part(f, *ARMS) and f.side in SIDES and (f.y >= HAND) & (f.y < HAND + 0.13)
+         & ((around(f) / 0.045) % 1 < 0.3), p["seam"], 0.3)
+    mark(c, lambda f: f.part == "Torso" and front(f) and (np.abs(np.abs(f.x) - 0.06) < 0.6 * PX) & (f.y > 3.42)
+         & (f.y < 3.84), p["seam"], 0.6)
+    for y in (3.52, 3.64, 3.76):
+        stud(c, (0.0, y, -0.5), 0.026, p["shirt_button"], p["seam"])
+    for sx in (1, -1):
+        crease(c, (1.5 * sx - 0.3 * sx, 3.0, -0.5), (1.5 * sx + 0.3 * sx, 2.9, -0.5), ("front",), ARMS, depth=0.16)
+
+
+def oversleeves(c: Canvas, colour: RGB, top: float = 3.05):
+    """Black cotton sleeve protectors from the wrist to above the elbow, gathered at both ends."""
+    lay(c, lambda f: is_part(f, *ARMS) and f.side in SIDES and (f.y >= HAND) & (f.y < top), plain(colour, 0.03),
+        Look(outline=0.6))
+    for y in (HAND + 0.05, top - 0.05):
+        mark(c, lambda f, y=y: is_part(f, *ARMS) and f.side in SIDES and (np.abs(f.y - y) < 0.04)
+             & ((around(f) / 0.05) % 1 < 0.3), tone(colour, 1.8), 0.5)
+
+
+def cravat(c: Canvas, colour: RGB, pin: RGB, y: float = 3.95):
+    """A puffed silk cravat filling the open collar, a stickpin through it."""
+    def shape(f):
+        if f.part != "Torso" or not front(f):
+            return None
+        widen = 0.12 + 0.05 * np.clip((y - f.y) / 0.25, 0, 1)
+        return (np.abs(f.x) < widen) & (f.y <= y) & (f.y > y - 0.46 + 0.6 * np.abs(f.x))
+    lay(c, shape, plain(colour, 0.03), Look(outline=0.5))
+    for sx in (1, -1):
+        crease(c, (0.1 * sx, y - 0.04, -0.5), (0.02 * sx, y - 0.32, -0.5), ("front",), ("Torso",), width=0.015, depth=0.25)
+    stud(c, (0.0, y - 0.18, -0.5), 0.026, pin, (40, 30, 24))
+
+
+def pincushion(c: Canvas, p: dict, arm: str = "LeftArm"):
+    """A tailor's pincushion strapped to the wrist, stuck with pins."""
+    outer = "left" if arm == "LeftArm" else "right"
+    lay(c, lambda f: f.part == arm and f.side in SIDES and (f.y >= HAND + 0.03) & (f.y < HAND + 0.09),
+        plain(p["band"], 0.03), Look(outline=0.5))
+    cy = HAND + 0.07
+    lay(c, lambda f: f.part == arm and f.side == outer and (np.hypot(f.z / 0.15, (f.y - cy) / 0.12) < 1),
+        plain(p["cushion"], 0.04), Look(outline=0.45))
+    for dz, dy, head in ((-0.06, 0.04, (40, 60, 140)), (0.02, 0.07, (236, 230, 210)), (0.07, 0.0, (40, 120, 60)),
+                         (-0.02, -0.04, (220, 190, 60)), (0.05, -0.06, (40, 60, 140))):
+        mark(c, lambda f, dz=dz, dy=dy: f.part == arm and f.side == outer and dist3(f, (f.x.mean(), cy + dy, dz)) < 0.018,
+             head)
+
+
+def scissors(c: Canvas, at, colour: RGB, part: str = "RightLeg"):
+    """Shears in a pocket: the two finger rings sticking up out of it."""
+    x, y = at
+    for dx in (-0.045, 0.045):
+        mark(c, lambda f, dx=dx: f.part == part and front(f) and (np.abs(dist3(f, (x + dx, y, -0.5)) - 0.038) < 0.012),
+             colour)
+    mark(c, lambda f: f.part == part and front(f) and (np.abs(f.x - x) < 0.02) & (f.y < y - 0.03) & (f.y > y - 0.09),
+         colour)
+
+
+def news_bag(shirt: Canvas, pants: Canvas, p: dict):
+    """A newsboy's canvas bag: the strap from the left shoulder to the right hip, the bag on the
+    right hip with folded papers standing out of it."""
+    bandolier(shirt, {**p, "belt": p["strap"]}, width=0.1, rounds=False)
+    bag = plain(p["bag"], 0.04)
+    look = Look(outline=0.5, stitch=p["trouser_stitch"], stitch_inset=2)
+
+    def papers(f):
+        if f.part == "Torso" and front(f):
+            return (f.x > 0.36) & (f.x < 0.9) & (f.y < 2.1)
+        if f.part == "RightLeg" and front(f):
+            return (f.x > 0.36) & (f.x < 0.9) & (f.y >= 1.85)
+        return None
+    for sheet in (shirt, pants):
+        lay(sheet, papers, plain(p["papers"], 0.02), Look(outline=0.6))
+        for y in (1.93, 1.99, 2.05):
+            mark(sheet, lambda f, y=y: papers(f) is not None and (np.abs(f.y - y) < 0.6 * PX) & (f.x > 0.42)
+                 & (f.x < 0.84), p["print"], 0.7)
+    lay(pants, lambda f: f.part == "RightLeg" and ((front(f) & (f.x > 0.28)) if f.side == "front" else
+                                                   (f.z < 0.1) if f.side == "right" else False)
+        & (f.y > 1.3) & (f.y < 1.95), bag, look)
+
+
+def gauntlets(c: Canvas, fabric: Fabric, p: dict, top: float = 2.62):
+    """Leather gauntlets: the hand and a flared cuff halfway to the elbow."""
+    lay(c, lambda f: is_part(f, *ARMS) and (f.side == "down" or (f.side in SIDES and f.y < top)), fabric,
+        Look(outline=0.45, burn=0.1))
+    mark(c, lambda f: is_part(f, *ARMS) and f.side in SIDES and np.abs(f.y - HAND) < 0.6 * PX, p["seam"], 0.6)
+    mark(c, lambda f: is_part(f, *ARMS) and f.side in SIDES and (np.abs(f.y - (top - 0.05)) < 0.6 * PX) & dashes(f),
+         p["stitch"], 0.7)
+
+
+def fleece_collar(c: Canvas, colour: RGB, seed: int):
+    """A sheepskin collar turned down over the shoulders of a coat."""
+    def collar(f):
+        if f.part != "Torso":
+            return None
+        if f.side == "up":
+            return np.ones(f.shape, bool)
+        if front(f):
+            return (np.abs(f.x) >= coat_opening(f.y) - 0.02) & (np.abs(f.x) < coat_opening(f.y) + 0.24) & (f.y > 3.5)
+        return f.y > 3.72
+    lay(c, collar, leather(colour, seed, 0.14), Look(outline=0.55))
+
+
+def sandals(c: Canvas, colour: RGB):
+    """Leather sandals on bare feet: the sole and a strap over the toes."""
+    mark(c, lambda f: is_part(f, *LEGS) and f.side in SIDES and (f.y < 0.035), colour)
+    mark(c, lambda f: is_part(f, *LEGS) and f.side == "down", colour)
+    mark(c, lambda f: is_part(f, *LEGS) and f.side in SIDES and (np.abs(f.y - 0.075) < 0.022), colour)
+
+
+def cross_pendant(c: Canvas, p: dict, y: float = 3.1):
+    """A plain wooden cross on a cord round the neck."""
+    for sx in (1, -1):
+        mark(c, lambda f, sx=sx: f.part == "Torso" and front(f) and
+             (seg3(f, (0.3 * sx, 4.0, -0.5), (0.0, y + 0.13, -0.5))[0] < 0.7 * PX), p["cord"])
+    lay(c, lambda f: f.part == "Torso" and front(f) and (((np.abs(f.x) < 0.025) & (np.abs(f.y - y) < 0.12))
+        | ((np.abs(f.x) < 0.08) & (np.abs(f.y - y - 0.04) < 0.025))), plain(p["wood"], 0.04), Look(outline=0.5))
+
+
+def running_iron(c: Canvas, colour: RGB):
+    """A rustler's running iron (a bare branding rod) pushed through the belt on the left hip."""
+    mark(c, lambda f: f.part == "LeftLeg" and f.side == "left" and (np.abs(f.z + 0.12) < 0.025) & (f.y > 1.25)
+         & (f.y < 2.0), colour)
+    mark(c, lambda f: f.part == "LeftLeg" and f.side == "left" and (np.abs(dist3(f, (-1.0, 1.25, -0.04)) - 0.07) < 0.022)
+         & (f.y < 1.25), colour)
+
+
+def stained_hands(c: Canvas, colour: RGB = (60, 44, 36)):
+    """A photographer's hands, browned in spots by the silver bath."""
+    for spot in ((1.6, 2.1, -0.5), (1.35, 2.05, -0.5), (-1.55, 2.12, -0.5), (-1.4, 2.04, -0.5), (1.7, 2.15, 0.5)):
+        mark(c, lambda f, spot=spot: is_part(f, *ARMS) and f.side in SIDES and (dist3(f, spot) < 0.06), colour, 0.4)
+
+
+def coat_facing(shirt: Canvas, pants: Canvas, colour: RGB, hem: float, width: float = 0.07):
+    """A long_coat's lining showing as a strip down both front edges."""
+    lay(shirt, lambda f: f.part == "Torso" and front(f) and (np.abs(f.x) >= coat_opening(f.y))
+        & (np.abs(f.x) < coat_opening(f.y) + width), plain(colour, 0.03), Look(outline=0.5))
+    lay(pants, lambda f: is_part(f, *LEGS) and front(f) and (np.abs(f.x) >= 0.3) & (np.abs(f.x) < 0.3 + width)
+        & (f.y >= hem), plain(colour, 0.03), Look(outline=0.5))
+
+
+def pocket_watch(c: Canvas, at, metal: RGB, dial: RGB = (240, 234, 220)):
+    """A pocket watch showing at a pocket's mouth: the case, the dial, two hands."""
+    x, y = at
+    stud(c, (x, y, -0.5), 0.055, metal, (40, 30, 24))
+    mark(c, lambda f: f.part == "Torso" and front(f) and dist3(f, (x, y, -0.5)) < 0.036, dial)
+    mark(c, lambda f: f.part == "Torso" and front(f) and (np.abs(f.x - x) < 0.6 * PX) & (f.y > y) & (f.y < y + 0.026),
+         (30, 26, 24))
+    mark(c, lambda f: f.part == "Torso" and front(f) and (np.abs(f.y - y) < 0.6 * PX) & (f.x > x) & (f.x < x + 0.02),
+         (30, 26, 24))
+
+
+def spats(c: Canvas, colour: RGB, p: dict, top: float = 0.34):
+    """Cloth spats over the shoes, buttoned up the outer side."""
+    lay(c, lambda f: is_part(f, *LEGS) and f.side in SIDES and (f.y >= 0.11) & (f.y < top), plain(colour, 0.02),
+        Look(outline=0.55))
+    for y in (0.17, 0.24, 0.3):
+        mark(c, lambda f, y=y: leg_outer(f) and dist3(f, (f.x.mean(), y, -0.2)) < 0.018, p["seam"])
+
+
+def wool_socks(c: Canvas, colour: RGB, stripe: RGB, bottom: float, top: float):
+    """Thick wool socks showing between the boots and the cut-off trouser legs, a stripe round the top."""
+    lay(c, lambda f: is_part(f, *LEGS) and f.side in SIDES and (f.y >= bottom) & (f.y < top), plain(colour, 0.05),
+        Look(outline=0.6))
+    mark(c, lambda f: is_part(f, *LEGS) and f.side in SIDES and (f.y >= top - 0.05) & (f.y < top - 0.02), stripe)
+
+
+def pouch(c: Canvas, part: str, centre, size, fabric: Fabric, tie: RGB):
+    """A small drawstring pouch hanging on the front of a leg (a gold poke, a possibles bag)."""
+    x, y = centre
+    w, h = size
+    lay(c, lambda f: f.part == part and front(f) and (np.hypot((f.x - x) / (w / 2), np.maximum(f.y - y, 0) / (h * 0.3)
+        + np.maximum(y - f.y, 0) / (h * 0.7)) < 1), fabric, Look(outline=0.5, burn=0.1))
+    mark(c, lambda f: f.part == part and front(f) and (np.abs(f.y - y - 0.2 * h) < 0.012) & (np.abs(f.x - x) < w * 0.35),
+         tie)
+
+
 def apron_bib(shirt: Canvas, fabric: Fabric, p: dict, look: Look, top: float = 3.5):
     """The bib of a pinafore apron and its straps over the shoulders, crossed at the back."""
     def bib(f):
@@ -1360,6 +1736,110 @@ OUTFITS = {
     "miner": Outfit("miner", {
         "suspenders": (60, 40, 28), "trousers": (120, 102, 76), "patch": (96, 82, 62), "boots": (70, 48, 32),
         "lace": (34, 26, 20)}),
+    # The trades batch (user, 2026-12-05). Shopkeepers for the town screens.
+    "doctor": Outfit("doctor", {
+        "shirt": (238, 234, 224), "vest": (70, 58, 50), "chain": (214, 172, 92), "tie": (24, 22, 22),
+        "coat": (92, 86, 78), "fleck": (150, 140, 118), "pencil": (206, 164, 62), "trousers": (58, 56, 58),
+        "shoes": (24, 22, 22)}),
+    "banker": Outfit("banker", {
+        "shirt": (240, 238, 232), "vest": (150, 146, 140), "button": (90, 86, 82), "chain": (222, 180, 92),
+        "tie": (110, 30, 44), "pin": (236, 232, 220), "coat": (34, 32, 36), "coat_button": (24, 22, 24),
+        "trousers": (70, 68, 72), "stripe": (150, 148, 152), "shoes": (22, 20, 20), "spats": (196, 192, 184)}),
+    "tailor": Outfit("tailor", {
+        "blouse": (120, 52, 72), "collar": (240, 236, 226), "brooch": (206, 166, 92), "skirt": (48, 50, 64),
+        "band": (30, 30, 36), "shoes": (30, 26, 24), "apron": (214, 200, 170), "apron_stitch": (160, 144, 118),
+        "steel": (196, 198, 204), "tape": (226, 196, 90), "cushion": (176, 44, 40)}),
+    "stable_master": Outfit("stable_master", {
+        "shirt": (204, 194, 168), "stripe": (120, 84, 60), "vest": (88, 58, 40), "bandana": (60, 84, 120),
+        "bandana_dot": (230, 222, 200), "gloves": (176, 140, 96), "trousers": (92, 84, 72), "boots": (66, 44, 30),
+        "chaps": (120, 84, 52)}),
+    "hotel_clerk": Outfit("hotel_clerk", {
+        "shirt": (240, 238, 232), "vest": (206, 190, 146), "figure": (150, 110, 60), "tie": (40, 82, 62),
+        "pin": (214, 172, 92), "coat": (112, 32, 42), "trousers": (40, 38, 40), "shoes": (22, 20, 20),
+        "keys": (204, 166, 88)}),
+    "assayer": Outfit("assayer", {
+        "shirt": (228, 224, 212), "stripe": (120, 110, 96), "sleeves": (30, 30, 32), "tie": (30, 28, 28),
+        "apron": (118, 110, 88), "apron_stitch": (182, 170, 140), "pencil": (206, 164, 62), "handle": (140, 96, 56),
+        "trousers": (70, 64, 58), "shoes": (30, 26, 24)}),
+    "trapper": Outfit("trapper", {
+        "buckskin": (150, 106, 68), "fringe": (210, 176, 128), "trousers": (52, 58, 92), "moccasin": (102, 72, 48),
+        "silver": (156, 126, 84), "rawhide": (214, 196, 160), "lace": (90, 62, 40), "belt": (60, 40, 28),
+        "strap": (92, 64, 42), "sheath": (84, 56, 36), "beads": (52, 130, 150)}),
+    "fence": Outfit("fence", {
+        "shirt": (176, 166, 144), "vest": (120, 40, 54), "vest_stripe": (220, 190, 120), "chain": (214, 172, 92),
+        "silver": (204, 206, 212), "tie": (72, 92, 62), "coat": (146, 116, 62), "coat_dark": (92, 70, 40),
+        "coat_line": (60, 50, 40), "coat_button": (60, 46, 30), "trousers": (82, 74, 66), "patch": (112, 98, 82),
+        "shoes": (56, 42, 32)}),
+    "stage_driver": Outfit("stage_driver", {
+        "shirt": (70, 92, 120), "shirt_dark": (32, 42, 58), "shirt_line": (190, 196, 200), "vest": (56, 40, 30),
+        "bandana": (206, 164, 66), "trousers": (82, 76, 66), "boots": (60, 40, 28), "coat": (184, 162, 122),
+        "coat_button": (90, 70, 50), "gloves": (118, 80, 50)}),
+    "undertaker": Outfit("undertaker", {
+        "shirt": (240, 238, 232), "vest": (26, 24, 26), "tie": (20, 18, 20), "pin": (130, 130, 140),
+        "trousers": (62, 62, 66), "stripe": (118, 118, 122), "shoes": (18, 16, 16), "coat": (24, 22, 24),
+        "coat_button": (14, 12, 14), "gloves": (22, 20, 22), "crepe": (12, 10, 12)}),
+    # Locals of the themed towns: Boot Hill, Fort Ransom, San Lazaro, Elkhorn, Bonanza, Perdition, Meridian City.
+    "gravedigger": Outfit("gravedigger", {
+        "shirt": (176, 168, 150), "vest": (64, 60, 56), "trousers": (96, 90, 80), "rope": (180, 156, 110),
+        "patch": (122, 106, 86), "boots": (60, 44, 32), "lace": (34, 26, 20)}),
+    "trooper": Outfit("trooper", {
+        "jacket": (36, 46, 80), "trim": (214, 170, 60), "neckerchief": (214, 176, 70), "trousers": (118, 146, 182),
+        "boots": (30, 26, 24), "belt": (28, 24, 22)}),
+    "officer": Outfit("officer", {
+        "jacket": (30, 36, 64), "jacket_trim": (30, 36, 64), "trim": (220, 180, 80), "sash": (196, 158, 70),
+        "gloves": (236, 232, 222), "trousers": (118, 146, 182), "boots": (24, 20, 18), "belt": (24, 20, 18),
+        "brass": (222, 184, 90)}),
+    "padre": Outfit("padre", {
+        "habit": (104, 78, 56), "cord": (226, 218, 200), "wood": (120, 84, 52), "sandal": (90, 60, 40)}),
+    "vaquero": Outfit("vaquero", {
+        "shirt": (240, 236, 226), "trousers": (38, 34, 36), "silver": (210, 212, 218), "boots": (72, 44, 28),
+        "jacket": (48, 38, 32), "sash": (46, 106, 80), "tie": (24, 22, 22)}),
+    "lumberjack": Outfit("lumberjack", {
+        "shirt": (172, 38, 34), "shirt_dark": (30, 24, 24), "suspenders": (40, 34, 30), "trousers": (86, 86, 82),
+        "fleck": (146, 144, 136), "socks": (222, 214, 198), "sock_stripe": (172, 38, 34), "boots": (66, 46, 32),
+        "lace": (34, 26, 20)}),
+    "prospector": Outfit("prospector", {
+        "shirt": (156, 58, 48), "suspenders": (62, 42, 28), "trousers": (132, 114, 86), "patch": (100, 88, 70),
+        "pouch": (112, 80, 52), "boots": (76, 54, 38), "lace": (40, 30, 24)}),
+    "card_sharp": Outfit("card_sharp", {
+        "shirt": (242, 240, 234), "vest": (112, 30, 46), "figure": (204, 164, 84), "chain": (214, 172, 92),
+        "tie": (20, 18, 18), "tie_tip": (206, 208, 214), "coat": (26, 24, 26), "coat_button": (16, 14, 16),
+        "trousers": (70, 68, 72), "shoes": (18, 16, 16)}),
+    "piano_player": Outfit("piano_player", {
+        "shirt": (240, 230, 228), "stripe": (186, 78, 92), "garter": (40, 40, 44), "garter_clasp": (206, 166, 92),
+        "vest": (36, 34, 36), "tie": (40, 70, 120), "trousers": (84, 72, 60), "shoes": (50, 36, 28)}),
+    "newsboy": Outfit("newsboy", {
+        "shirt": (226, 220, 206), "knickers": (96, 86, 72), "fleck": (156, 146, 124), "stockings": (52, 50, 54),
+        "shoes": (44, 32, 26), "jacket": (112, 98, 76), "patch": (76, 66, 52), "strap": (176, 160, 124),
+        "bag": (200, 186, 150), "papers": (238, 234, 222), "print": (120, 116, 110)}),
+    "photographer": Outfit("photographer", {
+        "blouse": (238, 232, 216), "brooch": (206, 166, 92), "skirt": (54, 62, 50), "band": (36, 40, 32),
+        "shoes": (32, 26, 22), "jacket": (78, 56, 46)}),
+    "rail_worker": Outfit("rail_worker", {
+        "shirt": (122, 128, 120), "overalls": (56, 68, 98), "stripe": (222, 222, 212), "bandana": (206, 164, 66),
+        "gloves": (150, 116, 80), "boots": (64, 46, 32), "lace": (34, 26, 20)}),
+    # The caravan crew.
+    "wagon_master": Outfit("wagon_master", {
+        "shirt": (120, 50, 40), "shirt_dark": (60, 26, 22), "shirt_line": (210, 176, 140), "bandana": (40, 40, 44),
+        "bandana_dot": (220, 214, 200), "trousers": (60, 72, 92), "boots": (66, 42, 28), "coat": (110, 78, 50),
+        "fleece": (222, 210, 184), "gloves": (150, 108, 70)}),
+    "cook": Outfit("cook", {
+        "shirt": (128, 142, 162), "trousers": (96, 84, 70), "boots": (62, 44, 30), "lace": (34, 26, 20),
+        "apron": (232, 226, 210), "apron_stitch": (190, 180, 160), "bandana": (236, 232, 220)}),
+    # More outlaws for the quest; all wear the gang's red.
+    "gang_leader": Outfit("gang_leader", {
+        "shirt": (32, 30, 32), "vest": (44, 38, 42), "tie": (20, 18, 18), "tie_tip": (206, 208, 214),
+        "trousers": (46, 42, 44), "boots": (26, 22, 20), "coat": (36, 32, 32), "coat_button": (20, 18, 18),
+        "belt": (30, 24, 20)}),
+    "rustler": Outfit("rustler", {
+        "shirt": (128, 120, 104), "trousers": (70, 82, 100), "boots": (64, 42, 28), "iron": (60, 58, 60),
+        "jacket": (150, 128, 90)}),
+    "claim_jumper": Outfit("claim_jumper", {
+        "shirt": (112, 104, 92), "suspenders": (50, 36, 26), "trousers": (118, 102, 78), "patch": (92, 80, 64),
+        "boots": (58, 40, 28), "lace": (30, 24, 20)}),
+    "train_robber": Outfit("train_robber", {
+        "shirt": (62, 58, 54), "vest": (30, 28, 28), "trousers": (64, 60, 56), "boots": (40, 30, 24),
+        "coat": (216, 206, 182), "coat_button": (120, 104, 80)}),
 }
 
 
@@ -1642,13 +2122,402 @@ def paint_miner(shirt: Canvas, pants: Canvas, p: dict, seed: int):
     work_boots(pants, leather(p["boots"], seed + 1), p)
 
 
+# ---------------------------------------------------------------- the trades batch (user, 2026-12-05:
+# "lets make models for all of these": the shopkeepers the town screens need, locals for each
+# themed town, the caravan crew, and more outlaws)
+def paint_doctor(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    white_shirt(shirt, p)
+    vest(shirt, plain(p["vest"], 0.025), p, v_start=3.4, gap=0.0, buttons=(2.45, 2.7, 2.95, 3.2))
+    watch_chain(shirt, (0.0, 2.95), (-0.18, 2.76), 0.05, p["chain"], links=8)
+    cravat(shirt, p["tie"], p["chain"])
+    coat = tweed(p["coat"], p["fleck"])
+    long_coat(shirt, pants, coat, p, skirt=False)
+    # A thermometer case and a pencil standing in the breast pocket.
+    for x, top, colour in ((-0.62, 3.5, (30, 28, 30)), (-0.5, 3.46, p["pencil"])):
+        lay(shirt, lambda f, x=x, top=top: f.part == "Torso" and front(f) and (np.abs(f.x - x) < 0.022)
+            & (f.y > 3.3) & (f.y < top), plain(colour, 0.02), Look(outline=0.5))
+    mark(shirt, lambda f: f.part == "Torso" and front(f) and (seg3(f, (-0.74, 3.32, -0.5), (-0.4, 3.34, -0.5))[0]
+         < 1.1 * PX), p["seam"], 0.9)
+    town_trousers(pants, p, stripe=False)
+
+
+def paint_banker(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    white_shirt(shirt, p)
+    vest(shirt, plain(p["vest"], 0.02), p, v_start=3.35, gap=0.0, buttons=())
+    for sx in (1, -1):  # double-breasted
+        for y in (2.55, 2.85, 3.15):
+            stud(shirt, (0.15 * sx, y, -0.5), 0.028, p["button"], p["seam"])
+    watch_chain(shirt, (-0.15, 2.7), (0.15, 2.7), 0.13, p["chain"], links=16)
+    stud(shirt, (0.0, 2.52, -0.5), 0.04, p["chain"], p["seam"])  # the fob seal
+    cravat(shirt, p["tie"], p["pin"])
+    trousers(pants, pinstripe(p["trousers"], p["stripe"], 0.09, 0.55), p, bottom=0.26)
+    shoes(pants, plain(p["shoes"], 0.02), p)
+    spats(pants, p["spats"], p)
+    long_coat(shirt, pants, plain(p["coat"], 0.02), p, hem=1.0)
+
+
+def paint_tailor(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    blouse(shirt, plain(p["blouse"], 0.025), p, collar=plain(p["collar"], 0.02), brooch=p["brooch"])
+    long_skirt(shirt, pants, plain(p["skirt"], 0.03), p, band=plain(p["band"], 0.03))
+    shoes(pants, plain(p["shoes"], 0.02), p, top=0.14)
+    apron = plain(p["apron"], 0.03)
+    look = Look(outline=0.55, stitch=p["apron_stitch"], stitch_inset=2)
+    waist_apron(shirt, pants, apron, p, hem=1.05, look=look)
+    scissors(pants, (0.5, 1.64), p["steel"])
+    lay(pants, lambda f: f.part == "RightLeg" and front(f) and (f.x > 0.3) & (f.x < 0.72) & (f.y > 1.3) & (f.y < 1.6),
+        dim(apron, 0.9), look)
+    tape_measure(shirt, p["tape"], p)
+    pincushion(shirt, p)
+
+
+def paint_stable_master(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = pinstripe(p["shirt"], p["stripe"], 0.1, 0.5)
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.9), p)
+    vest(shirt, leather(p["vest"], seed, 0.1), p)
+    bandana(shirt, dotted(p["bandana"], p["bandana_dot"]), p)
+    gauntlets(shirt, leather(p["gloves"], seed + 4, 0.08), p, top=2.5)
+    trousers(pants, plain(p["trousers"], 0.04), p, bottom=0.9)
+    belt(pants, p, cartridges=False)
+    cowboy_boots(pants, leather(p["boots"], seed + 1), p)
+    chaps(pants, leather(p["chaps"], seed + 2, 0.1), p)
+
+
+def paint_hotel_clerk(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    white_shirt(shirt, p)
+    vest(shirt, figured(p["vest"], p["figure"]), p, v_start=3.4, gap=0.0, buttons=(2.45, 2.7, 2.95, 3.2))
+    cravat(shirt, p["tie"], p["pin"])
+    long_coat(shirt, pants, leather(p["coat"], seed, 0.06), p, skirt=False)  # velvet: a soft sheen
+    town_trousers(pants, p)
+    # The hotel's keys on a ring at the right hip.
+    mark(pants, lambda f: f.part == "RightLeg" and front(f) and (np.abs(dist3(f, (0.74, 1.88, -0.5)) - 0.05) < 0.012),
+         p["keys"])
+    for dx, length in ((-0.04, 0.2), (0.0, 0.24), (0.045, 0.18)):
+        lay(pants, lambda f, dx=dx, length=length: f.part == "RightLeg" and front(f) and (np.abs(f.x - 0.74 - dx) < 0.014)
+            & (f.y < 1.84) & (f.y > 1.84 - length), plain(p["keys"], 0.02), Look(outline=0.5))
+
+
+def paint_assayer(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = pinstripe(p["shirt"], p["stripe"])
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.92), p)
+    oversleeves(shirt, p["sleeves"])
+    bow_tie(shirt, p["tie"])
+    apron = plain(p["apron"], 0.05)  # canvas, scorched by the assay furnace
+    apron_top(shirt, apron, p, seed)
+    trousers(pants, plain(p["trousers"], 0.03), p, bottom=0.26)
+    belt(pants, p, cartridges=False)
+    shoes(pants, plain(p["shoes"], 0.02), p)
+    apron_legs(pants, apron, p)
+
+
+def paint_trapper(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    trousers(pants, plain(p["trousers"], 0.04), p, bottom=0.6)  # trade-wool leggings
+    moccasins(pants, leather(p["moccasin"], seed + 1, 0.06), p, top=0.66)
+    hide = leather(p["buckskin"], seed, 0.1)
+    look = Look(outline=0.5, burn=0.08)
+    hem = 1.55
+    lay(shirt, full_top, hide, look)  # a buckskin hunting shirt to mid-thigh
+    lay(pants, lambda f: is_part(f, *LEGS) and f.side in SIDES and f.y >= hem, hide, look)
+    fringe = dim(plain(p["buckskin"]), 1.12)
+    fringe_band(pants, p["fringe"], lambda f: is_part(f, *LEGS) and f.side in SIDES and (f.y >= hem - 0.11)
+                & (f.y < hem + 0.01), across=False)
+    fringe_band(shirt, p["fringe"], lambda f: is_part(f, *ARMS) and arm_outer(f) and (np.abs(f.z) < 0.1)
+                & (f.y > HAND + 0.1) & (f.y < 3.9), across=True)
+    lay(shirt, lambda f: f.part == "Torso" and f.side in SIDES and (f.y >= 3.42) & (f.y < 3.5), fringe, Look(outline=0.5))
+    fringe_band(shirt, p["fringe"], lambda f: f.part == "Torso" and f.side in SIDES and (f.y >= 3.3) & (f.y < 3.42),
+                across=False)
+    for y in (3.62, 3.74, 3.86):  # the lacing at the neck
+        mark(shirt, lambda f, y=y: f.part == "Torso" and front(f) and (np.abs(f.x) < 0.08) & (np.abs(f.y - y) < 0.012),
+             p["lace"])
+    mark(shirt, lambda f: f.part == "Torso" and front(f) and (np.abs(f.x) < 0.6 * PX) & (f.y > 3.55), p["seam"], 0.8)
+    lay(shirt, lambda f: f.part == "Torso" and f.side in SIDES and (f.y >= 2.22) & (f.y < 2.4),
+        leather(p["belt"], seed + 5), Look(outline=0.5, stitch=p["belt_stitch"], stitch_inset=2))
+    bandolier(shirt, {**p, "belt": p["strap"]}, width=0.08, rounds=False, flip=True)  # the powder horn's strap
+    lay(pants, lambda f: f.part == "LeftLeg" and f.side == "left" and (np.abs(f.z + 0.1) < 0.08) & (f.y > 1.55)
+        & (f.y < 2.0), leather(p["sheath"], seed + 6), Look(outline=0.45))  # the knife's sheath
+    for y in (1.66, 1.74, 1.82):
+        mark(pants, lambda f, y=y: f.part == "LeftLeg" and f.side == "left" and (np.abs(f.z + 0.1) < 0.06)
+             & (np.abs(f.y - y) < 0.018), p["beads"])
+
+
+def paint_fence(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = plain(p["shirt"], 0.05)
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.9), p)
+    grime(shirt, seed)
+    vest(shirt, stripes(p["vest"], p["vest_stripe"], 0.09, 0.03), p, v_start=3.4, gap=0.0,
+         buttons=(2.45, 2.7, 2.95, 3.2))
+    for a, b, sag, colour in (((0.0, 2.95), (-0.18, 2.76), 0.05, p["chain"]), ((0.0, 2.7), (0.18, 2.52), 0.05, p["silver"]),
+                              ((0.0, 3.2), (0.17, 3.04), 0.04, p["chain"])):
+        watch_chain(shirt, a, b, sag, colour, links=8)
+    necktie(shirt, p["tie"], bottom=3.45)
+    coat = check(p["coat"], p["coat_dark"], p["coat_line"], 0.6)
+    trousers(pants, plain(p["trousers"], 0.05), p, bottom=0.26)
+    knee_patches(pants, plain(p["patch"], 0.05), p)
+    shoes(pants, leather(p["shoes"], seed + 1), p)
+    long_coat(shirt, pants, coat, p, hem=1.3)
+    spots = ((0.62, 2.55), (-0.62, 2.55), (-0.55, 3.3))
+    coat_pockets(shirt, coat, spots)
+    for (x, y), metal in zip(spots, (p["chain"], p["silver"], p["chain"])):  # stolen watches in every pocket
+        pocket_watch(shirt, (x + 0.03, y + 0.09), metal)
+
+
+def paint_stage_driver(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = check(p["shirt"], p["shirt_dark"], p["shirt_line"])
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.86), p)
+    vest(shirt, leather(p["vest"], seed, 0.08), p)
+    bandana(shirt, plain(p["bandana"], 0.03), p)
+    trousers(pants, denim(p["trousers"]), p, bottom=0.9)
+    belt(pants, p, cartridges=False)
+    cowboy_boots(pants, leather(p["boots"], seed + 1), p)
+    long_coat(shirt, pants, leather(p["coat"], seed + 3, 0.06), p)
+    gauntlets(shirt, leather(p["gloves"], seed + 4, 0.08), p)
+    grime(shirt, seed + 30, spots=((0.8, 2.5, -0.5), (-0.7, 2.4, -0.5), (0.0, 2.8, 0.5), (1.5, 3.3, -0.5)))
+    for i, spot in enumerate(((0.75, 1.3, 0.5), (-0.75, 1.25, 0.5), (0.85, 1.5, -0.5))):  # road dust
+        blotch(pants, spot, 0.22, 0.84, seed + 40 + i)
+
+
+def paint_undertaker(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    white_shirt(shirt, p)
+    vest(shirt, plain(p["vest"], 0.02), p, v_start=3.45, gap=0.0, buttons=(2.5, 2.74, 2.98, 3.22))
+    cravat(shirt, p["tie"], p["pin"])
+    trousers(pants, pinstripe(p["trousers"], p["stripe"], 0.1, 0.5), p, bottom=0.26)
+    shoes(pants, plain(p["shoes"], 0.02), p)
+    long_coat(shirt, pants, plain(p["coat"], 0.025), p, hem=0.72)
+    gloves(shirt, p["gloves"])
+    lay(shirt, lambda f: f.part == "LeftArm" and f.side in SIDES and (f.y >= 3.28) & (f.y < 3.46),
+        plain(p["crepe"], 0.02), Look(outline=0.7))  # a mourning band of crepe
+
+
+def paint_gravedigger(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    rolled_shirt(shirt, plain(p["shirt"], 0.05), p, roll=2.8)
+    vest(shirt, plain(p["vest"], 0.05), p, gap=0.14)  # worn open
+    trousers(pants, plain(p["trousers"], 0.05), p, bottom=0.42)
+    lay(pants, lambda f: f.part == "Torso" and f.side in SIDES and (f.y >= BELT[0]) & (f.y < BELT[1]),
+        plain(p["rope"], 0.08), Look(outline=0.5))  # a length of rope for a belt
+    knee_patches(pants, plain(p["patch"], 0.05), p)
+    work_boots(pants, leather(p["boots"], seed + 1), p)
+    for i, spot in enumerate(((0.5, 1.05, -0.5), (-0.5, 1.1, -0.5), (0.4, 0.6, -0.5), (-0.55, 0.5, 0.5),
+                              (0.6, 1.4, 0.5))):  # grave dirt
+        blotch(pants, spot, 0.22, 0.72, seed + 10 + i)
+    grime(shirt, seed + 20)
+
+
+def paint_trooper(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    trousers(pants, plain(p["trousers"], 0.03), p, bottom=1.1)  # sky-blue kersey
+    side_stripe(pants, p["trim"], width=0.09, bottom=1.1)
+    cowboy_boots(pants, leather(p["boots"], seed + 1, 0.05), p, top=1.15)
+    uniform_jacket(shirt, plain(p["jacket"], 0.03), p["trim"], p)
+    bandana(shirt, plain(p["neckerchief"], 0.03), p)
+
+
+def paint_officer(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    trousers(pants, plain(p["trousers"], 0.03), p, bottom=1.1)
+    side_stripe(pants, p["trim"], width=0.09, bottom=1.1)
+    cowboy_boots(pants, leather(p["boots"], seed + 1, 0.05), p, top=1.15)
+    uniform_jacket(shirt, plain(p["jacket"], 0.025), p["jacket_trim"], p, buttons=7)
+    shoulder_boards(shirt, p["trim"])
+    sash(shirt, p["sash"])
+    gauntlets(shirt, plain(p["gloves"], 0.02), p)
+
+
+def paint_padre(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    robe(shirt, pants, plain(p["habit"], 0.04), p)
+    cross_pendant(shirt, p)
+    sandals(pants, p["sandal"])
+
+
+def paint_vaquero(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    white_shirt(shirt, p)
+    trousers(pants, plain(p["trousers"], 0.03), p, bottom=0.9)
+    side_buttons(pants, p["silver"], y0=0.98, y1=1.95)
+    cowboy_boots(pants, leather(p["boots"], seed + 1), p)
+    bolero(shirt, plain(p["jacket"], 0.03), p["silver"])
+    sash(shirt, p["sash"])
+    bow_tie(shirt, p["tie"])
+
+
+def paint_lumberjack(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = buffalo(p["shirt"], p["shirt_dark"])
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.9), p)
+    suspenders(shirt, p["suspenders"], p, seed + 3)
+    trousers(pants, tweed(p["trousers"], p["fleck"]), p, bottom=0.62, rise=WAIST)  # cut short above the boots
+    wool_socks(pants, p["socks"], p["sock_stripe"], 0.4, 0.64)
+    work_boots(pants, leather(p["boots"], seed + 1), p, top=0.48)
+
+
+def paint_prospector(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    henley(shirt, plain(p["shirt"], 0.05), p)
+    grime(shirt, seed)
+    suspenders(shirt, p["suspenders"], p, seed + 3)
+    trousers(pants, plain(p["trousers"], 0.05), p, bottom=0.8, rise=WAIST)
+    knee_patches(pants, plain(p["patch"], 0.05), p)
+    pouch(pants, "RightLeg", (0.74, 1.68), (0.22, 0.3), leather(p["pouch"], seed + 2), p["lace"])  # the gold poke
+    work_boots(pants, leather(p["boots"], seed + 1), p, top=0.8)
+    for i, spot in enumerate(((0.5, 1.0, -0.5), (-0.5, 0.9, -0.5), (0.4, 1.4, 0.5))):  # creek mud
+        blotch(pants, spot, 0.22, 0.8, seed + 10 + i)
+
+
+def paint_card_sharp(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    white_shirt(shirt, p)
+    for y in np.arange(3.3, 3.86, 0.07):  # a ruffled shirt front
+        for sx in (1, -1):
+            mark(shirt, lambda f, y=y, sx=sx: f.part == "Torso" and front(f) and
+                 (np.abs(np.hypot(f.x - 0.1 * sx, f.y - y) - 0.05) < 0.6 * PX) & (np.abs(f.x) > 0.05), p["seam"], 0.35)
+    vest(shirt, figured(p["vest"], p["figure"]), p, v_start=3.3, gap=0.0, buttons=(2.45, 2.68, 2.91, 3.14))
+    watch_chain(shirt, (0.0, 2.91), (0.17, 2.74), 0.05, p["chain"], links=8)
+    string_tie(shirt, p["tie"], p["tie_tip"])
+    town_trousers(pants, p)
+    long_coat(shirt, pants, plain(p["coat"], 0.02), p, hem=1.12)
+    card_in_cuff(shirt)
+    lay(shirt, lambda f: f.part == "Torso" and front(f) and (np.abs(f.x + 0.58) < 0.07) & (f.y > 3.3) & (f.y < 3.44),
+        plain((246, 244, 236), 0.01), Look(outline=0.5))  # an ace in the breast pocket
+    mark(shirt, lambda f: f.part == "Torso" and front(f) and dist3(f, (-0.6, 3.39, -0.5)) < 0.02, (24, 22, 22))
+
+
+def paint_piano_player(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = stripes(p["shirt"], p["stripe"], 0.09, 0.025)
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.94), p)
+    sleeve_garters(shirt, p)
+    vest(shirt, plain(p["vest"], 0.03), p)  # unbuttoned at the piano
+    bow_tie(shirt, p["tie"])
+    town_trousers(pants, p)
+
+
+def paint_newsboy(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = plain(p["shirt"], 0.04)
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.9), p)
+    cloth = tweed(p["knickers"], p["fleck"])
+    knickers(pants, cloth, p["stockings"], p)
+    shoes(pants, plain(p["shoes"], 0.02), p, top=0.2)
+    jacket = tweed(p["jacket"], p["fleck"])
+    long_coat(shirt, pants, jacket, p, skirt=False)  # a jacket handed down, too big for him
+    lay(shirt, lambda f: f.part == "LeftArm" and f.side in SIDES and (np.abs(f.y - 2.95) < 0.13)
+        & (np.abs(around(f) - 3.5) < 0.42), plain(p["patch"], 0.05),
+        Look(outline=0.5, stitch=p["trouser_stitch"], stitch_inset=2))  # a patched elbow
+    news_bag(shirt, pants, p)
+
+
+def paint_photographer(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    blouse(shirt, plain(p["blouse"], 0.02), p, brooch=p["brooch"])
+    long_skirt(shirt, pants, plain(p["skirt"], 0.03), p, band=plain(p["band"], 0.03))
+    shoes(pants, plain(p["shoes"], 0.02), p, top=0.14)
+    long_coat(shirt, pants, plain(p["jacket"], 0.03), p, skirt=False)  # a fitted walking jacket
+    stained_hands(shirt)
+
+
+def paint_rail_worker(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    rolled_shirt(shirt, plain(p["shirt"], 0.04), p, roll=2.72)
+    hickory = pinstripe(p["overalls"], p["stripe"], 0.07, 0.75)  # railroad hickory stripe
+    overalls_bib(shirt, hickory, p)
+    bandana(shirt, plain(p["bandana"], 0.03), p)
+    gloves(shirt, p["gloves"])
+    trousers(pants, hickory, p, bottom=0.42, rise=WAIST)
+    turn_ups(pants, dim(hickory, 1.1), 0.42)
+    work_boots(pants, leather(p["boots"], seed + 1), p)
+    grime(shirt, seed)
+    for i, spot in enumerate(((0.5, 1.1, -0.5), (-0.4, 0.8, -0.5))):  # cinders
+        blotch(pants, spot, 0.2, 0.82, seed + 10 + i)
+
+
+def paint_wagon_master(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = check(p["shirt"], p["shirt_dark"], p["shirt_line"])
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.86), p)
+    bandana(shirt, dotted(p["bandana"], p["bandana_dot"]), p)
+    trousers(pants, denim(p["trousers"]), p, bottom=0.9)
+    belt(pants, p, cartridges=False)
+    cowboy_boots(pants, leather(p["boots"], seed + 1), p)
+    long_coat(shirt, pants, corduroy(p["coat"]), p, skirt=False)
+    fleece_collar(shirt, p["fleece"], seed + 5)
+    gauntlets(shirt, leather(p["gloves"], seed + 4, 0.08), p)
+
+
+def paint_cook(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    rolled_shirt(shirt, plain(p["shirt"], 0.04), p, roll=2.9)
+    trousers(pants, plain(p["trousers"], 0.04), p, bottom=0.42)
+    belt(pants, p, cartridges=False)
+    work_boots(pants, leather(p["boots"], seed + 1), p)
+    apron = plain(p["apron"], 0.04)  # sewn from flour sacks
+    look = Look(outline=0.6, stitch=p["apron_stitch"], stitch_inset=2)
+    apron_bib(shirt, apron, p, look)
+    waist_apron(shirt, pants, apron, p, hem=0.6, look=look)
+    bandana(shirt, plain(p["bandana"], 0.03), p)
+    for i, spot in enumerate(((0.3, 2.7, -0.5), (-0.25, 3.2, -0.5), (0.45, 1.6, -0.5), (-0.5, 1.2, -0.5),
+                              (0.2, 0.9, -0.5))):  # grease and coffee
+        blotch(shirt if spot[1] >= 2 else pants, spot, 0.12, 0.8, seed + 10 + i)
+
+
+def paint_gang_leader(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = plain(p["shirt"], 0.03)
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.9), p)
+    vest(shirt, figured(p["vest"], GANG_RED), p, v_start=3.35, gap=0.0, buttons=(2.5, 2.75, 3.0, 3.24))
+    string_tie(shirt, p["tie"], p["tie_tip"])
+    sash(shirt, GANG_RED)
+    trousers(pants, plain(p["trousers"], 0.03), p, bottom=0.9)
+    belt(pants, p, cartridges=True)
+    cowboy_boots(pants, leather(p["boots"], seed + 1), p)
+    long_coat(shirt, pants, leather(p["coat"], seed + 3, 0.06), p, hem=0.9)
+    coat_facing(shirt, pants, GANG_RED, hem=0.9)  # the coat lined in the gang's red
+    bandolier(shirt, p)
+    bandolier(shirt, p, flip=True)
+
+
+def paint_rustler(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = plain(p["shirt"], 0.05)
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.9), p)
+    grime(shirt, seed)
+    bandana(shirt, plain(GANG_RED, 0.03), p)
+    trousers(pants, denim(p["trousers"]), p, bottom=0.9)
+    belt(pants, p, cartridges=False)
+    cowboy_boots(pants, leather(p["boots"], seed + 1), p)
+    running_iron(pants, p["iron"])
+    jacket = plain(p["jacket"], 0.05)  # a duck-canvas brush jacket
+    long_coat(shirt, pants, jacket, p, skirt=False)
+    coat_pockets(shirt, jacket, ((0.6, 2.6), (-0.6, 2.6)))
+    for i, spot in enumerate(((0.5, 1.2, -0.5), (-0.6, 1.4, 0.5))):
+        blotch(pants, spot, 0.2, 0.84, seed + 10 + i)
+
+
+def paint_claim_jumper(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    rolled_shirt(shirt, plain(p["shirt"], 0.05), p, roll=2.75)
+    suspenders(shirt, p["suspenders"], p, seed + 3)
+    bandana(shirt, plain(GANG_RED, 0.03), p)
+    bandolier(shirt, p, rounds=False)  # the shotgun's sling
+    grime(shirt, seed)
+    trousers(pants, plain(p["trousers"], 0.05), p, bottom=0.42, rise=WAIST)
+    knee_patches(pants, plain(p["patch"], 0.05), p)
+    work_boots(pants, leather(p["boots"], seed + 1), p)
+    for i, spot in enumerate(((0.5, 1.0, -0.5), (-0.5, 0.8, -0.5), (0.45, 1.5, 0.5))):
+        blotch(pants, spot, 0.24, 0.78, seed + 10 + i)
+
+
+def paint_train_robber(shirt: Canvas, pants: Canvas, p: dict, seed: int):
+    fabric = plain(p["shirt"], 0.03)
+    long_sleeve_shirt(shirt, fabric, dim(fabric, 0.9), p)
+    vest(shirt, plain(p["vest"], 0.03), p, v_start=3.4, gap=0.0, buttons=(2.45, 2.7, 2.95, 3.2))
+    trousers(pants, plain(p["trousers"], 0.04), p, bottom=0.9)
+    belt(pants, p, cartridges=True)
+    cowboy_boots(pants, leather(p["boots"], seed + 1), p)
+    long_coat(shirt, pants, plain(p["coat"], 0.04), p, hem=0.95)  # a pale linen duster
+    grime(shirt, seed + 30, spots=((0.8, 2.5, -0.5), (-0.7, 2.4, -0.5), (0.0, 2.8, 0.5)))
+    for i, spot in enumerate(((0.75, 1.3, 0.5), (-0.75, 1.25, 0.5), (0.85, 1.4, -0.5))):
+        blotch(pants, spot, 0.22, 0.84, seed + 40 + i)
+
+
 PAINTERS = {"cowboy": paint_cowboy, "smith": paint_smith, "sheriff": paint_sheriff, "clerk": paint_clerk,
             "saddler": paint_saddler, "farmer": paint_farmer, "bartender": paint_bartender,
             "bandit": paint_bandit, "gunslinger": paint_gunslinger, "gangster": paint_gangster,
             "waitress": paint_waitress, "pioneer": paint_pioneer, "teacher": paint_teacher, "cowgirl": paint_cowgirl,
             "preacher": paint_preacher, "deputy": paint_deputy, "conductor": paint_conductor, "scout": paint_scout,
             "weaver": paint_weaver, "horse_breaker": paint_horse_breaker, "forge_smith": paint_forge_smith,
-            "miner": paint_miner}
+            "miner": paint_miner,
+            "doctor": paint_doctor, "banker": paint_banker, "tailor": paint_tailor,
+            "stable_master": paint_stable_master, "hotel_clerk": paint_hotel_clerk, "assayer": paint_assayer,
+            "trapper": paint_trapper, "fence": paint_fence, "stage_driver": paint_stage_driver,
+            "undertaker": paint_undertaker, "gravedigger": paint_gravedigger, "trooper": paint_trooper,
+            "officer": paint_officer, "padre": paint_padre, "vaquero": paint_vaquero, "lumberjack": paint_lumberjack,
+            "prospector": paint_prospector, "card_sharp": paint_card_sharp, "piano_player": paint_piano_player,
+            "newsboy": paint_newsboy, "photographer": paint_photographer, "rail_worker": paint_rail_worker,
+            "wagon_master": paint_wagon_master, "cook": paint_cook, "gang_leader": paint_gang_leader,
+            "rustler": paint_rustler, "claim_jumper": paint_claim_jumper, "train_robber": paint_train_robber}
 
 
 def paint(name: str) -> tuple[Canvas, Canvas]:
@@ -1664,7 +2533,11 @@ def paint(name: str) -> tuple[Canvas, Canvas]:
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for name in OUTFITS:
+    names = sys.argv[1:] or list(OUTFITS)
+    unknown = [n for n in names if n not in OUTFITS]
+    if unknown:
+        raise SystemExit(f"no outfit {', '.join(unknown)}")
+    for name in names:
         shirt, pants = paint(name)
         shirt.save(OUT / f"{name}_shirt.png")
         pants.save(OUT / f"{name}_pants.png")

@@ -49,6 +49,20 @@ SETS: dict[str, dict[str, str]] = {
     "goggles": {"Goggles": "goggle_strap", "GogglesGlass": "glass"},
     "miner_candle": {"CandleHolder": "steel", "Candle": "wax", "CandleFlame": "flame"},
     "pickaxe": {"PickHandle": "wood", "PickHead": "steel"},
+    # The trades batch (2026-12-05).
+    "top_hat": {"TopHat": "felt", "TopHatBand": "band"},
+    "weeper": {"TopHatWeeper": "crepe"},
+    "kepi": {"Kepi": "kepi", "KepiVisor": "visor_leather", "KepiBadge": "brass"},
+    "sombrero": {"Sombrero": "felt", "SombreroTrim": "trim_silver"},
+    "fur_cap": {"FurCap": "fur", "FurTail": "fur", "FurTailRings": "fur_dark"},
+    "knit_cap": {"KnitCap": "wool", "KnitCuff": "wool_cuff"},
+    "newsboy_cap": {"NewsCap": "cap_cloth"},
+    "doctor_bag": {"DoctorBag": "bag", "BagFrame": "brass"},
+    "axe": {"AxeHandle": "wood", "AxeHead": "steel"},
+    "shovel": {"ShovelHandle": "wood", "ShovelBlade": "steel"},
+    "gold_pan": {"GoldPan": "iron", "PanGold": "gold"},
+    "camera": {"CameraWood": "camera_wood", "CameraBellows": "bellows", "CameraBrass": "brass"},
+    "ladle": {"Ladle": "steel"},
 }
 
 GEAR_COLOURS: dict[str, RGB] = {
@@ -59,6 +73,10 @@ GEAR_COLOURS: dict[str, RGB] = {
     "cap": (36, 44, 66), "cap_band": (22, 20, 22), "headband": (58, 78, 120), "yarn": (236, 230, 214),
     "rope": (190, 164, 118), "goggle_strap": (60, 42, 30), "glass": (170, 120, 50), "wax": (236, 228, 206),
     "flame": (255, 190, 80),
+    "crepe": (24, 22, 24), "kepi": (38, 46, 82), "visor_leather": (22, 20, 22), "trim_silver": (196, 198, 204),
+    "fur": (118, 86, 58), "fur_dark": (52, 38, 28), "wool": (150, 44, 38), "wool_cuff": (128, 36, 32),
+    "cap_cloth": (96, 92, 84), "bag": (40, 28, 22), "iron": (62, 62, 66), "gold": (236, 186, 70),
+    "camera_wood": (140, 92, 54), "bellows": (26, 24, 24),
 }
 GANG_RED: RGB = (150, 40, 34)  # outfits.GANG_RED, on the outlaws' hat bands and masks
 GEAR_COLOURS["mask"] = GANG_RED
@@ -134,4 +152,47 @@ NPCS: dict[str, Npc] = {
     "forge_smith": Npc("forge_smith", "forgeman", "deep", ("hair", "goggles", "hammer"), {"hair": (20, 18, 16)}),
     "miner": Npc("miner", "miner", "ruddy", ("straw_hat", "miner_candle", "pickaxe"),
                  {"straw": (84, 64, 46), "ribbon": (50, 40, 32)}),
+    # The trades batch (user, 2026-12-05: "lets make models for all of these"). Shopkeepers
+    # for the town screens first.
+    "doctor": Npc("doctor", "doctor", "fair", ("bowler", "doctor_bag"), {"felt": (34, 32, 34), "band": (20, 18, 18)}),
+    "banker": Npc("banker", "banker", "ruddy", ("top_hat",), {"felt": (24, 22, 24), "band": (14, 12, 14)}),
+    "tailor": Npc("tailor", "tailor", "tan", ("hair_bun",), {"hair": (40, 30, 24)}),
+    "stable_master": Npc("stable_master", "stableman", "ruddy", ("cattleman", "boots"),
+                         {"felt": (110, 84, 60), "band": (50, 36, 26)}),
+    "hotel_clerk": Npc("hotel_clerk", "hotelier", "fair", ("hair_parted",), {"hair": (78, 58, 42)}),
+    "assayer": Npc("assayer", "assayer", "fair", ("hair", "goggles"), {"hair": (120, 100, 80)}),
+    "trapper": Npc("trapper", "trapper", "tan", ("fur_cap",)),
+    "fence": Npc("fence", "fence", "ruddy", ("top_hat",), {"felt": (92, 70, 52), "band": (60, 46, 34)}),
+    "stage_driver": Npc("stage_driver", "driver", "tan", ("flat_hat", "boots"), {"felt": (130, 108, 80), "band": (60, 44, 30)}),
+    "undertaker": Npc("undertaker", "undertaker", "fair", ("top_hat", "weeper"), {"felt": (22, 20, 22), "band": (14, 12, 14)}),
+    # Locals of the themed towns (Boot Hill, Fort Ransom, San Lazaro, Elkhorn, Bonanza, Perdition,
+    # Meridian City). The trooper is a Buffalo Soldier of the 10th Cavalry.
+    "gravedigger": Npc("gravedigger", "gravedigger", "ruddy", ("newsboy_cap", "shovel"), {"cap_cloth": (84, 82, 78)}),
+    "trooper": Npc("trooper", "trooper", "deep", ("kepi", "boots", "gunbelt", "holster"),
+                   {"belt": (28, 24, 22), "boot": (30, 26, 24), "trim": (20, 18, 18)}),
+    "officer": Npc("officer", "officer", "fair", ("kepi", "boots"),
+                   {"kepi": (30, 36, 64), "boot": (24, 20, 18), "trim": (16, 14, 14), "brass": (222, 184, 90)}),
+    "padre": Npc("padre", "padre", "tan", ("hair",), {"hair": (150, 144, 136)}),
+    "vaquero": Npc("vaquero", "vaquero", "brown", ("sombrero", "boots"), {"felt": (150, 118, 82)}),
+    "lumberjack": Npc("lumberjack", "lumberjack", "fair", ("knit_cap", "axe"),
+                      {"wool": (62, 60, 58), "wool_cuff": (176, 38, 34)}),
+    "prospector": Npc("prospector", "prospector", "ruddy", ("flat_hat", "gold_pan"),
+                      {"felt": (104, 86, 64), "band": (70, 56, 40)}),
+    "card_sharp": Npc("card_sharp", "cardsharp", "fair", ("hair_parted",), {"hair": (24, 20, 18)}),
+    "piano_player": Npc("piano_player", "pianist", "brown", ("bowler",), {"felt": (96, 72, 52), "band": (40, 30, 24)}),
+    "newsboy": Npc("newsboy", "newsboy", "fair", ("newsboy_cap",), {"cap_cloth": (110, 98, 80)}),
+    "photographer": Npc("photographer", "photographer", "fair", ("hair_braid", "camera"), {"hair": (96, 60, 36)}),
+    "rail_worker": Npc("rail_worker", "railman", "deep", ("newsboy_cap", "shovel"), {"cap_cloth": (56, 68, 98)}),
+    # The caravan crew. The wagon master's coil is the lariat mesh in dark leather: a bullwhip.
+    "wagon_master": Npc("wagon_master", "wagonmaster", "tan", ("cattleman", "boots", "lariat"),
+                        {"felt": (84, 64, 48), "band": (40, 30, 24), "rope": (60, 40, 28)}),
+    "cook": Npc("cook", "cook", "ruddy", ("hair", "ladle"), {"hair": (170, 164, 156), "steel": (64, 64, 70)}),
+    # More outlaws for the quest, the gang leader at its end; all in the gang's red.
+    "gang_leader": Npc("gang_leader", "boss", "fair", ("cattleman", "boots", "gunbelt", "twin_holsters"),
+                       {"felt": (26, 24, 24), "band": GANG_RED, "belt": (30, 24, 20), "boot": (26, 22, 20),
+                        "trim": (18, 16, 16)}),
+    "rustler": Npc("rustler", "rustler", "tan", ("cattleman", "boots", "lariat"), {"felt": (150, 120, 84), "band": GANG_RED}),
+    "claim_jumper": Npc("claim_jumper", "jumper", "ruddy", ("flat_hat", "shotgun"), {"felt": (90, 84, 76), "band": GANG_RED}),
+    "train_robber": Npc("train_robber", "robber", "brown", ("flat_hat", "mask", "boots", "gunbelt", "holster"),
+                        {"felt": (34, 30, 28), "band": GANG_RED}),
 }

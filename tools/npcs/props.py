@@ -693,12 +693,383 @@ def pickaxe():
     return {"PickHandle": lk.finish("PickHandle", wood), "PickHead": lk.finish("PickHead", steel)}
 
 
+# ---------------------------------------------------------------- shared shapes for the trades batch
+def slab(bm, centre, u_axis, v_axis, pts, thick):
+    """A flat plate: the outline `pts` ((u, v) pairs) laid out from `centre` along
+    u_axis and v_axis (Roblox axes), `thick` through it along their cross product."""
+    c, u, v = Vector(centre), Vector(u_axis).normalized(), Vector(v_axis).normalized()
+    w = u.cross(v).normalized() * (thick / 2)
+    near = [bm.verts.new(lk.to_blender(c + u * pu + v * pv - w)) for pu, pv in pts]
+    far = [bm.verts.new(lk.to_blender(c + u * pu + v * pv + w)) for pu, pv in pts]
+    n = len(pts)
+    bm.faces.new(near)
+    bm.faces.new(list(reversed(far)))
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((near[i], near[j], far[j], far[i]))
+
+
+def turn_and_place(bm, rotation, offset):
+    """Turn a piece built round the origin (rotation: a 3x3 Matrix in Roblox axes),
+    then move it to `offset`."""
+    off = Vector(offset)
+    for vert in bm.verts:
+        vert.co = lk.to_blender(rotation @ Vector(lk.to_roblox(vert.co)) + off)
+
+
+def arc_band(bm, a0, a1, y0, y1, r0, r1, squash=(1.0, 1.0), n=24):
+    """Part of a ring round the head, from angle a0 to a1 (radians, -pi/2 = the front)."""
+    rings = []
+    for r, y in ((r0, y0), (r1, y0), (r1, y1), (r0, y1)):
+        rings.append([bm.verts.new(lk.to_blender((r * math.cos(a) * squash[0], y, r * math.sin(a) * squash[1])))
+                      for a in (a0 + (a1 - a0) * i / n for i in range(n + 1))])
+    for ra, rb in zip(rings, rings[1:] + rings[:1]):
+        for i in range(n):
+            bm.faces.new((ra[i], ra[i + 1], rb[i + 1], rb[i]))
+    for end in (0, n):
+        face = [ring[end] for ring in rings]
+        bm.faces.new(face if end == 0 else list(reversed(face)))
+
+
+def following_band(bm, line, h, r_in, r_out, n_a=96):
+    """A band round the head whose bottom edge follows line(a) (head-frame heights),
+    `h` tall, standing r_in..r_out off the skin."""
+    rings = []
+    for off, dy in ((r_in, 0.0), (r_out, 0.0), (r_out, h), (r_in, h)):
+        ring = []
+        for i in range(n_a):
+            a = 2 * math.pi * i / n_a
+            y = line(a) + dy
+            r = head_radius(y + CLASSIC_HEAD_R) + off
+            ring.append(bm.verts.new(lk.to_blender((r * math.cos(a), y, r * math.sin(a)))))
+        rings.append(ring)
+    for ra, rb in zip(rings, rings[1:] + rings[:1]):
+        for i in range(n_a):
+            bm.faces.new((ra[i], ra[(i + 1) % n_a], rb[(i + 1) % n_a], rb[i]))
+
+
+def hairline(back, front):
+    """The bottom edge of a cap, as _hair_shell draws it: low at the back, `front` over the brow."""
+    return lambda a: back + (front - back) * max(0.0, -math.sin(a)) ** 1.3
+
+
+def peak(bm, y, reach, drop, thick=0.025, squash=1.08, inner=0.645, spread=120):
+    """A stiff cap peak out over the brow, widest in the middle (head frame)."""
+    rows = []
+    for i in range(13):
+        a = math.radians(-90 - spread / 2 + spread * i / 12)
+        w = 0.2 + 0.8 * math.sin(math.pi * i / 12)
+        rows.append([((inner + reach * w * t) * math.cos(a), y - drop * w * t,
+                      (inner + reach * w * t) * math.sin(a) * squash) for t in (0.0, 0.5, 1.0)])
+    thick_sheet(bm, rows, thick)
+
+
+# ---------------------------------------------------------------- hats for the trades batch (head frame)
+TOP_HAT_Y = -0.34
+TOP_HAT_HEIGHT = 0.92
+TOP_HAT_SQUASH = (1.0, 1.1)
+
+
+def _curled_brim(bm, y, inner, outer, curl, dip, squash):
+    """A stiff brim from `inner` to `outer`, curled up `curl` at the sides and dipping
+    `dip` front and back toward its edge."""
+    def lift(a, r):
+        t = min(1.0, max(0.0, (r - inner) / (outer - inner))) ** 1.6
+        return curl * math.cos(a) ** 2 * t - dip * math.sin(a) ** 2 * t
+    mid = inner + 0.6 * (outer - inner)
+    lathe(bm, [(inner, y + 0.02), (mid, y + 0.015), (outer - 0.015, y + 0.02), (outer, y), (outer - 0.015, y - 0.025),
+               (mid, y - 0.03), (inner, y - 0.025)], squash=squash, lift=lift, closed=True)
+
+
+def top_hat():
+    """A stovepipe top hat: a tall crown flaring a little to its flat top, a narrow
+    brim curled up at the sides, a wide band."""
+    y, h = TOP_HAT_Y, TOP_HAT_HEIGHT
+    crown = bmesh.new()
+    lathe(crown, [(0.645, y), (0.628, y + 0.3), (0.635, y + 0.6), (0.664, y + h - 0.03), (0.65, y + h),
+                  (0.0, y + h + 0.004)], squash=TOP_HAT_SQUASH)
+    _curled_brim(crown, y, 0.62, 0.86, 0.12, 0.02, TOP_HAT_SQUASH)
+    band = bmesh.new()
+    _ring_band(band, y + 0.005, y + 0.17, 0.646, 0.66, TOP_HAT_SQUASH)
+    return {"TopHat": lk.finish("TopHat", crown), "TopHatBand": lk.finish("TopHatBand", band)}
+
+
+def weeper():
+    """An undertaker's mourning crepe: a black ribbon from the back of the top hat's
+    band, over the brim and down between the shoulders, cut in a fishtail."""
+    y = TOP_HAT_Y
+    path = [(y + 0.12, 0.74), (y + 0.04, 0.97), (y - 0.12, 1.0), (-0.75, 0.9), (-1.05, 0.68), (-1.3, 0.6),
+            (-1.85, 0.585)]
+    half = 0.09
+    rows = []
+    for k, (py, pz) in enumerate(path):
+        last = k == len(path) - 1
+        rows.append([(x, py + (0.14 * (1 - abs(x) / half) if last else 0.0), pz) for x in (-half, 0.0, half)])
+    bm = bmesh.new()
+    thick_sheet(bm, rows, 0.015)
+    return {"TopHatWeeper": lk.finish("TopHatWeeper", bm, smooth=False)}
+
+
+def kepi(y=-0.3):
+    """A cavalry forage cap: a stiff crown leaning forward to a small flat top, a
+    leather peak and chin strap, crossed sabres on the front."""
+    n, squash, lean = 48, 1.08, 0.13
+    cloth = bmesh.new()
+    rings = []
+    for k in range(6):
+        t = k / 5
+        ring = []
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            h = 0.44 + 0.14 * (math.sin(a) + 1) / 2  # taller at the back, so the top tips forward
+            r = 0.648 - 0.12 * t
+            ring.append(cloth.verts.new(lk.to_blender((r * math.cos(a), y + h * t, r * math.sin(a) * squash - lean * t))))
+        rings.append(ring)
+    for ra, rb in zip(rings, rings[1:]):
+        for i in range(n):
+            cloth.faces.new((ra[i], ra[(i + 1) % n], rb[(i + 1) % n], rb[i]))
+    top = cloth.verts.new(lk.to_blender((0.0, y + 0.51, -lean)))
+    for i in range(n):
+        cloth.faces.new((rings[-1][i], rings[-1][(i + 1) % n], top))
+    leather = bmesh.new()
+    peak(leather, y + 0.01, 0.2, 0.1, squash=squash)
+    arc_band(leather, math.radians(-165), math.radians(-15), y + 0.03, y + 0.075, 0.66, 0.674, (1.0, squash))
+    badge = bmesh.new()
+    for s in (-1, 1):  # the strap's two buttons, then the crossed sabres
+        lk.ball(badge, (0.674 * math.cos(math.radians(-90 + s * 75)), y + 0.052,
+                        0.674 * math.sin(math.radians(-90 + s * 75)) * squash), 0.03, segs=8)
+    front_z = -(0.648 - 0.06) * squash - lean * 0.5 - 0.012
+    for s in (-1, 1):
+        a = math.radians(90 + s * 42)
+        box_along(badge, Vector((0.0, y + 0.24, front_z)), Vector((math.cos(a), math.sin(a), 0.0)), Vector((0, 0, 1)),
+                  (0.3, 0.018, 0.026))
+    return {"Kepi": lk.finish("Kepi", cloth), "KepiVisor": lk.finish("KepiVisor", leather),
+            "KepiBadge": lk.finish("KepiBadge", badge, smooth=False)}
+
+
+def sombrero(y=-0.32):
+    """A vaquero's sombrero: a tall rounded crown, a broad flat brim rolled up at the
+    edge, a braided band set with silver conchos and a cord round the roll."""
+    hat = bmesh.new()
+    lathe(hat, [(0.665, y), (0.64, y + 0.3), (0.58, y + 0.55), (0.47, y + 0.74), (0.3, y + 0.86), (0.0, y + 0.9)],
+          segments=48)
+    top = [(0.64, y + 0.02), (1.2, y + 0.005), (1.28, y + 0.03), (1.33, y + 0.09), (1.31, y + 0.13)]
+    under = [(1.38, y + 0.13), (1.4, y + 0.075), (1.32, y - 0.015), (1.2, y - 0.035), (0.64, y - 0.02)]
+    lathe(hat, top + under, segments=64, closed=True)
+    trim = bmesh.new()
+    _ring_band(trim, y + 0.01, y + 0.14, 0.668, 0.686, (1.0, 1.0))
+    for i in range(10):
+        a = 2 * math.pi * i / 10
+        lk.ball(trim, (0.69 * math.cos(a), y + 0.075, 0.69 * math.sin(a)), 0.045, segs=8)
+    ring_tube(trim, (0.0, y + 0.135, 0.0), (1, 0, 0), (0, 0, 1), 1.35, 0.026, n=72, m=6)
+    return {"Sombrero": lk.finish("Sombrero", hat), "SombreroTrim": lk.finish("SombreroTrim", trim)}
+
+
+FUR_CAP_EDGE = hairline(-0.55, -0.3)
+
+
+def fur_cap():
+    """A trapper's fur cap pulled down to the brows, its edge shaggy, a ringed tail
+    hanging down the back on the left."""
+    cap = bmesh.new()
+    # Big clumps of fur all over, so the cap reads as pelt rather than cloth.
+    _hair_shell(cap, back=-0.55, front=-0.3, lift=0.11, top_lift=0.19, n_a=96, n_k=12,
+                ridges=lambda a, t, x, z: 0.05 * math.sin(7 * a + 9 * t) * math.cos(5 * a - 6 * t)
+                + 0.03 * math.sin(17 * a + 13 * t) + 0.015 * math.cos(29 * a - 7 * t),
+                tips=lambda a: 0.07 * abs(math.sin(13 * a)) * (0.6 + 0.4 * math.sin(5 * a)))
+    tail, rings = bmesh.new(), bmesh.new()
+    start, end = Vector((-0.3, -0.48, 0.66)), Vector((-0.44, -1.4, 0.7))
+    steps = 9
+    for k in range(steps):
+        a, b = start.lerp(end, k / steps), start.lerp(end, (k + 1) / steps)
+        r = 0.11 - 0.035 * k / steps
+        cylinder(rings if k % 2 else tail, a, b, r, segments=12)
+    lk.ball(rings, end, 0.075, segs=10)
+    return {"FurCap": lk.finish("FurCap", cap), "FurTail": lk.finish("FurTail", tail),
+            "FurTailRings": lk.finish("FurTailRings", rings)}
+
+
+KNIT_EDGE = (-0.42, -0.27)
+
+
+def knit_cap():
+    """A lumberjack's knit cap: ribbed wool snug over the head, a turned-up cuff, a pompom."""
+    cap = bmesh.new()
+    _hair_shell(cap, back=KNIT_EDGE[0], front=KNIT_EDGE[1], lift=0.05, top_lift=0.15, n_a=96, n_k=10,
+                ridges=lambda a, t, x, z: 0.009 * math.cos(48 * a) * (1 - t))
+    lk.ball(cap, (0.0, 0.2, 0.03), 0.13, segs=12)
+    cuff = bmesh.new()
+    edge = hairline(*KNIT_EDGE)
+    following_band(cuff, lambda a: edge(a) - 0.005, 0.15, 0.004, 0.085)
+    return {"KnitCap": lk.finish("KnitCap", cap), "KnitCuff": lk.finish("KnitCuff", cuff)}
+
+
+def newsboy_cap(y=-0.3):
+    """A newsboy cap: a soft eight-panel crown full over the brow, a button on top,
+    a short stiff peak under the overhang."""
+    n, squash = 64, 1.06
+    cap = bmesh.new()
+    # (radius, height, shift ahead): the crown has to clear the top of the head, 0.3 above the band
+    profile = [(0.648, 0.0, 0.0), (0.7, 0.12, -0.03), (0.75, 0.24, -0.07), (0.72, 0.33, -0.1), (0.56, 0.39, -0.08),
+               (0.3, 0.415, -0.05)]
+    rings = []
+    for r, h, dz in profile:
+        seams = min(1.0, h / 0.1)
+        rings.append([cap.verts.new(lk.to_blender((
+            r * (1 - 0.03 * seams * abs(math.cos(4 * a)) ** 8) * math.cos(a), y + h,
+            r * (1 - 0.03 * seams * abs(math.cos(4 * a)) ** 8) * math.sin(a) * squash + dz)))
+            for a in (2 * math.pi * i / n for i in range(n))])
+    for ra, rb in zip(rings, rings[1:]):
+        for i in range(n):
+            cap.faces.new((ra[i], ra[(i + 1) % n], rb[(i + 1) % n], rb[i]))
+    top = cap.verts.new(lk.to_blender((0.0, y + 0.422, -0.05)))
+    for i in range(n):
+        cap.faces.new((rings[-1][i], rings[-1][(i + 1) % n], top))
+    lk.ball(cap, (0.0, y + 0.43, -0.05), 0.05, segs=10)
+    peak(cap, y + 0.01, 0.2, 0.05, squash=squash, spread=110)
+    return {"NewsCap": lk.finish("NewsCap", cap)}
+
+
+# ---------------------------------------------------------------- held and slung tools (body frame)
+BAG_AT = Vector((-1.5, 1.22, 0.0))  # hanging from the left hand by its handle
+BAG_LENGTH = 1.04  # front to back, the way a bag hangs at the side
+
+
+def doctor_bag():
+    """A doctor's Gladstone bag hanging from the left hand: sides drawing in to a
+    brass-framed top, a clasp, a leather handle up into the hand (rides the left arm)."""
+    bag = bmesh.new()
+    outline = [(-0.22, -0.34), (0.22, -0.34), (0.235, 0.0), (0.16, 0.26), (0.0, 0.32), (-0.16, 0.26), (-0.235, 0.0)]
+    slab(bag, BAG_AT, (1, 0, 0), (0, 1, 0), outline, BAG_LENGTH)
+    top = BAG_AT + Vector((0, 0.32, 0))
+    tube(bag, [top + Vector((0, 0.52 * math.sin(math.pi * k / 10), 0.2 * math.cos(math.pi * k / 10)))
+               for k in range(11)], 0.04, lambda t: 0.035, segments=8)
+    frame = bmesh.new()
+    half = BAG_LENGTH / 2 - 0.02
+    for s in (-1, 1):
+        cylinder(frame, BAG_AT + Vector((0.145 * s, 0.275, -half)), BAG_AT + Vector((0.145 * s, 0.275, half)), 0.024,
+                 segments=8)
+    box(frame, top + Vector((0.0, 0.01, 0.0)), (0.12, 0.07, 0.14))
+    return {"DoctorBag": lk.finish("DoctorBag", bag, smooth=False), "BagFrame": lk.finish("BagFrame", frame)}
+
+
+AXE_BOTTOM = Vector((-0.58, 2.1, 0.62))  # across the back, the head over the right shoulder
+AXE_TOP = Vector((0.55, 4.2, 0.62))
+
+
+def axe():
+    """A felling axe slung across the back, the bit turned out past the right shoulder (rides the torso)."""
+    axis = (AXE_TOP - AXE_BOTTOM).normalized()
+    out = axis.cross(Vector((0, 0, 1))).normalized()  # in the plane of the back, away from the neck
+    wood = bmesh.new()
+    cylinder(wood, AXE_BOTTOM, AXE_TOP + axis * 0.05, 0.045, segments=10)
+    cylinder(wood, AXE_BOTTOM - axis * 0.02, AXE_BOTTOM + axis * 0.12, 0.06, segments=10)  # the swell at the knob
+    steel = bmesh.new()
+    eye = AXE_TOP - axis * 0.06
+    box_along(steel, eye - out * 0.05, axis, out, (0.15, 0.18, 0.1))  # the eye and the poll
+    slab(steel, eye, out, axis, [(0.03, -0.07), (0.18, -0.055), (0.36, -0.17), (0.42, 0.0), (0.36, 0.16),
+                                 (0.18, 0.055), (0.03, 0.07)], 0.05)
+    return {"AxeHandle": lk.finish("AxeHandle", wood), "AxeHead": lk.finish("AxeHead", steel, smooth=False)}
+
+
+SHOVEL_BOTTOM = Vector((0.66, 2.02, 0.64))  # across the back, the blade over the left shoulder
+SHOVEL_TOP = Vector((-0.45, 3.86, 0.64))
+
+
+def shovel():
+    """A long-handled shovel slung across the back: D grip low on the right, the
+    round-pointed blade up over the left shoulder (rides the torso)."""
+    axis = (SHOVEL_TOP - SHOVEL_BOTTOM).normalized()
+    across = axis.cross(Vector((0, 0, 1))).normalized()
+    wood = bmesh.new()
+    cylinder(wood, SHOVEL_BOTTOM, SHOVEL_TOP, 0.04, segments=10)
+    grip = SHOVEL_BOTTOM - axis * 0.1
+    ring_tube(wood, grip, axis, across, 0.1, 0.025, n=16, m=6)
+    steel = bmesh.new()
+    cylinder(steel, SHOVEL_TOP - axis * 0.14, SHOVEL_TOP + axis * 0.02, 0.055, segments=10)  # the socket
+    slab(steel, SHOVEL_TOP, axis, across, [(0.0, -0.17), (0.25, -0.18), (0.36, -0.13), (0.45, 0.0), (0.36, 0.13),
+                                           (0.25, 0.18), (0.0, 0.17)], 0.025)
+    return {"ShovelHandle": lk.finish("ShovelHandle", wood), "ShovelBlade": lk.finish("ShovelBlade", steel, smooth=False)}
+
+
+PAN_CENTRE = Vector((-1.5, 1.8, -0.74))  # held up by its rim in the left hand, the inside to the front
+PAN_TURN = Matrix.Rotation(math.radians(-65), 3, "X")  # the pan's axis (+y) turned to the front and a little up
+
+
+def gold_pan():
+    """A prospector's gold pan held by the rim in the left hand, a few nuggets in it (rides the left arm)."""
+    pan = bmesh.new()
+    lathe(pan, [(0.0, 0.012), (0.2, 0.012), (0.42, 0.112), (0.445, 0.11), (0.435, 0.09), (0.2, -0.004), (0.0, -0.004)],
+          segments=40)
+    turn_and_place(pan, PAN_TURN, PAN_CENTRE)
+    gold = bmesh.new()
+    for x, z, r in ((0.05, 0.03, 0.035), (-0.07, 0.06, 0.025), (0.0, -0.08, 0.03), (0.11, -0.05, 0.02),
+                    (-0.1, -0.04, 0.022), (0.06, 0.12, 0.02)):
+        lk.ball(gold, (x, 0.02, z), r, segs=8)
+    turn_and_place(gold, PAN_TURN, PAN_CENTRE)
+    return {"GoldPan": lk.finish("GoldPan", pan), "PanGold": lk.finish("PanGold", gold)}
+
+
+CAMERA_AT = Vector((1.5, 2.12, -0.66))  # the back of the camera, in front of the right hand
+
+
+def camera():
+    """A folding plate camera carried in the right hand: wooden back and front, black
+    bellows between, a brass lens to the front (rides the right arm)."""
+    wood, bellows, brass = bmesh.new(), bmesh.new(), bmesh.new()
+    x, y, z = CAMERA_AT
+    box(wood, (x, y, z), (0.42, 0.4, 0.16))  # about eight inches square, a whole-plate camera
+    for k in range(4):
+        side = 0.37 - 0.03 * k
+        box(bellows, (x, y, z - 0.115 - 0.065 * k), (side, side, 0.066))
+    box(wood, (x, y, z - 0.4), (0.32, 0.34, 0.05))
+    cylinder(brass, (x, y, z - 0.42), (x, y, z - 0.54), 0.085, segments=14)
+    cylinder(brass, (x, y, z - 0.54), (x, y, z - 0.565), 0.1, segments=14)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            box(brass, (x + 0.2 * sx, y + 0.19 * sy, z - 0.082), (0.04, 0.04, 0.012))
+    return {"CameraWood": lk.finish("CameraWood", wood, smooth=False),
+            "CameraBellows": lk.finish("CameraBellows", bellows, smooth=False),
+            "CameraBrass": lk.finish("CameraBrass", brass)}
+
+
+LADLE_GRIP = Vector((1.5, 1.9, -0.62))  # the handle's end, gripped in the right hand
+LADLE_BOWL = Vector((1.5, 3.05, -0.84))
+LADLE_R = 0.22  # a chuckwagon ladle, big enough to serve a whole crew
+
+
+def ladle():
+    """A cook's ladle held up in the right hand, its bowl at the top (rides the right arm)."""
+    bm = bmesh.new()
+    rim = LADLE_BOWL + Vector((0, 0.02, LADLE_R - 0.01))
+    cylinder(bm, LADLE_GRIP, rim, 0.042, segments=8)
+    ring_tube(bm, LADLE_GRIP - Vector((0, 0.07, 0)), (0, 1, 0), (0, 0, 1), 0.06, 0.022, n=12, m=6)  # the hanging hook
+    bowl = bmesh.new()
+    k = LADLE_R / 0.16
+    lathe(bowl, [(0.0, -0.16 * k), (0.08 * k, -0.14 * k), (0.14 * k, -0.08 * k), (0.16 * k, 0.0), (0.145 * k, 0.0),
+                 (0.125 * k, -0.07 * k), (0.07 * k, -0.122 * k), (0.0, -0.14 * k)], segments=20)
+    turn_and_place(bowl, Matrix.Identity(3), LADLE_BOWL)
+    return {"Ladle": lk.finish("Ladle", _merge(bm, bowl))}
+
+
+def _merge(target, other):
+    """Copy every face of `other` into `target` (both bmeshes); frees `other`."""
+    mapping = {v: target.verts.new(v.co) for v in other.verts}
+    for f in other.faces:
+        target.faces.new([mapping[v] for v in f.verts])
+    other.free()
+    return target
+
+
 BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,
             "eyeshade": eyeshade, "hair": hair_cap, "hair_parted": hair_parted, "towel": bar_towel,
             "hair_bun": hair_bun, "hair_braid": hair_braid, "sunbonnet": sunbonnet, "mask": bandana_mask,
             "arm_bandana": arm_bandana, "bible": bible, "shotgun": shotgun, "conductor_cap": conductor_cap,
             "headband": headband, "scout_hair": scout_hair, "weaver_hair": weaver_hair, "lariat": lariat,
-            "goggles": goggles, "miner_candle": miner_candle, "pickaxe": pickaxe}
+            "goggles": goggles, "miner_candle": miner_candle, "pickaxe": pickaxe,
+            "top_hat": top_hat, "weeper": weeper, "kepi": kepi, "sombrero": sombrero, "fur_cap": fur_cap,
+            "knit_cap": knit_cap, "newsboy_cap": newsboy_cap, "doctor_bag": doctor_bag, "axe": axe,
+            "shovel": shovel, "gold_pan": gold_pan, "camera": camera, "ladle": ladle}
 
 
 def build(set_name):
