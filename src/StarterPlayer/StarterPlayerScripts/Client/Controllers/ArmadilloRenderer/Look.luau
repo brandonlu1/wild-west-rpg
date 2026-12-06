@@ -294,8 +294,17 @@ local function meshes(look: Look, source: Instance, template: MeshPart, rootTemp
 	local body = template:Clone()
 	dress(body, PAINTED, "paint")
 	body.Size = template.Size * S
+	local bodyRest = scaled(rootTemplate.CFrame:ToObjectSpace(template.CFrame))
+	-- Bones only bend a skinned mesh in the same assembly, and ArtService
+	-- strips the art's joints: without this weld the body stood frozen in
+	-- its rest pose while the pieces riding its bones moved round it.
+	body.CFrame = rootPart.CFrame * bodyRest
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = rootPart
+	weld.Part1 = body
+	weld.Parent = body
 	body.Parent = look.folder
-	table.insert(look.pieces, { part = body, bone = nil, rest = scaled(rootTemplate.CFrame:ToObjectSpace(template.CFrame)), role = "paint", gun = false })
+	table.insert(look.pieces, { part = body, bone = nil, rest = bodyRest, role = "paint", gun = false })
 
 	local centre = (MESH.ballCentre :: Vector3) * S
 	local function add(name: string, info: any, list: { Piece }, inBall: boolean)
