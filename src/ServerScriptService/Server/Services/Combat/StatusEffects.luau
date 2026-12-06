@@ -7,14 +7,15 @@
 	clock, deals the ticks and shows what is on.
 
 	Flow: a creature (Snakes' strikes poison) or a hold (Canines' latch,
-	      Tarantulas' cling) -> StatusEffects -> DamageChain.effectTick
+	      Tarantulas' cling) -> StatusEffects -> ticks through
+	      DamageChain.hurtPlayer (players) or DamageChain.effectTick (creatures)
 	Network: none of its own. A player's effects go to their HUD's
 	         "StatusEffects" bit (UiBridge.set, Shared/Screens/Hud); ticks
 	         on creatures go out as Results "tick" (DamageChain).
 
 	For other services (target = a Player or an Entities record):
 	  StatusEffects.apply(target, kind, options?)      -> whether it landed
-	      options = { stacks, duration, speed, by = Player? (who caused it) }
+	      options = { stacks, duration, by = Player? (who caused it) }
 	  StatusEffects.hold(target, kind, holder, speed?)  on until released;
 	      holder is any name unique to the cause ("Wolves", "Tarantula12")
 	  StatusEffects.release(target, kind, holder)
@@ -48,19 +49,17 @@ local StatusEffects = {}
 
 StatusEffects.Needs = { "DamageChain", "UiBridge" }
 
-export type Options = {
-	stacks: number?,
-	duration: number?,
-	speed: number?,
+export type Options = Status.Options & {
 	by: Player?, -- who caused it (credit for a creature's ticks)
 }
 
 type Entry = {
-	player: Player?,
-	record: any?, -- an Entities record
+	player: Player?, -- nil for a creature
 	model: Model, -- where SpeedScale and Stunned go
 	state: Status.State,
 	by: { [string]: Player }, -- by effect: who caused it (credit for its ticks)
+	speedScale: number?, -- the SpeedScale attribute as last set
+	stunned: boolean?, -- the Stunned attribute as last set
 	shown: string, -- the HUD lines last sent, as text ("" = none)
 }
 
@@ -69,7 +68,7 @@ local HUD = "StatusEffects" -- the HUD bit (Shared/Screens/Hud)
 
 local services -- every other service, by name (set in init)
 local entries: { [any]: Entry } = {} -- by Player or Entities record
-local stepper: RBXScriptConnection? = nil
+local snapshot: { any } = {} -- the targets one step walks, reused
 local sinceStep = 0
 
 local function isPlayer(target: any): boolean
@@ -85,20 +84,12 @@ local function check(target: any, kind: string?)
 	end
 end
 
-local function livingCharacter(player: Player): Model?
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid == nil or humanoid.Health <= 0 then
-		return nil
-	end
-	return character
-end
-
 -- The model effects can be on: a player's living character, a creature
 -- that is alive and targetable.
 local function reachableModel(target: any): Model?
 	if isPlayer(target) then
-		return livingCharacter(target)
+		local humanoid = services.DamageChain.livingHumanoid(target)
+		return if humanoid then humanoid.Parent :: Model else nil
 	end
 	if target.alive and target.model.Parent ~= nil then
 		return target.model
@@ -118,11 +109,13 @@ end
 local function show(entry: Entry, now: number)
 	local scale = Status.speedScale(entry.state, now)
 	local speedScale = if scale < 1 then scale else nil
-	if entry.model:GetAttribute("SpeedScale") ~= speedScale then
+	if entry.speedScale ~= speedScale then
+		entry.speedScale = speedScale
 		entry.model:SetAttribute("SpeedScale", speedScale)
 	end
 	local stunned = if Status.stunned(entry.state, now) then true else nil
-	if entry.model:GetAttribute("Stunned") ~= stunned then
+	if entry.stunned ~= stunned then
+		entry.stunned = stunned
 		entry.model:SetAttribute("Stunned", stunned)
 	end
 	local player = entry.player
@@ -147,7 +140,24 @@ local function drop(target: any, entry: Entry)
 	end
 end
 
+-- Deals one step's ticks: a player's through their armor rules (venom and
+-- fire go through it), a creature's as an effect tick.
+local function deal(target: any, entry: Entry, ticks: { [string]: number })
+	local player = entry.player
+	for kind, amount in ticks do
+		if player then
+			services.DamageChain.hurtPlayer(player, amount, Effects[kind].damageKind)
+		else
+			services.DamageChain.effectTick(target, kind, amount, entry.by[kind])
+		end
+	end
+end
+
 local function step(dt: number)
+	if next(entries) == nil then
+		sinceStep = 0
+		return
+	end
 	sinceStep += dt
 	if sinceStep < STEP then
 		return
@@ -155,11 +165,11 @@ local function step(dt: number)
 	sinceStep = 0
 	local now = time()
 	-- A snapshot: a tick can kill, and a death handler may touch the effects.
-	local targets = {}
+	table.clear(snapshot)
 	for target in entries do
-		table.insert(targets, target)
+		table.insert(snapshot, target)
 	end
-	for _, target in targets do
+	for _, target in snapshot do
 		local entry = entries[target]
 		if entry == nil then
 			continue
@@ -170,9 +180,7 @@ local function step(dt: number)
 		end
 		local ticks = Status.step(entry.state, now)
 		if ticks then
-			for kind, amount in ticks do
-				services.DamageChain.effectTick(target, kind, amount, entry.by[kind])
-			end
+			deal(target, entry, ticks)
 		end
 		if entries[target] ~= entry then
 			continue -- dropped while its ticks landed
@@ -183,37 +191,26 @@ local function step(dt: number)
 			show(entry, now)
 		end
 	end
-	if next(entries) == nil and stepper then
-		stepper:Disconnect()
-		stepper = nil
-	end
 end
 
--- The target's entry, made if it is reachable; nil if it isn't.
-local function entryFor(target: any): Entry?
-	local model = reachableModel(target)
+-- The target's entry on `model` (its reachable model), made if it has none.
+local function entryFor(target: any, model: Model): Entry
 	local entry = entries[target]
 	if entry and entry.model ~= model then
 		drop(target, entry) -- from an earlier life
 		entry = nil
 	end
-	if entry == nil and model ~= nil then
-		local player = if isPlayer(target) then target :: Player else nil
+	if entry == nil then
 		entry = {
-			player = player,
-			record = if player then nil else target,
+			player = if isPlayer(target) then target :: Player else nil,
 			model = model,
 			state = Status.new(),
 			by = {},
 			shown = "",
 		}
 		entries[target] = entry
-		if stepper == nil then
-			sinceStep = 0
-			stepper = RunService.Heartbeat:Connect(step)
-		end
 	end
-	return entry
+	return entry :: Entry
 end
 
 -- Puts `kind` on the target for its timer. Returns whether it landed (not
@@ -224,11 +221,10 @@ function StatusEffects.apply(target: any, kind: string, options: Options?): bool
 	if model == nil or model:FindFirstChildOfClass("ForceField") then
 		return false
 	end
-	local entry = entryFor(target) :: Entry
+	local entry = entryFor(target, model)
 	local now = time()
 	local wasOn = Status.isOn(entry.state, kind, now)
-	local rules = if options then { stacks = options.stacks, duration = options.duration, speed = options.speed } else nil
-	if not Status.apply(entry.state, kind, now, rules) then
+	if not Status.apply(entry.state, kind, now, options) then
 		return false
 	end
 	local by = options and options.by
@@ -243,10 +239,11 @@ end
 -- `speed` of their speed. Cheap to call every frame.
 function StatusEffects.hold(target: any, kind: string, holder: string, speed: number?)
 	check(target, kind)
-	local entry = entryFor(target)
-	if entry == nil then
+	local model = reachableModel(target)
+	if model == nil then
 		return
 	end
+	local entry = entryFor(target, model)
 	local now = time()
 	if Status.hold(entry.state, kind, holder, now, speed) then
 		show(entry, now)
@@ -293,6 +290,7 @@ function StatusEffects.init(registry)
 end
 
 function StatusEffects.start()
+	RunService.Heartbeat:Connect(step)
 	Players.PlayerRemoving:Connect(function(player)
 		entries[player] = nil -- leaving: nothing to show or reset
 	end)

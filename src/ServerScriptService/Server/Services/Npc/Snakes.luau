@@ -435,7 +435,7 @@ local function burnPuddles(now: number)
 		elseif now >= puddle.nextTick then
 			puddle.nextTick += puddle.tick
 			for _, player in playersNear(puddle.at, puddle.radius) do
-				services.DamageChain.effectTick(player, "Poison", puddle.damage) -- venom: armor doesn't turn it
+				services.DamageChain.hurtPlayer(player, puddle.damage, "venom")
 			end
 		end
 	end

@@ -6,8 +6,9 @@
 	these with the time.
 
 	An effect is on while its timer runs or anything holds it. A hold lasts
-	as long as its cause, not a set time: a wolf hanging on a leg holds a
-	Slow until it lets go (Server Npc/Canines).
+	as long as its cause, not a set time, and may slow harder than the
+	effect's own `speed`: a wolf hanging on a leg holds a Slow until it lets
+	go (Server Npc/Canines).
 
 	  - An application renews the timer to the longer of what is left and its
 	    own duration, and adds its stacks up to maxStacks.
@@ -15,8 +16,8 @@
 	    that caused them already hurt): damage x stacks; a held one counts at
 	    least 1 stack. A tick that came due before a change counts at the
 	    stacks it had then.
-	  - Slows don't add up: the strongest one still running (each on its own
-	    timer) or held counts.
+	  - Slows don't add up: the strongest one on (a running timer or a hold)
+	    counts.
 	  - An effect with `immunity` can't land again while its timer runs, nor
 	    for `immunity` seconds after. Holds ignore immunity.
 ]]
@@ -29,13 +30,9 @@ local Status = {}
 -- poison ticking every second deals 6 ticks however the clock rounds.
 local EDGE = 1e-6
 
--- One timed application's slow: the share of speed it leaves, until when.
-export type Slow = { share: number, ends: number }
-
 export type Effect = {
 	stacks: number, -- the timer's stacks
 	ends: number, -- when the timer runs out (a hold can outlast it)
-	slows: { Slow }, -- timed slows: none both weaker than and ending no later than another
 	holds: { [string]: number }, -- who holds it on -> the share of speed they leave
 	nextTick: number?, -- damage effects: when the next tick is due
 }
@@ -49,7 +46,6 @@ export type State = {
 export type Options = {
 	stacks: number?, -- default 1
 	duration: number?, -- default the effect's own
-	speed: number?, -- default the effect's own (a harder slow than usual)
 }
 
 -- One plate of the HUD's StatusEffects bit (Shared/Screens/Hud).
@@ -57,7 +53,10 @@ export type Line = { name: string, stacks: number, seconds: number? }
 
 for kind, def in StatusEffects do
 	assert(def.duration > 0 and def.maxStacks >= 1, `StatusEffects.{kind}: duration and maxStacks must be positive`)
-	assert((def.tick == nil) == (def.damage == nil), `StatusEffects.{kind}: tick and damage go together`)
+	assert(
+		(def.tick == nil) == (def.damage == nil) and (def.tick == nil) == (def.damageKind == nil),
+		`StatusEffects.{kind}: tick, damage and damageKind go together`
+	)
 	assert(def.tick == nil or def.tick > 0, `StatusEffects.{kind}: tick must be positive`)
 	assert(def.speed == nil or (def.speed >= 0 and def.speed <= 1), `StatusEffects.{kind}: speed is a share, 0 to 1`)
 end
@@ -68,6 +67,10 @@ local function defOf(kind: string): StatusEffects.Def
 		error(`Status: no status effect '{kind}' (Shared/Tables/StatusEffects)`, 3)
 	end
 	return def
+end
+
+local function byOrder(a: string, b: string): boolean
+	return StatusEffects[a].order < StatusEffects[b].order
 end
 
 local function held(effect: Effect): boolean
@@ -103,10 +106,6 @@ local function settle(state: State, kind: string, effect: Effect, now: number)
 	effect.nextTick = nextTick
 end
 
-local function fresh(def: StatusEffects.Def, now: number): Effect
-	return { stacks = 0, ends = now, slows = {}, holds = {}, nextTick = if def.tick then now + def.tick else nil }
-end
-
 -- The effect of `kind` with its due ticks settled, started afresh if it isn't on.
 local function live(state: State, kind: string, def: StatusEffects.Def, now: number): Effect
 	local effect = state.effects[kind]
@@ -116,22 +115,9 @@ local function live(state: State, kind: string, def: StatusEffects.Def, now: num
 			return effect
 		end
 	end
-	effect = fresh(def, now)
+	effect = { stacks = 0, ends = now, holds = {}, nextTick = if def.tick then now + def.tick else nil }
 	state.effects[kind] = effect
 	return effect
-end
-
--- Keeps only the slows that can still be the strongest one running.
-local function addSlow(slows: { Slow }, share: number, ends: number, now: number)
-	for i = #slows, 1, -1 do
-		local slow = slows[i]
-		if slow.ends <= now or (slow.share >= share and slow.ends <= ends) then
-			table.remove(slows, i)
-		elseif slow.share <= share and slow.ends >= ends then
-			return -- already covered by one at least as strong and as long
-		end
-	end
-	table.insert(slows, { share = share, ends = ends })
 end
 
 function Status.new(): State
@@ -143,10 +129,8 @@ function Status.apply(state: State, kind: string, now: number, options: Options?
 	local def = defOf(kind)
 	local stacks = options and options.stacks or 1
 	local duration = options and options.duration or def.duration
-	local speed = options and options.speed or def.speed
 	assert(stacks >= 1 and stacks % 1 == 0, `Status.apply: stacks must be a whole number from 1 (got {stacks})`)
 	assert(duration > 0, `Status.apply: duration must be positive (got {duration})`)
-	assert(speed == nil or (speed >= 0 and speed <= 1), `Status.apply: speed is a share, 0 to 1 (got {speed})`)
 	if (state.immuneUntil[kind] or -math.huge) > now then
 		return false
 	end
@@ -157,9 +141,6 @@ function Status.apply(state: State, kind: string, now: number, options: Options?
 	end
 	effect.stacks = math.min(def.maxStacks, effect.stacks + stacks)
 	effect.ends = math.max(effect.ends, now + duration)
-	if speed then
-		addSlow(effect.slows, speed, now + duration, now)
-	end
 	if def.immunity then
 		state.immuneUntil[kind] = effect.ends + def.immunity
 	end
@@ -224,13 +205,6 @@ function Status.step(state: State, now: number): ({ [string]: number }?, boolean
 		if not isOn(effect, now) then
 			state.effects[kind] = nil
 			woreOff = true
-			continue
-		end
-		local slows = effect.slows
-		for i = #slows, 1, -1 do
-			if slows[i].ends <= now then
-				table.remove(slows, i)
-			end
 		end
 	end
 	for kind, untilTime in state.immuneUntil do
@@ -259,11 +233,10 @@ end
 -- The share of their speed the target keeps (1: not slowed, 0: rooted).
 function Status.speedScale(state: State, now: number): number
 	local scale = 1
-	for _, effect in state.effects do
-		for _, slow in effect.slows do
-			if slow.ends > now then
-				scale = math.min(scale, slow.share)
-			end
+	for kind, effect in state.effects do
+		local speed = StatusEffects[kind].speed
+		if speed and effect.ends > now then
+			scale = math.min(scale, speed)
 		end
 		for _, share in effect.holds do
 			scale = math.min(scale, share)
@@ -291,9 +264,7 @@ function Status.lines(state: State, now: number): { Line }
 			table.insert(kinds, kind)
 		end
 	end
-	table.sort(kinds, function(a, b)
-		return StatusEffects[a].order < StatusEffects[b].order
-	end)
+	table.sort(kinds, byOrder)
 	local lines: { Line } = {}
 	for _, kind in kinds do
 		local effect = state.effects[kind]

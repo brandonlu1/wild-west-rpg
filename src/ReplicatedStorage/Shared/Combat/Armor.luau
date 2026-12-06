@@ -11,13 +11,17 @@
 	  armor   0     3    6    10   20   40
 	  taken   100%  87%  77%  67%  50%  33%
 
-	Poison and burning ticks and venom puddles skip armor (it turns blows,
-	not venom or fire).
+	Each hit has a kind: armor turns a "blow" (bites, claws, bullets, Brands),
+	not "venom" (poison, snake spit puddles) or "fire" (burning).
 ]]
 
 local Armor = {}
 
+export type Kind = "blow" | "venom" | "fire"
+
 Armor.HALF = 20 -- armor points that halve every blow
+
+local TURNS: { [string]: boolean } = { blow = true, venom = false, fire = false } -- which kinds armor turns
 
 -- The share of a blow that gets through `armor` points (1 with none).
 function Armor.share(armor: number): number
@@ -27,12 +31,17 @@ function Armor.share(armor: number): number
 	return Armor.HALF / (Armor.HALF + armor)
 end
 
--- The damage a blow of `damage` does through `armor` (0 for none or NaN).
-function Armor.taken(damage: number, armor: number): number
+-- The damage a hit of `damage` and `kind` (default "blow") does through
+-- `armor` (0 for none or NaN).
+function Armor.taken(damage: number, armor: number, kind: Kind?): number
+	local turned = TURNS[kind or "blow"]
+	if turned == nil then
+		error(`Armor.taken: no damage kind '{kind}'`, 2)
+	end
 	if damage ~= damage or damage <= 0 then
 		return 0
 	end
-	return damage * Armor.share(armor)
+	return if turned then damage * Armor.share(armor) else damage
 end
 
 return Armor

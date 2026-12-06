@@ -353,7 +353,7 @@ other players; only a Brand, below, hurts them).
 ## Armor and status effects
 
 Everything that hurts a player goes through `DamageChain.hurtPlayer`
-(creatures, NPC bullets, Brands). The character's `Armor` attribute (gear)
+(creatures, NPC bullets, Brands, venom puddles, status ticks). The character's `Armor` attribute (gear)
 turns part of each blow by `Shared/Combat/Armor.luau`: at 20 points a blow
 does half, and more armor always helps a little less, never to immunity.
 
@@ -363,8 +363,8 @@ ticks, holds, stun immunity) in `Shared/Combat/Status.luau`, and the server
 service `Combat/StatusEffects` running them. It sets `SpeedScale` and
 `Stunned` on the character or creature model, sends a player's effects to
 the HUD's Effects plates, and clears everything on death, respawn and
-leaving. Poison and burning ticks, and venom puddles, skip armor
-(`DamageChain.effectTick`).
+leaving. Armor turns only blows: poison and burning ticks and venom
+puddles (damage kinds "venom" and "fire") go through it.
 
 | Source today | Effect |
 | --- | --- |
