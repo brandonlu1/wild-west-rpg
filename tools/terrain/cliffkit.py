@@ -24,8 +24,11 @@ from rocklib import ellipsoid_planes as E
 
 APRON_SHARE = 0.42  # share of a cliff's height buried in its slope of fallen rock
 APRON_SLOPE_DEG = 34  # about the angle loose rock rests at
-APRON_SPREAD = 1.3  # an apron piece reaches about 1.3 x its run from the cliff foot (its slope plus talus)
 MIN_APRON_RUN = 8.0  # studs; less room than this and a ledge gets no slope
+APRON_SINK = 6.0  # studs a slope piece reaches under the ground or ledge it stands on
+APRON_TOP = 0.8  # a slope piece's top reaches this share of its run out from the cliff line
+APRON_RISE = (0.9, 1.05)  # a slope piece's height over its run, as a share of the resting slope's
+LEDGE_DIRECTIONS = 12  # directions a ledge is measured in round a scree cone
 CAP_LIP = 3.0  # studs a cap stands proud of its column's top: a lip, never a shelf
 COLUMN_SINK = 3.0  # studs a column's top sits under the cliff height (its centre is set this much low)
 FALLEN_SHOWING = 0.2  # a fallen block's centre sits this x its size above the slope: about 60% of it shows
@@ -120,51 +123,97 @@ def cliff_run(line, height, seed, back=0.0, y0=0.0, apron=True, profile=None, mi
     return out
 
 
+def slope_piece(top_x, top_z, h, seed, slope, at, yaw=0.0):
+    """One piece of a slope of fallen rock: a ten-sided prism whose sides lean out at the resting
+    slope, its top h - 2 above the ground at `at` and its foot APRON_SINK under it."""
+    x, y0, z = at
+    return Block(prism_planes(top_x, top_z, 10, seed, flare=-1.0 / slope, top=h / 2, bottom=-h / 2 - (APRON_SINK - 2)),
+                 (x, y0 + h / 2 - 2, z), (0, yaw, 0))
+
+
+def fallen_on(pieces, fallen, y0, height):
+    """Big fallen blocks dropped onto the real slope (ray-cast onto the pieces before the union: a
+    guessed slope either buried them or floated them); a block off every piece is left out."""
+    trees = [BVHTree.FromBMesh(piece.bm) for piece in pieces]
+    out = []
+    for x, z, sz, block_seed, rot in fallen:
+        hits = [tree.ray_cast(TB((x, y0 + height * 2, z)), TB((0, -1, 0))) for tree in trees]
+        tops = [lk.to_roblox(hit[0])[1] for hit in hits if hit[0] is not None]
+        if tops:
+            out.append(Block(E((sz * 1.2, sz * 0.8, sz), 12, block_seed, (0.86, 1.0), jitter=0.3, chips=2),
+                             (x, max(tops) + sz * FALLEN_SHOWING, z), rot))
+    return out
+
+
 def apron_blocks(line, height, seed, y0=0.0, share=APRON_SHARE, room=None, grain=1.0):
-    """The slope of fallen rock in front of a cliff: wide overlapping pieces, big fallen blocks
-    dropped onto the real slope (ray-cast onto the pieces before the union: a guessed slope either
-    buried them or floated them), talus at the foot."""
+    """The slope of fallen rock in front of a cliff: wide overlapping pieces, big fallen blocks on
+    the slope, talus at the foot. room(x, z, dx, dz): studs of ledge from (x, z) along (dx, dz),
+    for a cliff standing on a ledge (ledge_apron_blocks); none on open ground."""
+    if room is not None:
+        return ledge_apron_blocks(line, height, seed, y0, share, room, grain)
     rnd = random.Random(seed + 9000)
     apron_h = height * share
     slope = math.tan(math.radians(APRON_SLOPE_DEG))
     run = apron_h / slope
-    pieces, fallen, out = [], [], []
+    pieces, fallen = [], []
     for k, s in line.walk(lambda k: rnd.uniform(40, 60) * grain):
         x, z, nx, nz, yaw = line.at(s)
         w = rnd.uniform(110, 150) * grain
         if not line.closed:  # an open run's apron stops at its ends, so modules butt together cleanly
             w = min(w, 2 * min(s, line.length - s) + 40 * grain)
-        # on a ledge the slope shrinks to the ground it has, so it never juts past the cliff below
-        reach = run if room is None else min(run, room(x, z, nx, nz) / APRON_SPREAD)
-        if reach < MIN_APRON_RUN * grain:
-            continue
-        h = apron_h * (reach / run) * rnd.uniform(0.9, 1.05)
-        pieces.append(Block(prism_planes(w / 2, reach * 0.8, 10, seed + 600 + k, flare=-1.0 / slope, top=h / 2, bottom=-h / 2 - 4),
-                            (x, y0 + h / 2 - 2, z), (0, yaw + rnd.uniform(-6, 6), 0)))
+        h = apron_h * rnd.uniform(*APRON_RISE)
+        pieces.append(slope_piece(w / 2, run * APRON_TOP, h, seed + 600 + k, slope, (x, y0, z), yaw + rnd.uniform(-6, 6)))
         for j in range(rnd.randint(2, 3)):
-            r = rnd.uniform(0.25, 0.75) * reach
+            r = rnd.uniform(0.25, 0.75) * run
             fallen.append((x + nx * r + rnd.uniform(-10, 10) * grain, z + nz * r + rnd.uniform(-10, 10) * grain, rnd.uniform(7, 14) * grain,
                            seed + 700 + k * 4 + j, (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
-    out += pieces
-    trees = [BVHTree.FromBMesh(piece.bm) for piece in pieces]
-    for x, z, sz, block_seed, rot in fallen:
-        hits = [tree.ray_cast(TB((x, y0 + height * 2, z)), TB((0, -1, 0))) for tree in trees]
-        tops = [lk.to_roblox(hit[0])[1] for hit in hits if hit[0] is not None]
-        if not tops:
-            continue  # off the apron's edge: the talus below covers the foot
-        out.append(Block(E((sz * 1.2, sz * 0.8, sz), 12, block_seed, (0.86, 1.0), jitter=0.3, chips=2),
-                         (x, max(tops) + sz * FALLEN_SHOWING, z), rot))
+    out = pieces + fallen_on(pieces, fallen, y0, height)
     for k, s in line.walk(lambda k: rnd.uniform(9, 16) * grain):  # talus round the foot, half buried in the ground
         x, z, nx, nz, _ = line.at(s)
-        reach = run if room is None else min(run, room(x, z, nx, nz) / APRON_SPREAD)
-        if reach < MIN_APRON_RUN * grain:
-            continue
-        sz = rnd.uniform(3, 10) * grain * min(1.0, reach / run + 0.3)
-        r = reach * rnd.uniform(0.9, 1.25)
+        sz = rnd.uniform(3, 10) * grain
+        r = run * rnd.uniform(0.9, 1.25)
         out.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, seed + 4000 + k, (0.86, 1.0), jitter=0.35, chips=2),
                          (x + nx * r, y0 + sz * 0.25, z + nz * r),
                          (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
     return out
+
+
+def ledge_apron_blocks(line, height, seed, y0, share, room, grain):
+    """The scree on a ledge: round cones along the cliff foot, each sized so its foot (its widest
+    part, APRON_SINK under the ledge) stays on the ledge in every direction; fallen blocks and
+    talus only where they fit too. The open-ground pieces flared past a ledge and, laid straight
+    along a curving one, stuck out at their ends: flat undersides in the air (user, 2026-12-06)."""
+    rnd = random.Random(seed + 9000)
+    slope = math.tan(math.radians(APRON_SLOPE_DEG))
+    run = height * share / slope
+    rings = [(math.cos(a), math.sin(a)) for a in (2 * math.pi * i / LEDGE_DIRECTIONS for i in range(LEDGE_DIRECTIONS))]
+
+    def ledge_round(x, z):
+        return min(room(x, z, dx, dz) for dx, dz in rings)
+
+    # a cone of run `reach` spreads APRON_TOP * reach at its top, reach * rise more down to the
+    # ledge, and APRON_SINK / slope more to its foot
+    spread = APRON_TOP + APRON_RISE[1]
+    pieces, fallen, talus = [], [], []
+    for k, s in line.walk(lambda k: max(MIN_APRON_RUN, run * 0.5) * grain):
+        x, z, nx, nz, _ = line.at(s)
+        fits = ledge_round(x, z)
+        reach = min(run, (fits - APRON_SINK / slope) / spread)
+        if reach < MIN_APRON_RUN * grain:
+            continue
+        h = slope * reach * rnd.uniform(*APRON_RISE)
+        pieces.append(slope_piece(reach * APRON_TOP, reach * APRON_TOP, h, seed + 600 + k, slope, (x, y0, z)))
+        for j in range(rnd.randint(1, 2)):
+            r, sz = rnd.uniform(0.25, 0.7) * reach, rnd.uniform(5, 10) * grain * min(1.0, reach / run + 0.3)
+            if r + sz * 1.25 <= fits:  # the block's far side stays on the ledge
+                fallen.append((x + nx * r, z + nz * r, sz, seed + 700 + k * 4 + j,
+                               (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+        sz, r = rnd.uniform(3, 7) * grain * min(1.0, reach / run + 0.3), reach * rnd.uniform(1.0, 1.4)
+        if r + sz * 1.25 <= fits:
+            talus.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, seed + 4000 + k, (0.86, 1.0), jitter=0.35, chips=2),
+                               (x + nx * r, y0 + sz * 0.25, z + nz * r),
+                               (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
+    return pieces + fallen_on(pieces, fallen, y0, height) + talus
 
 
 # ---------------------------------------------------------------- closed shapes

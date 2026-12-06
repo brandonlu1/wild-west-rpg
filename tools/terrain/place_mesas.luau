@@ -11,8 +11,8 @@
 	   takes at most 20 MB a file), loaded once into ServerStorage.MesaKit as one Model per version.
 	   Its tiles sit at the glb's origin: the cliff line's centre, on the ground.
 	2. Each mesa: its version stretched per axis by the mesa's size over the version's
-	   (WorldMap.MesaVersions), turned by its yaw, stood on the lowest terrain under its cliff line so
-	   no side floats.
+	   (WorldMap.MesaVersions), turned by its yaw, and set so every vertex built to sit under the
+	   ground (read from its meshes) stays under the terrain: no cut bottom shows anywhere.
 	3. Collision is precise convex decomposition (the apron and the top can be walked), set again once
 	   the parts are in the DataModel. LevelOfDetail SLIM keeps mesas on the skyline past the
 	   streaming radius.
@@ -21,6 +21,7 @@
 
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
 local CollectionService = game:GetService("CollectionService")
+local AssetService = game:GetService("AssetService")
 local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -33,8 +34,7 @@ local MESA_ASSETS = { -- Model asset ids of art/rocks/Mesas_<version>.glb (uploa
 	LowButte = 87376795016358,
 }
 local TAG = "Mesa"
-local EDGE_SAMPLES = 32 -- ground rays round each cliff line
-local GROUND_SINK = 1 -- studs a mesa sits below the lowest ground under its edge
+local GROUND_SINK = 1 -- studs every buried vertex stays under the terrain
 local FIDELITY = Enum.CollisionFidelity.PreciseConvexDecomposition
 
 for version, id in MESA_ASSETS do
@@ -95,20 +95,48 @@ local terrainOnly = RaycastParams.new()
 terrainOnly.FilterType = Enum.RaycastFilterType.Include
 terrainOnly.FilterDescendantsInstances = { workspace.Terrain }
 
--- halfX, halfZ along the world axes, as WorldMap.Mesas gives them
-local function lowestGroundUnder(x: number, z: number, halfX: number, halfZ: number): (number, number)
-	local lowest, misses = math.huge, 0
-	for i = 1, EDGE_SAMPLES do
-		local a = 2 * math.pi * i / EDGE_SAMPLES
-		local px, pz = x + math.cos(a) * halfX, z + math.sin(a) * halfZ
-		local hit = workspace:Raycast(Vector3.new(px, 2000, pz), Vector3.new(0, -4000, 0), terrainOnly)
+-- Every vertex of a version built to sit at or under its ground line (y <= 0 about the glb origin), in
+-- the version's own space. Placement keeps all of them under the terrain: the pieces' bottoms are cut
+-- flat, so one left above a dip shows as a rock with a flat underside in the air (user, 2026-12-06).
+local function buriedVerts(template: Model): { Vector3 }
+	local pivot = template:GetPivot()
+	local buried = {}
+	for _, part in template:GetChildren() do
+		local mesh = AssetService:CreateEditableMeshAsync(Content.fromUri(part.MeshId))
+		local positions, lo, hi = {}, Vector3.one * math.huge, -Vector3.one * math.huge
+		for _, id in mesh:GetVertices() do
+			local p = mesh:GetPosition(id)
+			table.insert(positions, p)
+			lo, hi = lo:Min(p), hi:Max(p)
+		end
+		mesh:Destroy()
+		-- a MeshPart centres its mesh's box on its CFrame and stretches the box to its Size
+		local centre, toPart = (lo + hi) / 2, part.Size / (hi - lo)
+		for _, p in positions do
+			local v = pivot:PointToObjectSpace(part.CFrame:PointToWorldSpace((p - centre) * toPart))
+			if v.Y <= 0 then
+				table.insert(buried, v)
+			end
+		end
+	end
+	assert(#buried > 0, template.Name .. " has no vertex at or under its ground line")
+	return buried
+end
+
+-- The pivot height that keeps every buried vertex GROUND_SINK under the terrain, for a mesa turned by
+-- `frame` (at height 0) and stretched by `scale`; and how many vertices found no terrain under them.
+local function baseFor(buried: { Vector3 }, frame: CFrame, scale: Vector3): (number, number)
+	local base, misses = math.huge, 0
+	for _, v in buried do
+		local at = frame:PointToWorldSpace(Vector3.new(v.X * scale.X, 0, v.Z * scale.Z))
+		local hit = workspace:Raycast(Vector3.new(at.X, 2000, at.Z), Vector3.new(0, -4000, 0), terrainOnly)
 		if hit then
-			lowest = math.min(lowest, hit.Position.Y)
+			base = math.min(base, hit.Position.Y - v.Y * scale.Y)
 		else
 			misses += 1
 		end
 	end
-	return lowest, misses
+	return base - GROUND_SINK, misses
 end
 
 local kit = ServerStorage:FindFirstChild("MesaKit") or buildKit()
@@ -121,6 +149,7 @@ local folder = Instance.new("Folder")
 folder.Name = "Mesas"
 
 local report, problems = {}, {}
+local buriedByVersion = {}
 for name, m in WorldMap.Mesas do
 	if not m.model then
 		table.insert(report, name .. ": voxel mesa (no model yet)")
@@ -132,25 +161,28 @@ for name, m in WorldMap.Mesas do
 	assert(template, "MesaKit has no " .. m.model)
 	-- the generator's footprints are axis-aligned, so a mesa turns in quarter turns only
 	assert(m.yaw % 90 == 0, name .. ": yaw must be a multiple of 90")
-	local groundY, misses = lowestGroundUnder(m.x, m.z, m.halfX, m.halfZ)
-	if misses > 0 then
-		table.insert(problems, string.format("%s: %d of %d ground rays found no terrain", name, misses, EDGE_SAMPLES))
-	end
 	local model = template:Clone()
 	model.Name = name
 	-- WorldMap sizes run along the world axes; a version turned a quarter spans them the other way round
 	local quarter = (m.yaw / 90) % 2 == 1
 	local alongX = if quarter then m.halfZ else m.halfX
 	local alongZ = if quarter then m.halfX else m.halfZ
-	stretch(model, Vector3.new(alongX / version.halfX, m.height / version.height, alongZ / version.halfZ))
-	model:PivotTo(CFrame.new(m.x, groundY - GROUND_SINK, m.z) * CFrame.Angles(0, math.rad(m.yaw), 0))
+	local scale = Vector3.new(alongX / version.halfX, m.height / version.height, alongZ / version.halfZ)
+	stretch(model, scale)
+	local turn = CFrame.Angles(0, math.rad(m.yaw), 0)
+	buriedByVersion[m.model] = buriedByVersion[m.model] or buriedVerts(template)
+	local baseY, misses = baseFor(buriedByVersion[m.model], CFrame.new(m.x, 0, m.z) * turn, scale)
+	if misses > 0 then
+		table.insert(problems, string.format("%s: %d of %d ground rays found no terrain", name, misses, #buriedByVersion[m.model]))
+	end
+	model:PivotTo(CFrame.new(m.x, baseY, m.z) * turn)
 	model.LevelOfDetail = Enum.ModelLevelOfDetail.SLIM
 	model:SetAttribute("Version", m.model)
 	CollectionService:AddTag(model, TAG)
 	model.Parent = folder
 	local _, size = model:GetBoundingBox()
 	table.insert(report, string.format("%s: %s at (%.0f, %.0f, %.0f) yaw %d, %.0f x %.0f x %.0f studs", name, m.model,
-		m.x, groundY - GROUND_SINK, m.z, m.yaw, size.X, size.Y, size.Z))
+		m.x, baseY, m.z, m.yaw, size.X, size.Y, size.Z))
 end
 folder.Parent = workspace
 

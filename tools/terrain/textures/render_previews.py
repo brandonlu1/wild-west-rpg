@@ -142,7 +142,7 @@ SHORE_STEPS = (  # piece, end pieces, from and to degrees round the lake (path_t
 
 
 MODEL_SETS = {
-    "shore": [dict(spec, base="water") for k, (piece, ends, a0, a1, taper) in enumerate(SHORE_STEPS)
+    "shore": [spec for k, (piece, ends, a0, a1, taper) in enumerate(SHORE_STEPS)
               for spec in chain(piece, lake_shore_deg(a0, a1, -SHORE_INSET), toward_lake, seed=40 + k, ends=ends, taper=taper,
                                 glb=HEIGHTS_KIT)]
     + beach_stones(7),

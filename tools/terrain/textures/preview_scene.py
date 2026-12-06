@@ -19,7 +19,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Euler, Matrix, Vector
 
 ARGS = sys.argv[sys.argv.index("--") + 1:]
 # absolute: Blender resolves relative image paths against the .blend, not the shell
@@ -486,11 +486,28 @@ def is_piece(obj, piece):
     return obj.name == piece or (obj.name.startswith(piece + "_") and tail.isdigit())
 
 
-def water_level():
-    """The region's water surface (path_test.py lays it flat)."""
-    if not is_water.any():
-        raise ValueError("an asset asks for base 'water', but the region has no water")
-    return float(heights[is_water].min())
+BURIED_CLEARANCE = 1.0  # studs every vertex built to sit under the ground stays under the terrain
+
+
+def buried_base(parts, holder_matrix, sy):
+    """The holder height that keeps every vertex of the piece at or under its ground line (z <= 0 in
+    the piece) BURIED_CLEARANCE under the terrain. Kit bottoms are cut flat, so one left above a dip
+    shows as a rock with a flat underside in the air (user, 2026-12-06). holder_matrix: the holder's
+    turn and scale at height 0; sy: its scale up."""
+    hm = np.array(holder_matrix)
+    lows = []
+    for part in parts:
+        co = np.empty(len(part.data.vertices) * 3)
+        part.data.vertices.foreach_get("co", co)
+        mb = np.array(part.matrix_basis)
+        local = co.reshape(-1, 3) @ mb[:3, :3].T + mb[:3, 3]  # in the holder, before its turn and scale
+        buried = local[local[:, 2] <= 0.0]
+        if len(buried):
+            world = buried @ hm[:3, :3].T + hm[:3, 3]
+            lows.append(height_at(world[:, 0], -world[:, 1]) - buried[:, 2] * sy)
+    if not lows:
+        raise ValueError(f"{[p.name for p in parts]}: no vertex at or under the ground line")
+    return float(np.concatenate(lows).min()) - BURIED_CLEARANCE
 
 
 def place_asset(spec):
@@ -501,18 +518,21 @@ def place_asset(spec):
         raise ValueError(f"no piece {spec.get('piece')!r} in {spec['glb']}")
     holder = bpy.data.objects.new(spec.get("piece", Path(spec["glb"]).stem), None)
     scene.collection.objects.link(holder)
+    parts = []
     for obj in objs:
         copy = obj.copy()
         scene.collection.objects.link(copy)
         copy.hide_render = copy.hide_viewport = False
         copy.parent = holder  # the holder is still at the origin, so the copy keeps its place in the piece
+        parts.append(copy)
     sx, sy, sz = spec.get("scale", (1.0, 1.0, 1.0))
-    if spec.get("base") == "water":  # a shore cliff rises from the water, not from the bank's top
-        base = water_level() - 1.0
+    turn = Euler((0, 0, ROCK_KIT_TURN + spec.get("yaw", 0.0)))
+    if "base" in spec:
+        base = spec["base"]
     else:
-        base = spec["base"] if "base" in spec else ground_at(spec["x"], spec["z"]) - 1.0
+        base = buried_base(parts, Matrix.LocRotScale(Vector((spec["x"], -spec["z"], 0.0)), turn, Vector((sx, sz, sy))), sy)
     holder.location = (spec["x"], -spec["z"], base)
-    holder.rotation_euler = (0, 0, ROCK_KIT_TURN + spec.get("yaw", 0.0))
+    holder.rotation_euler = turn
     holder.scale = (sx, sz, sy)
 
 
