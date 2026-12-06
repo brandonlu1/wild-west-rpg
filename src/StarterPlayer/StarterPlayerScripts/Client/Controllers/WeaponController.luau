@@ -21,7 +21,10 @@
 
 	Burst Fire (Z) works the same way from the character's BurstAt: one shot
 	at each of Config.BurstFire.shotsAt, as the left hand fans the hammer in
-	the clip, from the pistol at the hip.
+	the clip, from the pistol at the hip, but only as many as the magazine
+	paid for (Gun.burstShots); the long gun's signature likewise
+	(LongGun.signatureShotsPaid). The magazine itself is the simulation's
+	(Movement.Gun, LongGun); the server checks it again (WeaponService).
 
 	The long gun (key 2, the rifle or the shotgun) works the same way from
 	LongFireAt and LongSigAt (Shared.Movement.LongGun), with its own numbers
@@ -46,7 +49,7 @@
 
 	To build:
 	  [ ] Recoil, and aim help on phones
-	  [ ] Tap the ammo counter to reload early; the signature move on its own button
+	  [ ] The signature move on its own button
 ]]
 
 local Players = game:GetService("Players")
@@ -56,7 +59,6 @@ local Workspace = game:GetService("Workspace")
 
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
-local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 
@@ -87,7 +89,7 @@ local function shoot(character: Model, propName: string, raised: boolean)
 	if camera == nil or root == nil or not root:IsA("BasePart") then
 		return
 	end
-	local gun = Guns.Peacekeeper
+	local gun = Movement.Gun.gun
 	local feel = FeelTuning.style == "feel"
 
 	-- The true aim: in "feel" the camera may be carrying shake or recoil.
@@ -235,8 +237,8 @@ local function updateLong(character: Model, now: number)
 	if sigAt and sigAt ~= lastSignature then
 		lastSignature = sigAt
 		if now - sigAt < 0.3 then
-			for _, at in spec.signatureShots do
-				table.insert(longDue, { at = sigAt + at, signature = true, raised = true })
+			for i = 1, Movement.LongGun.signatureShotsPaid(character) do
+				table.insert(longDue, { at = sigAt + spec.signatureShots[i], signature = true, raised = true })
 			end
 		end
 	end
@@ -287,8 +289,8 @@ local function update()
 	if burstAt and burstAt ~= lastBurst then
 		lastBurst = burstAt
 		if now - burstAt < 0.3 then
-			for _, at in Config.BurstFire.shotsAt do
-				table.insert(due, { at = burstAt + at, prop = "GunProp", raised = true })
+			for i = 1, Movement.Gun.burstShots(character) do
+				table.insert(due, { at = burstAt + Config.BurstFire.shotsAt[i], prop = "GunProp", raised = true })
 			end
 		end
 	end
