@@ -62,16 +62,17 @@ PAIRS = [
     ("Jump", "jump_anime", "AnimeJump", True, new.MOVEMENT, None, None,
      "The leap: the knee is already up on the first frame, so the take-off never reads.",
      "Leaves on the press frame in a stretched launch pose (legs long, toes pointed, pistols swept back) held 4 frames, then snaps into a bigger leap: the knee driven above the hip, the trailing leg long, the chest arched, the pistols swept back and up. The fall clip takes over at 0.31 s as before."),
-    ("Roll", "roll", "Roll", False, new.ACTION, OLD_ROLL_PUSH, NEW_ROLL_PUSH,
+    ("Roll", ("roll", "lunge_roll"), "Roll", False, new.ACTION, OLD_ROLL_PUSH, NEW_ROLL_PUSH,
      "A steady tumble, about 12 degrees a frame, on a push of 30 studs a second easing as 1 - t^2 over 0.6 s: the body is still sliding when it kneels.",
-     "Snaps into the dive and holds the stretch, whips into a fast tuck (about 18 degrees a frame), snaps into a held kneel at 0.40 s, then rises. The push peaks at 60 studs a second and falls as (1 - t)^1.25 over 0.45 s: the same 12 studs, 90% covered while tucked."),
+     "Lunge roll: a low lunge off the left foot into one straight superman line (about 0.85 studs up, held), the nose tipping down only as it falls, hands first at 0.23 s, then a diagonal shoulder roll at about 20 degrees a frame into a held kneel at 0.48 s. The push peaks at 60 studs a second and falls as (1 - t)^1.25 over 0.45 s: the same 12 studs, about 80% covered in the air."),
 ]
 
 clips = []
 for group, builder, base, loop, priority, old_ground, new_ground, old_desc, new_desc in PAIRS:
-    clips.append(clip(old, builder, name=f"{base} before", group=group, label="Before", desc=old_desc,
+    old_builder, new_builder = builder if isinstance(builder, tuple) else (builder, builder)
+    clips.append(clip(old, old_builder, name=f"{base} before", group=group, label="Before", desc=old_desc,
                       loop=loop, priority=priority, ground=old_ground))
-    clips.append(clip(new, builder, name=f"{base} after", group=group, label="After (rules)", desc=new_desc,
+    clips.append(clip(new, new_builder, name=f"{base} after", group=group, label="After (rules)", desc=new_desc,
                       loop=loop, priority=priority, ground=new_ground))
 clips.append(clip(new, "idle_anime", name="AnimeIdle", group="Base", label="Idle", desc="", loop=True,
                   priority=new.IDLE, ground=None))

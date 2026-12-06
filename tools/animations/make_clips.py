@@ -19,6 +19,7 @@ Timing follows the Anime look page: smooth cubic easing on walking and
 idling; held poses that snap (Constant easing) on the dash and the landing.
 Every clip bends elbows and knees.
 """
+import json
 import math
 import os
 import sys
@@ -319,29 +320,61 @@ def land():
     return [(0.0, squat, LINEAR, IN), (0.08, squat, CUBIC, OUT_), (0.3, settle, CUBIC, OUT_)]
 
 
-# Hip height (LowerTorso y, studs) for each Roll keyframe, measured in Studio so
-# the lowest point of the body touches the ground at every key. Re-measure if
-# the roll poses below change; with the list empty the hips stay at 0.
-# With these the body stays within 0.25 studs of the ground for the whole clip.
-ROLL_GROUND_Y = [0.04, -0.05, 0.52, -0.06, -0.44, -1.13, -1.30, -1.31, -0.53, -0.74, -0.18, -0.01]
+# --- ground fitting -------------------------------------------------------------
+# Forward kinematics on the measured R15 rig (weapons/rig_r15.json, the same
+# rig weapons/common.fk uses), so a clip can put the lowest point of the body
+# exactly on the ground, or a set height above it, at every key.
+RIG_R15_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "weapons", "rig_r15.json")
+with open(RIG_R15_FILE, encoding="utf-8") as _rig_file:
+    RIG_R15 = json.load(_rig_file)
+FK_PARTS = ["LowerTorso", "UpperTorso", "Head",
+            "RightUpperArm", "RightLowerArm", "RightHand", "LeftUpperArm", "LeftLowerArm", "LeftHand",
+            "RightUpperLeg", "RightLowerLeg", "RightFoot", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot"]
+BOX_CORNERS = [(sx, sy, sz) for sx in (-0.5, 0.5) for sy in (-0.5, 0.5) for sz in (-0.5, 0.5)]
 
 
-def roll():
-    """Forward shoulder roll: a dive that leads with the right shoulder, a tight
-    tucked roll diagonally across the back (right shoulder to left hip) with
-    the head tucked to the left, up onto one knee, then stand.
+def lowest_point(pose):
+    """The lowest y (root space) of any body part's box for `pose`."""
+    frames = {"HumanoidRootPart": ([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], [0.0, 0.0, 0.0])}
+    low = math.inf
+    for part in FK_PARTS:
+        joint = RIG_R15["joints"][part]
+        R0, p0 = frames[joint["p0"]]
+        v = tuple(pose.get(part, ZERO)) + (0.0,) * (6 - len(pose.get(part, ZERO)))
+        Rt = matrix(v[0], v[1], v[2])
+        back = _apply(Rt, [-c for c in joint["c1"]])
+        local = [joint["c0"][k] + v[3 + k] + back[k] for k in range(3)]
+        R = _mul(R0, Rt)
+        p = [p0[k] + d for k, d in enumerate(_apply(R0, local))]
+        frames[part] = (R, p)
+        size = RIG_R15["parts"][part]["size"]
+        for corner in BOX_CORNERS:
+            offset = _apply(R, [corner[k] * size[k] for k in range(3)])
+            low = min(low, p[1] + offset[1])
+    return low
 
-    Timing (2026-12-06, anime movement rules): the dive is reached by 0.06 s,
-    the tucked spin runs about 18 degrees a frame (was 12, a steady tumble
-    that read as a ragdoll) and the shoulder-to-hip contact is done by 0.29 s,
-    up on one knee at 0.40, so the run-out at Config.Roll.runOutAt (0.45)
-    comes after the roll, not during it. Poses are unchanged, so
-    ROLL_GROUND_Y still fits every key.
-    The whole body turns once around the hips: `spin` is (turn, yaw, tilt) on
-    LowerTorso, applied as tilt, then yaw, then the forward turn (0 to -360).
-    Yaw + brings the right shoulder forward so it meets the ground first; tilt +
-    is a lean to the left, which drops the right shoulder once upside down."""
 
+def sit_on_ground(pose, clearance=0.0):
+    """`pose` with LowerTorso moved up or down so its lowest point is `clearance` studs above the ground."""
+    lt = tuple(pose["LowerTorso"]) + (0.0,) * (6 - len(pose["LowerTorso"]))
+    level = dict(pose, LowerTorso=(lt[0], lt[1], lt[2], lt[3], 0.0, lt[5]))
+    lift = RIG_GROUND + clearance - lowest_point(level)
+    return dict(pose, LowerTorso=(lt[0], lt[1], lt[2], lt[3], lift, lt[5]))
+
+
+# --- the roll -----------------------------------------------------------------
+# Lunge roll (user, 2026-12-06: "maybe the roll becomes a lunge roll?"). A dive
+# roll in the anime way (see the anime-movement-animation skill): a low lunge
+# in one straight superman line, the nose tipping down only as it falls, the
+# hands landing first, then a diagonal shoulder roll that comes up running.
+# The lift into the air is in the clip only; the character's physics and
+# hitboxes stay on the ground and the push (Config.Roll) is unchanged: it has
+# covered about 80% of its 12 studs by the hand plant at 0.23 s.
+LUNGE_APEX = 0.85  # studs between the body's lowest point and the ground at the top of the lunge
+LUNGE_FALLING = 0.45  # the same as the nose tips down
+
+
+def lunge_roll():
     def body(spin, waist, head, r_leg, l_leg, r_arm, l_arm):
         return {
             "LowerTorso": P(rx=spin[0], ry=spin[1], rz=spin[2]),
@@ -355,53 +388,44 @@ def roll():
     tuck_leg = (115, -125, 10)
     wrap_arm = (40, -45, 90)  # right arm swept under and across the belly
     hug_arm = (75, 5, 80)  # left arm around the knees
+    # time, pose, clearance (None: a tumble key, sitting on the ground), easing to the next key
     stations = [
-        # time, pose: spin, waist (curl, twist), head (nod, turn, tilt), right leg, left leg, right arm, left arm
-        # wind-up crouch, right arm starting to reach across
-        (0.00, body((-12, 10, 0), (-15, 5), (5, 0, 0), (18, -30, 12), (18, -30, 12), (20, -10, 25), (-25, -6, 15))),
-        # dive: right shoulder leads, right arm sweeps under, left hand plants, head starts tucking left
-        (0.06, body((-70, 32, -8), (-24, 12), (-28, 22, 14), (35, -15, -30), (75, -70, 0), (75, -32, 45), (115, -8, 20))),
+        # coil: deep lunge on the right leg, the left pushing, arms swung back (the push is already moving)
+        (0.00, body((-30, 0, 0), (-10, 0), (20, 0, 0), (70, -95, 15), (-20, -35, -30), (-45, 10, 20), (-45, -10, 20)), 0.0, CUBIC, OUT_),
+        # launch: driven off the left foot, arms thrown forward, eyes ahead
+        (0.05, body((-62, 0, 0), (-6, 0), (45, 0, 0), (20, -20, -30), (-30, -5, -45), (150, 12, 10), (150, -12, 10)), 0.0, CUBIC, OUT_),
+        # the lunge: one straight line from fingertips to pointed toes, held
+        (0.11, body((-84, 0, 0), (-2, 0), (62, 0, 0), (-4, -12, -45), (-10, -8, -48), (172, 10, 4), (172, -10, 4)), LUNGE_APEX, CUBIC, IN),
+        # still flying, the nose tipping down as it falls, heels lifting
+        (0.18, body((-98, 0, 0), (-4, 0), (55, 0, 0), (0, -18, -45), (-6, -12, -45), (168, 10, 10), (168, -10, 10)), LUNGE_FALLING, LINEAR, IN),
+        # hands first: arms reaching for the ground, chin coming down
+        (0.23, body((-112, 0, 0), (-12, 0), (25, 0, 0), (12, -40, -40), (4, -30, -40), (150, 14, 30), (150, -14, 30)), 0.0, CUBIC, OUT_),
+        # the elbows give and the right shoulder turns under for the diagonal roll
+        (0.26, body((-130, 20, 18), (-30, 8), (-40, 15, 25), (70, -90, 0), (55, -80, 0), (95, -25, 85), (110, -8, 60)), 0.0, LINEAR, IN),
         # upside down on the right shoulder, tucked
-        (0.15, body((-160, 42, 38), (-46, 10), (-72, 28, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm)),
-        # across the back toward the left hip, chin still hard on the chest
-        (0.22, body((-250, 34, 28), (-46, 6), (-72, 20, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm)),
+        (0.29, body((-160, 42, 38), (-46, 10), (-72, 28, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm), None, LINEAR, IN),
+        # across the back toward the left hip
+        (0.35, body((-250, 34, 28), (-46, 6), (-72, 20, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm), None, LINEAR, IN),
         # feet come under, body squaring up
-        (0.29, body((-325, 14, 4), (-35, 0), (-10, 5, 0), (100, -115, 5), (105, -110, 10), (50, 5, 40), (30, -25, 30))),
-        # one knee, hand planted: the hips tip 15 degrees past upright (-375) and the waist folds
-        (0.40, body((-375, 0, 0), (-50, 0), (50, 0, 0), (10, -105, -35), (100, -95, 10), (60, 10, 5), (-20, -40, 35))),
+        (0.41, body((-325, 14, 4), (-35, 0), (-10, 5, 0), (100, -115, 5), (105, -110, 10), (50, 5, 40), (30, -25, 30)), None, CUBIC, OUT_),
+        # one knee, hand planted, held a beat
+        (0.48, body((-375, 0, 0), (-50, 0), (50, 0, 0), (10, -105, -35), (100, -95, 10), (60, 10, 5), (-20, -40, 35)), 0.0, CUBIC, IN),
         # standing, knees soft
-        (0.70, body((-360, 0, 0), (-4, 0), (0, 0, 0), (8.4, -14, 5.6), (8.4, -14, 5.6), (0, 0, 0), (0, 0, 0))),
+        (0.70, body((-360, 0, 0), (-4, 0), (0, 0, 0), (8.4, -14, 5.6), (8.4, -14, 5.6), (0, 0, 0), (0, 0, 0)), 0.0, CUBIC, OUT_),
     ]
 
     def halfway(a, b):
         return {joint: tuple((u + v) / 2 for u, v in zip(a[joint], b[joint])) for joint in a}
 
     keys = []
-    for i, (time, pose) in enumerate(stations):
-        keys.append((time, pose))
-        if 1 <= i < len(stations) - 1:  # an extra key mid-spin keeps the body on the ground between stations
-            next_time, next_pose = stations[i + 1]
-            keys.append(((time + next_time) / 2, halfway(pose, next_pose)))
-
-    # Anime timing by easing alone, so the key count (and ROLL_GROUND_Y) stays:
-    # snap into the dive, hold the stretched dive and then whip into the tuck,
-    # spin at full speed, snap into the kneel and hold it, then rise.
-    easing = {
-        0: (CUBIC, OUT_),  # coil -> dive: snap
-        1: (CUBIC, IN),  # dive held, then accelerating into the tuck
-        8: (CUBIC, OUT_),  # into the kneel: snap and settle
-        9: (CUBIC, IN),  # the kneel held, then up
-        10: (CUBIC, OUT_),
-        11: (CUBIC, OUT_),
-    }
-    out = []
-    for i, (time, pose) in enumerate(keys):
-        hips = ROLL_GROUND_Y[i] if len(ROLL_GROUND_Y) == len(keys) else 0.0
-        rx, ry, rz = pose["LowerTorso"][:3]
-        pose = dict(pose, LowerTorso=(rx, ry, rz, 0.0, hips, 0.0))
-        style, direction = easing.get(i, (LINEAR, IN))
-        out.append((time, pose, style, direction))
-    return out
+    for i, (time, pose, clearance, style, direction) in enumerate(stations):
+        keys.append((time, sit_on_ground(pose, clearance or 0.0), style, direction))
+        # Mid-tumble, an extra key on the ground keeps the body from sinking or
+        # floating between the stations of the spin.
+        if clearance is None and i + 1 < len(stations):
+            next_time, next_pose = stations[i + 1][0], stations[i + 1][1]
+            keys.append(((time + next_time) / 2, sit_on_ground(halfway(pose, next_pose)), LINEAR, IN))
+    return keys
 
 
 ACTION2, ACTION3, ACTION4 = 3, 4, 5
@@ -4434,7 +4458,7 @@ CLIPS = [
     ("RunAnime", run_anime(), True, MOVEMENT, None),
     ("Aim", aim(), True, ACTION2, AIM_JOINTS),
     ("Fire", fire(), False, ACTION3, FIRE_JOINTS),
-    ("Roll", roll(), False, ACTION, None),
+    ("Roll", lunge_roll(), False, ACTION, None),
     ("Idle", idle(), True, IDLE, None),
     ("Walk", walk(), True, MOVEMENT, None),
     ("Run", run(), True, MOVEMENT, None),
