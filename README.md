@@ -352,6 +352,32 @@ it; each hit rolls 8% either side. Hitboxes are fixed boxes, not body parts:
 reloads, no lag rewind and no player-versus-player yet (bullets pass through
 other players; only a Brand, below, hurts them).
 
+## Armor and status effects
+
+Everything that hurts a player goes through `DamageChain.hurtPlayer`
+(creatures, NPC bullets, Brands, venom puddles, status ticks). The character's `Armor` attribute (gear)
+turns part of each blow by `Shared/Combat/Armor.luau`: at 20 points a blow
+does half, and more armor always helps a little less, never to immunity.
+
+Poison, burning, stun and slow are one system for players and creatures:
+numbers in `Shared/Tables/StatusEffects.luau`, rules (stacking, renewing,
+ticks, holds, stun immunity) in `Shared/Combat/Status.luau`, and the server
+service `Combat/StatusEffects` running them. It sets `SpeedScale` and
+`Stunned` on the character or creature model, sends a player's effects to
+the HUD's Effects plates, and clears everything on death, respawn and
+leaving. Armor turns only blows: poison and burning ticks and venom
+puddles (damage kinds "venom" and "fire") go through it.
+
+| Source today | Effect |
+| --- | --- |
+| A rattlesnake's bite or lunge (`Npc/Snakes`) | 1 stack of Poison |
+| Wolves hanging on (`Npc/Canines`), a tarantula clinging (`Npc/Tarantulas`) | a held Slow while attached; the strongest counts |
+
+Stun and burning have no source yet. Not built: movement and weapons
+honouring `Stunned` (a stun only roots a player today), creature AIs
+honouring `SpeedScale`/`Stunned`, icons and coloured tick numbers.
+Tests: `dev/Tests/Cases/Armor_Test`, `Status_Test`.
+
 ## Brands (the ultimate)
 
 A Brand is the player's ultimate, on Q (gamepad L1, or its hotbar slot on
@@ -381,7 +407,7 @@ pistols were out, so it keeps turning the camera.
 | The press, the rise, the hover, the spin and the cooldown, inside the simulation on the server and the predicting client. State is in attributes on the character (`BrandStart`, `BrandFloor`, `BrandYaw`, `BrandLock`) | `Movement/Brand.luau` |
 | The shared push gets vertical force while a Brand is under way, so it can hold the body in the air; the Brand blocks the other moves | `Movement/init.luau` |
 | The lift-off pose and the spin pose, on the top animation layer (Action4) | `Movement/Animate`, clips `DustDevilRise` and `DustDevilSpin` |
-| Each shot as it comes due: NPCs through `DamageChain`, other players by health; then `Results` "brandShot" with the targets reached | `BrandService` |
+| Each shot as it comes due: NPCs through `DamageChain`, other players through `DamageChain.hurtPlayer` (armor); then `Results` "brandShot" with the targets reached | `BrandService` |
 | The spray of tracers, tracers to the targets, the hotbar slot with its cooldown | `BrandController` |
 | Wind ribbons, dust, the lift-off ring, the border at the radius and the light | `BrandController/DustDevilArt` |
 
@@ -793,9 +819,8 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 
 **Not built yet:**
 
-- [ ] DamageChain armor step reading the `Armor` attribute (players' damage
-      is applied in PlayerHitboxes, BrandService and Scorpions; other
-      sessions are changing those files)
+- [x] DamageChain armor step reading the `Armor` attribute (see "Armor and
+      status effects")
 - [ ] WeaponService reading `Sidearm`/`LongGun` instead of the fixed pistols
 - [x] Gear and looks shown on the avatar: hats and boots (see "Worn gear")
 - [ ] Looks for tops and pants (Work Shirt, Denim Trousers, Trail Duster)

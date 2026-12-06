@@ -26,8 +26,8 @@
 	target (user 2026-12-02: they walked sideways and backwards).
 
 	Kinds, timings and points are Shared.Monsters.Canine; devices draw from
-	the same numbers (Client CanineRenderer). Players take damage straight
-	off the Humanoid; a ForceField blocks it.
+	the same numbers (Client CanineRenderer). Players take damage through
+	DamageChain.hurtPlayer (their armor turns part); a ForceField blocks it.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -44,7 +44,7 @@ local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
 local Canines = {}
 
-Canines.Needs = { "Entities", "PlayerHitboxes" }
+Canines.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects" }
 
 local COYOTES = 4
 local WOLVES = 3
@@ -69,6 +69,8 @@ local PEEL = math.rad(55) -- it peels off this far to one side of straight away 
 local ATTACK_GAP = { 1.2, 2.4 } -- seconds a wolf circles before it darts back in
 local DART_FOR = 2 -- seconds a dart may take before it gives up and circles again
 local HOWL_GAP = { 14, 20 }
+local LATCH_HOLD = "Wolves" -- the StatusEffects holder name of the latch's Slow
+local PACK_LATCH = 0.7 -- two or more wolves on one player slow them this much more than one
 local TURN_RATE = 6
 local CALM = 8
 local THINK = 1 / 8
@@ -215,11 +217,9 @@ local function livingRoot(player: Player): (BasePart?, Humanoid?)
 	return root, humanoid
 end
 
+-- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
-	local _, humanoid = livingRoot(player)
-	if humanoid then
-		humanoid:TakeDamage(amount)
-	end
+	services.DamageChain.hurtPlayer(player, amount)
 end
 
 local function playersNear(point: Vector3, radius: number): { Player }
@@ -331,7 +331,8 @@ end
 
 -- Latching ----------------------------------------------------------------
 
--- A player's speed while wolves hang on them: LATCH.slow for one, less for more.
+-- A player's speed while wolves hang on them: LATCH.slow for one, less for
+-- more. One hold for the whole pack, so the count sets its strength.
 local function updateSlow(player: Player)
 	local count = 0
 	for _, other in npcs do
@@ -339,9 +340,10 @@ local function updateSlow(player: Player)
 			count += 1
 		end
 	end
-	local character = player.Character
-	if character then
-		character:SetAttribute("SpeedScale", if count == 0 then nil elseif count == 1 then Canine.LATCH.slow else Canine.LATCH.slow * 0.7)
+	if count == 0 then
+		services.StatusEffects.release(player, "Slow", LATCH_HOLD)
+	else
+		services.StatusEffects.hold(player, "Slow", LATCH_HOLD, if count == 1 then Canine.LATCH.slow else Canine.LATCH.slow * PACK_LATCH)
 	end
 end
 

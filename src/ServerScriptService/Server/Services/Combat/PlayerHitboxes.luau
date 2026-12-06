@@ -14,9 +14,9 @@
 	which hits them and everything Default does.
 
 	A hit goes through Projectiles (Projectiles.addHitboxOwner), with the same
-	damage falloff and headshot rule as any bullet, and takes health off the
-	player's Humanoid: Roblox's own health bar shows it, and at zero the
-	character dies and respawns as usual.
+	damage falloff and headshot rule as any bullet, and hurts the player
+	through DamageChain.hurtPlayer (their armor turns part): Roblox's own
+	health bar shows it, and at zero the character dies and respawns as usual.
 
 	To build:
 	  [ ] Players as Entities records (EffectsHud feedback, PvP zone rules), at
@@ -30,7 +30,7 @@ local Workspace = game:GetService("Workspace")
 
 local PlayerHitboxes = {}
 
-PlayerHitboxes.Needs = { "Projectiles" }
+PlayerHitboxes.Needs = { "Projectiles", "DamageChain" }
 
 PlayerHitboxes.GROUP = "PlayerHitbox"
 PlayerHitboxes.BULLET_GROUP = "NpcBullet"
@@ -101,7 +101,7 @@ function PlayerHitboxes.find(part: Instance): (any, string?)
 end
 
 local function hit(hit: { [string]: any })
-	hit.target.humanoid:TakeDamage(hit.damage)
+	services.DamageChain.hurtPlayer(hit.target.player, hit.damage)
 end
 
 -- Every player's character: an NPC bullet flies through the body parts and

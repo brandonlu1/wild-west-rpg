@@ -32,7 +32,7 @@ local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Fight = {}
 
-Fight.Needs = { "Entities", "PlayerHitboxes" }
+Fight.Needs = { "Entities", "PlayerHitboxes", "DamageChain" }
 
 local ARENA = Armadillo.ARENA
 local WK = Armadillo.WALK
@@ -219,11 +219,9 @@ local function livingRoot(player: Player): (BasePart?, Humanoid?)
 	return root, humanoid
 end
 
+-- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
-	local _, humanoid = livingRoot(player)
-	if humanoid then
-		humanoid:TakeDamage(amount)
-	end
+	services.DamageChain.hurtPlayer(player, amount)
 end
 
 -- Throws the player (Movement.Knock); `push` is flat, studs a second.
