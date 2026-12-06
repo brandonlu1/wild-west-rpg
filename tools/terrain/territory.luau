@@ -185,6 +185,8 @@ end
 
 -- what the current chunk can touch (cullFor sets it; ALL, below, covers the whole map)
 local F
+-- sample() sets it: ground() leaves the town sites and Dustwater's footprint natural
+local TOWNS_NATURAL = false
 
 -- ---------------------------------------------------------------- biomes
 -- User, 2026-12-04: "lets make the map biomes more dynamic instead of a 3x3
@@ -780,22 +782,24 @@ local function ground(x, z)
 			end
 		end
 	end
-	-- Town pads
-	for _, p in F.pads do
-		local d = math.sqrt((x - p[2][1]) ^ 2 + (z - p[2][2]) ^ 2)
-		if d < p[3] + 220 and p.h then
-			h = lerp(h, p.h, ss(p[3] + 220, p[3], d))
-			if d < p[3] then
-				top, fixedTop = if noise(x / 40, z / 40, 18.8) > 0.1 then GROUND else SAND, true
+	if not TOWNS_NATURAL then
+		-- Town pads
+		for _, p in F.pads do
+			local d = math.sqrt((x - p[2][1]) ^ 2 + (z - p[2][2]) ^ 2)
+			if d < p[3] + 220 and p.h then
+				h = lerp(h, p.h, ss(p[3] + 220, p[3], d))
+				if d < p[3] then
+					top, fixedTop = if noise(x / 40, z / 40, 18.8) > 0.1 then GROUND else SAND, true
+				end
 			end
 		end
-	end
-	-- Dustwater's footprint (wins over everything above)
-	local fd = rectDist(x, z, DUSTWATER)
-	if fd < DUSTWATER.fall then
-		h = lerp(h, 0, ss(DUSTWATER.fall, 0, fd))
-		if fd <= 0 then
-			top, fixedTop = SAND, true
+		-- Dustwater's footprint (wins over everything above)
+		local fd = rectDist(x, z, DUSTWATER)
+		if fd < DUSTWATER.fall then
+			h = lerp(h, 0, ss(DUSTWATER.fall, 0, fd))
+			if fd <= 0 then
+				top, fixedTop = SAND, true
+			end
 		end
 	end
 	-- Roads (paint only)
@@ -1772,13 +1776,44 @@ end
 -- (heights one base64 char each, square-root scale; top materials run-length).
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local PREVIEW_MATS = { SAND, SANDSTONE, LIMESTONE, GROUND, GRASS, LEAFY, ROCK, SLATE, BASALT, SALT, MUD, SNOW, WATER, DIRT_ROAD, HARDPAN }
+local LETTER = {}
+for i, m in PREVIEW_MATS do
+	LETTER[m] = string.char(64 + i)
+end
+
+-- The ground at (x, z) as a build would leave it (F, rivers and lakes set for the area): the
+-- ground's height, the visible top material (cliff faces and water included) and the water level.
+local function surfaceAt(x: number, z: number, rivers, lakes): (number, EnumItem, number?)
+	local h, top, sub, cliff, fixed = ground(x, z)
+	local hx = ground(x + 4, z)
+	local hz = ground(x, z + 4)
+	local W
+	if #rivers > 0 or #lakes > 0 then
+		local h2, top2
+		h2, top2, W = waterFor(x, z, rivers, lakes, h, top)
+		if h2 ~= h or top2 ~= top then
+			fixed = fixed or W ~= nil
+		end
+		h, top = h2, top2
+	end
+	local steep = ((hx - h) / 4) ^ 2 + ((hz - h) / 4) ^ 2
+	local mat = top
+	if W and W > h then
+		mat = WATER
+	elseif steep > 1.0 and not fixed then
+		mat = cliff
+	elseif steep > 0.45 and (top == GRASS or top == LEAFY or top == SNOW) then
+		mat = if sub == STRATA then SANDSTONE else GROUND
+	end
+	if mat == STRATA then
+		mat = SANDSTONE
+	end
+	return h, mat, W
+end
+
 local function preview(n)
 	local t0 = os.clock()
 	local step = SIZE / n
-	local letter = {}
-	for i, m in PREVIEW_MATS do
-		letter[m] = string.char(64 + i)
-	end
 	local hs, ms = table.create(n * n), table.create(n * n)
 	local tile = 8
 	for tj = 0, n / tile - 1 do
@@ -1790,35 +1825,12 @@ local function preview(n)
 			for j = 0, tile - 1 do
 				for i = 0, tile - 1 do
 					local x, z = x0 + (i + 0.5) * step, z0 + (j + 0.5) * step
-					local h, top, sub, cliff, fixed = ground(x, z)
-					local hx = ground(x + 4, z)
-					local hz = ground(x, z + 4)
-					local W
-					if #rivers > 0 or #lakes > 0 then
-						local h2, top2
-						h2, top2, W = waterFor(x, z, rivers, lakes, h, top)
-						if h2 ~= h or top2 ~= top then
-							fixed = fixed or W ~= nil
-						end
-						h, top = h2, top2
-					end
-					local steep = ((hx - h) / 4) ^ 2 + ((hz - h) / 4) ^ 2
-					local mat = top
-					if W and W > h then
-						mat = WATER
-					elseif steep > 1.0 and not fixed then
-						mat = cliff
-					elseif steep > 0.45 and (top == GRASS or top == LEAFY or top == SNOW) then
-						mat = if sub == STRATA then SANDSTONE else GROUND
-					end
-					if mat == STRATA then
-						mat = SANDSTONE
-					end
+					local h, mat, W = surfaceAt(x, z, rivers, lakes)
 					local y = if W and W > h then W else h
 					local q = math.clamp(math.floor(math.sqrt(math.max(y + 120, 0) / 1100) * 63 + 0.5), 0, 63)
 					local k = (tj * tile + j) * n + ti * tile + i + 1
 					hs[k] = string.sub(B64, q + 1, q + 1)
-					ms[k] = letter[mat] or "?"
+					ms[k] = LETTER[mat] or "?"
 				end
 			end
 		end
@@ -1849,6 +1861,48 @@ local function preview(n)
 		table.concat(hs),
 		table.concat(rle),
 	}, "\n")
+end
+
+-- ---------------------------------------------------------------- sample
+-- Set _G.TerritorySample = { x, z, half, step, natural } before running: nothing is written, and the
+-- result is the square round (x, z) sampled every step studs, as built or (natural = true) with the
+-- town sites left natural, for planning towns on the land. One grid a run: a StringValue holds under
+-- 200,000 chars. Heights (water's surface where it is wet) are two base64 chars each,
+-- (h + SAMPLE_FLOOR) * SAMPLE_PER_STUD; materials one PREVIEW_MATS letter each.
+local SAMPLE_FLOOR = 200
+local SAMPLE_PER_STUD = 2
+local function sample(spec)
+	local t0 = os.clock()
+	local n = math.floor(2 * spec.half / spec.step)
+	local x0, z0 = spec.x - spec.half, spec.z - spec.half
+	local x1, z1 = x0 + n * spec.step, z0 + n * spec.step
+	local lines = { string.format("SITE %d %d %d %d", x0, z0, n, spec.step) }
+	do
+		TOWNS_NATURAL = spec.natural == true
+		F = cullFor(x0 - 8, z0 - 8, x1 + 8, z1 + 8)
+		local rivers, lakes = chunkRivers(x0, z0, x1, z1), chunkLakes(x0, z0, x1, z1)
+		local hs, ms = table.create(n * n), table.create(n * n)
+		for j = 0, n - 1 do
+			for i = 0, n - 1 do
+				local h, mat, W = surfaceAt(x0 + (i + 0.5) * spec.step, z0 + (j + 0.5) * spec.step, rivers, lakes)
+				local y = if W and W > h then W else h -- water shows its surface
+				local q = math.clamp(math.floor((y + SAMPLE_FLOOR) * SAMPLE_PER_STUD + 0.5), 0, 64 * 64 - 1)
+				table.insert(hs, string.sub(B64, q // 64 + 1, q // 64 + 1) .. string.sub(B64, q % 64 + 1, q % 64 + 1))
+				table.insert(ms, LETTER[mat] or "?")
+			end
+		end
+		table.insert(lines, table.concat(hs))
+		table.insert(lines, table.concat(ms))
+	end
+	TOWNS_NATURAL = false
+	table.insert(lines, string.format("SECONDS %.1f", os.clock() - t0))
+	return table.concat(lines, "\n")
+end
+
+if _G.TerritorySample then
+	local spec = _G.TerritorySample
+	_G.TerritorySample = nil
+	return sample(spec)
 end
 
 if _G.TerritoryProps then
