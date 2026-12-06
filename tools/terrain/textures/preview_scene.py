@@ -3,11 +3,13 @@ the way Roblox terrain maps them: the top texture on flat ground, the side textu
 both box-projected in world studs at each texture's studs-per-tile.
 
   blender.exe --background --factory-startup --python preview_scene.py -- <region.json> <textures dir> <out.png>
-      <cam x,above,z> <look x,above,z> [quick] [look=genshin|valheim]
+      <cam x,above,z> <look x,above,z> [quick] [sky=<painted sky png>] [models=<landforms json>]
 
 Positions are Roblox world studs; "above" is studs over the terrain at that x, z. Blender gets (x, -z, y).
 Grass stays Roblox's own: it is drawn as the manifest's flat stand-in colours, with blade geometry
 near the camera standing in for Roblox's grass decoration. A region's "stones" are drawn as rocks.
+models= lists landform models (tools/terrain/landforms.py) to stand on the terrain:
+[{"kind", "seed", "half": [hx, hz], "height", "palette", "x", "z", "yaw"}].
 """
 import json
 import math
@@ -23,24 +25,19 @@ ARGS = sys.argv[sys.argv.index("--") + 1:]
 REGION_PATH, TEX_DIR, OUT_PATH = Path(ARGS[0]).resolve(), Path(ARGS[1]).resolve(), str(Path(ARGS[2]).resolve())
 CAM_SPEC = [float(v) for v in ARGS[3].split(",")]
 LOOK_SPEC = [float(v) for v in ARGS[4].split(",")]
+OPTIONS = {a.split("=", 1)[0]: a.split("=", 1)[1] for a in ARGS[5:] if "=" in a}
 QUICK = "quick" in ARGS[5:]
-LOOK_NAME = next((a.split("=", 1)[1] for a in ARGS[5:] if a.startswith("look=")), "genshin")
+SKY_IMAGE = Path(OPTIONS["sky"]).resolve() if "sky" in OPTIONS else None
+MODELS = json.loads(Path(OPTIONS["models"]).read_text()) if "models" in OPTIONS else []
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # tools/terrain, for landforms
 
-# Lighting presets; in game these map to Lighting + Atmosphere settings, not to the textures.
-LOOKS = {
-    # Genshin-like: high clean sun, saturated blue sky, cool blue distance haze
-    "genshin": {"sky": ("#dbe8f0", "#6fa8e0"), "haze": "#cfe0ee", "fog": (600.0, 3200.0, 0.9),
-                "sun": (48, 35, 2.8, (1.0, 0.97, 0.92))},
-    # Valheim-like: low warm sun, pink-violet haze that swallows the distance
-    "valheim": {"sky": ("#e7c9c0", "#8aa0c8"), "haze": "#d8bfbd", "fog": (250.0, 1800.0, 0.95),
-                "sun": (22, 50, 3.4, (1.0, 0.82, 0.66))},
-}
-if LOOK_NAME not in LOOKS:
-    raise ValueError(f"unknown look {LOOK_NAME!r}")
-LOOK = LOOKS[LOOK_NAME]
-SKY_HORIZON, SKY_ZENITH = LOOK["sky"]
-FOG_START, FOG_END, FOG_MAX = LOOK["fog"]  # studs; also hides the sampled region's edge
-SUN_ELEVATION_DEG, SUN_TURN_DEG, SUN_ENERGY, SUN_COLOUR = LOOK["sun"]  # turn: from behind the camera, to its left
+# Anime lighting; in game these map to Lighting + Atmosphere: a high warm sun with crisp shadows,
+# shadows lifted by a bright cool ambient (Ambient/OutdoorAmbient), light warm haze far out.
+SKY_HORIZON, SKY_ZENITH = "#d6ecf7", "#3f86d8"  # used when no painted sky is given
+AMBIENT_RGB, AMBIENT_STRENGTH = "#b3c2d6", 1.25  # cool but not icy: a stronger blue turned pale ground to snow
+HAZE_RGB = "#dfe8ec"
+FOG_START, FOG_END, FOG_MAX = 900.0, 4200.0, 0.75  # studs; also hides the sampled region's edge
+SUN_ELEVATION_DEG, SUN_TURN_DEG, SUN_ENERGY, SUN_COLOUR = 50, 35, 3.0, (1.0, 0.95, 0.86)  # turn: from behind the camera, to its left
 
 ROBLOX_VERTICAL_FOV_DEG = 70  # default Camera.FieldOfView
 SIDE_FROM, SIDE_TO = 0.55, 0.78  # normal.z where ground turns from side texture to top texture
@@ -125,7 +122,7 @@ def fog_wrap(nt, surface_out):
     fog.clamp = True
     links.new(cam.outputs["View Distance"], fog.inputs["Value"])
     haze = nodes.new("ShaderNodeEmission")
-    haze.inputs["Color"].default_value = lin(LOOK["haze"])
+    haze.inputs["Color"].default_value = lin(HAZE_RGB)
     mix = nodes.new("ShaderNodeMixShader")
     links.new(fog.outputs["Result"], mix.inputs["Fac"])
     links.new(surface_out, mix.inputs[1])
@@ -282,20 +279,33 @@ world.use_nodes = True
 wn, wl = world.node_tree.nodes, world.node_tree.links
 wn.clear()
 wcoord = wn.new("ShaderNodeTexCoord")
-wsep = wn.new("ShaderNodeSeparateXYZ")
-wl.new(wcoord.outputs["Generated"], wsep.inputs["Vector"])
-wrange = wn.new("ShaderNodeMapRange")
-wrange.inputs["From Min"].default_value, wrange.inputs["From Max"].default_value = -0.02, 0.55
-wl.new(wsep.outputs["Z"], wrange.inputs["Value"])
-wramp = wn.new("ShaderNodeValToRGB")
-wramp.color_ramp.elements[0].color = lin(SKY_HORIZON)
-wramp.color_ramp.elements[1].color = lin(SKY_ZENITH)
-wl.new(wrange.outputs["Result"], wramp.inputs["Fac"])
-bg = wn.new("ShaderNodeBackground")
-bg.inputs["Strength"].default_value = 0.8
-wl.new(wramp.outputs["Color"], bg.inputs["Color"])
+if SKY_IMAGE:  # the painted sky, pinned to the frame like a backdrop
+    seen = wn.new("ShaderNodeTexImage")
+    seen.image = bpy.data.images.load(str(SKY_IMAGE))
+    seen.extension = "EXTEND"
+    wl.new(wcoord.outputs["Window"], seen.inputs["Vector"])
+else:
+    wsep = wn.new("ShaderNodeSeparateXYZ")
+    wl.new(wcoord.outputs["Generated"], wsep.inputs["Vector"])
+    wrange = wn.new("ShaderNodeMapRange")
+    wrange.inputs["From Min"].default_value, wrange.inputs["From Max"].default_value = -0.02, 0.55
+    wl.new(wsep.outputs["Z"], wrange.inputs["Value"])
+    seen = wn.new("ShaderNodeValToRGB")
+    seen.color_ramp.elements[0].color = lin(SKY_HORIZON)
+    seen.color_ramp.elements[1].color = lin(SKY_ZENITH)
+    wl.new(wrange.outputs["Result"], seen.inputs["Fac"])
+sky_bg = wn.new("ShaderNodeBackground")
+wl.new(seen.outputs["Color"], sky_bg.inputs["Color"])
+ambient_bg = wn.new("ShaderNodeBackground")  # what lights the scene: bright and cool, so shadows lift
+ambient_bg.inputs["Color"].default_value = lin(AMBIENT_RGB)
+ambient_bg.inputs["Strength"].default_value = AMBIENT_STRENGTH
+camera_ray = wn.new("ShaderNodeLightPath")
+wmix = wn.new("ShaderNodeMixShader")
+wl.new(camera_ray.outputs["Is Camera Ray"], wmix.inputs["Fac"])
+wl.new(ambient_bg.outputs["Background"], wmix.inputs[1])
+wl.new(sky_bg.outputs["Background"], wmix.inputs[2])
 wout = wn.new("ShaderNodeOutputWorld")
-wl.new(bg.outputs["Background"], wout.inputs["Surface"])
+wl.new(wmix.outputs["Shader"], wout.inputs["Surface"])
 
 cam_pos = to_blender(CAM_SPEC[0], CAM_SPEC[1], CAM_SPEC[2])
 look_pos = to_blender(LOOK_SPEC[0], LOOK_SPEC[1], LOOK_SPEC[2])
@@ -419,6 +429,50 @@ for stone in region.get("stones", []):
     rock.location = (stone["x"], -stone["z"], ground + 0.15 * stone["radius"])
     rock.rotation_euler = (0, 0, stone["yaw"])
     rock.data.materials.append(stone_mat)
+
+# ------------------------------------------------------------------ landform models
+if MODELS:
+    import landforms
+
+    edge_angles = np.linspace(0, math.tau, 48, endpoint=False)
+
+    def base_under(spec):
+        """Lowest ground round the model's edge, so no side floats."""
+        hx, hz = spec["half"]
+        return float(height_at(spec["x"] + np.cos(edge_angles) * hx * 1.1, spec["z"] + np.sin(edge_angles) * hz * 1.1).min())
+
+    def fit_over_voxels(spec):
+        """The live voxel mesas are larger than their MESAS entries, so measure the real one: the high
+        ground connected to the top near the given centre; the model takes its box and clears its top."""
+        hx, hz = spec["half"]
+        near = (np.abs(X - spec["x"]) <= hx * 2.2) & (np.abs(Z - spec["z"]) <= hz * 2.2)
+        core = (np.abs(X - spec["x"]) <= hx * 0.6) & (np.abs(Z - spec["z"]) <= hz * 0.6)
+        ground, top = float(heights[near].min()), float(heights[core].max())
+        high = near & (heights > ground + 0.5 * (top - ground))
+        seen = np.zeros_like(high)
+        stack = [np.unravel_index(np.where(core, heights, -np.inf).argmax(), heights.shape)]
+        while stack:
+            j, i = stack.pop()
+            if 0 <= j < n and 0 <= i < n and high[j, i] and not seen[j, i]:
+                seen[j, i] = True
+                stack += [(j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)]
+        xs_in, zs_in = X[seen], Z[seen]
+        fitted = dict(spec, x=float(xs_in.min() + xs_in.max()) / 2, z=float(zs_in.min() + zs_in.max()) / 2,
+                      half=[float(xs_in.max() - xs_in.min()) / 2 * 1.06 + 4, float(zs_in.max() - zs_in.min()) / 2 * 1.06 + 4])
+        return dict(fitted, height=top - base_under(fitted) + 6)
+
+    for spec in MODELS:
+        if spec.get("cover_voxels"):
+            spec = fit_over_voxels(spec)
+        base = base_under(spec)
+        landform = landforms.build(spec)
+        scene.collection.objects.link(landform)
+        landform.location = (spec["x"], -spec["z"], base)
+        landform.rotation_euler = (0, 0, spec.get("yaw", 0.0))
+    landform_tree = bpy.data.materials["Landform"].node_tree
+    for node in [nd for nd in landform_tree.nodes if nd.type == "OUTPUT_MATERIAL"]:
+        landform_tree.nodes.remove(node)
+    fog_wrap(landform_tree, next(nd for nd in landform_tree.nodes if nd.type == "BSDF_PRINCIPLED").outputs["BSDF"])
 
 # ------------------------------------------------------------------ render
 scene.render.engine = "CYCLES"

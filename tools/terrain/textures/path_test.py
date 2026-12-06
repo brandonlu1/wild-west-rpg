@@ -1,11 +1,14 @@
 """Builds a synthetic test patch that lays roads the way the terrain generator would (the review's
 road recipe), on Roblox's 4-stud voxel grid, as a region file for preview_scene.py.
 
-The recipe: a DirtRoad bed (Hardpan where the road crosses sand) whose half-width wanders with
-noise; a one-voxel PathEdge band against grass, broken in places so the edge reads ragged; a
-Footpath branch, narrower and paler; beds sunk a little below the grass; stones along the edges.
+The recipe (subtle, user 2026-12-05: no strips): a DirtRoad bed, Hardpan where the road crosses
+sand (the look the user liked); the half-width wanders with noise; a narrower, paler Footpath
+branch; beds sunk a little below the ground; a few stones along the edges. Roblox's own material
+blending softens every border, so there is no separate edge band.
 
-    python path_test.py <out.json>
+    python path_test.py <out.json> [--desert]
+
+--desert: all sand with the Hardpan road and no footpath, the ground for the landform lineup.
 """
 import json
 import math
@@ -18,10 +21,8 @@ SIZE = 768
 N = SIZE // VOXEL
 ROAD_HALF, ROAD_WANDER = 9.0, 2.5  # studs; the live generator's ROAD_HALF is 9
 PATH_HALF, PATH_WANDER = 3.5, 1.0
-EDGE_BAND = VOXEL  # one voxel of PathEdge outside the bed
-ROAD_SINK, PATH_SINK, EDGE_SINK = 0.8, 0.5, 0.25  # studs below the surrounding ground
-EDGE_KEEP_ROAD, EDGE_KEEP_PATH = 0.7, 0.5  # share of edge cells painted; the rest stay grass
-STONES = 46
+ROAD_SINK, PATH_SINK = 0.8, 0.5  # studs below the surrounding ground
+STONES = 18
 SEED = 7
 
 
@@ -48,49 +49,46 @@ def road_x(z):
 
 def main():
     out_path = sys.argv[1]
+    desert = "--desert" in sys.argv[2:]
     coords = (np.arange(N) + 0.5) * VOXEL - SIZE / 2
     X, Z = np.meshgrid(coords, coords)  # [row along z, column along x]
 
     heights = 14 * value_noise(X + 900, Z + 900, 180, SEED) + 5 * value_noise(X, Z, 60, SEED + 1) + 0.02 * Z
     materials = np.full(X.shape, "Grass", dtype=object)
     materials[value_noise(X, Z, 90, SEED + 2) > 0.62] = "LeafyGrass"
-    desert_edge = 150 + 60 * (value_noise(X, Z, 120, SEED + 3) - 0.5)
-    on_sand = X > desert_edge
+    on_sand = np.ones(X.shape, bool) if desert else X > 150 + 60 * (value_noise(X, Z, 120, SEED + 3) - 0.5)
     materials[on_sand] = "Sand"
 
-    # wagon road: north-south, wandering width, Hardpan where it crosses sand
     road_dist = np.abs(X - road_x(Z))
     road_half = ROAD_HALF + ROAD_WANDER * (value_noise(Z, Z * 0, 40, SEED + 4) - 0.5) * 2
     road_bed = road_dist <= road_half
-    road_edge = (road_dist > road_half) & (road_dist <= road_half + EDGE_BAND) & ~on_sand
-    road_edge &= value_noise(X, Z, 10, SEED + 5) < EDGE_KEEP_ROAD
 
-    # footpath: branches off the road heading north-west
-    z0 = -60.0
-    pts = np.array([[road_x(z0), z0], [-150, -150], [-230, -260], [-300, -400]])
+    path_bed = np.zeros(X.shape, bool)
     path_dist = np.full(X.shape, np.inf)
-    for (ax, az), (bx, bz) in zip(pts[:-1], pts[1:]):
-        vx, vz = bx - ax, bz - az
-        t = np.clip(((X - ax) * vx + (Z - az) * vz) / (vx * vx + vz * vz), 0, 1)
-        path_dist = np.minimum(path_dist, np.hypot(X - (ax + vx * t), Z - (az + vz * t)))
-    path_half = PATH_HALF + PATH_WANDER * (value_noise(X, Z, 25, SEED + 6) - 0.5) * 2
-    path_bed = (path_dist <= path_half) & ~road_bed
-    path_edge = (path_dist > path_half) & (path_dist <= path_half + EDGE_BAND) & ~road_bed & ~on_sand
-    path_edge &= value_noise(X + 50, Z, 8, SEED + 7) < EDGE_KEEP_PATH
+    if not desert:  # footpath branching off the road towards the north-west
+        z0 = -60.0
+        pts = np.array([[road_x(z0), z0], [-150, -150], [-230, -260], [-300, -400]])
+        for (ax, az), (bx, bz) in zip(pts[:-1], pts[1:]):
+            vx, vz = bx - ax, bz - az
+            t = np.clip(((X - ax) * vx + (Z - az) * vz) / (vx * vx + vz * vz), 0, 1)
+            path_dist = np.minimum(path_dist, np.hypot(X - (ax + vx * t), Z - (az + vz * t)))
+        path_half = PATH_HALF + PATH_WANDER * (value_noise(X, Z, 25, SEED + 6) - 0.5) * 2
+        path_bed = (path_dist <= path_half) & ~road_bed
 
-    materials[road_edge | path_edge] = "PathEdge"
     materials[path_bed] = "Footpath"
     materials[road_bed & ~on_sand] = "DirtRoad"
     materials[road_bed & on_sand] = "Hardpan"
-    heights = heights - EDGE_SINK * (road_edge | path_edge) - PATH_SINK * path_bed - ROAD_SINK * road_bed
+    heights = heights - PATH_SINK * path_bed - ROAD_SINK * road_bed
 
-    # stones along the edges, as the props pass would scatter them
+    # a few stones just outside the beds, as the props pass would scatter them
     rng = np.random.default_rng(SEED + 8)
-    edge_cells = np.argwhere(road_edge | path_edge)
+    shoulder = ((road_dist > road_half) & (road_dist <= road_half + VOXEL)) | \
+               ((path_dist > PATH_HALF) & (path_dist <= PATH_HALF + VOXEL) & ~road_bed)
+    cells = np.argwhere(shoulder)
     stones = []
-    for j, i in edge_cells[rng.choice(len(edge_cells), size=min(STONES, len(edge_cells)), replace=False)]:
+    for j, i in cells[rng.choice(len(cells), size=min(STONES, len(cells)), replace=False)]:
         stones.append({"x": float(X[j, i] + rng.uniform(-1.5, 1.5)), "z": float(Z[j, i] + rng.uniform(-1.5, 1.5)),
-                       "radius": float(rng.uniform(0.5, 1.6)), "yaw": float(rng.uniform(0, math.tau))})
+                       "radius": float(rng.uniform(0.5, 1.4)), "yaw": float(rng.uniform(0, math.tau))})
 
     json.dump({"centre": [0.0, 0.0], "size": SIZE, "n": N, "heights": heights.round(2).tolist(),
                "materials": materials.tolist(), "stones": stones}, open(out_path, "w"))
