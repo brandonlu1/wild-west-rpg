@@ -13,14 +13,28 @@ game (Client TestKitController.SwingWind) colours, places and moves them.
   ArcGlow  the halo round Arc: the same crescent a little wider, smooth and
            thicker so it encloses the blade (white Neon core inside a
            see-through icy shell, like Deadeye's nested layers).
-  Shell    Battleground Shells: a dome of 26 thin wind strokes spiralling up a
-           hemisphere of radius 1 (origin at the middle of its base).
+  Strands  the Frosted Crescent's wisps: five thin parallel crescent lines on
+           Arc's circle (radius 1 down to 0.74), each shorter than the one
+           outside it, so a crescent reads as streaks, not a solid blade.
+  Shell    a dome of 20 thin wind strokes SPIRALLING up a hemisphere of radius
+           1 (origin at the middle of its base): only for blows that spin.
   ShellB   the same, twisting the other way, other strokes.
+  Burst    Battleground Shells for a plunge: a dome of 24 STRAIGHT strokes
+           running from the ground out and up along the hemisphere's
+           meridians (no twist: a stab squeezes air out, it does not turn it).
   Veil     a faint smooth dome skin under the strokes, radius 0.97 (not
            used in game: on bright sand it bloomed into a white blob).
-  Mist     a flat spiral of 22 streaks on the ground, radius 1 (normal +Y).
-  Cone     a punch's air: 10 twisted streaks from the origin out along -Z to
-           radius 0.55 at z = -1.
+  Mist     a flat SPIRAL of 18 streaks, radius 1 (normal +Y): air dragged
+           round by a spin.
+  Rays     26 STRAIGHT streaks running out from the middle along the ground,
+           radius 1 (normal +Y): air squeezed out by a plunge.
+  Cone     a thrust's air: 8 straight streaks from the origin out along -Z to
+           radius 0.42 at z = -1, with two torn rings round them.
+
+Wind rules (Shared.Tables.SwingWind): air goes the way the thing that pushed
+it went, and nothing turns unless the move turns. So twisted pieces (Shell,
+ShellB, Mist) are only for spins; straight ones (Burst, Rays, Cone, Arc and
+Strands laid in the swing's plane) for everything else.
 
 Every piece is white (the game tints it), double-sided with a little
 thickness so it reads edge-on. Authored in ROBLOX axes (studs, +Y up, -Z
@@ -254,7 +268,7 @@ def cone():
     count = 8
     for i in range(count):
         a0 = i / count * TAU + rng.uniform(-0.15, 0.15)
-        twist = math.radians(rng.uniform(25, 50))
+        twist = math.radians(rng.uniform(-3, 3))  # straight: a thrust does not twist the air
         width = rng.uniform(0.02, 0.045)
         n = 20
         pts, normals = [], []
@@ -296,7 +310,57 @@ def torn_ring(b, z, r, a0, span, width, n=20):
     strip(b, left, right, normals, SHEET)
 
 
-PIECES = [arc(), arc_glow(), shell("Shell", 31, 1), shell("ShellB", 47, -1), veil(), mist(), cone()]
+def strands():
+    b = Build()
+    lines = (  # radius, head width, share of the span, start (degrees)
+        (1.0, 0.028, 1.0, 0),
+        (0.95, 0.02, 0.86, 4),
+        (0.89, 0.016, 0.72, 9),
+        (0.82, 0.013, 0.56, 15),
+        (0.74, 0.011, 0.4, 22),
+    )
+    for k, (r, w, share, start) in enumerate(lines):
+        crescent(b, r, w, ARC_SPAN * share, 0.12, 0.9, 0.0, SHEET, seed=60 + k, start=math.radians(start))
+    return b.finish("Strands")
+
+
+def burst():
+    rng = random.Random(71)
+    b = Build()
+    count = 24
+    for i in range(count):
+        lon = i / count * TAU + rng.uniform(-0.1, 0.1)
+        lat0 = math.radians(rng.uniform(2, 8))
+        lat1 = math.radians(rng.uniform(35, 75))
+        width = rng.uniform(0.015, 0.045)
+        stroke_on_sphere(b, lon, 0.0, lat0, lat1, width, rng.uniform(0.92, 1.04))
+    return b.finish("Burst")
+
+
+def rays():
+    rng = random.Random(83)
+    b = Build()
+    count = 26
+    up = Vector((0, 1, 0))
+    for i in range(count):
+        a = i / count * TAU + rng.uniform(-0.08, 0.08)
+        r0, r1 = rng.uniform(0.12, 0.4), rng.uniform(0.7, 1.0)
+        width = rng.uniform(0.012, 0.04)
+        across = Vector((math.cos(a), 0, math.sin(a)))  # along the circle at angle a
+        n = 16
+        left, right, normals = [], [], []
+        for k in range(n + 1):
+            u = k / n
+            p = arc_point(a, r0 + (r1 - r0) * u) + Vector((0, 0.01, 0))
+            w = width * math.sin(math.pi * u) ** 0.7
+            left.append(p + across * w / 2)
+            right.append(p - across * w / 2)
+            normals.append(up)
+        strip(b, left, right, normals, SHEET)
+    return b.finish("Rays")
+
+
+PIECES = [arc(), arc_glow(), shell("Shell", 31, 1), shell("ShellB", 47, -1), veil(), mist(), cone(), strands(), burst(), rays()]
 
 
 # ---------------------------------------------------------------- the box table and the glb
@@ -450,7 +514,7 @@ if DO_RENDER:
     block("ArmL", (0.9, 2, 0.9), (-1.5, 3, 0), cloth)
     block("ArmR", (0.9, 0.9, 2), (1.5, 3.6, -1), cloth)
 
-    arc_o, glow_o, shell_o, shellb_o, veil_o, mist_o, cone_o = PIECES
+    arc_o, glow_o, shell_o, shellb_o, veil_o, mist_o, cone_o = PIECES[:7]
 
     def shot(path, cam_from, cam_at):
         scene.camera = lk.camera("Cam", cam_from, cam_at, lens=32)

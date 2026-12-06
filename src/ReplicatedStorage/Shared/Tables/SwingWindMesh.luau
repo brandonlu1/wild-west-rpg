@@ -19,7 +19,10 @@ local SwingWindMesh: { [string]: Box } = {
 	ShellB = { size = Vector3.new(1.9330, 0.9711, 2.0307), middle = Vector3.new(-0.0104, 0.5182, -0.0205) }, -- 4400 tris
 	Veil = { size = Vector3.new(1.9640, 0.9339, 1.9640), middle = Vector3.new(0.0000, 0.4670, 0.0000) }, -- 1920 tris
 	Mist = { size = Vector3.new(1.8521, 0.0240, 1.8190), middle = Vector3.new(-0.0353, 0.0100, 0.0179) }, -- 3384 tris
-	Cone = { size = Vector3.new(0.8488, 0.8499, 1.0008), middle = Vector3.new(0.0074, -0.0025, -0.5002) }, -- 2296 tris
+	Cone = { size = Vector3.new(0.8507, 0.8624, 1.0000), middle = Vector3.new(0.0004, 0.0007, -0.5000) }, -- 2296 tris
+	Strands = { size = Vector3.new(1.0000, 0.0240, 1.9848), middle = Vector3.new(0.5000, 0.0000, -0.0076) }, -- 2580 tris
+	Burst = { size = Vector3.new(2.0046, 0.9475, 2.0578), middle = Vector3.new(-0.0331, 0.5120, 0.0040) }, -- 5280 tris
+	Rays = { size = Vector3.new(1.6838, 0.0240, 1.6341), middle = Vector3.new(-0.0335, 0.0100, 0.0589) }, -- 3224 tris
 }
 
 return SwingWindMesh

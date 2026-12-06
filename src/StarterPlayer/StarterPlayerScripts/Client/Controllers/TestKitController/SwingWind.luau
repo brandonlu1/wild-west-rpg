@@ -4,15 +4,21 @@
 	meshes of VfxArt.MODELS.swingWind (tools/vfx/swing_wind.py), placed by
 	their boxes in Shared.Tables.SwingWindMesh.
 
-	  - Frosted Crescent: on a hit, crescents laid in the swing's own plane
-	    (found from the blade tip's last few frames), full size on their first
-	    frame: a white Neon blade inside an icy halo, an echo further out and a
-	    beat later; they sweep on with the swing and are cut away. No
-	    sparkles (user, 2026-12-05: "get rid of the sparkles").
-	  - Battleground Shells: heavy blows add two counter-spinning domes of wind
-	    strokes, a swirl of mist on the ground, a torn shock
-	    ring, sand puffs, thrown rocks and a camera shake.
-	  - Punches throw a cone of twisted air along the fist.
+	Every piece follows THE WIND RULES written at the top of
+	Shared.Tables.SwingWind: air goes the way the thing that pushed it went,
+	and nothing turns unless the move turns. Each hit names its kind of push:
+	  cut     Frosted Crescent: crescents (halo, blade, wisps) in the swing's
+	          own plane, found from the blade tip's last few frames; they sweep
+	          on the way the blade went, echoes trailing as its wake
+	  spin    crescents, and a swirl at blade height turning with the body
+	  thrust  a cone of straight streaks and rings travelling out along it
+	  rise    crescents in the upright plane and a cone upward
+	  bite    small crescents, dust thrown back out of the bite
+	  plunge  Battleground Shells for a stab into the ground: straight strokes
+	          squeezed out and up, rays along the ground, a torn ring, sand
+	          puffs and rocks flying away from the point, a camera shake
+	  chop    a cut, then a plunge
+	No sparkles (user, 2026-12-05: "get rid of the sparkles").
 
 	Driven by the TestKitController each frame:
 	  SwingWind.animate(dt)   moves the pieces already out
@@ -64,7 +70,7 @@ local ARC_THICKNESS = 0.5 -- a crescent's sheet thickness, as a share of its rad
 local random = Random.new()
 
 -- A moving piece: grows from k0 to k1 (fast, then settling), turns about
--- `axis` (its own) by spin a second plus `sweep` eased in, holds its look
+-- its own Y by spin a second plus `sweep` eased in, holds its look
 -- until Tuning.CUT of its life and is then cut away; `pinch` also flattens
 -- it (Y) as it goes.
 type Piece = {
@@ -76,7 +82,6 @@ type Piece = {
 	life: number,
 	delay: number,
 	age: number,
-	axis: Vector3,
 	spin: number,
 	sweep: number,
 	look: number,
@@ -84,7 +89,7 @@ type Piece = {
 }
 
 local pieces: { Piece } = {}
-local history: { Vector3 } = {} -- the blade tip's last few positions
+local history: { Vector3 } = {} -- the blade tip's last few positions, from the swinger's root
 local rocks: { any } = {}
 
 local function folder(): Folder
@@ -125,8 +130,17 @@ local function crossed(at: number, last: number, t: number): boolean
 	return at > last or at <= t -- a looping clip wrapped
 end
 
-local function groundBelow(at: Vector3): Vector3?
-	local hit = Workspace:Raycast(at + UP * 3, -UP * GROUND_SEARCH, LegendFx.groundParams())
+-- The ground under a point, past characters, effects and the swinger's own
+-- props (a knife stuck in the ground would otherwise be found first and the
+-- ground pieces would hover at its height).
+local function groundBelow(swinger: Swinger, at: Vector3): Vector3?
+	local params = LegendFx.groundParams()
+	local skip: { Instance } = { folder() }
+	for _, model in swinger.props do
+		table.insert(skip, model)
+	end
+	params:AddToFilter(skip)
+	local hit = Workspace:Raycast(at + UP * 3, -UP * GROUND_SEARCH, params)
 	return hit and hit.Position
 end
 
@@ -142,7 +156,6 @@ type PieceOptions = {
 	colour: Color3,
 	look: number,
 	delay: number?,
-	axis: Vector3?,
 	spin: number?,
 	sweep: number?,
 	pinch: boolean?,
@@ -168,7 +181,6 @@ local function spawnPiece(name: string, origin: CFrame, k0: Vector3, k1: Vector3
 		life = life,
 		delay = delay,
 		age = 0,
-		axis = o.axis or UP,
 		spin = o.spin or 0,
 		sweep = o.sweep or 0,
 		look = o.look,
@@ -176,82 +188,105 @@ local function spawnPiece(name: string, origin: CFrame, k0: Vector3, k1: Vector3
 	})
 end
 
--- Crescents in the swing's plane round the chest: the blade's tip at their
--- head (-Z), the swing going their -X, so they sweep on the way it moves.
-local function arcs(swinger: Swinger, tip: Vector3, way: Vector3, spec)
+-- The swing's plane round the chest: a frame with its -Z at the blade's tip
+-- and the swing going its -X (so a turn about its Y goes the way the blade
+-- went), and how far out the tip is. Nil for a straight push: no plane.
+local function swingFrame(swinger: Swinger, tip: Vector3, way: Vector3): (CFrame?, number)
 	local centre = swinger.root.Position + UP * Tuning.CHEST
 	local r = tip - centre
 	local normal = r:Cross(way)
 	if normal.Magnitude < 1e-3 then
-		return -- a straight push: no plane to lay a crescent in
+		return nil, 0
 	end
 	normal = normal.Unit
 	local flat = r - normal * r:Dot(normal)
 	if flat.Magnitude < 1e-3 then
-		return
+		return nil, 0
 	end
 	local back = -flat.Unit
-	local frame = CFrame.fromMatrix(centre, normal:Cross(back), normal, back)
-	local radius = math.max(flat.Magnitude * spec.reach, spec.min)
+	return CFrame.fromMatrix(centre, normal:Cross(back), normal, back), flat.Magnitude
+end
+
+-- A frame looking along `way` that never degenerates when `way` is straight
+-- up or down (an air stab, an uppercut).
+local function along(at: Vector3, way: Vector3): CFrame
+	local hint = if math.abs(way.Y) > 0.95 then Vector3.zAxis else UP
+	return CFrame.lookAt(at, at + way, hint)
+end
+
+-- Cut: crescents (halo, blade, wisps) laid in the swing plane, sweeping on
+-- the way the blade went; each echo further out, a beat later and turned
+-- back: the wake.
+local function arcs(frame: CFrame, reach: number, spec)
+	local radius = math.max(reach * spec.reach, spec.min)
+	local sweep = math.rad(spec.sweep)
 	for i = 1, spec.count do
 		local rr = radius * (1 + ECHO_STEP * (i - 1))
 		local origin = frame * CFrame.Angles(0, -ECHO_LAG * (i - 1), 0)
 		local k0 = Vector3.new(rr, rr * ARC_THICKNESS, rr)
 		local k1 = k0 * 1.08
-		local shared = { delay = ECHO_DELAY * (i - 1), sweep = math.rad(spec.sweep) }
-		spawnPiece("ArcGlow", origin, k0, k1, spec.life, {
-			colour = Tuning.FROST.rim,
-			look = Tuning.LOOK.glow,
-			delay = shared.delay,
-			sweep = shared.sweep,
-		})
-		spawnPiece("Arc", origin, k0, k1, spec.life, {
-			colour = Tuning.FROST.core,
-			look = Tuning.LOOK.arc,
-			delay = shared.delay,
-			sweep = shared.sweep,
-		})
+		local delay = ECHO_DELAY * (i - 1)
+		spawnPiece("ArcGlow", origin, k0, k1, spec.life, { colour = Tuning.FROST.rim, look = Tuning.LOOK.glow, delay = delay, sweep = sweep })
+		spawnPiece("Arc", origin, k0, k1, spec.life, { colour = Tuning.FROST.core, look = Tuning.LOOK.arc, delay = delay, sweep = sweep })
+		spawnPiece("Strands", origin, k0, k1, spec.life, { colour = Tuning.FROST.core, look = Tuning.LOOK.strands, delay = delay, sweep = sweep })
 	end
 end
 
--- A cone of twisted air from the fist along the punch.
-local function cone(tip: Vector3, way: Vector3, spec)
-	spawnPiece("Cone", CFrame.lookAt(tip, tip + way), spec.from, spec.to, spec.life, {
-		colour = Tuning.SHELL,
-		look = Tuning.LOOK.cone,
-		axis = Vector3.zAxis,
-		spin = spec.spin,
-	})
-end
-
--- The battleground dome: two stroke shells spinning opposite ways,
--- flattening as they are cut away.
-local function shells(centre: Vector3, spec)
-	local origin = CFrame.new(centre) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
-	spawnPiece("Shell", origin, spec.from, spec.to, spec.life, { colour = Tuning.SHELL, look = Tuning.LOOK.shell, spin = spec.spin, pinch = true })
-	spawnPiece("ShellB", origin * CFrame.Angles(0, 0.7, 0), spec.from * 0.9, spec.to * 0.9, spec.life * 1.08, {
-		colour = Tuning.SHELL,
-		look = Tuning.LOOK.shell,
-		spin = -spec.spin * 1.4,
-		pinch = true,
-	})
-end
-
-local function mist(centre: Vector3, spec)
-	local origin = CFrame.new(centre + UP * 0.08) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
+-- Spin: the body dragging the air round. Mist round the swinger at blade
+-- height, turning the way the blade went round the body. Mist's arms trail
+-- a turn about its +Y; for the other way it is laid upside down, which
+-- mirrors it, and its +Y then points down.
+local function swirl(swinger: Swinger, tip: Vector3, frame: CFrame, spec)
+	local root = swinger.root.Position
+	local origin = CFrame.new(root.X, tip.Y, root.Z) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
+	if frame.UpVector.Y < 0 then
+		origin *= CFrame.Angles(0, 0, math.pi)
+	end
 	spawnPiece("Mist", origin, Vector3.new(spec.from, 1, spec.from), Vector3.new(spec.to, 1, spec.to), spec.life, {
 		colour = Tuning.SHELL,
-		look = Tuning.LOOK.mist,
-		spin = spec.spin,
+		look = Tuning.LOOK.swirl,
+		spin = spec.turn,
 	})
 end
 
--- Torn rings standing across the swing's way.
+-- Thrust or rise: the Cone of straight streaks out along the push (no twist).
+local function jet(tip: Vector3, way: Vector3, spec)
+	spawnPiece("Cone", along(tip, way), spec.from, spec.to, spec.life, { colour = Tuning.SHELL, look = Tuning.LOOK.jet })
+end
+
+-- Thrust: torn rings standing across the push, each further along and a beat
+-- later, so they travel out with it.
 local function rings(at: Vector3, way: Vector3, spec)
 	for i = 1, spec.count do
-		local spot = at + way * spec.spacing * (i - 0.5)
-		LegendFx.ring(spot, spec.size * (1 + 0.35 * (i - 1)), Tuning.SHELL, true, nil, way)
+		local spot = at + way * spec.spacing * i
+		task.delay(spec.every * (i - 1), LegendFx.ring, spot, spec.size * (1 + 0.3 * (i - 1)), Tuning.SHELL, true, nil, way)
 	end
+end
+
+-- Bite: dust thrown back out of the bite, against the swing and up, one puff
+-- after another further out.
+local function kickup(tip: Vector3, way: Vector3, spec)
+	local out = (-way + UP * 0.8).Unit
+	for i = 1, spec.count do
+		local spot = tip + out * spec.distance * (i / spec.count)
+		task.delay(0.04 * (i - 1), LegendFx.puff, spot, spec.size * (1 - 0.15 * (i - 1)), Tuning.SAND, 0.7)
+	end
+end
+
+-- Plunge: straight strokes squeezed out and up from the ground point (no
+-- turn), flattening as they thin away.
+local function burst(ground: Vector3, spec)
+	local origin = CFrame.new(ground) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
+	spawnPiece("Burst", origin, spec.from, spec.to, spec.life, { colour = Tuning.SHELL, look = Tuning.LOOK.burst, pinch = true })
+end
+
+-- Plunge: straight rays running out along the ground.
+local function rays(ground: Vector3, spec)
+	local origin = CFrame.new(ground + UP * 0.08) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
+	spawnPiece("Rays", origin, Vector3.new(spec.from, 1, spec.from), Vector3.new(spec.to, 1, spec.to), spec.life, {
+		colour = Tuning.SHELL,
+		look = Tuning.LOOK.rays,
+	})
 end
 
 local function throwRocks(centre: Vector3, count: number)
@@ -297,44 +332,52 @@ local function shake(at: Vector3, amount: number)
 	end
 end
 
--- Everything one kind of hit adds, with the blade's tip at `tip` moving
--- along `way` (a unit vector). Ground pieces go on the ground under `groundFrom`.
+-- Everything one kind of push adds (Tables.SwingWind HITS, under the wind
+-- rules), with the blade's tip at `tip` moving along `way` (a unit vector).
+-- Ground pieces go on the ground under `groundFrom`.
 local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, groundFrom: Vector3)
 	local spec = Tuning.HITS[kind]
 	if spec == nil then
 		warn(`[SwingWind] no hit kind "{kind}" in Tables.SwingWind.HITS`)
 		return
 	end
-	if spec.arcs then
-		arcs(swinger, tip, way, spec.arcs)
+	if spec.arcs or spec.swirl then
+		local frame, reach = swingFrame(swinger, tip, way)
+		if frame then
+			if spec.arcs then
+				arcs(frame, reach, spec.arcs)
+			end
+			if spec.swirl then
+				swirl(swinger, tip, frame, spec.swirl)
+			end
+		end
 	end
-	if spec.cone then
-		cone(tip, way, spec.cone)
+	if spec.jet then
+		jet(tip, way, spec.jet)
 	end
 	if spec.rings then
 		rings(tip, way, spec.rings)
 	end
-	local puffsOnGround = spec.puffs ~= nil and spec.puffs.at ~= "tip"
-	if spec.shells or spec.mist or spec.ring or spec.rocks or puffsOnGround then
-		local ground = groundBelow(groundFrom) or (groundFrom - UP * 3)
-		if spec.shells then
-			shells(ground, spec.shells)
+	if spec.kickup then
+		kickup(tip, way, spec.kickup)
+	end
+	if spec.burst or spec.rays or spec.ring or spec.puffs or spec.rocks then
+		local ground = groundBelow(swinger, groundFrom) or (groundFrom - UP * 3)
+		if spec.burst then
+			burst(ground, spec.burst)
 		end
-		if spec.mist then
-			mist(ground, spec.mist)
+		if spec.rays then
+			rays(ground, spec.rays)
 		end
 		if spec.ring then
 			LegendFx.ring(ground + UP * 0.3, spec.ring.size, Tuning.SHELL, true, spec.ring.life)
 		end
-		if puffsOnGround then
+		if spec.puffs then
 			puffs(ground, spec.puffs)
 		end
 		if spec.rocks then
 			throwRocks(ground, spec.rocks)
 		end
-	end
-	if spec.puffs and not puffsOnGround then
-		puffs(tip, spec.puffs)
 	end
 	if spec.shake then
 		shake(tip, spec.shake)
@@ -365,7 +408,7 @@ function SwingWind.animate(dt: number)
 		end
 		p.part.Transparency = p.look + (1 - p.look) * cut
 		local turn = p.spin * live + p.sweep * eased
-		place(p.part, p.name, p.origin * CFrame.fromAxisAngle(p.axis, turn), k)
+		place(p.part, p.name, p.origin * CFrame.Angles(0, turn, 0), k)
 	end
 
 	local gravity = Vector3.new(0, -Workspace.Gravity * 0.6, 0)
@@ -398,13 +441,16 @@ function SwingWind.follow(_dt: number, swinger: Swinger, clip: string?, t: numbe
 		return
 	end
 
-	table.insert(history, tip)
+	-- The blade's path round the swinger (rule 1): kept from the root, so a
+	-- jump, lunge or dash carrying the whole body does not tilt the swing.
+	local fromRoot = tip - swinger.root.Position
+	table.insert(history, fromRoot)
 	if #history > Tuning.HISTORY then
 		table.remove(history, 1)
 	end
 
 	-- The swing's way over the last few frames: steadier than one frame's step.
-	local way = tip - history[1]
+	local way = fromRoot - history[1]
 	if way.Magnitude < 1e-3 then
 		way = swinger.root.CFrame.LookVector
 	end

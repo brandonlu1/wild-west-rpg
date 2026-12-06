@@ -98,8 +98,10 @@ function LegendFx.ring(position: Vector3, size: number, colour: Color3, flat: bo
 	local t = math.max(MIN_LIFE, life or 0.6)
 	local a = spot(position, t)
 	if facing and facing.Magnitude > 1e-3 then
-		-- The flat ring lies across the attachment's Top: point Top along `facing`.
-		a.WorldCFrame = CFrame.lookAt(position, position + facing) * CFrame.Angles(-math.pi / 2, 0, 0)
+		-- The flat ring lies across the attachment's Top: point Top along `facing`
+		-- (with an up hint that still works when `facing` is straight up or down).
+		local hint = if math.abs(facing.Unit.Y) > 0.95 then Vector3.zAxis else Vector3.yAxis
+		a.WorldCFrame = CFrame.lookAt(position, position + facing, hint) * CFrame.Angles(-math.pi / 2, 0, 0)
 	end
 	layer(a, ART.ring, colour, size, t, 0.15, random:NextNumber(0, 360), flat == true or facing ~= nil, 0.2):Emit(1)
 end

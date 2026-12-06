@@ -931,16 +931,21 @@ back). Their rack panel and its extra clips (SteadyAim, PointBlank and the
 rest) are no longer reachable from the rack.
 
 Swings throw wind (`TestKitController/SwingWind`, user 2026-12-05: "like the
-battleground shells one or the frosted crescent"). On each hit, frosted
-crescents (a white Neon blade in an icy halo, an echo further out) are laid in
-the swing's own plane, found from the blade tip's last few frames, then sweep
-on and are cut away; sparkles shed off the tip while it moves fast. Heavy blows
-and slams add two counter-spinning domes of wind strokes, a mist swirl and a
-torn ring on the ground, sand puffs, thrown rocks and a camera shake; punches
-throw a cone of twisted air. The pieces are Blender meshes from
-`tools/vfx/swing_wind.py` (one Model asset, `VfxArt.MODELS.swingWind`, boxes
-in `Shared/Tables/SwingWindMesh`); each clip's hit times and every look number
-are in `Shared/Tables/SwingWind.luau`. A clip not listed there throws no wind.
+battleground shells one or the frosted crescent", then "make sure each wind VFX
+makes sense ... there needs to be rules for them"). The wind rules head
+`Shared/Tables/SwingWind.luau`: air goes the way the thing that pushed it went
+(the blade's path round the swinger, measured from the root so a jump or lunge
+does not tilt it), and nothing turns unless the move turns. Each hit names its
+kind of push: a cut lays frosted crescents (halo, blade, wisps) in the swing's
+own plane, sweeping on with the blade; a spin adds a swirl turning with the
+body; a thrust sends a cone of straight streaks and rings out along the push; a
+rise sends crescents and a cone upward; a pick's bite throws dust back out of
+the rock; a plunge into the ground (the finisher's stab, the air stab's
+landing) squeezes the air out: straight strokes out and up, rays along the
+ground, a torn ring, sand puffs, rocks, a camera shake; a chop is a cut and a
+plunge. No sparkles. The pieces are Blender meshes from `tools/vfx/swing_wind.py`
+(one Model asset, `VfxArt.MODELS.swingWind`, boxes in
+`Shared/Tables/SwingWindMesh`). A clip not listed there throws no wind.
 
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the

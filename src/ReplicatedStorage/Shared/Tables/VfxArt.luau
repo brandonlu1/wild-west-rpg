@@ -143,11 +143,14 @@ VfxArt.ASPECT = {
 local laterModels = VfxArt.MODELS :: any
 laterModels.breakables = 99562498043535
 -- The swing wind (2026-12-05, tools/vfx/swing_wind.py, Model "Swing Wind VFX"):
--- Arc and ArcGlow (the frosted crescent and its halo), Shell and ShellB (the
--- battleground wind dome), Mist (the ground swirl), Cone (a punch's air).
--- Veil (a smooth dome skin) is in the model but not used: it bloomed white.
--- White: the game tints them. Boxes: Shared.Tables.SwingWindMesh. Drawn by
--- Client TestKitController.SwingWind.
-laterModels.swingWind = 140727348549323
+-- Arc, ArcGlow and Strands (the frosted crescent: blade, halo, wisps), Burst
+-- and Rays (a plunge's straight strokes out and up, and along the ground),
+-- Mist (a spin's swirl), Cone (a thrust's straight streaks). Shell and ShellB
+-- (spiral domes) wait for a blow that spins; Veil is unused (it bloomed
+-- white). White: the game tints them. Boxes: Shared.Tables.SwingWindMesh.
+-- Drawn by Client TestKitController.SwingWind under the wind rules in
+-- Shared.Tables.SwingWind. v2 2026-12-05 (140727348549323 was v1, without
+-- Strands, Burst and Rays and with a twisted Cone).
+laterModels.swingWind = 70466687510278
 
 return VfxArt

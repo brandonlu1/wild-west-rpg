@@ -6,24 +6,47 @@
 
 	User, 2026-12-05, from the wind style board
 	(https://claude.ai/artifact/CvVNV1WJmpRV7YowfgcxmV): "build the effects to
-	be like the battleground shells one or the frosted crescent", then, after
-	a first pass of plain Roblox Trails "look nothing like the ones from the
-	demo": "maybe you use blender to build the effects?". So:
-	  - Frosted Crescent: on a hit, crescents in the swing's own plane, full
-	    size on their first frame (a white Neon blade inside an icy halo, an
-	    echo further out), sweeping on and cut away. No sparkles (user,
-	    2026-12-05: "get rid of the sparkles").
-	  - Battleground Shells: heavy blows add two counter-spinning domes of wind
-	    strokes, a swirl of mist on the ground, a torn shock
-	    ring, sand puffs, thrown rocks and a camera shake.
-	  - Punches throw a cone of twisted air along the fist.
+	be like the battleground shells one or the frosted crescent"; after plain
+	Roblox Trails: "maybe you use blender to build the effects?"; then "get rid
+	of the sparkles" and "make sure each wind VFX makes sense ... there needs
+	to be rules for them".
+
+	THE WIND RULES
+	  1. Air goes the way the thing that pushed it went. Every piece takes its
+	     direction from the move at the hit (the blade tip's path round the
+	     swinger over its last few frames, the body's turn), never from fixed
+	     world axes; only "up" and the ground are fixed. The path is measured
+	     from the swinger's root, so a jump, lunge or dash carrying the whole
+	     body does not tilt the swing (a jumping spin first came out upright).
+	  2. Nothing turns unless the move turns. Spirals and spin (Mist) only on
+	     spins; everything else is straight.
+	  3. The kind of push decides the pieces (HITS):
+	       cut     a blade swept across: crescents in the swing's plane,
+	               sweeping on the way it moved, echoes trailing as its wake
+	       spin    the body turning round with the blade out: crescents, and a
+	               swirl at blade height turning the same way as the body
+	       thrust  a punch or a stab straight ahead: a cone of straight streaks
+	               and rings travelling out along it
+	       rise    a blow upward: crescents in the upright plane, a cone up
+	       bite    a pick biting rock: small crescents, dust thrown back out of
+	               the bite (against the swing, and up)
+	       plunge  driven into the ground (ground stab, landing): no swing
+	               plane, so the air is squeezed out: straight strokes out and
+	               up (Burst), rays along the ground, a ring, dust and rocks
+	               flying away from the point
+	       chop    a cut that ends in the ground: a cut, then a plunge
+	  4. Ground pieces sit on the ground under the point that hit it; dust and
+	     rocks only ever move away from that point.
+	  5. Size follows force: a cut is smaller than a chop or a plunge.
+	  6. Wind lingers and thins away (the reference arcs hold about 0.4 s);
+	     only a light flash would cut off at once.
 
 	clips[name]  (names as in Tables.TestKit)
-	  blade   which blade draws the wind: a prop in Tables.TestKit.props, or
+	  blade   which blade pushes the air: a prop in Tables.TestKit.props, or
 	          "fist" (the swing hand's knuckles)
 	  hand    "Right" or "Left": the fist that swings (fists only)
 	  hits    { { seconds into the clip, kind } }: kind is a key of HITS
-	  land    the hit kind played when the clip ends on landing (air moves)
+	  land    the kind played when the clip ends on landing (air moves)
 
 	The hit times are the clips' own (Movement.Config.Library notes).
 ]]
@@ -56,21 +79,22 @@ SwingWind.FROST = {
 
 SwingWind.SHELL = Color3.fromRGB(236, 246, 255)
 
--- How see-through each piece starts (Neon, so it glows through).
+-- How see-through each piece starts (Neon, so it glows through). Strokes
+-- stay faint: any more Neon and they bloom into a white blob on bright sand
+-- (tried 2026-12-05).
 SwingWind.LOOK = {
-	arc = 0,
-	glow = 0.72,
-	-- Strokes and mist stay faint: any more Neon and the dome blooms into a
-	-- white blob on bright sand (tried 2026-12-05; the Veil skin did too, so
-	-- it is left out).
-	shell = 0.6,
-	mist = 0.55,
-	cone = 0.2,
+	arc = 0.3, -- the crescent's blade: softer than solid, the strands carry the edge
+	strands = 0.1,
+	glow = 0.78,
+	burst = 0.55,
+	rays = 0.5,
+	swirl = 0.5,
+	jet = 0.25,
 }
 
--- Every piece holds its look until this share of its life, then is cut away
--- over the rest (a quick wipe, not a slow fade).
-SwingWind.CUT = 0.55
+-- Every piece holds its look until this share of its life, then thins away
+-- over the rest.
+SwingWind.CUT = 0.4
 
 -- Sand puffs: body, shade, light (LegendFx.puff tones).
 SwingWind.SAND = {
@@ -79,64 +103,65 @@ SwingWind.SAND = {
 	Color3.fromRGB(246, 230, 198),
 }
 
--- What each kind of hit adds. Every piece is optional.
---   arcs    crescents in the swing plane: how many (each further out and a
---           beat later), reach (radius over the tip's distance from the
---           chest), at least `min` studs, seconds, sweep (degrees they turn on)
---   cone    a punch's air along the swing: scale from -> to (X, Y across,
---           Z along), seconds, spin (radians a second about its axis)
---   shells  the wind dome on the ground under the hit: scale from -> to
---           (radius, height, radius), seconds, spin
---   mist    the ground swirl: radius from -> to, seconds, spin
+-- What each kind of push adds. Every piece is optional.
+--   arcs    crescents in the swing plane: how many (each further out, a beat
+--           later and turned back: the wake), reach (radius over the tip's
+--           distance from the chest), at least `min` studs, seconds, sweep
+--           (degrees they turn on, the way the blade went)
+--   swirl   Mist round the swinger at blade height, turning the way the body
+--           turns: radius from -> to, seconds, turn (radians a second)
+--   jet     the Cone along the push: scale from -> to (X, Y across, Z along),
+--           seconds
+--   rings   torn rings standing across the push, each further along and a
+--           beat later: count, size, spacing (studs), every (seconds)
+--   kickup  dust thrown back out of a bite: count, size, distance (studs)
+--   burst   the Burst dome over the ground point: scale from -> to (radius,
+--           height, radius), seconds
+--   rays    Rays out along the ground: radius from -> to, seconds
 --   ring    torn shock ring flat on the ground: size, seconds
---   rings   torn rings across the swing's way: count, first size, spacing
---   puffs   sand puffs: count, size, radius; round the ground under the
---           hit, or round the tip with at = "tip" (a pick biting rock)
+--   puffs   sand puffs round the ground point: count, size, radius
 --   rocks   rocks thrown out of the ground: count
 --   shake   camera trauma (Feel.CameraShake)
-local ARCS = { count = 2, reach = 1.3, min = 3, life = 0.24, sweep = 40 }
--- Radius 6 at most: bigger, and the dome round a hit a few studs ahead
+local ARCS = { count = 3, reach = 1.3, min = 3, life = 0.4, sweep = 40 }
+-- Radius 6 at most: bigger, and a dome round a hit a few studs ahead
 -- swallows the camera (seen 2026-12-05 as giant white walls).
-local DOME = { from = Vector3.new(1.5, 1, 1.5), to = Vector3.new(6, 3.4, 6), life = 0.42, spin = 2.5 }
-local MIST = { from = 3, to = 13, life = 0.5, spin = 1.5 }
+local PLUNGE = {
+	burst = { from = Vector3.new(1.2, 0.8, 1.2), to = Vector3.new(6, 3.6, 6), life = 0.6 },
+	rays = { from = 2, to = 12, life = 0.55 },
+	ring = { size = 17, life = 0.55 },
+	puffs = { count = 5, size = 4.5, radius = 4 },
+	rocks = 6,
+	shake = 0.32,
+}
+
+local function with(base: { [string]: any }, more: { [string]: any }): { [string]: any }
+	local out = table.clone(base)
+	for key, value in more do
+		out[key] = value
+	end
+	return out
+end
+
 SwingWind.HITS = {
-	light = {
-		arcs = ARCS,
-	},
-	punch = {
-		cone = { from = Vector3.new(0.6, 0.6, 0.8), to = Vector3.new(2, 2, 4), life = 0.2, spin = 8 },
-		rings = { count = 1, size = 3, spacing = 2.2 },
+	cut = { arcs = ARCS },
+	spin = { arcs = ARCS, swirl = { from = 2.5, to = 7, life = 0.45, turn = 6 } },
+	thrust = {
+		jet = { from = Vector3.new(0.6, 0.6, 0.8), to = Vector3.new(2, 2, 4.5), life = 0.3 },
+		rings = { count = 2, size = 3, spacing = 1.6, every = 0.05 },
 		shake = 0.06,
 	},
-	chip = {
-		arcs = { count = 1, reach = 1.15, min = 3, life = 0.2, sweep = 30 },
-		puffs = { count = 2, size = 2.6, radius = 0.6, at = "tip" },
-		shake = 0.08,
-	},
-	rising = {
+	rise = {
 		arcs = ARCS,
-		cone = { from = Vector3.new(0.8, 0.8, 1), to = Vector3.new(2.6, 2.6, 5.5), life = 0.26, spin = 10 },
+		jet = { from = Vector3.new(0.8, 0.8, 1), to = Vector3.new(2.6, 2.6, 5.5), life = 0.35 },
 		shake = 0.18,
 	},
-	heavy = {
-		arcs = ARCS,
-		shells = DOME,
-		mist = MIST,
-		ring = { size = 17, life = 0.55 },
-		puffs = { count = 5, size = 4.5, radius = 4 },
-		rocks = 6,
-		shake = 0.32,
+	bite = {
+		arcs = { count = 2, reach = 1.15, min = 3, life = 0.3, sweep = 30 },
+		kickup = { count = 3, size = 2.4, distance = 1.4 },
+		shake = 0.08,
 	},
-	-- Coming down on the ground from the air: the heavy blow without arcs
-	-- (the blade only drops, there is no swing plane).
-	slam = {
-		shells = DOME,
-		mist = MIST,
-		ring = { size = 17, life = 0.55 },
-		puffs = { count = 5, size = 4.5, radius = 4 },
-		rocks = 6,
-		shake = 0.32,
-	},
+	plunge = PLUNGE,
+	chop = with(PLUNGE, { arcs = ARCS }),
 }
 
 -- Thrown rocks: speed out and up (studs a second), size (studs), seconds.
@@ -146,17 +171,19 @@ SwingWind.ROCK = { out = { 8, 16 }, up = { 16, 26 }, size = { 0.35, 0.7 }, life 
 SwingWind.SHAKE_REACH = 60
 
 SwingWind.clips = {
-	KnifeSlash1 = { blade = "knife", hits = { { 0.13, "light" } } },
-	KnifeSlash2 = { blade = "knife", hits = { { 0.13, "light" } } },
-	-- The finisher's second hit plunges straight down: no swing plane, so a slam.
-	KnifeSlash3 = { blade = "knife", hits = { { 0.27, "light" }, { 0.5, "slam" } } },
-	KnifeAirStab = { blade = "knife", hits = { { 0.17, "light" } }, land = "slam" },
-	Jab = { blade = "fist", hand = "Left", hits = { { 0.08, "punch" } } },
-	Cross = { blade = "fist", hand = "Right", hits = { { 0.12, "punch" } } },
-	Uppercut = { blade = "fist", hand = "Right", hits = { { 0.2, "rising" } } },
-	PickSwing = { blade = "pick", hits = { { 0.6, "chip" } } },
-	PickSwingSide = { blade = "pick", hits = { { 0.32, "chip" } } },
-	PickPowerSwing = { blade = "pick", hits = { { 1, "heavy" }, { 1.6, "heavy" } } },
+	KnifeSlash1 = { blade = "knife", hits = { { 0.13, "cut" } } }, -- swept flat across
+	KnifeSlash2 = { blade = "knife", hits = { { 0.13, "cut" } } }, -- rising backhand
+	-- The finisher: a jumping full spin with the arm out, then the knife
+	-- driven straight down into the ground.
+	KnifeSlash3 = { blade = "knife", hits = { { 0.27, "spin" }, { 0.5, "plunge" } } },
+	-- Plunged straight down below the feet in the air, then the landing.
+	KnifeAirStab = { blade = "knife", hits = { { 0.17, "thrust" } }, land = "plunge" },
+	Jab = { blade = "fist", hand = "Left", hits = { { 0.08, "thrust" } } },
+	Cross = { blade = "fist", hand = "Right", hits = { { 0.12, "thrust" } } },
+	Uppercut = { blade = "fist", hand = "Right", hits = { { 0.2, "rise" } } },
+	PickSwing = { blade = "pick", hits = { { 0.6, "bite" } } }, -- cut down on a diagonal into the rock
+	PickSwingSide = { blade = "pick", hits = { { 0.32, "bite" } } }, -- whipped round flat into the rock face
+	PickPowerSwing = { blade = "pick", hits = { { 1, "chop" }, { 1.6, "chop" } } }, -- two deep overhead hits
 } :: { [string]: Clip }
 
 return SwingWind
