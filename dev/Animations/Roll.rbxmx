@@ -175,7 +175,7 @@
 		<Item class="Keyframe" referent="RBX19">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.0900</float>
+				<float name="Time">0.0600</float>
 			</Properties>
 			<Item class="Pose" referent="RBX20">
 				<Properties>
@@ -341,7 +341,7 @@
 		<Item class="Keyframe" referent="RBX36">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.1450</float>
+				<float name="Time">0.1050</float>
 			</Properties>
 			<Item class="Pose" referent="RBX37">
 				<Properties>
@@ -507,7 +507,7 @@
 		<Item class="Keyframe" referent="RBX53">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.2000</float>
+				<float name="Time">0.1500</float>
 			</Properties>
 			<Item class="Pose" referent="RBX54">
 				<Properties>
@@ -673,7 +673,7 @@
 		<Item class="Keyframe" referent="RBX70">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.2550</float>
+				<float name="Time">0.1850</float>
 			</Properties>
 			<Item class="Pose" referent="RBX71">
 				<Properties>
@@ -839,7 +839,7 @@
 		<Item class="Keyframe" referent="RBX87">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.3100</float>
+				<float name="Time">0.2200</float>
 			</Properties>
 			<Item class="Pose" referent="RBX88">
 				<Properties>
@@ -1005,7 +1005,7 @@
 		<Item class="Keyframe" referent="RBX104">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.3650</float>
+				<float name="Time">0.2550</float>
 			</Properties>
 			<Item class="Pose" referent="RBX105">
 				<Properties>
@@ -1171,7 +1171,7 @@
 		<Item class="Keyframe" referent="RBX121">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.4200</float>
+				<float name="Time">0.2900</float>
 			</Properties>
 			<Item class="Pose" referent="RBX122">
 				<Properties>
@@ -1337,7 +1337,7 @@
 		<Item class="Keyframe" referent="RBX138">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.4700</float>
+				<float name="Time">0.3450</float>
 			</Properties>
 			<Item class="Pose" referent="RBX139">
 				<Properties>
@@ -1503,7 +1503,7 @@
 		<Item class="Keyframe" referent="RBX155">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.5200</float>
+				<float name="Time">0.4000</float>
 			</Properties>
 			<Item class="Pose" referent="RBX156">
 				<Properties>
@@ -1669,7 +1669,7 @@
 		<Item class="Keyframe" referent="RBX172">
 			<Properties>
 				<string name="Name">Keyframe</string>
-				<float name="Time">0.6100</float>
+				<float name="Time">0.5500</float>
 			</Properties>
 			<Item class="Pose" referent="RBX173">
 				<Properties>

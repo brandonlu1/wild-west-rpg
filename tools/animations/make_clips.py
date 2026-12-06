@@ -331,6 +331,12 @@ def roll():
     tucked roll diagonally across the back (right shoulder to left hip) with
     the head tucked to the left, up onto one knee, then stand.
 
+    Timing (2026-12-06, anime movement rules): the dive is reached by 0.06 s,
+    the tucked spin runs about 18 degrees a frame (was 12, a steady tumble
+    that read as a ragdoll) and the shoulder-to-hip contact is done by 0.29 s,
+    up on one knee at 0.40, so the run-out at Config.Roll.runOutAt (0.45)
+    comes after the roll, not during it. Poses are unchanged, so
+    ROLL_GROUND_Y still fits every key.
     The whole body turns once around the hips: `spin` is (turn, yaw, tilt) on
     LowerTorso, applied as tilt, then yaw, then the forward turn (0 to -360).
     Yaw + brings the right shoulder forward so it meets the ground first; tilt +
@@ -354,15 +360,15 @@ def roll():
         # wind-up crouch, right arm starting to reach across
         (0.00, body((-12, 10, 0), (-15, 5), (5, 0, 0), (18, -30, 12), (18, -30, 12), (20, -10, 25), (-25, -6, 15))),
         # dive: right shoulder leads, right arm sweeps under, left hand plants, head starts tucking left
-        (0.09, body((-70, 32, -8), (-24, 12), (-28, 22, 14), (35, -15, -30), (75, -70, 0), (75, -32, 45), (115, -8, 20))),
+        (0.06, body((-70, 32, -8), (-24, 12), (-28, 22, 14), (35, -15, -30), (75, -70, 0), (75, -32, 45), (115, -8, 20))),
         # upside down on the right shoulder, tucked
-        (0.20, body((-160, 42, 38), (-46, 10), (-72, 28, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm)),
+        (0.15, body((-160, 42, 38), (-46, 10), (-72, 28, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm)),
         # across the back toward the left hip, chin still hard on the chest
-        (0.31, body((-250, 34, 28), (-46, 6), (-72, 20, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm)),
+        (0.22, body((-250, 34, 28), (-46, 6), (-72, 20, 42), tuck_leg, tuck_leg, wrap_arm, hug_arm)),
         # feet come under, body squaring up
-        (0.42, body((-325, 14, 4), (-35, 0), (-10, 5, 0), (100, -115, 5), (105, -110, 10), (50, 5, 40), (30, -25, 30))),
+        (0.29, body((-325, 14, 4), (-35, 0), (-10, 5, 0), (100, -115, 5), (105, -110, 10), (50, 5, 40), (30, -25, 30))),
         # one knee, hand planted: the hips tip 15 degrees past upright (-375) and the waist folds
-        (0.52, body((-375, 0, 0), (-50, 0), (50, 0, 0), (10, -105, -35), (100, -95, 10), (60, 10, 5), (-20, -40, 35))),
+        (0.40, body((-375, 0, 0), (-50, 0), (50, 0, 0), (10, -105, -35), (100, -95, 10), (60, 10, 5), (-20, -40, 35))),
         # standing, knees soft
         (0.70, body((-360, 0, 0), (-4, 0), (0, 0, 0), (8.4, -14, 5.6), (8.4, -14, 5.6), (0, 0, 0), (0, 0, 0))),
     ]
@@ -871,8 +877,37 @@ def low_carry(swing=0.0, reach=20.0):
     }
 
 
+def flight_time(u, stance_share, hold):
+    """Anime timing for a run's flight: maps a key's place in the stride (0..1)
+    to its place in time. While a foot is planted, time runs evenly, so the
+    planted foot still moves at exactly the ground speed. While both feet are
+    off the ground the pose snaps out of the push, lingers on the up pose and
+    snaps into the landing: `hold` is how much slower the middle of the flight
+    plays than its ends (0 keeps even timing)."""
+    if hold <= 0 or stance_share >= 0.5:
+        return u
+    for a in (stance_share, 0.5 + stance_share):
+        b = a + 0.5 - stance_share
+        if a < u < b:
+            v = (u - a) / (b - a)
+            return a + (b - a) * (v - hold * math.sin(2 * math.pi * v) / (2 * math.pi))
+    return u
+
+
+def heel_kick_lift(heel, knee):
+    """A swing path for anime runs (ankle height above the ground, u = 0 at
+    lift-off to 1 at landing): the heel kicks up high while the foot is still
+    behind the body (`heel`, studs), then the foot rises again as the knee
+    drives through in front (`knee`) before reaching down for the ground. The
+    measured anime runs all kick the heel to knee height or higher."""
+    def lift(u):
+        envelope = math.sin(math.pi * u) ** 0.35
+        return envelope * (heel * math.exp(-((u - 0.28) / 0.15) ** 2) + knee * math.exp(-((u - 0.70) / 0.12) ** 2))
+    return lift
+
+
 def planted_gait(*, count, length, speed, stance_share, front_share, width, turnout, toe_yaw,
-                 pelvis, chest, head, sole_pitch, lift, ease, arm, guess, start):
+                 pelvis, chest, head, sole_pitch, lift, ease, arm, guess, start, flight_hold=0.0):
     """A looped walk or run whose feet cannot slide. Each planted foot moves
     straight back at exactly `speed`, at a fixed height and width, for
     `stance_share` of the stride, then lifts (`lift(u)`, u from 0 to 1 over
@@ -925,7 +960,7 @@ def planted_gait(*, count, length, speed, stance_share, front_share, width, turn
         }
         right = merge(legs[i], arm(p))
         left = mirror(merge(legs[j], arm(p + 0.5)))
-        keys.append((length * n / count, merge(right, left, body), LINEAR, IN))
+        keys.append((length * flight_time(n / count, stance_share, flight_hold), merge(right, left, body), LINEAR, IN))
     return keys
 
 
@@ -973,6 +1008,16 @@ def walk_anime():
     )
 
 
+# The arms-back sprint (AnimeSprint), measured from the Naruto run (2026-12-06).
+SPRINT_SECONDS = 0.40  # 12 frames a step at 60 fps
+SPRINT_PELVIS_LEAN = 14.0
+SPRINT_CHEST_LEAN = 34.0  # 48 degrees in all
+SPRINT_ARM_WORLD = -94.0  # upper arm against the world: straight back, near level
+SPRINT_HEEL = 1.4  # studs: the heel kicked toward hip height behind
+SPRINT_KNEE = 0.45
+SPRINT_FLIGHT_HOLD = 0.4
+
+
 def run_anime_guns():
     """Anime sprint: leaning well forward but tall in the hips, both pistols
     swept back and out like wings, quick light contacts with long air time
@@ -982,14 +1027,22 @@ def run_anime_guns():
     The hips stay high on purpose. R15 legs are short, so sinking the hips
     even a little folds the knees hard, which reads as hunched and drives the
     thighs into the torso; a short contact keeps the stride within reach of
-    a nearly straight leg instead."""
+    a nearly straight leg instead.
+
+    Second version (2026-12-06), measured from Naruto himself in Naruto
+    Shippuden opening 12 and Naruto opening 5 (Sakugabooru 175538, 128511):
+    about 48 degrees of lean (was 32), both arms straight back near level
+    with the ground and nearly still, open hands, chin up, the heel kicked to
+    hip height right after the push. The anime keeps each foot down for about
+    two fifths of the stride by letting it slide; at 18 studs a second R15
+    legs can't reach that far, so the quarter-stride contact stays."""
     down = 0.25  # share of the stride each foot spends on the ground
     mid = down / 2
 
     def pelvis(p):
         drive = 2 * math.pi * (p - mid)  # timed to the middle of the right foot's time down
         return (
-            -10.0,  # the hips tip forward a little; most of the lean is in the chest
+            -SPRINT_PELVIS_LEAN,  # the hips tip forward; most of the lean is in the chest
             8 * math.cos(2 * math.pi * p),  # the stepping side leads
             3 * math.sin(drive),
             0.04 * math.sin(drive),
@@ -1005,25 +1058,28 @@ def run_anime_guns():
     def wing(p):  # the arm swept back and out, lifting a little as its own leg drives
         c = math.cos(2 * math.pi * p)
         return {
-            "RightUpperArm": P(rx=-78 - 5 * c, rz=22 + 3 * c),
-            "RightLowerArm": P(rx=10),
-            "RightHand": P(rx=-12),
+            # arm angle against the chest = its angle to the world plus the lean,
+            # so this holds it near level behind (Naruto: -90 to -97 to the ground)
+            "RightUpperArm": P(rx=SPRINT_ARM_WORLD + SPRINT_PELVIS_LEAN + SPRINT_CHEST_LEAN - 3 * c, rz=14 + 2 * c),
+            "RightLowerArm": P(rx=6),
+            "RightHand": P(rx=-4),
         }
 
     return planted_gait(
-        count=24, length=0.42, speed=RUN_ANIME_SPEED, stance_share=down, front_share=0.39,
+        count=24, length=SPRINT_SECONDS, speed=RUN_ANIME_SPEED, stance_share=down, front_share=0.39,
         width=RIG_HIP[0] - 0.06, turnout=0.0, toe_yaw=0.0,
         pelvis=pelvis,
-        chest=lambda p: (-22.0, -12 * math.cos(2 * math.pi * p), -3 * math.sin(2 * math.pi * (p - mid))),
-        head=lambda p: P(rx=28, ry=5 * math.cos(2 * math.pi * p)),
+        chest=lambda p: (-SPRINT_CHEST_LEAN, -12 * math.cos(2 * math.pi * p), -3 * math.sin(2 * math.pi * (p - mid))),
+        head=lambda p: P(rx=34, ry=5 * math.cos(2 * math.pi * p)),
         sole_pitch=sole_pitch,
         # The heel kicks up early, while the foot is still behind the body, and
         # is lower again as it passes under the hip, so the knee never has to
         # fold flat and the thigh stays clear of the chest.
-        lift=lambda u: 0.55 * math.sin(math.pi * u ** 0.6) ** 1.5,
+        lift=heel_kick_lift(heel=SPRINT_HEEL, knee=SPRINT_KNEE),
         ease=0.35,
         arm=wing,
         guess=(45.0, 0.0, -60.0), start=mid,
+        flight_hold=SPRINT_FLIGHT_HOLD,
     )
 
 
@@ -1057,7 +1113,30 @@ def jump_anime():
             "RightUpperArm": P(rx=-62, rz=26), "RightLowerArm": P(rx=12), "RightHand": P(rx=-10),
             "LeftUpperArm": P(rx=-62, rz=-26), "LeftLowerArm": P(rx=12), "LeftHand": P(rx=-10),
         }
-    return [(0.0, pose(0), CUBIC, OUT_), (0.3, pose(5), CUBIC, INOUT), (0.6, pose(0), CUBIC, INOUT)]
+    # Second version (2026-12-06, anime movement rules): the jump leaves on the
+    # press frame in a stretched launch pose, both legs pushed long under the
+    # body with the toes pointed and the pistols swept back, held 3 frames,
+    # then snaps into the knee-up leap. (Before, the knee was already up on
+    # the first frame, so the take-off never read.)
+    launch = {
+        "LowerTorso": P(rx=-4),
+        "UpperTorso": P(rx=6), "Head": P(rx=10),
+        "RightUpperLeg": P(rx=-2), "RightLowerLeg": P(rx=-8), "RightFoot": P(rx=-38),
+        "LeftUpperLeg": P(rx=-16), "LeftLowerLeg": P(rx=-12), "LeftFoot": P(rx=-42),
+        "RightUpperArm": P(rx=-80, rz=22), "RightLowerArm": P(rx=8), "RightHand": P(rx=-10),
+        "LeftUpperArm": P(rx=-80, rz=-22), "LeftLowerArm": P(rx=8), "LeftHand": P(rx=-10),
+    }
+    return [
+        (0.0, launch, CONSTANT, IN),
+        (JUMP_LAUNCH_HOLD, launch, CUBIC, OUT_),  # snap out of the stretch
+        (JUMP_LAUNCH_HOLD + JUMP_SNAP, pose(0), CUBIC, INOUT),
+        (0.3, pose(5), CUBIC, INOUT),
+        (0.6, pose(0), CUBIC, INOUT),
+    ]
+
+
+JUMP_LAUNCH_HOLD = 0.05  # 3 frames at 60 fps
+JUMP_SNAP = 0.05  # into the leap in 3 more
 
 
 def fall_anime():
@@ -2111,6 +2190,14 @@ def duel_shot(standing):
 
 
 POWER_RUN_SPEED = RUN_ANIME_SPEED  # same legs and ground speed as the sprint
+# Third version (2026-12-06, anime movement rules): 12 frames a step at 60 fps
+# (was 0.42 s a stride), the heel kicked above knee height behind, the knee
+# driven through in front, and the flight held a beat while both feet are off
+# the ground. Planted feet still move at exactly the ground speed.
+POWER_RUN_SECONDS = 0.40
+POWER_RUN_HEEL = 1.1
+POWER_RUN_KNEE = 0.6
+POWER_RUN_FLIGHT_HOLD = 0.55
 
 
 def run_power():
@@ -2154,16 +2241,17 @@ def run_power():
         }
 
     return planted_gait(
-        count=24, length=0.42, speed=POWER_RUN_SPEED, stance_share=down, front_share=0.39,
+        count=24, length=POWER_RUN_SECONDS, speed=POWER_RUN_SPEED, stance_share=down, front_share=0.39,
         width=RIG_HIP[0] - 0.06, turnout=0.0, toe_yaw=0.0,
         pelvis=pelvis,
         chest=lambda p: (-20.0, -7 * math.cos(2 * math.pi * p), -2 * math.sin(2 * math.pi * (p - mid))),
         head=lambda p: P(rx=25, ry=3 * math.cos(2 * math.pi * p)),
         sole_pitch=sole_pitch,
-        lift=lambda u: 0.55 * math.sin(math.pi * u ** 0.6) ** 1.5,
+        lift=heel_kick_lift(heel=POWER_RUN_HEEL, knee=POWER_RUN_KNEE),
         ease=0.35,
         arm=pump,
         guess=(45.0, 0.0, -60.0), start=mid,
+        flight_hold=POWER_RUN_FLIGHT_HOLD,
     )
 
 

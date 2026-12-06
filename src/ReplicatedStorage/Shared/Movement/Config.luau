@@ -327,8 +327,14 @@ Config.Knock = {
 -- no invincibility yet.
 Config.Roll = {
 	cooldown = 1.2, -- seconds from one roll start to the next
-	duration = 0.6, -- seconds the push lasts
-	speed = 30, -- studs a second at the start of the push
+	-- Front-loaded (2026-12-06, anime movement rules): the push peaks on the
+	-- first frame and is 90% spent by the time the shoulder meets the ground,
+	-- so the character travels while tucked instead of sliding on one knee.
+	-- Distance with nothing held stays 12 studs: speed * duration / (falloff + 1).
+	-- (Was speed 30 over 0.6 s easing as 1 - t^2.)
+	duration = 0.45, -- seconds the push lasts (ends as the clip lets go at runOutAt)
+	speed = 60, -- studs a second at the start of the push
+	falloff = 1.25, -- the push follows (1 - t)^falloff, t from 0 to 1 over `duration`
 	animSeconds = 0.7, -- the Roll clip's length; it owns the body this long
 	carryDot = 0.3, -- "still held": the move input is within about 70 degrees of the roll
 	runOutAt = 0.45, -- rolling on into a run: the clip lets go here, as the feet come under, and fades into the run

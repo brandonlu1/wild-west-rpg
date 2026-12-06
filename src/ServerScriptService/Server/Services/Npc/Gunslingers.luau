@@ -489,8 +489,9 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif npc.branding then
 		endBrand(npc)
 	elseif isRolling(npc, now) and npc.rollDir then
-		local t = 1 - (npc.rollUntil - now) / Config.Roll.duration
-		npc.push.VectorVelocity = npc.rollDir * Config.Roll.speed * (1 - 0.6 * t)
+		-- The same front-loaded push as a player's roll with nothing held (Roll.luau).
+		local t = math.clamp(1 - (npc.rollUntil - now) / Config.Roll.duration, 0, 1)
+		npc.push.VectorVelocity = npc.rollDir * Config.Roll.speed * (1 - t) ^ Config.Roll.falloff
 		npc.push.Enabled = true
 		npc.humanoid.AutoRotate = false
 	elseif npc.push.Enabled then

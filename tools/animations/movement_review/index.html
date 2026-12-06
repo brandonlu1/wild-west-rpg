@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movement Rebuild Review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday review tool for a game team: pick a clip, watch it, judge it
+   IDEA a frontier shooting-gallery stage: sand floor, sunset sky, the drifter performing each move
+   PICTURE the live 3D stage playing the clip with plain physical effects (muzzle flame, gunsmoke, dust)
+   COLOUR sand #ecd9b0 ground, saddle ink #2b1c14, sunset red #d9432b accent, dusk #3b2a4a for night
+   TYPE Rye for the title only + Archivo
+   LAYOUT laptop: stage left, clip list right, transport + notes under the stage; phone: title, stage, controls, list */
+:root{color-scheme:light dark;--bg:light-dark(#f3e6c8,#1d1420);--panel:light-dark(#fff8e8,#2a1e2e);--ink:light-dark(#2b1c14,#f4e6cf);--soft:light-dark(#7a6250,#bba58f);--line:light-dark(#dcc69c,#4a3850);--acc:#d9432b;--acc2:light-dark(#2f6f8f,#7cc3e6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{padding:20px max(3vw,16px) 8px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between}
+h1{font:400 clamp(28px,4vw,42px)/1.05 Rye,Georgia,serif;margin:0;letter-spacing:-.01em}
+.sum{color:var(--soft);font-size:15px}
+.sum b{color:var(--ink)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:8px max(3vw,16px) 28px}
+.stagecol{display:flex;flex-direction:column;gap:10px}
+.stage{position:relative;height:min(62vh,600px);min-height:340px;border-radius:10px;overflow:hidden;background:#e9b07a;border:1px solid var(--line)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.cliptag{position:absolute;left:14px;top:12px;background:color-mix(in srgb,#2b1c14 82%,transparent);color:#fff3dc;padding:6px 12px;border-radius:6px;font-weight:800;font-size:15px}
+.views{position:absolute;right:10px;top:10px;display:flex;gap:6px}
+button{font:600 15px Archivo,system-ui,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc2);outline-offset:2px}
+.views button{min-height:36px;padding:0 10px;font-size:14px;background:color-mix(in srgb,var(--panel) 88%,transparent)}
+.transport{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;align-items:center}
+#play{width:92px;background:var(--acc);color:#fff;border-color:var(--acc)}
+.track{position:relative;height:44px}
+.track input{position:absolute;inset:0;width:100%;margin:0;opacity:0;cursor:pointer;height:44px}
+.bar{position:absolute;left:0;right:0;top:18px;height:8px;border-radius:4px;background:var(--line)}
+.fill{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:4px}
+.mark{position:absolute;top:-7px;width:3px;height:22px;background:var(--acc);border-radius:2px;transform:translateX(-1px)}
+.tick{position:absolute;top:10px;width:1px;height:6px;background:var(--soft)}
+.time{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:15px;color:var(--soft)}
+select{font:600 15px Archivo,system-ui,sans-serif;min-height:44px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 8px}
+.notes{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:8px 24px}
+.notes h2{font-size:20px;line-height:1.2;margin:0 0 4px}
+.notes p{margin:0;max-width:68ch}
+.facts{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:15px}
+.facts dt{color:var(--soft)}
+.facts dd{margin:0;font-variant-numeric:tabular-nums}
+aside{display:flex;flex-direction:column;gap:10px;min-height:0}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{min-height:38px;padding:0 11px;font-size:14px}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.list{display:flex;flex-direction:column;gap:6px;max-height:calc(min(62vh,600px) + 170px);overflow:auto;padding-right:2px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;text-align:left;padding:9px 12px;min-height:56px;align-items:center}
+.item[aria-pressed=true]{border:2px solid var(--acc);padding:8px 11px}
+.item .nm{font-weight:800}
+.item .sub{grid-column:1;color:var(--soft);font-size:13px;font-weight:400}
+.item .len{grid-row:1/3;grid-column:2;font-variant-numeric:tabular-nums;color:var(--soft);font-size:14px}
+.legend{font-size:13px;color:var(--soft);margin:0}
+#status{position:absolute;inset:0;display:grid;place-items:center;color:#2b1c14;font-weight:800}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.list{max-height:none}.notes{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stage{height:56vh}.transport{grid-template-columns:auto minmax(0,1fr)}.transport select,.transport .time{grid-row:2}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Movement rebuild: before and after</h1>
+  <div class="sum" id="sum">Loading the clips…</div>
+</header>
+<main>
+  <div class="stagecol">
+    <div class="stage" id="stage">
+      <div id="status">Loading the stage…</div>
+      <div class="cliptag" id="tag"></div>
+      <div class="views">
+        <button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Behind</button>
+      </div>
+    </div>
+    <div class="transport">
+      <button id="play">Pause</button>
+      <div class="track"><div class="bar" id="bar"><div class="fill" id="fill"></div></div><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the clip"></div>
+      <span class="time" id="time">0.00 s</span>
+      <select id="speed" aria-label="Playback speed"><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="0.1">0.1×</option></select>
+    </div>
+    <div class="notes">
+      <div><h2 id="title">–</h2><p id="desc"></p></div>
+      <dl class="facts" id="facts"></dl>
+    </div>
+  </div>
+  <aside>
+    <div class="tabs" id="tabs"></div>
+    <p class="legend">Pick a move, then play Before and After at ¼× in the Side view. The ground lines scroll at the speed the character really travels (18 studs a second for runs, the roll's push curve for rolls), so sliding feet and a tumble that outruns its travel both show. Nothing here is uploaded yet.</p>
+    <div class="list" id="list"></div>
+  </aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const DEG = Math.PI / 180;
+const HIP = 3.1924; // the root sits this high when the feet are on the ground
+const ORDER = ["LowerTorso","UpperTorso","Head","RightUpperArm","RightLowerArm","RightHand","LeftUpperArm","LeftLowerArm","LeftHand","RightUpperLeg","RightLowerLeg","RightFoot","LeftUpperLeg","LeftLowerLeg","LeftFoot"];
+const COLOURS = {Head:0xecc496,UpperTorso:0xb04836,LowerTorso:0x46382e,RightUpperArm:0xc45640,RightLowerArm:0xc45640,RightHand:0xecc496,LeftUpperArm:0x8c3a2c,LeftLowerArm:0x8c3a2c,LeftHand:0xd6ac80,RightUpperLeg:0x465c82,RightLowerLeg:0x465c82,RightFoot:0x52321e,LeftUpperLeg:0x344666,LeftLowerLeg:0x344666,LeftFoot:0x422818};
+const PRIORITY = ["Idle","Movement","Action","Action2","Action3","Action4"];
+const GROUPS = ["Run","Naruto sprint","Jump","Roll"];
+// Uploaded and in Config.Library: everything but the saber (on hold). The
+// knife set was redone with a forward grip and uploaded 2026-12-02.
+const status = c => (c.label || "").startsWith("After") ? "new, not uploaded" : "live in game";
+const $ = id => document.getElementById(id);
+
+let data, byName = {}, clip = null, t = 0, playing = true, speed = 1, group = "Run", hold = 0, travel = 0;
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+
+// --- scene -------------------------------------------------------------------
+const stage = $("stage");
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+stage.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+const sky = document.createElement("canvas"); sky.width = 4; sky.height = 256;
+{ const g = sky.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, "#f4a259"); gr.addColorStop(0.55, "#f7c98b"); gr.addColorStop(1, "#f3e2bd");
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256); }
+scene.background = new THREE.CanvasTexture(sky);
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 400);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2.4, 0); controls.enableDamping = true; controls.maxPolarAngle = 88 * DEG;
+const VIEWS = {front: [13, 5, -8], side: [16, 3.8, 0.5], back: [-9, 6.5, 13]};
+function setView(v) { camera.position.set(...VIEWS[v]); controls.target.set(0, 2.4, 0); controls.update(); }
+setView("side");
+scene.add(new THREE.HemisphereLight(0xfff1d6, 0x8a6a48, 0.75));
+const sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-6, 10, -8); scene.add(sun);
+const ramp = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 255, 255, 255, 255]), 2, 1, THREE.RGBAFormat);
+ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
+const toon = c => new THREE.MeshToonMaterial({color: c, gradientMap: ramp});
+const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 48), toon(0xe7cf9f));
+ground.rotation.x = -Math.PI / 2; scene.add(ground);
+// Ground lines that scroll by the distance the character really travels, so
+// sliding feet and a tumble that outruns its travel both show.
+const LINE_GAP = 1.5, LINE_SPAN = 30;
+const lines = [];
+for (let i = 0; i < LINE_SPAN / LINE_GAP; i++) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.03, 0.14), toon(0x8f6a45));
+  m.position.y = 0.02; scene.add(m); lines.push(m);
+}
+function groundV(c, time) { // studs a second the character travels at this moment
+  const g = c.ground; if (!g) return 0;
+  if (g.kind === "constant") return g.speed;
+  const u = time / g.duration; if (u >= 1) return 0;
+  return g.kind === "quad" ? g.peak * (1 - u * u) : g.peak * (1 - u) ** g.exp;
+}
+function groundX(c, time) { // studs travelled since the clip began
+  const g = c.ground; if (!g) return 0;
+  if (g.kind === "constant") return g.speed * time;
+  const u = Math.min(1, time / g.duration);
+  return g.kind === "quad" ? g.peak * g.duration * (u - u * u * u / 3)
+    : g.peak * g.duration * (1 - (1 - u) ** (g.exp + 1)) / (g.exp + 1);
+}
+function placeLines() {
+  const show = !!(clip && clip.ground);
+  lines.forEach((m, i) => {
+    m.visible = show;
+    m.position.z = ((((i * LINE_GAP + travel) % LINE_SPAN) + LINE_SPAN) % LINE_SPAN) - LINE_SPAN / 2;
+  });
+}
+for (let i = 0; i < 9; i++) { // a few rocks and boards so the stage has depth
+  const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.35 + (i % 3) * 0.25, 0), toon(0xb88a5a));
+  const a = i * 0.7 + 2.4, d = 9 + (i % 4) * 1.6; r.position.set(Math.cos(a) * d, 0.15, Math.sin(a) * d); scene.add(r);
+}
+const edgeMat = new THREE.LineBasicMaterial({color: 0x24160f});
+function boxMesh(size, colour) {
+  const geo = new THREE.BoxGeometry(size[0], size[1], size[2]);
+  const m = new THREE.Mesh(geo, toon(colour));
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
+  return m;
+}
+const rgb = c => (c[0] << 16) | (c[1] << 8) | c[2];
+
+// --- rig ---------------------------------------------------------------------
+let parts = {}, joints = {};
+function buildRig() {
+  for (const name of ORDER) {
+    const m = boxMesh(data.rig.parts[name].size, COLOURS[name]);
+    m.matrixAutoUpdate = false; scene.add(m); parts[name] = m;
+    const j = data.rig.joints[name];
+    joints[name] = {p0: j.p0, c0: new THREE.Matrix4().makeTranslation(...j.c0), c1i: new THREE.Matrix4().makeTranslation(-j.c1[0], -j.c1[1], -j.c1[2])};
+  }
+}
+const euler = new THREE.Euler();
+function prepare(c) { // quaternions and offsets per key and joint, once
+  if (c.prepared) return;
+  c.len = c.keys[c.keys.length - 1][0];
+  c.k = c.keys.map(([time, style, dir, poses]) => {
+    const q = {}, p = {};
+    for (const j of ORDER) {
+      const v = poses[j] || [0, 0, 0, 0, 0, 0];
+      euler.set(v[0] * DEG, v[1] * DEG, v[2] * DEG, "XYZ");
+      q[j] = new THREE.Quaternion().setFromEuler(euler); p[j] = new THREE.Vector3(v[3], v[4], v[5]);
+    }
+    return {time, style, dir, q, p};
+  });
+  c.only = c.only ? new Set(c.only) : null;
+  c.prepared = true;
+}
+function ease(s, d, u) {
+  if (s === 0) return u;
+  if (s === 1) return 1; // Constant: straight to the next pose
+  if (d === 0) return u * u * u;
+  if (d === 1) return 1 - (1 - u) ** 3;
+  return u < 0.5 ? 4 * u * u * u : 1 - ((2 - 2 * u) ** 3) / 2;
+}
+function localTime(c, time) {
+  if (c.loop && c.len > 0) time = ((time % c.len) + c.len) % c.len;
+  return Math.max(0, Math.min(c.len, time));
+}
+function sampleInto(c, time, out, mask) {
+  prepare(c);
+  time = localTime(c, time);
+  const k = c.k; let i = 0;
+  while (i < k.length - 2 && k[i + 1].time <= time) i++;
+  const a = k[i], b = k[Math.min(i + 1, k.length - 1)], span = b.time - a.time;
+  const u = span <= 0 ? 0 : Math.max(0, Math.min(1, (time - a.time) / span)), w = ease(a.style, a.dir, u);
+  for (const j of ORDER) {
+    if (mask && !mask(j)) continue;
+    const o = out[j] || (out[j] = {q: new THREE.Quaternion(), p: new THREE.Vector3()});
+    o.q.copy(a.q[j]).slerp(b.q[j], w); o.p.copy(a.p[j]).lerp(b.p[j], w);
+  }
+}
+const poseBuf = {};
+function pose(c, time) {
+  if (c.only) {
+    const base = byName[c.base] || byName.AnimeIdle;
+    sampleInto(base, time, poseBuf, j => !c.only.has(j));
+    sampleInto(c, time, poseBuf, j => c.only.has(j));
+  } else sampleInto(c, time, poseBuf);
+  return poseBuf;
+}
+function solve(p) { // part world matrices, Roblox's way: Part0 * C0 * Transform * C1^-1
+  const world = {HumanoidRootPart: new THREE.Matrix4().makeTranslation(0, HIP, 0)};
+  for (const j of ORDER) {
+    const J = joints[j];
+    tmpM.compose(p[j].p, p[j].q, ONE);
+    world[j] = new THREE.Matrix4().copy(world[J.p0]).multiply(J.c0).multiply(tmpM).multiply(J.c1i);
+  }
+  return world;
+}
+const GRIP = new THREE.Matrix4().makeTranslation(0, -0.1578, 0).multiply(new THREE.Matrix4().makeRotationX(-90 * DEG));
+function placeOf(timeline, time) { let w = "hide"; for (const [at, p] of timeline) if (time + 1e-6 >= at) w = p; return w; }
+function propFrame(world, name, place) {
+  if (place === "R" || place === "L") return new THREE.Matrix4().copy(world[place === "R" ? "RightHand" : "LeftHand"]).multiply(GRIP);
+  if (place.startsWith("R@") || place.startsWith("L@")) {
+    const v = place.slice(2).split(",").map(Number);
+    euler.set(v[3] * DEG, v[4] * DEG, v[5] * DEG, "XYZ");
+    const off = new THREE.Matrix4().makeRotationFromEuler(euler).setPosition(v[0], v[1], v[2]);
+    return new THREE.Matrix4().copy(world[place[0] === "R" ? "RightHand" : "LeftHand"]).multiply(GRIP).multiply(off);
+  }
+  if (place === "stow") {
+    const s = data.props[name].stow; if (!s) return null;
+    euler.set(s[2][0] * DEG, s[2][1] * DEG, s[2][2] * DEG, "XYZ");
+    return new THREE.Matrix4().copy(world[s[0]]).multiply(new THREE.Matrix4().makeRotationFromEuler(euler).setPosition(...s[1]));
+  }
+  if (place.startsWith("ground:")) {
+    const v = place.slice(7).split(",").map(Number);
+    return new THREE.Matrix4().makeRotationY(v[3] * DEG).setPosition(v[0], v[1] + HIP, v[2]);
+  }
+  return null;
+}
+
+// --- props -------------------------------------------------------------------
+const propMeshes = {};
+function propMesh(name) {
+  if (propMeshes[name]) return propMeshes[name];
+  const g = new THREE.Group(); g.matrixAutoUpdate = false;
+  for (const [size, centre, rot, col] of data.props[name].boxes) {
+    const m = boxMesh(size, rgb(col)); m.position.set(...centre); m.rotation.set(rot[0] * DEG, rot[1] * DEG, rot[2] * DEG, "XYZ"); g.add(m);
+  }
+  scene.add(g); propMeshes[name] = g; return g;
+}
+function tipAt(c, name, time) { // a prop's tip (world) at a time; just before, if it is hidden then
+  const tl = (c.props.find(p => p[0] === name) || [null, [[0, "R"]]])[1];
+  let place = placeOf(tl, time);
+  if (place === "hide") place = placeOf(tl, time - 0.02);
+  const f = propFrame(solve(pose(c, time)), name, place === "hide" ? "R" : place);
+  return f ? new THREE.Vector3(...data.props[name].tip).applyMatrix4(f) : null;
+}
+
+// --- effects: kept plain and physical (user, 2026-12-01: the flashing stars
+// and streaks were "not realistic"). A muzzle flame for a frame or two, gunsmoke
+// that drifts and thins out, dust where a tool or a body meets the ground.
+const fx = new THREE.Group(); scene.add(fx);
+const pool = {};
+function take(kind, make) { const a = pool[kind] || (pool[kind] = []); let m = a[a.used || 0]; if (!m) { m = make(); fx.add(m); a.push(m); } a.used = (a.used || 0) + 1; m.visible = true; return m; }
+function resetFx() { for (const k in pool) { pool[k].used = 0; for (const m of pool[k]) m.visible = false; } }
+const PUFF = new THREE.IcosahedronGeometry(0.5, 1);
+const FLAME = new THREE.ConeGeometry(0.5, 1, 10, 1, true); FLAME.translate(0, 0.5, 0); FLAME.rotateX(-Math.PI / 2); // tip along -Z
+const puffMat = c => new THREE.MeshLambertMaterial({color: c, transparent: true, depthWrite: false});
+const flameMat = () => new THREE.MeshBasicMaterial({color: 0xffb347, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false});
+const rand = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+function muzzle(c, name, t) { // a prop's tip and the way it points, at time t
+  const tl = (c.props.find(p => p[0] === name) || [null, [[0, "R"]]])[1];
+  let place = placeOf(tl, t); if (place === "hide") place = placeOf(tl, t - 0.02);
+  if (!data.props[name]) return null;
+  const f = propFrame(solve(pose(c, t)), name, place === "hide" ? "R" : place);
+  if (!f) return null;
+  const t3 = data.props[name].tip, tip = new THREE.Vector3(...t3).applyMatrix4(f);
+  const back = new THREE.Vector3(t3[0], t3[1], t3[2] + 0.5).applyMatrix4(f);
+  return {tip, dir: tip.clone().sub(back).normalize()};
+}
+function smoke(kind, at, dir, age, n, size, colour, seed) {
+  for (let i = 0; i < n; i++) {
+    const m = take(kind, () => new THREE.Mesh(PUFF, puffMat(colour)));
+    const r1 = rand(seed + i), r2 = rand(seed + i + 50), r3 = rand(seed + i + 90);
+    const out = (0.2 + 2.6 * r1) * (1 - Math.exp(-age * 4)); // pushed out, slowing down
+    m.position.copy(at).addScaledVector(dir, out)
+      .add(new THREE.Vector3((r2 - 0.5) * (0.3 + 1.8 * age), 0.35 * age + (r3 - 0.5) * (0.2 + 0.8 * age), (r1 - 0.5) * (0.3 + 1.8 * age))); // spread, rising slowly
+    m.scale.setScalar(size * (0.25 + 0.35 * r2 + age * 0.8));
+    m.material.opacity = Math.max(0, 0.38 * (1 - age / 1.4));
+  }
+}
+function drawEffects(c, time) {
+  resetFx();
+  for (const [te, kind, info] of c.events) {
+    const age = time - te;
+    if ((kind === "shot" || kind === "blast") && age >= 0 && age < 1.4) {
+      const m = muzzle(c, info, te); if (!m) continue;
+      const big = kind === "blast" || /shotgun|sawedoff/.test(info);
+      if (age < 0.035) { // the flame: one or two frames, then gone
+        const f = take("flame", () => new THREE.Mesh(FLAME, flameMat()));
+        f.position.copy(m.tip); f.lookAt(m.tip.clone().sub(m.dir)); // the cone's tip (-Z) points along the barrel
+        f.scale.set(big ? 0.45 : 0.25, big ? 0.45 : 0.25, big ? 1.0 : 0.6);
+      }
+      smoke("gunsmoke", m.tip, m.dir, age, big ? 9 : 5, big ? 0.9 : 0.6, 0xd8d2c8, Math.round(te * 100));
+    }
+    if (kind === "hit" && Array.isArray(info) && info[1] < -2.4 && age >= 0 && age < 1.2) { // ground strikes: pick, shovel
+      const at = new THREE.Vector3(info[0], info[1] + HIP + 0.1, info[2]);
+      smoke("dust", at, new THREE.Vector3(0, 0.6, 0), age, 7, 0.7, 0xc9a872, Math.round(te * 100) + 7);
+    }
+    if (kind === "ground" && age >= 0 && age < 1.2) { // a gun or body slammed down: a ring of dust
+      for (let k = 0; k < 8; k++) {
+        const a = k / 8 * Math.PI * 2, d = new THREE.Vector3(Math.cos(a), 0.15, Math.sin(a));
+        smoke("dust", new THREE.Vector3(0, 0.15, -0.8), d, age, 1, 0.9, 0xc9a872, k * 13 + 3);
+      }
+    }
+    if (kind === "spark" && age >= 0 && age < 0.45) { // a lit fuse: a small sputtering glow
+      const m = muzzle(c, info, time); if (!m) continue;
+      const g = take("fuse", () => new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({color: 0xff9a3c})));
+      g.position.copy(m.tip); g.scale.setScalar(0.7 + 0.6 * rand(Math.floor(time * 40)));
+    }
+    if (kind === "throw" && age >= 0 && age < 0.8) {
+      const m = muzzle(c, info, te); if (!m) continue;
+      const g = take("thrown:" + info, () => { const x = propMesh(info).clone(); x.matrixAutoUpdate = true; return x; });
+      g.position.copy(m.tip).add(new THREE.Vector3(0, 7 * age - 9 * age * age, -16 * age));
+      g.rotation.set(-age * 22, 0, 0);
+    }
+  }
+}
+
+// --- one frame ---------------------------------------------------------------
+function frame(time) {
+  const world = solve(pose(clip, time));
+  for (const j of ORDER) parts[j].matrix.copy(world[j]);
+  for (const n in propMeshes) propMeshes[n].visible = false;
+  for (const [name, tl] of clip.props) {
+    const f = propFrame(world, name, placeOf(tl, localTime(clip, time)));
+    if (!f) continue;
+    const g = propMesh(name); g.visible = true; g.matrix.copy(f);
+  }
+  drawEffects(clip, localTime(clip, time));
+  placeLines();
+}
+
+// --- the page ------------------------------------------------------------------
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch]));
+function renderTabs() {
+  $("tabs").innerHTML = GROUPS.filter(g => data.clips.some(c => c.group === g)).map(g =>
+    `<button aria-pressed="${g === group}" data-g="${esc(g)}">${esc(g)} <span style="opacity:.6">${data.clips.filter(c => c.group === g).length}</span></button>`).join("");
+}
+function renderList() {
+  $("list").innerHTML = data.clips.filter(c => c.group === group).map(c =>
+    `<button class="item" aria-pressed="${clip && c.name === clip.name}" data-n="${esc(c.name)}"><span class="nm">${esc(c.label || c.name)}</span>` +
+    `<span class="sub">${esc(c.name)} · ${c.only ? "upper body" : "whole body"}${c.loop ? " · loops" : ""} · ${status(c)}</span>` +
+    `<span class="len">${c.keys[c.keys.length - 1][0].toFixed(2)} s</span></button>`).join("");
+}
+function select(name) {
+  clip = byName[name]; prepare(clip); t = 0; hold = 0; travel = 0;
+  $("tag").textContent = clip.name;
+  $("title").textContent = (clip.group || "") + ": " + (clip.label || clip.name);
+  $("desc").textContent = clip.desc || "";
+  const ev = clip.events.filter(e => e[1] !== "swing").map(e => `${e[1]} ${e[0].toFixed(2)} s`);
+  const rows = [["Clip", clip.name], ["Length", clip.len.toFixed(2) + " s" + (clip.loop ? ", loops" : "")],
+    ["Priority", PRIORITY[clip.priority] || clip.priority], ["Moves", clip.only ? "upper body (plays over the legs)" : "whole body"], ["Status", status(clip)],
+    ["Events", ev.length ? ev.join(", ") : "none"], ["Props", clip.props.map(p => p[0]).join(", ") || "none"]];
+  $("facts").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  const bar = $("bar");
+  bar.querySelectorAll(".mark,.tick").forEach(e => e.remove());
+  for (const k of clip.k) { const d = document.createElement("div"); d.className = "tick"; d.style.left = (100 * k.time / (clip.len || 1)) + "%"; bar.appendChild(d); }
+  for (const e of clip.events) if (e[1] !== "swing") { const d = document.createElement("div"); d.className = "mark"; d.style.left = (100 * e[0] / (clip.len || 1)) + "%"; bar.appendChild(d); }
+  renderList();
+  try { localStorage.setItem("movement-review-clip", name); } catch (e) {}
+}
+$("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; group = b.dataset.g; renderTabs(); const first = data.clips.find(c => c.group === group); select(first.name); });
+$("list").addEventListener("click", e => { const b = e.target.closest("button"); if (b) select(b.dataset.n); });
+$("play").addEventListener("click", () => { playing = !playing; $("play").textContent = playing ? "Pause" : "Play"; });
+$("speed").addEventListener("change", e => { speed = Number(e.target.value); });
+$("scrub").addEventListener("input", e => { playing = false; $("play").textContent = "Play"; t = clip.len * Number(e.target.value) / 1000; hold = 0; travel = groundX(clip, t); });
+document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  if (e.key === " ") { e.preventDefault(); $("play").click(); }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { playing = false; $("play").textContent = "Play"; t = Math.max(0, Math.min(clip.len, t + (e.key === "ArrowRight" ? 1 : -1) / 60)); travel = groundX(clip, t); }
+});
+
+function resize() { const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+const ro = new ResizeObserver(resize); ro.observe(stage);
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (clip) {
+    if (playing) {
+      travel += groundV(clip, localTime(clip, t)) * dt * speed;
+      if (clip.loop) t = (t + dt * speed) % (clip.len || 1);
+      else if (t < clip.len) t = Math.min(clip.len, t + dt * speed);
+      else { hold += dt; if (hold > 0.7) { t = 0; hold = 0; } }
+    }
+    frame(t);
+    $("fill").style.width = (100 * t / (clip.len || 1)) + "%";
+    $("scrub").value = String(Math.round(1000 * t / (clip.len || 1)));
+    $("time").textContent = t.toFixed(2) + " / " + clip.len.toFixed(2) + " s";
+  }
+  controls.update(); renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+fetch("clips.json").then(r => r.json()).then(d => {
+  data = d;
+  for (const c of data.clips) { c.props = c.props || []; c.events = c.events || []; byName[c.name] = c; }
+  buildRig(); $("status").remove();
+  const shown = data.clips.filter(c => GROUPS.includes(c.group));
+  const counts = GROUPS.map(g => [g, shown.filter(c => c.group === g).length]).filter(x => x[1]);
+  $("sum").innerHTML = `<b>${shown.length} clips</b> · four moves rebuilt under the anime movement rules, each shown before and after · nothing uploaded yet`;
+  data.clips = shown.concat(data.clips.filter(c => !GROUPS.includes(c.group)));
+  let start = null; try { start = localStorage.getItem("movement-review-clip"); } catch (e) {}
+  if (!byName[start] || !GROUPS.includes(byName[start].group)) start = shown[0].name;
+  group = byName[start].group; renderTabs(); select(start); resize(); setView("side");
+  requestAnimationFrame(loop);
+}).catch(err => { $("status").textContent = "The clips did not load: " + err.message; });
+}
+</script>
+</body>
+</html>

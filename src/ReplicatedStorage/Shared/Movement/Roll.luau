@@ -97,11 +97,12 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 	if elapsed < Config.Roll.duration then
 		local direction = character:GetAttribute("RollDir") :: Vector3?
 		if direction then
-			-- Fast out of the dive, slowing as the character comes up: to a stop,
-			-- or to the pace the legs take over at if the direction is still held.
+			-- Fastest on the first frame of the dive, slowing as the character comes
+			-- up: to a stop, or to the pace the legs take over at if the direction
+			-- is still held.
 			local t = elapsed / Config.Roll.duration
 			local out = if Roll.carriesOn(rig) then math.min(wish, Config.Roll.speed) else 0
-			return direction * (out + (Config.Roll.speed - out) * (1 - t * t))
+			return direction * (out + (Config.Roll.speed - out) * (1 - t) ^ Config.Roll.falloff)
 		end
 	end
 
