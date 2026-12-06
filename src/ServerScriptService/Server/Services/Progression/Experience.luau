@@ -1,0 +1,131 @@
+--!strict
+--[[
+	Experience (server)
+	XP, levels 1 to 30, then Renown (design p4). The rules are
+	Shared/Progression/Levels; the numbers are Tables/Experience.
+
+	Architecture: progression (server side).
+	Flow: Entities.onKilled, other services -> Experience -> Saves, UiBridge
+
+	Where XP comes from:
+	  creature kills   each player credited with a kill (Entities.onKilled)
+	                   gets the creature's tier worth at its level (at most
+	                   OVER_GAP above theirs), cut by how far below them it
+	                   is. Players and practice targets never pay.
+	  everything else  Experience.award(player, source): a key of
+	                   Tables/Experience.sources (storyQuest, discovery,
+	                   mining, ...), priced at the player's own level.
+
+	The save section "progression" is { level, xp, renown }. The Player
+	attribute Level mirrors the level (Inventory and vendors read it) and
+	the HUD bit "Level" gets { level, xp, xpMax, renown }, at most once a
+	frame: past the cap the level stays 30 and the bar fills Renown.
+
+	  Experience.award(player, source)  -> XP granted, or nil, "not loaded"
+
+	To build:
+	  [ ] XP boosts (the 2x XP pass, the XP Tonic) once monetization exists
+	  [ ] Hand out Renown rewards (Tables/Renown) once titles and cosmetics exist
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Entities = require(script.Parent.Parent.Core.Entities) -- for its Kill type; the service comes from the registry
+local ExperienceTable = require(ReplicatedStorage.Shared.Tables.Experience)
+local Levels = require(ReplicatedStorage.Shared.Progression.Levels)
+local Renown = require(ReplicatedStorage.Shared.Tables.Renown)
+
+local Experience = {}
+
+Experience.Needs = { "Saves", "Entities", "UiBridge" }
+
+local SECTION = "progression"
+
+local services
+local showPending: { [Player]: true } = {}
+
+local function show(player: Player, progress: Levels.Progress)
+	if player:GetAttribute("Level") ~= progress.level then
+		player:SetAttribute("Level", progress.level)
+	end
+	services.UiBridge.set(player, "Level", Levels.hud(progress))
+end
+
+-- One HUD update a frame: a Brand that drops a whole pack pays once per kill.
+local function showSoon(player: Player)
+	if showPending[player] then
+		return
+	end
+	showPending[player] = true
+	task.defer(function()
+		showPending[player] = nil
+		local save = services.Saves.get(player)
+		if save and player.Parent then
+			show(player, save[SECTION])
+		end
+	end)
+end
+
+local function celebrate(player: Player, progress: Levels.Progress, levelsGained: number, renownGained: number)
+	if levelsGained > 0 then
+		services.UiBridge.moment(player, "LEVEL UP", `Level {progress.level}`)
+	end
+	if renownGained > 0 then
+		local rewards = Renown.between(progress.renown - renownGained, progress.renown)
+		if #rewards == 0 then
+			services.UiBridge.moment(player, "RENOWN", `Renown {progress.renown}`)
+		end
+		for _, reward in rewards do -- title cards queue, one each
+			local what = if reward.kind == "title" then `title '{reward.name}'` else reward.name
+			services.UiBridge.moment(player, "RENOWN", `Renown {reward.renown}: {what}`)
+		end
+	end
+end
+
+local function grant(player: Player, save: any, amount: number)
+	if amount <= 0 then
+		return
+	end
+	local progress, levelsGained, renownGained = Levels.add(save[SECTION], amount)
+	save[SECTION] = progress
+	services.Saves.dirty(player)
+	showSoon(player)
+	celebrate(player, progress, levelsGained, renownGained)
+end
+
+local function onKilled(kill: Entities.Kill)
+	for _, player in kill.killers do
+		local save = services.Saves.get(player)
+		if save then
+			grant(player, save, Levels.forCreature(save[SECTION].level, kill.level, kill.reward))
+		else
+			warn(`[Experience] {player.Name} got no XP for {kill.name}: their save isn't loaded`)
+		end
+	end
+end
+
+function Experience.award(player: Player, source: string): (number?, string?)
+	assert(typeof(player) == "Instance" and player:IsA("Player"), "Experience.award: player must be a Player")
+	assert(ExperienceTable.sources[source] ~= nil, `Experience.award: no source '{source}' in Tables/Experience`)
+	local save = services.Saves.get(player)
+	if save == nil then
+		return nil, "not loaded"
+	end
+	local amount = Levels.forSource(save[SECTION].level, source)
+	grant(player, save, amount)
+	return amount
+end
+
+function Experience.init(registry)
+	services = registry
+	services.Saves.section(SECTION, Levels.fresh)
+	services.Saves.onLoaded(function(player, save)
+		save[SECTION] = Levels.repair(save[SECTION])
+		show(player, save[SECTION])
+	end)
+	services.Entities.onKilled(onKilled)
+end
+
+function Experience.start() end
+
+return Experience

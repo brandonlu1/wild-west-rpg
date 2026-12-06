@@ -520,8 +520,7 @@ local function thinkLurk(npc: Npc, now: number)
 	local targetRoot = target and livingRoot(target)
 	if targetRoot == nil then
 		if now - npc.calmSince > CALM and npc.record.health < npc.record.maxHealth then
-			npc.record.health = npc.record.maxHealth
-			npc.model:SetAttribute("Health", npc.record.health)
+			services.Entities.heal(npc.record)
 		end
 		return
 	end
@@ -897,9 +896,7 @@ local function build(variant: string)
 	model.Parent = folder
 
 	npc.record = services.Entities.add(model, {
-		name = row.name,
-		level = row.level,
-		rank = row.rank,
+		type = kind.npcType,
 		maxHealth = row.health,
 		shapes = kind.hitboxes,
 		onHit = function(_record, _zone, amount)
