@@ -18,17 +18,29 @@ Plan coordinates are Roblox studs (x, z); heights are y up. Used by mountains.py
 import math
 import random
 
+import bmesh
+import bpy
+import numpy as np
+from mathutils import kdtree
 from mathutils.bvhtree import BVHTree
-from rocklib import TB, Block, lk, prism_planes
+from rocklib import SINK, TB, Block, lk, prism_planes
 from rocklib import ellipsoid_planes as E
 
 APRON_SHARE = 0.42  # share of a cliff's height buried in its slope of fallen rock
 APRON_SLOPE_DEG = 34  # about the angle loose rock rests at
-MIN_APRON_RUN = 8.0  # studs; less room than this and a ledge gets no slope
-APRON_SINK = 6.0  # studs a slope piece reaches under the ground or ledge it stands on
-APRON_TOP = 0.8  # a slope piece's top reaches this share of its run out from the cliff line
-APRON_RISE = (0.9, 1.05)  # a slope piece's height over its run, as a share of the resting slope's
-LEDGE_DIRECTIONS = 12  # directions a ledge is measured in round a scree cone
+MIN_APRON_RUN = 8.0  # studs; less reach than this and no fallen blocks or talus
+LEDGE_DIRECTIONS = 12  # directions a ledge is measured in round a cliff's foot
+SAND_CELL = 6.0  # studs between the sand's height samples at a 100-stud cliff (times grain); smooth shading does the rest
+SAND_BEHIND = 10.0  # studs the sand runs in under the cliff line (times grain), so it meets the columns with no gap
+SAND_TOE = 3.0  # studs under its ground the sand runs out to, so the level cut leaves a clean edge
+SAND_CURVE = 1.35  # the profile (1 - t) ** SAND_CURVE: steepest at the cliff, easing out at the toe, as scree lies
+SAND_REACH = 1.1  # a slope's reach over the run of its height at the resting angle (the curve lengthens it)
+SAND_FAN = 0.28  # a talus cone under a chute: extra height, as a share of the slope's
+SAND_FAN_WIDTH = (12.0, 22.0)  # studs a cone spreads along the line, at a 100-stud cliff
+SAND_FAN_EVERY = (28.0, 48.0)  # studs between chutes along the line, at a 100-stud cliff
+SAND_LUMP = 0.5  # studs of soft unevenness (times grain), so it never reads as a machined surface
+SAND_KEEP = 0.45  # share of the sand's triangles kept after decimating
+SAND_SAMPLE = 2.0  # studs between the cliff line's samples when measuring from it
 CAP_LIP = 3.0  # studs a cap stands proud of its column's top: a lip, never a shelf
 COLUMN_SINK = 3.0  # studs a column's top sits under the cliff height (its centre is set this much low)
 FALLEN_SHOWING = 0.2  # a fallen block's centre sits this x its size above the slope: about 60% of it shows
@@ -123,12 +135,162 @@ def cliff_run(line, height, seed, back=0.0, y0=0.0, apron=True, profile=None, mi
     return out
 
 
-def slope_piece(top_x, top_z, h, seed, slope, at, yaw=0.0):
-    """One piece of a slope of fallen rock: a ten-sided prism whose sides lean out at the resting
-    slope, its top h - 2 above the ground at `at` and its foot APRON_SINK under it."""
-    x, y0, z = at
-    return Block(prism_planes(top_x, top_z, 10, seed, flare=-1.0 / slope, top=h / 2, bottom=-h / 2 - (APRON_SINK - 2)),
-                 (x, y0 + h / 2 - 2, z), (0, yaw, 0))
+class SandApron:
+    """The slope of sand and scree in front of a cliff line, as ONE smooth heightfield (user
+    2026-12-06: the ten-sided slope pieces "are rigid and don't look like sand piles"; things should
+    look "pretty realistic"). Real scree is steepest against the cliff and eases out at its toe, so
+    its height falls (1 - t) ** SAND_CURVE over its reach; it heaps into cones under the chutes; it
+    is soft, with a little unevenness, and shaded smooth. Behind the line it holds its top height
+    for SAND_BEHIND (in under the columns), then drops away; past an open line's ends it rounds
+    off; past its reach it runs under the ground, where union()'s level cut trims it.
+
+    Stands in for a Block in union(), tag() and fallen_on(): bm (Blender axes), ylo, yhi,
+    depth(P); smooth tells tag() to shade it smooth in one tone."""
+    smooth = True
+
+    def __init__(self, line, top_of, reach_of, cap_of, seed, y0=0.0, grain=1.0):
+        """top_of(s), reach_of(s): the slope's height and reach at arc length s, at the resting
+        angle; cap_of(s): the most reach there is room for (a ledge's edge), or math.inf."""
+        rnd = random.Random(seed)
+        cell = max(3.0, SAND_CELL * grain)
+        behind = max(5.0, SAND_BEHIND * grain)
+        pts, normals, arcs = [], [], []
+        arc = 0.0
+        while arc <= line.length:
+            x, z, nx, nz, _ = line.at(arc)
+            pts.append((x, z))
+            normals.append((nx, nz))
+            arcs.append(arc)
+            arc += SAND_SAMPLE
+        P, N, A = np.array(pts), np.array(normals), np.array(arcs)
+        T = np.stack((N[:, 1], -N[:, 0]), axis=1)  # along the line, either way: only its sign at the ends matters
+        if len(P) > 1:
+            T[0] = P[1] - P[0]
+            T[-1] = P[-1] - P[-2]
+            T[1:-1] = P[2:] - P[:-2]
+            T /= np.linalg.norm(T, axis=1, keepdims=True)
+        base_reach = np.array([reach_of(a) for a in A])
+        base_top = np.array([top_of(a) for a in A])
+        heap = np.ones(len(A))  # talus cones under the chutes
+        chute = rnd.uniform(0.0, SAND_FAN_EVERY[1]) * grain
+        while chute < line.length:
+            width = rnd.uniform(*SAND_FAN_WIDTH) * grain
+            gap = np.abs(A - chute)
+            if line.closed:
+                gap = np.minimum(gap, line.length - gap)
+            heap += SAND_FAN * rnd.uniform(0.6, 1.0) * np.exp(-(gap / width) ** 2)
+            chute += rnd.uniform(*SAND_FAN_EVERY) * grain
+        caps = np.array([cap_of(a) for a in A])
+        self.reach = np.minimum(base_reach * heap, caps)
+        self.top = base_top * self.reach / np.maximum(base_reach, 1e-6)  # the same angle, cone or ledge
+        self.arcs, self.line = A, line
+
+        # the plan grid over everything the sand can reach
+        margin = SAND_TOE + 2 * cell
+        far = float(self.reach.max()) + margin
+        x0, x1 = P[:, 0].min() - far, P[:, 0].max() + far
+        z0, z1 = P[:, 1].min() - far, P[:, 1].max() + far
+        nx, nz = int(math.ceil((x1 - x0) / cell)) + 1, int(math.ceil((z1 - z0) / cell)) + 1
+        gx, gz = x0 + cell * np.arange(nx), z0 + cell * np.arange(nz)
+        X, Z = np.meshgrid(gx, gz)  # [row along z, column along x]
+        tree = kdtree.KDTree(len(P))
+        for i, (px, pz) in enumerate(P):
+            tree.insert((px, pz, 0.0), i)
+        tree.balance()
+        near = np.array([tree.find((x, z, 0.0))[1] for x, z in zip(X.ravel(), Z.ravel())]).reshape(X.shape)
+        D = np.stack((X - P[near, 0], Z - P[near, 1]), axis=-1)
+        r = (D * N[near]).sum(axis=-1)  # out in front of the line, negative behind it
+        along = (D * T[near]).sum(axis=-1)
+        beyond = np.zeros_like(r)
+        if not line.closed:
+            beyond = np.where(near == 0, np.maximum(0.0, -along), beyond)
+            beyond = np.where(near == len(P) - 1, np.maximum(0.0, along), beyond)
+        R = np.maximum(self.reach[near], 1e-3)
+        t = np.sqrt(np.maximum(r, 0.0) ** 2 + beyond ** 2) / R
+        y = np.where(t < 1, self.top[near] * np.clip(1 - t, 0, 1) ** SAND_CURVE, -np.minimum(SAND_TOE, (t - 1) * R))
+        y = np.where(r < -behind, -SAND_TOE, y)  # far in behind the line: under the columns, out of the way
+        rise = np.clip(y / np.maximum(self.top[near], 1e-3), 0, 1)  # unevenness where there is sand, none at the toe
+        lump = sum(rnd.uniform(0.5, 1.0) * np.sin(X * fx + Z * fz + rnd.uniform(0, math.tau))
+                   for fx, fz in ((rnd.uniform(-1, 1) / w, rnd.uniform(-1, 1) / w) for w in (6.0, 9.0, 14.0)))
+        y = y + SAND_LUMP * grain * lump / 2.2 * rise
+        self.grid = (x0, z0, cell, y + y0)
+        self.ylo, self.yhi = y0 - SAND_TOE, float(y.max()) + y0
+
+        # a closed solid: the heightfield on top, walls round it, a floor under the level cut
+        floor = y0 - SAND_TOE - 2.0
+        bm = bmesh.new()
+        top = [[bm.verts.new(TB((gx[i], y[j, i] + y0, gz[j]))) for i in range(nx)] for j in range(nz)]
+        for j in range(nz - 1):
+            for i in range(nx - 1):
+                bm.faces.new((top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]))
+        ring = ([top[0][i] for i in range(nx)] + [top[j][nx - 1] for j in range(1, nz)]
+                + [top[nz - 1][i] for i in range(nx - 2, -1, -1)] + [top[j][0] for j in range(nz - 2, 0, -1)])
+        low = [bm.verts.new((v.co.x, v.co.y, TB((0, floor, 0)).z)) for v in ring]
+        for k in range(len(ring)):
+            a, b = ring[k], ring[(k + 1) % len(ring)]
+            bm.faces.new((a, b, low[(k + 1) % len(ring)], low[k]))
+        bm.faces.new(low)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        self.bm = level_cut(thin_out(bm, SAND_KEEP), y0)
+
+    def reach_at(self, s):
+        """The sand's reach at arc length s (with its cones)."""
+        return float(np.interp(s % self.line.length if self.line.closed else s, self.arcs, self.reach))
+
+    def depth(self, P):
+        """P (n x 3, Roblox axes): height above the sand there; far outside its grid, large."""
+        x0, z0, cell, Y = self.grid
+        fi, fj = (P[:, 0] - x0) / cell, (P[:, 2] - z0) / cell
+        inside = (fi >= 0) & (fj >= 0) & (fi <= Y.shape[1] - 1) & (fj <= Y.shape[0] - 1)
+        i0 = np.clip(fi.astype(int), 0, Y.shape[1] - 2)
+        j0 = np.clip(fj.astype(int), 0, Y.shape[0] - 2)
+        tx, tz = np.clip(fi - i0, 0, 1), np.clip(fj - j0, 0, 1)
+        h = (Y[j0, i0] * (1 - tx) * (1 - tz) + Y[j0, i0 + 1] * tx * (1 - tz)
+             + Y[j0 + 1, i0] * (1 - tx) * tz + Y[j0 + 1, i0 + 1] * tx * tz)
+        return np.where(inside, P[:, 1] - h, 1e3)
+
+
+def thin_out(bm, keep):
+    """The flat stretches merged and the rest decimated to `keep` of its triangles: sand is smooth,
+    so few triangles and smooth shading read better than many."""
+    me = bpy.data.meshes.new("sand_thin")
+    bm.to_mesh(me)
+    bm.free()
+    obj = bpy.data.objects.new("sand_thin", me)
+    bpy.context.scene.collection.objects.link(obj)
+    flat = obj.modifiers.new("flat", "DECIMATE")
+    flat.decimate_type, flat.angle_limit = "DISSOLVE", math.radians(0.5)
+    fewer = obj.modifiers.new("fewer", "DECIMATE")
+    fewer.decimate_type, fewer.ratio = "COLLAPSE", keep
+    dg = bpy.context.evaluated_depsgraph_get()
+    out = bmesh.new()
+    out.from_mesh(obj.evaluated_get(dg).to_mesh())
+    bpy.data.objects.remove(obj)
+    bpy.data.meshes.remove(me)
+    bmesh.ops.triangulate(out, faces=out.faces)
+    bmesh.ops.recalc_face_normals(out, faces=out.faces)
+    return out
+
+
+def level_cut(bm, y0):
+    """Everything under the sand's own ground (y0 - SINK) cut away and the cut closed. On the
+    ground union() does the same; on a ledge nothing else would, and the slab under the toe
+    reached past the ledge into the air (check_floating, 2026-12-06: RedPeak)."""
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    res = bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=TB((0, y0 - SINK, 0)), plane_no=TB((0, -1, 0)),
+                                 clear_outer=True)
+    edges = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge) and e.is_valid and e.is_boundary]
+    if edges:
+        try:
+            bmesh.ops.edgeloop_fill(bm, edges=edges)
+        except RuntimeError:
+            bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+    left = [e for e in bm.edges if e.is_boundary]  # a cut in several loops can leave one open (GranitePeak, 2026-12-06)
+    if left:
+        bmesh.ops.holes_fill(bm, edges=left, sides=0)
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
 
 
 def fallen_on(pieces, fallen, y0, height):
@@ -146,74 +308,55 @@ def fallen_on(pieces, fallen, y0, height):
 
 
 def apron_blocks(line, height, seed, y0=0.0, share=APRON_SHARE, room=None, grain=1.0):
-    """The slope of fallen rock in front of a cliff: wide overlapping pieces, big fallen blocks on
-    the slope, talus at the foot. room(x, z, dx, dz): studs of ledge from (x, z) along (dx, dz),
-    for a cliff standing on a ledge (ledge_apron_blocks); none on open ground."""
-    if room is not None:
-        return ledge_apron_blocks(line, height, seed, y0, share, room, grain)
-    rnd = random.Random(seed + 9000)
-    apron_h = height * share
-    slope = math.tan(math.radians(APRON_SLOPE_DEG))
-    run = apron_h / slope
-    pieces, fallen = [], []
-    for k, s in line.walk(lambda k: rnd.uniform(40, 60) * grain):
-        x, z, nx, nz, yaw = line.at(s)
-        w = rnd.uniform(110, 150) * grain
-        if not line.closed:  # an open run's apron stops at its ends, so modules butt together cleanly
-            w = min(w, 2 * min(s, line.length - s) + 40 * grain)
-        h = apron_h * rnd.uniform(*APRON_RISE)
-        pieces.append(slope_piece(w / 2, run * APRON_TOP, h, seed + 600 + k, slope, (x, y0, z), yaw + rnd.uniform(-6, 6)))
-        for j in range(rnd.randint(2, 3)):
-            r = rnd.uniform(0.25, 0.75) * run
-            fallen.append((x + nx * r + rnd.uniform(-10, 10) * grain, z + nz * r + rnd.uniform(-10, 10) * grain, rnd.uniform(7, 14) * grain,
-                           seed + 700 + k * 4 + j, (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
-    out = pieces + fallen_on(pieces, fallen, y0, height)
-    for k, s in line.walk(lambda k: rnd.uniform(9, 16) * grain):  # talus round the foot, half buried in the ground
-        x, z, nx, nz, _ = line.at(s)
-        sz = rnd.uniform(3, 10) * grain
-        r = run * rnd.uniform(0.9, 1.25)
-        out.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, seed + 4000 + k, (0.86, 1.0), jitter=0.35, chips=2),
-                         (x + nx * r, y0 + sz * 0.25, z + nz * r),
-                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
-    return out
-
-
-def ledge_apron_blocks(line, height, seed, y0, share, room, grain):
-    """The scree on a ledge: round cones along the cliff foot, each sized so its foot (its widest
-    part, APRON_SINK under the ledge) stays on the ledge in every direction; fallen blocks and
-    talus only where they fit too. The open-ground pieces flared past a ledge and, laid straight
-    along a curving one, stuck out at their ends: flat undersides in the air (user, 2026-12-06)."""
+    """The slope of sand and scree in front of a cliff: one SandApron, big fallen blocks on it,
+    talus at its toe. room(x, z, dx, dz): studs of ledge from (x, z) along (dx, dz), for a cliff
+    standing on a ledge (the peaks' tiers): the sand, its blocks and its talus all stay on it."""
     rnd = random.Random(seed + 9000)
     slope = math.tan(math.radians(APRON_SLOPE_DEG))
-    run = height * share / slope
+    top = height * share
+
+    def top_of(s):
+        return top * (1 + 0.08 * math.sin(2 * math.pi * s / (90 * grain) + seed) + 0.05 * math.sin(2 * math.pi * s / (37 * grain) + 2 * seed))
+
+    def reach_of(s):
+        return SAND_REACH * top_of(s) / slope
+
     rings = [(math.cos(a), math.sin(a)) for a in (2 * math.pi * i / LEDGE_DIRECTIONS for i in range(LEDGE_DIRECTIONS))]
 
-    def ledge_round(x, z):
+    def room_round(s):  # studs of ledge round the cliff foot at s, the least of every direction
+        if room is None:
+            return math.inf
+        x, z, _, _, _ = line.at(s)
         return min(room(x, z, dx, dz) for dx, dz in rings)
 
-    # a cone of run `reach` spreads APRON_TOP * reach at its top, reach * rise more down to the
-    # ledge, and APRON_SINK / slope more to its foot
-    spread = APRON_TOP + APRON_RISE[1]
-    pieces, fallen, talus = [], [], []
-    for k, s in line.walk(lambda k: max(MIN_APRON_RUN, run * 0.5) * grain):
+    def cap_of(s):  # the sand's toe (its reach plus the drop under the ledge) stays on the ledge
+        fits = room_round(s)
+        return math.inf if fits == math.inf else max(0.0, fits - SAND_TOE - 2.0)
+
+    sand = SandApron(line, top_of, reach_of, cap_of, seed + 600, y0, grain)
+    fallen, talus = [], []
+    for k, s in line.walk(lambda k: rnd.uniform(40, 60) * grain):
         x, z, nx, nz, _ = line.at(s)
-        fits = ledge_round(x, z)
-        reach = min(run, (fits - APRON_SINK / slope) / spread)
+        reach, fits = sand.reach_at(s), room_round(s)
         if reach < MIN_APRON_RUN * grain:
             continue
-        h = slope * reach * rnd.uniform(*APRON_RISE)
-        pieces.append(slope_piece(reach * APRON_TOP, reach * APRON_TOP, h, seed + 600 + k, slope, (x, y0, z)))
-        for j in range(rnd.randint(1, 2)):
-            r, sz = rnd.uniform(0.25, 0.7) * reach, rnd.uniform(5, 10) * grain * min(1.0, reach / run + 0.3)
-            if r + sz * 1.25 <= fits:  # the block's far side stays on the ledge
+        for j in range(rnd.randint(2, 3)):
+            r, sz = rnd.uniform(0.25, 0.7) * reach, rnd.uniform(7, 14) * grain * min(1.0, reach / reach_of(s) + 0.3)
+            if r + sz * 1.25 <= min(reach, fits):  # the block's far side stays on the sand
                 fallen.append((x + nx * r, z + nz * r, sz, seed + 700 + k * 4 + j,
                                (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
-        sz, r = rnd.uniform(3, 7) * grain * min(1.0, reach / run + 0.3), reach * rnd.uniform(1.0, 1.4)
+    for k, s in line.walk(lambda k: rnd.uniform(9, 16) * grain):  # talus round the toe, half buried
+        x, z, nx, nz, _ = line.at(s)
+        reach, fits = sand.reach_at(s), room_round(s)
+        if reach < MIN_APRON_RUN * grain:
+            continue
+        sz = rnd.uniform(3, 9) * grain * min(1.0, reach / reach_of(s) + 0.3)
+        r = reach * rnd.uniform(0.92, 1.2)
         if r + sz * 1.25 <= fits:
             talus.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, seed + 4000 + k, (0.86, 1.0), jitter=0.35, chips=2),
                                (x + nx * r, y0 + sz * 0.25, z + nz * r),
                                (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
-    return pieces + fallen_on(pieces, fallen, y0, height) + talus
+    return [sand] + fallen_on([sand], fallen, y0, height) + talus
 
 
 # ---------------------------------------------------------------- closed shapes

@@ -145,7 +145,8 @@ PLAIN = {  # name: (seed, dark, mid, light): close tones, so each reads as one c
     "rock_side": (9, "#786e62", "#7e7467", "#847a6d"),
     "slate": (10, "#5c5754", "#625d5a", "#686360"),
     "basalt": (11, "#433b43", "#493f47", "#4f444b"),
-    "limestone": (13, "#e6d3ac", "#ead8b2", "#eeddb8"),
+    # warm buff, not cream: the generator's limestone bands and hoodoo tops read as snow (2026-12-06)
+    "limestone": (13, "#c8a87e", "#ceaf85", "#d4b68c"),
 }
 
 

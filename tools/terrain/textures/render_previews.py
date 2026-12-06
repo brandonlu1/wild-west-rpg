@@ -23,6 +23,8 @@ LIVE_REGIONS = {
     "crater_salt": (2300, -1000),
     "north_range": (4200, -5200),
     "red_rock": (5980, -4000),
+    "red_fork": (-3150, 0),
+    "hollow_mesa_live": (-902, -1400),  # sampled 2026-12-06, after the voxel mesas round it became models  # the Red Fork through cattle country; river_shore_preview.py styles it (red_fork_styled)
 }
 REGION_SIZE, REGION_SAMPLES = 3072, 768  # 4 studs a sample, the voxel size
 SYNTHETIC_REGIONS = {"path_test": "", "desert_test": " --desert", "lake_test": " --desert --lake",
@@ -45,6 +47,8 @@ def asset_mesa(x, z, level_half, scale, yaw=0.0):
 
 KIT = "landform/CliffKit.glb"  # mountains.py only=CliffWall,...,GranitePeak,RedMesa export
 HEIGHTS_KIT = "landform/CliffHeights.glb"  # mountains.py only=CliffWall,CliffWallMid,...,CliffEndRightLow,BeachStones export
+SAND_KIT = "landform/Kit2.glb"  # every piece with the smooth sand slopes, both peaks (round-2 review)
+PEAKS_KIT = "landform/PeaksFix.glb"  # both peaks with the ledge sand cut at its ledge (in Kit2 it stuck out as plates)
 CANYON_HALF = 140.0  # studs from the canyon road to each wall: their aprons need ~80 each
 MODULE_STEP = 88.0  # studs between wall modules (their cliff line is 96, so neighbours overlap and seams hide)
 
@@ -142,6 +146,18 @@ SHORE_STEPS = (  # piece, end pieces, from and to degrees round the lake (path_t
 
 
 MODEL_SETS = {
+    "river_shore": "models/red_fork_shore.json",
+    "hollow_ring": "models/hollow_ring.json",
+    "granite_range": [
+        {"kind": "asset", "glb": PEAKS_KIT, "piece": "GranitePeak", "x": -190, "z": -280, "yaw": 0.4, "scale": [1.3] * 3},
+        {"kind": "asset", "glb": PEAKS_KIT, "piece": "GranitePeak", "x": 210, "z": -330, "yaw": 2.1, "scale": [1.45] * 3},
+    ],
+    "red_range": [
+        {"kind": "asset", "glb": PEAKS_KIT, "piece": "RedPeak", "x": -190, "z": -280, "yaw": 0.9, "scale": [1.3] * 3},
+        {"kind": "asset", "glb": PEAKS_KIT, "piece": "RedPeak", "x": 210, "z": -330, "yaw": 2.6, "scale": [1.45] * 3},
+    ],
+    "sundown": chain("CliffWall", [(x, -170.0 + 22 * math.sin(x / 95)) for x in range(-380, 400, 20)], lambda x, z: (x, 400.0),
+                     1.15, seed=7, glb=SAND_KIT, ends=("CliffEndRight", "CliffEndLeft")),
     "shore": [spec for k, (piece, ends, a0, a1, taper) in enumerate(SHORE_STEPS)
               for spec in chain(piece, lake_shore_deg(a0, a1, -SHORE_INSET), toward_lake, seed=40 + k, ends=ends, taper=taper,
                                 glb=HEIGHTS_KIT)]
@@ -195,6 +211,14 @@ SPOTS = {
     "coast": ("lake_test", "330,10,140", "60,45,-20", "coast"),
     "shore_heights": ("beach_test", "376,40,40", "90,30,0", "shore"),
     "beach": ("beach_test", "318,7,-338", "90,14,-170", "shore"),
+    "granite_range": ("desert_test", "0,10,330", "0,130,-260", "granite_range"),
+    "red_range": ("desert_test", "0,10,330", "0,130,-260", "red_range"),
+    "sundown": ("desert_test", "60,8,180", "-60,50,-170", "sundown"),
+    "hollow_ring": ("hollow_mesa_live", "-260,480,-1060", "-902,60,-1760", "hollow_ring"),
+    "hollow_ring_near": ("hollow_mesa_live", "-450,12,-1660", "-902,67,-1760", "hollow_ring"),
+    "river_before": ("red_fork", "-3410,12,860", "-3470,2,1180", None),
+    "river_after": ("red_fork_styled", "-3410,12,860", "-3470,2,1180", "river_shore"),
+    "river_above": ("red_fork_styled", "-3170,140,760", "-3450,0,1180", "river_shore"),
     "mountains": ("desert_test", "0,10,330", "0,90,-220", "mountains"),
 }
 
@@ -231,7 +255,10 @@ def main():
                str(region), str(textures), str(out), cam, look_at, f"sky={sky}"]
         if model_set:
             models = review / "models" / f"{model_set}.json"
-            specs = [dict(s, glb=str(review / s["glb"])) if "glb" in s else s for s in MODEL_SETS[model_set]]
+            chosen = MODEL_SETS[model_set]
+            if isinstance(chosen, str):  # a model set a preview tool wrote (river_shore_preview.py)
+                chosen = json.loads((review / chosen).read_text())
+            specs = [dict(s, glb=str(review / s["glb"])) if "glb" in s else s for s in chosen]
             missing = [s["glb"] for s in specs if "glb" in s and not Path(s["glb"]).exists()]
             if missing:
                 raise FileNotFoundError(f"no asset {missing[0]}; make it with: blender.exe --background --factory-startup "

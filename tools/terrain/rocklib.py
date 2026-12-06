@@ -239,9 +239,13 @@ def tag(obj, blocks, seed):
     rng = np.random.default_rng(seed)
     block_tone = rng.uniform(0.93, 1.06, len(blocks))
     facet = np.empty(nf)
+    smooth = np.array([getattr(b, "smooth", False) for b in blocks])  # cliffkit.SandApron: soft sand, not facets
     for bi, b in enumerate(blocks):
         idx = np.where(own == bi)[0]
         if not len(idx):
+            continue
+        if smooth[bi]:
+            facet[idx] = block_tone[bi]  # one tone: per-face tones would draw the triangles
             continue
         S = C[idx] @ b.n.T - b.d
         pl = S.argmax(axis=1)
@@ -251,6 +255,7 @@ def tag(obj, blocks, seed):
             facet[f] = block_tone[bi] * np.random.default_rng([seed, bi, k + 1]).uniform(0.92, 1.08)
     a = me.attributes.new("facet", "FLOAT", "FACE")
     a.data.foreach_set("value", facet.astype(np.float32))
+    me.polygons.foreach_set("use_smooth", smooth[own])
 
     nl = len(me.loops)
     lv = np.empty(nl, dtype=np.int64)

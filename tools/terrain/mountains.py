@@ -60,8 +60,9 @@ GRANITE = dict(deep=(88, 84, 82), low=(122, 118, 112), high=(166, 160, 150), top
                sand=(212, 200, 176), seam=(54, 50, 50), edge=(226, 220, 206))
 # the cliff kit's granite: warm tan-grey with desert sand, since pale grey and white aprons read as snow
 # (user rule: no snow); GRANITE stays for the approved small granite rocks
-GRANITE_WARM = dict(deep=(96, 84, 74), low=(132, 116, 100), high=(168, 150, 128), top=(180, 162, 138),
-                    sand=(214, 186, 140), seam=(60, 50, 46), edge=(214, 198, 170))
+# darker and warmer than first built: Studio's daylight turned (168, 150, 128) highs near white (2026-12-06)
+GRANITE_WARM = dict(deep=(84, 70, 60), low=(116, 98, 82), high=(146, 124, 102), top=(158, 136, 112),
+                    sand=(206, 174, 128), seam=(54, 44, 40), edge=(190, 170, 142))
 LAVA = dict(deep=(30, 27, 29), low=(48, 43, 45), high=(70, 62, 62), top=(98, 78, 68),
             sand=(128, 108, 94), seam=(18, 16, 18), edge=(122, 112, 108))
 E = ellipsoid_planes
@@ -398,6 +399,9 @@ ROCKS = (
          seed=48, S=3.0, palette=GRANITE_WARM, open_bottom=True),
     dict(name="GranitePeak", make=lambda: peak_blocks(150, 130, 260, 1461), cell=(6.0, 14.0, 6.0), amount=0.35, sand_from=0.97,
          seed=49, S=3.5, palette=GRANITE_WARM, tiles=(3, 3), open_bottom=True),
+    # the Red Rock Range's peak: the same build in the red sandstone of the mesas
+    dict(name="RedPeak", make=lambda: peak_blocks(150, 130, 240, 1481), cell=(6.0, 14.0, 6.0), amount=0.35, sand_from=0.97,
+         seed=51, S=3.5, tiles=(3, 3), open_bottom=True),
     dict(name="RedMesa", make=red_mesa, cell=(6.0, 14.0, 6.0), amount=0.3, sand_from=0.92, seed=42, S=3.5, strata=0.0,
          tiles=(3, 3), open_bottom=True),
     dict(name="OreVein", make=ore_vein, cell=(1.4, 1.4, 1.4), amount=0.6, sand_from=1.5, seed=37, S=0.8),
@@ -499,8 +503,13 @@ if not ONLY or "export" in ARGS[1:]:  # "export" with only=: write just those, t
     else:
         export_glb(GLB, EXPORT)
     # stats beside the export, named after it (Mountains.glb -> mountains.json), so exports never overwrite each other's
-    with open(os.path.join(OUT, os.path.splitext(os.path.basename(GLB))[0].lower() + ".json"), "w") as fh:
-        json.dump(STATS, fh, indent=2)
+    stats_path = os.path.join(OUT, os.path.splitext(os.path.basename(GLB))[0].lower() + ".json")
+    merged = STATS
+    if "each" in ARGS[1:] and os.path.exists(stats_path):  # one file a piece: re-exporting some must keep the rest's stats
+        with open(stats_path) as fh:
+            merged = {**json.load(fh), **STATS}
+    with open(stats_path, "w") as fh:
+        json.dump(merged, fh, indent=2)
 
 
 # ================================================================ review renders
@@ -568,10 +577,10 @@ if DO_RENDER:
             dm.location = TB((-40.0, 0, -160.0))
             shoot("mountains_SierraPeak", (230.0, 110.0, -560.0), (0.0, 135.0, 0.0), 30, (1500, 1000))
             shoot("mountains_SierraPeak_foot", (-30.0, 6.0, -178.0), (10.0, 120.0, 0.0), 22, (1500, 1000))
-        elif name == "GranitePeak":
+        elif name in ("GranitePeak", "RedPeak"):
             dm.location = TB((-40.0, 0, -230.0))
-            shoot("mountains_GranitePeak", (300.0, 140.0, -620.0), (0.0, 120.0, 0.0), 30, (1600, 900))
-            shoot("mountains_GranitePeak_foot", (40.0, 6.0, -290.0), (0.0, 120.0, 0.0), 22, (1600, 900))
+            shoot(f"mountains_{name}", (300.0, 140.0, -620.0), (0.0, 120.0, 0.0), 30, (1600, 900))
+            shoot(f"mountains_{name}_foot", (40.0, 6.0, -290.0), (0.0, 120.0, 0.0), 22, (1600, 900))
         elif name == "RedMesa":
             dm.location = TB((-30.0, 0, -200.0))
             shoot("mountains_RedMesa", (300.0, 120.0, -620.0), (0.0, 55.0, 0.0), 30, (1600, 900))
