@@ -143,14 +143,14 @@ VfxArt.ASPECT = {
 local laterModels = VfxArt.MODELS :: any
 laterModels.breakables = 99562498043535
 -- The swing wind (2026-12-05, tools/vfx/swing_wind.py, Model "Swing Wind VFX"):
--- Arc, ArcGlow and Strands (the frosted crescent: blade, halo, wisps), Burst
--- and Rays (a plunge's straight strokes out and up, and along the ground),
--- Mist (a spin's swirl), Cone (a thrust's straight streaks). Shell and ShellB
--- (spiral domes) wait for a blow that spins; Veil is unused (it bloomed
--- white). White: the game tints them. Boxes: Shared.Tables.SwingWindMesh.
--- Drawn by Client TestKitController.SwingWind under the wind rules in
--- Shared.Tables.SwingWind. v2 2026-12-05 (140727348549323 was v1, without
--- Strands, Burst and Rays and with a twisted Cone).
-laterModels.swingWind = 70466687510278
+-- Arc, ArcGlow and Strands (the frosted crescent: blade, rim, wisps), Crown
+-- (a plunge's or landing's dust crown, two-tone) and Rays (streaks along the
+-- ground), Mist (a spin's swirl), Cone (a thrust's straight streaks). Unused:
+-- Shell and ShellB (spiral domes, for a blow that spins), Burst (a straight
+-- stroke dome: ground hits stay low now) and Veil (it bloomed white). White:
+-- the game tints them. Boxes: Shared.Tables.SwingWindMesh. Drawn by Client
+-- TestKitController.SwingWind under the wind rules in Shared.Tables.SwingWind.
+-- v3 2026-12-05 adds Crown (v2 70466687510278; v1 140727348549323).
+laterModels.swingWind = 108827759445780
 
 return VfxArt

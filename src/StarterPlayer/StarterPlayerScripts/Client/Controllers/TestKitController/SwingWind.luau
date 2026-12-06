@@ -14,9 +14,11 @@
 	  thrust  a cone of straight streaks and rings travelling out along it
 	  rise    crescents in the upright plane and a cone upward
 	  bite    small crescents, dust thrown back out of the bite
-	  plunge  Battleground Shells for a stab into the ground: straight strokes
-	          squeezed out and up, rays along the ground, a torn ring, sand
-	          puffs and rocks flying away from the point, a camera shake
+	  plunge  a blade into the ground, kept low (rule 7): a dust crown splashing
+	          out and sinking back, dust rolling out along the ground, thin
+	          streaks and a torn ring running out flat, rocks thrown low, a
+	          cracked mark that stays a moment, a camera shake
+	  landing the whole body coming down: a bigger plunge
 	  chop    a cut, then a plunge
 	No sparkles (user, 2026-12-05: "get rid of the sparkles").
 
@@ -36,16 +38,20 @@
 	draw only their dust and rings.
 ]]
 
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Controllers = script.Parent.Parent
 local CameraShake = require(Controllers.Feel.CameraShake)
 local LegendFx = require(Controllers.BrandController.LegendFx)
+local JudgeFxMesh = require(ReplicatedStorage.Shared.Tables.JudgeFxMesh)
 local SwingWindMesh = require(ReplicatedStorage.Shared.Tables.SwingWindMesh)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local Tuning = require(ReplicatedStorage.Shared.Tables.SwingWind)
+local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 
 local SwingWind = {}
 
@@ -61,6 +67,8 @@ local TAU = math.pi * 2
 local ART = "swingWind" -- ReplicatedStorage.Art folder (VfxArt.MODELS key)
 local ROCK_FOLDER = "boulder" -- ArtService folder holding Rock1..3
 local ROCK_NAMES = { "Rock1", "Rock2", "Rock3" }
+local CRACKS_FOLDER = "judgeFx" -- the Judge's landing cracks (JudgeFxMesh.Cracks)
+local ROLL_LIFT = 3 -- studs a second squared: rolling dust rises as it grows, so its bottom stays on the ground
 local GROUND_SEARCH = 30 -- studs down from a hit to look for the ground
 local ECHO_STEP = 0.28 -- each echo crescent is this much further out
 local ECHO_LAG = math.rad(12) -- and turned back this far behind the swing
@@ -275,14 +283,78 @@ local function kickup(tip: Vector3, way: Vector3, spec)
 	end
 end
 
--- Plunge: straight strokes squeezed out and up from the ground point (no
--- turn), flattening as they thin away.
-local function burst(ground: Vector3, spec)
+-- Plunge or landing (rule 7): the dust crown splashes up and out a little
+-- round the point and sinks back as it goes. Plain, sand coloured.
+local function crown(ground: Vector3, spec)
 	local origin = CFrame.new(ground) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
-	spawnPiece("Burst", origin, spec.from, spec.to, spec.life, { colour = Tuning.SHELL, look = Tuning.LOOK.burst, pinch = true })
+	spawnPiece("Crown", origin, spec.from, spec.to, spec.life, {
+		colour = Tuning.SAND[1],
+		material = Tuning.MATERIAL.dust,
+		look = Tuning.LOOK.crown,
+		pinch = true,
+	})
 end
 
--- Plunge: straight rays running out along the ground.
+-- Plunge or landing (rule 7): dust puffs thrown out along the ground from a
+-- ring round the point, slowing as they roll, growing and thinning away.
+-- One burst of a cylinder emitter lying flat: Outward sends each puff away
+-- from the ring's side, so every puff rolls away from the point.
+local function roll(ground: Vector3, spec)
+	local rim = LegendFx.part({
+		Name = "DustRoll",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.2, spec.radius * 2, spec.radius * 2),
+		-- Half an average puff up: lower, and the sand cuts its bottom off flat.
+		CFrame = CFrame.new(ground + UP * (spec.size[1] + spec.size[2]) / 4) * CFrame.Angles(0, 0, math.pi / 2),
+		Transparency = 1,
+	})
+	rim.Parent = folder()
+	Debris:AddItem(rim, spec.life + 0.5)
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = VfxArt.smokePuff
+	e.Shape = Enum.ParticleEmitterShape.Cylinder
+	e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	e.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	e.Rate = 0
+	e.Lifetime = NumberRange.new(spec.life * 0.75, spec.life)
+	e.Speed = NumberRange.new(spec.speed[1], spec.speed[2])
+	e.Drag = 4
+	e.Acceleration = UP * ROLL_LIFT
+	e.Size = NumberSequence.new(spec.size[1], spec.size[2])
+	e.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(Tuning.CUT, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	e.Color = ColorSequence.new(Tuning.SAND[3], Tuning.SAND[1])
+	e.LightInfluence = 0
+	e.Rotation = NumberRange.new(0, 360)
+	e.RotSpeed = NumberRange.new(-40, 40)
+	e.Parent = rim
+	e:Emit(spec.count)
+end
+
+-- Plunge or landing (rule 7): the cracked mark stays on the ground after the
+-- dust has gone, then thins away.
+local function cracks(ground: Vector3, spec)
+	local part = LegendFx.mesh(CRACKS_FOLDER, "Cracks")
+	if part == nil then
+		return
+	end
+	local box = JudgeFxMesh.Cracks
+	local k = Vector3.new(spec.size / box.size.X, 1, spec.size / box.size.Z)
+	part.Size = box.size * k
+	part.CFrame = CFrame.new(ground + UP * 0.03) * CFrame.Angles(0, random:NextNumber(0, TAU), 0) * CFrame.new(box.middle * k)
+	part.Parent = folder()
+	task.delay(spec.stay, function()
+		if part.Parent then
+			TweenService:Create(part, TweenInfo.new(spec.fade), { Transparency = 1 }):Play()
+		end
+	end)
+	Debris:AddItem(part, spec.stay + spec.fade + 0.1)
+end
+
+-- Plunge or landing (rule 7): thin wind streaks running out flat along the ground.
 local function rays(ground: Vector3, spec)
 	local origin = CFrame.new(ground + UP * 0.08) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
 	spawnPiece("Rays", origin, Vector3.new(spec.from, 1, spec.from), Vector3.new(spec.to, 1, spec.to), spec.life, {
@@ -311,14 +383,6 @@ local function throwRocks(centre: Vector3, count: number)
 			life = r.life,
 			age = 0,
 		})
-	end
-end
-
-local function puffs(centre: Vector3, spec)
-	local yaw = random:NextNumber(0, TAU)
-	for i = 1, spec.count do
-		local out = CFrame.Angles(0, yaw + i / spec.count * TAU, 0).LookVector
-		LegendFx.puff(centre + out * spec.radius + UP * spec.size * 0.3, spec.size * random:NextNumber(0.8, 1.15), Tuning.SAND, 0.8)
 	end
 end
 
@@ -363,19 +427,24 @@ local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, g
 	if spec.kickup then
 		kickup(tip, way, spec.kickup)
 	end
-	if spec.burst or spec.rays or spec.ring or spec.puffs or spec.rocks then
+	if spec.crown or spec.roll or spec.rays or spec.ring or spec.cracks or spec.rocks then
 		local ground = groundBelow(swinger, groundFrom) or (groundFrom - UP * 3)
-		if spec.burst then
-			burst(ground, spec.burst)
+		if spec.cracks then
+			cracks(ground, spec.cracks)
+		end
+		if spec.crown then
+			crown(ground, spec.crown)
+		end
+		if spec.roll then
+			roll(ground, spec.roll)
 		end
 		if spec.rays then
 			rays(ground, spec.rays)
 		end
 		if spec.ring then
-			LegendFx.ring(ground + UP * 0.3, spec.ring.size, Tuning.SHELL, true, spec.ring.life)
-		end
-		if spec.puffs then
-			puffs(ground, spec.puffs)
+			-- Sand, not white: on the ground the shock ring is a dust ring (a
+			-- white one read as a flat painted disc on bright sand).
+			LegendFx.ring(ground + UP * 0.3, spec.ring.size, Tuning.SAND[3], true, spec.ring.life)
 		end
 		if spec.rocks then
 			throwRocks(ground, spec.rocks)

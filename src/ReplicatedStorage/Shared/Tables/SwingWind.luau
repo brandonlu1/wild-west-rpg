@@ -30,16 +30,23 @@
 	       rise    a blow upward: crescents in the upright plane, a cone up
 	       bite    a pick biting rock: small crescents, dust thrown back out of
 	               the bite (against the swing, and up)
-	       plunge  driven into the ground (ground stab, landing): no swing
-	               plane, so the air is squeezed out: straight strokes out and
-	               up (Burst), rays along the ground, a ring, dust and rocks
-	               flying away from the point
+	       plunge  a blade driven into the ground: no swing plane, so the
+	               air and dust are squeezed out along the ground (rule 7)
+	       landing the whole body coming down: a bigger plunge
 	       chop    a cut that ends in the ground: a cut, then a plunge
 	  4. Ground pieces sit on the ground under the point that hit it; dust and
 	     rocks only ever move away from that point.
 	  5. Size follows force: a cut is smaller than a chop or a plunge.
 	  6. Wind lingers and thins away (the reference arcs hold about 0.4 s);
 	     only a light flash would cut off at once.
+	  7. Ground hits stay LOW and go OUT (user, 2026-12-05: "i dont like the
+	     ... wind movement VFX for when we land on the ground"; references:
+	     CGHOW's stylized dust impact, ActionVFX dust waves, Unity and Unreal
+	     ground slams, stylised ground wind). Nothing domes up over the
+	     swinger: a dust crown splashes up and out a little and sinks back,
+	     dust rolls outward along the ground and slows, thin wind streaks and a
+	     shock ring run out flat, rocks fly out low, and a cracked mark stays
+	     on the ground a moment after the dust is gone.
 
 	clips[name]  (names as in Tables.TestKit)
 	  blade   which blade pushes the air: a prop in Tables.TestKit.props, or
@@ -80,9 +87,10 @@ SwingWind.FROST = {
 -- What the pieces are made of. The slash (Arc, Strands, ArcGlow) is plain
 -- SmoothPlastic, lit by the world like any part, so it does not glow (user,
 -- 2026-12-05: "make the slash not have a light value, so it doesnt glow");
--- the rest of the wind stays Neon.
+-- dust is plain too; the rest of the wind stays Neon.
 SwingWind.MATERIAL = {
 	slash = Enum.Material.SmoothPlastic,
+	dust = Enum.Material.SmoothPlastic,
 	wind = Enum.Material.Neon,
 }
 
@@ -95,7 +103,7 @@ SwingWind.LOOK = {
 	arc = 0.15, -- the slash's blade; the strands carry its edge
 	strands = 0,
 	glow = 0.55, -- the icy rim round the blade (ArcGlow; no longer a glow)
-	burst = 0.55,
+	crown = 0,
 	rays = 0.5,
 	swirl = 0.5,
 	jet = 0.25,
@@ -105,7 +113,8 @@ SwingWind.LOOK = {
 -- over the rest.
 SwingWind.CUT = 0.4
 
--- Sand puffs: body, shade, light (LegendFx.puff tones).
+-- Sand: body, shade, light (LegendFx.puff tones; the crown and the rolling
+-- dust take the body).
 SwingWind.SAND = {
 	Color3.fromRGB(222, 196, 152),
 	Color3.fromRGB(178, 146, 104),
@@ -124,23 +133,37 @@ SwingWind.SAND = {
 --   rings   torn rings standing across the push, each further along and a
 --           beat later: count, size, spacing (studs), every (seconds)
 --   kickup  dust thrown back out of a bite: count, size, distance (studs)
---   burst   the Burst dome over the ground point: scale from -> to (radius,
---           height, radius), seconds
+--   crown   the dust crown round the ground point: scale from -> to (radius,
+--           height, radius; the mesh is radius 1, 0.57 tall), seconds
+--   roll    dust puffs thrown out along the ground from a ring round the
+--           point, slowing as they roll: count, ring radius, size from -> to,
+--           speed (studs a second), seconds
 --   rays    Rays out along the ground: radius from -> to, seconds
 --   ring    torn shock ring flat on the ground: size, seconds
---   puffs   sand puffs round the ground point: count, size, radius
---   rocks   rocks thrown out of the ground: count
+--   cracks  the cracked mark left on the ground: size (studs across), how
+--           long it stays, how long it then takes to go (seconds)
+--   rocks   rocks thrown out of the ground, low: count
 --   shake   camera trauma (Feel.CameraShake)
 local ARCS = { count = 3, reach = 1.3, min = 3, life = 0.4, sweep = 40 }
 -- Radius 6 at most: bigger, and a dome round a hit a few studs ahead
 -- swallows the camera (seen 2026-12-05 as giant white walls).
 local PLUNGE = {
-	burst = { from = Vector3.new(1.2, 0.8, 1.2), to = Vector3.new(6, 3.6, 6), life = 0.6 },
-	rays = { from = 2, to = 12, life = 0.55 },
-	ring = { size = 17, life = 0.55 },
-	puffs = { count = 5, size = 4.5, radius = 4 },
+	crown = { from = Vector3.new(1, 0.8, 1), to = Vector3.new(3.4, 2.6, 3.4), life = 0.55 },
+	roll = { count = 9, radius = 1.2, size = { 1.4, 2.8 }, speed = { 12, 18 }, life = 0.7 },
+	rays = { from = 1.5, to = 9, life = 0.4 },
+	ring = { size = 12, life = 0.55 },
+	cracks = { size = 5, stay = 1.2, fade = 0.5 },
+	rocks = 4,
+	shake = 0.26,
+}
+local LANDING = {
+	crown = { from = Vector3.new(1.6, 1.1, 1.6), to = Vector3.new(5.4, 3.6, 5.4), life = 0.6 },
+	roll = { count = 10, radius = 2.4, size = { 2, 3.6 }, speed = { 14, 22 }, life = 0.8 },
+	rays = { from = 2, to = 12, life = 0.45 },
+	ring = { size = 16, life = 0.6 },
+	cracks = { size = 7, stay = 1.4, fade = 0.6 },
 	rocks = 6,
-	shake = 0.32,
+	shake = 0.34,
 }
 
 local function with(base: { [string]: any }, more: { [string]: any }): { [string]: any }
@@ -170,11 +193,13 @@ SwingWind.HITS = {
 		shake = 0.08,
 	},
 	plunge = PLUNGE,
+	landing = LANDING,
 	chop = with(PLUNGE, { arcs = ARCS }),
 }
 
--- Thrown rocks: speed out and up (studs a second), size (studs), seconds.
-SwingWind.ROCK = { out = { 8, 16 }, up = { 16, 26 }, size = { 0.35, 0.7 }, life = 0.9 }
+-- Thrown rocks: speed out and up (studs a second; low arcs, rule 7), size
+-- (studs), seconds.
+SwingWind.ROCK = { out = { 10, 18 }, up = { 7, 12 }, size = { 0.35, 0.7 }, life = 0.8 }
 
 -- How far from the swinger a hit still shakes the camera (studs).
 SwingWind.SHAKE_REACH = 60
@@ -186,7 +211,7 @@ SwingWind.clips = {
 	-- driven straight down into the ground.
 	KnifeSlash3 = { blade = "knife", hits = { { 0.27, "spin" }, { 0.5, "plunge" } } },
 	-- Plunged straight down below the feet in the air, then the landing.
-	KnifeAirStab = { blade = "knife", hits = { { 0.17, "thrust" } }, land = "plunge" },
+	KnifeAirStab = { blade = "knife", hits = { { 0.17, "thrust" } }, land = "landing" },
 	Jab = { blade = "fist", hand = "Left", hits = { { 0.08, "thrust" } } },
 	Cross = { blade = "fist", hand = "Right", hits = { { 0.12, "thrust" } } },
 	Uppercut = { blade = "fist", hand = "Right", hits = { { 0.2, "rise" } } },

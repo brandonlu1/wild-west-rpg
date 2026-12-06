@@ -28,6 +28,9 @@ game (Client TestKitController.SwingWind) colours, places and moves them.
            round by a spin.
   Rays     26 STRAIGHT streaks running out from the middle along the ground,
            radius 1 (normal +Y): air squeezed out by a plunge.
+  Crown    a landing's dust crown: 11 broad, overlapping dust tongues in a ring
+           leaning out like a splash, lumpy notched edges, radius 1, about
+           0.6 tall; light on top, darker beneath (tint it sand).
   Cone     a thrust's air: 8 straight streaks from the origin out along -Z to
            radius 0.42 at z = -1, with two torn rings round them.
 
@@ -81,19 +84,22 @@ TB = lk.to_blender
 
 # ---------------------------------------------------------------- building
 class Build:
-    """A bmesh in Roblox axes, every face white."""
+    """A bmesh in Roblox axes. Every face is white unless given a shade (grey
+    level 0..1), which a tint then multiplies like Part.Color does."""
 
     def __init__(self):
         self.bm = bmesh.new()
+        self.shade = self.bm.faces.layers.float.new("shade")
 
     def v(self, p):
         return self.bm.verts.new(TB(Vector(p)))
 
-    def quad(self, a, b, c, d):
+    def quad(self, a, b, c, d, shade=1.0):
         try:
-            self.bm.faces.new((a, b, c, d))
+            f = self.bm.faces.new((a, b, c, d))
         except ValueError:
-            pass
+            return
+        f[self.shade] = shade
 
     def finish(self, name):
         bm = self.bm
@@ -105,29 +111,38 @@ class Build:
         bm.free()
         for p in me.polygons:
             p.use_smooth = False
+        shade = me.attributes["shade"]
+        cols = np.ones((len(me.loops), 4), dtype=np.float32)
+        for poly in me.polygons:
+            g = shade.data[poly.index].value
+            for li in poly.loop_indices:
+                cols[li, :3] = g
+        me.attributes.remove(shade)
         attr = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
-        attr.data.foreach_set("color", np.ones(len(me.loops) * 4, dtype=np.float32))
+        attr.data.foreach_set("color", cols.ravel())
         me.color_attributes.active_color = attr
         o = bpy.data.objects.new(name, me)
         scene.collection.objects.link(o)
         return o
 
 
-def strip(b, left, right, normals, half):
+def strip(b, left, right, normals, half, top=1.0, bottom=1.0, edge=None):
     """A thin closed band between two rails of points (Roblox axes), `half`
-    thick either side along `normals`: top, bottom and both edges."""
+    thick either side along `normals`: top, bottom and both edges, shaded
+    `top`, `bottom` and `edge` (default: top)."""
+    edge = top if edge is None else edge
     top_l = [b.v(p + n * half) for p, n in zip(left, normals)]
     top_r = [b.v(p + n * half) for p, n in zip(right, normals)]
     bot_l = [b.v(p - n * half) for p, n in zip(left, normals)]
     bot_r = [b.v(p - n * half) for p, n in zip(right, normals)]
     for k in range(len(left) - 1):
         j = k + 1
-        b.quad(top_l[k], top_r[k], top_r[j], top_l[j])
-        b.quad(bot_l[j], bot_r[j], bot_r[k], bot_l[k])
-        b.quad(top_l[j], bot_l[j], bot_l[k], top_l[k])
-        b.quad(top_r[k], bot_r[k], bot_r[j], top_r[j])
-    b.quad(top_l[0], bot_l[0], bot_r[0], top_r[0])
-    b.quad(top_r[-1], bot_r[-1], bot_l[-1], top_l[-1])
+        b.quad(top_l[k], top_r[k], top_r[j], top_l[j], top)
+        b.quad(bot_l[j], bot_r[j], bot_r[k], bot_l[k], bottom)
+        b.quad(top_l[j], bot_l[j], bot_l[k], top_l[k], edge)
+        b.quad(top_r[k], bot_r[k], bot_r[j], top_r[j], edge)
+    b.quad(top_l[0], bot_l[0], bot_r[0], top_r[0], edge)
+    b.quad(top_r[-1], bot_r[-1], bot_l[-1], top_l[-1], edge)
 
 
 def smooth(t):
@@ -360,7 +375,61 @@ def rays():
     return b.finish("Rays")
 
 
-PIECES = [arc(), arc_glow(), shell("Shell", 31, 1), shell("ShellB", 47, -1), veil(), mist(), cone(), strands(), burst(), rays()]
+def petal(b, rng, a_mid, half, r0, r1, h, nu=8, nv=8):
+    """One broad dust tongue: a curved sheet rising from radius r0 on the
+    ground out to r1 and up to h, leaning out like a splash and curling over;
+    `half` radians either side of a_mid at its base, a little narrower out;
+    its far edge lumpy and notched (3 to 4 lumps). Two-sided: light on top,
+    darker beneath."""
+    up = Vector((0, 1, 0))
+    lumps = rng.choice((3, 4))
+    phase = rng.uniform(0, math.pi)
+    reach = [0.72 + 0.28 * abs(math.cos(math.pi * (j / nv - 0.5) * lumps + phase)) for j in range(nv + 1)]
+
+    def point(u, j):
+        v = j / nv * 2 - 1
+        uu = u * reach[j] * (1 - 0.25 * abs(v) ** 2)  # the sides fall short: a rounded tongue
+        a = a_mid + v * half * (1 - 0.25 * uu)
+        y = h * (1 - (1 - uu) ** 2) - 0.2 * h * uu ** 4  # rises, then curls over
+        return arc_point(a, r0 + (r1 - r0) * uu) + up * y
+
+    grid = [[point(i / nu, j) for j in range(nv + 1)] for i in range(nu + 1)]
+    normals = []
+    for i in range(nu + 1):
+        row = []
+        for j in range(nv + 1):
+            du = grid[min(i + 1, nu)][j] - grid[max(i - 1, 0)][j]
+            dv = grid[i][min(j + 1, nv)] - grid[i][max(j - 1, 0)]
+            n = du.cross(dv)
+            n = n.normalized() if n.length > 1e-9 else up
+            row.append(n if n.y >= 0 else -n)
+        normals.append(row)
+    half_t = SHEET * 1.5
+    top = [[b.v(grid[i][j] + normals[i][j] * half_t) for j in range(nv + 1)] for i in range(nu + 1)]
+    bot = [[b.v(grid[i][j] - normals[i][j] * half_t) for j in range(nv + 1)] for i in range(nu + 1)]
+    for i in range(nu):
+        for j in range(nv):
+            b.quad(top[i][j], top[i][j + 1], top[i + 1][j + 1], top[i + 1][j], 1.0)
+            b.quad(bot[i + 1][j], bot[i + 1][j + 1], bot[i][j + 1], bot[i][j], 0.6)
+
+
+def crown():
+    """A landing's dust crown (after CGHOW's stylized dust impact): 11 broad,
+    overlapping dust tongues in a ring, rising from radius about 0.4 on the
+    ground out to about 1 and up to 0.6, leaning out like a splash and curling
+    over, their far edges lumpy and notched. Light on top, darker beneath.
+    Origin: the middle, on the ground."""
+    rng = random.Random(97)
+    b = Build()
+    count = 11
+    for i in range(count):
+        a_mid = i / count * TAU + rng.uniform(-0.1, 0.1)
+        half = TAU / count / 2 * rng.uniform(1.15, 1.4)  # wider than its share: neighbours overlap
+        petal(b, rng, a_mid, half, rng.uniform(0.32, 0.45), rng.uniform(0.85, 1.05), rng.uniform(0.32, 0.62))
+    return b.finish("Crown")
+
+
+PIECES = [arc(), arc_glow(), shell("Shell", 31, 1), shell("ShellB", 47, -1), veil(), mist(), cone(), strands(), burst(), rays(), crown()]
 
 
 # ---------------------------------------------------------------- the box table and the glb
@@ -552,3 +621,25 @@ if DO_RENDER:
         copy(cone_o, "Punch2", (1.5, 3.6, -2.6), (1.6, 1.6, 3.4), (0, 0, 35), mist_m),
     ]
     shot("swing_punch.png", (8, 5.5, -9), (1, 3.4, -3.5))
+    for o in made:
+        o.hide_render = True
+
+    # 4. A landing: the dust crown round the feet, tinted sand by its shade
+    #    (the vertex greys times the sand colour, as Part.Color does in game).
+    crown_o = PIECES[10]
+    dust = bpy.data.materials.new("Dust")
+    dust.use_nodes = True
+    nt = dust.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    attr = nt.nodes.new("ShaderNodeVertexColor")
+    attr.layer_name = "Col"
+    mul = nt.nodes.new("ShaderNodeMix")
+    mul.data_type = "RGBA"
+    mul.blend_type = "MULTIPLY"
+    mul.inputs["Factor"].default_value = 1.0
+    mul.inputs[6].default_value = (*[(c / 255) ** 2.2 for c in (222, 196, 152)], 1)
+    nt.links.new(attr.outputs["Color"], mul.inputs[7])
+    nt.links.new(mul.outputs[2], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 1.0
+    copy(crown_o, "Landing", (0, 0, -1), (5, 3, 5), (0, 0, 0), dust)
+    shot("swing_landing.png", (9, 7, -13), (0, 1, -1))

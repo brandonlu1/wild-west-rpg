@@ -77,7 +77,7 @@ for _, rack in TestKit.racks do
 	end
 end
 
-type Current = { name: string, track: AnimationTrack, lastT: number, combo: boolean }
+type Current = { name: string, track: AnimationTrack, lastT: number, combo: boolean, airborne: boolean? }
 
 local held: any = nil -- what is in hand: see take()
 local folder: Folder? = nil -- this client's props and effects
@@ -402,10 +402,18 @@ local function update(dt: number)
 		-- The air move holds its last pose until the feet are down.
 		if current.name == h.item.air then
 			local inAir = h.humanoid.FloorMaterial == Enum.Material.Air
+			-- The feet coming down during the air move throw the landing's
+			-- wind, whether or not the clip had reached its held last pose (a
+			-- short hop lands before it does).
+			if inAir then
+				current.airborne = true
+			elseif current.airborne then
+				current.airborne = false
+				SwingWind.landed(h.swinger, current.name)
+			end
 			if inAir and t >= clip.length - 0.03 then
 				current.track:AdjustSpeed(0)
 			elseif not inAir and current.track.Speed == 0 then
-				SwingWind.landed(h.swinger, current.name)
 				stopCurrent(h)
 			end
 		end

@@ -941,10 +941,12 @@ SmoothPlastic, no glow) in the swing's
 own plane, sweeping on with the blade; a spin adds a swirl turning with the
 body; a thrust sends a cone of straight streaks and rings out along the push; a
 rise sends crescents and a cone upward; a pick's bite throws dust back out of
-the rock; a plunge into the ground (the finisher's stab, the air stab's
-landing) squeezes the air out: straight strokes out and up, rays along the
-ground, a torn ring, sand puffs, rocks, a camera shake; a chop is a cut and a
-plunge. No sparkles. The pieces are Blender meshes from `tools/vfx/swing_wind.py`
+the rock; a plunge (the finisher's stab) and a landing (the air stab coming
+down, bigger) stay low and go out, after landing references (CGHOW's stylized
+dust impact, ActionVFX dust waves, Unity ground slams): a two-tone dust crown
+splashes up and sinks back, dust rolls out along the ground, thin streaks and a
+sand shock ring run out flat, rocks fly out low, and a cracked mark stays a
+moment after the dust has gone; a chop is a cut and a plunge. No sparkles. The pieces are Blender meshes from `tools/vfx/swing_wind.py`
 (one Model asset, `VfxArt.MODELS.swingWind`, boxes in
 `Shared/Tables/SwingWindMesh`). A clip not listed there throws no wind.
 
