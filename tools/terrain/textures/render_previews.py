@@ -25,7 +25,8 @@ LIVE_REGIONS = {
     "red_rock": (5980, -4000),
 }
 REGION_SIZE, REGION_SAMPLES = 3072, 768  # 4 studs a sample, the voxel size
-SYNTHETIC_REGIONS = {"path_test": "", "desert_test": " --desert", "lake_test": " --desert --lake"}  # path_test.py flags
+SYNTHETIC_REGIONS = {"path_test": "", "desert_test": " --desert", "lake_test": " --desert --lake",
+                     "beach_test": " --lake --beach --no-road"}  # path_test.py flags
 
 
 def mesa_over_voxels(seed, x, z, hx, hz, height):
@@ -43,6 +44,7 @@ def asset_mesa(x, z, level_half, scale, yaw=0.0):
 
 
 KIT = "landform/CliffKit.glb"  # mountains.py only=CliffWall,...,GranitePeak,RedMesa export
+HEIGHTS_KIT = "landform/CliffHeights.glb"  # mountains.py only=CliffWall,CliffWallMid,...,CliffEndRightLow,BeachStones export
 CANYON_HALF = 140.0  # studs from the canyon road to each wall: their aprons need ~80 each
 MODULE_STEP = 88.0  # studs between wall modules (their cliff line is 96, so neighbours overlap and seams hide)
 
@@ -55,10 +57,11 @@ def road_x(z):
 CHAIN_JITTER = (0.85, 1.2, 6.0, 0.1)  # height scale range, in/out studs, yaw radians: a chain must not read as a wall
 
 
-def chain(piece, line, toward, height_scale=1.0, seed=1, ends=("CliffEndRight", "CliffEndLeft")):
+def chain(piece, line, toward, height_scale=1.0, seed=1, ends=("CliffEndRight", "CliffEndLeft"), taper=(True, True), glb=KIT):
     """Wall modules every MODULE_STEP along a polyline in plan, each turned so its cliff faces the
-    point toward(x, z) returns, varied in height, set and angle, tapering at both ends. This is how
-    a canyon, cliff edge or coastline is laid in game. ends: (dies away toward -X, toward +X), or None."""
+    point toward(x, z) returns, varied in height, set and angle, tapering at its ends. This is how
+    a canyon, cliff edge or coastline is laid in game. ends: (dies away toward -X, toward +X), or None.
+    taper: (first end, last end); a chain that steps into a chain of another height does not taper there."""
     rng = random.Random(seed)
     seg_len = [math.hypot(x1 - x0, z1 - z0) for (x0, z0), (x1, z1) in zip(line, line[1:])]
     total, out, s = sum(seg_len), [], MODULE_STEP / 2
@@ -79,11 +82,11 @@ def chain(piece, line, toward, height_scale=1.0, seed=1, ends=("CliffEndRight", 
         offset = rng.uniform(-shift, shift)
         # a module faces its -Z: Roblox yaw a turns -Z to (-sin a, -cos a) and +X to (cos a, -sin a)
         yaw = math.atan2(-nx, -nz) + rng.uniform(-turn, turn)
-        out.append({"kind": "asset", "glb": KIT, "piece": piece, "x": x + nx * offset, "z": z + nz * offset, "yaw": yaw,
+        out.append({"kind": "asset", "glb": glb, "piece": piece, "x": x + nx * offset, "z": z + nz * offset, "yaw": yaw,
                     "scale": [1.0, height_scale * rng.uniform(lo, hi), 1.0], "along": (tx, tz)})
         s += MODULE_STEP
     if ends and len(out) > 2:
-        for spec, backward in ((out[0], True), (out[-1], False)):
+        for spec, backward in [end for end, keep in zip(((out[0], True), (out[-1], False)), taper) if keep]:
             plus_x_forward = math.cos(spec["yaw"]) * spec["along"][0] - math.sin(spec["yaw"]) * spec["along"][1] > 0
             dies_plus_x = plus_x_forward != backward  # the low end points out of the chain
             spec["piece"] = ends[1] if dies_plus_x else ends[0]
@@ -97,7 +100,52 @@ def lake_shore(a0, a1, steps=24):
     return [(lx + rx * math.cos(a), lz + rz * math.sin(a)) for a in (a0 + (a1 - a0) * i / steps for i in range(steps + 1))]
 
 
+SHORE_INSET = 10.0  # studs a shore cliff's face stands out in the water, so its back mass hides the bank
+
+
+def lake_shore_deg(a0, a1, out=0.0):
+    """path_test.py's lake shore from a0 to a1 degrees, `out` studs beyond it (negative: in the water)."""
+    steps = max(4, round(abs(a1 - a0) / 4))
+    return [shore_point(a0 + (a1 - a0) * i / steps, out) for i in range(steps + 1)]
+
+
+def shore_point(a_deg, out):
+    """A point `out` studs beyond the lake's shore (negative: into the water) at angle a_deg."""
+    lx, lz, rx, rz = 230.0, 0.0, 200.0, 330.0  # path_test.py LAKE
+    a = math.radians(a_deg)
+    nx, nz = math.cos(a) / rx, math.sin(a) / rz
+    n = math.hypot(nx, nz)
+    return lx + rx * math.cos(a) + nx / n * out, lz + rz * math.sin(a) + nz / n * out
+
+
+def toward_lake(x, z):
+    return 230.0, 0.0
+
+
+def beach_stones(seed, a0=240.0, a1=330.0):
+    """BeachStones clusters along path_test.py's beach, most near the waterline, a few higher up."""
+    rng, out, a = random.Random(seed), [], a0
+    while a < a1:
+        x, z = shore_point(a, rng.uniform(2.0, 14.0) if rng.random() < 0.7 else rng.uniform(30.0, 70.0))
+        out.append({"kind": "asset", "glb": HEIGHTS_KIT, "piece": "BeachStones", "x": x, "z": z, "yaw": rng.uniform(0, math.tau),
+                    "scale": [rng.uniform(0.8, 1.5)] * 3})
+        a += rng.uniform(5.0, 11.0)
+    return out
+
+
+# A shore whose cliffs step down (tall, mid, low: user 2026-12-06 "different height cliffs") and end on a beach.
+SHORE_STEPS = (  # piece, end pieces, from and to degrees round the lake (path_test.py BEACH starts at 228), taper
+    ("CliffWall", ("CliffEndRight", "CliffEndLeft"), 84.0, 150.0, (True, False)),
+    ("CliffWallMid", ("CliffEndRightMid", "CliffEndLeftMid"), 150.0, 192.0, (False, False)),
+    ("CliffWallLow", ("CliffEndRightLow", "CliffEndLeftLow"), 192.0, 236.0, (False, True)),
+)
+
+
 MODEL_SETS = {
+    "shore": [dict(spec, base="water") for k, (piece, ends, a0, a1, taper) in enumerate(SHORE_STEPS)
+              for spec in chain(piece, lake_shore_deg(a0, a1, -SHORE_INSET), toward_lake, seed=40 + k, ends=ends, taper=taper,
+                                glb=HEIGHTS_KIT)]
+    + beach_stones(7),
     "canyon": chain("CliffWall", [(road_x(z) - CANYON_HALF, z) for z in range(380, -400, -20)], lambda x, z: (road_x(z), z), seed=2)
     + chain("CliffWall", [(road_x(z) + CANYON_HALF, z) for z in range(380, -400, -20)], lambda x, z: (road_x(z), z), 1.15, seed=3),
     "coast": chain("CliffWall", lake_shore(math.radians(110), math.radians(250)), lambda x, z: (230.0, 0.0), seed=4),
@@ -145,6 +193,8 @@ SPOTS = {
     "canyon_floor": ("desert_test", f"{road_x(300):.0f},8,300", f"{road_x(-200):.0f},45,-200", "canyon"),
     "canyon_above": ("desert_test", "260,170,380", "-40,20,-120", "canyon"),
     "coast": ("lake_test", "330,10,140", "60,45,-20", "coast"),
+    "shore_heights": ("beach_test", "376,40,40", "90,30,0", "shore"),
+    "beach": ("beach_test", "318,7,-338", "90,14,-170", "shore"),
     "mountains": ("desert_test", "0,10,330", "0,90,-220", "mountains"),
 }
 

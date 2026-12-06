@@ -27,6 +27,7 @@ APRON_SLOPE_DEG = 34  # about the angle loose rock rests at
 APRON_SPREAD = 1.3  # an apron piece reaches about 1.3 x its run from the cliff foot (its slope plus talus)
 MIN_APRON_RUN = 8.0  # studs; less room than this and a ledge gets no slope
 CAP_LIP = 3.0  # studs a cap stands proud of its column's top: a lip, never a shelf
+COLUMN_SINK = 3.0  # studs a column's top sits under the cliff height (its centre is set this much low)
 FALLEN_SHOWING = 0.2  # a fallen block's centre sits this x its size above the slope: about 60% of it shows
 CORE_TOP = 0.92  # the mass behind the columns stops here (share of the height); top slabs are buried in it
 LINE_SAMPLES = 720  # points a closed outline is sampled at
@@ -73,51 +74,53 @@ class Line:
 
 
 def cliff_run(line, height, seed, back=0.0, y0=0.0, apron=True, profile=None, min_depth=None, lean=0.04,
-              apron_share=APRON_SHARE, room=None):
+              apron_share=APRON_SHARE, room=None, grain=1.0):
     """Blocks for a cliff along `line`, standing on y0, `height` tall.
     back: depth of the mass behind the columns for an open run (a closed run brings its own core).
     profile(f): height factor at share f of the way along (default: a gentle swell and dip).
     min_depth(x, z, nx, nz): least column depth there, so a column's back meets a core.
     lean: how much columns narrow upward (mountains lean more than mesas).
-    room(x, z, nx, nz): studs of ground in front of the cliff there, for an apron on a ledge."""
+    room(x, z, nx, nz): studs of ground in front of the cliff there, for an apron on a ledge.
+    grain: size of the pieces (columns, slabs, rocks) as a share of a 100-stud cliff's, so a low cliff
+    is not a tall one squashed (its columns would turn into stubby blocks)."""
     rnd = random.Random(seed)
     out = []
     swell = profile or (lambda f: 1 + 0.08 * math.sin(2 * math.pi * f * (1 if line.closed else 0.7) + seed))
     widths = []
     for k, s in line.walk(lambda k: widths[k] * 0.8):  # broad flat faces of mixed widths, Genshin-cliff style
-        w = rnd.uniform(16, 26) if rnd.random() < 0.7 else rnd.uniform(30, 46)
+        w = (rnd.uniform(16, 26) if rnd.random() < 0.7 else rnd.uniform(30, 46)) * grain
         widths.append(w)
         x, z, nx, nz, yaw = line.at(s)
         tall = k % 5 != 0
         h = height * swell(s / line.length) * (rnd.uniform(0.94, 1.06) if tall else rnd.uniform(0.7, 0.84))
-        d = rnd.uniform(18, 30)
+        d = rnd.uniform(18, 30) * grain
         if min_depth:
             d = max(d, min_depth(x, z, nx, nz))
         cx, cz = x - nx * d, z - nz * d
         out.append(Block(prism_planes(w / 2, d, rnd.randint(4, 5), seed + k, flare=-lean, top=h / 2, bottom=-h / 2 - 6,
                                       top_tilt=(rnd.uniform(-0.08, 0.08), rnd.uniform(-0.05, 0.05))),
-                         (cx, y0 + h / 2 - 3, cz), (rnd.uniform(-1.5, 1.5), yaw + rnd.uniform(-6, 6), rnd.uniform(-1.5, 1.5))))
+                         (cx, y0 + h / 2 - COLUMN_SINK, cz), (rnd.uniform(-1.5, 1.5), yaw + rnd.uniform(-6, 6), rnd.uniform(-1.5, 1.5))))
         if tall and rnd.random() < 0.5:  # a caprock cap on the column itself, so it can never hang over air
             inset = lean * h / 2  # a leaning column's top is this much smaller each side than its middle
-            out.append(Block(E((max(4.0, w / 2 - inset) + CAP_LIP, 2.6, max(4.0, d - inset) + CAP_LIP), 12, seed + 2000 + k,
+            out.append(Block(E((max(4.0 * grain, w / 2 - inset) + CAP_LIP * grain, 2.6 * grain, max(4.0 * grain, d - inset) + CAP_LIP * grain), 12, seed + 2000 + k,
                                (0.94, 1.0), flat_top=0.85, flat_bottom=0.85, chips=2),
-                             (cx, y0 + h - 2.0, cz), (0, yaw, 0)))  # straddles the column top
+                             (cx, y0 + h - COLUMN_SINK + grain, cz), (0, yaw, 0)))  # straddles the column top
     if back > 0:  # the mass behind an open run, its top a little under the columns', slabs set into it
         core_h = height * CORE_TOP
-        for k, s in line.walk(lambda k: 40.0):
+        for k, s in line.walk(lambda k: 40.0 * grain):
             x, z, nx, nz, yaw = line.at(s)
             h = core_h * min(1.0, swell(s / line.length))
-            out.append(Block(prism_planes(30, back / 2, 6, seed + 500 + k, flare=0.0, top=h / 2 + 3, bottom=-h / 2 - 6),
+            out.append(Block(prism_planes(30 * grain, back / 2, 6, seed + 500 + k, flare=0.0, top=h / 2 + 3, bottom=-h / 2 - 6),
                              (x - nx * (back / 2 + 10), y0 + h / 2 - 3, z - nz * (back / 2 + 10)), (0, yaw, 0)))
-            out.append(Block(E((rnd.uniform(18, 26), 3.5, back * 0.28), 16, seed + 3000 + k, (0.94, 1.0),
+            out.append(Block(E((rnd.uniform(18, 26) * grain, 3.5 * grain, back * 0.28), 16, seed + 3000 + k, (0.94, 1.0),
                                flat_top=0.85, flat_bottom=0.85, chips=3),
                              (x - nx * (back * 0.55 + 10), y0 + h + 0.5, z - nz * (back * 0.55 + 10)), (0, yaw + rnd.uniform(-10, 10), 0)))
     if apron:
-        out += apron_blocks(line, height, seed, y0, apron_share, room)
+        out += apron_blocks(line, height, seed, y0, apron_share, room, grain)
     return out
 
 
-def apron_blocks(line, height, seed, y0=0.0, share=APRON_SHARE, room=None):
+def apron_blocks(line, height, seed, y0=0.0, share=APRON_SHARE, room=None, grain=1.0):
     """The slope of fallen rock in front of a cliff: wide overlapping pieces, big fallen blocks
     dropped onto the real slope (ray-cast onto the pieces before the union: a guessed slope either
     buried them or floated them), talus at the foot."""
@@ -126,21 +129,21 @@ def apron_blocks(line, height, seed, y0=0.0, share=APRON_SHARE, room=None):
     slope = math.tan(math.radians(APRON_SLOPE_DEG))
     run = apron_h / slope
     pieces, fallen, out = [], [], []
-    for k, s in line.walk(lambda k: rnd.uniform(40, 60)):
+    for k, s in line.walk(lambda k: rnd.uniform(40, 60) * grain):
         x, z, nx, nz, yaw = line.at(s)
-        w = rnd.uniform(110, 150)
+        w = rnd.uniform(110, 150) * grain
         if not line.closed:  # an open run's apron stops at its ends, so modules butt together cleanly
-            w = min(w, 2 * min(s, line.length - s) + 40)
+            w = min(w, 2 * min(s, line.length - s) + 40 * grain)
         # on a ledge the slope shrinks to the ground it has, so it never juts past the cliff below
         reach = run if room is None else min(run, room(x, z, nx, nz) / APRON_SPREAD)
-        if reach < MIN_APRON_RUN:
+        if reach < MIN_APRON_RUN * grain:
             continue
         h = apron_h * (reach / run) * rnd.uniform(0.9, 1.05)
         pieces.append(Block(prism_planes(w / 2, reach * 0.8, 10, seed + 600 + k, flare=-1.0 / slope, top=h / 2, bottom=-h / 2 - 4),
                             (x, y0 + h / 2 - 2, z), (0, yaw + rnd.uniform(-6, 6), 0)))
         for j in range(rnd.randint(2, 3)):
             r = rnd.uniform(0.25, 0.75) * reach
-            fallen.append((x + nx * r + rnd.uniform(-10, 10), z + nz * r + rnd.uniform(-10, 10), rnd.uniform(7, 14),
+            fallen.append((x + nx * r + rnd.uniform(-10, 10) * grain, z + nz * r + rnd.uniform(-10, 10) * grain, rnd.uniform(7, 14) * grain,
                            seed + 700 + k * 4 + j, (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
     out += pieces
     trees = [BVHTree.FromBMesh(piece.bm) for piece in pieces]
@@ -151,12 +154,12 @@ def apron_blocks(line, height, seed, y0=0.0, share=APRON_SHARE, room=None):
             continue  # off the apron's edge: the talus below covers the foot
         out.append(Block(E((sz * 1.2, sz * 0.8, sz), 12, block_seed, (0.86, 1.0), jitter=0.3, chips=2),
                          (x, max(tops) + sz * FALLEN_SHOWING, z), rot))
-    for k, s in line.walk(lambda k: rnd.uniform(9, 16)):  # talus round the foot, half buried in the ground
+    for k, s in line.walk(lambda k: rnd.uniform(9, 16) * grain):  # talus round the foot, half buried in the ground
         x, z, nx, nz, _ = line.at(s)
         reach = run if room is None else min(run, room(x, z, nx, nz) / APRON_SPREAD)
-        if reach < MIN_APRON_RUN:
+        if reach < MIN_APRON_RUN * grain:
             continue
-        sz = rnd.uniform(3, 10) * min(1.0, reach / run + 0.3)
+        sz = rnd.uniform(3, 10) * grain * min(1.0, reach / run + 0.3)
         r = reach * rnd.uniform(0.9, 1.25)
         out.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, seed + 4000 + k, (0.86, 1.0), jitter=0.35, chips=2),
                          (x + nx * r, y0 + sz * 0.25, z + nz * r),
@@ -269,28 +272,34 @@ def peak_blocks(hx, hz, height, seed):
 
 
 # ---------------------------------------------------------------- modules
-MODULE_HEIGHT = 100.0  # studs; placement scales a module to the cliff it builds
-MODULE_BACK = 56.0  # depth of the mass behind a module's columns
+MODULE_HEIGHT = 100.0  # studs: the tall pieces; placement can still scale a piece a little
+CLIFF_HEIGHTS = {"": 100.0, "Mid": 65.0, "Low": 35.0}  # piece name suffix -> cliff height (user: "different height cliffs")
 WALL_LENGTH = 96.0  # a wall module's cliff line; neighbours overlap a little so seams hide
 CORNER_RADIUS = 48.0
+BACK_SHARE = 0.56  # depth of the mass behind a module's columns, as a share of its height
 
 
-def wall_blocks(seed):
+def grain_of(height):
+    """Piece size for a cliff of this height: a low cliff's columns and rocks are smaller, not squat."""
+    return max(0.5, height / MODULE_HEIGHT)
+
+
+def wall_blocks(seed, height=MODULE_HEIGHT):
     """A straight run of cliff facing -Z, its line from x = -48 to 48 on z = 0."""
     line = Line([(-WALL_LENGTH / 2, 0), (WALL_LENGTH / 2, 0)], closed=False)
-    return cliff_run(line, MODULE_HEIGHT, seed, back=MODULE_BACK, profile=lambda f: 1.0)
+    return cliff_run(line, height, seed, back=height * BACK_SHARE, profile=lambda f: 1.0, grain=grain_of(height))
 
 
-def corner_blocks(seed, outside):
+def corner_blocks(seed, outside, height=MODULE_HEIGHT):
     """A 90-degree turn. outside: the cliff wraps round a promontory (faces away from the turn's
     centre); otherwise it lines a bay (faces into it). The arc runs from (0, -R) to (R, 0)."""
     pts = [(CORNER_RADIUS * math.cos(a), CORNER_RADIUS * math.sin(a))
            for a in (math.radians(-90 + 90 * i / 24) for i in range(25))]
     line = Line(pts, closed=False, front=1 if outside else -1)
-    return cliff_run(line, MODULE_HEIGHT, seed, back=MODULE_BACK, profile=lambda f: 1.0)
+    return cliff_run(line, height, seed, back=height * BACK_SHARE, profile=lambda f: 1.0, grain=grain_of(height))
 
 
-def end_blocks(seed, falls_toward_plus_x):
+def end_blocks(seed, falls_toward_plus_x, height=MODULE_HEIGHT):
     """A cliff that dies away: a wall whose columns fall to a third of the height at one end. Two
     mirrored pieces (Roblox meshes cannot be mirrored), so a chain can taper at both ends."""
     line = Line([(-WALL_LENGTH / 2, 0), (WALL_LENGTH / 2, 0)], closed=False)
@@ -298,4 +307,22 @@ def end_blocks(seed, falls_toward_plus_x):
     def falling(f):
         f = f if falls_toward_plus_x else 1.0 - f
         return 1.0 - 0.65 * max(0.0, f - 0.2) / 0.8
-    return cliff_run(line, MODULE_HEIGHT, seed, back=MODULE_BACK, profile=falling)
+    return cliff_run(line, height, seed, back=height * BACK_SHARE, profile=falling, grain=grain_of(height))
+
+
+STONE_FACES = 40  # planes per beach stone: rounded, still low poly (the fallen blocks use 12)
+
+
+def beach_stones(seed, count=7, spread=9.0):
+    """A cluster of water-worn stones half sunk in sand, for a beach's waterline: one about knee
+    high, the rest smaller; rounder and greyer than the cliff's fallen blocks, which they must not
+    read as (the ground stays plain terrain sand)."""
+    rnd = random.Random(seed)
+    out = []
+    for k in range(count):
+        sz = rnd.uniform(0.8, 2.0) if k else rnd.uniform(2.6, 3.2)
+        a, r = rnd.uniform(0, 2 * math.pi), rnd.uniform(0, spread) * (0.3 if k == 0 else 1.0)
+        out.append(Block(E((sz * 1.3, sz * 0.65, sz), STONE_FACES, seed + k, (0.97, 1.0), jitter=0.05, chips=0),
+                         (r * math.cos(a), sz * 0.2, r * math.sin(a)),  # about two thirds of each stone shows
+                         (rnd.uniform(-8, 8), rnd.uniform(0, 360), rnd.uniform(-8, 8))))
+    return out

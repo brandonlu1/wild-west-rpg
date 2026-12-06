@@ -6,10 +6,12 @@ sand (the look the user liked); the half-width wanders with noise; a narrower, p
 branch; beds sunk a little below the ground; a few stones along the edges. Roblox's own material
 blending softens every border, so there is no separate edge band.
 
-    python path_test.py <out.json> [--desert] [--lake]
+    python path_test.py <out.json> [--desert] [--lake] [--beach] [--no-road]
 
 --desert: all sand with the Hardpan road and no footpath (the ground for cliff and mountain demos).
 --lake: also a lake to the east, its water a little below the shore (the coastline demo).
+--beach: with --lake, a beach along one arc of the shore: plain sand sloping gently down to the water.
+--no-road: no road or footpath (the shore demo, where the road would run into the lake).
 """
 import json
 import math
@@ -27,6 +29,10 @@ STONES = 18
 SEED = 7
 LAKE = (230.0, 0.0, 200.0, 330.0)  # centre x, z and radii, studs (--lake)
 LAKE_DROP = 3.0  # water surface this far under the lowest shore
+BEACH = (228.0, 340.0)  # degrees round LAKE's ellipse (x = cx + rx cos a, z = cz + rz sin a) with a beach
+BEACH_WIDTH = 120.0  # studs from the waterline up to natural ground: a gentle slope, as anime RPG beaches are
+BEACH_FADE = 22.0  # degrees over which the beach narrows back into the plain bank at each end
+BEACH_LIP = 0.6  # studs of sand above the water at the waterline, so the edge sits nearly flush
 
 
 def value_noise(x, y, scale, seed):
@@ -50,6 +56,24 @@ def road_x(z):
     return -40 + 60 * np.sin(z / 170.0) + 1.1 * np.maximum(0, z - 80)
 
 
+def lay_beach(X, Z, heights, materials, water_y):
+    """Eases the ground outside the beach arc down to water_y + BEACH_LIP (smoothstep, so the top
+    blends into the land without a crease) and makes it sand. Returns the new heights."""
+    lx, lz, rx, rz = LAKE
+    u, v = (X - lx) / rx, (Z - lz) / rz
+    q = np.maximum(np.hypot(u, v), 1e-6)
+    angle = np.degrees(np.arctan2(v, u)) % 360
+    shore_r = np.hypot(rx * u / q, rz * v / q)  # studs from the lake's centre to its shore along this ray
+    outside = (q - 1) * shore_r  # studs beyond the shore, near enough for a smooth ellipse
+    a0, a1 = BEACH
+    width = BEACH_WIDTH * np.clip(np.minimum(angle - a0, a1 - angle) / BEACH_FADE, 0, 1)
+    on_beach = (outside > 0) & (outside < width)
+    f = np.clip(outside / np.maximum(width, 1e-6), 0, 1)
+    eased = water_y + BEACH_LIP + (heights - water_y - BEACH_LIP) * f * f * (3 - 2 * f)
+    materials[on_beach] = "Sand"
+    return np.where(on_beach, eased, heights)
+
+
 def main():
     out_path = sys.argv[1]
     desert = "--desert" in sys.argv[2:]
@@ -64,11 +88,11 @@ def main():
 
     road_dist = np.abs(X - road_x(Z))
     road_half = ROAD_HALF + ROAD_WANDER * (value_noise(Z, Z * 0, 40, SEED + 4) - 0.5) * 2
-    road_bed = road_dist <= road_half
+    road_bed = (road_dist <= road_half) & ("--no-road" not in sys.argv[2:])
 
     path_bed = np.zeros(X.shape, bool)
     path_dist = np.full(X.shape, np.inf)
-    if not desert:  # footpath branching off the road towards the north-west
+    if not desert and "--no-road" not in sys.argv[2:]:  # footpath branching off the road towards the north-west
         z0 = -60.0
         pts = np.array([[road_x(z0), z0], [-150, -150], [-230, -260], [-300, -400]])
         for (ax, az), (bx, bz) in zip(pts[:-1], pts[1:]):
@@ -85,16 +109,19 @@ def main():
     if "--lake" in sys.argv[2:]:
         lx, lz, rx, rz = LAKE
         in_lake = ((X - lx) / rx) ** 2 + ((Z - lz) / rz) ** 2 <= 1
-        heights = np.where(in_lake, heights.min() - LAKE_DROP, heights)
+        water_y = heights.min() - LAKE_DROP
+        heights = np.where(in_lake, water_y, heights)
         materials[in_lake] = "Water"
+        if "--beach" in sys.argv[2:]:
+            heights = lay_beach(X, Z, heights, materials, water_y)
 
     # a few stones just outside the beds, as the props pass would scatter them
     rng = np.random.default_rng(SEED + 8)
     shoulder = ((road_dist > road_half) & (road_dist <= road_half + VOXEL)) | \
                ((path_dist > PATH_HALF) & (path_dist <= PATH_HALF + VOXEL) & ~road_bed)
-    cells = np.argwhere(shoulder)
+    cells = np.argwhere(shoulder & (road_bed.any() | path_bed.any()))
     stones = []
-    for j, i in cells[rng.choice(len(cells), size=min(STONES, len(cells)), replace=False)]:
+    for j, i in cells[rng.choice(len(cells), size=min(STONES, len(cells)), replace=False)] if len(cells) else ():
         stones.append({"x": float(X[j, i] + rng.uniform(-1.5, 1.5)), "z": float(Z[j, i] + rng.uniform(-1.5, 1.5)),
                        "radius": float(rng.uniform(0.5, 1.4)), "yaw": float(rng.uniform(0, math.tau))})
 

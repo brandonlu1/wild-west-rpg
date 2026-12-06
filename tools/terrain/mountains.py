@@ -53,7 +53,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rocklib import *  # noqa: E402,F401,F403
-from cliffkit import corner_blocks, end_blocks, mesa_blocks, peak_blocks, wall_blocks  # noqa: E402
+from cliffkit import CLIFF_HEIGHTS, beach_stones, corner_blocks, end_blocks, mesa_blocks, peak_blocks, wall_blocks  # noqa: E402
 
 # ---------------------------------------------------------------- palettes (sRGB 0..255)
 GRANITE = dict(deep=(88, 84, 82), low=(122, 118, 112), high=(166, 160, 150), top=(182, 176, 162),
@@ -402,6 +402,20 @@ ROCKS = (
          tiles=(3, 3), open_bottom=True),
     dict(name="OreVein", make=ore_vein, cell=(1.4, 1.4, 1.4), amount=0.6, sand_from=1.5, seed=37, S=0.8),
 )
+# the cliff kit at its lower heights (user 2026-12-06: "different height cliffs"): <piece><Mid|Low>
+KIT_PAINT = dict(cell=(6.0, 14.0, 6.0), amount=0.3, sand_from=0.92, S=3.0, open_bottom=True)
+for suffix, height in CLIFF_HEIGHTS.items():
+    if not suffix:
+        continue  # the 100-stud pieces are listed above
+    base = 1600 if suffix == "Mid" else 1700
+    ROCKS += (
+        dict(name="CliffWall" + suffix, make=(lambda h=height, b=base: wall_blocks(b + 1, h)), seed=base % 97, **KIT_PAINT),
+        dict(name="CliffCornerOut" + suffix, make=(lambda h=height, b=base: corner_blocks(b + 11, True, h)), seed=(base + 11) % 97, **KIT_PAINT),
+        dict(name="CliffEndLeft" + suffix, make=(lambda h=height, b=base: end_blocks(b + 31, True, h)), seed=(base + 31) % 97, **KIT_PAINT),
+        dict(name="CliffEndRight" + suffix, make=(lambda h=height, b=base: end_blocks(b + 32, False, h)), seed=(base + 32) % 97, **KIT_PAINT),
+    )
+ROCKS += (dict(name="BeachStones", make=lambda: beach_stones(1801), cell=(1.6, 1.6, 1.6), amount=0.12, sand_from=1.5, seed=18, S=1.0,
+               palette=GRANITE_WARM, open_bottom=True),)  # water-worn grey, no sand top: not the cliffs' red blocks
 ROCKS += tuple(
     dict(name=name, make=(lambda hx=hx, hz=hz, h=h, seed=seed: mesa_blocks(hx, hz, h, seed)), cell=(6.0, 14.0, 6.0),
          amount=0.3, sand_from=0.92, seed=seed % 97, S=3.5, tiles=tiles, open_bottom=True)
@@ -569,6 +583,7 @@ if DO_RENDER:
         for t in tiles:
             t.hide_render = True
     kit_rows = (("cliffkit_sandstone", ("CliffEndRight", "CliffWall", "CliffCornerOut", "CliffCornerIn", "CliffEndLeft")),
+                ("cliffkit_heights", ("CliffWall", "CliffWallMid", "CliffWallLow")),
                 ("cliffkit_granite", ("GraniteWall", "GraniteCornerOut")))
     for shot, names in kit_rows:  # the cliff kit's modules side by side, 150 studs apart
         if all(n in OBJ for n in names):
@@ -577,6 +592,12 @@ if DO_RENDER:
             shoot(shot, (0.0, 170.0, -760.0), (0.0, 35.0, 0.0), 30, (1800, 900))
             for o in shown:
                 bpy.data.objects.remove(o)
+    if "BeachStones" in OBJ:  # ten studs across: too small for the kit row
+        dm.location = TB((0.0, 0, -6.0))
+        shown = [put("BeachStones", (0, 0, 0))]
+        shoot("cliffkit_beachstones", (0.0, 9.0, -34.0), (0.0, 1.5, 0.0), 30, (1600, 900))
+        for o in shown:
+            bpy.data.objects.remove(o)
     if not ONLY:
         # a slope's worth together: crag on top, tors and ledge below, scree at the foot
         dm.location = TB((0.0, 0, -6.0))

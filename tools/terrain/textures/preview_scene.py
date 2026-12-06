@@ -486,6 +486,13 @@ def is_piece(obj, piece):
     return obj.name == piece or (obj.name.startswith(piece + "_") and tail.isdigit())
 
 
+def water_level():
+    """The region's water surface (path_test.py lays it flat)."""
+    if not is_water.any():
+        raise ValueError("an asset asks for base 'water', but the region has no water")
+    return float(heights[is_water].min())
+
+
 def place_asset(spec):
     """A rock-kit export (mountains.py ... only=<names> export): the whole file, or one "piece" of it,
     stood on its levelled ground (or the ground under its origin). scale is Roblox (x, y up, z)."""
@@ -500,7 +507,10 @@ def place_asset(spec):
         copy.hide_render = copy.hide_viewport = False
         copy.parent = holder  # the holder is still at the origin, so the copy keeps its place in the piece
     sx, sy, sz = spec.get("scale", (1.0, 1.0, 1.0))
-    base = spec["base"] if "base" in spec else ground_at(spec["x"], spec["z"]) - 1.0
+    if spec.get("base") == "water":  # a shore cliff rises from the water, not from the bank's top
+        base = water_level() - 1.0
+    else:
+        base = spec["base"] if "base" in spec else ground_at(spec["x"], spec["z"]) - 1.0
     holder.location = (spec["x"], -spec["z"], base)
     holder.rotation_euler = (0, 0, ROCK_KIT_TURN + spec.get("yaw", 0.0))
     holder.scale = (sx, sz, sy)
