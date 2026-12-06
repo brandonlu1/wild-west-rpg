@@ -76,6 +76,8 @@ SPOTS = {
     "crater_salt": ("crater_salt", "2250,18,-350", "2419,40,-1250", None),
     "hollow_mesa_assets": ("hollow_mesa", "-790,14,-1120", "-1000,60,-1606", "hollow_mesa_assets"),
     "mesa_overview": ("hollow_mesa", "-420,70,-760", "-850,40,-1750", "hollow_mesa_assets"),
+    "mesa_top_aerial": ("hollow_mesa", "-700,420,-1250", "-1026,110,-1606", "hollow_mesa_assets"),
+    "mesa_top_walk": ("hollow_mesa", "-950,152,-1540", "-1200,140,-1760", "hollow_mesa_assets"),  # a player's eye on the top
 }
 
 
