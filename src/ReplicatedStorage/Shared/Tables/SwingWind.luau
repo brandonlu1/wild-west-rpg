@@ -21,16 +21,16 @@
 	  2. Nothing turns unless the move turns. Spirals and spin (Mist) only on
 	     spins; everything else is straight.
 	  3. The kind of push decides the pieces (HITS):
-	       cut     a blade swept across: the battleground swing, a bold line in
-	               the swing's plane trailing from the blade and a shell of
-	               thin lines round it (air off every point of the blade and
-	               past it), lagging behind and sweeping on the way it moved
-	       spin    the body turning round with the blade out: the cut's lines,
+	       cut     a blade swept across: the drawn slash (YorusDevs' way) in
+	               the swing's plane, its head on the blade and riding it,
+	               its tail trailing back along the path; a few thin wind
+	               lines round it; it drifts on the way the blade went
+	       spin    the body turning round with the blade out: the cut's slash,
 	               and a swirl at blade height turning the same way as the body
 	       thrust  a punch or a stab straight ahead: a cone of straight streaks
 	               and rings travelling out along it
-	       rise    a blow upward: the cut's lines in the upright plane, a cone up
-	       bite    a pick biting rock: a few lines, dust thrown back out of
+	       rise    a blow upward: the cut's slash in the upright plane, a cone up
+	       bite    a pick biting rock: a small slash, dust thrown back out of
 	               the bite (against the swing, and up)
 	       plunge  a blade driven into the ground: no swing plane, so the
 	               air and dust are squeezed out along the ground (rule 7)
@@ -93,15 +93,32 @@ SwingWind.CHEST = 1.5
 -- pose before the sweep.
 SwingWind.WAY_WINDOW = 0.08
 
--- The slash's colours: white lines, a few pale blue, the bold leading line blue.
+-- The wind lines' colours: white, a few pale blue.
 SwingWind.FROST = {
 	core = Color3.fromRGB(255, 255, 255),
 	pale = Color3.fromRGB(190, 222, 255),
-	rim = Color3.fromRGB(90, 170, 255),
 }
 
--- What the pieces are made of. The slash (Edge and the Strokes) is plain
--- SmoothPlastic, lit by the world like any part, so it does not glow (user,
+-- The slash's layers (white drawings, VfxArt.slash), each tinted on its own:
+-- one drawing takes any element. Textures are lit by the world, so the slash
+-- does not glow (user rule); without a glow the deep blue rim is what holds
+-- it on bright sand (a pale body alone washed out, seen 2026-12-05).
+SwingWind.SLASH_TINT = {
+	rim = Color3.fromRGB(40, 125, 235),
+	body = Color3.fromRGB(175, 215, 255),
+	core = Color3.fromRGB(255, 255, 255),
+}
+
+-- A flat slash seen edge-on is invisible (a flat cut seen from behind the
+-- shoulder faced the camera at 0.09). When it faces this player's camera
+-- less than `facing` (|cos| of the angle), it is tilted toward the camera
+-- about the line from the pivot to its head, at most `tilt` degrees: the
+-- head stays on the blade and the tail still trails back. A readability
+-- cheat on top of rule 1, kept small.
+SwingWind.SLASH_FACE = { facing = 0.5, tilt = 40 }
+
+-- What the pieces are made of. The wind lines (Strokes) are plain
+-- SmoothPlastic, lit by the world like any part, so they do not glow (user,
 -- 2026-12-05: "make the slash not have a light value, so it doesnt glow");
 -- dust is plain too; the rest of the wind stays Neon.
 SwingWind.MATERIAL = {
@@ -123,8 +140,8 @@ SwingWind.SOUNDS = {
 -- more and they bloom into a white blob on bright sand (tried 2026-12-05).
 -- The slash does not glow, so it can be solid.
 SwingWind.LOOK = {
-	edge = 0, -- the slash's bold leading line and the white line along it
-	lines = 0.1, -- the slash's shell of thin lines
+	slash = 0, -- the flipbook slash's layers (the drawing's alpha carries the shape)
+	lines = 0.1, -- the thin wind lines round the slash
 	crown = 0,
 	rays = 0.5,
 	swirl = 0.5,
@@ -144,18 +161,20 @@ SwingWind.SAND = {
 }
 
 -- What each kind of push adds. Every piece is optional.
---   slash   the battleground swing in the swing plane: the bold Edge (radius:
---           reach times the tip's distance from the chest, at least `min`
---           studs) and a white line along it, then `lines` thin strokes, each
---           `spread` of the radius in or out, `lift` of it above or below
---           the plane, lagging up to `lag` degrees behind, fanned up to
---           `fan` degrees off the plane and `every` seconds after the last;
---           seconds (each line 0.85 to 1.2 of it), sweep (degrees they turn
---           on, the way the blade went), snap (the size they start at, as a
---           share: they snap out to full size). A steep swing's circle is
+--   slash   the YorusDevs slash in the swing plane (TestKitController.SwingSlash:
+--           the drawn flipbook, VfxArt.slash): its outer edge on radius
+--           reach times the tip's distance from the pivot, at least `min`
+--           studs; seconds (its 16 frames play over them), sweep (degrees it
+--           drifts on, the way the blade went), ride (seconds its head
+--           follows the blade after the hit). A steep swing's circle is
 --           shrunk so it reaches at most `dip` studs into the ground (air
 --           does not go into the ground; at a 6.5 radius round the chest a
---           backhand lost half its arc in the sand), but never below `floor`.
+--           backhand lost half its arc in the sand), but never below
+--           `floor`. Round it, `lines` thin wind lines (sub-effects), each
+--           `spread` of the radius in or out, `lift` of it above or below
+--           the plane, lagging up to `lag` degrees behind, fanned up to
+--           `fan` degrees off the plane and `every` seconds after the last,
+--           snapping out from `snap` of their size.
 --   swirl   Mist round the swinger at blade height, turning the way the body
 --           turns: radius from -> to, seconds, turn (radians a second)
 --   jet     the Cone along the push: scale from -> to (X, Y across, Z along),
@@ -179,13 +198,14 @@ SwingWind.SAND = {
 --   kick    studs this player's camera is pushed the way the swing went
 --   shake   camera trauma (Feel.CameraShake)
 local SLASH = {
-	lines = 7,
-	reach = 1.9,
-	min = 5,
+	reach = 1.6,
+	min = 4.5,
 	dip = 1,
 	floor = 3,
-	life = 0.5,
-	sweep = 40,
+	life = 0.45,
+	sweep = 25,
+	ride = 0.12,
+	lines = 3,
 	snap = 0.7,
 	spread = { 0.85, 1.2 },
 	lift = 0.12,
@@ -238,7 +258,7 @@ end
 SwingWind.HITS = {
 	cut = { slash = SLASH, footing = FOOTING, sound = whoosh(1.05, 1.2, 0.6), kick = 0.35 },
 	spin = {
-		slash = with(SLASH, { lines = 9 }),
+		slash = with(SLASH, { lines = 5 }),
 		swirl = { from = 2.5, to = 7, life = 0.45, turn = 6 },
 		footing = FOOTING,
 		sound = whoosh(0.85, 0.95, 0.7),
@@ -260,7 +280,7 @@ SwingWind.HITS = {
 		shake = 0.18,
 	},
 	bite = {
-		slash = with(SLASH, { lines = 3, reach = 1.4, min = 3.5, life = 0.35, sweep = 30 }),
+		slash = with(SLASH, { lines = 2, reach = 1.4, min = 3.5, life = 0.35, sweep = 20 }),
 		kickup = { count = 3, size = 2.4, distance = 1.4 },
 		footing = FOOTING,
 		sound = { id = "rubble", speed = { 1.1, 1.25 }, volume = 0.5 },

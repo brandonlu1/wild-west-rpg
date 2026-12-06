@@ -1,20 +1,20 @@
 --[[
 	TestKitController.SwingWind: the wind a swing throws. Every number and
-	clip timing is in Shared.Tables.SwingWind; the pieces are the Blender
+	clip timing is in Shared.Tables.SwingWind; the slash itself is the drawn
+	flipbook of SwingSlash (the YorusDevs way), the rest are the Blender
 	meshes of VfxArt.MODELS.swingWind (tools/vfx/swing_wind.py), placed by
 	their boxes in Shared.Tables.SwingWindMesh.
 
 	Every piece follows THE WIND RULES written at the top of
 	Shared.Tables.SwingWind: air goes the way the thing that pushed it went,
 	and nothing turns unless the move turns. Each hit names its kind of push:
-	  cut     the battleground swing: a bold blue line trailing from the blade
-	          in the swing's own plane (found from the blade tip's last few
-	          frames) and a shell of thin lines round it, snapping out and
-	          sweeping on the way the blade went
-	  spin    the cut's lines, and a swirl at blade height turning with the body
+	  cut     the drawn slash in the swing's own plane (found from the blade
+	          tip's path just before the hit), its head riding the blade,
+	          with a few thin wind lines round it
+	  spin    the cut's slash, and a swirl at blade height turning with the body
 	  thrust  a cone of straight streaks and rings travelling out along it
-	  rise    the cut's lines in the upright plane and a cone upward
-	  bite    a few lines, dust thrown back out of the bite
+	  rise    the cut's slash in the upright plane and a cone upward
+	  bite    a small slash, dust thrown back out of the bite
 	Every swing is heard and felt (rule 8): a sound at the blade, this
 	player's camera kicked the way their swing went, and on the ground the
 	sand stirred at the feet.
@@ -51,6 +51,7 @@ local Workspace = game:GetService("Workspace")
 local Controllers = script.Parent.Parent
 local CameraShake = require(Controllers.Feel.CameraShake)
 local LegendFx = require(Controllers.BrandController.LegendFx)
+local SwingSlash = require(script.Parent.SwingSlash)
 local JudgeFxMesh = require(ReplicatedStorage.Shared.Tables.JudgeFxMesh)
 local SwingWindMesh = require(ReplicatedStorage.Shared.Tables.SwingWindMesh)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
@@ -74,8 +75,7 @@ local ROCK_NAMES = { "Rock1", "Rock2", "Rock3" }
 local CRACKS_FOLDER = "judgeFx" -- the Judge's landing cracks (JudgeFxMesh.Cracks)
 local ROLL_LIFT = 3 -- studs a second squared: rolling dust rises as it grows, so its bottom stays on the ground
 local GROUND_SEARCH = 30 -- studs down from a hit to look for the ground
-local STROKES = { "Stroke1", "Stroke2", "Stroke3" } -- the slash's thin lines
-local CORE_STROKE, CORE_IN = "Stroke2", 0.97 -- the white line along the Edge, just inside it
+local STROKES = { "Stroke1", "Stroke2", "Stroke3" } -- the thin wind lines round the slash
 local PALE_EVERY = 3 -- every third thin line is pale blue, the rest white
 local LINE_LIFE = { 0.85, 1.2 } -- a thin line's seconds, as shares of the slash's
 local FOOT_REACH = 4 -- studs from the root down to the ground for the feet to be on it
@@ -234,14 +234,14 @@ local function along(at: Vector3, way: Vector3): CFrame
 	return CFrame.lookAt(at, at + way, hint)
 end
 
--- Cut, the battleground swing (plain, lit like the world, no glow): the bold
--- blue Edge trailing from the blade in the swing plane with a white line
--- along it, then a shell of thin lines round it. Each line is further in or
--- out (air off every point of the blade and past it), above or below the
--- plane, lagging behind, fanned off the plane behind the blade and a beat
--- later. Everything snaps out from `snap` of its size and sweeps on the way
--- the blade went.
-local function slash(frame: CFrame, reach: number, spec, groundY: number?)
+-- Cut: the drawn slash (SwingSlash, the YorusDevs way) laid in the swing
+-- plane with its head on the blade, riding it while it is still going, and
+-- a few thin wind lines round it as sub-effects (plain, lit like the world,
+-- no glow). Each line is further in or out (air off every point of the blade
+-- and past it), above or below the plane, lagging behind, fanned off the
+-- plane behind the blade and a beat later; they snap out from `snap` of
+-- their size. Everything drifts on the way the blade went.
+local function slash(frame: CFrame, reach: number, spec, groundY: number?, tipNow: (() -> Vector3?)?)
 	local radius = math.max(reach * spec.reach, spec.min)
 	-- Air does not go into the ground: a steep swing's circle is shrunk to
 	-- reach at most `dip` below it. `drop` is how far below the centre the
@@ -262,8 +262,7 @@ local function slash(frame: CFrame, reach: number, spec, groundY: number?)
 			sweep = sweep,
 		})
 	end
-	line("Edge", frame, radius, Tuning.FROST.rim, Tuning.LOOK.edge, 0, spec.life)
-	line(CORE_STROKE, frame, radius * CORE_IN, Tuning.FROST.core, Tuning.LOOK.edge, 0, spec.life)
+	SwingSlash.spawn(frame, radius, spec, tipNow)
 	for i = 1, spec.lines do
 		local lift = random:NextNumber(-spec.lift, spec.lift) * radius
 		local lag = math.rad(random:NextNumber(0, spec.lag))
@@ -477,8 +476,9 @@ end
 
 -- Everything one kind of push adds (Tables.SwingWind HITS, under the wind
 -- rules), with the blade's tip at `tip` moving along `way` (a unit vector).
--- Ground pieces go on the ground under `groundFrom`.
-local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, groundFrom: Vector3)
+-- Ground pieces go on the ground under `groundFrom`. `tipNow` gives the
+-- blade's tip in later frames, for the slash to ride it.
+local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, groundFrom: Vector3, tipNow: (() -> Vector3?)?)
 	local spec = Tuning.HITS[kind]
 	if spec == nil then
 		warn(`[SwingWind] no hit kind "{kind}" in Tables.SwingWind.HITS`)
@@ -489,7 +489,7 @@ local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, g
 		if frame then
 			if spec.slash then
 				local ground = groundBelow(swinger, frame.Position)
-				slash(frame, reach, spec.slash, ground and ground.Y)
+				slash(frame, reach, spec.slash, ground and ground.Y, tipNow)
 			end
 			if spec.swirl then
 				swirl(swinger, tip, frame, spec.swirl)
@@ -545,6 +545,7 @@ end
 -- The driver --------------------------------------------------------------------
 
 function SwingWind.animate(dt: number)
+	SwingSlash.animate(dt)
 	for i = #pieces, 1, -1 do
 		local p = pieces[i]
 		p.age += dt
@@ -619,9 +620,13 @@ function SwingWind.follow(_dt: number, swinger: Swinger, clip: string?, t: numbe
 	if way.Magnitude < 1e-3 then
 		way = swinger.root.CFrame.LookVector
 	end
+	local function tipNow(): Vector3?
+		local _, now = bladeOf(swinger, entry)
+		return now
+	end
 	for _, h in entry.hits do
 		if crossed(h[1], last, t) then
-			hit(h[2], swinger, tip, way.Unit, tip)
+			hit(h[2], swinger, tip, way.Unit, tip, tipNow)
 		end
 	end
 end

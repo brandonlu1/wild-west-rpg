@@ -936,13 +936,16 @@ makes sense ... there needs to be rules for them"). The wind rules head
 `Shared/Tables/SwingWind.luau`: air goes the way the thing that pushed it went
 (the blade's path round the swinger, measured from the root so a jump or lunge
 does not tilt it), and nothing turns unless the move turns. Each hit names its
-kind of push: a cut is the battleground swing (user: the frosted crescent
-"doesn't feel impactful and ... doesnt look like the battleground swing"), a
-bold blue line trailing from the blade in the swing's own plane and a shell of
-thin brush lines round it, snapping out and sweeping on with the blade (plain
-SmoothPlastic, no glow); a spin adds a swirl turning with the body; a thrust
-sends a cone of straight streaks and rings out along the push; a rise sends the
-lines and a cone upward; a pick's bite throws dust back out of the rock; a plunge (the finisher's stab) and a landing (the air stab coming
+kind of push: a cut is a drawn slash, made the YorusDevs way (user: "rebuild
+it his way"): `tools/vfx/slash_flipbook.py` draws three white layers (rim,
+body, core) as 16-frame flipbook sheets that grow in, live and break apart;
+`TestKitController/SwingSlash` stacks them as tinted Textures on a flat card
+in the swing's own plane, its head on the blade and riding it, stepping the
+frames by texture offset (Beams and Trails cannot play flipbooks). A card seen
+nearly edge-on is tilted about its head toward the camera, at most 40 degrees,
+and a few thin wind lines go round it. A spin adds a swirl turning with the
+body; a thrust sends a cone of straight streaks and rings out along the push;
+a rise sends the slash and a cone upward; a pick's bite throws dust back out of the rock; a plunge (the finisher's stab) and a landing (the air stab coming
 down, bigger) stay low and go out, after landing references (CGHOW's stylized
 dust impact, ActionVFX dust waves, Unity ground slams): a two-tone dust crown
 splashes up and sinks back, dust rolls out along the ground, thin streaks and a

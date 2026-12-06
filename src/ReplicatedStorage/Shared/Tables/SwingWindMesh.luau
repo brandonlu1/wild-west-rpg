@@ -13,7 +13,6 @@
 export type Box = { size: Vector3, middle: Vector3 }
 
 local SwingWindMesh: { [string]: Box } = {
-	Edge = { size = Vector3.new(1.0013, 0.0332, 1.8695), middle = Vector3.new(0.5006, 0.0000, -0.0843) }, -- 1032 tris
 	Stroke1 = { size = Vector3.new(0.9529, 0.0240, 1.5236), middle = Vector3.new(0.4764, 0.0000, -0.2502) }, -- 1032 tris
 	Stroke2 = { size = Vector3.new(1.0361, 0.0240, 2.0668), middle = Vector3.new(0.5180, 0.0000, 0.0214) }, -- 1032 tris
 	Stroke3 = { size = Vector3.new(0.9771, 0.0240, 1.0967), middle = Vector3.new(0.4886, 0.0000, -0.4636) }, -- 1032 tris

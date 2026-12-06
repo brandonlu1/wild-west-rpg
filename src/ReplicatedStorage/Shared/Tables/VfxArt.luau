@@ -143,14 +143,25 @@ VfxArt.ASPECT = {
 local laterModels = VfxArt.MODELS :: any
 laterModels.breakables = 99562498043535
 -- The swing wind (2026-12-05, tools/vfx/swing_wind.py, Model "Swing Wind VFX"):
--- Edge and Stroke1..3 (a cut's battleground lines: the bold leading line and
--- the thin brush strokes round it), Crown (a plunge's or landing's dust crown,
+-- Stroke1..3 (thin wind lines round the slash; the slash itself is the
+-- drawn flipbook VfxArt.slash), Crown (a plunge's or landing's dust crown,
 -- two-tone) and Rays (streaks along the ground), Mist (a spin's swirl), Cone
 -- (a thrust's straight streaks). White: the game tints them. Boxes:
 -- Shared.Tables.SwingWindMesh. Drawn by Client TestKitController.SwingWind
 -- under the wind rules in Shared.Tables.SwingWind.
--- v4 2026-12-05: battleground lines replace the frosted crescent and the
--- unused domes (v3 108827759445780 added Crown; v2 70466687510278; v1 140727348549323).
-laterModels.swingWind = 97948958001421
+-- v5 2026-12-05 drops Edge for the drawn slash (v4 97948958001421 had the
+-- battleground lines; v3 108827759445780 added Crown; v2 70466687510278; v1 140727348549323).
+laterModels.swingWind = 111143318469096
+
+-- The swing slash, drawn the YorusDevs way (2026-12-05,
+-- tools/vfx/slash_flipbook.py): three white flipbook sheets the game tints
+-- and stacks (rim at the back, core in front); layout in
+-- Shared.Tables.SlashFlipbook. Image ids (v2, thicker rim; the Decal
+-- uploads are 109922241429970, 94045464317943, 122534288458685).
+VfxArt.slash = {
+	rim = "rbxassetid://135832315659377",
+	body = "rbxassetid://92388964519807",
+	core = "rbxassetid://92301449359232",
+}
 
 return VfxArt

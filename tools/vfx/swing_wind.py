@@ -5,16 +5,13 @@ you use blender to build the effects?" after plain Roblox Trails looked
 nothing like them). One glb for a Model asset, like the Judge's effects; the
 game (Client TestKitController.SwingWind) colours, places and moves them.
 
-  Edge     a cut's bold leading line: one clean brush stroke round the circle
-           of radius 1 in the XZ plane (normal +Y), pointed head at -Z, thick
-           just behind the head, trailing round towards +X over 150 degrees
-           to a fine tail. The game lays it in the swing's plane with -Z at
-           the blade's tip and the swing going -X.
-  Stroke1  the battleground shell's thin lines, laid like Edge: shorter,
-  Stroke2  longer or fatter brush strokes, curling in or flaring out at the
-  Stroke3  tail, so a shell of them layered round the swing never repeats.
-           (User, 2026-12-05, after a torn frosted crescent: "it doesn't feel
-           impactful and visually it doesnt look like the battleground swing".)
+  Stroke1  thin wind lines round the slash: clean brush strokes round the
+  Stroke2  circle of radius 1 in the XZ plane (normal +Y), pointed head at -Z,
+  Stroke3  trailing round towards +X, shorter, longer or fatter, curling in or
+           flaring out at the tail, so a few of them never repeat. The game
+           lays them in the swing's plane with -Z at the blade's tip and the
+           swing going -X. The slash itself is a drawn flipbook
+           (tools/vfx/slash_flipbook.py), not a mesh.
   Mist     a flat SPIRAL of 18 streaks, radius 1 (normal +Y): air dragged
            round by a spin.
   Rays     26 STRAIGHT streaks running out from the middle along the ground,
@@ -27,11 +24,11 @@ game (Client TestKitController.SwingWind) colours, places and moves them.
 
 Wind rules (Shared.Tables.SwingWind): air goes the way the thing that pushed
 it went, and nothing turns unless the move turns. So the twisted piece
-(Mist) is only for spins; straight ones (Rays, Cone, Edge and the Strokes
-laid in the swing's plane) for everything else.
+(Mist) is only for spins; straight ones (Rays, Cone and the Strokes laid in
+the swing's plane) for everything else.
 
 Every piece is white (the game tints it), double-sided with a little
-thickness. Edge and the Strokes are two bands crossed along the line, one
+thickness. The Strokes are two bands crossed along the line, one
 flat and one upright, so they still read as lines when the swing's plane is
 seen edge-on (a flat slash at camera height). Authored in ROBLOX axes (studs, +Y up, -Z
 ahead), written into Blender through loftkit.to_blender, exported glTF +Y up.
@@ -171,10 +168,6 @@ def brush(name, span, width, head, tail, curl):
     strip(b, flat_l, flat_r, flat_n, SHEET)
     strip(b, up_l, up_r, up_n, SHEET)
     return b.finish(name)
-
-
-def edge():
-    return brush("Edge", math.radians(150), 0.075, 0.07, 1.5, -0.03)
 
 
 def strokes():
@@ -338,7 +331,7 @@ def crown():
     return b.finish("Crown")
 
 
-PIECES = [edge(), *strokes(), mist(), cone(), rays(), crown()]
+PIECES = [*strokes(), mist(), cone(), rays(), crown()]
 
 
 # ---------------------------------------------------------------- the box table and the glb
@@ -477,10 +470,9 @@ if DO_RENDER:
     sand = solid("Sand", (214, 186, 140))
     cloth = solid("Cloth", (52, 60, 78))
     skin = solid("Skin", (200, 160, 120))
-    # The slash is SmoothPlastic in game (lit, no glow): plain lit materials here.
+    # The wind lines are SmoothPlastic in game (lit, no glow): plain lit materials here.
     white = solid("White", (245, 248, 255))
     pale = solid("Pale", (190, 222, 255))
-    blue = solid("Blue", (90, 170, 255))
     strokes = emissive("Strokes", (240, 246, 255), 3.5, 0.45)
     mist_m = emissive("Mist", (235, 244, 255), 3.0, 0.35)
 
@@ -527,12 +519,12 @@ if DO_RENDER:
         return m, flat.length
 
     def slash(frame, reach, seed, count):
-        """Roughly the game's cut (SwingWind.luau `slash`, Tables.SwingWind
-        HITS.cut): the blue Edge with a white core, then a shell of strokes
-        further out or in, lagging back and fanned up or down off the plane."""
+        """Roughly the wind lines round the game's cut (SwingWind.luau `slash`,
+        Tables.SwingWind HITS.cut), further out or in, lagging back and fanned
+        up or down off the plane. The drawn slash itself is not rendered here."""
         rng = random.Random(seed)
-        radius = max(reach * 1.9, 5.0)
-        made = [put(P["Edge"], "Edge", frame, radius, blue), put(P["Stroke2"], "Core", frame, radius * 0.97, white)]
+        radius = max(reach * 1.6, 4.5)
+        made = []
         for i in range(count):
             name = rng.choice(("Stroke1", "Stroke2", "Stroke3"))
             lift = rng.uniform(-0.12, 0.12) * radius
