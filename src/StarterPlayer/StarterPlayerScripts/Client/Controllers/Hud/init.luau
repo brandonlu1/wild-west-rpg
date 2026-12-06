@@ -13,9 +13,10 @@
 	SETTINGS, at the top left; money, the quest and ammo down the top right.
 	On PC and console the whole HUD scales down on screens under 1280 x 720.
 
-	Health and energy are read every frame here. Everything else is the
-	server's hud bits (Shared/Screens/Hud: Level, StatusEffects, Money,
-	Compass, ZoneStatus, TrackedQuest, Ammo), claimed from ScreenController,
+	Health, energy and the ammo count are read every frame here (Ammo
+	reads the simulation's magazine). Everything else is the server's hud
+	bits (Shared/Screens/Hud: Level, StatusEffects, Money, Compass,
+	ZoneStatus, TrackedQuest), claimed from ScreenController,
 	so a backend's UiBridge.set(player, id, data) lands straight in the HUD.
 	In Studio each shows its sample until a backend sends data, and a small
 	note in the bottom right corner lists which ones are still samples.
@@ -60,7 +61,6 @@ local NAMES = { -- for the Studio note
 	Compass = "Objective",
 	ZoneStatus = "Zone",
 	TrackedQuest = "Quest",
-	Ammo = "Ammo",
 }
 
 local localPlayer = Players.LocalPlayer
@@ -223,7 +223,6 @@ function Hud.start()
 	claim("Compass", top.setObjective)
 	claim("ZoneStatus", top.setZone)
 	claim("TrackedQuest", top.setQuest)
-	claim("Ammo", ammo.set)
 
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)

@@ -18,14 +18,18 @@
 	What a long gun does, like the pistol (Gun) but with its own numbers:
 	  Aim        held (RMB): the aim clip pair, upper body on the move and
 	             whole body standing (Animate)
-	  Fire       per press (LMB), no faster than spec.shotInterval; a shot
-	             from the hip raises the gun by itself for a moment
-	  Reload     per press (R): its clip plays, no aiming or firing until it
-	             ends. No ammo, so nothing forces one
+	  Fire       per press (LMB), no faster than spec.shotInterval, a round
+	             each; a shot from the hip raises the gun by itself for a moment
+	  Reload     per press (R) with rounds missing, or by itself once the
+	             magazine is empty: its clip plays, stretched to the gun's
+	             reloadSeconds, no aiming or firing until it ends, when the
+	             magazine is full. Putting the gun away (a swap) or a stun
+	             cuts it short with nothing loaded
 	  Signature  per press (Z, the Burst input), its own cooldown: the
 	             rifle's Lever Rush (four shots), the shotgun's Both Barrels
-	             (one blast of both barrels). No aiming, firing, reloading,
-	             swapping or Brand until it ends
+	             (one blast of both barrels). Each shot spends the gun's
+	             `signature.rounds`; it fires as many as are loaded. No
+	             aiming, firing, reloading, swapping or Brand until it ends
 
 	Runs inside the simulation on the server and the predicting client. State
 	is in attributes on the character:
@@ -36,8 +40,12 @@
 	                 pressed with the pistols out) starts then. Equip sets it
 	  LongAiming     true while the aim input is held with the gun up
 	  LongFireAt     time() of the last shot
-	  LongReloadAt   time() the last reload began
+	  LongReloadAt   time() the reload under way began (nil when none)
+	  LongLoaded     rounds in the magazine (nil: full; WeaponService clears
+	                 it when the carried gun changes)
 	  LongSigAt      time() the last signature began
+	  LongSigShots   how many of its shots the magazine paid for
+	  Stunned        (server, StatusEffects) no aiming, firing or reloading
 	  LongFireHeld, LongReloadHeld, LongSigHeld
 	                 the inputs last frame (press edges); the pistols keep
 	                 their own (FireHeld, ...), so the two never mix
@@ -68,13 +76,16 @@ export type Spec = {
 	drawSwapAt: number, -- the gun leaves the back for the hand
 	holsterSeconds: number,
 	holsterSwapAt: number, -- the gun is back on the back
-	reloadSeconds: number,
+	holds: number, -- rounds in a full magazine
+	reloadSeconds: number, -- how long a reload takes (Tables.Guns)
+	reloadClipSeconds: number, -- the reload clip's own length (played stretched to reloadSeconds)
 	fireSeconds: number, -- the shot clips' length
 	shotAt: number, -- the bullet leaves, seconds into the shot clip
 	shotInterval: number, -- the least time between two shots
 	signatureSeconds: number,
 	signatureShots: { number }, -- each shot of the signature, seconds into it
 	signatureCooldown: number, -- from one signature's start to the next
+	signatureRounds: number, -- what each of the signature's shots spends
 	pellets: number,
 	signaturePellets: number,
 }
@@ -168,7 +179,9 @@ function LongGun.spec(key: any): Spec?
 		drawSwapAt = propTime(rows.draw, prop, "R") or F.drawSwapAt,
 		holsterSeconds = length("holster", F.holsterSeconds),
 		holsterSwapAt = propTime(rows.holster, prop, "stow") or F.holsterSwapAt,
-		reloadSeconds = length("reload", F.seconds),
+		holds = gun.holds,
+		reloadSeconds = gun.reloadSeconds,
+		reloadClipSeconds = length("reload", F.seconds),
 		fireSeconds = fireSeconds,
 		shotAt = shots[1] or 0,
 		-- The design's rate, but never faster than the shot clip: a shot that
@@ -177,6 +190,7 @@ function LongGun.spec(key: any): Spec?
 		signatureSeconds = length("signature", F.seconds),
 		signatureShots = signatureShots,
 		signatureCooldown = gun.signature.cooldown,
+		signatureRounds = gun.signature.rounds or 1,
 		pellets = gun.pellets or 1,
 		signaturePellets = gun.signature.pellets or gun.pellets or 1,
 	}
@@ -249,6 +263,23 @@ function LongGun.signatureAt(character: Model): number?
 	return character:GetAttribute("LongSigAt") :: number?
 end
 
+-- Rounds in the carried gun's magazine (0 with none carried).
+function LongGun.loaded(character: Model): number
+	local spec = LongGun.of(character)
+	if spec == nil then
+		return 0
+	end
+	local loaded = character:GetAttribute("LongLoaded")
+	return if type(loaded) == "number" then loaded else spec.holds
+end
+
+-- How many of the last signature's shots the magazine paid for.
+function LongGun.signatureShotsPaid(character: Model): number
+	local spec = LongGun.of(character)
+	local shots = character:GetAttribute("LongSigShots")
+	return if type(shots) == "number" then shots elseif spec then #spec.signatureShots else 0
+end
+
 function LongGun.isReloading(character: Model, now: number): boolean
 	local spec = LongGun.of(character)
 	local at = character:GetAttribute("LongReloadAt") :: number?
@@ -277,10 +308,10 @@ function LongGun.signatureLeft(character: Model, now: number): number
 	return math.max(0, at + spec.signatureCooldown - now)
 end
 
--- The hands are taken: a shot, a reload or the signature is playing. No
--- swapping or holstering until it ends.
+-- The hands are taken: a shot or the signature is playing. No swapping or
+-- holstering until it ends (a swap cuts a reload short instead).
 function LongGun.isBusy(character: Model, now: number): boolean
-	return LongGun.isShooting(character, now) or LongGun.isReloading(character, now) or LongGun.isSignature(character, now)
+	return LongGun.isShooting(character, now) or LongGun.isSignature(character, now)
 end
 
 -- True while the gun should be up: aiming, or just after a shot. Never while
@@ -313,7 +344,9 @@ function LongGun.action(character: Model, now: number): (string?, number)
 		end
 	end
 	if LongGun.isReloading(character, now) then
-		return "reload", now - (character:GetAttribute("LongReloadAt") :: number)
+		-- In the clip's own time, so the props keep up with a stretched clip.
+		local elapsed = now - (character:GetAttribute("LongReloadAt") :: number)
+		return "reload", elapsed * spec.reloadClipSeconds / spec.reloadSeconds
 	end
 	if LongGun.isSignature(character, now) then
 		return "signature", now - (LongGun.signatureAt(character) :: number)
@@ -338,10 +371,23 @@ end
 function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	local character: Model = rig.character
 	local spec = LongGun.of(character)
+	local stunned = character:GetAttribute("Stunned") == true
 
 	local reloadPressed = edge(character, rig.reloadAction, "LongReloadHeld")
 	local sigPressed = edge(character, rig.burstAction, "LongSigHeld")
 	local firePressed = edge(character, rig.fireAction, "LongFireHeld")
+
+	-- A reload under way: once it has run, the magazine is full; the gun
+	-- going away or a stun cut it short with nothing loaded.
+	local reloadAt = character:GetAttribute("LongReloadAt") :: number?
+	if reloadAt ~= nil then
+		if spec and now - reloadAt >= spec.reloadSeconds then
+			character:SetAttribute("LongLoaded", spec.holds)
+			character:SetAttribute("LongReloadAt", nil)
+		elseif spec == nil or stunned or not LongGun.isOut(character) then
+			character:SetAttribute("LongReloadAt", nil)
+		end
+	end
 
 	if spec == nil or not LongGun.isOut(character) then
 		if character:GetAttribute("LongAiming") == true then
@@ -349,15 +395,18 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 		end
 		return
 	end
+	blocked = blocked or stunned
+	canReload = canReload and not stunned
 
 	local lastShot = LongGun.firedAt(character)
 	local shotPlaying = lastShot ~= nil and now - lastShot < spec.fireSeconds
+	local loaded = LongGun.loaded(character)
 
-	-- Reload: on the press, unless one is playing, a shot still is, or the signature.
+	-- Reload: on the press with rounds missing, or by itself when empty; not
+	-- while one is playing, a shot still is, or the signature.
 	if
-		reloadPressed
+		((reloadPressed and loaded < spec.holds) or loaded <= 0)
 		and canReload
-		and spec.slots.reload ~= nil
 		and not shotPlaying
 		and not LongGun.isReloading(character, now)
 		and not LongGun.isSignature(character, now)
@@ -366,7 +415,8 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 	end
 	blocked = blocked or LongGun.isReloading(character, now)
 
-	-- The signature: like a shot (not while blocked), once its cooldown has run.
+	-- The signature: like a shot (not while blocked), once its cooldown has
+	-- run, firing as many of its shots as the magazine pays for.
 	if
 		sigPressed
 		and not blocked
@@ -375,7 +425,12 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 		and not LongGun.isSignature(character, now)
 		and LongGun.signatureLeft(character, now) <= 0
 	then
-		character:SetAttribute("LongSigAt", now)
+		local shots = math.min(#spec.signatureShots, math.floor(loaded / spec.signatureRounds))
+		if shots > 0 then
+			character:SetAttribute("LongSigAt", now)
+			character:SetAttribute("LongSigShots", shots)
+			character:SetAttribute("LongLoaded", loaded - shots * spec.signatureRounds)
+		end
 	end
 	blocked = blocked or LongGun.isSignature(character, now)
 
@@ -384,8 +439,9 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 		character:SetAttribute("LongAiming", aiming)
 	end
 
-	if firePressed and not blocked and (lastShot == nil or now - lastShot >= spec.shotInterval) then
+	if firePressed and not blocked and loaded > 0 and (lastShot == nil or now - lastShot >= spec.shotInterval) then
 		character:SetAttribute("LongFireAt", now)
+		character:SetAttribute("LongLoaded", loaded - 1)
 	end
 end
 

@@ -2,14 +2,19 @@
 --[[
 	Ammo: the "5 / 6" counter, right of the hotbar (under the tracked quest
 	on phones), as drawn on the HUD plan canvas (2026-12-03). It shows while
-	a gun is out (the pistols or the long gun) and the server has sent
-	"Ammo" { loaded, holds }. Guns don't count ammo yet (Movement.Gun), so
-	until a backend sends it this is the sample in Studio and hidden live.
+	a gun is out (the pistols or the long gun): the rounds in its magazine
+	and how many it holds, read from the simulation's own count on this
+	device (Movement.Gun.loaded, LongGun.loaded), so a shot shows at once.
 	Reserve ammo never runs out (design doc p5), so there is no spare count.
+
+	Tapping or clicking it reloads early: the plate is a button, the Reload
+	input's AmmoCounter button (Movement.Inputs, Config.Input.ammoTap), so
+	it reaches the simulation like R does.
 
 	A private part of Hud.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -18,16 +23,29 @@ local Kit = require(script.Parent.Kit)
 
 local C, F = Kit.C, Kit.F
 
+local INPUT_WAIT = 30 -- seconds to wait for the server to build the player's inputs
+
 export type Ammo = {
 	root: GuiObject,
 	update: (character: Model?, now: number) -> (), -- now: time(), as the simulation's
-	set: (data: any?) -> (),
 }
 
 local Ammo = {}
 
+-- The magazine of the gun in the hands: rounds loaded and how many it holds.
+local function magazineOf(character: Model): (number?, number?)
+	if Movement.Equip.isArmed(character) then
+		return Movement.Gun.loaded(character), Movement.Gun.gun.holds
+	end
+	local long = if Movement.LongGun.isOut(character) then Movement.LongGun.of(character) else nil
+	if long then
+		return Movement.LongGun.loaded(character), long.holds
+	end
+	return nil, nil
+end
+
 function Ammo.build(parent: Instance): Ammo
-	local root, body = Kit.plate(parent, "Ammo", "hudPlate", 0, false, 124)
+	local root, body = Kit.plate(parent, "Ammo", "hudPlate", 0, true, 124)
 	root.Visible = false
 	Kit.pad(body, 10, 6)
 	Kit.list(body, false, 2)
@@ -42,23 +60,29 @@ function Ammo.build(parent: Instance): Ammo
 	hint.Text = if UserInputService.KeyboardEnabled then "R to reload" else ""
 	hint.Visible = UserInputService.KeyboardEnabled
 
-	local hasData = false
+	task.spawn(function()
+		local action = Movement.Inputs.waitFor(Players.LocalPlayer, "Reload", INPUT_WAIT)
+		local binding = action and action:FindFirstChild(Movement.Config.Input.ammoTap)
+		if binding and binding:IsA("InputBinding") then
+			binding.UIButton = root :: TextButton
+		end
+	end)
+
+	local shownLoaded, shownHolds = -1, -1
 	local ammo = { root = root }
 
 	function ammo.update(character: Model?, _now: number)
-		local gunOut = character ~= nil
-			and (Movement.Equip.isArmed(character) or Movement.LongGun.isOut(character))
-		root.Visible = hasData and gunOut
-	end
-
-	function ammo.set(data: any?)
-		local l = if type(data) == "table" then Kit.num(data.loaded) else nil
-		local h = if type(data) == "table" then Kit.num(data.holds) else nil
-		hasData = l ~= nil and h ~= nil
-		if hasData then
-			loaded.Text = tostring(math.floor(l :: number))
-			holds.Text = `/ {math.floor(h :: number)}`
+		local rounds, size = nil, nil
+		if character then
+			rounds, size = magazineOf(character)
 		end
+		root.Visible = rounds ~= nil
+		if rounds == nil or size == nil or (rounds == shownLoaded and size == shownHolds) then
+			return
+		end
+		shownLoaded, shownHolds = rounds, size
+		loaded.Text = tostring(math.floor(rounds))
+		holds.Text = `/ {math.floor(size)}`
 	end
 
 	return ammo :: any

@@ -262,14 +262,7 @@ function Movement.start()
 				end
 				local firedAt = Gun.firedAt(character)
 				local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
-				Equip.step(
-					rig,
-					now,
-					shooting
-						or Gun.isReloading(character, now)
-						or Gun.isBursting(character, now)
-						or LongGun.isBusy(character, now)
-				)
+				Equip.step(rig, now, shooting or Gun.isBursting(character, now) or LongGun.isBusy(character, now))
 				local ready = Equip.isReady(character, now)
 				Gun.step(rig, now, not ready, ready)
 				local longReady = LongGun.isReady(character, now)
@@ -368,8 +361,8 @@ function Movement.start()
 			Energy.step(character, now, deltaTime, draining)
 
 			-- Bare hands, the pistols (key 1) or the long gun (key 2). Not
-			-- mid-roll, not while a shot, reload or signature of either is
-			-- playing, and not during the Brand.
+			-- mid-roll, not while a shot or signature of either is playing,
+			-- and not during the Brand. A swap cuts a reload short (Gun, LongGun).
 			local firedAt = Gun.firedAt(character)
 			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
 			Equip.step(
@@ -377,7 +370,6 @@ function Movement.start()
 				now,
 				rolling
 					or shooting
-					or Gun.isReloading(character, now)
 					or Gun.isBursting(character, now)
 					or LongGun.isBusy(character, now)
 					or branding

@@ -1,8 +1,8 @@
 --!strict
 --[[
-	Gun: when the pistol is raised and when it fires. Animation only for now:
-	nothing is hit and no ammo is counted. Real shots will go through
-	WeaponController -> FireRequest -> WeaponService (see the architecture).
+	Gun: when the pistol is raised, when it fires and how much it has loaded.
+	The shots themselves go WeaponController -> FireRequest -> WeaponService,
+	which keeps its own count of the magazine (the client can't fire more).
 
 	  Aim   held: the gun arm comes up and stays up
 	  Fire  per press, no faster than Config.Gun.shotInterval; a shot from the
@@ -16,23 +16,56 @@
 	  SpinAt    time() the last gun spin began
 	  SpinNext  time() the next gun spin is due (nil while not strolling)
 	  ReloadHeld  was the reload input down last frame
-	  ReloadAt    time() the last reload began
+	  ReloadAt    time() the reload under way began (nil when none)
+	  Loaded      rounds in the magazine (nil: full, as on spawn)
+	  Stunned     true while stunned (server, StatusEffects): no aiming,
+	              firing or reloading, and a reload under way stops
 
 	  BurstHeld  was the burst input down last frame
 	  BurstAt    time() the last Burst Fire began
+	  BurstShots how many of its shots the magazine paid for
 
-	  Reload  per press (R): the reload clip plays (Config.Reload) and the gun
-	          can't aim or fire until it ends. There is no ammo yet, so
-	          nothing forces one.
+	  Fire    per press: a round for each pistol (Gun.bulletsPerShot)
+	  Reload  per press (R) with rounds missing, or by itself once the
+	          magazine is empty: the reload clip plays, stretched to the
+	          gun's reloadSeconds, and the gun can't aim or fire until it
+	          ends, when the magazine is full again. Holstering the pistols
+	          (a swap) or a stun cuts it short with nothing loaded.
 	  Burst   per press (Z), no sooner than Config.BurstFire.cooldown after
-	          the last: three shots fanned from the hip. The clip plays and
-	          the gun can't aim, fire or reload until it ends; the client
-	          sends each shot as the clip fires it (WeaponController).
+	          the last: up to three shots fanned from the hip, a round each,
+	          as many as are loaded. The clip plays and the gun can't aim,
+	          fire or reload until it ends; the client sends each paid shot
+	          as the clip fires it (WeaponController).
 ]]
 
 local Config = require(script.Parent.Config)
+local Guns = require(script.Parent.Parent.Tables.Guns)
 
 local Gun = {}
+
+Gun.gun = Guns.Peacekeeper -- every player's pistol, until the Inventory's Sidearm picks it
+
+-- Rounds one press spends: one for each pistol that goes off.
+function Gun.bulletsPerShot(): number
+	return if Config.Gun.secondShotAt then 2 else 1
+end
+
+-- Rounds in the magazine.
+function Gun.loaded(character: Model): number
+	local loaded = character:GetAttribute("Loaded")
+	return if type(loaded) == "number" then loaded else Gun.gun.holds
+end
+
+-- The speed the reload clip plays at so it lasts the gun's reloadSeconds.
+function Gun.reloadClipSpeed(): number
+	return Config.Reload.seconds / Gun.gun.reloadSeconds
+end
+
+-- How many of the last Burst Fire's shots the magazine paid for.
+function Gun.burstShots(character: Model): number
+	local shots = character:GetAttribute("BurstShots")
+	return if type(shots) == "number" then shots else #Config.BurstFire.shotsAt
+end
 
 -- The time of the last shot, or nil if this character never fired.
 function Gun.firedAt(character: Model): number?
@@ -42,7 +75,7 @@ end
 -- True while a reload is playing.
 function Gun.isReloading(character: Model, now: number): boolean
 	local at = character:GetAttribute("ReloadAt") :: number?
-	return at ~= nil and now - at < Config.Reload.seconds
+	return at ~= nil and now - at < Gun.gun.reloadSeconds
 end
 
 -- The time the last Burst Fire began, or nil if this character never used one.
@@ -81,19 +114,35 @@ end
 -- mid-roll). Running doesn't stop a reload.
 function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	local character: Model = rig.character
+	local holds = Gun.gun.holds
+	local stunned = character:GetAttribute("Stunned") == true
 
-	-- Reload: on the press, unless one is already playing, a shot still is,
-	-- or this set has no reload clip.
+	-- A reload under way: once it has run, the magazine is full; the pistols
+	-- going away or a stun cut it short with nothing loaded.
+	local reloadAt = character:GetAttribute("ReloadAt") :: number?
+	if reloadAt ~= nil then
+		if now - reloadAt >= Gun.gun.reloadSeconds then
+			character:SetAttribute("Loaded", holds)
+			character:SetAttribute("ReloadAt", nil)
+		elseif stunned or character:GetAttribute("Armed") ~= true then
+			character:SetAttribute("ReloadAt", nil)
+		end
+	end
+	blocked = blocked or stunned
+	canReload = canReload and not stunned
+
+	-- Reload: on the press with rounds missing, or by itself when empty;
+	-- not while one is already playing, a shot still is, or Burst Fire.
 	local reloadHeld = rig.reloadAction ~= nil and rig.reloadAction:GetState() == true
 	local reloadWasHeld = character:GetAttribute("ReloadHeld") == true
 	if reloadHeld ~= reloadWasHeld then
 		character:SetAttribute("ReloadHeld", reloadHeld)
 	end
+	local loaded = Gun.loaded(character)
+	local wanted = (reloadHeld and not reloadWasHeld and loaded < holds) or loaded <= 0
 	if
-		reloadHeld
-		and not reloadWasHeld
+		wanted
 		and canReload
-		and Config.Clips.reload ~= nil
 		and not Gun.isReloading(character, now)
 		and not Gun.isBursting(character, now)
 	then
@@ -111,14 +160,17 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	if burstHeld ~= burstWasHeld then
 		character:SetAttribute("BurstHeld", burstHeld)
 	end
-	if burstHeld and not burstWasHeld and not blocked and Config.Clips.burst ~= nil then
+	if burstHeld and not burstWasHeld and not blocked and Config.Clips.burst ~= nil and loaded > 0 then
 		local lastBurst = Gun.burstAt(character)
 		local lastShot = Gun.firedAt(character)
 		if
 			(lastBurst == nil or now - lastBurst >= Config.BurstFire.cooldown)
 			and (lastShot == nil or now - lastShot >= Config.Gun.fireSeconds)
 		then
+			local shots = math.min(#Config.BurstFire.shotsAt, loaded)
 			character:SetAttribute("BurstAt", now)
+			character:SetAttribute("BurstShots", shots)
+			character:SetAttribute("Loaded", loaded - shots)
 		end
 	end
 	blocked = blocked or Gun.isBursting(character, now)
@@ -133,10 +185,12 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	if held ~= wasHeld then
 		character:SetAttribute("FireHeld", held)
 	end
-	if held and not wasHeld and not blocked then
+	local cost = Gun.bulletsPerShot()
+	if held and not wasHeld and not blocked and loaded >= cost then
 		local firedAt = Gun.firedAt(character)
 		if firedAt == nil or now - firedAt >= Config.Gun.shotInterval then
 			character:SetAttribute("FireAt", now)
+			character:SetAttribute("Loaded", loaded - cost)
 		end
 	end
 end
