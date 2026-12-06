@@ -2,7 +2,7 @@
 --[[
 	StatusEffects: the four effects of the design (p4: poison, burning, stun,
 	slow), for players and creatures alike. The design gives no numbers, so
-	these are first guesses (T03, 2026-12-06); tune them here.
+	these are untuned first guesses; tune them here.
 
 	  label      what the HUD's Effects plates call it (Shared/Screens/Hud)
 	  order      its place in that list, lowest first

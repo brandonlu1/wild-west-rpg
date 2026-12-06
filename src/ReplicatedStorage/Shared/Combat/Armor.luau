@@ -11,7 +11,8 @@
 	  armor   0     3    6    10   20   40
 	  taken   100%  87%  77%  67%  50%  33%
 
-	Poison and burning ticks skip armor (it turns blows, not venom or fire).
+	Poison and burning ticks and venom puddles skip armor (it turns blows,
+	not venom or fire).
 ]]
 
 local Armor = {}
@@ -26,13 +27,12 @@ function Armor.share(armor: number): number
 	return Armor.HALF / (Armor.HALF + armor)
 end
 
--- The whole damage a blow of `damage` does through `armor`: never less than
--- 1 for a blow that does any.
+-- The damage a blow of `damage` does through `armor` (0 for none or NaN).
 function Armor.taken(damage: number, armor: number): number
 	if damage ~= damage or damage <= 0 then
 		return 0
 	end
-	return math.max(1, math.round(damage * Armor.share(armor)))
+	return damage * Armor.share(armor)
 end
 
 return Armor

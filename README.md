@@ -363,7 +363,8 @@ ticks, holds, stun immunity) in `Shared/Combat/Status.luau`, and the server
 service `Combat/StatusEffects` running them. It sets `SpeedScale` and
 `Stunned` on the character or creature model, sends a player's effects to
 the HUD's Effects plates, and clears everything on death, respawn and
-leaving. Poison and burning ticks skip armor.
+leaving. Poison and burning ticks, and venom puddles, skip armor
+(`DamageChain.effectTick`).
 
 | Source today | Effect |
 | --- | --- |

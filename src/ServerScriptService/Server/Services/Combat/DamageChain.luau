@@ -29,10 +29,12 @@
 	takes the damage it lets through, before the roll; `glance` is true when
 	the armour turned most of it.
 
-	Players: DamageChain.hurtPlayer(player, amount) is the one way anything
+	Players: DamageChain.hurtPlayer(player, amount) is the one way a blow
 	hurts a player (creatures, NPC bullets through PlayerHitboxes, Brands).
 	The character's `Armor` attribute (gear, Server Trading/Inventory) turns
-	part of each blow by Shared/Combat/Armor. A ForceField still blocks it.
+	part of it by Shared/Combat/Armor; a ForceField (spawn protection)
+	blocks it and it returns 0. Venom puddles and status ticks use
+	effectTick instead, which armor doesn't turn.
 
 	Status effects: DamageChain.effectTick(target, effect, amount, by) is a
 	poison or burning tick (Server Combat/StatusEffects) on a player or a
@@ -45,7 +47,6 @@
 	To build:
 	  [ ] An ordered list of steps; each takes a hit and returns it changed or cancelled
 	  [ ] Steps: PvP zone rules (Safe, Outlaw, Lawless), perks, Brands
-	  [x] Player armor (hurtPlayer) and status effect ticks (effectTick)
 	  [ ] Knock-outs vanish in a puff of dust and starlight (bloodless keeps the rating Mild)
 	  [ ] Tracers go only to players nearby
 ]]
@@ -82,15 +83,31 @@ local function livingHumanoid(player: Player): Humanoid?
 	return humanoid
 end
 
+-- The character's gear armor (Server Trading/Inventory sets it); 0 when unset.
+local function armorOf(character: Model): number
+	local armor = character:GetAttribute("Armor")
+	if armor == nil then
+		return 0
+	end
+	if type(armor) ~= "number" then
+		warn(`DamageChain: {character.Name}'s Armor attribute is a {typeof(armor)}, not a number; the blow lands with no armor`)
+		return 0
+	end
+	return armor
+end
+
 -- A blow on a player, through their armor. Returns the damage it did (0 if
--- they aren't alive).
+-- they aren't alive or are spawn-protected).
 function DamageChain.hurtPlayer(player: Player, amount: number): number
 	local humanoid = livingHumanoid(player)
 	if humanoid == nil then
 		return 0
 	end
-	local armor = (humanoid.Parent :: Model):GetAttribute("Armor")
-	local taken = Armor.taken(amount, if type(armor) == "number" then armor else 0)
+	local character = humanoid.Parent :: Model
+	if character:FindFirstChildOfClass("ForceField") then
+		return 0
+	end
+	local taken = Armor.taken(amount, armorOf(character))
 	if taken > 0 then
 		humanoid:TakeDamage(taken)
 	end

@@ -60,7 +60,7 @@ type Entry = {
 	record: any?, -- an Entities record
 	model: Model, -- where SpeedScale and Stunned go
 	state: Status.State,
-	by: Player?, -- who caused the latest effect
+	by: { [string]: Player }, -- by effect: who caused it (credit for its ticks)
 	shown: string, -- the HUD lines last sent, as text ("" = none)
 }
 
@@ -171,7 +171,7 @@ local function step(dt: number)
 		local ticks = Status.step(entry.state, now)
 		if ticks then
 			for kind, amount in ticks do
-				services.DamageChain.effectTick(target, kind, amount, entry.by)
+				services.DamageChain.effectTick(target, kind, amount, entry.by[kind])
 			end
 		end
 		if entries[target] ~= entry then
@@ -204,6 +204,7 @@ local function entryFor(target: any): Entry?
 			record = if player then nil else target,
 			model = model,
 			state = Status.new(),
+			by = {},
 			shown = "",
 		}
 		entries[target] = entry
@@ -225,12 +226,14 @@ function StatusEffects.apply(target: any, kind: string, options: Options?): bool
 	end
 	local entry = entryFor(target) :: Entry
 	local now = time()
+	local wasOn = Status.isOn(entry.state, kind, now)
 	local rules = if options then { stacks = options.stacks, duration = options.duration, speed = options.speed } else nil
 	if not Status.apply(entry.state, kind, now, rules) then
 		return false
 	end
-	if options and options.by then
-		entry.by = options.by
+	local by = options and options.by
+	if by or not wasOn then
+		entry.by[kind] = by -- a fresh effect forgets who caused the last one
 	end
 	show(entry, now)
 	return true
@@ -266,8 +269,9 @@ end
 function StatusEffects.remove(target: any, kind: string)
 	check(target, kind)
 	local entry = entries[target]
-	if entry and Status.remove(entry.state, kind) then
-		show(entry, time())
+	local now = time()
+	if entry and Status.remove(entry.state, kind, now) then
+		show(entry, now)
 	end
 end
 

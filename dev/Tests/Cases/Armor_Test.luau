@@ -1,6 +1,5 @@
 -- Tests for ReplicatedStorage.Shared.Combat.Armor: armor points turn a
--- share of each blow, HALF points halve it, it never reaches immunity, and a
--- blow that does any damage always does at least 1.
+-- share of each blow, HALF points halve it, and it never reaches immunity.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Armor = require(ReplicatedStorage.Shared.Combat.Armor)
@@ -16,10 +15,10 @@ return function(t)
 		expect.equal(Armor.taken(40, Armor.HALF), 20)
 	end)
 
-	t.test("starter gear (3) and starter plus Trail Duster (6) match the table", function()
-		expect.equal(Armor.taken(100, 3), 87)
-		expect.equal(Armor.taken(100, 6), 77)
-		expect.equal(Armor.taken(100, 10), 67)
+	t.test("starter gear (3) and starter plus Trail Duster (6) match the table, rounded", function()
+		expect.equal(math.round(Armor.taken(100, 3)), 87)
+		expect.equal(math.round(Armor.taken(100, 6)), 77)
+		expect.equal(math.round(Armor.taken(100, 10)), 67)
 	end)
 
 	t.test("more armor always turns more, never all of it", function()
@@ -32,9 +31,11 @@ return function(t)
 		end
 	end)
 
-	t.test("a blow that does any damage does at least 1", function()
-		expect.equal(Armor.taken(1, 500), 1)
-		expect.equal(Armor.taken(0.4, 0), 1)
+	t.test("a blow keeps its fractions and armor never takes it to nothing", function()
+		expect.equal(Armor.taken(0.4, 0), 0.4)
+		expect.near(Armor.taken(7.4, 0), 7.4)
+		local tiny = Armor.taken(1, 500)
+		expect.truthy(tiny > 0 and tiny < 1)
 	end)
 
 	t.test("no damage, negative damage, NaN and bad armor are safe", function()

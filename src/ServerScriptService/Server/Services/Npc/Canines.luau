@@ -70,6 +70,7 @@ local ATTACK_GAP = { 1.2, 2.4 } -- seconds a wolf circles before it darts back i
 local DART_FOR = 2 -- seconds a dart may take before it gives up and circles again
 local HOWL_GAP = { 14, 20 }
 local LATCH_HOLD = "Wolves" -- the StatusEffects holder name of the latch's Slow
+local PACK_LATCH = 0.7 -- two or more wolves on one player slow them this much more than one
 local TURN_RATE = 6
 local CALM = 8
 local THINK = 1 / 8
@@ -342,7 +343,7 @@ local function updateSlow(player: Player)
 	if count == 0 then
 		services.StatusEffects.release(player, "Slow", LATCH_HOLD)
 	else
-		services.StatusEffects.hold(player, "Slow", LATCH_HOLD, if count == 1 then Canine.LATCH.slow else Canine.LATCH.slow * 0.7)
+		services.StatusEffects.hold(player, "Slow", LATCH_HOLD, if count == 1 then Canine.LATCH.slow else Canine.LATCH.slow * PACK_LATCH)
 	end
 end
 

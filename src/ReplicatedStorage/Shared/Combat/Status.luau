@@ -13,8 +13,10 @@
 	    own duration, and adds its stacks up to maxStacks.
 	  - Damage effects tick every `tick` seconds from when they start (the blow
 	    that caused them already hurt): damage x stacks; a held one counts at
-	    least 1 stack.
-	  - Slows don't add up: the strongest one on (timer or hold) counts.
+	    least 1 stack. A tick that came due before a change counts at the
+	    stacks it had then.
+	  - Slows don't add up: the strongest one still running (each on its own
+	    timer) or held counts.
 	  - An effect with `immunity` can't land again while its timer runs, nor
 	    for `immunity` seconds after. Holds ignore immunity.
 ]]
@@ -27,10 +29,13 @@ local Status = {}
 -- poison ticking every second deals 6 ticks however the clock rounds.
 local EDGE = 1e-6
 
+-- One timed application's slow: the share of speed it leaves, until when.
+export type Slow = { share: number, ends: number }
+
 export type Effect = {
 	stacks: number, -- the timer's stacks
 	ends: number, -- when the timer runs out (a hold can outlast it)
-	speed: number?, -- the timer's share of speed kept
+	slows: { Slow }, -- timed slows: none both weaker than and ending no later than another
 	holds: { [string]: number }, -- who holds it on -> the share of speed they leave
 	nextTick: number?, -- damage effects: when the next tick is due
 }
@@ -38,6 +43,7 @@ export type Effect = {
 export type State = {
 	effects: { [string]: Effect },
 	immuneUntil: { [string]: number },
+	due: { [string]: number }, -- damage of ticks already due, for the next step to hand out
 }
 
 export type Options = {
@@ -78,22 +84,58 @@ local function stacksAt(effect: Effect, at: number): number
 	return if held(effect) then math.max(stacks, 1) else stacks
 end
 
-local function fresh(def: StatusEffects.Def, now: number): Effect
-	return { stacks = 0, ends = now, holds = {}, nextTick = if def.tick then now + def.tick else nil }
+-- Adds the damage of every tick due by `now` to state.due, at the stacks
+-- each had when it came due.
+local function settle(state: State, kind: string, effect: Effect, now: number)
+	local def = StatusEffects[kind]
+	local every, damage, nextTick = def.tick, def.damage, effect.nextTick
+	if every == nil or damage == nil or nextTick == nil then
+		return
+	end
+	while nextTick <= now do
+		local stacks = stacksAt(effect, nextTick)
+		if stacks == 0 then
+			break
+		end
+		state.due[kind] = (state.due[kind] or 0) + damage * stacks
+		nextTick += every
+	end
+	effect.nextTick = nextTick
 end
 
--- The effect of `kind`, started afresh if it isn't on.
+local function fresh(def: StatusEffects.Def, now: number): Effect
+	return { stacks = 0, ends = now, slows = {}, holds = {}, nextTick = if def.tick then now + def.tick else nil }
+end
+
+-- The effect of `kind` with its due ticks settled, started afresh if it isn't on.
 local function live(state: State, kind: string, def: StatusEffects.Def, now: number): Effect
 	local effect = state.effects[kind]
-	if effect == nil or not isOn(effect, now) then
-		effect = fresh(def, now)
-		state.effects[kind] = effect
+	if effect then
+		settle(state, kind, effect, now)
+		if isOn(effect, now) then
+			return effect
+		end
 	end
+	effect = fresh(def, now)
+	state.effects[kind] = effect
 	return effect
 end
 
+-- Keeps only the slows that can still be the strongest one running.
+local function addSlow(slows: { Slow }, share: number, ends: number, now: number)
+	for i = #slows, 1, -1 do
+		local slow = slows[i]
+		if slow.ends <= now or (slow.share >= share and slow.ends <= ends) then
+			table.remove(slows, i)
+		elseif slow.share <= share and slow.ends >= ends then
+			return -- already covered by one at least as strong and as long
+		end
+	end
+	table.insert(slows, { share = share, ends = ends })
+end
+
 function Status.new(): State
-	return { effects = {}, immuneUntil = {} }
+	return { effects = {}, immuneUntil = {}, due = {} }
 end
 
 -- Puts `kind` on for its timer. Returns false while the target is immune.
@@ -112,12 +154,11 @@ function Status.apply(state: State, kind: string, now: number, options: Options?
 	if effect.ends <= now then
 		-- Only held until now: the timer starts afresh.
 		effect.stacks = 0
-		effect.speed = nil
 	end
 	effect.stacks = math.min(def.maxStacks, effect.stacks + stacks)
 	effect.ends = math.max(effect.ends, now + duration)
 	if speed then
-		effect.speed = if effect.speed then math.min(effect.speed, speed) else speed
+		addSlow(effect.slows, speed, now + duration, now)
 	end
 	if def.immunity then
 		state.immuneUntil[kind] = effect.ends + def.immunity
@@ -146,6 +187,7 @@ function Status.release(state: State, kind: string, holder: string, now: number)
 	if effect == nil or effect.holds[holder] == nil then
 		return false
 	end
+	settle(state, kind, effect, now)
 	effect.holds[holder] = nil
 	if not isOn(effect, now) then
 		state.effects[kind] = nil
@@ -153,46 +195,42 @@ function Status.release(state: State, kind: string, holder: string, now: number)
 	return true
 end
 
--- Takes `kind` off at once, timer and holds (a cure). Returns whether it was on.
-function Status.remove(state: State, kind: string): boolean
+-- Takes `kind` off at once, timer and holds (a cure); ticks already due
+-- still land. Returns whether it was on.
+function Status.remove(state: State, kind: string, now: number): boolean
 	defOf(kind)
-	if state.effects[kind] == nil then
+	local effect = state.effects[kind]
+	if effect == nil then
 		return false
 	end
+	settle(state, kind, effect, now)
 	state.effects[kind] = nil
 	return true
 end
 
--- Everything off, immunity too (death, respawn).
+-- Everything off, immunity and due ticks too (death, respawn).
 function Status.clear(state: State)
 	table.clear(state.effects)
 	table.clear(state.immuneUntil)
+	table.clear(state.due)
 end
 
--- Moves the clock to `now`: the damage ticks due since the last step, by
--- effect (nil when none), and whether any effect wore off.
+-- Moves the clock to `now`: the damage of the ticks due since the last
+-- step, by effect (nil when none), and whether any effect wore off.
 function Status.step(state: State, now: number): ({ [string]: number }?, boolean)
-	local ticks: { [string]: number }? = nil
 	local woreOff = false
 	for kind, effect in state.effects do
-		local def = StatusEffects[kind]
-		local every, damage, nextTick = def.tick, def.damage, effect.nextTick
-		if every and damage and nextTick then
-			while nextTick <= now do
-				local stacks = stacksAt(effect, nextTick)
-				if stacks == 0 then
-					break
-				end
-				local due = ticks or {}
-				due[kind] = (due[kind] or 0) + damage * stacks
-				ticks = due
-				nextTick += every
-			end
-			effect.nextTick = nextTick
-		end
+		settle(state, kind, effect, now)
 		if not isOn(effect, now) then
 			state.effects[kind] = nil
 			woreOff = true
+			continue
+		end
+		local slows = effect.slows
+		for i = #slows, 1, -1 do
+			if slows[i].ends <= now then
+				table.remove(slows, i)
+			end
 		end
 	end
 	for kind, untilTime in state.immuneUntil do
@@ -200,7 +238,12 @@ function Status.step(state: State, now: number): ({ [string]: number }?, boolean
 			state.immuneUntil[kind] = nil
 		end
 	end
-	return ticks, woreOff
+	if next(state.due) == nil then
+		return nil, woreOff
+	end
+	local due = state.due
+	state.due = {}
+	return due, woreOff
 end
 
 function Status.isOn(state: State, kind: string, now: number): boolean
@@ -208,17 +251,19 @@ function Status.isOn(state: State, kind: string, now: number): boolean
 	return effect ~= nil and isOn(effect, now)
 end
 
--- Nothing on and no immunity left to run out: the state can be dropped.
+-- Nothing on, no immunity left to run out, no ticks waiting: the state can be dropped.
 function Status.isIdle(state: State): boolean
-	return next(state.effects) == nil and next(state.immuneUntil) == nil
+	return next(state.effects) == nil and next(state.immuneUntil) == nil and next(state.due) == nil
 end
 
 -- The share of their speed the target keeps (1: not slowed, 0: rooted).
 function Status.speedScale(state: State, now: number): number
 	local scale = 1
 	for _, effect in state.effects do
-		if effect.speed and effect.ends > now then
-			scale = math.min(scale, effect.speed)
+		for _, slow in effect.slows do
+			if slow.ends > now then
+				scale = math.min(scale, slow.share)
+			end
 		end
 		for _, share in effect.holds do
 			scale = math.min(scale, share)
