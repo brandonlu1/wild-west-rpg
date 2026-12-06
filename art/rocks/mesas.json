@@ -1,0 +1,355 @@
+{
+  "MesaHuge": {
+    "size": [
+      1066.43,
+      104.32,
+      1015.66
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 51.808,
+    "mapSize": 1024,
+    "tiles": {
+      "MesaHuge_1": {
+        "triangles": 4555,
+        "boxCentre": [
+          -332.483,
+          46.621,
+          -359.199
+        ],
+        "maps": [
+          "MesaHuge_1_Color.png",
+          "MesaHuge_1_Normal.png"
+        ]
+      },
+      "MesaHuge_2": {
+        "triangles": 4930,
+        "boxCentre": [
+          -354.227,
+          50.247,
+          -22.828
+        ],
+        "maps": [
+          "MesaHuge_2_Color.png",
+          "MesaHuge_2_Normal.png"
+        ]
+      },
+      "MesaHuge_3": {
+        "triangles": 3438,
+        "boxCentre": [
+          -287.47,
+          50.976,
+          296.047
+        ],
+        "maps": [
+          "MesaHuge_3_Color.png",
+          "MesaHuge_3_Normal.png"
+        ]
+      },
+      "MesaHuge_4": {
+        "triangles": 5408,
+        "boxCentre": [
+          1.249,
+          45.312,
+          -361.382
+        ],
+        "maps": [
+          "MesaHuge_4_Color.png",
+          "MesaHuge_4_Normal.png"
+        ]
+      },
+      "MesaHuge_5": {
+        "triangles": 1517,
+        "boxCentre": [
+          1.249,
+          91.8,
+          -22.828
+        ],
+        "maps": [
+          "MesaHuge_5_Color.png",
+          "MesaHuge_5_Normal.png"
+        ]
+      },
+      "MesaHuge_6": {
+        "triangles": 5185,
+        "boxCentre": [
+          1.249,
+          51.808,
+          315.726
+        ],
+        "maps": [
+          "MesaHuge_6_Color.png",
+          "MesaHuge_6_Normal.png"
+        ]
+      },
+      "MesaHuge_7": {
+        "triangles": 2775,
+        "boxCentre": [
+          321.27,
+          43.484,
+          -284.245
+        ],
+        "maps": [
+          "MesaHuge_7_Color.png",
+          "MesaHuge_7_Normal.png"
+        ]
+      },
+      "MesaHuge_8": {
+        "triangles": 4470,
+        "boxCentre": [
+          354.113,
+          44.066,
+          -22.828
+        ],
+        "maps": [
+          "MesaHuge_8_Color.png",
+          "MesaHuge_8_Normal.png"
+        ]
+      },
+      "MesaHuge_9": {
+        "triangles": 5136,
+        "boxCentre": [
+          356.725,
+          50.114,
+          313.115
+        ],
+        "maps": [
+          "MesaHuge_9_Color.png",
+          "MesaHuge_9_Normal.png"
+        ]
+      }
+    },
+    "triangles": 37414
+  },
+  "MesaWide": {
+    "size": [
+      751.61,
+      139.71,
+      692.86
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 69.504,
+    "mapSize": 1024,
+    "tiles": {
+      "MesaWide_1": {
+        "triangles": 5383,
+        "boxCentre": [
+          -169.33,
+          69.504,
+          -164.124
+        ],
+        "maps": [
+          "MesaWide_1_Color.png",
+          "MesaWide_1_Normal.png"
+        ]
+      },
+      "MesaWide_2": {
+        "triangles": 6524,
+        "boxCentre": [
+          -174.109,
+          67.025,
+          181.992
+        ],
+        "maps": [
+          "MesaWide_2_Color.png",
+          "MesaWide_2_Normal.png"
+        ]
+      },
+      "MesaWide_3": {
+        "triangles": 5953,
+        "boxCentre": [
+          201.697,
+          68.249,
+          -164.437
+        ],
+        "maps": [
+          "MesaWide_3_Color.png",
+          "MesaWide_3_Normal.png"
+        ]
+      },
+      "MesaWide_4": {
+        "triangles": 4799,
+        "boxCentre": [
+          188.982,
+          63.138,
+          159.914
+        ],
+        "maps": [
+          "MesaWide_4_Color.png",
+          "MesaWide_4_Normal.png"
+        ]
+      }
+    },
+    "triangles": 22659
+  },
+  "MesaLong": {
+    "size": [
+      955.49,
+      150.9,
+      533.34
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 75.1,
+    "mapSize": 1024,
+    "tiles": {
+      "MesaLong_1": {
+        "triangles": 6784,
+        "boxCentre": [
+          -312.392,
+          68.685,
+          -21.552
+        ],
+        "maps": [
+          "MesaLong_1_Color.png",
+          "MesaLong_1_Normal.png"
+        ]
+      },
+      "MesaLong_2": {
+        "triangles": 8559,
+        "boxCentre": [
+          6.104,
+          75.1,
+          5.671
+        ],
+        "maps": [
+          "MesaLong_2_Color.png",
+          "MesaLong_2_Normal.png"
+        ]
+      },
+      "MesaLong_3": {
+        "triangles": 7076,
+        "boxCentre": [
+          324.601,
+          75.078,
+          9.717
+        ],
+        "maps": [
+          "MesaLong_3_Color.png",
+          "MesaLong_3_Normal.png"
+        ]
+      }
+    },
+    "triangles": 22419
+  },
+  "Butte": {
+    "size": [
+      447.61,
+      86.86,
+      446.13
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 43.079,
+    "mapSize": 1024,
+    "tiles": {
+      "Butte_1": {
+        "triangles": 3126,
+        "boxCentre": [
+          -106.507,
+          43.079,
+          -103.114
+        ],
+        "maps": [
+          "Butte_1_Color.png",
+          "Butte_1_Normal.png"
+        ]
+      },
+      "Butte_2": {
+        "triangles": 3017,
+        "boxCentre": [
+          -120.751,
+          41.825,
+          109.468
+        ],
+        "maps": [
+          "Butte_2_Color.png",
+          "Butte_2_Normal.png"
+        ]
+      },
+      "Butte_3": {
+        "triangles": 3323,
+        "boxCentre": [
+          103.052,
+          39.564,
+          -113.41
+        ],
+        "maps": [
+          "Butte_3_Color.png",
+          "Butte_3_Normal.png"
+        ]
+      },
+      "Butte_4": {
+        "triangles": 2866,
+        "boxCentre": [
+          99.74,
+          41.825,
+          109.657
+        ],
+        "maps": [
+          "Butte_4_Color.png",
+          "Butte_4_Normal.png"
+        ]
+      }
+    },
+    "triangles": 12332
+  },
+  "LowButte": {
+    "size": [
+      778.45,
+      75.77,
+      536.88
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 37.533,
+    "mapSize": 1024,
+    "tiles": {
+      "LowButte_1": {
+        "triangles": 5132,
+        "boxCentre": [
+          -214.637,
+          36.225,
+          -118.385
+        ],
+        "maps": [
+          "LowButte_1_Color.png",
+          "LowButte_1_Normal.png"
+        ]
+      },
+      "LowButte_2": {
+        "triangles": 5157,
+        "boxCentre": [
+          -205.207,
+          32.481,
+          146.336
+        ],
+        "maps": [
+          "LowButte_2_Color.png",
+          "LowButte_2_Normal.png"
+        ]
+      },
+      "LowButte_3": {
+        "triangles": 5512,
+        "boxCentre": [
+          174.587,
+          37.011,
+          -122.104
+        ],
+        "maps": [
+          "LowButte_3_Color.png",
+          "LowButte_3_Normal.png"
+        ]
+      },
+      "LowButte_4": {
+        "triangles": 5793,
+        "boxCentre": [
+          174.547,
+          37.533,
+          127.707
+        ],
+        "maps": [
+          "LowButte_4_Color.png",
+          "LowButte_4_Normal.png"
+        ]
+      }
+    },
+    "triangles": 21594
+  }
+}

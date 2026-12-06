@@ -158,7 +158,8 @@ WorldMap.Caves = {
 -- there). User, 2026-12-05: replace the voxel mesas with the painted rock-kit mesas ("okay lets
 -- do it"). halfX, halfZ, height: the cliff line's half footprint and height, studs. model: the
 -- mesa version (art/rocks/Mesas_<version>.glb, tools/terrain/mountains.py) and yaw in quarter turns; nil keeps a
--- voxel mesa (Hollow Mesa, whose cave is carved in voxels, until its shell model is built).
+-- voxel mesa. Hollow Mesa is a model mesa too for now: its cave is not carved until the cave gets a
+-- style of its own (user, 2026-12-06: "make cave mouth just a random rock formation ... skip for now").
 export type Mesa = { x: number, z: number, halfX: number, halfZ: number, height: number, model: string?, yaw: number }
 
 local function mesa(x: number, z: number, halfX: number, halfZ: number, height: number, model: string?, yaw: number?): Mesa
@@ -186,7 +187,7 @@ WorldMap.Mesas = {
 	SaguaroC = planMesa(995, 1260, 430, 400, 75, "MesaHuge"),
 	SaguaroD = planMesa(1165, 1230, 300, 180, 60, "LowButte"),
 	SaguaroE = planMesa(1195, 1285, 220, 170, 70, "LowButte"),
-	HollowMesa = mesa(hollow.x, hollow.z, hollow.halfX, hollow.halfZ, hollow.height),
+	HollowMesa = mesa(hollow.x, hollow.z, hollow.halfX, hollow.halfZ, hollow.height, "MesaWide"), -- the cave's mesa, uncarved for now
 }
 
 -- Each mesa version's cliff line as built (mountains.py MESA_VERSIONS): halfX, halfZ, height.

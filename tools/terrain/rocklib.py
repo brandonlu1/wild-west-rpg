@@ -211,6 +211,9 @@ def union(name, blocks, cut=True):
             except RuntimeError:
                 bmesh.ops.holes_fill(bm, edges=edges, sides=0)
     bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
+    left = [e for e in bm.edges if e.is_boundary]  # a cut through many small loops (smooth sand) can leave some open
+    if left:
+        bmesh.ops.holes_fill(bm, edges=left, sides=0)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if bm.calc_volume(signed=True) < 0:

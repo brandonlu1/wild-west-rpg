@@ -164,11 +164,16 @@ root.Name = "Caves"
 root.Parent = workspace
 local report = {}
 for key, cave in WorldMap.Caves do
-	local floorY = floorOf(cave) - 0.5
 	local old = root:FindFirstChild(key)
 	if old then
 		old:Destroy()
 	end
+	local mesa = WorldMap.Mesas[key]
+	if mesa and mesa.model then -- a model mesa stands there: no voxels to carve (user, 2026-12-06: caves get a style later)
+		table.insert(report, key .. ": skipped, its mesa is a model")
+		continue
+	end
+	local floorY = floorOf(cave) - 0.5
 	local folder = Instance.new("Folder")
 	folder.Name = key
 	folder:SetAttribute("Floor", floorY)

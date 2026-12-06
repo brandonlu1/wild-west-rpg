@@ -36,27 +36,27 @@ local InsertService = game:GetService("InsertService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
-local KIT_ASSETS = { -- Model asset ids (uploaded 2026-12-06)
-	MesaHuge = 76651190504835,
-	MesaWide = 92857877702854,
-	MesaLong = 82245771519402,
-	Butte = 92515541452874,
-	LowButte = 87376795016358,
-	CliffWall = 113160200605757,
-	CliffCornerOut = 124576700972120,
-	CliffCornerIn = 140097038845906,
-	CliffEndLeft = 70868181413031,
-	CliffEndRight = 126749670819610,
-	CliffWallMid = 75802973476280,
-	CliffCornerOutMid = 102259966663128,
-	CliffEndLeftMid = 102789835189647,
-	CliffEndRightMid = 139219627402048,
-	CliffWallLow = 138292653748799,
-	CliffCornerOutLow = 137004166893869,
-	CliffEndLeftLow = 75863234038211,
-	CliffEndRightLow = 77074541997117,
-	GranitePeak = 127771342240109,
-	RedPeak = 0,
+local KIT_ASSETS = { -- Model asset ids (smooth-sand kit uploaded 2026-12-06; BeachStones unchanged)
+	MesaHuge = 139425910704552,
+	MesaWide = 85037920431670,
+	MesaLong = 75227737990212,
+	Butte = 107395855188257,
+	LowButte = 88860455731526,
+	CliffWall = 92928982420704,
+	CliffCornerOut = 130343550203531,
+	CliffCornerIn = 134750330762572,
+	CliffEndLeft = 135563263627698,
+	CliffEndRight = 90223207056933,
+	CliffWallMid = 121628869272416,
+	CliffCornerOutMid = 80869031244140,
+	CliffEndLeftMid = 77367731910046,
+	CliffEndRightMid = 137727586118280,
+	CliffWallLow = 121362765594746,
+	CliffCornerOutLow = 132411483494194,
+	CliffEndLeftLow = 93210826879967,
+	CliffEndRightLow = 93983380275464,
+	GranitePeak = 75362819360676,
+	RedPeak = 70936394571815,
 	BeachStones = 117104706265416,
 }
 local GROUND_SINK = 1 -- studs every buried vertex stays under the terrain
@@ -122,12 +122,14 @@ if not kit then
 end
 
 local function template(piece: string): Model
-	local have = kit:FindFirstChild(piece)
-	if have then
-		return have
-	end
 	local id = KIT_ASSETS[piece]
 	assert(id, "no asset for kit piece " .. piece)
+	local have = kit:FindFirstChild(piece)
+	if have and have:GetAttribute("AssetId") == id then
+		return have
+	elseif have then
+		have:Destroy() -- an older upload of the piece
+	end
 	local loaded = InsertService:LoadAsset(id)
 	local model = Instance.new("Model")
 	model.Name = piece
@@ -142,6 +144,7 @@ local function template(piece: string): Model
 	end
 	assert(#model:GetChildren() > 0, "asset " .. id .. " has no tiles for " .. piece)
 	model.WorldPivot = CFrame.identity -- the glb origin
+	model:SetAttribute("AssetId", id)
 	model.Parent = kit
 	loaded:Destroy()
 	return model
@@ -463,6 +466,10 @@ local function placeCliffs(folder: Folder)
 		table.insert(report, string.format("%s cliff line: %d modules", name, chainModules(name, spots, folder)))
 	end
 	for name, cave in WorldMap.Caves do -- a voxel mesa kept for its cave, ringed with kit cliffs
+		local mesa = WorldMap.Mesas[name]
+		if mesa and mesa.model then
+			continue -- a model mesa already (its cave waits for a style of its own)
+		end
 		local spots = ringSpots(cave)
 		table.insert(report, string.format("%s ring: %d modules", name, chainModules(name .. "Ring", spots, folder, clearOfCave(cave))))
 	end

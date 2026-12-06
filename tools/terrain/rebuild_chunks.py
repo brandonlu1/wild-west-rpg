@@ -42,7 +42,10 @@ def model_mesas():
     for name, kind, args in re.findall(r"(\w+) = (mesa|planMesa)\(([^)]*)\)", block):
         parts = [p.strip() for p in args.split(",")]
         if kind == "mesa" and len(parts) < 6:
-            continue  # no model: a voxel mesa (Hollow Mesa), left as it is
+            continue  # no model: a voxel mesa, left as it is
+        if not all(re.fullmatch(r"-?[\d.]+", q) for q in parts[:4]):
+            print(f"{name}: sized from another table ({parts[0]}, ...); rebuild its chunks with a full build")
+            continue
         if kind == "planMesa":
             x, z = from_plan(float(parts[0]), float(parts[1]))
         else:

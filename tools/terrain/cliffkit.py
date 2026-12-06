@@ -41,6 +41,7 @@ SAND_FAN_EVERY = (28.0, 48.0)  # studs between chutes along the line, at a 100-s
 SAND_LUMP = 0.5  # studs of soft unevenness (times grain), so it never reads as a machined surface
 SAND_KEEP = 0.45  # share of the sand's triangles kept after decimating
 SAND_SAMPLE = 2.0  # studs between the cliff line's samples when measuring from it
+SAND_CUT_BELOW = 0.5  # studs under its ground the sand is cut (union() cuts again at its ground: not on one plane)
 CAP_LIP = 3.0  # studs a cap stands proud of its column's top: a lip, never a shelf
 COLUMN_SINK = 3.0  # studs a column's top sits under the cliff height (its centre is set this much low)
 FALLEN_SHOWING = 0.2  # a fallen block's centre sits this x its size above the slope: about 60% of it shows
@@ -277,8 +278,9 @@ def level_cut(bm, y0):
     ground union() does the same; on a ledge nothing else would, and the slab under the toe
     reached past the ledge into the air (check_floating, 2026-12-06: RedPeak)."""
     geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
-    res = bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=TB((0, y0 - SINK, 0)), plane_no=TB((0, -1, 0)),
-                                 clear_outer=True)
+    # a little under union()'s own cut, never on it: two cuts on one plane left open edges (2026-12-06)
+    res = bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-6, plane_co=TB((0, y0 - SINK - SAND_CUT_BELOW, 0)),
+                                 plane_no=TB((0, -1, 0)), clear_outer=True)
     edges = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge) and e.is_valid and e.is_boundary]
     if edges:
         try:
