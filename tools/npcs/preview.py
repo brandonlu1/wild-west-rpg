@@ -1,8 +1,7 @@
 """Preview renders of the town NPCs on R6 bodies: the drawn outfit (outfits.py)
 on the five R6 blocks exactly as the classic template maps it, the classic
-head with its face (faces.py), and the 3D pieces on top (the player gear set
-fitted to R6, plus props.py). For the review page only; nothing here goes in
-game as is.
+head with its face (faces.py), and the 3D pieces on top, placed by r6fit.py
+exactly as the game's export (export.py) places them. For the review page only.
 
 What the preview copies from Roblox:
   Clothing  transparent pixels show the part's own colour (BodyColors =
@@ -10,15 +9,6 @@ What the preview copies from Roblox:
   Head      the classic head mesh (a lathe: cylinder R 0.6012, edges rounded
             on arcs of R/2), the face front-projected over its front
   Joints    R6 shoulders turn about x through y 3.5, hips through y 2
-
-R6 frames for the player gear (Tables.GearMesh is built for R15 parts):
-  head      top of the head, scaled evenly by its width (1.198 / 1.161)
-  foot      bottom of each leg; the R6 leg's 1x1 footprint matches the R15 foot
-  lowerLeg  0.312 up each leg (the R15 foot's height); the shaft's height is
-            scaled by BOOT_SHAFT_Y so the boot stops near the R6 knee, as the
-            drawn boot does
-  waist     0.16 above the torso's bottom, so the gun belt covers the drawn one
-  hip       the leg's top front-outer corner, as gear.py's preview
 
 Run (Blender 5.1, headless, from the repo root; outfits.py and faces.py first):
   blender -b --factory-startup --python tools/npcs/preview.py -- <outdir> [views=hero,turn,compare,crowd,lineup,town]
@@ -39,7 +29,9 @@ from mathutils import Matrix, Vector  # noqa: E402
 
 import loftkit as lk  # noqa: E402
 import props  # noqa: E402
+import r6fit  # noqa: E402
 import roster as R  # noqa: E402
+from r6fit import B, HEAD_CENTRE, HEAD_R, HIP_Y, SHOULDER_Y, TO_B  # noqa: E402
 import template as T  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -49,81 +41,7 @@ VIEWS = next((a.split("=", 1)[1].split(",") for a in ARGS[1:] if a.startswith("v
 SAMPLES = 64
 
 ART = os.path.join(REPO, "art", "npcs")
-GEAR_GLB = os.path.join(REPO, "art", "gear", "Gear.glb")
-
-# ---------------------------------------------------------------- R6 layout (Roblox axes, feet on y = 0)
-HEAD_CENTRE = (0.0, 4.5, 0.0)
-HEAD_R = props.CLASSIC_HEAD_R
-HEAD_WIDTH = 2 * 0.5989
 FACE_SPAN = 1.2  # the face picture covers this square on the front of the head
-SHOULDER_Y, HIP_Y = 3.5, 2.0
-
-# GearMesh frames (R15 reference sizes) and their R6 fits.
-GEAR_REF = {"head": (1.159, 1.182, 1.161), "foot": (1.009, 0.312, 1.001), "lowerLeg": (0.993, 1.301, 0.973),
-            "waist": (1.991, 0.401, 1.004)}
-GEAR_AT = {  # Tables.GearMesh pieces: frame and box centre in it
-    "Hat": ("head", (0, -0.0717, 0)), "HatBand": ("head", (0, -0.325, 0)),
-    "BootVamp": ("foot", (0, 0.375, -0.1225)), "BootSole": ("foot", (0, 0.015, -0.1275)),
-    "Spur": ("foot", (0, 0.21, 0.5666)), "BootShaft": ("lowerLeg", (0, 0.475, 0.0009)),
-    "BootTrim": ("lowerLeg", (0, 0.865, 0.0009)), "GunBelt": ("waist", (0, 0.06, 0)),
-    "Buckle": ("waist", (0, 0.06, -0.5815)), "HolsterRight": ("hip", (0.125, -0.435, -0.13)),
-    "HolsterLeft": ("hip", (0.125, -0.435, 0.13)),
-}
-HOLSTER_SIDE = {"HolsterRight": (1, "RightLeg"), "HolsterLeft": (-1, "LeftLeg")}
-BOOT_SHAFT_Y = 0.68
-FOOT_HEIGHT = 0.312
-WAIST_Y = 2.16
-HOLSTER_CANT = 22  # Tables.GearMesh holster.cant
-HOLSTER_GUN = (0.15, 0.05, 0.0)  # Tables.GearMesh holster.gun
-# The holstered revolver is a preview stand-in shaped like the Peacekeeper; in
-# game the holster carries whatever GunProp builds. Grip space, like GunProp:
-# y up the grip, -z toward the muzzle.
-GUN_WOOD = (96, 58, 36)
-GUN_STEEL = (64, 66, 74)
-# Where the NPC-only props ride: their frame's origin and the part they move with.
-HEAD_TOP = (HEAD_CENTRE[0], HEAD_CENTRE[1] + HEAD_R, HEAD_CENTRE[2])
-PROP_RIDES = {
-    "bowler": (HEAD_TOP, "Head"),
-    "flat_hat": (HEAD_TOP, "Head"),
-    "straw_hat": (HEAD_TOP, "Head"),
-    "eyeshade": (HEAD_TOP, "Head"),
-    "sunbonnet": (HEAD_TOP, "Head"),
-    "mask": (HEAD_TOP, "Head"),
-    "arm_bandana": ((0.0, 0.0, 0.0), "LeftArm"),  # built in the body's own frame
-    "bible": ((0.0, 0.0, 0.0), "LeftArm"),
-    "shotgun": ((0.0, 0.0, 0.0), "Torso"),
-    "conductor_cap": (HEAD_TOP, "Head"),
-    "headband": (HEAD_TOP, "Head"),
-    "scout_hair": (HEAD_TOP, "Head"),
-    "weaver_hair": (HEAD_TOP, "Head"),
-    "lariat": ((0.0, 0.0, 0.0), "LeftLeg"),
-    "goggles": (HEAD_TOP, "Head"),
-    "miner_candle": (HEAD_TOP, "Head"),
-    "pickaxe": ((0.0, 0.0, 0.0), "Torso"),
-    "hammer": ((-0.6, 1.84, -0.58), "LeftLeg"),  # on the apron's loop over the left thigh
-    "towel": ((0.0, 0.0, 0.0), "Torso"),  # built in the body's own frame
-    "top_hat": (HEAD_TOP, "Head"),
-    "weeper": (HEAD_TOP, "Head"),
-    "kepi": (HEAD_TOP, "Head"),
-    "sombrero": (HEAD_TOP, "Head"),
-    "fur_cap": (HEAD_TOP, "Head"),
-    "knit_cap": (HEAD_TOP, "Head"),
-    "newsboy_cap": (HEAD_TOP, "Head"),
-    "doctor_bag": ((0.0, 0.0, 0.0), "LeftArm"),  # the held and slung tools are built in the body's own frame
-    "axe": ((0.0, 0.0, 0.0), "Torso"),
-    "shovel": ((0.0, 0.0, 0.0), "Torso"),
-    "gold_pan": ((0.0, 0.0, 0.0), "LeftArm"),
-    "camera": ((0.0, 0.0, 0.0), "RightArm"),
-    "news_bag": ((0.0, 0.0, 0.0), "Torso"),
-    "ladle": ((0.0, 0.0, 0.0), "RightArm"),
-}
-
-TO_B = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0)))  # Roblox <-> Blender axes (its own inverse)
-HIP_AXES = Matrix(((0, 0, 1), (0, 1, 0), (-1, 0, 0)))  # columns: hip x, y, z in body space
-
-
-def B(p):
-    return lk.to_blender(p)
 
 
 def srgb(c, a=1.0):
@@ -136,11 +54,6 @@ def lin(c):
         v /= 255
         return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
     return (f(c[0]), f(c[1]), f(c[2]), 1.0)
-
-
-def scale_b(s):
-    """A Roblox-axes scale as a Blender matrix."""
-    return Matrix.Diagonal((s[0], s[2], s[1], 1.0))
 
 
 def rot_x(deg):
@@ -384,148 +297,22 @@ def head_material(face, skin):
 
 
 # ---------------------------------------------------------------- gear
-GEAR = {}
-
-
-def load_gear():
-    """The player gear meshes, each re-centred on its box (Roblox centres a MeshPart on its box)."""
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=GEAR_GLB)
-    for obj in set(bpy.data.objects) - before:
-        if obj.type != "MESH":
-            continue
-        obj.data.transform(obj.matrix_world)
-        xs = [v.co for v in obj.data.vertices]
-        mid = (Vector((min(v.x for v in xs), min(v.y for v in xs), min(v.z for v in xs))) +
-               Vector((max(v.x for v in xs), max(v.y for v in xs), max(v.z for v in xs)))) / 2
-        obj.data.transform(Matrix.Translation(-mid))
-        obj.data.use_fake_user = True  # outlives the imported object, removed below
-        GEAR[obj.name.split(".")[0]] = obj.data
-    for obj in set(bpy.data.objects) - before:
-        bpy.data.objects.remove(obj)
-
-
-def hip_matrix(side_sign, leg_centre):
-    origin = Vector(leg_centre) + Vector((side_sign * 0.5, 1.0, -0.5))
-    cant = Matrix.Rotation(math.radians(-side_sign * HOLSTER_CANT), 3, "X")
-    return Matrix.Translation(B(origin)) @ (TO_B @ HIP_AXES @ cant @ TO_B).to_4x4()
-
-
-def frame_matrix(frame, leg_x=0.5):
-    """A gear frame on the R6 body: origin and scale."""
-    if frame == "head":
-        s = HEAD_WIDTH / GEAR_REF["head"][2]
-        top = (HEAD_CENTRE[0], HEAD_CENTRE[1] + HEAD_R, HEAD_CENTRE[2])
-        return Matrix.Translation(B(top)) @ scale_b((s, s, s))
-    if frame == "foot":
-        sx, sz = 1 / GEAR_REF["foot"][0], 1 / GEAR_REF["foot"][2]
-        return Matrix.Translation(B((leg_x, 0, 0))) @ scale_b((sx, (sx + sz) / 2, sz))
-    if frame == "lowerLeg":
-        ref = GEAR_REF["lowerLeg"]
-        return Matrix.Translation(B((leg_x, FOOT_HEIGHT, 0))) @ scale_b((1 / ref[0], BOOT_SHAFT_Y, 1 / ref[2]))
-    if frame == "waist":
-        ref = GEAR_REF["waist"]
-        sx, sz = 2 / ref[0], 1 / ref[2]
-        return Matrix.Translation(B((0, WAIST_Y, 0))) @ scale_b((sx, (sx + sz) / 2, sz))
-    raise ValueError(f"no R6 fit for frame {frame!r}")
-
-
-def piece_obj(name, mesh, colour, coll, mat):
-    obj = link(bpy.data.objects.new(name, mesh), coll)
-    obj.data.materials.clear()
-    obj.data.materials.append(mat)
-    obj.color = srgb(colour)
-    return obj
-
-
-def _revolver_wood(bm):
-    path = [(0, 0.1, 0.02), (0, -0.05, 0.07), (0, -0.2, 0.13), (0, -0.33, 0.17), (0, -0.42, 0.19)]
-    props.tube(bm, path, 0.085, lambda t: 0.075 + 0.02 * t)
-
-
-def _revolver_steel(bm):
-    props.box(bm, (0, 0.24, -0.06), (0.17, 0.26, 0.38))           # frame
-    props.cylinder(bm, (0, 0.3, -0.27), (0, 0.3, 0.03), 0.135, 12)  # cylinder, faceted like its flutes
-    props.cylinder(bm, (0, 0.37, -0.27), (0, 0.37, -1.15), 0.05)    # barrel, inside the holster
-    props.box(bm, (0, 0.44, 0.13), (0.05, 0.12, 0.1))              # hammer spur
-    props.tube(bm, [(0, 0.12, -0.12), (0, 0.03, -0.1), (0, 0.0, -0.02), (0, 0.04, 0.05), (0, 0.12, 0.06)],
-               0.022, lambda t: 0.018, segments=8)                  # trigger guard
-    props.box(bm, (0, 0.09, -0.01), (0.03, 0.09, 0.03))            # trigger
-
-
-def revolver(side_sign, coll, hm):
-    """The holstered revolver: built in grip space, moved into the hip frame the
-    way Tables.GearMesh holster.gun says, then onto the holster's frame."""
-    def gun_to_hip(p):
-        gx, gy, gz = HOLSTER_GUN
-        return Vector((gx + side_sign * p[0], gy + p[2], -side_sign * p[1]))
-    objs = []
-    for name, build, colour, mat in (
-            ("RevolverGrip", _revolver_wood, GUN_WOOD, object_colour_material("Matte")),
-            ("RevolverSteel", _revolver_steel, GUN_STEEL, object_colour_material("Gunmetal", rough=0.4, metal=0.7))):
-        bm = bmesh.new()
-        build(bm)
-        for v in bm.verts:
-            v.co = B(gun_to_hip(TO_B @ v.co))
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        me = bpy.data.meshes.new(name)
-        bm.to_mesh(me)
-        bm.free()
-        obj = piece_obj(name, me, colour, coll, mat)
-        obj.matrix_world = hm
-        objs.append(obj)
-    return objs
+FINISHES = {r6fit.MATTE: ("Matte", 0.95, 0.0), r6fit.METAL: ("Gunmetal", 0.4, 0.7), r6fit.SHEEN: ("HairSheen", 0.55, 0.0)}
 
 
 def wear_gear(npc, parts, coll):
-    """Fit every 3D piece the NPC wears and hang it on the part it rides."""
-    matte = object_colour_material("Matte")
-    for set_name in npc.sets:
-        slots = R.SETS[set_name]
-        if set_name in props.BUILDERS:
-            objs = props.build(set_name)
-            for name, obj in objs.items():
-                link(obj, coll)
-                obj.data.materials.append(matte)
-                obj.color = srgb(npc.colour(slots[name]))
-                origin, rider = PROP_RIDES[set_name]
-                obj.matrix_world = Matrix.Translation(B(origin))
-                obj.parent = parts[rider]
-                obj.matrix_parent_inverse = parts[rider].matrix_world.inverted()
-            continue
-        for name, slot in slots.items():
-            frame, at = GEAR_AT[name]
-            legs = (("RightLeg", 0.5), ("LeftLeg", -0.5)) if frame in ("foot", "lowerLeg") else ((None, 0.5),)
-            for leg, leg_x in legs:
-                obj = piece_obj(name, GEAR[name], npc.colour(slot), coll, matte)
-                if frame == "hip":
-                    side, rider_leg = HOLSTER_SIDE[name]
-                    hm = hip_matrix(side, (0.5 * side, 1.0, 0.0))
-                    obj.matrix_world = hm @ Matrix.Translation(B(at))
-                    for o in [obj] + revolver(side, coll, hm):
-                        o.parent = parts[rider_leg]
-                        o.matrix_parent_inverse = parts[rider_leg].matrix_world.inverted()
-                    continue
-                fm = frame_matrix(frame, leg_x)
-                obj.matrix_world = fm @ Matrix.Translation(B(at))
-                rider = parts[leg] if leg else parts["Torso"]
-                obj.parent = rider
-                obj.matrix_parent_inverse = rider.matrix_world.inverted()
-    if npc.hair:
-        wear_hair(npc, parts["Head"], coll)
-
-
-def wear_hair(npc, head, coll):
-    """The NPC's hair from the kit, trimmed to fit under whatever it wears on its head.
-    A little glossier than the matte gear, as polished hair is."""
-    sheen = object_colour_material("HairSheen", rough=0.55)
-    covers = [props.HAIR_COVERS[s] for s in npc.sets if s in props.HAIR_COVERS]
-    obj = link(props.hair(npc.hair.style, covers), coll)
-    obj.data.materials.append(sheen)
-    obj.color = srgb(npc.hair.colour)
-    obj.matrix_world = Matrix.Translation(B(HEAD_TOP))
-    obj.parent = head
-    obj.matrix_parent_inverse = head.matrix_world.inverted()
+    """Every 3D piece the NPC wears, placed by r6fit (as the game places them) and hung on
+    the part it moves with. Hair is a little glossier than the matte gear."""
+    for piece in r6fit.npc_placements(npc):
+        material, rough, metal = FINISHES[piece.finish]
+        obj = link(bpy.data.objects.new(piece.name, piece.mesh), coll)
+        obj.data.materials.clear()
+        obj.data.materials.append(object_colour_material(material, rough, metal))
+        obj.color = srgb(npc.hair.colour if piece.slot == "hair" else npc.colour(piece.slot))
+        obj.matrix_world = piece.matrix
+        rider = parts[piece.rider]
+        obj.parent = rider
+        obj.matrix_parent_inverse = rider.matrix_world.inverted()
 
 
 # ---------------------------------------------------------------- one NPC
@@ -728,7 +515,7 @@ def view_heads(tag, roles, turns, look_y=4.3, lens=50):
 def main():
     os.makedirs(OUT, exist_ok=True)
     setup_scene()
-    load_gear()
+    r6fit.load_gear()
     if "hero" in VIEWS:
         view_hero()
     if "turn" in VIEWS:

@@ -77,6 +77,7 @@ GEAR_COLOURS: dict[str, RGB] = {
     "cap_cloth": (96, 92, 84), "bag": (40, 28, 22), "iron": (62, 62, 66), "gold": (236, 186, 70),
     "camera_wood": (126, 66, 40), "bellows": (30, 26, 26), "lens_glass": (34, 46, 60),
     "canvas": (196, 180, 140), "strap_leather": (110, 80, 54), "paper": (238, 234, 222), "ink": (64, 62, 62),
+    "gun_wood": (96, 58, 36), "gun_steel": (64, 66, 74),  # the holstered revolver (r6fit), shaped like the Peacekeeper
 }
 GANG_RED: RGB = (150, 40, 34)  # outfits.GANG_RED, on the outlaws' hat bands and masks
 GEAR_COLOURS["mask"] = GANG_RED
