@@ -48,6 +48,7 @@ GRASS_HEIGHT = (0.5, 1.0)  # studs
 GRASS_HALF_WIDTH = 0.16  # studs at the base
 GRASS_COLOURS = ("#5a6a2c", "#b9bd6a")  # blade base, blade tip
 STONE_RGB = "#a39c91"
+BLADE_MATERIALS = ("Grass", "LeafyGrass")  # Roblox grows its decoration grass blades on these
 FIGURE_RGB = "#6f84b5"  # the blue scale dummy from earlier review renders
 FALLBACK_RGB = "#ff00ff"  # a material with no texture shows magenta, so a gap is obvious
 BLEND_RADIUS = 1  # samples; Roblox blends neighbouring voxel materials over about one voxel
@@ -393,10 +394,10 @@ def flat_material(name, hex_colour, roughness):
     return m, bsdf
 
 
-standin_names = [nm for nm in land_names if nm in manifest.get("stockStandins", {})]
-if standin_names:
+blade_names = [nm for nm in land_names if nm in BLADE_MATERIALS]
+if blade_names:
     # blades only where the ground is grass, with the same soft borders as the textures, so they stop at path edges
-    grass_share = sum(weights[nm] for nm in standin_names) / total
+    grass_share = sum(weights[nm] for nm in blade_names) / total
     rng = np.random.default_rng(5)
     count = int(GRASS_DENSITY * math.pi * GRASS_RADIUS ** 2)
     r = GRASS_RADIUS * np.sqrt(rng.random(count))
@@ -461,21 +462,46 @@ def add_fog(material):
     fog_wrap(tree, bsdf.outputs["BSDF"])
 
 
+asset_library = {}  # glb path -> its imported objects, hidden; placements are copies sharing their meshes
+
+
+def library(glb):
+    path = str(Path(glb).resolve())
+    if path not in asset_library:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=path)
+        objs = [o for o in bpy.data.objects if o not in before]
+        for obj in objs:
+            obj.hide_render = obj.hide_viewport = True
+            for slot in obj.material_slots:
+                if slot.material:
+                    add_fog(slot.material)
+        asset_library[path] = objs
+    return asset_library[path]
+
+
+def is_piece(obj, piece):
+    """The piece itself, or one of its baked tiles (<piece>_<n>)."""
+    tail = obj.name[len(piece) + 1:]
+    return obj.name == piece or (obj.name.startswith(piece + "_") and tail.isdigit())
+
+
 def place_asset(spec):
-    """A rock-kit export (mountains.py ... only=<name> export), stood on its levelled ground.
-    scale is Roblox (x, y up, z)."""
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(Path(spec["glb"]).resolve()))
-    holder = bpy.data.objects.new(Path(spec["glb"]).stem, None)
+    """A rock-kit export (mountains.py ... only=<names> export): the whole file, or one "piece" of it,
+    stood on its levelled ground (or the ground under its origin). scale is Roblox (x, y up, z)."""
+    objs = [o for o in library(spec["glb"]) if o.type == "MESH" and ("piece" not in spec or is_piece(o, spec["piece"]))]
+    if not objs:
+        raise ValueError(f"no piece {spec.get('piece')!r} in {spec['glb']}")
+    holder = bpy.data.objects.new(spec.get("piece", Path(spec["glb"]).stem), None)
     scene.collection.objects.link(holder)
-    for obj in [o for o in bpy.data.objects if o not in before and o is not holder]:
-        if obj.parent is None:
-            obj.parent = holder
-        for slot in obj.material_slots:
-            if slot.material:
-                add_fog(slot.material)
+    for obj in objs:
+        copy = obj.copy()
+        scene.collection.objects.link(copy)
+        copy.hide_render = copy.hide_viewport = False
+        copy.parent = holder  # the holder is still at the origin, so the copy keeps its place in the piece
     sx, sy, sz = spec.get("scale", (1.0, 1.0, 1.0))
-    holder.location = (spec["x"], -spec["z"], spec["base"])
+    base = spec["base"] if "base" in spec else ground_at(spec["x"], spec["z"]) - 1.0
+    holder.location = (spec["x"], -spec["z"], base)
     holder.rotation_euler = (0, 0, ROCK_KIT_TURN + spec.get("yaw", 0.0))
     holder.scale = (sx, sz, sy)
 

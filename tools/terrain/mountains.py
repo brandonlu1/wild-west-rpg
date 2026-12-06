@@ -53,11 +53,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rocklib import *  # noqa: E402,F401,F403
-from mathutils.bvhtree import BVHTree  # noqa: E402
+from cliffkit import corner_blocks, end_blocks, mesa_blocks, peak_blocks, wall_blocks  # noqa: E402
 
 # ---------------------------------------------------------------- palettes (sRGB 0..255)
 GRANITE = dict(deep=(88, 84, 82), low=(122, 118, 112), high=(166, 160, 150), top=(182, 176, 162),
                sand=(212, 200, 176), seam=(54, 50, 50), edge=(226, 220, 206))
+# the cliff kit's granite: warm tan-grey with desert sand, since pale grey and white aprons read as snow
+# (user rule: no snow); GRANITE stays for the approved small granite rocks
+GRANITE_WARM = dict(deep=(96, 84, 74), low=(132, 116, 100), high=(168, 150, 128), top=(180, 162, 138),
+                    sand=(214, 186, 140), seam=(60, 50, 46), edge=(214, 198, 170))
 LAVA = dict(deep=(30, 27, 29), low=(48, 43, 45), high=(70, 62, 62), top=(98, 78, 68),
             sand=(128, 108, 94), seam=(18, 16, 18), edge=(122, 112, 108))
 E = ellipsoid_planes
@@ -316,121 +320,50 @@ def red_cliff():
     return out
 
 
-APRON_SHARE = 0.42  # share of a mesa's height buried in its slope of fallen rock
-APRON_SLOPE_DEG = 34  # about the angle loose rock rests at
-FALLEN_SHOWING = 0.2  # a fallen block's centre sits this x its size above the slope: about 60% of it shows
-CORE_TOP = 0.92  # the core's flat top as a share of the height; top slabs and the butte are buried in it
-
-
-def mesa_blocks(hx, hz, height, seed):
-    """A red rock mesa in the rock kit's style: a ring of broad, flat-faced columns of mixed widths
-    round a solid core, a sandy apron of fallen blocks, caprock capping the columns, a remnant butte.
-    hx, hz: half footprint of the cliff line; the apron spreads about 0.8 x height further.
-    User 2026-12-05: "look like the mesa and rock assets we built in blender"; v3 had floating rocks
-    (caprock slabs overhanging bays, top slabs above the core, ledge shelves before short columns),
-    so every piece here sits on or in something by construction, and there are no ledge shelves."""
-    rnd = random.Random(seed)
-    out = []
-    core_x, core_z = hx * 0.92, hz * 0.92
-    core_top = height * CORE_TOP
-
-    def rim(a):
-        """Point on the cliff line at angle a: boxy like territory.luau's mesas, with lobes and bays."""
-        c, s = math.cos(a), math.sin(a)
-        r = (abs(c) ** 3 + abs(s) ** 3) ** (-1 / 3) * (1 + 0.16 * math.sin(2 * a + seed) + 0.11 * math.sin(5 * a + 3 * seed)
-                                                   + 0.05 * math.sin(9 * a + 2 * seed))
-        return r * hx * c, r * hz * s
-
-    def walk(step_of):
-        """Angles round the cliff line, spaced by arc length; step_of(k) gives each gap in studs."""
-        a, k = 0.0, 0
-        while a < 2 * math.pi:
-            yield k, a
-            x0, z0 = rim(a)
-            x1, z1 = rim(a + 1e-3)
-            a += step_of(k) / (math.hypot(x1 - x0, z1 - z0) / 1e-3)
-            k += 1
-
-    def facing(x, z):
-        """Outward direction and the yaw that puts a block's +Z outward (its X along the cliff)."""
-        out_dir = math.atan2(z, x)
-        return out_dir, 90 - math.degrees(out_dir)
-
-    widths = []
-    for k, a in walk(lambda k: widths[k] * 0.8):  # broad flat faces of mixed widths, Genshin-cliff style
-        w = rnd.uniform(16, 26) if rnd.random() < 0.7 else rnd.uniform(30, 46)
-        widths.append(w)
-        x, z = rim(a)
-        out_dir, yaw = facing(x, z)
-        tall = k % 5 != 0
-        sector = 1 + 0.1 * math.sin(a + seed)  # the top dips toward one side, so it is not a level drum
-        h = height * sector * (rnd.uniform(0.94, 1.06) if tall else rnd.uniform(0.7, 0.84))
-        reach = math.hypot(x, z) - 1 / math.sqrt((math.cos(out_dir) / core_x) ** 2 + (math.sin(out_dir) / core_z) ** 2)
-        d = max(rnd.uniform(18, 30), (reach + 6) / 2)  # deep enough that its back meets the core
-        cx, cz = x - math.cos(out_dir) * d, z - math.sin(out_dir) * d
-        out.append(Block(prism_planes(w / 2, d, rnd.randint(4, 5), seed + k, flare=-0.04, top=h / 2, bottom=-h / 2 - 6,
-                                      top_tilt=(rnd.uniform(-0.08, 0.08), rnd.uniform(-0.05, 0.05))),
-                         (cx, h / 2 - 3, cz), (rnd.uniform(-1.5, 1.5), yaw + rnd.uniform(-6, 6), rnd.uniform(-1.5, 1.5))))
-        if tall and rnd.random() < 0.5:  # a caprock cap on the column itself, so it can never hang over air
-            out.append(Block(E((w * 0.6, 2.6, d * 0.55), 12, seed + 2000 + k, (0.94, 1.0), flat_top=0.85, flat_bottom=0.85, chips=2),
-                             (cx + math.cos(out_dir) * d * 0.3, h - 2.0, cz + math.sin(out_dir) * d * 0.3), (0, yaw, 0)))  # straddles the column top (h - 3)
-    out.append(Block(prism_planes(core_x, core_z, 16, seed + 500, flare=0.0, top=core_top / 2 + 3, bottom=-core_top / 2 - 6),
-                     (0, core_top / 2 - 3, 0)))  # the mass inside, so it reads as one rock
-    # the apron: a real mesa is a cliff band on top of a long slope of fallen rock
-    apron_h = height * APRON_SHARE
-    slope = math.tan(math.radians(APRON_SLOPE_DEG))
-    run = apron_h / slope
-    apron, fallen = [], []
-    for k, a in walk(lambda k: rnd.uniform(40, 60)):  # wide, overlapping pieces, so the slope reads as one skirt
-        x, z = rim(a)
-        out_dir, yaw = facing(x, z)
-        w = rnd.uniform(110, 150)
-        h = apron_h * rnd.uniform(0.9, 1.05)
-        apron.append(Block(prism_planes(w / 2, run * 0.8, 10, seed + 600 + k, flare=-1.0 / slope, top=h / 2, bottom=-h / 2 - 4),
-                           (x, h / 2 - 2, z), (0, yaw + rnd.uniform(-6, 6), 0)))
-        for j in range(rnd.randint(2, 3)):  # big fallen blocks, placed once the slope is known
-            r = rnd.uniform(0.25, 0.75) * run
-            fallen.append((x + math.cos(out_dir) * r + rnd.uniform(-10, 10), z + math.sin(out_dir) * r + rnd.uniform(-10, 10),
-                           rnd.uniform(7, 14), seed + 700 + k * 4 + j,
-                           (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
-    out += apron
-    # Seat each fallen block on the real slope: ray-cast down onto the apron pieces (convex, already
-    # in Blender axes) and take the highest hit. A guessed slope either buried them or floated them (v3, v5).
-    trees = [BVHTree.FromBMesh(piece.bm) for piece in apron]
-    for x, z, sz, block_seed, rot in fallen:
-        hits = [tree.ray_cast(TB((x, height * 2, z)), TB((0, -1, 0))) for tree in trees]
-        tops = [lk.to_roblox(hit[0])[1] for hit in hits if hit[0] is not None]
-        if not tops:
-            continue  # off the apron's edge: the talus below covers the foot
-        out.append(Block(E((sz * 1.2, sz * 0.8, sz), 12, block_seed, (0.86, 1.0), jitter=0.3, chips=2),
-                         (x, max(tops) + sz * FALLEN_SHOWING, z), rot))
-    # a remnant butte on one side of the top, its foot buried in the core
-    ra = rnd.uniform(0, 2 * math.pi)
-    rx_, rz_ = rim(ra)
-    bh = height * 0.2
-    out.append(Block(prism_planes(hx * 0.3, hz * 0.26, 7, seed + 800, flare=-0.06, top=bh / 2 + 6, bottom=-bh / 2 - 6),
-                     (rx_ * 0.4, core_top + bh / 2 - 6, rz_ * 0.4), (0, rnd.uniform(0, 360), 0)))
-    for gx in range(int(-core_x), int(core_x) + 1, 75):  # caprock slabs across the top, only over the core, bottoms in it
-        for gz in range(int(-core_z), int(core_z) + 1, 60):
-            if (gx / core_x) ** 2 + (gz / core_z) ** 2 > 0.75:
-                continue
-            out.append(Block(E((rnd.uniform(36, 48), 4, rnd.uniform(28, 36)), 16, seed + 3000 + gx * 7 + gz, (0.94, 1.0),
-                               flat_top=0.85, flat_bottom=0.85, chips=3),
-                             (gx + rnd.uniform(-12, 12), core_top + 0.5, gz + rnd.uniform(-10, 10)),
-                             (0, rnd.uniform(0, 360), 0)))
-    for k, a in walk(lambda k: rnd.uniform(9, 16)):  # talus round the foot of the apron, half buried in the ground
-        x, z = rim(a)
-        out_dir, _ = facing(x, z)
-        sz = rnd.uniform(3, 10)
-        r = run * rnd.uniform(0.9, 1.25)
-        out.append(Block(E((sz * 1.2, sz * 0.8, sz), 11, seed + 4000 + k, (0.86, 1.0), jitter=0.35, chips=2),
-                         (x + math.cos(out_dir) * r, sz * 0.25, z + math.sin(out_dir) * r),
-                         (rnd.uniform(-15, 15), rnd.uniform(0, 360), rnd.uniform(-15, 15))))
-    return out
-
-
 def red_mesa():
     return mesa_blocks(180, 150, 120, 1301)
+
+
+# The versions every map mesa is stretched from: name -> (halfX, halfZ, height, seed, tiles).
+# WorldMap.MesaVersions holds the same sizes for tools/terrain/place_mesas.luau: change both together.
+# Export one file each: ... -- art/rocks/Mesas.glb only=MesaHuge,MesaWide,MesaLong,Butte,LowButte export each jpeg
+MESA_VERSIONS = {
+    "MesaHuge": (420, 340, 90, 1501, (3, 3)),
+    "MesaWide": (230, 200, 120, 1511, (2, 2)),
+    "MesaLong": (290, 120, 130, 1521, (3, 1)),
+    "Butte": (150, 120, 75, 1531, (2, 2)),
+    "LowButte": (260, 200, 65, 1541, (2, 2)),
+}
+
+
+SLIVER_VERTS = 10  # loose fragments this small above the ground are boolean leftovers, not rocks
+SLIVER_GROUND = 0.5  # studs: a fragment reaching below this touches the ground and stays
+
+
+def drop_slivers(rock):
+    """Deletes tiny loose fragments the union leaves floating (seen on GranitePeak: 4 and 6 verts).
+    A real floating rock is far bigger and still fails tools/terrain/check_floating.py."""
+    bm = bmesh.new()
+    bm.from_mesh(rock.data)
+    seen, doomed = set(), []
+    for start in bm.verts:
+        if start in seen:
+            continue
+        part, stack = [], [start]
+        while stack:
+            v = stack.pop()
+            if v in seen:
+                continue
+            seen.add(v)
+            part.append(v)
+            stack.extend(e.other_vert(v) for e in v.link_edges)
+        if len(part) < SLIVER_VERTS and min(lk.to_roblox(v.co)[1] for v in part) > SLIVER_GROUND:
+            doomed += part
+    if doomed:
+        bmesh.ops.delete(bm, geom=doomed, context="VERTS")
+        bm.to_mesh(rock.data)
+        print(f"{rock.name}: dropped {len(doomed)} sliver verts")
+    bm.free()
 
 
 ROCKS = (
@@ -448,10 +381,31 @@ ROCKS = (
          palette=GRANITE, tiles=(3, 3), open_bottom=True),
     dict(name="RedCliff", make=red_cliff, cell=(5.0, 12.0, 5.0), amount=0.45, sand_from=0.85, seed=39, S=3.5, strata=4.0,
          tiles=(4, 1), open_bottom=True),
+    dict(name="CliffWall", make=lambda: wall_blocks(1401), cell=(6.0, 14.0, 6.0), amount=0.3, sand_from=0.92, seed=43, S=3.0,
+         open_bottom=True),
+    dict(name="CliffCornerOut", make=lambda: corner_blocks(1411, True), cell=(6.0, 14.0, 6.0), amount=0.3, sand_from=0.92, seed=44,
+         S=3.0, open_bottom=True),
+    dict(name="CliffCornerIn", make=lambda: corner_blocks(1421, False), cell=(6.0, 14.0, 6.0), amount=0.3, sand_from=0.92, seed=45,
+         S=3.0, open_bottom=True),
+    # ends: Left dies away toward +X, Right toward -X (left and right as you face the cliff)
+    dict(name="CliffEndLeft", make=lambda: end_blocks(1431, True), cell=(6.0, 14.0, 6.0), amount=0.3, sand_from=0.92, seed=46,
+         S=3.0, open_bottom=True),
+    dict(name="CliffEndRight", make=lambda: end_blocks(1432, False), cell=(6.0, 14.0, 6.0), amount=0.3, sand_from=0.92, seed=50,
+         S=3.0, open_bottom=True),
+    dict(name="GraniteWall", make=lambda: wall_blocks(1441), cell=(6.0, 14.0, 6.0), amount=0.35, sand_from=0.95, seed=47, S=3.0,
+         palette=GRANITE_WARM, open_bottom=True),
+    dict(name="GraniteCornerOut", make=lambda: corner_blocks(1451, True), cell=(6.0, 14.0, 6.0), amount=0.35, sand_from=0.95,
+         seed=48, S=3.0, palette=GRANITE_WARM, open_bottom=True),
+    dict(name="GranitePeak", make=lambda: peak_blocks(150, 130, 260, 1461), cell=(6.0, 14.0, 6.0), amount=0.35, sand_from=0.97,
+         seed=49, S=3.5, palette=GRANITE_WARM, tiles=(3, 3), open_bottom=True),
     dict(name="RedMesa", make=red_mesa, cell=(6.0, 14.0, 6.0), amount=0.3, sand_from=0.92, seed=42, S=3.5, strata=0.0,
          tiles=(3, 3), open_bottom=True),
     dict(name="OreVein", make=ore_vein, cell=(1.4, 1.4, 1.4), amount=0.6, sand_from=1.5, seed=37, S=0.8),
 )
+ROCKS += tuple(
+    dict(name=name, make=(lambda hx=hx, hz=hz, h=h, seed=seed: mesa_blocks(hx, hz, h, seed)), cell=(6.0, 14.0, 6.0),
+         amount=0.3, sand_from=0.92, seed=seed % 97, S=3.5, tiles=tiles, open_bottom=True)
+    for name, (hx, hz, h, seed, tiles) in MESA_VERSIONS.items())
 ONLY = next((a.split("=", 1)[1].split(",") for a in ARGS[1:] if a.startswith("only=")), None)
 
 OBJ, STATS, EXPORT, BIG = {}, {}, [], {}
@@ -461,6 +415,7 @@ for r in ROCKS:
         continue
     blocks = r["make"]()
     rock = union(name, blocks)
+    drop_slivers(rock)
     if r.get("open_bottom"):
         drop_bottom(rock)
     tag(rock, blocks, r["seed"])
@@ -511,13 +466,26 @@ if not ONLY or "OreVein" in ONLY:
     EXPORT.append(ore)
     OBJ["OreVeinOre"] = ore
 
-if not ONLY or "export" in ARGS[1:]:  # "export" with only=: write just those, to a review path, not over Mountains.glb
+def export_glb(path, objects):
     for o in scene.objects:
-        o.select_set(o in EXPORT)
-    bpy.ops.export_scene.gltf(filepath=GLB, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
-                              export_image_format="AUTO")
-    print("exported", GLB)
-    with open(os.path.join(OUT, "mountains.json"), "w") as fh:
+        o.select_set(o in objects)
+    # "jpeg": smaller files (Open Cloud takes at most 20 MB a file); the default keeps PNG
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True,
+                              export_image_format="JPEG" if "jpeg" in ARGS[1:] else "AUTO")
+    print("exported", path, f"{os.path.getsize(path) / 1e6:.1f} MB")
+
+
+if not ONLY or "export" in ARGS[1:]:  # "export" with only=: write just those, to a review path, not over Mountains.glb
+    if "each" in ARGS[1:]:  # one file per rock, <glb stem>_<name>.glb, each its own upload
+        stem = os.path.splitext(GLB)[0]
+        for r in ROCKS:
+            pieces = [o for o in EXPORT if o.name == r["name"] or o.name.rsplit("_", 1)[0] == r["name"]]
+            if pieces:
+                export_glb(f"{stem}_{r['name']}.glb", pieces)
+    else:
+        export_glb(GLB, EXPORT)
+    # stats beside the export, named after it (Mountains.glb -> mountains.json), so exports never overwrite each other's
+    with open(os.path.join(OUT, os.path.splitext(os.path.basename(GLB))[0].lower() + ".json"), "w") as fh:
         json.dump(STATS, fh, indent=2)
 
 
@@ -586,6 +554,10 @@ if DO_RENDER:
             dm.location = TB((-40.0, 0, -160.0))
             shoot("mountains_SierraPeak", (230.0, 110.0, -560.0), (0.0, 135.0, 0.0), 30, (1500, 1000))
             shoot("mountains_SierraPeak_foot", (-30.0, 6.0, -178.0), (10.0, 120.0, 0.0), 22, (1500, 1000))
+        elif name == "GranitePeak":
+            dm.location = TB((-40.0, 0, -230.0))
+            shoot("mountains_GranitePeak", (300.0, 140.0, -620.0), (0.0, 120.0, 0.0), 30, (1600, 900))
+            shoot("mountains_GranitePeak_foot", (40.0, 6.0, -290.0), (0.0, 120.0, 0.0), 22, (1600, 900))
         elif name == "RedMesa":
             dm.location = TB((-30.0, 0, -200.0))
             shoot("mountains_RedMesa", (300.0, 120.0, -620.0), (0.0, 55.0, 0.0), 30, (1600, 900))
@@ -596,6 +568,15 @@ if DO_RENDER:
             shoot("mountains_RedCliff_foot", (8.0, 6.0, -96.0), (0.0, 85.0, 0.0), 22, (1500, 1000))
         for t in tiles:
             t.hide_render = True
+    kit_rows = (("cliffkit_sandstone", ("CliffEndRight", "CliffWall", "CliffCornerOut", "CliffCornerIn", "CliffEndLeft")),
+                ("cliffkit_granite", ("GraniteWall", "GraniteCornerOut")))
+    for shot, names in kit_rows:  # the cliff kit's modules side by side, 150 studs apart
+        if all(n in OBJ for n in names):
+            dm.location = TB((-40.0, 0, -130.0))
+            shown = [put(n, ((k - (len(names) - 1) / 2) * 150.0, 0, 0)) for k, n in enumerate(names)]
+            shoot(shot, (0.0, 170.0, -760.0), (0.0, 35.0, 0.0), 30, (1800, 900))
+            for o in shown:
+                bpy.data.objects.remove(o)
     if not ONLY:
         # a slope's worth together: crag on top, tors and ledge below, scree at the foot
         dm.location = TB((0.0, 0, -6.0))

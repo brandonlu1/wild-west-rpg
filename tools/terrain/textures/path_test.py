@@ -6,9 +6,10 @@ sand (the look the user liked); the half-width wanders with noise; a narrower, p
 branch; beds sunk a little below the ground; a few stones along the edges. Roblox's own material
 blending softens every border, so there is no separate edge band.
 
-    python path_test.py <out.json> [--desert]
+    python path_test.py <out.json> [--desert] [--lake]
 
---desert: all sand with the Hardpan road and no footpath, the ground for the landform lineup.
+--desert: all sand with the Hardpan road and no footpath (the ground for cliff and mountain demos).
+--lake: also a lake to the east, its water a little below the shore (the coastline demo).
 """
 import json
 import math
@@ -24,6 +25,8 @@ PATH_HALF, PATH_WANDER = 3.5, 1.0
 ROAD_SINK, PATH_SINK = 0.8, 0.5  # studs below the surrounding ground
 STONES = 18
 SEED = 7
+LAKE = (230.0, 0.0, 200.0, 330.0)  # centre x, z and radii, studs (--lake)
+LAKE_DROP = 3.0  # water surface this far under the lowest shore
 
 
 def value_noise(x, y, scale, seed):
@@ -79,6 +82,11 @@ def main():
     materials[road_bed & ~on_sand] = "DirtRoad"
     materials[road_bed & on_sand] = "Hardpan"
     heights = heights - PATH_SINK * path_bed - ROAD_SINK * road_bed
+    if "--lake" in sys.argv[2:]:
+        lx, lz, rx, rz = LAKE
+        in_lake = ((X - lx) / rx) ** 2 + ((Z - lz) / rz) ** 2 <= 1
+        heights = np.where(in_lake, heights.min() - LAKE_DROP, heights)
+        materials[in_lake] = "Water"
 
     # a few stones just outside the beds, as the props pass would scatter them
     rng = np.random.default_rng(SEED + 8)

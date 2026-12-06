@@ -7,6 +7,7 @@ anime_sky.png (sky.py); renders land in <review dir>/<renders subdir>/.
 """
 import json
 import math
+import random
 import subprocess
 import sys
 from pathlib import Path
@@ -24,7 +25,7 @@ LIVE_REGIONS = {
     "red_rock": (5980, -4000),
 }
 REGION_SIZE, REGION_SAMPLES = 3072, 768  # 4 studs a sample, the voxel size
-SYNTHETIC_REGIONS = {"path_test": "", "desert_test": " --desert"}  # path_test.py flags
+SYNTHETIC_REGIONS = {"path_test": "", "desert_test": " --desert", "lake_test": " --desert --lake"}  # path_test.py flags
 
 
 def mesa_over_voxels(seed, x, z, hx, hz, height):
@@ -41,7 +42,70 @@ def asset_mesa(x, z, level_half, scale, yaw=0.0):
             "level_half": level_half}
 
 
+KIT = "landform/CliffKit.glb"  # mountains.py only=CliffWall,...,GranitePeak,RedMesa export
+CANYON_HALF = 140.0  # studs from the canyon road to each wall: their aprons need ~80 each
+MODULE_STEP = 88.0  # studs between wall modules (their cliff line is 96, so neighbours overlap and seams hide)
+
+
+def road_x(z):
+    """path_test.py's road, the canyon floor in the demo."""
+    return -40 + 60 * math.sin(z / 170.0) + 1.1 * max(0.0, z - 80)
+
+
+CHAIN_JITTER = (0.85, 1.2, 6.0, 0.1)  # height scale range, in/out studs, yaw radians: a chain must not read as a wall
+
+
+def chain(piece, line, toward, height_scale=1.0, seed=1, ends=("CliffEndRight", "CliffEndLeft")):
+    """Wall modules every MODULE_STEP along a polyline in plan, each turned so its cliff faces the
+    point toward(x, z) returns, varied in height, set and angle, tapering at both ends. This is how
+    a canyon, cliff edge or coastline is laid in game. ends: (dies away toward -X, toward +X), or None."""
+    rng = random.Random(seed)
+    seg_len = [math.hypot(x1 - x0, z1 - z0) for (x0, z0), (x1, z1) in zip(line, line[1:])]
+    total, out, s = sum(seg_len), [], MODULE_STEP / 2
+    while s < total:
+        i, rest = 0, s
+        while rest > seg_len[i]:
+            rest -= seg_len[i]
+            i += 1
+        (x0, z0), (x1, z1) = line[i], line[i + 1]
+        t = rest / seg_len[i]
+        tx, tz = (x1 - x0) / seg_len[i], (z1 - z0) / seg_len[i]
+        x, z = x0 + (x1 - x0) * t, z0 + (z1 - z0) * t
+        nx, nz = tz, -tx
+        ax, az = toward(x, z)
+        if nx * (ax - x) + nz * (az - z) < 0:
+            nx, nz = -nx, -nz
+        lo, hi, shift, turn = CHAIN_JITTER
+        offset = rng.uniform(-shift, shift)
+        # a module faces its -Z: Roblox yaw a turns -Z to (-sin a, -cos a) and +X to (cos a, -sin a)
+        yaw = math.atan2(-nx, -nz) + rng.uniform(-turn, turn)
+        out.append({"kind": "asset", "glb": KIT, "piece": piece, "x": x + nx * offset, "z": z + nz * offset, "yaw": yaw,
+                    "scale": [1.0, height_scale * rng.uniform(lo, hi), 1.0], "along": (tx, tz)})
+        s += MODULE_STEP
+    if ends and len(out) > 2:
+        for spec, backward in ((out[0], True), (out[-1], False)):
+            plus_x_forward = math.cos(spec["yaw"]) * spec["along"][0] - math.sin(spec["yaw"]) * spec["along"][1] > 0
+            dies_plus_x = plus_x_forward != backward  # the low end points out of the chain
+            spec["piece"] = ends[1] if dies_plus_x else ends[0]
+    for spec in out:
+        del spec["along"]
+    return out
+
+
+def lake_shore(a0, a1, steps=24):
+    lx, lz, rx, rz = 230.0, 0.0, 200.0, 330.0  # path_test.py LAKE
+    return [(lx + rx * math.cos(a), lz + rz * math.sin(a)) for a in (a0 + (a1 - a0) * i / steps for i in range(steps + 1))]
+
+
 MODEL_SETS = {
+    "canyon": chain("CliffWall", [(road_x(z) - CANYON_HALF, z) for z in range(380, -400, -20)], lambda x, z: (road_x(z), z), seed=2)
+    + chain("CliffWall", [(road_x(z) + CANYON_HALF, z) for z in range(380, -400, -20)], lambda x, z: (road_x(z), z), 1.15, seed=3),
+    "coast": chain("CliffWall", lake_shore(math.radians(110), math.radians(250)), lambda x, z: (230.0, 0.0), seed=4),
+    "mountains": [
+        {"kind": "asset", "glb": KIT, "piece": "GranitePeak", "x": -150, "z": -300, "yaw": 0.4, "level_half": [230, 210]},
+        {"kind": "asset", "glb": KIT, "piece": "GranitePeak", "x": 170, "z": -380, "yaw": 2.1, "scale": [1.2, 1.25, 1.2],
+         "level_half": [270, 250]},
+    ] + chain("GraniteWall", [(x, -60.0 + 25 * math.sin(x / 90)) for x in range(-380, 400, 20)], lambda x, z: (x, 400.0), 0.8, seed=5, ends=None),
     # RedMesa is about 546 x 486 x 125 studs with its apron; scaled toward each live mesa's footprint and top
     "hollow_mesa_assets": [
         asset_mesa(-1026, -1606, [358, 336], [1.3, 1.12, 1.38]),
@@ -78,6 +142,10 @@ SPOTS = {
     "mesa_overview": ("hollow_mesa", "-420,70,-760", "-850,40,-1750", "hollow_mesa_assets"),
     "mesa_top_aerial": ("hollow_mesa", "-700,420,-1250", "-1026,110,-1606", "hollow_mesa_assets"),
     "mesa_top_walk": ("hollow_mesa", "-950,152,-1540", "-1200,140,-1760", "hollow_mesa_assets"),  # a player's eye on the top
+    "canyon_floor": ("desert_test", f"{road_x(300):.0f},8,300", f"{road_x(-200):.0f},45,-200", "canyon"),
+    "canyon_above": ("desert_test", "260,170,380", "-40,20,-120", "canyon"),
+    "coast": ("lake_test", "330,10,140", "60,45,-20", "coast"),
+    "mountains": ("desert_test", "0,10,330", "0,90,-220", "mountains"),
 }
 
 

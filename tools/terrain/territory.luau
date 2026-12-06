@@ -414,27 +414,13 @@ end
 
 -- Dunes at the pan's south-east corner (launch render 1090..1260, 980..1170)
 local DUNES = { cx = 2770, cz = 410, rx = 330, rz = 320 }
--- Mesas and buttes: x, z, half-x, half-z, height (launch render, page 3)
-local MESAS = {
-	{ -536, -2051, 103, 278, 120 }, -- north-west, west of the river (10..80, 140..330)
-	{ -83, -2022, 175, 307, 140 }, -- north-west, east of the river (140..260, 150..350)
-	{ -69, -1256, 190, 161, 100 }, -- (140..270, 450..560)
-	{ 809, -2270, 278, 234, 110 }, -- north (410..600, 80..240)
-	{ 868, -1510, 161, 146, 80 }, -- the small butte (470..580, 370..470)
-	{ 3062, -2343, 248, 220, 130 }, -- by the crater (1190..1360, 60..210)
-	{ 955, 1190, 400, 260, 120 }, -- southern mesas (Sundown hideout), kept clear of the flat test ground
-	{ 1687, 1110, 278, 248, 110 }, -- southern mesas, east
-	-- Saguaro Basin's red buttes (territory render)
-	{ T(1100, 1085)[1], T(1100, 1085)[2], 260, 220, 80 },
-	{ T(1310, 1125)[1], T(1310, 1125)[2], 520, 340, 95 },
-	{ T(995, 1260)[1], T(995, 1260)[2], 430, 400, 75 },
-	{ T(1165, 1230)[1], T(1165, 1230)[2], 300, 180, 60 },
-	{ T(1195, 1285)[1], T(1195, 1285)[2], 220, 170, 70 },
-}
--- Hollow Mesa, the cave mesa (caves.luau carves its cave)
-do
-	local m = WorldMap.Caves.HollowMesa.mesa
-	table.insert(MESAS, { m.x, m.z, m.halfX, m.halfZ, m.height })
+-- Mesas and buttes (WorldMap.Mesas): x, z, half-x, half-z, height. A mesa with a model keeps its
+-- ground natural, since the painted model stands there (tools/terrain/place_mesas.luau), but it is
+-- still raised while the rivers are traced so they route round it; a mesa without one (Hollow Mesa,
+-- whose cave is carved in voxels) is raised in voxels as before.
+local MESAS = {}
+for _, m in WorldMap.Mesas do
+	table.insert(MESAS, { m.x, m.z, m.halfX, m.halfZ, m.height, model = m.model })
 end
 -- Starfall Crater (launch render centre 1055,375, radius 180 px)
 local CRATER = { x = 2419, z = -1641, r = 530 }
@@ -577,7 +563,10 @@ for _, r in ROADS do
 		table.insert(ALL.roads, { r[i], r[i + 1] })
 	end
 end
-F = ALL
+-- river tracing sees model mesas raised, so rivers route round them (see MESAS)
+local ROUTING = table.clone(ALL)
+ROUTING.routing = true
+F = ROUTING
 
 local function boxHit(x0, z0, x1, z1, bx0, bz0, bx1, bz1)
 	return x1 >= bx0 and x0 <= bx1 and z1 >= bz0 and z0 <= bz1
@@ -686,6 +675,9 @@ local function ground(x, z)
 	end
 	-- Mesas and buttes
 	for _, m in F.mesas do
+		if m.model and not F.routing then
+			continue -- its model stands here; the voxels keep the natural ground
+		end
 		if math.abs(x - m[1]) < m[3] * 1.6 and math.abs(z - m[2]) < m[4] * 1.6 then
 			local lift, onTop = mesaLift(x, z, m)
 			if lift then

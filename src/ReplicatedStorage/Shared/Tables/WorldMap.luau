@@ -152,4 +152,51 @@ WorldMap.Caves = {
 	} :: Cave,
 }
 
+-- ---------------------------------------------------------------- mesas and buttes
+-- Every mesa on the map, read by the terrain tools (territory.luau: where to keep the ground
+-- natural and steer rivers round) and by tools/terrain/place_mesas.luau (which model stands
+-- there). User, 2026-12-05: replace the voxel mesas with the painted rock-kit mesas ("okay lets
+-- do it"). halfX, halfZ, height: the cliff line's half footprint and height, studs. model: the
+-- mesa version (art/rocks/Mesas_<version>.glb, tools/terrain/mountains.py) and yaw in quarter turns; nil keeps a
+-- voxel mesa (Hollow Mesa, whose cave is carved in voxels, until its shell model is built).
+export type Mesa = { x: number, z: number, halfX: number, halfZ: number, height: number, model: string?, yaw: number }
+
+local function mesa(x: number, z: number, halfX: number, halfZ: number, height: number, model: string?, yaw: number?): Mesa
+	return { x = x, z = z, halfX = halfX, halfZ = halfZ, height = height, model = model, yaw = yaw or 0 }
+end
+
+local function planMesa(px: number, py: number, halfX: number, halfZ: number, height: number, model: string): Mesa
+	local x, z = WorldMap.fromPlan(px, py)
+	return mesa(x, z, halfX, halfZ, height, model)
+end
+
+local hollow = WorldMap.Caves.HollowMesa.mesa
+WorldMap.Mesas = {
+	NorthWestWest = mesa(-536, -2051, 103, 278, 120, "MesaLong", 90), -- west of the river
+	NorthWestEast = mesa(-83, -2022, 175, 307, 140, "MesaWide", 90), -- east of the river
+	NorthWestSouth = mesa(-69, -1256, 190, 161, 100, "MesaWide"),
+	North = mesa(809, -2270, 278, 234, 110, "MesaWide"),
+	SmallButte = mesa(868, -1510, 161, 146, 80, "Butte"),
+	CraterMesa = mesa(3062, -2343, 248, 220, 130, "MesaWide"), -- by Starfall Crater
+	SundownMesa = mesa(955, 1190, 400, 260, 120, "MesaHuge"), -- the Sundown hideout's mesas
+	SundownEast = mesa(1687, 1110, 278, 248, 110, "MesaWide"),
+	-- Saguaro Basin's low red buttes
+	SaguaroA = planMesa(1100, 1085, 260, 220, 80, "LowButte"),
+	SaguaroB = planMesa(1310, 1125, 520, 340, 95, "MesaHuge"),
+	SaguaroC = planMesa(995, 1260, 430, 400, 75, "MesaHuge"),
+	SaguaroD = planMesa(1165, 1230, 300, 180, 60, "LowButte"),
+	SaguaroE = planMesa(1195, 1285, 220, 170, 70, "LowButte"),
+	HollowMesa = mesa(hollow.x, hollow.z, hollow.halfX, hollow.halfZ, hollow.height),
+}
+
+-- Each mesa version's cliff line as built (mountains.py MESA_VERSIONS): halfX, halfZ, height.
+-- place_mesas.luau stretches a version by the mesa's size over these.
+WorldMap.MesaVersions = {
+	MesaHuge = { halfX = 420, halfZ = 340, height = 90 },
+	MesaWide = { halfX = 230, halfZ = 200, height = 120 },
+	MesaLong = { halfX = 290, halfZ = 120, height = 130 },
+	Butte = { halfX = 150, halfZ = 120, height = 75 },
+	LowButte = { halfX = 260, halfZ = 200, height = 65 },
+}
+
 return WorldMap
