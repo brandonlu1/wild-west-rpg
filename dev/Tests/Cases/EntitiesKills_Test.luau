@@ -1,6 +1,6 @@
 -- Tests for Server.Services.Core.Entities kill credit: who gets a kill,
 -- when credit starts over, and which deaths never pay (practice targets,
--- records with no type, a boss's first half, kills no player helped with).
+-- a boss's first half, kills no player helped with).
 -- Tables stand in for players: Entities only keys on them and reads Parent.
 return function(t)
 	local ServerScriptService = game:GetService("ServerScriptService")
@@ -21,11 +21,10 @@ return function(t)
 		return model
 	end
 
-	local function creature(info): (any, () -> { any }, () -> ())
+	-- A record and the kills heard for it (filled in place), by its unique name.
+	local function creature(info): (any, { any }, () -> ())
 		local model = body()
 		info.maxHealth = info.maxHealth or 100
-		info.level = info.level or 5
-		info.name = info.name or "Test Coyote"
 		local record = Entities.add(model, info)
 		local kills = {}
 		local stop = Entities.onKilled(function(kill)
@@ -38,9 +37,7 @@ return function(t)
 			Entities.remove(record)
 			model:Destroy()
 		end
-		return record, function()
-			return kills
-		end, cleanup
+		return record, kills, cleanup
 	end
 
 	local function hit(record, by, amount)
@@ -62,8 +59,8 @@ return function(t)
 		hit(record, alice, 40)
 		hit(record, nil, 10) -- an NPC's shot credits nobody
 		hit(record, bob, 60)
-		expect.equal(#kills(), 1)
-		local kill = kills()[1]
+		expect.equal(#kills, 1)
+		local kill = kills[1]
 		expect.equal(names(kill.killers), "Alice,Bob")
 		expect.equal(kill.type, "Coyote")
 		expect.equal(kill.level, 4)
@@ -78,7 +75,7 @@ return function(t)
 		hit(record, alice, 50)
 		Entities.restore(record)
 		hit(record, bob, 100)
-		expect.equal(names(kills()[1].killers), "Bob")
+		expect.equal(names(kills[1].killers), "Bob")
 		cleanup()
 	end)
 
@@ -86,24 +83,19 @@ return function(t)
 		local gone = { Name = "Gone", Parent = nil }
 		local record, kills, cleanup = creature({ type = "Coyote", name = "Lonely Coyote" })
 		hit(record, gone, 100)
-		expect.equal(#kills(), 0)
+		expect.equal(#kills, 0)
 		cleanup()
 	end)
 
-	t.test("practice targets, untyped records and NPC-only kills never pay", function()
+	t.test("practice targets and NPC-only kills never pay", function()
 		local dummy, dummyKills, cleanDummy = creature({ type = "StrawBandit", name = "Test Straw" })
 		hit(dummy, alice, 100)
-		expect.equal(#dummyKills(), 0)
+		expect.equal(#dummyKills, 0)
 		cleanDummy()
-
-		local untyped, untypedKills, cleanUntyped = creature({ name = "Test Stranger" })
-		hit(untyped, alice, 100)
-		expect.equal(#untypedKills(), 0)
-		cleanUntyped()
 
 		local npcKill, npcKills, cleanNpc = creature({ type = "Coyote", name = "Feud Coyote" })
 		hit(npcKill, nil, 100)
-		expect.equal(#npcKills(), 0)
+		expect.equal(#npcKills, 0)
 		cleanNpc()
 	end)
 
@@ -117,15 +109,15 @@ return function(t)
 			end,
 		})
 		hit(record, alice, 100) -- Alice fights only the first half
-		expect.equal(#kills(), 0)
+		expect.equal(#kills, 0)
 		phase = 2
 		Entities.restore(record, true)
 		hit(record, bob, 60)
 		hit(record, bob, 60)
 		hit(record, bob, 60) -- already down: no second kill
-		expect.equal(#kills(), 1)
-		expect.equal(names(kills()[1].killers), "Alice,Bob")
-		expect.equal(kills()[1].reward, "boss")
+		expect.equal(#kills, 1)
+		expect.equal(names(kills[1].killers), "Alice,Bob")
+		expect.equal(kills[1].reward, "boss")
 		cleanup()
 	end)
 
@@ -139,8 +131,22 @@ return function(t)
 		expect.equal(hit(record, bob, 30), record.maxHealth) -- can't be hurt while hidden
 		record.alive = true
 		hit(record, bob, 100)
-		expect.equal(names(kills()[1].killers), "Bob")
+		expect.equal(names(kills[1].killers), "Bob")
 		cleanup()
+	end)
+
+	t.test("name, level and rank come from the NpcTypes row unless given", function()
+		local record, _, cleanup = creature({ type = "Wolf", name = "Row Wolf" })
+		expect.equal(record.level, 10)
+		expect.equal(record.rank, "mob")
+		expect.equal(record.reward, "grind")
+		cleanup()
+		local plain = body()
+		local fromRow = Entities.add(plain, { type = "DireWolf", maxHealth = 50 })
+		expect.equal(fromRow.name, "Dire Wolf")
+		expect.equal(fromRow.reward, "miniboss")
+		Entities.remove(fromRow)
+		plain:Destroy()
 	end)
 
 	t.test("an unknown type is refused loudly", function()

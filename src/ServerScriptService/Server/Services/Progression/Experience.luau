@@ -17,12 +17,11 @@
 	                   mining, ...), priced at the player's own level.
 
 	The save section "progression" is { level, xp, renown }. The Player
-	attribute Level mirrors the level (Inventory's gear checks read it) and
-	the HUD bit "Level" gets { level, xp, xpMax, renown }: past the cap the
-	level stays 30 and the bar fills the next Renown level.
+	attribute Level mirrors the level (Inventory and vendors read it) and
+	the HUD bit "Level" gets { level, xp, xpMax, renown }, at most once a
+	frame: past the cap the level stays 30 and the bar fills Renown.
 
 	  Experience.award(player, source)  -> XP granted, or nil, "not loaded"
-	  Experience.level(player)          -> the level, or nil until the save is in
 
 	To build:
 	  [ ] XP boosts (the 2x XP pass, the XP Tonic) once monetization exists
@@ -43,26 +42,28 @@ Experience.Needs = { "Saves", "Entities", "UiBridge" }
 local SECTION = "progression"
 
 local services
-
-local function progressOf(player: Player): Levels.Progress?
-	local save = services.Saves.get(player)
-	return save and save[SECTION]
-end
+local showPending: { [Player]: true } = {}
 
 local function show(player: Player, progress: Levels.Progress)
-	player:SetAttribute("Level", progress.level)
+	if player:GetAttribute("Level") ~= progress.level then
+		player:SetAttribute("Level", progress.level)
+	end
 	services.UiBridge.set(player, "Level", Levels.hud(progress))
 end
 
--- Every Renown reward earned between `from` (exclusive) and `to`, in order.
-local function rewardsBetween(from: number, to: number): { Renown.Reward }
-	local found = {}
-	for _, reward in Renown.rewards do
-		if reward.renown > from and reward.renown <= to then
-			table.insert(found, reward)
-		end
+-- One HUD update a frame: a Brand that drops a whole pack pays once per kill.
+local function showSoon(player: Player)
+	if showPending[player] then
+		return
 	end
-	return found
+	showPending[player] = true
+	task.defer(function()
+		showPending[player] = nil
+		local save = services.Saves.get(player)
+		if save and player.Parent then
+			show(player, save[SECTION])
+		end
+	end)
 end
 
 local function celebrate(player: Player, progress: Levels.Progress, levelsGained: number, renownGained: number)
@@ -70,7 +71,7 @@ local function celebrate(player: Player, progress: Levels.Progress, levelsGained
 		services.UiBridge.moment(player, "LEVEL UP", `Level {progress.level}`)
 	end
 	if renownGained > 0 then
-		local rewards = rewardsBetween(progress.renown - renownGained, progress.renown)
+		local rewards = Renown.between(progress.renown - renownGained, progress.renown)
 		if #rewards == 0 then
 			services.UiBridge.moment(player, "RENOWN", `Renown {progress.renown}`)
 		end
@@ -81,23 +82,22 @@ local function celebrate(player: Player, progress: Levels.Progress, levelsGained
 	end
 end
 
-local function grant(player: Player, amount: number)
-	local save = services.Saves.get(player)
-	if save == nil or amount <= 0 then
+local function grant(player: Player, save: any, amount: number)
+	if amount <= 0 then
 		return
 	end
 	local progress, levelsGained, renownGained = Levels.add(save[SECTION], amount)
 	save[SECTION] = progress
 	services.Saves.dirty(player)
-	show(player, progress)
+	showSoon(player)
 	celebrate(player, progress, levelsGained, renownGained)
 end
 
 local function onKilled(kill: Entities.Kill)
 	for _, player in kill.killers do
-		local progress = progressOf(player)
-		if progress then
-			grant(player, Levels.forCreature(progress.level, kill.level, kill.reward))
+		local save = services.Saves.get(player)
+		if save then
+			grant(player, save, Levels.forCreature(save[SECTION].level, kill.level, kill.reward))
 		else
 			warn(`[Experience] {player.Name} got no XP for {kill.name}: their save isn't loaded`)
 		end
@@ -107,18 +107,13 @@ end
 function Experience.award(player: Player, source: string): (number?, string?)
 	assert(typeof(player) == "Instance" and player:IsA("Player"), "Experience.award: player must be a Player")
 	assert(ExperienceTable.sources[source] ~= nil, `Experience.award: no source '{source}' in Tables/Experience`)
-	local progress = progressOf(player)
-	if progress == nil then
+	local save = services.Saves.get(player)
+	if save == nil then
 		return nil, "not loaded"
 	end
-	local amount = Levels.forSource(progress.level, source)
-	grant(player, amount)
+	local amount = Levels.forSource(save[SECTION].level, source)
+	grant(player, save, amount)
 	return amount
-end
-
-function Experience.level(player: Player): number?
-	local progress = progressOf(player)
-	return progress and progress.level
 end
 
 function Experience.init(registry)

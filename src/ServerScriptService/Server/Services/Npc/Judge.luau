@@ -2709,10 +2709,7 @@ local function build()
 	model.Parent = folder
 
 	npc.record = services.Entities.add(model, {
-		name = row.name,
 		type = Judge.NPC_TYPE,
-		level = row.level,
-		rank = row.rank,
 		maxHealth = row.health,
 		shapes = Judge.HITBOXES,
 		-- The first half ends at zero health too; only the hall's is the kill.

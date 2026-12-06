@@ -117,10 +117,7 @@ local function build(spot)
 
 	local record
 	record = services.Entities.add(model, {
-		name = npcType.name,
 		type = spot.type,
-		level = npcType.level,
-		rank = npcType.rank,
 		maxHealth = npcType.health,
 		knockback = spot.knockback,
 		onDeath = function(dead)

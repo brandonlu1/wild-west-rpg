@@ -12,7 +12,7 @@
 	  Entities.weakPointAlong(r, p, d)  a weak point a shot finds just inside another box
 	  Entities.damage(record, n)     take health off; returns what is left
 	  Entities.restore(record, keepCredit?)  back to full health and alive
-	  Entities.heal(record)          back to full health, alive or not (a hidden creature stays hidden)
+	  Entities.heal(record, keepCredit?)     back to full health, alive or not (a hidden creature stays hidden)
 	  Entities.setMaxHealth(r, n)    a new most health, its share of health kept
 	  Entities.setTargetable(r, on)  hitboxes answer raycasts, or don't
 	  Entities.bodies()              every record's model, for raycasts to skip
@@ -27,8 +27,8 @@
 	keepCredit). On its final death (a creature with phases
 	says which with finalDeath) onKilled listeners get a Kill naming its
 	NpcTypes row, level, rank, reward tier and credited players. Practice
-	targets (reward "none"), records with no type and kills no player had a
-	hand in never fire it, so a listener can pay out without checking.
+	targets (reward "none") and kills no player had a hand in never fire
+	it, so a listener can pay out without checking.
 
 	Hitboxes are fixed boxes, not body parts (project rule), so every avatar
 	is the same size to hit. They are invisible parts in Workspace.Hitboxes,
@@ -60,7 +60,8 @@ export type Record = {
 	model: Model,
 	root: BasePart,
 	name: string,
-	type: string?, -- its row in Tables.NpcTypes; nil pays nothing when killed
+	type: string, -- its row in Tables.NpcTypes
+	reward: Experience.Tier?, -- what its kill pays; nil for practice targets, which keep no credit
 	level: number,
 	rank: string, -- "mob", "elite", "boss"
 	health: number,
@@ -122,14 +123,16 @@ local function hitbox(record: Record, name: string, shape): BasePart
 	return part
 end
 
--- info: name, level, maxHealth, and optionally type, rank, knockback, onDeath, onHit, armor, finalDeath and shapes.
+-- info: type (its NpcTypes row, which gives name, level and rank unless
+-- overridden), maxHealth, and optionally knockback, onDeath, onHit, armor,
+-- finalDeath and shapes.
 function Entities.add(
 	model: Model,
 	info: {
-		name: string,
-		type: string?,
-		level: number,
+		type: string,
 		maxHealth: number,
+		name: string?,
+		level: number?,
 		rank: string?,
 		knockback: number?,
 		onDeath: ((Record) -> ())?,
@@ -142,24 +145,22 @@ function Entities.add(
 		shapes: { { name: string, size: Vector3, offset: CFrame, weak: boolean? } }?,
 	}
 ): Record?
+	local row = NpcTypes[info.type]
+	assert(row, `Entities: no NpcTypes row '{info.type}'`)
 	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
 	if root == nil or not root:IsA("BasePart") then
 		return nil
-	end
-	if info.type == nil then
-		warn(`[Entities] {info.name} has no NpcTypes type: killing it pays nothing`)
-	else
-		assert(NpcTypes[info.type], `Entities: no NpcTypes row '{info.type}' for {info.name}`)
 	end
 	nextId += 1
 	local record: Record = {
 		id = nextId,
 		model = model,
 		root = root,
-		name = info.name,
+		name = info.name or row.name,
 		type = info.type,
-		level = info.level,
-		rank = info.rank or "mob",
+		reward = if row.reward == "none" then nil else row.reward,
+		level = info.level or row.level,
+		rank = info.rank or row.rank,
 		health = info.maxHealth,
 		maxHealth = info.maxHealth,
 		alive = true,
@@ -222,8 +223,8 @@ end
 
 -- After a final death: tells every listener who gets the kill.
 local function creditKill(record: Record)
-	local row = if record.type then NpcTypes[record.type] else nil
-	if row == nil or row.reward == "none" then
+	local reward = record.reward
+	if reward == nil then
 		return
 	end
 	local killers = {}
@@ -237,11 +238,11 @@ local function creditKill(record: Record)
 		return
 	end
 	local kill: Kill = {
-		type = record.type :: string,
+		type = record.type,
 		name = record.name,
 		level = record.level,
 		rank = record.rank,
-		reward = row.reward :: Experience.Tier, -- "none" returned above
+		reward = reward,
 		position = record.root.Position,
 		killers = killers,
 	}
@@ -252,11 +253,13 @@ end
 
 -- Takes `amount` health off, crediting record.lastHitBy (DamageChain sets it
 -- before each hit). Returns the health left; at zero the record is no longer alive.
+-- TODO: take the attacker as an argument once DamageChain (T03's) passes it;
+-- reading lastHitBy credits the last shooter for any other kind of damage.
 function Entities.damage(record: Record, amount: number): number
 	if not record.alive then
 		return record.health
 	end
-	if record.lastHitBy then
+	if record.reward and record.lastHitBy then
 		record.hurtBy[record.lastHitBy] = true
 	end
 	record.health = math.max(0, record.health - amount)
@@ -270,25 +273,24 @@ function Entities.damage(record: Record, amount: number): number
 	return record.health
 end
 
-local function fill(record: Record, keepCredit: boolean?)
+-- Back to full health, leaving `alive` as it is: a creature that heals
+-- while hidden (a tarantula in its burrow) stays out of reach. keepCredit:
+-- the next phase of the same fight (the Judge's hall), so whoever fought
+-- the first half shares the kill; otherwise a full heal starts a new fight.
+-- TODO: let setTargetable own "hidden" so restore can't unhide a creature;
+-- then heal folds into restore (Judge and Tarantulas each write alive today).
+function Entities.heal(record: Record, keepCredit: boolean?)
 	record.health = record.maxHealth
 	if not keepCredit then
-		table.clear(record.hurtBy) -- a full heal starts a new fight
+		table.clear(record.hurtBy)
 	end
 	record.model:SetAttribute("Health", record.health)
 end
 
--- Back to full health and alive. keepCredit: the next phase of the same
--- fight (the Judge's hall), so whoever fought the first half shares the kill.
+-- Back to full health and alive (see heal for keepCredit).
 function Entities.restore(record: Record, keepCredit: boolean?)
-	fill(record, keepCredit)
+	Entities.heal(record, keepCredit)
 	record.alive = true
-end
-
--- Back to full health, leaving `alive` as it is: a creature that heals
--- while hidden (a tarantula in its burrow) stays out of reach.
-function Entities.heal(record: Record)
-	fill(record)
 end
 
 -- A new most health, with the same share of it left (the snake boss grows

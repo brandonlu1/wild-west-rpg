@@ -28,6 +28,9 @@
         "RunUnitTest": {
           "$path": "dev/Tests/RunUnitTest.luau"
         },
+        "Expect": {
+          "$path": "dev/Tests/Expect.luau"
+        },
         "Cases": {
           "$path": "dev/Tests/Cases"
         }

@@ -4,9 +4,9 @@
 	Each live NPC keeps only its own state (health, position, target) and points
 	at its type here, so a hundred bandits share one copy of these numbers.
 
-	XP for a kill comes from level and reward tier: the tier's kills' worth
-	(Tables/Experience) at 10 + 3 x level (design p4). Tier "none" is a
-	practice target: its kills pay nothing (Server Entities.onKilled).
+	XP for a kill comes from level and reward tier (Tables/Experience,
+	design p4). Tier "none" is a practice target: its kills pay nothing
+	(Server Entities.onKilled).
 
 	Status: the test targets (Server TrainingDummies) and the Gunslinger
 	(Server Gunslingers) are here. Fill the rest from the bestiary on the

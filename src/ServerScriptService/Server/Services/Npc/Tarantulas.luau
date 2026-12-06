@@ -896,10 +896,7 @@ local function build(variant: string)
 	model.Parent = folder
 
 	npc.record = services.Entities.add(model, {
-		name = row.name,
 		type = kind.npcType,
-		level = row.level,
-		rank = row.rank,
 		maxHealth = row.health,
 		shapes = kind.hitboxes,
 		onHit = function(_record, _zone, amount)

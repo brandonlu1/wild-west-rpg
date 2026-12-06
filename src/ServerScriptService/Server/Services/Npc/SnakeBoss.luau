@@ -2456,10 +2456,7 @@ local function build()
 
 	baseHealth = row.health
 	npc.record = services.Entities.add(model, {
-		name = row.name,
 		type = SnakeBoss.NPC_TYPE,
-		level = row.level,
-		rank = row.rank,
 		maxHealth = math.round(baseHealth * SnakeBoss.healthShare(1)), -- (set for the players fighting it as it wakes: scaleHealth)
 		shapes = Body.HITBOXES,
 		-- Who hurts it is who the gun goes after (threat: gunTarget); damage to

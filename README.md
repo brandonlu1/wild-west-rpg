@@ -698,15 +698,16 @@ Rules it keeps:
 - **Everything else** is priced at the player's own level.
 - **Past 30** the level stays 30 and the bar fills Renown levels (360 kills'
   worth each, about an hour).
-- **Creatures** pass `type` (their NpcTypes key) to `Entities.add`. One with
-  phases passes `finalDeath`: the Judge's first half ends at zero health but
-  only the hall's is the kill.
+- **Creatures** pass `type` (their NpcTypes key) and `maxHealth` to
+  `Entities.add`; the row gives name, level and rank unless overridden. One
+  with phases passes `finalDeath`: the Judge's first half ends at zero health
+  but only the hall's is the kill. A creature that heals while hidden calls
+  `Entities.heal` (keeps it out of reach), not `restore`.
 
 For other services:
 
 ```lua
 services.Experience.award(player, "discovery")  -- a key of Tables/Experience.sources: XP granted, or nil, "not loaded"
-services.Experience.level(player)               -- nil until the save is in
 local stop = services.Entities.onKilled(function(kill)
 	-- kill = { type, name, level, rank, reward, position, killers = { Player } }
 end)
@@ -714,8 +715,9 @@ end)
 
 **Testing.** `dev/Tests/Cases/Experience_Test` (the curve against the design's
 pacing, the gap, the prices, Renown, repair) and `EntitiesKills_Test` (who
-gets a kill). Both run outside Studio with Lune:
-`lune run tools/tests/run_case.luau Experience_Test` from the repo root.
+gets a kill). Cases that need no running game also run outside Studio with
+Lune: `lune run tools/tests/run_case.luau Experience_Test` from the repo
+root. Both runners share the assertions in `dev/Tests/Expect`.
 
 **Not built yet:**
 

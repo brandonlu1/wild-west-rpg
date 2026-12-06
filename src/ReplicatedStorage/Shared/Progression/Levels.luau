@@ -86,9 +86,10 @@ function Levels.add(progress: Progress, amount: number): (Progress, number, numb
 	return { level = level, xp = xp, renown = renown }, level - progress.level, renown - progress.renown
 end
 
-local function whole(value: any, default: number, low: number, high: number): number
+-- A whole number in [low, high]; anything else (wrong type, NaN) is low.
+local function whole(value: any, low: number, high: number): number
 	if type(value) ~= "number" or value ~= value then
-		return default
+		return low
 	end
 	return math.clamp(math.floor(value), low, high)
 end
@@ -100,9 +101,9 @@ function Levels.repair(raw: any): Progress
 		return Levels.fresh()
 	end
 	local progress = {
-		level = whole(raw.level, 1, 1, CAP),
-		xp = whole(raw.xp, 0, 0, MAX_WHOLE),
-		renown = whole(raw.renown, 0, 0, MAX_WHOLE),
+		level = whole(raw.level, 1, CAP),
+		xp = whole(raw.xp, 0, MAX_WHOLE),
+		renown = whole(raw.renown, 0, MAX_WHOLE),
 	}
 	return (Levels.add(progress, 0))
 end

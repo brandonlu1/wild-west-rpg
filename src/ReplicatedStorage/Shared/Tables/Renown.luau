@@ -5,8 +5,8 @@
 	cosmetics aren't built yet, so nothing is handed out. The names are
 	placeholders until the user picks the real list.
 
-	  Renown.rewards           every reward, by Renown level, ascending
-	  Renown.at(renownLevel)   the reward at that Renown level, or nil
+	  Renown.rewards              every reward, by Renown level, ascending
+	  Renown.between(from, to)    the rewards past Renown `from` up to `to`, in order
 ]]
 
 export type Reward = {
@@ -28,17 +28,18 @@ local rewards: { Reward } = {
 	{ renown = 20, kind = "title", name = "Legend of the Territory" },
 }
 
-local byRenown: { [number]: Reward } = {}
-for _, reward in rewards do
-	byRenown[reward.renown] = reward
-end
-
 local Renown = {}
 
 Renown.rewards = rewards
 
-function Renown.at(renownLevel: number): Reward?
-	return byRenown[renownLevel]
+function Renown.between(from: number, to: number): { Reward }
+	local found = {}
+	for _, reward in rewards do
+		if reward.renown > from and reward.renown <= to then
+			table.insert(found, reward)
+		end
+	end
+	return found
 end
 
 return Renown

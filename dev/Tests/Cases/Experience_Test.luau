@@ -11,7 +11,6 @@ return function(t)
 	local expect = t.expect
 
 	local CAP = Experience.CAP
-	local KILLS_A_MINUTE = 6 -- the design's pacing assumption
 
 	-- Hours of play from level 1 to `level` at the design's pace.
 	local function hoursTo(level: number): number
@@ -19,7 +18,7 @@ return function(t)
 		for l = 1, level - 1 do
 			kills += Levels.toNext(l) / Levels.killWorth(l)
 		end
-		return kills / KILLS_A_MINUTE / 60
+		return kills / Experience.KILLS_PER_MINUTE / 60
 	end
 
 	t.test("an enemy is worth 10 + 3 x its level", function()
@@ -161,9 +160,17 @@ return function(t)
 			expect.truthy(reward.renown > last)
 			expect.truthy(reward.kind == "title" or reward.kind == "cosmetic")
 			expect.truthy(#reward.name > 0)
-			expect.equal(Renown.at(reward.renown), reward)
 			last = reward.renown
 		end
-		expect.equal(Renown.at(last + 1), nil)
+	end)
+
+	t.test("Renown.between lists the rewards crossed, in order, none twice", function()
+		local first, second = Renown.rewards[1], Renown.rewards[2]
+		local crossed = Renown.between(first.renown - 1, second.renown)
+		expect.equal(#crossed, 2)
+		expect.equal(crossed[1], first)
+		expect.equal(crossed[2], second)
+		expect.equal(#Renown.between(second.renown, second.renown), 0)
+		expect.equal(#Renown.between(1000, 2000), 0)
 	end)
 end

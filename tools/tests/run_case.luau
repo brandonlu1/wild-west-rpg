@@ -3,7 +3,8 @@
 	cases that need no running game (plain rules; simple Instances work too).
 	`game:GetService` maps ReplicatedStorage and ServerScriptService to src/;
 	Players, Workspace and RunService are stand-ins. Same t.test / t.expect as
-	dev/Tests/RunUnitTest, so a case passes here and in Studio alike.
+	dev/Tests/RunUnitTest (both use dev/Tests/Expect), so a case passes here
+	and in Studio alike.
 
 	From the repo root, with Lune 0.10.5 (github.com/lune-org/lune releases):
 	  lune run tools/tests/run_case.luau Experience_Test
@@ -25,7 +26,6 @@ local SERVICES = {
 }
 
 local cache = {}
-local proxyFor
 
 -- fs yields, and metamethods can't: index every file and folder up front.
 local files, dirs = {}, {}
@@ -60,13 +60,9 @@ local function parentOf(path)
 	return string.match(path, "^(.*)/[^/]+$")
 end
 
-local function childPath(path, name)
-	return path .. "/" .. name -- an init.luau module's children sit in its own folder
-end
-
 local loadModule
 
-proxyFor = function(path)
+local function proxyFor(path)
 	local proxy = {}
 	local name = string.match(path, "([^/]+)$")
 	return setmetatable(proxy, {
@@ -77,13 +73,13 @@ proxyFor = function(path)
 				return name
 			elseif key == "FindFirstChild" or key == "WaitForChild" then
 				return function(_, child)
-					local p = childPath(path, child)
+					local p = path .. "/" .. child
 					return if exists(p) then proxyFor(p) else nil
 				end
 			elseif key == "__path" then
 				return path
 			end
-			local p = childPath(path, key)
+			local p = path .. "/" .. key
 			if not exists(p) then
 				error("no " .. p, 2)
 			end
@@ -92,7 +88,7 @@ proxyFor = function(path)
 	})
 end
 
-local Players = { PlayerRemoving = { Connect = function() end }, PlayerAdded = { Connect = function() end } }
+local Players = { PlayerRemoving = { Connect = function() end } }
 local Workspace = roblox.Instance.new("Folder")
 local RunService = { IsStudio = function() return true end, IsServer = function() return true end, IsClient = function() return false end }
 local game = {
@@ -104,7 +100,7 @@ local game = {
 		elseif name == "Workspace" then
 			return Workspace
 		elseif name == "RunService" then
-			return RunService
+			return RunService -- Shared/Movement reads it at load
 		end
 		error("harness has no service " .. name)
 	end,
@@ -145,27 +141,7 @@ loadModule = function(path)
 	return result
 end
 
--- The same t API as dev/Tests/RunUnitTest.
-local expect = {}
-local function fmt(v) return if type(v) == "string" then string.format("%q", v) else tostring(v) end
-function expect.equal(a, e) if a ~= e then error(string.format("expected %s, got %s", fmt(e), fmt(a)), 2) end end
-function expect.truthy(v) if not v then error("expected truthy, got " .. fmt(v), 2) end end
-function expect.falsy(v) if v then error("expected falsy, got " .. fmt(v), 2) end end
-function expect.near(a, e, tol)
-	tol = tol or 1e-6
-	if type(a) ~= "number" or math.abs(a - e) > tol then error(string.format("expected %s within %s of %s", fmt(a), fmt(tol), fmt(e)), 2) end
-end
-function expect.throws(fn) local ok, err = pcall(fn) if ok then error("expected the function to throw", 2) end return err end
-function expect.deepEqual(a, b)
-	local function eq(x, y)
-		if x == y then return true end
-		if type(x) ~= "table" or type(y) ~= "table" then return false end
-		for k, v in pairs(x) do if not eq(v, y[k]) then return false end end
-		for k in pairs(y) do if x[k] == nil then return false end end
-		return true
-	end
-	if not eq(a, b) then error("tables are not deeply equal", 2) end
-end
+local expect = loadModule(root .. "/dev/Tests/Expect")
 
 local passed, failed = 0, 0
 local t = { expect = expect }
