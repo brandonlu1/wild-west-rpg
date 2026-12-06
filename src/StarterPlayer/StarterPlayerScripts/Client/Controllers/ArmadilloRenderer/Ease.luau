@@ -22,4 +22,17 @@ function Ease.window(t: number, a: number, b: number, c: number, d: number): num
 	return 1
 end
 
+local BOUNCE_TIME = 0.7 -- seconds a heavy landing takes to settle
+local BOUNCE_DAMP = 7 -- how fast it dies away (per second)
+local BOUNCE_RATE = 16 -- radians a second it swings through
+
+-- A heavy landing `since` seconds after it: sinking in hard (up to about
+-- 0.55), back up a little past rest, settled; 0 before and after.
+function Ease.bounce(since: number): number
+	if since < 0 or since > BOUNCE_TIME then
+		return 0
+	end
+	return math.exp(-BOUNCE_DAMP * since) * math.sin(BOUNCE_RATE * since)
+end
+
 return Ease

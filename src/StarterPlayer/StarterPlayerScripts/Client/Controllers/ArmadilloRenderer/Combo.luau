@@ -12,8 +12,10 @@
 	  - the turn runs up the body: the hips lead, the spine, chest, neck and
 	    shoulder follow, the claws land on the beat, and the forearm, paw
 	    and tail trail behind it (LEADS), so the arm drags and whips through
-	  - the head and tail swing against the body to balance it
-	  - its jaw snaps open on each strike
+	  - each strike steps in: the feet move (Feet) and the legs take the
+	    weight, so the spine bends little and the head stays up (Gaze)
+	  - the tail swings against the body to balance it
+	  - its jaw snaps open on each strike, and it sinks into the landing
 	Strikes land when Shared Monsters/Armadillo comboHits says (the
 	server's timing), so the claws meet the hit.
 
@@ -28,6 +30,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local ArmadilloMesh = require(ReplicatedStorage.Shared.Tables.ArmadilloMesh)
 local Ease = require(script.Parent.Ease)
+local Limb = require(script.Parent.Limb)
 
 local Combo = {}
 
@@ -37,10 +40,12 @@ local smoothstep = Ease.smoothstep
 type Turn = { number } -- x, y, z radians
 type Pose = { [string]: Turn } -- by bone; "body" = the whole body's offset (studs: x, y, z)
 
--- Seconds each part runs ahead of the beat (negative: behind it). The hips
--- and the weight lead each strike, the claws land on it, the forearm, paw
--- and tail trail after.
+-- Seconds each part runs ahead of the beat (negative: behind it). The feet
+-- and hips lead each strike, the claws land on it, the forearm, paw and
+-- tail trail after.
 local LEADS: { [string]: number } = {
+	stepL = 0.2,
+	stepR = 0.2,
 	Hips = 0.09,
 	Spine = 0.06,
 	Chest = 0.04,
@@ -53,10 +58,6 @@ local LEADS: { [string]: number } = {
 	UpperArmR = 0,
 	ForearmR = -0.03,
 	PawR = -0.05,
-	ThighL = 0.09,
-	ThighR = 0.09,
-	ShinL = 0.07,
-	ShinR = 0.07,
 	Tail1 = -0.04,
 	Tail2 = -0.08,
 	Tail3 = -0.12,
@@ -65,178 +66,165 @@ local LEADS: { [string]: number } = {
 	body = 0.06,
 }
 
--- The key poses.
+-- Not turns: where the body is ("body") and where each foot stands
+-- ("stepL", "stepR"), studs in the ground's frame from rest (forward -Z).
+local OFFSETS = { body = true, stepL = true, stepR = true }
+
+-- The key poses. The spine bends little; the hips twist and drive and the
+-- legs carry the weight (Feet bends them to the planted feet).
 local POSES: { [string]: Pose } = {
 	rest = {},
-	-- Coiled for the rake: weight back on the right leg, body turned left
-	-- side back, claws drawn out and back, head held on its target, tail
-	-- swung the other way.
+	-- Coiled for the rake: the right foot back to brace, weight sunk back
+	-- onto it, the hips turned left side back, claws drawn up and back, the
+	-- tail swung the other way.
 	coil = {
-		Hips = { 0, 0.22, 0 },
-		Spine = { 0.05, 0.2, 0.04 },
-		Chest = { 0.1, 0.25, 0.06 },
-		Neck = { 0, -0.25, 0 },
-		Head = { -0.05, -0.2, 0 },
-		UpperArmL = { -0.4, 0.7, -1.15 },
+		Hips = { 0, 0.32, 0 },
+		Spine = { 0.04, 0.18, 0.04 },
+		Chest = { 0.06, 0.22, 0.06 },
+		Neck = { 0, -0.15, 0 },
+		UpperArmL = { -0.2, 0.8, -1.5 },
 		ForearmL = { 0.7, 0, 0 },
 		PawL = { 0.3, 0, 0 },
-		ThighR = { 0.2, 0, 0 },
-		ShinR = { -0.3, 0, 0 },
-		ThighL = { -0.1, 0, 0 },
 		Tail1 = { 0, -0.25, 0 },
 		Tail2 = { 0, -0.2, 0 },
 		Tail3 = { 0, -0.2, 0 },
-		body = { 0.3, -0.7, 0.7 },
+		body = { 0.4, -0.9, 0.9 },
+		stepR = { 0.5, 0, 1.2 },
 	},
-	-- The rake lands: weight thrown forward onto the left leg, the body
-	-- uncoiled past square, claws through the front, jaw open.
+	-- The rake lands: the left foot stamped forward, weight thrown low onto
+	-- it, the hips driven round past square, claws down across the front.
 	rake = {
-		Hips = { -0.08, -0.28, 0 },
-		Spine = { -0.1, -0.25, -0.03 },
-		Chest = { -0.12, -0.3, -0.05 },
-		Neck = { 0, 0.15, 0 },
-		Head = { -0.05, 0.1, 0 },
+		Hips = { -0.05, -0.42, 0 },
+		Spine = { -0.06, -0.22, -0.03 },
+		Chest = { -0.08, -0.24, -0.05 },
+		Neck = { 0, 0.1, 0 },
 		Jaw = { -0.45, 0, 0 },
 		UpperArmL = { 0.9, -1.0, -0.6 },
 		ForearmL = { 0.15, 0, 0 },
 		PawL = { -0.2, 0, 0 },
-		ThighL = { 0.35, 0, 0 },
-		ShinL = { -0.2, 0, 0 },
-		ThighR = { -0.25, 0, 0 },
 		Tail1 = { 0, 0.3, 0 },
 		Tail2 = { 0, 0.25, 0 },
 		Tail3 = { 0, 0.25, 0 },
-		body = { -0.3, -0.9, -1.3 },
+		body = { -0.3, -1.3, -1.8 },
+		stepL = { -0.5, 0, -2.8 },
+		stepR = { 0.5, 0, 1.2 },
 	},
 	-- Followed through: the claws carried on across, held a moment.
 	rakeThrough = {
-		Hips = { -0.06, -0.3, 0 },
-		Spine = { -0.08, -0.28, -0.04 },
-		Chest = { -0.1, -0.32, -0.06 },
-		Neck = { 0, 0.2, 0 },
-		Head = { 0, 0.15, 0 },
+		Hips = { -0.04, -0.46, 0 },
+		Spine = { -0.05, -0.25, -0.04 },
+		Chest = { -0.07, -0.27, -0.06 },
+		Neck = { 0, 0.15, 0 },
 		Jaw = { -0.3, 0, 0 },
 		UpperArmL = { 0.7, -1.45, -0.5 },
 		ForearmL = { 0.35, 0, 0 },
-		ThighL = { 0.3, 0, 0 },
-		ShinL = { -0.2, 0, 0 },
-		ThighR = { -0.2, 0, 0 },
 		Tail1 = { 0, 0.4, 0 },
 		Tail2 = { 0, 0.35, 0 },
 		Tail3 = { 0, 0.3, 0 },
-		body = { -0.2, -0.8, -1.4 },
+		body = { -0.2, -1.2, -1.9 },
+		stepL = { -0.5, 0, -2.8 },
+		stepR = { 0.5, 0, 1.2 },
 	},
-	-- Coiled the other way for the backhand: turned right side back, claws
-	-- drawn across to the right and up.
+	-- Coiled the other way for the backhand: hips turned right side back,
+	-- claws drawn across to the right and up, still on the front foot.
 	backCoil = {
-		Hips = { 0, -0.4, 0 },
-		Spine = { 0.05, -0.38, -0.04 },
-		Chest = { 0.1, -0.45, -0.06 },
-		Neck = { 0, 0.3, 0 },
-		Head = { -0.05, 0.25, 0 },
+		Hips = { 0, -0.45, 0 },
+		Spine = { 0.04, -0.3, -0.04 },
+		Chest = { 0.06, -0.35, -0.06 },
+		Neck = { 0, 0.2, 0 },
 		UpperArmL = { 0.4, -1.6, -0.9 },
 		ForearmL = { 0.8, 0, 0 },
 		PawL = { 0.3, 0, 0 },
-		ThighL = { 0.25, 0, 0 },
-		ShinL = { -0.3, 0, 0 },
 		Tail1 = { 0, 0.35, 0 },
 		Tail2 = { 0, 0.3, 0 },
-		body = { -0.2, -0.7, -1.1 },
+		body = { -0.3, -1.0, -1.2 },
+		stepL = { -0.5, 0, -2.8 },
+		stepR = { 0.5, 0, 1.2 },
 	},
-	-- The backhand lands: a step in with the right leg, turned through to the left.
+	-- The backhand lands: a long step in with the right foot (the server
+	-- moves it COMBO.step forward too), turned through to the left.
 	backhand = {
-		Hips = { -0.06, 0.3, 0 },
-		Spine = { -0.08, 0.28, 0.03 },
-		Chest = { -0.1, 0.35, 0.05 },
-		Neck = { 0, -0.2, 0 },
-		Head = { -0.05, -0.15, 0 },
+		Hips = { -0.05, 0.42, 0 },
+		Spine = { -0.06, 0.22, 0.03 },
+		Chest = { -0.08, 0.26, 0.05 },
+		Neck = { 0, -0.15, 0 },
 		Jaw = { -0.45, 0, 0 },
 		UpperArmL = { 0.85, 0.95, -1.0 },
 		ForearmL = { 0.1, 0, 0 },
 		PawL = { -0.2, 0, 0 },
-		ThighR = { 0.35, 0, 0 },
-		ShinR = { -0.2, 0, 0 },
-		ThighL = { -0.2, 0, 0 },
 		Tail1 = { 0, -0.35, 0 },
 		Tail2 = { 0, -0.3, 0 },
 		Tail3 = { 0, -0.25, 0 },
-		body = { 0.2, -0.9, -1.6 },
+		body = { 0.3, -1.3, -0.9 },
+		stepL = { -0.5, 0, 0.2 },
+		stepR = { 0.6, 0, -1.8 },
 	},
 	backThrough = {
-		Hips = { -0.05, 0.3, 0 },
-		Spine = { -0.06, 0.3, 0.04 },
-		Chest = { -0.08, 0.36, 0.06 },
-		Neck = { 0, -0.25, 0 },
+		Hips = { -0.04, 0.46, 0 },
+		Spine = { -0.05, 0.25, 0.04 },
+		Chest = { -0.07, 0.28, 0.06 },
+		Neck = { 0, -0.2, 0 },
 		Jaw = { -0.25, 0, 0 },
 		UpperArmL = { 0.6, 1.25, -1.15 },
 		ForearmL = { 0.3, 0, 0 },
-		ThighR = { 0.3, 0, 0 },
-		ShinR = { -0.2, 0, 0 },
-		ThighL = { -0.15, 0, 0 },
 		Tail1 = { 0, -0.4, 0 },
 		Tail2 = { 0, -0.35, 0 },
-		body = { 0.2, -0.8, -1.6 },
+		body = { 0.3, -1.2, -1.0 },
+		stepL = { -0.5, 0, 0.2 },
+		stepR = { 0.6, 0, -1.8 },
 	},
-	-- Reared up, arched back, the claws high over its head, jaw wide.
+	-- Reared up in a wide stance, arched back, the claws high over its head, jaw wide.
 	raise = {
-		Hips = { 0.12, 0, 0 },
-		Spine = { 0.18, 0, 0 },
-		Chest = { 0.25, 0, 0 },
-		Neck = { 0.15, 0, 0 },
-		Head = { 0.2, 0, 0 },
+		Hips = { 0.1, 0, 0 },
+		Spine = { 0.15, 0, 0 },
+		Chest = { 0.2, 0, 0 },
+		Neck = { 0.1, 0, 0 },
+		Head = { 0.15, 0, 0 },
 		Jaw = { -0.6, 0, 0 },
 		UpperArmL = { 2.3, 0.1, -0.5 },
 		ForearmL = { 0.5, 0, 0 },
-		ThighL = { -0.1, 0, 0 },
-		ThighR = { -0.1, 0, 0 },
 		Tail1 = { -0.25, 0, 0 },
 		Tail2 = { -0.2, 0, 0 },
-		body = { 0, 0.5, 0.6 },
+		body = { 0, 0.3, 0.6 },
+		stepL = { -1.0, 0, -0.6 },
+		stepR = { 1.0, 0, -0.6 },
 	},
-	-- Slammed down with all its weight: folded over, claws into the sand.
+	-- Slammed down with all its weight: dropped into a deep squat, the
+	-- claws driven into the sand ahead (Arms), the head up on its target.
 	slam = {
-		Hips = { -0.15, 0, 0 },
-		Spine = { -0.3, 0, 0 },
-		Chest = { -0.42, 0, 0 },
-		Neck = { -0.2, 0, 0 },
-		Head = { -0.1, 0, 0 },
+		Hips = { -0.1, 0, 0 },
+		Spine = { -0.18, 0, 0 },
+		Chest = { -0.22, 0, 0 },
+		Neck = { 0.05, 0, 0 },
 		Jaw = { -0.5, 0, 0 },
-		UpperArmL = { -0.3, 0, -0.3 },
-		ForearmL = { -0.1, 0, 0 },
-		ThighL = { 0.45, 0, 0 },
-		ThighR = { 0.45, 0, 0 },
-		ShinL = { -0.5, 0, 0 },
-		ShinR = { -0.5, 0, 0 },
+		UpperArmL = { 0.9, 0, -0.3 },
+		ForearmL = { 0.1, 0, 0 },
 		Tail1 = { 0.3, 0, 0 },
 		Tail2 = { 0.25, 0, 0 },
-		body = { 0, -1.6, -1.6 },
+		body = { 0, -2.3, -1.2 },
+		stepL = { -1.0, 0, -0.6 },
+		stepR = { 1.0, 0, -0.6 },
 	},
 	slamLow = {
-		Hips = { -0.12, 0, 0 },
-		Spine = { -0.26, 0, 0 },
-		Chest = { -0.36, 0, 0 },
-		Neck = { -0.15, 0, 0 },
+		Hips = { -0.08, 0, 0 },
+		Spine = { -0.15, 0, 0 },
+		Chest = { -0.18, 0, 0 },
 		Jaw = { -0.2, 0, 0 },
-		UpperArmL = { -0.2, 0, -0.3 },
-		ThighL = { 0.4, 0, 0 },
-		ThighR = { 0.4, 0, 0 },
-		ShinL = { -0.45, 0, 0 },
-		ShinR = { -0.45, 0, 0 },
-		body = { 0, -1.4, -1.6 },
+		UpperArmL = { 0.8, 0, -0.3 },
+		body = { 0, -2.0, -1.1 },
+		stepL = { -1.0, 0, -0.6 },
+		stepR = { 1.0, 0, -0.6 },
 	},
 }
 
--- The same pose for the other side: left and right swapped, turns about Y and Z reversed.
+-- The same pose for the other side: left and right swapped, turns about Y
+-- and Z reversed, offsets across X.
 local function mirror(pose: Pose): Pose
 	local out: Pose = {}
 	for part, turn in pose do
-		if part == "body" then
-			out.body = { -turn[1], turn[2], turn[3] }
-		else
-			local last = string.sub(part, -1)
-			local name = if last == "L" then string.sub(part, 1, -2) .. "R" elseif last == "R" then string.sub(part, 1, -2) .. "L" else part
-			out[name] = { turn[1], -turn[2], -turn[3] }
-		end
+		local last = string.sub(part, -1)
+		local name = if last == "L" then string.sub(part, 1, -2) .. "R" elseif last == "R" then string.sub(part, 1, -2) .. "L" else part
+		out[name] = if OFFSETS[part] then { -turn[1], turn[2], turn[3] } else { turn[1], -turn[2], -turn[3] }
 	end
 	return out
 end
@@ -245,24 +233,37 @@ end
 local function bothArms(pose: Pose): Pose
 	local out: Pose = table.clone(pose)
 	for part, turn in mirror(pose) do
-		if string.sub(part, -1) == "R" then
+		if not OFFSETS[part] and string.sub(part, -1) == "R" then
 			out[part] = turn
 		end
 	end
 	return out
 end
 
--- Bare-handed (the cannon thrown): a rake with each hand in turn, the
--- left's follow-through already the right's coil, and both fists slammed down.
-POSES.coilR = mirror(POSES.coil)
-POSES.rakeR = mirror(POSES.rake)
-POSES.rakeThroughR = mirror(POSES.rakeThrough)
+-- The other hand's strike on the feet of `like`: it keeps stepping forward
+-- through the combo instead of shuffling back to swap feet.
+local function otherHand(pose: Pose, like: Pose): Pose
+	local out = mirror(pose)
+	out.stepL, out.stepR = like.stepL, like.stepR
+	return out
+end
+
+-- Bare-handed (the cannon thrown): a rake with each hand in turn, and both fists slammed down.
+POSES.coilR = otherHand(POSES.coil, POSES.backCoil)
+POSES.rakeR = otherHand(POSES.rake, POSES.backhand)
+POSES.rakeThroughR = otherHand(POSES.rakeThrough, POSES.backThrough)
 POSES.raise2 = bothArms(POSES.raise)
 POSES.slam2 = bothArms(POSES.slam)
 POSES.slamLow2 = bothArms(POSES.slamLow)
 
 -- Which poses are strikes: the move into them accelerates (snaps into the hit).
 local STRIKES = { rake = true, backhand = true, slam = true, rakeR = true, slam2 = true }
+
+local STRIKE_SINK = 0.45 -- studs it sinks into each strike as it lands (Ease.bounce) ...
+local SLAM_SINK = 0.9 -- ... and into the slam
+local STRIKE_SHUDDER = 0.06 -- radians its chest shudders with it
+local SLAM_PAW = Vector3.new(2.8, 2.4, -9.5) -- where the slam drives the right wrist (ground frame; the left's mirrored)
+local TREMBLE = 0.015 -- radians it trembles holding the claws up for the slam
 
 type Key = { t: number, pose: string }
 
@@ -307,23 +308,61 @@ local function sample(keys: { Key }, part: string, t: number): Turn
 	return POSES[keys[#keys].pose][part] or ZERO
 end
 
+local function vector(turn: Turn): Vector3
+	return Vector3.new(turn[1], turn[2], turn[3])
+end
+
 export type Add = (name: string, turn: CFrame) -> ()
 
+export type ComboPose = {
+	body: CFrame, -- the whole body's offset
+	steps: { L: Vector3, R: Vector3 }, -- where each foot stands (Feet)
+	paws: { L: Vector3?, R: Vector3? }, -- the slam: where the wrists are driven (ground frame) ...
+	grip: number, -- ... this much (0..1)
+}
+
 -- Its pose `t` seconds into a combo of `count` strikes, the slam held `hold`
--- (`armed`: the cannon under its arm; else both hands): turns through `add`,
--- and the whole body's offset.
-function Combo.pose(add: Add, t: number, count: number, hold: number, armed: boolean): CFrame
+-- (`armed`: the cannon under its arm; else both hands): turns through
+-- `add`, where the body and feet go, and the claws in the sand.
+function Combo.pose(add: Add, t: number, count: number, hold: number, armed: boolean, now: number): ComboPose
 	local keys = timeline(count, hold, armed)
 	for part, lead in LEADS do
-		if part ~= "body" then
+		if not OFFSETS[part] then
 			local turn = sample(keys, part, t + lead)
 			if turn[1] ~= 0 or turn[2] ~= 0 or turn[3] ~= 0 then
 				add(part, CFrame.Angles(turn[1], turn[2], turn[3]))
 			end
 		end
 	end
-	local body = sample(keys, "body", t + LEADS.body)
-	return CFrame.new(body[1], body[2], body[3])
+	local body = vector(sample(keys, "body", t + LEADS.body))
+
+	-- Each strike lands with its weight: the body sinks in and settles, the chest shudders.
+	local hits = Armadillo.comboHits(count, hold)
+	for i, at in hits do
+		local bounce = Ease.bounce(t - at)
+		if bounce ~= 0 then
+			body -= Vector3.new(0, (if i == 3 then SLAM_SINK else STRIKE_SINK) * bounce, 0)
+			add("Chest", CFrame.Angles(-STRIKE_SHUDDER * bounce, 0, 0))
+		end
+	end
+
+	-- Straining, the claws held up for the slam: a tremble through the chest and arms.
+	local grip = 0
+	if count >= 3 then
+		local strain = Ease.window(t, hits[2] + CO.raise, hits[2] + CO.raise + 0.1, hits[3] - 0.1, hits[3] - 0.05)
+		if strain > 0 then
+			add("Chest", CFrame.Angles(TREMBLE * math.sin(now * 33) * strain, 0, TREMBLE * math.sin(now * 29) * strain))
+			add("UpperArmL", CFrame.Angles(2 * TREMBLE * math.sin(now * 37) * strain, 0, 0))
+			add("UpperArmR", CFrame.Angles(2 * TREMBLE * math.sin(now * 41) * strain, 0, 0))
+		end
+		grip = Ease.window(t, hits[3] - 0.04, hits[3], hits[3] + 0.35, hits[3] + 0.6)
+	end
+	return {
+		body = CFrame.new(body),
+		steps = { L = vector(sample(keys, "stepL", t + LEADS.stepL)), R = vector(sample(keys, "stepR", t + LEADS.stepR)) },
+		paws = { L = Vector3.new(-SLAM_PAW.X, SLAM_PAW.Y, SLAM_PAW.Z), R = if armed then nil else SLAM_PAW },
+		grip = grip,
+	}
 end
 
 -- The right arm free of the cannon: turned from holding it to hang as the
@@ -339,17 +378,8 @@ local function mirrorX(v: Vector3): Vector3
 	return Vector3.new(-v.X, v.Y, v.Z)
 end
 
-local function between(from: Vector3, to: Vector3): CFrame
-	local axis = from:Cross(to)
-	local s = axis.Magnitude
-	if s < 1e-6 then
-		return CFrame.identity
-	end
-	return CFrame.fromAxisAngle(axis / s, math.atan2(s, from:Dot(to)))
-end
-
-local FREE_UPPER = between(boneDir("UpperArmR"), mirrorX(boneDir("UpperArmL")))
-local FREE_FORE = between(FREE_UPPER:VectorToWorldSpace(boneDir("ForearmR")), mirrorX(boneDir("ForearmL")))
+local FREE_UPPER = Limb.between(boneDir("UpperArmR"), mirrorX(boneDir("UpperArmL")))
+local FREE_FORE = Limb.between(FREE_UPPER:VectorToWorldSpace(boneDir("ForearmR")), mirrorX(boneDir("ForearmL")))
 
 -- `share` (0..1) of the way from holding the cannon to hanging free. Added
 -- after the pose's own turns of that arm, so they turn the free arm.

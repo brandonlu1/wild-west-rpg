@@ -239,12 +239,12 @@ Armadillo.CRASH = {
 -- User, 2026-12-05: "i would like him to be sitting down after he gets dizzy".
 Armadillo.DAZED = {
 	duration = 4.6, -- out of the ball, reeling, sitting dazed, the head shake, up again
-	open = 0.35, -- popping out of the ball
+	open = 0.6, -- unrolling out of the ball
 	reel = 0.9, -- staggering on its feet before it sits
 	sit = 0.35, -- dropping onto its rump
 	shake = 0.7, -- shaking its head clear, still sitting ...
 	rise = 0.6, -- ... then pushing itself back up
-	drop = 2.4, -- studs its body drops as it sits (its hitboxes go too)
+	drop = 3.3, -- studs its body drops as it sits, onto the back of its shell (its hitboxes go too)
 	back = 0.8, -- studs it sits back
 }
 

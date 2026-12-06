@@ -20,13 +20,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local ArmadilloMesh = require(ReplicatedStorage.Shared.Tables.ArmadilloMesh)
 local Ease = require(script.Parent.Ease)
+local Limb = require(script.Parent.Limb)
 
 local Cannon = {}
 
 local MESH = ArmadilloMesh :: any
 local S = Armadillo.SCALE
 local C = Armadillo.CANNON
-local UP = Vector3.yAxis
 local smoothstep, window = Ease.smoothstep, Ease.window
 
 -- Shares of the load (0 as it reaches for a ball, 1 levelled again).
@@ -151,14 +151,10 @@ function Cannon.punchAt(i: number, count: number): number
 	return Armadillo.loadAt(i, count) + Armadillo.loadTime(count) * (LOAD.punch[1] + LOAD.punch[2]) / 2
 end
 
--- The cannon's kick, about its clamp (the model's frame, before the torso's move).
-function Cannon.gunFrame(kick: number): CFrame
-	return CFrame.new(CLAMP) * CFrame.Angles(kick, 0, 0) * CFrame.new(-CLAMP)
-end
-
--- How much of the cannon's kick is on it (0..1): its stumble back follows this.
-function Cannon.kickShare(pose: Pose): number
-	return pose.gun / GUN_KICK
+-- The cannon turned in its arm about its clamp (the model's frame, before
+-- the torso's move): `pitch` radians muzzle up (its kick), `yaw` to the left.
+function Cannon.gunFrame(pitch: number, yaw: number?): CFrame
+	return CFrame.new(CLAMP) * CFrame.Angles(pitch, yaw or 0, 0) * CFrame.new(-CLAMP)
 end
 
 function Cannon.isGun(pieceName: string): boolean
@@ -175,50 +171,34 @@ function Cannon.fuse(torsoMove: CFrame, gun: CFrame): Vector3
 	return torsoMove * gun * FUSE
 end
 
--- The turn that takes direction `from` onto `to` (both unit).
-local function between(from: Vector3, to: Vector3): CFrame
-	local axis = from:Cross(to)
-	local s = axis.Magnitude
-	if s < 1e-6 then
-		return CFrame.identity
-	end
-	return CFrame.fromAxisAngle(axis / s, math.atan2(s, from:Dot(to)))
-end
-
 -- Turns the left arm (deltas, as Look's poseFor) so the paw's tip reaches
 -- where the pose has it: the bandolier, over the muzzle, the fist into the
--- mouth; blended by how far it has come over (reach).
-function Cannon.reach(deltas: { [string]: CFrame }, torsoMove: CFrame, pose: Pose)
+-- mouth; blended by how far it has come over (reach). `gun`: the cannon as
+-- drawn in its arm (gunFrame).
+function Cannon.reach(deltas: { [string]: CFrame }, torsoMove: CFrame, gun: CFrame, pose: Pose)
 	if pose.reach <= 0 then
 		return
 	end
-	local mouth, axis = Cannon.muzzle(torsoMove, Cannon.gunFrame(pose.gun))
+	local mouth, axis = Cannon.muzzle(torsoMove, gun)
 	local target = (torsoMove * BANDOLIER):Lerp(mouth + axis * OVER_MUZZLE, pose.carry):Lerp(mouth + axis * PUNCH_IN, pose.punch)
 	local shoulder = torsoMove * UPPER_HEAD
 	local wrist = target - (target - shoulder).Unit * PAW * 0.6 -- (the paw's tip at the target)
-	local span = wrist - shoulder
-	local along = span.Unit
-	local d = math.clamp(span.Magnitude, math.abs(UPPER - FORE) + 0.05, UPPER + FORE - 0.05)
-	local pole = torsoMove:VectorToWorldSpace(ELBOW_OUT)
-	pole -= along * pole:Dot(along)
-	pole = if pole.Magnitude > 1e-4 then pole.Unit else UP
-	local cosA = (UPPER * UPPER + d * d - FORE * FORE) / (2 * UPPER * d)
-	local elbow = shoulder + along * (UPPER * cosA) + pole * (UPPER * math.sqrt(math.max(0, 1 - cosA * cosA)))
-	local upperTurn = between(torsoMove:VectorToWorldSpace((UPPER_TAIL - UPPER_HEAD).Unit), (elbow - shoulder).Unit)
+	local elbow, reached = Limb.bend(shoulder, wrist, UPPER, FORE, torsoMove:VectorToWorldSpace(ELBOW_OUT))
+	local upperTurn = Limb.between(torsoMove:VectorToWorldSpace((UPPER_TAIL - UPPER_HEAD).Unit), (elbow - shoulder).Unit)
 	local foreRest = (upperTurn * torsoMove.Rotation):VectorToWorldSpace((FORE_TAIL - FORE_HEAD).Unit)
-	local foreTurn = between(foreRest, ((shoulder + along * d) - elbow).Unit)
+	local foreTurn = Limb.between(foreRest, (reached - elbow).Unit)
 	deltas.UpperArmL = CFrame.identity:Lerp(upperTurn, pose.reach)
 	deltas.ForearmL = CFrame.identity:Lerp(foreTurn, pose.reach)
 end
 
 -- Where the ball being loaded is: at the paw's tip, then down into the bore.
-function Cannon.ballAt(moves: { [string]: CFrame }, torsoMove: CFrame, pose: Pose): Vector3?
+function Cannon.ballAt(moves: { [string]: CFrame }, torsoMove: CFrame, gun: CFrame, pose: Pose): Vector3?
 	local share = pose.ball
 	if share == nil then
 		return nil
 	end
 	local paw = moves.PawL or CFrame.identity
-	local mouth, axis = Cannon.muzzle(torsoMove, Cannon.gunFrame(pose.gun))
+	local mouth, axis = Cannon.muzzle(torsoMove, gun)
 	return (paw * PAW_TAIL):Lerp(mouth - axis * DOWN_BORE, share)
 end
 

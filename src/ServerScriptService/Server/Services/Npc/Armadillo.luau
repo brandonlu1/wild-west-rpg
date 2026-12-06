@@ -304,6 +304,14 @@ local function pickTarget(npc: Npc, within: number): Player?
 	return best
 end
 
+-- Who it is fighting; clients turn its head after them (TargetId: their UserId).
+local function setTarget(npc: Npc, target: Player?)
+	if target ~= npc.target then
+		npc.target = target
+		npc.model:SetAttribute("TargetId", if target then target.UserId else nil)
+	end
+end
+
 local function groundUnder(position: Vector3): Vector3
 	return Vector3.new(position.X, groundAt(position), position.Z)
 end
@@ -530,7 +538,7 @@ end
 
 -- Calmed down: full health again, crystals whole, and it walks home.
 local function calmDown(npc: Npc)
-	npc.target = nil
+	setTarget(npc, nil)
 	npc.alert = false
 	npc.home = true
 	npc.model:SetAttribute("Alert", false)
@@ -549,7 +557,7 @@ local function think(npc: Npc, now: number)
 			target = provoker
 		end
 		if target then
-			npc.target = target
+			setTarget(npc, target)
 			npc.alert = true
 			npc.home = false
 			npc.calmSince = now
@@ -563,7 +571,7 @@ local function think(npc: Npc, now: number)
 
 	scaleHealth(npc, #fighters(ARENA.leash))
 	local target = pickTarget(npc, ARENA.leash)
-	npc.target = target
+	setTarget(npc, target)
 	if target == nil then
 		if now - npc.calmSince >= ARENA.calm and npc.state == "walk" then
 			calmDown(npc)
@@ -1236,7 +1244,7 @@ local function respawn(npc: Npc)
 end
 
 local function onDeath(npc: Npc)
-	npc.target = nil
+	setTarget(npc, nil)
 	npc.alert = false
 	npc.generation += 1
 	local generation = npc.generation
