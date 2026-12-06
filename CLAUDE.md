@@ -13,3 +13,20 @@
   anywhere else.
 - Players are R15 only (Consistent Gameplay avatar preset). Hits use fixed
   hitboxes, not body parts.
+
+## Git: worktrees and merging
+
+Several sessions work on this repo at once. The background guard is off
+(`worktree.bgIsolation: "none"`, user 2026-12-06), so this rule replaces it.
+
+- Do every change in your own worktree (EnterWorktree), on your own branch.
+  Never edit files in the main checkout (the repo root, branch `main`):
+  another session's or the user's uncommitted work may be there.
+- Keep your branch current inside your worktree (`git rebase main` or
+  `git merge main`) whenever you like.
+- Merge into `main` only when the user asks. In the main checkout run
+  `git merge --ff-only <branch>`, or `git merge --no-edit <branch>` if main has
+  moved. If git refuses (uncommitted changes, conflicts), stop and report:
+  never stash, reset, force or discard anything in the main checkout.
+- Rojo serves the main checkout, so merging is what reaches Studio. Push
+  `main` only when the user asks.
