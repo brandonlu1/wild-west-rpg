@@ -5,7 +5,8 @@
 
 	Each base material gets a MaterialVariant in MaterialService, set as its override, so every
 	patch of that material on the map changes at once, with no repaint and no Expanded Terrain
-	(which the road materials Hardpan, DirtRoad and Footpath will need later). A material whose
+	(whose custom materials no script can write). Roads ride on two built-in materials nothing else
+	uses: territory.luau writes Pavement (dirt road) and Asphalt (hardpan across sand). A material whose
 	top and side differ (grass over an earth bank, sandstone's flat top over its face) gets a
 	TerrainDetail per face. Overrides apply to parts of the same material too.
 
@@ -30,8 +31,10 @@ local TEXTURES = { -- Image asset ids of art/terrain/plain/<name>.png (uploaded 
 	slate = 90656728903456,
 	basalt = 138476416860639,
 	salt = 93651751038235, -- warm beige: the first cream read as snow in Studio's daylight
-	limestone = 130916287962617,
+	limestone = 84781819240341, -- warm buff: the cream bands read as snow
 	mud = 95484646217111,
+	dirt_road = 85865386191474,
+	hardpan = 80663035202487, -- a road where it crosses sand
 }
 local SLOTS = { -- base material: top texture, side texture (textures.py TERRAIN_SLOTS)
 	{ Enum.Material.Sand, "sand", "sand" },
@@ -45,6 +48,9 @@ local SLOTS = { -- base material: top texture, side texture (textures.py TERRAIN
 	{ Enum.Material.Salt, "salt", "salt" },
 	{ Enum.Material.Limestone, "limestone", "limestone" },
 	{ Enum.Material.Mud, "mud", "mud" },
+	-- roads: built-in materials no part in the place uses, so the override touches nothing else (2026-12-06)
+	{ Enum.Material.Pavement, "dirt_road", "earth_bank" },
+	{ Enum.Material.Asphalt, "hardpan", "earth_bank" },
 }
 
 local function image(name: string): Content

@@ -8,13 +8,15 @@
 
 	- Mesas: each WorldMap.Mesas entry with a model, its version stretched to the mesa's size and
 	  turned by its yaw.
-	- Canyon cliffs: both cliff lines of each WorldMap.Canyons entry (cliffAt out from its centre
-	  line, where territory.luau leaves the floor flat) lined with cliff modules every MODULE_STEP
-	  studs, facing the floor. A module's height class (tall, mid, low) and its stretch come from
-	  the wall behind it, floor to rim; a run tapers with end pieces.
-	- Peaks: the granite peaks of WorldMap.Peaks along the Sawtooth Sierra's inner foot, where
+	- Cliffs: chains of cliff modules every MODULE_STEP studs, each classed (tall, mid, low) and
+	  stretched to the wall behind it, runs tapered with end pieces: both walls of each
+	  WorldMap.Canyons entry (cliffAt out from its centre line), each WorldMap.CliffLines line (the
+	  Sundown Cliffs' foot), and a ring round each cave's voxel mesa (Hollow Mesa), found on its
+	  upper face, open where the cave comes out and clear of its tunnels.
+	- Peaks: WorldMap.Peaks along the edge ranges' inner feet (granite and red sandstone), where
 	  territory.luau keeps the range's lift off each footprint.
-	- Beach stones: small clusters along each WorldMap.Lakes waterline, where the beach is sand.
+	- Waterlines: every shore on the map found on the terrain; beach stones where it is sand, a low
+	  rock outcrop where a bank climbs steeply.
 
 	Every piece is set so each vertex built to sit under its ground line stays under the terrain:
 	the kit's bottoms are cut flat (user, 2026-12-06: "rocks with flat bottoms but the bottom isn't
@@ -54,11 +56,12 @@ local KIT_ASSETS = { -- Model asset ids (uploaded 2026-12-06)
 	CliffEndLeftLow = 75863234038211,
 	CliffEndRightLow = 77074541997117,
 	GranitePeak = 127771342240109,
+	RedPeak = 0,
 	BeachStones = 117104706265416,
 }
 local GROUND_SINK = 1 -- studs every buried vertex stays under the terrain
 
--- canyon cliffs
+-- cliffs
 local MODULE_STEP = 88 -- studs between modules; their cliff line is 96, so neighbours overlap and seams hide
 local RIM_PROBE = 110 -- studs behind the cliff line where the rim is measured (the voxel wall's top)
 local TANGENT_SPAN = 30 -- studs either side a module's facing is averaged over, so bends turn smoothly
@@ -70,13 +73,26 @@ local CLIFF_CLASSES = { -- tallest first: suffix, built height, least wall it st
 local CLIFF_STRETCH = NumberRange.new(0.8, 1.35) -- most a module is stretched up or squashed to fit its wall
 local CLIFF_JITTER = { height = 0.06, shift = 6, yaw = 0.08 } -- so a run never reads as a built wall
 
--- beach stones
-local STONE_EVERY = 34 -- studs of shore between chances of a cluster
-local STONE_CHANCE = 0.5
-local STONE_OUT = NumberRange.new(2, 14) -- studs past the waterline
+-- a cave's mesa ringed with cliffs
+local RING_SAMPLES = 360
+local RING_MAX = 700 -- studs out from the mesa's middle its face is looked for in
+local RING_FACE_DROP = 8 -- the upper face: where the ground first falls this far below the top (the cave's shelf is lower)
+local RING_SMOOTH = 3 -- samples either side the face's radius is averaged over, so the ring does not zigzag
+local RING_OUT = 6 -- studs the cliff line stands out from the voxel face
+local MODULE_DEPTH = 80 -- studs a module reaches behind its cliff line (columns and mass)
+local CAVE_CLEAR = 24 -- studs a module keeps from the cave's tunnels and rooms
+
+-- waterlines
+local SCAN_STEP = 24 -- studs between the map scan's samples (the narrowest river is about 40 wide)
+local SHORE_RADIUS = 14 -- studs round a shore point the way out of the water is read at
+local STONE_EVERY = 30 -- studs of shore per chance of a stone cluster
+local STONE_CHANCE = 0.45
+local STONE_OUT = NumberRange.new(2, 10) -- studs past the waterline
 local STONE_SCALE = NumberRange.new(0.8, 1.5)
-local SHORE_SEARCH = NumberRange.new(0.8, 1.35) -- share of a lake's radius the waterline is looked for in
-local SHORE_STEP = 0.01
+local OUTCROP_RISE = 20 -- studs a bank must climb within OUTCROP_PROBE of the water for a rock outcrop
+local OUTCROP_PROBE = 50
+local OUTCROP_SPACING = 160 -- studs between outcrops
+local OUTCROP_SET = 24 -- studs up the bank from the waterline an outcrop's cliff line stands
 
 local NL = string.char(10) -- not a backslash escape: the MCP bridge unescapes code once more
 
@@ -246,7 +262,7 @@ local function placeMesas(folder: Folder)
 	table.insert(report, count .. " mesas")
 end
 
--- ---------------------------------------------------------------- canyon cliffs
+-- ---------------------------------------------------------------- cliff chains
 -- A point and its unit tangent at arc length s along a polyline of {x, z}
 local function along(path, s: number): (Vector3, Vector3)
 	for i = 1, #path - 1 do
@@ -258,7 +274,7 @@ local function along(path, s: number): (Vector3, Vector3)
 		end
 		s -= length
 	end
-	error("a canyon path needs two points")
+	error("a cliff path needs two points")
 end
 
 local function pathLength(path): number
@@ -278,31 +294,47 @@ local function classFor(wall: number)
 	return nil
 end
 
--- One side of a canyon: the modules' plan (position, facing, class, stretch), then each run of
--- neighbouring modules laid with an end piece at each end, tapering away from the run.
-local function lineCanyonSide(canyonName: string, canyon, side: number, folder: Folder): number
-	local length = pathLength(canyon.path)
-	local modules = {}
+-- Spots every MODULE_STEP along a polyline, each `offset` studs out along its normal (the right
+-- going along it, times side), looking facingOf(out).
+local function spotsAlong(path, side: number, offset: number, facingOf: (Vector3) -> Vector3)
+	local length = pathLength(path)
+	local spots = {}
 	local s = MODULE_STEP / 2
 	while s < length do
-		local centre = along(canyon.path, s)
-		local behind = along(canyon.path, math.max(0, s - TANGENT_SPAN))
-		local ahead = along(canyon.path, math.min(length, s + TANGENT_SPAN))
-		local tangent = (ahead - behind).Unit
-		local out = Vector3.new(-tangent.Z, 0, tangent.X) * side -- from the centre line to this wall
-		local foot = centre + out * (canyon.cliffAt + rng:NextNumber(-1, 1) * CLIFF_JITTER.shift)
-		local floorY = groundAt(foot.X, foot.Z)
-		local rimY = groundAt(foot.X + out.X * RIM_PROBE, foot.Z + out.Z * RIM_PROBE)
-		local class = floorY and rimY and classFor(rimY - floorY)
-		table.insert(modules, {
-			at = foot,
+		local centre = along(path, s)
+		local tangent = (along(path, math.min(length, s + TANGENT_SPAN)) - along(path, math.max(0, s - TANGENT_SPAN))).Unit
+		local out = Vector3.new(-tangent.Z, 0, tangent.X) * side
+		table.insert(spots, {
+			at = centre + out * (offset + rng:NextNumber(-1, 1) * CLIFF_JITTER.shift),
 			tangent = tangent,
-			facing = -out, -- the cliff looks across the floor
+			facing = facingOf(out),
+		})
+		s += MODULE_STEP
+	end
+	return spots
+end
+
+-- Cliff modules on a row of spots ({at, tangent, facing}): each sized to the wall behind it (floor
+-- at its foot, rim RIM_PROBE behind), runs of neighbours laid with an end piece at each end
+-- tapering away from the run, a lone module left out as a stub. keep(spot) may veto a spot.
+local function chainModules(name: string, spots, folder: Folder, keep: ((any) -> boolean)?): number
+	local modules = {}
+	for _, spot in spots do
+		local floorY = groundAt(spot.at.X, spot.at.Z)
+		local back = spot.at - spot.facing * RIM_PROBE
+		local rimY = groundAt(back.X, back.Z)
+		local class = floorY and rimY and classFor(rimY - floorY)
+		if class and keep and not keep(spot) then
+			class = nil
+		end
+		table.insert(modules, {
+			at = spot.at,
+			tangent = spot.tangent,
+			facing = spot.facing,
 			class = class,
 			stretch = class and math.clamp((rimY - floorY) / class.height, CLIFF_STRETCH.Min, CLIFF_STRETCH.Max)
 				* (1 + rng:NextNumber(-1, 1) * CLIFF_JITTER.height),
 		})
-		s += MODULE_STEP
 	end
 	local placed = 0
 	local i = 1
@@ -318,7 +350,7 @@ local function lineCanyonSide(canyonName: string, canyon, side: number, folder: 
 		local last = i
 		i += 1
 		if last == first then
-			continue -- a lone module is a stub, not a cliff
+			continue
 		end
 		for k = first, last do
 			local m = modules[k]
@@ -330,9 +362,7 @@ local function lineCanyonSide(canyonName: string, canyon, side: number, folder: 
 				local diesPlusX = if k == last then plusXAhead else not plusXAhead -- the low end points out of the run
 				piece = (if diesPlusX then "CliffEndLeft" else "CliffEndRight") .. m.class.suffix
 			end
-			-- side +1 is on the right going along the path (facing +Z, right is -X)
-			local name = string.format("%s%s%03d", canyonName, if side > 0 then "Right" else "Left", k)
-			if place(piece, name, m.at.X, m.at.Z, yaw, Vector3.new(1, m.stretch, 1), folder, "Cliff") then
+			if place(piece, string.format("%s%03d", name, k), m.at.X, m.at.Z, yaw, Vector3.new(1, m.stretch, 1), folder, "Cliff") then
 				placed += 1
 			end
 		end
@@ -340,10 +370,101 @@ local function lineCanyonSide(canyonName: string, canyon, side: number, folder: 
 	return placed
 end
 
-local function placeCanyonCliffs(folder: Folder)
+-- Studs from (px, pz) to the segment a..b in plan
+local function segDist(px: number, pz: number, a: Vector3, b: Vector3): number
+	local ab = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
+	local t = if ab.Magnitude > 1e-6 then math.clamp(((px - a.X) * ab.X + (pz - a.Z) * ab.Z) / ab.Magnitude ^ 2, 0, 1) else 0
+	return math.sqrt((px - (a.X + ab.X * t)) ^ 2 + (pz - (a.Z + ab.Z * t)) ^ 2)
+end
+
+-- Spots round a voxel mesa's upper face (where the ground first falls RING_FACE_DROP below its
+-- top), facing out, starting and ending at the cave's mouth so the ring's ends fall in its gap.
+local function ringSpots(cave)
+	local m = cave.mesa
+	local top = groundAt(m.x, m.z)
+	assert(top, "no ground at " .. cave.name .. "'s middle")
+	local radii = table.create(RING_SAMPLES)
+	local start = math.atan2(cave.mouth.z - m.z, cave.mouth.x - m.x)
+	for k = 1, RING_SAMPLES do
+		local a = start + 2 * math.pi * (k - 1) / RING_SAMPLES
+		local r = 40
+		while r < RING_MAX do
+			local y = groundAt(m.x + math.cos(a) * r, m.z + math.sin(a) * r)
+			if not y or y < top - RING_FACE_DROP then
+				break
+			end
+			r += 2
+		end
+		radii[k] = r
+	end
+	local points = table.create(RING_SAMPLES)
+	for k = 1, RING_SAMPLES do
+		local sum = 0
+		for j = -RING_SMOOTH, RING_SMOOTH do
+			sum += radii[(k - 1 + j) % RING_SAMPLES + 1]
+		end
+		local a = start + 2 * math.pi * (k - 1) / RING_SAMPLES
+		local r = sum / (2 * RING_SMOOTH + 1) + RING_OUT
+		points[k] = Vector3.new(m.x + math.cos(a) * r, 0, m.z + math.sin(a) * r)
+	end
+	local path = {}
+	for k = 1, RING_SAMPLES + 1 do
+		local p = points[(k - 1) % RING_SAMPLES + 1]
+		table.insert(path, { p.X, p.Z })
+	end
+	-- the ring runs the way the angle grows, so its right is inward: side -1 is out from the mesa
+	return spotsAlong(path, -1, 0, function(out)
+		return out -- a ring module looks out from the mesa
+	end)
+end
+
+-- Does a module standing at spot reach into the cave (its tunnels, branches or rooms)?
+local function clearOfCave(cave)
+	local points = {}
+	for _, p in cave.path do
+		table.insert(points, { x = p.x, z = p.z, r = p.radius })
+	end
+	for _, branch in cave.branches do
+		for _, p in branch do
+			table.insert(points, { x = p.x, z = p.z, r = p.radius })
+		end
+	end
+	for _, c in cave.chambers do
+		table.insert(points, { x = c.x, z = c.z, r = c.radius })
+	end
+	return function(spot): boolean
+		local deep = spot.at - spot.facing * MODULE_DEPTH
+		for _, p in points do
+			if segDist(p.x, p.z, spot.at, deep) < p.r + CAVE_CLEAR then
+				return false
+			end
+		end
+		return true
+	end
+end
+
+local function placeCliffs(folder: Folder)
 	for name, canyon in WorldMap.Canyons do
-		local count = lineCanyonSide(name, canyon, 1, folder) + lineCanyonSide(name, canyon, -1, folder)
+		local count = 0
+		for _, side in { 1, -1 } do
+			-- side +1 is on the right going along the path (facing +Z, right is -X)
+			local spots = spotsAlong(canyon.path, side, canyon.cliffAt, function(out)
+				return -out -- the cliff looks across the floor
+			end)
+			count += chainModules(name .. (if side > 0 then "Right" else "Left"), spots, folder)
+		end
 		table.insert(report, string.format("%s Canyon: %d cliff modules", name, count))
+	end
+	for name, line in WorldMap.CliffLines do
+		local faces = Vector3.new(line.faces[1], 0, line.faces[2]).Unit
+		local spots = spotsAlong(line.path, 1, 0, function(out)
+			return if out:Dot(faces) >= 0 then out else -out
+		end)
+		table.insert(report, string.format("%s cliff line: %d modules", name, chainModules(name, spots, folder)))
+	end
+	for name, cave in WorldMap.Caves do -- a voxel mesa kept for its cave, ringed with kit cliffs
+		local spots = ringSpots(cave)
+		table.insert(report, string.format("%s ring: %d modules", name, chainModules(name .. "Ring", spots, folder, clearOfCave(cave))))
 	end
 end
 
@@ -360,67 +481,119 @@ local function dryRound(x: number, z: number, radius: number): boolean
 	return true
 end
 
--- The granite peaks of WorldMap.Peaks, where territory.luau left them the plains to stand on.
--- A peak with water under its footprint is a mistake in the table (it would dam a river), so it
--- is left out and reported.
+-- The peaks of WorldMap.Peaks, where territory.luau left them the plains to stand on. A peak with
+-- water under its footprint is a mistake in the table (it would dam a river): left out and reported.
 local function placePeaks(folder: Folder)
-	local count = 0
+	local counts = {}
 	for k, peak in WorldMap.Peaks do
-		local name = string.format("SierraPeak%02d", k)
+		local name = string.format("%s%02d", peak.model, k)
 		if not dryRound(peak.x, peak.z, WorldMap.PeakVersion.half * peak.scale) then
 			table.insert(problems, name .. ": water under its footprint, left out (move it in WorldMap.Peaks)")
 			continue
 		end
-		if place("GranitePeak", name, peak.x, peak.z, math.rad(peak.yaw), Vector3.one * peak.scale, folder, "Peak") then
-			count += 1
+		if place(peak.model, name, peak.x, peak.z, math.rad(peak.yaw), Vector3.one * peak.scale, folder, "Peak") then
+			counts[peak.model] = (counts[peak.model] or 0) + 1
 		end
 	end
-	table.insert(report, string.format("Sawtooth Sierra: %d of %d peaks", count, #WorldMap.Peaks))
+	local parts = {}
+	for model, n in counts do
+		table.insert(parts, n .. " " .. model)
+	end
+	table.sort(parts)
+	table.insert(report, string.format("peaks: %s of %d", table.concat(parts, ", "), #WorldMap.Peaks))
 end
 
--- ---------------------------------------------------------------- beach stones
--- Clusters along each lake's waterline, where its beach is sand. The waterline is found on the
--- terrain, walking out from the lake's middle, since territory.luau roughens the shore with noise.
-local function placeBeachStones(folder: Folder)
-	local counts = {}
-	for lakeName, lake in WorldMap.Lakes do
-		local rx, rz = lake.rx, lake.rz
-		local perimeter = math.pi * (3 * (rx + rz) - math.sqrt((3 * rx + rz) * (rx + 3 * rz))) -- Ramanujan
-		local count = 0
-		local samples = math.floor(perimeter / STONE_EVERY)
-		for k = 1, samples do
-			if rng:NextNumber() > STONE_CHANCE then
+-- ---------------------------------------------------------------- waterlines
+-- Every waterline on the map, found on the terrain (rivers and lakes alike): beach stones along it
+-- where the shore is sand, and a low rock outcrop wherever a bank climbs OUTCROP_RISE within
+-- OUTCROP_PROBE of the water (user, 2026-12-06: river shores, stones and outcrops approved).
+local function shoreOut(edge: Vector3): Vector3?
+	local sum = Vector3.zero
+	for k = 0, 15 do
+		local a = 2 * math.pi * k / 16
+		local d = Vector3.new(math.cos(a), 0, math.sin(a))
+		local hit = hitAt(edge.X + d.X * SHORE_RADIUS, edge.Z + d.Z * SHORE_RADIUS)
+		if hit and hit.Material ~= Enum.Material.Water then
+			sum += d
+		end
+	end
+	return if sum.Magnitude > 0.5 then sum.Unit else nil
+end
+
+local function placeWaterlines(stoneFolder: Folder, cliffFolder: Folder)
+	local west, north = WorldMap.CENTRE_X - WorldMap.SIZE / 2, WorldMap.CENTRE_Z - WorldMap.SIZE / 2
+	local shores = {}
+	for x = west + SCAN_STEP / 2, west + WorldMap.SIZE, SCAN_STEP do
+		for z = north + SCAN_STEP / 2, north + WorldMap.SIZE, SCAN_STEP do
+			local hit = hitAt(x, z)
+			if not (hit and hit.Material == Enum.Material.Water) then
 				continue
 			end
-			local a = 2 * math.pi * (k + rng:NextNumber(-0.4, 0.4)) / samples
-			local reach = Vector3.new(math.cos(a) * rx, 0, math.sin(a) * rz)
-			local centre = Vector3.new(lake.x, 0, lake.z)
-			local shore = nil
-			for f = SHORE_SEARCH.Min, SHORE_SEARCH.Max, SHORE_STEP do
-				local p = centre + reach * f
-				local hit = hitAt(p.X, p.Z)
-				if hit and hit.Material ~= Enum.Material.Water then
-					shore = p
+			for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+				local side = hitAt(x + d[1] * SCAN_STEP, z + d[2] * SCAN_STEP)
+				if side and side.Material ~= Enum.Material.Water then
+					for t = 2, SCAN_STEP, 2 do -- the first dry ground from the water out
+						local h = hitAt(x + d[1] * t, z + d[2] * t)
+						if h and h.Material ~= Enum.Material.Water then
+							table.insert(shores, { edge = h.Position, material = h.Material })
+							break
+						end
+					end
 					break
 				end
 			end
-			if not shore then
-				continue
-			end
-			local spot = shore + reach.Unit * rng:NextNumber(STONE_OUT.Min, STONE_OUT.Max)
-			local ground = hitAt(spot.X, spot.Z)
-			if not ground or ground.Material ~= Enum.Material.Sand then
-				continue -- a rocky bank, a town, a river mouth: no beach here
-			end
-			local name = string.format("%sStones%03d", lakeName, k)
-			if place("BeachStones", name, spot.X, spot.Z, rng:NextNumber(0, 2 * math.pi), Vector3.one * rng:NextNumber(STONE_SCALE.Min, STONE_SCALE.Max),
-				folder, "BeachStones") then
-				count += 1
+		end
+		task.wait()
+	end
+	local stoneCells, outcrops = {}, {}
+	local stones, rocks = 0, 0
+	-- a fixed shuffle, so a re-run lays the same stones
+	for i = #shores, 2, -1 do
+		local j = rng:NextInteger(1, i)
+		shores[i], shores[j] = shores[j], shores[i]
+	end
+	for n, shore in shores do
+		local edge = shore.edge
+		local out = shoreOut(edge)
+		if not out then
+			continue
+		end
+		local probe = groundAt(edge.X + out.X * OUTCROP_PROBE, edge.Z + out.Z * OUTCROP_PROBE)
+		local clear = true
+		for _, o in outcrops do
+			if (o - edge).Magnitude < OUTCROP_SPACING then
+				clear = false
+				break
 			end
 		end
-		table.insert(counts, lakeName .. " " .. count)
+		if probe and probe - edge.Y >= OUTCROP_RISE and clear then
+			table.insert(outcrops, edge)
+			local at = edge + out * OUTCROP_SET -- the cliff line up the bank; its sand runs down to the water
+			if place("CliffWallLow", string.format("Outcrop%04d", n), at.X, at.Z, math.atan2(out.X, out.Z),
+				Vector3.new(1, rng:NextNumber(0.9, 1.15), 1), cliffFolder, "Cliff") then
+				rocks += 1
+			end
+			continue
+		end
+		if shore.material ~= Enum.Material.Sand then
+			continue -- a rocky or grassy bank: no stones
+		end
+		local cell = string.format("%d:%d", edge.X // STONE_EVERY, edge.Z // STONE_EVERY)
+		if stoneCells[cell] or rng:NextNumber() > STONE_CHANCE then
+			stoneCells[cell] = true
+			continue
+		end
+		stoneCells[cell] = true
+		local spot = edge + out * rng:NextNumber(STONE_OUT.Min, STONE_OUT.Max)
+		if place("BeachStones", string.format("Stones%04d", n), spot.X, spot.Z, rng:NextNumber(0, 2 * math.pi),
+			Vector3.one * rng:NextNumber(STONE_SCALE.Min, STONE_SCALE.Max), stoneFolder, "BeachStones") then
+			stones += 1
+		end
+		if n % 200 == 0 then
+			task.wait()
+		end
 	end
-	table.insert(report, "beach stones: " .. table.concat(counts, ", "))
+	table.insert(report, string.format("waterlines: %d shore points, %d stone clusters, %d rock outcrops", #shores, stones, rocks))
 end
 
 -- ---------------------------------------------------------------- run
@@ -442,11 +615,11 @@ root.Parent = workspace
 
 placeMesas(folders.Mesas)
 task.wait()
-placeCanyonCliffs(folders.Cliffs)
+placeCliffs(folders.Cliffs)
 task.wait()
 placePeaks(folders.Peaks)
 task.wait()
-placeBeachStones(folders.BeachStones)
+placeWaterlines(folders.BeachStones, folders.Cliffs)
 
 -- Collision is set in place: a fidelity set outside the DataModel is silently dropped (place_rocks.luau,
 -- measured 2026-12-03), and stretched parts need it rebuilt anyway. Peaks are scenery, never climbed;

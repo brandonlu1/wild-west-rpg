@@ -22,7 +22,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-# A..M, the order of PREVIEW_MATS in territory.luau
+# A..O, the order of PREVIEW_MATS in territory.luau
 MAT_RGB = [
     (226, 194, 138),  # Sand
     (190, 106, 68),  # Sandstone
@@ -37,6 +37,8 @@ MAT_RGB = [
     (108, 88, 66),  # Mud
     (236, 242, 248),  # Snow
     (64, 116, 124),  # Water
+    (213, 174, 130),  # DirtRoad (Pavement): textures.py dirt_road
+    (216, 185, 141),  # Hardpan (Asphalt): textures.py hardpan
 ]
 
 SIZE = 12288
@@ -145,8 +147,8 @@ def main():
     print(head)
     print(info)
     print("height range %.0f..%.0f; material shares:" % (y.min(), y.max()))
-    names = "Sand Sandstone Limestone Ground Grass Leafy Rock Slate Basalt Salt Mud Snow Water".split()
-    counts = np.bincount(m.ravel(), minlength=13)
+    names = "Sand Sandstone Limestone Ground Grass Leafy Rock Slate Basalt Salt Mud Snow Water DirtRoad Hardpan".split()
+    counts = np.bincount(m.ravel(), minlength=len(names))
     print(", ".join("%s %.0f%%" % (names[i], 100 * c / m.size) for i, c in enumerate(counts) if c))
 
 

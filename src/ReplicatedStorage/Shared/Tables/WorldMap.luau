@@ -233,19 +233,21 @@ WorldMap.Lakes = {
 }
 
 -- ---------------------------------------------------------------- peaks
--- The Sawtooth Sierra's granite peaks (art/rocks/Kit_GranitePeak.glb), a row along the range's
--- inner foot (0.7 of its depth in from the north edge, territory.luau EDGES), clear of the corners,
--- the Rio Lazaro and the tarn. territory.luau keeps the range's lift off each footprint, so a peak
--- stands on the plains with its back in the range (set into the range's slope, the range swallowed
--- its uphill side: 2026-12-06); tools/terrain/place_landforms.luau stands the model there.
--- scale: of the built peak; yaw: degrees.
-export type Peak = { x: number, z: number, scale: number, yaw: number }
+-- The edge ranges' peaks (art/rocks/Kit_<model>.glb), a row along each range's inner foot (0.7
+-- of its depth in from the edge, territory.luau EDGES), clear of the corners, the rivers, the
+-- lakes, the town sites and each other: granite on the Sawtooth Sierra (north) and Ponderosa
+-- Ridges (west), red sandstone on the Red Rock Range (east). territory.luau keeps the range's
+-- lift off each footprint, so a peak stands on the plains with its back in the range (set into
+-- the range's slope, the range swallowed its uphill side: 2026-12-06), and plants no props on it;
+-- tools/terrain/place_landforms.luau stands the model there. scale: of the built peak; yaw: degrees.
+export type Peak = { x: number, z: number, scale: number, yaw: number, model: string }
 
-local function peak(x: number, z: number, scale: number, yaw: number): Peak
-	return { x = x, z = z, scale = scale, yaw = yaw }
+local function peak(x: number, z: number, scale: number, yaw: number, model: string?): Peak
+	return { x = x, z = z, scale = scale, yaw = yaw, model = model or "GranitePeak" }
 end
 
--- The built peak (mountains.py peak_blocks): its half footprint with the slope round its foot, and height.
+-- The built peaks (mountains.py peak_blocks; GranitePeak and RedPeak share the size): half
+-- footprint with the slope round the foot, and height.
 WorldMap.PeakVersion = { half = 250, height = 296 }
 
 WorldMap.Peaks = {
@@ -266,6 +268,47 @@ WorldMap.Peaks = {
 	peak(4937, -5993, 1.60, 268),
 	peak(5568, -5836, 1.28, 244),
 	peak(6893, -5575, 1.49, 60),
+	-- Red Rock Range (east)
+	peak(6641, -4764, 1.48, 159, "RedPeak"),
+	peak(6684, -4095, 1.26, 310, "RedPeak"),
+	peak(6773, -3398, 1.36, 328, "RedPeak"),
+	peak(6904, -2682, 1.44, 325, "RedPeak"),
+	peak(6985, -2188, 1.48, 207, "RedPeak"),
+	peak(6931, -1508, 1.32, 122, "RedPeak"),
+	peak(6887, -880, 1.46, 313, "RedPeak"),
+	peak(6755, -158, 1.48, 249, "RedPeak"),
+	peak(6881, 379, 1.29, 326, "RedPeak"),
+	peak(6914, 1121, 1.59, 318, "RedPeak"),
+	peak(7027, 1664, 1.34, 27, "RedPeak"),
+	peak(6817, 2374, 1.47, 317, "RedPeak"),
+	peak(6834, 3071, 1.45, 51, "RedPeak"),
+	peak(6758, 3533, 1.38, 340, "RedPeak"),
+	-- Ponderosa Ridges (west)
+	peak(-4125, -5334, 1.49, 274, "GranitePeak"),
+	peak(-4093, -4631, 1.38, 60, "GranitePeak"),
+	peak(-4062, -4034, 1.33, 265, "GranitePeak"),
+	peak(-4110, -1521, 1.27, 105, "GranitePeak"),
+	peak(-4195, -149, 1.27, 162, "GranitePeak"),
+	peak(-4202, 442, 1.48, 28, "GranitePeak"),
+	peak(-4273, 1001, 1.31, 110, "GranitePeak"),
+	peak(-4043, 1748, 1.54, 44, "GranitePeak"),
+	peak(-4106, 2412, 1.26, 130, "GranitePeak"),
+	peak(-4068, 2935, 1.58, 332, "GranitePeak"),
+	peak(-4279, 3590, 1.39, 152, "GranitePeak"),
+}
+
+-- ---------------------------------------------------------------- cliff lines
+-- Cliffs along a line on open ground, stood by tools/terrain/place_landforms.luau as a chain of
+-- the kit's modules (classed and stretched to the wall behind each), facing `faces` (a world
+-- direction). The Sundown Cliffs' foot (territory.luau EDGES[4], sampled every 256 studs), stopped
+-- 150 studs short of the Rio Lazaro so a cliff never walls in the river; territory.luau makes the
+-- wall behind it as tall as the kit and steep.
+export type CliffLine = { path: { { number } }, faces: { number } }
+WorldMap.CliffLines = {
+	Sundown = {
+		path = { { -2016, 4988 }, { -1760, 5083 }, { -1504, 5053 }, { -1248, 4929 }, { -992, 4825 }, { -736, 4807 }, { -480, 4820 }, { -224, 4772 }, { 32, 4665 }, { 288, 4602 }, { 544, 4664 }, { 800, 4805 }, { 1056, 4900 }, { 1312, 4888 }, { 1568, 4833 }, { 1824, 4831 }, { 2080, 4879 }, { 2336, 4881 }, { 2592, 4772 }, { 2848, 4611 }, { 3104, 4523 }, { 3360, 4558 }, { 3616, 4637 }, { 3872, 4661 }, { 4128, 4627 }, { 4384, 4629 }, { 4640, 4722 }, { 4896, 4840 }, { 5152, 4865 }, { 5408, 4765 }, { 5664, 4632 }, { 5920, 4572 }, { 6176, 4585 }, { 6432, 4576 }, { 6688, 4494 } },
+		faces = { 0, -1 }, -- north, into the map
+	} :: CliffLine,
 }
 
 return WorldMap

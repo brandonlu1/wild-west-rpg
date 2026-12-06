@@ -109,6 +109,8 @@ local M = Enum.Material
 local SAND, SANDSTONE, LIMESTONE, GROUND = M.Sand, M.Sandstone, M.Limestone, M.Ground
 local GRASS, LEAFY, ROCK, SLATE, BASALT = M.Grass, M.LeafyGrass, M.Rock, M.Slate, M.Basalt
 local SALT, MUD, SNOW, WATER, AIR = M.Salt, M.Mud, M.Snow, M.Water, M.Air
+-- roads: built-in materials nothing else in the place uses, painted by apply_ground_textures.luau
+local DIRT_ROAD, HARDPAN = M.Pavement, M.Asphalt
 local STRATA = "strata" -- a sub-surface "material": banded rock by height
 
 -- painted desert palette (sRGB), matched to the rocks (rocklib.py: SAND, SIDE_*, TOP)
@@ -291,13 +293,16 @@ local EDGES = {
 	{ b = SIERRA, tall = 220, sharp = 0.7, depth = function(t)
 		return 110 + 120 * math.max(0, (t - 0.72) / 0.28)
 	end },
-	{ b = REDROCK, tall = 380, sharp = 0.7, depth = function(t)
+	-- Red Rock and Ponderosa lowered too: their kit peaks make the skyline (2026-12-06)
+	{ b = REDROCK, tall = 200, sharp = 0.7, depth = function(t)
 		return 105 + 120 * math.max(0, (0.28 - t) / 0.28)
 	end },
-	{ b = RIDGES, tall = 300, sharp = 0.7, depth = function()
+	{ b = RIDGES, tall = 180, sharp = 0.7, depth = function()
 		return 100
 	end },
-	{ b = CLIFFS, tall = 200, sharp = 0.2, depth = function(t)
+	-- the Sundown wall: as tall as the kit's cliffs (WorldMap.CliffLines.Sundown stands them at the
+	-- foot) and steep, so it rises inside their back mass instead of showing above them
+	{ b = CLIFFS, tall = 120, sharp = 0.08, depth = function(t)
 		return 55 + 45 * t
 	end },
 }
@@ -407,10 +412,10 @@ local function biome(x, z)
 			lift = range.tall * e ^ 1.25 * rugged
 			if range.b == SIERRA then
 				lift *= 0.75 + 0.5 * ridged(x, z, 520, 2, 170) ^ 1.5 -- sharper granite crests
-				lift *= 1 - peakBase(x, z)
 			elseif range.b == REDROCK then
 				lift = terrace(lift, 26, 0.5) -- red rock steps up in ledges
 			end
+			lift *= 1 - peakBase(x, z) -- a peak stands on the plains, its back in the range
 		end
 		h += lift
 		if e > 0.3 + 0.12 * noise(x / 80, z / 80, 33.3) then
@@ -797,7 +802,8 @@ local function ground(x, z)
 	for _, r in F.roads do
 		local d = polyDist(x, z, r)
 		if d < ROAD_HALF + 4 * noise(x / 30, z / 30, 19.9) then
-			top, fixedTop = GROUND, true
+			-- the approved road look: a dirt bed, hardpan where it crosses sand or salt
+			top, fixedTop = if top == SAND or top == SALT then HARDPAN else DIRT_ROAD, true
 			break
 		end
 	end
@@ -940,6 +946,10 @@ end)()
 -- ---------------------------------------------------------------- the column: ground + water
 -- dry tops a river or lake bank turns green (not salt, lava rock or bare rock)
 local GREENABLE = { [SAND] = true, [GROUND] = true, [GRASS] = true, [LEAFY] = true, [SANDSTONE] = true, [LIMESTONE] = true }
+-- tops a river's sand shore covers (a rock or salt bank keeps its own)
+local SHOREABLE = { [SAND] = true, [GROUND] = true, [GRASS] = true, [LEAFY] = true }
+local RIVER_SHORE = { 10, 18 } -- studs of sand from the water: least, plus up to this much more
+local RIVER_SHALLOWS = 0.45 -- share of a river's half width, from its edge in, that is sand underwater
 -- rivers/lakes near this chunk only
 local function waterFor(x, z, rivers, lakes, h, top)
 	local W = nil
@@ -963,16 +973,22 @@ local function waterFor(x, z, rivers, lakes, h, top)
 					h = bed
 				end
 				W = math.max(W or -math.huge, Wv)
-				top = if best > hw * 0.7 then MUD else SAND
+				-- the bed: sand in the shallows, dirt down the middle (user, 2026-12-06: "just make the
+				-- bottom sand or dirt")
+				top = if best > hw * RIVER_SHALLOWS then SAND else GROUND
 			else
 				local bw = math.clamp(30 + (h - Lv) * 0.9, 30, 380)
 				if best < hw + bw then
 					local s = ss(hw, hw + bw, best)
 					local target = math.max(Wv + 2, math.min(h, Lv + 4))
 					h = lerp(target, h, s)
-					-- a green valley along the banks, wider and narrower as it goes
+					-- a sand shore along the water (grass ran right to the edge, like a canal), then a
+					-- green valley along the banks, wider and narrower as it goes
+					local shore = RIVER_SHORE[1] + RIVER_SHORE[2] * (0.5 + 0.5 * noise(x / 70, z / 70, 25.5))
 					local valley = 40 + 120 * math.max(0, noise(x / 260, z / 260, 24.4) + 0.15)
-					if best < hw + valley and GREENABLE[top] then
+					if best < hw + shore and SHOREABLE[top] then
+						top = SAND
+					elseif best < hw + valley and GREENABLE[top] then
 						top = if best < hw + 40 then LEAFY else GRASS
 					end
 				end
@@ -988,7 +1004,7 @@ local function waterFor(x, z, rivers, lakes, h, top)
 				h = bed
 			end
 			W = math.max(W or -math.huge, lake.W)
-			top = if q > 0.8 then SAND else MUD
+			top = if q > 0.75 then SAND else GROUND -- sand shallows, a dirt bed (no mud)
 		elseif q < 1.3 then
 			local s = ss(1, 1.3, q)
 			local target = math.max(lake.W + 2, math.min(h, lake.bank + 4))
@@ -1465,6 +1481,9 @@ local function props()
 		if math.sqrt((x - PIT.x) ^ 2 + (z - PIT.z) ^ 2) < PIT.r * 1.6 + r then
 			return skip("the nest pit")
 		end
+		if peakBase(x, z) > 0 then
+			return skip("a peak")
+		end
 		return true
 	end
 
@@ -1752,7 +1771,7 @@ end
 -- result is an N x N sample of the map for tools/terrain/territory_preview.py
 -- (heights one base64 char each, square-root scale; top materials run-length).
 local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
-local PREVIEW_MATS = { SAND, SANDSTONE, LIMESTONE, GROUND, GRASS, LEAFY, ROCK, SLATE, BASALT, SALT, MUD, SNOW, WATER }
+local PREVIEW_MATS = { SAND, SANDSTONE, LIMESTONE, GROUND, GRASS, LEAFY, ROCK, SLATE, BASALT, SALT, MUD, SNOW, WATER, DIRT_ROAD, HARDPAN }
 local function preview(n)
 	local t0 = os.clock()
 	local step = SIZE / n
