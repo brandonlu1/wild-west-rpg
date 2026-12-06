@@ -12,7 +12,6 @@ ahead, studs) like the gear, each in the frame of the part it rides:
 Each builder returns {piece name: object}; the caller places and colours them.
 """
 import math
-import random
 
 import bmesh
 import bpy
@@ -1156,16 +1155,20 @@ def _merge(target, other):
 
 
 # ---------------------------------------------------------------- hair kit (head frame)
-# Polished hair after Roblox UGC hair (user, 2026-12-05: "give them polished roblox hair"):
-# chunky locks tapering to points, laid in layers over a darker under-layer (HairUnder),
-# the top layer a shade lighter (HairTop), so flat colours read as volume and shine.
-# Locks are placed in hair coordinates: the head unrolled from the middle of its flat top,
-# a point (X, Z) lying in the direction (X, Z) round the head, its length the distance
-# along the surface (on the flat top that is the head's own x and z). Angles round the
-# head are degrees: -90 the front (-z), 0 the right side (+x), 90 the back.
+# Hair the way Roblox hair meshes are made (user, 2026-12-05: "a single cartoony
+# non-detailed section of hair, instead of showing individual strands"): each style is one
+# smooth mass of hair in one colour, standing off the head in a thick rounded rim, its shape
+# from a few big forms: soft points at the edge (sideburns, bangs, the nape), smooth lumps
+# for volume, a shallow groove for a parting.
+# Shapes are laid out in hair coordinates: the head unrolled from the middle of its flat top,
+# a point (X, Z) lying in the direction (X, Z) round the head, its length the distance along
+# the surface (on the flat top that is the head's own x and z). Angles round the head are
+# degrees: -90 the front (-z), 0 the right side (+x), 90 the back.
 S_TOP = CLASSIC_HEAD_R / 2  # the flat top's radius, and its rounded edge's
 S_SIDE = S_TOP + math.pi / 2 * S_TOP  # where the rounded edge meets the side, along the surface
-HAIR_PIECES = ("Hair", "HairTop", "HairUnder")
+HAIR_RIM = 0.035  # how far the hair's edge stands off the head: chunky, like Roblox hair
+FLUSH = 0.006  # where hair blends into the scalp instead of ending in a rim
+LIP = ((0.014, 0.7), (0.022, 0.3))  # the rounded lip past the edge: (along the head, share of the rim)
 
 
 def head_profile(s):
@@ -1201,281 +1204,209 @@ def reach(front, side, back):
     return at
 
 
-def _spline(keys, u):
-    """Catmull-Rom through `keys` (tuples of equal length), u from 0 to 1 over all of them."""
-    n = len(keys) - 1
-    x = min(max(u, 0.0), 1.0) * n
-    i = min(int(x), n - 1)
-    t = x - i
-    k0, k1, k2, k3 = keys[max(i - 1, 0)], keys[i], keys[i + 1], keys[min(i + 2, n)]
-    return tuple(0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)
-                 for a, b, c, d in zip(k0, k1, k2, k3))
+def _smooth(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
 
 
-def hair_lock(bm, keys, width, thick, n=10, m=4, root=1.0):
-    """One lock of hair along `keys` ((X, Z, lift) in hair coordinates): lens-shaped across,
-    `width` either side of its middle and `thick` proud of the head at the root, tapering to
-    a point at the tip. `root` < 1 narrows the root as well (hair growing from a hairline)."""
-    pts = [on_head(*_spline(keys, i / n)) for i in range(n + 1)]
-    across_v = [-1 + 2 * j / m for j in range(m + 1)]
-    loops = []
-    for i in range(n):
-        u = i / n
-        p, normal = pts[i]
-        across = (pts[i + 1][0] - pts[max(i - 1, 0)][0]).cross(normal)
-        across = across.normalized() if across.length > 1e-9 else Vector((1, 0, 0))
-        # Full width and body most of the way, then a quick taper: chunky clumps, not needles.
-        w = width * (1 - u ** 3) * min(1.0, root + (1 - root) * u / 0.25)
-        h = thick * (1 - u ** 2.2) ** 0.7
-        loop = [p + across * (w * v) + normal * (h * (1 - v * v)) for v in across_v]
-        loop += [p + across * (w * v) - normal * (0.25 * h * (1 - v * v)) for v in reversed(across_v[1:-1])]
-        loops.append([bm.verts.new(lk.to_blender(q)) for q in loop])
-    tip = bm.verts.new(lk.to_blender(pts[n][0]))
-    k = len(loops[0])
-    bm.faces.new(loops[0])
-    for la, lb in zip(loops, loops[1:]):
-        for j in range(k):
-            bm.faces.new((la[j], la[(j + 1) % k], lb[(j + 1) % k], lb[j]))
-    for j in range(k):
-        bm.faces.new((loops[-1][j], loops[-1][(j + 1) % k], tip))
+def _turn(a, b):
+    """The angle from b to a, degrees, in -180..180."""
+    return (a - b + 180.0) % 360.0 - 180.0
 
 
-def flow_lock(bm, root, deg, reach_fn, frac=1.0, bend=0.0, lifts=(0.035, 0.07, 0.04), width=0.11, thick=0.05,
-              overhang=0.03, root_w=1.0):
-    """A lock from `root` (hair coordinates) toward angle `deg`, ending `frac` of the way to
-    the hairline (and `overhang` past it), bowed sideways by `bend`."""
-    x0, z0 = root
-    x1, z1 = polar(reach_fn(deg) * frac + overhang, deg)
-    dx, dz = x1 - x0, z1 - z0
-    length = math.hypot(dx, dz) or 1.0
-    px, pz = -dz / length, dx / length
-    keys = [(x0 + dx * t + px * bend * b, z0 + dz * t + pz * bend * b, lift)
-            for t, b, lift in ((0.0, 0.0, lifts[0]), (0.33, 0.8, lifts[1]), (0.66, 1.0, (lifts[1] + lifts[2]) / 2),
-                               (1.0, 0.3, lifts[2]))]
-    hair_lock(bm, keys, width, thick, root=root_w)
+def hair_shell(bm, reach_fn, lift, points=(), bumps=(), grooves=(), start=0.0, arc=None, n_a=72, n_k=16):
+    """One smooth cartoon mass of hair over the scalp out to its hairline: reach_fn pushed out
+    by `points` ((deg, length, width deg): soft points for sideburns, bangs and the nape),
+    `lift` thick, swollen by `bumps` ((X, Z, radius, height)) and cut by `grooves`
+    ((x0, z0, x1, z1, width, depth): a parting). The edge stands off the head in a rounded
+    rim. `start` > 0 leaves the crown bare and `arc` (degrees from, to) covers only part of
+    the way round; both blend into the scalp."""
+    def edge(deg):
+        return reach_fn(deg) + sum(length * math.exp(-(_turn(deg, c) / width) ** 2) for c, length, width in points)
 
+    def thickness(X, Z):
+        th = lift + sum(h * math.exp(-((X - x) ** 2 + (Z - z) ** 2) / (r * r)) for x, z, r, h in bumps)
+        for x0, z0, x1, z1, width, depth in grooves:
+            dx, dz = x1 - x0, z1 - z0
+            u = min(1.0, max(0.0, ((X - x0) * dx + (Z - z0) * dz) / (dx * dx + dz * dz)))
+            th -= depth * math.exp(-(math.hypot(X - x0 - u * dx, Z - z0 - u * dz) / width) ** 2)
+        return max(FLUSH, th)
 
-def crown_flow(bm, rnd, reach_fn, crown, count, start=0.0, span=360.0, frac=(1.0, 1.0), twist=(0.0, 0.0),
-               bend=0.04, lifts=(0.035, 0.07, 0.04), width=0.13, thick=0.05):
-    """`count` locks spread out from the crown round `span` degrees from `start`, each turned a
-    random `twist` as it goes, so the hair swirls rather than combing straight out."""
-    for i in range(count):
-        deg = start + span * (i + 0.5) / count + rnd.uniform(-4, 4)
-        root = (crown[0] + 0.05 * math.cos(math.radians(deg)), crown[1] + 0.05 * math.sin(math.radians(deg)))
-        flow_lock(bm, root, deg + rnd.uniform(*twist), reach_fn, frac=rnd.uniform(*frac),
-                  bend=rnd.uniform(-bend, bend), lifts=lifts, width=width * rnd.uniform(0.9, 1.15),
-                  thick=thick * rnd.uniform(0.85, 1.15))
-
-
-def hair_under(bm, reach_fn, lift=0.012, n_a=72, n_k=12, start=0.0, arc=None, bumps=None):
-    """A thin shell over the scalp out to the hairline, so no skin shows between locks.
-    `start` > 0 leaves the top bare; `arc` (degrees from, to) covers only part of the way
-    round; bumps(X, Z) raises it (tight curls)."""
     a0, a1 = arc or (0.0, 360.0)
     cols = n_a if arc is None else n_a + 1
-    rings = []
-    for k in (range(1, n_k + 1) if start == 0 else range(n_k + 1)):
-        t = k / n_k
-        ring = []
-        for i in range(cols):
-            deg = a0 + (a1 - a0) * i / n_a
-            X, Z = polar(start + (reach_fn(deg) - start) * t, deg)
-            ring.append(bm.verts.new(lk.to_blender(on_head(X, Z, lift + (bumps(X, Z) if bumps else 0.0))[0])))
-        rings.append(ring)
+    degs = [a0 + (a1 - a0) * i / n_a for i in range(cols)]
+
+    def ring(s_of, lift_of):
+        pts = []
+        for deg in degs:
+            X, Z = polar(s_of(deg), deg)
+            pts.append(bm.verts.new(lk.to_blender(on_head(X, Z, lift_of(deg, X, Z))[0])))
+        return pts
+
+    def outer(t):
+        def s_of(deg):
+            return start + (edge(deg) - start) * t
+
+        def lift_of(deg, X, Z):
+            th = thickness(X, Z)
+            th = HAIR_RIM + (th - HAIR_RIM) * _smooth((1 - t) / 0.22)  # easing down to the rim
+            fade = 1.0
+            if start > 0:
+                fade = min(fade, _smooth(t / 0.3))
+            if arc is not None:
+                fade = min(fade, _smooth(min(deg - a0, a1 - deg) / 25.0))
+            return FLUSH + (th - FLUSH) * fade
+        return s_of, lift_of
+
+    rings = [ring(*outer(k / n_k)) for k in (range(1, n_k + 1) if start == 0 else range(n_k + 1))]
+    _, rim_lift = outer(1.0)
+    for along, share in LIP:  # the rim curls round under itself
+        rings.append(ring(lambda deg, d=along: edge(deg) + d,
+                          lambda deg, X, Z, k=share: FLUSH + (rim_lift(deg, X, Z) - FLUSH) * k))
+    rings.append(ring(lambda deg: edge(deg) + 0.01, lambda deg, X, Z: FLUSH))
+    rings.append(ring(lambda deg: edge(deg) - 0.12, lambda deg, X, Z: FLUSH))  # tucked against the scalp
     for ra, rb in zip(rings, rings[1:]):
         for i in range(n_a):
-            bm.faces.new((ra[i], ra[(i + 1) % cols], rb[(i + 1) % cols], rb[i]))
+            j = (i + 1) % cols
+            bm.faces.new((ra[i], ra[j], rb[j], rb[i]))
     if start == 0:
-        centre = bm.verts.new(lk.to_blender(on_head(0.0, 0.0, lift)[0]))
+        centre = bm.verts.new(lk.to_blender(on_head(0.0, 0.0, thickness(0.0, 0.0))[0]))
         for i in range(n_a):
             bm.faces.new((rings[0][(i + 1) % cols], rings[0][i], centre))
 
 
-def _layers():
-    return {name: bmesh.new() for name in HAIR_PIECES}
+def cartoon_braid(bm, top, length, width, links=5):
+    """A braid hanging from `top` (Roblox axes) down the back: a few big smooth lobes leaning
+    left and right in turn, narrowing toward the tie."""
+    for k in range(links):
+        t = k / (links - 1)
+        w = width * (1 - 0.3 * t)
+        lean = 0.35 if k % 2 == 0 else -0.35
+        rot = Matrix.Rotation(lean, 3, "Z")
+        ellipsoid(bm, top + Vector((0.025 * (1 if k % 2 == 0 else -1), -length * (0.1 + 0.8 * t), 0.0)),
+                  (w * 0.85, w * 1.5, w * 0.8), rot, segs=16)
+    lk.ball(bm, top + Vector((0.0, -length * 0.98, 0.0)), width * 0.45, segs=12)
 
 
-SHORT = reach(0.78, 0.99, 1.22)
+SHORT = reach(0.78, 0.98, 1.2)
+SIDEBURNS = ((-22, 0.12, 9), (-158, 0.12, 9))  # just ahead of where the ears would be
 
 
 def hair_short():
-    """Short men's hair growing out from the crown, a shorter layer swirled over the top."""
-    rnd, b = random.Random(11), _layers()
-    hair_under(b["HairUnder"], SHORT)
-    crown_flow(b["Hair"], rnd, SHORT, (0.03, 0.14), 26, twist=(8, 20))
-    crown_flow(b["HairTop"], rnd, SHORT, (0.03, 0.14), 12, start=7, frac=(0.45, 0.62), twist=(10, 25),
-               lifts=(0.05, 0.085, 0.07), width=0.145)
-    return b
+    """Short men's hair: a smooth rounded cap, full on top, sideburns and a tidy point at the nape."""
+    bm = bmesh.new()
+    hair_shell(bm, SHORT, 0.07, points=SIDEBURNS + ((90, 0.05, 28),), bumps=((0.0, 0.05, 0.45, 0.025),))
+    return bm
 
 
-SIDE_PART_X = -0.18  # the parting, on the left of the top
+SIDE_PART_X = -0.2  # the parting, on the left of the top
 
 
 def hair_side_part():
-    """Neat short hair parted on the left, the big side swept over the top and down to the right."""
-    rnd, b = random.Random(12), _layers()
-    hair_under(b["HairUnder"], SHORT)
-    crown_flow(b["Hair"], rnd, SHORT, (0.0, 0.16), 16, start=-20, span=220, twist=(4, 12))
-    for k in range(7):
-        t = k / 6
-        flow_lock(b["HairTop"], (SIDE_PART_X + 0.02, -0.62 + 0.66 * t), -64 + 92 * t, SHORT, bend=-0.07,
-                  lifts=(0.03, 0.095, 0.045), width=0.155, thick=0.055)
-    for k in range(5):
-        t = k / 4
-        flow_lock(b["Hair"], (SIDE_PART_X - 0.04, -0.58 + 0.56 * t), -116 - 58 * t, SHORT, bend=0.03,
-                  lifts=(0.03, 0.06, 0.04), width=0.145, thick=0.045)
-    return b
+    """Neat hair parted on the left, the big side swept up and over in one swoop to the right."""
+    bm = bmesh.new()
+    hair_shell(bm, reach(0.76, 0.98, 1.2), 0.07, points=SIDEBURNS + ((90, 0.05, 28), (-66, 0.07, 14)),
+               bumps=((0.12, -0.5, 0.3, 0.07), (0.3, -0.2, 0.32, 0.03)),
+               grooves=((SIDE_PART_X, -0.72, SIDE_PART_X, 0.05, 0.035, 0.05),))
+    return bm
 
 
 def hair_parted():
-    """Slick hair parted down the middle and combed down either side (the bartender)."""
-    rnd, b = random.Random(13), _layers()
-    hair_under(b["HairUnder"], SHORT)
-    crown_flow(b["Hair"], rnd, SHORT, (0.0, 0.22), 12, start=20, span=140, twist=(-4, 4),
-               lifts=(0.025, 0.045, 0.03), thick=0.035)
-    for side in (1, -1):
-        for k in range(8):
-            t = k / 7
-            deg = -70 + 140 * t
-            flow_lock(b["HairTop"], (0.025 * side, -0.62 + 0.74 * t), deg if side > 0 else 180 - deg, SHORT,
-                      bend=-0.04 * side, lifts=(0.02, 0.05, 0.03), width=0.145, thick=0.035)
-    return b
-
-
-SLICK = reach(0.74, 0.97, 1.2)
+    """Hair parted down the middle, each side curving down over the temple (the bartender)."""
+    bm = bmesh.new()
+    hair_shell(bm, reach(0.8, 0.98, 1.2), 0.065, points=SIDEBURNS + ((90, 0.05, 28), (-112, 0.06, 12),
+                                                                    (-68, 0.06, 12), (-90, -0.04, 8)),
+               bumps=((0.3, -0.45, 0.25, 0.03), (-0.3, -0.45, 0.25, 0.03)),
+               grooves=((0.0, -0.8, 0.0, 0.1, 0.035, 0.05),))
+    return bm
 
 
 def hair_slick():
-    """Hair slicked straight back from the brow with pomade: long flat locks over the top."""
-    rnd, b = random.Random(14), _layers()
-    hair_under(b["HairUnder"], SLICK)
-    count = 17  # wide, flat and overlapping, so it lies smooth like combed pomade
-    for k in range(count):
-        t = k / (count - 1)
-        deg = -155 + 130 * t
-        x0, z0 = polar(SLICK(deg) - 0.04, deg)
-        x1, z1 = polar(SLICK(-deg) + 0.03, -deg)  # the same angle mirrored to the back
-        keys = [(x0, z0, 0.018), (x0 * 0.95, z0 * 0.6, 0.03), ((x0 + x1) / 2 * 1.06, (z0 + z1) / 2, 0.034),
-                (x1 * 0.85, z1 * 0.85, 0.028), (x1, z1, 0.018)]
-        hair_lock(b["HairTop"] if 4 <= k <= 12 else b["Hair"], keys, 0.15, 0.022, root=0.65)
-    crown_flow(b["Hair"], rnd, SLICK, (0.0, 0.3), 9, start=40, span=100, lifts=(0.02, 0.03, 0.022), thick=0.025)
-    return b
-
-
-MESSY = reach(0.84, 1.02, 1.24)
+    """Hair slicked straight back with pomade: a tight, smooth shell, a little lift over the brow."""
+    bm = bmesh.new()
+    hair_shell(bm, reach(0.74, 0.97, 1.2), 0.045, points=((-22, 0.08, 8), (-158, 0.08, 8), (90, 0.04, 30)),
+               bumps=((0.0, -0.55, 0.28, 0.03),))
+    return bm
 
 
 def hair_messy():
-    """Tousled short hair: locks going every which way, the top layer flicking up."""
-    rnd, b = random.Random(15), _layers()
-    hair_under(b["HairUnder"], SHORT)
-    crown_flow(b["Hair"], rnd, MESSY, (0.02, 0.1), 28, frac=(0.85, 1.08), twist=(-30, 30), bend=0.06,
-               lifts=(0.04, 0.09, 0.075), width=0.145, thick=0.055)
-    crown_flow(b["HairTop"], rnd, MESSY, (0.02, 0.1), 16, frac=(0.3, 0.55), twist=(-40, 40), bend=0.06,
-               lifts=(0.06, 0.12, 0.14), width=0.135)
-    return b
+    """Tousled hair: a full mass with a few big rounded tufts sticking up, a jagged edge."""
+    bm = bmesh.new()
+    tufts = ((0.18, -0.3, 0.17, 0.09), (-0.22, -0.15, 0.17, 0.1), (0.05, 0.2, 0.18, 0.1), (-0.3, 0.42, 0.17, 0.08),
+             (0.38, 0.28, 0.16, 0.08), (0.0, -0.55, 0.16, 0.06))
+    edge_points = tuple((deg, 0.08, 11) for deg in (-125, -90, -55, -20, 15, 55, 90, 125, 165, 200))
+    hair_shell(bm, reach(0.82, 0.98, 1.2), 0.08, points=edge_points, bumps=tufts)
+    return bm
 
 
-def hair_shaggy(seed=16, reach_fn=reach(0.86, 1.38, 1.62), twist=(-12.0, 12.0), tip_lift=0.08, count=32):
-    """Hair grown to the collar: long locks over the ears and down the neck, the ends flicking out."""
-    rnd, b = random.Random(seed), _layers()
-    hair_under(b["HairUnder"], reach(0.8, 1.3, 1.55))
-    crown_flow(b["Hair"], rnd, reach_fn, (0.0, 0.12), count, frac=(0.92, 1.05), twist=twist,
-               lifts=(0.04, 0.08, tip_lift), width=0.16, thick=0.06)
-    crown_flow(b["HairTop"], rnd, reach_fn, (0.0, 0.12), 18, frac=(0.5, 0.7), twist=twist,
-               lifts=(0.06, 0.11, tip_lift + 0.03), width=0.155, thick=0.055)
-    return b
+def _shaggy_points(length, count, width, offset=0.0):
+    return tuple((offset + 360.0 * i / count, length, width) for i in range(count))
+
+
+def hair_shaggy():
+    """Hair grown to the collar: a full mass over the ears and down the neck, the edge in big soft points."""
+    bm = bmesh.new()
+    hair_shell(bm, reach(0.84, 1.3, 1.52), 0.08, points=_shaggy_points(0.1, 11, 11, 8.0) + ((-90, 0.05, 20),),
+               bumps=((0.0, 0.0, 0.5, 0.03),))
+    return bm
 
 
 def hair_wild():
-    """An old prospector's mane: long, thick and going every which way."""
-    return hair_shaggy(seed=17, reach_fn=reach(0.84, 1.45, 1.72), twist=(-32.0, 32.0), tip_lift=0.13, count=36)
+    """An old prospector's mane: big and puffed out at the sides, long chunky points all round."""
+    bm = bmesh.new()
+    hair_shell(bm, reach(0.84, 1.4, 1.62), 0.1, points=_shaggy_points(0.15, 12, 10, 4.0),
+               bumps=((0.95, 0.1, 0.35, 0.08), (-0.95, 0.1, 0.35, 0.08), (0.0, 0.9, 0.4, 0.06),
+                      (0.15, -0.1, 0.2, 0.06), (-0.2, 0.2, 0.2, 0.06)))
+    return bm
 
 
 RECEDING = reach(0.9, 1.0, 1.18)
 
 
 def hair_receding():
-    """A bald crown with a horseshoe of hair round the sides and back."""
-    rnd, b = random.Random(18), _layers()
-    # Cut close, so a textured band rather than locks: separate lobes round a bald crown read as teeth.
-    hair_under(b["Hair"], RECEDING, lift=0.028, start=0.62, arc=(-40.0, 220.0), n_k=10, n_a=110,
-               bumps=lambda X, Z: 0.01 * (0.5 + 0.5 * math.sin(58 * X + 1) * math.sin(58 * Z)))
-    for i in range(34):  # fine tufts softening the bottom edge, combed toward the nape
-        deg = -35 + 250 * (i + 0.5) / 34 + rnd.uniform(-2, 2)
-        flow_lock(b["Hair"], polar(RECEDING(deg) - 0.14, deg), deg + (90 - deg) * 0.1, RECEDING, overhang=0.02,
-                  lifts=(0.03, 0.035, 0.02), width=0.06, thick=0.02, root_w=0.6)
-    return b
-
-
-CROP = reach(0.76, 0.95, 1.18)
-
-
-def _coils(X, Z):
-    """Tight curls: two crossed ripples, uneven so they don't read as a grid."""
-    return 0.014 * (0.5 + 0.25 * (math.sin(46 * X + 3) * math.sin(46 * Z)
-                                  + math.sin(33 * (0.8 * X + 0.6 * Z)) * math.sin(33 * (0.8 * Z - 0.6 * X) + 1)))
+    """A bald crown with a horseshoe of hair round the sides and back, cut close."""
+    bm = bmesh.new()
+    hair_shell(bm, RECEDING, 0.045, points=((90, 0.04, 30),), start=0.62, arc=(-45.0, 225.0), n_k=10)
+    return bm
 
 
 def hair_crop():
-    """Hair cut close to the head in tight curls, a crisp line round the edge."""
-    b = _layers()
-    hair_under(b["Hair"], CROP, lift=0.022, n_a=128, n_k=28, bumps=_coils)
-    return b
+    """Hair cut close to the head: a tight, even shell with a crisp edge."""
+    bm = bmesh.new()
+    hair_shell(bm, reach(0.76, 0.95, 1.18), 0.035, points=((90, 0.03, 30),))
+    return bm
 
 
-WOMAN = reach(0.8, 1.27, 1.22)  # swept down over the ears: the hair frames the face (a cap read as male)
+WOMAN = reach(0.8, 1.25, 1.2)  # down over the ears: hair that frames the face (a cap read as male)
+WOMAN_FRONT = ((-112, 0.05, 14), (-68, 0.05, 14), (-90, -0.03, 8))  # swept aside from a centre parting
 BUN_AT = (0.0, 0.2)  # hair coordinates: high on the back of the crown, so it shows from the front
 BUN_RISE = 0.22  # the bun's middle above the head
 NAPE = (0.0, 1.18)
 
 
-def _swept_back(b, end):
-    """A centre parting, each side swept down over the ear and back up to `end` (hair coordinates)."""
-    ex, ez = end
-    for side in (1, -1):
-        for k in range(8):
-            t = k / 7
-            deg = -60 + 95 * t
-            sd = deg if side > 0 else 180 - deg
-            sx, sz = polar(WOMAN(sd) * 0.93, sd)
-            z0 = -0.62 + 0.7 * t
-            keys = [(0.02 * side, z0, 0.03), (sx * 0.6, z0 * 0.5 + sz * 0.5, 0.06), (sx, sz, 0.055),
-                    (sx * 0.6 + ex * 0.4, sz * 0.6 + ez * 0.4, 0.05), (ex + 0.06 * side, ez, 0.04)]
-            hair_lock(b["HairTop"] if k < 4 else b["Hair"], keys, 0.12, 0.05)
+def _woman(bm):
+    hair_shell(bm, WOMAN, 0.075, points=WOMAN_FRONT, bumps=((0.55, -0.1, 0.4, 0.03), (-0.55, -0.1, 0.4, 0.03)),
+               grooves=((0.0, -0.82, 0.0, 0.05, 0.03, 0.045),))
 
 
 def hair_bun():
-    """Hair parted in the middle, swept back over the ears and up into a coiled bun on the crown."""
-    rnd, b = random.Random(19), _layers()
-    hair_under(b["HairUnder"], WOMAN)
-    _swept_back(b, BUN_AT)
-    ex, ez = BUN_AT
-    for i in range(9):  # the back, swept up from the nape
-        deg = 40 + 100 * (i + 0.5) / 9 + rnd.uniform(-3, 3)
-        x0, z0 = polar(WOMAN(deg) + 0.02, deg)
-        hair_lock(b["Hair"], [(x0, z0, 0.03), (x0 * 0.7 + ex * 0.3, z0 * 0.7 + ez * 0.3, 0.05),
-                              (ex + x0 * 0.15, ez + 0.1, 0.04)], 0.13, 0.045, root=0.5)
+    """Hair parted in the middle, swept back over the ears and up into a round bun on the crown."""
+    bm = bmesh.new()
+    _woman(bm)
     base, normal = on_head(*BUN_AT, 0.0)
     centre = base + normal * BUN_RISE
-    lk.ball(b["Hair"], centre, 0.2, segs=16)
-    ring_tube(b["HairTop"], centre + Vector((0, -0.04, 0)), (1, 0, 0), (0, 0, 1), 0.165, 0.06, n=28, m=8)
-    ring_tube(b["HairTop"], centre + Vector((0, 0.08, 0)), (1, 0, 0), (0, 0, 1), 0.11, 0.05, n=24, m=8)
-    return b
+    lk.ball(bm, centre, 0.21, segs=20)
+    ring_tube(bm, centre + Vector((0, -0.09, 0)), (1, 0, 0), (0, 0, 1), 0.15, 0.06, n=28, m=10)
+    return bm
 
 
 def hair_braid():
-    """Hair parted in the middle and swept back over the ears to the nape, one long braid down the back."""
-    rnd, b = random.Random(20), _layers()
-    hair_under(b["HairUnder"], WOMAN)
-    _swept_back(b, NAPE)
-    crown_flow(b["Hair"], rnd, reach(0.8, 1.2, 1.18), (0.0, 0.15), 9, start=50, span=80, twist=(-3, 3),
-               lifts=(0.04, 0.06, 0.045))
-    knot, _ = on_head(*NAPE, 0.06)
-    path = [knot, knot + Vector((0, -0.4, 0.02)), knot + Vector((0, -0.8, 0.0)), knot + Vector((0, -1.12, -0.03))]
-    braid(b["Hair"], path, width=0.11, links=12, tilt=0.5)
-    ring_tube(b["HairTop"], path[-1] + Vector((0, 0.04, 0)), (1, 0, 0), (0, 0, 1), 0.05, 0.022, n=12, m=6)
-    return b
+    """Hair parted in the middle and swept back to the nape, one braid of big smooth lobes down the back."""
+    bm = bmesh.new()
+    _woman(bm)
+    knot, _ = on_head(*NAPE, 0.07)
+    cartoon_braid(bm, knot, 1.15, 0.13)
+    return bm
 
 
 HAIR_STYLES = {"short": hair_short, "side_part": hair_side_part, "parted": hair_parted, "slick": hair_slick,
@@ -1536,18 +1467,12 @@ def press_hair(bm, covers):
 
 
 def hair(style, covers=()):
-    """Fresh objects for one hair style ({piece name: object}, head frame), fitted under
-    `covers`. Pieces a style has no locks for are left out."""
-    objs = {}
-    for name, bm in HAIR_STYLES[style]().items():
-        if not bm.verts:
-            bm.free()
-            continue
-        press_hair(bm, covers)
-        obj = lk.finish(name, bm)
-        bpy.context.scene.collection.objects.unlink(obj)
-        objs[name] = obj
-    return objs
+    """A fresh object for one hair style (head frame, one piece "Hair"), fitted under `covers`."""
+    bm = HAIR_STYLES[style]()
+    press_hair(bm, covers)
+    obj = lk.finish("Hair", bm)
+    bpy.context.scene.collection.objects.unlink(obj)
+    return obj
 
 
 BUILDERS = {"bowler": bowler, "hammer": hammer, "flat_hat": flat_hat, "straw_hat": straw_hat,

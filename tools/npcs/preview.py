@@ -520,13 +520,12 @@ def wear_hair(npc, head, coll):
     A little glossier than the matte gear, as polished hair is."""
     sheen = object_colour_material("HairSheen", rough=0.55)
     covers = [props.HAIR_COVERS[s] for s in npc.sets if s in props.HAIR_COVERS]
-    for name, obj in props.hair(npc.hair.style, covers).items():
-        link(obj, coll)
-        obj.data.materials.append(sheen)
-        obj.color = srgb(npc.hair_colour(name))
-        obj.matrix_world = Matrix.Translation(B(HEAD_TOP))
-        obj.parent = head
-        obj.matrix_parent_inverse = head.matrix_world.inverted()
+    obj = link(props.hair(npc.hair.style, covers), coll)
+    obj.data.materials.append(sheen)
+    obj.color = srgb(npc.hair.colour)
+    obj.matrix_world = Matrix.Translation(B(HEAD_TOP))
+    obj.parent = head
+    obj.matrix_parent_inverse = head.matrix_world.inverted()
 
 
 # ---------------------------------------------------------------- one NPC

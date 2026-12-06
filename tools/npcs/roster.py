@@ -84,15 +84,10 @@ GEAR_COLOURS["mask"] = GANG_RED
 
 @dataclass(frozen=True)
 class Hair:
-    """A style from the hair kit (props.HAIR_STYLES) and its colour. Hats over it trim it
-    to what shows under the brim (props.HAIR_COVERS)."""
+    """A style from the hair kit (props.HAIR_STYLES, one smooth piece) and its colour. Hats
+    over it trim it to what shows under the brim (props.HAIR_COVERS)."""
     style: str
     colour: RGB
-
-
-# Each hair piece's shade of the hair colour (multiply, then add): the under-layer darker
-# for depth, the top layer lighter so it reads as shine.
-HAIR_SHADES: dict[str, tuple[float, int]] = {"Hair": (1.0, 0), "HairTop": (1.15, 18), "HairUnder": (0.74, 0)}
 
 
 @dataclass(frozen=True)
@@ -106,12 +101,6 @@ class Npc:
 
     def colour(self, slot: str) -> RGB:
         return self.colours.get(slot) or GEAR_COLOURS[slot]
-
-    def hair_colour(self, piece: str) -> RGB:
-        if self.hair is None:
-            raise ValueError(f"{self.outfit} has no hair")
-        k, add = HAIR_SHADES[piece]
-        return tuple(min(255, round(c * k + add)) for c in self.hair.colour)
 
 
 COWHAND_GEAR = ("cattleman", "boots", "gunbelt", "holster")
