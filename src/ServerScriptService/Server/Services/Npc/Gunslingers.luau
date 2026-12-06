@@ -70,7 +70,8 @@ local Gunslingers = {}
 Gunslingers.Needs = { "Entities", "Projectiles", "PlayerHitboxes", "BrandService" }
 
 local COUNT = 4
-local TYPE = NpcTypes.Gunslinger
+local TYPE_KEY = "Gunslinger"
+local TYPE = NpcTypes[TYPE_KEY]
 local HOME = "Gunslingers" -- the yard's home in WorldMap.Homes
 local YARD_RADIUS = 25
 -- Ground rays start this far above the yard floor (or the point, if higher):
@@ -614,6 +615,7 @@ local function build(index: number)
 
 	npc.record = services.Entities.add(model, {
 		name = TYPE.name,
+		type = TYPE_KEY,
 		level = TYPE.level,
 		rank = TYPE.rank,
 		maxHealth = TYPE.health,

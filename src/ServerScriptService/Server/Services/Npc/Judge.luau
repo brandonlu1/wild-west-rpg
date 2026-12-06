@@ -2710,10 +2710,15 @@ local function build()
 
 	npc.record = services.Entities.add(model, {
 		name = row.name,
+		type = Judge.NPC_TYPE,
 		level = row.level,
 		rank = row.rank,
 		maxHealth = row.health,
 		shapes = Judge.HITBOXES,
+		-- The first half ends at zero health too; only the hall's is the kill.
+		finalDeath = function()
+			return npc.phase == 2
+		end,
 		onDeath = function(record)
 			if npc.phase == 1 then
 				fall(npc)
