@@ -35,9 +35,10 @@ back edges saw-toothed, curved bone horns breaking out of the hump between the
 crystals.
 
 Soft parts are the sculpt (Body, painted per point); armour, teeth, spikes,
-hat, cigar, boots and gun are hard pieces with a colour per face, each piece
-riding one bone in game; glowing pieces (starsteel, eyes, the cigar's ember,
-the fuse's spark) are Neon in game.
+hat, boots and gun are hard pieces with a colour per face, each piece
+riding one bone in game; glowing pieces (starsteel, eyes, the fuse's spark)
+are Neon in game. The cigar asked for at first is gone: the user had it
+taken off (2026-12-05) as it breaks Roblox's rules.
 
 `export` builds the game copy: Body thinned, skinned to the rig and its paint
 baked to a map; Shell and Ball thinned and their face colours baked; the rest
@@ -91,7 +92,7 @@ PAL = {
     "starsteel": (96, 206, 244), "starsteel_tip": (190, 240, 255), "eye": (255, 70, 34), "ember": (255, 96, 36),
     # what it wears and carries
     "hat": (28, 24, 22), "hat_top": (36, 31, 28), "hat_band": (16, 12, 11), "silver": (160, 162, 168),
-    "cigar": (88, 52, 30), "cigar_band": (120, 28, 24), "ash": (146, 142, 136), "brass": (170, 132, 60),
+    "brass": (170, 132, 60),
     "bronze": (98, 78, 52), "bronze_dark": (70, 78, 62), "bore": (12, 10, 9), "rope": (120, 98, 70),   # weathered bronze, its rings gone green
     "boot": (42, 29, 23), "boot_trim": (24, 17, 13), "boot_dark": (18, 13, 10), "sole": (16, 12, 10), "torn": (12, 8, 7),
     "stitch": (112, 88, 64), "steel": (88, 90, 96),   # dark outlaw leather, gunmetal toes and studs
@@ -938,20 +939,8 @@ def build_hat(B, Hm):
     B.move(v0, hat_matrix(Hm))
 
 
-# ---------------------------------------------------------------- cigar and cannon
-CIGAR_T, CIGAR_TH = 0.44, -MOUTH_TH       # clenched in the right corner of the mouth
-CIGAR_DIR = Vector((0.78, 0.12, -0.62)).normalized()
-CIGAR_LEN, CIGAR_R = 2.5, 0.24
-
-
-def cigar(B, glow, m):
-    L, r = CIGAR_LEN, CIGAR_R
-    lathe(B, [(0.0, 0.0, "cigar"), (0.0, r * 0.85, "cigar"), (0.9, r * 0.95, "cigar_band"), (1.1, r, "cigar"),
-              (L - 0.5, r * 1.06, "ash"), (L - 0.14, r * 1.04, "ash"), (L - 0.14, 0.0, None)], m, PAL["cigar"], n=14)
-    lathe(glow, [(L - 0.15, 0.0, "ember"), (L - 0.15, r, "ember"), (L - 0.02, r * 0.85, "ember"), (L + 0.04, 0.0, "ember")],
-          m, PAL["ember"], n=14)
-
-
+# ---------------------------------------------------------------- cannon
+# (No cigar: the user had it taken off, 2026-12-05, as it breaks Roblox's rules.)
 CANNON = [   # along the gun (local -z = the muzzle), origin at the trunnions
     (3.4, 0.0, None), (3.36, 0.17, None), (3.22, 0.31, None), (3.05, 0.35, None), (2.88, 0.3, None),
     (2.74, 0.17, "bronze_dark"), (2.62, 0.2, None), (2.52, 0.58, None), (2.44, 0.82, "bronze_dark"),
@@ -1603,9 +1592,6 @@ def build_threat(pose):
     build_bandolier(band)
     band.move(0, T)
     build_hat(P("Hat", "Head", "dress"), Hm)
-    corner = skull(CIGAR_T, CIGAR_TH)
-    cigar(P("Cigar", "Head", "dress"), P("Ember", "Head", "ember"),
-          Hm @ frame4(along_dir(CIGAR_DIR), corner - Vector((0.6, 0, 0))))
     build_cannon(P("Cannon", "Chest", "cannon"), P("Spark", "Chest", "ember"), pose["cannon"])
     pose["shell_plates"] = plates
     return [sculpt_body(pose)] + P.finish()

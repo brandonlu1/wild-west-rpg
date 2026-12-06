@@ -5,7 +5,8 @@
 	The Blender boss (tools/monsters/armadillo.py; Tables.ArmadilloMesh;
 	ReplicatedStorage.Art.armadillo, Tables.MonsterArt.armadillo): a skinned
 	body on bones, rigid pieces riding the bones (shell, crystals, hat,
-	cigar, cannon, boots ...), and a separate ball for rolling that shows
+	cannon, boots ...; no cigar, it breaks Roblox's rules), and a separate
+	ball for rolling that shows
 	nothing but shell and starsteel (user, 2026-12-04: "when he is rolling, it
 	would only show the ball, no eyes, no cigar, no cannon"). Until the art
 	arrives it is a STAND-IN of plain blocks in the same places, posed the
@@ -112,7 +113,6 @@ local SIT_SHAKE = 0.8 -- ... the camera's jolt ...
 local SIT_SHAKE_REACH = 80 -- ... studs out
 local STAR_LIFT = 3 -- studs over its hat
 local STEP_DUST = 0.4 -- walking at least this hard, its steps kick up dust
-local SMOKE_EVERY = { 1.2, 2.6 } -- seconds between puffs off the cigar
 local GLANCE_GAP = 0.06 -- seconds between ricochet effects (a fast gun's hits share one)
 local SHELL_SIZE = 2.4 -- studs across a cannonball as drawn
 
@@ -152,7 +152,6 @@ export type Look = {
 	stateAt: number,
 	state: string,
 	cues: { [string]: boolean },
-	smokeNext: number,
 	glanceAt: number,
 	bounceSeen: number?,
 	voice: Sound,
@@ -228,7 +227,7 @@ local function standInColour(name: string): Color3
 		return STAND_IN.shell
 	elseif name == "Cannon" or name == "Bandolier" then
 		return STAND_IN.brass
-	elseif string.find(name, "Boot") or name == "Hat" or name == "Cigar" then
+	elseif string.find(name, "Boot") or name == "Hat" then
 		return STAND_IN.dress
 	end
 	return STAND_IN.hide
@@ -375,7 +374,6 @@ function Look.new(model: Model, root: BasePart): Look
 		stateAt = -1,
 		state = "idle",
 		cues = {},
-		smokeNext = 0,
 		glanceAt = -math.huge,
 		bounceSeen = nil,
 		voice = sound(root, SOUNDS.roar, 1.4),
@@ -1704,14 +1702,6 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	living(look, fx, state, t, ball, pose.flinch, modelFrame, moves, walking)
 	warnings(look, fx, state, t, now, base)
 	events(look, fx, state, t, now, base, look.muzzleAt)
-
-	-- A puff off the cigar now and then, standing.
-	if not ball and state ~= "down" and now >= look.smokeNext then
-		look.smokeNext = now + SMOKE_EVERY[1] + math.random() * (SMOKE_EVERY[2] - SMOKE_EVERY[1])
-		local headMove = moves.Head or CFrame.identity
-		local tip = modelFrame * headMove * ((MESH.mouth :: Vector3) * S)
-		smoke(look, fx, tip, 0.5, 1.6, 1.6, Vector3.new(0, 2.2, 0) + base.LookVector * 0.5)
-	end
 end
 
 return Look

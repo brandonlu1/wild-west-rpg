@@ -84,8 +84,6 @@ local ArmadilloMesh = {
 		TailCrystals = { bone = "Tail5", role = "glow", at = Vector3.new(0.134, 0.489, 14.34), size = Vector3.new(0.835, 1.612, 0.858) },
 		Bandolier = { bone = "Chest", role = "paint", at = Vector3.new(0.066, 8.438, -2.858), size = Vector3.new(7.398, 6.494, 5.14) },
 		Hat = { bone = "Head", role = "paint", at = Vector3.new(-0.012, 15.337, -7.423), size = Vector3.new(5.184, 3.38, 5.252) },
-		Cigar = { bone = "Head", role = "paint", at = Vector3.new(2.379, 12.022, -8.509), size = Vector3.new(2.254, 0.602, 1.591) },
-		Ember = { bone = "Head", role = "ember", at = Vector3.new(3.418, 12.074, -9.104), size = Vector3.new(0.337, 0.479, 0.444) },
 		Cannon = { bone = "Chest", role = "paint", at = Vector3.new(7.4, 9.607, -5.11), size = Vector3.new(5.812, 6.015, 14.471) },
 		Spark = { bone = "Chest", role = "ember", at = Vector3.new(7.878, 12.547, -0.05), size = Vector3.new(0.38, 0.4, 0.362) },
 	},
