@@ -7,8 +7,8 @@
 	  - Frosted Crescent: on a hit, crescents laid in the swing's own plane
 	    (found from the blade tip's last few frames), full size on their first
 	    frame: a white Neon blade inside an icy halo, an echo further out and a
-	    beat later; they sweep on with the swing and are cut away. Sparkles
-	    shed off the tip while it moves fast; a pinpoint flash on the hit.
+	    beat later; they sweep on with the swing and are cut away. No
+	    sparkles (user, 2026-12-05: "get rid of the sparkles").
 	  - Battleground Shells: heavy blows add two counter-spinning domes of wind
 	    strokes, a swirl of mist on the ground, a torn shock
 	    ring, sand puffs, thrown rocks and a camera shake.
@@ -27,10 +27,9 @@
 
 	Everything here is this client's own, like the rest of the TestKit. Until
 	ArtService has loaded the meshes (ReplicatedStorage.Art.swingWind) hits
-	draw only their particles.
+	draw only their dust and rings.
 ]]
 
-local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -54,7 +53,6 @@ export type Swinger = {
 local UP = Vector3.yAxis
 local TAU = math.pi * 2
 local ART = "swingWind" -- ReplicatedStorage.Art folder (VfxArt.MODELS key)
-local SPARKLE = "rbxasset://textures/particles/sparkles_main.dds"
 local ROCK_FOLDER = "boulder" -- ArtService folder holding Rock1..3
 local ROCK_NAMES = { "Rock1", "Rock2", "Rock3" }
 local GROUND_SEARCH = 30 -- studs down from a hit to look for the ground
@@ -64,17 +62,6 @@ local ECHO_DELAY = 0.03 -- and comes this many seconds later
 local ARC_THICKNESS = 0.5 -- a crescent's sheet thickness, as a share of its radius scale
 
 local random = Random.new()
-
--- The tip's sparkle emitter and the last few tip positions.
-type Tip = {
-	attachment: Attachment,
-	sparkles: ParticleEmitter,
-	on: boolean,
-	history: { Vector3 },
-	owed: number, -- sparkles owed from distance travelled
-}
-
-local tipState: Tip? = nil
 
 -- A moving piece: grows from k0 to k1 (fast, then settling), turns about
 -- `axis` (its own) by spin a second plus `sweep` eased in, holds its look
@@ -97,6 +84,7 @@ type Piece = {
 }
 
 local pieces: { Piece } = {}
+local history: { Vector3 } = {} -- the blade tip's last few positions
 local rocks: { any } = {}
 
 local function folder(): Folder
@@ -108,40 +96,6 @@ local function folder(): Folder
 	f.Name = "SwingWindLocal"
 	f.Parent = Workspace
 	return f
-end
-
-local function getTip(): Tip
-	local s = tipState
-	if s and s.attachment.Parent then
-		return s
-	end
-	local anchor = LegendFx.part({ Name = "TipAnchor", Size = Vector3.one * 0.05, Transparency = 1, CFrame = CFrame.identity })
-	anchor.Parent = folder()
-	local a = Instance.new("Attachment")
-	a.Name = "Tip"
-	a.Parent = anchor
-	local e = Instance.new("ParticleEmitter")
-	e.Texture = SPARKLE
-	e.Rate = 0
-	e.Lifetime = NumberRange.new(0.25, 0.5)
-	e.Speed = NumberRange.new(1.5, 4)
-	e.SpreadAngle = Vector2.new(180, 180)
-	e.Drag = 5
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
-		NumberSequenceKeypoint.new(0.7, 0.3),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	e.Color = ColorSequence.new(Tuning.FROST.core, Tuning.FROST.rim)
-	e.LightEmission = 1
-	e.LightInfluence = 0
-	e.RotSpeed = NumberRange.new(-180, 180)
-	e.Rotation = NumberRange.new(0, 360)
-	e.ZOffset = 0.5
-	e.Parent = a
-	local made: Tip = { attachment = a, sparkles = e, on = false, history = {}, owed = 0 }
-	tipState = made
-	return made
 end
 
 -- Where the blade is: its base and tip in the world, or nil while it isn't
@@ -292,63 +246,6 @@ local function mist(centre: Vector3, spec)
 	})
 end
 
--- One-shot particles -------------------------------------------------------------
-
-local function emitterAt(position: Vector3, life: number): ParticleEmitter
-	local a = Instance.new("Attachment")
-	a.Name = "SwingWindHit"
-	a.WorldPosition = position
-	a.Parent = Workspace.Terrain
-	Debris:AddItem(a, life + 0.6)
-	local e = Instance.new("ParticleEmitter")
-	e.Texture = SPARKLE
-	e.Rate = 0
-	e.LightEmission = 1
-	e.LightInfluence = 0
-	e.Parent = a
-	return e
-end
-
--- A pinpoint star: full size on its first frame, gone in a few (a flash
--- never fades in). Two stars turned apart make it eight-pointed.
-local function flash(at: Vector3, spec)
-	local e = emitterAt(at, spec.life)
-	e.Lifetime = NumberRange.new(spec.life)
-	e.Speed = NumberRange.new(0)
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, spec.size),
-		NumberSequenceKeypoint.new(0.6, spec.size * 0.75),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	e.Color = ColorSequence.new(Tuning.FROST.core)
-	e.ZOffset = 1
-	local turn = random:NextNumber(0, 90)
-	e.Rotation = NumberRange.new(turn)
-	e:Emit(1)
-	e.Rotation = NumberRange.new(turn + 45)
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, spec.size * 0.6),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	e:Emit(1)
-end
-
-local function burst(at: Vector3, count: number)
-	local e = emitterAt(at, 0.5)
-	e.Lifetime = NumberRange.new(0.25, 0.45)
-	e.Speed = NumberRange.new(6, 13)
-	e.SpreadAngle = Vector2.new(180, 180)
-	e.Drag = 7
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.55),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	e.Color = ColorSequence.new(Tuning.FROST.core, Tuning.FROST.rim)
-	e.Rotation = NumberRange.new(0, 360)
-	e.ZOffset = 0.8
-	e:Emit(count)
-end
-
 -- Torn rings standing across the swing's way.
 local function rings(at: Vector3, way: Vector3, spec)
 	for i = 1, spec.count do
@@ -407,12 +304,6 @@ local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, g
 	if spec == nil then
 		warn(`[SwingWind] no hit kind "{kind}" in Tables.SwingWind.HITS`)
 		return
-	end
-	if spec.flash then
-		flash(tip, spec.flash)
-	end
-	if spec.burst then
-		burst(tip, spec.burst)
 	end
 	if spec.arcs then
 		arcs(swinger, tip, way, spec.arcs)
@@ -495,7 +386,7 @@ function SwingWind.animate(dt: number)
 	end
 end
 
-function SwingWind.follow(dt: number, swinger: Swinger, clip: string?, t: number, last: number)
+function SwingWind.follow(_dt: number, swinger: Swinger, clip: string?, t: number, last: number)
 	local entry = clip and Tuning.clips[clip]
 	if entry == nil then
 		SwingWind.clear()
@@ -507,34 +398,13 @@ function SwingWind.follow(dt: number, swinger: Swinger, clip: string?, t: number
 		return
 	end
 
-	local s = getTip()
-	local previous = s.history[#s.history]
-	local step = if previous then tip - previous else Vector3.zero
-	table.insert(s.history, tip)
-	if #s.history > Tuning.HISTORY then
-		table.remove(s.history, 1)
-	end
-
-	-- Sparkles off the tip while it moves fast.
-	local speed = step.Magnitude / math.max(dt, 1 / 240)
-	if s.on and speed < Tuning.SPEED_OFF then
-		s.on = false
-	elseif not s.on and speed > Tuning.SPEED_ON then
-		s.on = true
-		s.owed = 0
-	end
-	s.attachment.Position = tip
-	if s.on then
-		s.owed += step.Magnitude * Tuning.SPARKLES_PER_STUD
-		local whole = math.floor(s.owed)
-		if whole > 0 then
-			s.sparkles:Emit(whole)
-			s.owed -= whole
-		end
+	table.insert(history, tip)
+	if #history > Tuning.HISTORY then
+		table.remove(history, 1)
 	end
 
 	-- The swing's way over the last few frames: steadier than one frame's step.
-	local way = tip - s.history[1]
+	local way = tip - history[1]
 	if way.Magnitude < 1e-3 then
 		way = swinger.root.CFrame.LookVector
 	end
@@ -556,11 +426,7 @@ function SwingWind.landed(swinger: Swinger, clip: string)
 end
 
 function SwingWind.clear()
-	local s = tipState
-	if s then
-		s.on = false
-		table.clear(s.history)
-	end
+	table.clear(history)
 end
 
 return SwingWind

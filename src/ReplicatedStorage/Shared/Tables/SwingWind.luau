@@ -11,8 +11,8 @@
 	demo": "maybe you use blender to build the effects?". So:
 	  - Frosted Crescent: on a hit, crescents in the swing's own plane, full
 	    size on their first frame (a white Neon blade inside an icy halo, an
-	    echo further out), sweeping on and cut away; sparkles off the tip
-	    while it moves fast; a pinpoint flash.
+	    echo further out), sweeping on and cut away. No sparkles (user,
+	    2026-12-05: "get rid of the sparkles").
 	  - Battleground Shells: heavy blows add two counter-spinning domes of wind
 	    strokes, a swirl of mist on the ground, a torn shock
 	    ring, sand puffs, thrown rocks and a camera shake.
@@ -36,12 +36,6 @@ export type Clip = {
 }
 
 local SwingWind = {}
-
--- Sparkles shed off the tip while it moves this fast (studs a second); they
--- stop below OFF, so the wind-up and the settle stay clean.
-SwingWind.SPEED_ON = 16
-SwingWind.SPEED_OFF = 10
-SwingWind.SPARKLES_PER_STUD = 0.9
 
 -- A prop blade runs from BASE of the way to its tip, out to the tip.
 SwingWind.BASE = 0.3
@@ -86,8 +80,6 @@ SwingWind.SAND = {
 }
 
 -- What each kind of hit adds. Every piece is optional.
---   flash   pinpoint star at the tip: size, seconds
---   burst   sparkles thrown out of the hit
 --   arcs    crescents in the swing plane: how many (each further out and a
 --           beat later), reach (radius over the tip's distance from the
 --           chest), at least `min` studs, seconds, sweep (degrees they turn on)
@@ -109,34 +101,24 @@ local DOME = { from = Vector3.new(1.5, 1, 1.5), to = Vector3.new(6, 3.4, 6), lif
 local MIST = { from = 3, to = 13, life = 0.5, spin = 1.5 }
 SwingWind.HITS = {
 	light = {
-		flash = { size = 2.4, life = 0.07 },
-		burst = 6,
 		arcs = ARCS,
 	},
 	punch = {
-		flash = { size = 2, life = 0.06 },
-		burst = 4,
 		cone = { from = Vector3.new(0.6, 0.6, 0.8), to = Vector3.new(2, 2, 4), life = 0.2, spin = 8 },
 		rings = { count = 1, size = 3, spacing = 2.2 },
 		shake = 0.06,
 	},
 	chip = {
-		flash = { size = 2, life = 0.06 },
-		burst = 10,
 		arcs = { count = 1, reach = 1.15, min = 3, life = 0.2, sweep = 30 },
 		puffs = { count = 2, size = 2.6, radius = 0.6, at = "tip" },
 		shake = 0.08,
 	},
 	rising = {
-		flash = { size = 3, life = 0.08 },
-		burst = 8,
 		arcs = ARCS,
 		cone = { from = Vector3.new(0.8, 0.8, 1), to = Vector3.new(2.6, 2.6, 5.5), life = 0.26, spin = 10 },
 		shake = 0.18,
 	},
 	heavy = {
-		flash = { size = 3.4, life = 0.08 },
-		burst = 10,
 		arcs = ARCS,
 		shells = DOME,
 		mist = MIST,
@@ -148,8 +130,6 @@ SwingWind.HITS = {
 	-- Coming down on the ground from the air: the heavy blow without arcs
 	-- (the blade only drops, there is no swing plane).
 	slam = {
-		flash = { size = 3.4, life = 0.08 },
-		burst = 10,
 		shells = DOME,
 		mist = MIST,
 		ring = { size = 17, life = 0.55 },
