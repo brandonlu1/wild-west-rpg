@@ -11,8 +11,8 @@
 	is a key of Shared.Mounts.Horse.COATS (Horse.coat falls back to Bay for
 	one that has left the table, so nothing owned is ever dropped).
 
-	For other services (nil/0 with "not loaded" until the save is in):
-	  Stables.free(player)              -> stalls left (0 until loaded)
+	For other services (nil with "not loaded" until the save is in):
+	  Stables.free(player)              -> stalls left, nil until loaded
 	  Stables.add(player, coat)         -> serial?, error?   "stable full", "unknown coat"
 	  Stables.list(player)              -> { { serial, coat } } copies, oldest first
 	None of them yields.
@@ -33,7 +33,7 @@ local Stables = {}
 Stables.Needs = { "Saves" }
 
 local SECTION = "stable"
-local STALLS = 6 -- one of each coat; keeps the save small
+local STALLS = 6 -- the most horses one player keeps; keeps the save small
 
 type OwnedHorse = { serial: string, coat: string, got: number }
 type Data = { horses: { OwnedHorse } }
@@ -86,9 +86,9 @@ end
 
 -- API ----------------------------------------------------------------------------
 
-function Stables.free(player: Player): number
+function Stables.free(player: Player): number?
 	local data = stables[player]
-	return if data then math.max(0, STALLS - #data.horses) else 0
+	return if data then math.max(0, STALLS - #data.horses) else nil
 end
 
 function Stables.add(player: Player, coat: string): (string?, string?)

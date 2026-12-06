@@ -101,6 +101,8 @@ return function(t)
 		expect.equal(Income.killDollars(5, nil), nil)
 		expect.equal(Income.killDollars("5", "mob"), nil)
 		expect.equal(Income.killDollars(0 / 0, "mob"), nil)
+		expect.equal(Income.killDollars(math.huge, "mob"), nil)
+		expect.equal(Income.killDollars(-math.huge, "boss"), nil)
 		expect.equal(Income.killDollars(-4, "mob"), Income.killDollars(0, "mob"))
 	end)
 

@@ -69,6 +69,8 @@ local function levelOf(player: Player): number
 end
 
 -- Every trade starts here: at the counter it was opened at, and not too fast.
+-- A refused trade counts toward the pace too, so spamming a button that
+-- fails costs as much as one that works.
 local function gate(player: Player, id: string): string?
 	local visit = visits[player]
 	local root = rootOf(player)
@@ -112,6 +114,16 @@ local function refresh(player: Player, id: string)
 	end
 end
 
+-- Gives back the price of a sale that couldn't be delivered, and says so.
+local function refund(player: Player, price: number, what: string)
+	local ok, err = services.Wallet.pay(player, price, "refund")
+	if ok then
+		warn(`[Vendors] {what}; refunded {price}`)
+	else
+		warn(`[Vendors] {what}; the refund of {price} to {player.UserId} FAILED ({err})`)
+	end
+end
+
 -- Buying ---------------------------------------------------------------------------
 
 local function buyItem(player: Player, id: string, key: string): (boolean, string?)
@@ -138,8 +150,7 @@ local function buyItem(player: Player, id: string, key: string): (boolean, strin
 	end
 	local result, grantErr = services.Inventory.grant(player, key, 1, `shop:{id}`)
 	if result == nil then
-		services.Wallet.pay(player, price, `refund:{key}`)
-		warn(`[Vendors] {id} sold {key} but the inventory refused it ({grantErr}); refunded`)
+		refund(player, price, `{id} sold {key} but the inventory refused it ({grantErr})`)
 		return false, grantErr
 	end
 	refresh(player, id)
@@ -152,13 +163,14 @@ local function buyHorse(player: Player, coat: string): (boolean, string?)
 		return false, err
 	end
 	local dollars = services.Wallet.balance(player)
-	if dollars == nil then
+	local stalls = services.Stables.free(player)
+	if dollars == nil or stalls == nil then
 		return false, "not loaded"
 	end
 	local price, refused = Vendor.buyHorse(STABLES, coat, {
 		level = levelOf(player),
 		dollars = dollars,
-		room = services.Stables.free(player),
+		room = stalls,
 	})
 	if price == nil then
 		return false, refused
@@ -169,8 +181,7 @@ local function buyHorse(player: Player, coat: string): (boolean, string?)
 	end
 	local serial, addErr = services.Stables.add(player, coat)
 	if serial == nil then
-		services.Wallet.pay(player, price, `refund:horse:{coat}`)
-		warn(`[Vendors] Stables sold a {coat} but the stable refused it ({addErr}); refunded`)
+		refund(player, price, `Stables sold a {coat} but the stable refused it ({addErr})`)
 		return false, addErr
 	end
 	refresh(player, STABLES)
@@ -206,7 +217,13 @@ local function sellRecord(player: Player, id: string, serial: string): (boolean,
 	if removed == nil then
 		return false, removeErr
 	end
-	services.Wallet.pay(player, total, `sell:{record.key}`)
+	local paid, payErr = services.Wallet.pay(player, total, `sell:{record.key}`)
+	if not paid then
+		-- Checked just above without a yield, so this is a broken invariant: give the item back.
+		local back, backErr = services.Inventory.attach(player, removed, `unsold:{id}`)
+		warn(`[Vendors] {id} took {record.key} from {player.UserId} but couldn't pay ({payErr}); returned: {back or backErr}`)
+		return false, payErr
+	end
 	refresh(player, id)
 	return true, nil
 end
@@ -229,18 +246,31 @@ local function sellKeys(player: Player, id: string, keys: { string }): (boolean,
 	if not services.Wallet.canTake(player, total) then
 		return false, "purse full"
 	end
-	local paid = 0
+	local owed = 0
+	local taken = {}
 	for _, line in lines do
-		local taken = services.Inventory.take(player, line.key, line.count, `sold:{id}`)
-		if taken then
-			paid += line.dollars
+		local ok, takeErr = services.Inventory.take(player, line.key, line.count, `sold:{id}`)
+		if ok then
+			owed += line.dollars
+			table.insert(taken, line)
+		else
+			warn(`[Vendors] {id} counted {line.count} {line.key} in {player.UserId}'s bag but couldn't take them ({takeErr})`)
 		end
 	end
-	if paid > 0 then
-		services.Wallet.pay(player, paid, "sell:ore")
+	if owed == 0 then
+		return false, "nothing to sell"
+	end
+	local paid, payErr = services.Wallet.pay(player, owed, `sell:{id}`)
+	if not paid then
+		-- Checked just above without a yield, so this is a broken invariant: give the goods back.
+		for _, line in taken do
+			services.Inventory.grant(player, line.key, line.count, `unsold:{id}`)
+		end
+		warn(`[Vendors] {id} took goods worth {owed} from {player.UserId} but couldn't pay ({payErr}); returned them`)
+		return false, payErr
 	end
 	refresh(player, id)
-	return paid > 0, if paid > 0 then nil else "nothing to sell"
+	return true, nil
 end
 
 -- API --------------------------------------------------------------------------------

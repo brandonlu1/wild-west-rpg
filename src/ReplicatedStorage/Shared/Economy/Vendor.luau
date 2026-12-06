@@ -158,6 +158,9 @@ local function make(items: { [string]: any }, vendors: { [string]: any }, guns: 
 		return { dollars = facts.dollars, guns = rows, owned = {}, case = {} }
 	end
 
+	-- TODO(shopkeeper screens task): the placeholder Tailor screen lists Eagles
+	-- only; its real screen must show this dollar `price` (screens are out of
+	-- this backend's scope).
 	views.Tailor = function(_id: string, vendor: any, facts: ViewFacts): { [string]: any }
 		local outfits = {}
 		for _, row in buyRows(vendor) do
