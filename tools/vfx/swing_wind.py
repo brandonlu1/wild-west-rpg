@@ -5,13 +5,17 @@ you use blender to build the effects?" after plain Roblox Trails looked
 nothing like them). One glb for a Model asset, like the Judge's effects; the
 game (Client TestKitController.SwingWind) colours, places and moves them.
 
-  Stroke1  thin wind lines round the slash: clean brush strokes round the
-  Stroke2  circle of radius 1 in the XZ plane (normal +Y), pointed head at -Z,
-  Stroke3  trailing round towards +X, shorter, longer or fatter, curling in or
-           flaring out at the tail, so a few of them never repeat. The game
-           lays them in the swing's plane with -Z at the blade's tip and the
-           swing going -X. The slash itself is a drawn flipbook
-           (tools/vfx/slash_flipbook.py), not a mesh.
+  Ribbon1  Airflow Ribbons (user, 2026-12-06: "lets implement airflow ribbons
+  Ribbon2  for the knife and roll"): long, thin, hard-edged white strokes that
+  Ribbon3  wrap round an axis (their +Y) on the circle of radius 1, pointed head
+           at -Z, trailing round towards +X, tapered at both ends and broken by
+           a gap or two like a brush stroke that ran dry; each rises or falls a
+           little as it goes, so a few laid together read as a spiral of air.
+           The game lays them round the swing (its plane) or round a body (a
+           spin, a roll) and turns them on the way the move went, fast, then
+           slowing.
+  Wake     a roll's wake: five straight speed lines of uneven length lying flat
+           (normal +Y), running from the origin back along +Z to z = 1.
   Mist     a flat SPIRAL of 18 streaks, radius 1 (normal +Y): air dragged
            round by a spin.
   Rays     26 STRAIGHT streaks running out from the middle along the ground,
@@ -24,11 +28,12 @@ game (Client TestKitController.SwingWind) colours, places and moves them.
 
 Wind rules (Shared.Tables.SwingWind): air goes the way the thing that pushed
 it went, and nothing turns unless the move turns. So the twisted piece
-(Mist) is only for spins; straight ones (Rays, Cone and the Strokes laid in
-the swing's plane) for everything else.
+(Mist) and the Ribbons laid round a body are only for moves that turn (a
+spin, a roll); straight ones (Rays, Cone, Wake, and Ribbons laid in the
+swing's plane) for everything else.
 
 Every piece is white (the game tints it), double-sided with a little
-thickness. The Strokes are two bands crossed along the line, one
+thickness. The Ribbons are two bands crossed along the line, one
 flat and one upright, so they still read as lines when the swing's plane is
 seen edge-on (a flat slash at camera height). Authored in ROBLOX axes (studs, +Y up, -Z
 ahead), written into Blender through loftkit.to_blender, exported glTF +Y up.
@@ -170,14 +175,68 @@ def brush(name, span, width, head, tail, curl):
     return b.finish(name)
 
 
-def strokes():
+GAP_TAPER = 0.05  # share of a ribbon's length its ends taper over at a gap
+
+
+def ribbon(name, span, width, head, tail, curl, rise, gaps):
+    """An airflow ribbon: like brush() but rising `rise` (studs at size 1)
+    along its length, so it spirals, and broken at each (start, end) in
+    `gaps` (shares of its length), every piece pointed at both ends."""
+    b = Build()
+    up = Vector((0, 1, 0))
+    cuts = [0.0] + [x for g in gaps for x in g] + [1.0]
+    for s0, s1 in zip(cuts[0::2], cuts[1::2]):
+        n = max(8, int(STEPS * (s1 - s0) * 2))
+        flat_l, flat_r, flat_n, up_l, up_r, up_n = [], [], [], [], [], []
+        for k in range(n + 1):
+            u = s0 + (s1 - s0) * k / n
+            out = arc_point(span * u, 1.0)
+            centre = out * (1 + curl * u * u) + up * (rise * u)
+            w = width * smooth(u / head) ** 0.6 * max(1 - u, 0) ** tail
+            if s0 > 0:
+                w *= smooth((u - s0) / GAP_TAPER)
+            if s1 < 1:
+                w *= smooth((s1 - u) / GAP_TAPER)
+            w = max(w, 0.002)
+            flat_l.append(centre + out * w / 2)
+            flat_r.append(centre - out * w / 2)
+            flat_n.append(up)
+            up_l.append(centre + up * w * UPRIGHT / 2)
+            up_r.append(centre - up * w * UPRIGHT / 2)
+            up_n.append(out)
+        strip(b, flat_l, flat_r, flat_n, SHEET)
+        strip(b, up_l, up_r, up_n, SHEET)
+    return b.finish(name)
+
+
+def ribbons():
     return [
-        brush("Stroke1", math.radians(125), 0.03, 0.16, 1.2, -0.12),  # curls in
-        brush("Stroke2", math.radians(165), 0.022, 0.1, 1.5, 0.08),  # long, flares out
-        brush("Stroke3", math.radians(95), 0.038, 0.22, 1.0, -0.04),  # a short fat flick
+        ribbon("Ribbon1", math.radians(300), 0.05, 0.08, 1.0, 0.0, 0.25, [(0.42, 0.48)]),  # a long rising spiral, one break
+        ribbon("Ribbon2", math.radians(220), 0.035, 0.1, 1.3, -0.08, -0.15, [(0.3, 0.34), (0.62, 0.7)]),  # thin, falling, twice broken
+        ribbon("Ribbon3", math.radians(160), 0.065, 0.12, 0.9, 0.1, 0.1, []),  # a short fat whip flaring out
     ]
 
 
+def wake():
+    """Straight speed lines flat on the ground, running back along +Z."""
+    rng = random.Random(83)
+    b = Build()
+    up = Vector((0, 1, 0))
+    for i in range(5):
+        x = -0.32 + 0.16 * i + rng.uniform(-0.04, 0.04)
+        z0 = rng.uniform(0.0, 0.15)
+        z1 = rng.uniform(0.6, 1.0)
+        width = rng.uniform(0.025, 0.05)
+        left, right, normals = [], [], []
+        for k in range(STEPS // 2 + 1):
+            u = k / (STEPS // 2)
+            z = z0 + (z1 - z0) * u
+            w = max(width * math.sin(math.pi * u) ** 0.6, 0.002)
+            left.append(Vector((x - w / 2, 0.0, z)))
+            right.append(Vector((x + w / 2, 0.0, z)))
+            normals.append(up)
+        strip(b, left, right, normals, SHEET)
+    return b.finish("Wake")
 
 
 def mist():
@@ -331,7 +390,7 @@ def crown():
     return b.finish("Crown")
 
 
-PIECES = [*strokes(), mist(), cone(), rays(), crown()]
+PIECES = [*ribbons(), wake(), mist(), cone(), rays(), crown()]
 
 
 # ---------------------------------------------------------------- the box table and the glb
@@ -526,7 +585,7 @@ if DO_RENDER:
         radius = max(reach * 1.6, 4.5)
         made = []
         for i in range(count):
-            name = rng.choice(("Stroke1", "Stroke2", "Stroke3"))
+            name = rng.choice(("Ribbon1", "Ribbon2", "Ribbon3"))
             lift = rng.uniform(-0.12, 0.12) * radius
             lag = math.radians(rng.uniform(0, 30))
             fan = math.radians(rng.uniform(-20, 20))
@@ -550,6 +609,20 @@ if DO_RENDER:
     made = slash(frame, reach, 9, 9)
     made.append(copy(P["Mist"], "Swirl", (0, 0.05, 0), (7, 1, 7), (0, 0, 0), mist_m))
     shot("swing_spin.png", *game_camera)
+    for o in made:
+        o.hide_render = True
+
+    # 3. A roll: ribbons wrapped round the body's tumble axis (across the
+    #    roll, at the hips), turning the way it tumbles, and the wake behind.
+    rng = random.Random(21)
+    axis_frame = Matrix.Translation((0, 1.6, -2)) @ Matrix.Rotation(math.radians(90), 4, "Z")
+    made = []
+    for i in range(3):
+        name = ("Ribbon1", "Ribbon2", "Ribbon3")[i]
+        m = axis_frame @ Matrix.Translation((0, rng.uniform(-0.6, 0.6), 0)) @ Matrix.Rotation(math.radians(rng.uniform(0, 360)), 4, "Y")
+        made.append(put(P[name], f"Wrap{i}", m, rng.uniform(1.8, 2.4), white if i != 1 else pale))
+    made.append(put(P["Wake"], "Wake", Matrix.Translation((0, 0.02, 0)), 6.0, white))
+    shot("swing_roll.png", (-9, 4.5, -7), (0, 1.4, -2))
     for o in made:
         o.hide_render = True
 

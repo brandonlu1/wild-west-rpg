@@ -2,32 +2,34 @@
 	TestKitController.SwingWind: the wind a swing throws. Every number and
 	clip timing is in Shared.Tables.SwingWind; the slash itself is the drawn
 	flipbook of SwingSlash (the YorusDevs way), the rest are the Blender
-	meshes of VfxArt.MODELS.swingWind (tools/vfx/swing_wind.py), placed by
-	their boxes in Shared.Tables.SwingWindMesh.
+	meshes of VfxArt.MODELS.swingWind (tools/vfx/swing_wind.py), spawned and
+	moved by WindController.Pieces (shared with the rolls' air).
 
 	Every piece follows THE WIND RULES written at the top of
 	Shared.Tables.SwingWind: air goes the way the thing that pushed it went,
 	and nothing turns unless the move turns. Each hit names its kind of push:
 	  cut     the drawn slash in the swing's own plane (found from the blade
 	          tip's path just before the hit), its head riding the blade,
-	          with a few thin wind lines round it
-	  spin    the cut's slash, and a swirl at blade height turning with the body
+	          with a few airflow ribbons round it turning on with the blade
+	  spin    the cut's slash, a swirl at blade height and airflow ribbons
+	          wrapped round the body, all turning with the body
 	  thrust  a cone of straight streaks and rings travelling out along it
 	  rise    the cut's slash in the upright plane and a cone upward
 	  bite    a small slash, dust thrown back out of the bite
-	Every swing is heard and felt (rule 8): a sound at the blade, this
-	player's camera kicked the way their swing went, and on the ground the
-	sand stirred at the feet.
 	  plunge  a blade into the ground, kept low (rule 7): a dust crown splashing
 	          out and sinking back, dust rolling out along the ground, thin
 	          streaks and a torn ring running out flat, rocks thrown low, a
 	          cracked mark that stays a moment, a camera shake
 	  landing the whole body coming down: a bigger plunge
 	  chop    a cut, then a plunge
-	No sparkles (user, 2026-12-05: "get rid of the sparkles").
+	Every swing is heard and felt (rule 8): a sound at the blade, this
+	player's camera kicked the way their swing went, and on the ground the
+	sand stirred at the feet. No sparkles (user, 2026-12-05: "get rid of the
+	sparkles").
 
 	Driven by the TestKitController each frame:
-	  SwingWind.animate(dt)   moves the pieces already out
+	  SwingWind.animate(dt)   moves the slash cards and the thrown rocks (the
+	        mesh pieces move themselves, in WindController.Pieces)
 	  SwingWind.follow(dt, swinger, clip, t, last)   the clip playing: t is its
 	        time now, last its time the frame before (t < last when a looping
 	        clip wrapped)
@@ -52,8 +54,8 @@ local Controllers = script.Parent.Parent
 local CameraShake = require(Controllers.Feel.CameraShake)
 local LegendFx = require(Controllers.BrandController.LegendFx)
 local SwingSlash = require(script.Parent.SwingSlash)
+local Pieces = require(Controllers.WindController.Pieces)
 local JudgeFxMesh = require(ReplicatedStorage.Shared.Tables.JudgeFxMesh)
-local SwingWindMesh = require(ReplicatedStorage.Shared.Tables.SwingWindMesh)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local Tuning = require(ReplicatedStorage.Shared.Tables.SwingWind)
 local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
@@ -69,58 +71,26 @@ export type Swinger = {
 
 local UP = Vector3.yAxis
 local TAU = math.pi * 2
-local ART = "swingWind" -- ReplicatedStorage.Art folder (VfxArt.MODELS key)
 local ROCK_FOLDER = "boulder" -- ArtService folder holding Rock1..3
 local ROCK_NAMES = { "Rock1", "Rock2", "Rock3" }
 local CRACKS_FOLDER = "judgeFx" -- the Judge's landing cracks (JudgeFxMesh.Cracks)
 local ROLL_LIFT = 3 -- studs a second squared: rolling dust rises as it grows, so its bottom stays on the ground
 local GROUND_SEARCH = 30 -- studs down from a hit to look for the ground
-local STROKES = { "Stroke1", "Stroke2", "Stroke3" } -- the thin wind lines round the slash
-local PALE_EVERY = 3 -- every third thin line is pale blue, the rest white
-local LINE_LIFE = { 0.85, 1.2 } -- a thin line's seconds, as shares of the slash's
+local RIBBONS = { "Ribbon1", "Ribbon2", "Ribbon3" } -- the airflow ribbons (swingWind meshes)
+local PALE_EVERY = 3 -- every third ribbon is pale blue, the rest white
+local LINE_LIFE = { 0.85, 1.2 } -- a ribbon round the slash lasts this share of the slash's seconds
 local FOOT_REACH = 4 -- studs from the root down to the ground for the feet to be on it
 local SOUND_NEAR, SOUND_FAR = 25, 220 -- studs: full volume within NEAR, silent past FAR
 local SOUND_KEEP = 4 -- seconds a sound's holder is kept
 
 local random = Random.new()
 
--- A moving piece: grows from k0 to k1 (fast, then settling), turns about
--- its own Y by spin a second plus `sweep` eased in, holds its look
--- until Tuning.CUT of its life and is then cut away; `pinch` also flattens
--- it (Y) as it goes.
-type Piece = {
-	part: BasePart,
-	name: string,
-	origin: CFrame,
-	k0: Vector3,
-	k1: Vector3,
-	life: number,
-	delay: number,
-	age: number,
-	spin: number,
-	sweep: number,
-	look: number,
-	pinch: boolean,
-}
-
-local pieces: { Piece } = {}
 -- The blade tip's recent positions from the swinger's root, by clip time,
 -- reaching back Tuning.WAY_WINDOW.
 type TipSample = { t: number, at: Vector3 }
 local history: { TipSample } = {}
 local historyClip: string? = nil -- the clip the samples are from
 local rocks: { any } = {}
-
-local function folder(): Folder
-	local existing = Workspace:FindFirstChild("SwingWindLocal")
-	if existing and existing:IsA("Folder") then
-		return existing
-	end
-	local f = Instance.new("Folder")
-	f.Name = "SwingWindLocal"
-	f.Parent = Workspace
-	return f
-end
 
 -- Where the blade is: its base and tip in the world, or nil while it isn't
 -- out (a prop not in the hand, a fist with no hand).
@@ -154,58 +124,13 @@ end
 -- ground pieces would hover at its height).
 local function groundBelow(swinger: Swinger, at: Vector3): Vector3?
 	local params = LegendFx.groundParams()
-	local skip: { Instance } = { folder() }
+	local skip: { Instance } = { Pieces.folder() }
 	for _, model in swinger.props do
 		table.insert(skip, model)
 	end
 	params:AddToFilter(skip)
 	local hit = Workspace:Raycast(at + UP * 3, -UP * GROUND_SEARCH, params)
 	return hit and hit.Position
-end
-
--- Pieces ------------------------------------------------------------------------
-
-local function place(part: BasePart, name: string, origin: CFrame, k: Vector3)
-	local box = SwingWindMesh[name]
-	part.Size = box.size * k
-	part.CFrame = origin * CFrame.new(box.middle * k)
-end
-
-type PieceOptions = {
-	colour: Color3,
-	material: Enum.Material?, -- Tuning.MATERIAL.wind (Neon) unless given
-	look: number,
-	delay: number?,
-	spin: number?,
-	sweep: number?,
-	pinch: boolean?,
-}
-
-local function spawnPiece(name: string, origin: CFrame, k0: Vector3, k1: Vector3, life: number, o: PieceOptions)
-	local part = LegendFx.mesh(ART, name)
-	if part == nil then
-		return
-	end
-	local delay = o.delay or 0
-	part.Material = o.material or Tuning.MATERIAL.wind
-	part.Color = o.colour
-	part.Transparency = if delay > 0 then 1 else o.look
-	place(part, name, origin, k0)
-	part.Parent = folder()
-	table.insert(pieces, {
-		part = part,
-		name = name,
-		origin = origin,
-		k0 = k0,
-		k1 = k1,
-		life = life,
-		delay = delay,
-		age = 0,
-		spin = o.spin or 0,
-		sweep = o.sweep or 0,
-		look = o.look,
-		pinch = o.pinch == true,
-	})
 end
 
 -- The swing's plane round the chest: a frame with its -Z at the blade's tip
@@ -236,11 +161,11 @@ end
 
 -- Cut: the drawn slash (SwingSlash, the YorusDevs way) laid in the swing
 -- plane with its head on the blade, riding it while it is still going, and
--- a few thin wind lines round it as sub-effects (plain, lit like the world,
--- no glow). Each line is further in or out (air off every point of the blade
--- and past it), above or below the plane, lagging behind, fanned off the
--- plane behind the blade and a beat later; they snap out from `snap` of
--- their size. Everything drifts on the way the blade went.
+-- a few airflow ribbons round it (plain, lit like the world, no glow). Each
+-- ribbon is further in or out (air off every point of the blade and past
+-- it), above or below the plane, lagging behind, fanned off the plane behind
+-- the blade and a beat later; it snaps out from `snap` of its size and turns
+-- on the way the blade went, fast, then slowing.
 local function slash(frame: CFrame, reach: number, spec, groundY: number?, tipNow: (() -> Vector3?)?)
 	local radius = math.max(reach * spec.reach, spec.min)
 	-- Air does not go into the ground: a steep swing's circle is shrunk to
@@ -251,10 +176,10 @@ local function slash(frame: CFrame, reach: number, spec, groundY: number?, tipNo
 		local fit = (frame.Position.Y - groundY + spec.dip) / drop
 		radius = math.max(math.min(radius, fit), spec.floor)
 	end
-	local sweep = math.rad(spec.sweep)
+	local sweep = math.rad(spec.lineSweep)
 	local function line(name: string, origin: CFrame, r: number, colour: Color3, look: number, delay: number, life: number)
 		local k1 = Vector3.one * r
-		spawnPiece(name, origin, k1 * spec.snap, k1, life, {
+		Pieces.spawn(name, origin, k1 * spec.snap, k1, life, {
 			colour = colour,
 			material = Tuning.MATERIAL.slash,
 			look = look,
@@ -271,7 +196,7 @@ local function slash(frame: CFrame, reach: number, spec, groundY: number?, tipNo
 		local r = radius * random:NextNumber(spec.spread[1], spec.spread[2])
 		local colour = if i % PALE_EVERY == 0 then Tuning.FROST.pale else Tuning.FROST.core
 		local life = spec.life * random:NextNumber(LINE_LIFE[1], LINE_LIFE[2])
-		line(STROKES[random:NextInteger(1, #STROKES)], origin, r, colour, Tuning.LOOK.lines, spec.every * i, life)
+		line(RIBBONS[random:NextInteger(1, #RIBBONS)], origin, r, colour, Tuning.LOOK.lines, spec.every * i, life)
 	end
 end
 
@@ -285,16 +210,36 @@ local function swirl(swinger: Swinger, tip: Vector3, frame: CFrame, spec)
 	if frame.UpVector.Y < 0 then
 		origin *= CFrame.Angles(0, 0, math.pi)
 	end
-	spawnPiece("Mist", origin, Vector3.new(spec.from, 1, spec.from), Vector3.new(spec.to, 1, spec.to), spec.life, {
+	Pieces.spawn("Mist", origin, Vector3.new(spec.from, 1, spec.from), Vector3.new(spec.to, 1, spec.to), spec.life, {
 		colour = Tuning.SHELL,
 		look = Tuning.LOOK.swirl,
 		spin = spec.turn,
 	})
 end
 
+-- Spin: airflow ribbons wrapped round the body at different heights, a beat
+-- apart, turning the way the body spun (fast, then slowing). A ribbon trails
+-- a turn about its +Y, so for the other way it is laid upside down, as Mist is.
+local function wrap(swinger: Swinger, frame: CFrame, spec)
+	local root = swinger.root.Position
+	local flip = if frame.UpVector.Y < 0 then CFrame.Angles(0, 0, math.pi) else CFrame.identity
+	for i = 1, spec.count do
+		local height = random:NextNumber(spec.height[1], spec.height[2])
+		local origin = CFrame.new(root + UP * height) * flip * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
+		local k1 = Vector3.one * random:NextNumber(spec.radius[1], spec.radius[2])
+		Pieces.spawn(RIBBONS[1 + (i - 1) % #RIBBONS], origin, k1 * 0.8, k1, random:NextNumber(spec.life[1], spec.life[2]), {
+			colour = if i % PALE_EVERY == 0 then Tuning.FROST.pale else Tuning.FROST.core,
+			material = Tuning.MATERIAL.slash,
+			look = Tuning.LOOK.lines,
+			delay = spec.every * (i - 1),
+			sweep = math.rad(spec.sweep),
+		})
+	end
+end
+
 -- Thrust or rise: the Cone of straight streaks out along the push (no twist).
 local function jet(tip: Vector3, way: Vector3, spec)
-	spawnPiece("Cone", along(tip, way), spec.from, spec.to, spec.life, { colour = Tuning.SHELL, look = Tuning.LOOK.jet })
+	Pieces.spawn("Cone", along(tip, way), spec.from, spec.to, spec.life, { colour = Tuning.SHELL, look = Tuning.LOOK.jet })
 end
 
 -- Thrust: torn rings standing across the push, each further along and a beat
@@ -320,7 +265,7 @@ end
 -- round the point and sinks back as it goes. Plain, sand coloured.
 local function crown(ground: Vector3, spec)
 	local origin = CFrame.new(ground) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
-	spawnPiece("Crown", origin, spec.from, spec.to, spec.life, {
+	Pieces.spawn("Crown", origin, spec.from, spec.to, spec.life, {
 		colour = Tuning.SAND[1],
 		material = Tuning.MATERIAL.dust,
 		look = Tuning.LOOK.crown,
@@ -341,7 +286,7 @@ local function roll(ground: Vector3, spec)
 		CFrame = CFrame.new(ground + UP * (spec.size[1] + spec.size[2]) / 4) * CFrame.Angles(0, 0, math.pi / 2),
 		Transparency = 1,
 	})
-	rim.Parent = folder()
+	rim.Parent = Pieces.folder()
 	Debris:AddItem(rim, spec.life + 0.5)
 	local e = Instance.new("ParticleEmitter")
 	e.Texture = VfxArt.smokePuff
@@ -378,7 +323,7 @@ local function cracks(ground: Vector3, spec)
 	local k = Vector3.new(spec.size / box.size.X, 1, spec.size / box.size.Z)
 	part.Size = box.size * k
 	part.CFrame = CFrame.new(ground + UP * 0.03) * CFrame.Angles(0, random:NextNumber(0, TAU), 0) * CFrame.new(box.middle * k)
-	part.Parent = folder()
+	part.Parent = Pieces.folder()
 	task.delay(spec.stay, function()
 		if part.Parent then
 			TweenService:Create(part, TweenInfo.new(spec.fade), { Transparency = 1 }):Play()
@@ -390,7 +335,7 @@ end
 -- Plunge or landing (rule 7): thin wind streaks running out flat along the ground.
 local function rays(ground: Vector3, spec)
 	local origin = CFrame.new(ground + UP * 0.08) * CFrame.Angles(0, random:NextNumber(0, TAU), 0)
-	spawnPiece("Rays", origin, Vector3.new(spec.from, 1, spec.from), Vector3.new(spec.to, 1, spec.to), spec.life, {
+	Pieces.spawn("Rays", origin, Vector3.new(spec.from, 1, spec.from), Vector3.new(spec.to, 1, spec.to), spec.life, {
 		colour = Tuning.SHELL,
 		look = Tuning.LOOK.rays,
 	})
@@ -407,7 +352,7 @@ local function throwRocks(centre: Vector3, count: number)
 		part.Size = part.Size / math.max(part.Size.X, part.Size.Y, part.Size.Z) * size
 		local out = CFrame.Angles(0, random:NextNumber(0, TAU), 0).LookVector
 		part.CFrame = CFrame.new(centre + out * 0.8 + UP * 0.3) * CFrame.Angles(random:NextNumber(0, TAU), random:NextNumber(0, TAU), 0)
-		part.Parent = folder()
+		part.Parent = Pieces.folder()
 		table.insert(rocks, {
 			part = part,
 			size = part.Size,
@@ -484,7 +429,7 @@ local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, g
 		warn(`[SwingWind] no hit kind "{kind}" in Tables.SwingWind.HITS`)
 		return
 	end
-	if spec.slash or spec.swirl then
+	if spec.slash or spec.swirl or spec.wrap then
 		local frame, reach = swingFrame(swinger, tip, way)
 		if frame then
 			if spec.slash then
@@ -493,6 +438,9 @@ local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, g
 			end
 			if spec.swirl then
 				swirl(swinger, tip, frame, spec.swirl)
+			end
+			if spec.wrap then
+				wrap(swinger, frame, spec.wrap)
 			end
 		end
 	end
@@ -546,29 +494,6 @@ end
 
 function SwingWind.animate(dt: number)
 	SwingSlash.animate(dt)
-	for i = #pieces, 1, -1 do
-		local p = pieces[i]
-		p.age += dt
-		local live = p.age - p.delay
-		if live < 0 then
-			continue
-		end
-		local f = live / p.life
-		if f >= 1 or p.part.Parent == nil then
-			p.part:Destroy()
-			table.remove(pieces, i)
-			continue
-		end
-		local eased = 1 - (1 - f) ^ 3
-		local k = p.k0:Lerp(p.k1, eased)
-		local cut = if f > Tuning.CUT then (f - Tuning.CUT) / (1 - Tuning.CUT) else 0
-		if p.pinch then
-			k = Vector3.new(k.X, k.Y * (1 - cut), k.Z)
-		end
-		p.part.Transparency = p.look + (1 - p.look) * cut
-		local turn = p.spin * live + p.sweep * eased
-		place(p.part, p.name, p.origin * CFrame.Angles(0, turn, 0), k)
-	end
 
 	local gravity = Vector3.new(0, -Workspace.Gravity * 0.6, 0)
 	for i = #rocks, 1, -1 do

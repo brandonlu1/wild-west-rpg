@@ -143,15 +143,18 @@ VfxArt.ASPECT = {
 local laterModels = VfxArt.MODELS :: any
 laterModels.breakables = 99562498043535
 -- The swing wind (2026-12-05, tools/vfx/swing_wind.py, Model "Swing Wind VFX"):
--- Stroke1..3 (thin wind lines round the slash; the slash itself is the
--- drawn flipbook VfxArt.slash), Crown (a plunge's or landing's dust crown,
--- two-tone) and Rays (streaks along the ground), Mist (a spin's swirl), Cone
--- (a thrust's straight streaks). White: the game tints them. Boxes:
--- Shared.Tables.SwingWindMesh. Drawn by Client TestKitController.SwingWind
+-- Ribbon1..3 (airflow ribbons round a slash, a spin or a roll; the slash
+-- itself is the drawn flipbook VfxArt.slash), Wake (a roll's speed lines on
+-- the ground), Crown (a plunge's or landing's dust crown, two-tone) and Rays
+-- (streaks along the ground), Mist (a spin's swirl), Cone (a thrust's
+-- straight streaks). White: the game tints them. Boxes:
+-- Shared.Tables.SwingWindMesh. Spawned by Client WindController.Pieces for
+-- the swings (TestKitController.SwingWind) and the rolls (WindController.RollWind),
 -- under the wind rules in Shared.Tables.SwingWind.
--- v5 2026-12-05 drops Edge for the drawn slash (v4 97948958001421 had the
+-- v6 2026-12-06: airflow ribbons and the wake replace the thin strokes (v5
+-- 111143318469096 dropped Edge for the drawn slash; v4 97948958001421 had the
 -- battleground lines; v3 108827759445780 added Crown; v2 70466687510278; v1 140727348549323).
-laterModels.swingWind = 111143318469096
+laterModels.swingWind = 76891829625123
 
 -- The swing slash, drawn the YorusDevs way (2026-12-05,
 -- tools/vfx/slash_flipbook.py): three white flipbook sheets the game tints

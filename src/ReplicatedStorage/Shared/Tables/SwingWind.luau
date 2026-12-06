@@ -93,7 +93,7 @@ SwingWind.CHEST = 1.5
 -- pose before the sweep.
 SwingWind.WAY_WINDOW = 0.08
 
--- The wind lines' colours: white, a few pale blue.
+-- The airflow ribbons' colours: white, a few pale blue.
 SwingWind.FROST = {
 	core = Color3.fromRGB(255, 255, 255),
 	pale = Color3.fromRGB(190, 222, 255),
@@ -117,7 +117,7 @@ SwingWind.SLASH_TINT = {
 -- cheat on top of rule 1, kept small.
 SwingWind.SLASH_FACE = { facing = 0.5, tilt = 40 }
 
--- What the pieces are made of. The wind lines (Strokes) are plain
+-- What the pieces are made of. The airflow ribbons and the wake are plain
 -- SmoothPlastic, lit by the world like any part, so they do not glow (user,
 -- 2026-12-05: "make the slash not have a light value, so it doesnt glow");
 -- dust is plain too; the rest of the wind stays Neon.
@@ -141,7 +141,7 @@ SwingWind.SOUNDS = {
 -- The slash does not glow, so it can be solid.
 SwingWind.LOOK = {
 	slash = 0, -- the flipbook slash's layers (the drawing's alpha carries the shape)
-	lines = 0.1, -- the thin wind lines round the slash
+	lines = 0.1, -- the airflow ribbons round a slash, a spin or a roll
 	crown = 0,
 	rays = 0.5,
 	swirl = 0.5,
@@ -170,11 +170,17 @@ SwingWind.SAND = {
 --           shrunk so it reaches at most `dip` studs into the ground (air
 --           does not go into the ground; at a 6.5 radius round the chest a
 --           backhand lost half its arc in the sand), but never below
---           `floor`. Round it, `lines` thin wind lines (sub-effects), each
+--           `floor`. Round it, `lines` airflow ribbons (user, 2026-12-06:
+--           "lets implement airflow ribbons for the knife and roll"), each
 --           `spread` of the radius in or out, `lift` of it above or below
 --           the plane, lagging up to `lag` degrees behind, fanned up to
 --           `fan` degrees off the plane and `every` seconds after the last,
---           snapping out from `snap` of their size.
+--           snapping out from `snap` of their size and turning on
+--           `lineSweep` degrees the way the blade went, fast, then slowing.
+--   wrap    airflow ribbons wrapped round the swinger's body, turning the
+--           way the body spun (spins only, rule 2): how many, radius range
+--           (studs), height range (studs from the root), seconds range,
+--           sweep (degrees), every (seconds between them)
 --   swirl   Mist round the swinger at blade height, turning the way the body
 --           turns: radius from -> to, seconds, turn (radians a second)
 --   jet     the Cone along the push: scale from -> to (X, Y across, Z along),
@@ -206,6 +212,7 @@ local SLASH = {
 	sweep = 25,
 	ride = 0.12,
 	lines = 3,
+	lineSweep = 90,
 	snap = 0.7,
 	spread = { 0.85, 1.2 },
 	lift = 0.12,
@@ -260,6 +267,7 @@ SwingWind.HITS = {
 	spin = {
 		slash = with(SLASH, { lines = 5 }),
 		swirl = { from = 2.5, to = 7, life = 0.45, turn = 6 },
+		wrap = { count = 4, radius = { 2.4, 3.2 }, height = { -1.8, 1.2 }, life = { 0.45, 0.6 }, sweep = 140, every = 0.03 },
 		footing = FOOTING,
 		sound = whoosh(0.85, 0.95, 0.7),
 		kick = 0.3,
@@ -290,6 +298,29 @@ SwingWind.HITS = {
 	plunge = PLUNGE,
 	landing = LANDING,
 	chop = with(PLUNGE, { slash = SLASH }),
+}
+
+-- A roll's air (WindController.RollWind; user, 2026-12-06: "lets implement
+-- airflow ribbons for the knife and roll"). Timed to the Shoulder Roll clip's
+-- keys (tools/animations/make_clips.py roll()): the dive at 0.09 s, the
+-- right shoulder on the ground at 0.20 s, up on a knee at 0.52 s; the body
+-- turns once forward round the hips from 0.09 to 0.52 s. A roll is a routine
+-- move (roll rulebook: small dust, no shake), so it stays smaller than a hit.
+--   at     seconds after the roll starts that its air starts (the dive)
+--   wrap   ribbons round the tumble axis (across the roll, at the hips),
+--          turning the way the body tumbles (rule 2): how many, radius range
+--          and `spread` along the axis (studs), `ride` (seconds they move
+--          with the body before it leaves them), seconds range, sweep
+--          (degrees), every (seconds between them), snap (start size share)
+--   wake   Wake speed lines flat on the ground behind the dive: scale from ->
+--          to (width, 1, length), seconds
+--   dust   at the shoulder's contact: seconds after `at`, ring size and
+--          seconds, puff size
+SwingWind.ROLL = {
+	at = 0.06,
+	wrap = { count = 3, radius = { 1.5, 2.1 }, spread = 0.7, ride = 0.4, life = { 0.4, 0.55 }, sweep = 220, every = 0.04, snap = 0.75 },
+	wake = { from = Vector3.new(2, 1, 1.5), to = Vector3.new(2.6, 1, 6), life = 0.45 },
+	dust = { at = 0.14, ring = 3.5, ringLife = 0.35, puff = 1.6 },
 }
 
 -- Thrown rocks: speed out and up (studs a second; low arcs, rule 7), size

@@ -943,8 +943,9 @@ body, core) as 16-frame flipbook sheets that grow in, live and break apart;
 in the swing's own plane, its head on the blade and riding it, stepping the
 frames by texture offset (Beams and Trails cannot play flipbooks). A card seen
 nearly edge-on is tilted about its head toward the camera, at most 40 degrees,
-and a few thin wind lines go round it. A spin adds a swirl turning with the
-body; a thrust sends a cone of straight streaks and rings out along the push;
+and a few airflow ribbons go round it (long white strokes with gaps that
+turn on the way the blade went, fast, then slowing). A spin adds a swirl and
+ribbons wrapped round the body, turning with it; a thrust sends a cone of straight streaks and rings out along the push;
 a rise sends the slash and a cone upward; a pick's bite throws dust back out of the rock; a plunge (the finisher's stab) and a landing (the air stab coming
 down, bigger) stay low and go out, after landing references (CGHOW's stylized
 dust impact, ActionVFX dust waves, Unity ground slams): a two-tone dust crown
@@ -956,6 +957,16 @@ the swinger's camera kicked the way the swing went, and on the ground a little
 sand stirred at the feet. No sparkles. The pieces are Blender meshes from `tools/vfx/swing_wind.py`
 (one Model asset, `VfxArt.MODELS.swingWind`, boxes in
 `Shared/Tables/SwingWindMesh`). A clip not listed there throws no wind.
+
+Rolls throw air too (`Controllers/WindController/RollWind`, user 2026-12-06:
+"lets implement airflow ribbons for the knife and roll"): for every player's
+roll (seen through the character's `RollStart` and `RollDir` attributes), airflow
+ribbons wrap round the tumble axis and turn the way the body tumbles, riding
+with it until it comes up, a wake of speed lines lies flat on the ground behind
+the dive, and a little dust lands with the shoulder (a routine move: no camera
+shake). Timings follow the Shoulder Roll clip's keys; numbers are in
+`Tables.SwingWind.ROLL`. `WindController/Pieces` spawns and moves every wind
+mesh piece for the swings and the rolls alike.
 
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
