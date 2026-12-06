@@ -616,7 +616,7 @@ def banker(pen):
 
 
 def tailor(pen):
-    """The tailor: half-moon reading glasses low on her nose, a pin held in her lips."""
+    """The tailor: half-moon reading glasses low on her nose. (A pin in the lips read as a cigarette.)"""
     eyes(pen, squint=0.62, size=0.044)
     lashes(pen)
     brows(pen, inner_y=0.385, outer_y=0.37, thick=0.018, bend=0.012, lift=(0.0, 0.02))
@@ -629,12 +629,11 @@ def tailor(pen):
         pen.line(pts + [pts[0]], rim, 0.009)
     pen.line([(0.5 - EYE_X + 0.075, EYE_Y + 0.035), (0.5 + EYE_X - 0.075, EYE_Y + 0.035)], rim, 0.009)
     lips(pen, colour=(160, 70, 76, 255), smile=0.006, width=0.05)
-    pen.line([(0.53, 0.718), (0.65, 0.7)], (200, 202, 208, 255), 0.007)
-    pen.ellipse((0.655, 0.699), 0.011, 0.011, (40, 60, 140, 255))
 
 
 def stableman(pen):
-    """The stable master: weathered, grey stubble and brows, a short pipe in the corner of his mouth."""
+    """The stable master: weathered, grey stubble and brows. Nothing in his mouth: no tobacco on any
+    NPC (Roblox Community Standards; user, 2026-12-05)."""
     stubble(pen, colour=(120, 112, 104, 70), seed=51)
     crows_feet(pen)
     eyes(pen, squint=0.5, size=0.046, tilt=0.04)
@@ -642,10 +641,6 @@ def stableman(pen):
     nose(pen)
     moustache(pen, GREY_HAIR, width=0.09, thick=0.032)
     pen.line([(0.45, 0.722), (0.55, 0.722)], INK, 0.009)
-    wood = (110, 70, 44, 255)
-    pen.poly([(0.55, 0.715), (0.68, 0.745), (0.678, 0.76), (0.548, 0.73)], (40, 32, 28, 255), INK, 0.005)
-    pen.poly([(0.67, 0.69), (0.74, 0.69), (0.735, 0.79), (0.675, 0.79)], wood, INK, 0.008)
-    pen.ellipse((0.705, 0.69), 0.035, 0.01, (40, 30, 26, 255))
 
 
 def hotelier(pen):

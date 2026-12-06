@@ -57,12 +57,6 @@ local JOINTS = {
 }
 local ROOT_JOINT = axes(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0)
 
-local FINISH_MATERIAL: { [string]: Enum.Material } = {
-	matte = Enum.Material.SmoothPlastic,
-	metal = Enum.Material.Metal,
-	sheen = Enum.Material.SmoothPlastic,
-}
-
 local function art(): Instance?
 	local folder = ReplicatedStorage:FindFirstChild("Art")
 	return folder and folder:FindFirstChild(ART_KEY)
@@ -197,8 +191,10 @@ local function wear(model: Model, piece: NpcMesh.Piece, colour: Color3, source: 
 	meshPart.CanTouch = false
 	meshPart.Massless = true
 	meshPart.CastShadow = true
+	-- The finish (matte, metal, sheen) is the glb's SurfaceAppearance: rough and metal maps over a
+	-- clear colour map in Overlay mode, so the part's own Color shows. Kept, as in Avatar.Dress.
+	meshPart.Material = Enum.Material.SmoothPlastic
 	meshPart.TextureID = ""
-	meshPart.Material = FINISH_MATERIAL[piece.finish] or Enum.Material.SmoothPlastic
 	meshPart.Size = piece.size
 	meshPart.Color = colour
 	local offset = CFrame.new(piece.at)
