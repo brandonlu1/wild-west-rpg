@@ -90,6 +90,27 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return math.max(0, M.capacity(data) - #data.bag)
 	end
 
+	-- How many of `key` the bag takes right now with none of it waiting in
+	-- overflow (what a shop checks before selling): the room left on its
+	-- stacks plus a full stack per free slot. 0 for an unknown key.
+	function M.roomFor(data: Data, key: string): number
+		local def = catalog[key]
+		if def == nil then
+			return 0
+		end
+		local stack = stackOf(def)
+		local room = M.free(data) * stack
+		if stack > 1 then
+			for _, id in data.bag do
+				local record = data.items[id]
+				if record and record.key == key and record.count < stack then
+					room += stack - record.count
+				end
+			end
+		end
+		return room
+	end
+
 	-- Where a serial is: ("bag", index), ("equipped", slot), ("looks", slot) or nil.
 	function M.where(data: Data, id: string): (string?, any)
 		local i = table.find(data.bag, id)

@@ -62,6 +62,23 @@ local Items: { [string]: Item } = {
 		tradeable = false,
 		starter = 1,
 	},
+	-- Long guns: sold at the Gunsmith (Tables.Vendors); the slot opens at level 15.
+	TrailbossRepeater = {
+		name = "Trailboss Repeater",
+		kind = "Gun",
+		slot = "LongGun",
+		rarity = "Common",
+		gun = "TrailbossRepeater",
+		tradeable = true,
+	},
+	MessengerGun = {
+		name = "Messenger Gun",
+		kind = "Gun",
+		slot = "LongGun",
+		rarity = "Common",
+		gun = "MessengerGun",
+		tradeable = true,
+	},
 
 	-- Gear ------------------------------------------------------------------
 	DrifterHat = {
@@ -129,6 +146,39 @@ local Items: { [string]: Item } = {
 		look = "BlackStetson",
 		rarity = "Rare",
 		tradeable = false,
+	},
+
+	-- Tools (design p5), sold at the General Store (Tables.Vendors). They sit
+	-- in the bag until the Tools feature gives each its use.
+	GoldPan = {
+		name = "Gold Pan",
+		kind = "Tool",
+		rarity = "Common",
+		tradeable = true,
+	},
+	Shovel = {
+		name = "Shovel",
+		kind = "Tool",
+		rarity = "Common",
+		tradeable = true,
+	},
+	Lantern = {
+		name = "Lantern",
+		kind = "Tool",
+		rarity = "Common",
+		tradeable = true,
+	},
+	Pick = {
+		name = "Pick",
+		kind = "Tool",
+		rarity = "Common",
+		tradeable = true,
+	},
+	CampKit = {
+		name = "Camp Kit",
+		kind = "Tool",
+		rarity = "Common",
+		tradeable = true,
 	},
 
 	-- Materials: stack in the bag -------------------------------------------
