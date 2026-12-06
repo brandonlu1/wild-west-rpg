@@ -21,6 +21,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
+local TownsfolkSpots = require(ReplicatedStorage.Shared.Tables.TownsfolkSpots)
 
 export type Station = {
 	name: string,
@@ -35,6 +36,13 @@ local DemoStations: { Station } = {
 		sub = "armadillo boss  ·  walk in to wake it",
 		offset = Armadillo.ARENA.offset,
 		keep = Armadillo.ARENA.aggro + 12,
+	},
+	{
+		-- every town NPC in rows (Server Npc/Townsfolk builds them facing you)
+		name = "Townsfolk",
+		sub = "every town NPC",
+		offset = TownsfolkSpots.GALLERY.offset,
+		keep = TownsfolkSpots.GALLERY.keep,
 	},
 	{ name = "Spawn", sub = "back to the start", offset = Vector3.zero, keep = 0 },
 }

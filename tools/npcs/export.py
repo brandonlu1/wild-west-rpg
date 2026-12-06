@@ -16,6 +16,7 @@ Run (Blender 5.1, headless, from the repo root):
 """
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -78,6 +79,12 @@ def rgb(c):
     return f"rgb({c[0]}, {c[1]}, {c[2]})"
 
 
+def mesh_name(piece_name):
+    """A piece's name as its MeshPart is called: letters, digits and underscores only, so the
+    importer keeps it as it is (hair.short/cattleman -> hair_short_cattleman)."""
+    return re.sub(r"[^A-Za-z0-9]+", "_", piece_name)
+
+
 class Baker:
     """Bakes placements into stand-alone meshes, once each, and remembers where each goes."""
 
@@ -89,8 +96,11 @@ class Baker:
     def bake(self, piece):
         if piece.name in self.rows:
             return self.rows[piece.name]
+        name = mesh_name(piece.name)
+        if name in self.objects:
+            raise SystemExit(f"{piece.name}: its mesh name {name} is taken by another piece")
         mesh = piece.mesh.copy()
-        mesh.name = piece.name  # the glTF importer names the MeshPart after its mesh
+        mesh.name = name  # the glTF importer names the MeshPart after its mesh
         mesh.transform(piece.matrix)
         pts = [lk.to_roblox(v.co) for v in mesh.vertices]
         lo = [min(p[i] for p in pts) for i in range(3)]
@@ -102,12 +112,12 @@ class Baker:
         tris = sum(len(p.vertices) - 2 for p in mesh.polygons)
         if tris > TRIANGLE_LIMIT:
             raise SystemExit(f"{piece.name}: {tris} triangles, over Roblox's {TRIANGLE_LIMIT}")
-        obj = bpy.data.objects.new(piece.name, mesh)
+        obj = bpy.data.objects.new(name, mesh)
         bpy.context.scene.collection.objects.link(obj)
-        self.objects[piece.name] = obj
+        self.objects[name] = obj
         part = r6fit.PART_CENTRES[piece.rider]
         self.rows[piece.name] = {
-            "mesh": piece.name, "part": ROBLOX_PART[piece.rider], "slot": piece.slot, "finish": piece.finish,
+            "mesh": name, "part": ROBLOX_PART[piece.rider], "slot": piece.slot, "finish": piece.finish,
             "at": [centre[i] - part[i] for i in range(3)], "size": [hi[i] - lo[i] for i in range(3)], "tris": tris,
         }
         return self.rows[piece.name]

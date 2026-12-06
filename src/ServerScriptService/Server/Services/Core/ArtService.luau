@@ -2,8 +2,8 @@
 	ArtService (server)
 	Loads the effect meshes (Shared.Tables.VfxArt.MODELS) and the monster
 	meshes (Shared.Tables.MonsterArt) and the horse and caravan meshes
-	(Shared.Tables.MountArt) and the worn gear (Shared.Tables.GearArt) once
-	as the server
+	(Shared.Tables.MountArt) and the worn gear (Shared.Tables.GearArt) and
+	the townsfolk's pieces (Shared.Tables.NpcArt) once as the server
 	starts and puts them where every device can clone them:
 	ReplicatedStorage.Art.<key>, a Folder of anchored, untouchable MeshParts,
 	each named as it was in Blender.
@@ -27,6 +27,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GearArt = require(ReplicatedStorage.Shared.Tables.GearArt)
 local MonsterArt = require(ReplicatedStorage.Shared.Tables.MonsterArt)
 local MountArt = require(ReplicatedStorage.Shared.Tables.MountArt)
+local NpcArt = require(ReplicatedStorage.Shared.Tables.NpcArt)
 local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 
 local ArtService = {}
@@ -90,6 +91,9 @@ function ArtService.start()
 		task.spawn(load, art, key, id)
 	end
 	for key, id in GearArt do
+		task.spawn(load, art, key, id)
+	end
+	for key, id in NpcArt do
 		task.spawn(load, art, key, id)
 	end
 end
