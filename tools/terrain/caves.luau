@@ -7,6 +7,8 @@
 	User, 2026-12-04: "build a cave entrance, players will be able to go into
 	the cave to mine for ores and stuff".
 
+	A cave with carved = false is skipped (its mesa stays solid).
+
 	Per cave: the floor height is read at its mouth (outside the cliff); the
 	tunnel is a chain of air balls along the path, low on a flat dirt floor
 	laid under them; a chamber is a ring of balls round its middle, wide and
@@ -168,11 +170,12 @@ for key, cave in WorldMap.Caves do
 	if old then
 		old:Destroy()
 	end
-	local mesa = WorldMap.Mesas[key]
-	if mesa and mesa.model then -- a model mesa stands there: no voxels to carve (user, 2026-12-06: caves get a style later)
-		table.insert(report, key .. ": skipped, its mesa is a model")
+	if not cave.carved then
+		table.insert(report, key .. ": not carved (WorldMap.Caves." .. key .. ".carved)")
 		continue
 	end
+	local mesa = WorldMap.Mesas[key]
+	assert(not (mesa and mesa.model), key .. "'s mesa is a model: a carved cave needs a voxel mesa")
 	local floorY = floorOf(cave) - 0.5
 	local folder = Instance.new("Folder")
 	folder.Name = key

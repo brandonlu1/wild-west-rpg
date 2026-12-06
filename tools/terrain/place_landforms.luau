@@ -11,8 +11,8 @@
 	- Cliffs: chains of cliff modules every MODULE_STEP studs, each classed (tall, mid, low) and
 	  stretched to the wall behind it, runs tapered with end pieces: both walls of each
 	  WorldMap.Canyons entry (cliffAt out from its centre line), each WorldMap.CliffLines line (the
-	  Sundown Cliffs' foot), and a ring round each cave's voxel mesa (Hollow Mesa), found on its
-	  upper face, open where the cave comes out and clear of its tunnels.
+	  Sundown Cliffs' foot), and a ring round each voxel mesa (Hollow Mesa), found on its upper
+	  face: closed, or open at the mouth and clear of the tunnels if a carved cave comes out there.
 	- Peaks: WorldMap.Peaks along the edge ranges' inner feet (granite and red sandstone), where
 	  territory.luau keeps the range's lift off each footprint.
 	- Waterlines: every shore on the map found on the terrain; beach stones where it is sand, a low
@@ -298,21 +298,26 @@ local function classFor(wall: number)
 end
 
 -- Spots every MODULE_STEP along a polyline, each `offset` studs out along its normal (the right
--- going along it, times side), looking facingOf(out).
-local function spotsAlong(path, side: number, offset: number, facingOf: (Vector3) -> Vector3)
+-- going along it, times side), looking facingOf(out). On a closed path (a ring) the step is evened
+-- out so the seam is one step like the rest, and tangents wrap across it.
+local function spotsAlong(path, side: number, offset: number, facingOf: (Vector3) -> Vector3, closed: boolean?)
 	local length = pathLength(path)
+	local step = if closed then length / math.max(3, math.round(length / MODULE_STEP)) else MODULE_STEP
+	local function pointAt(s: number): Vector3
+		return (along(path, if closed then s % length else math.clamp(s, 0, length)))
+	end
 	local spots = {}
-	local s = MODULE_STEP / 2
+	local s = step / 2
 	while s < length do
 		local centre = along(path, s)
-		local tangent = (along(path, math.min(length, s + TANGENT_SPAN)) - along(path, math.max(0, s - TANGENT_SPAN))).Unit
+		local tangent = (pointAt(s + TANGENT_SPAN) - pointAt(s - TANGENT_SPAN)).Unit
 		local out = Vector3.new(-tangent.Z, 0, tangent.X) * side
 		table.insert(spots, {
 			at = centre + out * (offset + rng:NextNumber(-1, 1) * CLIFF_JITTER.shift),
 			tangent = tangent,
 			facing = facingOf(out),
 		})
-		s += MODULE_STEP
+		s += step
 	end
 	return spots
 end
@@ -320,7 +325,8 @@ end
 -- Cliff modules on a row of spots ({at, tangent, facing}): each sized to the wall behind it (floor
 -- at its foot, rim RIM_PROBE behind), runs of neighbours laid with an end piece at each end
 -- tapering away from the run, a lone module left out as a stub. keep(spot) may veto a spot.
-local function chainModules(name: string, spots, folder: Folder, keep: ((any) -> boolean)?): number
+-- closed: the spots go round a ring, so a run may cross the seam, and a whole ring has no ends.
+local function chainModules(name: string, spots, folder: Folder, keep: ((any) -> boolean)?, closed: boolean?): number
 	local modules = {}
 	for _, spot in spots do
 		local floorY = groundAt(spot.at.X, spot.at.Z)
@@ -338,6 +344,22 @@ local function chainModules(name: string, spots, folder: Folder, keep: ((any) ->
 			stretch = class and math.clamp((rimY - floorY) / class.height, CLIFF_STRETCH.Min, CLIFF_STRETCH.Max)
 				* (1 + rng:NextNumber(-1, 1) * CLIFF_JITTER.height),
 		})
+	end
+	local wholeRing = false
+	if closed then
+		local gap = nil
+		for k, m in modules do
+			if not m.class then
+				gap = k
+				break
+			end
+		end
+		if gap then -- start at a gap so a run across the seam is laid as one run
+			local turned = table.move(modules, gap, #modules, 1, {})
+			modules = table.move(modules, 1, gap - 1, #turned + 1, turned)
+		else
+			wholeRing = true
+		end
 	end
 	local placed = 0
 	local i = 1
@@ -360,7 +382,7 @@ local function chainModules(name: string, spots, folder: Folder, keep: ((any) ->
 			-- a module faces its -Z: Roblox yaw a turns -Z to (-sin a, -cos a) and +X to (cos a, -sin a)
 			local yaw = math.atan2(-m.facing.X, -m.facing.Z) + rng:NextNumber(-1, 1) * CLIFF_JITTER.yaw
 			local piece = "CliffWall" .. m.class.suffix
-			if k == first or k == last then
+			if not wholeRing and (k == first or k == last) then
 				local plusXAhead = math.cos(yaw) * m.tangent.X - math.sin(yaw) * m.tangent.Z > 0
 				local diesPlusX = if k == last then plusXAhead else not plusXAhead -- the low end points out of the run
 				piece = (if diesPlusX then "CliffEndLeft" else "CliffEndRight") .. m.class.suffix
@@ -381,13 +403,11 @@ local function segDist(px: number, pz: number, a: Vector3, b: Vector3): number
 end
 
 -- Spots round a voxel mesa's upper face (where the ground first falls RING_FACE_DROP below its
--- top), facing out, starting and ending at the cave's mouth so the ring's ends fall in its gap.
-local function ringSpots(cave)
-	local m = cave.mesa
+-- top), facing out, from angle start (a carved cave's mouth, so an open ring's ends fall in its gap).
+local function ringSpots(name: string, m, start: number, closed: boolean)
 	local top = groundAt(m.x, m.z)
-	assert(top, "no ground at " .. cave.name .. "'s middle")
+	assert(top, "no ground at " .. name .. "'s middle")
 	local radii = table.create(RING_SAMPLES)
-	local start = math.atan2(cave.mouth.z - m.z, cave.mouth.x - m.x)
 	for k = 1, RING_SAMPLES do
 		local a = start + 2 * math.pi * (k - 1) / RING_SAMPLES
 		local r = 40
@@ -418,7 +438,7 @@ local function ringSpots(cave)
 	-- the ring runs the way the angle grows, so its right is inward: side -1 is out from the mesa
 	return spotsAlong(path, -1, 0, function(out)
 		return out -- a ring module looks out from the mesa
-	end)
+	end, closed)
 end
 
 -- Does a module standing at spot reach into the cave (its tunnels, branches or rooms)?
@@ -465,13 +485,16 @@ local function placeCliffs(folder: Folder)
 		end)
 		table.insert(report, string.format("%s cliff line: %d modules", name, chainModules(name, spots, folder)))
 	end
-	for name, cave in WorldMap.Caves do -- a voxel mesa kept for its cave, ringed with kit cliffs
-		local mesa = WorldMap.Mesas[name]
-		if mesa and mesa.model then
-			continue -- a model mesa already (its cave waits for a style of its own)
+	for name, m in WorldMap.Mesas do -- a voxel mesa, ringed with kit cliffs
+		if m.model then
+			continue
 		end
-		local spots = ringSpots(cave)
-		table.insert(report, string.format("%s ring: %d modules", name, chainModules(name .. "Ring", spots, folder, clearOfCave(cave))))
+		local cave = WorldMap.Caves[name]
+		local open = cave ~= nil and cave.carved -- a carved cave keeps its mouth and tunnels clear
+		local start = if open then math.atan2(cave.mouth.z - m.z, cave.mouth.x - m.x) else 0
+		local spots = ringSpots(name, m, start, not open)
+		local placed = chainModules(name .. "Ring", spots, folder, if open then clearOfCave(cave) else nil, not open)
+		table.insert(report, string.format("%s ring (%s): %d modules", name, if open then "open at its cave" else "closed", placed))
 	end
 end
 

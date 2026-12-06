@@ -19,7 +19,8 @@
 
 	Needs the cave carved first: tools/terrain/caves.luau leaves the floor
 	height on Workspace.Caves.<key> (attribute Floor). Without it a cave gets
-	no veins and a warning says why.
+	no veins and a warning says why. A cave with carved = false in WorldMap
+	is skipped quietly (no cave on the map yet).
 
 	Architecture: the world (server side).
 	Flow: prompt -> MiningController -> MiningSwing -> Mining -> Inventory
@@ -237,7 +238,9 @@ end
 
 function Mining.start()
 	for key, cave in WorldMap.Caves do
-		lineCave(key, cave)
+		if cave.carved then
+			lineCave(key, cave)
+		end
 	end
 	Net.on("MiningSwing", onSwing)
 	Players.PlayerRemoving:Connect(function(player)
