@@ -24,9 +24,11 @@
 	          (short and wide, longer, longest and hairline), then cut off;
 	          nothing fades. It rides along with the gun. A blink of light on
 	          the first pose only, left out when flash reduction is on.
-	  Smoke   drawn smoke clouds that pop out of the flash as it goes, swell,
-	          drift forward and up, then shrink away (shrinking, not fading, is
-	          what makes smoke read as drawn). Black powder smokes.
+	  Smoke   soft black-powder smoke streaming out along the barrel, gone in
+	          about 1.3 s with a faint haze left behind (SmokeController.SmokeFx,
+	          the "pistol" preset in Shared.Tables.Smoke). It was drawn puffs
+	          with an ink outline until the user found the smoke "SUPER
+	          cartoony" (2026-12-06).
 	  Impact  a clean white slash through the hit point (user's pick,
 	          2026-12-01): a thin sliver pointed at both ends, across the body
 	          along the bullet's path on screen, in three poses (short and
@@ -50,6 +52,7 @@ local Workspace = game:GetService("Workspace")
 
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
+local SmokeFx = require(script.Parent.Parent.SmokeController.SmokeFx)
 
 local ShotArt = {}
 
@@ -90,17 +93,6 @@ local LOOK = {
 		colour = Color3.fromRGB(255, 255, 255),
 		brightness = 3, -- the blink of light, on the first pose only
 		range = 9,
-	},
-	smoke = {
-		puffs = 3,
-		smallest = 0.55, -- studs across at its biggest, from smallest to biggest
-		biggest = 0.9,
-		start = 0.4, -- share of that size it appears at
-		swell = 0.35, -- share of its life spent swelling; it shrinks away after
-		seconds = 0.5, -- give or take 20%
-		stagger = 0.02, -- seconds between one puff and the next
-		forward = 3.5, -- studs a second along the barrel at first, slowing fast
-		rise = 1.4, -- studs a second up
 	},
 	-- The hit: a clean white slash (user, 2026-12-01, picked "Clean white
 	-- slash" after the orange spiky burst didn't sit with them). Three poses,
@@ -169,23 +161,6 @@ local function spot(name: string, at: CFrame): Attachment
 	a.CFrame = at
 	a.Parent = Workspace.Terrain
 	return a
-end
-
--- A drawn picture facing the camera, `across` studs wide, at an attachment.
-local function drawn(image: string, across: number, glow: number, parent: Attachment): (BillboardGui, ImageLabel)
-	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromScale(across, across)
-	gui.LightInfluence = 0
-	gui.Brightness = glow
-	gui.AlwaysOnTop = false
-	local label = Instance.new("ImageLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Image = image
-	label.Rotation = rng:NextNumber(0, 360)
-	label.Parent = gui
-	gui.Parent = parent
-	return gui, label
 end
 
 -- Streaks --------------------------------------------------------------------
@@ -332,40 +307,9 @@ type Flash = {
 }
 local flashes: { Flash } = {}
 
-type Puff = {
-	spot: Attachment,
-	gui: BillboardGui,
-	from: Vector3,
-	push: Vector3,
-	rise: number,
-	across: number,
-	age: number, -- negative until it appears
-	life: number,
-}
-local puffs: { Puff } = {}
-
--- The puffs come out of the flash as it goes, one after another.
+-- Soft gunsmoke streaming out along the barrel (Shared.Tables.Smoke "pistol").
 local function smoke(position: Vector3, direction: Vector3)
-	local s = LOOK.smoke
-	for i = 1, s.puffs do
-		local from = position
-			+ direction * (0.25 + 0.35 * (i - 1))
-			+ Vector3.new(rng:NextNumber(-0.08, 0.08), 0.05 * i, rng:NextNumber(-0.08, 0.08))
-		local holder = spot("Smoke", CFrame.new(from))
-		local gui = drawn(VfxArt.smokePuff, 0.01, 1, holder)
-		gui.Enabled = false
-		table.insert(puffs, {
-			spot = holder,
-			gui = gui,
-			from = from,
-			push = direction * s.forward * rng:NextNumber(0.6, 1.2)
-				+ Vector3.new(rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4), rng:NextNumber(-0.4, 0.4)),
-			rise = s.rise * rng:NextNumber(0.7, 1.3),
-			across = rng:NextNumber(s.smallest, s.biggest),
-			age = -(LOOK.flash.step + s.stagger * (i - 1)), -- out of the flash after its first drawing
-			life = s.seconds * rng:NextNumber(0.8, 1.2),
-		})
-	end
+	SmokeFx.burst("pistol", position, { direction = direction })
 end
 
 -- Puts a flash in pose `n` (LOOK.flash.poses), at the muzzle where it is now.
@@ -515,33 +459,6 @@ function ShotArt.update(dt: number)
 		end
 	end
 
-	local s = LOOK.smoke
-	for n = #puffs, 1, -1 do
-		local puff = puffs[n]
-		puff.age += dt
-		local u = puff.age / puff.life
-		if u >= 1 then
-			puff.spot:Destroy()
-			table.remove(puffs, n)
-		elseif u >= 0 then
-			-- Swells quickly, then shrinks away, faster and faster.
-			local share
-			if u < s.swell then
-				local k = u / s.swell
-				share = s.start + (1 - s.start) * (1 - (1 - k) ^ 2)
-			else
-				local k = (u - s.swell) / (1 - s.swell)
-				share = 1 - k * k
-			end
-			-- The push along the barrel dies away; the rise keeps going.
-			local t = puff.age
-			local slow = (1 - math.exp(-5 * t)) / 5
-			puff.spot.Position = puff.from + puff.push * slow + Vector3.new(0, puff.rise * t, 0)
-			local across = math.max(puff.across * share, 0.01)
-			puff.gui.Size = UDim2.fromScale(across, across)
-			puff.gui.Enabled = true
-		end
-	end
 
 	local i = LOOK.impact
 	for n = #slashes, 1, -1 do

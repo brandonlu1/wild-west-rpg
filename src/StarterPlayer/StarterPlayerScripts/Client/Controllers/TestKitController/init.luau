@@ -51,6 +51,7 @@ local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local Ui = require(script.Parent.Parent.Ui)
 
 local SwingWind = require(script.SwingWind)
+local SmokeFx = require(script.Parent.SmokeController.SmokeFx)
 
 local TestKitController = {}
 TestKitController.Needs = {}
@@ -59,7 +60,6 @@ local Config = Movement.Config
 local localPlayer = Players.LocalPlayer
 local C = Ui.Tokens.colour
 local F = Ui.Tokens.font
-local rng = Random.new()
 
 local HIP = 3.1924 -- the reel's root height over the ground (ground:x,y,z spots are from it)
 local FADE = 0.1 -- seconds a clip fades in and out
@@ -202,22 +202,7 @@ local function muzzle(tip: CFrame, big: boolean)
 	light.Parent = flame
 	task.delay(0.05, flame.Destroy, flame)
 
-	local ahead = tip.LookVector
-	for _ = 1, if big then 8 else 5 do
-		local start = tip.Position + ahead * rng:NextNumber(0.1, 0.5) + rng:NextUnitVector() * 0.1
-		local grey = rng:NextInteger(176, 214)
-		local puff = effectPart(Enum.PartType.Ball, Vector3.one * 0.35 * k, CFrame.new(start), Color3.fromRGB(grey, grey - 2, grey - 8))
-		puff.Material = Enum.Material.SmoothPlastic
-		puff.Transparency = 0.35
-		local seconds = rng:NextNumber(1.0, 1.6)
-		local goal = {
-			Size = Vector3.one * rng:NextNumber(1.2, 2.2) * k,
-			Transparency = 1,
-			Position = start + ahead * rng:NextNumber(0.6, 2.2) * k + Vector3.new(0, rng:NextNumber(0.4, 1.4), 0),
-		}
-		TweenService:Create(puff, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
-		task.delay(seconds, puff.Destroy, puff)
-	end
+	SmokeFx.burst("rifle", tip.Position, { direction = tip.LookVector, scale = k })
 end
 
 -- A copy of the prop leaves the hand and flies ahead, falls and lands.

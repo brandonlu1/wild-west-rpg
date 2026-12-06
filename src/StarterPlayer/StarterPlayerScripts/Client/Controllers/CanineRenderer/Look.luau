@@ -36,6 +36,8 @@ local Workspace = game:GetService("Workspace")
 local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
 local GroundRay = require(ReplicatedStorage.Shared.Util.GroundRay)
 local CanineMesh = require(ReplicatedStorage.Shared.Tables.CanineMesh)
+local Smoke = require(ReplicatedStorage.Shared.Tables.Smoke)
+local SmokeFx = require(script.Parent.Parent.SmokeController.SmokeFx)
 
 local Look = {}
 
@@ -134,8 +136,6 @@ local POSE: { [string]: Pose } = {
 -- (scale 1): the fronts braced out ahead, the hinds gathered under it, wide.
 local SKID_BRACE = { front = Vector3.new(0, 0, -0.85), hind = Vector3.new(0, 0, -0.45), wide = 1.2 }
 local SKID_PUFF_EVERY = 0.08 -- seconds between sand puffs off the dragging paws
-local SAND = Color3.fromRGB(238, 204, 150) -- (the scorpion's sand puffs' tones)
-local SAND_EDGE = Color3.fromRGB(176, 124, 78)
 local puffRoll = Random.new()
 local LATCH_TUG = 0.16 -- radians the body wrenches side to side, latched
 local LATCH_TUG_RATE = 13
@@ -209,7 +209,6 @@ export type Look = {
 	tailLift: number,
 	skid: number, -- 0..1: skidding out of a missed pounce (eased)
 	nextPuff: number,
-	puffs: { { spot: Attachment, circle: Frame, born: number, life: number, drift: Vector3, at: Vector3 } },
 	ground: GroundRay.GroundRay, -- finds solid ground under a paw
 	warn: BasePart?,
 	state: string,
@@ -320,7 +319,6 @@ function Look.new(model: Model, root: BasePart): Look
 		tailLift = 0.2,
 		skid = 0,
 		nextPuff = 0,
-		puffs = {},
 		ground = GroundRay.new(model),
 		warn = nil,
 		state = "roam",
@@ -422,10 +420,6 @@ function Look.new(model: Model, root: BasePart): Look
 end
 
 function Look.destroy(look: Look)
-	for _, puff in look.puffs do
-		puff.spot:Destroy()
-	end
-	table.clear(look.puffs)
 	look.folder:Destroy()
 	if look.warn then
 		look.warn:Destroy()
@@ -759,47 +753,11 @@ local function latchedBase(model: Model, kind: Canine.Kind): CFrame?
 	return Canine.latchBase(root.CFrame, side, kind, groundY)
 end
 
--- Sand kicked up by the dragging paws: flat drawn puffs (like the scorpion's)
--- that pop up, drift and shrink away.
-local function puffAt(look: Look, at: Vector3, size: number, drift: Vector3, now: number)
-	local spot = Instance.new("Attachment")
-	spot.Position = at -- (in Terrain, at the origin: its position is the world's)
-	spot.Parent = Workspace.Terrain
-	local gui = Instance.new("BillboardGui")
-	gui.LightInfluence = 0
-	gui.Size = UDim2.fromScale(size, size)
-	local circle = Instance.new("Frame")
-	circle.AnchorPoint = Vector2.new(0.5, 0.5)
-	circle.Position = UDim2.fromScale(0.5, 0.5)
-	circle.Size = UDim2.fromScale(0.4, 0.4)
-	circle.BackgroundColor3 = SAND
-	circle.BorderSizePixel = 0
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = circle
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = SAND_EDGE
-	stroke.Thickness = 2
-	stroke.Parent = circle
-	circle.Parent = gui
-	gui.Parent = spot
-	table.insert(look.puffs, { spot = spot, circle = circle, born = now, life = puffRoll:NextNumber(0.35, 0.55), drift = drift, at = at })
-end
-
-function Look.updatePuffs(look: Look, now: number)
-	for i = #look.puffs, 1, -1 do
-		local puff = look.puffs[i]
-		local age = now - puff.born
-		if age >= puff.life or age < 0 then
-			puff.spot:Destroy()
-			table.remove(look.puffs, i)
-		else
-			local p = age / puff.life
-			local k = if p < 0.25 then 0.4 + 2.4 * p else 1 - (p - 0.25) / 0.75
-			puff.circle.Size = UDim2.fromScale(k, k)
-			puff.spot.Position = puff.at + puff.drift * age
-		end
-	end
+-- Sand kicked up by the dragging paws: a little soft dust about `size` studs
+-- across (SmokeController.SmokeFx; they were flat outlined discs until the
+-- user found the smoke "SUPER cartoony", 2026-12-06).
+local function puffAt(at: Vector3, size: number)
+	SmokeFx.burst("puff", at, { count = 1, scale = size / Smoke.PRESETS.puff.size[2] })
 end
 
 -- Every frame ---------------------------------------------------------------
@@ -814,7 +772,6 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	local mood = (model:GetAttribute("Mood") :: string?) or "calm"
 	local t = now - stateAt
 	look.state = state
-	Look.updatePuffs(look, now)
 
 	if state == "gone" then
 		if look.shown then
@@ -949,12 +906,9 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	stepLegs(look, base, bodyCF, want, dt, now)
 	if want.skid and speed > 3 * s and now >= look.nextPuff then
 		look.nextPuff = now + SKID_PUFF_EVERY
-		local flatV = Vector3.new(look.velocity.X, 0, look.velocity.Z)
 		for _, leg in look.legs do
 			if (leg.front and puffRoll:NextNumber() < 0.7) or puffRoll:NextNumber() < 0.15 then
-				local out = Vector3.new(puffRoll:NextNumber(-1, 1), 0, puffRoll:NextNumber(-1, 1))
-				puffAt(look, leg.foot + Vector3.new(0, 0.3 * s, 0), puffRoll:NextNumber(1.0, 1.8) * s,
-					flatV * 0.25 + out * 1.5 + Vector3.new(0, puffRoll:NextNumber(1, 2.5), 0), now)
+				puffAt(leg.foot + Vector3.new(0, 0.3 * s, 0), puffRoll:NextNumber(1.0, 1.8) * s)
 			end
 		end
 	end

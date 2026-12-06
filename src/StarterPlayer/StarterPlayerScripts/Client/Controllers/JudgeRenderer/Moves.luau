@@ -939,7 +939,7 @@ local function taunt(look: any, fx: Instance, t: number, now: number)
 		soundAt(look.root.Position, SOUNDS.laugh, 1.5, 0.7)
 	end
 	if t >= 0.45 and cue(look, "dust") then
-		LegendFx.ring(Judge.base(look.root.CFrame).Position + UP * 0.4, 30, SAND[3], true, 0.7)
+		LegendFx.dustRing(Judge.base(look.root.CFrame).Position + UP * 0.4, 30, SAND[3])
 	end
 end
 
@@ -947,7 +947,7 @@ local function kneel(look: any, fx: Instance, t: number, now: number)
 	if t >= 0.55 and cue(look, "kneel") then
 		local base = Judge.base(look.root.CFrame).Position
 		LegendFx.puff(base + UP, 12, SAND, 1.2)
-		LegendFx.ring(base + UP * 0.4, 26, SAND[3], true, 0.7)
+		LegendFx.dustRing(base + UP * 0.4, 26, SAND[3])
 		soundAt(base, SOUNDS.slam, 1.3, 0.6)
 		shake(base, 0.4, 80)
 	end
@@ -1104,7 +1104,7 @@ local function leap(look: any, fx: Instance, t: number, now: number)
 	local base = Judge.base(look.root.CFrame).Position
 	if t >= 0.08 and cue(look, "coil") then
 		soundAt(base, SOUNDS.rubble, 1.0, 0.5)
-		LegendFx.ring(base + UP * 0.4, 20, dust(look)[3], true, 0.45)
+		LegendFx.dustRing(base + UP * 0.4, 20, dust(look)[3])
 		LegendFx.puff(base + UP, 9, DARK, 0.8)
 	end
 	-- The coil (2026-12-03): the wind drawn in round him in two rushes, and
@@ -1384,7 +1384,7 @@ local function chase(look: any, fx: Instance, t: number, now: number)
 		return
 	end
 	if cue(look, "charge") then
-		LegendFx.ring(base + UP * 0.4, 30, dust(look)[3], true, 0.5)
+		LegendFx.dustRing(base + UP * 0.4, 30, dust(look)[3])
 		LegendFx.puff(base + UP, 12, dust(look), 0.9)
 		soundAt(base, SOUNDS.whoosh, 1.5, 0.6)
 		shake(base, 0.4, 80)
@@ -1592,7 +1592,7 @@ local function footsteps(look: any, fx: Instance, now: number)
 	local at = Vector3.new(foot.X, y + 0.6, foot.Z)
 	if running then
 		LegendFx.puff(at, 10, dust(look), 0.7)
-		LegendFx.ring(at, 12, dust(look)[3], true, 0.3)
+		LegendFx.dustRing(at, 12, dust(look)[3])
 		local cracks = fxMesh(fx, "Cracks", {})
 		if cracks then
 			placeMesh(cracks, "Cracks", CFrame.new(Vector3.new(at.X, y + 0.05, at.Z)) * CFrame.Angles(0, math.random() * TAU, 0), Vector3.new(4.5, 6, 4.5))

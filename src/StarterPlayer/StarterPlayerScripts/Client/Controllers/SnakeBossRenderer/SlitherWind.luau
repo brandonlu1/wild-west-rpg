@@ -27,12 +27,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
+local SmokeFx = require(script.Parent.Parent.SmokeController.SmokeFx)
 
 local SlitherWind = {}
 
 local S = SnakeBoss.SCALE
 local UP = Vector3.new(0, 1, 0)
-local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds" -- the streaks'; the puffs are SmokeFx's
 
 local WIND = {
 	at = { 12, 17, 22, 27, 32, 37, 42, 47, 52 }, -- joints down the body it kicks sand from (of SEGMENTS 64)
@@ -92,6 +93,7 @@ function SlitherWind.new(): State
 		puff.SpreadAngle = Vector2.new(25, 25)
 		puff.Drag = 3
 		puff.RotSpeed = NumberRange.new(-30, 30)
+		SmokeFx.style(puff) -- soft smoke (Shared.Tables.Smoke)
 		puffAt.Parent = Workspace.Terrain
 
 		local streakAt = Instance.new("Attachment")

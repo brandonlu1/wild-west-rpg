@@ -49,6 +49,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local SmokeFx = require(script.Parent.SmokeController.SmokeFx)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 
 local Config = Movement.Config
@@ -138,12 +139,12 @@ local function feetPosition(character: Model): Vector3?
 	return root.Position - Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
 end
 
+local MOVE_DUST = Color3.fromRGB(196, 168, 128) -- the sand it is kicked from; SmokeFx.dust tones it (Smoke rule 5)
+
 local function dustAt(position: Vector3, count: number)
 	local attachment = Instance.new("Attachment")
 	attachment.WorldPosition = position
 	local dust = Instance.new("ParticleEmitter")
-	dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	dust.Color = ColorSequence.new(Color3.fromRGB(196, 168, 128))
 	dust.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.35),
 		NumberSequenceKeypoint.new(1, 1),
@@ -158,6 +159,7 @@ local function dustAt(position: Vector3, count: number)
 	dust.EmissionDirection = Enum.NormalId.Top
 	dust.Drag = 6
 	dust.Rate = 0
+	SmokeFx.style(dust, SmokeFx.dust(MOVE_DUST)) -- soft smoke (Shared.Tables.Smoke)
 	dust.Parent = attachment
 	attachment.Parent = Workspace.Terrain
 	dust:Emit(count)

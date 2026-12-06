@@ -7,9 +7,14 @@
 	colours, three tones lit from one side, light that cuts off instead of
 	fading, everything moving, no dark outlines, never red droplets.
 
-	  puff(position, size, tones, life?)   a one-shot cel cloud: three white
-	        flipbook layers (VfxArt.LEGENDARY puffBody/Shade/Light) stacked on
-	        one spot, each tinted: tones = { body, shade, light } colours
+	  puff(position, size, tones, life?)   a one-shot cloud of smoke or dust,
+	        about `size` studs across, in the body tone (tones[1], made into
+	        dust by SmokeFx.dust unless it is dark or coloured smoke). It was a flat three-tone cel cloud until the user found
+	        the smoke "SUPER cartoony" (2026-12-06); it is now soft smoke
+	        (SmokeController.SmokeFx.cloud, Shared.Tables.Smoke)
+	  dustRing(position, size, colour)   dust rolling out low all round,
+	        reaching about as far as a flat ring `size` across did (the sand
+	        rings were cel too)
 	  burst(position, size, body, core, life?)   a one-shot hit burst, two layers
 	  ring(position, size, colour, flat?, life?, facing?)   a one-shot torn shock
 	        ring; flat lays it on the ground, facing stands it across that
@@ -29,6 +34,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
+local SmokeFx = require(script.Parent.Parent.SmokeController.SmokeFx)
 
 local LegendFx = {}
 
@@ -73,17 +79,21 @@ end
 local MIN_LIFE = 16 / 30
 
 function LegendFx.puff(position: Vector3, size: number, tones: { Color3 }, life: number?)
-	local t = math.max(MIN_LIFE, life or 0.8)
-	local a = spot(position, t)
-	local r = random:NextNumber(-15, 15) -- the light stays upper left
-	local emitters = {
-		layer(a, ART.puffBody, tones[1], size, t, 0, r, false),
-		layer(a, ART.puffShade, tones[2], size, t, 0.05, r, false),
-		layer(a, ART.puffLight, tones[3], size, t, 0.1, r, false),
-	}
-	for _, e in emitters do
-		e:Emit(1)
-	end
+	SmokeFx.cloud(position, size, SmokeFx.dust(tones[1]), life)
+end
+
+local DUST_RING_START = 0.25 -- share of the old ring's size the dust starts out at
+local DUST_RING_SCALE = 16 -- studs of old ring size per 1x of Smoke's ground preset
+local DUST_RING_STUDS_PER_PUFF = 2.5
+local DUST_RING_FEWEST, DUST_RING_MOST = 8, 16
+
+function LegendFx.dustRing(position: Vector3, size: number, colour: Color3)
+	SmokeFx.burst("ground", position, {
+		radius = size * DUST_RING_START,
+		scale = size / DUST_RING_SCALE,
+		count = math.clamp(math.round(size / DUST_RING_STUDS_PER_PUFF), DUST_RING_FEWEST, DUST_RING_MOST),
+		colour = SmokeFx.dust(colour),
+	})
 end
 
 function LegendFx.burst(position: Vector3, size: number, body: Color3, core: Color3, life: number?)

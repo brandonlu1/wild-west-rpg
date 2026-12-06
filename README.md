@@ -973,6 +973,21 @@ shake). Timings follow the Shoulder Roll clip's keys; numbers are in
 `Tables.SwingWind.ROLL`. `WindController/Pieces` spawns and moves every wind
 mesh piece for the swings and the rolls alike.
 
+Every puff of smoke and dust in the game goes through one library,
+`Controllers/SmokeController/SmokeFx` (user 2026-12-06: the old cel puffs,
+outlined sand discs and solid balls were "SUPER cartoony"; they picked the
+"wisp" look from a comparison page). It draws one soft flipbook
+(`VfxArt.SMOKE.wisp`, raymarched by `tools/vfx/smoke_flipbook.py`, compared in
+Blender by `tools/vfx/smoke_preview.py`) from named presets in
+`Shared/Tables/Smoke`: pistol, rifle and cannon smoke, hit and kill dust,
+ground dust rolling out, small puffs, rising dust. The table's header holds
+THE SMOKE RULES (half see-through, burst fast then crawl, dust low and
+outward, colours set for this place's light so nothing blows out to a glow).
+Gunshots (ShotArt, LongGunArt), hits (EffectsHud), the Judge (`LegendFx.puff`
+and `LegendFx.dustRing`), RockArt's impacts (Scorpion, Armadillo, Old
+Rattlebarrel), wolves, tarantulas, the Armadillo, player dash dust and the
+swing and roll wind's dust all call it; a new effect should too.
+
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
 body on the ground. Re-measure that list if the roll poses change.

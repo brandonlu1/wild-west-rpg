@@ -121,7 +121,7 @@ local function dust(root: BasePart, spec)
 	end
 	local ground = groundBelow(root.Position)
 	if ground then
-		LegendFx.ring(ground + UP * DUST_LIFT, spec.ring, Tuning.SAND[1], true, spec.ringLife)
+		LegendFx.dustRing(ground + UP * DUST_LIFT, spec.ring, Tuning.SAND[1])
 		LegendFx.puff(ground + UP * spec.puff / 2, spec.puff, Tuning.SAND, spec.ringLife * 2)
 	end
 end

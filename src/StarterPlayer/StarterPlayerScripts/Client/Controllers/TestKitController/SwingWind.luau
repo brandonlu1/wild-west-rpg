@@ -53,6 +53,7 @@ local Workspace = game:GetService("Workspace")
 local Controllers = script.Parent.Parent
 local CameraShake = require(Controllers.Feel.CameraShake)
 local LegendFx = require(Controllers.BrandController.LegendFx)
+local SmokeFx = require(Controllers.SmokeController.SmokeFx)
 local SwingSlash = require(script.Parent.SwingSlash)
 local Pieces = require(Controllers.WindController.Pieces)
 local JudgeFxMesh = require(ReplicatedStorage.Shared.Tables.JudgeFxMesh)
@@ -289,7 +290,6 @@ local function roll(ground: Vector3, spec)
 	rim.Parent = Pieces.folder()
 	Debris:AddItem(rim, spec.life + 0.5)
 	local e = Instance.new("ParticleEmitter")
-	e.Texture = VfxArt.smokePuff
 	e.Shape = Enum.ParticleEmitterShape.Cylinder
 	e.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
 	e.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
@@ -299,15 +299,7 @@ local function roll(ground: Vector3, spec)
 	e.Drag = 4
 	e.Acceleration = UP * ROLL_LIFT
 	e.Size = NumberSequence.new(spec.size[1], spec.size[2])
-	e.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(Tuning.CUT, 0),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	e.Color = ColorSequence.new(Tuning.SAND[3], Tuning.SAND[1])
-	e.LightInfluence = 0
-	e.Rotation = NumberRange.new(0, 360)
-	e.RotSpeed = NumberRange.new(-40, 40)
+	SmokeFx.style(e, SmokeFx.dust(Tuning.SAND[1])) -- soft dust (Shared.Tables.Smoke)
 	e.Parent = rim
 	e:Emit(spec.count)
 end
@@ -373,7 +365,7 @@ local function footing(swinger: Swinger, spec)
 	if ground == nil or root.Y - ground.Y > FOOT_REACH then
 		return
 	end
-	LegendFx.ring(ground + UP * 0.25, spec.ring, Tuning.SAND[1], true, spec.ringLife)
+	LegendFx.dustRing(ground + UP * 0.25, spec.ring, Tuning.SAND[1])
 	roll(ground, spec.dust)
 end
 
@@ -468,9 +460,7 @@ local function hit(kind: string, swinger: Swinger, tip: Vector3, way: Vector3, g
 			rays(ground, spec.rays)
 		end
 		if spec.ring then
-			-- Sand, not white: on the ground the shock ring is a dust ring (a
-			-- white one read as a flat painted disc on bright sand).
-			LegendFx.ring(ground + UP * 0.3, spec.ring.size, Tuning.SAND[3], true, spec.ring.life)
+			LegendFx.dustRing(ground + UP * 0.3, spec.ring, Tuning.SAND[3])
 		end
 		if spec.rocks then
 			throwRocks(ground, spec.rocks)

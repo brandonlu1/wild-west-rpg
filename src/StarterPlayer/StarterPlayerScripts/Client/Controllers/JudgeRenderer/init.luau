@@ -224,7 +224,7 @@ local function covers(now: number)
 			if now - backAt < Judge.COVER.rise then
 				local at = rock:GetPivot().Position
 				LegendFx.puff(at, Judge.COVER.radius * 2.4, SAND, 1.0)
-				LegendFx.ring(at - Vector3.yAxis * 1.5, Judge.COVER.radius * 3, SAND[3], true, 0.6)
+				LegendFx.dustRing(at - Vector3.yAxis * 1.5, Judge.COVER.radius * 3, SAND[3])
 				local holder = Instance.new("Attachment")
 				holder.WorldPosition = at
 				holder.Parent = Workspace.Terrain

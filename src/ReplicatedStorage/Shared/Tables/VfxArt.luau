@@ -30,7 +30,7 @@ local VfxArt = {
 	muzzleBlast = "rbxassetid://92743485500750", -- flame cone, barrel end at the top
 	impactBurst = "rbxassetid://119721880323166", -- yellow starburst
 	shockRing = "rbxassetid://129150158871149", -- broken white ring
-	smokePuff = "rbxassetid://130277841866301", -- cream cloud, grey cel shadow (tint it for dust)
+	smokePuff = "rbxassetid://130277841866301", -- cream cloud, grey cel shadow. NOT USED since 2026-12-06: smoke and dust are VfxArt.SMOKE
 	dustTrail = "rbxassetid://81065038670149", -- dust cloud at the top, its tail below (not used yet)
 	slashStreak = "rbxassetid://104768307102288", -- thin curved swoosh, start at the top (not used yet)
 }
@@ -78,6 +78,7 @@ VfxArt.MODELS = {
 -- IMAGE ids (what a ParticleEmitter, Beam or Decal texture takes). White
 -- layers are tinted in game; all are 4x4 flipbooks (Grid4x4, 16 frames).
 VfxArt.LEGENDARY = {
+	-- puffBody/Shade/Light: NOT USED since 2026-12-06 (LegendFx.puff draws VfxArt.SMOKE now)
 	puffBody = "rbxassetid://111268249503476", -- a cloud: the whole lumpy shape (decal 125127302708975)
 	puffShade = "rbxassetid://80109570796937", -- its dark side (lit from the upper left)
 	puffLight = "rbxassetid://86545824488734", -- its bright side
@@ -167,6 +168,16 @@ VfxArt.slash = {
 	rim = "rbxassetid://135832315659377",
 	body = "rbxassetid://92388964519807",
 	core = "rbxassetid://92301449359232",
+}
+
+-- Smoke and dust (2026-12-06, the user's pick "wisp" from
+-- tools/vfx/smoke_flipbook.py; source art/vfx/smoke_wisp.png): a grey 4x4
+-- flipbook (256 px cells) of a soft raymarched puff, tinted per preset.
+-- Every puff in the game draws it (Client SmokeController.SmokeFx, presets
+-- in Shared.Tables.Smoke). Uploaded as an Image asset; its Decal twin is
+-- 87605817566481.
+VfxArt.SMOKE = {
+	wisp = "rbxassetid://128191077982219",
 }
 
 return VfxArt

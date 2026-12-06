@@ -1,8 +1,8 @@
 --!strict
 --[[
 	ScorpionRenderer.RockArt: the effects around a Giant Scorpion, in the
-	game's VFX style (flat colours, nothing fades: things snap off or shrink
-	to nothing, and everything keeps moving):
+	game's VFX style (flat colours, things snap off or shrink to nothing, and
+	everything keeps moving; the dust is soft smoke, SmokeController.SmokeFx):
 
 	  Warning circles  flat red discs on the ground that grow until the hit
 	                   comes: under the stinger's point while it rears, and
@@ -11,9 +11,9 @@
 	  Shatter          the rock breaks along its painted cracks into the
 	                   pieces it was cut into (RockBreak: they burst away from
 	                   the hit, tumble, topple and roll, lie a moment and sink),
-	                   a sand ring bursts out and dust puffs pop up (chunks
-	                   that fly and shrink away until the pieces have loaded)
-	  Sting impact     the same sand ring and dust where the stinger lands,
+	                   dust rolls out low and rises (chunks that fly and
+	                   shrink away until the pieces have loaded)
+	  Sting impact     the same low dust where the stinger lands,
 	                   and dust while it tugs it out
 	  Digging          dust bursting up round its feet while it shakes its
 	                   body in the sand, and the ground rumbles near it
@@ -21,7 +21,7 @@
 	                   heaves up and cracks open, the boulder pushes up through
 	                   it (overshooting a touch and settling) throwing rock
 	                   chunks and dust, then the mound sinks away
-	  Impacts          the same sand ring and dust for another monster's heavy
+	  Impacts          the same low dust for another monster's heavy
 	                   landing (impact: Old Rattlebarrel's dive and tail slam)
 	  Desert boulders  a Boulder in Workspace.DesertRocks shot apart
 	                   (boulderBreak, for DesertRockRenderer): it shakes, its
@@ -40,18 +40,16 @@ local Workspace = game:GetService("Workspace")
 local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
 local CameraShake = require(script.Parent.Parent.Feel.CameraShake)
+local SmokeFx = require(script.Parent.Parent.SmokeController.SmokeFx)
 local RockBreak = require(script.Parent.RockBreak)
 
 local RockArt = {}
 
 local WARN = Color3.fromRGB(255, 72, 48)
-local SAND = Color3.fromRGB(238, 204, 150)
-local SAND_EDGE = Color3.fromRGB(176, 124, 78)
 local ROCK_TONES = { Color3.fromRGB(196, 138, 86), Color3.fromRGB(168, 110, 66), Color3.fromRGB(214, 164, 108) }
 
 type Piece = {
 	part: BasePart?,
-	gui: BillboardGui?,
 	update: (number) -> boolean, -- seconds since it began; false when it is done
 	age: number,
 }
@@ -139,86 +137,25 @@ local function shake(point: Vector3, strength: number, reach: number)
 	end
 end
 
--- A flat drawn puff that pops up, drifts and shrinks to nothing.
-local function puff(point: Vector3, size: number, life: number, drift: Vector3)
-	-- An attachment in Terrain (at the origin, so its position is the world's), as ShotArt does.
-	local spot = Instance.new("Attachment")
-	spot.Position = point
-	spot.Parent = Workspace.Terrain
-	local gui = Instance.new("BillboardGui")
-	gui.AlwaysOnTop = false
-	gui.LightInfluence = 0
-	gui.Size = UDim2.fromScale(size, size)
-	local circle = Instance.new("Frame")
-	circle.AnchorPoint = Vector2.new(0.5, 0.5)
-	circle.Position = UDim2.fromScale(0.5, 0.5)
-	circle.Size = UDim2.fromScale(0.4, 0.4)
-	circle.BackgroundColor3 = SAND
-	circle.BorderSizePixel = 0
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = circle
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = SAND_EDGE
-	stroke.Thickness = 2
-	stroke.Parent = circle
-	circle.Parent = gui
-	gui.Parent = spot
-	add({
-		gui = gui,
-		age = 0,
-		update = function(age)
-			if age >= life then
-				spot:Destroy()
-				return false
-			end
-			local p = age / life
-			local scale = if p < 0.25 then 0.4 + 2.4 * p else 1 - (p - 0.25) / 0.75
-			circle.Size = UDim2.fromScale(scale, scale)
-			spot.Position = point + drift * age
-			return true
-		end,
-	})
-end
+-- Dust rolling out low all round from a hit `radius` wide (it was a flat
+-- hard-edged sand ring until the user found the smoke "SUPER cartoony",
+-- 2026-12-06): it starts partway out and rolls to about the ring's edge.
+local RING_START = 0.3 -- share of the radius the dust starts out at
+local RING_SCALE = 6 -- studs of radius per 1x of Smoke's ground preset
+local RING_PUFFS_PER_STUD = 1.4
+local RING_FEWEST, RING_MOST = 8, 16
 
--- A ring of sand bursting out flat along the ground, then gone.
 local function sandRing(point: Vector3, radius: number)
-	local ring = flatPart(SAND, 0.15)
-	local inner = flatPart(SAND_EDGE, 0)
-	local life = 0.22
-	add({
-		part = ring,
-		age = 0,
-		update = function(age)
-			if age >= life then
-				ring:Destroy()
-				inner:Destroy()
-				return false
-			end
-			local p = 1 - (1 - age / life) ^ 2
-			local d = radius * 2 * (0.3 + 0.7 * p)
-			ring.Size = Vector3.new(0.14, d, d)
-			ring.CFrame = onGround(point, 0.12)
-			local di = d * (0.55 + 0.4 * p)
-			inner.Size = Vector3.new(0.16, di, di)
-			inner.CFrame = onGround(point, 0.13)
-			inner.Color = SAND_EDGE
-			return true
-		end,
+	SmokeFx.burst("ground", point, {
+		radius = radius * RING_START,
+		scale = radius / RING_SCALE,
+		count = math.clamp(math.round(radius * RING_PUFFS_PER_STUD), RING_FEWEST, RING_MOST),
 	})
 end
 
+-- `count` puffs of dust rising over a disc `spread` studs round `point`.
 local function dustBurst(point: Vector3, count: number, spread: number)
-	for _ = 1, count do
-		local angle = roll:NextNumber(0, 2 * math.pi)
-		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		puff(
-			point + out * roll:NextNumber(0.3, spread) + Vector3.new(0, roll:NextNumber(0.4, 1.4), 0),
-			roll:NextNumber(2, 3.6),
-			roll:NextNumber(0.35, 0.6),
-			out * roll:NextNumber(2, 6) + Vector3.new(0, roll:NextNumber(1, 3), 0)
-		)
-	end
+	SmokeFx.burst("rising", point, { count = count, radius = spread })
 end
 
 local function chunks(point: Vector3, count: number, power: number?)
@@ -348,7 +285,7 @@ function RockArt.landed(event: any)
 end
 
 -- Another monster's heavy landing (Old Rattlebarrel's dive and tail slam,
--- SnakeBossRenderer.Look): the same sand ring, `dust` puffs within
+-- SnakeBossRenderer.Look): the same low dust ring, `dust` rising puffs within
 -- `radius`, and the camera shaken `strength` for a player within `reach`.
 function RockArt.impact(point: Vector3, radius: number, dust: number, strength: number, reach: number)
 	sandRing(point, radius)

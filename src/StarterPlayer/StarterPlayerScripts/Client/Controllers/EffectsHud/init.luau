@@ -77,6 +77,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local VfxArt = require(ReplicatedStorage.Shared.Tables.VfxArt)
 local LongGunArt = require(script.LongGunArt)
 local ShotArt = require(script.ShotArt)
+local SmokeFx = require(script.Parent.SmokeController.SmokeFx)
 
 local MOST_PELLETS = 16 -- tracers drawn for one of someone else's long-gun shots
 local MUZZLE_TRUST = 16 -- studs: a drawn muzzle further than this from where the server's shot left is ignored
@@ -267,45 +268,11 @@ end
 
 -- Particles ----------------------------------------------------------------
 
-local function burst(position: Vector3, configure: (ParticleEmitter) -> (), count: number, seconds: number)
-	local attachment = Instance.new("Attachment")
-	attachment.WorldPosition = position
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Rate = 0
-	configure(emitter)
-	emitter.Parent = attachment
-	attachment.Parent = Workspace.Terrain
-	emitter:Emit(count)
-	Debris:AddItem(attachment, seconds)
-end
-
 -- A hit: the clean white slash (an X on a headshot, ShotArt.impact) along
 -- the bullet's `direction`. The spray of small sparkles that used to fly off
 -- it is gone (user, 2026-12-01: no small particles).
 function sparks(position: Vector3, crit: boolean, direction: Vector3?)
 	ShotArt.impact(position, crit, direction)
-end
-
--- Dust: the drawn smoke cloud (VfxArt) tinted sand, unlit so it keeps its
--- flat drawn colours. It swells, then shrinks away rather than fading.
-local function dust(position: Vector3, count: number, size: number)
-	burst(position, function(e)
-		e.Texture = VfxArt.smokePuff
-		e.Color = ColorSequence.new(Color3.fromRGB(222, 190, 140))
-		e.LightInfluence = 0
-		e.Transparency = NumberSequence.new(0)
-		e.Size = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, size * 0.35),
-			NumberSequenceKeypoint.new(0.35, size),
-			NumberSequenceKeypoint.new(1, 0),
-		})
-		e.Rotation = NumberRange.new(0, 360)
-		e.RotSpeed = NumberRange.new(-30, 30)
-		e.Lifetime = NumberRange.new(0.35, 0.6)
-		e.Speed = NumberRange.new(2, 7)
-		e.SpreadAngle = Vector2.new(180, 180)
-		e.Drag = 6
-	end, count, 1)
 end
 
 -- Damage numbers -----------------------------------------------------------
@@ -731,7 +698,7 @@ local function onResult(result: any)
 				sparks(result.position, result.crit, result.direction) -- a predicted hit has already had its sparks
 			end
 			if result.killed then
-				dust(model:GetPivot().Position, 26, 6)
+				SmokeFx.burst("kill", model:GetPivot().Position)
 			end
 			return
 		end
@@ -745,10 +712,10 @@ local function onResult(result: any)
 			showMarker(result.crit, result.killed)
 		end
 		if result.killed then
-			dust(model:GetPivot().Position, 26, 6)
+			SmokeFx.burst("kill", model:GetPivot().Position)
 		end
 	elseif result.kind == "impact" then
-		dust(result.position, 5, 1.6)
+		SmokeFx.burst("hit", result.position)
 	elseif result.kind == "shot" then
 		-- A player's shot names the player; an NPC's (Gunslingers) sends its model.
 		local shooter = if result.shooter then Players:GetPlayerByUserId(result.shooter) else nil

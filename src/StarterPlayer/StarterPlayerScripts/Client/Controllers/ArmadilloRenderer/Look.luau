@@ -37,6 +37,8 @@ local Feet = require(script.Parent.Feet)
 local Gaze = require(script.Parent.Gaze)
 local Reactions = require(script.Parent.Reactions)
 local RockArt = require(script.Parent.Parent.ScorpionRenderer.RockArt)
+local SmokeFx = require(script.Parent.Parent.SmokeController.SmokeFx)
+local Smoke = require(ReplicatedStorage.Shared.Tables.Smoke)
 
 local Look = {}
 
@@ -66,8 +68,6 @@ local EYE = Color3.fromRGB(255, 92, 40)
 local EYE_ENRAGED = Color3.fromRGB(255, 36, 24)
 local EMBER = Color3.fromRGB(255, 128, 48)
 local WARN = Color3.fromRGB(255, 72, 48)
-local DUST = Color3.fromRGB(196, 164, 118)
-local SMOKE = Color3.fromRGB(120, 116, 110)
 local SPARK = Color3.fromRGB(255, 236, 170)
 local IRON = Color3.fromRGB(34, 32, 30)
 local STAND_IN = {
@@ -507,8 +507,6 @@ type Bit = {
 	haze: number, -- how see-through it starts (0 solid); it fades out over its life
 }
 
-local DUST_HAZE = 0.35 -- dust and smoke start part see-through ...
-local SMOKE_HAZE = 0.5 -- ... (as solid balls they read as stones hanging in the air)
 local SPARK_FALL = 30 -- studs a second squared: sparks arc down
 
 local function flash(look: Look, fx: Instance, bit: Bit)
@@ -546,42 +544,21 @@ local function stepFlashes(look: Look, dt: number)
 	end
 end
 
-local function dust(look: Look, fx: Instance, at: Vector3, count: number, spread: number, size: number)
-	for _ = 1, count do
-		local off = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * spread
-		flash(look, fx, {
-			at = at + off,
-			colour = DUST,
-			neon = false,
-			round = true,
-			size = size,
-			sizeTo = 0,
-			life = 0.5 + math.random() * 0.4,
-			velocity = off * 1.5 + Vector3.new(0, 3 + math.random() * 3, 0),
-			fall = 0,
-			haze = DUST_HAZE,
-		})
-	end
+-- Dust and smoke are soft (SmokeController.SmokeFx); they were solid balls,
+-- which "read as stones hanging in the air", until the user found the smoke
+-- "SUPER cartoony" (2026-12-06).
+local RING_SCALE = 6 -- studs of radius per 1x of Smoke's ground preset (as RockArt)
+local RING_START = 0.8 -- share of the radius the ring's dust starts out at
+
+-- `count` puffs of dust rising over a patch `spread` studs across, each
+-- about `size` studs across at its biggest.
+local function dust(at: Vector3, count: number, spread: number, size: number)
+	SmokeFx.burst("rising", at, { count = count, radius = spread / 2, scale = size / Smoke.PRESETS.rising.size[2] })
 end
 
--- A ring of dust blown out flat along the ground from `at` (a heavy body landing).
-local function dustRing(look: Look, fx: Instance, at: Vector3, count: number, radius: number, size: number)
-	for i = 1, count do
-		local a = (i / count + math.random() * 0.05) * TAU
-		local out = Vector3.new(math.cos(a), 0, math.sin(a))
-		flash(look, fx, {
-			at = at + out * radius * 0.8,
-			colour = DUST,
-			neon = false,
-			round = true,
-			size = size,
-			sizeTo = size * 1.6,
-			life = 0.7 + math.random() * 0.3,
-			velocity = out * radius * 2.6 + Vector3.new(0, 1.5 + math.random() * 1.5, 0),
-			fall = 0,
-			haze = DUST_HAZE,
-		})
-	end
+-- Dust blown out low along the ground from `at` (a heavy body landing).
+local function dustRing(at: Vector3, count: number, radius: number, _size: number)
+	SmokeFx.burst("ground", at, { count = count, radius = radius * RING_START, scale = radius / RING_SCALE })
 end
 
 local function sparks(look: Look, fx: Instance, at: Vector3, colour: Color3, count: number, speed: number, size: number)
@@ -603,10 +580,6 @@ local function sparks(look: Look, fx: Instance, at: Vector3, colour: Color3, cou
 	end
 end
 
-local function smoke(look: Look, fx: Instance, at: Vector3, size: number, sizeTo: number, life: number, velocity: Vector3)
-	flash(look, fx, { at = at, colour = SMOKE, neon = false, round = true, size = size, sizeTo = sizeTo, life = life, velocity = velocity, fall = 0, haze = SMOKE_HAZE })
-end
-
 -- The ground and camera shake for this player near `point` (none without a character).
 local function shake(point: Vector3, strength: number, reach: number)
 	local player = Players.LocalPlayer
@@ -621,28 +594,23 @@ local function shake(point: Vector3, strength: number, reach: number)
 	end
 end
 
+local BLAST_SCALE = 4 -- studs of burst radius per 1x of Smoke's rising preset
+
 local function blast(look: Look, fx: Instance, at: Vector3, radius: number)
 	flash(look, fx, { at = at, colour = EMBER, neon = true, round = true, size = radius * 0.5, sizeTo = radius * 1.1, life = 0.18, velocity = Vector3.zero, fall = 0, haze = 0.2 })
-	for _ = 1, 6 do
-		local off = Vector3.new(math.random() - 0.5, math.random() * 0.6, math.random() - 0.5) * radius
-		smoke(look, fx, at + off, radius * 0.35, 0, 0.7 + math.random() * 0.4, off * 0.8 + Vector3.new(0, 6, 0))
-	end
+	SmokeFx.burst("rising", at, { count = 6, radius = radius / 2, scale = radius / BLAST_SCALE, colour = Smoke.CANNON })
 end
 
 -- The cannon going off: a flash out of the muzzle, a burst of smoke along
 -- the shot's way that rolls out and rises, and a jolt for anyone near.
 local FIRE_FLASH = 5.5 -- studs across the muzzle flash at its biggest
-local FIRE_SMOKE = 9 -- puffs of smoke
 local FIRE_SHAKE = 0.45
 local FIRE_SHAKE_REACH = 70
 
 local function fireBlast(look: Look, fx: Instance, at: Vector3, dir: Vector3)
 	flash(look, fx, { at = at + dir * 1.5, colour = EMBER, neon = true, round = true, size = FIRE_FLASH * 0.6, sizeTo = FIRE_FLASH, life = 0.16, velocity = dir * 10, fall = 0, haze = 0.1 })
 	flash(look, fx, { at = at + dir * 3, colour = SPARK, neon = true, round = true, size = FIRE_FLASH * 0.4, sizeTo = 0, life = 0.1, velocity = dir * 30, fall = 0, haze = 0 })
-	for k = 1, FIRE_SMOKE do
-		local spread = Vector3.new(math.random() - 0.5, math.random() - 0.3, math.random() - 0.5) * 3
-		smoke(look, fx, at + dir * (1 + k * 0.6) + spread * 0.3, 1.6 + math.random(), 3.2 + math.random() * 1.5, 1.1 + math.random() * 0.6, dir * (14 - k) + spread + Vector3.new(0, 2.5, 0))
-	end
+	SmokeFx.burst("cannon", at + dir * 1.5, { direction = dir })
 	shake(at, FIRE_SHAKE, FIRE_SHAKE_REACH)
 end
 
@@ -1154,13 +1122,13 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 			end
 			if t >= at and cue(look, "strike" .. k) then
 				if k < 3 then
-					dust(look, fx, ground + base.LookVector * 9, 6, 6, 1.6)
+					dust(ground + base.LookVector * 9, 6, 6, 1.6)
 					shake(ground + base.LookVector * 6, HIT_SHAKE, HIT_SHAKE_REACH)
 				else
 					-- The slam: its claws into the sand with all its weight.
 					local smash = ground + base.LookVector * 10
 					RockArt.impact(smash, 8, 14, 0.9, 80)
-					dust(look, fx, ground + base.LookVector * (CO.slamReach / 2), 14, CO.slamReach, 2.4)
+					dust(ground + base.LookVector * (CO.slamReach / 2), 14, CO.slamReach, 2.4)
 					soundAt(smash, SOUNDS.boom, 1.7, 0.75)
 				end
 			end
@@ -1171,7 +1139,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 	elseif state == "rage" and t >= RG.blast and cue(look, "blast") then
 		RockArt.impact(ground, RG.radius, 24, 1.2, 140)
 		sparks(look, fx, ground + UP * 8, STARSTEEL, 26, 42, 0.8)
-		dust(look, fx, ground, 20, RG.radius * 1.4, 2.6)
+		dust(ground, 20, RG.radius * 1.4, 2.6)
 		soundAt(ground, SOUNDS.boom, 2, 0.5)
 	elseif state == "pound" then
 		local hopAt = model:GetAttribute("HopAt")
@@ -1179,7 +1147,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 		local poundAt = model:GetAttribute("PoundAt")
 		if typeof(hopAt) == "number" and typeof(hop) == "number" and typeof(poundAt) == "Vector3" then
 			if now >= hopAt and cue(look, "leap" .. hop) then
-				dust(look, fx, ground, 8, 6, 2)
+				dust(ground, 8, 6, 2)
 				soundAt(ground, SOUNDS.whoosh, 1, 0.55)
 			end
 			if now >= hopAt + P.flight and cue(look, "land" .. hop) then
@@ -1200,7 +1168,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 	elseif state == "crash" and t >= CR.duration * 0.9 and cue(look, "crashLand") then
 		RockArt.impact(ground, 6, 8, 0.4, 50)
 	elseif state == "lunge" and t >= LG.windup and cue(look, "spring") then
-		dust(look, fx, ground, 8, 6, 2)
+		dust(ground, 8, 6, 2)
 		soundAt(ground, SOUNDS.whoosh, 1.1, 0.6)
 	elseif state == "lunge" and t >= LG.windup + LG.leap and cue(look, "rake") then
 		RockArt.impact(ground, 5, 8, 0.3, 40)
@@ -1209,7 +1177,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 	elseif state == "sweep" and t >= SWP.windup and cue(look, "spin") then
 		soundAt(ground, SOUNDS.whoosh, 1.3, 0.5)
 	elseif state == "sweep" and t >= SWP.windup + SWP.spin / 2 and cue(look, "sweepHit") then
-		dust(look, fx, ground, 12, SWP.radius * 1.2, 2)
+		dust(ground, 12, SWP.radius * 1.2, 2)
 		shake(ground, HIT_SHAKE, HIT_SHAKE_REACH)
 	elseif state == "down" and t > 0.5 and cue(look, "fall") then
 		RockArt.impact(ground, 10, 10, 0.4, 50)
@@ -1218,7 +1186,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 
 	-- Into and out of the ball: a puff of dust as it swaps.
 	if (state == "roll" or state == "pound" or state == "curl") and Armadillo.isBall(state, t) and cue(look, "balled") then
-		dust(look, fx, ground, 7, 8, 2.2)
+		dust(ground, 7, 8, 2.2)
 		soundAt(ground, SOUNDS.clank, 0.8, 0.45)
 	end
 
@@ -1230,7 +1198,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 		look.rumble:Stop()
 	end
 	if rolling and math.random() < 0.5 then
-		dust(look, fx, ground - base.LookVector * Armadillo.BALL_RADIUS * 0.6, 1, 4, 1.8)
+		dust(ground - base.LookVector * Armadillo.BALL_RADIUS * 0.6, 1, 4, 1.8)
 	end
 	local bounceAt = model:GetAttribute("BounceAt")
 	if state == "roll" and typeof(bounceAt) == "number" and bounceAt ~= look.bounceSeen then
@@ -1263,7 +1231,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 			look.shell = { part = part, id = shellId, from = from, dir = dir, at = at }
 			fireBlast(look, fx, muzzle or from, dir)
 			soundAt(muzzle or from, SOUNDS.cannon, 1.7, 0.6)
-			dust(look, fx, ground, 12, 9, 2.6)
+			dust(ground, 12, 9, 2.6)
 			RockArt.impact(ground, 6, 8, 0.35, 50)
 		end
 	end
@@ -1282,7 +1250,7 @@ local function events(look: Look, fx: Instance, state: string, t: number, now: n
 			local at = shell.from + shell.dir * along
 			shell.part.CFrame = CFrame.new(at)
 			if math.random() < SHELL_TRAIL then
-				smoke(look, fx, at, 1, 0, 0.45, Vector3.new(0, 1.5, 0))
+				SmokeFx.burst("puff", at, { count = 1, scale = 0.5, colour = Smoke.CANNON })
 			end
 			if along >= C.range and now - shell.at > C.range / C.speed + 1 then
 				clearShells(look) -- (spent, and no burst came)
@@ -1324,7 +1292,7 @@ local function loading(look: Look, fx: Instance, state: string, t: number, ball:
 	if t >= Cannon.punchAt(i, count) and cue(look, "punch" .. i) then
 		local mouth = look.muzzleAt or modelFrame.Position
 		soundAt(mouth, SOUNDS.boom, 0.6, 1.8)
-		smoke(look, fx, mouth, 0.8, 2, 0.6, Vector3.new(0, 3, 0))
+		SmokeFx.burst("puff", mouth, { count = 2, scale = 0.8, colour = Smoke.CANNON })
 	end
 	if cannon.fuse > 0 and math.random() < 0.3 + 0.7 * cannon.fuse then
 		sparks(look, fx, modelFrame * Cannon.fuse(torsoMove, gun), EMBER, 1 + math.floor(cannon.fuse * 2), 7, 0.3)
@@ -1360,7 +1328,7 @@ local function living(look: Look, fx: Instance, state: string, t: number, ball: 
 	end
 	if state == "dazed" and t >= DZ.open / 2 and cue(look, "pop") then
 		-- Out of the ball in a burst of dust (hiding the swap from ball to body).
-		dust(look, fx, modelFrame.Position, 14, 10, 2.6)
+		dust(modelFrame.Position, 14, 10, 2.6)
 		soundAt(modelFrame.Position, SOUNDS.clank, 0.8, 0.5)
 	end
 	if state == "dazed" and Armadillo.sitShare(state, t) >= 0.95 and t < DZ.duration - DZ.rise and cue(look, "sat") then
@@ -1369,8 +1337,8 @@ local function living(look: Look, fx: Instance, state: string, t: number, ball: 
 		local under = modelFrame.Position -- (round its whole body, not just behind its legs)
 		local ground = Vector3.new(under.X, look.root.Position.Y - ROOT_Y, under.Z)
 		RockArt.impact(ground, SIT_CRACK, 14, SIT_SHAKE, SIT_SHAKE_REACH)
-		dustRing(look, fx, ground, 16, SIT_CRACK, 2.6)
-		dust(look, fx, ground, 8, 6, 3)
+		dustRing(ground, 16, SIT_CRACK, 2.6)
+		dust(ground, 8, 6, 3)
 		soundAt(ground, SOUNDS.boom, 2.2, 0.38)
 		soundAt(ground, SOUNDS.clank, 1.2, 0.3)
 	end
@@ -1383,7 +1351,7 @@ local function living(look: Look, fx: Instance, state: string, t: number, ball: 
 	if walking >= STEP_DUST and sign ~= look.stepSign and not ball then
 		local foot = if sign > 0 then "FootR" else "FootL"
 		local at = modelFrame * (moves[foot] or CFrame.identity) * ((MESH.bones[foot].tail :: Vector3) * S)
-		dust(look, fx, at, 3, 2.5, 1.4)
+		dust(at, 3, 2.5, 1.4)
 		soundAt(at, SOUNDS.boom, 0.25, 2.2)
 	end
 	look.stepSign = sign
@@ -1563,14 +1531,14 @@ local function looseCannon(look: Look, fx: Instance, state: string, t: number, n
 		end
 		if now >= hurledAt + HU.flight and cue(look, "cannonLands") then
 			RockArt.impact(hurlTo, HU.radius, 16, 1, 90)
-			dust(look, fx, hurlTo, 14, HU.radius * 1.4, 2.6)
+			dust(hurlTo, 14, HU.radius * 1.4, 2.6)
 			soundAt(hurlTo, SOUNDS.boom, 1.8, 0.6)
 			soundAt(hurlTo, SOUNDS.clank, 1.3, 0.4)
 		end
 	elseif state == "pickup" and t >= PK.grab and cue(look, "grab") then
 		local at = if look.lying then look.lying.Position else modelFrame.Position
 		soundAt(at, SOUNDS.clank, 1, 0.5)
-		dust(look, fx, at, 6, 5, 1.8)
+		dust(at, 6, 5, 1.8)
 	end
 end
 
@@ -1663,7 +1631,7 @@ function Look.update(look: Look, now: number, dt: number, fx: Instance)
 	for _, at in landed do
 		-- A footfall: a puff of dust and a thud.
 		local ground = Vector3.new(at.X, base.Y, at.Z)
-		dust(look, fx, ground, 3, 2.5, 1.3)
+		dust(ground, 3, 2.5, 1.3)
 		soundAt(ground, SOUNDS.boom, 0.25, 2.2)
 	end
 

@@ -31,12 +31,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
+local SmokeFx = require(script.Parent.Parent.SmokeController.SmokeFx)
 
 local Gunfire = {}
 
 local S = SnakeBoss.SCALE
 local UP = Vector3.new(0, 1, 0)
-local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds" -- Roblox's own smoke, as MovementController's dust
 
 local LOOK = {
 	-- Studs at scale 1 (times SnakeBoss.SCALE).
@@ -132,7 +132,6 @@ function Gunfire.new(): State
 	local puffAt = Instance.new("Attachment")
 	puffAt.Name = "SnakeBossGunSmoke"
 	local smoke = Instance.new("ParticleEmitter")
-	smoke.Texture = SMOKE_TEXTURE
 	smoke.Color = ColorSequence.new(LOOK.smoke.colour)
 	smoke.LightInfluence = 0.6
 	smoke.Transparency = NumberSequence.new({
@@ -153,6 +152,7 @@ function Gunfire.new(): State
 	smoke.Rotation = NumberRange.new(0, 360)
 	smoke.RotSpeed = NumberRange.new(-40, 40)
 	smoke.Rate = 0
+	SmokeFx.style(smoke) -- soft smoke (Shared.Tables.Smoke)
 	smoke.Parent = puffAt
 	puffAt.Parent = Workspace.Terrain
 

@@ -197,12 +197,14 @@ SwingWind.SAND = {
 --           point, slowing as they roll: count, ring radius, size from -> to,
 --           speed (studs a second), seconds
 --   rays    Rays out along the ground: radius from -> to, seconds
---   ring    torn shock ring flat on the ground: size, seconds
+--   ring    dust rolling out low all round, as far as a ring this many studs
+--           across (LegendFx.dustRing; a flat cel shock ring until the user
+--           found the smoke "SUPER cartoony", 2026-12-06)
 --   cracks  the cracked mark left on the ground: size (studs across), how
 --           long it stays, how long it then takes to go (seconds)
 --   rocks   rocks thrown out of the ground, low: count
---   footing the sand stirred at the feet of a grounded swing: ring size and
---           seconds, dust (as roll)
+--   footing the sand stirred at the feet of a grounded swing: ring (as ring),
+--           dust (as roll)
 --   sound   at the blade: id (a key of SOUNDS), volume, speed range (pitch)
 --   kick    studs this player's camera is pushed the way the swing went
 --   shake   camera trauma (Feel.CameraShake)
@@ -226,7 +228,6 @@ local SLASH = {
 -- Small on purpose: at 7 studs and light sand the ring outshone the slash.
 local FOOTING = {
 	ring = 4.5,
-	ringLife = 0.35,
 	dust = { count = 4, radius = 0.7, size = { 0.8, 1.4 }, speed = { 5, 8 }, life = 0.45 },
 }
 local function whoosh(low: number, high: number, volume: number)
@@ -238,7 +239,7 @@ local PLUNGE = {
 	crown = { from = Vector3.new(1, 0.8, 1), to = Vector3.new(3.4, 2.6, 3.4), life = 0.55 },
 	roll = { count = 9, radius = 1.2, size = { 1.4, 2.8 }, speed = { 12, 18 }, life = 0.7 },
 	rays = { from = 1.5, to = 9, life = 0.4 },
-	ring = { size = 12, life = 0.55 },
+	ring = 12,
 	cracks = { size = 5, stay = 1.2, fade = 0.5 },
 	rocks = 4,
 	sound = { id = "slam", speed = { 1.15, 1.3 }, volume = 0.6 },
@@ -249,7 +250,7 @@ local LANDING = {
 	crown = { from = Vector3.new(1.6, 1.1, 1.6), to = Vector3.new(5.4, 3.6, 5.4), life = 0.6 },
 	roll = { count = 10, radius = 2.4, size = { 2, 3.6 }, speed = { 14, 22 }, life = 0.8 },
 	rays = { from = 2, to = 12, life = 0.45 },
-	ring = { size = 16, life = 0.6 },
+	ring = 16,
 	cracks = { size = 7, stay = 1.4, fade = 0.6 },
 	rocks = 6,
 	sound = { id = "slam", speed = { 0.95, 1.05 }, volume = 0.8 },

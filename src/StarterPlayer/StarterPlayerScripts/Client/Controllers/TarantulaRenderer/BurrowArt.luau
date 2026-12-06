@@ -11,22 +11,21 @@
 	            Plain discs until the meshes load.
 	  Tremble   a burrow shakes (the tarantula about to burst out, or
 	            tunnelling up into it) and sand trickles in round the rim.
-	  Sand      flat drawn puffs (like the wolves' and the scorpion's) that pop
-	            up, drift and shrink: a burst out of a hole, a landing, digging in.
+	  Sand      soft dust (SmokeController.SmokeFx): a burst out of a hole, a
+	            landing, digging in.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local TarantulaMesh = require(ReplicatedStorage.Shared.Tables.TarantulaMesh)
+local SmokeFx = require(script.Parent.Parent.SmokeController.SmokeFx)
 
 local BurrowArt = {}
 
 local MESH = TarantulaMesh.pieces
 local PIECES = { "BurrowMound", "BurrowSilk", "BurrowHole" }
 local WHITE = Color3.new(1, 1, 1)
-local SAND = Color3.fromRGB(238, 204, 150)
-local SAND_EDGE = Color3.fromRGB(176, 124, 78)
 local MOUND = Color3.fromRGB(196, 160, 112)
 local HOLE = Color3.fromRGB(22, 17, 14)
 local TRICKLE_GAP = 0.09 -- seconds between puffs while sand trickles in
@@ -41,10 +40,7 @@ type Burrow = {
 	nextTrickle: number,
 }
 
-type Puff = { spot: Attachment, circle: Frame, born: number, life: number, drift: Vector3, at: Vector3 }
-
 local burrows: { [BasePart]: Burrow } = {}
-local puffs: { Puff } = {}
 local roll = Random.new()
 local built = false -- built from the meshes
 
@@ -161,38 +157,16 @@ end
 
 -- Sand -------------------------------------------------------------------------
 
-function BurrowArt.puff(at: Vector3, size: number, drift: Vector3, now: number, life: number?)
-	local spot = Instance.new("Attachment")
-	spot.Position = at -- (in Terrain, at the origin: its position is the world's)
-	spot.Parent = Workspace.Terrain
-	local gui = Instance.new("BillboardGui")
-	gui.LightInfluence = 0
-	gui.Size = UDim2.fromScale(size, size)
-	local circle = Instance.new("Frame")
-	circle.AnchorPoint = Vector2.new(0.5, 0.5)
-	circle.Position = UDim2.fromScale(0.5, 0.5)
-	circle.Size = UDim2.fromScale(0.4, 0.4)
-	circle.BackgroundColor3 = SAND
-	circle.BorderSizePixel = 0
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0.5, 0)
-	corner.Parent = circle
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = SAND_EDGE
-	stroke.Thickness = 2
-	stroke.Parent = circle
-	circle.Parent = gui
-	gui.Parent = spot
-	table.insert(puffs, { spot = spot, circle = circle, born = now, life = life or roll:NextNumber(0.35, 0.55), drift = drift, at = at })
-end
+-- The sand is soft dust (SmokeController.SmokeFx; it was flat outlined discs
+-- until the user found the smoke "SUPER cartoony", 2026-12-06).
+local BURST_RING = 1.3 -- studs out from the hole (x the tarantula's scale) the burst's dust starts
+local LAND_RING = 1.1
+local DIG_SPREAD = 1.4
 
--- Out of the hole all at once: a ring of sand thrown up and out.
-function BurrowArt.burstOut(hole: Vector3, s: number, now: number)
-	for i = 1, 12 do
-		local a = (i + roll:NextNumber(-0.3, 0.3)) / 12 * 2 * math.pi
-		local out = Vector3.new(math.cos(a), 0, math.sin(a))
-		BurrowArt.puff(hole + out * 1.3 * s + Vector3.new(0, 0.3, 0), roll:NextNumber(1.6, 2.6) * s, out * roll:NextNumber(3, 6) + Vector3.new(0, roll:NextNumber(2, 4), 0), now, roll:NextNumber(0.45, 0.7))
-	end
+-- Out of the hole all at once: sand thrown up and rolling out all round.
+function BurrowArt.burstOut(hole: Vector3, s: number, _now: number)
+	SmokeFx.burst("ground", hole, { radius = BURST_RING * s, scale = s, count = 12 })
+	SmokeFx.burst("rising", hole, { radius = BURST_RING * s, scale = s, count = 5 })
 	local burrow = nearest(hole)
 	if burrow then
 		burrow.tremble = 1
@@ -200,21 +174,13 @@ function BurrowArt.burstOut(hole: Vector3, s: number, now: number)
 end
 
 -- Coming down on the sand.
-function BurrowArt.land(at: Vector3, s: number, now: number)
-	for i = 1, 6 do
-		local a = (i + roll:NextNumber(-0.4, 0.4)) / 6 * 2 * math.pi
-		local out = Vector3.new(math.cos(a), 0, math.sin(a))
-		BurrowArt.puff(at + out * 2.2 * s + Vector3.new(0, 0.2, 0), roll:NextNumber(1.0, 1.6) * s, out * roll:NextNumber(2, 3.5) + Vector3.new(0, 0.8, 0), now)
-	end
+function BurrowArt.land(at: Vector3, s: number, _now: number)
+	SmokeFx.burst("ground", at, { radius = LAND_RING * s, scale = 0.7 * s, count = 6 })
 end
 
 -- Digging in or climbing out: sand kicked up round the mouth.
-function BurrowArt.dig(hole: Vector3, s: number, now: number)
-	for i = 1, 7 do
-		local a = roll:NextNumber(0, 2 * math.pi)
-		local out = Vector3.new(math.cos(a), 0, math.sin(a))
-		BurrowArt.puff(hole + out * 1.4 * s + Vector3.new(0, 0.25, 0), roll:NextNumber(0.9, 1.5) * s, out * roll:NextNumber(1.5, 3) + Vector3.new(0, 1.5, 0), now)
-	end
+function BurrowArt.dig(hole: Vector3, s: number, _now: number)
+	SmokeFx.burst("puff", hole, { radius = DIG_SPREAD * s, scale = 0.6 * s, count = 4 })
 end
 
 -- The burrow at `hole` shakes this hard (0..1) this frame, and sand trickles in.
@@ -229,7 +195,7 @@ function BurrowArt.tremble(hole: Vector3, amount: number, now: number)
 		local s = burrow.scale
 		local a = roll:NextNumber(0, 2 * math.pi)
 		local out = Vector3.new(math.cos(a), 0, math.sin(a))
-		BurrowArt.puff(hole + out * 1.5 * s + Vector3.new(0, 0.25 * s, 0), roll:NextNumber(0.5, 0.9) * s, -out * 1.2 + Vector3.new(0, -0.4, 0), now, 0.4)
+		SmokeFx.burst("puff", hole + out * 1.5 * s, { count = 1, scale = 0.3 * s })
 	end
 end
 
@@ -245,19 +211,6 @@ function BurrowArt.update(now: number, dt: number)
 			burrow.tremble = 0
 			burrow.moving = false
 			place(burrow, CFrame.new())
-		end
-	end
-	for i = #puffs, 1, -1 do
-		local puff = puffs[i]
-		local age = now - puff.born
-		if age >= puff.life or age < 0 then
-			puff.spot:Destroy()
-			table.remove(puffs, i)
-		else
-			local p = age / puff.life
-			local k = if p < 0.25 then 0.4 + 2.4 * p else 1 - (p - 0.25) / 0.75
-			puff.circle.Size = UDim2.fromScale(k, k)
-			puff.spot.Position = puff.at + puff.drift * age
 		end
 	end
 end
