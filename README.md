@@ -936,7 +936,8 @@ makes sense ... there needs to be rules for them"). The wind rules head
 `Shared/Tables/SwingWind.luau`: air goes the way the thing that pushed it went
 (the blade's path round the swinger, measured from the root so a jump or lunge
 does not tilt it), and nothing turns unless the move turns. Each hit names its
-kind of push: a cut lays frosted crescents (halo, blade, wisps) in the swing's
+kind of push: a cut lays frosted crescents (icy rim, blade, wisps; plain
+SmoothPlastic, no glow) in the swing's
 own plane, sweeping on with the blade; a spin adds a swirl turning with the
 body; a thrust sends a cone of straight streaks and rings out along the push; a
 rise sends crescents and a cone upward; a pick's bite throws dust back out of

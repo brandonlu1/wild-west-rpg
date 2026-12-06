@@ -74,18 +74,27 @@ SwingWind.HISTORY = 4
 
 SwingWind.FROST = {
 	core = Color3.fromRGB(255, 255, 255),
-	rim = Color3.fromRGB(90, 170, 255), -- deep enough to stay blue through Neon bloom on sand
+	rim = Color3.fromRGB(90, 170, 255), -- the icy rim round the slash's blade
+}
+
+-- What the pieces are made of. The slash (Arc, Strands, ArcGlow) is plain
+-- SmoothPlastic, lit by the world like any part, so it does not glow (user,
+-- 2026-12-05: "make the slash not have a light value, so it doesnt glow");
+-- the rest of the wind stays Neon.
+SwingWind.MATERIAL = {
+	slash = Enum.Material.SmoothPlastic,
+	wind = Enum.Material.Neon,
 }
 
 SwingWind.SHELL = Color3.fromRGB(236, 246, 255)
 
--- How see-through each piece starts (Neon, so it glows through). Strokes
--- stay faint: any more Neon and they bloom into a white blob on bright sand
--- (tried 2026-12-05).
+-- How see-through each piece starts. The Neon wind strokes stay faint: any
+-- more and they bloom into a white blob on bright sand (tried 2026-12-05).
+-- The slash does not glow, so it can be nearly solid.
 SwingWind.LOOK = {
-	arc = 0.3, -- the crescent's blade: softer than solid, the strands carry the edge
-	strands = 0.1,
-	glow = 0.78,
+	arc = 0.15, -- the slash's blade; the strands carry its edge
+	strands = 0,
+	glow = 0.55, -- the icy rim round the blade (ArcGlow; no longer a glow)
 	burst = 0.55,
 	rays = 0.5,
 	swirl = 0.5,

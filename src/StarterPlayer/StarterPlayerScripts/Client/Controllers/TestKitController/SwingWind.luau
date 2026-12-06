@@ -154,6 +154,7 @@ end
 
 type PieceOptions = {
 	colour: Color3,
+	material: Enum.Material?, -- Tuning.MATERIAL.wind (Neon) unless given
 	look: number,
 	delay: number?,
 	spin: number?,
@@ -167,7 +168,7 @@ local function spawnPiece(name: string, origin: CFrame, k0: Vector3, k1: Vector3
 		return
 	end
 	local delay = o.delay or 0
-	part.Material = Enum.Material.Neon
+	part.Material = o.material or Tuning.MATERIAL.wind
 	part.Color = o.colour
 	part.Transparency = if delay > 0 then 1 else o.look
 	place(part, name, origin, k0)
@@ -214,7 +215,7 @@ local function along(at: Vector3, way: Vector3): CFrame
 	return CFrame.lookAt(at, at + way, hint)
 end
 
--- Cut: crescents (halo, blade, wisps) laid in the swing plane, sweeping on
+-- Cut: crescents (icy rim, blade, wisps; plain, not glowing) laid in the swing plane, sweeping on
 -- the way the blade went; each echo further out, a beat later and turned
 -- back: the wake.
 local function arcs(frame: CFrame, reach: number, spec)
@@ -226,9 +227,10 @@ local function arcs(frame: CFrame, reach: number, spec)
 		local k0 = Vector3.new(rr, rr * ARC_THICKNESS, rr)
 		local k1 = k0 * 1.08
 		local delay = ECHO_DELAY * (i - 1)
-		spawnPiece("ArcGlow", origin, k0, k1, spec.life, { colour = Tuning.FROST.rim, look = Tuning.LOOK.glow, delay = delay, sweep = sweep })
-		spawnPiece("Arc", origin, k0, k1, spec.life, { colour = Tuning.FROST.core, look = Tuning.LOOK.arc, delay = delay, sweep = sweep })
-		spawnPiece("Strands", origin, k0, k1, spec.life, { colour = Tuning.FROST.core, look = Tuning.LOOK.strands, delay = delay, sweep = sweep })
+		local slash = Tuning.MATERIAL.slash -- lit like the world, no glow
+		spawnPiece("ArcGlow", origin, k0, k1, spec.life, { colour = Tuning.FROST.rim, material = slash, look = Tuning.LOOK.glow, delay = delay, sweep = sweep })
+		spawnPiece("Arc", origin, k0, k1, spec.life, { colour = Tuning.FROST.core, material = slash, look = Tuning.LOOK.arc, delay = delay, sweep = sweep })
+		spawnPiece("Strands", origin, k0, k1, spec.life, { colour = Tuning.FROST.core, material = slash, look = Tuning.LOOK.strands, delay = delay, sweep = sweep })
 	end
 end
 
