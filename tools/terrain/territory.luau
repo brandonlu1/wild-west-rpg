@@ -425,7 +425,11 @@ end
 -- Starfall Crater (launch render centre 1055,375, radius 180 px)
 local CRATER = { x = 2419, z = -1641, r = 530 }
 -- Rattlesnake Canyon: from inside the crater's south wall, south past the trestle and Old Rattler's lair
-local CANYON = { { 2155, -1248 }, { 2141, -692 }, { 2111, -107 }, { 2185, 478 }, { 2228, 1063 }, { 2258, 1532 } }
+local CANYON = WorldMap.Canyons.Rattlesnake.path
+local CANYON_FLOOR = WorldMap.Canyons.Rattlesnake.floorHalf -- studs: the sand track's half width
+local CANYON_CLIFF = WorldMap.Canyons.Rattlesnake.cliffAt -- studs out to each wall's cliff line (the kit stands there)
+local CANYON_WALL = { 8, 44 } -- studs behind the cliff line the voxel wall climbs over: inside the kit's back mass
+local CANYON_REACH = CANYON_CLIFF + CANYON_WALL[2] + 6
 -- The Scorpion Queen's nest: a pit in the pan (launch render 780,1105)
 local PIT = { x = 1614, z = 495, r = 48, depth = 34 }
 
@@ -595,7 +599,8 @@ local function cullFor(x0, z0, x1, z1)
 	f.canyon = false
 	for i = 1, #CANYON - 1 do
 		local a, b = CANYON[i], CANYON[i + 1]
-		if boxHit(x0, z0, x1, z1, math.min(a[1], b[1]) - 130, math.min(a[2], b[2]) - 130, math.max(a[1], b[1]) + 130, math.max(a[2], b[2]) + 130) then
+		local m = CANYON_REACH + 10
+		if boxHit(x0, z0, x1, z1, math.min(a[1], b[1]) - m, math.min(a[2], b[2]) - m, math.max(a[1], b[1]) + m, math.max(a[2], b[2]) + m) then
 			f.canyon = true
 		end
 	end
@@ -721,12 +726,14 @@ local function ground(x, z)
 	-- Rattlesnake Canyon
 	if F.canyon then
 		local d, i, t = polyDist(x, z, CANYON)
-		if d < 120 then
+		if d < CANYON_REACH then
 			local along = (i - 1 + t) / (#CANYON - 1)
 			local floor = lerp(-60, -95, ss(0, 0.6, along))
 			floor = lerp(floor, h - 6, ss(0.82, 1.0, along))
-			local s = ss(26, 84 + 30 * noise(x / 120, z / 120, 17.7), d)
-			s = terrace(s * 5, 1, 0.4) / 5
+			-- flat out to the cliff lines, where the kit's slopes of fallen rock lie, then a steep wall
+			-- hidden in the kit's columns and back mass (place_landforms.luau); the old terraced voxel
+			-- wall filled the canyon with the kit's slopes and showed above its cliffs (2026-12-06)
+			local s = ss(CANYON_CLIFF + CANYON_WALL[1], CANYON_CLIFF + CANYON_WALL[2], d)
 			local c = lerp(floor, h, s)
 			if c < h then
 				h = c
@@ -1107,15 +1114,25 @@ local function buildChunk(ci, cj)
 end
 
 -- ---------------------------------------------------------------- run
+-- A material with a painted texture override (tools/terrain/apply_ground_textures.luau) keeps the
+-- tint that tool gave it: the tint multiplies onto the texture's own colour (seen 2026-12-06: the
+-- plain sand came out orange). GetBaseMaterialOverride gives the material's own name when there is none.
+local function tintMaterials()
+	local MaterialService = game:GetService("MaterialService")
+	for mat, c in COLOURS do
+		if MaterialService:GetBaseMaterialOverride(mat) == mat.Name then
+			Terrain:SetMaterialColor(mat, Color3.fromRGB(c[1], c[2], c[3]))
+		end
+	end
+	Terrain.WaterColor = WATER_COLOUR
+end
+
 local function run()
 	local t0 = os.clock()
 	workspace:SetAttribute("TerritoryProgress", 0)
 	workspace:SetAttribute("TerritoryReport", "running")
 	Terrain:Clear()
-	for mat, c in COLOURS do
-		Terrain:SetMaterialColor(mat, Color3.fromRGB(c[1], c[2], c[3]))
-	end
-	Terrain.WaterColor = WATER_COLOUR
+	tintMaterials()
 	local voxels, done = 0, 0
 	for cj = 0, NCH - 1 do
 		for ci = 0, NCH - 1 do
@@ -1809,10 +1826,7 @@ if _G.TerritoryStep then
 	local t0 = os.clock()
 	if step.clear then
 		Terrain:Clear()
-		for mat, c in COLOURS do
-			Terrain:SetMaterialColor(mat, Color3.fromRGB(c[1], c[2], c[3]))
-		end
-		Terrain.WaterColor = WATER_COLOUR
+		tintMaterials()
 	end
 	local total = NCH * NCH
 	local last = math.min(step.first + step.count, total) - 1

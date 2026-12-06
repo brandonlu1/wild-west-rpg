@@ -1,11 +1,12 @@
 --[[
-	check_mesa_ground.luau: checks the placed mesas (Workspace.Mesas) against the terrain (Studio,
-	Edit). Reads every tile's mesh and, for each vertex built to sit at or under the mesa's ground
+	check_landform_ground.luau: checks every placed kit piece (Workspace.Landforms: mesas, cliffs,
+	peaks) against the terrain (Studio, Edit). Reads every tile's mesh and, for each vertex built to
+	sit at or under the piece's ground
 	line, how far it is above the terrain at its spot. Anything above shows as a flat underside in
 	the air (user, 2026-12-06: "rocks with flat bottoms but the bottom isn't the ground").
 
-	Independent of place_mesas.luau's placement maths: it reads the placed parts, not the plan.
-	Returns one line per mesa and "OK" or "FLOATING" overall.
+	Independent of place_landforms.luau's placement maths: it reads the placed parts, not the plan.
+	Returns "OK" or "FLOATING", a line per kind, and a line per piece that floats.
 ]]
 
 local AssetService = game:GetService("AssetService")
@@ -30,9 +31,11 @@ local function meshOf(meshId: string)
 	return meshes[meshId]
 end
 
-local folder = workspace:FindFirstChild("Mesas")
-assert(folder, "no Workspace.Mesas: run place_mesas.luau first")
+local root = workspace:FindFirstChild("Landforms")
+assert(root, "no Workspace.Landforms: run place_landforms.luau first")
 local lines, floating = {}, 0
+for _, folder in root:GetChildren() do
+local pieces, worstOfKind = 0, -math.huge
 for _, model in folder:GetChildren() do
 	local groundLine = model:GetPivot().Position.Y
 	local buried, above, worst, misses = 0, 0, -math.huge, 0
@@ -58,8 +61,14 @@ for _, model in folder:GetChildren() do
 		task.wait()
 	end
 	floating += above + misses
-	table.insert(lines, string.format("%s: %d buried verts, %d above the terrain, %d over no terrain, highest %.1f studs", model.Name,
-		buried, above, misses, worst))
+	pieces += 1
+	worstOfKind = math.max(worstOfKind, worst)
+	if above + misses > 0 then
+		table.insert(lines, string.format("  %s: %d of %d buried verts above the terrain, %d over none, highest %.1f studs", model.Name,
+			above, buried, misses, worst))
+	end
+end
+table.insert(lines, string.format("%s: %d pieces, highest buried vertex %.1f studs from the terrain", folder.Name, pieces, worstOfKind))
 end
 table.sort(lines)
 local NL = string.char(10)

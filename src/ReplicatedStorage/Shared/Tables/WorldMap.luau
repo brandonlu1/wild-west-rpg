@@ -154,7 +154,7 @@ WorldMap.Caves = {
 
 -- ---------------------------------------------------------------- mesas and buttes
 -- Every mesa on the map, read by the terrain tools (territory.luau: where to keep the ground
--- natural and steer rivers round) and by tools/terrain/place_mesas.luau (which model stands
+-- natural and steer rivers round) and by tools/terrain/place_landforms.luau (which model stands
 -- there). User, 2026-12-05: replace the voxel mesas with the painted rock-kit mesas ("okay lets
 -- do it"). halfX, halfZ, height: the cliff line's half footprint and height, studs. model: the
 -- mesa version (art/rocks/Mesas_<version>.glb, tools/terrain/mountains.py) and yaw in quarter turns; nil keeps a
@@ -190,13 +190,29 @@ WorldMap.Mesas = {
 }
 
 -- Each mesa version's cliff line as built (mountains.py MESA_VERSIONS): halfX, halfZ, height.
--- place_mesas.luau stretches a version by the mesa's size over these.
+-- place_landforms.luau stretches a version by the mesa's size over these.
 WorldMap.MesaVersions = {
 	MesaHuge = { halfX = 420, halfZ = 340, height = 90 },
 	MesaWide = { halfX = 230, halfZ = 200, height = 120 },
 	MesaLong = { halfX = 290, halfZ = 120, height = 130 },
 	Butte = { halfX = 150, halfZ = 120, height = 75 },
 	LowButte = { halfX = 260, halfZ = 200, height = 65 },
+}
+
+-- ---------------------------------------------------------------- canyons
+-- A canyon's centre line (world studs, north to south), the half width of its sand track, and how
+-- far out each wall's cliff line stands. territory.luau carves a flat floor out to the cliff lines
+-- and a steep voxel wall just behind them; tools/terrain/place_landforms.luau stands the cliff kit
+-- on those lines, each piece sized to the wall behind it. Between them lie the kit's slopes of
+-- fallen rock (about 62 studs for a tall cliff), so cliffAt must leave the track clear of both.
+export type Canyon = { path: { { number } }, floorHalf: number, cliffAt: number }
+WorldMap.Canyons = {
+	-- from inside Starfall Crater's south wall, south past the trestle and Old Rattler's lair
+	Rattlesnake = {
+		path = { { 2155, -1248 }, { 2141, -692 }, { 2111, -107 }, { 2185, 478 }, { 2228, 1063 }, { 2258, 1532 } },
+		floorHalf = 26,
+		cliffAt = 96,
+	} :: Canyon,
 }
 
 return WorldMap

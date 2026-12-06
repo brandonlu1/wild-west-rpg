@@ -1,8 +1,10 @@
-"""Rebuilds only the terrain chunks under the model mesas (WorldMap.Mesas with a model), so the
-voxel mesas there go back to natural ground without rebuilding the whole map. Drives
+"""Rebuilds only the terrain chunks round chosen landforms, without rebuilding the whole map. Drives
 wild-west-rpg-tools/territory_run.py, one call per run of neighbouring chunks.
 
-    python -X utf8 rebuild_mesa_chunks.py [--dry]
+    python -X utf8 rebuild_chunks.py mesas|canyons [--dry]
+
+mesas: under every WorldMap.Mesas entry with a model (the voxel mesas there go back to natural ground).
+canyons: along every WorldMap.Canyons centre line, out past its walls.
 
 Reads the mesa list from src/ReplicatedStorage/Shared/Tables/WorldMap.luau (the same table the
 place and territory.luau read), so sync that file into Studio first. Each chunk is emptied before
@@ -21,6 +23,8 @@ SIZE, CX, CZ = 12288, 1380, -692  # territory.luau
 X0, Z0 = CX - SIZE / 2, CZ - SIZE / 2
 CHUNK_STUDS, CHUNKS_A_SIDE = 256, 48
 STAMP_REACH = 1.6  # territory.luau's mesa stamp reached 1.6 x a mesa's half size
+CANYON_BEYOND_CLIFF = 70  # studs past a canyon's cliff line territory.luau still carves (CANYON_WALL + margin)
+CANYON_SAMPLE = 64  # studs between the points a canyon's chunks are gathered from
 CHUNKS_PER_CALL = 4
 PLAN_PIXELS = 1400
 
@@ -47,16 +51,49 @@ def model_mesas():
     return out
 
 
-def chunk_runs(mesas):
+def canyons():
+    """(name, [(x, z)], cliffAt) of every WorldMap.Canyons entry."""
+    src = (REPO / "src/ReplicatedStorage/Shared/Tables/WorldMap.luau").read_text(encoding="utf-8")
+    start = src.index("WorldMap.Canyons = {")
+    block = src[start:src.index("\nreturn WorldMap", start)]  # helpers above also "return WorldMap..."
+    out = []
+    for name, body in re.findall(r"\n\s+(\w+) = \{\s*\n(.*?)\} :: Canyon", block, re.S):  # \s also takes a CRLF's \r
+        path = re.search(r"path = \{(.*?)\},\s*\n", body, re.S).group(1)
+        pts = [(float(x), float(z)) for x, z in re.findall(r"\{\s*(-?[\d.]+),\s*(-?[\d.]+)\s*\}", path)]
+        out.append((name, pts, float(re.search(r"cliffAt = ([\d.]+)", body).group(1))))
+    if not out:
+        raise RuntimeError("no canyons parsed from WorldMap.Canyons")
+    return out
+
+
+def add_box(chunks, x0, z0, x1, z1):
+    c0, c1 = math.floor((x0 - X0) / CHUNK_STUDS), math.floor((x1 - X0) / CHUNK_STUDS)
+    r0, r1 = math.floor((z0 - Z0) / CHUNK_STUDS), math.floor((z1 - Z0) / CHUNK_STUDS)
+    for r in range(max(r0, 0), min(r1, CHUNKS_A_SIDE - 1) + 1):
+        for c in range(max(c0, 0), min(c1, CHUNKS_A_SIDE - 1) + 1):
+            chunks.add(r * CHUNKS_A_SIDE + c)
+
+
+def mesa_chunks():
     chunks = set()
-    for _, x, z, hx, hz in mesas:
-        c0 = math.floor((x - hx * STAMP_REACH - X0) / CHUNK_STUDS)
-        c1 = math.floor((x + hx * STAMP_REACH - X0) / CHUNK_STUDS)
-        r0 = math.floor((z - hz * STAMP_REACH - Z0) / CHUNK_STUDS)
-        r1 = math.floor((z + hz * STAMP_REACH - Z0) / CHUNK_STUDS)
-        for r in range(max(r0, 0), min(r1, CHUNKS_A_SIDE - 1) + 1):
-            for c in range(max(c0, 0), min(c1, CHUNKS_A_SIDE - 1) + 1):
-                chunks.add(r * CHUNKS_A_SIDE + c)
+    for _, x, z, hx, hz in model_mesas():
+        add_box(chunks, x - hx * STAMP_REACH, z - hz * STAMP_REACH, x + hx * STAMP_REACH, z + hz * STAMP_REACH)
+    return chunks
+
+
+def canyon_chunks():
+    chunks = set()
+    for _, pts, cliff_at in canyons():
+        reach = cliff_at + CANYON_BEYOND_CLIFF
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            steps = max(1, math.ceil(math.hypot(bx - ax, bz - az) / CANYON_SAMPLE))
+            for k in range(steps + 1):
+                x, z = ax + (bx - ax) * k / steps, az + (bz - az) * k / steps
+                add_box(chunks, x - reach, z - reach, x + reach, z + reach)
+    return chunks
+
+
+def chunk_runs(chunks):
     if 0 in chunks:
         raise RuntimeError("chunk 0 would clear the whole terrain (territory_run.py clears on chunk 0)")
     runs, ordered = [], sorted(chunks)
@@ -82,10 +119,15 @@ def clear_chunks(studio, first, stop):
                     f"Vector3.new({x0 + CHUNK_STUDS}, {CLEAR_TOP}, {z0 + CHUNK_STUDS})), 4, Enum.Material.Air) return 'ok'")
 
 
+TARGETS = {"mesas": mesa_chunks, "canyons": canyon_chunks}
+
+
 def main():
-    mesas = model_mesas()
-    runs = chunk_runs(mesas)
-    print(f"{len(mesas)} model mesas, {sum(b - a for a, b in runs)} chunks in {len(runs)} runs")
+    target = sys.argv[1] if len(sys.argv) > 1 else ""
+    if target not in TARGETS:
+        raise SystemExit(f"usage: rebuild_chunks.py {'|'.join(TARGETS)} [--dry]")
+    runs = chunk_runs(TARGETS[target]())
+    print(f"{target}: {sum(b - a for a, b in runs)} chunks in {len(runs)} runs")
     if "--dry" in sys.argv:
         print(runs)
         return

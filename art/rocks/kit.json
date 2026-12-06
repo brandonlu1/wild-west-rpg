@@ -1,0 +1,333 @@
+{
+  "CliffWall": {
+    "size": [
+      199.73,
+      101.26,
+      171.08
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 50.28,
+    "mapSize": 1024,
+    "triangles": 924,
+    "maps": [
+      "CliffWall_Color.png",
+      "CliffWall_Normal.png"
+    ]
+  },
+  "CliffCornerOut": {
+    "size": [
+      173.06,
+      103.76,
+      171.83
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 51.53,
+    "mapSize": 1024,
+    "triangles": 649,
+    "maps": [
+      "CliffCornerOut_Color.png",
+      "CliffCornerOut_Normal.png"
+    ]
+  },
+  "CliffCornerIn": {
+    "size": [
+      184.87,
+      107.42,
+      174.27
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 53.362,
+    "mapSize": 1024,
+    "triangles": 860,
+    "maps": [
+      "CliffCornerIn_Color.png",
+      "CliffCornerIn_Normal.png"
+    ]
+  },
+  "CliffEndLeft": {
+    "size": [
+      187.95,
+      106.6,
+      168.72
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 52.95,
+    "mapSize": 1024,
+    "triangles": 1077,
+    "maps": [
+      "CliffEndLeft_Color.png",
+      "CliffEndLeft_Normal.png"
+    ]
+  },
+  "CliffEndRight": {
+    "size": [
+      188.45,
+      98.69,
+      166.17
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 48.993,
+    "mapSize": 1024,
+    "triangles": 1002,
+    "maps": [
+      "CliffEndRight_Color.png",
+      "CliffEndRight_Normal.png"
+    ]
+  },
+  "GranitePeak": {
+    "size": [
+      515.29,
+      295.94,
+      490.49
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 147.619,
+    "mapSize": 1024,
+    "tiles": {
+      "GranitePeak_1": {
+        "triangles": 605,
+        "boxCentre": [
+          -150.646,
+          47.251,
+          -143.455
+        ],
+        "maps": [
+          "GranitePeak_1_Color.png",
+          "GranitePeak_1_Normal.png"
+        ]
+      },
+      "GranitePeak_2": {
+        "triangles": 2345,
+        "boxCentre": [
+          -155.595,
+          98.739,
+          11.3
+        ],
+        "maps": [
+          "GranitePeak_2_Color.png",
+          "GranitePeak_2_Normal.png"
+        ]
+      },
+      "GranitePeak_3": {
+        "triangles": 1003,
+        "boxCentre": [
+          -160.946,
+          72.961,
+          174.797
+        ],
+        "maps": [
+          "GranitePeak_3_Color.png",
+          "GranitePeak_3_Normal.png"
+        ]
+      },
+      "GranitePeak_4": {
+        "triangles": 1827,
+        "boxCentre": [
+          10.816,
+          100.131,
+          -152.197
+        ],
+        "maps": [
+          "GranitePeak_4_Color.png",
+          "GranitePeak_4_Normal.png"
+        ]
+      },
+      "GranitePeak_5": {
+        "triangles": 4307,
+        "boxCentre": [
+          10.816,
+          185.299,
+          11.3
+        ],
+        "maps": [
+          "GranitePeak_5_Color.png",
+          "GranitePeak_5_Normal.png"
+        ]
+      },
+      "GranitePeak_6": {
+        "triangles": 1346,
+        "boxCentre": [
+          10.816,
+          90.425,
+          167.758
+        ],
+        "maps": [
+          "GranitePeak_6_Color.png",
+          "GranitePeak_6_Normal.png"
+        ]
+      },
+      "GranitePeak_7": {
+        "triangles": 1140,
+        "boxCentre": [
+          182.577,
+          91.676,
+          -141.241
+        ],
+        "maps": [
+          "GranitePeak_7_Color.png",
+          "GranitePeak_7_Normal.png"
+        ]
+      },
+      "GranitePeak_8": {
+        "triangles": 1697,
+        "boxCentre": [
+          180.927,
+          70.915,
+          11.3
+        ],
+        "maps": [
+          "GranitePeak_8_Color.png",
+          "GranitePeak_8_Normal.png"
+        ]
+      },
+      "GranitePeak_9": {
+        "triangles": 205,
+        "boxCentre": [
+          146.61,
+          47.611,
+          150.682
+        ],
+        "maps": [
+          "GranitePeak_9_Color.png",
+          "GranitePeak_9_Normal.png"
+        ]
+      }
+    },
+    "triangles": 14475
+  },
+  "CliffWallMid": {
+    "size": [
+      170.68,
+      66.38,
+      107.56
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 32.838,
+    "mapSize": 1024,
+    "triangles": 1609,
+    "maps": [
+      "CliffWallMid_Color.png",
+      "CliffWallMid_Normal.png"
+    ]
+  },
+  "CliffCornerOutMid": {
+    "size": [
+      127.83,
+      67.25,
+      130.14
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 33.274,
+    "mapSize": 1024,
+    "triangles": 1130,
+    "maps": [
+      "CliffCornerOutMid_Color.png",
+      "CliffCornerOutMid_Normal.png"
+    ]
+  },
+  "CliffEndLeftMid": {
+    "size": [
+      163.45,
+      66.08,
+      107.81
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 32.69,
+    "mapSize": 1024,
+    "triangles": 1647,
+    "maps": [
+      "CliffEndLeftMid_Color.png",
+      "CliffEndLeftMid_Normal.png"
+    ]
+  },
+  "CliffEndRightMid": {
+    "size": [
+      165.32,
+      62.99,
+      110.63
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 31.143,
+    "mapSize": 1024,
+    "triangles": 1354,
+    "maps": [
+      "CliffEndRightMid_Color.png",
+      "CliffEndRightMid_Normal.png"
+    ]
+  },
+  "CliffWallLow": {
+    "size": [
+      133.77,
+      35.81,
+      65.23
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 17.556,
+    "mapSize": 1024,
+    "triangles": 1909,
+    "maps": [
+      "CliffWallLow_Color.png",
+      "CliffWallLow_Normal.png"
+    ]
+  },
+  "CliffCornerOutLow": {
+    "size": [
+      100.44,
+      35.33,
+      90.31
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 17.316,
+    "mapSize": 1024,
+    "triangles": 1317,
+    "maps": [
+      "CliffCornerOutLow_Color.png",
+      "CliffCornerOutLow_Normal.png"
+    ]
+  },
+  "CliffEndLeftLow": {
+    "size": [
+      133.56,
+      34.94,
+      65.09
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 17.121,
+    "mapSize": 1024,
+    "triangles": 2096,
+    "maps": [
+      "CliffEndLeftLow_Color.png",
+      "CliffEndLeftLow_Normal.png"
+    ]
+  },
+  "CliffEndRightLow": {
+    "size": [
+      137.3,
+      34.81,
+      63.69
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 17.053,
+    "mapSize": 1024,
+    "triangles": 2052,
+    "maps": [
+      "CliffEndRightLow_Color.png",
+      "CliffEndRightLow_Normal.png"
+    ]
+  },
+  "BeachStones": {
+    "size": [
+      12.02,
+      2.86,
+      12.2
+    ],
+    "sink": 0.35,
+    "boxCentreAboveGround": 1.079,
+    "mapSize": 1024,
+    "triangles": 550,
+    "maps": [
+      "BeachStones_Color.png",
+      "BeachStones_Normal.png"
+    ]
+  }
+}

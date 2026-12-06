@@ -110,13 +110,14 @@ def soft_ground(seed, stops, period=2):
 
 
 def salt(seed=12):
-    """Salt flats keep a faint polygon crust so they read as salt, warm cream, never white: under
-    bright anime lighting white salt reads as snow (user rule: no snow)."""
+    """Salt flats keep a faint polygon crust so they read as salt, warm beige, never white: under
+    bright anime lighting white salt reads as snow (user rule: no snow). Studio's daylight brightens
+    it more than the previews did (seen 2026-12-06: #d9c8ac read as snow at player height)."""
     x, y = grid()
     f1, f2 = voronoi(x, y, 30, seed, 0.9)
     ridge = 1 - smooth(0.0, 0.012, f2 - f1)
-    col, h = soft_ground(seed + 1, [(0, "#d3c1a4"), (0.5, "#d9c8ac"), (1, "#dfceb3")])
-    return blend(col, "#e8dccb", 0.18 * ridge), h + 0.2 * ridge
+    col, h = soft_ground(seed + 1, [(0, "#c6ad8a"), (0.5, "#ccb492"), (1, "#d2bb9a")])
+    return blend(col, "#dcc8a9", 0.2 * ridge), h + 0.2 * ridge
 
 
 def mud(seed=14):

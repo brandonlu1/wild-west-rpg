@@ -1,0 +1,135 @@
+{
+ "textures": {
+  "sand": {
+   "label": "Sand",
+   "studsPerTile": 96
+  },
+  "hardpan": {
+   "label": "Hardpan (desert road)",
+   "studsPerTile": 96
+  },
+  "ground": {
+   "label": "Ground",
+   "studsPerTile": 96
+  },
+  "earth_bank": {
+   "label": "Earth bank (sides)",
+   "studsPerTile": 96
+  },
+  "dirt_road": {
+   "label": "Dirt road",
+   "studsPerTile": 96
+  },
+  "footpath": {
+   "label": "Footpath",
+   "studsPerTile": 96
+  },
+  "grass": {
+   "label": "Grass",
+   "studsPerTile": 96
+  },
+  "leafy_grass": {
+   "label": "Leafy grass",
+   "studsPerTile": 96
+  },
+  "sandstone_top": {
+   "label": "Sandstone top",
+   "studsPerTile": 96
+  },
+  "sandstone_side": {
+   "label": "Sandstone side",
+   "studsPerTile": 96
+  },
+  "rock_top": {
+   "label": "Rock top",
+   "studsPerTile": 96
+  },
+  "rock_side": {
+   "label": "Rock side",
+   "studsPerTile": 96
+  },
+  "slate": {
+   "label": "Slate",
+   "studsPerTile": 96
+  },
+  "basalt": {
+   "label": "Basalt",
+   "studsPerTile": 96
+  },
+  "limestone": {
+   "label": "Limestone",
+   "studsPerTile": 96
+  },
+  "salt": {
+   "label": "Salt",
+   "studsPerTile": 64
+  },
+  "mud": {
+   "label": "Mud",
+   "studsPerTile": 64
+  }
+ },
+ "slots": {
+  "Sand": {
+   "top": "sand",
+   "side": "sand"
+  },
+  "Hardpan": {
+   "top": "hardpan",
+   "side": "sand"
+  },
+  "Ground": {
+   "top": "ground",
+   "side": "earth_bank"
+  },
+  "DirtRoad": {
+   "top": "dirt_road",
+   "side": "earth_bank"
+  },
+  "Footpath": {
+   "top": "footpath",
+   "side": "earth_bank"
+  },
+  "Grass": {
+   "top": "grass",
+   "side": "earth_bank"
+  },
+  "LeafyGrass": {
+   "top": "leafy_grass",
+   "side": "earth_bank"
+  },
+  "Sandstone": {
+   "top": "sandstone_top",
+   "side": "sandstone_side"
+  },
+  "Rock": {
+   "top": "rock_top",
+   "side": "rock_side"
+  },
+  "Slate": {
+   "top": "slate",
+   "side": "slate"
+  },
+  "Basalt": {
+   "top": "basalt",
+   "side": "basalt"
+  },
+  "Salt": {
+   "top": "salt",
+   "side": "salt"
+  },
+  "Limestone": {
+   "top": "limestone",
+   "side": "limestone"
+  },
+  "Mud": {
+   "top": "mud",
+   "side": "mud"
+  }
+ },
+ "water": {
+  "colour": "#3f8794",
+  "transparency": 0.35,
+  "current": "#40747c"
+ }
+}
