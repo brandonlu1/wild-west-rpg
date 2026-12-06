@@ -132,6 +132,22 @@ local Items: { [string]: Item } = {
 	},
 
 	-- Materials: stack in the bag -------------------------------------------
+	-- Mined in Hollow Mesa's cave (Services/World/Mining): copper near the
+	-- mouth, silver deeper, gold deepest.
+	CopperOre = {
+		name = "Copper Ore",
+		kind = "Material",
+		rarity = "Common",
+		stack = 50,
+		tradeable = true,
+	},
+	GoldOre = {
+		name = "Gold Ore",
+		kind = "Material",
+		rarity = "Rare",
+		stack = 25,
+		tradeable = true,
+	},
 	SilverOre = {
 		name = "Silver Ore",
 		kind = "Material",

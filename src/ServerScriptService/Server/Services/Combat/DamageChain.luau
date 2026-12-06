@@ -22,12 +22,16 @@
 	onHit(record, zone, amount, shooter) can tell who hit it (Server Npc/Judge's threat).
 
 	The Results message for a hit:
-	  { kind = "hit", target = Model, damage, crit, weight, rank, position,
-	    direction, health, maxHealth, shooter = UserId?, killed }
+	  { kind = "hit", target = Model, damage, crit, glance, weight, rank,
+	    position, direction, health, maxHealth, shooter = UserId?, killed }
+
+	A target with armour (its record's `armor`, Server Npc/Armadillo's shell)
+	takes the damage it lets through, before the roll; `glance` is true when
+	the armour turned most of it.
 
 	To build:
 	  [ ] An ordered list of steps; each takes a hit and returns it changed or cancelled
-	  [ ] Steps: PvP zone rules (Safe, Outlaw, Lawless), armor, perks, Brands, status effects
+	  [ ] Steps: PvP zone rules (Safe, Outlaw, Lawless), player armor, perks, Brands, status effects
 	  [ ] Knock-outs vanish in a puff of dust and starlight (bloodless keeps the rating Mild)
 	  [ ] Tracers go only to players nearby
 ]]
@@ -42,6 +46,7 @@ local DamageChain = {}
 DamageChain.Needs = { "Entities" }
 
 local VARIANCE = 0.08 -- each hit rolls this far either side of its damage, so the numbers aren't all the same
+local GLANCE = 0.5 -- armour that lets through less than this share makes the hit a glance (devices draw a ricochet)
 
 local services -- every other service, by name (set in init)
 local roll = Random.new()
@@ -64,7 +69,9 @@ function DamageChain.hit(hit: {
 		return
 	end
 	target.lastHitBy = hit.shooter -- before onHit below, so it knows who (the Judge's threat)
-	local amount = math.max(1, math.round(hit.damage * (1 + roll:NextNumber(-VARIANCE, VARIANCE))))
+	local damage = if target.armor then target.armor(target, hit.zone, hit.damage) else hit.damage
+	local glance = damage < hit.damage * GLANCE
+	local amount = math.max(1, math.round(damage * (1 + roll:NextNumber(-VARIANCE, VARIANCE))))
 	local health = services.Entities.damage(target, amount)
 	if target.onHit then
 		task.spawn(target.onHit, target, hit.zone, amount, hit.shooter)
@@ -96,6 +103,7 @@ function DamageChain.hit(hit: {
 		target = target.model,
 		damage = amount,
 		crit = hit.zone == "Head",
+		glance = glance,
 		weight = weight,
 		rank = target.rank,
 		position = hit.position,

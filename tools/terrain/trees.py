@@ -5,7 +5,9 @@ rocks.py): soft gradients, light on the tops, painted bark, leaf-SPIKE clumps
 smooth shading, one colour map each.
 
 User 2026-12-03: "lets also make two tree variants of trees we would see in
-the wild west".
+the wild west". 2026-12-04, for the rebuilt map's pine country and the
+Dead Man's Zone ("the mountains actually look like mountains close up"):
+PonderosaPine and DeadSnag.
 
   JoshuaTree   about 12 studs tall, 9 across: a shaggy trunk, crooked
                branches that bend up at their elbows, and a spiky rosette
@@ -15,6 +17,12 @@ the wild west".
                with roots gripping the ground, five big limbs, and a broad
                crown of leaf clumps, darker underneath. The tree of creeks,
                water holes and town streets, and the only real shade.
+  PonderosaPine about 26 studs tall: a straight trunk in cinnamon plated
+               bark, bare low down, then nine full tiers of foliage with soft
+               scalloped rims overlapping into one cone under a rounded cap;
+               each tier shades as one soft cone (Genshin's layered pines).
+  DeadSnag     about 12 studs tall: a weathered grey trunk, leaning, with
+               crooked bare limbs; the malpais and Boot Hill's tree.
 
 Origin on the ground at the foot; the foot goes SINK below it like the rocks.
 
@@ -38,6 +46,10 @@ JOSHUA_BARK = dict(dark=(52, 43, 36), mid=(110, 95, 76), light=(166, 148, 116))
 SHAG_C = dict(dark=(70, 57, 43), light=(184, 160, 110))
 COTTON = dict(deep=(58, 82, 54), mid=(100, 126, 72), light=(154, 166, 96), top=(194, 192, 124))
 COTTON_BARK = dict(dark=(76, 68, 62), mid=(128, 118, 104), light=(182, 172, 152))
+PINE = dict(deep=(30, 70, 64), mid=(52, 112, 92), light=(98, 158, 108), top=(176, 204, 122))  # Genshin teal green, sunny tops
+PINE_BARK = dict(dark=(58, 36, 26), mid=(142, 86, 52), light=(188, 124, 80))  # ponderosa: cinnamon plates, dark furrows
+SNAG_BARK = dict(dark=(72, 68, 64), mid=(142, 136, 126), light=(198, 192, 178))  # sun-bleached dead wood
+BARKS = {"joshua": JOSHUA_BARK, "cottonwood": COTTON_BARK, "pine": PINE_BARK, "snag": SNAG_BARK}
 
 SHAG = 5.0  # part id: the Joshua tree's hanging dead leaves
 
@@ -234,9 +246,107 @@ def cottonwood():
     return m.finish("Cottonwood")
 
 
+def scallop_tier(m, centre, reach, droop, lobes, rnd, tone, thick=2.0):
+    """One tier of the pine's foliage: a thick, closed, drooping skirt whose
+    rim is a ring of rounded scallops, like the soft layered conifers in
+    Genshin (user 2026-12-04: "no need for the triangle spike things just make
+    the tree look full and in the genshin impact style"). t runs from the
+    trunk (0) to the rim (1): dark inside, bright at the edge."""
+    V = Vector
+    n = lobes * 3
+    rings = (0.25, 0.62, 1.0)
+    phase = rnd.uniform(0, 2 * math.pi)
+    wobble = [rnd.uniform(0.94, 1.04) for _ in range(lobes)]
+
+    def rim_radius(j):
+        theta = 2 * math.pi * j / n
+        lobe = j // 3
+        scallop = abs(math.cos(lobes * theta / 2)) ** 0.5  # round bumps meeting in soft notches
+        return reach * wobble[lobe] * (0.84 + 0.16 * scallop)
+
+    dirs = [V((math.cos(phase + 2 * math.pi * j / n), 0, math.sin(phase + 2 * math.pi * j / n))) for j in range(n)]
+
+    def point(k, j):
+        r = rim_radius(j) if k == len(rings) - 1 else reach * rings[k] * 0.95
+        return centre + dirs[j] * r + V((0, -droop * min(1.0, r / reach) ** 1.6, 0))
+
+    t_of = (0.15, 0.55, 1.0)
+    top = [[m.vert(point(k, j), part=LEAF, t=t_of[k], tone=tone) for j in range(n)] for k in range(len(rings))]
+    bot = []
+    for k in range(len(rings)):
+        under = 0.35 if k == len(rings) - 1 else thick * (1.0 - 0.55 * rings[k])
+        bot.append([m.vert(point(k, j) + V((0, -under, 0)), part=LEAF, t=t_of[k] * 0.6, tone=tone) for j in range(n)])
+    hub_top = m.vert(centre + V((0, 0.4, 0)), part=LEAF, t=0.0, tone=tone)
+    hub_bot = m.vert(centre + V((0, -thick, 0)), part=LEAF, t=0.0, tone=tone)
+    faces = []
+    last = len(rings) - 1
+    for j in range(n):
+        jn = (j + 1) % n
+        faces.append(m.face((hub_top, top[0][jn], top[0][j])))
+        faces.append(m.face((hub_bot, bot[0][j], bot[0][jn])))
+        for k in range(last):
+            faces.append(m.face((top[k][j], top[k][jn], top[k + 1][jn], top[k + 1][j])))
+            faces.append(m.face((bot[k][j], bot[k + 1][j], bot[k + 1][jn], bot[k][jn])))
+        faces.append(m.face((top[last][j], top[last][jn], bot[last][jn], bot[last][j])))
+    m.part(faces, None)
+
+
+def ponderosa_pine():
+    m = TreeMesh()
+    rnd = random.Random(41)
+    V = Vector
+    top = V((0.3, 24.0, 0.2))
+    branch(m, [V((0, -SINK, 0)), V((0.08, 6.0, 0.04)), V((0.2, 14.0, 0.12)), top], 0.95, 0.14, sides=8, tone=0.1, step=0.8)
+    for k in range(4):  # the root flare
+        th = 2 * math.pi * k / 4 + 0.3
+        out = V((math.cos(th), 0, math.sin(th)))
+        stalk(m, [out * 0.4 + V((0, 0.9, 0)), out * 1.1 + V((0, 0.15, 0)), out * 1.7 + V((0, -SINK, 0))],
+              0.45, 0.15, sides=6, part=STEM, tone=0.2)
+    # v5 (2026-12-04): nine full scalloped tiers overlapping into one soft cone
+    # and a rounded cap, no spikes. Each tier shades as one soft cone (a
+    # TreeMesh clump), dark underneath and bright on its rim and top.
+    tiers = [(7.4, 7.0, 3.6, 9), (9.4, 6.4, 3.4, 9), (11.3, 5.8, 3.2, 8), (13.1, 5.1, 3.0, 8), (14.9, 4.4, 2.8, 7),
+             (16.6, 3.7, 2.5, 7), (18.3, 3.0, 2.2, 6), (19.9, 2.3, 1.9, 6), (21.4, 1.6, 1.6, 5)]
+    for w, (y, reach, droop, lobes) in enumerate(tiers):
+        f = w / (len(tiers) - 1)
+        centre = V((0.1 + 0.2 * f, y, 0.08))
+        m.clumps.append((centre + V((0, -droop * 0.5, 0)), V((reach, droop + 1.2, reach))))
+        m.current = len(m.clumps)
+        scallop_tier(m, centre, reach, droop, lobes, rnd, rnd.uniform(0.2, 0.8))
+        m.current = 0
+    # the cap: a last small rounded tier
+    m.clumps.append((top + V((0, -1.4, 0)), V((1.2, 1.8, 1.2))))
+    m.current = len(m.clumps)
+    scallop_tier(m, top + V((0, -0.6, 0)), 1.1, 1.3, 4, rnd, 0.5, thick=1.4)
+    m.current = 0
+    return m.finish("PonderosaPine")
+
+
+def dead_snag():
+    m = Mesh()
+    rnd = random.Random(51)
+    V = Vector
+    branch(m, [V((0, -SINK, 0)), V((0.3, 4.0, 0.1)), V((0.9, 8.5, 0.4)), V((1.3, 11.8, 0.5))], 0.72, 0.2, sides=7, tone=0.1, step=0.6)
+    for k in range(3):
+        th = 2 * math.pi * k / 3 + 0.8
+        out = V((math.cos(th), 0, math.sin(th)))
+        stalk(m, [out * 0.3 + V((0, 0.7, 0)), out * 0.9 + V((0, 0.1, 0)), out * 1.5 + V((0, -SINK, 0))],
+              0.34, 0.1, sides=5, part=STEM, tone=0.2)
+    limbs = [
+        ([V((0.4, 5.0, 0.15)), V((-1.4, 6.2, -0.3)), V((-2.2, 7.9, -0.8)), V((-3.4, 8.6, -1.0))], 0.26, 0.06),
+        ([V((0.7, 6.8, 0.3)), V((2.2, 7.6, 1.0)), V((2.8, 9.6, 1.4))], 0.24, 0.06),
+        ([V((1.0, 9.0, 0.4)), V((0.2, 10.4, -1.4)), V((-0.6, 11.0, -2.4))], 0.18, 0.05),
+        ([V((1.1, 10.0, 0.45)), V((2.6, 11.2, -0.2)), V((3.4, 12.6, -0.4))], 0.16, 0.05),
+        ([V((0.2, 3.2, 0.06)), V((1.4, 3.8, -1.0)), V((2.0, 3.4, -1.9))], 0.18, 0.05),  # a low stub, broken off
+    ]
+    for i, (pts, r0, r1) in enumerate(limbs):
+        branch(m, pts, r0, r1, sides=5, tone=rnd.random(), step=0.5)
+    return m.finish("DeadSnag")
+
+
 # ---------------------------------------------------------------- paint
 def tree_material(name, kind):
-    """kind: 'joshua' | 'cottonwood'."""
+    """kind: 'joshua' | 'cottonwood' | 'pine' | 'snag' (bare: bark only)."""
     m = bpy.data.materials.new(name + "_paint")
     g = Graph(m)
     bsdf = g.nodes["Principled BSDF"]
@@ -262,7 +372,7 @@ def tree_material(name, kind):
     under = g.ss(0.0, -0.7, nz)
 
     # bark: plates split by long vertical furrows (noise stretched up the trunk)
-    B = JOSHUA_BARK if kind == "joshua" else COTTON_BARK
+    B = BARKS[kind]
     if kind == "joshua":
         # overlapping scales (old leaf bases), each its own tone, lit at the top and
         # shadowed where the scale above overlaps it; dark gaps between; fine fibres
@@ -315,13 +425,18 @@ def tree_material(name, kind):
         surface = g.lerp(bark_height, g.math("MULTIPLY", straw, 0.6), is_part(SHAG))
         surface = g.lerp(surface, g.math("MULTIPLY", g.noise(g.vec("SCALE", pos, scale=24.0), 1.0, 1.0), 0.3), is_part(LEAF))
     else:
-        L = COTTON
+        pine = kind == "pine"
+        L = PINE if pine else COTTON
         leaf = g.lerp(rgb(L["deep"]), rgb(L["mid"]), g.ss(0.0, 0.55, t))
         leaf = g.lerp(leaf, rgb(L["light"]), g.math("MULTIPLY", g.ss(0.4, 1.0, t), g.math("ADD", 0.3, g.math("MULTIPLY", up, 0.7))))
-        leaf = g.lerp(leaf, rgb(L["top"]), g.math("MULTIPLY", g.ss(0.55, 0.95, nz), g.ss(0.5, 1.0, t)))
-        # the crown's shade: darker underneath and low in the crown
+        # the pine's drooping tiers face up only gently, so its lit top starts lower
+        # and reaches in from the rim: Genshin's bright layer tops over dark undersides
+        top_from, top_to, rim_from = (0.05, 0.6, 0.3) if pine else (0.55, 0.95, 0.5)
+        leaf = g.lerp(leaf, rgb(L["top"]), g.math("MULTIPLY", g.ss(top_from, top_to, nz), g.ss(rim_from, 1.0, t)))
+        # the crown's shade: darker underneath and, for the broad cottonwood, low in the crown
         leaf = g.lerp(leaf, rgb(L["deep"]), g.math("MULTIPLY", under, 0.55))
-        leaf = g.lerp(leaf, rgb(L["deep"]), g.math("MULTIPLY", g.ss(15.0, 11.0, z), 0.35))
+        if not pine:
+            leaf = g.lerp(leaf, rgb(L["deep"]), g.math("MULTIPLY", g.ss(15.0, 11.0, z), 0.35))
         mot = g.math("SUBTRACT", g.noise(pos, 0.35, 2.0), 0.5)
         leaf = g.vec("SCALE", leaf, scale=g.math("ADD", 0.95, g.math("ADD", g.math("MULTIPLY", mot, 0.16),
                                                                        g.math("MULTIPLY", tone, 0.08))))
@@ -348,6 +463,8 @@ TREES = (
     # name, builder, paint, map size
     ("JoshuaTree", joshua_tree, "joshua", 1024),
     ("Cottonwood", cottonwood, "cottonwood", 1024),
+    ("PonderosaPine", ponderosa_pine, "pine", 1024),
+    ("DeadSnag", dead_snag, "snag", 512),
 )
 
 STATS, OBJ = {}, {}
@@ -430,6 +547,8 @@ if DO_RENDER:
     show("Saguaro", (-7.5, 0, 0), 15)
     show("JoshuaTree", (3.5, 0, 0), 20)
     show("Cottonwood", (19.0, 0, 2.0), 10)
+    show("PonderosaPine", (33.0, 0, 4.0), 0)
+    show("DeadSnag", (-17.0, 0, 3.0), 30)
     shoot("trees_lineup", (6.0, 11.0, -50.0), (6.0, 9.5, 0), 32, (1800, 900))
     clear()
 
@@ -444,6 +563,16 @@ if DO_RENDER:
         show("Cottonwood", (0, 0, 0), 10)
         shoot("trees_Cottonwood", (3.0, 10.0, -34.0), (0.0, 10.5, 0), 34, (1300, 1100))
         shoot("trees_Cottonwood_under", (-2.0, 4.5, -11.0), (0.5, 9.0, 0), 30, (1300, 900))
+        clear()
+    if "PonderosaPine" in OBJ:
+        dm.location = TB((-4.0, 0, -3.0))
+        show("PonderosaPine", (0, 0, 0), 0)
+        shoot("trees_Pine", (3.0, 12.0, -42.0), (0.0, 12.5, 0), 34, (1100, 1300))
+        clear()
+    if "DeadSnag" in OBJ:
+        dm.location = TB((-3.0, 0, -2.5))
+        show("DeadSnag", (0, 0, 0), 0)
+        shoot("trees_Snag", (2.0, 7.0, -24.0), (0.0, 6.5, 0), 34, (1100, 1100))
         clear()
 
     # in the desert with the rocks and plants already in the game

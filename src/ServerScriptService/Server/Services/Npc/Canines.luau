@@ -2,8 +2,9 @@
 	Canines (server)
 	Coyotes and wolves (user, 2026-12-01: "make another one for coyotes and
 	wolves please. coyotes will only have one variant but wolves will have
-	two"). Two dens behind the spawn, for testing: a coyote den (COYOTES) on
-	the left, a wolf den (WOLVES wolves and a Dire Wolf) on the right.
+	two"). Three dens, each at its home on the world map (Shared.Tables.WorldMap
+	Homes): a coyote den (COYOTES), a wolf den (WOLVES wolves) and the Dire
+	Wolf's own den.
 
 	Coyotes (style "coyote"): with a player near, the pack circles them a
 	CIRCLE away; one at a time darts in, bites, and runs back out to the
@@ -36,6 +37,8 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
+local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
@@ -45,9 +48,11 @@ Canines.Needs = { "Entities", "PlayerHitboxes" }
 
 local COYOTES = 4
 local WOLVES = 3
+-- home: the den's entry in WorldMap.Homes.
 local DENS = {
-	coyote = { offset = Vector3.new(-60, 0, 55), radius = 30, color = Color3.fromRGB(214, 180, 128) },
-	wolf = { offset = Vector3.new(60, 0, 55), radius = 32, color = Color3.fromRGB(176, 160, 132) },
+	coyote = { home = "Coyotes", radius = 30, color = Color3.fromRGB(214, 180, 128) },
+	wolf = { home = "Wolves", radius = 32, color = Color3.fromRGB(176, 160, 132) },
+	direWolf = { home = "DireWolf", radius = 32, color = Color3.fromRGB(176, 160, 132) },
 }
 local LEASH = 28 -- studs past its den's edge it gives up a chase
 local CIRCLE = 11 -- studs (scale 1) coyotes circle at
@@ -68,6 +73,10 @@ local TURN_RATE = 6
 local CALM = 8
 local THINK = 1 / 8
 local DOWN_FOR = 2.5
+-- Ground rays start this far above a den's floor (or the point, if higher):
+-- never under the ground, even where the pad's edge rises.
+local GROUND_CAST_ABOVE = 60
+local GROUND_CAST_DEPTH = 300
 
 type Npc = {
 	kind: Canine.Kind,
@@ -106,6 +115,7 @@ type Npc = {
 local services
 local folder: Folder
 local npcs: { Npc } = {}
+local denCentres: { [string]: Vector3 } = {} -- on the ground, by DENS key; set in start()
 local roll = Random.new()
 
 local function clock(): number
@@ -121,13 +131,13 @@ local function flat(v: Vector3): Vector3
 end
 
 local function denCentre(den: string): Vector3
-	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	local frame = if spawn then spawn.CFrame else CFrame.new()
-	local point = frame:PointToWorldSpace(DENS[den].offset)
-	return Vector3.new(point.X, 0, point.Z)
+	local centre = denCentres[den]
+	assert(centre, "Canines: no den centre for " .. tostring(den))
+	return centre
 end
 
-local function groundAt(point: Vector3): number
+-- The ground under `point`, for a canine whose den floor is at `floorY`.
+local function groundAt(point: Vector3, floorY: number): number
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local skip = services.Entities.bodies()
@@ -142,8 +152,9 @@ local function groundAt(point: Vector3): number
 	end
 	table.insert(skip, folder)
 	params.FilterDescendantsInstances = skip
-	local result = Workspace:Raycast(point + Vector3.new(0, 40, 0), Vector3.new(0, -200, 0), params)
-	return if result then result.Position.Y else 0
+	local from = Vector3.new(point.X, math.max(point.Y, floorY) + GROUND_CAST_ABOVE, point.Z)
+	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
+	return if result then result.Position.Y else floorY
 end
 
 local function inDen(den: string, point: Vector3, extra: number): Vector3
@@ -153,7 +164,8 @@ local function inDen(den: string, point: Vector3, extra: number): Vector3
 	if offset.Magnitude <= radius then
 		return point
 	end
-	return centre + offset.Unit * radius + Vector3.new(0, point.Y, 0)
+	local edge = centre + offset.Unit * radius
+	return Vector3.new(edge.X, point.Y, edge.Z)
 end
 
 local function randomDenSpot(den: string, share: number): Vector3
@@ -389,7 +401,7 @@ local function aimPounce(npc: Npc, targetRoot: BasePart, untilLand: number)
 	local aim = flat(targetRoot.Position + lead - position)
 	local reach = math.clamp(aim.Magnitude + kind.pounce.past, kind.pounce.min, kind.pounce.max)
 	local spot = position + (if aim.Magnitude > 1e-3 then aim.Unit else flat(npc.root.CFrame.LookVector).Unit) * reach
-	local landing = Vector3.new(spot.X, groundAt(spot), spot.Z)
+	local landing = Vector3.new(spot.X, groundAt(spot, denCentre(npc.den).Y), spot.Z)
 	if npc.landing == nil or (npc.landing - landing).Magnitude > 0.25 then
 		npc.landing = landing
 		npc.model:SetAttribute("PounceTo", landing)
@@ -658,7 +670,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			return
 		end
 		-- Hanging off their leg: it goes where they go.
-		local base = Canine.latchBase(root.CFrame, npc.latchSide, kind, groundAt(root.Position))
+		local base = Canine.latchBase(root.CFrame, npc.latchSide, kind, groundAt(root.Position, denCentre(npc.den).Y))
 		npc.root.CFrame = base * CFrame.new(0, kind.rootY, 0)
 		if now >= npc.latchTick then
 			npc.latchTick = now + kind.latch.tick
@@ -684,7 +696,7 @@ end
 -- Spawning ----------------------------------------------------------------
 
 local function standAt(npc: Npc, point: Vector3)
-	local spot = Vector3.new(point.X, groundAt(point) + npc.kind.rootY, point.Z)
+	local spot = Vector3.new(point.X, groundAt(point, denCentre(npc.den).Y) + npc.kind.rootY, point.Z)
 	local angle = roll:NextNumber(0, 2 * math.pi)
 	npc.model:PivotTo(CFrame.lookAt(spot, spot + Vector3.new(math.cos(angle), 0, math.sin(angle))))
 	NpcTurn.snap(npc.root)
@@ -694,9 +706,7 @@ local function standAt(npc: Npc, point: Vector3)
 	-- player's device, the server's turns are overwritten, and it walks on
 	-- facing the old way: backwards or sideways (user 2026-12-01: "when the
 	-- wolves are idle they walk backwards").
-	pcall(function()
-		npc.root:SetNetworkOwner(nil)
-	end)
+	NpcOwnership.claim(npc.root)
 end
 
 local function makePush(root: BasePart): LinearVelocity
@@ -843,7 +853,7 @@ local function buildDen(den: string)
 	patch.Name = den .. "Den"
 	patch.Shape = Enum.PartType.Cylinder
 	patch.Size = Vector3.new(0.2, info.radius * 2 + 8, info.radius * 2 + 8)
-	patch.CFrame = CFrame.new(centre.X, groundAt(centre) + 0.1, centre.Z) * CFrame.Angles(0, 0, math.pi / 2)
+	patch.CFrame = CFrame.new(centre.X, groundAt(centre, centre.Y) + 0.1, centre.Z) * CFrame.Angles(0, 0, math.pi / 2)
 	patch.Color = info.color
 	patch.Material = Enum.Material.SmoothPlastic
 	patch.Anchored = true
@@ -861,12 +871,14 @@ function Canines.start()
 	folder = Instance.new("Folder")
 	folder.Name = "Canines"
 	folder.Parent = Workspace
-	buildDen("coyote")
-	buildDen("wolf")
+	for den, info in DENS do
+		denCentres[den] = HomeGround.centre(info.home)
+		buildDen(den)
+	end
 	for index = 1, COYOTES do
 		build("Coyote", "coyote", index)
 	end
-	build("DireWolf", "wolf", 1)
+	build("DireWolf", "direWolf", 1)
 	for index = 1, WOLVES do
 		build("Wolf", "wolf", index)
 	end

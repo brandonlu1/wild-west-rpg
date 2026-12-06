@@ -9,6 +9,7 @@
 
 	  Entities.add(model, info)      make a record: health, and two fixed hitboxes
 	  Entities.fromHitbox(part)      the record a hitbox belongs to, and "Head" or "Body"
+	  Entities.weakPointAlong(r, p, d)  a weak point a shot finds just inside another box
 	  Entities.damage(record, n)     take health off; returns what is left
 	  Entities.restore(record)       back to full health
 	  Entities.setMaxHealth(r, n)    a new most health, its share of health kept
@@ -50,9 +51,13 @@ export type Record = {
 	lastHitBy: Player?, -- who fired the latest hit (DamageChain sets it before onHit)
 	knockback: number, -- studs a second a hit shoves it (0: none)
 	hitboxes: { BasePart },
+	weakPoints: { BasePart }, -- boxes a shot finds even a little inside another of its boxes (weakPointAlong)
 	onDeath: ((Record) -> ())?,
 	onHit: ((Record, string, number, Player?) -> ())?, -- after each hit that lands (DamageChain): the zone hit ("Head" or "Body"), the damage and who shot it
+	armor: ((Record, string, number) -> number)?, -- before each hit (DamageChain): the damage it takes from `amount` on that zone
 }
+
+local WEAK_DEPTH = 3 -- studs past where a shot meets a record's box that it still finds one of its weak points
 
 local BODY = { size = Vector3.new(2.6, 4.2, 1.6), offset = CFrame.new(0, -0.9, 0) }
 local HEAD = { size = Vector3.new(1.5, 1.5, 1.5), offset = CFrame.new(0, 1.65, 0) }
@@ -86,7 +91,7 @@ local function hitbox(record: Record, name: string, shape): BasePart
 	return part
 end
 
--- info: name, level, maxHealth, and optionally rank, knockback, onDeath, onHit and shapes.
+-- info: name, level, maxHealth, and optionally rank, knockback, onDeath, onHit, armor and shapes.
 function Entities.add(
 	model: Model,
 	info: {
@@ -97,9 +102,11 @@ function Entities.add(
 		knockback: number?,
 		onDeath: ((Record) -> ())?,
 		onHit: ((Record, string, number, Player?) -> ())?,
+		armor: ((Record, string, number) -> number)?,
 		-- Hitboxes other than the standard Body and Head (a monster's size):
-		-- each a name ("Body" or "Head"), a size and an offset from the root.
-		shapes: { { name: string, size: Vector3, offset: CFrame } }?,
+		-- each a name (its zone), a size and an offset from the root; `weak`
+		-- marks a weak point that may sit inside a bigger box (weakPointAlong).
+		shapes: { { name: string, size: Vector3, offset: CFrame, weak: boolean? } }?,
 	}
 ): Record?
 	local root = model.PrimaryPart or model:FindFirstChild("HumanoidRootPart")
@@ -119,12 +126,18 @@ function Entities.add(
 		alive = true,
 		knockback = info.knockback or 0,
 		hitboxes = {},
+		weakPoints = {},
 		onDeath = info.onDeath,
 		onHit = info.onHit,
+		armor = info.armor,
 	}
 	if info.shapes then
 		for _, shape in info.shapes do
-			table.insert(record.hitboxes, hitbox(record, shape.name, shape))
+			local part = hitbox(record, shape.name, shape)
+			table.insert(record.hitboxes, part)
+			if shape.weak then
+				table.insert(record.weakPoints, part)
+			end
 		end
 	else
 		record.hitboxes = { hitbox(record, "Body", BODY), hitbox(record, "Head", HEAD) }
@@ -146,6 +159,24 @@ function Entities.fromHitbox(part: Instance): (Record?, string?)
 		return nil, nil
 	end
 	return record, part.Name
+end
+
+-- The first of the record's weak points that answers raycasts within
+-- WEAK_DEPTH studs on from where a shot met one of its boxes (`from`, unit
+-- `direction`): a weak point inside the corner of a bigger armour box
+-- still takes the shot aimed at it, never one from the far side.
+function Entities.weakPointAlong(record: Record, from: Vector3, direction: Vector3): (BasePart?, Vector3?)
+	if #record.weakPoints == 0 then
+		return nil, nil
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = record.weakPoints
+	local result = Workspace:Raycast(from, direction * WEAK_DEPTH, params)
+	if result == nil then
+		return nil, nil
+	end
+	return result.Instance :: BasePart, result.Position
 end
 
 -- Takes `amount` health off. Returns the health left; at zero the record is no longer alive.

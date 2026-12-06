@@ -113,10 +113,10 @@ local isDev = RunService:IsStudio() or localPlayer.UserId == game.CreatorId
 -- whole screen (user, 2026-12-03: "i cant see anything"). F6, All HUD
 -- samples, still turns them on.
 local SHOW_HUD_SAMPLES = false
--- The real HUD's pieces (claimHud) are small and sit where the HUD plan
--- canvas puts them, so in Studio they show their samples until a backend
--- sends data; the HUD's corner note lists which.
-local CLAIMED_SAMPLES = RunService:IsStudio()
+-- The real HUD's pieces (claimHud) show only what a backend sends: their
+-- samples together covered the screen once claimHud stopped overflowing
+-- (user, 2026-12-04: "i cant' even see because of the overlay").
+local CLAIMED_SAMPLES = false
 
 local dataOf: { [string]: any } = {} -- what the server last sent, by surface
 local shown: { [string]: Entry } = {} -- everything on screen, by surface
@@ -680,22 +680,23 @@ end
 function ScreenController.claimHud(id: string, paint: (any, boolean) -> ())
 	local spec = Screens.get(id)
 	assert(spec and spec.group == "hud", `ScreenController: '{id}' isn't a hud bit`)
-	claimed[id] = function(data: any, isSample: boolean)
+	-- Its own name: reassigning `paint` here would make the wrapper call itself forever.
+	local function show(data: any, isSample: boolean)
 		claimShowing[id] = data ~= nil
 		paint(data, isSample)
 	end
-	paint = claimed[id]
+	claimed[id] = show
 	local entry = shown[id]
 	if entry then
 		shown[id] = nil
 		entry.root:Destroy()
 	end
 	if dataOf[id] ~= nil then
-		paint(dataOf[id], false)
+		show(dataOf[id], false)
 	elseif CLAIMED_SAMPLES then
-		paint(spec.sample, true)
+		show(spec.sample, true)
 	else
-		paint(nil, false)
+		show(nil, false)
 	end
 end
 

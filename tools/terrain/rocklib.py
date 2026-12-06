@@ -42,6 +42,8 @@ TOP = (222, 166, 102)        # up-facing faces, ochre
 SAND = (232, 196, 132)       # high flat tops, sand settled on them
 SEAM = (86, 42, 38)          # crevices between blocks, cracks
 EDGE = (248, 212, 158)       # light caught on upper edges
+# the rock colours as one set; paint_material takes another for granite or lava rock
+DESERT = dict(deep=DEEP_BASE, low=SIDE_LOW, high=SIDE_HIGH, top=TOP, sand=SAND, seam=SEAM, edge=EDGE)
 
 M_R2B = Matrix(((-1, 0, 0), (0, 0, 1), (0, 1, 0))).to_4x4()
 TB = lk.to_blender
@@ -340,14 +342,16 @@ FRESH_HIGH = (226, 156, 104)
 
 
 def paint_material(name, height, sand_from, crack_cell, crack_amount, seed, S=1.0, strata=0.0, fresh=False,
-                   pattern_S=None):
+                   pattern_S=None, palette=None):
     """S scales every brush size (studs) for big pieces; pattern_S (default S)
     scales only where the noise patterns fall (which cracks show, mottling,
     sand), so broken pieces can paint with a wider brush and still put their
     cracks exactly where the whole rock has them. strata > 0 paints
     horizontal rock bands that tall, on the sides. fresh=True reads the FACE
     attribute 'fresh' (1 on the faces a break opened): those get clean,
-    lighter stone with a fine grain, no cracks and no sand."""
+    lighter stone with a fine grain, no cracks and no sand. palette: the
+    colour set (DESERT unless given)."""
+    pal = palette or DESERT
     m = bpy.data.materials.new(name + "_paint")
     g = Graph(m)
     P = S if pattern_S is None else pattern_S
@@ -392,14 +396,14 @@ def paint_material(name, height, sand_from, crack_cell, crack_amount, seed, S=1.
         edge = g.math("MULTIPLY", edge, weathered)
 
     # colour, in sRGB numbers (a gamma node turns it linear at the end)
-    col = g.lerp(rgb(SIDE_LOW), rgb(SIDE_HIGH), g.ss(0.12, 0.85, h))
-    col = g.lerp(col, rgb(DEEP_BASE), g.ss(0.16, 0.0, h))
-    col = g.lerp(col, rgb(TOP), g.ss(0.45, 0.8, nz))
+    col = g.lerp(rgb(pal["low"]), rgb(pal["high"]), g.ss(0.12, 0.85, h))
+    col = g.lerp(col, rgb(pal["deep"]), g.ss(0.16, 0.0, h))
+    col = g.lerp(col, rgb(pal["top"]), g.ss(0.45, 0.8, nz))
     sandy = g.math("MULTIPLY", g.ss(0.8, 0.93, nz), g.ss(sand_from, sand_from + 0.18, h))
     sandy = g.math("MULTIPLY", sandy, g.ss(0.38, 0.55, g.noise(g.vec("SCALE", p, scale=0.7 / P), 1.0, 3.0)))
     if fresh:
         sandy = g.math("MULTIPLY", sandy, weathered)
-    col = g.lerp(col, rgb(SAND), sandy)
+    col = g.lerp(col, rgb(pal["sand"]), sandy)
     shade = g.math("MULTIPLY", g.attr("facet"), g.math("ADD", 0.9, g.math("MULTIPLY", g.attr("lh"), 0.16)))
     m1 = g.math("SUBTRACT", g.noise(p, 0.45 / P, 2.0), 0.5)
     m2 = g.math("SUBTRACT", g.noise(g.vec("MULTIPLY", p, (1.6, 1.6, 0.7)), 1.0 / P, 3.0, 0.6), 0.5)
@@ -417,8 +421,8 @@ def paint_material(name, height, sand_from, crack_cell, crack_amount, seed, S=1.
         inner = g.vec("SCALE", inner, scale=g.math("ADD", 0.88, g.math("MULTIPLY", grain, 0.24)))
         col = g.lerp(col, inner, g.attr("fresh"))
     dark = g.math("MINIMUM", g.math("ADD", g.math("MULTIPLY", cavity, 0.8), g.math("MULTIPLY", crack, 0.92)), 1.0)
-    col = g.lerp(col, rgb(SEAM), dark)
-    col = g.lerp(col, rgb(EDGE), g.math("MULTIPLY", edge, 0.85))
+    col = g.lerp(col, rgb(pal["seam"]), dark)
+    col = g.lerp(col, rgb(pal["edge"]), g.math("MULTIPLY", edge, 0.85))
     gam = g.node("ShaderNodeGamma")
     g.feed(col, gam.inputs["Color"])
     gam.inputs["Gamma"].default_value = 2.2

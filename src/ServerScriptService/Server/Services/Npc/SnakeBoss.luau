@@ -5,9 +5,10 @@
 	machine gun barrel that it will spin. it will have a few signature
 	moves").
 
-	One boss in a sand arena ahead of the spawn, past the Gunslingers' yard
-	(Shared.Monsters.SnakeBoss ARENA). What it does (think() picks, THINK
-	seconds apart; frame() runs the timings every Heartbeat):
+	One boss in a sand arena on its home's pad (Shared.Tables.WorldMap
+	Homes.SnakeBoss; its numbers are Shared.Monsters.SnakeBoss ARENA). What
+	it does (think() picks, THINK seconds apart; frame() runs the timings
+	every Heartbeat):
 	  Idle     nobody near: lies coiled in the middle, head up, facing the
 	           way players come from
 	  Taunt    a living player comes within ARENA.aggro of the middle: it
@@ -149,8 +150,10 @@ local Workspace = game:GetService("Workspace")
 
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
 local Body = require(ReplicatedStorage.Shared.Monsters.SnakeBossBody)
@@ -198,6 +201,11 @@ local SKIP = 14 -- studs of body (scale 1) behind the root its head may pass clo
 local STEER_REACH = 15 -- studs ahead each way it might slither is tried out (SnakeBossBody.clearHeading)
 local TWIST = math.rad(70) -- stretched out, it turns in place at most this far from the line its body leaves the root along ...
 local LINE_BACK = 8 -- ... taken from this many studs back along its trail
+local HOME = "SnakeBoss" -- the arena's home in WorldMap.Homes
+-- Ground rays start this far above the arena floor (or the point, if higher):
+-- never under the ground, even where the pad's edge rises.
+local GROUND_CAST_ABOVE = 60
+local GROUND_CAST_DEPTH = 300
 
 type Npc = {
 	model: Model,
@@ -314,7 +322,7 @@ type Sample = { t: number, p: Vector3 }
 local services
 local folder: Folder
 local centre = Vector3.zero -- the arena's middle, on the ground
-local entrance = Vector3.new(0, 0, 1) -- the spawn: the way players come from
+local entrance = Vector3.new(0, 0, 1) -- the home's approach: the way players come from
 local boss: Npc? = nil
 -- Globs in the air and puddles on the ground: they outlast the volley (and
 -- the boss being knocked out).
@@ -344,11 +352,6 @@ local function smoothstepOf(x: number): number
 	return x * x * (3 - 2 * x)
 end
 
-local function spawnFrame(): CFrame
-	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-	return if spawn then spawn.CFrame else CFrame.new()
-end
-
 local function groundAt(point: Vector3): number
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -366,8 +369,9 @@ local function groundAt(point: Vector3): number
 		table.insert(skip, folder)
 	end
 	params.FilterDescendantsInstances = skip
-	local result = Workspace:Raycast(point + Vector3.new(0, 40, 0), Vector3.new(0, -200, 0), params)
-	return if result then result.Position.Y else 0
+	local from = Vector3.new(point.X, math.max(point.Y, centre.Y) + GROUND_CAST_ABOVE, point.Z)
+	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
+	return if result then result.Position.Y else centre.Y
 end
 
 -- The point, pulled in to within `radius` of the arena's middle.
@@ -1616,9 +1620,7 @@ local function charge(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 		local ahead = flat(npc.root.CFrame.LookVector)
 		npc.chargeDir = if ahead.Magnitude > 1e-3 then ahead.Unit else CFrame.Angles(0, npc.yaw, 0).LookVector
 		npc.frontBefore = npc.root.Position + npc.chargeDir * FRONT
-		pcall(function()
-			npc.root:SetNetworkOwner(nil) -- the server must own it to move it
-		end)
+		NpcOwnership.claim(npc.root) -- the server must own it to move it
 	end
 	local here = npc.root.Position
 	local dir = npc.chargeDir
@@ -2085,9 +2087,7 @@ local function strike(npc: Npc, now: number, t: number, dt: number, targetRoot: 
 		npc.snoutBefore = snoutAt(npc, K.draw)
 		if npc.strikeLunge > 0.05 then
 			npc.humanoid:MoveTo((npc.rushFrom :: Vector3) + npc.strikeDir * npc.strikeLunge)
-			pcall(function()
-				npc.root:SetNetworkOwner(nil)
-			end)
+			NpcOwnership.claim(npc.root)
 		end
 	end
 	local dir = npc.strikeDir
@@ -2147,9 +2147,7 @@ local function dive(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 		npc.diveTo = Vector3.new(land.X, groundAt(land) + SnakeBoss.ROOT_Y, land.Z)
 		npc.diveDir = dir
 		npc.humanoid:MoveTo(npc.diveTo :: Vector3)
-		pcall(function()
-			npc.root:SetNetworkOwner(nil)
-		end)
+		NpcOwnership.claim(npc.root)
 	end
 	local from, to, dir = npc.diveFrom :: Vector3, npc.diveTo :: Vector3, npc.diveDir
 	local u = SnakeBoss.diveFlight(t)
@@ -2296,9 +2294,7 @@ local function standAt(npc: Npc, point: Vector3)
 	npc.headAt, npc.headDir = SnakeBoss.POSES.restUp.at, SnakeBoss.POSES.restUp.dir.Unit
 	-- The server turns it every frame, so the server must own its physics
 	-- (see Snakes.standAt).
-	pcall(function()
-		npc.root:SetNetworkOwner(nil)
-	end)
+	NpcOwnership.claim(npc.root)
 end
 
 local function build()
@@ -2547,10 +2543,8 @@ function Fight.start()
 	folder = Instance.new("Folder")
 	folder.Name = "SnakeBoss"
 	folder.Parent = Workspace
-	local spawn = spawnFrame()
-	entrance = spawn.Position
-	local point = spawn:PointToWorldSpace(ARENA.offset)
-	centre = Vector3.new(point.X, groundAt(point), point.Z)
+	centre = HomeGround.centre(HOME)
+	entrance = HomeGround.approach(HOME)
 	buildArena()
 	build()
 
