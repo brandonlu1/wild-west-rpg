@@ -10,7 +10,8 @@
 	  sells   items for sale, in screen order:
 	            item   a key in Tables.Items
 	            price  dollars for one
-	            level  the level needed to buy it (default: the item's own level, else 1)
+	            level  a level to buy it at, for a shop's own gate (the item's
+	                   level and its slot's still apply, whichever is highest)
 	  horses  horses for sale (the Stables): coat (a key of Shared.Mounts.Horse.COATS),
 	          price, level
 	  buys    item key -> dollars paid for one. Always below what any counter
@@ -60,13 +61,13 @@ local Vendors: { [string]: Vendor } = {
 		},
 	},
 
-	-- Guns; the long guns wait for the level-15 slot.
+	-- Guns; the long guns wait for their slot's level (Inventory.Slots).
 	Gunsmith = {
 		screen = "Gunsmith",
 		sells = {
 			{ item = "Peacekeeper", price = 150 },
-			{ item = "TrailbossRepeater", price = 1200, level = 15 },
-			{ item = "MessengerGun", price = 1400, level = 15 },
+			{ item = "TrailbossRepeater", price = 1200 },
+			{ item = "MessengerGun", price = 1400 },
 		},
 	},
 

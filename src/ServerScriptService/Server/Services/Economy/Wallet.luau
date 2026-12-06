@@ -4,39 +4,42 @@
 	A player's Dollars: saved, shown on the HUD, changed only here.
 
 	Architecture: Money, shops and vendors.
-	Flow: Vendors, kills -> Wallet -> Saves; Wallet -> UiBridge ("Money")
+	Flow: Vendors, Entities.onKilled -> Wallet -> Saves; Wallet -> UiBridge ("Money")
 
 	The purse lives in the player's save (Saves section "wallet") and its
 	rules in Shared.Economy.Purse; amounts in Tables.Money. After every
 	change the HUD's Money bit gets { dollars } (the Eagles half comes with
 	the Eagles feature; the chip hides a missing half).
 
+	Kills: every player credited with a creature's kill (Entities.onKilled)
+	gets Income.killDollars for its level and reward tier, the same tier
+	worth its XP uses (Tables.Experience.creatures). Practice targets and
+	players never fire it.
+
 	For other services (nil/false with "not loaded" until the save is in):
 	  Wallet.balance(player)                 -> number?
 	  Wallet.canTake(player, amount)         -> boolean  room in the purse
 	  Wallet.pay(player, amount, why)        -> ok, error?   income
 	  Wallet.charge(player, amount, why)     -> ok, error?   spending, all or nothing
-	  Wallet.creditKill(player, level, rank) -> dollars paid (0 for none)
 	  Wallet.onChanged(fn(player, dollars, delta, why))   e.g. the economy log
 	None of them yields, so a caller's check and change can't be split by
 	another request (no double spending).
 
 	To build:
-	  [ ] Pay creditKill from the Experience system's kill-credit listener
-	      list (agreed 2026-12-06: whichever of the two lands second adds
-	      the one-line subscription; no dollars for dummies or players)
 	  [ ] Eagles (their own purse) and the economy log (Analytics feature)
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Entities = require(script.Parent.Parent.Core.Entities) -- for its Kill type; the service comes from the registry
+local ExperienceTable = require(ReplicatedStorage.Shared.Tables.Experience)
 local Income = require(ReplicatedStorage.Shared.Economy.Income)
 local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
 
 local Wallet = {}
 
-Wallet.Needs = { "Saves", "UiBridge" }
+Wallet.Needs = { "Saves", "UiBridge", "Entities" }
 
 local SECTION = "wallet"
 
@@ -44,7 +47,7 @@ local services -- every other service, by name (set in init)
 local purses: { [Player]: Purse.Data } = {} -- the save's own table, edited in place
 local pushing: { [Player]: boolean } = {} -- a Money push is already on its way
 local changedListeners: { (Player, number, number, string) -> () } = {}
-local unknownRanks: { [string]: boolean } = {} -- warned about once each
+local unknownTiers: { [string]: boolean } = {} -- warned about once each
 
 -- One Money push per player per resumption cycle, however many changes land in it.
 local function pushSoon(player: Player)
@@ -117,25 +120,23 @@ function Wallet.charge(player: Player, amount: number, why: string): (boolean, s
 	return ok, err
 end
 
-function Wallet.creditKill(player: Player, level: number, rank: string): number
-	local dollars = Income.killDollars(level, rank)
-	if dollars == nil then
-		local label = tostring(rank)
-		if not unknownRanks[label] then
-			unknownRanks[label] = true
-			warn(`[Wallet] no kill dollars for rank '{label}' (level {tostring(level)}): add it to Tables.Money.RANK_WORTH`)
-		end
-		return 0
-	end
-	if dollars < 1 then
-		return 0
-	end
-	local ok = Wallet.pay(player, dollars, "kill")
-	return if ok then dollars else 0
-end
-
 function Wallet.onChanged(fn: (Player, number, number, string) -> ())
 	table.insert(changedListeners, fn)
+end
+
+local function onKilled(kill: Entities.Kill)
+	local dollars = Income.killDollars(kill.level, ExperienceTable.creatures[kill.reward])
+	if dollars == nil then
+		local tier = tostring(kill.reward)
+		if not unknownTiers[tier] then
+			unknownTiers[tier] = true
+			warn(`[Wallet] {kill.name} pays no dollars: no worth for reward tier '{tier}' in Tables.Experience`)
+		end
+		return
+	end
+	for _, player in kill.killers do
+		Wallet.pay(player, dollars, "kill") -- refused only while a save loads or a purse is full
+	end
 end
 
 -- Lifecycle ------------------------------------------------------------------------
@@ -147,6 +148,7 @@ end
 
 function Wallet.start()
 	services.Saves.onLoaded(onLoaded)
+	services.Entities.onKilled(onKilled)
 	Players.PlayerRemoving:Connect(function(player)
 		purses[player] = nil
 		pushing[player] = nil

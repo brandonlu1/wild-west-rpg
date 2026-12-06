@@ -43,10 +43,6 @@ function Purse.repair(raw: any): (Data, { string })
 	return raw :: Data, fixes
 end
 
-function Purse.has(data: Data, amount: number): boolean
-	return data.dollars >= amount
-end
-
 -- Room for `amount` more before the purse is full.
 function Purse.canTake(data: Data, amount: number): boolean
 	return data.dollars + amount <= Money.MOST_DOLLARS
@@ -67,7 +63,7 @@ function Purse.spend(data: Data, amount: number): (boolean, string?)
 	if not Purse.isAmount(amount) then
 		return false, "bad amount"
 	end
-	if not Purse.has(data, amount) then
+	if data.dollars < amount then
 		return false, "not enough"
 	end
 	data.dollars -= amount

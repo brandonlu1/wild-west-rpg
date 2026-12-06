@@ -5,14 +5,14 @@
 	the counters live in Tables.Vendors; the rules in Shared.Economy.
 
 	The design names no dollar amounts, so these are first guesses to tune
-	in playtests (2026-12-06). A creature pays like its XP does (p4): the
-	same worth per rank, scaled by its level.
+	in playtests (2026-12-06). A creature pays like its XP does (p4): its
+	reward tier's kills' worth (Tables.Experience.creatures: grind 1,
+	elite 4, miniboss 15, boss 40) times a kill's dollars at its level.
 
 	  STARTING_DOLLARS  a new player's purse: enough for a gold pan
 	  MOST_DOLLARS      the most a purse holds (a sanity bound, never reached in play)
-	  KILL_BASE         dollars a level-0 creature would pay
+	  KILL_BASE         dollars one kill's worth pays at level 0
 	  KILL_PER_LEVEL    dollars more for each level of the creature
-	  RANK_WORTH        kills' worth by rank, as p4's XP table (elite 4, boss 40)
 ]]
 
 local Money = {
@@ -20,11 +20,6 @@ local Money = {
 	MOST_DOLLARS = 1_000_000_000,
 	KILL_BASE = 2,
 	KILL_PER_LEVEL = 0.5,
-	RANK_WORTH = {
-		mob = 1,
-		elite = 4,
-		boss = 40,
-	} :: { [string]: number },
 }
 
 return Money

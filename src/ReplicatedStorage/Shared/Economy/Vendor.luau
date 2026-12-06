@@ -8,33 +8,41 @@
 	  Vendor.get(id)                     the counter's row in Tables.Vendors, or nil
 	  Vendor.buyItem(id, key, facts)     -> price?, error?   facts: { level, dollars, room }
 	  Vendor.buyHorse(id, coat, facts)   -> price?, error?   room = free stalls
+	  Vendor.sellPrice(id, key)          -> dollars the counter pays for one, or nil
 	  Vendor.quoteSell(id, counts)       -> lines, total     counts: item key -> how many
+	  Vendor.countBag(bag)               -> item key -> how many, over bag records
 	  Vendor.view(id, facts)             the counter's screen data (ViewFacts below),
 	                                     in the shape of its Spec's sample in Shared.Screens
+
+	An item's level to buy is the highest of its row's, its own and its
+	slot's (a long gun waits for the level-15 slot).
 
 	Errors are short codes the client can put into words: "unknown vendor",
 	"not sold here", "level", "not enough", "bag full", "stable full".
 
-	Vendor.make(items, vendors, guns) builds the same API over other tables
-	(tests). Every horse coat and item key in Tables.Vendors is checked against
-	Shared.Mounts.Horse and Tables.Items by Economy_Test, not at run time.
+	Vendor.make(items, slots, vendors, guns) builds the same API over other
+	tables (tests). Every horse coat and item key in Tables.Vendors is
+	checked against Shared.Mounts.Horse and Tables.Items by Economy_Test,
+	not at run time.
 ]]
 
 local Guns = require(script.Parent.Parent.Tables.Guns)
 local Items = require(script.Parent.Parent.Tables.Items)
+local Slots = require(script.Parent.Parent.Inventory.Slots)
 local VendorTable = require(script.Parent.Parent.Tables.Vendors)
 
 export type BuyFacts = { level: number, dollars: number, room: number }
 export type SellLine = { key: string, count: number, price: number, dollars: number }
 export type BagRecord = { serial: string, key: string, count: number }
+-- Each screen asks only for what it shows, so the server reads no more.
 export type ViewFacts = {
 	dollars: number,
-	bag: { BagRecord }, -- the bag in order
-	owns: { [string]: number }, -- item key -> copies owned, worn or not
-	horses: { { serial: string, coat: string } },
+	bag: () -> { BagRecord }, -- the bag in order
+	owns: (key: string) -> number, -- copies owned, worn or not
+	horses: () -> { { serial: string, coat: string } },
 }
 
-local function make(items: { [string]: any }, vendors: { [string]: any }, guns: { [string]: any })
+local function make(items: { [string]: any }, slots: any, vendors: { [string]: any }, guns: { [string]: any })
 	local V = {}
 
 	function V.get(id: string): any
@@ -52,7 +60,8 @@ local function make(items: { [string]: any }, vendors: { [string]: any }, guns: 
 
 	local function levelFor(row: any): number
 		local def = row.item and items[row.item]
-		return row.level or (def and def.level) or 1
+		local slot = def and def.slot and slots.info[def.slot]
+		return math.max(row.level or 1, def and def.level or 1, slot and slot.level or 1)
 	end
 
 	-- The checks every purchase makes once its row is known, cheapest refusal first.
@@ -93,27 +102,37 @@ local function make(items: { [string]: any }, vendors: { [string]: any }, guns: 
 		return afford(row, facts, "stable full")
 	end
 
-	-- What the counter pays for `counts` (item key -> how many): one line
-	-- per key it buys and the player has, cheapest first, and the total.
+	function V.sellPrice(id: string, key: string): number?
+		local vendor = vendors[id]
+		return vendor and vendor.buys and vendor.buys[key]
+	end
+
+	local function cheapestFirst(a: SellLine, b: SellLine): boolean
+		return if a.price ~= b.price then a.price < b.price else a.key < b.key
+	end
+
+	-- What the counter pays for `counts`: one line per key it buys and the
+	-- player has, cheapest first, and the total.
 	function V.quoteSell(id: string, counts: { [string]: number }): ({ SellLine }, number)
 		local lines: { SellLine } = {}
 		local total = 0
-		local vendor = vendors[id]
-		local buys = vendor and vendor.buys
-		if buys == nil then
-			return lines, 0
-		end
 		for key, count in counts do
-			local price = buys[key]
+			local price = V.sellPrice(id, key)
 			if price and count >= 1 then
 				table.insert(lines, { key = key, count = count, price = price, dollars = price * count })
 				total += price * count
 			end
 		end
-		table.sort(lines, function(a: SellLine, b: SellLine)
-			return if a.price ~= b.price then a.price < b.price else a.key < b.key
-		end)
+		table.sort(lines, cheapestFirst)
 		return lines, total
+	end
+
+	function V.countBag(bag: { BagRecord }): { [string]: number }
+		local counts = {}
+		for _, record in bag do
+			counts[record.key] = (counts[record.key] or 0) + record.count
+		end
+		return counts
 	end
 
 	-- Screen data ----------------------------------------------------------------
@@ -136,8 +155,8 @@ local function make(items: { [string]: any }, vendors: { [string]: any }, guns: 
 
 	views.Shop = function(id: string, vendor: any, facts: ViewFacts): { [string]: any }
 		local sell = {}
-		for _, record in facts.bag do
-			local price = vendor.buys and vendor.buys[record.key]
+		for _, record in facts.bag() do
+			local price = V.sellPrice(id, record.key)
 			if price then
 				table.insert(sell, { serial = record.serial, name = nameOf(record.key), count = record.count, value = price * record.count })
 			end
@@ -146,13 +165,12 @@ local function make(items: { [string]: any }, vendors: { [string]: any }, guns: 
 	end
 
 	views.Gunsmith = function(_id: string, vendor: any, facts: ViewFacts): { [string]: any }
-		local rows = {}
-		for _, row in buyRows(vendor) do
+		local rows = buyRows(vendor)
+		for _, row in rows do
 			local def = items[row.item]
 			local gun = def and def.gun and guns[def.gun]
 			row.class = if gun then gun.class else "-"
 			row.damage = if gun then gun.damage else 0
-			table.insert(rows, row)
 		end
 		-- `owned` (upgrades, engravings) and `case` (Eagles) belong to other features.
 		return { dollars = facts.dollars, guns = rows, owned = {}, case = {} }
@@ -162,45 +180,39 @@ local function make(items: { [string]: any }, vendors: { [string]: any }, guns: 
 	-- only; its real screen must show this dollar `price` (screens are out of
 	-- this backend's scope).
 	views.Tailor = function(_id: string, vendor: any, facts: ViewFacts): { [string]: any }
-		local outfits = {}
-		for _, row in buyRows(vendor) do
-			table.insert(outfits, { item = row.item, name = row.name, price = row.price, level = row.level, owned = (facts.owns[row.item] or 0) > 0 })
+		local outfits = buyRows(vendor)
+		for _, row in outfits do
+			row.owned = facts.owns(row.item) > 0
 		end
 		return { dollars = facts.dollars, outfits = outfits, dyes = {} }
 	end
 
 	views.Stables = function(_id: string, vendor: any, facts: ViewFacts): { [string]: any }
 		local owned = {}
-		for _, horse in facts.horses do
+		for _, horse in facts.horses() do
 			table.insert(owned, { horse = horse.serial, name = horse.coat, breed = horse.coat, stabled = true })
 		end
 		local forSale = {}
 		for _, row in vendor.horses or {} do
-			table.insert(forSale, { horse = row.coat, name = row.coat, price = row.price, level = row.level or 1 })
+			table.insert(forSale, { horse = row.coat, name = row.coat, price = row.price, level = levelFor(row) })
 		end
 		return { dollars = facts.dollars, horses = owned, forSale = forSale, cosmetics = {} }
 	end
 
+	-- Every ore the window buys, held or not, priced by the same quote a sale pays.
 	views.Assay = function(id: string, vendor: any, facts: ViewFacts): { [string]: any }
-		local counts = {}
-		for key in vendor.buys or {} do
-			counts[key] = 0
-		end
-		for _, record in facts.bag do
-			if counts[record.key] then
-				counts[record.key] += record.count
+		local held = V.countBag(facts.bag())
+		local lines, grandTotal = V.quoteSell(id, held)
+		for key, price in vendor.buys or {} do
+			if (held[key] or 0) < 1 then
+				table.insert(lines, { key = key, count = 0, price = price, dollars = 0 })
 			end
 		end
+		table.sort(lines, cheapestFirst)
 		local ore = {}
-		local grandTotal = 0
-		for key, count in counts do
-			local price = vendor.buys[key]
-			table.insert(ore, { ore = key, name = nameOf(key), count = count, price = price, total = price * count })
-			grandTotal += price * count
+		for _, line in lines do
+			table.insert(ore, { ore = line.key, name = nameOf(line.key), count = line.count, price = line.price, total = line.dollars })
 		end
-		table.sort(ore, function(a: any, b: any)
-			return if a.price ~= b.price then a.price < b.price else a.ore < b.ore
-		end)
 		return { dollars = facts.dollars, ore = ore, grandTotal = grandTotal }
 	end
 
@@ -219,6 +231,6 @@ local function make(items: { [string]: any }, vendors: { [string]: any }, guns: 
 	return V
 end
 
-local Vendor = make(Items, VendorTable, Guns)
+local Vendor = make(Items, Slots, VendorTable, Guns)
 Vendor.make = make
 return Vendor

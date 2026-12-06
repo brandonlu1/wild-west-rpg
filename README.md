@@ -768,6 +768,7 @@ services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, all or 
 services.Inventory.countOf(player, key)
 services.Inventory.roomFor(player, key)                     -- how many fit, none to overflow
 services.Inventory.bag(player)                              -- { { serial, key, count } } copies
+services.Inventory.bagRecord(player, serial)                -- { key, count }? one bag record
 services.Inventory.removeFromBag(player, serial, "sold")    -- whole bag record, gone for good
 services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
@@ -822,16 +823,20 @@ later). Not played yet.
   quarter), Gunsmith (guns; long guns at level 15), Tailor and Hatter (plain
   gear), Stables (horses by coat), Assay Office (ore). Eagle goods come with
   the Eagles feature. A test checks no counter pays more for anything than
-  another sells it for.
+  another sells it for. The level to buy is the highest of the row's, the
+  item's and its slot's (long guns wait for the level-15 slot).
 - **At the counter only:** `Vendors.open(player, vendorId)` (from the
   counter's prompt) shows its screen with live data and lets that player
-  trade there while within 24 studs. Trades are at most four a second, and
+  trade there while within 24 studs. Each button goes to the counter the
+  player has open on its screen, so a second Gunsmith or Stables is only a
+  row in `Tables.Vendors`. Trades are at most four a second, and
   each checks, charges and delivers without yielding, so a double-sent Buy
   can't spend twice. A purchase that wouldn't fit the bag is refused rather
   than sent to overflow.
-- **Kills pay** `(2 + level / 2) x worth` dollars (worth 1, elite 4, boss 40,
-  as XP) through `Wallet.creditKill`, once the Experience system's
-  kill-credit listener calls it. Dummies and players pay nothing.
+- **Kills pay** `(2 + level / 2) x worth` dollars to every player credited
+  with the kill (`Entities.onKilled`), where worth is the creature's reward
+  tier in `Tables.Experience` (grind 1, elite 4, miniboss 15, boss 40), the
+  same worth its XP uses. Practice targets and players pay nothing.
 
 ```lua
 services.Wallet.balance(player)                  -- number? (nil until the save is in)

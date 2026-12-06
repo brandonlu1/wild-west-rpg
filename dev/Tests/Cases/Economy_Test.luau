@@ -8,6 +8,7 @@ return function(t)
 	local Shared = ReplicatedStorage.Shared
 	local Economy = require(Shared.Economy)
 	local Money = require(Shared.Tables.Money)
+	local Experience = require(Shared.Tables.Experience)
 	local Items = require(Shared.Tables.Items)
 	local Vendors = require(Shared.Tables.Vendors)
 	local Horse = require(Shared.Mounts.Horse)
@@ -84,33 +85,43 @@ return function(t)
 
 	-- Income -----------------------------------------------------------------------
 
-	t.test("kill dollars grow with level and follow the rank worths", function()
+	t.test("kill dollars grow with level and the creature's worth", function()
 		local function expected(level, worth)
 			return math.floor((Money.KILL_BASE + Money.KILL_PER_LEVEL * level) * worth)
 		end
-		expect.equal(Income.killDollars(1, "mob"), expected(1, 1))
-		expect.equal(Income.killDollars(10, "mob"), expected(10, 1))
-		expect.equal(Income.killDollars(10, "elite"), expected(10, Money.RANK_WORTH.elite))
-		expect.equal(Income.killDollars(22, "boss"), expected(22, Money.RANK_WORTH.boss))
-		expect.truthy(Income.killDollars(10, "mob") > Income.killDollars(1, "mob"))
-		expect.truthy(Income.killDollars(1, "mob") >= 1)
+		expect.equal(Income.killDollars(1, 1), expected(1, 1))
+		expect.equal(Income.killDollars(10, 1), expected(10, 1))
+		expect.equal(Income.killDollars(10, 4), expected(10, 4))
+		expect.equal(Income.killDollars(22, 40), expected(22, 40))
+		expect.truthy(Income.killDollars(10, 1) > Income.killDollars(1, 1))
 	end)
 
-	t.test("kill dollars refuse unknown ranks and bad levels", function()
-		expect.equal(Income.killDollars(5, "dragon"), nil)
+	-- The same tiers price XP (Tables.Experience), so every one must pay.
+	t.test("every reward tier pays at least a dollar", function()
+		for tier, worth in Experience.creatures do
+			local dollars = Income.killDollars(1, worth)
+			if dollars == nil or dollars < 1 then
+				error(`tier {tier} pays {tostring(dollars)}`)
+			end
+		end
+	end)
+
+	t.test("kill dollars refuse bad levels and worths", function()
 		expect.equal(Income.killDollars(5, nil), nil)
-		expect.equal(Income.killDollars("5", "mob"), nil)
-		expect.equal(Income.killDollars(0 / 0, "mob"), nil)
-		expect.equal(Income.killDollars(math.huge, "mob"), nil)
-		expect.equal(Income.killDollars(-math.huge, "boss"), nil)
-		expect.equal(Income.killDollars(-4, "mob"), Income.killDollars(0, "mob"))
+		expect.equal(Income.killDollars(5, "elite"), nil)
+		expect.equal(Income.killDollars("5", 1), nil)
+		expect.equal(Income.killDollars(0 / 0, 1), nil)
+		expect.equal(Income.killDollars(math.huge, 1), nil)
+		expect.equal(Income.killDollars(5, -math.huge), nil)
+		expect.equal(Income.killDollars(-4, 1), Income.killDollars(0, 1))
 	end)
 
 	-- Vendor rules, on a test catalog ------------------------------------------------
 
 	local CATALOG = {
 		Pan = { name = "Pan", kind = "Tool", rarity = "Common" },
-		Rifle = { name = "Rifle", kind = "Gun", slot = "LongGun", rarity = "Common", gun = "Rifle", level = 15 },
+		Lamp = { name = "Lamp", kind = "Tool", rarity = "Common" },
+		Rifle = { name = "Rifle", kind = "Gun", slot = "LongGun", rarity = "Common", gun = "Rifle" },
 		Coat = { name = "Coat", kind = "Gear", slot = "Top", rarity = "Rare", level = 5 },
 		Ore = { name = "Ore", kind = "Material", rarity = "Common", stack = 50 },
 		Gold = { name = "Gold", kind = "Material", rarity = "Rare", stack = 25 },
@@ -119,7 +130,7 @@ return function(t)
 	local VENDORS = {
 		Store = {
 			screen = "Shop",
-			sells = { { item = "Pan", price = 40 }, { item = "Coat", price = 300, level = 2 } },
+			sells = { { item = "Pan", price = 40 }, { item = "Coat", price = 300, level = 2 }, { item = "Lamp", price = 80, level = 3 } },
 			buys = { Pan = 10, Coat = 80 },
 		},
 		Guns = { screen = "Gunsmith", sells = { { item = "Rifle", price = 900 } } },
@@ -127,7 +138,8 @@ return function(t)
 		Horses = { screen = "Stables", horses = { { coat = "Bay", price = 400 }, { coat = "Black", price = 650, level = 5 } } },
 		Window = { screen = "Assay", buys = { Ore = 2, Gold = 15 } },
 	}
-	local V = Economy.Vendor.make(CATALOG, VENDORS, GUNS)
+	local SLOTS = { info = { Top = { level = 1 }, LongGun = { level = 15 } } }
+	local V = Economy.Vendor.make(CATALOG, SLOTS, VENDORS, GUNS)
 
 	local function facts(level, dollars, room)
 		return { level = level, dollars = dollars, room = room }
@@ -143,16 +155,17 @@ return function(t)
 		expect.equal(V.buyItem("Store", "Pan", facts(1, 40, 1)), 40)
 	end)
 
-	-- A row's own level wins; without one the item's level gates the sale.
-	t.test("buying checks the level the row or the item asks for", function()
-		local _, e1 = V.buyItem("Store", "Coat", facts(1, 999, 5))
+	-- The highest of the row's, the item's and its slot's level gates a sale.
+	t.test("buying waits for the highest level the row, item or slot asks", function()
+		local _, e1 = V.buyItem("Store", "Lamp", facts(2, 999, 5))
 		expect.equal(e1, "level")
-		expect.equal(V.buyItem("Store", "Coat", facts(2, 999, 5)), 300)
-		local _, e2 = V.buyItem("Guns", "Rifle", facts(14, 9999, 5))
-		expect.equal(e2, "level")
+		expect.equal(V.buyItem("Store", "Lamp", facts(3, 999, 5)), 80)
+		local _, e2 = V.buyItem("Store", "Coat", facts(4, 999, 5))
+		expect.equal(e2, "level") -- the coat's own level 5 beats the row's 2
+		expect.equal(V.buyItem("Store", "Coat", facts(5, 999, 5)), 300)
+		local _, e3 = V.buyItem("Guns", "Rifle", facts(14, 9999, 5))
+		expect.equal(e3, "level") -- the long-gun slot opens at 15
 		expect.equal(V.buyItem("Guns", "Rifle", facts(15, 9999, 5)), 900)
-		local _, e3 = V.buyItem("Clothes", "Coat", facts(4, 999, 5))
-		expect.equal(e3, "level")
 	end)
 
 	t.test("buying needs the dollars and room in the bag", function()
@@ -191,24 +204,40 @@ return function(t)
 		expect.equal(empty, 0)
 	end)
 
+	local BAG = {
+		{ serial = "s1", key = "Pan", count = 1 },
+		{ serial = "s2", key = "Ore", count = 30 },
+		{ serial = "s3", key = "Rifle", count = 1 },
+		{ serial = "s4", key = "Ore", count = 5 },
+	}
 	local VIEW_FACTS = {
 		dollars = 120,
-		bag = {
-			{ serial = "s1", key = "Pan", count = 1 },
-			{ serial = "s2", key = "Ore", count = 30 },
-			{ serial = "s3", key = "Rifle", count = 1 },
-			{ serial = "s4", key = "Ore", count = 5 },
-		},
-		owns = { Coat = 1 },
-		horses = { { serial = "h1", coat = "Bay" } },
+		bag = function()
+			return BAG
+		end,
+		owns = function(key)
+			return if key == "Coat" then 1 else 0
+		end,
+		horses = function()
+			return { { serial = "h1", coat = "Bay" } }
+		end,
 	}
+
+	t.test("the bag counts by key and the counter prices one", function()
+		local counts = V.countBag(BAG)
+		expect.equal(counts.Ore, 35)
+		expect.equal(counts.Pan, 1)
+		expect.equal(V.sellPrice("Window", "Gold"), 15)
+		expect.equal(V.sellPrice("Window", "Pan"), nil)
+		expect.equal(V.sellPrice("Nowhere", "Pan"), nil)
+	end)
 
 	t.test("each counter's screen data lists its stock and what you can sell", function()
 		local shop = V.view("Store", VIEW_FACTS)
 		expect.equal(shop.shop, "Store")
 		expect.equal(shop.dollars, 120)
-		expect.equal(#shop.buy, 2)
-		expect.equal(shop.buy[2].level, 2)
+		expect.equal(#shop.buy, 3)
+		expect.equal(shop.buy[2].level, 5) -- the coat's own level
 		expect.equal(#shop.sell, 1) -- the pan; the store doesn't buy ore or guns
 		expect.equal(shop.sell[1].serial, "s1")
 		expect.equal(shop.sell[1].value, 10)
@@ -304,7 +333,12 @@ return function(t)
 	-- (Eagles are another feature's).
 	t.test("each real counter's data has its screen's fields", function()
 		local Vendor = Economy.Vendor
-		local factsAll = { dollars = 0, bag = {}, owns = {}, horses = {} }
+		local none = function()
+			return {}
+		end
+		local factsAll = { dollars = 0, bag = none, horses = none, owns = function()
+			return 0
+		end }
 		for id, vendor in Vendors do
 			local data = Vendor.view(id, factsAll)
 			expect.truthy(data ~= nil)

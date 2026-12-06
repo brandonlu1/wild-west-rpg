@@ -23,6 +23,7 @@
 	      none of it to overflow (shops check it before selling)
 	  Inventory.bag(player)                      -> { { serial, key, count } } the bag
 	      in order, as copies
+	  Inventory.bagRecord(player, serial)        -> { key, count }? one bag record, a copy
 	  Inventory.removeFromBag(player, serial, why) -> record?, error?   a whole bag
 	      record, gone for good (sold, used up); worn items can't go
 	  Inventory.worn(player, slot)               -> item key in that slot, or nil
@@ -349,18 +350,30 @@ function Inventory.bag(player: Player): { { serial: string, key: string, count: 
 	return out
 end
 
-function Inventory.removeFromBag(player: Player, serial: string, why: string)
+function Inventory.bagRecord(player: Player, serial: string): { key: string, count: number }?
+	local state = states[player]
+	local record = state and table.find(state.data.bag, serial) and state.data.items[serial]
+	return if record then { key = record.key, count = record.count } else nil
+end
+
+-- Lifts a whole bag record out (worn items can't go); `to` names where it
+-- went in the trade log: "void:" (gone for good) or "held:" (trades, escrow).
+local function lift(player: Player, serial: string, to: string, why: string)
 	local state = states[player]
 	if state == nil then
 		return nil, "not loaded"
 	end
 	local record, err = Model.detach(state.data, serial)
 	if record then
-		log(serial, record.key, record.count, userTag(player), "void:" .. why, why)
+		log(serial, record.key, record.count, userTag(player), to .. why, why)
 		drain(player, state)
 		changed(player, false)
 	end
 	return record, err
+end
+
+function Inventory.removeFromBag(player: Player, serial: string, why: string)
+	return lift(player, serial, "void:", why)
 end
 
 function Inventory.worn(player: Player, slot: string): string?
@@ -396,17 +409,7 @@ function Inventory.stats(player: Player): Model.Stats
 end
 
 function Inventory.detach(player: Player, serial: string, why: string)
-	local state = states[player]
-	if state == nil then
-		return nil, "not loaded"
-	end
-	local record, err = Model.detach(state.data, serial)
-	if record then
-		log(serial, record.key, record.count, userTag(player), "held:" .. why, why)
-		drain(player, state)
-		changed(player, false)
-	end
-	return record, err
+	return lift(player, serial, "held:", why)
 end
 
 function Inventory.attach(player: Player, record: Model.Loose, why: string)

@@ -8,16 +8,19 @@ local Money = require(script.Parent.Parent.Tables.Money)
 
 local Income = {}
 
--- Dollars for killing a creature of this level and rank ("mob", "elite",
--- "boss"), like its XP worth (design p4). nil for a rank Money doesn't
--- know or a level that isn't a finite number, so the caller can say which.
-function Income.killDollars(level: any, rank: any): number?
-	local worth = if type(rank) == "string" then Money.RANK_WORTH[rank] else nil
-	if worth == nil or type(level) ~= "number" or level ~= level or math.abs(level) == math.huge then
+local function isFinite(n: any): boolean
+	return type(n) == "number" and n == n and math.abs(n) ~= math.huge
+end
+
+-- Dollars for killing a creature of this level that is worth `worth`
+-- kills (its tier in Tables.Experience.creatures), like its XP (design
+-- p4). nil when either isn't a finite number, so the caller can say which.
+function Income.killDollars(level: any, worth: any): number?
+	if not isFinite(level) or not isFinite(worth) then
 		return nil
 	end
 	local perKill = Money.KILL_BASE + Money.KILL_PER_LEVEL * math.max(0, level)
-	return math.floor(perKill * worth)
+	return math.floor(perKill * math.max(0, worth))
 end
 
 return Income
