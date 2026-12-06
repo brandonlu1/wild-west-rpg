@@ -27,6 +27,7 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 | Horses and caravans | HorseRenderer, CaravanRenderer | (none: hulls and attributes replicate) | Mounts/Horses (riding, NPC riders, hitching), Mounts/Caravans (the wagon, its team, the route); player riding runs in Shared/Movement/Ride; shapes in Shared/Mounts and Tables/HorseMesh, CaravanMesh; Blender pieces from tools/caravan, loaded by ArtService from Tables/MountArt |
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
 | Trading and auctions | TradeWindow, AuctionHouse, InventoryController (Satchel) | TradeRequests, MarketRequests, InventoryRequests, Inventory | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
+| Money, shops and vendors (see Money and vendors) | the Money chip (Hud), counter screens (ScreenController) | UiIntents, UiPush | Wallet, Vendors (Services/Economy), Stables (Services/Mounts); rules in Shared/Economy |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer, ArtService (effect meshes); Cloud: PlayerStore |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
 | HUD, menus and screens (placeholders for every surface in the design doc; see UI) | ScreenController (Satchel hub, screens, popups, toasts, title cards, world labels); the surface list is Shared/Screens | UiIntents, UiPush | UiBridge (the door every backend claims its buttons through) |
@@ -712,6 +713,9 @@ For other services (all return `nil`/`false, "not loaded"` until the save is in)
 services.Inventory.grant(player, "SilverOre", 5, "mining")  -- { placed, overflowed, ids }
 services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, all or nothing
 services.Inventory.countOf(player, key)
+services.Inventory.roomFor(player, key)                     -- how many fit, none to overflow
+services.Inventory.bag(player)                              -- { { serial, key, count } } copies
+services.Inventory.removeFromBag(player, serial, "sold")    -- whole bag record, gone for good
 services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
 services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
@@ -746,6 +750,46 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [ ] Bag size from levels and a pass (`extraSlots`)
 - [ ] The real Satchel screen (tabs, item cards, avatar view), drawn with the
       UI kit
+
+## Money and vendors
+
+Built 2026-12-06 (feature F08, the backend; prompts and real screens come
+later). Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Money | `Shared/Tables/Money` | starting purse ($50), the purse's bound, dollars per kill by level and rank |
+| Vendors | `Shared/Tables/Vendors` | each counter's screen, stock, prices, level gates and buy-back prices |
+| Economy | `Shared/Economy` (`Purse`, `Income`, `Vendor`) | the rules as plain functions (tests: `dev/Tests/Cases/Economy_Test`) |
+| Wallet | `Server/Services/Economy/Wallet` | the saved Dollars (section `wallet`), the HUD's Money bit, pay and charge |
+| Vendors | `Server/Services/Economy/Vendors` | the UiBridge handlers for the five counters |
+| Stables | `Server/Services/Mounts/Stables` | horses a player owns (section `stable`, six stalls) |
+
+- **Counters:** General Store (tools; buys back tools and gear at about a
+  quarter), Gunsmith (guns; long guns at level 15), Tailor and Hatter (plain
+  gear), Stables (horses by coat), Assay Office (ore). Eagle goods come with
+  the Eagles feature. A test checks no counter pays more for anything than
+  another sells it for.
+- **At the counter only:** `Vendors.open(player, vendorId)` (from the
+  counter's prompt) shows its screen with live data and lets that player
+  trade there while within 24 studs. Trades are at most four a second, and
+  each checks, charges and delivers without yielding, so a double-sent Buy
+  can't spend twice. A purchase that wouldn't fit the bag is refused rather
+  than sent to overflow.
+- **Kills pay** `(2 + level / 2) x worth` dollars (worth 1, elite 4, boss 40,
+  as XP) through `Wallet.creditKill`, once the Experience system's
+  kill-credit listener calls it. Dummies and players pay nothing.
+
+```lua
+services.Wallet.balance(player)                  -- number? (nil until the save is in)
+services.Wallet.pay(player, 40, "bounty")        -- ok, error?  ("purse full")
+services.Wallet.charge(player, 120, "respec")    -- ok, error?  ("not enough"), all or nothing
+services.Wallet.onChanged(fn(player, dollars, delta, why))
+services.Vendors.open(player, "GeneralStore")
+```
+
+Prices are first guesses (preview with a level slider:
+https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).
 
 ## Worn gear
 
