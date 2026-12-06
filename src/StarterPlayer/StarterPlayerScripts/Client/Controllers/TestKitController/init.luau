@@ -20,6 +20,10 @@
 	    until you land)
 	  - shots get a short muzzle flame and gunsmoke, throws send the prop
 	    flying (plain and realistic, no flashes)
+	  - swings throw wind (SwingWind, a private part: battleground lines,
+	    a whoosh and a camera kick on every knife, fist and pick swing, dust
+	    and cracks where a blow hits the ground; numbers and timings in
+	    Shared.Tables.SwingWind)
 	G at the same rack slot, X, or the panel's PUT BACK / close puts it back.
 
 	Everything here is this client's own: the props and effects only you see,
@@ -46,6 +50,8 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local Ui = require(script.Parent.Parent.Ui)
 
+local SwingWind = require(script.SwingWind)
+
 local TestKitController = {}
 TestKitController.Needs = {}
 
@@ -60,6 +66,7 @@ local FADE = 0.1 -- seconds a clip fades in and out
 local IDLE_WEIGHT = 10 -- the item's idle over the character's own idle
 local CHAIN_AT = 0.5 -- how far into a combo clip a buffered click plays the next one
 local COMBO_GAP = 0.6 -- seconds after a combo clip ends that a click still chains
+local LOAD_WAIT = 10 -- seconds a clip may take to load before its loop flag is given up on
 local THROW_SPEED = 48
 local THROW_LIFT = 16
 -- Rack items that are real long guns (TestRack keeps the same map).
@@ -72,7 +79,7 @@ for _, rack in TestKit.racks do
 	end
 end
 
-type Current = { name: string, track: AnimationTrack, lastT: number, combo: boolean }
+type Current = { name: string, track: AnimationTrack, lastT: number, combo: boolean, airborne: boolean? }
 
 local held: any = nil -- what is in hand: see take()
 local folder: Folder? = nil -- this client's props and effects
@@ -271,6 +278,27 @@ end
 
 -- Playing ---------------------------------------------------------------------
 
+-- A track's Looped set before its animation has loaded is overwritten by the
+-- asset's own loop flag when it does (seen 2026-12-05: KnifeSlash1, uploaded
+-- looping, swung forever), so it is set again once the clip has loaded.
+local function setLooped(track: AnimationTrack, looped: boolean, name: string)
+	track.Looped = looped
+	if track.Length > 0 then
+		return
+	end
+	task.spawn(function()
+		local waited = 0
+		while track.Length == 0 and waited < LOAD_WAIT do
+			waited += task.wait()
+		end
+		if track.Length == 0 then
+			warn(`[TestKit] {name} did not load in {LOAD_WAIT} s; its loop flag may be the asset's`)
+			return
+		end
+		track.Looped = looped
+	end)
+end
+
 local panelHint: TextLabel? = nil
 
 local function say(text: string)
@@ -353,6 +381,7 @@ end
 
 local function update(dt: number)
 	fly(dt)
+	SwingWind.animate(dt)
 	local h = held
 	if h == nil then
 		return
@@ -380,8 +409,10 @@ local function update(dt: number)
 
 	-- Shots and throws that came up since the last frame (before the props
 	-- move, so a throw leaves from where the hand last held it).
+	local swingLast = t
 	if current and clip then
 		local last = current.lastT
+		swingLast = last
 		local wrapped = t < last
 		for _, event in clip.events do
 			local at = event[1]
@@ -394,6 +425,15 @@ local function update(dt: number)
 		-- The air move holds its last pose until the feet are down.
 		if current.name == h.item.air then
 			local inAir = h.humanoid.FloorMaterial == Enum.Material.Air
+			-- The feet coming down during the air move throw the landing's
+			-- wind, whether or not the clip had reached its held last pose (a
+			-- short hop lands before it does).
+			if inAir then
+				current.airborne = true
+			elseif current.airborne then
+				current.airborne = false
+				SwingWind.landed(h.swinger, current.name)
+			end
 			if inAir and t >= clip.length - 0.03 then
 				current.track:AdjustSpeed(0)
 			elseif not inAir and current.track.Speed == 0 then
@@ -431,6 +471,9 @@ local function update(dt: number)
 			model.Parent = nil
 		end
 	end
+
+	-- The wind of a swing, from where the props are now.
+	SwingWind.follow(dt, h.swinger, if current then current.name else nil, t, swingLast)
 end
 
 -- Panel -----------------------------------------------------------------------
@@ -569,6 +612,7 @@ function TestKitController.putBack()
 		return
 	end
 	held = nil
+	SwingWind.clear()
 	for _, track in h.tracks do
 		track:Stop(FADE)
 		task.delay(FADE + 0.05, track.Destroy, track)
@@ -610,7 +654,7 @@ function TestKitController.take(id: string)
 		local animation = Instance.new("Animation")
 		animation.AnimationId = "rbxassetid://" .. entry.id
 		local track = animator:LoadAnimation(animation)
-		track.Looped = clip.loop
+		setLooped(track, clip.loop, name)
 		tracks[name] = track
 		for _, p in clip.props do
 			propNames[p[1]] = true
@@ -640,6 +684,14 @@ function TestKitController.take(id: string)
 		step = 0,
 		comboEnds = -math.huge,
 		queued = false,
+		swinger = {
+			character = character,
+			root = root,
+			props = props,
+			grip = function(side: string): CFrame?
+				return gripFrame(character, side)
+			end,
+		},
 	}
 	if held.idle then
 		held.idle:Play(0.2, IDLE_WEIGHT)

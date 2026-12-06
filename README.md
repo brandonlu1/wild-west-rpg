@@ -930,6 +930,49 @@ shotgun are the exception: they are real long guns, so their prompt reads
 back). Their rack panel and its extra clips (SteadyAim, PointBlank and the
 rest) are no longer reachable from the rack.
 
+Swings throw wind (`TestKitController/SwingWind`, user 2026-12-05: "like the
+battleground shells one or the frosted crescent", then "make sure each wind VFX
+makes sense ... there needs to be rules for them"). The wind rules head
+`Shared/Tables/SwingWind.luau`: air goes the way the thing that pushed it went
+(the blade's path round the swinger, measured from the root so a jump or lunge
+does not tilt it), and nothing turns unless the move turns. Each hit names its
+kind of push: a cut is a drawn slash, made the YorusDevs way (user: "rebuild
+it his way"): `tools/vfx/slash_flipbook.py` draws three white layers (rim,
+body, core) as 16-frame flipbook sheets that grow in, live and break apart;
+`TestKitController/SwingSlash` stacks them as tinted Textures on a flat card
+in the swing's own plane, its head on the blade and riding it, stepping the
+frames by texture offset (Beams and Trails cannot play flipbooks). A card seen
+nearly edge-on is tilted about its head toward the camera, at most 40 degrees,
+and a few airflow ribbons go round it (long white strokes with gaps that
+turn on the way the blade went, fast, then slowing). A spin adds a swirl and
+ribbons wrapped round the body, turning with it; a thrust sends a cone of straight streaks and rings out along the push;
+a rise sends the slash and a cone upward; a pick's bite throws dust back out of the rock; a plunge (the finisher's stab) and a landing (the air stab coming
+down, bigger) stay low and go out, after landing references (CGHOW's stylized
+dust impact, ActionVFX dust waves, Unity ground slams): a two-tone dust crown
+splashes up and sinks back, dust rolls out along the ground, thin streaks and a
+sand shock ring run out flat, rocks fly out low, and a cracked mark stays a
+moment after the dust has gone; a chop is a cut and a plunge. Every swing is
+heard and felt: a whoosh (rock breaking for the pick, a slam for ground hits),
+the swinger's camera kicked the way the swing went, and on the ground a little
+sand stirred at the feet. No sparkles. The pieces are Blender meshes from `tools/vfx/swing_wind.py`
+(one Model asset, `VfxArt.MODELS.swingWind`, boxes in
+`Shared/Tables/SwingWindMesh`). A clip not listed there throws no wind.
+
+Rolls throw air too (`Controllers/WindController/RollWind`, user 2026-12-06:
+"lets implement airflow ribbons for the knife and roll"): for every player's
+roll (seen through the character's `RollStart` and `RollDir` attributes), wind
+bands wrap the body in 3D (user: "look at how wind burst work in genshin"):
+wide pale sheets with white edges, a tight ring and four wider bands, on axes
+leaning off the tumble axis so they cross in front of and behind the body from
+the camera behind the player, turning the way the body tumbles and riding with
+it until it comes up. `tools/vfx/roll_wind_preview.py` renders the roll's wind
+from the game's meshes as frames, for a preview page instead of a playtest.
+A wake of speed lines lies flat on the ground behind
+the dive, and a little dust lands with the shoulder (a routine move: no camera
+shake). Timings follow the Shoulder Roll clip's keys; numbers are in
+`Tables.SwingWind.ROLL`. `WindController/Pieces` spawns and moves every wind
+mesh piece for the swings and the rolls alike.
+
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
 body on the ground. Re-measure that list if the roll poses change.
