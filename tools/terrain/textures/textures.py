@@ -139,9 +139,11 @@ PLAIN = {  # name: (seed, dark, mid, light): close tones, so each reads as one c
     "leafy_grass": (4, "#61803c", "#678640", "#6e8d46"),
     "sandstone_top": (6, "#e39a63", "#e8a36c", "#edac75"),
     "sandstone_side": (7, "#d58056", "#da895e", "#df9266"),
-    "rock_top": (8, "#a69e91", "#aca497", "#b2aa9d"),
-    "rock_side": (9, "#9a9286", "#a0988c", "#a69e92"),
-    "slate": (10, "#838390", "#898996", "#8f8f9c"),
+    # rock and slate: warm and dark (territory.luau's old tints), since Studio's sky light turned
+    # light cool greys into snowy mountains (seen 2026-12-06 on the Sawtooth Sierra; user rule: no snow)
+    "rock_top": (8, "#857a6d", "#8b8072", "#918678"),
+    "rock_side": (9, "#786e62", "#7e7467", "#847a6d"),
+    "slate": (10, "#5c5754", "#625d5a", "#686360"),
     "basalt": (11, "#433b43", "#493f47", "#4f444b"),
     "limestone": (13, "#e6d3ac", "#ead8b2", "#eeddb8"),
 }

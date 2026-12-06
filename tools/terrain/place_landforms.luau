@@ -71,6 +71,10 @@ local CLIFF_STRETCH = NumberRange.new(0.8, 1.35) -- most a module is stretched u
 local CLIFF_JITTER = { height = 0.06, shift = 6, yaw = 0.08 } -- so a run never reads as a built wall
 
 -- peaks
+-- TODO: the generator must leave each peak a base first. Set into the voxel range's steep foot, a peak
+-- sinks to its lowest buried vertex and the range swallows its uphill side (seen 2026-12-06: stumps
+-- and stray apron plates). Needs WorldMap.Peaks read by territory.luau, as the canyon's cliffAt is.
+local PLACE_PEAKS = false
 local PEAK_SPACING = 760 -- studs between peaks along the range
 local PEAK_SCALE = NumberRange.new(1.25, 1.6) -- the built peak is 296 studs tall; the Sierra stands 420
 local PLAINS_PROBE = 2600 -- studs in from the north edge, past the Sierra's deepest reach, where the plains are read
@@ -479,8 +483,10 @@ placeMesas(folders.Mesas)
 task.wait()
 placeCanyonCliffs(folders.Cliffs)
 task.wait()
-placeSierraPeaks(folders.Peaks)
-task.wait()
+if PLACE_PEAKS then
+	placeSierraPeaks(folders.Peaks)
+	task.wait()
+end
 placeBeachStones(folders.BeachStones)
 
 -- Collision is set in place: a fidelity set outside the DataModel is silently dropped (place_rocks.luau,
