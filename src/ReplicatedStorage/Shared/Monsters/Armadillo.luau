@@ -244,7 +244,7 @@ Armadillo.DAZED = {
 	sit = 0.35, -- dropping onto its rump
 	shake = 0.7, -- shaking its head clear, still sitting ...
 	rise = 0.6, -- ... then pushing itself back up
-	drop = 2.8, -- studs its body drops as it sits (its hitboxes go too)
+	drop = 2.4, -- studs its body drops as it sits (its hitboxes go too)
 	back = 0.8, -- studs it sits back
 }
 

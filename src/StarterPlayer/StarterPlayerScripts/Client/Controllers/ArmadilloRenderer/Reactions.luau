@@ -71,14 +71,14 @@ function Reactions.pose(add: Add, state: string, t: number, now: number, flinch:
 	if sit > 0 then
 		-- Down on its rump: leaning back on it, legs splayed out ahead, an arm propping it up.
 		local D = Armadillo.DAZED
-		add("Hips", rot(0.55 * sit, 0, 0))
-		add("Spine", rot(-0.2 * sit, 0, 0))
-		add("Chest", rot(-0.15 * sit, 0, 0))
-		add("ThighL", rot(1.1 * sit, -0.25 * sit, 0))
-		add("ThighR", rot(1.1 * sit, 0.25 * sit, 0))
-		add("ShinL", rot(0.6 * sit, 0, 0))
-		add("ShinR", rot(0.6 * sit, 0, 0))
-		add("UpperArmL", rot(-0.3 * sit, 0, 0.3 * sit))
+		add("Hips", rot(0.7 * sit, 0, 0))
+		add("Spine", rot(-0.15 * sit, 0, 0))
+		add("Chest", rot(-0.1 * sit, 0, 0))
+		add("ThighL", rot(1.25 * sit, -0.4 * sit, 0))
+		add("ThighR", rot(1.25 * sit, 0.4 * sit, 0))
+		add("ShinL", rot(-0.3 * sit, 0, 0))
+		add("ShinR", rot(-0.3 * sit, 0, 0))
+		add("UpperArmL", rot(-0.5 * sit, 0, 0.5 * sit))
 		add("Tail1", rot(-0.3 * sit, 0, 0))
 		body *= CFrame.new(0, -D.drop * sit, D.back * sit)
 	end
