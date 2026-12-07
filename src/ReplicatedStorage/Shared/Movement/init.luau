@@ -323,7 +323,6 @@ function Movement.start()
 					or Gun.isBursting(character, now)
 					or LongGun.isSignature(character, now)
 					or knocked
-					or stunned
 			)
 			branding = brandVelocity ~= nil
 			-- A knock beats the player's own moves; the Brand under way beats it.

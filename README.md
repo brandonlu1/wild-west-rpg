@@ -404,10 +404,12 @@ puddles (damage kinds "venom" and "fire") go through it.
 
 **Who obeys them.** A stunned player (`Shared/Movement/Stun.luau`, read
 inside the simulation so the predicting client blocks the same frames)
-can't dash, roll, slide, crouch, jump, draw or holster, or start the Brand;
-a dash or roll under way stops pushing (a knock and the Brand still carry),
-the legs stop at once (`Momentum`), and the guns can't aim, fire or reload
-(`Gun`, `LongGun`). A slow scales walking and running only; a dash and a
+can't dash, roll, slide, crouch, jump, draw or holster; a dash or roll
+under way stops pushing (a knock and the Brand still carry), the legs stop
+at once (`Momentum`), and the guns can't aim or reload (`Gun`, `LongGun`).
+Attacks are buffered, not lost: a shot, Burst Fire, the long gun's
+signature or the Brand pressed during the stun goes off the moment it ends
+(`Stun.press`). A slow scales walking and running only; a dash and a
 roll keep their distance. Creatures go through `Shared/Util/NpcStatus.luau`
 in each AI's Heartbeat loop: stunned, they skip thinking and their frame,
 hold still and drop the move under way (no hit lands, holds on players let

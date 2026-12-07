@@ -44,6 +44,7 @@
 ]]
 
 local Brands = require(script.Parent.Parent.Tables.Brands)
+local Stun = require(script.Parent.Stun)
 
 local Brand = {}
 
@@ -231,15 +232,19 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 		character:SetAttribute("BrandHeld", held)
 	end
 
+	-- Stunned: the press waits for the stun to end (Stun.press).
+	local stunned = Stun.isOn(character)
+	local pressed = Stun.press(character, "BrandBuffered", held and not wasHeld, stunned)
+
 	local brand = Brand.of(character)
 	if brand == nil then
 		return nil
 	end
 
 	if
-		held
-		and not wasHeld
+		pressed
 		and not blocked
+		and not stunned
 		and Brand.cooldownLeft(character, now) <= 0
 		and not BLOCKED[humanoid:GetState()]
 	then
