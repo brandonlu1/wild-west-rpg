@@ -9,7 +9,9 @@
 	again, or a click. Each swing plays the pick swing with a pick in the hand
 	and sends MiningSwing (vein, good); the window moves after every swing.
 	The pips show the vein's good hits (its Hits attribute, shared by
-	everyone mining it). The bar closes when the vein breaks (BrokeAt), when
+	everyone mining it), as many as this player needs (Hard Rock needs one
+	fewer); Sure Swing widens the gold window (Shared/Progression/MiningSkills,
+	from the Player attributes the server sets). The bar closes when the vein breaks (BrokeAt), when
 	you walk LEAVE studs off, or on Close. The server checks and pays.
 
 	Architecture: the world (device side).
@@ -25,6 +27,7 @@ local UserInputService = game:GetService("UserInputService")
 local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
 local Config = require(ReplicatedStorage.Shared.Movement.Config)
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
+local MiningSkills = require(ReplicatedStorage.Shared.Progression.MiningSkills)
 local Net = require(ReplicatedStorage.Shared.Net)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local Ui = require(script.Parent.Parent.Ui)
@@ -39,9 +42,8 @@ MiningController.Needs = {}
 
 local TAG = "OreVein"
 local PERIOD = 1.3 -- seconds for the needle to cross the bar and come back
-local WINDOW = 0.2 -- the gold window's share of the bar
+local WINDOW = 0.2 -- the gold window's share of the bar, before Sure Swing
 local SWING_SECONDS = 0.75 -- the server's pace limit
-local GOOD_HITS = 3 -- the server's count, shown as pips
 local LEAVE = 16 -- studs from the vein before the bar closes
 local BAR_WIDTH = 320
 
@@ -55,6 +57,7 @@ type Open = {
 	pips: { Frame },
 	verdict: TextLabel,
 	windowAt: number,
+	windowShare: number, -- the gold window's share of the bar (Sure Swing widens it)
 	startedAt: number,
 	lastSwing: number,
 	pick: Model?,
@@ -86,7 +89,7 @@ local function needleShare(state: Open): number
 end
 
 local function moveWindow(state: Open)
-	state.windowAt = math.random() * (1 - WINDOW)
+	state.windowAt = math.random() * (1 - state.windowShare)
 	state.window.Position = UDim2.fromScale(state.windowAt, 0)
 end
 
@@ -169,12 +172,18 @@ local function swing()
 	end
 	state.lastSwing = now
 	local at = needleShare(state)
-	local good = at >= state.windowAt and at <= state.windowAt + WINDOW
+	local good = at >= state.windowAt and at <= state.windowAt + state.windowShare
 	Net.send("MiningSwing", state.vein, good)
 	playSwing()
 	state.verdict.Text = if good then "Good!" else "Missed"
 	state.verdict.TextColor3 = if good then C.heal else C.ember
 	moveWindow(state)
+end
+
+-- One of the swinger's Mining tree bonuses, set by the server (MiningSkills).
+local function bonus(attribute: string): number
+	local value = player:GetAttribute(attribute)
+	return if typeof(value) == "number" then value else 0
 end
 
 local function build(vein: Model): Open
@@ -216,13 +225,15 @@ local function build(vein: Model): Open
 	local bar = frame({ Position = UDim2.fromOffset(20, 44), Size = UDim2.fromOffset(BAR_WIDTH, 20), BackgroundColor3 = C.inkSoft, ClipsDescendants = true })
 	corner(bar)
 	bar.Parent = panel
-	local window = frame({ Size = UDim2.fromScale(WINDOW, 1), BackgroundColor3 = C.sun })
+	local windowShare = MiningSkills.window(WINDOW, bonus(MiningSkills.WINDOW_ATTRIBUTE))
+	local window = frame({ Size = UDim2.fromScale(windowShare, 1), BackgroundColor3 = C.sun })
 	window.Parent = bar
 	local needle = frame({ AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = C.textOnInk })
 	needle.Parent = bar
 
 	local pips = {}
-	for k = 1, GOOD_HITS do
+	local oreId = if typeof(ore) == "string" then ore else ""
+	for k = 1, MiningSkills.goodHits(oreId, bonus(MiningSkills.FEWER_ATTRIBUTE)) do
 		local pip = frame({ Position = UDim2.fromOffset(20 + (k - 1) * 22, 72), Size = UDim2.fromOffset(16, 8), BackgroundColor3 = C.inkSoft })
 		corner(pip)
 		pip.Parent = panel
@@ -263,6 +274,7 @@ local function build(vein: Model): Open
 		pips = pips,
 		verdict = verdict,
 		windowAt = 0,
+		windowShare = windowShare,
 		startedAt = os.clock(),
 		lastSwing = 0,
 		pick = holdPick(),

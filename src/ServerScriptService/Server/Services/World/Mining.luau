@@ -13,10 +13,17 @@
 	Swings: the prompt opens the timing bar on the swinger's device
 	(MiningController), which sends MiningSwing (vein, good) per swing. The
 	server checks reach, pace (one swing per SWING_SECONDS) and that the vein
-	is whole; GOOD_HITS good swings break it and the ore goes into the bag
+	is whole; the swinger's good hits (Shared/Progression/MiningSkills: 3, one
+	fewer with Hard Rock) break it and the ore goes into the bag
 	(Inventory.grant; a full bag keeps it in overflow) with a kill's worth of
 	XP (Experience.award "mining", design p4) and Mining XP (Professions). A broken vein hides,
 	sets BrokeAt, and grows back after its ore's regrow time.
+
+	Mining tree (T34, the approved skill tree page): Hard Rock and Rich Seams
+	(one more ore) are decided here; Sure Swing widens the timing window on the
+	swinger's device, which judges the timing (a cheat-proof timing is a later
+	mining rework). The server puts the swinger's bonuses on the Player
+	(MiningSkills attributes) so the device draws the same window and pips.
 
 	Needs the cave carved first: tools/terrain/caves.luau leaves the floor
 	height on Workspace.Caves.<key> (attribute Floor). Without it a cave gets
@@ -32,15 +39,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
+local MiningSkills = require(ReplicatedStorage.Shared.Progression.MiningSkills)
 local Net = require(ReplicatedStorage.Shared.Net)
 local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 
 local Mining = {}
 
-Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions" }
+Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions", "Skills", "Saves" }
 
 local TAG = "OreVein"
-local GOOD_HITS = 3
 local SWING_SECONDS = 0.75 -- the fastest anyone may swing; the pick's hit lands 0.6 s into its clip
 local REACH = 14 -- studs from a player's root to a vein's middle
 local WALL_PROBE = 4 -- studs over the floor the ray to the wall runs
@@ -143,9 +150,12 @@ local function regrow(vein: Vein)
 	vein.model:SetAttribute("BrokeAt", nil)
 end
 
-local function crack(vein: Vein, player: Player)
+local function crack(vein: Vein, player: Player, needed: number)
 	local info = ORES[vein.ore]
 	local count = roll:NextInteger(info.yield[1], info.yield[2])
+	if MiningSkills.extraOre(services.Skills.statBonus(player, "extraOreChance"), roll:NextNumber()) then
+		count += 1 -- Rich Seams
+	end
 	local result, err = services.Inventory.grant(player, vein.ore, count, "mining")
 	if not result then
 		-- Not granted (overflow full, save not in): the vein stays whole; the next good swing tries again.
@@ -154,7 +164,7 @@ local function crack(vein: Vein, player: Player)
 		elseif err ~= "not loaded" then
 			warn(string.format("Mining: %s's %d %s not granted: %s", player.Name, count, vein.ore, tostring(err)))
 		end
-		vein.hits = GOOD_HITS - 1
+		vein.hits = needed - 1
 		vein.model:SetAttribute("Hits", vein.hits)
 		return
 	end
@@ -201,8 +211,9 @@ local function onSwing(player: Player, model: any, good: any)
 	end
 	vein.hits += 1
 	vein.model:SetAttribute("Hits", vein.hits)
-	if vein.hits >= GOOD_HITS then
-		crack(vein, player)
+	local needed = MiningSkills.goodHits(vein.ore, services.Skills.statBonus(player, "fewerSwings"))
+	if vein.hits >= needed then
+		crack(vein, player, needed)
 	end
 end
 
@@ -248,8 +259,22 @@ local function lineCave(key: string, cave: WorldMap.Cave)
 	end
 end
 
+-- The swinger's Mining tree bonuses, for their device's bar and pips (0 is no attribute).
+local function publish(player: Player)
+	for attribute, stat in { [MiningSkills.WINDOW_ATTRIBUTE] = "swingWindow", [MiningSkills.FEWER_ATTRIBUTE] = "fewerSwings" } do
+		local bonus = services.Skills.statBonus(player, stat)
+		local stored = if bonus ~= 0 then bonus else nil
+		if player:GetAttribute(attribute) ~= stored then
+			player:SetAttribute(attribute, stored)
+		end
+	end
+end
+
 function Mining.init(registry)
 	services = registry
+	-- Skills' load hook registers first (Needs), so the build is in.
+	services.Saves.onLoaded(publish)
+	services.Skills.onChanged(publish)
 end
 
 function Mining.start()
