@@ -207,7 +207,7 @@ local function onLongFire(
 		size *= 1.35
 	end
 	-- The pellets fly within a few degrees of each other: the first one's path stands for all.
-	local path = { at = barrel, to = Ballistics.flightEnd(barrel, velocities[1], fired), except = player }
+	local path = { at = barrel, to = Ballistics.flightEnd(barrel, velocities[1], gun), except = player }
 	Net.toNear("Results", path, {
 		kind = "shot",
 		gun = spec.key,

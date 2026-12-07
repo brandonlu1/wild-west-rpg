@@ -210,7 +210,7 @@ local function shoot(user: User, root: BasePart, brand: Brands.Brand, shot: numb
 	-- this adds a tracer to each target a shot really reached. A player's
 	-- names the player; an NPC's sends its model.
 	if #reached > 0 then
-		Net.toNear("Results", { at = origin, also = { user.player } }, {
+		Net.toNear("Results", { at = origin, also = user.player }, {
 			kind = "brandShot",
 			shooter = if user.player then user.player.UserId else nil,
 			model = if user.player then nil else user.model,

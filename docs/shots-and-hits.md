@@ -33,7 +33,8 @@ or impact past reach draws nothing a watcher could see (health bars stop at
 160 studs). A player is measured from their character's root (or their
 ReplicationFocus, if set); one with no character yet, such as a player
 still joining, is told everything. When everyone is in reach it is one
-send to all, as before. Test: `NetReach_Test`.
+send to all. `Results` is marked `onlyNear` in `Net/Remotes`, so `Net.toAll`
+refuses it. Test: `NetReach_Test`.
 
 The server never takes a hit from a client, only where it was aiming.
 Damage is the gun's (`Tables/Guns.luau`) at point blank, falling in a

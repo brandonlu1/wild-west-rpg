@@ -7,6 +7,7 @@ return function(t)
 	local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 	local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 	local Reach = require(ReplicatedStorage.Shared.Net.Reach)
+	local Remotes = require(ReplicatedStorage.Shared.Net.Remotes)
 	local expect = t.expect
 
 	local RADIUS = 1024
@@ -52,22 +53,21 @@ return function(t)
 		expect.falsy(Reach.includes(shotAtRanch, "townsman", town + at(20), RADIUS))
 	end)
 
-	t.test("players in also always get it, however far (a sniper's own hit)", function()
-		local hit = { at = at(5000), also = { "sniper", "spotter" } }
+	t.test("the shooter always gets their own hit, however far (a sniper)", function()
+		local hit = { at = at(5000), also = "sniper" }
 		expect.truthy(Reach.includes(hit, "sniper", ORIGIN, RADIUS))
-		expect.truthy(Reach.includes(hit, "spotter", at(-9000), RADIUS))
 		expect.falsy(Reach.includes(hit, "bystander by the sniper", at(5), RADIUS))
 		expect.truthy(Reach.includes(hit, "bystander by the target", at(5005), RADIUS))
 	end)
 
-	t.test("an absent shooter or target changes nothing", function()
-		local hit = { at = ORIGIN, also = { nil } } -- an NPC's shot: no player shooter
+	t.test("no player shooter (an NPC's) changes nothing", function()
+		local hit = { at = ORIGIN, also = nil }
 		expect.truthy(Reach.includes(hit, "close", at(10), RADIUS))
 		expect.falsy(Reach.includes(hit, "far", at(RADIUS * 2), RADIUS))
 	end)
 
 	t.test("the excepted player is never sent it, even standing on it", function()
-		local shot = { at = ORIGIN, to = RIFLE_FLIGHT, except = "shooter", also = { "shooter" } }
+		local shot = { at = ORIGIN, to = RIFLE_FLIGHT, except = "shooter", also = "shooter" }
 		expect.falsy(Reach.includes(shot, "shooter", ORIGIN, RADIUS))
 		expect.truthy(Reach.includes(shot, "partner", at(2), RADIUS))
 	end)
@@ -81,6 +81,10 @@ return function(t)
 		expect.near(stop.Y, -0.5 * gun.bulletDrop * life * life, 1e-6)
 		local shot = { at = ORIGIN, to = stop }
 		expect.truthy(Reach.includes(shot, "downrange", stop + at(RADIUS - 20), RADIUS))
+	end)
+
+	t.test("Results is only ever sent near (Net.toAll refuses it)", function()
+		expect.equal(Remotes.Results.onlyNear, true)
 	end)
 
 	t.test("a player with no spot yet (joining mid-fight) gets everything", function()

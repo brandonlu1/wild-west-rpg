@@ -24,16 +24,13 @@ local POINT_PATH = 1e-6 -- squared studs: a path shorter than this is measured a
 export type Near = {
 	at: Vector3, -- where it happens, or where its path starts
 	to: Vector3?, -- where its path ends
-	also: { Player }?,
+	also: Player?,
 	except: Player?,
 }
 
 -- Studs from `spot` to the segment from `at` to `to` (just `at` when there is no `to`).
 function Reach.distance(spot: Vector3, at: Vector3, to: Vector3?): number
-	if to == nil then
-		return (spot - at).Magnitude
-	end
-	local path = to - at
+	local path = (to or at) - at
 	local length2 = path:Dot(path)
 	if length2 < POINT_PATH then
 		return (spot - at).Magnitude
@@ -47,7 +44,7 @@ function Reach.includes(near: Near, who: Player, spot: Vector3?, radius: number)
 	if who == near.except then
 		return false
 	end
-	if near.also and table.find(near.also, who) then
+	if who == near.also then
 		return true
 	end
 	return spot == nil or Reach.distance(spot, near.at, near.to) <= radius

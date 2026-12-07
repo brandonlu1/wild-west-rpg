@@ -8,8 +8,7 @@
 	  Net.onInvoke(name, fn(player, ...))  answer a client's RemoteFunction call; flood-limited.
 	                                       A limited call returns nil, so clients treat nil as "refused".
 	  Net.toPlayer(name, player, ...)      send to one player
-	  Net.toAll(name, ...)                 send to everyone
-	  Net.toAllExcept(name, player, ...)   send to everyone but one player
+	  Net.toAll(name, ...)                 send to everyone (not a remote marked onlyNear)
 	  Net.toNear(name, near, ...)          send to the players within reach of a point or a
 	                                       path (Net/Reach), plus near.also, minus near.except
 
@@ -196,19 +195,10 @@ end
 
 function Net.toAll(name: string, ...: any)
 	assert(isServer, "Net.toAll is server only")
-	assert(specFor(name).from ~= "client", `Net: {name} is sent by clients, not by the server`)
+	local spec = specFor(name)
+	assert(spec.from ~= "client", `Net: {name} is sent by clients, not by the server`)
+	assert(not spec.onlyNear, `Net: {name} is marked onlyNear; send it with Net.toNear`)
 	remoteFor(name):FireAllClients(...)
-end
-
-function Net.toAllExcept(name: string, except: Player, ...: any)
-	assert(isServer, "Net.toAllExcept is server only")
-	assert(specFor(name).from ~= "client", `Net: {name} is sent by clients, not by the server`)
-	local remote = remoteFor(name)
-	for _, player in Players:GetPlayers() do
-		if player ~= except then
-			remote:FireClient(player, ...)
-		end
-	end
 end
 
 -- Where a player's device sees from, as Roblox streams around it; nil while
@@ -241,7 +231,7 @@ function Net.toNear(name: string, near: Reach.Near, ...: any)
 		end
 	end
 	if #audience == #players then
-		remote:FireAllClients(...) -- everyone is in reach: one send, as before
+		remote:FireAllClients(...) -- everyone is in reach: one send
 		return
 	end
 	for _, player in audience do

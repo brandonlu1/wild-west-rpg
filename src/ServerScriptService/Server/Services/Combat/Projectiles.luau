@@ -161,7 +161,7 @@ local function step(bullet: Bullet, dt: number): boolean
 		else
 			Net.toNear(
 				"Results",
-				{ at = result.Position, also = { bullet.shooter } },
+				{ at = result.Position, also = bullet.shooter },
 				{ kind = "impact", position = result.Position, normal = result.Normal }
 			)
 		end

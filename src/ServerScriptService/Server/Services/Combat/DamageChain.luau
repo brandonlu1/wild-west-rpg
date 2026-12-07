@@ -144,7 +144,7 @@ function DamageChain.effectTick(target: any, effect: string, amount: number, by:
 		return
 	end
 	local health = land(target, DamageChain.EFFECT_ZONE, amount, by)
-	Net.toNear("Results", { at = target.root.Position, also = { by } }, {
+	Net.toNear("Results", { at = target.root.Position, also = by }, {
 		kind = "tick",
 		target = target.model,
 		effect = effect,
@@ -196,7 +196,7 @@ function DamageChain.hit(hit: {
 		end
 	end
 
-	Net.toNear("Results", { at = hit.position, also = { hit.shooter } }, {
+	Net.toNear("Results", { at = hit.position, also = hit.shooter }, {
 		kind = "hit",
 		target = target.model,
 		damage = amount,
