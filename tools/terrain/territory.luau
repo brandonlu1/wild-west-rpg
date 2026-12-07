@@ -1443,7 +1443,7 @@ local function props()
 					end
 				end
 				if n % 60 == 0 then
-					task.wait()
+					breathe()
 				end
 			end
 		end
@@ -1469,13 +1469,18 @@ local function props()
 		rockSize[kind] = math.sqrt(size.X ^ 2 + size.Z ^ 2) / 2
 	end
 
+	-- the old baseplate's area stays clear only while its hand-placed props are in the world (parked in
+	-- ServerStorage since 2026-12-04, the new recipe fills it like the rest of its biome)
+	local oldInWorld = workspace:FindFirstChild("DesertRocks") or workspace:FindFirstChild("DesertPlants")
+		or workspace:FindFirstChild("DesertTrees")
+
 	-- may this spot take a prop of radius r? (cheap tests first)
 	local function open(x, z, r, inOld)
 		local d = math.min(x - X0, X0 + SIZE - x, z - Z0, Z0 + SIZE - z)
 		if d < 420 then
 			return skip("the edge ridge")
 		end
-		if not inOld and math.abs(x) < OLD and math.abs(z) < OLD then
+		if oldInWorld and not inOld and math.abs(x) < OLD and math.abs(z) < OLD then
 			return skip("old baseplate area")
 		end
 		local town = TownGround.near(x, z, r + 40, WorldMap.Towns)
@@ -1508,7 +1513,7 @@ local function props()
 	local function tick()
 		placed += 1
 		if placed % 50 == 0 then
-			task.wait()
+			breathe()
 		end
 	end
 
@@ -1665,7 +1670,7 @@ local function props()
 				end
 			end
 		end
-		task.wait()
+		breathe()
 	end
 	for _, lakeName in { "silver", "tarn" } do
 		local lake = LAKES[lakeName]
@@ -1759,7 +1764,7 @@ local function props()
 			end
 		end
 		workspace:SetAttribute("TerritoryProgress", 0.12 + 0.88 * (cj + 1) / NCH)
-		task.wait()
+		breathe()
 	end
 
 	local TRIS = { Saguaro = 3648, SaguaroYoung = 648, BarrelCactus = 1692, SageBush = 1847, DryBrush = 3350, GrassTuft = 504, JoshuaTree = 3018, Cottonwood = 4436 }
@@ -1781,6 +1786,7 @@ local function props()
 		if #stuck > 0 then " (still wet: " .. table.concat(stuck, ", ") .. ")" else "",
 		total, table.concat(lines, ", "), tris / 1e6, table.concat(why, ", ")))
 	workspace:SetAttribute("TerritoryProgress", 1)
+	return workspace:GetAttribute("TerritoryReport")
 end
 
 -- ---------------------------------------------------------------- preview
@@ -1942,6 +1948,9 @@ end
 
 if _G.TerritoryProps then
 	_G.TerritoryProps = nil
+	if NO_YIELD then -- a driver from outside: straight through (a yielding Edit-mode thread may never resume)
+		return props()
+	end
 	task.spawn(props)
 	return "territory props job started"
 end
