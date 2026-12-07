@@ -2,7 +2,7 @@
 	run_case: runs one dev/Tests/Cases module under Lune, outside Studio, for
 	cases that need no running game (plain rules; simple Instances work too).
 	`game:GetService` maps ReplicatedStorage and ServerScriptService to src/;
-	Players, Workspace and RunService are stand-ins. Same t.test / t.expect as
+	Players, Workspace, RunService and CollectionService (AddTag, GetTagged) are stand-ins. Same t.test / t.expect as
 	dev/Tests/RunUnitTest (both use dev/Tests/Expect), so a case passes here
 	and in Studio alike.
 
@@ -91,6 +91,17 @@ end
 
 local Players = { PlayerRemoving = { Connect = function() end } }
 local Workspace = roblox.Instance.new("Folder")
+-- Tags live here only; a case adds them with AddTag and code reads them with GetTagged.
+local tagged = {}
+local CollectionService = {
+	AddTag = function(_, instance, tag)
+		tagged[tag] = tagged[tag] or {}
+		table.insert(tagged[tag], instance)
+	end,
+	GetTagged = function(_, tag)
+		return table.clone(tagged[tag] or {})
+	end,
+}
 local RunService = { IsStudio = function() return true end, IsServer = function() return true end, IsClient = function() return false end }
 local game = {
 	GetService = function(_, name)
@@ -100,12 +111,43 @@ local game = {
 			return Players
 		elseif name == "Workspace" then
 			return Workspace
+		elseif name == "CollectionService" then
+			return CollectionService
 		elseif name == "RunService" then
 			return RunService -- Shared/Movement reads it at load
 		end
 		error("harness has no service " .. name)
 	end,
 }
+
+-- Lune makes a new EnumItem on every lookup, but Roblox has one of each and
+-- code keys tables by them (Movement's state sets): hand out one per item.
+local function stableEnumType(real)
+	local items = {}
+	return setmetatable({}, {
+		__index = function(_, key)
+			local item = items[key]
+			if item ~= nil then
+				return item
+			end
+			item = real[key]
+			if type(item) == "function" then
+				return function(_, ...)
+					return item(real, ...)
+				end
+			end
+			items[key] = item
+			return item
+		end,
+	})
+end
+local enumTypes = {}
+local Enum = setmetatable({}, {
+	__index = function(_, name)
+		enumTypes[name] = enumTypes[name] or stableEnumType(roblox.Enum[name])
+		return enumTypes[name]
+	end,
+})
 
 local function req(target)
 	if type(target) == "table" and target.__path then
@@ -132,7 +174,7 @@ loadModule = function(path)
 		Rect = roblox.Rect,
 		CFrame = RobloxCFrame,
 		Color3 = roblox.Color3,
-		Enum = roblox.Enum,
+		Enum = Enum,
 		task = task,
 		warn = function(...) print("[warn]", ...) end,
 	}

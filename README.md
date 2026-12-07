@@ -402,10 +402,27 @@ puddles (damage kinds "venom" and "fire") go through it.
 | A rattlesnake's bite or lunge (`Npc/Snakes`) | 1 stack of Poison |
 | Wolves hanging on (`Npc/Canines`), a tarantula clinging (`Npc/Tarantulas`) | a held Slow while attached; the strongest counts |
 
-Stun and burning have no source yet. Not built: movement and weapons
-honouring `Stunned` (a stun only roots a player today), creature AIs
-honouring `SpeedScale`/`Stunned`, icons and coloured tick numbers.
-Tests: `dev/Tests/Cases/Armor_Test`, `Status_Test`.
+**Who obeys them.** A stunned player (`Shared/Movement/Stun.luau`, read
+inside the simulation so the predicting client blocks the same frames)
+can't dash, roll, slide, crouch, jump, draw or holster (a dash or roll
+already under way finishes at full speed), the legs stop at once
+(`Momentum`), and the guns can't aim or reload (`Gun`, `LongGun`).
+Attacks are buffered, not lost: a shot, Burst Fire, the long gun's
+signature or the Brand pressed during the stun goes off the moment it ends
+(`Stun.press`). A slow scales walking and running only; a dash and a
+roll keep their distance. Creatures go through `Shared/Util/NpcStatus.luau`
+in each AI's Heartbeat loop: stunned, they skip thinking and their frame,
+hold still and drop the move under way (no hit lands, holds on players let
+go); slowed, the walk the AI asks for is scaled and attack cooldowns
+stretch, while pounces, leaps and charges keep their speed so devices'
+timelines stay in step.
+
+Stun and burning have no source yet, nor any slow on a creature. **Testing
+in Studio:** in Play, set Workspace's `DevStatus` attribute to an effect
+name (`Stun`, `Slow`, `Poison`, `Burning`) to put it on every creature
+within 40 studs of a player, or `DevStatusSelf` to put it on every player
+(each clears itself). Not built: icons and coloured tick numbers. Tests:
+`dev/Tests/Cases/Armor_Test`, `Status_Test`, `Stun_Test`, `NpcStatus_Test`.
 
 ## Brands (the ultimate)
 
@@ -618,6 +635,10 @@ Nothing else changes. Draw images white where a state should tint them, at
 `Skin.icons` (a Brand's icon is keyed by its name). `art/ui/` holds the
 review screenshots, including a test with two rows swapped to images.
 
+Touch devices play in landscape only, either side up (`ScreenOrientation`
+in `default.project.json` and `Main.client.luau`). Design and check phone
+layouts in landscape.
+
 The fight HUD is the `Hud` controller: the hotbar row along the bottom and
 your health bar (top left on phones). Other controllers add their own slot
 with `controllers.Hud.slot(id, { name, icon, key, order, action })` from
@@ -791,16 +812,16 @@ Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. Backend 
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining** and **Crafting**. Also the levels the loadout slots open at |
+| Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining**, plus the trades **Gunsmithing**, **Leatherworking** and **Apothecary**. Also the levels the loadout slots open at |
 | Rules | `Shared/Progression/SkillRules` | Points, gates, buying and undo, slots, respec and save repair, as plain functions (tests: `SkillRules_Test`) |
 | Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents, the Player attribute `Augments`, and hooks for the systems the skills change |
-| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and Crafting levels 1 to 20, from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row |
+| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and the three trades, levels 1 to 20 from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row. Stations are parts or models tagged `ClaimBoard`, `GunsmithBench`, `TailorTable` or `DoctorCounter`; the Player attribute `Working` names the profession being worked |
 
 Rules it keeps:
 
 - **Points.**
   - One a player level from level 2, plus up to 3 story milestones, gives 32 at level 30. Combat and Body share this pool.
-  - Mining and Crafting points come from their profession levels: one a level from level 2.
+  - Mining and each trade get points from their own level (one a level from level 2), spent **only at their station** (within 12 studs of a tagged station in Workspace); a respec refunds anywhere. An old single Crafting entry is dropped (no one could level it). Until the stations are placed, those points wait.
 - **Gates.**
   - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
   - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
@@ -824,12 +845,16 @@ services.Skills.grantMilestone(player, "act1_end")
 services.Skills.grantRespecToken(player)          -- from the respec product's receipt
 services.Professions.award(player, "mining", 20)  -- levels gained, or nil, "not loaded"
 services.Professions.level(player, "mining")
+services.Professions.atStation(player, "gunsmithing") -- within reach of a tagged bench
+services.Professions.markWorking(player, "mining")    -- the HUD badge swaps (Player attribute Working)
+services.Skills.openStation(player, "gunsmithing")    -- a station screen opens: level, free points, tree rows; starts its undo window
 ```
 
 **Not built yet:**
 - [ ] Body stats in movement, health and aim, plus +2 max health a level
 - [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
-- [ ] Mining tree effects in Mining; Crafting XP and its tree once crafting exists
+- [ ] Mining tree effects in Mining; the trades' XP and effects once crafting exists
+- [ ] The stations in the world and their screens (claim boards, benches, tables, counters)
 - [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
 - [ ] The respec product, and the fifth-slot pass via a Passes service (Robux items need the user's go)
 - [ ] The Skills tab and the skill bar (UI on hold)
@@ -1115,6 +1140,17 @@ Checked in Studio Edit (2026-12-01) on three bodies: the standard rig, the
 owner's avatar (a 0.8-stud-tall bundle foot, a taller waist) and a slim
 scaled rig. Every piece lands on its part, the belt and boots follow each
 size, and a test hat on HatAttachment was hidden. Not yet seen in Play.
+
+## Townsfolk
+
+Town NPCs are R6 bodies built on the server by `Shared/Avatar/NpcBody`
+(drawn Shirt and Pants, a face, a few welded 3D pieces: hats, hair, gear) and
+placed by `Server/Services/Npc/Townsfolk`; each model carries the tag
+`TownNpc.TAG` and streams in whole. Each device hides a townsperson's 3D
+pieces (marked `TownNpc.PIECE` by NpcBody) and their shadows past
+`NpcLod.FAR` studs from its camera and brings them back within
+`FAR - BAND`, checked every `NpcLod.TICK` seconds (client `TownsfolkLod`).
+Test: `NpcLod_Test`.
 
 ## Horses and caravans
 

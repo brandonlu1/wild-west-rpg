@@ -25,7 +25,9 @@
 	  ReloadAt    time() the reload under way began (nil when none)
 	  Loaded      rounds in the magazine (nil: full, as on spawn)
 	  Stunned     true while stunned (server, StatusEffects): no aiming,
-	              firing or reloading, and a reload under way stops
+	              firing or reloading, and a reload under way stops; a shot
+	              or Burst Fire pressed meanwhile goes off as it ends (Stun)
+	  FireBuffered, BurstBuffered  that press, kept through the stun
 
 	  BurstHeld  was the burst input down last frame
 	  BurstAt    time() the last Burst Fire began
@@ -46,6 +48,7 @@
 
 local Config = require(script.Parent.Config)
 local Magazine = require(script.Parent.Magazine)
+local Stun = require(script.Parent.Stun)
 local Guns = require(script.Parent.Parent.Tables.Guns)
 
 local Gun = {}
@@ -195,7 +198,8 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 		character:SetAttribute("BurstHeld", burstHeld)
 	end
 	local burstShots = Magazine.paidShots(loaded, #Config.BurstFire.shotsAt, 1)
-	if burstHeld and not burstWasHeld and not blocked and Config.Clips.burst ~= nil and burstShots > 0 then
+	local burstPressed = Stun.press(character, "BurstBuffered", burstHeld and not burstWasHeld, stunned)
+	if burstPressed and not blocked and Config.Clips.burst ~= nil and burstShots > 0 then
 		local lastBurst = Gun.burstAt(character)
 		local lastShot = Gun.firedAt(character)
 		if
@@ -220,7 +224,8 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 		character:SetAttribute("FireHeld", held)
 	end
 	local cost = Gun.bulletsPerShot()
-	if held and not wasHeld and not blocked and loaded >= cost then
+	local firePressed = Stun.press(character, "FireBuffered", held and not wasHeld, stunned)
+	if firePressed and not blocked and loaded >= cost then
 		local firedAt = Gun.firedAt(character)
 		if firedAt == nil or now - firedAt >= Gun.shotInterval(gun) then
 			character:SetAttribute("FireAt", now)

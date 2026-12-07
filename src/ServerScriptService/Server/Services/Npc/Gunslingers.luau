@@ -38,6 +38,10 @@
 	player's simulation does (Armed, Aiming, FireAt, ReloadAt, Sprinting,
 	RollStart, RollDir, Strafe) and Shared.Movement.Animate.step plays the clips.
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still with its
+	gun down and its roll or Brand under way stops (a reload carries on);
+	slowed, it walks slower and shoots, rolls and Brands less often.
+
 	Knocked out (Entities), it vanishes and comes back at a fresh spot after
 	RESPAWN seconds. To take them out: set COUNT to 0.
 
@@ -59,6 +63,7 @@ local Dress = require(ReplicatedStorage.Shared.Avatar.Dress)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
@@ -144,6 +149,7 @@ type Npc = {
 	down: boolean, -- knocked out (hidden, not thinking)
 	original: { [Instance]: number },
 	broken: boolean, -- Animate errored once; it's not tried again
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 local services -- every other service, by name (set in init)
@@ -349,7 +355,7 @@ local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: R
 		return false
 	end
 	npc.branding = true
-	npc.nextBrand = now + Brands.seconds(brand) + between(BRAND_GAP)
+	npc.nextBrand = now + NpcStatus.cooldown(npc.model, Brands.seconds(brand) + between(BRAND_GAP))
 	npc.humanoid:Move(Vector3.zero)
 	npc.model:SetAttribute("Aiming", false)
 	npc.model:SetAttribute("Sprinting", false)
@@ -366,6 +372,16 @@ local function endBrand(npc: Npc)
 	npc.push.Enabled = false
 	npc.push.MaxAxesForce = Vector3.new(Config.Dash.maxForce, 0, Config.Dash.maxForce)
 	Movement.GunProp.show(npc.model, true)
+end
+
+-- The Brand cut short (knocked out or stunned): clearing BrandStart stops its
+-- shots (BrandService) and its effects on every device.
+local function cutBrand(npc: Npc)
+	if npc.branding then
+		endBrand(npc)
+	end
+	npc.model:SetAttribute("BrandStart", nil)
+	npc.model:SetAttribute("BrandLock", nil)
 end
 
 -- Thinking (THINK seconds apart) -----------------------------------------
@@ -449,7 +465,7 @@ local function think(npc: Npc, now: number, params: RaycastParams)
 			local ahead = if toward.Magnitude > 1e-3 then toward.Unit else npc.root.CFrame.LookVector
 			local direction = (Vector3.new(-ahead.Z, 0, ahead.X) * npc.side + ahead * roll:NextNumber(-0.4, 0.2)).Unit
 			startRoll(npc, now, direction)
-			npc.nextRoll = now + between(ROLL_GAP)
+			npc.nextRoll = now + NpcStatus.cooldown(npc.model, between(ROLL_GAP))
 			return
 		end
 		npc.nextRoll = now + 0.5
@@ -473,12 +489,12 @@ local function think(npc: Npc, now: number, params: RaycastParams)
 			and canSee(eye, targetRoot.Position + Vector3.new(0, AIM_HEIGHT, 0), params)
 		then
 			fire(npc, now, targetRoot)
-			npc.nextShot = now + between(SHOT_GAP)
+			npc.nextShot = now + NpcStatus.cooldown(npc.model, between(SHOT_GAP))
 		end
 	end
 end
 
--- Every frame: the Brand's or the roll's push, turning to face the target, animation.
+-- Every frame: the Brand's or the roll's push, turning to face the target.
 local function frame(npc: Npc, now: number, dt: number)
 	-- The Brand, while one is under way: the players' own step turns the body
 	-- and says what the push should hold, which here also holds it in the air.
@@ -509,14 +525,35 @@ local function frame(npc: Npc, now: number, dt: number)
 	else
 		NpcTurn.toward(npc.root, nil, TURN_RATE, dt)
 	end
+end
 
-	if not npc.broken then
-		local ok, problem = pcall(Animate.step, npc.rig, now, dt)
-		if not ok then
-			npc.broken = true
-			warn("[Gunslingers] animation stopped for " .. npc.model.Name .. ": " .. tostring(problem))
-		end
+-- Every frame, stunned too: left unstepped, the last clip (a strafe, a run)
+-- would loop on in place.
+local function animate(npc: Npc, now: number, dt: number)
+	if npc.broken then
+		return
 	end
+	local ok, problem = pcall(Animate.step, npc.rig, now, dt)
+	if not ok then
+		npc.broken = true
+		warn("[Gunslingers] animation stopped for " .. npc.model.Name .. ": " .. tostring(problem))
+	end
+end
+
+-- A stun lands: a roll or Brand under way stops, the legs stop (Animate
+-- reads MoveDirection) and the gun comes down, as a stunned player's does.
+-- A reload carries on to its end.
+local function interrupt(npc: Npc, now: number)
+	if now < npc.rollUntil then
+		npc.model:SetAttribute("RollStart", nil) -- or Animate tumbles it on the spot
+	end
+	npc.rollUntil = now
+	npc.push.Enabled = false
+	if npc.branding then
+		cutBrand(npc)
+	end
+	npc.humanoid:Move(Vector3.zero)
+	npc.model:SetAttribute("Aiming", false)
 end
 
 -- Spawning -----------------------------------------------------------------
@@ -604,6 +641,7 @@ local function build(index: number)
 		down = false,
 		original = {},
 		broken = false,
+		status = NpcStatus.new(),
 	}
 	standAt(npc, randomSpot())
 
@@ -621,13 +659,8 @@ local function build(index: number)
 			npc.down = true
 			npc.target = nil
 			npc.push.Enabled = false
-			-- Knocked out in the middle of its Brand: it ends here (the effects
-			-- and the shots stop with BrandStart), and the body drops.
-			if npc.branding then
-				endBrand(npc)
-			end
-			model:SetAttribute("BrandStart", nil)
-			model:SetAttribute("BrandLock", nil)
+			-- Knocked out in the middle of its Brand: it ends here, and the body drops.
+			cutBrand(npc)
 			npc.humanoid:Move(Vector3.zero)
 			services.Entities.setTargetable(record, false)
 			task.wait(VANISH_AFTER)
@@ -678,12 +711,20 @@ function Gunslingers.start()
 			if npc.down or npc.model.Parent == nil then
 				continue
 			end
-			if now >= npc.nextThink then
-				npc.nextThink = now + THINK
-				params = params or clearParams()
-				think(npc, now, params :: RaycastParams)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+			if landed then
+				interrupt(npc, now)
 			end
-			frame(npc, now, dt)
+			if not stunned then
+				if now >= npc.nextThink then
+					npc.nextThink = now + THINK
+					params = params or clearParams()
+					think(npc, now, params :: RaycastParams)
+				end
+				frame(npc, now, dt)
+			end
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
+			animate(npc, now, dt)
 		end
 	end)
 end

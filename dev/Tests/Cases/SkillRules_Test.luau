@@ -9,8 +9,8 @@ return function(t)
 	local expect = t.expect
 	local nodes = SkillTrees.nodes
 
-	local function at(level, mining, crafting)
-		return { skill = level, mining = mining or 1, crafting = crafting or 1 }
+	local function at(level, mining, gunsmithing)
+		return { skill = level, mining = mining or 1, gunsmithing = gunsmithing or 1, leatherworking = 1, apothecary = 1 }
 	end
 
 	local function build(ranks)
@@ -53,7 +53,8 @@ return function(t)
 		end
 		expect.equal(select(1, SkillRules.points(b, "skill", at(30))), 32)
 		expect.equal(select(1, SkillRules.points(b, "mining", at(30, 6))), 5)
-		expect.equal(select(1, SkillRules.points(b, "crafting", at(30))), 0)
+		expect.equal(select(1, SkillRules.points(b, "gunsmithing", at(30, 1, 9))), 8)
+		expect.equal(select(1, SkillRules.points(b, "apothecary", at(30))), 0)
 	end)
 
 	t.test("combat and body share the skill pool", function()
@@ -148,7 +149,7 @@ return function(t)
 	t.test("respec: first free, then a token, then Robux; it refunds one tree and pays", function()
 		local b = build({ Jump = 2, DoubleJump = 1, SteadyHand = 2, SureSwing = 1 })
 		b.slots["1"] = "DoubleJump"
-		expect.equal(SkillRules.respec(b, "crafting"), "nothing to refund")
+		expect.equal(SkillRules.respec(b, "apothecary"), "nothing to refund")
 		expect.equal(SkillRules.respec(b, "nope"), "no such tree")
 		expect.equal(b.freeRespecUsed, false)
 		expect.equal(SkillRules.respec(b, "body"), nil)
@@ -163,6 +164,35 @@ return function(t)
 		expect.equal(SkillRules.respec(b, "combat"), nil)
 		expect.equal(b.respecTokens, 0)
 		expect.equal(b.ranks.SureSwing, 1)
+	end)
+
+	t.test("the three trades: their own trees, pools and gates", function()
+		for _, trade in { "gunsmithing", "leatherworking", "apothecary" } do
+			expect.equal(SkillTrees.trees[trade].pool, trade)
+			expect.equal(#SkillTrees.trees[trade].order, 7)
+		end
+		expect.equal(SkillRules.addRank(build(), "GunPartsI", at(30, 1, 1)), "not enough points")
+		expect.equal(SkillRules.addRank(build(), "GunPartsI", at(30, 1, 2)), nil)
+		expect.equal(SkillRules.addRank(build({ GunPartsI = 1 }), "GunPartsII", at(30, 1, 7)), "level too low")
+		expect.equal(SkillRules.addRank(build(), "GunPartsII", at(30, 1, 9)), "needs a skill")
+		local b = build({ GunPartsI = 1 })
+		expect.equal(SkillRules.addRank(b, "PatternsI", at(30, 1, 9)), "not enough points") -- leatherworking points are its own
+	end)
+
+	t.test("each trade's bonuses stay its own", function()
+		local b = build({ ThriftyBench = 1, ThriftyHides = 3, ThriftyHerbs = 2 })
+		expect.near(SkillRules.statBonus(b, "gunKeepMaterial"), 0.1)
+		expect.near(SkillRules.statBonus(b, "hideKeepMaterial"), 0.3)
+		expect.near(SkillRules.statBonus(b, "herbKeepMaterial"), 0.2)
+		expect.equal(SkillRules.statBonus(b, "keepMaterial"), 0)
+		local stats = {}
+		for _, node in nodes do
+			if node.effect and SkillTrees.trees[node.tree].pool ~= "skill" then
+				local owner = stats[node.effect.stat]
+				expect.truthy(owner == nil or owner == node.tree) -- no stat shared by two professions
+				stats[node.effect.stat] = node.tree
+			end
+		end
 	end)
 
 	t.test("stat bonuses sum owned stats and passives", function()
