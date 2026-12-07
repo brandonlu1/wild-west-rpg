@@ -25,6 +25,10 @@
 	Moving, every one faces the way it is going; stopped, it faces its
 	target (user 2026-12-02: they walked sideways and backwards).
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still, its bite,
+	pounce, dart or howl under way stops and a latch lets go; slowed, it runs
+	slower and bites, darts, pounces and howls less often.
+
 	Kinds, timings and points are Shared.Monsters.Canine; devices draw from
 	the same numbers (Client CanineRenderer). Players take damage through
 	DamageChain.hurtPlayer (their armor turns part); a ForceField blocks it.
@@ -39,6 +43,7 @@ local Workspace = game:GetService("Workspace")
 local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
@@ -112,6 +117,7 @@ type Npc = {
 	latchTick: number, -- next bite while latched
 	latchDash: any, -- the player's DashStart / RollStart as it latched (a change = broke free)
 	latchRoll: any,
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 local services
@@ -187,6 +193,9 @@ local function setState(npc: Npc, state: string, now: number)
 		-- the push lets go, or it would slide on forever)
 		npc.push.Enabled = false
 		npc.skid = nil
+		npc.landing = nil
+		npc.jawsAt = nil
+		npc.model:SetAttribute("PounceTo", nil)
 	end
 	npc.state = state
 	npc.stateAt = now
@@ -304,7 +313,7 @@ local function thinkCoyote(npc: Npc, now: number, targetRoot: BasePart)
 	end
 	if npc.mode == "dart" then
 		if distance <= kind.biteReach and now >= npc.nextBite then
-			npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+			npc.nextBite = now + NpcStatus.cooldown(npc.model, kind.bite.done + between(BITE_GAP))
 			setState(npc, "bite", now)
 			return
 		end
@@ -318,7 +327,7 @@ local function thinkCoyote(npc: Npc, now: number, targetRoot: BasePart)
 	if now >= npc.nextDart and not packDarting(npc) then
 		setMode(npc, "dart")
 		npc.modeUntil = now + 2.5
-		npc.nextDart = now + between(DART_GAP) + 2.5
+		npc.nextDart = now + NpcStatus.cooldown(npc.model, between(DART_GAP) + 2.5)
 		moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
 		return
 	end
@@ -360,7 +369,7 @@ local function latchOn(npc: Npc, now: number, player: Player)
 	away = if away.Magnitude > 1e-3 then away.Unit else -flat(npc.root.CFrame.LookVector).Unit
 	npc.latched = player
 	npc.latchSide = root.CFrame:VectorToObjectSpace(away)
-	npc.latchTick = now + kind.latch.tick
+	npc.latchTick = now + NpcStatus.cooldown(npc.model, kind.latch.tick)
 	npc.latchDash = character:GetAttribute("DashStart")
 	npc.latchRoll = character:GetAttribute("RollStart")
 	-- Carried along by the server (anchored, out of the player's way).
@@ -413,7 +422,7 @@ end
 -- Lunge: a pounce past the target, biting at leg height.
 local function lunge(npc: Npc, now: number, targetRoot: BasePart)
 	local kind = npc.kind
-	npc.nextPounce = now + kind.pounce.done + between(POUNCE_GAP)
+	npc.nextPounce = now + NpcStatus.cooldown(npc.model, kind.pounce.done + between(POUNCE_GAP))
 	npc.nextBite = math.max(npc.nextBite, now + kind.pounce.done)
 	npc.landing = nil
 	npc.skid = nil
@@ -426,7 +435,7 @@ end
 local function backOff(npc: Npc, now: number)
 	setMode(npc, "backoff")
 	npc.modeUntil = now + BACKOFF_FOR
-	npc.nextDart = math.max(npc.nextDart, now + BACKOFF_FOR + between(ATTACK_GAP))
+	npc.nextDart = math.max(npc.nextDart, now + NpcStatus.cooldown(npc.model, BACKOFF_FOR + between(ATTACK_GAP)))
 	local targetRoot = npc.target and livingRoot(npc.target :: Player)
 	if targetRoot then
 		local away = flat(npc.root.Position - targetRoot.Position)
@@ -444,7 +453,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 	local toward = flat(targetRoot.Position - position)
 	local distance = toward.Magnitude
 	if kind.howls and now >= npc.nextHowl then
-		npc.nextHowl = now + between(HOWL_GAP)
+		npc.nextHowl = now + NpcStatus.cooldown(npc.model, between(HOWL_GAP))
 		setState(npc, "howl", now)
 		return
 	end
@@ -454,7 +463,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 	-- Darting in: bite as soon as it is in reach.
 	if npc.mode == "dart" then
 		if distance <= kind.biteReach and now >= npc.nextBite then
-			npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+			npc.nextBite = now + NpcStatus.cooldown(npc.model, kind.bite.done + between(BITE_GAP))
 			setState(npc, "bite", now)
 			return
 		end
@@ -482,7 +491,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 	if now >= npc.nextDart and not packDarting(npc) then
 		setMode(npc, "dart")
 		npc.modeUntil = now + DART_FOR
-		npc.nextDart = now + DART_FOR + between(ATTACK_GAP)
+		npc.nextDart = now + NpcStatus.cooldown(npc.model, DART_FOR + between(ATTACK_GAP))
 		moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
 		return
 	end
@@ -651,10 +660,6 @@ local function frame(npc: Npc, now: number, dt: number)
 			end
 		end
 		if t >= p.done then
-			npc.landing = nil
-			npc.skid = nil
-			npc.jawsAt = nil
-			npc.model:SetAttribute("PounceTo", nil)
 			setState(npc, "roam", now)
 			backOff(npc, now)
 		end
@@ -675,7 +680,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		local base = Canine.latchBase(root.CFrame, npc.latchSide, kind, groundAt(root.Position, denCentre(npc.den).Y))
 		npc.root.CFrame = base * CFrame.new(0, kind.rootY, 0)
 		if now >= npc.latchTick then
-			npc.latchTick = now + kind.latch.tick
+			npc.latchTick = now + NpcStatus.cooldown(npc.model, kind.latch.tick)
 			hurt(player :: Player, damageOf(npc, now, kind.latchDamage or 0))
 		end
 	elseif npc.state == "howl" then
@@ -693,6 +698,15 @@ local function frame(npc: Npc, now: number, dt: number)
 			setState(npc, "roam", now)
 		end
 	end
+end
+
+-- A stun lands: the move under way stops and no hit of it lands.
+local function interrupt(npc: Npc, now: number)
+	if npc.mode == "dart" then
+		-- (a dart left on would keep the rest of the pack waiting its turn)
+		setMode(npc, if npc.kind.style == "coyote" then "circle" else "hold")
+	end
+	setState(npc, "roam", now) -- lets go of a latch (and its Slow) and of a pounce's push
 end
 
 -- Spawning ----------------------------------------------------------------
@@ -808,6 +822,7 @@ local function build(variant: string, den: string, index: number)
 		latchTick = 0,
 		latchDash = nil,
 		latchRoll = nil,
+		status = NpcStatus.new(),
 	}
 	setMode(npc, "wander")
 	standAt(npc, randomDenSpot(den, 0.6))
@@ -889,11 +904,18 @@ function Canines.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			if now >= npc.nextThink then
-				npc.nextThink = now + THINK
-				think(npc, now)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+			if landed then
+				interrupt(npc, now)
 			end
-			frame(npc, now, dt)
+			if not stunned then
+				if now >= npc.nextThink then
+					npc.nextThink = now + THINK
+					think(npc, now)
+				end
+				frame(npc, now, dt)
+			end
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 		end
 	end)
 end

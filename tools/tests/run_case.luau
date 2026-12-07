@@ -120,6 +120,35 @@ local game = {
 	end,
 }
 
+-- Lune makes a new EnumItem on every lookup, but Roblox has one of each and
+-- code keys tables by them (Movement's state sets): hand out one per item.
+local function stableEnumType(real)
+	local items = {}
+	return setmetatable({}, {
+		__index = function(_, key)
+			local item = items[key]
+			if item ~= nil then
+				return item
+			end
+			item = real[key]
+			if type(item) == "function" then
+				return function(_, ...)
+					return item(real, ...)
+				end
+			end
+			items[key] = item
+			return item
+		end,
+	})
+end
+local enumTypes = {}
+local Enum = setmetatable({}, {
+	__index = function(_, name)
+		enumTypes[name] = enumTypes[name] or stableEnumType(roblox.Enum[name])
+		return enumTypes[name]
+	end,
+})
+
 local function req(target)
 	if type(target) == "table" and target.__path then
 		return loadModule(target.__path)
@@ -145,7 +174,7 @@ loadModule = function(path)
 		Rect = roblox.Rect,
 		CFrame = RobloxCFrame,
 		Color3 = roblox.Color3,
-		Enum = roblox.Enum,
+		Enum = Enum,
 		task = task,
 		warn = function(...) print("[warn]", ...) end,
 	}

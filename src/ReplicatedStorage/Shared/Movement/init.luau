@@ -9,23 +9,25 @@
 	  Server  steps every player's character (that's what other players see)
 	  Client  steps only the local player's character (prediction)
 
-	Each step runs Sprint.step (is the sprint input held), Knock.step (a hit
-	that throws the character: it beats every move but the Brand and blocks
-	new ones while it lasts), Crouch.step (a
-	slide if moving fast, a crouch otherwise), then Roll.step and Dash.step
-	(each may ask for a push; the roll wins and blocks the dash, the dash
-	blocks the roll, and a slide blocks both), then Brand.step (the ultimate,
-	Q: it beats every other push and blocks the rest while it lasts, and its
-	push also holds the body up in the air), then Momentum.step (the ground
-	speed climbs and falls over a moment, and letting go coasts to a stop on
-	the push), sets the one shared push, runs Equip.step (bare hands, the
-	pistols on key 1 or the long gun on key 2, never both), Gun.step (the
-	pistols' aim, fire, reload and Burst Fire once they are drawn),
-	LongGun.step (the same for the long gun, with its signature on Z) and
-	Facing.step (while either is out, face where the camera looks), then
-	Animate.step (which clips play). Looks that don't change the game (dust,
-	FOV punch, the touch buttons, the aim camera and crosshair) are in the
-	client's MovementController and AimController, outside the simulation.
+	Each step first reads a stun (Stun: no jumping, and below no new move
+	or draw; a dash or roll under way finishes), then runs Sprint.step (is
+	the sprint input held), Knock.step (a hit that throws the character: it
+	beats every move but the Brand and blocks new ones while it lasts),
+	Crouch.step (a slide if moving fast, a crouch otherwise), then
+	Roll.step and Dash.step (each may ask for a push; the roll wins and
+	blocks the dash, the dash blocks the roll, and a slide blocks both),
+	then Brand.step (the ultimate, Q: it beats every other push and blocks
+	the rest while it lasts, and its push also holds the body up in the
+	air), then Momentum.step (the ground speed climbs and falls over a
+	moment, and letting go coasts to a stop on the push), sets the one
+	shared push, runs Equip.step (bare hands, the pistols on key 1 or the
+	long gun on key 2, never both), Gun.step (the pistols' aim, fire,
+	reload and Burst Fire once they are drawn), LongGun.step (the same for
+	the long gun, with its signature on Z) and Facing.step (while either is
+	out, face where the camera looks), then Animate.step (which clips
+	play). Looks that don't change the game (dust, FOV punch, the touch
+	buttons, the aim camera and crosshair) are in the client's
+	MovementController and AimController, outside the simulation.
 
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
@@ -60,6 +62,7 @@ local Momentum = require(script.Momentum)
 local Ride = require(script.Ride)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
+local Stun = require(script.Stun)
 
 local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
 
@@ -103,6 +106,7 @@ Movement.Brand = Brand
 Movement.Ride = Ride
 Movement.Knock = Knock
 Movement.Warp = Warp
+Movement.Stun = Stun
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -253,6 +257,8 @@ function Movement.start()
 			-- Moved somewhere else (Warp: the Judge's hall and back) before anything else runs.
 			Warp.step(rig)
 
+			local stunned = Stun.step(rig)
+
 			-- In the saddle: the horse moves, not the feet. Nothing that pushes
 			-- or turns the character's root may run (it is welded to the horse,
 			-- so Facing would spin the horse); the pistols still work.
@@ -264,7 +270,7 @@ function Movement.start()
 				end
 				local firedAt = Gun.firedAt(character)
 				local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
-				Equip.step(rig, now, shooting or Gun.isBursting(character, now) or LongGun.isBusy(character, now))
+				Equip.step(rig, now, shooting or Gun.isBursting(character, now) or LongGun.isBusy(character, now) or stunned)
 				local ready = Equip.isReady(character, now)
 				Gun.step(rig, now, not ready, ready)
 				local longReady = LongGun.isReady(character, now)
@@ -291,7 +297,7 @@ function Movement.start()
 				rig,
 				now,
 				Sprint.wantsRun(rig),
-				Roll.isActive(character, now) or Dash.isActive(character, now) or branding or knocked,
+				Roll.isActive(character, now) or Dash.isActive(character, now) or branding or knocked or stunned,
 				speed,
 				heading
 			)
@@ -300,10 +306,10 @@ function Movement.start()
 			local rollVelocity = Roll.step(
 				rig,
 				now,
-				sliding or Dash.isActive(character, now) or branding or knocked,
+				sliding or Dash.isActive(character, now) or branding or knocked or stunned,
 				Momentum.wishSpeed(character)
 			)
-			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding or knocked)
+			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding or knocked or stunned)
 
 			-- After the slide's step, which may hand AutoRotate back as a slide
 			-- ends; the Brand holds it off again. It can't start mid Burst Fire
@@ -375,6 +381,7 @@ function Movement.start()
 					or Gun.isBursting(character, now)
 					or LongGun.isBusy(character, now)
 					or branding
+					or stunned
 			)
 
 			local ready = Equip.isReady(character, now)

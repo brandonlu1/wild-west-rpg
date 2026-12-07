@@ -26,12 +26,14 @@
 
 	Returns the velocity the shared push should hold this frame, or nil.
 
-	`SpeedScale` (a number on the character, set by the server) scales the
-	speed the inputs ask for: a wolf latched on a leg sets it (Server
-	Npc/Canines). Read here so the predicting client slows the same way.
+	`SpeedScale` (a number on the character, set by the server's
+	StatusEffects: a slow, a wolf latched on a leg) scales the speed the
+	inputs ask for. `Stunned` stops the legs at once, with no coast. Read
+	here so the predicting client slows and stops the same way.
 ]]
 
 local Config = require(script.Parent.Config)
+local Stun = require(script.Parent.Stun)
 
 local Momentum = {}
 
@@ -87,6 +89,8 @@ function Momentum.step(rig: any, dt: number, carried: Vector3?): Vector3?
 	if carried then
 		-- Another move has the body. Whatever follows starts from its speed.
 		pace = math.min(carried.Magnitude, M.maxCarry)
+	elseif Stun.isOn(character) then
+		pace = 0
 	else
 		local speed, heading = Momentum.travel(rig)
 		if tilt > 0.1 then

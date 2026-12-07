@@ -47,6 +47,10 @@
 	read: Variant, State, StateAt (workspace:GetServerTimeNow()), Alert (a
 	player is near).
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still and its
+	bite, lunge or spit under way stops; slowed, it slithers slower and
+	strikes less often.
+
 	Players take damage through DamageChain.hurtPlayer (their armor turns
 	part); a ForceField blocks it. Each strike (bite or lunge) also leaves
 	STRIKE_POISON stacks of Poison (design p4: the rattlesnake's poison bite).
@@ -62,6 +66,7 @@ local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Snake = require(ReplicatedStorage.Shared.Monsters.Snake)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Snakes = {}
@@ -113,6 +118,7 @@ type Npc = {
 	leash: number, -- it lets go of a player this far from home
 	aggro: number, -- it notices a player this close to itself
 	summoned: boolean, -- called into a fight (the boss's brood): never respawns
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 -- Where a new snake lives and how it starts.
@@ -310,18 +316,18 @@ local function think(npc: Npc, now: number)
 	npc.calmSince = now
 	local distance = flat(targetRoot.Position - position).Magnitude
 	if distance <= kind.biteReach and now >= npc.nextBite then
-		npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+		npc.nextBite = now + NpcStatus.cooldown(npc.model, kind.bite.done + between(BITE_GAP))
 		setState(npc, "bite", now)
 		return
 	end
 	if distance >= kind.lungeMin and distance <= kind.lungeMax and now >= npc.nextLunge then
-		npc.nextLunge = now + kind.lunge.done + between(LUNGE_GAP)
+		npc.nextLunge = now + NpcStatus.cooldown(npc.model, kind.lunge.done + between(LUNGE_GAP))
 		npc.nextBite = math.max(npc.nextBite, now + kind.lunge.done)
 		setState(npc, "lunge", now)
 		return
 	end
 	if kind.spits and distance >= kind.spitMin and distance <= kind.spitMax and now >= npc.nextSpit then
-		npc.nextSpit = now + kind.spit.done + between(SPIT_GAP)
+		npc.nextSpit = now + NpcStatus.cooldown(npc.model, kind.spit.done + between(SPIT_GAP))
 		npc.nextLunge = math.max(npc.nextLunge, now + kind.spit.done + 0.8)
 		npc.nextBite = math.max(npc.nextBite, now + kind.spit.done)
 		setState(npc, "spit", now)
@@ -558,6 +564,7 @@ local function build(variant: string, options: Options): Npc?
 		-- leash check in pickTarget is then the only limit).
 		aggro = if summoned then math.huge else kind.aggro,
 		summoned = summoned,
+		status = NpcStatus.new(),
 	}
 	standAt(npc, options.at or homeSpot(npc, npc.homeRadius * 0.6))
 	setState(npc, "roam", now)
@@ -651,11 +658,18 @@ function Snakes.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			if now >= npc.nextThink then
-				npc.nextThink = now + THINK
-				think(npc, now)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+			if landed then
+				setState(npc, "roam", now) -- a strike under way stops (its hit never lands)
 			end
-			frame(npc, now, dt)
+			if not stunned then
+				if now >= npc.nextThink then
+					npc.nextThink = now + THINK
+					think(npc, now)
+				end
+				frame(npc, now, dt)
+			end
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 		end
 	end)
 end

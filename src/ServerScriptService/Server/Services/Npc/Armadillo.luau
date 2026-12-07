@@ -13,6 +13,11 @@
 	Bounces/BounceAt, PoundAt/PoundFrom/Hop/HopAt, CrystalBroken{i});
 	bullets and hits go through Projectiles/DamageChain.
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still and the
+	move under way stops before its hits (balled up it uncurls, a crash
+	still ends in its daze, a cannon already thrown lies where it was going);
+	slowed, it walks slower and its moves come less often.
+
 	Its arena is temporary sand with a ring of posts (Armadillo.ARENA; user,
 	2026-12-04: "its okay to keep a temporary arena for it for now").
 ]]
@@ -28,6 +33,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Fight = {}
@@ -63,7 +69,10 @@ local POST_COLOUR = Color3.fromRGB(92, 64, 42)
 local TAU = 2 * math.pi
 -- A crystal breaking makes it reel out of these (not mid-roll, mid-leap or on its back).
 local REELS_FROM = { walk = true, combo = true, sweep = true, cannon = true, curl = true, taunt = true }
+-- The moves a stun cuts short; its recoveries (dazed, stagger, uncurl) run on, so a stun never takes an opening away.
+local STUN_ENDS = { taunt = true, combo = true, rage = true, lunge = true, hurl = true, pickup = true, sweep = true, cannon = true, roll = true, pound = true, curl = true, crash = true }
 local STEP_IN = 0.25 -- seconds before the backhand it steps in
+local TAUNT_GAP = 0.4 -- seconds after the taunt before its first move
 
 type Npc = {
 	model: Model,
@@ -85,6 +94,7 @@ type Npc = {
 	generation: number, -- counts lives: a respawn timer from an older life does nothing
 	hit: { [Player]: boolean }, -- who the move under way has hurt
 	walking: boolean,
+	status: NpcStatus.State, -- how it obeys a stun or slow
 	-- the move under way
 	swung: boolean,
 	shotCount: number,
@@ -388,7 +398,7 @@ local function setState(npc: Npc, state: string, now: number)
 end
 
 local function endMove(npc: Npc, now: number)
-	npc.nextMove = now + between(if npc.enraged then WK.gapEnraged else WK.gap)
+	npc.nextMove = now + NpcStatus.cooldown(npc.model, between(if npc.enraged then WK.gapEnraged else WK.gap))
 	setState(npc, "walk", now)
 end
 
@@ -498,7 +508,7 @@ local function chooseMove(npc: Npc, targetRoot: BasePart, distance: number, now:
 	if distance >= LG.minRange and distance <= LG.maxRange then
 		weights.lunge = 4.5
 	end
-	if distance <= CU.crowdRange and now >= npc.lastCurl + CU.cooldown then
+	if distance <= CU.crowdRange and now >= npc.lastCurl + NpcStatus.cooldown(npc.model, CU.cooldown) then
 		weights.curl = 2.5
 	end
 	if npc.armed and distance >= C.minRange then
@@ -585,9 +595,13 @@ local function think(npc: Npc, now: number)
 	if npc.state ~= "walk" then
 		return
 	end
+	if npc.enraged and npc.armed and npc.lastMove == "rage" then
+		startMove(npc, "hurl", now) -- a stun cut the rage after its blast: phase two still opens with the throw
+		return
+	end
 
 	local targetRoot = livingRoot(target) :: BasePart
-	if now >= npc.lastCurl + CU.cooldown then
+	if now >= npc.lastCurl + NpcStatus.cooldown(npc.model, CU.cooldown) then
 		local pressed = recentDamage(npc, now) >= CU.trigger * npc.record.maxHealth
 		local crowded = #playersNear(npc.root.Position, CU.crowdRange) >= CU.crowd
 		if pressed or crowded then
@@ -749,6 +763,14 @@ local function lunge(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 	end
 end
 
+-- The thrown cannon comes down at `at` and lies there (CannonAt) until it is picked up.
+local function cannonDown(npc: Npc, at: Vector3, now: number)
+	npc.hurlLanded = true
+	npc.cannonAt = at
+	npc.disarmedAt = now
+	npc.model:SetAttribute("CannonAt", at)
+end
+
 -- Hoists the cannon over its shoulder (the circle follows its target, then
 -- locks) and throws it; it slams down there and lies where it fell.
 local function hurl(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
@@ -772,12 +794,9 @@ local function hurl(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 		arm(npc, false)
 	end
 	if not npc.hurlLanded and t >= HU.windup + HU.flight then
-		npc.hurlLanded = true
 		local at = npc.hurlTo :: Vector3
 		slam(at, HU.radius, HU.damage, HU.throw, facing)
-		npc.cannonAt = at
-		npc.disarmedAt = now
-		npc.model:SetAttribute("CannonAt", at)
+		cannonDown(npc, at, now)
 	end
 	if t >= Armadillo.hurlDone() then
 		endMove(npc, now)
@@ -1115,7 +1134,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			turnToward(npc, targetRoot.Position - npc.root.Position, WK.turnFast, dt)
 		end
 		if t >= Armadillo.TAUNT.duration then
-			npc.nextMove = now + 0.4
+			npc.nextMove = now + NpcStatus.cooldown(npc.model, TAUNT_GAP)
 			setState(npc, "walk", now)
 		end
 	elseif state == "combo" then
@@ -1172,6 +1191,27 @@ local function frame(npc: Npc, now: number, dt: number)
 		if t >= Armadillo.STAGGER.duration then
 			endMove(npc, now)
 		end
+	end
+end
+
+-- A stun lands (NpcStatus): the move under way ends as moves end, before its
+-- hits. Not into dazed or stagger for the stun itself: frame, skipped while
+-- stunned, times those, so they would outlast it.
+local function interrupt(npc: Npc, now: number)
+	local state = npc.state
+	if not STUN_ENDS[state] then
+		return
+	end
+	if state == "hurl" and npc.hurled and not npc.hurlLanded then
+		cannonDown(npc, npc.hurlTo :: Vector3, now) -- already thrown: it lies where it was going, without the blow
+	end
+	npc.root.AssemblyLinearVelocity = Vector3.zero -- a rush stops; in the air it falls
+	if state == "crash" then
+		setState(npc, "dazed", now) -- as a crash ends: the daze is the players' opening
+	elseif Armadillo.isBall(state, now - npc.stateAt) then
+		setState(npc, "uncurl", now) -- as the roll and the pound end (no snap from ball to standing)
+	else
+		endMove(npc, now)
 	end
 end
 
@@ -1351,6 +1391,7 @@ local function build()
 		generation = 0,
 		hit = {},
 		walking = false,
+		status = NpcStatus.new(),
 		swung = false,
 		shotCount = 0,
 		shotsFired = 0,
@@ -1501,11 +1542,21 @@ function Fight.start()
 		if npc == nil or npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 			return
 		end
-		if now >= npc.nextThink then
-			npc.nextThink = now + THINK
-			think(npc, now)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+		if landed then
+			interrupt(npc, now)
 		end
-		frame(npc, now, dt)
+		if not stunned then
+			if now >= npc.nextThink then
+				npc.nextThink = now + THINK
+				think(npc, now)
+			end
+			frame(npc, now, dt)
+		end
+		-- Only its walk is slowed: driven moves (rolls, leaps) keep their speed.
+		if stunned or npc.state == "walk" then
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
+		end
 		placeBoxes(npc, now)
 	end)
 end

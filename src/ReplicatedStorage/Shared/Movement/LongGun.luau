@@ -45,7 +45,9 @@
 	                 it when the carried gun changes)
 	  LongSigAt      time() the last signature began
 	  LongSigShots   how many of its shots the magazine paid for
-	  Stunned        (server, StatusEffects) no aiming, firing or reloading
+	  Stunned        (server, StatusEffects) no aiming, firing or reloading;
+	                 a shot or the signature pressed meanwhile goes off as it
+	                 ends (Stun; LongFireBuffered, LongSigBuffered keep it)
 	  LongFireHeld, LongReloadHeld, LongSigHeld
 	                 the inputs last frame (press edges); the pistols keep
 	                 their own (FireHeld, ...), so the two never mix
@@ -59,6 +61,7 @@
 
 local Config = require(script.Parent.Config)
 local Magazine = require(script.Parent.Magazine)
+local Stun = require(script.Parent.Stun)
 local Guns = require(script.Parent.Parent.Tables.Guns)
 local TestKit = require(script.Parent.Parent.Tables.TestKit)
 
@@ -393,6 +396,8 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 	end
 	local out = character:GetAttribute("LongOut") == true
 	local stunned = out and character:GetAttribute("Stunned") == true -- on the back, nothing to stop
+	sigPressed = Stun.press(character, "LongSigBuffered", sigPressed, stunned)
+	firePressed = Stun.press(character, "LongFireBuffered", firePressed, stunned)
 
 	-- A reload under way: once it has run, the magazine is full; the gun
 	-- going away or a stun cut it short with nothing loaded.
