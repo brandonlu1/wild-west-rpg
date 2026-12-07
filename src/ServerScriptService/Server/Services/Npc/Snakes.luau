@@ -57,12 +57,14 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local Snake = require(ReplicatedStorage.Shared.Monsters.Snake)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
@@ -88,10 +90,6 @@ local REST = { 6, 12 } -- seconds it lies coiled at each spot it wanders to
 local CALM = 8
 local THINK = 1 / 8
 local DOWN_FOR = 2.5
--- Ground rays start this far above a snake's home floor (or the point, if
--- higher): never under the ground, even where the pad's edge rises.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
 
 type Npc = {
 	kind: Snake.Kind,
@@ -157,40 +155,18 @@ end
 
 -- The ground under `point`, for a snake whose home floor is at `floorY`.
 local function groundAt(point: Vector3, floorY: number): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	table.insert(skip, folder)
-	params.FilterDescendantsInstances = skip
-	local from = Vector3.new(point.X, math.max(point.Y, floorY) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
-	return if result then result.Position.Y else floorY
+	return NpcGround.groundAt(point, floorY, NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), folder))
 end
 
 -- `point`, pulled back to within `radius` of the snake's home (flat).
 local function inHome(npc: Npc, point: Vector3, radius: number): Vector3
-	local offset = flat(point - npc.home)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local edge = npc.home + offset.Unit * radius
-	return Vector3.new(edge.X, point.Y, edge.Z)
+	local clamped = NpcGround.clampToCircle(point, npc.home, radius)
+	return clamped
 end
 
 -- A random spot within `radius` of the snake's home (at home's height).
 local function homeSpot(npc: Npc, radius: number): Vector3
-	local angle = roll:NextNumber(0, 2 * math.pi)
-	local reach = radius * math.sqrt(roll:NextNumber())
-	return npc.home + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+	return NpcGround.randomInCircle(npc.home, radius, roll)
 end
 
 local function setState(npc: Npc, state: string, now: number)
@@ -211,15 +187,7 @@ end
 
 -- Players ----------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -233,37 +201,11 @@ local function strike(player: Player, amount: number)
 end
 
 local function pickTarget(npc: Npc): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root == nil or flat(root.Position - npc.home).Magnitude > npc.leash then
-			continue
-		end
-		local distance = flat(root.Position - npc.root.Position).Magnitude
-		if player == npc.target then
-			distance *= 0.8
-		end
-		if distance < npc.aggro and distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest(npc.root.Position, npc.target, npc.home, npc.leash, npc.aggro, NpcTargets.STICKINESS)
 end
 
 -- Everyone within `radius` of `point` (flat, and not far above or below).
-local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < 6 then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
-end
+local playersNear = NpcTargets.near
 
 -- Thinking ----------------------------------------------------------------
 
@@ -488,48 +430,15 @@ end
 local function build(variant: string, options: Options): Npc?
 	local kind = Snake.kind(variant)
 	local row = NpcTypes[kind.npcType]
-	local model = Instance.new("Model")
-	model.Name = if options.label then `{row.name} {options.label}` else row.name
+	local hull = NpcHull.build({
+		name = if options.label then `{row.name} {options.label}` else row.name,
+		size = kind.hull,
+		barHeight = kind.barHeight,
+		hipHeight = kind.hipHeight,
+		walkSpeed = kind.wander,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model:SetAttribute("Variant", variant)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = kind.hull
-	root.Transparency = 1
-	root.CanCollide = true
-	root.CanQuery = false
-	root.CanTouch = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	local head = Instance.new("Part") -- the health bar's anchor
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, kind.barHeight, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = kind.hipHeight
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = kind.wander
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	model.Parent = folder
 

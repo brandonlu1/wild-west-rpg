@@ -31,6 +31,9 @@ local Workspace = game:GetService("Workspace")
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
@@ -182,52 +185,19 @@ end
 -- The rebuilt terrain is not flat at y = 0 round the spawn any more: rays start
 -- above whichever is higher, the point or the arena (whose pad the terrain tool
 -- levels), and miss to the arena's height.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
-
 local function groundAt(point: Vector3): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	if folder then
-		table.insert(skip, folder)
-	end
-	params.FilterDescendantsInstances = skip
-	local from = Vector3.new(point.X, math.max(point.Y, centre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
-	return if result then result.Position.Y else centre.Y
+	return NpcGround.groundAt(point, centre.Y, NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), folder))
 end
 
 -- The point, pulled in to within `radius` of the arena's middle.
 local function inArena(point: Vector3, radius: number): Vector3
-	local offset = flat(point - centre)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local pulled = centre + offset.Unit * radius
-	return Vector3.new(pulled.X, point.Y, pulled.Z)
+	local clamped = NpcGround.clampToCircle(point, centre, radius)
+	return clamped
 end
 
 -- Players ----------------------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -243,18 +213,11 @@ local function knock(player: Player, push: Vector3)
 end
 
 -- Everyone within `radius` of `point` (flat), on the ground near it.
+-- a player on the arena floor, up to HIT_HEIGHT above it
+local HIT_BAND: NpcTargets.Band = { low = -3, high = HIT_HEIGHT }
+
 local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < HIT_HEIGHT then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
+	return NpcTargets.near(point, radius, HIT_BAND)
 end
 
 -- Everyone in `radius` of `point` is hurt and thrown out from it.
@@ -285,14 +248,7 @@ end
 
 -- Every living player within `within` studs of the arena's middle.
 local function fighters(within: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root and flat(root.Position - centre).Magnitude <= within then
-			table.insert(list, player)
-		end
-	end
-	return list
+	return NpcTargets.within(centre, within)
 end
 
 -- The closest living player within `within` of the arena's middle (its
@@ -895,20 +851,7 @@ end
 
 -- What a cannonball can strike besides players: the ground, the posts, cover.
 local function shellParams(): RaycastParams
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	params.FilterDescendantsInstances = skip
-	return params
+	return NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), nil)
 end
 
 -- A cannonball bursts: everyone else close by is caught in it; devices draw it (ShellHit).
@@ -1324,49 +1267,16 @@ end
 
 local function build()
 	local row = NpcTypes[Armadillo.NPC_TYPE]
-	local model = Instance.new("Model")
-	model.Name = row.name
+	local hull = NpcHull.build({
+		name = row.name,
+		size = Armadillo.HULL,
+		barHeight = Armadillo.BAR_HEIGHT,
+		hipHeight = Armadillo.HIP_HEIGHT,
+		walkSpeed = WK.speed,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- every device draws it from its root and shows its bar
 	model:SetAttribute("Arena", centre)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = Armadillo.HULL
-	root.Transparency = 1
-	root.CanCollide = true
-	root.CanQuery = false
-	root.CanTouch = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	local head = Instance.new("Part") -- the overhead health bar's anchor
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, Armadillo.BAR_HEIGHT, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = Armadillo.HIP_HEIGHT
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = WK.speed
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	model.Parent = folder
 

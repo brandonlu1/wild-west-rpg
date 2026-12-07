@@ -67,6 +67,7 @@ local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
 
 local Config = Movement.Config
 
@@ -191,18 +192,11 @@ end
 
 -- A point inside the yard (within `radius` of its centre, at the point's height).
 local function keepInYard(point: Vector3, radius: number): (Vector3, boolean)
-	local offset = flat(point - yardCentre)
-	if offset.Magnitude <= radius then
-		return point, false
-	end
-	local edge = yardCentre + offset.Unit * radius
-	return Vector3.new(edge.X, point.Y, edge.Z), true
+	return NpcGround.clampToCircle(point, yardCentre, radius)
 end
 
 local function randomSpot(): Vector3
-	local angle = roll:NextNumber(0, 2 * math.pi)
-	local reach = YARD_RADIUS * math.sqrt(roll:NextNumber())
-	return yardCentre + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+	return NpcGround.randomInCircle(yardCentre, YARD_RADIUS, roll)
 end
 
 local function standAt(npc: Npc, point: Vector3)

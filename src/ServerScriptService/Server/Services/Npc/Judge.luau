@@ -66,6 +66,7 @@ local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
 
 local Fight = {}
 
@@ -282,15 +283,7 @@ end
 
 -- Players ----------------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -312,18 +305,11 @@ local function rootLift(root: BasePart, floorY: number): number
 	return root.Position.Y - floorY - standing
 end
 
+-- the height band, in studs above the point, the Judge's area attacks reach
+local REACH_BAND: NpcTargets.Band = { low = -4, high = 9 }
+
 local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -4 and offset.Y < 9 then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
+	return NpcTargets.near(point, radius, REACH_BAND)
 end
 
 -- Living players within `within` of `around`.
