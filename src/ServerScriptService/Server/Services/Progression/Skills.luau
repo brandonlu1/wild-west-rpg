@@ -26,7 +26,7 @@
 	  Skills.onChanged(fn(player))          after any change to the build or the open slots
 	  Skills.grantMilestone(player, id)     story milestones (three count)
 	  Skills.grantRespecToken(player)       the respec product's receipt
-	  Skills.setPassOwned(player, owned)    the fifth slot (Services/Economy/Purchases calls it)
+	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
 	  Skills.openStation(player, id)        a station screen opens: its level, free points and tree rows; starts its undo window
 
 	To build:
@@ -34,7 +34,7 @@
 	  [ ] Augments (Double Jump, Double Roll, Steady Aim; Flash Step and Ground Slam after art)
 	  [ ] Mining tree effects in Mining; the trades' effects once crafting exists
 	  [ ] Combat skill effects and the skill bar's activation (the design names them; numbers to design)
-	  [x] The respec product and the fifth-slot pass (Services/Economy/Purchases)
+	  [ ] The respec product and the fifth-slot pass (Robux items need the user's go)
 	  [ ] The Skills tab and the skill bar (UI on hold)
 ]]
 
