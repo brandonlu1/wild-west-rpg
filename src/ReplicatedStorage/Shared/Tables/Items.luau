@@ -151,7 +151,7 @@ local Items: { [string]: Item } = {
 	},
 
 	-- Bags: worn in the Bag slot, each adds `space` bag slots. Crafted at the
-	-- Leatherworking station or bought with dollars (user, 2026-12-06); the
+	-- Leatherworking station or bought with dollars (the user's design); the
 	-- recipes and shop rows come with those features. Names and numbers are
 	-- first drafts.
 	PossiblesBag = {

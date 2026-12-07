@@ -15,7 +15,7 @@
 	only what changed, at most one a frame: Shared.Inventory.Snapshot) and
 	wears the gear on the character.
 
-	Room (the user's design, 2026-12-06; numbers in Tables.Storage): the bag
+	Room (the user's design; numbers in Tables.Storage): the bag
 	grows with the worn bag's space; the Vault is Robux only (a pass opens
 	it, expansions grow it); any item can be locked for free. Locked and
 	vaulted items can't be sold, dropped, traded or used up. Whether the
@@ -48,8 +48,8 @@
 	  Inventory.attach(player, record, why)      -> ok, error?
 	  Inventory.onChanged(fn(player))
 	  The Vault's Robux items, for the service that will own passes and receipts:
-	  Inventory.setVaultUnlocked(player, owned)  -> ok, error?   the Vault Unlock pass,
-	      on join (UserOwnsGamePassAsync) and on purchase
+	  Inventory.setVaultUnlocked(player, owned)  the Vault Unlock pass, on join
+	      (UserOwnsGamePassAsync; fine before the save is in) and on purchase
 	  Inventory.canExpandVault(player)           -> boolean   gate the product's prompt
 	  Inventory.expandVault(player)              -> ok, error?   one Vault Expansion
 	      receipt; "maxed" past Tables.Storage.VAULT_STEPS_MOST
@@ -100,7 +100,7 @@ Inventory.Needs = { "Saves", "TradeLog" }
 
 local BASE_HEALTH = 100
 local WEAPON_SLOTS = { "Sidearm", "LongGun", "Blade", "Throwable" }
-local SERIAL_MAX_LENGTH = 64 -- a request's serial or key longer than this is junk
+local REQUEST_STRING_MAX_LENGTH = 64 -- a serial or item key in a request longer than this is junk
 local RESYNC_GAP = 2 -- seconds between whole snapshots a client may ask for
 
 local services -- every other service, by name (set in init)
@@ -110,6 +110,8 @@ type State = { data: Model.Data, rev: number, sent: any? }
 local states: { [Player]: State } = {}
 local vaultOwners: { [Player]: boolean } = {} -- the Vault Unlock pass, this session
 local lastResync: { [Player]: number } = {}
+local resyncLater: { [Player]: boolean } = {} -- a whole snapshot waiting out RESYNC_GAP
+local resync: (Player) -> () -- below, with the requests
 local pending: { [Player]: boolean } = {} -- a snapshot to send this frame
 local changedListeners: { (Player) -> () } = {}
 
@@ -235,6 +237,27 @@ local function onLoaded(player: Player, save: any)
 	changed(player, true)
 end
 
+-- A whole snapshot next flush, at most one per RESYNC_GAP: one asked for
+-- sooner goes out when the gap is up, so the client always catches up.
+resync = function(player: Player)
+	local state = states[player]
+	if state == nil or state.sent == nil or resyncLater[player] then
+		return -- one is already on its way
+	end
+	local wait = RESYNC_GAP - (os.clock() - (lastResync[player] or -math.huge))
+	if wait > 0 then
+		resyncLater[player] = true
+		task.delay(wait, function()
+			resyncLater[player] = nil
+			resync(player)
+		end)
+		return
+	end
+	lastResync[player] = os.clock()
+	state.sent = nil
+	pending[player] = true
+end
+
 -- Requests -----------------------------------------------------------------------
 
 local function isString(v: any, most: number): boolean
@@ -245,7 +268,7 @@ local handlers: { [string]: (Player, State, any) -> (boolean, string?, boolean?)
 
 -- Each returns (ok, error, gearChanged).
 handlers.equip = function(player, state, args)
-	if not isString(args.id, SERIAL_MAX_LENGTH) then
+	if not isString(args.id, REQUEST_STRING_MAX_LENGTH) then
 		return false, "bad request"
 	end
 	local ok, err = Model.equip(state.data, args.id, levelOf(player))
@@ -261,7 +284,7 @@ handlers.unequip = function(_player, state, args)
 end
 
 handlers.move = function(_player, state, args)
-	if not isString(args.id, SERIAL_MAX_LENGTH) or type(args.index) ~= "number" then
+	if not isString(args.id, REQUEST_STRING_MAX_LENGTH) or type(args.index) ~= "number" then
 		return false, "bad request"
 	end
 	return Model.move(state.data, args.id, args.index)
@@ -272,7 +295,7 @@ handlers.sort = function(_player, state, _args)
 end
 
 handlers.discard = function(player, state, args)
-	if not isString(args.id, SERIAL_MAX_LENGTH) or (args.count ~= nil and type(args.count) ~= "number") then
+	if not isString(args.id, REQUEST_STRING_MAX_LENGTH) or (args.count ~= nil and type(args.count) ~= "number") then
 		return false, "bad request"
 	end
 	-- Only from the bag and unlocked: nothing worn, vaulted or locked is thrown away by accident.
@@ -285,7 +308,7 @@ handlers.discard = function(player, state, args)
 end
 
 handlers.lock = function(_player, state, args)
-	if not isString(args.id, SERIAL_MAX_LENGTH) or type(args.locked) ~= "boolean" then
+	if not isString(args.id, REQUEST_STRING_MAX_LENGTH) or type(args.locked) ~= "boolean" then
 		return false, "bad request"
 	end
 	return Model.setLocked(state.data, args.id, args.locked)
@@ -294,7 +317,7 @@ end
 -- A request naming one serial: checks it, then runs `fn`.
 local function bySerial(fn: (Player, State, string) -> (boolean, string?)): (Player, State, any) -> (boolean, string?)
 	return function(player, state, args)
-		if not isString(args.id, SERIAL_MAX_LENGTH) then
+		if not isString(args.id, REQUEST_STRING_MAX_LENGTH) then
 			return false, "bad request"
 		end
 		return fn(player, state, args.id)
@@ -313,7 +336,7 @@ handlers.devGrant = function(player, state, args)
 	if not RunService:IsStudio() then
 		return false, "bad request"
 	end
-	if not isString(args.key, SERIAL_MAX_LENGTH) or type(args.count) ~= "number" then
+	if not isString(args.key, REQUEST_STRING_MAX_LENGTH) or type(args.count) ~= "number" then
 		return false, "bad request"
 	end
 	local result, err = Model.grant(state.data, args.key, args.count, "dev", os.time(), newId)
@@ -348,13 +371,8 @@ local function onRequest(player: Player, requestId: any, op: any, args: any)
 		return
 	end
 	if op == "resync" then -- the client missed a patch: send it all again, nothing to save
-		local now = os.clock()
-		if state.sent ~= nil and now - (lastResync[player] or -math.huge) >= RESYNC_GAP then
-			lastResync[player] = now
-			state.sent = nil
-			pending[player] = true
-		end
-		answer(true) -- one already on its way, or one went out a moment ago
+		answer(true)
+		resync(player)
 		return
 	end
 	local handler = handlers[op]
@@ -518,16 +536,14 @@ function Inventory.onChanged(fn: (Player) -> ())
 	table.insert(changedListeners, fn)
 end
 
-function Inventory.setVaultUnlocked(player: Player, owned: boolean): (boolean, string?)
-	local state = states[player]
-	if state == nil then
-		return false, "not loaded"
-	end
+-- Works before the save is in: ownership is session state, kept apart from the save.
+function Inventory.setVaultUnlocked(player: Player, owned: boolean)
 	if (vaultOwners[player] == true) ~= owned then
 		vaultOwners[player] = owned or nil
-		pending[player] = true -- only the client's copy changes; nothing to save
+		if states[player] then
+			pending[player] = true -- only the client's copy changes; nothing to save
+		end
 	end
-	return true, nil
 end
 
 function Inventory.canExpandVault(player: Player): boolean
@@ -562,6 +578,7 @@ function Inventory.start()
 		pending[player] = nil
 		vaultOwners[player] = nil
 		lastResync[player] = nil
+		resyncLater[player] = nil
 	end)
 	RunService.Heartbeat:Connect(flush)
 end

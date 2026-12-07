@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Storage: how much room a player has (the user's design, 2026-12-06).
+	Storage: how much room a player has (the user's design).
 	Play grows what you carry, Robux grows what you keep, so the two never
 	need balancing against each other:
 

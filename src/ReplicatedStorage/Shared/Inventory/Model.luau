@@ -137,8 +137,12 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 
 	-- The one lock rule for stacks: a locked record never takes in or gives
 	-- copies, so new loot doesn't lock itself and a locked stack stays whole.
+	local function isLocked(data: Data, id: string): boolean
+		return data.locked[id] == true
+	end
+
 	local function mergeable(data: Data, id: string?): boolean
-		return id == nil or not data.locked[id]
+		return id == nil or not isLocked(data, id)
 	end
 
 	-- The bag's unlocked records of `key`: what quests, crafting, selling and stacking may use.
@@ -631,7 +635,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		if table.find(data.bag, id) == nil then
 			return false, "not in bag"
 		end
-		if not mergeable(data, id) then
+		if isLocked(data, id) then
 			return false, "locked"
 		end
 		return true, nil
