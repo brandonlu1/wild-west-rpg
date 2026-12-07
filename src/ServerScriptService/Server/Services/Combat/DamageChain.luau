@@ -117,6 +117,10 @@ end
 -- Takes `amount` off a record and lets its onHit hear where and who.
 -- Returns the health left.
 local function land(target: any, zone: string, amount: number, by: Player?): number
+	-- A bullet or a burn can land after its player left: nobody gets credit or a boss's threat.
+	if by and by.Parent == nil then
+		by = nil
+	end
 	target.lastHitBy = by -- before onHit, so it knows who (the Judge's threat)
 	local health = services.Entities.damage(target, amount)
 	if target.onHit then

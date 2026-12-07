@@ -149,8 +149,11 @@ local function crack(vein: Vein, player: Player)
 	local result, err = services.Inventory.grant(player, vein.ore, count, "mining")
 	if not result then
 		-- Not granted (overflow full, save not in): the vein stays whole; the next good swing tries again.
-		warn(string.format("Mining: %s's %d %s not granted: %s", player.Name, count, vein.ore, tostring(err)))
-		services.UiBridge.toast(player, "No room for the ore", "bad")
+		if err == "overflow full" then
+			services.UiBridge.toast(player, "No room for the ore", "bad")
+		elseif err ~= "not loaded" then
+			warn(string.format("Mining: %s's %d %s not granted: %s", player.Name, count, vein.ore, tostring(err)))
+		end
 		vein.hits = GOOD_HITS - 1
 		vein.model:SetAttribute("Hits", vein.hits)
 		return

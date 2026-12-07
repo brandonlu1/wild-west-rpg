@@ -323,6 +323,7 @@ function Quests.start()
 	end)
 	services.StoryFacts.onChanged(settleSoon)
 	services.Inventory.onChanged(settleSoon)
+	services.Wallet.onChanged(settleSoon) -- room in the purse lets a waiting hand-in through
 	services.Stables.onChanged(settleSoon)
 	services.Experience.onLevelChanged(settleSoon)
 

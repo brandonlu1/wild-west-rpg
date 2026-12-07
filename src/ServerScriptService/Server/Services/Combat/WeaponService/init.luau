@@ -42,6 +42,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
@@ -57,6 +58,8 @@ WeaponService.Needs = { "HitCheck", "Projectiles", "Inventory", "Entities", "Sta
 
 local NEAR = 12 -- studs: the aim ray must start this close to the shooter
 local SPREAD_SLACK = 1.5 -- degrees a pellet may stray past the gun's hip spread
+local WALL_GAP = 0.1 -- studs: a muzzle that would poke through a wall stays this far short of it
+local HITBOX_FOLDERS = { "Hitboxes", "PlayerHitboxes" } -- targets, not walls
 
 local services -- every other service, by name (set in init)
 
@@ -72,29 +75,53 @@ local function isDirection(v: any): boolean
 	return typeof(v) == "Vector3" and v.Magnitude > 0.9 and v.Magnitude < 1.1 -- NaN fails both tests
 end
 
--- What the crosshair's ray lands on: hitboxes and the world, not bodies.
-local function aimParams(character: Model): RaycastParams
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
+-- One shot's raycasts: `aim` finds what the crosshair's ray lands on (hitboxes and the world,
+-- not bodies); `walls` is the world alone, for where a bullet may start.
+local function shotParams(character: Model): (RaycastParams, RaycastParams)
 	local skip = services.Entities.bodies()
 	table.insert(skip, character)
-	params.FilterDescendantsInstances = skip
-	return params
+	local aim = RaycastParams.new()
+	aim.FilterType = Enum.RaycastFilterType.Exclude
+	aim.FilterDescendantsInstances = skip
+	for _, name in HITBOX_FOLDERS do
+		local folder = Workspace:FindFirstChild(name)
+		if folder then
+			table.insert(skip, folder)
+		end
+	end
+	local walls = RaycastParams.new()
+	walls.FilterType = Enum.RaycastFilterType.Exclude
+	walls.FilterDescendantsInstances = skip
+	return aim, walls
 end
 
--- The gun's muzzle in the world (Tables.Guns `muzzle`, in the shooter's root space).
-local function muzzleOf(root: BasePart, gun: any): Vector3
-	return root.CFrame:PointToWorldSpace(gun.muzzle or Ballistics.MUZZLE)
+-- The gun's muzzle in the world (Tables.Guns `muzzle`, in the shooter's root space), kept on
+-- this side of a wall the shooter stands against (or every shot would start past it).
+local function muzzleOf(root: BasePart, gun: any, walls: RaycastParams): Vector3
+	local muzzle = root.CFrame:PointToWorldSpace(gun.muzzle or Ballistics.MUZZLE)
+	local reach = muzzle - root.Position
+	local wall = Workspace:Raycast(root.Position, reach, walls)
+	if wall then
+		return wall.Position - reach.Unit * WALL_GAP
+	end
+	return muzzle
 end
 
 -- Flies a bullet of `fired` (a Tables.Guns row) from `muzzle` along each of
 -- `directions`; returns where the first started and every velocity.
-local function fly(player: Player, character: Model, fired: any, origin: Vector3, directions: { Vector3 }, muzzle: Vector3): (Vector3, { Vector3 })
-	local params = aimParams(character)
+local function fly(
+	player: Player,
+	aim: RaycastParams,
+	walls: RaycastParams,
+	fired: any,
+	origin: Vector3,
+	directions: { Vector3 },
+	muzzle: Vector3
+): (Vector3, { Vector3 })
 	local first = muzzle
 	local velocities = {}
 	for i, direction in directions do
-		local aimPoint, from = Ballistics.aimFrom(origin, direction, muzzle, params)
+		local aimPoint, from = Ballistics.aimFrom(origin, direction, muzzle, aim, walls)
 		local velocity = Ballistics.launch(from, aimPoint, fired.bulletSpeed, fired.bulletDrop)
 		services.Projectiles.fire({ shooter = player, origin = from, velocity = velocity, gun = fired })
 		velocities[i] = velocity
@@ -111,7 +138,8 @@ local function onPistolFire(player: Player, book: Loadout.Book, character: Model
 		return
 	end
 	local gun = Guns[book.pistol.gun :: string]
-	local from, velocities = fly(player, character, gun, origin, { direction }, muzzleOf(root, gun))
+	local aim, walls = shotParams(character)
+	local from, velocities = fly(player, aim, walls, gun, origin, { direction }, muzzleOf(root, gun, walls))
 	Net.toAllExcept("Results", player, {
 		kind = "shot",
 		origin = from,
@@ -162,8 +190,9 @@ local function onLongFire(
 		fired.weight = gun.signature.weight
 	end
 
-	local barrel = muzzleOf(root, gun)
-	local _, velocities = fly(player, character, fired, origin, directions, barrel)
+	local aim, walls = shotParams(character)
+	local barrel = muzzleOf(root, gun, walls)
+	local _, velocities = fly(player, aim, walls, fired, origin, directions, barrel)
 	local size = if gun.class == "Shotgun" then 1.5 else 1
 	if signature and count > spec.pellets then
 		size *= 1.35
@@ -210,11 +239,13 @@ local function refresh(player: Player)
 	if entry == nil then
 		return
 	end
-	local loadout = Loadout.resolve(
-		services.Inventory.worn(player, "Sidearm"),
-		services.Inventory.worn(player, "LongGun"),
-		if Tester.is(player) then player:GetAttribute("RackLongGun") else nil
-	)
+	-- Tester.is only with a loaner in hand: it may yield (a group-owned game's first look-up).
+	local rack = player:GetAttribute("RackLongGun")
+	local loaner = if rack ~= nil and Tester.is(player) then rack else nil
+	if open[player] ~= entry then
+		return -- a respawn while it looked
+	end
+	local loadout = Loadout.resolve(services.Inventory.worn(player, "Sidearm"), services.Inventory.worn(player, "LongGun"), loaner)
 	Loadout.apply(entry.character, entry.book, loadout, time())
 end
 
@@ -235,6 +266,9 @@ local function openBook(player: Player, character: Model)
 	local entry: Open = { book = Loadout.newBook(), character = character, connections = {} }
 	open[player] = entry
 	refresh(player)
+	if open[player] ~= entry then
+		return -- a respawn while refresh looked up a tester: that book is closed
+	end
 
 	local function follow(attribute: string, slot: Loadout.Slot)
 		table.insert(

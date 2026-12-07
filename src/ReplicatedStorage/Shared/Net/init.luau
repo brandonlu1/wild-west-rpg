@@ -43,6 +43,17 @@ local CLASS_FOR_KIND = {
 local Net = {}
 Net.Remotes = Remotes
 
+local handled: { [string]: boolean } = {} -- client-sent remotes a service has taken (Net.on)
+local warnedUnhandled: { [string]: boolean } = {}
+
+-- A client send no service takes: dropped, said once per remote.
+local function unhandled(name: string)
+	if not handled[name] and not warnedUnhandled[name] then
+		warnedUnhandled[name] = true
+		warn(`Net: {name} arrived with no handler (dropped; a service must Net.on it before start() yields)`)
+	end
+end
+
 local isServer = RunService:IsServer()
 local ready = false
 local instances: { [string]: any } = {}
@@ -104,10 +115,13 @@ function Net.setup()
 			if spec.from ~= "server" then
 				if spec.kind == "Function" then
 					(remote :: RemoteFunction).OnServerInvoke = function()
+						unhandled(name)
 						return nil
 					end
 				else
-					(remote :: RemoteEvent).OnServerEvent:Connect(function() end)
+					(remote :: RemoteEvent).OnServerEvent:Connect(function()
+						unhandled(name)
+					end)
 				end
 			end
 			remote.Parent = folder
@@ -134,6 +148,7 @@ function Net.on(name: string, handler: (Player, ...any) -> ())
 	assert(spec.from ~= "server", `Net: {name} is sent by the server, not by clients`)
 	assert(spec.kind ~= "Function", `Net: {name} is a RemoteFunction; use Net.onInvoke`)
 	local perMinute = spec.perMinute or 60
+	handled[name] = true
 	remoteFor(name).OnServerEvent:Connect(function(player, ...)
 		if allow(player, name, perMinute) then
 			handler(player, ...)
@@ -146,6 +161,7 @@ function Net.onInvoke(name: string, handler: (Player, ...any) -> ...any)
 	assert(isServer, "Net.onInvoke is server only")
 	assert(spec.kind == "Function", `Net: {name} is not a RemoteFunction; use Net.on`)
 	local perMinute = spec.perMinute or 60
+	handled[name] = true
 	remoteFor(name).OnServerInvoke = function(player, ...)
 		if not allow(player, name, perMinute) then
 			return nil
