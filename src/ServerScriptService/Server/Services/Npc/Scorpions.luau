@@ -60,6 +60,9 @@ local Workspace = game:GetService("Workspace")
 local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
@@ -91,10 +94,6 @@ local LEAD = 0.6 -- share of a moving target's travel she throws ahead
 local CALM = 8 -- seconds without a target before it heals
 local THINK = 1 / 8
 local DOWN_FOR = 2.5 -- seconds lying there knocked out before it vanishes
--- Ground rays start this far above the den floor (or the point, if higher):
--- never under the ground, even where the pad's edge rises.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
 
 type Rock = { model: Model, position: Vector3, seed: number, claimed: boolean }
 
@@ -166,42 +165,19 @@ end
 
 -- Raycasts skip every body, hitbox and the scorpions themselves.
 local function worldParams(): RaycastParams
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	table.insert(skip, folder)
-	params.FilterDescendantsInstances = skip
-	return params
+	return NpcGround.worldParams(services, folder)
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	local from = Vector3.new(point.X, math.max(point.Y, denCentre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params or worldParams())
-	return if result then result.Position.Y else denCentre.Y
+	return NpcGround.groundAt(point, denCentre.Y, params or worldParams())
 end
 
 local function inDen(point: Vector3, radius: number): (Vector3, boolean)
-	local offset = flat(point - denCentre)
-	if offset.Magnitude <= radius then
-		return point, false
-	end
-	local edge = denCentre + offset.Unit * radius
-	return Vector3.new(edge.X, point.Y, edge.Z), true
+	return NpcGround.clampToCircle(point, denCentre, radius)
 end
 
 local function randomDenSpot(radius: number): Vector3
-	local angle = roll:NextNumber(0, 2 * math.pi)
-	local reach = radius * math.sqrt(roll:NextNumber())
-	return denCentre + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+	return NpcGround.randomInCircle(denCentre, radius, roll)
 end
 
 local function setState(npc: Npc, state: string, now: number)
@@ -222,15 +198,7 @@ end
 
 -- Players ----------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -238,21 +206,7 @@ local function hurt(player: Player, amount: number)
 end
 
 local function pickTarget(npc: Npc): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root == nil or flat(root.Position - denCentre).Magnitude > LEASH then
-			continue
-		end
-		local distance = flat(root.Position - npc.root.Position).Magnitude
-		if player == npc.target then
-			distance *= 0.8
-		end
-		if distance < AGGRO and distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({ from = npc.root.Position, current = npc.target, leashCentre = denCentre, leashRadius = LEASH, aggro = AGGRO })
 end
 
 -- Boulders in the den (the mother's size) --------------------------------
@@ -382,17 +336,16 @@ end
 
 -- Thrown boulders --------------------------------------------------------
 
+-- a boulder's splash reaches players up to 6 studs above or below where it lands
+local SPLASH_BAND: NpcTargets.Band = { low = -6, high = 6 }
+
 local function land(flight: Flight, position: Vector3, direct: Player?)
 	if direct then
 		hurt(direct, flight.damage)
 	end
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if player ~= direct and root then
-			local offset = root.Position - position
-			if flat(offset).Magnitude <= flight.splashRadius and math.abs(offset.Y) < 6 then
-				hurt(player, flight.splash)
-			end
+	for _, player in NpcTargets.near(position, flight.splashRadius, SPLASH_BAND) do
+		if player ~= direct then
+			hurt(player, flight.splash)
 		end
 	end
 	Net.toAll("NpcEvents", {
@@ -497,18 +450,15 @@ local function throw(npc: Npc, now: number)
 	clearCarry(npc)
 end
 
+-- the tail's reach in height, in studs above the sting point
+local STING_BAND: NpcTargets.Band = { low = -2, high = 6 }
+
 -- The sting lands: everyone near the stinger's point.
 local function sting(npc: Npc)
 	local kind = npc.kind
 	local point = Scorpion.stingPoint(npc.root.CFrame, kind)
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= kind.sting.radius + 0.5 and offset.Y > -2 and offset.Y < 6 then
-				hurt(player, kind.stingDamage)
-			end
-		end
+	for _, player in NpcTargets.near(point, kind.sting.radius + 0.5, STING_BAND) do
+		hurt(player, kind.stingDamage)
 	end
 end
 
@@ -787,49 +737,15 @@ end
 local function build(variant: string, index: number)
 	local kind = Scorpion.kind(variant)
 	local row = NpcTypes[kind.npcType]
-	local model = Instance.new("Model")
-	model.Name = if variant == "Mother" then row.name else `{row.name} {index}`
+	local hull = NpcHull.build({
+		name = if variant == "Mother" then row.name else `{row.name} {index}`,
+		size = kind.hull,
+		barHeight = kind.barHeight,
+		hipHeight = kind.hipHeight,
+		walkSpeed = kind.wander,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model:SetAttribute("Variant", variant)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = kind.hull
-	root.Transparency = 1
-	root.CanCollide = true
-	root.CanQuery = false
-	root.CanTouch = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	-- The health bar's anchor (Feel.HealthBars and the damage numbers look for "Head").
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, kind.barHeight, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = kind.hipHeight
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = kind.wander
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	model.Parent = folder
 

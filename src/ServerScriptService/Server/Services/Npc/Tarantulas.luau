@@ -61,6 +61,9 @@ local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
 
 local Tarantulas = {}
@@ -90,10 +93,6 @@ local CATCH_BODY = 1.3 -- a player's body, added to the jaws' reach
 local FACING_STEP = 0.12 -- radians: a lurker's Facing attribute changes by at least this
 local CALM = 8 -- seconds without a target before it heals
 local THINK = 1 / 8
--- Ground rays start this far above the nest floor (or the point, if higher):
--- underground points (a burrow, a tunnel) still find the surface above them.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
 
 type Hole = { position: Vector3, marker: BasePart }
 
@@ -166,27 +165,11 @@ end
 
 -- Raycasts skip every body, hitbox and the tarantulas themselves.
 local function worldParams(): RaycastParams
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	table.insert(skip, folder)
-	params.FilterDescendantsInstances = skip
-	return params
+	return NpcGround.worldParams(services, folder)
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	local from = Vector3.new(point.X, math.max(point.Y, nestCentre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params or worldParams())
-	return if result then result.Position.Y else nestCentre.Y
+	return NpcGround.groundAt(point, nestCentre.Y, params or worldParams())
 end
 
 local function onGround(point: Vector3): Vector3
@@ -194,12 +177,7 @@ local function onGround(point: Vector3): Vector3
 end
 
 local function inNest(point: Vector3, radius: number): Vector3
-	local offset = flat(point - nestCentre)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local edge = nestCentre + offset.Unit * radius
-	return Vector3.new(edge.X, point.Y, edge.Z)
+	return (NpcGround.clampToCircle(point, nestCentre, radius)) -- the point only
 end
 
 local function closestOnSegment(a: Vector3, b: Vector3, p: Vector3): Vector3
@@ -213,51 +191,17 @@ end
 
 -- Players ----------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
 	services.DamageChain.hurtPlayer(player, amount)
 end
 
-local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < 6 then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
-end
+local playersNear = NpcTargets.near
 
 local function pickTarget(npc: Npc, from: Vector3): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root == nil or flat(root.Position - nestCentre).Magnitude > LEASH then
-			continue
-		end
-		local distance = flat(root.Position - from).Magnitude
-		if player == npc.target then
-			distance *= 0.8
-		end
-		if distance < AGGRO and distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({ from = from, current = npc.target, leashCentre = nestCentre, leashRadius = LEASH, aggro = AGGRO })
 end
 
 local function nearestHole(point: Vector3): Hole
@@ -838,50 +782,17 @@ end
 local function build(variant: string)
 	local kind = Tarantula.kind(variant)
 	local row = NpcTypes[kind.npcType]
-	local model = Instance.new("Model")
-	model.Name = row.name
+	local hull = NpcHull.build({
+		name = row.name,
+		size = kind.hull,
+		barHeight = kind.barHeight,
+		hipHeight = kind.hipHeight,
+		walkSpeed = kind.speed,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model:SetAttribute("Variant", variant)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = kind.hull
-	root.Transparency = 1
 	root.CanCollide = false
-	root.CanQuery = false
-	root.CanTouch = false
 	root.Anchored = true
-	root.Parent = model
-	model.PrimaryPart = root
-
-	-- The health bar's anchor (Feel.HealthBars and the damage numbers look for "Head").
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, kind.barHeight, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = kind.hipHeight
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = kind.speed
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	local now = clock()
 	local first = holes[roll:NextInteger(1, #holes)]

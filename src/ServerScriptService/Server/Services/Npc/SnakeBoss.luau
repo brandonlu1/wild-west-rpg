@@ -159,6 +159,9 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
@@ -212,10 +215,6 @@ local LINE_BACK = 8 -- ... taken from this many studs back along its trail
 local HOME = "SnakeBoss" -- the arena's home in WorldMap.Homes
 -- The moves a stun cuts short; its openings (recover, its own stunned) run on, so a stun never takes one away.
 local STUN_ENDS = { taunt = true, gatling = true, volley = true, charge = true, whip = true, storm = true, strafe = true, noon = true, coil = true, brood = true, cloudburst = true, quickdraw = true, strike = true, dive = true }
--- Ground rays start this far above the arena floor (or the point, if higher):
--- never under the ground, even where the pad's edge rises.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
 
 type Npc = {
 	model: Model,
@@ -364,35 +363,12 @@ local function smoothstepOf(x: number): number
 end
 
 local function groundAt(point: Vector3): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	if folder then
-		table.insert(skip, folder)
-	end
-	params.FilterDescendantsInstances = skip
-	local from = Vector3.new(point.X, math.max(point.Y, centre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
-	return if result then result.Position.Y else centre.Y
+	return NpcGround.groundAt(point, centre.Y, NpcGround.worldParams(services, folder))
 end
 
 -- The point, pulled in to within `radius` of the arena's middle.
 local function inArena(point: Vector3, radius: number): Vector3
-	local offset = flat(point - centre)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local pulled = centre + offset.Unit * radius
-	return Vector3.new(pulled.X, point.Y, pulled.Z)
+	return (NpcGround.clampToCircle(point, centre, radius)) -- the point only
 end
 
 -- How far from `from` along flat unit `dir` until it leaves the circle of
@@ -409,15 +385,7 @@ end
 
 -- Players ----------------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -433,50 +401,23 @@ local function knock(player: Player, push: Vector3)
 end
 
 -- Everyone within `radius` of `point` (flat, and not far above or below).
-local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < 6 then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
-end
+local playersNear = NpcTargets.near
 
 -- The closest living player within `within` of the arena's middle (the
 -- current target counts as a bit closer, so it doesn't flip between two).
 local function pickTarget(npc: Npc, within: number): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root == nil or flat(root.Position - centre).Magnitude > within then
-			continue
-		end
-		local distance = flat(root.Position - npc.root.Position).Magnitude
-		if player == npc.target then
-			distance *= 0.7
-		end
-		if distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({
+		from = npc.root.Position,
+		current = npc.target,
+		leashCentre = centre,
+		leashRadius = within,
+		stickiness = NpcTargets.BOSS_STICKINESS,
+	})
 end
 
 -- Every living player within `within` studs of the arena's middle.
 local function fighters(within: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root and flat(root.Position - centre).Magnitude <= within then
-			table.insert(list, player)
-		end
-	end
-	return list
+	return NpcTargets.near(centre, within, NpcTargets.ANY_HEIGHT)
 end
 
 -- Whom the gun shoots on its own (the sidearm) and the brood's streams go
@@ -2326,48 +2267,15 @@ end
 
 local function build()
 	local row = NpcTypes[SnakeBoss.NPC_TYPE]
-	local model = Instance.new("Model")
-	model.Name = row.name
+	local hull = NpcHull.build({
+		name = row.name,
+		size = SnakeBoss.HULL,
+		barHeight = SnakeBoss.BAR_HEIGHT,
+		hipHeight = SnakeBoss.HIP_HEIGHT,
+		walkSpeed = ROAM.speed,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model:SetAttribute("Arena", centre)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = SnakeBoss.HULL
-	root.Transparency = 1
-	root.CanCollide = true
-	root.CanQuery = false
-	root.CanTouch = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	local head = Instance.new("Part") -- the overhead health bar's anchor
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, SnakeBoss.BAR_HEIGHT, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = SnakeBoss.HIP_HEIGHT
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = ROAM.speed
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	model.Parent = folder
 
