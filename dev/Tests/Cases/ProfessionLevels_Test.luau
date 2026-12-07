@@ -31,4 +31,28 @@ return function(t)
 		expect.deepEqual(ProfessionLevels.repair({ level = 99, xp = -3 }), { level = Professions.CAP, xp = 0 })
 		expect.deepEqual(ProfessionLevels.repair({ level = 1, xp = 105 }), { level = 2, xp = 5 })
 	end)
+
+	t.test("old saves: crafting progress carries to gunsmithing; every trade gets a progress", function()
+		local all, fixes = ProfessionLevels.repairAll({ mining = { level = 4, xp = 10 }, crafting = { level = 3, xp = 5 }, gone = {} })
+		expect.deepEqual(all.mining, { level = 4, xp = 10 })
+		expect.deepEqual(all.gunsmithing, { level = 3, xp = 5 })
+		expect.deepEqual(all.leatherworking, ProfessionLevels.fresh())
+		expect.deepEqual(all.apothecary, ProfessionLevels.fresh())
+		expect.equal(all.crafting, nil)
+		expect.equal(#fixes, 2)
+		local kept = ProfessionLevels.repairAll({ crafting = { level = 3, xp = 0 }, gunsmithing = { level = 6, xp = 0 } })
+		expect.equal(kept.gunsmithing.level, 6) -- the heir's own progress wins
+		local empty, none = ProfessionLevels.repairAll(nil)
+		expect.equal(#none, 0)
+		for _, id in Professions.LIST do
+			expect.deepEqual(empty[id], ProfessionLevels.fresh())
+		end
+	end)
+
+	t.test("within reach of any station", function()
+		local points = { Vector3.new(0, 0, 0), Vector3.new(100, 0, 0) }
+		expect.truthy(ProfessionLevels.withinReach(Vector3.new(95, 0, 5), points, 12))
+		expect.falsy(ProfessionLevels.withinReach(Vector3.new(50, 0, 0), points, 12))
+		expect.falsy(ProfessionLevels.withinReach(Vector3.new(0, 0, 0), {}, 12))
+	end)
 end

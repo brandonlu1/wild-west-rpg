@@ -90,6 +90,17 @@ end
 
 local Players = { PlayerRemoving = { Connect = function() end } }
 local Workspace = roblox.Instance.new("Folder")
+-- Tags live here only; a case adds them with AddTag and code reads them with GetTagged.
+local tagged = {}
+local CollectionService = {
+	AddTag = function(_, instance, tag)
+		tagged[tag] = tagged[tag] or {}
+		table.insert(tagged[tag], instance)
+	end,
+	GetTagged = function(_, tag)
+		return table.clone(tagged[tag] or {})
+	end,
+}
 local RunService = { IsStudio = function() return true end, IsServer = function() return true end, IsClient = function() return false end }
 local game = {
 	GetService = function(_, name)
@@ -99,6 +110,8 @@ local game = {
 			return Players
 		elseif name == "Workspace" then
 			return Workspace
+		elseif name == "CollectionService" then
+			return CollectionService
 		elseif name == "RunService" then
 			return RunService -- Shared/Movement reads it at load
 		end

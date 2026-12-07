@@ -188,6 +188,7 @@ local function onSwing(player: Player, model: any, good: any)
 		return
 	end
 	lastSwing[player] = now
+	services.Professions.markWorking(player, "mining") -- the HUD badge swaps to Mining while swinging
 	if not good then
 		return
 	end

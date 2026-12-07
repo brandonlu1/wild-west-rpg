@@ -9,8 +9,10 @@
 	Flow: UiBridge (Skills tab) -> Skills -> Saves; Experience, Professions -> Skills
 
 	Points: one a player level from level 2 plus up to three story milestones
-	feed Combat and Body; Mining and Crafting points come from their
-	profession levels (Server Professions). Ranks bought since the Skills tab
+	feed Combat and Body; Mining and the trades each get points from their
+	own level (Server Professions) and spend them only at their station
+	(Professions.atStation). The Skills tab shows Body and Combat; each
+	station's screen shows its own tree (tradeView). Ranks bought since the Skills tab
 	last opened can be undone; older ones only by a respec, which refunds a
 	whole tree: the first is free, later ones spend a respec token (bought
 	with Robux, not on sale yet). Loadout slots open at levels 1, 1, 5 and
@@ -24,11 +26,12 @@
 	  Skills.grantMilestone(player, id)     story milestones (three count)
 	  Skills.grantRespecToken(player)       the respec product's receipt
 	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
+	  Skills.tradeView(player, id)          a profession's level, free points and tree rows, for its station screen
 
 	To build:
 	  [ ] Body stats into movement, health and aim (statBonus)
 	  [ ] Augments (Double Jump, Double Roll, Steady Aim; Flash Step and Ground Slam after art)
-	  [ ] Mining tree effects in Mining; Crafting once crafting exists
+	  [ ] Mining tree effects in Mining; the trades' effects once crafting exists
 	  [ ] Combat skill effects and the skill bar's activation (the design names them; numbers to design)
 	  [ ] The respec product and the fifth-slot pass (Robux items need the user's go)
 	  [ ] The Skills tab and the skill bar (UI on hold)
@@ -37,6 +40,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ProfessionsTable = require(ReplicatedStorage.Shared.Tables.Professions)
 local SkillRules = require(ReplicatedStorage.Shared.Progression.SkillRules)
 local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 
@@ -46,6 +50,7 @@ Skills.Needs = { "Saves", "UiBridge", "Experience", "Professions" }
 
 local SECTION = "skills"
 local SHAPES = { stat = "circle", passive = "circle", active = "square", augment = "square", ultimate = "diamond" }
+local TAB_TREES = { "combat", "body" } -- the Skills tab; professions show at their stations
 local RESPEC_PRICES = { free = "Free", token = "1 respec token", robux = "Robux" }
 
 local services
@@ -59,11 +64,42 @@ local function buildOf(player: Player): SkillRules.Build?
 end
 
 local function levelsOf(player: Player): SkillRules.Levels
-	return {
-		skill = services.Experience.level(player) or 1,
-		mining = services.Professions.level(player, "mining") or 1,
-		crafting = services.Professions.level(player, "crafting") or 1,
-	}
+	local levels = { skill = services.Experience.level(player) or 1 }
+	for _, id in ProfessionsTable.LIST do
+		levels[id] = services.Professions.level(player, id) or 1
+	end
+	return levels
+end
+
+local function rowsOf(build: SkillRules.Build, treeIds: { string })
+	local rows = {}
+	for _, treeId in treeIds do
+		local tree = SkillTrees.trees[treeId :: SkillTrees.TreeId]
+		for _, id in tree.order do
+			local node = SkillTrees.nodes[id]
+			table.insert(rows, {
+				skill = id,
+				branch = node.branch or tree.name,
+				name = node.name,
+				shape = SHAPES[node.kind],
+				rank = build.ranks[id] or 0,
+				maxRank = node.maxRank,
+				tier = node.tier or 1,
+				level = node.level,
+			})
+		end
+	end
+	return rows
+end
+
+-- A profession's points spend only at its station.
+local function stationProblem(player: Player, id: string): string?
+	local node = SkillTrees.nodes[id]
+	local pool = node and SkillTrees.trees[node.tree].pool
+	if pool and pool ~= "skill" and not services.Professions.atStation(player, pool) then
+		return `only at the {ProfessionsTable.INFO[pool :: ProfessionsTable.Id].station}`
+	end
+	return nil
 end
 
 local function openSlots(player: Player): number
@@ -80,30 +116,12 @@ local function tabData(player: Player, build: SkillRules.Build)
 		local id = build.slots[tostring(slot)]
 		table.insert(bar, { slot = slot, skill = if id then SkillTrees.nodes[id].name else "-" })
 	end
-	local rows = {}
-	for _, treeId in SkillTrees.TREE_ORDER do
-		local tree = SkillTrees.trees[treeId]
-		for _, id in tree.order do
-			local node = SkillTrees.nodes[id]
-			table.insert(rows, {
-				skill = id,
-				branch = node.branch or tree.name,
-				name = node.name,
-				shape = SHAPES[node.kind],
-				rank = build.ranks[id] or 0,
-				maxRank = node.maxRank,
-				tier = node.tier or 1,
-			})
-		end
-	end
 	return {
 		points = free("skill"),
 		spent = select(2, SkillRules.points(build, "skill", levels)),
-		miningPoints = free("mining"),
-		craftingPoints = free("crafting"),
 		respecPrice = RESPEC_PRICES[SkillRules.respecPrice(build)],
 		bar = bar,
-		skills = rows,
+		skills = rowsOf(build, TAB_TREES),
 	}
 end
 
@@ -148,7 +166,7 @@ end
 
 function Skills.addRank(player: Player, id: string): (boolean, string?)
 	return edit(player, function(build)
-		local problem = SkillRules.addRank(build, id, levelsOf(player))
+		local problem = stationProblem(player, id) or SkillRules.addRank(build, id, levelsOf(player))
 		if problem == nil then
 			local bought = undoable[player] or {}
 			undoable[player] = bought
@@ -165,7 +183,7 @@ function Skills.undoRank(player: Player, id: string): (boolean, string?)
 		if bought == nil or (bought[id] or 0) < 1 then
 			return "older ranks need a respec"
 		end
-		local problem = SkillRules.removeRank(build, id, levelsOf(player))
+		local problem = stationProblem(player, id) or SkillRules.removeRank(build, id, levelsOf(player))
 		if problem == nil then
 			bought[id] -= 1
 		end
@@ -212,6 +230,21 @@ end
 function Skills.setPassOwned(player: Player, owned: boolean)
 	passOwners[player] = if owned then true else nil
 	refresh(player)
+end
+
+function Skills.tradeView(player: Player, tradeId: string)
+	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.tradeView: no profession '{tostring(tradeId)}'`)
+	local build = buildOf(player)
+	if build == nil then
+		return nil
+	end
+	local levels = levelsOf(player)
+	return {
+		trade = tradeId,
+		level = levels[tradeId],
+		points = select(3, SkillRules.points(build, tradeId :: SkillTrees.Pool, levels)),
+		skills = rowsOf(build, { tradeId }),
+	}
 end
 
 function Skills.statBonus(player: Player, stat: string): number
