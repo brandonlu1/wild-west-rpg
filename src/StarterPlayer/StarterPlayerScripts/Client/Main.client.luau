@@ -1,11 +1,16 @@
 --[[
-	Client entry point. Waits for the server's remotes, starts the shared
-	movement simulation (predicting this player's character), then starts
-	every controller in Controllers (see Shared.Util.Loader for the init and
-	start rules).
+	Client entry point. Locks phones to landscape, waits for the server's
+	remotes, starts the shared movement simulation (predicting this player's
+	character), then starts every controller in Controllers (see
+	Shared.Util.Loader for the init and start rules).
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- Landscape only, either side up (user rule); also the place default (default.project.json).
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
+playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared.Net)

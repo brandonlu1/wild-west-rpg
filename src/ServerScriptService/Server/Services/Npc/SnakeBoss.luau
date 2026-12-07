@@ -136,6 +136,12 @@
 	swing round to face them (Coil, below); further off, it slithers round
 	to them (slither: no tighter than ROAM.turnRadius at the speed it goes).
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still, the
+	move under way stops before its hits (a rush or the dive drops where it
+	is; a brood whose snakes aren't up yet is called again) and so does the
+	sidearm; slowed, it slithers slower and its moves and streams come less
+	often.
+
 	Hits on players go through DamageChain.hurtPlayer (armor; a ForceField blocks them),
 	except the bullets (the gatling's, the storm's, the strafe's, the
 	sidearm's, the brood's, Quickdraw's), which go through Projectiles like
@@ -154,6 +160,7 @@ local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
 local Body = require(ReplicatedStorage.Shared.Monsters.SnakeBossBody)
@@ -185,6 +192,7 @@ local GR = SnakeBoss.GROUP
 local THINK = 1 / 8
 local TURN_RATE = 3 -- radians a second while it slithers (no faster than its speed over ROAM.turnRadius)
 local TURN_FAST = 6 -- lining up a move
+local TAUNT_GAP = 0.3 -- seconds after the taunt before its first move
 local TURN_GUN = 2.5 -- following the target while the gun fires
 local TURN_DRAW = 3 -- Quickdraw, from one line to the next (no faster than its coil turns under it: SnakeBossBody.COIL_FOLLOW)
 local AIM_SEND = 1 / 12 -- seconds between AimAt updates
@@ -202,6 +210,8 @@ local STEER_REACH = 15 -- studs ahead each way it might slither is tried out (Sn
 local TWIST = math.rad(70) -- stretched out, it turns in place at most this far from the line its body leaves the root along ...
 local LINE_BACK = 8 -- ... taken from this many studs back along its trail
 local HOME = "SnakeBoss" -- the arena's home in WorldMap.Homes
+-- The moves a stun cuts short; its openings (recover, its own stunned) run on, so a stun never takes one away.
+local STUN_ENDS = { taunt = true, gatling = true, volley = true, charge = true, whip = true, storm = true, strafe = true, noon = true, coil = true, brood = true, cloudburst = true, quickdraw = true, strike = true, dive = true }
 -- Ground rays start this far above the arena floor (or the point, if higher):
 -- never under the ground, even where the pad's edge rises.
 local GROUND_CAST_ABOVE = 60
@@ -298,6 +308,7 @@ type Npc = {
 	drawLocked: number, -- ... and how many had stopped when they were last sent
 	drawSentAt: number,
 	fighters: number, -- the players its health is set for (GROUP)
+	status: NpcStatus.State, -- how it obeys a stun or slow
 	-- the body
 	trail: { Vector3 }, -- Shared SnakeBossTrail
 	trailLast: Vector3,
@@ -571,7 +582,7 @@ local function setState(npc: Npc, state: string, now: number)
 end
 
 local function endMove(npc: Npc, now: number)
-	npc.nextMove = now + between(if npc.enraged then ROAM.gapEnraged else ROAM.gap)
+	npc.nextMove = now + NpcStatus.cooldown(npc.model, between(if npc.enraged then ROAM.gapEnraged else ROAM.gap))
 	npc.humanoid.WalkSpeed = ROAM.speed
 	setState(npc, "roam", now)
 end
@@ -1012,24 +1023,24 @@ local function chooseMove(npc: Npc, distance: number, now: number, tail: boolean
 		offer("strike", K.minRange, K.maxRange, 3)
 	end
 	offer("charge", C.minRange, C.maxRange, if far then 4 else 2)
-	if now - npc.lastDive >= D.cooldown then
+	if now - npc.lastDive >= NpcStatus.cooldown(npc.model, D.cooldown) then
 		offer("dive", D.minRange, D.maxRange, if far then 3 else 1)
 	end
 	offer("gatling", G.minRange, G.maxRange, 2)
 	offer("volley", V.minRange, V.maxRange, 1)
-	if now - npc.lastStorm >= ST.cooldown then
+	if now - npc.lastStorm >= NpcStatus.cooldown(npc.model, ST.cooldown) then
 		offer("storm", ST.minRange, ST.maxRange, 1)
 	end
-	if now - npc.lastStrafe >= F.cooldown then
+	if now - npc.lastStrafe >= NpcStatus.cooldown(npc.model, F.cooldown) then
 		offer("strafe", F.minRange, F.maxRange, if far then 2 else 1)
 	end
-	if now - npc.lastNoon >= NN.cooldown then
+	if now - npc.lastNoon >= NpcStatus.cooldown(npc.model, NN.cooldown) then
 		offer("noon", NN.minRange, NN.maxRange, 1)
 	end
-	if now - npc.lastCloud >= CB.cooldown then
+	if now - npc.lastCloud >= NpcStatus.cooldown(npc.model, CB.cooldown) then
 		offer("cloudburst", CB.minRange, CB.maxRange, 2)
 	end
-	if now - npc.lastDraw >= QD.cooldown then
+	if now - npc.lastDraw >= NpcStatus.cooldown(npc.model, QD.cooldown) then
 		offer("quickdraw", QD.minRange, QD.maxRange, 2)
 	end
 	local others = {}
@@ -1459,7 +1470,7 @@ local function sidearm(npc: Npc, now: number)
 		if npc.gunTarget then
 			npc.sideAt = now
 			npc.sideShots = 0
-			npc.sideNext = now + SnakeBoss.sideStream(npc.enraged) + (if npc.enraged then SD.restEnraged else SD.rest)
+			npc.sideNext = now + NpcStatus.cooldown(npc.model, SnakeBoss.sideStream(npc.enraged) + (if npc.enraged then SD.restEnraged else SD.rest))
 			npc.model:SetAttribute("SideAt", now)
 		else
 			npc.sideNext = now + 0.25
@@ -2194,7 +2205,8 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		local steer = npc.steer
 		if npc.goal and steer then
-			slither(npc, steer, npc.walkSpeed, dt)
+			-- Slowed here, not on the Humanoid: slither keeps its turning circle.
+			slither(npc, steer, npc.walkSpeed * NpcStatus.speedScale(npc.model), dt)
 		else
 			npc.humanoid:MoveTo(npc.root.Position)
 			if targetRoot then
@@ -2206,7 +2218,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			turnToward(npc, targetRoot.Position - npc.root.Position, TURN_FAST, dt)
 		end
 		if t >= SnakeBoss.TAUNT.duration then
-			npc.nextMove = now + 0.3
+			npc.nextMove = now + NpcStatus.cooldown(npc.model, TAUNT_GAP)
 			setState(npc, "roam", now)
 		end
 	elseif state == "gatling" then
@@ -2244,6 +2256,23 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif state == "dive" then
 		dive(npc, now, t, dt, targetRoot)
 	end
+end
+
+-- A stun lands (NpcStatus): the move under way ends as moves end
+-- (endMove), before its hits. Not into its own "stunned": frame, skipped
+-- while stunned, times that, so it would outlast the stun.
+local function interrupt(npc: Npc, now: number)
+	if STUN_ENDS[npc.state] then
+		if npc.state == "brood" and not npc.broodOut then
+			npc.broods -= 1 -- its snakes never came up: think calls them again once the stun is over
+		end
+		npc.root.AssemblyLinearVelocity = Vector3.zero -- a rush or the dive stops; in the air it falls
+		endMove(npc, now)
+	end
+	npc.humanoid:MoveTo(npc.root.Position) -- setState("roam") keeps the goal, and its WalkSpeed isn't zeroed
+	-- The sidearm's stream ends as when the tail is taken (it would fire the rounds it missed at once after).
+	npc.sideFrom, npc.sideAt = nil, nil
+	npc.model:SetAttribute("SideAt", nil)
 end
 
 -- Globs land: a splash, then a puddle that burns, a tick at a time, until it dries.
@@ -2433,6 +2462,7 @@ local function build()
 		drawLocked = 0,
 		drawSentAt = -math.huge,
 		fighters = 1,
+		status = NpcStatus.new(),
 		trail = {},
 		trailLast = root.Position,
 		yaw = 0,
@@ -2559,14 +2589,22 @@ function Fight.start()
 		if npc == nil or npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 			return
 		end
-		if now >= npc.nextThink then
-			npc.nextThink = now + THINK
-			think(npc, now)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+		if landed then
+			interrupt(npc, now)
 		end
-		frame(npc, now, dt)
+		if not stunned then
+			if now >= npc.nextThink then
+				npc.nextThink = now + THINK
+				think(npc, now)
+			end
+			frame(npc, now, dt)
+		end
 		followTrail(npc, now, dt)
 		holdBody(npc, now, dt)
-		sidearm(npc, now)
+		if not stunned then
+			sidearm(npc, now)
+		end
 		placeBoxes(npc, now)
 	end)
 end

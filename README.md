@@ -402,10 +402,27 @@ puddles (damage kinds "venom" and "fire") go through it.
 | A rattlesnake's bite or lunge (`Npc/Snakes`) | 1 stack of Poison |
 | Wolves hanging on (`Npc/Canines`), a tarantula clinging (`Npc/Tarantulas`) | a held Slow while attached; the strongest counts |
 
-Stun and burning have no source yet. Not built: movement and weapons
-honouring `Stunned` (a stun only roots a player today), creature AIs
-honouring `SpeedScale`/`Stunned`, icons and coloured tick numbers.
-Tests: `dev/Tests/Cases/Armor_Test`, `Status_Test`.
+**Who obeys them.** A stunned player (`Shared/Movement/Stun.luau`, read
+inside the simulation so the predicting client blocks the same frames)
+can't dash, roll, slide, crouch, jump, draw or holster (a dash or roll
+already under way finishes at full speed), the legs stop at once
+(`Momentum`), and the guns can't aim or reload (`Gun`, `LongGun`).
+Attacks are buffered, not lost: a shot, Burst Fire, the long gun's
+signature or the Brand pressed during the stun goes off the moment it ends
+(`Stun.press`). A slow scales walking and running only; a dash and a
+roll keep their distance. Creatures go through `Shared/Util/NpcStatus.luau`
+in each AI's Heartbeat loop: stunned, they skip thinking and their frame,
+hold still and drop the move under way (no hit lands, holds on players let
+go); slowed, the walk the AI asks for is scaled and attack cooldowns
+stretch, while pounces, leaps and charges keep their speed so devices'
+timelines stay in step.
+
+Stun and burning have no source yet, nor any slow on a creature. **Testing
+in Studio:** in Play, set Workspace's `DevStatus` attribute to an effect
+name (`Stun`, `Slow`, `Poison`, `Burning`) to put it on every creature
+within 40 studs of a player, or `DevStatusSelf` to put it on every player
+(each clears itself). Not built: icons and coloured tick numbers. Tests:
+`dev/Tests/Cases/Armor_Test`, `Status_Test`, `Stun_Test`, `NpcStatus_Test`.
 
 ## Brands (the ultimate)
 
@@ -617,6 +634,10 @@ Nothing else changes. Draw images white where a state should tint them, at
 2x the size they show at (`sliceScale = 0.5`). Icons swap the same way in
 `Skin.icons` (a Brand's icon is keyed by its name). `art/ui/` holds the
 review screenshots, including a test with two rows swapped to images.
+
+Touch devices play in landscape only, either side up (`ScreenOrientation`
+in `default.project.json` and `Main.client.luau`). Design and check phone
+layouts in landscape.
 
 The fight HUD is the `Hud` controller: the hotbar row along the bottom and
 your health bar (top left on phones). Other controllers add their own slot
@@ -842,7 +863,7 @@ services.Stations.open(player, station)               -- a tagged station's scre
 - [ ] Mining tree effects in Mining; the trades' XP and effects once crafting exists
 - [ ] The stations' art; the tailor's table and doctor's counter; the bench's Work tab (crafting)
 - [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
-- [ ] The respec product, and the fifth-slot pass via a Passes service (Robux items need the user's go)
+- [x] The respec product and the fifth-slot pass, through Services/Economy/Purchases (ids still 0 until the game's owner creates them)
 - [ ] The Skills tab and the skill bar (UI on hold)
 
 ## Inventory and gear
@@ -852,10 +873,12 @@ for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Items | `Shared/Tables/Items` | one row per kind of item: kind (Gun, Gear, Cosmetic, Material, Tool), slot, rarity, stack, level, stats, starter. Rows are placeholders |
-| Slots | `Shared/Inventory/Slots` | Hat, Top, Pants, Boots, Charm (gear), Sidearm, LongGun (level 15), Blade, Throwable (weapons). Which slots take looks |
+| Items | `Shared/Tables/Items` | one row per kind of item: kind (Gun, Gear, Cosmetic, Material, Tool), slot, rarity, stack, level, stats, space (bags), starter. Rows are placeholders |
+| Slots | `Shared/Inventory/Slots` | Hat, Top, Pants, Boots, Bag, Charm (gear), Sidearm, LongGun (level 15), Blade, Throwable (weapons). Which slots take looks |
+| Storage | `Shared/Tables/Storage` | bag and Vault sizes, the Vault pass and product ids |
 | Model | `Shared/Inventory/Model` | every rule, as plain functions over the saved data (tests: `dev/Tests/Cases`) |
-| Inventory | `Server/Services/Trading/Inventory` | owns the data, answers requests, sends snapshots, wears the gear, logs owners |
+| Snapshot | `Shared/Inventory/Snapshot` | the client's copy as changes: `diff` on the server, `apply` on the client |
+| Inventory | `Server/Services/Trading/Inventory` | owns the data, answers requests, sends a snapshot then patches, wears the gear, logs owners |
 | TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory for now) |
 | InventoryController | `Client/Controllers/InventoryController` | the latest snapshot, `request(op, args, done)`, error words; turns off Roblox's backpack |
 | Satchel | `InventoryController/Satchel` | a plain working screen on **Tab** (look comes later) |
@@ -864,12 +887,26 @@ Rules the Model keeps:
 
 - **Serials.** Every record has its own serial (a GUID); stackable materials
   share one record per stack. Serials survive overflow and trades.
-- **The bag** holds 30 (`BAG_BASE`) + `extraSlots`, at most 200. Worn items
-  don't count. A grant that doesn't fit waits in **overflow** and moves in
-  when room opens. Nothing is ever lost to a full bag.
+- **Room** (user, 2026-12-06: play grows what you carry, Robux grows what
+  you keep). **The bag** holds 30 (`Storage.BAG_BASE`) plus the `space` of
+  the bag worn in the Bag slot (Possibles Bag +6, Haversack +12, Tooled
+  Leather Satchel +20: crafted or bought with dollars); clothes add none.
+  Worn items don't count. A grant that doesn't fit waits in **overflow** and
+  moves in when room opens. Nothing is ever lost to a full bag.
+- **The Vault** is Robux only: the Vault Unlock pass opens 20 slots, each
+  Vault Expansion adds 10, five at most. Items always come back out, even
+  without the pass. Vaulted items can't be worn, sold, dropped, traded or
+  used up.
+- **The lock** is free: a locked item can't be sold, dropped, traded or used
+  up (quests, crafting), and new loot never tops up a locked stack. The lock
+  stays through wearing, the Vault and overflow. Locked items don't show in a
+  counter's sell list (`Inventory.bag` lists only what may leave).
 - **Wearing** swaps with whatever was in the slot, so it works with a full
   bag. Item level and slot level are both checked (Player attribute `Level`,
-  set by Experience). Taking off needs a free slot.
+  set by Experience). Taking off needs a free slot. A smaller bag (or none)
+  sends what no longer fits to overflow, last items first, serials kept; a
+  worn bag comes off even when the bag is full. Owning the Vault pass is
+  kept per session (Roblox knows), never saved.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
   never give stats.
 - **All or nothing.** Every change checks before it writes; a refused change
@@ -883,8 +920,9 @@ For other services (all return `nil`/`false, "not loaded"` until the save is in)
 
 ```lua
 services.Inventory.grant(player, "SilverOre", 5, "mining")  -- { placed, overflowed, ids }
-services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, all or nothing
-services.Inventory.countOf(player, key)
+services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, never locked; all or nothing
+services.Inventory.countOf(player, key)                     -- anywhere: bag, worn, Vault
+services.Inventory.bagCount(player, key)                    -- what take can take
 services.Inventory.roomFor(player, key)                     -- how many fit, none to overflow
 services.Inventory.bag(player)                              -- { { serial, key, count } } copies
 services.Inventory.bagRecord(player, serial)                -- { key, count }? one bag record
@@ -893,7 +931,15 @@ services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
 services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
 services.Inventory.onChanged(fn)
+-- The Vault's Robux items, called by Services/Economy/Purchases:
+services.Inventory.setVaultUnlocked(player, owned)          -- on join and on purchase
+services.Inventory.canExpandVault(player)                   -- gate the product prompt
+services.Inventory.expandVault(player)                      -- one receipt; "maxed" at five
 ```
+
+**To the client:** one whole snapshot, then only patches of what changed
+(a loot drop topping up a stack sends that one record). A client that
+misses one asks with the `resync` request and gets a whole snapshot.
 
 On the character: `Humanoid.MaxHealth` = 100 + gear `maxHealth` (health
 keeps its share when gear changes, so swapping can't heal), the `Armor`
@@ -919,7 +965,11 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [ ] Looks for tops and pants (Work Shirt, Denim Trousers, Trail Duster)
 - [ ] Trades and auctions through `detach`/`attach`
 - [ ] TradeLog written somewhere that outlives the server
-- [ ] Bag size from levels and a pass (`extraSlots`)
+- [x] Bags on sale at the General Store
+- [ ] Bags as Leatherworking recipes (needs a crafting runtime)
+- [x] The passes and receipts service calls `setVaultUnlocked` and `expandVault`
+      (see "Robux passes and products"; ids in `Tables/Purchases` once created)
+- [ ] Vault, lock and Bag-slot buttons on the Satchel screen (UI hold)
 - [ ] The real Satchel screen (tabs, item cards, avatar view), drawn with the
       UI kit
 
@@ -937,7 +987,7 @@ later). Not played yet.
 | Vendors | `Server/Services/Economy/Vendors` | the UiBridge handlers for the five counters |
 | Stables | `Server/Services/Mounts/Stables` | horses a player owns (section `stable`, six stalls) |
 
-- **Counters:** General Store (tools; buys back tools and gear at about a
+- **Counters:** General Store (tools and bags; buys back tools, bags and gear at about a
   quarter), Gunsmith (guns; long guns at level 15), Tailor and Hatter (plain
   gear), Stables (horses by coat), Assay Office (ore). Eagle goods come with
   the Eagles feature. A test checks no counter pays more for anything than
@@ -966,6 +1016,43 @@ services.Vendors.open(player, "GeneralStore")
 
 Prices are first guesses (preview with a level slider:
 https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).
+
+## Robux passes and products
+
+One service, `Server/Services/Economy/Purchases`, for every game pass and
+developer product in `Shared/Tables/Purchases` (details in its header):
+
+| Key | Kind | What it does |
+| --- | --- | --- |
+| VaultUnlock | pass | opens the Vault with 20 slots (Inventory) |
+| FifthSlot | pass | a fifth loadout slot (Skills) |
+| VaultExpansion | product | +10 Vault slots, five at most (Inventory) |
+| Respec | product | one respec token (Skills) |
+
+- **Ids** are the game owner's: each pass and product is created on Roblox
+  with its price, and its id goes in the table. An id of 0 is never offered
+  or granted. Prices are Roblox's, never in code.
+- **Passes:** once the save is in, the last answer that worked (save section
+  `purchases`) applies, then Roblox's answer wins; a failed check is retried
+  every 30 s, up to 10 times. A pass bought in game applies at once.
+- **Products** go through one `ProcessReceipt`. A receipt is granted and
+  recorded in the player's save in one step that can't yield
+  (`Shared/Economy/Receipts`), then `Saves.saveNow` writes it; only then is
+  Roblox told PurchaseGranted. Rejoins, shutdowns and two servers can't
+  grant twice; a crash before the write loses the grant and its record
+  together, so Roblox asks again. A refusal for good (the Vault is already
+  as big as it gets) is recorded and warned as "PAID BUT NOT GRANTED"; a
+  product isn't offered again while its prompt is open or its receipt is on
+  the way, so that should never happen.
+- **Prompts:** `Purchases.prompt(player, "pass" | "product", key)` checks
+  it may be offered, then shows Roblox's prompt. The Store tab's
+  `Store.BuyPass` intent uses it; product buttons on later screens call it
+  from their own intents.
+
+```lua
+services.Purchases.owns(player, "VaultUnlock")              -- this session's answer
+services.Purchases.prompt(player, "product", "VaultExpansion") -- ok, error?
+```
 
 ## Loot drops
 
@@ -1098,6 +1185,36 @@ Checked in Studio Edit (2026-12-01) on three bodies: the standard rig, the
 owner's avatar (a 0.8-stud-tall bundle foot, a taller waist) and a slim
 scaled rig. Every piece lands on its part, the belt and boots follow each
 size, and a test hat on HatAttachment was hidden. Not yet seen in Play.
+
+## Device quality tier
+
+Each device runs at a quality tier, `low`, `medium` or `high`
+(`Shared/Util/Quality.luau`, the one place systems read it). The client's
+`DeviceMemory` picks the starting tier, which is also its ceiling: computers
+high; phones, tablets and consoles medium; a graphics level the player set by
+hand in Roblox's menu caps it, and it follows the slider. After a minute's
+grace it checks memory every 5 seconds: over the tier's limit for 30 seconds,
+one tier down; with plenty of room for 30 seconds, one back up, never past
+the ceiling (`Quality.LIMITS` by kind of device, first guesses). Each step is
+logged. Systems keep their own numbers per tier and read them with
+`Quality.at({ low, medium, high })`: creature posing distances
+(`RenderLod.DISTANCES`) and the townsfolk piece distance (`NpcLod.FAR`).
+These cut drawing and posing work; memory itself is freed by Roblox's
+streaming, which streams far parts out when a device runs low. Particles
+already thin out with Roblox's graphics level. A player-facing setting waits
+for the Settings screen. Test: `Quality_Test`.
+
+## Townsfolk
+
+Town NPCs are R6 bodies built on the server by `Shared/Avatar/NpcBody`
+(drawn Shirt and Pants, a face, a few welded 3D pieces: hats, hair, gear) and
+placed by `Server/Services/Npc/Townsfolk`; each model carries the tag
+`TownNpc.TAG` and streams in whole. Each device hides a townsperson's 3D
+pieces (marked `TownNpc.PIECE` by NpcBody) and their shadows past
+`NpcLod.far()` studs from its camera (by quality tier) and brings them back
+within `far - BAND`, checked every `NpcLod.TICK` seconds (client
+`TownsfolkLod`).
+Test: `NpcLod_Test`.
 
 ## Horses and caravans
 
