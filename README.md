@@ -867,11 +867,14 @@ Rules the Model keeps:
   used up.
 - **The lock** is free: a locked item can't be sold, dropped, traded or used
   up (quests, crafting), and new loot never tops up a locked stack. The lock
-  stays through wearing, the Vault and overflow.
+  stays through wearing, the Vault and overflow. Locked items don't show in a
+  counter's sell list (`Inventory.bag` lists only what may leave).
 - **Wearing** swaps with whatever was in the slot, so it works with a full
   bag. Item level and slot level are both checked (Player attribute `Level`,
   set by Experience). Taking off needs a free slot. A smaller bag (or none)
-  sends what no longer fits to overflow, last items first, serials kept.
+  sends what no longer fits to overflow, last items first, serials kept; a
+  worn bag comes off even when the bag is full. Owning the Vault pass is
+  kept per session (Roblox knows), never saved.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
   never give stats.
 - **All or nothing.** Every change checks before it writes; a refused change

@@ -16,7 +16,7 @@
 	      ops: equip { id }, unequip { slot, look? }, move { id, index },
 	      sort {}, discard { id, count? }, lock { id, locked },
 	      toVault { id }, fromVault { id }, devGrant { key, count },
-	      devVault { unlocked?, expand? } (both Studio only)
+	      devVault { unlocked } (both Studio only)
 	      `done` gets (false, "timeout") if no answer comes in REQUEST_TIMEOUT.
 	  InventoryController.describe(error)        the error code in plain words
 
@@ -62,7 +62,6 @@ local WORDS = {
 	["vault locked"] = "The Vault needs the Vault Unlock pass.",
 	["vault full"] = "Your Vault is full.",
 	["not in vault"] = "That isn't in your Vault.",
-	["maxed"] = "Your Vault is as big as it gets.",
 	["not loaded"] = "Your save is still loading.",
 	["bad request"] = "That didn't work.",
 	["timeout"] = "No answer from the server. Try again.",

@@ -30,7 +30,7 @@ return function(t)
 			LongGun = { label = "Long gun", group = "weapon", look = false, level = 15 },
 		},
 	}
-	local M = Model.make(CATALOG, SLOTS)
+	local M = Model.make(CATALOG, SLOTS, Storage)
 
 	-- Serials 1, 2, 3... so results repeat.
 	local function ids()
@@ -41,15 +41,17 @@ return function(t)
 		end
 	end
 
-	-- A new inventory and its serials; with `capacity`, under a model whose
-	-- bare bag holds that many (the third result: use it as M).
+	-- The same rules with a bare bag of `capacity` slots.
+	local function modelWithBag(capacity)
+		local limits = table.clone(Storage)
+		limits.BAG_BASE = capacity
+		return Model.make(CATALOG, SLOTS, limits)
+	end
+
+	-- A new inventory and its serials; with `capacity`, under modelWithBag
+	-- (the third result: use it as M).
 	local function fresh(capacity)
-		local model = M
-		if capacity then
-			local limits = table.clone(Storage)
-			limits.BAG_BASE = capacity
-			model = Model.make(CATALOG, SLOTS, limits)
-		end
+		local model = if capacity then modelWithBag(capacity) else M
 		return model.new(), ids(), model
 	end
 
@@ -436,7 +438,7 @@ return function(t)
 		local data, newId, M = fresh(1)
 		M.equip(data, grantOne(data, newId, "Boots"), 1)
 		M.grant(data, "Ore", 15, "test", 0, newId)
-		local snap = M.snapshot(data)
+		local snap = M.snapshot(data, false)
 		expect.equal(snap.capacity, 1)
 		expect.equal(snap.overflow, 5)
 		expect.equal(snap.stats.armor, 4)
@@ -599,11 +601,10 @@ return function(t)
 	t.test("the vault opens with the pass and holds locked storage", function()
 		local data, newId = fresh()
 		local hat = grantOne(data, newId, "Hat")
-		expect.equal(M.vaultCapacity(data), 0)
-		expect.equal(select(2, M.toVault(data, hat)), "vault locked")
-		M.setVaultUnlocked(data, true)
-		expect.equal(M.vaultCapacity(data), Storage.VAULT_BASE)
-		expect.truthy(M.toVault(data, hat))
+		expect.equal(M.vaultCapacity(data, false), 0)
+		expect.equal(select(2, M.toVault(data, hat, false)), "vault locked")
+		expect.equal(M.vaultCapacity(data, true), Storage.VAULT_BASE)
+		expect.truthy(M.toVault(data, hat, true))
 		expect.equal(M.where(data, hat), "vault")
 		expect.equal(select(2, M.detach(data, hat)), "not in bag")
 		expect.equal(select(2, M.equip(data, hat, 99)), "not in bag")
@@ -611,28 +612,26 @@ return function(t)
 		expect.equal(M.bagCount(data, "Hat"), 0)
 		expect.equal(#M.check(data), 0)
 		-- Pass gone: nothing goes in, but it all comes out.
-		M.setVaultUnlocked(data, false)
 		expect.truthy(M.fromVault(data, hat))
 		expect.equal(select(2, M.fromVault(data, hat)), "not in vault")
 	end)
 
 	t.test("the vault fills, expands up to its most, and needs bag room to empty", function()
 		local data, newId, M = fresh(1)
-		M.setVaultUnlocked(data, true)
 		for _ = 1, Storage.VAULT_BASE do
 			local hat = grantOne(data, newId, "Hat")
-			expect.truthy(M.toVault(data, hat))
+			expect.truthy(M.toVault(data, hat, true))
 		end
 		local extra = grantOne(data, newId, "Hat")
-		expect.equal(select(2, M.toVault(data, extra)), "vault full")
+		expect.equal(select(2, M.toVault(data, extra, true)), "vault full")
 		expect.equal(select(2, M.fromVault(data, data.vault[1])), "bag full")
 		for _ = 1, Storage.VAULT_STEPS_MOST do
 			expect.truthy(M.expandVault(data))
 		end
 		expect.falsy(M.canExpandVault(data))
 		expect.equal(select(2, M.expandVault(data)), "maxed")
-		expect.equal(M.vaultCapacity(data), Storage.VAULT_BASE + Storage.VAULT_STEP * Storage.VAULT_STEPS_MOST)
-		expect.truthy(M.toVault(data, extra))
+		expect.equal(M.vaultCapacity(data, true), Storage.VAULT_BASE + Storage.VAULT_STEP * Storage.VAULT_STEPS_MOST)
+		expect.truthy(M.toVault(data, extra, true))
 	end)
 
 	t.test("repair: the vault, a bag over its space, stray locks", function()
@@ -656,7 +655,7 @@ return function(t)
 		for _ = 1, 4 do
 			grantOne(data, newId, "Hat")
 		end
-		local _, _, S = fresh(2)
+		local S = modelWithBag(2)
 		expect.equal(#S.check(data), 1)
 		local repaired = S.repair(data, newId)
 		expect.equal(#repaired.bag, 2)
@@ -696,5 +695,69 @@ return function(t)
 		expect.truthy(most > 0)
 		expect.truthy(Storage.BAG_BASE + most <= Storage.BAG_MOST)
 		expect.truthy(Storage.VAULT_BASE > 0 and Storage.VAULT_STEP > 0 and Storage.VAULT_STEPS_MOST >= 1)
+	end)
+
+	t.test("a swap that spills nothing works with overflow past its bound", function()
+		local data, newId = fresh()
+		local hat = grantOne(data, newId, "Hat")
+		for i = 1, M.OVERFLOW_MOST + 5 do -- what a repair can leave
+			table.insert(data.overflow, { key = "Ore", count = 1, got = 0, from = "r" .. i })
+		end
+		expect.truthy(M.equip(data, hat, 1))
+		expect.truthy(M.unequip(data, "Hat"))
+	end)
+
+	t.test("a full worn bag comes off; what doesn't fit waits", function()
+		local data, newId, M = fresh(2)
+		local pack = grantOne(data, newId, "Pack")
+		M.equip(data, pack, 1)
+		while M.free(data) > 0 do
+			grantOne(data, newId, "Hat")
+		end
+		expect.truthy(M.unequip(data, "Bag"))
+		expect.equal(#data.bag, 2)
+		expect.equal(data.bag[2], pack)
+		expect.equal(#data.overflow, 6)
+		expect.equal(#M.check(data), 0)
+		local hat = data.bag[1]
+		M.equip(data, hat, 1)
+		grantOne(data, newId, "Hat") -- full again
+		expect.equal(select(2, M.unequip(data, "Hat")), "bag full") -- no space of its own: still needs a slot
+	end)
+
+	t.test("a waiting serial that collides comes back locked, and so does the other", function()
+		local data, newId, M = fresh(2)
+		local pack = grantOne(data, newId, "Pack")
+		M.equip(data, pack, 1)
+		for _ = 1, 6 do
+			grantOne(data, newId, "Hat")
+		end
+		local gun = data.bag[#data.bag]
+		M.setLocked(data, gun, true)
+		M.unequip(data, "Bag") -- the locked hat waits in overflow
+		expect.equal(data.overflow[1].id, gun)
+		data.items[gun] = { key = "Ore", count = 1, got = 0, from = "x" } -- a clash
+		table.insert(data.bag, gun)
+		table.remove(data.bag, 1)
+		M.equip(data, pack, 1)
+		M.drain(data, function()
+			return "fresh"
+		end)
+		expect.truthy(data.items.fresh)
+		expect.truthy(data.locked.fresh)
+		expect.truthy(data.locked[gun])
+	end)
+
+	t.test("discard: only unlocked bag records", function()
+		local data, newId = fresh()
+		local hat = grantOne(data, newId, "Hat")
+		local boots = grantOne(data, newId, "Boots")
+		M.equip(data, boots, 1)
+		M.setLocked(data, hat, true)
+		expect.equal(select(2, M.discard(data, hat)), "locked")
+		expect.equal(select(2, M.discard(data, boots)), "not in bag")
+		M.setLocked(data, hat, false)
+		expect.truthy(M.discard(data, hat))
+		expect.equal(data.items[hat], nil)
 	end)
 end

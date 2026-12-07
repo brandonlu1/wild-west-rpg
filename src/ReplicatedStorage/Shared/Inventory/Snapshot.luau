@@ -11,7 +11,8 @@
 	A patch holds only the fields that changed:
 	  items, equipped, looks, locked   key -> new value, or false where it went
 	  bag, vault   { append = {...} } when serials were only added at the end,
-	               else { set = {...} } (the whole list)
+	               { remove = {...} } when some left and the rest kept their
+	               order (a sale, a quest), else { set = {...} } (the whole list)
 	  anything else (capacity, overflow, stats, ...)   its new value
 ]]
 
@@ -19,13 +20,7 @@ local Snapshot = {}
 
 local KEYED = { "items", "equipped", "looks", "locked" }
 local LISTS = { "bag", "vault" }
-local STRUCTURED: { [string]: boolean } = {}
-for _, field in KEYED do
-	STRUCTURED[field] = true
-end
-for _, field in LISTS do
-	STRUCTURED[field] = true
-end
+local STRUCTURED = { items = true, equipped = true, looks = true, locked = true, bag = true, vault = true }
 
 local function same(a: any, b: any): boolean
 	if type(a) ~= "table" or type(b) ~= "table" then
@@ -46,20 +41,31 @@ end
 
 local function diffKeyed(old: { [string]: any }, new: { [string]: any }): { [string]: any }?
 	local changes = {}
-	local any = false
 	for key, value in new do
 		if not same(old[key], value) then
 			changes[key] = value
-			any = true
 		end
 	end
 	for key in old do
 		if new[key] == nil then
 			changes[key] = false
-			any = true
 		end
 	end
-	return if any then changes else nil
+	return if next(changes) ~= nil then changes else nil
+end
+
+-- The serials `old` lost if `new` is `old` minus them, order kept; else nil.
+local function removedFrom(old: { string }, new: { string }): { string }?
+	local removed = {}
+	local j = 1
+	for _, id in old do
+		if new[j] == id then
+			j += 1
+		else
+			table.insert(removed, id)
+		end
+	end
+	return if j == #new + 1 then removed else nil
 end
 
 local function diffList(old: { string }, new: { string }): { [string]: { string } }?
@@ -74,34 +80,29 @@ local function diffList(old: { string }, new: { string }): { [string]: { string 
 		if prefix then
 			return if #new == #old then nil else { append = table.move(new, #old + 1, #new, 1, {}) }
 		end
+	else
+		local removed = removedFrom(old, new)
+		if removed then
+			return { remove = removed }
+		end
 	end
 	return { set = table.clone(new) }
 end
 
 function Snapshot.diff(old: { [string]: any }, new: { [string]: any }): { [string]: any }?
 	local patch = {}
-	local any = false
 	for _, field in KEYED do
-		local changes = diffKeyed(old[field] or {}, new[field] or {})
-		if changes then
-			patch[field] = changes
-			any = true
-		end
+		patch[field] = diffKeyed(old[field] or {}, new[field] or {})
 	end
 	for _, field in LISTS do
-		local changes = diffList(old[field] or {}, new[field] or {})
-		if changes then
-			patch[field] = changes
-			any = true
-		end
+		patch[field] = diffList(old[field] or {}, new[field] or {})
 	end
 	for field, value in new do
-		if not STRUCTURED[field] and not same(old[field], value) then
+		if not (STRUCTURED :: any)[field] and not same(old[field], value) then
 			patch[field] = value
-			any = true
 		end
 	end
-	return if any then patch else nil
+	return if next(patch) ~= nil then patch else nil
 end
 
 function Snapshot.apply(old: { [string]: any }, patch: { [string]: any }): { [string]: any }
@@ -124,10 +125,22 @@ function Snapshot.apply(old: { [string]: any }, patch: { [string]: any }): { [st
 			local list = table.clone(old[field] or {})
 			table.move(changes.append, 1, #changes.append, #list + 1, list)
 			new[field] = list
+		elseif changes and changes.remove then
+			local gone = {}
+			for _, id in changes.remove do
+				gone[id] = true
+			end
+			local list = {}
+			for _, id in old[field] or {} do
+				if not gone[id] then
+					table.insert(list, id)
+				end
+			end
+			new[field] = list
 		end
 	end
 	for field, value in patch do
-		if not STRUCTURED[field] then
+		if not (STRUCTURED :: any)[field] then
 			new[field] = value
 		end
 	end

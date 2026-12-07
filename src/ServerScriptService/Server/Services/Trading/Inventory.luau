@@ -15,10 +15,11 @@
 	only what changed, at most one a frame: Shared.Inventory.Snapshot) and
 	wears the gear on the character.
 
-	Room (the user's design, 2026-12-06; Tables.Storage): the bag is 30
-	slots plus the worn bag's space; the Vault is Robux only (a pass opens
+	Room (the user's design, 2026-12-06; numbers in Tables.Storage): the bag
+	grows with the worn bag's space; the Vault is Robux only (a pass opens
 	it, expansions grow it); any item can be locked for free. Locked and
-	vaulted items can't be sold, dropped, traded or used up.
+	vaulted items can't be sold, dropped, traded or used up. Whether the
+	player owns the pass is kept per session, never saved: Roblox knows.
 
 	For other services:
 	  Inventory.grant(player, key, count, why)   -> result?, error?
@@ -34,8 +35,8 @@
 	      succeed (tried on a copy; a quest hand-in)
 	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
 	      none of it to overflow (shops check it before selling); nil until loaded
-	  Inventory.bag(player)                      -> { { serial, key, count } } the bag
-	      in order, as copies
+	  Inventory.bag(player)                      -> { { serial, key, count } } the bag's
+	      unlocked records in order, as copies: what may be sold or given away
 	  Inventory.bagRecord(player, serial)        -> { key, count }? one bag record, a copy
 	  Inventory.removeFromBag(player, serial, why) -> record?, error?   a whole bag
 	      record, gone for good (sold, used up); worn and locked items can't go
@@ -65,7 +66,7 @@
 	  equip { id }               unequip { slot, look? }    move { id, index }
 	  sort {}                    discard { id, count? }     lock { id, locked }
 	  toVault { id }             fromVault { id }           resync {} (a whole snapshot)
-	  devGrant { key, count }    devVault { unlocked?, expand? }   Studio only, for testing
+	  devGrant { key, count }    devVault { unlocked }      Studio only, for testing
 	Each is answered with ('result', requestId, ok, error).
 
 	Level comes from the Player's "Level" attribute (1 until the Experience
@@ -99,12 +100,16 @@ Inventory.Needs = { "Saves", "TradeLog" }
 
 local BASE_HEALTH = 100
 local WEAPON_SLOTS = { "Sidearm", "LongGun", "Blade", "Throwable" }
+local SERIAL_MAX_LENGTH = 64 -- a request's serial or key longer than this is junk
+local RESYNC_GAP = 2 -- seconds between whole snapshots a client may ask for
 
 local services -- every other service, by name (set in init)
 
 -- sent: the client's copy as last sent (nil: send a whole snapshot next)
 type State = { data: Model.Data, rev: number, sent: any? }
 local states: { [Player]: State } = {}
+local vaultOwners: { [Player]: boolean } = {} -- the Vault Unlock pass, this session
+local lastResync: { [Player]: number } = {}
 local pending: { [Player]: boolean } = {} -- a snapshot to send this frame
 local changedListeners: { (Player) -> () } = {}
 
@@ -177,14 +182,14 @@ local function flush()
 	for player in pending do
 		local state = states[player]
 		if state and player.Parent then
-			local now = Model.snapshot(state.data)
-			local patch = if state.sent then Snapshot.diff(state.sent, now) else nil
-			if state.sent == nil then
+			local now = Model.snapshot(state.data, vaultOwners[player] == true)
+			local kind, payload = "snapshot", now
+			if state.sent then
+				kind, payload = "patch", Snapshot.diff(state.sent, now)
+			end
+			if payload then
 				state.rev += 1
-				Net.toPlayer("Inventory", player, "snapshot", state.rev, now)
-			elseif patch then
-				state.rev += 1
-				Net.toPlayer("Inventory", player, "patch", state.rev, patch)
+				Net.toPlayer("Inventory", player, kind, state.rev, payload)
 			end
 			state.sent = now
 		end
@@ -240,7 +245,7 @@ local handlers: { [string]: (Player, State, any) -> (boolean, string?, boolean?)
 
 -- Each returns (ok, error, gearChanged).
 handlers.equip = function(player, state, args)
-	if not isString(args.id, 64) then
+	if not isString(args.id, SERIAL_MAX_LENGTH) then
 		return false, "bad request"
 	end
 	local ok, err = Model.equip(state.data, args.id, levelOf(player))
@@ -256,7 +261,7 @@ handlers.unequip = function(_player, state, args)
 end
 
 handlers.move = function(_player, state, args)
-	if not isString(args.id, 64) or type(args.index) ~= "number" then
+	if not isString(args.id, SERIAL_MAX_LENGTH) or type(args.index) ~= "number" then
 		return false, "bad request"
 	end
 	return Model.move(state.data, args.id, args.index)
@@ -267,15 +272,11 @@ handlers.sort = function(_player, state, _args)
 end
 
 handlers.discard = function(player, state, args)
-	if not isString(args.id, 64) or (args.count ~= nil and type(args.count) ~= "number") then
+	if not isString(args.id, SERIAL_MAX_LENGTH) or (args.count ~= nil and type(args.count) ~= "number") then
 		return false, "bad request"
 	end
 	-- Only from the bag and unlocked: nothing worn, vaulted or locked is thrown away by accident.
-	local allowed, refused = Model.canGiveAway(state.data, args.id)
-	if not allowed then
-		return false, refused
-	end
-	local taken, err = Model.remove(state.data, args.id, args.count)
+	local taken, err = Model.discard(state.data, args.id, args.count)
 	if taken == nil then
 		return false, err
 	end
@@ -284,31 +285,35 @@ handlers.discard = function(player, state, args)
 end
 
 handlers.lock = function(_player, state, args)
-	if not isString(args.id, 64) or type(args.locked) ~= "boolean" then
+	if not isString(args.id, SERIAL_MAX_LENGTH) or type(args.locked) ~= "boolean" then
 		return false, "bad request"
 	end
 	return Model.setLocked(state.data, args.id, args.locked)
 end
 
-handlers.toVault = function(_player, state, args)
-	if not isString(args.id, 64) then
-		return false, "bad request"
+-- A request naming one serial: checks it, then runs `fn`.
+local function bySerial(fn: (Player, State, string) -> (boolean, string?)): (Player, State, any) -> (boolean, string?)
+	return function(player, state, args)
+		if not isString(args.id, SERIAL_MAX_LENGTH) then
+			return false, "bad request"
+		end
+		return fn(player, state, args.id)
 	end
-	return Model.toVault(state.data, args.id)
 end
 
-handlers.fromVault = function(_player, state, args)
-	if not isString(args.id, 64) then
-		return false, "bad request"
-	end
-	return Model.fromVault(state.data, args.id)
-end
+handlers.toVault = bySerial(function(player, state, id)
+	return Model.toVault(state.data, id, vaultOwners[player] == true)
+end)
+
+handlers.fromVault = bySerial(function(_player, state, id)
+	return Model.fromVault(state.data, id)
+end)
 
 handlers.devGrant = function(player, state, args)
 	if not RunService:IsStudio() then
 		return false, "bad request"
 	end
-	if not isString(args.key, 64) or type(args.count) ~= "number" then
+	if not isString(args.key, SERIAL_MAX_LENGTH) or type(args.count) ~= "number" then
 		return false, "bad request"
 	end
 	local result, err = Model.grant(state.data, args.key, args.count, "dev", os.time(), newId)
@@ -321,17 +326,12 @@ handlers.devGrant = function(player, state, args)
 	return true, nil
 end
 
--- Studio only: try the Vault without buying it.
-handlers.devVault = function(_player, state, args)
-	if not RunService:IsStudio() then
+-- Studio only: open or shut the Vault without buying it (this session only, never saved).
+handlers.devVault = function(player, _state, args)
+	if not RunService:IsStudio() or type(args.unlocked) ~= "boolean" then
 		return false, "bad request"
 	end
-	if type(args.unlocked) == "boolean" then
-		Model.setVaultUnlocked(state.data, args.unlocked)
-	end
-	if args.expand == true then
-		return Model.expandVault(state.data)
-	end
+	vaultOwners[player] = args.unlocked or nil
 	return true, nil
 end
 
@@ -348,9 +348,13 @@ local function onRequest(player: Player, requestId: any, op: any, args: any)
 		return
 	end
 	if op == "resync" then -- the client missed a patch: send it all again, nothing to save
-		state.sent = nil
-		pending[player] = true
-		answer(true)
+		local now = os.clock()
+		if state.sent ~= nil and now - (lastResync[player] or -math.huge) >= RESYNC_GAP then
+			lastResync[player] = now
+			state.sent = nil
+			pending[player] = true
+		end
+		answer(true) -- one already on its way, or one went out a moment ago
 		return
 	end
 	local handler = handlers[op]
@@ -429,7 +433,7 @@ function Inventory.bag(player: Player): { { serial: string, key: string, count: 
 	end
 	for _, id in state.data.bag do
 		local record = state.data.items[id]
-		if record then
+		if record and Model.canGiveAway(state.data, id) then
 			table.insert(out, { serial = id, key = record.key, count = record.count })
 		end
 	end
@@ -519,9 +523,9 @@ function Inventory.setVaultUnlocked(player: Player, owned: boolean): (boolean, s
 	if state == nil then
 		return false, "not loaded"
 	end
-	if state.data.vaultUnlocked ~= owned then
-		Model.setVaultUnlocked(state.data, owned)
-		changed(player, false)
+	if (vaultOwners[player] == true) ~= owned then
+		vaultOwners[player] = owned or nil
+		pending[player] = true -- only the client's copy changes; nothing to save
 	end
 	return true, nil
 end
@@ -556,6 +560,8 @@ function Inventory.start()
 	Players.PlayerRemoving:Connect(function(player)
 		states[player] = nil
 		pending[player] = nil
+		vaultOwners[player] = nil
+		lastResync[player] = nil
 	end)
 	RunService.Heartbeat:Connect(flush)
 end
