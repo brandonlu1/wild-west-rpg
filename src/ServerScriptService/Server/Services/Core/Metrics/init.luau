@@ -9,6 +9,16 @@
 	  Metrics.custom(player, name, value?)        a custom event (value 1 by default)
 	  Metrics.onboardingStep(player, step, name)  an onboarding funnel step
 
+	Server samples, once a minute, as custom events (T39):
+	  ServerFrameMs       the average server frame (Heartbeat step) that minute, in ms
+	  ServerWorstFrameMs  the longest frame that minute, in ms
+	  ActiveNpcs          living NPC records (Entities.livingCount) at the sample
+	  NetKBSent           per player: kilobytes Net sent them that minute (Net.takeBytesSent),
+	                      only for players in the server the whole minute
+	The three server-wide ones ride on one player (Roblox logs every event
+	against a player): the first one known not to be a tester. A server with
+	nobody, or only testers, sends none.
+
 	Rules:
 	  - Studio never sends (Roblox drops it anyway); with the Workspace attribute
 	    AnalyticsEcho = true it prints each event instead, to check the wiring.
@@ -25,8 +35,8 @@
 	Architecture: Underneath everything (feeds the Analytics and live ops system).
 
 	To build:
-	  [ ] Sample frame time and active NPCs
-	  [ ] Bytes sent per player, counted by Net
+	  [x] Sample frame time and active NPCs (T39)
+	  [x] Bytes sent per player, counted by Net (T39)
 ]]
 
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -36,19 +46,32 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
+local Net = require(ReplicatedStorage.Shared.Net)
 local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
+local Samples = require(script.Samples)
 local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 
 local Metrics = {}
 
-Metrics.Needs = {}
+Metrics.Needs = { "Entities" }
 
 local IS_STUDIO = RunService:IsStudio()
 local ECHO_ATTRIBUTE = "AnalyticsEcho"
 local LEVEL_FIELD = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
+local SAMPLE_SECONDS = 60
+-- Fixed names: Roblox allows 100 custom event names per experience.
+local SAMPLE_EVENT = {
+	frameMs = "ServerFrameMs",
+	worstFrameMs = "ServerWorstFrameMs",
+	activeNpcs = "ActiveNpcs",
+	kilobytesSent = "NetKBSent",
+}
 
+local services
 local testers: { [Player]: boolean } = {} -- Tester.is, asked once per player
 local waiting: { [Player]: { () -> () } } = {} -- sends held while that answer is on its way
+local frames = Samples.frames()
+local inLastSample: { [Player]: true } = {} -- their next byte count spans a whole minute
 
 -- One Tester question per player (it can yield on a web call); then the held sends go.
 local function ask(player: Player)
@@ -137,7 +160,43 @@ function Metrics.onboardingStep(player: Player, step: number, name: string)
 	end)
 end
 
-function Metrics.init(_registry) end
+-- The player the server-wide samples are logged against: the first known not to be a
+-- tester (in Studio anyone, since it only echoes). Nil when there is no such player.
+local function carrier(): Player?
+	for _, player in Players:GetPlayers() do
+		if IS_STUDIO or testers[player] == false then
+			return player
+		end
+	end
+	return nil
+end
+
+local function sampleServer()
+	local averageMs, worstMs = Samples.takeFrames(frames)
+	local bytesSent = Net.takeBytesSent()
+	local present: { [Player]: true } = {}
+	for _, player in Players:GetPlayers() do
+		if inLastSample[player] then
+			Metrics.custom(player, SAMPLE_EVENT.kilobytesSent, Samples.kilobytes(bytesSent[player] or 0))
+		end
+		present[player] = true
+	end
+	inLastSample = present
+
+	local by = carrier()
+	if by == nil then
+		return
+	end
+	if averageMs and worstMs then
+		Metrics.custom(by, SAMPLE_EVENT.frameMs, averageMs)
+		Metrics.custom(by, SAMPLE_EVENT.worstFrameMs, worstMs)
+	end
+	Metrics.custom(by, SAMPLE_EVENT.activeNpcs, services.Entities.livingCount())
+end
+
+function Metrics.init(registry)
+	services = registry
+end
 
 function Metrics.start()
 	Players.PlayerAdded:Connect(askOnce)
@@ -149,7 +208,18 @@ function Metrics.start()
 		task.defer(function()
 			testers[player] = nil
 			waiting[player] = nil
+			inLastSample[player] = nil
 		end)
+	end)
+
+	RunService.Heartbeat:Connect(function(seconds)
+		Samples.addFrame(frames, seconds)
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(SAMPLE_SECONDS)
+			sampleServer()
+		end
 	end)
 end
 

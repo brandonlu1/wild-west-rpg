@@ -28,7 +28,7 @@ change a system, update its doc in the same commit.
 | [docs/skill-trees.md](docs/skill-trees.md) | Body, Combat, Mining and Crafting trees, slots and respecs |
 | [docs/inventory.md](docs/inventory.md) | Bag, worn bag, Vault, gear slots, item rules |
 | [docs/money-and-vendors.md](docs/money-and-vendors.md) | Dollars, the purse, vendors and stables |
-| [docs/analytics.md](docs/analytics.md) | Economy events, the onboarding funnel, custom events and live config (switches and scales) |
+| [docs/analytics.md](docs/analytics.md) | Economy events, the onboarding funnel, custom events, server samples (frame time, NPCs, bytes per player) and live config (switches and scales) |
 | [docs/robux.md](docs/robux.md) | Game passes, developer products and receipts |
 | [docs/loot.md](docs/loot.md) | What creatures drop |
 | [docs/quests.md](docs/quests.md) | Quest checklists, kill tallies, story facts |

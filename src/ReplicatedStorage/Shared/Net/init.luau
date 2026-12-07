@@ -11,6 +11,9 @@
 	  Net.toAll(name, ...)                 send to everyone (not a remote marked onlyNear)
 	  Net.toNear(name, near, ...)          send to the players within reach of a point or a
 	                                       path (Net/Reach), plus near.also, minus near.except
+	  Net.takeBytesSent()                  { [Player]: bytes } each player was sent since the
+	                                       last call (Net/WireSize's estimate: remotes only, not
+	                                       replication); starts a new count. Metrics takes it each minute.
 
 	Client
 	  Net.setup()                          wait for the server's remotes
@@ -31,7 +34,7 @@
 	  [ ] Batch each frame: queue snapshot entries per player, flush once per Heartbeat
 	  [ ] Nearest NPCs first, so a full packet drops the far ones
 	  [ ] Pack snapshots into buffers and keep each unreliable send under about 900 bytes
-	  [ ] Count bytes sent per player for Metrics
+	  [x] Count bytes sent per player for Metrics (Net.takeBytesSent, T39)
 ]]
 
 local Players = game:GetService("Players")
@@ -41,6 +44,7 @@ local Workspace = game:GetService("Workspace")
 
 local Reach = require(script.Reach)
 local Remotes = require(script.Remotes)
+local WireSize = require(script.WireSize)
 
 local FOLDER_NAME = "Remotes"
 local CLASS_FOR_KIND = {
@@ -75,6 +79,12 @@ local audience: { Player } = {} -- Net.toNear's recipients, reused for every sen
 -- Flood limit: one bucket of tokens per player per remote, refilled at
 -- perMinute / 60 tokens a second, holding at most a tenth of a minute's worth.
 local buckets: { [Player]: { [string]: { tokens: number, at: number } } } = {}
+
+local bytesSent: { [Player]: number } = {} -- since the last Net.takeBytesSent
+
+local function countSent(player: Player, bytes: number)
+	bytesSent[player] = (bytesSent[player] or 0) + bytes
+end
 
 local function specFor(name: string): Remotes.Spec
 	local spec = Remotes[name]
@@ -147,6 +157,7 @@ function Net.setup()
 		end
 		Players.PlayerRemoving:Connect(function(player)
 			buckets[player] = nil
+			bytesSent[player] = nil
 		end)
 	else
 		local folder = ReplicatedStorage:WaitForChild(FOLDER_NAME)
@@ -183,7 +194,9 @@ function Net.onInvoke(name: string, handler: (Player, ...any) -> ...any)
 		if not allow(player, name, perMinute) then
 			return nil
 		end
-		return handler(player, ...)
+		local reply = table.pack(handler(player, ...))
+		countSent(player, WireSize.of(table.unpack(reply, 1, reply.n)))
+		return table.unpack(reply, 1, reply.n)
 	end
 end
 
@@ -191,6 +204,7 @@ function Net.toPlayer(name: string, player: Player, ...: any)
 	assert(isServer, "Net.toPlayer is server only")
 	assert(specFor(name).from ~= "client", `Net: {name} is sent by clients, not by the server`)
 	remoteFor(name):FireClient(player, ...)
+	countSent(player, WireSize.of(...))
 end
 
 function Net.toAll(name: string, ...: any)
@@ -199,6 +213,17 @@ function Net.toAll(name: string, ...: any)
 	assert(spec.from ~= "client", `Net: {name} is sent by clients, not by the server`)
 	assert(not spec.onlyNear, `Net: {name} is marked onlyNear; send it with Net.toNear`)
 	remoteFor(name):FireAllClients(...)
+	local bytes = WireSize.of(...)
+	for _, player in Players:GetPlayers() do
+		countSent(player, bytes)
+	end
+end
+
+function Net.takeBytesSent(): { [Player]: number }
+	assert(isServer, "Net.takeBytesSent is server only")
+	local taken = bytesSent
+	bytesSent = {}
+	return taken
 end
 
 -- Where a player's device sees from, as Roblox streams around it; nil while
@@ -230,12 +255,19 @@ function Net.toNear(name: string, near: Reach.Near, ...: any)
 			table.insert(audience, player)
 		end
 	end
-	if #audience == #players then
-		remote:FireAllClients(...) -- everyone is in reach: one send
+	if #audience == 0 then
 		return
 	end
+	if #audience == #players then
+		remote:FireAllClients(...) -- everyone is in reach: one send
+	else
+		for _, player in audience do
+			remote:FireClient(player, ...)
+		end
+	end
+	local bytes = WireSize.of(...)
 	for _, player in audience do
-		remote:FireClient(player, ...)
+		countSent(player, bytes)
 	end
 end
 
