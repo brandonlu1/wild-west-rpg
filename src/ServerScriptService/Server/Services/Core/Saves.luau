@@ -18,7 +18,11 @@
 	  Saves.section(name, makeDefault)   declare a section (init only)
 	  Saves.get(player)                  the save, or nil until it has loaded
 	  Saves.waitFor(player, seconds?)    yields until loaded (nil on timeout or leave)
-	  Saves.onLoaded(fn(player, save))   after a load, before anything else uses it
+	  Saves.onLoaded(fn(player, save))   after a load, before anything else uses it.
+	                                     Listeners run in the order they registered, and
+	                                     services start in Needs order, so a service that
+	                                     registers in init or start sees the sections of
+	                                     everything it Needs already loaded
 	  Saves.onReleasing(fn(player, save)) just before the last save on leave
 	  Saves.dirty(player)                something changed
 	  Saves.isOffline()                  true when saving is off (Studio without API access)

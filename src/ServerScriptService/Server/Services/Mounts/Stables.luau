@@ -15,6 +15,7 @@
 	  Stables.free(player)              -> stalls left, nil until loaded
 	  Stables.add(player, coat)         -> serial?, error?   "stable full", "unknown coat"
 	  Stables.list(player)              -> { { serial, coat } } copies, oldest first
+	  Stables.count(player)             -> horses owned (0 until loaded)
 	  Stables.onChanged(fn(player))     a horse was added
 	None of them yields.
 
@@ -111,6 +112,11 @@ function Stables.add(player: Player, coat: string): (string?, string?)
 		task.spawn(fn, player)
 	end
 	return serial, nil
+end
+
+function Stables.count(player: Player): number
+	local data = stables[player]
+	return if data then #data.horses else 0
 end
 
 function Stables.list(player: Player): { { serial: string, coat: string } }

@@ -190,12 +190,6 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return math.ceil(left / stack)
 	end
 
-	-- Gives `count` of `key`. Stackables top up the stacks already in the bag,
-	-- then start new ones; what doesn't fit waits in overflow (topping up a
-	-- waiting stack from the same source first). Refused whole ("overflow
-	-- full") if overflow would need more than OVERFLOW_MOST entries. Returns
-	-- { placed, overflowed, ids, overflowIds } (ids: the bag's serials made
-	-- or topped up; overflowIds: overflow's).
 	-- Whether M.grant would take `count` of `key` from `from` (checks only;
 	-- the same checks grant makes, so a caller can ask before it commits).
 	function M.canGrant(data: Data, key: string, count: number, from: string): (boolean, string?)
@@ -212,6 +206,12 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return true, nil
 	end
 
+	-- Gives `count` of `key`. Stackables top up the stacks already in the bag,
+	-- then start new ones; what doesn't fit waits in overflow (topping up a
+	-- waiting stack from the same source first). Refused whole ("overflow
+	-- full") if overflow would need more than OVERFLOW_MOST entries. Returns
+	-- { placed, overflowed, ids, overflowIds } (ids: the bag's serials made
+	-- or topped up; overflowIds: overflow's).
 	function M.grant(data: Data, key: string, count: number, from: string, now: number, newId: () -> string)
 		local ok, err = M.canGrant(data, key, count, from)
 		if not ok then
@@ -331,23 +331,33 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return { id = id, key = record.key, count = take, got = record.got, from = record.from }, nil
 	end
 
+	-- Copies of `key` in the bag: exactly what takeKey can take (worn items never count).
+	function M.bagCount(data: Data, key: string): number
+		local n = 0
+		for _, id in data.bag do
+			local record = data.items[id]
+			if record and record.key == key then
+				n += record.count
+			end
+		end
+		return n
+	end
+
 	-- Takes `count` of `key` from the bag (quests, crafting, selling). Worn
 	-- items are never taken. Smallest stacks go first. All or nothing.
 	function M.takeKey(data: Data, key: string, count: number)
 		if not isCount(count) then
 			return false, "bad count"
 		end
+		if M.bagCount(data, key) < count then
+			return false, "not enough"
+		end
 		local stacks = {}
-		local have = 0
 		for _, id in data.bag do
 			local record = data.items[id]
 			if record and record.key == key then
 				table.insert(stacks, id)
-				have += record.count
 			end
-		end
-		if have < count then
-			return false, "not enough"
 		end
 		table.sort(stacks, function(a, b)
 			return data.items[a].count < data.items[b].count

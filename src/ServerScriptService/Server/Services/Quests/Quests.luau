@@ -4,48 +4,42 @@
 	Every player's open-world quests: taken, checked live, handed in and paid.
 
 	Architecture: NPCs and quests.
-	Flow: KillTallies, Inventory, StoryFacts, levels -> Quests -> Experience,
-	Wallet, Inventory, StoryFacts (rewards); Quests -> UiBridge (the HUD's
-	TrackedQuest, the Journal tab)
+	Flow: KillTallies, Inventory, StoryFacts, Stables, levels -> Quests ->
+	Experience, Wallet, Inventory, StoryFacts (rewards); Quests -> UiBridge
+	(the HUD's TrackedQuest, the Journal tab)
 
 	A quest is a checklist checked live (the user's design, 2026-12-06): the
 	data is Tables.Quests, the rules Shared.Quests.Model and .Conditions, and
 	the save (section "quests") holds only what is taken, the kill tally when
 	it was taken, what is done and what is tracked.
 
-	  taking      Quests.take(player, id): the talk screen will call it; quests
-	              marked autoStart take themselves (on join, on levelling up,
-	              after each quest)
-	  progress    nothing to do: the checklist reads the bag, the kill tallies,
-	              story facts, level and stable whenever asked; the HUD and the
-	              Journal are refreshed when any of those change
-	  handing in  Quests.talked(player, npc), which the townsfolk's talk prompts
-	              will call; a quest with no hand-in completes the moment its
-	              checklist holds
+	One re-check per player per frame does everything: quests marked
+	autoStart take themselves, kill baselines are filled in, and quests with
+	no hand-in complete the moment their checklist holds. It runs after
+	anything the checklist reads changes (the bag, a kill of a creature some
+	quest counts, a story fact, the stable, the level), never in the middle of
+	a hand-in. The HUD's tracked quest and the Journal are sent only when what
+	they show has changed (or the Journal is opened).
 
 	Handing in re-checks the checklist and that every reward item will fit
 	(bag or overflow), takes the items, records the quest done and pays (XP,
 	dollars, items, story facts) in one step that can't yield, so rewards are
 	paid once: rejoining, two requests at once or two players finishing
-	together can't pay twice. Changes to what the checklist reads (the bag,
-	kill tallies, story facts, the stable, the level) schedule one re-check
-	per player for later in the frame, never in the middle of a hand-in.
-	Nothing is taken until the player's kill tallies and story facts have
-	loaded, so a kill baseline is never noted from an empty tally.
+	together can't pay twice. A quest can't be taken while the player's kill
+	tallies haven't loaded (Model.take), so a baseline never starts from zero.
 
-	For other services (nil/false with "not loaded" until the save is in):
-	  Quests.take(player, id)      -> ok, error?
-	  Quests.abandon(player, id)   -> ok, error?   story quests can't be dropped
-	  Quests.talked(player, npc)   -> offers { { quest, locked, reasons } }; hands
-	                                  in whatever that townsperson takes
-	  Quests.status(player, id)    -> "available", "taken", "ready", "locked", ...
-	  Quests.isDone(player, id)    -> boolean
+	For other services (the dialogue system will call these; nil/false with
+	"not loaded" until the save is in):
+	  Quests.take(player, id)        -> ok, error?
+	  Quests.abandon(player, id)     -> ok, error?   story quests can't be dropped
+	  Quests.turnIn(player, npc)     -> ids handed in to that townsperson
+	  Quests.offers(player, npc)     -> { { quest, locked, reasons } } what they offer now
 
 	Intents (Shared/Screens/Satchel): Journal.Open, Journal.Track { quest },
 	Journal.Untrack { quest }.
 
 	To build:
-	  [ ] Talk prompts on the townsfolk that call Quests.talked and show offers (dialogue task)
+	  [ ] Talk prompts on the townsfolk that use turnIn and offers (dialogue task)
 	  [ ] Missions: the Missions place sets a story fact when one is finished
 ]]
 
@@ -53,10 +47,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Conditions = require(ReplicatedStorage.Shared.Quests.Conditions)
-local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local Levels = require(ReplicatedStorage.Shared.Progression.Levels)
 local Model = require(ReplicatedStorage.Shared.Quests.Model)
-local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 
 local Quests = {}
 
@@ -66,34 +58,19 @@ local SECTION = "quests"
 
 local services -- every other service, by name (set in init)
 local books: { [Player]: Model.Data } = {} -- the save's own table, edited in place
-local pushing: { [Player]: boolean } = {}
-local settling: { [Player]: boolean } = {}
-
--- The checklist reads kill tallies and story facts: nothing is taken or
--- noted until both have loaded for this player.
-local function ready(player: Player): boolean
-	return books[player] ~= nil and services.KillTallies.count(player, "") ~= nil and services.StoryFacts.has(player, "") ~= nil
-end
+local lastTracker: { [Player]: string } = {}
+local lastJournal: { [Player]: string } = {}
 
 local function levelOf(player: Player): number
-	local level = player:GetAttribute("Level")
-	return if type(level) == "number" then level else 1
+	return services.Experience.level(player) or 1
 end
 
--- What the checklist reads, gathered for one check: the bag is counted once.
-local function factsFor(player: Player, book: Model.Data): Conditions.Facts
-	local bag: { [string]: number }? = nil
+-- What the checklist reads, for one player.
+local function contextFor(player: Player, book: Model.Data): Conditions.Context
 	return {
 		level = levelOf(player),
 		bagCount = function(key)
-			if bag == nil then
-				local counts = {}
-				for _, record in services.Inventory.bag(player) do
-					counts[record.key] = (counts[record.key] or 0) + record.count
-				end
-				bag = counts
-			end
-			return (bag :: { [string]: number })[key] or 0
+			return services.Inventory.bagCount(player, key)
 		end,
 		doneCount = function(id)
 			local done = book.done[id]
@@ -103,53 +80,61 @@ local function factsFor(player: Player, book: Model.Data): Conditions.Facts
 			return services.StoryFacts.has(player, name) == true
 		end,
 		tally = function(npcType)
-			return services.KillTallies.count(player, npcType) or 0
+			return services.KillTallies.count(player, npcType)
 		end,
-		stable = function()
-			return #services.Stables.list(player)
+		horses = function()
+			return services.Stables.count(player)
 		end,
 	}
 end
 
-local function nameOf(kind: string, key: string): string
-	if kind == "item" then
-		local def = Items[key]
-		return if def then def.name else key
-	elseif kind == "creature" then
-		local row = NpcTypes[key]
-		return if type(row) == "table" and row.name then row.name else key
-	elseif kind == "quest" then
-		local quest = Model.get(key)
-		return if quest then quest.name else key
-	end
-	return key
-end
-
-local function rewardTextFor(player: Player): (Model.Rewards) -> string
-	local level = levelOf(player)
-	return function(rewards)
-		return Model.rewardText(rewards, function(source)
-			return Levels.forSource(level, source)
-		end, nameOf)
+-- Runs fn(player) at most once per player per resumption cycle, after
+-- whatever asked for it has finished.
+local function oncePerFrame(fn: (Player) -> ()): (Player) -> ()
+	local queued: { [Player]: boolean } = {}
+	return function(player)
+		if queued[player] then
+			return
+		end
+		queued[player] = true
+		task.defer(function()
+			queued[player] = nil
+			if player.Parent then
+				fn(player)
+			end
+		end)
 	end
 end
 
--- One HUD and Journal update per player per resumption cycle.
-local function pushSoon(player: Player)
-	if pushing[player] then
+-- Sends the tracked quest and the Journal, each only if it changed.
+local pushSoon = oncePerFrame(function(player)
+	local book = books[player]
+	if book == nil then
 		return
 	end
-	pushing[player] = true
-	task.defer(function()
-		pushing[player] = nil
-		local book = books[player]
-		if book and player.Parent then
-			local facts = factsFor(player, book)
-			services.UiBridge.set(player, "TrackedQuest", Model.tracker(book, facts, nameOf))
-			services.UiBridge.set(player, "Journal", Model.journal(book, facts, nameOf, rewardTextFor(player), os.time()))
-		end
-	end)
-end
+	local ctx = contextFor(player, book)
+	local tracker = Model.tracker(book, ctx)
+	local trackerKey = `{tracker.title or ""}|{tracker.line or ""}`
+	if lastTracker[player] ~= trackerKey then
+		lastTracker[player] = trackerKey
+		services.UiBridge.set(player, "TrackedQuest", tracker)
+	end
+	local level = levelOf(player)
+	local journal = Model.journal(book, ctx, function(source)
+		return Levels.forSource(level, source)
+	end, os.time())
+	local parts = { tostring(journal.tracked), tostring(journal.dailyDone) }
+	for _, row in journal.quests do
+		table.insert(parts, `{row.quest}|{row.step}|{row.reward}|{row.tracked}`)
+	end
+	local journalKey = table.concat(parts, "\n")
+	if lastJournal[player] ~= journalKey then
+		lastJournal[player] = journalKey
+		services.UiBridge.set(player, "Journal", journal)
+	end
+end)
+
+local settleSoon: (Player) -> () -- below: a hand-in asks for the next re-check
 
 local function changed(player: Player)
 	services.Saves.dirty(player)
@@ -158,8 +143,7 @@ end
 
 -- Handing in ----------------------------------------------------------------------------
 
-local function pay(player: Player, id: string, rewards: Model.Rewards)
-	local why = `quest:{id}`
+local function pay(player: Player, id: string, rewards: Model.Rewards, why: string)
 	if rewards.xp then
 		local xp, err = services.Experience.award(player, rewards.xp)
 		if xp == nil then
@@ -183,8 +167,6 @@ local function pay(player: Player, id: string, rewards: Model.Rewards)
 	end
 end
 
-local startAuto -- below: finishing a quest can unlock the next
-
 -- Puts back items a hand-in took, saying so if any can't go back.
 local function giveBack(player: Player, id: string, taken: { { key: string, count: number } })
 	for _, back in taken do
@@ -199,18 +181,20 @@ end
 -- can't yield. Returns whether it was handed in; a quest whose reward items
 -- won't fit waits, ready, until they do.
 local function handIn(player: Player, book: Model.Data, id: string): boolean
-	local plan = Model.plan(book, id, factsFor(player, book))
-	if plan == nil then
+	local quest = Model.get(id)
+	local plan = Model.plan(book, id, contextFor(player, book))
+	if quest == nil or plan == nil then
 		return false
 	end
-	for _, item in plan.rewards.items or {} do
-		if not services.Inventory.canGrant(player, item.key, item.count, `quest:{id}`) then
+	local why = `quest:{id}`
+	for _, item in quest.rewards.items or {} do
+		if not services.Inventory.canGrant(player, item.key, item.count, why) then
 			return false
 		end
 	end
 	local taken = {}
 	for _, take in plan.takes do
-		local ok, err = services.Inventory.take(player, take.key, take.count, `quest:{id}`)
+		local ok, err = services.Inventory.take(player, take.key, take.count, why)
 		if not ok then
 			-- Counted just above without a yield, so this is a broken invariant.
 			giveBack(player, id, taken)
@@ -225,52 +209,34 @@ local function handIn(player: Player, book: Model.Data, id: string): boolean
 		warn(`[Quests] {player.Name}'s {id} was no longer taken at hand-in; items given back`)
 		return false
 	end
-	pay(player, id, rewards)
-	local quest = Model.get(id)
-	services.UiBridge.moment(player, "QUEST COMPLETE", if quest then quest.name else id)
+	pay(player, id, rewards, why)
+	services.UiBridge.moment(player, "QUEST COMPLETE", quest.name)
 	changed(player)
-	startAuto(player, book)
+	settleSoon(player) -- the next quest may have unlocked
 	return true
 end
 
--- Quests with no hand-in complete the moment their checklist holds.
+-- The one re-check: auto-starts, baselines, then quests that complete by themselves.
 local function settle(player: Player)
 	local book = books[player]
-	if book == nil or not ready(player) then
+	if book == nil then
 		return
 	end
-	local facts = factsFor(player, book)
-	if Model.fillBaselines(book, facts) then
+	local ctx = contextFor(player, book)
+	local now = os.time()
+	local dirty = Model.fillBaselines(book, ctx)
+	for _, id in Model.autoStarts(book, ctx, now) do
+		dirty = Model.take(book, id, ctx, now) or dirty
+	end
+	if dirty then
 		services.Saves.dirty(player)
 	end
-	for _, id in Model.autoCompletes(book, facts) do
+	for _, id in Model.autoCompletes(book, ctx) do
 		handIn(player, book, id)
 	end
 	pushSoon(player)
 end
-
--- One re-check per player per resumption cycle, after whatever changed has finished.
-local function settleSoon(player: Player)
-	if settling[player] then
-		return
-	end
-	settling[player] = true
-	task.defer(function()
-		settling[player] = nil
-		settle(player)
-	end)
-end
-
-function startAuto(player: Player, book: Model.Data)
-	if not ready(player) then
-		return
-	end
-	for _, id in Model.autoStarts(book, factsFor(player, book), os.time()) do
-		if Model.take(book, id, factsFor(player, book), os.time()) then
-			changed(player)
-		end
-	end
-end
+settleSoon = oncePerFrame(settle)
 
 local function onLoaded(player: Player, save: any)
 	local book, fixes = Model.repair(save[SECTION])
@@ -280,30 +246,30 @@ local function onLoaded(player: Player, save: any)
 		services.Saves.dirty(player)
 	end
 	books[player] = book
-	-- After every other section's loader has run: the checklist reads them.
-	task.defer(function()
-		if books[player] == book then
-			startAuto(player, book)
-			settle(player)
-		end
-	end)
-	player:GetAttributeChangedSignal("Level"):Connect(function()
-		local current = books[player]
-		if current then
-			startAuto(player, current)
-			settleSoon(player)
-		end
-	end)
+	settleSoon(player) -- after every section's loader has run
+end
+
+-- Runs a Model change on the player's book and saves and shows it if it worked.
+local function edit(player: Player, change: (Model.Data, string) -> (boolean, string?), id: string): (boolean, string?)
+	local book = books[player]
+	if book == nil then
+		return false, "not loaded"
+	end
+	local ok, err = change(book, id)
+	if ok then
+		changed(player)
+	end
+	return ok, err
 end
 
 -- API ------------------------------------------------------------------------------------
 
 function Quests.take(player: Player, id: string): (boolean, string?)
 	local book = books[player]
-	if book == nil or not ready(player) then
+	if book == nil then
 		return false, "not loaded"
 	end
-	local ok, err = Model.take(book, id, factsFor(player, book), os.time())
+	local ok, err = Model.take(book, id, contextFor(player, book), os.time())
 	if ok then
 		changed(player)
 		settleSoon(player) -- what it asks may already hold
@@ -312,39 +278,26 @@ function Quests.take(player: Player, id: string): (boolean, string?)
 end
 
 function Quests.abandon(player: Player, id: string): (boolean, string?)
+	return edit(player, Model.abandon, id)
+end
+
+function Quests.turnIn(player: Player, npc: string): { string }
 	local book = books[player]
+	local handed = {}
 	if book == nil then
-		return false, "not loaded"
+		return handed
 	end
-	local ok, err = Model.abandon(book, id)
-	if ok then
-		changed(player)
+	for _, id in Model.turnIns(book, npc, contextFor(player, book)) do
+		if handIn(player, book, id) then
+			table.insert(handed, id)
+		end
 	end
-	return ok, err
+	return handed
 end
 
-function Quests.talked(player: Player, npc: string): { Model.Offer }
+function Quests.offers(player: Player, npc: string): { Model.Offer }
 	local book = books[player]
-	if book == nil or not ready(player) then
-		return {}
-	end
-	for _, id in Model.turnIns(book, npc, factsFor(player, book)) do
-		handIn(player, book, id)
-	end
-	return Model.offers(book, npc, factsFor(player, book), os.time())
-end
-
-function Quests.status(player: Player, id: string): string
-	local book = books[player]
-	if book == nil then
-		return "not loaded"
-	end
-	return Model.status(book, id, factsFor(player, book), os.time())
-end
-
-function Quests.isDone(player: Player, id: string): boolean
-	local book = books[player]
-	return book ~= nil and book.done[id] ~= nil
+	return if book then Model.offers(book, npc, contextFor(player, book), os.time()) else {}
 end
 
 -- Lifecycle ------------------------------------------------------------------------------
@@ -356,46 +309,36 @@ end
 
 function Quests.start()
 	services.Saves.onLoaded(onLoaded)
-	services.KillTallies.onChanged(settleSoon)
+	services.KillTallies.onChanged(function(player, npcType)
+		if Model.countsKillsOf(npcType) then
+			settleSoon(player)
+		end
+	end)
 	services.StoryFacts.onChanged(settleSoon)
 	services.Inventory.onChanged(settleSoon)
 	services.Stables.onChanged(settleSoon)
+	services.Experience.onLevelChanged(settleSoon)
 
 	local UiBridge = services.UiBridge
 	UiBridge.on("Journal.Open", function(player)
 		if books[player] == nil then
 			return false, "not loaded"
 		end
+		lastJournal[player] = nil -- send it even if unchanged
 		pushSoon(player)
 		return true
 	end)
 	UiBridge.on("Journal.Track", function(player, payload)
-		local book = books[player]
-		if book == nil then
-			return false, "not loaded"
-		end
-		local ok, err = Model.track(book, payload.quest)
-		if ok then
-			changed(player)
-		end
-		return ok, err
+		return edit(player, Model.track, payload.quest)
 	end)
 	UiBridge.on("Journal.Untrack", function(player, payload)
-		local book = books[player]
-		if book == nil then
-			return false, "not loaded"
-		end
-		local ok, err = Model.untrack(book, payload.quest)
-		if ok then
-			changed(player)
-		end
-		return ok, err
+		return edit(player, Model.untrack, payload.quest)
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)
 		books[player] = nil
-		pushing[player] = nil
-		settling[player] = nil
+		lastTracker[player] = nil
+		lastJournal[player] = nil
 	end)
 end
 

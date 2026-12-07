@@ -979,7 +979,7 @@ times, when last) and what is tracked (at most 3, newest on the HUD).
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Conditions | `Shared/Quests/Conditions` | the one vocabulary: `item`, `level`, `quest`, `kills`, `fact`, `owns`, `any`, `never` |
+| Conditions | `Shared/Quests/Conditions` | the one vocabulary: `item`, `level`, `quest`, `kills`, `fact`, `horses`, `any`, `never` |
 | Quests | `Shared/Tables/Quests` | every quest as data: requires, checklist, repeats, rewards |
 | Facts | `Shared/Tables/Facts` | every story fact, declared once |
 | Model | `Shared/Quests/Model` | the rules (tests: `dev/Tests/Cases/Quests_Test`) |
@@ -1001,11 +1001,15 @@ WolfHunt = {
 - **Kills** count from the tally when the quest was taken, for players who
   dealt loot's damage share, so tags in a crowd don't count.
 - **Items** count the bag only (worn gear can't be handed over).
-- **Hand-in** (`Quests.talked(player, npc)`, for the coming talk prompts)
-  re-checks, takes the items, records it done and pays XP, dollars, items and
-  story facts in one step that can't yield: paid once. A quest with no
-  `turnIn` completes the moment its checklist holds; `autoStart` ones take
-  themselves (the story's opening).
+- **Hand-in** (`Quests.turnIn(player, npc)`; `Quests.offers(player, npc)`
+  lists what a townsperson offers, both for the coming dialogue) re-checks,
+  makes sure reward items fit, takes the items, records it done and pays XP,
+  dollars, items and story facts in one step that can't yield: paid once. A
+  quest with no `turnIn` completes the moment its checklist holds; `autoStart`
+  ones take themselves (the story's opening).
+- **One re-check per player per frame** after anything the checklist reads
+  changes; the HUD's tracked quest and the Journal are sent only when they
+  change.
 - **Repeats** turn over at 08:00 UTC (decision D08), weeks on Monday.
 - **Quests_Test** fails on an unknown item, creature, quest, townsperson, XP
   source or fact, quests that require each other, a fact nobody sets, and a

@@ -35,7 +35,7 @@ return function(t)
 
 	-- A world the checklist reads: change its fields to change what holds.
 	local function world(data)
-		local w = { level = 1, bag = {}, facts = {}, tallies = {}, horses = 0 }
+		local w = { level = 1, bag = {}, facts = {}, tallies = {}, horses = 0, unloaded = false }
 		w.facts_ = {
 			level = 0,
 			bagCount = function(key)
@@ -49,9 +49,12 @@ return function(t)
 				return w.facts[name] == true
 			end,
 			tally = function(npcType)
+				if w.unloaded then
+					return nil
+				end
 				return w.tallies[npcType] or 0
 			end,
-			stable = function()
+			horses = function()
 				return w.horses
 			end,
 		}
@@ -60,9 +63,6 @@ return function(t)
 			return w.facts_
 		end
 		return w
-	end
-	local function nameOf(_kind, key)
-		return key
 	end
 
 	-- Conditions ---------------------------------------------------------------------
@@ -81,20 +81,32 @@ return function(t)
 		expect.falsy(C.holds(C.quest("Hides", 3), f))
 		expect.truthy(C.holds(C.fact("Broke"), f))
 		expect.falsy(C.holds(C.fact("Other"), f))
-		expect.truthy(C.holds(C.owns("horse"), f))
+		expect.truthy(C.holds(C.horses(), f))
 		expect.truthy(C.holds(C.any(C.level(50), C.fact("Broke")), f))
 		expect.falsy(C.holds(C.never(C.fact("Broke")), f))
 	end)
 
-	t.test("kills count from the baseline; a missing baseline counts nothing", function()
+	t.test("kills count from the baseline in a checklist, lifetime elsewhere", function()
 		local w = world(M.new())
 		w.tallies.Wolf, w.tallies.Coyote = 10, 4
 		local f = w.get()
 		local have, need = C.check(C.kills({ "Wolf", "Coyote" }, 5), f, { Wolf = 8, Coyote = 1 })
 		expect.equal(have, 5)
 		expect.equal(need, 5)
-		expect.equal((C.check(C.kills({ "Wolf" }, 5), f, {})), 0)
-		expect.equal((C.check(C.kills({ "Wolf" }, 5), f, nil)), 0)
+		expect.equal((C.check(C.kills({ "Wolf" }, 5), f, {})), 0) -- a target the baseline lacks counts from now
+		expect.equal((C.check(C.kills({ "Wolf" }, 5), f, nil)), 10) -- no baseline (requires): lifetime
+	end)
+
+	t.test("a quest isn't taken while the kill tally hasn't loaded", function()
+		local data = M.new()
+		local w = world(data)
+		w.unloaded = true
+		local ok, err = M.take(data, "Story", w.get(), MONDAY_NOON)
+		expect.falsy(ok)
+		expect.equal(err, "not loaded")
+		expect.equal(data.taken.Story, nil)
+		w.unloaded = false
+		expect.truthy(M.take(data, "Story", w.get(), MONDAY_NOON))
 	end)
 
 	t.test("killTargets finds creatures inside any and never", function()
@@ -147,7 +159,7 @@ return function(t)
 		w.tallies.Wolf = 3
 		M.take(data, "Wolves", w.get(), MONDAY_NOON)
 		expect.equal(M.status(data, "Wolves", w.get(), MONDAY_NOON), "taken")
-		expect.equal(M.line(data, "Wolves", w.get(), nameOf), "Wolf 0/2 · Pelt")
+		expect.equal(M.line(data, "Wolves", w.get()), "Wolf 0/2 · Pelt")
 		w.tallies.Wolf = 5
 		w.bag.Pelt = 1
 		expect.equal(M.status(data, "Wolves", w.get(), MONDAY_NOON), "ready")
@@ -176,7 +188,7 @@ return function(t)
 
 	-- Repeat rules ----------------------------------------------------------------------
 
-	local function finishAt(data, w, id, now)
+	local function finishAt(data, _w, id, now)
 		data.taken[id] = { at = now, baseline = {} }
 		return M.finish(data, id, now)
 	end
@@ -260,10 +272,12 @@ return function(t)
 		expect.truthy(C.counted(C.kills({ "Wolf" }, 2)))
 		expect.falsy(C.counted(C.level(10)))
 		expect.falsy(C.counted(C.fact("Broke")))
-		expect.falsy(C.counted(C.owns("horse")))
-		expect.truthy(C.counted(C.owns("horse", 3)))
-		expect.equal(C.label(C.owns("horse", 3), nameOf), "Horses of your own")
-		expect.equal(C.label(C.level(10), nameOf), "Level 10")
+		expect.falsy(C.counted(C.horses()))
+		expect.truthy(C.counted(C.horses(3)))
+		expect.equal(C.label(C.horses(3)), "Horses of your own")
+		expect.equal(C.label(C.level(10)), "Level 10")
+		expect.equal(C.label(C.fact("SundownGangBroken")), "Broke the Sundown Gang's camp") -- named from Tables.Facts
+		expect.equal(C.label(C.item("CoyoteHide", 1)), "Coyote Hide") -- named from Tables.Items
 		local have, need = C.check(C.level(10), f)
 		expect.equal(have, 5)
 		expect.equal(need, 10)
@@ -300,23 +314,24 @@ return function(t)
 	t.test("the tracker and the Journal", function()
 		local data = M.new()
 		local w = world(data)
-		expect.deepEqual(M.tracker(data, w.get(), nameOf), {})
+		expect.deepEqual(M.tracker(data, w.get()), {})
 		M.take(data, "Hides", w.get(), MONDAY_NOON)
 		w.bag.Hide = 1
-		expect.equal(M.tracker(data, w.get(), nameOf).line, "Hide 1/3")
+		expect.equal(M.tracker(data, w.get()).line, "Hide 1/3")
 		w.bag.Hide = 3
-		expect.equal(M.tracker(data, w.get(), nameOf).line, "Bring them")
+		expect.equal(M.tracker(data, w.get()).line, "Bring them")
 		finishAt(data, w, "Slow", MONDAY_NOON)
 		data.done.Hides = { n = 1, last = MONDAY_NOON + HOUR }
-		local journal = M.journal(data, w.get(), nameOf, function()
-			return "r"
+		local journal = M.journal(data, w.get(), function()
+			return 40
 		end, MONDAY_NOON + 2 * HOUR)
 		expect.equal(#journal.quests, 1)
 		expect.equal(journal.quests[1].quest, "Hides")
 		expect.equal(journal.dailyDone, 1)
-		expect.equal(M.rewardText({ xp = "x", dollars = 5, items = { { key = "Pan", count = 2 } } }, function()
+		expect.equal(journal.quests[1].reward, "$10")
+		expect.equal(M.rewardText({ xp = "x", dollars = 5, items = { { key = "GoldPan", count = 2 } } }, function()
 			return 40
-		end, nameOf), "40 XP · $5 · 2 Pan")
+		end), "40 XP · $5 · 2 Gold Pan")
 	end)
 
 	t.test("repair keeps history and drops the unknown", function()
@@ -342,12 +357,8 @@ return function(t)
 	local QUESTS = QuestTable.list
 
 	local function eachCondition(list, fn)
-		for _, cond in list or {} do
-			fn(cond)
-			eachCondition(cond.list, fn)
-			if cond.cond then
-				eachCondition({ cond.cond }, fn)
-			end
+		if list then
+			C.each(list, fn)
 		end
 	end
 
