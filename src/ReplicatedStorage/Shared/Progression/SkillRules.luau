@@ -6,7 +6,7 @@
 	reason the client shows.
 
 	`levels` is the level behind each points pool: { skill = the player's
-	level, mining = .., crafting = .. } (Server Professions).
+	level, mining = .., gunsmithing = .., ... } (Server Professions).
 
 	  SkillRules.fresh()                              a new player's Build
 	  SkillRules.points(build, pool, levels)          total, spent, free
@@ -40,6 +40,13 @@ export type Build = {
 
 local nodes = SkillTrees.nodes
 local SLOTTABLE = { active = true, augment = true, ultimate = true }
+local POOLS: { Pool } = {} -- every pool once, in tree order
+for _, treeId in SkillTrees.TREE_ORDER do
+	local pool = SkillTrees.trees[treeId].pool
+	if not table.find(POOLS, pool) then
+		table.insert(POOLS, pool)
+	end
+end
 local MAX_SLOTS = #SkillTrees.SLOT_LEVELS + SkillTrees.PASS_SLOTS
 
 local SkillRules = {}
@@ -322,7 +329,7 @@ function SkillRules.repair(raw: any, levels: Levels): (Build, { string })
 			refundTree(build, treeId)
 		end
 	end
-	for _, pool in { "skill", "mining", "crafting" } :: { Pool } do
+	for _, pool in POOLS do
 		local _, _, free = SkillRules.points(build, pool, levels)
 		if free < 0 then
 			table.insert(fixes, `{pool} points overspent by {-free}: its trees refunded`)

@@ -8,6 +8,7 @@
 	  ProfessionLevels.toNext(level)           XP from this level to the next
 	  ProfessionLevels.add(progress, amount)   new progress, levels gained
 	  ProfessionLevels.repair(raw)             valid progress from whatever a save holds
+	  ProfessionLevels.repairAll(raw)          every profession's progress from a saved section, and what was fixed
 ]]
 
 local Professions = require(script.Parent.Parent.Tables.Professions)
@@ -45,6 +46,22 @@ function ProfessionLevels.repair(raw: any): Progress
 	end
 	local progress = { level = Whole.of(raw.level, 1, Professions.CAP), xp = Whole.of(raw.xp, 0, Whole.MAX) }
 	return (ProfessionLevels.add(progress, 0))
+end
+
+-- The whole saved section: one progress per profession; anything else (the
+-- old single "crafting" trade, which no one could level) is dropped and reported.
+function ProfessionLevels.repairAll(raw: any): ({ [string]: Progress }, { string })
+	local section = if type(raw) == "table" then raw else {}
+	local all, fixes = {}, {}
+	for _, id in Professions.LIST do
+		all[id] = ProfessionLevels.repair(section[id])
+	end
+	for id in section do
+		if all[id] == nil then
+			table.insert(fixes, `unknown profession {tostring(id)} dropped`)
+		end
+	end
+	return all, fixes
 end
 
 return ProfessionLevels

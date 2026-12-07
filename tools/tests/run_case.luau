@@ -2,7 +2,7 @@
 	run_case: runs one dev/Tests/Cases module under Lune, outside Studio, for
 	cases that need no running game (plain rules; simple Instances work too).
 	`game:GetService` maps ReplicatedStorage and ServerScriptService to src/;
-	Players, Workspace and RunService are stand-ins. Same t.test / t.expect as
+	Players, Workspace, RunService and CollectionService (AddTag, GetTagged) are stand-ins. Same t.test / t.expect as
 	dev/Tests/RunUnitTest (both use dev/Tests/Expect), so a case passes here
 	and in Studio alike.
 
@@ -14,6 +14,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local RobloxCFrame = require("./RobloxCFrame") -- Lune mirrors lookAt; this is Roblox's
 local task = require("@lune/task")
 
 local caseName = process.args[1]
@@ -90,6 +91,17 @@ end
 
 local Players = { PlayerRemoving = { Connect = function() end } }
 local Workspace = roblox.Instance.new("Folder")
+-- Tags live here only; a case adds them with AddTag and code reads them with GetTagged.
+local tagged = {}
+local CollectionService = {
+	AddTag = function(_, instance, tag)
+		tagged[tag] = tagged[tag] or {}
+		table.insert(tagged[tag], instance)
+	end,
+	GetTagged = function(_, tag)
+		return table.clone(tagged[tag] or {})
+	end,
+}
 local RunService = { IsStudio = function() return true end, IsServer = function() return true end, IsClient = function() return false end }
 local game = {
 	GetService = function(_, name)
@@ -99,6 +111,8 @@ local game = {
 			return Players
 		elseif name == "Workspace" then
 			return Workspace
+		elseif name == "CollectionService" then
+			return CollectionService
 		elseif name == "RunService" then
 			return RunService -- Shared/Movement reads it at load
 		end
@@ -158,7 +172,7 @@ loadModule = function(path)
 		UDim2 = roblox.UDim2,
 		UDim = roblox.UDim,
 		Rect = roblox.Rect,
-		CFrame = roblox.CFrame,
+		CFrame = RobloxCFrame,
 		Color3 = roblox.Color3,
 		Enum = Enum,
 		task = task,
