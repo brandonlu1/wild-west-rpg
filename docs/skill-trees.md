@@ -69,7 +69,12 @@ of their `Humanoid.MaxHealth` and `Armor` attribute:
 **Not built yet:**
 - [x] Body stats in movement, health and aim, plus +2 max health a level (T21; see Body stats above)
 - [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
-- [ ] Mining tree effects in Mining; the trades' XP and effects once crafting exists
+- [x] Mining tree effects in Mining (T34): Sure Swing widens the timing window, Rich Seams adds one
+      ore, Hard Rock takes one fewer good swing (copper and silver, then every vein); rules in
+      `Shared/Progression/MiningSkills` (tests: `MiningSkills_Test`). The server puts the bonuses
+      on the Player (`MiningWindowBonus`, `MiningFewerSwings`) for the device's bar and pips
+- [ ] Lucky Strike (needs a gem item and icon), Prospector's Eye (needs compass pins), Pan Master
+      (needs panning); the trades' XP and effects once crafting exists
 - [ ] The stations' art; the tailor's table and doctor's counter; the bench's Work tab (crafting)
 - [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
 - [x] The respec product and the fifth-slot pass, through Services/Economy/Purchases (ids still 0 until the game's owner creates them)
