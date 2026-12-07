@@ -13,21 +13,21 @@
 	or draw; a dash or roll under way finishes), then runs Sprint.step (is
 	the sprint input held), Knock.step (a hit that throws the character: it
 	beats every move but the Brand and blocks new ones while it lasts),
-	Crouch.step (a slide if moving fast, a crouch otherwise), then Roll.step
-	and Dash.step (each may ask for a push; the roll wins and blocks the
-	dash, the dash blocks the roll, and a slide blocks both), then Brand.step
-	(the ultimate, Q: it beats every other push and blocks the rest while
-	it lasts, and its push also holds the body up in the air), then
-	Momentum.step (the ground
-	speed climbs and falls over a moment, and letting go coasts to a stop on
-	the push), sets the one shared push, runs Equip.step (bare hands, the
-	pistols on key 1 or the long gun on key 2, never both), Gun.step (the
-	pistols' aim, fire, reload and Burst Fire once they are drawn),
-	LongGun.step (the same for the long gun, with its signature on Z) and
-	Facing.step (while either is out, face where the camera looks), then
-	Animate.step (which clips play). Looks that don't change the game (dust,
-	FOV punch, the touch buttons, the aim camera and crosshair) are in the
-	client's MovementController and AimController, outside the simulation.
+	Crouch.step (a slide if moving fast, a crouch otherwise), then
+	Roll.step and Dash.step (each may ask for a push; the roll wins and
+	blocks the dash, the dash blocks the roll, and a slide blocks both),
+	then Brand.step (the ultimate, Q: it beats every other push and blocks
+	the rest while it lasts, and its push also holds the body up in the
+	air), then Momentum.step (the ground speed climbs and falls over a
+	moment, and letting go coasts to a stop on the push), sets the one
+	shared push, runs Equip.step (bare hands, the pistols on key 1 or the
+	long gun on key 2, never both), Gun.step (the pistols' aim, fire,
+	reload and Burst Fire once they are drawn), LongGun.step (the same for
+	the long gun, with its signature on Z) and Facing.step (while either is
+	out, face where the camera looks), then Animate.step (which clips
+	play). Looks that don't change the game (dust, FOV punch, the touch
+	buttons, the aim camera and crosshair) are in the client's
+	MovementController and AimController, outside the simulation.
 
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
