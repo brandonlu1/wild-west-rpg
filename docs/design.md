@@ -1,6 +1,6 @@
 # Design digest
 
-The source is the user's design chat export, "Roblox Earnings per Player + Game Ideas - Claude.pdf" (9 pages, 27 to 29 Nov 2026: p1 market data, p2 RPG research, p3 world and story, p4 systems, p5 weapons, p6 money, p7 anime look, p8 buildings, p9 UI). This is a summary for coding sessions; its numbers are first drafts to tune in playtests. Open the PDF page given in brackets for the full text: `C:\Users\brand\Downloads\Roblox Earnings per Player + Game Ideas - Claude.pdf`; extract one page with `pdftotext -f N -l N`.
+The source is the user's design chat export, "Roblox Earnings per Player + Game Ideas - Claude.pdf" (9 pages, 27 to 29 Nov 2026: p1 market data, p2 RPG research, p3 world and story, p4 systems, p5 weapons, p6 money, p7 anime look, p8 buildings, p9 UI). This is a summary for coding sessions; its numbers are first drafts to tune in playtests. Open the PDF page given in brackets for the full text: `~/Downloads/Roblox Earnings per Player + Game Ideas - Claude.pdf`; extract one page with `pdftotext -f N -l N`.
 
 ## Later decisions that override the PDF
 
@@ -10,7 +10,7 @@ The source is the user's design chat export, "Roblox Earnings per Player + Game 
 - Quests (user, 2026-12-06): live checklists, kill tallies, prerequisites and repeatable quests; missions are instanced; dialogue is a separate system.
 - Skill trees (user, 2026-12-06): Body, Combat, Mining and Crafting; slots 1/1/5/10, a 5th slot for Robux, Robux respec, +2 health per level.
 - Content rules: no tobacco of any kind; guns start from real western guns (cool, not goofy); hair is one smooth cartoon piece.
-- Newer decisions live in the team board's Decisions log (`C:\Users\brand\wild-west-team\BOARD.md`) and in the docs/ file of each system.
+- Newer decisions live in the team board's Decisions log (`~/wild-west-team/BOARD.md`) and in the docs/ file of each system.
 
 ## Premise, tone and content rules
 

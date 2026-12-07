@@ -43,7 +43,7 @@ change a system, update its doc in the same commit.
 | --- | --- | --- |
 | Each player's device | `src/StarterPlayer/StarterPlayerScripts/Client/Controllers` | `StarterPlayerScripts.Client.Controllers` |
 | Network | `src/ReplicatedStorage/Shared/Net` (`Remotes.luau` lists every remote) | `ReplicatedStorage.Shared.Net` |
-| Server: the source of truth | `src/ServerScriptService/Server/Services/<Npc, Groups, Combat, Trading, Core>` | `ServerScriptService.Server.Services` |
+| Server: the source of truth | `src/ServerScriptService/Server/Services/<Folder>` (Avatar, Combat, Core, Economy, Groups, Mounts, Npc, Progression, Quests, Trading, World; see [docs/map.md](docs/map.md)) | `ServerScriptService.Server.Services` |
 | Roblox cloud | `src/ServerScriptService/Server/Cloud` | `ServerScriptService.Server.Cloud` |
 | Shared tables | `src/ReplicatedStorage/Shared/Tables` | `ReplicatedStorage.Shared.Tables` |
 

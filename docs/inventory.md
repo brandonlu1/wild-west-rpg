@@ -88,7 +88,7 @@ and lock tests: once Rojo is restarted, `ServerStorage.UnitTest` holds them.
 In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 38 cases pass (run 2026-12-01 in Edit through a loader).
 
-**Not built yet:**
+**Checklist** (`[x]` built since, `[ ]` not built yet):
 
 - [x] DamageChain armor step reading the `Armor` attribute (see
       [Armor and status effects](armor-and-status.md))
