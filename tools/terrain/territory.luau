@@ -667,14 +667,8 @@ local function ground(x, z)
 		elseif n < -0.32 then
 			top = GROUND
 		end
-	elseif b == SAGE or b == SAGUARO then
-		if noise(x / 130, z / 130, 7.1) > 0.3 then
-			top = GROUND
-		end
-	elseif b == BADLANDS or b == MESA or b == CLIFFS then
-		if noise(x / 120, z / 120, 6.1) > 0.15 then
-			top = SANDSTONE
-		end
+	-- the sand deserts (sage, saguaro, badlands, mesa, cliffs) stay plain sand: their dirt and sandstone
+	-- patches read as dark blobs on the plain textures (user, 2026-12-06: "remove them")
 	elseif b == GRANITE or b == SIERRA then
 		if h < 170 + 50 * noise(x / 220, z / 220, 2.2) then
 			top = if noise(x / 120, z / 120, 4.4) > 0 then GROUND else LEAFY -- pines low down
