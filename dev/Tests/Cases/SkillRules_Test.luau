@@ -179,6 +179,22 @@ return function(t)
 		expect.equal(SkillRules.addRank(b, "PatternsI", at(30, 1, 9)), "not enough points") -- leatherworking points are its own
 	end)
 
+	t.test("each trade's bonuses stay its own", function()
+		local b = build({ ThriftyBench = 1, ThriftyHides = 3, ThriftyHerbs = 2 })
+		expect.near(SkillRules.statBonus(b, "gunKeepMaterial"), 0.1)
+		expect.near(SkillRules.statBonus(b, "hideKeepMaterial"), 0.3)
+		expect.near(SkillRules.statBonus(b, "herbKeepMaterial"), 0.2)
+		expect.equal(SkillRules.statBonus(b, "keepMaterial"), 0)
+		local stats = {}
+		for id, node in nodes do
+			if node.effect and SkillTrees.trees[node.tree].pool ~= "skill" then
+				local owner = stats[node.effect.stat]
+				expect.truthy(owner == nil or owner == node.tree) -- no stat shared by two professions
+				stats[node.effect.stat] = node.tree
+			end
+		end
+	end)
+
 	t.test("stat bonuses sum owned stats and passives", function()
 		local b = build({ Toughness = 3, Speed = 2, SureSwing = 1 })
 		expect.equal(SkillRules.statBonus(b, "maxHealth"), 30)

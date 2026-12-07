@@ -33,6 +33,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local ProfessionLevels = require(ReplicatedStorage.Shared.Progression.ProfessionLevels)
 local ProfessionsTable = require(ReplicatedStorage.Shared.Tables.Professions)
@@ -47,6 +48,7 @@ local CHECK_EVERY = 1 -- seconds between checks that clear Working
 local services
 local levelListeners: { (Player, string, number) -> () } = {}
 local working: { [Player]: { id: string, untilAt: number } } = {}
+local warnedTags: { [Instance]: true } = {}
 
 local function fresh()
 	return (ProfessionLevels.repairAll(nil))
@@ -87,11 +89,18 @@ function Professions.atStation(player: Player, id: string): boolean
 		return false
 	end
 	local points = {}
-	for _, station in CollectionService:GetTagged(ProfessionsTable.INFO[id :: any].tag) do
+	local tag = ProfessionsTable.INFO[id :: any].tag
+	for _, station in CollectionService:GetTagged(tag) do
+		if not station:IsDescendantOf(Workspace) then
+			continue -- a template in storage isn't a place to stand
+		end
 		if station:IsA("BasePart") then
 			table.insert(points, station.Position)
 		elseif station:IsA("Model") then
 			table.insert(points, station:GetPivot().Position)
+		elseif not warnedTags[station] then
+			warnedTags[station] = true
+			warn(`[Professions] {station:GetFullName()} is tagged {tag} but isn't a part or model; it's not a station`)
 		end
 	end
 	return ProfessionLevels.withinReach(root.Position, points, ProfessionsTable.STATION_REACH)

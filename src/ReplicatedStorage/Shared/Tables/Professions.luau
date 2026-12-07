@@ -2,12 +2,12 @@
 --[[
 	Professions: Mining and the trades, each with a level of its own, earned
 	only by doing it (pages "Skill Trees V1" and "Trade Screens Mock", agreed
-	with the user 2026-12-07). Each feeds its own skill tree's points
+	with the user). Each feeds its own skill tree's points
 	(Tables/SkillTrees), spent only at its station. The rules are
 	Shared/Progression/ProfessionLevels.
 
-	A station is any part or model tagged with the trade's `tag`; standing
-	within STATION_REACH of one is "at the station".
+	A station is any part or model in Workspace tagged with the trade's
+	`tag`; standing within STATION_REACH of one is "at the station".
 ]]
 
 export type Id = "mining" | "gunsmithing" | "leatherworking" | "apothecary"
@@ -28,7 +28,7 @@ Professions.XP_STEP = 100 -- XP from level n to n + 1 is XP_STEP x n: about 10 h
 Professions.STATION_REACH = 12 -- studs from a station to the player's root
 Professions.WORK_LINGER = 6 -- seconds "working" lasts after the last swing or leaving the station
 
--- Saves made before the split (2026-12-07) had one "crafting" trade; its progress carries to its heir.
+-- Older saves had one "crafting" trade before it split into the three; its progress carries to its heir.
 Professions.RENAMED = { crafting = "gunsmithing" } :: { [string]: Id }
 
 return Professions

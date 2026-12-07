@@ -60,7 +60,7 @@ return {
 			stat("respecPrice", "Next respec"),
 			list("bar", "Skill bar", { "slot", "skill" }, { act("Skills.ClearSlot", "Clear", { slot = N }) }),
 			input("slot", "Slot to assign: 1 to 4 (5 with the pass)"),
-			input("tree", "Tree to respec: combat, body, mining or crafting"),
+			input("tree", "Tree to respec: combat, body, mining, gunsmithing, leatherworking or apothecary"),
 			list("skills", "Skills", { "branch", "name", "shape", "rank", "maxRank", "tier" }, {
 				act("Skills.AddRank", "+1", { skill = S }),
 				act("Skills.RemoveRank", "-1", { skill = S }),

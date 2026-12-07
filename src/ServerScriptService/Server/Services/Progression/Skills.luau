@@ -12,8 +12,10 @@
 	feed Combat and Body; Mining and the trades each get points from their
 	own level (Server Professions) and spend them only at their station
 	(Professions.atStation). The Skills tab shows Body and Combat; each
-	station's screen shows its own tree (tradeView). Ranks bought since the Skills tab
-	last opened can be undone; older ones only by a respec, which refunds a
+	station's screen shows its own tree (openTrade). Ranks bought since the
+	screen showing their tree last opened (the Skills tab, or the station)
+	can be undone; older ones only by a respec, which works anywhere (it is a
+	refund, not spending) and refunds a
 	whole tree: the first is free, later ones spend a respec token (bought
 	with Robux, not on sale yet). Loadout slots open at levels 1, 1, 5 and
 	10; the Robux pass adds one. The Player attribute Augments lists the
@@ -26,7 +28,7 @@
 	  Skills.grantMilestone(player, id)     story milestones (three count)
 	  Skills.grantRespecToken(player)       the respec product's receipt
 	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
-	  Skills.tradeView(player, id)          a profession's level, free points and tree rows, for its station screen
+	  Skills.openTrade(player, id)          a station screen opens: its level, free points and tree rows; starts its undo window
 
 	To build:
 	  [ ] Body stats into movement, health and aim (statBonus)
@@ -54,7 +56,7 @@ local TAB_TREES = { "combat", "body" } -- the Skills tab; professions show at th
 local RESPEC_PRICES = { free = "Free", token = "1 respec token", robux = "Robux" }
 
 local services
-local undoable: { [Player]: { [string]: number } } = {} -- ranks bought since the tab last opened
+local undoable: { [Player]: { [string]: number } } = {} -- ranks bought since their tree's screen last opened
 local passOwners: { [Player]: true } = {}
 local changedListeners: { (Player) -> () } = {}
 
@@ -164,6 +166,19 @@ local function refresh(player: Player)
 	end
 end
 
+-- Ends the undo window for these trees: their screen has just opened, or the tree was respecced.
+local function closeUndo(player: Player, treeIds: { string })
+	local bought = undoable[player]
+	if bought == nil then
+		return
+	end
+	for id in bought do
+		if table.find(treeIds, SkillTrees.nodes[id].tree) then
+			bought[id] = nil
+		end
+	end
+end
+
 function Skills.addRank(player: Player, id: string): (boolean, string?)
 	return edit(player, function(build)
 		local problem = stationProblem(player, id) or SkillRules.addRank(build, id, levelsOf(player))
@@ -207,7 +222,7 @@ function Skills.respec(player: Player, treeId: string): (boolean, string?)
 	return edit(player, function(build)
 		local problem = SkillRules.respec(build, treeId)
 		if problem == nil then
-			undoable[player] = nil
+			closeUndo(player, { treeId })
 		end
 		return problem
 	end)
@@ -232,12 +247,13 @@ function Skills.setPassOwned(player: Player, owned: boolean)
 	refresh(player)
 end
 
-function Skills.tradeView(player: Player, tradeId: string)
-	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.tradeView: no profession '{tostring(tradeId)}'`)
+function Skills.openTrade(player: Player, tradeId: string)
+	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.openTrade: no profession '{tostring(tradeId)}'`)
 	local build = buildOf(player)
 	if build == nil then
 		return nil
 	end
+	closeUndo(player, { tradeId })
 	local levels = levelsOf(player)
 	return {
 		trade = tradeId,
@@ -279,7 +295,7 @@ function Skills.init(registry)
 
 	local UiBridge = services.UiBridge
 	UiBridge.on("Skills.Open", function(player)
-		undoable[player] = nil
+		closeUndo(player, TAB_TREES)
 		local build = buildOf(player)
 		if build == nil then
 			return false, "not loaded"
