@@ -22,7 +22,7 @@
 	they show has changed (or the Journal is opened).
 
 	Handing in re-checks the checklist and that every reward item will fit
-	(bag or overflow), takes the items, records the quest done and pays (XP,
+	once the handed-over items are gone (bag or overflow), takes the items, records the quest done and pays (XP,
 	dollars, items, story facts) in one step that can't yield, so rewards are
 	paid once: rejoining, two requests at once or two players finishing
 	together can't pay twice. A quest can't be taken while the player's kill
@@ -163,7 +163,10 @@ local function pay(player: Player, id: string, rewards: Model.Rewards, why: stri
 		end
 	end
 	for _, fact in rewards.facts or {} do
-		services.StoryFacts.set(player, fact)
+		local ok, err = services.StoryFacts.set(player, fact)
+		if not ok then
+			warn(`[Quests] {player.Name} didn't get the fact {fact} for {id}: {err}`)
+		end
 	end
 end
 
@@ -187,10 +190,9 @@ local function handIn(player: Player, book: Model.Data, id: string): boolean
 		return false
 	end
 	local why = `quest:{id}`
-	for _, item in quest.rewards.items or {} do
-		if not services.Inventory.canGrant(player, item.key, item.count, why) then
-			return false
-		end
+	-- The handed-over items can make room for the reward; every reward item is checked together.
+	if not services.Inventory.canExchange(player, plan.takes, quest.rewards.items or {}, why) then
+		return false
 	end
 	local taken = {}
 	for _, take in plan.takes do
@@ -318,6 +320,16 @@ function Quests.start()
 	services.Inventory.onChanged(settleSoon)
 	services.Stables.onChanged(settleSoon)
 	services.Experience.onLevelChanged(settleSoon)
+
+	-- Daily and weekly quests come back, and the Journal's count resets, at the reset hour.
+	task.spawn(function()
+		while true do
+			task.wait(math.max(1, Model.nextReset(os.time()) - os.time()))
+			for player in books do
+				settleSoon(player)
+			end
+		end
+	end)
 
 	local UiBridge = services.UiBridge
 	UiBridge.on("Journal.Open", function(player)

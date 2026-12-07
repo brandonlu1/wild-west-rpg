@@ -30,6 +30,7 @@ return function(t)
 		Hidden = { name = "Hidden", kind = "Side", giver = "trapper", requires = { C.level(50) }, checklist = {}, rewards = {} },
 		Later = { name = "Later", kind = "Story", checklist = { C.kills({ "Bandit" }, 1) }, rewards = {}, waitingOn = "bandits" },
 		Old = { name = "Old", kind = "Side", checklist = {}, rewards = {}, retired = true },
+		Veteran = { name = "Veteran", kind = "Side", requires = { C.kills({ "Bear" }, 3) }, checklist = {}, rewards = {} },
 	}
 	local M = Model.make(CATALOG, 8)
 
@@ -299,6 +300,27 @@ return function(t)
 		expect.equal(offers[2].quest, "Wolves")
 		expect.truthy(offers[2].locked)
 		expect.equal(#offers[2].reasons, 2)
+	end)
+
+	t.test("the next reset is the next 08:00 UTC", function()
+		expect.equal(M.nextReset(MONDAY_NOON), MONDAY_NOON + DAY - 4 * HOUR) -- Tuesday 08:00
+		expect.equal(M.nextReset(MONDAY_NOON - 5 * HOUR), MONDAY_NOON - 4 * HOUR) -- Monday 07:00 -> 08:00
+	end)
+
+	t.test("the story never waits on a full quest log", function()
+		local data = M.new()
+		local w = world(data)
+		for i = 1, 25 do
+			data.taken["x" .. i] = { at = 0, baseline = {} }
+		end
+		expect.equal(M.status(data, "Hides", w.get(), MONDAY_NOON), "full")
+		expect.equal(M.status(data, "Story", w.get(), MONDAY_NOON), "available")
+	end)
+
+	t.test("kills that unlock a quest also trigger a re-check", function()
+		expect.truthy(M.countsKillsOf("Bear")) -- only in Veteran's requires
+		expect.truthy(M.countsKillsOf("Wolf"))
+		expect.falsy(M.countsKillsOf("Rabbit"))
 	end)
 
 	t.test("fillBaselines gives a new kill target a baseline from now", function()

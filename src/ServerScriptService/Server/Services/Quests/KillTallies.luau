@@ -26,6 +26,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Entities = require(script.Parent.Parent.Core.Entities) -- for its Kill type; the service comes from the registry
 local Loot = require(ReplicatedStorage.Shared.Loot)
+local Whole = require(ReplicatedStorage.Shared.Util.Whole)
 
 local KillTallies = {}
 
@@ -41,7 +42,7 @@ local function repair(raw: any): ({ [string]: number }, { string })
 	local out, fixes = {}, {}
 	for key, n in if type(raw) == "table" then raw else {} do
 		if type(key) == "string" and type(n) == "number" and n == n and n >= 0 then
-			out[key] = math.floor(n)
+			out[key] = Whole.of(n, 0, Whole.MAX)
 		else
 			table.insert(fixes, `{tostring(key)}: dropped`)
 		end

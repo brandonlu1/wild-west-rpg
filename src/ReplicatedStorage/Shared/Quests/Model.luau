@@ -62,6 +62,9 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 		for _, target in killTargetsOf[id] do
 			killTargetSet[target] = true
 		end
+		for _, target in C.killTargets(quest.requires or {}) do -- lifetime kills can unlock a quest
+			killTargetSet[target] = true
+		end
 		if quest.autoStart then
 			table.insert(autoStartIds, id)
 		elseif quest.giver then
@@ -88,6 +91,12 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 
 	function M.get(id: string): Quest?
 		return quests[id]
+	end
+
+	-- When the next daily reset after `now` comes (weekly resets fall on daily ones).
+	function M.nextReset(now: number): number
+		local start = resetHour * HOUR
+		return start + (math.floor((now - start) / DAY) + 1) * DAY
 	end
 
 	-- Whether any quest counts kills of this creature (most kills can skip the re-check).
@@ -188,7 +197,8 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 		if not holdsAll(quest.requires, ctx) then
 			return "locked"
 		end
-		if takenCount(data) >= MAX_TAKEN then
+		-- The story never waits on a full quest log: autoStart quests skip the cap.
+		if not quest.autoStart and takenCount(data) >= MAX_TAKEN then
 			return "full"
 		end
 		return "available"

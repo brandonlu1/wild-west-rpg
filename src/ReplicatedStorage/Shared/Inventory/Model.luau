@@ -190,6 +190,48 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return math.ceil(left / stack)
 	end
 
+	-- Whether taking every `takes` from the bag and then granting every
+	-- `gives` (all from `from`) would all succeed, tried on a copy so nothing
+	-- changes (a quest hand-in: the items handed over can make room for the
+	-- reward, and several reward items are checked together).
+	function M.canExchange(data: Data, takes: { { key: string, count: number } }, gives: { { key: string, count: number } }, from: string): (boolean, string?)
+		local items = {}
+		for id, record in data.items do
+			items[id] = table.clone(record)
+		end
+		local overflow = {}
+		for _, loose in data.overflow do
+			table.insert(overflow, table.clone(loose))
+		end
+		local copy: Data = {
+			items = items,
+			bag = table.clone(data.bag),
+			equipped = table.clone(data.equipped),
+			looks = table.clone(data.looks),
+			overflow = overflow,
+			extraSlots = data.extraSlots,
+			starterGiven = data.starterGiven,
+		}
+		for _, take in takes do
+			local ok, err = M.takeKey(copy, take.key, take.count)
+			if not ok then
+				return false, err
+			end
+		end
+		local n = 0
+		local function dryId(): string
+			n += 1
+			return `dry{n}`
+		end
+		for _, give in gives do
+			local result, err = M.grant(copy, give.key, give.count, from, 0, dryId)
+			if result == nil then
+				return false, err
+			end
+		end
+		return true, nil
+	end
+
 	-- Whether M.grant would take `count` of `key` from `from` (checks only;
 	-- the same checks grant makes, so a caller can ask before it commits).
 	function M.canGrant(data: Data, key: string, count: number, from: string): (boolean, string?)
