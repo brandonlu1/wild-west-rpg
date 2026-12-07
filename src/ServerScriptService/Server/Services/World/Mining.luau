@@ -45,7 +45,7 @@ local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 
 local Mining = {}
 
-Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions", "Skills", "Saves" }
+Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions", "Skills" }
 
 local TAG = "OreVein"
 local SWING_SECONDS = 0.75 -- the fastest anyone may swing; the pick's hit lands 0.6 s into its clip
@@ -150,7 +150,7 @@ local function regrow(vein: Vein)
 	vein.model:SetAttribute("BrokeAt", nil)
 end
 
-local function crack(vein: Vein, player: Player, needed: number)
+local function crack(vein: Vein, player: Player)
 	local info = ORES[vein.ore]
 	local count = roll:NextInteger(info.yield[1], info.yield[2])
 	if MiningSkills.extraOre(services.Skills.statBonus(player, "extraOreChance"), roll:NextNumber()) then
@@ -164,7 +164,7 @@ local function crack(vein: Vein, player: Player, needed: number)
 		elseif err ~= "not loaded" then
 			warn(string.format("Mining: %s's %d %s not granted: %s", player.Name, count, vein.ore, tostring(err)))
 		end
-		vein.hits = needed - 1
+		vein.hits -= 1 -- only this swing is undone; the others' good hits on the shared vein stay
 		vein.model:SetAttribute("Hits", vein.hits)
 		return
 	end
@@ -211,9 +211,8 @@ local function onSwing(player: Player, model: any, good: any)
 	end
 	vein.hits += 1
 	vein.model:SetAttribute("Hits", vein.hits)
-	local needed = MiningSkills.goodHits(vein.ore, services.Skills.statBonus(player, "fewerSwings"))
-	if vein.hits >= needed then
-		crack(vein, player, needed)
+	if vein.hits >= MiningSkills.goodHits(vein.ore, services.Skills.statBonus(player, "fewerSwings")) then
+		crack(vein, player)
 	end
 end
 
@@ -272,9 +271,8 @@ end
 
 function Mining.init(registry)
 	services = registry
-	-- Skills' load hook registers first (Needs), so the build is in.
-	services.Saves.onLoaded(publish)
-	services.Skills.onChanged(publish)
+	services.Skills.onChanged(publish) -- also fires when a player's save loads
+
 end
 
 function Mining.start()

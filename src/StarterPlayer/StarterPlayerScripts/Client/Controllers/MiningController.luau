@@ -186,7 +186,7 @@ local function bonus(attribute: string): number
 	return if typeof(value) == "number" then value else 0
 end
 
-local function build(vein: Model): Open
+local function build(vein: Model, ore: string): Open
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Mining"
 	gui.ResetOnSpawn = false
@@ -199,7 +199,6 @@ local function build(vein: Model): Open
 	stroke.Parent = panel
 	panel.Parent = gui
 
-	local ore = vein:GetAttribute("Ore")
 	local title = Instance.new("TextLabel")
 	title.BackgroundTransparency = 1
 	title.Position = UDim2.fromOffset(20, 10)
@@ -208,7 +207,7 @@ local function build(vein: Model): Open
 	title.TextSize = S.text.heading
 	title.TextColor3 = C.textOnInk
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Text = if typeof(ore) == "string" and Items[ore] then Items[ore].name else "Ore vein"
+	title.Text = if Items[ore] then Items[ore].name else "Ore vein"
 	title.Parent = panel
 
 	local verdict = Instance.new("TextLabel")
@@ -232,8 +231,7 @@ local function build(vein: Model): Open
 	needle.Parent = bar
 
 	local pips = {}
-	local oreId = if typeof(ore) == "string" then ore else ""
-	for k = 1, MiningSkills.goodHits(oreId, bonus(MiningSkills.FEWER_ATTRIBUTE)) do
+	for k = 1, MiningSkills.goodHits(ore, bonus(MiningSkills.FEWER_ATTRIBUTE)) do
 		local pip = frame({ Position = UDim2.fromOffset(20 + (k - 1) * 22, 72), Size = UDim2.fromOffset(16, 8), BackgroundColor3 = C.inkSoft })
 		corner(pip)
 		pip.Parent = panel
@@ -287,6 +285,10 @@ local function build(vein: Model): Open
 	table.insert(state.connections, vein:GetAttributeChangedSignal("Hits"):Connect(function()
 		showHits(state)
 	end))
+	-- A respec or undo while the bar is open: close it, so the window and pips are never stale.
+	for _, attribute in { MiningSkills.WINDOW_ATTRIBUTE, MiningSkills.FEWER_ATTRIBUTE } do
+		table.insert(state.connections, player:GetAttributeChangedSignal(attribute):Connect(close))
+	end
 	table.insert(state.connections, vein:GetAttributeChangedSignal("BrokeAt"):Connect(function()
 		if vein:GetAttribute("BrokeAt") ~= nil then
 			close()
@@ -332,8 +334,13 @@ function MiningController.start()
 			swing() -- E again is a swing
 			return
 		end
+		local ore = vein:GetAttribute("Ore")
+		if typeof(ore) ~= "string" then
+			warn(`[MiningController] {vein:GetFullName()} has no Ore attribute; the bar can't open`)
+			return
+		end
 		close()
-		open = build(vein)
+		open = build(vein, ore)
 	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and open and input.UserInputType == Enum.UserInputType.MouseButton1 then

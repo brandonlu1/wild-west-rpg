@@ -35,7 +35,8 @@
 	To build:
 	  [x] Body stats into movement, health and aim (Progression/PlayerBody, T21)
 	  [ ] Augments (Double Jump, Double Roll, Steady Aim; Flash Step and Ground Slam after art)
-	  [ ] Mining tree effects in Mining; the trades' effects once crafting exists
+	  [x] Mining tree effects in Mining (World/Mining, T34; Lucky Strike, Prospector's Eye, Pan Master later)
+	  [ ] The trades' effects once crafting exists
 	  [ ] Combat skill effects and the skill bar's activation (the design names them; numbers to design)
 	  [ ] The respec product and the fifth-slot pass (Robux items need the user's go)
 	  [ ] The Skills tab and the skill bar (UI on hold)

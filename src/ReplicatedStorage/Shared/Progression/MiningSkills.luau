@@ -28,11 +28,13 @@ MiningSkills.FEWER_ATTRIBUTE = "MiningFewerSwings"
 local MIN_GOOD_HITS = 1
 local MAX_WINDOW = 0.5 -- the window never covers more than half the bar, whatever a retune sums to
 local HARD_ROCK_FIRST = { CopperOre = true, SilverOre = true } -- the ores its first rank covers
+local HARD_ROCK_FIRST_RANK = 1 -- the bonus at which those ores are covered
 local HARD_ROCK_EVERY_VEIN = 2 -- the bonus at which every vein is covered
+local HARD_ROCK_SAVES = 1 -- good swings a covered vein needs fewer
 
 function MiningSkills.goodHits(ore: string, fewer: number): number
-	local covered = fewer >= HARD_ROCK_EVERY_VEIN or (fewer >= 1 and HARD_ROCK_FIRST[ore] == true)
-	local hits = if covered then MiningSkills.GOOD_HITS - 1 else MiningSkills.GOOD_HITS
+	local covered = fewer >= HARD_ROCK_EVERY_VEIN or (fewer >= HARD_ROCK_FIRST_RANK and HARD_ROCK_FIRST[ore] == true)
+	local hits = if covered then MiningSkills.GOOD_HITS - HARD_ROCK_SAVES else MiningSkills.GOOD_HITS
 	return math.max(MIN_GOOD_HITS, hits)
 end
 
