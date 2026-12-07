@@ -795,7 +795,7 @@ Rules the Model keeps:
   bag. Item level and slot level are both checked (Player attribute `Level`,
   set by Experience). Taking off needs a free slot.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
-  never give stats (Robux never buys power).
+  never give stats.
 - **All or nothing.** Every change checks before it writes; a refused change
   leaves the data untouched and returns an error code the client puts into
   words.
