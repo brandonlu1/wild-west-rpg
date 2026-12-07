@@ -635,9 +635,12 @@ Nothing else changes. Draw images white where a state should tint them, at
 `Skin.icons` (a Brand's icon is keyed by its name). `art/ui/` holds the
 review screenshots, including a test with two rows swapped to images.
 
-Phones play in landscape only, either side up (user rule): the client's
-`Main.client.luau` sets `PlayerGui.ScreenOrientation` to `LandscapeSensor`
-before any controller builds UI. Design and check phone layouts in landscape.
+Phones (and tablets: Roblox locks every touch device alike) play in
+landscape only, either side up (user rule): `StarterGui.ScreenOrientation` is
+`LandscapeSensor` in `default.project.json`, and the client's
+`Main.client.luau` sets `PlayerGui.ScreenOrientation` the same before any
+controller builds UI, whatever the place was saved with. Design and check
+phone layouts in landscape.
 
 The fight HUD is the `Hud` controller: the hotbar row along the bottom and
 your health bar (top left on phones). Other controllers add their own slot
