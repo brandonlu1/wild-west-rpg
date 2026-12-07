@@ -27,9 +27,10 @@ TownsfolkLod.Needs = {}
 local HIDDEN = 1 -- LocalTransparencyModifier: not drawn
 
 type Watched = {
-	pieces: { BasePart },
+	pieces: { [BasePart]: true },
 	shown: boolean,
-	connections: { RBXScriptConnection },
+	added: RBXScriptConnection?,
+	removed: RBXScriptConnection?,
 }
 
 local watched: { [Model]: Watched } = {}
@@ -41,7 +42,7 @@ end
 
 local function setShown(entry: Watched, shown: boolean)
 	entry.shown = shown
-	for _, piece in entry.pieces do
+	for piece in entry.pieces do
 		show(piece, shown)
 	end
 end
@@ -61,15 +62,8 @@ end
 local function addPiece(entry: Watched, child: Instance)
 	if TownNpc.isPiece(child) then
 		local piece = child :: BasePart
-		table.insert(entry.pieces, piece)
+		entry.pieces[piece] = true
 		show(piece, entry.shown)
-	end
-end
-
-local function removePiece(entry: Watched, child: Instance)
-	local index = table.find(entry.pieces, child :: any)
-	if index then
-		table.remove(entry.pieces, index)
 	end
 end
 
@@ -78,16 +72,16 @@ local function watch(instance: Instance)
 		return
 	end
 	local model = instance :: Model
-	local entry: Watched = { pieces = {}, shown = true, connections = {} }
+	local entry: Watched = { pieces = {}, shown = true, added = nil, removed = nil }
 	for _, child in model:GetChildren() do
 		addPiece(entry, child)
 	end
-	table.insert(entry.connections, model.ChildAdded:Connect(function(child)
+	entry.added = model.ChildAdded:Connect(function(child)
 		addPiece(entry, child)
-	end))
-	table.insert(entry.connections, model.ChildRemoved:Connect(function(child)
-		removePiece(entry, child)
-	end))
+	end)
+	entry.removed = model.ChildRemoved:Connect(function(child)
+		entry.pieces[child :: any] = nil
+	end)
 	watched[model] = entry
 	decide(model, entry) -- streamed in far: hidden at once, not a tick later
 end
@@ -95,7 +89,7 @@ end
 local function unwatch(instance: Instance)
 	local entry = watched[instance :: Model]
 	if entry then
-		for _, connection in entry.connections do
+		for _, connection in { entry.added, entry.removed } do
 			connection:Disconnect()
 		end
 		setShown(entry, true) -- untagged but still here: not left hidden for good
