@@ -11,7 +11,7 @@ one (`docs/<system>.md`, listed in the README) the first time it changes.
 
 | System | Shared | Server | Client | Tests | Doc |
 | --- | --- | --- | --- | --- | --- |
-| Startup, wiring, remotes | `Util/Loader`, `Net` (every remote in `Net/Remotes`) | `Main` | `Main` | | [README](../README.md) |
+| Startup, wiring, remotes | `Util/Loader`, `Net` (every remote in `Net/Remotes`; who is in reach of an event in `Net/Reach`) | `Main` | `Main` | NetReach | [README](../README.md), [shots-and-hits](shots-and-hits.md) |
 | Core services | `Util/Whole` (save clamps), `Util/Tester` (who may use test things) | `Core`: Entities, Scheduler, Metrics, Saves, CrossServer, ArtService, UiBridge; `Cloud/PlayerStore` | `DeviceMemory` | EntitiesKills, PlayerStore | [saves](saves.md) |
 | Player movement | `Movement`: Config, Inputs, Animate, Sprint, Roll (and Double Roll), DoubleJump, Dash, Crouch, Momentum, Energy, Facing, Knock, Stun, Warp, Ride, CharacterScales (per-character scales) | | `MovementController`; `StarterCharacterScripts/Animate` | Energy, Stun | [movement](movement.md) |
 | Guns, equipping, aiming | `Movement`: Equip, Gun, GunProp, LongGun, LongGunProp, Magazine; `Tables/Guns`, `Tables/TestKit` (generated); `Util/BoxProp` | `Combat/WeaponService` (Cadence, Ledger, Loadout), `Combat/TestRack`, `Combat/WeaponStand` | `WeaponController`, `LoadoutController`, `AimController`, `TestKitController` | Magazine, WeaponLedger, WeaponLoadout | [movement](movement.md), [shots-and-hits](shots-and-hits.md) |
