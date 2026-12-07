@@ -635,6 +635,10 @@ Nothing else changes. Draw images white where a state should tint them, at
 `Skin.icons` (a Brand's icon is keyed by its name). `art/ui/` holds the
 review screenshots, including a test with two rows swapped to images.
 
+Touch devices play in landscape only, either side up (`ScreenOrientation`
+in `default.project.json` and `Main.client.luau`). Design and check phone
+layouts in landscape.
+
 The fight HUD is the `Hud` controller: the hotbar row along the bottom and
 your health bar (top left on phones). Other controllers add their own slot
 with `controllers.Hud.slot(id, { name, icon, key, order, action })` from
