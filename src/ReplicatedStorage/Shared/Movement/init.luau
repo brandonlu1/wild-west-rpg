@@ -9,7 +9,9 @@
 	  Server  steps every player's character (that's what other players see)
 	  Client  steps only the local player's character (prediction)
 
-	Each step runs Sprint.step (is the sprint input held), Knock.step (a hit
+	Each step first reads a stun (Stun: no jumping, and below no new move,
+	no draw, and moves under way stop pushing), then runs Sprint.step (is the
+	sprint input held), Knock.step (a hit
 	that throws the character: it beats every move but the Brand and blocks
 	new ones while it lasts), Crouch.step (a
 	slide if moving fast, a crouch otherwise), then Roll.step and Dash.step
@@ -60,6 +62,7 @@ local Momentum = require(script.Momentum)
 local Ride = require(script.Ride)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
+local Stun = require(script.Stun)
 
 local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
 
@@ -103,6 +106,7 @@ Movement.Brand = Brand
 Movement.Ride = Ride
 Movement.Knock = Knock
 Movement.Warp = Warp
+Movement.Stun = Stun
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -253,6 +257,8 @@ function Movement.start()
 			-- Moved somewhere else (Warp: the Judge's hall and back) before anything else runs.
 			Warp.step(rig)
 
+			local stunned = Stun.step(rig)
+
 			-- In the saddle: the horse moves, not the feet. Nothing that pushes
 			-- or turns the character's root may run (it is welded to the horse,
 			-- so Facing would spin the horse); the pistols still work.
@@ -264,7 +270,7 @@ function Movement.start()
 				end
 				local firedAt = Gun.firedAt(character)
 				local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
-				Equip.step(rig, now, shooting or Gun.isBursting(character, now) or LongGun.isBusy(character, now))
+				Equip.step(rig, now, shooting or Gun.isBursting(character, now) or LongGun.isBusy(character, now) or stunned)
 				local ready = Equip.isReady(character, now)
 				Gun.step(rig, now, not ready, ready)
 				local longReady = LongGun.isReady(character, now)
@@ -291,7 +297,7 @@ function Movement.start()
 				rig,
 				now,
 				Sprint.wantsRun(rig),
-				Roll.isActive(character, now) or Dash.isActive(character, now) or branding or knocked,
+				Roll.isActive(character, now) or Dash.isActive(character, now) or branding or knocked or stunned,
 				speed,
 				heading
 			)
@@ -300,10 +306,10 @@ function Movement.start()
 			local rollVelocity = Roll.step(
 				rig,
 				now,
-				sliding or Dash.isActive(character, now) or branding or knocked,
+				sliding or Dash.isActive(character, now) or branding or knocked or stunned,
 				Momentum.wishSpeed(character)
 			)
-			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding or knocked)
+			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding or knocked or stunned)
 
 			-- After the slide's step, which may hand AutoRotate back as a slide
 			-- ends; the Brand holds it off again. It can't start mid Burst Fire
@@ -317,13 +323,16 @@ function Movement.start()
 					or Gun.isBursting(character, now)
 					or LongGun.isSignature(character, now)
 					or knocked
+					or stunned
 			)
 			branding = brandVelocity ~= nil
 			-- A knock beats the player's own moves; the Brand under way beats it.
 			if branding then
 				knockUp = false
 			end
-			local carried = brandVelocity or knockVelocity or rollVelocity or dashVelocity or slideVelocity
+			-- A stun stops the player's own moves under way; a knock and the Brand still carry.
+			local own = if stunned then nil else rollVelocity or dashVelocity or slideVelocity
+			local carried = brandVelocity or knockVelocity or own
 
 			-- Walking pace: climbs and falls over a moment. With nothing held and
 			-- no move under way it returns the coast for the push to hold. The
@@ -375,6 +384,7 @@ function Movement.start()
 					or Gun.isBursting(character, now)
 					or LongGun.isBusy(character, now)
 					or branding
+					or stunned
 			)
 
 			local ready = Equip.isReady(character, now)
