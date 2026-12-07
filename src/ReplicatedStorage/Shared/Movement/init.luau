@@ -16,8 +16,9 @@
 	Crouch.step (a slide if moving fast, a crouch otherwise), then Roll.step
 	and Dash.step (each may ask for a push; the roll wins and blocks the
 	dash, the dash blocks the roll, and a slide blocks both), then Brand.step
-	(the ultimate, Q: it beats every other push and blocks the rest while it lasts, and its
-	push also holds the body up in the air), then Momentum.step (the ground
+	(the ultimate, Q: it beats every other push and blocks the rest while
+	it lasts, and its push also holds the body up in the air), then
+	Momentum.step (the ground
 	speed climbs and falls over a moment, and letting go coasts to a stop on
 	the push), sets the one shared push, runs Equip.step (bare hands, the
 	pistols on key 1 or the long gun on key 2, never both), Gun.step (the
