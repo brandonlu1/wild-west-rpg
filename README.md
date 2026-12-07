@@ -28,7 +28,7 @@ change a system, update its doc in the same commit.
 | [docs/skill-trees.md](docs/skill-trees.md) | Body, Combat, Mining and Crafting trees, slots and respecs |
 | [docs/inventory.md](docs/inventory.md) | Bag, worn bag, Vault, gear slots, item rules |
 | [docs/money-and-vendors.md](docs/money-and-vendors.md) | Dollars, the purse, vendors and stables |
-| [docs/analytics.md](docs/analytics.md) | Economy events, the onboarding funnel, custom events and live config (switches and scales) |
+| [docs/analytics.md](docs/analytics.md) | Economy events, the onboarding funnel, custom events, server samples (frame time, NPCs, bytes per player) and live config (switches and scales) |
 | [docs/robux.md](docs/robux.md) | Game passes, developer products and receipts |
 | [docs/loot.md](docs/loot.md) | What creatures drop |
 | [docs/quests.md](docs/quests.md) | Quest checklists, kill tallies, story facts |
@@ -59,7 +59,7 @@ change a system, update its doc in the same commit.
 | Trading and auctions | TradeWindow, AuctionHouse, InventoryController (Satchel) | TradeRequests, MarketRequests, InventoryRequests, Inventory | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
 | Money, shops and vendors (see [Money and vendors](docs/money-and-vendors.md)) | the Money chip (Hud), counter screens (ScreenController) | UiIntents, UiPush | Wallet, Vendors (Services/Economy), Stables (Services/Mounts); rules in Shared/Economy |
 | Quests (see [Quests](docs/quests.md)) | the HUD's tracked quest (Hud), the Journal tab | UiIntents, UiPush | Quests, KillTallies, StoryFacts (Services/Quests); rules in Shared/Quests |
-| Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer, ArtService (effect meshes), AttributeWatch (characters under Roblox's 64 synced attributes); Cloud: PlayerStore |
+| Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, ServerHealth (server samples for analytics), Saves, CrossServer, ArtService (effect meshes), AttributeWatch (characters under Roblox's 64 synced attributes); Cloud: PlayerStore |
 | Experience, levels and Renown (design p4; see [Experience and levels](docs/experience.md)) | Hud (the level line) | UiPush | Progression/Experience; kill credit in Entities |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
 | HUD, menus and screens (placeholders for every surface in the design doc; see [UI](docs/ui.md)) | ScreenController (Satchel hub, screens, popups, toasts, title cards, world labels); the surface list is Shared/Screens | UiIntents, UiPush | UiBridge (the door every backend claims its buttons through) |

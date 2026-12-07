@@ -7,6 +7,10 @@
 	      one Shared/Economy/Flows event; balance is the purse after it; level
 	      (optional) goes in CustomField01
 	  Metrics.custom(player, name, value?)        a custom event (value 1 by default)
+	  Metrics.serverCustom(name, value?)          a custom event about the whole server (ServerHealth's
+	                                              samples): Roblox logs every event against a player, so
+	                                              it rides on the first one known not to be a tester; with
+	                                              no such player it isn't sent
 	  Metrics.onboardingStep(player, step, name)  an onboarding funnel step
 
 	Rules:
@@ -25,8 +29,8 @@
 	Architecture: Underneath everything (feeds the Analytics and live ops system).
 
 	To build:
-	  [ ] Sample frame time and active NPCs
-	  [ ] Bytes sent per player, counted by Net
+	  [x] Sample frame time and active NPCs (Core/ServerHealth)
+	  [x] Bytes sent per player, counted by Net (Core/ServerHealth)
 ]]
 
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -135,6 +139,24 @@ function Metrics.onboardingStep(player: Player, step: number, name: string)
 	send(player, `onboarding step {step} {name}`, function()
 		AnalyticsService:LogOnboardingFunnelStepEvent(player, step, name)
 	end)
+end
+
+-- The player a server-wide event is logged against: the first known not to be a
+-- tester (in Studio anyone, since it only echoes). Nil when there is no such player.
+local function carrier(): Player?
+	for _, player in Players:GetPlayers() do
+		if IS_STUDIO or testers[player] == false then
+			return player
+		end
+	end
+	return nil
+end
+
+function Metrics.serverCustom(name: string, value: number?)
+	local by = carrier()
+	if by then
+		Metrics.custom(by, name, value)
+	end
 end
 
 function Metrics.init(_registry) end

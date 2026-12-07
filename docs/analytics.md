@@ -6,12 +6,13 @@ Analytics), and Configs for live values.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Metrics | `Server/Services/Core/Metrics` | the one caller of `AnalyticsService`: `economy`, `custom`, `onboardingStep` |
+| Metrics | `Server/Services/Core/Metrics` | the one caller of `AnalyticsService`: `economy`, `custom`, `serverCustom`, `onboardingStep` |
+| Server samples | `Server/Services/Core/ServerHealth` (arithmetic in `ServerHealth/Samples`), `Shared/Net/WireSize` | frame time, active NPCs and bytes per player each minute; Net's estimate of the bytes it sends |
 | Economy log | `Server/Services/Economy/EconomyLog`, `Shared/Economy/Flows` | every Wallet change becomes one economy event |
 | Onboarding | `Server/Services/Progression/Onboarding`, `Shared/Progression/OnboardingSteps` | the onboarding funnel, each step once per player (save section `onboarding`) |
 | Live config | `Server/Services/Core/LiveConfig`, `Shared/Tables/LiveSettings` | numbers and switches read from Roblox's live config, with safe defaults |
 
-Tests: `dev/Tests/Cases/LiveOps_Test`.
+Tests: `dev/Tests/Cases/LiveOps_Test`, `dev/Tests/Cases/ServerHealth_Test`.
 
 **Rules of the door (Metrics).** Studio never sends (Roblox drops it anyway);
 set the Workspace attribute `AnalyticsEcho = true` to print each event instead.
@@ -50,6 +51,35 @@ reaching every earlier one. A player past level 1 with nothing reached played
 before the funnel existed: every step is marked reached without sending
 (`OnboardingSteps.backfill`).
 
+**Server samples** (T39; Custom events dashboard). Once a minute ServerHealth
+sends four custom events about the server's health through Metrics, so a slow
+or busy server shows after a publish. Fixed names, 4 of the 100:
+
+| Event | Value | Logged against |
+| --- | --- | --- |
+| `ServerFrameMs` | the average server frame that minute, in ms (each Heartbeat step; about 16.7 at full speed) | the carrier |
+| `ServerWorstFrameMs` | the longest frame that minute, in ms (spikes) | the carrier |
+| `ActiveNpcs` | NPCs awake at the sample (`NpcDirector.activeCount`; today every living Entities record: creatures, bosses and practice targets; townsfolk aren't records) | the carrier |
+| `NetKBSent` | kilobytes (1,024 bytes) the game's remotes sent that player that minute | each player in the server the whole minute |
+
+Roblox logs every event against a player, so the three server-wide ones ride
+on a carrier (`Metrics.serverCustom`): the first player in the server known not
+to be a tester. A server
+with nobody, or only testers, sends none; testers never send their own bytes
+(the door's rule). A player's first, partial minute and their last one are
+left out, so `NetKBSent` is always a whole minute. That's 3 + players calls a
+minute, far inside the limit. On the dashboard read Average value (Max value of
+`ServerWorstFrameMs` for the worst spike).
+
+Bytes are counted by Net (`Net.takeBytesSent`, ServerHealth its one reader),
+the only place remotes are fired: every `toPlayer`, `toAll` (each player),
+`toNear` (each player reached) and RemoteFunction reply. Roblox doesn't publish its wire format, so
+`Net/WireSize` estimates each payload (a type tag plus the data: a number 8
+bytes, a Vector3 12, a string its length then its bytes, a table its count then
+its entries); packet headers, compression and Roblox's own replication (parts,
+properties, physics) aren't in it. Read it as a trend: if players are
+suddenly sent far more, something new is chatty (the total isn't split by remote).
+
 **Live settings** (`Tables/LiveSettings`; set them under Configs on the
 dashboard, keys exactly as here). The default is today's behaviour and is used
 while the config is unset, unreachable or holds a wrong or out-of-range value
@@ -65,6 +95,5 @@ retries every minute until it does; changes arrive by themselves.
 Add a key in `LiveSettings` first, then read it with `services.LiveConfig.scale(key, amount)`
 (numbers, rounded) or `services.LiveConfig.isOn(key)` (switches).
 
-**Not built yet:** Eagles events (with the Eagles feature), frame time and
-bytes per player in Metrics, more funnels (Act 1 story), custom events for
-fights and deaths.
+**Not built yet:** Eagles events (with the Eagles feature), more funnels (Act
+1 story), custom events for fights and deaths.
