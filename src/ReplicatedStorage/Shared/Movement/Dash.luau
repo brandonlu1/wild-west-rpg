@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Dash: a quick burst in any direction every Dash.cooldown(character) seconds
-	(Config.Dash.cooldown, shortened by Footwork ranks).
+	(Config.Dash.cooldown times the character's CooldownScale).
 	No invincibility, so PvP stays readable (Tools and weapons page).
 
 	Runs inside the simulation on the server and the predicting client. State
@@ -14,16 +14,15 @@
 	push has no vertical force, so gravity and jumps still work during a dash.
 ]]
 
-local BodyStats = require(script.Parent.Parent.Progression.BodyStats)
+local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
 
 local Dash = {}
 
--- Seconds from one dash start to the next for this character: Footwork ranks
--- shorten it, but never below the clip's own length, so one can't restart mid-move.
+-- Seconds from one dash start to the next for this character (CharacterScales).
 function Dash.cooldown(character: Model): number
-	return math.max(Config.Dash.cooldown * BodyStats.cooldownScale(character), Config.Dash.animSeconds)
+	return CharacterScales.cooldown(character, Config.Dash)
 end
 
 local BLOCKED = {

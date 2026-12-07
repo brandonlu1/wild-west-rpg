@@ -23,16 +23,15 @@
 	Returns the velocity the shared push should hold this frame, or nil.
 ]]
 
-local BodyStats = require(script.Parent.Parent.Progression.BodyStats)
+local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
 
 local Roll = {}
 
--- Seconds from one roll start to the next for this character: Footwork ranks
--- shorten it, but never below the clip's own length, so one can't restart mid-move.
+-- Seconds from one roll start to the next for this character (CharacterScales).
 function Roll.cooldown(character: Model): number
-	return math.max(Config.Roll.cooldown * BodyStats.cooldownScale(character), Config.Roll.animSeconds)
+	return CharacterScales.cooldown(character, Config.Roll)
 end
 
 -- Rolling starts only from the ground.

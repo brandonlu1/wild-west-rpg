@@ -47,21 +47,22 @@ services.Stations.open(player, station)               -- a tagged station's scre
 ```
 
 **Body stats** (T21, code only, not played): `Server/Services/Progression/PlayerBody`
-works a player's body out of their level, gear and Body ranks
+works a player's body out of their level, worn gear and Body ranks
 (`Shared/Progression/BodyStats`, tests: `BodyStats_Test`) on every spawn, save
-load, level up, rank change, respec and gear change, and is the only writer of
-their `Humanoid.MaxHealth`:
+load, level up, rank change, respec and worn-gear change. It is the only writer
+of their `Humanoid.MaxHealth` and `Armor` attribute:
 
 - Max health: 100, plus gear, plus 2 a level past the first, plus Toughness.
 - Jump height: the place's `StarterPlayer` jump times 1 + Jump's bonus (the
   matching JumpPower on a JumpPower place).
-- Character attributes, read by `Shared/Movement` on the server and the
-  predicting device, so prediction stays in step: `BodyRun` (the run only),
-  `BodyEnergy` (most energy), `BodyRefill` (the share of the usual refill wait
-  and refill time; never under a quarter), `BodyCooldown` (dash and roll; never
-  under a quarter) and `BodySpread` (shot spread drawn on the shooter's device
-  and the crosshair's ring; the server's hip-spread check still bounds it).
-  None is set while it would be 1.
+- The movement and aim scales in `Shared/Movement/CharacterScales`, character
+  attributes that movement reads on the server and the predicting device, so
+  prediction stays in step: `RunScale` (Speed: the run, also carried out of a
+  dash, roll or slide), `EnergyScale` (Stamina), `RefillScale` (Recovery: the
+  refill wait and time; never under a quarter), `CooldownScale` (Footwork: dash
+  and roll, never under a quarter nor shorter than the move's clip) and
+  `SpreadScale` (Focus: shot spread on the shooter's device and the crosshair's
+  ring; the server's hip-spread check still bounds it). None is set at 1.
 - Kept as they were: walking and crouching speed, the winded threshold
   (`Config.Energy.recover`), the slide's cooldown.
 

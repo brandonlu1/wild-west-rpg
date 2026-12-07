@@ -46,7 +46,7 @@
 	  Inventory.stats(player)                    -> { maxHealth, armor }
 	  Inventory.detach(player, serial, why)      -> record?, error?   (trades, escrow)
 	  Inventory.attach(player, record, why)      -> ok, error?
-	  Inventory.onChanged(fn(player))
+	  Inventory.onChanged(fn(player, gear))  gear: whether the worn gear changed
 	  The Vault's Robux items, for Services/Economy/Purchases (ids in Tables.Purchases):
 	  Inventory.setVaultUnlocked(player, owned)  the Vault Unlock pass, on join
 	      (UserOwnsGamePassAsync; fine before the save is in) and on purchase
@@ -55,10 +55,8 @@
 	      receipt; "maxed" past Tables.Storage.VAULT_STEPS_MOST
 	All return nil/false with "not loaded" until the player's save is in.
 
-	On the character (set on spawn and after every gear change):
-	  Armor attribute     gear armor; the DamageChain armor step reads it
-	  (Humanoid.MaxHealth is Progression/PlayerBody's: it adds the gear's
-	  maxHealth from Inventory.stats to the level and Body tree)
+	After every gear change (the character's Armor and MaxHealth from the gear
+	are Progression/PlayerBody's, through Inventory.stats):
 	  Player attribute "Sidearm" (and LongGun, Blade, Throwable)  the worn
 	                      item's gun key (Tables.Guns) or item key, for the
 	                      weapon code to read
@@ -112,7 +110,7 @@ local lastResync: { [Player]: number } = {}
 local resyncLater: { [Player]: boolean } = {} -- a whole snapshot waiting out RESYNC_GAP
 local resync: (Player) -> () -- below, with the requests
 local pending: { [Player]: boolean } = {} -- a snapshot to send this frame
-local changedListeners: { (Player) -> () } = {}
+local changedListeners: { (Player, boolean) -> () } = {}
 
 local function newId(): string
 	return (string.gsub(HttpService:GenerateGUID(false), "-", ""))
@@ -138,19 +136,12 @@ local function wear(player: Player)
 	if state == nil then
 		return
 	end
-	local stats = Model.stats(state.data)
 	for _, slot in WEAPON_SLOTS do
 		local id = state.data.equipped[slot]
 		local record = id and state.data.items[id]
 		local def = record and Items[record.key]
 		player:SetAttribute(slot, if def then def.gun or record.key else nil)
 	end
-
-	local character = player.Character
-	if character == nil then
-		return
-	end
-	character:SetAttribute("Armor", stats.armor)
 end
 
 -- After every change: overflow moves in if room opened, the save and the
@@ -166,7 +157,7 @@ local function changed(player: Player, gear: boolean)
 		wear(player)
 	end
 	for _, fn in changedListeners do
-		task.spawn(fn, player)
+		task.spawn(fn, player, gear)
 	end
 end
 
@@ -220,10 +211,6 @@ local function onLoaded(player: Player, save: any)
 	if not data.starterGiven then
 		giveStarterKit(player, data)
 	end
-	player.CharacterAdded:Connect(function(character)
-		character:WaitForChild("Humanoid", 10)
-		wear(player)
-	end)
 	changed(player, true)
 end
 
@@ -522,7 +509,7 @@ function Inventory.attach(player: Player, record: Model.Loose, why: string)
 	return ok, err
 end
 
-function Inventory.onChanged(fn: (Player) -> ())
+function Inventory.onChanged(fn: (Player, boolean) -> ())
 	table.insert(changedListeners, fn)
 end
 

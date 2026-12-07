@@ -12,22 +12,22 @@
 	            Sprint won't run while it is set
 	  EnergyAt  time() it was last spent; it refills Config.Energy.delay later
 
-	The Body tree changes the numbers per character (Progression.BodyStats):
-	Stamina raises the most energy, Recovery shortens the wait and the refill.
+	Per character (Movement/CharacterScales): EnergyScale raises the most energy,
+	RefillScale shortens the wait and the refill.
 
 	Energy.step(character, now, dt, running) runs once a step (in the saddle
 	too, where it only refills). Roll and Dash call canSpend and spend as
 	they start.
 ]]
 
-local BodyStats = require(script.Parent.Parent.Progression.BodyStats)
+local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 
 local Energy = {}
 
--- The most energy this character holds (Config.Energy.max, raised by Stamina ranks).
+-- The most energy this character holds (Config.Energy.max times its EnergyScale).
 function Energy.max(character: Model): number
-	return Config.Energy.max * BodyStats.energyScale(character)
+	return Config.Energy.max * CharacterScales.get(character, "EnergyScale")
 end
 
 function Energy.get(character: Model): number
@@ -55,13 +55,14 @@ end
 function Energy.step(character: Model, now: number, dt: number, running: boolean)
 	local e = Config.Energy
 	local max = Energy.max(character)
-	local refill = BodyStats.refillScale(character) -- Recovery ranks: the wait and the refill both shorten
-	local energy = Energy.get(character)
-	local after = math.min(energy, max) -- a respec can lower the most
+	local stored = character:GetAttribute("Energy")
+	local energy = if type(stored) == "number" then stored else max
+	local after = math.min(energy, max) -- the most can drop (a respec)
 	if running then
 		after = math.max(0, after - e.runDrain * dt)
 		character:SetAttribute("EnergyAt", now)
 	elseif after < max then
+		local refill = CharacterScales.get(character, "RefillScale") -- the wait and the refill both shorten
 		local at = character:GetAttribute("EnergyAt")
 		if type(at) ~= "number" or now - at >= e.delay * refill then
 			after = math.min(max, after + e.regain / refill * dt)
