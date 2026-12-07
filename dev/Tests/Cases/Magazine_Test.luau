@@ -2,17 +2,34 @@
 -- pistols, LongGun for key 2): shots spend rounds, an empty gun reloads by
 -- itself, R reloads only with rounds missing, a finished reload fills the
 -- magazine, a swap or a stun cuts a reload short, signatures fire as many
--- shots as are loaded. Numbers come from Tables.Guns and the clips, so
--- tuning them doesn't break these.
+-- shots as are loaded, and a character's pistol is its Sidearm's. Numbers
+-- come from Tables.Guns and the clips, so tuning them doesn't break these.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Gun = require(ReplicatedStorage.Shared.Movement.Gun)
 	local LongGun = require(ReplicatedStorage.Shared.Movement.LongGun)
 	local Config = require(ReplicatedStorage.Shared.Movement.Config)
+	local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 	local expect = t.expect
 
-	local P = Gun.gun
-	local SHOT = math.max(Config.Gun.shotInterval, Config.Gun.fireSeconds) + 0.01 -- a safe gap between two shots
+	local P = Guns[Gun.STARTER] -- a character the server hasn't named a pistol for carries the starter
+	local SHOT = math.max(Gun.shotInterval(P), Config.Gun.fireSeconds) + 0.01 -- a safe gap between two shots
+
+	-- Runs `fn` with a slower, smaller pistol "TestSlowPistol" in Tables.Guns, then takes it out.
+	local SLOW = "TestSlowPistol"
+	local function withSlowPistol(fn: (any) -> ())
+		local gun = table.clone(P)
+		gun.name = "Test Slow Pistol"
+		gun.holds = P.holds - 2
+		gun.reloadSeconds = P.reloadSeconds * 2
+		gun.shotsPerSecond = 1 / (Gun.shotInterval(P) * 2)
+		;(Guns :: any)[SLOW] = gun
+		local ok, err = pcall(fn, gun)
+		;(Guns :: any)[SLOW] = nil
+		if not ok then
+			error(err, 0)
+		end
+	end
 
 	local function input()
 		return {
@@ -146,6 +163,40 @@ return function(t)
 			pistolStep(r, now, false, false) -- can't reload either, so it stays empty
 		end)
 		expect.equal(Gun.burstAt(empty.character), nil)
+	end)
+
+	t.test("a character's pistol is its Sidearm's: magazine, reload and rate", function()
+		withSlowPistol(function(slow)
+			local rig = pistolRig()
+			rig.character:SetAttribute("Sidearm", SLOW)
+			expect.equal(Gun.of(rig.character), slow)
+			expect.equal(Gun.loaded(rig.character), slow.holds)
+			expect.near(Gun.reloadClipSpeed(rig.character), Config.Reload.seconds / slow.reloadSeconds)
+			expect.near(Gun.shotInterval(slow), 1 / slow.shotsPerSecond)
+
+			tap(rig, "fireAction", 1, pistolStep)
+			tap(rig, "fireAction", 1 + SHOT, pistolStep) -- quick enough for the starter, not for this one
+			expect.equal(Gun.firedAt(rig.character), 1)
+			tap(rig, "fireAction", 1 + Gun.shotInterval(slow), pistolStep)
+			expect.equal(Gun.firedAt(rig.character), 1 + Gun.shotInterval(slow))
+
+			rig.character:SetAttribute("Loaded", 0)
+			local now = 10
+			pistolStep(rig, now, false, true)
+			expect.truthy(Gun.isReloading(rig.character, now + P.reloadSeconds)) -- still: this one is slower
+			pistolStep(rig, now + slow.reloadSeconds, false, true)
+			expect.equal(Gun.loaded(rig.character), slow.holds)
+		end)
+	end)
+
+	t.test("a Sidearm that isn't a pistol falls back to the starter", function()
+		local rig = pistolRig()
+		for _, key in { "TrailbossRepeater", "NoSuchGun", 5 } do
+			rig.character:SetAttribute("Sidearm", key)
+			expect.equal(Gun.of(rig.character), P)
+		end
+		expect.equal(Gun.spec("MessengerGun"), nil)
+		expect.equal(Gun.spec(Gun.STARTER), P)
 	end)
 
 	-- Long guns --------------------------------------------------------------

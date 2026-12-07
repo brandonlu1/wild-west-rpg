@@ -5,11 +5,17 @@
 	which keeps its own count of the magazine (the client can't fire more).
 
 	  Aim   held: the gun arm comes up and stays up
-	  Fire  per press, no faster than Config.Gun.shotInterval; a shot from the
+	  Fire  per press, no faster than Gun.shotInterval; a shot from the
 	        hip raises the gun by itself and keeps it up for a moment
+
+	Which pistol: the character's "Sidearm" attribute, a pistol's key in
+	Tables.Guns, set by the server (WeaponService, from the Inventory's worn
+	Sidearm; Gun.STARTER when that slot is empty). Its row gives the
+	magazine, the reload and the fire rate; every pistol plays the same clips.
 
 	Runs inside the simulation on the server and the predicting client. State
 	that must survive a rollback is in attributes on the character:
+	  Sidearm   the carried pistol's key (server, outside the simulation)
 	  Aiming    true while the aim input is held
 	  FireHeld  was the fire input down last frame (to catch the press edge)
 	  FireAt    time() of the last shot
@@ -44,7 +50,42 @@ local Guns = require(script.Parent.Parent.Tables.Guns)
 
 local Gun = {}
 
-Gun.gun = Guns.Peacekeeper -- every player's pistol, until the Inventory's Sidearm picks it
+-- The pistol carried while the Sidearm slot is empty: nobody is ever without one.
+Gun.STARTER = "Peacekeeper"
+
+-- The pistol row for `key`, or nil when it isn't a pistol (long guns have clips of their own).
+function Gun.spec(key: any): Guns.Gun?
+	local gun = if type(key) == "string" then Guns[key] else nil
+	return if gun and gun.clips == nil then gun else nil
+end
+
+local starterGun = Gun.spec(Gun.STARTER)
+assert(starterGun, `Gun.STARTER {Gun.STARTER} must be a pistol in Tables.Guns`)
+
+-- The pistol this character carries (the starter until the server names one).
+function Gun.of(character: Model): Guns.Gun
+	return Gun.spec(character:GetAttribute("Sidearm")) or starterGun
+end
+
+-- The server swaps the pistol, outside the simulation: drawn pistols go away
+-- at once (no clip: it is a swap), a reload is cut short, and the new one
+-- holds `loaded` rounds (nil: full). Burst Fire's cooldown carries over.
+function Gun.carry(character: Model, key: string, loaded: number?)
+	if character:GetAttribute("Armed") == true then
+		character:SetAttribute("Armed", false)
+		character:SetAttribute("ArmedAt", nil)
+		character:SetAttribute("Aiming", false)
+	end
+	character:SetAttribute(Magazine.PISTOL.reloadAt, nil)
+	character:SetAttribute(Magazine.PISTOL.loaded, loaded)
+	character:SetAttribute("Sidearm", key)
+end
+
+-- The least time between two presses that fire. Config.Gun.shotInterval
+-- fits the shot clip, so a gun's own rate can only slow it.
+function Gun.shotInterval(gun: Guns.Gun): number
+	return math.max(Config.Gun.shotInterval, 1 / gun.shotsPerSecond)
+end
 
 -- Rounds one press spends: one for each pistol that goes off.
 function Gun.bulletsPerShot(): number
@@ -53,12 +94,12 @@ end
 
 -- Rounds in the magazine.
 function Gun.loaded(character: Model): number
-	return Magazine.loaded(character, Magazine.PISTOL, Gun.gun.holds)
+	return Magazine.loaded(character, Magazine.PISTOL, Gun.of(character).holds)
 end
 
 -- The speed the reload clip plays at so it lasts the gun's reloadSeconds.
-function Gun.reloadClipSpeed(): number
-	return Config.Reload.seconds / Gun.gun.reloadSeconds
+function Gun.reloadClipSpeed(character: Model): number
+	return Config.Reload.seconds / Gun.of(character).reloadSeconds
 end
 
 -- How many of the last Burst Fire's shots the magazine paid for.
@@ -74,7 +115,7 @@ end
 -- True while a reload is playing.
 function Gun.isReloading(character: Model, now: number): boolean
 	local at = character:GetAttribute("ReloadAt") :: number?
-	return at ~= nil and now - at < Gun.gun.reloadSeconds
+	return at ~= nil and now - at < Gun.of(character).reloadSeconds
 end
 
 -- The time the last Burst Fire began, or nil if this character never used one.
@@ -113,13 +154,14 @@ end
 -- mid-roll). Running doesn't stop a reload.
 function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	local character: Model = rig.character
-	local holds = Gun.gun.holds
+	local gun = Gun.of(character)
+	local holds = gun.holds
 	local armed = character:GetAttribute("Armed") == true
 	local stunned = armed and character:GetAttribute("Stunned") == true -- holstered, nothing to stop
 
 	-- A reload under way: once it has run, the magazine is full; the pistols
 	-- going away or a stun cut it short with nothing loaded.
-	local reloadAt = Magazine.settleReload(character, Magazine.PISTOL, now, Gun.gun.reloadSeconds, holds, armed and not stunned)
+	local reloadAt = Magazine.settleReload(character, Magazine.PISTOL, now, gun.reloadSeconds, holds, armed and not stunned)
 	blocked = blocked or stunned
 	canReload = canReload and not stunned
 
@@ -130,7 +172,7 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	if reloadHeld ~= reloadWasHeld then
 		character:SetAttribute("ReloadHeld", reloadHeld)
 	end
-	local loaded = Gun.loaded(character)
+	local loaded = Magazine.loaded(character, Magazine.PISTOL, holds)
 	if
 		Magazine.wantsReload(reloadHeld and not reloadWasHeld, loaded, holds)
 		and canReload
@@ -180,7 +222,7 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	local cost = Gun.bulletsPerShot()
 	if held and not wasHeld and not blocked and loaded >= cost then
 		local firedAt = Gun.firedAt(character)
-		if firedAt == nil or now - firedAt >= Config.Gun.shotInterval then
+		if firedAt == nil or now - firedAt >= Gun.shotInterval(gun) then
 			character:SetAttribute("FireAt", now)
 			Magazine.set(character, Magazine.PISTOL, loaded - cost)
 		end

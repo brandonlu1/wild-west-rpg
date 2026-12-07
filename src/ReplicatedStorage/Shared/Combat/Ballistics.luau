@@ -13,6 +13,8 @@
 	the crosshair is hit; the arc only shows in the tracer.
 ]]
 
+local Workspace = game:GetService("Workspace")
+
 local Ballistics = {}
 
 Ballistics.MAX_AIM = 400 -- studs the crosshair's ray reaches
@@ -40,6 +42,18 @@ function Ballistics.launch(from: Vector3, to: Vector3, speed: number, drop: numb
 	end
 	local seconds = distance / speed
 	return offset / seconds + Vector3.new(0, 0.5 * drop * seconds, 0), seconds
+end
+
+-- Where the crosshair's ray from `origin` along `direction` lands (on what
+-- `params` lets it hit), and where its bullet starts: `muzzle`, or just in
+-- front of a target closer than that (point blank).
+function Ballistics.aimFrom(origin: Vector3, direction: Vector3, muzzle: Vector3, params: RaycastParams): (Vector3, Vector3)
+	local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
+	local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
+	if (aimPoint - muzzle):Dot(direction) < Ballistics.POINT_BLANK then
+		return aimPoint, aimPoint - direction * Ballistics.POINT_BLANK
+	end
+	return aimPoint, muzzle
 end
 
 -- Where a bullet is `seconds` after it was fired.

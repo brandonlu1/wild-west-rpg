@@ -30,9 +30,11 @@
 	The rifle and the shotgun are real long guns now (2026-12-02): their
 	rack prompt ("Carry") is the server's (TestRack sets the Player's
 	"RackLongGun"), so they are left alone here (LONG_GUNS), and the prompt
-	reads "Put back" on the one you carry.
+	reads "Put back" on the one you carry. They are loaners the rack lends
+	to testers only (Tester.TAG), so everyone else never sees those prompts.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -44,6 +46,7 @@ local Workspace = game:GetService("Workspace")
 local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
+local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 local Ui = require(script.Parent.Parent.Ui)
 
 local TestKitController = {}
@@ -561,6 +564,13 @@ local function relabelPrompts()
 	end
 end
 
+-- A tester-only prompt would do nothing for anyone else.
+local function hideTesterPrompt(instance: Instance)
+	if instance:IsA("ProximityPrompt") then
+		instance.Enabled = false
+	end
+end
+
 -- Taking and putting back -------------------------------------------------------
 
 function TestKitController.putBack()
@@ -661,6 +671,12 @@ function TestKitController.start()
 		end
 	end)
 	localPlayer:GetAttributeChangedSignal("RackLongGun"):Connect(relabelPrompts)
+	if not Tester.is(localPlayer) then
+		for _, instance in CollectionService:GetTagged(Tester.TAG) do
+			hideTesterPrompt(instance)
+		end
+		CollectionService:GetInstanceAddedSignal(Tester.TAG):Connect(hideTesterPrompt) -- streamed in later
+	end
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or held == nil then
