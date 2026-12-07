@@ -54,10 +54,12 @@ export type Distances = {
 	off: number, -- off screen and this near: OFF_RATE
 }
 
--- By quality tier; medium and high are the distances measured on 2026-12-03.
+local MEASURED: Distances = { near = 60, full = 160, mid = 320, off = 140 } -- 2026-12-03
+
+-- By quality tier.
 RenderLod.DISTANCES = {
-	high = { near = 60, full = 160, mid = 320, off = 140 },
-	medium = { near = 60, full = 160, mid = 320, off = 140 },
+	high = MEASURED,
+	medium = MEASURED,
 	low = { near = 40, full = 100, mid = 200, off = 90 },
 } :: { low: Distances, medium: Distances, high: Distances }
 RenderLod.MID_RATE = 30 -- poses a second

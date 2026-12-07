@@ -60,7 +60,9 @@ end
 -- `byTier`'s value for this device's tier.
 function Quality.at<T>(byTier: { low: T, medium: T, high: T }): T
 	local value = byTier[current]
-	assert(value ~= nil, `Quality.at: no value for tier {current}`)
+	if value == nil then
+		error(`Quality.at: no value for tier {current}`) -- not assert: its message would be built every call (per creature per frame)
+	end
 	return value
 end
 
