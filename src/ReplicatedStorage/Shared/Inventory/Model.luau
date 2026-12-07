@@ -12,7 +12,9 @@
 	  equipped   slot -> serial    gear and guns being worn or carried
 	  looks      slot -> serial    cosmetics worn over the gear
 	  overflow   { Record & {id?} } what arrived while the bag was full; it
-	             moves in as soon as there is room (Model.drain), never lost
+	             moves in as soon as there is room (Model.drain), never lost.
+	             At most OVERFLOW_MOST entries (a bound on the save's size):
+	             a grant that would need more is refused whole
 	  extraSlots bag slots on top of BAG_BASE (levels, a pass)
 	  starterGiven
 
@@ -23,7 +25,7 @@
 	Every change checks first and only then writes, so a refused change leaves
 	the data exactly as it was. Changes return (ok, error) or (result, error);
 	the error is a short code the client can turn into words:
-	  "unknown item", "bad count", "not found", "bag full", "wrong slot",
+	  "unknown item", "bad count", "not found", "bag full", "overflow full", "wrong slot",
 	  "level", "not in bag", "not enough", "already owned"
 
 	Model.make(items, slots) builds the same API over another catalog (tests).
@@ -46,6 +48,7 @@ export type Data = {
 export type Stats = { maxHealth: number, armor: number }
 
 local BAG_BASE = 30
+local OVERFLOW_MOST = 100 -- entries overflow keeps; past it a grant refuses the rest (a bound on the save's size)
 local BAG_MOST = 200 -- extraSlots can't take the bag past this
 local MOST_PER_GRANT = 100000
 
@@ -55,6 +58,7 @@ local KIND_ORDER = { Gun = 1, Gear = 2, Cosmetic = 3, Tool = 4, Material = 5 }
 local function make(catalog: { [string]: any }, slots: { order: { string }, info: { [string]: any } })
 	local M = {}
 	M.BAG_BASE = BAG_BASE
+	M.OVERFLOW_MOST = OVERFLOW_MOST
 	M.BAG_MOST = BAG_MOST
 
 	local function stackOf(def: any): number
@@ -88,6 +92,27 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	-- Free bag slots (0 when the bag is full or, after a repair, over full).
 	function M.free(data: Data): number
 		return math.max(0, M.capacity(data) - #data.bag)
+	end
+
+	-- How many of `key` the bag takes right now with none of it waiting in
+	-- overflow (what a shop checks before selling): the room left on its
+	-- stacks plus a full stack per free slot. 0 for an unknown key.
+	function M.roomFor(data: Data, key: string): number
+		local def = catalog[key]
+		if def == nil then
+			return 0
+		end
+		local stack = stackOf(def)
+		local room = M.free(data) * stack
+		if stack > 1 then
+			for _, id in data.bag do
+				local record = data.items[id]
+				if record and record.key == key and record.count < stack then
+					room += stack - record.count
+				end
+			end
+		end
+		return room
 	end
 
 	-- Where a serial is: ("bag", index), ("equipped", slot), ("looks", slot) or nil.
@@ -136,19 +161,106 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 
 	-- Adding ------------------------------------------------------------------
 
-	-- Gives `count` of `key`. Stackables top up the stacks already in the bag,
-	-- then start new ones; what doesn't fit waits in overflow. Returns
-	-- { placed, overflowed, ids } (ids: the serials made or topped up).
-	function M.grant(data: Data, key: string, count: number, from: string, now: number, newId: () -> string)
+	-- A stack of `key` from `from` waiting in overflow with room for more, if any.
+	local function openOverflow(data: Data, key: string, stack: number, from: string): Loose?
+		for _, loose in data.overflow do
+			if loose.key == key and loose.from == from and loose.count < stack then
+				return loose
+			end
+		end
+		return nil
+	end
+
+	-- New overflow entries giving `count` of `key` from `from` would start.
+	local function newOverflowEntries(data: Data, key: string, count: number, from: string, stack: number): number
+		local left = count
+		if stack > 1 then
+			for _, id in data.bag do
+				local record = data.items[id]
+				if record and record.key == key and record.count < stack then
+					left -= math.min(stack - record.count, left)
+				end
+			end
+		end
+		left -= math.min(left, M.free(data) * stack)
+		local loose = if left > 0 then openOverflow(data, key, stack, from) else nil
+		if loose then
+			left -= math.min(stack - loose.count, left)
+		end
+		return math.ceil(left / stack)
+	end
+
+	-- Whether taking every `takes` from the bag and then granting every
+	-- `gives` (all from `from`) would all succeed, tried on a copy so nothing
+	-- changes (a quest hand-in: the items handed over can make room for the
+	-- reward, and several reward items are checked together).
+	function M.canExchange(data: Data, takes: { { key: string, count: number } }, gives: { { key: string, count: number } }, from: string): (boolean, string?)
+		local items = {}
+		for id, record in data.items do
+			items[id] = table.clone(record)
+		end
+		local overflow = {}
+		for _, loose in data.overflow do
+			table.insert(overflow, table.clone(loose))
+		end
+		local copy: Data = {
+			items = items,
+			bag = table.clone(data.bag),
+			equipped = table.clone(data.equipped),
+			looks = table.clone(data.looks),
+			overflow = overflow,
+			extraSlots = data.extraSlots,
+			starterGiven = data.starterGiven,
+		}
+		for _, take in takes do
+			local ok, err = M.takeKey(copy, take.key, take.count)
+			if not ok then
+				return false, err
+			end
+		end
+		local n = 0
+		local function dryId(): string
+			n += 1
+			return `dry{n}`
+		end
+		for _, give in gives do
+			local result, err = M.grant(copy, give.key, give.count, from, 0, dryId)
+			if result == nil then
+				return false, err
+			end
+		end
+		return true, nil
+	end
+
+	-- Whether M.grant would take `count` of `key` from `from` (checks only;
+	-- the same checks grant makes, so a caller can ask before it commits).
+	function M.canGrant(data: Data, key: string, count: number, from: string): (boolean, string?)
 		local def = catalog[key]
 		if def == nil then
-			return nil, "unknown item"
+			return false, "unknown item"
 		end
 		if not isCount(count) then
-			return nil, "bad count"
+			return false, "bad count"
 		end
-		local out = { placed = 0, overflowed = 0, ids = {} }
-		local stack = stackOf(def)
+		if #data.overflow + newOverflowEntries(data, key, count, from, stackOf(def)) > OVERFLOW_MOST then
+			return false, "overflow full"
+		end
+		return true, nil
+	end
+
+	-- Gives `count` of `key`. Stackables top up the stacks already in the bag,
+	-- then start new ones; what doesn't fit waits in overflow (topping up a
+	-- waiting stack from the same source first). Refused whole ("overflow
+	-- full") if overflow would need more than OVERFLOW_MOST entries. Returns
+	-- { placed, overflowed, ids, overflowIds } (ids: the bag's serials made
+	-- or topped up; overflowIds: overflow's).
+	function M.grant(data: Data, key: string, count: number, from: string, now: number, newId: () -> string)
+		local ok, err = M.canGrant(data, key, count, from)
+		if not ok then
+			return nil, err
+		end
+		local stack = stackOf(catalog[key])
+		local out = { placed = 0, overflowed = 0, ids = {}, overflowIds = {} }
 		local left = count
 
 		if stack > 1 then
@@ -165,14 +277,27 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		end
 		while left > 0 do
 			local take = math.min(stack, left)
-			local id = newId()
 			if M.free(data) > 0 then
+				local id = newId()
 				data.items[id] = { key = key, count = take, got = now, from = from }
 				table.insert(data.bag, id)
 				out.placed += take
 				table.insert(out.ids, id)
 			else
-				table.insert(data.overflow, { id = id, key = key, count = take, got = now, from = from })
+				-- Bag full: top up a waiting stack of it first, so drops farmed
+				-- with a full bag don't grow overflow (and the save) one by one.
+				local loose = openOverflow(data, key, stack, from)
+				if loose then
+					take = math.min(stack - loose.count, left)
+					loose.count += take
+					if loose.id then
+						table.insert(out.overflowIds, loose.id)
+					end
+				else
+					local id = newId()
+					table.insert(data.overflow, { id = id, key = key, count = take, got = now, from = from })
+					table.insert(out.overflowIds, id)
+				end
 				out.overflowed += take
 			end
 			left -= take
@@ -248,23 +373,33 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return { id = id, key = record.key, count = take, got = record.got, from = record.from }, nil
 	end
 
+	-- Copies of `key` in the bag: exactly what takeKey can take (worn items never count).
+	function M.bagCount(data: Data, key: string): number
+		local n = 0
+		for _, id in data.bag do
+			local record = data.items[id]
+			if record and record.key == key then
+				n += record.count
+			end
+		end
+		return n
+	end
+
 	-- Takes `count` of `key` from the bag (quests, crafting, selling). Worn
 	-- items are never taken. Smallest stacks go first. All or nothing.
 	function M.takeKey(data: Data, key: string, count: number)
 		if not isCount(count) then
 			return false, "bad count"
 		end
+		if M.bagCount(data, key) < count then
+			return false, "not enough"
+		end
 		local stacks = {}
-		local have = 0
 		for _, id in data.bag do
 			local record = data.items[id]
 			if record and record.key == key then
 				table.insert(stacks, id)
-				have += record.count
 			end
-		end
-		if have < count then
-			return false, "not enough"
 		end
 		table.sort(stacks, function(a, b)
 			return data.items[a].count < data.items[b].count

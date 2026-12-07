@@ -8,7 +8,7 @@
 	           level 15, then a sidearm and a long gun, plus a blade and one
 	           throwable
 	  look     true where a Cosmetic may be worn over the gear (looks never
-	           give stats; Robux never buys power)
+	           give stats)
 	  level    level the slot opens at
 
 	Slot names are saved, so never rename one.

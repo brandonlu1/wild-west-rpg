@@ -27,7 +27,10 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 | Horses and caravans | HorseRenderer, CaravanRenderer | (none: hulls and attributes replicate) | Mounts/Horses (riding, NPC riders, hitching), Mounts/Caravans (the wagon, its team, the route); player riding runs in Shared/Movement/Ride; shapes in Shared/Mounts and Tables/HorseMesh, CaravanMesh; Blender pieces from tools/caravan, loaded by ArtService from Tables/MountArt |
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
 | Trading and auctions | TradeWindow, AuctionHouse, InventoryController (Satchel) | TradeRequests, MarketRequests, InventoryRequests, Inventory | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
+| Money, shops and vendors (see Money and vendors) | the Money chip (Hud), counter screens (ScreenController) | UiIntents, UiPush | Wallet, Vendors (Services/Economy), Stables (Services/Mounts); rules in Shared/Economy |
+| Quests (see Quests) | the HUD's tracked quest (Hud), the Journal tab | UiIntents, UiPush | Quests, KillTallies, StoryFacts (Services/Quests); rules in Shared/Quests |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer, ArtService (effect meshes); Cloud: PlayerStore |
+| Experience, levels and Renown (design p4; see Experience and levels) | Hud (the level line) | UiPush | Progression/Experience; kill credit in Entities |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
 | HUD, menus and screens (placeholders for every surface in the design doc; see UI) | ScreenController (Satchel hub, screens, popups, toasts, title cards, world labels); the surface list is Shared/Screens | UiIntents, UiPush | UiBridge (the door every backend claims its buttons through) |
 
@@ -166,12 +169,15 @@ were a wide, low shuffle with the feet pointing ahead; the user called it
 crab walking.) Crouched, there are no side steps yet (the crouch-walk
 forward or reversed).
 
-Reload: R, gamepad R1, or the on-screen LOAD button, with the pistol out.
+Reload: R, gamepad R1, the on-screen LOAD button, or a tap or click on the
+HUD's ammo counter, with the pistol out and rounds missing; an empty
+magazine reloads by itself (see "Ammo" under Shots and hits).
 `ReloadPistol` (1.15 seconds, upper body, so it plays over standing, walking,
 running and sliding): the pistol snaps up and open in front of the chest,
 the left hand presses rounds home twice, the wrist flicks it shut, it spins
-once and settles. No aiming or firing until it ends (`Gun.isReloading`,
-`Config.Reload`). There is no ammo yet, so nothing forces a reload.
+once and settles. No aiming or firing until it ends (`Gun.isReloading`);
+it lasts the gun's `reloadSeconds`, the clip stretched to fit. Holstering
+(a swap) or a stun cuts it short with nothing loaded.
 
 Burst Fire: Z, gamepad d-pad left, or the on-screen BURST button, with the
 pistol out (one pistol only). The pistol's first weapon ability: three shots
@@ -297,7 +303,7 @@ else in the simulation; `ArmedAt` and `LongAt` may therefore lie ahead.
 
 With the long gun out: RMB (L2) aims (`aim` on the move, `aimStand` standing,
 paired like the pistol's), LMB (R2) fires (`fire` / `fireStand`), R (R1)
-plays its reload (no ammo: it only blocks aiming and firing while it plays),
+reloads (its own magazine and reload time, as the pistol's),
 Z (d-pad left) its signature with its own cooldown: the rifle's Lever Rush
 (four shots) and the shotgun's Both Barrels (both barrels, 16 pellets, Heavy
 knockback). Standing still with the gun down it plays its idle; walking,
@@ -318,7 +324,7 @@ reload, shot and signature moments) come from the clips' own rows in
 | State, timings, aim/fire/reload/signature (simulation) | `Movement/LongGun.luau`; the swap in `Movement/Equip.luau` |
 | Which clips play | `Movement/Animate.luau` (slots `"<gun>/<role>"`, `Config.LongGunSlots`) |
 | The gun on the back or in the hands, for every character | `Movement/LongGunProp.luau` (from `LoadoutController`) |
-| Which gun a character carries (`LongGun` on the character) | `WeaponService`, from the Player's `RackLongGun` (test rack) or `LongGun` (Inventory) |
+| Which gun a character carries (`Sidearm`, `LongGun` on the character) | `WeaponService/Loadout`, from the Inventory's worn Sidearm and LongGun (`Inventory.worn`), or the test rack's loaner (`RackLongGun`, testers only; marked `LongLoaner`) |
 | Shots: pellets in the gun's spread, realistic flame and gunsmoke | `WeaponController`, `EffectsHud/LongGunArt` |
 | Aim zoom and crosshair spread per gun | `AimController` |
 
@@ -334,7 +340,7 @@ the drop over that distance, so a still target under the crosshair is hit.
 | Step | Where |
 | --- | --- |
 | The pistol goes off in the clip; the client takes the crosshair's ray (bent by `Config.Aim.hipSpread` or `aimSpread`), flies its own tracer at once, and sends the ray | `WeaponController` -> `FireRequest` |
-| Checks the request (pistols out, ray starts near the shooter, not too fast), finds what the ray lands on, starts a bullet from the shooter's muzzle | `WeaponService` |
+| Checks the request against the gun the player wears (pistols out, ray starts near the shooter, the gun's `minGap`; Burst Fire's shots come flagged and are checked as the pistol's signature), finds what the ray lands on, starts a bullet from the shooter's muzzle with that gun's numbers | `WeaponService` (`Loadout.take`, `Cadence`) |
 | A long gun's shot sends every pellet's direction too; the server checks the long gun is out, the gun's own rate (`minGap`, the signature's cooldown and shot count), the pellet count and that each pellet is inside the gun's spread, then flies each pellet the same way | `WeaponController`, `WeaponService` |
 | Moves each bullet every Heartbeat with one short raycast; the first hitbox or wall ends it | `Projectiles` |
 | Rolls the damage, takes it off the target, shoves the target back | `DamageChain`, `Entities` |
@@ -346,9 +352,60 @@ Damage is the gun's (`Tables/Guns.luau`) at point blank, falling in a
 straight line to half at the gun's range; a hit on the head hitbox doubles
 it; each hit rolls 8% either side. Hitboxes are fixed boxes, not body parts:
 `Entities.add(model, ...)` gives a model a "Body" and a "Head" box in
-`Workspace.Hitboxes`, and its health as attributes on the model. No ammo, no
-reloads, no lag rewind and no player-versus-player yet (bullets pass through
-other players; only a Brand, below, hurts them).
+`Workspace.Hitboxes`, and its health as attributes on the model. No lag
+rewind and no player-versus-player yet (bullets pass through other players;
+only a Brand, below, hurts them).
+
+**Ammo.** Each gun's magazine (`holds`) and reload time (`reloadSeconds`)
+are its row in `Tables/Guns.luau`; reserve ammo never runs out. The
+simulation predicts the magazine on both sides (`Movement/Gun.luau`
+`Loaded`, `Movement/LongGun.luau` `LongLoaded`): a shot spends a round, a
+signature's shot its `signature.rounds` (Burst Fire and Lever Rush fire only
+as many shots as are loaded, Both Barrels needs both shells), an empty gun
+reloads by itself, R reloads early, a finished reload fills it, and a swap
+or a stun cuts a reload short. The HUD's ammo counter reads it on the device
+and is the Reload input's `AmmoCounter` button. WeaponService checks every
+shot against its own count (`WeaponService/Ledger.luau`), refilled only when
+the server's simulation ran a reload: no shots from an empty magazine,
+during a reload, or while `Stunned`. Each gun keeps its own count for the
+character's life, so swapping guns never skips a reload. Tests:
+`Magazine_Test`, `WeaponLedger_Test`, `WeaponLoadout_Test`.
+
+**Which guns fire (T15).** The pistol and long gun a player fires are the
+ones they wear: WeaponService reads `Inventory.worn` on every inventory
+change and spawn (`WeaponService/Loadout.luau`) and puts the gun keys on the
+character (`Sidearm`, `LongGun`) for the simulation (`Movement.Gun.of`,
+`Movement.LongGun.of`). An empty Sidearm slot carries the starter
+(`Movement.Gun.STARTER`, the Peacekeeper); an empty LongGun slot, none. A
+gun that changes while it is out goes away at once and its reload is cut
+short. Each gun's numbers are its `Tables/Guns` row (a row without `clips`
+is a pistol). Guns without a finished model use today's props.
+
+## Armor and status effects
+
+Everything that hurts a player goes through `DamageChain.hurtPlayer`
+(creatures, NPC bullets, Brands, venom puddles, status ticks). The character's `Armor` attribute (gear)
+turns part of each blow by `Shared/Combat/Armor.luau`: at 20 points a blow
+does half, and more armor always helps a little less, never to immunity.
+
+Poison, burning, stun and slow are one system for players and creatures:
+numbers in `Shared/Tables/StatusEffects.luau`, rules (stacking, renewing,
+ticks, holds, stun immunity) in `Shared/Combat/Status.luau`, and the server
+service `Combat/StatusEffects` running them. It sets `SpeedScale` and
+`Stunned` on the character or creature model, sends a player's effects to
+the HUD's Effects plates, and clears everything on death, respawn and
+leaving. Armor turns only blows: poison and burning ticks and venom
+puddles (damage kinds "venom" and "fire") go through it.
+
+| Source today | Effect |
+| --- | --- |
+| A rattlesnake's bite or lunge (`Npc/Snakes`) | 1 stack of Poison |
+| Wolves hanging on (`Npc/Canines`), a tarantula clinging (`Npc/Tarantulas`) | a held Slow while attached; the strongest counts |
+
+Stun and burning have no source yet. Not built: movement and weapons
+honouring `Stunned` (a stun only roots a player today), creature AIs
+honouring `SpeedScale`/`Stunned`, icons and coloured tick numbers.
+Tests: `dev/Tests/Cases/Armor_Test`, `Status_Test`.
 
 ## Brands (the ultimate)
 
@@ -379,7 +436,7 @@ pistols were out, so it keeps turning the camera.
 | The press, the rise, the hover, the spin and the cooldown, inside the simulation on the server and the predicting client. State is in attributes on the character (`BrandStart`, `BrandFloor`, `BrandYaw`, `BrandLock`) | `Movement/Brand.luau` |
 | The shared push gets vertical force while a Brand is under way, so it can hold the body in the air; the Brand blocks the other moves | `Movement/init.luau` |
 | The lift-off pose and the spin pose, on the top animation layer (Action4) | `Movement/Animate`, clips `DustDevilRise` and `DustDevilSpin` |
-| Each shot as it comes due: NPCs through `DamageChain`, other players by health; then `Results` "brandShot" with the targets reached | `BrandService` |
+| Each shot as it comes due: NPCs through `DamageChain`, other players through `DamageChain.hurtPlayer` (armor); then `Results` "brandShot" with the targets reached | `BrandService` |
 | The spray of tracers, tracers to the targets, the hotbar slot with its cooldown | `BrandController` |
 | Wind ribbons, dust, the lift-off ring, the border at the radius and the light | `BrandController/DustDevilArt` |
 
@@ -672,6 +729,107 @@ are refused, never downgraded.
 In Studio without "Enable Studio Access to API Services", Saves runs
 **offline**: everyone starts fresh, nothing is written, one warning in Output.
 
+## Experience and levels
+
+Built 2026-12-06 (design p4). Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Numbers | `Shared/Tables/Experience` | the curve (level 1 takes 40 kills, each level 12 more; a kill is worth 10 + 3 x its level), the level gap, creature tiers, and quests, events, discoveries and mining priced in kills |
+| Rules | `Shared/Progression/Levels` | plain functions: XP for a kill or a source, XP through the levels into Renown, repairing a save |
+| Renown rewards | `Shared/Tables/Renown` | titles and cosmetics by Renown level; data only, placeholder names |
+| Experience | `Server/Services/Progression/Experience` | the save section `progression`, the Player attribute `Level`, the HUD bit `Level`, the LEVEL UP and RENOWN title cards |
+| Kill credit | `Server/Services/Core/Entities` | every player who hurt a creature since it last healed gets its kill; `onKilled` tells listeners |
+
+Rules it keeps:
+
+- **Kills.** Each credited player gets the creature's tier (NpcTypes `reward`:
+  grind 1 kill, elite 4, miniboss 15, boss 40) at its level, counted as at
+  most 5 levels above yours: full up to 4 levels below you, a quarter at 5
+  to 7, nothing at 8 or more. Credit survives a new phase of the same fight
+  (`Entities.restore(record, true)`); a full heal starts it over. Practice
+  targets (`reward = "none"`) and records with no type pay nothing; players
+  aren't records yet, and when they are they get no type, so a player kill
+  never pays XP.
+- **Everything else** is priced at the player's own level.
+- **Past 30** the level stays 30 and the bar fills Renown levels (360 kills'
+  worth each, about an hour).
+- **Creatures** pass `type` (their NpcTypes key) and `maxHealth` to
+  `Entities.add`; the row gives name, level and rank unless overridden. One
+  with phases passes `finalDeath`: the Judge's first half ends at zero health
+  but only the hall's is the kill. A creature that heals while hidden calls
+  `Entities.heal` (keeps it out of reach), not `restore`.
+
+For other services:
+
+```lua
+services.Experience.award(player, "discovery")  -- a key of Tables/Experience.sources: XP granted, or nil, "not loaded"
+local stop = services.Entities.onKilled(function(kill)
+	-- kill = { type, name, level, rank, reward, position, killers = { Player } }
+end)
+```
+
+**Testing.** `dev/Tests/Cases/Experience_Test` (the curve against the design's
+pacing, the gap, the prices, Renown, repair) and `EntitiesKills_Test` (who
+gets a kill). Cases that need no running game also run outside Studio with
+Lune: `lune run tools/tests/run_case.luau Experience_Test` from the repo
+root. Both runners share the assertions in `dev/Tests/Expect`.
+
+**Not built yet:**
+
+- [ ] XP boosts (the 2x XP pass, the XP Tonic)
+- [ ] Handing out Renown rewards, once titles and cosmetics exist
+- [ ] The daily job's three-a-day and the dungeon's once-a-day limits (those systems)
+
+## Skill trees
+
+Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. Backend only: the Skills tab and the skill bar are on hold. Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining** and **Crafting**. Also the levels the loadout slots open at |
+| Rules | `Shared/Progression/SkillRules` | Points, gates, buying and undo, slots, respec and save repair, as plain functions (tests: `SkillRules_Test`) |
+| Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents, the Player attribute `Augments`, and hooks for the systems the skills change |
+| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and Crafting levels 1 to 20, from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row |
+
+Rules it keeps:
+
+- **Points.**
+  - One a player level from level 2, plus up to 3 story milestones, gives 32 at level 30. Combat and Body share this pool.
+  - Mining and Crafting points come from their profession levels: one a level from level 2.
+- **Gates.**
+  - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
+  - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
+- **Undo.** A rank can be taken back only if it was bought since the Skills tab last opened, and only if no other skill needs it. Anything older needs a respec.
+- **Respec.**
+  - Refunds one whole tree and empties the slots that held its nodes.
+  - The first respec is free. Later ones each spend a respec token, which the Robux product will grant; it isn't on sale yet.
+- **Loadout.**
+  - Slots open at levels 1, 1, 5 and 10; the Robux pass adds a fifth.
+  - A slot holds an owned active skill, augment or ultimate, with one ultimate at a time.
+  - Only open slots count, so a skill left in slot 5 after the pass lapses does nothing.
+- **Repair.** On load, a tree that no longer fits its gates is refunded for free, and so is every tree of a pool spent past its points (after a retune). A warning names each fix.
+
+For other services:
+
+```lua
+services.Skills.statBonus(player, "maxHealth")   -- summed effects of owned stats and passives
+services.Skills.slotted(player, "augment")       -- or read the Player attribute Augments ("DoubleJump,FlashStep")
+services.Skills.onChanged(function(player) end)  -- the build or the open slots changed
+services.Skills.grantMilestone(player, "act1_end")
+services.Skills.grantRespecToken(player)          -- from the respec product's receipt
+services.Professions.award(player, "mining", 20)  -- levels gained, or nil, "not loaded"
+services.Professions.level(player, "mining")
+```
+
+**Not built yet:**
+- [ ] Body stats in movement, health and aim, plus +2 max health a level
+- [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
+- [ ] Mining tree effects in Mining; Crafting XP and its tree once crafting exists
+- [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
+- [ ] The respec product, and the fifth-slot pass via a Passes service (Robux items need the user's go)
+- [ ] The Skills tab and the skill bar (UI on hold)
+
 ## Inventory and gear
 
 Built 2026-12-01 (user: our own inventory, not Roblox's backpack; gear slots
@@ -696,9 +854,9 @@ Rules the Model keeps:
   when room opens. Nothing is ever lost to a full bag.
 - **Wearing** swaps with whatever was in the slot, so it works with a full
   bag. Item level and slot level are both checked (Player attribute `Level`,
-  1 until the Experience system sets it). Taking off needs a free slot.
+  set by Experience). Taking off needs a free slot.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
-  never give stats (Robux never buys power).
+  never give stats.
 - **All or nothing.** Every change checks before it writes; a refused change
   leaves the data untouched and returns an error code the client puts into
   words.
@@ -712,6 +870,10 @@ For other services (all return `nil`/`false, "not loaded"` until the save is in)
 services.Inventory.grant(player, "SilverOre", 5, "mining")  -- { placed, overflowed, ids }
 services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, all or nothing
 services.Inventory.countOf(player, key)
+services.Inventory.roomFor(player, key)                     -- how many fit, none to overflow
+services.Inventory.bag(player)                              -- { { serial, key, count } } copies
+services.Inventory.bagRecord(player, serial)                -- { key, count }? one bag record
+services.Inventory.removeFromBag(player, serial, "sold")    -- whole bag record, gone for good
 services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
 services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
@@ -735,10 +897,9 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 
 **Not built yet:**
 
-- [ ] DamageChain armor step reading the `Armor` attribute (players' damage
-      is applied in PlayerHitboxes, BrandService and Scorpions; other
-      sessions are changing those files)
-- [ ] WeaponService reading `Sidearm`/`LongGun` instead of the fixed pistols
+- [x] DamageChain armor step reading the `Armor` attribute (see "Armor and
+      status effects")
+- [x] WeaponService firing the worn Sidearm and LongGun (T15, see "Shots and hits")
 - [x] Gear and looks shown on the avatar: hats and boots (see "Worn gear")
 - [ ] Looks for tops and pants (Work Shirt, Denim Trousers, Trail Duster)
 - [ ] Trades and auctions through `detach`/`attach`
@@ -746,6 +907,126 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [ ] Bag size from levels and a pass (`extraSlots`)
 - [ ] The real Satchel screen (tabs, item cards, avatar view), drawn with the
       UI kit
+
+## Money and vendors
+
+Built 2026-12-06 (feature F08, the backend; prompts and real screens come
+later). Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Money | `Shared/Tables/Money` | starting purse ($50), the purse's bound, dollars per kill by level and rank |
+| Vendors | `Shared/Tables/Vendors` | each counter's screen, stock, prices, level gates and buy-back prices |
+| Economy | `Shared/Economy` (`Purse`, `Income`, `Vendor`) | the rules as plain functions (tests: `dev/Tests/Cases/Economy_Test`) |
+| Wallet | `Server/Services/Economy/Wallet` | the saved Dollars (section `wallet`), the HUD's Money bit, pay and charge |
+| Vendors | `Server/Services/Economy/Vendors` | the UiBridge handlers for the five counters |
+| Stables | `Server/Services/Mounts/Stables` | horses a player owns (section `stable`, six stalls) |
+
+- **Counters:** General Store (tools; buys back tools and gear at about a
+  quarter), Gunsmith (guns; long guns at level 15), Tailor and Hatter (plain
+  gear), Stables (horses by coat), Assay Office (ore). Eagle goods come with
+  the Eagles feature. A test checks no counter pays more for anything than
+  another sells it for. The level to buy is the highest of the row's, the
+  item's and its slot's (long guns wait for the level-15 slot).
+- **At the counter only:** `Vendors.open(player, vendorId)` (from the
+  counter's prompt) shows its screen with live data and lets that player
+  trade there while within 24 studs. Each button goes to the counter the
+  player has open on its screen, so a second Gunsmith or Stables is only a
+  row in `Tables.Vendors`. Trades are at most four a second, and
+  each checks, charges and delivers without yielding, so a double-sent Buy
+  can't spend twice. A purchase that wouldn't fit the bag is refused rather
+  than sent to overflow.
+- **Kills pay** `(2 + level / 2) x worth` dollars to every player credited
+  with the kill (`Entities.onKilled`), where worth is the creature's reward
+  tier in `Tables.Experience` (grind 1, elite 4, miniboss 15, boss 40), the
+  same worth its XP uses. Practice targets and players pay nothing.
+
+```lua
+services.Wallet.balance(player)                  -- number? (nil until the save is in)
+services.Wallet.pay(player, 40, "bounty")        -- ok, error?  ("purse full")
+services.Wallet.charge(player, 120, "respec")    -- ok, error?  ("not enough"), all or nothing
+services.Wallet.onChanged(fn(player, dollars, delta, why))
+services.Vendors.open(player, "GeneralStore")
+```
+
+Prices are first guesses (preview with a level slider:
+https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).
+
+## Loot drops
+
+Creatures drop items by the user's design (2026-12-06). Each creature's
+table is its row in `Shared/Tables/Drops.luau`; the rules are
+`Shared/Loot.luau`; the server's `Economy/Loot` service pays them out from
+`Entities.onKilled`.
+
+- **Who gets loot:** Realm of the Mad God's damage share. A player must
+  have dealt at least their creature's reward-tier share of the fight's
+  health (every phase's, and a boss's growth with the group; `Drops.SHARE`:
+  10% for grind mobs, 3% for elites, minibosses and bosses). XP and Dollars
+  still pay any hit.
+- **Personal rolls:** every eligible player rolls the whole table for
+  themselves; each entry rolls on its own, so a kill can drop several
+  things or nothing. Grind mobs drop the design's materials and rarely a
+  Rare or Epic; minibosses and bosses drop materials for sure plus a few
+  pieces of gear, none certain.
+- **Bad-luck protection** on miniboss and boss gear (`pity`): each miss
+  raises that item's chance by `Drops.PITY` (a tenth) of its own chance
+  until it drops, then it resets. Saved per player (section `loot`).
+- **Into the bag:** `Inventory.grant`; a full bag keeps drops in overflow,
+  topping up a waiting stack from the same source first. Overflow is capped
+  (`Model.OVERFLOW_MOST` entries, a bound on the save's size); a drop
+  refused past it counts as a miss for bad-luck protection.
+- Nothing shows in the world yet (a drop visual waits for the UI style).
+  Tests: `Loot_Test`.
+
+## Quests
+
+Built 2026-12-06 to the user's checklist design. Not played yet.
+
+A quest is a **checklist checked live** against what is true for the player
+right now, never a saved progress bar. The save (section `quests`) keeps only
+what is taken (with the kill tally at that moment), what is done (how many
+times, when last) and what is tracked (at most 3, newest on the HUD).
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Conditions | `Shared/Quests/Conditions` | the one vocabulary: `item`, `level`, `quest`, `kills`, `fact`, `horses`, `any`, `never` |
+| Quests | `Shared/Tables/Quests` | every quest as data: requires, checklist, repeats, rewards |
+| Facts | `Shared/Tables/Facts` | every story fact, declared once |
+| Model | `Shared/Quests/Model` | the rules (tests: `dev/Tests/Cases/Quests_Test`) |
+| Quests | `Server/Services/Quests/Quests` | taking, hand-in, rewards, the tracker and Journal |
+| KillTallies | `Server/Services/Quests/KillTallies` | kills by creature per player (section `tallies`), loot's damage share |
+| StoryFacts | `Server/Services/Quests/StoryFacts` | story facts per player (section `facts`) |
+
+```lua
+WolfHunt = {
+	name = "Wolves in the Timber", kind = "Side",
+	giver = "trapper", turnIn = "trapper", turnInText = "Tell the trapper",
+	requires = { C.level(8), C.quest("CoyoteHides") }, tease = true, -- locked until both hold
+	checklist = { C.kills({ "Wolf" }, 6), C.item("WolfPelt", 3, true) }, -- true: handed over
+	repeats = "weekly", -- nil (once), "always", "daily", "weekly", { cooldown = s }; times = cap
+	rewards = { xp = "sideQuest", dollars = 60 },
+},
+```
+
+- **Kills** count from the tally when the quest was taken, for players who
+  dealt loot's damage share, so tags in a crowd don't count.
+- **Items** count the bag only (worn gear can't be handed over).
+- **Hand-in** (`Quests.turnIn(player, npc)`; `Quests.offers(player, npc)`
+  lists what a townsperson offers, both for the coming dialogue) re-checks,
+  makes sure reward items fit, takes the items, records it done and pays XP,
+  dollars, items and story facts in one step that can't yield: paid once. A
+  quest with no `turnIn` completes the moment its checklist holds; `autoStart`
+  ones take themselves (the story's opening).
+- **One re-check per player per frame** after anything the checklist reads
+  changes; the HUD's tracked quest and the Journal are sent only when they
+  change.
+- **Repeats** turn over at 08:00 UTC (decision D08), weeks on Monday.
+- **Quests_Test** fails on an unknown item, creature, quest, townsperson, XP
+  source or fact, quests that require each other, a fact nobody sets, and a
+  repeatable quest paying more than buying its inputs costs.
+- **Missions** (instanced story chapters) aren't here: the Missions place will
+  set a story fact when one is finished.
 
 ## Worn gear
 
@@ -927,8 +1208,11 @@ Props are the reel's boxes (`Shared/Util/BoxProp`). The rifle and the
 shotgun are the exception: they are real long guns, so their prompt reads
 "Carry" and makes that gun your key 2 (the server sets the Player's
 `RackLongGun`, which outlives a respawn; the same prompt again puts it
-back). Their rack panel and its extra clips (SteadyAim, PointBlank and the
-rest) are no longer reachable from the rack.
+back). They are loaners: lent only in Studio or to the game's owner
+(`Shared/Util/Tester`, whose tag hides their prompts from everyone else),
+and marked `LongLoaner` on the character. Their rack panel and its extra
+clips (SteadyAim, PointBlank and the rest) are no longer reachable from the
+rack.
 
 Swings throw wind (`TestKitController/SwingWind`, user 2026-12-05: "like the
 battleground shells one or the frosted crescent", then "make sure each wind VFX

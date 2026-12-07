@@ -1,0 +1,50 @@
+--!strict
+--[[
+	ProfessionLevels: a profession's level from its XP (Tables/Professions),
+	as plain functions shared by Server Professions and the tests. Progress
+	is { level, xp }: xp counts up into the current level.
+
+	  ProfessionLevels.fresh()                 level 1, no XP
+	  ProfessionLevels.toNext(level)           XP from this level to the next
+	  ProfessionLevels.add(progress, amount)   new progress, levels gained
+	  ProfessionLevels.repair(raw)             valid progress from whatever a save holds
+]]
+
+local Professions = require(script.Parent.Parent.Tables.Professions)
+local Whole = require(script.Parent.Parent.Util.Whole)
+
+export type Progress = { level: number, xp: number }
+
+local ProfessionLevels = {}
+
+function ProfessionLevels.fresh(): Progress
+	return { level = 1, xp = 0 }
+end
+
+function ProfessionLevels.toNext(level: number): number
+	return Professions.XP_STEP * level
+end
+
+function ProfessionLevels.add(progress: Progress, amount: number): (Progress, number)
+	assert(amount >= 0 and amount % 1 == 0, `ProfessionLevels.add: {amount} isn't a whole number of XP`)
+	local level, xp = progress.level, progress.xp + amount
+	while level < Professions.CAP and xp >= ProfessionLevels.toNext(level) do
+		xp -= ProfessionLevels.toNext(level)
+		level += 1
+	end
+	if level >= Professions.CAP then
+		xp = 0 -- nothing past the cap
+	end
+	return { level = level, xp = xp }, level - progress.level
+end
+
+-- Clamps a saved progress and rolls XP past the bar (a retuned curve) into levels.
+function ProfessionLevels.repair(raw: any): Progress
+	if type(raw) ~= "table" then
+		return ProfessionLevels.fresh()
+	end
+	local progress = { level = Whole.of(raw.level, 1, Professions.CAP), xp = Whole.of(raw.xp, 0, Whole.MAX) }
+	return (ProfessionLevels.add(progress, 0))
+end
+
+return ProfessionLevels

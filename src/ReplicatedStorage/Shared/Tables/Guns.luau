@@ -4,14 +4,21 @@
 	copies by serial (Inventory); the numbers live here once.
 
 	Columns follow the Tools and weapons page. Range is where damage falls to
-	half. Damage a second counts reloads. Robux never buys more damage than
-	playing earns: special editions point at the same stats.
+	half. Damage a second counts reloads. Special editions point at the same
+	stats.
 
 	Bullets are real projectiles (Shared.Combat.Ballistics): bulletSpeed is
 	studs a second, bulletDrop how fast they fall (studs a second, each
 	second), headshot what a hit on the head hitbox multiplies the damage by.
 	First-draft numbers to tune in playtests. `weight` is how heavy a normal
 	shot from this gun feels (a row of Shared.Tables.FeelTuning.weights).
+
+	Pistols (key 1): a row without `clips`. Every pistol plays the shared
+	pistol clips (Config.Clips) and its signature is Burst Fire
+	(Config.BurstFire); its row gives the bullet, damage, magazine, reload and
+	rate (shotsPerSecond can only slow the clip's Config.Gun.shotInterval,
+	Movement.Gun.shotInterval). `minGap` and `muzzle` work as for long guns.
+	A player fires the pistol and long gun they wear (Items `gun`; WeaponService).
 
 	Long guns (2026-12-02: the rifle and the shotgun, key 2 on the hotbar).
 	A long gun is data only: its row lists its clips and stats and
@@ -41,15 +48,22 @@
 	  minGap      the least time between two shots the server takes (its
 	              signature's quickest beat with some slack for the network)
 	  signature   name, cooldown, text; `pellets` (bullets each of its shots
-	              carries, default the gun's) and `weight` (its hits' weight)
+	              carries, default the gun's), `weight` (its hits' weight)
+	              and `rounds` (what each of its shots spends, default 1)
 
 	Stats are the design's (Tools and weapons page, 28 November 2026):
 	Trailboss Repeater (Winchester 1873) and Messenger Gun (Wells Fargo
 	messenger's double-barrel). Bullet speeds and drops, the spreads, the
 	zooms and the muzzles are first drafts, not from the design.
 
-	Ammo and reloads aren't counted: `holds` and `reloadSeconds` are not used
-	yet. R plays the reload clip; nothing forces one.
+	Ammo (Shared.Movement.Gun and LongGun predict it, WeaponService checks it):
+	  holds          rounds in a full magazine (shells for a shotgun). A shot
+	                 costs one; each of the signature's shots costs
+	                 `signature.rounds` (default 1). Reserve ammo never runs
+	                 out (design p5), so an empty gun just reloads.
+	  reloadSeconds  how long a reload takes. Its clip plays at whatever speed
+	                 fits, so these are the clips' own lengths (the design's
+	                 2.4, 3.2 and 1.8 s would play them at about half speed).
 ]]
 
 export type Gun = {
@@ -65,7 +79,7 @@ export type Gun = {
 	headshot: number,
 	weight: string,
 	damagePerSecond: number,
-	signature: { name: string, cooldown: number, text: string, pellets: number?, weight: string? },
+	signature: { name: string, cooldown: number, text: string, pellets: number?, weight: string?, rounds: number? },
 	-- Long guns only (see the header).
 	clips: { [string]: string }?,
 	prop: string?,
@@ -86,7 +100,7 @@ local Guns: { [string]: Gun } = {
 		damage = 22,
 		shotsPerSecond = 2.5,
 		holds = 6,
-		reloadSeconds = 2.4,
+		reloadSeconds = 1.15,
 		range = 60,
 		bulletSpeed = 200, -- 60 studs in 0.3 s: quick, but you can see it go
 		bulletDrop = 20,
@@ -94,6 +108,7 @@ local Guns: { [string]: Gun } = {
 		weight = "Gunshot",
 		damagePerSecond = 27.5,
 		signature = { name = "Fan the Hammer", cooldown = 10, text = "Empty the cylinder in one fast burst." },
+		minGap = 0.25, -- presses fire every 0.45 s at most; Burst Fire's quicker shots are checked as the signature
 	},
 
 	-- The lever-action rifle. 2.2 shots a second in the design; the shot clip
@@ -104,7 +119,7 @@ local Guns: { [string]: Gun } = {
 		damage = 260, -- TEST BOOST x10 (user 2026-12-02, "make our rifle do 1000% dmg"); the design's is 26
 		shotsPerSecond = 2.2,
 		holds = 12,
-		reloadSeconds = 3.2,
+		reloadSeconds = 1.62,
 		range = 120,
 		bulletSpeed = 320, -- faster than the pistol: 120 studs in under 0.4 s
 		bulletDrop = 12,
@@ -143,7 +158,7 @@ local Guns: { [string]: Gun } = {
 		damage = 9,
 		shotsPerSecond = 3.0,
 		holds = 2,
-		reloadSeconds = 1.8,
+		reloadSeconds = 1.35,
 		range = 22,
 		bulletSpeed = 170,
 		bulletDrop = 30,
@@ -155,6 +170,7 @@ local Guns: { [string]: Gun } = {
 			cooldown = 8,
 			text = "Fire both barrels at once: a close blast that knocks enemies back.",
 			pellets = 16, -- both barrels
+			rounds = 2, -- both shells
 			weight = "Heavy", -- the knockback (FeelTuning.weights.Heavy: 4 studs)
 		},
 		clips = {

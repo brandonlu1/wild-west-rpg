@@ -15,10 +15,23 @@
 
 	For other services:
 	  Inventory.grant(player, key, count, why)   -> result?, error?
-	      result = { placed, overflowed, ids }; a full bag never loses
-	      anything (it waits in overflow and moves in when there is room)
+	      result = { placed, overflowed, ids, overflowIds }; a full bag loses
+	      nothing (it waits in overflow and moves in when there is room); a
+	      grant overflow can't hold (Model.OVERFLOW_MOST) is refused whole,
+	      "overflow full"
 	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
 	  Inventory.countOf(player, key)             -> number
+	  Inventory.bagCount(player, key)            -> copies in the bag (what take can take), 0 until loaded
+	  Inventory.canExchange(player, takes, gives, why) -> ok, error?   whether taking every
+	      { key, count } in takes from the bag, then granting every one in gives, would all
+	      succeed (tried on a copy; a quest hand-in)
+	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
+	      none of it to overflow (shops check it before selling); nil until loaded
+	  Inventory.bag(player)                      -> { { serial, key, count } } the bag
+	      in order, as copies
+	  Inventory.bagRecord(player, serial)        -> { key, count }? one bag record, a copy
+	  Inventory.removeFromBag(player, serial, why) -> record?, error?   a whole bag
+	      record, gone for good (sold, used up); worn items can't go
 	  Inventory.worn(player, slot)               -> item key in that slot, or nil
 	  Inventory.appearance(player)               -> { [slot] = look key }: what shows
 	      on the body (a cosmetic over the gear in its slot; Tables.Looks)
@@ -297,8 +310,10 @@ function Inventory.grant(player: Player, key: string, count: number, why: string
 	if result == nil then
 		return nil, err
 	end
-	for _, id in result.ids do
-		log(id, key, count, "world:" .. why, userTag(player), why)
+	for _, ids in { result.ids, result.overflowIds } do
+		for _, id in ids do
+			log(id, key, count, "world:" .. why, userTag(player), why)
+		end
 	end
 	changed(player, false)
 	return result, nil
@@ -321,6 +336,65 @@ end
 function Inventory.countOf(player: Player, key: string): number
 	local state = states[player]
 	return if state then Model.countOf(state.data, key) else 0
+end
+
+function Inventory.bagCount(player: Player, key: string): number
+	local state = states[player]
+	return if state then Model.bagCount(state.data, key) else 0
+end
+
+function Inventory.canExchange(player: Player, takes: { { key: string, count: number } }, gives: { { key: string, count: number } }, why: string): (boolean, string?)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	return Model.canExchange(state.data, takes, gives, why)
+end
+
+function Inventory.roomFor(player: Player, key: string): number?
+	local state = states[player]
+	return if state then Model.roomFor(state.data, key) else nil
+end
+
+function Inventory.bag(player: Player): { { serial: string, key: string, count: number } }
+	local state = states[player]
+	local out = {}
+	if state == nil then
+		return out
+	end
+	for _, id in state.data.bag do
+		local record = state.data.items[id]
+		if record then
+			table.insert(out, { serial = id, key = record.key, count = record.count })
+		end
+	end
+	return out
+end
+
+function Inventory.bagRecord(player: Player, serial: string): { key: string, count: number }?
+	local state = states[player]
+	local record = state and table.find(state.data.bag, serial) and state.data.items[serial]
+	return if record then { key = record.key, count = record.count } else nil
+end
+
+-- Lifts a whole bag record out (worn items can't go); `to` names where it
+-- went in the trade log: "void:" (gone for good) or "held:" (trades, escrow).
+local function lift(player: Player, serial: string, to: string, why: string)
+	local state = states[player]
+	if state == nil then
+		return nil, "not loaded"
+	end
+	local record, err = Model.detach(state.data, serial)
+	if record then
+		log(serial, record.key, record.count, userTag(player), to .. why, why)
+		drain(player, state)
+		changed(player, false)
+	end
+	return record, err
+end
+
+function Inventory.removeFromBag(player: Player, serial: string, why: string)
+	return lift(player, serial, "void:", why)
 end
 
 function Inventory.worn(player: Player, slot: string): string?
@@ -356,17 +430,7 @@ function Inventory.stats(player: Player): Model.Stats
 end
 
 function Inventory.detach(player: Player, serial: string, why: string)
-	local state = states[player]
-	if state == nil then
-		return nil, "not loaded"
-	end
-	local record, err = Model.detach(state.data, serial)
-	if record then
-		log(serial, record.key, record.count, userTag(player), "held:" .. why, why)
-		drain(player, state)
-		changed(player, false)
-	end
-	return record, err
+	return lift(player, serial, "held:", why)
 end
 
 function Inventory.attach(player: Player, record: Model.Loose, why: string)

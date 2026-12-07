@@ -10,6 +10,9 @@
 	    Keyboard  the action's keyboard key
 	    Gamepad   the action's gamepad button
 	    Touch     no key; the client points UIButton at its on-screen button
+	    <name>    one more per name in the action's `buttons`: another
+	              on-screen button for the same input (the ammo counter
+	              is Reload's AmmoCounter)
 ]]
 
 local Config = require(script.Parent.Config)
@@ -46,6 +49,9 @@ function Inputs.build(player: Player)
 		bind("Keyboard", keys.keyboard)
 		bind("Gamepad", keys.gamepad)
 		bind("Touch", nil)
+		for _, button in keys.buttons or {} do
+			bind(button, nil)
+		end
 	end
 
 	folder.Parent = player

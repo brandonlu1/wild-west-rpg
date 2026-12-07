@@ -29,21 +29,39 @@
 	takes the damage it lets through, before the roll; `glance` is true when
 	the armour turned most of it.
 
+	Players: DamageChain.hurtPlayer(player, amount, kind?) is the one way
+	anything hurts a player (creatures, NPC bullets through PlayerHitboxes,
+	Brands, venom puddles, status effect ticks). The character's `Armor`
+	attribute (gear, Server Trading/Inventory) turns part of a "blow", not
+	"venom" or "fire" (Shared/Combat/Armor); a ForceField (spawn
+	protection) blocks it all and it returns 0.
+
+	Status effects on creatures: DamageChain.effectTick(record, effect,
+	amount, by) is a poison or burning tick (Server Combat/StatusEffects);
+	armour doesn't turn it. Its onHit hears the zone EFFECT_ZONE, and every
+	client gets
+	  { kind = "tick", target = Model, effect, damage, health, maxHealth,
+	    shooter = UserId?, killed }
+	(nothing draws "tick" yet; FeelTuning.numbers.colors has its colours).
+
 	To build:
 	  [ ] An ordered list of steps; each takes a hit and returns it changed or cancelled
-	  [ ] Steps: PvP zone rules (Safe, Outlaw, Lawless), player armor, perks, Brands, status effects
+	  [ ] Steps: PvP zone rules (Safe, Outlaw, Lawless), perks, Brands
 	  [ ] Knock-outs vanish in a puff of dust and starlight (bloodless keeps the rating Mild)
 	  [ ] Tracers go only to players nearby
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Armor = require(ReplicatedStorage.Shared.Combat.Armor)
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local DamageChain = {}
 
 DamageChain.Needs = { "Entities" }
+
+DamageChain.EFFECT_ZONE = "Effect" -- the zone a creature's onHit hears for a status effect tick
 
 local VARIANCE = 0.08 -- each hit rolls this far either side of its damage, so the numbers aren't all the same
 local GLANCE = 0.5 -- armour that lets through less than this share makes the hit a glance (devices draw a ricochet)
@@ -53,6 +71,85 @@ local roll = Random.new()
 
 function DamageChain.init(registry)
 	services = registry
+end
+
+-- The player's Humanoid while they are alive, else nil.
+function DamageChain.livingHumanoid(player: Player): Humanoid?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid == nil or humanoid.Health <= 0 then
+		return nil
+	end
+	return humanoid
+end
+
+-- The character's gear armor (Server Trading/Inventory sets it); 0 when unset.
+local function armorOf(character: Model): number
+	local armor = character:GetAttribute("Armor")
+	if armor == nil then
+		return 0
+	end
+	if type(armor) ~= "number" then
+		warn(`DamageChain: {character.Name}'s Armor attribute is a {typeof(armor)}, not a number; the blow lands with no armor`)
+		return 0
+	end
+	return armor
+end
+
+-- A hit on a player of `kind` (default "blow", which their armor turns).
+-- Returns the damage it did (0 if they aren't alive or are spawn-protected).
+function DamageChain.hurtPlayer(player: Player, amount: number, kind: Armor.Kind?): number
+	local humanoid = DamageChain.livingHumanoid(player)
+	if humanoid == nil then
+		return 0
+	end
+	local character = humanoid.Parent :: Model
+	if character:FindFirstChildOfClass("ForceField") then
+		return 0
+	end
+	local taken = Armor.taken(amount, armorOf(character), kind)
+	if taken > 0 then
+		humanoid:TakeDamage(taken)
+	end
+	return taken
+end
+
+-- Takes `amount` off a record and lets its onHit hear where and who.
+-- Returns the health left.
+local function land(target: any, zone: string, amount: number, by: Player?): number
+	target.lastHitBy = by -- before onHit, so it knows who (the Judge's threat)
+	local health = services.Entities.damage(target, amount)
+	if target.onHit then
+		task.spawn(target.onHit, target, zone, amount, by)
+	end
+	return health
+end
+
+-- After the Results went out: a record at no health goes down.
+local function downIfDead(target: any, health: number)
+	if health <= 0 and target.onDeath then
+		task.spawn(target.onDeath, target)
+	end
+end
+
+-- A status effect's tick (`effect`, a Shared/Tables/StatusEffects key) on
+-- an Entities record; `by` is the player who caused it, if any.
+function DamageChain.effectTick(target: any, effect: string, amount: number, by: Player?)
+	if amount <= 0 or not target.alive then
+		return
+	end
+	local health = land(target, DamageChain.EFFECT_ZONE, amount, by)
+	Net.toAll("Results", {
+		kind = "tick",
+		target = target.model,
+		effect = effect,
+		damage = amount,
+		health = health,
+		maxHealth = target.maxHealth,
+		shooter = by and by.UserId or nil,
+		killed = health <= 0,
+	})
+	downIfDead(target, health)
 end
 
 function DamageChain.hit(hit: {
@@ -68,14 +165,10 @@ function DamageChain.hit(hit: {
 	if not target.alive then
 		return
 	end
-	target.lastHitBy = hit.shooter -- before onHit below, so it knows who (the Judge's threat)
 	local damage = if target.armor then target.armor(target, hit.zone, hit.damage) else hit.damage
 	local glance = damage < hit.damage * GLANCE
 	local amount = math.max(1, math.round(damage * (1 + roll:NextNumber(-VARIANCE, VARIANCE))))
-	local health = services.Entities.damage(target, amount)
-	if target.onHit then
-		task.spawn(target.onHit, target, hit.zone, amount, hit.shooter)
-	end
+	local health = land(target, hit.zone, amount, hit.shooter)
 
 	-- A shove along the shot, flat on the ground.
 	local weight = hit.weight or "Gunshot"
@@ -113,10 +206,7 @@ function DamageChain.hit(hit: {
 		shooter = hit.shooter and hit.shooter.UserId or nil,
 		killed = health <= 0,
 	})
-
-	if health <= 0 and target.onDeath then
-		task.spawn(target.onDeath, target)
-	end
+	downIfDead(target, health)
 end
 
 function DamageChain.start() end

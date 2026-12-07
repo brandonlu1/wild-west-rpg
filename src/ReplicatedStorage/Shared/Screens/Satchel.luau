@@ -58,8 +58,11 @@ return {
 			stat("points", "Points free"),
 			stat("spent", "Points spent"),
 			stat("respecPrice", "Next respec"),
+			stat("miningPoints", "Mining points free"),
+			stat("craftingPoints", "Crafting points free"),
 			list("bar", "Skill bar", { "slot", "skill" }, { act("Skills.ClearSlot", "Clear", { slot = N }) }),
-			input("slot", "Slot to assign: 1, 2, 3, or 4 for the ultimate"),
+			input("slot", "Slot to assign: 1 to 4 (5 with the pass)"),
+			input("tree", "Tree to respec: combat, body, mining or crafting"),
 			list("skills", "Skills", { "branch", "name", "shape", "rank", "maxRank", "tier" }, {
 				act("Skills.AddRank", "+1", { skill = S }),
 				act("Skills.RemoveRank", "-1", { skill = S }),
@@ -69,11 +72,13 @@ return {
 				"Circles are passives, squares actives, diamonds ultimates. Tier 2 needs 3 points and level 5, tier 3 6 and 10, tier 4 10 and 18, tier 5 15 and 25. Each skill needs the one above it. The first respec is free."
 			),
 		},
-		actions = { act("Skills.Respec", "Respec") },
+		actions = { act("Skills.Respec", "Respec", { tree = S }) },
 		sample = {
 			points = 3,
 			spent = 8,
 			respecPrice = "Free",
+			miningPoints = 2,
+			craftingPoints = 0,
 			bar = { { slot = 1, skill = "Quick Draw" }, { slot = 4, skill = "-" } },
 			skills = {
 				{ skill = "SteadyHand", branch = "Gunslinger", name = "Steady Hand", shape = "circle", rank = 1, maxRank = 3, tier = 1 },

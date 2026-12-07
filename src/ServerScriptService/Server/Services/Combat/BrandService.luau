@@ -23,7 +23,8 @@
 	  - NPCs (Entities) go through DamageChain like any hit, so they get the
 	    numbers, flashes and health bars. The last shot lands with the
 	    Brand's `finisher` weight. An NPC shooter never hits itself.
-	  - players lose health directly. A player's Brand hits other players if
+	  - players are hurt through DamageChain.hurtPlayer (their armor turns
+	    part). A player's Brand hits other players if
 	    the Brand says so (Brands.hitsPlayers): there are no PvP zone rules
 	    yet, so that is the one thing in the game that lets a player hurt a
 	    player, anywhere. An NPC's Brand always hits players, like its
@@ -196,7 +197,7 @@ local function shoot(user: User, root: BasePart, brand: Brands.Brand, shot: numb
 			then
 				local point = otherRoot.CFrame:PointToWorldSpace(BODY)
 				if clear(origin, point) then
-					humanoid:TakeDamage(damage)
+					services.DamageChain.hurtPlayer(other, damage)
 					table.insert(reached, point)
 				end
 			end
@@ -292,7 +293,7 @@ local function beam(user: User, root: BasePart, brand: Brands.Brand, struck: { [
 				local point = otherRoot.CFrame:PointToWorldSpace(BODY)
 				if offBeam(from, aim, length, point) <= half then
 					struck[other] = true
-					humanoid:TakeDamage(damage)
+					services.DamageChain.hurtPlayer(other, damage)
 				end
 			end
 		end

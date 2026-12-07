@@ -77,9 +77,10 @@ local function pressed(character: Model, action: InputAction?, attribute: string
 	return held and not wasHeld
 end
 
--- `busy` is true while the hands are taken (a roll, a shot or reload still
--- playing, a Brand): a press then does nothing, and so does one during a
--- draw or holster of either.
+-- `busy` is true while the hands are taken (a roll, a shot or signature
+-- still playing, a Brand): a press then does nothing, and so does one during
+-- a draw or holster of either. A reload doesn't count: the swap cuts it
+-- short (Gun, LongGun).
 function Equip.step(rig: any, now: number, busy: boolean)
 	local character: Model = rig.character
 	local one = pressed(character, rig.equipAction, "EquipHeld")

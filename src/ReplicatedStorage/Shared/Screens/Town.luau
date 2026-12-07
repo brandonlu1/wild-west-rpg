@@ -108,7 +108,7 @@ return {
 			list("case", "Gunsmith's Case (special editions)", { "name", "level", "eagles" }, {
 				act("Gunsmith.BuyCase", "Buy", { item = S }),
 			}),
-			note("Special editions keep the stats and level of the gun they copy. Robux never buys more damage than playing earns. Never show a gunmaker's name."),
+			note("Special editions keep the stats and level of the gun they copy. Never show a gunmaker's name."),
 		},
 		actions = { act("Gunsmith.Workbench", "Workbench"), act("Gunsmith.Store", "Store") },
 		sample = {

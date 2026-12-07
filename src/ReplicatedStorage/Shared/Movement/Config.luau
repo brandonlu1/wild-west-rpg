@@ -245,7 +245,7 @@ Config.Set = {
 	spin = "gunSpin",
 	draw = if PISTOLS == 2 then "drawGuns" else "drawPistol",
 	holster = if PISTOLS == 2 then "holsterGuns" else "holsterPistol",
-	reload = if PISTOLS == 1 then "reloadPistol" else nil, -- no two-pistol reload yet: the input does nothing then
+	reload = if PISTOLS == 1 then "reloadPistol" else nil, -- no two-pistol reload clip yet: the reload still runs (ammo), unseen
 	burst = if PISTOLS == 1 then "burstFire" else nil, -- fanning needs the free left hand: the input does nothing with two pistols
 	crouchIdle = "crouchIdle",
 	crouchWalk = "crouchWalk",
@@ -394,10 +394,11 @@ Config.Gun = if PISTOLS == 2
 		holdAfterShot = 0.9,
 	}
 
--- Reloading (the Reload input, R). There is no ammo yet, so nothing makes a
--- character reload: it is a move the player can make, during which the gun
--- can't aim or fire. Works standing, walking, running and sliding; a roll
--- hides the clip but the reload still finishes on time.
+-- Reloading (the Reload input, R, or an empty magazine; Gun). The gun can't
+-- aim or fire meanwhile, and its reload lasts the gun's own reloadSeconds
+-- (Tables.Guns), the clip stretched to fit. Works standing, walking,
+-- running and sliding; a roll hides the clip but the reload still finishes
+-- on time.
 Config.Reload = {
 	seconds = 1.15, -- the reload clip's length (RELOAD_SECONDS in make_clips.py)
 }
@@ -540,8 +541,11 @@ Config.Flourish = {
 -- Sprint: held, not a toggle. Left Shift (user, 2026-11-30; was Left Ctrl); on a
 -- gamepad, clicking the left stick. Shift is also Roblox's shift-lock key, so
 -- the server turns shift lock off for every player (Player.DevEnableMouseLock).
+local AMMO_TAP = "AmmoCounter" -- the Reload input's second on-screen button: the HUD's ammo counter (Hud/Ammo)
+
 Config.Input = {
 	contextName = "PlayContext",
+	ammoTap = AMMO_TAP,
 	actions = {
 		Sprint = { keyboard = Enum.KeyCode.LeftShift, gamepad = Enum.KeyCode.ButtonL3 },
 		Dash = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonY },
@@ -555,7 +559,7 @@ Config.Input = {
 		-- the WeaponStand and rack prompts, down the horses' Ride prompt).
 		EquipLong = { keyboard = Enum.KeyCode.Two, gamepad = Enum.KeyCode.ButtonR3 },
 		Crouch = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonX }, -- slide while running
-		Reload = { keyboard = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonR1 },
+		Reload = { keyboard = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonR1, buttons = { AMMO_TAP } },
 		-- The first weapon ability (2026-12-01). Z, as in Roblox anime games'
 		-- Z/X/C ability keys; the other abilities can take X and C.
 		Burst = { keyboard = Enum.KeyCode.Z, gamepad = Enum.KeyCode.DPadLeft }, -- d-pad right is the WeaponStand prompt
