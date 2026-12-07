@@ -102,7 +102,11 @@ local function shoot(character: Model, propName: string, raised: boolean, burst:
 	local view = if feel then controllers.Feel.camera() else camera.CFrame
 	local look = view.LookVector
 	local aiming = character:GetAttribute("Aiming") == true
-	local spread = controllers.AimController.shotSpread(if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread, Config.Aim.pellets, aiming)
+	local spread = controllers.AimController.shotSpread(
+		if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread,
+		controllers.AimController.PISTOL_PELLETS,
+		aiming
+	)
 	local direction = Ballistics.spread(look, spread, rng:NextNumber(), rng:NextNumber())
 
 	-- Start level with the character, along the camera's own line.

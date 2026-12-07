@@ -6,6 +6,7 @@ return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Augments = require(ReplicatedStorage.Shared.Progression.Augments)
 	local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
+	local LongGun = require(ReplicatedStorage.Shared.Movement.LongGun)
 	local SkillRules = require(ReplicatedStorage.Shared.Progression.SkillRules)
 	local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 	local SteadyAim = require(ReplicatedStorage.Shared.Progression.SteadyAim)
@@ -80,10 +81,9 @@ return function(t)
 	t.test("the spread closes over about 0.6 seconds held still, to a pin", function()
 		expect.near(SteadyAim.SETTLE_SECONDS, 0.6, 1e-9)
 		expect.equal(SteadyAim.share(0), 1)
-		expect.near(SteadyAim.share(SteadyAim.SETTLE_SECONDS / 2), (1 + SteadyAim.PIN_SHARE) / 2, 1e-9)
-		expect.equal(SteadyAim.share(SteadyAim.SETTLE_SECONDS), SteadyAim.PIN_SHARE)
-		expect.equal(SteadyAim.share(60), SteadyAim.PIN_SHARE)
-		expect.equal(SteadyAim.PIN_SHARE, 0)
+		expect.near(SteadyAim.share(SteadyAim.SETTLE_SECONDS / 2), 0.5, 1e-9)
+		expect.equal(SteadyAim.share(SteadyAim.SETTLE_SECONDS), 0)
+		expect.equal(SteadyAim.share(60), 0)
 	end)
 
 	t.test("it only narrows, so the server's hip-spread check stays the ceiling", function()
@@ -98,14 +98,17 @@ return function(t)
 
 	t.test("one-bullet guns close to a pin; a shotgun keeps its pattern", function()
 		local seen = {}
-		for _, gun in Guns do
-			local pellets = gun.pellets or 1
+		for key, gun in Guns do
 			seen[gun.class] = true
-			if gun.class == "Shotgun" then
-				expect.equal(SteadyAim.applies(pellets), false)
-				expect.equal(SteadyAim.applies(gun.signature.pellets or pellets), false) -- Both Barrels
+			local long = LongGun.spec(key)
+			if long == nil then
+				expect.equal(gun.class, "Pistol")
+			elseif gun.class == "Shotgun" then
+				expect.equal(SteadyAim.applies(long.pellets), false)
+				expect.equal(SteadyAim.applies(long.signaturePellets), false) -- Both Barrels
 			else
-				expect.equal(SteadyAim.applies(pellets), true)
+				expect.equal(SteadyAim.applies(long.pellets), true)
+				expect.equal(SteadyAim.applies(long.signaturePellets), true)
 			end
 		end
 		expect.truthy(seen.Pistol and seen.Rifle and seen.Shotgun)

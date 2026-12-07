@@ -498,7 +498,6 @@ Config.Aim = {
 	-- shots yet; the crosshair already draws these, so it closes up as you aim.
 	hipSpread = 1.75,
 	aimSpread = 0.5,
-	pellets = 1, -- bullets in one pistol shot: WeaponController flies one ray each
 	wallGap = 0.4, -- how far the shoulder camera stays off a wall it would poke into
 	-- While facing the camera the walk has a clip for each of eight directions
 	-- (side steps, diagonals; the backward ones are forward clips in reverse).

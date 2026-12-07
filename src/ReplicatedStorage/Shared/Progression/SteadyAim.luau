@@ -11,11 +11,10 @@
 	(WeaponService) stays the ceiling.
 
 	  SteadyAim.ID                           the augment's id in Tables.SkillTrees
-	  SteadyAim.SETTLE_SECONDS               held still this long, the spread is a pin
-	  SteadyAim.PIN_SHARE                    the share of the spread left then
+	  SteadyAim.SETTLE_SECONDS               held still this long, the spread is a pin (none left)
 	  SteadyAim.isStill(velocity, grounded)  on the ground and no faster than a standing character
 	  SteadyAim.share(heldFor)               share of the spread left after `heldFor`
-	                                         seconds held still while aiming: 1 down to PIN_SHARE
+	                                         seconds held still while aiming: 1 down to 0
 	  SteadyAim.applies(pellets)             true for a gun that fires one bullet a shot
 ]]
 
@@ -25,7 +24,6 @@ local SteadyAim = {}
 
 SteadyAim.ID = "SteadyAim"
 SteadyAim.SETTLE_SECONDS = 0.6
-SteadyAim.PIN_SHARE = 0 -- a pin: every shot on the crosshair's centre
 
 -- The speed the idle clip plays under, so standing looks still and counts as still alike.
 local STILL_BELOW = Config.Locomotion.idleBelow
@@ -36,8 +34,7 @@ function SteadyAim.isStill(velocity: Vector3, grounded: boolean): boolean
 end
 
 function SteadyAim.share(heldFor: number): number
-	local settled = math.clamp(heldFor / SteadyAim.SETTLE_SECONDS, 0, 1)
-	return 1 - (1 - SteadyAim.PIN_SHARE) * settled
+	return 1 - math.clamp(heldFor / SteadyAim.SETTLE_SECONDS, 0, 1)
 end
 
 function SteadyAim.applies(pellets: number): boolean

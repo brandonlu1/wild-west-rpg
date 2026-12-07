@@ -34,12 +34,9 @@
 	             five drawn options after the dot and ring "looks ugly"). The gap
 	             is the shot spread (Config.Aim.hipSpread, aimSpread) drawn at the
 	             current field of view, so it closes up as you aim
-	  Spread     shotSpread: the gun's spread after the Body tree's Focus
-	             (Movement/CharacterScales) and, for an aimed shot, Steady Aim
-	             (Progression/SteadyAim: held still while aiming, it closes to a
-	             pin; moving, jumping or lowering the gun opens it at once). The
-	             ring and WeaponController's shots both go through it, so they
-	             share one rule; the ring alone blends hip to aimed as the view zooms
+	  Spread     shotSpread: the gun's spread after Focus (Movement/CharacterScales)
+	             and, for an aimed shot, Steady Aim (Progression/SteadyAim). The
+	             ring and WeaponController's shots both use it
 	  Zoom       Config.Camera.minZoom to maxZoom. The minimum keeps the camera
 	             out of first person, which the game doesn't have (user, 2026-11-30)
 	  Height     the camera comes down with a crouch or a slide (Humanoid.CameraOffset)
@@ -109,7 +106,14 @@ wallParams.RespectCanCollide = true
 -- the bullets a shot fires. The last one stays while the view eases back out
 -- after a holster.
 type Look = { zoom: number, aimScale: number, hipSpread: number, aimSpread: number, pellets: number }
-local PISTOL_LOOK: Look = { zoom = Aim.zoom, aimScale = Aim.aimScale, hipSpread = Aim.hipSpread, aimSpread = Aim.aimSpread, pellets = Aim.pellets }
+AimController.PISTOL_PELLETS = 1 -- a pistol shot is one ray (WeaponController.shoot)
+local PISTOL_LOOK: Look = {
+	zoom = Aim.zoom,
+	aimScale = Aim.aimScale,
+	hipSpread = Aim.hipSpread,
+	aimSpread = Aim.aimSpread,
+	pellets = AimController.PISTOL_PELLETS,
+}
 local look: Look = PISTOL_LOOK
 local longLooks: { [string]: Look } = {} -- one per long gun, built once, so the camera step allocates nothing
 
@@ -313,10 +317,11 @@ local function updateCamera(dt: number)
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
 	-- Steady Aim: the still time restarts at once on a step, a jump or the gun coming down.
-	local steadying = false
-	if steadySlotted and aiming and humanoid and humanoid.RootPart then
-		steadying = SteadyAim.isStill(humanoid.RootPart.AssemblyLinearVelocity, humanoid.FloorMaterial ~= Enum.Material.Air)
-	end
+	local root = humanoid and humanoid.RootPart
+	local steadying = steadySlotted
+		and aiming
+		and root ~= nil
+		and SteadyAim.isStill(root.AssemblyLinearVelocity, humanoid.FloorMaterial ~= Enum.Material.Air)
 	steadyFor = if steadying then math.min(steadyFor + dt, SteadyAim.SETTLE_SECONDS) else 0
 
 	local step = dt / Aim.blendSeconds
