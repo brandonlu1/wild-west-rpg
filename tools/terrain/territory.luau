@@ -202,6 +202,10 @@ local TOWNS_NATURAL = false
 -- (WorldMap) lies round the crater.
 local PINES, PRAIRIE, SAGE, SALTLAND, MESA, BADLANDS, SAGUARO, GRANITE, MALPAIS = 1, 2, 3, 4, 5, 6, 7, 8, 9
 local SIERRA, REDROCK, RIDGES, CLIFFS = 10, 11, 12, 13 -- the edge ranges: north, east, west, south
+-- the open desert round the dunes: no sage, but boulders, spires, cactus stands and Joshua trees (user,
+-- 2026-12-06: "make two different deserts, one where sage bush grow and one without"; "I would like to
+-- have like rocks, boulders, cactus, Joshua tree, etc in the open desert"); SAGE is the one with sage
+local SANDS = 14
 
 -- plan px, biome, size; the plan page's mock (wild-west-rpg-tools/biomes.py) uses the same list
 local SEED_PLAN = {
@@ -209,7 +213,7 @@ local SEED_PLAN = {
 	{ 1235, 905, PINES, 0.32 }, { 1010, 1180, PINES, 0.22 }, -- pine islands on desert high ground
 	{ 230, 650, PRAIRIE, 1.3 }, { 330, 880, PRAIRIE, 0.95 }, { 1060, 760, PRAIRIE, 0.85 }, { 1230, 640, PRAIRIE, 0.65 },
 	{ 560, 660, SAGE, 1.0 }, { 600, 930, SAGE, 0.85 }, { 470, 1040, SAGE, 0.7 }, { 560, 400, SAGE, 0.75 },
-	{ 1150, 860, SAGE, 0.7 }, { 940, 1000, SAGE, 0.6 }, { 330, 420, SAGE, 0.35 }, { 1180, 560, SAGE, 0.3 },
+	{ 1150, 860, SANDS, 0.7 }, { 940, 1000, SANDS, 0.6 }, { 330, 420, SAGE, 0.35 }, { 1180, 560, SAGE, 0.3 },
 	{ 760, 790, SALTLAND, 0.95 }, { 880, 860, SALTLAND, 0.55 },
 	{ 700, 1060, MESA, 1.0 }, { 860, 1140, MESA, 0.8 }, { 1270, 1180, MESA, 0.85 }, { 440, 580, MESA, 0.3 },
 	{ 200, 1150, BADLANDS, 1.2 }, { 660, 210, BADLANDS, 0.8 }, { 380, 1210, BADLANDS, 0.55 },
@@ -242,6 +246,9 @@ local HEIGHT = {
 	end,
 	[SAGE] = function(x, z)
 		return 12 + 22 * fbm(x, z, 1300, 3, 61) + 7 * fbm(x, z, 400, 2, 62)
+	end,
+	[SANDS] = function(x, z) -- long, low sand swells
+		return 8 + 14 * fbm(x, z, 1700, 3, 121) + 5 * fbm(x, z, 560, 2, 122)
 	end,
 	[SALTLAND] = function(x, z)
 		return 2 + 2 * fbm(x, z, 900, 2, 51)
@@ -277,6 +284,7 @@ local MATS = {
 	[PINES] = { LEAFY, GROUND, ROCK },
 	[PRAIRIE] = { GRASS, GROUND, GROUND },
 	[SAGE] = { SAND, GROUND, STRATA },
+	[SANDS] = { SAND, SAND, STRATA },
 	[SALTLAND] = { SALT, SAND, SANDSTONE },
 	[MESA] = { SAND, STRATA, STRATA },
 	[BADLANDS] = { SAND, STRATA, STRATA },
@@ -1266,7 +1274,10 @@ local MIX = {
 	[PINES] = PINE_MIX,
 	[RIDGES] = PINE_MIX,
 	[PRAIRIE] = { rocks = { 2.5, 1.2, 0, 0, 0 }, stands = 0, brush = 2, fill = 35, fillKinds = { "GrassTuft", "GrassTuft", "SageBush" }, joshua = 0, groves = 1.5 },
-	[SAGE] = DESERT_MIX,
+	-- the sagebrush desert: sage thick in drifts (half the density first drawn, to look at on a phone)
+	[SAGE] = { rocks = { 6, 3, 1.5, 0.2, 0.3 }, stands = 3, brush = 10, fill = 700, fillKinds = { "SageBush", "SageBush", "GrassTuft" }, joshua = 3, groves = 0 },
+	-- the open desert: no sage; twice the old desert's rocks, cactus stands and Joshua trees
+	[SANDS] = { rocks = { 14, 7, 4, 0.5, 0.6 }, stands = 20, brush = 0, fill = 30, fillKinds = { "BarrelCactus", "GrassTuft" }, joshua = 25, groves = 0 },
 	[SALTLAND] = DESERT_MIX,
 	[MESA] = BLUFF_MIX,
 	[CLIFFS] = BLUFF_MIX,
@@ -1899,6 +1910,28 @@ local function sample(spec)
 	TOWNS_NATURAL = false
 	table.insert(lines, string.format("SECONDS %.1f", os.clock() - t0))
 	return table.concat(lines, "\n")
+end
+
+-- Set _G.TerritoryBiomes = N before running: nothing is written, and the result is the biome owning
+-- each of N x N cells over the map, one letter each (string.char(64 + biome id)), rows north to south.
+local function biomeMap(n: number): string
+	local step = SIZE / n
+	local rows = table.create(n)
+	for j = 0, n - 1 do
+		local row = table.create(n)
+		for i = 0, n - 1 do
+			local _, b = biome(X0 + (i + 0.5) * step, Z0 + (j + 0.5) * step)
+			row[i + 1] = string.char(64 + b)
+		end
+		rows[j + 1] = table.concat(row)
+	end
+	return string.format("N %d X0 %d Z0 %d STEP %.1f\n", n, X0, Z0, step) .. table.concat(rows, "\n")
+end
+
+if _G.TerritoryBiomes then
+	local n = _G.TerritoryBiomes
+	_G.TerritoryBiomes = nil
+	return biomeMap(n)
 end
 
 if _G.TerritorySample then
