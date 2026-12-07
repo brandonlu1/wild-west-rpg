@@ -212,10 +212,10 @@ local function knock(player: Player, push: Vector3)
 	end
 end
 
--- Everyone within `radius` of `point` (flat), on the ground near it.
 -- a player on the arena floor, up to HIT_HEIGHT above it
 local HIT_BAND: NpcTargets.Band = { low = -3, high = HIT_HEIGHT }
 
+-- Everyone within `radius` of `point` (flat), on the ground near it.
 local function playersNear(point: Vector3, radius: number): { Player }
 	return NpcTargets.near(point, radius, HIT_BAND)
 end

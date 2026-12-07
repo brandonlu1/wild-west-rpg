@@ -34,7 +34,7 @@ end
 function NpcGround.worldParams(bodies: { Instance }, characters: { Instance }, own: Instance?): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = bodies
+	local skip = table.clone(bodies)
 	for _, item in characters do
 		table.insert(skip, item)
 	end

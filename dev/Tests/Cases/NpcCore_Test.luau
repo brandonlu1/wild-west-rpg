@@ -1,7 +1,9 @@
 -- Tests for the shared creature core in Shared.Util: NpcGround's circle helpers
 -- (same random draws, in the same order, as the copies they replaced), NpcTargets'
 -- choice of players, and NpcHull's body. The NpcTargets cases stand in fake
--- players and run under Lune only; the NpcHull case needs Studio's Humanoid.
+-- players, so they are registered under Lune only; the NpcHull case needs
+-- Studio's Humanoid, so it is registered in Studio only (a skipped case never
+-- prints a PASS).
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Players = game:GetService("Players")
@@ -83,62 +85,59 @@ return function(t)
 		expect.deepEqual({ NpcTargets.livingRoot({ Character = nil } :: any) }, { nil, nil })
 	end)
 
-	t.test("near keeps players inside the radius and the height band", function()
-		if not underLune then
-			return -- needs stand-in players
-		end
-		local beside = character(Vector3.new(3, 1, 0))
-		local onRoof = character(Vector3.new(3, 8, 0))
-		local far = character(Vector3.new(30, 0, 0))
-		withPlayers({ beside, onRoof, far }, function()
-			expect.deepEqual(NpcTargets.near(Vector3.zero, 5), { beside })
-			expect.deepEqual(NpcTargets.near(Vector3.zero, 5, { low = -4, high = 9 }), { beside, onRoof })
-			expect.deepEqual(NpcTargets.within(Vector3.zero, 5), { beside, onRoof })
+	if underLune then
+		t.test("near keeps players inside the radius and the height band", function()
+			local beside = character(Vector3.new(3, 1, 0))
+			local onRoof = character(Vector3.new(3, 8, 0))
+			local far = character(Vector3.new(30, 0, 0))
+			withPlayers({ beside, onRoof, far }, function()
+				expect.deepEqual(NpcTargets.near(Vector3.zero, 5), { beside })
+				expect.deepEqual(NpcTargets.near(Vector3.zero, 5, { low = -4, high = 9 }), { beside, onRoof })
+				expect.deepEqual(NpcTargets.within(Vector3.zero, 5), { beside, onRoof })
+			end)
 		end)
-	end)
+	end
 
-	t.test("nearest picks the closest inside leash and aggro, and sticks on a near tie", function()
-		if not underLune then
-			return -- needs stand-in players
-		end
-		local a = character(Vector3.new(10, 0, 0))
-		local b = character(Vector3.new(11, 0, 0))
-		local outside = character(Vector3.new(2, 0, 40))
-		withPlayers({ a, b, outside }, function()
-			local nearest = NpcTargets.nearest
-			expect.equal(nearest(Vector3.zero, nil, Vector3.zero, 30, 50, NpcTargets.STICKINESS), a)
-			-- b is 10% further, but the current target counts as 0.8 of its distance
-			expect.equal(nearest(Vector3.zero, b, Vector3.zero, 30, 50, NpcTargets.STICKINESS), b)
-			-- outside the leash circle even though it is the closest to the creature
-			expect.equal(nearest(Vector3.new(2, 0, 38), nil, Vector3.zero, 30, 50, 0.8), a)
-			-- nobody inside aggro
-			expect.equal(nearest(Vector3.zero, nil, Vector3.zero, 30, 5, 0.8), nil)
+	if underLune then
+		t.test("nearest picks the closest inside leash and aggro, and sticks on a near tie", function()
+			local a = character(Vector3.new(10, 0, 0))
+			local b = character(Vector3.new(11, 0, 0))
+			local outside = character(Vector3.new(2, 0, 40))
+			withPlayers({ a, b, outside }, function()
+				local nearest = NpcTargets.nearest
+				expect.equal(nearest(Vector3.zero, nil, Vector3.zero, 30, 50, NpcTargets.STICKINESS), a)
+				-- b is 10% further, but the current target counts as 0.8 of its distance
+				expect.equal(nearest(Vector3.zero, b, Vector3.zero, 30, 50, NpcTargets.STICKINESS), b)
+				-- outside the leash circle even though it is the closest to the creature
+				expect.equal(nearest(Vector3.new(2, 0, 38), nil, Vector3.zero, 30, 50, 0.8), a)
+				-- nobody inside aggro
+				expect.equal(nearest(Vector3.zero, nil, Vector3.zero, 30, 5, 0.8), nil)
+			end)
 		end)
-	end)
+	end
 
-	t.test("NpcHull builds the invisible body the services expect", function()
-		if underLune then
-			return -- Lune's Humanoid has no SetStateEnabled
-		end
-		local hull = NpcHull.build({
-			name = "Coyote 1",
-			size = Vector3.new(2, 2, 4),
-			barHeight = 3,
-			hipHeight = 1.5,
-			walkSpeed = 10,
-		})
-		expect.equal(hull.model.Name, "Coyote 1")
-		expect.equal(hull.model.PrimaryPart, hull.root)
-		expect.equal(hull.root.Name, "HumanoidRootPart")
-		expect.equal(hull.root.Size, Vector3.new(2, 2, 4))
-		expect.equal(hull.root.CanCollide, true)
-		expect.equal(hull.root.Anchored, false)
-		expect.equal(hull.head.Name, "Head")
-		expect.near((hull.head.Position - hull.root.Position).Y, 3, 1e-4)
-		expect.equal(hull.humanoid.HipHeight, 1.5)
-		expect.equal(hull.humanoid.WalkSpeed, 10)
-		expect.equal(hull.humanoid:GetStateEnabled(Enum.HumanoidStateType.Dead), false)
-		expect.equal(hull.humanoid.Parent, hull.model)
-		hull.model:Destroy()
-	end)
+	if not underLune then
+		t.test("NpcHull builds the invisible body the services expect", function()
+			local hull = NpcHull.build({
+				name = "Coyote 1",
+				size = Vector3.new(2, 2, 4),
+				barHeight = 3,
+				hipHeight = 1.5,
+				walkSpeed = 10,
+			})
+			expect.equal(hull.model.Name, "Coyote 1")
+			expect.equal(hull.model.PrimaryPart, hull.root)
+			expect.equal(hull.root.Name, "HumanoidRootPart")
+			expect.equal(hull.root.Size, Vector3.new(2, 2, 4))
+			expect.equal(hull.root.CanCollide, true)
+			expect.equal(hull.root.Anchored, false)
+			expect.equal(hull.head.Name, "Head")
+			expect.near((hull.head.Position - hull.root.Position).Y, 3, 1e-4)
+			expect.equal(hull.humanoid.HipHeight, 1.5)
+			expect.equal(hull.humanoid.WalkSpeed, 10)
+			expect.equal(hull.humanoid:GetStateEnabled(Enum.HumanoidStateType.Dead), false)
+			expect.equal(hull.humanoid.Parent, hull.model)
+			hull.model:Destroy()
+		end)
+	end
 end

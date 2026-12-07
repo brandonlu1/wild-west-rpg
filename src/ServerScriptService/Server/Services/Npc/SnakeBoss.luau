@@ -404,11 +404,11 @@ end
 -- Everyone within `radius` of `point` (flat, and not far above or below).
 local playersNear = NpcTargets.near
 
--- The closest living player within `within` of the arena's middle (the
--- current target counts as a bit closer, so it doesn't flip between two).
 -- The boss holds on to its current target harder than a creature does.
 local BOSS_STICKINESS = 0.7
 
+-- The closest living player within `within` of the arena's middle (the
+-- current target counts as a bit closer, so it doesn't flip between two).
 local function pickTarget(npc: Npc, within: number): Player?
 	return NpcTargets.nearest(npc.root.Position, npc.target, centre, within, math.huge, BOSS_STICKINESS)
 end
