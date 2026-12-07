@@ -235,19 +235,38 @@ return function(t)
 		expect.equal(table.find(data.tracked, "Hides"), nil)
 	end)
 
-	t.test("tracking holds at most three", function()
+	t.test("tracking keeps the newest three", function()
 		local data = M.new()
 		local w = world(data)
 		w.level, data.done.Hides = 8, { n = 1, last = 0 }
 		for _, id in { "Story", "Grind", "Slow", "Wolves" } do
 			M.take(data, id, w.get(), MONDAY_NOON + 2 * DAY)
 		end
-		expect.equal(#data.tracked, 3)
+		expect.deepEqual(data.tracked, { "Wolves", "Slow", "Grind" }) -- the newest pushed the oldest off
 		local _, err = M.track(data, "Wolves")
-		expect.equal(err, "full")
+		expect.equal(err, "tracked")
+		expect.truthy(M.track(data, "Story"))
+		expect.deepEqual(data.tracked, { "Story", "Wolves", "Slow" })
 		expect.truthy(M.untrack(data, "Story"))
-		expect.truthy(M.track(data, "Wolves"))
-		expect.equal(data.tracked[1], "Wolves")
+		local _, err2 = M.untrack(data, "Story")
+		expect.equal(err2, "not tracked")
+	end)
+
+	t.test("lines count only what you gather or kill", function()
+		local w = world(M.new())
+		w.level = 5
+		local f = w.get()
+		expect.truthy(C.counted(C.item("Hide", 3)))
+		expect.truthy(C.counted(C.kills({ "Wolf" }, 2)))
+		expect.falsy(C.counted(C.level(10)))
+		expect.falsy(C.counted(C.fact("Broke")))
+		expect.falsy(C.counted(C.owns("horse")))
+		expect.truthy(C.counted(C.owns("horse", 3)))
+		expect.equal(C.label(C.owns("horse", 3), nameOf), "Horses of your own")
+		expect.equal(C.label(C.level(10), nameOf), "Level 10")
+		local have, need = C.check(C.level(10), f)
+		expect.equal(have, 5)
+		expect.equal(need, 10)
 	end)
 
 	t.test("auto-starts, auto-completes, hand-ins and offers", function()
@@ -380,6 +399,22 @@ return function(t)
 			end
 			if quest.times and (quest.repeats == nil or quest.times < 1 or math.floor(quest.times) ~= quest.times) then
 				error(`{id}: bad times`)
+			end
+		end
+	end)
+
+	-- Each item line is checked against the whole bag, so one checklist can't
+	-- ask for the same item twice (it would pass the check and fail the hand-in).
+	t.test("no checklist asks for the same item twice", function()
+		for id, quest in QUESTS do
+			local seen = {}
+			for _, cond in quest.checklist do
+				if cond.kind == "item" then
+					if seen[cond.item] then
+						error(`{id} asks for {cond.item} twice`)
+					end
+					seen[cond.item] = true
+				end
 			end
 		end
 	end)

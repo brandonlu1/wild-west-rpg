@@ -196,18 +196,28 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	-- full") if overflow would need more than OVERFLOW_MOST entries. Returns
 	-- { placed, overflowed, ids, overflowIds } (ids: the bag's serials made
 	-- or topped up; overflowIds: overflow's).
-	function M.grant(data: Data, key: string, count: number, from: string, now: number, newId: () -> string)
+	-- Whether M.grant would take `count` of `key` from `from` (checks only;
+	-- the same checks grant makes, so a caller can ask before it commits).
+	function M.canGrant(data: Data, key: string, count: number, from: string): (boolean, string?)
 		local def = catalog[key]
 		if def == nil then
-			return nil, "unknown item"
+			return false, "unknown item"
 		end
 		if not isCount(count) then
-			return nil, "bad count"
+			return false, "bad count"
 		end
-		local stack = stackOf(def)
-		if #data.overflow + newOverflowEntries(data, key, count, from, stack) > OVERFLOW_MOST then
-			return nil, "overflow full"
+		if #data.overflow + newOverflowEntries(data, key, count, from, stackOf(def)) > OVERFLOW_MOST then
+			return false, "overflow full"
 		end
+		return true, nil
+	end
+
+	function M.grant(data: Data, key: string, count: number, from: string, now: number, newId: () -> string)
+		local ok, err = M.canGrant(data, key, count, from)
+		if not ok then
+			return nil, err
+		end
+		local stack = stackOf(catalog[key])
 		local out = { placed = 0, overflowed = 0, ids = {}, overflowIds = {} }
 		local left = count
 

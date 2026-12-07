@@ -21,6 +21,8 @@
 	      "overflow full"
 	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
 	  Inventory.countOf(player, key)             -> number
+	  Inventory.canGrant(player, key, count, why) -> ok, error?   whether grant would take it
+	      (bag or overflow), without changing anything
 	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
 	      none of it to overflow (shops check it before selling); nil until loaded
 	  Inventory.bag(player)                      -> { { serial, key, count } } the bag
@@ -332,6 +334,14 @@ end
 function Inventory.countOf(player: Player, key: string): number
 	local state = states[player]
 	return if state then Model.countOf(state.data, key) else 0
+end
+
+function Inventory.canGrant(player: Player, key: string, count: number, why: string): (boolean, string?)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	return Model.canGrant(state.data, key, count, why)
 end
 
 function Inventory.roomFor(player: Player, key: string): number?

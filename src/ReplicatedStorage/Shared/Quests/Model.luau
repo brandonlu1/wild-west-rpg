@@ -21,6 +21,9 @@
 	"available", "taken", "ready", "done", "cooldown", "maxed", "full",
 	"not taken", "story", "tracked", "not tracked", "not ready".
 
+	Tracking keeps the newest MAX_TRACKED: a quest taken or tracked goes on
+	top and pushes the oldest off, so a new story quest always reaches the HUD.
+
 	Model.make(quests, resetHour) builds the same API over another table (tests).
 ]]
 
@@ -38,6 +41,7 @@ type NameOf = (string, string) -> string
 
 local MAX_TRACKED = 3 -- design p9: the Journal tracks up to 3
 local MAX_TAKEN = 25 -- keeps the save small; more than anyone juggles
+local HOUR = 3600
 local DAY = 86400
 local MONDAY = 4 -- 1 January 1970 was a Thursday: day 4 is the first Monday
 
@@ -56,8 +60,15 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 
 	-- Which day or week `now` falls in, turning over at resetHour UTC.
 	function M.period(now: number, kind: string): number
-		local days = (now - resetHour * 3600) / DAY
+		local days = (now - resetHour * HOUR) / DAY
 		return if kind == "weekly" then math.floor((days - MONDAY) / 7) else math.floor(days)
+	end
+
+	local function trackNewest(data: Data, id: string)
+		table.insert(data.tracked, 1, id)
+		while #data.tracked > MAX_TRACKED do
+			table.remove(data.tracked)
+		end
 	end
 
 	local function takenCount(data: Data): number
@@ -153,9 +164,7 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 			baseline[target] = facts.tally(target)
 		end
 		data.taken[id] = { at = now, baseline = baseline }
-		if #data.tracked < MAX_TRACKED then
-			table.insert(data.tracked, 1, id)
-		end
+		trackNewest(data, id)
 		return true, nil
 	end
 
@@ -187,10 +196,7 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 		if table.find(data.tracked, id) then
 			return false, "tracked"
 		end
-		if #data.tracked >= MAX_TRACKED then
-			return false, "full"
-		end
-		table.insert(data.tracked, 1, id)
+		trackNewest(data, id)
 		return true, nil
 	end
 
@@ -302,7 +308,7 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 		for _, cond in quest.checklist do
 			local have, need = C.check(cond, facts, taken.baseline)
 			local label = C.label(cond, nameOf)
-			table.insert(parts, if need > 1 then `{label} {math.min(have, need)}/{need}` else label)
+			table.insert(parts, if C.counted(cond) and need > 1 then `{label} {math.min(have, need)}/{need}` else label)
 		end
 		return table.concat(parts, " · ")
 	end

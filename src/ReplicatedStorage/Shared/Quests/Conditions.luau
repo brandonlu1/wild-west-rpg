@@ -19,7 +19,8 @@
 
 	C.check(cond, facts, baseline?) -> have, need   (done when have >= need)
 	C.holds(cond, facts, baseline?) -> boolean
-	C.label(cond, nameOf) -> "Wolf Pelt", "Level 10", ... (the HUD line adds "3/5")
+	C.label(cond, nameOf) -> "Wolf Pelt", "Level 10", ...
+	C.counted(cond) -> whether a line shows "3/5" after the label (things you gather or kill)
 
 	facts (gathered by the server, read once per check):
 	  level            number
@@ -153,7 +154,7 @@ function C.label(cond: Condition, nameOf: (string, string) -> string): string
 	elseif kind == "fact" then
 		return nameOf("fact", cond.fact :: string)
 	elseif kind == "owns" then
-		return "A horse of your own"
+		return if (cond.count or 1) > 1 then "Horses of your own" else "A horse of your own"
 	elseif kind == "any" then
 		local parts = {}
 		for _, inner in cond.list :: { Condition } do
@@ -164,6 +165,11 @@ function C.label(cond: Condition, nameOf: (string, string) -> string): string
 		return `Not: {C.label(cond.cond :: Condition, nameOf)}`
 	end
 	return "?"
+end
+
+function C.counted(cond: Condition): boolean
+	local kind = cond.kind
+	return kind == "item" or kind == "kills" or ((kind == "quest" or kind == "owns") and (cond.count or 1) > 1)
 end
 
 -- Every creature a list of conditions counts kills of (for the baseline at take).
