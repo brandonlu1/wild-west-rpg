@@ -20,6 +20,11 @@
 	                               returns false if the art isn't loaded
 	  NpcBody.loaded()           -> whether the art is in
 	  NpcBody.ready(timeout)     -> true once the art is in (yields)
+	  NpcBody.isPiece(instance)  -> whether it is one of the worn 3D pieces
+	                               (devices hide them on far townsfolk: TownsfolkLod)
+
+	Town NPC models carry the CollectionService tag NpcBody.TAG (the
+	Townsfolk service adds it).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,6 +38,9 @@ local ART_KEY = "npcs"
 local LEG_HEIGHT = 2 -- the hips' height: the R6 torso's middle sits 3 studs above the feet
 local CLASSIC_HEAD_SCALE = Vector3.new(1.25, 1.25, 1.25) -- the classic head mesh on a 2x1x1 head
 local DRESSED = "NpcDressed" -- attribute on the model once its 3D pieces are on
+local PIECE = "NpcPiece" -- attribute on each worn 3D piece
+
+NpcBody.TAG = "Townsfolk"
 
 -- Body parts, their sizes and where their middles sit from the torso's middle.
 local PARTS = {
@@ -60,6 +68,10 @@ local ROOT_JOINT = axes(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0)
 local function art(): Instance?
 	local folder = ReplicatedStorage:FindFirstChild("Art")
 	return folder and folder:FindFirstChild(ART_KEY)
+end
+
+function NpcBody.isPiece(instance: Instance): boolean
+	return instance:IsA("BasePart") and instance:GetAttribute(PIECE) == true
 end
 
 function NpcBody.loaded(): boolean
@@ -197,6 +209,7 @@ local function wear(model: Model, piece: NpcMesh.Piece, colour: Color3, source: 
 	meshPart.TextureID = ""
 	meshPart.Size = piece.size
 	meshPart.Color = colour
+	meshPart:SetAttribute(PIECE, true)
 	local offset = CFrame.new(piece.at)
 	meshPart.CFrame = rider.CFrame * offset
 	local weld = Instance.new("Weld")

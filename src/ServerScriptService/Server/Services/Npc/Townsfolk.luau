@@ -31,7 +31,7 @@ local TownsfolkSpots = require(ReplicatedStorage.Shared.Tables.TownsfolkSpots)
 local Townsfolk = {}
 Townsfolk.Needs = { "DemoArena" }
 
-local TAG = "Townsfolk"
+local TAG = NpcBody.TAG
 local GALLERY_STATION = "Townsfolk"
 local IDLE = "rbxassetid://180435571" -- Roblox's R6 idle (the classic Animate script's)
 local ART_WAIT = 120 -- seconds to wait for the art before leaving them bare
