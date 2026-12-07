@@ -265,14 +265,14 @@ keeps predicting through the stun and rubber-bands.
 - On/off flags (`Sprinting`, `Crouched`, `Sliding`, `SlideLock`, `RollLock`,
   `BrandLock`, `AimLock`, `Strafe`, `Armed`, `LongOut`, `Aiming`,
   `LongAiming`, `Winded`, `Coasting`, `RideWinded`, `RideRearHeld`) are true
-  or nil on a player, never false. Read them with `== true`: the Gunslinger
-  NPCs still write some as false on their own models.
+  or nil on a player, never false (`Movement/Flags`). Read them with
+  `== true`: the Gunslinger NPCs still write some as false on their own models.
 - Animate's eased aim weights (`Raise`, `Stance`, `LongRaise`, `LongStance`)
   are nil at rest, and a knock's `KnockAt` and `KnockVel` are cleared once it
   is over (for a rider, once back on foot).
-- `Util/AttributeBudget` is the one count: the server watches every player
-  character and warns once per character when it reaches `WARN_AT` (56), and
-  once more if it ever passes 64. A new attribute on the character follows
+- `Util/AttributeBudget` is the one count. The server's `Core/AttributeWatch`
+  watches every player character through it and warns once per character
+  when it reaches `WARN_AT` (56), and once more if it ever passes 64. A new attribute on the character follows
   the rules above, and the busiest life in `AttributeBudget_Test` (both guns,
   the Brand, every move, every Body stat, a boss's warp and knock, then a
   stun on foot or in the saddle) must stay under `WARN_AT`.

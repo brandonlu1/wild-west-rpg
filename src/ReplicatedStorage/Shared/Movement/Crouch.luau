@@ -40,6 +40,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Flags = require(script.Parent.Flags)
 local Presses = require(script.Parent.Presses)
 
 local Crouch = {}
@@ -61,12 +62,6 @@ end
 -- The time the current or last slide started, or nil if this character never slid.
 function Crouch.slidAt(character: Model): number?
 	return character:GetAttribute("SlideStart") :: number?
-end
-
-local function set(character: Model, name: string, value: boolean)
-	if (character:GetAttribute(name) == true) ~= value then
-		character:SetAttribute(name, value or nil)
-	end
 end
 
 -- `_running`: sprint held and moving. Unused since crouch became a hold (a
@@ -143,8 +138,8 @@ function Crouch.step(
 		humanoid.AutoRotate = true -- Facing takes it back this same step if the guns are up
 		character:SetAttribute("SlideLock", nil)
 	end
-	set(character, "Sliding", sliding)
-	set(character, "Crouched", crouched)
+	Flags.set(character, "Sliding", sliding)
+	Flags.set(character, "Crouched", crouched)
 	return velocity
 end
 

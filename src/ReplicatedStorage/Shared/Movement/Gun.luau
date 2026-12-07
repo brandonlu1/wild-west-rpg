@@ -45,6 +45,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Flags = require(script.Parent.Flags)
 local Magazine = require(script.Parent.Magazine)
 local Presses = require(script.Parent.Presses)
 local Stun = require(script.Parent.Stun)
@@ -205,9 +206,7 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 	blocked = blocked or Gun.isBursting(character, now)
 
 	local aiming = not blocked and rig.aimAction ~= nil and rig.aimAction:GetState() == true
-	if aiming ~= (character:GetAttribute("Aiming") == true) then
-		character:SetAttribute("Aiming", aiming or nil)
-	end
+	Flags.set(character, "Aiming", aiming)
 
 	local fireFresh = Presses.edge(character, "Fire", rig.fireAction)
 	local cost = Gun.bulletsPerShot()

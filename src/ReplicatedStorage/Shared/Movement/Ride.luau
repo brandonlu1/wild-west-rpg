@@ -26,6 +26,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Horse = require(ReplicatedStorage.Shared.Mounts.Horse)
+local Flags = require(script.Parent.Flags)
 
 local Ride = {}
 
@@ -92,9 +93,7 @@ function Ride.step(rig: any, dt: number)
 
 	stamina, winded = Horse.breathe(stamina, winded, gallop and speed > Horse.SPEED.trot, dt)
 	character:SetAttribute("RideStamina", stamina)
-	if (character:GetAttribute("RideWinded") == true) ~= winded then
-		character:SetAttribute("RideWinded", winded or nil)
-	end
+	Flags.set(character, "RideWinded", winded)
 end
 
 return Ride

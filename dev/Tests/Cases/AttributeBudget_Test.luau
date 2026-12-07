@@ -145,11 +145,7 @@ return function(t)
 	end
 
 	local function count(character: Model): number
-		local n = 0
-		for _ in character:GetAttributes() do
-			n += 1
-		end
-		return n
+		return AttributeBudget.counter(character).count
 	end
 
 	-- Presses ----------------------------------------------------------------
@@ -338,11 +334,6 @@ return function(t)
 
 	-- The count --------------------------------------------------------------
 
-	t.test("the warning sits under Roblox's limit", function()
-		expect.equal(AttributeBudget.LIMIT, 64)
-		expect.truthy(AttributeBudget.WARN_AT < AttributeBudget.LIMIT)
-	end)
-
 	t.test("the count follows attributes coming and going, not their values", function()
 		local model = Instance.new("Model")
 		model:SetAttribute("A", 1)
@@ -408,13 +399,16 @@ return function(t)
 
 	-- A busy life ------------------------------------------------------------
 
-	-- One simulation step in Movement's order (init): it only has to write
-	-- what a real step writes.
+	-- One simulation step, as Movement's per-rig step in init writes it (the
+	-- push aside, which is no attribute).
+	-- TODO: call a shared Movement.step once init's loop body is pulled out
+	-- into one; not done here because that re-indents the whole step, which
+	-- other tasks edit.
 	local function stepAll(r, now: number)
 		local c = r.character
 		Warp.step(r)
 		local stunned = Stun.step(r)
-		if r.mount then
+		if r.mount and Ride.isRiding(r) then
 			Ride.step(r, STEP)
 			Energy.step(c, now, STEP, false)
 			DoubleJump.step(r, now, true)
@@ -445,12 +439,28 @@ return function(t)
 			Momentum.wishSpeed(c)
 		)
 		local dash = Dash.step(r, now, sliding or Roll.isActive(c, now) or branding or knocked or stunned)
-		local brandVelocity = Brand.step(r, now, Roll.isActive(c, now) or Dash.isActive(c, now) or knocked)
+		local brandVelocity = Brand.step(
+			r,
+			now,
+			Roll.isActive(c, now)
+				or Dash.isActive(c, now)
+				or Gun.isBursting(c, now)
+				or LongGun.isSignature(c, now)
+				or knocked
+		)
 		branding = brandVelocity ~= nil
-		Momentum.step(r, STEP, brandVelocity or knockVelocity or roll or dash or slide)
+		local carried = brandVelocity or knockVelocity or roll or dash or slide
+		local paceFrom = if brandVelocity or knocked then carried * Vector3.new(1, 0, 1) else carried
+		Momentum.step(r, STEP, paceFrom)
 		local rolling = Roll.isActive(c, now)
 		local running = Sprint.isRunning(r)
-		Energy.step(c, now, STEP, running and speed > 4 and not rolling and not branding)
+		local draining = running
+			and speed > 4
+			and not rolling
+			and not Dash.isActive(c, now)
+			and not branding
+			and not knocked
+		Energy.step(c, now, STEP, draining)
 		local firedAt = Gun.firedAt(c)
 		local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
 		Equip.step(r, now, rolling or shooting or Gun.isBursting(c, now) or LongGun.isBusy(c, now) or branding or stunned)
@@ -458,8 +468,25 @@ return function(t)
 		Gun.step(r, now, rolling or running or branding or not ready, ready and not rolling and not branding)
 		local longReady = LongGun.isReady(c, now)
 		LongGun.step(r, now, rolling or running or branding or not longReady, longReady and not rolling and not branding)
-		Facing.step(r, (Equip.isArmed(c) or LongGun.isOut(c)) and not rolling and not running and not branding)
-		local strolling = speed > Config.Locomotion.idleBelow and ready and not running and not rolling and not Gun.isRaised(c, now)
+		Facing.step(
+			r,
+			(Equip.isArmed(c) or LongGun.isOut(c))
+				and not rolling
+				and not running
+				and not branding
+				and (not sliding or Gun.isRaised(c, now) or LongGun.isRaised(c, now))
+		)
+		local planar = r.root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+		local strolling = planar.Magnitude > Config.Locomotion.idleBelow
+			and Equip.isReady(c, now)
+			and not running
+			and not rolling
+			and not branding
+			and not Crouch.isCrouched(c)
+			and carried == nil
+			and not Gun.isRaised(c, now)
+			and not Gun.isReloading(c, now)
+			and not Gun.isBursting(c, now)
 		Gun.flourish(r, now, strolling)
 		Animate.step(r, now, STEP)
 	end

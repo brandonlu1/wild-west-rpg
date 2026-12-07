@@ -22,6 +22,7 @@
 
 local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
+local Flags = require(script.Parent.Flags)
 
 local Energy = {}
 
@@ -78,9 +79,7 @@ function Energy.step(character: Model, now: number, dt: number, running: boolean
 	elseif winded and after >= e.recover then
 		winded = false
 	end
-	if winded ~= Energy.isWinded(character) then
-		character:SetAttribute("Winded", winded or nil)
-	end
+	Flags.set(character, "Winded", winded)
 end
 
 return Energy

@@ -36,6 +36,7 @@
 
 local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
+local Flags = require(script.Parent.Flags)
 local Stun = require(script.Parent.Stun)
 
 local Momentum = {}
@@ -126,9 +127,7 @@ function Momentum.step(rig: any, dt: number, carried: Vector3?): Vector3?
 	if pace ~= was then
 		character:SetAttribute("Pace", pace)
 	end
-	if coasting ~= wasCoasting then
-		character:SetAttribute("Coasting", coasting or nil)
-	end
+	Flags.set(character, "Coasting", coasting)
 
 	-- A half-pushed stick already scales the Humanoid's speed, so undo that here.
 	local walkSpeed = if tilt > 0.1 then pace / tilt else pace

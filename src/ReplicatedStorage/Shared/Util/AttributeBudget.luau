@@ -4,24 +4,12 @@
 	it is among the first 64 on its instance (create.roblox.com/docs/projects/
 	server-authority, "Limits"). Past that a device stops seeing some of a
 	character's attributes, and a predicting device that misses its own stun
-	rubber-bands. This is the one place that counts them: the server watches
-	every player character (Movement) and warns once per character when it
-	reaches WARN_AT, so a new system can't creep back over the limit unnoticed,
-	and once more if it goes past LIMIT.
+	rubber-bands. This is the one place that counts them; the server's
+	AttributeWatch warns through it, once near the limit and once past it.
 
-	The movement simulation keeps the count down: the press edges share one
-	number (Movement/Presses) and on/off flags are nil when off, not false.
-
-	  AttributeBudget.LIMIT, WARN_AT
-	  AttributeBudget.counter(instance)           a count of the attributes on it now
-	  AttributeBudget.changed(counter, instance, name)
-	                                              updates the count after `name`
-	                                              changed; "near" the first time
-	                                              it reaches WARN_AT, "over" the
-	                                              first time it passes LIMIT, else nil
-	  AttributeBudget.watch(instance)             server: counts as attributes come
-	                                              and go and warns at each;
-	                                              disconnect it when done
+	  counter(instance)                a count of the attributes on it now
+	  changed(counter, instance, name) after `name` changed: "near" or "over" the first time each is reached
+	  watch(instance)                  counts as attributes come and go and warns; disconnect it when done
 ]]
 
 local AttributeBudget = {}
@@ -31,14 +19,13 @@ AttributeBudget.WARN_AT = 56 -- leaves room for a stun's, a slow's and a buffere
 
 assert(AttributeBudget.WARN_AT < AttributeBudget.LIMIT, "AttributeBudget: WARN_AT must be under LIMIT")
 
+export type Crossing = "near" | "over"
+
 export type Counter = {
 	present: { [string]: true },
 	count: number,
-	warnedNear: boolean,
-	warnedOver: boolean,
+	reported: Crossing?,
 }
-
-export type Crossing = "near" | "over"
 
 function AttributeBudget.counter(instance: Instance): Counter
 	local present: { [string]: true } = {}
@@ -47,17 +34,16 @@ function AttributeBudget.counter(instance: Instance): Counter
 		present[name] = true
 		count += 1
 	end
-	return { present = present, count = count, warnedNear = false, warnedOver = false }
+	return { present = present, count = count, reported = nil }
 end
 
 local function crossed(counter: Counter): Crossing?
-	if counter.count > AttributeBudget.LIMIT and not counter.warnedOver then
-		counter.warnedOver = true
-		counter.warnedNear = true -- past the limit says more than near it
+	if counter.count > AttributeBudget.LIMIT and counter.reported ~= "over" then
+		counter.reported = "over"
 		return "over"
 	end
-	if counter.count >= AttributeBudget.WARN_AT and not counter.warnedNear then
-		counter.warnedNear = true
+	if counter.count >= AttributeBudget.WARN_AT and counter.reported == nil then
+		counter.reported = "near"
 		return "near"
 	end
 	return nil
@@ -92,6 +78,8 @@ local function report(instance: Instance, counter: Counter, crossing: Crossing)
 	)
 end
 
+-- Event-driven rather than polled: a stun's attributes come and go within a
+-- second or two, and that peak is what this exists to catch.
 function AttributeBudget.watch(instance: Instance): RBXScriptConnection
 	local counter = AttributeBudget.counter(instance)
 	local crossing = crossed(counter)
@@ -99,9 +87,9 @@ function AttributeBudget.watch(instance: Instance): RBXScriptConnection
 		report(instance, counter, crossing)
 	end
 	return instance.AttributeChanged:Connect(function(name: string)
-		local crossingNow = AttributeBudget.changed(counter, instance, name)
-		if crossingNow then
-			report(instance, counter, crossingNow)
+		local reached = AttributeBudget.changed(counter, instance, name)
+		if reached then
+			report(instance, counter, reached)
 		end
 	end)
 end

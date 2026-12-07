@@ -32,7 +32,8 @@
 	             aiming, firing, reloading, swapping or Brand until it ends
 
 	Runs inside the simulation on the server and the predicting client. State
-	is in attributes on the character (on/off ones are nil when off):
+	is in attributes on the character (on/off ones are nil when off; the press
+	edges are in Presses, apart from the pistols' own):
 	  LongGun        the carried gun's key (server, outside the simulation)
 	  LongOut        true while the long gun is out, or queued to come out
 	  LongAt         time() its last draw or holster began. May be in the
@@ -48,8 +49,6 @@
 	  Stunned        (server, StatusEffects) no aiming, firing or reloading;
 	                 a shot or the signature pressed meanwhile goes off as it
 	                 ends (Stun; LongFireBuffered, LongSigBuffered keep it)
-	The press edges (LongFire, LongReload, LongSig) are in Presses, apart from
-	the pistols' own, so the two never mix.
 	  LongRaise, LongStance
 	                 Animate's eased aim weights (as Raise and Stance are the
 	                 pistol's)
@@ -59,6 +58,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Flags = require(script.Parent.Flags)
 local Magazine = require(script.Parent.Magazine)
 local Presses = require(script.Parent.Presses)
 local Stun = require(script.Parent.Stun)
@@ -395,9 +395,7 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 	local reloadAt = Magazine.settleReload(character, Magazine.LONG, now, spec.reloadSeconds, spec.holds, out and not stunned)
 
 	if not out then
-		if character:GetAttribute("LongAiming") == true then
-			character:SetAttribute("LongAiming", nil)
-		end
+		Flags.set(character, "LongAiming", false)
 		return
 	end
 	blocked = blocked or stunned
@@ -441,9 +439,7 @@ function LongGun.step(rig: any, now: number, blocked: boolean, canReload: boolea
 	blocked = blocked or LongGun.isSignature(character, now)
 
 	local aiming = not blocked and rig.aimAction ~= nil and rig.aimAction:GetState() == true
-	if aiming ~= (character:GetAttribute("LongAiming") == true) then
-		character:SetAttribute("LongAiming", aiming or nil)
-	end
+	Flags.set(character, "LongAiming", aiming)
 
 	if firePressed and not blocked and loaded > 0 and (lastShot == nil or now - lastShot >= spec.shotInterval) then
 		character:SetAttribute("LongFireAt", now)

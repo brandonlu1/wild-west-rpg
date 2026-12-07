@@ -15,6 +15,7 @@
 ]]
 
 local Energy = require(script.Parent.Energy)
+local Flags = require(script.Parent.Flags)
 
 local Sprint = {}
 
@@ -37,9 +38,7 @@ function Sprint.step(rig: any)
 	local sprinting = rig.sprintAction ~= nil
 		and rig.sprintAction:GetState() == true
 		and not Energy.isWinded(character)
-	if sprinting ~= (character:GetAttribute("Sprinting") == true) then
-		character:SetAttribute("Sprinting", sprinting or nil)
-	end
+	Flags.set(character, "Sprinting", sprinting)
 end
 
 return Sprint

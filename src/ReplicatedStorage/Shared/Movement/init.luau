@@ -34,10 +34,6 @@
 	Roll) are read from the Player's Augments attribute (Progression/Augments)
 	into the rig whenever it changes, on both sides, never in the step.
 
-	Roblox syncs only the first 64 attributes on a character, so the press
-	edges share one number (Presses), on/off flags are nil when off, and the
-	server warns when a character nears the limit (Util/AttributeBudget).
-
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
 	  - time() for timing (synced and rewound), never tick() or os.clock()
@@ -52,7 +48,6 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local Augments = require(script.Parent.Progression.Augments)
-local AttributeBudget = require(script.Parent.Util.AttributeBudget)
 
 local Animate = require(script.Animate)
 local Brand = require(script.Brand)
@@ -102,7 +97,6 @@ export type Rig = {
 	-- Slotted augments (set outside the simulation, from the Player attribute):
 	doubleJump: boolean,
 	doubleRoll: boolean,
-	attributeWatch: RBXScriptConnection?, -- server: AttributeBudget's count of this character
 }
 
 local Movement = {}
@@ -157,16 +151,6 @@ end
 local function readAugments(rig: Rig)
 	rig.doubleJump = Augments.has(rig.player, DoubleJump.ID)
 	rig.doubleRoll = Augments.has(rig.player, Roll.DOUBLE_ROLL_ID)
-end
-
-local function removeRig(player: Player, character: Model?)
-	local rig = rigs[player]
-	if rig and (character == nil or rig.character == character) then
-		if rig.attributeWatch then
-			rig.attributeWatch:Disconnect()
-		end
-		rigs[player] = nil
-	end
 end
 
 local function addRig(player: Player, character: Model)
@@ -225,13 +209,8 @@ local function addRig(player: Player, character: Model)
 		mount = nil,
 		doubleJump = false,
 		doubleRoll = false,
-		attributeWatch = nil,
 	}
 	readAugments(rig) -- before the rig steps: it errors on a broken attribute
-	removeRig(player, nil) -- a rig left from an earlier spawn
-	if isServer then
-		rig.attributeWatch = AttributeBudget.watch(character)
-	end
 	rigs[player] = rig
 	-- A saddle: Ride drives the horse while seated (Instance.Parent, which
 	-- finding the horse needs, has no simulation access, so it's done here).
@@ -240,6 +219,13 @@ local function addRig(player: Player, character: Model)
 	end
 	humanoid:GetPropertyChangedSignal("SeatPart"):Connect(seatChanged)
 	seatChanged()
+end
+
+local function removeRig(player: Player, character: Model?)
+	local rig = rigs[player]
+	if rig and (character == nil or rig.character == character) then
+		rigs[player] = nil
+	end
 end
 
 local function watchPlayer(player: Player)
