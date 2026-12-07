@@ -450,10 +450,10 @@ local function throw(npc: Npc, now: number)
 	clearCarry(npc)
 end
 
--- The sting lands: everyone near the stinger's point.
 -- the tail's reach in height, in studs above the sting point
 local STING_BAND: NpcTargets.Band = { low = -2, high = 6 }
 
+-- The sting lands: everyone near the stinger's point.
 local function sting(npc: Npc)
 	local kind = npc.kind
 	local point = Scorpion.stingPoint(npc.root.CFrame, kind)

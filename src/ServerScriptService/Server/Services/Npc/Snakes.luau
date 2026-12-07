@@ -160,8 +160,7 @@ end
 
 -- `point`, pulled back to within `radius` of the snake's home (flat).
 local function inHome(npc: Npc, point: Vector3, radius: number): Vector3
-	local clamped = NpcGround.clampToCircle(point, npc.home, radius)
-	return clamped
+	return (NpcGround.clampToCircle(point, npc.home, radius)) -- the point only
 end
 
 -- A random spot within `radius` of the snake's home (at home's height).

@@ -191,8 +191,7 @@ end
 
 -- The point, pulled in to within `radius` of the arena's middle.
 local function inArena(point: Vector3, radius: number): Vector3
-	local clamped = NpcGround.clampToCircle(point, centre, radius)
-	return clamped
+	return (NpcGround.clampToCircle(point, centre, radius)) -- the point only
 end
 
 -- Players ----------------------------------------------------------------------------

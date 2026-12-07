@@ -148,8 +148,7 @@ local function groundAt(point: Vector3, floorY: number): number
 end
 
 local function inDen(den: string, point: Vector3, extra: number): Vector3
-	local clamped = NpcGround.clampToCircle(point, denCentre(den), DENS[den].radius + extra)
-	return clamped
+	return (NpcGround.clampToCircle(point, denCentre(den), DENS[den].radius + extra)) -- the point only
 end
 
 local function randomDenSpot(den: string, share: number): Vector3

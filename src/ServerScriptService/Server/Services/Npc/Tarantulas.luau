@@ -177,8 +177,7 @@ local function onGround(point: Vector3): Vector3
 end
 
 local function inNest(point: Vector3, radius: number): Vector3
-	local clamped = NpcGround.clampToCircle(point, nestCentre, radius)
-	return clamped
+	return (NpcGround.clampToCircle(point, nestCentre, radius)) -- the point only
 end
 
 local function closestOnSegment(a: Vector3, b: Vector3, p: Vector3): Vector3

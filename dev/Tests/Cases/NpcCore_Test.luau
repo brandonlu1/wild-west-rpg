@@ -100,8 +100,9 @@ return function(t)
 		t.test("nearest picks the closest inside leash and aggro, and sticks on a near tie", function()
 			local a = character(Vector3.new(10, 0, 0))
 			local b = character(Vector3.new(11, 0, 0))
+			local c = character(Vector3.new(13, 0, 0))
 			local outside = character(Vector3.new(2, 0, 40))
-			withPlayers({ a, b, outside }, function()
+			withPlayers({ a, b, c, outside }, function()
 				local function chase(from: Vector3, current: any, aggro: number?, stickiness: number?)
 					return NpcTargets.nearest({
 						from = from,
@@ -115,12 +116,19 @@ return function(t)
 				expect.equal(chase(Vector3.zero, nil, 50), a)
 				-- b is 10% further, but the current target counts as 0.8 of its distance
 				expect.equal(chase(Vector3.zero, b, 50), b)
-				-- a boss holds on harder still, and has no aggro limit
-				expect.equal(chase(Vector3.zero, b, nil, NpcTargets.BOSS_STICKINESS), b)
+				-- c is 30% further: a boss (0.7) keeps it, a creature (0.8) lets it go
+				expect.equal(chase(Vector3.zero, c, 50, NpcTargets.BOSS_STICKINESS), c)
+				expect.equal(chase(Vector3.zero, c, 50), a)
 				-- outside the leash circle even though it is the closest to the creature
 				expect.equal(chase(Vector3.new(2, 0, 38), nil, 50), a)
 				-- nobody inside aggro
 				expect.equal(chase(Vector3.zero, nil, 5), nil)
+			end)
+			local far = character(Vector3.new(25, 0, 0))
+			withPlayers({ far }, function()
+				-- no aggro given means no limit
+				expect.equal(NpcTargets.nearest({ from = Vector3.zero, leashCentre = Vector3.zero, leashRadius = 30 }), far)
+				expect.equal(NpcTargets.nearest({ from = Vector3.zero, leashCentre = Vector3.zero, leashRadius = 30, aggro = 20 }), nil)
 			end)
 		end)
 	end

@@ -100,7 +100,11 @@ function NpcLooks.gate(tracker: Tracker, model: Model): RenderLod.Gate
 end
 
 function NpcLooks.rebuild(tracker: Tracker, model: Model, root: BasePart): any
-	tracker.drawer.destroy(tracker.looks[model])
+	local old = tracker.looks[model]
+	assert(old, "NpcLooks.rebuild: no look to replace")
+	-- untracked first: if new() throws, the renderer errors once instead of every frame
+	tracker.looks[model] = nil
+	tracker.drawer.destroy(old)
 	local look = tracker.drawer.new(model, root)
 	tracker.looks[model] = look
 	return look

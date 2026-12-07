@@ -331,7 +331,8 @@ function Entities.setTargetable(record: Record, on: boolean)
 	end
 end
 
--- Every record's model. Bullets skip these and hit the hitboxes instead.
+-- Every record's model. Bullets skip these and hit the hitboxes instead. A new list
+-- each call: callers may add to it (NpcGround.worldParams does).
 function Entities.bodies(): { Instance }
 	local list = {}
 	for _, record in records do

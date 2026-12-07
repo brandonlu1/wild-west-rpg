@@ -257,8 +257,7 @@ local function groundAt(point: Vector3): number
 end
 
 local function inCircle(point: Vector3, around: Vector3, radius: number): Vector3
-	local clamped = NpcGround.clampToCircle(point, around, radius)
-	return clamped
+	return (NpcGround.clampToCircle(point, around, radius)) -- the point only
 end
 
 -- Inside the hall's floor, `margin` studs from the walls.
