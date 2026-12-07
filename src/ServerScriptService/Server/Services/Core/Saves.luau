@@ -18,7 +18,13 @@
 	  Saves.section(name, makeDefault)   declare a section (init only)
 	  Saves.get(player)                  the save, or nil until it has loaded
 	  Saves.waitFor(player, seconds?)    yields until loaded (nil on timeout or leave)
-	  Saves.onLoaded(fn(player, save))   after a load, before anything else uses it
+	  Saves.onLoaded(fn(player, save))   after a load, before anything else uses it.
+	                                     Listeners run in the order they registered.
+	                                     Every init runs before any start, each in Needs
+	                                     order, so a listener registered in start runs after
+	                                     every init-registered one and after those its Needs
+	                                     registered in start; one registered in init only
+	                                     after its Needs' init-registered ones
 	  Saves.onReleasing(fn(player, save)) just before the last save on leave
 	  Saves.dirty(player)                something changed
 	  Saves.isOffline()                  true when saving is off (Studio without API access)

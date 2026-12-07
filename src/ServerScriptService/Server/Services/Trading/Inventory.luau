@@ -21,6 +21,10 @@
 	      "overflow full"
 	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
 	  Inventory.countOf(player, key)             -> number
+	  Inventory.bagCount(player, key)            -> copies in the bag (what take can take), 0 until loaded
+	  Inventory.canExchange(player, takes, gives, why) -> ok, error?   whether taking every
+	      { key, count } in takes from the bag, then granting every one in gives, would all
+	      succeed (tried on a copy; a quest hand-in)
 	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
 	      none of it to overflow (shops check it before selling); nil until loaded
 	  Inventory.bag(player)                      -> { { serial, key, count } } the bag
@@ -332,6 +336,19 @@ end
 function Inventory.countOf(player: Player, key: string): number
 	local state = states[player]
 	return if state then Model.countOf(state.data, key) else 0
+end
+
+function Inventory.bagCount(player: Player, key: string): number
+	local state = states[player]
+	return if state then Model.bagCount(state.data, key) else 0
+end
+
+function Inventory.canExchange(player: Player, takes: { { key: string, count: number } }, gives: { { key: string, count: number } }, why: string): (boolean, string?)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	return Model.canExchange(state.data, takes, gives, why)
 end
 
 function Inventory.roomFor(player: Player, key: string): number?

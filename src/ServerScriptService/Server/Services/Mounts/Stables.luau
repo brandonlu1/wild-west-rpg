@@ -15,6 +15,8 @@
 	  Stables.free(player)              -> stalls left, nil until loaded
 	  Stables.add(player, coat)         -> serial?, error?   "stable full", "unknown coat"
 	  Stables.list(player)              -> { { serial, coat } } copies, oldest first
+	  Stables.count(player)             -> horses owned (0 until loaded)
+	  Stables.onChanged(fn(player))     a horse was added
 	None of them yields.
 
 	To build (the Horses feature):
@@ -40,6 +42,7 @@ type Data = { horses: { OwnedHorse } }
 
 local services -- every other service, by name (set in init)
 local stables: { [Player]: Data } = {} -- the save's own table, edited in place
+local listeners: { (Player) -> () } = {}
 
 local function newSerial(): string
 	return (string.gsub(HttpService:GenerateGUID(false), "-", ""))
@@ -105,7 +108,15 @@ function Stables.add(player: Player, coat: string): (string?, string?)
 	local serial = newSerial()
 	table.insert(data.horses, { serial = serial, coat = coat, got = os.time() })
 	services.Saves.dirty(player)
+	for _, fn in listeners do
+		task.spawn(fn, player)
+	end
 	return serial, nil
+end
+
+function Stables.count(player: Player): number
+	local data = stables[player]
+	return if data then #data.horses else 0
 end
 
 function Stables.list(player: Player): { { serial: string, coat: string } }
@@ -115,6 +126,10 @@ function Stables.list(player: Player): { { serial: string, coat: string } }
 		table.insert(out, { serial = horse.serial, coat = horse.coat })
 	end
 	return out
+end
+
+function Stables.onChanged(fn: (Player) -> ())
+	table.insert(listeners, fn)
 end
 
 -- Lifecycle ------------------------------------------------------------------------

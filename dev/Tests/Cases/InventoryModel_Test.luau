@@ -106,6 +106,24 @@ return function(t)
 		expect.equal(result.overflowed, 0) -- exactly what roomFor promised fits
 	end)
 
+	-- A quest hand-in: the items handed over can make room for the reward,
+	-- several reward items are checked together, and nothing changes.
+	t.test("canExchange tries takes then gives on a copy", function()
+		local data, newId = fresh(2)
+		M.grant(data, "Ore", 10, "test", 0, newId)
+		M.grant(data, "Hat", 1, "test", 0, newId) -- the bag is full
+		for i = 1, M.OVERFLOW_MOST do
+			M.grant(data, "Hat", 1, "o" .. i, 0, newId) -- and so is overflow
+		end
+		local held = #data.bag + #data.overflow
+		expect.falsy(M.canExchange(data, {}, { { key = "Hat", count = 1 } }, "quest"))
+		expect.truthy(M.canExchange(data, { { key = "Ore", count = 10 } }, { { key = "Hat", count = 1 } }, "quest"))
+		expect.falsy(M.canExchange(data, { { key = "Ore", count = 10 } }, { { key = "Hat", count = 1 }, { key = "Boots", count = 1 } }, "quest"))
+		expect.falsy(M.canExchange(data, { { key = "Ore", count = 11 } }, {}, "quest"))
+		expect.equal(#data.bag + #data.overflow, held)
+		expect.equal(M.countOf(data, "Ore"), 10)
+	end)
+
 	-- A full bag sends the rest to overflow instead of losing it.
 	t.test("a full bag overflows instead of losing items", function()
 		local data, newId = fresh(2)
