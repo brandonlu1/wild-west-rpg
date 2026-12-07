@@ -59,7 +59,8 @@ local METRICS = {
 local WIDE_MAX = Vector2.new(940, 600) -- the panel on bigger screens, at most
 local WIDE_MARGIN = 120 -- px left round the panel on bigger screens
 local PHONE_INSET = Vector2.new(4, 26) -- the panel's corner in a phone's safe area (26: room for the plate)
-local TAB_HEIGHT = 46
+local TAB_TOP = 5 -- px of leather above the tabs
+local TAB_HEIGHT = TAB_TOP + 44 -- a 44 px touch target
 local CLOSE_SIZE = 44
 local BADGE_SIZE = 44
 local BADGE_RING = 3
@@ -233,7 +234,7 @@ local function tabs(panel: Frame, x: number, y: number, state: Open)
 	local pad = Instance.new("UIPadding")
 	pad.PaddingLeft = UDim.new(0, 5)
 	pad.PaddingRight = UDim.new(0, 5)
-	pad.PaddingTop = UDim.new(0, 5)
+	pad.PaddingTop = UDim.new(0, TAB_TOP)
 	pad.Parent = strip
 	Draw.list(strip, true, 4)
 	for i, tab in { "work", "skills" } :: { Tab } do
@@ -242,7 +243,7 @@ local function tabs(panel: Frame, x: number, y: number, state: Open)
 		b.Name = tab
 		b.AutoButtonColor = false
 		b.AutomaticSize = Enum.AutomaticSize.X
-		b.Size = UDim2.fromOffset(0, TAB_HEIGHT - 5)
+		b.Size = UDim2.fromOffset(0, TAB_HEIGHT - TAB_TOP)
 		b.BackgroundColor3 = if on then C.paper else C.inkSoft
 		b.BorderSizePixel = 0
 		b.FontFace = F.heading

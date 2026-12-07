@@ -184,10 +184,12 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 		-- the trade badge swaps back on a hit or a drawn gun (the Trade Screens Mock)
 		local hit = lastHealth ~= nil and humanoid.Health < lastHealth
 		lastHealth = humanoid.Health
-		local gunOut = Movement.Equip.isArmed(character) or character:GetAttribute("LongOut") == true
-		if tradeData and not tradeDropped and (hit or gunOut) then
-			tradeDropped = true
-			paint()
+		if tradeData and not tradeDropped then
+			local gunOut = Movement.Equip.isArmed(character) or character:GetAttribute("LongOut") == true
+			if hit or gunOut then
+				tradeDropped = true
+				paint()
+			end
 		end
 
 		-- In the saddle the bar is the horse's stamina; afoot, your own energy.
