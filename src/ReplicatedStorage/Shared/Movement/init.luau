@@ -13,6 +13,7 @@
 	or draw; a dash or roll under way finishes), then runs Sprint.step (is
 	the sprint input held), Knock.step (a hit that throws the character: it
 	beats every move but the Brand and blocks new ones while it lasts),
+	DoubleJump.step (with that augment, a second jump in the air),
 	Crouch.step (a slide if moving fast, a crouch otherwise), then
 	Roll.step and Dash.step (each may ask for a push; the roll wins and
 	blocks the dash, the dash blocks the roll, and a slide blocks both),
@@ -29,6 +30,10 @@
 	buttons, the aim camera and crosshair) are in the client's
 	MovementController and AimController, outside the simulation.
 
+	The Body tree's augments that change these moves (Double Jump, Double
+	Roll) are read from the Player's Augments attribute (Progression/Augments)
+	into the rig whenever it changes, on both sides, never in the step.
+
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
 	  - time() for timing (synced and rewound), never tick() or os.clock()
@@ -42,11 +47,14 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local Augments = require(script.Parent.Progression.Augments)
+
 local Animate = require(script.Animate)
 local Brand = require(script.Brand)
 local Config = require(script.Config)
 local Crouch = require(script.Crouch)
 local Dash = require(script.Dash)
+local DoubleJump = require(script.DoubleJump)
 local Energy = require(script.Energy)
 local Equip = require(script.Equip)
 local Facing = require(script.Facing)
@@ -64,7 +72,7 @@ local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 local Stun = require(script.Stun)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
+local ACTIONS = { "Jump", "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
 
 export type Rig = {
 	player: Player,
@@ -73,6 +81,7 @@ export type Rig = {
 	root: BasePart,
 	animator: Animator,
 	push: LinearVelocity,
+	jumpAction: InputAction?, -- the jump's keys, for the Double Jump augment (the Humanoid does the ordinary jump)
 	dashAction: InputAction?,
 	rollAction: InputAction?,
 	fireAction: InputAction?,
@@ -85,12 +94,16 @@ export type Rig = {
 	brandAction: InputAction?,
 	burstAction: InputAction?,
 	mount: Ride.Mount?, -- the horse under the saddle this character sits in (set outside the simulation)
+	-- Slotted augments (set outside the simulation, from the Player attribute):
+	doubleJump: boolean,
+	doubleRoll: boolean,
 }
 
 local Movement = {}
 Movement.Config = Config
 Movement.Inputs = Inputs
 Movement.Dash = Dash
+Movement.DoubleJump = DoubleJump
 Movement.Energy = Energy
 Movement.Roll = Roll
 Movement.Gun = Gun
@@ -131,6 +144,13 @@ local function makePush(root: BasePart): LinearVelocity
 	push.Enabled = false
 	push.Parent = root
 	return push
+end
+
+-- The augments are kept on the rig: Augments.has splits the list on each ask,
+-- too much for every step. Both sides read the same replicated attribute.
+local function readAugments(rig: Rig)
+	rig.doubleJump = Augments.has(rig.player, DoubleJump.ID)
+	rig.doubleRoll = Augments.has(rig.player, Roll.DOUBLE_ROLL_ID)
 end
 
 local function addRig(player: Player, character: Model)
@@ -174,6 +194,7 @@ local function addRig(player: Player, character: Model)
 		root = root,
 		animator = animator,
 		push = push,
+		jumpAction = actions.Jump,
 		dashAction = actions.Dash,
 		rollAction = actions.Roll,
 		fireAction = actions.Fire,
@@ -186,10 +207,13 @@ local function addRig(player: Player, character: Model)
 		brandAction = actions.Brand,
 		burstAction = actions.Burst,
 		mount = nil,
+		doubleJump = false,
+		doubleRoll = false,
 	}
+	local rig = rigs[player]
+	readAugments(rig)
 	-- A saddle: Ride drives the horse while seated (Instance.Parent, which
 	-- finding the horse needs, has no simulation access, so it's done here).
-	local rig = rigs[player]
 	local function seatChanged()
 		rig.mount = Ride.find(humanoid.SeatPart)
 	end
@@ -218,6 +242,12 @@ local function watchPlayer(player: Player)
 			GunProp.attach(character)
 		end)
 	end
+	player:GetAttributeChangedSignal(Augments.ATTRIBUTE):Connect(function()
+		local rig = rigs[player]
+		if rig then
+			readAugments(rig)
+		end
+	end)
 	player.CharacterAdded:Connect(function(character)
 		addRig(player, character)
 	end)
@@ -289,6 +319,9 @@ function Movement.start()
 			-- Thrown by a hit (Knock): no new move can start until it is over.
 			local knockVelocity, knockUp = Knock.step(rig, now)
 			local knocked = knockVelocity ~= nil
+
+			-- Double Jump (augment): jump again in the air, unless something owns the body.
+			DoubleJump.step(rig, now, branding or knocked or stunned)
 
 			-- Crouch and slide (Left Ctrl): a slide if moving fast, a crouch otherwise.
 			-- A roll or dash already under way blocks both, and a slide blocks them.

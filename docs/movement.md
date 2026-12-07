@@ -147,6 +147,19 @@ Jumping: the leap clip for the first 0.31 seconds, then the fall clip. The
 landing crouch plays only when landing slowly, since it plants both feet;
 landing at a run goes straight back to running.
 
+Double Jump (the Body tree's augment, T36; code only, not played): with it
+slotted, pressing jump again in the air jumps once more (`Movement/DoubleJump`).
+It is the Humanoid's own jump (`ChangeState(Jumping)`), so it reaches the same
+height with the Jump ranks, costs no energy, and plays the same leap clip; a
+small kick of the movement dust leaves the feet (`Config.DoubleJumpLook`). Once
+per time in the air, however the character got there (a jump or a ledge),
+counted from the step after leaving the ground so the takeoff press never
+counts. A stun, a knock or the Brand blocks it. Its press is the `Jump` input:
+the same keys as Roblox's jump (Space, gamepad A), and on phones Roblox's own
+jump button, which `MovementController` points the input's Touch binding at.
+`PlayContext` sits above Roblox's control contexts (`Config.Input.priority`)
+and never sinks, so Space reaches both.
+
 Dash: F (it was Q until the Brand took that key), gamepad Y, or the on-screen
 button on phones; every 3 seconds.
 
@@ -189,7 +202,12 @@ crouching doesn't fit under anything, and hits still use the fixed hitboxes.
 
 Roll: E, gamepad B, or the on-screen button; a forward tumble of about 12
 studs (15.5 when run out of), from the ground only, every 1.2 seconds. The
-character commits to one direction. No invincibility yet. E is also Roblox's default interact key
+character commits to one direction. Double Roll (the Body tree's augment, T36;
+code only, not played): a second roll may start from the end of a roll's clip
+(0.7 seconds in, so the clip never restarts mid-play) until `Config.Roll.chainWindow`
+(0.5) later, cooldown or not, at the usual energy cost and still from the
+ground. Only one: its cooldown runs from its own start (`RollChained`). A roll
+the cooldown already allows is an ordinary one and can be chained. No invincibility yet. E is also Roblox's default interact key
 (ProximityPrompt), so prompts will need another key once NPCs have them.
 
 Bare hands or pistols, the hotbar way Roblox anime RPGs do it (Blox Fruits,

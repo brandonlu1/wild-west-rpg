@@ -332,6 +332,7 @@ Config.Roll = {
 	animSeconds = 0.7, -- the Roll clip's length; it owns the body this long
 	carryDot = 0.3, -- "still held": the move input is within about 70 degrees of the roll
 	runOutAt = 0.45, -- rolling on into a run: the clip lets go here, as the feet come under, and fades into the run
+	chainWindow = 0.5, -- Double Roll (augment): seconds after a roll's clip ends that a second may start, cooldown or not
 }
 
 -- Energy (Energy.luau, the HUD's ENERGY bar): running drains it, a roll or a
@@ -541,12 +542,19 @@ Config.Flourish = {
 -- Sprint: held, not a toggle. Left Shift (user, 2026-11-30; was Left Ctrl); on a
 -- gamepad, clicking the left stick. Shift is also Roblox's shift-lock key, so
 -- the server turns shift lock off for every player (Player.DevEnableMouseLock).
+-- Jump: the Humanoid still does the ordinary jump on Roblox's own controls;
+-- this copy of their keys is what the Double Jump augment reads in the air.
+-- On phones its button is Roblox's jump button (MovementController).
 local AMMO_TAP = "AmmoCounter" -- the Reload input's second on-screen button: the HUD's ammo counter (Hud/Ammo)
 
 Config.Input = {
 	contextName = "PlayContext",
+	-- Ahead of Roblox's own control contexts (the Input Action docs' figure), so
+	-- a key both use (Space) reaches ours even if theirs sink it. Ours never sinks.
+	priority = 2000,
 	ammoTap = AMMO_TAP,
 	actions = {
+		Jump = { keyboard = Enum.KeyCode.Space, gamepad = Enum.KeyCode.ButtonA },
 		Sprint = { keyboard = Enum.KeyCode.LeftShift, gamepad = Enum.KeyCode.ButtonL3 },
 		Dash = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonY },
 		Brand = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonL1 },
@@ -755,6 +763,12 @@ Config.RollLook = {
 	dustCount = 10,
 	recoverAt = 0.5, -- seconds into the roll for the second puff
 	recoverDustCount = 16,
+}
+
+-- Client-side look of a double jump (the Double Jump augment): a small kick
+-- of the movement dust off the feet. The jump itself plays the usual clip.
+Config.DoubleJumpLook = {
+	dustCount = 6,
 }
 
 -- Client-side look of a Brand: a wide FOV punch for your own

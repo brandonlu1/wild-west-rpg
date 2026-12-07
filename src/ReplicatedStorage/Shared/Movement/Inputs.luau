@@ -30,6 +30,8 @@ function Inputs.build(player: Player)
 
 	local context = Instance.new("InputContext")
 	context.Name = Config.Input.contextName
+	context.Priority = Config.Input.priority
+	context.Sink = false -- every key here also reaches Roblox's controls (Space still jumps)
 	context.Parent = folder
 
 	for name, keys in Config.Input.actions do
