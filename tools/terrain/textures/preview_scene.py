@@ -331,7 +331,7 @@ cam_data = bpy.data.cameras.new("Camera")
 cam_data.sensor_fit = "VERTICAL"
 cam_data.sensor_height = 24
 cam_data.lens = (cam_data.sensor_height / 2) / math.tan(math.radians(ROBLOX_VERTICAL_FOV_DEG / 2))
-cam_data.clip_start, cam_data.clip_end = 0.5, 8000
+cam_data.clip_start, cam_data.clip_end = 0.5, max(8000, FOG_END * 1.2)  # past the fog, or far land shows sky through it
 camera = bpy.data.objects.new("Camera", cam_data)
 scene.collection.objects.link(camera)
 camera.location = cam_pos
