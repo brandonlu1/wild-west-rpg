@@ -4,8 +4,8 @@
 	copies by serial (Inventory); the numbers live here once.
 
 	Columns follow the Tools and weapons page. Range is where damage falls to
-	half. Damage a second counts reloads. Robux never buys more damage than
-	playing earns: special editions point at the same stats.
+	half. Damage a second counts reloads. Special editions point at the same
+	stats.
 
 	Bullets are real projectiles (Shared.Combat.Ballistics): bulletSpeed is
 	studs a second, bulletDrop how fast they fall (studs a second, each
