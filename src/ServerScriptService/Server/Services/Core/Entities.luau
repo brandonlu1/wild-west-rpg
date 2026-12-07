@@ -26,9 +26,12 @@
 	a player leaves; a new phase of the same fight keeps it (restore's
 	keepCredit). On its final death (a creature with phases
 	says which with finalDeath) onKilled listeners get a Kill naming its
-	NpcTypes row, level, rank, reward tier and credited players. Practice
-	targets (reward "none") and kills no player had a hand in never fire
-	it, so a listener can pay out without checking.
+	NpcTypes row, level, rank, reward tier and credited players, with how
+	much each dealt since the last full heal (`damage`), against the
+	health the whole fight took (`fightHealth`: every phase's pool, and a
+	boss's growth with the group), for the Loot service's damage share. Practice targets (reward "none") and
+	kills no player had a hand in never fire it, so a listener can pay out
+	without checking.
 
 	Hitboxes are fixed boxes, not body parts (project rule), so every avatar
 	is the same size to hit. They are invisible parts in Workspace.Hitboxes,
@@ -68,7 +71,8 @@ export type Record = {
 	maxHealth: number,
 	alive: boolean,
 	lastHitBy: Player?, -- who fired the latest hit (DamageChain sets it before onHit)
-	hurtBy: { [Player]: true }, -- players credited with its kill (cleared by restore)
+	hurtBy: { [Player]: number }, -- players credited with its kill: the damage each dealt (cleared by a full heal)
+	fightHealth: number, -- the health this fight has taken so far: each kept-credit phase's pool added up
 	knockback: number, -- studs a second a hit shoves it (0: none)
 	hitboxes: { BasePart },
 	weakPoints: { BasePart }, -- boxes a shot finds even a little inside another of its boxes (weakPointAlong)
@@ -86,6 +90,8 @@ export type Kill = {
 	reward: Experience.Tier, -- its NpcTypes reward tier ("none" never fires)
 	position: Vector3,
 	killers: { Player }, -- every player credited, all still in the game
+	damage: { [Player]: number }, -- what each killer dealt since its last full heal
+	fightHealth: number, -- the whole fight's health, every phase's (Record.fightHealth)
 }
 
 local WEAK_DEPTH = 3 -- studs past where a shot meets a record's box that it still finds one of its weak points
@@ -165,6 +171,7 @@ function Entities.add(
 		maxHealth = info.maxHealth,
 		alive = true,
 		hurtBy = {},
+		fightHealth = info.maxHealth,
 		knockback = info.knockback or 0,
 		hitboxes = {},
 		weakPoints = {},
@@ -228,9 +235,11 @@ local function creditKill(record: Record)
 		return
 	end
 	local killers = {}
-	for player in record.hurtBy do
+	local damage = {}
+	for player, dealt in record.hurtBy do
 		if player.Parent ~= nil then
 			table.insert(killers, player)
+			damage[player] = dealt
 		end
 	end
 	table.clear(record.hurtBy)
@@ -245,6 +254,8 @@ local function creditKill(record: Record)
 		reward = reward,
 		position = record.root.Position,
 		killers = killers,
+		damage = damage,
+		fightHealth = record.fightHealth,
 	}
 	for _, listener in table.clone(killListeners) do -- a listener may stop itself mid-loop
 		task.spawn(listener, kill)
@@ -259,8 +270,10 @@ function Entities.damage(record: Record, amount: number): number
 	if not record.alive then
 		return record.health
 	end
-	if record.reward and record.lastHitBy then
-		record.hurtBy[record.lastHitBy] = true
+	local by = record.lastHitBy
+	if record.reward and by then
+		-- Only what it had left counts: an overkill isn't a bigger share.
+		record.hurtBy[by] = (record.hurtBy[by] or 0) + math.min(amount, record.health)
 	end
 	record.health = math.max(0, record.health - amount)
 	record.model:SetAttribute("Health", record.health)
@@ -281,8 +294,11 @@ end
 -- then heal folds into restore (Judge and Tarantulas each write alive today).
 function Entities.heal(record: Record, keepCredit: boolean?)
 	record.health = record.maxHealth
-	if not keepCredit then
+	if keepCredit then
+		record.fightHealth += record.maxHealth -- another phase's pool in the same fight
+	else
 		table.clear(record.hurtBy)
+		record.fightHealth = record.maxHealth
 	end
 	record.model:SetAttribute("Health", record.health)
 end
@@ -301,6 +317,7 @@ function Entities.setMaxHealth(record: Record, maxHealth: number)
 		local share = if record.maxHealth > 0 then record.health / record.maxHealth else 1
 		record.health = math.clamp(math.round(maxHealth * share), 1, maxHealth)
 	end
+	record.fightHealth = math.max(1, record.fightHealth + maxHealth - record.maxHealth)
 	record.maxHealth = maxHealth
 	record.model:SetAttribute("MaxHealth", record.maxHealth)
 	record.model:SetAttribute("Health", record.health)

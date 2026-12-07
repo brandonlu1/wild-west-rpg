@@ -19,11 +19,11 @@
 ]]
 
 local Experience = require(script.Parent.Parent.Tables.Experience)
+local Whole = require(script.Parent.Parent.Util.Whole)
 
 export type Progress = { level: number, xp: number, renown: number }
 
 local CAP = Experience.CAP
-local MAX_WHOLE = 2 ^ 53 -- the largest whole number a save's doubles hold exactly
 
 local Levels = {}
 
@@ -86,14 +86,6 @@ function Levels.add(progress: Progress, amount: number): (Progress, number, numb
 	return { level = level, xp = xp, renown = renown }, level - progress.level, renown - progress.renown
 end
 
--- A whole number in [low, high]; anything else (wrong type, NaN) is low.
-local function whole(value: any, low: number, high: number): number
-	if type(value) ~= "number" or value ~= value then
-		return low
-	end
-	return math.clamp(math.floor(value), low, high)
-end
-
 -- Clamps a saved progress into range and rolls any XP past the level (a
 -- retuned curve, a hand-edited save) into the levels it pays for.
 function Levels.repair(raw: any): Progress
@@ -101,9 +93,9 @@ function Levels.repair(raw: any): Progress
 		return Levels.fresh()
 	end
 	local progress = {
-		level = whole(raw.level, 1, CAP),
-		xp = whole(raw.xp, 0, MAX_WHOLE),
-		renown = whole(raw.renown, 0, MAX_WHOLE),
+		level = Whole.of(raw.level, 1, CAP),
+		xp = Whole.of(raw.xp, 0, Whole.MAX),
+		renown = Whole.of(raw.renown, 0, Whole.MAX),
 	}
 	return (Levels.add(progress, 0))
 end

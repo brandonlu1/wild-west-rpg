@@ -168,12 +168,15 @@ were a wide, low shuffle with the feet pointing ahead; the user called it
 crab walking.) Crouched, there are no side steps yet (the crouch-walk
 forward or reversed).
 
-Reload: R, gamepad R1, or the on-screen LOAD button, with the pistol out.
+Reload: R, gamepad R1, the on-screen LOAD button, or a tap or click on the
+HUD's ammo counter, with the pistol out and rounds missing; an empty
+magazine reloads by itself (see "Ammo" under Shots and hits).
 `ReloadPistol` (1.15 seconds, upper body, so it plays over standing, walking,
 running and sliding): the pistol snaps up and open in front of the chest,
 the left hand presses rounds home twice, the wrist flicks it shut, it spins
-once and settles. No aiming or firing until it ends (`Gun.isReloading`,
-`Config.Reload`). There is no ammo yet, so nothing forces a reload.
+once and settles. No aiming or firing until it ends (`Gun.isReloading`);
+it lasts the gun's `reloadSeconds`, the clip stretched to fit. Holstering
+(a swap) or a stun cuts it short with nothing loaded.
 
 Burst Fire: Z, gamepad d-pad left, or the on-screen BURST button, with the
 pistol out (one pistol only). The pistol's first weapon ability: three shots
@@ -299,7 +302,7 @@ else in the simulation; `ArmedAt` and `LongAt` may therefore lie ahead.
 
 With the long gun out: RMB (L2) aims (`aim` on the move, `aimStand` standing,
 paired like the pistol's), LMB (R2) fires (`fire` / `fireStand`), R (R1)
-plays its reload (no ammo: it only blocks aiming and firing while it plays),
+reloads (its own magazine and reload time, as the pistol's),
 Z (d-pad left) its signature with its own cooldown: the rifle's Lever Rush
 (four shots) and the shotgun's Both Barrels (both barrels, 16 pellets, Heavy
 knockback). Standing still with the gun down it plays its idle; walking,
@@ -348,9 +351,23 @@ Damage is the gun's (`Tables/Guns.luau`) at point blank, falling in a
 straight line to half at the gun's range; a hit on the head hitbox doubles
 it; each hit rolls 8% either side. Hitboxes are fixed boxes, not body parts:
 `Entities.add(model, ...)` gives a model a "Body" and a "Head" box in
-`Workspace.Hitboxes`, and its health as attributes on the model. No ammo, no
-reloads, no lag rewind and no player-versus-player yet (bullets pass through
-other players; only a Brand, below, hurts them).
+`Workspace.Hitboxes`, and its health as attributes on the model. No lag
+rewind and no player-versus-player yet (bullets pass through other players;
+only a Brand, below, hurts them).
+
+**Ammo.** Each gun's magazine (`holds`) and reload time (`reloadSeconds`)
+are its row in `Tables/Guns.luau`; reserve ammo never runs out. The
+simulation predicts the magazine on both sides (`Movement/Gun.luau`
+`Loaded`, `Movement/LongGun.luau` `LongLoaded`): a shot spends a round, a
+signature's shot its `signature.rounds` (Burst Fire and Lever Rush fire only
+as many shots as are loaded, Both Barrels needs both shells), an empty gun
+reloads by itself, R reloads early, a finished reload fills it, and a swap
+or a stun cuts a reload short. The HUD's ammo counter reads it on the device
+and is the Reload input's `AmmoCounter` button. WeaponService checks every
+shot against its own count (`WeaponService/Ledger.luau`), refilled only when
+the server's simulation ran a reload: no shots from an empty magazine,
+during a reload, or while `Stunned`. Tests: `Magazine_Test`,
+`WeaponLedger_Test`.
 
 ## Armor and status effects
 
@@ -752,6 +769,55 @@ root. Both runners share the assertions in `dev/Tests/Expect`.
 - [ ] Handing out Renown rewards, once titles and cosmetics exist
 - [ ] The daily job's three-a-day and the dungeon's once-a-day limits (those systems)
 
+## Skill trees
+
+Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. Backend only: the Skills tab and the skill bar are on hold. Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining** and **Crafting**. Also the levels the loadout slots open at |
+| Rules | `Shared/Progression/SkillRules` | Points, gates, buying and undo, slots, respec and save repair, as plain functions (tests: `SkillRules_Test`) |
+| Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents, the Player attribute `Augments`, and hooks for the systems the skills change |
+| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and Crafting levels 1 to 20, from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row |
+
+Rules it keeps:
+
+- **Points.**
+  - One a player level from level 2, plus up to 3 story milestones, gives 32 at level 30. Combat and Body share this pool.
+  - Mining and Crafting points come from their profession levels: one a level from level 2.
+- **Gates.**
+  - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
+  - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
+- **Undo.** A rank can be taken back only if it was bought since the Skills tab last opened, and only if no other skill needs it. Anything older needs a respec.
+- **Respec.**
+  - Refunds one whole tree and empties the slots that held its nodes.
+  - The first respec is free. Later ones each spend a respec token, which the Robux product will grant; it isn't on sale yet.
+- **Loadout.**
+  - Slots open at levels 1, 1, 5 and 10; the Robux pass adds a fifth.
+  - A slot holds an owned active skill, augment or ultimate, with one ultimate at a time.
+  - Only open slots count, so a skill left in slot 5 after the pass lapses does nothing.
+- **Repair.** On load, a tree that no longer fits its gates is refunded for free, and so is every tree of a pool spent past its points (after a retune). A warning names each fix.
+
+For other services:
+
+```lua
+services.Skills.statBonus(player, "maxHealth")   -- summed effects of owned stats and passives
+services.Skills.slotted(player, "augment")       -- or read the Player attribute Augments ("DoubleJump,FlashStep")
+services.Skills.onChanged(function(player) end)  -- the build or the open slots changed
+services.Skills.grantMilestone(player, "act1_end")
+services.Skills.grantRespecToken(player)          -- from the respec product's receipt
+services.Professions.award(player, "mining", 20)  -- levels gained, or nil, "not loaded"
+services.Professions.level(player, "mining")
+```
+
+**Not built yet:**
+- [ ] Body stats in movement, health and aim, plus +2 max health a level
+- [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
+- [ ] Mining tree effects in Mining; Crafting XP and its tree once crafting exists
+- [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
+- [ ] The respec product, and the fifth-slot pass via a Passes service (Robux items need the user's go)
+- [ ] The Skills tab and the skill bar (UI on hold)
+
 ## Inventory and gear
 
 Built 2026-12-01 (user: our own inventory, not Roblox's backpack; gear slots
@@ -778,7 +844,7 @@ Rules the Model keeps:
   bag. Item level and slot level are both checked (Player attribute `Level`,
   set by Experience). Taking off needs a free slot.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
-  never give stats (Robux never buys power).
+  never give stats.
 - **All or nothing.** Every change checks before it writes; a refused change
   leaves the data untouched and returns an error code the client puts into
   words.
@@ -873,6 +939,33 @@ services.Vendors.open(player, "GeneralStore")
 
 Prices are first guesses (preview with a level slider:
 https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).
+
+## Loot drops
+
+Creatures drop items by the user's design (2026-12-06). Each creature's
+table is its row in `Shared/Tables/Drops.luau`; the rules are
+`Shared/Loot.luau`; the server's `Economy/Loot` service pays them out from
+`Entities.onKilled`.
+
+- **Who gets loot:** Realm of the Mad God's damage share. A player must
+  have dealt at least their creature's reward-tier share of the fight's
+  health (every phase's, and a boss's growth with the group; `Drops.SHARE`:
+  10% for grind mobs, 3% for elites, minibosses and bosses). XP and Dollars
+  still pay any hit.
+- **Personal rolls:** every eligible player rolls the whole table for
+  themselves; each entry rolls on its own, so a kill can drop several
+  things or nothing. Grind mobs drop the design's materials and rarely a
+  Rare or Epic; minibosses and bosses drop materials for sure plus a few
+  pieces of gear, none certain.
+- **Bad-luck protection** on miniboss and boss gear (`pity`): each miss
+  raises that item's chance by `Drops.PITY` (a tenth) of its own chance
+  until it drops, then it resets. Saved per player (section `loot`).
+- **Into the bag:** `Inventory.grant`; a full bag keeps drops in overflow,
+  topping up a waiting stack from the same source first. Overflow is capped
+  (`Model.OVERFLOW_MOST` entries, a bound on the save's size); a drop
+  refused past it counts as a miss for bad-luck protection.
+- Nothing shows in the world yet (a drop visual waits for the UI style).
+  Tests: `Loot_Test`.
 
 ## Worn gear
 
