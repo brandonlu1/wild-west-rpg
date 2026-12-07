@@ -13,7 +13,8 @@
 	answers the client's requests, moves overflow in whenever room opens,
 	keeps the client's copy current (one whole snapshot, then a patch of
 	only what changed, at most one a frame: Shared.Inventory.Snapshot) and
-	wears the gear on the character.
+	names the worn weapons in Player attributes. Progression/PlayerBody puts
+	the gear's armor and health on the character (Inventory.stats).
 
 	Room (the user's design; numbers in Tables.Storage): the bag
 	grows with the worn bag's space; the Vault is Robux only (a pass opens
