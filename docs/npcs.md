@@ -3,6 +3,22 @@
 The "NPCs move" box of the architecture diagram, in detail. The core services
 (NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager) are listed in the README's Box to file.
 
+## Shared creature core
+
+Code every creature and boss needs once lives in `Shared/Util`; use it instead
+of writing another copy (tests: `dev/Tests/Cases/NpcCore_Test`).
+
+| Module | What it does | Used by |
+| --- | --- | --- |
+| `NpcHull` | builds the invisible body the server moves: model, root, the Head the health bar anchors to, the Humanoid | Canines, Scorpions, Snakes, Tarantulas, Armadillo, SnakeBoss |
+| `NpcTargets` | living players near a point (with a height band), within a circle, and the nearest one to chase (leash, aggro, stickiness) | the same six, plus Judge |
+| `NpcGround` | raycast params that see only the world, the ground's height under a point, clamping into and random spots in a home circle | the same six, plus Gunslingers |
+| `NpcLooks` | on a device: one drawn look per tagged model, made when its root arrives and dropped when the tag goes | Canine, Scorpion, Snake, Tarantula and Horse renderers |
+
+Each service keeps its own numbers (leash, aggro, bands, floors) and passes them
+in. The Judge (different ground casts), Gunslingers (their own ray filter) and
+the boss renderers (health bars, fight state) keep their own versions.
+
 ## Device (client)
 
 NpcRenderer, ScorpionRenderer, SnakeRenderer, CanineRenderer, SnakeBossRenderer (also the boss bar), ArmadilloRenderer (Ironsides: its bar, warnings, cannonballs, dust), JudgeRenderer (his bar, warnings, effects, sounds, the hall cut scene); how often each creature is posed: Shared/Util/RenderLod (every frame near or on screen close by, less often far away or off screen)
