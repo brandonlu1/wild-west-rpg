@@ -15,7 +15,7 @@
 
 	Health, energy and the ammo count are read every frame here (Ammo
 	reads the simulation's magazine). Everything else is the server's hud
-	bits (Shared/Screens/Hud: Level, StatusEffects, Money, Compass,
+	bits (Shared/Screens/Hud: Level, Working, StatusEffects, Money, Compass,
 	ZoneStatus, TrackedQuest), claimed from ScreenController,
 	so a backend's UiBridge.set(player, id, data) lands straight in the HUD.
 	In Studio each shows its sample until a backend sends data, and a small
@@ -56,6 +56,7 @@ local REFERENCE = Vector2.new(1280, 720) -- the canvas's screen
 local MIN_SCALE = 0.7
 local NAMES = { -- for the Studio note
 	Level = "Level",
+	Working = "Trade",
 	StatusEffects = "Effects",
 	Money = "Money",
 	Compass = "Objective",
@@ -218,6 +219,7 @@ function Hud.start()
 	dashSlot = Hud.slot("Dash", { name = "Dash", icon = "dash", key = "F", order = 6 })
 
 	claim("Level", vitals.setLevel)
+	claim("Working", vitals.setTrade)
 	claim("StatusEffects", vitals.setEffects)
 	claim("Money", top.setMoney)
 	claim("Compass", top.setObjective)

@@ -11,16 +11,17 @@
 ]]
 
 export type Id = "mining" | "gunsmithing" | "leatherworking" | "apothecary"
-export type Info = { station: string, tag: string }
+-- tag: the station's CollectionService tag, also its screen's id; bench: a trade bench (Work and Skills tabs)
+export type Info = { station: string, tag: string, bench: boolean }
 
 local Professions = {}
 
 Professions.LIST = { "mining", "gunsmithing", "leatherworking", "apothecary" } :: { Id }
 Professions.INFO = {
-	mining = { station = "claim board", tag = "ClaimBoard" },
-	gunsmithing = { station = "gunsmith's bench", tag = "GunsmithBench" },
-	leatherworking = { station = "tailor's table", tag = "TailorTable" },
-	apothecary = { station = "doctor's counter", tag = "DoctorCounter" },
+	mining = { station = "claim board", tag = "ClaimBoard", bench = false },
+	gunsmithing = { station = "gunsmith's bench", tag = "GunsmithBench", bench = true },
+	leatherworking = { station = "tailor's table", tag = "TailorTable", bench = true },
+	apothecary = { station = "doctor's counter", tag = "DoctorCounter", bench = true },
 } :: { [Id]: Info }
 for _, id in Professions.LIST do
 	assert(Professions.INFO[id], `Professions: {id} has no INFO row`)

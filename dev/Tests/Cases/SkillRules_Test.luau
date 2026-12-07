@@ -99,7 +99,7 @@ return function(t)
 		expect.equal(SkillRules.addRank(build({ Jump = 2 }), "DoubleJump", at(8)), nil)
 		expect.equal(SkillRules.addRank(build({ Footwork = 3 }), "FlashStep", at(30)), "needs a skill")
 		expect.equal(SkillRules.addRank(build({ Footwork = 3, Speed = 2 }), "FlashStep", at(30)), nil)
-		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 1)), "not enough points")
+		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 1)), "level too low")
 		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 2)), nil)
 	end)
 
@@ -171,12 +171,15 @@ return function(t)
 			expect.equal(SkillTrees.trees[trade].pool, trade)
 			expect.equal(#SkillTrees.trees[trade].order, 7)
 		end
-		expect.equal(SkillRules.addRank(build(), "GunPartsI", at(30, 1, 1)), "not enough points")
+		expect.equal(SkillRules.addRank(build(), "GunPartsI", at(30, 1, 1)), "level too low")
 		expect.equal(SkillRules.addRank(build(), "GunPartsI", at(30, 1, 2)), nil)
 		expect.equal(SkillRules.addRank(build({ GunPartsI = 1 }), "GunPartsII", at(30, 1, 7)), "level too low")
 		expect.equal(SkillRules.addRank(build(), "GunPartsII", at(30, 1, 9)), "needs a skill")
-		local b = build({ GunPartsI = 1 })
-		expect.equal(SkillRules.addRank(b, "PatternsI", at(30, 1, 9)), "not enough points") -- leatherworking points are its own
+		-- leatherworking points are its own: its one point is spent, while gunsmithing has 7 free
+		local b = build({ GunPartsI = 1, PatternsI = 1 })
+		local levels = { skill = 30, mining = 1, gunsmithing = 9, leatherworking = 3, apothecary = 1 }
+		expect.equal(SkillRules.addRank(b, "ThriftyHides", levels), nil)
+		expect.equal(SkillRules.addRank(b, "ThriftyHides", levels), "not enough points")
 	end)
 
 	t.test("each trade's bonuses stay its own", function()
@@ -195,6 +198,19 @@ return function(t)
 		end
 	end)
 
+	t.test("addProblem says why one more rank can't be bought, and changes nothing", function()
+		local b = build({ SureSwing = 3 })
+		expect.equal(SkillRules.addProblem(b, "SureSwing", at(1, 5)), "top rank")
+		expect.equal(SkillRules.addProblem(b, "HardRock", at(1, 5)), "level too low")
+		expect.equal(SkillRules.addProblem(b, "RichSeams", at(1, 4)), "not enough points") -- 3 points, all on Sure Swing
+		expect.equal(SkillRules.addProblem(b, "RichSeams", at(1, 5)), nil)
+		expect.equal(SkillRules.addProblem(b, "GunPartsII", at(1, 1, 9)), "needs a skill")
+		expect.equal(SkillRules.addProblem(b, "Nope", at(1)), "no such skill")
+		-- with no points left a gated skill still reads as gated (the screen shows a lock)
+		expect.equal(SkillRules.addProblem(build({ SureSwing = 3, RichSeams = 1 }), "Blasting", at(1, 5)), "level too low")
+		expect.equal(b.ranks.RichSeams, nil)
+	end)
+
 	t.test("stat bonuses sum owned stats and passives", function()
 		local b = build({ Toughness = 3, Speed = 2, SureSwing = 1 })
 		expect.equal(SkillRules.statBonus(b, "maxHealth"), 30)
@@ -209,17 +225,17 @@ return function(t)
 		expect.equal(#none, 0)
 		local fixed, fixes = SkillRules.repair({
 			ranks = { Jump = 9, Gone = 2, Speed = 1.7, DoubleJump = 1, SteadyHand = 3, FastHands = 3, MarkForDeath = 2, CalledShot = 2, TrickShot = 2, QuickDraw = 2, TwoGunStyle = 1, LastLight = 1 },
-			milestones = { act1 = true, bad = "yes" },
+			milestones = { act1_end = true, bad = "yes", act9 = true },
 			slots = { ["1"] = "DoubleJump", ["2"] = "Speed", ["3"] = "LastLight", ["4"] = 7, ["5"] = "Gone" },
 			freeRespecUsed = true,
 			respecTokens = 0 / 0,
 		}, at(30))
 		expect.deepEqual(fixed.ranks, { Jump = 3, Speed = 1, DoubleJump = 1, SteadyHand = 3, FastHands = 3, MarkForDeath = 2, CalledShot = 2, TrickShot = 2, QuickDraw = 2, TwoGunStyle = 1, LastLight = 1 })
-		expect.deepEqual(fixed.milestones, { act1 = true })
+		expect.deepEqual(fixed.milestones, { act1_end = true }) -- only SkillTrees.MILESTONES
 		expect.deepEqual(fixed.slots, { ["1"] = "DoubleJump", ["3"] = "LastLight" })
 		expect.equal(fixed.freeRespecUsed, true)
 		expect.equal(fixed.respecTokens, 0)
-		expect.equal(#fixes, 6) -- Jump, Gone, Speed, slots 2, 4, 5
+		expect.equal(#fixes, 8) -- Jump, Gone, Speed, slots 2, 4, 5, milestones bad and act9
 	end)
 
 	t.test("repair refunds a tree that breaks its gates, and a pool spent past its points", function()
