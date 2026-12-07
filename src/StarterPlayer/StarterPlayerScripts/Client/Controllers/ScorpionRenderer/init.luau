@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
+local NpcLooks = require(ReplicatedStorage.Shared.Util.NpcLooks)
 local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 
 local Look = require(script.Look)
@@ -30,32 +31,12 @@ local ScorpionRenderer = {}
 ScorpionRenderer.Needs = { "EffectsHud" }
 
 local controllers
-local looks: { [Model]: any } = {}
-local waiting: { [Model]: boolean } = {}
-local gates: { [Model]: RenderLod.Gate } = {} -- how often each is posed (RenderLod)
-
-local function track(model: Instance)
-	if not model:IsA("Model") or looks[model] or waiting[model] then
-		return
-	end
-	waiting[model] = true
-	task.spawn(function()
-		local root = model:WaitForChild("HumanoidRootPart", 10)
-		waiting[model] = nil
-		if root and root:IsA("BasePart") and model.Parent and looks[model] == nil then
-			looks[model] = Look.new(model, root)
-		end
-	end)
-end
+local tracker = NpcLooks.new(Scorpion.TAG, Look, RockArt.forget)
+local looks = tracker.looks
+local gates = tracker.gates -- how often each is posed (RenderLod)
 
 local function untrack(model: Instance)
-	local look = looks[model :: Model]
-	if look then
-		Look.destroy(look)
-		looks[model :: Model] = nil
-	end
-	gates[model :: Model] = nil
-	RockArt.forget(model :: Model)
+	NpcLooks.forget(tracker, model)
 end
 
 function ScorpionRenderer.init(registry)
@@ -66,11 +47,7 @@ function ScorpionRenderer.start()
 	RockArt.setFolder(controllers.EffectsHud.folder() or Workspace)
 	RockBreak.preload()
 
-	CollectionService:GetInstanceAddedSignal(Scorpion.TAG):Connect(track)
-	CollectionService:GetInstanceRemovedSignal(Scorpion.TAG):Connect(untrack)
-	for _, model in CollectionService:GetTagged(Scorpion.TAG) do
-		track(model)
-	end
+	NpcLooks.listen(tracker)
 	CollectionService:GetInstanceAddedSignal(Scorpion.BOULDER_TAG):Connect(function(rock)
 		if rock:IsA("Model") then
 			RockArt.rising(rock)

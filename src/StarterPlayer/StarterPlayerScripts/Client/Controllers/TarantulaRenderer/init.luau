@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
+local NpcLooks = require(ReplicatedStorage.Shared.Util.NpcLooks)
 local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 
 local BurrowArt = require(script.BurrowArt)
@@ -27,31 +28,12 @@ local TarantulaRenderer = {}
 
 TarantulaRenderer.Needs = {}
 
-local looks: { [Model]: any } = {}
-local waiting: { [Model]: boolean } = {}
-local gates: { [Model]: RenderLod.Gate } = {} -- how often each is posed (RenderLod)
-
-local function track(model: Instance)
-	if not model:IsA("Model") or looks[model] or waiting[model] then
-		return
-	end
-	waiting[model] = true
-	task.spawn(function()
-		local root = model:WaitForChild("HumanoidRootPart", 10)
-		waiting[model] = nil
-		if root and root:IsA("BasePart") and model.Parent and looks[model] == nil then
-			looks[model] = Look.new(model, root)
-		end
-	end)
-end
+local tracker = NpcLooks.new(Tarantula.TAG, Look)
+local looks = tracker.looks
+local gates = tracker.gates -- how often each is posed (RenderLod)
 
 local function untrack(model: Instance)
-	local look = looks[model :: Model]
-	if look then
-		Look.destroy(look)
-		looks[model :: Model] = nil
-	end
-	gates[model :: Model] = nil
+	NpcLooks.forget(tracker, model)
 end
 
 -- The sand for what it is doing this frame.
@@ -83,11 +65,7 @@ end
 function TarantulaRenderer.init(_registry) end
 
 function TarantulaRenderer.start()
-	CollectionService:GetInstanceAddedSignal(Tarantula.TAG):Connect(track)
-	CollectionService:GetInstanceRemovedSignal(Tarantula.TAG):Connect(untrack)
-	for _, model in CollectionService:GetTagged(Tarantula.TAG) do
-		track(model)
-	end
+	NpcLooks.listen(tracker)
 	CollectionService:GetInstanceAddedSignal(Tarantula.BURROW_TAG):Connect(BurrowArt.add)
 	CollectionService:GetInstanceRemovedSignal(Tarantula.BURROW_TAG):Connect(BurrowArt.remove)
 	for _, marker in CollectionService:GetTagged(Tarantula.BURROW_TAG) do

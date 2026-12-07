@@ -8,12 +8,12 @@
 	Architecture: NPCs move (device side), next to ScorpionRenderer and SnakeRenderer.
 ]]
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
+local NpcLooks = require(ReplicatedStorage.Shared.Util.NpcLooks)
 local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 
 local Look = require(script.Look)
@@ -25,31 +25,12 @@ local CanineRenderer = {}
 CanineRenderer.Needs = { "EffectsHud" }
 
 local controllers
-local looks: { [Model]: any } = {}
-local waiting: { [Model]: boolean } = {}
-local gates: { [Model]: RenderLod.Gate } = {} -- how often each is posed (RenderLod)
-
-local function track(model: Instance)
-	if not model:IsA("Model") or looks[model] or waiting[model] then
-		return
-	end
-	waiting[model] = true
-	task.spawn(function()
-		local root = model:WaitForChild("HumanoidRootPart", 10)
-		waiting[model] = nil
-		if root and root:IsA("BasePart") and model.Parent and looks[model] == nil then
-			looks[model] = Look.new(model, root)
-		end
-	end)
-end
+local tracker = NpcLooks.new(Canine.TAG, Look)
+local looks = tracker.looks
+local gates = tracker.gates -- how often each is posed (RenderLod)
 
 local function untrack(model: Instance)
-	local look = looks[model :: Model]
-	if look then
-		Look.destroy(look)
-		looks[model :: Model] = nil
-	end
-	gates[model :: Model] = nil
+	NpcLooks.forget(tracker, model)
 end
 
 function CanineRenderer.init(registry)
@@ -58,11 +39,7 @@ end
 
 function CanineRenderer.start()
 	local fx = controllers.EffectsHud.folder() or Workspace
-	CollectionService:GetInstanceAddedSignal(Canine.TAG):Connect(track)
-	CollectionService:GetInstanceRemovedSignal(Canine.TAG):Connect(untrack)
-	for _, model in CollectionService:GetTagged(Canine.TAG) do
-		track(model)
-	end
+	NpcLooks.listen(tracker)
 
 	RunService.PreRender:Connect(function(dt)
 		local now = Workspace:GetServerTimeNow()
