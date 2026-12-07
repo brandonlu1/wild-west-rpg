@@ -53,3 +53,5 @@ should use it too (`CFrameLookAt_Test` guards it).
 - [ ] XP boosts (the 2x XP pass, the XP Tonic)
 - [ ] Handing out Renown rewards, once titles and cosmetics exist
 - [ ] The daily job's three-a-day and the dungeon's once-a-day limits (those systems)
+
+The live `XpScale` (double-XP events) multiplies every award: [analytics](analytics.md).

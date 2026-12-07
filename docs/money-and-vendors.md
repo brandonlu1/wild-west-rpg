@@ -41,3 +41,5 @@ services.Vendors.open(player, "GeneralStore")
 
 Prices are first guesses (preview with a level slider:
 https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).
+
+Live settings (`KillDollarsScale`, `VendorsOpen`) and the economy events: [analytics](analytics.md).

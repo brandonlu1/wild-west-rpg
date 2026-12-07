@@ -1,0 +1,60 @@
+# Analytics and live config
+
+Built 2026-12-07 (T30, feature F69; code only, not played). Roblox's own
+dashboards: Economy, Funnels and Custom events (Creator Dashboard >
+Analytics), and Configs for live values.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Metrics | `Server/Services/Core/Metrics` | the one caller of `AnalyticsService`: `economy`, `custom`, `onboardingStep` |
+| Economy log | `Server/Services/Economy/EconomyLog`, `Shared/Economy/Flows` | every Wallet change becomes one economy event |
+| Onboarding | `Server/Services/Progression/Onboarding`, `Shared/Progression/OnboardingSteps` | the onboarding funnel, each step once per player (save section `onboarding`) |
+| Live config | `Server/Services/Core/LiveConfig`, `Shared/Tables/LiveSettings` | numbers and switches read from Roblox's live config, with safe defaults |
+
+Tests: `dev/Tests/Cases/LiveOps_Test`.
+
+**Rules of the door (Metrics).** Studio never sends (Roblox drops it anyway);
+set the Workspace attribute `AnalyticsEcho = true` to print each event instead.
+The game's testers (`Shared/Util/Tester`: the owner in a live server) never
+send. A bad event warns and is dropped, never thrown into gameplay. Roblox's
+limits: 100 custom event names, 10 funnels, 20 transaction types and 100 item
+skus per dashboard before the rest show as "Other".
+
+**Dollars (currency `Dollars`).** Wallet is the only place dollars change, so
+EconomyLog hears them all (`Wallet.onChanged`). Each event carries the amount,
+the purse after it and the player's level (CustomField01):
+
+| Wallet reason | Flow | Transaction type | Item sku |
+| --- | --- | --- | --- |
+| `kill` | Source | Gameplay | Kill |
+| `quest:<id>` | Source | Quest | the quest id |
+| `buy:<what>` | Sink | Shop | what was bought |
+| `sell:<key>` | Source | Sell | the item sold (ore at the Assay Office too) |
+| `refund` | Source | Shop | Refund |
+| anything else | by sign | Other | the reason (warns once: name it in `Flows`) |
+
+The starting purse ($50) is part of a new save, not a payment, so it sends no
+event; each event's balance still shows the true purse. Eagles join when they exist.
+
+**Onboarding funnel.** Joined (first load), FirstKill, FirstLevelUp (level 2),
+FirstQuest (`Quests.onCompleted`), FirstPurchase (a `buy:` at a counter). Roblox
+counts a later step as reaching every earlier one. Players from before this
+send Joined on their next visit.
+
+**Live settings** (`Tables/LiveSettings`; set them under Configs on the
+dashboard, keys exactly as here). The default is today's behaviour and is used
+while the config is unset, unreachable or holds a wrong or out-of-range value
+(that warns once). The config loads in the background at server start and
+retries every minute until it does; changes arrive by themselves.
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `XpScale` | 1 (0 to 10) | multiplies every XP award (2 for a double-XP event) |
+| `KillDollarsScale` | 1 (0 to 10) | multiplies the dollars a creature's kill pays |
+| `VendorsOpen` | true | false closes every vendor counter at once |
+
+Add a key in `LiveSettings` first, then read it with `services.LiveConfig.get(key)`.
+
+**Not built yet:** Eagles events (with the Eagles feature), frame time and
+bytes per player in Metrics, more funnels (Act 1 story), custom events for
+fights and deaths.

@@ -39,7 +39,7 @@ local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
 
 local Wallet = {}
 
-Wallet.Needs = { "Saves", "UiBridge", "Entities" }
+Wallet.Needs = { "Saves", "UiBridge", "Entities", "LiveConfig" }
 
 local SECTION = "wallet"
 
@@ -133,6 +133,10 @@ local function onKilled(kill: Entities.Kill)
 			warn(`[Wallet] {kill.name} pays no dollars: no worth for reward tier '{tier}' in Tables.Experience`)
 		end
 		return
+	end
+	dollars = math.round(dollars * services.LiveConfig.get("KillDollarsScale"))
+	if dollars <= 0 then
+		return -- a live scale of 0 turns kill pay off
 	end
 	for _, player in kill.killers do
 		local ok, err = Wallet.pay(player, dollars, "kill")

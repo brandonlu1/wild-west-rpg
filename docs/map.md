@@ -31,6 +31,7 @@ one (`docs/<system>.md`, listed in the README) the first time it changes.
 | Quests | `Quests`: Model, Conditions; `Tables/Quests`, `Tables/Facts` | `Quests`: Quests, KillTallies, StoryFacts | `Hud` (tracked quest), the Journal tab | Quests | [quests](quests.md) |
 | Mining | | `World/Mining` | `MiningController` | | [skill-trees](skill-trees.md) |
 | UI and screens | `Screens`: Hud, Satchel, Town, Popups, World (labels), Moments (title cards), Make | `Core/UiBridge` | `Ui` kit (Tokens, Skin, Surfaces, Icons, Face, Gallery; not a controller), `ScreenController` (Render, WorldLabels, DevList), `Hud` (Top, Vitals, Ammo, Kit), `Look` (Apply, Vignette; light and colour grade from `Tables/LookTuning`) | Screens | [ui](ui.md) |
+| Analytics and live config | `Economy/Flows`, `Progression/OnboardingSteps`, `Tables/LiveSettings` | `Core`: Metrics, LiveConfig; `Economy/EconomyLog`; `Progression/Onboarding` | | LiveOps | [analytics](analytics.md) |
 | Device quality tier | `Util/Quality`, `Util/RenderLod` | | `DeviceMemory` | Quality | [quality-tier](quality-tier.md) |
 | Townsfolk | `Avatar`: NpcBody, NpcLod, TownNpc; `Tables/Townsfolk`, `Tables/TownsfolkSpots`, `Tables/NpcArt`, `Tables/NpcMesh` | `Npc/Townsfolk` | `TownsfolkLod` | NpcLod | [townsfolk](townsfolk.md) |
 | Horses and caravans | `Mounts`: Horse, Caravan; `Movement/Ride`; `Tables`: HorseMesh, CaravanMesh, MountArt | `Mounts`: Horses, Caravans, Stables | `HorseRenderer`, `CaravanRenderer` | Mounts | [horses-and-caravans](horses-and-caravans.md) |

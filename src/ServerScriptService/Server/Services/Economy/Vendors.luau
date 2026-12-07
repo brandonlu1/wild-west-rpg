@@ -45,7 +45,7 @@ local Vendor = require(ReplicatedStorage.Shared.Economy.Vendor)
 
 local Vendors = {}
 
-Vendors.Needs = { "UiBridge", "Wallet", "Inventory", "Stables" }
+Vendors.Needs = { "UiBridge", "Wallet", "Inventory", "Stables", "LiveConfig" }
 
 local REACH = 24 -- studs a player may wander from where they opened a counter
 local TRADE_GAP = 0.25 -- seconds between one player's trades
@@ -73,6 +73,9 @@ end
 -- not trading too fast. A refused trade counts toward the pace too, so
 -- spamming a button that fails costs as much as one that works.
 local function counterFor(player: Player, screen: string): (string?, string?)
+	if not services.LiveConfig.get("VendorsOpen") then
+		return nil, "closed"
+	end
 	local visit = visits[player]
 	local root = rootOf(player)
 	if visit and (root == nil or (root.Position - visit.at).Magnitude > REACH) then
@@ -252,6 +255,9 @@ end
 function Vendors.open(player: Player, id: string): (boolean, string?)
 	local vendor = Vendor.get(id)
 	assert(vendor ~= nil, `Vendors.open: no vendor '{id}' in Tables.Vendors`)
+	if not services.LiveConfig.get("VendorsOpen") then
+		return false, "closed" -- the live kill switch (Tables.LiveSettings)
+	end
 	local root = rootOf(player)
 	if root == nil then
 		return false, "no character"
