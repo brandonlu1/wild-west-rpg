@@ -149,6 +149,10 @@ function Loadout.rules(key: string): Cadence.Rules
 			cooldown = long.signatureCooldown,
 		}
 	else
+		-- With two pistols each press fires two shots closer together than a gun's gap.
+		if Config.Gun.secondShotAt then
+			gap = Loadout.MIN_GAP
+		end
 		local burst = Config.BurstFire
 		rules = { gap = gap, seconds = burst.seconds, shots = #burst.shotsAt, cooldown = burst.cooldown }
 	end
