@@ -309,7 +309,7 @@ local function fire(npc: Npc, now: number, targetRoot: BasePart)
 		group = services.PlayerHitboxes.BULLET_GROUP,
 		skip = services.PlayerHitboxes.characters(),
 	})
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = muzzle, to = Ballistics.flightEnd(muzzle, velocity, gun) }, {
 		kind = "shot",
 		origin = muzzle,
 		velocity = velocity,

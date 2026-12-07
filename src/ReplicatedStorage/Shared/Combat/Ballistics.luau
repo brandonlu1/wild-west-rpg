@@ -77,6 +77,11 @@ function Ballistics.life(gun: Gun): number
 	return gun.range * 3 / gun.bulletSpeed
 end
 
+-- Where a bullet's flight ends if nothing stops it first.
+function Ballistics.flightEnd(origin: Vector3, velocity: Vector3, gun: Gun): Vector3
+	return Ballistics.at(origin, velocity, gun.bulletDrop, Ballistics.life(gun))
+end
+
 -- Damage after `distance` studs of flight: all of it up close, falling in a
 -- straight line to half at the gun's range, and half from there on.
 function Ballistics.damage(gun: Gun, distance: number): number

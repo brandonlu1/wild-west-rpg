@@ -15,7 +15,8 @@
 	  2. finds what that ray lands on (its own raycast, against hitboxes and
 	     the world)
 	  3. starts a bullet from the shooter's muzzle toward that point
-	     (Projectiles), and tells the other clients to draw it (Results "shot")
+	     (Projectiles), and tells the other clients within reach of its
+	     path to draw it (Results "shot", Net.toNear)
 	The server never takes a hit or a gun from the client: only where it was
 	aiming. The client's own spread is trusted for now (it picks the direction).
 	The Body tree's Focus and Steady Aim only ever narrow it on the device, so
@@ -34,8 +35,8 @@
 	Exactly `pellets` directions (`signature.pellets` for the signature),
 	each within the gun's hip spread of the look (plus a little). Each pellet
 	then flies like a pistol bullet from the gun's own muzzle (Tables.Guns
-	`muzzle`, root space), and the other clients draw it (Results "shot" with
-	`pellets`).
+	`muzzle`, root space), and the other clients within reach draw it
+	(Results "shot" with `pellets`).
 
 	To build:
 	  [ ] Roll the spread on the server
@@ -147,7 +148,8 @@ local function onPistolFire(player: Player, book: Loadout.Book, character: Model
 	local gun = Guns[book.pistol.gun :: string]
 	local aim, walls = shotParams(character)
 	local from, velocities = fly(player, aim, walls, gun, origin, { direction }, muzzleOf(root, gun, walls))
-	Net.toAllExcept("Results", player, {
+	local path = { at = from, to = Ballistics.flightEnd(from, velocities[1], gun), except = player }
+	Net.toNear("Results", path, {
 		kind = "shot",
 		origin = from,
 		velocity = velocities[1],
@@ -204,7 +206,9 @@ local function onLongFire(
 	if signature and count > spec.pellets then
 		size *= 1.35
 	end
-	Net.toAllExcept("Results", player, {
+	-- The pellets fly within a few degrees of each other: the first one's path stands for all.
+	local path = { at = barrel, to = Ballistics.flightEnd(barrel, velocities[1], gun), except = player }
+	Net.toNear("Results", path, {
 		kind = "shot",
 		gun = spec.key,
 		origin = barrel,

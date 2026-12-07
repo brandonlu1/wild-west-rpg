@@ -8,14 +8,21 @@
 	  Net.onInvoke(name, fn(player, ...))  answer a client's RemoteFunction call; flood-limited.
 	                                       A limited call returns nil, so clients treat nil as "refused".
 	  Net.toPlayer(name, player, ...)      send to one player
-	  Net.toAll(name, ...)                 send to everyone
-	  Net.toAllExcept(name, player, ...)   send to everyone but one player
+	  Net.toAll(name, ...)                 send to everyone (not a remote marked onlyNear)
+	  Net.toNear(name, near, ...)          send to the players within reach of a point or a
+	                                       path (Net/Reach), plus near.also, minus near.except
 
 	Client
 	  Net.setup()                          wait for the server's remotes
 	  Net.listen(name, fn(...))            handle a server event
 	  Net.send(name, ...)                  send an event to the server
 	  Net.invoke(name, ...)                call a RemoteFunction and wait for the answer
+
+	Reach (Net.toNear) is MIN_REACH, or the place's streaming radius when
+	StreamingEnabled is on and that is larger: a device past the radius may
+	still hold parts streamed in earlier, so a small radius is no limit on
+	what it can see. A player is measured from their ReplicationFocus if one
+	is set, else their character's root, the spots Roblox streams around.
 
 	The flood limit only stops spam. Every handler still checks its own
 	arguments: types, ranges, and whether this player may do it at all.
@@ -30,7 +37,9 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
+local Reach = require(script.Reach)
 local Remotes = require(script.Remotes)
 
 local FOLDER_NAME = "Remotes"
@@ -39,6 +48,9 @@ local CLASS_FOR_KIND = {
 	Unreliable = "UnreliableRemoteEvent",
 	Function = "RemoteFunction",
 }
+
+-- Studs (Roblox's default streaming radius): a tracer farther off is under a pixel wide.
+local MIN_REACH = 1024
 
 local Net = {}
 Net.Remotes = Remotes
@@ -57,6 +69,8 @@ end
 local isServer = RunService:IsServer()
 local ready = false
 local instances: { [string]: any } = {}
+local reach = MIN_REACH -- studs an event reaches players from (Net.toNear); set in setup
+local audience: { Player } = {} -- Net.toNear's recipients, reused for every send
 
 -- Flood limit: one bucket of tokens per player per remote, refilled at
 -- perMinute / 60 tokens a second, holding at most a tenth of a minute's worth.
@@ -128,6 +142,9 @@ function Net.setup()
 			instances[name] = remote
 		end
 		folder.Parent = ReplicatedStorage
+		if Workspace.StreamingEnabled then
+			reach = math.max(Workspace.StreamingTargetRadius, MIN_REACH)
+		end
 		Players.PlayerRemoving:Connect(function(player)
 			buckets[player] = nil
 		end)
@@ -178,18 +195,47 @@ end
 
 function Net.toAll(name: string, ...: any)
 	assert(isServer, "Net.toAll is server only")
-	assert(specFor(name).from ~= "client", `Net: {name} is sent by clients, not by the server`)
+	local spec = specFor(name)
+	assert(spec.from ~= "client", `Net: {name} is sent by clients, not by the server`)
+	assert(not spec.onlyNear, `Net: {name} is marked onlyNear; send it with Net.toNear`)
 	remoteFor(name):FireAllClients(...)
 end
 
-function Net.toAllExcept(name: string, except: Player, ...: any)
-	assert(isServer, "Net.toAllExcept is server only")
-	assert(specFor(name).from ~= "client", `Net: {name} is sent by clients, not by the server`)
+-- Where a player's device sees from, as Roblox streams around it; nil while
+-- they have neither a focus nor a character.
+local function focusOf(player: Player): Vector3?
+	local focus = player.ReplicationFocus
+	if focus and focus:IsA("PVInstance") then
+		return (focus :: PVInstance):GetPivot().Position
+	end
+	local character = player.Character
+	local root = character and character.PrimaryPart
+	return if root then root.Position else nil
+end
+
+function Net.toNear(name: string, near: Reach.Near, ...: any)
+	assert(isServer, "Net.toNear is server only")
+	-- error() rather than assert: this runs for every shot, and assert builds its message every time.
+	if specFor(name).from == "client" then
+		error(`Net: {name} is sent by clients, not by the server`, 2)
+	end
+	if typeof(near.at) ~= "Vector3" or (near.to ~= nil and typeof(near.to) ~= "Vector3") then
+		error(`Net.toNear: {name} needs near.at (and near.to, if given) as a Vector3`, 2)
+	end
 	local remote = remoteFor(name)
-	for _, player in Players:GetPlayers() do
-		if player ~= except then
-			remote:FireClient(player, ...)
+	local players = Players:GetPlayers()
+	table.clear(audience)
+	for _, player in players do
+		if Reach.includes(near, player, focusOf(player), reach) then
+			table.insert(audience, player)
 		end
+	end
+	if #audience == #players then
+		remote:FireAllClients(...) -- everyone is in reach: one send
+		return
+	end
+	for _, player in audience do
+		remote:FireClient(player, ...)
 	end
 end
 

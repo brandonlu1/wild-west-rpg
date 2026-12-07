@@ -88,7 +88,8 @@ Names must be unique on each side. A `Needs` loop or a missing name stops the
 server with a message naming the chain.
 
 Remotes: add one to `Shared/Net/Remotes.luau`, then use `Net.on` / `Net.toAll`
-(server) or `Net.send` / `Net.listen` (client). Client sends are flood-limited per
+(server; `Net.toNear` for something that happens at a place in the world, sent
+only to the players within reach) or `Net.send` / `Net.listen` (client). Client sends are flood-limited per
 player; handlers still check their own arguments.
 
 ## Tests

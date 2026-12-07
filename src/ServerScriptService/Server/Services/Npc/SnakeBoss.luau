@@ -1333,7 +1333,7 @@ local function slither(npc: Npc, steer: Vector3, speed: number, dt: number)
 end
 
 -- One real bullet from `origin` at `velocity` (Server Projectiles), drawn
--- by every device (EffectsHud, Results "shot").
+-- by every device within reach of its path (EffectsHud, Results "shot").
 local function shoot(npc: Npc, origin: Vector3, velocity: Vector3, gun)
 	-- Through every character's body parts (the hitboxes stand in for
 	-- those) and through its own hitboxes; High Noon's rocks stop it.
@@ -1349,7 +1349,7 @@ local function shoot(npc: Npc, origin: Vector3, velocity: Vector3, gun)
 		group = services.PlayerHitboxes.BULLET_GROUP,
 		skip = skip,
 	})
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = origin, to = Ballistics.flightEnd(origin, velocity, gun) }, {
 		kind = "shot",
 		origin = origin,
 		velocity = velocity,
@@ -1359,10 +1359,10 @@ local function shoot(npc: Npc, origin: Vector3, velocity: Vector3, gun)
 	})
 end
 
--- A bullet every device draws and nothing more (Cloudburst's, into the sky
+-- A bullet the devices within reach draw and nothing more (Cloudburst's, into the sky
 -- and coming down); `flash` false: no muzzle flash where it starts.
 local function tracer(npc: Npc, origin: Vector3, velocity: Vector3, gun, flash: boolean)
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = origin, to = Ballistics.flightEnd(origin, velocity, gun) }, {
 		kind = "shot",
 		origin = origin,
 		velocity = velocity,
