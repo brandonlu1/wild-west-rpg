@@ -89,6 +89,11 @@ local function shotParams(character: Model): (RaycastParams, RaycastParams)
 			table.insert(skip, folder)
 		end
 	end
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(skip, other.Character) -- one body never shields another
+		end
+	end
 	local walls = RaycastParams.new()
 	walls.FilterType = Enum.RaycastFilterType.Exclude
 	walls.FilterDescendantsInstances = skip
