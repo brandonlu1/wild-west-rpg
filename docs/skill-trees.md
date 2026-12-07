@@ -66,7 +66,7 @@ their `Humanoid.MaxHealth`:
   (`Config.Energy.recover`), the slide's cooldown.
 
 **Not built yet:**
-- [x] Body stats in movement, health and aim, plus +2 max health a level (T21; see Body stats below)
+- [x] Body stats in movement, health and aim, plus +2 max health a level (T21; see Body stats above)
 - [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
 - [ ] Mining tree effects in Mining; the trades' XP and effects once crafting exists
 - [ ] The stations' art; the tailor's table and doctor's counter; the bench's Work tab (crafting)

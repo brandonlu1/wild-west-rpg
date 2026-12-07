@@ -29,6 +29,12 @@ local Energy = require(script.Parent.Energy)
 
 local Roll = {}
 
+-- Seconds from one roll start to the next for this character: Footwork ranks
+-- shorten it, but never below the clip's own length, so one can't restart mid-move.
+function Roll.cooldown(character: Model): number
+	return math.max(Config.Roll.cooldown * BodyStats.cooldownScale(character), Config.Roll.animSeconds)
+end
+
 -- Rolling starts only from the ground.
 local ALLOWED = {
 	[Enum.HumanoidStateType.Running] = true,
@@ -76,7 +82,7 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 
 	local started = Roll.startedAt(character)
 	if held and not wasHeld and not blocked then
-		local ready = started == nil or now - started >= Config.Roll.cooldown * BodyStats.cooldownScale(character) -- Footwork ranks
+		local ready = started == nil or now - started >= Roll.cooldown(character)
 		-- It costs Config.Energy.roll, paid as it starts; with less it doesn't start.
 		if ready and ALLOWED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.roll) then
 			local direction = flat(humanoid.MoveDirection) or flat(rig.root.CFrame.LookVector)

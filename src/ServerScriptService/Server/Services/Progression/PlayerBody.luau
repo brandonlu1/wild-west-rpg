@@ -74,7 +74,10 @@ end
 
 local function watch(player: Player)
 	player.CharacterAdded:Connect(function(character)
-		character:WaitForChild("Humanoid", HUMANOID_WAIT)
+		if character:WaitForChild("Humanoid", HUMANOID_WAIT) == nil then
+			warn(`[PlayerBody] {player.Name}'s character has no Humanoid after {HUMANOID_WAIT} s; body not applied`)
+			return
+		end
 		refresh(player)
 	end)
 	if player.Character then
@@ -84,7 +87,8 @@ end
 
 function PlayerBody.init(registry)
 	services = registry
-	-- Registered after Experience, Skills and Inventory (Needs), so their saves are in by now.
+	-- After Experience's and Skills' load hooks (both register in init, before this one).
+	-- Inventory registers its hook in start, so the gear arrives through Inventory.onChanged.
 	services.Saves.onLoaded(function(player)
 		refresh(player)
 	end)

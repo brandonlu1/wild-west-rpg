@@ -89,7 +89,7 @@ function Momentum.step(rig: any, dt: number, carried: Vector3?): Vector3?
 
 	if carried then
 		-- Another move has the body. Whatever follows starts from its speed.
-		pace = math.min(carried.Magnitude, M.maxCarry)
+		pace = math.min(carried.Magnitude, M.maxCarry * BodyStats.runScale(character)) -- Speed ranks keep their run
 	elseif Stun.isOn(character) then
 		pace = 0
 	else

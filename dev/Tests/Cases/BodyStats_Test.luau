@@ -98,6 +98,17 @@ return function(t)
 		expect.equal(Movement.Energy.get(character), Config.Energy.max)
 	end)
 
+	t.test("Footwork shortens dash and roll cooldowns, never below the move's own clip", function()
+		local character = Instance.new("Model")
+		expect.equal(Movement.Dash.cooldown(character), Config.Dash.cooldown)
+		character:SetAttribute("BodyCooldown", 0.76)
+		expect.near(Movement.Dash.cooldown(character), Config.Dash.cooldown * 0.76, 1e-9)
+		expect.near(Movement.Roll.cooldown(character), Config.Roll.cooldown * 0.76, 1e-9)
+		character:SetAttribute("BodyCooldown", 0.25) -- a retune gone too far
+		expect.equal(Movement.Roll.cooldown(character), math.max(Config.Roll.cooldown * 0.25, Config.Roll.animSeconds))
+		expect.truthy(Movement.Roll.cooldown(character) >= Config.Roll.animSeconds)
+	end)
+
 	t.test("Speed quickens the run but not the walk", function()
 		local character = Instance.new("Model")
 		character:SetAttribute("BodyRun", 1.09)

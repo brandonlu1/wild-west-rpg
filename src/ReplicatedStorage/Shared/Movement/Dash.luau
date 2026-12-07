@@ -1,6 +1,7 @@
 --!strict
 --[[
-	Dash: a quick burst in any direction every Config.Dash.cooldown seconds.
+	Dash: a quick burst in any direction every Dash.cooldown(character) seconds
+	(Config.Dash.cooldown, shortened by Footwork ranks).
 	No invincibility, so PvP stays readable (Tools and weapons page).
 
 	Runs inside the simulation on the server and the predicting client. State
@@ -18,6 +19,12 @@ local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
 
 local Dash = {}
+
+-- Seconds from one dash start to the next for this character: Footwork ranks
+-- shorten it, but never below the clip's own length, so one can't restart mid-move.
+function Dash.cooldown(character: Model): number
+	return math.max(Config.Dash.cooldown * BodyStats.cooldownScale(character), Config.Dash.animSeconds)
+end
 
 local BLOCKED = {
 	[Enum.HumanoidStateType.Dead] = true,
@@ -62,7 +69,7 @@ function Dash.step(rig: any, now: number, blocked: boolean): Vector3?
 
 	local started = Dash.startedAt(character)
 	if held and not wasHeld and not blocked then
-		local ready = started == nil or now - started >= Config.Dash.cooldown * BodyStats.cooldownScale(character) -- Footwork ranks
+		local ready = started == nil or now - started >= Dash.cooldown(character)
 		-- (Humanoid.Health has no simulation access; the Dead state covers it.)
 		-- It costs Config.Energy.dash, paid as it starts; with less it doesn't start.
 		if ready and not BLOCKED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.dash) then
