@@ -91,6 +91,9 @@ function SkillRules.points(build: Build, pool: Pool, levels: Levels): (number, n
 	return total, spent, total - spent
 end
 
+-- What gateProblem answers: a skill held back by these is locked, not just unaffordable.
+SkillRules.GATE_PROBLEMS = { ["level too low"] = true, ["needs a skill"] = true, ["branch points"] = true }
+
 -- Why `node` couldn't be held with the build as it is (nil: it can).
 local function gateProblem(build: Build, node: Node, levels: Levels): string?
 	if (levels[poolOf(node)] or 1) < node.level then
@@ -327,8 +330,10 @@ function SkillRules.repair(raw: any, levels: Levels): (Build, { string })
 		end
 	end
 	for id, on in if type(raw.milestones) == "table" then raw.milestones else {} do
-		if type(id) == "string" and on == true then
+		if table.find(SkillTrees.MILESTONES, id) and on == true then
 			build.milestones[id] = true
+		else
+			table.insert(fixes, `unknown milestone {tostring(id)} dropped`)
 		end
 	end
 	build.freeRespecUsed = raw.freeRespecUsed == true

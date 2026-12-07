@@ -1,8 +1,9 @@
 --!strict
 --[[
 	Draw: the small drawing bits the station screens share (boxes, strokes,
-	text, lines, brass studs), in pixels from the Ui Tokens. A private part
-	of StationScreens; the HUD's trade badge uses it through Glyphs.
+	text, lists, padding, lines), in pixels from the Ui Tokens. Chrome with a
+	Skin row (panel, button, well, key cap) is painted with Ui.Face instead.
+	A private part of StationScreens; the HUD's trade badge uses it through Glyphs.
 ]]
 
 local Ui = require(script:FindFirstAncestor("Client").Ui)
@@ -18,6 +19,7 @@ Draw.LOCKED_TEXT = Color3.fromHex("E9DCC2")
 Draw.GRID = Color3.fromHex("B9A77F")
 Draw.LAMP = Color3.fromHex("FFF3C4")
 
+-- A frame at (x, y) of w by h; transparent when no colour is given.
 function Draw.box(parent: Instance, name: string, x: number, y: number, w: number, h: number, colour: Color3?, z: number?): Frame
 	local f = Instance.new("Frame")
 	f.Name = name
@@ -40,10 +42,31 @@ function Draw.stroke(gui: GuiObject, colour: Color3, thickness: number): UIStrok
 	return s
 end
 
+-- Rounded by px, or round when px is nil.
 function Draw.corner(gui: GuiObject, px: number?)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = if px then UDim.new(0, px) else UDim.new(0.5, 0)
 	c.Parent = gui
+end
+
+function Draw.pad(gui: GuiObject, x: number, y: number)
+	local p = Instance.new("UIPadding")
+	p.PaddingLeft = UDim.new(0, x)
+	p.PaddingRight = UDim.new(0, x)
+	p.PaddingTop = UDim.new(0, y)
+	p.PaddingBottom = UDim.new(0, y)
+	p.Parent = gui
+end
+
+function Draw.list(parent: Instance, horizontal: boolean, gap: number, align: Enum.HorizontalAlignment?, valign: Enum.VerticalAlignment?): UIListLayout
+	local l = Instance.new("UIListLayout")
+	l.FillDirection = if horizontal then Enum.FillDirection.Horizontal else Enum.FillDirection.Vertical
+	l.Padding = UDim.new(0, gap)
+	l.SortOrder = Enum.SortOrder.LayoutOrder
+	l.HorizontalAlignment = align or Enum.HorizontalAlignment.Left
+	l.VerticalAlignment = valign or Enum.VerticalAlignment.Top
+	l.Parent = parent
+	return l
 end
 
 function Draw.text(parent: Instance, name: string, text: string, font: Font, size: number, colour: Color3, z: number?): TextLabel
@@ -61,17 +84,12 @@ function Draw.text(parent: Instance, name: string, text: string, font: Font, siz
 	return l
 end
 
--- A text label that sizes itself to its text, padded.
-function Draw.tag(parent: Instance, name: string, text: string, font: Font, size: number, colour: Color3, z: number?): TextLabel
+-- A text label that sizes itself to its text, padded (5 by 2 unless given).
+function Draw.tag(parent: Instance, name: string, text: string, font: Font, size: number, colour: Color3, z: number?, padX: number?, padY: number?): TextLabel
 	local l = Draw.text(parent, name, text, font, size, colour, z)
 	l.AutomaticSize = Enum.AutomaticSize.XY
 	l.Size = UDim2.new()
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 5)
-	pad.PaddingRight = UDim.new(0, 5)
-	pad.PaddingTop = UDim.new(0, 2)
-	pad.PaddingBottom = UDim.new(0, 2)
-	pad.Parent = l
+	Draw.pad(l, padX or 5, padY or 2)
 	return l
 end
 
@@ -99,27 +117,6 @@ function Draw.line(parent: Instance, a: Vector2, b: Vector2, thickness: number, 
 		piece(at, math.min(at + dash.X, length))
 		at += dash.X + dash.Y
 	end
-end
-
--- The brass diamonds on a panel's four corners.
-function Draw.studs(parent: GuiObject, z: number)
-	local size = Ui.Tokens.size.stud
-	for _, corner in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1) } do
-		local stud = Draw.box(parent, "Stud", 0, 0, size, size, Draw.C.brass, z)
-		stud.AnchorPoint = Vector2.new(0.5, 0.5)
-		stud.Position = UDim2.fromScale(corner.X, corner.Y)
-		stud.Rotation = 45
-		Draw.stroke(stud, Draw.C.ink, 1)
-	end
-end
-
--- A flat drop shadow behind a box (the house style: ink, offset, no blur).
-function Draw.shadow(box: GuiObject, offset: number, transparency: number)
-	local s = Draw.box(box.Parent :: Instance, box.Name .. "Shadow", 0, 0, 0, 0, Draw.C.ink, box.ZIndex - 1)
-	s.AnchorPoint = box.AnchorPoint
-	s.Position = box.Position + UDim2.fromOffset(offset, offset)
-	s.Size = box.Size
-	s.BackgroundTransparency = transparency
 end
 
 return Draw

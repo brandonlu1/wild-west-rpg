@@ -13,12 +13,11 @@
 	profession (repairAll drops the old single Crafting entry).
 
 	Working: the profession a player is working right now. markWorking
-	(Mining on every swing, Stations when a screen opens) sets the Player
-	attribute Working and sends the HUD bit "Working" (badge: name, level,
-	XP), which the level badge swaps to; XP gained while working updates
-	it. Both clear WORK_LINGER seconds later unless the player is still at
-	that station. The HUD swaps back by itself when a gun is drawn or the
-	player is hit, until the next swing.
+	(Mining on every swing, Stations when a screen opens) sends the HUD bit
+	"Working" (badge: name, level, XP), which the level badge swaps to; XP
+	gained while working updates it. It clears WORK_LINGER seconds later
+	unless the player is still at that station. The HUD swaps back by itself
+	when a gun is drawn or the player is hit, until the next swing.
 
 	  Professions.award(player, id, amount)   -> levels gained, or nil, "not loaded"
 	  Professions.level(player, id)           -> the level, or nil until the save is in
@@ -46,7 +45,6 @@ local Professions = {}
 Professions.Needs = { "Saves", "UiBridge" }
 
 local SECTION = "professions"
-local WORKING = "Working" -- the Player attribute naming the profession being worked
 local BADGE = "Working" -- the HUD bit the level badge swaps to (Shared/Screens/Hud)
 local CHECK_EVERY = 1 -- seconds between checks that clear Working
 
@@ -145,9 +143,6 @@ function Professions.markWorking(player: Player, id: string)
 	else
 		working[player] = { id = id, untilAt = os.clock() + ProfessionsTable.WORK_LINGER }
 	end
-	if player:GetAttribute(WORKING) ~= id then
-		player:SetAttribute(WORKING, id)
-	end
 	-- Every time, not only on a change: the HUD drops the badge on a hit or a drawn gun.
 	showBadge(player, id)
 end
@@ -161,7 +156,6 @@ local function clearIdle()
 	for player, entry in working do
 		if now > entry.untilAt and not Professions.atStation(player, entry.id) then
 			working[player] = nil
-			player:SetAttribute(WORKING, nil)
 			services.UiBridge.close(player, BADGE)
 		end
 	end

@@ -38,10 +38,11 @@
 	  ScreenController.claimHud(id, paint(data?, isSample))  a real HUD piece
 	      (Hud) draws this hud bit instead of the placeholder box: paint gets
 	      the server's data (in Studio the sample until data comes), nil to hide
-	  ScreenController.claimScreen(id, view)  a real screen controller draws
-	      this screen instead of the placeholder panel: view.show(data, isSample)
-	      on open and on new data, view.hide() on close; view.root is its frame.
-	      Still one screen at a time, and closing sends the closeIntent.
+	  ScreenController.claimScreen(id, view) -> ScreenGui  a real screen
+	      controller draws this screen instead of the placeholder panel, into the
+	      screen layer it gets back: view.show(data, isSample) on open and on new
+	      data, view.hide() on close. Still one screen at a time, and closing
+	      sends the closeIntent.
 	  ScreenController.dismiss(id)  the player closed a claimed screen (its X,
 	      Back): closes it and tells the server, as a panel's X does
 	  ScreenController.toggleSatchel(tab?)  the Satchel button (Hud)
@@ -110,8 +111,9 @@ local WORDS = {
 	["client error"] = "Something broke on this device.",
 }
 
-export type ScreenView = { root: GuiObject, show: (data: any, isSample: boolean) -> (), hide: () -> () }
-type Entry = { spec: any, root: GuiObject, panel: any?, body: any?, view: ScreenView? }
+export type ScreenView = { show: (data: any, isSample: boolean) -> (), hide: () -> () }
+-- root: the placeholder's frame or hud box; a claimed screen (view) has its own controller's
+type Entry = { spec: any, root: GuiObject?, panel: any?, body: any?, view: ScreenView? }
 
 local controllers: any -- every other controller, by name (set in init)
 local localPlayer = Players.LocalPlayer
@@ -421,11 +423,12 @@ function draw(entry: Entry)
 	end
 	local data, isSample = current(entry.spec)
 	local panel = entry.panel
-	local title = if panel then panel.title else entry.root:FindFirstChild("Title")
+	local root = entry.root :: GuiObject
+	local title = if panel then panel.title else root:FindFirstChild("Title")
 	if title and title:IsA("TextLabel") then
 		title.Text = string.upper(entry.spec.title .. (if isSample then " (sample)" else ""))
 	end
-	entry.body = Render.body(if panel then panel.content else entry.root, entry.spec, data, {
+	entry.body = Render.body(if panel then panel.content else root, entry.spec, data, {
 		compact = panel == nil,
 		keep = keep,
 		devNote = if panel and isDev then `Opens: {entry.spec.opens}. Doc: {entry.spec.doc or "-"}` else nil,
@@ -522,7 +525,8 @@ function closeSurface(id: string, tell: boolean)
 	if entry.view then
 		entry.view.hide()
 	else
-		entry.root:Destroy()
+		local root = entry.root :: GuiObject
+		root:Destroy()
 	end
 	local closeIntent = entry.spec.closeIntent
 	if tell and closeIntent then
@@ -636,7 +640,7 @@ local function openSurface(spec: any)
 		if entry then
 			draw(entry)
 		elseif view then
-			entry = { spec = spec, root = view.root, view = view }
+			entry = { spec = spec, view = view }
 			shown[spec.id] = entry
 			draw(entry)
 		else
@@ -710,7 +714,8 @@ function ScreenController.claimHud(id: string, paint: (any, boolean) -> ())
 	local entry = shown[id]
 	if entry then
 		shown[id] = nil
-		entry.root:Destroy()
+		local root = entry.root :: GuiObject
+		root:Destroy()
 	end
 	if dataOf[id] ~= nil then
 		show(dataOf[id], false)
@@ -721,11 +726,12 @@ function ScreenController.claimHud(id: string, paint: (any, boolean) -> ())
 	end
 end
 
-function ScreenController.claimScreen(id: string, view: ScreenView)
+function ScreenController.claimScreen(id: string, view: ScreenView): ScreenGui
 	local spec = Screens.get(id)
 	assert(spec and spec.group == "screen", `ScreenController: '{id}' isn't a screen`)
 	assert(shown[id] == nil, `ScreenController: '{id}' is claimed while open`)
 	screenViews[id] = view
+	return screenGui
 end
 
 function ScreenController.dismiss(id: string)

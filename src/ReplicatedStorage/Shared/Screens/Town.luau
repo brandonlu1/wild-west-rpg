@@ -14,6 +14,24 @@ local act, list, stat, text, note, input, bar = Make.act, Make.list, Make.stat, 
 local S, N = Make.S, Make.N
 
 -- the five timing minigames share one plain shape: a progress bar and a tap
+-- a trade station: its trade's badge, points and tree; skills rows are { skill, rank, problem }
+-- where problem is why one more rank can't be learned
+local function station(id: string, title: string, trade: string, doc: string, sample: { [string]: any }): any
+	return Make.screen({
+		id = id,
+		title = title,
+		doc = doc,
+		blocks = {
+			stat("level", trade),
+			bar("xp", "xpMax", "XP"),
+			stat("points", "Points"),
+			list("skills", "Skills", { "skill", "rank" }, { act(`{id}.Learn`, "Learn", { skill = S }) }),
+		},
+		closeIntent = `{id}.Close`,
+		sample = sample,
+	})
+end
+
 local function minigame(id: string, title: string, doc: string, task: string): any
 	return Make.screen({
 		id = id,
@@ -625,61 +643,36 @@ return {
 		sample = { recipes = { { recipe = "StarsteelRounds", name = "Starsteel rounds", needs = "1 shard, 5 silver ore", makes = "12 rounds" } } },
 	}),
 	-- The trade stations (Server Stations; drawn by StationScreens, laid out in TradeLayouts).
-	-- skills rows: { skill, rank, problem } where problem is why one more rank can't be learned.
-	Make.screen({
-		id = "ClaimBoard",
-		title = "Claim board",
-		doc = "Trade Screens Mock: Mining's tree as a mine shaft; points spend only here",
-		blocks = {
-			stat("level", "Mining"),
-			bar("xp", "xpMax", "XP"),
-			stat("points", "Points"),
-			list("skills", "Skills", { "skill", "rank" }, { act("ClaimBoard.Learn", "Learn", { skill = S }) }),
-		},
-		closeIntent = "ClaimBoard.Close",
-		sample = {
-			trade = "mining",
-			level = 7,
-			xp = 434,
-			xpMax = 700,
-			points = 3,
-			skills = {
-				{ skill = "SureSwing", rank = 2 },
-				{ skill = "RichSeams", rank = 1 },
-				{ skill = "ProspectorsEye", rank = 0 },
-				{ skill = "PanMaster", rank = 0 },
-				{ skill = "HardRock", rank = 0, problem = "level too low" },
-				{ skill = "LuckyStrike", rank = 0, problem = "level too low" },
-				{ skill = "Blasting", rank = 0, problem = "level too low" },
-			},
+	station("ClaimBoard", "Claim board", "Mining", "Trade Screens Mock: Mining's tree as a mine shaft; points spend only here", {
+		trade = "mining",
+		level = 7,
+		xp = 434,
+		xpMax = 700,
+		points = 3,
+		skills = {
+			{ skill = "SureSwing", rank = 2 },
+			{ skill = "RichSeams", rank = 1 },
+			{ skill = "ProspectorsEye", rank = 0 },
+			{ skill = "PanMaster", rank = 0 },
+			{ skill = "HardRock", rank = 0, problem = "level too low" },
+			{ skill = "LuckyStrike", rank = 0, problem = "level too low" },
+			{ skill = "Blasting", rank = 0, problem = "level too low" },
 		},
 	}),
-	Make.screen({
-		id = "GunsmithBench",
-		title = "Gunsmith's bench",
-		doc = "Trade Screens Mock: Work and Skills tabs; Gunsmithing's tree as a blueprint; points spend only here",
-		blocks = {
-			stat("level", "Gunsmithing"),
-			bar("xp", "xpMax", "XP"),
-			stat("points", "Points"),
-			list("skills", "Skills", { "skill", "rank" }, { act("GunsmithBench.Learn", "Learn", { skill = S }) }),
-		},
-		closeIntent = "GunsmithBench.Close",
-		sample = {
-			trade = "gunsmithing",
-			level = 4,
-			xp = 120,
-			xpMax = 400,
-			points = 1,
-			skills = {
-				{ skill = "GunPartsI", rank = 1 },
-				{ skill = "ThriftyBench", rank = 1 },
-				{ skill = "QuickBench", rank = 0 },
-				{ skill = "FineGuns", rank = 0, problem = "level too low" },
-				{ skill = "GunPartsII", rank = 0, problem = "level too low" },
-				{ skill = "Engraving", rank = 0, problem = "level too low" },
-				{ skill = "GunPartsIII", rank = 0, problem = "level too low" },
-			},
+	station("GunsmithBench", "Gunsmith's bench", "Gunsmithing", "Trade Screens Mock: Work and Skills tabs; Gunsmithing's tree as a blueprint; points spend only here", {
+		trade = "gunsmithing",
+		level = 4,
+		xp = 120,
+		xpMax = 400,
+		points = 1,
+		skills = {
+			{ skill = "GunPartsI", rank = 1 },
+			{ skill = "ThriftyBench", rank = 1 },
+			{ skill = "QuickBench", rank = 0 },
+			{ skill = "FineGuns", rank = 0, problem = "level too low" },
+			{ skill = "GunPartsII", rank = 0, problem = "level too low" },
+			{ skill = "Engraving", rank = 0, problem = "level too low" },
+			{ skill = "GunPartsIII", rank = 0, problem = "level too low" },
 		},
 	}),
 	Make.screen({

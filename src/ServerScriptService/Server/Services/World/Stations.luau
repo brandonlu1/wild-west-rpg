@@ -6,8 +6,7 @@
 	bench beside the gunsmith (Gunsmithing). Each has a prompt (G, or the
 	D-pad right; E is the roll) that opens its screen (Shared/Screens/Town,
 	drawn by the client's StationScreens), where that profession's skill
-	points are spent (Server Skills). A profession's level up shows the
-	"MINING 8" card with the points it has to spend.
+	points are spent (Server Skills).
 
 	Architecture: progression (server side).
 	Flow: prompt -> Stations -> Skills + Professions -> UiBridge.open;
@@ -32,7 +31,9 @@
 	To build:
 	  [ ] The props' art (claim board, gunsmith's bench)
 	  [ ] The bench's Work tab once crafting exists
-	  [ ] Leatherworking's tailor's table and Apothecary's doctor's counter
+	  [ ] Leatherworking's tailor's table and Apothecary's doctor's counter (placeBench
+	      becomes a row per bench: building, tile, prop)
+	  [ ] One shared prompt builder and part builder with TestRack, WeaponStand and Mining
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -46,6 +47,7 @@ local Screens = require(ReplicatedStorage.Shared.Screens)
 local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 local TownGrid = require(ReplicatedStorage.Shared.Tables.TownGrid)
 local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 
 local Stations = {}
 
@@ -56,7 +58,6 @@ local PLACED: { ProfessionsTable.Id } = { "mining", "gunsmithing" }
 local PROMPT_REACH = 8 -- studs; inside Professions.STATION_REACH so the server's check agrees
 local BOARD_OUT = 14 -- studs from the cave mouth's point out along the approach
 local BOARD_ASIDE = 8 -- studs to the side, clear of the tunnel's path
-local GROUND_PROBE = 80 -- studs above the mouth's floor a ground ray starts
 local BENCH_TILE = { col = 1, row = 5 } -- the Gunsmith's ground floor, beside the gunsmith (col 4, row 5)
 local WOOD = Color3.fromHex("8A5A36")
 local DARK_WOOD = Color3.fromHex("5A3A22")
@@ -82,12 +83,10 @@ local function tradeOf(station: Instance): ProfessionsTable.Id?
 	return nil
 end
 
--- The badge (name, level, XP), free points and skill rows; opening also starts the tree's undo window.
-local function viewOf(player: Player, visit: Visit, opening: boolean): { [string]: any }?
+-- The badge (name, level, XP), free points and skill rows.
+local function viewOf(player: Player, visit: Visit): { [string]: any }?
 	local badge = services.Professions.badge(player, visit.trade)
-	local tree = if opening
-		then services.Skills.openStation(player, visit.trade)
-		else services.Skills.stationView(player, visit.trade)
+	local tree = services.Skills.stationView(player, visit.trade)
 	if badge == nil or tree == nil then
 		return nil
 	end
@@ -99,8 +98,8 @@ end
 
 local function refresh(player: Player)
 	local visit = visits[player]
-	local view = visit and viewOf(player, visit, false)
-	if visit and view then
+	local view = visit and viewOf(player, visit)
+	if view then
 		services.UiBridge.set(player, screenOf(visit.trade), view)
 	end
 end
@@ -126,20 +125,26 @@ function Stations.open(player: Player, station: PVInstance): (boolean, string?)
 		return true
 	end
 	local visit = { trade = trade, station = station }
-	local view = viewOf(player, visit, true)
+	local view = viewOf(player, visit)
 	if view == nil then
 		return false, "not loaded"
 	end
 	visits[player] = visit
+	services.Skills.treeOpened(player, trade)
 	services.Professions.markWorking(player, trade)
 	services.UiBridge.open(player, screenOf(trade), view)
 	return true
 end
 
+local function visitFor(player: Player, screen: string): Visit?
+	local visit = visits[player]
+	return if visit and screenOf(visit.trade) == screen then visit else nil
+end
+
 -- The open visit for this screen, if the player is still at it.
 local function visitOn(player: Player, screen: string): Visit?
-	local visit = visits[player]
-	if visit == nil or screenOf(visit.trade) ~= screen then
+	local visit = visitFor(player, screen)
+	if visit == nil then
 		return nil
 	end
 	if not services.Professions.atStation(player, visit.trade) then
@@ -147,13 +152,6 @@ local function visitOn(player: Player, screen: string): Visit?
 		return nil
 	end
 	return visit
-end
-
-local function announceLevel(player: Player, trade: string, level: number)
-	local name = SkillTrees.trees[trade :: SkillTrees.TreeId].name
-	local tree = services.Skills.stationView(player, trade)
-	local free = if tree then tree.points else 0
-	services.UiBridge.moment(player, `{string.upper(name)} {level}`, `{free} {string.lower(name)} point{if free == 1 then "" else "s"} to spend`)
 end
 
 -- Props ---------------------------------------------------------------------
@@ -220,15 +218,6 @@ local function place(model: Model, primary: BasePart, trade: ProfessionsTable.Id
 	model.Parent = holder
 end
 
--- The ground under a point: terrain first, else the height given.
-local function groundAt(x: number, z: number, fromY: number, fallbackY: number): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { Workspace.Terrain }
-	local hit = Workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -2 * GROUND_PROBE, 0), params)
-	return if hit then hit.Position.Y else fallbackY
-end
-
 local function placeClaimBoards(holder: Folder)
 	local caves = Workspace:FindFirstChild("Caves")
 	for key, cave in WorldMap.Caves do
@@ -243,8 +232,7 @@ local function placeClaimBoards(holder: Folder)
 		local out = Vector3.new(first.x - second.x, 0, first.z - second.z).Unit
 		local aside = Vector3.new(-out.Z, 0, out.X)
 		local spot = Vector3.new(cave.mouth.x, 0, cave.mouth.z) + out * BOARD_OUT + aside * BOARD_ASIDE
-		local y = groundAt(spot.X, spot.Z, floorY + GROUND_PROBE, floorY)
-		local at = Vector3.new(spot.X, y, spot.Z)
+		local at = HomeGround.at(spot.X, spot.Z, `the {cave.name} claim board`)
 		-- its papers face out, toward a player walking up to the mouth
 		local model, board = claimBoardProp(CFrame.lookAt(at, at + out))
 		model.Name = `ClaimBoard{key}`
@@ -279,26 +267,23 @@ function Stations.init(registry)
 			return services.Skills.addRank(player, payload.skill)
 		end)
 		services.UiBridge.on(`{screen}.Close`, function(player)
-			if visits[player] and screenOf(visits[player].trade) == screen then
+			if visitFor(player, screen) then
 				endVisit(player, false)
 			end
 			return true
 		end)
 	end
 	services.Skills.onChanged(refresh)
-	services.Professions.onLevelChanged(function(player, trade, level)
-		announceLevel(player, trade, level)
-		refresh(player)
-	end)
+	services.Professions.onLevelChanged(refresh)
 end
 
 local function onPrompt(prompt: ProximityPrompt, player: Player)
 	-- the station is the tagged part the prompt sits on, or the model round it
 	local station: Instance? = prompt.Parent
-	while station and station ~= Workspace and tradeOf(station) == nil do
-		station = station.Parent
+	while station and tradeOf(station) == nil do
+		station = if station.Parent == Workspace then nil else station.Parent
 	end
-	if station == nil or not station:IsA("PVInstance") or tradeOf(station) == nil then
+	if station == nil or not station:IsA("PVInstance") then
 		return
 	end
 	local ok, err = Stations.open(player, station)

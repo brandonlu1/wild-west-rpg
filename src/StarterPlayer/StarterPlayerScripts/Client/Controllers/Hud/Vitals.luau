@@ -63,10 +63,11 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 	Kit.list(row, true, 22, nil, Enum.VerticalAlignment.Center)
 
 	-- The level badge: brass, LVL over the number.
+	local badgeSize = if phone then 44 else 60
 	local badge = Instance.new("Frame")
 	badge.Name = "Level"
 	badge.BackgroundTransparency = 1
-	badge.Size = UDim2.fromOffset(if phone then 44 else 60, if phone then 44 else 60)
+	badge.Size = UDim2.fromOffset(badgeSize, badgeSize)
 	badge.LayoutOrder = 1
 	badge.Visible = false
 	badge.Parent = row
@@ -78,23 +79,12 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 	Kit.label(badgeText, "Tag", F.number, 10, C.ink, 1).Text = "LVL"
 	local levelNumber = Kit.label(badgeText, "Number", F.number, if phone then 18 else 24, C.ink, 2)
 
-	-- The trade face over the badge: the trade's glyph on ink in a sun ring, its name and level below.
-	local badgeSize = if phone then 44 else 60
-	local tradeFace = Instance.new("Frame")
-	tradeFace.Name = "Trade"
+	-- The trade face over the badge: the trade's badge (Glyphs), its name and level hanging below.
+	local tradeFace = Kit.frame(badge, "Trade")
+	tradeFace.AutomaticSize = Enum.AutomaticSize.None
 	tradeFace.Size = UDim2.fromScale(1, 1)
-	tradeFace.BackgroundColor3 = C.ink
-	tradeFace.BorderSizePixel = 0
 	tradeFace.ZIndex = 4
 	tradeFace.Visible = false
-	tradeFace.Parent = badge
-	local round = Instance.new("UICorner")
-	round.CornerRadius = UDim.new(0.5, 0)
-	round.Parent = tradeFace
-	local ring = Instance.new("UIStroke")
-	ring.Color = C.sun
-	ring.Thickness = TRADE_RING
-	ring.Parent = tradeFace
 	local tradeTag = Kit.label(tradeFace, "Tag", F.number, 9, C.textOnInk)
 	tradeTag.AnchorPoint = Vector2.new(0.5, 0.5)
 	tradeTag.Position = UDim2.new(0.5, 0, 1, TRADE_TAG_DROP)
@@ -106,12 +96,9 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 	tagStroke.Thickness = 1.5
 	tagStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	tagStroke.Parent = tradeTag
-	local tagPad = Instance.new("UIPadding")
-	tagPad.PaddingLeft = UDim.new(0, 4)
-	tagPad.PaddingRight = UDim.new(0, 4)
-	tagPad.Parent = tradeTag
-	local tradeGlyph: Frame? = nil
-	local glyphTrade: string? = nil
+	Kit.pad(tradeTag, 4, 0)
+	local tradeBadge: Frame? = nil
+	local badgeTrade: string? = nil
 
 	local bars = Kit.frame(row, "Bars", 2)
 	Kit.list(bars, false, 6)
@@ -161,19 +148,20 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 		local hasXp = xpNow ~= nil and xpMax ~= nil and xpMax > 0
 		xp.root.Visible = hasXp
 		xpTag.Visible = hasXp and tags
-		local word = if trade then string.upper(tostring(trade.name)) .. " XP" else "XP"
+		local tradeWord = if trade then string.upper(tostring(trade.name)) else nil
+		local word = if tradeWord then tradeWord .. " XP" else "XP"
 		if level then
 			levelNumber.Text = tostring(math.floor(level))
 		end
 		if trade and level then
-			tradeTag.Text = `{string.upper(tostring(trade.name))} {math.floor(level)}`
+			tradeTag.Text = `{tradeWord} {math.floor(level)}`
 			local id = tostring(trade.trade)
-			if glyphTrade ~= id then
-				if tradeGlyph then
-					tradeGlyph:Destroy()
+			if badgeTrade ~= id then
+				if tradeBadge then
+					tradeBadge:Destroy()
 				end
-				tradeGlyph = Glyphs.forTrade(id)(tradeFace, math.floor(badgeSize / 2), C.sun, 5)
-				glyphTrade = id
+				tradeBadge = Glyphs.badge(tradeFace, id, badgeSize, TRADE_RING, 4)
+				badgeTrade = id
 			end
 		end
 		if hasXp then

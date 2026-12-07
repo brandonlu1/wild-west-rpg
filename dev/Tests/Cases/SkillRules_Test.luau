@@ -225,17 +225,17 @@ return function(t)
 		expect.equal(#none, 0)
 		local fixed, fixes = SkillRules.repair({
 			ranks = { Jump = 9, Gone = 2, Speed = 1.7, DoubleJump = 1, SteadyHand = 3, FastHands = 3, MarkForDeath = 2, CalledShot = 2, TrickShot = 2, QuickDraw = 2, TwoGunStyle = 1, LastLight = 1 },
-			milestones = { act1 = true, bad = "yes" },
+			milestones = { act1_end = true, bad = "yes", act9 = true },
 			slots = { ["1"] = "DoubleJump", ["2"] = "Speed", ["3"] = "LastLight", ["4"] = 7, ["5"] = "Gone" },
 			freeRespecUsed = true,
 			respecTokens = 0 / 0,
 		}, at(30))
 		expect.deepEqual(fixed.ranks, { Jump = 3, Speed = 1, DoubleJump = 1, SteadyHand = 3, FastHands = 3, MarkForDeath = 2, CalledShot = 2, TrickShot = 2, QuickDraw = 2, TwoGunStyle = 1, LastLight = 1 })
-		expect.deepEqual(fixed.milestones, { act1 = true })
+		expect.deepEqual(fixed.milestones, { act1_end = true }) -- only SkillTrees.MILESTONES
 		expect.deepEqual(fixed.slots, { ["1"] = "DoubleJump", ["3"] = "LastLight" })
 		expect.equal(fixed.freeRespecUsed, true)
 		expect.equal(fixed.respecTokens, 0)
-		expect.equal(#fixes, 6) -- Jump, Gone, Speed, slots 2, 4, 5
+		expect.equal(#fixes, 8) -- Jump, Gone, Speed, slots 2, 4, 5, milestones bad and act9
 	end)
 
 	t.test("repair refunds a tree that breaks its gates, and a pool spent past its points", function()

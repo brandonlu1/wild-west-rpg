@@ -797,18 +797,18 @@ Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. Backend 
 | Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining**, plus the trades **Gunsmithing**, **Leatherworking** and **Apothecary**. Also the levels the loadout slots open at |
 | Rules | `Shared/Progression/SkillRules` | Points, gates, buying and undo, slots, respec and save repair, as plain functions (tests: `SkillRules_Test`) |
 | Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents, the Player attribute `Augments`, and hooks for the systems the skills change |
-| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and the three trades, levels 1 to 20 from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row. Stations are parts or models tagged `ClaimBoard`, `GunsmithBench`, `TailorTable` or `DoctorCounter`; the Player attribute `Working` and the HUD bit `Working` (badge: name, level, XP) name the profession being worked |
-| Stations | `Server/Services/World/Stations`, `Shared/Screens/TradeLayouts`, `Client/Controllers/StationScreens` | Built 2026-12-07 from the approved "Trade Screens Mock" (code only, not played). At start it places a claim board out front of each carved cave mouth and the gunsmith's bench beside the gunsmith (part-built placeholders), each with a prompt (G, or D-pad right). The prompt opens the station's screen: Mining's tree as a mine shaft, the bench's Work and Skills tabs with Gunsmithing's tree as a blueprint. Tap a skill to read it, hold to learn it. Visits work like Vendors' counters. A profession level up shows the "MINING 8" card. The HUD's level badge swaps to the profession being worked (Hud Vitals) until a gun is drawn or the player is hit (tests: `TradeLayouts_Test`) |
+| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and the three trades, levels 1 to 20 from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row. Stations are parts or models tagged `ClaimBoard`, `GunsmithBench`, `TailorTable` or `DoctorCounter`; the HUD bit `Working` (badge: name, level, XP) names the profession being worked |
+| Stations | `Server/Services/World/Stations`, `Shared/Screens/TradeLayouts`, `Client/Controllers/StationScreens` | Built 2026-12-07 from the approved "Trade Screens Mock" (code only, not played). At start it places a claim board out front of each carved cave mouth and the gunsmith's bench beside the gunsmith (part-built placeholders), each with a prompt (G, or D-pad right). The prompt opens the station's screen: Mining's tree as a mine shaft, the bench's Work and Skills tabs with Gunsmithing's tree as a blueprint. Tap a skill to read it, hold to learn it. Visits work like Vendors' counters. A profession level up shows the "MINING 8" card (Skills). The HUD's level badge swaps to the profession being worked (Hud Vitals) until a gun is drawn or the player is hit (tests: `TradeLayouts_Test`) |
 
 Rules it keeps:
 
 - **Points.**
-  - One a player level from level 2, plus up to 3 story milestones, gives 32 at level 30. Combat and Body share this pool.
+  - One a player level from level 2, plus 3 story milestones (`SkillTrees.MILESTONES`; any other id is refused), gives 32 at level 30. Combat and Body share this pool.
   - Mining and each trade get points from their own level (one a level from level 2), spent **only at their station** (within 12 studs of a tagged station in Workspace); a respec refunds anywhere. An old single Crafting entry is dropped (no one could level it). Leatherworking and Apothecary points wait for their stations.
 - **Gates.**
   - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
   - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
-- **Undo.** A rank can be taken back only if it was bought since the Skills tab last opened, and only if no other skill needs it. Anything older needs a respec.
+- **Undo.** A rank can be taken back only within 60 seconds of buying it (timed on the server), only until its tree's screen opens again, and only if no other skill needs it. Anything older needs a respec.
 - **Respec.**
   - Refunds one whole tree and empties the slots that held its nodes.
   - The first respec is free. Later ones each spend a respec token, which the Robux product will grant; it isn't on sale yet.
@@ -829,9 +829,9 @@ services.Skills.grantRespecToken(player)          -- from the respec product's r
 services.Professions.award(player, "mining", 20)  -- levels gained, or nil, "not loaded"
 services.Professions.level(player, "mining")
 services.Professions.atStation(player, "gunsmithing") -- within reach of a tagged bench
-services.Professions.markWorking(player, "mining")    -- the HUD badge swaps (Player attribute Working)
+services.Professions.markWorking(player, "mining")    -- the HUD badge swaps (HUD bit Working)
 services.Skills.stationView(player, "gunsmithing")    -- free points and { skill, rank, problem } rows
-services.Skills.openStation(player, "gunsmithing")    -- the same as the screen opens; starts its undo window
+services.Skills.treeOpened(player, "gunsmithing")     -- a screen showing the tree opened; ends its undo window
 services.Professions.badge(player, "mining")          -- { trade, name, level, xp, xpMax } for the HUD badge
 services.Stations.open(player, station)               -- a tagged station's screen, if the player is at it
 ```
