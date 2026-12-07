@@ -19,8 +19,9 @@
 	and refunds a
 	whole tree: the first is free, later ones spend a respec token (bought
 	with Robux, not on sale yet). Loadout slots open at levels 1, 1, 5 and
-	10; the Robux pass adds one. The Player attribute Augments lists the
-	slotted augments for code on both sides (read it with Progression/Augments).
+	10; the Robux pass adds one. The Player attribute Augments holds the
+	slotted augments as a bit set for code on both sides (read it with
+	Progression/Augments).
 
 	For other services (false, "not loaded" until the save is in):
 	  Skills.statBonus(player, stat)        summed effects of owned stats and passives
@@ -137,7 +138,7 @@ end
 
 -- Everything derived from the build and the open slots: the Augments attribute and listeners.
 local function publish(player: Player, build: SkillRules.Build)
-	local augments = Augments.join(SkillRules.slotted(build, "augment", openSlots(player)))
+	local augments = Augments.setOf(SkillRules.slotted(build, "augment", openSlots(player)))
 	if player:GetAttribute(Augments.ATTRIBUTE) ~= augments then
 		player:SetAttribute(Augments.ATTRIBUTE, augments)
 	end

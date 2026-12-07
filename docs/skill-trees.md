@@ -66,8 +66,10 @@ of their `Humanoid.MaxHealth` and `Armor` attribute:
 - Kept as they were: walking and crouching speed, the winded threshold
   (`Config.Energy.recover`), the slide's cooldown.
 
-**Augments.** Skills lists the slotted ones (open slots only) in the Player
-attribute `Augments`; `Shared/Progression/Augments` owns its format and
+**Augments.** Skills keeps the slotted ones (open slots only) in the Player
+attribute `Augments`, a bit set (a number: under server authority Roblox
+replicates a string attribute only up to 50 characters, and the five ids
+joined are 52); `Shared/Progression/Augments` owns its format and
 `Augments.has(player, id)` reads it on either side (an id that isn't an
 augment errors). Built so far:
 
