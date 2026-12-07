@@ -166,7 +166,7 @@ local function occupantChanged(record: Record)
 		if player then
 			-- The simulation carries stamina on the rider while they ride.
 			character:SetAttribute("RideStamina", record.stamina)
-			character:SetAttribute("RideWinded", record.winded)
+			character:SetAttribute("RideWinded", record.winded or nil)
 			model:SetAttribute("RiderPlayer", player.UserId)
 			-- Roll, pressed in the saddle, asks for a rear (Shared.Movement.Ride counts the presses).
 			record.rearAsk = character:GetAttributeChangedSignal("RideRear"):Connect(function()

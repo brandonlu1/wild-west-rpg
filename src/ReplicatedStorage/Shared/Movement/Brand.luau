@@ -24,15 +24,15 @@
 	it ends. A knock-out ends it at once.
 
 	Runs inside the simulation on the server and the predicting client. State
-	that must survive a rollback is in attributes on the character:
+	that must survive a rollback is in attributes on the character (the press
+	edge is in Presses):
 	  Brand       which Brand it carries (a key in Tables.Brands; set by the server)
-	  BrandHeld   was the Brand input down last frame (to catch the press edge)
 	  BrandStart  time() the current or last use began
 	  BrandFloor  the root's standing height over the ground under it when it
 	              began (it hovers above this; Deadeye kneels at it), so a
 	              use started mid-jump hovers no higher than one from the ground
 	  BrandYaw    the way the body faced when it began, radians
-	  BrandLock   true while this module holds Humanoid.AutoRotate off
+	  BrandLock   true while this module holds Humanoid.AutoRotate off (nil after)
 
 	The body's turn comes straight from the clock (BrandYaw plus the spin
 	rate times the time spent spinning), so the server and the predicting
@@ -44,6 +44,7 @@
 ]]
 
 local Brands = require(script.Parent.Parent.Tables.Brands)
+local Presses = require(script.Parent.Presses)
 local Stun = require(script.Parent.Stun)
 
 local Brand = {}
@@ -226,11 +227,7 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 	local humanoid: Humanoid = rig.humanoid
 	local root: BasePart = rig.root
 
-	local held = rig.brandAction ~= nil and rig.brandAction:GetState() == true
-	local wasHeld = character:GetAttribute("BrandHeld") == true
-	if held ~= wasHeld then
-		character:SetAttribute("BrandHeld", held)
-	end
+	local fresh = Presses.edge(character, "Brand", rig.brandAction)
 
 	local brand = Brand.of(character)
 	if brand == nil then
@@ -238,7 +235,7 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 	end
 
 	-- Stunned: the press waits for the stun to end.
-	local pressed = Stun.press(character, "BrandBuffered", held and not wasHeld, Stun.isOn(character))
+	local pressed = Stun.press(character, "BrandBuffered", fresh, Stun.isOn(character))
 	if
 		pressed
 		and not blocked
@@ -258,7 +255,7 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 		if character:GetAttribute("BrandLock") == true then
 			-- Facing takes it back this same step if the pistols are out.
 			humanoid.AutoRotate = true
-			character:SetAttribute("BrandLock", false)
+			character:SetAttribute("BrandLock", nil)
 		end
 		return nil
 	end

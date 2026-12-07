@@ -20,11 +20,11 @@
 	second roll's start. A roll the cooldown already allows is an ordinary one.
 
 	Runs inside the simulation on the server and the predicting client. State
-	that must survive a rollback is in attributes on the character:
-	  RollHeld     was the roll input down last frame (to catch the press edge)
+	that must survive a rollback is in attributes on the character (the press
+	edge is in Presses):
 	  RollStart    time() the current or last roll began
 	  RollDir      flat unit direction of that roll
-	  RollLock     true while this module holds Humanoid.AutoRotate off
+	  RollLock     true while this module holds Humanoid.AutoRotate off (nil after)
 	  RollChained  true while the current or last roll was a Double Roll's second
 
 	Returns the velocity the shared push should hold this frame, or nil.
@@ -33,6 +33,7 @@
 local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
+local Presses = require(script.Parent.Presses)
 
 local Roll = {}
 
@@ -92,14 +93,10 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
 
-	local held = rig.rollAction ~= nil and rig.rollAction:GetState() == true
-	local wasHeld = character:GetAttribute("RollHeld") == true
-	if held ~= wasHeld then
-		character:SetAttribute("RollHeld", held)
-	end
+	local pressed = Presses.edge(character, "Roll", rig.rollAction)
 
 	local started = Roll.startedAt(character)
-	if held and not wasHeld and not blocked then
+	if pressed and not blocked then
 		local since = if started then now - started else math.huge
 		local ready = since >= Roll.cooldown(character)
 		local chained = not ready and rig.doubleRoll and chainOpen(character, since)
@@ -135,7 +132,7 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 
 	if character:GetAttribute("RollLock") == true then
 		humanoid.AutoRotate = true
-		character:SetAttribute("RollLock", false)
+		character:SetAttribute("RollLock", nil)
 	end
 	return nil
 end

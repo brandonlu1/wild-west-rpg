@@ -248,6 +248,35 @@ fire clips move only the arms, shoulders and head, so they play over the
 walk. Not during a roll or while running. A placeholder revolver (`GunProp`)
 sits in each hand.
 
+## Character attributes (Roblox syncs 64)
+
+Under server authority Roblox syncs an attribute only if it is among the
+first 64 on its instance (and its name, and a string value, are at most 50
+characters). The simulation keeps its state in attributes on the character,
+so it keeps their number down: a device that stops seeing its own `Stunned`
+keeps predicting through the stun and rubber-bands.
+
+- Press edges: whether each input was down at the last step (to tell a fresh
+  press from a held one) is one number, `InputsHeld`, a bit per input
+  (`Movement/Presses`). The pistols' and the long gun's fire, reload and
+  signature share keys but keep bits of their own. nil while nothing is held.
+  The saddle's rear keeps its own `RideRearHeld`: the riding attributes exist
+  only while mounted (the Horses service clears them on dismount).
+- On/off flags (`Sprinting`, `Crouched`, `Sliding`, `SlideLock`, `RollLock`,
+  `BrandLock`, `AimLock`, `Strafe`, `Armed`, `LongOut`, `Aiming`,
+  `LongAiming`, `Winded`, `Coasting`, `RideWinded`, `RideRearHeld`) are true
+  or nil on a player, never false (`Movement/Flags`). Read them with
+  `== true`: the Gunslinger NPCs still write some as false on their own models.
+- Animate's eased aim weights (`Raise`, `Stance`, `LongRaise`, `LongStance`)
+  are nil at rest, and a knock's `KnockAt` and `KnockVel` are cleared once it
+  is over (for a rider, once back on foot).
+- `Util/AttributeBudget` is the one count. The server's `Core/AttributeWatch`
+  watches every player character through it and warns once per character
+  when it reaches `WARN_AT` (56), and once more if it ever passes 64. A new attribute on the character follows
+  the rules above, and the busiest life in `AttributeBudget_Test` (both guns,
+  the Brand, every move, every Body stat, a boss's warp and knock, then a
+  stun on foot or in the saddle) must stay under `WARN_AT`.
+
 ## Long guns (key 2)
 
 The hotbar follows the Inventory's loadout: 1 the sidearm (the pistols, as
