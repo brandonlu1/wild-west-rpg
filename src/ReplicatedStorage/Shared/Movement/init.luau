@@ -146,8 +146,8 @@ local function makePush(root: BasePart): LinearVelocity
 	return push
 end
 
--- The augments are kept on the rig: Augments.has splits the list on each ask,
--- too much for every step. Both sides read the same replicated attribute.
+-- The augments are kept on the rig, read when the attribute changes rather than
+-- every step. Both sides read the same replicated attribute.
 local function readAugments(rig: Rig)
 	rig.doubleJump = Augments.has(rig.player, DoubleJump.ID)
 	rig.doubleRoll = Augments.has(rig.player, Roll.DOUBLE_ROLL_ID)
@@ -210,7 +210,7 @@ local function addRig(player: Player, character: Model)
 		doubleJump = false,
 		doubleRoll = false,
 	}
-	readAugments(rig) -- before the rig steps: it errors on a broken list
+	readAugments(rig) -- before the rig steps: it errors on a broken attribute
 	rigs[player] = rig
 	-- A saddle: Ride drives the horse while seated (Instance.Parent, which
 	-- finding the horse needs, has no simulation access, so it's done here).

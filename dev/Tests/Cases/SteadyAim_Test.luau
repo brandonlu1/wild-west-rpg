@@ -1,7 +1,7 @@
 -- Tests for ReplicatedStorage.Shared.Progression.SteadyAim (the Body tree's
 -- Steady Aim augment: held still while aiming, the spread closes to a pin) and
--- Shared.Progression.Augments (the Player attribute listing slotted augments,
--- read through the real SkillRules and SkillTrees).
+-- Shared.Progression.Augments (the Player attribute holding the slotted augments
+-- as a bit set, read through the real SkillRules and SkillTrees).
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Augments = require(ReplicatedStorage.Shared.Progression.Augments)
@@ -21,6 +21,13 @@ return function(t)
 		}
 	end
 
+	local everyAugment = {}
+	for id, node in SkillTrees.nodes do
+		if node.kind == "augment" then
+			table.insert(everyAugment, id)
+		end
+	end
+
 	t.test("Steady Aim is the Body tree's augment the page names", function()
 		local node = SkillTrees.nodes[SteadyAim.ID]
 		expect.truthy(node)
@@ -28,46 +35,57 @@ return function(t)
 		expect.equal(node.tree, "body")
 	end)
 
-	t.test("an augment is listed only as a whole id", function()
-		expect.equal(Augments.listed("SteadyAim", "SteadyAim"), true)
-		expect.equal(Augments.listed("DoubleJump,SteadyAim", "SteadyAim"), true)
-		expect.equal(Augments.listed("SteadyAim,DoubleJump", "SteadyAim"), true)
-		expect.equal(Augments.listed("DoubleJump,SteadyAim,DoubleRoll", "SteadyAim"), true)
-		expect.equal(Augments.listed("", "SteadyAim"), false)
-		expect.equal(Augments.listed("DoubleJump", "SteadyAim"), false)
-		expect.equal(Augments.listed("SteadyAimer", "SteadyAim"), false)
-		expect.equal(Augments.listed("ReSteadyAim", "SteadyAim"), false)
-		expect.equal(Augments.listed("DoubleRoll", "Roll"), false)
-		expect.equal(Augments.listed("DoubleRoll,Roll", "Roll"), true) -- found past a longer id
-		expect.equal(Augments.listed("DoubleJump", ""), false)
+	t.test("an augment is in the set only when its own bit is", function()
+		local set = Augments.setOf({ "DoubleJump", "SteadyAim" })
+		expect.equal(Augments.has(playerWith(set), "SteadyAim"), true)
+		expect.equal(Augments.has(playerWith(set), "DoubleJump"), true)
+		expect.equal(Augments.has(playerWith(set), "DoubleRoll"), false)
+		expect.equal(Augments.setOf({ "SteadyAim", "SteadyAim" }), Augments.setOf({ "SteadyAim" }))
+	end)
+
+	-- Server authority replicates string attributes only up to 50 characters; the five ids joined were 52.
+	t.test("every augment slotted at once reads back", function()
+		local all = Augments.setOf(everyAugment)
+		for _, id in everyAugment do
+			expect.equal(Augments.has(playerWith(all), id), true)
+		end
 	end)
 
 	t.test("what Skills writes reads back: open slots only", function()
 		local build = SkillRules.fresh()
 		build.slots = { ["1"] = "DoubleJump", ["2"] = "SteadyAim", ["5"] = "DoubleRoll" }
-		local list = Augments.join(SkillRules.slotted(build, "augment", 4))
-		expect.equal(Augments.has(playerWith(list), "SteadyAim"), true)
-		expect.equal(Augments.has(playerWith(list), "DoubleJump"), true)
-		expect.equal(Augments.has(playerWith(list), "DoubleRoll"), false) -- slot 5 without the pass
-		expect.equal(Augments.has(playerWith(Augments.join({})), "SteadyAim"), false)
+		local set = Augments.setOf(SkillRules.slotted(build, "augment", 4))
+		expect.equal(Augments.has(playerWith(set), "SteadyAim"), true)
+		expect.equal(Augments.has(playerWith(set), "DoubleJump"), true)
+		expect.equal(Augments.has(playerWith(set), "DoubleRoll"), false) -- slot 5 without the pass
+		expect.equal(Augments.has(playerWith(Augments.setOf({})), "SteadyAim"), false)
 	end)
 
 	t.test("before the save loads nothing is slotted; a broken attribute fails loudly", function()
 		expect.equal(Augments.has(playerWith(nil), "SteadyAim"), false)
 		local problem = expect.throws(function()
-			Augments.has(playerWith(7), "SteadyAim")
+			Augments.has(playerWith("DoubleJump,SteadyAim"), "SteadyAim") -- the old list format
 		end)
-		expect.truthy(string.find(tostring(problem), "not a list", 1, true))
+		expect.truthy(string.find(tostring(problem), "not a set", 1, true))
+		for _, broken in { 1.5, -1, Augments.setOf(everyAugment) + 1 } do
+			expect.throws(function()
+				Augments.has(playerWith(broken), "SteadyAim")
+			end)
+		end
 	end)
 
 	t.test("asking for an id that isn't an augment fails loudly", function()
 		local problem = expect.throws(function()
-			Augments.has(playerWith("SteadyAim"), "SteadyAIm")
+			Augments.has(playerWith(Augments.setOf({ "SteadyAim" })), "SteadyAIm")
 		end)
 		expect.truthy(string.find(tostring(problem), "not an augment", 1, true))
 		expect.throws(function()
-			Augments.has(playerWith("Focus"), "Focus") -- a stat, never slotted
+			Augments.has(playerWith(0), "Focus") -- a stat, never slotted
 		end)
+		local joined = expect.throws(function()
+			Augments.setOf({ "SteadyAim", "Focus" })
+		end)
+		expect.truthy(string.find(tostring(joined), "not an augment", 1, true))
 	end)
 
 	t.test("still means on the ground and no faster than standing", function()
