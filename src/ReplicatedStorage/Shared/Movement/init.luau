@@ -187,7 +187,7 @@ local function addRig(player: Player, character: Model)
 		return
 	end
 
-	rigs[player] = {
+	local rig: Rig = {
 		player = player,
 		character = character,
 		humanoid = humanoid,
@@ -210,8 +210,8 @@ local function addRig(player: Player, character: Model)
 		doubleJump = false,
 		doubleRoll = false,
 	}
-	local rig = rigs[player]
-	readAugments(rig)
+	readAugments(rig) -- before the rig steps: it errors on a broken list
+	rigs[player] = rig
 	-- A saddle: Ride drives the horse while seated (Instance.Parent, which
 	-- finding the horse needs, has no simulation access, so it's done here).
 	local function seatChanged()
@@ -295,6 +295,7 @@ function Movement.start()
 			if rig.mount and Ride.isRiding(rig) then
 				Ride.step(rig, deltaTime)
 				Energy.step(character, now, deltaTime, false) -- the rider's own energy only refills
+				DoubleJump.step(rig, now, true) -- no air jump, but jumping off starts a fresh time in the air
 				if rig.push.Enabled then
 					rig.push.Enabled = false
 				end

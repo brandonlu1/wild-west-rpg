@@ -154,7 +154,11 @@ height with the Jump ranks, costs no energy, and plays the same leap clip; a
 small kick of the movement dust leaves the feet (`Config.DoubleJumpLook`). Once
 per time in the air, however the character got there (a jump or a ledge),
 counted from the step after leaving the ground so the takeoff press never
-counts. A stun, a knock or the Brand blocks it. Its press is the `Jump` input:
+counts. Touching anything (ground, ladder, water, a seat) gives the next time
+in the air its own; a mid-air tumble doesn't, and a Jumping state seen well
+after the air jump (`Config.DoubleJump.ownRise`) is a new takeoff whose landing
+fell between two steps, as when holding jump to bunny-hop. A stun, a knock,
+the Brand or the saddle blocks it. Its press is the `Jump` input:
 the same keys as Roblox's jump (Space, gamepad A), and on phones Roblox's own
 jump button, which `MovementController` points the input's Touch binding at.
 `PlayContext` sits above Roblox's control contexts (`Config.Input.priority`)

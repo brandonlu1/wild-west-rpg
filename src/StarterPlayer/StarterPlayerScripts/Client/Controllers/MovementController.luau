@@ -64,7 +64,7 @@ local MovementController = {}
 local localPlayer = Players.LocalPlayer
 -- A move first seen later than this after it began (streamed in, a slow frame) gets no puff.
 local FRESH_SECONDS = 0.3
-local TOUCH_WAIT = 30 -- seconds to wait for the server's inputs and Roblox's touch controls
+local TOUCH_WAIT = 30 -- seconds to wait for the server's input actions
 local lastDashSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastRollSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastAirJumpSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
@@ -315,30 +315,38 @@ local function watchMoves()
 	end
 end
 
-local function waitFor(parent: Instance?, name: string): Instance?
-	return if parent then parent:WaitForChild(name, TOUCH_WAIT) else nil
+-- Calls `found` with `parent`'s child named `name`, now and each time one is added.
+local function eachChild(parent: Instance, name: string, found: (Instance) -> ())
+	parent.ChildAdded:Connect(function(child)
+		if child.Name == name then
+			found(child)
+		end
+	end)
+	local current = parent:FindFirstChild(name)
+	if current then
+		found(current)
+	end
 end
 
--- The Jump input's Touch binding follows Roblox's own jump button (the
--- PlayerModule's TouchGui), which Roblox rebuilds when the screen changes size.
+-- The Jump input's Touch binding follows Roblox's own jump button. Roblox's
+-- PlayerModule builds it whenever touch controls start and rebuilds it when
+-- the screen changes size, so each level is followed rather than waited for.
 local function followJumpButton(playerGui: Instance)
 	local action = Movement.Inputs.waitFor(localPlayer, "Jump", TOUCH_WAIT)
 	local binding = action and action:FindFirstChild("Touch")
-	local frame = waitFor(waitFor(playerGui, "TouchGui"), "TouchControlFrame")
-	if binding == nil or not binding:IsA("InputBinding") or frame == nil then
-		warn("MovementController: no Jump touch binding or no Roblox jump button; Double Jump won't work by touch")
+	if binding == nil or not binding:IsA("InputBinding") then
+		warn("MovementController: the Jump input has no Touch binding; Double Jump won't work by touch")
 		return
 	end
-	local function follow(child: Instance)
-		if child.Name == "JumpButton" and child:IsA("GuiButton") then
-			binding.UIButton = child
-		end
-	end
-	frame.ChildAdded:Connect(follow)
-	local current = frame:FindFirstChild("JumpButton")
-	if current then
-		follow(current)
-	end
+	eachChild(playerGui, "TouchGui", function(touchGui)
+		eachChild(touchGui, "TouchControlFrame", function(frame)
+			eachChild(frame, "JumpButton", function(button)
+				if button:IsA("GuiButton") then
+					binding.UIButton = button
+				end
+			end)
+		end)
+	end)
 end
 
 local function makeTouchButtons()

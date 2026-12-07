@@ -141,6 +141,50 @@ return function(t)
 		expect.equal(r.humanoid.jumps, 1)
 	end)
 
+	t.test("a landing between two steps (holding jump bunny-hops) still gives the next hop its air jump", function()
+		local r = rig({ doubleJump = true })
+		takeOff(r, 1)
+		jumpStep(r, 1.3, FREEFALL, true)
+		jumpStep(r, 1.3 + STEP, JUMPING, true) -- the air jump's own rise
+		jumpStep(r, 1.4, FREEFALL, true)
+		jumpStep(r, 2, JUMPING, true) -- held through a landing no step saw
+		jumpStep(r, 2.1, FREEFALL, false)
+		jumpStep(r, 2.2, FREEFALL, true)
+		expect.equal(r.humanoid.jumps, 2)
+	end)
+
+	t.test("the air jump's own rise doesn't count as a new takeoff", function()
+		local r = rig({ doubleJump = true })
+		takeOff(r, 1)
+		jumpStep(r, 1.3, FREEFALL, true)
+		for i = 1, 6 do
+			jumpStep(r, 1.3 + i * STEP, JUMPING, i % 2 == 0) -- presses while it still rises
+		end
+		expect.equal(r.humanoid.jumps, 1)
+	end)
+
+	t.test("a tumble in mid-air doesn't hand out another air jump", function()
+		local r = rig({ doubleJump = true })
+		takeOff(r, 1)
+		jumpStep(r, 1.3, FREEFALL, true)
+		jumpStep(r, 1.4, Enum.HumanoidStateType.FallingDown, false)
+		jumpStep(r, 1.5, FREEFALL, false)
+		jumpStep(r, 1.6, FREEFALL, true)
+		expect.equal(r.humanoid.jumps, 1)
+	end)
+
+	t.test("in the saddle nothing jumps, and jumping off isn't taken for the air jump", function()
+		local r = rig({ doubleJump = true })
+		takeOff(r, 1) -- mounted from the air: ready
+		jumpStep(r, 1.5, Enum.HumanoidStateType.Seated, false, true)
+		jumpStep(r, 5, Enum.HumanoidStateType.Seated, true, true) -- the press that jumps off
+		jumpStep(r, 5 + STEP, JUMPING, true)
+		expect.equal(r.humanoid.jumps, 0)
+		jumpStep(r, 5.2, FREEFALL, false)
+		jumpStep(r, 5.3, FREEFALL, true)
+		expect.equal(r.humanoid.jumps, 1)
+	end)
+
 	t.test("without the augment, nothing happens and nothing is written", function()
 		local r = rig({})
 		takeOff(r, 1)

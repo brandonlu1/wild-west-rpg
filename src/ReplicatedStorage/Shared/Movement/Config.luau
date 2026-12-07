@@ -335,6 +335,14 @@ Config.Roll = {
 	chainWindow = 0.5, -- Double Roll (augment): seconds after a roll's clip ends that a second may start, cooldown or not
 }
 
+-- Double Jump (augment, DoubleJump.luau): a second jump in the air, the
+-- Humanoid's own, so its height is the jump's (with the Jump ranks).
+Config.DoubleJump = {
+	-- The Humanoid leaves Jumping for Freefall long before this after an air
+	-- jump, and no jump lands sooner; Jumping seen later is a new takeoff.
+	ownRise = 0.2,
+}
+
 -- Energy (Energy.luau, the HUD's ENERGY bar): running drains it, a roll or a
 -- dash costs a chunk up front, and it refills a moment after the last spend.
 -- Empty leaves the character winded (no running) until it is back to
