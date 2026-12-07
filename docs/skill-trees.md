@@ -79,11 +79,18 @@ augment errors). Built so far:
   shooter's device applies it after Focus in `AimController.shotSpread`, which
   the crosshair's ring and WeaponController's shots both use. It only narrows,
   so WeaponService's hip-spread check stays the ceiling.
+- **Double Jump** and **Double Roll** (T36, code only, not played; tests:
+  `MoveAugments_Test`). Movement reads both into its rig whenever the
+  attribute changes, on the server and the predicting device alike, and the
+  moves run in the simulation: a second jump in the air, once per time in the
+  air (`Movement/DoubleJump`), and a second roll within half a second of a
+  roll ending (`Movement/Roll`). Details in [movement](movement.md).
 
 **Not built yet:**
 - [x] Body stats in movement, health and aim, plus +2 max health a level (T21; see Body stats above)
 - [x] Steady Aim (T35; see Augments above)
-- [ ] The augments Double Jump and Double Roll; Flash Step and Ground Slam after their art
+- [x] Double Jump and Double Roll (T36; see Augments above)
+- [ ] Flash Step and Ground Slam, after their art
 - [x] Mining tree effects in Mining (T34): Sure Swing widens the timing window, Rich Seams adds one
       ore, Hard Rock takes one fewer good swing (copper and silver, then every vein); rules in
       `Shared/Progression/MiningSkills` (tests: `MiningSkills_Test`). The server puts the bonuses

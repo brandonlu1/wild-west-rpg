@@ -5,12 +5,14 @@
 	simulation.
 
 	  Dust      a puff at the feet when any character starts a dash or a roll,
-	            and a second puff as a roll comes up onto one knee
+	            and a second puff as a roll comes up onto one knee; a small
+	            kick when one double jumps (the Double Jump augment)
 	  FOV punch a quick widen-and-return when you dash; softer and longer for a
 	            roll; a tiny one for each of your own shots; a wide one for
 	            your own Brand
 	  Buttons   on-screen DASH, ROLL, FIRE and AIM buttons on touch devices,
-	            wired into each input action's Touch binding
+	            wired into each input action's Touch binding; the Jump input's
+	            is Roblox's own jump button (no new button for Double Jump)
 	  Turning   while the simulation holds the character's facing (locked to the
 	            camera while aiming, or committed to a roll or slide), Roblox's
 	            own turning is switched off from this device as well. Movement
@@ -32,9 +34,9 @@
 	            between the lock starting in the simulation and the next
 	            frame here can still turn once.
 
-	A move is noticed by its DashStart or RollStart attribute changing. If the
-	server rolls a predicted move back, the puff has already played; it's small
-	enough not to matter.
+	A move is noticed by its DashStart, RollStart or AirJump attribute
+	changing. If the server rolls a predicted move back, the puff has already
+	played; it's small enough not to matter.
 
 	To build:
 	  [ ] Drawn dust flipbook and speed lines (Anime look page) instead of the stock smoke
@@ -55,12 +57,17 @@ local Config = Movement.Config
 local DashLook = Config.DashLook
 local RollLook = Config.RollLook
 local BrandLook = Config.BrandLook
+local DoubleJumpLook = Config.DoubleJumpLook
 
 local MovementController = {}
 
 local localPlayer = Players.LocalPlayer
+-- A move first seen later than this after it began (streamed in, a slow frame) gets no puff.
+local FRESH_SECONDS = 0.3
+local TOUCH_WAIT = 30 -- seconds to wait for the server's input actions
 local lastDashSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastRollSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
+local lastAirJumpSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local rollRecovered: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastSlideSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local slideDusted: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
@@ -205,7 +212,7 @@ local function watchMoves()
 		local dashStarted = Movement.Dash.startedAt(character)
 		if dashStarted and dashStarted ~= lastDashSeen[character] then
 			lastDashSeen[character] = dashStarted
-			if now - dashStarted < 0.3 then
+			if now - dashStarted < FRESH_SECONDS then
 				puffDust(character, DashLook.dustCount)
 				if player == localPlayer then
 					startFovPunch(DashLook.fovPunch, DashLook.fovSeconds)
@@ -217,7 +224,7 @@ local function watchMoves()
 		if rollStarted then
 			if rollStarted ~= lastRollSeen[character] then
 				lastRollSeen[character] = rollStarted
-				if now - rollStarted < 0.3 then
+				if now - rollStarted < FRESH_SECONDS then
 					puffDust(character, RollLook.dustCount)
 					if player == localPlayer then
 						startFovPunch(RollLook.fovPunch, RollLook.fovSeconds)
@@ -227,9 +234,17 @@ local function watchMoves()
 			local sinceStart = now - rollStarted
 			if rollRecovered[character] ~= rollStarted and sinceStart >= RollLook.recoverAt then
 				rollRecovered[character] = rollStarted
-				if sinceStart < RollLook.recoverAt + 0.3 then
+				if sinceStart < RollLook.recoverAt + FRESH_SECONDS then
 					puffDust(character, RollLook.recoverDustCount)
 				end
+			end
+		end
+
+		local airJumped = Movement.DoubleJump.jumpedAt(character)
+		if airJumped and airJumped ~= lastAirJumpSeen[character] then
+			lastAirJumpSeen[character] = airJumped
+			if now - airJumped < FRESH_SECONDS then
+				puffDust(character, DoubleJumpLook.dustCount)
 			end
 		end
 
@@ -239,7 +254,7 @@ local function watchMoves()
 			local brandStarted = Movement.Brand.startedAt(character)
 			if brandStarted and brandStarted ~= lastBrandSeen[character] then
 				lastBrandSeen[character] = brandStarted
-				if now - brandStarted < 0.3 then
+				if now - brandStarted < FRESH_SECONDS then
 					startFovPunch(BrandLook.fovPunch, BrandLook.fovSeconds)
 				end
 			end
@@ -251,7 +266,7 @@ local function watchMoves()
 			if slideStarted ~= lastSlideSeen[character] then
 				lastSlideSeen[character] = slideStarted
 				slideDusted[character] = slideStarted
-				if now - slideStarted < 0.3 then
+				if now - slideStarted < FRESH_SECONDS then
 					puffDust(character, Config.Slide.dustCount)
 					if player == localPlayer then
 						startFovPunch(Config.Slide.fovPunch, Config.Slide.fovSeconds)
@@ -300,21 +315,62 @@ local function watchMoves()
 	end
 end
 
+-- The on-screen binding of a server-built input action, or nil.
+local function touchBinding(actionName: string): InputBinding?
+	local action = Movement.Inputs.waitFor(localPlayer, actionName, TOUCH_WAIT)
+	local binding = action and action:FindFirstChild("Touch")
+	return if binding and binding:IsA("InputBinding") then binding else nil
+end
+
+-- Calls `found` with `parent`'s child named `name`, now and each time one is added.
+local function eachChild(parent: Instance, name: string, found: (Instance) -> ())
+	parent.ChildAdded:Connect(function(child)
+		if child.Name == name then
+			found(child)
+		end
+	end)
+	local current = parent:FindFirstChild(name)
+	if current then
+		found(current)
+	end
+end
+
+-- The Jump input's Touch binding follows Roblox's own jump button. Roblox's
+-- PlayerModule builds it whenever touch controls start and rebuilds it when
+-- the screen changes size, so each level is followed rather than waited for.
+local function followJumpButton(playerGui: Instance)
+	local binding = touchBinding("Jump")
+	if binding == nil then
+		warn("MovementController: the Jump input has no Touch binding; Double Jump won't work by touch")
+		return
+	end
+	eachChild(playerGui, "TouchGui", function(touchGui)
+		eachChild(touchGui, "TouchControlFrame", function(frame)
+			eachChild(frame, "JumpButton", function(button)
+				if button:IsA("GuiButton") then
+					binding.UIButton = button
+				end
+			end)
+		end)
+	end)
+end
+
 local function makeTouchButtons()
 	if not UserInputService.TouchEnabled then
 		return
 	end
+	local playerGui = localPlayer:WaitForChild("PlayerGui")
+	task.spawn(followJumpButton, playerGui)
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "MovementTouch"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- Ui surfaces layer by sibling ZIndex
-	gui.Parent = localPlayer:WaitForChild("PlayerGui")
+	gui.Parent = playerGui
 
 	local function addButton(actionName: string, label: string, offset: Vector2)
-		local action = Movement.Inputs.waitFor(localPlayer, actionName, 30)
-		local binding = action and action:FindFirstChild("Touch")
-		if binding == nil or not binding:IsA("InputBinding") then
+		local binding = touchBinding(actionName)
+		if binding == nil then
 			return
 		end
 		-- Round phone button; its look is Ui.Skin's "touch" row.

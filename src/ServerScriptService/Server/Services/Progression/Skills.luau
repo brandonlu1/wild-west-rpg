@@ -35,7 +35,8 @@
 	To build:
 	  [x] Body stats into movement, health and aim (Progression/PlayerBody, T21)
 	  [x] Steady Aim (Progression/SteadyAim, drawn by the device's AimController; T35)
-	  [ ] Augments Double Jump and Double Roll; Flash Step and Ground Slam after art
+	  [x] Double Jump and Double Roll (Movement/DoubleJump and Movement/Roll, in the simulation; T36)
+	  [ ] Flash Step and Ground Slam after art
 	  [x] Mining tree effects in Mining (World/Mining, T34; Lucky Strike, Prospector's Eye, Pan Master later)
 	  [ ] The trades' effects once crafting exists
 	  [ ] Combat skill effects and the skill bar's activation (the design names them; numbers to design)
