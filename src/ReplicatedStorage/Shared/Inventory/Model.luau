@@ -157,6 +157,16 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 
 	-- Adding ------------------------------------------------------------------
 
+	-- A stack of `key` waiting in overflow with room for more, if any.
+	local function openOverflow(data: Data, key: string, stack: number): Loose?
+		for _, loose in data.overflow do
+			if loose.key == key and loose.count < stack then
+				return loose
+			end
+		end
+		return nil
+	end
+
 	-- Gives `count` of `key`. Stackables top up the stacks already in the bag,
 	-- then start new ones; what doesn't fit waits in overflow. Returns
 	-- { placed, overflowed, ids } (ids: the serials made or topped up).
@@ -186,14 +196,22 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		end
 		while left > 0 do
 			local take = math.min(stack, left)
-			local id = newId()
 			if M.free(data) > 0 then
+				local id = newId()
 				data.items[id] = { key = key, count = take, got = now, from = from }
 				table.insert(data.bag, id)
 				out.placed += take
 				table.insert(out.ids, id)
 			else
-				table.insert(data.overflow, { id = id, key = key, count = take, got = now, from = from })
+				-- Bag full: top up a waiting stack of it first, so drops farmed
+				-- with a full bag don't grow overflow (and the save) one by one.
+				local loose = if stack > 1 then openOverflow(data, key, stack) else nil
+				if loose then
+					take = math.min(stack - loose.count, left)
+					loose.count += take
+				else
+					table.insert(data.overflow, { id = newId(), key = key, count = take, got = now, from = from })
+				end
 				out.overflowed += take
 			end
 			left -= take

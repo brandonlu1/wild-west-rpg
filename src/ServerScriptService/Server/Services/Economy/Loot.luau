@@ -1,0 +1,87 @@
+--!strict
+--[[
+	Loot (server)
+	Creature drops, as the user designed them (2026-12-06): the tables are
+	Shared/Tables/Drops, the rules Shared/Loot.
+
+	Architecture: Gear, loot and inventory.
+	Flow: Entities.onKilled -> Loot -> Inventory (the bag; overflow when full)
+
+	Every player credited with a kill who dealt at least their creature's
+	reward-tier share of its health (Realm of the Mad God's damage share)
+	rolls its table for themselves: each entry on its own, so a kill can drop
+	several things or nothing, and no one's roll takes from anyone else's.
+	Drops go into the bag through Inventory.grant and wait in overflow when
+	the bag is full: nothing is lost. Bad-luck protection for miniboss and
+	boss gear is kept per player in the save (section "loot", { misses }).
+
+	Nothing shows in the world yet: a drop lands in the bag (the Satchel).
+
+	To build:
+	  [ ] A drop's moment on screen (a pouch on the ground, a flash): an ART
+	      task once the UI style is set
+	  [ ] Posse loot rules once Groups exists
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Entities = require(script.Parent.Parent.Core.Entities) -- for its Kill type; the service comes from the registry
+local Loot = require(ReplicatedStorage.Shared.Loot)
+
+local LootService = {}
+
+LootService.Needs = { "Entities", "Inventory", "Saves" }
+
+local SECTION = "loot"
+
+local services -- every other service, by name (set in init)
+local rng = Random.new()
+
+local function onLoaded(player: Player, save: any)
+	local saved, fixes = Loot.repair(save[SECTION])
+	save[SECTION] = saved
+	if #fixes > 0 then
+		warn(`[Loot] repaired {player.UserId}'s loot section: {table.concat(fixes, "; ")}`)
+		services.Saves.dirty(player)
+	end
+end
+
+-- One eligible player's own rolls for `kill`, into their bag.
+local function payOut(player: Player, kill: Entities.Kill)
+	local save = services.Saves.get(player)
+	if save == nil then
+		warn(`[Loot] {player.Name} got no loot from {kill.name}: their save isn't loaded`)
+		return
+	end
+	local saved: Loot.Saved = save[SECTION]
+	local drops, pityChanged = Loot.roll(kill.type, rng, saved.misses)
+	if pityChanged then
+		services.Saves.dirty(player)
+	end
+	for _, drop in drops do
+		local _, err = services.Inventory.grant(player, drop.item, drop.count, `loot:{kill.type}`)
+		if err then
+			warn(`[Loot] {player.Name} lost a drop of {drop.count} {drop.item} from {kill.name}: {err}`)
+		end
+	end
+end
+
+local function onKilled(kill: Entities.Kill)
+	for _, player in Loot.winners(kill) do
+		payOut(player, kill)
+	end
+end
+
+function LootService.init(registry)
+	services = registry
+	services.Saves.section(SECTION, function()
+		return { misses = {} }
+	end)
+end
+
+function LootService.start()
+	services.Saves.onLoaded(onLoaded)
+	services.Entities.onKilled(onKilled)
+end
+
+return LootService
