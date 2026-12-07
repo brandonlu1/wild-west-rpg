@@ -117,6 +117,10 @@ end
 
 local WorldMap = freshRequire(ReplicatedStorage.Shared.Tables.WorldMap)
 local TownGround = freshRequire(ReplicatedStorage.Shared.Util.TownGround)
+-- the region this place is (Workspace attribute MapRegion): pieces past its margin are left out
+local MAP_REGION = workspace:GetAttribute("MapRegion")
+assert(MAP_REGION == nil or WorldMap.Regions[MAP_REGION], "Workspace MapRegion names no WorldMap.Regions entry: " .. tostring(MAP_REGION))
+local outsideRegion = 0
 local rng = Random.new(20261206) -- fixed, so a re-run lays the same map
 
 -- ---------------------------------------------------------------- the kit
@@ -237,6 +241,10 @@ local function settle(piece: string, x: number, z: number, yaw: number, scale: V
 end
 
 local function place(piece: string, name: string, x: number, z: number, yaw: number, scale: Vector3, folder: Folder, tag: string): Model?
+	if MAP_REGION and WorldMap.outsideRegion(MAP_REGION, x, z) > WorldMap.REGION_MARGIN then
+		outsideRegion += 1
+		return nil
+	end
 	local turn = CFrame.Angles(0, yaw, 0)
 	local base, misses = settle(piece, x, z, yaw, scale)
 	if misses > 0 then
@@ -752,5 +760,8 @@ end
 
 ChangeHistoryService:SetWaypoint("Place landforms")
 table.sort(report)
+if MAP_REGION then
+	table.insert(report, 1, string.format("region %s: %d pieces past its margin left out", MAP_REGION, outsideRegion))
+end
 return string.format("Workspace.Landforms: %s%s%d left out for buildings%sproblems (%d):%s%s", table.concat(report, "; "), NL,
 	leftOut, NL, #problems, NL, table.concat(problems, NL))

@@ -90,6 +90,13 @@ local function freshRequire(module)
 end
 local WorldMap = freshRequire(game:GetService("ReplicatedStorage").Shared.Tables.WorldMap)
 local TownGround = freshRequire(game:GetService("ReplicatedStorage").Shared.Util.TownGround)
+-- The region this place is (Workspace attribute MapRegion, a WorldMap.Regions key): only it and
+-- WorldMap.REGION_MARGIN studs past its border are built and propped; unset, the whole map.
+local MAP_REGION = workspace:GetAttribute("MapRegion")
+assert(MAP_REGION == nil or WorldMap.Regions[MAP_REGION], "Workspace MapRegion names no WorldMap.Regions entry: " .. tostring(MAP_REGION))
+local function inMapRegion(x: number, z: number, reach: number?): boolean
+	return MAP_REGION == nil or WorldMap.outsideRegion(MAP_REGION, x, z) <= WorldMap.REGION_MARGIN + (reach or 0)
+end
 
 local SIZE = 12288
 local CX, CZ = 1380, -692 -- the map's middle (the launch region's middle)
@@ -1068,6 +1075,12 @@ local function chunkLakes(x0, z0, x1, z1)
 end
 
 local N = CHUNK + 2 -- with a one-column apron for slopes and the fill depth
+-- does chunk (ci, cj) reach into the place's region (and its margin)?
+local CHUNK_HALF_DIAGONAL = CHUNK * VOX * 0.71
+local function chunkInRegion(ci: number, cj: number): boolean
+	return inMapRegion(X0 + (ci + 0.5) * CHUNK * VOX, Z0 + (cj + 0.5) * CHUNK * VOX, CHUNK_HALF_DIAGONAL)
+end
+
 local function buildChunk(ci, cj)
 	local x0 = X0 + ci * CHUNK * VOX
 	local z0 = Z0 + cj * CHUNK * VOX
@@ -1184,7 +1197,9 @@ local function run()
 	for cj = 0, NCH - 1 do
 		for ci = 0, NCH - 1 do
 			local ok, err = pcall(function()
-				voxels += buildChunk(ci, cj) * CHUNK * CHUNK
+				if chunkInRegion(ci, cj) then
+					voxels += buildChunk(ci, cj) * CHUNK * CHUNK
+				end
 			end)
 			if not ok then
 				workspace:SetAttribute("TerritoryReport", string.format("FAILED at chunk %d,%d: %s", ci, cj, tostring(err)))
@@ -1479,6 +1494,9 @@ local function props()
 		local d = math.min(x - X0, X0 + SIZE - x, z - Z0, Z0 + SIZE - z)
 		if d < 420 then
 			return skip("the edge ridge")
+		end
+		if not inMapRegion(x, z) then
+			return skip("outside the region")
 		end
 		if oldInWorld and not inOld and math.abs(x) < OLD and math.abs(z) < OLD then
 			return skip("old baseplate area")
@@ -1966,7 +1984,9 @@ if _G.TerritoryStep then
 	local total = NCH * NCH
 	local last = math.min(step.first + step.count, total) - 1
 	for k = step.first, last do
-		buildChunk(k % NCH, k // NCH)
+		if chunkInRegion(k % NCH, k // NCH) then
+			buildChunk(k % NCH, k // NCH)
+		end
 	end
 	return string.format("built chunks %d..%d of %d in %.1f s", step.first, last, total, os.clock() - t0)
 end

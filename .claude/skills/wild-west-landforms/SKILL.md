@@ -43,15 +43,39 @@ Roblox's own pattern: voxel terrain for the natural ground, mesh kits for hard s
    overrides with top/side TerrainDetails.
 4. `tools/terrain/place_landforms.luau` places every kit piece; `check_landform_ground.luau`
    proves nothing hangs above the terrain. Run both after any rebuild.
+5. Props: `territory_run.py tools/terrain/territory.luau lua "_G.TerritoryProps = true" <out.txt>`
+   places every rock, cactus, tree and bush by biome (`MIX`), straight through, into
+   `Workspace.TerritoryProps`; it needs `ServerStorage.RockKit`, `PlantKit` and `TreeKit`.
 
-`ReplicatedStorage.Shared.Tables.WorldMap` is the one table both sides read: Mesas, Canyons,
-Lakes, Peaks. Sync it into Studio (`wild-west-rpg-tools/sync_to_studio.py`) before running.
+`ReplicatedStorage.Shared.Tables.WorldMap` is the one table both sides read: Towns, Regions,
+Mesas, Canyons, Lakes, Peaks. Sync it and `Shared/Util/TownGround` into Studio
+(`wild-west-rpg-tools/sync_to_studio.py`) before running. Town sites and levels come from
+`tools/terrain/town_sites.py` (towns lie on the land as "town flats", never on platforms).
 
 **The terrain must leave room for the kit.** A piece set into ground it doesn't fit shows as a
 stump or fills the space it should frame. The generator shapes the ground for each piece: flat
 floor out to a canyon's cliff lines (`cliffAt`) with a steep wall hidden behind them; no range
 lift under a peak's footprint; natural ground under a model mesa. A kit cliff's slope reaches
 about 1.1 x its height's run at 34 degrees, so a canyon needs floor for both slopes plus a track.
+
+## Region places
+
+The territory is being split into region places (`WorldMap.Regions`; plan page
+claude.ai/artifact/2XMfAKeZnE8gBoje2kFx5G). User, 2026-12-06: build every region in the whole-map
+place and port it once its place exists. Every place keeps the whole map's coordinates, so a
+region place is a cut-out and its crossings line up with its neighbours'. The whole-map place has
+no `MapRegion` attribute; a region place sets one, and every map tool then builds only that region
+plus `WorldMap.REGION_MARGIN` studs of land past its border.
+
+Porting a region:
+1. The owner creates the place (Studio: View, Asset Manager, Places, Add New Place). No API can.
+2. Open it in Studio with Rojo connected; `workspace:SetAttribute("MapRegion", "<key>")`.
+3. Copy across what isn't generated: Lighting, Atmosphere and Sky; `ServerStorage.RockKit`,
+   `PlantKit` and `TreeKit`; hand-built models (a town's buildings, the train) as Packages.
+4. Run the pipeline above: sync, terrain build (only the region's chunks are written), caves,
+   ground textures, landforms (pieces past the margin are left out; the report counts them),
+   the ground check, props (spots outside the region are skipped).
+5. Look along the borders: the margin is scenery past the crossings; travel decides who crosses.
 
 ## The rock kit (Blender, headless)
 

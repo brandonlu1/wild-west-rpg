@@ -165,10 +165,15 @@ local root = workspace:FindFirstChild("Caves") or Instance.new("Folder")
 root.Name = "Caves"
 root.Parent = workspace
 local report = {}
+local mapRegion = workspace:GetAttribute("MapRegion") -- the region this place is (WorldMap.Regions); nil: the whole map
 for key, cave in WorldMap.Caves do
 	local old = root:FindFirstChild(key)
 	if old then
 		old:Destroy()
+	end
+	if mapRegion and WorldMap.outsideRegion(mapRegion, cave.mouth.x, cave.mouth.z) > WorldMap.REGION_MARGIN then
+		table.insert(report, key .. ": outside the region")
+		continue
 	end
 	if not cave.carved then
 		table.insert(report, key .. ": not carved (WorldMap.Caves." .. key .. ".carved)")

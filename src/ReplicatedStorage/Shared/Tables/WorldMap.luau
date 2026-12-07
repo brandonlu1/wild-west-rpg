@@ -113,6 +113,77 @@ WorldMap.Towns = {
 	-- town_sites.py: end
 }
 
+-- ---------------------------------------------------------------- regions
+-- The territory cut into region places (plan page claude.ai/artifact/2XMfAKeZnE8gBoje2kFx5G: the five
+-- regions as proposed on 2026-12-06; the owner decides the final cut, so edit the outlines here).
+-- Every place keeps these same world coordinates: a region place is a cut-out of the whole map, so its
+-- border crossings line up with its neighbours' (user, 2026-12-06: build each region in this place and
+-- port it once the places exist). A place says which region it is with the Workspace attribute
+-- MapRegion (a key below); unset, it is the whole map. The map tools (tools/terrain) build only that
+-- region and REGION_MARGIN studs of land past its border, so its horizon isn't a cliff edge.
+-- outline: the border in world x, z, as drawn on the plan (each pair of numbers is a plan pixel).
+export type Region = { name: string, outline: { { number } } }
+
+local function region(name: string, planPoints: { number }): Region
+	local outline = {}
+	for i = 1, #planPoints, 2 do
+		local x, z = WorldMap.fromPlan(planPoints[i], planPoints[i + 1])
+		table.insert(outline, { x, z })
+	end
+	return { name = name, outline = outline }
+end
+
+WorldMap.Regions = {
+	West = region("The West", { 0, 0, 470, 0, 470, 700, 501, 774, 470, 850, 470, 980, 0, 980 }),
+	-- (900, 860) is the corner the Iron Line and the Border meet at: skipping it left a sliver in both
+	Heartland = region("The Heartland", { 470, 0, 990, 0, 1045, 450, 1030, 610, 905, 655, 900, 860, 900, 1030, 470, 1030, 470, 850, 501, 774, 470, 700 }),
+	IronLine = region("The Iron Line", { 990, 0, 1400, 0, 1400, 860, 900, 860, 905, 655, 1030, 610, 1045, 450 }),
+	Border = region("The Border", { 450, 1030, 900, 1030, 900, 860, 1400, 860, 1400, 1400, 450, 1400 }),
+	Badlands = region("The Badlands", { 0, 980, 470, 980, 470, 1030, 450, 1030, 450, 1400, 0, 1400 }),
+}
+WorldMap.REGION_MARGIN = 512
+
+local function insideOutline(outline: { { number } }, x: number, z: number): boolean
+	local inside = false
+	local j = #outline
+	for i = 1, #outline do
+		local a, b = outline[i], outline[j]
+		if (a[2] > z) ~= (b[2] > z) and x < (b[1] - a[1]) * (z - a[2]) / (b[2] - a[2]) + a[1] then
+			inside = not inside
+		end
+		j = i
+	end
+	return inside
+end
+
+-- the key of the region (x, z) lies in, or nil off the map
+function WorldMap.regionOf(x: number, z: number): string?
+	for key, r in WorldMap.Regions do
+		if insideOutline(r.outline, x, z) then
+			return key
+		end
+	end
+	return nil
+end
+
+-- studs from (x, z) out to the region's border: 0 inside it
+function WorldMap.outsideRegion(key: string, x: number, z: number): number
+	local r = WorldMap.Regions[key]
+	assert(r, "WorldMap: no region " .. tostring(key))
+	if insideOutline(r.outline, x, z) then
+		return 0
+	end
+	local best = math.huge
+	local outline = r.outline
+	for i = 1, #outline do
+		local a, b = outline[i], outline[i % #outline + 1]
+		local abx, abz = b[1] - a[1], b[2] - a[2]
+		local t = math.clamp(((x - a[1]) * abx + (z - a[2]) * abz) / (abx * abx + abz * abz), 0, 1)
+		best = math.min(best, math.sqrt((x - a[1] - abx * t) ^ 2 + (z - a[2] - abz * t) ^ 2))
+	end
+	return best
+end
+
 -- ---------------------------------------------------------------- monster homes
 -- Where each monster group and boss lives, replacing the demo spots round the
 -- spawn (user, 2026-12-04: "Monsters move to region homes"; levels rise the
