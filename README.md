@@ -773,7 +773,11 @@ end)
 pacing, the gap, the prices, Renown, repair) and `EntitiesKills_Test` (who
 gets a kill). Cases that need no running game also run outside Studio with
 Lune: `lune run tools/tests/run_case.luau Experience_Test` from the repo
-root. Both runners share the assertions in `dev/Tests/Expect`.
+root. Both runners share the assertions in `dev/Tests/Expect`. Lune 0.10.5
+mirrors `CFrame.lookAt` (and `lookAlong`, two-point `CFrame.new`) off the
+axes, so the Lune runner hands modules `tools/tests/RobloxCFrame`, which
+builds them as Roblox does; a probe that loads game modules its own way
+should use it too (`CFrameLookAt_Test` guards it).
 
 **Not built yet:**
 

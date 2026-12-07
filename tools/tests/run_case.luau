@@ -14,6 +14,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local RobloxCFrame = require("./RobloxCFrame") -- Lune mirrors lookAt; this is Roblox's
 local task = require("@lune/task")
 
 local caseName = process.args[1]
@@ -142,7 +143,7 @@ loadModule = function(path)
 		UDim2 = roblox.UDim2,
 		UDim = roblox.UDim,
 		Rect = roblox.Rect,
-		CFrame = roblox.CFrame,
+		CFrame = RobloxCFrame,
 		Color3 = roblox.Color3,
 		Enum = roblox.Enum,
 		task = task,
