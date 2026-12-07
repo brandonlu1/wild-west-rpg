@@ -323,7 +323,7 @@ reload, shot and signature moments) come from the clips' own rows in
 | State, timings, aim/fire/reload/signature (simulation) | `Movement/LongGun.luau`; the swap in `Movement/Equip.luau` |
 | Which clips play | `Movement/Animate.luau` (slots `"<gun>/<role>"`, `Config.LongGunSlots`) |
 | The gun on the back or in the hands, for every character | `Movement/LongGunProp.luau` (from `LoadoutController`) |
-| Which gun a character carries (`LongGun` on the character) | `WeaponService`, from the Player's `RackLongGun` (test rack) or `LongGun` (Inventory) |
+| Which gun a character carries (`Sidearm`, `LongGun` on the character) | `WeaponService/Loadout`, from the Inventory's worn Sidearm and LongGun (`Inventory.worn`), or the test rack's loaner (`RackLongGun`, testers only; marked `LongLoaner`) |
 | Shots: pellets in the gun's spread, realistic flame and gunsmoke | `WeaponController`, `EffectsHud/LongGunArt` |
 | Aim zoom and crosshair spread per gun | `AimController` |
 
@@ -339,7 +339,7 @@ the drop over that distance, so a still target under the crosshair is hit.
 | Step | Where |
 | --- | --- |
 | The pistol goes off in the clip; the client takes the crosshair's ray (bent by `Config.Aim.hipSpread` or `aimSpread`), flies its own tracer at once, and sends the ray | `WeaponController` -> `FireRequest` |
-| Checks the request (pistols out, ray starts near the shooter, not too fast), finds what the ray lands on, starts a bullet from the shooter's muzzle | `WeaponService` |
+| Checks the request against the gun the player wears (pistols out, ray starts near the shooter, the gun's `minGap`; Burst Fire's shots come flagged and are checked as the pistol's signature), finds what the ray lands on, starts a bullet from the shooter's muzzle with that gun's numbers | `WeaponService` (`Loadout.take`, `Cadence`) |
 | A long gun's shot sends every pellet's direction too; the server checks the long gun is out, the gun's own rate (`minGap`, the signature's cooldown and shot count), the pellet count and that each pellet is inside the gun's spread, then flies each pellet the same way | `WeaponController`, `WeaponService` |
 | Moves each bullet every Heartbeat with one short raycast; the first hitbox or wall ends it | `Projectiles` |
 | Rolls the damage, takes it off the target, shoves the target back | `DamageChain`, `Entities` |
@@ -366,8 +366,19 @@ or a stun cuts a reload short. The HUD's ammo counter reads it on the device
 and is the Reload input's `AmmoCounter` button. WeaponService checks every
 shot against its own count (`WeaponService/Ledger.luau`), refilled only when
 the server's simulation ran a reload: no shots from an empty magazine,
-during a reload, or while `Stunned`. Tests: `Magazine_Test`,
-`WeaponLedger_Test`.
+during a reload, or while `Stunned`. Each gun keeps its own count for the
+character's life, so swapping guns never skips a reload. Tests:
+`Magazine_Test`, `WeaponLedger_Test`, `WeaponLoadout_Test`.
+
+**Which guns fire (T15).** The pistol and long gun a player fires are the
+ones they wear: WeaponService reads `Inventory.worn` on every inventory
+change and spawn (`WeaponService/Loadout.luau`) and puts the gun keys on the
+character (`Sidearm`, `LongGun`) for the simulation (`Movement.Gun.of`,
+`Movement.LongGun.of`). An empty Sidearm slot carries the starter
+(`Movement.Gun.STARTER`, the Peacekeeper); an empty LongGun slot, none. A
+gun that changes while it is out goes away at once and its reload is cut
+short. Each gun's numbers are its `Tables/Guns` row (a row without `clips`
+is a pistol). Guns without a finished model use today's props.
 
 ## Armor and status effects
 
@@ -887,7 +898,7 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 
 - [x] DamageChain armor step reading the `Armor` attribute (see "Armor and
       status effects")
-- [ ] WeaponService reading `Sidearm`/`LongGun` instead of the fixed pistols
+- [x] WeaponService firing the worn Sidearm and LongGun (T15, see "Shots and hits")
 - [x] Gear and looks shown on the avatar: hats and boots (see "Worn gear")
 - [ ] Looks for tops and pants (Work Shirt, Denim Trousers, Trail Duster)
 - [ ] Trades and auctions through `detach`/`attach`
@@ -1147,7 +1158,8 @@ Props are the reel's boxes (`Shared/Util/BoxProp`). The rifle and the
 shotgun are the exception: they are real long guns, so their prompt reads
 "Carry" and makes that gun your key 2 (the server sets the Player's
 `RackLongGun`, which outlives a respawn; the same prompt again puts it
-back). Their rack panel and its extra clips (SteadyAim, PointBlank and the
+back). They are loaners: lent only in Studio or to the game's owner, and
+marked `LongLoaner` on the character. Their rack panel and its extra clips (SteadyAim, PointBlank and the
 rest) are no longer reachable from the rack.
 
 The Roll clip turns the whole body once around the hips, so its hip height at
