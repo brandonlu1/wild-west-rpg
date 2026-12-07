@@ -10,8 +10,15 @@
 	The data lives in the player's save (Saves section "inventory") and the
 	rules in Shared.Inventory.Model; this service is the only thing that
 	changes it. It repairs the data as it loads, gives the starter kit once,
-	answers the client's requests, sends the client a snapshot after every
-	change (at most one a frame), and wears the gear on the character.
+	answers the client's requests, moves overflow in whenever room opens,
+	keeps the client's copy current (one whole snapshot, then a patch of
+	only what changed, at most one a frame: Shared.Inventory.Snapshot) and
+	wears the gear on the character.
+
+	Room (the user's design, 2026-12-06; Tables.Storage): the bag is 30
+	slots plus the worn bag's space; the Vault is Robux only (a pass opens
+	it, expansions grow it); any item can be locked for free. Locked and
+	vaulted items can't be sold, dropped, traded or used up.
 
 	For other services:
 	  Inventory.grant(player, key, count, why)   -> result?, error?
@@ -19,9 +26,9 @@
 	      nothing (it waits in overflow and moves in when there is room); a
 	      grant overflow can't hold (Model.OVERFLOW_MOST) is refused whole,
 	      "overflow full"
-	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
-	  Inventory.countOf(player, key)             -> number
-	  Inventory.bagCount(player, key)            -> copies in the bag (what take can take), 0 until loaded
+	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, never locked; all or nothing
+	  Inventory.countOf(player, key)             -> number (anywhere: bag, worn, vault)
+	  Inventory.bagCount(player, key)            -> copies take can take (in the bag, unlocked), 0 until loaded
 	  Inventory.canExchange(player, takes, gives, why) -> ok, error?   whether taking every
 	      { key, count } in takes from the bag, then granting every one in gives, would all
 	      succeed (tried on a copy; a quest hand-in)
@@ -31,7 +38,7 @@
 	      in order, as copies
 	  Inventory.bagRecord(player, serial)        -> { key, count }? one bag record, a copy
 	  Inventory.removeFromBag(player, serial, why) -> record?, error?   a whole bag
-	      record, gone for good (sold, used up); worn items can't go
+	      record, gone for good (sold, used up); worn and locked items can't go
 	  Inventory.worn(player, slot)               -> item key in that slot, or nil
 	  Inventory.appearance(player)               -> { [slot] = look key }: what shows
 	      on the body (a cosmetic over the gear in its slot; Tables.Looks)
@@ -39,6 +46,12 @@
 	  Inventory.detach(player, serial, why)      -> record?, error?   (trades, escrow)
 	  Inventory.attach(player, record, why)      -> ok, error?
 	  Inventory.onChanged(fn(player))
+	  The Vault's Robux items, for the service that will own passes and receipts:
+	  Inventory.setVaultUnlocked(player, owned)  -> ok, error?   the Vault Unlock pass,
+	      on join (UserOwnsGamePassAsync) and on purchase
+	  Inventory.canExpandVault(player)           -> boolean   gate the product's prompt
+	  Inventory.expandVault(player)              -> ok, error?   one Vault Expansion
+	      receipt; "maxed" past Tables.Storage.VAULT_STEPS_MOST
 	All return nil/false with "not loaded" until the player's save is in.
 
 	On the character (set on spawn and after every gear change):
@@ -50,8 +63,9 @@
 
 	Requests (InventoryRequests: requestId, op, args):
 	  equip { id }               unequip { slot, look? }    move { id, index }
-	  sort {}                    discard { id, count? }
-	  devGrant { key, count }    Studio only, for testing
+	  sort {}                    discard { id, count? }     lock { id, locked }
+	  toVault { id }             fromVault { id }           resync {} (a whole snapshot)
+	  devGrant { key, count }    devVault { unlocked?, expand? }   Studio only, for testing
 	Each is answered with ('result', requestId, ok, error).
 
 	Level comes from the Player's "Level" attribute (1 until the Experience
@@ -59,7 +73,9 @@
 
 	To build:
 	  [ ] Trades and auctions through detach/attach (TradeService, MarketService)
-	  [ ] Bag size from levels and a pass (data.extraSlots)
+	  [ ] The passes and receipts service calls setVaultUnlocked / expandVault
+	      (ids in Tables.Storage once the game's owner creates them)
+	  [ ] Bags on sale and as Leatherworking recipes (Vendors, crafting)
 	  [x] Show worn gear and looks on the avatar (Wardrobe + Shared.Avatar.Dress;
 	      only items with a `look` show: hats and boots so far)
 ]]
@@ -75,6 +91,7 @@ local Shared = require(ReplicatedStorage.Shared.Inventory)
 
 local Model = Shared.Model
 local Slots = Shared.Slots
+local Snapshot = Shared.Snapshot
 
 local Inventory = {}
 
@@ -85,7 +102,8 @@ local WEAPON_SLOTS = { "Sidearm", "LongGun", "Blade", "Throwable" }
 
 local services -- every other service, by name (set in init)
 
-type State = { data: Model.Data, rev: number }
+-- sent: the client's copy as last sent (nil: send a whole snapshot next)
+type State = { data: Model.Data, rev: number, sent: any? }
 local states: { [Player]: State } = {}
 local pending: { [Player]: boolean } = {} -- a snapshot to send this frame
 local changedListeners: { (Player) -> () } = {}
@@ -138,7 +156,13 @@ local function wear(player: Player)
 	end
 end
 
+-- After every change: overflow moves in if room opened, the save and the
+-- client catch up, and listeners hear of it.
 local function changed(player: Player, gear: boolean)
+	local state = states[player]
+	if state and #state.data.overflow > 0 and Model.free(state.data) > 0 then
+		Model.drain(state.data, newId)
+	end
 	pending[player] = true
 	services.Saves.dirty(player)
 	if gear then
@@ -153,18 +177,19 @@ local function flush()
 	for player in pending do
 		local state = states[player]
 		if state and player.Parent then
-			state.rev += 1
-			Net.toPlayer("Inventory", player, "snapshot", state.rev, Model.snapshot(state.data))
+			local now = Model.snapshot(state.data)
+			local patch = if state.sent then Snapshot.diff(state.sent, now) else nil
+			if state.sent == nil then
+				state.rev += 1
+				Net.toPlayer("Inventory", player, "snapshot", state.rev, now)
+			elseif patch then
+				state.rev += 1
+				Net.toPlayer("Inventory", player, "patch", state.rev, patch)
+			end
+			state.sent = now
 		end
 	end
 	table.clear(pending)
-end
-
--- Overflow moves in whenever room opens up.
-local function drain(player: Player, state: State)
-	if #state.data.overflow > 0 and Model.free(state.data) > 0 then
-		Model.drain(state.data, newId)
-	end
 end
 
 -- Loading ------------------------------------------------------------------------
@@ -193,12 +218,11 @@ local function onLoaded(player: Player, save: any)
 		warn(`[Inventory] repaired {player.UserId}'s inventory: {table.concat(fixes, "; ")}`)
 		services.Saves.dirty(player)
 	end
-	local state: State = { data = data, rev = 0 }
+	local state: State = { data = data, rev = 0, sent = nil }
 	states[player] = state
 	if not data.starterGiven then
 		giveStarterKit(player, data)
 	end
-	drain(player, state)
 	player.CharacterAdded:Connect(function(character)
 		character:WaitForChild("Humanoid", 10)
 		wear(player)
@@ -246,16 +270,38 @@ handlers.discard = function(player, state, args)
 	if not isString(args.id, 64) or (args.count ~= nil and type(args.count) ~= "number") then
 		return false, "bad request"
 	end
-	if table.find(state.data.bag, args.id) == nil then
-		return false, "not in bag" -- take it off first; nothing worn is thrown away by accident
+	-- Only from the bag and unlocked: nothing worn, vaulted or locked is thrown away by accident.
+	local allowed, refused = Model.canGiveAway(state.data, args.id)
+	if not allowed then
+		return false, refused
 	end
 	local taken, err = Model.remove(state.data, args.id, args.count)
 	if taken == nil then
 		return false, err
 	end
 	log(args.id, taken.key, taken.count, userTag(player), "void:discard", "discard")
-	drain(player, state)
 	return true, nil
+end
+
+handlers.lock = function(_player, state, args)
+	if not isString(args.id, 64) or type(args.locked) ~= "boolean" then
+		return false, "bad request"
+	end
+	return Model.setLocked(state.data, args.id, args.locked)
+end
+
+handlers.toVault = function(_player, state, args)
+	if not isString(args.id, 64) then
+		return false, "bad request"
+	end
+	return Model.toVault(state.data, args.id)
+end
+
+handlers.fromVault = function(_player, state, args)
+	if not isString(args.id, 64) then
+		return false, "bad request"
+	end
+	return Model.fromVault(state.data, args.id)
 end
 
 handlers.devGrant = function(player, state, args)
@@ -275,6 +321,20 @@ handlers.devGrant = function(player, state, args)
 	return true, nil
 end
 
+-- Studio only: try the Vault without buying it.
+handlers.devVault = function(_player, state, args)
+	if not RunService:IsStudio() then
+		return false, "bad request"
+	end
+	if type(args.unlocked) == "boolean" then
+		Model.setVaultUnlocked(state.data, args.unlocked)
+	end
+	if args.expand == true then
+		return Model.expandVault(state.data)
+	end
+	return true, nil
+end
+
 local function onRequest(player: Player, requestId: any, op: any, args: any)
 	if type(requestId) ~= "number" or type(op) ~= "string" then
 		return
@@ -285,6 +345,12 @@ local function onRequest(player: Player, requestId: any, op: any, args: any)
 	local state = states[player]
 	if state == nil then
 		answer(false, "not loaded")
+		return
+	end
+	if op == "resync" then -- the client missed a patch: send it all again, nothing to save
+		state.sent = nil
+		pending[player] = true
+		answer(true)
 		return
 	end
 	local handler = handlers[op]
@@ -327,7 +393,6 @@ function Inventory.take(player: Player, key: string, count: number, why: string)
 	local ok, err = Model.takeKey(state.data, key, count)
 	if ok then
 		log("-", key, count, userTag(player), "void:" .. why, why)
-		drain(player, state)
 		changed(player, false)
 	end
 	return ok, err
@@ -387,7 +452,6 @@ local function lift(player: Player, serial: string, to: string, why: string)
 	local record, err = Model.detach(state.data, serial)
 	if record then
 		log(serial, record.key, record.count, userTag(player), to .. why, why)
-		drain(player, state)
 		changed(player, false)
 	end
 	return record, err
@@ -448,6 +512,35 @@ end
 
 function Inventory.onChanged(fn: (Player) -> ())
 	table.insert(changedListeners, fn)
+end
+
+function Inventory.setVaultUnlocked(player: Player, owned: boolean): (boolean, string?)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	if state.data.vaultUnlocked ~= owned then
+		Model.setVaultUnlocked(state.data, owned)
+		changed(player, false)
+	end
+	return true, nil
+end
+
+function Inventory.canExpandVault(player: Player): boolean
+	local state = states[player]
+	return state ~= nil and Model.canExpandVault(state.data)
+end
+
+function Inventory.expandVault(player: Player): (boolean, string?)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	local ok, err = Model.expandVault(state.data)
+	if ok then
+		changed(player, false)
+	end
+	return ok, err
 end
 
 -- Lifecycle ---------------------------------------------------------------------------

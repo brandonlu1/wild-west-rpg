@@ -6,6 +6,7 @@
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Model = require(ReplicatedStorage.Shared.Inventory.Model)
+	local Storage = require(ReplicatedStorage.Shared.Tables.Storage)
 	local expect = t.expect
 
 	local CATALOG = {
@@ -16,12 +17,15 @@ return function(t)
 		Ring = { name = "Ring", kind = "Cosmetic", slot = "Charm", rarity = "Common" },
 		Rifle = { name = "Rifle", kind = "Gun", slot = "LongGun", rarity = "Common" },
 		Ore = { name = "Ore", kind = "Material", rarity = "Common", stack = 10 },
+		Pouch = { name = "Pouch", kind = "Gear", slot = "Bag", rarity = "Common", space = 2 },
+		Pack = { name = "Pack", kind = "Gear", slot = "Bag", rarity = "Rare", space = 5 },
 	}
 	local SLOTS = {
-		order = { "Hat", "Boots", "Charm", "LongGun" },
+		order = { "Hat", "Boots", "Bag", "Charm", "LongGun" },
 		info = {
 			Hat = { label = "Hat", group = "gear", look = true, level = 1 },
 			Boots = { label = "Boots", group = "gear", look = true, level = 1 },
+			Bag = { label = "Bag", group = "gear", look = false, level = 1 },
 			Charm = { label = "Charm", group = "gear", look = false, level = 1 },
 			LongGun = { label = "Long gun", group = "weapon", look = false, level = 15 },
 		},
@@ -37,12 +41,16 @@ return function(t)
 		end
 	end
 
+	-- A new inventory and its serials; with `capacity`, under a model whose
+	-- bare bag holds that many (the third result: use it as M).
 	local function fresh(capacity)
-		local data = M.new()
+		local model = M
 		if capacity then
-			data.extraSlots = capacity - M.BAG_BASE
+			local limits = table.clone(Storage)
+			limits.BAG_BASE = capacity
+			model = Model.make(CATALOG, SLOTS, limits)
 		end
-		return data, ids()
+		return model.new(), ids(), model
 	end
 
 	local function grantOne(data, newId, key, level)
@@ -93,7 +101,7 @@ return function(t)
 	-- roomFor counts stack top-ups plus a full stack per free slot, so a
 	-- shop never sells into overflow.
 	t.test("roomFor counts stack room and free slots", function()
-		local data, newId = fresh(2)
+		local data, newId, M = fresh(2)
 		expect.equal(M.roomFor(data, "Hat"), 2)
 		expect.equal(M.roomFor(data, "Ore"), 20)
 		M.grant(data, "Ore", 4, "test", 0, newId)
@@ -109,7 +117,7 @@ return function(t)
 	-- A quest hand-in: the items handed over can make room for the reward,
 	-- several reward items are checked together, and nothing changes.
 	t.test("canExchange tries takes then gives on a copy", function()
-		local data, newId = fresh(2)
+		local data, newId, M = fresh(2)
 		M.grant(data, "Ore", 10, "test", 0, newId)
 		M.grant(data, "Hat", 1, "test", 0, newId) -- the bag is full
 		for i = 1, M.OVERFLOW_MOST do
@@ -126,7 +134,7 @@ return function(t)
 
 	-- A full bag sends the rest to overflow instead of losing it.
 	t.test("a full bag overflows instead of losing items", function()
-		local data, newId = fresh(2)
+		local data, newId, M = fresh(2)
 		local result = M.grant(data, "Hat", 5, "test", 0, newId)
 		expect.equal(result.placed, 2)
 		expect.equal(result.overflowed, 3)
@@ -136,7 +144,7 @@ return function(t)
 
 	-- Overflow moves in once room opens, and tops up stacks.
 	t.test("drain moves overflow in when there is room", function()
-		local data, newId = fresh(1)
+		local data, newId, M = fresh(1)
 		M.grant(data, "Hat", 1, "test", 0, newId)
 		M.grant(data, "Boots", 1, "test", 0, newId)
 		expect.equal(#data.overflow, 1)
@@ -150,7 +158,7 @@ return function(t)
 
 	-- Overflow keeps the serial it was given, so the item's history holds.
 	t.test("an overflowed item keeps its serial when it moves in", function()
-		local data, newId = fresh(1)
+		local data, newId, M = fresh(1)
 		M.grant(data, "Hat", 1, "test", 0, newId)
 		M.grant(data, "Boots", 1, "test", 0, newId)
 		local waitingId = data.overflow[1].id
@@ -172,7 +180,7 @@ return function(t)
 
 	-- Wearing over something swaps the old one into the new one's bag place.
 	t.test("equip swaps the old item into the bag spot", function()
-		local data, newId = fresh(2)
+		local data, newId, M = fresh(2)
 		local first = grantOne(data, newId, "Hat")
 		M.equip(data, first, 1)
 		local boots = grantOne(data, newId, "Boots")
@@ -185,7 +193,7 @@ return function(t)
 
 	-- Equipping works even with a full bag, because it is a swap.
 	t.test("equip works with a full bag", function()
-		local data, newId = fresh(1)
+		local data, newId, M = fresh(1)
 		local first = grantOne(data, newId, "Hat")
 		M.equip(data, first, 1)
 		local second = grantOne(data, newId, "Hat")
@@ -239,15 +247,15 @@ return function(t)
 
 	-- Taking off needs a free bag slot and puts the item at the end.
 	t.test("unequip needs room and goes to the end of the bag", function()
-		local data, newId = fresh(1)
+		local data, newId, M = fresh(1)
 		local hat = grantOne(data, newId, "Hat")
 		M.equip(data, hat, 1)
-		grantOne(data, newId, "Boots")
+		local boots = grantOne(data, newId, "Boots")
 		local ok, err = M.unequip(data, "Hat")
 		expect.falsy(ok)
 		expect.equal(err, "bag full")
 		expect.equal(data.equipped.Hat, hat)
-		data.extraSlots += 1
+		M.remove(data, boots)
 		expect.truthy(M.unequip(data, "Hat"))
 		expect.equal(data.bag[#data.bag], hat)
 	end)
@@ -414,16 +422,18 @@ return function(t)
 
 	-- Bad field types are reset rather than crashing.
 	t.test("repair resets fields of the wrong type", function()
-		local data = M.repair({ items = "oops", bag = 5, extraSlots = 9999 }, ids())
+		local data = M.repair({ items = "oops", bag = 5, extraSlots = 9999, vaultExpansions = 0 / 0 }, ids())
 		expect.equal(type(data.items), "table")
 		expect.equal(type(data.bag), "table")
-		expect.equal(M.capacity(data), M.BAG_MOST)
+		expect.equal(M.capacity(data), M.BAG_BASE) -- the old extraSlots field gives nothing now
+		expect.equal((data :: any).extraSlots, nil)
+		expect.equal(data.vaultExpansions, 0)
 		expect.equal(#M.check(data), 0)
 	end)
 
 	-- The snapshot has what the client needs and no save-only fields.
 	t.test("snapshot carries capacity, overflow and stats", function()
-		local data, newId = fresh(1)
+		local data, newId, M = fresh(1)
 		M.equip(data, grantOne(data, newId, "Boots"), 1)
 		M.grant(data, "Ore", 15, "test", 0, newId)
 		local snap = M.snapshot(data)
@@ -436,7 +446,7 @@ return function(t)
 
 	-- Overflow stays short: same-source stacks top up, and it has a cap.
 	t.test("a full bag tops up a waiting stack from the same source", function()
-		local data, newId = fresh(1)
+		local data, newId, M = fresh(1)
 		M.grant(data, "Hat", 1, "test", 0, newId) -- the bag is full
 		for _ = 1, 4 do
 			M.grant(data, "Ore", 2, "loot", 0, newId)
@@ -453,7 +463,7 @@ return function(t)
 	end)
 
 	t.test("a grant overflow can't hold is refused whole", function()
-		local data, newId = fresh(1)
+		local data, newId, M = fresh(1)
 		M.grant(data, "Hat", 1, "test", 0, newId)
 		while #data.overflow < M.OVERFLOW_MOST do
 			M.grant(data, "Hat", 1, "test", 0, newId)
@@ -463,5 +473,228 @@ return function(t)
 		expect.equal(result, nil)
 		expect.equal(err, "overflow full")
 		expect.equal(#data.overflow, before)
+	end)
+
+	-- Bag space (user, 2026-12-06): the worn bag adds its space; clothes add none.
+	t.test("the worn bag adds its space to the bag", function()
+		local data, newId, M = fresh(2)
+		local hat = grantOne(data, newId, "Hat")
+		M.equip(data, hat, 1)
+		expect.equal(M.capacity(data), 2)
+		local pack = grantOne(data, newId, "Pack")
+		expect.truthy(M.equip(data, pack, 1))
+		expect.equal(M.capacity(data), 7)
+		expect.equal(#M.check(data), 0)
+	end)
+
+	-- Taking off a bag never deletes: what no longer fits waits in overflow,
+	-- serials kept, and moves back in once there is room again.
+	t.test("taking off a bag spills to overflow and comes back whole", function()
+		local data, newId, M = fresh(2)
+		local pack = grantOne(data, newId, "Pack")
+		M.equip(data, pack, 1)
+		local held = {}
+		for _ = 1, 6 do
+			table.insert(held, grantOne(data, newId, "Hat"))
+		end
+		expect.truthy(M.unequip(data, "Bag"))
+		expect.equal(M.capacity(data), 2)
+		expect.equal(#data.bag, 2)
+		expect.equal(data.bag[2], pack) -- the bag itself stays in hand
+		expect.equal(#data.overflow, 5)
+		expect.equal(data.overflow[1].id, held[6]) -- the last ones go first
+		expect.equal(#M.check(data), 0)
+		expect.truthy(M.equip(data, pack, 1))
+		M.drain(data, newId)
+		expect.equal(#data.overflow, 0)
+		for _, id in held do
+			expect.truthy(table.find(data.bag, id))
+		end
+	end)
+
+	t.test("a smaller bag spills; a swap overflow can't hold is refused whole", function()
+		local data, newId, M = fresh(1)
+		local pack = grantOne(data, newId, "Pack")
+		M.equip(data, pack, 1)
+		local pouch = grantOne(data, newId, "Pouch")
+		for _ = 1, 5 do
+			grantOne(data, newId, "Hat")
+		end
+		expect.truthy(M.equip(data, pouch, 1)) -- 6 in a bag of 3: 3 wait
+		expect.equal(M.capacity(data), 3)
+		expect.equal(#data.bag, 3)
+		expect.equal(#data.overflow, 3)
+
+		local full, fullId, F = fresh(1)
+		local big = grantOne(full, fullId, "Pack")
+		F.equip(full, big, 1)
+		local small = grantOne(full, fullId, "Pouch")
+		for _ = 1, 5 do
+			grantOne(full, fullId, "Hat") -- the bag is full
+		end
+		for i = 1, F.OVERFLOW_MOST do
+			F.grant(full, "Ore", 10, "o" .. i, 0, fullId) -- and so is overflow
+		end
+		local before = { bag = table.clone(full.bag), overflow = #full.overflow, bagItem = full.equipped.Bag }
+		local ok, err = F.equip(full, small, 1)
+		expect.falsy(ok)
+		expect.equal(err, "overflow full")
+		expect.deepEqual(full.bag, before.bag)
+		expect.equal(#full.overflow, before.overflow)
+		expect.equal(full.equipped.Bag, before.bagItem)
+	end)
+
+	-- The lock: free, and a locked item can't leave or be used up.
+	t.test("a locked item can't be given away or used up", function()
+		local data, newId = fresh()
+		local hat = grantOne(data, newId, "Hat")
+		local ore = M.grant(data, "Ore", 4, "test", 0, newId).ids[1]
+		expect.truthy(M.setLocked(data, hat, true))
+		expect.truthy(M.setLocked(data, ore, true))
+		local gone, err = M.detach(data, hat)
+		expect.equal(gone, nil)
+		expect.equal(err, "locked")
+		expect.equal(select(2, M.canGiveAway(data, hat)), "locked")
+		expect.equal(M.bagCount(data, "Ore"), 0)
+		expect.equal(select(2, M.takeKey(data, "Ore", 1)), "not enough")
+		-- New ore starts its own stack: loot never locks itself.
+		local result = M.grant(data, "Ore", 3, "test", 0, newId)
+		expect.falsy(table.find(result.ids, ore))
+		expect.equal(data.items[ore].count, 4)
+		expect.equal(M.bagCount(data, "Ore"), 3)
+		expect.equal(M.roomFor(data, "Ore"), M.free(data) * 10 + 7)
+		expect.truthy(M.setLocked(data, hat, false))
+		expect.truthy(M.canGiveAway(data, hat))
+		expect.equal(select(2, M.setLocked(data, "ghost", true)), "not found")
+	end)
+
+	t.test("a lock survives wearing and a spill, and goes with the item", function()
+		local data, newId, M = fresh(1)
+		local pack = grantOne(data, newId, "Pack")
+		M.equip(data, pack, 1)
+		local ore = M.grant(data, "Ore", 4, "test", 0, newId).ids[1]
+		for _ = 1, 4 do
+			grantOne(data, newId, "Hat")
+		end
+		local hat = data.bag[#data.bag]
+		M.setLocked(data, hat, true)
+		M.setLocked(data, ore, true)
+		M.equip(data, hat, 1)
+		expect.truthy(data.locked[hat]) -- worn, still locked
+		M.unequip(data, "Hat")
+		expect.truthy(data.locked[hat])
+		-- Off with the bag: the locked ore spills, and comes back whole, still locked.
+		M.unequip(data, "Bag")
+		M.grant(data, "Ore", 9, "test", 0, newId) -- unlocked ore waiting too
+		M.equip(data, pack, 1)
+		M.drain(data, newId)
+		expect.equal(data.items[ore].count, 4)
+		expect.truthy(data.locked[ore])
+		expect.equal(#M.check(data), 0)
+		M.remove(data, hat)
+		expect.equal(data.locked[hat], nil)
+	end)
+
+	-- The vault: Robux opens it; items always come back out.
+	t.test("the vault opens with the pass and holds locked storage", function()
+		local data, newId = fresh()
+		local hat = grantOne(data, newId, "Hat")
+		expect.equal(M.vaultCapacity(data), 0)
+		expect.equal(select(2, M.toVault(data, hat)), "vault locked")
+		M.setVaultUnlocked(data, true)
+		expect.equal(M.vaultCapacity(data), Storage.VAULT_BASE)
+		expect.truthy(M.toVault(data, hat))
+		expect.equal(M.where(data, hat), "vault")
+		expect.equal(select(2, M.detach(data, hat)), "not in bag")
+		expect.equal(select(2, M.equip(data, hat, 99)), "not in bag")
+		expect.equal(M.countOf(data, "Hat"), 1)
+		expect.equal(M.bagCount(data, "Hat"), 0)
+		expect.equal(#M.check(data), 0)
+		-- Pass gone: nothing goes in, but it all comes out.
+		M.setVaultUnlocked(data, false)
+		expect.truthy(M.fromVault(data, hat))
+		expect.equal(select(2, M.fromVault(data, hat)), "not in vault")
+	end)
+
+	t.test("the vault fills, expands up to its most, and needs bag room to empty", function()
+		local data, newId, M = fresh(1)
+		M.setVaultUnlocked(data, true)
+		for _ = 1, Storage.VAULT_BASE do
+			local hat = grantOne(data, newId, "Hat")
+			expect.truthy(M.toVault(data, hat))
+		end
+		local extra = grantOne(data, newId, "Hat")
+		expect.equal(select(2, M.toVault(data, extra)), "vault full")
+		expect.equal(select(2, M.fromVault(data, data.vault[1])), "bag full")
+		for _ = 1, Storage.VAULT_STEPS_MOST do
+			expect.truthy(M.expandVault(data))
+		end
+		expect.falsy(M.canExpandVault(data))
+		expect.equal(select(2, M.expandVault(data)), "maxed")
+		expect.equal(M.vaultCapacity(data), Storage.VAULT_BASE + Storage.VAULT_STEP * Storage.VAULT_STEPS_MOST)
+		expect.truthy(M.toVault(data, extra))
+	end)
+
+	t.test("repair: the vault, a bag over its space, stray locks", function()
+		local raw = M.new()
+		raw.items.a = { key = "Hat", count = 1, got = 0, from = "x" }
+		raw.items.b = { key = "Boots", count = 1, got = 0, from = "x" }
+		raw.bag = { "a" }
+		raw.vault = { "a", "b", "ghost" } -- a twice, a serial with no record
+		raw.locked = { b = true, gone = true }
+		raw.vaultExpansions = 99
+		local data = M.repair(raw, ids())
+		expect.deepEqual(data.vault, { "b" })
+		expect.equal(data.locked.gone, nil)
+		expect.truthy(data.locked.b)
+		expect.equal(data.vaultExpansions, Storage.VAULT_STEPS_MOST)
+		expect.equal(#M.check(data), 0)
+	end)
+
+	t.test("check catches a bag over its space; repair spills it", function()
+		local data, newId = fresh()
+		for _ = 1, 4 do
+			grantOne(data, newId, "Hat")
+		end
+		local _, _, S = fresh(2)
+		expect.equal(#S.check(data), 1)
+		local repaired = S.repair(data, newId)
+		expect.equal(#repaired.bag, 2)
+		expect.equal(#repaired.overflow, 2)
+		expect.equal(#S.check(repaired), 0)
+	end)
+
+	t.test("copy shares no table with the data", function()
+		local data, newId = fresh()
+		local hat = grantOne(data, newId, "Hat")
+		M.setLocked(data, hat, true)
+		local copy = M.copy(data)
+		copy.items[hat].count = 7
+		table.insert(copy.bag, "x")
+		copy.locked[hat] = nil
+		expect.equal(data.items[hat].count, 1)
+		expect.equal(#data.bag, 1)
+		expect.truthy(data.locked[hat])
+	end)
+
+	-- The real tables: only bags have space, every bag has some, and the
+	-- biggest bag stays inside the save's bound.
+	t.test("real items: space only on bags, every bag has space", function()
+		local Items = require(ReplicatedStorage.Shared.Tables.Items)
+		local Slots = require(ReplicatedStorage.Shared.Inventory.Slots)
+		local most = 0
+		for key, def in Items do
+			if def.slot == "Bag" then
+				expect.equal(def.kind, "Gear")
+				expect.truthy(type(def.space) == "number" and def.space >= 1 and def.space == math.floor(def.space), key)
+				most = math.max(most, def.space)
+			else
+				expect.equal(def.space, nil)
+			end
+		end
+		expect.truthy(Slots.info.Bag and table.find(Slots.order, "Bag"))
+		expect.truthy(most > 0)
+		expect.truthy(Storage.BAG_BASE + most <= Storage.BAG_MOST)
+		expect.truthy(Storage.VAULT_BASE > 0 and Storage.VAULT_STEP > 0 and Storage.VAULT_STEPS_MOST >= 1)
 	end)
 end

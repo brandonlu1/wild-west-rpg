@@ -11,28 +11,41 @@
 	  bag        { serial }        what's in the bag, in display order
 	  equipped   slot -> serial    gear and guns being worn or carried
 	  looks      slot -> serial    cosmetics worn over the gear
+	  vault      { serial }        locked storage (Tables.Storage): Robux opens it
 	  overflow   { Record & {id?} } what arrived while the bag was full; it
 	             moves in as soon as there is room (Model.drain), never lost.
 	             At most OVERFLOW_MOST entries (a bound on the save's size):
 	             a grant that would need more is refused whole
-	  extraSlots bag slots on top of BAG_BASE (levels, a pass)
+	  locked     serial -> true    the player's lock: can't be sold, dropped,
+	             traded or used up (quests, crafting); new loot never tops up
+	             a locked stack
+	  vaultUnlocked    mirrors the Vault Unlock game pass (set on join and on purchase)
+	  vaultExpansions  Vault Expansions bought
 	  starterGiven
 
-	Every serial is in exactly one of bag, equipped or looks (or inside an
-	overflow entry). Model.check lists any break of that rule and
+	Bag space is Storage.BAG_BASE plus the `space` of the worn gear (the bag
+	in the Bag slot). Taking off or swapping a bag never deletes anything:
+	what no longer fits moves to overflow. Vault space is Storage.VAULT_BASE
+	plus VAULT_STEP per expansion while unlocked; items always come back
+	out, even if the pass is gone.
+
+	Every serial is in exactly one of bag, equipped, looks or vault (or
+	inside an overflow entry). Model.check lists any break of that rule and
 	Model.repair fixes it, keeping everything the player owns.
 
 	Every change checks first and only then writes, so a refused change leaves
 	the data exactly as it was. Changes return (ok, error) or (result, error);
 	the error is a short code the client can turn into words:
 	  "unknown item", "bad count", "not found", "bag full", "overflow full", "wrong slot",
-	  "level", "not in bag", "not enough", "already owned"
+	  "level", "not in bag", "not enough", "already owned", "locked", "vault locked",
+	  "vault full", "not in vault", "maxed"
 
-	Model.make(items, slots) builds the same API over another catalog (tests).
+	Model.make(items, slots, storage) builds the same API over another catalog (tests).
 ]]
 
 local Items = require(script.Parent.Parent.Tables.Items)
 local SlotsModule = require(script.Parent.Slots)
+local StorageTable = require(script.Parent.Parent.Tables.Storage)
 
 export type Record = { key: string, count: number, got: number, from: string }
 export type Loose = { id: string?, key: string, count: number, got: number, from: string }
@@ -41,25 +54,26 @@ export type Data = {
 	bag: { string },
 	equipped: { [string]: string },
 	looks: { [string]: string },
+	vault: { string },
 	overflow: { Loose },
-	extraSlots: number,
+	locked: { [string]: boolean },
+	vaultUnlocked: boolean,
+	vaultExpansions: number,
 	starterGiven: boolean,
 }
 export type Stats = { maxHealth: number, armor: number }
 
-local BAG_BASE = 30
 local OVERFLOW_MOST = 100 -- entries overflow keeps; past it a grant refuses the rest (a bound on the save's size)
-local BAG_MOST = 200 -- extraSlots can't take the bag past this
 local MOST_PER_GRANT = 100000
 
 local RARITY_ORDER = { Legendary = 1, Epic = 2, Rare = 3, Common = 4 }
 local KIND_ORDER = { Gun = 1, Gear = 2, Cosmetic = 3, Tool = 4, Material = 5 }
 
-local function make(catalog: { [string]: any }, slots: { order: { string }, info: { [string]: any } })
+local function make(catalog: { [string]: any }, slots: { order: { string }, info: { [string]: any } }, storage: typeof(StorageTable)?)
+	local limits = storage or StorageTable
 	local M = {}
-	M.BAG_BASE = BAG_BASE
+	M.BAG_BASE = limits.BAG_BASE
 	M.OVERFLOW_MOST = OVERFLOW_MOST
-	M.BAG_MOST = BAG_MOST
 
 	local function stackOf(def: any): number
 		return math.max(1, math.floor(def.stack or 1))
@@ -75,8 +89,11 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			bag = {},
 			equipped = {},
 			looks = {},
+			vault = {},
 			overflow = {},
-			extraSlots = 0,
+			locked = {},
+			vaultUnlocked = false,
+			vaultExpansions = 0,
 			starterGiven = false,
 		}
 	end
@@ -85,13 +102,51 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return catalog[key]
 	end
 
+	-- Bag slots a record adds while worn (its item's `space`; 0 for most).
+	local function spaceOf(data: Data, id: string?): number
+		local record = id and data.items[id]
+		local def = record and catalog[record.key]
+		return if def and def.space then math.max(0, math.floor(def.space)) else 0
+	end
+
+	local function wornSpace(data: Data): number
+		local space = 0
+		for _, id in data.equipped do
+			space += spaceOf(data, id)
+		end
+		return space
+	end
+
+	local function capacityFor(space: number): number
+		return math.min(limits.BAG_MOST, limits.BAG_BASE + space)
+	end
+
 	function M.capacity(data: Data): number
-		return math.min(BAG_MOST, BAG_BASE + data.extraSlots)
+		return capacityFor(wornSpace(data))
+	end
+
+	function M.vaultCapacity(data: Data): number
+		return if data.vaultUnlocked then limits.VAULT_BASE + limits.VAULT_STEP * data.vaultExpansions else 0
 	end
 
 	-- Free bag slots (0 when the bag is full or, after a repair, over full).
 	function M.free(data: Data): number
 		return math.max(0, M.capacity(data) - #data.bag)
+	end
+
+	-- Bag stacks of `key` with room that grants and drains may top up: never
+	-- a locked one, so new loot doesn't lock itself.
+	local function openStacks(data: Data, key: string, stack: number): { string }
+		local out = {}
+		if stack > 1 then
+			for _, id in data.bag do
+				local record = data.items[id]
+				if record and record.key == key and record.count < stack and not data.locked[id] then
+					table.insert(out, id)
+				end
+			end
+		end
+		return out
 	end
 
 	-- How many of `key` the bag takes right now with none of it waiting in
@@ -103,23 +158,22 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			return 0
 		end
 		local stack = stackOf(def)
-		local room = M.free(data) * stack
-		if stack > 1 then
-			for _, id in data.bag do
-				local record = data.items[id]
-				if record and record.key == key and record.count < stack then
-					room += stack - record.count
-				end
-			end
+		local fits = M.free(data) * stack
+		for _, id in openStacks(data, key, stack) do
+			fits += stack - data.items[id].count
 		end
-		return room
+		return fits
 	end
 
-	-- Where a serial is: ("bag", index), ("equipped", slot), ("looks", slot) or nil.
+	-- Where a serial is: ("bag", index), ("equipped", slot), ("looks", slot), ("vault", index) or nil.
 	function M.where(data: Data, id: string): (string?, any)
 		local i = table.find(data.bag, id)
 		if i then
 			return "bag", i
+		end
+		local v = table.find(data.vault, id)
+		if v then
+			return "vault", v
 		end
 		for slot, held in data.equipped do
 			if held == id then
@@ -161,10 +215,11 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 
 	-- Adding ------------------------------------------------------------------
 
-	-- A stack of `key` from `from` waiting in overflow with room for more, if any.
+	-- A stack of `key` from `from` waiting in overflow with room for more, if any
+	-- (never a locked record spilled there).
 	local function openOverflow(data: Data, key: string, stack: number, from: string): Loose?
 		for _, loose in data.overflow do
-			if loose.key == key and loose.from == from and loose.count < stack then
+			if loose.key == key and loose.from == from and loose.count < stack and not (loose.id and data.locked[loose.id]) then
 				return loose
 			end
 		end
@@ -174,13 +229,8 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	-- New overflow entries giving `count` of `key` from `from` would start.
 	local function newOverflowEntries(data: Data, key: string, count: number, from: string, stack: number): number
 		local left = count
-		if stack > 1 then
-			for _, id in data.bag do
-				local record = data.items[id]
-				if record and record.key == key and record.count < stack then
-					left -= math.min(stack - record.count, left)
-				end
-			end
+		for _, id in openStacks(data, key, stack) do
+			left -= math.min(stack - data.items[id].count, left)
 		end
 		left -= math.min(left, M.free(data) * stack)
 		local loose = if left > 0 then openOverflow(data, key, stack, from) else nil
@@ -195,23 +245,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	-- changes (a quest hand-in: the items handed over can make room for the
 	-- reward, and several reward items are checked together).
 	function M.canExchange(data: Data, takes: { { key: string, count: number } }, gives: { { key: string, count: number } }, from: string): (boolean, string?)
-		local items = {}
-		for id, record in data.items do
-			items[id] = table.clone(record)
-		end
-		local overflow = {}
-		for _, loose in data.overflow do
-			table.insert(overflow, table.clone(loose))
-		end
-		local copy: Data = {
-			items = items,
-			bag = table.clone(data.bag),
-			equipped = table.clone(data.equipped),
-			looks = table.clone(data.looks),
-			overflow = overflow,
-			extraSlots = data.extraSlots,
-			starterGiven = data.starterGiven,
-		}
+		local copy = M.copy(data)
 		for _, take in takes do
 			local ok, err = M.takeKey(copy, take.key, take.count)
 			if not ok then
@@ -263,16 +297,14 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		local out = { placed = 0, overflowed = 0, ids = {}, overflowIds = {} }
 		local left = count
 
-		if stack > 1 then
-			for _, id in data.bag do
-				local record = data.items[id]
-				if left > 0 and record and record.key == key and record.count < stack then
-					local add = math.min(stack - record.count, left)
-					record.count += add
-					left -= add
-					out.placed += add
-					table.insert(out.ids, id)
-				end
+		for _, id in openStacks(data, key, stack) do
+			local record = data.items[id]
+			if left > 0 then
+				local add = math.min(stack - record.count, left)
+				record.count += add
+				left -= add
+				out.placed += add
+				table.insert(out.ids, id)
 			end
 		end
 		while left > 0 do
@@ -313,14 +345,14 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		for _, loose in data.overflow do
 			local def = catalog[loose.key]
 			local stack = if def then stackOf(def) else 1
-			if stack > 1 then
-				for _, id in data.bag do
-					local record = data.items[id]
-					if loose.count > 0 and record and record.key == loose.key and record.count < stack then
-						local add = math.min(stack - record.count, loose.count)
-						record.count += add
-						loose.count -= add
-					end
+			-- A locked record moves back in whole, under its own serial, so its lock holds.
+			local keepWhole = loose.id ~= nil and data.locked[loose.id] == true
+			for _, id in if keepWhole then {} else openStacks(data, loose.key, stack) do
+				local record = data.items[id]
+				if loose.count > 0 then
+					local add = math.min(stack - record.count, loose.count)
+					record.count += add
+					loose.count -= add
 				end
 			end
 			if loose.count <= 0 then
@@ -351,6 +383,8 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			data.equipped[at] = nil
 		elseif place == "looks" then
 			data.looks[at] = nil
+		elseif place == "vault" then
+			table.remove(data.vault, at)
 		end
 	end
 
@@ -368,25 +402,35 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		record.count -= take
 		if record.count <= 0 then
 			data.items[id] = nil
+			data.locked[id] = nil
 			unplace(data, id)
 		end
 		return { id = id, key = record.key, count = take, got = record.got, from = record.from }, nil
 	end
 
-	-- Copies of `key` in the bag: exactly what takeKey can take (worn items never count).
-	function M.bagCount(data: Data, key: string): number
-		local n = 0
+	-- The bag's unlocked records of `key`: what quests, crafting and selling may use.
+	local function usable(data: Data, key: string): { string }
+		local out = {}
 		for _, id in data.bag do
 			local record = data.items[id]
-			if record and record.key == key then
-				n += record.count
+			if record and record.key == key and not data.locked[id] then
+				table.insert(out, id)
 			end
+		end
+		return out
+	end
+
+	-- Copies of `key` takeKey can take: in the bag and not locked (worn and vaulted items never count).
+	function M.bagCount(data: Data, key: string): number
+		local n = 0
+		for _, id in usable(data, key) do
+			n += data.items[id].count
 		end
 		return n
 	end
 
-	-- Takes `count` of `key` from the bag (quests, crafting, selling). Worn
-	-- items are never taken. Smallest stacks go first. All or nothing.
+	-- Takes `count` of `key` from the bag (quests, crafting, selling). Worn,
+	-- vaulted and locked items are never taken. Smallest stacks go first. All or nothing.
 	function M.takeKey(data: Data, key: string, count: number)
 		if not isCount(count) then
 			return false, "bad count"
@@ -394,13 +438,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		if M.bagCount(data, key) < count then
 			return false, "not enough"
 		end
-		local stacks = {}
-		for _, id in data.bag do
-			local record = data.items[id]
-			if record and record.key == key then
-				table.insert(stacks, id)
-			end
-		end
+		local stacks = usable(data, key)
 		table.sort(stacks, function(a, b)
 			return data.items[a].count < data.items[b].count
 		end)
@@ -418,9 +456,31 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 
 	-- Wearing -------------------------------------------------------------------
 
+	-- Moves the last `count` bag records to overflow, serials and locks kept
+	-- (a smaller bag: nothing is deleted, it waits for room).
+	local function spill(data: Data, count: number)
+		for _ = 1, count do
+			local id = table.remove(data.bag) :: string
+			local record = data.items[id]
+			data.items[id] = nil
+			table.insert(data.overflow, { id = id, key = record.key, count = record.count, got = record.got, from = record.from })
+		end
+	end
+
+	-- How many bag records won't fit once the worn space changes by `spaceChange`
+	-- and the bag holds `bagAfter` records; refused if overflow can't take them.
+	local function overspill(data: Data, bagAfter: number, spaceChange: number): (number?, string?)
+		local over = math.max(0, bagAfter - capacityFor(wornSpace(data) + spaceChange))
+		if #data.overflow + over > OVERFLOW_MOST then
+			return nil, "overflow full"
+		end
+		return over, nil
+	end
+
 	-- Wears a bag item in its slot (a Cosmetic goes on as the look). If the
 	-- slot is taken, the old item takes the new one's place in the bag, so
-	-- equipping never needs a free slot.
+	-- equipping never needs a free slot. A smaller bag than the one it
+	-- replaces sends what no longer fits to overflow.
 	function M.equip(data: Data, id: string, level: number)
 		local record = data.items[id]
 		if record == nil then
@@ -445,17 +505,28 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		end
 		local worn = if cosmetic then data.looks else data.equipped
 		local old = worn[slot]
+		local over = 0
+		if not cosmetic then
+			local bagAfter = if old then #data.bag else #data.bag - 1
+			local err
+			over, err = overspill(data, bagAfter, spaceOf(data, id) - spaceOf(data, old))
+			if over == nil then
+				return false, err
+			end
+		end
 		worn[slot] = id
 		if old then
 			data.bag[index] = old
 		else
 			table.remove(data.bag, index)
 		end
+		spill(data, over :: number)
 		return true, nil
 	end
 
 	-- Takes off what is in `slot` (the look, if `look`) and puts it at the end
-	-- of the bag. Needs a free bag slot.
+	-- of the bag. Needs a free bag slot; taking off a bag sends what then
+	-- doesn't fit to overflow.
 	function M.unequip(data: Data, slot: string, look: boolean?)
 		local worn = if look then data.looks else data.equipped
 		local id = worn[slot]
@@ -465,8 +536,84 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		if M.free(data) <= 0 then
 			return false, "bag full"
 		end
+		local over, err = overspill(data, #data.bag + 1, if look then 0 else -spaceOf(data, id))
+		if over == nil then
+			return false, err
+		end
 		worn[slot] = nil
+		spill(data, over)
 		table.insert(data.bag, id)
+		return true, nil
+	end
+
+	-- The vault and the lock -----------------------------------------------------
+
+	function M.toVault(data: Data, id: string)
+		local index = table.find(data.bag, id)
+		if index == nil then
+			return false, "not in bag"
+		end
+		if not data.vaultUnlocked then
+			return false, "vault locked"
+		end
+		if #data.vault >= M.vaultCapacity(data) then
+			return false, "vault full"
+		end
+		table.remove(data.bag, index)
+		table.insert(data.vault, id)
+		return true, nil
+	end
+
+	-- Always allowed with bag room, even without the pass: nothing is held hostage.
+	function M.fromVault(data: Data, id: string)
+		local index = table.find(data.vault, id)
+		if index == nil then
+			return false, "not in vault"
+		end
+		if M.free(data) <= 0 then
+			return false, "bag full"
+		end
+		table.remove(data.vault, index)
+		table.insert(data.bag, id)
+		return true, nil
+	end
+
+	function M.setLocked(data: Data, id: string, locked: boolean)
+		if data.items[id] == nil then
+			return false, "not found"
+		end
+		data.locked[id] = if locked then true else nil
+		return true, nil
+	end
+
+	function M.setVaultUnlocked(data: Data, owned: boolean)
+		data.vaultUnlocked = owned
+	end
+
+	function M.canExpandVault(data: Data): boolean
+		return data.vaultExpansions < limits.VAULT_STEPS_MOST
+	end
+
+	-- One Vault Expansion bought.
+	function M.expandVault(data: Data)
+		if not M.canExpandVault(data) then
+			return false, "maxed"
+		end
+		data.vaultExpansions += 1
+		return true, nil
+	end
+
+	-- Whether a record may leave the player (sold, dropped, traded): in the bag and not locked.
+	function M.canGiveAway(data: Data, id: string): (boolean, string?)
+		if data.items[id] == nil then
+			return false, "not found"
+		end
+		if table.find(data.bag, id) == nil then
+			return false, "not in bag"
+		end
+		if data.locked[id] then
+			return false, "locked"
+		end
 		return true, nil
 	end
 
@@ -517,13 +664,11 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 
 	-- Moving between players (trades, the auction escrow) ----------------------
 
-	-- Lifts a whole bag record out, serial and all. Worn items can't go.
+	-- Lifts a whole bag record out, serial and all. Worn, vaulted and locked items can't go.
 	function M.detach(data: Data, id: string)
-		if data.items[id] == nil then
-			return nil, "not found"
-		end
-		if table.find(data.bag, id) == nil then
-			return nil, "not in bag"
+		local ok, err = M.canGiveAway(data, id)
+		if not ok then
+			return nil, err
 		end
 		local record = data.items[id]
 		data.items[id] = nil
@@ -568,6 +713,9 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		for _, id in data.bag do
 			see(id, "bag")
 		end
+		for _, id in data.vault do
+			see(id, "vault")
+		end
 		for slot, id in data.equipped do
 			see(id, "equipped." .. slot)
 			local record = data.items[id]
@@ -593,13 +741,45 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 				table.insert(problems, `{id} has a bad count`)
 			end
 		end
+		if #data.bag > M.capacity(data) then
+			table.insert(problems, `the bag holds {#data.bag}, over its {M.capacity(data)}`)
+		end
+		local waiting: { [string]: boolean } = {}
+		for _, loose in data.overflow do
+			if loose.id then
+				waiting[loose.id] = true
+			end
+		end
+		for id in data.locked do
+			if data.items[id] == nil and not waiting[id] then
+				table.insert(problems, `locked {id}, which isn't owned`)
+			end
+		end
 		return problems
 	end
 
+	-- A copy to try changes on (canExchange): no table shared with `data`.
+	function M.copy(data: Data): Data
+		local out = table.clone(data) :: any
+		for field, value in data :: any do
+			if type(value) == "table" then
+				out[field] = table.clone(value)
+			end
+		end
+		for id, record in data.items do
+			out.items[id] = table.clone(record)
+		end
+		for i, loose in data.overflow do
+			out.overflow[i] = table.clone(loose)
+		end
+		return out
+	end
+
 	-- Makes loaded data sound. Never deletes a thing the player owns: bad
-	-- places go back to the bag, oversized stacks spill into overflow, items
-	-- whose key left the catalog stay in the bag (unwearable) until a
-	-- migration deals with them. Returns what it changed, for the logs.
+	-- places go back to the bag, oversized stacks and a bag over its space
+	-- spill into overflow, items whose key left the catalog stay in the bag
+	-- (unwearable) until a migration deals with them. Returns what it changed,
+	-- for the logs.
 	function M.repair(raw: any, newId: () -> string): (Data, { string })
 		local fixes = {}
 		local data: Data = if type(raw) == "table" then raw else M.new()
@@ -612,7 +792,11 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 				table.insert(fixes, `reset {field}`)
 			end
 		end
-		data.extraSlots = math.clamp(math.floor(data.extraSlots), 0, BAG_MOST - BAG_BASE)
+		if (data :: any).extraSlots ~= nil then
+			(data :: any).extraSlots = nil -- bag space comes from the worn bag now (2026-12-06)
+		end
+		local expansions = data.vaultExpansions
+		data.vaultExpansions = if expansions == expansions then math.clamp(math.floor(expansions), 0, limits.VAULT_STEPS_MOST) else 0
 
 		-- Records: a key and a whole count; extra beyond a stack spills.
 		for id, record in data.items do
@@ -632,12 +816,12 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			local def = catalog[record.key]
 			local stack = if def then stackOf(def) else math.huge
 			if record.count > stack then
-				local spill = record.count - stack
+				local extra = record.count - stack
 				record.count = stack
-				while spill > 0 do
-					local take = math.min(stack, spill)
+				while extra > 0 do
+					local take = math.min(stack, extra)
 					table.insert(data.overflow, { key = record.key, count = take, got = record.got, from = record.from })
-					spill -= take
+					extra -= take
 				end
 				table.insert(fixes, `{id}: stack over {stack}, the rest went to overflow`)
 			end
@@ -666,15 +850,20 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 				end
 			end
 		end
-		local bag = {}
-		for _, id in data.bag do
-			if type(id) == "string" and data.items[id] and not placed[id] then
-				placed[id] = true
-				table.insert(bag, id)
-			else
-				table.insert(fixes, `dropped {tostring(id)} from the bag list (missing or twice)`)
+		local function keepListed(list: { any }, name: string): { string }
+			local kept = {}
+			for _, id in list do
+				if type(id) == "string" and data.items[id] and not placed[id] then
+					placed[id] = true
+					table.insert(kept, id)
+				else
+					table.insert(fixes, `dropped {tostring(id)} from the {name} list (missing or twice)`)
+				end
 			end
+			return kept
 		end
+		local bag = keepListed(data.bag, "bag")
+		data.vault = keepListed(data.vault, "vault") -- may stay over its size (a lost pass): items still come out
 		for _, id in strays do
 			if not placed[id] then
 				placed[id] = true
@@ -706,6 +895,26 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			end
 		end
 		data.overflow = overflow
+
+		-- More in the bag than it holds (a bag's space changed): the rest waits in overflow.
+		local over = #data.bag - M.capacity(data)
+		if over > 0 then
+			spill(data, over)
+			table.insert(fixes, `bag over its space: {over} moved to overflow`)
+		end
+
+		-- Locks only on things the player still has.
+		local waiting: { [string]: boolean } = {}
+		for _, loose in data.overflow do
+			if loose.id then
+				waiting[loose.id] = true
+			end
+		end
+		for id, on in data.locked do
+			if on ~= true or type(id) ~= "string" or (data.items[id] == nil and not waiting[id]) then
+				data.locked[id] = nil
+			end
+		end
 		return data, fixes
 	end
 
@@ -724,7 +933,12 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			bag = table.clone(data.bag),
 			equipped = table.clone(data.equipped),
 			looks = table.clone(data.looks),
+			vault = table.clone(data.vault),
+			locked = table.clone(data.locked),
 			capacity = M.capacity(data),
+			vaultCapacity = M.vaultCapacity(data),
+			vaultUnlocked = data.vaultUnlocked,
+			vaultMaxed = not M.canExpandVault(data),
 			overflow = overflow,
 			stats = M.stats(data),
 		}
@@ -733,6 +947,6 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	return M
 end
 
-local Model = make(Items, SlotsModule)
+local Model = make(Items, SlotsModule, StorageTable)
 Model.make = make
 return Model
