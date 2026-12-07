@@ -30,7 +30,8 @@
 	The rifle and the shotgun are real long guns now (2026-12-02): their
 	rack prompt ("Carry") is the server's (TestRack sets the Player's
 	"RackLongGun"), so they are left alone here (LONG_GUNS), and the prompt
-	reads "Put back" on the one you carry.
+	reads "Put back" on the one you carry. They are loaners the rack lends
+	to testers only, so everyone else never sees those two prompts.
 ]]
 
 local Players = game:GetService("Players")
@@ -561,6 +562,39 @@ local function relabelPrompts()
 	end
 end
 
+-- Who the rack lends its long guns to (TestRack's rule).
+local function isTester(): boolean
+	return RunService:IsStudio() or localPlayer.UserId == game.CreatorId
+end
+
+local function hideLoanerPrompt(d: Instance)
+	if d:IsA("ProximityPrompt") and LONG_GUNS[d:GetAttribute("TestItem")] then
+		d.Enabled = false
+	end
+end
+
+-- The rack's long-gun prompts would do nothing for a player who isn't a tester.
+local function hideLoanerPrompts()
+	local function watch(racks: Instance)
+		for _, d in racks:GetDescendants() do
+			hideLoanerPrompt(d)
+		end
+		racks.DescendantAdded:Connect(hideLoanerPrompt) -- parts stream in later
+	end
+	local racks = Workspace:FindFirstChild("TestRacks")
+	if racks then
+		watch(racks)
+		return
+	end
+	local waiting: RBXScriptConnection
+	waiting = Workspace.ChildAdded:Connect(function(child)
+		if child.Name == "TestRacks" then
+			waiting:Disconnect()
+			watch(child)
+		end
+	end)
+end
+
 -- Taking and putting back -------------------------------------------------------
 
 function TestKitController.putBack()
@@ -661,6 +695,9 @@ function TestKitController.start()
 		end
 	end)
 	localPlayer:GetAttributeChangedSignal("RackLongGun"):Connect(relabelPrompts)
+	if not isTester() then
+		hideLoanerPrompts()
+	end
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or held == nil then

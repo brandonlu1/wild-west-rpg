@@ -2,11 +2,11 @@
 --[[
 	LongGun: the second hotbar slot (key 2), the rifle or the shotgun the
 	character carries on its back (2026-12-02). The pistols stay on key 1
-	(Equip, Gun) and never change; only one of the two is ever out.
+	(Equip, Gun); only one of the two is ever out.
 
 	Which long gun: the character's "LongGun" attribute, a key in Tables.Guns,
-	set by the server (WeaponService mirrors it from the Player: the test
-	rack's pick "RackLongGun", else the Inventory's worn "LongGun"). No
+	set by the server (WeaponService/Loadout: the test rack's loaner, else
+	the Inventory's worn LongGun, read through Inventory.worn). No
 	attribute: nothing is carried, and key 2 does nothing.
 
 	Every gun is data (Tables.Guns `clips`, `prop`, stats). Its timings come

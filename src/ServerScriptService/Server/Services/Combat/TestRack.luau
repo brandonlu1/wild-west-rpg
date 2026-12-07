@@ -24,9 +24,10 @@
 	long gun, over the worn one. TestKitController leaves those two prompts
 	alone.
 
-	They are loaners, not owned (T15, 2026-12-07): WeaponService marks them
-	LongLoaner, and the rack lends them only to testers (in Studio, or the
-	game's owner), so nobody else fires a gun they don't own.
+	They are loaners, not owned: WeaponService marks them LongLoaner, and
+	the rack lends them only to testers (in Studio, or the game's owner), so
+	nobody else fires a gun they don't own. TestKitController hides their
+	prompts from everyone else.
 
 	The racks stand on an arc around the spawn, the WeaponStand in the middle.
 	To take them out: set ENABLED to false.

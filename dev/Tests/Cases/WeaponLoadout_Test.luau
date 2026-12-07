@@ -158,6 +158,20 @@ return function(t)
 		end)
 	end)
 
+	t.test("a reload the simulation ended in the swap's frame still fills the old gun", function()
+		withTestPistol(function()
+			local character, book = armed(STARTER, nil)
+			local holds = Guns[STARTER].holds
+			expect.equal(fire(book, book.pistol, holds, 0), holds)
+			local old = Loadout.magazine(book.pistol) :: Ledger.Mag
+			Ledger.reloadStarted(old, 100)
+			-- The simulation has already cleared ReloadAt; its deferred follow hasn't run.
+			Loadout.apply(character, book, loadout(TEST_GUN, nil), 100 + Guns[STARTER].reloadSeconds)
+			expect.equal(old.rounds, holds)
+			expect.equal(old.reloadStart, nil)
+		end)
+	end)
+
 	t.test("each gun keeps its own rounds this life: swapping never skips a reload", function()
 		withTestPistol(function()
 			local character, book = armed(STARTER, nil)

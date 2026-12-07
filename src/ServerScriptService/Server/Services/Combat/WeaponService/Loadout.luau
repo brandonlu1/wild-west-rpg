@@ -107,8 +107,10 @@ local function swap(character: Model, slot: Slot, keys: Keys, key: string?, now:
 	if slot.gun == key then
 		return
 	end
+	-- Settle by the ledger, not the attribute: a reload the simulation ended
+	-- this frame has cleared it before the deferred follow (WeaponService) ran.
 	local old = Loadout.magazine(slot)
-	if old and character:GetAttribute(keys.magazine.reloadAt) ~= nil then
+	if old and old.reloadStart ~= nil then
 		Ledger.reloadStopped(old, now)
 	end
 	character:SetAttribute(keys.magazine.reloadAt, nil)
