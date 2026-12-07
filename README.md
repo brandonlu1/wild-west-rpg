@@ -28,6 +28,7 @@ and the first pass of "A shot is fired" (see Shots and hits below).
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
 | Trading and auctions | TradeWindow, AuctionHouse, InventoryController (Satchel) | TradeRequests, MarketRequests, InventoryRequests, Inventory | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
 | Money, shops and vendors (see Money and vendors) | the Money chip (Hud), counter screens (ScreenController) | UiIntents, UiPush | Wallet, Vendors (Services/Economy), Stables (Services/Mounts); rules in Shared/Economy |
+| Quests (see Quests) | the HUD's tracked quest (Hud), the Journal tab | UiIntents, UiPush | Quests, KillTallies, StoryFacts (Services/Quests); rules in Shared/Quests |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, Saves, CrossServer, ArtService (effect meshes); Cloud: PlayerStore |
 | Experience, levels and Renown (design p4; see Experience and levels) | Hud (the level line) | UiPush | Progression/Experience; kill credit in Entities |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
@@ -966,6 +967,51 @@ table is its row in `Shared/Tables/Drops.luau`; the rules are
   refused past it counts as a miss for bad-luck protection.
 - Nothing shows in the world yet (a drop visual waits for the UI style).
   Tests: `Loot_Test`.
+
+## Quests
+
+Built 2026-12-06 to the user's checklist design. Not played yet.
+
+A quest is a **checklist checked live** against what is true for the player
+right now, never a saved progress bar. The save (section `quests`) keeps only
+what is taken (with the kill tally at that moment), what is done (how many
+times, when last) and what is tracked (at most 3, newest on the HUD).
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Conditions | `Shared/Quests/Conditions` | the one vocabulary: `item`, `level`, `quest`, `kills`, `fact`, `owns`, `any`, `never` |
+| Quests | `Shared/Tables/Quests` | every quest as data: requires, checklist, repeats, rewards |
+| Facts | `Shared/Tables/Facts` | every story fact, declared once |
+| Model | `Shared/Quests/Model` | the rules (tests: `dev/Tests/Cases/Quests_Test`) |
+| Quests | `Server/Services/Quests/Quests` | taking, hand-in, rewards, the tracker and Journal |
+| KillTallies | `Server/Services/Quests/KillTallies` | kills by creature per player (section `tallies`), loot's damage share |
+| StoryFacts | `Server/Services/Quests/StoryFacts` | story facts per player (section `facts`) |
+
+```lua
+WolfHunt = {
+	name = "Wolves in the Timber", kind = "Side",
+	giver = "trapper", turnIn = "trapper", turnInText = "Tell the trapper",
+	requires = { C.level(8), C.quest("CoyoteHides") }, tease = true, -- locked until both hold
+	checklist = { C.kills({ "Wolf" }, 6), C.item("WolfPelt", 3, true) }, -- true: handed over
+	repeats = "weekly", -- nil (once), "always", "daily", "weekly", { cooldown = s }; times = cap
+	rewards = { xp = "sideQuest", dollars = 60 },
+},
+```
+
+- **Kills** count from the tally when the quest was taken, for players who
+  dealt loot's damage share, so tags in a crowd don't count.
+- **Items** count the bag only (worn gear can't be handed over).
+- **Hand-in** (`Quests.talked(player, npc)`, for the coming talk prompts)
+  re-checks, takes the items, records it done and pays XP, dollars, items and
+  story facts in one step that can't yield: paid once. A quest with no
+  `turnIn` completes the moment its checklist holds; `autoStart` ones take
+  themselves (the story's opening).
+- **Repeats** turn over at 08:00 UTC (decision D08), weeks on Monday.
+- **Quests_Test** fails on an unknown item, creature, quest, townsperson, XP
+  source or fact, quests that require each other, a fact nobody sets, and a
+  repeatable quest paying more than buying its inputs costs.
+- **Missions** (instanced story chapters) aren't here: the Missions place will
+  set a story fact when one is finished.
 
 ## Worn gear
 
