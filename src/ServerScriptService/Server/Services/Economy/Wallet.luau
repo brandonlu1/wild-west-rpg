@@ -26,7 +26,7 @@
 	another request (no double spending).
 
 	To build:
-	  [ ] Eagles (their own purse) and the economy log (Analytics feature)
+	  [ ] Eagles (their own purse); their economy events join Economy/EconomyLog
 ]]
 
 local Players = game:GetService("Players")
@@ -34,12 +34,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Entities = require(script.Parent.Parent.Core.Entities) -- for its Kill type; the service comes from the registry
 local ExperienceTable = require(ReplicatedStorage.Shared.Tables.Experience)
+local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 local Income = require(ReplicatedStorage.Shared.Economy.Income)
 local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
 
 local Wallet = {}
 
-Wallet.Needs = { "Saves", "UiBridge", "Entities" }
+Wallet.Needs = { "Saves", "UiBridge", "Entities", "LiveConfig" }
 
 local SECTION = "wallet"
 
@@ -134,8 +135,12 @@ local function onKilled(kill: Entities.Kill)
 		end
 		return
 	end
+	dollars = services.LiveConfig.scale("KillDollarsScale", dollars)
+	if dollars <= 0 then
+		return -- a live scale of 0 turns kill pay off
+	end
 	for _, player in kill.killers do
-		local ok, err = Wallet.pay(player, dollars, "kill")
+		local ok, err = Wallet.pay(player, dollars, Flows.KILL)
 		if not ok then
 			warn(`[Wallet] {player.Name} got no dollars for {kill.name}: {err}`)
 		end

@@ -36,7 +36,8 @@ WolfHunt = {
   makes sure reward items fit, takes the items, records it done and pays XP,
   dollars, items and story facts in one step that can't yield: paid once. A
   quest with no `turnIn` completes the moment its checklist holds; `autoStart`
-  ones take themselves (the story's opening).
+  ones take themselves (the story's opening). `Quests.onCompleted(fn(player, id))`
+  hears every finished quest after its rewards (the onboarding funnel uses it).
 - **One re-check per player per frame** after anything the checklist reads
   changes; the HUD's tracked quest and the Journal are sent only when they
   change.

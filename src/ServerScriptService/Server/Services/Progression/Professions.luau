@@ -42,7 +42,7 @@ local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 
 local Professions = {}
 
-Professions.Needs = { "Saves", "UiBridge" }
+Professions.Needs = { "Saves", "UiBridge", "LiveConfig" }
 
 local SECTION = "professions"
 local BADGE = "Working" -- the HUD bit the level badge swaps to (Shared/Screens/Hud)
@@ -85,6 +85,10 @@ function Professions.award(player: Player, id: string, amount: number): (number?
 	local save = services.Saves.get(player)
 	if save == nil then
 		return nil, "not loaded"
+	end
+	amount = services.LiveConfig.scale("XpScale", amount) -- the live double-XP scale (Tables.LiveSettings)
+	if amount <= 0 then
+		return 0
 	end
 	local progress, gained = ProfessionLevels.add(save[SECTION][id], amount)
 	save[SECTION][id] = progress

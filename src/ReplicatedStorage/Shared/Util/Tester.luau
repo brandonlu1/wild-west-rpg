@@ -41,8 +41,11 @@ local function ownsGame(player: Player): boolean
 		warn(`[Tester] couldn't read {player.Name}'s rank in the owning group: {rank}`)
 		return false
 	end
-	known[player] = rank >= GROUP_OWNER_RANK
-	return known[player]
+	local answer = rank >= GROUP_OWNER_RANK
+	if player.Parent ~= nil then -- one who left during the web call isn't kept (their entry was already cleared)
+		known[player] = answer
+	end
+	return answer
 end
 
 function Tester.is(player: Player): boolean

@@ -34,6 +34,7 @@
 	  Quests.abandon(player, id)     -> ok, error?   story quests can't be dropped
 	  Quests.turnIn(player, npc)     -> ids handed in to that townsperson
 	  Quests.offers(player, npc)     -> { { quest, locked, reasons } } what they offer now
+	  Quests.onCompleted(fn(player, id))  every finished quest, after its rewards
 
 	Intents (Shared/Screens/Satchel): Journal.Open, Journal.Track { quest },
 	Journal.Untrack { quest }.
@@ -46,6 +47,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 local Conditions = require(ReplicatedStorage.Shared.Quests.Conditions)
 local Levels = require(ReplicatedStorage.Shared.Progression.Levels)
 local Model = require(ReplicatedStorage.Shared.Quests.Model)
@@ -57,6 +59,7 @@ Quests.Needs = { "Saves", "UiBridge", "Inventory", "Wallet", "Experience", "Stab
 local SECTION = "quests"
 
 local services -- every other service, by name (set in init)
+local completedListeners: { (Player, string) -> () } = {}
 local books: { [Player]: Model.Data } = {} -- the save's own table, edited in place
 local lastTracker: { [Player]: string } = {}
 local lastJournal: { [Player]: string } = {}
@@ -189,7 +192,7 @@ local function handIn(player: Player, book: Model.Data, id: string): boolean
 	if quest == nil or plan == nil then
 		return false
 	end
-	local why = `quest:{id}`
+	local why = Flows.quest(id)
 	-- The handed-over items can make room for the reward; every reward item is checked together.
 	if not services.Inventory.canExchange(player, plan.takes, quest.rewards.items or {}, why) then
 		return false
@@ -218,6 +221,9 @@ local function handIn(player: Player, book: Model.Data, id: string): boolean
 	end
 	pay(player, id, rewards, why)
 	services.UiBridge.moment(player, "QUEST COMPLETE", quest.name)
+	for _, fn in completedListeners do
+		task.spawn(fn, player, id)
+	end
 	changed(player)
 	settleSoon(player) -- the next quest may have unlocked
 	return true
@@ -308,6 +314,11 @@ function Quests.offers(player: Player, npc: string): { Model.Offer }
 end
 
 -- Lifecycle ------------------------------------------------------------------------------
+
+-- Hears every finished quest, after its rewards are paid.
+function Quests.onCompleted(fn: (Player, string) -> ())
+	table.insert(completedListeners, fn)
+end
 
 function Quests.init(registry)
 	services = registry

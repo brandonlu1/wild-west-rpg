@@ -39,7 +39,7 @@ local Renown = require(ReplicatedStorage.Shared.Tables.Renown)
 
 local Experience = {}
 
-Experience.Needs = { "Saves", "Entities", "UiBridge" }
+Experience.Needs = { "Saves", "Entities", "UiBridge", "LiveConfig" }
 
 local SECTION = "progression"
 
@@ -85,9 +85,11 @@ local function celebrate(player: Player, progress: Levels.Progress, levelsGained
 	end
 end
 
-local function grant(player: Player, save: any, amount: number)
+-- Adds XP after the live XpScale (Tables.LiveSettings) and returns what was added.
+local function grant(player: Player, save: any, base: number): number
+	local amount = services.LiveConfig.scale("XpScale", base)
 	if amount <= 0 then
-		return
+		return 0
 	end
 	local progress, levelsGained, renownGained = Levels.add(save[SECTION], amount)
 	save[SECTION] = progress
@@ -99,6 +101,7 @@ local function grant(player: Player, save: any, amount: number)
 			task.spawn(fn, player, progress.level)
 		end
 	end
+	return amount
 end
 
 local function onKilled(kill: Entities.Kill)
@@ -119,9 +122,7 @@ function Experience.award(player: Player, source: string): (number?, string?)
 	if save == nil then
 		return nil, "not loaded"
 	end
-	local amount = Levels.forSource(save[SECTION].level, source)
-	grant(player, save, amount)
-	return amount
+	return grant(player, save, Levels.forSource(save[SECTION].level, source))
 end
 
 function Experience.level(player: Player): number?

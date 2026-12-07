@@ -37,7 +37,10 @@ services.Wallet.pay(player, 40, "bounty")        -- ok, error?  ("purse full")
 services.Wallet.charge(player, 120, "respec")    -- ok, error?  ("not enough"), all or nothing
 services.Wallet.onChanged(fn(player, dollars, delta, why))
 services.Vendors.open(player, "GeneralStore")
+services.Vendors.onPurchased(fn(player, what)) -- paid for and handed over
 ```
 
 Prices are first guesses (preview with a level slider:
 https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).
+
+Live settings (`KillDollarsScale`, `VendorsOpen`) and the economy events: [analytics](analytics.md).
