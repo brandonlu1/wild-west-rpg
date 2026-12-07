@@ -35,8 +35,10 @@ export type Vendor = {
 }
 
 local Vendors: { [string]: Vendor } = {
-	-- Supplies and tools (p5: "every path through the game opens at the
-	-- general store"); buys back tools and gear at about a quarter.
+	-- Supplies, tools and bags (p5: "every path through the game opens at the
+	-- general store"); buys back tools and gear at about a quarter. Bags add
+	-- bag space while worn (Tables.Storage); the Haversack and the Satchel
+	-- wait for their own levels (10, 20).
 	GeneralStore = {
 		screen = "Shop",
 		sells = {
@@ -45,6 +47,9 @@ local Vendors: { [string]: Vendor } = {
 			{ item = "Lantern", price = 80 },
 			{ item = "Pick", price = 120, level = 3 },
 			{ item = "CampKit", price = 300, level = 6 },
+			{ item = "PossiblesBag", price = 250 },
+			{ item = "Haversack", price = 900 },
+			{ item = "TooledSatchel", price = 2400 },
 		},
 		buys = {
 			GoldPan = 10,
@@ -52,6 +57,9 @@ local Vendors: { [string]: Vendor } = {
 			Lantern = 20,
 			Pick = 30,
 			CampKit = 75,
+			PossiblesBag = 60,
+			Haversack = 225,
+			TooledSatchel = 600,
 			DrifterHat = 15,
 			WorkShirt = 20,
 			DenimTrousers = 20,

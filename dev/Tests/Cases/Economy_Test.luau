@@ -349,4 +349,37 @@ return function(t)
 			end
 		end
 	end)
+
+	-- Bags at the General Store (the user's design: bag space grows with the
+	-- bag you buy): each sells at its own level and adds its space once worn.
+	t.test("the General Store sells the bags at their levels", function()
+		local Vendor = Economy.Vendor
+		for _, key in { "PossiblesBag", "Haversack", "TooledSatchel" } do
+			local need = Items[key].level or 1
+			expect.truthy(Vendor.buyItem("GeneralStore", key, facts(need, 99999, 1)), key)
+			if need > 1 then
+				expect.equal(select(2, Vendor.buyItem("GeneralStore", key, facts(need - 1, 99999, 1))), "level")
+			end
+			expect.truthy(Vendor.sellPrice("GeneralStore", key) < Vendor.buyItem("GeneralStore", key, facts(need, 99999, 1)), key)
+		end
+	end)
+
+	t.test("a bought bag goes in the bag, is worn, and adds its space", function()
+		local Inventory = require(Shared.Inventory)
+		local Model = Inventory.Model
+		local n = 0
+		local function newId()
+			n += 1
+			return "s" .. n
+		end
+		local data = Model.new()
+		local price = Economy.Vendor.buyItem("GeneralStore", "Haversack", facts(10, 900, Model.roomFor(data, "Haversack")))
+		expect.equal(price, 900)
+		local bought = Model.grant(data, "Haversack", 1, "bought:GeneralStore", 0, newId)
+		expect.equal(bought.placed, 1)
+		local before = Model.capacity(data)
+		expect.truthy(Model.equip(data, bought.ids[1], 10))
+		expect.equal(Model.capacity(data), before + Items.Haversack.space)
+		expect.equal(select(2, Model.equip(data, Model.grant(data, "TooledSatchel", 1, "x", 0, newId).ids[1], 19)), "level")
+	end)
 end
