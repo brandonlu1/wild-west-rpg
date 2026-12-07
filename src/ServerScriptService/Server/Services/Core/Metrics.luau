@@ -13,7 +13,9 @@
 	  - Studio never sends (Roblox drops it anyway); with the Workspace attribute
 	    AnalyticsEcho = true it prints each event instead, to check the wiring.
 	  - The game's testers (Shared/Util/Tester: the owner in a live server)
-	    never send, so their play doesn't skew the dashboard.
+	    never send, so their play doesn't skew the dashboard. Each player is
+	    asked once (the answer is kept until they leave); a player who left
+	    before being asked sends nothing.
 	  - A bad event warns and is dropped; it never throws into gameplay.
 	  - Sends run on their own thread (Tester's first answer can yield).
 	Roblox's limits: 100 custom event names, 10 funnels, 20 transaction types
@@ -27,6 +29,7 @@
 ]]
 
 local AnalyticsService = game:GetService("AnalyticsService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -41,6 +44,24 @@ Metrics.Needs = {}
 local ECHO_ATTRIBUTE = "AnalyticsEcho"
 local LEVEL_FIELD = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
 
+local testers: { [Player]: boolean } = {} -- Tester.is, asked once per player
+
+-- May yield the first time (Tester's web call for a group-owned game).
+local function isTester(player: Player): boolean?
+	local known = testers[player]
+	if known ~= nil then
+		return known
+	end
+	if player.Parent == nil then
+		return nil -- left before anyone asked: can't tell, so don't send
+	end
+	local answer = Tester.is(player)
+	if player.Parent ~= nil then
+		testers[player] = answer
+	end
+	return answer
+end
+
 local function isNumber(value: any): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
@@ -54,7 +75,7 @@ local function send(player: Player, describe: string, call: () -> ())
 		return
 	end
 	task.spawn(function()
-		if Tester.is(player) then
+		if isTester(player) ~= false then
 			return
 		end
 		local ok, problem = pcall(call)
@@ -99,6 +120,10 @@ end
 
 function Metrics.init(_registry) end
 
-function Metrics.start() end
+function Metrics.start()
+	Players.PlayerRemoving:Connect(function(player)
+		testers[player] = nil
+	end)
+end
 
 return Metrics

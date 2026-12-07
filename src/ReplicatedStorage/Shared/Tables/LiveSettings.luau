@@ -28,7 +28,7 @@ LiveSettings.settings = {
 		default = 1,
 		min = 0,
 		max = 10,
-		what = "multiplies every XP award (a double-XP event is 2)",
+		what = "multiplies every XP award, character and profession (a double-XP event is 2)",
 	},
 	KillDollarsScale = {
 		kind = "number",

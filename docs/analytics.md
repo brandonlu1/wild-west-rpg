@@ -29,7 +29,7 @@ the purse after it and the player's level (CustomField01):
 | `kill` | Source | Gameplay | Kill |
 | `quest:<id>` | Source | Quest | the quest id |
 | `buy:<what>` | Sink | Shop | what was bought |
-| `sell:<key>` | Source | Sell | the item sold (ore at the Assay Office too) |
+| `sell:<key>` | Source | Sell | the item sold (a Sell all pays a line per item, so ore shows by kind) |
 | `refund` | Source | Shop | Refund |
 | anything else | by sign | Other | the reason (warns once: name it in `Flows`) |
 
@@ -37,9 +37,10 @@ The starting purse ($50) is part of a new save, not a payment, so it sends no
 event; each event's balance still shows the true purse. Eagles join when they exist.
 
 **Onboarding funnel.** Joined (first load), FirstKill, FirstLevelUp (level 2),
-FirstQuest (`Quests.onCompleted`), FirstPurchase (a `buy:` at a counter). Roblox
-counts a later step as reaching every earlier one. Players from before this
-send Joined on their next visit.
+FirstQuest (`Quests.onCompleted`), FirstPurchase (`Vendors.onPurchased`: paid
+for and handed over, never a refunded one). Roblox counts a later step as
+reaching every earlier one. A player past level 1 with nothing reached played
+before the funnel existed: every step is marked reached without sending.
 
 **Live settings** (`Tables/LiveSettings`; set them under Configs on the
 dashboard, keys exactly as here). The default is today's behaviour and is used
@@ -49,7 +50,7 @@ retries every minute until it does; changes arrive by themselves.
 
 | Key | Default | What it does |
 | --- | --- | --- |
-| `XpScale` | 1 (0 to 10) | multiplies every XP award (2 for a double-XP event) |
+| `XpScale` | 1 (0 to 10) | multiplies every XP award, character and profession (2 for a double-XP event) |
 | `KillDollarsScale` | 1 (0 to 10) | multiplies the dollars a creature's kill pays |
 | `VendorsOpen` | true | false closes every vendor counter at once |
 

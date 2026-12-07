@@ -54,6 +54,7 @@ type Visit = { vendor: string, at: Vector3 }
 type Handler = (Player, string, { [string]: any }) -> (boolean, string?)
 
 local services -- every other service, by name (set in init)
+local purchasedListeners: { (Player, string) -> () } = {}
 local visits: { [Player]: Visit } = {}
 local lastTrade: { [Player]: number } = {}
 
@@ -139,6 +140,9 @@ local function chargeAndDeliver(player: Player, id: string, price: number, what:
 	if delivered == nil then
 		refund(player, price, `{id} sold {what} but couldn't hand it over ({deliverErr})`)
 		return false, deliverErr
+	end
+	for _, fn in purchasedListeners do
+		task.spawn(fn, player, what)
 	end
 	refresh(player, id)
 	return true, nil
@@ -234,23 +238,34 @@ local function sellAll(player: Player, id: string, only: string?): (boolean, str
 	if owed == 0 then
 		return false, "nothing to sell"
 	end
-	local paid, payErr = services.Wallet.pay(player, owed, `sell:{id}`)
-	if not paid then
-		-- Checked just above without a yield, so this is a broken invariant: give the goods back.
-		for _, line in taken do
-			local back, backErr = services.Inventory.grant(player, line.key, line.count, `unsold:{id}`)
-			if back == nil then
-				warn(`[Vendors] couldn't give {line.count} {line.key} back to {player.UserId} ({backErr})`)
+	-- Paid a line at a time, so each item shows by name on the Economy dashboard;
+	-- the purse was checked for the whole total above and nothing here yields.
+	for i, line in taken do
+		local paid, payErr = services.Wallet.pay(player, line.dollars, `sell:{line.key}`)
+		if not paid then
+			-- A broken invariant: give back this line and every one not yet paid.
+			for j = i, #taken do
+				local unpaid = taken[j]
+				local back, backErr = services.Inventory.grant(player, unpaid.key, unpaid.count, `unsold:{id}`)
+				if back == nil then
+					warn(`[Vendors] couldn't give {unpaid.count} {unpaid.key} back to {player.UserId} ({backErr})`)
+				end
 			end
+			warn(`[Vendors] {id} took {line.count} {line.key} from {player.UserId} but couldn't pay ({payErr})`)
+			refresh(player, id)
+			return false, payErr
 		end
-		warn(`[Vendors] {id} took goods worth {owed} from {player.UserId} but couldn't pay ({payErr})`)
-		return false, payErr
 	end
 	refresh(player, id)
 	return true, nil
 end
 
 -- API --------------------------------------------------------------------------------
+
+-- Hears every purchase that was paid for and handed over (not one refunded).
+function Vendors.onPurchased(fn: (Player, string) -> ())
+	table.insert(purchasedListeners, fn)
+end
 
 function Vendors.open(player: Player, id: string): (boolean, string?)
 	local vendor = Vendor.get(id)

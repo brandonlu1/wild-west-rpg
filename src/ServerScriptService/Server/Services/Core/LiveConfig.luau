@@ -31,7 +31,12 @@ function LiveConfig.get(key: string): any
 	local raw = nil
 	if snapshot then
 		local ok, value = pcall(snapshot.GetValue, snapshot, key)
-		raw = if ok then value else nil
+		if ok then
+			raw = value
+		elseif not warned[`{key}=read`] then
+			warned[`{key}=read`] = true
+			warn(`[LiveConfig] couldn't read {key} ({value}); using the default`)
+		end
 	end
 	local value, problem = LiveSettings.pick(key, raw)
 	if problem and not warned[`{key}={problem}`] then

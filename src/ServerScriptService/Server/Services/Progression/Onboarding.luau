@@ -5,7 +5,9 @@
 	Metrics once per player ever; what a player has reached is kept in the
 	save section `onboarding`, so a step isn't sent again in a later session.
 
-	Players who played before this existed send "Joined" on their next visit.
+	A player past level 1 whose save has nothing reached played before the
+	funnel existed: every step is marked reached without sending, so veterans
+	don't count as new players.
 
 	Architecture: Analytics and live ops, beside Metrics.
 ]]
@@ -17,7 +19,7 @@ local OnboardingSteps = require(ReplicatedStorage.Shared.Progression.OnboardingS
 
 local Onboarding = {}
 
-Onboarding.Needs = { "Saves", "Metrics", "Entities", "Experience", "Quests", "Wallet" }
+Onboarding.Needs = { "Saves", "Metrics", "Entities", "Experience", "Quests", "Vendors" }
 
 local SECTION = "onboarding"
 local FIRST_LEVEL_UP = 2
@@ -40,7 +42,16 @@ function Onboarding.init(registry)
 	services = registry
 	services.Saves.section(SECTION, OnboardingSteps.fresh)
 	services.Saves.onLoaded(function(player, save)
-		save[SECTION] = OnboardingSteps.repair(save[SECTION])
+		local data = OnboardingSteps.repair(save[SECTION])
+		save[SECTION] = data
+		-- Experience loads first (Needs), so its level is in.
+		if next(data.reached) == nil and (services.Experience.level(player) or 1) >= FIRST_LEVEL_UP then
+			for _, name in OnboardingSteps.STEPS do
+				OnboardingSteps.mark(data, name)
+			end
+			services.Saves.dirty(player)
+			return
+		end
 		reach(player, "Joined")
 	end)
 	services.Entities.onKilled(function(kill: Entities.Kill)
@@ -56,10 +67,8 @@ function Onboarding.init(registry)
 	services.Quests.onCompleted(function(player)
 		reach(player, "FirstQuest")
 	end)
-	services.Wallet.onChanged(function(player, _dollars, delta, why)
-		if delta < 0 and string.sub(why, 1, 4) == "buy:" then
-			reach(player, "FirstPurchase")
-		end
+	services.Vendors.onPurchased(function(player)
+		reach(player, "FirstPurchase")
 	end)
 end
 

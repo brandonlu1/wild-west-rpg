@@ -26,7 +26,7 @@
 	another request (no double spending).
 
 	To build:
-	  [ ] Eagles (their own purse) and the economy log (Analytics feature)
+	  [ ] Eagles (their own purse); their economy events join Economy/EconomyLog
 ]]
 
 local Players = game:GetService("Players")
