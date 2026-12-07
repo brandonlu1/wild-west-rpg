@@ -715,10 +715,13 @@ Already built, so not placeholders:
 - health, the hotbar and the Brand button
 - touch buttons, the crosshair, boss bars, damage numbers and enemy health bars
 - the inventory screen
+- the trade stations' screens (StationScreens, through `ScreenController.claimScreen`)
 
 To add a surface, add a Spec to the right part with `Make.screen{...}` (or
 `hud`, `tab`, `popup`, `moment`, `world`) and run the test. A real
-screen can later replace a placeholder and keep the same intents.
+screen can later replace a placeholder and keep the same intents: a
+controller calls `ScreenController.claimScreen(id, { root, show, hide })`
+and draws it; `ScreenController.dismiss(id)` closes it as the X would.
 
 ## Saves
 
@@ -815,17 +818,18 @@ Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. Backend 
 | Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining**, plus the trades **Gunsmithing**, **Leatherworking** and **Apothecary**. Also the levels the loadout slots open at |
 | Rules | `Shared/Progression/SkillRules` | Points, gates, buying and undo, slots, respec and save repair, as plain functions (tests: `SkillRules_Test`) |
 | Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents, the Player attribute `Augments`, and hooks for the systems the skills change |
-| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and the three trades, levels 1 to 20 from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row. Stations are parts or models tagged `ClaimBoard`, `GunsmithBench`, `TailorTable` or `DoctorCounter`; the Player attribute `Working` names the profession being worked |
+| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and the three trades, levels 1 to 20 from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row. Stations are parts or models tagged `ClaimBoard`, `GunsmithBench`, `TailorTable` or `DoctorCounter`; the HUD bit `Working` (badge: name, level, XP) names the profession being worked |
+| Stations | `Server/Services/World/Stations`, `Shared/Screens/TradeLayouts`, `Client/Controllers/StationScreens` | Built 2026-12-07 from the approved "Trade Screens Mock" (code only, not played). At start it places a claim board out front of each carved cave mouth and the gunsmith's bench beside the gunsmith (part-built placeholders), each with a prompt (G, or D-pad right). The prompt opens the station's screen: Mining's tree as a mine shaft, the bench's Work and Skills tabs with Gunsmithing's tree as a blueprint. Tap a skill to read it, hold to learn it. Visits work like Vendors' counters. A profession level up shows the "MINING 8" card (Skills). The HUD's level badge swaps to the profession being worked (Hud Vitals) until a gun is drawn or the player is hit (tests: `TradeLayouts_Test`) |
 
 Rules it keeps:
 
 - **Points.**
-  - One a player level from level 2, plus up to 3 story milestones, gives 32 at level 30. Combat and Body share this pool.
-  - Mining and each trade get points from their own level (one a level from level 2), spent **only at their station** (within 12 studs of a tagged station in Workspace); a respec refunds anywhere. An old single Crafting entry is dropped (no one could level it). Until the stations are placed, those points wait.
+  - One a player level from level 2, plus 3 story milestones (`SkillTrees.MILESTONES`; any other id is refused), gives 32 at level 30. Combat and Body share this pool.
+  - Mining and each trade get points from their own level (one a level from level 2), spent **only at their station** (within 12 studs of a tagged station in Workspace); a respec refunds anywhere. An old single Crafting entry is dropped (no one could level it). Leatherworking and Apothecary points wait for their stations.
 - **Gates.**
   - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
   - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
-- **Undo.** A rank can be taken back only if it was bought since the Skills tab last opened, and only if no other skill needs it. Anything older needs a respec.
+- **Undo.** A rank can be taken back only within 60 seconds of buying it (timed on the server), only until its tree's screen opens again, and only if no other skill needs it. Anything older needs a respec.
 - **Respec.**
   - Refunds one whole tree and empties the slots that held its nodes.
   - The first respec is free. Later ones each spend a respec token, which the Robux product will grant; it isn't on sale yet.
@@ -846,17 +850,20 @@ services.Skills.grantRespecToken(player)          -- from the respec product's r
 services.Professions.award(player, "mining", 20)  -- levels gained, or nil, "not loaded"
 services.Professions.level(player, "mining")
 services.Professions.atStation(player, "gunsmithing") -- within reach of a tagged bench
-services.Professions.markWorking(player, "mining")    -- the HUD badge swaps (Player attribute Working)
-services.Skills.openStation(player, "gunsmithing")    -- a station screen opens: level, free points, tree rows; starts its undo window
+services.Professions.markWorking(player, "mining")    -- the HUD badge swaps (HUD bit Working)
+services.Skills.stationView(player, "gunsmithing")    -- free points and { skill, rank, problem } rows
+services.Skills.treeOpened(player, "gunsmithing")     -- a screen showing the tree opened; ends its undo window
+services.Professions.badge(player, "mining")          -- { trade, name, level, xp, xpMax } for the HUD badge
+services.Stations.open(player, station)               -- a tagged station's screen, if the player is at it
 ```
 
 **Not built yet:**
 - [ ] Body stats in movement, health and aim, plus +2 max health a level
 - [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
 - [ ] Mining tree effects in Mining; the trades' XP and effects once crafting exists
-- [ ] The stations in the world and their screens (claim boards, benches, tables, counters)
+- [ ] The stations' art; the tailor's table and doctor's counter; the bench's Work tab (crafting)
 - [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
-- [ ] The respec product, and the fifth-slot pass via a Passes service (Robux items need the user's go)
+- [x] The respec product and the fifth-slot pass, through Services/Economy/Purchases (ids still 0 until the game's owner creates them)
 - [ ] The Skills tab and the skill bar (UI on hold)
 
 ## Inventory and gear
@@ -924,7 +931,7 @@ services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
 services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
 services.Inventory.onChanged(fn)
--- The Vault's Robux items, for the coming passes and receipts service:
+-- The Vault's Robux items, called by Services/Economy/Purchases:
 services.Inventory.setVaultUnlocked(player, owned)          -- on join and on purchase
 services.Inventory.canExpandVault(player)                   -- gate the product prompt
 services.Inventory.expandVault(player)                      -- one receipt; "maxed" at five
@@ -960,8 +967,8 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [ ] TradeLog written somewhere that outlives the server
 - [x] Bags on sale at the General Store
 - [ ] Bags as Leatherworking recipes (needs a crafting runtime)
-- [ ] The passes and receipts service: the Vault pass and product (ids in
-      `Tables/Storage` once created), calling `setVaultUnlocked` and `expandVault`
+- [x] The passes and receipts service calls `setVaultUnlocked` and `expandVault`
+      (see "Robux passes and products"; ids in `Tables/Purchases` once created)
 - [ ] Vault, lock and Bag-slot buttons on the Satchel screen (UI hold)
 - [ ] The real Satchel screen (tabs, item cards, avatar view), drawn with the
       UI kit
@@ -1009,6 +1016,43 @@ services.Vendors.open(player, "GeneralStore")
 
 Prices are first guesses (preview with a level slider:
 https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).
+
+## Robux passes and products
+
+One service, `Server/Services/Economy/Purchases`, for every game pass and
+developer product in `Shared/Tables/Purchases` (details in its header):
+
+| Key | Kind | What it does |
+| --- | --- | --- |
+| VaultUnlock | pass | opens the Vault with 20 slots (Inventory) |
+| FifthSlot | pass | a fifth loadout slot (Skills) |
+| VaultExpansion | product | +10 Vault slots, five at most (Inventory) |
+| Respec | product | one respec token (Skills) |
+
+- **Ids** are the game owner's: each pass and product is created on Roblox
+  with its price, and its id goes in the table. An id of 0 is never offered
+  or granted. Prices are Roblox's, never in code.
+- **Passes:** once the save is in, the last answer that worked (save section
+  `purchases`) applies, then Roblox's answer wins; a failed check is retried
+  every 30 s, up to 10 times. A pass bought in game applies at once.
+- **Products** go through one `ProcessReceipt`. A receipt is granted and
+  recorded in the player's save in one step that can't yield
+  (`Shared/Economy/Receipts`), then `Saves.saveNow` writes it; only then is
+  Roblox told PurchaseGranted. Rejoins, shutdowns and two servers can't
+  grant twice; a crash before the write loses the grant and its record
+  together, so Roblox asks again. A refusal for good (the Vault is already
+  as big as it gets) is recorded and warned as "PAID BUT NOT GRANTED"; a
+  product isn't offered again while its prompt is open or its receipt is on
+  the way, so that should never happen.
+- **Prompts:** `Purchases.prompt(player, "pass" | "product", key)` checks
+  it may be offered, then shows Roblox's prompt. The Store tab's
+  `Store.BuyPass` intent uses it; product buttons on later screens call it
+  from their own intents.
+
+```lua
+services.Purchases.owns(player, "VaultUnlock")              -- this session's answer
+services.Purchases.prompt(player, "product", "VaultExpansion") -- ok, error?
+```
 
 ## Loot drops
 

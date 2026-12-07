@@ -13,8 +13,7 @@
 	  Lock   free for everyone: a locked item can't be sold, dropped, traded
 	         or used up by quests and crafting either.
 
-	The game pass and product are created by the game's owner; their ids go
-	here (0 until then). Prices come from Roblox, never from this table.
+	The Vault's pass and product and their ids are in Tables.Purchases.
 ]]
 
 return {
@@ -24,7 +23,4 @@ return {
 	VAULT_BASE = 20,
 	VAULT_STEP = 10,
 	VAULT_STEPS_MOST = 5,
-
-	VAULT_PASS_ID = 0, -- the Vault Unlock game pass
-	VAULT_EXPANSION_PRODUCT_ID = 0, -- the Vault Expansion developer product
 }

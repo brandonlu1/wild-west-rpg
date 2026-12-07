@@ -12,9 +12,11 @@
 	feed Combat and Body; Mining and the trades each get points from their
 	own level (Server Professions) and spend them only at their station
 	(Professions.atStation). The Skills tab shows Body and Combat; each
-	station's screen shows its own tree (openStation). Ranks bought since
-	their tree's screen last opened can be undone; older ones only by a
-	respec, which works anywhere and refunds a
+	station's screen shows its own tree (stationView). A profession's level
+	up shows its card ("MINING 8", the points to spend). A rank can be undone
+	for UNDO_SECONDS after buying it, timed here, and only until its tree's
+	screen opens again; older ones only by a respec, which works anywhere
+	and refunds a
 	whole tree: the first is free, later ones spend a respec token (bought
 	with Robux, not on sale yet). Loadout slots open at levels 1, 1, 5 and
 	10; the Robux pass adds one. The Player attribute Augments lists the
@@ -24,10 +26,11 @@
 	  Skills.statBonus(player, stat)        summed effects of owned stats and passives
 	  Skills.slotted(player, kind)          slotted ids of a kind, open slots only
 	  Skills.onChanged(fn(player))          after any change to the build or the open slots
-	  Skills.grantMilestone(player, id)     story milestones (three count)
+	  Skills.grantMilestone(player, id)     a story milestone (SkillTrees.MILESTONES; others are refused)
 	  Skills.grantRespecToken(player)       the respec product's receipt
 	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
-	  Skills.openStation(player, id)        a station screen opens: its level, free points and tree rows; starts its undo window
+	  Skills.stationView(player, id)        a station screen's tree: free points and { skill, rank, problem } rows
+	  Skills.treeOpened(player, treeId)     a screen showing this tree opened: earlier buys can no longer be undone
 
 	To build:
 	  [ ] Body stats into movement, health and aim (statBonus)
@@ -55,7 +58,8 @@ local TAB_TREES = { "combat", "body" } -- the Skills tab; professions show at th
 local RESPEC_PRICES = { free = "Free", token = "1 respec token", robux = "Robux" }
 
 local services
-local undoable: { [Player]: { [string]: number } } = {} -- ranks bought since their tree's screen last opened
+-- When each rank still undoable was bought (os.clock), per skill, oldest first.
+local undoable: { [Player]: { [string]: { number } } } = {}
 local passOwners: { [Player]: true } = {}
 local changedListeners: { (Player) -> () } = {}
 
@@ -181,22 +185,28 @@ function Skills.addRank(player: Player, id: string): (boolean, string?)
 		if problem == nil then
 			local bought = undoable[player] or {}
 			undoable[player] = bought
-			bought[id] = (bought[id] or 0) + 1
+			bought[id] = bought[id] or {}
+			table.insert(bought[id], os.clock())
 		end
 		return problem
 	end)
 end
 
--- Only ranks bought since their tree's screen last opened; older ones need a respec.
+-- Only a rank bought in the last UNDO_SECONDS, since its tree's screen opened; older ones need a respec.
 function Skills.undoRank(player: Player, id: string): (boolean, string?)
 	return edit(player, function(build)
 		local bought = undoable[player]
-		if bought == nil or (bought[id] or 0) < 1 then
+		local times = bought and bought[id]
+		local oldest = os.clock() - SkillTrees.UNDO_SECONDS
+		while times and times[1] and times[1] < oldest do
+			table.remove(times, 1)
+		end
+		if times == nil or #times == 0 then
 			return "older ranks need a respec"
 		end
 		local problem = stationProblem(player, id) or SkillRules.removeRank(build, id, levelsOf(player))
 		if problem == nil then
-			bought[id] -= 1
+			table.remove(times)
 		end
 		return problem
 	end)
@@ -225,6 +235,10 @@ function Skills.respec(player: Player, treeId: string): (boolean, string?)
 end
 
 function Skills.grantMilestone(player: Player, milestoneId: string): (boolean, string?)
+	if not table.find(SkillTrees.MILESTONES, milestoneId) then
+		warn(`[Skills] no milestone '{tostring(milestoneId)}' (SkillTrees.MILESTONES)`)
+		return false, "no such milestone"
+	end
 	return edit(player, function(build)
 		build.milestones[milestoneId] = true
 		return nil
@@ -243,20 +257,34 @@ function Skills.setPassOwned(player: Player, owned: boolean)
 	refresh(player)
 end
 
-function Skills.openStation(player: Player, tradeId: string)
-	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.openStation: no profession '{tostring(tradeId)}'`)
+-- problem: why one more rank can't be learned (SkillRules.addProblem), nil when it can.
+function Skills.stationView(player: Player, tradeId: string)
+	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.stationView: no profession '{tostring(tradeId)}'`)
 	local build = buildOf(player)
 	if build == nil then
 		return nil
 	end
-	closeUndo(player, { tradeId })
 	local levels = levelsOf(player)
-	return {
-		trade = tradeId,
-		level = levels[tradeId],
-		points = select(3, SkillRules.points(build, tradeId :: SkillTrees.Pool, levels)),
-		skills = rowsOf(build, { tradeId }),
-	}
+	local skills = {}
+	for _, id in SkillTrees.trees[tradeId :: SkillTrees.TreeId].order do
+		table.insert(skills, { skill = id, rank = build.ranks[id] or 0, problem = SkillRules.addProblem(build, id, levels) })
+	end
+	return { points = select(3, SkillRules.points(build, tradeId :: SkillTrees.Pool, levels)), skills = skills }
+end
+
+function Skills.treeOpened(player: Player, treeId: string)
+	assert(SkillTrees.trees[treeId :: SkillTrees.TreeId], `Skills.treeOpened: no tree '{tostring(treeId)}'`)
+	closeUndo(player, { treeId })
+end
+
+local function announceLevel(player: Player, profession: string, level: number)
+	local build = buildOf(player)
+	if build == nil then
+		return
+	end
+	local name = SkillTrees.trees[profession :: SkillTrees.TreeId].name
+	local _, _, free = SkillRules.points(build, profession :: SkillTrees.Pool, levelsOf(player))
+	services.UiBridge.moment(player, `{string.upper(name)} {level}`, `{free} {string.lower(name)} point{if free == 1 then "" else "s"} to spend`)
 end
 
 function Skills.statBonus(player: Player, stat: string): number
@@ -287,6 +315,7 @@ function Skills.init(registry)
 		refresh(player)
 	end)
 	services.Experience.onLevelChanged(refresh) -- new points, maybe a new slot
+	services.Professions.onLevelChanged(announceLevel)
 
 	local UiBridge = services.UiBridge
 	UiBridge.on("Skills.Open", function(player)

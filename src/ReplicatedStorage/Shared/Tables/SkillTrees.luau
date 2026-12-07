@@ -47,7 +47,12 @@ export type Tree = { name: string, pool: Pool, order: { string } }
 local SkillTrees = {}
 
 SkillTrees.ULTIMATE_COST = 3
-SkillTrees.MILESTONE_POINTS = 3 -- story milestones on top of one point a level from level 2
+-- The story milestones that each give a skill point on top of one a level from level 2.
+-- TODO: the ids are placeholders until the story's acts are final (only these are granted).
+SkillTrees.MILESTONES = { "act1_end", "act2_end", "act3_end" }
+SkillTrees.MILESTONE_POINTS = #SkillTrees.MILESTONES
+-- Seconds after buying that a rank can still be taken back (and only until its tree's screen reopens).
+SkillTrees.UNDO_SECONDS = 60
 
 -- Loadout slots: open by player level; one more with the Robux pass.
 SkillTrees.SLOT_LEVELS = { 1, 1, 5, 10 }

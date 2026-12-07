@@ -27,6 +27,10 @@
 	                                     after its Needs' init-registered ones
 	  Saves.onReleasing(fn(player, save)) just before the last save on leave
 	  Saves.dirty(player)                something changed
+	  Saves.saveNow(player)              -> written? Yields; writes the save now. False if it
+	                                     didn't land (or another server took it): callers that
+	                                     must not lose a change (Robux receipts) try again later.
+	                                     True offline: there is nothing to write to
 	  Saves.isOffline()                  true when saving is off (Studio without API access)
 
 	Lifecycle
@@ -37,9 +41,12 @@
 	            can't be loaded is kicked rather than given an empty save
 	            that would overwrite theirs.
 	  play      autosave every AUTOSAVE seconds (also refreshes the lock)
-	  leave     onReleasing, then a last save that releases the lock. A
+	  leave     onReleasing, then a last save that releases the lock (tried
+	            RELEASE_TRIES times before giving up). Each player is
+	            released once, however many times leave and shutdown ask. A
 	            rejoin to this same server waits for that save first.
-	  shutdown  BindToClose saves everyone and waits (up to ~25 s)
+	  shutdown  BindToClose releases everyone and waits until every last
+	            save is done (up to ~25 s)
 	  lost      if another server has taken the key, this one stops saving
 	            that player and kicks them, so the two copies never merge
 
@@ -69,6 +76,8 @@ local AUTOSAVE = 60
 local LOAD_RETRY = 6
 local LOAD_TRIES = math.ceil(PlayerStore.LOCK_SECONDS / LOAD_RETRY) + 2
 local CLOSE_WAIT = 25
+local RELEASE_TRIES = 3 -- the last save matters most: try it again before giving up
+local RELEASE_RETRY = 3 -- seconds between those tries
 
 -- MIGRATIONS[n](save) turns a version n-1 save into version n, in place.
 local MIGRATIONS: { [number]: (any) -> () } = {
@@ -80,6 +89,7 @@ type Profile = {
 	offline: boolean,
 	dirty: boolean,
 	lost: boolean,
+	released: boolean, -- the last save has started (leave and shutdown both ask)
 }
 
 local sections: { [string]: () -> any } = {}
@@ -188,7 +198,7 @@ local function load(player: Player)
 		return
 	end
 
-	local profile: Profile = { save = save, offline = offline, dirty = false, lost = false }
+	local profile: Profile = { save = save, offline = offline, dirty = false, lost = false, released = false }
 	profiles[player] = profile
 	call(loadedListeners, player, save)
 	player:SetAttribute("SaveLoaded", true)
@@ -215,13 +225,22 @@ end
 
 local function release(player: Player)
 	local profile = profiles[player]
-	if profile == nil then
-		return
+	if profile == nil or profile.released then
+		return -- gone, or its last save is already on the way
 	end
+	profile.released = true
 	local userId = player.UserId
 	releasing[userId] = true
 	call(releasingListeners, player, profile.save)
-	write(player, profile, true)
+	for try = 1, RELEASE_TRIES do
+		if write(player, profile, true) then
+			break
+		elseif try == RELEASE_TRIES then
+			warn(`[Saves] {userId}'s last save failed {RELEASE_TRIES} times; changes since the last autosave are lost`)
+		else
+			task.wait(RELEASE_RETRY)
+		end
+	end
 	profiles[player] = nil
 	releasing[userId] = nil
 end
@@ -265,6 +284,14 @@ function Saves.dirty(player: Player)
 	end
 end
 
+function Saves.saveNow(player: Player): boolean
+	local profile = profiles[player]
+	if profile == nil or profile.lost or releasing[player.UserId] then
+		return false -- leaving: the last save, already on its way, carries the change
+	end
+	return write(player, profile, false)
+end
+
 function Saves.isOffline(): boolean
 	return offline
 end
@@ -297,16 +324,12 @@ function Saves.start()
 	end)
 
 	game:BindToClose(function()
-		local left = 0
 		for player in profiles do
-			left += 1
-			task.spawn(function()
-				release(player)
-				left -= 1
-			end)
+			task.spawn(release, player)
 		end
+		-- Wait for every last save, including ones leaving started first.
 		local limit = os.clock() + CLOSE_WAIT
-		while left > 0 and os.clock() < limit do
+		while next(profiles) ~= nil and os.clock() < limit do
 			task.wait(0.25)
 		end
 	end)

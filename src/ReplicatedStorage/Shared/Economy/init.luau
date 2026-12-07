@@ -7,10 +7,12 @@
 	  Purse    a player's saved Dollars and every change to them
 	  Income   what play pays (creature kills)
 	  Vendor   buying and selling at the town counters, and their screens' data
+	  Receipts granting Robux purchases exactly once (Services/Economy/Purchases)
 ]]
 
 return {
 	Purse = require(script.Purse),
 	Income = require(script.Income),
 	Vendor = require(script.Vendor),
+	Receipts = require(script.Receipts),
 }
