@@ -53,7 +53,7 @@ local Loadout = require(script.Loadout)
 
 local WeaponService = {}
 
-WeaponService.Needs = { "HitCheck", "Projectiles", "Inventory", "Entities", "StatusEffects" }
+WeaponService.Needs = { "HitCheck", "Projectiles", "Inventory", "Entities", "StatusEffects", "DamageChain" }
 
 local NEAR = 12 -- studs: the aim ray must start this close to the shooter
 local SPREAD_SLACK = 1.5 -- degrees a pellet may stray past the gun's hip spread
@@ -186,6 +186,10 @@ local function onFire(player: Player, origin: any, direction: any, pellets: any,
 	end
 	local entry = open[player]
 	if entry == nil or player.Character ~= entry.character or services.StatusEffects.isStunned(player) then
+		return
+	end
+	-- Knocked out, the body stands until the respawn and its Armed attribute with it.
+	if services.DamageChain.livingHumanoid(player) == nil then
 		return
 	end
 	local character = entry.character

@@ -87,6 +87,16 @@ return function(t)
 		cleanup()
 	end)
 
+	t.test("a departed player's lingering hits earn no share", function()
+		local gone = { Name = "Gone", Parent = nil }
+		local record, _kills, cleanup = creature({ type = "Coyote", name = "Ticking Coyote" })
+		hit(record, gone, 30) -- a burn they left behind still ticking
+		expect.equal(record.hurtBy[gone], nil)
+		hit(record, alice, 10)
+		expect.equal(record.hurtBy[alice], 10)
+		cleanup()
+	end)
+
 	t.test("practice targets and NPC-only kills never pay", function()
 		local dummy, dummyKills, cleanDummy = creature({ type = "StrawBandit", name = "Test Straw" })
 		hit(dummy, alice, 100)

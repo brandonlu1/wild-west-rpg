@@ -271,7 +271,8 @@ function Entities.damage(record: Record, amount: number): number
 		return record.health
 	end
 	local by = record.lastHitBy
-	if record.reward and by then
+	-- (a burn or poison a departed player left still ticks: no share for them)
+	if record.reward and by and by.Parent ~= nil then
 		-- Only what it had left counts: an overkill isn't a bigger share.
 		record.hurtBy[by] = (record.hurtBy[by] or 0) + math.min(amount, record.health)
 	end
@@ -381,6 +382,9 @@ function Entities.start()
 	Players.PlayerRemoving:Connect(function(player)
 		for _, record in records do
 			record.hurtBy[player] = nil
+			if record.lastHitBy == player then
+				record.lastHitBy = nil
+			end
 		end
 	end)
 end

@@ -144,28 +144,31 @@ local function regrow(vein: Vein)
 end
 
 local function crack(vein: Vein, player: Player)
-	vein.broken = true
-	show(vein, false)
-	vein.model:SetAttribute("BrokeAt", Workspace:GetServerTimeNow())
 	local info = ORES[vein.ore]
 	local count = roll:NextInteger(info.yield[1], info.yield[2])
 	local result, err = services.Inventory.grant(player, vein.ore, count, "mining")
 	if not result then
+		-- Not granted (overflow full, save not in): the vein stays whole; the next good swing tries again.
 		warn(string.format("Mining: %s's %d %s not granted: %s", player.Name, count, vein.ore, tostring(err)))
-		services.UiBridge.toast(player, "The ore slipped away", "bad")
-	else
-		local xp, why = services.Experience.award(player, "mining")
-		if xp == nil then
-			warn(string.format("Mining: %s's XP not granted: %s", player.Name, tostring(why)))
-		end
-		local gained, reason = services.Professions.award(player, "mining", info.xp)
-		if gained == nil then
-			warn(string.format("Mining: %s's Mining XP not granted: %s", player.Name, tostring(reason)))
-		end
-		services.UiBridge.toast(player, string.format("+%d %s", count, Items[vein.ore].name), "good")
-		if result.overflowed > 0 then
-			services.UiBridge.toast(player, "Bag full: the rest waits until you make room", "bad")
-		end
+		services.UiBridge.toast(player, "No room for the ore", "bad")
+		vein.hits = GOOD_HITS - 1
+		vein.model:SetAttribute("Hits", vein.hits)
+		return
+	end
+	vein.broken = true
+	show(vein, false)
+	vein.model:SetAttribute("BrokeAt", Workspace:GetServerTimeNow())
+	local xp, why = services.Experience.award(player, "mining")
+	if xp == nil then
+		warn(string.format("Mining: %s's XP not granted: %s", player.Name, tostring(why)))
+	end
+	local gained, reason = services.Professions.award(player, "mining", info.xp)
+	if gained == nil then
+		warn(string.format("Mining: %s's Mining XP not granted: %s", player.Name, tostring(reason)))
+	end
+	services.UiBridge.toast(player, string.format("+%d %s", count, Items[vein.ore].name), "good")
+	if result.overflowed > 0 then
+		services.UiBridge.toast(player, "Bag full: the rest waits until you make room", "bad")
 	end
 	task.delay(info.regrow, regrow, vein)
 end
@@ -180,7 +183,8 @@ local function onSwing(player: Player, model: any, good: any)
 	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if root == nil or (root.Position - vein.parts[1].Position).Magnitude > REACH then
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if root == nil or humanoid == nil or humanoid.Health <= 0 or (root.Position - vein.parts[1].Position).Magnitude > REACH then
 		return
 	end
 	local now = os.clock()

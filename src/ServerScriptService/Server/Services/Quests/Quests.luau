@@ -194,6 +194,11 @@ local function handIn(player: Player, book: Model.Data, id: string): boolean
 	if not services.Inventory.canExchange(player, plan.takes, quest.rewards.items or {}, why) then
 		return false
 	end
+	-- A full purse waits like a full bag, or the quest would finish without its dollars.
+	local dollars = quest.rewards.dollars
+	if dollars and not services.Wallet.canTake(player, dollars) then
+		return false
+	end
 	local taken = {}
 	for _, take in plan.takes do
 		local ok, err = services.Inventory.take(player, take.key, take.count, why)

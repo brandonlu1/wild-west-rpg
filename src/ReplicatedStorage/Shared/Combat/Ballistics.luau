@@ -46,12 +46,16 @@ end
 
 -- Where the crosshair's ray from `origin` along `direction` lands (on what
 -- `params` lets it hit), and where its bullet starts: `muzzle`, or just in
--- front of a target closer than that (point blank).
+-- front of a target closer than that (point blank) if the gun can reach there.
 function Ballistics.aimFrom(origin: Vector3, direction: Vector3, muzzle: Vector3, params: RaycastParams): (Vector3, Vector3)
 	local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
 	local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
 	if (aimPoint - muzzle):Dot(direction) < Ballistics.POINT_BLANK then
-		return aimPoint, aimPoint - direction * Ballistics.POINT_BLANK
+		local start = aimPoint - direction * Ballistics.POINT_BLANK
+		-- The client picks `origin`: one placed past a wall must not carry the bullet past it.
+		if Workspace:Raycast(muzzle, start - muzzle, params) == nil then
+			return aimPoint, start
+		end
 	end
 	return aimPoint, muzzle
 end

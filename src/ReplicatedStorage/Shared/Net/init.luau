@@ -99,6 +99,17 @@ function Net.setup()
 		for name, spec in Remotes do
 			local remote = Instance.new(CLASS_FOR_KIND[spec.kind])
 			remote.Name = name
+			-- A remote no service handles yet: client sends would queue on the server (and
+			-- invokes hang) without these. Net.on adds the real handler; Net.onInvoke replaces this one.
+			if spec.from ~= "server" then
+				if spec.kind == "Function" then
+					(remote :: RemoteFunction).OnServerInvoke = function()
+						return nil
+					end
+				else
+					(remote :: RemoteEvent).OnServerEvent:Connect(function() end)
+				end
+			end
 			remote.Parent = folder
 			instances[name] = remote
 		end
