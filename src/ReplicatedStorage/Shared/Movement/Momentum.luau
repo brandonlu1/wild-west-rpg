@@ -28,10 +28,13 @@
 
 	`SpeedScale` (a number on the character, set by the server's
 	StatusEffects: a slow, a wolf latched on a leg) scales the speed the
-	inputs ask for. `Stunned` stops the legs at once, with no coast. Read
+	inputs ask for. `RunScale` (CharacterScales, the Body tree's Speed) quickens
+	the run, also as it carries out of a dash, roll or slide. `Stunned` stops
+	the legs at once, with no coast. Read
 	here so the predicting client slows and stops the same way.
 ]]
 
+local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Stun = require(script.Parent.Stun)
 
@@ -51,7 +54,7 @@ function Momentum.wishSpeed(character: Model): number
 		return Config.Crouch.speed * by
 	end
 	if character:GetAttribute("Sprinting") == true then
-		return Config.Speed.run * by
+		return Config.Speed.run * by * CharacterScales.get(character, "RunScale")
 	end
 	return Config.Speed.walk * by
 end
@@ -88,7 +91,7 @@ function Momentum.step(rig: any, dt: number, carried: Vector3?): Vector3?
 
 	if carried then
 		-- Another move has the body. Whatever follows starts from its speed.
-		pace = math.min(carried.Magnitude, M.maxCarry)
+		pace = math.min(carried.Magnitude, M.maxCarry * CharacterScales.get(character, "RunScale")) -- a faster runner keeps its run
 	elseif Stun.isOn(character) then
 		pace = 0
 	else

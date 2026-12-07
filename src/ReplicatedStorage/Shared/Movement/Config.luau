@@ -301,7 +301,7 @@ Config.Momentum = {
 	stopBelow = 0.5, -- a coast slower than this is over
 	turnPace = 3, -- pushing back against the way you are moving drops the pace to this
 	turnDot = -0.3, -- how far against: 0 is sideways, -1 is straight back
-	maxCarry = Config.Speed.run, -- the most speed a dash, roll or slide hands on when it ends
+	maxCarry = Config.Speed.run, -- the most speed a dash, roll or slide hands on when it ends (times the Body run scale)
 }
 
 -- Dash. Numbers are a first draft to tune in playtests.

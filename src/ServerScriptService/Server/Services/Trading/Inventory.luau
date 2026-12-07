@@ -13,7 +13,8 @@
 	answers the client's requests, moves overflow in whenever room opens,
 	keeps the client's copy current (one whole snapshot, then a patch of
 	only what changed, at most one a frame: Shared.Inventory.Snapshot) and
-	wears the gear on the character.
+	names the worn weapons in Player attributes. Progression/PlayerBody puts
+	the gear's armor and health on the character (Inventory.stats).
 
 	Room (the user's design; numbers in Tables.Storage): the bag
 	grows with the worn bag's space; the Vault is Robux only (a pass opens
@@ -46,7 +47,7 @@
 	  Inventory.stats(player)                    -> { maxHealth, armor }
 	  Inventory.detach(player, serial, why)      -> record?, error?   (trades, escrow)
 	  Inventory.attach(player, record, why)      -> ok, error?
-	  Inventory.onChanged(fn(player))
+	  Inventory.onChanged(fn(player, gear))  gear: whether the worn gear changed
 	  The Vault's Robux items, for Services/Economy/Purchases (ids in Tables.Purchases):
 	  Inventory.setVaultUnlocked(player, owned)  the Vault Unlock pass, on join
 	      (UserOwnsGamePassAsync; fine before the save is in) and on purchase
@@ -55,9 +56,8 @@
 	      receipt; "maxed" past Tables.Storage.VAULT_STEPS_MOST
 	All return nil/false with "not loaded" until the player's save is in.
 
-	On the character (set on spawn and after every gear change):
-	  Humanoid.MaxHealth  BASE_HEALTH + gear maxHealth (health keeps its share)
-	  Armor attribute     gear armor; the DamageChain armor step reads it
+	After every gear change (the character's Armor and MaxHealth from the gear
+	are Progression/PlayerBody's, through Inventory.stats):
 	  Player attribute "Sidearm" (and LongGun, Blade, Throwable)  the worn
 	                      item's gun key (Tables.Guns) or item key, for the
 	                      weapon code to read
@@ -97,7 +97,6 @@ local Inventory = {}
 
 Inventory.Needs = { "Saves", "TradeLog" }
 
-local BASE_HEALTH = 100
 local WEAPON_SLOTS = { "Sidearm", "LongGun", "Blade", "Throwable" }
 local REQUEST_STRING_MAX_LENGTH = 64 -- a serial or item key in a request longer than this is junk
 local RESYNC_GAP = 2 -- seconds between whole snapshots a client may ask for
@@ -112,7 +111,7 @@ local lastResync: { [Player]: number } = {}
 local resyncLater: { [Player]: boolean } = {} -- a whole snapshot waiting out RESYNC_GAP
 local resync: (Player) -> () -- below, with the requests
 local pending: { [Player]: boolean } = {} -- a snapshot to send this frame
-local changedListeners: { (Player) -> () } = {}
+local changedListeners: { (Player, boolean) -> () } = {}
 
 local function newId(): string
 	return (string.gsub(HttpService:GenerateGUID(false), "-", ""))
@@ -138,27 +137,11 @@ local function wear(player: Player)
 	if state == nil then
 		return
 	end
-	local stats = Model.stats(state.data)
 	for _, slot in WEAPON_SLOTS do
 		local id = state.data.equipped[slot]
 		local record = id and state.data.items[id]
 		local def = record and Items[record.key]
 		player:SetAttribute(slot, if def then def.gun or record.key else nil)
-	end
-
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if character == nil or humanoid == nil then
-		return
-	end
-	character:SetAttribute("Armor", stats.armor)
-	local maxHealth = BASE_HEALTH + stats.maxHealth
-	if humanoid.MaxHealth ~= maxHealth then
-		local share = if humanoid.MaxHealth > 0 then humanoid.Health / humanoid.MaxHealth else 1
-		humanoid.MaxHealth = maxHealth
-		if humanoid.Health > 0 then
-			humanoid.Health = math.clamp(share * maxHealth, 1, maxHealth)
-		end
 	end
 end
 
@@ -175,7 +158,7 @@ local function changed(player: Player, gear: boolean)
 		wear(player)
 	end
 	for _, fn in changedListeners do
-		task.spawn(fn, player)
+		task.spawn(fn, player, gear)
 	end
 end
 
@@ -229,10 +212,6 @@ local function onLoaded(player: Player, save: any)
 	if not data.starterGiven then
 		giveStarterKit(player, data)
 	end
-	player.CharacterAdded:Connect(function(character)
-		character:WaitForChild("Humanoid", 10)
-		wear(player)
-	end)
 	changed(player, true)
 end
 
@@ -531,7 +510,7 @@ function Inventory.attach(player: Player, record: Model.Loose, why: string)
 	return ok, err
 end
 
-function Inventory.onChanged(fn: (Player) -> ())
+function Inventory.onChanged(fn: (Player, boolean) -> ())
 	table.insert(changedListeners, fn)
 end
 

@@ -61,6 +61,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
+local CharacterScales = require(ReplicatedStorage.Shared.Movement.CharacterScales)
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -101,8 +102,8 @@ local function shoot(character: Model, propName: string, raised: boolean, burst:
 	local view = if feel then controllers.Feel.camera() else camera.CFrame
 	local look = view.LookVector
 	local aiming = character:GetAttribute("Aiming") == true
-	local spread = if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread
-	local direction = Ballistics.spread(look, spread or 0, rng:NextNumber(), rng:NextNumber())
+	local spread = CharacterScales.spread(character, if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread)
+	local direction = Ballistics.spread(look, spread, rng:NextNumber(), rng:NextNumber())
 
 	-- Start level with the character, along the camera's own line.
 	local eye = view.Position
@@ -160,7 +161,7 @@ local function shootLong(character: Model, spec: any, signature: boolean, raised
 	local view = if feel then controllers.Feel.camera() else camera.CFrame
 	local look = view.LookVector
 	local aiming = character:GetAttribute("LongAiming") == true
-	local spread = (if aiming then gun.aimSpread else gun.hipSpread) or 0
+	local spread = CharacterScales.spread(character, (if aiming then gun.aimSpread else gun.hipSpread) or 0)
 	local count = if signature then spec.signaturePellets else spec.pellets
 	local weight = if signature and gun.signature.weight then gun.signature.weight else gun.weight
 

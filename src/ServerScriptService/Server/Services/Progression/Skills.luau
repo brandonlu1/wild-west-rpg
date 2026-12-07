@@ -33,7 +33,7 @@
 	  Skills.treeOpened(player, treeId)     a screen showing this tree opened: earlier buys can no longer be undone
 
 	To build:
-	  [ ] Body stats into movement, health and aim (statBonus)
+	  [x] Body stats into movement, health and aim (Progression/PlayerBody, T21)
 	  [ ] Augments (Double Jump, Double Roll, Steady Aim; Flash Step and Ground Slam after art)
 	  [ ] Mining tree effects in Mining; the trades' effects once crafting exists
 	  [ ] Combat skill effects and the skill bar's activation (the design names them; numbers to design)

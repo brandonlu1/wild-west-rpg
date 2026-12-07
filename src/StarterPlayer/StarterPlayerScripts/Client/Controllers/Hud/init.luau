@@ -206,7 +206,7 @@ local function update()
 	end
 	if character and dashSlot then
 		local started = Movement.Dash.startedAt(character)
-		local total = Movement.Config.Dash.cooldown
+		local total = Movement.Dash.cooldown(character)
 		local left = if started then math.max(0, started + total - now) else 0
 		dashSlot.setCooldown(left, total)
 		dashSlot.setLit(Movement.Dash.isActive(character, now))

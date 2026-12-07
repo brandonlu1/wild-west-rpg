@@ -38,6 +38,9 @@ held (18 studs a second): Left Shift (Roblox's shift lock is turned off so it
 doesn't fight the sprint), clicking the left stick on a gamepad, or
 the on-screen RUN button. The server sets the speed, which comes from the
 set's walk and run clips. The walk and run clips cross-fade by ground speed.
+Per-character scales (`Movement/CharacterScales`, set by the server from the Body
+ranks) change the run, the most energy and its refill, the dash and roll
+cooldowns and the shot spread (Body stats in [skill-trees](skill-trees.md)).
 
 Momentum (`Movement/Momentum.luau`, numbers in `Config.Momentum`): speed is
 gained and lost over a moment. Holding a direction climbs to a walk in about

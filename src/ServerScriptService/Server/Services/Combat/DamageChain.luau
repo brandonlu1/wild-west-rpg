@@ -83,7 +83,7 @@ function DamageChain.livingHumanoid(player: Player): Humanoid?
 	return humanoid
 end
 
--- The character's gear armor (Server Trading/Inventory sets it); 0 when unset.
+-- The character's gear armor (Server Progression/PlayerBody sets it); 0 when unset.
 local function armorOf(character: Model): number
 	local armor = character:GetAttribute("Armor")
 	if armor == nil then

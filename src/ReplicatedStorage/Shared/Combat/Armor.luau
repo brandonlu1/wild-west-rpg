@@ -4,7 +4,7 @@
 	server (DamageChain.hurtPlayer) and any screen that shows armor agree.
 
 	Gear armor is in points (Tables.Items stats.armor); the character's
-	`Armor` attribute holds the total (Server Trading/Inventory). Each point
+	`Armor` attribute holds the total (Server Progression/PlayerBody, from the gear). Each point
 	turns a little less than the one before, so armor never makes anyone
 	immune: at HALF points a blow does half.
 

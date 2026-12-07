@@ -73,9 +73,11 @@ services.Inventory.expandVault(player)                      -- one receipt; "max
 (a loot drop topping up a stack sends that one record). A client that
 misses one asks with the `resync` request and gets a whole snapshot.
 
-On the character: `Humanoid.MaxHealth` = 100 + gear `maxHealth` (health
-keeps its share when gear changes, so swapping can't heal), the `Armor`
-attribute = gear armor, and Player attributes `Sidearm`, `LongGun`, `Blade`
+On the character, through `Progression/PlayerBody` (see Body stats in
+[skill-trees](skill-trees.md)): gear `maxHealth` goes into `Humanoid.MaxHealth`
+with the level and Body ranks (health keeps its share when gear changes, so
+swapping can't heal) and the `Armor` attribute = gear armor. Inventory sets the
+Player attributes `Sidearm`, `LongGun`, `Blade`
 and `Throwable` = the worn item's gun or item key.
 
 New players get every `starter` item once, worn if its slot is free (today:
