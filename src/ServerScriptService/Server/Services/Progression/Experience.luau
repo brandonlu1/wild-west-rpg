@@ -23,6 +23,7 @@
 
 	  Experience.award(player, source)  -> XP granted, or nil, "not loaded"
 	  Experience.level(player)          -> the level, or nil until the save is in
+	  Experience.onLevelChanged(fn(player, level))   after a level up
 
 	To build:
 	  [ ] XP boosts (the 2x XP pass, the XP Tonic) once monetization exists
@@ -43,6 +44,7 @@ Experience.Needs = { "Saves", "Entities", "UiBridge" }
 local SECTION = "progression"
 
 local services
+local levelListeners: { (Player, number) -> () } = {}
 local showPending: { [Player]: true } = {}
 
 local function show(player: Player, progress: Levels.Progress)
@@ -92,6 +94,11 @@ local function grant(player: Player, save: any, amount: number)
 	services.Saves.dirty(player)
 	showSoon(player)
 	celebrate(player, progress, levelsGained, renownGained)
+	if levelsGained > 0 then
+		for _, fn in levelListeners do
+			task.spawn(fn, player, progress.level)
+		end
+	end
 end
 
 local function onKilled(kill: Entities.Kill)
@@ -120,6 +127,10 @@ end
 function Experience.level(player: Player): number?
 	local save = services.Saves.get(player)
 	return save and save[SECTION].level
+end
+
+function Experience.onLevelChanged(fn: (Player, number) -> ())
+	table.insert(levelListeners, fn)
 end
 
 function Experience.init(registry)

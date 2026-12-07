@@ -18,7 +18,8 @@
 	  SkillRules.respec(build, treeId)            refund a tree; returns the points refunded
 	  SkillRules.addProfessionXp(build, prof, n)  levels gained
 	  SkillRules.statBonus(build, stat)           summed effects of owned stats and passives
-	  SkillRules.slotted(build, kind)             slotted node ids of a kind
+	  SkillRules.slotted(build, kind, open)       slotted node ids of a kind in the first `open` slots
+	  SkillRules.treeRanks(build, treeId)         points spent in one tree
 
 	Reason codes: "unknown", "max", "points", "level", "branch", "needs",
 	"rank", "depends", "slot", "kind", "owned", "ultimate".
@@ -236,9 +237,18 @@ function SkillRules.respec(build: Build, treeId: TreeId): number
 	return refunded
 end
 
-function SkillRules.addProfessionXp(build: Build, prof: "mining" | "crafting", amount: number): number
-	assert(amount >= 0 and amount % 1 == 0, `SkillRules.addProfessionXp: {amount} isn't a whole amount`)
+function SkillRules.treeRanks(build: Build, treeId: TreeId): number
+	local spent = 0
+	for _, id in SkillTrees.trees[treeId].order do
+		spent += rankOf(build, id) * nodes[id].cost
+	end
+	return spent
+end
+
+function SkillRules.addProfessionXp(build: Build, prof: string, amount: number): number
 	local p = build.professions[prof]
+	assert(p ~= nil, `SkillRules.addProfessionXp: no profession '{prof}' (mining or crafting)`)
+	assert(amount >= 0 and amount % 1 == 0, `SkillRules.addProfessionXp: {amount} isn't a whole amount`)
 	local gained = 0
 	p.xp += amount
 	while p.level < SkillTrees.PROFESSION_CAP and p.xp >= SkillTrees.PROFESSION_XP_STEP * p.level do
@@ -263,9 +273,10 @@ function SkillRules.statBonus(build: Build, stat: string): number
 	return sum
 end
 
-function SkillRules.slotted(build: Build, kind: SkillTrees.Kind): { string }
+-- Only open slots count: a slot past the count (a pass that lapsed) keeps its skill but does nothing.
+function SkillRules.slotted(build: Build, kind: SkillTrees.Kind, open: number): { string }
 	local list = {}
-	for slot = 1, MAX_SLOTS do
+	for slot = 1, math.min(open, MAX_SLOTS) do
 		local id = build.slots[tostring(slot)]
 		if id and nodes[id].kind == kind then
 			table.insert(list, id)

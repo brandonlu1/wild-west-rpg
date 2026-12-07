@@ -67,6 +67,7 @@ local WORDS = {
 	tree = "Pick a tree: combat, body, mining or crafting.",
 	robux = "Your free respec is used; more respecs cost Robux.",
 	empty = "That slot is empty.",
+	nothing = "That tree has nothing to refund.",
 	handler = "That skill does nothing yet.",
 	["not loaded"] = "Still loading.",
 }
@@ -86,12 +87,18 @@ local function levelOf(player: Player): number
 	return services.Experience.level(player) or 1
 end
 
+local function openSlots(player: Player): number
+	return SkillRules.slotCount(levelOf(player), passOwners[player] == true)
+end
+
 local function tabData(player: Player, build: SkillRules.Build)
 	local level = levelOf(player)
 	local _, spent, free = SkillRules.points(build, "skill", level)
+	local _, _, miningFree = SkillRules.points(build, "mining", level)
+	local _, _, craftingFree = SkillRules.points(build, "crafting", level)
 	local cost = SkillRules.respecCost(build)
 	local bar = {}
-	for slot = 1, SkillRules.slotCount(level, passOwners[player] == true) do
+	for slot = 1, openSlots(player) do
 		local id = build.slots[tostring(slot)]
 		table.insert(bar, { slot = slot, skill = if id then SkillTrees.nodes[id].name else "-" })
 	end
@@ -114,6 +121,8 @@ local function tabData(player: Player, build: SkillRules.Build)
 	return {
 		points = free,
 		spent = spent,
+		miningPoints = miningFree,
+		craftingPoints = craftingFree,
 		respecPrice = if cost == "free" then "Free" elseif cost == "token" then "1 respec token" else "Robux",
 		bar = bar,
 		skills = rows,
@@ -122,7 +131,7 @@ end
 
 local function changed(player: Player, build: SkillRules.Build)
 	services.Saves.dirty(player)
-	local augments = table.concat(SkillRules.slotted(build, "augment"), ",")
+	local augments = table.concat(SkillRules.slotted(build, "augment", openSlots(player)), ",")
 	if player:GetAttribute("Augments") ~= augments then
 		player:SetAttribute("Augments", augments)
 	end
@@ -216,6 +225,9 @@ function Skills.respec(player: Player, treeId: string): (boolean, string?)
 		return false, "tree"
 	end
 	return edit(player, function(build)
+		if SkillRules.treeRanks(build, treeId :: any) == 0 then
+			return "nothing"
+		end
 		local cost = SkillRules.respecCost(build)
 		if cost == "robux" then
 			return "robux"
@@ -252,7 +264,8 @@ function Skills.setPassOwned(player: Player, owned: boolean)
 	end
 end
 
-function Skills.addProfessionXp(player: Player, prof: "mining" | "crafting", amount: number): (boolean, string?)
+function Skills.addProfessionXp(player: Player, prof: string, amount: number): (boolean, string?)
+	assert(prof == "mining" or prof == "crafting", `Skills.addProfessionXp: no profession '{tostring(prof)}'`)
 	return edit(player, function(build)
 		SkillRules.addProfessionXp(build, prof, amount)
 		return nil
@@ -271,7 +284,7 @@ end
 
 function Skills.slotted(player: Player, kind: SkillTrees.Kind): { string }
 	local build = buildOf(player)
-	return if build then SkillRules.slotted(build, kind) else {}
+	return if build then SkillRules.slotted(build, kind, openSlots(player)) else {}
 end
 
 function Skills.onChanged(fn: (Player) -> ())
@@ -293,7 +306,7 @@ function Skills.use(player: Player, slot: number): (boolean, string?)
 		return false, "not loaded"
 	end
 	local id = build.slots[tostring(slot)]
-	if id == nil then
+	if id == nil or slot > openSlots(player) then
 		return false, "empty"
 	end
 	local kind = SkillTrees.nodes[id].kind
@@ -308,16 +321,27 @@ function Skills.use(player: Player, slot: number): (boolean, string?)
 	return true
 end
 
--- After a load: a tree whose gates no longer hold, or a pool spent past its
--- points (a retuned tree), is refunded for free rather than kept broken.
+-- After a load: a tree whose gates no longer hold is refunded for free; then
+-- a pool spent past its points (a retune) refunds every tree in it, since
+-- which one caused it can't be told.
 local function settle(player: Player, build: SkillRules.Build)
 	local level = levelOf(player)
 	for _, treeId in SkillTrees.TREE_ORDER do
 		local broken = SkillRules.brokenTree(build, treeId, level)
-		local _, _, free = SkillRules.points(build, SkillRules.poolOf(treeId), level)
-		if broken or free < 0 then
-			warn(`[Skills] {player.UserId}'s {treeId} tree no longer fits the rules ({broken or "overspent"}); refunded free`)
+		if broken then
+			warn(`[Skills] {player.UserId}'s {treeId} tree no longer fits its gates ({broken}); refunded free`)
 			SkillRules.respec(build, treeId)
+		end
+	end
+	for _, pool in { "skill", "mining", "crafting" } :: { SkillTrees.Pool } do
+		local _, _, free = SkillRules.points(build, pool, level)
+		if free < 0 then
+			warn(`[Skills] {player.UserId}'s {pool} points are overspent by {-free}; its trees refunded free`)
+			for _, treeId in SkillTrees.TREE_ORDER do
+				if SkillRules.poolOf(treeId) == pool then
+					SkillRules.respec(build, treeId)
+				end
+			end
 		end
 	end
 end
@@ -336,6 +360,12 @@ end
 function Skills.init(registry)
 	services = registry
 	services.Saves.section(SECTION, SkillRules.fresh)
+	services.Experience.onLevelChanged(function(player)
+		local build = buildOf(player)
+		if build then
+			services.UiBridge.set(player, "Skills", tabData(player, build)) -- new points and slots
+		end
+	end)
 	services.Saves.onLoaded(function(player, save)
 		local build = SkillRules.repair(save[SECTION])
 		save[SECTION] = build

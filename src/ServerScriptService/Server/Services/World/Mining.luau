@@ -55,6 +55,10 @@ local ORES = {
 	GoldOre = { colour = Color3.fromRGB(236, 190, 70), yield = { 1, 1 }, regrow = 240 },
 }
 
+for ore in ORES do
+	assert(SkillTrees.MINING_XP[ore], "Mining: no Mining XP for " .. ore .. " in Tables/SkillTrees")
+end
+
 type Vein = {
 	model: Model,
 	ore: string,
@@ -159,7 +163,10 @@ local function crack(vein: Vein, player: Player)
 		if xp == nil then
 			warn(string.format("Mining: %s's XP not granted: %s", player.Name, tostring(why)))
 		end
-		services.Skills.addProfessionXp(player, "mining", SkillTrees.MINING_XP[vein.ore] or 0)
+		local ok, reason = services.Skills.addProfessionXp(player, "mining", SkillTrees.MINING_XP[vein.ore])
+		if not ok then
+			warn(string.format("Mining: %s's Mining XP not granted: %s", player.Name, tostring(reason)))
+		end
 		services.UiBridge.toast(player, string.format("+%d %s", count, Items[vein.ore].name), "good")
 		if result.overflowed > 0 then
 			services.UiBridge.toast(player, "Bag full: the rest waits until you make room", "bad")

@@ -156,18 +156,18 @@ augment("DoubleRoll", "Double Roll", 12, 2, { Footwork = 2 }, "Chain a second ro
 augment("FlashStep", "Flash Step", 18, 3, { Footwork = 3, Speed = 2 }, "Your dash becomes a short blink.")
 augment("GroundSlam", "Ground Slam", 22, 3, { Jump = 3 }, "Roll in the air to slam down and knock enemies back.")
 
--- Professions: gated by their own level.
+-- Professions: gated by their own level; points start at level 2, so nothing opens at 1.
 local function prof(tree: TreeId, id: string, name: string, maxRank: number, level: number, text: string, effect: { stat: string, perRank: number }?)
 	add({ id = id, tree = tree, name = name, kind = "passive", maxRank = maxRank, cost = 1, level = level, effect = effect, text = text })
 end
-prof("mining", "SureSwing", "Sure Swing", 3, 1, "Good-swing window 15% wider a rank.", { stat = "swingWindow", perRank = 0.15 })
-prof("mining", "RichSeams", "Rich Seams", 3, 1, "20% chance a rank of one extra ore.", { stat = "extraOreChance", perRank = 0.2 })
+prof("mining", "SureSwing", "Sure Swing", 3, 2, "Good-swing window 15% wider a rank.", { stat = "swingWindow", perRank = 0.15 })
+prof("mining", "RichSeams", "Rich Seams", 3, 2, "20% chance a rank of one extra ore.", { stat = "extraOreChance", perRank = 0.2 })
 prof("mining", "ProspectorsEye", "Prospector's Eye", 2, 5, "Veins within 40, then 80 studs show on your compass.", { stat = "veinSight", perRank = 40 })
 prof("mining", "PanMaster", "Pan Master", 3, 6, "+15% gold dust a rank when panning.", { stat = "panYield", perRank = 0.15 })
 prof("mining", "HardRock", "Hard Rock", 2, 8, "One fewer good swing to break copper and silver, then every vein.", { stat = "fewerSwings", perRank = 1 })
 prof("mining", "LuckyStrike", "Lucky Strike", 1, 12, "5% chance a vein also gives a gem.", { stat = "gemChance", perRank = 0.05 })
 prof("mining", "Blasting", "Blasting", 1, 15, "Blast a seam open with dynamite.")
-prof("crafting", "WorkbenchI", "Workbench I", 1, 1, "Basic recipes: ammo, bandages, tonics.")
+prof("crafting", "WorkbenchI", "Workbench I", 1, 2, "Basic recipes: ammo, bandages, tonics.")
 prof("crafting", "Thrifty", "Thrifty", 3, 3, "10% chance a rank to keep a material.", { stat = "keepMaterial", perRank = 0.1 })
 prof("crafting", "QuickHands", "Quick Hands", 2, 4, "Crafting 20% faster a rank.", { stat = "craftSpeed", perRank = 0.2 })
 prof("crafting", "FineWork", "Fine Work", 3, 5, "+5% a rank for a Fine result.", { stat = "fineChance", perRank = 0.05 })

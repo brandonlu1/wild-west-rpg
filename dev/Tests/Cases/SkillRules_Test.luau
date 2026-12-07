@@ -166,7 +166,28 @@ return function(t)
 		b.slots["2"] = "DoubleRoll"
 		b.slots["1"] = "DoubleJump"
 		b.slots["3"] = "QuickDraw"
-		expect.deepEqual(SkillRules.slotted(b, "augment"), { "DoubleJump", "DoubleRoll" })
+		expect.deepEqual(SkillRules.slotted(b, "augment", 4), { "DoubleJump", "DoubleRoll" })
+		expect.deepEqual(SkillRules.slotted(b, "augment", 1), { "DoubleJump" })
+	end)
+
+	t.test("a skill left in slot 5 after the pass lapses does nothing", function()
+		local b = build({ Jump = 2, DoubleJump = 1 })
+		b.slots["5"] = "DoubleJump"
+		expect.deepEqual(SkillRules.slotted(b, "augment", SkillRules.slotCount(30, false)), {})
+		expect.deepEqual(SkillRules.slotted(b, "augment", SkillRules.slotCount(30, true)), { "DoubleJump" })
+	end)
+
+	t.test("tree totals and the profession gate at level 2", function()
+		local b = build({ Jump = 2, DoubleJump = 1, SteadyHand = 1 })
+		expect.equal(SkillRules.treeRanks(b, "body"), 4)
+		expect.equal(SkillRules.treeRanks(b, "crafting"), 0)
+		b.professions.mining.level = 1
+		expect.equal(SkillRules.addProblem(b, "SureSwing", 30), "points")
+		b.professions.mining.level = 2
+		expect.equal(SkillRules.addProblem(b, "SureSwing", 30), nil)
+		expect.throws(function()
+			SkillRules.addProfessionXp(b, "Mining", 10)
+		end)
 	end)
 
 	t.test("repair keeps what is valid and drops the rest", function()
