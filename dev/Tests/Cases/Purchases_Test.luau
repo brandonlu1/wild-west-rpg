@@ -1,18 +1,18 @@
 -- Tests for ReplicatedStorage.Shared.Economy.Receipts (each Robux receipt
--- granted exactly once, what waits and what's refused for good, the
--- remembered pass answers, repair) and the real Tables.Purchases.
+-- granted exactly once, what waits, what's refused for good, a grant that
+-- throws, repair) and the real Tables.Purchases.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Receipts = require(ReplicatedStorage.Shared.Economy.Receipts)
 	local PurchasesTable = require(ReplicatedStorage.Shared.Tables.Purchases)
 	local expect = t.expect
 
-	-- A grant that counts its calls and answers with `answer`.
-	local function granter(ok: boolean, err: string?)
+	-- A grant that counts its calls and returns ok, err, retry.
+	local function granter(ok: boolean, err: string?, retry: boolean?)
 		local calls = {}
 		return calls, function(product)
 			table.insert(calls, product)
-			return ok, err
+			return ok, err, retry
 		end
 	end
 
@@ -35,8 +35,8 @@ return function(t)
 		expect.equal(outcome, "retry")
 		expect.equal(why, "unknown product")
 		expect.equal(#calls, 0)
-		local _, notLoaded = granter(false, "not loaded")
-		expect.equal(Receipts.process(book, "p1", "Respec", 100, notLoaded), "retry")
+		local _, notYet = granter(false, "not loaded", true)
+		expect.equal(Receipts.process(book, "p1", "Respec", 100, notYet), "retry")
 		expect.equal(book.receipts.p1, nil)
 		expect.equal(Receipts.process(book, "p1", "Respec", 200, grant), "granted") -- the next try goes through
 	end)
@@ -52,49 +52,61 @@ return function(t)
 		expect.equal(#calls, 1)
 	end)
 
+	t.test("a grant that throws is recorded, so a retry can't give it twice", function()
+		local book = Receipts.new()
+		local tries = 0
+		local function throws()
+			tries += 1
+			error("the screen push broke")
+		end
+		local outcome, why = Receipts.process(book, "p1", "Respec", 100, throws :: any)
+		expect.equal(outcome, "failed")
+		expect.truthy(string.find(why :: string, "screen push", 1, true))
+		expect.truthy(book.receipts.p1.failed)
+		expect.equal(Receipts.process(book, "p1", "Respec", 200, throws :: any), "duplicate")
+		expect.equal(tries, 1)
+	end)
+
 	t.test("the history keeps the newest receipts", function()
 		local book = Receipts.new()
 		local _, grant = granter(true)
 		for i = 1, Receipts.RECEIPTS_KEPT + 3 do
 			Receipts.process(book, "p" .. i, "Respec", i, grant)
 		end
-		expect.equal(#book.order, Receipts.RECEIPTS_KEPT)
-		expect.equal(book.receipts.p1, nil)
-		expect.equal(book.order[1], "p4")
+		local count = 0
+		for _ in book.receipts do
+			count += 1
+		end
+		expect.equal(count, Receipts.RECEIPTS_KEPT)
+		expect.equal(book.receipts.p3, nil)
+		expect.truthy(book.receipts.p4)
 		expect.truthy(book.receipts["p" .. Receipts.RECEIPTS_KEPT + 3])
 	end)
 
-	t.test("pass answers are remembered for when Roblox can't be asked", function()
-		local book = Receipts.new()
-		expect.falsy(Receipts.lastKnownPass(book, "VaultUnlock"))
-		Receipts.rememberPass(book, "VaultUnlock", true)
-		expect.truthy(Receipts.lastKnownPass(book, "VaultUnlock"))
-		Receipts.rememberPass(book, "VaultUnlock", false) -- a refund
-		expect.falsy(Receipts.lastKnownPass(book, "VaultUnlock"))
-	end)
-
-	t.test("repair keeps every good receipt and puts the order right", function()
+	t.test("repair keeps every good receipt and the remembered passes", function()
 		local raw = {
 			receipts = {
 				a = { product = "Respec", at = 30 },
-				b = { product = "VaultExpansion", at = 10, refused = "maxed" },
-				c = { product = "Respec", at = 20 },
+				b = { product = "VaultExpansion", at = 0 / 0, refused = "maxed" },
 				bad = { at = 5 },
 				[7] = { product = "Respec", at = 1 },
 			},
-			order = { "a", "ghost", "a" }, -- b and c missing, a twice, one unknown
+			order = { "a" }, -- an older shape: ignored
 			passes = { VaultUnlock = true, FifthSlot = "yes" },
 		}
 		local book, fixes = Receipts.repair(raw)
-		expect.deepEqual(book.order, { "b", "c", "a" })
+		expect.equal(book.receipts.a.at, 30)
+		expect.equal(book.receipts.b.at, 0) -- a broken time can't upset the history's order
 		expect.equal(book.receipts.b.refused, "maxed")
 		expect.equal(book.receipts.bad, nil)
 		expect.equal(#fixes, 2)
 		expect.deepEqual(book.passes, { VaultUnlock = true })
+		expect.equal((book :: any).order, nil)
 		expect.deepEqual(Receipts.repair(nil), Receipts.new())
 		expect.equal(#select(2, Receipts.repair("junk")), 1)
 	end)
 
+	-- The service asserts the same at boot; this catches it without starting the game.
 	t.test("every pass and product has a whole id, none used twice", function()
 		local seen = {}
 		for _, group in { PurchasesTable.passes, PurchasesTable.products } do

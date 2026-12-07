@@ -271,8 +271,8 @@ end
 
 function Saves.saveNow(player: Player): boolean
 	local profile = profiles[player]
-	if profile == nil or profile.lost then
-		return false
+	if profile == nil or profile.lost or releasing[player.UserId] then
+		return false -- leaving: the last save, already on its way, carries the change
 	end
 	return write(player, profile, false)
 end

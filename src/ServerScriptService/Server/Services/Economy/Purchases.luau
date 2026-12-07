@@ -9,65 +9,77 @@
 	Flow: MarketplaceService -> Purchases -> Inventory (the Vault), Skills
 	(the fifth loadout slot, respec tokens); Purchases -> Saves (receipts)
 
-	Passes are checked when a player joins (UserOwnsGamePassAsync) and set
-	the moment one is bought in game. When Roblox can't be asked, the last
-	answer that worked (kept in the save) stands in, and the check is tried
-	again every RECHECK_EVERY seconds, RECHECK_TRIES times.
+	Passes: once the save is in, the last answer that worked (kept in the
+	save) applies at once, then Roblox is asked (UserOwnsGamePassAsync) and
+	its answer wins. A check that fails is tried again every RECHECK_EVERY
+	seconds, up to RECHECK_TRIES times. A pass bought in game applies the
+	moment the prompt closes.
 
-	Products have one ProcessReceipt for the whole game. A receipt is
-	granted and recorded in the player's save in one step that can't yield
+	Products: the game's one ProcessReceipt. A receipt is granted and
+	recorded in the player's save in one step that can't yield
 	(Shared.Economy.Receipts), then the save is written (Saves.saveNow); only
 	once it has landed is Roblox told PurchaseGranted. So rejoining, a
 	server shutting down or two servers can't grant twice, and a crash
 	before the write loses the grant and its record together, so Roblox
-	asks again. A receipt for a player not in this server (or still
-	loading) waits for the server they are in.
+	asks again. A receipt for a player who isn't here (or isn't loaded)
+	waits for the server they are in. While a product's prompt is open or
+	its receipt is on the way, it isn't offered again ("busy"), so a second
+	purchase can't land on a Vault already at its most.
 
-	Requests (PurchaseRequests: op, key) -> ok, error?
-	  "pass", key / "product", key: the server checks it may be offered
-	  (created, not owned already, the owning system can take it) and then
-	  shows Roblox's prompt. Errors: "unknown", "not offered", "owned",
-	  "not loaded", "vault locked", "maxed", "prompt failed"
+	Prompts: Purchases.prompt checks the item may be offered (created, not
+	owned, the owning system can take it, not busy) and shows Roblox's
+	prompt. The Store tab's Store.BuyPass { pass } intent uses it; product
+	buttons on later screens call it from their own intents.
+	Errors: "unknown", "not offered", "not loaded", "owned", "busy",
+	"vault locked", "maxed", "prompt failed"
 
 	For other services:
-	  Purchases.owns(player, passKey) -> boolean   this session's answer
+	  Purchases.owns(player, passKey)        -> boolean   this session's answer
+	  Purchases.prompt(player, kind, key)    -> ok, error?   kind "pass" or "product"
 
 	To build:
-	  [ ] Buttons on the screens that send PurchaseRequests (UI hold)
 	  [ ] The game's owner creates the passes and products (ids in Tables.Purchases)
+	  [ ] Product buttons on the Vault and respec screens (UI hold)
 ]]
 
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Net = require(ReplicatedStorage.Shared.Net)
 local Receipts = require(ReplicatedStorage.Shared.Economy.Receipts)
 local PurchasesTable = require(ReplicatedStorage.Shared.Tables.Purchases)
 
 local Purchases = {}
 
-Purchases.Needs = { "Saves", "Inventory", "Skills" }
+Purchases.Needs = { "Saves", "UiBridge", "Inventory", "Skills" }
 
 local SECTION = "purchases"
 local RECHECK_EVERY = 30 -- seconds between pass checks after one fails
 local RECHECK_TRIES = 10
-local LOAD_WAIT = 30 -- seconds a receipt waits for the player's save
+local LOAD_WAIT = 30 -- seconds a receipt waits for the player's purchases to load
+local LOAD_POLL = 0.25
+local BUSY_FOR = 120 -- seconds an open prompt or a receipt on its way keeps a product off offer
 
 type Product = {
-	canOffer: (Player) -> (boolean, string?),
-	grant: (Player) -> (boolean, string?), -- must not yield
+	canOffer: ((Player) -> (boolean, string?))?,
+	grant: (Player) -> (boolean, string?, boolean?), -- ok, error, retry; must not yield
 }
 type Session = {
 	owned: { [string]: boolean },
 	checked: { [string]: boolean }, -- passes Roblox answered for this session
-	unsaved: { [string]: boolean }, -- answers to keep once the save is in
+	busy: { [string]: number }, -- product -> os.clock() it stays off offer until
 }
 
 local services -- every other service, by name (set in init)
 local sessions: { [Player]: Session } = {}
+local loaded: { [Player]: boolean } = {} -- purchases repaired and ready
 local passById: { [number]: string } = {}
 local productById: { [number]: string } = {}
+
+-- The owning systems answer "not loaded" until a player's save is in: that passes by itself.
+local function retryUnloaded(ok: boolean, err: string?): (boolean, string?, boolean)
+	return ok, err, err == "not loaded"
+end
 
 -- What each pass does while owned.
 local PASS_EFFECTS: { [string]: (Player, boolean) -> () } = {
@@ -92,17 +104,19 @@ local PRODUCTS: { [string]: Product } = {
 			return true, nil
 		end,
 		grant = function(player)
-			return services.Inventory.expandVault(player)
+			return retryUnloaded(services.Inventory.expandVault(player))
 		end,
 	},
 	Respec = {
-		canOffer = function()
-			return true, nil
-		end,
 		grant = function(player)
-			return services.Skills.grantRespecToken(player)
+			return retryUnloaded(services.Skills.grantRespecToken(player))
 		end,
 	},
+}
+
+local PROMPTS = {
+	pass = { entries = PurchasesTable.passes, show = MarketplaceService.PromptGamePassPurchase },
+	product = { entries = PurchasesTable.products, show = MarketplaceService.PromptProductPurchase },
 }
 
 -- Every pass and product in the table has its effect here, and nothing else does.
@@ -127,44 +141,42 @@ end
 local function sessionOf(player: Player): Session
 	local session = sessions[player]
 	if session == nil then
-		session = { owned = {}, checked = {}, unsaved = {} }
+		session = { owned = {}, checked = {}, busy = {} }
 		sessions[player] = session
 	end
 	return session
 end
 
 local function bookOf(player: Player): Receipts.Book?
-	local save = services.Saves.get(player)
+	local save = loaded[player] and services.Saves.get(player)
 	return save and save[SECTION]
 end
 
--- Applies a pass's answer; a checked one is kept as the fallback for next time.
-local function setOwned(player: Player, pass: string, owned: boolean, checked: boolean)
+-- Applies a pass's answer; one Roblox gave is kept as the fallback for next time.
+local function setOwned(player: Player, pass: string, owned: boolean, fromRoblox: boolean)
 	if player.Parent == nil then
 		return -- left while Roblox was answering
 	end
 	local session = sessionOf(player)
 	session.owned[pass] = owned
 	PASS_EFFECTS[pass](player, owned)
-	if checked then
+	local book = bookOf(player)
+	if fromRoblox then
 		session.checked[pass] = true
-		local book = bookOf(player)
 		if book then
-			Receipts.rememberPass(book, pass, owned)
+			book.passes[pass] = if owned then true else nil
 			services.Saves.dirty(player)
-		else
-			session.unsaved[pass] = owned
 		end
 	end
 end
 
 local function checkPasses(player: Player, try: number)
-	if player.Parent == nil then
-		return
-	end
 	local failed = false
 	for pass, entry in PurchasesTable.passes do
-		if entry.id > 0 and not sessionOf(player).checked[pass] then
+		if player.Parent == nil or sessions[player] == nil then
+			return -- left
+		end
+		if entry.id > 0 and not sessions[player].checked[pass] then
 			local ok, owns = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, entry.id)
 			if ok then
 				setOwned(player, pass, owns == true, true)
@@ -186,40 +198,47 @@ local function onLoaded(player: Player, save: any)
 		warn(`[Purchases] repaired {player.UserId}'s purchases: {table.concat(fixes, "; ")}`)
 		services.Saves.dirty(player)
 	end
-	local session = sessionOf(player)
-	for pass, owned in session.unsaved do
-		Receipts.rememberPass(book, pass, owned)
-		services.Saves.dirty(player)
-	end
-	table.clear(session.unsaved)
-	-- Passes Roblox hasn't answered for yet: the last answer that worked stands in.
+	loaded[player] = true
+	sessionOf(player)
 	for pass, entry in PurchasesTable.passes do
-		if entry.id > 0 and not session.checked[pass] then
-			setOwned(player, pass, Receipts.lastKnownPass(book, pass), false)
+		if entry.id > 0 then
+			setOwned(player, pass, book.passes[pass] == true, false)
 		end
 	end
+	task.spawn(checkPasses, player, 1)
+end
+
+-- Yields until the player's purchases are repaired; false if they leave or it takes too long.
+local function waitLoaded(player: Player): boolean
+	local deadline = os.clock() + LOAD_WAIT
+	while not loaded[player] do
+		if player.Parent == nil or os.clock() > deadline then
+			return false
+		end
+		task.wait(LOAD_POLL)
+	end
+	return true
 end
 
 local function processReceipt(info: any): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(info.PlayerId)
-	if player == nil then
-		return Enum.ProductPurchaseDecision.NotProcessedYet -- granted where they are
-	end
-	local save = services.Saves.waitFor(player, LOAD_WAIT)
-	if save == nil then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
+	if player == nil or not waitLoaded(player) then
+		return Enum.ProductPurchaseDecision.NotProcessedYet -- granted where they are, once loaded
 	end
 	local purchaseId = tostring(info.PurchaseId)
 	local product = productById[info.ProductId]
-	local outcome, why = Receipts.process(save[SECTION], purchaseId, product, os.time(), function(key)
+	local outcome, why = Receipts.process(bookOf(player) :: Receipts.Book, purchaseId, product, os.time(), function(key)
 		return PRODUCTS[key].grant(player)
 	end)
 	if outcome == "retry" then
 		warn(`[Purchases] receipt {purchaseId} for {player.UserId} waits: {why} (product id {info.ProductId})`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	if outcome == "refused" then
-		warn(`[Purchases] PAID BUT NOT GRANTED: receipt {purchaseId}, {product} for {player.UserId}: {why}`)
+	if product then
+		sessionOf(player).busy[product] = nil
+	end
+	if outcome == "refused" or outcome == "failed" then
+		warn(`[Purchases] PAID BUT NOT GRANTED: receipt {purchaseId}, {product} for {player.UserId} ({outcome}: {why})`)
 	end
 	services.Saves.dirty(player)
 	if not services.Saves.saveNow(player) then
@@ -228,51 +247,50 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
-local function prompt(fn: () -> ()): (boolean, string?)
-	local ok, err = pcall(fn)
-	if not ok then
-		warn(`[Purchases] a prompt failed: {err}`)
-		return false, "prompt failed"
-	end
-	return true, nil
-end
-
-local function onRequest(player: Player, op: any, key: any): (boolean, string?)
-	if op == "pass" and type(key) == "string" and PurchasesTable.passes[key] then
-		local id = PurchasesTable.passes[key].id
-		if id <= 0 then
-			return false, "not offered"
-		end
-		if Purchases.owns(player, key) then
-			return false, "owned"
-		end
-		return prompt(function()
-			MarketplaceService:PromptGamePassPurchase(player, id)
-		end)
-	elseif op == "product" and type(key) == "string" and PurchasesTable.products[key] then
-		local id = PurchasesTable.products[key].id
-		if id <= 0 then
-			return false, "not offered"
-		end
-		if bookOf(player) == nil then
-			return false, "not loaded"
-		end
-		local ok, err = PRODUCTS[key].canOffer(player)
-		if not ok then
-			return false, err
-		end
-		return prompt(function()
-			MarketplaceService:PromptProductPurchase(player, id)
-		end)
-	end
-	return false, "unknown"
-end
-
 -- API ------------------------------------------------------------------------------
 
 function Purchases.owns(player: Player, pass: string): boolean
 	local session = sessions[player]
 	return session ~= nil and session.owned[pass] == true
+end
+
+function Purchases.prompt(player: Player, kind: string, key: any): (boolean, string?)
+	local prompt = PROMPTS[kind]
+	local entry = prompt and type(key) == "string" and prompt.entries[key]
+	if not entry then
+		return false, "unknown"
+	end
+	if entry.id <= 0 then
+		return false, "not offered"
+	end
+	if not loaded[player] then
+		return false, "not loaded"
+	end
+	local session = sessionOf(player)
+	if kind == "pass" then
+		if Purchases.owns(player, key) then
+			return false, "owned"
+		end
+	else
+		if (session.busy[key] or 0) > os.clock() then
+			return false, "busy"
+		end
+		local canOffer = PRODUCTS[key].canOffer
+		if canOffer then
+			local ok, err = canOffer(player)
+			if not ok then
+				return false, err
+			end
+		end
+		session.busy[key] = os.clock() + BUSY_FOR
+	end
+	local shown, err = pcall(prompt.show, MarketplaceService, player, entry.id)
+	if not shown then
+		session.busy[key] = nil
+		warn(`[Purchases] the {key} prompt failed: {err}`)
+		return false, "prompt failed"
+	end
+	return true, nil
 end
 
 -- Lifecycle ------------------------------------------------------------------------
@@ -292,15 +310,19 @@ function Purchases.start()
 			setOwned(player, pass, true, true)
 		end
 	end)
-	Net.onInvoke("PurchaseRequests", onRequest)
-	Players.PlayerAdded:Connect(function(player)
-		checkPasses(player, 1)
+	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId: number, productId: number, bought: boolean)
+		local player = Players:GetPlayerByUserId(userId)
+		local product = productById[productId]
+		if not bought and player and product and sessions[player] then
+			sessions[player].busy[product] = nil -- closed without buying: on offer again
+		end
 	end)
-	for _, player in Players:GetPlayers() do
-		task.spawn(checkPasses, player, 1)
-	end
+	services.UiBridge.on("Store.BuyPass", function(player, payload)
+		return Purchases.prompt(player, "pass", payload.pass)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
+		loaded[player] = nil
 	end)
 end
 
