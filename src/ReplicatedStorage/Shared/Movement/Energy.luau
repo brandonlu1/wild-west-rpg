@@ -8,8 +8,8 @@
 	can't claim more. State is attributes on the character:
 
 	  Energy    0..Energy.max(character) (nil = full, as on a fresh character)
-	  Winded    true from empty until it is back to Config.Energy.recover;
-	            Sprint won't run while it is set
+	  Winded    true from empty until it is back to Config.Energy.recover
+	            (nil after); Sprint won't run while it is set
 	  EnergyAt  time() it was last spent; it refills Config.Energy.delay later
 
 	Per character (Movement/CharacterScales): EnergyScale raises the most energy,
@@ -79,7 +79,7 @@ function Energy.step(character: Model, now: number, dt: number, running: boolean
 		winded = false
 	end
 	if winded ~= Energy.isWinded(character) then
-		character:SetAttribute("Winded", winded)
+		character:SetAttribute("Winded", winded or nil)
 	end
 end
 

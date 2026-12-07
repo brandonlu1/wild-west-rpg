@@ -23,9 +23,9 @@
 	and hits still use the fixed hitboxes (HitCheck can read these attributes).
 
 	Runs inside the simulation on the server and the predicting client. State
-	is in attributes on the character:
+	is in attributes on the character (on/off ones are nil when off; the press
+	edge is in Presses):
 	  Crouched    true while crouched
-	  CrouchHeld  was the input down last frame (to catch the press edge)
 	  Sliding     true while a slide is carrying the character
 	  SlideStart  time() the current or last slide began
 	  SlideDir    flat unit direction of that slide
@@ -40,6 +40,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Presses = require(script.Parent.Presses)
 
 local Crouch = {}
 
@@ -64,7 +65,7 @@ end
 
 local function set(character: Model, name: string, value: boolean)
 	if (character:GetAttribute(name) == true) ~= value then
-		character:SetAttribute(name, value)
+		character:SetAttribute(name, value or nil)
 	end
 end
 
@@ -85,17 +86,13 @@ function Crouch.step(
 	local humanoid: Humanoid = rig.humanoid
 	local grounded = GROUNDED[humanoid:GetState()] == true
 
-	local held = rig.crouchAction ~= nil and rig.crouchAction:GetState() == true
-	local wasHeld = character:GetAttribute("CrouchHeld") == true
-	if held ~= wasHeld then
-		character:SetAttribute("CrouchHeld", held)
-	end
+	local pressed, held = Presses.edge(character, "Crouch", rig.crouchAction)
 
 	local sliding = Crouch.isSliding(character)
 	local crouched = Crouch.isCrouched(character)
 	local started = Crouch.slidAt(character)
 
-	if held and not wasHeld and not busy and not sliding and grounded then
+	if pressed and not busy and not sliding and grounded then
 		local ready = started == nil or now - started >= Config.Slide.cooldown
 		if speed >= Config.Slide.minSpeed and ready and heading then
 			-- Slide: commit to the direction of travel and face it.
@@ -144,7 +141,7 @@ function Crouch.step(
 
 	if not sliding and character:GetAttribute("SlideLock") == true then
 		humanoid.AutoRotate = true -- Facing takes it back this same step if the guns are up
-		character:SetAttribute("SlideLock", false)
+		character:SetAttribute("SlideLock", nil)
 	end
 	set(character, "Sliding", sliding)
 	set(character, "Crouched", crouched)

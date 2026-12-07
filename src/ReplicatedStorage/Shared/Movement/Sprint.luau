@@ -1,7 +1,8 @@
 --!strict
 --[[
 	Sprint: characters walk by default and run only while the sprint input
-	is held. This only records the input as the "Sprinting" attribute;
+	is held. This only records the input as the "Sprinting" attribute (true,
+	or nil when not);
 	Momentum turns it into a ground speed (the run speed is reached over a
 	moment, not at once), and Animate picks the walk or run clip from how fast
 	the character is actually moving.
@@ -37,7 +38,7 @@ function Sprint.step(rig: any)
 		and rig.sprintAction:GetState() == true
 		and not Energy.isWinded(character)
 	if sprinting ~= (character:GetAttribute("Sprinting") == true) then
-		character:SetAttribute("Sprinting", sprinting)
+		character:SetAttribute("Sprinting", sprinting or nil)
 	end
 end
 

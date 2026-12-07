@@ -189,12 +189,13 @@ end
 
 -- Moves the number attribute `name` toward `goal`, by at most `up` or `down`
 -- this step, and returns it. For values that must change smoothly and
--- survive a rollback.
+-- survive a rollback. At rest (0) it is nil, so it doesn't hold one of the
+-- character's synced attributes (Util/AttributeBudget).
 local function ease(character: Model, name: string, goal: number, up: number, down: number): number
 	local value = (character:GetAttribute(name) :: number?) or 0
 	if value ~= goal then
 		value += math.clamp(goal - value, -down, up)
-		character:SetAttribute(name, value)
+		character:SetAttribute(name, if value == 0 then nil else value)
 	end
 	return value
 end

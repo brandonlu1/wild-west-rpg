@@ -22,7 +22,7 @@
 	Runs inside the simulation on the server and the predicting client. State
 	is in attributes on the character:
 	  Pace      the ground speed the legs are making now, studs a second
-	  Coasting  true while the push is carrying a coast
+	  Coasting  true while the push is carrying a coast (nil when not)
 
 	Returns the velocity the shared push should hold this frame, or nil.
 
@@ -127,7 +127,7 @@ function Momentum.step(rig: any, dt: number, carried: Vector3?): Vector3?
 		character:SetAttribute("Pace", pace)
 	end
 	if coasting ~= wasCoasting then
-		character:SetAttribute("Coasting", coasting)
+		character:SetAttribute("Coasting", coasting or nil)
 	end
 
 	-- A half-pushed stick already scales the Humanoid's speed, so undo that here.

@@ -10,13 +10,13 @@
 
 	Runs inside the simulation on the server and the predicting client, the
 	saddle included, so a jump off the horse starts fresh. Attributes on the
-	character, written only while it is slotted:
-	  JumpHeld  was the Jump input down last step (to catch the press edge)
+	character, written only while it is slotted (the press edge: Presses):
 	  AirJump   nil after touching something, "ready" once in the air, then
 	            the time() of the air jump until touching something again
 ]]
 
 local Config = require(script.Parent.Config)
+local Presses = require(script.Parent.Presses)
 
 local DoubleJump = {}
 
@@ -58,11 +58,7 @@ function DoubleJump.step(rig: any, now: number, blocked: boolean)
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
 
-	local held = rig.jumpAction ~= nil and rig.jumpAction:GetState() == true
-	local wasHeld = character:GetAttribute("JumpHeld") == true
-	if held ~= wasHeld then
-		character:SetAttribute("JumpHeld", held)
-	end
+	local pressed = Presses.edge(character, "Jump", rig.jumpAction)
 
 	local state = humanoid:GetState()
 	local air = character:GetAttribute("AirJump")
@@ -84,7 +80,7 @@ function DoubleJump.step(rig: any, now: number, blocked: boolean)
 		-- Only from the next step: the press that made the Humanoid jump may
 		-- arrive on this very one, and it isn't a second jump.
 		character:SetAttribute("AirJump", READY)
-	elseif air == READY and held and not wasHeld and not blocked then
+	elseif air == READY and pressed and not blocked then
 		character:SetAttribute("AirJump", now)
 		humanoid:ChangeState(JUMPING)
 	end

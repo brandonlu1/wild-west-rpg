@@ -14,15 +14,14 @@
 	them exactly. Nothing can aim or fire until a draw has finished.
 
 	Runs inside the simulation on the server and the predicting client. State
-	is in attributes on the character:
-	  Armed      true while the pistols are out (nil or false: not). Unchanged
+	is in attributes on the character (the press edges of keys 1 and 2 are in
+	Presses):
+	  Armed      true while the pistols are out (nil: not). Unchanged
 	             meaning: the pistols, never the long gun. During a queued
 	             draw (the long gun still going onto the back) it is already
 	             true while ArmedAt lies ahead, and the pistols stay holstered
 	  ArmedAt    time() the last pistol draw or holster began (in the future
 	             for a queued draw)
-	  EquipHeld  was key 1 down last frame (to catch the press edge)
-	  LongHeld   was key 2 down last frame
 	  LongOut, LongAt   the long gun's own pair (Shared.Movement.LongGun)
 
 	Clients read gunsInHands() to show each pistol in the hand or in its
@@ -33,6 +32,7 @@
 
 local Config = require(script.Parent.Config)
 local LongGun = require(script.Parent.LongGun)
+local Presses = require(script.Parent.Presses)
 
 local Equip = {}
 
@@ -68,23 +68,14 @@ function Equip.gunsInHands(character: Model, now: number): boolean
 	return now - at < Config.Equip.holsterSwapAt
 end
 
-local function pressed(character: Model, action: InputAction?, attribute: string): boolean
-	local held = action ~= nil and action:GetState() == true
-	local wasHeld = character:GetAttribute(attribute) == true
-	if held ~= wasHeld then
-		character:SetAttribute(attribute, held)
-	end
-	return held and not wasHeld
-end
-
 -- `busy` is true while the hands are taken (a roll, a shot or signature
 -- still playing, a Brand): a press then does nothing, and so does one during
 -- a draw or holster of either. A reload doesn't count: the swap cuts it
 -- short (Gun, LongGun).
 function Equip.step(rig: any, now: number, busy: boolean)
 	local character: Model = rig.character
-	local one = pressed(character, rig.equipAction, "EquipHeld")
-	local two = pressed(character, rig.equipLongAction, "LongHeld")
+	local one = Presses.edge(character, "Equip", rig.equipAction)
+	local two = Presses.edge(character, "EquipLong", rig.equipLongAction)
 	if busy or Equip.isSwitching(character, now) or LongGun.isSwitching(character, now) then
 		return
 	end
@@ -92,21 +83,21 @@ function Equip.step(rig: any, now: number, busy: boolean)
 		local long = if LongGun.isOut(character) then LongGun.of(character) else nil
 		if long then
 			-- The long gun goes onto the back, then the pistol comes out.
-			character:SetAttribute("LongOut", false)
+			character:SetAttribute("LongOut", nil)
 			character:SetAttribute("LongAt", now)
 			character:SetAttribute("Armed", true)
 			character:SetAttribute("ArmedAt", now + long.holsterSeconds)
 		else
-			character:SetAttribute("Armed", not Equip.isArmed(character))
+			character:SetAttribute("Armed", if Equip.isArmed(character) then nil else true)
 			character:SetAttribute("ArmedAt", now)
 		end
 	elseif two and LongGun.of(character) ~= nil then
 		if character:GetAttribute("LongOut") == true then
-			character:SetAttribute("LongOut", false)
+			character:SetAttribute("LongOut", nil)
 			character:SetAttribute("LongAt", now)
 		elseif Equip.isArmed(character) then
 			-- The pistol goes into its holster, then the long gun comes off the back.
-			character:SetAttribute("Armed", false)
+			character:SetAttribute("Armed", nil)
 			character:SetAttribute("ArmedAt", now)
 			character:SetAttribute("LongOut", true)
 			character:SetAttribute("LongAt", now + Config.Equip.holsterSeconds)

@@ -14,14 +14,13 @@
 	magazine, the reload and the fire rate; every pistol plays the same clips.
 
 	Runs inside the simulation on the server and the predicting client. State
-	that must survive a rollback is in attributes on the character:
+	that must survive a rollback is in attributes on the character (the press
+	edges of fire, reload and burst are in Presses):
 	  Sidearm   the carried pistol's key (server, outside the simulation)
-	  Aiming    true while the aim input is held
-	  FireHeld  was the fire input down last frame (to catch the press edge)
+	  Aiming    true while the aim input is held (nil when not)
 	  FireAt    time() of the last shot
 	  SpinAt    time() the last gun spin began
 	  SpinNext  time() the next gun spin is due (nil while not strolling)
-	  ReloadHeld  was the reload input down last frame
 	  ReloadAt    time() the reload under way began (nil when none)
 	  Loaded      rounds in the magazine (nil: full, as on spawn)
 	  Stunned     true while stunned (server, StatusEffects): no aiming,
@@ -29,7 +28,6 @@
 	              or Burst Fire pressed meanwhile goes off as it ends (Stun)
 	  FireBuffered, BurstBuffered  that press, kept through the stun
 
-	  BurstHeld  was the burst input down last frame
 	  BurstAt    time() the last Burst Fire began
 	  BurstShots how many of its shots the magazine paid for
 
@@ -48,6 +46,7 @@
 
 local Config = require(script.Parent.Config)
 local Magazine = require(script.Parent.Magazine)
+local Presses = require(script.Parent.Presses)
 local Stun = require(script.Parent.Stun)
 local Guns = require(script.Parent.Parent.Tables.Guns)
 
@@ -75,9 +74,9 @@ end
 -- holds `loaded` rounds (nil: full). Burst Fire's cooldown carries over.
 function Gun.carry(character: Model, key: string, loaded: number?)
 	if character:GetAttribute("Armed") == true then
-		character:SetAttribute("Armed", false)
+		character:SetAttribute("Armed", nil)
 		character:SetAttribute("ArmedAt", nil)
-		character:SetAttribute("Aiming", false)
+		character:SetAttribute("Aiming", nil)
 	end
 	character:SetAttribute(Magazine.PISTOL.reloadAt, nil)
 	character:SetAttribute(Magazine.PISTOL.loaded, loaded)
@@ -170,14 +169,10 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 
 	-- Reload: on the press with rounds missing, or by itself when empty;
 	-- not while one is already playing, a shot still is, or Burst Fire.
-	local reloadHeld = rig.reloadAction ~= nil and rig.reloadAction:GetState() == true
-	local reloadWasHeld = character:GetAttribute("ReloadHeld") == true
-	if reloadHeld ~= reloadWasHeld then
-		character:SetAttribute("ReloadHeld", reloadHeld)
-	end
+	local reloadPressed = Presses.edge(character, "Reload", rig.reloadAction)
 	local loaded = Magazine.loaded(character, Magazine.PISTOL, holds)
 	if
-		Magazine.wantsReload(reloadHeld and not reloadWasHeld, loaded, holds)
+		Magazine.wantsReload(reloadPressed, loaded, holds)
 		and canReload
 		and reloadAt == nil
 		and not Gun.isBursting(character, now)
@@ -192,13 +187,9 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 
 	-- Burst Fire: on the press, like a shot (not while blocked), once the
 	-- cooldown has run and any shot still playing has finished.
-	local burstHeld = rig.burstAction ~= nil and rig.burstAction:GetState() == true
-	local burstWasHeld = character:GetAttribute("BurstHeld") == true
-	if burstHeld ~= burstWasHeld then
-		character:SetAttribute("BurstHeld", burstHeld)
-	end
+	local burstFresh = Presses.edge(character, "Burst", rig.burstAction)
 	local burstShots = Magazine.paidShots(loaded, #Config.BurstFire.shotsAt, 1)
-	local burstPressed = Stun.press(character, "BurstBuffered", burstHeld and not burstWasHeld, stunned)
+	local burstPressed = Stun.press(character, "BurstBuffered", burstFresh, stunned)
 	if burstPressed and not blocked and Config.Clips.burst ~= nil and burstShots > 0 then
 		local lastBurst = Gun.burstAt(character)
 		local lastShot = Gun.firedAt(character)
@@ -215,16 +206,12 @@ function Gun.step(rig: any, now: number, blocked: boolean, canReload: boolean)
 
 	local aiming = not blocked and rig.aimAction ~= nil and rig.aimAction:GetState() == true
 	if aiming ~= (character:GetAttribute("Aiming") == true) then
-		character:SetAttribute("Aiming", aiming)
+		character:SetAttribute("Aiming", aiming or nil)
 	end
 
-	local held = rig.fireAction ~= nil and rig.fireAction:GetState() == true
-	local wasHeld = character:GetAttribute("FireHeld") == true
-	if held ~= wasHeld then
-		character:SetAttribute("FireHeld", held)
-	end
+	local fireFresh = Presses.edge(character, "Fire", rig.fireAction)
 	local cost = Gun.bulletsPerShot()
-	local firePressed = Stun.press(character, "FireBuffered", held and not wasHeld, stunned)
+	local firePressed = Stun.press(character, "FireBuffered", fireFresh, stunned)
 	if firePressed and not blocked and loaded >= cost then
 		local firedAt = Gun.firedAt(character)
 		if firedAt == nil or now - firedAt >= Gun.shotInterval(gun) then

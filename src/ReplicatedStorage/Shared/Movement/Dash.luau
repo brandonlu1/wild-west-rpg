@@ -5,8 +5,8 @@
 	No invincibility, so PvP stays readable (Tools and weapons page).
 
 	Runs inside the simulation on the server and the predicting client. State
-	that must survive a rollback is in attributes on the character:
-	  DashHeld   was the dash input down last frame (to catch the press edge)
+	that must survive a rollback is in attributes on the character (the press
+	edge is in Presses):
 	  DashStart  time() the current or last dash began
 	  DashDir    flat unit direction of that dash
 
@@ -17,6 +17,7 @@
 local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
+local Presses = require(script.Parent.Presses)
 
 local Dash = {}
 
@@ -60,14 +61,10 @@ function Dash.step(rig: any, now: number, blocked: boolean): Vector3?
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
 
-	local held = rig.dashAction ~= nil and rig.dashAction:GetState() == true
-	local wasHeld = character:GetAttribute("DashHeld") == true
-	if held ~= wasHeld then
-		character:SetAttribute("DashHeld", held)
-	end
+	local pressed = Presses.edge(character, "Dash", rig.dashAction)
 
 	local started = Dash.startedAt(character)
-	if held and not wasHeld and not blocked then
+	if pressed and not blocked then
 		local ready = started == nil or now - started >= Dash.cooldown(character)
 		-- (Humanoid.Health has no simulation access; the Dead state covers it.)
 		-- It costs Config.Energy.dash, paid as it starts; with less it doesn't start.
