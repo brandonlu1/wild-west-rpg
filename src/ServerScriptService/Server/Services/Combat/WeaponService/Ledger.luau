@@ -16,6 +16,10 @@
 	still spends the old magazine, and one fired as it ends (before the
 	server's step has said so) is taken on credit against the refill. Credit
 	from a reload that is then cut short stays spent.
+
+	A Shelf keeps each gun's magazine for one character's life, by gun key,
+	so a gun swapped back in has the rounds it left with: swapping never
+	skips a reload.
 ]]
 
 local Ledger = {}
@@ -31,9 +35,21 @@ export type Mag = {
 	owed: number, -- rounds taken on credit against that reload's refill
 }
 
+export type Shelf = { [string]: Mag }
+
 -- A full magazine of `holds` rounds that takes `seconds` to reload.
 function Ledger.new(holds: number, seconds: number): Mag
 	return { holds = holds, seconds = seconds, rounds = holds, reloadStart = nil, owed = 0 }
+end
+
+-- Gun `key`'s magazine on `shelf`: the one it was left with, else a new full one.
+function Ledger.forGun(shelf: Shelf, key: string, holds: number, seconds: number): Mag
+	local mag = shelf[key]
+	if mag == nil then
+		mag = Ledger.new(holds, seconds)
+		shelf[key] = mag
+	end
+	return mag
 end
 
 function Ledger.reloadStarted(mag: Mag, at: number)
