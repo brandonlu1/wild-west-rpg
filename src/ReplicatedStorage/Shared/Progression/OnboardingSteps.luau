@@ -8,7 +8,7 @@
 	  OnboardingSteps.repair(raw) -> (data, fixes)
 	                                        a usable section from whatever was
 	                                        saved, and what was dropped
-	  OnboardingSteps.backfill(data, level) -> boolean
+	  OnboardingSteps.backfill(data, level?) -> boolean
 	                                        a player past the first level with
 	                                        nothing reached played before the
 	                                        funnel existed: marks every step
@@ -59,8 +59,9 @@ function OnboardingSteps.repair(raw: any): (Data, { string })
 	return { reached = reached }, fixes
 end
 
-function OnboardingSteps.backfill(data: Data, level: number): boolean
-	if next(data.reached) ~= nil or level <= START_LEVEL then
+function OnboardingSteps.backfill(data: Data, level: number?): boolean
+	-- no level yet (not loaded) reads as a fresh player
+	if next(data.reached) ~= nil or (level or START_LEVEL) <= START_LEVEL then
 		return false
 	end
 	for _, name in OnboardingSteps.STEPS do

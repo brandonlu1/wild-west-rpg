@@ -16,7 +16,9 @@ Tests: `dev/Tests/Cases/LiveOps_Test`.
 **Rules of the door (Metrics).** Studio never sends (Roblox drops it anyway);
 set the Workspace attribute `AnalyticsEcho = true` to print each event instead.
 The game's testers (`Shared/Util/Tester`: the owner in a live server) never
-send. A bad event warns and is dropped, never thrown into gameplay. Roblox's
+send: each player is asked once on join (a failed check counts as not a
+tester), events wait for that answer, and it is kept to the end of the frame
+they leave in. A bad event warns and is dropped, never thrown into gameplay. Roblox's
 limits: 100 custom event names, 10 funnels, 20 transaction types and 100 item
 skus per dashboard before the rest show as "Other".
 
@@ -25,8 +27,9 @@ EconomyLog hears them all (`Wallet.onChanged`). Every reason is built by
 `Flows` (`Flows.KILL`, `Flows.quest(id)`, `Flows.buy(what)`, ...), so writers and
 the log agree. Each event carries the amount, the purse after it and the
 player's level (CustomField01). Kill pay, the busiest, is added up per player
-and sent once a minute, when they leave and at shutdown (same totals, far
-fewer calls against Roblox's limit of about 120 + 20 x players a minute):
+and sent once a minute, when they leave, at shutdown and before any other
+event of theirs, so the balances stay in order (same totals, far fewer calls
+against Roblox's limit of about 120 + 20 x players a minute):
 
 | Wallet reason | Flow | Transaction type | Item sku |
 | --- | --- | --- | --- |

@@ -213,7 +213,6 @@ local function sellRecord(player: Player, id: string, serial: string): (boolean,
 	return true, nil
 end
 
--- Everything in the bag the counter buys, or only `only` (the Assay's Sell all and Sell).
 -- Returns the goods of lines[from..] to the player after a sale that couldn't pay for them.
 local function giveBackFrom(player: Player, id: string, lines: { Vendor.SellLine }, from: number)
 	for i = from, #lines do
@@ -225,6 +224,7 @@ local function giveBackFrom(player: Player, id: string, lines: { Vendor.SellLine
 	end
 end
 
+-- Everything in the bag the counter buys, or only `only` (the Assay's Sell all and Sell).
 local function sellAll(player: Player, id: string, only: string?): (boolean, string?)
 	if only and Vendor.sellPrice(id, only) == nil then
 		return false, "not bought here"

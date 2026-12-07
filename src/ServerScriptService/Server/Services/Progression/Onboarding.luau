@@ -43,7 +43,7 @@ local function onLoaded(player: Player, save: any)
 		services.Saves.dirty(player)
 	end
 	-- Experience's load hook runs first (Needs), so the level is in.
-	if OnboardingSteps.backfill(data, services.Experience.level(player) or 1) then
+	if OnboardingSteps.backfill(data, services.Experience.level(player)) then
 		services.Saves.dirty(player)
 		return
 	end

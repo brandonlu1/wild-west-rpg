@@ -13,10 +13,11 @@
 	  - Studio never sends (Roblox drops it anyway); with the Workspace attribute
 	    AnalyticsEcho = true it prints each event instead, to check the wiring.
 	  - The game's testers (Shared/Util/Tester: the owner in a live server) never
-	    send, so their play doesn't skew the dashboard; a player who has left
-	    can't be asked, so sends nothing.
+	    send, so their play doesn't skew the dashboard. Each player is asked
+	    once, on join (a failed check counts as not a tester); events before the
+	    answer wait for it. The answer is kept until the end of the frame they
+	    leave in, so leave and shutdown flushes send at once without asking.
 	  - A bad event warns and is dropped; it never throws into gameplay.
-	  - Sends run on their own thread (Tester's first answer can yield).
 	Roblox's limits: about 120 + 20 x players calls a minute per experience, 100
 	custom event names, 10 funnels, 20 transaction types and 100 item skus
 	before the dashboard groups the rest as "Other".
@@ -29,6 +30,7 @@
 ]]
 
 local AnalyticsService = game:GetService("AnalyticsService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -45,6 +47,31 @@ local IS_STUDIO = RunService:IsStudio()
 local ECHO_ATTRIBUTE = "AnalyticsEcho"
 local LEVEL_FIELD = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
 
+local testers: { [Player]: boolean } = {} -- Tester.is, asked once per player
+local waiting: { [Player]: { () -> () } } = {} -- sends held while that answer is on its way
+
+-- One Tester question per player (it can yield on a web call); then the held sends go.
+local function ask(player: Player)
+	local answer = Tester.is(player)
+	local held = waiting[player]
+	waiting[player] = nil
+	if player.Parent ~= nil then
+		testers[player] = answer
+	end
+	if not answer and held then
+		for _, deliver in held do
+			deliver()
+		end
+	end
+end
+
+local function askOnce(player: Player)
+	if testers[player] == nil and waiting[player] == nil then
+		waiting[player] = {}
+		task.spawn(ask, player)
+	end
+end
+
 local function isFiniteNumber(value: any): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
@@ -57,15 +84,24 @@ local function send(player: Player, describe: string, call: () -> ())
 		end
 		return
 	end
-	task.spawn(function()
-		if player.Parent == nil or Tester.is(player) then
-			return
-		end
+	local function deliver()
 		local ok, problem = pcall(call)
 		if not ok then
 			warn(`[Metrics] {describe} for {player.Name} failed: {problem}`)
 		end
-	end)
+	end
+	local known = testers[player]
+	if known ~= nil then
+		if not known then
+			deliver() -- the Log calls don't yield, so this is done before a shutdown can end
+		end
+		return
+	end
+	if player.Parent == nil then
+		return -- left before anyone asked: can't tell, so don't send
+	end
+	askOnce(player)
+	table.insert(waiting[player], deliver)
 end
 
 function Metrics.economy(player: Player, event: Flows.Event, balance: number, level: number?)
@@ -103,6 +139,18 @@ end
 
 function Metrics.init(_registry) end
 
-function Metrics.start() end
+function Metrics.start()
+	Players.PlayerAdded:Connect(askOnce)
+	for _, player in Players:GetPlayers() do
+		askOnce(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		-- After this frame, so the other leave handlers (EconomyLog's flush) still find the answer.
+		task.defer(function()
+			testers[player] = nil
+			waiting[player] = nil
+		end)
+	end)
+end
 
 return Metrics

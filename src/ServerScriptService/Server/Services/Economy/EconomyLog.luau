@@ -7,9 +7,11 @@
 	quests, goods sold, purchases and refunds are all covered here.
 
 	Kill pay is the busy one (every killer, every kill), so it is added up per
-	player and sent as one event every KILL_FLUSH_SECONDS, when they leave and
-	at shutdown: the dashboard's totals stay the same and the analytics rate
-	limit (about 120 + 20 x players calls a minute) keeps its room.
+	player and sent as one event every KILL_FLUSH_SECONDS, when they leave, at
+	shutdown, before any other event of theirs (so the balances stay in order)
+	and before a total would pass the purse's bound: the dashboard's totals stay
+	the same and the analytics rate limit (about 120 + 20 x players calls a
+	minute) keeps its room.
 
 	A reason Flows doesn't know still goes out as Other and warns once, so a
 	new kind of payment gets noticed and named.
@@ -21,6 +23,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
+local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
 
 local EconomyLog = {}
 
@@ -57,6 +60,10 @@ end
 local function onChanged(player: Player, dollars: number, delta: number, why: string)
 	if why == Flows.KILL and delta > 0 then
 		local pending = killPay[player]
+		if pending and not Purse.isAmount(pending.amount + delta) then
+			flushKills(player) -- one event can't carry more than a purse holds
+			pending = nil
+		end
 		if pending == nil then
 			pending = { amount = 0, balance = dollars }
 			killPay[player] = pending
@@ -65,6 +72,7 @@ local function onChanged(player: Player, dollars: number, delta: number, why: st
 		pending.balance = dollars
 		return
 	end
+	flushKills(player) -- earlier kill pay goes first, so the balances stay in order
 	local event = Flows.describe(why, delta)
 	if event == nil then
 		return
