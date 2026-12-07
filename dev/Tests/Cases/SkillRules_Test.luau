@@ -99,7 +99,7 @@ return function(t)
 		expect.equal(SkillRules.addRank(build({ Jump = 2 }), "DoubleJump", at(8)), nil)
 		expect.equal(SkillRules.addRank(build({ Footwork = 3 }), "FlashStep", at(30)), "needs a skill")
 		expect.equal(SkillRules.addRank(build({ Footwork = 3, Speed = 2 }), "FlashStep", at(30)), nil)
-		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 1)), "not enough points")
+		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 1)), "level too low")
 		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 2)), nil)
 	end)
 
@@ -171,12 +171,15 @@ return function(t)
 			expect.equal(SkillTrees.trees[trade].pool, trade)
 			expect.equal(#SkillTrees.trees[trade].order, 7)
 		end
-		expect.equal(SkillRules.addRank(build(), "GunPartsI", at(30, 1, 1)), "not enough points")
+		expect.equal(SkillRules.addRank(build(), "GunPartsI", at(30, 1, 1)), "level too low")
 		expect.equal(SkillRules.addRank(build(), "GunPartsI", at(30, 1, 2)), nil)
 		expect.equal(SkillRules.addRank(build({ GunPartsI = 1 }), "GunPartsII", at(30, 1, 7)), "level too low")
 		expect.equal(SkillRules.addRank(build(), "GunPartsII", at(30, 1, 9)), "needs a skill")
-		local b = build({ GunPartsI = 1 })
-		expect.equal(SkillRules.addRank(b, "PatternsI", at(30, 1, 9)), "not enough points") -- leatherworking points are its own
+		-- leatherworking points are its own: its one point is spent, while gunsmithing has 7 free
+		local b = build({ GunPartsI = 1, PatternsI = 1 })
+		local levels = { skill = 30, mining = 1, gunsmithing = 9, leatherworking = 3, apothecary = 1 }
+		expect.equal(SkillRules.addRank(b, "ThriftyHides", levels), nil)
+		expect.equal(SkillRules.addRank(b, "ThriftyHides", levels), "not enough points")
 	end)
 
 	t.test("each trade's bonuses stay its own", function()
@@ -203,6 +206,8 @@ return function(t)
 		expect.equal(SkillRules.addProblem(b, "RichSeams", at(1, 5)), nil)
 		expect.equal(SkillRules.addProblem(b, "GunPartsII", at(1, 1, 9)), "needs a skill")
 		expect.equal(SkillRules.addProblem(b, "Nope", at(1)), "no such skill")
+		-- with no points left a gated skill still reads as gated (the screen shows a lock)
+		expect.equal(SkillRules.addProblem(build({ SureSwing = 3, RichSeams = 1 }), "Blasting", at(1, 5)), "level too low")
 		expect.equal(b.ranks.RichSeams, nil)
 	end)
 

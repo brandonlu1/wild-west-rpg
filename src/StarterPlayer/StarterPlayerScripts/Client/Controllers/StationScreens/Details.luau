@@ -21,6 +21,8 @@ local Details = {}
 local HOLD_SECONDS = 0.6
 local RING_DOTS = 12
 local RING_SIZE = 26
+local RING_RADIUS = RING_SIZE / 2 - 3 -- the dots' centres, inside the holder
+local DOT_SIZE = 5
 local BUTTON_HEIGHT = 48
 local PAD = 12
 local HOLD_INPUTS = {
@@ -71,9 +73,9 @@ local function ring(parent: Instance): (number) -> ()
 	local dots = {}
 	for i = 1, RING_DOTS do
 		local angle = (i - 1) / RING_DOTS * math.pi * 2 - math.pi / 2
-		local dot = Draw.box(holder, "Dot", 0, 0, 5, 5, C.ink, 5)
+		local dot = Draw.box(holder, "Dot", 0, 0, DOT_SIZE, DOT_SIZE, C.ink, 5)
 		dot.AnchorPoint = Vector2.new(0.5, 0.5)
-		dot.Position = UDim2.fromOffset(RING_SIZE / 2 + math.cos(angle) * 10, RING_SIZE / 2 + math.sin(angle) * 10)
+		dot.Position = UDim2.fromOffset(RING_SIZE / 2 + math.cos(angle) * RING_RADIUS, RING_SIZE / 2 + math.sin(angle) * RING_RADIUS)
 		Draw.corner(dot)
 		dots[i] = dot
 	end
@@ -133,10 +135,17 @@ local function learnButton(card: Frame, reason: string?, onLearn: () -> ()): () 
 			holding = nil
 		end
 	end
-	local function start()
+	-- Watches the press itself: a finger lifted off the button ends no event on the button.
+	local function start(press: InputObject)
 		stop()
 		local began = os.clock()
 		holding = RunService.RenderStepped:Connect(function()
+			local state = press.UserInputState
+			if state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+				stop()
+				setRing(0)
+				return
+			end
 			local share = (os.clock() - began) / HOLD_SECONDS
 			setRing(share)
 			if share >= 1 then
@@ -150,7 +159,7 @@ local function learnButton(card: Frame, reason: string?, onLearn: () -> ()): () 
 	end
 	button.InputBegan:Connect(function(input)
 		if isHold(input) then
-			start()
+			start(input)
 		end
 	end)
 	button.InputEnded:Connect(function(input)

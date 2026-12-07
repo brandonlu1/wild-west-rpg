@@ -53,7 +53,6 @@ local TABBED = { GunsmithBench = true } -- benches: Work and Skills
 local COMPACT_BELOW = 520 -- px of screen height: landscape phones
 local WIDE = Vector2.new(940, 600) -- the panel on bigger screens, at most
 local WIDE_MARGIN = 120 -- px left round the panel on bigger screens
-local LEAVE_SLACK = 2 -- studs past the station's reach before the screen closes
 local INPUT_WAIT = 30 -- seconds to wait for the server-built movement inputs
 local SCRIM = Color3.fromRGB(26, 17, 10)
 
@@ -397,7 +396,7 @@ local function watchWalkOff()
 		local body = character and character:FindFirstChild("HumanoidRootPart")
 		if body == nil or not body:IsA("BasePart") then
 			dismiss()
-		elseif (body.Position - state.data.station).Magnitude > ProfessionsTable.STATION_REACH + LEAVE_SLACK then
+		elseif (body.Position - state.data.station).Magnitude > ProfessionsTable.STATION_REACH then -- the server's own reach
 			dismiss()
 		end
 	end)

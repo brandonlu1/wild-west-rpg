@@ -27,6 +27,8 @@ local Kit = require(script.Parent.Kit)
 local C, F = Kit.C, Kit.F
 
 local SHOW_AFTER_FULL = 2 -- seconds the energy bar stays up once full
+local TRADE_RING = 3 -- px of sun round the trade badge
+local TRADE_TAG_DROP = 2 -- px the "MINING 7" tag hangs below the badge's bottom edge
 
 export type Vitals = {
 	root: Frame, -- the whole block; Hud parents extra rows into it on phones
@@ -91,11 +93,11 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 	round.Parent = tradeFace
 	local ring = Instance.new("UIStroke")
 	ring.Color = C.sun
-	ring.Thickness = 3
+	ring.Thickness = TRADE_RING
 	ring.Parent = tradeFace
 	local tradeTag = Kit.label(tradeFace, "Tag", F.number, 9, C.textOnInk)
 	tradeTag.AnchorPoint = Vector2.new(0.5, 0.5)
-	tradeTag.Position = UDim2.new(0.5, 0, 1, 2)
+	tradeTag.Position = UDim2.new(0.5, 0, 1, TRADE_TAG_DROP)
 	tradeTag.BackgroundColor3 = C.leather
 	tradeTag.BackgroundTransparency = 0
 	tradeTag.ZIndex = 6

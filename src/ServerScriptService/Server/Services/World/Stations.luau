@@ -119,6 +119,12 @@ function Stations.open(player: Player, station: PVInstance): (boolean, string?)
 	if not services.Professions.atStation(player, trade) then
 		return false, "not at the station"
 	end
+	-- the prompt again while it's open: fresh data, and ranks just bought keep their undo
+	local current = visits[player]
+	if current and current.station == station then
+		refresh(player)
+		return true
+	end
 	local visit = { trade = trade, station = station }
 	local view = viewOf(player, visit, true)
 	if view == nil then

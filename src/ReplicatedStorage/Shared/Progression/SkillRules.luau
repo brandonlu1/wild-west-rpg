@@ -139,6 +139,7 @@ local function emptySlotsOf(build: Build, keep: (string) -> boolean)
 end
 
 -- Why one more rank of `id` can't be bought now (nil: it can); changes nothing.
+-- Gates come before points, so a screen shows a skill as locked, not merely unaffordable.
 function SkillRules.addProblem(build: Build, id: string, levels: Levels): string?
 	local node = nodes[id]
 	if node == nil then
@@ -147,11 +148,15 @@ function SkillRules.addProblem(build: Build, id: string, levels: Levels): string
 	if rankOf(build, id) >= node.maxRank then
 		return "top rank"
 	end
+	local problem = gateProblem(build, node, levels)
+	if problem then
+		return problem
+	end
 	local _, _, free = SkillRules.points(build, poolOf(node), levels)
 	if free < node.cost then
 		return "not enough points"
 	end
-	return gateProblem(build, node, levels)
+	return nil
 end
 
 function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
