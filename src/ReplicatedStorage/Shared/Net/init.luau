@@ -34,7 +34,7 @@
 	  [ ] Batch each frame: queue snapshot entries per player, flush once per Heartbeat
 	  [ ] Nearest NPCs first, so a full packet drops the far ones
 	  [ ] Pack snapshots into buffers and keep each unreliable send under about 900 bytes
-	  [x] Count bytes sent per player for Metrics (Net.takeBytesSent, T39)
+	  [x] Count bytes sent per player for Metrics (Net.takeBytesSent)
 ]]
 
 local Players = game:GetService("Players")

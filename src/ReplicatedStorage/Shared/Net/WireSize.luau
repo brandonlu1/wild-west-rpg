@@ -7,8 +7,9 @@
 	Roblox doesn't publish its format. Each value is counted as a one-byte
 	type tag plus its data (a number is a double, a Vector3 three floats, a
 	string or buffer its length then its bytes, a table its entry count then
-	its entries; an array's keys aren't sent). The remote's own header and
-	packet overhead are left out, so read the totals as a trend, not a bill.
+	its entries; an array's keys aren't sent, other keys go as strings). The
+	remote's own header and packet overhead are left out, so read the totals
+	as a trend, not a bill. Tables are read raw: Roblox drops metatables.
 
 	  WireSize.of(...)   the bytes for these arguments, trailing nils included
 ]]
@@ -59,15 +60,19 @@ local function sizeOf(value: any): number
 			return TAG
 		end
 		onPath[value] = true
-		local count, keys, values = 0, 0, 0
-		for key, entry in value do
+		local length = rawlen(value)
+		local count, bytes = 0, 0
+		for key, entry in next, value do
 			count += 1
-			keys += sizeOf(key)
-			values += sizeOf(entry)
+			bytes += sizeOf(entry)
+			if type(key) == "string" then
+				bytes += sizeOf(key)
+			elseif not (type(key) == "number" and key >= 1 and key <= length and key % 1 == 0) then
+				bytes += sizeOf(tostring(key)) -- Roblox turns other keys into strings
+			end
 		end
 		onPath[value] = nil
-		local body = if count == #value then values else keys + values
-		return TAG + varint(count) + body
+		return TAG + varint(count) + bytes
 	end
 	return TAG + (DATA[kind] or OTHER)
 end

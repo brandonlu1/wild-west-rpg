@@ -67,6 +67,20 @@ return function(t)
 		expect.equal(WireSize.of("Results", hit), (1 + 1 + 7) + 1 + 1 + keys + values)
 	end)
 
+	t.test("keys outside the array go as strings, and metatables are ignored", function()
+		expect.equal(WireSize.of({ [1000] = true }), 1 + 1 + (1 + 1 + 4) + 2)
+		expect.equal(WireSize.of({ [1.5] = true }), 1 + 1 + (1 + 1 + 3) + 2)
+		local guarded = setmetatable({ 7 }, {
+			__len = function()
+				error("Roblox never calls __len")
+			end,
+			__iter = function()
+				error("Roblox never calls __iter")
+			end,
+		})
+		expect.equal(WireSize.of(guarded), 1 + 1 + NUMBER)
+	end)
+
 	t.test("a table met twice is counted twice, as Roblox sends it twice", function()
 		local shared = { 1 }
 		local once = WireSize.of(shared)

@@ -9,7 +9,7 @@
 	  Metrics.custom(player, name, value?)        a custom event (value 1 by default)
 	  Metrics.onboardingStep(player, step, name)  an onboarding funnel step
 
-	Server samples, once a minute, as custom events (T39):
+	Server samples, once a minute, as custom events:
 	  ServerFrameMs       the average server frame (Heartbeat step) that minute, in ms
 	  ServerWorstFrameMs  the longest frame that minute, in ms
 	  ActiveNpcs          living NPC records (Entities.livingCount) at the sample
@@ -35,8 +35,8 @@
 	Architecture: Underneath everything (feeds the Analytics and live ops system).
 
 	To build:
-	  [x] Sample frame time and active NPCs (T39)
-	  [x] Bytes sent per player, counted by Net (T39)
+	  [x] Sample frame time and active NPCs
+	  [x] Bytes sent per player, counted by Net
 ]]
 
 local AnalyticsService = game:GetService("AnalyticsService")
@@ -218,7 +218,7 @@ function Metrics.start()
 	task.spawn(function()
 		while true do
 			task.wait(SAMPLE_SECONDS)
-			sampleServer()
+			task.spawn(sampleServer) -- its own thread: an error still shows, and the next minute samples again
 		end
 	end)
 end
