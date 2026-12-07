@@ -46,8 +46,27 @@ services.Professions.badge(player, "mining")          -- { trade, name, level, x
 services.Stations.open(player, station)               -- a tagged station's screen, if the player is at it
 ```
 
+**Body stats** (T21, code only, not played): `Server/Services/Progression/PlayerBody`
+works a player's body out of their level, gear and Body ranks
+(`Shared/Progression/BodyStats`, tests: `BodyStats_Test`) on every spawn, save
+load, level up, rank change, respec and gear change, and is the only writer of
+their `Humanoid.MaxHealth`:
+
+- Max health: 100, plus gear, plus 2 a level past the first, plus Toughness.
+- Jump height: the place's `StarterPlayer` jump times 1 + Jump's bonus (the
+  matching JumpPower on a JumpPower place).
+- Character attributes, read by `Shared/Movement` on the server and the
+  predicting device, so prediction stays in step: `BodyRun` (the run only),
+  `BodyEnergy` (most energy), `BodyRefill` (the share of the usual refill wait
+  and refill time; never under a quarter), `BodyCooldown` (dash and roll; never
+  under a quarter) and `BodySpread` (shot spread drawn on the shooter's device
+  and the crosshair's ring; the server's hip-spread check still bounds it).
+  None is set while it would be 1.
+- Kept as they were: walking and crouching speed, the winded threshold
+  (`Config.Energy.recover`), the slide's cooldown.
+
 **Not built yet:**
-- [ ] Body stats in movement, health and aim, plus +2 max health a level
+- [x] Body stats in movement, health and aim, plus +2 max health a level (T21; see Body stats below)
 - [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
 - [ ] Mining tree effects in Mining; the trades' XP and effects once crafting exists
 - [ ] The stations' art; the tailor's table and doctor's counter; the bench's Work tab (crafting)

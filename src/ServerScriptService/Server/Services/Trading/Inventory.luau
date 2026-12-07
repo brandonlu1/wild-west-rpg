@@ -56,8 +56,9 @@
 	All return nil/false with "not loaded" until the player's save is in.
 
 	On the character (set on spawn and after every gear change):
-	  Humanoid.MaxHealth  BASE_HEALTH + gear maxHealth (health keeps its share)
 	  Armor attribute     gear armor; the DamageChain armor step reads it
+	  (Humanoid.MaxHealth is Progression/PlayerBody's: it adds the gear's
+	  maxHealth from Inventory.stats to the level and Body tree)
 	  Player attribute "Sidearm" (and LongGun, Blade, Throwable)  the worn
 	                      item's gun key (Tables.Guns) or item key, for the
 	                      weapon code to read
@@ -97,7 +98,6 @@ local Inventory = {}
 
 Inventory.Needs = { "Saves", "TradeLog" }
 
-local BASE_HEALTH = 100
 local WEAPON_SLOTS = { "Sidearm", "LongGun", "Blade", "Throwable" }
 local REQUEST_STRING_MAX_LENGTH = 64 -- a serial or item key in a request longer than this is junk
 local RESYNC_GAP = 2 -- seconds between whole snapshots a client may ask for
@@ -147,19 +147,10 @@ local function wear(player: Player)
 	end
 
 	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if character == nil or humanoid == nil then
+	if character == nil then
 		return
 	end
 	character:SetAttribute("Armor", stats.armor)
-	local maxHealth = BASE_HEALTH + stats.maxHealth
-	if humanoid.MaxHealth ~= maxHealth then
-		local share = if humanoid.MaxHealth > 0 then humanoid.Health / humanoid.MaxHealth else 1
-		humanoid.MaxHealth = maxHealth
-		if humanoid.Health > 0 then
-			humanoid.Health = math.clamp(share * maxHealth, 1, maxHealth)
-		end
-	end
 end
 
 -- After every change: overflow moves in if room opened, the save and the

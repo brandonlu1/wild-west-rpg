@@ -32,6 +32,7 @@
 	here so the predicting client slows and stops the same way.
 ]]
 
+local BodyStats = require(script.Parent.Parent.Progression.BodyStats)
 local Config = require(script.Parent.Config)
 local Stun = require(script.Parent.Stun)
 
@@ -51,7 +52,7 @@ function Momentum.wishSpeed(character: Model): number
 		return Config.Crouch.speed * by
 	end
 	if character:GetAttribute("Sprinting") == true then
-		return Config.Speed.run * by
+		return Config.Speed.run * by * BodyStats.runScale(character) -- Speed ranks quicken the run only
 	end
 	return Config.Speed.walk * by
 end

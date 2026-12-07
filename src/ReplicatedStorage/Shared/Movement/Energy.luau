@@ -7,23 +7,32 @@
 	Sprint and the horse's RideStamina, so the server decides and a client
 	can't claim more. State is attributes on the character:
 
-	  Energy    0..Config.Energy.max (nil = full, as on a fresh character)
+	  Energy    0..Energy.max(character) (nil = full, as on a fresh character)
 	  Winded    true from empty until it is back to Config.Energy.recover;
 	            Sprint won't run while it is set
 	  EnergyAt  time() it was last spent; it refills Config.Energy.delay later
+
+	The Body tree changes the numbers per character (Progression.BodyStats):
+	Stamina raises the most energy, Recovery shortens the wait and the refill.
 
 	Energy.step(character, now, dt, running) runs once a step (in the saddle
 	too, where it only refills). Roll and Dash call canSpend and spend as
 	they start.
 ]]
 
+local BodyStats = require(script.Parent.Parent.Progression.BodyStats)
 local Config = require(script.Parent.Config)
 
 local Energy = {}
 
+-- The most energy this character holds (Config.Energy.max, raised by Stamina ranks).
+function Energy.max(character: Model): number
+	return Config.Energy.max * BodyStats.energyScale(character)
+end
+
 function Energy.get(character: Model): number
 	local value = character:GetAttribute("Energy")
-	return if type(value) == "number" then value else Config.Energy.max
+	return if type(value) == "number" then value else Energy.max(character)
 end
 
 function Energy.isWinded(character: Model): boolean
@@ -45,15 +54,17 @@ end
 
 function Energy.step(character: Model, now: number, dt: number, running: boolean)
 	local e = Config.Energy
+	local max = Energy.max(character)
+	local refill = BodyStats.refillScale(character) -- Recovery ranks: the wait and the refill both shorten
 	local energy = Energy.get(character)
-	local after = energy
+	local after = math.min(energy, max) -- a respec can lower the most
 	if running then
-		after = math.max(0, energy - e.runDrain * dt)
+		after = math.max(0, after - e.runDrain * dt)
 		character:SetAttribute("EnergyAt", now)
-	elseif energy < e.max then
+	elseif after < max then
 		local at = character:GetAttribute("EnergyAt")
-		if type(at) ~= "number" or now - at >= e.delay then
-			after = math.min(e.max, energy + e.regain * dt)
+		if type(at) ~= "number" or now - at >= e.delay * refill then
+			after = math.min(max, after + e.regain / refill * dt)
 		end
 	end
 	if after ~= energy then

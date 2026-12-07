@@ -43,6 +43,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
+local BodyStats = require(ReplicatedStorage.Shared.Progression.BodyStats)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 local Ammo = require(script.Ammo)
@@ -206,7 +207,7 @@ local function update()
 	end
 	if character and dashSlot then
 		local started = Movement.Dash.startedAt(character)
-		local total = Movement.Config.Dash.cooldown
+		local total = Movement.Config.Dash.cooldown * BodyStats.cooldownScale(character) -- Footwork ranks
 		local left = if started then math.max(0, started + total - now) else 0
 		dashSlot.setCooldown(left, total)
 		dashSlot.setLit(Movement.Dash.isActive(character, now))

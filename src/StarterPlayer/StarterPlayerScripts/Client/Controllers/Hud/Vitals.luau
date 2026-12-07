@@ -200,7 +200,7 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 			winded = character:GetAttribute("RideWinded") == true
 			word = "HORSE"
 		else
-			value, max = Movement.Energy.get(character), Movement.Config.Energy.max
+			value, max = Movement.Energy.get(character), Movement.Energy.max(character)
 			winded = Movement.Energy.isWinded(character)
 		end
 		if value < max or type(riding) == "number" then

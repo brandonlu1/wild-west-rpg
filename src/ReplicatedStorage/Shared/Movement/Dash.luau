@@ -13,6 +13,7 @@
 	push has no vertical force, so gravity and jumps still work during a dash.
 ]]
 
+local BodyStats = require(script.Parent.Parent.Progression.BodyStats)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
 
@@ -61,7 +62,7 @@ function Dash.step(rig: any, now: number, blocked: boolean): Vector3?
 
 	local started = Dash.startedAt(character)
 	if held and not wasHeld and not blocked then
-		local ready = started == nil or now - started >= Config.Dash.cooldown
+		local ready = started == nil or now - started >= Config.Dash.cooldown * BodyStats.cooldownScale(character) -- Footwork ranks
 		-- (Humanoid.Health has no simulation access; the Dead state covers it.)
 		-- It costs Config.Energy.dash, paid as it starts; with less it doesn't start.
 		if ready and not BLOCKED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.dash) then

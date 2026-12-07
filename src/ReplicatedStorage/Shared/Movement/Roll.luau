@@ -23,6 +23,7 @@
 	Returns the velocity the shared push should hold this frame, or nil.
 ]]
 
+local BodyStats = require(script.Parent.Parent.Progression.BodyStats)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
 
@@ -75,7 +76,7 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 
 	local started = Roll.startedAt(character)
 	if held and not wasHeld and not blocked then
-		local ready = started == nil or now - started >= Config.Roll.cooldown
+		local ready = started == nil or now - started >= Config.Roll.cooldown * BodyStats.cooldownScale(character) -- Footwork ranks
 		-- It costs Config.Energy.roll, paid as it starts; with less it doesn't start.
 		if ready and ALLOWED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.roll) then
 			local direction = flat(humanoid.MoveDirection) or flat(rig.root.CFrame.LookVector)

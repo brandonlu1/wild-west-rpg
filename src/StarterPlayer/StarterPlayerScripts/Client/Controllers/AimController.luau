@@ -63,6 +63,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local BodyStats = require(ReplicatedStorage.Shared.Progression.BodyStats)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 
 local Config = Movement.Config
@@ -330,7 +331,8 @@ local function updateCamera(dt: number)
 	if crosshair then
 		crosshair.Visible = drawn > 0.5
 		if crosshair.Visible then
-			setCrosshairSpread(camera, look.hipSpread + (look.aimSpread - look.hipSpread) * zoomed)
+			local focus = if character then BodyStats.spreadScale(character) else 1 -- the ring shows the real spread
+			setCrosshairSpread(camera, (look.hipSpread + (look.aimSpread - look.hipSpread) * zoomed) * focus)
 		end
 	end
 
