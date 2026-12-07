@@ -30,24 +30,29 @@
 	Everything comes off on death, respawn and leaving, and when a creature
 	is out of reach (dead, or untargetable like a tarantula underground).
 	A ForceField (spawn protection) keeps new effects off; holds still land.
+	Players obey Stunned and SpeedScale in Shared.Movement (Stun, Momentum)
+	and their guns; creatures through Shared.Util.NpcStatus.
+
+	In Studio only, for testing: setting Workspace's "DevStatus" attribute to
+	an effect ("Stun", "Slow", ...) puts it on every creature within
+	DEV_REACH studs of a player, and "DevStatusSelf" on every player. Each
+	clears itself once applied.
 
 	To build:
-	  [ ] Movement (dash, roll, jump) and weapons honour Stunned on players
-	      (today a stun only roots them, through SpeedScale)
-	  [ ] Creature AIs honour SpeedScale and Stunned
 	  [ ] Icons, and tick numbers in FeelTuning.numbers.colors (EffectsHud)
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Status = require(ReplicatedStorage.Shared.Combat.Status)
 local Effects = require(ReplicatedStorage.Shared.Tables.StatusEffects)
 
 local StatusEffects = {}
 
-StatusEffects.Needs = { "DamageChain", "UiBridge" }
+StatusEffects.Needs = { "DamageChain", "Entities", "UiBridge" }
 
 export type Options = Status.Options & {
 	by: Player?, -- who caused it (credit for a creature's ticks)
@@ -64,6 +69,7 @@ type Entry = {
 }
 
 local STEP = 0.1 -- seconds between clock steps; a tick lands at most this late
+local DEV_REACH = 40 -- studs from a player that Studio's DevStatus reaches creatures
 local HUD = "StatusEffects" -- the HUD bit (Shared/Screens/Hud)
 
 local services -- every other service, by name (set in init)
@@ -285,6 +291,33 @@ function StatusEffects.speedScale(target: any): number
 	return if entry then Status.speedScale(entry.state, time()) else 1
 end
 
+-- Studio testing: Workspace's DevStatus (creatures near players) or
+-- DevStatusSelf (players) names an effect to put on them (see the header).
+local function devStatus(attribute: string, onCreatures: boolean)
+	local kind = Workspace:GetAttribute(attribute)
+	if kind == nil then
+		return
+	end
+	Workspace:SetAttribute(attribute, nil)
+	if type(kind) ~= "string" or Effects[kind] == nil then
+		warn(`StatusEffects: {attribute} must name an effect in Shared/Tables/StatusEffects, not {tostring(kind)}`)
+		return
+	end
+	for _, player in Players:GetPlayers() do
+		if not onCreatures then
+			StatusEffects.apply(player, kind)
+			continue
+		end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") then
+			for _, record in services.Entities.within(root.Position, DEV_REACH) do
+				StatusEffects.apply(record, kind)
+			end
+		end
+	end
+end
+
 function StatusEffects.init(registry)
 	services = registry
 end
@@ -294,6 +327,14 @@ function StatusEffects.start()
 	Players.PlayerRemoving:Connect(function(player)
 		entries[player] = nil -- leaving: nothing to show or reset
 	end)
+	if RunService:IsStudio() then
+		Workspace:GetAttributeChangedSignal("DevStatus"):Connect(function()
+			devStatus("DevStatus", true)
+		end)
+		Workspace:GetAttributeChangedSignal("DevStatusSelf"):Connect(function()
+			devStatus("DevStatusSelf", false)
+		end)
+	end
 end
 
 return StatusEffects
