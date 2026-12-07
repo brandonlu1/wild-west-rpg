@@ -25,6 +25,9 @@
 	paid for (Gun.burstShots); the long gun's signature likewise
 	(LongGun.signatureShotsPaid). The magazine itself is the simulation's
 	(Movement.Gun, LongGun); the server checks it again (WeaponService).
+	Each Burst Fire shot is flagged in its FireRequest (origin, direction,
+	nil, true) so the server checks it as the signature. The pistol's stats
+	are the carried one's (Movement.Gun.of: the worn Sidearm).
 
 	The long gun (key 2, the rifle or the shotgun) works the same way from
 	LongFireAt and LongSigAt (Shared.Movement.LongGun), with its own numbers
@@ -73,7 +76,9 @@ local rng = Random.new()
 local controllers -- every other controller, by name (set in init)
 local lastFired: number? = nil
 local lastBurst: number? = nil
-local due: { { at: number, prop: string, raised: boolean } } = {} -- shots still to go off: when, from which pistol, and was the arm already up
+-- Shots still to go off: when, from which pistol, was the arm already up, and is it Burst Fire's.
+type Due = { at: number, prop: string, raised: boolean, burst: boolean }
+local due: { Due } = {}
 local wasRaised = false -- was the gun arm up on the last frame
 
 -- The tip of a pistol's barrel in grip space (GunProp.build).
@@ -83,13 +88,13 @@ function WeaponController.init(registry)
 	controllers = registry
 end
 
-local function shoot(character: Model, propName: string, raised: boolean)
+local function shoot(character: Model, propName: string, raised: boolean, burst: boolean)
 	local camera = Workspace.CurrentCamera
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if camera == nil or root == nil or not root:IsA("BasePart") then
 		return
 	end
-	local gun = Movement.Gun.gun
+	local gun = Movement.Gun.of(character)
 	local feel = FeelTuning.style == "feel"
 
 	-- The true aim: in "feel" the camera may be carrying shake or recoil.
@@ -111,18 +116,16 @@ local function shoot(character: Model, propName: string, raised: boolean)
 		table.insert(skip, effects)
 	end
 	params.FilterDescendantsInstances = skip
-	local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
-	local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
 
 	-- From the pistol's own muzzle, so the tracer leaves the gun you see.
 	local prop = character:FindFirstChild(propName)
 	local handle = prop and prop:IsA("Model") and prop.PrimaryPart
-	local muzzle = if handle and raised
-		then (handle.CFrame * BARREL_TIP).Position
-		else root.CFrame:PointToWorldSpace(Ballistics.MUZZLE)
-	if (aimPoint - muzzle):Dot(direction) < Ballistics.POINT_BLANK then
-		muzzle = aimPoint - direction * Ballistics.POINT_BLANK
-	end
+	local aimPoint, muzzle = Ballistics.aimFrom(
+		origin,
+		direction,
+		if handle and raised then (handle.CFrame * BARREL_TIP).Position else root.CFrame:PointToWorldSpace(Ballistics.MUZZLE),
+		params
+	)
 	local velocity = Ballistics.launch(muzzle, aimPoint, gun.bulletSpeed, gun.bulletDrop)
 
 	controllers.EffectsHud.bullet(muzzle, velocity, gun.bulletDrop, Ballistics.life(gun), character, gun.weight)
@@ -133,7 +136,8 @@ local function shoot(character: Model, propName: string, raised: boolean)
 	else
 		controllers.EffectsHud.muzzleFlash(muzzle, velocity, root)
 	end
-	Net.send("FireRequest", origin, direction)
+	-- Burst Fire's shots say so: the server checks them as the signature.
+	Net.send("FireRequest", origin, direction, nil, burst)
 	if feel then
 		controllers.Feel.onShot(gun.class)
 	end
@@ -183,12 +187,7 @@ local function shootLong(character: Model, spec: any, signature: boolean, raised
 	for _ = 1, count do
 		local direction = Ballistics.spread(look, spread, rng:NextNumber(), rng:NextNumber())
 		table.insert(directions, direction)
-		local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
-		local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
-		local from = muzzle
-		if (aimPoint - from):Dot(direction) < Ballistics.POINT_BLANK then
-			from = aimPoint - direction * Ballistics.POINT_BLANK
-		end
+		local aimPoint, from = Ballistics.aimFrom(origin, direction, muzzle, params)
 		local velocity = Ballistics.launch(from, aimPoint, gun.bulletSpeed, gun.bulletDrop)
 		firstVelocity = firstVelocity or velocity
 		controllers.EffectsHud.bullet(from, velocity, gun.bulletDrop, Ballistics.life(gun), character, weight)
@@ -276,9 +275,9 @@ local function update()
 			-- "backup": when the pistol goes off in the clip.
 			local feel = FeelTuning.style == "feel"
 			local first = if feel then firedAt else firedAt + (Config.Gun.firstShotAt or 0)
-			table.insert(due, { at = first, prop = "GunProp", raised = wasRaised or not feel })
+			table.insert(due, { at = first, prop = "GunProp", raised = wasRaised or not feel, burst = false })
 			if Config.Gun.secondShotAt then
-				table.insert(due, { at = firedAt + Config.Gun.secondShotAt, prop = "GunPropLeft", raised = true })
+				table.insert(due, { at = firedAt + Config.Gun.secondShotAt, prop = "GunPropLeft", raised = true, burst = false })
 			end
 		end
 	end
@@ -290,14 +289,17 @@ local function update()
 		lastBurst = burstAt
 		if now - burstAt < 0.3 then
 			for i = 1, Movement.Gun.burstShots(character) do
-				table.insert(due, { at = burstAt + Config.BurstFire.shotsAt[i], prop = "GunProp", raised = true })
+				table.insert(due, { at = burstAt + Config.BurstFire.shotsAt[i], prop = "GunProp", raised = true, burst = true })
 			end
 		end
 	end
 	for i = #due, 1, -1 do
 		if now >= due[i].at then
-			local shot = table.remove(due, i) :: { at: number, prop: string, raised: boolean }
-			shoot(character, shot.prop, shot.raised)
+			local shot = table.remove(due, i) :: Due
+			-- Not once the pistols are away (a gun swap holsters them mid-burst).
+			if Movement.Equip.isArmed(character) then
+				shoot(character, shot.prop, shot.raised, shot.burst)
+			end
 		end
 	end
 	wasRaised = Movement.Gun.isRaised(character, now)
