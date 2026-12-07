@@ -10,19 +10,19 @@
 	            branch and costs 3.
 	  body      seven stats (always on) and five augments (slotted); an
 	            augment needs its stat ranks and a level.
-	  mining    from the Mining level.
-	  crafting  from the Crafting level (no crafting system yet).
+	  mining, gunsmithing, leatherworking, apothecary
+	            each from its own level, spent only at its station
+	            (Tables/Professions; the trades wait for the crafting system).
 
 	Combat and body share the "skill" pool (points from the player's level);
-	mining and crafting each have their own pool from their own level
-	(Tables/Professions).
+	every profession has its own pool, named like its tree, from its own level.
 
 	Node kinds: stat and passive are always on; active, augment and ultimate
 	work only from a loadout slot. Numbers are first guesses.
 ]]
 
-export type TreeId = "combat" | "body" | "mining" | "crafting"
-export type Pool = "skill" | "mining" | "crafting"
+export type TreeId = "combat" | "body" | "mining" | "gunsmithing" | "leatherworking" | "apothecary"
+export type Pool = "skill" | "mining" | "gunsmithing" | "leatherworking" | "apothecary"
 export type Kind = "stat" | "passive" | "active" | "augment" | "ultimate"
 
 export type Node = {
@@ -32,7 +32,7 @@ export type Node = {
 	kind: Kind,
 	maxRank: number,
 	cost: number, -- points per rank
-	level: number, -- player level (combat, body) or profession level (mining, crafting)
+	level: number, -- player level (combat, body) or the profession's level
 	branch: string?, -- combat only
 	tier: number?, -- combat only
 	branchPoints: number?, -- points needed in the branch's lower tiers (combat)
@@ -67,7 +67,9 @@ local trees: { [TreeId]: Tree } = {
 	combat = { name = "Combat", pool = "skill", order = {} },
 	body = { name = "Body", pool = "skill", order = {} },
 	mining = { name = "Mining", pool = "mining", order = {} },
-	crafting = { name = "Crafting", pool = "crafting", order = {} },
+	gunsmithing = { name = "Gunsmithing", pool = "gunsmithing", order = {} },
+	leatherworking = { name = "Leatherworking", pool = "leatherworking", order = {} },
+	apothecary = { name = "Apothecary", pool = "apothecary", order = {} },
 }
 
 local function add(node: Node)
@@ -165,16 +167,30 @@ prof("mining", "PanMaster", "Pan Master", 3, 6, "+15% gold dust a rank when pann
 prof("mining", "HardRock", "Hard Rock", 2, 8, "One fewer good swing to break copper and silver, then every vein.", { stat = "fewerSwings", perRank = 1 })
 prof("mining", "LuckyStrike", "Lucky Strike", 1, 12, "5% chance a vein also gives a gem.", { stat = "gemChance", perRank = 0.05 })
 prof("mining", "Blasting", "Blasting", 1, 15, "Blast a seam open with dynamite.")
-prof("crafting", "WorkbenchI", "Workbench I", 1, 2, "Basic recipes: ammo, bandages, tonics.")
-prof("crafting", "Thrifty", "Thrifty", 3, 3, "10% chance a rank to keep a material.", { stat = "keepMaterial", perRank = 0.1 })
-prof("crafting", "QuickHands", "Quick Hands", 2, 4, "Crafting 20% faster a rank.", { stat = "craftSpeed", perRank = 0.2 })
-prof("crafting", "FineWork", "Fine Work", 3, 5, "+5% a rank for a Fine result.", { stat = "fineChance", perRank = 0.05 })
-prof("crafting", "WorkbenchII", "Workbench II", 1, 8, "Gun parts and leather goods.", nil, { WorkbenchI = 1 })
-prof("crafting", "Batch", "Batch", 1, 10, "Make up to 5 at once.")
-prof("crafting", "WorkbenchIII", "Workbench III", 1, 15, "Fine guns and gear.", nil, { WorkbenchII = 1 })
+prof("gunsmithing", "GunPartsI", "Gun Parts I", 1, 2, "Repairs and basic gun parts.")
+prof("gunsmithing", "ThriftyBench", "Thrifty Bench", 3, 3, "10% chance a rank to keep a material.", { stat = "gunKeepMaterial", perRank = 0.1 })
+prof("gunsmithing", "QuickBench", "Quick Hands", 2, 4, "Bench work 20% faster a rank.", { stat = "gunWorkSpeed", perRank = 0.2 })
+prof("gunsmithing", "FineGuns", "Fine Work", 3, 5, "+5% a rank for a Fine gun.", { stat = "gunFineChance", perRank = 0.05 })
+prof("gunsmithing", "GunPartsII", "Gun Parts II", 1, 8, "Sidearm and long-gun parts.", nil, { GunPartsI = 1 })
+prof("gunsmithing", "Engraving", "Engraving", 1, 12, "Engrave your guns (looks only).")
+prof("gunsmithing", "GunPartsIII", "Gun Parts III", 1, 15, "Fine guns.", nil, { GunPartsII = 1 })
+prof("leatherworking", "PatternsI", "Patterns I", 1, 2, "Hats and boots.")
+prof("leatherworking", "ThriftyHides", "Thrifty", 3, 3, "10% chance a rank to keep a hide.", { stat = "hideKeepMaterial", perRank = 0.1 })
+prof("leatherworking", "QuickStitch", "Quick Hands", 2, 4, "Stitching 20% faster a rank.", { stat = "stitchSpeed", perRank = 0.2 })
+prof("leatherworking", "FineStitch", "Fine Stitch", 3, 5, "+5% a rank for a Fine piece.", { stat = "stitchFineChance", perRank = 0.05 })
+prof("leatherworking", "DeepPockets", "Deep Pockets", 2, 6, "Bags you make hold 2 more a rank.", { stat = "bagSlots", perRank = 2 })
+prof("leatherworking", "PatternsII", "Patterns II", 1, 8, "Shirts, trousers and gloves.", nil, { PatternsI = 1 })
+prof("leatherworking", "PatternsIII", "Patterns III", 1, 15, "Dusters, saddlebags and big packs.", nil, { PatternsII = 1 })
+prof("apothecary", "RemediesI", "Remedies I", 1, 2, "Bandages and smelling salts.")
+prof("apothecary", "ThriftyHerbs", "Thrifty", 3, 3, "10% chance a rank to keep an herb.", { stat = "herbKeepMaterial", perRank = 0.1 })
+prof("apothecary", "Potent", "Potent", 3, 5, "Tonics heal 10% more a rank.", { stat = "tonicHealing", perRank = 0.1 })
+prof("apothecary", "RemediesII", "Remedies II", 1, 8, "Tonics.", nil, { RemediesI = 1 })
+prof("apothecary", "BrewBatch", "Batch", 1, 10, "Brew up to 5 at once.")
+prof("apothecary", "FieldMedic", "Field Medic", 1, 12, "Bandage a posse member.")
+prof("apothecary", "RemediesIII", "Remedies III", 1, 15, "Antidotes and fire salve: cure poison and burning.", nil, { RemediesII = 1 })
 
 SkillTrees.nodes = nodes
 SkillTrees.trees = trees
-SkillTrees.TREE_ORDER = { "combat", "body", "mining", "crafting" } :: { TreeId }
+SkillTrees.TREE_ORDER = { "combat", "body", "mining", "gunsmithing", "leatherworking", "apothecary" } :: { TreeId }
 
 return SkillTrees
