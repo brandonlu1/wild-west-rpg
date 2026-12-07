@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Samples: the arithmetic behind Metrics' once-a-minute server samples.
+	Samples: the arithmetic behind ServerHealth's once-a-minute samples.
 	Plain numbers, so its tests run outside Studio.
 
 	  Samples.frames()                  an empty tally of frames

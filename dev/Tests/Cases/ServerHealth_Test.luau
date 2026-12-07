@@ -1,10 +1,10 @@
--- Tests for the server samples Metrics sends once a minute: its Samples
+-- Tests for the server samples ServerHealth sends once a minute: its Samples
 -- arithmetic (frame time average and worst, kilobytes) and Shared.Net.WireSize,
 -- Net's estimate of the bytes a remote's arguments take.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local ServerScriptService = game:GetService("ServerScriptService")
-	local Samples = require(ServerScriptService.Server.Services.Core.Metrics.Samples)
+	local Samples = require(ServerScriptService.Server.Services.Core.ServerHealth.Samples)
 	local WireSize = require(ReplicatedStorage.Shared.Net.WireSize)
 	local expect = t.expect
 

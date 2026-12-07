@@ -2,6 +2,9 @@
 
 The "NPCs move" box of the architecture diagram, in detail. The core services
 (NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager) are listed in the README's Box to file.
+They are shells, except `NpcDirector.activeCount()`: the NPCs awake now, for the
+`ActiveNpcs` server sample ([analytics](analytics.md)); every living Entities
+record until NPCs sleep far from players.
 
 ## Shared creature core
 

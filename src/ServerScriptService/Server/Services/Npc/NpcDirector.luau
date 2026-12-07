@@ -6,7 +6,11 @@
 	Flow: NpcDirector -> Perception -> Brain -> Navigation -> NpcMovement -> InterestManager
 	Network: sends NpcEvents (spawns, deaths and attack warnings; never dropped)
 
-	Status: shell. Nothing here runs yet.
+	Status: shell. Only activeCount runs.
+
+	  NpcDirector.activeCount()   how many NPCs are awake now (ServerHealth's ActiveNpcs sample).
+	                              Every NPC is awake until the wake and sleep radii exist, so
+	                              today it counts every living Entities record.
 
 	To build:
 	  [ ] Keep every NPC as a plain record (type, position, state) while no player is near
@@ -23,6 +27,10 @@ local services -- every other service, by name (set in init)
 
 function NpcDirector.init(registry)
 	services = registry
+end
+
+function NpcDirector.activeCount(): number
+	return services.Entities.livingCount()
 end
 
 function NpcDirector.start()

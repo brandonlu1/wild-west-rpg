@@ -48,6 +48,11 @@ local function varint(count: number): number
 	return size
 end
 
+-- An array slot: Roblox sends these keys as the order, not as data.
+local function isArrayIndex(key: any, length: number): boolean
+	return type(key) == "number" and key >= 1 and key <= length and key % 1 == 0
+end
+
 local function sizeOf(value: any): number
 	local kind = typeof(value)
 	if kind == "string" then
@@ -65,10 +70,8 @@ local function sizeOf(value: any): number
 		for key, entry in next, value do
 			count += 1
 			bytes += sizeOf(entry)
-			if type(key) == "string" then
-				bytes += sizeOf(key)
-			elseif not (type(key) == "number" and key >= 1 and key <= length and key % 1 == 0) then
-				bytes += sizeOf(tostring(key)) -- Roblox turns other keys into strings
+			if not isArrayIndex(key, length) then
+				bytes += sizeOf(tostring(key)) -- Roblox sends every other key as a string
 			end
 		end
 		onPath[value] = nil
