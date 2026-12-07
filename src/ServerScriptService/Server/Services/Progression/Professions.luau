@@ -10,8 +10,7 @@
 	Flow: Mining (and later the trades) -> Professions -> Saves; Professions -> Skills
 
 	The save section "professions" holds { [id] = { level, xp } } for every
-	profession. A save from before the split carries its Crafting progress
-	to Gunsmithing (Professions.RENAMED).
+	profession (repairAll drops the old single Crafting entry).
 
 	Working: the Player attribute Working names the profession a player is
 	working right now (the HUD's level badge swaps to it). markWorking sets
@@ -26,7 +25,8 @@
 	  Professions.onLevelChanged(fn(player, id, level))
 
 	To build:
-	  [ ] The stations themselves (claim boards, benches, tables, counters) and their screens (T20)
+	  [ ] A Stations service (T20): prompts, open sessions (like Vendors' counter visits) and the
+	      screens, holding Working while a station is open; atStation then gives way to it
 	  [ ] XP for the trades once crafting exists
 ]]
 
@@ -43,12 +43,13 @@ local Professions = {}
 Professions.Needs = { "Saves" }
 
 local SECTION = "professions"
+local WORKING = "Working" -- the Player attribute naming the profession being worked
 local CHECK_EVERY = 1 -- seconds between checks that clear Working
 
 local services
 local levelListeners: { (Player, string, number) -> () } = {}
 local working: { [Player]: { id: string, untilAt: number } } = {}
-local warnedTags: { [Instance]: true } = {}
+local warnedTags: { [Instance]: true } = setmetatable({}, { __mode = "k" }) :: any -- destroyed ones may go
 
 local function fresh()
 	return (ProfessionLevels.repairAll(nil))
@@ -88,29 +89,34 @@ function Professions.atStation(player: Player, id: string): boolean
 	if root == nil or not root:IsA("BasePart") then
 		return false
 	end
-	local points = {}
 	local tag = ProfessionsTable.INFO[id :: any].tag
 	for _, station in CollectionService:GetTagged(tag) do
 		if not station:IsDescendantOf(Workspace) then
 			continue -- a template in storage isn't a place to stand
 		end
-		if station:IsA("BasePart") then
-			table.insert(points, station.Position)
-		elseif station:IsA("Model") then
-			table.insert(points, station:GetPivot().Position)
+		if station:IsA("PVInstance") then
+			local at = if station:IsA("BasePart") then station.Position else station:GetPivot().Position
+			if (at - root.Position).Magnitude <= ProfessionsTable.STATION_REACH then
+				return true
+			end
 		elseif not warnedTags[station] then
 			warnedTags[station] = true
 			warn(`[Professions] {station:GetFullName()} is tagged {tag} but isn't a part or model; it's not a station`)
 		end
 	end
-	return ProfessionLevels.withinReach(root.Position, points, ProfessionsTable.STATION_REACH)
+	return false
 end
 
 function Professions.markWorking(player: Player, id: string)
 	known(id)
-	working[player] = { id = id, untilAt = os.clock() + ProfessionsTable.WORK_LINGER }
-	if player:GetAttribute("Working") ~= id then
-		player:SetAttribute("Working", id)
+	local entry = working[player]
+	if entry then
+		entry.id, entry.untilAt = id, os.clock() + ProfessionsTable.WORK_LINGER
+	else
+		working[player] = { id = id, untilAt = os.clock() + ProfessionsTable.WORK_LINGER }
+	end
+	if player:GetAttribute(WORKING) ~= id then
+		player:SetAttribute(WORKING, id)
 	end
 end
 
@@ -123,7 +129,7 @@ local function clearIdle()
 	for player, entry in working do
 		if now > entry.untilAt and not Professions.atStation(player, entry.id) then
 			working[player] = nil
-			player:SetAttribute("Working", nil)
+			player:SetAttribute(WORKING, nil)
 		end
 	end
 end

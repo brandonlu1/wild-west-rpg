@@ -2,7 +2,7 @@
 	run_case: runs one dev/Tests/Cases module under Lune, outside Studio, for
 	cases that need no running game (plain rules; simple Instances work too).
 	`game:GetService` maps ReplicatedStorage and ServerScriptService to src/;
-	Players, Workspace and RunService are stand-ins. Same t.test / t.expect as
+	Players, Workspace, RunService and CollectionService (AddTag, GetTagged) are stand-ins. Same t.test / t.expect as
 	dev/Tests/RunUnitTest (both use dev/Tests/Expect), so a case passes here
 	and in Studio alike.
 

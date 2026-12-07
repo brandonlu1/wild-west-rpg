@@ -12,10 +12,9 @@
 	feed Combat and Body; Mining and the trades each get points from their
 	own level (Server Professions) and spend them only at their station
 	(Professions.atStation). The Skills tab shows Body and Combat; each
-	station's screen shows its own tree (openTrade). Ranks bought since the
-	screen showing their tree last opened (the Skills tab, or the station)
-	can be undone; older ones only by a respec, which works anywhere (it is a
-	refund, not spending) and refunds a
+	station's screen shows its own tree (openStation). Ranks bought since
+	their tree's screen last opened can be undone; older ones only by a
+	respec, which works anywhere and refunds a
 	whole tree: the first is free, later ones spend a respec token (bought
 	with Robux, not on sale yet). Loadout slots open at levels 1, 1, 5 and
 	10; the Robux pass adds one. The Player attribute Augments lists the
@@ -28,7 +27,7 @@
 	  Skills.grantMilestone(player, id)     story milestones (three count)
 	  Skills.grantRespecToken(player)       the respec product's receipt
 	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
-	  Skills.openTrade(player, id)          a station screen opens: its level, free points and tree rows; starts its undo window
+	  Skills.openStation(player, id)        a station screen opens: its level, free points and tree rows; starts its undo window
 
 	To build:
 	  [ ] Body stats into movement, health and aim (statBonus)
@@ -105,22 +104,19 @@ local function stationProblem(player: Player, id: string): string?
 end
 
 local function openSlots(player: Player): number
-	return SkillRules.slotCount(levelsOf(player).skill, passOwners[player] == true)
+	return SkillRules.slotCount(services.Experience.level(player) or 1, passOwners[player] == true)
 end
 
 local function tabData(player: Player, build: SkillRules.Build)
-	local levels = levelsOf(player)
-	local function free(pool)
-		return select(3, SkillRules.points(build, pool, levels))
-	end
+	local _, spent, free = SkillRules.points(build, "skill", levelsOf(player))
 	local bar = {}
 	for slot = 1, openSlots(player) do
 		local id = build.slots[tostring(slot)]
 		table.insert(bar, { slot = slot, skill = if id then SkillTrees.nodes[id].name else "-" })
 	end
 	return {
-		points = free("skill"),
-		spent = select(2, SkillRules.points(build, "skill", levels)),
+		points = free,
+		spent = spent,
 		respecPrice = RESPEC_PRICES[SkillRules.respecPrice(build)],
 		bar = bar,
 		skills = rowsOf(build, TAB_TREES),
@@ -191,7 +187,7 @@ function Skills.addRank(player: Player, id: string): (boolean, string?)
 	end)
 end
 
--- Only ranks bought since the Skills tab last opened; older ones need a respec.
+-- Only ranks bought since their tree's screen last opened; older ones need a respec.
 function Skills.undoRank(player: Player, id: string): (boolean, string?)
 	return edit(player, function(build)
 		local bought = undoable[player]
@@ -247,8 +243,8 @@ function Skills.setPassOwned(player: Player, owned: boolean)
 	refresh(player)
 end
 
-function Skills.openTrade(player: Player, tradeId: string)
-	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.openTrade: no profession '{tostring(tradeId)}'`)
+function Skills.openStation(player: Player, tradeId: string)
+	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.openStation: no profession '{tostring(tradeId)}'`)
 	local build = buildOf(player)
 	if build == nil then
 		return nil
@@ -291,7 +287,6 @@ function Skills.init(registry)
 		refresh(player)
 	end)
 	services.Experience.onLevelChanged(refresh) -- new points, maybe a new slot
-	services.Professions.onLevelChanged(refresh)
 
 	local UiBridge = services.UiBridge
 	UiBridge.on("Skills.Open", function(player)

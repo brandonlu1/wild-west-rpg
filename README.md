@@ -796,7 +796,7 @@ Rules it keeps:
 
 - **Points.**
   - One a player level from level 2, plus up to 3 story milestones, gives 32 at level 30. Combat and Body share this pool.
-  - Mining and each trade get points from their own level (one a level from level 2), spent **only at their station** (within 12 studs of a tagged station in Workspace); a respec refunds anywhere. Saves from before the split carry their Crafting progress to Gunsmithing. Until the stations are placed, those points wait.
+  - Mining and each trade get points from their own level (one a level from level 2), spent **only at their station** (within 12 studs of a tagged station in Workspace); a respec refunds anywhere. An old single Crafting entry is dropped (no one could level it). Until the stations are placed, those points wait.
 - **Gates.**
   - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
   - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
@@ -822,7 +822,7 @@ services.Professions.award(player, "mining", 20)  -- levels gained, or nil, "not
 services.Professions.level(player, "mining")
 services.Professions.atStation(player, "gunsmithing") -- within reach of a tagged bench
 services.Professions.markWorking(player, "mining")    -- the HUD badge swaps (Player attribute Working)
-services.Skills.openTrade(player, "gunsmithing")      -- a station screen opens: level, free points, tree rows; starts its undo window
+services.Skills.openStation(player, "gunsmithing")    -- a station screen opens: level, free points, tree rows; starts its undo window
 ```
 
 **Not built yet:**

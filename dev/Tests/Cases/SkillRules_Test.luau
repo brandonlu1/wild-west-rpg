@@ -186,7 +186,7 @@ return function(t)
 		expect.near(SkillRules.statBonus(b, "herbKeepMaterial"), 0.2)
 		expect.equal(SkillRules.statBonus(b, "keepMaterial"), 0)
 		local stats = {}
-		for id, node in nodes do
+		for _, node in nodes do
 			if node.effect and SkillTrees.trees[node.tree].pool ~= "skill" then
 				local owner = stats[node.effect.stat]
 				expect.truthy(owner == nil or owner == node.tree) -- no stat shared by two professions

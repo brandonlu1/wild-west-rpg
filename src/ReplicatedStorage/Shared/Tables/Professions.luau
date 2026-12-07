@@ -11,24 +11,24 @@
 ]]
 
 export type Id = "mining" | "gunsmithing" | "leatherworking" | "apothecary"
-export type Info = { name: string, station: string, tag: string }
+export type Info = { station: string, tag: string }
 
 local Professions = {}
 
 Professions.LIST = { "mining", "gunsmithing", "leatherworking", "apothecary" } :: { Id }
 Professions.INFO = {
-	mining = { name = "Mining", station = "claim board", tag = "ClaimBoard" },
-	gunsmithing = { name = "Gunsmithing", station = "gunsmith's bench", tag = "GunsmithBench" },
-	leatherworking = { name = "Leatherworking", station = "tailor's table", tag = "TailorTable" },
-	apothecary = { name = "Apothecary", station = "doctor's counter", tag = "DoctorCounter" },
+	mining = { station = "claim board", tag = "ClaimBoard" },
+	gunsmithing = { station = "gunsmith's bench", tag = "GunsmithBench" },
+	leatherworking = { station = "tailor's table", tag = "TailorTable" },
+	apothecary = { station = "doctor's counter", tag = "DoctorCounter" },
 } :: { [Id]: Info }
+for _, id in Professions.LIST do
+	assert(Professions.INFO[id], `Professions: {id} has no INFO row`)
+end
 
 Professions.CAP = 20
 Professions.XP_STEP = 100 -- XP from level n to n + 1 is XP_STEP x n: about 10 hours of steady mining to 20
 Professions.STATION_REACH = 12 -- studs from a station to the player's root
 Professions.WORK_LINGER = 6 -- seconds "working" lasts after the last swing or leaving the station
-
--- Older saves had one "crafting" trade before it split into the three; its progress carries to its heir.
-Professions.RENAMED = { crafting = "gunsmithing" } :: { [string]: Id }
 
 return Professions
