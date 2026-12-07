@@ -47,6 +47,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 local Conditions = require(ReplicatedStorage.Shared.Quests.Conditions)
 local Levels = require(ReplicatedStorage.Shared.Progression.Levels)
 local Model = require(ReplicatedStorage.Shared.Quests.Model)
@@ -191,7 +192,7 @@ local function handIn(player: Player, book: Model.Data, id: string): boolean
 	if quest == nil or plan == nil then
 		return false
 	end
-	local why = `quest:{id}`
+	local why = Flows.quest(id)
 	-- The handed-over items can make room for the reward; every reward item is checked together.
 	if not services.Inventory.canExchange(player, plan.takes, quest.rewards.items or {}, why) then
 		return false

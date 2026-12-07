@@ -86,7 +86,7 @@ function Professions.award(player: Player, id: string, amount: number): (number?
 	if save == nil then
 		return nil, "not loaded"
 	end
-	amount = math.round(amount * services.LiveConfig.get("XpScale")) -- the live double-XP scale (Tables.LiveSettings)
+	amount = services.LiveConfig.scale("XpScale", amount) -- the live double-XP scale (Tables.LiveSettings)
 	if amount <= 0 then
 		return 0
 	end

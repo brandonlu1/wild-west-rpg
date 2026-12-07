@@ -34,6 +34,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Entities = require(script.Parent.Parent.Core.Entities) -- for its Kill type; the service comes from the registry
 local ExperienceTable = require(ReplicatedStorage.Shared.Tables.Experience)
+local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 local Income = require(ReplicatedStorage.Shared.Economy.Income)
 local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
 
@@ -134,12 +135,12 @@ local function onKilled(kill: Entities.Kill)
 		end
 		return
 	end
-	dollars = math.round(dollars * services.LiveConfig.get("KillDollarsScale"))
+	dollars = services.LiveConfig.scale("KillDollarsScale", dollars)
 	if dollars <= 0 then
 		return -- a live scale of 0 turns kill pay off
 	end
 	for _, player in kill.killers do
-		local ok, err = Wallet.pay(player, dollars, "kill")
+		local ok, err = Wallet.pay(player, dollars, Flows.KILL)
 		if not ok then
 			warn(`[Wallet] {player.Name} got no dollars for {kill.name}: {err}`)
 		end

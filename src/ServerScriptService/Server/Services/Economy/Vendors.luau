@@ -41,6 +41,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Screens = require(ReplicatedStorage.Shared.Screens)
+local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 local Vendor = require(ReplicatedStorage.Shared.Economy.Vendor)
 
 local Vendors = {}
@@ -70,11 +71,12 @@ local function levelOf(player: Player): number
 	return if type(level) == "number" then level else 1
 end
 
--- The counter this player has open on `screen`, if they are still at it and
--- not trading too fast. A refused trade counts toward the pace too, so
--- spamming a button that fails costs as much as one that works.
+-- The counter this player has open on `screen`, if the counters are open (the
+-- live VendorsOpen switch), they are still at it and not trading too fast. A
+-- refused trade counts toward the pace too, so spamming a button that fails
+-- costs as much as one that works.
 local function counterFor(player: Player, screen: string): (string?, string?)
-	if not services.LiveConfig.get("VendorsOpen") then
+	if not services.LiveConfig.isOn("VendorsOpen") then
 		return nil, "closed"
 	end
 	local visit = visits[player]
@@ -119,7 +121,7 @@ end
 
 -- Gives back the price of a sale that couldn't be delivered, and says so.
 local function refund(player: Player, price: number, what: string)
-	local ok, err = services.Wallet.pay(player, price, "refund")
+	local ok, err = services.Wallet.pay(player, price, Flows.REFUND)
 	if ok then
 		warn(`[Vendors] {what}; refunded {price}`)
 	else
@@ -132,7 +134,7 @@ end
 -- Charges `price`, then hands over the goods; nothing in between yields, so
 -- both land together. Goods that can't be delivered are refunded.
 local function chargeAndDeliver(player: Player, id: string, price: number, what: string, deliver: () -> (any, string?)): (boolean, string?)
-	local charged, chargeErr = services.Wallet.charge(player, price, `buy:{what}`)
+	local charged, chargeErr = services.Wallet.charge(player, price, Flows.buy(what))
 	if not charged then
 		return false, chargeErr
 	end
@@ -198,7 +200,7 @@ local function sellRecord(player: Player, id: string, serial: string): (boolean,
 	if removed == nil then
 		return false, removeErr
 	end
-	local paid, payErr = services.Wallet.pay(player, total, `sell:{record.key}`)
+	local paid, payErr = services.Wallet.pay(player, total, Flows.sell(record.key))
 	if not paid then
 		-- Checked just above without a yield, so this is a broken invariant: give the item back,
 		-- under its serial if its slot is still free, else as a fresh grant (overflow never loses it).
@@ -212,6 +214,17 @@ local function sellRecord(player: Player, id: string, serial: string): (boolean,
 end
 
 -- Everything in the bag the counter buys, or only `only` (the Assay's Sell all and Sell).
+-- Returns the goods of lines[from..] to the player after a sale that couldn't pay for them.
+local function giveBackFrom(player: Player, id: string, lines: { Vendor.SellLine }, from: number)
+	for i = from, #lines do
+		local line = lines[i]
+		local back, backErr = services.Inventory.grant(player, line.key, line.count, `unsold:{id}`)
+		if back == nil then
+			warn(`[Vendors] couldn't give {line.count} {line.key} back to {player.UserId} ({backErr})`)
+		end
+	end
+end
+
 local function sellAll(player: Player, id: string, only: string?): (boolean, string?)
 	if only and Vendor.sellPrice(id, only) == nil then
 		return false, "not bought here"
@@ -241,16 +254,10 @@ local function sellAll(player: Player, id: string, only: string?): (boolean, str
 	-- Paid a line at a time, so each item shows by name on the Economy dashboard;
 	-- the purse was checked for the whole total above and nothing here yields.
 	for i, line in taken do
-		local paid, payErr = services.Wallet.pay(player, line.dollars, `sell:{line.key}`)
+		local paid, payErr = services.Wallet.pay(player, line.dollars, Flows.sell(line.key))
 		if not paid then
 			-- A broken invariant: give back this line and every one not yet paid.
-			for j = i, #taken do
-				local unpaid = taken[j]
-				local back, backErr = services.Inventory.grant(player, unpaid.key, unpaid.count, `unsold:{id}`)
-				if back == nil then
-					warn(`[Vendors] couldn't give {unpaid.count} {unpaid.key} back to {player.UserId} ({backErr})`)
-				end
-			end
+			giveBackFrom(player, id, taken, i)
 			warn(`[Vendors] {id} took {line.count} {line.key} from {player.UserId} but couldn't pay ({payErr})`)
 			refresh(player, id)
 			return false, payErr
@@ -270,7 +277,7 @@ end
 function Vendors.open(player: Player, id: string): (boolean, string?)
 	local vendor = Vendor.get(id)
 	assert(vendor ~= nil, `Vendors.open: no vendor '{id}' in Tables.Vendors`)
-	if not services.LiveConfig.get("VendorsOpen") then
+	if not services.LiveConfig.isOn("VendorsOpen") then
 		return false, "closed" -- the live kill switch (Tables.LiveSettings)
 	end
 	local root = rootOf(player)

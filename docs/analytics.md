@@ -21,8 +21,12 @@ limits: 100 custom event names, 10 funnels, 20 transaction types and 100 item
 skus per dashboard before the rest show as "Other".
 
 **Dollars (currency `Dollars`).** Wallet is the only place dollars change, so
-EconomyLog hears them all (`Wallet.onChanged`). Each event carries the amount,
-the purse after it and the player's level (CustomField01):
+EconomyLog hears them all (`Wallet.onChanged`). Every reason is built by
+`Flows` (`Flows.KILL`, `Flows.quest(id)`, `Flows.buy(what)`, ...), so writers and
+the log agree. Each event carries the amount, the purse after it and the
+player's level (CustomField01). Kill pay, the busiest, is added up per player
+and sent once a minute, when they leave and at shutdown (same totals, far
+fewer calls against Roblox's limit of about 120 + 20 x players a minute):
 
 | Wallet reason | Flow | Transaction type | Item sku |
 | --- | --- | --- | --- |
@@ -31,7 +35,7 @@ the purse after it and the player's level (CustomField01):
 | `buy:<what>` | Sink | Shop | what was bought |
 | `sell:<key>` | Source | Sell | the item sold (a Sell all pays a line per item, so ore shows by kind) |
 | `refund` | Source | Shop | Refund |
-| anything else | by sign | Other | the reason (warns once: name it in `Flows`) |
+| anything else | by sign | Other | the reason (warns once: build it in `Flows`) |
 
 The starting purse ($50) is part of a new save, not a payment, so it sends no
 event; each event's balance still shows the true purse. Eagles join when they exist.
@@ -40,7 +44,8 @@ event; each event's balance still shows the true purse. Eagles join when they ex
 FirstQuest (`Quests.onCompleted`), FirstPurchase (`Vendors.onPurchased`: paid
 for and handed over, never a refunded one). Roblox counts a later step as
 reaching every earlier one. A player past level 1 with nothing reached played
-before the funnel existed: every step is marked reached without sending.
+before the funnel existed: every step is marked reached without sending
+(`OnboardingSteps.backfill`).
 
 **Live settings** (`Tables/LiveSettings`; set them under Configs on the
 dashboard, keys exactly as here). The default is today's behaviour and is used
@@ -54,7 +59,8 @@ retries every minute until it does; changes arrive by themselves.
 | `KillDollarsScale` | 1 (0 to 10) | multiplies the dollars a creature's kill pays |
 | `VendorsOpen` | true | false closes every vendor counter at once |
 
-Add a key in `LiveSettings` first, then read it with `services.LiveConfig.get(key)`.
+Add a key in `LiveSettings` first, then read it with `services.LiveConfig.scale(key, amount)`
+(numbers, rounded) or `services.LiveConfig.isOn(key)` (switches).
 
 **Not built yet:** Eagles events (with the Eagles feature), frame time and
 bytes per player in Metrics, more funnels (Act 1 story), custom events for

@@ -6,7 +6,8 @@
 	the config is unset, unreachable or holds a value of the wrong kind or out
 	of range. Server/Services/Core/LiveConfig reads them.
 
-	Add a key here first, then read it with services.LiveConfig.get(key).
+	Add a key here first, then read it with services.LiveConfig.scale(key, amount)
+	(numbers) or services.LiveConfig.isOn(key) (switches).
 
 	  LiveSettings.pick(key, raw) -> (value, problem?)
 	      the value to use for a raw config value; problem says why raw was refused
@@ -46,7 +47,9 @@ LiveSettings.settings = {
 
 function LiveSettings.pick(key: string, raw: any): (number | boolean, string?)
 	local setting = LiveSettings.settings[key]
-	assert(setting, `LiveSettings: no setting '{key}'`)
+	if setting == nil then
+		error(`LiveSettings: no setting '{key}'`, 2)
+	end
 	if raw == nil then
 		return setting.default
 	end

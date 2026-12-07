@@ -4,10 +4,8 @@
 	kill, first level up, first quest done, first purchase. Each step goes to
 	Metrics once per player ever; what a player has reached is kept in the
 	save section `onboarding`, so a step isn't sent again in a later session.
-
-	A player past level 1 whose save has nothing reached played before the
-	funnel existed: every step is marked reached without sending, so veterans
-	don't count as new players.
+	A player who played before the funnel existed is marked done without
+	sending (OnboardingSteps.backfill), so veterans don't count as new players.
 
 	Architecture: Analytics and live ops, beside Metrics.
 ]]
@@ -22,7 +20,6 @@ local Onboarding = {}
 Onboarding.Needs = { "Saves", "Metrics", "Entities", "Experience", "Quests", "Vendors" }
 
 local SECTION = "onboarding"
-local FIRST_LEVEL_UP = 2
 
 local services
 
@@ -38,31 +35,33 @@ local function reach(player: Player, name: string)
 	end
 end
 
+local function onLoaded(player: Player, save: any)
+	local data, fixes = OnboardingSteps.repair(save[SECTION])
+	save[SECTION] = data
+	if #fixes > 0 then
+		warn(`[Onboarding] repaired {player.UserId}'s onboarding: {table.concat(fixes, "; ")}`)
+		services.Saves.dirty(player)
+	end
+	-- Experience's load hook runs first (Needs), so the level is in.
+	if OnboardingSteps.backfill(data, services.Experience.level(player) or 1) then
+		services.Saves.dirty(player)
+		return
+	end
+	reach(player, "Joined")
+end
+
 function Onboarding.init(registry)
 	services = registry
 	services.Saves.section(SECTION, OnboardingSteps.fresh)
-	services.Saves.onLoaded(function(player, save)
-		local data = OnboardingSteps.repair(save[SECTION])
-		save[SECTION] = data
-		-- Experience loads first (Needs), so its level is in.
-		if next(data.reached) == nil and (services.Experience.level(player) or 1) >= FIRST_LEVEL_UP then
-			for _, name in OnboardingSteps.STEPS do
-				OnboardingSteps.mark(data, name)
-			end
-			services.Saves.dirty(player)
-			return
-		end
-		reach(player, "Joined")
-	end)
+	services.Saves.onLoaded(onLoaded)
 	services.Entities.onKilled(function(kill: Entities.Kill)
 		for _, player in kill.killers do
 			reach(player, "FirstKill")
 		end
 	end)
-	services.Experience.onLevelChanged(function(player, level)
-		if level >= FIRST_LEVEL_UP then
-			reach(player, "FirstLevelUp")
-		end
+	-- It fires only when levels were gained, so this is always past level 1.
+	services.Experience.onLevelChanged(function(player)
+		reach(player, "FirstLevelUp")
 	end)
 	services.Quests.onCompleted(function(player)
 		reach(player, "FirstQuest")

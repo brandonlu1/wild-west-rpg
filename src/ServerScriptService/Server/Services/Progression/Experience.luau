@@ -87,7 +87,7 @@ end
 
 -- Adds XP after the live XpScale (Tables.LiveSettings) and returns what was added.
 local function grant(player: Player, save: any, base: number): number
-	local amount = math.round(base * services.LiveConfig.get("XpScale"))
+	local amount = services.LiveConfig.scale("XpScale", base)
 	if amount <= 0 then
 		return 0
 	end
