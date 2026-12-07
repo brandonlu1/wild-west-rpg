@@ -1,0 +1,16 @@
+# NPCs: creatures and bosses
+
+The "NPCs move" box of the architecture diagram, in detail. The core services
+(NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager) are listed in the README's Box to file.
+
+## Device (client)
+
+NpcRenderer, ScorpionRenderer, SnakeRenderer, CanineRenderer, SnakeBossRenderer (also the boss bar), ArmadilloRenderer (Ironsides: its bar, warnings, cannonballs, dust), JudgeRenderer (his bar, warnings, effects, sounds, the hall cut scene); how often each creature is posed: Shared/Util/RenderLod (every frame near or on screen close by, less often far away or off screen)
+
+## Network
+
+NpcEvents, NpcSnapshots
+
+## Server: creatures and bosses
+
+Stand-ins: Gunslingers, Scorpions (a Mother Scorpion and her brood), Snakes (rattlesnakes and a Giant Rattlesnake; one skinned, painted Blender body), Canines (coyotes and wolves on a furred wolf body, a hunched desert Dire Wolf on its own; skinned Blender bodies the client walks, trots and gallops), SnakeBoss (Old Rattlebarrel, the first boss fight, in a sand arena at its home in Shared/Tables/WorldMap (Homes.SnakeBoss): a gatling-gun tail aimed just behind you, a venom volley that leaves burning puddles, a charge into a half-circle tail sweep that throws you through Shared/Movement/Knock; it slithers stretched out in an S along its trail and coils only to taunt, fire and sweep, the body and its hitboxes laid alike on devices and the server by Shared/Monsters/SnakeBossBody; its skinned Blender body from tools/monsters/snakeboss.py, plain parts only until that loads), Judge (The Judge, the second boss: a giant R6 body scaled 2.6 in Blender clothes with the user's own faces, at a desert water hole at his home in Shared/Tables/WorldMap (Homes.Judge); a rifle, an ink ledger that bursts the rock you hide behind, a lunge that hurls you, a thrown lump of starsteel; beaten once he kneels, the screen goes black and everyone is moved through Shared/Movement/Warp into a sealed hall 300 studs under the desert for a fiddle cut scene and a second half of jumpable rings, shade lanes and a coin-flip quick draw; R6 clips from tools/animations/judge_clips.py, body from tools/monsters/judge.py, faces from tools/monsters/judge_face.py), Armadillo (Ironsides, the third boss: a reared starsteel armadillo in a hat and spiked boots on temporary sand 600 studs ahead of the spawn, ringed by posts; a hand-loaded cannon clamped under its arm that fires straight along an aim line, claw combos ending in a held overhead slam, a lunge, a tail sweep, a rolling charge that bounces off the posts and smashes into the last, throwing it back dazed with its belly open, a cannonball pound onto you, a curl against fire that bursts outward, and at half health a roar that blasts everyone back into phase two; its shell turns most of a shot (DamageChain armour, Entities weak points) and its starsteel crystals break, cracking the shell further; body, pieces and ball from tools/monsters/armadillo.py); kinds, shapes and timings in Shared/Monsters, Blender pieces from tools/monsters, loaded by ArtService from Tables/MonsterArt

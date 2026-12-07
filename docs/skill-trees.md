@@ -1,0 +1,56 @@
+# Skill trees
+
+Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. Backend only: the Skills tab and the skill bar are on hold. Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining**, plus the trades **Gunsmithing**, **Leatherworking** and **Apothecary**. Also the levels the loadout slots open at |
+| Rules | `Shared/Progression/SkillRules` | Points, gates, buying and undo, slots, respec and save repair, as plain functions (tests: `SkillRules_Test`) |
+| Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents, the Player attribute `Augments`, and hooks for the systems the skills change |
+| Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and the three trades, levels 1 to 20 from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row. Stations are parts or models tagged `ClaimBoard`, `GunsmithBench`, `TailorTable` or `DoctorCounter`; the HUD bit `Working` (badge: name, level, XP) names the profession being worked |
+| Stations | `Server/Services/World/Stations`, `Shared/Screens/TradeLayouts`, `Client/Controllers/StationScreens` | Built 2026-12-07 from the approved "Trade Screens Mock" (code only, not played). At start it places a claim board out front of each carved cave mouth and the gunsmith's bench beside the gunsmith (part-built placeholders), each with a prompt (G, or D-pad right). The prompt opens the station's screen: Mining's tree as a mine shaft, the bench's Work and Skills tabs with Gunsmithing's tree as a blueprint. Tap a skill to read it, hold to learn it. Visits work like Vendors' counters. A profession level up shows the "MINING 8" card (Skills). The HUD's level badge swaps to the profession being worked (Hud Vitals) until a gun is drawn or the player is hit (tests: `TradeLayouts_Test`) |
+
+Rules it keeps:
+
+- **Points.**
+  - One a player level from level 2, plus 3 story milestones (`SkillTrees.MILESTONES`; any other id is refused), gives 32 at level 30. Combat and Body share this pool.
+  - Mining and each trade get points from their own level (one a level from level 2), spent **only at their station** (within 12 studs of a tagged station in Workspace); a respec refunds anywhere. An old single Crafting entry is dropped (no one could level it). Leatherworking and Apothecary points wait for their stations.
+- **Gates.**
+  - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
+  - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
+- **Undo.** A rank can be taken back only within 60 seconds of buying it (timed on the server), only until its tree's screen opens again, and only if no other skill needs it. Anything older needs a respec.
+- **Respec.**
+  - Refunds one whole tree and empties the slots that held its nodes.
+  - The first respec is free. Later ones each spend a respec token, which the Robux product will grant; it isn't on sale yet.
+- **Loadout.**
+  - Slots open at levels 1, 1, 5 and 10; the Robux pass adds a fifth.
+  - A slot holds an owned active skill, augment or ultimate, with one ultimate at a time.
+  - Only open slots count, so a skill left in slot 5 after the pass lapses does nothing.
+- **Repair.** On load, a tree that no longer fits its gates is refunded for free, and so is every tree of a pool spent past its points (after a retune). A warning names each fix.
+
+For other services:
+
+```lua
+services.Skills.statBonus(player, "maxHealth")   -- summed effects of owned stats and passives
+services.Skills.slotted(player, "augment")       -- or read the Player attribute Augments ("DoubleJump,FlashStep")
+services.Skills.onChanged(function(player) end)  -- the build or the open slots changed
+services.Skills.grantMilestone(player, "act1_end")
+services.Skills.grantRespecToken(player)          -- from the respec product's receipt
+services.Professions.award(player, "mining", 20)  -- levels gained, or nil, "not loaded"
+services.Professions.level(player, "mining")
+services.Professions.atStation(player, "gunsmithing") -- within reach of a tagged bench
+services.Professions.markWorking(player, "mining")    -- the HUD badge swaps (HUD bit Working)
+services.Skills.stationView(player, "gunsmithing")    -- free points and { skill, rank, problem } rows
+services.Skills.treeOpened(player, "gunsmithing")     -- a screen showing the tree opened; ends its undo window
+services.Professions.badge(player, "mining")          -- { trade, name, level, xp, xpMax } for the HUD badge
+services.Stations.open(player, station)               -- a tagged station's screen, if the player is at it
+```
+
+**Not built yet:**
+- [ ] Body stats in movement, health and aim, plus +2 max health a level
+- [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
+- [ ] Mining tree effects in Mining; the trades' XP and effects once crafting exists
+- [ ] The stations' art; the tailor's table and doctor's counter; the bench's Work tab (crafting)
+- [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
+- [x] The respec product and the fifth-slot pass, through Services/Economy/Purchases (ids still 0 until the game's owner creates them)
+- [ ] The Skills tab and the skill bar (UI on hold)
