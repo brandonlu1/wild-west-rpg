@@ -11,7 +11,8 @@
 	in the clip (Config.Gun.firstShotAt, secondShotAt):
 	  1. takes the ray through the crosshair (the middle of the screen), bent
 	     by the spread the crosshair's ring shows (Config.Aim.hipSpread, or
-	     aimSpread while aiming)
+	     aimSpread while aiming; AimController.shotSpread adds Focus and
+	     Steady Aim)
 	  2. finds what it lands on, and flies your own tracer there from the
 	     pistol's muzzle at once (EffectsHud.bullet), before the server answers
 	  3. sends that ray to the server (FireRequest), which flies the real
@@ -61,14 +62,13 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
-local CharacterScales = require(ReplicatedStorage.Shared.Movement.CharacterScales)
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local WeaponController = {}
 
-WeaponController.Needs = { "EffectsHud", "Feel" }
+WeaponController.Needs = { "EffectsHud", "Feel", "AimController" }
 
 local Config = Movement.Config
 local localPlayer = Players.LocalPlayer
@@ -102,7 +102,11 @@ local function shoot(character: Model, propName: string, raised: boolean, burst:
 	local view = if feel then controllers.Feel.camera() else camera.CFrame
 	local look = view.LookVector
 	local aiming = character:GetAttribute("Aiming") == true
-	local spread = CharacterScales.spread(character, if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread)
+	local spread = controllers.AimController.shotSpread(
+		if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread,
+		controllers.AimController.PISTOL_PELLETS,
+		aiming
+	)
 	local direction = Ballistics.spread(look, spread, rng:NextNumber(), rng:NextNumber())
 
 	-- Start level with the character, along the camera's own line.
@@ -161,8 +165,8 @@ local function shootLong(character: Model, spec: any, signature: boolean, raised
 	local view = if feel then controllers.Feel.camera() else camera.CFrame
 	local look = view.LookVector
 	local aiming = character:GetAttribute("LongAiming") == true
-	local spread = CharacterScales.spread(character, (if aiming then gun.aimSpread else gun.hipSpread) or 0)
 	local count = if signature then spec.signaturePellets else spec.pellets
+	local spread = controllers.AimController.shotSpread((if aiming then gun.aimSpread else gun.hipSpread) or 0, count, aiming)
 	local weight = if signature and gun.signature.weight then gun.signature.weight else gun.weight
 
 	local eye = view.Position

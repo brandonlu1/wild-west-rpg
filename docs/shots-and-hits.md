@@ -9,7 +9,7 @@ the drop over that distance, so a still target under the crosshair is hit.
 
 | Step | Where |
 | --- | --- |
-| The pistol goes off in the clip; the client takes the crosshair's ray (bent by `Config.Aim.hipSpread` or `aimSpread`), flies its own tracer at once, and sends the ray | `WeaponController` -> `FireRequest` |
+| The pistol goes off in the clip; the client takes the crosshair's ray (bent by `Config.Aim.hipSpread` or `aimSpread`, narrowed by Focus and Steady Aim in `AimController.shotSpread`), flies its own tracer at once, and sends the ray | `WeaponController` -> `FireRequest` |
 | Checks the request against the gun the player wears (pistols out, ray starts near the shooter, the gun's `minGap`; Burst Fire's shots come flagged and are checked as the pistol's signature), finds what the ray lands on, starts a bullet from the shooter's muzzle with that gun's numbers | `WeaponService` (`Loadout.take`, `Cadence`) |
 | A long gun's shot sends every pellet's direction too; the server checks the long gun is out, the gun's own rate (`minGap`, the signature's cooldown and shot count), the pellet count and that each pellet is inside the gun's spread, then flies each pellet the same way | `WeaponController`, `WeaponService` |
 | Moves each bullet every Heartbeat with one short raycast; the first hitbox or wall ends it | `Projectiles` |

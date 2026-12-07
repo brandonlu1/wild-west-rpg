@@ -34,6 +34,9 @@
 	             five drawn options after the dot and ring "looks ugly"). The gap
 	             is the shot spread (Config.Aim.hipSpread, aimSpread) drawn at the
 	             current field of view, so it closes up as you aim
+	  Spread     shotSpread: the gun's spread after Focus (Movement/CharacterScales)
+	             and, for an aimed shot, Steady Aim (Progression/SteadyAim). The
+	             ring and WeaponController's shots both use it
 	  Zoom       Config.Camera.minZoom to maxZoom. The minimum keeps the camera
 	             out of first person, which the game doesn't have (user, 2026-11-30)
 	  Height     the camera comes down with a crouch or a slide (Humanoid.CameraOffset)
@@ -63,8 +66,10 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Augments = require(ReplicatedStorage.Shared.Progression.Augments)
 local CharacterScales = require(ReplicatedStorage.Shared.Movement.CharacterScales)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local SteadyAim = require(ReplicatedStorage.Shared.Progression.SteadyAim)
 
 local Config = Movement.Config
 local Aim = Config.Aim
@@ -89,17 +94,44 @@ local brandBlend = 0 -- 0 is the player's own zoom, 1 is pulled back for a Brand
 local iconHidden = false
 local mouseLocked = false -- this module set LockCenter and hasn't let go yet
 local cameraDrop = 0 -- how far the camera is lowered for a crouch or slide right now
+local steadySlotted = false -- Steady Aim is in an open loadout slot (the Augments attribute)
+local steadyFor = 0 -- seconds held still while aiming, with Steady Aim slotted
 local crosshair: Frame? = nil
 local ticks: { { frame: Frame, dir: Vector2 } } = {}
 local wallParams = RaycastParams.new()
 wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.RespectCanCollide = true
 
--- The zoom and spread of whatever gun is out (the pistols': Config.Aim). The
--- last one stays while the view eases back out after a holster.
-type Look = { zoom: number, aimScale: number, hipSpread: number, aimSpread: number }
-local PISTOL_LOOK: Look = { zoom = Aim.zoom, aimScale = Aim.aimScale, hipSpread = Aim.hipSpread, aimSpread = Aim.aimSpread }
+-- The zoom and spread of whatever gun is out (the pistols': Config.Aim), and
+-- the bullets a shot fires. The last one stays while the view eases back out
+-- after a holster.
+type Look = { zoom: number, aimScale: number, hipSpread: number, aimSpread: number, pellets: number }
+AimController.PISTOL_PELLETS = 1 -- a pistol shot is one ray (WeaponController.shoot)
+local PISTOL_LOOK: Look = {
+	zoom = Aim.zoom,
+	aimScale = Aim.aimScale,
+	hipSpread = Aim.hipSpread,
+	aimSpread = Aim.aimSpread,
+	pellets = AimController.PISTOL_PELLETS,
+}
 local look: Look = PISTOL_LOOK
+local longLooks: { [string]: Look } = {} -- one per long gun, built once, so the camera step allocates nothing
+
+local function longLook(long: any): Look
+	local made = longLooks[long.key]
+	if made == nil then
+		local gun = long.gun
+		made = {
+			zoom = gun.aimZoom or Aim.zoom,
+			aimScale = gun.aimScale or Aim.aimScale,
+			hipSpread = gun.hipSpread or Aim.hipSpread,
+			aimSpread = gun.aimSpread or Aim.aimSpread,
+			pellets = long.pellets,
+		}
+		longLooks[long.key] = made
+	end
+	return made
+end
 
 local function smoothstep(x: number): number
 	return x * x * (3 - 2 * x)
@@ -247,6 +279,14 @@ local function undoLockJump(camera: Camera)
 	lastLook = camera.CFrame.LookVector
 end
 
+-- Degrees of spread for the local player's shot of `pellets` bullets: the
+-- gun's `degrees` after Focus, then Steady Aim if the shot is `aimed` (the
+-- shot's own word: steadyFor may still hold the last frame's aim).
+function AimController.shotSpread(degrees: number, pellets: number, aimed: boolean): number
+	local steady = if aimed and SteadyAim.applies(pellets) then SteadyAim.share(steadyFor) else 1
+	return CharacterScales.spread(localPlayer.Character, degrees) * steady
+end
+
 local function updateCamera(dt: number)
 	local camera = Workspace.CurrentCamera
 	if camera == nil then
@@ -261,13 +301,7 @@ local function updateCamera(dt: number)
 	local long = if character and Movement.LongGun.isOut(character) then Movement.LongGun.of(character) else nil
 	local armed = character ~= nil and (Movement.Equip.isArmed(character) or long ~= nil)
 	if long then
-		local gun = long.gun
-		look = {
-			zoom = gun.aimZoom or Aim.zoom,
-			aimScale = gun.aimScale or Aim.aimScale,
-			hipSpread = gun.hipSpread or Aim.hipSpread,
-			aimSpread = gun.aimSpread or Aim.aimSpread,
-		}
+		look = longLook(long)
 	elseif character and Movement.Equip.isArmed(character) then
 		look = PISTOL_LOOK
 	end
@@ -280,6 +314,15 @@ local function updateCamera(dt: number)
 	local aiming = shooting
 		and character ~= nil
 		and (character:GetAttribute("Aiming") == true or (long ~= nil and character:GetAttribute("LongAiming") == true))
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+
+	-- Steady Aim: the still time restarts at once on a step, a jump or the gun coming down.
+	local root = humanoid and humanoid.RootPart
+	local steadying = steadySlotted
+		and aiming
+		and root ~= nil
+		and SteadyAim.isStill(root.AssemblyLinearVelocity, humanoid.FloorMaterial ~= Enum.Material.Air)
+	steadyFor = if steadying then math.min(steadyFor + dt, SteadyAim.SETTLE_SECONDS) else 0
 
 	local step = dt / Aim.blendSeconds
 	drawnBlend = if shooting then math.min(1, drawnBlend + step) else math.max(0, drawnBlend - step)
@@ -331,13 +374,12 @@ local function updateCamera(dt: number)
 	if crosshair then
 		crosshair.Visible = drawn > 0.5
 		if crosshair.Visible then
-			-- the ring shows the real spread, the same scale the shots get
-			setCrosshairSpread(camera, CharacterScales.spread(character, look.hipSpread + (look.aimSpread - look.hipSpread) * zoomed))
+			-- the ring shows the real spread, the same one the shots get
+			setCrosshairSpread(camera, AimController.shotSpread(look.hipSpread + (look.aimSpread - look.hipSpread) * zoomed, look.pellets, aiming))
 		end
 	end
 
 	-- The camera comes down with a crouch or a slide.
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if character and humanoid then
 		local target = if Movement.Crouch.isSliding(character)
 			then Config.Slide.cameraDrop
@@ -361,6 +403,11 @@ end
 function AimController.start()
 	localPlayer.CameraMinZoomDistance = Config.Camera.minZoom
 	localPlayer.CameraMaxZoomDistance = Config.Camera.maxZoom
+	local function readAugments()
+		steadySlotted = Augments.has(localPlayer, SteadyAim.ID)
+	end
+	localPlayer:GetAttributeChangedSignal(Augments.ATTRIBUTE):Connect(readAugments)
+	readAugments()
 	task.spawn(makeCrosshair)
 	RunService:BindToRenderStep("WildWestAimCamera", Enum.RenderPriority.Camera.Value + 1, updateCamera)
 end
