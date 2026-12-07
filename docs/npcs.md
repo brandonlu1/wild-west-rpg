@@ -11,13 +11,13 @@ of writing another copy (tests: `dev/Tests/Cases/NpcCore_Test`).
 | Module | What it does | Used by |
 | --- | --- | --- |
 | `NpcHull` | builds the invisible body the server moves: model, root, the Head the health bar anchors to, the Humanoid | Canines, Scorpions, Snakes, Tarantulas, Armadillo, SnakeBoss |
-| `NpcTargets` | living players near a point (with a height band), within a circle, and the nearest one to chase (leash, aggro, stickiness) | the same six, plus Judge |
-| `NpcGround` | raycast params that see only the world, the ground's height under a point, clamping into and random spots in a home circle | the same six, plus Gunslingers |
-| `NpcLooks` | on a device: one drawn look per tagged model, made when its root arrives and dropped when the tag goes | Canine, Scorpion, Snake, Tarantula and Horse renderers |
+| `NpcTargets` | living players near a point inside a height band (`GROUND_BAND`, `ANY_HEIGHT` or the service's own), and the nearest one to chase (named options: leash, aggro, stickiness; `BOSS_STICKINESS` for bosses) | the same six, plus Judge |
+| `NpcGround` | raycast params that see only the world (pass the service registry), the ground's height under a point, clamping into and random spots in a home circle | the same six, plus Judge and Gunslingers |
+| `NpcLooks` | on a device: one drawn look per tagged model, made when its root arrives and dropped when the tag goes; its RenderLod gate; rebuilding it when the Blender pieces arrive | Canine, Scorpion, Snake, Tarantula, Horse and Armadillo renderers |
 
 Each service keeps its own numbers (leash, aggro, bands, floors) and passes them
-in. The Judge (different ground casts), Gunslingers (their own ray filter) and
-the boss renderers (health bars, fight state) keep their own versions.
+in. The Judge's ground cast (other heights, its hall), the Gunslingers' ray filter
+and the Snake Boss and Judge renderers' tracking keep their own versions.
 
 ## Device (client)
 

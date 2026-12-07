@@ -93,25 +93,34 @@ return function(t)
 			withPlayers({ beside, onRoof, far }, function()
 				expect.deepEqual(NpcTargets.near(Vector3.zero, 5), { beside })
 				expect.deepEqual(NpcTargets.near(Vector3.zero, 5, { low = -4, high = 9 }), { beside, onRoof })
-				expect.deepEqual(NpcTargets.within(Vector3.zero, 5), { beside, onRoof })
+				expect.deepEqual(NpcTargets.near(Vector3.zero, 5, NpcTargets.ANY_HEIGHT), { beside, onRoof })
 			end)
 		end)
-	end
 
-	if underLune then
 		t.test("nearest picks the closest inside leash and aggro, and sticks on a near tie", function()
 			local a = character(Vector3.new(10, 0, 0))
 			local b = character(Vector3.new(11, 0, 0))
 			local outside = character(Vector3.new(2, 0, 40))
 			withPlayers({ a, b, outside }, function()
-				local nearest = NpcTargets.nearest
-				expect.equal(nearest(Vector3.zero, nil, Vector3.zero, 30, 50, NpcTargets.STICKINESS), a)
+				local function chase(from: Vector3, current: any, aggro: number?, stickiness: number?)
+					return NpcTargets.nearest({
+						from = from,
+						current = current,
+						leashCentre = Vector3.zero,
+						leashRadius = 30,
+						aggro = aggro,
+						stickiness = stickiness,
+					})
+				end
+				expect.equal(chase(Vector3.zero, nil, 50), a)
 				-- b is 10% further, but the current target counts as 0.8 of its distance
-				expect.equal(nearest(Vector3.zero, b, Vector3.zero, 30, 50, NpcTargets.STICKINESS), b)
+				expect.equal(chase(Vector3.zero, b, 50), b)
+				-- a boss holds on harder still, and has no aggro limit
+				expect.equal(chase(Vector3.zero, b, nil, NpcTargets.BOSS_STICKINESS), b)
 				-- outside the leash circle even though it is the closest to the creature
-				expect.equal(nearest(Vector3.new(2, 0, 38), nil, Vector3.zero, 30, 50, 0.8), a)
+				expect.equal(chase(Vector3.new(2, 0, 38), nil, 50), a)
 				-- nobody inside aggro
-				expect.equal(nearest(Vector3.zero, nil, Vector3.zero, 30, 5, 0.8), nil)
+				expect.equal(chase(Vector3.zero, nil, 5), nil)
 			end)
 		end)
 	end

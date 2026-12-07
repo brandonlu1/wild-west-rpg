@@ -144,18 +144,12 @@ end
 
 -- The ground under `point`, for a canine whose den floor is at `floorY`.
 local function groundAt(point: Vector3, floorY: number): number
-	return NpcGround.groundAt(point, floorY, NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), folder))
+	return NpcGround.groundAt(point, floorY, NpcGround.worldParams(services, folder))
 end
 
 local function inDen(den: string, point: Vector3, extra: number): Vector3
-	local centre = denCentre(den)
-	local radius = DENS[den].radius + extra
-	local offset = flat(point - centre)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local edge = centre + offset.Unit * radius
-	return Vector3.new(edge.X, point.Y, edge.Z)
+	local clamped = NpcGround.clampToCircle(point, denCentre(den), DENS[den].radius + extra)
+	return clamped
 end
 
 local function randomDenSpot(den: string, share: number): Vector3
@@ -206,8 +200,13 @@ end
 local playersNear = NpcTargets.near
 
 local function pickTarget(npc: Npc): Player?
-	local centre = denCentre(npc.den)
-	return NpcTargets.nearest(npc.root.Position, npc.target, centre, DENS[npc.den].radius + LEASH, npc.kind.aggro, NpcTargets.STICKINESS)
+	return NpcTargets.nearest({
+		from = npc.root.Position,
+		current = npc.target,
+		leashCentre = denCentre(npc.den),
+		leashRadius = DENS[npc.den].radius + LEASH,
+		aggro = npc.kind.aggro,
+	})
 end
 
 local function rallied(npc: Npc, now: number): boolean

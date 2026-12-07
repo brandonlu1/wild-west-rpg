@@ -186,7 +186,7 @@ end
 -- above whichever is higher, the point or the arena (whose pad the terrain tool
 -- levels), and miss to the arena's height.
 local function groundAt(point: Vector3): number
-	return NpcGround.groundAt(point, centre.Y, NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), folder))
+	return NpcGround.groundAt(point, centre.Y, NpcGround.worldParams(services, folder))
 end
 
 -- The point, pulled in to within `radius` of the arena's middle.
@@ -213,7 +213,7 @@ local function knock(player: Player, push: Vector3)
 end
 
 -- a player on the arena floor, up to HIT_HEIGHT above it
-local HIT_BAND: NpcTargets.Band = { low = -3, high = HIT_HEIGHT }
+local HIT_BAND: NpcTargets.Band = { low = NpcTargets.GROUND_BAND.low, high = HIT_HEIGHT }
 
 -- Everyone within `radius` of `point` (flat), on the ground near it.
 local function playersNear(point: Vector3, radius: number): { Player }
@@ -248,24 +248,19 @@ end
 
 -- Every living player within `within` studs of the arena's middle.
 local function fighters(within: number): { Player }
-	return NpcTargets.within(centre, within)
+	return NpcTargets.near(centre, within, NpcTargets.ANY_HEIGHT)
 end
 
 -- The closest living player within `within` of the arena's middle (its
 -- current target counts as a bit closer, so it doesn't flip between two).
 local function pickTarget(npc: Npc, within: number): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in fighters(within) do
-		local root = livingRoot(player) :: BasePart
-		local distance = flat(root.Position - npc.root.Position).Magnitude
-		if player == npc.target then
-			distance *= 0.7
-		end
-		if distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({
+		from = npc.root.Position,
+		current = npc.target,
+		leashCentre = centre,
+		leashRadius = within,
+		stickiness = NpcTargets.BOSS_STICKINESS,
+	})
 end
 
 -- Who it is fighting; clients turn its head after them (TargetId: their UserId).
@@ -851,7 +846,7 @@ end
 
 -- What a cannonball can strike besides players: the ground, the posts, cover.
 local function shellParams(): RaycastParams
-	return NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), nil)
+	return NpcGround.worldParams(services, nil)
 end
 
 -- A cannonball bursts: everyone else close by is caught in it; devices draw it (ShellHit).

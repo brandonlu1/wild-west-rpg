@@ -14,7 +14,6 @@
 	Architecture: NPCs move (device side), next to SnakeBossRenderer.
 ]]
 
-local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -23,6 +22,7 @@ local Workspace = game:GetService("Workspace")
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local FeelTuning = require(ReplicatedStorage.Shared.Tables.FeelTuning)
 local Net = require(ReplicatedStorage.Shared.Net)
+local NpcLooks = require(ReplicatedStorage.Shared.Util.NpcLooks)
 local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 
@@ -48,44 +48,24 @@ type Bar = { root: GuiObject, set: (value: number, max: number) -> () }
 local controllers
 local localPlayer = Players.LocalPlayer
 local gui: ScreenGui
-local looks: { [Model]: Look.Look } = {}
-local waiting: { [Model]: boolean } = {}
-local gates: { [Model]: RenderLod.Gate } = {}
 local posedAwake: { [Model]: boolean } = {}
 local bars: { [Model]: Bar } = {}
 local carded: { [Model]: number } = {} -- the taunt (its StateAt) a title card was shown for
 local card = nil
 local barBroken = false -- warned once already
 
-local function track(model: Instance)
-	if not model:IsA("Model") or looks[model] or waiting[model] then
-		return
-	end
-	waiting[model] = true
-	task.spawn(function()
-		local root = model:WaitForChild("HumanoidRootPart", 10)
-		waiting[model] = nil
-		if root and root:IsA("BasePart") and model.Parent and looks[model] == nil then
-			looks[model] = Look.new(model, root)
-		end
-	end)
-end
-
-local function untrack(model: Instance)
-	local look = looks[model :: Model]
-	if look then
-		Look.destroy(look)
-		looks[model :: Model] = nil
-	end
-	local bar = bars[model :: Model]
+local function forgetBoss(model: Model)
+	local bar = bars[model]
 	if bar then
 		bar.root:Destroy()
-		bars[model :: Model] = nil
+		bars[model] = nil
 	end
-	carded[model :: Model] = nil
-	gates[model :: Model] = nil
-	posedAwake[model :: Model] = nil
+	carded[model] = nil
+	posedAwake[model] = nil
 end
+
+local tracker = NpcLooks.new(Armadillo.TAG, Look, forgetBoss)
+local looks: { [Model]: Look.Look } = tracker.looks
 
 local function name(model: Model): string
 	local entityName = model:GetAttribute("EntityName")
@@ -206,11 +186,7 @@ function ArmadilloRenderer.start()
 		task.spawn(watchBlows, localPlayer.Character)
 	end
 	local fx = controllers.EffectsHud.folder() or Workspace
-	CollectionService:GetInstanceAddedSignal(Armadillo.TAG):Connect(track)
-	CollectionService:GetInstanceRemovedSignal(Armadillo.TAG):Connect(untrack)
-	for _, model in CollectionService:GetTagged(Armadillo.TAG) do
-		track(model)
-	end
+	NpcLooks.listen(tracker)
 	Net.listen("Results", onResult)
 
 	RunService.PreRender:Connect(function(dt)
@@ -218,20 +194,14 @@ function ArmadilloRenderer.start()
 		local view = RenderLod.view()
 		for model, look in looks do
 			if model.Parent == nil then
-				untrack(model)
+				NpcLooks.forget(tracker, model)
 				continue
 			end
 			-- The Blender boss arrived after this one was built as a stand-in: build it again.
 			if not look.meshes and Look.meshesReady() then
-				Look.destroy(look)
-				look = Look.new(model, look.root)
-				looks[model] = look
+				look = NpcLooks.rebuild(tracker, model, look.root)
 			end
-			local gate = gates[model]
-			if gate == nil then
-				gate = RenderLod.gate()
-				gates[model] = gate
-			end
+			local gate = NpcLooks.gate(tracker, model)
 			local state = (model:GetAttribute("State") :: string?) or "idle"
 			local awake = not QUIET[state]
 			local least = if awake or posedAwake[model] then AWAKE_RATE else nil
@@ -241,7 +211,7 @@ function ArmadilloRenderer.start()
 				local ok, problem = pcall(Look.update, look, now, step, fx)
 				if not ok then
 					warn("[ArmadilloRenderer] " .. tostring(problem))
-					untrack(model)
+					NpcLooks.forget(tracker, model)
 					continue
 				end
 			end

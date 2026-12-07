@@ -37,20 +37,6 @@ end
 
 local tracker = NpcLooks.new(Horse.TAG, Look, forgetLed)
 local looks = tracker.looks
-local gates = tracker.gates -- how often each is posed (RenderLod)
-
-local function untrack(model: Instance)
-	NpcLooks.forget(tracker, model)
-end
-
-local function gateFor(model: Model): RenderLod.Gate
-	local gate = gates[model]
-	if gate == nil then
-		gate = RenderLod.gate()
-		gates[model] = gate
-	end
-	return gate
-end
 
 local function draw(look: any, now: number, dt: number)
 	local ok, problem = pcall(Look.update, look, now, dt)
@@ -71,7 +57,7 @@ function HorseRenderer.update(model: Model, now: number, _dt: number?)
 	local look = looks[model]
 	if look then
 		led[model] = os.clock()
-		local step = RenderLod.take(gateFor(model))
+		local step = RenderLod.take(NpcLooks.gate(tracker, model))
 		if step > 0 then
 			draw(look, now, step)
 		end
@@ -89,16 +75,14 @@ function HorseRenderer.start()
 		local clock = os.clock()
 		for model, look in looks do
 			if model.Parent == nil then
-				untrack(model)
+				NpcLooks.forget(tracker, model)
 				continue
 			end
 			-- The Blender pieces arrived after this one was built without them: build it again.
 			if not look.meshes and Look.meshesReady() then
-				Look.destroy(look)
-				look = Look.new(model, look.root)
-				looks[model] = look
+				look = NpcLooks.rebuild(tracker, model, look.root)
 			end
-			local gate = gateFor(model)
+			local gate = NpcLooks.gate(tracker, model)
 			local ledAt = led[model]
 			if ledAt and clock - ledAt < LED_FOR then
 				gate.owed += dt -- its caravan draws it, with this time

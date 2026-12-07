@@ -155,7 +155,7 @@ end
 
 -- The ground under `point`, for a snake whose home floor is at `floorY`.
 local function groundAt(point: Vector3, floorY: number): number
-	return NpcGround.groundAt(point, floorY, NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), folder))
+	return NpcGround.groundAt(point, floorY, NpcGround.worldParams(services, folder))
 end
 
 -- `point`, pulled back to within `radius` of the snake's home (flat).
@@ -201,7 +201,7 @@ local function strike(player: Player, amount: number)
 end
 
 local function pickTarget(npc: Npc): Player?
-	return NpcTargets.nearest(npc.root.Position, npc.target, npc.home, npc.leash, npc.aggro, NpcTargets.STICKINESS)
+	return NpcTargets.nearest({ from = npc.root.Position, current = npc.target, leashCentre = npc.home, leashRadius = npc.leash, aggro = npc.aggro })
 end
 
 -- Everyone within `radius` of `point` (flat, and not far above or below).

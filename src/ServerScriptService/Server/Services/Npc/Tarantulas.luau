@@ -165,7 +165,7 @@ end
 
 -- Raycasts skip every body, hitbox and the tarantulas themselves.
 local function worldParams(): RaycastParams
-	return NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), folder)
+	return NpcGround.worldParams(services, folder)
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
@@ -202,7 +202,7 @@ end
 local playersNear = NpcTargets.near
 
 local function pickTarget(npc: Npc, from: Vector3): Player?
-	return NpcTargets.nearest(from, npc.target, nestCentre, LEASH, AGGRO, NpcTargets.STICKINESS)
+	return NpcTargets.nearest({ from = from, current = npc.target, leashCentre = nestCentre, leashRadius = LEASH, aggro = AGGRO })
 end
 
 local function nearestHole(point: Vector3): Hole

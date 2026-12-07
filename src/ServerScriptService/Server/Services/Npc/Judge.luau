@@ -66,6 +66,7 @@ local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
 local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
 local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
 
 local Fight = {}
@@ -256,12 +257,8 @@ local function groundAt(point: Vector3): number
 end
 
 local function inCircle(point: Vector3, around: Vector3, radius: number): Vector3
-	local offset = flat(point - around)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local pulled = around + offset.Unit * radius
-	return Vector3.new(pulled.X, point.Y, pulled.Z)
+	local clamped = NpcGround.clampToCircle(point, around, radius)
+	return clamped
 end
 
 -- Inside the hall's floor, `margin` studs from the walls.
@@ -312,16 +309,12 @@ local function playersNear(point: Vector3, radius: number): { Player }
 	return NpcTargets.near(point, radius, REACH_BAND)
 end
 
+-- the height band, in studs above around, of players on the same floor
+local FLOOR_BAND: NpcTargets.Band = { low = -60, high = 60 }
+
 -- Living players within `within` of `around`.
 local function playersIn(around: Vector3, within: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root and flat(root.Position - around).Magnitude <= within and math.abs(root.Position.Y - around.Y) < 60 then
-			table.insert(list, player)
-		end
-	end
-	return list
+	return NpcTargets.near(around, within, FLOOR_BAND)
 end
 
 local function pickTarget(npc: Npc, within: number): Player?

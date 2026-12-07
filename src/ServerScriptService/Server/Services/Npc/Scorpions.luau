@@ -165,7 +165,7 @@ end
 
 -- Raycasts skip every body, hitbox and the scorpions themselves.
 local function worldParams(): RaycastParams
-	return NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), folder)
+	return NpcGround.worldParams(services, folder)
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
@@ -206,7 +206,7 @@ local function hurt(player: Player, amount: number)
 end
 
 local function pickTarget(npc: Npc): Player?
-	return NpcTargets.nearest(npc.root.Position, npc.target, denCentre, LEASH, AGGRO, NpcTargets.STICKINESS)
+	return NpcTargets.nearest({ from = npc.root.Position, current = npc.target, leashCentre = denCentre, leashRadius = LEASH, aggro = AGGRO })
 end
 
 -- Boulders in the den (the mother's size) --------------------------------
@@ -336,17 +336,16 @@ end
 
 -- Thrown boulders --------------------------------------------------------
 
+-- a boulder's splash reaches players up to 6 studs above or below where it lands
+local SPLASH_BAND: NpcTargets.Band = { low = -6, high = 6 }
+
 local function land(flight: Flight, position: Vector3, direct: Player?)
 	if direct then
 		hurt(direct, flight.damage)
 	end
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if player ~= direct and root then
-			local offset = root.Position - position
-			if flat(offset).Magnitude <= flight.splashRadius and math.abs(offset.Y) < 6 then
-				hurt(player, flight.splash)
-			end
+	for _, player in NpcTargets.near(position, flight.splashRadius, SPLASH_BAND) do
+		if player ~= direct then
+			hurt(player, flight.splash)
 		end
 	end
 	Net.toAll("NpcEvents", {
@@ -452,17 +451,14 @@ local function throw(npc: Npc, now: number)
 end
 
 -- The sting lands: everyone near the stinger's point.
+-- the tail's reach in height, in studs above the sting point
+local STING_BAND: NpcTargets.Band = { low = -2, high = 6 }
+
 local function sting(npc: Npc)
 	local kind = npc.kind
 	local point = Scorpion.stingPoint(npc.root.CFrame, kind)
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= kind.sting.radius + 0.5 and offset.Y > -2 and offset.Y < 6 then
-				hurt(player, kind.stingDamage)
-			end
-		end
+	for _, player in NpcTargets.near(point, kind.sting.radius + 0.5, STING_BAND) do
+		hurt(player, kind.stingDamage)
 	end
 end
 

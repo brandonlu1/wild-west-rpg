@@ -80,10 +80,6 @@ local NPC_TYPE = "Gunslinger"
 local TYPE = NpcTypes[NPC_TYPE]
 local HOME = "Gunslingers" -- the yard's home in WorldMap.Homes
 local YARD_RADIUS = 25
--- Ground rays start this far above the yard floor (or the point, if higher):
--- never under the ground, even where the pad's edge rises.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
 local COLORS = {
 	Color3.fromRGB(140, 60, 48),
 	Color3.fromRGB(58, 84, 120),
@@ -185,9 +181,7 @@ local function clearParams(): RaycastParams
 end
 
 local function groundAt(point: Vector3): number
-	local from = Vector3.new(point.X, math.max(point.Y, yardCentre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), clearParams())
-	return if result then result.Position.Y else yardCentre.Y
+	return NpcGround.groundAt(point, yardCentre.Y, clearParams())
 end
 
 -- A point inside the yard (within `radius` of its centre, at the point's height).

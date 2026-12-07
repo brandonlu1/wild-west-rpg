@@ -363,7 +363,7 @@ local function smoothstepOf(x: number): number
 end
 
 local function groundAt(point: Vector3): number
-	return NpcGround.groundAt(point, centre.Y, NpcGround.worldParams(services.Entities.bodies(), services.PlayerHitboxes.characters(), folder))
+	return NpcGround.groundAt(point, centre.Y, NpcGround.worldParams(services, folder))
 end
 
 -- The point, pulled in to within `radius` of the arena's middle.
@@ -404,18 +404,21 @@ end
 -- Everyone within `radius` of `point` (flat, and not far above or below).
 local playersNear = NpcTargets.near
 
--- The boss holds on to its current target harder than a creature does.
-local BOSS_STICKINESS = 0.7
-
 -- The closest living player within `within` of the arena's middle (the
 -- current target counts as a bit closer, so it doesn't flip between two).
 local function pickTarget(npc: Npc, within: number): Player?
-	return NpcTargets.nearest(npc.root.Position, npc.target, centre, within, math.huge, BOSS_STICKINESS)
+	return NpcTargets.nearest({
+		from = npc.root.Position,
+		current = npc.target,
+		leashCentre = centre,
+		leashRadius = within,
+		stickiness = NpcTargets.BOSS_STICKINESS,
+	})
 end
 
 -- Every living player within `within` studs of the arena's middle.
 local function fighters(within: number): { Player }
-	return NpcTargets.within(centre, within)
+	return NpcTargets.near(centre, within, NpcTargets.ANY_HEIGHT)
 end
 
 -- Whom the gun shoots on its own (the sidearm) and the brood's streams go

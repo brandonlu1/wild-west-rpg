@@ -3,9 +3,10 @@
 	NpcGround: where the ground is under a creature, and spots inside its home.
 	The server's creature and boss services share it.
 
-	  NpcGround.worldParams(bodies, characters, own)
-	      raycast params that see only the world: they skip creature bodies, the
-	      players' hitbox characters, the Hitboxes and PlayerHitboxes folders and
+	  NpcGround.worldParams(services, own)
+	      raycast params that see only the world: they skip creature bodies
+	      (services.Entities), the players' hitbox characters
+	      (services.PlayerHitboxes), the Hitboxes and PlayerHitboxes folders and
 	      the service's own folder (own may be nil)
 	  NpcGround.groundAt(point, floorY, params)
 	      the ground's height under point, cast from above point (or floorY if
@@ -20,6 +21,12 @@ local Workspace = game:GetService("Workspace")
 
 local NpcGround = {}
 
+-- The two server services worldParams reads; a service passes its registry.
+export type WorldSources = {
+	Entities: { bodies: () -> { Instance } },
+	PlayerHitboxes: { characters: () -> { Instance } },
+}
+
 -- Ground rays start this far above the floor (or the point, if higher): never under
 -- the ground where a pad's edge rises, and an underground point (a burrow, a tunnel)
 -- still finds the surface above it.
@@ -31,11 +38,11 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
-function NpcGround.worldParams(bodies: { Instance }, characters: { Instance }, own: Instance?): RaycastParams
+function NpcGround.worldParams(services: WorldSources, own: Instance?): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = table.clone(bodies)
-	for _, item in characters do
+	local skip = services.Entities.bodies() -- a new list each call, so adding to it is safe
+	for _, item in services.PlayerHitboxes.characters() do
 		table.insert(skip, item)
 	end
 	for _, name in HITBOX_FOLDERS do

@@ -9,11 +9,9 @@
 	  NpcTargets.near(point, radius, band?)
 	                                 living players within radius of point (flat)
 	                                 whose root sits inside band (studs above
-	                                 point; default GROUND_BAND)
-	  NpcTargets.within(centre, radius)
-	                                 living players within radius of centre (flat)
-	  NpcTargets.nearest(from, current, leashCentre, leashRadius, aggro, stickiness)
-	                                 the closest living player inside the leash
+	                                 point): GROUND_BAND by default, ANY_HEIGHT to
+	                                 ignore height
+	  NpcTargets.nearest(chase)      the closest living player inside the leash
 	                                 circle and closer than aggro; the current
 	                                 target counts as stickiness times as far, so
 	                                 a near tie doesn't flip the chase
@@ -25,10 +23,23 @@ local NpcTargets = {}
 
 export type Band = { low: number, high: number }
 
+export type Chase = {
+	from: Vector3, -- where the creature is
+	current: Player?, -- who it chases now
+	leashCentre: Vector3,
+	leashRadius: number, -- players outside this circle are ignored
+	aggro: number?, -- studs it notices a player from; no limit if nil
+	stickiness: number?, -- DEFAULT_STICKINESS if nil
+}
+
 -- A player standing on the ground beside the creature, not one on a roof above it.
 NpcTargets.GROUND_BAND = table.freeze({ low = -3, high = 6 }) :: Band
+NpcTargets.ANY_HEIGHT = table.freeze({ low = -math.huge, high = math.huge }) :: Band
+
 -- How much closer the current target counts, so the chase doesn't flip on a near tie.
-NpcTargets.STICKINESS = 0.8
+local DEFAULT_STICKINESS = 0.8
+-- Bosses hold on to their current target harder than creatures do.
+NpcTargets.BOSS_STICKINESS = 0.7
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -59,33 +70,17 @@ function NpcTargets.near(point: Vector3, radius: number, band: Band?): { Player 
 	return list
 end
 
-function NpcTargets.within(centre: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = NpcTargets.livingRoot(player)
-		if root and flat(root.Position - centre).Magnitude <= radius then
-			table.insert(list, player)
-		end
-	end
-	return list
-end
-
-function NpcTargets.nearest(
-	from: Vector3,
-	current: Player?,
-	leashCentre: Vector3,
-	leashRadius: number,
-	aggro: number,
-	stickiness: number
-): Player?
+function NpcTargets.nearest(chase: Chase): Player?
+	local aggro = chase.aggro or math.huge
+	local stickiness = chase.stickiness or DEFAULT_STICKINESS
 	local best, bestDistance = nil, math.huge
 	for _, player in Players:GetPlayers() do
 		local root = NpcTargets.livingRoot(player)
-		if root == nil or flat(root.Position - leashCentre).Magnitude > leashRadius then
+		if root == nil or flat(root.Position - chase.leashCentre).Magnitude > chase.leashRadius then
 			continue
 		end
-		local distance = flat(root.Position - from).Magnitude
-		if player == current then
+		local distance = flat(root.Position - chase.from).Magnitude
+		if player == chase.current then
 			distance *= stickiness
 		end
 		if distance < aggro and distance < bestDistance then
