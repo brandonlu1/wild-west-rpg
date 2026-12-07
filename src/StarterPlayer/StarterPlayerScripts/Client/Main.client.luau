@@ -8,8 +8,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
--- Touch devices play in landscape only, either side up (user rule). The place's default is set in
--- default.project.json (StarterGui); this holds it whatever the place was saved with.
+-- Landscape only, either side up (user rule); also the place default (default.project.json).
 local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 playerGui.ScreenOrientation = Enum.ScreenOrientation.LandscapeSensor
 
