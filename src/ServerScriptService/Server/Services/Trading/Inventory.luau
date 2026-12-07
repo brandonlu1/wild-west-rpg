@@ -47,7 +47,7 @@
 	  Inventory.detach(player, serial, why)      -> record?, error?   (trades, escrow)
 	  Inventory.attach(player, record, why)      -> ok, error?
 	  Inventory.onChanged(fn(player))
-	  The Vault's Robux items, for the service that will own passes and receipts:
+	  The Vault's Robux items, for Services/Economy/Purchases (ids in Tables.Purchases):
 	  Inventory.setVaultUnlocked(player, owned)  the Vault Unlock pass, on join
 	      (UserOwnsGamePassAsync; fine before the save is in) and on purchase
 	  Inventory.canExpandVault(player)           -> boolean   gate the product's prompt
@@ -74,8 +74,6 @@
 
 	To build:
 	  [ ] Trades and auctions through detach/attach (TradeService, MarketService)
-	  [ ] The passes and receipts service calls setVaultUnlocked / expandVault
-	      (ids in Tables.Storage once the game's owner creates them)
 	  [x] Bags on sale (the General Store, Tables.Vendors)
 	  [ ] Bags as Leatherworking recipes (needs a crafting runtime)
 	  [x] Show worn gear and looks on the avatar (Wardrobe + Shared.Avatar.Dress;

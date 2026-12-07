@@ -856,7 +856,7 @@ services.Skills.openStation(player, "gunsmithing")    -- a station screen opens:
 - [ ] Mining tree effects in Mining; the trades' XP and effects once crafting exists
 - [ ] The stations in the world and their screens (claim boards, benches, tables, counters)
 - [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
-- [ ] The respec product, and the fifth-slot pass via a Passes service (Robux items need the user's go)
+- [x] The respec product and the fifth-slot pass, through Services/Economy/Purchases (ids still 0 until the game's owner creates them)
 - [ ] The Skills tab and the skill bar (UI on hold)
 
 ## Inventory and gear
@@ -924,7 +924,7 @@ services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
 services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
 services.Inventory.onChanged(fn)
--- The Vault's Robux items, for the coming passes and receipts service:
+-- The Vault's Robux items, called by Services/Economy/Purchases:
 services.Inventory.setVaultUnlocked(player, owned)          -- on join and on purchase
 services.Inventory.canExpandVault(player)                   -- gate the product prompt
 services.Inventory.expandVault(player)                      -- one receipt; "maxed" at five
@@ -960,8 +960,8 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [ ] TradeLog written somewhere that outlives the server
 - [x] Bags on sale at the General Store
 - [ ] Bags as Leatherworking recipes (needs a crafting runtime)
-- [ ] The passes and receipts service: the Vault pass and product (ids in
-      `Tables/Storage` once created), calling `setVaultUnlocked` and `expandVault`
+- [x] The passes and receipts service calls `setVaultUnlocked` and `expandVault`
+      (see "Robux passes and products"; ids in `Tables/Purchases` once created)
 - [ ] Vault, lock and Bag-slot buttons on the Satchel screen (UI hold)
 - [ ] The real Satchel screen (tabs, item cards, avatar view), drawn with the
       UI kit
@@ -1009,6 +1009,43 @@ services.Vendors.open(player, "GeneralStore")
 
 Prices are first guesses (preview with a level slider:
 https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).
+
+## Robux passes and products
+
+One service, `Server/Services/Economy/Purchases`, for every game pass and
+developer product in `Shared/Tables/Purchases` (details in its header):
+
+| Key | Kind | What it does |
+| --- | --- | --- |
+| VaultUnlock | pass | opens the Vault with 20 slots (Inventory) |
+| FifthSlot | pass | a fifth loadout slot (Skills) |
+| VaultExpansion | product | +10 Vault slots, five at most (Inventory) |
+| Respec | product | one respec token (Skills) |
+
+- **Ids** are the game owner's: each pass and product is created on Roblox
+  with its price, and its id goes in the table. An id of 0 is never offered
+  or granted. Prices are Roblox's, never in code.
+- **Passes:** once the save is in, the last answer that worked (save section
+  `purchases`) applies, then Roblox's answer wins; a failed check is retried
+  every 30 s, up to 10 times. A pass bought in game applies at once.
+- **Products** go through one `ProcessReceipt`. A receipt is granted and
+  recorded in the player's save in one step that can't yield
+  (`Shared/Economy/Receipts`), then `Saves.saveNow` writes it; only then is
+  Roblox told PurchaseGranted. Rejoins, shutdowns and two servers can't
+  grant twice; a crash before the write loses the grant and its record
+  together, so Roblox asks again. A refusal for good (the Vault is already
+  as big as it gets) is recorded and warned as "PAID BUT NOT GRANTED"; a
+  product isn't offered again while its prompt is open or its receipt is on
+  the way, so that should never happen.
+- **Prompts:** `Purchases.prompt(player, "pass" | "product", key)` checks
+  it may be offered, then shows Roblox's prompt. The Store tab's
+  `Store.BuyPass` intent uses it; product buttons on later screens call it
+  from their own intents.
+
+```lua
+services.Purchases.owns(player, "VaultUnlock")              -- this session's answer
+services.Purchases.prompt(player, "product", "VaultExpansion") -- ok, error?
+```
 
 ## Loot drops
 
