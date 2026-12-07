@@ -1,7 +1,11 @@
 """Read-only: raycasts the live terrain of the open Wild West place over a square region and
 saves surface height + material per sample, for texture preview renders.
 
-    python -X utf8 sample_region.py <centre_x> <centre_z> <size_studs> <samples_per_side> <out.json>
+    python -X utf8 sample_region.py <centre_x> <centre_z> <size_studs> <samples_per_side> <out.json> [--with-models]
+
+--with-models: the rays also hit the placed landforms (Workspace.Landforms) and the towns' buildings, each
+recorded as a stand-in terrain material the renderer has a texture for (MODEL_STAND_INS), so a bird's-eye
+render shows them at their true heights (when Studio's own viewport can't be captured).
 
 Runs through the barber mcpc stdio client so the sample never passes through a chat.
 """
@@ -16,6 +20,21 @@ PLACE_ID = 90935943938329
 CELLS_PER_CALL = 8192  # keeps each result under the bridge's ~100k character cut-off
 HEIGHT_OFFSET = 512  # surface heights run about -100..1000; shifted to encode as 0..4095
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/"
+# --with-models: what a ray that hits a model records (a terrain material with a review texture)
+MODEL_STAND_INS = """
+local function standIn(inst)
+	local landforms = workspace:FindFirstChild("Landforms")
+	if landforms and inst:IsDescendantOf(landforms) then
+		local model = inst:FindFirstAncestorOfClass("Model")
+		local piece = model and model:GetAttribute("Piece") or ""
+		if piece == "GranitePeak" or piece == "BeachStones" then
+			return Enum.Material.Rock
+		end
+		return Enum.Material.Sandstone
+	end
+	return Enum.Material.Slate -- a town's buildings and track: dark roofs from above
+end
+"""
 
 
 def text_of(result):
@@ -24,6 +43,7 @@ def text_of(result):
 
 def main():
     cx, cz, size, n, out_path = float(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+    with_models = "--with-models" in sys.argv[6:]
     rows_per_call = max(1, CELLS_PER_CALL // n)
     c = Client()
     c.init()
@@ -60,7 +80,16 @@ return game:GetService("HttpService"):JSONEncode(names)"""))
 local step = SIZE / N
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Include
-params.FilterDescendantsInstances = {{ workspace.Terrain }}
+local hits = {{ workspace.Terrain }}
+local WITH_MODELS = {"true" if with_models else "false"}
+{MODEL_STAND_INS}
+if WITH_MODELS then
+  for _, name in {{ "Landforms", "Dustwater" }} do
+    local f = workspace:FindFirstChild(name)
+    if f then table.insert(hits, f) end
+  end
+end
+params.FilterDescendantsInstances = hits
 local A = "{ALPHABET}"
 local idx = {{}}
 for i, m in Enum.Material:GetEnumItems() do idx[m] = i end
@@ -72,7 +101,7 @@ for j = {j0}, {j1} do
     local z = CZ - SIZE / 2 + (j + 0.5) * step
     local r = workspace:Raycast(Vector3.new(x, 3000, z), Vector3.new(0, -6000, 0), params)
     if r then
-      local k = idx[r.Material]
+      local k = idx[if r.Instance == workspace.Terrain then r.Material else standIn(r.Instance)]
       local h = math.clamp(math.floor(r.Position.Y * 4 + 0.5) + {HEIGHT_OFFSET * 4}, 0, 262143)
       table.insert(row, string.sub(A, k, k))
       table.insert(row, string.sub(A, h // 4096 + 1, h // 4096 + 1))

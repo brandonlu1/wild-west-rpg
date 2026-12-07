@@ -38,6 +38,8 @@ SKY_HORIZON, SKY_ZENITH = "#d6ecf7", "#3f86d8"  # used when no painted sky is gi
 AMBIENT_RGB, AMBIENT_STRENGTH = "#b3c2d6", 1.25  # cool but not icy: a stronger blue turned pale ground to snow
 HAZE_RGB = "#dfe8ec"
 FOG_START, FOG_END, FOG_MAX = 900.0, 4200.0, 0.75  # studs; also hides the sampled region's edge
+if "fog" in OPTIONS:  # fog=<start>,<end>: a high bird's-eye camera looks from much further away
+    FOG_START, FOG_END = (float(v) for v in OPTIONS["fog"].split(","))
 SUN_ELEVATION_DEG, SUN_TURN_DEG, SUN_ENERGY, SUN_COLOUR = 50, 35, 3.0, (1.0, 0.95, 0.86)  # turn: from behind the camera, to its left
 
 ROBLOX_VERTICAL_FOV_DEG = 70  # default Camera.FieldOfView
@@ -67,7 +69,9 @@ n, size = region["n"], region["size"]
 cx, cz = region["centre"]
 step = size / n
 heights = np.array(region["heights"], dtype=np.float32)  # [row j along z, column i along x]
-mat_names = np.array(region["materials"])
+# live samples carry Roblox's material names; the roads' textures ride on two unused built-ins
+ROBLOX_TO_SLOT = {"Pavement": "DirtRoad", "Asphalt": "Hardpan"}  # tools/terrain/apply_ground_textures.luau SLOTS
+mat_names = np.array([[ROBLOX_TO_SLOT.get(m, m) for m in row] for row in region["materials"]])
 xs = cx - size / 2 + (np.arange(n) + 0.5) * step
 zs = cz - size / 2 + (np.arange(n) + 0.5) * step
 X, Z = np.meshgrid(xs, zs)
