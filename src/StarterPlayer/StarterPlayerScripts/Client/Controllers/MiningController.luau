@@ -42,7 +42,6 @@ MiningController.Needs = {}
 
 local TAG = "OreVein"
 local PERIOD = 1.3 -- seconds for the needle to cross the bar and come back
-local WINDOW = 0.2 -- the gold window's share of the bar, before Sure Swing
 local SWING_SECONDS = 0.75 -- the server's pace limit
 local LEAVE = 16 -- studs from the vein before the bar closes
 local BAR_WIDTH = 320
@@ -180,12 +179,6 @@ local function swing()
 	moveWindow(state)
 end
 
--- One of the swinger's Mining tree bonuses, set by the server (MiningSkills).
-local function bonus(attribute: string): number
-	local value = player:GetAttribute(attribute)
-	return if typeof(value) == "number" then value else 0
-end
-
 local function build(vein: Model, ore: string): Open
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Mining"
@@ -224,14 +217,14 @@ local function build(vein: Model, ore: string): Open
 	local bar = frame({ Position = UDim2.fromOffset(20, 44), Size = UDim2.fromOffset(BAR_WIDTH, 20), BackgroundColor3 = C.inkSoft, ClipsDescendants = true })
 	corner(bar)
 	bar.Parent = panel
-	local windowShare = MiningSkills.window(WINDOW, bonus(MiningSkills.WINDOW_ATTRIBUTE))
+	local windowShare = MiningSkills.window(MiningSkills.bonus(player, MiningSkills.WINDOW_ATTRIBUTE))
 	local window = frame({ Size = UDim2.fromScale(windowShare, 1), BackgroundColor3 = C.sun })
 	window.Parent = bar
 	local needle = frame({ AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = C.textOnInk })
 	needle.Parent = bar
 
 	local pips = {}
-	for k = 1, MiningSkills.goodHits(ore, bonus(MiningSkills.FEWER_ATTRIBUTE)) do
+	for k = 1, MiningSkills.goodHits(ore, MiningSkills.bonus(player, MiningSkills.FEWER_ATTRIBUTE)) do
 		local pip = frame({ Position = UDim2.fromOffset(20 + (k - 1) * 22, 72), Size = UDim2.fromOffset(16, 8), BackgroundColor3 = C.inkSoft })
 		corner(pip)
 		pip.Parent = panel
@@ -286,7 +279,7 @@ local function build(vein: Model, ore: string): Open
 		showHits(state)
 	end))
 	-- A respec or undo while the bar is open: close it, so the window and pips are never stale.
-	for _, attribute in { MiningSkills.WINDOW_ATTRIBUTE, MiningSkills.FEWER_ATTRIBUTE } do
+	for _, attribute in MiningSkills.ATTRIBUTES do
 		table.insert(state.connections, player:GetAttributeChangedSignal(attribute):Connect(close))
 	end
 	table.insert(state.connections, vein:GetAttributeChangedSignal("BrokeAt"):Connect(function()

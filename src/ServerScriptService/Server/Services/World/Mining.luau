@@ -13,17 +13,16 @@
 	Swings: the prompt opens the timing bar on the swinger's device
 	(MiningController), which sends MiningSwing (vein, good) per swing. The
 	server checks reach, pace (one swing per SWING_SECONDS) and that the vein
-	is whole; the swinger's good hits (Shared/Progression/MiningSkills: 3, one
-	fewer with Hard Rock) break it and the ore goes into the bag
+	is whole; the swinger's good hits (Shared/Progression/MiningSkills, fewer
+	with Hard Rock) break it and the ore goes into the bag
 	(Inventory.grant; a full bag keeps it in overflow) with a kill's worth of
 	XP (Experience.award "mining", design p4) and Mining XP (Professions). A broken vein hides,
 	sets BrokeAt, and grows back after its ore's regrow time.
 
-	Mining tree (T34, the approved skill tree page): Hard Rock and Rich Seams
-	(one more ore) are decided here; Sure Swing widens the timing window on the
-	swinger's device, which judges the timing (a cheat-proof timing is a later
-	mining rework). The server puts the swinger's bonuses on the Player
-	(MiningSkills attributes) so the device draws the same window and pips.
+	Mining tree (T34, the approved skill tree page; rules in MiningSkills): Hard
+	Rock and Rich Seams are decided here; Sure Swing widens the timing window on
+	the swinger's device, which judges the timing (a cheat-proof timing is a
+	later mining rework).
 
 	Needs the cave carved first: tools/terrain/caves.luau leaves the floor
 	height on Workspace.Caves.<key> (attribute Floor). Without it a cave gets
@@ -153,7 +152,7 @@ end
 local function crack(vein: Vein, player: Player)
 	local info = ORES[vein.ore]
 	local count = roll:NextInteger(info.yield[1], info.yield[2])
-	if MiningSkills.extraOre(services.Skills.statBonus(player, "extraOreChance"), roll:NextNumber()) then
+	if MiningSkills.extraOre(services.Skills.statBonus(player, MiningSkills.RICH_SEAMS_STAT), roll:NextNumber()) then
 		count += 1 -- Rich Seams
 	end
 	local result, err = services.Inventory.grant(player, vein.ore, count, "mining")
@@ -211,7 +210,7 @@ local function onSwing(player: Player, model: any, good: any)
 	end
 	vein.hits += 1
 	vein.model:SetAttribute("Hits", vein.hits)
-	if vein.hits >= MiningSkills.goodHits(vein.ore, services.Skills.statBonus(player, "fewerSwings")) then
+	if vein.hits >= MiningSkills.goodHits(vein.ore, services.Skills.statBonus(player, MiningSkills.HARD_ROCK_STAT)) then
 		crack(vein, player)
 	end
 end
@@ -258,21 +257,16 @@ local function lineCave(key: string, cave: WorldMap.Cave)
 	end
 end
 
--- The swinger's Mining tree bonuses, for their device's bar and pips (0 is no attribute).
+-- The swinger's Mining tree bonuses, for their device's bar and pips.
 local function publish(player: Player)
-	for attribute, stat in { [MiningSkills.WINDOW_ATTRIBUTE] = "swingWindow", [MiningSkills.FEWER_ATTRIBUTE] = "fewerSwings" } do
-		local bonus = services.Skills.statBonus(player, stat)
-		local stored = if bonus ~= 0 then bonus else nil
-		if player:GetAttribute(attribute) ~= stored then
-			player:SetAttribute(attribute, stored)
-		end
-	end
+	MiningSkills.write(player, function(stat: string): number
+		return services.Skills.statBonus(player, stat)
+	end)
 end
 
 function Mining.init(registry)
 	services = registry
 	services.Skills.onChanged(publish) -- also fires when a player's save loads
-
 end
 
 function Mining.start()
