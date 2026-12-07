@@ -75,12 +75,12 @@ local Remotes: { [string]: Spec } = {
 		kind = "Event",
 		from = "client",
 		perMinute = 240,
-		note = "(requestId, op, args): equip, unequip, move, sort, discard; the server checks each and answers on Inventory",
+		note = "(requestId, op, args): equip, unequip, move, sort, discard, lock, toVault, fromVault, resync; the server checks each and answers on Inventory",
 	},
 	Inventory = {
 		kind = "Event",
 		from = "server",
-		note = "('snapshot', rev, snapshot) after any change, at most once a frame; ('result', requestId, ok, error) per request",
+		note = "('snapshot', rev, snapshot) first and on resync, then ('patch', rev, changes) after any change, at most once a frame (Shared.Inventory.Snapshot); ('result', requestId, ok, error) per request",
 	},
 
 	MarketRequests = {

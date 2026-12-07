@@ -16,6 +16,7 @@
 	  level      level needed to equip it
 	  stats      gear only: maxHealth (added to 100), armor (points; the
 	             DamageChain armor step reads the character's Armor attribute)
+	  space      Bag slot only: bag slots it adds while worn (Tables.Storage)
 	  gun        a key in Tables.Guns when kind is "Gun"
 	  look       a key in Tables.Looks: what it looks like worn (Gear and
 	             Cosmetic); nil = nothing shows on the body yet
@@ -44,6 +45,7 @@ export type Item = {
 	stack: number?,
 	level: number?,
 	stats: Stats?,
+	space: number?,
 	gun: string?,
 	look: string?,
 	tradeable: boolean,
@@ -146,6 +148,37 @@ local Items: { [string]: Item } = {
 		look = "BlackStetson",
 		rarity = "Rare",
 		tradeable = false,
+	},
+
+	-- Bags: worn in the Bag slot, each adds `space` bag slots. Sold at the
+	-- General Store (Tables.Vendors) and, once its recipes exist, crafted at
+	-- the Leatherworking station (the user's design). Names and numbers are
+	-- first drafts.
+	PossiblesBag = {
+		name = "Possibles Bag",
+		kind = "Gear",
+		slot = "Bag",
+		rarity = "Common",
+		space = 6,
+		tradeable = true,
+	},
+	Haversack = {
+		name = "Haversack",
+		kind = "Gear",
+		slot = "Bag",
+		rarity = "Rare",
+		level = 10,
+		space = 12,
+		tradeable = true,
+	},
+	TooledSatchel = {
+		name = "Tooled Leather Satchel",
+		kind = "Gear",
+		slot = "Bag",
+		rarity = "Epic",
+		level = 20,
+		space = 20,
+		tradeable = true,
 	},
 
 	-- Tools (design p5), sold at the General Store (Tables.Vendors). They sit

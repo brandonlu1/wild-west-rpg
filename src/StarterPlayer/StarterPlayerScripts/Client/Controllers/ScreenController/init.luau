@@ -102,6 +102,7 @@ local WORDS = {
 	["server error"] = "Something broke on the server.",
 	["refused"] = "That didn't work.",
 	["client error"] = "Something broke on this device.",
+	["locked"] = "It's locked. Unlock it in your bag first.",
 }
 
 type Entry = { spec: any, root: GuiObject, panel: any?, body: any? }
