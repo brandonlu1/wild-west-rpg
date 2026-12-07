@@ -1,23 +1,19 @@
 --!strict
 --[[
-	DoubleJump: the Body tree's Double Jump augment (the approved skill tree
-	page, 2026-12-06). With it slotted, pressing jump again in the air jumps
-	once more. It is the Humanoid's own jump (ChangeState), so it reaches the
-	same height, Jump ranks included (PlayerBody sets the jump), costs no
-	energy like the first, and Animate plays the usual jump clip on the
-	Jumping state. Once per time in the air, however the character got there
-	(a jump, or walking off a ledge); a stun, a knock or the Brand blocks it.
+	DoubleJump: the Body tree's Double Jump augment. With it slotted
+	(`rig.doubleJump`), pressing jump again in the air jumps once more. It is
+	the Humanoid's own jump (ChangeState), so it reaches the same height with
+	the Jump ranks, and Animate plays the usual jump clip on the Jumping
+	state. Once per time in the air, from a jump or a ledge; a stun, a knock,
+	the Brand or the saddle blocks it. The press is the Jump input
+	(Config.Input).
 
-	Runs inside the simulation on the server and the predicting client, in
-	the saddle too (blocked there), so a jump off the horse starts fresh. The
-	press is the Jump input (Config.Input), which shares its keys with
-	Roblox's own jump. Whether it is slotted is `rig.doubleJump` (Movement
-	keeps it from Progression/Augments). State that must survive a rollback is
-	in attributes on the character, written only while it is slotted:
-	  JumpHeld   was the Jump input down last step (to catch the press edge)
-	  AirJump    nil after touching the ground, "ready" once in the air,
-	             "spent" after the air jump until the ground again
-	  AirJumpAt  time() of the last air jump (MovementController's dust)
+	Runs inside the simulation on the server and the predicting client, the
+	saddle included, so a jump off the horse starts fresh. Attributes on the
+	character, written only while it is slotted:
+	  JumpHeld  was the Jump input down last step (to catch the press edge)
+	  AirJump   nil after touching something, "ready" once in the air, then
+	            the time() of the air jump until touching something again
 ]]
 
 local Config = require(script.Parent.Config)
@@ -27,7 +23,6 @@ local DoubleJump = {}
 DoubleJump.ID = "DoubleJump" -- the augment's id in Tables.SkillTrees
 
 local READY = "ready"
-local SPENT = "spent"
 
 local JUMPING = Enum.HumanoidStateType.Jumping
 
@@ -37,10 +32,9 @@ local AIRBORNE = {
 	[Enum.HumanoidStateType.Freefall] = true,
 }
 
--- Touching something: the next time in the air gets its own air jump. Any
--- other state (tripped, ragdolled) leaves the count as it is, so a tumble
--- in mid-air can't hand out a second one.
-local GROUNDED = {
+-- These end a time in the air. Any other state (tripped, ragdolled) leaves
+-- the count as it is, so a tumble in mid-air can't hand out a second one.
+local TOUCHING = {
 	[Enum.HumanoidStateType.Running] = true,
 	[Enum.HumanoidStateType.RunningNoPhysics] = true,
 	[Enum.HumanoidStateType.Landed] = true,
@@ -50,14 +44,15 @@ local GROUNDED = {
 	[Enum.HumanoidStateType.Dead] = true,
 }
 
--- The time of this character's last air jump, or nil if it never made one.
+-- The time of the air jump in this time in the air, or nil if none yet.
 function DoubleJump.jumpedAt(character: Model): number?
-	return character:GetAttribute("AirJumpAt") :: number?
+	local air = character:GetAttribute("AirJump")
+	return if type(air) == "number" then air else nil
 end
 
 -- `blocked`: a stun, the saddle, or another move that owns the body (a knock, the Brand).
 function DoubleJump.step(rig: any, now: number, blocked: boolean)
-	if rig.doubleJump ~= true then
+	if not rig.doubleJump then
 		return
 	end
 	local character: Model = rig.character
@@ -71,26 +66,26 @@ function DoubleJump.step(rig: any, now: number, blocked: boolean)
 
 	local state = humanoid:GetState()
 	local air = character:GetAttribute("AirJump")
-	if GROUNDED[state] then
+	if TOUCHING[state] then
 		if air ~= nil then
 			character:SetAttribute("AirJump", nil)
 		end
 		return
 	end
 	if not AIRBORNE[state] then
-		return -- tripped or ragdolled in mid-air: the count stays as it is
+		return
 	end
 	-- Jumping well after the air jump is a new jump off the ground whose
-	-- landing fell between two steps (holding jump bunny-hops).
-	local spentAt = DoubleJump.jumpedAt(character)
-	local newTakeoff = air == SPENT and state == JUMPING and spentAt ~= nil and now - spentAt >= Config.DoubleJump.ownRise
+	-- landing fell between two steps (holding jump bunny-hops). Timed rather
+	-- than told by the state's edges, so it holds even if the Humanoid shows
+	-- the air jump's own Jumping a step late.
+	local newTakeoff = type(air) == "number" and state == JUMPING and now - air >= Config.DoubleJump.ownRise
 	if air == nil or newTakeoff then
 		-- Only from the next step: the press that made the Humanoid jump may
 		-- arrive on this very one, and it isn't a second jump.
 		character:SetAttribute("AirJump", READY)
 	elseif air == READY and held and not wasHeld and not blocked then
-		character:SetAttribute("AirJump", SPENT)
-		character:SetAttribute("AirJumpAt", now)
+		character:SetAttribute("AirJump", now)
 		humanoid:ChangeState(JUMPING)
 	end
 end

@@ -34,7 +34,7 @@
 	            between the lock starting in the simulation and the next
 	            frame here can still turn once.
 
-	A move is noticed by its DashStart, RollStart or AirJumpAt attribute
+	A move is noticed by its DashStart, RollStart or AirJump attribute
 	changing. If the server rolls a predicted move back, the puff has already
 	played; it's small enough not to matter.
 
@@ -315,6 +315,13 @@ local function watchMoves()
 	end
 end
 
+-- The on-screen binding of a server-built input action, or nil.
+local function touchBinding(actionName: string): InputBinding?
+	local action = Movement.Inputs.waitFor(localPlayer, actionName, TOUCH_WAIT)
+	local binding = action and action:FindFirstChild("Touch")
+	return if binding and binding:IsA("InputBinding") then binding else nil
+end
+
 -- Calls `found` with `parent`'s child named `name`, now and each time one is added.
 local function eachChild(parent: Instance, name: string, found: (Instance) -> ())
 	parent.ChildAdded:Connect(function(child)
@@ -332,9 +339,8 @@ end
 -- PlayerModule builds it whenever touch controls start and rebuilds it when
 -- the screen changes size, so each level is followed rather than waited for.
 local function followJumpButton(playerGui: Instance)
-	local action = Movement.Inputs.waitFor(localPlayer, "Jump", TOUCH_WAIT)
-	local binding = action and action:FindFirstChild("Touch")
-	if binding == nil or not binding:IsA("InputBinding") then
+	local binding = touchBinding("Jump")
+	if binding == nil then
 		warn("MovementController: the Jump input has no Touch binding; Double Jump won't work by touch")
 		return
 	end
@@ -363,9 +369,8 @@ local function makeTouchButtons()
 	gui.Parent = playerGui
 
 	local function addButton(actionName: string, label: string, offset: Vector2)
-		local action = Movement.Inputs.waitFor(localPlayer, actionName, TOUCH_WAIT)
-		local binding = action and action:FindFirstChild("Touch")
-		if binding == nil or not binding:IsA("InputBinding") then
+		local binding = touchBinding(actionName)
+		if binding == nil then
 			return
 		end
 		-- Round phone button; its look is Ui.Skin's "touch" row.

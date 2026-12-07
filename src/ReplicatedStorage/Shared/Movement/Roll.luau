@@ -102,7 +102,7 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 	if held and not wasHeld and not blocked then
 		local since = if started then now - started else math.huge
 		local ready = since >= Roll.cooldown(character)
-		local chained = not ready and rig.doubleRoll == true and chainOpen(character, since)
+		local chained = not ready and rig.doubleRoll and chainOpen(character, since)
 		-- It costs Config.Energy.roll, paid as it starts; with less it doesn't start.
 		if (ready or chained) and ALLOWED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.roll) then
 			local direction = flat(humanoid.MoveDirection) or flat(rig.root.CFrame.LookVector)
@@ -111,9 +111,7 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 				Energy.spend(character, Config.Energy.roll, now)
 				character:SetAttribute("RollStart", now)
 				character:SetAttribute("RollDir", direction)
-				if chained ~= (character:GetAttribute("RollChained") == true) then
-					character:SetAttribute("RollChained", if chained then true else nil)
-				end
+				character:SetAttribute("RollChained", chained or nil)
 				-- Face the roll and hold that facing until it ends.
 				local position = rig.root.CFrame.Position
 				rig.root.CFrame = CFrame.lookAt(position, position + direction)

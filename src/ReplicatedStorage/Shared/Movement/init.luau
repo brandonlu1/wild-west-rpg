@@ -81,7 +81,7 @@ export type Rig = {
 	root: BasePart,
 	animator: Animator,
 	push: LinearVelocity,
-	jumpAction: InputAction?, -- the jump's keys, for the Double Jump augment (the Humanoid does the ordinary jump)
+	jumpAction: InputAction?, -- Double Jump's press (the Humanoid does the ordinary jump)
 	dashAction: InputAction?,
 	rollAction: InputAction?,
 	fireAction: InputAction?,
@@ -321,7 +321,6 @@ function Movement.start()
 			local knockVelocity, knockUp = Knock.step(rig, now)
 			local knocked = knockVelocity ~= nil
 
-			-- Double Jump (augment): jump again in the air, unless something owns the body.
 			DoubleJump.step(rig, now, branding or knocked or stunned)
 
 			-- Crouch and slide (Left Ctrl): a slide if moving fast, a crouch otherwise.
