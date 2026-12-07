@@ -22,6 +22,7 @@
 	frame: past the cap the level stays 30 and the bar fills Renown.
 
 	  Experience.award(player, source)  -> XP granted, or nil, "not loaded"
+	  Experience.level(player)          -> the level, or nil until the save is in
 
 	To build:
 	  [ ] XP boosts (the 2x XP pass, the XP Tonic) once monetization exists
@@ -114,6 +115,11 @@ function Experience.award(player: Player, source: string): (number?, string?)
 	local amount = Levels.forSource(save[SECTION].level, source)
 	grant(player, save, amount)
 	return amount
+end
+
+function Experience.level(player: Player): number?
+	local save = services.Saves.get(player)
+	return save and save[SECTION].level
 end
 
 function Experience.init(registry)

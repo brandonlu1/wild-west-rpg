@@ -769,6 +769,54 @@ root. Both runners share the assertions in `dev/Tests/Expect`.
 - [ ] Handing out Renown rewards, once titles and cosmetics exist
 - [ ] The daily job's three-a-day and the dungeon's once-a-day limits (those systems)
 
+## Skill trees
+
+Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. Backend only: the Skills tab and the skill bar are on hold. Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining** and **Crafting**. Also slot levels and Mining XP per ore |
+| Rules | `Shared/Progression/SkillRules` | Points, gates, slots, respec cost, profession XP, stat bonuses and save repair, as plain functions (tests: `SkillRules_Test`) |
+| Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents, the Player attribute `Augments`, and hooks for the systems the skills change |
+
+Rules it keeps:
+
+- **Points.**
+  - One a player level from level 2, plus up to 3 story milestones, gives 32 at level 30. Combat and Body share this pool.
+  - Mining and Crafting have their own levels (1 to 20, from their own XP) and their own points.
+- **Gates.**
+  - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
+  - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
+- **Taking a rank back.** Only ranks bought since the Skills tab last opened, and never one another skill needs. Anything older needs a respec.
+- **Respec.**
+  - Refunds one whole tree and empties the slots that held its nodes.
+  - The first respec is free. Later ones each spend a respec token, which the Robux product will grant; it isn't on sale yet.
+- **Loadout.**
+  - Slots open at levels 1, 1, 5 and 10; the Robux pass adds a fifth.
+  - A slot holds an owned active skill, augment or ultimate, with one ultimate at a time.
+  - Stats and passives are always on.
+- **Repair.** A saved tree that no longer fits the rules (after a retune) is refunded for free on load, with a warning.
+
+For other services:
+
+```lua
+services.Skills.statBonus(player, "maxHealth")   -- summed effects of owned stats and passives
+services.Skills.slotted(player, "augment")       -- or read the Player attribute Augments ("DoubleJump,FlashStep")
+services.Skills.onUse("QuickDraw", function(player, rank) end)  -- what an active does; Skills.use(player, slot) fires it
+services.Skills.addProfessionXp(player, "mining", 20)
+services.Skills.grantMilestone(player, "act1_end")
+services.Skills.grantRespecToken(player)          -- from the respec product's receipt
+services.Skills.setPassOwned(player, true)        -- from the fifth-slot pass
+```
+
+**Not built yet:**
+- [ ] Body stats in movement, health and aim, plus +2 max health a level
+- [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
+- [ ] Mining tree effects in Mining; Crafting once crafting exists
+- [ ] Combat skill effects (the design names them; their numbers are still to design)
+- [ ] The respec product and the fifth-slot pass (Robux items need the user's go)
+- [ ] The Skills tab and the skill bar (UI on hold)
+
 ## Inventory and gear
 
 Built 2026-12-01 (user: our own inventory, not Roblox's backpack; gear slots
