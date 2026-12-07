@@ -330,6 +330,14 @@ function StatusEffects.start()
 	RunService.Heartbeat:Connect(step)
 	Players.PlayerRemoving:Connect(function(player)
 		entries[player] = nil -- leaving: nothing to show or reset
+		-- What they put on creatures ticks on, credited to nobody (and the Player not held).
+		for _, entry in entries do
+			for kind, by in entry.by do
+				if by == player then
+					entry.by[kind] = nil
+				end
+			end
+		end
 	end)
 	if RunService:IsStudio() then
 		Workspace:GetAttributeChangedSignal("DevStatus"):Connect(function()

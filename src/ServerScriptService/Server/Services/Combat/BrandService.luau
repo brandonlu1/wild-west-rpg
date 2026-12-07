@@ -72,6 +72,7 @@ local Workspace = game:GetService("Workspace")
 local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 
 local BrandService = {}
 
@@ -448,7 +449,7 @@ function BrandService.start()
 	-- The Legendary test panel (Client BrandTester): pick any Brand. Studio
 	-- only, or the game's owner in a live server.
 	Net.on("BrandPick", function(player: Player, key: any)
-		if not (RunService:IsStudio() or player.UserId == game.CreatorId) then
+		if not Tester.is(player) then
 			return
 		end
 		if typeof(key) == "string" and Brands.get(key) then
