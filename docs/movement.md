@@ -266,4 +266,4 @@ reload, shot and signature moments) come from the clips' own rows in
 | The gun on the back or in the hands, for every character | `Movement/LongGunProp.luau` (from `LoadoutController`) |
 | Which gun a character carries (`Sidearm`, `LongGun` on the character) | `WeaponService/Loadout`, from the Inventory's worn Sidearm and LongGun (`Inventory.worn`), or the test rack's loaner (`RackLongGun`, testers only; marked `LongLoaner`) |
 | Shots: pellets in the gun's spread, realistic flame and gunsmoke | `WeaponController`, `EffectsHud/LongGunArt` |
-| Aim zoom and crosshair spread per gun | `AimController` |
+| Aim zoom and crosshair spread per gun, with Focus and Steady Aim (`shotSpread`) | `AimController` |

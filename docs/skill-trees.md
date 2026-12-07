@@ -32,7 +32,7 @@ For other services:
 
 ```lua
 services.Skills.statBonus(player, "maxHealth")   -- summed effects of owned stats and passives
-services.Skills.slotted(player, "augment")       -- or read the Player attribute Augments ("DoubleJump,FlashStep")
+services.Skills.slotted(player, "augment")       -- server; on either side: Augments.has(player, "SteadyAim")
 services.Skills.onChanged(function(player) end)  -- the build or the open slots changed
 services.Skills.grantMilestone(player, "act1_end")
 services.Skills.grantRespecToken(player)          -- from the respec product's receipt
@@ -66,9 +66,24 @@ of their `Humanoid.MaxHealth` and `Armor` attribute:
 - Kept as they were: walking and crouching speed, the winded threshold
   (`Config.Energy.recover`), the slide's cooldown.
 
+**Augments.** Skills lists the slotted ones (open slots only) in the Player
+attribute `Augments`; `Shared/Progression/Augments` owns its format and
+`Augments.has(player, id)` reads it on either side (an id that isn't an
+augment errors). Built so far:
+
+- **Steady Aim** (T35, code only, not played; `Shared/Progression/SteadyAim`,
+  tests: `SteadyAim_Test`). Aiming while still (on the ground, slower than the
+  idle's 0.75 studs a second) closes the spread to a pin over 0.6 seconds; a
+  step, a jump or lowering the gun opens it again at once. Hip shots and
+  guns firing more than one bullet a shot (the shotgun) are unchanged. The
+  shooter's device applies it after Focus in `AimController.shotSpread`, which
+  the crosshair's ring and WeaponController's shots both use. It only narrows,
+  so WeaponService's hip-spread check stays the ceiling.
+
 **Not built yet:**
 - [x] Body stats in movement, health and aim, plus +2 max health a level (T21; see Body stats above)
-- [ ] The augments: Double Jump, Double Roll and Steady Aim; Flash Step and Ground Slam after their art
+- [x] Steady Aim (T35; see Augments above)
+- [ ] The augments Double Jump and Double Roll; Flash Step and Ground Slam after their art
 - [x] Mining tree effects in Mining (T34): Sure Swing widens the timing window, Rich Seams adds one
       ore, Hard Rock takes one fewer good swing (copper and silver, then every vein); rules in
       `Shared/Progression/MiningSkills` (tests: `MiningSkills_Test`). The server puts the bonuses

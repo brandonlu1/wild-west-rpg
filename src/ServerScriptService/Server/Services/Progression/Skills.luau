@@ -20,7 +20,7 @@
 	whole tree: the first is free, later ones spend a respec token (bought
 	with Robux, not on sale yet). Loadout slots open at levels 1, 1, 5 and
 	10; the Robux pass adds one. The Player attribute Augments lists the
-	slotted augments (comma separated) for movement code on both sides.
+	slotted augments for code on both sides (read it with Progression/Augments).
 
 	For other services (false, "not loaded" until the save is in):
 	  Skills.statBonus(player, stat)        summed effects of owned stats and passives
@@ -34,7 +34,8 @@
 
 	To build:
 	  [x] Body stats into movement, health and aim (Progression/PlayerBody, T21)
-	  [ ] Augments (Double Jump, Double Roll, Steady Aim; Flash Step and Ground Slam after art)
+	  [x] Steady Aim (Progression/SteadyAim, drawn by the device's AimController; T35)
+	  [ ] Augments Double Jump and Double Roll; Flash Step and Ground Slam after art
 	  [x] Mining tree effects in Mining (World/Mining, T34; Lucky Strike, Prospector's Eye, Pan Master later)
 	  [ ] The trades' effects once crafting exists
 	  [ ] Combat skill effects and the skill bar's activation (the design names them; numbers to design)
@@ -45,6 +46,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Augments = require(ReplicatedStorage.Shared.Progression.Augments)
 local ProfessionsTable = require(ReplicatedStorage.Shared.Tables.Professions)
 local SkillRules = require(ReplicatedStorage.Shared.Progression.SkillRules)
 local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
@@ -134,9 +136,9 @@ end
 
 -- Everything derived from the build and the open slots: the Augments attribute and listeners.
 local function publish(player: Player, build: SkillRules.Build)
-	local augments = table.concat(SkillRules.slotted(build, "augment", openSlots(player)), ",")
-	if player:GetAttribute("Augments") ~= augments then
-		player:SetAttribute("Augments", augments)
+	local augments = Augments.join(SkillRules.slotted(build, "augment", openSlots(player)))
+	if player:GetAttribute(Augments.ATTRIBUTE) ~= augments then
+		player:SetAttribute(Augments.ATTRIBUTE, augments)
 	end
 	for _, fn in changedListeners do
 		task.spawn(fn, player)
