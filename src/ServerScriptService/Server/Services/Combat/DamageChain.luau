@@ -8,7 +8,8 @@
 
 	Working so far: DamageChain.hit(hit) rolls the damage, takes it off the
 	target (Entities), shoves the target back if the hit calls for it, and
-	tells every client so they can show it (EffectsHud, Feel).
+	tells the clients within reach of the hit, and always the shooter's
+	(Net.toNear), so they can show it (EffectsHud, Feel).
 
 	  hit = { target (Entities record), zone ("Head" or "Body"), damage,
 	          weight (a row of FeelTuning.weights, default "Gunshot"),
@@ -38,8 +39,8 @@
 
 	Status effects on creatures: DamageChain.effectTick(record, effect,
 	amount, by) is a poison or burning tick (Server Combat/StatusEffects);
-	armour doesn't turn it. Its onHit hears the zone EFFECT_ZONE, and every
-	client gets
+	armour doesn't turn it. Its onHit hears the zone EFFECT_ZONE, and the
+	clients within reach of the target, and always `by`'s, get
 	  { kind = "tick", target = Model, effect, damage, health, maxHealth,
 	    shooter = UserId?, killed }
 	(nothing draws "tick" yet; FeelTuning.numbers.colors has its colours).
@@ -48,7 +49,7 @@
 	  [ ] An ordered list of steps; each takes a hit and returns it changed or cancelled
 	  [ ] Steps: PvP zone rules (Safe, Outlaw, Lawless), perks, Brands
 	  [ ] Knock-outs vanish in a puff of dust and starlight (bloodless keeps the rating Mild)
-	  [ ] Tracers go only to players nearby
+	  [x] Tracers go only to players nearby
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -143,7 +144,7 @@ function DamageChain.effectTick(target: any, effect: string, amount: number, by:
 		return
 	end
 	local health = land(target, DamageChain.EFFECT_ZONE, amount, by)
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = target.root.Position, also = { by } }, {
 		kind = "tick",
 		target = target.model,
 		effect = effect,
@@ -195,7 +196,7 @@ function DamageChain.hit(hit: {
 		end
 	end
 
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = hit.position, also = { hit.shooter } }, {
 		kind = "hit",
 		target = target.model,
 		damage = amount,

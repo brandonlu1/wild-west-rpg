@@ -14,8 +14,24 @@ the drop over that distance, so a still target under the crosshair is hit.
 | A long gun's shot sends every pellet's direction too; the server checks the long gun is out, the gun's own rate (`minGap`, the signature's cooldown and shot count), the pellet count and that each pellet is inside the gun's spread, then flies each pellet the same way | `WeaponController`, `WeaponService` |
 | Moves each bullet every Heartbeat with one short raycast; the first hitbox or wall ends it | `Projectiles` |
 | Rolls the damage, takes it off the target, shoves the target back | `DamageChain`, `Entities` |
-| Tells every client: `hit`, `impact`, or another player's `shot` | `Results` |
+| Tells the players within reach (below): `hit`, `impact`, or another player's `shot` | `Results` (`Net.toNear`) |
 | Draws it | `EffectsHud` (bullets, impacts), `Feel` (the hit itself) |
+
+**Who is told (T38).** Every `Results` message (a player's or an NPC's
+shot, a hit, an impact, a status tick, a Brand's shot) goes only to the
+players within reach of where it happens, through `Net.toNear` and the rule
+in `Shared/Net/Reach.luau`. A hit, impact or tick is a point; a shot is the
+path of its bullet's whole flight, muzzle to where its life runs out
+(`Ballistics.flightEnd`), so players by its start, its end or anywhere
+between are told, and a bullet's target is always on its path. The shooter
+is always told of their own hits and impacts, however far (a sniper); their
+own shot is never sent back to them (their device drew it). Reach is the
+place's streaming radius when StreamingEnabled is on (a device can't draw
+what isn't streamed in), else 1024 studs, where a tracer is under a pixel
+wide. A player is measured from their character's root (or their
+ReplicationFocus, if set); one with no character yet, such as a player
+still joining, is told everything. When everyone is in reach it is one
+send to all, as before. Test: `NetReach_Test`.
 
 The server never takes a hit from a client, only where it was aiming.
 Damage is the gun's (`Tables/Guns.luau`) at point blank, falling in a

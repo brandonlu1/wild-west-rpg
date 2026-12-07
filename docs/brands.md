@@ -27,7 +27,7 @@ pistols were out, so it keeps turning the camera.
 | The press, the rise, the hover, the spin and the cooldown, inside the simulation on the server and the predicting client. State is in attributes on the character (`BrandStart`, `BrandFloor`, `BrandYaw`, `BrandLock`) | `Movement/Brand.luau` |
 | The shared push gets vertical force while a Brand is under way, so it can hold the body in the air; the Brand blocks the other moves | `Movement/init.luau` |
 | The lift-off pose and the spin pose, on the top animation layer (Action4) | `Movement/Animate`, clips `DustDevilRise` and `DustDevilSpin` |
-| Each shot as it comes due: NPCs through `DamageChain`, other players through `DamageChain.hurtPlayer` (armor); then `Results` "brandShot" with the targets reached | `BrandService` |
+| Each shot as it comes due: NPCs through `DamageChain`, other players through `DamageChain.hurtPlayer` (armor); then `Results` "brandShot" with the targets reached, to the players within reach and the shooter (`Net.toNear`) | `BrandService` |
 | The spray of tracers, tracers to the targets, the hotbar slot with its cooldown | `BrandController` |
 | Wind ribbons, dust, the lift-off ring, the border at the radius and the light | `BrandController/DustDevilArt` |
 

@@ -12,7 +12,8 @@
 	covered. The first thing it meets ends it:
 	  - a hitbox (Entities): DamageChain.hit, with the damage for how far it
 	    flew and the headshot multiplier for the head box
-	  - anything else: a Results "impact" for the dust puff
+	  - anything else: a Results "impact" for the dust puff, to the players
+	    within reach of it and the shooter (Net.toNear)
 	Bullets skip the shooter and every target's own body parts (the fixed
 	hitboxes stand in for those). No rewind: the server tests the bullet
 	against where targets are now.
@@ -158,7 +159,11 @@ local function step(bullet: Bullet, dt: number): boolean
 				shooter = bullet.shooter,
 			})
 		else
-			Net.toAll("Results", { kind = "impact", position = result.Position, normal = result.Normal })
+			Net.toNear(
+				"Results",
+				{ at = result.Position, also = { bullet.shooter } },
+				{ kind = "impact", position = result.Position, normal = result.Normal }
+			)
 		end
 		return false
 	end

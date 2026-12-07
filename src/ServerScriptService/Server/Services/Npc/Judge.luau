@@ -1245,7 +1245,7 @@ local function bullet(npc: Npc, origin: Vector3, aim: Vector3, gun: any)
 		group = services.PlayerHitboxes.BULLET_GROUP,
 		skip = skip,
 	})
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = origin, to = Ballistics.flightEnd(origin, velocity, gun) }, {
 		kind = "shot",
 		origin = origin,
 		velocity = velocity,
