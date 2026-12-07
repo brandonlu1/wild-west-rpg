@@ -8,12 +8,14 @@
 	Flow: Entities.onKilled -> Loot -> Inventory (the bag; overflow when full)
 
 	Every player credited with a kill who dealt at least their creature's
-	reward-tier share of its health (Realm of the Mad God's damage share)
+	reward-tier share of the fight's health (every phase's; Realm of the
+	Mad God's damage share)
 	rolls its table for themselves: each entry on its own, so a kill can drop
 	several things or nothing, and no one's roll takes from anyone else's.
 	Drops go into the bag through Inventory.grant and wait in overflow when
-	the bag is full: nothing is lost. Bad-luck protection for miniboss and
-	boss gear is kept per player in the save (section "loot", { misses }).
+	the bag is full. Only past overflow's own cap (Model.OVERFLOW_MOST
+	entries) is a drop refused, and then it counts as a miss for bad-luck
+	protection, which is kept per player in the save (section "loot").
 
 	Nothing shows in the world yet: a drop lands in the bag (the Satchel).
 
@@ -54,21 +56,37 @@ local function payOut(player: Player, kill: Entities.Kill)
 		return
 	end
 	local saved: Loot.Saved = save[SECTION]
+	if type(saved) ~= "table" or type(saved.misses) ~= "table" then
+		saved = Loot.repair(saved) -- its repair on load didn't run
+		save[SECTION] = saved
+	end
+	local before = table.clone(saved.misses)
 	local drops, pityChanged = Loot.roll(kill.type, rng, saved.misses)
+	for _, drop in drops do
+		local result, err = services.Inventory.grant(player, drop.item, drop.count, `loot:{kill.type}`)
+		local refused = if result then result.refused else drop.count
+		if refused > 0 then
+			warn(`[Loot] {player.Name} missed {refused} {drop.item} from {kill.name}: {err or "overflow is full"}`)
+			if Loot.isPity(kill.type, drop.item) then
+				-- It never arrived: a miss, so its bad-luck protection isn't lost with it.
+				local key = Loot.pityKey(kill.type, drop.item)
+				saved.misses[key] = (before[key] or 0) + 1
+				pityChanged = true
+			end
+		end
+	end
 	if pityChanged then
 		services.Saves.dirty(player)
-	end
-	for _, drop in drops do
-		local _, err = services.Inventory.grant(player, drop.item, drop.count, `loot:{kill.type}`)
-		if err then
-			warn(`[Loot] {player.Name} lost a drop of {drop.count} {drop.item} from {kill.name}: {err}`)
-		end
 	end
 end
 
 local function onKilled(kill: Entities.Kill)
 	for _, player in Loot.winners(kill) do
-		payOut(player, kill)
+		-- One player's failure mustn't cost the others their loot.
+		local ok, err = pcall(payOut, player, kill)
+		if not ok then
+			warn(`[Loot] {player.Name}'s loot from {kill.name} failed: {err}`)
+		end
 	end
 end
 

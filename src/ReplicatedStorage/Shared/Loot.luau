@@ -6,7 +6,8 @@
 	  Loot.eligible(dealt, maxHealth, tier)   dealt enough of a creature's
 	      health (its reward tier's share) to get loot
 	  Loot.winners(kill)                      the players a kill pays loot,
-	      each once (an Entities Kill: killers, damage, maxHealth, reward)
+	      each once (an Entities Kill: killers, damage, fightHealth, reward)
+	  Loot.isPity(npcType, item)              whether that drop keeps bad-luck counts
 	  Loot.roll(npcType, rng, misses)         one eligible player's drops,
 	      { { item, count } }, and whether misses changed. rng is a Random
 	      (or a stand-in in tests); misses are that player's bad-luck counts
@@ -44,15 +45,15 @@ for npcType, entries in Drops.tables do
 	assert(NpcTypes[npcType] ~= nil, `Drops.tables: no creature '{npcType}' in Tables.NpcTypes`)
 	for _, entry in entries do
 		local def = Items[entry.item]
-		assert(def ~= nil and not def.retired, `Drops.{npcType}: '{entry.item}' isn't a droppable item (Tables.Items)`)
-		assert(entry.chance > 0 and entry.chance <= 1, `Drops.{npcType}.{entry.item}: chance must be above 0, at most 1`)
+		local where = `Drops.{npcType}.{tostring(entry.item)}`
+		assert(def ~= nil and not def.retired, `{where}: not a droppable item (Tables.Items)`)
+		local chance = entry.chance
+		assert(type(chance) == "number" and chance > 0 and chance <= 1, `{where}: chance must be a number above 0, at most 1`)
 		local count = entry.count
-		if count then
+		if count ~= nil then
 			local least, most = count[1], count[2]
-			assert(
-				#count == 2 and least >= 1 and least <= most and least % 1 == 0 and most % 1 == 0,
-				`Drops.{npcType}.{entry.item}: count is \{ least, most \}, whole numbers from 1`
-			)
+			local whole = #count == 2 and type(least) == "number" and type(most) == "number"
+			assert(whole and least >= 1 and least <= most and least % 1 == 0 and most % 1 == 0, `{where}: count is \{ least, most \}, whole numbers from 1`)
 		end
 	end
 end
@@ -69,10 +70,10 @@ function Loot.eligible(dealt: number, maxHealth: number, tier: string): boolean
 	return maxHealth > 0 and dealt >= maxHealth * share
 end
 
-function Loot.winners(kill: { killers: { any }, damage: { [any]: number }, maxHealth: number, reward: string }): { any }
+function Loot.winners(kill: { killers: { any }, damage: { [any]: number }, fightHealth: number, reward: string }): { any }
 	local winners = {}
 	for _, player in kill.killers do
-		if not table.find(winners, player) and Loot.eligible(kill.damage[player] or 0, kill.maxHealth, kill.reward) then
+		if not table.find(winners, player) and Loot.eligible(kill.damage[player] or 0, kill.fightHealth, kill.reward) then
 			table.insert(winners, player)
 		end
 	end
@@ -115,6 +116,10 @@ for npcType, entries in Drops.tables do
 			pityKeys[Loot.pityKey(npcType, entry.item)] = true
 		end
 	end
+end
+
+function Loot.isPity(npcType: string, item: string): boolean
+	return pityKeys[Loot.pityKey(npcType, item)] == true
 end
 
 function Loot.repair(saved: any): (Saved, { string })

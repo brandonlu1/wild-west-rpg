@@ -46,6 +46,7 @@ export type Data = {
 export type Stats = { maxHealth: number, armor: number }
 
 local BAG_BASE = 30
+local OVERFLOW_MOST = 100 -- entries overflow keeps; past it a grant refuses the rest (a bound on the save's size)
 local BAG_MOST = 200 -- extraSlots can't take the bag past this
 local MOST_PER_GRANT = 100000
 
@@ -55,6 +56,7 @@ local KIND_ORDER = { Gun = 1, Gear = 2, Cosmetic = 3, Tool = 4, Material = 5 }
 local function make(catalog: { [string]: any }, slots: { order: { string }, info: { [string]: any } })
 	local M = {}
 	M.BAG_BASE = BAG_BASE
+	M.OVERFLOW_MOST = OVERFLOW_MOST
 	M.BAG_MOST = BAG_MOST
 
 	local function stackOf(def: any): number
@@ -157,10 +159,10 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 
 	-- Adding ------------------------------------------------------------------
 
-	-- A stack of `key` waiting in overflow with room for more, if any.
-	local function openOverflow(data: Data, key: string, stack: number): Loose?
+	-- A stack of `key` from `from` waiting in overflow with room for more, if any.
+	local function openOverflow(data: Data, key: string, stack: number, from: string): Loose?
 		for _, loose in data.overflow do
-			if loose.key == key and loose.count < stack then
+			if loose.key == key and loose.from == from and loose.count < stack then
 				return loose
 			end
 		end
@@ -168,8 +170,11 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	end
 
 	-- Gives `count` of `key`. Stackables top up the stacks already in the bag,
-	-- then start new ones; what doesn't fit waits in overflow. Returns
-	-- { placed, overflowed, ids } (ids: the serials made or topped up).
+	-- then start new ones; what doesn't fit waits in overflow (topping up a
+	-- waiting stack from the same source first). Overflow holds at most
+	-- OVERFLOW_MOST entries, a bound on the save's size: past it the rest is
+	-- refused. Returns { placed, overflowed, refused, ids, overflowIds }
+	-- (ids: the bag's serials made or topped up; overflowIds: overflow's).
 	function M.grant(data: Data, key: string, count: number, from: string, now: number, newId: () -> string)
 		local def = catalog[key]
 		if def == nil then
@@ -178,7 +183,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		if not isCount(count) then
 			return nil, "bad count"
 		end
-		local out = { placed = 0, overflowed = 0, ids = {} }
+		local out = { placed = 0, overflowed = 0, refused = 0, ids = {}, overflowIds = {} }
 		local stack = stackOf(def)
 		local left = count
 
@@ -205,12 +210,20 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			else
 				-- Bag full: top up a waiting stack of it first, so drops farmed
 				-- with a full bag don't grow overflow (and the save) one by one.
-				local loose = if stack > 1 then openOverflow(data, key, stack) else nil
+				local loose = if stack > 1 then openOverflow(data, key, stack, from) else nil
 				if loose then
 					take = math.min(stack - loose.count, left)
 					loose.count += take
+					if loose.id then
+						table.insert(out.overflowIds, loose.id)
+					end
+				elseif #data.overflow < OVERFLOW_MOST then
+					local id = newId()
+					table.insert(data.overflow, { id = id, key = key, count = take, got = now, from = from })
+					table.insert(out.overflowIds, id)
 				else
-					table.insert(data.overflow, { id = newId(), key = key, count = take, got = now, from = from })
+					out.refused += left
+					break
 				end
 				out.overflowed += take
 			end

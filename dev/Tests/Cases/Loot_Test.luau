@@ -12,6 +12,10 @@ return function(t)
 	local Entities = require(ServerScriptService.Server.Services.Core.Entities)
 	local expect = t.expect
 
+	-- The user's design: a few pieces of gear per miniboss or boss, a boss's table 3 to 6 entries.
+	local GEAR_LEAST, GEAR_MOST = 2, 6
+	local BOSS_ENTRIES_LEAST, BOSS_ENTRIES_MOST = 3, 6
+
 	-- A stand-in for Random: always `roll` (0 to under 1), and the least of every count.
 	local function fixed(roll: number)
 		return {
@@ -51,7 +55,7 @@ return function(t)
 		local kill = {
 			killers = { alice, bob, carl, alice },
 			damage = { [alice] = 60, [bob] = 35, [carl] = 5 }, -- Carl only chipped it
-			maxHealth = 100,
+			fightHealth = 100,
 			reward = "grind",
 		}
 		local winners = Loot.winners(kill)
@@ -121,9 +125,9 @@ return function(t)
 						expect.truthy(entry.chance < 1)
 					end
 				end
-				expect.truthy(gear >= 2 and gear <= 6)
+				expect.truthy(gear >= GEAR_LEAST and gear <= GEAR_MOST)
 				if row.reward == "boss" then
-					expect.truthy(#entries >= 3 and #entries <= 6)
+					expect.truthy(#entries >= BOSS_ENTRIES_LEAST and #entries <= BOSS_ENTRIES_MOST)
 				end
 			end
 		end
@@ -175,7 +179,38 @@ return function(t)
 		expect.equal(#kills, 1)
 		expect.equal(kills[1].damage[alice], 30)
 		expect.equal(kills[1].damage[bob], 70)
-		expect.equal(kills[1].maxHealth, 100)
+		expect.equal(kills[1].fightHealth, 100)
+	end)
+
+	t.test("a fight in two phases measures shares against both pools", function()
+		local alice = { Name = "Alice", Parent = game }
+		local model = Instance.new("Model")
+		local root = Instance.new("Part")
+		root.Name = "HumanoidRootPart"
+		root.Position = Vector3.zero
+		root.Parent = model
+		model.PrimaryPart = root
+		local record = Entities.add(model, { type = "Judge", name = "Loot Judge", maxHealth = 300 })
+		local kills = {}
+		local stop = Entities.onKilled(function(kill)
+			if kill.name == "Loot Judge" then
+				table.insert(kills, kill)
+			end
+		end)
+		record.lastHitBy = alice
+		Entities.damage(record, 100)
+		record.maxHealth = 500 -- the second half, as the Judge sets it
+		Entities.restore(record, true)
+		Entities.setMaxHealth(record, 600) -- and a boss that grows with the group
+		record.lastHitBy = alice
+		Entities.damage(record, 600)
+		task.wait()
+		stop()
+		Entities.remove(record)
+		model:Destroy()
+		expect.equal(#kills, 1)
+		expect.equal(kills[1].fightHealth, 300 + 600)
+		expect.equal(kills[1].damage[alice], 700)
 	end)
 
 	-- A full bag ---------------------------------------------------------------
@@ -202,5 +237,17 @@ return function(t)
 		expect.equal(#data.overflow, 2)
 		expect.equal(data.overflow[1].count, 10)
 		expect.equal(data.overflow[2].count, 3)
+		local mined = M.grant(data, "Hide", 1, "mining", 0, newId) -- another source keeps its own entry
+		expect.equal(#data.overflow, 3)
+		expect.equal(#mined.overflowIds, 1)
+
+		-- Overflow stops at its cap: the rest is refused, not piled on.
+		while #data.overflow < M.OVERFLOW_MOST do
+			M.grant(data, "Hat", 1, "loot", 0, newId)
+		end
+		local over = M.grant(data, "Hat", 3, "loot", 0, newId)
+		expect.equal(over.refused, 3)
+		expect.equal(over.overflowed, 0)
+		expect.equal(#data.overflow, M.OVERFLOW_MOST)
 	end)
 end

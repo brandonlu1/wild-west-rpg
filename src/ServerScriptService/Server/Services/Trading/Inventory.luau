@@ -15,8 +15,10 @@
 
 	For other services:
 	  Inventory.grant(player, key, count, why)   -> result?, error?
-	      result = { placed, overflowed, ids }; a full bag never loses
-	      anything (it waits in overflow and moves in when there is room)
+	      result = { placed, overflowed, refused, ids, overflowIds }; a full
+	      bag loses nothing (it waits in overflow and moves in when there is
+	      room) until overflow holds Model.OVERFLOW_MOST entries, past which
+	      `refused` counts what didn't fit
 	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
 	  Inventory.countOf(player, key)             -> number
 	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
@@ -304,8 +306,10 @@ function Inventory.grant(player: Player, key: string, count: number, why: string
 	if result == nil then
 		return nil, err
 	end
-	for _, id in result.ids do
-		log(id, key, count, "world:" .. why, userTag(player), why)
+	for _, ids in { result.ids, result.overflowIds } do
+		for _, id in ids do
+			log(id, key, count, "world:" .. why, userTag(player), why)
+		end
 	end
 	changed(player, false)
 	return result, nil
