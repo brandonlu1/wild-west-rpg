@@ -192,6 +192,7 @@ local GR = SnakeBoss.GROUP
 local THINK = 1 / 8
 local TURN_RATE = 3 -- radians a second while it slithers (no faster than its speed over ROAM.turnRadius)
 local TURN_FAST = 6 -- lining up a move
+local TAUNT_GAP = 0.3 -- seconds after the taunt before its first move
 local TURN_GUN = 2.5 -- following the target while the gun fires
 local TURN_DRAW = 3 -- Quickdraw, from one line to the next (no faster than its coil turns under it: SnakeBossBody.COIL_FOLLOW)
 local AIM_SEND = 1 / 12 -- seconds between AimAt updates
@@ -2217,7 +2218,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			turnToward(npc, targetRoot.Position - npc.root.Position, TURN_FAST, dt)
 		end
 		if t >= SnakeBoss.TAUNT.duration then
-			npc.nextMove = now + NpcStatus.cooldown(npc.model, 0.3)
+			npc.nextMove = now + NpcStatus.cooldown(npc.model, TAUNT_GAP)
 			setState(npc, "roam", now)
 		end
 	elseif state == "gatling" then

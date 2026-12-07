@@ -72,6 +72,7 @@ local REELS_FROM = { walk = true, combo = true, sweep = true, cannon = true, cur
 -- The moves a stun cuts short; its recoveries (dazed, stagger, uncurl) run on, so a stun never takes an opening away.
 local STUN_ENDS = { taunt = true, combo = true, rage = true, lunge = true, hurl = true, pickup = true, sweep = true, cannon = true, roll = true, pound = true, curl = true, crash = true }
 local STEP_IN = 0.25 -- seconds before the backhand it steps in
+local TAUNT_GAP = 0.4 -- seconds after the taunt before its first move
 
 type Npc = {
 	model: Model,
@@ -1135,7 +1136,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			turnToward(npc, targetRoot.Position - npc.root.Position, WK.turnFast, dt)
 		end
 		if t >= Armadillo.TAUNT.duration then
-			npc.nextMove = now + NpcStatus.cooldown(npc.model, 0.4)
+			npc.nextMove = now + NpcStatus.cooldown(npc.model, TAUNT_GAP)
 			setState(npc, "walk", now)
 		end
 	elseif state == "combo" then

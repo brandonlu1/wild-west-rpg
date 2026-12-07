@@ -9,8 +9,8 @@
 	  Server  steps every player's character (that's what other players see)
 	  Client  steps only the local player's character (prediction)
 
-	Each step first reads a stun (Stun: no jumping, and below no new move,
-	no draw, and moves under way stop pushing), then runs Sprint.step (is the
+	Each step first reads a stun (Stun: no jumping, and below no new move
+	or draw; a dash or roll under way finishes), then runs Sprint.step (is the
 	sprint input held), Knock.step (a hit
 	that throws the character: it beats every move but the Brand and blocks
 	new ones while it lasts), Crouch.step (a
@@ -329,9 +329,7 @@ function Movement.start()
 			if branding then
 				knockUp = false
 			end
-			-- A stun stops the player's own moves under way; a knock and the Brand still carry.
-			local own = if stunned then nil else rollVelocity or dashVelocity or slideVelocity
-			local carried = brandVelocity or knockVelocity or own
+			local carried = brandVelocity or knockVelocity or rollVelocity or dashVelocity or slideVelocity
 
 			-- Walking pace: climbs and falls over a moment. With nothing held and
 			-- no move under way it returns the coast for the push to hold. The

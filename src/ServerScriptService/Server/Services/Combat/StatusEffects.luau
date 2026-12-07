@@ -303,6 +303,7 @@ local function devStatus(attribute: string, onCreatures: boolean)
 		warn(`StatusEffects: {attribute} must name an effect in Shared/Tables/StatusEffects, not {tostring(kind)}`)
 		return
 	end
+	local near = {} -- each creature once, however many players are near it
 	for _, player in Players:GetPlayers() do
 		if not onCreatures then
 			StatusEffects.apply(player, kind)
@@ -312,9 +313,12 @@ local function devStatus(attribute: string, onCreatures: boolean)
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then
 			for _, record in services.Entities.within(root.Position, DEV_REACH) do
-				StatusEffects.apply(record, kind)
+				near[record] = true
 			end
 		end
+	end
+	for record in near do
+		StatusEffects.apply(record, kind)
 	end
 end
 

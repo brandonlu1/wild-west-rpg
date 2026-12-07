@@ -26,7 +26,8 @@
 
 	Status effects (Shared.Util.NpcStatus): stunned, he holds still and the
 	move under way ends (a leap drops where it is, no more of its hits land);
-	slowed, he walks slower and his moves come further apart. The change-over
+	slowed, he walks slower and his moves come further apart (each move
+	keeps its own speed). The change-over
 	between the halves runs on: he is untargetable then, so effects drop.
 
 	Fight v3 (2026-12-03): cover and distance stop being safe. Hidden from
@@ -94,6 +95,7 @@ local S = Judge.SCALE
 local THINK = 1 / 8
 local TURN_RATE = 2.4 -- radians a second, walking
 local TURN_FAST = 5
+local TAUNT_GAP = 0.4 -- seconds after the taunt before his first move
 local TURN_AIM = 2.0 -- following the target down the rifle
 local AIM_SEND = 1 / 12
 local WIPE = 6 -- seconds with nobody alive in the hall before the fight resets
@@ -2041,7 +2043,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			turnTo(npc, targetRoot.Position - npc.root.Position, TURN_FAST, dt)
 		end
 		if t >= Judge.TAUNT.duration then
-			npc.nextMove = now + NpcStatus.cooldown(npc.model, 0.4)
+			npc.nextMove = now + NpcStatus.cooldown(npc.model, TAUNT_GAP)
 			setState(npc, "roam", now)
 		end
 	elseif state == "rifle" then
@@ -2832,7 +2834,10 @@ function Fight.start()
 			frame(npc, now, dt)
 		end
 		baseClips(npc) -- held still, he settles into the idle
-		NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
+		-- Only his walk is slowed: a move (the chase, the heels lunge) keeps the speed its timeline needs.
+		if stunned or npc.state == "roam" then
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
+		end
 	end)
 end
 

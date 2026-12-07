@@ -544,6 +544,9 @@ end
 -- reads MoveDirection) and the gun comes down, as a stunned player's does.
 -- A reload carries on to its end.
 local function interrupt(npc: Npc, now: number)
+	if now < npc.rollUntil then
+		npc.model:SetAttribute("RollStart", nil) -- or Animate tumbles it on the spot
+	end
 	npc.rollUntil = now
 	if npc.branding then
 		cutBrand(npc)

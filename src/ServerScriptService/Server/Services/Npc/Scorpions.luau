@@ -32,9 +32,9 @@
 	CALM seconds without a fight.
 
 	Status effects (Shared.Util.NpcStatus): stunned, it holds still and its
-	sting, grab, dig or throw under way stops (a boulder in its claws is let
-	go, never thrown); slowed, it walks slower and stings and throws less
-	often.
+	sting, grab, dig or throw under way stops (a boulder in its claws is
+	dropped and never thrown; like one dropped on a knockout, it regrows
+	later); slowed, it walks slower and stings and throws less often.
 
 	Kinds, timings, shapes and where the stinger and boulder land are in
 	Shared.Monsters.Scorpion, which devices use to draw the same thing
@@ -754,7 +754,7 @@ local function frame(npc: Npc, now: number, dt: number)
 end
 
 -- A stun lands: the move under way stops before its hit or throw. A claimed
--- boulder is freed for the others and one in its claws is let go, not thrown.
+-- boulder is freed for the others; one in its claws is dropped, not thrown.
 local function interrupt(npc: Npc, now: number)
 	dropRock(npc)
 	clearCarry(npc)

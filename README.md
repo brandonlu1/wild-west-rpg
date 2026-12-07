@@ -404,9 +404,9 @@ puddles (damage kinds "venom" and "fire") go through it.
 
 **Who obeys them.** A stunned player (`Shared/Movement/Stun.luau`, read
 inside the simulation so the predicting client blocks the same frames)
-can't dash, roll, slide, crouch, jump, draw or holster; a dash or roll
-under way stops pushing (a knock and the Brand still carry), the legs stop
-at once (`Momentum`), and the guns can't aim or reload (`Gun`, `LongGun`).
+can't dash, roll, slide, crouch, jump, draw or holster (a dash or roll
+already under way finishes at full speed), the legs stop at once
+(`Momentum`), and the guns can't aim or reload (`Gun`, `LongGun`).
 Attacks are buffered, not lost: a shot, Burst Fire, the long gun's
 signature or the Brand pressed during the stun goes off the moment it ends
 (`Stun.press`). A slow scales walking and running only; a dash and a

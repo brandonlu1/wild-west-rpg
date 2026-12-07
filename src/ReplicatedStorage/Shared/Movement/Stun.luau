@@ -6,8 +6,8 @@
 	the same frames.
 
 	While stunned (Movement's step):
-	  no dash, roll, slide, crouch, jump, draw or holster
-	  a dash or roll under way stops pushing; a knock and the Brand still carry
+	  no dash, roll, slide, crouch, jump, draw or holster; a dash or roll
+	  already under way finishes at full speed (the user's call)
 	  the legs stop at once (Momentum), no coast
 	  attacks (a shot, Burst Fire, the long gun's signature, the Brand) are
 	  buffered, not lost (the user's rule): one pressed during the stun goes
