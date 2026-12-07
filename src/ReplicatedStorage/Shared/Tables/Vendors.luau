@@ -36,9 +36,7 @@ export type Vendor = {
 
 local Vendors: { [string]: Vendor } = {
 	-- Supplies, tools and bags (p5: "every path through the game opens at the
-	-- general store"); buys back tools and gear at about a quarter. Bags add
-	-- bag space while worn (Tables.Storage); the Haversack and the Satchel
-	-- wait for their own levels (10, 20).
+	-- general store"); buys back tools and gear at about a quarter.
 	GeneralStore = {
 		screen = "Shop",
 		sells = {

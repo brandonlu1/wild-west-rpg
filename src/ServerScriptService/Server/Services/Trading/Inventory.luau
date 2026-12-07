@@ -76,7 +76,8 @@
 	  [ ] Trades and auctions through detach/attach (TradeService, MarketService)
 	  [ ] The passes and receipts service calls setVaultUnlocked / expandVault
 	      (ids in Tables.Storage once the game's owner creates them)
-	  [ ] Bags on sale and as Leatherworking recipes (Vendors, crafting)
+	  [x] Bags on sale (the General Store, Tables.Vendors)
+	  [ ] Bags as Leatherworking recipes (needs a crafting runtime)
 	  [x] Show worn gear and looks on the avatar (Wardrobe + Shared.Avatar.Dress;
 	      only items with a `look` show: hats and boots so far)
 ]]

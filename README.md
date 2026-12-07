@@ -958,7 +958,8 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [ ] Looks for tops and pants (Work Shirt, Denim Trousers, Trail Duster)
 - [ ] Trades and auctions through `detach`/`attach`
 - [ ] TradeLog written somewhere that outlives the server
-- [ ] Bags on sale (Vendors) and as Leatherworking recipes
+- [x] Bags on sale at the General Store
+- [ ] Bags as Leatherworking recipes (needs a crafting runtime)
 - [ ] The passes and receipts service: the Vault pass and product (ids in
       `Tables/Storage` once created), calling `setVaultUnlocked` and `expandVault`
 - [ ] Vault, lock and Bag-slot buttons on the Satchel screen (UI hold)
@@ -979,7 +980,7 @@ later). Not played yet.
 | Vendors | `Server/Services/Economy/Vendors` | the UiBridge handlers for the five counters |
 | Stables | `Server/Services/Mounts/Stables` | horses a player owns (section `stable`, six stalls) |
 
-- **Counters:** General Store (tools; buys back tools and gear at about a
+- **Counters:** General Store (tools and bags; buys back tools, bags and gear at about a
   quarter), Gunsmith (guns; long guns at level 15), Tailor and Hatter (plain
   gear), Stables (horses by coat), Assay Office (ore). Eagle goods come with
   the Eagles feature. A test checks no counter pays more for anything than
