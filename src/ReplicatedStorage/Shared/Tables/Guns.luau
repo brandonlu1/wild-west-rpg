@@ -13,6 +13,13 @@
 	First-draft numbers to tune in playtests. `weight` is how heavy a normal
 	shot from this gun feels (a row of Shared.Tables.FeelTuning.weights).
 
+	Pistols (key 1): a row without `clips`. Every pistol plays the shared
+	pistol clips (Config.Clips) and its signature is Burst Fire
+	(Config.BurstFire); its row gives the bullet, damage, magazine, reload and
+	rate (shotsPerSecond can only slow the clip's Config.Gun.shotInterval,
+	Movement.Gun.shotInterval). `minGap` and `muzzle` work as for long guns.
+	A player fires the pistol and long gun they wear (Items `gun`; WeaponService).
+
 	Long guns (2026-12-02: the rifle and the shotgun, key 2 on the hotbar).
 	A long gun is data only: its row lists its clips and stats and
 	Shared.Movement.LongGun, Animate, LongGunProp, WeaponController,
@@ -101,6 +108,7 @@ local Guns: { [string]: Gun } = {
 		weight = "Gunshot",
 		damagePerSecond = 27.5,
 		signature = { name = "Fan the Hammer", cooldown = 10, text = "Empty the cylinder in one fast burst." },
+		minGap = 0.25, -- presses fire every 0.45 s at most; Burst Fire's quicker shots are checked as the signature
 	},
 
 	-- The lever-action rifle. 2.2 shots a second in the design; the shot clip

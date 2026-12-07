@@ -35,7 +35,7 @@ local Ammo = {}
 -- The magazine of the gun in the hands: rounds loaded and how many it holds.
 local function magazineOf(character: Model): (number?, number?)
 	if Movement.Equip.isArmed(character) then
-		return Movement.Gun.loaded(character), Movement.Gun.gun.holds
+		return Movement.Gun.loaded(character), Movement.Gun.of(character).holds
 	end
 	local long = Movement.LongGun.of(character)
 	if long and character:GetAttribute("LongOut") == true then

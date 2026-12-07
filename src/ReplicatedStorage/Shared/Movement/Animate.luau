@@ -442,7 +442,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	local armed = character:GetAttribute("Armed") == true and (queuedAt == nil or now >= queuedAt)
 	local fireAt = character:GetAttribute("FireAt") :: number?
 	local reloadAt = character:GetAttribute("ReloadAt") :: number?
-	local reloading = armed and reloadAt ~= nil and now - reloadAt < Gun.gun.reloadSeconds
+	local reloading = armed and Gun.isReloading(character, now)
 	local burstAt = character:GetAttribute("BurstAt") :: number?
 	local bursting = armed and burstAt ~= nil and now - burstAt < Config.BurstFire.seconds
 	local gunUp = armed
@@ -585,7 +585,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	-- Reloading (R): both arms, the chest and the head, over whatever the
 	-- legs are doing, a run included. A roll hides it.
 	if reloading and not rolling and not branding then
-		want(wanted, "reload", 1, Gun.reloadClipSpeed(), P.aim, F.aim, false, reloadAt)
+		want(wanted, "reload", 1, Gun.reloadClipSpeed(character), P.aim, F.aim, false, reloadAt)
 	end
 
 	-- Burst Fire (Z): the same layer and the same joints as the reload, the
