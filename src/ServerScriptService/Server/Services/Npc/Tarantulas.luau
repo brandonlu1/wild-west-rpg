@@ -43,6 +43,10 @@
 	tarantula) until it lets go. The wolves' latch holds its own; the
 	strongest counts, and neither clears the other's.
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still, its bite
+	or pounce under way stops, and in the air or on a player it drops to the
+	ground; slowed, it scuttles slower and bites and pounces less often.
+
 	To build: fold into NpcDirector -> Brain once those exist.
 ]]
 
@@ -54,6 +58,7 @@ local Workspace = game:GetService("Workspace")
 
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
@@ -127,6 +132,7 @@ type Npc = {
 	calmSince: number,
 	tunnelEnd: number,
 	tunnelTo: Hole?,
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 local services
@@ -138,6 +144,8 @@ local roll = Random.new()
 
 local LEAP_ATTRIBUTES = { "LeapFrom", "LeapTo", "LeapAt", "LeapFor", "LeapHeight", "LeapFace" }
 local LEAPING = { burst = true, pounce = true, hop = true, flip = true }
+-- Out of the ground or off a player: its time in the open starts afresh when these end.
+local OPENS_ANEW = { burst = true, emerge = true, cling = true, hop = true, flip = true }
 
 local function clock(): number
 	return Workspace:GetServerTimeNow()
@@ -424,7 +432,7 @@ local function clingOn(npc: Npc, now: number, player: Player)
 	local back = from:Dot(flat(root.CFrame.LookVector)) < 0
 	npc.clingOn = player
 	npc.clingBack = back
-	npc.clingTick = now + kind.cling.tick
+	npc.clingTick = now + NpcStatus.cooldown(npc.model, kind.cling.tick)
 	npc.clingDash = character:GetAttribute("DashStart")
 	npc.clingRoll = character:GetAttribute("RollStart")
 	npc.clingTaken = 0
@@ -570,12 +578,12 @@ local function thinkOpen(npc: Npc, now: number)
 	local toward = flat(targetRoot.Position - position)
 	local distance = toward.Magnitude
 	if distance <= kind.bite.reach and now >= npc.nextBite then
-		npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+		npc.nextBite = now + NpcStatus.cooldown(npc.model, kind.bite.done + between(BITE_GAP))
 		setState(npc, "bite", now)
 		return
 	end
 	if distance >= kind.pounce.min and distance <= kind.pounce.max - kind.burst.past and now >= npc.nextPounce then
-		npc.nextPounce = now + kind.pounce.crouch + between(kind.pounce.gap)
+		npc.nextPounce = now + NpcStatus.cooldown(npc.model, kind.pounce.crouch + between(kind.pounce.gap))
 		setState(npc, "pounce", now)
 		npc.model:SetAttribute("PounceTo", aimLeap(npc, position, targetRoot, kind.pounce.max))
 		return
@@ -713,7 +721,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		-- Wrapped round them: it goes where they go.
 		npc.root.CFrame = Tarantula.rootOf(Tarantula.clingBase(root.CFrame, npc.clingBack), kind)
 		if now >= npc.clingTick then
-			npc.clingTick = now + kind.cling.tick
+			npc.clingTick = now + NpcStatus.cooldown(npc.model, kind.cling.tick)
 			hurt(player :: Player, kind.clingDamage)
 		end
 	elseif state == "hop" or state == "flip" then
@@ -763,6 +771,26 @@ local function frame(npc: Npc, now: number, dt: number)
 			goOpen(npc, now)
 		end
 	end
+end
+
+-- A stun lands: the move under way stops (no hit of it lands) and it stands
+-- in the open on its feet, as after a move.
+local function interrupt(npc: Npc, now: number)
+	if not npc.record.alive then
+		return -- underground and untouchable: StatusEffects drops the stun
+	end
+	local state = npc.state
+	if state == "emerge" then
+		land(npc, Tarantula.emergeBase(npc.hole.position, npc.facing, npc.kind).Position, npc.facing)
+	elseif npc.root.Anchored then
+		-- In the air, on a player or diving: it drops to the ground where it is (as on death).
+		land(npc, Tarantula.base(npc.root.CFrame, npc.kind).Position, flatUnit(npc.root.CFrame.LookVector, npc.facing))
+	end
+	if OPENS_ANEW[state] then
+		npc.openSince = now
+		npc.openHealth = npc.record.health
+	end
+	goOpen(npc, now) -- lets go of a cling (and its Slow) and clears a leap's attributes
 end
 
 -- Spawning ----------------------------------------------------------------
@@ -889,6 +917,7 @@ local function build(variant: string)
 		calmSince = now,
 		tunnelEnd = 0,
 		tunnelTo = nil,
+		status = NpcStatus.new(),
 	}
 	hideIn(npc, first)
 	model.Parent = folder
@@ -953,11 +982,18 @@ function Tarantulas.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			if now >= npc.nextThink then
-				npc.nextThink = now + THINK
-				think(npc, now)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, nil)
+			if landed then
+				interrupt(npc, now)
 			end
-			frame(npc, now, dt)
+			if not stunned then
+				if now >= npc.nextThink then
+					npc.nextThink = now + THINK
+					think(npc, now)
+				end
+				frame(npc, now, dt)
+			end
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 		end
 	end)
 end
