@@ -40,10 +40,10 @@ end
 
 function Glyphs.anvil(parent: GuiObject, size: number, colour: Color3, z: number): Frame
 	local f = holder(parent, size, z)
-	rect(f, size, 3, 8, 17, 12, colour, z) -- the face
-	stroke(f, size, Vector2.new(16, 9), Vector2.new(21, 10.2), 2.2, colour, z) -- the horn
-	rect(f, size, 10, 12, 14, 15.5, colour, z) -- the waist
-	rect(f, size, 7.5, 15.5, 16.5, 18.5, colour, z) -- the foot
+	rect(f, size, 3, 6.5, 16, 11.5, colour, z) -- the face
+	stroke(f, size, Vector2.new(15, 8.2), Vector2.new(21.5, 9.6), 3, colour, z) -- the horn
+	rect(f, size, 9, 11.5, 14, 15.5, colour, z) -- the waist
+	rect(f, size, 6, 15.5, 17, 19.5, colour, z) -- the foot
 	return f
 end
 
@@ -58,16 +58,20 @@ function Glyphs.lock(parent: GuiObject, size: number, colour: Color3, z: number)
 	return f
 end
 
--- Lit when learned; `colour` is its frame (ink on a lit node).
+-- A miner's lantern: ring, cap, glowing glass, base; `colour` is its iron.
 function Glyphs.lantern(parent: GuiObject, size: number, colour: Color3, z: number): Frame
 	local f = holder(parent, size, z)
 	local u = size / 24
-	local handle = Draw.box(f, "Handle", 9 * u, 3.5 * u, 6 * u, 6 * u, nil, z)
-	Draw.corner(handle, math.floor(3 * u))
-	Draw.stroke(handle, colour, math.max(1, 2 * u))
-	local body = rect(f, size, 8, 7, 16, 18, colour, z)
-	Draw.corner(body, math.max(1, math.floor(2 * u)))
-	rect(f, size, 10, 9, 14, 16, Draw.LAMP, z + 1)
+	local ring = Draw.box(f, "Ring", 10 * u, 1.5 * u, 4 * u, 4 * u, nil, z)
+	Draw.corner(ring)
+	Draw.stroke(ring, colour, math.max(1, 1.6 * u))
+	rect(f, size, 8.5, 5.5, 15.5, 8, colour, z) -- the cap
+	local glass = rect(f, size, 8, 8, 16, 17.5, colour, z)
+	Draw.corner(glass, math.max(1, math.floor(1.5 * u)))
+	local glow = rect(f, size, 9.6, 9.5, 14.4, 16, Draw.LAMP, z + 1)
+	Draw.corner(glow, math.max(1, math.floor(2 * u)))
+	rect(f, size, 11.2, 11.5, 12.8, 15, Draw.C.sun, z + 2) -- the flame
+	rect(f, size, 7, 17.5, 17, 20, colour, z) -- the base
 	return f
 end
 

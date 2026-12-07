@@ -140,7 +140,7 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 	local levelData: any = nil
 	local tradeData: any = nil
 	local tradeDropped = false -- a drawn gun or a hit swapped back until the server sends the trade again
-	local lastHealth = math.huge
+	local lastHealth: number? = nil -- last frame's, so the first frame isn't a hit
 
 	-- The badge and XP line: the player's level, or the trade being worked.
 	local function paint()
@@ -148,8 +148,12 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 		local data = trade or levelData
 		local level = if type(data) == "table" then Kit.num(data.level) else nil
 		badge.Visible = level ~= nil
-		tradeFace.Visible = trade ~= nil
-		badgeText.Visible = trade == nil
+		-- the round trade face stands in for the whole brass badge
+		for _, part in badge:GetChildren() do
+			if part:IsA("GuiObject") then
+				part.Visible = if part == tradeFace then trade ~= nil else trade == nil
+			end
+		end
 		local xpNow = if type(data) == "table" then Kit.num(data.xp) else nil
 		local xpMax = if type(data) == "table" then Kit.num(data.xpMax) else nil
 		local hasXp = xpNow ~= nil and xpMax ~= nil and xpMax > 0
@@ -188,7 +192,7 @@ function Vitals.build(parent: Instance, phone: boolean): Vitals
 		health.set(humanoid.Health, humanoid.MaxHealth)
 
 		-- the trade badge swaps back on a hit or a drawn gun (the Trade Screens Mock)
-		local hit = humanoid.Health < lastHealth
+		local hit = lastHealth ~= nil and humanoid.Health < lastHealth
 		lastHealth = humanoid.Health
 		local gunOut = Movement.Equip.isArmed(character) or character:GetAttribute("LongOut") == true
 		if tradeData and not tradeDropped and (hit or gunOut) then

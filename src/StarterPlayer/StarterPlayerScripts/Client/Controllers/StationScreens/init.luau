@@ -324,7 +324,7 @@ function StationScreens.redraw()
 		local ty = hy + (if compact then 48 else 62)
 		tabs(panel, hx, ty, state)
 		ax, ay = hx, ty + 46
-		detailsY = hy
+		detailsY = if compact then ty else hy -- a phone's close button sits in the top corner
 	else
 		ax, ay = hx, hy + (if compact then 48 else 66)
 		detailsY = if compact then ay else hy
