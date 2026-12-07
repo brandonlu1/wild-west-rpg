@@ -22,6 +22,7 @@ return function(t)
 	local LongGun = require(Movement.LongGun)
 	local Momentum = require(Movement.Momentum)
 	local Presses = require(Movement.Presses)
+	local Ride = require(Movement.Ride)
 	local Roll = require(Movement.Roll)
 	local Sprint = require(Movement.Sprint)
 	local Stun = require(Movement.Stun)
@@ -35,6 +36,7 @@ return function(t)
 	local JUMPING = Enum.HumanoidStateType.Jumping
 	local FREEFALL = Enum.HumanoidStateType.Freefall
 	local LANDED = Enum.HumanoidStateType.Landed
+	local SEATED = Enum.HumanoidStateType.Seated
 	local AHEAD = Vector3.new(0, 0, -1)
 	local RIFLE = "TrailbossRepeater"
 	local BRAND = "DustDevil"
@@ -214,9 +216,14 @@ return function(t)
 		expect.equal(count(character), 0)
 	end)
 
-	t.test("an unknown input fails loudly", function()
+	t.test("an unknown input or a broken attribute fails loudly", function()
 		expect.throws(function()
 			Presses.edge(Instance.new("Model"), "Sprint" :: any, input())
+		end)
+		local character = Instance.new("Model")
+		character:SetAttribute(Presses.ATTRIBUTE, true)
+		expect.throws(function()
+			Presses.edge(character, "Dash", input())
 		end)
 	end)
 
@@ -358,37 +365,70 @@ return function(t)
 		expect.equal(counter.count, 1)
 	end)
 
-	t.test("it reports once per instance, the first time the count reaches WARN_AT", function()
+	t.test("it reports once near the limit and once past it, per instance", function()
 		local model = Instance.new("Model")
 		local counter = AttributeBudget.counter(model)
-		local reports = 0
+		local reports = {}
 		local function add(name: string)
 			model:SetAttribute(name, 1)
-			if AttributeBudget.changed(counter, model, name) then
-				reports += 1
+			local crossing = AttributeBudget.changed(counter, model, name)
+			if crossing then
+				table.insert(reports, crossing)
 			end
 		end
 		for i = 1, AttributeBudget.WARN_AT - 1 do
 			add(`N{i}`)
 		end
-		expect.equal(reports, 0)
-		add("Last")
-		expect.equal(reports, 1)
-		model:SetAttribute("Last", nil)
-		AttributeBudget.changed(counter, model, "Last")
-		add("Last")
-		add("More")
-		expect.equal(reports, 1)
+		expect.deepEqual(reports, {})
+		add("Near")
+		expect.deepEqual(reports, { "near" })
+		model:SetAttribute("Near", nil)
+		AttributeBudget.changed(counter, model, "Near")
+		add("Near")
+		for i = AttributeBudget.WARN_AT + 1, AttributeBudget.LIMIT do
+			add(`M{i}`)
+		end
+		expect.deepEqual(reports, { "near" }) -- 64 still all sync
+		add("Over")
+		add("MoreOver")
+		expect.deepEqual(reports, { "near", "over" })
+	end)
+
+	t.test("an instance already past the limit reports that, not just near it", function()
+		local model = Instance.new("Model")
+		for i = 1, AttributeBudget.LIMIT do
+			model:SetAttribute(`N{i}`, 1)
+		end
+		local counter = AttributeBudget.counter(model)
+		model:SetAttribute("Over", 1)
+		expect.equal(AttributeBudget.changed(counter, model, "Over"), "over")
+		model:SetAttribute("Again", 1)
+		expect.equal(AttributeBudget.changed(counter, model, "Again"), nil)
 	end)
 
 	-- A busy life ------------------------------------------------------------
 
-	-- One simulation step in Movement's order (init), on foot: it only has to
-	-- write what a real step writes.
+	-- One simulation step in Movement's order (init): it only has to write
+	-- what a real step writes.
 	local function stepAll(r, now: number)
 		local c = r.character
 		Warp.step(r)
 		local stunned = Stun.step(r)
+		if r.mount then
+			Ride.step(r, STEP)
+			Energy.step(c, now, STEP, false)
+			DoubleJump.step(r, now, true)
+			local firedAt = Gun.firedAt(c)
+			local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
+			Equip.step(r, now, shooting or Gun.isBursting(c, now) or LongGun.isBusy(c, now) or stunned)
+			local ready = Equip.isReady(c, now)
+			Gun.step(r, now, not ready, ready)
+			local longReady = LongGun.isReady(c, now)
+			LongGun.step(r, now, not longReady, longReady)
+			Facing.step(r, false)
+			Animate.step(r, now, STEP)
+			return
+		end
 		Sprint.step(r)
 		local branding = Brand.isActive(c, now)
 		local knockVelocity = Knock.step(r, now)
@@ -426,9 +466,9 @@ return function(t)
 
 	-- Both guns, the Brand and every move in one life, with every Body stat
 	-- ranked, a boss's warp and knock, then a stun and a slow on a busy
-	-- character with attacks pressed into it. Returns the rig and the most
-	-- attributes it held at once.
-	local function busyLife()
+	-- character with attacks pressed into it, on foot or `mounted` on a
+	-- horse. Returns the rig and the most attributes it held at once.
+	local function busyLife(mounted: boolean)
 		local r = newRig()
 		local c = r.character
 		local h = r.humanoid
@@ -544,6 +584,18 @@ return function(t)
 		run(long.holsterSeconds + 0.1)
 		tap(r.equipAction)
 		run(Config.Equip.drawSeconds + 0.1)
+		if mounted then
+			-- What the Horses service writes as the rider sits; the roll key asks for a rear.
+			c:SetAttribute("Riding", "Bay Horse")
+			c:SetAttribute("RideStamina", 100)
+			h.state = SEATED
+			r.mount = {
+				model = Instance.new("Model"),
+				hull = { CFrame = CFrame.new(), AssemblyLinearVelocity = Vector3.zero },
+				push = { VectorVelocity = Vector3.zero, Enabled = false },
+			}
+			tap(r.rollAction)
+		end
 		r.aimAction.held = true
 		r.sprintAction.held = true
 		move(AHEAD, Config.Speed.run)
@@ -557,12 +609,14 @@ return function(t)
 		return r, peak
 	end
 
-	t.test("the busiest life, stunned at the end, stays under the warning", function()
-		local r, peak = busyLife()
-		expect.truthy(peak < AttributeBudget.WARN_AT)
-		-- The aim weights have eased back to rest and the knock is long over.
-		for _, name in { "Raise", "Stance", "LongRaise", "LongStance", "KnockAt", "KnockVel" } do
-			expect.equal(r.character:GetAttribute(name), nil)
+	t.test("the busiest life, stunned at the end on foot or in the saddle, stays under the warning", function()
+		for _, mounted in { false, true } do
+			local r, peak = busyLife(mounted)
+			expect.truthy(peak < AttributeBudget.WARN_AT)
+			-- The aim weights have eased back to rest and the knock is long over.
+			for _, name in { "Raise", "Stance", "LongRaise", "LongStance", "KnockAt", "KnockVel" } do
+				expect.equal(r.character:GetAttribute(name), nil)
+			end
 		end
 	end)
 end

@@ -17,7 +17,8 @@
 	  Presses.edge(character, input, action)  records whether `action` is down
 	                                        now; returns whether it went down on
 	                                        this step, and whether it is down.
-	                                        Errors on an unknown input
+	                                        Errors on an unknown input or an
+	                                        attribute that isn't a number
 
 	A bit is the input's place in ORDER, so the number is never saved or logged.
 ]]
@@ -69,7 +70,10 @@ function Presses.edge(character: Model, input: Input, action: InputAction?): (bo
 	local bit = bitOf[input] or error(`Presses: unknown input {input}`)
 	local held = action ~= nil and action:GetState() == true
 	local stored = character:GetAttribute(Presses.ATTRIBUTE)
-	local set = if type(stored) == "number" then stored else 0
+	if stored ~= nil and type(stored) ~= "number" then
+		error(`Presses: {Presses.ATTRIBUTE} is a {typeof(stored)}, not a bit set`)
+	end
+	local set = (stored :: number?) or 0
 	local was = bit32.btest(set, bit)
 	if held ~= was then
 		local after = bit32.bxor(set, bit)

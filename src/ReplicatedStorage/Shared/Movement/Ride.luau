@@ -14,8 +14,10 @@
 	carries it; the turn is written to the hull's CFrame.
 
 	State that must survive a rollback lives on the rider's character:
-	RideStamina, RideWinded, RideRear, RideRearHeld. Jumping out of the seat dismounts (Roblox's own
-	seat rule); the Horses service tidies up.
+	RideStamina, RideWinded and RideRearHeld (true or nil), RideRear. Only while
+	riding: jumping out of the seat dismounts (Roblox's own seat rule) and the
+	Horses service clears them, so the rear's press edge keeps its own
+	attribute instead of a bit in Presses.
 
 	`rig.mount` is filled outside the simulation, when the humanoid's SeatPart
 	changes (Movement.init), because Instance.Parent has no simulation access.
@@ -68,7 +70,7 @@ function Ride.step(rig: any, dt: number)
 	local rearKey = rig.rollAction
 	local rearHeld = rearKey ~= nil and rearKey:GetState() == true
 	if rearHeld ~= (character:GetAttribute("RideRearHeld") == true) then
-		character:SetAttribute("RideRearHeld", rearHeld)
+		character:SetAttribute("RideRearHeld", rearHeld or nil)
 		if rearHeld then
 			character:SetAttribute("RideRear", ((character:GetAttribute("RideRear") :: number?) or 0) + 1)
 		end
@@ -91,7 +93,7 @@ function Ride.step(rig: any, dt: number)
 	stamina, winded = Horse.breathe(stamina, winded, gallop and speed > Horse.SPEED.trot, dt)
 	character:SetAttribute("RideStamina", stamina)
 	if (character:GetAttribute("RideWinded") == true) ~= winded then
-		character:SetAttribute("RideWinded", winded)
+		character:SetAttribute("RideWinded", winded or nil)
 	end
 end
 
