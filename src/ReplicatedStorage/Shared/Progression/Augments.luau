@@ -9,8 +9,10 @@
 	  Augments.join(ids)         the attribute's value for these ids (Skills)
 	  Augments.listed(list, id)  true when `id` is one of the list's ids
 	  Augments.has(player, id)   true when the player has `id` slotted; errors on
-	                             an id that isn't an augment, so a typo can't fail
-	                             quietly. Allocates nothing, so it may run every frame
+	                             an id that isn't an augment or an attribute that
+	                             isn't a list, so neither can fail quietly. nil (the
+	                             save not loaded yet) is nothing slotted. Allocates
+	                             nothing, so it may run every frame
 ]]
 
 local SkillTrees = require(script.Parent.Parent.Tables.SkillTrees)
@@ -52,7 +54,11 @@ function Augments.has(player: Player, id: string): boolean
 	local node = SkillTrees.nodes[id]
 	assert(node ~= nil and node.kind == "augment", `Augments.has: {id} is not an augment`)
 	local list = player:GetAttribute(Augments.ATTRIBUTE)
-	return type(list) == "string" and Augments.listed(list, id)
+	if list == nil then
+		return false
+	end
+	assert(type(list) == "string", `Augments.has: the {Augments.ATTRIBUTE} attribute is a {type(list)}, not a list`)
+	return Augments.listed(list, id)
 end
 
 return Augments

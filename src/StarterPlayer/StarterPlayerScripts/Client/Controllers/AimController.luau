@@ -35,10 +35,11 @@
 	             is the shot spread (Config.Aim.hipSpread, aimSpread) drawn at the
 	             current field of view, so it closes up as you aim
 	  Spread     shotSpread: the gun's spread after the Body tree's Focus
-	             (Movement/CharacterScales) and Steady Aim (Progression/SteadyAim:
-	             held still while aiming, it closes to a pin; moving, jumping or
-	             lowering the gun opens it at once). The ring draws it and
-	             WeaponController fires inside it, so the two always agree
+	             (Movement/CharacterScales) and, for an aimed shot, Steady Aim
+	             (Progression/SteadyAim: held still while aiming, it closes to a
+	             pin; moving, jumping or lowering the gun opens it at once). The
+	             ring and WeaponController's shots both go through it, so they
+	             share one rule; the ring alone blends hip to aimed as the view zooms
 	  Zoom       Config.Camera.minZoom to maxZoom. The minimum keeps the camera
 	             out of first person, which the game doesn't have (user, 2026-11-30)
 	  Height     the camera comes down with a crouch or a slide (Humanoid.CameraOffset)
@@ -105,11 +106,28 @@ wallParams.FilterType = Enum.RaycastFilterType.Exclude
 wallParams.RespectCanCollide = true
 
 -- The zoom and spread of whatever gun is out (the pistols': Config.Aim), and
--- the bullets a shot fires (the pistols fire one). The last one stays while
--- the view eases back out after a holster.
+-- the bullets a shot fires. The last one stays while the view eases back out
+-- after a holster.
 type Look = { zoom: number, aimScale: number, hipSpread: number, aimSpread: number, pellets: number }
-local PISTOL_LOOK: Look = { zoom = Aim.zoom, aimScale = Aim.aimScale, hipSpread = Aim.hipSpread, aimSpread = Aim.aimSpread, pellets = 1 }
+local PISTOL_LOOK: Look = { zoom = Aim.zoom, aimScale = Aim.aimScale, hipSpread = Aim.hipSpread, aimSpread = Aim.aimSpread, pellets = Aim.pellets }
 local look: Look = PISTOL_LOOK
+local longLooks: { [string]: Look } = {} -- one per long gun, built once, so the camera step allocates nothing
+
+local function longLook(long: any): Look
+	local made = longLooks[long.key]
+	if made == nil then
+		local gun = long.gun
+		made = {
+			zoom = gun.aimZoom or Aim.zoom,
+			aimScale = gun.aimScale or Aim.aimScale,
+			hipSpread = gun.hipSpread or Aim.hipSpread,
+			aimSpread = gun.aimSpread or Aim.aimSpread,
+			pellets = long.pellets,
+		}
+		longLooks[long.key] = made
+	end
+	return made
+end
 
 local function smoothstep(x: number): number
 	return x * x * (3 - 2 * x)
@@ -257,11 +275,12 @@ local function undoLockJump(camera: Camera)
 	lastLook = camera.CFrame.LookVector
 end
 
--- Degrees of spread for the local character's shot of `pellets` bullets: the
--- gun's `degrees` after Focus, then Steady Aim (Spread in the header).
-function AimController.shotSpread(character: Model?, degrees: number, pellets: number): number
-	local steady = if SteadyAim.applies(pellets) then SteadyAim.share(steadyFor) else 1
-	return CharacterScales.spread(character, degrees) * steady
+-- Degrees of spread for the local player's shot of `pellets` bullets: the
+-- gun's `degrees` after Focus, then Steady Aim if the shot is `aimed` (the
+-- shot's own word: steadyFor may still hold the last frame's aim).
+function AimController.shotSpread(degrees: number, pellets: number, aimed: boolean): number
+	local steady = if aimed and SteadyAim.applies(pellets) then SteadyAim.share(steadyFor) else 1
+	return CharacterScales.spread(localPlayer.Character, degrees) * steady
 end
 
 local function updateCamera(dt: number)
@@ -278,14 +297,7 @@ local function updateCamera(dt: number)
 	local long = if character and Movement.LongGun.isOut(character) then Movement.LongGun.of(character) else nil
 	local armed = character ~= nil and (Movement.Equip.isArmed(character) or long ~= nil)
 	if long then
-		local gun = long.gun
-		look = {
-			zoom = gun.aimZoom or Aim.zoom,
-			aimScale = gun.aimScale or Aim.aimScale,
-			hipSpread = gun.hipSpread or Aim.hipSpread,
-			aimSpread = gun.aimSpread or Aim.aimSpread,
-			pellets = long.pellets,
-		}
+		look = longLook(long)
 	elseif character and Movement.Equip.isArmed(character) then
 		look = PISTOL_LOOK
 	end
@@ -358,7 +370,7 @@ local function updateCamera(dt: number)
 		crosshair.Visible = drawn > 0.5
 		if crosshair.Visible then
 			-- the ring shows the real spread, the same one the shots get
-			setCrosshairSpread(camera, AimController.shotSpread(character, look.hipSpread + (look.aimSpread - look.hipSpread) * zoomed, look.pellets))
+			setCrosshairSpread(camera, AimController.shotSpread(look.hipSpread + (look.aimSpread - look.hipSpread) * zoomed, look.pellets, aiming))
 		end
 	end
 

@@ -84,7 +84,6 @@ local wasRaised = false -- was the gun arm up on the last frame
 
 -- The tip of a pistol's barrel in grip space (GunProp.build).
 local BARREL_TIP = CFrame.new(0, 0.33, -1.3)
-local PISTOL_BULLETS = 1 -- a pistol shot is one ray (shoot)
 
 function WeaponController.init(registry)
 	controllers = registry
@@ -103,7 +102,7 @@ local function shoot(character: Model, propName: string, raised: boolean, burst:
 	local view = if feel then controllers.Feel.camera() else camera.CFrame
 	local look = view.LookVector
 	local aiming = character:GetAttribute("Aiming") == true
-	local spread = controllers.AimController.shotSpread(character, if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread, PISTOL_BULLETS)
+	local spread = controllers.AimController.shotSpread(if aiming then Config.Aim.aimSpread else Config.Aim.hipSpread, Config.Aim.pellets, aiming)
 	local direction = Ballistics.spread(look, spread, rng:NextNumber(), rng:NextNumber())
 
 	-- Start level with the character, along the camera's own line.
@@ -163,7 +162,7 @@ local function shootLong(character: Model, spec: any, signature: boolean, raised
 	local look = view.LookVector
 	local aiming = character:GetAttribute("LongAiming") == true
 	local count = if signature then spec.signaturePellets else spec.pellets
-	local spread = controllers.AimController.shotSpread(character, (if aiming then gun.aimSpread else gun.hipSpread) or 0, count)
+	local spread = controllers.AimController.shotSpread((if aiming then gun.aimSpread else gun.hipSpread) or 0, count, aiming)
 	local weight = if signature and gun.signature.weight then gun.signature.weight else gun.weight
 
 	local eye = view.Position
