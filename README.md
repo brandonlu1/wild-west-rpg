@@ -1142,6 +1142,24 @@ owner's avatar (a 0.8-stud-tall bundle foot, a taller waist) and a slim
 scaled rig. Every piece lands on its part, the belt and boots follow each
 size, and a test hat on HatAttachment was hidden. Not yet seen in Play.
 
+## Device quality tier
+
+Each device runs at a quality tier, `low`, `medium` or `high`
+(`Shared/Util/Quality.luau`, the one place systems read it). The client's
+`DeviceMemory` picks the starting tier, which is also its ceiling: computers
+high; phones, tablets and consoles medium; a graphics level the player set by
+hand in Roblox's menu caps it, and it follows the slider. After a minute's
+grace it checks memory every 5 seconds: over the tier's limit for 30 seconds,
+one tier down; with plenty of room for 30 seconds, one back up, never past
+the ceiling (`Quality.LIMITS` by kind of device, first guesses). Each step is
+logged. Systems keep their own numbers per tier and read them with
+`Quality.at({ low, medium, high })`: creature posing distances
+(`RenderLod.DISTANCES`) and the townsfolk piece distance (`NpcLod.FAR`).
+These cut drawing and posing work; memory itself is freed by Roblox's
+streaming, which streams far parts out when a device runs low. Particles
+already thin out with Roblox's graphics level. A player-facing setting waits
+for the Settings screen. Test: `Quality_Test`.
+
 ## Townsfolk
 
 Town NPCs are R6 bodies built on the server by `Shared/Avatar/NpcBody`
@@ -1149,8 +1167,9 @@ Town NPCs are R6 bodies built on the server by `Shared/Avatar/NpcBody`
 placed by `Server/Services/Npc/Townsfolk`; each model carries the tag
 `TownNpc.TAG` and streams in whole. Each device hides a townsperson's 3D
 pieces (marked `TownNpc.PIECE` by NpcBody) and their shadows past
-`NpcLod.FAR` studs from its camera and brings them back within
-`FAR - BAND`, checked every `NpcLod.TICK` seconds (client `TownsfolkLod`).
+`NpcLod.far()` studs from its camera (by quality tier) and brings them back
+within `far - BAND`, checked every `NpcLod.TICK` seconds (client
+`TownsfolkLod`).
 Test: `NpcLod_Test`.
 
 ## Horses and caravans
