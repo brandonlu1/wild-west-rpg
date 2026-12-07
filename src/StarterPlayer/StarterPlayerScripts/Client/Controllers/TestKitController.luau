@@ -31,9 +31,10 @@
 	rack prompt ("Carry") is the server's (TestRack sets the Player's
 	"RackLongGun"), so they are left alone here (LONG_GUNS), and the prompt
 	reads "Put back" on the one you carry. They are loaners the rack lends
-	to testers only, so everyone else never sees those two prompts.
+	to testers only (Tester.TAG), so everyone else never sees those prompts.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -45,6 +46,7 @@ local Workspace = game:GetService("Workspace")
 local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
+local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 local Ui = require(script.Parent.Parent.Ui)
 
 local TestKitController = {}
@@ -562,37 +564,11 @@ local function relabelPrompts()
 	end
 end
 
--- Who the rack lends its long guns to (TestRack's rule).
-local function isTester(): boolean
-	return RunService:IsStudio() or localPlayer.UserId == game.CreatorId
-end
-
-local function hideLoanerPrompt(d: Instance)
-	if d:IsA("ProximityPrompt") and LONG_GUNS[d:GetAttribute("TestItem")] then
-		d.Enabled = false
+-- A tester-only prompt would do nothing for anyone else.
+local function hideTesterPrompt(instance: Instance)
+	if instance:IsA("ProximityPrompt") then
+		instance.Enabled = false
 	end
-end
-
--- The rack's long-gun prompts would do nothing for a player who isn't a tester.
-local function hideLoanerPrompts()
-	local function watch(racks: Instance)
-		for _, d in racks:GetDescendants() do
-			hideLoanerPrompt(d)
-		end
-		racks.DescendantAdded:Connect(hideLoanerPrompt) -- parts stream in later
-	end
-	local racks = Workspace:FindFirstChild("TestRacks")
-	if racks then
-		watch(racks)
-		return
-	end
-	local waiting: RBXScriptConnection
-	waiting = Workspace.ChildAdded:Connect(function(child)
-		if child.Name == "TestRacks" then
-			waiting:Disconnect()
-			watch(child)
-		end
-	end)
 end
 
 -- Taking and putting back -------------------------------------------------------
@@ -695,8 +671,11 @@ function TestKitController.start()
 		end
 	end)
 	localPlayer:GetAttributeChangedSignal("RackLongGun"):Connect(relabelPrompts)
-	if not isTester() then
-		hideLoanerPrompts()
+	if not Tester.is(localPlayer) then
+		for _, instance in CollectionService:GetTagged(Tester.TAG) do
+			hideTesterPrompt(instance)
+		end
+		CollectionService:GetInstanceAddedSignal(Tester.TAG):Connect(hideTesterPrompt) -- streamed in later
 	end
 
 	UserInputService.InputBegan:Connect(function(input, processed)

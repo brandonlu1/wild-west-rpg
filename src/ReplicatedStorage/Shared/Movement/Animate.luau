@@ -442,7 +442,7 @@ function Animate.step(rig: any, now: number, deltaTime: number)
 	local armed = character:GetAttribute("Armed") == true and (queuedAt == nil or now >= queuedAt)
 	local fireAt = character:GetAttribute("FireAt") :: number?
 	local reloadAt = character:GetAttribute("ReloadAt") :: number?
-	local reloading = armed and Gun.isReloading(character, now)
+	local reloading = armed and reloadAt ~= nil and now - reloadAt < Gun.of(character).reloadSeconds
 	local burstAt = character:GetAttribute("BurstAt") :: number?
 	local bursting = armed and burstAt ~= nil and now - burstAt < Config.BurstFire.seconds
 	local gunUp = armed

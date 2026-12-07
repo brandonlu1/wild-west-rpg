@@ -41,26 +41,17 @@ local function inWindow(state: State, rules: Rules, now: number): boolean
 	return started ~= nil and now - started <= rules.seconds + Cadence.LATE
 end
 
--- Whether a shot at `now` may go, and why not.
-function Cadence.allows(state: State, rules: Rules, now: number, signature: boolean): (boolean, string?)
+-- Whether a shot at `now` may go.
+function Cadence.allows(state: State, rules: Rules, now: number, signature: boolean): boolean
 	if not signature then
 		local last = state.lastShot
-		if last ~= nil and now - last < rules.gap then
-			return false, "too soon"
-		end
-		return true, nil
+		return last == nil or now - last >= rules.gap
 	end
 	if inWindow(state, rules, now) then
-		if state.signatureShots >= rules.shots then
-			return false, "signature spent"
-		end
-		return true, nil
+		return state.signatureShots < rules.shots
 	end
 	local started = state.signatureStarted
-	if started ~= nil and now - started < rules.cooldown - Cadence.LATE then
-		return false, "cooldown"
-	end
-	return true, nil
+	return started == nil or now - started >= rules.cooldown - Cadence.LATE
 end
 
 -- Keeps a shot that was taken at `now`.

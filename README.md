@@ -1158,9 +1158,11 @@ Props are the reel's boxes (`Shared/Util/BoxProp`). The rifle and the
 shotgun are the exception: they are real long guns, so their prompt reads
 "Carry" and makes that gun your key 2 (the server sets the Player's
 `RackLongGun`, which outlives a respawn; the same prompt again puts it
-back). They are loaners: lent only in Studio or to the game's owner, and
-marked `LongLoaner` on the character. Their rack panel and its extra clips (SteadyAim, PointBlank and the
-rest) are no longer reachable from the rack.
+back). They are loaners: lent only in Studio or to the game's owner
+(`Shared/Util/Tester`, whose tag hides their prompts from everyone else),
+and marked `LongLoaner` on the character. Their rack panel and its extra
+clips (SteadyAim, PointBlank and the rest) are no longer reachable from the
+rack.
 
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the

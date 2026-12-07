@@ -63,7 +63,7 @@ return function(t)
 		local taken = 0
 		for i = 1, count do
 			local now = from + i * WIDE
-			if Loadout.take(book, slot, 1, false, now, now) then
+			if Loadout.take(book, slot, 1, false, now) then
 				taken += 1
 			end
 		end
@@ -127,9 +127,9 @@ return function(t)
 		local character, book = armed(STARTER, nil)
 		expect.equal(character:GetAttribute("Sidearm"), STARTER)
 		expect.equal(character:GetAttribute("LongGun"), nil)
-		expect.falsy(Loadout.take(book, book.long, 1, false, 1, 1))
-		expect.falsy(Loadout.take(book, book.long, 1, true, 2, 2))
-		expect.truthy(Loadout.take(book, book.pistol, 1, false, 3, 3))
+		expect.falsy(Loadout.take(book, book.long, 1, false, 1))
+		expect.falsy(Loadout.take(book, book.long, 1, true, 2))
+		expect.truthy(Loadout.take(book, book.pistol, 1, false, 3))
 	end)
 
 	-- Swaps ------------------------------------------------------------------
@@ -214,7 +214,7 @@ return function(t)
 
 		Loadout.apply(character, book, loadout(STARTER, nil), 300)
 		expect.equal(character:GetAttribute("LongGun"), nil)
-		expect.falsy(Loadout.take(book, book.long, 1, false, 400, 400))
+		expect.falsy(Loadout.take(book, book.long, 1, false, 400))
 	end)
 
 	t.test("the same guns again change nothing mid-fight", function()
@@ -236,12 +236,12 @@ return function(t)
 		local _, book = armed(STARTER, RIFLE)
 		local gap = Loadout.rules(STARTER).gap
 		expect.truthy(gap >= Loadout.MIN_GAP)
-		expect.truthy(Loadout.take(book, book.pistol, 1, false, 1, 1))
-		expect.falsy(Loadout.take(book, book.pistol, 1, false, 1 + gap - 0.01, 1 + gap - 0.01))
-		expect.truthy(Loadout.take(book, book.pistol, 1, false, 1 + gap, 1 + gap))
+		expect.truthy(Loadout.take(book, book.pistol, 1, false, 1))
+		expect.falsy(Loadout.take(book, book.pistol, 1, false, 1 + gap - 0.01))
+		expect.truthy(Loadout.take(book, book.pistol, 1, false, 1 + gap))
 		-- The other slot too: never two shots closer than MIN_GAP.
 		local now = 1 + gap + Loadout.MIN_GAP / 2
-		expect.falsy(Loadout.take(book, book.long, 1, false, now, now))
+		expect.falsy(Loadout.take(book, book.long, 1, false, now))
 	end)
 
 	t.test("Burst Fire: its shots fit its window, as many as it fires, then the cooldown", function()
@@ -249,15 +249,15 @@ return function(t)
 		local burst = Config.BurstFire
 		local start = 10
 		for _, at in burst.shotsAt do
-			expect.truthy(Loadout.take(book, book.pistol, 1, true, start + at, start + at))
+			expect.truthy(Loadout.take(book, book.pistol, 1, true, start + at))
 		end
 		local last = start + burst.shotsAt[#burst.shotsAt]
-		expect.falsy(Loadout.take(book, book.pistol, 1, true, last + 0.2, last + 0.2)) -- spent
+		expect.falsy(Loadout.take(book, book.pistol, 1, true, last + 0.2)) -- spent
 		local after = start + burst.shotsAt[1] + burst.seconds + Cadence.LATE + 0.1
 		expect.truthy(after < start + burst.cooldown - Cadence.LATE)
-		expect.falsy(Loadout.take(book, book.pistol, 1, true, after, after)) -- cooling down
+		expect.falsy(Loadout.take(book, book.pistol, 1, true, after)) -- cooling down
 		local ready = start + burst.shotsAt[1] + burst.cooldown
-		expect.truthy(Loadout.take(book, book.pistol, 1, true, ready, ready))
+		expect.truthy(Loadout.take(book, book.pistol, 1, true, ready))
 	end)
 
 	t.test("a long gun's signature takes its own clip's shots and cooldown", function()
@@ -273,11 +273,11 @@ return function(t)
 		local _, book = armed(STARTER, nil)
 		local mag = Loadout.magazine(book.pistol) :: Ledger.Mag
 		mag.rounds = 0
-		expect.falsy(Loadout.take(book, book.pistol, 1, true, 1, 1)) -- empty
+		expect.falsy(Loadout.take(book, book.pistol, 1, true, 1)) -- empty
 		expect.equal(book.pistol.cadence.signatureStarted, nil)
 		expect.equal(book.lastShot, nil)
 		mag.rounds = 1
-		expect.truthy(Loadout.take(book, book.pistol, 1, true, 1.2, 1.2))
+		expect.truthy(Loadout.take(book, book.pistol, 1, true, 1.2))
 	end)
 
 	t.test("a shelf keeps each gun's magazine by key", function()

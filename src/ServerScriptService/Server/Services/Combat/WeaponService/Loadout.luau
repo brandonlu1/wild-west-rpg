@@ -1,40 +1,34 @@
 --!strict
 --[[
-	Loadout: the guns a player may fire, from what they wear, and how a
-	change reaches their character (a private part of WeaponService).
+	Loadout: the guns a player may fire, from what they wear, and the gate
+	every shot goes through (a private part of WeaponService).
 
-	  resolve  the worn items (Inventory.worn) and the test rack's pick ->
+	  resolve  the worn items (Inventory.worn) and the test rack's loaner ->
 	           { sidearm, long?, loaner }:
 	    sidearm  the worn Sidearm's gun when it is a pistol (Movement.Gun.spec),
 	             else Gun.STARTER: nobody is ever without a pistol
-	    long     the test rack's loaner when there is one (loaner = true; the
-	             rack lends only to testers, TestRack), else the worn
-	             LongGun's gun when it is a long gun, else none
-	  apply    puts a loadout on the character for the simulation ("Sidearm",
-	           "LongGun", and "LongLoaner" while the long gun is a loaner) and
-	           moves the server's magazines. A gun that changes while it is
-	           out goes away at once (no clip: it is a swap), a reload of it
-	           is cut short, and the gun coming in has the rounds it was left
-	           with this life (full if new), so swapping never skips a reload.
-
-	  take     the gate every shot goes through: the slot holds a gun, any
-	           two shots of the player are MIN_GAP apart, the gun's timing
-	           (Cadence; a pistol's signature is Burst Fire) and its
-	           magazine (Ledger) allow it. Spends the rounds and records it.
+	    long     the rack's loaner when there is one (loaner = true), else the
+	             worn LongGun's gun when it is a long gun, else none
+	  apply    puts a loadout on the character (Movement Gun.carry,
+	           LongGun.carry; "LongLoaner" marks a loaner). A gun coming in has
+	           the rounds it was left with this life (full if new), so
+	           swapping never skips a reload.
+	  take     a shot: any two of the player's are MIN_GAP apart, and the
+	           gun's timing (Cadence) and magazine (Ledger) allow it. Spends
+	           the rounds and records it.
 
 	A Book is what the server counts for one character: per slot, the gun in
-	it, each gun's magazine (Ledger) and the shot timing (Cadence).
-	WeaponService opens a new one on every spawn.
+	it, each gun's magazine and the shot timing. WeaponService opens a new
+	one on every spawn.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage.Shared.Movement.Config)
 local Gun = require(ReplicatedStorage.Shared.Movement.Gun)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
-local Config = require(ReplicatedStorage.Shared.Movement.Config)
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local LongGun = require(ReplicatedStorage.Shared.Movement.LongGun)
-local Magazine = require(ReplicatedStorage.Shared.Movement.Magazine)
 local Cadence = require(script.Parent.Cadence)
 local Ledger = require(script.Parent.Ledger)
 
@@ -57,15 +51,8 @@ export type Slot = {
 export type Book = {
 	pistol: Slot,
 	long: Slot,
-	loaner: boolean,
-	lastShot: number?, -- os.clock() of the last shot taken from either slot
+	lastShot: number?, -- time() of the last shot taken from either slot
 }
-
--- The simulation's attributes for one slot (Shared.Movement Equip, Gun, LongGun).
-type Keys = { gun: string, out: string, outAt: string, aiming: string, magazine: Magazine.Keys }
-
-local PISTOL_KEYS: Keys = { gun = "Sidearm", out = "Armed", outAt = "ArmedAt", aiming = "Aiming", magazine = Magazine.PISTOL }
-local LONG_KEYS: Keys = { gun = "LongGun", out = "LongOut", outAt = "LongAt", aiming = "LongAiming", magazine = Magazine.LONG }
 
 -- The gun an item fires, or nil when it isn't a gun.
 local function gunOf(itemKey: string?): string?
@@ -89,7 +76,7 @@ end
 
 -- An empty book: no guns yet (apply puts them in).
 function Loadout.newBook(): Book
-	return { pistol = newSlot(), long = newSlot(), loaner = false, lastShot = nil }
+	return { pistol = newSlot(), long = newSlot(), lastShot = nil }
 end
 
 -- The magazine of the gun in `slot`, or nil when the slot is empty.
@@ -102,8 +89,8 @@ function Loadout.magazine(slot: Slot): Ledger.Mag?
 	return Ledger.forGun(slot.shelf, key, gun.holds, gun.reloadSeconds)
 end
 
--- Puts gun `key` in `slot` (see the header). `now` is time(), the simulation's clock.
-local function swap(character: Model, slot: Slot, keys: Keys, key: string?, now: number)
+-- Puts gun `key` in `slot` at `now` (time()); `carry` swaps it on the character.
+local function swap(character: Model, slot: Slot, key: string?, now: number, carry: (Model, any, number?) -> ())
 	if slot.gun == key then
 		return
 	end
@@ -113,68 +100,46 @@ local function swap(character: Model, slot: Slot, keys: Keys, key: string?, now:
 	if old and old.reloadStart ~= nil then
 		Ledger.reloadStopped(old, now)
 	end
-	character:SetAttribute(keys.magazine.reloadAt, nil)
-	if character:GetAttribute(keys.out) == true then
-		character:SetAttribute(keys.out, false)
-		character:SetAttribute(keys.outAt, nil)
-		character:SetAttribute(keys.aiming, false)
-	end
 	slot.gun = key
 	local mag = Loadout.magazine(slot)
-	-- The simulation reads a missing count as full.
-	character:SetAttribute(keys.magazine.loaded, if mag and mag.rounds < mag.holds then mag.rounds else nil)
-	character:SetAttribute(keys.gun, key)
+	carry(character, key, if mag and mag.rounds < mag.holds then mag.rounds else nil)
 end
 
 function Loadout.apply(character: Model, book: Book, loadout: Loadout, now: number)
-	swap(character, book.pistol, PISTOL_KEYS, loadout.sidearm, now)
-	swap(character, book.long, LONG_KEYS, loadout.long, now)
-	book.loaner = loadout.loaner
+	swap(character, book.pistol, loadout.sidearm, now, Gun.carry)
+	swap(character, book.long, loadout.long, now, LongGun.carry)
 	character:SetAttribute("LongLoaner", if loadout.loaner then true else nil)
 end
 
-local rulesByGun: { [string]: Cadence.Rules } = {}
-
 -- Gun `key`'s timing: a long gun's signature from its clips, a pistol's (Burst Fire) from Config.
 function Loadout.rules(key: string): Cadence.Rules
-	local rules = rulesByGun[key]
-	if rules then
-		return rules
-	end
 	local gap = Guns[key].minGap or Loadout.MIN_GAP
 	local long = LongGun.spec(key)
 	if long then
-		rules = {
+		return {
 			gap = gap,
 			seconds = long.signatureSeconds,
 			shots = math.max(1, #long.signatureShots),
 			cooldown = long.signatureCooldown,
 		}
-	else
-		-- With two pistols each press fires two shots closer together than a gun's gap.
-		if Config.Gun.secondShotAt then
-			gap = Loadout.MIN_GAP
-		end
-		local burst = Config.BurstFire
-		rules = { gap = gap, seconds = burst.seconds, shots = #burst.shotsAt, cooldown = burst.cooldown }
 	end
-	rulesByGun[key] = rules
-	return rules
+	-- With two pistols each press fires two shots closer together than a gun's gap.
+	if Config.Gun.secondShotAt then
+		gap = Loadout.MIN_GAP
+	end
+	local burst = Config.BurstFire
+	return { gap = gap, seconds = burst.seconds, shots = #burst.shotsAt, cooldown = burst.cooldown }
 end
 
--- A shot from `slot` costing `cost` rounds at `now` (os.clock) and `simNow`
--- (time(), the simulation's clock). Takes it when allowed; returns whether.
-function Loadout.take(book: Book, slot: Slot, cost: number, signature: boolean, now: number, simNow: number): boolean
-	local key = slot.gun
+-- A shot from `slot` costing `cost` rounds at `now` (time()). Takes it when
+-- allowed; returns whether.
+function Loadout.take(book: Book, slot: Slot, cost: number, signature: boolean, now: number): boolean
 	local mag = Loadout.magazine(slot)
-	if key == nil or mag == nil then
+	if mag == nil or (book.lastShot and now - book.lastShot < Loadout.MIN_GAP) then
 		return false
 	end
-	if book.lastShot and now - book.lastShot < Loadout.MIN_GAP then
-		return false
-	end
-	local rules = Loadout.rules(key)
-	if not Cadence.allows(slot.cadence, rules, now, signature) or not Ledger.spend(mag, simNow, cost) then
+	local rules = Loadout.rules(slot.gun :: string)
+	if not Cadence.allows(slot.cadence, rules, now, signature) or not Ledger.spend(mag, now, cost) then
 		return false
 	end
 	Cadence.record(slot.cadence, rules, now, signature)

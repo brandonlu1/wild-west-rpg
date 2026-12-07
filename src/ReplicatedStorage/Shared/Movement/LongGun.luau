@@ -199,6 +199,21 @@ function LongGun.spec(key: any): Spec?
 	return spec
 end
 
+-- The server swaps the long gun (nil: none), outside the simulation: one that
+-- is out goes away at once (no clip: it is a swap), a reload is cut short,
+-- and the new one holds `loaded` rounds (nil: full). The signature's
+-- cooldown carries over.
+function LongGun.carry(character: Model, key: string?, loaded: number?)
+	if character:GetAttribute("LongOut") == true then
+		character:SetAttribute("LongOut", false)
+		character:SetAttribute("LongAt", nil)
+		character:SetAttribute("LongAiming", false)
+	end
+	character:SetAttribute(Magazine.LONG.reloadAt, nil)
+	character:SetAttribute(Magazine.LONG.loaded, loaded)
+	character:SetAttribute("LongGun", key)
+end
+
 -- The long gun this character carries, or nil.
 function LongGun.of(character: Model): Spec?
 	return LongGun.spec(character:GetAttribute("LongGun"))

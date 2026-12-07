@@ -26,19 +26,20 @@
 
 	They are loaners, not owned: WeaponService marks them LongLoaner, and
 	the rack lends them only to testers (in Studio, or the game's owner), so
-	nobody else fires a gun they don't own. TestKitController hides their
-	prompts from everyone else.
+	nobody else fires a gun they don't own. Their prompts carry the
+	Tester.TAG, so everyone else's client hides them.
 
 	The racks stand on an arc around the spawn, the WeaponStand in the middle.
 	To take them out: set ENABLED to false.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
+local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 
 local TestRack = {}
@@ -142,6 +143,9 @@ local function prompt(item, at: CFrame, parent: Instance)
 	p.MaxActivationDistance = 7
 	p.RequiresLineOfSight = false
 	p:SetAttribute("TestItem", item.id)
+	if LONG_GUNS[item.id] then
+		CollectionService:AddTag(p, Tester.TAG)
+	end
 	p.Parent = spot
 end
 
@@ -189,17 +193,12 @@ end
 
 function TestRack.init(_registry) end
 
--- Who the rack lends its long guns to (the same rule as DemoArena's).
-local function isTester(player: Player): boolean
-	return RunService:IsStudio() or player.UserId == game.CreatorId
-end
-
 -- A rack long gun: carry it (it becomes your key 2), or put it back if it
 -- is the one you already carry.
 local function onPrompt(prompt: ProximityPrompt, player: Player)
 	local id = prompt:GetAttribute("TestItem")
 	local key = if typeof(id) == "string" then LONG_GUNS[id] else nil
-	if key == nil or not prompt:IsDescendantOf(Workspace) or not isTester(player) then
+	if key == nil or not prompt:IsDescendantOf(Workspace) or not Tester.is(player) then
 		return
 	end
 	local character = player.Character

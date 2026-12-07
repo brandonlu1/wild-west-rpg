@@ -67,6 +67,20 @@ function Gun.of(character: Model): Guns.Gun
 	return Gun.spec(character:GetAttribute("Sidearm")) or starterGun
 end
 
+-- The server swaps the pistol, outside the simulation: drawn pistols go away
+-- at once (no clip: it is a swap), a reload is cut short, and the new one
+-- holds `loaded` rounds (nil: full). Burst Fire's cooldown carries over.
+function Gun.carry(character: Model, key: string, loaded: number?)
+	if character:GetAttribute("Armed") == true then
+		character:SetAttribute("Armed", false)
+		character:SetAttribute("ArmedAt", nil)
+		character:SetAttribute("Aiming", false)
+	end
+	character:SetAttribute(Magazine.PISTOL.reloadAt, nil)
+	character:SetAttribute(Magazine.PISTOL.loaded, loaded)
+	character:SetAttribute("Sidearm", key)
+end
+
 -- The least time between two presses that fire. Config.Gun.shotInterval
 -- fits the shot clip, so a gun's own rate can only slow it.
 function Gun.shotInterval(gun: Guns.Gun): number

@@ -116,18 +116,16 @@ local function shoot(character: Model, propName: string, raised: boolean, burst:
 		table.insert(skip, effects)
 	end
 	params.FilterDescendantsInstances = skip
-	local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
-	local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
 
 	-- From the pistol's own muzzle, so the tracer leaves the gun you see.
 	local prop = character:FindFirstChild(propName)
 	local handle = prop and prop:IsA("Model") and prop.PrimaryPart
-	local muzzle = if handle and raised
-		then (handle.CFrame * BARREL_TIP).Position
-		else root.CFrame:PointToWorldSpace(Ballistics.MUZZLE)
-	if (aimPoint - muzzle):Dot(direction) < Ballistics.POINT_BLANK then
-		muzzle = aimPoint - direction * Ballistics.POINT_BLANK
-	end
+	local aimPoint, muzzle = Ballistics.aimFrom(
+		origin,
+		direction,
+		if handle and raised then (handle.CFrame * BARREL_TIP).Position else root.CFrame:PointToWorldSpace(Ballistics.MUZZLE),
+		params
+	)
 	local velocity = Ballistics.launch(muzzle, aimPoint, gun.bulletSpeed, gun.bulletDrop)
 
 	controllers.EffectsHud.bullet(muzzle, velocity, gun.bulletDrop, Ballistics.life(gun), character, gun.weight)
@@ -189,12 +187,7 @@ local function shootLong(character: Model, spec: any, signature: boolean, raised
 	for _ = 1, count do
 		local direction = Ballistics.spread(look, spread, rng:NextNumber(), rng:NextNumber())
 		table.insert(directions, direction)
-		local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
-		local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
-		local from = muzzle
-		if (aimPoint - from):Dot(direction) < Ballistics.POINT_BLANK then
-			from = aimPoint - direction * Ballistics.POINT_BLANK
-		end
+		local aimPoint, from = Ballistics.aimFrom(origin, direction, muzzle, params)
 		local velocity = Ballistics.launch(from, aimPoint, gun.bulletSpeed, gun.bulletDrop)
 		firstVelocity = firstVelocity or velocity
 		controllers.EffectsHud.bullet(from, velocity, gun.bulletDrop, Ballistics.life(gun), character, weight)

@@ -19,38 +19,13 @@
 	The server never takes a hit or a gun from the client: only where it was
 	aiming. The client's own spread is trusted for now (it picks the direction).
 
-	Which guns (Loadout). The pistol and the long gun a player fires are the
-	ones they wear: the Inventory's worn Sidearm and LongGun, read through its
-	API whenever the inventory changes and on every spawn. An empty Sidearm
-	slot carries the starter Peacekeeper (Movement.Gun.STARTER); an empty
-	LongGun slot, none. The test rack's rifle and shotgun are loaners
-	(TestRack lends them to testers only): one wins over the worn long gun and
-	is marked LongLoaner on the character. The keys go on the character
-	("Sidearm", "LongGun") for the simulation (Shared.Movement Gun, LongGun),
-	and every shot is checked against the server's own book, never anything
-	the client sends. Each gun's numbers (damage, bullet, magazine, reload,
-	rate, spread, muzzle) are its row in Tables.Guns.
-
-	Swapping. A gun that changes while it is out goes away at once (no clip:
-	it is a swap) and a reload of it is cut short. Each gun keeps its own
-	rounds for the character's life, so swapping back never skips a reload;
-	a gun not yet fired this life starts full. Dying starts everything full.
-
-	Ammo. The simulation (Movement.Gun, LongGun) predicts each magazine on
-	both sides: shots spend rounds, an empty gun reloads by itself, R
-	reloads early. The server checks every shot against its own count (the
-	private Ledger, one per gun), refilled only when the server's own
-	simulation ran a reload (its ReloadAt / LongReloadAt). A shot is turned
-	away when the magazine is empty, during a reload, or while the shooter
-	is stunned (StatusEffects.isStunned). A signature's shot spends the gun's
-	`signature.rounds`.
-
-	Timing (Loadout.take, Cadence per slot). Any two shots of one player are
-	Loadout.MIN_GAP apart. A normal shot comes no sooner than its gun's
-	`minGap` after the slot's last. A signature's shots fit inside its
-	window, no more than it fires, and a new one waits out its cooldown: the
-	long gun's from its clips and row, the pistol's Burst Fire from
-	Config.BurstFire (its shots come flagged as the signature).
+	Which guns: the ones the player wears (Inventory.worn, read on every
+	inventory change and spawn), or a tester's rack loaner; see Loadout. Each
+	gun's numbers are its Tables.Guns row. Every shot is checked against the
+	server's own book, never anything the client sends: its timing
+	(Cadence), its magazine (Ledger, refilled only when the server's own
+	simulation ran a reload) and no shots while stunned. Burst Fire's shots
+	come flagged as the pistol's signature.
 
 	Long guns (key 2). A long-gun shot is FireRequest(origin, look, pellets,
 	signature?): the crosshair's ray and the direction of each pellet.
@@ -67,12 +42,12 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 
 local Ballistics = require(ReplicatedStorage.Shared.Combat.Ballistics)
 local Guns = require(ReplicatedStorage.Shared.Tables.Guns)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 local Ledger = require(script.Ledger)
 local Loadout = require(script.Loadout)
 
@@ -107,36 +82,40 @@ local function aimParams(character: Model): RaycastParams
 	return params
 end
 
--- The point `direction` from `origin` lands on, and where its bullet starts:
--- the muzzle, or just in front of a target closer than that (point blank).
-local function aimFrom(origin: Vector3, direction: Vector3, muzzle: Vector3, params: RaycastParams): (Vector3, Vector3)
-	local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
-	local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
-	local from = muzzle
-	if (aimPoint - from):Dot(direction) < Ballistics.POINT_BLANK then
-		from = aimPoint - direction * Ballistics.POINT_BLANK
+-- The gun's muzzle in the world (Tables.Guns `muzzle`, in the shooter's root space).
+local function muzzleOf(root: BasePart, gun: any): Vector3
+	return root.CFrame:PointToWorldSpace(gun.muzzle or Ballistics.MUZZLE)
+end
+
+-- Flies a bullet of `fired` (a Tables.Guns row) from `muzzle` along each of
+-- `directions`; returns where the first started and every velocity.
+local function fly(player: Player, character: Model, fired: any, origin: Vector3, directions: { Vector3 }, muzzle: Vector3): (Vector3, { Vector3 })
+	local params = aimParams(character)
+	local first = muzzle
+	local velocities = {}
+	for i, direction in directions do
+		local aimPoint, from = Ballistics.aimFrom(origin, direction, muzzle, params)
+		local velocity = Ballistics.launch(from, aimPoint, fired.bulletSpeed, fired.bulletDrop)
+		services.Projectiles.fire({ shooter = player, origin = from, velocity = velocity, gun = fired })
+		velocities[i] = velocity
+		if i == 1 then
+			first = from
+		end
 	end
-	return aimPoint, from
+	return first, velocities
 end
 
 -- One pistol shot (a Burst Fire one when `burst`).
 local function onPistolFire(player: Player, book: Loadout.Book, character: Model, root: BasePart, origin: Vector3, direction: Vector3, burst: boolean)
-	local key = book.pistol.gun
-	if key == nil or not Movement.Equip.isArmed(character) then
+	if not Movement.Equip.isArmed(character) or not Loadout.take(book, book.pistol, 1, burst, time()) then
 		return
 	end
-	if not Loadout.take(book, book.pistol, 1, burst, os.clock(), time()) then
-		return
-	end
-	local gun = Guns[key]
-	local aimPoint, from = aimFrom(origin, direction, root.CFrame:PointToWorldSpace(gun.muzzle or Ballistics.MUZZLE), aimParams(character))
-	local velocity = Ballistics.launch(from, aimPoint, gun.bulletSpeed, gun.bulletDrop)
-
-	services.Projectiles.fire({ shooter = player, origin = from, velocity = velocity, gun = gun })
+	local gun = Guns[book.pistol.gun :: string]
+	local from, velocities = fly(player, character, gun, origin, { direction }, muzzleOf(root, gun))
 	Net.toAllExcept("Results", player, {
 		kind = "shot",
 		origin = from,
-		velocity = velocity,
+		velocity = velocities[1],
 		drop = gun.bulletDrop,
 		life = Ballistics.life(gun),
 		shooter = player.UserId,
@@ -172,7 +151,7 @@ local function onLongFire(
 		end
 		directions[i] = d.Unit
 	end
-	if not Loadout.take(book, book.long, if signature then spec.signatureRounds else 1, signature, os.clock(), time()) then
+	if not Loadout.take(book, book.long, if signature then spec.signatureRounds else 1, signature, time()) then
 		return
 	end
 
@@ -183,15 +162,8 @@ local function onLongFire(
 		fired.weight = gun.signature.weight
 	end
 
-	local params = aimParams(character)
-	local barrel = root.CFrame:PointToWorldSpace(gun.muzzle or Ballistics.MUZZLE)
-	local velocities = {}
-	for _, direction in directions do
-		local aimPoint, from = aimFrom(origin, direction, barrel, params)
-		local velocity = Ballistics.launch(from, aimPoint, gun.bulletSpeed, gun.bulletDrop)
-		services.Projectiles.fire({ shooter = player, origin = from, velocity = velocity, gun = fired })
-		table.insert(velocities, velocity)
-	end
+	local barrel = muzzleOf(root, gun)
+	local _, velocities = fly(player, character, fired, origin, directions, barrel)
 	local size = if gun.class == "Shotgun" then 1.5 else 1
 	if signature and count > spec.pellets then
 		size *= 1.35
@@ -237,7 +209,7 @@ local function refresh(player: Player)
 	local loadout = Loadout.resolve(
 		services.Inventory.worn(player, "Sidearm"),
 		services.Inventory.worn(player, "LongGun"),
-		player:GetAttribute("RackLongGun")
+		if Tester.is(player) then player:GetAttribute("RackLongGun") else nil
 	)
 	Loadout.apply(entry.character, entry.book, loadout, time())
 end

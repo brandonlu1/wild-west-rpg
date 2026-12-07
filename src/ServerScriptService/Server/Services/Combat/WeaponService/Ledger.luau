@@ -17,9 +17,8 @@
 	server's step has said so) is taken on credit against the refill. Credit
 	from a reload that is then cut short stays spent.
 
-	A Shelf keeps each gun's magazine for one character's life, by gun key,
-	so a gun swapped back in has the rounds it left with: swapping never
-	skips a reload.
+	A Shelf keeps each gun's magazine for one character's life, by gun key
+	(Loadout swaps between them).
 ]]
 
 local Ledger = {}
