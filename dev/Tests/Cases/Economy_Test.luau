@@ -349,4 +349,44 @@ return function(t)
 			end
 		end
 	end)
+
+	-- Bag space grows with the bag you buy (the user's design).
+	t.test("the General Store sells the bags at their own levels", function()
+		local Vendor = Economy.Vendor
+		for _, key in { "PossiblesBag", "Haversack", "TooledSatchel" } do
+			local need = Items[key].level or 1
+			if not Vendor.buyItem("GeneralStore", key, facts(need, 99999, 1)) then
+				error(`{key} isn't for sale at its own level`)
+			end
+			if need > 1 then
+				expect.equal(select(2, Vendor.buyItem("GeneralStore", key, facts(need - 1, 99999, 1))), "level")
+			end
+		end
+	end)
+
+	t.test("a bag bought at the counter is worn and adds its space", function()
+		local Inventory = require(Shared.Inventory)
+		local Model = Inventory.Model
+		local n = 0
+		local function newId()
+			n += 1
+			return "s" .. n
+		end
+		local level = Items.Haversack.level
+		local listed
+		for _, row in Vendors.GeneralStore.sells :: { any } do
+			listed = if row.item == "Haversack" then row.price else listed
+		end
+		local data = Model.new()
+		local price = Economy.Vendor.buyItem("GeneralStore", "Haversack", facts(level, listed, Model.roomFor(data, "Haversack")))
+		expect.equal(price, listed)
+		local bought = Model.grant(data, "Haversack", 1, "shop:GeneralStore", 0, newId) -- as the counter grants it
+		expect.equal(bought.placed, 1)
+		local before = Model.capacity(data)
+		expect.truthy(Model.equip(data, bought.ids[1], level))
+		expect.equal(Model.capacity(data), before + Items.Haversack.space)
+		local satchel = Model.grant(data, "TooledSatchel", 1, "x", 0, newId)
+		local _, err = Model.equip(data, satchel.ids[1], Items.TooledSatchel.level - 1)
+		expect.equal(err, "level")
+	end)
 end
