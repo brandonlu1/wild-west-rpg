@@ -27,8 +27,8 @@
 	Status effects (Shared.Util.NpcStatus): stunned, he holds still and the
 	move under way ends (a leap drops where it is, no more of its hits land);
 	slowed, he walks slower and his moves come further apart (each move
-	keeps its own speed). The change-over
-	between the halves runs on: he is untargetable then, so effects drop.
+	keeps its own speed). The change-over between the halves runs on: he is
+	untargetable then, so effects drop.
 
 	Fight v3 (2026-12-03): cover and distance stop being safe. Hidden from
 	him, he walks round the rock to see you (flankGoal) and picks the moves
@@ -2822,7 +2822,7 @@ function Fight.start()
 		if npc == nil or npc.state == "gone" or npc.model.Parent == nil then
 			return
 		end
-		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, npc.push)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
 		if landed then
 			interrupt(npc, now)
 		end

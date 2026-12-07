@@ -33,6 +33,7 @@
 ]]
 
 local Config = require(script.Parent.Config)
+local Stun = require(script.Parent.Stun)
 
 local Momentum = {}
 
@@ -88,7 +89,7 @@ function Momentum.step(rig: any, dt: number, carried: Vector3?): Vector3?
 	if carried then
 		-- Another move has the body. Whatever follows starts from its speed.
 		pace = math.min(carried.Magnitude, M.maxCarry)
-	elseif character:GetAttribute("Stunned") == true then
+	elseif Stun.isOn(character) then
 		pace = 0
 	else
 		local speed, heading = Momentum.travel(rig)

@@ -658,7 +658,7 @@ function Snakes.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, nil)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
 			if landed then
 				setState(npc, "roam", now) -- a strike under way stops (its hit never lands)
 			end

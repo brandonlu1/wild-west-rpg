@@ -95,7 +95,6 @@ type Npc = {
 	hit: { [Player]: boolean }, -- who the move under way has hurt
 	walking: boolean,
 	status: NpcStatus.State, -- how it obeys a stun or slow
-	driven: boolean, -- drive() set this frame's speed: a special move keeps its own
 	-- the move under way
 	swung: boolean,
 	shotCount: number,
@@ -411,7 +410,6 @@ end
 -- velocity going the same way, so devices see it travel, not hop (as
 -- SnakeBoss's charge: left to the Humanoid it went nowhere).
 local function drive(npc: Npc, position: Vector3, dir: Vector3, velocity: Vector3)
-	npc.driven = true
 	npc.root.CFrame = CFrame.lookAt(position, position + dir)
 	NpcTurn.snap(npc.root)
 	npc.humanoid.WalkSpeed = math.max(flat(velocity).Magnitude, 1)
@@ -598,7 +596,7 @@ local function think(npc: Npc, now: number)
 		return
 	end
 	if npc.enraged and npc.armed and npc.lastMove == "rage" then
-		startMove(npc, "hurl", now) -- a stun cut the roar short after its blast: phase two still opens with the throw
+		startMove(npc, "hurl", now) -- a stun cut the rage after its blast: phase two still opens with the throw
 		return
 	end
 
@@ -1394,7 +1392,6 @@ local function build()
 		hit = {},
 		walking = false,
 		status = NpcStatus.new(),
-		driven = false,
 		swung = false,
 		shotCount = 0,
 		shotsFired = 0,
@@ -1545,7 +1542,7 @@ function Fight.start()
 		if npc == nil or npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 			return
 		end
-		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, nil)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
 		if landed then
 			interrupt(npc, now)
 		end
@@ -1556,9 +1553,8 @@ function Fight.start()
 			end
 			frame(npc, now, dt)
 		end
-		if npc.driven then
-			npc.driven = false
-		else
+		-- Only its walk is slowed: driven moves (rolls, leaps) keep their speed.
+		if stunned or npc.state == "walk" then
 			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 		end
 		placeBoxes(npc, now)

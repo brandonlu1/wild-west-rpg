@@ -2205,7 +2205,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		local steer = npc.steer
 		if npc.goal and steer then
-			-- Slowed, scaled here, not on the Humanoid: slither turns slower with it (its turning circle kept) and the Sidewinder keeps its speed.
+			-- Slowed here, not on the Humanoid: slither keeps its turning circle.
 			slither(npc, steer, npc.walkSpeed * NpcStatus.speedScale(npc.model), dt)
 		else
 			npc.humanoid:MoveTo(npc.root.Position)
@@ -2269,7 +2269,7 @@ local function interrupt(npc: Npc, now: number)
 		npc.root.AssemblyLinearVelocity = Vector3.zero -- a rush or the dive stops; in the air it falls
 		endMove(npc, now)
 	end
-	npc.humanoid:MoveTo(npc.root.Position) -- its WalkSpeed isn't zeroed (slither scales the roam's), and setState("roam") keeps the goal
+	npc.humanoid:MoveTo(npc.root.Position) -- setState("roam") keeps the goal, and its WalkSpeed isn't zeroed
 	-- The sidearm's stream ends as when the tail is taken (it would fire the rounds it missed at once after).
 	npc.sideFrom, npc.sideAt = nil, nil
 	npc.model:SetAttribute("SideAt", nil)
@@ -2589,7 +2589,7 @@ function Fight.start()
 		if npc == nil or npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 			return
 		end
-		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, nil)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
 		if landed then
 			interrupt(npc, now)
 		end

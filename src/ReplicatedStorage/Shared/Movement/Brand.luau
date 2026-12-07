@@ -232,19 +232,16 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 		character:SetAttribute("BrandHeld", held)
 	end
 
-	-- Stunned: the press waits for the stun to end (Stun.press).
-	local stunned = Stun.isOn(character)
-	local pressed = Stun.press(character, "BrandBuffered", held and not wasHeld, stunned)
-
 	local brand = Brand.of(character)
 	if brand == nil then
 		return nil
 	end
 
+	-- Stunned: the press waits for the stun to end.
+	local pressed = Stun.press(character, "BrandBuffered", held and not wasHeld, Stun.isOn(character))
 	if
 		pressed
 		and not blocked
-		and not stunned
 		and Brand.cooldownLeft(character, now) <= 0
 		and not BLOCKED[humanoid:GetState()]
 	then

@@ -548,6 +548,7 @@ local function interrupt(npc: Npc, now: number)
 		npc.model:SetAttribute("RollStart", nil) -- or Animate tumbles it on the spot
 	end
 	npc.rollUntil = now
+	npc.push.Enabled = false
 	if npc.branding then
 		cutBrand(npc)
 	end
@@ -710,7 +711,7 @@ function Gunslingers.start()
 			if npc.down or npc.model.Parent == nil then
 				continue
 			end
-			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, npc.push)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
 			if landed then
 				interrupt(npc, now)
 			end

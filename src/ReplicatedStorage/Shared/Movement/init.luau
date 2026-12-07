@@ -10,14 +10,13 @@
 	  Client  steps only the local player's character (prediction)
 
 	Each step first reads a stun (Stun: no jumping, and below no new move
-	or draw; a dash or roll under way finishes), then runs Sprint.step (is the
-	sprint input held), Knock.step (a hit
-	that throws the character: it beats every move but the Brand and blocks
-	new ones while it lasts), Crouch.step (a
-	slide if moving fast, a crouch otherwise), then Roll.step and Dash.step
-	(each may ask for a push; the roll wins and blocks the dash, the dash
-	blocks the roll, and a slide blocks both), then Brand.step (the ultimate,
-	Q: it beats every other push and blocks the rest while it lasts, and its
+	or draw; a dash or roll under way finishes), then runs Sprint.step (is
+	the sprint input held), Knock.step (a hit that throws the character: it
+	beats every move but the Brand and blocks new ones while it lasts),
+	Crouch.step (a slide if moving fast, a crouch otherwise), then Roll.step
+	and Dash.step (each may ask for a push; the roll wins and blocks the
+	dash, the dash blocks the roll, and a slide blocks both), then Brand.step
+	(the ultimate, Q: it beats every other push and blocks the rest while it lasts, and its
 	push also holds the body up in the air), then Momentum.step (the ground
 	speed climbs and falls over a moment, and letting go coasts to a stop on
 	the push), sets the one shared push, runs Equip.step (bare hands, the

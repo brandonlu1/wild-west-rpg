@@ -193,6 +193,9 @@ local function setState(npc: Npc, state: string, now: number)
 		-- the push lets go, or it would slide on forever)
 		npc.push.Enabled = false
 		npc.skid = nil
+		npc.landing = nil
+		npc.jawsAt = nil
+		npc.model:SetAttribute("PounceTo", nil)
 	end
 	npc.state = state
 	npc.stateAt = now
@@ -657,10 +660,6 @@ local function frame(npc: Npc, now: number, dt: number)
 			end
 		end
 		if t >= p.done then
-			npc.landing = nil
-			npc.skid = nil
-			npc.jawsAt = nil
-			npc.model:SetAttribute("PounceTo", nil)
 			setState(npc, "roam", now)
 			backOff(npc, now)
 		end
@@ -703,11 +702,6 @@ end
 
 -- A stun lands: the move under way stops and no hit of it lands.
 local function interrupt(npc: Npc, now: number)
-	if npc.state == "pounce" then
-		npc.landing = nil
-		npc.jawsAt = nil
-		npc.model:SetAttribute("PounceTo", nil)
-	end
 	if npc.mode == "dart" then
 		-- (a dart left on would keep the rest of the pack waiting its turn)
 		setMode(npc, if npc.kind.style == "coyote" then "circle" else "hold")
@@ -910,7 +904,7 @@ function Canines.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, npc.push)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
 			if landed then
 				interrupt(npc, now)
 			end

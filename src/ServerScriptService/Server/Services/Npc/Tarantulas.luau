@@ -364,6 +364,13 @@ local function goOpen(npc: Npc, now: number)
 	setState(npc, "roam", now)
 end
 
+-- Out of the ground or off a player: its time in the open starts afresh.
+local function openAnew(npc: Npc, now: number)
+	npc.openSince = now
+	npc.openHealth = npc.record.health
+	goOpen(npc, now)
+end
+
 -- Leaps -------------------------------------------------------------------
 
 -- Off it goes from `from` to `to` (ground points), now. `face`: the way it
@@ -675,9 +682,7 @@ local function frame(npc: Npc, now: number, dt: number)
 				return
 			end
 		elseif npc.landedAt and now >= npc.landedAt + B.done then
-			npc.openSince = now
-			npc.openHealth = npc.record.health
-			goOpen(npc, now)
+			openAnew(npc, now)
 		end
 	elseif state == "pounce" then
 		local P = kind.pounce
@@ -730,9 +735,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		elseif npc.landedAt then
 			local rest = if state == "flip" then kind.flip.done else kind.hop.done
 			if now >= npc.landedAt + rest then
-				npc.openSince = now
-				npc.openHealth = npc.record.health
-				goOpen(npc, now)
+				openAnew(npc, now)
 			end
 		end
 	elseif state == "dive" then
@@ -766,9 +769,7 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif state == "emerge" then
 		if t >= kind.emerge then
 			land(npc, Tarantula.emergeBase(npc.hole.position, npc.facing, kind).Position, npc.facing)
-			npc.openSince = now
-			npc.openHealth = npc.record.health
-			goOpen(npc, now)
+			openAnew(npc, now)
 		end
 	end
 end
@@ -787,10 +788,10 @@ local function interrupt(npc: Npc, now: number)
 		land(npc, Tarantula.base(npc.root.CFrame, npc.kind).Position, flatUnit(npc.root.CFrame.LookVector, npc.facing))
 	end
 	if OPENS_ANEW[state] then
-		npc.openSince = now
-		npc.openHealth = npc.record.health
+		openAnew(npc, now)
+	else
+		goOpen(npc, now) -- lets go of a cling (and its Slow) and clears a leap's attributes
 	end
-	goOpen(npc, now) -- lets go of a cling (and its Slow) and clears a leap's attributes
 end
 
 -- Spawning ----------------------------------------------------------------
@@ -982,7 +983,7 @@ function Tarantulas.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, nil)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
 			if landed then
 				interrupt(npc, now)
 			end
