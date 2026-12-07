@@ -170,4 +170,35 @@ return function(t)
 		expect.equal(heard, 0)
 		cleanup()
 	end)
+
+	-- Damage shares (the Loot service's) ---------------------------------------
+
+	t.test("a kill reports what each killer dealt, an overkill only what was left", function()
+		local record, kills, cleanup = creature({ type = "Coyote", name = "Share Coyote" })
+		hit(record, alice, 40)
+		Entities.heal(record) -- a full heal starts the fight, and the shares, over
+		hit(record, alice, 30)
+		hit(record, bob, 500)
+		hit(record, bob, 50) -- dead already: no second kill
+		task.wait()
+		expect.equal(#kills, 1)
+		expect.equal(kills[1].damage[alice], 30)
+		expect.equal(kills[1].damage[bob], 70)
+		expect.equal(kills[1].fightHealth, 100)
+		cleanup()
+	end)
+
+	t.test("a fight in two phases measures shares against both pools", function()
+		local record, kills, cleanup = creature({ type = "Judge", name = "Share Judge", maxHealth = 300 })
+		hit(record, alice, 100)
+		record.maxHealth = 500 -- the second half, as the Judge sets it
+		Entities.restore(record, true)
+		Entities.setMaxHealth(record, 600) -- and a boss that grows with the group
+		hit(record, alice, 600)
+		task.wait()
+		expect.equal(#kills, 1)
+		expect.equal(kills[1].fightHealth, 300 + 600)
+		expect.equal(kills[1].damage[alice], 700)
+		cleanup()
+	end)
 end

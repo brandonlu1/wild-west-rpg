@@ -415,4 +415,35 @@ return function(t)
 		expect.equal(snap.items[snap.bag[1]].count, 10)
 		expect.equal(snap.items[snap.bag[1]].got, nil)
 	end)
+
+	-- Overflow stays short: same-source stacks top up, and it has a cap.
+	t.test("a full bag tops up a waiting stack from the same source", function()
+		local data, newId = fresh(1)
+		M.grant(data, "Hat", 1, "test", 0, newId) -- the bag is full
+		for _ = 1, 4 do
+			M.grant(data, "Ore", 2, "loot", 0, newId)
+		end
+		expect.equal(#data.overflow, 1)
+		expect.equal(data.overflow[1].count, 8)
+		M.grant(data, "Ore", 5, "loot", 0, newId) -- 2 fill that stack, 3 start the next
+		expect.equal(#data.overflow, 2)
+		expect.equal(data.overflow[1].count, 10)
+		expect.equal(data.overflow[2].count, 3)
+		local mined = M.grant(data, "Ore", 1, "mining", 0, newId) -- another source keeps its own entry
+		expect.equal(#data.overflow, 3)
+		expect.equal(#mined.overflowIds, 1)
+	end)
+
+	t.test("a grant overflow can't hold is refused whole", function()
+		local data, newId = fresh(1)
+		M.grant(data, "Hat", 1, "test", 0, newId)
+		while #data.overflow < M.OVERFLOW_MOST do
+			M.grant(data, "Hat", 1, "test", 0, newId)
+		end
+		local before = #data.overflow
+		local result, err = M.grant(data, "Hat", 1, "test", 0, newId)
+		expect.equal(result, nil)
+		expect.equal(err, "overflow full")
+		expect.equal(#data.overflow, before)
+	end)
 end
