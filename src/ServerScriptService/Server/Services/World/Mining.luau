@@ -15,7 +15,7 @@
 	server checks reach, pace (one swing per SWING_SECONDS) and that the vein
 	is whole; GOOD_HITS good swings break it and the ore goes into the bag
 	(Inventory.grant; a full bag keeps it in overflow) with a kill's worth of
-	XP (Experience.award "mining", design p4) and Mining XP (Skills). A broken vein hides,
+	XP (Experience.award "mining", design p4) and Mining XP (Professions). A broken vein hides,
 	sets BrokeAt, and grows back after its ore's regrow time.
 
 	Needs the cave carved first: tools/terrain/caves.luau leaves the floor
@@ -23,7 +23,7 @@
 	no veins and a warning says why.
 
 	Architecture: the world (server side).
-	Flow: prompt -> MiningController -> MiningSwing -> Mining -> Inventory, Experience
+	Flow: prompt -> MiningController -> MiningSwing -> Mining -> Inventory, Experience, Professions
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -32,13 +32,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
-local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 local Net = require(ReplicatedStorage.Shared.Net)
 local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 
 local Mining = {}
 
-Mining.Needs = { "Inventory", "UiBridge", "Experience", "Skills" }
+Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions" }
 
 local TAG = "OreVein"
 local GOOD_HITS = 3
@@ -48,16 +47,12 @@ local WALL_PROBE = 4 -- studs over the floor the ray to the wall runs
 local MIN_WALL = 4 -- a wall closer than this to the chamber's middle is a bump, not a wall
 local ROCK_COLOUR = Color3.fromRGB(150, 92, 62) -- the cave's sandstone
 
--- What each vein gives and how long it takes to come back (seconds)
+-- What each vein gives (ore, Mining XP) and how long it takes to come back (seconds)
 local ORES = {
-	CopperOre = { colour = Color3.fromRGB(196, 112, 64), yield = { 2, 3 }, regrow = 90 },
-	SilverOre = { colour = Color3.fromRGB(214, 218, 226), yield = { 1, 2 }, regrow = 150 },
-	GoldOre = { colour = Color3.fromRGB(236, 190, 70), yield = { 1, 1 }, regrow = 240 },
+	CopperOre = { colour = Color3.fromRGB(196, 112, 64), yield = { 2, 3 }, xp = 10, regrow = 90 },
+	SilverOre = { colour = Color3.fromRGB(214, 218, 226), yield = { 1, 2 }, xp = 20, regrow = 150 },
+	GoldOre = { colour = Color3.fromRGB(236, 190, 70), yield = { 1, 1 }, xp = 40, regrow = 240 },
 }
-
-for ore in ORES do
-	assert(SkillTrees.MINING_XP[ore], "Mining: no Mining XP for " .. ore .. " in Tables/SkillTrees")
-end
 
 type Vein = {
 	model: Model,
@@ -163,8 +158,8 @@ local function crack(vein: Vein, player: Player)
 		if xp == nil then
 			warn(string.format("Mining: %s's XP not granted: %s", player.Name, tostring(why)))
 		end
-		local ok, reason = services.Skills.addProfessionXp(player, "mining", SkillTrees.MINING_XP[vein.ore])
-		if not ok then
+		local gained, reason = services.Professions.award(player, "mining", info.xp)
+		if gained == nil then
 			warn(string.format("Mining: %s's Mining XP not granted: %s", player.Name, tostring(reason)))
 		end
 		services.UiBridge.toast(player, string.format("+%d %s", count, Items[vein.ore].name), "good")

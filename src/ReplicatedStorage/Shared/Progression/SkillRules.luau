@@ -1,184 +1,175 @@
 --!strict
 --[[
 	SkillRules: the skill tree rules (Tables/SkillTrees) as plain functions
-	over a player's saved Build, shared by Server Skills and the tests.
-	Functions that check return nil when the change is allowed, else a
-	reason code the client puts into words.
+	over a player's saved Build, shared by Server Skills and the tests. Every
+	change checks before it writes and returns nil when done, else a short
+	reason the client shows.
 
-	  SkillRules.fresh()                          a new player's Build
-	  SkillRules.repair(raw)                      a valid Build from whatever a save holds
-	  SkillRules.poolOf(treeId)                   "skill", "mining" or "crafting"
-	  SkillRules.points(build, pool, level)       total, spent, free
-	  SkillRules.addProblem(build, id, level)     why one more rank can't be bought
-	  SkillRules.removeProblem(build, id, level)  why a rank can't be taken back
-	  SkillRules.brokenTree(build, treeId, level) the first node whose gates no longer hold
-	  SkillRules.slotCount(level, hasPass)        loadout slots open
-	  SkillRules.slotProblem(build, id, slot, level, hasPass)
-	  SkillRules.respecCost(build)                "free", "token" or "robux"
-	  SkillRules.respec(build, treeId)            refund a tree; returns the points refunded
-	  SkillRules.addProfessionXp(build, prof, n)  levels gained
-	  SkillRules.statBonus(build, stat)           summed effects of owned stats and passives
-	  SkillRules.slotted(build, kind, open)       slotted node ids of a kind in the first `open` slots
-	  SkillRules.treeRanks(build, treeId)         points spent in one tree
+	`levels` is the level behind each points pool: { skill = the player's
+	level, mining = .., crafting = .. } (Server Professions).
 
-	Reason codes: "unknown", "max", "points", "level", "branch", "needs",
-	"rank", "depends", "slot", "kind", "owned", "ultimate".
+	  SkillRules.fresh()                              a new player's Build
+	  SkillRules.points(build, pool, levels)          total, spent, free
+	  SkillRules.addRank(build, id, levels)           buy one rank
+	  SkillRules.removeRank(build, id, levels)        take one back (empties its slot at 0)
+	  SkillRules.assign(build, id, slot, open)        put an owned active, augment or ultimate in a slot
+	  SkillRules.clearSlot(build, slot)
+	  SkillRules.respecPrice(build)                   "free", "token" or "robux"
+	  SkillRules.respec(build, treeId)                refund a tree, paying with the free respec or a token
+	  SkillRules.slotCount(level, hasPass)            loadout slots open
+	  SkillRules.slotted(build, kind, open)           slotted ids of a kind in the first `open` slots
+	  SkillRules.statBonus(build, stat)               summed effects of owned stats and passives
+	  SkillRules.repair(raw, levels)                  a valid Build and the list of what was fixed
 ]]
 
 local SkillTrees = require(script.Parent.Parent.Tables.SkillTrees)
+local Whole = require(script.Parent.Parent.Util.Whole)
 
 type Node = SkillTrees.Node
 type TreeId = SkillTrees.TreeId
 type Pool = SkillTrees.Pool
 
-export type Profession = { level: number, xp: number }
+export type Levels = { [string]: number } -- by pool
 export type Build = {
 	ranks: { [string]: number },
 	milestones: { [string]: boolean },
-	slots: { [string]: string }, -- "1".."5": string keys, since a data store can't hold an array with gaps
+	slots: { [string]: string }, -- "1".."5": a data store can't hold an array with gaps
 	freeRespecUsed: boolean,
 	respecTokens: number,
-	professions: { [string]: Profession }, -- "mining", "crafting"
 }
 
 local nodes = SkillTrees.nodes
 local SLOTTABLE = { active = true, augment = true, ultimate = true }
 local MAX_SLOTS = #SkillTrees.SLOT_LEVELS + SkillTrees.PASS_SLOTS
-local MAX_WHOLE = 2 ^ 31
 
 local SkillRules = {}
 
 function SkillRules.fresh(): Build
-	return {
-		ranks = {},
-		milestones = {},
-		slots = {},
-		freeRespecUsed = false,
-		respecTokens = 0,
-		professions = { mining = { level = 1, xp = 0 }, crafting = { level = 1, xp = 0 } },
-	}
+	return { ranks = {}, milestones = {}, slots = {}, freeRespecUsed = false, respecTokens = 0 }
 end
 
-function SkillRules.poolOf(treeId: TreeId): Pool
-	return SkillTrees.trees[treeId].pool
-end
-
-local function whole(value: any, low: number, high: number): number
-	if type(value) ~= "number" or value ~= value then
-		return low
-	end
-	return math.clamp(math.floor(value), low, high)
+local function poolOf(node: Node): Pool
+	return SkillTrees.trees[node.tree].pool
 end
 
 local function rankOf(build: Build, id: string): number
 	return build.ranks[id] or 0
 end
 
--- The level a node's gate reads: the player's for combat and body, the profession's otherwise.
-local function gateLevel(build: Build, node: Node, level: number): number
-	if node.tree == "mining" or node.tree == "crafting" then
-		return build.professions[node.tree].level
-	end
-	return level
-end
-
-function SkillRules.points(build: Build, pool: Pool, level: number): (number, number, number)
-	local total
-	if pool == "skill" then
-		local milestones = 0
-		for _ in build.milestones do
-			milestones += 1
-		end
-		total = math.max(0, level - 1) + math.min(milestones, SkillTrees.MILESTONE_POINTS)
-	else
-		total = build.professions[pool].level - 1
-	end
-	local spent = 0
-	for id, rank in build.ranks do
-		local node = nodes[id]
-		if node and SkillTrees.trees[node.tree].pool == pool then
-			spent += rank * node.cost
-		end
-	end
-	return total, spent, total - spent
-end
-
--- Points spent in a combat branch's tiers below `tier`.
-local function lowerBranchPoints(build: Build, branch: string, tier: number): number
+-- Points spent on the nodes `keep` picks.
+local function spentWhere(build: Build, keep: (Node) -> boolean): number
 	local sum = 0
 	for id, rank in build.ranks do
 		local node = nodes[id]
-		if node and node.branch == branch and (node.tier :: number) < tier then
+		if node and keep(node) then
 			sum += rank * node.cost
 		end
 	end
 	return sum
 end
 
+function SkillRules.points(build: Build, pool: Pool, levels: Levels): (number, number, number)
+	local total = (levels[pool] or 1) - 1
+	if pool == "skill" then
+		local milestones = 0
+		for _ in build.milestones do
+			milestones += 1
+		end
+		total += math.min(milestones, SkillTrees.MILESTONE_POINTS)
+	end
+	local spent = spentWhere(build, function(node)
+		return poolOf(node) == pool
+	end)
+	return total, spent, total - spent
+end
+
 -- Why `node` couldn't be held with the build as it is (nil: it can).
-local function gateProblem(build: Build, node: Node, level: number): string?
-	if gateLevel(build, node, level) < node.level then
-		return "level"
+local function gateProblem(build: Build, node: Node, levels: Levels): string?
+	if (levels[poolOf(node)] or 1) < node.level then
+		return "level too low"
 	end
-	if node.branchPoints and lowerBranchPoints(build, node.branch :: string, node.tier :: number) < node.branchPoints then
-		return "branch"
+	if node.branchPoints then
+		local lower = spentWhere(build, function(other)
+			return other.branch == node.branch and (other.tier :: number) < (node.tier :: number)
+		end)
+		if lower < node.branchPoints then
+			return "branch points"
+		end
 	end
-	if node.needs then
-		for id, rank in node.needs do
-			if rankOf(build, id) < rank then
-				return "needs"
-			end
+	for id, rank in node.needs or {} do
+		if rankOf(build, id) < rank then
+			return "needs a skill"
 		end
 	end
 	if node.needsAny then
-		local any = false
 		for _, id in node.needsAny do
-			any = any or rankOf(build, id) > 0
+			if rankOf(build, id) > 0 then
+				return nil
+			end
 		end
-		if not any then
-			return "needs"
-		end
+		return "needs a skill"
 	end
 	return nil
 end
 
-function SkillRules.addProblem(build: Build, id: string, level: number): string?
-	local node = nodes[id]
-	if node == nil then
-		return "unknown"
-	end
-	if rankOf(build, id) >= node.maxRank then
-		return "max"
-	end
-	local _, _, free = SkillRules.points(build, SkillTrees.trees[node.tree].pool, level)
-	if free < node.cost then
-		return "points"
-	end
-	return gateProblem(build, node, level)
-end
-
-function SkillRules.brokenTree(build: Build, treeId: TreeId, level: number): string?
+-- The first node in the tree whose gates no longer hold, if any.
+local function brokenNode(build: Build, treeId: TreeId, levels: Levels): string?
 	for _, id in SkillTrees.trees[treeId].order do
-		if rankOf(build, id) > 0 and gateProblem(build, nodes[id], level) then
+		if rankOf(build, id) > 0 and gateProblem(build, nodes[id], levels) then
 			return id
 		end
 	end
 	return nil
 end
 
-function SkillRules.removeProblem(build: Build, id: string, level: number): string?
+local function emptySlotsOf(build: Build, keep: (string) -> boolean)
+	for slot, id in build.slots do
+		if keep(id) then
+			build.slots[slot] = nil
+		end
+	end
+end
+
+function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
 	local node = nodes[id]
 	if node == nil then
-		return "unknown"
+		return "no such skill"
+	end
+	if rankOf(build, id) >= node.maxRank then
+		return "top rank"
+	end
+	local _, _, free = SkillRules.points(build, poolOf(node), levels)
+	if free < node.cost then
+		return "not enough points"
+	end
+	local problem = gateProblem(build, node, levels)
+	if problem then
+		return problem
+	end
+	build.ranks[id] = rankOf(build, id) + 1
+	return nil
+end
+
+function SkillRules.removeRank(build: Build, id: string, levels: Levels): string?
+	local node = nodes[id]
+	if node == nil then
+		return "no such skill"
 	end
 	local rank = rankOf(build, id)
 	if rank <= 0 then
-		return "rank"
+		return "no rank"
 	end
 	build.ranks[id] = if rank > 1 then rank - 1 else nil
-	local broken = SkillRules.brokenTree(build, node.tree, level)
-	build.ranks[id] = rank
-	return if broken then "depends" else nil
+	if brokenNode(build, node.tree, levels) then
+		build.ranks[id] = rank
+		return "needed by another"
+	end
+	if rank == 1 then
+		emptySlotsOf(build, function(slotted)
+			return slotted == id
+		end)
+	end
+	return nil
 end
 
 function SkillRules.slotCount(level: number, hasPass: boolean): number
@@ -191,75 +182,100 @@ function SkillRules.slotCount(level: number, hasPass: boolean): number
 	return count + (if hasPass then SkillTrees.PASS_SLOTS else 0)
 end
 
-function SkillRules.slotProblem(build: Build, id: string, slot: number, level: number, hasPass: boolean): string?
+local function slotProblem(build: Build, id: string, slot: number, open: number): string?
 	local node = nodes[id]
 	if node == nil then
-		return "unknown"
+		return "no such skill"
 	end
-	if slot % 1 ~= 0 or slot < 1 or slot > SkillRules.slotCount(level, hasPass) then
-		return "slot"
+	if slot % 1 ~= 0 or slot < 1 or slot > open then
+		return "slot closed"
 	end
 	if not SLOTTABLE[node.kind] then
-		return "kind"
+		return "not slottable"
 	end
 	if rankOf(build, id) < 1 then
-		return "owned"
+		return "not learned"
 	end
 	if node.kind == "ultimate" then
 		for other, otherId in build.slots do
 			if other ~= tostring(slot) and otherId ~= id and nodes[otherId].kind == "ultimate" then
-				return "ultimate"
+				return "one ultimate"
 			end
 		end
 	end
 	return nil
 end
 
-function SkillRules.respecCost(build: Build): string
+-- Moves the node if it already sits in another slot.
+function SkillRules.assign(build: Build, id: string, slot: number, open: number): string?
+	local problem = slotProblem(build, id, slot, open)
+	if problem then
+		return problem
+	end
+	emptySlotsOf(build, function(slotted)
+		return slotted == id
+	end)
+	build.slots[tostring(slot)] = id
+	return nil
+end
+
+function SkillRules.clearSlot(build: Build, slot: number): string?
+	if build.slots[tostring(slot)] == nil then
+		return "slot empty"
+	end
+	build.slots[tostring(slot)] = nil
+	return nil
+end
+
+-- Refunds every rank in the tree and empties its nodes' slots, for free.
+local function refundTree(build: Build, treeId: TreeId)
+	for _, id in SkillTrees.trees[treeId].order do
+		build.ranks[id] = nil
+	end
+	emptySlotsOf(build, function(slotted)
+		return nodes[slotted].tree == treeId
+	end)
+end
+
+function SkillRules.respecPrice(build: Build): "free" | "token" | "robux"
 	if not build.freeRespecUsed then
 		return "free"
 	end
 	return if build.respecTokens > 0 then "token" else "robux"
 end
 
--- Refunds every rank in the tree and empties slots that held its nodes. Pays nothing; see respecCost.
-function SkillRules.respec(build: Build, treeId: TreeId): number
-	local refunded = 0
-	for _, id in SkillTrees.trees[treeId].order do
-		refunded += rankOf(build, id) * nodes[id].cost
-		build.ranks[id] = nil
+function SkillRules.respec(build: Build, treeId: string): string?
+	if SkillTrees.trees[treeId :: TreeId] == nil then
+		return "no such tree"
 	end
-	for slot, id in build.slots do
-		if nodes[id].tree == treeId then
-			build.slots[slot] = nil
+	local tree = treeId :: TreeId
+	if spentWhere(build, function(node)
+		return node.tree == tree
+	end) == 0 then
+		return "nothing to refund"
+	end
+	local price = SkillRules.respecPrice(build)
+	if price == "robux" then
+		return "respec costs robux"
+	elseif price == "free" then
+		build.freeRespecUsed = true
+	else
+		build.respecTokens -= 1
+	end
+	refundTree(build, tree)
+	return nil
+end
+
+-- Only open slots count: a skill left in a slot past the count (a lapsed pass) does nothing.
+function SkillRules.slotted(build: Build, kind: SkillTrees.Kind, open: number): { string }
+	local list = {}
+	for slot = 1, open do
+		local id = build.slots[tostring(slot)]
+		if id and nodes[id].kind == kind then
+			table.insert(list, id)
 		end
 	end
-	return refunded
-end
-
-function SkillRules.treeRanks(build: Build, treeId: TreeId): number
-	local spent = 0
-	for _, id in SkillTrees.trees[treeId].order do
-		spent += rankOf(build, id) * nodes[id].cost
-	end
-	return spent
-end
-
-function SkillRules.addProfessionXp(build: Build, prof: string, amount: number): number
-	local p = build.professions[prof]
-	assert(p ~= nil, `SkillRules.addProfessionXp: no profession '{prof}' (mining or crafting)`)
-	assert(amount >= 0 and amount % 1 == 0, `SkillRules.addProfessionXp: {amount} isn't a whole amount`)
-	local gained = 0
-	p.xp += amount
-	while p.level < SkillTrees.PROFESSION_CAP and p.xp >= SkillTrees.PROFESSION_XP_STEP * p.level do
-		p.xp -= SkillTrees.PROFESSION_XP_STEP * p.level
-		p.level += 1
-		gained += 1
-	end
-	if p.level >= SkillTrees.PROFESSION_CAP then
-		p.xp = 0
-	end
-	return gained
+	return list
 end
 
 function SkillRules.statBonus(build: Build, stat: string): number
@@ -273,65 +289,59 @@ function SkillRules.statBonus(build: Build, stat: string): number
 	return sum
 end
 
--- Only open slots count: a slot past the count (a pass that lapsed) keeps its skill but does nothing.
-function SkillRules.slotted(build: Build, kind: SkillTrees.Kind, open: number): { string }
-	local list = {}
-	for slot = 1, math.min(open, MAX_SLOTS) do
-		local id = build.slots[tostring(slot)]
-		if id and nodes[id].kind == kind then
-			table.insert(list, id)
-		end
-	end
-	return list
-end
-
--- A valid shape from any saved value: unknown nodes dropped, ranks clamped,
--- slots kept only for owned slottable nodes. Gates and points need the
--- player's level, so Server Skills checks those after this.
-function SkillRules.repair(raw: any): Build
-	local build = SkillRules.fresh()
+-- A valid Build from any saved value, and what was fixed (for a warning).
+-- Unknown nodes go, ranks are clamped, a tree whose gates no longer hold is
+-- refunded free, and so is every tree of a pool spent past its points (a
+-- retune: which tree caused it can't be told).
+function SkillRules.repair(raw: any, levels: Levels): (Build, { string })
+	local build, fixes = SkillRules.fresh(), {}
 	if type(raw) ~= "table" then
-		return build
+		return build, fixes
 	end
-	if type(raw.ranks) == "table" then
-		for id, rank in raw.ranks do
-			local node = nodes[id]
-			local r = if node then whole(rank, 0, node.maxRank) else 0
-			if r > 0 then
-				build.ranks[id] = r
-			end
+	for id, rank in if type(raw.ranks) == "table" then raw.ranks else {} do
+		local node = nodes[id]
+		local kept = if node then Whole.of(rank, 0, node.maxRank) else 0
+		if kept ~= rank then
+			table.insert(fixes, `{tostring(id)} rank {tostring(rank)} -> {kept}`)
+		end
+		if kept > 0 then
+			build.ranks[id] = kept
 		end
 	end
-	if type(raw.milestones) == "table" then
-		for id, on in raw.milestones do
-			if type(id) == "string" and on == true then
-				build.milestones[id] = true
-			end
-		end
-	end
-	if type(raw.slots) == "table" then
-		local ultimate = false
-		for slot = 1, MAX_SLOTS do
-			local id = raw.slots[slot] or raw.slots[tostring(slot)]
-			local node = if type(id) == "string" then nodes[id] else nil
-			if node and SLOTTABLE[node.kind] and rankOf(build, id) > 0 and not (node.kind == "ultimate" and ultimate) then
-				build.slots[tostring(slot)] = id
-				ultimate = ultimate or node.kind == "ultimate"
-			end
+	for id, on in if type(raw.milestones) == "table" then raw.milestones else {} do
+		if type(id) == "string" and on == true then
+			build.milestones[id] = true
 		end
 	end
 	build.freeRespecUsed = raw.freeRespecUsed == true
-	build.respecTokens = whole(raw.respecTokens, 0, MAX_WHOLE)
-	if type(raw.professions) == "table" then
-		for _, prof in { "mining", "crafting" } do
-			local p = raw.professions[prof]
-			if type(p) == "table" then
-				build.professions[prof].level = whole(p.level, 1, SkillTrees.PROFESSION_CAP)
-				build.professions[prof].xp = whole(p.xp, 0, MAX_WHOLE)
+	build.respecTokens = Whole.of(raw.respecTokens, 0, Whole.MAX)
+	for _, treeId in SkillTrees.TREE_ORDER do
+		local broken = brokenNode(build, treeId, levels)
+		if broken then
+			table.insert(fixes, `{treeId} refunded: {broken} no longer meets its gates`)
+			refundTree(build, treeId)
+		end
+	end
+	for _, pool in { "skill", "mining", "crafting" } :: { Pool } do
+		local _, _, free = SkillRules.points(build, pool, levels)
+		if free < 0 then
+			table.insert(fixes, `{pool} points overspent by {-free}: its trees refunded`)
+			for _, treeId in SkillTrees.TREE_ORDER do
+				if SkillTrees.trees[treeId].pool == pool then
+					refundTree(build, treeId)
+				end
 			end
 		end
 	end
-	return build
+	-- Slots last, so they only keep what survived the refunds.
+	local slots = if type(raw.slots) == "table" then raw.slots else {}
+	for slot = 1, MAX_SLOTS do
+		local id = slots[tostring(slot)]
+		if id ~= nil and (type(id) ~= "string" or SkillRules.assign(build, id, slot, MAX_SLOTS)) then
+			table.insert(fixes, `slot {slot} ({tostring(id)}) emptied`)
+		end
+	end
+	return build, fixes
 end
 
 return SkillRules

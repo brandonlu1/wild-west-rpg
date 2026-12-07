@@ -14,7 +14,8 @@
 	  crafting  from the Crafting level (no crafting system yet).
 
 	Combat and body share the "skill" pool (points from the player's level);
-	mining and crafting each have their own pool from their own level.
+	mining and crafting each have their own pool from their own level
+	(Tables/Professions).
 
 	Node kinds: stat and passive are always on; active, augment and ultimate
 	work only from a loadout slot. Numbers are first guesses.
@@ -41,14 +42,12 @@ export type Node = {
 	text: string,
 }
 
-export type Tree = { id: TreeId, name: string, pool: Pool, order: { string } }
+export type Tree = { name: string, pool: Pool, order: { string } }
 
 local SkillTrees = {}
 
 SkillTrees.ULTIMATE_COST = 3
 SkillTrees.MILESTONE_POINTS = 3 -- story milestones on top of one point a level from level 2
-SkillTrees.PROFESSION_CAP = 20
-SkillTrees.PROFESSION_XP_STEP = 100 -- XP from profession level n to n + 1 is STEP x n
 
 -- Loadout slots: open by player level; one more with the Robux pass.
 SkillTrees.SLOT_LEVELS = { 1, 1, 5, 10 }
@@ -63,15 +62,12 @@ SkillTrees.TIERS = {
 	{ points = 15, level = 25 },
 }
 
--- Mining XP per vein, by ore (Items ids).
-SkillTrees.MINING_XP = { CopperOre = 10, SilverOre = 20, GoldOre = 40 }
-
 local nodes: { [string]: Node } = {}
 local trees: { [TreeId]: Tree } = {
-	combat = { id = "combat", name = "Combat", pool = "skill", order = {} },
-	body = { id = "body", name = "Body", pool = "skill", order = {} },
-	mining = { id = "mining", name = "Mining", pool = "mining", order = {} },
-	crafting = { id = "crafting", name = "Crafting", pool = "crafting", order = {} },
+	combat = { name = "Combat", pool = "skill", order = {} },
+	body = { name = "Body", pool = "skill", order = {} },
+	mining = { name = "Mining", pool = "mining", order = {} },
+	crafting = { name = "Crafting", pool = "crafting", order = {} },
 }
 
 local function add(node: Node)
@@ -83,6 +79,7 @@ end
 -- Combat: each branch is two columns over tiers 1 to 4, then its ultimate.
 -- Kinds are a first pass (the design names the skills, not their shapes).
 local function branch(name: string, columns: { { { any } } }, ultimate: { any })
+	local tops = {} -- each column's last skill: an ultimate needs a rank in one
 	for _, column in columns do
 		local above: string? = nil
 		for tier, row in column do
@@ -104,6 +101,7 @@ local function branch(name: string, columns: { { { any } } }, ultimate: { any })
 			})
 			above = id
 		end
+		table.insert(tops, above)
 	end
 	local gate = SkillTrees.TIERS[5]
 	add({
@@ -117,7 +115,7 @@ local function branch(name: string, columns: { { { any } } }, ultimate: { any })
 		branch = name,
 		tier = 5,
 		branchPoints = gate.points,
-		needsAny = { columns[1][4][1], columns[2][4][1] },
+		needsAny = tops,
 		text = "Effect to design.",
 	})
 end
@@ -157,8 +155,8 @@ augment("FlashStep", "Flash Step", 18, 3, { Footwork = 3, Speed = 2 }, "Your das
 augment("GroundSlam", "Ground Slam", 22, 3, { Jump = 3 }, "Roll in the air to slam down and knock enemies back.")
 
 -- Professions: gated by their own level; points start at level 2, so nothing opens at 1.
-local function prof(tree: TreeId, id: string, name: string, maxRank: number, level: number, text: string, effect: { stat: string, perRank: number }?)
-	add({ id = id, tree = tree, name = name, kind = "passive", maxRank = maxRank, cost = 1, level = level, effect = effect, text = text })
+local function prof(tree: TreeId, id: string, name: string, maxRank: number, level: number, text: string, effect: { stat: string, perRank: number }?, needs: { [string]: number }?)
+	add({ id = id, tree = tree, name = name, kind = "passive", maxRank = maxRank, cost = 1, level = level, effect = effect, needs = needs, text = text })
 end
 prof("mining", "SureSwing", "Sure Swing", 3, 2, "Good-swing window 15% wider a rank.", { stat = "swingWindow", perRank = 0.15 })
 prof("mining", "RichSeams", "Rich Seams", 3, 2, "20% chance a rank of one extra ore.", { stat = "extraOreChance", perRank = 0.2 })
@@ -171,11 +169,9 @@ prof("crafting", "WorkbenchI", "Workbench I", 1, 2, "Basic recipes: ammo, bandag
 prof("crafting", "Thrifty", "Thrifty", 3, 3, "10% chance a rank to keep a material.", { stat = "keepMaterial", perRank = 0.1 })
 prof("crafting", "QuickHands", "Quick Hands", 2, 4, "Crafting 20% faster a rank.", { stat = "craftSpeed", perRank = 0.2 })
 prof("crafting", "FineWork", "Fine Work", 3, 5, "+5% a rank for a Fine result.", { stat = "fineChance", perRank = 0.05 })
-prof("crafting", "WorkbenchII", "Workbench II", 1, 8, "Gun parts and leather goods.")
+prof("crafting", "WorkbenchII", "Workbench II", 1, 8, "Gun parts and leather goods.", nil, { WorkbenchI = 1 })
 prof("crafting", "Batch", "Batch", 1, 10, "Make up to 5 at once.")
-prof("crafting", "WorkbenchIII", "Workbench III", 1, 15, "Fine guns and gear.")
-nodes.WorkbenchII.needs = { WorkbenchI = 1 }
-nodes.WorkbenchIII.needs = { WorkbenchII = 1 }
+prof("crafting", "WorkbenchIII", "Workbench III", 1, 15, "Fine guns and gear.", nil, { WorkbenchII = 1 })
 
 SkillTrees.nodes = nodes
 SkillTrees.trees = trees

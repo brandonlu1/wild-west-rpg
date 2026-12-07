@@ -6,34 +6,30 @@
 	Shared/Progression/SkillRules; the trees are Tables/SkillTrees.
 
 	Architecture: progression (server side).
-	Flow: UiBridge (Skills tab) -> Skills -> Saves; Mining -> Skills (Mining XP)
+	Flow: UiBridge (Skills tab) -> Skills -> Saves; Experience, Professions -> Skills
 
 	Points: one a player level from level 2 plus up to three story milestones
-	feed Combat and Body; Mining and Crafting points come from their own
-	levels. Ranks bought since the Skills tab last opened can be taken back;
-	older ones only by a respec, which refunds a whole tree: the first is
-	free, later ones spend a respec token (bought with Robux, not on sale
-	yet). Loadout slots open at levels 1, 1, 5 and 10; the Robux pass adds
-	one. The Player attribute Augments lists the slotted augments (comma
-	separated) for movement code on both sides.
+	feed Combat and Body; Mining and Crafting points come from their
+	profession levels (Server Professions). Ranks bought since the Skills tab
+	last opened can be undone; older ones only by a respec, which refunds a
+	whole tree: the first is free, later ones spend a respec token (bought
+	with Robux, not on sale yet). Loadout slots open at levels 1, 1, 5 and
+	10; the Robux pass adds one. The Player attribute Augments lists the
+	slotted augments (comma separated) for movement code on both sides.
 
-	For other services (nil/false with "not loaded" until the save is in):
-	  Skills.addRank(player, id) / removeRank(player, id)   -> ok, reason?
-	  Skills.assign(player, id, slot) / clearSlot(player, slot)
-	  Skills.respec(player, treeId)                        -> ok, reason?
-	  Skills.grantMilestone(player, milestoneId)           story milestones (3 count)
-	  Skills.grantRespecToken(player)                      the respec product's receipt
-	  Skills.setPassOwned(player, owned)                   the fifth-slot pass
-	  Skills.addProfessionXp(player, "mining" | "crafting", amount)
-	  Skills.rank(player, id), Skills.statBonus(player, stat), Skills.slotted(player, kind)
-	  Skills.onChanged(fn(player))                         after any change
-	  Skills.onUse(id, fn(player, rank)) / Skills.use(player, slot)   an active or ultimate fires
+	For other services (false, "not loaded" until the save is in):
+	  Skills.statBonus(player, stat)        summed effects of owned stats and passives
+	  Skills.slotted(player, kind)          slotted ids of a kind, open slots only
+	  Skills.onChanged(fn(player))          after any change to the build or the open slots
+	  Skills.grantMilestone(player, id)     story milestones (three count)
+	  Skills.grantRespecToken(player)       the respec product's receipt
+	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
 
 	To build:
 	  [ ] Body stats into movement, health and aim (statBonus)
 	  [ ] Augments (Double Jump, Double Roll, Steady Aim; Flash Step and Ground Slam after art)
 	  [ ] Mining tree effects in Mining; Crafting once crafting exists
-	  [ ] Combat skill effects (the design names them; numbers to design)
+	  [ ] Combat skill effects and the skill bar's activation (the design names them; numbers to design)
 	  [ ] The respec product and the fifth-slot pass (Robux items need the user's go)
 	  [ ] The Skills tab and the skill bar (UI on hold)
 ]]
@@ -46,57 +42,39 @@ local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 
 local Skills = {}
 
-Skills.Needs = { "Saves", "UiBridge", "Experience" }
+Skills.Needs = { "Saves", "UiBridge", "Experience", "Professions" }
 
 local SECTION = "skills"
 local SHAPES = { stat = "circle", passive = "circle", active = "square", augment = "square", ultimate = "diamond" }
-local WORDS = {
-	unknown = "That skill doesn't exist.",
-	max = "That skill is at its top rank.",
-	points = "Not enough points.",
-	level = "Your level is too low for that.",
-	branch = "Spend more points in this branch first.",
-	needs = "Learn the skill it grows from first.",
-	rank = "Nothing to take back.",
-	depends = "Another skill needs this one.",
-	locked = "Only ranks bought since you opened this tab can be taken back; respec to change older ones.",
-	slot = "That slot isn't open.",
-	kind = "Only actives, augments and ultimates go in slots.",
-	owned = "Learn it first.",
-	ultimate = "One ultimate at a time.",
-	tree = "Pick a tree: combat, body, mining or crafting.",
-	robux = "Your free respec is used; more respecs cost Robux.",
-	empty = "That slot is empty.",
-	nothing = "That tree has nothing to refund.",
-	handler = "That skill does nothing yet.",
-	["not loaded"] = "Still loading.",
-}
+local RESPEC_PRICES = { free = "Free", token = "1 respec token", robux = "Robux" }
 
 local services
 local undoable: { [Player]: { [string]: number } } = {} -- ranks bought since the tab last opened
 local passOwners: { [Player]: true } = {}
 local changedListeners: { (Player) -> () } = {}
-local useHandlers: { [string]: (Player, number) -> () } = {}
 
 local function buildOf(player: Player): SkillRules.Build?
 	local save = services.Saves.get(player)
 	return save and save[SECTION]
 end
 
-local function levelOf(player: Player): number
-	return services.Experience.level(player) or 1
+local function levelsOf(player: Player): SkillRules.Levels
+	return {
+		skill = services.Experience.level(player) or 1,
+		mining = services.Professions.level(player, "mining") or 1,
+		crafting = services.Professions.level(player, "crafting") or 1,
+	}
 end
 
 local function openSlots(player: Player): number
-	return SkillRules.slotCount(levelOf(player), passOwners[player] == true)
+	return SkillRules.slotCount(levelsOf(player).skill, passOwners[player] == true)
 end
 
 local function tabData(player: Player, build: SkillRules.Build)
-	local level = levelOf(player)
-	local _, spent, free = SkillRules.points(build, "skill", level)
-	local _, _, miningFree = SkillRules.points(build, "mining", level)
-	local _, _, craftingFree = SkillRules.points(build, "crafting", level)
-	local cost = SkillRules.respecCost(build)
+	local levels = levelsOf(player)
+	local function free(pool)
+		return select(3, SkillRules.points(build, pool, levels))
+	end
 	local bar = {}
 	for slot = 1, openSlots(player) do
 		local id = build.slots[tostring(slot)]
@@ -119,29 +97,32 @@ local function tabData(player: Player, build: SkillRules.Build)
 		end
 	end
 	return {
-		points = free,
-		spent = spent,
-		miningPoints = miningFree,
-		craftingPoints = craftingFree,
-		respecPrice = if cost == "free" then "Free" elseif cost == "token" then "1 respec token" else "Robux",
+		points = free("skill"),
+		spent = select(2, SkillRules.points(build, "skill", levels)),
+		miningPoints = free("mining"),
+		craftingPoints = free("crafting"),
+		respecPrice = RESPEC_PRICES[SkillRules.respecPrice(build)],
 		bar = bar,
 		skills = rows,
 	}
 end
 
-local function changed(player: Player, build: SkillRules.Build)
-	services.Saves.dirty(player)
+local function pushTab(player: Player, build: SkillRules.Build)
+	services.UiBridge.set(player, "Skills", tabData(player, build))
+end
+
+-- Everything derived from the build and the open slots: the Augments attribute and listeners.
+local function publish(player: Player, build: SkillRules.Build)
 	local augments = table.concat(SkillRules.slotted(build, "augment", openSlots(player)), ",")
 	if player:GetAttribute("Augments") ~= augments then
 		player:SetAttribute("Augments", augments)
 	end
-	services.UiBridge.set(player, "Skills", tabData(player, build))
 	for _, fn in changedListeners do
 		task.spawn(fn, player)
 	end
 end
 
--- Runs `fn(build)` on a loaded save; a reason string from fn means nothing changed.
+-- Runs a rule that edits the build; on success the save is dirty, the build published and the tab refreshed.
 local function edit(player: Player, fn: (SkillRules.Build) -> string?): (boolean, string?)
 	local build = buildOf(player)
 	if build == nil then
@@ -151,94 +132,66 @@ local function edit(player: Player, fn: (SkillRules.Build) -> string?): (boolean
 	if problem then
 		return false, problem
 	end
-	changed(player, build)
+	services.Saves.dirty(player)
+	publish(player, build)
+	pushTab(player, build)
 	return true
 end
 
--- Empties the slot holding `id`, if any (its last rank was refunded or it moves).
-local function unslot(build: SkillRules.Build, id: string)
-	for slot, slotted in build.slots do
-		if slotted == id then
-			build.slots[slot] = nil
-		end
+local function refresh(player: Player)
+	local build = buildOf(player)
+	if build then
+		publish(player, build)
+		pushTab(player, build)
 	end
 end
 
 function Skills.addRank(player: Player, id: string): (boolean, string?)
 	return edit(player, function(build)
-		local problem = SkillRules.addProblem(build, id, levelOf(player))
-		if problem then
-			return problem
+		local problem = SkillRules.addRank(build, id, levelsOf(player))
+		if problem == nil then
+			local bought = undoable[player] or {}
+			undoable[player] = bought
+			bought[id] = (bought[id] or 0) + 1
 		end
-		build.ranks[id] = (build.ranks[id] or 0) + 1
-		local bought = undoable[player] or {}
-		undoable[player] = bought
-		bought[id] = (bought[id] or 0) + 1
-		return nil
+		return problem
 	end)
 end
 
-function Skills.removeRank(player: Player, id: string): (boolean, string?)
+-- Only ranks bought since the Skills tab last opened; older ones need a respec.
+function Skills.undoRank(player: Player, id: string): (boolean, string?)
 	return edit(player, function(build)
 		local bought = undoable[player]
 		if bought == nil or (bought[id] or 0) < 1 then
-			return "locked"
+			return "older ranks need a respec"
 		end
-		local problem = SkillRules.removeProblem(build, id, levelOf(player))
-		if problem then
-			return problem
+		local problem = SkillRules.removeRank(build, id, levelsOf(player))
+		if problem == nil then
+			bought[id] -= 1
 		end
-		local rank = build.ranks[id] - 1
-		build.ranks[id] = if rank > 0 then rank else nil
-		bought[id] -= 1
-		if rank == 0 then
-			unslot(build, id)
-		end
-		return nil
+		return problem
 	end)
 end
 
 function Skills.assign(player: Player, id: string, slot: number): (boolean, string?)
 	return edit(player, function(build)
-		local problem = SkillRules.slotProblem(build, id, slot, levelOf(player), passOwners[player] == true)
-		if problem then
-			return problem
-		end
-		unslot(build, id)
-		build.slots[tostring(slot)] = id
-		return nil
+		return SkillRules.assign(build, id, slot, openSlots(player))
 	end)
 end
 
 function Skills.clearSlot(player: Player, slot: number): (boolean, string?)
 	return edit(player, function(build)
-		if build.slots[tostring(slot)] == nil then
-			return "empty"
-		end
-		build.slots[tostring(slot)] = nil
-		return nil
+		return SkillRules.clearSlot(build, slot)
 	end)
 end
 
 function Skills.respec(player: Player, treeId: string): (boolean, string?)
-	if SkillTrees.trees[treeId :: any] == nil then
-		return false, "tree"
-	end
 	return edit(player, function(build)
-		if SkillRules.treeRanks(build, treeId :: any) == 0 then
-			return "nothing"
+		local problem = SkillRules.respec(build, treeId)
+		if problem == nil then
+			undoable[player] = nil
 		end
-		local cost = SkillRules.respecCost(build)
-		if cost == "robux" then
-			return "robux"
-		elseif cost == "free" then
-			build.freeRespecUsed = true
-		else
-			build.respecTokens -= 1
-		end
-		SkillRules.respec(build, treeId :: any)
-		undoable[player] = nil
-		return nil
+		return problem
 	end)
 end
 
@@ -258,23 +211,7 @@ end
 
 function Skills.setPassOwned(player: Player, owned: boolean)
 	passOwners[player] = if owned then true else nil
-	local build = buildOf(player)
-	if build then
-		changed(player, build)
-	end
-end
-
-function Skills.addProfessionXp(player: Player, prof: string, amount: number): (boolean, string?)
-	assert(prof == "mining" or prof == "crafting", `Skills.addProfessionXp: no profession '{tostring(prof)}'`)
-	return edit(player, function(build)
-		SkillRules.addProfessionXp(build, prof, amount)
-		return nil
-	end)
-end
-
-function Skills.rank(player: Player, id: string): number
-	local build = buildOf(player)
-	return build and build.ranks[id] or 0
+	refresh(player)
 end
 
 function Skills.statBonus(player: Player, stat: string): number
@@ -291,112 +228,46 @@ function Skills.onChanged(fn: (Player) -> ())
 	table.insert(changedListeners, fn)
 end
 
--- The system behind an active skill or ultimate registers what it does.
-function Skills.onUse(id: string, fn: (Player, number) -> ())
-	local node = SkillTrees.nodes[id]
-	assert(node and (node.kind == "active" or node.kind == "ultimate"), `Skills.onUse: {id} isn't an active or ultimate`)
-	assert(useHandlers[id] == nil, `Skills.onUse: {id} already has a handler`)
-	useHandlers[id] = fn
-end
-
--- Fires the active or ultimate in a slot (the skill bar's buttons, once built).
-function Skills.use(player: Player, slot: number): (boolean, string?)
-	local build = buildOf(player)
-	if build == nil then
-		return false, "not loaded"
-	end
-	local id = build.slots[tostring(slot)]
-	if id == nil or slot > openSlots(player) then
-		return false, "empty"
-	end
-	local kind = SkillTrees.nodes[id].kind
-	if kind ~= "active" and kind ~= "ultimate" then
-		return false, "kind"
-	end
-	local handler = useHandlers[id]
-	if handler == nil then
-		return false, "handler"
-	end
-	handler(player, build.ranks[id] or 0)
-	return true
-end
-
--- After a load: a tree whose gates no longer hold is refunded for free; then
--- a pool spent past its points (a retune) refunds every tree in it, since
--- which one caused it can't be told.
-local function settle(player: Player, build: SkillRules.Build)
-	local level = levelOf(player)
-	for _, treeId in SkillTrees.TREE_ORDER do
-		local broken = SkillRules.brokenTree(build, treeId, level)
-		if broken then
-			warn(`[Skills] {player.UserId}'s {treeId} tree no longer fits its gates ({broken}); refunded free`)
-			SkillRules.respec(build, treeId)
-		end
-	end
-	for _, pool in { "skill", "mining", "crafting" } :: { SkillTrees.Pool } do
-		local _, _, free = SkillRules.points(build, pool, level)
-		if free < 0 then
-			warn(`[Skills] {player.UserId}'s {pool} points are overspent by {-free}; its trees refunded free`)
-			for _, treeId in SkillTrees.TREE_ORDER do
-				if SkillRules.poolOf(treeId) == pool then
-					SkillRules.respec(build, treeId)
-				end
-			end
-		end
-	end
-end
-
-local function word(reason: string?): string
-	return WORDS[reason or ""] or "That didn't work."
-end
-
-local function answer(ok: boolean, reason: string?): (boolean, string?)
-	if ok then
-		return true
-	end
-	return false, word(reason)
-end
-
 function Skills.init(registry)
 	services = registry
 	services.Saves.section(SECTION, SkillRules.fresh)
-	services.Experience.onLevelChanged(function(player)
-		local build = buildOf(player)
-		if build then
-			services.UiBridge.set(player, "Skills", tabData(player, build)) -- new points and slots
-		end
-	end)
+	-- Professions and Experience load first (Needs), so the levels are real here.
 	services.Saves.onLoaded(function(player, save)
-		local build = SkillRules.repair(save[SECTION])
+		local build, fixes = SkillRules.repair(save[SECTION], levelsOf(player))
 		save[SECTION] = build
-		settle(player, build)
-		changed(player, build)
+		if #fixes > 0 then
+			warn(`[Skills] {player.UserId}'s skills repaired: {table.concat(fixes, "; ")}`)
+			services.Saves.dirty(player)
+		end
+		refresh(player)
 	end)
+	services.Experience.onLevelChanged(refresh) -- new points, maybe a new slot
+	services.Professions.onLevelChanged(refresh)
 
 	local UiBridge = services.UiBridge
 	UiBridge.on("Skills.Open", function(player)
 		undoable[player] = nil
 		local build = buildOf(player)
 		if build == nil then
-			return false, word("not loaded")
+			return false, "not loaded"
 		end
-		UiBridge.set(player, "Skills", tabData(player, build))
+		pushTab(player, build)
 		return true
 	end)
 	UiBridge.on("Skills.AddRank", function(player, payload)
-		return answer(Skills.addRank(player, payload.skill))
+		return Skills.addRank(player, payload.skill)
 	end)
 	UiBridge.on("Skills.RemoveRank", function(player, payload)
-		return answer(Skills.removeRank(player, payload.skill))
+		return Skills.undoRank(player, payload.skill)
 	end)
 	UiBridge.on("Skills.Assign", function(player, payload)
-		return answer(Skills.assign(player, payload.skill, payload.slot))
+		return Skills.assign(player, payload.skill, payload.slot)
 	end)
 	UiBridge.on("Skills.ClearSlot", function(player, payload)
-		return answer(Skills.clearSlot(player, payload.slot))
+		return Skills.clearSlot(player, payload.slot)
 	end)
 	UiBridge.on("Skills.Respec", function(player, payload)
-		return answer(Skills.respec(player, payload.tree))
+		return Skills.respec(player, payload.tree)
 	end)
 end
 
