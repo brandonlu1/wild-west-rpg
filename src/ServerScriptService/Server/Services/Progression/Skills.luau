@@ -26,7 +26,7 @@
 	  Skills.onChanged(fn(player))          after any change to the build or the open slots
 	  Skills.grantMilestone(player, id)     story milestones (three count)
 	  Skills.grantRespecToken(player)       the respec product's receipt
-	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
+	  Skills.setPassOwned(player, owned)    the fifth slot (Services/Economy/Purchases calls it)
 	  Skills.openStation(player, id)        a station screen opens: its level, free points and tree rows; starts its undo window
 
 	To build:

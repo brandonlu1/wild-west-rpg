@@ -83,6 +83,14 @@ local Remotes: { [string]: Spec } = {
 		note = "('snapshot', rev, snapshot) first and on resync, then ('patch', rev, changes) after any change, at most once a frame (Shared.Inventory.Snapshot); ('result', requestId, ok, error) per request",
 	},
 
+	-- Robux passes and products (Services/Economy/Purchases)
+	PurchaseRequests = {
+		kind = "Function",
+		from = "client",
+		perMinute = 20,
+		note = "(op, key): 'pass' or 'product' by its Tables.Purchases key; the server checks it may be offered, then shows Roblox's prompt; returns ok, error",
+	},
+
 	MarketRequests = {
 		kind = "Function",
 		from = "client",

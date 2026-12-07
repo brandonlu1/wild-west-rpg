@@ -27,6 +27,10 @@
 	                                     after its Needs' init-registered ones
 	  Saves.onReleasing(fn(player, save)) just before the last save on leave
 	  Saves.dirty(player)                something changed
+	  Saves.saveNow(player)              -> written? Yields; writes the save now. False if it
+	                                     didn't land (or another server took it): callers that
+	                                     must not lose a change (Robux receipts) try again later.
+	                                     True offline: there is nothing to write to
 	  Saves.isOffline()                  true when saving is off (Studio without API access)
 
 	Lifecycle
@@ -263,6 +267,14 @@ function Saves.dirty(player: Player)
 	if profile then
 		profile.dirty = true
 	end
+end
+
+function Saves.saveNow(player: Player): boolean
+	local profile = profiles[player]
+	if profile == nil or profile.lost then
+		return false
+	end
+	return write(player, profile, false)
 end
 
 function Saves.isOffline(): boolean
