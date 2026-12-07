@@ -1118,10 +1118,11 @@ size, and a test hat on HatAttachment was hidden. Not yet seen in Play.
 Town NPCs are R6 bodies built on the server by `Shared/Avatar/NpcBody`
 (drawn Shirt and Pants, a face, a few welded 3D pieces: hats, hair, gear) and
 placed by `Server/Services/Npc/Townsfolk`; each model carries the tag
-`NpcBody.TAG` and streams in whole. Each device hides a townsperson's 3D
-pieces past `NpcLod.FAR` studs from its camera and brings them back within
-`FAR - BAND`, checked every `NpcLod.TICK` seconds (client `TownsfolkLod`,
-pieces marked `NpcPiece` by NpcBody). Test: `NpcLod_Test`.
+`TownNpc.TAG` and streams in whole. Each device hides a townsperson's 3D
+pieces (marked `TownNpc.PIECE` by NpcBody) and their shadows past
+`NpcLod.FAR` studs from its camera and brings them back within
+`FAR - BAND`, checked every `NpcLod.TICK` seconds (client `TownsfolkLod`).
+Test: `NpcLod_Test`.
 
 ## Horses and caravans
 

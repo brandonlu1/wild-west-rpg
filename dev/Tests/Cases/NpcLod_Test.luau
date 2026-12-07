@@ -1,10 +1,10 @@
 -- Tests for when a device shows a townsperson's 3D pieces (Shared.Avatar
--- NpcLod) and what counts as one (NpcBody.isPiece): shown up close, hidden
+-- NpcLod) and what counts as one (TownNpc.isPiece): shown up close, hidden
 -- past FAR, back only within FAR - BAND so the edge doesn't flicker.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
-	local NpcBody = require(ReplicatedStorage.Shared.Avatar.NpcBody)
 	local NpcLod = require(ReplicatedStorage.Shared.Avatar.NpcLod)
+	local TownNpc = require(ReplicatedStorage.Shared.Avatar.TownNpc)
 	local expect = t.expect
 
 	local FAR, BAND = NpcLod.FAR, NpcLod.BAND
@@ -24,9 +24,9 @@ return function(t)
 
 	t.test("only a worn piece counts as one", function()
 		local piece = Instance.new("MeshPart")
-		piece:SetAttribute("NpcPiece", true)
-		expect.truthy(NpcBody.isPiece(piece))
-		expect.falsy(NpcBody.isPiece(Instance.new("Part"))) -- a body part
-		expect.falsy(NpcBody.isPiece(Instance.new("Decal"))) -- the face
+		piece:SetAttribute(TownNpc.PIECE, true)
+		expect.truthy(TownNpc.isPiece(piece))
+		expect.falsy(TownNpc.isPiece(Instance.new("Part"))) -- a body part
+		expect.falsy(TownNpc.isPiece(Instance.new("Decal"))) -- the face
 	end)
 end
