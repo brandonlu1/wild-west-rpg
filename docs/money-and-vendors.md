@@ -1,0 +1,43 @@
+# Money and vendors
+
+Built 2026-12-06 (feature F08, the backend; prompts and real screens come
+later). Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Money | `Shared/Tables/Money` | starting purse ($50), the purse's bound, dollars per kill by level and rank |
+| Vendors | `Shared/Tables/Vendors` | each counter's screen, stock, prices, level gates and buy-back prices |
+| Economy | `Shared/Economy` (`Purse`, `Income`, `Vendor`) | the rules as plain functions (tests: `dev/Tests/Cases/Economy_Test`) |
+| Wallet | `Server/Services/Economy/Wallet` | the saved Dollars (section `wallet`), the HUD's Money bit, pay and charge |
+| Vendors | `Server/Services/Economy/Vendors` | the UiBridge handlers for the five counters |
+| Stables | `Server/Services/Mounts/Stables` | horses a player owns (section `stable`, six stalls) |
+
+- **Counters:** General Store (tools and bags; buys back tools, bags and gear at about a
+  quarter), Gunsmith (guns; long guns at level 15), Tailor and Hatter (plain
+  gear), Stables (horses by coat), Assay Office (ore). Eagle goods come with
+  the Eagles feature. A test checks no counter pays more for anything than
+  another sells it for. The level to buy is the highest of the row's, the
+  item's and its slot's (long guns wait for the level-15 slot).
+- **At the counter only:** `Vendors.open(player, vendorId)` (from the
+  counter's prompt) shows its screen with live data and lets that player
+  trade there while within 24 studs. Each button goes to the counter the
+  player has open on its screen, so a second Gunsmith or Stables is only a
+  row in `Tables.Vendors`. Trades are at most four a second, and
+  each checks, charges and delivers without yielding, so a double-sent Buy
+  can't spend twice. A purchase that wouldn't fit the bag is refused rather
+  than sent to overflow.
+- **Kills pay** `(2 + level / 2) x worth` dollars to every player credited
+  with the kill (`Entities.onKilled`), where worth is the creature's reward
+  tier in `Tables.Experience` (grind 1, elite 4, miniboss 15, boss 40), the
+  same worth its XP uses. Practice targets and players pay nothing.
+
+```lua
+services.Wallet.balance(player)                  -- number? (nil until the save is in)
+services.Wallet.pay(player, 40, "bounty")        -- ok, error?  ("purse full")
+services.Wallet.charge(player, 120, "respec")    -- ok, error?  ("not enough"), all or nothing
+services.Wallet.onChanged(fn(player, dollars, delta, why))
+services.Vendors.open(player, "GeneralStore")
+```
+
+Prices are first guesses (preview with a level slider:
+https://claude.ai/artifact/FnEyPjJNfajbSyPckEZnEn).

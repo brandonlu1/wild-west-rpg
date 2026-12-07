@@ -1,0 +1,106 @@
+# Inventory and gear
+
+Built 2026-12-01 (user: our own inventory, not Roblox's backpack; gear slots
+for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Items | `Shared/Tables/Items` | one row per kind of item: kind (Gun, Gear, Cosmetic, Material, Tool), slot, rarity, stack, level, stats, space (bags), starter. Rows are placeholders |
+| Slots | `Shared/Inventory/Slots` | Hat, Top, Pants, Boots, Bag, Charm (gear), Sidearm, LongGun (level 15), Blade, Throwable (weapons). Which slots take looks |
+| Storage | `Shared/Tables/Storage` | bag and Vault sizes, the Vault pass and product ids |
+| Model | `Shared/Inventory/Model` | every rule, as plain functions over the saved data (tests: `dev/Tests/Cases`) |
+| Snapshot | `Shared/Inventory/Snapshot` | the client's copy as changes: `diff` on the server, `apply` on the client |
+| Inventory | `Server/Services/Trading/Inventory` | owns the data, answers requests, sends a snapshot then patches, wears the gear, logs owners |
+| TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory for now) |
+| InventoryController | `Client/Controllers/InventoryController` | the latest snapshot, `request(op, args, done)`, error words; turns off Roblox's backpack |
+| Satchel | `InventoryController/Satchel` | a plain working screen on **Tab** (look comes later) |
+
+Rules the Model keeps:
+
+- **Serials.** Every record has its own serial (a GUID); stackable materials
+  share one record per stack. Serials survive overflow and trades.
+- **Room** (user, 2026-12-06: play grows what you carry, Robux grows what
+  you keep). **The bag** holds 30 (`Storage.BAG_BASE`) plus the `space` of
+  the bag worn in the Bag slot (Possibles Bag +6, Haversack +12, Tooled
+  Leather Satchel +20: crafted or bought with dollars); clothes add none.
+  Worn items don't count. A grant that doesn't fit waits in **overflow** and
+  moves in when room opens. Nothing is ever lost to a full bag.
+- **The Vault** is Robux only: the Vault Unlock pass opens 20 slots, each
+  Vault Expansion adds 10, five at most. Items always come back out, even
+  without the pass. Vaulted items can't be worn, sold, dropped, traded or
+  used up.
+- **The lock** is free: a locked item can't be sold, dropped, traded or used
+  up (quests, crafting), and new loot never tops up a locked stack. The lock
+  stays through wearing, the Vault and overflow. Locked items don't show in a
+  counter's sell list (`Inventory.bag` lists only what may leave).
+- **Wearing** swaps with whatever was in the slot, so it works with a full
+  bag. Item level and slot level are both checked (Player attribute `Level`,
+  set by Experience). Taking off needs a free slot. A smaller bag (or none)
+  sends what no longer fits to overflow, last items first, serials kept; a
+  worn bag comes off even when the bag is full. Owning the Vault pass is
+  kept per session (Roblox knows), never saved.
+- **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
+  never give stats.
+- **All or nothing.** Every change checks before it writes; a refused change
+  leaves the data untouched and returns an error code the client puts into
+  words.
+- **Repair on load** fixes broken saves without deleting anything owned:
+  bad places go back to the bag, oversized stacks spill to overflow, items
+  whose key left `Items` stay in the bag until a migration handles them.
+
+For other services (all return `nil`/`false, "not loaded"` until the save is in):
+
+```lua
+services.Inventory.grant(player, "SilverOre", 5, "mining")  -- { placed, overflowed, ids }
+services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, never locked; all or nothing
+services.Inventory.countOf(player, key)                     -- anywhere: bag, worn, Vault
+services.Inventory.bagCount(player, key)                    -- what take can take
+services.Inventory.roomFor(player, key)                     -- how many fit, none to overflow
+services.Inventory.bag(player)                              -- { { serial, key, count } } copies
+services.Inventory.bagRecord(player, serial)                -- { key, count }? one bag record
+services.Inventory.removeFromBag(player, serial, "sold")    -- whole bag record, gone for good
+services.Inventory.worn(player, "Sidearm")                  -- item key or nil
+services.Inventory.stats(player)                            -- { maxHealth, armor }
+services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
+services.Inventory.onChanged(fn)
+-- The Vault's Robux items, called by Services/Economy/Purchases:
+services.Inventory.setVaultUnlocked(player, owned)          -- on join and on purchase
+services.Inventory.canExpandVault(player)                   -- gate the product prompt
+services.Inventory.expandVault(player)                      -- one receipt; "maxed" at five
+```
+
+**To the client:** one whole snapshot, then only patches of what changed
+(a loot drop topping up a stack sends that one record). A client that
+misses one asks with the `resync` request and gets a whole snapshot.
+
+On the character: `Humanoid.MaxHealth` = 100 + gear `maxHealth` (health
+keeps its share when gear changes, so swapping can't heal), the `Armor`
+attribute = gear armor, and Player attributes `Sidearm`, `LongGun`, `Blade`
+and `Throwable` = the worn item's gun or item key.
+
+New players get every `starter` item once, worn if its slot is free (today:
+Peacekeeper, Drifter's Hat, Work Shirt, Denim Trousers, Riding Boots).
+
+**Testing.** In Studio's Play, press Tab. In Studio only, **TEST ITEMS**
+grants a few placeholder items. The Trail Duster and Lucky Horseshoe need
+levels 5 and 10, so set the Player's `Level` attribute to try them. Model
+and lock tests: once Rojo is restarted, `ServerStorage.UnitTest` holds them.
+In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
+38 cases pass (run 2026-12-01 in Edit through a loader).
+
+**Not built yet:**
+
+- [x] DamageChain armor step reading the `Armor` attribute (see
+      [Armor and status effects](armor-and-status.md))
+- [x] WeaponService firing the worn Sidearm and LongGun (T15, see [Shots and hits](shots-and-hits.md))
+- [x] Gear and looks shown on the avatar: hats and boots (see [Worn gear](worn-gear.md))
+- [ ] Looks for tops and pants (Work Shirt, Denim Trousers, Trail Duster)
+- [ ] Trades and auctions through `detach`/`attach`
+- [ ] TradeLog written somewhere that outlives the server
+- [x] Bags on sale at the General Store
+- [ ] Bags as Leatherworking recipes (needs a crafting runtime)
+- [x] The passes and receipts service calls `setVaultUnlocked` and `expandVault`
+      (see [Robux passes and products](robux.md); ids in `Tables/Purchases` once created)
+- [ ] Vault, lock and Bag-slot buttons on the Satchel screen (UI hold)
+- [ ] The real Satchel screen (tabs, item cards, avatar view), drawn with the
+      UI kit

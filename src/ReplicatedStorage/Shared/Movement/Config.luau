@@ -108,8 +108,8 @@ Config.Library = {
 	-- and double shot with solved arms that looked twisted, 101158319080661 and
 	-- 134588704809972; spin 130276715381915.)
 
-	-- Weapons (2026-12-01; tools/animations/weapons, review reel in README
-	-- "Animations"). "Stand" clips are whole body on bladed hips; the others
+	-- Weapons (2026-12-01; tools/animations/weapons, review reel in
+	-- docs/animations.md). "Stand" clips are whole body on bladed hips; the others
 	-- are upper body over the walk. Each clip's props and its shot/hit/throw
 	-- moments are listed in the generator (common.py CLIPS). The rifle's and
 	-- the shotgun's are played by the long gun (key 2) through their rows in
