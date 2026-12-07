@@ -5,14 +5,14 @@
 
 	  Loot.eligible(dealt, maxHealth, tier)   dealt enough of a creature's
 	      health (its reward tier's share) to get loot
-	  Loot.winners(kill)                      the players a kill pays loot,
-	      each once (an Entities Kill: killers, damage, fightHealth, reward)
-	  Loot.isPity(npcType, item)              whether that drop keeps bad-luck counts
+	  Loot.winners(kill)                      the players a kill pays loot
+	      (an Entities Kill: damage by player, fightHealth, reward)
 	  Loot.roll(npcType, rng, misses)         one eligible player's drops,
-	      { { item, count } }, and whether misses changed. rng is a Random
-	      (or a stand-in in tests); misses are that player's bad-luck counts
-	      by Loot.pityKey, updated in place: a miss of a `pity` entry adds
-	      one, its drop clears it
+	      { { item, count } }. rng is a Random (or a stand-in in tests);
+	      misses are that player's bad-luck counts (read only)
+	  Loot.settle(misses, npcType, landed)    after the drops were delivered:
+	      each `pity` entry that landed (landed[item]) clears its count, every
+	      other one adds a miss. Returns whether misses changed
 	  Loot.repair(saved)                      a player's saved loot section
 	      made sound: { misses }, keeping only counts for current `pity`
 	      entries; also the list of what it fixed
@@ -70,10 +70,10 @@ function Loot.eligible(dealt: number, maxHealth: number, tier: string): boolean
 	return maxHealth > 0 and dealt >= maxHealth * share
 end
 
-function Loot.winners(kill: { killers: { any }, damage: { [any]: number }, fightHealth: number, reward: string }): { any }
+function Loot.winners(kill: { damage: { [any]: number }, fightHealth: number, reward: string }): { any }
 	local winners = {}
-	for _, player in kill.killers do
-		if not table.find(winners, player) and Loot.eligible(kill.damage[player] or 0, kill.fightHealth, kill.reward) then
+	for player, dealt in kill.damage do
+		if Loot.eligible(dealt, kill.fightHealth, kill.reward) then
 			table.insert(winners, player)
 		end
 	end
@@ -87,25 +87,33 @@ function Loot.chance(entry: Drops.Entry, misses: number): number
 	return math.min(1, entry.chance * (1 + misses * Drops.PITY))
 end
 
-function Loot.roll(npcType: string, rng: Rng, misses: { [string]: number }): ({ Drop }, boolean)
+function Loot.roll(npcType: string, rng: Rng, misses: { [string]: number }): { Drop }
 	local drops: { Drop } = {}
-	local pityChanged = false
 	for _, entry in Drops.tables[npcType] or {} do
-		local key = if entry.pity then Loot.pityKey(npcType, entry.item) else nil
-		local missed = if key then misses[key] or 0 else 0
+		local missed = if entry.pity then misses[Loot.pityKey(npcType, entry.item)] or 0 else 0
 		if rng:NextNumber() < Loot.chance(entry, missed) then
 			local count = entry.count
 			table.insert(drops, { item = entry.item, count = if count then rng:NextInteger(count[1], count[2]) else 1 })
-			if key and missed > 0 then
-				misses[key] = nil
-				pityChanged = true
-			end
-		elseif key then
-			misses[key] = missed + 1
-			pityChanged = true
 		end
 	end
-	return drops, pityChanged
+	return drops
+end
+
+function Loot.settle(misses: { [string]: number }, npcType: string, landed: { [string]: boolean }): boolean
+	local changed = false
+	for _, entry in Drops.tables[npcType] or {} do
+		if entry.pity then
+			local key = Loot.pityKey(npcType, entry.item)
+			if landed[entry.item] then
+				changed = changed or misses[key] ~= nil
+				misses[key] = nil
+			else
+				misses[key] = (misses[key] or 0) + 1
+				changed = true
+			end
+		end
+	end
+	return changed
 end
 
 -- Every key a bad-luck count may be kept under.
@@ -116,10 +124,6 @@ for npcType, entries in Drops.tables do
 			pityKeys[Loot.pityKey(npcType, entry.item)] = true
 		end
 	end
-end
-
-function Loot.isPity(npcType: string, item: string): boolean
-	return pityKeys[Loot.pityKey(npcType, item)] == true
 end
 
 function Loot.repair(saved: any): (Saved, { string })

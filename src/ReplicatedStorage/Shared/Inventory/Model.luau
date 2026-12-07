@@ -12,7 +12,9 @@
 	  equipped   slot -> serial    gear and guns being worn or carried
 	  looks      slot -> serial    cosmetics worn over the gear
 	  overflow   { Record & {id?} } what arrived while the bag was full; it
-	             moves in as soon as there is room (Model.drain), never lost
+	             moves in as soon as there is room (Model.drain), never lost.
+	             At most OVERFLOW_MOST entries (a bound on the save's size):
+	             a grant that would need more is refused whole
 	  extraSlots bag slots on top of BAG_BASE (levels, a pass)
 	  starterGiven
 
@@ -23,7 +25,7 @@
 	Every change checks first and only then writes, so a refused change leaves
 	the data exactly as it was. Changes return (ok, error) or (result, error);
 	the error is a short code the client can turn into words:
-	  "unknown item", "bad count", "not found", "bag full", "wrong slot",
+	  "unknown item", "bad count", "not found", "bag full", "overflow full", "wrong slot",
 	  "level", "not in bag", "not enough", "already owned"
 
 	Model.make(items, slots) builds the same API over another catalog (tests).
@@ -169,12 +171,31 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return nil
 	end
 
+	-- New overflow entries giving `count` of `key` from `from` would start.
+	local function newOverflowEntries(data: Data, key: string, count: number, from: string, stack: number): number
+		local left = count
+		if stack > 1 then
+			for _, id in data.bag do
+				local record = data.items[id]
+				if record and record.key == key and record.count < stack then
+					left -= math.min(stack - record.count, left)
+				end
+			end
+		end
+		left -= math.min(left, M.free(data) * stack)
+		local loose = if left > 0 then openOverflow(data, key, stack, from) else nil
+		if loose then
+			left -= math.min(stack - loose.count, left)
+		end
+		return math.ceil(left / stack)
+	end
+
 	-- Gives `count` of `key`. Stackables top up the stacks already in the bag,
 	-- then start new ones; what doesn't fit waits in overflow (topping up a
-	-- waiting stack from the same source first). Overflow holds at most
-	-- OVERFLOW_MOST entries, a bound on the save's size: past it the rest is
-	-- refused. Returns { placed, overflowed, refused, ids, overflowIds }
-	-- (ids: the bag's serials made or topped up; overflowIds: overflow's).
+	-- waiting stack from the same source first). Refused whole ("overflow
+	-- full") if overflow would need more than OVERFLOW_MOST entries. Returns
+	-- { placed, overflowed, ids, overflowIds } (ids: the bag's serials made
+	-- or topped up; overflowIds: overflow's).
 	function M.grant(data: Data, key: string, count: number, from: string, now: number, newId: () -> string)
 		local def = catalog[key]
 		if def == nil then
@@ -183,8 +204,11 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		if not isCount(count) then
 			return nil, "bad count"
 		end
-		local out = { placed = 0, overflowed = 0, refused = 0, ids = {}, overflowIds = {} }
 		local stack = stackOf(def)
+		if #data.overflow + newOverflowEntries(data, key, count, from, stack) > OVERFLOW_MOST then
+			return nil, "overflow full"
+		end
+		local out = { placed = 0, overflowed = 0, ids = {}, overflowIds = {} }
 		local left = count
 
 		if stack > 1 then
@@ -210,20 +234,17 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			else
 				-- Bag full: top up a waiting stack of it first, so drops farmed
 				-- with a full bag don't grow overflow (and the save) one by one.
-				local loose = if stack > 1 then openOverflow(data, key, stack, from) else nil
+				local loose = openOverflow(data, key, stack, from)
 				if loose then
 					take = math.min(stack - loose.count, left)
 					loose.count += take
 					if loose.id then
 						table.insert(out.overflowIds, loose.id)
 					end
-				elseif #data.overflow < OVERFLOW_MOST then
+				else
 					local id = newId()
 					table.insert(data.overflow, { id = id, key = key, count = take, got = now, from = from })
 					table.insert(out.overflowIds, id)
-				else
-					out.refused += left
-					break
 				end
 				out.overflowed += take
 			end

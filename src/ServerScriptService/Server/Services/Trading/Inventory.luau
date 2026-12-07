@@ -15,10 +15,10 @@
 
 	For other services:
 	  Inventory.grant(player, key, count, why)   -> result?, error?
-	      result = { placed, overflowed, refused, ids, overflowIds }; a full
-	      bag loses nothing (it waits in overflow and moves in when there is
-	      room) until overflow holds Model.OVERFLOW_MOST entries, past which
-	      `refused` counts what didn't fit
+	      result = { placed, overflowed, ids, overflowIds }; a full bag loses
+	      nothing (it waits in overflow and moves in when there is room); a
+	      grant overflow can't hold (Model.OVERFLOW_MOST) is refused whole,
+	      "overflow full"
 	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, all or nothing
 	  Inventory.countOf(player, key)             -> number
 	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
