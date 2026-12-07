@@ -52,10 +52,10 @@ return function(t)
 		expect.falsy(Reach.includes(shotAtRanch, "townsman", town + at(20), RADIUS))
 	end)
 
-	t.test("the shooter and the target always get it, however far (a sniper)", function()
-		local hit = { at = at(5000), also = { "sniper", "target" } }
+	t.test("players in also always get it, however far (a sniper's own hit)", function()
+		local hit = { at = at(5000), also = { "sniper", "spotter" } }
 		expect.truthy(Reach.includes(hit, "sniper", ORIGIN, RADIUS))
-		expect.truthy(Reach.includes(hit, "target", at(-9000), RADIUS))
+		expect.truthy(Reach.includes(hit, "spotter", at(-9000), RADIUS))
 		expect.falsy(Reach.includes(hit, "bystander by the sniper", at(5), RADIUS))
 		expect.truthy(Reach.includes(hit, "bystander by the target", at(5005), RADIUS))
 	end)

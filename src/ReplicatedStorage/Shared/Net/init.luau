@@ -19,10 +19,11 @@
 	  Net.send(name, ...)                  send an event to the server
 	  Net.invoke(name, ...)                call a RemoteFunction and wait for the answer
 
-	Reach (Net.toNear) is the place's streaming radius when StreamingEnabled
-	is on, since a device can't draw what isn't streamed in around it; else
-	REACH_WITHOUT_STREAMING. A player is measured from their ReplicationFocus
-	if one is set, else their character's root, the spots Roblox streams around.
+	Reach (Net.toNear) is MIN_REACH, or the place's streaming radius when
+	StreamingEnabled is on and that is larger: a device past the radius may
+	still hold parts streamed in earlier, so a small radius is no limit on
+	what it can see. A player is measured from their ReplicationFocus if one
+	is set, else their character's root, the spots Roblox streams around.
 
 	The flood limit only stops spam. Every handler still checks its own
 	arguments: types, ranges, and whether this player may do it at all.
@@ -50,7 +51,7 @@ local CLASS_FOR_KIND = {
 }
 
 -- Studs (Roblox's default streaming radius): a tracer farther off is under a pixel wide.
-local REACH_WITHOUT_STREAMING = 1024
+local MIN_REACH = 1024
 
 local Net = {}
 Net.Remotes = Remotes
@@ -69,7 +70,7 @@ end
 local isServer = RunService:IsServer()
 local ready = false
 local instances: { [string]: any } = {}
-local reach = REACH_WITHOUT_STREAMING -- studs an event reaches players from (Net.toNear); set in setup
+local reach = MIN_REACH -- studs an event reaches players from (Net.toNear); set in setup
 local audience: { Player } = {} -- Net.toNear's recipients, reused for every send
 
 -- Flood limit: one bucket of tokens per player per remote, refilled at
@@ -143,7 +144,7 @@ function Net.setup()
 		end
 		folder.Parent = ReplicatedStorage
 		if Workspace.StreamingEnabled then
-			reach = Workspace.StreamingTargetRadius
+			reach = math.max(Workspace.StreamingTargetRadius, MIN_REACH)
 		end
 		Players.PlayerRemoving:Connect(function(player)
 			buckets[player] = nil

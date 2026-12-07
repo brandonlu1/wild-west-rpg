@@ -49,7 +49,7 @@
 	  [ ] An ordered list of steps; each takes a hit and returns it changed or cancelled
 	  [ ] Steps: PvP zone rules (Safe, Outlaw, Lawless), perks, Brands
 	  [ ] Knock-outs vanish in a puff of dust and starlight (bloodless keeps the rating Mild)
-	  [x] Tracers go only to players nearby
+	  [x] Tracers go only to players nearby (Net.toNear, T38)
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

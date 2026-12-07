@@ -25,10 +25,12 @@ path of its bullet's whole flight, muzzle to where its life runs out
 (`Ballistics.flightEnd`), so players by its start, its end or anywhere
 between are told, and a bullet's target is always on its path. The shooter
 is always told of their own hits and impacts, however far (a sniper); their
-own shot is never sent back to them (their device drew it). Reach is the
-place's streaming radius when StreamingEnabled is on (a device can't draw
-what isn't streamed in), else 1024 studs, where a tracer is under a pixel
-wide. A player is measured from their character's root (or their
+own shot is never sent back to them (their device drew it). Reach is 1024
+studs, where a tracer is under a pixel wide, or the place's streaming radius
+if StreamingEnabled is on and that is larger (a device keeps parts it
+streamed in earlier, so a smaller radius doesn't limit what it sees). A hit
+or impact past reach draws nothing a watcher could see (health bars stop at
+160 studs). A player is measured from their character's root (or their
 ReplicationFocus, if set); one with no character yet, such as a player
 still joining, is told everything. When everyone is in reach it is one
 send to all, as before. Test: `NetReach_Test`.

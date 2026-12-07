@@ -10,13 +10,16 @@
 	start, its end and everywhere between. The path is a straight line: a
 	bullet's drop bends its arc a few studs off it, nothing beside the radius.
 
-	  also     always sent, wherever they are: the shooter, a player target
+	  also     always sent, wherever they are: the shooter of a hit or impact
 	  except   never sent: a shooter whose own device drew it already
+	A shot's target stands on its path, so it is always in reach.
 	A player whose spot is unknown (no character yet) is sent everything:
 	a missed shot is worse than one extra message.
 ]]
 
 local Reach = {}
+
+local POINT_PATH = 1e-6 -- squared studs: a path shorter than this is measured as a point
 
 export type Near = {
 	at: Vector3, -- where it happens, or where its path starts
@@ -32,7 +35,7 @@ function Reach.distance(spot: Vector3, at: Vector3, to: Vector3?): number
 	end
 	local path = to - at
 	local length2 = path:Dot(path)
-	if length2 < 1e-6 then
+	if length2 < POINT_PATH then
 		return (spot - at).Magnitude
 	end
 	local along = math.clamp((spot - at):Dot(path) / length2, 0, 1)
