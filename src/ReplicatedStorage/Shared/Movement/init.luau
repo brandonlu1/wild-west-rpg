@@ -210,7 +210,7 @@ local function addRig(player: Player, character: Model)
 		doubleJump = false,
 		doubleRoll = false,
 	}
-	readAugments(rig) -- before the rig steps: it errors on a broken list
+	readAugments(rig) -- before the rig steps: it errors on a broken attribute
 	rigs[player] = rig
 	-- A saddle: Ride drives the horse while seated (Instance.Parent, which
 	-- finding the horse needs, has no simulation access, so it's done here).

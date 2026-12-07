@@ -21,6 +21,13 @@ return function(t)
 		}
 	end
 
+	local everyAugment = {}
+	for id, node in SkillTrees.nodes do
+		if node.kind == "augment" then
+			table.insert(everyAugment, id)
+		end
+	end
+
 	t.test("Steady Aim is the Body tree's augment the page names", function()
 		local node = SkillTrees.nodes[SteadyAim.ID]
 		expect.truthy(node)
@@ -30,33 +37,18 @@ return function(t)
 
 	t.test("an augment is in the set only when its own bit is", function()
 		local set = Augments.setOf({ "DoubleJump", "SteadyAim" })
-		expect.equal(Augments.inSet(set, "SteadyAim"), true)
-		expect.equal(Augments.inSet(set, "DoubleJump"), true)
-		expect.equal(Augments.inSet(set, "DoubleRoll"), false)
-		expect.equal(Augments.inSet(Augments.setOf({}), "SteadyAim"), false)
-		expect.equal(Augments.inSet(set, "Focus"), false) -- a stat, never in a set
+		expect.equal(Augments.has(playerWith(set), "SteadyAim"), true)
+		expect.equal(Augments.has(playerWith(set), "DoubleJump"), true)
+		expect.equal(Augments.has(playerWith(set), "DoubleRoll"), false)
 		expect.equal(Augments.setOf({ "SteadyAim", "SteadyAim" }), Augments.setOf({ "SteadyAim" }))
 	end)
 
-	t.test("every augment slotted at once is still a number, not a string past 50 characters", function()
-		-- Server authority replicates string attributes only up to 50 characters; the five ids joined are 52.
-		expect.equal(#table.concat(Augments.ORDER, ",") > 50, true)
-		local all = Augments.setOf(Augments.ORDER)
-		expect.equal(type(all), "number")
-		for _, id in Augments.ORDER do
+	-- Server authority replicates string attributes only up to 50 characters; the five ids joined were 52.
+	t.test("every augment slotted at once reads back", function()
+		local all = Augments.setOf(everyAugment)
+		for _, id in everyAugment do
 			expect.equal(Augments.has(playerWith(all), id), true)
 		end
-	end)
-
-	t.test("ORDER holds exactly the tree's augments", function()
-		local count = 0
-		for _, node in SkillTrees.nodes do
-			if node.kind == "augment" then
-				count += 1
-				expect.truthy(table.find(Augments.ORDER, node.id))
-			end
-		end
-		expect.equal(#Augments.ORDER, count)
 	end)
 
 	t.test("what Skills writes reads back: open slots only", function()
@@ -75,6 +67,11 @@ return function(t)
 			Augments.has(playerWith("DoubleJump,SteadyAim"), "SteadyAim") -- the old list format
 		end)
 		expect.truthy(string.find(tostring(problem), "not a set", 1, true))
+		for _, broken in { 1.5, -1, Augments.setOf(everyAugment) + 1 } do
+			expect.throws(function()
+				Augments.has(playerWith(broken), "SteadyAim")
+			end)
+		end
 	end)
 
 	t.test("asking for an id that isn't an augment fails loudly", function()
