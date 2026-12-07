@@ -38,6 +38,12 @@
 	  ScreenController.claimHud(id, paint(data?, isSample))  a real HUD piece
 	      (Hud) draws this hud bit instead of the placeholder box: paint gets
 	      the server's data (in Studio the sample until data comes), nil to hide
+	  ScreenController.claimScreen(id, view)  a real screen controller draws
+	      this screen instead of the placeholder panel: view.show(data, isSample)
+	      on open and on new data, view.hide() on close; view.root is its frame.
+	      Still one screen at a time, and closing sends the closeIntent.
+	  ScreenController.dismiss(id)  the player closed a claimed screen (its X,
+	      Back): closes it and tells the server, as a panel's X does
 	  ScreenController.toggleSatchel(tab?)  the Satchel button (Hud)
 
 	Hud bits nobody claims stay hidden until data comes; F6 "All HUD samples"
@@ -104,7 +110,8 @@ local WORDS = {
 	["client error"] = "Something broke on this device.",
 }
 
-type Entry = { spec: any, root: GuiObject, panel: any?, body: any? }
+export type ScreenView = { root: GuiObject, show: (data: any, isSample: boolean) -> (), hide: () -> () }
+type Entry = { spec: any, root: GuiObject, panel: any?, body: any?, view: ScreenView? }
 
 local controllers: any -- every other controller, by name (set in init)
 local localPlayer = Players.LocalPlayer
@@ -122,6 +129,7 @@ local dataOf: { [string]: any } = {} -- what the server last sent, by surface
 local shown: { [string]: Entry } = {} -- everything on screen, by surface
 local claimed: { [string]: (any, boolean) -> () } = {} -- hud bits a real HUD piece draws (claimHud)
 local claimShowing: { [string]: boolean } = {} -- which of those it last drew with data
+local screenViews: { [string]: ScreenView } = {} -- screens a real controller draws (claimScreen)
 local clientHandlers: { [string]: (any) -> (boolean?, string?) } = {}
 local waiting: { [number]: ((boolean, string?) -> ()) | false } = {}
 local nextRequest = 0
@@ -403,6 +411,10 @@ local function press(entry: Entry, action: any, row: any)
 end
 
 function draw(entry: Entry)
+	if entry.view then
+		entry.view.show(current(entry.spec))
+		return
+	end
 	local keep = if entry.body then entry.body.inputs() else nil
 	if entry.body then
 		entry.body.destroy()
@@ -507,7 +519,11 @@ function closeSurface(id: string, tell: boolean)
 		return
 	end
 	shown[id] = nil
-	entry.root:Destroy()
+	if entry.view then
+		entry.view.hide()
+	else
+		entry.root:Destroy()
+	end
 	local closeIntent = entry.spec.closeIntent
 	if tell and closeIntent then
 		local info = Screens.intent(closeIntent)
@@ -616,7 +632,12 @@ local function openSurface(spec: any)
 			end
 		end
 		local entry = shown[spec.id]
+		local view = screenViews[spec.id]
 		if entry then
+			draw(entry)
+		elseif view then
+			entry = { spec = spec, root = view.root, view = view }
+			shown[spec.id] = entry
 			draw(entry)
 		else
 			openPanel(spec, screenGui)
@@ -698,6 +719,17 @@ function ScreenController.claimHud(id: string, paint: (any, boolean) -> ())
 	else
 		show(nil, false)
 	end
+end
+
+function ScreenController.claimScreen(id: string, view: ScreenView)
+	local spec = Screens.get(id)
+	assert(spec and spec.group == "screen", `ScreenController: '{id}' isn't a screen`)
+	assert(shown[id] == nil, `ScreenController: '{id}' is claimed while open`)
+	screenViews[id] = view
+end
+
+function ScreenController.dismiss(id: string)
+	closeSurface(id, true)
 end
 
 function ScreenController.toggleSatchel(tab: string?)

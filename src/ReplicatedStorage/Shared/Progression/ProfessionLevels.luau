@@ -7,6 +7,7 @@
 	  ProfessionLevels.fresh()                 level 1, no XP
 	  ProfessionLevels.toNext(level)           XP from this level to the next
 	  ProfessionLevels.add(progress, amount)   new progress, levels gained
+	  ProfessionLevels.hud(progress)           { level, xp, xpMax } for a bar (xpMax 0 at the cap)
 	  ProfessionLevels.repair(raw)             valid progress from whatever a save holds
 	  ProfessionLevels.repairAll(raw)          every profession's progress from a saved section, and what was fixed
 ]]
@@ -40,6 +41,11 @@ function ProfessionLevels.add(progress: Progress, amount: number): (Progress, nu
 end
 
 -- Clamps a saved progress and rolls XP past the bar (a retuned curve) into levels.
+function ProfessionLevels.hud(progress: Progress): { level: number, xp: number, xpMax: number }
+	local atCap = progress.level >= Professions.CAP
+	return { level = progress.level, xp = progress.xp, xpMax = if atCap then 0 else ProfessionLevels.toNext(progress.level) }
+end
+
 function ProfessionLevels.repair(raw: any): Progress
 	if type(raw) ~= "table" then
 		return ProfessionLevels.fresh()

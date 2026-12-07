@@ -195,6 +195,17 @@ return function(t)
 		end
 	end)
 
+	t.test("addProblem says why one more rank can't be bought, and changes nothing", function()
+		local b = build({ SureSwing = 3 })
+		expect.equal(SkillRules.addProblem(b, "SureSwing", at(1, 5)), "top rank")
+		expect.equal(SkillRules.addProblem(b, "HardRock", at(1, 5)), "level too low")
+		expect.equal(SkillRules.addProblem(b, "RichSeams", at(1, 4)), "not enough points") -- 3 points, all on Sure Swing
+		expect.equal(SkillRules.addProblem(b, "RichSeams", at(1, 5)), nil)
+		expect.equal(SkillRules.addProblem(b, "GunPartsII", at(1, 1, 9)), "needs a skill")
+		expect.equal(SkillRules.addProblem(b, "Nope", at(1)), "no such skill")
+		expect.equal(b.ranks.RichSeams, nil)
+	end)
+
 	t.test("stat bonuses sum owned stats and passives", function()
 		local b = build({ Toughness = 3, Speed = 2, SureSwing = 1 })
 		expect.equal(SkillRules.statBonus(b, "maxHealth"), 30)

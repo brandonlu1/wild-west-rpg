@@ -27,7 +27,8 @@
 	  Skills.grantMilestone(player, id)     story milestones (three count)
 	  Skills.grantRespecToken(player)       the respec product's receipt
 	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
-	  Skills.openStation(player, id)        a station screen opens: its level, free points and tree rows; starts its undo window
+	  Skills.stationView(player, id)        a station screen's tree: free points and { skill, rank, problem } rows
+	  Skills.openStation(player, id)        the same as the screen opens; starts its undo window
 
 	To build:
 	  [ ] Body stats into movement, health and aim (statBonus)
@@ -243,20 +244,27 @@ function Skills.setPassOwned(player: Player, owned: boolean)
 	refresh(player)
 end
 
-function Skills.openStation(player: Player, tradeId: string)
-	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.openStation: no profession '{tostring(tradeId)}'`)
+-- problem: why one more rank can't be learned (SkillRules.addProblem), nil when it can.
+function Skills.stationView(player: Player, tradeId: string)
+	assert(ProfessionsTable.INFO[tradeId :: ProfessionsTable.Id], `Skills.stationView: no profession '{tostring(tradeId)}'`)
 	local build = buildOf(player)
 	if build == nil then
 		return nil
 	end
-	closeUndo(player, { tradeId })
 	local levels = levelsOf(player)
-	return {
-		trade = tradeId,
-		level = levels[tradeId],
-		points = select(3, SkillRules.points(build, tradeId :: SkillTrees.Pool, levels)),
-		skills = rowsOf(build, { tradeId }),
-	}
+	local skills = {}
+	for _, id in SkillTrees.trees[tradeId :: SkillTrees.TreeId].order do
+		table.insert(skills, { skill = id, rank = build.ranks[id] or 0, problem = SkillRules.addProblem(build, id, levels) })
+	end
+	return { points = select(3, SkillRules.points(build, tradeId :: SkillTrees.Pool, levels)), skills = skills }
+end
+
+function Skills.openStation(player: Player, tradeId: string)
+	local view = Skills.stationView(player, tradeId)
+	if view then
+		closeUndo(player, { tradeId })
+	end
+	return view
 end
 
 function Skills.statBonus(player: Player, stat: string): number

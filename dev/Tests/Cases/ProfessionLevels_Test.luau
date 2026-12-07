@@ -15,6 +15,11 @@ return function(t)
 		expect.equal(gained, 2)
 	end)
 
+	t.test("hud: the XP bar to the next level; none at the cap", function()
+		expect.deepEqual(ProfessionLevels.hud({ level = 7, xp = 434 }), { level = 7, xp = 434, xpMax = 700 })
+		expect.deepEqual(ProfessionLevels.hud({ level = Professions.CAP, xp = 0 }), { level = Professions.CAP, xp = 0, xpMax = 0 })
+	end)
+
 	t.test("nothing past the cap; bad amounts refused", function()
 		local p = ProfessionLevels.add(ProfessionLevels.fresh(), 10 ^ 7)
 		expect.deepEqual(p, { level = Professions.CAP, xp = 0 })

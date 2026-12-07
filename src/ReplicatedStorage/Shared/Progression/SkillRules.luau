@@ -10,6 +10,7 @@
 
 	  SkillRules.fresh()                              a new player's Build
 	  SkillRules.points(build, pool, levels)          total, spent, free
+	  SkillRules.addProblem(build, id, levels)        why one more rank can't be bought (nil: it can)
 	  SkillRules.addRank(build, id, levels)           buy one rank
 	  SkillRules.removeRank(build, id, levels)        take one back (empties its slot at 0)
 	  SkillRules.assign(build, id, slot, open)        put an owned active, augment or ultimate in a slot
@@ -137,7 +138,8 @@ local function emptySlotsOf(build: Build, keep: (string) -> boolean)
 	end
 end
 
-function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
+-- Why one more rank of `id` can't be bought now (nil: it can); changes nothing.
+function SkillRules.addProblem(build: Build, id: string, levels: Levels): string?
 	local node = nodes[id]
 	if node == nil then
 		return "no such skill"
@@ -149,7 +151,11 @@ function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
 	if free < node.cost then
 		return "not enough points"
 	end
-	local problem = gateProblem(build, node, levels)
+	return gateProblem(build, node, levels)
+end
+
+function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
+	local problem = SkillRules.addProblem(build, id, levels)
 	if problem then
 		return problem
 	end
