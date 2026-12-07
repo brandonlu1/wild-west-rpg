@@ -31,6 +31,11 @@
 	Both: nobody in range, they amble round the den, and heal to full after
 	CALM seconds without a fight.
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still and its
+	sting, grab, dig or throw under way stops (a boulder in its claws is let
+	go, never thrown); slowed, it walks slower and stings and throws less
+	often.
+
 	Kinds, timings, shapes and where the stinger and boulder land are in
 	Shared.Monsters.Scorpion, which devices use to draw the same thing
 	(Client ScorpionRenderer). The server's model is only an invisible hull
@@ -58,6 +63,7 @@ local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Scorpions = {}
@@ -119,6 +125,7 @@ type Npc = {
 	risen: number, -- how many of this dig's boulders have come up
 	dug: Rock?, -- the dug boulder in front, which she picks up
 	carrySeed: number?,
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 type Flight = {
@@ -366,6 +373,13 @@ local function dropRock(npc: Npc)
 	end
 end
 
+-- Nothing in its claws any more: devices draw a carried boulder while CarrySeed is set.
+local function clearCarry(npc: Npc)
+	npc.carrySeed = nil
+	npc.model:SetAttribute("CarrySeed", nil)
+	npc.model:SetAttribute("CarryFrom", nil)
+end
+
 -- Thrown boulders --------------------------------------------------------
 
 local function land(flight: Flight, position: Vector3, direct: Player?)
@@ -480,9 +494,7 @@ local function throw(npc: Npc, now: number)
 		landing = aim,
 		splashRadius = flight.splashRadius,
 	})
-	npc.carrySeed = nil
-	npc.model:SetAttribute("CarrySeed", nil)
-	npc.model:SetAttribute("CarryFrom", nil)
+	clearCarry(npc)
 end
 
 -- The sting lands: everyone near the stinger's point.
@@ -523,7 +535,7 @@ local function thinkChase(npc: Npc, now: number, targetRoot: BasePart)
 	local toward = flat(targetRoot.Position - position)
 	local distance = toward.Magnitude
 	if distance <= kind.stingReach and now >= npc.nextSting then
-		npc.nextSting = now + kind.sting.done + between(STING_GAP) / kind.tempo
+		npc.nextSting = now + NpcStatus.cooldown(npc.model, kind.sting.done + between(STING_GAP) / kind.tempo)
 		setState(npc, "sting", now)
 		return
 	end
@@ -548,7 +560,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 	-- Too close: the sting.
 	if distance <= kind.stingReach and now >= npc.nextSting then
 		dropRock(npc)
-		npc.nextSting = now + kind.sting.done + between(STING_GAP)
+		npc.nextSting = now + NpcStatus.cooldown(npc.model, kind.sting.done + between(STING_GAP))
 		setState(npc, "sting", now)
 		return
 	end
@@ -563,7 +575,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 				npc.mode = "fetch"
 				npc.fetchSince = now
 			else
-				npc.nextThrow = now + kind.dig.done + kind.throw.done + between(THROW_GAP)
+				npc.nextThrow = now + NpcStatus.cooldown(npc.model, kind.dig.done + kind.throw.done + between(THROW_GAP))
 				setState(npc, "dig", now)
 				return
 			end
@@ -571,7 +583,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 		local rock = npc.rock :: Rock
 		local stand = standPoint(npc, rock)
 		if flat(stand - position).Magnitude <= ARRIVED then
-			npc.nextThrow = now + kind.grab.done + kind.throw.done + between(THROW_GAP)
+			npc.nextThrow = now + NpcStatus.cooldown(npc.model, kind.grab.done + kind.throw.done + between(THROW_GAP))
 			npc.mode = "keep"
 			setState(npc, "grab", now)
 			return
@@ -579,7 +591,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 		if now - npc.fetchSince > FETCH_GIVE_UP then
 			dropRock(npc)
 			npc.mode = "keep"
-			npc.nextThrow = now + kind.dig.done + kind.throw.done + between(THROW_GAP)
+			npc.nextThrow = now + NpcStatus.cooldown(npc.model, kind.dig.done + kind.throw.done + between(THROW_GAP))
 			setState(npc, "dig", now)
 			return
 		end
@@ -741,6 +753,14 @@ local function frame(npc: Npc, now: number, dt: number)
 	end
 end
 
+-- A stun lands: the move under way stops before its hit or throw. A claimed
+-- boulder is freed for the others and one in its claws is let go, not thrown.
+local function interrupt(npc: Npc, now: number)
+	dropRock(npc)
+	clearCarry(npc)
+	setState(npc, "roam", now)
+end
+
 -- Spawning ----------------------------------------------------------------
 
 local function standAt(npc: Npc, point: Vector3)
@@ -841,6 +861,7 @@ local function build(variant: string, index: number)
 		thrown = false,
 		took = false,
 		carrySeed = nil,
+		status = NpcStatus.new(),
 	}
 	standAt(npc, randomDenSpot(DEN_RADIUS * 0.5))
 	setState(npc, "roam", now)
@@ -852,9 +873,7 @@ local function build(variant: string, index: number)
 		onDeath = function(record)
 			dropRock(npc)
 			npc.target = nil
-			npc.carrySeed = nil
-			model:SetAttribute("CarrySeed", nil)
-			model:SetAttribute("CarryFrom", nil)
+			clearCarry(npc)
 			setState(npc, "down", clock())
 			services.Entities.setTargetable(record, false)
 			task.wait(DOWN_FOR)
@@ -933,11 +952,18 @@ function Scorpions.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			if now >= npc.nextThink then
-				npc.nextThink = now + THINK
-				think(npc, now)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root, nil)
+			if landed then
+				interrupt(npc, now)
 			end
-			frame(npc, now, dt)
+			if not stunned then
+				if now >= npc.nextThink then
+					npc.nextThink = now + THINK
+					think(npc, now)
+				end
+				frame(npc, now, dt)
+			end
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 		end
 		stepFlights(now)
 	end)
