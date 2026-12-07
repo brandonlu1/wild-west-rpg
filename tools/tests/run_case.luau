@@ -14,6 +14,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local RobloxCFrame = require("./RobloxCFrame") -- Lune mirrors lookAt; this is Roblox's
 local task = require("@lune/task")
 
 local caseName = process.args[1]
@@ -113,30 +114,6 @@ local function req(target)
 	error("harness require: not a module proxy: " .. tostring(target))
 end
 
--- Lune 0.10.5's CFrame.lookAt and CFrame.new(eye, target) flip the look's z
--- off the axes (toward -z they face +z), so shared code that builds frames
--- with them would be tested mirrored. This CFrame builds them from axes,
--- the way Roblox does; everything else is Lune's.
-local function lookAt(at: any, target: any, up: any?): any
-	local look = (target - at).Unit
-	local right = look:Cross(up or roblox.Vector3.yAxis)
-	if right.Magnitude < 1e-6 then -- looking straight along `up`: any right angle will do
-		right = look:Cross(roblox.Vector3.zAxis)
-	end
-	right = right.Unit
-	return roblox.CFrame.fromMatrix(at, right, right:Cross(look))
-end
-local HarnessCFrame = setmetatable({
-	lookAt = lookAt,
-	new = function(...)
-		local a, b = ...
-		if select("#", ...) == 2 and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
-			return lookAt(a, b)
-		end
-		return roblox.CFrame.new(...)
-	end,
-}, { __index = roblox.CFrame })
-
 loadModule = function(path)
 	if cache[path] ~= nil then
 		return cache[path]
@@ -153,7 +130,7 @@ loadModule = function(path)
 		UDim2 = roblox.UDim2,
 		UDim = roblox.UDim,
 		Rect = roblox.Rect,
-		CFrame = HarnessCFrame,
+		CFrame = RobloxCFrame,
 		Color3 = roblox.Color3,
 		Enum = roblox.Enum,
 		task = task,
