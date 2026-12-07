@@ -8,6 +8,7 @@ return function(t)
 	local TownNpc = require(ReplicatedStorage.Shared.Avatar.TownNpc)
 	local expect = t.expect
 
+	local had = Quality.tier() -- put back at the end: a live client's tier isn't the tests'
 	Quality.set("high")
 	local FAR, BAND = NpcLod.far(), NpcLod.BAND
 
@@ -41,4 +42,6 @@ return function(t)
 		expect.falsy(TownNpc.isPiece(Instance.new("Part"))) -- a body part
 		expect.falsy(TownNpc.isPiece(Instance.new("Decal"))) -- the face
 	end)
+
+	Quality.set(had)
 end

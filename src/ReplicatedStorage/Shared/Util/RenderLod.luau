@@ -61,7 +61,7 @@ RenderLod.DISTANCES = {
 	low = { near = 40, full = 100, mid = 200, off = 90 },
 } :: { low: Distances, medium: Distances, high: Distances }
 RenderLod.MID_RATE = 30 -- poses a second
-RenderLod.FAR_RATE = 10 -- poses a second, on screen further than MID
+RenderLod.FAR_RATE = 10 -- poses a second, on screen further than the tier's mid
 RenderLod.OFF_RATE = 6 -- poses a second
 
 local EVERY = math.huge
@@ -101,24 +101,24 @@ function RenderLod.rate(view: View, at: Vector3, radius: number): number
 	if not view.valid then
 		return EVERY
 	end
-	local d = Quality.at(RenderLod.DISTANCES)
+	local distances = Quality.at(RenderLod.DISTANCES)
 	local offset = at - view.at
 	local dist = offset.Magnitude
-	if dist <= d.near + radius then
+	if dist <= distances.near + radius then
 		return EVERY
 	end
 	local angle = math.acos(math.clamp(offset:Dot(view.look) / dist, -1, 1))
 	local spread = math.asin(math.min(radius / dist, 1))
 	local reach = dist - radius
 	if angle - spread <= view.half then
-		if reach <= d.full then
+		if reach <= distances.full then
 			return EVERY
-		elseif reach <= d.mid then
+		elseif reach <= distances.mid then
 			return RenderLod.MID_RATE
 		end
 		return RenderLod.FAR_RATE
 	end
-	if reach <= d.off then
+	if reach <= distances.off then
 		return RenderLod.OFF_RATE
 	end
 	return 0
