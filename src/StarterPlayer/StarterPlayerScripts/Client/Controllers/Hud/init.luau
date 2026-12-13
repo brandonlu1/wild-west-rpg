@@ -28,7 +28,8 @@
 
 	(call it from start(), after every init). Orders: 1 to 4 are the
 	loadout's keys (1 PISTOL and 2 the long gun, LoadoutController; 3 and 4
-	kept for the blade and the throwable), then 5 the Brand, 6 DASH. `action` makes tapping the slot
+	kept for the blade and the throwable), then 5 the Brand, 6 DASH, 7 the
+	tool (ToolController). `action` makes tapping the slot
 	that input on phones and with a mouse, through the action's Touch
 	InputBinding, as the old hotbar slots did. Slots are Ui.Surfaces.slot, so
 	their look comes from Ui.Skin.

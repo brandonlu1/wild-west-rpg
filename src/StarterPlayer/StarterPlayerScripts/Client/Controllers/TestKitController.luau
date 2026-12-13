@@ -44,6 +44,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
+local PropSpot = require(ReplicatedStorage.Shared.Util.PropSpot)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local Tester = require(ReplicatedStorage.Shared.Util.Tester)
@@ -91,37 +92,6 @@ local function effectsFolder(): Folder
 	return folder :: Folder
 end
 
-local function whereAt(timeline, t: number): string
-	local where = "hide"
-	for _, key in timeline do
-		if t + 1e-6 >= key[1] then
-			where = key[2]
-		end
-	end
-	return where
-end
-
-local function numbers(text: string): { number }
-	local out = {}
-	for _, piece in string.split(text, ",") do
-		table.insert(out, tonumber(piece) or 0)
-	end
-	return out
-end
-
--- A hand's grip attachment (Roblox's RightGripAttachment, -Z out of the fist).
-local function gripFrame(character: Model, side: string): CFrame?
-	local hand = character:FindFirstChild(side .. "Hand")
-	if hand == nil or not hand:IsA("BasePart") then
-		return nil
-	end
-	local attachment = hand:FindFirstChild(side .. "GripAttachment")
-	if attachment and attachment:IsA("Attachment") then
-		return attachment.WorldCFrame
-	end
-	return hand.CFrame * CFrame.new(0, -0.1578, 0) * CFrame.Angles(math.rad(-90), 0, 0)
-end
-
 -- A ground spot from the reel (root space, -Z ahead, the ground at -HIP),
 -- fixed in the world the first time the clip puts the prop there.
 local function groundFrame(h, key: string, values: { number }): CFrame
@@ -143,28 +113,10 @@ local function groundFrame(h, key: string, values: { number }): CFrame
 end
 
 local function placement(h, name: string, where: string): CFrame?
-	if where == "R" or where == "L" then
-		return gripFrame(h.character, if where == "R" then "Right" else "Left")
-	end
-	local head = string.sub(where, 1, 2)
-	if head == "R@" or head == "L@" then
-		local grip = gripFrame(h.character, if head == "R@" then "Right" else "Left")
-		local v = numbers(string.sub(where, 3))
-		return grip and grip * CFrame.new(v[1], v[2], v[3]) * BoxProp.angles({ v[4], v[5], v[6] })
-	end
-	if where == "stow" then
-		local stow = TestKit.props[name] and TestKit.props[name].stow
-		local part = stow and h.character:FindFirstChild(stow[1])
-		if part and part:IsA("BasePart") then
-			local p, r = stow[2], stow[3]
-			return part.CFrame * CFrame.new(p[1], p[2], p[3]) * BoxProp.angles(r)
-		end
-		return nil
-	end
 	if string.sub(where, 1, 7) == "ground:" then
-		return groundFrame(h, name .. "|" .. where, numbers(string.sub(where, 8)))
+		return groundFrame(h, name .. "|" .. where, PropSpot.numbers(string.sub(where, 8)))
 	end
-	return nil
+	return PropSpot.onBody(h.character, name, where)
 end
 
 -- Effects ---------------------------------------------------------------------
@@ -421,7 +373,7 @@ local function update(dt: number)
 	local at = if clip then t else 0
 	if source then
 		for _, entry in source.props do
-			shown[entry[1]] = whereAt(entry[2], at)
+			shown[entry[1]] = PropSpot.whereAt(entry[2], at)
 		end
 	end
 	for propName, model in h.props do

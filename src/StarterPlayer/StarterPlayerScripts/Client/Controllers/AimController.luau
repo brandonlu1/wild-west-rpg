@@ -20,7 +20,8 @@
 	             character stays put on screen. Kept out of walls the offset
 	             would poke into
 	  FOV        owns the camera's field of view: Config.BaseFov, minus the aim
-	             zoom, plus MovementController's dash, roll and shot punches
+	             zoom and the spyglass's (ToolController.lensZoom), plus
+	             MovementController's dash, roll and shot punches
 	  Mouse      locked to the centre while armed (mouse devices only). Roblox's
 	             camera locks the mouse itself while the right button is held
 	             (LockCurrentPosition) and puts back what was there when it is let
@@ -76,7 +77,7 @@ local Aim = Config.Aim
 local BrandLook = Config.BrandLook
 
 local AimController = {}
-AimController.Needs = { "MovementController" }
+AimController.Needs = { "MovementController", "ToolController" }
 
 local TICK_LENGTH = 6 -- crosshair tick, pixels
 local TICK_WIDTH = 2
@@ -367,7 +368,7 @@ local function updateCamera(dt: number)
 		local back = math.max(0, goal - distance) * pulled
 		camera.CFrame = keepOutOfWalls(cf.Position, cf * CFrame.new(0, 0, back))
 	end
-	camera.FieldOfView = fov + controllers.MovementController.fovPunch()
+	camera.FieldOfView = fov - controllers.ToolController.lensZoom() + controllers.MovementController.fovPunch()
 
 	updateMouse(armed)
 

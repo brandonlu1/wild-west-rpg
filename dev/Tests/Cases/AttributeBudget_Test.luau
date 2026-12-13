@@ -524,6 +524,9 @@ return function(t)
 		LongGun.carry(c, RIFLE, nil)
 		c:SetAttribute("Brand", BRAND)
 		c:SetAttribute("Armor", 5)
+		-- A tool in the hands (Services/World/Tools), counted all life long though a drawn gun puts it away.
+		c:SetAttribute("Tool", "FieldTonic")
+		c:SetAttribute("ToolAt", 0)
 		for _, scale in CharacterScales.ALL do
 			c:SetAttribute(scale, 0.9)
 		end
