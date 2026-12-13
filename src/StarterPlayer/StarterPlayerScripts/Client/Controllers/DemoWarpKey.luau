@@ -4,9 +4,8 @@
 	maybe assign it a letter in the keyboard. that teleports us to an arena".
 
 	Each press of B moves you to the next spot in Shared.Tables.DemoStations
-	(Old Rattlebarrel, the Judge, the tarantula nest, the scorpion den, the
-	snake pit, the coyote and wolf dens, the gunslinger yard, then back to the
-	spawn); Shift+B goes back one. A title card names the spot. Studio or the
+	(the bosses Ironsides, Old Rattlebarrel and the Judge, the townsfolk
+	gallery, then back to the spawn); Shift+B goes back one. A title card names the spot. Studio or the
 	game's owner only; the server (Services/World/DemoArena) checks the same
 	and does the move.
 ]]

@@ -461,13 +461,14 @@ for name, home in WorldMap.Homes do
 	table.insert(PADS, { "Home:" .. name, { home.x, home.z }, home.radius })
 end
 -- The demo key's arenas (Shared/Tables/DemoStations): fights not on the map
--- yet (Ironsides), each on a flat pad reaching past where the warp stands you
+-- yet (Ironsides), each on a flat pad reaching past where the warp stands you.
+-- A station at a map home already has its pad from WorldMap.Homes above.
 do
 	local DemoStations = freshRequire(game:GetService("ReplicatedStorage").Shared.Tables.DemoStations)
 	local spawn = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
 	local frame = if spawn then spawn.CFrame else CFrame.new()
 	for _, station in DemoStations do
-		if station.keep > 0 then
+		if station.offset and station.keep > 0 then
 			local middle = frame:PointToWorldSpace(station.offset)
 			table.insert(PADS, { "Demo:" .. station.name, { middle.X, middle.Z }, station.keep + 8 })
 		end

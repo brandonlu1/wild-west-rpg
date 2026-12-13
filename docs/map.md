@@ -37,7 +37,7 @@ one (`docs/<system>.md`, listed in the README) the first time it changes.
 | Device quality tier | `Util/Quality`, `Util/RenderLod` | | `DeviceMemory` | Quality | [quality-tier](quality-tier.md) |
 | Townsfolk | `Avatar`: NpcBody, NpcLod, TownNpc; `Tables/Townsfolk`, `Tables/TownsfolkSpots`, `Tables/NpcArt`, `Tables/NpcMesh` | `Npc/Townsfolk` | `TownsfolkLod` | NpcLod | [townsfolk](townsfolk.md) |
 | Horses and caravans | `Mounts`: Horse, Caravan; `Movement/Ride`; `Tables`: HorseMesh, CaravanMesh, MountArt | `Mounts`: Horses, Caravans, Stables | `HorseRenderer`, `CaravanRenderer` | Mounts | [horses-and-caravans](horses-and-caravans.md) |
-| World, day and demo spots | `Tables`: WorldMap, TownGrid, DayTuning, DemoStations, BreakableHulls, DustDevilDome, VfxArt; `Util`: DayClock, GroundRay | `World`: DayCycle, DesertBoulders, DemoArena, Stations | `DesertRockRenderer`, `DemoWarpKey` (B jumps between demo fights) | | none yet |
+| World, day and demo spots | `Tables`: WorldMap, TownGrid, DayTuning, DemoStations, BreakableHulls, DustDevilDome, VfxArt; `Util`: DayClock, GroundRay | `World`: DayCycle, DesertBoulders, DemoArena, Stations | `DesertRockRenderer`, `DemoWarpKey` (B jumps between demo fights: Ironsides, Old Rattlebarrel, the Judge, the townsfolk gallery) | | none yet |
 
 ## Outside src
 

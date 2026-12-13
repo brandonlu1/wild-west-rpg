@@ -5,9 +5,10 @@
 
 	The client (Controllers/DemoWarpKey, key B) sends DemoWarp(index); this
 	moves that player to Shared.Tables.DemoStations[index]: `keep` studs out
-	from the station's middle, on the side away from the spawn, standing on
-	the terrain and facing the middle. Studio or the game's owner only, the
-	same check as the Legendary test panel (OwnedBrands, BrandPick).
+	from the station's middle, on a map home's approach side or else the side
+	away from the spawn, standing on the terrain and facing the middle. Studio
+	or the game's owner only, the same check as the Legendary test panel
+	(OwnedBrands, BrandPick).
 
 	The move goes through Movement.Warp (a server PivotTo does not move a
 	client that predicts its own character), after streaming the spot in,
@@ -20,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local DemoStations = require(ReplicatedStorage.Shared.Tables.DemoStations)
+local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Tester = require(ReplicatedStorage.Shared.Util.Tester)
@@ -36,22 +38,30 @@ local function spawnFrame(): CFrame
 	return if spawn then spawn.CFrame else CFrame.new()
 end
 
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+-- A station's middle, and the way out from it to stand: a home's approach side, else away from the spawn.
+local function middleAndOut(station: DemoStations.Station, frame: CFrame): (Vector3, Vector3)
+	if station.home then
+		local middle = HomeGround.centre(station.home)
+		return middle, flat(HomeGround.approach(station.home) - middle)
+	end
+	local middle = frame:PointToWorldSpace(station.offset :: Vector3)
+	return middle, flat(middle - frame.Position)
+end
+
 -- Where to stand for a station, and the point to face (both on the ground's level).
 function DemoArena.spot(index: number): (Vector3, Vector3)
 	local station = DemoStations[index]
 	local frame = spawnFrame()
-	local middle = frame:PointToWorldSpace(station.offset)
-	local away = Vector3.new(middle.X - frame.Position.X, 0, middle.Z - frame.Position.Z)
-	away = if away.Magnitude > 1 then away.Unit else frame.LookVector * -1 -- the spawn itself: step back from it
-	local stand = middle + away * station.keep
+	local middle, out = middleAndOut(station, frame)
+	out = if out.Magnitude > 1 then out.Unit else frame.LookVector * -1 -- the spawn itself: step back from it
+	local stand = middle + out * station.keep
 	local look = if station.keep > 0 then middle else stand + frame.LookVector * 10
 
-	-- the ground under it: terrain, or the spawn's height if there is none
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { Workspace.Terrain }
-	local hit = Workspace:Raycast(Vector3.new(stand.X, frame.Position.Y + 400, stand.Z), Vector3.new(0, -800, 0), params)
-	local y = if hit then hit.Position.Y else frame.Position.Y
+	local y = HomeGround.at(stand.X, stand.Z, "demo station " .. station.name).Y
 	return Vector3.new(stand.X, y, stand.Z), Vector3.new(look.X, y, look.Z)
 end
 
