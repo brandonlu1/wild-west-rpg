@@ -11,12 +11,13 @@ hotbar, checked by the server.
 | Items (name, level, stack) | `Shared/Tables/Items` (kind `Tool`, slot `Tool`) |
 | What each does in the hands | `Shared/Tables/Tools` (same keys) |
 | Rules both sides share | `Shared/Tools/Rules` (attributes, the hotbar press, healing, prop spots over time) |
+| Setting a tool down | `Shared/Tools/Placement` (the spot, reach, who stands on a trap) |
 | Where props sit on the body | `Shared/Util/PropSpot` (also LongGunProp and the review reel) |
 | Shops | `Shared/Tables/Vendors` (GeneralStore, Doctor, StageOffice, Trapper, Saddler, FenceCamp) |
-| Server | `Server/Services/World/Tools`; the pick check in `World/Mining` |
-| Client | `Client/Controllers/ToolController` (hotbar slot, `Props`, clips, lantern light, spyglass lens); the bar in `MiningController` |
+| Server | `Server/Services/World/Tools`; `World/Camps`, `World/BearTraps`; the pick check in `World/Mining` |
+| Client | `Client/Controllers/ToolController` (hotbar slot, `Props`, clips, lantern light, spyglass lens); `PlacedToolPrompts`; the bar in `MiningController` |
 | Remote | `ToolRequest` (op: `hold`, `stow`, `use`) |
-| Tests | `Tools_Test`, `InventoryModel_Test` (carried, useWorn), `AttributeBudget_Test` |
+| Tests | `Tools_Test`, `Placement_Test`, `InventoryModel_Test` (carried, useWorn), `AttributeBudget_Test` |
 
 ## The hands
 
@@ -44,9 +45,9 @@ prompt only, so mounting never drinks a tonic. A press (`Rules.press`):
 | Worn | In the hands | Press |
 | --- | --- | --- |
 | a tool that is held | nothing | `hold`: take it out |
-| the tonic | nothing | `use`: drink one |
+| the tonic, camp kit or bear trap | nothing | `use`: drink one, or set it down |
 | anything | a tool | `stow`: put it away |
-| anything | mid-drink | nothing |
+| anything | mid-use | nothing |
 
 Buying a tool puts it in the bag; the player wears it from the Satchel (click
 it), as with any gear. The tool wheel (design p5) will later pick among all
@@ -64,20 +65,60 @@ tools; until then the slot holds one.
 | Shovel | General Store | Held; treasure maps with F31 |
 | Lockpicks | Fence camp, 8 | Held; holdups and heists with F47, F30 |
 | Lasso | none (Act 1 quest), 8 | Held; the lasso and its quest come later |
-| Camp kit | General Store, 6 | Held; T46 |
-| Bear trap | Trapper, 10 | Held; T46 |
+| Camp kit | General Store, 6 | Pitched from the slot: a camp to respawn at ([below](#camp-kit-and-bear-trap)) |
+| Bear trap | Trapper, 10 | Set from the slot: holds a creature that steps in ([below](#camp-kit-and-bear-trap)) |
 | Saddlebags | Saddler | Never held; horses read `Inventory.carries(player, "Saddlebags")` (F45) |
 
 Props are the review reel's box shapes (`Tables/TestKit.props`): placeholders
 until each tool's model is made (ART). No tool has its own hotbar icon yet;
 the slot shows the item's initials.
 
+## Camp kit and bear trap
+
+One press sets either down where the player stands; neither is used up. The
+clip plays, and at the moment it puts the first piece on the ground the server
+places it, where the clip puts it (`Placement.pieces`). Moving more than
+`Placement.REACH` (8 studs) away, drawing a gun, a stun or death before then
+cancels. The player must stand on firm, fairly level ground (not in the air,
+in water or in the saddle).
+
+**Camp** (`World/Camps`): a bedroll and a cook fire, one per player; pitching
+again moves it.
+
+- Only in the wilds under open sky: not inside Dustwater's footprint
+  (`TownGrid.LIMITS`) and not under terrain (caves, the Judge's sealed hall).
+- While it stands its owner respawns at it (`Movement.Warp`).
+- Its owner packs it up with the bedroll's prompt. It also goes when they
+  leave or the kit leaves their bag.
+- The fire cooks nothing yet.
+
+**Bear trap** (`World/BearTraps`): up to 3 set per player; a fourth takes up
+the oldest. The first creature to step in springs it (numbers in
+`Tables/Tools`):
+
+| Creature's rank | Held (Stun) | Then slowed |
+| --- | --- | --- |
+| mob | 4 s | 3 s |
+| elite | 2.5 s | 3 s |
+| boss, mini-boss | not held | 4 s |
+
+A creature too freshly stunned to be stunned again leaves the trap armed. A
+sprung trap shows shut while it holds, then is gone. Its owner takes up an
+armed one with its prompt; all go when they leave or the trap leaves their
+bag. Players are never caught (PvP zones aren't built).
+
+Placed things are the review reel's box shapes (ART). Their prompts show only
+to their owner, and the server refuses anyone else.
+
+A tool set down this way is `use = "place"` in `Tables/Tools`, with a service
+that registers `Tools.onPlace(key, prepare)` from its `init`.
+
 ## For a feature that uses a tool
 
 - `Tools.takeOut(player, key)` puts it in the hands, or tells the player why
   not (gun out, none carried, level) and returns false. Call it from your
   prompt, as Mining does.
-- `Tools.inHand(player)` is the key in the hands (nil while drinking). Check
+- `Tools.inHand(player)` is the key in the hands (nil during a use). Check
   it on every use the client sends.
 - `Tools.putAway(player)` empties the hands.
 - `Rules.held(character)` reads the hands on either side (key, `ToolAt`).

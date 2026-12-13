@@ -18,6 +18,7 @@ puddles (damage kinds "venom" and "fire") go through it.
 | --- | --- |
 | A rattlesnake's bite or lunge (`Npc/Snakes`) | 1 stack of Poison |
 | Wolves hanging on (`Npc/Canines`), a tarantula clinging (`Npc/Tarantulas`) | a held Slow while attached; the strongest counts |
+| A player's bear trap (`World/BearTraps`) | on a creature: Stun then Slow, by rank; a boss only Slow |
 
 **Who obeys them.** A stunned player (`Shared/Movement/Stun.luau`, read
 inside the simulation so the predicting client blocks the same frames)
@@ -34,7 +35,8 @@ go); slowed, the walk the AI asks for is scaled and attack cooldowns
 stretch, while pounces, leaps and charges keep their speed so devices'
 timelines stay in step.
 
-Stun and burning have no source yet, nor any slow on a creature. **Testing
+The bear trap stuns and slows creatures ([tools](tools.md)). Burning has no
+source yet, and nothing stuns a player. **Testing
 in Studio:** in Play, set Workspace's `DevStatus` attribute to an effect
 name (`Stun`, `Slow`, `Poison`, `Burning`) to put it on every creature
 within 40 studs of a player, or `DevStatusSelf` to put it on every player
