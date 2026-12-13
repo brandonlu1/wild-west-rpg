@@ -66,6 +66,8 @@ Tools.Needs = { "Inventory", "UiBridge", "Skills", "StatusEffects", "DamageChain
 
 local HEAL_TICK = 0.25 -- seconds between a tonic's heal steps
 local POTENT_STAT = "tonicHealing" -- the apothecary's Potent skill (Tables.SkillTrees)
+local PROMPT_KEY = Enum.KeyCode.G -- the default, E, is the roll
+local PROMPT_PAD = Enum.KeyCode.DPadRight -- the default, X, is the crouch
 local PROMPT_HOLD = 0.5 -- seconds: packing up is never a stray tap
 local PROMPT_REACH = 8 -- studs the prompt shows from
 local PROMPT_SLACK = 4 -- studs of lag allowed past that when it is used
@@ -176,16 +178,19 @@ local function useRefusal(player: Player, character: Model, key: string): string
 	return err
 end
 
+-- Empties the hands if the use begun at `startedAt` is still the one in them.
+local function endUse(character: Model, startedAt: number)
+	if character:GetAttribute(Rules.TOOL_AT) == startedAt then
+		setHeld(character, nil)
+	end
+end
+
 -- Keeps the hands on `key` for its use clip. Returns the use's start, which
 -- the character's ToolAt keeps until the use ends or something cuts it short.
 local function beginUse(character: Model, key: string): number
 	setHeld(character, key)
 	local startedAt = character:GetAttribute(Rules.TOOL_AT) :: number
-	task.delay(Rules.useSeconds(key), function()
-		if character:GetAttribute(Rules.TOOL_AT) == startedAt then
-			setHeld(character, nil)
-		end
-	end)
+	task.delay(Rules.useSeconds(key), endUse, character, startedAt)
 	return startedAt
 end
 
@@ -219,8 +224,8 @@ local function groundCast(): Placement.Cast
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = skip
 	params.RespectCanCollide = true
-	return function(from: Vector3, down: number): Placement.Hit?
-		local result = Workspace:Raycast(from, Vector3.new(0, -down, 0), params)
+	return function(from: Vector3, reach: Vector3): Placement.Hit?
+		local result = Workspace:Raycast(from, reach, params)
 		if result == nil then
 			return nil
 		end
@@ -284,14 +289,14 @@ local function place(player: Player, character: Model, key: string)
 	local startedAt = beginUse(character, key)
 	task.delay(site.pieces[1].at, function()
 		local root = character:FindFirstChild("HumanoidRootPart")
-		if not stillPlacing(player, character, key, startedAt) or root == nil or not root:IsA("BasePart") then
-			return
-		end
-		if not Placement.inReach(site.anchor, root.Position) then
+		if stillPlacing(player, character, key, startedAt) and root ~= nil and root:IsA("BasePart") then
+			if Placement.inReach(site.anchor, root.Position) then
+				commit()
+				return
+			end
 			services.UiBridge.toast(player, "Stay put to set it down", "bad")
-			return
 		end
-		commit()
+		endUse(character, startedAt) -- cancelled: the clip stops and the hands are free
 	end)
 end
 
@@ -314,6 +319,8 @@ function Tools.ownerPrompt(owner: Player, part: BasePart, actionText: string, ob
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = actionText
 	prompt.ObjectText = objectText
+	prompt.KeyboardKeyCode = PROMPT_KEY
+	prompt.GamepadKeyCode = PROMPT_PAD
 	prompt.HoldDuration = PROMPT_HOLD
 	prompt.MaxActivationDistance = PROMPT_REACH
 	prompt.RequiresLineOfSight = false

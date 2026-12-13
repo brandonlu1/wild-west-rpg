@@ -18,6 +18,8 @@ local STAND_SLACK = 1.5 -- studs more than standing height to the ground still c
 local PROBE_UP = 3 -- a piece's ground ray starts this far over the player's ground
 local PROBE_DOWN = 6 -- and reaches this far
 local MIN_NORMAL_Y = 0.85 -- about 30 degrees: steeper and it slides off
+local CLEAR_HEIGHT = 1 -- studs over the ground walls are looked for
+local CLEARANCE = 1.5 -- studs past a piece's middle that must be clear too: half the longest piece
 local TRAP_STEP = 2 -- studs a creature's feet may be above or below a trap and still tread on it
 
 export type Piece = {
@@ -29,9 +31,9 @@ export type Piece = {
 	yaw: number, -- degrees from the player's facing
 }
 
--- What a ground ray met. `firm`: terrain or something anchored, not water.
+-- What a ray met. `firm`: terrain or something anchored, not water.
 export type Hit = { position: Vector3, normal: Vector3, firm: boolean }
-export type Cast = (from: Vector3, down: number) -> Hit?
+export type Cast = (from: Vector3, reach: Vector3) -> Hit? -- a ray from `from` to `from + reach`
 
 -- The props a clip leaves on the ground, in the order it sets them down.
 function Placement.pieces(clip: { props: { { any } } }): { Piece }
@@ -54,10 +56,22 @@ local function standsOn(hit: Hit?): boolean
 	return hit ~= nil and hit.firm and hit.normal.Y >= MIN_NORMAL_Y
 end
 
+local function downward(cast: Cast, from: Vector3, depth: number): Hit?
+	return cast(from, Vector3.new(0, -depth, 0))
+end
+
+-- Whether nothing solid stands between the player's spot and the piece: a ray
+-- down from inside a wall passes through it, so the ground alone can't tell.
+local function clearTo(cast: Cast, anchor: CFrame, ground: Vector3): boolean
+	local lift = Vector3.new(0, CLEAR_HEIGHT, 0)
+	local along = ground - anchor.Position
+	return cast(anchor.Position + lift, along + along.Unit * CLEARANCE) == nil
+end
+
 -- The spot under the player, turned the way they face: nil unless they stand
 -- on firm, level enough ground. `standHeight` is their root's height over it.
 function Placement.anchor(cast: Cast, rootPosition: Vector3, look: Vector3, standHeight: number): CFrame?
-	local hit = cast(rootPosition, standHeight + STAND_SLACK)
+	local hit = downward(cast, rootPosition, standHeight + STAND_SLACK)
 	if not standsOn(hit) then
 		return nil
 	end
@@ -69,13 +83,14 @@ function Placement.anchor(cast: Cast, rootPosition: Vector3, look: Vector3, stan
 	return CFrame.lookAt(ground, ground + flat.Unit)
 end
 
--- Where each piece sits, each on its own patch of ground; nil if any has none.
+-- Where each piece sits, each on its own patch of ground; nil if any has none
+-- or something is in the way.
 function Placement.frames(cast: Cast, anchor: CFrame, pieces: { Piece }): { CFrame }?
 	local frames = {}
 	for i, piece in pieces do
 		local over = anchor * Vector3.new(piece.x, 0, piece.z)
-		local hit = cast(over + Vector3.new(0, PROBE_UP, 0), PROBE_DOWN)
-		if not standsOn(hit) then
+		local hit = downward(cast, over + Vector3.new(0, PROBE_UP, 0), PROBE_DOWN)
+		if not standsOn(hit) or not clearTo(cast, anchor, (hit :: Hit).position) then
 			return nil
 		end
 		local position = Vector3.new(over.X, (hit :: Hit).position.Y + piece.lift, over.Z)

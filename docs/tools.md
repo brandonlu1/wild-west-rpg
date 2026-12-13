@@ -80,7 +80,8 @@ clip plays, and at the moment it puts the first piece on the ground the server
 places it, where the clip puts it (`Placement.pieces`). Moving more than
 `Placement.REACH` (8 studs) away, drawing a gun, a stun or death before then
 cancels. The player must stand on firm, fairly level ground (not in the air,
-in water or in the saddle).
+in water or in the saddle), with nothing solid between them and where the
+pieces go.
 
 **Camp** (`World/Camps`): a bedroll and a cook fire, one per player; pitching
 again moves it.
@@ -107,8 +108,8 @@ sprung trap shows shut while it holds, then is gone. Its owner takes up an
 armed one with its prompt; all go when they leave or the trap leaves their
 bag. Players are never caught (PvP zones aren't built).
 
-Placed things are the review reel's box shapes (ART). Their prompts show only
-to their owner, and the server refuses anyone else.
+Placed things are the review reel's box shapes (ART). Their prompts (G, d-pad
+right; hold) show only to their owner, and the server refuses anyone else.
 
 A tool set down this way is `use = "place"` in `Tables/Tools`, with a service
 that registers `Tools.onPlace(key, prepare)` from its `init`.

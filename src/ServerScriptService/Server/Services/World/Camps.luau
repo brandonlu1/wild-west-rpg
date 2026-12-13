@@ -35,6 +35,7 @@ local SKY_FROM = 3 -- studs over the ground the look for terrain overhead starts
 local SKY_REACH = 1000
 local WAKE_LIFT = 0.2 -- studs over standing height, so a waking root never starts in the ground
 local LOAD_WAIT = 10 -- seconds a new character's parts may take
+local STREAM_WAIT = 2 -- seconds a waking player waits for the camp's ground to stream in
 
 type Camp = { model: Model, anchor: CFrame }
 
@@ -133,7 +134,7 @@ local function wake(player: Player, character: Model)
 	end
 	RunService.Heartbeat:Wait() -- the spawn places the body first
 	pcall(function()
-		player:RequestStreamAroundAsync(camp.anchor.Position, 2) -- a slow stream only shows the camp late
+		player:RequestStreamAroundAsync(camp.anchor.Position, STREAM_WAIT) -- a slow stream only shows the camp late
 	end)
 	if camps[player] ~= camp or player.Character ~= character then
 		return

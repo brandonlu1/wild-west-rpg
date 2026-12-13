@@ -14,10 +14,10 @@ return function(t)
 
 	local UP = Vector3.new(0, 1, 0)
 
-	-- Flat ground at height `y`, however far down the ray looks for it.
+	-- Flat ground at height `y`: met by any ray that goes down through it.
 	local function flat(y: number, normal: Vector3?, firm: boolean?)
-		return function(from: Vector3, down: number)
-			if from.Y < y or from.Y - down > y then
+		return function(from: Vector3, reach: Vector3)
+			if from.Y < y or from.Y + reach.Y > y then
 				return nil
 			end
 			return { position = Vector3.new(from.X, y, from.Z), normal = normal or UP, firm = firm ~= false }
@@ -74,10 +74,27 @@ return function(t)
 			-- facing +X, the player's right is +Z
 			near(frames[i].Position, Vector3.new(100 - piece.z, 2 + piece.lift, 50 + piece.x))
 		end
-		local function gapAhead(from: Vector3, down: number)
-			return if from.X > 101 then nil else flat(2)(from, down)
+		local function gapAhead(from: Vector3, reach: Vector3)
+			return if from.X > 101 then nil else flat(2)(from, reach)
 		end
 		expect.equal(Placement.frames(gapAhead, anchor, pieces), nil)
+	end)
+
+	t.test("nothing is set down in or beyond a wall", function()
+		local anchor = CFrame.lookAt(Vector3.new(0, 2, 0), Vector3.new(1, 2, 0)) -- facing +X
+		local pieces = Placement.pieces(clipOf("CampKit"))
+		-- A wall across the way at `x`, met by level rays only: a ground ray starts inside it.
+		local function walled(x: number)
+			return function(from: Vector3, reach: Vector3)
+				if reach.Y == 0 and from.X < x and from.X + reach.X >= x then
+					return { position = Vector3.new(x, from.Y, from.Z), normal = Vector3.new(-1, 0, 0), firm = true }
+				end
+				return flat(2)(from, reach)
+			end
+		end
+		expect.equal(Placement.frames(walled(1), anchor, pieces), nil) -- between
+		expect.equal(Placement.frames(walled(4), anchor, pieces), nil) -- through the bedroll's far half
+		expect.truthy(Placement.frames(walled(8), anchor, pieces))
 	end)
 
 	t.test("the player must still be at the spot to finish setting down", function()
