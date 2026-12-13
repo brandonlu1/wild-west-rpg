@@ -248,4 +248,46 @@ return function(t)
 		expect.equal(over.ranks.SureSwing, 1) -- the mining pool was fine
 		expect.truthy(#fixes >= 1)
 	end)
+
+	local CAPS = { skill = 30, mining = 20, gunsmithing = 20, leatherworking = 20, apothecary = 20 }
+
+	t.test("maxOut at the caps buys every rank; tester points cover only what a pool can't earn", function()
+		local b = SkillRules.fresh()
+		local fellShort = SkillRules.maxOut(b, CAPS)
+		expect.deepEqual(fellShort, {})
+		for id, node in nodes do
+			expect.equal(b.ranks[id], node.maxRank)
+		end
+		local skillCost = maxPoints(function(node)
+			return SkillTrees.trees[node.tree].pool == "skill"
+		end)
+		expect.equal(b.testerPoints.skill, skillCost - (CAPS.skill - 1))
+		expect.equal(b.testerPoints.mining, nil) -- level 20 earns more than the Mining tree costs
+		local _, _, free = SkillRules.points(b, "skill", CAPS)
+		expect.equal(free, 0)
+	end)
+
+	t.test("a maxed build survives repair, its tester points kept", function()
+		local b = SkillRules.fresh()
+		SkillRules.maxOut(b, CAPS)
+		local repaired, fixes = SkillRules.repair(b, CAPS)
+		expect.deepEqual(fixes, {})
+		expect.deepEqual(repaired.ranks, b.ranks)
+		expect.deepEqual(repaired.testerPoints, b.testerPoints)
+	end)
+
+	t.test("maxOut below the gates' levels says what fell short and why", function()
+		local b = SkillRules.fresh()
+		local fellShort = SkillRules.maxOut(b, at(10))
+		expect.truthy(#fellShort > 0)
+		for _, line in fellShort do
+			expect.truthy(string.find(line, ": ", 1, true) ~= nil)
+		end
+	end)
+
+	t.test("repair drops tester points for unknown pools and bad amounts", function()
+		local fixed, fixes = SkillRules.repair({ testerPoints = { skill = 5, nope = 3, mining = -2, gunsmithing = 1.5 } }, at(30))
+		expect.deepEqual(fixed.testerPoints, { skill = 5, gunsmithing = 1 }) -- a fraction is cut to a whole number
+		expect.equal(#fixes, 3) -- nope, mining, gunsmithing
+	end)
 end

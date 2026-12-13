@@ -21,6 +21,13 @@
 	  SkillRules.slotted(build, kind, open)           slotted ids of a kind in the first `open` slots
 	  SkillRules.statBonus(build, stat)               summed effects of owned stats and passives
 	  SkillRules.repair(raw, levels)                  a valid Build and the list of what was fixed
+	  SkillRules.maxOut(build, levels)                testing: every rank of every tree (tester points
+	                                                  cover what a pool can't earn); returns what fell short
+
+	Tester points: extra points per pool that a tester gave themselves (the
+	/max chat command, Server TesterCommands), saved with the build and
+	counted like earned ones, so a maxed build survives repair. Players never
+	get any.
 ]]
 
 local SkillTrees = require(script.Parent.Parent.Tables.SkillTrees)
@@ -37,6 +44,7 @@ export type Build = {
 	slots: { [string]: string }, -- "1".."5": a data store can't hold an array with gaps
 	freeRespecUsed: boolean,
 	respecTokens: number,
+	testerPoints: { [string]: number }, -- by pool; testing only (see the header)
 }
 
 local nodes = SkillTrees.nodes
@@ -49,11 +57,16 @@ for _, treeId in SkillTrees.TREE_ORDER do
 	end
 end
 local MAX_SLOTS = #SkillTrees.SLOT_LEVELS + SkillTrees.PASS_SLOTS
+local POOL_COST: { [string]: number } = {} -- every rank of a pool's trees
+for _, node in nodes do
+	local pool = SkillTrees.trees[node.tree].pool
+	POOL_COST[pool] = (POOL_COST[pool] or 0) + node.maxRank * node.cost
+end
 
 local SkillRules = {}
 
 function SkillRules.fresh(): Build
-	return { ranks = {}, milestones = {}, slots = {}, freeRespecUsed = false, respecTokens = 0 }
+	return { ranks = {}, milestones = {}, slots = {}, freeRespecUsed = false, respecTokens = 0, testerPoints = {} }
 end
 
 local function poolOf(node: Node): Pool
@@ -77,7 +90,7 @@ local function spentWhere(build: Build, keep: (Node) -> boolean): number
 end
 
 function SkillRules.points(build: Build, pool: Pool, levels: Levels): (number, number, number)
-	local total = (levels[pool] or 1) - 1
+	local total = (levels[pool] or 1) - 1 + (build.testerPoints[pool] or 0)
 	if pool == "skill" then
 		local milestones = 0
 		for _ in build.milestones do
@@ -338,6 +351,16 @@ function SkillRules.repair(raw: any, levels: Levels): (Build, { string })
 	end
 	build.freeRespecUsed = raw.freeRespecUsed == true
 	build.respecTokens = Whole.of(raw.respecTokens, 0, Whole.MAX)
+	-- Before the overspent check below: a tester's maxed build counts them.
+	for pool, extra in if type(raw.testerPoints) == "table" then raw.testerPoints else {} do
+		local kept = if table.find(POOLS, pool) then Whole.of(extra, 0, Whole.MAX) else 0
+		if kept ~= extra then
+			table.insert(fixes, `tester points {tostring(pool)} {tostring(extra)} -> {kept}`)
+		end
+		if kept > 0 then
+			build.testerPoints[pool] = kept
+		end
+	end
 	for _, treeId in SkillTrees.TREE_ORDER do
 		local broken = brokenNode(build, treeId, levels)
 		if broken then
@@ -365,6 +388,35 @@ function SkillRules.repair(raw: any, levels: Levels): (Build, { string })
 		end
 	end
 	return build, fixes
+end
+
+function SkillRules.maxOut(build: Build, levels: Levels): { string }
+	for _, pool in POOLS do
+		build.testerPoints[pool] = nil
+		local earned = SkillRules.points(build, pool, levels)
+		local short = POOL_COST[pool] - earned
+		build.testerPoints[pool] = if short > 0 then short else nil
+	end
+	-- A gate opens once the skills under it are bought, so sweep until a pass buys nothing.
+	local boughtAny = true
+	while boughtAny do
+		boughtAny = false
+		for _, treeId in SkillTrees.TREE_ORDER do
+			for _, id in SkillTrees.trees[treeId].order do
+				while SkillRules.addRank(build, id, levels) == nil do
+					boughtAny = true
+				end
+			end
+		end
+	end
+	local fellShort = {}
+	for id, node in nodes do
+		if rankOf(build, id) < node.maxRank then
+			table.insert(fellShort, `{id}: {SkillRules.addProblem(build, id, levels)}`)
+		end
+	end
+	table.sort(fellShort)
+	return fellShort
 end
 
 return SkillRules

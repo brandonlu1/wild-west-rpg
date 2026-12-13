@@ -32,6 +32,8 @@
 	  Skills.setPassOwned(player, owned)    the fifth slot, until a Passes service owns passes
 	  Skills.stationView(player, id)        a station screen's tree: free points and { skill, rank, problem } rows
 	  Skills.treeOpened(player, treeId)     a screen showing this tree opened: earlier buys can no longer be undone
+	  Skills.maxOut(player)                 test tools only: every rank of every tree (SkillRules.maxOut);
+	                                        the skills that fell short, or nil, "not loaded"
 
 	To build:
 	  [x] Body stats into movement, health and aim (Progression/PlayerBody, T21)
@@ -275,6 +277,18 @@ function Skills.stationView(player: Player, tradeId: string)
 		table.insert(skills, { skill = id, rank = build.ranks[id] or 0, problem = SkillRules.addProblem(build, id, levels) })
 	end
 	return { points = select(3, SkillRules.points(build, tradeId :: SkillTrees.Pool, levels)), skills = skills }
+end
+
+function Skills.maxOut(player: Player): ({ string }?, string?)
+	local fellShort: { string } = {}
+	local ok, problem = edit(player, function(build)
+		fellShort = SkillRules.maxOut(build, levelsOf(player))
+		return nil
+	end)
+	if not ok then
+		return nil, problem
+	end
+	return fellShort
 end
 
 function Skills.treeOpened(player: Player, treeId: string)

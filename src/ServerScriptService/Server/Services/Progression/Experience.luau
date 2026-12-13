@@ -27,6 +27,7 @@
 	  Experience.award(player, source)  -> XP granted, or nil, "not loaded"
 	  Experience.level(player)          -> the level, or nil until the save is in
 	  Experience.onLevelChanged(fn(player, level))   after a level up
+	  Experience.set(player, level, renown)  -> true, or false, "not loaded"; test tools only
 
 	To build:
 	  [ ] Hand out Renown rewards (Tables/Renown) once titles and cosmetics exist
@@ -130,6 +131,26 @@ end
 function Experience.level(player: Player): number?
 	local save = services.Saves.get(player)
 	return save and save[SECTION].level
+end
+
+-- Test tools only (Server TesterCommands): the level and Renown outright, XP 0. No title cards;
+-- level listeners fire when the level went up, as after a level up (they assume a gain).
+function Experience.set(player: Player, level: number, renown: number): (boolean, string?)
+	local save = services.Saves.get(player)
+	if save == nil then
+		return false, "not loaded"
+	end
+	local before = save[SECTION].level
+	local progress = Levels.repair({ level = level, xp = 0, renown = renown })
+	save[SECTION] = progress
+	services.Saves.dirty(player)
+	show(player, progress)
+	if progress.level > before then
+		for _, fn in levelListeners do
+			task.spawn(fn, player, progress.level)
+		end
+	end
+	return true
 end
 
 function Experience.onLevelChanged(fn: (Player, number) -> ())

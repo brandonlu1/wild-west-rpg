@@ -27,6 +27,7 @@ Rules it keeps:
   - A slot holds an owned active skill, augment or ultimate, with one ultimate at a time.
   - Only open slots count, so a skill left in slot 5 after the pass lapses does nothing.
 - **Repair.** On load, a tree that no longer fits its gates is refunded for free, and so is every tree of a pool spent past its points (after a retune). A warning names each fix.
+- **Tester points.** A build's `testerPoints` (by pool) are extra points a tester gave themselves with `/max` (`Server/Services/Core/TesterCommands`): level 30 plus 70 Renown, every profession at 20, every rank of every tree (`SkillRules.maxOut`; Combat and Body cost 96 against the 32 a player can earn, so the pool gets 64) and Steady Aim, Double Jump and Double Roll in slots 1 to 3. They are saved and counted like earned points, so repair keeps a maxed build. Only testers (`Util/Tester`: anyone in Studio, the owner live) can run it; players never get any.
 
 For other services:
 
@@ -41,6 +42,8 @@ services.Professions.level(player, "mining")
 services.Professions.atStation(player, "gunsmithing") -- within reach of a tagged bench
 services.Professions.markWorking(player, "mining")    -- the HUD badge swaps (HUD bit Working)
 services.Skills.stationView(player, "gunsmithing")    -- free points and { skill, rank, problem } rows
+services.Skills.maxOut(player)                        -- test tools only: every rank (SkillRules.maxOut); what fell short
+services.Professions.setLevel(player, "mining", 20)   -- test tools only: no card, no onLevelChanged
 services.Skills.treeOpened(player, "gunsmithing")     -- a screen showing the tree opened; ends its undo window
 services.Professions.badge(player, "mining")          -- { trade, name, level, xp, xpMax } for the HUD badge
 services.Stations.open(player, station)               -- a tagged station's screen, if the player is at it
