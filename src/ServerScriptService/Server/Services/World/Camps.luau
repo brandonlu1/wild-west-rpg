@@ -22,15 +22,17 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local PropSpot = require(ReplicatedStorage.Shared.Util.PropSpot)
 local ToolTable = require(ReplicatedStorage.Shared.Tables.Tools)
-local TownGrid = require(ReplicatedStorage.Shared.Tables.TownGrid)
+local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 
 local Camps = {}
 
-Camps.Needs = { "Tools", "Inventory", "UiBridge" }
+Camps.Needs = { "Tools" }
 
 local KEY = "CampKit"
 local FIRE_PROP = "campfire" -- the piece that burns (the CampKitPitch clip)
+local FLAME_PART = "campfire3" -- its flame (BoxProp numbers a prop's boxes in order)
 local SKY_FROM = 3 -- studs over the ground the look for terrain overhead starts
 local SKY_REACH = 1000
 local WAKE_LIFT = 0.2 -- studs over standing height, so a waking root never starts in the ground
@@ -51,23 +53,12 @@ local function packUp(player: Player)
 	end
 end
 
--- The flames shine and light the ground; no Fire or particles (no sparkles).
+-- The flame shines and lights the ground; no Fire or particles (no sparkles).
 local function burn(fire: Model)
-	local flame: BasePart? = nil
-	for _, part in fire:GetChildren() do
-		if part:IsA("BasePart") and (flame == nil or part.Position.Y > flame.Position.Y) then
-			flame = part
-		end
-	end
-	assert(flame, "Camps: the fire prop has no parts")
+	local flame = fire:FindFirstChild(FLAME_PART)
+	assert(flame and flame:IsA("BasePart"), `Camps: the fire prop has no {FLAME_PART}`)
 	flame.Material = Enum.Material.Neon
-	local spec = ToolTable[KEY].light :: ToolTable.Light
-	local light = Instance.new("PointLight")
-	light.Range = spec.range
-	light.Brightness = spec.brightness
-	light.Color = spec.colour
-	light.Shadows = false
-	light.Parent = flame
+	PropSpot.lamp(fire, FIRE_PROP, ToolTable[KEY].light :: ToolTable.Light)
 end
 
 -- Builds the camp piece by piece, as the pitch clip sets each one down.
@@ -108,17 +99,15 @@ local function underTerrain(position: Vector3): boolean
 	return Workspace:Raycast(position + Vector3.new(0, SKY_FROM, 0), Vector3.new(0, SKY_REACH, 0), params) ~= nil
 end
 
-local function prepare(player: Player, site: any): ((() -> ())?, string?)
+local function refusal(site: any): string?
 	local position: Vector3 = site.anchor.Position
-	if TownGrid.inTown(position) then
-		return nil, "Camps go in the wilds, outside town"
+	if WorldMap.inDustwater(position.X, position.Z) then
+		return "Camps go in the wilds, outside town"
 	end
 	if underTerrain(position) then
-		return nil, "Camps need open sky"
+		return "Camps need open sky"
 	end
-	return function()
-		pitch(player, site)
-	end, nil
+	return nil
 end
 
 -- Moves a new body to its owner's camp.
@@ -129,7 +118,7 @@ local function wake(player: Player, character: Model)
 	end
 	local humanoid = character:WaitForChild("Humanoid", LOAD_WAIT)
 	local root = character:WaitForChild("HumanoidRootPart", LOAD_WAIT)
-	while character.Parent == nil and player.Character == character do
+	while character.Parent == nil and player.Character == character and camps[player] == camp do
 		task.wait()
 	end
 	RunService.Heartbeat:Wait() -- the spawn places the body first
@@ -147,29 +136,21 @@ local function wake(player: Player, character: Model)
 	Movement.Warp.give(character, camp.anchor + standing)
 end
 
-local function onInventoryChanged(player: Player)
-	if camps[player] and services.Inventory.carries(player, KEY) < 1 then
-		packUp(player)
-	end
-end
-
 function Camps.init(registry)
 	services = registry
-	services.Tools.onPlace(KEY, prepare)
+	services.Tools.onPlace(KEY, { refusal = refusal, setDown = pitch, clear = packUp })
 end
 
 function Camps.start()
 	folder = Instance.new("Folder")
 	folder.Name = "Camps"
 	folder.Parent = Workspace
-	services.Inventory.onChanged(onInventoryChanged)
 	local function join(player: Player)
 		player.CharacterAdded:Connect(function(character)
 			wake(player, character)
 		end)
 	end
 	Players.PlayerAdded:Connect(join)
-	Players.PlayerRemoving:Connect(packUp)
 	for _, player in Players:GetPlayers() do
 		join(player)
 	end

@@ -32,7 +32,7 @@ local TestKit = require(script.Parent.Parent.Tables.TestKit)
 
 local PropSpot = {}
 
-PropSpot.REEL_HIP = 3.1924 -- the reel's root height over the ground: "ground:" heights are measured from the root
+local REEL_HIP = 3.1924 -- the reel's root height over the ground: "ground:" heights are measured from the root
 
 local PROPS: { [string]: any } = (TestKit :: any).props
 local HANDS = { R = "RightHand", L = "LeftHand" }
@@ -64,7 +64,7 @@ function PropSpot.ground(where: string): (number?, number?, number?, number?)
 		return nil, nil, nil, nil
 	end
 	local v = PropSpot.numbers(string.sub(where, 8))
-	return v[1], v[2] + PropSpot.REEL_HIP, v[3], v[4] or 0
+	return v[1], v[2] + REEL_HIP, v[3], v[4] or 0
 end
 
 -- A hand's grip attachment (Roblox's RightGripAttachment, -Z out of the fist); side "R" or "L".
@@ -138,6 +138,22 @@ end
 function PropSpot.tipOf(model: Model, name: string): CFrame
 	local tip = PROPS[name].tip
 	return model:GetPivot() * CFrame.new(tip[1], tip[2], tip[3])
+end
+
+-- A light at the prop's tip (a lantern's glass, a fire's flame), casting no shadows.
+function PropSpot.lamp(model: Model, name: string, spec: { range: number, brightness: number, colour: Color3 }): PointLight
+	local holder = model:FindFirstChildWhichIsA("BasePart") :: BasePart
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "LightSpot"
+	attachment.CFrame = holder.CFrame:ToObjectSpace(PropSpot.tipOf(model, name))
+	attachment.Parent = holder
+	local light = Instance.new("PointLight")
+	light.Range = spec.range
+	light.Brightness = spec.brightness
+	light.Color = spec.colour
+	light.Shadows = false
+	light.Parent = attachment
+	return light
 end
 
 return PropSpot

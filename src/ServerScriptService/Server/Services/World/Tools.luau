@@ -36,10 +36,13 @@
 	      "busy" and "down" quietly); a key that can't be held is a bug
 	  Tools.putAway(player)       the hands are emptied (a drink plays on)
 	  Tools.inHand(player)        -> item key held, or nil (nil during a use)
-	  Tools.onPlace(key, prepare) a "place" tool's service, from its init:
-	      prepare(player, site) returns what to run once the clip sets the
-	      first piece down, or nil and what to tell the player
-	  Tools.buildPiece(site, i)   the site's i-th piece as a model
+	  Tools.onPlace(key, placer)  a "place" tool's service, from its init:
+	      placer.refusal(site)?         why it can't go there, told the player
+	      placer.setDown(player, site)  the clip has set the first piece down
+	      placer.clear(player)          take away all of theirs: they left, or
+	                                    the tool left their bag
+	  Tools.buildProp(prop, frame)  a placed prop as a model
+	  Tools.buildPiece(site, i)     the site's i-th piece, where the clip puts it
 	  Tools.ownerPrompt(owner, part, action, object, use)  a prompt on
 	      something placed, which only its owner sees and can use
 
@@ -55,6 +58,7 @@ local Workspace = game:GetService("Workspace")
 local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local Net = require(ReplicatedStorage.Shared.Net)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
 local Placement = require(ReplicatedStorage.Shared.Tools.Placement)
 local Rules = require(ReplicatedStorage.Shared.Tools.Rules)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
@@ -62,7 +66,7 @@ local ToolTable = require(ReplicatedStorage.Shared.Tables.Tools)
 
 local Tools = {}
 
-Tools.Needs = { "Inventory", "UiBridge", "Skills", "StatusEffects", "DamageChain", "Experience", "Entities" }
+Tools.Needs = { "Inventory", "UiBridge", "Skills", "StatusEffects", "DamageChain", "Experience", "Entities", "PlayerHitboxes" }
 
 local HEAL_TICK = 0.25 -- seconds between a tonic's heal steps
 local POTENT_STAT = "tonicHealing" -- the apothecary's Potent skill (Tables.SkillTrees)
@@ -75,12 +79,16 @@ local PROMPT_SLACK = 4 -- studs of lag allowed past that when it is used
 -- What a "place" tool is about to set down: the spot under the player, and
 -- the use clip's pieces with where each goes (Tools.Placement).
 export type Site = { anchor: CFrame, pieces: { Placement.Piece }, frames: { CFrame } }
-export type Prepare = (player: Player, site: Site) -> ((() -> ())?, string?)
+export type Placer = {
+	refusal: ((site: Site) -> string?)?,
+	setDown: (player: Player, site: Site) -> (),
+	clear: (player: Player) -> (),
+}
 
 local services
 local heals: { [Player]: {} } = {} -- the heal running for each player (a token: a new tonic replaces it)
 local watches: { [Player]: { RBXScriptConnection } } = {}
-local placers: { [string]: Prepare } = {} -- by tool key
+local placers: { [string]: Placer } = {} -- by tool key
 
 local function setHeld(character: Model, key: string?)
 	character:SetAttribute(Rules.TOOL, key)
@@ -214,15 +222,7 @@ end
 
 -- A ground ray for one placement: solid world only, past every body.
 local function groundCast(): Placement.Cast
-	local skip = services.Entities.bodies()
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(skip, player.Character)
-		end
-	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.FilterDescendantsInstances = skip
+	local params = NpcGround.worldParams(services, nil)
 	params.RespectCanCollide = true
 	return function(from: Vector3, reach: Vector3): Placement.Hit?
 		local result = Workspace:Raycast(from, reach, params)
@@ -275,12 +275,12 @@ local function place(player: Player, character: Model, key: string)
 		tell(player, err, key)
 		return
 	end
+	local placer = placers[key]
 	local site, why = siteFor(character, key)
-	local commit = nil
-	if site then
-		commit, why = placers[key](player, site)
+	if site and placer.refusal then
+		why = placer.refusal(site)
 	end
-	if site == nil or commit == nil then
+	if site == nil or why then
 		if why then
 			services.UiBridge.toast(player, why, "bad")
 		end
@@ -291,7 +291,7 @@ local function place(player: Player, character: Model, key: string)
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if stillPlacing(player, character, key, startedAt) and root ~= nil and root:IsA("BasePart") then
 			if Placement.inReach(site.anchor, root.Position) then
-				commit()
+				placer.setDown(player, site)
 				return
 			end
 			services.UiBridge.toast(player, "Stay put to set it down", "bad")
@@ -300,22 +300,25 @@ local function place(player: Player, character: Model, key: string)
 	end)
 end
 
-function Tools.onPlace(key: string, prepare: Prepare)
+function Tools.onPlace(key: string, placer: Placer)
 	local def = Rules.def(key)
 	assert(def and def.use == "place", `Tools.onPlace: {key} is not a "place" tool (Tables.Tools)`)
 	assert(placers[key] == nil, `Tools.onPlace: {key} already has a service`)
-	placers[key] = prepare
+	placers[key] = placer
 end
 
--- A piece in the review reel's box shapes: a placeholder until it has its own model (ART).
-function Tools.buildPiece(site: Site, index: number): Model
-	local prop = site.pieces[index].prop
+-- The review reel's box shapes: a placeholder until it has its own model (ART).
+function Tools.buildProp(prop: string, frame: CFrame): Model
 	local model = BoxProp.build(prop, (TestKit.props :: any)[prop])
-	model:PivotTo(site.frames[index])
+	model:PivotTo(frame)
 	return model
 end
 
-function Tools.ownerPrompt(owner: Player, part: BasePart, actionText: string, objectText: string, use: () -> ()): ProximityPrompt
+function Tools.buildPiece(site: Site, index: number): Model
+	return Tools.buildProp(site.pieces[index].prop, site.frames[index])
+end
+
+function Tools.ownerPrompt(owner: Player, part: BasePart, actionText: string, objectText: string, use: () -> ())
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = actionText
 	prompt.ObjectText = objectText
@@ -337,7 +340,6 @@ function Tools.ownerPrompt(owner: Player, part: BasePart, actionText: string, ob
 		end
 	end)
 	prompt.Parent = part
-	return prompt
 end
 
 local function onRequest(player: Player, op: any)
@@ -385,17 +387,26 @@ local function follow(player: Player, character: Model)
 	watches[player] = list
 end
 
--- The held tool left the bag and the slot (sold, vaulted, traded): it goes away.
+-- A tool that left the bag and the slot (sold, vaulted, traded) goes away,
+-- with whatever it placed.
 local function onInventoryChanged(player: Player)
 	local held = Tools.inHand(player)
 	if held and services.Inventory.carries(player, held) <= 0 then
 		Tools.putAway(player)
+	end
+	for key, placer in placers do
+		if services.Inventory.carries(player, key) <= 0 then
+			placer.clear(player)
+		end
 	end
 end
 
 local function forget(player: Player)
 	unwatch(player)
 	heals[player] = nil
+	for _, placer in placers do
+		placer.clear(player)
+	end
 end
 
 function Tools.init(registry)

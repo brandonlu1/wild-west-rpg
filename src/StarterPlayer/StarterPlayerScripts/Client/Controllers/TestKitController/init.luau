@@ -100,7 +100,7 @@ end
 
 -- A ground spot from the reel (root space, -Z ahead: PropSpot),
 -- fixed in the world the first time the clip puts the prop there.
-local function groundFrame(h, key: string, values: { number }): CFrame
+local function groundFrame(h, key: string, x: number, lift: number, z: number, yaw: number): CFrame
 	local cached = h.ground[key]
 	if cached then
 		return cached
@@ -112,15 +112,16 @@ local function groundFrame(h, key: string, values: { number }): CFrame
 	end
 	local facing = CFrame.lookAt(root.Position, root.Position + look.Unit)
 	local floor = root.Position.Y - root.Size.Y / 2 - h.humanoid.HipHeight
-	local spot = facing * Vector3.new(values[1], 0, values[3])
-	local frame = CFrame.new(spot.X, floor + values[2] + PropSpot.REEL_HIP, spot.Z) * facing.Rotation * CFrame.Angles(0, math.rad(values[4] or 0), 0)
+	local spot = facing * Vector3.new(x, 0, z)
+	local frame = CFrame.new(spot.X, floor + lift, spot.Z) * facing.Rotation * CFrame.Angles(0, math.rad(yaw), 0)
 	h.ground[key] = frame
 	return frame
 end
 
 local function placement(h, name: string, where: string): CFrame?
-	if string.sub(where, 1, 7) == "ground:" then
-		return groundFrame(h, name .. "|" .. where, PropSpot.numbers(string.sub(where, 8)))
+	local x, lift, z, yaw = PropSpot.ground(where)
+	if x then
+		return groundFrame(h, name .. "|" .. where, x, lift :: number, z :: number, yaw :: number)
 	end
 	return PropSpot.onBody(h.character, name, where)
 end

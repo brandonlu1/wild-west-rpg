@@ -18,26 +18,23 @@
 	Flow: Tools (onPlace) -> BearTraps -> StatusEffects -> Util.NpcStatus
 ]]
 
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local Placement = require(ReplicatedStorage.Shared.Tools.Placement)
-local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local ToolTable = require(ReplicatedStorage.Shared.Tables.Tools)
 
 local BearTraps = {}
 
-BearTraps.Needs = { "Tools", "Inventory", "UiBridge", "StatusEffects", "Entities" }
+BearTraps.Needs = { "Tools", "UiBridge", "StatusEffects", "Entities" }
 
 local KEY = "BearTrap"
 local SPEC = ToolTable[KEY].trap :: ToolTable.Trap
 local SHUT_PROP = "beartrap_shut"
 local CHECK = 0.1 -- seconds between looks
-local SEARCH = 30 -- studs round a trap a creature's root is looked for: past the biggest body
+local SEARCH = 30 -- studs from a trap past which no body, however big, can be on it
 local SNAP_SHOWN = 2 -- seconds a shut trap stays when it held nothing (a boss walks on)
 
 for typeName, row in NpcTypes :: { [string]: any } do
@@ -51,37 +48,24 @@ local armed: { [Player]: { Trap } } = {} -- each player's, oldest first
 local folder: Folder
 local sinceCheck = 0
 
-local function buildModel(prop: string, frame: CFrame): Model
-	local model = BoxProp.build(prop, (TestKit.props :: any)[prop])
-	model:PivotTo(frame)
-	model.Parent = folder
-	return model
-end
-
--- Takes the trap out of its owner's armed ones; false if it wasn't among them.
-local function disarm(trap: Trap): boolean
+local function takeUp(trap: Trap)
 	local list = armed[trap.owner]
 	local index = list and table.find(list, trap)
 	if not (list and index) then
-		return false
+		return
 	end
 	table.remove(list, index)
 	if #list == 0 then
 		armed[trap.owner] = nil
 	end
-	return true
-end
-
-local function takeUp(trap: Trap)
-	if disarm(trap) then
-		trap.model:Destroy()
-	end
+	trap.model:Destroy()
 end
 
 local function takeUpAll(player: Player)
-	for _, trap in table.clone(armed[player] or {}) do
-		takeUp(trap)
+	for _, trap in armed[player] or {} do
+		trap.model:Destroy()
 	end
+	armed[player] = nil
 end
 
 local function set(player: Player, site: any)
@@ -101,12 +85,6 @@ local function set(player: Player, site: any)
 	model.Parent = folder
 end
 
-local function prepare(player: Player, site: any): ((() -> ())?, string?)
-	return function()
-		set(player, site)
-	end, nil
-end
-
 -- Closes on the creature. False if it shrugs the trap off (a stun too soon
 -- after the last one), and the trap stays armed.
 local function spring(trap: Trap, record: any): boolean
@@ -120,25 +98,20 @@ local function spring(trap: Trap, record: any): boolean
 	elseif not status.apply(record, "Slow", { duration = catch.slow }) then
 		return false
 	end
-	disarm(trap)
-	trap.model:Destroy()
-	local shut = buildModel(SHUT_PROP, trap.frame)
-	task.delay(if catch.hold then catch.hold else SNAP_SHOWN, shut.Destroy, shut)
+	takeUp(trap)
+	local shut: Model = services.Tools.buildProp(SHUT_PROP, trap.frame)
+	shut.Parent = folder
+	task.delay(catch.hold or SNAP_SHOWN, shut.Destroy, shut)
 	return true
 end
 
-local function treads(trap: Trap, record: any): boolean
+local function treads(trap: Trap, record: any, position: Vector3): boolean
+	if (position - trap.frame.Position).Magnitude > SEARCH then
+		return false
+	end
 	local humanoid = record.model:FindFirstChildOfClass("Humanoid")
 	local hipHeight = if humanoid then humanoid.HipHeight else 0
-	return Placement.steppedIn(trap.frame.Position, SPEC.radius, record.root.Position, record.root.Size, hipHeight)
-end
-
-local function look(trap: Trap)
-	for _, record in services.Entities.within(trap.frame.Position, SEARCH) do
-		if treads(trap, record) and spring(trap, record) then
-			return
-		end
-	end
+	return Placement.steppedIn(trap.frame.Position, SPEC.radius, position, record.root.Size, hipHeight)
 end
 
 local function step(dt: number)
@@ -147,32 +120,31 @@ local function step(dt: number)
 		return
 	end
 	sinceCheck = 0
-	local all: { Trap } = {} -- springing a trap edits the lists
+	local living = services.Entities.living()
+	local positions = table.create(#living) -- read once a look, however many traps
+	for i, record in living do
+		positions[i] = record.root.Position
+	end
 	for _, list in armed do
-		table.move(list, 1, #list, #all + 1, all)
-	end
-	for _, trap in all do
-		look(trap)
-	end
-end
-
-local function onInventoryChanged(player: Player)
-	if armed[player] and services.Inventory.carries(player, KEY) < 1 then
-		takeUpAll(player)
+		for _, trap in table.clone(list) do -- springing a trap edits its list
+			for i, record in living do
+				if treads(trap, record, positions[i]) and spring(trap, record) then
+					break
+				end
+			end
+		end
 	end
 end
 
 function BearTraps.init(registry)
 	services = registry
-	services.Tools.onPlace(KEY, prepare)
+	services.Tools.onPlace(KEY, { setDown = set, clear = takeUpAll })
 end
 
 function BearTraps.start()
 	folder = Instance.new("Folder")
 	folder.Name = "BearTraps"
 	folder.Parent = Workspace
-	services.Inventory.onChanged(onInventoryChanged)
-	Players.PlayerRemoving:Connect(takeUpAll)
 	RunService.Heartbeat:Connect(step)
 end
 

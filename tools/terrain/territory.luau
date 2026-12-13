@@ -403,8 +403,9 @@ local function biome(x, z)
 end
 
 -- ---------------------------------------------------------------- landforms
--- Dustwater's footprint (its buildings and sample track), kept flat at y = 0
-local DUSTWATER = { x0 = -230, x1 = 1060, z0 = -220, z1 = 210, fall = 200 }
+-- Dustwater's footprint (WorldMap), kept flat at y = 0; the land eases back over `fall` studs
+local DUSTWATER = table.clone(WorldMap.Dustwater)
+DUSTWATER.fall = 200
 
 local function rectDist(x, z, r)
 	local dx = math.max(r.x0 - x, 0, x - r.x1)

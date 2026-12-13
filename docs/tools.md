@@ -87,7 +87,7 @@ pieces go.
 again moves it.
 
 - Only in the wilds under open sky: not inside Dustwater's footprint
-  (`TownGrid.LIMITS`) and not under terrain (caves, the Judge's sealed hall).
+  (`WorldMap.Dustwater`) and not under terrain (caves, the Judge's sealed hall).
 - While it stands its owner respawns at it (`Movement.Warp`).
 - Its owner packs it up with the bedroll's prompt. It also goes when they
   leave or the kit leaves their bag.
@@ -112,7 +112,8 @@ Placed things are the review reel's box shapes (ART). Their prompts (G, d-pad
 right; hold) show only to their owner, and the server refuses anyone else.
 
 A tool set down this way is `use = "place"` in `Tables/Tools`, with a service
-that registers `Tools.onPlace(key, prepare)` from its `init`.
+that registers `Tools.onPlace(key, placer)` from its `init`. Tools calls the
+placer's `clear` when its owner leaves or the tool leaves their bag.
 
 ## For a feature that uses a tool
 

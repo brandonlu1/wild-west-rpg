@@ -1,6 +1,6 @@
 -- Tests for the placed tools (T46): Shared.Tools.Placement against the camp
 -- kit's and bear trap's clips, the trap's numbers against Tables.NpcTypes,
--- and the town boundary camps must stay out of.
+-- and the town's footprint camps must stay out of.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
@@ -8,7 +8,6 @@ return function(t)
 	local Rules = require(ReplicatedStorage.Shared.Tools.Rules)
 	local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 	local ToolTable = require(ReplicatedStorage.Shared.Tables.Tools)
-	local TownGrid = require(ReplicatedStorage.Shared.Tables.TownGrid)
 	local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 	local expect = t.expect
 
@@ -131,9 +130,9 @@ return function(t)
 	end)
 
 	t.test("the spawn is in town; no monster home is", function()
-		expect.truthy(TownGrid.inTown(Vector3.new(0, 0, 0)))
+		expect.truthy(WorldMap.inDustwater(0, 0))
 		for _, home in WorldMap.Homes do
-			expect.falsy(TownGrid.inTown(Vector3.new(home.x, 0, home.z)))
+			expect.falsy(WorldMap.inDustwater(home.x, home.z))
 		end
 	end)
 end

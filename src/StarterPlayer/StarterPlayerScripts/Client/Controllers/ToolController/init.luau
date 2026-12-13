@@ -208,22 +208,11 @@ end
 
 -- The light at the lantern's glass (its shape's tip), made the first time its model shows.
 local function lampOf(character: Model, model: Model, prop: string, spec: ToolTable.Light): PointLight
-	local existing = lampFor[character]
-	if existing then
-		return existing
+	local light = lampFor[character]
+	if light == nil then
+		light = PropSpot.lamp(model, prop, spec)
+		lampFor[character] = light
 	end
-	local holder = model:FindFirstChildWhichIsA("BasePart") :: BasePart
-	local attachment = Instance.new("Attachment")
-	attachment.Name = "LightSpot"
-	attachment.CFrame = holder.CFrame:ToObjectSpace(PropSpot.tipOf(model, prop))
-	attachment.Parent = holder
-	local light = Instance.new("PointLight")
-	light.Range = spec.range
-	light.Brightness = spec.brightness
-	light.Color = spec.colour
-	light.Shadows = false
-	light.Parent = attachment
-	lampFor[character] = light
 	return light
 end
 

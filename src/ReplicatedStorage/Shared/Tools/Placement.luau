@@ -52,12 +52,13 @@ function Placement.pieces(clip: { props: { { any } } }): { Piece }
 	return pieces
 end
 
-local function standsOn(hit: Hit?): boolean
-	return hit ~= nil and hit.firm and hit.normal.Y >= MIN_NORMAL_Y
-end
-
-local function downward(cast: Cast, from: Vector3, depth: number): Hit?
-	return cast(from, Vector3.new(0, -depth, 0))
+-- The ground under `from`, if it is firm and level enough to set something on.
+local function footing(cast: Cast, from: Vector3, depth: number): Hit?
+	local hit = cast(from, Vector3.new(0, -depth, 0))
+	if hit and hit.firm and hit.normal.Y >= MIN_NORMAL_Y then
+		return hit
+	end
+	return nil
 end
 
 -- Whether nothing solid stands between the player's spot and the piece: a ray
@@ -71,11 +72,11 @@ end
 -- The spot under the player, turned the way they face: nil unless they stand
 -- on firm, level enough ground. `standHeight` is their root's height over it.
 function Placement.anchor(cast: Cast, rootPosition: Vector3, look: Vector3, standHeight: number): CFrame?
-	local hit = downward(cast, rootPosition, standHeight + STAND_SLACK)
-	if not standsOn(hit) then
+	local hit = footing(cast, rootPosition, standHeight + STAND_SLACK)
+	if not hit then
 		return nil
 	end
-	local ground = Vector3.new(rootPosition.X, (hit :: Hit).position.Y, rootPosition.Z)
+	local ground = Vector3.new(rootPosition.X, hit.position.Y, rootPosition.Z)
 	local flat = Vector3.new(look.X, 0, look.Z)
 	if flat.Magnitude < 1e-3 then
 		flat = Vector3.new(0, 0, -1)
@@ -89,11 +90,11 @@ function Placement.frames(cast: Cast, anchor: CFrame, pieces: { Piece }): { CFra
 	local frames = {}
 	for i, piece in pieces do
 		local over = anchor * Vector3.new(piece.x, 0, piece.z)
-		local hit = downward(cast, over + Vector3.new(0, PROBE_UP, 0), PROBE_DOWN)
-		if not standsOn(hit) or not clearTo(cast, anchor, (hit :: Hit).position) then
+		local hit = footing(cast, over + Vector3.new(0, PROBE_UP, 0), PROBE_DOWN)
+		if not hit or not clearTo(cast, anchor, hit.position) then
 			return nil
 		end
-		local position = Vector3.new(over.X, (hit :: Hit).position.Y + piece.lift, over.Z)
+		local position = Vector3.new(over.X, hit.position.Y + piece.lift, over.Z)
 		frames[i] = CFrame.new(position) * anchor.Rotation * CFrame.Angles(0, math.rad(piece.yaw), 0)
 	end
 	return frames
