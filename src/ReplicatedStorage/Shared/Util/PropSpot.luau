@@ -6,12 +6,16 @@
 	  "R@x,y,z,rx,ry,rz"    an offset from it (studs, then degrees)
 	  "stow"                the prop's own stow spot on the body
 	  "hide"                not shown
-	  "ground:..."          a spot on the ground, which only the review reel
-	                        places (TestKitController)
+	  "ground:x,y,z,yaw"    a spot on the ground: studs right, over the ground
+	                        (-REEL_HIP is the ground itself) and behind (-Z
+	                        ahead). The review reel draws it; in the game the
+	                        server places what a use leaves there (Tools.Placement)
 
 	  PropSpot.whereAt(timeline, t)           the spot `t` seconds into a clip's
 	                                          prop timeline ({ time, where } keys)
 	  PropSpot.numbers(text)                  "1,2,3" -> { 1, 2, 3 }
+	  PropSpot.ground(where)                  x, lift over the ground, z, yaw of
+	                                          a ground spot; nil for any other
 	  PropSpot.onBody(character, name, where) the prop's frame at a hand or stow
 	                                          spot; nil for "hide", a ground spot
 	                                          or a missing body part
@@ -27,6 +31,8 @@ local BoxProp = require(script.Parent.BoxProp)
 local TestKit = require(script.Parent.Parent.Tables.TestKit)
 
 local PropSpot = {}
+
+PropSpot.REEL_HIP = 3.1924 -- the reel's root height over the ground: "ground:" heights are measured from the root
 
 local PROPS: { [string]: any } = (TestKit :: any).props
 local HANDS = { R = "RightHand", L = "LeftHand" }
@@ -51,6 +57,14 @@ function PropSpot.numbers(text: string): { number }
 		table.insert(out, tonumber(piece) or 0)
 	end
 	return out
+end
+
+function PropSpot.ground(where: string): (number?, number?, number?, number?)
+	if string.sub(where, 1, 7) ~= "ground:" then
+		return nil, nil, nil, nil
+	end
+	local v = PropSpot.numbers(string.sub(where, 8))
+	return v[1], v[2] + PropSpot.REEL_HIP, v[3], v[4] or 0
 end
 
 -- A hand's grip attachment (Roblox's RightGripAttachment, -Z out of the fist); side "R" or "L".
