@@ -27,6 +27,8 @@ Rules.TOOL_AT = "ToolAt"
 Rules.SLOT = "Tool" -- the Inventory slot the hotbar's tool key takes out
 Rules.PICK = "Pick" -- the tool an ore vein takes out and a swing needs in the hands (Services/World/Mining)
 Rules.GUN_ATTRIBUTES = { "Armed", "LongOut" } -- what Equip.isArmed and LongGun.isOut read: a change may take the hands
+Rules.OWNED_PROMPT = "OwnedPrompt" -- tag of a prompt on something a player placed: only theirs shows
+Rules.OWNER = "OwnerUserId" -- that prompt's attribute
 
 export type Press = "hold" | "stow" | "use"
 export type Spots = { [string]: string } -- prop name -> spot (Util.PropSpot)
@@ -81,10 +83,10 @@ function Rules.held(character: Instance): (string?, number)
 	return (if type(key) == "string" then key else nil), (if type(at) == "number" then at else 0)
 end
 
--- Used straight from the hotbar slot (the tonic), never held.
+-- Used straight from the hotbar slot (the tonic, camp kit and bear trap), never held.
 function Rules.usedFromSlot(key: string?): boolean
 	local def = Rules.def(key)
-	return def ~= nil and def.use == "drink"
+	return def ~= nil and (def.use == "drink" or def.use == "place")
 end
 
 -- Can be taken out and held: it has a hold spot.
