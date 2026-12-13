@@ -12,10 +12,15 @@
 	  PropSpot.whereAt(timeline, t)           the spot `t` seconds into a clip's
 	                                          prop timeline ({ time, where } keys)
 	  PropSpot.numbers(text)                  "1,2,3" -> { 1, 2, 3 }
-	  PropSpot.gripFrame(character, side)     "Right" or "Left" hand's grip
 	  PropSpot.onBody(character, name, where) the prop's frame at a hand or stow
 	                                          spot; nil for "hide", a ground spot
 	                                          or a missing body part
+	  PropSpot.place(character, models, where, parent)
+	                                          shows each prop at its spot in
+	                                          `where` (name -> spot), building it
+	                                          the first time; any other hidden
+	  PropSpot.tipOf(model, name)             the prop's tip (its shape's `tip`:
+	                                          a muzzle, a lantern's glass)
 ]]
 
 local BoxProp = require(script.Parent.BoxProp)
@@ -24,6 +29,11 @@ local TestKit = require(script.Parent.Parent.Tables.TestKit)
 local PropSpot = {}
 
 local PROPS: { [string]: any } = (TestKit :: any).props
+local HANDS = { R = "RightHand", L = "LeftHand" }
+local AT, RIGHT, LEFT = string.byte("@"), string.byte("R"), string.byte("L")
+local GRIPS = { R = "RightGripAttachment", L = "LeftGripAttachment" }
+
+local offsets: { [string]: CFrame } = {} -- "R@..." spots parsed once (the tables' strings: bounded)
 
 function PropSpot.whereAt(timeline: { any }, t: number): string
 	local where = "hide"
@@ -43,28 +53,36 @@ function PropSpot.numbers(text: string): { number }
 	return out
 end
 
--- A hand's grip attachment (Roblox's RightGripAttachment, -Z out of the fist).
-function PropSpot.gripFrame(character: Model, side: string): CFrame?
-	local hand = character:FindFirstChild(side .. "Hand")
+-- A hand's grip attachment (Roblox's RightGripAttachment, -Z out of the fist); side "R" or "L".
+local function gripFrame(character: Model, side: string): CFrame?
+	local hand = character:FindFirstChild(HANDS[side])
 	if hand == nil or not hand:IsA("BasePart") then
 		return nil
 	end
-	local attachment = hand:FindFirstChild(side .. "GripAttachment")
+	local attachment = hand:FindFirstChild(GRIPS[side])
 	if attachment and attachment:IsA("Attachment") then
 		return attachment.WorldCFrame
 	end
 	return hand.CFrame * CFrame.new(0, -0.1578, 0) * CFrame.Angles(math.rad(-90), 0, 0)
 end
 
+local function offsetOf(where: string): CFrame
+	local offset = offsets[where]
+	if offset == nil then
+		local v = PropSpot.numbers(string.sub(where, 3))
+		offset = CFrame.new(v[1], v[2], v[3]) * BoxProp.angles({ v[4], v[5], v[6] })
+		offsets[where] = offset
+	end
+	return offset :: CFrame
+end
+
 function PropSpot.onBody(character: Model, name: string, where: string): CFrame?
 	if where == "R" or where == "L" then
-		return PropSpot.gripFrame(character, if where == "R" then "Right" else "Left")
+		return gripFrame(character, where)
 	end
-	local head = string.sub(where, 1, 2)
-	if head == "R@" or head == "L@" then
-		local grip = PropSpot.gripFrame(character, if head == "R@" then "Right" else "Left")
-		local v = PropSpot.numbers(string.sub(where, 3))
-		return if grip then grip * CFrame.new(v[1], v[2], v[3]) * BoxProp.angles({ v[4], v[5], v[6] }) else nil
+	if string.byte(where, 2) == AT and (string.byte(where, 1) == RIGHT or string.byte(where, 1) == LEFT) then
+		local grip = gripFrame(character, string.sub(where, 1, 1))
+		return if grip then grip * offsetOf(where) else nil
 	end
 	if where == "stow" then
 		local stow = PROPS[name] and PROPS[name].stow
@@ -75,6 +93,37 @@ function PropSpot.onBody(character: Model, name: string, where: string): CFrame?
 		end
 	end
 	return nil
+end
+
+function PropSpot.place(character: Model, models: { [string]: Model }, where: { [string]: string }, parent: Instance)
+	for name, spot in where do
+		local model = models[name]
+		if model == nil and spot ~= "hide" and PROPS[name] then
+			model = BoxProp.build(name, PROPS[name])
+			models[name] = model
+		end
+		if model then
+			local frame = PropSpot.onBody(character, name, spot)
+			if frame then
+				model:PivotTo(frame)
+				if model.Parent ~= parent then
+					model.Parent = parent
+				end
+			elseif model.Parent ~= nil then
+				model.Parent = nil
+			end
+		end
+	end
+	for name, model in models do
+		if where[name] == nil and model.Parent ~= nil then
+			model.Parent = nil
+		end
+	end
+end
+
+function PropSpot.tipOf(model: Model, name: string): CFrame
+	local tip = PROPS[name].tip
+	return model:GetPivot() * CFrame.new(tip[1], tip[2], tip[3])
 end
 
 return PropSpot

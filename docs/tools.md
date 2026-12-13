@@ -80,6 +80,7 @@ the slot shows the item's initials.
 - `Tools.inHand(player)` is the key in the hands (nil while drinking). Check
   it on every use the client sends.
 - `Tools.putAway(player)` empties the hands.
+- `Rules.held(character)` reads the hands on either side (key, `ToolAt`).
 - `Inventory.carries(player, key)` counts copies in the bag and worn, locked
   ones too.
 - A use that spends the worn stack: `Inventory.useWorn(player, "Tool", why)`

@@ -4,6 +4,7 @@ return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Config = require(ReplicatedStorage.Shared.Movement.Config)
 	local Items = require(ReplicatedStorage.Shared.Tables.Items)
+	local PropSpot = require(ReplicatedStorage.Shared.Util.PropSpot)
 	local Rules = require(ReplicatedStorage.Shared.Tools.Rules)
 	local Slots = require(ReplicatedStorage.Shared.Inventory.Slots)
 	local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
@@ -69,13 +70,11 @@ return function(t)
 
 	t.test("tools held in the hands wear in the Tool slot; saddlebags have none", function()
 		expect.equal(Slots.info[Rules.SLOT].group, "tool")
-		for key, def in ToolTable do
-			if def.hands == false then
-				expect.equal(Items[key].slot, nil)
-			else
-				expect.equal(Items[key].slot, Rules.SLOT)
-			end
+		for key in ToolTable do
+			local inHandsOrDrunk = Rules.holdable(key) or Rules.usedFromSlot(key)
+			expect.equal(Items[key].slot, if inHandsOrDrunk then Rules.SLOT else nil)
 		end
+		expect.falsy(Rules.holdable("Saddlebags"))
 	end)
 
 	t.test("every prop and clip a tool names exists, and the clips are uploaded", function()
@@ -125,7 +124,6 @@ return function(t)
 	end)
 
 	t.test("PropSpot reads a timeline and its numbers as the review reel spells them", function()
-		local PropSpot = require(ReplicatedStorage.Shared.Util.PropSpot)
 		local timeline = { { 0, "hide" }, { 0.5, "R" }, { 1, "L@0,1,2,0,90,0" } }
 		expect.equal(PropSpot.whereAt(timeline, -1), "hide")
 		expect.equal(PropSpot.whereAt(timeline, 0.5), "R")
@@ -184,23 +182,25 @@ return function(t)
 		expect.falsy(Rules.handsFree(character))
 		character:SetAttribute("Armed", nil)
 		character:SetAttribute("LongOut", true)
+		expect.truthy(Rules.handsFree(character)) -- no long gun carried: LongGun.isOut
+		character:SetAttribute("LongGun", "TrailbossRepeater")
 		expect.falsy(Rules.handsFree(character))
 	end)
 
 	t.test("a held tool's prop sits at its hold; a drink plays its clip's props, then none", function()
-		expect.deepEqual(Rules.props("Lantern", 10), { { prop = "lantern", where = "R" } })
-		local function whereOf(list, prop)
-			for _, placed in list do
-				if placed.prop == prop then
-					return placed.where
-				end
-			end
-			return nil
-		end
+		expect.deepEqual(Rules.props("Lantern", 10), { lantern = "R" })
 		local early = Rules.props("FieldTonic", 0.2)
-		expect.equal(whereOf(early, "tonic"), "R")
-		expect.equal(whereOf(early, "tonic_swig"), "hide")
-		expect.equal(whereOf(Rules.props("FieldTonic", 0.6), "tonic_swig"), "R")
+		expect.equal(early.tonic, "R")
+		expect.equal(early.tonic_swig, "hide")
+		expect.equal(Rules.props("FieldTonic", 0.6).tonic_swig, "R")
+		expect.equal(Rules.props("FieldTonic", 0.05).tonic, "hide") -- before the first key
+		local clip = (TestKit.clips :: any).DrinkTonic
+		for _, at in { 0, 0.3, 0.5, 1.2, 2 } do -- the precomputed moments match the clip's timelines
+			local spots = Rules.props("FieldTonic", at)
+			for _, entry in clip.props do
+				expect.equal(spots[entry[1]], PropSpot.whereAt(entry[2], at))
+			end
+		end
 		expect.deepEqual(Rules.props("FieldTonic", Rules.useSeconds("FieldTonic") + 0.1), {})
 		expect.deepEqual(Rules.props("FieldTonic", -0.5), {})
 		expect.deepEqual(Rules.props(nil, 1), {})

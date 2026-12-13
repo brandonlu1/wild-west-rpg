@@ -490,35 +490,30 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	-- lock guards against selling, not against the player's own use.
 	function M.carried(data: Data, key: string): number
 		local n = 0
-		for _, id in data.bag do
-			local record = data.items[id]
-			if record and record.key == key then
-				n += record.count
-			end
-		end
-		for _, id in data.equipped do
-			local record = data.items[id]
-			if record and record.key == key then
-				n += record.count
+		for _, ids in { data.bag, data.equipped } :: { { [any]: string } } do
+			for _, id in ids do
+				local record = data.items[id]
+				if record and record.key == key then
+					n += record.count
+				end
 			end
 		end
 		return n
 	end
 
-	-- Uses up `count` (default 1) of what is worn in `slot` (a tonic drunk
-	-- from the Tool slot). When the worn stack runs out, the bag's first stack
-	-- of the same key moves into the slot, so the hotbar keeps it. The
-	-- player's own use, so a lock doesn't stop it. Returns what was taken
-	-- (as M.remove) and the serial now worn there, if any.
-	function M.useWorn(data: Data, slot: string, count: number?)
+	-- Uses up one of what is worn in `slot` (a tonic drunk from the Tool
+	-- slot). When the worn stack runs out, the bag's first stack of the same
+	-- key moves into the slot, so the hotbar keeps it. The player's own use,
+	-- so a lock doesn't stop it. Returns what was taken, as M.remove.
+	function M.useWorn(data: Data, slot: string)
 		local id = data.equipped[slot]
 		if id == nil then
-			return nil, nil, "not found"
+			return nil, "not found"
 		end
 		local key = data.items[id].key
-		local taken, err = M.remove(data, id, count or 1)
+		local taken, err = M.remove(data, id, 1)
 		if taken == nil then
-			return nil, nil, err
+			return nil, err
 		end
 		if data.equipped[slot] == nil then
 			for index, nextId in data.bag do
@@ -529,7 +524,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 				end
 			end
 		end
-		return taken, data.equipped[slot], nil
+		return taken, nil
 	end
 
 	-- Wearing -------------------------------------------------------------------

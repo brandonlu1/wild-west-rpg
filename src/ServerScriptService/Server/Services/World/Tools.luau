@@ -4,9 +4,8 @@
 
 	What each tool does is data in Tables.Tools, the rules are in
 	Shared.Tools.Rules, and this service decides. The hands hold one thing,
-	written on the character for every client to draw (ToolController):
-	  Tool    item key of the tool in the hands; nil: none
-	  ToolAt  server time it came out or its use began
+	written on the character (Tool, ToolAt: docs/tools.md) for every client
+	to draw (ToolController).
 
 	The hotbar's tool key (ToolRequest: hold, stow, use) means the tool worn
 	in the Inventory's Tool slot. A tool comes out only while the player is
@@ -48,29 +47,18 @@ local Rules = require(ReplicatedStorage.Shared.Tools.Rules)
 
 local Tools = {}
 
-Tools.Needs = { "Inventory", "UiBridge", "Skills", "StatusEffects", "DamageChain" }
+Tools.Needs = { "Inventory", "UiBridge", "Skills", "StatusEffects", "DamageChain", "Experience" }
 
 local HEAL_TICK = 0.25 -- seconds between a tonic's heal steps
 local POTENT_STAT = "tonicHealing" -- the apothecary's Potent skill (Tables.SkillTrees)
-local GUN_ATTRIBUTES = { "Armed", "LongOut" } -- a gun out (Shared.Movement): the hands are taken
 
 local services
 local heals: { [Player]: {} } = {} -- the heal running for each player (a token: a new tonic replaces it)
 local watches: { [Player]: { RBXScriptConnection } } = {}
 
-local function holding(character: Model): string?
-	local key = character:GetAttribute(Rules.TOOL)
-	return if type(key) == "string" then key else nil
-end
-
 local function setHeld(character: Model, key: string?)
 	character:SetAttribute(Rules.TOOL, key)
 	character:SetAttribute(Rules.TOOL_AT, if key then Workspace:GetServerTimeNow() else nil)
-end
-
-local function levelOf(player: Player): number
-	local level = player:GetAttribute("Level")
-	return if type(level) == "number" then level else 1
 end
 
 local function tell(player: Player, err: string, key: string)
@@ -85,21 +73,21 @@ local function tell(player: Player, err: string, key: string)
 end
 
 -- Why the player can't take `key` in hand now, or nil.
-local function refusal(player: Player, character: Model, key: string, needs: number): string?
+local function refusal(player: Player, character: Model, key: string): string?
 	if services.DamageChain.livingHumanoid(player) == nil or services.StatusEffects.isStunned(player) then
 		return "down"
 	end
-	local held = holding(character)
+	local held = Rules.held(character)
 	if held ~= nil and Rules.usedFromSlot(held) then
 		return "busy" -- mid-drink
 	end
 	if not Rules.handsFree(character) then
 		return "hands full"
 	end
-	if services.Inventory.carries(player, key) < needs then
+	if services.Inventory.carries(player, key) < 1 then
 		return "not carried"
 	end
-	if levelOf(player) < (Items[key].level or 1) then
+	if (services.Experience.level(player) or 1) < (Items[key].level or 1) then
 		return "level"
 	end
 	return nil
@@ -111,10 +99,10 @@ function Tools.takeOut(player: Player, key: string): (boolean, string?)
 	if character == nil then
 		return false, "down"
 	end
-	if holding(character) == key then
+	if Rules.held(character) == key then
 		return true, nil
 	end
-	local err = refusal(player, character, key, 1)
+	local err = refusal(player, character, key)
 	if err then
 		tell(player, err, key)
 		return false, err
@@ -125,7 +113,7 @@ end
 
 function Tools.putAway(player: Player)
 	local character = player.Character
-	local held = character and holding(character)
+	local held = character and Rules.held(character)
 	if character and held and not Rules.usedFromSlot(held) then
 		setHeld(character, nil)
 	end
@@ -133,7 +121,7 @@ end
 
 function Tools.inHand(player: Player): string?
 	local character = player.Character
-	local held = character and holding(character)
+	local held = character and Rules.held(character)
 	return if held and not Rules.usedFromSlot(held) then held else nil
 end
 
@@ -157,8 +145,8 @@ end
 
 -- Drinks one of the worn `key` (Tables.Tools use "drink").
 local function drink(player: Player, character: Model, key: string)
-	local err = refusal(player, character, key, 1)
-	if err == nil and holding(character) ~= nil then
+	local err = refusal(player, character, key)
+	if err == nil and Rules.held(character) ~= nil then
 		err = "busy"
 	end
 	if err then
@@ -199,21 +187,24 @@ local function onRequest(player: Player, op: any)
 	end
 end
 
--- A gun drawn takes the hands: the tool goes away (a drink's clip ends; its heal plays on).
-local function follow(player: Player, character: Model)
+local function unwatch(player: Player)
 	for _, connection in watches[player] or {} do
 		connection:Disconnect()
 	end
+	watches[player] = nil
+end
+
+-- A gun drawn takes the hands: the tool goes away (a drink's clip ends; its heal plays on).
+local function follow(player: Player, character: Model)
+	unwatch(player)
+	local function gunMoved()
+		if Rules.held(character) ~= nil and not Rules.handsFree(character) then
+			setHeld(character, nil)
+		end
+	end
 	local list = {}
-	for _, attribute in GUN_ATTRIBUTES do
-		table.insert(
-			list,
-			character:GetAttributeChangedSignal(attribute):Connect(function()
-				if character:GetAttribute(attribute) == true and holding(character) ~= nil then
-					setHeld(character, nil)
-				end
-			end)
-		)
+	for _, attribute in Rules.GUN_ATTRIBUTES do
+		table.insert(list, character:GetAttributeChangedSignal(attribute):Connect(gunMoved))
 	end
 	watches[player] = list
 end
@@ -227,10 +218,7 @@ local function onInventoryChanged(player: Player)
 end
 
 local function forget(player: Player)
-	for _, connection in watches[player] or {} do
-		connection:Disconnect()
-	end
-	watches[player] = nil
+	unwatch(player)
 	heals[player] = nil
 end
 

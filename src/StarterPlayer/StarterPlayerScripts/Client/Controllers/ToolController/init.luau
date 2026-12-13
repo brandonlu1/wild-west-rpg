@@ -8,14 +8,13 @@
 	          Inventory's Tool slot, or the one in the hands if another (the
 	          pick a vein took out of the bag): its name (with how many, for a
 	          stack), lit while a tool is in the hands, hidden while there is
-	          neither. Its
-	          input is Tool (T, d-pad down, or a tap on the slot through the
-	          input's Touch binding; a d-pad press goes to a prompt on that
-	          button instead while one shows, as the horses' Ride does); a
-	          press asks the server (ToolRequest) to
-	          take the worn tool out, put away what is held, or drink the
-	          worn tonic (Rules.press). The slot keeps the hotbar's look; the
-	          tool wheel that will pick among all tools comes later.
+	          neither. Its input is Tool (T, d-pad down, or a tap on the slot
+	          through the input's Touch binding; a d-pad press goes to a
+	          prompt on that button instead while one shows, as the horses'
+	          Ride does). A press asks the server (ToolRequest) to take the
+	          worn tool out, put away what is held, or drink the worn tonic
+	          (Rules.press). The slot keeps the hotbar's look; the tool wheel
+	          that will pick among all tools comes later.
 	  Props   every character's tool, from its attributes (Props): a held
 	          tool at its hold spot, a drink's bottle along its clip. Only
 	          characters with a tool in the hands are drawn each frame.
@@ -42,6 +41,7 @@ local Config = require(ReplicatedStorage.Shared.Movement.Config)
 local Inputs = require(ReplicatedStorage.Shared.Movement.Inputs)
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PropSpot = require(ReplicatedStorage.Shared.Util.PropSpot)
 local Quality = require(ReplicatedStorage.Shared.Util.Quality)
 local Rules = require(ReplicatedStorage.Shared.Tools.Rules)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
@@ -70,28 +70,23 @@ local localPlayer = Players.LocalPlayer
 local controllers: any
 local slot: any = nil
 local worn: { key: string, count: number }? = nil -- the record in the Inventory's Tool slot
-local shown: string? = nil -- the slot's last label
-local litShown: boolean? = nil
+local slotStale = true -- the worn record changed since the slot was drawn
+local slotHeld: string? = nil -- what the hands held when it was drawn
 local holders: { [Model]: boolean } = {} -- characters with a tool in the hands: the only ones drawn each frame
 local watching: { [Model]: RBXScriptConnection } = {}
-local lampFor: { [Model]: PointLight } = {} -- by character
+local lampFor: { [Model]: PointLight } = {} -- by character, while its lantern's model lives
 local lamps: { PointLight } = {} -- this frame's, reused
 local lampDistance: { [PointLight]: number } = {}
 local padPrompts: { [ProximityPrompt]: boolean } = {} -- shown prompts on PAD_BUTTON
 local lensBlend = 0
 local lensDepth = 0 -- degrees the last lens held takes off the view
-local track: AnimationTrack? = nil -- this player's hold loop or drink
+local tracks: { [string]: AnimationTrack } = {} -- this character's loaded clips, by name
+local track: AnimationTrack? = nil -- the one playing: the hold loop or the drink
 local trackFor: { key: string?, at: number? } = {}
-
-local function heldBy(character: Model): (string?, number)
-	local key = character:GetAttribute(Rules.TOOL)
-	local at = character:GetAttribute(Rules.TOOL_AT)
-	return (if type(key) == "string" then key else nil), (if type(at) == "number" then at else 0)
-end
 
 -- As drawn: a gun out hides the tool at once, before the server puts it away.
 local function shownIn(character: Model): (string?, number)
-	local key, at = heldBy(character)
+	local key, at = Rules.held(character)
 	return (if Rules.handsFree(character) then key else nil), at
 end
 
@@ -105,26 +100,19 @@ local function onInventory(snapshot: any)
 	local id = snapshot.equipped[Rules.SLOT]
 	local record = id and snapshot.items[id]
 	worn = if record then { key = record.key, count = record.count } else nil
+	slotStale = true
 end
 
--- The held tool (not a drink) or else the worn one; the label only changes when it must.
+-- The held tool (not a drink) or else the worn one.
 local function showSlot(held: string?)
 	local key = if held and not Rules.usedFromSlot(held) then held else worn and worn.key
 	local name = key and (Items[key] and Items[key].name or key)
-	local label = if name and worn and worn.key == key and worn.count > 1 then `{name} x{worn.count}` else name
-	if label ~= shown then
-		shown = label
-		slot.setVisible(label ~= nil)
-		if name and label then
-			slot.setName(label)
-			slot.setIcon(name) -- no tool icons yet: Ui.Icons draws the initials (ART)
-		end
+	slot.setVisible(name ~= nil)
+	if name then
+		slot.setName(if worn and worn.key == key and worn.count > 1 then `{name} x{worn.count}` else name)
+		slot.setIcon(name) -- no tool icons yet: Ui.Icons draws the initials (ART)
 	end
-	local lit = held ~= nil
-	if lit ~= litShown then
-		litShown = lit
-		slot.setLit(lit)
-	end
+	slot.setLit(held ~= nil)
 end
 
 -- Mounting a horse on d-pad down must not also drink a tonic: the press is the prompt's.
@@ -146,7 +134,7 @@ local function press()
 	if character == nil or padPressForPrompt() then
 		return
 	end
-	local op = Rules.press(worn and worn.key, (heldBy(character)))
+	local op = Rules.press(worn and worn.key, (Rules.held(character)))
 	if op then
 		Net.send("ToolRequest", op)
 	end
@@ -166,9 +154,31 @@ end
 local function stopClip()
 	if track then
 		track:Stop(CLIP_FADE)
-		track:Destroy()
 		track = nil
 	end
+end
+
+local function forgetClips()
+	stopClip()
+	for _, loaded in tracks do
+		loaded:Destroy()
+	end
+	table.clear(tracks)
+	trackFor = {}
+end
+
+local function trackOf(animator: Animator, clipName: string): AnimationTrack
+	local loaded = tracks[clipName]
+	if loaded == nil then
+		local clip = CLIPS[clipName]
+		local animation = Instance.new("Animation")
+		animation.AnimationId = "rbxassetid://" .. Config.Library[clip.key].id
+		loaded = animator:LoadAnimation(animation)
+		loaded.Looped = clip.loop
+		loaded.Priority = Enum.AnimationPriority.Action
+		tracks[clipName] = loaded
+	end
+	return loaded :: AnimationTrack
 end
 
 -- The held tool's loop, or the drink once, as the attributes change.
@@ -185,13 +195,9 @@ local function playClip(character: Model, key: string?, at: number)
 	if clipName == nil or animator == nil then
 		return
 	end
-	local clip = CLIPS[clipName]
-	local animation = Instance.new("Animation")
-	animation.AnimationId = "rbxassetid://" .. Config.Library[clip.key].id
-	local loaded = animator:LoadAnimation(animation)
-	loaded.Looped = clip.loop
-	loaded.Priority = Enum.AnimationPriority.Action
+	local loaded = trackOf(animator, clipName)
 	loaded:Play(CLIP_FADE)
+	local clip = CLIPS[clipName]
 	if not clip.loop then
 		loaded.TimePosition = math.clamp(Workspace:GetServerTimeNow() - at, 0, clip.length) -- in step with the props' timeline
 	end
@@ -200,17 +206,16 @@ end
 
 -- Lantern light -----------------------------------------------------------------------
 
--- The light at the lantern's glass (its shape's tip), made when the lantern comes out.
+-- The light at the lantern's glass (its shape's tip), made the first time its model shows.
 local function lampOf(character: Model, model: Model, prop: string, spec: ToolTable.Light): PointLight
 	local existing = lampFor[character]
 	if existing then
 		return existing
 	end
 	local holder = model:FindFirstChildWhichIsA("BasePart") :: BasePart
-	local tip = (TestKit :: any).props[prop].tip
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "LightSpot"
-	attachment.CFrame = holder.CFrame:ToObjectSpace(model:GetPivot() * CFrame.new(tip[1], tip[2], tip[3]))
+	attachment.CFrame = holder.CFrame:ToObjectSpace(PropSpot.tipOf(model, prop))
 	attachment.Parent = holder
 	local light = Instance.new("PointLight")
 	light.Range = spec.range
@@ -227,8 +232,10 @@ local function nearerLamp(a: PointLight, b: PointLight): boolean
 end
 
 local function lightLanterns()
-	table.sort(lamps, nearerLamp)
 	local most = Quality.at(LIGHTS)
+	if #lamps > most then
+		table.sort(lamps, nearerLamp)
+	end
 	for i, light in lamps do
 		local on = i <= most
 		if light.Enabled ~= on then
@@ -239,11 +246,6 @@ end
 
 -- Characters ------------------------------------------------------------------------------
 
-local function dropProps(character: Model)
-	Props.drop(character)
-	lampFor[character] = nil
-end
-
 local function forgetCharacter(character: Model)
 	holders[character] = nil
 	local connection = watching[character]
@@ -251,7 +253,8 @@ local function forgetCharacter(character: Model)
 		connection:Disconnect()
 		watching[character] = nil
 	end
-	dropProps(character)
+	Props.drop(character)
+	lampFor[character] = nil
 end
 
 local function watchCharacter(character: Model)
@@ -260,7 +263,7 @@ local function watchCharacter(character: Model)
 			holders[character] = true
 		elseif holders[character] then
 			holders[character] = nil
-			dropProps(character)
+			Props.hide(character)
 		end
 	end
 	if watching[character] == nil then
@@ -307,16 +310,18 @@ local function update(dt: number)
 		key, at = shownIn(character)
 		playClip(character, key, at)
 	end
-	if slot then
+	if slotStale or key ~= slotHeld then
+		slotStale = false
+		slotHeld = key
 		showSlot(key)
 	end
 	local lens = Rules.def(key)
-	local looking = lens ~= nil and lens.use == "lens" and lens.lensFov ~= nil
-	if looking then
-		lensDepth = Config.BaseFov - (lens :: any).lensFov
+	local lensFov = lens and lens.use == "lens" and lens.lensFov
+	if lensFov then
+		lensDepth = Config.BaseFov - lensFov
 	end
 	local step = dt / LENS_SECONDS
-	lensBlend = if looking then math.min(1, lensBlend + step) else math.max(0, lensBlend - step)
+	lensBlend = if lensFov then math.min(1, lensBlend + step) else math.max(0, lensBlend - step)
 end
 
 function ToolController.lensZoom(): number
@@ -350,10 +355,7 @@ function ToolController.start()
 		end
 	end)
 	RunService.RenderStepped:Connect(update)
-	localPlayer.CharacterRemoving:Connect(function()
-		stopClip()
-		trackFor = {}
-	end)
+	localPlayer.CharacterRemoving:Connect(forgetClips)
 end
 
 return ToolController

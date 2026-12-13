@@ -44,8 +44,8 @@ local Vendors: { [string]: Vendor } = {
 			{ item = "GoldPan", price = 40 },
 			{ item = "Shovel", price = 60 },
 			{ item = "Lantern", price = 80 },
-			{ item = "Pick", price = 120, level = 3 },
-			{ item = "CampKit", price = 300, level = 6 },
+			{ item = "Pick", price = 120 },
+			{ item = "CampKit", price = 300 },
 			{ item = "PossiblesBag", price = 250 },
 			{ item = "Haversack", price = 900 },
 			{ item = "TooledSatchel", price = 2400 },
@@ -111,12 +111,12 @@ local Vendors: { [string]: Vendor } = {
 	},
 	StageOffice = {
 		screen = "Shop",
-		sells = { { item = "Spyglass", price = 150, level = 5 } },
+		sells = { { item = "Spyglass", price = 150 } },
 		buys = { Spyglass = 37 },
 	},
 	Trapper = {
 		screen = "Shop",
-		sells = { { item = "BearTrap", price = 200, level = 10 } },
+		sells = { { item = "BearTrap", price = 200 } },
 		buys = { BearTrap = 50 },
 	},
 	Saddler = {
@@ -127,7 +127,7 @@ local Vendors: { [string]: Vendor } = {
 	-- The outlaw fence camp, out of town.
 	FenceCamp = {
 		screen = "Shop",
-		sells = { { item = "Lockpicks", price = 60, level = 8 } },
+		sells = { { item = "Lockpicks", price = 60 } },
 		buys = { Lockpicks = 15 },
 	},
 

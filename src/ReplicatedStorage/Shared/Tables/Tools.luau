@@ -8,7 +8,9 @@
 	            a placeholder until the tool's own model is made (ART)
 	  hold      where that prop sits while the tool is out: "R" or "L" (a
 	            hand's grip), "R@x,y,z,rx,ry,rz" (an offset from it), as
-	            Tables.TestKit spells it
+	            Tables.TestKit spells it. A tool with no prop and hold is
+	            never in the hands (the tonic is drunk from the slot; the
+	            saddlebags go on a horse)
 	  holdClip  a TestKit clip looped on the upper body while it is out
 	  use       what it does now:
 	              "drink"  used straight from the hotbar: one is used up,
@@ -21,7 +23,6 @@
 	              nil      nothing yet: `later` names who will use it, through
 	                       Tools.takeOut / Tools.carries (docs/tools.md)
 	  later     the feature that will give it its use
-	  hands     false: never held (saddlebags go on a horse)
 
 	First-guess numbers to tune in playtests.
 ]]
@@ -40,7 +41,6 @@ export type Tool = {
 	light: Light?,
 	lensFov: number?,
 	later: string?,
-	hands: boolean?,
 }
 
 local Tools: { [string]: Tool } = {
@@ -101,7 +101,6 @@ local Tools: { [string]: Tool } = {
 		later = "T46 bear trap",
 	},
 	Saddlebags = {
-		hands = false,
 		later = "F45 horses",
 	},
 }

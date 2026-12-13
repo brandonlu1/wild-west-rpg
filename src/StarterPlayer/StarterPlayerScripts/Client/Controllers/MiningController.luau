@@ -127,7 +127,7 @@ end
 
 local function pickInHands(): boolean
 	local character = player.Character
-	return character ~= nil and character:GetAttribute(ToolRules.TOOL) == ToolRules.PICK
+	return character ~= nil and ToolRules.held(character) == ToolRules.PICK
 end
 
 local function close()

@@ -483,7 +483,7 @@ function Inventory.useWorn(player: Player, slot: string, why: string): (boolean,
 	if state == nil then
 		return false, "not loaded"
 	end
-	local taken, _, err = Model.useWorn(state.data, slot)
+	local taken, err = Model.useWorn(state.data, slot)
 	if taken == nil then
 		return false, err
 	end

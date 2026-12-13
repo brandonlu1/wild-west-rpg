@@ -30,14 +30,10 @@
 
 local Workspace = game:GetService("Workspace")
 
-local BoxProp = require(script.Parent.Parent.Util.BoxProp)
 local LongGun = require(script.Parent.LongGun)
 local PropSpot = require(script.Parent.Parent.Util.PropSpot)
-local TestKit = require(script.Parent.Parent.Tables.TestKit)
 
 local LongGunProp = {}
-
-local PROPS: { [string]: any } = (TestKit :: any).props
 
 type Entry = {
 	key: string,
@@ -117,29 +113,7 @@ function LongGunProp.update(character: Model, now: number, handsBusy: boolean?)
 	local e = entry :: Entry
 
 	local where = wanted(character, spec, now, handsBusy == true)
-	for name, spot in where do
-		local model = e.models[name]
-		if model == nil and spot ~= "hide" and PROPS[name] then
-			model = BoxProp.build(name, PROPS[name])
-			e.models[name] = model
-		end
-		if model then
-			local frame = PropSpot.onBody(character, name, spot)
-			if frame then
-				model:PivotTo(frame)
-				if model.Parent == nil then
-					model.Parent = propsFolder()
-				end
-			elseif model.Parent ~= nil then
-				model.Parent = nil
-			end
-		end
-	end
-	for name, model in e.models do
-		if where[name] == nil and model.Parent ~= nil then
-			model.Parent = nil
-		end
-	end
+	PropSpot.place(character, e.models, where, propsFolder())
 	e.where = where
 end
 
@@ -165,8 +139,7 @@ function LongGunProp.tip(character: Model): CFrame?
 	if model == nil or model.Parent == nil or where == nil or (string.sub(where, 1, 1) ~= "R" and string.sub(where, 1, 1) ~= "L") then
 		return nil
 	end
-	local tip = PROPS[spec.prop].tip
-	return model:GetPivot() * CFrame.new(tip[1], tip[2], tip[3])
+	return PropSpot.tipOf(model, spec.prop)
 end
 
 return LongGunProp
