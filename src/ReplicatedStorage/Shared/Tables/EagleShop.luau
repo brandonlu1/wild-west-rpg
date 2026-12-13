@@ -8,7 +8,8 @@
 	  eagles    the price
 	  kind      boost, gift, cosmetic, roll, direct, engraving, edition, convenience
 	  look      a cosmetic's kind: gun, horse or outfit (p6's price bands are in EagleGoods)
-	  item      a cosmetic on sale: the untradeable Cosmetic in Tables.Items it delivers
+	  item      a cosmetic on sale: the untradeable Cosmetic in Tables.Items it delivers,
+	            which must have a look (Tables.Looks) so the buyer sees what they paid for
 	  onSale    false until the system behind it exists; `waitsFor` names that system.
 	            The service refuses to start if an on-sale row has no effect or a row
 	            not on sale has one
@@ -46,9 +47,9 @@ local items: { Item } = {
 	{ key = "XpTonic", name = "XP Tonic", eagles = 50, kind = "boost", onSale = true },
 	{ key = "RoundOnTheHouse", name = "Round on the House", eagles = 100, kind = "gift", onSale = true },
 
-	-- Cosmetics: outfits are worn items (Tables.Items); gun finishes and saddles need their own systems
+	-- Cosmetics: outfits are worn items (Tables.Items); the rest wait for their meshes or systems
 	{ key = "SilverbellyHat", name = "Silverbelly Hat", eagles = 250, kind = "cosmetic", look = "outfit", item = "SilverbellyHat", onSale = true },
-	{ key = "DrifterDuster", name = "Drifter's Duster", eagles = 450, kind = "cosmetic", look = "outfit", item = "DrifterDuster", onSale = true },
+	{ key = "DrifterDuster", name = "Drifter's Duster", eagles = 450, kind = "cosmetic", look = "outfit", onSale = false, waitsFor = "a coat mesh" },
 	{ key = "BluedFinish", name = "Blued steel finish", eagles = 150, kind = "cosmetic", look = "gun", onSale = false, waitsFor = "gun finishes" },
 	{ key = "BlackSaddle", name = "Black saddle", eagles = 200, kind = "cosmetic", look = "horse", onSale = false, waitsFor = "saddles at the Stables" },
 

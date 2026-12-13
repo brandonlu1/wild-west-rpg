@@ -12,6 +12,7 @@ return function(t)
 	local BoostsTable = require(Shared.Tables.Boosts)
 	local Facts = require(Shared.Tables.Facts)
 	local Items = require(Shared.Tables.Items)
+	local Looks = require(Shared.Tables.Looks)
 	local PurchasesTable = require(Shared.Tables.Purchases)
 	local TownGrid = require(Shared.Tables.TownGrid)
 	local Screens = require(Shared.Screens)
@@ -297,7 +298,9 @@ return function(t)
 		expect.truthy(table.find(problems, "Tonic: only a cosmetic delivers an item") ~= nil)
 		for _, item in EagleShopTable do
 			if item.kind == "cosmetic" and item.onSale then
-				expect.equal((Items :: any)[item.item :: string].kind, "Cosmetic")
+				local def = (Items :: any)[item.item :: string]
+				expect.equal(def.kind, "Cosmetic")
+				expect.truthy(def.look ~= nil and (Looks :: any)[def.look] ~= nil)
 			end
 		end
 	end)

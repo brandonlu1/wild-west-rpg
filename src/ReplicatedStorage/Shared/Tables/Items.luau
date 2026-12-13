@@ -149,18 +149,11 @@ local Items: { [string]: Item } = {
 		rarity = "Rare",
 		tradeable = false,
 	},
-	-- Sold for Eagles (Tables.EagleShop); no look yet, so nothing shows when worn
-	SilverbellyHat = {
+	SilverbellyHat = { -- sold for Eagles (Tables.EagleShop)
 		name = "Silverbelly Hat",
 		kind = "Cosmetic",
 		slot = "Hat",
-		rarity = "Rare",
-		tradeable = false,
-	},
-	DrifterDuster = {
-		name = "Drifter's Duster",
-		kind = "Cosmetic",
-		slot = "Top",
+		look = "SilverbellyHat",
 		rarity = "Rare",
 		tradeable = false,
 	},

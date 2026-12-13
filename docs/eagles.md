@@ -53,8 +53,8 @@ load.
 | --- | --- | --- |
 | XP Tonic | 50 | on sale: double character XP for an hour of play |
 | Round on the House | 100 | on sale: +25% XP for 15 minutes to everyone in the buyer's saloon |
-| Silverbelly Hat, Drifter's Duster (outfit) | 250, 450 | on sale: an untradeable Cosmetic from `Tables/Items` in the bag, one each; no look yet |
-| Blued steel finish (gun), Black saddle (horse) | 150, 200 | wait for gun finishes and saddles at the Stables |
+| Silverbelly Hat (outfit) | 250 | on sale: an untradeable Cosmetic from `Tables/Items` in the bag, one each; the hat mesh in pale felt (`Tables/Looks`) |
+| Drifter's Duster (outfit), Blued steel finish (gun), Black saddle (horse) | 450, 150, 200 | wait for a coat mesh, gun finishes and saddles at the Stables |
 | Brand Roll, Brand Roll x10 | 100, 1,000 | waits for Brand rolls (T44); odds Common 55, Rare 33, Epic 10, Legendary 2 |
 | Brand Seal | 1,300 | waits for Brand rolls |
 | Owner's Engraving | 150 | waits for gun engraving |
@@ -96,8 +96,10 @@ XpScale, rounded once: `1 + tonic 1 + pass 1 + round 0.25`.
 - The tonic's hour is play time, not real time; a round's 15 minutes are real
   time and end with the session.
 - Cosmetics are Inventory items (worn as looks, never traded), not a separate
-  record. Two outfit pieces are on sale as examples; a gun finish and a saddle
-  wait for their systems. A cosmetic needs a free bag slot.
+  record. A cosmetic on sale must have a look, so nobody pays for something
+  that doesn't show; the shop's checks refuse one without. The Silverbelly Hat
+  (a recolour of the existing hat) is the one on sale; the rest wait. A
+  cosmetic needs a free bag slot.
 - The Respec Token isn't sold for Eagles: respecs cost Robux (user decision).
 - Pack Robux prices are read on the server (base price); the real Store
   screen should read them on the client so price tests show each player

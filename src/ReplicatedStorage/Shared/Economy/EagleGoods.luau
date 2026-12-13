@@ -16,6 +16,7 @@ local EagleBalance = require(script.Parent.EagleBalance)
 local EaglesTable = require(script.Parent.Parent.Tables.Eagles)
 local EagleShopTable = require(script.Parent.Parent.Tables.EagleShop)
 local Items = require(script.Parent.Parent.Tables.Items)
+local Looks = require(script.Parent.Parent.Tables.Looks)
 
 local EagleGoods = {}
 
@@ -118,6 +119,7 @@ function EagleGoods.problems(items: { EagleShopTable.Item }): { string }
 					def ~= nil and def.kind == "Cosmetic" and def.tradeable == false and def.name == item.name,
 					`{key}: a cosmetic on sale delivers an untradeable Cosmetic of the same name from Tables.Items`
 				)
+				check(def == nil or (def.look ~= nil and Looks[def.look] ~= nil), `{key}: a cosmetic on sale must show when worn (a look in Tables.Looks)`)
 			end
 		else
 			check(item.item == nil, `{key}: only a cosmetic delivers an item`)
