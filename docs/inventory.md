@@ -40,7 +40,7 @@ Rules the Model keeps:
   worn bag comes off even when the bag is full. Owning the Vault pass is
   kept per session (Roblox knows), never saved.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
-  never give stats.
+  never give stats. Some are sold for Eagles ([eagles](eagles.md)).
 - **Tools** (T43, [tools](tools.md)). `Model.carried` counts a key in the bag
   and worn, locked ones too (never the Vault or overflow): what a tool's use
   may count on. `Model.useWorn` uses up the worn stack (a tonic drunk, lock

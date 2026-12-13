@@ -31,6 +31,10 @@ local Looks: { [string]: Look } = {
 		pieces = { Hat = rgb(40, 37, 42), HatBand = rgb(150, 44, 38) },
 		hides = { "Hat", "Hair" },
 	},
+	SilverbellyHat = { -- sold for Eagles (Tables.EagleShop)
+		pieces = { Hat = rgb(196, 186, 164), HatBand = rgb(58, 44, 34) },
+		hides = { "Hat", "Hair" },
+	},
 	RidingBoots = {
 		pieces = {
 			BootVamp = rgb(66, 40, 26), -- darker brown 2026-12-02 (was 110, 64, 38)

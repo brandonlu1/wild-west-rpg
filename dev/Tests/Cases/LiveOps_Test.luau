@@ -10,9 +10,9 @@ return function(t)
 	local expect = t.expect
 
 	local function described(why: string, delta: number)
-		local event = Flows.describe(why, delta)
+		local event = Flows.describe(why, delta, Flows.DOLLARS)
 		assert(event, `no event for {why}`)
-		expect.equal(event.currency, Flows.CURRENCY)
+		expect.equal(event.currency, Flows.DOLLARS)
 		return { event.flow, event.amount, event.transactionType, event.sku }
 	end
 
@@ -26,7 +26,7 @@ return function(t)
 
 	t.test("the flow follows the sign and the amount is always positive", function()
 		expect.deepEqual(described(Flows.buy("GoldPan"), 15), { "Source", 15, "Shop", "GoldPan" })
-		expect.equal(Flows.describe(Flows.KILL, 0), nil)
+		expect.equal(Flows.describe(Flows.KILL, 0, Flows.DOLLARS), nil)
 	end)
 
 	t.test("an unknown reason still goes out, as Other, under its own name", function()

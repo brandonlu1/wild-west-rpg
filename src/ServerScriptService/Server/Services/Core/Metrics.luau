@@ -39,6 +39,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local EagleBalance = require(ReplicatedStorage.Shared.Economy.EagleBalance)
 local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
 local Tester = require(ReplicatedStorage.Shared.Util.Tester)
@@ -109,7 +110,8 @@ local function send(player: Player, describe: string, call: () -> ())
 end
 
 function Metrics.economy(player: Player, event: Flows.Event, balance: number, level: number?)
-	if not Purse.isAmount(event.amount) or not isFiniteNumber(balance) or balance < 0 then
+	local isAmount = if event.currency == Flows.EAGLES then EagleBalance.isAmount else Purse.isAmount
+	if not isAmount(event.amount) or not isFiniteNumber(balance) or balance < 0 then
 		warn(`[Metrics] dropped a bad economy event for {player.Name}: {event.transactionType} {event.sku} {event.amount}, balance {balance}`)
 		return
 	end

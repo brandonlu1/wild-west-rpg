@@ -107,10 +107,11 @@ return function(t)
 	end)
 
 	-- The service asserts the same at boot; this catches it without starting the game.
-	t.test("every pass and product has a whole id, none used twice", function()
+	t.test("every pass and product has a name and a whole id, none used twice", function()
 		local seen = {}
 		for _, group in { PurchasesTable.passes, PurchasesTable.products } do
 			for key, entry in group do
+				expect.truthy(type(entry.name) == "string" and entry.name ~= "")
 				expect.truthy(type(entry.id) == "number" and entry.id >= 0 and entry.id == math.floor(entry.id))
 				if entry.id > 0 then
 					expect.equal(seen[entry.id], nil)

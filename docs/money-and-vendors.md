@@ -18,8 +18,8 @@ later). Not played yet.
   sells elsewhere have their own counters on the Shop screen: Doctor (field
   tonic), Stage office (spyglass, level 5), Trapper (bear trap, level 10),
   Saddler (saddlebags) and the outlaw fence camp (lockpicks, level 8), each
-  buying back at about a quarter ([tools](tools.md)). Eagle goods come with
-  the Eagles feature. A test checks no counter pays more for anything than
+  buying back at about a quarter ([tools](tools.md)). Eagle goods are in
+  the Store tab ([eagles](eagles.md)). A test checks no counter pays more for anything than
   another sells it for. The level to buy is the highest of the row's, the
   item's and its slot's (long guns wait for the level-15 slot).
 - **At the counter only:** `Vendors.open(player, vendorId)` (from the
