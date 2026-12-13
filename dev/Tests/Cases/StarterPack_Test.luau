@@ -14,8 +14,8 @@ return function(t)
 	local expect = t.expect
 
 	-- One player and the systems the pack goes into.
-	local function world(stalls: number)
-		local got = { eagles = 0, dollars = 0, items = {}, horses = {}, loaded = true, stalls = stalls }
+	local function world()
+		local got = { eagles = 0, dollars = 0, items = {}, horses = {}, loaded = true, bagFull = false }
 		local save = {}
 		local onLoaded
 		StarterPack.init({
@@ -34,6 +34,9 @@ return function(t)
 					return if got.loaded then 1 else nil
 				end,
 				grant = function(_, key, count)
+					if got.bagFull then
+						return nil, "overflow full"
+					end
 					got.items[key] = (got.items[key] or 0) + count
 					return { placed = count }, nil
 				end,
@@ -58,13 +61,9 @@ return function(t)
 			},
 			Stables = {
 				free = function()
-					return got.stalls
+					return 0 -- full: a bought horse lands all the same
 				end,
-				add = function(_, coat)
-					if got.stalls == 0 then
-						return nil, "stable full"
-					end
-					got.stalls -= 1
+				addBought = function(_, coat)
 					table.insert(got.horses, coat)
 					return "serial", nil
 				end,
@@ -108,7 +107,7 @@ return function(t)
 	end)
 
 	t.test("every part is given once, however often it's delivered", function()
-		local player, got, rejoin = world(6)
+		local player, got, rejoin = world()
 		expect.truthy(StarterPack.deliver(player))
 		expect.truthy(StarterPack.deliver(player))
 		rejoin()
@@ -116,20 +115,23 @@ return function(t)
 		expectAll(got)
 	end)
 
-	t.test("a full stable owes only the horse, given when there's a stall", function()
-		local player, got, rejoin = world(0)
+	t.test("parts that can't land stay owed and arrive later, once", function()
+		local player, got, rejoin = world()
+		got.bagFull = true
 		local ok, owed = StarterPack.deliver(player)
 		expect.equal(ok, false)
-		expect.equal(owed, "horse: stable full")
+		for _, key in Contents.outfit do
+			expect.truthy(string.find(owed :: string, `{key}: overflow full`, 1, true))
+		end
 		expect.equal(got.eagles, Contents.eagles)
 		rejoin()
-		got.stalls = 1
+		got.bagFull = false
 		expect.truthy(StarterPack.deliver(player))
 		expectAll(got)
 	end)
 
 	t.test("nothing is given until every system has loaded", function()
-		local player, got = world(6)
+		local player, got = world()
 		got.loaded = false
 		local ok, why = StarterPack.deliver(player)
 		expect.equal(ok, false)

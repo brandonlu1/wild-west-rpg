@@ -10,7 +10,8 @@
 	Saved in the player's save (section "starterPack") as { given = { part ->
 	true } }. Each part is marked in the same save its grant lands in, so both
 	are kept or both lost and nothing is given twice. A part that can't land (a
-	full stable) stays owed and is tried at the next delivery.
+	full purse, no room left for items) stays owed and is tried at the next
+	delivery; the horse lands even in a full stable.
 
 	For other services (doesn't yield):
 	  StarterPack.deliver(player) -> ok, error?   "not loaded", or what is still owed
@@ -51,7 +52,7 @@ local PARTS: { Part } = {
 	{
 		key = "horse",
 		give = function(player)
-			local serial, err = services.Stables.add(player, Contents.horseCoat)
+			local serial, err = services.Stables.addBought(player, Contents.horseCoat)
 			return serial ~= nil, err
 		end,
 	},
@@ -97,7 +98,7 @@ end
 local function ready(player: Player): boolean
 	return services.Eagles.balance(player) ~= nil
 		and services.Wallet.balance(player) ~= nil
-		and services.Stables.free(player) ~= nil
+		and services.Stables.free(player) ~= nil -- nil until their stable is in
 		and services.Inventory.roomFor(player, Contents.outfit[1]) ~= nil
 end
 
@@ -123,7 +124,8 @@ function StarterPack.deliver(player: Player): (boolean, string?)
 	end
 	if gave then
 		services.Saves.dirty(player)
-		services.UiBridge.toast(player, "Your Starter Pack has arrived", "good")
+		local news = if #owed == 0 then "Your Starter Pack has arrived" else "Some of your Starter Pack is waiting for room: rejoin to get it"
+		services.UiBridge.toast(player, news, "good")
 	end
 	if #owed > 0 then
 		return false, table.concat(owed, "; ")

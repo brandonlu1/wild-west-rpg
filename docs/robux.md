@@ -43,13 +43,15 @@ exist yet).
   a friend gave is kept in the save and stays owned whatever Roblox says.
 - **Free trials** (a per-pass setting on Roblox, off by default) count as
   owning, so a trial player gets the pass's effect for the session. Anything
-  kept for good asks `GetPassOwnershipAsync` for `Owned` instead: the Starter
-  Pack's contents, and refusing a gift. A trial of the Vault would let a
-  player buy expansions they can't use afterwards: leave trials off for it.
+  lasting asks `GetPassOwnershipAsync` for `Owned` instead: the fallback kept
+  in the save, the Starter Pack's contents, and refusing a gift or a sale
+  (a trial player can still buy). A trial of the Vault would let a player buy
+  expansions they can't use afterwards: leave trials off for it.
 - **Starter Pack** (`Services/Economy/StarterPack`, `Tables/StarterPack`,
   save section `starterPack`): each part is marked in the same save as its
-  grant, so it arrives once ever; a part that can't land (a full stable)
-  waits for the next join. Its Eagles count as bought.
+  grant, so it arrives once ever; a part that can't land (a full purse, no
+  room left for items) waits for the next join. The horse lands even in a full
+  stable. Its Eagles count as bought.
 - **Products** go through one `ProcessReceipt`. A receipt is granted and
   recorded in the player's save in one step that can't yield
   (`Shared/Economy/Receipts`), then `Saves.saveNow` writes it; only then is
@@ -79,9 +81,10 @@ The Store tab's Gift button lists the friends in this server
 A check Roblox can't answer refuses. Then the pass's gift product is
 prompted. Its receipt goes through the same exactly-once path and records an
 unsent gift in the **buyer's** own save, which is then moved onto the picked
-friend. If it can't be (they left, or bought the pass), the buyer keeps it,
-is told now and on each join, and sends it from the same button with no new
-charge.
+friend: their save is written first and only then is the gift used up, so a
+failed write costs nobody. If it can't be sent (they left, or bought the
+pass), the buyer keeps it, is told now and on each join, and sends it from the
+same button with no new charge.
 
 ```lua
 services.Purchases.owns(player, "VaultUnlock")              -- bought, on trial or gifted

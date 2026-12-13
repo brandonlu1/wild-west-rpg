@@ -88,12 +88,6 @@ local function refusal(buyer: Player, friend: Player, pass: string): string?
 	elseif not friends then
 		return "not friends"
 	end
-	local paid = services.Purchases.paid(friend, pass)
-	if paid == nil then
-		return CANT_CHECK
-	elseif paid then
-		return "they already have it"
-	end
 	local levels = services.Purchases.priceLevels({ buyer.UserId, friend.UserId })
 	if levels == nil or levels[buyer.UserId] == nil or levels[friend.UserId] == nil then
 		return CANT_CHECK
@@ -101,6 +95,13 @@ local function refusal(buyer: Player, friend: Player, pass: string): string?
 	local _, paidAt = services.Purchases.giftCredit(buyer, pass)
 	if not Gifting.priceAllows(levels[buyer.UserId], paidAt, levels[friend.UserId]) then
 		return "their regional price is higher"
+	end
+	-- Last, so there's the least time for them to buy it between this and the send.
+	local paid = services.Purchases.paid(friend, pass)
+	if paid == nil then
+		return CANT_CHECK
+	elseif paid then
+		return "they already have it"
 	end
 	return nil
 end
@@ -139,10 +140,14 @@ local function onSend(buyer: Player, payload: any): (boolean, string?)
 		if entry.giftId <= 0 then
 			return false, "not offered"
 		end
-		local picked = choices[buyer] or {}
-		choices[buyer] = picked
-		picked[pass] = { friend = friend, until_ = os.clock() + CHOICE_SECONDS }
-		return services.Purchases.prompt(buyer, "product", PurchasesTable.giftProduct(pass))
+		local shown, err = services.Purchases.prompt(buyer, "product", PurchasesTable.giftProduct(pass))
+		if shown then
+			-- Only for a prompt that opened: a refused pick mustn't redirect one already being paid.
+			local picked = choices[buyer] or {}
+			choices[buyer] = picked
+			picked[pass] = { friend = friend, until_ = os.clock() + CHOICE_SECONDS }
+		end
+		return shown, err
 	end)
 end
 
@@ -175,13 +180,12 @@ local function onGiftWaiting(buyer: Player, pass: string)
 		choices[buyer][pass] = nil
 		local friend = choice.friend
 		if friend.Parent and os.clock() <= choice.until_ and services.Purchases.giftCredit(buyer, pass) > 0 then
-			local sent, why = exclusively(buyer, function()
-				local problem = refusal(buyer, friend, pass)
-				if problem then
-					return false, problem
-				end
-				return send(buyer, friend, pass)
-			end)
+			-- No check lock: a list they've opened meanwhile mustn't hold this back, and sendGift can't send twice.
+			local why = refusal(buyer, friend, pass)
+			local sent = false
+			if why == nil then
+				sent, why = send(buyer, friend, pass)
+			end
 			if sent then
 				return
 			end
