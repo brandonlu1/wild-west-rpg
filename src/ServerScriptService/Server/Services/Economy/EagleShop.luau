@@ -14,16 +14,22 @@
 	cost in the smallest pack and a one-use token (OFFER_SECONDS).
 	PurchaseConfirm.Yes { token } checks again, charges and delivers in one
 	step that can't yield, so a double-sent Yes can't spend twice; an effect
-	that refuses after the charge gets the exact charge back.
+	that refuses after the charge gets the exact charge back. Other services
+	put their own buys through the same popup with EagleShop.offer.
 
 	Effects: XP Tonic and Round on the House are XpBoosts'; a cosmetic is its
 	untradeable item from Tables.Items, put in the bag by Inventory (one each).
-	Other systems register theirs in init (checkTable holds the table to them):
-	  EagleShop.sells("BrandRoll", { canBuy = fn(player) -> ok, error?,
-	                                 grant = fn(player) -> ok, error? })  -- neither may yield
+	Other systems register theirs in init; checkTable holds the table to them.
 
 	For other services:
-	  EagleShop.sells(key, effect)
+	  EagleShop.sells(key, { canBuy = fn(player) -> ok, error?,
+	                         grant = fn(player) -> ok, error? })  -- neither may yield
+	  EagleShop.opens(key, fn(player) -> ok, error?)
+	      bought on its own screen, which Store.Buy opens (Brand rolls show
+	      odds and pity there, the Brand Seal asks which Brand)
+	  EagleShop.offer(player, label, eagles, take)
+	      asks in PurchaseConfirm; take() runs once on Yes, must check, charge
+	      and deliver without yielding, and returns ok, error?
 
 	To build:
 	  [ ] The real Store screen reads each pack's Robux price on the client, so
@@ -52,7 +58,7 @@ export type Effect = {
 	canBuy: ((Player) -> (boolean, string?))?,
 	grant: (Player) -> (boolean, string?),
 }
-type Offer = { token: string, item: EagleShopTable.Item, expires: number }
+type Offer = { token: string, take: () -> (boolean, string?), expires: number }
 
 -- What a refusal says under the buttons.
 local MESSAGES = {
@@ -67,6 +73,7 @@ local MESSAGES = {
 
 local services -- every other service, by name (set in init)
 local effects: { [string]: Effect } = {}
+local screens: { [string]: (Player) -> (boolean, string?) } = {} -- rows bought on their own screen
 local offers: { [Player]: Offer } = {}
 
 local function say(err: string?): string
@@ -162,11 +169,32 @@ end
 
 -- API ------------------------------------------------------------------------------
 
+local function claim(key: string)
+	assert(EagleGoods.find(key) ~= nil, `EagleShop: no item '{key}' in Tables.EagleShop`)
+	assert(effects[key] == nil and screens[key] == nil, `EagleShop: '{key}' already has an effect`)
+end
+
 function EagleShop.sells(key: string, effect: Effect)
-	assert(EagleGoods.find(key) ~= nil, `EagleShop.sells: no item '{key}' in Tables.EagleShop`)
-	assert(effects[key] == nil, `EagleShop.sells: '{key}' already has an effect`)
+	claim(key)
 	assert(type(effect) == "table" and type(effect.grant) == "function", `EagleShop.sells: '{key}' needs a grant function`)
 	effects[key] = effect
+end
+
+function EagleShop.opens(key: string, screen: (Player) -> (boolean, string?))
+	claim(key)
+	screens[key] = screen
+end
+
+function EagleShop.offer(player: Player, label: string, eagles: number, take: () -> (boolean, string?))
+	local token = HttpService:GenerateGUID(false)
+	offers[player] = { token = token, take = take, expires = os.clock() + OFFER_SECONDS }
+	services.UiBridge.open(player, "PurchaseConfirm", {
+		item = label,
+		eagles = eagles,
+		robux = EagleGoods.robuxEquivalent(eagles, pouchRobux()),
+		after = (services.Eagles.balance(player) or 0) - eagles,
+		token = token,
+	})
 end
 
 -- Intents --------------------------------------------------------------------------
@@ -184,19 +212,22 @@ local function onBuy(player: Player, payload: { [string]: any }): (boolean, stri
 	if item == nil then
 		return false, "Not sold here."
 	end
+	local open = screens[item.key] -- only on-sale rows have one (checkTable)
+	if open then
+		return open(player)
+	end
 	local ok, err = check(player, item)
 	if not ok then
 		return false, err
 	end
-	local token = HttpService:GenerateGUID(false)
-	offers[player] = { token = token, item = item, expires = os.clock() + OFFER_SECONDS }
-	services.UiBridge.open(player, "PurchaseConfirm", {
-		item = EagleGoods.label(item),
-		eagles = item.eagles,
-		robux = EagleGoods.robuxEquivalent(item.eagles, pouchRobux()),
-		after = (services.Eagles.balance(player) or 0) - item.eagles,
-		token = token,
-	})
+	EagleShop.offer(player, EagleGoods.label(item), item.eagles, function()
+		local bought, why = buy(player, item)
+		if bought then
+			services.UiBridge.toast(player, `Bought: {item.name}`, "good")
+			services.UiBridge.set(player, "Store", storeData(player)) -- new total, and an owned cosmetic leaves the list
+		end
+		return bought, why
+	end)
 	return true, nil
 end
 
@@ -206,13 +237,7 @@ local function onConfirm(player: Player, payload: { [string]: any }): (boolean, 
 		return false, "That offer ran out. Try again."
 	end
 	offers[player] = nil -- one use, whatever happens next
-	local ok, err = buy(player, offer.item)
-	if not ok then
-		return false, err
-	end
-	services.UiBridge.toast(player, `Bought: {offer.item.name}`, "good") -- the popup closes itself on success
-	services.UiBridge.set(player, "Store", storeData(player)) -- new total, and an owned cosmetic leaves the list
-	return true, nil
+	return offer.take() -- the popup closes itself on success
 end
 
 local function onBuyPack(player: Player, payload: { [string]: any }): (boolean, string?)
@@ -276,10 +301,11 @@ local function checkTable()
 	local problems = EagleGoods.problems(EagleShopTable)
 	assert(#problems == 0, `EagleShop: Tables.EagleShop is wrong: {table.concat(problems, "; ")}`)
 	for _, item in EagleShopTable do
+		local delivered = effects[item.key] ~= nil or screens[item.key] ~= nil
 		if item.onSale then
-			assert(effects[item.key] ~= nil, `EagleShop: {item.key} is on sale but nothing delivers it`)
+			assert(delivered, `EagleShop: {item.key} is on sale but nothing delivers it`)
 		else
-			assert(effects[item.key] == nil, `EagleShop: {item.key} has an effect: set onSale in Tables.EagleShop`)
+			assert(not delivered, `EagleShop: {item.key} has an effect: set onSale in Tables.EagleShop`)
 		end
 	end
 end

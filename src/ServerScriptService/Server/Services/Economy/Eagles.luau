@@ -199,10 +199,15 @@ function Eagles.refund(player: Player, split: EagleBalance.Split)
 	changed(player, split.earned + split.bought, Flows.REFUND)
 end
 
+-- Eagles that came with a Robux purchase: they count as bought.
+function Eagles.grantBought(player: Player, amount: number, why: string): (boolean, string?)
+	return credit(player, amount, "bought", why)
+end
+
 function Eagles.grantPack(player: Player, pack: string): (boolean, string?)
 	local row = EaglesTable.packs[pack]
 	assert(row ~= nil, `Eagles.grantPack: no pack '{pack}' in Tables.Eagles`)
-	return credit(player, row.eagles, "bought", Flows.pack(pack))
+	return Eagles.grantBought(player, row.eagles, Flows.pack(pack))
 end
 
 function Eagles.earn(player: Player, source: string, amount: number?): (boolean, string?)

@@ -75,8 +75,8 @@ becomes playable when its power is built and it moves into `Brands.list`.
 A new save starts empty (no version bump: Saves fills a missing section).
 A load repairs broken values but never drops an owned Brand, even one gone
 from the pool (it just can't be carried). One slot is open; the Second Brand
-Slot pass opens slot 2 (`OwnedBrands.setSecondSlot`, for T45 to call from
-Purchases). The player swaps which slot is on Q with the
+Slot pass opens slot 2 (`OwnedBrands.setSecondSlot`, called by Purchases;
+[robux](robux.md)). The player swaps which slot is on Q with the
 `Character.SwapBrands` intent, only outside a fight: no damage dealt or taken
 for 5 s (`DamageChain.inFight`; a Brand hitting another player counts for its
 user too) and no Brand under way. Rolls, the Seal and
@@ -99,7 +99,7 @@ Dust Devil on one target, 10 for a Deadeye hit. Level L to L+1 takes
 100 + 25 x (L - 1) xp; level 30, the cap, takes 13,050 in all. Power goes
 evenly from 1 at level 1 to 10 at level 30 (Dust Devil: x1.9 damage, x1.18
 reach). The 2x Brand Mastery pass doubles it (`OwnedBrands.setMasteryBoost`,
-for T45).
+called by Purchases).
 
 **Cooldown and charge.** Every Brand's cooldown is 90 s from the end of a
 use. Damage the player deals with anything but a Brand takes time off it:
@@ -117,6 +117,60 @@ replaces the cooldown (for example 2, to try a Brand again and again).
 (`Util/DayClock`, about 80 real seconds) no Brand starts, players' or
 gunslingers'. A use under way finishes. The hotbar slot counts down to
 whichever is later, the cooldown or the end of noon (`Brand.readyIn`).
+
+## Rolls and the Brand Seal
+
+`Server/Services/Progression/BrandRolls` sells them (design p4, p6, p9); the
+rules are `Shared/Brands/Rolls`, the numbers `Shared/Tables/BrandRolls`, the
+prices the shop's rows ([eagles](eagles.md)). The counters and tokens are the
+save section `rolls`.
+
+**They are shut.** `Tables/BrandRolls.open` is the one switch, false until
+every Brand in the pool is playable (`BrandRolls_Test` fails if it is turned on
+earlier). Shut, the Store lists no roll or Seal, the Brand roll screen (the
+Store's Brand roll button) shows the odds and counters, and every buying
+button says rolls aren't open yet. In Studio, give Workspace the boolean
+attribute `DevBrandRolls` to try them while shut (rolls only: the Seal's screen
+opens from its Store row, which appears with the switch).
+
+**A roll** picks a rarity (Common 55, Rare 33, Epic 10, Legendary 2 percent),
+then a Brand of that rarity, evenly among:
+
+1. the ones the player doesn't own;
+2. once they own them all, the ones not yet at full mastery: a repeat, which
+   gives that Brand 500 mastery xp (`repeatMasteryXp`; the 2x pass doesn't
+   double it, it isn't use);
+3. once all are mastered, any: the roll has nothing to give, so it is **not
+   paid for** (no Eagles, token or shards are taken).
+
+**Pity** counts every paid-for roll, however paid (an uncharged one brings no
+guarantee closer, so free rolls can't walk a player to one): the 50th since the last Legendary is
+a Legendary, and every 10th (10th, 20th, ...) is Epic or better, the Legendary
+chance still 2%. A Legendary takes 31.8 rolls on average. The screen shows the
+*next* roll's odds, so before a guaranteed one it shows that roll's (Epic 98,
+Legendary 2; or Legendary 100).
+
+Both Eagle buys (rolls and the Seal) ask first in the shop's confirm popup:
+price, Robux cost, Eagles left after, and for a single roll that roll's own
+odds. A popup whose odds went stale (a token used meanwhile) is refused.
+
+| Button | Pays |
+| --- | --- |
+| Roll, Roll x10 | 100, 1,000 Eagles; where paid random items are restricted, earned Eagles only |
+| Use a token | a roll token (`BrandRolls.grantTokens`; nothing drops them yet) |
+| Starsteel reroll | 5 Starsteel Shards from the bag (boss drops; same odds and pity) |
+| Brand Seal (Store, then the Seal screen) | 1,300 Eagles, any of them: a chosen Epic the player doesn't own, no chance involved |
+
+**A roll is one step** that can't yield: check, draw, pay, then write the
+counters and Brands. Eagles, Brands, counters and the bag are one save
+profile, so a player who leaves mid-roll, or a server that stops, keeps all of
+it or none. A second press within a second is refused.
+
+**Analytics** (custom events): `BrandRollCommon`, `BrandRollRare`,
+`BrandRollEpic`, `BrandRollLegendary` (value: how many), `BrandPityEpic`,
+`BrandPityLegendary`, `BrandLegendaryAfter` (value: rolls since the last one),
+`BrandRollReturned` (value: how many), `BrandToken`, `BrandReroll`, `BrandSeal`. Eagles spent
+reach the Economy dashboard like any other shop purchase.
 
 ## Deadeye
 

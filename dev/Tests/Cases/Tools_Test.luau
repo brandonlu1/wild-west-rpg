@@ -99,10 +99,10 @@ return function(t)
 			end
 			expect.truthy(def.use ~= nil or def.later ~= nil)
 		end
-		expect.equal(checked, 3) -- the lantern's and spyglass's holds and the tonic's drink
+		expect.equal(checked, 5) -- the lantern's and spyglass's holds, the drink, the pitch and the set
 	end)
 
-	t.test("every spot a tool uses is a hand or hidden: what the tool props can place", function()
+	t.test("every spot a tool uses is one the game can place: a hand, hidden, or a placed tool's", function()
 		local function handOrHidden(where)
 			return where == "hide" or string.match(where, "^[RL]$") ~= nil or string.match(where, "^[RL]@[-%d.,]+$") ~= nil
 		end
@@ -115,7 +115,9 @@ return function(t)
 			local clip = def.useClip and (TestKit.clips :: any)[def.useClip]
 			for _, entry in if clip then clip.props else {} do
 				for _, key in entry[2] do
-					expect.truthy(handOrHidden(key[2]))
+					local setDown = def.use == "place" -- on the back until unslung, then on the ground
+						and (key[2] == "stow" or PropSpot.ground(key[2]) ~= nil)
+					expect.truthy(handOrHidden(key[2]) or setDown)
 					spots += 1
 				end
 			end
@@ -144,11 +146,13 @@ return function(t)
 				expect.truthy(def.light and def.light.range > 0 and def.light.brightness > 0)
 			elseif def.use == "lens" then
 				expect.truthy(def.lensFov and def.lensFov > 0 and def.lensFov < Config.BaseFov)
+			elseif def.use == "place" then
+				expect.truthy(def.useClip)
 			end
 		end
 	end)
 
-	t.test("the tool key holds, stows or drinks by what is worn and held", function()
+	t.test("the tool key holds, stows or uses by what is worn and held", function()
 		expect.equal(Rules.press(nil, nil), nil)
 		expect.equal(Rules.press("Lantern", nil), "hold")
 		expect.equal(Rules.press("Lantern", "Lantern"), "stow")
@@ -156,14 +160,20 @@ return function(t)
 		expect.equal(Rules.press("FieldTonic", "Pick"), "stow") -- the pick a vein took out goes away first
 		expect.equal(Rules.press("FieldTonic", "FieldTonic"), nil) -- mid-drink
 		expect.equal(Rules.press("Saddlebags", nil), nil)
+		expect.equal(Rules.press("CampKit", nil), "use")
+		expect.equal(Rules.press("BearTrap", "Pick"), "stow")
+		expect.equal(Rules.press("BearTrap", "BearTrap"), nil) -- mid-set
 	end)
 
-	t.test("only tools with a prop are held; the tonic is drunk from the slot", function()
+	t.test("only tools with a prop are held; the tonic, camp kit and trap go from the slot", function()
 		expect.truthy(Rules.holdable("Pick"))
 		expect.falsy(Rules.holdable("FieldTonic"))
 		expect.falsy(Rules.holdable("Saddlebags"))
 		expect.falsy(Rules.holdable(nil))
 		expect.truthy(Rules.usedFromSlot("FieldTonic"))
+		expect.truthy(Rules.usedFromSlot("CampKit"))
+		expect.truthy(Rules.usedFromSlot("BearTrap"))
+		expect.falsy(Rules.holdable("BearTrap"))
 		expect.falsy(Rules.usedFromSlot("Lantern"))
 	end)
 

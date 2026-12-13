@@ -14,6 +14,8 @@
 	For other services (nil with "not loaded" until the save is in):
 	  Stables.free(player)              -> stalls left, nil until loaded
 	  Stables.add(player, coat)         -> serial?, error?   "stable full", "unknown coat"
+	  Stables.addBought(player, coat)   -> serial?, error?   a horse paid for with Robux:
+	                                       lands even in a full stable ("unknown coat")
 	  Stables.list(player)              -> { { serial, coat } } copies, oldest first
 	  Stables.count(player)             -> horses owned (0 until loaded)
 	  Stables.onChanged(fn(player))     a horse was added
@@ -94,7 +96,7 @@ function Stables.free(player: Player): number?
 	return if data then math.max(0, STALLS - #data.horses) else nil
 end
 
-function Stables.add(player: Player, coat: string): (string?, string?)
+local function put(player: Player, coat: string, stalls: number): (string?, string?)
 	local data = stables[player]
 	if data == nil then
 		return nil, "not loaded"
@@ -102,7 +104,7 @@ function Stables.add(player: Player, coat: string): (string?, string?)
 	if Horse.COATS[coat] == nil then
 		return nil, "unknown coat"
 	end
-	if #data.horses >= STALLS then
+	if #data.horses >= stalls then
 		return nil, "stable full"
 	end
 	local serial = newSerial()
@@ -112,6 +114,15 @@ function Stables.add(player: Player, coat: string): (string?, string?)
 		task.spawn(fn, player)
 	end
 	return serial, nil
+end
+
+function Stables.add(player: Player, coat: string): (string?, string?)
+	return put(player, coat, STALLS)
+end
+
+-- Nothing frees a stall yet, so a paid horse can't be made to wait for one.
+function Stables.addBought(player: Player, coat: string): (string?, string?)
+	return put(player, coat, math.huge)
 end
 
 function Stables.count(player: Player): number

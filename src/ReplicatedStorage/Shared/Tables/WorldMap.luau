@@ -23,6 +23,16 @@ function WorldMap.fromPlan(px: number, py: number): (number, number)
 	return WorldMap.CENTRE_X + (px - half) * WorldMap.STUDS_PER_PIXEL, WorldMap.CENTRE_Z + (py - half) * WorldMap.STUDS_PER_PIXEL
 end
 
+-- ---------------------------------------------------------------- Dustwater
+-- The town's footprint, its depot and sample track with it: the terrain tools
+-- keep it flat at y = 0, and outside it is the wilds.
+WorldMap.Dustwater = { x0 = -230, x1 = 1060, z0 = -220, z1 = 210 }
+
+function WorldMap.inDustwater(x: number, z: number): boolean
+	local town = WorldMap.Dustwater
+	return x >= town.x0 and x <= town.x1 and z >= town.z0 and z <= town.z1
+end
+
 -- ---------------------------------------------------------------- the Dead Man's Zone
 -- Lawless ground (design doc p3: anyone can be attacked) round Starfall
 -- Crater. User, 2026-12-04: "a deadmans zone where PVP is allowed, and its

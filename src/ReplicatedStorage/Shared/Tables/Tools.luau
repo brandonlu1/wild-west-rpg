@@ -9,37 +9,49 @@
 	  hold      where that prop sits while the tool is out: "R" or "L" (a
 	            hand's grip), "R@x,y,z,rx,ry,rz" (an offset from it), as
 	            Tables.TestKit spells it. A tool with no prop and hold is
-	            never in the hands (the tonic is drunk from the slot; the
-	            saddlebags go on a horse)
+	            never held (the tonic, camp kit and bear trap are used
+	            straight from the slot; the saddlebags go on a horse)
 	  holdClip  a TestKit clip looped on the upper body while it is out
 	  use       what it does now:
 	              "drink"  used straight from the hotbar: one is used up,
 	                       useClip plays (its props timed for everyone) and
 	                       `heal` health comes back over `healSeconds`,
 	                       starting `healAt` seconds into the clip
+	              "place"  used straight from the hotbar where the player
+	                       stands: useClip plays and what it leaves on the
+	                       ground is placed (Services/World/Camps, BearTraps);
+	                       nothing is used up
 	              "mine"   the ore veins take it out (Services/World/Mining)
 	              "light"  lights the ground round it while out (`light`)
 	              "lens"   narrows the holder's view to `lensFov` while out
 	              nil      nothing yet: `later` names who will use it, through
 	                       Tools.takeOut / Tools.carries (docs/tools.md)
+	  light     the glow it gives off: the held lantern's, or the camp's fire
 	  later     the feature that will give it its use
+	  trap      a trap's numbers: how many one player may have set, its
+	            `radius` in studs, and what it does to a creature of each rank
+	            (Tables.NpcTypes): `hold` seconds it can't move or act (nil:
+	            too big to hold), then `slow` seconds limping
 
 	First-guess numbers to tune in playtests.
 ]]
 
 export type Light = { range: number, brightness: number, colour: Color3 }
+export type Catch = { hold: number?, slow: number }
+export type Trap = { limit: number, radius: number, catch: { [string]: Catch } } -- catch: by NpcTypes rank
 
 export type Tool = {
 	prop: string?,
 	hold: string?,
 	holdClip: string?,
-	use: ("drink" | "mine" | "light" | "lens")?,
+	use: ("drink" | "place" | "mine" | "light" | "lens")?,
 	useClip: string?,
 	heal: number?,
 	healSeconds: number?,
 	healAt: number?,
 	light: Light?,
 	lensFov: number?,
+	trap: Trap?,
 	later: string?,
 }
 
@@ -91,14 +103,22 @@ local Tools: { [string]: Tool } = {
 		later = "F46 lasso",
 	},
 	CampKit = {
-		prop = "bedroll",
-		hold = "R@-0.966,-0.148,0.606,-168.50,-76.70,-88.07", -- as the pitch clip carries it
-		later = "T46 camp kit",
+		use = "place",
+		useClip = "CampKitPitch",
+		light = { range = 16, brightness = 1.2, colour = Color3.fromRGB(255, 150, 70) }, -- the cook fire
 	},
 	BearTrap = {
-		prop = "beartrap_hang",
-		hold = "R",
-		later = "T46 bear trap",
+		use = "place",
+		useClip = "BearTrapSet",
+		trap = {
+			limit = 3,
+			radius = 1.5,
+			catch = {
+				mob = { hold = 4, slow = 3 },
+				elite = { hold = 2.5, slow = 3 },
+				boss = { slow = 4 }, -- mini-bosses too: a held boss would break its fight
+			},
+		},
 	},
 	Saddlebags = {
 		later = "F45 horses",

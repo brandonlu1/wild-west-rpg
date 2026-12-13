@@ -1,8 +1,10 @@
 -- Tests for ReplicatedStorage.Shared.Economy.Receipts (each Robux receipt
 -- granted exactly once, what waits, what's refused for good, a grant that
--- throws, repair) and the real Tables.Purchases.
+-- throws, unsent gifts, repair), Economy.Gifting (the regional price rule) and
+-- the real Tables.Purchases.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Gifting = require(ReplicatedStorage.Shared.Economy.Gifting)
 	local Receipts = require(ReplicatedStorage.Shared.Economy.Receipts)
 	local PurchasesTable = require(ReplicatedStorage.Shared.Tables.Purchases)
 	local expect = t.expect
@@ -106,20 +108,76 @@ return function(t)
 		expect.equal(#select(2, Receipts.repair("junk")), 1)
 	end)
 
+	t.test("unsent gifts are counted, keeping the lowest price level paid", function()
+		local book = Receipts.new()
+		expect.equal(Receipts.credit(book, "DoubleXp"), 0)
+		expect.equal(Receipts.takeCredit(book, "DoubleXp"), false)
+		Receipts.addCredit(book, "DoubleXp", nil)
+		Receipts.addCredit(book, "DoubleXp", 1000)
+		Receipts.addCredit(book, "DoubleXp", 600)
+		Receipts.addCredit(book, "DoubleXp", 900)
+		local count, level = Receipts.credit(book, "DoubleXp")
+		expect.equal(count, 4)
+		expect.equal(level, 600)
+		for _ = 1, 4 do
+			expect.truthy(Receipts.takeCredit(book, "DoubleXp"))
+		end
+		expect.equal(Receipts.takeCredit(book, "DoubleXp"), false)
+		expect.equal(book.credits.DoubleXp, nil)
+	end)
+
+	t.test("repair keeps gifted passes and unsent gifts", function()
+		local book, fixes = Receipts.repair({
+			gifted = { DoubleXp = true, StarterPack = 1 },
+			credits = {
+				DoubleXp = { count = 2, level = 700 },
+				StarterPack = { count = 1 },
+				FifthSlot = { count = 0 },
+				VaultUnlock = "one",
+			},
+		})
+		expect.deepEqual(book.gifted, { DoubleXp = true })
+		expect.deepEqual(book.credits, { DoubleXp = { count = 2, level = 700 }, StarterPack = { count = 1 } })
+		expect.equal(#fixes, 2)
+	end)
+
+	t.test("a gift only goes to someone who'd pay no more than its buyer did", function()
+		expect.truthy(Gifting.priceAllows(1000, 1000, 1000))
+		expect.truthy(Gifting.priceAllows(1000, nil, 600))
+		expect.equal(Gifting.priceAllows(600, nil, 1000), false)
+		expect.equal(Gifting.priceAllows(1000, 600, 1000), false) -- bought cheap, sent from a dearer region
+		expect.equal(Gifting.priceAllows(600, 1000, 1000), false)
+		expect.equal(Gifting.priceAllows(nil, 1000, 1000), false)
+		expect.equal(Gifting.priceAllows(1000, 1000, nil), false)
+		expect.deepEqual(Gifting.priceLevels({ { UserId = 1, PriceLevel = 600 }, { UserId = "2", PriceLevel = "1000" }, { UserId = 3 } }), { [1] = 600, [2] = 1000 })
+		expect.deepEqual(Gifting.priceLevels(nil), {})
+	end)
+
 	-- The service asserts the same at boot; this catches it without starting the game.
-	t.test("every pass and product has a name and a whole id, none used twice", function()
+	t.test("every pass, gift and product has a name and a whole id, none used twice", function()
 		local seen = {}
-		for _, group in { PurchasesTable.passes, PurchasesTable.products } do
-			for key, entry in group do
-				expect.truthy(type(entry.name) == "string" and entry.name ~= "")
-				expect.truthy(type(entry.id) == "number" and entry.id >= 0 and entry.id == math.floor(entry.id))
-				if entry.id > 0 then
-					expect.equal(seen[entry.id], nil)
-					seen[entry.id] = key
-				end
+		local function claim(id, key)
+			expect.truthy(type(id) == "number" and id >= 0 and id == math.floor(id))
+			if id > 0 then
+				expect.equal(seen[id], nil)
+				seen[id] = key
 			end
 		end
-		for _, key in { "VaultUnlock", "FifthSlot" } do
+		-- Passes and developer products are numbered apart on Roblox; gifts are products.
+		for key, entry in PurchasesTable.passes do
+			expect.truthy(type(entry.name) == "string" and entry.name ~= "")
+			claim(entry.id, key)
+		end
+		table.clear(seen)
+		for key, entry in PurchasesTable.products do
+			expect.truthy(type(entry.name) == "string" and entry.name ~= "")
+			expect.equal(string.find(key, "gift:", 1, true), nil) -- that prefix is the gifts'
+			claim(entry.id, key)
+		end
+		for pass, entry in PurchasesTable.passes do
+			claim(entry.giftId, PurchasesTable.giftProduct(pass))
+		end
+		for _, key in { "VaultUnlock", "FifthSlot", "DoubleXp", "DoubleMastery", "SecondBrandSlot", "StarterPack" } do
 			expect.truthy(PurchasesTable.passes[key])
 		end
 		for _, key in { "VaultExpansion", "Respec" } do
