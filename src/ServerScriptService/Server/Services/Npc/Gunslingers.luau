@@ -326,9 +326,10 @@ local function fire(npc: Npc, now: number, targetRoot: BasePart)
 	end
 end
 
--- The Brand. Starts it if the target is well inside its reach and in sight;
--- says whether it did. From here until it ends, frame() runs the players'
--- own Brand step and think() does nothing.
+-- The Brand. Starts it if the target is well inside its reach and in sight,
+-- and not at high noon, when every Brand is off; says whether it did. From
+-- here until it ends, frame() runs the players' own Brand step and think()
+-- does nothing.
 local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: RaycastParams): boolean
 	local brand = Movement.Brand.of(npc.model)
 	if brand == nil or npc.humanoid.FloorMaterial == Enum.Material.Air then
@@ -342,6 +343,9 @@ local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: R
 	if not canSee(position + Vector3.new(0, 1.5, 0), targetRoot.Position + Vector3.new(0, AIM_HEIGHT, 0), params) then
 		return false
 	end
+	if not Movement.Brand.start(npc.rig, now) then
+		return false -- high noon
+	end
 	npc.branding = true
 	npc.nextBrand = now + NpcStatus.cooldown(npc.model, Brands.seconds(brand) + between(BRAND_GAP))
 	npc.humanoid:Move(Vector3.zero)
@@ -349,7 +353,6 @@ local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: R
 	npc.model:SetAttribute("Sprinting", false)
 	npc.model:SetAttribute("Strafe", false)
 	Movement.GunProp.show(npc.model, true, true) -- the left pistol comes out for it
-	Movement.Brand.start(npc.rig, now)
 	return true
 end
 
