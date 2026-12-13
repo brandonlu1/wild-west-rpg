@@ -193,4 +193,25 @@ function TownGrid.tileCentre(building: string, floor: string, col: number, row: 
 	return TownGrid.PLACE[building] * Vector3.new(x, f.floorY, -y)
 end
 
+-- The floor of `building` a Workspace position stands on, or nil when it's outside
+-- the building. A character's root counts: anything from the floor to the ceiling.
+function TownGrid.floorAt(building: string, position: Vector3): string?
+	local floors = TownGrid.BUILDINGS[building]
+	local place = TownGrid.PLACE[building]
+	if floors == nil or place == nil then
+		return nil
+	end
+	local kit = place:PointToObjectSpace(position) -- kit (x, y, z) sits at (x, z, -y)
+	local x, y, up = kit.X, -kit.Z, kit.Y
+	for name, f in floors do
+		local inside = x >= f.corner.X and x <= f.corner.X + f.cols * TownGrid.TILE
+			and y >= f.corner.Y and y <= f.corner.Y + f.rows * TownGrid.TILE
+			and up >= f.floorY and up < f.ceilingY
+		if inside then
+			return name
+		end
+	end
+	return nil
+end
+
 return table.freeze(TownGrid)

@@ -11,18 +11,26 @@
 
 	What each does is its owning system's: Vault Unlock opens the Vault and
 	each Vault Expansion grows it (Inventory, Tables.Storage); Fifth Slot
-	adds a loadout slot and Respec buys a respec token (Skills).
+	adds a loadout slot and Respec buys a respec token (Skills); the four
+	Eagle packs add bought Eagles (Eagles; how many is Tables.Eagles.packs,
+	whose keys match these).
+
+	`name` is what the Store tab shows.
 ]]
 
-export type Entry = { id: number }
+export type Entry = { id: number, name: string }
 
 return {
 	passes = {
-		VaultUnlock = { id = 0 },
-		FifthSlot = { id = 0 },
+		VaultUnlock = { id = 0, name = "Vault" },
+		FifthSlot = { id = 0, name = "Fifth Skill Slot" },
 	} :: { [string]: Entry },
 	products = {
-		VaultExpansion = { id = 0 },
-		Respec = { id = 0 },
+		VaultExpansion = { id = 0, name = "Vault Expansion" },
+		Respec = { id = 0, name = "Respec" },
+		Pouch = { id = 0, name = "Pouch of Eagles" },
+		Purse = { id = 0, name = "Purse of Eagles" },
+		Strongbox = { id = 0, name = "Strongbox of Eagles" },
+		BankVault = { id = 0, name = "Bank Vault of Eagles" },
 	} :: { [string]: Entry },
 }
