@@ -4,12 +4,14 @@
 	A player's Dollars: saved, shown on the HUD, changed only here.
 
 	Architecture: Money, shops and vendors.
-	Flow: Vendors, Entities.onKilled -> Wallet -> Saves; Wallet -> UiBridge ("Money")
+	Flow: Vendors, Entities.onKilled -> Wallet -> Saves; Wallet, Eagles.onChanged
+	-> UiBridge ("Money")
 
 	The purse lives in the player's save (Saves section "wallet") and its
 	rules in Shared.Economy.Purse; amounts in Tables.Money. After every
-	change the HUD's Money bit gets { dollars } (the Eagles half comes with
-	the Eagles feature; the chip hides a missing half).
+	change to either currency the HUD's Money bit gets { dollars, eagles }
+	(Eagles' one total), both halves at once because each push replaces the
+	chip.
 
 	Kills: every player credited with a creature's kill (Entities.onKilled)
 	gets Income.killDollars for its level and reward tier, the same tier
@@ -24,9 +26,6 @@
 	  Wallet.onChanged(fn(player, dollars, delta, why))   e.g. the economy log
 	None of them yields, so a caller's check and change can't be split by
 	another request (no double spending).
-
-	To build:
-	  [ ] Eagles (their own purse); their economy events join Economy/EconomyLog
 ]]
 
 local Players = game:GetService("Players")
@@ -40,7 +39,7 @@ local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
 
 local Wallet = {}
 
-Wallet.Needs = { "Saves", "UiBridge", "Entities", "LiveConfig" }
+Wallet.Needs = { "Saves", "UiBridge", "Entities", "LiveConfig", "Eagles" }
 
 local SECTION = "wallet"
 
@@ -60,7 +59,7 @@ local function pushSoon(player: Player)
 		pushing[player] = nil
 		local purse = purses[player]
 		if purse and player.Parent then
-			services.UiBridge.set(player, "Money", { dollars = purse.dollars })
+			services.UiBridge.set(player, "Money", { dollars = purse.dollars, eagles = services.Eagles.balance(player) })
 		end
 	end)
 end
@@ -157,6 +156,9 @@ end
 function Wallet.start()
 	services.Saves.onLoaded(onLoaded)
 	services.Entities.onKilled(onKilled)
+	services.Eagles.onChanged(function(player)
+		pushSoon(player)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		purses[player] = nil
 		pushing[player] = nil

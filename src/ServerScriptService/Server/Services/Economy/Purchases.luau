@@ -7,7 +7,8 @@
 
 	Architecture: economy and monetization.
 	Flow: MarketplaceService -> Purchases -> Inventory (the Vault), Skills
-	(the fifth loadout slot, respec tokens); Purchases -> Saves (receipts)
+	(the fifth loadout slot, respec tokens), Eagles (the four Eagle packs);
+	Purchases -> Saves (receipts)
 
 	Passes: once the save is in, the last answer that worked (kept in the
 	save) applies to any pass Roblox hasn't answered for yet this session,
@@ -33,9 +34,15 @@
 	Errors: "unknown", "not offered", "not loaded", "owned", "busy",
 	"vault locked", "maxed", "prompt failed"
 
+	Prices: every created pass and product's Robux price is read from Roblox
+	(GetProductInfoAsync) in the background at start and every PRICE_REFRESH
+	seconds, so screens never wait on it. It is the base price: Roblox's price
+	tests show each player their own on the client.
+
 	For other services:
 	  Purchases.owns(player, passKey)        -> boolean   this session's answer
 	  Purchases.prompt(player, kind, key)    -> ok, error?   kind "pass" or "product"
+	  Purchases.price(kind, key)             -> Robux?   nil until Roblox has answered
 
 	To build:
 	  [ ] The game's owner creates the passes and products (ids in Tables.Purchases)
@@ -47,12 +54,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PlayerStore = require(script.Parent.Parent.Parent.Cloud.PlayerStore)
+local EaglesTable = require(ReplicatedStorage.Shared.Tables.Eagles)
 local Receipts = require(ReplicatedStorage.Shared.Economy.Receipts)
 local PurchasesTable = require(ReplicatedStorage.Shared.Tables.Purchases)
 
 local Purchases = {}
 
-Purchases.Needs = { "Saves", "UiBridge", "Inventory", "Skills" }
+Purchases.Needs = { "Saves", "UiBridge", "Inventory", "Skills", "Eagles" }
 
 local SECTION = "purchases"
 local RECHECK_EVERY = 30 -- seconds between pass checks after one fails
@@ -62,6 +70,7 @@ local RECHECK_TRIES = 10
 local LOAD_WAIT = PlayerStore.LOCK_SECONDS + 30
 local LOAD_POLL = 0.25
 local BUSY_FOR = 120 -- seconds an open prompt or a receipt on its way keeps a product off offer
+local PRICE_REFRESH = 600 -- seconds between reads of every Robux price
 
 type Product = {
 	canOffer: ((Player) -> (boolean, string?))?,
@@ -78,6 +87,7 @@ local sessions: { [Player]: Session } = {}
 local loaded: { [Player]: boolean } = {} -- purchases repaired and ready
 local passById: { [number]: string } = {}
 local productById: { [number]: string } = {}
+local prices: { [string]: number } = {} -- "<kind>:<key>" -> Robux, from Roblox
 
 -- The owning systems answer "not loaded" until a player's save is in: that passes by itself.
 local function retryUnloaded(ok: boolean, err: string?): (boolean, string?, boolean)
@@ -116,10 +126,17 @@ local PRODUCTS: { [string]: Product } = {
 		end,
 	},
 }
+for pack in EaglesTable.packs do
+	PRODUCTS[pack] = {
+		grant = function(player)
+			return retryUnloaded(services.Eagles.grantPack(player, pack))
+		end,
+	}
+end
 
 local PROMPTS = {
-	pass = { entries = PurchasesTable.passes, show = MarketplaceService.PromptGamePassPurchase },
-	product = { entries = PurchasesTable.products, show = MarketplaceService.PromptProductPurchase },
+	pass = { entries = PurchasesTable.passes, show = MarketplaceService.PromptGamePassPurchase, info = Enum.InfoType.GamePass },
+	product = { entries = PurchasesTable.products, show = MarketplaceService.PromptProductPurchase, info = Enum.InfoType.Product },
 }
 
 -- Every pass and product in the table has its effect here, and nothing else does.
@@ -255,7 +272,28 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+-- Reads every created pass and product's Robux price; a failed read keeps the last one.
+local function readPrices()
+	for kind, prompt in PROMPTS do
+		for key, entry in prompt.entries do
+			if entry.id > 0 then
+				local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, entry.id, prompt.info)
+				local robux = ok and type(info) == "table" and info.PriceInRobux
+				if type(robux) == "number" then
+					prices[`{kind}:{key}`] = robux
+				else
+					warn(`[Purchases] couldn't read the price of {kind} {key}: {if ok then "no price" else info}`)
+				end
+			end
+		end
+	end
+end
+
 -- API ------------------------------------------------------------------------------
+
+function Purchases.price(kind: string, key: string): number?
+	return prices[`{kind}:{key}`]
+end
 
 function Purchases.owns(player: Player, pass: string): boolean
 	local session = sessions[player]
@@ -327,6 +365,12 @@ function Purchases.start()
 	end)
 	services.UiBridge.on("Store.BuyPass", function(player, payload)
 		return Purchases.prompt(player, "pass", payload.pass)
+	end)
+	task.spawn(function()
+		while true do
+			readPrices()
+			task.wait(PRICE_REFRESH)
+		end
 	end)
 	local function arrive(player: Player)
 		sessions[player] = { owned = {}, checked = {}, busy = {} }
