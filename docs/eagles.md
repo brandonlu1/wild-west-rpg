@@ -55,8 +55,8 @@ load.
 | Round on the House | 100 | on sale: +25% XP for 15 minutes to everyone in the buyer's saloon |
 | Silverbelly Hat (outfit) | 250 | on sale: an untradeable Cosmetic from `Tables/Items` in the bag, one each; the hat mesh in pale felt (`Tables/Looks`) |
 | Drifter's Duster (outfit), Blued steel finish (gun), Black saddle (horse) | 450, 150, 200 | wait for a coat mesh, gun finishes and saddles at the Stables |
-| Brand Roll, Brand Roll x10 | 100, 1,000 | waits for Brand rolls (T44); odds Common 55, Rare 33, Epic 10, Legendary 2 |
-| Brand Seal | 1,300 | waits for Brand rolls |
+| Brand Roll, Brand Roll x10 | 100, 1,000 | built, shut until the Brand powers are (`Tables/BrandRolls.open`); odds Common 55, Rare 33, Epic 10, Legendary 2 |
+| Brand Seal | 1,300 | built, shut the same way ([brands](brands.md)) |
 | Owner's Engraving | 150 | waits for gun engraving |
 | The Gunsmith's Case (5 special-edition guns) | 400 to 900 | waits for the Case |
 | Job Board refresh | 25 | waits for daily jobs |
@@ -68,10 +68,13 @@ load.
   its exact Eagles back.
 - **A paid random item shows its odds** in its name, in the list and in the
   confirm popup.
+- **Items bought on their own screen** (Brand rolls, the Seal): Buy opens
+  that screen, and its system charges there.
 - **Adding an item:** a row in `Tables/EagleShop`, then in its system's
   `init`: `services.EagleShop.sells(key, { canBuy = fn, grant = fn })`
-  (neither may yield) and `onSale = true`. EagleShop refuses to start if an
-  on-sale row has no effect or a row not on sale has one.
+  (neither may yield), or `{ screen = fn }` for one bought on its own screen,
+  and `onSale = true`. EagleShop refuses to start if an on-sale row has no
+  effect or a row not on sale has one.
 
 ## XP boosts
 

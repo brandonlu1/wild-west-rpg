@@ -118,6 +118,54 @@ replaces the cooldown (for example 2, to try a Brand again and again).
 gunslingers'. A use under way finishes. The hotbar slot counts down to
 whichever is later, the cooldown or the end of noon (`Brand.readyIn`).
 
+## Rolls and the Brand Seal
+
+`Server/Services/Progression/BrandRolls` sells them (design p4, p6, p9); the
+rules are `Shared/Brands/Rolls`, the numbers `Shared/Tables/BrandRolls`, the
+prices the shop's rows ([eagles](eagles.md)). The counters and tokens are the
+save section `rolls`.
+
+**They are shut.** `Tables/BrandRolls.open` is the one switch, false until
+every Brand in the pool is playable (`BrandRolls_Test` fails if it is turned on
+earlier). Shut, the Store lists no roll or Seal, the Brand roll screen (the
+Store's Brand roll button) shows the odds and counters, and every buying
+button says rolls aren't open yet. In Studio, give Workspace the boolean
+attribute `DevBrandRolls` to try them while shut.
+
+**A roll** picks a rarity (Common 55, Rare 33, Epic 10, Legendary 2 percent),
+then a Brand of that rarity, evenly among:
+
+1. the ones the player doesn't own;
+2. once they own them all, the ones not yet at full mastery: a repeat, which
+   gives that Brand 500 mastery xp (`repeatMasteryXp`; the 2x pass doesn't
+   double it, it isn't use);
+3. once all are mastered, any: the roll has nothing to give, so it is **not
+   paid for** (no Eagles, token or shards are taken). It still counts.
+
+**Pity** counts every roll, however paid: the 50th since the last Legendary is
+a Legendary, and every 10th (10th, 20th, ...) is Epic or better, the Legendary
+chance still 2%. A Legendary takes 31.8 rolls on average. The screen shows the
+*next* roll's odds, so before a guaranteed one it shows that roll's (Epic 98,
+Legendary 2; or Legendary 100).
+
+| Button | Pays |
+| --- | --- |
+| Roll, Roll x10 | 100, 1,000 Eagles; where paid random items are restricted, earned Eagles only |
+| Use a token | a roll token (`BrandRolls.grantTokens`; nothing drops them yet) |
+| Starsteel reroll | 5 Starsteel Shards from the bag (boss drops; same odds and pity) |
+| Brand Seal (Store, then the Seal screen) | 1,300 Eagles, any of them: a chosen Epic the player doesn't own, no chance involved |
+
+**One press is one step** that can't yield: check, draw, pay, then write the
+counters and Brands. Eagles, Brands, counters and the bag are one save
+profile, so a player who leaves mid-roll, or a server that stops, keeps all of
+it or none. A second press within a second is refused.
+
+**Analytics** (custom events): `BrandRollCommon`, `BrandRollRare`,
+`BrandRollEpic`, `BrandRollLegendary` (value: how many), `BrandPityEpic`,
+`BrandPityLegendary`, `BrandLegendaryAfter` (value: rolls since the last one),
+`BrandRollReturned`, `BrandToken`, `BrandReroll`, `BrandSeal`. Eagles spent
+reach the Economy dashboard like any other shop purchase.
+
 ## Deadeye
 
 The second Brand (Legendary; user, 2026-12-01: "a sniper special move where
