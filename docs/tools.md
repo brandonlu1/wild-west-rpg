@@ -37,7 +37,9 @@ The simulation never reads `Tool`.
 
 One slot (order 7, after DASH; key T, d-pad down, a tap on phones) stands for
 the tool worn in the Tool slot, or the one in the hands if that is another (a
-pick a vein took out of the bag). A press (`Rules.press`):
+pick a vein took out of the bag). D-pad down is also the horses' Ride
+prompt: while a prompt on that button shows, a gamepad press goes to the
+prompt only, so mounting never drinks a tonic. A press (`Rules.press`):
 
 | Worn | In the hands | Press |
 | --- | --- | --- |

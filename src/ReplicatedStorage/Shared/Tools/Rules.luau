@@ -31,6 +31,10 @@ Rules.PICK = "Pick" -- the tool an ore vein takes out and a swing needs in the h
 export type Press = "hold" | "stow" | "use"
 export type Placement = { prop: string, where: string }
 
+-- Shared, never changed by a caller: read every frame for every hand that holds something.
+local NONE: { Placement } = {}
+local holds: { [string]: { Placement } } = {}
+
 function Rules.def(key: string?): ToolTable.Tool?
 	return if key then ToolTable[key] else nil
 end
@@ -83,22 +87,28 @@ end
 function Rules.props(key: string?, t: number): { Placement }
 	local def = Rules.def(key)
 	if def == nil then
-		return {}
+		return NONE
 	end
 	local clip = def.useClip and CLIPS[def.useClip]
 	if clip then
+		if t < 0 or t >= clip.length then
+			return NONE
+		end
 		local out = {}
-		if t >= 0 and t < clip.length then
-			for _, entry in clip.props do
-				table.insert(out, { prop = entry[1], where = PropSpot.whereAt(entry[2], t) })
-			end
+		for _, entry in clip.props do
+			table.insert(out, { prop = entry[1], where = PropSpot.whereAt(entry[2], t) })
 		end
 		return out
 	end
-	if def.prop and def.hold then
-		return { { prop = def.prop, where = def.hold } }
+	if def.prop and def.hold and key then
+		local held = holds[key]
+		if held == nil then
+			held = { { prop = def.prop, where = def.hold } }
+			holds[key] = held
+		end
+		return held
 	end
-	return {}
+	return NONE
 end
 
 return Rules

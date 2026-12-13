@@ -5,12 +5,13 @@
 	placeholders until each tool's own model is made (ART). Anchored, no
 	collision, never hit by a ray, in the Workspace folder "ToolProps", and
 	placed every frame at their spot (Util.PropSpot) as the hands move, as
-	LongGunProp places the long guns.
+	LongGunProp places the long guns. Built the first time shown, kept
+	hidden between uses until dropped.
 
 	  Props.show(character, placements)  each listed prop at its spot; the
 	                                     character's other tool props hidden
 	  Props.model(character, prop)       the prop's model while it shows, else nil
-	  Props.sweep(keep)                  drops the props of every character not in `keep`
+	  Props.drop(character)              destroys the character's props
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,11 +39,13 @@ local function propsFolder(): Folder
 	return folder :: Folder
 end
 
-local function clear(character: Model)
-	for _, model in models[character] or {} do
-		model:Destroy()
+local function placementOf(placements: { Rules.Placement }, name: string): string?
+	for _, placed in placements do
+		if placed.prop == name then
+			return placed.where
+		end
 	end
-	models[character] = nil
+	return nil
 end
 
 function Props.show(character: Model, placements: { Rules.Placement })
@@ -54,49 +57,40 @@ function Props.show(character: Model, placements: { Rules.Placement })
 		own = {}
 		models[character] = own
 	end
-	local wanted: { [string]: string } = {}
 	for _, placed in placements do
-		wanted[placed.prop] = placed.where
-	end
-	for name, where in wanted do
-		local frame = if where == "hide" then nil else PropSpot.onBody(character, name, where)
-		local model = own[name]
-		if frame and model == nil then
-			local shape = SHAPES[name]
+		if own[placed.prop] == nil and placed.where ~= "hide" then
+			local shape = SHAPES[placed.prop]
 			if shape == nil then
-				error(`ToolController.Props: no TestKit prop {name}`)
+				error(`ToolController.Props: no TestKit prop {placed.prop}`)
 			end
-			model = BoxProp.build(name, shape)
-			own[name] = model
-		end
-		if model then
-			if frame then
-				model:PivotTo(frame)
-				model.Parent = propsFolder()
-			else
-				model.Parent = nil
-			end
+			own[placed.prop] = BoxProp.build(placed.prop, shape)
 		end
 	end
 	for name, model in own do
-		if wanted[name] == nil then
+		local where = placementOf(placements, name)
+		local frame = if where and where ~= "hide" then PropSpot.onBody(character, name, where) else nil
+		if frame then
+			model:PivotTo(frame)
+			if model.Parent == nil then
+				model.Parent = propsFolder()
+			end
+		elseif model.Parent ~= nil then
 			model.Parent = nil
 		end
 	end
+end
+
+function Props.drop(character: Model)
+	for _, model in models[character] or {} do
+		model:Destroy()
+	end
+	models[character] = nil
 end
 
 function Props.model(character: Model, prop: string): Model?
 	local own = models[character]
 	local model = own and own[prop]
 	return if model and model.Parent ~= nil then model else nil
-end
-
-function Props.sweep(keep: { [Model]: boolean })
-	for character in models do
-		if not keep[character] then
-			clear(character)
-		end
-	end
 end
 
 return Props

@@ -10,12 +10,15 @@
 	          stack), lit while a tool is in the hands, hidden while there is
 	          neither. Its
 	          input is Tool (T, d-pad down, or a tap on the slot through the
-	          input's Touch binding); a press asks the server (ToolRequest) to
+	          input's Touch binding; a d-pad press goes to a prompt on that
+	          button instead while one shows, as the horses' Ride does); a
+	          press asks the server (ToolRequest) to
 	          take the worn tool out, put away what is held, or drink the
 	          worn tonic (Rules.press). The slot keeps the hotbar's look; the
 	          tool wheel that will pick among all tools comes later.
 	  Props   every character's tool, from its attributes (Props): a held
-	          tool at its hold spot, a drink's bottle along its clip.
+	          tool at its hold spot, a drink's bottle along its clip. Only
+	          characters with a tool in the hands are drawn each frame.
 	  Clips   this player's own: the held tool's loop (the lantern swept
 	          through the dark, the spyglass at the eye) or the drink, on the
 	          Animator; animations replicate to everyone else.
@@ -29,8 +32,10 @@
 ]]
 
 local Players = game:GetService("Players")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Movement.Config)
@@ -53,7 +58,11 @@ local SLOT_ORDER = 7 -- after DASH (6)
 local LENS_SECONDS = 0.3 -- the spyglass's ease to the eye and back
 local CLIP_FADE = 0.15
 local LIGHTS = { high = 4, medium = 2, low = 1 } -- lanterns lit at once: the nearest to the camera
-local LIGHT_NAME = "ToolLight"
+local PAD_BUTTON: Enum.KeyCode = (Config.Input.actions :: any)[INPUT].gamepad
+local GAMEPADS: { [Enum.UserInputType]: boolean } = {}
+for i = 1, 8 do
+	GAMEPADS[(Enum.UserInputType :: any)["Gamepad" .. i]] = true
+end
 
 local CLIPS: { [string]: any } = (TestKit :: any).clips
 
@@ -62,6 +71,13 @@ local controllers: any
 local slot: any = nil
 local worn: { key: string, count: number }? = nil -- the record in the Inventory's Tool slot
 local shown: string? = nil -- the slot's last label
+local litShown: boolean? = nil
+local holders: { [Model]: boolean } = {} -- characters with a tool in the hands: the only ones drawn each frame
+local watching: { [Model]: RBXScriptConnection } = {}
+local lampFor: { [Model]: PointLight } = {} -- by character
+local lamps: { PointLight } = {} -- this frame's, reused
+local lampDistance: { [PointLight]: number } = {}
+local padPrompts: { [ProximityPrompt]: boolean } = {} -- shown prompts on PAD_BUTTON
 local lensBlend = 0
 local lensDepth = 0 -- degrees the last lens held takes off the view
 local track: AnimationTrack? = nil -- this player's hold loop or drink
@@ -104,12 +120,30 @@ local function showSlot(held: string?)
 			slot.setIcon(name) -- no tool icons yet: Ui.Icons draws the initials (ART)
 		end
 	end
-	slot.setLit(held ~= nil)
+	local lit = held ~= nil
+	if lit ~= litShown then
+		litShown = lit
+		slot.setLit(lit)
+	end
+end
+
+-- Mounting a horse on d-pad down must not also drink a tonic: the press is the prompt's.
+local function padPressForPrompt(): boolean
+	if not GAMEPADS[UserInputService:GetLastInputType()] then
+		return false
+	end
+	for prompt in padPrompts do
+		if prompt.Parent ~= nil and prompt.Enabled then
+			return true
+		end
+		padPrompts[prompt] = nil
+	end
+	return false
 end
 
 local function press()
 	local character = localPlayer.Character
-	if character == nil then
+	if character == nil or padPressForPrompt() then
 		return
 	end
 	local op = Rules.press(worn and worn.key, (heldBy(character)))
@@ -166,10 +200,10 @@ end
 
 -- Lantern light -----------------------------------------------------------------------
 
--- The light at the lantern's glass (its shape's tip), made the first time it is held.
-local function lampOf(model: Model, prop: string, spec: ToolTable.Light): PointLight
-	local existing = model:FindFirstChild(LIGHT_NAME, true)
-	if existing and existing:IsA("PointLight") then
+-- The light at the lantern's glass (its shape's tip), made when the lantern comes out.
+local function lampOf(character: Model, model: Model, prop: string, spec: ToolTable.Light): PointLight
+	local existing = lampFor[character]
+	if existing then
 		return existing
 	end
 	local holder = model:FindFirstChildWhichIsA("BasePart") :: BasePart
@@ -179,24 +213,67 @@ local function lampOf(model: Model, prop: string, spec: ToolTable.Light): PointL
 	attachment.CFrame = holder.CFrame:ToObjectSpace(model:GetPivot() * CFrame.new(tip[1], tip[2], tip[3]))
 	attachment.Parent = holder
 	local light = Instance.new("PointLight")
-	light.Name = LIGHT_NAME
 	light.Range = spec.range
 	light.Brightness = spec.brightness
 	light.Color = spec.colour
 	light.Shadows = false
 	light.Parent = attachment
+	lampFor[character] = light
 	return light
 end
 
-type Lamp = { light: PointLight, distance: number }
+local function nearerLamp(a: PointLight, b: PointLight): boolean
+	return lampDistance[a] < lampDistance[b]
+end
 
-local function lightLanterns(lamps: { Lamp })
-	table.sort(lamps, function(a, b)
-		return a.distance < b.distance
-	end)
+local function lightLanterns()
+	table.sort(lamps, nearerLamp)
 	local most = Quality.at(LIGHTS)
-	for i, lamp in lamps do
-		lamp.light.Enabled = i <= most
+	for i, light in lamps do
+		local on = i <= most
+		if light.Enabled ~= on then
+			light.Enabled = on
+		end
+	end
+end
+
+-- Characters ------------------------------------------------------------------------------
+
+local function dropProps(character: Model)
+	Props.drop(character)
+	lampFor[character] = nil
+end
+
+local function forgetCharacter(character: Model)
+	holders[character] = nil
+	local connection = watching[character]
+	if connection then
+		connection:Disconnect()
+		watching[character] = nil
+	end
+	dropProps(character)
+end
+
+local function watchCharacter(character: Model)
+	local function changed()
+		if character:GetAttribute(Rules.TOOL) ~= nil then
+			holders[character] = true
+		elseif holders[character] then
+			holders[character] = nil
+			dropProps(character)
+		end
+	end
+	if watching[character] == nil then
+		watching[character] = character:GetAttributeChangedSignal(Rules.TOOL):Connect(changed)
+	end
+	changed()
+end
+
+local function watchPlayer(player: Player)
+	player.CharacterAdded:Connect(watchCharacter)
+	player.CharacterRemoving:Connect(forgetCharacter)
+	if player.Character then
+		watchCharacter(player.Character)
 	end
 end
 
@@ -206,26 +283,22 @@ local function update(dt: number)
 	local camera = Workspace.CurrentCamera
 	local eye = if camera then camera.CFrame.Position else Vector3.zero
 	local now = Workspace:GetServerTimeNow()
-	local seen: { [Model]: boolean } = {}
-	local lamps: { Lamp } = {}
-	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		if character then
-			seen[character] = true
-			local key, at = shownIn(character)
-			Props.show(character, Rules.props(key, now - at))
-			local def = Rules.def(key)
-			if def and def.use == "light" and def.prop and def.light then
-				local model = Props.model(character, def.prop)
-				if model then
-					local light = lampOf(model, def.prop, def.light)
-					table.insert(lamps, { light = light, distance = (model:GetPivot().Position - eye).Magnitude })
-				end
+	table.clear(lamps)
+	table.clear(lampDistance)
+	for character in holders do
+		local key, at = shownIn(character)
+		Props.show(character, Rules.props(key, now - at))
+		local def = Rules.def(key)
+		if def and def.use == "light" and def.prop and def.light then
+			local model = Props.model(character, def.prop)
+			if model then
+				local light = lampOf(character, model, def.prop, def.light)
+				table.insert(lamps, light)
+				lampDistance[light] = (model:GetPivot().Position - eye).Magnitude
 			end
 		end
 	end
-	Props.sweep(seen)
-	lightLanterns(lamps)
+	lightLanterns()
 
 	local character = localPlayer.Character
 	local key: string? = nil
@@ -259,6 +332,23 @@ function ToolController.start()
 	slot.setVisible(false)
 	controllers.InventoryController.onChanged(onInventory)
 	task.spawn(listen)
+	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt)
+		if prompt.GamepadKeyCode == PAD_BUTTON then
+			padPrompts[prompt] = true
+		end
+	end)
+	ProximityPromptService.PromptHidden:Connect(function(prompt: ProximityPrompt)
+		padPrompts[prompt] = nil
+	end)
+	Players.PlayerAdded:Connect(watchPlayer)
+	for _, player in Players:GetPlayers() do
+		watchPlayer(player)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		if player.Character then
+			forgetCharacter(player.Character)
+		end
+	end)
 	RunService.RenderStepped:Connect(update)
 	localPlayer.CharacterRemoving:Connect(function()
 		stopClip()
