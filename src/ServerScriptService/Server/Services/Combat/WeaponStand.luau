@@ -3,33 +3,37 @@
 	A wooden weapon stand by the spawn with the weapons on it; walk up and take
 	one (user, 2026-12-01: "a weapon stand with the different weapons on them
 	so i can choose different weapons"). What you take decides your ultimate
-	on Q (BrandService.choose), and it sticks through respawns:
+	on Q (OwnedBrands.devPick), and it sticks through respawns until you leave:
 
 	  Pistols  a pair of revolvers     Q = Dust Devil
 	  Sniper   the Deadeye rifle       Q = Deadeye
 
 	For now the pistols stay your everyday guns either way (the sniper has
 	no ordinary shots yet); the pick changes the ultimate.
-	Prompts use G (E is the roll) and can be clicked or tapped.
+	Prompts use G (E is the roll) and can be clicked or tapped. Picking any
+	Brand is a test tool now that players own their Brands: the prompts are
+	for testers only (Tester), hidden from everyone else.
 
 	Built from code as the server starts, so it lives in the files (Rojo
 	doesn't sync Workspace). The revolvers are Movement.GunProp's; the rifle
 	is Deadeye's own mesh (ReplicatedStorage.Art.deadeye, from ArtService),
 	so it waits for that to load. In Studio, Workspace's DevBrand attribute
-	still overrides any pick (BrandService).
+	still overrides any pick (OwnedBrands).
 
-	Flow: reads Brands, Movement.GunProp, DeadeyeArtTable, Art; calls BrandService.choose
+	Flow: reads Brands, Movement.GunProp, DeadeyeArtTable, Art; calls OwnedBrands.devPick
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local DeadeyeArtTable = require(ReplicatedStorage.Shared.Tables.DeadeyeArtTable)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 
 local WeaponStand = {}
 
-WeaponStand.Needs = { "BrandService" }
+WeaponStand.Needs = { "OwnedBrands" }
 
 local services
 
@@ -132,9 +136,10 @@ local function prompt(slot, base: CFrame, parent: Instance)
 	p.HoldDuration = 0
 	p.MaxActivationDistance = 9
 	p.RequiresLineOfSight = false
+	CollectionService:AddTag(p, Tester.TAG)
 	p.Parent = spot
 	p.Triggered:Connect(function(player)
-		services.BrandService.choose(player, slot.brand)
+		services.OwnedBrands.devPick(player, slot.brand)
 	end)
 end
 

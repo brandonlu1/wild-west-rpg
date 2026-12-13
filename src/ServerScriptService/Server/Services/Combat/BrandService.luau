@@ -4,7 +4,8 @@
 	and for NPCs that use one.
 
 	Architecture: A shot is fired.
-	Flow: Shared.Movement.Brand (simulation) -> BrandService -> DamageChain
+	Flow: Shared.Movement.Brand (simulation) -> BrandService -> DamageChain;
+	      BrandService -> OwnedBrands (mastery)
 	Network: sends Results "brandShot" (which targets each shot reached) to
 	the players within reach and the shooter
 
@@ -32,8 +33,8 @@
 	    bullets. Players get no hit feedback yet (they aren't Entities records).
 	  - damage and radius grow with the shooter's power: the "Power" number
 	    attribute, on the Player for a player and on the model for an NPC
-	    (Brands.scaled). This service sets a player's to 1 on joining;
-	    nothing raises it yet. An NPC's damage is also multiplied by the
+	    (Brands.scaled). A player's comes from the mastery of the Brand they
+	    carry (OwnedBrands). An NPC's damage is also multiplied by the
 	    `scale` it registered with.
 
 	Deadeye (a beam Brand) instead deals one beam, during its "fire" phase:
@@ -51,18 +52,19 @@
 	      The model carries the "Brand" attribute (and "Power", if not 1).
 	  BrandService.removeNpc(model)
 
-	Until Brand rolls exist, every player's character is given DEFAULT_BRAND,
-	or the Brand of the weapon they took from the weapon stand
-	(BrandService.choose, called by WeaponStand; kept through respawns in the
-	player's "BrandChoice" attribute).
-	In Studio only, a string attribute "DevBrand" on Workspace (a key in
-	Tables.Brands, e.g. "Deadeye") is given instead, to every character at
-	once and on every respawn; clear it to go back.
+	Which Brand each character carries is OwnedBrands' call. This service
+	keeps what follows from its hits:
+	  - mastery: every hit of a player's Brand on a creature that pays XP
+	    (Entities reward) earns the Brand Mastery.hitXp (OwnedBrands.addMastery)
+	  - charge: every point of damage the player deals with anything else
+	    earns Brands.CHARGE.perDamage seconds off the cooldown, kept in the
+	    character's "BrandEarned" attribute (Shared.Movement.Brand reads it),
+	    written at most CHARGE_FLUSH times a second
+	  - respawns: a new character takes over the last one's cooldown and
+	    charge, so a reset never brings a Brand back early
 
 	To build:
-	  [ ] Brand rolls, ownership and mastery (Inventory, Saves); high noon switches Brands off
 	  [ ] PvP zone rules for player targets (DamageChain steps)
-	  [ ] A real cooldown and a charge meter instead of the 2-second dev cooldown
 ]]
 
 local Players = game:GetService("Players")
@@ -71,15 +73,16 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
+local Mastery = require(ReplicatedStorage.Shared.Brands.Mastery)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
-local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 
 local BrandService = {}
 
-BrandService.Needs = { "DamageChain", "Entities", "PlayerHitboxes" }
+BrandService.Needs = { "DamageChain", "Entities", "PlayerHitboxes", "OwnedBrands" }
 
-local DEFAULT_BRAND = "DustDevil"
+local BRAND_SOURCE = "brand" -- DamageChain hit source: a Brand's own hits earn no charge
+local CHARGE_FLUSH = 4 -- most "BrandEarned" writes a second per character
 local CHEST = Vector3.new(0, 0.5, 0) -- shots are measured and sighted from here on the shooter's root
 local BODY = Vector3.new(0, -0.9, 0) -- the middle of a target's body hitbox, from its root
 -- The radius is measured across the ground, so the border clients draw on
@@ -98,13 +101,30 @@ type User = {
 local services -- every other service, by name (set in init)
 local npcs: { [Model]: User } = {}
 -- One per model: the use being dealt out, how many of its shots are done,
--- and (a beam) who it has already hit.
+-- (a beam) who it has already hit, and whether it was over before this
+-- service first saw it (a cooldown a new body took over), so never dealt.
 type Use = {
 	started: number,
 	fired: number,
 	struck: { [any]: boolean },
+	past: boolean,
 }
 local uses: { [Model]: Use } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Charge earned but not yet written to the character, and when it last was.
+local pendingCharge: { [Player]: number } = {}
+local lastFlush: { [Player]: number } = {}
+local LONGEST_USE = 0
+for _, brand in Brands.list do
+	LONGEST_USE = math.max(LONGEST_USE, Brands.lasts(brand))
+end
+-- A use still under way as its body was replaced is carried as over by this
+-- much more, so rounding never leaves the new body a hair inside it.
+local CARRY_MARGIN = 0.5
+
+-- A character's cooldown state as it left, for the next one.
+type Carried = { started: number?, earned: number }
+local carried: { [Player]: Carried } = {}
 
 -- Where a beam's line starts, from the shooter's root, in its aim's frame
 -- (right, up, ahead). Measured on the DeadeyeShot clip in Studio: while
@@ -154,6 +174,13 @@ local function inReach(origin: Vector3, position: Vector3, radius: number): bool
 	return math.abs(offset.Y) <= TALL and Vector3.new(offset.X, 0, offset.Z).Magnitude <= radius
 end
 
+-- A player's Brand hit a creature: practice targets (no reward) teach nothing.
+local function masteryFor(user: User, brand: Brands.Brand, record: any)
+	if user.player and record.reward ~= nil then
+		services.OwnedBrands.addMastery(user.player, brand.key, Mastery.hitXp(brand))
+	end
+end
+
 -- One shot of the spin: everyone in range with a clear line is hit.
 local function shoot(user: User, root: BasePart, brand: Brands.Brand, shot: number, last: boolean)
 	local origin = root.Position + CHEST
@@ -178,7 +205,9 @@ local function shoot(user: User, root: BasePart, brand: Brands.Brand, shot: numb
 				position = point,
 				direction = if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 0, -1),
 				shooter = user.player,
+				source = BRAND_SOURCE,
 			})
+			masteryFor(user, brand, record)
 			table.insert(reached, point)
 		end
 	end
@@ -275,7 +304,9 @@ local function beam(user: User, root: BasePart, brand: Brands.Brand, struck: { [
 				position = point,
 				direction = aim,
 				shooter = user.player,
+				source = BRAND_SOURCE,
 			})
+			masteryFor(user, brand, record)
 		end
 	end
 
@@ -313,8 +344,11 @@ local function deal(user: User, now: number)
 	end
 	local use = uses[model]
 	if use == nil or use.started ~= started then
-		use = { started = started, fired = 0, struck = {} }
+		use = { started = started, fired = 0, struck = {}, past = now >= started + Brands.lasts(brand) }
 		uses[model] = use
+	end
+	if use.past then
+		return
 	end
 
 	if brand.kind == "beam" then
@@ -361,12 +395,32 @@ local function deal(user: User, now: number)
 	end
 end
 
+-- Writes the charge earned since the last write onto the character.
+local function flushCharge(player: Player, now: number)
+	local pending = pendingCharge[player]
+	local character = player.Character
+	if pending == nil or character == nil or now - (lastFlush[player] or -math.huge) < 1 / CHARGE_FLUSH then
+		return
+	end
+	pendingCharge[player] = nil
+	lastFlush[player] = now
+	local earned = character:GetAttribute("BrandEarned")
+	character:SetAttribute("BrandEarned", (if type(earned) == "number" then earned else 0) + pending)
+end
+
+local function earnCharge(by: Player, _target: any, dealt: number, source: string?)
+	if source ~= BRAND_SOURCE and dealt > 0 then
+		pendingCharge[by] = (pendingCharge[by] or 0) + dealt * Brands.CHARGE.perDamage
+	end
+end
+
 local function update()
 	local now = time()
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if character then
 			deal({ model = character, player = player, record = nil, scale = 1 }, now)
+			flushCharge(player, now)
 		end
 	end
 	for model, user in npcs do
@@ -378,84 +432,52 @@ local function update()
 	end
 end
 
--- Studio only: Workspace's "DevBrand" attribute, if it names a Brand.
-local function devBrand(): string?
-	if not RunService:IsStudio() then
-		return nil
-	end
-	local key = Workspace:GetAttribute("DevBrand")
-	return if Brands.get(key) then key :: string else nil
+-- The leaving character's cooldown and charge, as the next one will take them.
+local function keepCooldown(player: Player, character: Model)
+	local earned = character:GetAttribute("BrandEarned")
+	local spentAt = character:GetAttribute("BrandSpentAt")
+	local charge = (if type(earned) == "number" then earned else 0) - (if type(spentAt) == "number" then spentAt else 0)
+	carried[player] = {
+		started = Movement.Brand.startedAt(character),
+		earned = math.max(0, charge + (pendingCharge[player] or 0)),
+	}
+	pendingCharge[player] = nil
 end
 
--- The Brand a player's character should carry: Studio's DevBrand, else the
--- one they took from the weapon stand (the player's "BrandChoice"
--- attribute), else the default.
-local function brandFor(player: Player): string
-	local chosen = player:GetAttribute("BrandChoice")
-	return devBrand() or (if Brands.get(chosen) then chosen :: string else DEFAULT_BRAND)
-end
-
--- Gives the character its Brand, but never swaps one under way: then it
--- waits for that one to end.
-local function equip(player: Player)
-	local character = player.Character
-	if character == nil then
+local function restoreCooldown(player: Player, character: Model)
+	local kept = carried[player]
+	carried[player] = nil
+	if kept == nil then
 		return
 	end
-	local key = brandFor(player)
-	if character:GetAttribute("Brand") == key then
-		return
+	-- Never arrive mid-use: one still under way counts as just ended. The
+	-- longest use of any Brand, as OwnedBrands may not have given this one its own yet.
+	local started = kept.started
+	if started and time() < started + LONGEST_USE + CARRY_MARGIN then
+		started = time() - LONGEST_USE - CARRY_MARGIN
 	end
-	if Movement.Brand.isActive(character, time()) then
-		task.delay(0.25, equip, player)
-		return
-	end
-	character:SetAttribute("Brand", key)
-end
-
--- The weapon stand (WeaponStand): `key` becomes this player's Brand now
--- (once any Brand under way ends) and on every respawn.
-function BrandService.choose(player: Player, key: string)
-	if Brands.get(key) == nil then
-		return
-	end
-	player:SetAttribute("BrandChoice", key)
-	equip(player)
+	character:SetAttribute("BrandStart", started)
+	character:SetAttribute("BrandEarned", if kept.earned > 0 then kept.earned else nil)
 end
 
 function BrandService.start()
+	services.DamageChain.onDealt(earnCharge)
 	local function watch(player: Player)
-		if player:GetAttribute("Power") == nil then
-			player:SetAttribute("Power", 1)
-		end
-		local function give(character: Model)
-			character:SetAttribute("Brand", brandFor(player))
-		end
-		player.CharacterAdded:Connect(give)
-		if player.Character then
-			give(player.Character)
-		end
+		player.CharacterRemoving:Connect(function(character)
+			keepCooldown(player, character)
+		end)
+		player.CharacterAdded:Connect(function(character)
+			restoreCooldown(player, character)
+		end)
 	end
 	Players.PlayerAdded:Connect(watch)
 	for _, player in Players:GetPlayers() do
 		watch(player)
 	end
-	-- Changing DevBrand mid-play swaps every character's Brand (clearing it
-	-- goes back to each player's own pick).
-	Workspace:GetAttributeChangedSignal("DevBrand"):Connect(function()
-		for _, player in Players:GetPlayers() do
-			equip(player)
-		end
-	end)
-	-- The Legendary test panel (Client BrandTester): pick any Brand. Studio
-	-- only, or the game's owner in a live server.
-	Net.on("BrandPick", function(player: Player, key: any)
-		if not Tester.is(player) then
-			return
-		end
-		if typeof(key) == "string" and Brands.get(key) then
-			BrandService.choose(player, key)
-		end
+	Players.PlayerRemoving:Connect(function(player)
+		pendingCharge[player] = nil
+		lastFlush[player] = nil
+		carried[player] = nil
 	end)
 	RunService.Heartbeat:Connect(update)
 end

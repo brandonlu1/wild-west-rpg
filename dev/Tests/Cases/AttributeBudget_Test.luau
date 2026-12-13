@@ -592,8 +592,11 @@ return function(t)
 		tap(r.reloadAction)
 		run(long.reloadSeconds + 0.1)
 
-		-- The Brand, as Brand.start writes it (it needs a raycast), run to its end.
+		-- The Brand, as Brand.start writes it (it needs a raycast), run to its
+		-- end, with the charge the server keeps for it (BrandService).
+		c:SetAttribute("BrandEarned", 12)
 		c:SetAttribute("BrandStart", now)
+		c:SetAttribute("BrandSpentAt", 12)
 		c:SetAttribute("BrandFloor", 0)
 		c:SetAttribute("BrandYaw", 0)
 		c:SetAttribute("BrandLock", true)

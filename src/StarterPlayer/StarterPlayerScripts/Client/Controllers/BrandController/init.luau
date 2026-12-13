@@ -210,9 +210,13 @@ local function updateSlot()
 
 	local now = time()
 	local active = Movement.Brand.isActive(character, now)
-	local left = if active then 0 else Movement.Brand.cooldownLeft(character, now)
 	slot.setLit(active)
-	slot.setCooldown(left, brand.cooldown)
+	if active then
+		slot.setCooldown(0, Movement.Brand.cooldownOf(brand))
+	else
+		-- The cooldown, or the rest of high noon when that ends later.
+		slot.setCooldown(Movement.Brand.readyIn(character, now))
+	end
 end
 
 function BrandController.start()

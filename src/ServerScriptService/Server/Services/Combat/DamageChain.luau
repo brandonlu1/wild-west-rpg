@@ -13,7 +13,7 @@
 
 	  hit = { target (Entities record), zone ("Head" or "Body"), damage,
 	          weight (a row of FeelTuning.weights, default "Gunshot"),
-	          position, direction, shooter (Player?) }
+	          position, direction, shooter (Player?), source (string?) }
 
 	Knockback depends on Shared.Tables.FeelTuning.style. In "feel" it comes
 	from the hit's weight: a normal gunshot has none, a knock-out is never
@@ -45,6 +45,14 @@
 	    shooter = UserId?, killed }
 	(nothing draws "tick" yet; FeelTuning.numbers.colors has its colours).
 
+	Fights: every hit by a player and every blow a player takes goes through
+	here, so this is where other services learn of them:
+	  DamageChain.onDealt(fn(by, target, dealt, source))   after a player's damage lands
+	      on a record: `dealt` is what it really took off (no overkill), `source`
+	      the hit's (a Brand's hits say "brand"; effect ticks "effect"; else nil)
+	  DamageChain.lastFought(player) -> os.clock() of their last hit dealt or
+	      blow taken, or nil (Brands are swapped only outside a fight)
+
 	To build:
 	  [ ] An ordered list of steps; each takes a hit and returns it changed or cancelled
 	  [ ] Steps: PvP zone rules (Safe, Outlaw, Lawless), perks, Brands
@@ -52,6 +60,7 @@
 	  [x] Tracers go only to players nearby (Net.toNear, T38)
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Armor = require(ReplicatedStorage.Shared.Combat.Armor)
@@ -69,6 +78,10 @@ local GLANCE = 0.5 -- armour that lets through less than this share makes the hi
 
 local services -- every other service, by name (set in init)
 local roll = Random.new()
+
+export type DealtListener = (by: Player, target: any, dealt: number, source: string?) -> ()
+local dealtListeners: { DealtListener } = {}
+local lastFought: { [Player]: number } = {}
 
 function DamageChain.init(registry)
 	services = registry
@@ -111,21 +124,38 @@ function DamageChain.hurtPlayer(player: Player, amount: number, kind: Armor.Kind
 	local taken = Armor.taken(amount, armorOf(character), kind)
 	if taken > 0 then
 		humanoid:TakeDamage(taken)
+		lastFought[player] = os.clock()
 	end
 	return taken
 end
 
--- Takes `amount` off a record and lets its onHit hear where and who.
--- Returns the health left.
-local function land(target: any, zone: string, amount: number, by: Player?): number
+function DamageChain.onDealt(fn: DealtListener)
+	table.insert(dealtListeners, fn)
+end
+
+function DamageChain.lastFought(player: Player): number?
+	return lastFought[player]
+end
+
+-- Takes `amount` off a record and lets its onHit and the onDealt
+-- listeners hear where and who. Returns the health left.
+local function land(target: any, zone: string, amount: number, by: Player?, source: string?): number
 	-- A bullet or a burn can land after its player left: nobody gets credit or a boss's threat.
 	if by and by.Parent == nil then
 		by = nil
 	end
 	target.lastHitBy = by -- before onHit, so it knows who (the Judge's threat)
+	local before = target.health
 	local health = services.Entities.damage(target, amount)
 	if target.onHit then
 		task.spawn(target.onHit, target, zone, amount, by)
+	end
+	if by then
+		lastFought[by] = os.clock()
+		local dealt = math.max(0, before - health)
+		for _, fn in dealtListeners do
+			task.spawn(fn, by, target, dealt, source)
+		end
 	end
 	return health
 end
@@ -143,7 +173,7 @@ function DamageChain.effectTick(target: any, effect: string, amount: number, by:
 	if amount <= 0 or not target.alive then
 		return
 	end
-	local health = land(target, DamageChain.EFFECT_ZONE, amount, by)
+	local health = land(target, DamageChain.EFFECT_ZONE, amount, by, "effect")
 	Net.toNear("Results", { at = target.root.Position, also = by }, {
 		kind = "tick",
 		target = target.model,
@@ -165,6 +195,7 @@ function DamageChain.hit(hit: {
 	position: Vector3,
 	direction: Vector3,
 	shooter: Player?,
+	source: string?, -- what dealt it, for onDealt listeners ("brand" for a Brand's hits)
 })
 	local target = hit.target
 	if not target.alive then
@@ -173,7 +204,7 @@ function DamageChain.hit(hit: {
 	local damage = if target.armor then target.armor(target, hit.zone, hit.damage) else hit.damage
 	local glance = damage < hit.damage * GLANCE
 	local amount = math.max(1, math.round(damage * (1 + roll:NextNumber(-VARIANCE, VARIANCE))))
-	local health = land(target, hit.zone, amount, hit.shooter)
+	local health = land(target, hit.zone, amount, hit.shooter, hit.source)
 
 	-- A shove along the shot, flat on the ground.
 	local weight = hit.weight or "Gunshot"
@@ -214,6 +245,10 @@ function DamageChain.hit(hit: {
 	downIfDead(target, health)
 end
 
-function DamageChain.start() end
+function DamageChain.start()
+	Players.PlayerRemoving:Connect(function(player)
+		lastFought[player] = nil
+	end)
+end
 
 return DamageChain

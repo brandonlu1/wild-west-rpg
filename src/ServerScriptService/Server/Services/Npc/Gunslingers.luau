@@ -326,12 +326,13 @@ local function fire(npc: Npc, now: number, targetRoot: BasePart)
 	end
 end
 
--- The Brand. Starts it if the target is well inside its reach and in sight;
--- says whether it did. From here until it ends, frame() runs the players'
--- own Brand step and think() does nothing.
+-- The Brand. Starts it if the target is well inside its reach and in sight,
+-- and not at high noon, when every Brand is off; says whether it did. From
+-- here until it ends, frame() runs the players' own Brand step and think()
+-- does nothing.
 local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: RaycastParams): boolean
 	local brand = Movement.Brand.of(npc.model)
-	if brand == nil or npc.humanoid.FloorMaterial == Enum.Material.Air then
+	if brand == nil or npc.humanoid.FloorMaterial == Enum.Material.Air or Movement.Brand.isQuiet() then
 		return false
 	end
 	local position = npc.root.Position
