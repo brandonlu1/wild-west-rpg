@@ -5,12 +5,11 @@
 	so every device reads the same hour from Shared.Util.DayClock. Settings are
 	in Shared.Tables.DayTuning.
 
-	The server never sets Lighting: each device draws the light for the hour
-	itself (the client's Look controller), so it moves smoothly and costs no
-	network traffic.
+	No script sets Lighting: the place's Lighting is set by hand in Studio, so
+	the clock does not move the sun.
 
 	Later: noon and midnight events (Brands off at high noon, the crater at
-	midnight) read DayClock.hour() too.
+	midnight) read DayClock.hour().
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

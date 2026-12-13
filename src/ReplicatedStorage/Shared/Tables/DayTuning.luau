@@ -10,7 +10,8 @@
 	sunset) and the night (18:00 to 6:00) each take their own real minutes, so
 	the night can be shorter than the day.
 
-	How the light looks at each hour is in LookTuning.times.
+	No script sets Lighting from this clock: the place's Lighting is set by
+	hand in Studio.
 ]]
 
 local DayTuning = {}
