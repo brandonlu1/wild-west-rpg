@@ -74,6 +74,15 @@ TownGrid.PLACE = {
 	Track = CFrame.new(150.4, 0, -130.5) * TURN, -- the first segment; copy n (from 0) sits RAILWAY.segment * n further east
 } :: { [string]: CFrame }
 
+-- Dustwater's footprint, its depot and sample track with it (tools/terrain/territory.luau
+-- keeps the same ground flat). Outside it is the wilds.
+TownGrid.LIMITS = { minX = -230, maxX = 1060, minZ = -220, maxZ = 210 }
+
+function TownGrid.inTown(position: Vector3): boolean
+	local limits = TownGrid.LIMITS
+	return position.X >= limits.minX and position.X <= limits.maxX and position.Z >= limits.minZ and position.Z <= limits.maxZ
+end
+
 TownGrid.RAILWAY = {
 	trackZ = -150, -- the track's centre line
 	fromX = 100, -- the west end of the line (Studio X); it runs east to the map's edge

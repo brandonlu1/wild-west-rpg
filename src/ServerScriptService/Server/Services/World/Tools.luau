@@ -20,6 +20,10 @@
 	         the chug, never past MaxHealth. A new tonic restarts the heal.
 	         The drink can't be lost: a gun drawn mid-clip ends the clip, not
 	         the heal.
+	  place  the camp kit and bear trap: the clip plays where the player
+	         stands, and once it sets the first piece down their service
+	         (onPlace) builds it. Moving off, a gun drawn, a stun or a fall
+	         before then cancels it; nothing is used up
 	  mine   the ore veins take the pick out and need it in the hands
 	         (Services/World/Mining)
 	  light, lens  drawn on the clients while held (ToolController)
@@ -31,30 +35,50 @@
 	      telling the player why not ("hands full", "not carried", "level";
 	      "busy" and "down" quietly); a key that can't be held is a bug
 	  Tools.putAway(player)       the hands are emptied (a drink plays on)
-	  Tools.inHand(player)        -> item key held, or nil (nil while drinking)
+	  Tools.inHand(player)        -> item key held, or nil (nil during a use)
+	  Tools.onPlace(key, prepare) a "place" tool's service, from its init:
+	      prepare(player, site) returns what to run once the clip sets the
+	      first piece down, or nil and what to tell the player
+	  Tools.buildPiece(site, i)   the site's i-th piece as a model
+	  Tools.ownerPrompt(owner, part, action, object, use)  a prompt on
+	      something placed, which only its owner sees and can use
 
 	Architecture: the world (server side).
-	Flow: ToolController -> ToolRequest -> Tools -> Inventory; Mining -> Tools
+	Flow: ToolController -> ToolRequest -> Tools -> Inventory; Camps, BearTraps, Mining -> Tools
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Placement = require(ReplicatedStorage.Shared.Tools.Placement)
 local Rules = require(ReplicatedStorage.Shared.Tools.Rules)
+local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
+local ToolTable = require(ReplicatedStorage.Shared.Tables.Tools)
 
 local Tools = {}
 
-Tools.Needs = { "Inventory", "UiBridge", "Skills", "StatusEffects", "DamageChain", "Experience" }
+Tools.Needs = { "Inventory", "UiBridge", "Skills", "StatusEffects", "DamageChain", "Experience", "Entities" }
 
 local HEAL_TICK = 0.25 -- seconds between a tonic's heal steps
 local POTENT_STAT = "tonicHealing" -- the apothecary's Potent skill (Tables.SkillTrees)
+local PROMPT_HOLD = 0.5 -- seconds: packing up is never a stray tap
+local PROMPT_REACH = 8 -- studs the prompt shows from
+local PROMPT_SLACK = 4 -- studs of lag allowed past that when it is used
+
+-- What a "place" tool is about to set down: the spot under the player, and
+-- the use clip's pieces with where each goes (Tools.Placement).
+export type Site = { anchor: CFrame, pieces: { Placement.Piece }, frames: { CFrame } }
+export type Prepare = (player: Player, site: Site) -> ((() -> ())?, string?)
 
 local services
 local heals: { [Player]: {} } = {} -- the heal running for each player (a token: a new tonic replaces it)
 local watches: { [Player]: { RBXScriptConnection } } = {}
+local placers: { [string]: Prepare } = {} -- by tool key
 
 local function setHeld(character: Model, key: string?)
 	character:SetAttribute(Rules.TOOL, key)
@@ -143,12 +167,31 @@ local function heal(player: Player, character: Model, total: number, seconds: nu
 	end
 end
 
--- Drinks one of the worn `key` (Tables.Tools use "drink").
-local function drink(player: Player, character: Model, key: string)
+-- Why `key` can't be used from the slot now (hands must be empty), or nil.
+local function useRefusal(player: Player, character: Model, key: string): string?
 	local err = refusal(player, character, key)
 	if err == nil and Rules.held(character) ~= nil then
-		err = "busy"
+		return "busy"
 	end
+	return err
+end
+
+-- Keeps the hands on `key` for its use clip. Returns the use's start, which
+-- the character's ToolAt keeps until the use ends or something cuts it short.
+local function beginUse(character: Model, key: string): number
+	setHeld(character, key)
+	local startedAt = character:GetAttribute(Rules.TOOL_AT) :: number
+	task.delay(Rules.useSeconds(key), function()
+		if character:GetAttribute(Rules.TOOL_AT) == startedAt then
+			setHeld(character, nil)
+		end
+	end)
+	return startedAt
+end
+
+-- Drinks one of the worn `key` (Tables.Tools use "drink").
+local function drink(player: Player, character: Model, key: string)
+	local err = useRefusal(player, character, key)
 	if err then
 		tell(player, err, key)
 		return
@@ -158,16 +201,136 @@ local function drink(player: Player, character: Model, key: string)
 		warn(`Tools: {player.Name}'s {key} not used up: {why}`)
 		return
 	end
-	setHeld(character, key)
-	local startedAt = character:GetAttribute(Rules.TOOL_AT)
+	beginUse(character, key)
 	local def = Rules.def(key) :: any
 	local total = Rules.healing(key, services.Skills.statBonus(player, POTENT_STAT))
 	task.delay(def.healAt, heal, player, character, total, def.healSeconds)
-	task.delay(Rules.useSeconds(key), function()
-		if character:GetAttribute(Rules.TOOL_AT) == startedAt then
-			setHeld(character, nil)
+end
+
+-- A ground ray for one placement: solid world only, past every body.
+local function groundCast(): Placement.Cast
+	local skip = services.Entities.bodies()
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(skip, player.Character)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = skip
+	params.RespectCanCollide = true
+	return function(from: Vector3, down: number): Placement.Hit?
+		local result = Workspace:Raycast(from, Vector3.new(0, -down, 0), params)
+		if result == nil then
+			return nil
+		end
+		local part = result.Instance
+		local anchored = part:IsA("Terrain") or (part:IsA("BasePart") and part.Anchored)
+		return { position = result.Position, normal = result.Normal, firm = anchored and result.Material ~= Enum.Material.Water }
+	end
+end
+
+-- Where the use of `key` would set its pieces down now, or nil and why not.
+local function siteFor(character: Model, key: string): (Site?, string?)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if humanoid == nil or root == nil or not root:IsA("BasePart") then
+		return nil, nil
+	end
+	if humanoid.SeatPart then
+		return nil, "Get down first"
+	end
+	local cast = groundCast()
+	local anchor = Placement.anchor(cast, root.Position, root.CFrame.LookVector, root.Size.Y / 2 + humanoid.HipHeight)
+	if anchor == nil then
+		return nil, "Stand on level ground"
+	end
+	local def = Rules.def(key) :: any
+	local pieces = Placement.pieces((TestKit.clips :: any)[def.useClip])
+	local frames = Placement.frames(cast, anchor, pieces)
+	if frames == nil then
+		return nil, "No room to set it down here"
+	end
+	return { anchor = anchor, pieces = pieces, frames = frames }, nil
+end
+
+-- Whether the use begun at `startedAt` may still set its piece down.
+local function stillPlacing(player: Player, character: Model, key: string, startedAt: number): boolean
+	return player.Character == character
+		and character:GetAttribute(Rules.TOOL_AT) == startedAt
+		and services.DamageChain.livingHumanoid(player) ~= nil
+		and not services.StatusEffects.isStunned(player)
+		and services.Inventory.carries(player, key) > 0
+end
+
+-- Sets the worn `key` down where the player stands (Tables.Tools use "place").
+local function place(player: Player, character: Model, key: string)
+	local err = useRefusal(player, character, key)
+	if err then
+		tell(player, err, key)
+		return
+	end
+	local site, why = siteFor(character, key)
+	local commit = nil
+	if site then
+		commit, why = placers[key](player, site)
+	end
+	if site == nil or commit == nil then
+		if why then
+			services.UiBridge.toast(player, why, "bad")
+		end
+		return
+	end
+	local startedAt = beginUse(character, key)
+	task.delay(site.pieces[1].at, function()
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not stillPlacing(player, character, key, startedAt) or root == nil or not root:IsA("BasePart") then
+			return
+		end
+		if not Placement.inReach(site.anchor, root.Position) then
+			services.UiBridge.toast(player, "Stay put to set it down", "bad")
+			return
+		end
+		commit()
+	end)
+end
+
+function Tools.onPlace(key: string, prepare: Prepare)
+	local def = Rules.def(key)
+	assert(def and def.use == "place", `Tools.onPlace: {key} is not a "place" tool (Tables.Tools)`)
+	assert(placers[key] == nil, `Tools.onPlace: {key} already has a service`)
+	placers[key] = prepare
+end
+
+-- A piece in the review reel's box shapes: a placeholder until it has its own model (ART).
+function Tools.buildPiece(site: Site, index: number): Model
+	local prop = site.pieces[index].prop
+	local model = BoxProp.build(prop, (TestKit.props :: any)[prop])
+	model:PivotTo(site.frames[index])
+	return model
+end
+
+function Tools.ownerPrompt(owner: Player, part: BasePart, actionText: string, objectText: string, use: () -> ()): ProximityPrompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = actionText
+	prompt.ObjectText = objectText
+	prompt.HoldDuration = PROMPT_HOLD
+	prompt.MaxActivationDistance = PROMPT_REACH
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute(Rules.OWNER, owner.UserId)
+	CollectionService:AddTag(prompt, Rules.OWNED_PROMPT) -- others' devices hide it (PlacedToolPrompts)
+	prompt.Triggered:Connect(function(player: Player)
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if player ~= owner or services.DamageChain.livingHumanoid(player) == nil then
+			return
+		end
+		if root and root:IsA("BasePart") and (root.Position - part.Position).Magnitude <= PROMPT_REACH + PROMPT_SLACK then
+			use()
 		end
 	end)
+	prompt.Parent = part
+	return prompt
 end
 
 local function onRequest(player: Player, op: any)
@@ -183,7 +346,13 @@ local function onRequest(player: Player, op: any)
 	if op == "hold" and Rules.holdable(worn) then
 		Tools.takeOut(player, worn :: string)
 	elseif op == "use" and Rules.usedFromSlot(worn) then
-		drink(player, character, worn :: string)
+		local key = worn :: string
+		local use = (Rules.def(key) :: any).use
+		if use == "drink" then
+			drink(player, character, key)
+		else
+			place(player, character, key)
+		end
 	end
 end
 
@@ -227,6 +396,9 @@ function Tools.init(registry)
 end
 
 function Tools.start()
+	for key, def in ToolTable do
+		assert(def.use ~= "place" or placers[key], `Tools: no service places {key} (Tools.onPlace)`)
+	end
 	Net.on("ToolRequest", onRequest)
 	services.Inventory.onChanged(onInventoryChanged)
 	local function join(player: Player)
