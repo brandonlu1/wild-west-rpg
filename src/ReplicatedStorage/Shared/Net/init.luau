@@ -22,11 +22,9 @@
 	  Net.send(name, ...)                  send an event to the server
 	  Net.invoke(name, ...)                call a RemoteFunction and wait for the answer
 
-	Reach (Net.toNear) is MIN_REACH, or the place's streaming radius when
-	StreamingEnabled is on and that is larger: a device past the radius may
-	still hold parts streamed in earlier, so a small radius is no limit on
-	what it can see. A player is measured from their ReplicationFocus if one
-	is set, else their character's root, the spots Roblox streams around.
+	Reach (Net.toNear) is REACH. A player is measured from their
+	ReplicationFocus if one is set, else their character's root, the spots
+	Roblox streams around.
 
 	The flood limit only stops spam. Every handler still checks its own
 	arguments: types, ranges, and whether this player may do it at all.
@@ -41,7 +39,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
 local Reach = require(script.Reach)
 local Remotes = require(script.Remotes)
@@ -54,8 +51,11 @@ local CLASS_FOR_KIND = {
 	Function = "RemoteFunction",
 }
 
--- Studs (Roblox's default streaming radius): a tracer farther off is under a pixel wide.
-local MIN_REACH = 1024
+-- Studs: a tracer farther off is under a pixel wide. Keep it at least the
+-- place's Workspace.StreamingTargetRadius (1024 on 2026-12-13): game scripts
+-- can't read that property (only plugins can), and a device past the radius
+-- may still hold parts it streamed in earlier.
+local REACH = 1024
 
 local Net = {}
 Net.Remotes = Remotes
@@ -74,7 +74,6 @@ end
 local isServer = RunService:IsServer()
 local ready = false
 local instances: { [string]: any } = {}
-local reach = MIN_REACH -- studs an event reaches players from (Net.toNear); set in setup
 local audience: { Player } = {} -- Net.toNear's recipients, reused for every send
 
 -- Flood limit: one bucket of tokens per player per remote, refilled at
@@ -167,9 +166,6 @@ function Net.setup()
 			instances[name] = remote
 		end
 		folder.Parent = ReplicatedStorage
-		if Workspace.StreamingEnabled then
-			reach = math.max(Workspace.StreamingTargetRadius, MIN_REACH)
-		end
 		Players.PlayerRemoving:Connect(function(player)
 			buckets[player] = nil
 			bytesSent[player] = nil
@@ -261,7 +257,7 @@ function Net.toNear(name: string, near: Reach.Near, ...: any)
 	local players = Players:GetPlayers()
 	table.clear(audience)
 	for _, player in players do
-		if Reach.includes(near, player, focusOf(player), reach) then
+		if Reach.includes(near, player, focusOf(player), REACH) then
 			table.insert(audience, player)
 		end
 	end
