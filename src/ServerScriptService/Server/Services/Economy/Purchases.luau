@@ -12,16 +12,15 @@
 	(2x Brand Mastery, the second slot), StarterPack, Eagles (the four Eagle
 	packs); Gifts -> Purchases; Purchases -> Saves (receipts)
 
-	Passes: once the save is in, the last answer that worked (kept in the
-	save) applies to any pass Roblox hasn't answered for yet this session,
-	then Roblox is asked (UserOwnsGamePassAsync) and its answer wins. A check
-	that fails is tried again every RECHECK_EVERY seconds, up to RECHECK_TRIES
-	times. A pass bought in game applies the moment the prompt closes. A pass a
-	friend gave stays owned whatever Roblox says.
+	Passes: once the save is in, the passes it keeps apply to any Roblox hasn't
+	answered for yet this session, then Roblox is asked (UserOwnsGamePassAsync)
+	and its answer wins. A check that fails is tried again every RECHECK_EVERY
+	seconds, up to RECHECK_TRIES times. A pass bought in game applies the moment
+	the prompt closes. A pass a friend gave stays owned whatever Roblox says.
 
-	A free trial counts as owning a pass, so anything lasting (the fallback in
-	the save, the Starter Pack's contents, refusing a gift or a sale) asks
-	GetPassOwnershipAsync whether they paid.
+	A free trial counts as owning a pass, so the save only keeps one that
+	GetPassOwnershipAsync said was paid for. That is also what hands over the
+	Starter Pack and refuses a sale or a gift.
 
 	Gifts: each pass's giftId is a developer product. Its receipt records an
 	unsent gift in the buyer's own save (with the price level they paid at),
@@ -57,7 +56,8 @@
 	                                            Yields for a pass that reads as owned
 	  Purchases.price(kind, key)             -> Robux?   nil until Roblox has answered
 	  Purchases.paid(player, passKey)        -> boolean?   paid for or gifted (not a
-	                                            trial); nil if Roblox can't say. Yields
+	                                            trial); nil if Roblox can't say. A yes is
+	                                            kept and applied. Yields
 	  Purchases.priceLevels(userIds)         -> userId -> level, or nil. Yields
 	  Purchases.giftCredit(player, passKey)  -> unsent gifts, price level paid at
 	  Purchases.sendGift(buyer, friend, passKey) -> ok, error?   "not loaded",
@@ -97,14 +97,17 @@ local PRICE_REFRESH = 600 -- seconds between reads of every Robux price
 
 type Product = {
 	canOffer: ((Player) -> (boolean, string?))?,
-	-- ok, error, retry; must not yield. priceLevel: a gift's buyer's, when known
-	grant: (Player, priceLevel: number?) -> (boolean, string?, boolean?),
+	-- Before a receipt not yet recorded is granted; may yield. Not ready: Roblox asks again.
+	prepare: ((Player) -> (boolean, any))?,
+	-- ok, error, retry; must not yield
+	grant: (Player, prepared: any) -> (boolean, string?, boolean?),
+	landed: ((Player) -> ())?, -- the grant is in the written save
 }
 type Session = {
 	owned: { [string]: boolean }, -- Roblox's answer (a free trial is true)
 	checked: { [string]: boolean }, -- passes Roblox answered for this session
 	busy: { [string]: number }, -- product -> os.clock() it stays off offer until
-	delivering: boolean, -- the Starter Pack is on its way
+	priceLevel: number?, -- the last Roblox answered
 }
 
 local services -- every other service, by name (set in init)
@@ -113,16 +116,14 @@ local loaded: { [Player]: boolean } = {} -- purchases repaired and ready
 local passById: { [number]: string } = {}
 local productById: { [number]: string } = {}
 local prices: { [string]: number } = {} -- "<kind>:<key>" -> Robux, from Roblox
-local giftedPass: { [string]: string } = {} -- gift product key -> the pass it gives
 local giftListeners: { (Player, string) -> () } = {}
 local sending: { [Player]: string } = {} -- buyer -> the pass whose friend's save is being written
-local lastPriceLevel: { [Player]: number } = {} -- the last Roblox answered, this session
 
 -- The player's session, made on first need: the save can load before PlayerAdded reaches us.
 local function sessionOf(player: Player): Session
 	local session = sessions[player]
 	if session == nil then
-		session = { owned = {}, checked = {}, busy = {}, delivering = false }
+		session = { owned = {}, checked = {}, busy = {} }
 		sessions[player] = session
 	end
 	return session
@@ -138,36 +139,10 @@ local function retryUnloaded(ok: boolean, err: string?): (boolean, string?, bool
 	return ok, err, err == "not loaded"
 end
 
--- The Starter Pack's contents are for keeps, so a free trial mustn't hand them over.
-local function deliverStarterPack(player: Player)
-	local session = sessions[player]
-	if session == nil or session.delivering then
-		return
-	end
-	session.delivering = true
-	for _ = 1, RECHECK_TRIES do
-		if not Purchases.owns(player, "StarterPack") then
-			break
-		end
-		local paid = Purchases.paid(player, "StarterPack")
-		if paid == false then
-			break -- a free trial; buying it brings us back here
-		end
-		if paid then
-			local ok, err = services.StarterPack.deliver(player)
-			if ok then
-				break
-			elseif err ~= "not loaded" then
-				warn(`[Purchases] {player.UserId}'s Starter Pack is part delivered, the rest waits: {err}`)
-				break
-			end
-		end
-		task.wait(RECHECK_EVERY)
-		if sessions[player] ~= session then
-			return -- left
-		end
-	end
-	session.delivering = false
+-- book.passes only ever holds a pass Roblox said was paid for (a free trial owns one too),
+-- so it is both the fallback when Roblox can't answer and the proof for what's kept for good.
+local function paidFor(book: Receipts.Book, pass: string): boolean
+	return book.gifted[pass] == true or book.passes[pass] == true
 end
 
 -- What each pass does while owned.
@@ -187,9 +162,14 @@ local PASS_EFFECTS: { [string]: (Player, boolean) -> () } = {
 	SecondBrandSlot = function(player, owned)
 		services.OwnedBrands.setSecondSlot(player, owned)
 	end,
+	-- Its contents are for keeps, so a free trial doesn't get them.
 	StarterPack = function(player, owned)
-		if owned then
-			task.spawn(deliverStarterPack, player)
+		local book = bookOf(player)
+		if owned and book and paidFor(book, "StarterPack") then
+			local ok, err = services.StarterPack.deliver(player)
+			if not ok then
+				warn(`[Purchases] some of {player.UserId}'s Starter Pack waits: {err}`)
+			end
 		end
 	end,
 }
@@ -228,9 +208,15 @@ end
 local SOLD: { [string]: PurchasesTable.Entry } = table.clone(PurchasesTable.products)
 for pass, entry in PurchasesTable.passes do
 	local key = PurchasesTable.giftProduct(pass)
-	giftedPass[key] = pass
 	SOLD[key] = { id = entry.giftId, name = `Gift: {entry.name}` }
 	PRODUCTS[key] = {
+		-- The price rule needs what the buyer paid at, so the receipt waits until it's known.
+		prepare = function(player)
+			local levels = Purchases.priceLevels({ player.UserId })
+			local session = sessions[player]
+			local level = levels and levels[player.UserId] or session and session.priceLevel
+			return level ~= nil, level
+		end,
 		grant = function(player, priceLevel): (boolean, string?, boolean?)
 			local book = bookOf(player)
 			if book == nil then
@@ -239,12 +225,23 @@ for pass, entry in PurchasesTable.passes do
 			Receipts.addCredit(book, pass, priceLevel)
 			return true, nil, false
 		end,
+		landed = function(player)
+			for _, fn in giftListeners do
+				task.spawn(fn, player, pass)
+			end
+		end,
 	}
 end
 
+-- priced: what screens show a price for (a gift's is on Roblox's prompt)
 local PROMPTS = {
-	pass = { entries = PurchasesTable.passes :: { [string]: PurchasesTable.Entry }, show = MarketplaceService.PromptGamePassPurchase, info = Enum.InfoType.GamePass },
-	product = { entries = SOLD, show = MarketplaceService.PromptProductPurchase, info = Enum.InfoType.Product },
+	pass = {
+		entries = PurchasesTable.passes :: { [string]: PurchasesTable.Entry },
+		priced = PurchasesTable.passes :: { [string]: PurchasesTable.Entry },
+		show = MarketplaceService.PromptGamePassPurchase,
+		info = Enum.InfoType.GamePass,
+	},
+	product = { entries = SOLD, priced = PurchasesTable.products, show = MarketplaceService.PromptProductPurchase, info = Enum.InfoType.Product },
 }
 
 -- Every pass and product in the table has its effect here, and nothing else does.
@@ -282,26 +279,33 @@ local function apply(player: Player, pass: string)
 	PASS_EFFECTS[pass](player, Purchases.owns(player, pass))
 end
 
--- Keeps Roblox's answer as the fallback for next time. A free trial answers true
--- too, so only a paid pass is kept, or the trial would never end.
-local function keepAnswer(player: Player, pass: string, owned: boolean)
-	local book = bookOf(player)
-	if book == nil then
-		return
+-- Yields until Roblox says whether they paid for a pass they own.
+local function settlePaid(player: Player, pass: string)
+	local session = sessions[player]
+	for _ = 1, RECHECK_TRIES do
+		if Purchases.paid(player, pass) ~= nil then
+			return
+		end
+		task.wait(RECHECK_EVERY)
+		if sessions[player] ~= session then
+			return -- left
+		end
 	end
-	if not owned then
+end
+
+-- Keeps Roblox's answer for next time. A yes may be a free trial's, so it is
+-- only kept once Roblox also says they paid (Purchases.paid records that).
+local function keepAnswer(player: Player, pass: string)
+	local session, book = sessions[player], bookOf(player)
+	if session == nil or book == nil then
+		return -- onLoaded comes back to it
+	end
+	if not session.owned[pass] then
 		book.passes[pass] = nil
 		services.Saves.dirty(player)
-		return
+	elseif not paidFor(book, pass) then
+		task.spawn(settlePaid, player, pass)
 	end
-	task.spawn(function()
-		local paid = Purchases.paid(player, pass)
-		local current = bookOf(player)
-		if current and paid ~= nil then
-			current.passes[pass] = paid or nil
-			services.Saves.dirty(player)
-		end
-	end)
 end
 
 -- Applies a pass's answer; one Roblox gave is kept for next time.
@@ -314,7 +318,7 @@ local function setOwned(player: Player, pass: string, owned: boolean, fromRoblox
 	apply(player, pass)
 	if fromRoblox then
 		session.checked[pass] = true
-		keepAnswer(player, pass, owned)
+		keepAnswer(player, pass)
 	end
 end
 
@@ -353,7 +357,7 @@ local function onLoaded(player: Player, save: any)
 	local session = sessionOf(player)
 	for pass, entry in PurchasesTable.passes do
 		if session.checked[pass] then
-			keepAnswer(player, pass, session.owned[pass] == true) -- answered (or bought) before the save was in
+			keepAnswer(player, pass) -- answered (or bought) before the save was in
 			apply(player, pass) -- again, now that a gift can count
 		elseif entry.id > 0 then
 			setOwned(player, pass, book.passes[pass] == true, false)
@@ -394,19 +398,18 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 	end
 	local purchaseId = tostring(info.PurchaseId)
 	local product = productById[info.ProductId]
-	local gift = product and giftedPass[product]
-	local priceLevel = nil
-	if gift and book.receipts[purchaseId] == nil then
-		local levels = Purchases.priceLevels({ player.UserId })
-		priceLevel = levels and levels[player.UserId] or lastPriceLevel[player]
+	local sold = product and PRODUCTS[product]
+	local prepared = nil
+	if sold and sold.prepare and book.receipts[purchaseId] == nil then
+		local ready
+		ready, prepared = sold.prepare(player)
 		book = bookOf(player)
-		if book == nil or priceLevel == nil then
-			-- Left while Roblox answered, or the price rule would have nothing to go on: Roblox asks again.
-			return Enum.ProductPurchaseDecision.NotProcessedYet
+		if book == nil or not ready then
+			return Enum.ProductPurchaseDecision.NotProcessedYet -- left meanwhile, or Roblox can't say yet
 		end
 	end
 	local outcome, why = Receipts.process(book, purchaseId, product, os.time(), function(key)
-		return PRODUCTS[key].grant(player, priceLevel)
+		return PRODUCTS[key].grant(player, prepared)
 	end)
 	if outcome == "retry" then
 		warn(`[Purchases] receipt {purchaseId} for {player.UserId} waits: {why} (product id {info.ProductId})`)
@@ -423,10 +426,8 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 	if not services.Saves.saveNow(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet -- the record is in; the next try only saves
 	end
-	if gift then
-		for _, fn in giftListeners do
-			task.spawn(fn, player, gift)
-		end
+	if sold and sold.landed then
+		sold.landed(player)
 	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
@@ -434,7 +435,7 @@ end
 -- Reads every created pass and product's Robux price; a failed read keeps the last one.
 local function readPrices()
 	for kind, prompt in PROMPTS do
-		for key, entry in prompt.entries do
+		for key, entry in prompt.priced do
 			if entry.id > 0 then
 				local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, entry.id, prompt.info)
 				local robux = ok and type(info) == "table" and info.PriceInRobux
@@ -467,13 +468,13 @@ function Purchases.owns(player: Player, pass: string): boolean
 end
 
 function Purchases.paid(player: Player, pass: string): boolean?
-	local session, book = sessions[player], bookOf(player)
 	local entry = PurchasesTable.passes[pass]
 	assert(entry, `Purchases.paid: no pass '{pass}'`)
-	if session == nil or book == nil then
+	local book = bookOf(player)
+	if book == nil then
 		return nil
 	end
-	if book.gifted[pass] then
+	if paidFor(book, pass) then
 		return true
 	end
 	if entry.id <= 0 then
@@ -486,7 +487,17 @@ function Purchases.paid(player: Player, pass: string): boolean?
 		warn(`[Purchases] couldn't check whether {player.UserId} paid for {pass}: {ownership}`)
 		return nil
 	end
-	return ownership.Owned == true
+	if ownership.Owned ~= true then
+		return false
+	end
+	local session, current = sessions[player], bookOf(player)
+	if session and current then -- still here after the wait
+		session.owned[pass] = true
+		current.passes[pass] = true
+		services.Saves.dirty(player)
+		apply(player, pass)
+	end
+	return true
 end
 
 function Purchases.priceLevels(userIds: { number }): { [number]: number }?
@@ -500,8 +511,9 @@ function Purchases.priceLevels(userIds: { number }): { [number]: number }?
 	local levels = Gifting.priceLevels(answer)
 	for userId, level in levels do
 		local player = Players:GetPlayerByUserId(userId)
-		if player and sessions[player] then
-			lastPriceLevel[player] = level
+		local session = player and sessions[player]
+		if session then
+			session.priceLevel = level
 		end
 	end
 	return levels
@@ -519,10 +531,7 @@ end
 -- costs nobody; one gift is on its way per buyer, so it can't be sent twice.
 function Purchases.sendGift(buyer: Player, friend: Player, pass: string): (boolean, string?)
 	local mine, theirs = bookOf(buyer), bookOf(friend)
-	if mine == nil or theirs == nil or sessions[friend] == nil then
-		return false, "not loaded"
-	end
-	if not (services.Saves.canWrite(buyer) and services.Saves.canWrite(friend)) then
+	if mine == nil or theirs == nil or not (services.Saves.canWrite(buyer) and services.Saves.canWrite(friend)) then
 		return false, "not loaded"
 	end
 	if theirs.gifted[pass] then
@@ -643,8 +652,7 @@ function Purchases.start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
-		loaded[player] = nil
-		lastPriceLevel[player] = nil -- (sending is cleared by useUpGift, before the last save)
+		loaded[player] = nil -- (sending is cleared by useUpGift, before the last save)
 	end)
 end
 

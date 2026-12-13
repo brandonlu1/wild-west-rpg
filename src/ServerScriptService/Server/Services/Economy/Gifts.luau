@@ -137,9 +137,6 @@ local function onSend(buyer: Player, payload: any): (boolean, string?)
 		if services.Purchases.giftCredit(buyer, pass) > 0 then
 			return send(buyer, friend, pass)
 		end
-		if entry.giftId <= 0 then
-			return false, "not offered"
-		end
 		local shown, err = services.Purchases.prompt(buyer, "product", PurchasesTable.giftProduct(pass))
 		if shown then
 			-- Only for a prompt that opened: a refused pick mustn't redirect one already being paid.
