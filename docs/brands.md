@@ -75,8 +75,8 @@ becomes playable when its power is built and it moves into `Brands.list`.
 A new save starts empty (no version bump: Saves fills a missing section).
 A load repairs broken values but never drops an owned Brand, even one gone
 from the pool (it just can't be carried). One slot is open; the Second Brand
-Slot pass opens slot 2 (`OwnedBrands.setSecondSlot`, for T45 to call from
-Purchases). The player swaps which slot is on Q with the
+Slot pass opens slot 2 (`OwnedBrands.setSecondSlot`, called by Purchases;
+[robux](robux.md)). The player swaps which slot is on Q with the
 `Character.SwapBrands` intent, only outside a fight: no damage dealt or taken
 for 5 s (`DamageChain.inFight`; a Brand hitting another player counts for its
 user too) and no Brand under way. Rolls, the Seal and
@@ -99,7 +99,7 @@ Dust Devil on one target, 10 for a Deadeye hit. Level L to L+1 takes
 100 + 25 x (L - 1) xp; level 30, the cap, takes 13,050 in all. Power goes
 evenly from 1 at level 1 to 10 at level 30 (Dust Devil: x1.9 damage, x1.18
 reach). The 2x Brand Mastery pass doubles it (`OwnedBrands.setMasteryBoost`,
-for T45).
+called by Purchases).
 
 **Cooldown and charge.** Every Brand's cooldown is 90 s from the end of a
 use. Damage the player deals with anything but a Brand takes time off it:

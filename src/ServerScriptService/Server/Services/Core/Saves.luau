@@ -27,6 +27,8 @@
 	                                     after its Needs' init-registered ones
 	  Saves.onReleasing(fn(player, save)) just before the last save on leave
 	  Saves.dirty(player)                something changed
+	  Saves.canWrite(player)             false once their last save is on its way (or lost,
+	                                     or not loaded): a change made then may not land
 	  Saves.saveNow(player)              -> written? Yields; writes the save now. False if it
 	                                     didn't land (or another server took it): callers that
 	                                     must not lose a change (Robux receipts) try again later.
@@ -284,12 +286,16 @@ function Saves.dirty(player: Player)
 	end
 end
 
-function Saves.saveNow(player: Player): boolean
+function Saves.canWrite(player: Player): boolean
 	local profile = profiles[player]
-	if profile == nil or profile.lost or releasing[player.UserId] then
+	return profile ~= nil and not profile.lost and not releasing[player.UserId]
+end
+
+function Saves.saveNow(player: Player): boolean
+	if not Saves.canWrite(player) then
 		return false -- leaving: the last save, already on its way, carries the change
 	end
-	return write(player, profile, false)
+	return write(player, profiles[player], false)
 end
 
 function Saves.isOffline(): boolean
