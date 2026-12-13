@@ -17,6 +17,7 @@
 	  Entities.setTargetable(r, on)  hitboxes answer raycasts, or don't
 	  Entities.bodies()              every record's model, for raycasts to skip
 	  Entities.within(pos, radius)   every living record that close, for area effects
+	  Entities.living()              every living record, for one look over them all
 	  Entities.livingCount()         how many records are alive
 	  Entities.remove(record)
 	  Entities.onKilled(fn(kill))    after each creature players kill (XP, dollars, later loot); returns a stop function
@@ -348,6 +349,16 @@ function Entities.within(position: Vector3, radius: number): { Record }
 	local list = {}
 	for _, record in records do
 		if record.alive and (record.root.Position - position).Magnitude <= radius then
+			table.insert(list, record)
+		end
+	end
+	return list
+end
+
+function Entities.living(): { Record }
+	local list = {}
+	for _, record in records do
+		if record.alive then
 			table.insert(list, record)
 		end
 	end
