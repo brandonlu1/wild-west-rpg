@@ -344,9 +344,7 @@ return function(t)
 		for _, key in { "XpTonic", "RoundOnTheHouse", "BrandSeal", "OwnersEngraving", "BrandRoll", "BrandRoll10" } do
 			expect.truthy(EagleGoods.find(key) ~= nil)
 		end
-		for _, key in { "BrandSeal", "OwnersEngraving", "BrandRoll", "BrandRoll10" } do
-			expect.falsy((EagleGoods.find(key) :: any).onSale)
-		end
+		expect.falsy((EagleGoods.find("OwnersEngraving") :: any).onSale) -- the Brand rows follow Tables.BrandRolls (BrandRolls_Test)
 		expect.equal(EagleGoods.find("RespecToken"), nil)
 		expect.equal(EagleGoods.find(42), nil)
 	end)

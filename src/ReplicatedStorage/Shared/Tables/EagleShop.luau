@@ -14,8 +14,8 @@
 	            The service refuses to start if an on-sale row has no effect or a row
 	            not on sale has one
 	  random    a paid random item: `odds` lists every outcome's chance in whole
-	            percent (they add to 100), shown before anyone pays. Roll odds live
-	            here until the roll service takes them; there must be one source
+	            percent (they add to 100), shown before anyone pays. Brand roll
+	            odds and the switch that puts rolls on sale are Tables.BrandRolls
 
 	Left out on purpose: the Respec Token (the user, 2026-12-06: respecs are
 	sold for Robux, the first one free; Tables.Purchases.products.Respec).
@@ -35,12 +35,10 @@ export type Item = {
 	odds: Odds?,
 }
 
-local BRAND_ODDS: Odds = { -- p6
-	{ outcome = "Common", percent = 55 },
-	{ outcome = "Rare", percent = 33 },
-	{ outcome = "Epic", percent = 10 },
-	{ outcome = "Legendary", percent = 2 },
-}
+local BrandRolls = require(script.Parent.BrandRolls)
+
+local brandsOnSale = BrandRolls.open
+local brandsWaitFor = if brandsOnSale then nil else "the Common to Epic Brand powers"
 
 local items: { Item } = {
 	-- Boosts and gifts
@@ -54,9 +52,9 @@ local items: { Item } = {
 	{ key = "BlackSaddle", name = "Black saddle", eagles = 200, kind = "cosmetic", look = "horse", onSale = false, waitsFor = "saddles at the Stables" },
 
 	-- Brands
-	{ key = "BrandRoll", name = "Brand Roll", eagles = 100, kind = "roll", random = true, odds = BRAND_ODDS, onSale = false, waitsFor = "Brand rolls" },
-	{ key = "BrandRoll10", name = "Brand Roll x10", eagles = 1000, kind = "roll", random = true, odds = BRAND_ODDS, onSale = false, waitsFor = "Brand rolls" },
-	{ key = "BrandSeal", name = "Brand Seal", eagles = 1300, kind = "direct", onSale = false, waitsFor = "Brand rolls" },
+	{ key = "BrandRoll", name = "Brand Roll", eagles = 100, kind = "roll", random = true, odds = BrandRolls.odds, onSale = brandsOnSale, waitsFor = brandsWaitFor },
+	{ key = "BrandRoll10", name = "Brand Roll x10", eagles = 1000, kind = "roll", random = true, odds = BrandRolls.odds, onSale = brandsOnSale, waitsFor = brandsWaitFor },
+	{ key = "BrandSeal", name = "Brand Seal", eagles = 1300, kind = "direct", onSale = brandsOnSale, waitsFor = brandsWaitFor },
 
 	-- Guns
 	{ key = "OwnersEngraving", name = "Owner's Engraving", eagles = 150, kind = "engraving", onSale = false, waitsFor = "gun engraving" },
@@ -73,9 +71,4 @@ local items: { Item } = {
 for _, item in items do
 	table.freeze(item)
 end
-table.freeze(BRAND_ODDS)
-for _, chance in BRAND_ODDS do
-	table.freeze(chance)
-end
-
 return table.freeze(items)

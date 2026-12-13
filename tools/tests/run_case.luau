@@ -156,6 +156,17 @@ local Enum = setmetatable({}, {
 	end,
 })
 
+-- Lune has no Random; services only need a number in [0, 1).
+local Random = {
+	new = function()
+		return {
+			NextNumber = function()
+				return math.random()
+			end,
+		}
+	end,
+}
+
 local function req(target)
 	if type(target) == "table" and target.__path then
 		return loadModule(target.__path)
@@ -183,6 +194,7 @@ loadModule = function(path)
 		Color3 = roblox.Color3,
 		Enum = Enum,
 		task = task,
+		Random = Random,
 		warn = function(...) print("[warn]", ...) end,
 	}
 	local chunk = luau.load(fs.readFile(file), { debugName = file, environment = env })

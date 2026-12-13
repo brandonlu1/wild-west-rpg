@@ -18,9 +18,13 @@
 
 	Effects: XP Tonic and Round on the House are XpBoosts'; a cosmetic is its
 	untradeable item from Tables.Items, put in the bag by Inventory (one each).
-	Other systems register theirs in init (checkTable holds the table to them):
-	  EagleShop.sells("BrandRoll", { canBuy = fn(player) -> ok, error?,
-	                                 grant = fn(player) -> ok, error? })  -- neither may yield
+	Other systems register theirs in init (checkTable holds the table to them),
+	one of two kinds:
+	  EagleShop.sells(key, { canBuy = fn(player) -> ok, error?,
+	                         grant = fn(player) -> ok, error? })  -- neither may yield
+	  EagleShop.sells(key, { screen = fn(player) -> ok, error? })
+	      bought on its own screen, which Store.Buy opens; that system charges
+	      (Brand rolls show odds and pity there, the Brand Seal asks which Brand)
 
 	For other services:
 	  EagleShop.sells(key, effect)
@@ -50,7 +54,8 @@ local OFFER_SECONDS = 120
 
 export type Effect = {
 	canBuy: ((Player) -> (boolean, string?))?,
-	grant: (Player) -> (boolean, string?),
+	grant: ((Player) -> (boolean, string?))?,
+	screen: ((Player) -> (boolean, string?))?,
 }
 type Offer = { token: string, item: EagleShopTable.Item, expires: number }
 
@@ -111,7 +116,8 @@ local function buy(player: Player, item: EagleShopTable.Item): (boolean, string?
 	if split == nil then
 		return false, say(chargeErr)
 	end
-	local ran, granted, grantErr = pcall(effects[item.key].grant, player)
+	local grant = assert(effects[item.key].grant, `EagleShop: {item.key} is bought on its own screen`)
+	local ran, granted, grantErr = pcall(grant, player)
 	if not ran or not granted then
 		services.Eagles.refund(player, split)
 		local why = if ran then grantErr else tostring(granted)
@@ -165,7 +171,10 @@ end
 function EagleShop.sells(key: string, effect: Effect)
 	assert(EagleGoods.find(key) ~= nil, `EagleShop.sells: no item '{key}' in Tables.EagleShop`)
 	assert(effects[key] == nil, `EagleShop.sells: '{key}' already has an effect`)
-	assert(type(effect) == "table" and type(effect.grant) == "function", `EagleShop.sells: '{key}' needs a grant function`)
+	assert(
+		type(effect) == "table" and (type(effect.grant) == "function") ~= (type(effect.screen) == "function"),
+		`EagleShop.sells: '{key}' needs a grant function or a screen, not both`
+	)
 	effects[key] = effect
 end
 
@@ -183,6 +192,10 @@ local function onBuy(player: Player, payload: { [string]: any }): (boolean, stri
 	local item = EagleGoods.find(payload.item)
 	if item == nil then
 		return false, "Not sold here."
+	end
+	local effect = effects[item.key] -- only on-sale rows have one (checkTable)
+	if effect and effect.screen then
+		return effect.screen(player)
 	end
 	local ok, err = check(player, item)
 	if not ok then
