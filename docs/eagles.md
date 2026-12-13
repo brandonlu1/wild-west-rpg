@@ -1,0 +1,113 @@
+# Eagles and the Eagle shop
+
+Built 2026-12-12 (design p6, features F09 and F69). Not played yet; pack ids
+are 0 until the owner creates the products.
+
+| Piece | Where | What it does |
+| --- | --- | --- |
+| Numbers | `Shared/Tables/Eagles` | the four packs, level-up pay, the milestone payment, every earning source |
+| Shop rows | `Shared/Tables/EagleShop` | everything sold for Eagles, on sale or waiting for its system; paid random items carry their odds |
+| Boost numbers | `Shared/Tables/Boosts` | the XP Tonic, the 2x XP pass and a Round on the House; which buildings are saloons |
+| Rules | `Shared/Economy`: `EagleBalance`, `EagleIncome`, `EagleGoods`; `Shared/Progression/Boosts` | plain functions: the balance, what play pays, the shop's checks and Store rows, boost sums |
+| Eagles | `Server/Services/Economy/Eagles` | the save section `eagles`, earning, packs, charging, PolicyService |
+| EagleShop | `Server/Services/Economy/EagleShop` | the Store tab, the confirm popup, delivering each item (section `eagleShop`: owned cosmetics) |
+| XpBoosts | `Server/Services/Progression/XpBoosts` | the boosts on character XP (section `boosts`: tonic time left), the HUD bit Boosts |
+
+## The balance
+
+- **Two halves, one total.** The save keeps earned and bought Eagles apart;
+  the Money chip and the Store show one total. Eagles are a number in the
+  save, never an item, so nothing can trade them.
+- **Spending takes bought Eagles first**, then earned ones (assumption: p6
+  doesn't say; this keeps earned Eagles for rolls where only they may be
+  used).
+- **Paid random items** (Brand rolls, T44) pass `random = true` to
+  `Eagles.charge`. Where PolicyService says paid random items are restricted,
+  they spend earned Eagles only. A player whose policy hasn't been read yet,
+  or can't be, counts as restricted (read on join, five tries 10 s apart).
+- **Every grant and spend is checked on the server**: whole amounts from 1
+  up, never past 1,000,000,000 a half, all or nothing. None of Eagles'
+  functions yields, so a check and its change can't be split.
+
+## Income
+
+| Source | Eagles | When |
+| --- | --- | --- |
+| Level-ups | 20 a level, to level 30 (580 in all) | now, through `Experience.onLevelChanged` |
+| Story milestones | 50 each | now: a fact marked `milestone` in `Tables/Facts` (Act1Finished so far) |
+| Daily jobs | 15 | `Eagles.earn(player, "dailyJob")` once that system exists |
+| Weekly bounty | 150 | `"weeklyBounty"` |
+| Legend hunts | 25 | `"legendHunt"` |
+| Mining caches | 5 to 25 | `"miningCache", amount` |
+| Season free track | 300 | `"seasonFreeTrack"` |
+| Packs | 100, 500, 1,100, 2,400 | developer products through Purchases ([robux](robux.md)) |
+
+Level-ups and milestones are settled against what the save says was paid
+(`paidToLevel`, `milestones`), so each lands once even after a crash, and a
+save from before Eagles is paid for everything it already had on its next
+load.
+
+## The shop
+
+| Item | Eagles | State |
+| --- | --- | --- |
+| XP Tonic | 50 | on sale: double character XP for an hour of play |
+| Round on the House | 100 | on sale: +25% XP for 15 minutes to everyone in the buyer's saloon |
+| Blued steel finish (gun), Black saddle (horse), Drifter set (outfit) | 150, 200, 450 | on sale: owned records; their looks come with the looks systems |
+| Brand Roll, Brand Roll x10 | 100, 1,000 | waits for Brand rolls (T44); odds Common 55, Rare 33, Epic 10, Legendary 2 |
+| Brand Seal | 1,300 | waits for Brand rolls |
+| Owner's Engraving | 150 | waits for gun engraving |
+| The Gunsmith's Case (5 special-edition guns) | 400 to 900 | waits for the Case |
+| Job Board refresh | 25 | waits for daily jobs |
+
+- **Buying:** Store.Buy checks the item, then opens PurchaseConfirm with the
+  price, its Robux cost in Pouches (the smallest pack) and a one-use token
+  good for 2 minutes. Yes checks again, charges and delivers in one step that
+  can't yield, so a double-sent Yes spends once. A delivery that fails gets
+  its exact Eagles back.
+- **A paid random item shows its odds** in its name, in the list and in the
+  confirm popup.
+- **Adding an item:** a row in `Tables/EagleShop`, then in its system's
+  `init`: `services.EagleShop.sells(key, { canBuy = fn, grant = fn })`
+  (neither may yield) and `onSale = true`. EagleShop refuses to start if an
+  on-sale row has no effect or a row not on sale has one.
+
+## XP boosts
+
+They multiply character XP only (not professions), after the live XpScale:
+`1 + tonic 1 + pass 1 + round 0.25`.
+
+- **XP Tonic:** an hour of play, stacking to 10 hours; the time left is saved
+  and only runs while the player is in the game.
+- **2x XP pass:** `XpBoosts.setPass(player, owned)`; the pass comes with the
+  launch passes (T45).
+- **Round on the House:** the buyer must stand in a saloon
+  (`Tables/TownGrid.floorAt`); everyone there gets 15 minutes of real time,
+  this session only. A second round starts the time again; rounds don't
+  stack.
+- The HUD bit Boosts lists what is running with minutes left and closes when
+  nothing is.
+
+## Assumptions (design left these open)
+
+- Spending order: bought first, then earned.
+- Unknown PolicyService answer counts as restricted.
+- The tonic's hour is play time, not real time; a round's 15 minutes are real
+  time and end with the session.
+- The cosmetics are three example rows until the looks systems exist.
+- The Respec Token isn't sold for Eagles: respecs cost Robux (user decision).
+- Pack Robux prices are read on the server (base price); the real Store
+  screen should read them on the client so price tests show each player
+  theirs.
+
+```lua
+services.Eagles.balance(player)                            -- the one total, or nil
+services.Eagles.charge(player, 100, Flows.buy("BrandRoll"), true) -- split, or nil, error
+services.Eagles.refund(player, split)
+services.Eagles.earn(player, "miningCache", 12)            -- ok, error?
+services.XpBoosts.multiplier(player)                       -- 1 with no boost
+```
+
+**Testing.** `dev/Tests/Cases/Eagles_Test` (balance, income, shop table,
+packs, dashboard reasons, boosts, saloon floors); runs in Lune with
+`lune run tools/tests/run_case.luau Eagles_Test`.

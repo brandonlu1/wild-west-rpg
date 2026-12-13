@@ -11,7 +11,7 @@ times, when last) and what is tracked (at most 3, newest on the HUD).
 | --- | --- | --- |
 | Conditions | `Shared/Quests/Conditions` | the one vocabulary: `item`, `level`, `quest`, `kills`, `fact`, `horses`, `any`, `never` |
 | Quests | `Shared/Tables/Quests` | every quest as data: requires, checklist, repeats, rewards |
-| Facts | `Shared/Tables/Facts` | every story fact, declared once |
+| Facts | `Shared/Tables/Facts` | every story fact, declared once; one marked `milestone` pays 50 Eagles once ([eagles](eagles.md)) |
 | Model | `Shared/Quests/Model` | the rules (tests: `dev/Tests/Cases/Quests_Test`) |
 | Quests | `Server/Services/Quests/Quests` | taking, hand-in, rewards, the tracker and Journal |
 | KillTallies | `Server/Services/Quests/KillTallies` | kills by creature per player (section `tallies`), loot's damage share |

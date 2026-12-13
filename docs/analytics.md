@@ -39,10 +39,17 @@ against Roblox's limit of about 120 + 20 x players a minute):
 | `buy:<what>` | Sink | Shop | what was bought |
 | `sell:<key>` | Source | Sell | the item sold (a Sell all pays a line per item, so ore shows by kind) |
 | `refund` | Source | Shop | Refund |
+| `levelup` | Source | Gameplay | LevelUp (Eagles) |
+| `story:<fact>` | Source | Quest | the milestone fact (Eagles) |
+| `earn:<source>` | Source | Gameplay | the earning source (Eagles) |
+| `pack:<key>` | Source | IAP | the Eagle pack bought with Robux |
 | anything else | by sign | Other | the reason (warns once: build it in `Flows`) |
 
 The starting purse ($50) is part of a new save, not a payment, so it sends no
-event; each event's balance still shows the true purse. Eagles join when they exist.
+event; each event's balance still shows the true purse. Eagles changes
+(Eagles.onChanged) go out the same way in the currency `Eagles`, each at
+once, with the total after as the balance; `buy:<what>` is an Eagle shop
+buy and `refund` a delivery that failed.
 
 **Onboarding funnel.** Joined (first load), FirstKill, FirstLevelUp (level 2),
 FirstQuest (`Quests.onCompleted`), FirstPurchase (`Vendors.onPurchased`: paid
@@ -95,5 +102,5 @@ retries every minute until it does; changes arrive by themselves.
 Add a key in `LiveSettings` first, then read it with `services.LiveConfig.scale(key, amount)`
 (numbers, rounded) or `services.LiveConfig.isOn(key)` (switches).
 
-**Not built yet:** Eagles events (with the Eagles feature), more funnels (Act
-1 story), custom events for fights and deaths.
+**Not built yet:** more funnels (Act 1 story), custom events for fights and
+deaths.

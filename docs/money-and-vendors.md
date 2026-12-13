@@ -14,8 +14,8 @@ later). Not played yet.
 
 - **Counters:** General Store (tools and bags; buys back tools, bags and gear at about a
   quarter), Gunsmith (guns; long guns at level 15), Tailor and Hatter (plain
-  gear), Stables (horses by coat), Assay Office (ore). Eagle goods come with
-  the Eagles feature. A test checks no counter pays more for anything than
+  gear), Stables (horses by coat), Assay Office (ore). Eagle goods are in
+  the Store tab ([eagles](eagles.md)). A test checks no counter pays more for anything than
   another sells it for. The level to buy is the highest of the row's, the
   item's and its slot's (long guns wait for the level-15 slot).
 - **At the counter only:** `Vendors.open(player, vendorId)` (from the

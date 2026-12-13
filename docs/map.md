@@ -27,6 +27,7 @@ one (`docs/<system>.md`, listed in the README) the first time it changes.
 | Trading and auctions | `Screens/TradeLayouts` | `Trading`: TradeService, TradeRules, TradeLog, MarketService; `Cloud`: EscrowStore, ListingsStore | `TradeWindow`, `AuctionHouse` (stubs) | TradeLayouts | [inventory](inventory.md) |
 | Money and vendors | `Economy`: Purse, Income, Vendor; `Tables/Money`, `Tables/Vendors` | `Economy`: Wallet, Vendors; `Mounts/Stables` | `Hud` (Money chip), `ScreenController` (counters) | Economy | [money-and-vendors](money-and-vendors.md) |
 | Robux passes and products | `Economy/Receipts`, `Tables/Purchases` | `Economy/Purchases` | | Purchases | [robux](robux.md) |
+| Eagles, the Eagle shop, XP boosts | `Economy`: EagleBalance, EagleIncome, EagleGoods; `Progression/Boosts`; `Tables`: Eagles, EagleShop, Boosts; `Tables/TownGrid.floorAt` (who is in the saloon) | `Economy`: Eagles, EagleShop; `Progression/XpBoosts` | `Hud` (Money chip, Boosts), `ScreenController` (Store tab, PurchaseConfirm) | Eagles | [eagles](eagles.md) |
 | Loot drops | `Loot` (rules), `Tables/Drops` | `Economy/Loot` | | Loot | [loot](loot.md) |
 | Quests | `Quests`: Model, Conditions; `Tables/Quests`, `Tables/Facts` | `Quests`: Quests, KillTallies, StoryFacts | `Hud` (tracked quest), the Journal tab | Quests | [quests](quests.md) |
 | Mining | `Progression/MiningSkills` (the Mining tree's effects) | `World/Mining` | `MiningController` | MiningSkills | [skill-trees](skill-trees.md) |
