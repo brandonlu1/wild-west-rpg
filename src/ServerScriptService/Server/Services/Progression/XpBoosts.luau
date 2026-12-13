@@ -203,8 +203,14 @@ end
 
 -- Lifecycle ------------------------------------------------------------------------
 
-local function arrive(player: Player)
-	sessions[player] = { loaded = false, tonicEndsAt = 0, roundEndsAt = 0, pass = false, showing = false }
+-- The player's session, made on first need: the save can load before PlayerAdded reaches us.
+local function sessionOf(player: Player): Session
+	local session = sessions[player]
+	if session == nil then
+		session = { loaded = false, tonicEndsAt = 0, roundEndsAt = 0, pass = false, showing = false }
+		sessions[player] = session
+	end
+	return session
 end
 
 local function onLoaded(player: Player, save: any)
@@ -214,10 +220,10 @@ local function onLoaded(player: Player, save: any)
 		warn(`[XpBoosts] repaired {player.UserId}'s boosts: {table.concat(fixes, "; ")}`)
 		services.Saves.dirty(player)
 	end
-	local session = sessions[player]
-	if session == nil then
+	if player.Parent == nil then
 		return -- already gone
 	end
+	local session = sessionOf(player)
 	session.loaded = true
 	session.tonicEndsAt = os.clock() + saved.tonicSeconds
 	showSoon(player)
@@ -242,11 +248,9 @@ function XpBoosts.init(registry)
 end
 
 function XpBoosts.start()
-	Players.PlayerAdded:Connect(arrive)
+	Players.PlayerAdded:Connect(sessionOf)
 	for _, player in Players:GetPlayers() do
-		if sessions[player] == nil then
-			arrive(player)
-		end
+		sessionOf(player)
 	end
 	services.Saves.onLoaded(onLoaded)
 	services.Saves.onReleasing(function(player, _save)
