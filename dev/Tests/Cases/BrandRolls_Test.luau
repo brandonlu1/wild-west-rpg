@@ -189,7 +189,7 @@ return function(t)
 
 		local mended, problems = Rolls.repair({ rolls = -1, sinceLegendary = 400, tokens = 1.5 })
 		expect.equal(mended.rolls, 0)
-		expect.equal(mended.tokens, 0)
+		expect.equal(mended.tokens, 1)
 		expect.equal(Rolls.untilLegendary(mended), 1)
 		expect.truthy(#problems >= 3)
 		expect.deepEqual((Rolls.repair(nil)), Rolls.fresh())
@@ -248,7 +248,7 @@ return function(t)
 
 	-- Service ------------------------------------------------------------------
 
-	local saves, restricted, screens, events, handlers, loadedHooks, sold
+	local saves, restricted, screens, events, handlers, loadedHooks, sold, offers
 
 	local function newPlayer(name: string, eagles: { earned: number?, bought: number? }?)
 		local player = { Name = name, UserId = #name, Parent = game }
@@ -266,7 +266,7 @@ return function(t)
 
 	-- A fresh server with the switch opened the Studio way.
 	local function server()
-		saves, restricted, screens, events, handlers, loadedHooks, sold = {}, {}, {}, {}, {}, {}, {}
+		saves, restricted, screens, events, handlers, loadedHooks, sold, offers = {}, {}, {}, {}, {}, {}, {}, {}
 		local registry = {
 			Saves = {
 				get = function(player)
@@ -291,8 +291,11 @@ return function(t)
 				end,
 			},
 			EagleShop = {
-				sells = function(key)
+				opens = function(key)
 					table.insert(sold, key)
+				end,
+				offer = function(player, label, eagles, take)
+					offers[player] = { label = label, eagles = eagles, take = take }
 				end,
 			},
 			OwnedBrands = {
@@ -365,8 +368,19 @@ return function(t)
 		end
 	end
 
-	local function press(intent: string, player, payload)
+	local function ask(intent: string, player, payload)
 		return handlers[intent](player, payload or {})
+	end
+
+	-- A press, saying yes to the shop's popup if it asks.
+	local function press(intent: string, player, payload)
+		local ok, why = ask(intent, player, payload)
+		local offer = offers[player]
+		if ok and offer then
+			offers[player] = nil
+			return offer.take()
+		end
+		return ok, why
 	end
 
 	local function ownedCount(save): number
@@ -416,7 +430,8 @@ return function(t)
 
 	t.test("the screens get every value and button argument they show", function()
 		withOpenRolls(function()
-			local player = newPlayer("Screens", { bought = 100 })
+			local player = newPlayer("Screens", { bought = 1400 })
+			expect.truthy(press("BrandSeal.Buy", player, { brand = EPICS[1] })) -- first, while it can't be owned
 			expect.truthy(press("BrandRoll.Roll", player))
 			for _, id in { "BrandRoll", "BrandSeal" } do
 				local data = screens[id]
@@ -563,6 +578,31 @@ return function(t)
 			local returned = events.BrandRollReturned or 0
 			expect.truthy(returned > 0 and returned < 10)
 			expect.equal(save.eagles.bought, 1000 - 100 * (10 - returned))
+		end)
+	end)
+
+	t.test("an Eagle roll asks first, with that roll's own odds, and takes nothing until Yes", function()
+		withOpenRolls(function()
+			local player, save = newPlayer("Asker", { bought = 1000 })
+			save.rolls.rolls = 9 -- the next one is guaranteed Epic or better
+			expect.truthy(ask("BrandRoll.Roll", player))
+			expect.equal(offers[player].label, "Brand Roll (Epic 98%, Legendary 2%)")
+			expect.equal(offers[player].eagles, 100)
+			expect.equal(save.eagles.bought, 1000)
+			expect.equal(save.rolls.rolls, 9)
+		end)
+	end)
+
+	t.test("a popup whose odds are out of date is refused", function()
+		withOpenRolls(function()
+			local player, save = newPlayer("Stale", { bought = 1000 })
+			save.rolls = { rolls = 9, sinceLegendary = 9, tokens = 1 }
+			expect.truthy(ask("BrandRoll.Roll", player))
+			local offer = offers[player]
+			expect.truthy(ask("BrandRoll.UseToken", player)) -- takes the guaranteed roll
+			expect.falsy(offer.take())
+			expect.equal(save.eagles.bought, 1000)
+			expect.equal(save.rolls.rolls, 10)
 		end)
 	end)
 

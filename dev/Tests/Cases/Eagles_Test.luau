@@ -354,6 +354,56 @@ return function(t)
 		expect.equal(keysOf(sample), "after,eagles,item,robux,token")
 	end)
 
+	t.test("an offer in the shop's popup is taken once, and only by its own token", function()
+		local EagleShop = require(game:GetService("ServerScriptService").Server.Services.Economy.EagleShop)
+		local opened, handlers = {}, {}
+		EagleShop.init({
+			UiBridge = {
+				on = function(intent, handler)
+					handlers[intent] = handler
+				end,
+				open = function(_, id, data)
+					opened[id] = data
+				end,
+			},
+			Eagles = {
+				balance = function()
+					return 500
+				end,
+			},
+			Purchases = {
+				price = function()
+					return 99
+				end,
+			},
+		})
+		-- Rows on sale that another service opens, so the shop will start.
+		for _, key in { "BrandRoll", "BrandRoll10", "BrandSeal" } do
+			if (EagleGoods.find(key) :: any).onSale then
+				EagleShop.opens(key, function()
+					return true
+				end)
+			end
+		end
+		EagleShop.start()
+
+		local player = { Name = "Buyer", UserId = 5 }
+		local taken = 0
+		EagleShop.offer(player :: any, "Brand Roll", 100, function()
+			taken += 1
+			return true
+		end)
+		local popup = opened.PurchaseConfirm
+		expect.equal(keysOf(popup), "after,eagles,item,robux,token")
+		expect.equal(popup.after, 400)
+		expect.equal(popup.robux, 99)
+		expect.falsy(handlers["PurchaseConfirm.Yes"](player, { token = "another" }))
+		expect.equal(taken, 0)
+		expect.truthy(handlers["PurchaseConfirm.Yes"](player, { token = popup.token }))
+		expect.falsy(handlers["PurchaseConfirm.Yes"](player, { token = popup.token }))
+		expect.equal(taken, 1)
+	end)
+
 	-- Dashboard reasons ----------------------------------------------------------------
 
 	t.test("Eagles' reasons are named on the Economy dashboard in Eagles", function()

@@ -222,6 +222,7 @@ end
 local module = {}
 module.list = Brands
 module.pool = pool
+module.RARITIES = table.freeze(RARITIES) -- rarest last
 
 -- The order the Legendary test panel lists them in (Client LegendaryTester).
 module.ORDER = { "DustDevil", "Deadeye" }

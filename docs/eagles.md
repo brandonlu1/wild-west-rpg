@@ -67,13 +67,14 @@ load.
   can't yield, so a double-sent Yes spends once. A delivery that fails gets
   its exact Eagles back.
 - **A paid random item shows its odds** in its name in the Store list, and on
-  the Brand roll screen, where it is bought.
+  the Brand roll screen and confirm popup, where it is bought.
 - **Items bought on their own screen** (Brand rolls, the Seal): Buy opens
-  that screen, and its system charges there.
+  that screen, and its system asks in the same confirm popup
+  (`EagleShop.offer`) before it charges.
 - **Adding an item:** a row in `Tables/EagleShop`, then in its system's
   `init`: `services.EagleShop.sells(key, { canBuy = fn, grant = fn })`
-  (neither may yield), or `{ screen = fn }` for one bought on its own screen,
-  and `onSale = true`. EagleShop refuses to start if an on-sale row has no
+  (neither may yield), or `services.EagleShop.opens(key, fn)` for one bought
+  on its own screen, and `onSale = true`. EagleShop refuses to start if an on-sale row has no
   effect or a row not on sale has one.
 
 ## XP boosts

@@ -99,7 +99,7 @@ local function carried(player: Player): (string?, boolean)
 	if picked then
 		return picked, save ~= nil and save.owned[picked] ~= nil
 	end
-	local own = save and Owned.carried(save, openSlots(player))
+	local own = OwnedBrands.current(player)
 	if own then
 		return own, true
 	end

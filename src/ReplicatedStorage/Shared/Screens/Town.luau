@@ -381,8 +381,8 @@ return {
 			note("Where paid random items are restricted, rolls use only Eagles earned in play (PolicyService)."),
 		},
 		actions = {
-			act("BrandRoll.Roll", "Roll (100)", nil, "Roll a Brand for 100 Eagles?"),
-			act("BrandRoll.Roll10", "Roll x10 (1,000)", nil, "Roll ten Brands for 1,000 Eagles?"),
+			act("BrandRoll.Roll", "Roll (100)"),
+			act("BrandRoll.Roll10", "Roll x10 (1,000)"),
 			act("BrandRoll.UseToken", "Use a token"),
 			act("BrandRoll.Reroll", "Starsteel reroll"),
 		},
@@ -409,7 +409,7 @@ return {
 		blocks = {
 			stat("eagles", "Your Eagles"),
 			list("epics", "Epic Brands", { "name", "effect" }, {
-				act("BrandSeal.Buy", "Seal it", { brand = S }, "Take this Epic Brand for 1,300 Eagles?"),
+				act("BrandSeal.Buy", "Seal it", { brand = S }),
 			}),
 		},
 		sample = { eagles = 85, epics = { { brand = "DustDevil", name = "Dust Devil", effect = "A whirlwind that throws foes" } } },

@@ -150,6 +150,10 @@ chance still 2%. A Legendary takes 31.8 rolls on average. The screen shows the
 *next* roll's odds, so before a guaranteed one it shows that roll's (Epic 98,
 Legendary 2; or Legendary 100).
 
+Both Eagle buys (rolls and the Seal) ask first in the shop's confirm popup:
+price, Robux cost, Eagles left after, and for a single roll that roll's own
+odds. A popup whose odds went stale (a token used meanwhile) is refused.
+
 | Button | Pays |
 | --- | --- |
 | Roll, Roll x10 | 100, 1,000 Eagles; where paid random items are restricted, earned Eagles only |
@@ -157,7 +161,7 @@ Legendary 2; or Legendary 100).
 | Starsteel reroll | 5 Starsteel Shards from the bag (boss drops; same odds and pity) |
 | Brand Seal (Store, then the Seal screen) | 1,300 Eagles, any of them: a chosen Epic the player doesn't own, no chance involved |
 
-**One press is one step** that can't yield: check, draw, pay, then write the
+**A roll is one step** that can't yield: check, draw, pay, then write the
 counters and Brands. Eagles, Brands, counters and the bag are one save
 profile, so a player who leaves mid-roll, or a server that stops, keeps all of
 it or none. A second press within a second is refused.
@@ -165,7 +169,7 @@ it or none. A second press within a second is refused.
 **Analytics** (custom events): `BrandRollCommon`, `BrandRollRare`,
 `BrandRollEpic`, `BrandRollLegendary` (value: how many), `BrandPityEpic`,
 `BrandPityLegendary`, `BrandLegendaryAfter` (value: rolls since the last one),
-`BrandRollReturned`, `BrandToken`, `BrandReroll`, `BrandSeal`. Eagles spent
+`BrandRollReturned` (value: how many), `BrandToken`, `BrandReroll`, `BrandSeal`. Eagles spent
 reach the Economy dashboard like any other shop purchase.
 
 ## Deadeye

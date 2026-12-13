@@ -36,6 +36,7 @@
 
 local BrandRolls = require(script.Parent.Parent.Tables.BrandRolls)
 local Brands = require(script.Parent.Parent.Tables.Brands)
+local Whole = require(script.Parent.Parent.Util.Whole)
 local Mastery = require(script.Parent.Mastery)
 
 export type State = { rolls: number, sinceLegendary: number, tokens: number }
@@ -54,8 +55,8 @@ export type Result = {
 
 local Rolls = {}
 
--- Rarest last: the order odds are listed and picked in.
-Rolls.RARITIES = table.freeze({ "Common", "Rare", "Epic", "Legendary" })
+-- The order odds are listed and picked in.
+Rolls.RARITIES = Brands.RARITIES
 
 local usualPercent: { [string]: number } = {}
 do
@@ -90,10 +91,6 @@ function Rolls.fresh(): State
 	return { rolls = 0, sinceLegendary = 0, tokens = 0 }
 end
 
-local function isCount(value: any): boolean
-	return type(value) == "number" and value >= 0 and value < math.huge and value % 1 == 0
-end
-
 function Rolls.repair(raw: any): (State, { string })
 	local fixes: { string } = {}
 	local state = Rolls.fresh()
@@ -101,18 +98,15 @@ function Rolls.repair(raw: any): (State, { string })
 		table.insert(fixes, "no rolls section: started fresh")
 		return state, fixes
 	end
-	for name in state :: any do
+	-- A count too high since a Legendary clamps to "one is next", so it stays due.
+	local most = { rolls = Whole.MAX, sinceLegendary = BrandRolls.legendaryBy - 1, tokens = Whole.MAX }
+	for name, high in most do
 		local value = raw[name]
-		if isCount(value) then
-			(state :: any)[name] = value
-		elseif value ~= nil then
-			table.insert(fixes, `{name} was {tostring(value)}: set to 0`)
+		local kept = Whole.of(value, 0, high)
+		if value ~= nil and value ~= kept then
+			table.insert(fixes, `{name} was {tostring(value)}: set to {kept}`)
 		end
-	end
-	-- Too high a count still means the Legendary is due, so it stays due.
-	if state.sinceLegendary >= BrandRolls.legendaryBy then
-		table.insert(fixes, `sinceLegendary was {state.sinceLegendary}: a Legendary is next`)
-		state.sinceLegendary = BrandRolls.legendaryBy - 1
+		(state :: any)[name] = kept
 	end
 	return state, fixes
 end

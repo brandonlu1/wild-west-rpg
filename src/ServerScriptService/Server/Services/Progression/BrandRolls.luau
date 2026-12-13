@@ -17,10 +17,12 @@
 	Workspace the boolean attribute "DevBrandRolls" to try rolls while shut
 	(rolls only: the Seal's screen opens from its Store row, listed once on sale).
 
-	One press (one roll, or ten) is one step that can't yield: check, draw,
-	pay, then write the counters and Brands to the same save profile. A player
-	who leaves, or a server that stops, keeps all of it or none. Where paid
-	random items are restricted, Eagle rolls spend earned Eagles only (Eagles).
+	Eagles (rolls and the Seal) are confirmed first in the shop's popup, with
+	their Robux cost. One roll, or ten, is then one step that can't yield:
+	check, draw, pay, write the counters and Brands to the same save profile.
+	A player who leaves, or a server that stops, keeps all of it or none. Where
+	paid random items are restricted, Eagle rolls spend earned Eagles only
+	(Eagles).
 
 	  BrandRolls.isOpen()                    -> boolean
 	  BrandRolls.grantTokens(player, count)  -> ok, error?   roll tokens (boss drops)
@@ -33,6 +35,7 @@ local Workspace = game:GetService("Workspace")
 
 local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local EagleGoods = require(ReplicatedStorage.Shared.Economy.EagleGoods)
+local EagleShopTable = require(ReplicatedStorage.Shared.Tables.EagleShop)
 local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 local Rolls = require(ReplicatedStorage.Shared.Brands.Rolls)
 local Table = require(ReplicatedStorage.Shared.Tables.BrandRolls)
@@ -60,6 +63,7 @@ local MESSAGES: { [string]: string } = {
 type Way = {
 	rolls: number,
 	event: string?,
+	item: EagleShopTable.Item?, -- paid in Eagles: its shop row
 	check: (Player, Rolls.State) -> (boolean, string?),
 	take: (Player, Rolls.State, number) -> (boolean, string?),
 }
@@ -80,6 +84,7 @@ local function eagleWay(itemKey: string, rolls: number): Way
 	local item = assert(EagleGoods.find(itemKey), `BrandRolls: no '{itemKey}' in Tables.EagleShop`)
 	return {
 		rolls = rolls,
+		item = item,
 		check = function(player)
 			local ok, err = services.Eagles.canAfford(player, item.eagles, item.random)
 			return ok, say(err)
@@ -200,14 +205,6 @@ local function openSealScreen(player: Player): (boolean, string?)
 	return true, nil
 end
 
-local function refresh(player: Player)
-	local state, owned = loaded(player)
-	if state and owned then
-		services.UiBridge.set(player, "BrandRoll", rollData(player, state, owned))
-		services.UiBridge.set(player, "BrandSeal", sealData(player, owned))
-	end
-end
-
 -- The reveal -----------------------------------------------------------------------
 
 local function outranks(a: Rolls.Result, b: Rolls.Result): boolean
@@ -249,6 +246,10 @@ local function summary(results: { Rolls.Result }): string
 	return `{#results} rolls. {table.concat(parts, "; ")}`
 end
 
+local function showReveal(player: Player, name: string, rarity: string, note: string)
+	services.UiBridge.open(player, "BrandReveal", { text = string.upper(name), sub = `{rarity} Brand: {note}` })
+end
+
 -- The title card names the best of them; a set of ten also gets a line about the rest.
 local function reveal(player: Player, results: { Rolls.Result })
 	local best = results[1]
@@ -257,10 +258,7 @@ local function reveal(player: Player, results: { Rolls.Result })
 			best = result
 		end
 	end
-	services.UiBridge.open(player, "BrandReveal", {
-		text = string.upper(best.name),
-		sub = `{best.rarity} Brand: {outcome(best)}`,
-	})
+	showReveal(player, best.name, best.rarity, outcome(best))
 	if #results > 1 then
 		services.UiBridge.toast(player, summary(results), "good")
 	end
@@ -270,6 +268,7 @@ end
 
 local function tally(player: Player, results: { Rolls.Result }, way: Way, paid: number)
 	local counts: { [string]: number } = {}
+	local returned = 0
 	for _, result in results do
 		counts[result.rarity] = (counts[result.rarity] or 0) + 1
 		if result.pity then
@@ -279,11 +278,14 @@ local function tally(player: Player, results: { Rolls.Result }, way: Way, paid: 
 			services.Metrics.custom(player, "BrandLegendaryAfter", result.waited)
 		end
 		if result.returned then
-			services.Metrics.custom(player, "BrandRollReturned")
+			returned += 1
 		end
 	end
 	for rarity, count in counts do
 		services.Metrics.custom(player, `BrandRoll{rarity}`, count)
+	end
+	if returned > 0 then
+		services.Metrics.custom(player, "BrandRollReturned", returned)
 	end
 	if way.event and paid > 0 then
 		services.Metrics.custom(player, way.event)
@@ -304,20 +306,29 @@ local function commit(player: Player, state: Rolls.State, after: Rolls.State, re
 	services.Saves.dirty(player)
 end
 
-local function roll(player: Player, way: Way): (boolean, string?)
+-- What must hold before rolls are offered, and again before they're drawn.
+local function check(player: Player, way: Way): (Rolls.State?, Rolls.OwnedXp?, string?)
 	if not BrandRolls.isOpen() then
-		return false, CLOSED
+		return nil, nil, CLOSED
 	end
 	local state, owned = loaded(player)
 	if state == nil or owned == nil then
-		return false, NOT_LOADED
+		return nil, nil, NOT_LOADED
 	end
+	local ok, refusal = way.check(player, state)
+	if not ok then
+		return nil, nil, refusal
+	end
+	return state, owned, nil
+end
+
+local function roll(player: Player, way: Way): (boolean, string?)
 	local now = os.clock()
 	if now - (lastRoll[player] or -math.huge) < ROLL_GAP_SECONDS then
 		return false, "One roll at a time."
 	end
-	local ok, refusal = way.check(player, state)
-	if not ok then
+	local state, owned, refusal = check(player, way)
+	if state == nil or owned == nil then
 		return false, refusal
 	end
 	local results, after = Rolls.draw(state, owned, way.rolls, random)
@@ -328,6 +339,7 @@ local function roll(player: Player, way: Way): (boolean, string?)
 		end
 	end
 	if paid > 0 then
+		local ok
 		ok, refusal = way.take(player, state, paid)
 		if not ok then
 			return false, refusal
@@ -337,25 +349,75 @@ local function roll(player: Player, way: Way): (boolean, string?)
 	commit(player, state, after, results)
 	tally(player, results, way, paid)
 	reveal(player, results)
-	refresh(player)
+	local _, ownedNow = loaded(player)
+	services.UiBridge.set(player, "BrandRoll", rollData(player, state, assert(ownedNow)))
+	return true, nil
+end
+
+-- The popup's name for what is bought; a single roll carries that roll's own odds.
+local function offerLabel(item: EagleShopTable.Item, rolls: number, state: Rolls.State): string
+	if rolls > 1 then
+		return EagleGoods.label(item)
+	end
+	local odds = {}
+	for _, row in Rolls.odds(state) do
+		if row.percent > 0 then
+			table.insert(odds, { outcome = row.rarity, percent = row.percent })
+		end
+	end
+	local shown = table.clone(item)
+	shown.odds = odds
+	return EagleGoods.label(shown)
+end
+
+-- A press on the roll screen: tokens and shards roll at once, Eagles ask first.
+local function press(player: Player, way: Way): (boolean, string?)
+	local item = way.item
+	if item == nil then
+		return roll(player, way)
+	end
+	local state, _, refusal = check(player, way)
+	if state == nil then
+		return false, refusal
+	end
+	local offeredAt = state.rolls
+	services.EagleShop.offer(player, offerLabel(item, way.rolls, state), item.eagles, function()
+		-- A token or reroll since would have changed the odds the popup shows.
+		if state.rolls ~= offeredAt then
+			return false, "Your odds have changed. Press Roll again."
+		end
+		return roll(player, way)
+	end)
 	return true, nil
 end
 
 -- The Seal: the path that isn't random, so any Eagles buy it.
-local function seal(player: Player, key: any): (boolean, string?)
+local function sealable(player: Player, key: any): (Brands.Entry?, string?)
 	if not BrandRolls.isOpen() then
-		return false, CLOSED
+		return nil, CLOSED
 	end
 	local _, owned = loaded(player)
 	if owned == nil then
-		return false, NOT_LOADED
+		return nil, NOT_LOADED
 	end
 	local entry = Brands.entry(key)
 	if entry == nil or entry.rarity ~= SEALABLE then
-		return false, `The Brand Seal takes an {SEALABLE} Brand.`
+		return nil, `The Brand Seal takes an {SEALABLE} Brand.`
 	end
 	if owned[entry.key] ~= nil then
-		return false, "You already own that Brand."
+		return nil, "You already own that Brand."
+	end
+	local ok, err = services.Eagles.canAfford(player, sealItem.eagles, sealItem.random)
+	if not ok then
+		return nil, say(err)
+	end
+	return entry, nil
+end
+
+local function seal(player: Player, key: string): (boolean, string?)
+	local entry, refusal = sealable(player, key)
+	if entry == nil then
+		return false, refusal
 	end
 	local split, err = services.Eagles.charge(player, sealItem.eagles, Flows.buy(sealItem.key), sealItem.random)
 	if split == nil then
@@ -363,8 +425,21 @@ local function seal(player: Player, key: any): (boolean, string?)
 	end
 	assert(services.OwnedBrands.grant(player, entry.key))
 	services.Metrics.custom(player, "BrandSeal")
-	services.UiBridge.open(player, "BrandReveal", { text = string.upper(entry.name), sub = `{entry.rarity} Brand: sealed` })
-	refresh(player)
+	showReveal(player, entry.name, entry.rarity, "sealed")
+	local _, owned = loaded(player)
+	services.UiBridge.set(player, "BrandSeal", sealData(player, assert(owned)))
+	return true, nil
+end
+
+local function offerSeal(player: Player, key: any): (boolean, string?)
+	local entry, refusal = sealable(player, key)
+	if entry == nil then
+		return false, refusal
+	end
+	local brand = entry.key
+	services.EagleShop.offer(player, `{sealItem.name}: {entry.name}`, sealItem.eagles, function()
+		return seal(player, brand)
+	end)
 	return true, nil
 end
 
@@ -400,9 +475,9 @@ function BrandRolls.init(registry)
 	end)
 	-- The shop rows are on sale exactly when the table says open (EagleShop checks).
 	if Table.open then
-		services.EagleShop.sells("BrandRoll", { screen = openRollScreen })
-		services.EagleShop.sells("BrandRoll10", { screen = openRollScreen })
-		services.EagleShop.sells("BrandSeal", { screen = openSealScreen })
+		services.EagleShop.opens("BrandRoll", openRollScreen)
+		services.EagleShop.opens("BrandRoll10", openRollScreen)
+		services.EagleShop.opens("BrandSeal", openSealScreen)
 	end
 end
 
@@ -410,11 +485,11 @@ function BrandRolls.start()
 	services.UiBridge.on("Store.OpenBrandRoll", openRollScreen)
 	for intent, way in WAYS do
 		services.UiBridge.on(intent, function(player)
-			return roll(player, way)
+			return press(player, way)
 		end)
 	end
 	services.UiBridge.on("BrandSeal.Buy", function(player, payload)
-		return seal(player, payload.brand)
+		return offerSeal(player, payload.brand)
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		lastRoll[player] = nil
