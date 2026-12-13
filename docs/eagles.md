@@ -84,8 +84,8 @@ XpScale, rounded once: `1 + tonic 1 + pass 1 + round 0.25`.
 
 - **XP Tonic:** an hour of play, stacking to 10 hours; the time left is saved
   and only runs while the player is in the game.
-- **2x XP pass:** `XpBoosts.setPass(player, owned)`; the pass comes with the
-  launch passes (T45).
+- **2x XP pass:** the `DoubleXp` pass ([robux](robux.md)); Purchases calls
+  `XpBoosts.setPass(player, owned)`.
 - **Round on the House:** the buyer must stand in a saloon
   (`Tables/TownGrid.floorAt`); everyone there gets 15 minutes of real time,
   this session only. A second round starts the time again; rounds don't

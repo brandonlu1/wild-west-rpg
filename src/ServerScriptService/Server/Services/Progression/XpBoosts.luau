@@ -13,8 +13,7 @@
 	  tonic  play time, not real time: the save section "boosts" keeps the
 	         seconds left, which only run down while the player is in the game
 	         (written every TICK_SECONDS, on buying and on leaving)
-	  pass   while the 2x XP pass is owned (setPass; the pass itself comes
-	         with the launch passes)
+	  pass   while the 2x XP pass is owned (setPass, from Purchases)
 	  round  real time, for everyone standing in the buyer's saloon
 	         (Tables.Boosts.SALOONS, floors in Tables.TownGrid); this session
 	         only, and a second round starts the time again
@@ -60,6 +59,16 @@ local pushing: { [Player]: boolean } = {}
 
 local function secondsLeft(endsAt: number): number
 	return math.max(0, endsAt - os.clock())
+end
+
+-- The player's session, made on first need: the save or a pass can land before PlayerAdded reaches us.
+local function sessionOf(player: Player): Session
+	local session = sessions[player]
+	if session == nil then
+		session = { loaded = false, tonicEndsAt = 0, roundEndsAt = 0, pass = false, showing = false }
+		sessions[player] = session
+	end
+	return session
 end
 
 local function stateOf(session: Session): Boosts.State
@@ -204,24 +213,17 @@ function XpBoosts.roundFrom(buyer: Player): (boolean, string?)
 end
 
 function XpBoosts.setPass(player: Player, owned: boolean)
-	local session = sessions[player]
-	if session and session.pass ~= owned then
+	if player.Parent == nil then
+		return
+	end
+	local session = sessionOf(player)
+	if session.pass ~= owned then
 		session.pass = owned
 		showSoon(player)
 	end
 end
 
 -- Lifecycle ------------------------------------------------------------------------
-
--- The player's session, made on first need: the save can load before PlayerAdded reaches us.
-local function sessionOf(player: Player): Session
-	local session = sessions[player]
-	if session == nil then
-		session = { loaded = false, tonicEndsAt = 0, roundEndsAt = 0, pass = false, showing = false }
-		sessions[player] = session
-	end
-	return session
-end
 
 local function onLoaded(player: Player, save: any)
 	local saved, fixes = Boosts.repair(save[SECTION])

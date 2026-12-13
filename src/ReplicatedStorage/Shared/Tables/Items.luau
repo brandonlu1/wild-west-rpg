@@ -158,6 +158,22 @@ local Items: { [string]: Item } = {
 		rarity = "Rare",
 		tradeable = false,
 	},
+	FrontierHat = { -- the Starter Pack's outfit (Tables.StarterPack)
+		name = "Frontier Hat",
+		kind = "Cosmetic",
+		slot = "Hat",
+		look = "FrontierHat",
+		rarity = "Rare",
+		tradeable = false,
+	},
+	FrontierBoots = {
+		name = "Frontier Boots",
+		kind = "Cosmetic",
+		slot = "Boots",
+		look = "FrontierBoots",
+		rarity = "Rare",
+		tradeable = false,
+	},
 
 	-- Bags: worn in the Bag slot, each adds `space` bag slots. Sold at the
 	-- General Store (Tables.Vendors) and, once its recipes exist, crafted at

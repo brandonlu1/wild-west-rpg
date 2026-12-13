@@ -11,6 +11,12 @@
 	            re-sends a receipt it never heard was granted
 	  passes    passKey -> true: owned at the last check that worked (the
 	            fallback when Roblox can't be asked)
+	  gifted    passKey -> true: a friend gave it to them; owned for good
+	  credits   passKey -> { count, level? }: gifts they bought and haven't sent,
+	            with the lowest price level they paid at (Economy.Gifting)
+
+	Receipts.addCredit(book, pass, level?), .credit(book, pass) -> count, level?,
+	.takeCredit(book, pass) -> taken?
 
 	Receipts.process(book, purchaseId, product?, now, grant) -> outcome, why?
 	  grant(product) -> ok, error?, retry?   the product's effect; must not
@@ -29,7 +35,13 @@ local Whole = require(script.Parent.Parent.Util.Whole)
 local Receipts = {}
 
 export type Receipt = { product: string, at: number, refused: string?, failed: string? }
-export type Book = { receipts: { [string]: Receipt }, passes: { [string]: boolean } }
+export type Credit = { count: number, level: number? }
+export type Book = {
+	receipts: { [string]: Receipt },
+	passes: { [string]: boolean },
+	gifted: { [string]: boolean },
+	credits: { [string]: Credit },
+}
 export type Outcome = "duplicate" | "granted" | "refused" | "failed" | "retry"
 
 local RECEIPTS_KEPT = 200
@@ -37,7 +49,39 @@ local RECEIPTS_KEPT = 200
 Receipts.RECEIPTS_KEPT = RECEIPTS_KEPT
 
 function Receipts.new(): Book
-	return { receipts = {}, passes = {} }
+	return { receipts = {}, passes = {}, gifted = {}, credits = {} }
+end
+
+function Receipts.addCredit(book: Book, pass: string, level: number?)
+	local credit = book.credits[pass]
+	if credit == nil then
+		book.credits[pass] = { count = 1, level = level }
+		return
+	end
+	credit.count += 1
+	if level then
+		credit.level = math.min(credit.level or level, level)
+	end
+end
+
+function Receipts.credit(book: Book, pass: string): (number, number?)
+	local credit = book.credits[pass]
+	if credit == nil then
+		return 0, nil
+	end
+	return credit.count, credit.level
+end
+
+function Receipts.takeCredit(book: Book, pass: string): boolean
+	local credit = book.credits[pass]
+	if credit == nil then
+		return false
+	end
+	credit.count -= 1
+	if credit.count <= 0 then
+		book.credits[pass] = nil
+	end
+	return true
 end
 
 -- Records a receipt; past RECEIPTS_KEPT the oldest other one goes.
@@ -105,9 +149,20 @@ function Receipts.repair(raw: any): (Book, { string })
 			table.insert(fixes, `receipt {tostring(purchaseId)}: dropped`)
 		end
 	end
-	for pass, owned in if type(raw.passes) == "table" then raw.passes else {} do
-		if type(pass) == "string" and owned == true then
-			book.passes[pass] = true
+	for _, field in { "passes", "gifted" } do
+		for pass, owned in if type(raw[field]) == "table" then raw[field] else {} do
+			if type(pass) == "string" and owned == true then
+				(book :: any)[field][pass] = true
+			end
+		end
+	end
+	for pass, credit in if type(raw.credits) == "table" then raw.credits else {} do
+		local count = type(credit) == "table" and Whole.of(credit.count, 0, Whole.MAX)
+		if type(pass) == "string" and count and count > 0 then
+			local level = Whole.of(credit.level, 0, Whole.MAX)
+			book.credits[pass] = { count = count, level = if level > 0 then level else nil }
+		else
+			table.insert(fixes, `gift {tostring(pass)}: dropped`)
 		end
 	end
 	return book, fixes

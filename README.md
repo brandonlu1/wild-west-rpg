@@ -64,7 +64,7 @@ change a system, update its doc in the same commit.
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, ServerHealth (server samples for analytics), Saves, CrossServer, ArtService (effect meshes), AttributeWatch (characters under Roblox's 64 synced attributes); Cloud: PlayerStore |
 | Experience, levels and Renown (design p4; see [Experience and levels](docs/experience.md)) | Hud (the level line) | UiPush | Progression/Experience; kill credit in Entities |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
-| Tools in the hands (see [Tools](docs/tools.md)) | ToolController (the hotbar's tool slot, props, lantern light, spyglass), MiningController | ToolRequest, MiningSwing | World/Tools, World/Mining; rules in Shared/Tools |
+| Tools in the hands (see [Tools](docs/tools.md)) | ToolController (the hotbar's tool slot, props, lantern light, spyglass), PlacedToolPrompts, MiningController | ToolRequest, MiningSwing | World/Tools, World/Camps, World/BearTraps, World/Mining; rules in Shared/Tools |
 | HUD, menus and screens (placeholders for every surface in the design doc; see [UI](docs/ui.md)) | ScreenController (Satchel hub, screens, popups, toasts, title cards, world labels); the surface list is Shared/Screens | UiIntents, UiPush | UiBridge (the door every backend claims its buttons through) |
 
 ## How a service is written

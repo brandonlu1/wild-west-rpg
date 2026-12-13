@@ -17,7 +17,7 @@
 	  quest:<id>      Quest              the quest id
 	  story:<fact>    Quest              the story milestone's fact (Eagles)
 	  earn:<source>   Gameplay           a Tables.Eagles.earnings source (Eagles)
-	  pack:<key>      IAP                the Eagle pack bought with Robux
+	  pack:<key>      IAP                the Eagle pack (or Starter Pack) bought with Robux
 	  buy:<what>      Shop               what was bought
 	  sell:<key>      Sell               the item sold
 	  refund          Shop               Refund (a purchase that couldn't be delivered)
