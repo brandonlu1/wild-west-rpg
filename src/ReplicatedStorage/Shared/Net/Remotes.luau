@@ -102,6 +102,14 @@ local Remotes: { [string]: Spec } = {
 		note = "(vein Model, good boolean) one timed swing at an ore vein; the server checks reach, pace and the vein, counts good swings and pays out the ore",
 	},
 
+	-- Tools (Services/World/Tools, Controllers/ToolController)
+	ToolRequest = {
+		kind = "Event",
+		from = "client",
+		perMinute = 120,
+		note = "(op) the hotbar's tool key: 'hold' takes out the tool worn in the Tool slot, 'stow' puts away what is in the hands, 'use' uses the worn tool from the slot (a tonic drunk); the server checks each and sets the character's Tool and ToolAt",
+	},
+
 	-- Screens (placeholder UI for every surface in Shared/Screens; UiBridge on the server)
 	UiIntents = {
 		kind = "Event",

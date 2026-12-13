@@ -214,6 +214,12 @@ ground. Only one: its cooldown runs from its own start (`RollChained`). A roll
 the cooldown already allows is an ordinary one and can be chained. No invincibility yet. E is also Roblox's default interact key
 (ProximityPrompt), so prompts will need another key once NPCs have them.
 
+Tools (T43): key T, gamepad d-pad down, or the hotbar's tool slot is the
+`Tool` input. ToolController reads its presses; the simulation never does.
+A tool in the hands (character attributes `Tool`, `ToolAt`, written by the
+server) comes out only while neither gun is out, and drawing a gun puts it
+away. See [Tools](tools.md).
+
 Bare hands or pistols, the hotbar way Roblox anime RPGs do it (Blox Fruits,
 Type Soul): everyone spawns bare-handed with a pistol in each hip holster on a
 gun belt. Key 1, gamepad d-pad up, or the PISTOLS slot at the bottom of the

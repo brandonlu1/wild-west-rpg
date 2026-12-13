@@ -579,6 +579,10 @@ Config.Input = {
 		-- The first weapon ability (2026-12-01). Z, as in Roblox anime games'
 		-- Z/X/C ability keys; the other abilities can take X and C.
 		Burst = { keyboard = Enum.KeyCode.Z, gamepad = Enum.KeyCode.DPadLeft }, -- d-pad right is the WeaponStand prompt
+		-- The tool in the hands (T43; ToolController, hotbar slot 7). D-pad
+		-- down is shared with the horses' Ride prompt, which shows only beside
+		-- a horse (the director's pick, 2026-12-12). Not read by the simulation.
+		Tool = { keyboard = Enum.KeyCode.T, gamepad = Enum.KeyCode.DPadDown },
 	},
 }
 

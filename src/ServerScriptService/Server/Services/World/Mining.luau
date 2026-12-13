@@ -10,10 +10,12 @@
 	ray from the chamber's middle meets the terrain, standing out of it. Plain
 	parts until the OreVein art (art/rocks/Mountains.glb) is uploaded. A vein
 	(tag OreVein) carries Ore (its Items id), Hits, and a ProximityPrompt.
-	Swings: the prompt opens the timing bar on the swinger's device
-	(MiningController), which sends MiningSwing (vein, good) per swing. The
-	server checks reach, pace (one swing per SWING_SECONDS) and that the vein
-	is whole; the swinger's good hits (Shared/Progression/MiningSkills, fewer
+	Swings: the prompt takes the pick out of the bag (Tools.takeOut, which
+	says why not: no pick, a gun out) and, once it is in the hands, opens the
+	timing bar on the swinger's device (MiningController), which sends
+	MiningSwing (vein, good) per swing. The server checks the pick is in the
+	hands, reach, pace (one swing per SWING_SECONDS) and that the vein is
+	whole; the swinger's good hits (Shared/Progression/MiningSkills, fewer
 	with Hard Rock) break it and the ore goes into the bag
 	(Inventory.grant; a full bag keeps it in overflow) with a kill's worth of
 	XP (Experience.award "mining", design p4) and Mining XP (Professions). A broken vein hides,
@@ -29,7 +31,7 @@
 	no veins and a warning says why.
 
 	Architecture: the world (server side).
-	Flow: prompt -> MiningController -> MiningSwing -> Mining -> Inventory, Experience, Professions
+	Flow: prompt -> Tools (the pick out) -> MiningController -> MiningSwing -> Mining -> Inventory, Experience, Professions
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -40,11 +42,12 @@ local Workspace = game:GetService("Workspace")
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local MiningSkills = require(ReplicatedStorage.Shared.Progression.MiningSkills)
 local Net = require(ReplicatedStorage.Shared.Net)
+local ToolRules = require(ReplicatedStorage.Shared.Tools.Rules)
 local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 
 local Mining = {}
 
-Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions", "Skills" }
+Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions", "Skills", "Tools" }
 
 local TAG = "OreVein"
 local SWING_SECONDS = 0.75 -- the fastest anyone may swing; the pick's hit lands 0.6 s into its clip
@@ -123,6 +126,9 @@ local function buildVein(ore: string, frame: CFrame, parent: Instance): Vein
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
+	prompt.Triggered:Connect(function(player: Player)
+		services.Tools.takeOut(player, ToolRules.PICK)
+	end)
 	prompt.Parent = rock
 	model:SetAttribute("Ore", ore)
 	model:SetAttribute("Hits", 0)
@@ -197,6 +203,9 @@ local function onSwing(player: Player, model: any, good: any)
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if root == nil or humanoid == nil or humanoid.Health <= 0 or (root.Position - vein.parts[1].Position).Magnitude > REACH then
+		return
+	end
+	if services.Tools.inHand(player) ~= ToolRules.PICK then
 		return
 	end
 	local now = os.clock()
