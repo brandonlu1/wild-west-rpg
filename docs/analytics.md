@@ -87,6 +87,9 @@ its entries); packet headers, compression and Roblox's own replication (parts,
 properties, physics) aren't in it. Read it as a trend: if players are
 suddenly sent far more, something new is chatty (the total isn't split by remote).
 
+**Brand rolls** (T44): 11 more custom event names for rolls, pity and the
+Brand Seal, listed in [brands](brands.md).
+
 **Live settings** (`Tables/LiveSettings`; set them under Configs on the
 dashboard, keys exactly as here). The default is today's behaviour and is used
 while the config is unset, unreachable or holds a wrong or out-of-range value

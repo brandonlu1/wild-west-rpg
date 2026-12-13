@@ -21,7 +21,7 @@ change a system, update its doc in the same commit.
 | [docs/movement.md](docs/movement.md) | Walking, running, rolls, dashes, equipping, aiming and the long guns |
 | [docs/shots-and-hits.md](docs/shots-and-hits.md) | Projectiles, hit checks, damage, ammo and reloads |
 | [docs/armor-and-status.md](docs/armor-and-status.md) | DamageChain, armor, stun, slow and the other status effects |
-| [docs/brands.md](docs/brands.md) | The Q ultimates, Deadeye included |
+| [docs/brands.md](docs/brands.md) | The Q ultimates, Deadeye included; Brand rolls and the Brand Seal |
 | [docs/ui.md](docs/ui.md) | The UI kit (Client/Ui), screens, popups and the placeholder surfaces |
 | [docs/saves.md](docs/saves.md) | Saves service and PlayerStore: what is saved and when |
 | [docs/experience.md](docs/experience.md) | XP, levels, Renown, kill credit; how the unit tests run |

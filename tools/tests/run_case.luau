@@ -107,6 +107,13 @@ local CollectionService = {
 	end,
 }
 local ProximityPromptService = { PromptTriggered = { Connect = function() end } }
+local guids = 0
+local HttpService = {
+	GenerateGUID = function()
+		guids += 1
+		return `guid-{guids}`
+	end,
+}
 local RunService = { IsStudio = function() return true end, IsServer = function() return true end, IsClient = function() return false end }
 local game = {
 	GetService = function(_, name)
@@ -120,6 +127,8 @@ local game = {
 			return CollectionService
 		elseif name == "ProximityPromptService" then
 			return ProximityPromptService
+		elseif name == "HttpService" then
+			return HttpService
 		elseif name == "RunService" then
 			return RunService -- Shared/Movement reads it at load
 		end
@@ -156,6 +165,22 @@ local Enum = setmetatable({}, {
 	end,
 })
 
+-- Lune has no Random. Unseeded only: a seeded caller mustn't quietly get other numbers.
+local Random = {
+	new = function(seed)
+		assert(seed == nil, "harness Random: seeded generators aren't stood in for")
+		return {
+			NextNumber = function(_, low, high)
+				low, high = low or 0, high or 1
+				return low + math.random() * (high - low)
+			end,
+			NextInteger = function(_, low, high)
+				return math.random(low, high)
+			end,
+		}
+	end,
+}
+
 local function req(target)
 	if type(target) == "table" and target.__path then
 		return loadModule(target.__path)
@@ -183,6 +208,7 @@ loadModule = function(path)
 		Color3 = roblox.Color3,
 		Enum = Enum,
 		task = task,
+		Random = Random,
 		warn = function(...) print("[warn]", ...) end,
 	}
 	local chunk = luau.load(fs.readFile(file), { debugName = file, environment = env })

@@ -35,6 +35,10 @@
 	  OwnedBrands.equip(player, slot, key)        -> ok, problem?          an owned, playable Brand into a slot, outside a fight
 	  OwnedBrands.swap(player)                    -> ok, problem?          the other slot onto Q, outside a fight
 	  OwnedBrands.addMastery(player, key, xp)     a Brand's hit earned mastery (BrandService)
+	  OwnedBrands.addRepeatMastery(player, key, xp) -> ok, problem?  a repeat roll's mastery
+	                                              (not use, so the 2x pass doesn't double it)
+	  OwnedBrands.ownedXp(player)                 -> { [key] = mastery xp }?  nil until loaded
+	  OwnedBrands.current(player)                 -> key?  their own Brand on Q
 	  OwnedBrands.devPick(player, key)            -> boolean               testers only: carry any playable Brand
 	  OwnedBrands.setSecondSlot(player, owned)    the Second Brand Slot pass's hook (Purchases)
 	  OwnedBrands.setMasteryBoost(player, owned)  the 2x Brand Mastery pass's hook (Purchases)
@@ -95,7 +99,7 @@ local function carried(player: Player): (string?, boolean)
 	if picked then
 		return picked, save ~= nil and save.owned[picked] ~= nil
 	end
-	local own = save and Owned.carried(save, openSlots(player))
+	local own = OwnedBrands.current(player)
 	if own then
 		return own, true
 	end
@@ -222,19 +226,50 @@ function OwnedBrands.swap(player: Player): (boolean, string?)
 	end)
 end
 
-function OwnedBrands.addMastery(player: Player, key: string, xp: number)
+-- Adds xp to a Brand they own; false when it isn't theirs or the save isn't in.
+local function gain(player: Player, key: string, xp: number): boolean
 	local save = saveOf(player)
 	if save == nil then
-		return
+		return false
 	end
-	local before, after = Owned.addXp(save, key, xp * (if boosted[player] then MASTERY_BOOST else 1))
+	local before, after = Owned.addXp(save, key, xp)
 	if before == nil then
-		return -- not theirs (a loaner, or a tester's pick they don't own)
+		return false
 	end
 	services.Saves.dirty(player)
 	if after ~= before then
 		publish(player)
 	end
+	return true
+end
+
+function OwnedBrands.addMastery(player: Player, key: string, xp: number)
+	-- A loaner or a tester's pick they don't own earns nothing, which is fine.
+	gain(player, key, xp * (if boosted[player] then MASTERY_BOOST else 1))
+end
+
+function OwnedBrands.addRepeatMastery(player: Player, key: string, xp: number): (boolean, string?)
+	if not gain(player, key, xp) then
+		return false, `{key} isn't theirs to master`
+	end
+	return true
+end
+
+function OwnedBrands.ownedXp(player: Player): { [string]: number }?
+	local save = saveOf(player)
+	if save == nil then
+		return nil
+	end
+	local xp = {}
+	for key, entry in save.owned do
+		xp[key] = entry.xp
+	end
+	return xp
+end
+
+function OwnedBrands.current(player: Player): string?
+	local save = saveOf(player)
+	return if save then Owned.carried(save, openSlots(player)) else nil
 end
 
 function OwnedBrands.devPick(player: Player, key: any): boolean
