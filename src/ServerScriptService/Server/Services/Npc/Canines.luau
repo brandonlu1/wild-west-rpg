@@ -25,13 +25,16 @@
 	Moving, every one faces the way it is going; stopped, it faces its
 	target (user 2026-12-02: they walked sideways and backwards).
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still, its bite,
+	pounce, dart or howl under way stops and a latch lets go; slowed, it runs
+	slower and bites, darts, pounces and howls less often.
+
 	Kinds, timings and points are Shared.Monsters.Canine; devices draw from
 	the same numbers (Client CanineRenderer). Players take damage through
 	DamageChain.hurtPlayer (their armor turns part); a ForceField blocks it.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -39,8 +42,12 @@ local Workspace = game:GetService("Workspace")
 local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 
 local Canines = {}
 
@@ -75,10 +82,6 @@ local TURN_RATE = 6
 local CALM = 8
 local THINK = 1 / 8
 local DOWN_FOR = 2.5
--- Ground rays start this far above a den's floor (or the point, if higher):
--- never under the ground, even where the pad's edge rises.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
 
 type Npc = {
 	kind: Canine.Kind,
@@ -112,6 +115,7 @@ type Npc = {
 	latchTick: number, -- next bite while latched
 	latchDash: any, -- the player's DashStart / RollStart as it latched (a change = broke free)
 	latchRoll: any,
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 local services
@@ -140,40 +144,15 @@ end
 
 -- The ground under `point`, for a canine whose den floor is at `floorY`.
 local function groundAt(point: Vector3, floorY: number): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	table.insert(skip, folder)
-	params.FilterDescendantsInstances = skip
-	local from = Vector3.new(point.X, math.max(point.Y, floorY) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
-	return if result then result.Position.Y else floorY
+	return NpcGround.groundAt(point, floorY, NpcGround.worldParams(services, folder))
 end
 
 local function inDen(den: string, point: Vector3, extra: number): Vector3
-	local centre = denCentre(den)
-	local radius = DENS[den].radius + extra
-	local offset = flat(point - centre)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local edge = centre + offset.Unit * radius
-	return Vector3.new(edge.X, point.Y, edge.Z)
+	return (NpcGround.clampToCircle(point, denCentre(den), DENS[den].radius + extra)) -- the point only
 end
 
 local function randomDenSpot(den: string, share: number): Vector3
-	local angle = roll:NextNumber(0, 2 * math.pi)
-	local reach = DENS[den].radius * share * math.sqrt(roll:NextNumber())
-	return denCentre(den) + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+	return NpcGround.randomInCircle(denCentre(den), DENS[den].radius * share, roll)
 end
 
 local endLatch: (npc: Npc) -> ()
@@ -187,6 +166,9 @@ local function setState(npc: Npc, state: string, now: number)
 		-- the push lets go, or it would slide on forever)
 		npc.push.Enabled = false
 		npc.skid = nil
+		npc.landing = nil
+		npc.jawsAt = nil
+		npc.model:SetAttribute("PounceTo", nil)
 	end
 	npc.state = state
 	npc.stateAt = now
@@ -207,52 +189,23 @@ end
 
 -- Players ----------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
 	services.DamageChain.hurtPlayer(player, amount)
 end
 
-local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < 6 then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
-end
+local playersNear = NpcTargets.near
 
 local function pickTarget(npc: Npc): Player?
-	local best, bestDistance = nil, math.huge
-	local centre = denCentre(npc.den)
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root == nil or flat(root.Position - centre).Magnitude > DENS[npc.den].radius + LEASH then
-			continue
-		end
-		local distance = flat(root.Position - npc.root.Position).Magnitude
-		if player == npc.target then
-			distance *= 0.8
-		end
-		if distance < npc.kind.aggro and distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({
+		from = npc.root.Position,
+		current = npc.target,
+		leashCentre = denCentre(npc.den),
+		leashRadius = DENS[npc.den].radius + LEASH,
+		aggro = npc.kind.aggro,
+	})
 end
 
 local function rallied(npc: Npc, now: number): boolean
@@ -304,7 +257,7 @@ local function thinkCoyote(npc: Npc, now: number, targetRoot: BasePart)
 	end
 	if npc.mode == "dart" then
 		if distance <= kind.biteReach and now >= npc.nextBite then
-			npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+			npc.nextBite = now + NpcStatus.cooldown(npc.model, kind.bite.done + between(BITE_GAP))
 			setState(npc, "bite", now)
 			return
 		end
@@ -318,7 +271,7 @@ local function thinkCoyote(npc: Npc, now: number, targetRoot: BasePart)
 	if now >= npc.nextDart and not packDarting(npc) then
 		setMode(npc, "dart")
 		npc.modeUntil = now + 2.5
-		npc.nextDart = now + between(DART_GAP) + 2.5
+		npc.nextDart = now + NpcStatus.cooldown(npc.model, between(DART_GAP) + 2.5)
 		moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
 		return
 	end
@@ -360,7 +313,7 @@ local function latchOn(npc: Npc, now: number, player: Player)
 	away = if away.Magnitude > 1e-3 then away.Unit else -flat(npc.root.CFrame.LookVector).Unit
 	npc.latched = player
 	npc.latchSide = root.CFrame:VectorToObjectSpace(away)
-	npc.latchTick = now + kind.latch.tick
+	npc.latchTick = now + NpcStatus.cooldown(npc.model, kind.latch.tick)
 	npc.latchDash = character:GetAttribute("DashStart")
 	npc.latchRoll = character:GetAttribute("RollStart")
 	-- Carried along by the server (anchored, out of the player's way).
@@ -413,7 +366,7 @@ end
 -- Lunge: a pounce past the target, biting at leg height.
 local function lunge(npc: Npc, now: number, targetRoot: BasePart)
 	local kind = npc.kind
-	npc.nextPounce = now + kind.pounce.done + between(POUNCE_GAP)
+	npc.nextPounce = now + NpcStatus.cooldown(npc.model, kind.pounce.done + between(POUNCE_GAP))
 	npc.nextBite = math.max(npc.nextBite, now + kind.pounce.done)
 	npc.landing = nil
 	npc.skid = nil
@@ -426,7 +379,7 @@ end
 local function backOff(npc: Npc, now: number)
 	setMode(npc, "backoff")
 	npc.modeUntil = now + BACKOFF_FOR
-	npc.nextDart = math.max(npc.nextDart, now + BACKOFF_FOR + between(ATTACK_GAP))
+	npc.nextDart = math.max(npc.nextDart, now + NpcStatus.cooldown(npc.model, BACKOFF_FOR + between(ATTACK_GAP)))
 	local targetRoot = npc.target and livingRoot(npc.target :: Player)
 	if targetRoot then
 		local away = flat(npc.root.Position - targetRoot.Position)
@@ -444,7 +397,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 	local toward = flat(targetRoot.Position - position)
 	local distance = toward.Magnitude
 	if kind.howls and now >= npc.nextHowl then
-		npc.nextHowl = now + between(HOWL_GAP)
+		npc.nextHowl = now + NpcStatus.cooldown(npc.model, between(HOWL_GAP))
 		setState(npc, "howl", now)
 		return
 	end
@@ -454,7 +407,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 	-- Darting in: bite as soon as it is in reach.
 	if npc.mode == "dart" then
 		if distance <= kind.biteReach and now >= npc.nextBite then
-			npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+			npc.nextBite = now + NpcStatus.cooldown(npc.model, kind.bite.done + between(BITE_GAP))
 			setState(npc, "bite", now)
 			return
 		end
@@ -482,7 +435,7 @@ local function thinkWolf(npc: Npc, now: number, targetRoot: BasePart)
 	if now >= npc.nextDart and not packDarting(npc) then
 		setMode(npc, "dart")
 		npc.modeUntil = now + DART_FOR
-		npc.nextDart = now + DART_FOR + between(ATTACK_GAP)
+		npc.nextDart = now + NpcStatus.cooldown(npc.model, DART_FOR + between(ATTACK_GAP))
 		moveTo(npc, now, targetRoot.Position, kind.speed * 1.15)
 		return
 	end
@@ -651,10 +604,6 @@ local function frame(npc: Npc, now: number, dt: number)
 			end
 		end
 		if t >= p.done then
-			npc.landing = nil
-			npc.skid = nil
-			npc.jawsAt = nil
-			npc.model:SetAttribute("PounceTo", nil)
 			setState(npc, "roam", now)
 			backOff(npc, now)
 		end
@@ -675,7 +624,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		local base = Canine.latchBase(root.CFrame, npc.latchSide, kind, groundAt(root.Position, denCentre(npc.den).Y))
 		npc.root.CFrame = base * CFrame.new(0, kind.rootY, 0)
 		if now >= npc.latchTick then
-			npc.latchTick = now + kind.latch.tick
+			npc.latchTick = now + NpcStatus.cooldown(npc.model, kind.latch.tick)
 			hurt(player :: Player, damageOf(npc, now, kind.latchDamage or 0))
 		end
 	elseif npc.state == "howl" then
@@ -693,6 +642,15 @@ local function frame(npc: Npc, now: number, dt: number)
 			setState(npc, "roam", now)
 		end
 	end
+end
+
+-- A stun lands: the move under way stops and no hit of it lands.
+local function interrupt(npc: Npc, now: number)
+	if npc.mode == "dart" then
+		-- (a dart left on would keep the rest of the pack waiting its turn)
+		setMode(npc, if npc.kind.style == "coyote" then "circle" else "hold")
+	end
+	setState(npc, "roam", now) -- lets go of a latch (and its Slow) and of a pounce's push
 end
 
 -- Spawning ----------------------------------------------------------------
@@ -731,48 +689,15 @@ end
 local function build(variant: string, den: string, index: number)
 	local kind = Canine.kind(variant)
 	local row = NpcTypes[kind.npcType]
-	local model = Instance.new("Model")
-	model.Name = if variant == "DireWolf" then row.name else `{row.name} {index}`
+	local hull = NpcHull.build({
+		name = if variant == "DireWolf" then row.name else `{row.name} {index}`,
+		size = kind.hull,
+		barHeight = kind.barHeight,
+		hipHeight = kind.hipHeight,
+		walkSpeed = kind.wander,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model:SetAttribute("Variant", variant)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = kind.hull
-	root.Transparency = 1
-	root.CanCollide = true
-	root.CanQuery = false
-	root.CanTouch = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	local head = Instance.new("Part") -- the health bar's anchor
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, kind.barHeight, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = kind.hipHeight
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = kind.wander
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	model.Parent = folder
 
@@ -808,6 +733,7 @@ local function build(variant: string, den: string, index: number)
 		latchTick = 0,
 		latchDash = nil,
 		latchRoll = nil,
+		status = NpcStatus.new(),
 	}
 	setMode(npc, "wander")
 	standAt(npc, randomDenSpot(den, 0.6))
@@ -889,11 +815,18 @@ function Canines.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			if now >= npc.nextThink then
-				npc.nextThink = now + THINK
-				think(npc, now)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+			if landed then
+				interrupt(npc, now)
 			end
-			frame(npc, now, dt)
+			if not stunned then
+				if now >= npc.nextThink then
+					npc.nextThink = now + THINK
+					think(npc, now)
+				end
+				frame(npc, now, dt)
+			end
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 		end
 	end)
 end

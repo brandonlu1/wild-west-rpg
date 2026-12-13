@@ -14,6 +14,24 @@ local act, list, stat, text, note, input, bar = Make.act, Make.list, Make.stat, 
 local S, N = Make.S, Make.N
 
 -- the five timing minigames share one plain shape: a progress bar and a tap
+-- a trade station: its trade's badge, points and tree; skills rows are { skill, rank, problem }
+-- where problem is why one more rank can't be learned
+local function station(id: string, title: string, trade: string, doc: string, sample: { [string]: any }): any
+	return Make.screen({
+		id = id,
+		title = title,
+		doc = doc,
+		blocks = {
+			stat("level", trade),
+			bar("xp", "xpMax", "XP"),
+			stat("points", "Points"),
+			list("skills", "Skills", { "skill", "rank" }, { act(`{id}.Learn`, "Learn", { skill = S }) }),
+		},
+		closeIntent = `{id}.Close`,
+		sample = sample,
+	})
+end
+
 local function minigame(id: string, title: string, doc: string, task: string): any
 	return Make.screen({
 		id = id,
@@ -623,6 +641,39 @@ return {
 		doc = "p4 (after launch): turn ore, starsteel and parts into gear upgrades; p5: only special starsteel rounds are crafted",
 		blocks = { list("recipes", "Recipes", { "name", "needs", "makes" }, { act("Crafting.Make", "Make", { recipe = S }) }) },
 		sample = { recipes = { { recipe = "StarsteelRounds", name = "Starsteel rounds", needs = "1 shard, 5 silver ore", makes = "12 rounds" } } },
+	}),
+	-- The trade stations (Server Stations; drawn by StationScreens, laid out in TradeLayouts).
+	station("ClaimBoard", "Claim board", "Mining", "Trade Screens Mock: Mining's tree as a mine shaft; points spend only here", {
+		trade = "mining",
+		level = 7,
+		xp = 434,
+		xpMax = 700,
+		points = 3,
+		skills = {
+			{ skill = "SureSwing", rank = 2 },
+			{ skill = "RichSeams", rank = 1 },
+			{ skill = "ProspectorsEye", rank = 0 },
+			{ skill = "PanMaster", rank = 0 },
+			{ skill = "HardRock", rank = 0, problem = "level too low" },
+			{ skill = "LuckyStrike", rank = 0, problem = "level too low" },
+			{ skill = "Blasting", rank = 0, problem = "level too low" },
+		},
+	}),
+	station("GunsmithBench", "Gunsmith's bench", "Gunsmithing", "Trade Screens Mock: Work and Skills tabs; Gunsmithing's tree as a blueprint; points spend only here", {
+		trade = "gunsmithing",
+		level = 4,
+		xp = 120,
+		xpMax = 400,
+		points = 1,
+		skills = {
+			{ skill = "GunPartsI", rank = 1 },
+			{ skill = "ThriftyBench", rank = 1 },
+			{ skill = "QuickBench", rank = 0 },
+			{ skill = "FineGuns", rank = 0, problem = "level too low" },
+			{ skill = "GunPartsII", rank = 0, problem = "level too low" },
+			{ skill = "Engraving", rank = 0, problem = "level too low" },
+			{ skill = "GunPartsIII", rank = 0, problem = "level too low" },
+		},
 	}),
 	Make.screen({
 		id = "Auction",

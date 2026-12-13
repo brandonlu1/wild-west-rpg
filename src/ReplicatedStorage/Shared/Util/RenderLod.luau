@@ -9,13 +9,16 @@
 	horse 0.25, coyote or wolf 0.2), so creatures nobody can see are posed
 	less often or not at all:
 
-	  within NEAR of the camera, any side        every frame
-	  on screen, nearer than FULL                every frame
-	  on screen, nearer than MID                 MID_RATE a second
+	  within near of the camera, any side        every frame
+	  on screen, nearer than full                every frame
+	  on screen, nearer than mid                 MID_RATE a second
 	  on screen, further                         FAR_RATE a second
-	  off screen, nearer than OFF                OFF_RATE a second
+	  off screen, nearer than off                OFF_RATE a second
 	  off screen, further                        not posed (it catches up the
 	                                             moment it can be seen)
+
+	The distances are by this device's quality tier (DISTANCES,
+	Shared.Util.Quality): a low-end device poses fewer creatures every frame.
 
 	A skipped creature keeps its last pose. When it is posed again it gets the
 	whole time since its last pose as its dt, so speeds measured from how far
@@ -40,14 +43,27 @@
 
 local Workspace = game:GetService("Workspace")
 
+local Quality = require(script.Parent.Quality)
+
 local RenderLod = {}
 
-RenderLod.NEAR = 60 -- studs from the camera: every frame, even behind it
-RenderLod.FULL = 160 -- studs: on screen and this near, every frame
-RenderLod.MID = 320 -- studs: on screen and this near, MID_RATE
+export type Distances = {
+	near: number, -- studs from the camera: every frame, even behind it
+	full: number, -- on screen and this near: every frame
+	mid: number, -- on screen and this near: MID_RATE
+	off: number, -- off screen and this near: OFF_RATE
+}
+
+local MEASURED: Distances = { near = 60, full = 160, mid = 320, off = 140 } -- 2026-12-03
+
+-- By quality tier.
+RenderLod.DISTANCES = {
+	high = MEASURED,
+	medium = MEASURED,
+	low = { near = 40, full = 100, mid = 200, off = 90 },
+} :: { low: Distances, medium: Distances, high: Distances }
 RenderLod.MID_RATE = 30 -- poses a second
-RenderLod.FAR_RATE = 10 -- poses a second, on screen further than MID
-RenderLod.OFF = 140 -- studs: off screen and this near, OFF_RATE
+RenderLod.FAR_RATE = 10 -- poses a second, on screen further than the tier's mid
 RenderLod.OFF_RATE = 6 -- poses a second
 
 local EVERY = math.huge
@@ -87,23 +103,24 @@ function RenderLod.rate(view: View, at: Vector3, radius: number): number
 	if not view.valid then
 		return EVERY
 	end
+	local distances = Quality.at(RenderLod.DISTANCES)
 	local offset = at - view.at
 	local dist = offset.Magnitude
-	if dist <= RenderLod.NEAR + radius then
+	if dist <= distances.near + radius then
 		return EVERY
 	end
 	local angle = math.acos(math.clamp(offset:Dot(view.look) / dist, -1, 1))
 	local spread = math.asin(math.min(radius / dist, 1))
 	local reach = dist - radius
 	if angle - spread <= view.half then
-		if reach <= RenderLod.FULL then
+		if reach <= distances.full then
 			return EVERY
-		elseif reach <= RenderLod.MID then
+		elseif reach <= distances.mid then
 			return RenderLod.MID_RATE
 		end
 		return RenderLod.FAR_RATE
 	end
-	if reach <= RenderLod.OFF then
+	if reach <= distances.off then
 		return RenderLod.OFF_RATE
 	end
 	return 0

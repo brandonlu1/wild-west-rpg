@@ -34,6 +34,7 @@
 ]]
 
 local C = require(script.Parent.Parent.Quests.Conditions)
+local Items = require(script.Parent.Items)
 
 export type Rewards = { xp: string?, dollars: number?, items: { { key: string, count: number } }?, facts: { string }? }
 export type Quest = {
@@ -102,13 +103,16 @@ local Quests: { list: { [string]: Quest }, DAILY_RESET_HOUR_UTC: number } = {
 			repeats = "weekly",
 			rewards = { xp = "sideQuest", dollars = 60 },
 		},
-		-- A grind: as often as you like, for ore you mined yourself.
+		-- A grind: as often as you like, for ore you mined yourself, once
+		-- the pick a vein needs is for sale to you.
 		CopperForTheAssayer = {
 			name = "Copper for the Assayer",
 			kind = "Side",
 			giver = "assayer",
 			turnIn = "assayer",
 			turnInText = "Bring the copper to the assayer",
+			requires = { C.level(Items.Pick.level :: number) },
+			tease = true,
 			checklist = { C.item("CopperOre", 10, true) },
 			repeats = "always",
 			rewards = { xp = "mining", dollars = 25 },

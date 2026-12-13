@@ -58,11 +58,9 @@ return {
 			stat("points", "Points free"),
 			stat("spent", "Points spent"),
 			stat("respecPrice", "Next respec"),
-			stat("miningPoints", "Mining points free"),
-			stat("craftingPoints", "Crafting points free"),
 			list("bar", "Skill bar", { "slot", "skill" }, { act("Skills.ClearSlot", "Clear", { slot = N }) }),
 			input("slot", "Slot to assign: 1 to 4 (5 with the pass)"),
-			input("tree", "Tree to respec: combat, body, mining or crafting"),
+			input("tree", "Tree to respec: combat, body, mining, gunsmithing, leatherworking or apothecary"),
 			list("skills", "Skills", { "branch", "name", "shape", "rank", "maxRank", "tier" }, {
 				act("Skills.AddRank", "+1", { skill = S }),
 				act("Skills.RemoveRank", "-1", { skill = S }),
@@ -77,8 +75,6 @@ return {
 			points = 3,
 			spent = 8,
 			respecPrice = "Free",
-			miningPoints = 2,
-			craftingPoints = 0,
 			bar = { { slot = 1, skill = "Quick Draw" }, { slot = 4, skill = "-" } },
 			skills = {
 				{ skill = "SteadyHand", branch = "Gunslinger", name = "Steady Hand", shape = "circle", rank = 1, maxRank = 3, tier = 1 },

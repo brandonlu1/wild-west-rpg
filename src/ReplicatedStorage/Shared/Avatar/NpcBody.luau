@@ -20,11 +20,15 @@
 	                               returns false if the art isn't loaded
 	  NpcBody.loaded()           -> whether the art is in
 	  NpcBody.ready(timeout)     -> true once the art is in (yields)
+
+	Each worn piece is marked TownNpc.PIECE (devices hide them on far
+	townsfolk: TownsfolkLod).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local NpcMesh = require(ReplicatedStorage.Shared.Tables.NpcMesh)
+local TownNpc = require(script.Parent.TownNpc)
 local Townsfolk = require(ReplicatedStorage.Shared.Tables.Townsfolk)
 
 local NpcBody = {}
@@ -197,6 +201,7 @@ local function wear(model: Model, piece: NpcMesh.Piece, colour: Color3, source: 
 	meshPart.TextureID = ""
 	meshPart.Size = piece.size
 	meshPart.Color = colour
+	meshPart:SetAttribute(TownNpc.PIECE, true)
 	local offset = CFrame.new(piece.at)
 	meshPart.CFrame = rider.CFrame * offset
 	local weld = Instance.new("Weld")

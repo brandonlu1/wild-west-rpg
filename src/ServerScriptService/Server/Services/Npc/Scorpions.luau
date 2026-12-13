@@ -31,6 +31,11 @@
 	Both: nobody in range, they amble round the den, and heal to full after
 	CALM seconds without a fight.
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still and its
+	sting, grab, dig or throw under way stops (a boulder in its claws is
+	dropped and never thrown; like one dropped on a knockout, it regrows
+	later); slowed, it walks slower and stings and throws less often.
+
 	Kinds, timings, shapes and where the stinger and boulder land are in
 	Shared.Monsters.Scorpion, which devices use to draw the same thing
 	(Client ScorpionRenderer). The server's model is only an invisible hull
@@ -55,9 +60,13 @@ local Workspace = game:GetService("Workspace")
 local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Scorpions = {}
@@ -85,10 +94,6 @@ local LEAD = 0.6 -- share of a moving target's travel she throws ahead
 local CALM = 8 -- seconds without a target before it heals
 local THINK = 1 / 8
 local DOWN_FOR = 2.5 -- seconds lying there knocked out before it vanishes
--- Ground rays start this far above the den floor (or the point, if higher):
--- never under the ground, even where the pad's edge rises.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
 
 type Rock = { model: Model, position: Vector3, seed: number, claimed: boolean }
 
@@ -119,6 +124,7 @@ type Npc = {
 	risen: number, -- how many of this dig's boulders have come up
 	dug: Rock?, -- the dug boulder in front, which she picks up
 	carrySeed: number?,
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 type Flight = {
@@ -159,42 +165,19 @@ end
 
 -- Raycasts skip every body, hitbox and the scorpions themselves.
 local function worldParams(): RaycastParams
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	table.insert(skip, folder)
-	params.FilterDescendantsInstances = skip
-	return params
+	return NpcGround.worldParams(services, folder)
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	local from = Vector3.new(point.X, math.max(point.Y, denCentre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params or worldParams())
-	return if result then result.Position.Y else denCentre.Y
+	return NpcGround.groundAt(point, denCentre.Y, params or worldParams())
 end
 
 local function inDen(point: Vector3, radius: number): (Vector3, boolean)
-	local offset = flat(point - denCentre)
-	if offset.Magnitude <= radius then
-		return point, false
-	end
-	local edge = denCentre + offset.Unit * radius
-	return Vector3.new(edge.X, point.Y, edge.Z), true
+	return NpcGround.clampToCircle(point, denCentre, radius)
 end
 
 local function randomDenSpot(radius: number): Vector3
-	local angle = roll:NextNumber(0, 2 * math.pi)
-	local reach = radius * math.sqrt(roll:NextNumber())
-	return denCentre + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+	return NpcGround.randomInCircle(denCentre, radius, roll)
 end
 
 local function setState(npc: Npc, state: string, now: number)
@@ -215,15 +198,7 @@ end
 
 -- Players ----------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -231,21 +206,7 @@ local function hurt(player: Player, amount: number)
 end
 
 local function pickTarget(npc: Npc): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root == nil or flat(root.Position - denCentre).Magnitude > LEASH then
-			continue
-		end
-		local distance = flat(root.Position - npc.root.Position).Magnitude
-		if player == npc.target then
-			distance *= 0.8
-		end
-		if distance < AGGRO and distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({ from = npc.root.Position, current = npc.target, leashCentre = denCentre, leashRadius = LEASH, aggro = AGGRO })
 end
 
 -- Boulders in the den (the mother's size) --------------------------------
@@ -366,19 +327,25 @@ local function dropRock(npc: Npc)
 	end
 end
 
+-- Nothing in its claws any more: devices draw a carried boulder while CarrySeed is set.
+local function clearCarry(npc: Npc)
+	npc.carrySeed = nil
+	npc.model:SetAttribute("CarrySeed", nil)
+	npc.model:SetAttribute("CarryFrom", nil)
+end
+
 -- Thrown boulders --------------------------------------------------------
+
+-- a boulder's splash reaches players up to 6 studs above or below where it lands
+local SPLASH_BAND: NpcTargets.Band = { low = -6, high = 6 }
 
 local function land(flight: Flight, position: Vector3, direct: Player?)
 	if direct then
 		hurt(direct, flight.damage)
 	end
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if player ~= direct and root then
-			local offset = root.Position - position
-			if flat(offset).Magnitude <= flight.splashRadius and math.abs(offset.Y) < 6 then
-				hurt(player, flight.splash)
-			end
+	for _, player in NpcTargets.near(position, flight.splashRadius, SPLASH_BAND) do
+		if player ~= direct then
+			hurt(player, flight.splash)
 		end
 	end
 	Net.toAll("NpcEvents", {
@@ -480,23 +447,18 @@ local function throw(npc: Npc, now: number)
 		landing = aim,
 		splashRadius = flight.splashRadius,
 	})
-	npc.carrySeed = nil
-	npc.model:SetAttribute("CarrySeed", nil)
-	npc.model:SetAttribute("CarryFrom", nil)
+	clearCarry(npc)
 end
+
+-- the tail's reach in height, in studs above the sting point
+local STING_BAND: NpcTargets.Band = { low = -2, high = 6 }
 
 -- The sting lands: everyone near the stinger's point.
 local function sting(npc: Npc)
 	local kind = npc.kind
 	local point = Scorpion.stingPoint(npc.root.CFrame, kind)
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= kind.sting.radius + 0.5 and offset.Y > -2 and offset.Y < 6 then
-				hurt(player, kind.stingDamage)
-			end
-		end
+	for _, player in NpcTargets.near(point, kind.sting.radius + 0.5, STING_BAND) do
+		hurt(player, kind.stingDamage)
 	end
 end
 
@@ -523,7 +485,7 @@ local function thinkChase(npc: Npc, now: number, targetRoot: BasePart)
 	local toward = flat(targetRoot.Position - position)
 	local distance = toward.Magnitude
 	if distance <= kind.stingReach and now >= npc.nextSting then
-		npc.nextSting = now + kind.sting.done + between(STING_GAP) / kind.tempo
+		npc.nextSting = now + NpcStatus.cooldown(npc.model, kind.sting.done + between(STING_GAP) / kind.tempo)
 		setState(npc, "sting", now)
 		return
 	end
@@ -548,7 +510,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 	-- Too close: the sting.
 	if distance <= kind.stingReach and now >= npc.nextSting then
 		dropRock(npc)
-		npc.nextSting = now + kind.sting.done + between(STING_GAP)
+		npc.nextSting = now + NpcStatus.cooldown(npc.model, kind.sting.done + between(STING_GAP))
 		setState(npc, "sting", now)
 		return
 	end
@@ -563,7 +525,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 				npc.mode = "fetch"
 				npc.fetchSince = now
 			else
-				npc.nextThrow = now + kind.dig.done + kind.throw.done + between(THROW_GAP)
+				npc.nextThrow = now + NpcStatus.cooldown(npc.model, kind.dig.done + kind.throw.done + between(THROW_GAP))
 				setState(npc, "dig", now)
 				return
 			end
@@ -571,7 +533,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 		local rock = npc.rock :: Rock
 		local stand = standPoint(npc, rock)
 		if flat(stand - position).Magnitude <= ARRIVED then
-			npc.nextThrow = now + kind.grab.done + kind.throw.done + between(THROW_GAP)
+			npc.nextThrow = now + NpcStatus.cooldown(npc.model, kind.grab.done + kind.throw.done + between(THROW_GAP))
 			npc.mode = "keep"
 			setState(npc, "grab", now)
 			return
@@ -579,7 +541,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 		if now - npc.fetchSince > FETCH_GIVE_UP then
 			dropRock(npc)
 			npc.mode = "keep"
-			npc.nextThrow = now + kind.dig.done + kind.throw.done + between(THROW_GAP)
+			npc.nextThrow = now + NpcStatus.cooldown(npc.model, kind.dig.done + kind.throw.done + between(THROW_GAP))
 			setState(npc, "dig", now)
 			return
 		end
@@ -741,6 +703,14 @@ local function frame(npc: Npc, now: number, dt: number)
 	end
 end
 
+-- A stun lands: the move under way stops before its hit or throw. A claimed
+-- boulder is freed for the others; one in its claws is dropped, not thrown.
+local function interrupt(npc: Npc, now: number)
+	dropRock(npc)
+	clearCarry(npc)
+	setState(npc, "roam", now)
+end
+
 -- Spawning ----------------------------------------------------------------
 
 local function standAt(npc: Npc, point: Vector3)
@@ -767,49 +737,15 @@ end
 local function build(variant: string, index: number)
 	local kind = Scorpion.kind(variant)
 	local row = NpcTypes[kind.npcType]
-	local model = Instance.new("Model")
-	model.Name = if variant == "Mother" then row.name else `{row.name} {index}`
+	local hull = NpcHull.build({
+		name = if variant == "Mother" then row.name else `{row.name} {index}`,
+		size = kind.hull,
+		barHeight = kind.barHeight,
+		hipHeight = kind.hipHeight,
+		walkSpeed = kind.wander,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model:SetAttribute("Variant", variant)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = kind.hull
-	root.Transparency = 1
-	root.CanCollide = true
-	root.CanQuery = false
-	root.CanTouch = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	-- The health bar's anchor (Feel.HealthBars and the damage numbers look for "Head").
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, kind.barHeight, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = kind.hipHeight
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = kind.wander
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	model.Parent = folder
 
@@ -841,6 +777,7 @@ local function build(variant: string, index: number)
 		thrown = false,
 		took = false,
 		carrySeed = nil,
+		status = NpcStatus.new(),
 	}
 	standAt(npc, randomDenSpot(DEN_RADIUS * 0.5))
 	setState(npc, "roam", now)
@@ -852,9 +789,7 @@ local function build(variant: string, index: number)
 		onDeath = function(record)
 			dropRock(npc)
 			npc.target = nil
-			npc.carrySeed = nil
-			model:SetAttribute("CarrySeed", nil)
-			model:SetAttribute("CarryFrom", nil)
+			clearCarry(npc)
 			setState(npc, "down", clock())
 			services.Entities.setTargetable(record, false)
 			task.wait(DOWN_FOR)
@@ -933,11 +868,18 @@ function Scorpions.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			if now >= npc.nextThink then
-				npc.nextThink = now + THINK
-				think(npc, now)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+			if landed then
+				interrupt(npc, now)
 			end
-			frame(npc, now, dt)
+			if not stunned then
+				if now >= npc.nextThink then
+					npc.nextThink = now + THINK
+					think(npc, now)
+				end
+				frame(npc, now, dt)
+			end
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 		end
 		stepFlights(now)
 	end)

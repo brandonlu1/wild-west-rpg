@@ -13,20 +13,36 @@
 	Ground only. No invincibility yet, the same rule as the dash; whether a
 	roll should dodge shots is a combat decision for DamageChain.
 
+	Double Roll (the Body tree's augment, `rig.doubleRoll`, which Movement
+	keeps from Progression/Augments): a second roll may start from the end of
+	a roll's clip until Config.Roll.chainWindow later, even inside the
+	cooldown, at the usual energy cost. Only one: the cooldown runs from the
+	second roll's start. A roll the cooldown already allows is an ordinary one.
+
 	Runs inside the simulation on the server and the predicting client. State
-	that must survive a rollback is in attributes on the character:
-	  RollHeld   was the roll input down last frame (to catch the press edge)
-	  RollStart  time() the current or last roll began
-	  RollDir    flat unit direction of that roll
-	  RollLock   true while this module holds Humanoid.AutoRotate off
+	that must survive a rollback is in attributes on the character (the press
+	edge is in Presses):
+	  RollStart    time() the current or last roll began
+	  RollDir      flat unit direction of that roll
+	  RollLock     true while this module holds Humanoid.AutoRotate off (nil after)
+	  RollChained  true while the current or last roll was a Double Roll's second
 
 	Returns the velocity the shared push should hold this frame, or nil.
 ]]
 
+local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
+local Presses = require(script.Parent.Presses)
 
 local Roll = {}
+
+Roll.DOUBLE_ROLL_ID = "DoubleRoll" -- the Double Roll augment's id in Tables.SkillTrees
+
+-- Seconds from one roll start to the next for this character (CharacterScales).
+function Roll.cooldown(character: Model): number
+	return CharacterScales.cooldown(character, Config.Roll)
+end
 
 -- Rolling starts only from the ground.
 local ALLOWED = {
@@ -41,6 +57,16 @@ local function flat(v: Vector3): Vector3?
 		return nil
 	end
 	return f.Unit
+end
+
+-- Double Roll: is a second roll open `since` seconds after the last roll
+-- started? Not before that roll's clip ends (Animate can't restart a clip
+-- still playing), and never after a second roll.
+local function chainOpen(character: Model, since: number): boolean
+	local R = Config.Roll
+	return character:GetAttribute("RollChained") ~= true
+		and since >= R.animSeconds
+		and since <= R.animSeconds + R.chainWindow
 end
 
 -- The time the current or last roll started, or nil if this character never rolled.
@@ -67,23 +93,22 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
 
-	local held = rig.rollAction ~= nil and rig.rollAction:GetState() == true
-	local wasHeld = character:GetAttribute("RollHeld") == true
-	if held ~= wasHeld then
-		character:SetAttribute("RollHeld", held)
-	end
+	local pressed = Presses.edge(character, "Roll", rig.rollAction)
 
 	local started = Roll.startedAt(character)
-	if held and not wasHeld and not blocked then
-		local ready = started == nil or now - started >= Config.Roll.cooldown
+	if pressed and not blocked then
+		local since = if started then now - started else math.huge
+		local ready = since >= Roll.cooldown(character)
+		local chained = not ready and rig.doubleRoll and chainOpen(character, since)
 		-- It costs Config.Energy.roll, paid as it starts; with less it doesn't start.
-		if ready and ALLOWED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.roll) then
+		if (ready or chained) and ALLOWED[humanoid:GetState()] and Energy.canSpend(character, Config.Energy.roll) then
 			local direction = flat(humanoid.MoveDirection) or flat(rig.root.CFrame.LookVector)
 			if direction then
 				started = now
 				Energy.spend(character, Config.Energy.roll, now)
 				character:SetAttribute("RollStart", now)
 				character:SetAttribute("RollDir", direction)
+				character:SetAttribute("RollChained", chained or nil)
 				-- Face the roll and hold that facing until it ends.
 				local position = rig.root.CFrame.Position
 				rig.root.CFrame = CFrame.lookAt(position, position + direction)
@@ -107,7 +132,7 @@ function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vecto
 
 	if character:GetAttribute("RollLock") == true then
 		humanoid.AutoRotate = true
-		character:SetAttribute("RollLock", false)
+		character:SetAttribute("RollLock", nil)
 	end
 	return nil
 end

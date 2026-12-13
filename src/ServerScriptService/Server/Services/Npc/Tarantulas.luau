@@ -43,6 +43,10 @@
 	tarantula) until it lets go. The wolves' latch holds its own; the
 	strongest counts, and neither clears the other's.
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still, its bite
+	or pounce under way stops, and in the air or on a player it drops to the
+	ground; slowed, it scuttles slower and bites and pounces less often.
+
 	To build: fold into NpcDirector -> Brain once those exist.
 ]]
 
@@ -54,8 +58,12 @@ local Workspace = game:GetService("Workspace")
 
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
 
 local Tarantulas = {}
@@ -85,10 +93,6 @@ local CATCH_BODY = 1.3 -- a player's body, added to the jaws' reach
 local FACING_STEP = 0.12 -- radians: a lurker's Facing attribute changes by at least this
 local CALM = 8 -- seconds without a target before it heals
 local THINK = 1 / 8
--- Ground rays start this far above the nest floor (or the point, if higher):
--- underground points (a burrow, a tunnel) still find the surface above them.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
 
 type Hole = { position: Vector3, marker: BasePart }
 
@@ -127,6 +131,7 @@ type Npc = {
 	calmSince: number,
 	tunnelEnd: number,
 	tunnelTo: Hole?,
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 local services
@@ -138,6 +143,8 @@ local roll = Random.new()
 
 local LEAP_ATTRIBUTES = { "LeapFrom", "LeapTo", "LeapAt", "LeapFor", "LeapHeight", "LeapFace" }
 local LEAPING = { burst = true, pounce = true, hop = true, flip = true }
+-- Out of the ground or off a player: its time in the open starts afresh when these end.
+local OPENS_ANEW = { burst = true, emerge = true, cling = true, hop = true, flip = true }
 
 local function clock(): number
 	return Workspace:GetServerTimeNow()
@@ -158,27 +165,11 @@ end
 
 -- Raycasts skip every body, hitbox and the tarantulas themselves.
 local function worldParams(): RaycastParams
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	table.insert(skip, folder)
-	params.FilterDescendantsInstances = skip
-	return params
+	return NpcGround.worldParams(services, folder)
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	local from = Vector3.new(point.X, math.max(point.Y, nestCentre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params or worldParams())
-	return if result then result.Position.Y else nestCentre.Y
+	return NpcGround.groundAt(point, nestCentre.Y, params or worldParams())
 end
 
 local function onGround(point: Vector3): Vector3
@@ -186,12 +177,7 @@ local function onGround(point: Vector3): Vector3
 end
 
 local function inNest(point: Vector3, radius: number): Vector3
-	local offset = flat(point - nestCentre)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local edge = nestCentre + offset.Unit * radius
-	return Vector3.new(edge.X, point.Y, edge.Z)
+	return (NpcGround.clampToCircle(point, nestCentre, radius)) -- the point only
 end
 
 local function closestOnSegment(a: Vector3, b: Vector3, p: Vector3): Vector3
@@ -205,51 +191,17 @@ end
 
 -- Players ----------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
 	services.DamageChain.hurtPlayer(player, amount)
 end
 
-local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < 6 then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
-end
+local playersNear = NpcTargets.near
 
 local function pickTarget(npc: Npc, from: Vector3): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root == nil or flat(root.Position - nestCentre).Magnitude > LEASH then
-			continue
-		end
-		local distance = flat(root.Position - from).Magnitude
-		if player == npc.target then
-			distance *= 0.8
-		end
-		if distance < AGGRO and distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({ from = from, current = npc.target, leashCentre = nestCentre, leashRadius = LEASH, aggro = AGGRO })
 end
 
 local function nearestHole(point: Vector3): Hole
@@ -356,6 +308,13 @@ local function goOpen(npc: Npc, now: number)
 	setState(npc, "roam", now)
 end
 
+-- Out of the ground or off a player: its time in the open starts afresh.
+local function openAnew(npc: Npc, now: number)
+	npc.openSince = now
+	npc.openHealth = npc.record.health
+	goOpen(npc, now)
+end
+
 -- Leaps -------------------------------------------------------------------
 
 -- Off it goes from `from` to `to` (ground points), now. `face`: the way it
@@ -424,7 +383,7 @@ local function clingOn(npc: Npc, now: number, player: Player)
 	local back = from:Dot(flat(root.CFrame.LookVector)) < 0
 	npc.clingOn = player
 	npc.clingBack = back
-	npc.clingTick = now + kind.cling.tick
+	npc.clingTick = now + NpcStatus.cooldown(npc.model, kind.cling.tick)
 	npc.clingDash = character:GetAttribute("DashStart")
 	npc.clingRoll = character:GetAttribute("RollStart")
 	npc.clingTaken = 0
@@ -570,12 +529,12 @@ local function thinkOpen(npc: Npc, now: number)
 	local toward = flat(targetRoot.Position - position)
 	local distance = toward.Magnitude
 	if distance <= kind.bite.reach and now >= npc.nextBite then
-		npc.nextBite = now + kind.bite.done + between(BITE_GAP)
+		npc.nextBite = now + NpcStatus.cooldown(npc.model, kind.bite.done + between(BITE_GAP))
 		setState(npc, "bite", now)
 		return
 	end
 	if distance >= kind.pounce.min and distance <= kind.pounce.max - kind.burst.past and now >= npc.nextPounce then
-		npc.nextPounce = now + kind.pounce.crouch + between(kind.pounce.gap)
+		npc.nextPounce = now + NpcStatus.cooldown(npc.model, kind.pounce.crouch + between(kind.pounce.gap))
 		setState(npc, "pounce", now)
 		npc.model:SetAttribute("PounceTo", aimLeap(npc, position, targetRoot, kind.pounce.max))
 		return
@@ -667,9 +626,7 @@ local function frame(npc: Npc, now: number, dt: number)
 				return
 			end
 		elseif npc.landedAt and now >= npc.landedAt + B.done then
-			npc.openSince = now
-			npc.openHealth = npc.record.health
-			goOpen(npc, now)
+			openAnew(npc, now)
 		end
 	elseif state == "pounce" then
 		local P = kind.pounce
@@ -713,7 +670,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		-- Wrapped round them: it goes where they go.
 		npc.root.CFrame = Tarantula.rootOf(Tarantula.clingBase(root.CFrame, npc.clingBack), kind)
 		if now >= npc.clingTick then
-			npc.clingTick = now + kind.cling.tick
+			npc.clingTick = now + NpcStatus.cooldown(npc.model, kind.cling.tick)
 			hurt(player :: Player, kind.clingDamage)
 		end
 	elseif state == "hop" or state == "flip" then
@@ -722,9 +679,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		elseif npc.landedAt then
 			local rest = if state == "flip" then kind.flip.done else kind.hop.done
 			if now >= npc.landedAt + rest then
-				npc.openSince = now
-				npc.openHealth = npc.record.health
-				goOpen(npc, now)
+				openAnew(npc, now)
 			end
 		end
 	elseif state == "dive" then
@@ -758,10 +713,28 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif state == "emerge" then
 		if t >= kind.emerge then
 			land(npc, Tarantula.emergeBase(npc.hole.position, npc.facing, kind).Position, npc.facing)
-			npc.openSince = now
-			npc.openHealth = npc.record.health
-			goOpen(npc, now)
+			openAnew(npc, now)
 		end
+	end
+end
+
+-- A stun lands: the move under way stops (no hit of it lands) and it stands
+-- in the open on its feet, as after a move.
+local function interrupt(npc: Npc, now: number)
+	if not npc.record.alive then
+		return -- underground and untouchable: StatusEffects drops the stun
+	end
+	local state = npc.state
+	if state == "emerge" then
+		land(npc, Tarantula.emergeBase(npc.hole.position, npc.facing, npc.kind).Position, npc.facing)
+	elseif npc.root.Anchored then
+		-- In the air, on a player or diving: it drops to the ground where it is (as on death).
+		land(npc, Tarantula.base(npc.root.CFrame, npc.kind).Position, flatUnit(npc.root.CFrame.LookVector, npc.facing))
+	end
+	if OPENS_ANEW[state] then
+		openAnew(npc, now)
+	else
+		goOpen(npc, now) -- lets go of a cling (and its Slow) and clears a leap's attributes
 	end
 end
 
@@ -809,50 +782,17 @@ end
 local function build(variant: string)
 	local kind = Tarantula.kind(variant)
 	local row = NpcTypes[kind.npcType]
-	local model = Instance.new("Model")
-	model.Name = row.name
+	local hull = NpcHull.build({
+		name = row.name,
+		size = kind.hull,
+		barHeight = kind.barHeight,
+		hipHeight = kind.hipHeight,
+		walkSpeed = kind.speed,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model:SetAttribute("Variant", variant)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = kind.hull
-	root.Transparency = 1
 	root.CanCollide = false
-	root.CanQuery = false
-	root.CanTouch = false
 	root.Anchored = true
-	root.Parent = model
-	model.PrimaryPart = root
-
-	-- The health bar's anchor (Feel.HealthBars and the damage numbers look for "Head").
-	local head = Instance.new("Part")
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, kind.barHeight, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = kind.hipHeight
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = kind.speed
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	local now = clock()
 	local first = holes[roll:NextInteger(1, #holes)]
@@ -889,6 +829,7 @@ local function build(variant: string)
 		calmSince = now,
 		tunnelEnd = 0,
 		tunnelTo = nil,
+		status = NpcStatus.new(),
 	}
 	hideIn(npc, first)
 	model.Parent = folder
@@ -953,11 +894,18 @@ function Tarantulas.start()
 			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 				continue
 			end
-			if now >= npc.nextThink then
-				npc.nextThink = now + THINK
-				think(npc, now)
+			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+			if landed then
+				interrupt(npc, now)
 			end
-			frame(npc, now, dt)
+			if not stunned then
+				if now >= npc.nextThink then
+					npc.nextThink = now + THINK
+					think(npc, now)
+				end
+				frame(npc, now, dt)
+			end
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 		end
 	end)
 end

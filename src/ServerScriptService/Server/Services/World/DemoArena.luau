@@ -7,7 +7,7 @@
 	moves that player to Shared.Tables.DemoStations[index]: `keep` studs out
 	from the station's middle, on the side away from the spawn, standing on
 	the terrain and facing the middle. Studio or the game's owner only, the
-	same check as the Legendary test panel (BrandService, BrandPick).
+	same check as the Legendary test panel (OwnedBrands, BrandPick).
 
 	The move goes through Movement.Warp (a server PivotTo does not move a
 	client that predicts its own character), after streaming the spot in,
@@ -17,21 +17,19 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local DemoStations = require(ReplicatedStorage.Shared.Tables.DemoStations)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 
 local DemoArena = {}
 DemoArena.Needs = {}
 
 local busy: { [Player]: boolean } = {}
 
-local function allowed(player: Player): boolean
-	return RunService:IsStudio() or player.UserId == game.CreatorId
-end
+local allowed = Tester.is
 
 local function spawnFrame(): CFrame
 	local spawn = Workspace:FindFirstChildWhichIsA("SpawnLocation", true)

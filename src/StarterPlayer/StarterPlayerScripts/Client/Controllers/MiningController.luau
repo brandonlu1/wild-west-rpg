@@ -3,14 +3,20 @@
 	Design doc p4: "each pan or swing asks for a well-timed tap; never
 	auto-mining".
 
-	A vein's prompt (E, a click or a tap) opens a bar low in the middle of the
-	screen: a needle sweeps across it and back, and a swing while the needle
-	is in the gold window is good. Swing with the big button (phones), E
-	again, or a click. Each swing plays the pick swing with a pick in the hand
-	and sends MiningSwing (vein, good); the window moves after every swing.
+	A vein's prompt (E, a click or a tap) asks the server for the pick
+	(Services/World/Tools takes it out of the bag, or says why not); once the
+	character's Tool attribute says the pick is in the hands (within
+	PICK_WAIT), a bar opens low in the middle of the screen: a needle sweeps
+	across it and back, and a swing while the needle is in the gold window is
+	good. Swing with the big button (phones), E again, or a click. Each swing
+	plays the pick swing (ToolController draws the pick) and sends
+	MiningSwing (vein, good); the window moves after every swing.
 	The pips show the vein's good hits (its Hits attribute, shared by
-	everyone mining it). The bar closes when the vein breaks (BrokeAt), when
-	you walk LEAVE studs off, or on Close. The server checks and pays.
+	everyone mining it), as many as this player needs (Hard Rock needs one
+	fewer); Sure Swing widens the gold window (Shared/Progression/MiningSkills,
+	from the Player attributes the server sets). The bar closes when the vein breaks (BrokeAt), when
+	you walk LEAVE studs off, when the pick leaves the hands (put away, a gun
+	drawn), or on Close. The server checks and pays.
 
 	Architecture: the world (device side).
 ]]
@@ -22,11 +28,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
-local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
 local Config = require(ReplicatedStorage.Shared.Movement.Config)
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
+local MiningSkills = require(ReplicatedStorage.Shared.Progression.MiningSkills)
 local Net = require(ReplicatedStorage.Shared.Net)
-local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
+local ToolRules = require(ReplicatedStorage.Shared.Tools.Rules)
 local Ui = require(script.Parent.Parent.Ui)
 
 local C = Ui.Tokens.colour
@@ -39,11 +45,10 @@ MiningController.Needs = {}
 
 local TAG = "OreVein"
 local PERIOD = 1.3 -- seconds for the needle to cross the bar and come back
-local WINDOW = 0.2 -- the gold window's share of the bar
 local SWING_SECONDS = 0.75 -- the server's pace limit
-local GOOD_HITS = 3 -- the server's count, shown as pips
 local LEAVE = 16 -- studs from the vein before the bar closes
 local BAR_WIDTH = 320
+local PICK_WAIT = 2 -- seconds the bar waits for the server to put the pick in the hands
 
 local player = Players.LocalPlayer
 
@@ -55,13 +60,17 @@ type Open = {
 	pips: { Frame },
 	verdict: TextLabel,
 	windowAt: number,
+	windowShare: number, -- the gold window's share of the bar (Sure Swing widens it)
 	startedAt: number,
 	lastSwing: number,
-	pick: Model?,
 	connections: { RBXScriptConnection },
 }
 
+-- A vein whose prompt was used, waiting for the pick to reach the hands.
+type Waiting = { vein: Model, ore: string, untilAt: number }
+
 local open: Open? = nil
+local waiting: Waiting? = nil
 local swingTrack: AnimationTrack? = nil
 local swingAnimator: Animator? = nil
 
@@ -86,7 +95,7 @@ local function needleShare(state: Open): number
 end
 
 local function moveWindow(state: Open)
-	state.windowAt = math.random() * (1 - WINDOW)
+	state.windowAt = math.random() * (1 - state.windowShare)
 	state.window.Position = UDim2.fromScale(state.windowAt, 0)
 end
 
@@ -116,31 +125,9 @@ local function playSwing()
 	(swingTrack :: AnimationTrack):Play(0.05)
 end
 
--- The test kit's pick, welded into the right hand while mining (this device only).
-local function holdPick(): Model?
+local function pickInHands(): boolean
 	local character = player.Character
-	local hand = character and character:FindFirstChild("RightHand")
-	if hand == nil or not hand:IsA("BasePart") then
-		return nil
-	end
-	local grip = hand:FindFirstChild("RightGripAttachment")
-	local gripFrame = if grip and grip:IsA("Attachment") then grip.WorldCFrame else hand.CFrame
-	local pick = BoxProp.build("MiningPick", TestKit.props.pick)
-	pick:PivotTo(gripFrame)
-	for _, p in pick:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.CanCollide = false
-			p.CanQuery = false
-			p.Massless = true
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = hand
-			weld.Part1 = p
-			weld.Parent = p
-			p.Anchored = false
-		end
-	end
-	pick.Parent = character
-	return pick
+	return character ~= nil and ToolRules.held(character) == ToolRules.PICK
 end
 
 local function close()
@@ -151,9 +138,6 @@ local function close()
 	open = nil
 	for _, c in state.connections do
 		c:Disconnect()
-	end
-	if state.pick then
-		state.pick:Destroy()
 	end
 	state.gui:Destroy()
 end
@@ -169,7 +153,7 @@ local function swing()
 	end
 	state.lastSwing = now
 	local at = needleShare(state)
-	local good = at >= state.windowAt and at <= state.windowAt + WINDOW
+	local good = at >= state.windowAt and at <= state.windowAt + state.windowShare
 	Net.send("MiningSwing", state.vein, good)
 	playSwing()
 	state.verdict.Text = if good then "Good!" else "Missed"
@@ -177,7 +161,7 @@ local function swing()
 	moveWindow(state)
 end
 
-local function build(vein: Model): Open
+local function build(vein: Model, ore: string): Open
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Mining"
 	gui.ResetOnSpawn = false
@@ -190,7 +174,6 @@ local function build(vein: Model): Open
 	stroke.Parent = panel
 	panel.Parent = gui
 
-	local ore = vein:GetAttribute("Ore")
 	local title = Instance.new("TextLabel")
 	title.BackgroundTransparency = 1
 	title.Position = UDim2.fromOffset(20, 10)
@@ -199,7 +182,7 @@ local function build(vein: Model): Open
 	title.TextSize = S.text.heading
 	title.TextColor3 = C.textOnInk
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Text = if typeof(ore) == "string" and Items[ore] then Items[ore].name else "Ore vein"
+	title.Text = if Items[ore] then Items[ore].name else "Ore vein"
 	title.Parent = panel
 
 	local verdict = Instance.new("TextLabel")
@@ -216,13 +199,14 @@ local function build(vein: Model): Open
 	local bar = frame({ Position = UDim2.fromOffset(20, 44), Size = UDim2.fromOffset(BAR_WIDTH, 20), BackgroundColor3 = C.inkSoft, ClipsDescendants = true })
 	corner(bar)
 	bar.Parent = panel
-	local window = frame({ Size = UDim2.fromScale(WINDOW, 1), BackgroundColor3 = C.sun })
+	local windowShare = MiningSkills.window(MiningSkills.bonus(player, MiningSkills.WINDOW_ATTRIBUTE))
+	local window = frame({ Size = UDim2.fromScale(windowShare, 1), BackgroundColor3 = C.sun })
 	window.Parent = bar
 	local needle = frame({ AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = C.textOnInk })
 	needle.Parent = bar
 
 	local pips = {}
-	for k = 1, GOOD_HITS do
+	for k = 1, MiningSkills.goodHits(ore, MiningSkills.bonus(player, MiningSkills.FEWER_ATTRIBUTE)) do
 		local pip = frame({ Position = UDim2.fromOffset(20 + (k - 1) * 22, 72), Size = UDim2.fromOffset(16, 8), BackgroundColor3 = C.inkSoft })
 		corner(pip)
 		pip.Parent = panel
@@ -263,9 +247,9 @@ local function build(vein: Model): Open
 		pips = pips,
 		verdict = verdict,
 		windowAt = 0,
+		windowShare = windowShare,
 		startedAt = os.clock(),
 		lastSwing = 0,
-		pick = holdPick(),
 		connections = {},
 	}
 	moveWindow(state)
@@ -275,6 +259,10 @@ local function build(vein: Model): Open
 	table.insert(state.connections, vein:GetAttributeChangedSignal("Hits"):Connect(function()
 		showHits(state)
 	end))
+	-- A respec or undo while the bar is open: close it, so the window and pips are never stale.
+	for _, attribute in MiningSkills.ATTRIBUTES do
+		table.insert(state.connections, player:GetAttributeChangedSignal(attribute):Connect(close))
+	end
 	table.insert(state.connections, vein:GetAttributeChangedSignal("BrokeAt"):Connect(function()
 		if vein:GetAttribute("BrokeAt") ~= nil then
 			close()
@@ -285,6 +273,18 @@ local function build(vein: Model): Open
 end
 
 local function step()
+	local pending = waiting
+	if pending then
+		if pending.vein:GetAttribute("BrokeAt") ~= nil then
+			waiting = nil -- broken by someone else meanwhile
+		elseif pickInHands() then
+			waiting = nil
+			close()
+			open = build(pending.vein, pending.ore)
+		elseif os.clock() > pending.untilAt then
+			waiting = nil -- the server said no (and told the player why)
+		end
+	end
 	local state = open
 	if state == nil then
 		return
@@ -292,7 +292,7 @@ local function step()
 	state.needle.Position = UDim2.fromScale(needleShare(state), 0)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local rock = state.vein.PrimaryPart
-	if root == nil or rock == nil or not state.vein:IsDescendantOf(workspace) or (root.Position - rock.Position).Magnitude > LEAVE then
+	if root == nil or rock == nil or not state.vein:IsDescendantOf(workspace) or (root.Position - rock.Position).Magnitude > LEAVE or not pickInHands() then
 		close()
 	end
 end
@@ -320,8 +320,12 @@ function MiningController.start()
 			swing() -- E again is a swing
 			return
 		end
-		close()
-		open = build(vein)
+		local ore = vein:GetAttribute("Ore")
+		if typeof(ore) ~= "string" then
+			warn(`[MiningController] {vein:GetFullName()} has no Ore attribute; the bar can't open`)
+			return
+		end
+		waiting = { vein = vein, ore = ore, untilAt = os.clock() + PICK_WAIT }
 	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and open and input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -329,7 +333,10 @@ function MiningController.start()
 		end
 	end)
 	RunService.RenderStepped:Connect(step)
-	player.CharacterRemoving:Connect(close)
+	player.CharacterRemoving:Connect(function()
+		waiting = nil
+		close()
+	end)
 end
 
 return MiningController

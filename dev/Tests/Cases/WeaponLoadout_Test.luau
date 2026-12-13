@@ -148,9 +148,9 @@ return function(t)
 
 			Loadout.apply(character, book, loadout(TEST_GUN, nil), 50.5)
 			expect.equal(character:GetAttribute("Sidearm"), TEST_GUN)
-			expect.equal(character:GetAttribute("Armed"), false)
+			expect.equal(character:GetAttribute("Armed"), nil)
 			expect.equal(character:GetAttribute("ArmedAt"), nil)
-			expect.equal(character:GetAttribute("Aiming"), false)
+			expect.equal(character:GetAttribute("Aiming"), nil)
 			expect.equal(character:GetAttribute("ReloadAt"), nil)
 			expect.equal(character:GetAttribute("Loaded"), nil) -- new this life: full
 			expect.equal(old.rounds, holds - 2) -- cut short: nothing loaded
@@ -204,9 +204,9 @@ return function(t)
 
 		Loadout.apply(character, book, loadout(STARTER, SHOTGUN), 100)
 		expect.equal(character:GetAttribute("LongGun"), SHOTGUN)
-		expect.equal(character:GetAttribute("LongOut"), false)
+		expect.equal(character:GetAttribute("LongOut"), nil)
 		expect.equal(character:GetAttribute("LongAt"), nil)
-		expect.equal(character:GetAttribute("LongAiming"), false)
+		expect.equal(character:GetAttribute("LongAiming"), nil)
 		expect.equal(character:GetAttribute("LongLoaded"), nil)
 
 		Loadout.apply(character, book, loadout(STARTER, RIFLE), 200)

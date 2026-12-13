@@ -136,6 +136,12 @@
 	swing round to face them (Coil, below); further off, it slithers round
 	to them (slither: no tighter than ROAM.turnRadius at the speed it goes).
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still, the
+	move under way stops before its hits (a rush or the dive drops where it
+	is; a brood whose snakes aren't up yet is called again) and so does the
+	sidearm; slowed, it slithers slower and its moves and streams come less
+	often.
+
 	Hits on players go through DamageChain.hurtPlayer (armor; a ForceField blocks them),
 	except the bullets (the gatling's, the storm's, the strafe's, the
 	sidearm's, the brood's, Quickdraw's), which go through Projectiles like
@@ -153,7 +159,11 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
 local Body = require(ReplicatedStorage.Shared.Monsters.SnakeBossBody)
@@ -185,6 +195,7 @@ local GR = SnakeBoss.GROUP
 local THINK = 1 / 8
 local TURN_RATE = 3 -- radians a second while it slithers (no faster than its speed over ROAM.turnRadius)
 local TURN_FAST = 6 -- lining up a move
+local TAUNT_GAP = 0.3 -- seconds after the taunt before its first move
 local TURN_GUN = 2.5 -- following the target while the gun fires
 local TURN_DRAW = 3 -- Quickdraw, from one line to the next (no faster than its coil turns under it: SnakeBossBody.COIL_FOLLOW)
 local AIM_SEND = 1 / 12 -- seconds between AimAt updates
@@ -202,10 +213,8 @@ local STEER_REACH = 15 -- studs ahead each way it might slither is tried out (Sn
 local TWIST = math.rad(70) -- stretched out, it turns in place at most this far from the line its body leaves the root along ...
 local LINE_BACK = 8 -- ... taken from this many studs back along its trail
 local HOME = "SnakeBoss" -- the arena's home in WorldMap.Homes
--- Ground rays start this far above the arena floor (or the point, if higher):
--- never under the ground, even where the pad's edge rises.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
+-- The moves a stun cuts short; its openings (recover, its own stunned) run on, so a stun never takes one away.
+local STUN_ENDS = { taunt = true, gatling = true, volley = true, charge = true, whip = true, storm = true, strafe = true, noon = true, coil = true, brood = true, cloudburst = true, quickdraw = true, strike = true, dive = true }
 
 type Npc = {
 	model: Model,
@@ -298,6 +307,7 @@ type Npc = {
 	drawLocked: number, -- ... and how many had stopped when they were last sent
 	drawSentAt: number,
 	fighters: number, -- the players its health is set for (GROUP)
+	status: NpcStatus.State, -- how it obeys a stun or slow
 	-- the body
 	trail: { Vector3 }, -- Shared SnakeBossTrail
 	trailLast: Vector3,
@@ -353,35 +363,12 @@ local function smoothstepOf(x: number): number
 end
 
 local function groundAt(point: Vector3): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	if folder then
-		table.insert(skip, folder)
-	end
-	params.FilterDescendantsInstances = skip
-	local from = Vector3.new(point.X, math.max(point.Y, centre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
-	return if result then result.Position.Y else centre.Y
+	return NpcGround.groundAt(point, centre.Y, NpcGround.worldParams(services, folder))
 end
 
 -- The point, pulled in to within `radius` of the arena's middle.
 local function inArena(point: Vector3, radius: number): Vector3
-	local offset = flat(point - centre)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local pulled = centre + offset.Unit * radius
-	return Vector3.new(pulled.X, point.Y, pulled.Z)
+	return (NpcGround.clampToCircle(point, centre, radius)) -- the point only
 end
 
 -- How far from `from` along flat unit `dir` until it leaves the circle of
@@ -398,15 +385,7 @@ end
 
 -- Players ----------------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -422,50 +401,23 @@ local function knock(player: Player, push: Vector3)
 end
 
 -- Everyone within `radius` of `point` (flat, and not far above or below).
-local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < 6 then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
-end
+local playersNear = NpcTargets.near
 
 -- The closest living player within `within` of the arena's middle (the
 -- current target counts as a bit closer, so it doesn't flip between two).
 local function pickTarget(npc: Npc, within: number): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root == nil or flat(root.Position - centre).Magnitude > within then
-			continue
-		end
-		local distance = flat(root.Position - npc.root.Position).Magnitude
-		if player == npc.target then
-			distance *= 0.7
-		end
-		if distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({
+		from = npc.root.Position,
+		current = npc.target,
+		leashCentre = centre,
+		leashRadius = within,
+		stickiness = NpcTargets.BOSS_STICKINESS,
+	})
 end
 
 -- Every living player within `within` studs of the arena's middle.
 local function fighters(within: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root and flat(root.Position - centre).Magnitude <= within then
-			table.insert(list, player)
-		end
-	end
-	return list
+	return NpcTargets.near(centre, within, NpcTargets.ANY_HEIGHT)
 end
 
 -- Whom the gun shoots on its own (the sidearm) and the brood's streams go
@@ -571,7 +523,7 @@ local function setState(npc: Npc, state: string, now: number)
 end
 
 local function endMove(npc: Npc, now: number)
-	npc.nextMove = now + between(if npc.enraged then ROAM.gapEnraged else ROAM.gap)
+	npc.nextMove = now + NpcStatus.cooldown(npc.model, between(if npc.enraged then ROAM.gapEnraged else ROAM.gap))
 	npc.humanoid.WalkSpeed = ROAM.speed
 	setState(npc, "roam", now)
 end
@@ -1012,24 +964,24 @@ local function chooseMove(npc: Npc, distance: number, now: number, tail: boolean
 		offer("strike", K.minRange, K.maxRange, 3)
 	end
 	offer("charge", C.minRange, C.maxRange, if far then 4 else 2)
-	if now - npc.lastDive >= D.cooldown then
+	if now - npc.lastDive >= NpcStatus.cooldown(npc.model, D.cooldown) then
 		offer("dive", D.minRange, D.maxRange, if far then 3 else 1)
 	end
 	offer("gatling", G.minRange, G.maxRange, 2)
 	offer("volley", V.minRange, V.maxRange, 1)
-	if now - npc.lastStorm >= ST.cooldown then
+	if now - npc.lastStorm >= NpcStatus.cooldown(npc.model, ST.cooldown) then
 		offer("storm", ST.minRange, ST.maxRange, 1)
 	end
-	if now - npc.lastStrafe >= F.cooldown then
+	if now - npc.lastStrafe >= NpcStatus.cooldown(npc.model, F.cooldown) then
 		offer("strafe", F.minRange, F.maxRange, if far then 2 else 1)
 	end
-	if now - npc.lastNoon >= NN.cooldown then
+	if now - npc.lastNoon >= NpcStatus.cooldown(npc.model, NN.cooldown) then
 		offer("noon", NN.minRange, NN.maxRange, 1)
 	end
-	if now - npc.lastCloud >= CB.cooldown then
+	if now - npc.lastCloud >= NpcStatus.cooldown(npc.model, CB.cooldown) then
 		offer("cloudburst", CB.minRange, CB.maxRange, 2)
 	end
-	if now - npc.lastDraw >= QD.cooldown then
+	if now - npc.lastDraw >= NpcStatus.cooldown(npc.model, QD.cooldown) then
 		offer("quickdraw", QD.minRange, QD.maxRange, 2)
 	end
 	local others = {}
@@ -1381,7 +1333,7 @@ local function slither(npc: Npc, steer: Vector3, speed: number, dt: number)
 end
 
 -- One real bullet from `origin` at `velocity` (Server Projectiles), drawn
--- by every device (EffectsHud, Results "shot").
+-- by every device within reach of its path (EffectsHud, Results "shot").
 local function shoot(npc: Npc, origin: Vector3, velocity: Vector3, gun)
 	-- Through every character's body parts (the hitboxes stand in for
 	-- those) and through its own hitboxes; High Noon's rocks stop it.
@@ -1397,7 +1349,7 @@ local function shoot(npc: Npc, origin: Vector3, velocity: Vector3, gun)
 		group = services.PlayerHitboxes.BULLET_GROUP,
 		skip = skip,
 	})
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = origin, to = Ballistics.flightEnd(origin, velocity, gun) }, {
 		kind = "shot",
 		origin = origin,
 		velocity = velocity,
@@ -1407,10 +1359,10 @@ local function shoot(npc: Npc, origin: Vector3, velocity: Vector3, gun)
 	})
 end
 
--- A bullet every device draws and nothing more (Cloudburst's, into the sky
+-- A bullet the devices within reach draw and nothing more (Cloudburst's, into the sky
 -- and coming down); `flash` false: no muzzle flash where it starts.
 local function tracer(npc: Npc, origin: Vector3, velocity: Vector3, gun, flash: boolean)
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = origin, to = Ballistics.flightEnd(origin, velocity, gun) }, {
 		kind = "shot",
 		origin = origin,
 		velocity = velocity,
@@ -1459,7 +1411,7 @@ local function sidearm(npc: Npc, now: number)
 		if npc.gunTarget then
 			npc.sideAt = now
 			npc.sideShots = 0
-			npc.sideNext = now + SnakeBoss.sideStream(npc.enraged) + (if npc.enraged then SD.restEnraged else SD.rest)
+			npc.sideNext = now + NpcStatus.cooldown(npc.model, SnakeBoss.sideStream(npc.enraged) + (if npc.enraged then SD.restEnraged else SD.rest))
 			npc.model:SetAttribute("SideAt", now)
 		else
 			npc.sideNext = now + 0.25
@@ -2194,7 +2146,8 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		local steer = npc.steer
 		if npc.goal and steer then
-			slither(npc, steer, npc.walkSpeed, dt)
+			-- Slowed here, not on the Humanoid: slither keeps its turning circle.
+			slither(npc, steer, npc.walkSpeed * NpcStatus.speedScale(npc.model), dt)
 		else
 			npc.humanoid:MoveTo(npc.root.Position)
 			if targetRoot then
@@ -2206,7 +2159,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			turnToward(npc, targetRoot.Position - npc.root.Position, TURN_FAST, dt)
 		end
 		if t >= SnakeBoss.TAUNT.duration then
-			npc.nextMove = now + 0.3
+			npc.nextMove = now + NpcStatus.cooldown(npc.model, TAUNT_GAP)
 			setState(npc, "roam", now)
 		end
 	elseif state == "gatling" then
@@ -2244,6 +2197,23 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif state == "dive" then
 		dive(npc, now, t, dt, targetRoot)
 	end
+end
+
+-- A stun lands (NpcStatus): the move under way ends as moves end
+-- (endMove), before its hits. Not into its own "stunned": frame, skipped
+-- while stunned, times that, so it would outlast the stun.
+local function interrupt(npc: Npc, now: number)
+	if STUN_ENDS[npc.state] then
+		if npc.state == "brood" and not npc.broodOut then
+			npc.broods -= 1 -- its snakes never came up: think calls them again once the stun is over
+		end
+		npc.root.AssemblyLinearVelocity = Vector3.zero -- a rush or the dive stops; in the air it falls
+		endMove(npc, now)
+	end
+	npc.humanoid:MoveTo(npc.root.Position) -- setState("roam") keeps the goal, and its WalkSpeed isn't zeroed
+	-- The sidearm's stream ends as when the tail is taken (it would fire the rounds it missed at once after).
+	npc.sideFrom, npc.sideAt = nil, nil
+	npc.model:SetAttribute("SideAt", nil)
 end
 
 -- Globs land: a splash, then a puddle that burns, a tick at a time, until it dries.
@@ -2297,48 +2267,15 @@ end
 
 local function build()
 	local row = NpcTypes[SnakeBoss.NPC_TYPE]
-	local model = Instance.new("Model")
-	model.Name = row.name
+	local hull = NpcHull.build({
+		name = row.name,
+		size = SnakeBoss.HULL,
+		barHeight = SnakeBoss.BAR_HEIGHT,
+		hipHeight = SnakeBoss.HIP_HEIGHT,
+		walkSpeed = ROAM.speed,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model:SetAttribute("Arena", centre)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = SnakeBoss.HULL
-	root.Transparency = 1
-	root.CanCollide = true
-	root.CanQuery = false
-	root.CanTouch = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	local head = Instance.new("Part") -- the overhead health bar's anchor
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, SnakeBoss.BAR_HEIGHT, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = SnakeBoss.HIP_HEIGHT
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = ROAM.speed
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	model.Parent = folder
 
@@ -2433,6 +2370,7 @@ local function build()
 		drawLocked = 0,
 		drawSentAt = -math.huge,
 		fighters = 1,
+		status = NpcStatus.new(),
 		trail = {},
 		trailLast = root.Position,
 		yaw = 0,
@@ -2559,14 +2497,22 @@ function Fight.start()
 		if npc == nil or npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 			return
 		end
-		if now >= npc.nextThink then
-			npc.nextThink = now + THINK
-			think(npc, now)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+		if landed then
+			interrupt(npc, now)
 		end
-		frame(npc, now, dt)
+		if not stunned then
+			if now >= npc.nextThink then
+				npc.nextThink = now + THINK
+				think(npc, now)
+			end
+			frame(npc, now, dt)
+		end
 		followTrail(npc, now, dt)
 		holdBody(npc, now, dt)
-		sidearm(npc, now)
+		if not stunned then
+			sidearm(npc, now)
+		end
 		placeBoxes(npc, now)
 	end)
 end

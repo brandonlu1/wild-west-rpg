@@ -9,23 +9,30 @@
 	  Server  steps every player's character (that's what other players see)
 	  Client  steps only the local player's character (prediction)
 
-	Each step runs Sprint.step (is the sprint input held), Knock.step (a hit
-	that throws the character: it beats every move but the Brand and blocks
-	new ones while it lasts), Crouch.step (a
-	slide if moving fast, a crouch otherwise), then Roll.step and Dash.step
-	(each may ask for a push; the roll wins and blocks the dash, the dash
-	blocks the roll, and a slide blocks both), then Brand.step (the ultimate,
-	Q: it beats every other push and blocks the rest while it lasts, and its
-	push also holds the body up in the air), then Momentum.step (the ground
-	speed climbs and falls over a moment, and letting go coasts to a stop on
-	the push), sets the one shared push, runs Equip.step (bare hands, the
-	pistols on key 1 or the long gun on key 2, never both), Gun.step (the
-	pistols' aim, fire, reload and Burst Fire once they are drawn),
-	LongGun.step (the same for the long gun, with its signature on Z) and
-	Facing.step (while either is out, face where the camera looks), then
-	Animate.step (which clips play). Looks that don't change the game (dust,
-	FOV punch, the touch buttons, the aim camera and crosshair) are in the
-	client's MovementController and AimController, outside the simulation.
+	Each step first reads a stun (Stun: no jumping, and below no new move
+	or draw; a dash or roll under way finishes), then runs Sprint.step (is
+	the sprint input held), Knock.step (a hit that throws the character: it
+	beats every move but the Brand and blocks new ones while it lasts),
+	DoubleJump.step (with that augment, a second jump in the air),
+	Crouch.step (a slide if moving fast, a crouch otherwise), then
+	Roll.step and Dash.step (each may ask for a push; the roll wins and
+	blocks the dash, the dash blocks the roll, and a slide blocks both),
+	then Brand.step (the ultimate, Q: it beats every other push and blocks
+	the rest while it lasts, and its push also holds the body up in the
+	air), then Momentum.step (the ground speed climbs and falls over a
+	moment, and letting go coasts to a stop on the push), sets the one
+	shared push, runs Equip.step (bare hands, the pistols on key 1 or the
+	long gun on key 2, never both), Gun.step (the pistols' aim, fire,
+	reload and Burst Fire once they are drawn), LongGun.step (the same for
+	the long gun, with its signature on Z) and Facing.step (while either is
+	out, face where the camera looks), then Animate.step (which clips
+	play). Looks that don't change the game (dust, FOV punch, the touch
+	buttons, the aim camera and crosshair) are in the client's
+	MovementController and AimController, outside the simulation.
+
+	The Body tree's augments that change these moves (Double Jump, Double
+	Roll) are read from the Player's Augments attribute (Progression/Augments)
+	into the rig whenever it changes, on both sides, never in the step.
 
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
@@ -40,11 +47,14 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local Augments = require(script.Parent.Progression.Augments)
+
 local Animate = require(script.Animate)
 local Brand = require(script.Brand)
 local Config = require(script.Config)
 local Crouch = require(script.Crouch)
 local Dash = require(script.Dash)
+local DoubleJump = require(script.DoubleJump)
 local Energy = require(script.Energy)
 local Equip = require(script.Equip)
 local Facing = require(script.Facing)
@@ -60,8 +70,9 @@ local Momentum = require(script.Momentum)
 local Ride = require(script.Ride)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
+local Stun = require(script.Stun)
 
-local ACTIONS = { "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
+local ACTIONS = { "Jump", "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
 
 export type Rig = {
 	player: Player,
@@ -70,6 +81,7 @@ export type Rig = {
 	root: BasePart,
 	animator: Animator,
 	push: LinearVelocity,
+	jumpAction: InputAction?, -- Double Jump's press (the Humanoid does the ordinary jump)
 	dashAction: InputAction?,
 	rollAction: InputAction?,
 	fireAction: InputAction?,
@@ -82,12 +94,16 @@ export type Rig = {
 	brandAction: InputAction?,
 	burstAction: InputAction?,
 	mount: Ride.Mount?, -- the horse under the saddle this character sits in (set outside the simulation)
+	-- Slotted augments (set outside the simulation, from the Player attribute):
+	doubleJump: boolean,
+	doubleRoll: boolean,
 }
 
 local Movement = {}
 Movement.Config = Config
 Movement.Inputs = Inputs
 Movement.Dash = Dash
+Movement.DoubleJump = DoubleJump
 Movement.Energy = Energy
 Movement.Roll = Roll
 Movement.Gun = Gun
@@ -103,6 +119,7 @@ Movement.Brand = Brand
 Movement.Ride = Ride
 Movement.Knock = Knock
 Movement.Warp = Warp
+Movement.Stun = Stun
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 
@@ -127,6 +144,13 @@ local function makePush(root: BasePart): LinearVelocity
 	push.Enabled = false
 	push.Parent = root
 	return push
+end
+
+-- The augments are kept on the rig, read when the attribute changes rather than
+-- every step. Both sides read the same replicated attribute.
+local function readAugments(rig: Rig)
+	rig.doubleJump = Augments.has(rig.player, DoubleJump.ID)
+	rig.doubleRoll = Augments.has(rig.player, Roll.DOUBLE_ROLL_ID)
 end
 
 local function addRig(player: Player, character: Model)
@@ -163,13 +187,14 @@ local function addRig(player: Player, character: Model)
 		return
 	end
 
-	rigs[player] = {
+	local rig: Rig = {
 		player = player,
 		character = character,
 		humanoid = humanoid,
 		root = root,
 		animator = animator,
 		push = push,
+		jumpAction = actions.Jump,
 		dashAction = actions.Dash,
 		rollAction = actions.Roll,
 		fireAction = actions.Fire,
@@ -182,10 +207,13 @@ local function addRig(player: Player, character: Model)
 		brandAction = actions.Brand,
 		burstAction = actions.Burst,
 		mount = nil,
+		doubleJump = false,
+		doubleRoll = false,
 	}
+	readAugments(rig) -- before the rig steps: it errors on a broken attribute
+	rigs[player] = rig
 	-- A saddle: Ride drives the horse while seated (Instance.Parent, which
 	-- finding the horse needs, has no simulation access, so it's done here).
-	local rig = rigs[player]
 	local function seatChanged()
 		rig.mount = Ride.find(humanoid.SeatPart)
 	end
@@ -214,6 +242,12 @@ local function watchPlayer(player: Player)
 			GunProp.attach(character)
 		end)
 	end
+	player:GetAttributeChangedSignal(Augments.ATTRIBUTE):Connect(function()
+		local rig = rigs[player]
+		if rig then
+			readAugments(rig)
+		end
+	end)
 	player.CharacterAdded:Connect(function(character)
 		addRig(player, character)
 	end)
@@ -253,18 +287,21 @@ function Movement.start()
 			-- Moved somewhere else (Warp: the Judge's hall and back) before anything else runs.
 			Warp.step(rig)
 
+			local stunned = Stun.step(rig)
+
 			-- In the saddle: the horse moves, not the feet. Nothing that pushes
 			-- or turns the character's root may run (it is welded to the horse,
 			-- so Facing would spin the horse); the pistols still work.
 			if rig.mount and Ride.isRiding(rig) then
 				Ride.step(rig, deltaTime)
 				Energy.step(character, now, deltaTime, false) -- the rider's own energy only refills
+				DoubleJump.step(rig, now, true) -- no air jump, but jumping off starts a fresh time in the air
 				if rig.push.Enabled then
 					rig.push.Enabled = false
 				end
 				local firedAt = Gun.firedAt(character)
 				local shooting = firedAt ~= nil and now - firedAt < Config.Gun.fireSeconds
-				Equip.step(rig, now, shooting or Gun.isBursting(character, now) or LongGun.isBusy(character, now))
+				Equip.step(rig, now, shooting or Gun.isBursting(character, now) or LongGun.isBusy(character, now) or stunned)
 				local ready = Equip.isReady(character, now)
 				Gun.step(rig, now, not ready, ready)
 				local longReady = LongGun.isReady(character, now)
@@ -284,6 +321,8 @@ function Movement.start()
 			local knockVelocity, knockUp = Knock.step(rig, now)
 			local knocked = knockVelocity ~= nil
 
+			DoubleJump.step(rig, now, branding or knocked or stunned)
+
 			-- Crouch and slide (Left Ctrl): a slide if moving fast, a crouch otherwise.
 			-- A roll or dash already under way blocks both, and a slide blocks them.
 			local speed, heading = Momentum.travel(rig)
@@ -291,7 +330,7 @@ function Movement.start()
 				rig,
 				now,
 				Sprint.wantsRun(rig),
-				Roll.isActive(character, now) or Dash.isActive(character, now) or branding or knocked,
+				Roll.isActive(character, now) or Dash.isActive(character, now) or branding or knocked or stunned,
 				speed,
 				heading
 			)
@@ -300,10 +339,10 @@ function Movement.start()
 			local rollVelocity = Roll.step(
 				rig,
 				now,
-				sliding or Dash.isActive(character, now) or branding or knocked,
+				sliding or Dash.isActive(character, now) or branding or knocked or stunned,
 				Momentum.wishSpeed(character)
 			)
-			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding or knocked)
+			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding or knocked or stunned)
 
 			-- After the slide's step, which may hand AutoRotate back as a slide
 			-- ends; the Brand holds it off again. It can't start mid Burst Fire
@@ -375,6 +414,7 @@ function Movement.start()
 					or Gun.isBursting(character, now)
 					or LongGun.isBusy(character, now)
 					or branding
+					or stunned
 			)
 
 			local ready = Equip.isReady(character, now)

@@ -46,12 +46,23 @@ end
 
 -- Where the crosshair's ray from `origin` along `direction` lands (on what
 -- `params` lets it hit), and where its bullet starts: `muzzle`, or just in
--- front of a target closer than that (point blank).
-function Ballistics.aimFrom(origin: Vector3, direction: Vector3, muzzle: Vector3, params: RaycastParams): (Vector3, Vector3)
+-- front of a target closer than that (point blank) if no wall stands between
+-- (`walls`, the world without targets; `params` when not given).
+function Ballistics.aimFrom(
+	origin: Vector3,
+	direction: Vector3,
+	muzzle: Vector3,
+	params: RaycastParams,
+	walls: RaycastParams?
+): (Vector3, Vector3)
 	local seen = Workspace:Raycast(origin, direction * Ballistics.MAX_AIM, params)
 	local aimPoint = if seen then seen.Position else origin + direction * Ballistics.MAX_AIM
 	if (aimPoint - muzzle):Dot(direction) < Ballistics.POINT_BLANK then
-		return aimPoint, aimPoint - direction * Ballistics.POINT_BLANK
+		local start = aimPoint - direction * Ballistics.POINT_BLANK
+		-- The client picks `origin`: one placed past a wall must not carry the bullet past it.
+		if Workspace:Raycast(muzzle, start - muzzle, walls or params) == nil then
+			return aimPoint, start
+		end
 	end
 	return aimPoint, muzzle
 end
@@ -64,6 +75,11 @@ end
 -- How long a bullet lives: three times the gun's range at its speed.
 function Ballistics.life(gun: Gun): number
 	return gun.range * 3 / gun.bulletSpeed
+end
+
+-- Where a bullet's flight ends if nothing stops it first.
+function Ballistics.flightEnd(origin: Vector3, velocity: Vector3, gun: Gun): Vector3
+	return Ballistics.at(origin, velocity, gun.bulletDrop, Ballistics.life(gun))
 end
 
 -- Damage after `distance` studs of flight: all of it up close, falling in a

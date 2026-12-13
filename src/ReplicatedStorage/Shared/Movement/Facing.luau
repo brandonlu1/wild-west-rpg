@@ -9,7 +9,7 @@
 	camera comes from Player:GetCameraState(): on the server it is the
 	player's camera as sent with their input, so both sides agree.
 
-	Attributes on the character:
+	Attributes on the character (nil when off):
 	  AimLock       true while this module holds Humanoid.AutoRotate off
 	  Strafe        true while facing the camera (Animate reads it)
 
@@ -53,8 +53,8 @@ function Facing.step(rig: any, locked: boolean)
 		then
 			humanoid.AutoRotate = true
 		end
-		character:SetAttribute("AimLock", false)
-		character:SetAttribute("Strafe", false)
+		character:SetAttribute("AimLock", nil)
+		character:SetAttribute("Strafe", nil)
 	end
 end
 

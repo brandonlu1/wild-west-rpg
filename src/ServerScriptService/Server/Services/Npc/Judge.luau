@@ -24,6 +24,12 @@
 	bullets (the rifle, the quick-draw, the wager), which are real projectiles
 	(Server Projectiles) that rocks and pillars stop.
 
+	Status effects (Shared.Util.NpcStatus): stunned, he holds still and the
+	move under way ends (a leap drops where it is, no more of its hits land);
+	slowed, he walks slower and his moves come further apart (each move
+	keeps its own speed). The change-over between the halves runs on: he is
+	untargetable then, so effects drop.
+
 	Fight v3 (2026-12-03): cover and distance stop being safe. Hidden from
 	him, he walks round the rock to see you (flankGoal) and picks the moves
 	that go over or through it; far off he runs (ROAM.run, the Run clip); the
@@ -57,8 +63,11 @@ local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
 
 local Fight = {}
 
@@ -88,6 +97,7 @@ local S = Judge.SCALE
 local THINK = 1 / 8
 local TURN_RATE = 2.4 -- radians a second, walking
 local TURN_FAST = 5
+local TAUNT_GAP = 0.4 -- seconds after the taunt before his first move
 local TURN_AIM = 2.0 -- following the target down the rifle
 local AIM_SEND = 1 / 12
 local WIPE = 6 -- seconds with nobody alive in the hall before the fight resets
@@ -177,6 +187,7 @@ type Npc = {
 	crowdedSince: number?, -- since when someone has stood on him between moves (STOMP.dwell)
 	fanFor: number, -- the quick-draw shot fanRoot was picked for
 	fanRoot: BasePart?, -- who that shot goes at
+	status: NpcStatus.State, -- how it obeys a stun or slow
 }
 
 type Flight = { from: Vector3, to: Vector3, leaves: number, lands: number, seed: number }
@@ -246,12 +257,7 @@ local function groundAt(point: Vector3): number
 end
 
 local function inCircle(point: Vector3, around: Vector3, radius: number): Vector3
-	local offset = flat(point - around)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local pulled = around + offset.Unit * radius
-	return Vector3.new(pulled.X, point.Y, pulled.Z)
+	return (NpcGround.clampToCircle(point, around, radius)) -- the point only
 end
 
 -- Inside the hall's floor, `margin` studs from the walls.
@@ -273,15 +279,7 @@ end
 
 -- Players ----------------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -303,30 +301,19 @@ local function rootLift(root: BasePart, floorY: number): number
 	return root.Position.Y - floorY - standing
 end
 
+-- the height band, in studs above the point, the Judge's area attacks reach
+local REACH_BAND: NpcTargets.Band = { low = -4, high = 9 }
+
 local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -4 and offset.Y < 9 then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
+	return NpcTargets.near(point, radius, REACH_BAND)
 end
+
+-- the height band, in studs above around, of players on the same floor
+local FLOOR_BAND: NpcTargets.Band = { low = -60, high = 60 }
 
 -- Living players within `within` of `around`.
 local function playersIn(around: Vector3, within: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root and flat(root.Position - around).Magnitude <= within and math.abs(root.Position.Y - around.Y) < 60 then
-			table.insert(list, player)
-		end
-	end
-	return list
+	return NpcTargets.near(around, within, FLOOR_BAND)
 end
 
 local function pickTarget(npc: Npc, within: number): Player?
@@ -696,8 +683,8 @@ local function setState(npc: Npc, state: string, now: number)
 	npc.hit = {}
 	npc.model:SetAttribute("State", state)
 	npc.model:SetAttribute("StateAt", now)
-	if npc.push.Enabled then
-		-- Cut off mid-leap (beaten in the air): nothing carries him on.
+	if npc.leaping then
+		-- Cut off mid-leap (beaten or stunned in the air): nothing carries him on.
 		npc.push.Enabled = false
 		npc.leaping = false
 	end
@@ -710,7 +697,7 @@ local function setState(npc: Npc, state: string, now: number)
 end
 
 local function endMove(npc: Npc, now: number)
-	npc.nextMove = now + between(if npc.enraged then ROAM.gapEnraged else ROAM.gap)
+	npc.nextMove = now + NpcStatus.cooldown(npc.model, between(if npc.enraged then ROAM.gapEnraged else ROAM.gap))
 	npc.humanoid.WalkSpeed = ROAM.speed
 	setState(npc, "roam", now)
 end
@@ -1196,7 +1183,7 @@ local function think(npc: Npc, now: number)
 		npc.crowdedSince = now
 	end
 	if npc.crowdedSince and now - npc.crowdedSince >= SP.dwell and now >= npc.stompReady then
-		npc.stompReady = now + SP.windup + (if npc.enraged then SP.cooldownEnraged else SP.cooldown)
+		npc.stompReady = now + NpcStatus.cooldown(npc.model, SP.windup + (if npc.enraged then SP.cooldownEnraged else SP.cooldown))
 		startMove(npc, "stomp", now, targetRoot)
 		return
 	end
@@ -1258,7 +1245,7 @@ local function bullet(npc: Npc, origin: Vector3, aim: Vector3, gun: any)
 		group = services.PlayerHitboxes.BULLET_GROUP,
 		skip = skip,
 	})
-	Net.toAll("Results", {
+	Net.toNear("Results", { at = origin, to = Ballistics.flightEnd(origin, velocity, gun) }, {
 		kind = "shot",
 		origin = origin,
 		velocity = velocity,
@@ -2034,7 +2021,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			turnTo(npc, targetRoot.Position - npc.root.Position, TURN_FAST, dt)
 		end
 		if t >= Judge.TAUNT.duration then
-			npc.nextMove = now + 0.4
+			npc.nextMove = now + NpcStatus.cooldown(npc.model, TAUNT_GAP)
 			setState(npc, "roam", now)
 		end
 	elseif state == "rifle" then
@@ -2144,6 +2131,21 @@ local function frame(npc: Npc, now: number, dt: number)
 			end)
 		end
 	end
+end
+
+-- No move under way to end, or the change-over between the halves (never cut short).
+local NOT_INTERRUPTED = {
+	idle = true, roam = true, taunt = true, stagger = true,
+	fallen = true, curtain = true, cutscene = true, beaten = true, fade = true, gone = true,
+}
+
+-- A stun lands: the move under way ends as a move does, so none of its hits
+-- still to come lands; setState stops its clips and any leap's push.
+local function interrupt(npc: Npc, now: number)
+	if NOT_INTERRUPTED[npc.state] then
+		return
+	end
+	endMove(npc, now)
 end
 
 -- Things in flight, rings on the floor ---------------------------------------------
@@ -2688,6 +2690,7 @@ local function build()
 		crowdedSince = nil,
 		fanFor = 0,
 		fanRoot = nil,
+		status = NpcStatus.new(),
 	}
 
 	buildProps(npc, model)
@@ -2797,12 +2800,22 @@ function Fight.start()
 		if npc == nil or npc.state == "gone" or npc.model.Parent == nil then
 			return
 		end
-		if now >= npc.nextThink then
-			npc.nextThink = now + THINK
-			think(npc, now)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+		if landed then
+			interrupt(npc, now)
 		end
-		frame(npc, now, dt)
-		baseClips(npc)
+		if not stunned then
+			if now >= npc.nextThink then
+				npc.nextThink = now + THINK
+				think(npc, now)
+			end
+			frame(npc, now, dt)
+		end
+		baseClips(npc) -- held still, he settles into the idle
+		-- Only his walk is slowed: a move (the chase, the heels lunge) keeps the speed its timeline needs.
+		if stunned or npc.state == "roam" then
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
+		end
 	end)
 end
 

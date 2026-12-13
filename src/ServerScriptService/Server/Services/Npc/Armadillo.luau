@@ -13,6 +13,11 @@
 	Bounces/BounceAt, PoundAt/PoundFrom/Hop/HopAt, CrystalBroken{i});
 	bullets and hits go through Projectiles/DamageChain.
 
+	Status effects (Shared.Util.NpcStatus): stunned, it holds still and the
+	move under way stops before its hits (balled up it uncurls, a crash
+	still ends in its daze, a cannon already thrown lies where it was going);
+	slowed, it walks slower and its moves come less often.
+
 	Its arena is temporary sand with a ring of posts (Armadillo.ARENA; user,
 	2026-12-04: "its okay to keep a temporary arena for it for now").
 ]]
@@ -26,8 +31,12 @@ local Workspace = game:GetService("Workspace")
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
+local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
+local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
+local NpcStatus = require(ReplicatedStorage.Shared.Util.NpcStatus)
 local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Fight = {}
@@ -63,7 +72,10 @@ local POST_COLOUR = Color3.fromRGB(92, 64, 42)
 local TAU = 2 * math.pi
 -- A crystal breaking makes it reel out of these (not mid-roll, mid-leap or on its back).
 local REELS_FROM = { walk = true, combo = true, sweep = true, cannon = true, curl = true, taunt = true }
+-- The moves a stun cuts short; its recoveries (dazed, stagger, uncurl) run on, so a stun never takes an opening away.
+local STUN_ENDS = { taunt = true, combo = true, rage = true, lunge = true, hurl = true, pickup = true, sweep = true, cannon = true, roll = true, pound = true, curl = true, crash = true }
 local STEP_IN = 0.25 -- seconds before the backhand it steps in
+local TAUNT_GAP = 0.4 -- seconds after the taunt before its first move
 
 type Npc = {
 	model: Model,
@@ -85,6 +97,7 @@ type Npc = {
 	generation: number, -- counts lives: a respawn timer from an older life does nothing
 	hit: { [Player]: boolean }, -- who the move under way has hurt
 	walking: boolean,
+	status: NpcStatus.State, -- how it obeys a stun or slow
 	-- the move under way
 	swung: boolean,
 	shotCount: number,
@@ -172,52 +185,18 @@ end
 -- The rebuilt terrain is not flat at y = 0 round the spawn any more: rays start
 -- above whichever is higher, the point or the arena (whose pad the terrain tool
 -- levels), and miss to the arena's height.
-local GROUND_CAST_ABOVE = 60
-local GROUND_CAST_DEPTH = 300
-
 local function groundAt(point: Vector3): number
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	if folder then
-		table.insert(skip, folder)
-	end
-	params.FilterDescendantsInstances = skip
-	local from = Vector3.new(point.X, math.max(point.Y, centre.Y) + GROUND_CAST_ABOVE, point.Z)
-	local result = Workspace:Raycast(from, Vector3.new(0, -GROUND_CAST_DEPTH, 0), params)
-	return if result then result.Position.Y else centre.Y
+	return NpcGround.groundAt(point, centre.Y, NpcGround.worldParams(services, folder))
 end
 
 -- The point, pulled in to within `radius` of the arena's middle.
 local function inArena(point: Vector3, radius: number): Vector3
-	local offset = flat(point - centre)
-	if offset.Magnitude <= radius then
-		return point
-	end
-	local pulled = centre + offset.Unit * radius
-	return Vector3.new(pulled.X, point.Y, pulled.Z)
+	return (NpcGround.clampToCircle(point, centre, radius)) -- the point only
 end
 
 -- Players ----------------------------------------------------------------------------
 
-local function livingRoot(player: Player): (BasePart?, Humanoid?)
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
-		return nil, nil
-	end
-	return root, humanoid
-end
+local livingRoot = NpcTargets.livingRoot
 
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
@@ -232,19 +211,12 @@ local function knock(player: Player, push: Vector3)
 	end
 end
 
+-- a player on the arena floor, up to HIT_HEIGHT above it
+local HIT_BAND: NpcTargets.Band = { low = NpcTargets.GROUND_BAND.low, high = HIT_HEIGHT }
+
 -- Everyone within `radius` of `point` (flat), on the ground near it.
 local function playersNear(point: Vector3, radius: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root then
-			local offset = root.Position - point
-			if flat(offset).Magnitude <= radius and offset.Y > -3 and offset.Y < HIT_HEIGHT then
-				table.insert(list, player)
-			end
-		end
-	end
-	return list
+	return NpcTargets.near(point, radius, HIT_BAND)
 end
 
 -- Everyone in `radius` of `point` is hurt and thrown out from it.
@@ -275,31 +247,19 @@ end
 
 -- Every living player within `within` studs of the arena's middle.
 local function fighters(within: number): { Player }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		local root = livingRoot(player)
-		if root and flat(root.Position - centre).Magnitude <= within then
-			table.insert(list, player)
-		end
-	end
-	return list
+	return NpcTargets.near(centre, within, NpcTargets.ANY_HEIGHT)
 end
 
 -- The closest living player within `within` of the arena's middle (its
 -- current target counts as a bit closer, so it doesn't flip between two).
 local function pickTarget(npc: Npc, within: number): Player?
-	local best, bestDistance = nil, math.huge
-	for _, player in fighters(within) do
-		local root = livingRoot(player) :: BasePart
-		local distance = flat(root.Position - npc.root.Position).Magnitude
-		if player == npc.target then
-			distance *= 0.7
-		end
-		if distance < bestDistance then
-			best, bestDistance = player, distance
-		end
-	end
-	return best
+	return NpcTargets.nearest({
+		from = npc.root.Position,
+		current = npc.target,
+		leashCentre = centre,
+		leashRadius = within,
+		stickiness = NpcTargets.BOSS_STICKINESS,
+	})
 end
 
 -- Who it is fighting; clients turn its head after them (TargetId: their UserId).
@@ -388,7 +348,7 @@ local function setState(npc: Npc, state: string, now: number)
 end
 
 local function endMove(npc: Npc, now: number)
-	npc.nextMove = now + between(if npc.enraged then WK.gapEnraged else WK.gap)
+	npc.nextMove = now + NpcStatus.cooldown(npc.model, between(if npc.enraged then WK.gapEnraged else WK.gap))
 	setState(npc, "walk", now)
 end
 
@@ -498,7 +458,7 @@ local function chooseMove(npc: Npc, targetRoot: BasePart, distance: number, now:
 	if distance >= LG.minRange and distance <= LG.maxRange then
 		weights.lunge = 4.5
 	end
-	if distance <= CU.crowdRange and now >= npc.lastCurl + CU.cooldown then
+	if distance <= CU.crowdRange and now >= npc.lastCurl + NpcStatus.cooldown(npc.model, CU.cooldown) then
 		weights.curl = 2.5
 	end
 	if npc.armed and distance >= C.minRange then
@@ -585,9 +545,13 @@ local function think(npc: Npc, now: number)
 	if npc.state ~= "walk" then
 		return
 	end
+	if npc.enraged and npc.armed and npc.lastMove == "rage" then
+		startMove(npc, "hurl", now) -- a stun cut the rage after its blast: phase two still opens with the throw
+		return
+	end
 
 	local targetRoot = livingRoot(target) :: BasePart
-	if now >= npc.lastCurl + CU.cooldown then
+	if now >= npc.lastCurl + NpcStatus.cooldown(npc.model, CU.cooldown) then
 		local pressed = recentDamage(npc, now) >= CU.trigger * npc.record.maxHealth
 		local crowded = #playersNear(npc.root.Position, CU.crowdRange) >= CU.crowd
 		if pressed or crowded then
@@ -749,6 +713,14 @@ local function lunge(npc: Npc, now: number, t: number, dt: number, targetRoot: B
 	end
 end
 
+-- The thrown cannon comes down at `at` and lies there (CannonAt) until it is picked up.
+local function cannonDown(npc: Npc, at: Vector3, now: number)
+	npc.hurlLanded = true
+	npc.cannonAt = at
+	npc.disarmedAt = now
+	npc.model:SetAttribute("CannonAt", at)
+end
+
 -- Hoists the cannon over its shoulder (the circle follows its target, then
 -- locks) and throws it; it slams down there and lies where it fell.
 local function hurl(npc: Npc, now: number, t: number, dt: number, targetRoot: BasePart?)
@@ -772,12 +744,9 @@ local function hurl(npc: Npc, now: number, t: number, dt: number, targetRoot: Ba
 		arm(npc, false)
 	end
 	if not npc.hurlLanded and t >= HU.windup + HU.flight then
-		npc.hurlLanded = true
 		local at = npc.hurlTo :: Vector3
 		slam(at, HU.radius, HU.damage, HU.throw, facing)
-		npc.cannonAt = at
-		npc.disarmedAt = now
-		npc.model:SetAttribute("CannonAt", at)
+		cannonDown(npc, at, now)
 	end
 	if t >= Armadillo.hurlDone() then
 		endMove(npc, now)
@@ -876,20 +845,7 @@ end
 
 -- What a cannonball can strike besides players: the ground, the posts, cover.
 local function shellParams(): RaycastParams
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local skip = services.Entities.bodies()
-	for _, item in services.PlayerHitboxes.characters() do
-		table.insert(skip, item)
-	end
-	for _, name in { "Hitboxes", "PlayerHitboxes" } do
-		local item = Workspace:FindFirstChild(name)
-		if item then
-			table.insert(skip, item)
-		end
-	end
-	params.FilterDescendantsInstances = skip
-	return params
+	return NpcGround.worldParams(services, nil)
 end
 
 -- A cannonball bursts: everyone else close by is caught in it; devices draw it (ShellHit).
@@ -1115,7 +1071,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			turnToward(npc, targetRoot.Position - npc.root.Position, WK.turnFast, dt)
 		end
 		if t >= Armadillo.TAUNT.duration then
-			npc.nextMove = now + 0.4
+			npc.nextMove = now + NpcStatus.cooldown(npc.model, TAUNT_GAP)
 			setState(npc, "walk", now)
 		end
 	elseif state == "combo" then
@@ -1172,6 +1128,27 @@ local function frame(npc: Npc, now: number, dt: number)
 		if t >= Armadillo.STAGGER.duration then
 			endMove(npc, now)
 		end
+	end
+end
+
+-- A stun lands (NpcStatus): the move under way ends as moves end, before its
+-- hits. Not into dazed or stagger for the stun itself: frame, skipped while
+-- stunned, times those, so they would outlast it.
+local function interrupt(npc: Npc, now: number)
+	local state = npc.state
+	if not STUN_ENDS[state] then
+		return
+	end
+	if state == "hurl" and npc.hurled and not npc.hurlLanded then
+		cannonDown(npc, npc.hurlTo :: Vector3, now) -- already thrown: it lies where it was going, without the blow
+	end
+	npc.root.AssemblyLinearVelocity = Vector3.zero -- a rush stops; in the air it falls
+	if state == "crash" then
+		setState(npc, "dazed", now) -- as a crash ends: the daze is the players' opening
+	elseif Armadillo.isBall(state, now - npc.stateAt) then
+		setState(npc, "uncurl", now) -- as the roll and the pound end (no snap from ball to standing)
+	else
+		endMove(npc, now)
 	end
 end
 
@@ -1284,49 +1261,16 @@ end
 
 local function build()
 	local row = NpcTypes[Armadillo.NPC_TYPE]
-	local model = Instance.new("Model")
-	model.Name = row.name
+	local hull = NpcHull.build({
+		name = row.name,
+		size = Armadillo.HULL,
+		barHeight = Armadillo.BAR_HEIGHT,
+		hipHeight = Armadillo.HIP_HEIGHT,
+		walkSpeed = WK.speed,
+	})
+	local model, root, humanoid = hull.model, hull.root, hull.humanoid
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- every device draws it from its root and shows its bar
 	model:SetAttribute("Arena", centre)
-
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = Armadillo.HULL
-	root.Transparency = 1
-	root.CanCollide = true
-	root.CanQuery = false
-	root.CanTouch = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	local head = Instance.new("Part") -- the overhead health bar's anchor
-	head.Name = "Head"
-	head.Size = Vector3.new(0.5, 0.5, 0.5)
-	head.Transparency = 1
-	head.CanCollide = false
-	head.CanQuery = false
-	head.CanTouch = false
-	head.Massless = true
-	head.CFrame = root.CFrame * CFrame.new(0, Armadillo.BAR_HEIGHT, 0)
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = head
-	weld.Parent = head
-	head.Parent = model
-
-	local humanoid = Instance.new("Humanoid")
-	humanoid.RigType = Enum.HumanoidRigType.R15
-	humanoid.HipHeight = Armadillo.HIP_HEIGHT
-	humanoid.AutoRotate = false
-	humanoid.RequiresNeck = false
-	humanoid.BreakJointsOnDeath = false
-	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.WalkSpeed = WK.speed
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
-	humanoid:SetStateEnabled(Enum.HumanoidStateType.Swimming, false)
-	humanoid.Parent = model
 
 	model.Parent = folder
 
@@ -1351,6 +1295,7 @@ local function build()
 		generation = 0,
 		hit = {},
 		walking = false,
+		status = NpcStatus.new(),
 		swung = false,
 		shotCount = 0,
 		shotsFired = 0,
@@ -1501,11 +1446,21 @@ function Fight.start()
 		if npc == nil or npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
 			return
 		end
-		if now >= npc.nextThink then
-			npc.nextThink = now + THINK
-			think(npc, now)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+		if landed then
+			interrupt(npc, now)
 		end
-		frame(npc, now, dt)
+		if not stunned then
+			if now >= npc.nextThink then
+				npc.nextThink = now + THINK
+				think(npc, now)
+			end
+			frame(npc, now, dt)
+		end
+		-- Only its walk is slowed: driven moves (rolls, leaps) keep their speed.
+		if stunned or npc.state == "walk" then
+			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
+		end
 		placeBoxes(npc, now)
 	end)
 end

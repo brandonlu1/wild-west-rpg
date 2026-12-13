@@ -1,8 +1,12 @@
 # Wild West RPG: project rules
 
-- Layout, the service pattern and the Rojo setup are in README.md. The design
-  lives outside the repo: the exported chat PDF ("Roblox Earnings per Player +
-  Game Ideas") and "Meridian Territory architecture.png" in the user's Downloads.
+- README.md holds the layout, the service pattern, tests, Rojo and an index of
+  `docs/`. Read only the doc of the system you touch; `docs/map.md` says where
+  things are. When you change a system, update its doc in the same commit.
+- The design: read `docs/design.md` (a digest with page refs), not the whole
+  PDF. Open a single page of the exported chat PDF ("Roblox Earnings per Player
+  + Game Ideas", user's Downloads) only for detail the digest leaves out. The
+  architecture picture is "Meridian Territory architecture.png" there too.
 - Rojo is one-way (files to Studio) on port 34873. A script edited in Studio is
   not pulled back and the next sync overwrites it, so edit the files.
 - Rojo deletes unknown children inside `Shared`, `Server` and `Client`. Never

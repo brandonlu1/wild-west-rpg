@@ -4,11 +4,13 @@
 	server's Inventory service (which owns the real data) and by the client
 	(which only reads the snapshots it is sent).
 
-	  Slots   where things are worn or carried, in screen order
-	  Model   the data and every change to it, as plain functions
+	  Slots     where things are worn or carried, in screen order
+	  Model     the data and every change to it, as plain functions
+	  Snapshot  the client's copy sent as changes (diff on the server, apply on the client)
 ]]
 
 return {
 	Slots = require(script.Slots),
 	Model = require(script.Model),
+	Snapshot = require(script.Snapshot),
 }

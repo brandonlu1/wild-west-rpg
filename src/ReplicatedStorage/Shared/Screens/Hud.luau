@@ -4,7 +4,7 @@
 	a backend sends it data (UiBridge.set). Page numbers are the design
 	document's (p9 is the interface page).
 
-	The HUD (Controllers/Hud) draws Level, Money, Compass, TrackedQuest,
+	The HUD (Controllers/Hud) draws Level, Working, Money, Compass, TrackedQuest,
 	StatusEffects and ZoneStatus for real (ScreenController.claimHud), from the
 	same data, and Ammo for real from the simulation's own magazine (no
 	server data; a tap on it is the Reload input); the rest stay placeholder
@@ -28,6 +28,13 @@ return {
 		doc = "p9 layout: health, level and XP; p4: levels 1 to 30, then the bar fills Renown",
 		blocks = { stat("level", "Level"), bar("xp", "xpMax", "XP"), stat("renown", "Renown") },
 		sample = { level = 12, xp = 340, xpMax = 900, renown = 0 },
+	}),
+	Make.hud({
+		id = "Working",
+		place = "bottomLeft",
+		doc = "Trade Screens Mock: while a trade is worked the level badge shows it (Server Professions); UiBridge.close swaps back",
+		blocks = { stat("name", "Trade"), stat("level", "Level"), bar("xp", "xpMax", "XP") },
+		sample = { trade = "mining", name = "Mining", level = 7, xp = 434, xpMax = 700 },
 	}),
 	Make.hud({
 		id = "Money",

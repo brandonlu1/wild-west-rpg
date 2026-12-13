@@ -9,12 +9,15 @@
 	           Function   RemoteFunction: the client waits for an answer
 	from       who sends it: "server", "client" or "both"
 	perMinute  flood limit per player for client sends (Net drops the rest)
+	onlyNear   things that happen at a place in the world: sent only with Net.toNear,
+	           to the players within reach (Net.toAll refuses it)
 ]]
 
 export type Spec = {
 	kind: "Event" | "Unreliable" | "Function",
 	from: "server" | "client" | "both",
 	perMinute: number?,
+	onlyNear: boolean?,
 	note: string,
 }
 
@@ -49,6 +52,7 @@ local Remotes: { [string]: Spec } = {
 		kind = "Event",
 		from = "server",
 		note = "One table each, by kind: hit (damage, health, knock-out), impact (bullet meets the world), shot (another player's bullet to draw), brandShot (the targets one shot of a Brand reached)",
+		onlyNear = true,
 	},
 	BrandPick = {
 		kind = "Event",
@@ -75,12 +79,12 @@ local Remotes: { [string]: Spec } = {
 		kind = "Event",
 		from = "client",
 		perMinute = 240,
-		note = "(requestId, op, args): equip, unequip, move, sort, discard; the server checks each and answers on Inventory",
+		note = "(requestId, op, args): equip, unequip, move, sort, discard, lock, toVault, fromVault, resync; the server checks each and answers on Inventory",
 	},
 	Inventory = {
 		kind = "Event",
 		from = "server",
-		note = "('snapshot', rev, snapshot) after any change, at most once a frame; ('result', requestId, ok, error) per request",
+		note = "('snapshot', rev, snapshot) first and on resync, then ('patch', rev, changes) after any change, at most once a frame (Shared.Inventory.Snapshot); ('result', requestId, ok, error) per request",
 	},
 
 	MarketRequests = {
@@ -96,6 +100,14 @@ local Remotes: { [string]: Spec } = {
 		from = "client",
 		perMinute = 120,
 		note = "(vein Model, good boolean) one timed swing at an ore vein; the server checks reach, pace and the vein, counts good swings and pays out the ore",
+	},
+
+	-- Tools (Services/World/Tools, Controllers/ToolController)
+	ToolRequest = {
+		kind = "Event",
+		from = "client",
+		perMinute = 120,
+		note = "(op) the hotbar's tool key: 'hold' takes out the tool worn in the Tool slot, 'stow' puts away what is in the hands, 'use' uses the worn tool from the slot (a tonic drunk); the server checks each and sets the character's Tool and ToolAt",
 	},
 
 	-- Screens (placeholder UI for every surface in Shared/Screens; UiBridge on the server)

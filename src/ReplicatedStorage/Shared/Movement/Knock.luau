@@ -10,7 +10,8 @@
 	The server starts a knock from outside the simulation with Knock.give, the
 	same way Horses sets the riding attributes; a predicting client gets it
 	with the server's state and replays from there. State is in attributes on
-	the character:
+	the character, cleared once it is over (in the saddle, where Knock.step
+	doesn't run, once the rider is back on foot):
 	  KnockAt   time() the knock started
 	  KnockVel  the flat push it started with, studs a second
 
@@ -47,7 +48,12 @@ function Knock.step(rig: any, now: number): (Vector3?, boolean)
 	end
 	local age = now - started
 	local K = Config.Knock
-	if age < 0 or age >= K.duration then
+	if age >= K.duration then
+		character:SetAttribute("KnockAt", nil)
+		character:SetAttribute("KnockVel", nil)
+		return nil, false
+	end
+	if age < 0 then
 		return nil, false
 	end
 	-- Eases out: fast at first, settling as the character lands.

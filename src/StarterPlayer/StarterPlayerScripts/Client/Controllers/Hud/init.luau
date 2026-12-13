@@ -15,7 +15,7 @@
 
 	Health, energy and the ammo count are read every frame here (Ammo
 	reads the simulation's magazine). Everything else is the server's hud
-	bits (Shared/Screens/Hud: Level, StatusEffects, Money, Compass,
+	bits (Shared/Screens/Hud: Level, Working, StatusEffects, Money, Compass,
 	ZoneStatus, TrackedQuest), claimed from ScreenController,
 	so a backend's UiBridge.set(player, id, data) lands straight in the HUD.
 	In Studio each shows its sample until a backend sends data, and a small
@@ -28,7 +28,8 @@
 
 	(call it from start(), after every init). Orders: 1 to 4 are the
 	loadout's keys (1 PISTOL and 2 the long gun, LoadoutController; 3 and 4
-	kept for the blade and the throwable), then 5 the Brand, 6 DASH. `action` makes tapping the slot
+	kept for the blade and the throwable), then 5 the Brand, 6 DASH, 7 the
+	tool (ToolController). `action` makes tapping the slot
 	that input on phones and with a mouse, through the action's Touch
 	InputBinding, as the old hotbar slots did. Slots are Ui.Surfaces.slot, so
 	their look comes from Ui.Skin.
@@ -56,6 +57,7 @@ local REFERENCE = Vector2.new(1280, 720) -- the canvas's screen
 local MIN_SCALE = 0.7
 local NAMES = { -- for the Studio note
 	Level = "Level",
+	Working = "Trade",
 	StatusEffects = "Effects",
 	Money = "Money",
 	Compass = "Objective",
@@ -205,7 +207,7 @@ local function update()
 	end
 	if character and dashSlot then
 		local started = Movement.Dash.startedAt(character)
-		local total = Movement.Config.Dash.cooldown
+		local total = Movement.Dash.cooldown(character)
 		local left = if started then math.max(0, started + total - now) else 0
 		dashSlot.setCooldown(left, total)
 		dashSlot.setLit(Movement.Dash.isActive(character, now))
@@ -218,6 +220,7 @@ function Hud.start()
 	dashSlot = Hud.slot("Dash", { name = "Dash", icon = "dash", key = "F", order = 6 })
 
 	claim("Level", vitals.setLevel)
+	claim("Working", vitals.setTrade)
 	claim("StatusEffects", vitals.setEffects)
 	claim("Money", top.setMoney)
 	claim("Compass", top.setObjective)

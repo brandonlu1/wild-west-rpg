@@ -17,6 +17,7 @@
 	  Entities.setTargetable(r, on)  hitboxes answer raycasts, or don't
 	  Entities.bodies()              every record's model, for raycasts to skip
 	  Entities.within(pos, radius)   every living record that close, for area effects
+	  Entities.livingCount()         how many records are alive
 	  Entities.remove(record)
 	  Entities.onKilled(fn(kill))    after each creature players kill (XP, dollars, later loot); returns a stop function
 
@@ -271,7 +272,8 @@ function Entities.damage(record: Record, amount: number): number
 		return record.health
 	end
 	local by = record.lastHitBy
-	if record.reward and by then
+	-- (a burn or poison a departed player left still ticks: no share for them)
+	if record.reward and by and by.Parent ~= nil then
 		-- Only what it had left counts: an overkill isn't a bigger share.
 		record.hurtBy[by] = (record.hurtBy[by] or 0) + math.min(amount, record.health)
 	end
@@ -330,7 +332,8 @@ function Entities.setTargetable(record: Record, on: boolean)
 	end
 end
 
--- Every record's model. Bullets skip these and hit the hitboxes instead.
+-- Every record's model. Bullets skip these and hit the hitboxes instead. A new list
+-- each call: callers may add to it (NpcGround.worldParams does).
 function Entities.bodies(): { Instance }
 	local list = {}
 	for _, record in records do
@@ -349,6 +352,16 @@ function Entities.within(position: Vector3, radius: number): { Record }
 		end
 	end
 	return list
+end
+
+function Entities.livingCount(): number
+	local count = 0
+	for _, record in records do
+		if record.alive then
+			count += 1
+		end
+	end
+	return count
 end
 
 -- Each listener runs in its own thread. Returns a function that stops it.
@@ -381,6 +394,9 @@ function Entities.start()
 	Players.PlayerRemoving:Connect(function(player)
 		for _, record in records do
 			record.hurtBy[player] = nil
+			if record.lastHitBy == player then
+				record.lastHitBy = nil
+			end
 		end
 	end)
 end

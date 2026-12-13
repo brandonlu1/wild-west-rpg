@@ -6,10 +6,11 @@
 	reason the client shows.
 
 	`levels` is the level behind each points pool: { skill = the player's
-	level, mining = .., crafting = .. } (Server Professions).
+	level, mining = .., gunsmithing = .., ... } (Server Professions).
 
 	  SkillRules.fresh()                              a new player's Build
 	  SkillRules.points(build, pool, levels)          total, spent, free
+	  SkillRules.addProblem(build, id, levels)        why one more rank can't be bought (nil: it can)
 	  SkillRules.addRank(build, id, levels)           buy one rank
 	  SkillRules.removeRank(build, id, levels)        take one back (empties its slot at 0)
 	  SkillRules.assign(build, id, slot, open)        put an owned active, augment or ultimate in a slot
@@ -40,6 +41,13 @@ export type Build = {
 
 local nodes = SkillTrees.nodes
 local SLOTTABLE = { active = true, augment = true, ultimate = true }
+local POOLS: { Pool } = {} -- every pool once, in tree order
+for _, treeId in SkillTrees.TREE_ORDER do
+	local pool = SkillTrees.trees[treeId].pool
+	if not table.find(POOLS, pool) then
+		table.insert(POOLS, pool)
+	end
+end
 local MAX_SLOTS = #SkillTrees.SLOT_LEVELS + SkillTrees.PASS_SLOTS
 
 local SkillRules = {}
@@ -82,6 +90,9 @@ function SkillRules.points(build: Build, pool: Pool, levels: Levels): (number, n
 	end)
 	return total, spent, total - spent
 end
+
+-- What gateProblem answers: a skill held back by these is locked, not just unaffordable.
+SkillRules.GATE_PROBLEMS = { ["level too low"] = true, ["needs a skill"] = true, ["branch points"] = true }
 
 -- Why `node` couldn't be held with the build as it is (nil: it can).
 local function gateProblem(build: Build, node: Node, levels: Levels): string?
@@ -130,7 +141,9 @@ local function emptySlotsOf(build: Build, keep: (string) -> boolean)
 	end
 end
 
-function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
+-- Why one more rank of `id` can't be bought now (nil: it can); changes nothing.
+-- Gates come before points, so a screen shows a skill as locked, not merely unaffordable.
+function SkillRules.addProblem(build: Build, id: string, levels: Levels): string?
 	local node = nodes[id]
 	if node == nil then
 		return "no such skill"
@@ -138,11 +151,19 @@ function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
 	if rankOf(build, id) >= node.maxRank then
 		return "top rank"
 	end
+	local problem = gateProblem(build, node, levels)
+	if problem then
+		return problem
+	end
 	local _, _, free = SkillRules.points(build, poolOf(node), levels)
 	if free < node.cost then
 		return "not enough points"
 	end
-	local problem = gateProblem(build, node, levels)
+	return nil
+end
+
+function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
+	local problem = SkillRules.addProblem(build, id, levels)
 	if problem then
 		return problem
 	end
@@ -309,8 +330,10 @@ function SkillRules.repair(raw: any, levels: Levels): (Build, { string })
 		end
 	end
 	for id, on in if type(raw.milestones) == "table" then raw.milestones else {} do
-		if type(id) == "string" and on == true then
+		if table.find(SkillTrees.MILESTONES, id) and on == true then
 			build.milestones[id] = true
+		else
+			table.insert(fixes, `unknown milestone {tostring(id)} dropped`)
 		end
 	end
 	build.freeRespecUsed = raw.freeRespecUsed == true
@@ -322,7 +345,7 @@ function SkillRules.repair(raw: any, levels: Levels): (Build, { string })
 			refundTree(build, treeId)
 		end
 	end
-	for _, pool in { "skill", "mining", "crafting" } :: { Pool } do
+	for _, pool in POOLS do
 		local _, _, free = SkillRules.points(build, pool, levels)
 		if free < 0 then
 			table.insert(fixes, `{pool} points overspent by {-free}: its trees refunded`)

@@ -108,8 +108,8 @@ Config.Library = {
 	-- and double shot with solved arms that looked twisted, 101158319080661 and
 	-- 134588704809972; spin 130276715381915.)
 
-	-- Weapons (2026-12-01; tools/animations/weapons, review reel in README
-	-- "Animations"). "Stand" clips are whole body on bladed hips; the others
+	-- Weapons (2026-12-01; tools/animations/weapons, review reel in
+	-- docs/animations.md). "Stand" clips are whole body on bladed hips; the others
 	-- are upper body over the walk. Each clip's props and its shot/hit/throw
 	-- moments are listed in the generator (common.py CLIPS). The rifle's and
 	-- the shotgun's are played by the long gun (key 2) through their rows in
@@ -301,7 +301,7 @@ Config.Momentum = {
 	stopBelow = 0.5, -- a coast slower than this is over
 	turnPace = 3, -- pushing back against the way you are moving drops the pace to this
 	turnDot = -0.3, -- how far against: 0 is sideways, -1 is straight back
-	maxCarry = Config.Speed.run, -- the most speed a dash, roll or slide hands on when it ends
+	maxCarry = Config.Speed.run, -- the most speed a dash, roll or slide hands on when it ends (times the Body run scale)
 }
 
 -- Dash. Numbers are a first draft to tune in playtests.
@@ -332,6 +332,15 @@ Config.Roll = {
 	animSeconds = 0.7, -- the Roll clip's length; it owns the body this long
 	carryDot = 0.3, -- "still held": the move input is within about 70 degrees of the roll
 	runOutAt = 0.45, -- rolling on into a run: the clip lets go here, as the feet come under, and fades into the run
+	chainWindow = 0.5, -- Double Roll (augment): seconds after a roll's clip ends that a second may start, cooldown or not
+}
+
+-- Double Jump (augment, DoubleJump.luau): a second jump in the air, the
+-- Humanoid's own, so its height is the jump's (with the Jump ranks).
+Config.DoubleJump = {
+	-- The Humanoid leaves Jumping for Freefall long before this after an air
+	-- jump, and no jump lands sooner; Jumping seen later is a new takeoff.
+	ownRise = 0.2,
 }
 
 -- Energy (Energy.luau, the HUD's ENERGY bar): running drains it, a roll or a
@@ -541,12 +550,19 @@ Config.Flourish = {
 -- Sprint: held, not a toggle. Left Shift (user, 2026-11-30; was Left Ctrl); on a
 -- gamepad, clicking the left stick. Shift is also Roblox's shift-lock key, so
 -- the server turns shift lock off for every player (Player.DevEnableMouseLock).
+-- Jump: the Humanoid still does the ordinary jump on Roblox's own controls;
+-- this copy of their keys is what the Double Jump augment reads in the air.
+-- On phones its button is Roblox's jump button (MovementController).
 local AMMO_TAP = "AmmoCounter" -- the Reload input's second on-screen button: the HUD's ammo counter (Hud/Ammo)
 
 Config.Input = {
 	contextName = "PlayContext",
+	-- Ahead of Roblox's own control contexts (the Input Action docs' figure), so
+	-- a key both use (Space) reaches ours even if theirs sink it. Ours never sinks.
+	priority = 2000,
 	ammoTap = AMMO_TAP,
 	actions = {
+		Jump = { keyboard = Enum.KeyCode.Space, gamepad = Enum.KeyCode.ButtonA },
 		Sprint = { keyboard = Enum.KeyCode.LeftShift, gamepad = Enum.KeyCode.ButtonL3 },
 		Dash = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonY },
 		Brand = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonL1 },
@@ -563,6 +579,10 @@ Config.Input = {
 		-- The first weapon ability (2026-12-01). Z, as in Roblox anime games'
 		-- Z/X/C ability keys; the other abilities can take X and C.
 		Burst = { keyboard = Enum.KeyCode.Z, gamepad = Enum.KeyCode.DPadLeft }, -- d-pad right is the WeaponStand prompt
+		-- The tool in the hands (T43; ToolController, hotbar slot 7). D-pad
+		-- down is shared with the horses' Ride prompt, which shows only beside
+		-- a horse (the director's pick, 2026-12-12). Not read by the simulation.
+		Tool = { keyboard = Enum.KeyCode.T, gamepad = Enum.KeyCode.DPadDown },
 	},
 }
 
@@ -755,6 +775,12 @@ Config.RollLook = {
 	dustCount = 10,
 	recoverAt = 0.5, -- seconds into the roll for the second puff
 	recoverDustCount = 16,
+}
+
+-- Client-side look of a double jump (the Double Jump augment): a small kick
+-- of the movement dust off the feet. The jump itself plays the usual clip.
+Config.DoubleJumpLook = {
+	dustCount = 6,
 }
 
 -- Client-side look of a Brand: a wide FOV punch for your own

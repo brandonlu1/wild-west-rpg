@@ -155,7 +155,7 @@ function DesertBoulders.start()
 		end,
 		hit = function(hit: { [string]: any })
 			local rock = hit.target :: Rock
-			Net.toAll("Results", { kind = "impact", position = hit.position })
+			Net.toNear("Results", { at = hit.position, also = hit.shooter }, { kind = "impact", position = hit.position })
 			if rock.broken then
 				return
 			end

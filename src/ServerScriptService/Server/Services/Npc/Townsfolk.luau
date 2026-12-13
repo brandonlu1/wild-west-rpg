@@ -24,6 +24,7 @@ local Workspace = game:GetService("Workspace")
 local DemoStations = require(ReplicatedStorage.Shared.Tables.DemoStations)
 local GroundRay = require(ReplicatedStorage.Shared.Util.GroundRay)
 local NpcBody = require(ReplicatedStorage.Shared.Avatar.NpcBody)
+local TownNpc = require(ReplicatedStorage.Shared.Avatar.TownNpc)
 local TownGrid = require(ReplicatedStorage.Shared.Tables.TownGrid)
 local TownsfolkLooks = require(ReplicatedStorage.Shared.Tables.Townsfolk)
 local TownsfolkSpots = require(ReplicatedStorage.Shared.Tables.TownsfolkSpots)
@@ -31,7 +32,7 @@ local TownsfolkSpots = require(ReplicatedStorage.Shared.Tables.TownsfolkSpots)
 local Townsfolk = {}
 Townsfolk.Needs = { "DemoArena" }
 
-local TAG = "Townsfolk"
+local TAG = TownNpc.TAG
 local GALLERY_STATION = "Townsfolk"
 local IDLE = "rbxassetid://180435571" -- Roblox's R6 idle (the classic Animate script's)
 local ART_WAIT = 120 -- seconds to wait for the art before leaving them bare

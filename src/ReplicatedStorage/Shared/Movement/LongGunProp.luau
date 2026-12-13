@@ -30,13 +30,10 @@
 
 local Workspace = game:GetService("Workspace")
 
-local BoxProp = require(script.Parent.Parent.Util.BoxProp)
 local LongGun = require(script.Parent.LongGun)
-local TestKit = require(script.Parent.Parent.Tables.TestKit)
+local PropSpot = require(script.Parent.Parent.Util.PropSpot)
 
 local LongGunProp = {}
-
-local PROPS: { [string]: any } = (TestKit :: any).props
 
 type Entry = {
 	key: string,
@@ -67,58 +64,6 @@ local function clear(character: Model)
 	end
 end
 
-local function whereAt(timeline: { any }, t: number): string
-	local where = "hide"
-	for _, key in timeline do
-		if t + 1e-6 >= key[1] then
-			where = key[2]
-		end
-	end
-	return where
-end
-
-local function numbers(text: string): { number }
-	local out = {}
-	for _, piece in string.split(text, ",") do
-		table.insert(out, tonumber(piece) or 0)
-	end
-	return out
-end
-
--- A hand's grip attachment (Roblox's RightGripAttachment, -Z out of the fist).
-local function gripFrame(character: Model, side: string): CFrame?
-	local hand = character:FindFirstChild(side .. "Hand")
-	if hand == nil or not hand:IsA("BasePart") then
-		return nil
-	end
-	local attachment = hand:FindFirstChild(side .. "GripAttachment")
-	if attachment and attachment:IsA("Attachment") then
-		return attachment.WorldCFrame
-	end
-	return hand.CFrame * CFrame.new(0, -0.1578, 0) * CFrame.Angles(math.rad(-90), 0, 0)
-end
-
-local function placement(character: Model, name: string, where: string): CFrame?
-	if where == "R" or where == "L" then
-		return gripFrame(character, if where == "R" then "Right" else "Left")
-	end
-	local head = string.sub(where, 1, 2)
-	if head == "R@" or head == "L@" then
-		local grip = gripFrame(character, if head == "R@" then "Right" else "Left")
-		local v = numbers(string.sub(where, 3))
-		return if grip then grip * CFrame.new(v[1], v[2], v[3]) * BoxProp.angles({ v[4], v[5], v[6] }) else nil
-	end
-	if where == "stow" then
-		local stow = PROPS[name] and PROPS[name].stow
-		local part = stow and character:FindFirstChild(stow[1])
-		if part and part:IsA("BasePart") then
-			local p, r = stow[2], stow[3]
-			return part.CFrame * CFrame.new(p[1], p[2], p[3]) * BoxProp.angles(r)
-		end
-	end
-	return nil -- "hide", and the ground spots no long-gun clip uses
-end
-
 -- Where every prop of the gun is right now.
 local function wanted(character: Model, spec: LongGun.Spec, now: number, handsBusy: boolean): { [string]: string }
 	local out: { [string]: string } = {}
@@ -130,7 +75,7 @@ local function wanted(character: Model, spec: LongGun.Spec, now: number, handsBu
 	local row = action and spec.rows[action]
 	if row then
 		for _, entry in row.props do
-			out[entry[1]] = whereAt(entry[2], t)
+			out[entry[1]] = PropSpot.whereAt(entry[2], t)
 		end
 	end
 	if out[spec.prop] == nil then
@@ -168,29 +113,7 @@ function LongGunProp.update(character: Model, now: number, handsBusy: boolean?)
 	local e = entry :: Entry
 
 	local where = wanted(character, spec, now, handsBusy == true)
-	for name, spot in where do
-		local model = e.models[name]
-		if model == nil and spot ~= "hide" and PROPS[name] then
-			model = BoxProp.build(name, PROPS[name])
-			e.models[name] = model
-		end
-		if model then
-			local frame = placement(character, name, spot)
-			if frame then
-				model:PivotTo(frame)
-				if model.Parent == nil then
-					model.Parent = propsFolder()
-				end
-			elseif model.Parent ~= nil then
-				model.Parent = nil
-			end
-		end
-	end
-	for name, model in e.models do
-		if where[name] == nil and model.Parent ~= nil then
-			model.Parent = nil
-		end
-	end
+	PropSpot.place(character, e.models, where, propsFolder())
 	e.where = where
 end
 
@@ -216,8 +139,7 @@ function LongGunProp.tip(character: Model): CFrame?
 	if model == nil or model.Parent == nil or where == nil or (string.sub(where, 1, 1) ~= "R" and string.sub(where, 1, 1) ~= "L") then
 		return nil
 	end
-	local tip = PROPS[spec.prop].tip
-	return model:GetPivot() * CFrame.new(tip[1], tip[2], tip[3])
+	return PropSpot.tipOf(model, spec.prop)
 end
 
 return LongGunProp

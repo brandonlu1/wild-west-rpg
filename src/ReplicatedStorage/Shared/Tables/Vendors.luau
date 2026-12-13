@@ -2,7 +2,8 @@
 --[[
 	Vendors: what each town counter sells and buys, in Dollars (design p8:
 	the General Store, Gunsmith, Tailor and Hatter, Stables and Assay Office
-	on Dustwater's main street). The key is the vendor's id, which saves,
+	on Dustwater's main street; p5 adds the Doctor, Stage office, Trapper,
+	Saddler and the outlaw fence camp for its tools). The key is the vendor's id, which saves,
 	remotes and the Shop screen's `shop` arg carry, so never rename one.
 	Shared.Economy.Vendor holds the rules; Services/Economy/Vendors runs them.
 
@@ -35,7 +36,7 @@ export type Vendor = {
 }
 
 local Vendors: { [string]: Vendor } = {
-	-- Supplies and tools (p5: "every path through the game opens at the
+	-- Supplies, tools and bags (p5: "every path through the game opens at the
 	-- general store"); buys back tools and gear at about a quarter.
 	GeneralStore = {
 		screen = "Shop",
@@ -43,8 +44,11 @@ local Vendors: { [string]: Vendor } = {
 			{ item = "GoldPan", price = 40 },
 			{ item = "Shovel", price = 60 },
 			{ item = "Lantern", price = 80 },
-			{ item = "Pick", price = 120, level = 3 },
-			{ item = "CampKit", price = 300, level = 6 },
+			{ item = "Pick", price = 120 },
+			{ item = "CampKit", price = 300 },
+			{ item = "PossiblesBag", price = 250 },
+			{ item = "Haversack", price = 900 },
+			{ item = "TooledSatchel", price = 2400 },
 		},
 		buys = {
 			GoldPan = 10,
@@ -52,6 +56,9 @@ local Vendors: { [string]: Vendor } = {
 			Lantern = 20,
 			Pick = 30,
 			CampKit = 75,
+			PossiblesBag = 60,
+			Haversack = 225,
+			TooledSatchel = 600,
 			DrifterHat = 15,
 			WorkShirt = 20,
 			DenimTrousers = 20,
@@ -93,6 +100,35 @@ local Vendors: { [string]: Vendor } = {
 			{ coat = "Buckskin", price = 650 },
 			{ coat = "Palomino", price = 800 },
 		},
+	},
+
+	-- The tools design p5 sells away from the General Store, each at its own
+	-- counter (the Shop screen), bought back at about a quarter.
+	Doctor = {
+		screen = "Shop",
+		sells = { { item = "FieldTonic", price = 20 } },
+		buys = { FieldTonic = 5 },
+	},
+	StageOffice = {
+		screen = "Shop",
+		sells = { { item = "Spyglass", price = 150 } },
+		buys = { Spyglass = 37 },
+	},
+	Trapper = {
+		screen = "Shop",
+		sells = { { item = "BearTrap", price = 200 } },
+		buys = { BearTrap = 50 },
+	},
+	Saddler = {
+		screen = "Shop",
+		sells = { { item = "Saddlebags", price = 350 } },
+		buys = { Saddlebags = 87 },
+	},
+	-- The outlaw fence camp, out of town.
+	FenceCamp = {
+		screen = "Shop",
+		sells = { { item = "Lockpicks", price = 60 } },
+		buys = { Lockpicks = 15 },
 	},
 
 	-- Ore by weight at the window (p8); mining pays steadily (p4).

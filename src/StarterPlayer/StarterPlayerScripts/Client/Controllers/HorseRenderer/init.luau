@@ -12,12 +12,12 @@
 	Architecture: NPCs move (device side), next to CanineRenderer.
 ]]
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Horse = require(ReplicatedStorage.Shared.Mounts.Horse)
+local NpcLooks = require(ReplicatedStorage.Shared.Util.NpcLooks)
 local RenderLod = require(ReplicatedStorage.Shared.Util.RenderLod)
 
 local Look = require(script.Look)
@@ -29,43 +29,14 @@ local HorseRenderer = {}
 
 HorseRenderer.Needs = {}
 
-local looks: { [Model]: any } = {}
-local waiting: { [Model]: boolean } = {}
-local gates: { [Model]: RenderLod.Gate } = {} -- how often each is posed (RenderLod)
 local led: { [Model]: number } = {} -- os.clock() its caravan last drew it
 
-local function track(model: Instance)
-	if not model:IsA("Model") or looks[model] or waiting[model] then
-		return
-	end
-	waiting[model] = true
-	task.spawn(function()
-		local root = model:WaitForChild("HumanoidRootPart", 10)
-		waiting[model] = nil
-		if root and root:IsA("BasePart") and model.Parent and looks[model] == nil then
-			looks[model] = Look.new(model, root)
-		end
-	end)
+local function forgetLed(model: Model)
+	led[model] = nil
 end
 
-local function untrack(model: Instance)
-	local look = looks[model :: Model]
-	if look then
-		Look.destroy(look)
-		looks[model :: Model] = nil
-	end
-	gates[model :: Model] = nil
-	led[model :: Model] = nil
-end
-
-local function gateFor(model: Model): RenderLod.Gate
-	local gate = gates[model]
-	if gate == nil then
-		gate = RenderLod.gate()
-		gates[model] = gate
-	end
-	return gate
-end
+local tracker = NpcLooks.new(Horse.TAG, Look, forgetLed)
+local looks = tracker.looks
 
 local function draw(look: any, now: number, dt: number)
 	local ok, problem = pcall(Look.update, look, now, dt)
@@ -86,7 +57,7 @@ function HorseRenderer.update(model: Model, now: number, _dt: number?)
 	local look = looks[model]
 	if look then
 		led[model] = os.clock()
-		local step = RenderLod.take(gateFor(model))
+		local step = RenderLod.take(NpcLooks.gate(tracker, model))
 		if step > 0 then
 			draw(look, now, step)
 		end
@@ -96,11 +67,7 @@ end
 function HorseRenderer.init(_registry) end
 
 function HorseRenderer.start()
-	CollectionService:GetInstanceAddedSignal(Horse.TAG):Connect(track)
-	CollectionService:GetInstanceRemovedSignal(Horse.TAG):Connect(untrack)
-	for _, model in CollectionService:GetTagged(Horse.TAG) do
-		track(model)
-	end
+	NpcLooks.listen(tracker)
 
 	RunService.PreRender:Connect(function(dt)
 		local now = Workspace:GetServerTimeNow()
@@ -108,16 +75,14 @@ function HorseRenderer.start()
 		local clock = os.clock()
 		for model, look in looks do
 			if model.Parent == nil then
-				untrack(model)
+				NpcLooks.forget(tracker, model)
 				continue
 			end
 			-- The Blender pieces arrived after this one was built without them: build it again.
 			if not look.meshes and Look.meshesReady() then
-				Look.destroy(look)
-				look = Look.new(model, look.root)
-				looks[model] = look
+				look = NpcLooks.rebuild(tracker, model, look.root)
 			end
-			local gate = gateFor(model)
+			local gate = NpcLooks.gate(tracker, model)
 			local ledAt = led[model]
 			if ledAt and clock - ledAt < LED_FOR then
 				gate.owed += dt -- its caravan draws it, with this time

@@ -1,0 +1,106 @@
+-- Tests for ReplicatedStorage.Shared.Inventory.Snapshot: the server sends
+-- the client's copy as changes (diff), and the client rebuilds it (apply).
+-- Every case: apply(old, diff(old, new)) is exactly new, and old is untouched.
+return function(t)
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Model = require(ReplicatedStorage.Shared.Inventory.Model)
+	local Snapshot = require(ReplicatedStorage.Shared.Inventory.Snapshot)
+	local expect = t.expect
+
+	local function ids()
+		local n = 0
+		return function()
+			n += 1
+			return "id" .. n
+		end
+	end
+
+	-- Runs `change` on a fresh inventory and checks the patch rebuilds the new snapshot.
+	local function roundTrip(prepare: (any, () -> string) -> (), change: (any, () -> string) -> ()): any
+		local data, newId = Model.new(), ids()
+		prepare(data, newId)
+		local old = Model.snapshot(data, false)
+		local frozen = Model.snapshot(data, false)
+		change(data, newId)
+		local new = Model.snapshot(data, true)
+		local patch = Snapshot.diff(old, new)
+		expect.deepEqual(Snapshot.apply(old, patch or {}), new)
+		expect.deepEqual(old, frozen)
+		return patch
+	end
+
+	local function nothing() end
+
+	t.test("nothing changed: no patch at all", function()
+		local data = Model.new()
+		Model.grant(data, "CopperOre", 5, "test", 0, ids())
+		expect.equal(Snapshot.diff(Model.snapshot(data, false), Model.snapshot(data, false)), nil)
+	end)
+
+	t.test("a loot drop that tops up a stack sends just that record", function()
+		local patch = roundTrip(function(data, newId)
+			Model.grant(data, "CopperOre", 5, "test", 0, newId)
+			Model.grant(data, "DrifterHat", 1, "test", 0, newId)
+		end, function(data, newId)
+			Model.grant(data, "CopperOre", 3, "test", 0, newId)
+		end)
+		expect.equal(patch.items.id1.count, 8)
+		expect.equal(patch.bag, nil)
+	end)
+
+	t.test("a new record appends to the bag", function()
+		local patch = roundTrip(function(data, newId)
+			Model.grant(data, "DrifterHat", 1, "test", 0, newId)
+		end, function(data, newId)
+			Model.grant(data, "WorkShirt", 1, "test", 0, newId)
+		end)
+		expect.deepEqual(patch.bag, { append = { "id2" } })
+	end)
+
+	t.test("equipping, sorting, discarding and the vault round-trip", function()
+		roundTrip(function(data, newId)
+			for _, key in { "DrifterHat", "WorkShirt", "PossiblesBag", "CopperOre" } do
+				Model.grant(data, key, 1, "test", 0, newId)
+			end
+		end, function(data)
+			Model.equip(data, data.bag[3], 99) -- the bag: capacity and equipped change
+			Model.sort(data)
+			Model.remove(data, data.bag[1])
+			Model.setLocked(data, data.bag[1], true)
+			Model.toVault(data, data.bag[1], true)
+		end)
+	end)
+
+	t.test("a removed record and lock are sent as false", function()
+		local patch = roundTrip(function(data, newId)
+			Model.grant(data, "DrifterHat", 1, "test", 0, newId)
+			Model.setLocked(data, "id1", true)
+		end, function(data)
+			Model.remove(data, "id1")
+		end)
+		expect.equal(patch.items.id1, false)
+		expect.equal(patch.locked.id1, false)
+		expect.deepEqual(patch.bag, { remove = { "id1" } })
+	end)
+
+	t.test("a whole new inventory round-trips from empty", function()
+		roundTrip(nothing, function(data, newId)
+			for _, key in { "DrifterHat", "Peacekeeper", "CopperOre", "WorkShirt" } do
+				Model.grant(data, key, 2, "test", 0, newId)
+			end
+			Model.equip(data, data.bag[1], 99)
+		end)
+	end)
+
+	t.test("a sale sends just the serials that left the bag", function()
+		local patch = roundTrip(function(data, newId)
+			for _, key in { "DrifterHat", "WorkShirt", "CopperOre", "GoldPan" } do
+				Model.grant(data, key, 1, "test", 0, newId)
+			end
+		end, function(data)
+			Model.detach(data, "id2")
+			Model.detach(data, "id4")
+		end)
+		expect.deepEqual(patch.bag, { remove = { "id2", "id4" } })
+	end)
+end

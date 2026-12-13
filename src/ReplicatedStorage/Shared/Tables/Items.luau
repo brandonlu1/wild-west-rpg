@@ -10,12 +10,14 @@
 	  name       what the player sees
 	  kind       Gun, Gear (clothes and charms, with stats), Cosmetic (a look
 	             only, worn over gear; never stats), Material (stacks), Tool
-	  slot       where it equips (Shared.Inventory.Slots); nil = can't equip
+	  slot       where it equips (Shared.Inventory.Slots); nil = can't equip.
+	             Tools that go in the hands use the Tool slot
 	  rarity     Common, Rare, Epic, Legendary (Ui.Tokens colours them)
 	  stack      most in one bag slot; nil or 1 = every copy is its own record
 	  level      level needed to equip it
 	  stats      gear only: maxHealth (added to 100), armor (points; the
 	             DamageChain armor step reads the character's Armor attribute)
+	  space      Bag slot only: bag slots it adds while worn (Tables.Storage)
 	  gun        a key in Tables.Guns when kind is "Gun"
 	  look       a key in Tables.Looks: what it looks like worn (Gear and
 	             Cosmetic); nil = nothing shows on the body yet
@@ -44,6 +46,7 @@ export type Item = {
 	stack: number?,
 	level: number?,
 	stats: Stats?,
+	space: number?,
 	gun: string?,
 	look: string?,
 	tradeable: boolean,
@@ -147,35 +150,130 @@ local Items: { [string]: Item } = {
 		rarity = "Rare",
 		tradeable = false,
 	},
+	SilverbellyHat = { -- sold for Eagles (Tables.EagleShop)
+		name = "Silverbelly Hat",
+		kind = "Cosmetic",
+		slot = "Hat",
+		look = "SilverbellyHat",
+		rarity = "Rare",
+		tradeable = false,
+	},
 
-	-- Tools (design p5), sold at the General Store (Tables.Vendors). They sit
-	-- in the bag until the Tools feature gives each its use.
+	-- Bags: worn in the Bag slot, each adds `space` bag slots. Sold at the
+	-- General Store (Tables.Vendors) and, once its recipes exist, crafted at
+	-- the Leatherworking station (the user's design). Names and numbers are
+	-- first drafts.
+	PossiblesBag = {
+		name = "Possibles Bag",
+		kind = "Gear",
+		slot = "Bag",
+		rarity = "Common",
+		space = 6,
+		tradeable = true,
+	},
+	Haversack = {
+		name = "Haversack",
+		kind = "Gear",
+		slot = "Bag",
+		rarity = "Rare",
+		level = 10,
+		space = 12,
+		tradeable = true,
+	},
+	TooledSatchel = {
+		name = "Tooled Leather Satchel",
+		kind = "Gear",
+		slot = "Bag",
+		rarity = "Epic",
+		level = 20,
+		space = 20,
+		tradeable = true,
+	},
+
+	-- Tools: the 11 launch tools of design p5. What each does in the hand is
+	-- in Tables.Tools (same keys); the shops that sell them in Tables.Vendors.
+	-- Worn in the Tool slot, the hotbar's tool key takes them out; world
+	-- prompts (an ore vein) take out the one they need from the bag.
+	-- Saddlebags have no slot: they go on a horse, not in the hands.
 	GoldPan = {
 		name = "Gold Pan",
 		kind = "Tool",
+		slot = "Tool",
 		rarity = "Common",
 		tradeable = true,
 	},
 	Shovel = {
 		name = "Shovel",
 		kind = "Tool",
+		slot = "Tool",
 		rarity = "Common",
 		tradeable = true,
 	},
 	Lantern = {
 		name = "Lantern",
 		kind = "Tool",
+		slot = "Tool",
 		rarity = "Common",
 		tradeable = true,
 	},
 	Pick = {
 		name = "Pick",
 		kind = "Tool",
+		slot = "Tool",
 		rarity = "Common",
+		level = 3,
 		tradeable = true,
 	},
 	CampKit = {
 		name = "Camp Kit",
+		kind = "Tool",
+		slot = "Tool",
+		rarity = "Common",
+		level = 6,
+		tradeable = true,
+	},
+	Spyglass = {
+		name = "Spyglass",
+		kind = "Tool",
+		slot = "Tool",
+		rarity = "Common",
+		level = 5,
+		tradeable = true,
+	},
+	Lockpicks = {
+		name = "Lockpicks",
+		kind = "Tool",
+		slot = "Tool",
+		rarity = "Common",
+		level = 8,
+		tradeable = true,
+	},
+	BearTrap = {
+		name = "Bear Trap",
+		kind = "Tool",
+		slot = "Tool",
+		rarity = "Common",
+		level = 10,
+		tradeable = true,
+	},
+	FieldTonic = {
+		name = "Field Tonic",
+		kind = "Tool",
+		slot = "Tool",
+		rarity = "Common",
+		stack = 10,
+		tradeable = true,
+	},
+	Lasso = {
+		name = "Lasso",
+		kind = "Tool",
+		slot = "Tool",
+		rarity = "Common",
+		level = 8,
+		tradeable = true,
+	},
+	Saddlebags = {
+		name = "Saddlebags",
 		kind = "Tool",
 		rarity = "Common",
 		tradeable = true,
