@@ -78,7 +78,8 @@ from the pool (it just can't be carried). One slot is open; the Second Brand
 Slot pass opens slot 2 (`OwnedBrands.setSecondSlot`, for T45 to call from
 Purchases). The player swaps which slot is on Q with the
 `Character.SwapBrands` intent, only outside a fight: no damage dealt or taken
-for 5 s (`DamageChain.lastFought`) and no Brand under way. Rolls, the Seal and
+for 5 s (`DamageChain.inFight`; a Brand hitting another player counts for its
+user too) and no Brand under way. Rolls, the Seal and
 quests add Brands with `OwnedBrands.grant` (a new playable one fills an empty
 slot 1).
 

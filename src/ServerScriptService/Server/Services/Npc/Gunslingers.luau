@@ -332,7 +332,7 @@ end
 -- does nothing.
 local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: RaycastParams): boolean
 	local brand = Movement.Brand.of(npc.model)
-	if brand == nil or npc.humanoid.FloorMaterial == Enum.Material.Air or Movement.Brand.isQuiet() then
+	if brand == nil or npc.humanoid.FloorMaterial == Enum.Material.Air then
 		return false
 	end
 	local position = npc.root.Position
@@ -343,6 +343,9 @@ local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: R
 	if not canSee(position + Vector3.new(0, 1.5, 0), targetRoot.Position + Vector3.new(0, AIM_HEIGHT, 0), params) then
 		return false
 	end
+	if not Movement.Brand.start(npc.rig, now) then
+		return false -- high noon
+	end
 	npc.branding = true
 	npc.nextBrand = now + NpcStatus.cooldown(npc.model, Brands.seconds(brand) + between(BRAND_GAP))
 	npc.humanoid:Move(Vector3.zero)
@@ -350,7 +353,6 @@ local function startBrand(npc: Npc, now: number, targetRoot: BasePart, params: R
 	npc.model:SetAttribute("Sprinting", false)
 	npc.model:SetAttribute("Strafe", false)
 	Movement.GunProp.show(npc.model, true, true) -- the left pistol comes out for it
-	Movement.Brand.start(npc.rig, now)
 	return true
 end
 

@@ -27,13 +27,23 @@ local Mastery = require(script.Parent.Mastery)
 
 export type Save = {
 	owned: { [string]: { xp: number } },
-	slots: { [string]: string },
+	slots: { [string]: string? }, -- an empty slot has no entry
 	onQ: number,
 }
 
 local Owned = {}
 
-local SLOT_NAMES = { "1", "2" }
+-- Each slot's key in the save, by slot number.
+local SLOT_KEYS = { "1", "2" }
+assert(#SLOT_KEYS == Brands.SLOTS.withPass, "Owned: one save key per Brand slot")
+
+local function isSlot(value: any): boolean
+	return SLOT_KEYS[value] ~= nil
+end
+
+local function otherSlot(slot: number): number
+	return 3 - slot -- of two
+end
 
 function Owned.fresh(): Save
 	return { owned = {}, slots = {}, onQ = 1 }
@@ -49,7 +59,7 @@ function Owned.repair(raw: any): (Save, { string })
 		table.insert(fixes, "no brands section: started fresh")
 		return Owned.fresh(), fixes
 	end
-	local save: Save = { owned = {}, slots = {}, onQ = 1 }
+	local save = Owned.fresh()
 
 	if type(raw.owned) == "table" then
 		for key, entry in raw.owned do
@@ -68,7 +78,7 @@ function Owned.repair(raw: any): (Save, { string })
 
 	if type(raw.slots) == "table" then
 		for name, key in raw.slots do
-			if not table.find(SLOT_NAMES, name) then
+			if not table.find(SLOT_KEYS, name) then
 				table.insert(fixes, `dropped slot {tostring(name)}`)
 			elseif type(key) ~= "string" or save.owned[key] == nil then
 				table.insert(fixes, `slot {name} held {tostring(key)}, which isn't owned: emptied`)
@@ -84,7 +94,7 @@ function Owned.repair(raw: any): (Save, { string })
 		table.insert(fixes, "slots wasn't a table")
 	end
 
-	if raw.onQ == 1 or raw.onQ == 2 then
+	if isSlot(raw.onQ) then
 		save.onQ = raw.onQ
 	elseif raw.onQ ~= nil then
 		table.insert(fixes, `onQ was {tostring(raw.onQ)}: set to 1`)
@@ -110,7 +120,7 @@ function Owned.grant(save: Save, key: string): boolean
 end
 
 function Owned.equip(save: Save, slot: number, key: string, open: number): string?
-	if slot ~= 1 and slot ~= 2 then
+	if not isSlot(slot) then
 		return "no such slot"
 	end
 	if slot > open then
@@ -122,8 +132,8 @@ function Owned.equip(save: Save, slot: number, key: string, open: number): strin
 	if Brands.get(key) == nil then
 		return "that Brand can't be used yet"
 	end
-	local name = tostring(slot)
-	local other = if slot == 1 then "2" else "1"
+	local name = SLOT_KEYS[slot]
+	local other = SLOT_KEYS[otherSlot(slot)]
 	if save.slots[name] == key then
 		return nil
 	end
@@ -138,8 +148,8 @@ function Owned.swap(save: Save, open: number): string?
 	if open < 2 then
 		return "you have one Brand slot"
 	end
-	local other = if save.onQ == 1 then 2 else 1
-	if not usable(save, save.slots[tostring(other)]) then
+	local other = otherSlot(save.onQ)
+	if not usable(save, save.slots[SLOT_KEYS[other]]) then
 		return "the other slot is empty"
 	end
 	save.onQ = other
@@ -148,12 +158,12 @@ end
 
 function Owned.carried(save: Save, open: number): string?
 	local first = if open >= 2 then save.onQ else 1
-	local key = save.slots[tostring(first)]
+	local key = save.slots[SLOT_KEYS[first]]
 	if usable(save, key) then
 		return key
 	end
 	if open >= 2 then
-		local second = save.slots[if first == 1 then "2" else "1"]
+		local second = save.slots[SLOT_KEYS[otherSlot(first)]]
 		if usable(save, second) then
 			return second
 		end

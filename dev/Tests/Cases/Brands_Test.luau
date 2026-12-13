@@ -50,7 +50,7 @@ return function(t)
 			expect.equal(Brands.get(key) ~= nil, entry.playable)
 			expect.equal(Brands.entry(key), entry)
 		end
-		for _, rarity in Brands.RARITIES do
+		for _, rarity in { "Common", "Rare", "Epic", "Legendary" } do
 			expect.truthy((byRarity[rarity] or 0) >= 2)
 		end
 		table.sort(playable)
@@ -62,22 +62,12 @@ return function(t)
 		expect.equal(Brands.entry(7), nil)
 	end)
 
-	t.test("Common and Rare are passives, Epic and Legendary actives; the order is by rarity then name", function()
-		for _, entry in Brands.pool do
-			local active = entry.rarity == "Epic" or entry.rarity == "Legendary"
-			expect.equal(entry.effect, if active then "active" else "passive")
-		end
-		expect.equal(#Brands.POOL_ORDER, (function()
-			local n = 0
-			for _ in Brands.pool do
-				n += 1
-			end
-			return n
-		end)())
-		for i = 2, #Brands.POOL_ORDER do
-			local a, b = Brands.pool[Brands.POOL_ORDER[i - 1]], Brands.pool[Brands.POOL_ORDER[i]]
-			local ra, rb = table.find(Brands.RARITIES, a.rarity) :: number, table.find(Brands.RARITIES, b.rarity) :: number
-			expect.truthy(ra < rb or (ra == rb and a.name < b.name))
+	t.test("a playable Brand's pool row comes from its row in the list", function()
+		for key, brand in Brands.list do
+			local entry = Brands.entry(key) :: any
+			expect.equal(entry.name, brand.name)
+			expect.equal(entry.rarity, brand.rarity)
+			expect.equal(entry.text, brand.text)
 		end
 	end)
 
@@ -94,7 +84,6 @@ return function(t)
 		expect.equal(Mastery.xpToNext(2), 125)
 		expect.equal(Mastery.xpToNext(29), 800)
 		expect.equal(Mastery.xpToNext(30), 0)
-		expect.equal(Mastery.totalXp(), 13050)
 		expect.deepEqual({ Mastery.levelOf(0) }, { 1, 0, 100 })
 		expect.deepEqual({ Mastery.levelOf(99.5) }, { 1, 99.5, 100 })
 		expect.deepEqual({ Mastery.levelOf(100) }, { 2, 0, 125 })
@@ -344,6 +333,14 @@ return function(t)
 			local rig = pressRig("DustDevil")
 			pcall(Brand.step, rig, 100, false)
 			expect.equal(rig.character:GetAttribute("BrandStart"), 100)
+		end)
+	end)
+
+	t.test("Brand.start itself refuses at high noon, so an NPC can't start one either", function()
+		atHour(12.5, function()
+			local rig = pressRig("DustDevil")
+			expect.equal(Brand.start(rig, 100), false)
+			expect.equal(rig.character:GetAttribute("BrandStart"), nil)
 		end)
 	end)
 

@@ -74,6 +74,8 @@ local BLOCKED = {
 	[Enum.HumanoidStateType.PlatformStanding] = true,
 }
 
+local IS_STUDIO = RunService:IsStudio()
+
 local CLIMB_GAIN = 10 -- how hard the push corrects toward the hover height (per second of error)
 local MAX_RISE = 40 -- studs a second, up or down
 
@@ -152,7 +154,7 @@ end
 
 -- The cooldown in force: the Brand's, or Studio's DevBrandCooldown.
 function Brand.cooldownOf(brand: Brands.Brand): number
-	if RunService:IsStudio() then
+	if IS_STUDIO then
 		local dev = Workspace:GetAttribute("DevBrandCooldown")
 		if type(dev) == "number" and dev >= 0 then
 			return dev
@@ -166,6 +168,16 @@ local function numberAttribute(character: Model, name: string): number
 	return if type(value) == "number" and value == value then value else 0
 end
 
+-- Seconds of charge this body has earned in all (0 when none).
+function Brand.earned(character: Model): number
+	return numberAttribute(character, "BrandEarned")
+end
+
+-- Seconds of charge earned since the current or last use began, uncapped.
+function Brand.unspent(character: Model): number
+	return Brand.earned(character) - numberAttribute(character, "BrandSpentAt")
+end
+
 -- Seconds of cooldown fighting has taken off since the current or last use
 -- began, at most Brands.CHARGE.most of it.
 function Brand.charge(character: Model): number
@@ -173,8 +185,7 @@ function Brand.charge(character: Model): number
 	if brand == nil then
 		return 0
 	end
-	local earned = numberAttribute(character, "BrandEarned") - numberAttribute(character, "BrandSpentAt")
-	return math.clamp(earned, 0, Brand.cooldownOf(brand) * Brands.CHARGE.most)
+	return math.clamp(Brand.unspent(character), 0, Brand.cooldownOf(brand) * Brands.CHARGE.most)
 end
 
 -- Seconds until the Brand can be used again (0: ready).
@@ -264,10 +275,14 @@ local function standingHeight(rig: any): number
 	return hit.Position.Y + hipHeight + root.Size.Y / 2
 end
 
--- Starts the power now, from where the character stands and faces. The
--- press does this (below); so does an NPC that decides to use its Brand
--- (Server Gunslingers), which then calls Brand.step each frame like a player.
-function Brand.start(rig: any, now: number)
+-- Starts the power now, from where the character stands and faces, unless
+-- it is high noon (then false). The press does this (below); so does an NPC
+-- that decides to use its Brand (Server Gunslingers), which then calls
+-- Brand.step each frame like a player.
+function Brand.start(rig: any, now: number): boolean
+	if Brand.isQuiet() then
+		return false
+	end
 	local character: Model = rig.character
 	local root: BasePart = rig.root
 	local look = root.CFrame.LookVector
@@ -286,11 +301,12 @@ function Brand.start(rig: any, now: number)
 	end
 	character:SetAttribute("BrandStart", now)
 	-- The fighting charge restarts from here (nil while nothing was earned: one attribute fewer).
-	local earned = numberAttribute(character, "BrandEarned")
+	local earned = Brand.earned(character)
 	character:SetAttribute("BrandSpentAt", if earned > 0 then earned else nil)
 	character:SetAttribute("BrandFloor", standingHeight(rig))
 	character:SetAttribute("BrandYaw", math.atan2(-look.X, -look.Z))
 	character:SetAttribute("BrandLock", true)
+	return true
 end
 
 -- `blocked`: a roll or dash has the body, so a press does nothing. (An NPC
@@ -315,7 +331,6 @@ function Brand.step(rig: any, now: number, blocked: boolean): Vector3?
 		and not blocked
 		and Brand.cooldownLeft(character, now) <= 0
 		and not BLOCKED[humanoid:GetState()]
-		and not Brand.isQuiet()
 	then
 		Brand.start(rig, now)
 	end

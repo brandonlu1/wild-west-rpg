@@ -82,7 +82,6 @@ local BrandService = {}
 
 BrandService.Needs = { "DamageChain", "Entities", "PlayerHitboxes", "OwnedBrands" }
 
-local BRAND_SOURCE = "brand" -- DamageChain hit source: a Brand's own hits earn no charge
 local CHARGE_FLUSH = 4 -- most "BrandEarned" writes a second per character
 local CHEST = Vector3.new(0, 0.5, 0) -- shots are measured and sighted from here on the shooter's root
 local BODY = Vector3.new(0, -0.9, 0) -- the middle of a target's body hitbox, from its root
@@ -102,13 +101,11 @@ type User = {
 local services -- every other service, by name (set in init)
 local npcs: { [Model]: User } = {}
 -- One per model: the use being dealt out, how many of its shots are done,
--- (a beam) who it has already hit, and whether it was over before this
--- service first saw it (a cooldown a new body took over), so never dealt.
+-- and (a beam) who it has already hit.
 type Use = {
 	started: number,
 	fired: number,
 	struck: { [any]: boolean },
-	past: boolean,
 }
 local uses: { [Model]: Use } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -212,7 +209,7 @@ local function shoot(user: User, root: BasePart, brand: Brands.Brand, shot: numb
 				position = point,
 				direction = if away.Magnitude > 1e-3 then away.Unit else Vector3.new(0, 0, -1),
 				shooter = user.player,
-				source = BRAND_SOURCE,
+				source = services.DamageChain.SOURCE.brand,
 			})
 			masteryFor(user, brand, record)
 			table.insert(reached, point)
@@ -235,7 +232,7 @@ local function shoot(user: User, root: BasePart, brand: Brands.Brand, shot: numb
 			then
 				local point = otherRoot.CFrame:PointToWorldSpace(BODY)
 				if clear(origin, point) then
-					services.DamageChain.hurtPlayer(other, damage)
+					services.DamageChain.hurtPlayer(other, damage, nil, user.player)
 					table.insert(reached, point)
 				end
 			end
@@ -311,7 +308,7 @@ local function beam(user: User, root: BasePart, brand: Brands.Brand, struck: { [
 				position = point,
 				direction = aim,
 				shooter = user.player,
-				source = BRAND_SOURCE,
+				source = services.DamageChain.SOURCE.brand,
 			})
 			masteryFor(user, brand, record)
 		end
@@ -333,7 +330,7 @@ local function beam(user: User, root: BasePart, brand: Brands.Brand, struck: { [
 				local point = otherRoot.CFrame:PointToWorldSpace(BODY)
 				if offBeam(from, aim, length, point) <= half then
 					struck[other] = true
-					services.DamageChain.hurtPlayer(other, damage)
+					services.DamageChain.hurtPlayer(other, damage, nil, user.player)
 				end
 			end
 		end
@@ -351,11 +348,10 @@ local function deal(user: User, now: number)
 	end
 	local use = uses[model]
 	if use == nil or use.started ~= started then
-		use = { started = started, fired = 0, struck = {}, past = now >= started + Brands.lasts(brand) }
+		-- A use already over when first seen (a cooldown a new body took over) deals nothing.
+		local over = now >= started + Brands.lasts(brand)
+		use = { started = started, fired = if over then Brands.shots(brand) else 0, struck = {} }
 		uses[model] = use
-	end
-	if use.past then
-		return
 	end
 
 	if brand.kind == "beam" then
@@ -403,20 +399,19 @@ local function deal(user: User, now: number)
 end
 
 -- Writes the charge earned since the last write onto the character.
-local function flushCharge(player: Player, now: number)
+local function flushCharge(player: Player, character: Model, now: number)
 	local pending = pendingCharge[player]
-	local character = player.Character
-	if pending == nil or character == nil or now - (lastFlush[player] or -math.huge) < 1 / CHARGE_FLUSH then
+	if pending == nil or now - (lastFlush[player] or -math.huge) < 1 / CHARGE_FLUSH then
 		return
 	end
 	pendingCharge[player] = nil
 	lastFlush[player] = now
-	local earned = character:GetAttribute("BrandEarned")
-	character:SetAttribute("BrandEarned", (if type(earned) == "number" then earned else 0) + pending)
+	character:SetAttribute("BrandEarned", Movement.Brand.earned(character) + pending)
 end
 
-local function earnCharge(by: Player, _target: any, dealt: number, source: string?)
-	if source ~= BRAND_SOURCE and dealt > 0 then
+-- A Brand's own hits earn no charge.
+local function earnCharge(by: Player, dealt: number, source: string?)
+	if source ~= services.DamageChain.SOURCE.brand and dealt > 0 then
 		pendingCharge[by] = (pendingCharge[by] or 0) + dealt * Brands.CHARGE.perDamage
 	end
 end
@@ -427,7 +422,7 @@ local function update()
 		local character = player.Character
 		if character then
 			deal({ model = character, player = player, record = nil, scale = 1 }, now)
-			flushCharge(player, now)
+			flushCharge(player, character, now)
 		end
 	end
 	for model, user in npcs do
@@ -444,13 +439,11 @@ local function keepCooldown(player: Player, character: Model)
 	if player.Parent == nil then
 		return -- leaving the game: there is no next body
 	end
-	local earned = character:GetAttribute("BrandEarned")
-	local spentAt = character:GetAttribute("BrandSpentAt")
-	local charge = (if type(earned) == "number" then earned else 0) - (if type(spentAt) == "number" then spentAt else 0)
 	local started = Movement.Brand.startedAt(character)
 	local brand = Movement.Brand.of(character)
 	local endedAt = if started and brand then math.min(started + Brands.lasts(brand), time()) else nil
-	carried[player] = { endedAt = endedAt, earned = math.max(0, charge + (pendingCharge[player] or 0)) }
+	local earned = Movement.Brand.unspent(character) + (pendingCharge[player] or 0)
+	carried[player] = { endedAt = endedAt, earned = math.max(0, earned) }
 	pendingCharge[player] = nil
 end
 

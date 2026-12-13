@@ -32,7 +32,9 @@
 	built (its art is ART work).
 ]]
 
-export type Rarity = "Common" | "Rare" | "Epic" | "Legendary"
+local Items = require(script.Parent.Items)
+
+export type Rarity = Items.Rarity
 
 export type Brand = {
 	key: string,
@@ -153,97 +155,73 @@ local Brands: { [string]: Brand } = {
 	},
 }
 
-
--- Every Brand of the design, playable or not (design p3, p6: Common and Rare
--- are small passives, Epic an active power, Legendary a signature power
--- with its own look and sound). One a player owns is in their save
--- (OwnedBrands); only a playable one can sit on Q.
+-- A row of the pool (see the header).
 export type Entry = {
 	key: string,
 	name: string,
 	rarity: Rarity,
 	text: string,
-	effect: "passive" | "active", -- Common and Rare: passive; Epic and Legendary: a power on Q
-	playable: boolean, -- built and usable in game (a row of `list`)
+	playable: boolean, -- a row of `list`
 }
 
--- The ones not built yet, waiting on their powers and art. Names are the
--- design's where it gives one (Dead Man's Hand, p3), the rest first drafts.
-local COMING: { Entry } = {
-	{ key = "Quickhand", name = "Quickhand", rarity = "Common", effect = "passive", playable = false,
+-- Not built yet. Names are the design's where it gives one (Dead Man's
+-- Hand, p3), the rest first drafts.
+type Coming = { name: string, rarity: Rarity, text: string }
+local COMING: { [string]: Coming } = {
+	Quickhand = { name = "Quickhand", rarity = "Common",
 		text = "Reloads go 10% faster." },
-	{ key = "LongWind", name = "Long Wind", rarity = "Common", effect = "passive", playable = false,
+	LongWind = { name = "Long Wind", rarity = "Common",
 		text = "Sprinting lasts 10% longer." },
-	{ key = "LightStep", name = "Light Step", rarity = "Common", effect = "passive", playable = false,
+	LightStep = { name = "Light Step", rarity = "Common",
 		text = "Dashes and rolls come back 10% sooner." },
-	{ key = "HardHide", name = "Hard Hide", rarity = "Common", effect = "passive", playable = false,
+	HardHide = { name = "Hard Hide", rarity = "Common",
 		text = "Take 5% less damage from blows." },
-	{ key = "TrailSense", name = "Trail Sense", rarity = "Common", effect = "passive", playable = false,
+	TrailSense = { name = "Trail Sense", rarity = "Common",
 		text = "Run 5% faster when you're not in a fight." },
-	{ key = "KeenEye", name = "Keen Eye", rarity = "Common", effect = "passive", playable = false,
+	KeenEye = { name = "Keen Eye", rarity = "Common",
 		text = "Headshots hit 10% harder." },
-	{ key = "HairTrigger", name = "Hair Trigger", rarity = "Rare", effect = "passive", playable = false,
+	HairTrigger = { name = "Hair Trigger", rarity = "Rare",
 		text = "Reloads go 15% faster, and the first shot after one hits 10% harder." },
-	{ key = "SecondWind", name = "Second Wind", rarity = "Rare", effect = "passive", playable = false,
+	SecondWind = { name = "Second Wind", rarity = "Rare",
 		text = "Below a third of your health, you heal a little every second." },
-	{ key = "RattlersBlood", name = "Rattler's Blood", rarity = "Rare", effect = "passive", playable = false,
+	RattlersBlood = { name = "Rattler's Blood", rarity = "Rare",
 		text = "Poison wears off twice as fast, and every tenth shot poisons." },
-	{ key = "GhostStep", name = "Ghost Step", rarity = "Rare", effect = "passive", playable = false,
+	GhostStep = { name = "Ghost Step", rarity = "Rare",
 		text = "Dashes come back 20% sooner, and a dash shakes off a slow." },
-	{ key = "IronHide", name = "Iron Hide", rarity = "Rare", effect = "passive", playable = false,
+	IronHide = { name = "Iron Hide", rarity = "Rare",
 		text = "Take 10% less damage from blows, and stuns end 20% sooner." },
-	{ key = "Thunderclap", name = "Thunderclap", rarity = "Epic", effect = "active", playable = false,
+	Thunderclap = { name = "Thunderclap", rarity = "Epic",
 		text = "Slam the ground and stun everyone close for a moment." },
-	{ key = "HellfireRounds", name = "Hellfire Rounds", rarity = "Epic", effect = "active", playable = false,
+	HellfireRounds = { name = "Hellfire Rounds", rarity = "Epic",
 		text = "Your next six shots set what they hit burning." },
-	{ key = "Mirage", name = "Mirage", rarity = "Epic", effect = "active", playable = false,
+	Mirage = { name = "Mirage", rarity = "Epic",
 		text = "Leave a double of dust behind to draw fire, and slip away." },
-	{ key = "IronSkin", name = "Iron Skin", rarity = "Epic", effect = "active", playable = false,
+	IronSkin = { name = "Iron Skin", rarity = "Epic",
 		text = "Starsteel spreads over your skin: take half damage for four seconds." },
-	{ key = "Cyclone", name = "Cyclone", rarity = "Epic", effect = "active", playable = false,
+	Cyclone = { name = "Cyclone", rarity = "Epic",
 		text = "A whirlwind that lifts and throws everyone in front of you." },
-	{ key = "DeadMansHand", name = "Dead Man's Hand", rarity = "Legendary", effect = "active", playable = false,
+	DeadMansHand = { name = "Dead Man's Hand", rarity = "Legendary",
 		text = "Throw five starsteel cards; each that lands marks its target, and the last sets every mark off." },
-	{ key = "Starfall", name = "Starfall", rarity = "Legendary", effect = "active", playable = false,
+	Starfall = { name = "Starfall", rarity = "Legendary",
 		text = "Call a shower of starsteel down on the ground ahead." },
 }
 
 local RARITIES: { Rarity } = { "Common", "Rare", "Epic", "Legendary" }
 
 local pool: { [string]: Entry } = {}
-local poolOrder: { string } = {}
-do
-	local function add(entry: Entry)
-		assert(pool[entry.key] == nil, `Brands: '{entry.key}' is in the pool twice`)
-		assert(table.find(RARITIES, entry.rarity), `Brands: '{entry.key}' has no rarity '{entry.rarity}'`)
-		pool[entry.key] = entry
-	end
-	for key, brand in Brands do
-		assert(brand.key == key, `Brands: row '{key}' says its key is '{brand.key}'`)
-		add({ key = key, name = brand.name, rarity = brand.rarity, text = brand.text, effect = "active", playable = true })
-	end
-	for _, entry in COMING do
-		assert(not entry.playable and Brands[entry.key] == nil, `Brands: '{entry.key}' is built; move it out of COMING`)
-		add(entry)
-	end
-	for key in pool do
-		table.insert(poolOrder, key)
-	end
-	-- Rarity first, then name: screens list them this way.
-	table.sort(poolOrder, function(a, b)
-		local ra, rb = table.find(RARITIES, pool[a].rarity) :: number, table.find(RARITIES, pool[b].rarity) :: number
-		if ra ~= rb then
-			return ra < rb
-		end
-		return pool[a].name < pool[b].name
-	end)
+for key, brand in Brands do
+	assert(brand.key == key, `Brands: row '{key}' says its key is '{brand.key}'`)
+	pool[key] = { key = key, name = brand.name, rarity = brand.rarity, text = brand.text, playable = true }
+end
+for key, row in COMING do
+	assert(pool[key] == nil, `Brands: '{key}' is built; move it out of COMING`)
+	assert(table.find(RARITIES, row.rarity), `Brands: '{key}' has no rarity '{row.rarity}'`)
+	pool[key] = { key = key, name = row.name, rarity = row.rarity, text = row.text, playable = false }
 end
 
 local module = {}
 module.list = Brands
 module.pool = pool
-module.POOL_ORDER = poolOrder
-module.RARITIES = RARITIES
 
 -- The order the Legendary test panel lists them in (Client LegendaryTester).
 module.ORDER = { "DustDevil", "Deadeye" }
@@ -278,9 +256,6 @@ module.MASTERY = {
 -- Brand slots: one on Q; the Second Brand Slot pass (design p6) adds one to
 -- swap to, outside a fight.
 module.SLOTS = { base = 1, withPass = 2 }
-
--- Seconds since the player last dealt or took damage before a swap is allowed.
-module.OUT_OF_FIGHT_SECONDS = 5
 
 -- Until the first-Brand quest (Act 1, p3) and rolls are live, a player with
 -- no playable Brand of their own on Q carries this one. It isn't theirs:

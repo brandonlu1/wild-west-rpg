@@ -35,7 +35,6 @@
 	  OwnedBrands.equip(player, slot, key)        -> ok, problem?          an owned, playable Brand into a slot, outside a fight
 	  OwnedBrands.swap(player)                    -> ok, problem?          the other slot onto Q, outside a fight
 	  OwnedBrands.addMastery(player, key, xp)     a Brand's hit earned mastery (BrandService)
-	  OwnedBrands.levels(player)                  -> { [key]: level }?     every owned Brand's mastery level
 	  OwnedBrands.devPick(player, key)            -> boolean               testers only: carry any playable Brand
 	  OwnedBrands.setSecondSlot(player, owned)    the Second Brand Slot pass's hook (Purchases)
 	  OwnedBrands.setMasteryBoost(player, owned)  the 2x Brand Mastery pass's hook (Purchases)
@@ -112,6 +111,18 @@ local function powerOf(player: Player): number
 	return 1
 end
 
+-- Is the last use still under way, by the Brand carried or by `key`? A
+-- longer Brand swapped in just after a use would otherwise play its end again.
+local function lastUseRunning(character: Model, key: string?): boolean
+	local started = Movement.Brand.startedAt(character)
+	if started == nil then
+		return false
+	end
+	local now = time()
+	local old, new = Movement.Brand.of(character), Brands.get(key)
+	return (old ~= nil and now < started + Brands.seconds(old)) or (new ~= nil and now < started + Brands.seconds(new))
+end
+
 local function equipCharacter(player: Player)
 	local character = player.Character
 	if character == nil then
@@ -121,7 +132,7 @@ local function equipCharacter(player: Player)
 	if character:GetAttribute("Brand") == key then
 		return
 	end
-	if Movement.Brand.isActive(character, time()) then
+	if lastUseRunning(character, key) then
 		if not waitingToEquip[player] then
 			waitingToEquip[player] = true
 			task.delay(EQUIP_RETRY, function()
@@ -147,8 +158,7 @@ end
 
 -- A swap or equip waits until the player has been out of a fight for a moment.
 local function fightProblem(player: Player): string?
-	local last = services.DamageChain.lastFought(player)
-	if last and os.clock() - last < Brands.OUT_OF_FIGHT_SECONDS then
+	if services.DamageChain.inFight(player) then
 		return "not during a fight"
 	end
 	local character = player.Character
@@ -225,18 +235,6 @@ function OwnedBrands.addMastery(player: Player, key: string, xp: number)
 	if after ~= before then
 		publish(player)
 	end
-end
-
-function OwnedBrands.levels(player: Player): { [string]: number }?
-	local save = saveOf(player)
-	if save == nil then
-		return nil
-	end
-	local levels = {}
-	for key, entry in save.owned do
-		levels[key] = (Mastery.levelOf(entry.xp))
-	end
-	return levels
 end
 
 function OwnedBrands.devPick(player: Player, key: any): boolean
