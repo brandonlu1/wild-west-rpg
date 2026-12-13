@@ -8,8 +8,8 @@
 	  Flows.KILL, Flows.REFUND, Flows.LEVEL_UP           plain reasons
 	  Flows.quest(id), .buy(what), .sell(key)            reasons naming what they're for
 	  Flows.pack(key), .story(fact), .earn(source)       Eagles' reasons
-	  Flows.describe(why, delta, currency?) -> Event?    nil for a zero change;
-	                                                     currency DOLLARS (default) or EAGLES
+	  Flows.describe(why, delta, currency) -> Event?     nil for a zero change;
+	                                                     currency DOLLARS or EAGLES
 
 	  reason          transaction type   item sku
 	  kill            Gameplay           Kill
@@ -31,7 +31,6 @@ local Flows = {}
 
 Flows.DOLLARS = "Dollars"
 Flows.EAGLES = "Eagles"
-Flows.CURRENCY = Flows.DOLLARS -- the default currency
 Flows.OTHER = "Other"
 Flows.KILL = "kill"
 Flows.REFUND = "refund"
@@ -89,16 +88,14 @@ local function nameOf(why: string): (string, string)
 		return plain[1], plain[2]
 	end
 	local prefix, sku = string.match(why, "^(%a+):(.+)$")
-	if prefix and sku then
-		local transactionType = PREFIXED[prefix]
-		if transactionType then
-			return transactionType, sku
-		end
+	local transactionType = prefix and PREFIXED[prefix]
+	if transactionType and sku then
+		return transactionType, sku
 	end
 	return Flows.OTHER, why
 end
 
-function Flows.describe(why: string, delta: number, currency: string?): Event?
+function Flows.describe(why: string, delta: number, currency: string): Event?
 	if delta == 0 then
 		return nil
 	end
@@ -106,7 +103,7 @@ function Flows.describe(why: string, delta: number, currency: string?): Event?
 	return {
 		flow = if delta > 0 then "Source" else "Sink",
 		amount = math.abs(delta),
-		currency = currency or Flows.CURRENCY,
+		currency = currency,
 		transactionType = transactionType,
 		sku = sku,
 	}

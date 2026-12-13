@@ -40,7 +40,7 @@ Rules the Model keeps:
   worn bag comes off even when the bag is full. Owning the Vault pass is
   kept per session (Roblox knows), never saved.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
-  never give stats.
+  never give stats. Some are sold for Eagles ([eagles](eagles.md)).
 - **All or nothing.** Every change checks before it writes; a refused change
   leaves the data untouched and returns an error code the client puts into
   words.

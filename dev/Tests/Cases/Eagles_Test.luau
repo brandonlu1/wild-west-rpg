@@ -11,6 +11,7 @@ return function(t)
 	local EagleShopTable = require(Shared.Tables.EagleShop)
 	local BoostsTable = require(Shared.Tables.Boosts)
 	local Facts = require(Shared.Tables.Facts)
+	local Items = require(Shared.Tables.Items)
 	local PurchasesTable = require(Shared.Tables.Purchases)
 	local TownGrid = require(Shared.Tables.TownGrid)
 	local Screens = require(Shared.Screens)
@@ -282,6 +283,25 @@ return function(t)
 		end
 	end)
 
+	t.test("a cosmetic on sale must deliver its untradeable Cosmetic from Items, and only a cosmetic delivers one", function()
+		local bad = {
+			{ key = "NoItem", name = "NoItem", eagles = 300, kind = "cosmetic", look = "outfit", onSale = true },
+			{ key = "Hat", name = "Not the hat's name", eagles = 300, kind = "cosmetic", look = "outfit", item = "BlackStetson", onSale = true },
+			{ key = "Gear", name = "Trail Duster", eagles = 300, kind = "cosmetic", look = "outfit", item = "TrailDuster", onSale = true },
+			{ key = "Tonic", name = "Tonic", eagles = 50, kind = "boost", item = "BlackStetson", onSale = true },
+		}
+		local problems = EagleGoods.problems(bad :: any)
+		for _, key in { "NoItem", "Hat", "Gear" } do
+			expect.truthy(string.find(table.concat(problems, "\n"), `{key}: a cosmetic on sale delivers`, 1, true) ~= nil)
+		end
+		expect.truthy(table.find(problems, "Tonic: only a cosmetic delivers an item") ~= nil)
+		for _, item in EagleShopTable do
+			if item.kind == "cosmetic" and item.onSale then
+				expect.equal((Items :: any)[item.item :: string].kind, "Cosmetic")
+			end
+		end
+	end)
+
 	t.test("a paid random item shows every outcome's odds", function()
 		local roll = EagleGoods.find("BrandRoll") :: any
 		expect.truthy(roll.random)
@@ -296,7 +316,7 @@ return function(t)
 		expect.equal(EagleGoods.robuxEquivalent(150, 99), 198)
 		expect.equal(EagleGoods.robuxEquivalent(100, 99), 99)
 		expect.equal(EagleGoods.robuxEquivalent(1300, 99), 1287)
-		expect.equal(EagleGoods.robuxEquivalent(150, nil), "?")
+		expect.equal(EagleGoods.robuxEquivalent(150, nil), EagleGoods.UNKNOWN_PRICE)
 	end)
 
 	t.test("the Store lists only what's on sale, in the Store tab's shape", function()
@@ -352,7 +372,7 @@ return function(t)
 			expect.equal(event.sku, case[5])
 			expect.equal(event.amount, math.abs(case[2]))
 		end
-		expect.equal((Flows.describe(Flows.KILL, 5) :: any).currency, Flows.DOLLARS)
+		expect.equal((Flows.describe(Flows.KILL, 5, Flows.DOLLARS) :: any).currency, Flows.DOLLARS)
 	end)
 
 	-- Boosts -----------------------------------------------------------------------

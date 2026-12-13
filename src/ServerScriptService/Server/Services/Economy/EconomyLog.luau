@@ -47,7 +47,7 @@ local function flushKills(player: Player)
 		return
 	end
 	killPay[player] = nil
-	local event = Flows.describe(Flows.KILL, pending.amount)
+	local event = Flows.describe(Flows.KILL, pending.amount, Flows.DOLLARS)
 	if event then
 		send(player, event, pending.balance)
 	end

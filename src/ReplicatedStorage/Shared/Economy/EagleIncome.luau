@@ -10,6 +10,7 @@
 ]]
 
 local EaglesTable = require(script.Parent.Parent.Tables.Eagles)
+local Whole = require(script.Parent.Parent.Util.Whole)
 
 local EagleIncome = {}
 
@@ -53,7 +54,7 @@ function EagleIncome.earning(source: string, amount: number?): (number?, string?
 		return row.eagles, nil
 	end
 	local least, most = row.least :: number, row.most :: number
-	if type(amount) ~= "number" or amount ~= amount or math.floor(amount) ~= amount or amount < least or amount > most then
+	if type(amount) ~= "number" or Whole.of(amount, least, most) ~= amount then
 		return nil, "amount out of range"
 	end
 	return amount, nil

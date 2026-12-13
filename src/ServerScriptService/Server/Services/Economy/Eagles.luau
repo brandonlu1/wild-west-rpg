@@ -13,14 +13,14 @@
 	total. Spending takes bought Eagles first. Eagles are never items, so
 	nothing can trade them.
 
-	Paid random items (Brand rolls, T44) pass `random = true` to charge: where
+	Paid random items (Brand rolls) pass `random = true` to charge: where
 	PolicyService restricts paid random items they spend earned Eagles only. A
 	player whose policy hasn't been read (or can't be) counts as restricted.
 
 	Free income, settled against what the save says was paid, so it lands once
-	even across a crash or a save from before Eagles existed:
-	  level-ups         20 for each level reached, to 30 (Experience.onLevelChanged)
-	  story milestones  50 for each fact marked `milestone` in Tables.Facts
+	even across a crash or a save from before Eagles existed (amounts in Tables/Eagles):
+	  level-ups         each level reached, up to levelUps.toLevel (Experience.onLevelChanged)
+	  story milestones  each fact marked `milestone` in Tables.Facts
 	  everything else   Eagles.earn(player, source, amount?): daily jobs, the
 	                    weekly bounty, legend hunts, mining caches, the season's
 	                    free track (Tables.Eagles.earnings), called by those
@@ -30,7 +30,7 @@
 	of them yields, so a caller's check and change can't be split:
 	  Eagles.balance(player)                    -> number?   the one total
 	  Eagles.randomRestricted(player)           -> boolean   rolls spend earned only
-	  Eagles.canAfford(player, amount, random?) -> boolean
+	  Eagles.canAfford(player, amount, random?) -> ok, error?
 	  Eagles.charge(player, amount, why, random?) -> split?, error?   all or nothing;
 	                                               keep the split for a refund
 	  Eagles.refund(player, split)              put a charge back where it came from
@@ -95,13 +95,12 @@ local function settleLevels(player: Player)
 	if owed <= 0 then
 		return
 	end
-	local ok, err = EagleBalance.add(data, owed, "earned")
+	local ok, err = credit(player, owed, "earned", Flows.LEVEL_UP)
 	if not ok then
 		warn(`[Eagles] {player.UserId} wasn't paid {owed} for levels to {paidTo}: {err}`)
 		return
 	end
 	data.paidToLevel = paidTo
-	changed(player, owed, Flows.LEVEL_UP)
 end
 
 local function settleMilestones(player: Player)
@@ -113,13 +112,12 @@ local function settleMilestones(player: Player)
 		return services.StoryFacts.has(player, name) == true
 	end
 	for _, name in EagleIncome.milestonesOwed(data.milestones, holds, FactTable) do
-		local ok, err = EagleBalance.add(data, EaglesTable.MILESTONE, "earned")
+		local ok, err = credit(player, EaglesTable.MILESTONE, "earned", Flows.story(name))
 		if not ok then
 			warn(`[Eagles] {player.UserId} wasn't paid for the milestone {name}: {err}`)
 			return
 		end
 		data.milestones[name] = true
-		changed(player, EaglesTable.MILESTONE, Flows.story(name))
 	end
 end
 
@@ -165,13 +163,18 @@ function Eagles.randomRestricted(player: Player): boolean
 	return randomUnrestricted[player] ~= true
 end
 
-function Eagles.canAfford(player: Player, amount: number, random: boolean?): boolean
+-- Where PolicyService restricts paid random items, they spend earned Eagles only.
+local function earnedOnly(player: Player, random: boolean?): boolean
+	return random == true and Eagles.randomRestricted(player)
+end
+
+function Eagles.canAfford(player: Player, amount: number, random: boolean?): (boolean, string?)
 	local data = balances[player]
 	if data == nil then
-		return false
+		return false, "not loaded"
 	end
-	local split = EagleBalance.quote(data, amount, random == true and Eagles.randomRestricted(player))
-	return split ~= nil
+	local split, err = EagleBalance.quote(data, amount, earnedOnly(player, random))
+	return split ~= nil, err
 end
 
 function Eagles.charge(player: Player, amount: number, why: string, random: boolean?): (EagleBalance.Split?, string?)
@@ -179,7 +182,7 @@ function Eagles.charge(player: Player, amount: number, why: string, random: bool
 	if data == nil then
 		return nil, "not loaded"
 	end
-	local split, err = EagleBalance.spend(data, amount, random == true and Eagles.randomRestricted(player))
+	local split, err = EagleBalance.spend(data, amount, earnedOnly(player, random))
 	if split then
 		changed(player, -amount, why)
 	end

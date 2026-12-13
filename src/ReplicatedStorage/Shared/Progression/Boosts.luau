@@ -7,9 +7,11 @@
 	  Boosts.addTonic(secondsLeft)               -> the new seconds left, or nil, "full"
 	  Boosts.repair(raw)                         -> { tonicSeconds }, fixes
 	  Boosts.rows(state)                         -> the HUD's Boosts rows
+	  Boosts.ROUND_TEXT                          what a round gives, for its toasts
 ]]
 
 local BoostsTable = require(script.Parent.Parent.Tables.Boosts)
+local EagleGoods = require(script.Parent.Parent.Economy.EagleGoods)
 local Whole = require(script.Parent.Parent.Util.Whole)
 
 export type Saved = { tonicSeconds: number }
@@ -18,6 +20,26 @@ export type Active = { tonic: boolean, pass: boolean, round: boolean }
 export type State = { tonicSeconds: number, roundSeconds: number, pass: boolean }
 
 local Boosts = {}
+
+local function shopName(key: string): string
+	local item = EagleGoods.find(key)
+	assert(item ~= nil, `Boosts: no '{key}' in Tables.EagleShop`)
+	return item.name
+end
+
+-- A whole bonus reads as a multiplier ("2x XP"), a part one as a percent ("+25% XP").
+local function bonusText(bonus: number): string
+	if bonus == math.floor(bonus) then
+		return `{1 + bonus}x XP`
+	end
+	return `+{math.round(bonus * 100)}% XP`
+end
+
+local TONIC_NAME = `{shopName("XpTonic")} ({bonusText(BoostsTable.TONIC.bonus)})`
+local PASS_NAME = `{bonusText(BoostsTable.PASS.bonus)} pass`
+local ROUND_NAME = `{shopName("RoundOnTheHouse")} ({bonusText(BoostsTable.ROUND.bonus)})`
+
+Boosts.ROUND_TEXT = `{bonusText(BoostsTable.ROUND.bonus)} for {BoostsTable.ROUND.seconds // 60} minutes`
 
 function Boosts.multiplier(active: Active): number
 	local multiplier = 1
@@ -62,13 +84,13 @@ end
 function Boosts.rows(state: State): { { name: string, minutesLeft: number | string } }
 	local rows = {}
 	if state.tonicSeconds > 0 then
-		table.insert(rows, { name = "XP Tonic (2x XP)", minutesLeft = minutes(state.tonicSeconds) })
+		table.insert(rows, { name = TONIC_NAME, minutesLeft = minutes(state.tonicSeconds) })
 	end
 	if state.pass then
-		table.insert(rows, { name = "2x XP pass", minutesLeft = "always" })
+		table.insert(rows, { name = PASS_NAME, minutesLeft = "always" })
 	end
 	if state.roundSeconds > 0 then
-		table.insert(rows, { name = "Round on the House (+25% XP)", minutesLeft = minutes(state.roundSeconds) })
+		table.insert(rows, { name = ROUND_NAME, minutesLeft = minutes(state.roundSeconds) })
 	end
 	return rows
 end

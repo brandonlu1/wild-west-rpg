@@ -149,6 +149,21 @@ local Items: { [string]: Item } = {
 		rarity = "Rare",
 		tradeable = false,
 	},
+	-- Sold for Eagles (Tables.EagleShop); no look yet, so nothing shows when worn
+	SilverbellyHat = {
+		name = "Silverbelly Hat",
+		kind = "Cosmetic",
+		slot = "Hat",
+		rarity = "Rare",
+		tradeable = false,
+	},
+	DrifterDuster = {
+		name = "Drifter's Duster",
+		kind = "Cosmetic",
+		slot = "Top",
+		rarity = "Rare",
+		tradeable = false,
+	},
 
 	-- Bags: worn in the Bag slot, each adds `space` bag slots. Sold at the
 	-- General Store (Tables.Vendors) and, once its recipes exist, crafted at

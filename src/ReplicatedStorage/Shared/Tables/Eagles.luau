@@ -10,7 +10,7 @@
 	  packs       the developer products, by their key in Tables.Purchases.products.
 	              `eagles` includes the free bonus. Robux prices are Roblox's, never here
 	  SMALLEST    the pack every Eagle price is also shown in, as Robux
-	  levelUps    `eagles` for each level reached, up to `toLevel` (580 on the way to 30)
+	  levelUps    `eagles` for each level reached, up to `toLevel`
 	  MILESTONE   each story milestone: a fact marked `milestone` in Tables.Facts, paid once
 	  earnings    sources other systems pay through Eagles.earn(player, key, amount?):
 	              a fixed `eagles`, or `least` to `most` when the caller picks the amount

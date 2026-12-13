@@ -7,13 +7,14 @@
 	  key       what saves, analytics and requests carry: never rename one
 	  eagles    the price
 	  kind      boost, gift, cosmetic, roll, direct, engraving, edition, convenience
-	  look      a cosmetic's kind: gun, horse or outfit (p6 prices 150-500, 200-600, 250-700)
+	  look      a cosmetic's kind: gun, horse or outfit (p6's price bands are in EagleGoods)
+	  item      a cosmetic on sale: the untradeable Cosmetic in Tables.Items it delivers
 	  onSale    false until the system behind it exists; `waitsFor` names that system.
 	            The service refuses to start if an on-sale row has no effect or a row
 	            not on sale has one
 	  random    a paid random item: `odds` lists every outcome's chance in whole
 	            percent (they add to 100), shown before anyone pays. Roll odds live
-	            here until the roll service (T44) takes them; there must be one source
+	            here until the roll service takes them; there must be one source
 
 	Left out on purpose: the Respec Token (the user, 2026-12-06: respecs are
 	sold for Robux, the first one free; Tables.Purchases.products.Respec).
@@ -26,6 +27,7 @@ export type Item = {
 	eagles: number,
 	kind: string,
 	look: string?,
+	item: string?,
 	onSale: boolean,
 	waitsFor: string?,
 	random: boolean?,
@@ -44,10 +46,11 @@ local items: { Item } = {
 	{ key = "XpTonic", name = "XP Tonic", eagles = 50, kind = "boost", onSale = true },
 	{ key = "RoundOnTheHouse", name = "Round on the House", eagles = 100, kind = "gift", onSale = true },
 
-	-- Cosmetics: owned for good, shown once the looks systems exist
-	{ key = "BluedFinish", name = "Blued steel finish", eagles = 150, kind = "cosmetic", look = "gun", onSale = true },
-	{ key = "BlackSaddle", name = "Black saddle", eagles = 200, kind = "cosmetic", look = "horse", onSale = true },
-	{ key = "DrifterSet", name = "Drifter set", eagles = 450, kind = "cosmetic", look = "outfit", onSale = true },
+	-- Cosmetics: outfits are worn items (Tables.Items); gun finishes and saddles need their own systems
+	{ key = "SilverbellyHat", name = "Silverbelly Hat", eagles = 250, kind = "cosmetic", look = "outfit", item = "SilverbellyHat", onSale = true },
+	{ key = "DrifterDuster", name = "Drifter's Duster", eagles = 450, kind = "cosmetic", look = "outfit", item = "DrifterDuster", onSale = true },
+	{ key = "BluedFinish", name = "Blued steel finish", eagles = 150, kind = "cosmetic", look = "gun", onSale = false, waitsFor = "gun finishes" },
+	{ key = "BlackSaddle", name = "Black saddle", eagles = 200, kind = "cosmetic", look = "horse", onSale = false, waitsFor = "saddles at the Stables" },
 
 	-- Brands
 	{ key = "BrandRoll", name = "Brand Roll", eagles = 100, kind = "roll", random = true, odds = BRAND_ODDS, onSale = false, waitsFor = "Brand rolls" },

@@ -4,16 +4,18 @@
 	plain functions the EagleShop service and the tests share.
 
 	  EagleGoods.find(key)                       -> Item?
-	  EagleGoods.robuxEquivalent(eagles, pouch?) -> Robux in the smallest pack, or "?"
-	                                                while Roblox hasn't given its price
+	  EagleGoods.robuxEquivalent(eagles, pouch?) -> Robux in the smallest pack, or
+	                                                UNKNOWN_PRICE while Roblox hasn't given it
 	  EagleGoods.label(item)                     -> the name, with every outcome's odds
 	                                                for a paid random item
 	  EagleGoods.storeRows(pouch?)               -> the Store tab's "For Eagles" rows
 	  EagleGoods.problems(items)                 -> what is wrong with a shop table
 ]]
 
+local EagleBalance = require(script.Parent.EagleBalance)
 local EaglesTable = require(script.Parent.Parent.Tables.Eagles)
 local EagleShopTable = require(script.Parent.Parent.Tables.EagleShop)
+local Items = require(script.Parent.Parent.Tables.Items)
 
 local EagleGoods = {}
 
@@ -33,8 +35,11 @@ local KINDS: { [string]: boolean } = {
 	edition = true,
 	convenience = true,
 }
-EagleGoods.LOOK_PRICES = table.freeze(LOOK_PRICES)
-EagleGoods.KINDS = table.freeze(KINDS)
+table.freeze(LOOK_PRICES)
+table.freeze(KINDS)
+
+-- What a Robux price shows before Roblox has answered.
+EagleGoods.UNKNOWN_PRICE = "?"
 
 local byKey: { [string]: EagleShopTable.Item } = {}
 for _, item in EagleShopTable do
@@ -47,7 +52,7 @@ end
 
 function EagleGoods.robuxEquivalent(eagles: number, pouchRobux: number?): number | string
 	if pouchRobux == nil then
-		return "?"
+		return EagleGoods.UNKNOWN_PRICE
 	end
 	local pouch = EaglesTable.packs[EaglesTable.SMALLEST].eagles
 	return math.ceil(eagles / pouch) * pouchRobux
@@ -94,22 +99,28 @@ function EagleGoods.problems(items: { EagleShopTable.Item }): { string }
 		check(not seen[key], `{key} is listed twice`)
 		seen[key] = true
 		check(type(item.name) == "string" and item.name ~= "", `{key} has no name`)
-		check(
-			type(item.eagles) == "number" and item.eagles >= 1 and math.floor(item.eagles) == item.eagles,
-			`{key}: price must be a whole number of Eagles`
-		)
-		check(EagleGoods.KINDS[item.kind] == true, `{key}: unknown kind {tostring(item.kind)}`)
+		check(EagleBalance.isAmount(item.eagles), `{key}: price must be a whole number of Eagles`)
+		check(KINDS[item.kind] == true, `{key}: unknown kind {tostring(item.kind)}`)
 		if item.onSale then
 			check(item.waitsFor == nil, `{key} is on sale but says it waits for {tostring(item.waitsFor)}`)
 		else
 			check(type(item.waitsFor) == "string", `{key} isn't on sale: say what it waits for`)
 		end
 		if item.kind == "cosmetic" then
-			local band = item.look and EagleGoods.LOOK_PRICES[item.look]
+			local band = item.look and LOOK_PRICES[item.look]
 			check(band ~= nil, `{key}: a cosmetic needs a look (gun, horse or outfit)`)
 			if band then
 				check(item.eagles >= band[1] and item.eagles <= band[2], `{key}: {item.eagles} is outside p6's {band[1]}-{band[2]}`)
 			end
+			if item.onSale then
+				local def = item.item and Items[item.item]
+				check(
+					def ~= nil and def.kind == "Cosmetic" and def.tradeable == false and def.name == item.name,
+					`{key}: a cosmetic on sale delivers an untradeable Cosmetic of the same name from Tables.Items`
+				)
+			end
+		else
+			check(item.item == nil, `{key}: only a cosmetic delivers an item`)
 		end
 		if item.random then
 			local total = 0

@@ -39,7 +39,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local EagleBalance = require(ReplicatedStorage.Shared.Economy.EagleBalance)
 local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
+local Purse = require(ReplicatedStorage.Shared.Economy.Purse)
 local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 
 local Metrics = {}
@@ -79,11 +81,6 @@ local function isFiniteNumber(value: any): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
 
--- An economy event's amount, in any currency: a whole number from 1 up.
-local function isWholeAmount(value: any): boolean
-	return isFiniteNumber(value) and value >= 1 and math.floor(value) == value
-end
-
 -- Sends one event unless this is Studio or a tester; `describe` names it in warnings and the echo.
 local function send(player: Player, describe: string, call: () -> ())
 	if IS_STUDIO then
@@ -113,7 +110,8 @@ local function send(player: Player, describe: string, call: () -> ())
 end
 
 function Metrics.economy(player: Player, event: Flows.Event, balance: number, level: number?)
-	if not isWholeAmount(event.amount) or not isFiniteNumber(balance) or balance < 0 then
+	local isAmount = if event.currency == Flows.EAGLES then EagleBalance.isAmount else Purse.isAmount
+	if not isAmount(event.amount) or not isFiniteNumber(balance) or balance < 0 then
 		warn(`[Metrics] dropped a bad economy event for {player.Name}: {event.transactionType} {event.sku} {event.amount}, balance {balance}`)
 		return
 	end

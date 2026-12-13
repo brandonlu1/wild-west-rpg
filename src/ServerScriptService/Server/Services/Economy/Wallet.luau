@@ -156,9 +156,7 @@ end
 function Wallet.start()
 	services.Saves.onLoaded(onLoaded)
 	services.Entities.onKilled(onKilled)
-	services.Eagles.onChanged(function(player)
-		pushSoon(player)
-	end)
+	services.Eagles.onChanged(pushSoon)
 	Players.PlayerRemoving:Connect(function(player)
 		purses[player] = nil
 		pushing[player] = nil

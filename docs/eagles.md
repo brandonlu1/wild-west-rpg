@@ -10,7 +10,7 @@ are 0 until the owner creates the products.
 | Boost numbers | `Shared/Tables/Boosts` | the XP Tonic, the 2x XP pass and a Round on the House; which buildings are saloons |
 | Rules | `Shared/Economy`: `EagleBalance`, `EagleIncome`, `EagleGoods`; `Shared/Progression/Boosts` | plain functions: the balance, what play pays, the shop's checks and Store rows, boost sums |
 | Eagles | `Server/Services/Economy/Eagles` | the save section `eagles`, earning, packs, charging, PolicyService |
-| EagleShop | `Server/Services/Economy/EagleShop` | the Store tab, the confirm popup, delivering each item (section `eagleShop`: owned cosmetics) |
+| EagleShop | `Server/Services/Economy/EagleShop` | the Store tab, the confirm popup, delivering each item (cosmetics through Inventory) |
 | XpBoosts | `Server/Services/Progression/XpBoosts` | the boosts on character XP (section `boosts`: tonic time left), the HUD bit Boosts |
 
 ## The balance
@@ -53,7 +53,8 @@ load.
 | --- | --- | --- |
 | XP Tonic | 50 | on sale: double character XP for an hour of play |
 | Round on the House | 100 | on sale: +25% XP for 15 minutes to everyone in the buyer's saloon |
-| Blued steel finish (gun), Black saddle (horse), Drifter set (outfit) | 150, 200, 450 | on sale: owned records; their looks come with the looks systems |
+| Silverbelly Hat, Drifter's Duster (outfit) | 250, 450 | on sale: an untradeable Cosmetic from `Tables/Items` in the bag, one each; no look yet |
+| Blued steel finish (gun), Black saddle (horse) | 150, 200 | wait for gun finishes and saddles at the Stables |
 | Brand Roll, Brand Roll x10 | 100, 1,000 | waits for Brand rolls (T44); odds Common 55, Rare 33, Epic 10, Legendary 2 |
 | Brand Seal | 1,300 | waits for Brand rolls |
 | Owner's Engraving | 150 | waits for gun engraving |
@@ -74,8 +75,8 @@ load.
 
 ## XP boosts
 
-They multiply character XP only (not professions), after the live XpScale:
-`1 + tonic 1 + pass 1 + round 0.25`.
+They multiply character XP only (not professions), together with the live
+XpScale, rounded once: `1 + tonic 1 + pass 1 + round 0.25`.
 
 - **XP Tonic:** an hour of play, stacking to 10 hours; the time left is saved
   and only runs while the player is in the game.
@@ -94,7 +95,9 @@ They multiply character XP only (not professions), after the live XpScale:
 - Unknown PolicyService answer counts as restricted.
 - The tonic's hour is play time, not real time; a round's 15 minutes are real
   time and end with the session.
-- The cosmetics are three example rows until the looks systems exist.
+- Cosmetics are Inventory items (worn as looks, never traded), not a separate
+  record. Two outfit pieces are on sale as examples; a gun finish and a saddle
+  wait for their systems. A cosmetic needs a free bag slot.
 - The Respec Token isn't sold for Eagles: respecs cost Robux (user decision).
 - Pack Robux prices are read on the server (base price); the real Store
   screen should read them on the client so price tests show each player
@@ -102,6 +105,7 @@ They multiply character XP only (not professions), after the live XpScale:
 
 ```lua
 services.Eagles.balance(player)                            -- the one total, or nil
+services.Eagles.canAfford(player, 100, true)               -- ok, error? ("not enough earned")
 services.Eagles.charge(player, 100, Flows.buy("BrandRoll"), true) -- split, or nil, error
 services.Eagles.refund(player, split)
 services.Eagles.earn(player, "miningCache", 12)            -- ok, error?

@@ -15,8 +15,9 @@
 	  everything else  Experience.award(player, source): a key of
 	                   Tables/Experience.sources (storyQuest, discovery,
 	                   mining, ...), priced at the player's own level.
-	Every award is multiplied by the live XpScale, then by the player's XP
-	boosts (XpBoosts: the XP Tonic, the 2x XP pass, a Round on the House).
+	Every award is multiplied by the player's XP boosts (XpBoosts: the XP
+	Tonic, the 2x XP pass, a Round on the House) and the live XpScale, then
+	rounded once.
 
 	The save section "progression" is { level, xp, renown }. The Player
 	attribute Level mirrors the level (Inventory and vendors read it) and
@@ -88,7 +89,7 @@ end
 
 -- Adds XP after the live XpScale (Tables.LiveSettings) and the player's boosts; returns what was added.
 local function grant(player: Player, save: any, base: number): number
-	local amount = math.floor(services.LiveConfig.scale("XpScale", base) * services.XpBoosts.multiplier(player))
+	local amount = services.LiveConfig.scale("XpScale", base * services.XpBoosts.multiplier(player))
 	if amount <= 0 then
 		return 0
 	end

@@ -3,25 +3,25 @@
 	XpBoosts (server)
 	XP boosts on character XP (design p6): the XP Tonic, the 2x XP pass and a
 	Round on the House. Experience multiplies every award by
-	XpBoosts.multiplier after the live XpScale. Rules in
+	XpBoosts.multiplier before the live XpScale rounds it. Rules in
 	Shared/Progression/Boosts, numbers in Tables/Boosts.
 
 	Architecture: progression (server side).
 	Flow: EagleShop (tonic, round), Purchases (the pass) -> XpBoosts ->
 	Experience; XpBoosts -> Saves, UiBridge ("Boosts")
 
-	  tonic  double XP for an hour of play: the save section "boosts" keeps the
+	  tonic  play time, not real time: the save section "boosts" keeps the
 	         seconds left, which only run down while the player is in the game
 	         (written every TICK_SECONDS, on buying and on leaving)
-	  pass   +1 while the 2x XP pass is owned (setPass; the pass itself comes
+	  pass   while the 2x XP pass is owned (setPass; the pass itself comes
 	         with the launch passes)
-	  round  +25% for 15 minutes of real time for everyone standing in the
-	         buyer's saloon (Tables.Boosts.SALOONS, floors in Tables.TownGrid);
-	         this session only, and a second round starts the time again
+	  round  real time, for everyone standing in the buyer's saloon
+	         (Tables.Boosts.SALOONS, floors in Tables.TownGrid); this session
+	         only, and a second round starts the time again
 
 	The HUD bit Boosts lists what is running with the minutes left, updated
-	when a boost changes and once a minute while one runs; it closes when
-	none is.
+	when a boost changes and once a minute while a timed one runs; it closes
+	when none is.
 
 	For other services (none yields):
 	  XpBoosts.multiplier(player)       -> number (1 with no boost)
@@ -129,6 +129,28 @@ local function saloonOf(player: Player): string?
 	return nil
 end
 
+-- The tonic's seconds left after one more, or why it can't take one.
+local function tonicAfter(player: Player): (number?, string?)
+	local session = sessions[player]
+	if session == nil or not session.loaded then
+		return nil, "not loaded"
+	end
+	return Boosts.addTonic(secondsLeft(session.tonicEndsAt))
+end
+
+-- The saloon a round would be bought in, or why it can't be.
+local function buyerSaloon(player: Player): (string?, string?)
+	local session = sessions[player]
+	if session == nil or not session.loaded then
+		return nil, "not loaded"
+	end
+	local saloon = saloonOf(player)
+	if saloon == nil then
+		return nil, "not in a saloon"
+	end
+	return saloon, nil
+end
+
 -- API ----------------------------------------------------------------------------
 
 function XpBoosts.multiplier(player: Player): number
@@ -141,21 +163,16 @@ function XpBoosts.multiplier(player: Player): number
 end
 
 function XpBoosts.canAddTonic(player: Player): (boolean, string?)
-	local session = sessions[player]
-	if session == nil or not session.loaded then
-		return false, "not loaded"
-	end
-	local after, err = Boosts.addTonic(secondsLeft(session.tonicEndsAt))
+	local after, err = tonicAfter(player)
 	return after ~= nil, err
 end
 
 function XpBoosts.addTonic(player: Player): (boolean, string?)
-	local ok, err = XpBoosts.canAddTonic(player)
-	if not ok then
+	local after, err = tonicAfter(player)
+	if after == nil then
 		return false, err
 	end
 	local session = sessions[player]
-	local after = Boosts.addTonic(secondsLeft(session.tonicEndsAt)) :: number
 	session.tonicEndsAt = os.clock() + after
 	saveTonic(player, session)
 	showSoon(player)
@@ -163,33 +180,26 @@ function XpBoosts.addTonic(player: Player): (boolean, string?)
 end
 
 function XpBoosts.canRound(player: Player): (boolean, string?)
-	local session = sessions[player]
-	if session == nil or not session.loaded then
-		return false, "not loaded"
-	end
-	if saloonOf(player) == nil then
-		return false, "not in a saloon"
-	end
-	return true, nil
+	local saloon, err = buyerSaloon(player)
+	return saloon ~= nil, err
 end
 
 function XpBoosts.roundFrom(buyer: Player): (boolean, string?)
-	local ok, err = XpBoosts.canRound(buyer)
-	if not ok then
+	local saloon, err = buyerSaloon(buyer)
+	if saloon == nil then
 		return false, err
 	end
-	local saloon = saloonOf(buyer)
 	local endsAt = os.clock() + BoostsTable.ROUND.seconds
 	for player, session in sessions do
 		if session.loaded and saloonOf(player) == saloon then
 			session.roundEndsAt = endsAt
 			showSoon(player)
 			if player ~= buyer then
-				services.UiBridge.toast(player, `{buyer.DisplayName} bought a round: +25% XP for 15 minutes`, "good")
+				services.UiBridge.toast(player, `{buyer.DisplayName} bought a round: {Boosts.ROUND_TEXT}`, "good")
 			end
 		end
 	end
-	services.UiBridge.toast(buyer, "A round on the house: +25% XP for 15 minutes", "good")
+	services.UiBridge.toast(buyer, `A round on the house: {Boosts.ROUND_TEXT}`, "good")
 	return true, nil
 end
 
@@ -229,15 +239,20 @@ local function onLoaded(player: Player, save: any)
 	showSoon(player)
 end
 
--- Once a minute: the tonic's time into the save, and the minutes on the HUD.
+-- Once a minute while a timed boost runs: the tonic's time into the save, the minutes on the HUD.
 local function tick()
+	local now = os.clock()
 	for player, session in sessions do
-		if session.showing or session.tonicEndsAt > 0 then
+		if session.tonicEndsAt > 0 or session.roundEndsAt > 0 then
 			saveTonic(player, session)
 			show(player)
-		end
-		if session.tonicEndsAt > 0 and session.tonicEndsAt <= os.clock() then
-			session.tonicEndsAt = 0 -- ran out: nothing more to write
+			-- Ran out: written and gone from the HUD, so nothing more to do.
+			if session.tonicEndsAt <= now then
+				session.tonicEndsAt = 0
+			end
+			if session.roundEndsAt <= now then
+				session.roundEndsAt = 0
+			end
 		end
 	end
 end
