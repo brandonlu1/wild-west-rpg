@@ -8,6 +8,8 @@
 	  weapon   the loadout from the Tools and weapons page: one gun until
 	           level 15, then a sidearm and a long gun, plus a blade and one
 	           throwable
+	  tool     the tool the hotbar's tool key takes out (Tables.Tools); one
+	           until the tool wheel picks from all of them
 	  look     true where a Cosmetic may be worn over the gear (looks never
 	           give stats)
 	  level    level the slot opens at
@@ -17,14 +19,14 @@
 
 export type Info = {
 	label: string,
-	group: "gear" | "weapon",
+	group: "gear" | "weapon" | "tool",
 	look: boolean,
 	level: number,
 }
 
 local Slots = {}
 
-Slots.order = { "Hat", "Top", "Pants", "Boots", "Bag", "Charm", "Sidearm", "LongGun", "Blade", "Throwable" }
+Slots.order = { "Hat", "Top", "Pants", "Boots", "Bag", "Charm", "Sidearm", "LongGun", "Blade", "Throwable", "Tool" }
 
 Slots.info = {
 	Hat = { label = "Hat", group = "gear", look = true, level = 1 },
@@ -37,6 +39,7 @@ Slots.info = {
 	LongGun = { label = "Long gun", group = "weapon", look = false, level = 15 },
 	Blade = { label = "Blade", group = "weapon", look = false, level = 1 },
 	Throwable = { label = "Throwable", group = "weapon", look = false, level = 1 },
+	Tool = { label = "Tool", group = "tool", look = false, level = 1 },
 } :: { [string]: Info }
 
 return Slots

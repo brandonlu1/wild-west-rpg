@@ -17,8 +17,9 @@
 	             At most OVERFLOW_MOST entries (a bound on the save's size):
 	             a grant that would need more is refused whole
 	  locked     serial -> true    the player's lock: can't be sold, dropped,
-	             traded or used up (quests, crafting); new loot never tops up
-	             a locked stack
+	             traded or used up by quests and crafting (the player's own
+	             use, a tonic drunk, still may); new loot never tops up a
+	             locked stack
 	  vaultExpansions  Vault Expansions bought (the pass itself isn't saved: Roblox
 	                   knows who owns it, so callers pass `vaultUnlocked` in)
 	  starterGiven
@@ -482,6 +483,53 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			left -= take
 		end
 		return true, nil
+	end
+
+	-- Copies of `key` on the player, in the bag or worn: what a tool's use may
+	-- count on (the vault and overflow are not at hand). Locked ones count: a
+	-- lock guards against selling, not against the player's own use.
+	function M.carried(data: Data, key: string): number
+		local n = 0
+		for _, id in data.bag do
+			local record = data.items[id]
+			if record and record.key == key then
+				n += record.count
+			end
+		end
+		for _, id in data.equipped do
+			local record = data.items[id]
+			if record and record.key == key then
+				n += record.count
+			end
+		end
+		return n
+	end
+
+	-- Uses up `count` (default 1) of what is worn in `slot` (a tonic drunk
+	-- from the Tool slot). When the worn stack runs out, the bag's first stack
+	-- of the same key moves into the slot, so the hotbar keeps it. The
+	-- player's own use, so a lock doesn't stop it. Returns what was taken
+	-- (as M.remove) and the serial now worn there, if any.
+	function M.useWorn(data: Data, slot: string, count: number?)
+		local id = data.equipped[slot]
+		if id == nil then
+			return nil, nil, "not found"
+		end
+		local key = data.items[id].key
+		local taken, err = M.remove(data, id, count or 1)
+		if taken == nil then
+			return nil, nil, err
+		end
+		if data.equipped[slot] == nil then
+			for index, nextId in data.bag do
+				if data.items[nextId].key == key then
+					table.remove(data.bag, index)
+					data.equipped[slot] = nextId
+					break
+				end
+			end
+		end
+		return taken, data.equipped[slot], nil
 	end
 
 	-- Wearing -------------------------------------------------------------------

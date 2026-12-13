@@ -19,15 +19,18 @@ return function(t)
 		Ore = { name = "Ore", kind = "Material", rarity = "Common", stack = 10 },
 		Pouch = { name = "Pouch", kind = "Gear", slot = "Bag", rarity = "Common", space = 2 },
 		Pack = { name = "Pack", kind = "Gear", slot = "Bag", rarity = "Rare", space = 5 },
+		Tonic = { name = "Tonic", kind = "Tool", slot = "Tool", rarity = "Common", stack = 3 },
+		Pick = { name = "Pick", kind = "Tool", slot = "Tool", rarity = "Common" },
 	}
 	local SLOTS = {
-		order = { "Hat", "Boots", "Bag", "Charm", "LongGun" },
+		order = { "Hat", "Boots", "Bag", "Charm", "LongGun", "Tool" },
 		info = {
 			Hat = { label = "Hat", group = "gear", look = true, level = 1 },
 			Boots = { label = "Boots", group = "gear", look = true, level = 1 },
 			Bag = { label = "Bag", group = "gear", look = false, level = 1 },
 			Charm = { label = "Charm", group = "gear", look = false, level = 1 },
 			LongGun = { label = "Long gun", group = "weapon", look = false, level = 15 },
+			Tool = { label = "Tool", group = "tool", look = false, level = 1 },
 		},
 	}
 	local M = Model.make(CATALOG, SLOTS, Storage)
@@ -759,5 +762,59 @@ return function(t)
 		M.setLocked(data, hat, false)
 		expect.truthy(M.discard(data, hat))
 		expect.equal(data.items[hat], nil)
+	end)
+
+	t.test("carried counts the bag and the worn tool, locked too, never the vault", function()
+		local data, newId = fresh()
+		local pick = grantOne(data, newId, "Pick")
+		expect.equal(M.carried(data, "Pick"), 1)
+		M.equip(data, pick, 1)
+		expect.equal(M.carried(data, "Pick"), 1)
+		M.setLocked(data, grantOne(data, newId, "Pick"), true)
+		expect.equal(M.carried(data, "Pick"), 2)
+		local spare = grantOne(data, newId, "Pick")
+		M.setLocked(data, spare, false)
+		M.toVault(data, spare, true)
+		expect.equal(M.carried(data, "Pick"), 2)
+		expect.equal(M.carried(data, "Tonic"), 0)
+	end)
+
+	t.test("useWorn uses one from the worn stack, a locked one too", function()
+		local data, newId = fresh()
+		local stack = M.grant(data, "Tonic", 3, "test", 0, newId).ids[1]
+		M.equip(data, stack, 1)
+		M.setLocked(data, stack, true)
+		local taken, worn = M.useWorn(data, "Tool")
+		expect.deepEqual({ taken.id, taken.key, taken.count }, { stack, "Tonic", 1 })
+		expect.equal(worn, stack)
+		expect.equal(data.items[stack].count, 2)
+	end)
+
+	t.test("useWorn refills the slot from the bag's next stack of the key", function()
+		local data, newId = fresh()
+		local first = M.grant(data, "Tonic", 1, "test", 0, newId).ids[1]
+		M.equip(data, first, 1)
+		grantOne(data, newId, "Ore")
+		local nextStack = M.grant(data, "Tonic", 2, "test", 0, newId).ids[1]
+		local bagBefore = #data.bag
+		local _, worn = M.useWorn(data, "Tool")
+		expect.equal(data.items[first], nil)
+		expect.equal(worn, nextStack)
+		expect.equal(data.equipped.Tool, nextStack)
+		expect.equal(#data.bag, bagBefore - 1)
+		expect.equal(table.find(data.bag, nextStack), nil)
+		expect.deepEqual(M.check(data), {})
+	end)
+
+	t.test("useWorn empties the slot when none are left, and refuses an empty slot", function()
+		local data, newId = fresh()
+		local only = M.grant(data, "Tonic", 1, "test", 0, newId).ids[1]
+		M.equip(data, only, 1)
+		local taken, worn = M.useWorn(data, "Tool")
+		expect.truthy(taken)
+		expect.equal(worn, nil)
+		expect.equal(data.equipped.Tool, nil)
+		expect.equal(select(3, M.useWorn(data, "Tool")), "not found")
+		expect.deepEqual(M.check(data), {})
 	end)
 end
