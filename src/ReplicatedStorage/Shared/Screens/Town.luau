@@ -381,7 +381,7 @@ return {
 			note("Where paid random items are restricted, rolls use only Eagles earned in play (PolicyService)."),
 		},
 		actions = {
-			act("BrandRoll.Roll", "Roll (100)", nil, "Roll a Brand for 100 Eagles (about R$99)?"),
+			act("BrandRoll.Roll", "Roll (100)", nil, "Roll a Brand for 100 Eagles?"),
 			act("BrandRoll.Roll10", "Roll x10 (1,000)", nil, "Roll ten Brands for 1,000 Eagles?"),
 			act("BrandRoll.UseToken", "Use a token"),
 			act("BrandRoll.Reroll", "Starsteel reroll"),

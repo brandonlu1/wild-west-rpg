@@ -130,7 +130,8 @@ every Brand in the pool is playable (`BrandRolls_Test` fails if it is turned on
 earlier). Shut, the Store lists no roll or Seal, the Brand roll screen (the
 Store's Brand roll button) shows the odds and counters, and every buying
 button says rolls aren't open yet. In Studio, give Workspace the boolean
-attribute `DevBrandRolls` to try them while shut.
+attribute `DevBrandRolls` to try them while shut (rolls only: the Seal's screen
+opens from its Store row, which appears with the switch).
 
 **A roll** picks a rarity (Common 55, Rare 33, Epic 10, Legendary 2 percent),
 then a Brand of that rarity, evenly among:
@@ -140,9 +141,10 @@ then a Brand of that rarity, evenly among:
    gives that Brand 500 mastery xp (`repeatMasteryXp`; the 2x pass doesn't
    double it, it isn't use);
 3. once all are mastered, any: the roll has nothing to give, so it is **not
-   paid for** (no Eagles, token or shards are taken). It still counts.
+   paid for** (no Eagles, token or shards are taken).
 
-**Pity** counts every roll, however paid: the 50th since the last Legendary is
+**Pity** counts every paid-for roll, however paid (an uncharged one brings no
+guarantee closer, so free rolls can't walk a player to one): the 50th since the last Legendary is
 a Legendary, and every 10th (10th, 20th, ...) is Epic or better, the Legendary
 chance still 2%. A Legendary takes 31.8 rolls on average. The screen shows the
 *next* roll's odds, so before a guaranteed one it shows that roll's (Epic 98,

@@ -38,7 +38,7 @@ export type Item = {
 local BrandRolls = require(script.Parent.BrandRolls)
 
 local brandsOnSale = BrandRolls.open
-local brandsWaitFor = if brandsOnSale then nil else "the Common to Epic Brand powers"
+local brandsWaitFor = if brandsOnSale then nil else "every Brand's power"
 
 local items: { Item } = {
 	-- Boosts and gifts

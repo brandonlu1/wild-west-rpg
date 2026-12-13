@@ -14,7 +14,8 @@
 
 	Open or shut (Tables.BrandRolls.open): shut, nothing is on sale and no roll
 	is taken; the screen still shows the odds and counters. In Studio, give
-	Workspace the boolean attribute "DevBrandRolls" to try rolls while shut.
+	Workspace the boolean attribute "DevBrandRolls" to try rolls while shut
+	(rolls only: the Seal's screen opens from its Store row, listed once on sale).
 
 	One press (one roll, or ten) is one step that can't yield: check, draw,
 	pay, then write the counters and Brands to the same save profile. A player
@@ -267,7 +268,7 @@ end
 
 -- Rolling --------------------------------------------------------------------------
 
-local function tally(player: Player, results: { Rolls.Result }, way: Way)
+local function tally(player: Player, results: { Rolls.Result }, way: Way, paid: number)
 	local counts: { [string]: number } = {}
 	for _, result in results do
 		counts[result.rarity] = (counts[result.rarity] or 0) + 1
@@ -284,7 +285,7 @@ local function tally(player: Player, results: { Rolls.Result }, way: Way)
 	for rarity, count in counts do
 		services.Metrics.custom(player, `BrandRoll{rarity}`, count)
 	end
-	if way.event then
+	if way.event and paid > 0 then
 		services.Metrics.custom(player, way.event)
 	end
 end
@@ -334,7 +335,7 @@ local function roll(player: Player, way: Way): (boolean, string?)
 	end
 	lastRoll[player] = now
 	commit(player, state, after, results)
-	tally(player, results, way)
+	tally(player, results, way, paid)
 	reveal(player, results)
 	refresh(player)
 	return true, nil

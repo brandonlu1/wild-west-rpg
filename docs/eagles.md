@@ -66,8 +66,8 @@ load.
   good for 2 minutes. Yes checks again, charges and delivers in one step that
   can't yield, so a double-sent Yes spends once. A delivery that fails gets
   its exact Eagles back.
-- **A paid random item shows its odds** in its name, in the list and in the
-  confirm popup.
+- **A paid random item shows its odds** in its name in the Store list, and on
+  the Brand roll screen, where it is bought.
 - **Items bought on their own screen** (Brand rolls, the Seal): Buy opens
   that screen, and its system charges there.
 - **Adding an item:** a row in `Tables/EagleShop`, then in its system's

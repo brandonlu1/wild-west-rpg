@@ -9,7 +9,8 @@
 	gains mastery (a repeat); once all are mastered, the roll has nothing to
 	give and is marked `returned`, so it isn't charged.
 
-	Pity counts every roll, however it was paid:
+	Pity counts every roll that is charged, however it was paid (a `returned`
+	roll brings no guarantee closer, though it uses up one it lands on):
 	  - the legendaryBy-th roll since the last Legendary is a Legendary;
 	  - every epicEvery-th roll (10th, 20th, ...) is Epic or better, with the
 	    Legendary chance unchanged and the rest of it Epic.
@@ -223,11 +224,16 @@ function Rolls.draw(state: State, owned: OwnedXp, count: number, random: () -> n
 			mastery = BrandRolls.repeatMasteryXp
 			has[key] = xp + mastery
 		end
-		after.rolls += 1
-		after.sinceLegendary += 1
+		-- Free rolls mustn't walk a player to a guarantee. One on a guaranteed
+		-- roll still counts, or that guarantee would stay due for ever.
+		local counted = not returned or pity ~= nil
+		if counted then
+			after.rolls += 1
+			after.sinceLegendary += 1
+		end
 		local waited = nil
 		if rarity == "Legendary" then
-			waited = after.sinceLegendary
+			waited = if counted then after.sinceLegendary else nil
 			after.sinceLegendary = 0
 		end
 		table.insert(results, {

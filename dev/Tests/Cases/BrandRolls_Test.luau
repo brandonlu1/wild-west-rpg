@@ -170,6 +170,18 @@ return function(t)
 		expect.falsy(spent.mastery)
 	end)
 
+	t.test("a free roll brings no guarantee closer, but uses up one it lands on", function()
+		local full = ownAll(MASTERED_XP)
+		local free, after = Rolls.draw({ rolls = 3, sinceLegendary = 3, tokens = 0 }, full, 5, always(0))
+		expect.truthy(free[5].returned)
+		expect.equal(after.rolls, 3)
+		expect.equal(after.sinceLegendary, 3)
+		local _, tenth = Rolls.draw({ rolls = 9, sinceLegendary = 9, tokens = 0 }, full, 1, always(0))
+		expect.equal(tenth.rolls, 10)
+		local _, fiftieth = Rolls.draw({ rolls = 49, sinceLegendary = 49, tokens = 0 }, full, 1, always(0))
+		expect.equal(fiftieth.sinceLegendary, 0)
+	end)
+
 	t.test("saved counters survive a reload, and broken ones are repaired in the player's favour", function()
 		local kept, fixes = Rolls.repair({ rolls = 37, sinceLegendary = 12, tokens = 2 })
 		expect.equal(#fixes, 0)
@@ -186,7 +198,8 @@ return function(t)
 	-- Statistics ---------------------------------------------------------------
 
 	t.test("200,000 rolls match the odds, and pity never fails", function()
-		local BATCHES, BATCH = 200, 1000
+		-- Short batches from nothing owned, so no rarity is ever mastered and every roll counts.
+		local BATCHES, BATCH = 2000, 100
 		local random = seeded(1879)
 		local state = Rolls.fresh()
 		local ordinary, ordinaryCount = {}, 0
@@ -511,13 +524,13 @@ return function(t)
 		end)
 	end)
 
-	t.test("a roll with nothing left to give is not paid for", function()
+	t.test("a roll with nothing left to give is not paid for or counted as a token or reroll", function()
 		withOpenRolls(function()
 			local eagles, eaglesSave = newPlayer("Full", { bought = 100 })
 			masterEverything(eaglesSave)
 			expect.truthy(press("BrandRoll.Roll", eagles))
 			expect.equal(eaglesSave.eagles.bought, 100)
-			expect.equal(eaglesSave.rolls.rolls, 1)
+			expect.equal(eaglesSave.rolls.rolls, 0)
 
 			local token, tokenSave = newPlayer("FullToken")
 			masterEverything(tokenSave)
@@ -530,6 +543,8 @@ return function(t)
 			smithSave.shards = Table.rerollCost
 			expect.truthy(press("BrandRoll.Reroll", smith))
 			expect.equal(smithSave.shards, Table.rerollCost)
+			expect.equal(events.BrandToken, nil)
+			expect.equal(events.BrandReroll, nil)
 		end)
 	end)
 
@@ -537,13 +552,16 @@ return function(t)
 		withOpenRolls(function()
 			local player, save = newPlayer("Partly", { bought = 1000 })
 			masterEverything(save)
-			-- Only the Epics still have mastery to gain, and the tenth roll is Epic or better.
-			for _, key in EPICS do
-				save.brands.owned[key].xp = 0
+			-- Only Epics and Legendaries have mastery left, and the next roll is guaranteed one.
+			for _, rarity in { "Epic", "Legendary" } do
+				for _, key in Rolls.brandsOf(rarity) do
+					save.brands.owned[key].xp = 0
+				end
 			end
+			save.rolls.rolls = 9
 			expect.truthy(press("BrandRoll.Roll10", player))
 			local returned = events.BrandRollReturned or 0
-			expect.truthy(returned < 10)
+			expect.truthy(returned > 0 and returned < 10)
 			expect.equal(save.eagles.bought, 1000 - 100 * (10 - returned))
 		end)
 	end)
@@ -596,7 +614,7 @@ return function(t)
 			end
 			expect.truthy(press("Store.OpenBrandRoll", back))
 			expect.equal(screens.BrandRoll.untilEpic, 1)
-			expect.equal(screens.BrandRoll.sinceLegendary, 9)
+			expect.equal(screens.BrandRoll.sinceLegendary, written.rolls.sinceLegendary) -- 9, or 0 if that was one
 			expect.truthy(press("BrandRoll.Roll", back))
 			expect.truthy((events.BrandRollEpic or 0) + (events.BrandRollLegendary or 0) == 1)
 		end)

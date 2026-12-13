@@ -16,8 +16,8 @@ local odds = {
 
 return table.freeze({
 	-- The one switch for selling and taking rolls and the Brand Seal. Keep it
-	-- false until every Common, Rare and Epic Brand is playable
-	-- (BrandRolls_Test refuses otherwise).
+	-- false until every Brand in the pool is playable, or a roll can give one
+	-- that does nothing (BrandRolls_Test refuses otherwise).
 	open = false,
 	odds = table.freeze(odds),
 	-- Pity: this roll since the last Legendary is a Legendary at the latest...
