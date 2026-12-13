@@ -27,7 +27,7 @@ local Tokens = Ui.Tokens
 
 local controller: any
 local gui: ScreenGui = nil :: any
-local slotList: Frame
+local slotList: ScrollingFrame
 local bagGrid: ScrollingFrame
 local header: TextLabel
 local message: TextLabel
@@ -161,11 +161,16 @@ local function build()
 	panel.close.Activated:Connect(closedByPlayer)
 	local content = panel.content
 
-	slotList = Instance.new("Frame")
+	-- Scrolls when the slot rows and worn looks outgrow the panel.
+	slotList = Instance.new("ScrollingFrame")
 	slotList.Name = "Slots"
 	slotList.BackgroundTransparency = 1
+	slotList.BorderSizePixel = 0
 	slotList.Position = UDim2.fromOffset(0, 14)
 	slotList.Size = UDim2.new(0, 214, 1, -14)
+	slotList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	slotList.CanvasSize = UDim2.new()
+	slotList.ScrollBarThickness = 4
 	slotList.Parent = content
 	local list = Instance.new("UIListLayout")
 	list.Padding = UDim.new(0, 6)

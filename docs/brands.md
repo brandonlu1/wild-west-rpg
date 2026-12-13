@@ -1,9 +1,12 @@
 # Brands (the ultimate)
 
 A Brand is the player's ultimate, on Q (gamepad L1, or its hotbar slot on
-phones). Each one is a row of `Shared/Tables/Brands.luau`; there are two,
-Dust Devil and Deadeye (below). Until Brand rolls exist, `BrandService` gives
-every character Dust Devil, and the cooldown is a 2-second dev value.
+phones). Each playable one is a row of `Shared/Tables/Brands.luau`; there are
+two, Dust Devil and Deadeye (below). The rest of the design's Brands, at every
+rarity, are in the same file's pool, not playable yet. Players own Brands,
+slot one on Q, level each through use, and wait out a real cooldown that
+fighting shortens; at high noon no Brand starts (Owning, mastery, cooldown
+and high noon, below).
 
 Dust Devil (Legendary): the character rises 4.5 studs off the ground, both
 pistols out whether or not they were drawn, and spins for 2.2 seconds while
@@ -24,7 +27,7 @@ pistols were out, so it keeps turning the camera.
 
 | Step | Where |
 | --- | --- |
-| The press, the rise, the hover, the spin and the cooldown, inside the simulation on the server and the predicting client. State is in attributes on the character (`BrandStart`, `BrandFloor`, `BrandYaw`, `BrandLock`) | `Movement/Brand.luau` |
+| The press, the rise, the hover, the spin, the cooldown and high noon, inside the simulation on the server and the predicting client. State is in attributes on the character (`BrandStart`, `BrandFloor`, `BrandYaw`, `BrandLock`, `BrandSpentAt`; `BrandEarned` comes from the server) | `Movement/Brand.luau` |
 | The shared push gets vertical force while a Brand is under way, so it can hold the body in the air; the Brand blocks the other moves | `Movement/init.luau` |
 | The lift-off pose and the spin pose, on the top animation layer (Action4) | `Movement/Animate`, clips `DustDevilRise` and `DustDevilSpin` |
 | Each shot as it comes due: NPCs through `DamageChain`, other players through `DamageChain.hurtPlayer` (armor); then `Results` "brandShot" with the targets reached, to the players within reach and the shooter (`Net.toNear`) | `BrandService` |
@@ -32,7 +35,7 @@ pistols were out, so it keeps turning the camera.
 | Wind ribbons, dust, the lift-off ring, the border at the radius and the light | `BrandController/DustDevilArt` |
 
 NPCs use it too. Each gunslinger (`Server/Services/Npc/Gunslingers.luau`)
-carries Dust Devil and uses it every 25 to 50 seconds, once its target is
+carries Dust Devil and uses it every 25 to 50 seconds (never at high noon), once its target is
 within 70% of the radius and in sight. It runs the same `Movement/Brand`
 step a player does (`Brand.start`, then `Brand.step` each frame), registers
 with `BrandService.addNpc` so its shots are dealt, and carries the
@@ -43,12 +46,77 @@ mid-air, it ends at once.
 
 Power: a Brand's damage and radius grow with the number attribute `Power` on
 the Player (on the model, for an NPC), read on the server (`Brands.scaled`): for Dust Devil each point
-above 1 adds 10% damage and 2% radius. Nothing raises it yet. To try it in
-Studio: `game.Players.<name>:SetAttribute("Power", 10)` on the server.
+above 1 adds 10% damage and 2% radius. A player's comes from the mastery of
+the Brand they carry (below). To try a value in Studio until the next mastery
+change: `game.Players.<name>:SetAttribute("Power", 10)` on the server.
 
 Other players are hit too (`hitsPlayers` in the Brand's row). There are no
 PvP zone rules yet, so this is the only thing in the game that lets one
 player hurt another, and it does so anywhere.
+
+## Owning, mastery, cooldown and high noon
+
+**The pool.** `Brands.pool` holds every Brand of the design (p3, p4, p6) at
+every rarity: Common and Rare are small passives, Epic an active power, and
+Legendary a signature power. Each entry says whether it is `playable`: only
+the ones with a row in `Brands.list` (Dust Devil, Deadeye) are. Dead Man's
+Hand is the design's; the other names and effects are first drafts. A Brand
+becomes playable when its power is built and it moves into `Brands.list`.
+
+**Owning.** `Server/Services/Progression/OwnedBrands` keeps the save section
+`brands`, with its rules in `Shared/Brands/Owned`:
+
+    brands = {
+      owned = { [key] = { xp = number } },  -- every Brand owned, with its mastery xp
+      slots = { ["1"] = key, ["2"] = key }, -- what sits in each Brand slot
+      onQ   = 1 | 2,                        -- which slot is on Q
+    }
+
+A new save starts empty (no version bump: Saves fills a missing section).
+A load repairs broken values but never drops an owned Brand, even one gone
+from the pool (it just can't be carried). One slot is open; the Second Brand
+Slot pass opens slot 2 (`OwnedBrands.setSecondSlot`, for T45 to call from
+Purchases). The player swaps which slot is on Q with the
+`Character.SwapBrands` intent, only outside a fight: no damage dealt or taken
+for 5 s (`DamageChain.inFight`; a Brand hitting another player counts for its
+user too) and no Brand under way. Rolls, the Seal and
+quests add Brands with `OwnedBrands.grant` (a new playable one fills an empty
+slot 1).
+
+**What a character carries** (its `Brand` attribute), first match wins: in
+Studio, Workspace's `DevBrand`; a tester's pick (the weapon stand or the
+Legendary test panel; `Tester.is`: Studio, or the game's owner live); the
+playable Brand on Q; else the loaner, `Brands.LOANER` (Dust Devil), which is
+not theirs (no mastery, Power 1) and stays until the first-Brand quest and
+rolls are live. In Studio with saves offline, a tester's pick also makes the
+Brand theirs for the session, so mastery can be tried. Gunslingers always
+carry Dust Devil.
+
+**Mastery** (`Shared/Brands/Mastery`, numbers in `Brands.MASTERY`). Each
+hit of a player's Brand on a creature that pays XP (not a training dummy,
+not a player) earns a tenth of the Brand's base damage: 13 xp for a whole
+Dust Devil on one target, 10 for a Deadeye hit. Level L to L+1 takes
+100 + 25 x (L - 1) xp; level 30, the cap, takes 13,050 in all. Power goes
+evenly from 1 at level 1 to 10 at level 30 (Dust Devil: x1.9 damage, x1.18
+reach). The 2x Brand Mastery pass doubles it (`OwnedBrands.setMasteryBoost`,
+for T45).
+
+**Cooldown and charge.** Every Brand's cooldown is 90 s from the end of a
+use. Damage the player deals with anything but a Brand takes time off it:
+0.05 s per point (`Brands.CHARGE`), at most two thirds, so a Legendary is
+never back in under 30 s; with the starter pistol fired nonstop it is back
+in about 38 s. `BrandService` adds it to the character's `BrandEarned`
+(at most 4 writes a second); `Brand.start` notes what was earned so far in
+`BrandSpentAt`; only the difference counts. A new body after a respawn takes
+over the cooldown and the unspent charge, so a reset never brings a Brand
+back early; a reset during a use ends it then, as a knock-out does, and the
+cooldown runs from there. In Studio, Workspace's number attribute `DevBrandCooldown`
+replaces the cooldown (for example 2, to try a Brand again and again).
+
+**High noon** (`Brands.QUIET`). From 12:00 to 13:00 on the day clock
+(`Util/DayClock`, about 80 real seconds) no Brand starts, players' or
+gunslingers'. A use under way finishes. The hotbar slot counts down to
+whichever is later, the cooldown or the end of noon (`Brand.readyIn`).
 
 ## Deadeye
 
@@ -71,14 +139,16 @@ looking down the beam. Power adds 10% damage and 1% reach a point.
 | The beam's hits through the fire phase, along the same line clients draw (`BrandService.beamLine`); nothing is sent | `BrandService` |
 | The rifle in the hand, the wind-up at the muzzle, the 3D beam, its glass shields and the sparks | `BrandController/DeadeyeArt` (meshes `deadeye`, `deadeyeMeshes`, `deadeyeShield`; the rifle placed by `Shared/Tables/DeadeyeArtTable.luau`) |
 
-The weapon stand by the spawn (`Combat/WeaponStand`) picks between the two:
-take the pistols for Dust Devil or the sniper rifle for Deadeye; the pick is
-kept through respawns.
+The weapon stand by the spawn (`Combat/WeaponStand`) picks between the two
+for testers (its prompts are hidden from everyone else): take the pistols
+for Dust Devil or the sniper rifle for Deadeye; the pick is kept through
+respawns until the tester leaves (`OwnedBrands.devPick`).
 
 Testing: in Studio (or as the game's owner) the LEGENDARY TEST panel
 (`Controllers/LegendaryTester`) cycles `Brands.ORDER` with PREV / NEXT or
 the `[` `]` keys (`\` hides it); it sends remote `BrandPick`, which the server
-only honours in Studio or for the owner. Then Q uses it.
+(`OwnedBrands.devPick`) only honours in Studio or for the owner. Then Q uses
+it. Set Workspace's `DevBrandCooldown` (Studio) to skip the 90 s cooldown.
 
 Art direction for Brand effects (user, 2026-11-30): flat anime colours, light
 that cuts off instead of fading, and everything kept moving. In practice:

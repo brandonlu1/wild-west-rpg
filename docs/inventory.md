@@ -6,7 +6,7 @@ for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Items | `Shared/Tables/Items` | one row per kind of item: kind (Gun, Gear, Cosmetic, Material, Tool), slot, rarity, stack, level, stats, space (bags), starter. Rows are placeholders |
-| Slots | `Shared/Inventory/Slots` | Hat, Top, Pants, Boots, Bag, Charm (gear), Sidearm, LongGun (level 15), Blade, Throwable (weapons). Which slots take looks |
+| Slots | `Shared/Inventory/Slots` | Hat, Top, Pants, Boots, Bag, Charm (gear), Sidearm, LongGun (level 15), Blade, Throwable (weapons), Tool (the hotbar's tool key, [tools](tools.md)). Which slots take looks |
 | Storage | `Shared/Tables/Storage` | bag and Vault sizes, the Vault pass and product ids |
 | Model | `Shared/Inventory/Model` | every rule, as plain functions over the saved data (tests: `dev/Tests/Cases`) |
 | Snapshot | `Shared/Inventory/Snapshot` | the client's copy as changes: `diff` on the server, `apply` on the client |
@@ -41,6 +41,12 @@ Rules the Model keeps:
   kept per session (Roblox knows), never saved.
 - **Looks.** A Cosmetic goes on as the slot's look, over the gear. Looks
   never give stats. Some are sold for Eagles ([eagles](eagles.md)).
+- **Tools** (T43, [tools](tools.md)). `Model.carried` counts a key in the bag
+  and worn, locked ones too (never the Vault or overflow): what a tool's use
+  may count on. `Model.useWorn` uses up the worn stack (a tonic drunk, lock
+  or not: the lock guards against selling and crafting, not the player's own
+  use) and moves the bag's next stack of the key into the slot. The Satchel's
+  slot list scrolls now that there are eleven slots.
 - **All or nothing.** Every change checks before it writes; a refused change
   leaves the data untouched and returns an error code the client puts into
   words.

@@ -7,7 +7,7 @@
 	moves that player to Shared.Tables.DemoStations[index]: `keep` studs out
 	from the station's middle, on the side away from the spawn, standing on
 	the terrain and facing the middle. Studio or the game's owner only, the
-	same check as the Legendary test panel (BrandService, BrandPick).
+	same check as the Legendary test panel (OwnedBrands, BrandPick).
 
 	The move goes through Movement.Warp (a server PivotTo does not move a
 	client that predicts its own character), after streaming the spot in,

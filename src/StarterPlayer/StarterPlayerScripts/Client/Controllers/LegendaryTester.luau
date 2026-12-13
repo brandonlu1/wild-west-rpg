@@ -4,7 +4,7 @@
 	to allow me to cycle through and test the different abilities".
 
 	Shown only in Studio or to the game's owner (the server checks the same
-	before it swaps: BrandService, remote BrandPick). It lists
+	before it swaps: OwnedBrands, remote BrandPick). It lists
 	Tables.Brands.ORDER: PREV / NEXT (or the [ and ] keys) pick the Brand your
 	character carries, then Q uses it as usual. \ hides or shows the panel.
 	The name, kind and blurb shown are the Brand your character carries now

@@ -19,7 +19,8 @@
 	Room (the user's design; numbers in Tables.Storage): the bag
 	grows with the worn bag's space; the Vault is Robux only (a pass opens
 	it, expansions grow it); any item can be locked for free. Locked and
-	vaulted items can't be sold, dropped, traded or used up. Whether the
+	vaulted items can't be sold, dropped, traded or used up by quests and
+	crafting (a locked worn tonic may still be drunk). Whether the
 	player owns the pass is kept per session, never saved: Roblox knows.
 
 	For other services:
@@ -42,6 +43,10 @@
 	  Inventory.removeFromBag(player, serial, why) -> record?, error?   a whole bag
 	      record, gone for good (sold, used up); worn and locked items can't go
 	  Inventory.worn(player, slot)               -> item key in that slot, or nil
+	  Inventory.carries(player, key)             -> copies in the bag or worn, locked
+	      ones too (a tool's use: the vault and overflow are not at hand)
+	  Inventory.useWorn(player, slot, why)       -> ok, error?   uses up one of what
+	      is worn in the slot (a tonic drunk), refilled from the bag's next stack
 	  Inventory.appearance(player)               -> { [slot] = look key }: what shows
 	      on the body (a cosmetic over the gear in its slot; Tables.Looks)
 	  Inventory.stats(player)                    -> { maxHealth, armor }
@@ -466,6 +471,25 @@ function Inventory.worn(player: Player, slot: string): string?
 	local id = state and state.data.equipped[slot]
 	local record = id and state.data.items[id]
 	return record and record.key
+end
+
+function Inventory.carries(player: Player, key: string): number
+	local state = states[player]
+	return if state then Model.carried(state.data, key) else 0
+end
+
+function Inventory.useWorn(player: Player, slot: string, why: string): (boolean, string?)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	local taken, err = Model.useWorn(state.data, slot)
+	if taken == nil then
+		return false, err
+	end
+	log(taken.id, taken.key, taken.count, userTag(player), "void:" .. why, why)
+	changed(player, true)
+	return true, nil
 end
 
 function Inventory.appearance(player: Player): { [string]: string }

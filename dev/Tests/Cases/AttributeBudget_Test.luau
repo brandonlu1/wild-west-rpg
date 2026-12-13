@@ -524,6 +524,9 @@ return function(t)
 		LongGun.carry(c, RIFLE, nil)
 		c:SetAttribute("Brand", BRAND)
 		c:SetAttribute("Armor", 5)
+		-- A tool in the hands (Services/World/Tools), counted all life long though a drawn gun puts it away.
+		c:SetAttribute("Tool", "FieldTonic")
+		c:SetAttribute("ToolAt", 0)
 		for _, scale in CharacterScales.ALL do
 			c:SetAttribute(scale, 0.9)
 		end
@@ -592,8 +595,11 @@ return function(t)
 		tap(r.reloadAction)
 		run(long.reloadSeconds + 0.1)
 
-		-- The Brand, as Brand.start writes it (it needs a raycast), run to its end.
+		-- The Brand, as Brand.start writes it (it needs a raycast), run to its
+		-- end, with the charge the server keeps for it (BrandService).
+		c:SetAttribute("BrandEarned", 12)
 		c:SetAttribute("BrandStart", now)
+		c:SetAttribute("BrandSpentAt", 12)
 		c:SetAttribute("BrandFloor", 0)
 		c:SetAttribute("BrandYaw", 0)
 		c:SetAttribute("BrandLock", true)

@@ -9,12 +9,16 @@ later). Not played yet.
 | Vendors | `Shared/Tables/Vendors` | each counter's screen, stock, prices, level gates and buy-back prices |
 | Economy | `Shared/Economy` (`Purse`, `Income`, `Vendor`) | the rules as plain functions (tests: `dev/Tests/Cases/Economy_Test`) |
 | Wallet | `Server/Services/Economy/Wallet` | the saved Dollars (section `wallet`), the HUD's Money bit, pay and charge |
-| Vendors | `Server/Services/Economy/Vendors` | the UiBridge handlers for the five counters |
+| Vendors | `Server/Services/Economy/Vendors` | the UiBridge handlers for every counter |
 | Stables | `Server/Services/Mounts/Stables` | horses a player owns (section `stable`, six stalls) |
 
 - **Counters:** General Store (tools and bags; buys back tools, bags and gear at about a
   quarter), Gunsmith (guns; long guns at level 15), Tailor and Hatter (plain
-  gear), Stables (horses by coat), Assay Office (ore). Eagle goods are in
+  gear), Stables (horses by coat), Assay Office (ore). The tools design p5
+  sells elsewhere have their own counters on the Shop screen: Doctor (field
+  tonic), Stage office (spyglass, level 5), Trapper (bear trap, level 10),
+  Saddler (saddlebags) and the outlaw fence camp (lockpicks, level 8), each
+  buying back at about a quarter ([tools](tools.md)). Eagle goods are in
   the Store tab ([eagles](eagles.md)). A test checks no counter pays more for anything than
   another sells it for. The level to buy is the highest of the row's, the
   item's and its slot's (long guns wait for the level-15 slot).

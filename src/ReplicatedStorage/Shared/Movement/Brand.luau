@@ -21,18 +21,28 @@
 	While it lasts nothing else moves the body: no dash, roll, slide, crouch,
 	aiming, firing, drawing or reloading. It can't start during a roll or a
 	dash. It can start in the air. It is ready again `cooldown` seconds after
-	it ends. A knock-out ends it at once.
+	it ends, sooner for a player who has been fighting (Brands.CHARGE). It
+	can't start at high noon (Brands.QUIET, by Shared.Util.DayClock); a use
+	under way then finishes. A knock-out ends it at once.
+
+	In Studio only, a number attribute "DevBrandCooldown" on Workspace
+	replaces every Brand's cooldown (for example 2, to try a Brand again and
+	again); clear it to go back.
 
 	Runs inside the simulation on the server and the predicting client. State
 	that must survive a rollback is in attributes on the character (the press
 	edge is in Presses):
-	  Brand       which Brand it carries (a key in Tables.Brands; set by the server)
-	  BrandStart  time() the current or last use began
-	  BrandFloor  the root's standing height over the ground under it when it
-	              began (it hovers above this; Deadeye kneels at it), so a
-	              use started mid-jump hovers no higher than one from the ground
-	  BrandYaw    the way the body faced when it began, radians
-	  BrandLock   true while this module holds Humanoid.AutoRotate off (nil after)
+	  Brand         which Brand it carries (a key in Tables.Brands; set by the server)
+	  BrandStart    time() the current or last use began
+	  BrandFloor    the root's standing height over the ground under it when it
+	                began (it hovers above this; Deadeye kneels at it), so a
+	                use started mid-jump hovers no higher than one from the ground
+	  BrandYaw      the way the body faced when it began, radians
+	  BrandLock     true while this module holds Humanoid.AutoRotate off (nil after)
+	  BrandEarned   seconds of cooldown the player's damage has earned, all told
+	                (written only by the server's BrandService, outside the simulation)
+	  BrandSpentAt  BrandEarned as the current or last use began (nil: 0), so
+	                what counts toward the next use is BrandEarned - BrandSpentAt
 
 	The body's turn comes straight from the clock (BrandYaw plus the spin
 	rate times the time spent spinning), so the server and the predicting
@@ -43,7 +53,11 @@
 	the push vertical force then).
 ]]
 
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+
 local Brands = require(script.Parent.Parent.Tables.Brands)
+local DayClock = require(script.Parent.Parent.Util.DayClock)
 local Presses = require(script.Parent.Presses)
 local Stun = require(script.Parent.Stun)
 
@@ -59,6 +73,8 @@ local BLOCKED = {
 	[Enum.HumanoidStateType.Physics] = true,
 	[Enum.HumanoidStateType.PlatformStanding] = true,
 }
+
+local IS_STUDIO = RunService:IsStudio()
 
 local CLIMB_GAIN = 10 -- how hard the push corrects toward the hover height (per second of error)
 local MAX_RISE = 40 -- studs a second, up or down
@@ -136,6 +152,42 @@ function Brand.isActive(character: Model, now: number): boolean
 	return (Brand.phase(character, now)) ~= nil
 end
 
+-- The cooldown in force: the Brand's, or Studio's DevBrandCooldown.
+function Brand.cooldownOf(brand: Brands.Brand): number
+	if IS_STUDIO then
+		local dev = Workspace:GetAttribute("DevBrandCooldown")
+		if type(dev) == "number" and dev >= 0 then
+			return dev
+		end
+	end
+	return brand.cooldown
+end
+
+local function numberAttribute(character: Model, name: string): number
+	local value = character:GetAttribute(name)
+	return if type(value) == "number" and value == value then value else 0
+end
+
+-- Seconds of charge this body has earned in all (0 when none).
+function Brand.earned(character: Model): number
+	return numberAttribute(character, "BrandEarned")
+end
+
+-- Seconds of charge earned since the current or last use began, uncapped.
+function Brand.unspent(character: Model): number
+	return Brand.earned(character) - numberAttribute(character, "BrandSpentAt")
+end
+
+-- Seconds of cooldown fighting has taken off since the current or last use
+-- began, at most Brands.CHARGE.most of it.
+function Brand.charge(character: Model): number
+	local brand = Brand.of(character)
+	if brand == nil then
+		return 0
+	end
+	return math.clamp(Brand.unspent(character), 0, Brand.cooldownOf(brand) * Brands.CHARGE.most)
+end
+
 -- Seconds until the Brand can be used again (0: ready).
 function Brand.cooldownLeft(character: Model, now: number): number
 	local brand = Brand.of(character)
@@ -143,7 +195,37 @@ function Brand.cooldownLeft(character: Model, now: number): number
 	if brand == nil or started == nil then
 		return 0
 	end
-	return math.max(0, started + Brands.lasts(brand) + brand.cooldown - now)
+	return math.max(0, started + Brands.lasts(brand) + Brand.cooldownOf(brand) - Brand.charge(character) - now)
+end
+
+-- Is it high noon on the day clock, when no Brand can start?
+function Brand.isQuiet(): boolean
+	return Brands.quietAt(DayClock.hour())
+end
+
+-- Real seconds until high noon ends (0 outside it), and how long it lasts.
+function Brand.quietLeft(): (number, number)
+	local span = DayClock.secondsAt(Brands.QUIET.to) - DayClock.secondsAt(Brands.QUIET.from)
+	local hour = DayClock.hour()
+	if not Brands.quietAt(hour) then
+		return 0, span
+	end
+	return math.max(0, DayClock.secondsAt(Brands.QUIET.to) - DayClock.secondsAt(hour)), span
+end
+
+-- What the Brand slot shows: seconds until Q works again, and the span they
+-- count down from (the cooldown, or high noon when that ends later).
+function Brand.readyIn(character: Model, now: number): (number, number)
+	local brand = Brand.of(character)
+	if brand == nil then
+		return 0, 0
+	end
+	local left = Brand.cooldownLeft(character, now)
+	local quiet, span = Brand.quietLeft()
+	if quiet > left then
+		return quiet, span
+	end
+	return left, Brand.cooldownOf(brand)
 end
 
 -- The pistols are in the hands for the whole of a spin Brand (a beam Brand
@@ -193,10 +275,14 @@ local function standingHeight(rig: any): number
 	return hit.Position.Y + hipHeight + root.Size.Y / 2
 end
 
--- Starts the power now, from where the character stands and faces. The
--- press does this (below); so does an NPC that decides to use its Brand
--- (Server Gunslingers), which then calls Brand.step each frame like a player.
-function Brand.start(rig: any, now: number)
+-- Starts the power now, from where the character stands and faces, unless
+-- it is high noon (then false). The press does this (below); so does an NPC
+-- that decides to use its Brand (Server Gunslingers), which then calls
+-- Brand.step each frame like a player.
+function Brand.start(rig: any, now: number): boolean
+	if Brand.isQuiet() then
+		return false
+	end
 	local character: Model = rig.character
 	local root: BasePart = rig.root
 	local look = root.CFrame.LookVector
@@ -214,9 +300,13 @@ function Brand.start(rig: any, now: number)
 		end
 	end
 	character:SetAttribute("BrandStart", now)
+	-- The fighting charge restarts from here (nil while nothing was earned: one attribute fewer).
+	local earned = Brand.earned(character)
+	character:SetAttribute("BrandSpentAt", if earned > 0 then earned else nil)
 	character:SetAttribute("BrandFloor", standingHeight(rig))
 	character:SetAttribute("BrandYaw", math.atan2(-look.X, -look.Z))
 	character:SetAttribute("BrandLock", true)
+	return true
 end
 
 -- `blocked`: a roll or dash has the body, so a press does nothing. (An NPC
