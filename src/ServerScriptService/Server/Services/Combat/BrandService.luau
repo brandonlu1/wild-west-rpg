@@ -61,7 +61,8 @@
 	    character's "BrandEarned" attribute (Shared.Movement.Brand reads it),
 	    written at most CHARGE_FLUSH times a second
 	  - respawns: a new character takes over the last one's cooldown and
-	    charge, so a reset never brings a Brand back early
+	    charge, so a reset never brings a Brand back early (a reset during
+	    a use ends it then, as a knock-out does)
 
 	To build:
 	  [ ] PvP zone rules for player targets (DamageChain steps)
@@ -114,17 +115,23 @@ local uses: { [Model]: Use } = setmetatable({}, { __mode = "k" }) :: any
 -- Charge earned but not yet written to the character, and when it last was.
 local pendingCharge: { [Player]: number } = {}
 local lastFlush: { [Player]: number } = {}
+
+-- The longest use of any Brand: a new body whose Brand OwnedBrands hasn't
+-- set yet is placed as if it carried this one, so it never lands mid-use.
 local LONGEST_USE = 0
 for _, brand in Brands.list do
 	LONGEST_USE = math.max(LONGEST_USE, Brands.lasts(brand))
 end
--- A use still under way as its body was replaced is carried as over by this
--- much more, so rounding never leaves the new body a hair inside it.
-local CARRY_MARGIN = 0.5
+-- A new body's last use ends at least this long before it arrives, so a
+-- respawn in the same frame is never a hair inside it (time() is per frame).
+local CARRY_MARGIN = 0.1
 
--- A character's cooldown state as it left, for the next one.
-type Carried = { started: number?, earned: number }
-local carried: { [Player]: Carried } = {}
+-- A character's cooldown state as it left, for the next one: when its last
+-- use ended (a use cut short by the body going ends then, as a knock-out
+-- does) and the charge it hadn't spent. Weak keys: a leaving player's
+-- CharacterRemoving can come after PlayerRemoving has cleared the entry.
+type Carried = { endedAt: number?, earned: number }
+local carried: { [Player]: Carried } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Where a beam's line starts, from the shooter's root, in its aim's frame
 -- (right, up, ahead). Measured on the DeadeyeShot clip in Studio: while
@@ -434,13 +441,16 @@ end
 
 -- The leaving character's cooldown and charge, as the next one will take them.
 local function keepCooldown(player: Player, character: Model)
+	if player.Parent == nil then
+		return -- leaving the game: there is no next body
+	end
 	local earned = character:GetAttribute("BrandEarned")
 	local spentAt = character:GetAttribute("BrandSpentAt")
 	local charge = (if type(earned) == "number" then earned else 0) - (if type(spentAt) == "number" then spentAt else 0)
-	carried[player] = {
-		started = Movement.Brand.startedAt(character),
-		earned = math.max(0, charge + (pendingCharge[player] or 0)),
-	}
+	local started = Movement.Brand.startedAt(character)
+	local brand = Movement.Brand.of(character)
+	local endedAt = if started and brand then math.min(started + Brands.lasts(brand), time()) else nil
+	carried[player] = { endedAt = endedAt, earned = math.max(0, charge + (pendingCharge[player] or 0)) }
 	pendingCharge[player] = nil
 end
 
@@ -450,13 +460,11 @@ local function restoreCooldown(player: Player, character: Model)
 	if kept == nil then
 		return
 	end
-	-- Never arrive mid-use: one still under way counts as just ended. The
-	-- longest use of any Brand, as OwnedBrands may not have given this one its own yet.
-	local started = kept.started
-	if started and time() < started + LONGEST_USE + CARRY_MARGIN then
-		started = time() - LONGEST_USE - CARRY_MARGIN
+	if kept.endedAt then
+		local brand = Movement.Brand.of(character)
+		local lasts = if brand then Brands.lasts(brand) else LONGEST_USE
+		character:SetAttribute("BrandStart", math.min(kept.endedAt, time() - CARRY_MARGIN) - lasts)
 	end
-	character:SetAttribute("BrandStart", started)
 	character:SetAttribute("BrandEarned", if kept.earned > 0 then kept.earned else nil)
 end
 

@@ -108,7 +108,8 @@ in about 38 s. `BrandService` adds it to the character's `BrandEarned`
 (at most 4 writes a second); `Brand.start` notes what was earned so far in
 `BrandSpentAt`; only the difference counts. A new body after a respawn takes
 over the cooldown and the unspent charge, so a reset never brings a Brand
-back early. In Studio, Workspace's number attribute `DevBrandCooldown`
+back early; a reset during a use ends it then, as a knock-out does, and the
+cooldown runs from there. In Studio, Workspace's number attribute `DevBrandCooldown`
 replaces the cooldown (for example 2, to try a Brand again and again).
 
 **High noon** (`Brands.QUIET`). From 12:00 to 13:00 on the day clock
