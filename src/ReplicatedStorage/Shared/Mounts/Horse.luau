@@ -110,6 +110,8 @@ Horse.COATS = {
 	Palomino = { coat = Color3.fromRGB(206, 160, 92), hair = Color3.fromRGB(238, 228, 204), hoof = Color3.fromRGB(96, 82, 66) },
 	Grey = { coat = Color3.fromRGB(178, 174, 168), hair = Color3.fromRGB(92, 90, 88), hoof = Color3.fromRGB(60, 56, 52) },
 	Buckskin = { coat = Color3.fromRGB(192, 148, 94), hair = Color3.fromRGB(34, 26, 22), hoof = Color3.fromRGB(46, 40, 36) },
+	-- The Starter Pack's: kept out of COAT_ORDER and the stables' list, so it's never wild or for sale.
+	Roan = { coat = Color3.fromRGB(110, 116, 132), hair = Color3.fromRGB(30, 30, 36), hoof = Color3.fromRGB(44, 42, 40) },
 } :: { [string]: Coat }
 Horse.COAT_ORDER = { "Bay", "Chestnut", "Black", "Palomino", "Grey", "Buckskin" }
 
