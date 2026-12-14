@@ -79,9 +79,12 @@ ICON_STROKE = 1.7  # units, as on the HUD canvas
 SPRITE_SIZE = 192
 SPRITES_AT = (576, 0)  # the three needle stars, stacked down one column
 ROUND_GLOW_AT, ROUND_GLOW_DISC, ROUND_GLOW_SIGMA = (768, 0), 128, 16
-VIGNETTE_AT, VIGNETTE_SIZE = (768, 224), 256
-FOLDS_AT, FOLDS_SIZE, FOLDS_STROKE = (0, 576), (380, 260), 1.2  # 1x: the PC window's fold box
-INK_AT, INK_SIZE = (400, 576), 128
+VIGNETTE_AT, VIGNETTE_SIZE = (768, 768), 256  # a corner to itself: its edges are solid
+FOLDS_AT, FOLDS_SIZE, FOLDS_STROKE = (0, 584), (380, 260), 1.2  # 1x: the PC window's fold box
+INK_AT, INK_SIZE = (400, 584), 128
+# Filtering reads past a region's edge, further when drawn small (mipmaps), so nothing else may show this close.
+BLEED_RING = 4  # px: covers a picture drawn at half size or bigger
+BLEED_ALPHA = 16  # of 255; fainter than this past an edge doesn't show
 # The HUD canvas's ink wash behind floating words: radial-gradient(closest-side, .55, .26 at 60%, clear).
 INK_STOPS = ((0.0, 1.0), (0.6, 0.26 / 0.55), (1.0, 0.0))
 # Two arcs sweeping across a big corner, as on the item card: cubic Beziers in fractions of the fold box.
@@ -362,11 +365,30 @@ def check_atlas_layout():
     return regions
 
 
+def check_atlas_bleed(picture, layout):
+    """No region may have another picture within BLEED_RING px of its edge, or it shows as a line there."""
+    regions = {name: icon_rect(i) for i, name in enumerate(ICONS)}
+    regions.update({name: rect for name, rect in layout.items() if name != "icons"})
+    alpha = np.asarray(picture)[..., 3]
+    owner = np.full(alpha.shape, -1)
+    names = list(regions)
+    for i, name in enumerate(names):
+        x, y, w, h = regions[name]
+        owner[y:y + h, x:x + w] = i
+    for i, name in enumerate(names):
+        x, y, w, h = regions[name]
+        x0, y0 = max(0, x - BLEED_RING), max(0, y - BLEED_RING)
+        x1, y1 = min(ATLAS_SIZE, x + w + BLEED_RING), min(ATLAS_SIZE, y + h + BLEED_RING)
+        ring = np.where(owner[y0:y1, x0:x1] == i, 0, alpha[y0:y1, x0:x1])
+        if ring.max() >= BLEED_ALPHA:
+            raise SystemExit(f"draw_glass: atlas region {name} has another picture within {BLEED_RING} px of its edge")
+
+
 # ---------------------------------------------------------------- commands
 
 
 def draw():
-    check_atlas_layout()
+    layout = check_atlas_layout()
     OUT.mkdir(parents=True, exist_ok=True)
     pictures = {}
     for shape in SHAPES:
@@ -374,6 +396,7 @@ def draw():
         pictures[f"{shape.name}_rim"] = shape_rim(shape)
         pictures[f"{shape.name}_glow"] = shape_glow(shape)
     pictures["atlas"] = atlas()
+    check_atlas_bleed(pictures["atlas"], layout)
     for name, picture in pictures.items():
         path = OUT / f"{name}.png"
         picture.save(path, optimize=True)

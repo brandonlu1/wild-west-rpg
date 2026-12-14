@@ -29,7 +29,7 @@ return {
 		glowCorner = 218,
 		glowSize = 444,
 	},
-	atlas = "rbxassetid://82549721511213",
+	atlas = "rbxassetid://136936402364266",
 	icons = {
 		inventory = { x = 0, y = 0, w = 96, h = 96 },
 		character = { x = 96, y = 0, w = 96, h = 96 },
@@ -75,7 +75,7 @@ return {
 	},
 	roundGlow = { x = 768, y = 0, w = 224, h = 224 },
 	roundGlowDisc = 128,
-	vignette = { x = 768, y = 224, w = 256, h = 256 },
-	folds = { x = 0, y = 576, w = 380, h = 260 },
-	ink = { x = 400, y = 576, w = 128, h = 128 },
+	vignette = { x = 768, y = 768, w = 256, h = 256 },
+	folds = { x = 0, y = 584, w = 380, h = 260 },
+	ink = { x = 400, y = 584, w = 128, h = 128 },
 }

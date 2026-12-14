@@ -35,6 +35,9 @@ the HUD canvas. `tools/ui/draw_glass.py draw` draws every picture into
 - one atlas: the line icons (rendered from the canvas's SVG paths by
   headless Chrome or Edge), the needle star, twinkle and cross sprites, a
   round glow, a vignette, the window's corner folds and an ink wash.
+  Texture filtering reads past a region's edge, so `draw` refuses an atlas
+  where another picture sits within 4 px of one (it showed as faint lines
+  under the phone pad's round glows).
 
 After uploading the PNGs, put their ids in `art/ui/glass/uploaded.json` and
 run `draw_glass.py luau` to rewrite `GlassArt`. Icons go by atlas name
