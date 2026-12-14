@@ -159,9 +159,9 @@ roll's own, and for ten each guaranteed roll by its place in the ten
 "roll 4: Epic 98%, Legendary 2%; other rolls: Common 55%, ...". A Legendary
 guarantee in the ten also says what that roll's odds become if a Legendary
 comes sooner and resets the count. A free roll (nothing to give) before a
-guarantee isn't counted, so it moves that guarantee one roll later; once the
-player owns every Brand of a rarity (`Rolls.mayGiveNothing`), the popup says
-so. Yes builds the popup's text again and refuses if it changed (a token,
+guarantee isn't counted, so it moves that guarantee one roll later; once a
+rarity is close enough to all mastered to run out within the ten
+(`Rolls.mayGiveNothing`), the popup says so. Yes builds the popup's text again and refuses if it changed (a token,
 reroll or free Legendary meanwhile).
 
 | Button | Pays |

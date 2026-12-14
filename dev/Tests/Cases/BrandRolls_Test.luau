@@ -48,10 +48,11 @@ return function(t)
 		return owned
 	end
 
+	-- Rolls.odds rows name the rarity; chance rows (the table's, a guarantee's) the outcome.
 	local function percentsBy(rows)
 		local percents = {}
 		for _, row in rows do
-			percents[row.rarity] = row.percent
+			percents[row.rarity or row.outcome] = row.percent
 		end
 		return percents
 	end
@@ -149,22 +150,14 @@ return function(t)
 	end)
 
 	t.test("a pack's guaranteed rolls are where the draw puts them, and fall away after a lucky Legendary", function()
-		local function percentOf(odds, rarity)
-			for _, chance in odds do
-				if chance.rarity == rarity then
-					return chance.percent
-				end
-			end
-			error(`no {rarity}`)
-		end
 		local function pityShown(odds): string?
-			if percentOf(odds, "Legendary") == 100 then
+			local percents = percentsBy(odds)
+			if percents.Legendary == 100 then
 				return "Legendary"
 			end
-			return if percentOf(odds, "Common") == 0 then "Epic" else nil
+			return if percents.Common == 0 then "Epic" else nil
 		end
-		local usual = Rolls.usualOdds()
-		expect.equal(pityShown(usual), nil)
+		expect.equal(pityShown(Table.odds), nil)
 		for rolls = 0, Table.epicEvery - 1 do
 			for since = Table.legendaryBy - 12, Table.legendaryBy - 1 do
 				local state = { rolls = rolls, sinceLegendary = since, tokens = 0 }
@@ -190,7 +183,7 @@ return function(t)
 		end
 	end)
 
-	t.test("ten rolls can't hold a free one unless a whole rarity is owned", function()
+	t.test("a pack holds a free roll only when the popup warns of one", function()
 		local random = seeded(11)
 		local keys = {}
 		for key in Brands.pool do
@@ -217,6 +210,7 @@ return function(t)
 			end
 		end
 		expect.truthy(checked > 50) -- not vacuous
+		expect.equal(Mastery.FULL_XP, MASTERED_XP)
 		expect.truthy(Rolls.mayGiveNothing(ownAll(MASTERED_XP), 10))
 	end)
 
@@ -716,10 +710,20 @@ return function(t)
 			)
 			expect.equal(save.eagles.bought, 1000)
 
-			for _, key in Rolls.brandsOf("Common") do
+			-- Every Common owned: none can run out within ten yet, so no warning.
+			local commons = Rolls.brandsOf("Common")
+			for _, key in commons do
 				save.brands.owned[key] = { xp = 0 }
 			end
 			save.rolls = { rolls = 6, sinceLegendary = 6, tokens = 0 }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			expect.equal(offers[player].label, `Brand Roll x10 (roll 4: Epic 98%, Legendary 2%; {OTHERS})`)
+
+			-- One repeat from every Common mastered: a later Common roll could be free.
+			for _, key in commons do
+				save.brands.owned[key] = { xp = MASTERED_XP }
+			end
+			save.brands.owned[commons[1]] = { xp = MASTERED_XP - Table.repeatMasteryXp }
 			expect.truthy(ask("BrandRoll.Roll10", player))
 			expect.equal(
 				offers[player].label,
@@ -745,13 +749,9 @@ return function(t)
 		withOpenRolls(function()
 			local player = newPlayer("Rounded")
 			expect.truthy(press("Store.OpenBrandRoll", player))
+			local usual = percentsBy(Table.odds)
 			for _, row in screens.BrandRoll.brands do
-				local share = Rolls.odds(Rolls.fresh())
-				for _, chance in share do
-					if chance.rarity == row.rarity then
-						expect.equal(row.chance, Odds.percent(chance.percent / #Rolls.brandsOf(row.rarity)))
-					end
-				end
+				expect.equal(row.chance, Odds.percent(usual[row.rarity] / #Rolls.brandsOf(row.rarity)))
 			end
 			local notes = {}
 			for _, block in (Screens.get("BrandRoll") :: any).blocks do
