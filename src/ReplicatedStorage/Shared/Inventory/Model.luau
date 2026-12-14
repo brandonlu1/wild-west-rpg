@@ -15,7 +15,8 @@
 	  overflow   { Record & {id?} } what arrived while the bag was full; it
 	             moves in as soon as there is room (Model.drain), never lost.
 	             At most OVERFLOW_MOST entries (a bound on the save's size):
-	             a grant that would need more is refused whole
+	             a grant that would need more is refused whole; a record a
+	             trade moves in (M.receive) never is: it has nowhere else to go
 	  locked     serial -> true    the player's lock: can't be sold, dropped,
 	             traded or used up by quests and crafting (the player's own
 	             use, a tonic drunk, still may); new loot never tops up a
@@ -141,6 +142,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	local function isLocked(data: Data, id: string): boolean
 		return data.locked[id] == true
 	end
+	M.isLocked = isLocked
 
 	local function mergeable(data: Data, id: string?): boolean
 		return id == nil or not isLocked(data, id)
@@ -783,18 +785,14 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	-- refused for a full overflow: the record has nowhere else to go, so
 	-- callers check M.roomForRecords first. Returns "bag" or "overflow".
 	function M.receive(data: Data, loose: Loose): (string?, string?)
-		if catalog[loose.key] == nil then
-			return nil, "unknown item"
-		end
-		if type(loose.id) ~= "string" or not isCount(loose.count) then
-			return nil, "bad count"
-		end
-		if data.items[loose.id] ~= nil or waitingIds(data)[loose.id] then
+		if type(loose.id) == "string" and waitingIds(data)[loose.id] then
 			return nil, "already owned"
 		end
-		if M.free(data) > 0 then
-			M.attach(data, loose)
+		local attached, err = M.attach(data, loose)
+		if attached then
 			return "bag", nil
+		elseif err ~= "bag full" then
+			return nil, err
 		end
 		table.insert(data.overflow, { id = loose.id, key = loose.key, count = loose.count, got = loose.got, from = loose.from })
 		return "overflow", nil

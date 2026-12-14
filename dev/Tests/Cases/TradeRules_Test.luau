@@ -5,21 +5,27 @@ return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Rules = require(ReplicatedStorage.Shared.Trading.Rules)
 	local EagleShop = require(ReplicatedStorage.Shared.Tables.EagleShop)
+	local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 	local Items = require(ReplicatedStorage.Shared.Tables.Items)
 	local StarterPack = require(ReplicatedStorage.Shared.Tables.StarterPack)
 	local Vendors = require(ReplicatedStorage.Shared.Tables.Vendors)
 	local expect = t.expect
 
 	local EARNED = "LuckyHorseshoe" -- a tradeable kind that isn't sold for Robux or Eagles
+	local FOUND = "loot:bandit"
+
+	local function isPaidKind(key: string): boolean
+		return Rules.itemProblem(key, FOUND, true) == "paid"
+	end
 
 	t.test("the test's earned item is tradeable and not sold for Robux or Eagles", function()
 		expect.equal(Items[EARNED].tradeable, true)
-		expect.falsy(Rules.isPaidKind(EARNED))
+		expect.falsy(isPaidKind(EARNED))
 	end)
 
 	-- Found, looted or crafted: tradeable either way the policy goes.
 	t.test("an earned item may be offered", function()
-		expect.equal(Rules.itemProblem(EARNED, "loot:bandit", false), nil)
+		expect.equal(Rules.itemProblem(EARNED, FOUND, false), nil)
 		expect.equal(Rules.itemProblem(EARNED, "starter", true), nil)
 	end)
 
@@ -27,7 +33,7 @@ return function(t)
 	t.test("kinds sold for Robux or Eagles are never tradeable", function()
 		for _, row in EagleShop do
 			if row.item then
-				expect.equal(Rules.itemProblem(row.item, "loot:bandit", true), "paid")
+				expect.equal(Rules.itemProblem(row.item, FOUND, true), "paid")
 			end
 		end
 		for _, key in StarterPack.outfit do
@@ -36,9 +42,10 @@ return function(t)
 	end)
 
 	-- A copy that came from an Eagle purchase or a Robux pack is paid, whatever its kind.
+	-- Built with the reasons' own builders, so renaming one can't quietly open trading.
 	t.test("a copy bought with Robux or Eagles is never tradeable", function()
-		expect.equal(Rules.itemProblem(EARNED, "buy:Something", true), "paid")
-		expect.equal(Rules.itemProblem(EARNED, "pack:Bundle", true), "paid")
+		expect.equal(Rules.itemProblem(EARNED, Flows.buy("Something"), true), "paid")
+		expect.equal(Rules.itemProblem(EARNED, Flows.pack("Bundle"), true), "paid")
 	end)
 
 	-- No known source fails closed.
@@ -60,29 +67,29 @@ return function(t)
 		for _, vendor in Vendors do
 			for _, row in vendor.sells or {} do
 				local def = Items[row.item]
-				if def and (def.stack or 1) > 1 and def.tradeable and not Rules.isPaidKind(row.item) then
+				if def and (def.stack or 1) > 1 and def.tradeable and not isPaidKind(row.item) then
 					stacking = row.item
 				end
 			end
 		end
 		expect.truthy(stacking)
-		expect.equal(Rules.itemProblem(stacking, "loot:bandit", false), "policy")
-		expect.equal(Rules.itemProblem(stacking, "loot:bandit", true), nil)
-		expect.equal(Rules.itemProblem(EARNED, "loot:bandit", false), nil) -- a kind that doesn't stack keeps its own source
+		expect.equal(Rules.itemProblem(stacking, FOUND, false), "policy")
+		expect.equal(Rules.itemProblem(stacking, FOUND, true), nil)
+		expect.equal(Rules.itemProblem(EARNED, FOUND, false), nil) -- a kind that doesn't stack keeps its own source
 	end)
 
 	t.test("untradeable and unknown kinds are refused", function()
 		expect.equal(Items.Peacekeeper.tradeable, false)
-		expect.equal(Rules.itemProblem("Peacekeeper", "loot:bandit", true), "untradeable")
-		expect.equal(Rules.itemProblem("NoSuchThing", "loot:bandit", true), "unknown item")
+		expect.equal(Rules.itemProblem("Peacekeeper", FOUND, true), "untradeable")
+		expect.equal(Rules.itemProblem("NoSuchThing", FOUND, true), "unknown item")
 	end)
 
 	-- Room counts what leaves as well as what arrives.
 	t.test("room counts the records given away", function()
-		expect.equal(Rules.roomProblem(0, 2, 2), nil)
-		expect.equal(Rules.roomProblem(1, 0, 1), nil)
-		expect.equal(Rules.roomProblem(1, 0, 2), "no room")
-		expect.equal(Rules.roomProblem(0, 1, 2), "no room")
+		expect.truthy(Rules.hasRoom(0, 2, 2))
+		expect.truthy(Rules.hasRoom(1, 0, 1))
+		expect.falsy(Rules.hasRoom(1, 0, 2))
+		expect.falsy(Rules.hasRoom(0, 1, 2))
 	end)
 
 	t.test("every code has words", function()

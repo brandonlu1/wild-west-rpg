@@ -25,6 +25,8 @@
 	clock and the wait function, so tests can pass fakes.
 ]]
 
+local StoreUpdate = require(script.Parent.StoreUpdate)
+
 local PlayerStore = {}
 PlayerStore.__index = PlayerStore
 
@@ -55,26 +57,9 @@ function PlayerStore.keyFor(userId: number): string
 	return "player_" .. tostring(userId)
 end
 
--- Runs one UpdateAsync, retrying errors with backoff (1, 2, 4 s...).
--- Returns (true, result) or (false, message).
+-- Runs one UpdateAsync with retries (StoreUpdate). Returns (true, result) or (false, message).
 function PlayerStore._update(self: any, key: string, transform: (any) -> any): (boolean, any)
-	local message
-	for try = 1, self.tries do
-		local ok, result = pcall(function()
-			return self.store:UpdateAsync(key, transform)
-		end)
-		if ok then
-			return true, result
-		end
-		message = tostring(result)
-		if string.find(message, "StudioAccessToApisNotAllowed", 1, true) or string.find(message, "publish", 1, true) then
-			break -- retrying can't help (Studio without API access)
-		end
-		if try < self.tries then
-			self.wait(2 ^ (try - 1))
-		end
-	end
-	return false, message
+	return StoreUpdate.run(self.store, key, transform, self.tries, self.wait)
 end
 
 -- Takes the lock and returns the saved data (nil for a new player).

@@ -92,6 +92,14 @@ return function(t)
 				end
 				return out
 			end,
+			giveable = function(player, serial)
+				local data = saves[player].inventory
+				if not Model.canGiveAway(data, serial) then
+					return nil
+				end
+				local record = data.items[serial]
+				return { serial = serial, key = record.key, count = record.count, from = record.from }
+			end,
 			detach = function(player, id)
 				local record, err = Model.detach(saves[player].inventory, id)
 				changed(player)
@@ -111,7 +119,7 @@ return function(t)
 		},
 		TradeRules = {
 			canTrade = function(player)
-				return player.level >= Rules.MIN_LEVEL, "level"
+				return player.level >= Rules.MIN_LEVEL
 			end,
 			itemProblem = function(_a, _b, key, from)
 				return Rules.itemProblem(key, from, false)
@@ -275,6 +283,28 @@ return function(t)
 		local ok, words = intent(a, "Trade.Add", { serial = horseshoe })
 		expect.falsy(ok)
 		expect.equal(words, Rules.say("their room"))
+		room[b] = nil
+		intent(a, "Trade.Cancel")
+		leave(a)
+		leave(b)
+	end)
+
+	-- The swap checks room again; each side is told whose bag is full.
+	t.test("a bag that fills during the lock stops the swap", function()
+		local a, b = join(17, "Max"), join(18, "Ned")
+		local horseshoe = give(a, EARNED)
+		open(a, b)
+		intent(a, "Trade.Add", { serial = horseshoe })
+		settle()
+		local rev = screens[a].Trade.rev
+		expect.truthy(intent(a, "Trade.Confirm", { rev = rev }))
+		expect.truthy(intent(b, "Trade.Confirm", { rev = rev }))
+		room[b] = 0
+		task.wait(Rules.LOCK_SECONDS + 0.5)
+		expect.equal(lastToast(a), Rules.say("their room"))
+		expect.equal(lastToast(b), Rules.say("no room"))
+		expect.equal(saves[a].inventory.items[horseshoe].key, EARNED)
+		expect.truthy(screens[a].Trade) -- still open to change the offers
 		room[b] = nil
 		intent(a, "Trade.Cancel")
 		leave(a)

@@ -39,21 +39,20 @@
 	finished, stuck the last STUCK_KEPT records that couldn't reach them.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Deal = require(ReplicatedStorage.Shared.Trading.Deal)
+local TradeStore = require(ServerScriptService.Server.Cloud.TradeStore)
+
 local Escrow = {}
 
 local RECENT_KEPT = 20
 local STUCK_KEPT = 50 -- a bound on the save's size; each one dropped past it is warned
 
-export type Loose = { id: string?, key: string, count: number, got: number, from: string }
-export type Line = { serial: string, key: string, count: number }
-export type Record = {
-	state: "done" | "cancelled",
-	a: number,
-	b: number,
-	at: number,
-	fromA: { Loose }?,
-	fromB: { Loose }?,
-}
+export type Loose = TradeStore.Loose
+export type Line = Deal.Line
+export type Record = TradeStore.Record
 -- owed/outcome: set once the trade is settled; what is still to reach this player.
 export type Entry = { partner: number, give: { Loose }, at: number, owed: { Loose }?, outcome: string? }
 export type Stuck = { trade: string, record: Loose, why: string, at: number }

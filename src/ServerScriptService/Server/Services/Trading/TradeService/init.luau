@@ -58,18 +58,18 @@ local SETTLE_RETRY_SECONDS = 30 -- a swap whose key couldn't be written is tried
 local SETTLE_TRIES = 10 -- then it waits for the player's next load
 local INVITE_TEXT = "Wants to trade."
 
-type Invite = { from: Player, to: Player, ends: number }
+type Invite = { token: string, from: Player, to: Player, ends: number }
 type Trade = { deal: Deal.Deal, players: { Player } } -- players[i] offers deal.offers[i]
 type BagEntry = { serial: string, key: string, count: number, from: string }
+type Intent = (Player, { [string]: any }) -> string? -- answers a Rules code, nil when it worked
 
 local services -- every other service, by name (set in init)
-local invites: { [string]: Invite } = {} -- by token
-local inviteTo: { [Player]: string } = {} -- the request a player is being asked
-local inviteFrom: { [Player]: string } = {} -- the request a player has sent
+local inviteTo: { [Player]: Invite } = {} -- the request a player is being asked
+local inviteFrom: { [Player]: Invite } = {} -- the request a player has sent
 local trades: { [Player]: Trade } = {}
 local declinedAt: { [Player]: { [Player]: number } } = {} -- who said no to whom, and when
 local settling: { [Player]: boolean } = {}
-local pushQueued: { [Trade]: boolean } = {}
+local pushQueued: { [Player]: boolean } = {}
 
 local function newId(): string
 	return (string.gsub(HttpService:GenerateGUID(false), "-", ""))
@@ -82,6 +82,14 @@ end
 
 local function sideOf(trade: Trade, player: Player): number
 	return if trade.players[1] == player then 1 else 2
+end
+
+local function otherSide(side: number): number
+	return 3 - side -- sides are 1 and 2
+end
+
+local function partnerOf(trade: Trade, player: Player): Player
+	return trade.players[otherSide(sideOf(trade, player))]
 end
 
 local function sectionOf(player: Player): Escrow.Section?
@@ -115,7 +123,7 @@ local ports: Escrow.Ports = {
 
 -- What `player` may offer the other side: bag records that may leave and pass TradeRules.
 local function offerable(trade: Trade, player: Player): { BagEntry }
-	local other = trade.players[3 - sideOf(trade, player)]
+	local other = partnerOf(trade, player)
 	local out = {}
 	for _, entry in services.Inventory.bag(player) do
 		if services.TradeRules.itemProblem(player, other, entry.key, entry.from) == nil then
@@ -125,12 +133,13 @@ local function offerable(trade: Trade, player: Player): { BagEntry }
 	return out
 end
 
-local function bySerial(entries: { BagEntry }): { [string]: BagEntry }
-	local map = {}
-	for _, entry in entries do
-		map[entry.serial] = entry
+-- One record of `player`'s, as it stands, if they may still offer it.
+local function offerableRecord(trade: Trade, player: Player, serial: string): BagEntry?
+	local entry = services.Inventory.giveable(player, serial)
+	if entry and services.TradeRules.itemProblem(player, partnerOf(trade, player), entry.key, entry.from) == nil then
+		return entry
 	end
-	return map
+	return nil
 end
 
 -- The screen -------------------------------------------------------------------
@@ -146,60 +155,55 @@ end
 -- Data for the Trade screen (Shared/Screens/Town), as `player` sees it.
 local function screenFor(trade: Trade, player: Player): { [string]: any }
 	local deal = trade.deal
-	local side = sideOf(trade, player)
+	local side, other = sideOf(trade, player), otherSide(sideOf(trade, player))
 	local offered = {}
 	for _, line in deal.offers[side] do
 		offered[line.serial] = true
 	end
-	local bag = {}
+	local bag: { Deal.Line } = {}
 	for _, entry in offerable(trade, player) do
 		if not offered[entry.serial] then
-			table.insert(bag, { serial = entry.serial, name = nameOf(entry.key), count = entry.count })
+			table.insert(bag, entry)
 		end
 	end
 	local lockEnds = deal.lockEnds
 	return {
-		with = trade.players[3 - side].DisplayName,
+		with = trade.players[other].DisplayName,
 		youConfirmed = deal.confirmed[side],
-		theyConfirmed = deal.confirmed[3 - side],
+		theyConfirmed = deal.confirmed[other],
 		lock = if lockEnds then math.max(1, math.ceil(lockEnds - os.clock())) else Rules.LOCK_SECONDS,
 		rev = deal.rev,
 		mine = rows(deal.offers[side]),
-		theirs = rows(deal.offers[3 - side]),
-		bag = bag,
+		theirs = rows(deal.offers[other]),
+		bag = rows(bag),
 	}
 end
 
--- Both screens catch up once, at the end of this frame, however many changes it had.
-local function push(trade: Trade)
-	if pushQueued[trade] then
-		return
-	end
-	pushQueued[trade] = true
-	task.defer(function()
-		pushQueued[trade] = nil
-		for _, player in trade.players do
-			if trades[player] == trade and player.Parent then
-				services.UiBridge.set(player, "Trade", screenFor(trade, player))
-			end
+-- A screen catches up once, at the end of this frame, however many changes it had.
+-- `only`: just that player's screen (their bag changed, the offers didn't).
+local function push(trade: Trade, only: Player?)
+	for _, player in trade.players do
+		if (only == nil or player == only) and not pushQueued[player] then
+			pushQueued[player] = true
+			task.defer(function()
+				pushQueued[player] = nil
+				local current = trades[player]
+				if current and player.Parent then
+					services.UiBridge.set(player, "Trade", screenFor(current, player))
+				end
+			end)
 		end
-	end)
+	end
 end
 
 -- Requests ---------------------------------------------------------------------
 
-local function dropInvite(token: string, closePopup: boolean)
-	local invite = invites[token]
-	if invite == nil then
-		return
+local function dropInvite(invite: Invite, closePopup: boolean)
+	if inviteTo[invite.to] ~= invite then
+		return -- dropped already
 	end
-	invites[token] = nil
-	if inviteTo[invite.to] == token then
-		inviteTo[invite.to] = nil
-	end
-	if inviteFrom[invite.from] == token then
-		inviteFrom[invite.from] = nil
-	end
+	inviteTo[invite.to] = nil
+	inviteFrom[invite.from] = nil
 	if closePopup and invite.to.Parent then
 		services.UiBridge.close(invite.to, "TradeRequest")
 	end
@@ -254,7 +258,8 @@ local function findPlayer(asker: Player, id: string): Player?
 	local userId = tonumber(id)
 	local found = if userId then Players:GetPlayerByUserId(userId) else nil
 	if found == nil and RunService:IsStudio() then
-		-- The F6 sample card names a made-up player: ask the one other player in the test.
+		-- TODO: goes when PlayerActions has a backend; until then the F6 sample card
+		-- names a made-up player, so Studio asks the one other player in the test.
 		local others = {}
 		for _, player in Players:GetPlayers() do
 			if player ~= asker then
@@ -268,32 +273,31 @@ local function findPlayer(asker: Player, id: string): Player?
 	return found
 end
 
-local function onAsk(player: Player, payload: { [string]: any }): (boolean, string?)
+local function onAsk(player: Player, payload: { [string]: any }): string?
 	local other = findPlayer(player, payload.player)
 	if other == nil then
-		return false, Rules.say("not here")
+		return "not here"
 	end
 	local problem = startProblem(player, other)
 	if problem then
-		return false, Rules.say(problem)
+		return problem
 	end
 	if inviteFrom[player] then
-		return false, Rules.say("asked")
+		return "asked"
 	end
 	if inviteTo[other] then
-		return false, Rules.say("their invite")
+		return "their invite"
 	end
 	local said = declinedAt[other] and declinedAt[other][player]
 	if said and os.clock() - said < Rules.ASK_AGAIN_SECONDS then
-		return false, Rules.say("asked recently")
+		return "asked recently"
 	end
-	local token = newId()
-	invites[token] = { from = player, to = other, ends = os.clock() + Rules.INVITE_SECONDS }
-	inviteTo[other] = token
-	inviteFrom[player] = token
-	services.UiBridge.open(other, "TradeRequest", { from = player.DisplayName, what = INVITE_TEXT, token = token })
+	local invite = { token = newId(), from = player, to = other, ends = os.clock() + Rules.INVITE_SECONDS }
+	inviteTo[other] = invite
+	inviteFrom[player] = invite
+	services.UiBridge.open(other, "TradeRequest", { from = player.DisplayName, what = INVITE_TEXT, token = invite.token })
 	services.UiBridge.toast(player, `Trade request sent to {other.DisplayName}.`)
-	return true, nil
+	return nil
 end
 
 local function openTrade(a: Player, b: Player)
@@ -307,39 +311,43 @@ local function openTrade(a: Player, b: Player)
 	end
 end
 
-local function onAccept(player: Player, payload: { [string]: any }): (boolean, string?)
-	local invite = invites[payload.token]
-	if invite == nil or invite.to ~= player then
-		return false, Rules.say("no invite")
+-- The request `player` is being asked, if `token` names it.
+local function inviteFor(player: Player, token: any): Invite?
+	local invite = inviteTo[player]
+	return if invite and invite.token == token then invite else nil
+end
+
+local function onAccept(player: Player, payload: { [string]: any }): string?
+	local invite = inviteFor(player, payload.token)
+	if invite == nil then
+		return "no invite"
 	end
-	dropInvite(payload.token, false)
+	dropInvite(invite, false)
 	local asker = invite.from
 	if asker.Parent == nil then
-		return false, Rules.say("not here")
+		return "not here"
 	end
 	local problem = startProblem(player, asker)
 	if problem then
-		if asker.Parent then
-			services.UiBridge.toast(asker, `{player.DisplayName} couldn't start the trade.`, "bad")
-		end
-		return false, Rules.say(problem)
+		services.UiBridge.toast(asker, `{player.DisplayName} couldn't start the trade.`, "bad")
+		return problem
 	end
 	openTrade(asker, player)
-	return true, nil
+	return nil
 end
 
-local function onDecline(player: Player, payload: { [string]: any }): (boolean, string?)
-	local invite = invites[payload.token]
-	if invite == nil or invite.to ~= player then
-		return true, nil -- lapsed already; closing the popup is fine
+local function onDecline(player: Player, payload: { [string]: any }): string?
+	local invite = inviteFor(player, payload.token)
+	if invite == nil then
+		return nil -- lapsed already; closing the popup is fine
 	end
-	dropInvite(payload.token, false)
+	dropInvite(invite, false)
 	declinedAt[player] = declinedAt[player] or {}
 	declinedAt[player][invite.from] = os.clock()
 	if invite.from.Parent then
 		services.UiBridge.toast(invite.from, `{player.DisplayName} doesn't want to trade.`)
 	end
-	return true, nil
+	return nil
 end
 
 -- Closing ------------------------------------------------------------------------
@@ -402,30 +410,45 @@ local function settleLater(player: Player)
 	end)
 end
 
--- Why the swap can't run now (a Rules code) and whom it concerns, or nil.
-local function swapProblem(trade: Trade): (string?, Player?)
+-- Whether each side can take what the other offers, `extra[side]` more records
+-- offered by that side included: a Rules code and whom it concerns, or nil.
+local function roomProblem(trade: Trade, extra: { [number]: number }?): (string?, Player?)
 	local deal = trade.deal
 	for side, player in trade.players do
-		if player.Parent == nil or sectionOf(player) == nil then
-			return "not here", player
-		end
-		local held = bySerial(offerable(trade, player))
-		for _, line in deal.offers[side] do
-			local entry = held[line.serial]
-			if entry == nil or entry.key ~= line.key or entry.count ~= line.count then
-				return "changed", player
-			end
-		end
 		local room = services.Inventory.roomForRecords(player)
 		if room == nil then
 			return "not loaded", player
 		end
-		local problem = Rules.roomProblem(room, #deal.offers[side], #deal.offers[3 - side])
-		if problem then
-			return problem, player
+		local other = otherSide(side)
+		local getting = #deal.offers[other] + (extra and extra[other] or 0)
+		if not Rules.hasRoom(room, #deal.offers[side], getting) then
+			return "no room", player
 		end
 	end
 	return nil, nil
+end
+
+-- What the other player reads for a problem that concerns `who`.
+local THEIR_SIDE = { ["no room"] = "their room", ["not loaded"] = "not here" }
+
+local function codeFor(viewer: Player, code: string, who: Player?): string
+	return if who ~= viewer and THEIR_SIDE[code] then THEIR_SIDE[code] else code
+end
+
+-- Why the swap can't run now (a Rules code) and whom it concerns, or nil.
+local function swapProblem(trade: Trade): (string?, Player?)
+	for side, player in trade.players do
+		if player.Parent == nil or sectionOf(player) == nil then
+			return "not here", player
+		end
+		for _, line in trade.deal.offers[side] do
+			local entry = offerableRecord(trade, player, line.serial)
+			if entry == nil or entry.key ~= line.key or entry.count ~= line.count then
+				return "changed", player
+			end
+		end
+	end
+	return roomProblem(trade, nil)
 end
 
 local function plural(n: number, word: string): string
@@ -443,8 +466,7 @@ local function swap(trade: Trade)
 		Deal.reopen(deal, os.clock())
 		for _, player in trade.players do
 			if player.Parent then
-				local code = if player ~= who and problem == "no room" then "their room" else problem
-				services.UiBridge.toast(player, Rules.say(code), "bad")
+				services.UiBridge.toast(player, Rules.say(codeFor(player, problem, who)), "bad")
 			end
 		end
 		push(trade)
@@ -489,155 +511,121 @@ local function runLock(trade: Trade)
 		if trades[trade.players[1]] ~= trade or deal.rev ~= rev or ends == nil then
 			return -- cancelled or changed: the next pair of confirms starts a new lock
 		end
-		local left = ends - os.clock()
-		if left <= 0 then
+		local now = os.clock()
+		if Deal.due(deal, now) then
 			break
 		end
 		push(trade)
-		task.wait(math.min(1, left))
+		task.wait(math.min(1, ends - now))
 	end
 	swap(trade)
 end
 
 -- Offers -------------------------------------------------------------------------
 
-local function tradeOf(player: Player): (Trade?, string?)
-	local trade = trades[player]
-	if trade == nil then
-		return nil, Rules.say("no trade")
+-- An intent that needs the player's trade.
+local function inTrade(handler: (Player, Trade, { [string]: any }) -> string?): Intent
+	return function(player, payload)
+		local trade = trades[player]
+		if trade == nil then
+			return "no trade"
+		end
+		return handler(player, trade, payload)
 	end
-	return trade, nil
 end
 
--- Whether every side can take what the other offers; the code is as `viewer` reads it.
-local function roomProblem(trade: Trade, viewer: Player, extra: { [number]: number }?): string?
-	local deal = trade.deal
-	for side, player in trade.players do
-		local room = services.Inventory.roomForRecords(player)
-		if room == nil then
-			return if player == viewer then "not loaded" else "not here"
-		end
-		local getting = #deal.offers[3 - side] + (extra and extra[3 - side] or 0)
-		if Rules.roomProblem(room, #deal.offers[side], getting) then
-			return if player == viewer then "no room" else "their room"
-		end
-	end
-	return nil
-end
-
-local function onAdd(player: Player, payload: { [string]: any }): (boolean, string?)
-	local trade, err = tradeOf(player)
-	if trade == nil then
-		return false, err
+local function onAdd(player: Player, trade: Trade, payload: { [string]: any }): string?
+	local entry = services.Inventory.giveable(player, payload.serial)
+	if entry == nil then
+		return "not in bag"
 	end
 	local side = sideOf(trade, player)
-	local entry = nil
-	for _, record in services.Inventory.bag(player) do
-		if record.serial == payload.serial then
-			entry = record
-			break
-		end
-	end
-	if entry == nil then
-		return false, Rules.say("not in bag")
-	end
-	local problem = services.TradeRules.itemProblem(player, trade.players[3 - side], entry.key, entry.from)
-		or roomProblem(trade, player, { [side] = 1 })
+	local problem = services.TradeRules.itemProblem(player, partnerOf(trade, player), entry.key, entry.from)
 	if problem then
-		return false, Rules.say(problem)
+		return problem
+	end
+	local roomCode, who = roomProblem(trade, { [side] = 1 })
+	if roomCode then
+		return codeFor(player, roomCode, who)
 	end
 	local ok, code = Deal.add(trade.deal, side, entry, os.clock())
 	if not ok then
-		return false, Rules.say(code)
+		return code
 	end
 	push(trade)
-	return true, nil
+	return nil
 end
 
-local function onRemove(player: Player, payload: { [string]: any }): (boolean, string?)
-	local trade, err = tradeOf(player)
-	if trade == nil then
-		return false, err
-	end
+local function onRemove(player: Player, trade: Trade, payload: { [string]: any }): string?
 	local ok, code = Deal.remove(trade.deal, sideOf(trade, player), payload.serial, os.clock())
 	if not ok then
-		return false, Rules.say(code)
+		return code
 	end
 	push(trade)
-	return true, nil
+	return nil
 end
 
-local function onConfirm(player: Player, payload: { [string]: any }): (boolean, string?)
-	local trade, err = tradeOf(player)
-	if trade == nil then
-		return false, err
-	end
-	local problem = roomProblem(trade, player, nil)
-	if problem then
-		return false, Rules.say(problem)
+local function onConfirm(player: Player, trade: Trade, payload: { [string]: any }): string?
+	local roomCode, who = roomProblem(trade, nil)
+	if roomCode then
+		return codeFor(player, roomCode, who)
 	end
 	local deal = trade.deal
 	local wasLocked = deal.lockEnds ~= nil
 	local ok, code = Deal.confirm(deal, sideOf(trade, player), payload.rev, os.clock())
 	push(trade) -- also redraws a screen that confirmed outdated offers
 	if not ok then
-		return false, Rules.say(code)
+		return code
 	end
 	if not wasLocked and deal.lockEnds ~= nil then
 		task.spawn(runLock, trade)
 	end
-	return true, nil
+	return nil
 end
 
-local function onCancel(player: Player, _payload: { [string]: any }): (boolean, string?)
+local function onCancel(player: Player, _payload: { [string]: any }): string?
 	local trade = trades[player]
-	if trade == nil then
-		return true, nil
+	if trade and not cancel(trade, player, `{player.DisplayName} cancelled the trade.`) then
+		return "busy"
 	end
-	if not cancel(trade, player, `{player.DisplayName} cancelled the trade.`) then
-		return false, Rules.say("busy")
-	end
-	return true, nil
+	return nil
 end
 
 -- An offered record that left the bag, or whose stack changed, changes the offer.
 local function onInventoryChanged(player: Player, _gear: boolean)
 	local trade = trades[player]
-	if trade == nil then
-		return
+	if trade == nil or trade.deal.swapping then
+		return -- mid-swap these are Escrow's own moves, and the swap checked every record
 	end
 	local side = sideOf(trade, player)
-	Deal.refresh(trade.deal, side, bySerial(offerable(trade, player)), os.clock())
-	push(trade)
+	local held = {}
+	for _, line in trade.deal.offers[side] do
+		held[line.serial] = offerableRecord(trade, player, line.serial)
+	end
+	if Deal.refresh(trade.deal, side, held, os.clock()) then
+		push(trade)
+	else
+		push(trade, player) -- only their bag list changed
+	end
 end
 
 -- Upkeep -------------------------------------------------------------------------
 
 local function sweep()
 	local now = os.clock()
-	for token, invite in table.clone(invites) do
+	for _, invite in table.clone(inviteFrom) do
 		if now >= invite.ends then
-			dropInvite(token, true)
+			dropInvite(invite, true)
 		end
 	end
 	local idle = {}
-	for _, trade in trades do
-		if Deal.idle(trade.deal, now) and not table.find(idle, trade) then
+	for player, trade in trades do
+		if player == trade.players[1] and Deal.idle(trade.deal, now) then
 			table.insert(idle, trade)
 		end
 	end
 	for _, trade in idle do
 		cancel(trade, nil, "The trade timed out.")
-	end
-	for player, said in declinedAt do
-		for asker, at in table.clone(said) do
-			if now - at >= Rules.ASK_AGAIN_SECONDS then
-				said[asker] = nil
-			end
-		end
-		if next(said) == nil then
-			declinedAt[player] = nil
-		end
 	end
 end
 
@@ -674,14 +662,24 @@ function TradeService.start()
 	-- After Inventory's (Needs order), so settling can hand records to a loaded bag.
 	services.Saves.onLoaded(onLoaded)
 	services.Inventory.onChanged(onInventoryChanged)
-	local bridge = services.UiBridge
-	bridge.on("PlayerActions.Trade", onAsk)
-	bridge.on("TradeRequest.Accept", onAccept)
-	bridge.on("TradeRequest.Decline", onDecline)
-	bridge.on("Trade.Add", onAdd)
-	bridge.on("Trade.Remove", onRemove)
-	bridge.on("Trade.Confirm", onConfirm)
-	bridge.on("Trade.Cancel", onCancel)
+	local intents: { [string]: Intent } = {
+		["PlayerActions.Trade"] = onAsk,
+		["TradeRequest.Accept"] = onAccept,
+		["TradeRequest.Decline"] = onDecline,
+		["Trade.Add"] = inTrade(onAdd),
+		["Trade.Remove"] = inTrade(onRemove),
+		["Trade.Confirm"] = inTrade(onConfirm),
+		["Trade.Cancel"] = onCancel,
+	}
+	for name, handler in intents do
+		services.UiBridge.on(name, function(player, payload)
+			local code = handler(player, payload)
+			if code then
+				return false, Rules.say(code)
+			end
+			return true, nil
+		end)
+	end
 	Players.PlayerRemoving:Connect(onLeaving)
 	task.spawn(function()
 		while true do

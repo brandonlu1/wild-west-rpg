@@ -41,6 +41,8 @@
 	      unlocked records in order, as copies: what may be sold or given away
 	      (`from`: the grant's reason, which says how it was got)
 	  Inventory.bagRecord(player, serial)        -> { key, count }? one bag record, a copy
+	  Inventory.giveable(player, serial)         -> { serial, key, count, from }? one record
+	      Inventory.bag would list (in the bag, unlocked), a copy
 	  Inventory.removeFromBag(player, serial, why) -> record?, error?   a whole bag
 	      record, gone for good (sold, used up); worn and locked items can't go
 	  Inventory.worn(player, slot)               -> item key in that slot, or nil
@@ -426,7 +428,9 @@ function Inventory.roomFor(player: Player, key: string): number?
 	return if state then Model.roomFor(state.data, key) else nil
 end
 
-function Inventory.bag(player: Player): { { serial: string, key: string, count: number, from: string } }
+type BagEntry = { serial: string, key: string, count: number, from: string }
+
+function Inventory.bag(player: Player): { BagEntry }
 	local state = states[player]
 	local out = {}
 	if state == nil then
@@ -434,11 +438,21 @@ function Inventory.bag(player: Player): { { serial: string, key: string, count: 
 	end
 	for _, id in state.data.bag do
 		local record = state.data.items[id]
-		if record and Model.canGiveAway(state.data, id) then
+		-- In the bag already, so only the lock is left of Model.canGiveAway.
+		if record and not Model.isLocked(state.data, id) then
 			table.insert(out, { serial = id, key = record.key, count = record.count, from = record.from })
 		end
 	end
 	return out
+end
+
+function Inventory.giveable(player: Player, serial: string): BagEntry?
+	local state = states[player]
+	if state == nil or not Model.canGiveAway(state.data, serial) then
+		return nil
+	end
+	local record = state.data.items[serial]
+	return { serial = serial, key = record.key, count = record.count, from = record.from }
 end
 
 function Inventory.bagRecord(player: Player, serial: string): { key: string, count: number }?

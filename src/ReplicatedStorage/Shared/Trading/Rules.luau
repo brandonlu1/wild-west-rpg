@@ -19,9 +19,8 @@
 	                      forbids trading paid items (user, 2026-12-13). A stacking
 	                      kind the counters sell counts as bought whatever its
 	                      `from` says: a bought copy may have joined a found stack
-	  Rules.roomProblem(room, giving, getting) -> code?   "no room": the player can't
-	      take `getting` records (room: free bag slots plus overflow's room, before
-	      `giving` records leave)
+	  Rules.hasRoom(room, giving, getting) -> whether a player can take `getting`
+	      records (room: free bag slots plus overflow's room, before `giving` leave)
 	  Rules.say(code) -> the words a player sees for a code
 
 	Items move whole, by serial: a stack is one record. Dollars are not part
@@ -44,6 +43,7 @@ Rules.ASK_AGAIN_SECONDS = 15 -- after a decline, the same player can't ask again
 
 -- Grant reasons (`from` prefixes) of items paid for with Robux or Eagles:
 -- Economy.Flows.pack (Robux packs) and Flows.buy (the Eagle shop's items).
+-- TradeRules_Test builds them with Flows, so a renamed reason fails a test.
 local PAID_SOURCES = { pack = true, buy = true }
 -- Grant reasons of items bought with dollars at a counter (Services/Economy/Vendors).
 local DOLLAR_SOURCES = { shop = true }
@@ -62,6 +62,8 @@ end
 -- Stacking kinds the counters sell for dollars. A stack keeps its first copy's
 -- `from` when more are added (Inventory.Model tops up any open stack), so any
 -- such stack may hold bought copies.
+-- TODO: goes once Model stacks bought and found copies apart (its overflow
+-- already does); Model's rules are the inventory owner's call.
 local DOLLAR_STACKS: { [string]: boolean } = {}
 for _, vendor in Vendors do
 	for _, row in vendor.sells or {} do
@@ -102,12 +104,9 @@ local WORDS = {
 	["not loaded"] = "Your bag hasn't loaded yet.",
 }
 
+-- The reason's prefix, read as Economy.Flows reads it.
 local function sourceOf(from: any): string?
-	return if type(from) == "string" then string.match(from, "^(%w+):") else nil
-end
-
-function Rules.isPaidKind(key: string): boolean
-	return PAID_KEYS[key] == true
+	return if type(from) == "string" then string.match(from, "^(%a+):") else nil
 end
 
 function Rules.itemProblem(key: string, from: any, paidAllowed: boolean): string?
@@ -131,8 +130,8 @@ function Rules.itemProblem(key: string, from: any, paidAllowed: boolean): string
 	return nil
 end
 
-function Rules.roomProblem(room: number, giving: number, getting: number): string?
-	return if room + giving < getting then "no room" else nil
+function Rules.hasRoom(room: number, giving: number, getting: number): boolean
+	return room + giving >= getting
 end
 
 function Rules.say(code: string?): string

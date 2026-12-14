@@ -11,8 +11,8 @@
 	      One UpdateAsync: an empty key takes the proposal, a written one is
 	      kept as it is, and either way the answer is what the key now holds.
 	      So whoever writes first decides, and every server agrees after.
-	      Errors are retried with backoff; a call that still fails answers
-	      nil, "error": the key may or may not have been written, and only
+	      Errors are retried (StoreUpdate); a call that still fails answers
+	      nil, message: the key may or may not have been written, and only
 	      another settle can tell.
 
 	  key     trade_<tradeId>
@@ -25,12 +25,17 @@
 	server's memory (Studio without API access, where nothing is saved anyway).
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Model = require(ReplicatedStorage.Shared.Inventory.Model)
+local StoreUpdate = require(script.Parent.StoreUpdate)
+
 local TradeStore = {}
 TradeStore.__index = TradeStore
 
 TradeStore.STORE_NAME = "Trades_v1"
 
-export type Loose = { id: string?, key: string, count: number, got: number, from: string }
+export type Loose = Model.Loose
 export type Record = {
 	state: "done" | "cancelled",
 	a: number,
@@ -54,7 +59,7 @@ function TradeStore.new(options: Options)
 	}, TradeStore)
 end
 
-function TradeStore.keyFor(tradeId: string): string
+local function keyFor(tradeId: string): string
 	return "trade_" .. tradeId
 end
 
@@ -70,32 +75,19 @@ local function realUserIds(record: Record): { number }
 end
 
 function TradeStore.settle(self: any, tradeId: string, proposal: Record): (Record?, string?)
-	local key = TradeStore.keyFor(tradeId)
-	local message
-	for try = 1, self.tries do
-		local held: Record? = nil
-		local ok, result = pcall(function()
-			return self.store:UpdateAsync(key, function(old)
-				if old ~= nil then
-					held = old
-					return nil -- decided already: leave it as it is
-				end
-				held = proposal
-				return proposal, realUserIds(proposal)
-			end)
-		end)
-		if ok then
-			return held, nil
+	local held: Record? = nil -- set by the transform UpdateAsync ran last, the one that counts
+	local ok, message = StoreUpdate.run(self.store, keyFor(tradeId), function(old)
+		if old ~= nil then
+			held = old
+			return nil -- decided already: leave it as it is
 		end
-		message = tostring(result)
-		if string.find(message, "StudioAccessToApisNotAllowed", 1, true) or string.find(message, "publish", 1, true) then
-			break -- retrying can't help (Studio without API access)
-		end
-		if try < self.tries then
-			self.wait(2 ^ (try - 1))
-		end
+		held = proposal
+		return proposal, realUserIds(proposal)
+	end, self.tries, self.wait)
+	if not ok then
+		return nil, message or "error"
 	end
-	return nil, message or "error"
+	return held, nil
 end
 
 -- A DataStore stand-in kept in memory: UpdateAsync only, answered at once.

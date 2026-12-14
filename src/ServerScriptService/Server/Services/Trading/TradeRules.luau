@@ -12,10 +12,10 @@
 	as not allowed: things bought with dollars then stay out of their trades
 	(fail closed). Things bought with Robux or Eagles never trade.
 
-	  TradeRules.canTrade(player)              -> ok, code?   "level" below Rules.MIN_LEVEL
-	  TradeRules.paidAllowed(a, b)             -> whether both may trade paid items
+	  TradeRules.canTrade(player)              -> false below Rules.MIN_LEVEL
 	  TradeRules.itemProblem(a, b, key, from)  -> code?   whether `a` may offer this record
-	                                              to `b` (Rules.itemProblem)
+	                                              to `b` (Rules.itemProblem; paid items
+	                                              only if both players' policy allows)
 
 	Level comes from the Player's "Level" attribute (Experience sets it).
 
@@ -59,19 +59,12 @@ local function levelOf(player: Player): number
 	return if type(level) == "number" then level else 1
 end
 
-function TradeRules.canTrade(player: Player): (boolean, string?)
-	if levelOf(player) < Rules.MIN_LEVEL then
-		return false, "level"
-	end
-	return true, nil
-end
-
-function TradeRules.paidAllowed(a: Player, b: Player): boolean
-	return paidTrading[a] == true and paidTrading[b] == true
+function TradeRules.canTrade(player: Player): boolean
+	return levelOf(player) >= Rules.MIN_LEVEL
 end
 
 function TradeRules.itemProblem(a: Player, b: Player, key: string, from: string): string?
-	return Rules.itemProblem(key, from, TradeRules.paidAllowed(a, b))
+	return Rules.itemProblem(key, from, paidTrading[a] == true and paidTrading[b] == true)
 end
 
 function TradeRules.init(_registry) end

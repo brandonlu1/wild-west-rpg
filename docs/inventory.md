@@ -65,6 +65,7 @@ services.Inventory.bagCount(player, key)                    -- what take can tak
 services.Inventory.roomFor(player, key)                     -- how many fit, none to overflow
 services.Inventory.bag(player)                              -- { { serial, key, count, from } } copies
 services.Inventory.bagRecord(player, serial)                -- { key, count }? one bag record
+services.Inventory.giveable(player, serial)                 -- { serial, key, count, from }? one record bag() would list
 services.Inventory.removeFromBag(player, serial, "sold")    -- whole bag record, gone for good
 services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
