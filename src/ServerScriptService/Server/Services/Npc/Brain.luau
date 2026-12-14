@@ -6,8 +6,8 @@
 	Architecture: NPCs move.
 	Flow: Perception -> Brain -> Navigation
 
-	One Heartbeat runs every creature that has a mind. A creature service
-	defines its mind once, named as its NpcTypes `brain`, and adds each body:
+	Runs every creature that has a mind. A creature service defines its mind
+	once, named as its NpcTypes `brain`, and adds each body:
 
 	  local mind = services.Brain.define("canine", {
 	      think = think,          -- (npc, now): choose what to do; NpcTypes thinkRate times a second
@@ -17,10 +17,12 @@
 	      after = nil,            -- (now, dt): the same, after them (thrown boulders in flight)
 	  })
 	  npc.nextThink = services.Brain.firstThink(npcType, now, roll)  -- staggered, so a pack doesn't think on one frame
-	  services.Brain.add(mind, npc)        (NpcDirector.spawn does this)
+	  services.Brain.add(mind, npc, npcType)  (NpcDirector.spawn does this)
 	  services.Brain.remove(mind, npc)     (NpcDirector.remove does this)
 
-	Each frame, for each mind in the order defined: `before`, then each body
+	Each mind runs on its own Heartbeat connection (an error in one kind of
+	creature stops only that kind, as when each service had its own loop).
+	Each frame: `before`, then each body
 	that is in play (not "down" or "gone", model still parented): status
 	effects (Shared.Util.NpcStatus: a stun holds it and interrupts once as it
 	lands), think when due, frame, the walk speed scaled by any slow; then
@@ -86,12 +88,48 @@ local function thinkInterval(npcType: string): number
 	return 1 / row.thinkRate
 end
 
+local function runBody(mind: Mind, npc: Body, now: number, dt: number)
+	local definition = mind.definition
+	local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+	if landed then
+		definition.interrupt(npc, now)
+	end
+	if not stunned then
+		if now >= npc.nextThink then
+			npc.nextThink = now + mind.thinkEvery[npc]
+			definition.think(npc, now)
+		end
+		definition.frame(npc, now, dt)
+	end
+	NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
+end
+
+local function stepMind(mind: Mind, dt: number)
+	local now = clock()
+	local definition = mind.definition
+	if definition.before then
+		definition.before(now, dt)
+	end
+	for _, npc in mind.bodies do
+		if OUT_OF_PLAY[npc.state] or npc.model.Parent == nil or mind.thinkEvery[npc] == nil then
+			continue
+		end
+		runBody(mind, npc, now, dt)
+	end
+	if definition.after then
+		definition.after(now, dt)
+	end
+end
+
 function Brain.define(name: string, definition: Definition): Mind
 	for _, mind in minds do
 		assert(mind.name ~= name, `Brain: a mind named '{name}' is defined twice`)
 	end
 	local mind: Mind = { name = name, definition = definition, bodies = {}, thinkEvery = {} }
 	table.insert(minds, mind)
+	RunService.Heartbeat:Connect(function(dt)
+		stepMind(mind, dt)
+	end)
 	return mind
 end
 
@@ -120,45 +158,8 @@ function Brain.remove(mind: Mind, npc: Body)
 	mind.bodies = bodies
 end
 
-local function runBody(mind: Mind, npc: Body, now: number, dt: number)
-	local definition = mind.definition
-	local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
-	if landed then
-		definition.interrupt(npc, now)
-	end
-	if not stunned then
-		if now >= npc.nextThink then
-			npc.nextThink = now + mind.thinkEvery[npc]
-			definition.think(npc, now)
-		end
-		definition.frame(npc, now, dt)
-	end
-	NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
-end
-
-local function step(dt: number)
-	local now = clock()
-	for _, mind in minds do
-		local definition = mind.definition
-		if definition.before then
-			definition.before(now, dt)
-		end
-		for _, npc in mind.bodies do
-			if OUT_OF_PLAY[npc.state] or npc.model.Parent == nil or mind.thinkEvery[npc] == nil then
-				continue
-			end
-			runBody(mind, npc, now, dt)
-		end
-		if definition.after then
-			definition.after(now, dt)
-		end
-	end
-end
-
 function Brain.init(_registry) end
 
-function Brain.start()
-	RunService.Heartbeat:Connect(step)
-end
+function Brain.start() end
 
 return Brain

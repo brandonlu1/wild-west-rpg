@@ -53,7 +53,18 @@ local HttpService = {
 		return `guid-{guids}`
 	end,
 }
-local RunService = { IsStudio = function() return true end, IsServer = function() return true end, IsClient = function() return false end }
+-- Cases run without frames: Heartbeat takes connections and never fires.
+local silentSignal = {
+	Connect = function()
+		return { Connected = true, Disconnect = function() end }
+	end,
+}
+local RunService = {
+	IsStudio = function() return true end,
+	IsServer = function() return true end,
+	IsClient = function() return false end,
+	Heartbeat = silentSignal,
+}
 local game = {
 	GetService = function(_, name)
 		if SERVICES[name] then

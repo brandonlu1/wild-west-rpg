@@ -15,7 +15,7 @@ makes each creature itself: its moves, its timings, its body. The rest is shared
 | Service | What it does for a creature |
 | --- | --- |
 | `NpcDirector` | its life: `spawn(npc, life)` makes the Entities record, tags it and hands it to Brain; knocked out, it lies `downFor` seconds, vanishes, waits `respawnAfter` and comes back where `place` puts it (no `respawnAfter`: gone for good, as the snake boss's brood); `remove(npc)` takes one away now |
-| `Brain` | one Heartbeat for every creature: `define(name, {think, frame, interrupt, before?, after?})` makes a mind (named in its NpcTypes row's `brain`); each frame it skips the knocked out and gone, applies stuns and slows (Shared/Util/NpcStatus), thinks `thinkRate` times a second and runs `frame` |
+| `Brain` | runs every creature (one Heartbeat connection per mind, so an error in one kind stops only that kind): `define(name, {think, frame, interrupt, before?, after?})` makes a mind (named in its NpcTypes row's `brain`); each frame it skips the knocked out and gone, applies stuns and slows (Shared/Util/NpcStatus), thinks `thinkRate` times a second and runs `frame` |
 | `Perception` | `look(npc, from?)`: the player it goes for inside its `home` (centre, radius, leash, aggro); `healIfCalm`: back to full after a calm spell |
 | `Navigation` | walk, stop, turn (Shared/Util/NpcTurn), a wander spot in its home circle, which way it is going and whether it faces that way |
 | `Groups` (Services/Groups) | packs: who is in one and whether another member is already attacking (canines take turns) |
