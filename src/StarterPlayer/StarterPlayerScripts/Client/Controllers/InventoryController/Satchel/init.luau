@@ -518,7 +518,7 @@ local function build(parent: Frame): Page
 
 		filter.root.Visible = filterSlot ~= nil
 		if filterSlot then
-			filter.label.Text = `{Browse.label(filterSlot)}  ✕`
+			filter.label.Text = `{Browse.label(filterSlot)}  ×` -- BuilderSans has no ✕
 		end
 
 		-- A full view shows the room left; a narrowed one only what matched.
