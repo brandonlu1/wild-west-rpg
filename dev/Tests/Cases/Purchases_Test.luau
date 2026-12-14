@@ -85,6 +85,85 @@ return function(t)
 		expect.truthy(book.receipts["p" .. Receipts.RECEIPTS_KEPT + 3])
 	end)
 
+	local function saved()
+		return true
+	end
+
+	-- What the next server loads: the same book, through repair.
+	local function reloaded(book)
+		return (Receipts.repair(book))
+	end
+
+	-- T47's vault edge: the grant and its record die with a failed save and a
+	-- crash, so the save alone says there is still room.
+	t.test("a purchase that may still arrive keeps its place through a crash or a hop", function()
+		local book = Receipts.new()
+		expect.truthy(Receipts.reserve(book, "VaultExpansion", 1, 100, saved))
+		local nextServer = reloaded(book)
+		local mark, why = Receipts.reserve(nextServer, "VaultExpansion", 1, 200, saved)
+		expect.equal(mark, nil)
+		expect.equal(why, "busy")
+		local _, grant = granter(true)
+		expect.equal(Receipts.process(nextServer, "late", "VaultExpansion", 300, grant), "granted")
+		expect.equal(nextServer.awaited.VaultExpansion, nil) -- settled in the same save as the grant
+	end)
+
+	t.test("only as many are offered at once as would fit", function()
+		local book = Receipts.new()
+		local first = Receipts.reserve(book, "VaultExpansion", 3, 1, saved)
+		local second = Receipts.reserve(book, "VaultExpansion", 3, 2, saved)
+		expect.truthy(Receipts.reserve(book, "VaultExpansion", 3, 3, saved))
+		expect.equal(select(2, Receipts.reserve(book, "VaultExpansion", 3, 4, saved)), "busy")
+		Receipts.unreserve(book, "VaultExpansion", second) -- closed without buying
+		expect.deepEqual(book.awaited.VaultExpansion, { first, { at = 3 } })
+		local _, grant = granter(true)
+		Receipts.process(book, "p1", "VaultExpansion", 5, grant) -- the oldest goes with a receipt
+		expect.deepEqual(book.awaited.VaultExpansion, { { at = 3 } })
+		Receipts.process(book, "p1", "VaultExpansion", 6, grant) -- a repeat takes nothing
+		expect.equal(#book.awaited.VaultExpansion, 1)
+	end)
+
+	t.test("nothing is offered if the mark can't be saved", function()
+		local book = Receipts.new()
+		local mark, why = Receipts.reserve(book, "VaultExpansion", 2, 1, function()
+			return false
+		end)
+		expect.equal(mark, nil)
+		expect.equal(why, "couldn't save, try again")
+		expect.equal(book.awaited.VaultExpansion, nil)
+	end)
+
+	t.test("a save from before gifts in transit and marks loses nothing", function()
+		local old = {
+			receipts = { a = { product = "Respec", at = 30 } },
+			passes = { VaultUnlock = true },
+			gifted = { DoubleXp = true },
+			credits = { FifthSlot = { count = 2, level = 500 } },
+		}
+		local book, fixes = Receipts.repair(old)
+		expect.equal(#fixes, 0)
+		expect.deepEqual(book.receipts, old.receipts)
+		expect.deepEqual(book.passes, old.passes)
+		expect.deepEqual(book.gifted, old.gifted)
+		expect.deepEqual(book.credits, old.credits)
+		expect.deepEqual(book.outbox, {})
+		expect.deepEqual(book.awaited, {})
+	end)
+
+	t.test("repair keeps gifts on their way and marks, dropping what can't be read", function()
+		local book, fixes = Receipts.repair({
+			outbox = {
+				g1 = { pass = "DoubleXp", to = 55, level = 800 },
+				g2 = { pass = "FifthSlot", to = -2 }, -- Studio's test players
+				g3 = { pass = "FifthSlot", to = "55" },
+			},
+			awaited = { VaultExpansion = { { at = 9 }, "junk" }, Respec = {} },
+		})
+		expect.deepEqual(book.outbox, { g1 = { pass = "DoubleXp", to = 55, level = 800 }, g2 = { pass = "FifthSlot", to = -2 } })
+		expect.deepEqual(book.awaited, { VaultExpansion = { { at = 9 } } })
+		expect.equal(#fixes, 1)
+	end)
+
 	t.test("repair keeps every good receipt and the remembered passes", function()
 		local raw = {
 			receipts = {

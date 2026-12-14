@@ -14,9 +14,26 @@
 	  gifted    passKey -> true: a friend gave it to them; owned for good
 	  credits   passKey -> { count, level? }: gifts they bought and haven't sent,
 	            with the lowest price level they paid at (Economy.Gifting)
+	  outbox    giftId -> { pass, to, level? }: gifts on their way to one friend
+	            (Economy.GiftDelivery); no longer a credit, so never sent twice
+	  awaited   productKey -> { { at } }: a capped product's purchases asked for
+	            and not yet in a receipt, so a crash or a server hop can't let
+	            more be sold than will fit
 
 	Receipts.addCredit(book, pass, level?), .credit(book, pass) -> count, level?,
 	.takeCredit(book, pass) -> taken?
+	Receipts.startGift(book, giftId, pass, to) -> parcel?   a credit becomes a parcel
+	         .returnGift(book, giftId)    the parcel is a credit again
+	         .endGift(book, giftId)       the parcel has arrived
+	         .giftPending(book, to, pass) -> a parcel of that pass is going to them
+
+	Receipts.reserve(book, product, room, now, save) -> mark?, error?
+	  Before a capped product is offered: `room` is how many more would fit,
+	  `save()` -> written? stores the mark before any money can move. Errors:
+	  "busy" (every place is spoken for), "couldn't save, try again". Yields.
+	         .unreserve(book, product, mark)   closed without buying, or given up on
+	         .awaiting(book) -> { product -> { mark } }   a copy of what's marked
+	A recorded receipt drops its product's oldest mark.
 
 	Receipts.process(book, purchaseId, product?, now, grant) -> outcome, why?
 	  grant(product) -> ok, error?, retry?   the product's effect; must not
@@ -36,11 +53,15 @@ local Receipts = {}
 
 export type Receipt = { product: string, at: number, refused: string?, failed: string? }
 export type Credit = { count: number, level: number? }
+export type Parcel = { pass: string, to: number, level: number? }
+export type Mark = { at: number }
 export type Book = {
 	receipts: { [string]: Receipt },
 	passes: { [string]: boolean },
 	gifted: { [string]: boolean },
 	credits: { [string]: Credit },
+	outbox: { [string]: Parcel },
+	awaited: { [string]: { Mark } },
 }
 export type Outcome = "duplicate" | "granted" | "refused" | "failed" | "retry"
 
@@ -49,7 +70,7 @@ local RECEIPTS_KEPT = 200
 Receipts.RECEIPTS_KEPT = RECEIPTS_KEPT
 
 function Receipts.new(): Book
-	return { receipts = {}, passes = {}, gifted = {}, credits = {} }
+	return { receipts = {}, passes = {}, gifted = {}, credits = {}, outbox = {}, awaited = {} }
 end
 
 function Receipts.addCredit(book: Book, pass: string, level: number?)
@@ -84,9 +105,78 @@ function Receipts.takeCredit(book: Book, pass: string): boolean
 	return true
 end
 
+function Receipts.startGift(book: Book, giftId: string, pass: string, to: number): Parcel?
+	local _, level = Receipts.credit(book, pass)
+	if not Receipts.takeCredit(book, pass) then
+		return nil
+	end
+	local parcel = { pass = pass, to = to, level = level }
+	book.outbox[giftId] = parcel
+	return parcel
+end
+
+function Receipts.returnGift(book: Book, giftId: string)
+	local parcel = book.outbox[giftId]
+	if parcel then
+		book.outbox[giftId] = nil
+		Receipts.addCredit(book, parcel.pass, parcel.level)
+	end
+end
+
+function Receipts.endGift(book: Book, giftId: string)
+	book.outbox[giftId] = nil
+end
+
+function Receipts.giftPending(book: Book, to: number, pass: string): boolean
+	for _, parcel in book.outbox do
+		if parcel.to == to and parcel.pass == pass then
+			return true
+		end
+	end
+	return false
+end
+
+function Receipts.unreserve(book: Book, product: string, mark: Mark)
+	local marks = book.awaited[product]
+	local at = marks and table.find(marks, mark)
+	if marks and at then
+		table.remove(marks, at)
+		if #marks == 0 then
+			book.awaited[product] = nil
+		end
+	end
+end
+
+function Receipts.reserve(book: Book, product: string, room: number, now: number, save: () -> boolean): (Mark?, string?)
+	local marks = book.awaited[product] or {}
+	if #marks >= room then
+		return nil, "busy"
+	end
+	local mark = { at = now }
+	table.insert(marks, mark)
+	book.awaited[product] = marks
+	if not save() then
+		Receipts.unreserve(book, product, mark)
+		return nil, "couldn't save, try again"
+	end
+	return mark, nil
+end
+
+function Receipts.awaiting(book: Book): { [string]: { Mark } }
+	local copy = {}
+	for product, marks in book.awaited do
+		copy[product] = table.clone(marks)
+	end
+	return copy
+end
+
 -- Records a receipt; past RECEIPTS_KEPT the oldest other one goes.
 local function record(book: Book, purchaseId: string, receipt: Receipt)
 	book.receipts[purchaseId] = receipt
+	local marks = book.awaited[receipt.product]
+	if marks then
+		Receipts.unreserve(book, receipt.product, marks[1]) -- in the same save as the grant
+	end
 	local count, oldest, oldestAt = 0, nil, math.huge
 	for id, kept in book.receipts do
 		count += 1
@@ -163,6 +253,28 @@ function Receipts.repair(raw: any): (Book, { string })
 			book.credits[pass] = { count = count, level = if level > 0 then level else nil }
 		else
 			table.insert(fixes, `gift {tostring(pass)}: dropped`)
+		end
+	end
+	for giftId, parcel in if type(raw.outbox) == "table" then raw.outbox else {} do
+		local to = type(parcel) == "table" and parcel.to
+		if type(giftId) == "string" and type(to) == "number" and to % 1 == 0 and type(parcel.pass) == "string" then
+			local level = Whole.of(parcel.level, 0, Whole.MAX)
+			book.outbox[giftId] = { pass = parcel.pass, to = to, level = if level > 0 then level else nil }
+		else
+			table.insert(fixes, `gift on its way {tostring(giftId)}: dropped`)
+		end
+	end
+	for product, marks in if type(raw.awaited) == "table" then raw.awaited else {} do
+		if type(product) == "string" and type(marks) == "table" then
+			local kept = {}
+			for _, mark in marks do
+				if type(mark) == "table" then
+					table.insert(kept, { at = Whole.of(mark.at, 0, Whole.MAX) })
+				end
+			end
+			if #kept > 0 then
+				book.awaited[product] = kept
+			end
 		end
 	end
 	return book, fixes

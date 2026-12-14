@@ -126,6 +126,34 @@ return function(t)
 		expect.equal(status, "ok")
 	end)
 
+	-- A gift is left on a friend's key while another server holds their save.
+	t.test("mail is left without touching the save or the lock, and load hands it back", function()
+		local store, clock = fakeStore(), { now = 1000 }
+		local theirs, mine = server(store, "A", clock), server(store, "B", clock)
+		theirs:load("k")
+		theirs:save("k", { gold = 7 }, false)
+		expect.equal(mine:post("k", "DoubleXp", "gift1"), "left")
+		expect.equal(store.values.k.lock.job, "A")
+		expect.equal(store.values.k.data.gold, 7)
+		expect.equal(theirs:save("k", { gold = 8 }, true), "ok") -- their save keeps the mail
+		local data, status, _, mail = mine:load("k")
+		expect.equal(status, "ok")
+		expect.equal(data.gold, 8)
+		expect.deepEqual(mail, { DoubleXp = "gift1" })
+	end)
+
+	t.test("mail keeps the first of a name, and posting again changes nothing", function()
+		local store, clock = fakeStore(), { now = 1000 }
+		local a = server(store, "A", clock)
+		expect.equal(a:post("k", "DoubleXp", "gift1"), "left")
+		expect.equal(a:post("k", "DoubleXp", "gift1"), "left")
+		expect.equal(a:post("k", "DoubleXp", "gift2"), "taken")
+		expect.equal(a:post("k", "FifthSlot", "gift3"), "left")
+		expect.deepEqual(store.values.k.mail, { DoubleXp = "gift1", FifthSlot = "gift3" })
+		store.failures = 3
+		expect.equal(a:post("k", "VaultUnlock", "gift4"), "failed")
+	end)
+
 	-- Errors are retried; a call that keeps failing reports "error".
 	t.test("errors are retried, then reported", function()
 		local store, clock = fakeStore(), { now = 1000 }

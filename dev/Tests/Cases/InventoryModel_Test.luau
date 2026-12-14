@@ -652,9 +652,11 @@ return function(t)
 		local extra = grantOne(data, newId, "Hat")
 		expect.equal(select(2, M.toVault(data, extra, true)), "vault full")
 		expect.equal(select(2, M.fromVault(data, data.vault[1])), "bag full")
+		expect.equal(M.vaultExpansionsLeft(data), Storage.VAULT_STEPS_MOST)
 		for _ = 1, Storage.VAULT_STEPS_MOST do
 			expect.truthy(M.expandVault(data))
 		end
+		expect.equal(M.vaultExpansionsLeft(data), 0)
 		expect.falsy(M.canExpandVault(data))
 		expect.equal(select(2, M.expandVault(data)), "maxed")
 		expect.equal(M.vaultCapacity(data, true), Storage.VAULT_BASE + Storage.VAULT_STEP * Storage.VAULT_STEPS_MOST)

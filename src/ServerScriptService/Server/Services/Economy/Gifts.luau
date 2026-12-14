@@ -13,7 +13,8 @@
 	and the regional price rule (Economy.Gifting), then sends a gift already
 	bought, or shows the gift product's prompt and sends when its receipt lands.
 	A check Roblox can't answer refuses. A gift that can't be sent stays with
-	its buyer, who is told (and told again each time they join).
+	its buyer, who is told (and told again each time they join). One already
+	committed to a friend whose save couldn't be written arrives later.
 	Errors: Purchases.prompt's and .sendGift's, "unknown", "not offered",
 	"no friends here", "not here", "not friends", "they already have it",
 	"their regional price is higher", "couldn't check, try again", "busy"

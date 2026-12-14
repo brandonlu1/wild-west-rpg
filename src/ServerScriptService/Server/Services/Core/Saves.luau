@@ -34,6 +34,10 @@
 	                                     must not lose a change (Robux receipts) try again later.
 	                                     True offline: there is nothing to write to
 	  Saves.isOffline()                  true when saving is off (Studio without API access)
+	  Saves.post(userId, name, value)    -> "left" | "taken" | "failed". Leaves mail
+	                                     on any player's key, wherever they are, without
+	                                     touching their save (PlayerStore.post). Yields
+	  Saves.mail(player)                 -> { name -> value } as of their load
 
 	Lifecycle
 	  join      PlayerStore.load takes the key's lock. If another server holds
@@ -88,6 +92,7 @@ local MIGRATIONS: { [number]: (any) -> () } = {
 
 type Profile = {
 	save: any,
+	mail: { [string]: string },
 	offline: boolean,
 	dirty: boolean,
 	lost: boolean,
@@ -162,11 +167,11 @@ local function load(player: Player)
 		task.wait(0.5)
 	end
 
-	local raw, status = nil, "ok"
+	local raw, status, mail = nil, "ok", nil
 	if not offline and store then
 		for try = 1, LOAD_TRIES do
 			local message
-			raw, status, message = store:load(PlayerStore.keyFor(userId))
+			raw, status, message, mail = store:load(PlayerStore.keyFor(userId))
 			if status == "error" and message and string.find(message, "API", 1, true) and RunService:IsStudio() then
 				goOffline("Studio has no access to API services")
 				raw, status = nil, "ok"
@@ -200,7 +205,7 @@ local function load(player: Player)
 		return
 	end
 
-	local profile: Profile = { save = save, offline = offline, dirty = false, lost = false, released = false }
+	local profile: Profile = { save = save, mail = mail or {}, offline = offline, dirty = false, lost = false, released = false }
 	profiles[player] = profile
 	call(loadedListeners, player, save)
 	player:SetAttribute("SaveLoaded", true)
@@ -300,6 +305,18 @@ end
 
 function Saves.isOffline(): boolean
 	return offline
+end
+
+function Saves.post(userId: number, name: string, value: string): "left" | "taken" | "failed"
+	if offline or store == nil then
+		return "left" -- nothing is kept: whoever is here gets it directly
+	end
+	return store:post(PlayerStore.keyFor(userId), name, value)
+end
+
+function Saves.mail(player: Player): { [string]: string }
+	local profile = profiles[player]
+	return if profile then profile.mail else {}
 end
 
 -- Lifecycle -----------------------------------------------------------------
