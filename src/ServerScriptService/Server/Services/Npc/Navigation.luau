@@ -9,7 +9,8 @@
 	How a creature gets about its home today: straight-line walks (homes are
 	open ground), kept inside the home circle by the caller's own clamp.
 
-	  Navigation.walk(npc, goal, speed)    walk to `goal` at `speed`
+	  Navigation.walk(npc, goal, speed?)   walk to `goal` at `speed` (nil: the speed it
+	                                       has; a creature that sets it each frame)
 	  Navigation.stop(npc)                 stand where it is
 	  Navigation.wanderGoal(npc, radius, arrive, rng) -> Vector3
 	      npc.goal, or a new random spot within `radius` of its home centre
@@ -50,8 +51,10 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
-function Navigation.walk(npc: Npc, goal: Vector3, speed: number)
-	npc.humanoid.WalkSpeed = speed
+function Navigation.walk(npc: Npc, goal: Vector3, speed: number?)
+	if speed then
+		npc.humanoid.WalkSpeed = speed
+	end
 	npc.humanoid:MoveTo(goal)
 end
 
