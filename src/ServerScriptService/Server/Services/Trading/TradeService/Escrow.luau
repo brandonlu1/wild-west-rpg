@@ -22,7 +22,9 @@
 	decided later, and "done" brings the other side's records from the key. The
 	hint is why: a player can only be given the other's items once both saves
 	know about the trade. A key that can't be read leaves the entry, items and
-	all, for the next try; nothing is guessed.
+	all, for the next try; nothing is guessed. A record no inventory can take (a
+	retired item, a serial the player already holds) is parked in `stuck` for
+	support, loudly, so it can't keep the player from trading.
 
 	  Escrow.newSection()                the "trades" save section's default
 	  Escrow.repair(raw)                 -> section, fixes
@@ -32,13 +34,15 @@
 	      Escrow.settle
 	  Escrow.settle(ports, player)       -> entries still waiting. Yields
 
-	Section "trades": { escrow = { [tradeId] = Entry }, recent = { tradeId } }, the
-	last RECENT_KEPT trades this player finished, for support to look up.
+	Section "trades": { escrow = { [tradeId] = Entry }, recent = { tradeId },
+	stuck = { Stuck } }: recent holds the last RECENT_KEPT trades this player
+	finished, stuck the last STUCK_KEPT records that couldn't reach them.
 ]]
 
 local Escrow = {}
 
 local RECENT_KEPT = 20
+local STUCK_KEPT = 50 -- a bound on the save's size; each one dropped past it is warned
 
 export type Loose = { id: string?, key: string, count: number, got: number, from: string }
 export type Line = { serial: string, key: string, count: number }
@@ -52,7 +56,8 @@ export type Record = {
 }
 -- owed/outcome: set once the trade is settled; what is still to reach this player.
 export type Entry = { partner: number, give: { Loose }, at: number, owed: { Loose }?, outcome: string? }
-export type Section = { escrow: { [string]: Entry }, recent: { string } }
+export type Stuck = { trade: string, record: Loose, why: string, at: number }
+export type Section = { escrow: { [string]: Entry }, recent: { string }, stuck: { Stuck } }
 export type Outcome = "done" | "cancelled" | "unsettled"
 
 export type Ports = {
@@ -71,12 +76,12 @@ export type Ports = {
 export type Swap = { id: string, a: Player, b: Player, fromA: { Line }, fromB: { Line } }
 
 function Escrow.newSection(): Section
-	return { escrow = {}, recent = {} }
+	return { escrow = {}, recent = {}, stuck = {} }
 end
 
 -- Makes a loaded section sound. An entry that isn't a table holds nothing and
 -- goes; every other entry stays, items and all, even if parts look wrong
--- (settling it warns about what it can't deliver).
+-- (settling it parks what it can't deliver).
 function Escrow.repair(raw: any): (Section, { string })
 	local fixes = {}
 	if type(raw) ~= "table" then
@@ -98,6 +103,10 @@ function Escrow.repair(raw: any): (Section, { string })
 	if type(raw.recent) ~= "table" then
 		raw.recent = {}
 		table.insert(fixes, "recent wasn't a list")
+	end
+	if type(raw.stuck) ~= "table" then
+		raw.stuck = {}
+		table.insert(fixes, "stuck wasn't a list")
 	end
 	return raw, fixes
 end
@@ -128,42 +137,61 @@ local function owedFor(userId: number, entry: Entry, record: Record): { Loose }?
 	return nil
 end
 
--- Delivers what a settled entry owes. Whatever can't be delivered stays in the
--- entry (warned), so it is tried again on the next settle instead of lost.
+-- Keeps a record no inventory of theirs can take where support can find it,
+-- so its trade stops waiting (and stops blocking new trades).
+local function park(ports: Ports, section: Section, player: Player, id: string, loose: Loose, why: string)
+	ports.warn(`[Trades] {id}: {loose.id} ({loose.key} x{loose.count}) can't reach {player.UserId} ({why}); kept in trades.stuck`)
+	table.insert(section.stuck, { trade = id, record = loose, why = why, at = ports.now() })
+	while #section.stuck > STUCK_KEPT do
+		local dropped = table.remove(section.stuck, 1) :: Stuck
+		ports.warn(`[Trades] {player.UserId}'s trades.stuck is full: dropped {dropped.record.id} from {dropped.trade}`)
+	end
+end
+
+-- Delivers what a settled entry owes. A player who is leaving gets the rest on
+-- their next load; a record that can never be delivered is parked.
 local function finish(ports: Ports, player: Player, id: string, record: Record?)
 	local section = ports.section(player)
 	local entry = section and section.escrow[id]
 	if section == nil or entry == nil then
 		return -- their save is gone: it settles on their next load
 	end
-	if entry.owed == nil then
-		local owed = if record then owedFor(player.UserId, entry, record) else nil
-		if record == nil or owed == nil then
-			ports.warn(`[Trades] {id}: its record doesn't name {player.UserId}; left waiting`)
+	local owed = entry.owed
+	if owed == nil then
+		if record == nil then
+			return -- not decided yet
+		end
+		local due = owedFor(player.UserId, entry, record)
+		if due == nil then
+			for _, loose in entry.give do
+				park(ports, section, player, id, loose, "the trade's record doesn't name them")
+			end
+			section.escrow[id] = nil
+			ports.dirty(player)
 			return
 		end
-		entry.owed = table.clone(owed)
+		owed = table.clone(due)
+		entry.owed = owed
 		entry.outcome = record.state
 	end
-	local stuck = {}
-	for i, loose in entry.owed :: { Loose } do
+	local waiting = {}
+	for i, loose in owed do
 		local place, err = ports.receive(player, loose, id)
 		if place == nil then
 			if err == "not loaded" then
-				table.move(entry.owed :: { Loose }, i, #(entry.owed :: { Loose }), #stuck + 1, stuck)
+				table.move(owed, i, #owed, 1, waiting)
 				break -- leaving: their next load delivers the rest
 			end
-			ports.warn(`[Trades] {id}: {loose.id} couldn't reach {player.UserId}: {err}`)
-			table.insert(stuck, loose)
+			park(ports, section, player, id, loose, err or "refused")
 		end
 	end
-	if #stuck == 0 then
+	if #waiting == 0 then
 		section.escrow[id] = nil
 		if entry.outcome == "done" then
 			remember(section, id)
 		end
 	else
-		entry.owed = stuck
+		entry.owed = waiting
 	end
 	ports.dirty(player)
 end

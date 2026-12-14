@@ -317,24 +317,46 @@ return function(t)
 		expect.truthy(swaps > 0 and swaps < runs) -- both endings were reached
 	end)
 
-	-- A record that can't be delivered stays in escrow (warned), never dropped.
-	t.test("an undeliverable record waits in escrow instead of vanishing", function()
+	-- A record no inventory can take (here a retired item) is parked for support,
+	-- warned, and its trade stops keeping the player from trading.
+	t.test("an undeliverable record is parked for support, not left blocking", function()
+		local world = { trades = TradeStore.new({ store = TradeStore.memoryStore() }), warnings = {} }
+		local player = joined(1, newSave({ { "Hat", 1 } }, function()
+			return "x1"
+		end))
+		local retired = { id = "z1", key = "Gone", count = 1, got = 0, from = "loot:x" }
+		local hat = { id = "z2", key = "Hat", count = 1, got = 0, from = "loot:x" }
+		player.live.trades.escrow.t9 = { partner = 2, give = { retired, hat }, at = 0 }
+		local ports = portsFor(world, function()
+			return "ok"
+		end)
+		expect.equal(Escrow.settle(ports, player), 0)
+		expect.falsy(Escrow.pending(player.live.trades))
+		expect.equal(#world.warnings, 1)
+		expect.equal(player.live.trades.stuck[1].record.id, "z1")
+		expect.equal(player.live.trades.stuck[1].trade, "t9")
+		expect.equal(player.live.inventory.items.z2.key, "Hat") -- the rest still arrived
+	end)
+
+	t.test("the stuck list is bounded", function()
 		local world = { trades = TradeStore.new({ store = TradeStore.memoryStore() }), warnings = {} }
 		local player = joined(1, newSave({}, function()
 			return "x"
 		end))
-		player.live.trades.escrow.t9 = { partner = 2, give = { { id = "z1", key = "Gone", count = 1, got = 0, from = "loot:x" } }, at = 0 }
-		local ports = portsFor(world, function()
+		local give = {}
+		for i = 1, 60 do
+			table.insert(give, { id = "z" .. i, key = "Gone", count = 1, got = 0, from = "loot:x" })
+		end
+		player.live.trades.escrow.t10 = { partner = 2, give = give, at = 0 }
+		Escrow.settle(portsFor(world, function()
 			return "ok"
-		end)
-		expect.equal(Escrow.settle(ports, player), 1)
-		expect.equal(#world.warnings, 1)
-		expect.equal(player.live.trades.escrow.t9.owed[1].id, "z1")
-		expect.equal(player.live.trades.escrow.t9.outcome, "cancelled")
+		end), player)
+		expect.equal(#player.live.trades.stuck, 50)
+		expect.equal(player.live.trades.stuck[50].record.id, "z60")
 	end)
 
 	t.test("repair keeps every entry that holds items", function()
-		local section, fixes = Escrow.repair({ escrow = { good = { partner = 2, give = {} }, bad = 5 }, recent = "x" })
+		local section, fixes = Escrow.repair({ escrow = { good = { partner = 2, give = {} }, bad = 5 }, recent = "x", stuck = {} })
 		expect.truthy(section.escrow.good)
 		expect.equal(section.escrow.bad, nil)
 		expect.equal(#section.recent, 0)

@@ -49,7 +49,7 @@ return function(t)
 		function player.GetAttribute(self, attribute)
 			return if attribute == "Level" then self.level else nil
 		end
-		saves[player] = { inventory = Model.new(), trades = { escrow = {}, recent = {} } }
+		saves[player] = { inventory = Model.new(), trades = { escrow = {}, recent = {}, stuck = {} } }
 		screens[player], toasts[player] = {}, {}
 		table.insert(everyone, player)
 		return player

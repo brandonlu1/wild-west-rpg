@@ -16,7 +16,9 @@
 	                      for them (Tables.EagleShop, Tables.StarterPack), or this
 	                      copy came from such a purchase. Never tradeable
 	      "policy"        bought with dollars while either player's Roblox policy
-	                      forbids trading paid items (user, 2026-12-13)
+	                      forbids trading paid items (user, 2026-12-13). A stacking
+	                      kind the counters sell counts as bought whatever its
+	                      `from` says: a bought copy may have joined a found stack
 	  Rules.roomProblem(room, giving, getting) -> code?   "no room": the player can't
 	      take `getting` records (room: free bag slots plus overflow's room, before
 	      `giving` records leave)
@@ -29,6 +31,7 @@
 local EagleShop = require(script.Parent.Parent.Tables.EagleShop)
 local Items = require(script.Parent.Parent.Tables.Items)
 local StarterPack = require(script.Parent.Parent.Tables.StarterPack)
+local Vendors = require(script.Parent.Parent.Tables.Vendors)
 
 local Rules = {}
 
@@ -54,6 +57,19 @@ for _, row in EagleShop do
 end
 for _, key in StarterPack.outfit do
 	PAID_KEYS[key] = true
+end
+
+-- Stacking kinds the counters sell for dollars. A stack keeps its first copy's
+-- `from` when more are added (Inventory.Model tops up any open stack), so any
+-- such stack may hold bought copies.
+local DOLLAR_STACKS: { [string]: boolean } = {}
+for _, vendor in Vendors do
+	for _, row in vendor.sells or {} do
+		local def = Items[row.item]
+		if def and (def.stack or 1) > 1 then
+			DOLLAR_STACKS[row.item] = true
+		end
+	end
 end
 
 local WORDS = {
@@ -109,7 +125,7 @@ function Rules.itemProblem(key: string, from: any, paidAllowed: boolean): string
 	if source and PAID_SOURCES[source] then
 		return "paid"
 	end
-	if source and DOLLAR_SOURCES[source] and not paidAllowed then
+	if not paidAllowed and (DOLLAR_STACKS[key] or (source and DOLLAR_SOURCES[source])) then
 		return "policy"
 	end
 	return nil

@@ -7,6 +7,7 @@ return function(t)
 	local EagleShop = require(ReplicatedStorage.Shared.Tables.EagleShop)
 	local Items = require(ReplicatedStorage.Shared.Tables.Items)
 	local StarterPack = require(ReplicatedStorage.Shared.Tables.StarterPack)
+	local Vendors = require(ReplicatedStorage.Shared.Tables.Vendors)
 	local expect = t.expect
 
 	local EARNED = "LuckyHorseshoe" -- a tradeable kind that isn't sold for Robux or Eagles
@@ -50,6 +51,24 @@ return function(t)
 	t.test("a dollar buy trades only where the policy allows", function()
 		expect.equal(Rules.itemProblem(EARNED, "shop:counter1", false), "policy")
 		expect.equal(Rules.itemProblem(EARNED, "shop:counter1", true), nil)
+	end)
+
+	-- A bought copy can join a found stack and keep the stack's source, so a
+	-- stacking kind the counters sell follows the policy however its stack began.
+	t.test("a stacking kind the counters sell follows the policy whatever its source", function()
+		local stacking = nil
+		for _, vendor in Vendors do
+			for _, row in vendor.sells or {} do
+				local def = Items[row.item]
+				if def and (def.stack or 1) > 1 and def.tradeable and not Rules.isPaidKind(row.item) then
+					stacking = row.item
+				end
+			end
+		end
+		expect.truthy(stacking)
+		expect.equal(Rules.itemProblem(stacking, "loot:bandit", false), "policy")
+		expect.equal(Rules.itemProblem(stacking, "loot:bandit", true), nil)
+		expect.equal(Rules.itemProblem(EARNED, "loot:bandit", false), nil) -- a kind that doesn't stack keeps its own source
 	end)
 
 	t.test("untradeable and unknown kinds are refused", function()

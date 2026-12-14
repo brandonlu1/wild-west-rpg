@@ -43,7 +43,9 @@ house yet. Not played yet.
   A copy with no reason counts as bought.
 - **Things bought with dollars** (`shop:`) trade only when both players'
   PolicyService says paid items may be traded. Until it answers, or if it
-  never does, the answer is no.
+  never does, the answer is no. A stacking kind the counters sell (today the
+  Field Tonic) always counts as bought: a bought copy joins a found stack and the
+  stack keeps the found one's source.
 - The item's row in `Tables/Items` must say `tradeable = true`.
 - **Level 5** for both players (`Rules.MIN_LEVEL`).
 - **At most 8 records a side.**
@@ -69,8 +71,11 @@ trade again. If the key is still empty, the loading server writes
 "cancelled" first, so a trade nobody decided can never be decided later;
 then "done" delivers the other side's records and "cancelled" gives back
 the player's own. A key that can't be read leaves the entry, items and all,
-for the next try (every 30 s, then on the next join). A trade costs about
-three writes: both saves and the key.
+for the next try (every 30 s, then on the next join). A record no inventory
+can take (an item since removed from `Tables/Items`, a serial the player
+already holds) is parked in `stuck` with a warning, so it never keeps the
+player from trading. A trade costs about three writes: both saves and the
+key.
 
 `dev/Tests/Cases/TradeEscrow_Test` stops the swap at every point where a
 real server waits (each save, the key's write) and tries every outcome
@@ -82,7 +87,9 @@ either both sides moved or neither did.
 ## Saved
 
 - **Player save, section `trades`:** `escrow` (records held while a trade is
-  decided) and `recent` (the ids of the player's last 20 trades, for support).
+  decided), `recent` (the ids of the player's last 20 trades, for support)
+  and `stuck` (the last 50 records that couldn't be delivered, with the trade
+  and why, for support to hand back).
 - **`Trades_v1`, `trade_<id>`:** `state` ("done" or "cancelled"), `a`, `b`
   (the user ids), `at`, and for "done" `fromA` and `fromB`: the records each
   side gave, serials kept. The key's user ids are both players', for
