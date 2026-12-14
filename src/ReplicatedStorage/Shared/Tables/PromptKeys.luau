@@ -2,7 +2,7 @@
 --[[
 	PromptKeys: the keys on the world's prompts (ProximityPrompt), set once so
 	no prompt drifts onto a key that already does something. E, Roblox's own
-	default, since the NPCs' Talk (user, 2026-12-14; the roll moved to G). Not
+	default, since the NPCs' Talk (user, 2026-12-14; the roll left E). Not
 	gamepad X, Roblox's other default: that is the crouch. A tap or click
 	always works. Prompts are off while the menu or a talk has E
 	(Client/Ui/PromptGate).

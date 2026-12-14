@@ -127,10 +127,13 @@ The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
 body on the ground. Re-measure that list if the roll poses change.
 
-## Realistic movement from mocap (Real* clips)
+## Roll, jump and dash from mocap (Mocap* clips)
 
 The user found the hand-keyed roll, jump and dash "pretty cartoony and weird"
-and asked for them "a little more realistic" (2026-12-14), the YorusDevs way:
+and asked for them "a little more realistic" (2026-12-14); the plain mocap
+then was "TOO realistic and doesn't fit the anime style anymore". So the
+mocap keeps the body mechanics and anime timing and posing go on top. The
+mocap comes the YorusDevs way:
 NVIDIA Kimodo text to motion, trained on mocap (the `Kimodo-SOMA` checkpoints
 are under NVIDIA's Open Model License, which allows commercial use; never the
 SMPL-X one). `tools/animations/mocap/`:
@@ -151,16 +154,28 @@ SMPL-X one). `tools/animations/mocap/`:
   Roblox's jump carries.
 - `build.py` picks each clip's frames and retimes them to the game's own
   timings (`Config.Roll` animSeconds and runOutAt, `Config.Dash` animSeconds,
-  `Config.Locomotion` jumpHold and landSeconds), then writes `RealJump`,
-  `RealFall` (a ping-pong loop of the apex), `RealLand`, `RealRoll` and
-  `RealDashForward`/`Back`/`Right`/`Left` (Left is Right mirrored) to
-  `dev/Animations`: `python -I tools/animations/mocap/build.py [Clip ...]`.
-- `review/make_review.py` builds `review/index.html`, which plays each new
-  clip beside the one in the game now, at the speed the game moves the body
-  (the roll's and dash's push, Roblox's default jump arc), with the roll's
-  wisps and dust. Rerun it after `build.py`.
+  `Config.Locomotion` jumpHold and landSeconds), styles them (next item), then
+  writes `MocapJump`, `MocapFall` (a ping-pong loop of the apex), `MocapLand`,
+  `MocapRoll` and `MocapDashForward`/`Back`/`Right`/`Left` (Left is Right
+  mirrored) in `GAME_STYLE` to `dev/Animations`:
+  `python -I tools/animations/mocap/build.py [Clip ...]`.
+- `stylize.py` puts the anime-movement-animation skill's "snap, then hold" on
+  the mocap. The key poses are the frames where the body nearly stops (plus
+  pinned frames the game times something on: the roll's shoulder contact and
+  run-out). Between two of them the clip covers most of the way at once and
+  eases into the next pose, which holds while it settles. Every joint above
+  the feet also turns further from rest, then the body is set back on its
+  ground. `build.STYLES` names the strengths (`mocap` plain, `anime` snap 3
+  and poses 20% further, `bold` snap 4 and 40%). Each stretch snaps only as
+  hard as the 45 degrees a frame limit allows, so the forward dash, whose
+  legs already swing near it, changes mostly by its poses.
+- `review/make_review.py` builds `review/index.html`, which plays each clip
+  in every style beside the one in the game now, at the speed the game moves
+  the body (the roll's and dash's push, Roblox's default jump arc), with the
+  roll's wisps and dust. It fails if a style moves the roll's contact off the
+  dust time. Rerun it after `build.py`.
 
-The Real* clips are not in `Config.Clips` yet: they replace Roll, Jump, Fall,
-Land and the Dash clips once the user picks them and they are uploaded. The
-roll's shoulder meets the ground at 0.17 s (it was 0.20 s on the old roll),
-and `Tables.SwingWind.ROLL` is timed to the new one.
+The Mocap* clips are not in `Config.Clips` yet: they replace Roll, Jump, Fall,
+Land and the Dash clips once the user picks a style and they are uploaded.
+The roll's shoulder meets the ground at 0.17 s (it was 0.20 s on the old
+roll), and `Tables.SwingWind.ROLL` is timed to the new one.

@@ -34,7 +34,7 @@
 	(call it from start(), after every init). Orders: 1 to 4 are the
 	loadout's (1 the pistols and 2 the long gun, LoadoutController; 3 and 4
 	kept for the blade and the throwable), 7 the tool (ToolController); on
-	the moves side 5 the Brand, 6 Dash. `action` shows that input's keys
+	the moves side 5 the Brand, 6 Dodge. `action` shows that input's keys
 	and makes a tap or click on the slot that input (its Touch binding).
 	On phones a move whose action has a pad spot (HudLayout.PHONE.pad) is a
 	pad button instead; the slot methods drive it the same way.
@@ -44,7 +44,7 @@
 	  Hud.hide(reason, hidden)   the whole HUD steps away while any reason
 	      holds it (a talk, DialogueController)
 
-	Hud owns the Dash slot and replaces Roblox's own health bar.
+	Hud owns the Dodge slot and replaces Roblox's own health bar.
 ]]
 
 local Players = game:GetService("Players")
@@ -53,6 +53,7 @@ local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local Dodge = require(ReplicatedStorage.Shared.Movement.Dodge)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Core = require(UiFolder.Glass.Core)
 local HudLayout = require(UiFolder.HudLayout)
@@ -73,7 +74,7 @@ export type PadButton = Pad.PadButton
 export type PadSpec = Pad.ButtonSpec
 
 local DISPLAY_ORDER = 4 -- over the world's labels, under ScreenController's screens (12+)
-local DASH_ORDER = 6
+local DODGE_ORDER = 6
 local NOTE_TEXT = 12
 local NOTE_MARGIN = Vector2.new(12, 6)
 local NAMES = { -- for the Studio note
@@ -97,7 +98,8 @@ local vitals: Vitals.Vitals
 local ammo: Ammo.Ammo
 local compass: Compass.Compass
 local corner: Corner.Corner
-local dashSlot: Slot
+local dodgeSlot: Slot
+local dodge: Dodge.Kind -- what the slot shows
 local sampleNote: TextLabel
 local onSamples: { [string]: boolean } = {}
 local hiders: { [string]: true } = {}
@@ -106,7 +108,12 @@ function Hud.slot(id: string, spec: SlotSpec): Slot
 	local action = spec.action
 	if spec.side == "moves" and action and pad.has(action) then
 		-- A pad button keeps the picture it starts with unless setIcon names a known one.
-		local button = pad.button(action, { icon = spec.icon or "brand", label = spec.name, tint = spec.tint })
+		local button = pad.button(action, {
+			icon = spec.icon or "brand",
+			label = spec.name,
+			tint = spec.tint,
+			renames = spec.renames,
+		})
 		return assert(button, `Hud.slot '{id}': the pad has no {action} spot`)
 	end
 	return hotbar.add(id, spec)
@@ -161,8 +168,21 @@ function Hud.init(registry)
 	sampleNote.Size = UDim2.fromOffset(0, NOTE_TEXT)
 	sampleNote.Visible = false
 
-	-- Phones: a pad button (the Dash input); PC: the slot right of the Brand.
-	dashSlot = Hud.slot("Dash", { name = "Dash", icon = "dash", order = DASH_ORDER, side = "moves", action = "Dash" })
+	-- Phones: a pad button (the Dodge input); PC: the slot right of the Brand.
+	dodge = Dodge.of(localPlayer)
+	dodgeSlot = Hud.slot("Dodge", {
+		name = dodge,
+		icon = string.lower(dodge),
+		order = DODGE_ORDER,
+		side = "moves",
+		action = "Dodge",
+		renames = true,
+	})
+	localPlayer:GetAttributeChangedSignal(Dodge.ATTRIBUTE):Connect(function()
+		dodge = Dodge.of(localPlayer)
+		dodgeSlot.setName(dodge)
+		dodgeSlot.setIcon(string.lower(dodge))
+	end)
 	Keys.onMode(setMode)
 end
 
@@ -194,11 +214,12 @@ local function update()
 	corner.setDistance(compass.distanceText())
 	ammo.update(character, now)
 	if character then
-		local started = Movement.Dash.startedAt(character)
-		local total = Movement.Dash.cooldown(character)
+		local move = if dodge == "Roll" then Movement.Roll else Movement.Dash
+		local started = move.startedAt(character)
+		local total = move.cooldown(character)
 		local left = if started then math.max(0, started + total - now) else 0
-		dashSlot.setCooldown(left, total)
-		dashSlot.setLit(Movement.Dash.isActive(character, now))
+		dodgeSlot.setCooldown(left, total)
+		dodgeSlot.setLit(move.isActive(character, now))
 	end
 end
 

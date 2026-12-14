@@ -1,6 +1,7 @@
 -- Tests for ReplicatedStorage.Shared.Progression.SkillRules over Tables.SkillTrees:
 -- the trees add up as the design says, points come from levels, every gate
--- (level, the stat below, a branch's stat rank) holds, slots open by
+-- (level, the stat below) holds, skills unlock by their stat's rank and a
+-- level and are never bought, new unlocks are worn once, slots open by
 -- level, respecs refund one tree and pay for it, and broken saves are repaired.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,8 +32,8 @@ return function(t)
 		return sum
 	end
 
-	t.test("the tab's columns: Quick 13 to fill, Tough 9, Sharp 5, Blade waits for melee", function()
-		for tree, cost in { quick = 13, tough = 9, sharp = 5, blade = 0 } do
+	t.test("the tab's columns: Quick 15 to fill, Tough 15, Sharp 5, Blade waits for melee; skills are free", function()
+		for tree, cost in { quick = 15, tough = 15, sharp = 5, blade = 0 } do
 			expect.equal(tree .. " " .. maxPoints(function(n)
 				return n.tree == tree
 			end), tree .. " " .. cost)
@@ -40,7 +41,7 @@ return function(t)
 		expect.deepEqual(SkillTrees.TAB_TREES, { "quick", "tough", "sharp", "blade" })
 	end)
 
-	t.test("in each column a stat needs the one below; a skill branches off one stat of its column", function()
+	t.test("in each column a stat needs the one below; a skill sits on one stat of its column, on its track", function()
 		for _, tree in SkillTrees.TAB_TREES do
 			local below = nil
 			for _, id in SkillTrees.trees[tree].order do
@@ -51,11 +52,14 @@ return function(t)
 					below = id
 				else
 					expect.equal(node.kind, "augment")
+					expect.equal(node.maxRank, 0)
+					expect.equal(node.cost, 0)
 					local offs = 0
-					for need in node.needs do
+					for need, rank in node.needs do
 						offs += 1
 						expect.equal(nodes[need].tree, tree)
 						expect.equal(nodes[need].kind, "stat")
+						expect.truthy(rank >= 1 and rank <= nodes[need].maxRank)
 					end
 					expect.equal(offs, 1)
 				end
@@ -88,31 +92,63 @@ return function(t)
 		local ready = build({ Speed = 1 })
 		expect.equal(SkillRules.addRank(ready, "Jump", at(3)), nil) -- no level gate on the stats
 		expect.equal(ready.ranks.Jump, 1)
-		expect.equal(SkillRules.addRank(build({ Speed = 3 }), "Speed", at(30)), "top rank")
+		expect.equal(SkillRules.addRank(build({ Speed = 5 }), "Speed", at(30)), "top rank")
 		expect.equal(SkillRules.addRank(build(), "NoSuchSkill", at(30)), "no such skill")
 	end)
 
-	t.test("an augment needs its stat ranks and a level; professions need their own level", function()
-		expect.equal(SkillRules.addRank(build({ Jump = 1 }), "DoubleJump", at(30)), "needs a skill")
-		expect.equal(SkillRules.addRank(build({ Jump = 2 }), "DoubleJump", at(7)), "level too low")
-		expect.equal(SkillRules.addRank(build({ Jump = 2 }), "DoubleJump", at(8)), nil)
-		expect.equal(SkillRules.addRank(build({ Footwork = 2 }), "DoubleRoll", at(11)), "level too low")
-		expect.equal(SkillRules.addRank(build({ Footwork = 2 }), "DoubleRoll", at(12)), nil)
-		expect.equal(SkillRules.addRank(build({ Focus = 1 }), "SteadyAim", at(30)), "needs a skill")
+	t.test("a skill unlocks by its stat's rank and a level, and is never bought; professions need their own level", function()
+		expect.equal(SkillRules.lockProblem(build({ Jump = 2 }), "DoubleJump", at(30)), "needs a skill")
+		expect.equal(SkillRules.lockProblem(build({ Jump = 3 }), "DoubleJump", at(7)), "level too low")
+		expect.equal(SkillRules.lockProblem(build({ Jump = 3 }), "DoubleJump", at(8)), nil)
+		expect.equal(SkillRules.lockProblem(build({ Footwork = 3 }), "DoubleRoll", at(11)), "level too low")
+		expect.equal(SkillRules.lockProblem(build({ Footwork = 3 }), "DoubleRoll", at(12)), nil)
+		expect.equal(SkillRules.lockProblem(build({ Focus = 2 }), "SteadyAim", at(30)), "needs a skill")
+		expect.deepEqual(SkillRules.unlocked(build({ Jump = 3, Focus = 3 }), at(8)), { DoubleJump = true, SteadyAim = true })
+		local b = build({ Speed = 1, Jump = 3 })
+		expect.equal(SkillRules.addRank(b, "DoubleJump", at(30)), "unlocks by itself")
+		expect.equal(b.ranks.DoubleJump, nil)
 		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 1)), "level too low")
 		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 2)), nil)
 	end)
 
-	t.test("a rank another skill depends on can't be taken back; the last rank leaves its slot", function()
-		local b = build({ Speed = 1, Jump = 2, DoubleJump = 1 })
+	t.test("a rank another stat needs can't be taken back; one a worn skill needs takes the skill off", function()
+		local b = build({ Speed = 1, Jump = 3 })
 		b.slots["1"] = "DoubleJump"
-		expect.equal(SkillRules.removeRank(b, "Jump", at(30)), "needed by another")
+		expect.equal(SkillRules.removeRank(b, "Speed", at(30)), "needed by another")
+		expect.equal(SkillRules.removeRank(b, "Jump", at(30)), nil)
 		expect.equal(b.ranks.Jump, 2)
-		expect.equal(SkillRules.removeRank(b, "DoubleJump", at(30)), nil)
-		expect.equal(b.ranks.DoubleJump, nil)
-		expect.equal(b.slots["1"], nil)
+		expect.equal(b.slots["1"], nil) -- Double Jump locked again
 		expect.equal(SkillRules.removeRank(b, "Stamina", at(30)), "no rank")
 		expect.equal(SkillRules.removeRank(build({ Speed = 1, Jump = 1 }), "Speed", at(30)), "needed by another")
+	end)
+
+	t.test("new unlocks are worn in free slots in tab order, once; one taken off stays off", function()
+		local b = build({ Speed = 1, Jump = 3, Footwork = 3, Focus = 3 })
+		expect.deepEqual(SkillRules.wearNew(b, {}, at(12), 1), {
+			{ id = "Roll", byHand = true }, -- it swaps the dodge, so only the player wears it
+			{ id = "DoubleJump", slot = 1 },
+			{ id = "DoubleRoll", byHand = true }, -- an upgrade of Roll, which isn't worn
+			{ id = "SteadyAim" }, -- no free slot
+		})
+		local seen = SkillRules.unlocked(b, at(12))
+		expect.deepEqual(SkillRules.wearNew(b, seen, at(12), 1), {})
+		expect.equal(SkillRules.clearSlot(b, 1), nil)
+		expect.deepEqual(SkillRules.wearNew(b, seen, at(12), 1), {})
+		expect.equal(b.slots["1"], nil)
+		-- a level up unlocks it too
+		local waiting = build({ Speed = 1, Jump = 3 })
+		expect.deepEqual(SkillRules.wearNew(waiting, SkillRules.unlocked(waiting, at(7)), at(8), 4), { { id = "DoubleJump", slot = 1 } })
+	end)
+
+	t.test("Roll unlocks at Speed rank 1 and is worn by hand; Double Roll wears itself only beside it", function()
+		expect.equal(SkillRules.lockProblem(build(), "Roll", at(1)), "needs a skill")
+		local b = build({ Speed = 1, Jump = 1, Footwork = 2 })
+		expect.deepEqual(SkillRules.wearNew(b, {}, at(12), 4), { { id = "Roll", byHand = true } })
+		expect.deepEqual(b.slots, {})
+		expect.equal(SkillRules.assign(b, "Roll", 1, 4, at(12)), nil)
+		local seen = SkillRules.unlocked(b, at(12))
+		b.ranks.Footwork = 3
+		expect.deepEqual(SkillRules.wearNew(b, seen, at(12), 4), { { id = "DoubleRoll", slot = 2 } })
 	end)
 
 	t.test("slots open at levels 1, 1, 5, 10; the pass adds one", function()
@@ -122,20 +158,21 @@ return function(t)
 		expect.equal(SkillRules.slotCount(10, true), 5)
 	end)
 
-	t.test("slots take owned augments; assigning moves", function()
-		local b = build({ Jump = 2, DoubleJump = 1, Stamina = 1 })
-		expect.equal(SkillRules.assign(b, "DoubleJump", 1, 4), nil)
-		expect.equal(SkillRules.assign(b, "DoubleJump", 2, 4), nil)
+	t.test("slots take unlocked augments; assigning moves", function()
+		local b = build({ Speed = 1, Jump = 3, Stamina = 1 })
+		expect.equal(SkillRules.assign(b, "DoubleJump", 1, 4, at(30)), nil)
+		expect.equal(SkillRules.assign(b, "DoubleJump", 2, 4, at(30)), nil)
 		expect.deepEqual(b.slots, { ["2"] = "DoubleJump" })
-		expect.equal(SkillRules.assign(b, "Stamina", 1, 4), "not slottable")
-		expect.equal(SkillRules.assign(b, "DoubleRoll", 1, 4), "not learned")
-		expect.equal(SkillRules.assign(b, "DoubleJump", 5, 4), "slot closed")
+		expect.equal(SkillRules.assign(b, "Stamina", 1, 4, at(30)), "not slottable")
+		expect.equal(SkillRules.assign(b, "DoubleRoll", 1, 4, at(30)), "locked")
+		expect.equal(SkillRules.assign(b, "DoubleJump", 1, 4, at(7)), "locked") -- below its level
+		expect.equal(SkillRules.assign(b, "DoubleJump", 5, 4, at(30)), "slot closed")
 		expect.equal(SkillRules.clearSlot(b, 2), nil)
 		expect.equal(SkillRules.clearSlot(b, 2), "slot empty")
 	end)
 
 	t.test("only open slots count: a skill left in slot 5 after the pass lapses does nothing", function()
-		local b = build({ Jump = 2, DoubleJump = 1, Footwork = 2, DoubleRoll = 1 })
+		local b = build({ Jump = 3, Footwork = 3 })
 		b.slots["2"] = "DoubleRoll"
 		b.slots["1"] = "DoubleJump"
 		b.slots["5"] = "DoubleJump"
@@ -144,7 +181,7 @@ return function(t)
 	end)
 
 	t.test("respec: first free, then a token, then Robux; it refunds one tree and pays", function()
-		local b = build({ Speed = 1, Jump = 2, DoubleJump = 1, Focus = 2, SureSwing = 1 })
+		local b = build({ Speed = 1, Jump = 3, Focus = 2, SureSwing = 1 })
 		b.slots["1"] = "DoubleJump"
 		expect.equal(SkillRules.respec(b, "apothecary"), "nothing to refund")
 		expect.equal(SkillRules.respec(b, "nope"), "no such tree")
@@ -209,14 +246,14 @@ return function(t)
 	end)
 
 	t.test("stat bonuses sum owned stats and passives", function()
-		local b = build({ Toughness = 3, Speed = 2, SureSwing = 1 })
+		local b = build({ Toughness = 5, Speed = 2, SureSwing = 1 })
 		expect.equal(SkillRules.statBonus(b, "maxHealth"), 30)
-		expect.near(SkillRules.statBonus(b, "runSpeed"), 0.06)
+		expect.near(SkillRules.statBonus(b, "runSpeed"), 0.04)
 		expect.near(SkillRules.statBonus(b, "swingWindow"), 0.15)
 		expect.equal(SkillRules.statBonus(b, "nothing"), 0)
 	end)
 
-	t.test("repair keeps what is valid, drops the rest and says what it fixed", function()
+	t.test("repair keeps what is valid, drops the rest (bought skills are refunded) and says what it fixed", function()
 		local empty, none = SkillRules.repair(nil, at(30))
 		expect.deepEqual(empty, SkillRules.fresh())
 		expect.equal(#none, 0)
@@ -227,12 +264,12 @@ return function(t)
 			freeRespecUsed = true,
 			respecTokens = 0 / 0,
 		}, at(30))
-		expect.deepEqual(fixed.ranks, { Jump = 3, Speed = 1, DoubleJump = 1, Focus = 3, SteadyAim = 1 })
+		expect.deepEqual(fixed.ranks, { Jump = 5, Speed = 1, Focus = 3 })
 		expect.deepEqual(fixed.milestones, { act1_end = true }) -- only SkillTrees.MILESTONES
-		expect.deepEqual(fixed.slots, { ["1"] = "DoubleJump", ["3"] = "SteadyAim" })
+		expect.deepEqual(fixed.slots, { ["1"] = "DoubleJump", ["3"] = "SteadyAim" }) -- still unlocked, so still worn
 		expect.equal(fixed.freeRespecUsed, true)
 		expect.equal(fixed.respecTokens, 0)
-		expect.equal(#fixes, 8) -- Jump, Gone, Speed, slots 2, 4, 5, milestones bad and act9
+		expect.equal(#fixes, 10) -- Jump, Gone, Speed, DoubleJump, SteadyAim, slots 2, 4, 5, milestones bad and act9
 	end)
 
 	t.test("repair refunds a tree that breaks its gates, and a pool spent past its points", function()
@@ -253,7 +290,7 @@ return function(t)
 		local fellShort = SkillRules.maxOut(b, CAPS)
 		expect.deepEqual(fellShort, {})
 		for id, node in nodes do
-			expect.equal(b.ranks[id], node.maxRank)
+			expect.equal(b.ranks[id] or 0, node.maxRank) -- skills have none
 		end
 		local skillCost = maxPoints(function(node)
 			return SkillTrees.trees[node.tree].pool == "skill"

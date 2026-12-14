@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Realistic Movement Review</title>
-<meta name="claude:search" content="A 3D review page for a western action game's movement clips. It plays each new mocap-based roll, jump, fall, landing and dash beside the clip the game uses now, on blocky characters, with ground lines scrolling at the move's real speed and soft wind wisps on the roll. Pick a clip, scrub or play it, switch camera views and toggle side by side or the air effect.">
+<title>Movement Review</title>
+<meta name="claude:search" content="A 3D review page for a western action game's movement clips. It plays each new mocap-based roll, jump, fall, landing and dash, plain or with anime timing and bigger poses, beside the clip the game uses now, on blocky characters, with ground lines scrolling at the move's real speed and soft wind wisps on the roll. Pick a clip, scrub or play it, switch camera views and toggle side by side or the air effect.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rye&family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -67,7 +67,7 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0}
 </head>
 <body>
 <header>
-  <h1>Realistic movement: before and after</h1>
+  <h1>Roll, jump and dash: mocap with anime timing</h1>
   <div class="sum" id="sum">Loading the clips…</div>
 </header>
 <main>
@@ -92,7 +92,7 @@ aside{display:flex;flex-direction:column;gap:10px;min-height:0}
   </div>
   <aside>
     <div class="tabs" id="tabs"></div>
-    <p class="legend">Side by side plays Before (grey, left, the clip in the game now) and After (right, the new mocap clip) together; try ¼× speed. Ground lines scroll at the speed the move really travels. Jump in full replays jump, fall and land the way the game does from flat ground. Air on/off shows the roll's new wisps. Nothing here is uploaded yet.</p>
+    <p class="legend">Each move comes three ways from the same mocap: plain Mocap, Anime timing (snaps into its key poses and holds them, poses pushed 20% further) and Anime, bigger (40%). Side by side plays the one you pick (right) with the clip in the game now (grey, left); try ¼× speed. Ground lines scroll at the speed the move really travels. Jump in full replays jump, fall and land the way the game does from flat ground. Air on/off shows the roll's new wisps. Nothing here is uploaded yet.</p>
     <div class="list" id="list"></div>
   </aside>
 </main>
@@ -108,7 +108,7 @@ const PRIORITY = ["Idle","Movement","Action","Action2","Action3","Action4"];
 const GROUPS = ["Roll","Jump","Dash"];
 // Uploaded and in Config.Library: everything but the saber (on hold). The
 // knife set was redone with a forward grip and uploaded 2026-12-02.
-const status = c => (c.label || "").startsWith("After") ? "new, not uploaded" : "live in game";
+const status = c => c.pair ? "new, not uploaded" : "live in game";
 const $ = id => document.getElementById(id);
 
 let data, byName = {}, clip = null, t = 0, playing = true, speed = 1, group = "Roll", hold = 0, travel = 0, airOn = true;
@@ -183,12 +183,9 @@ function seqPose(c, time) {
   return seqA;
 }
 const lenOf = c => c.seq ? c.len : c.keys[c.keys.length - 1][0];
-// Side by side: after in colour on the right, before muted on the left, in step.
-const isAfter = c => / after$/.test(c.name);
-function pairOf(c) {
-  const n = isAfter(c) ? c.name.replace(/ after$/, " before") : c.name.replace(/ before$/, " after");
-  return n !== c.name ? byName[n] || null : null;
-}
+// Side by side: a new style in colour on the right, the clip in the game now muted on the left, in step.
+const isAfter = c => !!c.pair;
+const pairOf = c => byName[c.pair || c.pairWith] || null;
 const muted = c => { const m = v => Math.round(v * 0.5 + 160 * 0.5); return (m((c >> 16) & 255) << 16) | (m((c >> 8) & 255) << 8) | m(c & 255); };
 function buildCompareRig() {
   for (const name of ORDER) {
@@ -215,7 +212,10 @@ function placeRigs(world, time) {
   offsetM.makeTranslation(0, liftAt(before, time), COMPARE_GAP);
   for (const j of ORDER) { parts2[j].matrix.multiplyMatrices(offsetM, wb[j]); parts2[j].visible = true; }
 }
-function compareTag() { return compare && clip && pairOf(clip) ? "Before (grey, left) · After (right)" : clip ? clip.name : ""; }
+function compareTag() {
+  if (!(compare && clip && pairOf(clip))) return clip ? clip.name : "";
+  return `In the game now (grey, left) · ${(isAfter(clip) ? clip : pairOf(clip)).label} (right)`;
+}
 document.getElementById("compare").addEventListener("click", e => {
   compare = !compare;
   e.currentTarget.textContent = compare ? "Side by side: on" : "Side by side: off";
@@ -554,9 +554,10 @@ fetch("clips.json").then(r => r.json()).then(d => {
   buildRig(); buildCompareRig(); $("status").remove();
   const shown = data.clips.filter(c => GROUPS.includes(c.group));
   const counts = GROUPS.map(g => [g, shown.filter(c => c.group === g).length]).filter(x => x[1]);
-  $("sum").innerHTML = `<b>${shown.length} clips</b> · roll, jump and dashes from NVIDIA Kimodo mocap, each beside the clip in the game now · nothing uploaded yet`;
+  $("sum").innerHTML = `<b>${shown.length} clips</b> · roll, jump and dashes from NVIDIA Kimodo mocap, plain and with anime timing, each beside the clip in the game now · nothing uploaded yet`;
   data.clips = shown.concat(data.clips.filter(c => !GROUPS.includes(c.group)));
   let start = null; try { start = localStorage.getItem("realistic-movement-clip"); } catch (e) {}
+  if (start && / after$/.test(start)) start = start.replace(/ after$/, " anime"); // saved before the styles came in
   if (!byName[start] || !GROUPS.includes(byName[start].group)) start = shown[0].name;
   group = byName[start].group; renderTabs(); select(start); resize(); setView("side");
   requestAnimationFrame(loop);

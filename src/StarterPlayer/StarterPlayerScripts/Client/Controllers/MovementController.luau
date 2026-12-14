@@ -10,11 +10,11 @@
 	  FOV punch a quick widen-and-return when you dash; softer and longer for a
 	            roll; a tiny one for each of your own shots; a wide one for
 	            your own Brand
-	  Buttons   the phone pad's Roll, Crouch and Sprint, and Fire, Aim and
+	  Buttons   the phone pad's Crouch and Sprint, and Fire, Aim and
 	            Burst while a gun is out (Hud.padButton, phones only), each
 	            its input action's Touch binding; Fire shows the gun in hand.
 	            The Jump input's is Roblox's own jump button (no new button
-	            for Double Jump). Dash, the Brand and Load are the HUD's.
+	            for Double Jump). Dodge, the Brand and Load are the HUD's.
 	  Turning   while the simulation holds the character's facing (locked to the
 	            camera while aiming, or committed to a roll or slide), Roblox's
 	            own turning is switched off from this device as well. Movement
@@ -373,7 +373,6 @@ end
 -- The phone pad's movement and gun buttons; Hud makes none on PC.
 local function makePadButtons()
 	local hud = controllers.Hud
-	hud.padButton("Roll", { icon = "roll", label = "Roll" })
 	hud.padButton("Crouch", { icon = "crouch" }) -- a slide while running
 	hud.padButton("Sprint", { icon = "sprint" })
 	for action, spec in {

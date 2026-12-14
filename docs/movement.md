@@ -164,8 +164,14 @@ jump button, which `MovementController` points the input's Touch binding at.
 `PlayContext` sits above Roblox's control contexts (`Config.Input.priority`)
 and never sinks, so Space reaches both.
 
-Dash: F (it was Q until the Brand took that key), gamepad Y, or the on-screen
-button on phones; every 3 seconds.
+Dodge: one input, F, gamepad B or the on-screen button on phones, that does the
+move the player picked (user, 2026-12-14): the dash, or the roll below while
+they wear the Quick tab's Roll skill ([skill-trees](skill-trees.md)).
+`Movement/Dodge` reads it from the Augments attribute, into the rig with the
+other augments. The step reads the press once and only the picked move hears
+it. In the saddle the same input makes the horse rear.
+
+Dash: every 3 seconds.
 
 Crouch and slide: Left Ctrl, gamepad X, or the on-screen DUCK button
 (`Movement/Crouch.luau`). Pressed while moving at 9 studs a second or more
@@ -204,16 +210,14 @@ Jumping, rolling or dashing stands it up even while the input is held. The camer
 both. Looks only for now: the physics body keeps its standing height, so
 crouching doesn't fit under anything, and hits still use the fixed hitboxes.
 
-Roll: G, gamepad B, or the on-screen button; a forward tumble of about 12
+Roll: a forward tumble of about 12
 studs (15.5 when run out of), from the ground only, every 1.2 seconds. The
 character commits to one direction. Double Roll (the Quick column's augment, T36;
 code only, not played): a second roll may start from the end of a roll's clip
 (0.7 seconds in, so the clip never restarts mid-play) until `Config.Roll.chainWindow`
 (0.5) later, cooldown or not, at the usual energy cost and still from the
 ground. Only one: its cooldown runs from its own start (`RollChained`). A roll
-the cooldown already allows is an ordinary one and can be chained. No invincibility yet. On G since 2026-12-14:
-the world's prompts took E, Roblox's default interact key, for the NPCs' Talk
-(user; `Tables/PromptKeys`). G sits beside Dash (F).
+the cooldown already allows is an ordinary one and can be chained. No invincibility yet.
 
 Tools (T43): key T, gamepad d-pad down, or the hotbar's tool slot is the
 `Tool` input. ToolController reads its presses; the simulation never does.

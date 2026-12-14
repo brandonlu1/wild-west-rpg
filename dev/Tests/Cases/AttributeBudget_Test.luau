@@ -128,8 +128,8 @@ return function(t)
 			root = { CFrame = CFrame.new(), AssemblyLinearVelocity = Vector3.zero },
 			animator = animator(),
 			jumpAction = input(),
-			dashAction = input(),
-			rollAction = input(),
+			dodgeAction = input(),
+			dodge = "Dash",
 			fireAction = input(),
 			aimAction = input(),
 			sprintAction = input(),
@@ -153,16 +153,16 @@ return function(t)
 	t.test("a press counts once, on the step it goes down", function()
 		local character = Instance.new("Model")
 		local dash = input()
-		expect.falsy(Presses.edge(character, "Dash", dash))
+		expect.falsy(Presses.edge(character, "Dodge", dash))
 		dash.held = true
-		local pressed, held = Presses.edge(character, "Dash", dash)
+		local pressed, held = Presses.edge(character, "Dodge", dash)
 		expect.truthy(pressed)
 		expect.truthy(held)
-		expect.falsy(Presses.edge(character, "Dash", dash)) -- still down
+		expect.falsy(Presses.edge(character, "Dodge", dash)) -- still down
 		dash.held = false
-		expect.falsy(Presses.edge(character, "Dash", dash))
+		expect.falsy(Presses.edge(character, "Dodge", dash))
 		dash.held = true
-		expect.truthy(Presses.edge(character, "Dash", dash))
+		expect.truthy(Presses.edge(character, "Dodge", dash))
 	end)
 
 	t.test("every input keeps its own bit: one key's press never counts for another", function()
@@ -174,24 +174,24 @@ return function(t)
 		expect.truthy(Presses.edge(character, "LongFire", fire))
 		expect.falsy(Presses.edge(character, "Fire", fire))
 
-		local inputs = { "Jump", "Dash", "Roll", "Crouch", "Brand", "Equip", "EquipLong", "Reload", "Burst", "LongReload", "LongSig" }
+		local inputs = { "Jump", "Dodge", "Crouch", "Brand", "Equip", "EquipLong", "Reload", "Burst", "LongReload", "LongSig" }
 		local actions = {}
 		for _, name in inputs do
 			actions[name] = input()
 			actions[name].held = true
 			expect.truthy(Presses.edge(character, name, actions[name]))
 		end
-		actions.Roll.held = false
-		expect.falsy(Presses.edge(character, "Roll", actions.Roll))
+		actions.Dodge.held = false
+		expect.falsy(Presses.edge(character, "Dodge", actions.Dodge))
 		for _, name in inputs do
-			if name ~= "Roll" then
+			if name ~= "Dodge" then
 				local pressed, held = Presses.edge(character, name, actions[name])
 				expect.falsy(pressed)
 				expect.truthy(held)
 			end
 		end
-		actions.Roll.held = true
-		expect.truthy(Presses.edge(character, "Roll", actions.Roll))
+		actions.Dodge.held = true
+		expect.truthy(Presses.edge(character, "Dodge", actions.Dodge))
 	end)
 
 	t.test("all of them take one attribute, gone once nothing is held", function()
@@ -208,7 +208,7 @@ return function(t)
 		end
 		expect.equal(character:GetAttribute(Presses.ATTRIBUTE), nil)
 		expect.equal(count(character), 0)
-		expect.falsy(Presses.edge(character, "Dash", nil)) -- no action: never down, nothing written
+		expect.falsy(Presses.edge(character, "Dodge", nil)) -- no action: never down, nothing written
 		expect.equal(count(character), 0)
 	end)
 
@@ -219,7 +219,7 @@ return function(t)
 		local character = Instance.new("Model")
 		character:SetAttribute(Presses.ATTRIBUTE, true)
 		expect.throws(function()
-			Presses.edge(character, "Dash", input())
+			Presses.edge(character, "Dodge", input())
 		end)
 	end)
 
@@ -263,11 +263,9 @@ return function(t)
 		local r = newRig()
 		local c = r.character
 		r.humanoid.MoveDirection = AHEAD
-		r.rollAction.held = true
-		Roll.step(r, 10, false, 0)
+		Roll.step(r, 10, true, false, 0)
 		expect.equal(c:GetAttribute("RollLock"), true)
-		r.rollAction.held = false
-		Roll.step(r, 10 + Config.Roll.duration + 0.01, false, 0)
+		Roll.step(r, 10 + Config.Roll.duration + 0.01, false, false, 0)
 
 		-- What Brand.start writes (it needs a raycast); the Brand long over.
 		c:SetAttribute("Brand", BRAND)
@@ -432,13 +430,15 @@ return function(t)
 		local busy = Roll.isActive(c, now) or Dash.isActive(c, now) or branding or knocked or stunned
 		local slide = Crouch.step(r, now, Sprint.wantsRun(r), busy, speed, heading)
 		local sliding = Crouch.isSliding(c)
+		local dodged = Presses.edge(c, "Dodge", r.dodgeAction)
 		local roll = Roll.step(
 			r,
 			now,
+			dodged and r.dodge == "Roll",
 			sliding or Dash.isActive(c, now) or branding or knocked or stunned,
 			Momentum.wishSpeed(c)
 		)
-		local dash = Dash.step(r, now, sliding or Roll.isActive(c, now) or branding or knocked or stunned)
+		local dash = Dash.step(r, now, dodged and r.dodge == "Dash", sliding or Roll.isActive(c, now) or branding or knocked or stunned)
 		local brandVelocity = Brand.step(
 			r,
 			now,
@@ -532,17 +532,19 @@ return function(t)
 		end
 		run(0.2)
 
-		-- On foot: walk, sprint, roll twice (Double Roll), dash, slide, crouch, jump twice.
+		-- On foot: walk, sprint, roll twice (Double Roll), swap to the dash, slide, crouch, jump twice.
 		move(AHEAD, Config.Speed.walk)
 		run(0.5)
 		r.sprintAction.held = true
 		move(AHEAD, Config.Speed.run)
 		run(1)
-		tap(r.rollAction)
+		r.dodge = "Roll"
+		tap(r.dodgeAction)
 		run(Config.Roll.animSeconds + 0.05)
-		tap(r.rollAction)
+		tap(r.dodgeAction)
 		run(Config.Roll.duration)
-		tap(r.dashAction)
+		r.dodge = "Dash"
+		tap(r.dodgeAction)
 		run(Config.Dash.duration + 0.1)
 		tap(r.crouchAction)
 		run(Config.Slide.duration + 0.1)
@@ -618,7 +620,7 @@ return function(t)
 		tap(r.equipAction)
 		run(Config.Equip.drawSeconds + 0.1)
 		if mounted then
-			-- What the Horses service writes as the rider sits; the roll key asks for a rear.
+			-- What the Horses service writes as the rider sits; the dodge key asks for a rear.
 			c:SetAttribute("Riding", "Bay Horse")
 			c:SetAttribute("RideStamina", 100)
 			h.state = SEATED
@@ -627,7 +629,7 @@ return function(t)
 				hull = { CFrame = CFrame.new(), AssemblyLinearVelocity = Vector3.zero },
 				push = { VectorVelocity = Vector3.zero, Enabled = false },
 			}
-			tap(r.rollAction)
+			tap(r.dodgeAction)
 		end
 		r.aimAction.held = true
 		r.sprintAction.held = true

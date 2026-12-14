@@ -26,7 +26,7 @@ change a system, update its doc in the same commit.
 | [docs/saves.md](docs/saves.md) | Saves service and PlayerStore: what is saved and when |
 | [docs/experience.md](docs/experience.md) | XP, levels, Renown, kill credit; how the unit tests run |
 | [docs/places.md](docs/places.md) | Places to discover, first-visit XP, the Map tab and compass waypoints |
-| [docs/skill-trees.md](docs/skill-trees.md) | The Skills tab's columns (Quick, Tough, Sharp, Blade), Mining and the trades, slots and respecs |
+| [docs/skill-trees.md](docs/skill-trees.md) | The Skills tab's trees (Quick, Tough, Sharp, Blade), Mining and the trades, slots and respecs |
 | [docs/inventory.md](docs/inventory.md) | Bag, worn bag, Vault, gear slots, item rules |
 | [docs/trading.md](docs/trading.md) | Trades between two players on a server: what may be traded, the swap that can't dupe, what is saved |
 | [docs/tools.md](docs/tools.md) | The launch tools: the Tool slot, the hotbar's tool key, the pick, tonic, lantern and spyglass |

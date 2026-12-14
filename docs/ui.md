@@ -109,14 +109,14 @@ slot.setCooldown(left, total); slot.setLit(true); slot.setIcon("dash"); slot.set
 - `side` is `"items"` (left of the divider) or `"moves"`; `order` sorts
   within a side. Taken: items 1 the pistols and 2 the long gun
   (LoadoutController), 3 and 4 kept for the blade and the throwable, 7 the
-  tool (ToolController); moves 5 the Brand (BrandController), 6 Dash (Hud).
+  tool (ToolController); moves 5 the Brand (BrandController), 6 Dodge (Hud; named and drawn as the player's pick, Dash or Roll).
 - `action` names an input action: its keys show on the cap, and a click or
   tap on the slot is that input (its Touch binding).
 - On phones a move whose action has a pad spot (`HudLayout.PHONE.pad`) is a
   round pad button instead, driven the same way.
 
 `controllers.Hud.padButton(action, { icon?, label?, fire?, tint?, binding? })`
-makes a phone pad button (nil on PC). MovementController makes Roll, Crouch
+makes a phone pad button (nil on PC). MovementController makes Crouch
 and Sprint, plus Fire, Aim and Burst shown while a gun is out.
 
 ## The menu shell

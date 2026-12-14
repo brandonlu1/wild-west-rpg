@@ -68,7 +68,7 @@ function Ride.step(rig: any, dt: number)
 	local sprint = rig.sprintAction
 	local wantsGallop = sprint ~= nil and sprint:GetState() == true
 
-	local rearKey = rig.rollAction
+	local rearKey = rig.dodgeAction
 	local rearHeld = rearKey ~= nil and rearKey:GetState() == true
 	if rearHeld ~= (character:GetAttribute("RideRearHeld") == true) then
 		character:SetAttribute("RideRearHeld", rearHeld or nil)

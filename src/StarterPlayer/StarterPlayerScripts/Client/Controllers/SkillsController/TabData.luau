@@ -21,7 +21,8 @@ export type State = {
 	points: number, -- free to spend
 	respec: string, -- "free", "token" or "robux" (SkillRules.respecPrice)
 	ranks: { [string]: number },
-	problems: { [string]: string }, -- why one more rank can't be learned; absent when it can
+	problems: { [string]: string }, -- a stat: why it can't take a point now; a skill: why it is still locked
+	unlocked: { [string]: true }, -- skills whose stat rank and level are reached
 	undoUntil: { [string]: number }, -- os.clock() until which the newest rank can be taken back
 	slots: { Slot },
 }
@@ -36,7 +37,7 @@ function TabData.empty(): State
 	for slot = 1, MAX_SLOTS do
 		table.insert(slots, { slot = slot, skill = nil, open = false })
 	end
-	return { loaded = false, level = 1, points = 0, respec = "free", ranks = {}, problems = {}, undoUntil = {}, slots = slots }
+	return { loaded = false, level = 1, points = 0, respec = "free", ranks = {}, problems = {}, unlocked = {}, undoUntil = {}, slots = slots }
 end
 
 local function whole(value: any): number?
@@ -64,6 +65,8 @@ function TabData.read(data: any, now: number): (State, { string })
 		state.ranks[id] = rank
 		if type(row.problem) == "string" and row.problem ~= "" then
 			state.problems[id] = row.problem
+		elseif node.kind == "augment" then
+			state.unlocked[id] = true
 		end
 		if type(row.undo) == "number" and row.undo > 0 then
 			state.undoUntil[id] = now + row.undo

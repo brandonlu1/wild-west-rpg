@@ -1,44 +1,59 @@
 --!strict
 -- Where the Skills page's pieces sit in the menu shell's content area (1504x700 on PC,
--- 720x240 on phones), and how big they are: the numbers of the page "Skills tab layout".
--- PC shows every column standing up; phones show one column lying on its side.
+-- 720x240 on phones), and how big they are. Both show one tree at a time: PC picks it
+-- from a bar of tabs under the strip with the points and worn skills; phones from a rail
+-- down the left, with the points and worn skills down the right.
 
 export type Box = { x: number, y: number, w: number, h: number }
 
-export type Trees = {
-	box: Box, -- where the columns go
-	upright: boolean, -- climb upward (PC) or to the right (phones)
-	columns: number, -- side by side; phones show one, picked from the rail
-	gap: number,
-	head: number, -- the column's heading strip (0: none)
-	title: number,
-	about: number,
-	first: number, -- the first stat's centre, from the climb's start
-	step: number, -- between one stat and the next
-	lane: number, -- a branch's distance off the trunk
-	lift: number, -- how far up the climb a branch sits from its stat
-	stat: number, -- node sizes
-	skill: number,
-	hit: number, -- the smallest tap target
-	label: number,
-	pip: number,
+export type Rows = {
+	stacked: boolean, -- phones: the rank track sits under the words, not beside them
+	height: number, -- a row
+	gap: number, -- between rows
+	pad: number, -- inside the panel, around the rows
+	head: number, -- the panel's heading (0: none)
+	about: number, -- the heading's text sizes
+	hint: number,
+	icon: number, -- the stat's disc
+	name: number, -- text sizes
+	line: number,
+	text: number, -- the words' width beside the disc (PC; phones use what the button leaves)
+	button: number, -- the + and - buttons (square)
+	rankWidth: number, -- one rank's length on the rank bar
+	bar: number, -- the rank bar's height (the HUD's health tube, split by notches)
+	barGap: number, -- between a bar and the skill on it
+	chip: Vector2, -- the skill on the track
+	chipIcon: number,
+	chipName: number,
+	chipText: number, -- the skill's words under its name (0: none)
+	tag: number,
+	reset: Vector2?, -- the heading's reset button (phones: under the rail)
 }
 
-export type Side = {
+export type Strip = {
 	box: Box,
-	points: number, -- the points strip's height
-	big: number, -- the points number's text
-	small: number,
-	card: { pad: number, title: number, meta: number, text: number, status: number, button: number, gap: number },
-	worn: { y: number, slot: number, gap: number, names: boolean },
-	respec: Box?, -- PC: under the slots; phones put it under the rail
+	big: number, -- the points number
+	title: number,
+	hint: number,
+	slot: number, -- a worn slot (square)
+	slotGap: number,
+	stacked: boolean, -- phones: points above the slots, in a narrow side column
+}
+
+export type Tabs = {
+	box: Box,
+	vertical: boolean, -- phones: a rail down the left
+	gap: number,
+	tab: number, -- a vertical tab's height (a horizontal one shares the width)
+	respec: number, -- phones: the reset under the rail (0: in the panel's heading instead)
 }
 
 export type Layout = {
 	phone: boolean,
-	trees: Trees,
-	side: Side,
-	rail: { box: Box, tab: number, gap: number, respec: number }?, -- phones: the column picker
+	list: Box, -- where the shown tree's panel goes
+	rows: Rows,
+	strip: Strip,
+	tabs: Tabs,
 }
 
 local function box(x: number, y: number, w: number, h: number): Box
@@ -47,66 +62,78 @@ end
 
 local PC: Layout = {
 	phone = false,
-	trees = {
-		box = box(0, 0, 1080, 700),
-		upright = true,
-		columns = 4,
-		gap = 16,
-		head = 84,
-		title = 22,
-		about = 13,
-		first = 104,
-		step = 150,
-		lane = 78,
-		lift = 62,
-		stat = 68,
-		skill = 60,
-		hit = 68,
-		label = 14,
-		pip = 7,
+	list = box(0, 172, 1504, 528),
+	rows = {
+		stacked = false,
+		height = 96,
+		gap = 12,
+		pad = 18,
+		head = 58,
+		about = 18,
+		hint = 14,
+		icon = 60,
+		name = 20,
+		line = 15,
+		text = 300,
+		button = 52,
+		rankWidth = 104,
+		bar = 18,
+		barGap = 12,
+		chip = Vector2.new(360, 64),
+		chipIcon = 40,
+		chipName = 15,
+		chipText = 12,
+		tag = 11,
+		reset = Vector2.new(150, 34),
 	},
-	side = {
-		box = box(1096, 0, 408, 700),
-		points = 76,
-		big = 40,
-		small = 13,
-		card = { pad = 18, title = 24, meta = 14, text = 16, status = 14, button = 44, gap = 10 },
-		worn = { y = 532, slot = 72, gap = 12, names = true },
-		respec = box(0, 656, 408, 44),
+	strip = {
+		box = box(0, 0, 1504, 76),
+		big = 44,
+		title = 18,
+		hint = 14,
+		slot = 56,
+		slotGap = 10,
+		stacked = false,
 	},
-	rail = nil,
+	tabs = { box = box(0, 92, 1504, 64), vertical = false, gap = 12, tab = 64, respec = 0 },
 }
 
 local PHONE: Layout = {
 	phone = true,
-	trees = {
-		box = box(104, 0, 360, 240),
-		upright = false,
-		columns = 1,
-		gap = 0,
+	list = box(104, 0, 420, 240),
+	rows = {
+		stacked = true,
+		height = 70,
+		gap = 4,
+		pad = 6,
 		head = 0,
-		title = 0,
 		about = 0,
-		first = 54,
-		step = 112,
-		lane = 64,
-		lift = 40,
-		stat = 46,
-		skill = 40,
-		hit = 44,
-		label = 10,
-		pip = 5,
+		hint = 0,
+		icon = 30,
+		name = 12,
+		line = 10,
+		text = 0,
+		button = 38,
+		rankWidth = 30,
+		bar = 10,
+		barGap = 5,
+		chip = Vector2.new(150, 24),
+		chipIcon = 18,
+		chipName = 11,
+		chipText = 0,
+		tag = 8,
+		reset = nil,
 	},
-	side = {
-		box = box(472, 0, 248, 240),
-		points = 22,
-		big = 16,
-		small = 10,
-		card = { pad = 9, title = 16, meta = 11, text = 12, status = 11, button = 44, gap = 4 },
-		worn = { y = 196, slot = 44, gap = 7, names = false },
-		respec = nil,
+	strip = {
+		box = box(532, 0, 188, 240),
+		big = 26,
+		title = 11,
+		hint = 10,
+		slot = 32,
+		slotGap = 7,
+		stacked = true,
 	},
-	rail = { box = box(0, 0, 96, 240), tab = 44, gap = 4, respec = 44 },
+	tabs = { box = box(0, 0, 96, 240), vertical = true, gap = 4, tab = 44, respec = 44 },
 }
 
 return { pc = PC, phone = PHONE } :: { [string]: Layout }

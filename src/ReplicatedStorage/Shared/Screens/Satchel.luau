@@ -53,7 +53,7 @@ return {
 	}),
 	Make.tab({
 		id = "Skills",
-		doc = "p9: branches, ranks, tier gates, the slots, respec (Satchel or K). p4: points from level 2. Drawn by SkillsController as four columns (page \"Skills tab layout\", 2026-12-14)",
+		doc = "p9: branches, ranks, tier gates, the slots, respec (Satchel or K). p4: points from level 2. Drawn by SkillsController as a stat list in four tabs, skills unlocking on a stat's track (page \"Skills tab: stat list with tabs\", 2026-12-14)",
 		blocks = {
 			stat("level", "Level"),
 			stat("points", "Points free"),
@@ -62,11 +62,11 @@ return {
 			input("slot", "Slot to wear it in: 1 to 4 (5 with the pass)"),
 			input("tree", "Tree to respec: quick, tough, sharp or blade"),
 			list("skills", "Skills", { "skill", "rank", "problem", "undo" }, {
-				act("Skills.AddRank", "Learn", { skill = S }),
+				act("Skills.AddRank", "Add a rank", { skill = S }),
 				act("Skills.RemoveRank", "Undo", { skill = S }),
 				act("Skills.Assign", "Wear", { skill = S, slot = N }),
 			}),
-			note("Each column's stats climb from the bottom; skills branch off a stat. A rank can be undone for a minute after learning it; after that only a respec takes it back. The first respec is free."),
+			note("Each tab's stats climb in order. A skill unlocks by itself when its stat reaches its rank and you its level, and is worn if a slot is free. A rank can be undone for a minute after buying it; after that only a respec takes it back. The first respec is free."),
 		},
 		actions = { act("Skills.Respec", "Respec", { tree = S }) },
 		sample = {
@@ -80,12 +80,14 @@ return {
 				{ slot = 4, skill = "", open = true },
 				{ slot = 5, skill = "", open = false },
 			},
-			-- problem: SkillRules.addProblem ("" when one more rank can be learned); undo: seconds left to take one back
+			-- problem: a stat's SkillRules.addProblem ("" when one more rank can be bought), a skill's
+			-- SkillRules.lockProblem ("" when unlocked; skills have no ranks); undo: seconds left to take one back
 			skills = {
-				{ skill = "Speed", rank = 3, problem = "top rank", undo = 0 },
-				{ skill = "Jump", rank = 2, problem = "", undo = 0 },
+				{ skill = "Speed", rank = 4, problem = "", undo = 0 },
+				{ skill = "Jump", rank = 3, problem = "", undo = 0 },
 				{ skill = "Footwork", rank = 1, problem = "", undo = 0 },
-				{ skill = "DoubleJump", rank = 1, problem = "top rank", undo = 0 },
+				{ skill = "Roll", rank = 0, problem = "", undo = 0 },
+				{ skill = "DoubleJump", rank = 0, problem = "", undo = 0 },
 				{ skill = "DoubleRoll", rank = 0, problem = "needs a skill", undo = 0 },
 				{ skill = "Toughness", rank = 1, problem = "", undo = 0 },
 				{ skill = "Stamina", rank = 0, problem = "", undo = 0 },

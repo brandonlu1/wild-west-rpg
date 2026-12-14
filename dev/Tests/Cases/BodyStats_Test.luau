@@ -18,7 +18,7 @@ return function(t)
 
 	-- Every Body stat at its top rank, summed by the real rules from the design's table.
 	local maxed = SkillRules.fresh()
-	maxed.ranks = { Stamina = 3, Recovery = 3, Speed = 3, Jump = 3, Toughness = 3, Footwork = 3, Focus = 3 }
+	maxed.ranks = { Stamina = 5, Recovery = 5, Speed = 5, Jump = 5, Toughness = 5, Footwork = 5, Focus = 5 }
 	local function maxedBonus(stat: string): number
 		return SkillRules.statBonus(maxed, stat)
 	end
@@ -38,15 +38,15 @@ return function(t)
 		expect.equal(BodyStats.compute(30, 25, NONE).maxHealth, 183)
 	end)
 
-	t.test("every Body stat at rank 3 gives the design's numbers", function()
+	t.test("every Body stat at its top rank (5) gives the design's numbers", function()
 		local stats = BodyStats.compute(1, 0, maxedBonus)
-		expect.equal(stats.maxHealth, 130) -- Toughness: +10 a rank
-		expect.near(stats.jumpScale, 1.24, 1e-9) -- Jump: +8% a rank
-		expect.near(stats.scales.EnergyScale, 1.45, 1e-9) -- Stamina: +15% a rank
-		expect.near(stats.scales.RefillScale, 0.55, 1e-9) -- Recovery: 15% sooner a rank
-		expect.near(stats.scales.RunScale, 1.09, 1e-9) -- Speed: +3% a rank
-		expect.near(stats.scales.CooldownScale, 0.76, 1e-9) -- Footwork: 8% shorter a rank
-		expect.near(stats.scales.SpreadScale, 0.7, 1e-9) -- Focus: 10% less a rank
+		expect.equal(stats.maxHealth, 130) -- Toughness: +6 a rank
+		expect.near(stats.jumpScale, 1.25, 1e-9) -- Jump: +5% a rank
+		expect.near(stats.scales.EnergyScale, 1.45, 1e-9) -- Stamina: +9% a rank
+		expect.near(stats.scales.RefillScale, 0.55, 1e-9) -- Recovery: 9% sooner a rank
+		expect.near(stats.scales.RunScale, 1.1, 1e-9) -- Speed: +2% a rank
+		expect.near(stats.scales.CooldownScale, 0.75, 1e-9) -- Footwork: 5% shorter a rank
+		expect.near(stats.scales.SpreadScale, 0.7, 1e-9) -- Focus: 6% less a rank
 	end)
 
 	t.test("times never drop below a quarter, whatever a retune sums to", function()
@@ -67,8 +67,8 @@ return function(t)
 		local character = Instance.new("Model")
 		expect.equal(CharacterScales.get(character, "RunScale"), 1)
 		BodyStats.write(character, BodyStats.compute(1, 0, maxedBonus))
-		expect.near(CharacterScales.get(character, "RunScale"), 1.09, 1e-9)
-		expect.near(CharacterScales.get(character, "CooldownScale"), 0.76, 1e-9)
+		expect.near(CharacterScales.get(character, "RunScale"), 1.1, 1e-9)
+		expect.near(CharacterScales.get(character, "CooldownScale"), 0.75, 1e-9)
 		BodyStats.write(character, BodyStats.compute(1, 0, NONE)) -- a respec back to nothing
 		expect.equal(character:GetAttribute("RunScale"), nil)
 		expect.equal(CharacterScales.get(character, "EnergyScale"), 1)

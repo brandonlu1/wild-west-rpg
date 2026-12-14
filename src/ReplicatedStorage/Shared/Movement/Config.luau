@@ -541,11 +541,9 @@ Config.Flourish = {
 -- One input action per move. "keyboard" is the keyboard or mouse binding.
 -- Brand: the ultimate (Shared.Movement.Brand), on Q (user, 2026-11-30) and
 -- gamepad L1; on phones its hotbar slot is the button.
--- Dash: F since the Brand took Q (it was Q and gamepad Y, the Character
--- Controller Library's slot 6); gamepad Y is unchanged.
--- Roll: G since the world's prompts took E (user, 2026-12-14, for the NPCs'
--- Talk; Tables/PromptKeys). G sits beside Dash on F, and Z, X and C stay free
--- for the abilities.
+-- Dodge: the dash or the roll, the player's pick (Movement/Dodge), on F since
+-- the Brand took Q, and gamepad B. E is the world's prompts' key, the NPCs'
+-- Talk among them (user, 2026-12-14; Tables/PromptKeys).
 -- Aim: right mouse button also locks the mouse for Roblox's default camera
 -- while held (AimController leaves that lock alone).
 -- Sprint: held, not a toggle. Left Shift (user, 2026-11-30; was Left Ctrl); on a
@@ -565,9 +563,9 @@ Config.Input = {
 	actions = {
 		Jump = { keyboard = Enum.KeyCode.Space, gamepad = Enum.KeyCode.ButtonA },
 		Sprint = { keyboard = Enum.KeyCode.LeftShift, gamepad = Enum.KeyCode.ButtonL3 },
-		Dash = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonY },
+		-- Dash or roll, the player's pick (Movement/Dodge).
+		Dodge = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonB },
 		Brand = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonL1 },
-		Roll = { keyboard = Enum.KeyCode.G, gamepad = Enum.KeyCode.ButtonB },
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },

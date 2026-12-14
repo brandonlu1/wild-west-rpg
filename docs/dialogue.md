@@ -100,7 +100,8 @@ hide while a talk is up.
 
 - **Keys:**
   - Advance is E, Space, Enter or gamepad A.
-  - Leave is gamepad B. Escape opens Roblox's menu, which ends a talk.
+  - Leave is gamepad B, the dodge's button in play, which the talk's
+    InputContext sinks. Escape opens Roblox's menu, which ends a talk.
   - The number keys pick an answer or a card button. A gamepad moves a
     highlight with the arrows or d-pad, and A picks it.
   - The walking keys stay free: one let go while sunk could stay held.
