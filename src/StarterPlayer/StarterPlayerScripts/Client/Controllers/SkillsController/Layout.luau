@@ -19,8 +19,9 @@ export type Rows = {
 	line: number,
 	text: number, -- the words' width beside the disc (PC; phones use what the button leaves)
 	button: number, -- the + and - buttons (square)
-	segment: Vector2, -- one rank on the track
-	segmentGap: number,
+	rankWidth: number, -- one rank's length on the rank bar
+	bar: number, -- the rank bar's height (the HUD's health tube, split by notches)
+	barGap: number, -- between a bar and the skill on it
 	chip: Vector2, -- the skill on the track
 	chipIcon: number,
 	chipName: number,
@@ -75,8 +76,9 @@ local PC: Layout = {
 		line = 15,
 		text = 300,
 		button = 52,
-		segment = Vector2.new(98, 12),
-		segmentGap = 10,
+		rankWidth = 104,
+		bar = 18,
+		barGap = 12,
 		chip = Vector2.new(360, 64),
 		chipIcon = 40,
 		chipName = 15,
@@ -112,8 +114,9 @@ local PHONE: Layout = {
 		line = 10,
 		text = 0,
 		button = 38,
-		segment = Vector2.new(26, 7),
-		segmentGap = 5,
+		rankWidth = 30,
+		bar = 10,
+		barGap = 5,
 		chip = Vector2.new(150, 24),
 		chipIcon = 18,
 		chipName = 11,

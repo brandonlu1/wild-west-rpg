@@ -2,9 +2,10 @@
 --[[
 	Row: one stat of a tree on the Skills tab. Its words say what it gives now
 	and at its next rank; + spends a point on it at once, and - takes the
-	newest back for a minute. Its ranks run along a track, and the skill that
-	unlocks at one of them sits on the track at that rank: pressing it wears
-	or takes it off once unlocked, and says what it still needs while locked.
+	newest back for a minute. Its ranks fill a bar shaped like the HUD's
+	health tube, a notch between ranks, and the skill that unlocks at one of
+	them splits the bar at that rank: pressing it wears or takes it off once
+	unlocked, and says what it still needs while locked.
 	A private part of SkillsController.
 
 	  Row.new(parent, id, skill, rows, width, y, colour, actions) -> row
@@ -20,14 +21,16 @@ local Looks = require(script.Parent.Looks)
 local TabData = require(script.Parent.TabData)
 
 local Glass = Ui.Glass
+local Bars = require(script:FindFirstAncestor("Client").Ui.Glass.Bars)
 local Core = Glass.Core
 local C = Glass.C
 local F = Glass.F
 
 local CARD_GLASS = 0.5
 local DIM_BUTTON_TEXT = 0.55 -- a button that can't be pressed yet
-local EMPTY_RANK = 0.55 -- the outline of a rank not bought yet
 local TAG_WIDTH = 5 -- a chip's tag, in its text sizes
+local FILL_LIGHT = 0.35 -- the rank bar's fill: its colour toward white at the top
+local FILL_DARK = 0.25 -- and toward black at the bottom, as the health tube's
 
 export type Actions = {
 	add: (id: string, button: Core.Button) -> (),
@@ -59,6 +62,29 @@ local function glyphButton(parent: Instance, glyph: string, kind: string, size: 
 	return b
 end
 
+-- The health tube's shading in a tree's colour: light on top, deep below.
+local function fillOf(colour: Color3): ColorSequence
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, colour:Lerp(Color3.new(1, 1, 1), FILL_LIGHT)),
+		ColorSequenceKeypoint.new(0.48, colour),
+		ColorSequenceKeypoint.new(1, colour:Lerp(Color3.new(0, 0, 0), FILL_DARK)),
+	})
+end
+
+type Run = { tube: Bars.Tube, first: number, count: number }
+
+-- One rank bar for ranks first .. first + count - 1, a notch between each.
+local function rankBar(track: Frame, name: string, first: number, count: number, order: number, r: Layouts.Rows, fill: ColorSequence): Run
+	local notches = {}
+	for k = 1, count - 1 do
+		table.insert(notches, k / count)
+	end
+	local tube = Bars.tube(track, name, { height = r.bar, fill = fill, notches = notches, plain = true, z = 3 })
+	tube.root.Size = UDim2.fromOffset(count * r.rankWidth, r.bar)
+	tube.root.LayoutOrder = order
+	return { tube = tube, first = first, count = count }
+end
+
 local function setEnabled(b: Core.Button, on: boolean)
 	b.button.Interactable = on
 	b.plate.setLook(if on then "selected" else "idle")
@@ -86,7 +112,7 @@ local function buildChip(track: Frame, skill: string, at: number, r: Layouts.Row
 	local plate = Core.plate(track, "Skill", { radius = math.min(12, h / 2), glass = 0.4, glow = false, button = true, z = 3 })
 	local button = plate.root :: TextButton
 	button.Size = UDim2.fromOffset(w, h)
-	button.LayoutOrder = at * 2 + 1
+	button.LayoutOrder = 2
 	Core.pressable(button, 1.03, 0.97)
 
 	local inset = math.max(3, math.round((h - r.chipIcon) / 2))
@@ -213,27 +239,23 @@ function Row.new(parent: Instance, id: string, skill: string?, r: Layouts.Rows, 
 		lines[i] = l
 	end
 
-	-- the track: a piece a rank, and the skill on it after the rank that unlocks it
+	-- the track: the rank bar, split by the skill at the rank that unlocks it
 	local track = Core.frame(card, "Track", 3)
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Horizontal
 	list.VerticalAlignment = Enum.VerticalAlignment.Center
 	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, r.segmentGap)
+	list.Padding = UDim.new(0, r.barGap)
 	list.Parent = track
-	local pieces: { { frame: Frame, rim: UIStroke } } = {}
-	for i = 1, node.maxRank do
-		local piece = Core.frame(track, "Rank" .. i, 3)
-		piece.Size = UDim2.fromOffset(r.segment.X, r.segment.Y)
-		piece.LayoutOrder = i * 2
-		piece.BackgroundColor3 = colour
-		Core.corner(piece)
-		pieces[i] = { frame = piece, rim = Core.stroke(piece, C.tone, 1, EMPTY_RANK) }
+	local fill = fillOf(colour)
+	local split = at or node.maxRank
+	local runs: { Run } = { rankBar(track, "Ranks", 1, split, 1, r, fill) }
+	if split < node.maxRank then
+		table.insert(runs, rankBar(track, "RanksAfter", split + 1, node.maxRank - split, 3, r, fill))
 	end
 	local chip = if skill and at then buildChip(track, skill, at, r, colour, actions) else nil
-	local trackWidth = node.maxRank * r.segment.X + (node.maxRank - 1) * r.segmentGap
-		+ (if chip then r.chip.X + r.segmentGap else 0)
-	local trackHeight = if chip then r.chip.Y else r.segment.Y
+	local trackWidth = node.maxRank * r.rankWidth + (if chip then r.chip.X + (#runs) * r.barGap else 0)
+	local trackHeight = if chip then r.chip.Y else r.bar
 	track.AnchorPoint = Vector2.new(0, 0.5)
 	track.Size = UDim2.fromOffset(trackWidth, trackHeight)
 	if r.stacked then
@@ -258,10 +280,9 @@ function Row.new(parent: Instance, id: string, skill: string?, r: Layouts.Rows, 
 		discRim.Transparency = if locked then 0.5 elseif owned then 0 else 0.25
 		icon.ImageColor3 = if owned then C.glass elseif locked then C.tone else colour
 		name.label.TextColor3 = if locked then C.toneLight else C.text
-		for i, piece in pieces do
-			local filled = i <= rank
-			piece.frame.BackgroundTransparency = if filled then 0 else 1
-			piece.rim.Color = if filled then colour else C.tone
+		for _, run in runs do
+			run.tube.set(math.clamp(rank - run.first + 1, 0, run.count) / run.count, now)
+			run.tube.step(now)
 		end
 		if chip and skill then
 			chip.render(state, rank, worn[skill] == true)
