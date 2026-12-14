@@ -156,7 +156,6 @@ function FakeWorld.new(Enum: any)
 	local labels = {} -- [instance] = its name in the trace
 	local events = {} -- this frame's event lines
 	local lines = {} -- the whole trace
-	local flushHooks = {} -- run at each flush (stubs that trace their own state)
 	local actions = {} -- scenario steps: { at, seq, fn }
 	local scheduled = {} -- waiting threads: { at, seq, thread, args }
 	local seq = 0
@@ -899,10 +898,6 @@ function FakeWorld.new(Enum: any)
 		table.insert(actions, { at = START + seconds, seq = nextSeq(), fn = fn })
 	end
 
-	function world.onFlush(fn: () -> ())
-		table.insert(flushHooks, fn)
-	end
-
 	local function inWorld(instance): boolean
 		return isDescendantOf(instance, Workspace)
 	end
@@ -1028,9 +1023,6 @@ function FakeWorld.new(Enum: any)
 			emit(instance, "inWorld", inWorld(instance))
 		end
 		table.clear(dirty)
-		for _, hook in flushHooks do
-			hook()
-		end
 		if world.frame % SAMPLE_EVERY == 0 then
 			for _, humanoid in humanoids do
 				local model = data[humanoid].Parent

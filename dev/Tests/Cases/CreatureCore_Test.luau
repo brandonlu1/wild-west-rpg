@@ -49,7 +49,7 @@ return function(t)
 		a.busy = true
 		expect.equal(Groups.othersBusy(pack, a, busy), false) -- only itself
 		expect.equal(Groups.othersBusy(pack, b, busy), true)
-		Groups.leave(pack, a)
+		a.state = "gone"
 		expect.equal(Groups.othersBusy(pack, b, busy), false)
 	end)
 
@@ -152,7 +152,8 @@ return function(t)
 		return calls, deaths
 	end
 
-	local function life(calls, overrides: { [string]: any }?)
+	-- A life whose hooks record their calls and set the states the real ones do.
+	local function life(calls, npc, overrides: { [string]: any }?)
 		local spec = {
 			mind = {},
 			type = "Coyote",
@@ -161,15 +162,18 @@ return function(t)
 			downFor = 0,
 			respawnAfter = 0,
 			knockedOut = function()
+				npc.state = "down"
 				table.insert(calls, "knockedOut")
 			end,
 			vanished = function()
+				npc.state = "gone"
 				table.insert(calls, "vanished")
 			end,
 			place = function()
 				table.insert(calls, "place")
 			end,
 			revived = function()
+				npc.state = "roam"
 				table.insert(calls, "revived")
 			end,
 			removed = function()
@@ -194,10 +198,10 @@ return function(t)
 
 	t.test("NpcDirector: knocked out, gone, placed and back, in that order", function()
 		local calls, deaths = director()
-		local npc = { model = Instance.new("Model") } :: any
-		local record = NpcDirector.spawn(npc, life(calls))
+		local npc = { model = Instance.new("Model"), state = "roam" } :: any
+		local record = NpcDirector.spawn(npc, life(calls, npc))
 		expect.equal(npc.record, record)
-		expect.equal(NpcDirector.inPlay(npc), true)
+		expect.equal(table.concat(calls, ", "), "brain add")
 		table.clear(calls)
 		task.spawn(deaths[record], record)
 		waitFor(function()
@@ -209,8 +213,8 @@ return function(t)
 
 	t.test("NpcDirector: no respawn means removed for good; removed mid-life it stops", function()
 		local calls, deaths = director()
-		local brood = { model = Instance.new("Model") } :: any
-		local broodLife = life(calls)
+		local brood = { model = Instance.new("Model"), state = "roam" } :: any
+		local broodLife = life(calls, brood)
 		broodLife.respawnAfter = nil
 		local record = NpcDirector.spawn(brood, broodLife)
 		table.clear(calls)
@@ -219,14 +223,26 @@ return function(t)
 			return calls[#calls] == "removed"
 		end)
 		expect.equal(table.concat(calls, ", "), "knockedOut, untargetable, vanished, brain remove, remove, removed")
-		expect.equal(NpcDirector.inPlay(brood), false)
+		table.clear(calls)
+		NpcDirector.remove(brood) -- gone already: nothing more happens
+		expect.equal(#calls, 0)
 
-		local dismissed = { model = Instance.new("Model") } :: any
-		record = NpcDirector.spawn(dismissed, life(calls, { downFor = 0.05 }))
+		local dismissed = { model = Instance.new("Model"), state = "roam" } :: any
+		record = NpcDirector.spawn(dismissed, life(calls, dismissed, { downFor = 0.05 }))
 		table.clear(calls)
 		task.spawn(deaths[record], record)
 		NpcDirector.remove(dismissed) -- while it lies knocked out
 		task.wait(0.1)
 		expect.equal(table.concat(calls, ", "), "knockedOut, untargetable, brain remove, remove, removed")
+	end)
+
+	t.test("NpcDirector: a knockedOut hook that leaves the creature in play fails loudly", function()
+		local calls, deaths = director()
+		local npc = { model = Instance.new("Model"), state = "roam" } :: any
+		local record = NpcDirector.spawn(npc, life(calls, npc, { knockedOut = function() end }))
+		local ok, problem = pcall(deaths[record], record)
+		expect.equal(ok, false)
+		expect.truthy(string.find(tostring(problem), "not out of play", 1, true))
+		NpcDirector.remove(npc)
 	end)
 end

@@ -347,7 +347,7 @@ local function aimPounce(npc: Npc, targetRoot: BasePart, untilLand: number)
 	local aim = flat(targetRoot.Position + lead - position)
 	local reach = math.clamp(aim.Magnitude + kind.pounce.past, kind.pounce.min, kind.pounce.max)
 	local spot = position + (if aim.Magnitude > 1e-3 then aim.Unit else flat(npc.root.CFrame.LookVector).Unit) * reach
-	local landing = Vector3.new(spot.X, groundAt(spot, denCentre(npc.den).Y), spot.Z)
+	local landing = Vector3.new(spot.X, groundAt(spot, npc.home.centre.Y), spot.Z)
 	if npc.landing == nil or (npc.landing - landing).Magnitude > 0.25 then
 		npc.landing = landing
 		npc.model:SetAttribute("PounceTo", landing)
@@ -443,7 +443,7 @@ local function think(npc: Npc, now: number)
 		return
 	end
 	local kind = npc.kind
-	local _, targetRoot = services.Perception.look(npc)
+	local targetRoot = services.Perception.look(npc)
 	if targetRoot == nil then
 		if npc.mode == "flee" and now - npc.calmSince < CALM then
 			return
@@ -465,10 +465,6 @@ end
 
 -- Every frame -------------------------------------------------------------
 
-local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
-	services.Navigation.turn(npc, want, rate, dt)
-end
-
 local function frame(npc: Npc, now: number, dt: number)
 	local kind = npc.kind
 	local t = now - npc.stateAt
@@ -485,7 +481,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		-- where it is going)
 		local going = services.Navigation.heading(npc)
 		local facing = if going.Magnitude > 1e-3 then going elseif toTarget and npc.mode ~= "wander" then toTarget else Vector3.zero
-		turnToward(npc, facing, if npc.mode == "wander" then TURN_RATE else TURN_RATE * 1.5, dt)
+		services.Navigation.turn(npc, facing, if npc.mode == "wander" then TURN_RATE else TURN_RATE * 1.5, dt)
 		-- Going somewhere it is not facing: turn first, then go (at full
 		-- speed it slid sideways or backwards while it turned).
 		local lined = services.Navigation.lined(npc, going)
@@ -497,7 +493,7 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif npc.state == "bite" then
 		local b = kind.bite
 		if toTarget and t < b.turnUntil then
-			turnToward(npc, toTarget, TURN_RATE * 2, dt)
+			services.Navigation.turn(npc, toTarget, TURN_RATE * 2, dt)
 		end
 		if t >= b.hit and not npc.struck then
 			npc.struck = true
@@ -532,7 +528,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		end
 		local landing = npc.landing
 		if landing and t < p.turnUntil then
-			turnToward(npc, landing - npc.root.Position, TURN_RATE * 2, dt)
+			services.Navigation.turn(npc, landing - npc.root.Position, TURN_RATE * 2, dt)
 		end
 		if landing and t >= p.launch and t < p.land then
 			if not npc.push.Enabled then
@@ -551,14 +547,14 @@ local function frame(npc: Npc, now: number, dt: number)
 			npc.push.VectorVelocity = (npc.skid :: Vector3) * (1 - u) * (1 - u)
 			npc.push.Enabled = true
 			if targetRoot then
-				turnToward(npc, targetRoot.Position - npc.root.Position, SKID_TURN, dt)
+				services.Navigation.turn(npc, targetRoot.Position - npc.root.Position, SKID_TURN, dt)
 			end
 		elseif npc.push.Enabled then
 			npc.push.Enabled = false
 			npc.skid = nil
 			npc.root.AssemblyLinearVelocity = Vector3.new(0, npc.root.AssemblyLinearVelocity.Y, 0)
 		elseif t >= p.land and targetRoot then
-			turnToward(npc, targetRoot.Position - npc.root.Position, SKID_TURN * 0.6, dt)
+			services.Navigation.turn(npc, targetRoot.Position - npc.root.Position, SKID_TURN * 0.6, dt)
 		end
 		-- In flight: its jaws meeting a player (anywhere along their path
 		-- since the last frame) clamp onto their leg.
@@ -603,7 +599,7 @@ local function frame(npc: Npc, now: number, dt: number)
 			return
 		end
 		-- Hanging off their leg: it goes where they go.
-		local base = Canine.latchBase(root.CFrame, npc.latchSide, kind, groundAt(root.Position, denCentre(npc.den).Y))
+		local base = Canine.latchBase(root.CFrame, npc.latchSide, kind, groundAt(root.Position, npc.home.centre.Y))
 		npc.root.CFrame = base * CFrame.new(0, kind.rootY, 0)
 		if now >= npc.latchTick then
 			npc.latchTick = now + NpcStatus.cooldown(npc.model, kind.latch.tick)
@@ -638,7 +634,7 @@ end
 -- Spawning ----------------------------------------------------------------
 
 local function standAt(npc: Npc, point: Vector3)
-	local spot = Vector3.new(point.X, groundAt(point, denCentre(npc.den).Y) + npc.kind.rootY, point.Z)
+	local spot = Vector3.new(point.X, groundAt(point, npc.home.centre.Y) + npc.kind.rootY, point.Z)
 	local angle = roll:NextNumber(0, 2 * math.pi)
 	npc.model:PivotTo(CFrame.lookAt(spot, spot + Vector3.new(math.cos(angle), 0, math.sin(angle))))
 	NpcTurn.snap(npc.root)

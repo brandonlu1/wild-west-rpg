@@ -12,10 +12,9 @@
 
 	  Groups.pack() -> Pack                a new, empty pack
 	  Groups.join(pack, member)
-	  Groups.leave(pack, member)
 	  Groups.othersBusy(pack, member, busy) -> boolean
 	      whether another member is busy(other) now (its turn to attack);
-	      a member knocked out or gone (state "down" or "gone") never is
+	      a member out of play (Brain.outOfPlay: knocked out or gone) never is
 
 	To build:
 	  [ ] Asleep: no one near; keep only the route, distance, cargo and guards left
@@ -24,14 +23,14 @@
 	  [ ] Caravans and holdups, stampedes and posses all use this
 ]]
 
+local Brain = require(script.Parent.Parent.Npc.Brain)
+
 local Groups = {}
 
 Groups.Needs = {}
 
 export type Member = { state: string }
 export type Pack = { members: { any } }
-
-local OUT_OF_PLAY = { down = true, gone = true }
 
 function Groups.pack(): Pack
 	return { members = {} }
@@ -42,16 +41,9 @@ function Groups.join(pack: Pack, member: Member)
 	table.insert(pack.members, member)
 end
 
-function Groups.leave(pack: Pack, member: Member)
-	local index = table.find(pack.members, member)
-	if index then
-		table.remove(pack.members, index)
-	end
-end
-
 function Groups.othersBusy(pack: Pack, member: Member, busy: (other: any) -> boolean): boolean
 	for _, other in pack.members do
-		if other ~= member and not OUT_OF_PLAY[other.state] and busy(other) then
+		if other ~= member and not Brain.outOfPlay(other.state) and busy(other) then
 			return true
 		end
 	end

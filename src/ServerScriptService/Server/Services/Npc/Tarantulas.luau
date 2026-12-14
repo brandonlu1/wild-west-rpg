@@ -136,8 +136,7 @@ type Npc = {
 }
 
 local services
-local nestCentre: Vector3 -- on the ground, set in start()
-local nest: Perception.Home -- set in start()
+local nest: Perception.Home -- its centre on the ground; set in start()
 local mind -- the Brain mind every tarantula thinks with; set in start()
 local folder: Folder
 local holes: { Hole } = {}
@@ -171,7 +170,7 @@ local function worldParams(): RaycastParams
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	return NpcGround.groundAt(point, nestCentre.Y, params or worldParams())
+	return NpcGround.groundAt(point, nest.centre.Y, params or worldParams())
 end
 
 local function onGround(point: Vector3): Vector3
@@ -179,7 +178,7 @@ local function onGround(point: Vector3): Vector3
 end
 
 local function inNest(point: Vector3, radius: number): Vector3
-	return (NpcGround.clampToCircle(point, nestCentre, radius)) -- the point only
+	return (NpcGround.clampToCircle(point, nest.centre, radius)) -- the point only
 end
 
 local function closestOnSegment(a: Vector3, b: Vector3, p: Vector3): Vector3
@@ -472,7 +471,7 @@ end
 local function thinkLurk(npc: Npc, now: number)
 	local kind = npc.kind
 	local hole = npc.hole
-	local _, targetRoot = services.Perception.look(npc, hole.position)
+	local targetRoot = services.Perception.look(npc, hole.position)
 	if targetRoot == nil then
 		services.Perception.healIfCalm(npc, now, CALM)
 		return
@@ -509,7 +508,7 @@ local function thinkOpen(npc: Npc, now: number)
 		goHome(npc, now)
 		return
 	end
-	local _, targetRoot = services.Perception.look(npc)
+	local targetRoot = services.Perception.look(npc)
 	local lost = (npc.openHealth - npc.record.health) / npc.record.maxHealth
 	if targetRoot == nil or now - npc.openSince > Tarantula.OPEN.max or lost >= Tarantula.OPEN.hurt then
 		goHome(npc, now)
@@ -731,7 +730,7 @@ end
 -- Spawning ----------------------------------------------------------------
 
 local function buildNest()
-	local centre = nestCentre
+	local centre = nest.centre
 	local params = worldParams()
 	local patch = Instance.new("Part")
 	patch.Name = "NestSand"
@@ -797,7 +796,7 @@ local function build(variant: string)
 		stateAt = now,
 		target = nil,
 		hole = first,
-		facing = flatUnit(first.position - nestCentre, Vector3.new(0, 0, -1)),
+		facing = flatUnit(first.position - nest.centre, Vector3.new(0, 0, -1)),
 		leap = nil,
 		launched = false,
 		landedAt = nil,
@@ -851,7 +850,7 @@ local function build(variant: string)
 		vanished = function()
 			setState(npc, "gone", clock())
 			local hole = holes[roll:NextInteger(1, #holes)]
-			npc.facing = flatUnit(hole.position - nestCentre, Vector3.new(0, 0, -1))
+			npc.facing = flatUnit(hole.position - nest.centre, Vector3.new(0, 0, -1))
 			hideIn(npc, hole)
 		end,
 		revived = function()
@@ -876,8 +875,7 @@ function Tarantulas.start()
 	folder.Name = "Tarantulas"
 	folder.Parent = Workspace
 
-	nestCentre = HomeGround.centre(HOME)
-	nest = { centre = nestCentre, radius = NEST_RADIUS, leash = LEASH, aggro = AGGRO }
+	nest = { centre = HomeGround.centre(HOME), radius = NEST_RADIUS, leash = LEASH, aggro = AGGRO }
 	mind = services.Brain.define("tarantula", { think = think, frame = frame, interrupt = interrupt })
 	buildNest()
 	build("Desert")

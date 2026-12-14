@@ -74,7 +74,7 @@ export type Mind = {
 -- Knocked out or between death and respawn: no thinking, no moving.
 local OUT_OF_PLAY = { down = true, gone = true }
 
-local minds: { Mind } = {}
+local mindNames: { [string]: true } = {}
 
 local function clock(): number
 	return Workspace:GetServerTimeNow()
@@ -88,33 +88,36 @@ local function thinkInterval(npcType: string): number
 	return 1 / row.thinkRate
 end
 
-local function runBody(mind: Mind, npc: Body, now: number, dt: number)
-	local definition = mind.definition
-	local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
-	if landed then
-		definition.interrupt(npc, now)
-	end
-	if not stunned then
-		if now >= npc.nextThink then
-			npc.nextThink = now + mind.thinkEvery[npc]
-			definition.think(npc, now)
-		end
-		definition.frame(npc, now, dt)
-	end
-	NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
+-- A state in which a creature is out of play (knocked out, or gone until it respawns).
+function Brain.outOfPlay(state: string): boolean
+	return OUT_OF_PLAY[state] == true
 end
 
 local function stepMind(mind: Mind, dt: number)
 	local now = clock()
 	local definition = mind.definition
+	local think, frame, interrupt = definition.think, definition.frame, definition.interrupt
+	local thinkEvery = mind.thinkEvery
 	if definition.before then
 		definition.before(now, dt)
 	end
 	for _, npc in mind.bodies do
-		if OUT_OF_PLAY[npc.state] or npc.model.Parent == nil or mind.thinkEvery[npc] == nil then
-			continue
+		local interval = thinkEvery[npc]
+		if interval == nil or OUT_OF_PLAY[npc.state] or npc.model.Parent == nil then
+			continue -- removed this frame, out of play, or its model taken away
 		end
-		runBody(mind, npc, now, dt)
+		local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
+		if landed then
+			interrupt(npc, now)
+		end
+		if not stunned then
+			if now >= npc.nextThink then
+				npc.nextThink = now + interval
+				think(npc, now)
+			end
+			frame(npc, now, dt)
+		end
+		NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
 	end
 	if definition.after then
 		definition.after(now, dt)
@@ -122,11 +125,9 @@ local function stepMind(mind: Mind, dt: number)
 end
 
 function Brain.define(name: string, definition: Definition): Mind
-	for _, mind in minds do
-		assert(mind.name ~= name, `Brain: a mind named '{name}' is defined twice`)
-	end
+	assert(not mindNames[name], `Brain: a mind named '{name}' is defined twice`)
+	mindNames[name] = true
 	local mind: Mind = { name = name, definition = definition, bodies = {}, thinkEvery = {} }
-	table.insert(minds, mind)
 	RunService.Heartbeat:Connect(function(dt)
 		stepMind(mind, dt)
 	end)

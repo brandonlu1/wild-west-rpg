@@ -221,7 +221,7 @@ local function think(npc: Npc, now: number)
 		return
 	end
 	local kind = npc.kind
-	local _, targetRoot = services.Perception.look(npc)
+	local targetRoot = services.Perception.look(npc)
 	npc.model:SetAttribute("Alert", targetRoot ~= nil)
 	local position = npc.root.Position
 
@@ -274,10 +274,6 @@ end
 
 -- Every frame -------------------------------------------------------------
 
-local function turnToward(npc: Npc, want: Vector3?, rate: number, dt: number)
-	services.Navigation.turn(npc, want, rate, dt)
-end
-
 local function frame(npc: Npc, now: number, dt: number)
 	local kind = npc.kind
 	local t = now - npc.stateAt
@@ -291,7 +287,7 @@ local function frame(npc: Npc, now: number, dt: number)
 		-- target if it has one.
 		local going = services.Navigation.heading(npc)
 		-- (a big snake turns slower: the Giant's raised head swept round too fast)
-		turnToward(npc, if going.Magnitude > 1e-3 then going else toTarget, TURN_RATE / math.sqrt(kind.scale), dt)
+		services.Navigation.turn(npc, if going.Magnitude > 1e-3 then going else toTarget, TURN_RATE / math.sqrt(kind.scale), dt)
 		-- Turn first, then go: setting off at full speed toward a spot
 		-- behind it, it slid sideways while it turned and the Giant's raised
 		-- head whipped round at 14 studs/s (user 2026-12-02: "the head
@@ -304,7 +300,7 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif npc.state == "bite" then
 		local b = kind.bite
 		if toTarget and t < b.turnUntil then
-			turnToward(npc, toTarget, TURN_FAST, dt)
+			services.Navigation.turn(npc, toTarget, TURN_FAST, dt)
 		end
 		if t >= b.hit and not npc.struck then
 			npc.struck = true
@@ -318,7 +314,7 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif npc.state == "lunge" then
 		local l = kind.lunge
 		if t < l.turnUntil and toTarget then
-			turnToward(npc, toTarget, TURN_FAST, dt)
+			services.Navigation.turn(npc, toTarget, TURN_FAST, dt)
 		end
 		-- The strike: the snake stays where it is and its body shoots out
 		-- along the strip. The head is fast, so its path since the last
@@ -340,7 +336,7 @@ local function frame(npc: Npc, now: number, dt: number)
 	elseif npc.state == "spit" then
 		local sp = kind.spit
 		if t < sp.turnUntil and targetRoot and toTarget then
-			turnToward(npc, toTarget, TURN_FAST, dt)
+			services.Navigation.turn(npc, toTarget, TURN_FAST, dt)
 			aimSpit(npc, targetRoot)
 		end
 		local at = npc.spitTo

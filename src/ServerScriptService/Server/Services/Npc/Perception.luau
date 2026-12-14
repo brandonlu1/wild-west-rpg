@@ -8,9 +8,9 @@
 
 	What a creature notices, from its home (npc.home, a Home):
 
-	  Perception.look(npc, from?) -> (Player?, BasePart?)
-	      The player it chases now, stored in npc.target, and their living
-	      root: the nearest within home.aggro of `from` (default its root)
+	  Perception.look(npc, from?) -> BasePart?
+	      Stores the player it chases now in npc.target and returns their
+	      living root (nil: nobody): the nearest within home.aggro of `from` (default its root)
 	      and inside home.leash of home.centre; the current one counts as
 	      closer, so a near tie doesn't flip the chase (Shared.Util.NpcTargets).
 	  Perception.healIfCalm(npc, now, calmFor)
@@ -49,7 +49,7 @@ type Npc = {
 
 local services
 
-function Perception.look(npc: Npc, from: Vector3?): (Player?, BasePart?)
+function Perception.look(npc: Npc, from: Vector3?): BasePart?
 	local home = npc.home
 	local target = NpcTargets.nearest({
 		from = from or npc.root.Position,
@@ -59,7 +59,7 @@ function Perception.look(npc: Npc, from: Vector3?): (Player?, BasePart?)
 		aggro = home.aggro,
 	})
 	npc.target = target
-	return target, if target then NpcTargets.livingRoot(target) else nil
+	return if target then NpcTargets.livingRoot(target) else nil
 end
 
 function Perception.healIfCalm(npc: Npc, now: number, calmFor: number)

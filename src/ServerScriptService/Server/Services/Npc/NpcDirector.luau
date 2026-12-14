@@ -23,7 +23,6 @@
 	      A creature taken out (NpcDirector.remove) part-way stops there.
 	  NpcDirector.remove(npc)       out of play for good: record, hitboxes, model, mind;
 	                                then life.removed() (optional), for the service's own lists
-	  NpcDirector.inPlay(npc)       spawned and not removed
 	  NpcDirector.activeCount()     how many NPCs are awake now (ServerHealth's ActiveNpcs sample).
 	                                Every NPC is awake until the wake and sleep radii exist, so
 	                                today it counts every living Entities record.
@@ -36,6 +35,8 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
+
+local Brain = require(script.Parent.Brain)
 
 local NpcDirector = {}
 
@@ -58,20 +59,27 @@ export type Life = {
 }
 
 -- What NpcDirector reads and writes on a creature.
-type Npc = { model: Model, record: any }
+type Npc = { model: Model, record: any, state: string }
 
 local services
 -- Every creature in play, with its life.
 local spawned: { [any]: Life } = {}
 
+-- Brain skips a creature only in an out-of-play state, so a hook that forgets to set one fails here.
+local function assertOutOfPlay(npc: Npc, hook: string)
+	assert(Brain.outOfPlay(npc.state), `NpcDirector: after {hook} the creature is '{npc.state}', not out of play`)
+end
+
 local function runLife(npc: Npc, life: Life, record: any)
 	life.knockedOut()
+	assertOutOfPlay(npc, "knockedOut")
 	services.Entities.setTargetable(record, false)
 	task.wait(life.downFor)
 	if spawned[npc] == nil then
 		return
 	end
 	life.vanished()
+	assertOutOfPlay(npc, "vanished")
 	if life.respawnAfter == nil then
 		NpcDirector.remove(npc)
 		return
@@ -107,10 +115,6 @@ function NpcDirector.spawn(npc: Npc, life: Life): any
 	spawned[npc] = life
 	services.Brain.add(life.mind, npc, life.type)
 	return record
-end
-
-function NpcDirector.inPlay(npc: Npc): boolean
-	return spawned[npc] ~= nil
 end
 
 function NpcDirector.remove(npc: Npc)

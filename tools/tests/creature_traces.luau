@@ -12,7 +12,7 @@
 	Exit code 0 when every trace matches. Only `--update` when the behaviour
 	change is meant (a mismatch shows the first differing frame).
 
-	Real modules: the creature services, the Npc/Groups shells, Scheduler and
+	Real modules: the creature services, the shared creature system, Scheduler and
 	Entities. Stand-ins (each call goes in the trace): DamageChain,
 	StatusEffects, PlayerHitboxes and Shared/Net. Any other service a creature
 	needs fails loudly here: add a stand-in or load it real.

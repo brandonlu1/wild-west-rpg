@@ -144,8 +144,7 @@ type Flight = {
 }
 
 local services
-local denCentre: Vector3 -- on the ground, set in start()
-local den: Perception.Home -- set in start()
+local den: Perception.Home -- its centre on the ground; set in start()
 local mind -- the Brain mind every scorpion thinks with; set in start()
 local folder: Folder
 local rockFolder: Folder
@@ -174,15 +173,15 @@ local function worldParams(): RaycastParams
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	return NpcGround.groundAt(point, denCentre.Y, params or worldParams())
+	return NpcGround.groundAt(point, den.centre.Y, params or worldParams())
 end
 
 local function inDen(point: Vector3, radius: number): (Vector3, boolean)
-	return NpcGround.clampToCircle(point, denCentre, radius)
+	return NpcGround.clampToCircle(point, den.centre, radius)
 end
 
 local function randomDenSpot(radius: number): Vector3
-	return NpcGround.randomInCircle(denCentre, radius, roll)
+	return NpcGround.randomInCircle(den.centre, radius, roll)
 end
 
 local function setState(npc: Npc, state: string, now: number)
@@ -567,7 +566,7 @@ local function think(npc: Npc, now: number)
 	if npc.state ~= "roam" then
 		return
 	end
-	local _, targetRoot = services.Perception.look(npc)
+	local targetRoot = services.Perception.look(npc)
 	if targetRoot == nil then
 		wander(npc, now)
 		return
@@ -708,7 +707,7 @@ end
 local function standAt(npc: Npc, point: Vector3)
 	local height = groundAt(point) + npc.kind.rootY
 	local spot = Vector3.new(point.X, height, point.Z)
-	local towards = flat(denCentre - spot)
+	local towards = flat(den.centre - spot)
 	local look = if towards.Magnitude > 1 then spot + towards else spot + Vector3.new(0, 0, -1)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
 	NpcTurn.snap(npc.root)
@@ -812,7 +811,7 @@ end
 
 -- The den floor: a patch of sand, so it can be found.
 local function buildDen()
-	local centre = denCentre
+	local centre = den.centre
 	local patch = Instance.new("Part")
 	patch.Name = "DenSand"
 	patch.Shape = Enum.PartType.Cylinder
@@ -839,8 +838,7 @@ function Scorpions.start()
 	rockFolder.Name = "ScorpionBoulders"
 	rockFolder.Parent = Workspace
 
-	denCentre = HomeGround.centre(HOME)
-	den = { centre = denCentre, radius = DEN_RADIUS, leash = LEASH, aggro = AGGRO }
+	den = { centre = HomeGround.centre(HOME), radius = DEN_RADIUS, leash = LEASH, aggro = AGGRO }
 	mind = services.Brain.define("scorpion", {
 		think = think,
 		frame = frame,
