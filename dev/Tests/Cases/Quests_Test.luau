@@ -15,6 +15,9 @@ return function(t)
 	local Townsfolk = require(Shared.Tables.Townsfolk)
 	local Vendors = require(Shared.Tables.Vendors)
 	local Screens = require(Shared.Screens)
+	local Eagles = require(Shared.Tables.Eagles)
+	local Places = require(Shared.Tables.Places)
+	local Story = require(Shared.Tables.Story)
 	local expect = t.expect
 
 	local HOUR, DAY = 3600, 86400
@@ -333,6 +336,15 @@ return function(t)
 		expect.falsy(M.fillBaselines(data, w.get()))
 	end)
 
+	local PRICES = {
+		xp = function()
+			return 40
+		end,
+		eagles = function()
+			return 15
+		end,
+	}
+
 	t.test("the tracker and the Quests tab", function()
 		local data = M.new()
 		local w = world(data)
@@ -342,18 +354,95 @@ return function(t)
 		expect.equal(M.tracker(data, w.get()).line, "Hide 1/3")
 		w.bag.Hide = 3
 		expect.equal(M.tracker(data, w.get()).line, "Bring them")
-		finishAt(data, w, "Slow", MONDAY_NOON)
-		data.done.Hides = { n = 1, last = MONDAY_NOON + HOUR }
-		local journal = M.journal(data, w.get(), function()
-			return 40
-		end, MONDAY_NOON + 2 * HOUR)
-		expect.equal(#journal.quests, 1)
-		expect.equal(journal.quests[1].quest, "Hides")
-		expect.equal(journal.dailyDone, 1)
-		expect.equal(journal.quests[1].reward, "$10")
-		expect.equal(M.rewardText({ xp = "x", dollars = 5, items = { { key = "GoldPan", count = 2 } } }, function()
-			return 40
-		end), "40 XP · $5 · 2 Gold Pan")
+		M.take(data, "Story", w.get(), MONDAY_NOON)
+		local view = M.view(data, w.get(), PRICES, MONDAY_NOON + HOUR)
+		expect.equal(#view.story, 1)
+		expect.equal(#view.jobs, 1)
+		expect.equal(view.jobs[1].quest, "Hides")
+		expect.truthy(view.jobs[1].ready)
+		expect.truthy(view.jobs[1].tracked)
+		expect.truthy(view.jobs[1].canAbandon)
+		expect.falsy(view.story[1].canAbandon)
+		expect.deepEqual(view.jobs[1].goals, { { label = "Hide", have = 3, need = 3 } })
+		expect.deepEqual(view.jobs[1].rewards, { { icon = "coin", text = "$10" } })
+		expect.equal(view.resetAt, M.nextReset(MONDAY_NOON + HOUR))
+		expect.deepEqual(M.rewardList({ xp = "x", eagles = "y", dollars = 5, items = { { key = "GoldPan", count = 2 } } }, PRICES), {
+			{ icon = "bolt", text = "40 XP" },
+			{ icon = "eagle", text = "15 Eagles" },
+			{ icon = "coin", text = "$5" },
+			{ icon = "tool", text = "2 Gold Pan" },
+		})
+	end)
+
+	-- Daily jobs and the job board ------------------------------------------------------
+
+	local TOWN = Model.make({
+		Den = { name = "Den", kind = "Daily job", about = "", daily = true, autoStart = true, turnIn = "tab", turnInText = "Claim it", checklist = { C.kills({ "Rattlesnake" }, 2) }, repeats = "daily", rewards = { eagles = "dailyJob" } },
+		Hunt = { name = "Hunt", kind = "Bounty", about = "", board = { tag = "BOUNTY", order = 1, wanted = true }, turnIn = "board", turnInText = "Collect", checklist = { C.kills({ "Gunslinger" }, 2) }, repeats = "weekly", rewards = { dollars = 9 } },
+		Deep = { name = "Deep", kind = "Side", about = "", board = { tag = "JOB", order = 2 }, turnIn = "board", turnInText = "Collect", requires = { C.level(12) }, tease = true, checklist = {}, rewards = {} },
+		Secret = { name = "Secret", kind = "Side", about = "", board = { tag = "JOB", order = 3 }, turnIn = "board", turnInText = "Collect", requires = { C.level(50) }, checklist = {}, rewards = {} },
+	}, 8)
+
+	t.test("daily jobs arrive untracked and start afresh each day", function()
+		local data = TOWN.new()
+		local w = world(data)
+		expect.deepEqual(TOWN.autoStarts(data, w.get(), MONDAY_NOON), { "Den" })
+		TOWN.take(data, "Den", w.get(), MONDAY_NOON)
+		expect.equal(#data.tracked, 0)
+		TOWN.track(data, "Den")
+		expect.falsy(TOWN.expireDailies(data, MONDAY_NOON + HOUR))
+		expect.truthy(TOWN.expireDailies(data, MONDAY_NOON + DAY))
+		expect.equal(data.taken.Den, nil)
+		expect.equal(#data.tracked, 0)
+	end)
+
+	t.test("today's cards go from open to ready to claimed", function()
+		local data = TOWN.new()
+		local w = world(data)
+		TOWN.take(data, "Den", w.get(), MONDAY_NOON)
+		local function card()
+			return TOWN.view(data, w.get(), PRICES, MONDAY_NOON).daily[1]
+		end
+		expect.equal(card().status, "open")
+		expect.falsy(card().canAbandon)
+		w.tallies.Rattlesnake = 2
+		expect.equal(card().status, "ready")
+		TOWN.finish(data, "Den", MONDAY_NOON)
+		expect.equal(card().status, "claimed")
+		expect.equal(card().goals[1].have, 2)
+		expect.equal(TOWN.view(data, w.get(), PRICES, MONDAY_NOON).dailyDone, 1)
+		expect.equal(#TOWN.view(data, w.get(), PRICES, MONDAY_NOON).jobs, 0)
+	end)
+
+	t.test("the board shows each job's state, in order", function()
+		local data = TOWN.new()
+		local w = world(data)
+		local function board()
+			return TOWN.board(data, w.get(), PRICES, MONDAY_NOON)
+		end
+		local posters = board()
+		expect.equal(#posters, 2) -- Secret isn't teased
+		expect.equal(posters[1].quest, "Hunt")
+		expect.equal(posters[1].status, "open")
+		expect.truthy(posters[1].wanted)
+		expect.equal(posters[2].status, "locked")
+		expect.equal(posters[2].lock, "Level 12")
+		TOWN.take(data, "Hunt", w.get(), MONDAY_NOON)
+		expect.equal(board()[1].status, "taken")
+		w.tallies.Gunslinger = 2
+		expect.equal(board()[1].status, "collect")
+		TOWN.finish(data, "Hunt", MONDAY_NOON)
+		expect.equal(board()[1].status, "done")
+		expect.equal(board()[1].goals[1].have, board()[1].goals[1].need)
+		expect.equal((TOWN.finished(data)), 1)
+	end)
+
+	t.test("chapters show what is done, under way, next and ahead", function()
+		local data = M.new()
+		data.done.Story = { n = 1, last = 0 }
+		data.taken.Grind = { at = 0, baseline = {} }
+		expect.deepEqual(M.chapters(data, { { quest = "Story" }, { quest = "Grind" }, {}, {} }), { "done", "now", "ahead", "ahead" })
+		expect.deepEqual(M.chapters(M.new(), { {}, {} }), { "next", "ahead" })
 	end)
 
 	t.test("repair keeps history and drops the unknown", function()
@@ -405,14 +494,28 @@ return function(t)
 			eachCondition(quest.requires, check)
 			eachCondition(quest.checklist, check)
 			for _, npc in { quest.giver, quest.turnIn } do
-				if npc and Townsfolk.looks[npc] == nil then
+				local atBoardOrTab = npc == QuestTable.BOARD or npc == QuestTable.TAB
+				if npc and not atBoardOrTab and Townsfolk.looks[npc] == nil then
 					error(`{id}: unknown townsperson {npc}`)
 				end
 			end
 			if quest.turnIn and not quest.turnInText then
 				error(`{id}: a hand-in needs turnInText`)
 			end
+			if quest.where and Places.byId[quest.where] == nil then
+				error(`{id}: unknown place {quest.where}`)
+			end
+			if (quest.board ~= nil) ~= (quest.turnIn == QuestTable.BOARD) then
+				error(`{id}: board quests, and only they, are collected at the board`)
+			end
+			local dailyRules = quest.autoStart == true and quest.repeats == "daily" and quest.turnIn == QuestTable.TAB
+			if (quest.daily and not dailyRules) or (not quest.daily and quest.turnIn == QuestTable.TAB) then
+				error(`{id}: daily jobs, and only they, arrive by themselves and are claimed in the tab`)
+			end
 			local rewards = quest.rewards
+			if rewards.eagles and Eagles.earnings[rewards.eagles] == nil then
+				error(`{id}: unknown Eagles source {rewards.eagles}`)
+			end
 			if rewards.xp and Experience.sources[rewards.xp] == nil then
 				error(`{id}: unknown XP source {rewards.xp}`)
 			end
@@ -527,8 +630,27 @@ return function(t)
 		end
 	end)
 
+	t.test("there are three daily jobs and six posters, and chapters name real quests", function()
+		local daily, board = 0, {}
+		for _, quest in QUESTS do
+			if quest.daily then
+				daily += 1
+			end
+			if quest.board then
+				expect.equal(board[quest.board.order], nil)
+				board[quest.board.order] = true
+			end
+		end
+		expect.equal(daily, 3)
+		expect.equal(#board, 6)
+		expect.equal(#Story.chapters, 12)
+		for _, chapter in Story.chapters do
+			expect.truthy(chapter.quest == nil or QUESTS[chapter.quest] ~= nil)
+		end
+	end)
+
 	t.test("the screens it feeds exist", function()
-		for _, intent in { "Quests.Open", "Quests.Track", "Quests.Untrack" } do
+		for _, intent in { "Quests.Open", "Quests.Track", "Quests.Untrack", "Quests.Abandon", "Quests.Claim", "Quests.ClaimFeat", "JobBoard.Take", "JobBoard.GiveUp", "JobBoard.Collect" } do
 			local info = Screens.intent(intent)
 			expect.truthy(info ~= nil and not info.clientOnly)
 		end

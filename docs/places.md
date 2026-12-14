@@ -69,7 +69,9 @@ it merges.
 places in map order (undiscovered ones stay off the list) and the pinned
 place's id (absent when nothing is pinned). It pushes again after a find or a
 change. Region, live events and fast travel aren't built: the page doesn't
-show them, and `Map.FastTravel` answers "No backend yet".
+show them, and `Map.FastTravel` answers "No backend yet". Other pages open
+the map on a place with `MapController.showPlace(id)`; an unfound place only
+gets a toast.
 
 - A player pins one place at a time, and only one they have found
   (`Map.Waypoint`); `Map.ClearWaypoint` unpins it.

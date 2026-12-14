@@ -87,22 +87,35 @@ return {
 	}),
 	Make.tab({
 		id = "Quests",
-		doc = "p9: story, tall tales, faction chains, daily jobs, bounties as wanted posters; track up to 3 (Satchel or J; p9 calls it the Journal). p4: three daily jobs at full XP",
+		doc = "p9: story, daily jobs, bounties as wanted posters; track up to 3 (Satchel or J; p9 calls it the Journal). p4: three daily jobs at full XP. Drawn by QuestController",
 		blocks = {
 			stat("tracked", "Tracked (up to 3)"),
 			stat("dailyDone", "Daily jobs done (of 3)"),
-			list("quests", "Quests", { "kind", "name", "step", "reward" }, {
+			list("story", "Story", { "name", "line" }, {
 				act("Quests.Track", "Track", { quest = S }),
 				act("Quests.Untrack", "Untrack", { quest = S }),
 			}),
-			note("Kinds: story, tall tale, faction chain, Brand trial, relic gun, bounty, daily job, weekly contract, legend hunt, treasure map."),
+			list("jobs", "My quests", { "name", "line" }, { act("Quests.Abandon", "Abandon", { quest = S }) }),
+			list("daily", "Daily jobs", { "name", "line", "status" }, { act("Quests.Claim", "Claim", { quest = S }) }),
+			list("feats", "Achievements", { "name", "ask" }, { act("Quests.ClaimFeat", "Claim", { feat = S }) }),
 		},
 		sample = {
 			tracked = 1,
-			dailyDone = 1,
-			quests = {
-				{ quest = "Act1Q3", kind = "Story", name = "Act 1, quest 3", step = "Find the wanted man", reward = "300 XP, $40" },
-				{ quest = "DailyBronco", kind = "Daily job", name = "Break a bronco", step = "Stay on for 8 seconds", reward = "20 kills' XP, 15 Eagles" },
+			maxTracked = 3,
+			dailyDone = 0,
+			resetAt = 0,
+			chapters = { "next", "ahead" },
+			story = {
+				{ quest = "SundownGang", name = "The Sundown Gang", about = "Thin them out.", where = "SundownCamp", repeats = "Once", line = "Gunslinger 3/5", ready = false, tracked = true, canAbandon = false, goals = { { label = "Gunslinger", have = 3, need = 5 } }, rewards = { { icon = "coin", text = "$60" } } },
+			},
+			jobs = {
+				{ quest = "Stingers", name = "Stingers on the Flats", about = "The freight road runs through them.", where = "ScorpionFlats", repeats = "Weekly", line = "Scorpion 0/6", ready = false, tracked = false, canAbandon = true, goals = { { label = "Scorpion", have = 0, need = 6 } }, rewards = { { icon = "coin", text = "$40" } } },
+			},
+			daily = {
+				{ quest = "RattlerDen", name = "Clear a Rattlesnake Den", about = "The den has filled up again.", where = "RattlesnakeRim", repeats = "Daily", line = "Rattlesnake 5/8", status = "open", ready = false, tracked = false, canAbandon = false, goals = { { label = "Rattlesnake", have = 5, need = 8 } }, rewards = { { icon = "eagle", text = "15 Eagles" } } },
+			},
+			feats = {
+				{ feat = "Level", name = "Making a Name", ask = "Reach level 5", category = "progress", icon = "bolt", have = 3, need = 5, tier = 1, tiers = 5, claimed = 0, prize = "$50", claimable = false, complete = false },
 			},
 		},
 	}),

@@ -36,7 +36,7 @@ change a system, update its doc in the same commit.
 | [docs/robux.md](docs/robux.md) | Game passes, developer products and receipts |
 | [docs/eagles.md](docs/eagles.md) | Eagles (earned and bought), the packs, the Eagle shop and XP boosts |
 | [docs/loot.md](docs/loot.md) | What creatures drop |
-| [docs/quests.md](docs/quests.md) | Quest checklists, kill tallies, story facts |
+| [docs/quests.md](docs/quests.md) | Quest checklists, the job board, daily jobs, achievements, kill tallies, story facts |
 | [docs/worn-gear.md](docs/worn-gear.md) | Gear and looks shown on the player's own avatar |
 | [docs/quality-tier.md](docs/quality-tier.md) | Low, medium and high tiers by device memory |
 | [docs/townsfolk.md](docs/townsfolk.md) | R6 town NPCs, their bodies and spots |
@@ -63,7 +63,7 @@ change a system, update its doc in the same commit.
 | A shot is fired | WeaponController, EffectsHud, BrandController | FireRequest, Results | WeaponService, HitCheck, DamageChain, Projectiles, BrandService |
 | Trading and auctions | TradeWindow, AuctionHouse, InventoryController (Satchel) | TradeRequests, MarketRequests, InventoryRequests, Inventory | TradeService, TradeRules, Inventory, TradeLog, MarketService; Cloud: EscrowStore, ListingsStore |
 | Money, shops and vendors (see [Money and vendors](docs/money-and-vendors.md), [Eagles](docs/eagles.md)) | the Money chip (Hud), counter screens, the Store tab (ScreenController) | UiIntents, UiPush | Wallet, Vendors, Eagles, EagleShop (Services/Economy), Stables (Services/Mounts), XpBoosts (Services/Progression); rules in Shared/Economy |
-| Quests (see [Quests](docs/quests.md)) | the HUD's tracked quest (Hud), the Quests tab | UiIntents, UiPush | Quests, KillTallies, StoryFacts (Services/Quests); rules in Shared/Quests |
+| Quests (see [Quests](docs/quests.md)) | the HUD's tracked quest (Hud), the Quests tab and job board (QuestController) | UiIntents, UiPush | Quests, JobBoard, Achievements, KillTallies, StoryFacts (Services/Quests); rules in Shared/Quests |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, ServerHealth (server samples for analytics), Saves, CrossServer, ArtService (effect meshes), AttributeWatch (characters under Roblox's 64 synced attributes), Policy (Roblox's paid-item rules per player); Cloud: PlayerStore |
 | Experience, levels and Renown (design p4; see [Experience and levels](docs/experience.md)) | Hud (the level line) | UiPush | Progression/Experience; kill credit in Entities |
 | Places, discovery and waypoints (design p3, p4, p9; see [Places](docs/places.md)) | the Map tab (ScreenController), the compass (Hud) | UiIntents, UiPush | Progression/Discovery, Progression/Map; places in Tables/Places |

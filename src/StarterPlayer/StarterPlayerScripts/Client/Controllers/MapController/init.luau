@@ -12,6 +12,8 @@
 	The server sends the found places and the pinned place's id; distances,
 	headings and "you are here" are worked out on this device from the
 	character, only while the page is up.
+
+	  MapController.showPlace(id)  opens the Map tab on that place, if found
 ]]
 
 local Players = game:GetService("Players")
@@ -33,6 +35,7 @@ MapController.Needs = { "ScreenController" }
 local REFRESH_SECONDS = 0.25 -- how often distances are written again
 
 local controllers: any
+local wanted: string? = nil -- a place another page asked to see, until the map has its data
 
 -- The player's (x, z) and compass bearing; nil while there's no character.
 local function standing(): (number?, number?, number)
@@ -119,6 +122,26 @@ local function build()
 		ticking = RunService.PreRender:Connect(frame)
 	end
 
+	-- Picks the asked-for place once the found places are known.
+	local function showWanted()
+		local id = wanted
+		if id == nil or state == nil then
+			return
+		end
+		wanted = nil
+		for _, place in state.places do
+			if place.id == id then
+				selected = place
+				chart.centre(MapView.fraction(place.x, place.z))
+				return
+			end
+		end
+		local place = Places.byId[id]
+		if place then
+			controllers.ScreenController.toast("You haven't found that place yet.", "bad")
+		end
+	end
+
 	page = controllers.ScreenController.claimPage("Map", {
 		show = function(data: any, isSample: boolean)
 			if ticking == nil then
@@ -132,6 +155,7 @@ local function build()
 				end
 				state = read
 			end
+			showWanted()
 			redraw()
 		end,
 		hide = function()
@@ -166,6 +190,11 @@ local function build()
 		end,
 		clear = clearWaypoint,
 	})
+end
+
+function MapController.showPlace(id: string)
+	wanted = id
+	controllers.ScreenController.toggleSatchel("Map")
 end
 
 function MapController.init(registry)

@@ -12,7 +12,8 @@
 	  done     quest id -> { n, last }        times finished and when last
 	  tracked  quest ids on the HUD and starred in the Quests tab, newest first; a quest
 	           taken or tracked goes on top and pushes the oldest past MAX_TRACKED off,
-	           so a new story quest always reaches the HUD
+	           so a new story quest always reaches the HUD (daily jobs, which arrive by
+	           themselves, don't)
 
 	The life of a quest: status says where it stands; take; the checklist ticks
 	as the player plays; plan re-checks it and lists the items to hand over;
@@ -40,6 +41,24 @@ export type Taken = { at: number, baseline: { [string]: number } }
 export type Done = { n: number, last: number }
 export type Data = { taken: { [string]: Taken }, done: { [string]: Done }, tracked: { string } }
 export type Offer = { quest: string, locked: boolean, reasons: { C.Condition } }
+export type Goal = { label: string, have: number, need: number }
+export type Reward = { icon: string, text: string }
+-- What a reward source is worth to this player right now.
+export type Prices = { xp: (source: string) -> number, eagles: (source: string) -> number }
+export type Row = {
+	quest: string,
+	name: string,
+	about: string,
+	where: string?,
+	icon: string?,
+	repeats: string,
+	goals: { Goal },
+	rewards: { Reward },
+	line: string,
+	ready: boolean,
+	tracked: boolean,
+	canAbandon: boolean,
+}
 type Plan = { takes: { { key: string, count: number } } }
 
 local MAX_TRACKED = 3 -- design p9: the tracker holds 3
@@ -57,6 +76,7 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 	local autoStartIds: { string } = {}
 	local byGiver: { [string]: { string } } = {}
 	local dailyIds: { string } = {}
+	local boardIds: { string } = {}
 	for id, quest in quests do
 		killTargetsOf[id] = C.killTargets(quest.checklist)
 		for _, target in killTargetsOf[id] do
@@ -71,11 +91,18 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 			byGiver[quest.giver] = byGiver[quest.giver] or {}
 			table.insert(byGiver[quest.giver], id)
 		end
-		if quest.repeats == "daily" then
+		if quest.daily then
 			table.insert(dailyIds, id)
+		end
+		if quest.board then
+			table.insert(boardIds, id)
 		end
 	end
 	table.sort(autoStartIds)
+	table.sort(dailyIds)
+	table.sort(boardIds, function(a, b)
+		return (quests[a].board :: any).order < (quests[b].board :: any).order
+	end)
 	for _, ids in byGiver do
 		table.sort(ids)
 	end
@@ -222,7 +249,9 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 			baseline[target] = tally
 		end
 		data.taken[id] = { at = now, baseline = baseline }
-		trackNewest(data, id)
+		if not quests[id].daily then
+			trackNewest(data, id)
+		end
 		return true, nil
 	end
 
@@ -257,6 +286,20 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 		end
 		trackNewest(data, id)
 		return true, nil
+	end
+
+	-- Drops daily jobs left over from an earlier day, so today's start afresh.
+	function M.expireDailies(data: Data, now: number): boolean
+		local expired = false
+		for _, id in dailyIds do
+			local taken = data.taken[id]
+			if taken and period(taken.at, "daily") < period(now, "daily") then
+				data.taken[id] = nil
+				M.untrack(data, id)
+				expired = true
+			end
+		end
+		return expired
 	end
 
 	-- Handing in ------------------------------------------------------------------
@@ -372,25 +415,73 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 		return { title = quest.name, line = M.line(data, id, ctx) }
 	end
 
-	-- "380 XP · $60 · Gold Pan"; xpFor prices an Experience source at the player's level.
-	function M.rewardText(rewards: Rewards, xpFor: (string) -> number): string
-		local parts = {}
+	-- "380 XP", "15 Eagles", "$60", item names: what a completion pays.
+	function M.rewardList(rewards: Rewards, prices: Prices): { Reward }
+		local out = {}
 		if rewards.xp then
-			table.insert(parts, `{xpFor(rewards.xp)} XP`)
+			table.insert(out, { icon = "bolt", text = `{prices.xp(rewards.xp)} XP` })
+		end
+		if rewards.eagles then
+			table.insert(out, { icon = "eagle", text = `{prices.eagles(rewards.eagles)} Eagles` })
 		end
 		if rewards.dollars then
-			table.insert(parts, `${rewards.dollars}`)
+			table.insert(out, { icon = "coin", text = `${rewards.dollars}` })
 		end
 		for _, item in rewards.items or {} do
 			local def = Items[item.key]
 			local name = if def then def.name else item.key
-			table.insert(parts, if item.count > 1 then `{item.count} {name}` else name)
+			table.insert(out, { icon = "tool", text = if item.count > 1 then `{item.count} {name}` else name })
 		end
-		return table.concat(parts, " · ")
+		return out
 	end
 
-	-- The Quests tab: tracked quests first (newest first), then the rest by name.
-	function M.journal(data: Data, ctx: C.Context, xpFor: (string) -> number, now: number): { [string]: any }
+	-- The checklist one line per goal; a quest not taken yet counts from nothing.
+	function M.goals(data: Data, id: string, ctx: C.Context): { Goal }
+		local taken = data.taken[id]
+		local out = {}
+		for _, cond in quests[id].checklist do
+			local have, need = C.check(cond, ctx, if taken then taken.baseline else nil)
+			table.insert(out, {
+				label = C.label(cond, questName),
+				have = if taken then math.min(have, need) else 0,
+				need = need,
+			})
+		end
+		return out
+	end
+
+	local function repeatWords(quest: Quest): string
+		local repeats = quest.repeats
+		if repeats == "daily" then
+			return "Daily"
+		elseif repeats == "weekly" then
+			return "Weekly"
+		elseif repeats == "always" then
+			return "Any time"
+		end
+		return if repeats == nil then "Once" else "Now and then"
+	end
+
+	local function row(data: Data, id: string, ctx: C.Context, prices: Prices): Row
+		local quest = quests[id]
+		return {
+			quest = id,
+			name = quest.name,
+			about = quest.about,
+			where = quest.where,
+			icon = quest.icon,
+			repeats = repeatWords(quest),
+			goals = M.goals(data, id, ctx),
+			rewards = M.rewardList(quest.rewards, prices),
+			line = M.line(data, id, ctx),
+			ready = quest.turnIn ~= nil and checklistHolds(data, id, ctx),
+			tracked = table.find(data.tracked, id) ~= nil,
+			canAbandon = data.taken[id] ~= nil and quest.kind ~= "Story" and not quest.daily,
+		}
+	end
+
+	-- Taken quests: tracked first (newest first), then the rest by name.
+	local function takenInOrder(data: Data): { string }
 		local ids = table.clone(data.tracked)
 		local rest = {}
 		for id in data.taken do
@@ -402,26 +493,108 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 			return quests[a].name < quests[b].name
 		end)
 		table.move(rest, 1, #rest, #ids + 1, ids)
-		local rows = {}
-		for _, id in ids do
-			local quest = quests[id]
-			table.insert(rows, {
-				quest = id,
-				kind = quest.kind,
-				name = quest.name,
-				step = M.line(data, id, ctx),
-				reward = M.rewardText(quest.rewards, xpFor),
-				tracked = table.find(data.tracked, id) ~= nil,
-			})
+		return ids
+	end
+
+	-- A paid quest is no longer taken, so its goals would otherwise read as not started.
+	local function showMet(goals: { Goal })
+		for _, goal in goals do
+			goal.have = goal.need
 		end
-		local dailyDone = 0
-		for _, id in dailyIds do
-			local done = data.done[id]
-			if done and period(done.last, "daily") == period(now, "daily") then
-				dailyDone += 1
+	end
+
+	-- The Quests tab: story quests and jobs under way, and today's daily jobs.
+	function M.view(data: Data, ctx: C.Context, prices: Prices, now: number): { [string]: any }
+		local story, jobs = {}, {}
+		for _, id in takenInOrder(data) do
+			if not quests[id].daily then
+				table.insert(if quests[id].kind == "Story" then story else jobs, row(data, id, ctx, prices))
 			end
 		end
-		return { tracked = #data.tracked, dailyDone = dailyDone, quests = rows }
+		local daily, dailyDone = {}, 0
+		for _, id in dailyIds do
+			local status = M.status(data, id, ctx, now)
+			if status == "taken" or status == "ready" or status == "cooldown" then
+				local card = row(data, id, ctx, prices) :: any
+				card.status = if status == "cooldown" then "claimed" elseif status == "ready" then "ready" else "open"
+				if status == "cooldown" then
+					dailyDone += 1
+					showMet(card.goals)
+				end
+				table.insert(daily, card)
+			end
+		end
+		return {
+			tracked = #data.tracked,
+			maxTracked = MAX_TRACKED,
+			story = story,
+			jobs = jobs,
+			daily = daily,
+			dailyDone = dailyDone,
+			resetAt = M.nextReset(now),
+		}
+	end
+
+	-- The job board's posters, in board order. Statuses: "open", "taken",
+	-- "collect", "locked" (with lock, the first reason) and "done" (until it repeats).
+	function M.board(data: Data, ctx: C.Context, prices: Prices, now: number): { any }
+		local out = {}
+		for _, id in boardIds do
+			local quest = quests[id]
+			local status = M.status(data, id, ctx, now)
+			if status == "waiting" or status == "retired" or (status == "locked" and not quest.tease) then
+				continue
+			end
+			local poster = row(data, id, ctx, prices) :: any
+			local board = quest.board :: any
+			poster.tag = board.tag
+			poster.wanted = board.wanted == true
+			if status == "available" or status == "full" then
+				poster.status = "open"
+			elseif status == "ready" then
+				poster.status = "collect"
+			elseif status == "taken" then
+				poster.status = "taken"
+			elseif status == "locked" then
+				poster.status = "locked"
+				local reason = M.reasons(id, ctx)[1]
+				poster.lock = if reason then C.label(reason, questName) else ""
+			else
+				poster.status = "done"
+				showMet(poster.goals)
+			end
+			table.insert(out, poster)
+		end
+		return out
+	end
+
+	-- How many finished quests came off the board, and how many were story quests.
+	function M.finished(data: Data): (number, number)
+		local jobs, story = 0, 0
+		for id, done in data.done do
+			local quest = quests[id]
+			if quest and quest.board then
+				jobs += done.n
+			elseif quest and quest.kind == "Story" then
+				story += 1
+			end
+		end
+		return jobs, story
+	end
+
+	-- Where each story chapter stands: "done", "now", "next" (the first not done) or "ahead".
+	function M.chapters(data: Data, chapters: { { quest: string? } }): { string }
+		local out, found = {}, false
+		for i, chapter in chapters do
+			local id = chapter.quest
+			if id and data.done[id] then
+				out[i] = "done"
+			else
+				out[i] = if id and data.taken[id] then "now" elseif found then "ahead" else "next"
+				found = true
+			end
+		end
+		return out
 	end
 
 	-- Loading ------------------------------------------------------------------------------

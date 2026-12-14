@@ -110,9 +110,10 @@ ScreenController draws the Satchel hub as the glass menu shell
   M go straight to Skills, Quests and Map; Q and E (LB and RB, the arrow
   keys) move along the tabs.
 - The close button, the gamepad's B or opening Roblox's menu close it.
-- The Inventory tab is InventoryController's page and the Map tab is
-  MapController's ([places](places.md)); every other tab draws its placeholder
-  in the glass look.
+- The Inventory tab is InventoryController's page, the Map tab MapController's
+  ([places](places.md)) and the Quests tab QuestController's
+  ([quests](quests.md)); every other tab draws its placeholder in the glass
+  look.
 - While it is open, a sinking InputContext takes the game's keys (so Q and E
   change tabs instead of casting), a full-screen catcher under the window
   takes stray clicks and frees the mouse, and the camera gets a BlurEffect
@@ -207,8 +208,9 @@ are unique, and lists have rows.
 Already built, so not placeholders:
 - the HUD (Controllers/Hud) and the hud bits it claims, and the phone pad
 - the crosshair, boss bars, damage numbers and enemy health bars
-- the menu shell, its inventory page and its Map page
-- the trade stations' screens (StationScreens, through `ScreenController.claimScreen`)
+- the menu shell and its Inventory, Map and Quests pages
+- the trade stations' screens (StationScreens) and the job board
+  (QuestController), both through `ScreenController.claimScreen`
 
 To add a surface, add a Spec to the right part with `Make.screen{...}` (or
 `hud`, `tab`, `popup`, `moment`, `world`) and run the test. A real
@@ -217,4 +219,5 @@ controller calls `ScreenController.claimScreen(id, { root, show, hide })`
 and draws it; `ScreenController.dismiss(id)` closes it as the X would. A
 Satchel tab is claimed with `ScreenController.claimPage(id, { show, hide })`,
 which returns a frame in the shell's content area to build into (1504x700
-design px on PC, 720x240 on phones).
+design px on PC, 720x240 on phones). A screen opened from a spot in the
+world takes its scrim, gamepad B and walk-off close from `Ui/WorldModal`.

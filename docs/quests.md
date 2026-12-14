@@ -1,6 +1,7 @@
 # Quests
 
-Built 2026-12-06 to the user's checklist design. Not played yet.
+Built 2026-12-06 to the user's checklist design; the Quests tab, job board,
+daily jobs, achievements and story tab added 2026-12-14. Not played yet.
 
 A quest is a **checklist checked live** against what is true for the player
 right now, never a saved progress bar. The save (section `quests`) keeps only
@@ -13,7 +14,11 @@ times, when last) and what is tracked (at most 3, newest on the HUD).
 | Quests | `Shared/Tables/Quests` | every quest as data: requires, checklist, repeats, rewards |
 | Facts | `Shared/Tables/Facts` | every story fact, declared once; one marked `milestone` pays 50 Eagles once ([eagles](eagles.md)) |
 | Model | `Shared/Quests/Model` | the rules (tests: `dev/Tests/Cases/Quests_Test`) |
-| Quests | `Server/Services/Quests/Quests` | taking, hand-in, rewards, the tracker and Quests tab |
+| Quests | `Server/Services/Quests/Quests` | taking, hand-in, claiming, rewards, the tracker and Quests tab |
+| JobBoard | `Server/Services/Quests/JobBoard` | the board on Station Square and its buttons |
+| Achievements | `Server/Services/Quests/Achievements` | claims (save section `achievements`); goals in `Shared/Tables/Achievements`, rules in `Shared/Quests/Achievements` |
+| Story | `Shared/Tables/Story` | Act 1's twelve chapters as the Story tab lists them |
+| The pages | `Client/Controllers/QuestController` | the Quests tab (`LogView`, `DailyView`, `FeatsView`) and the board (`BoardScreen`) |
 | KillTallies | `Server/Services/Quests/KillTallies` | kills by creature per player (section `tallies`), loot's damage share |
 | StoryFacts | `Server/Services/Quests/StoryFacts` | story facts per player (section `facts`) |
 
@@ -47,3 +52,39 @@ WolfHunt = {
   repeatable quest paying more than buying its inputs costs.
 - **Missions** (instanced story chapters) aren't here: the Missions place will
   set a story fact when one is finished.
+
+## The Quests tab
+
+| View | What it shows |
+| --- | --- |
+| Story | story quests under way, then the act's chapters: done, under way, next or locked |
+| My quests | board jobs and other side quests taken: track, show on map, abandon |
+| Daily | the three daily jobs, claimed here |
+| Achievements | lifetime goals in tiers, claimed here |
+
+`Quests` sends one `Quests` payload: `Model.view`, `chapters`, and whatever
+another service adds with `Quests.extendView` (Achievements adds `feats`).
+A chapter with no `quest` in `Tables/Story` reads "Not in the game yet".
+Show on map opens the Map tab at the quest's `where`, a place id.
+
+## The job board
+
+A quest with `board = { tag, order, wanted? }` and `turnIn = "board"` is a
+poster: taken at the board, listed under My quests, paid at the board. The
+prompt opens the `JobBoard` screen; every button re-checks that the player
+opened it and still stands in reach. The board is built from parts by the
+service (`SPOT`), so nothing in the place file holds it.
+
+## Daily jobs
+
+A quest with `daily = true`, `turnIn = "tab"`: it takes itself, is claimed on
+the Daily view, can't be abandoned, and lapses at the reset, so yesterday's
+progress isn't kept. It pays XP and Eagles ([eagles](eagles.md)). All three
+are the same every day; there is no pool to draw from yet.
+
+## Achievements
+
+Every counter reads something the game already saves (level, finished jobs
+and story quests, kill tallies, places found), so there is nothing extra to
+track. Tiers are claimed one at a time and pay dollars or a title. Titles
+are saved; nothing shows them over heads yet.

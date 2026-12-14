@@ -37,7 +37,7 @@ are 0 until the owner creates the products.
 | --- | --- | --- |
 | Level-ups | 20 a level, to level 30 (580 in all) | now, through `Experience.onLevelChanged` |
 | Story milestones | 50 each | now: a fact marked `milestone` in `Tables/Facts` (Act1Finished so far) |
-| Daily jobs | 15 | `Eagles.earn(player, "dailyJob")` once that system exists |
+| Daily jobs | 15 each, three a day | now: claiming one on the Quests tab ([quests](quests.md#daily-jobs)) |
 | Weekly bounty | 150 | `"weeklyBounty"` |
 | Legend hunts | 25 | `"legendHunt"` |
 | Mining caches | 5 to 25 | `"miningCache", amount` |

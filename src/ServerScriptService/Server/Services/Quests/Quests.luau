@@ -5,8 +5,8 @@
 
 	Architecture: NPCs and quests.
 	Flow: KillTallies, Inventory, StoryFacts, Stables, levels -> Quests ->
-	Experience, Wallet, Inventory, StoryFacts (rewards); Quests -> UiBridge
-	(the HUD's TrackedQuest, the Quests tab tab)
+	Experience, Eagles, Wallet, Inventory, StoryFacts (rewards); Quests ->
+	UiBridge (the HUD's TrackedQuest, the Quests tab)
 
 	A quest is a checklist checked live (the user's design, 2026-12-06): the
 	data is Tables.Quests, the rules Shared.Quests.Model and .Conditions, and
@@ -14,8 +14,9 @@
 	it was taken, what is done and what is tracked.
 
 	One re-check per player per frame does everything: quests marked
-	autoStart take themselves, kill baselines are filled in, and quests with
-	no hand-in complete the moment their checklist holds. It runs after
+	autoStart take themselves (daily jobs left from yesterday are dropped
+	first), kill baselines are filled in, and quests with no hand-in complete
+	the moment their checklist holds. It runs after
 	anything the checklist reads changes (the bag, a kill of a creature some
 	quest counts, a story fact, the stable, the level), never in the middle of
 	a hand-in. The HUD's tracked quest and the Quests tab are sent only when what
@@ -33,17 +34,25 @@
 	  Quests.take(player, id)        -> ok, error?
 	  Quests.abandon(player, id)     -> ok, error?   story quests can't be dropped
 	  Quests.turnIn(player, npc)     -> ids handed in to that townsperson
+	  Quests.claim(player, id, at)   -> ok, error?   one quest handed in at Quests.BOARD or .TAB
+	  Quests.board(player)           the job board's posters, nil until loaded
+	  Quests.finished(player)        -> jobs, story quests finished; nil until loaded
+	  Quests.extendView(key, fn(player))  another service's part of the Quests tab's data
+	  Quests.refresh(player)         send the tab again if it changed
+	  Quests.onChanged(fn(player))   after the player's quests or their progress change
 	  Quests.offers(player, npc)     -> { { quest, locked, reasons } } what they offer now
 	  Quests.onCompleted(fn(player, id))  every finished quest, after its rewards
 
 	Intents (Shared/Screens/Satchel): Quests.Open, Quests.Track { quest },
-	Quests.Untrack { quest }.
+	Quests.Untrack { quest }, Quests.Abandon { quest }, Quests.Claim { quest }
+	(daily jobs).
 
 	To build:
 	  [ ] Talk prompts on the townsfolk that use turnIn and offers (dialogue task)
 	  [ ] Missions: the Missions place sets a story fact when one is finished
 ]]
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -51,18 +60,23 @@ local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 local Conditions = require(ReplicatedStorage.Shared.Quests.Conditions)
 local Levels = require(ReplicatedStorage.Shared.Progression.Levels)
 local Model = require(ReplicatedStorage.Shared.Quests.Model)
+local EaglesTable = require(ReplicatedStorage.Shared.Tables.Eagles)
+local QuestTable = require(ReplicatedStorage.Shared.Tables.Quests)
+local Story = require(ReplicatedStorage.Shared.Tables.Story)
 
 local Quests = {}
 
-Quests.Needs = { "Saves", "UiBridge", "Inventory", "Wallet", "Experience", "Stables", "KillTallies", "StoryFacts" }
+Quests.Needs = { "Saves", "UiBridge", "Inventory", "Wallet", "Eagles", "Experience", "Stables", "KillTallies", "StoryFacts" }
 
 local SECTION = "quests"
 
 local services -- every other service, by name (set in init)
 local completedListeners: { (Player, string) -> () } = {}
+local changeListeners: { (Player) -> () } = {}
+local viewParts: { [string]: (Player) -> any } = {}
 local books: { [Player]: Model.Data } = {} -- the save's own table, edited in place
 local lastTracker: { [Player]: string } = {}
-local lastJournal: { [Player]: string } = {}
+local lastView: { [Player]: string } = {}
 
 local function levelOf(player: Player): number
 	return services.Experience.level(player) or 1
@@ -109,6 +123,27 @@ local function oncePerFrame(fn: (Player) -> ()): (Player) -> ()
 	end
 end
 
+local function pricesFor(player: Player): Model.Prices
+	local level = levelOf(player)
+	return {
+		xp = function(source)
+			return Levels.forSource(level, source)
+		end,
+		eagles = function(source)
+			return EaglesTable.earnings[source].eagles or 0
+		end,
+	}
+end
+
+local function viewOf(player: Player, book: Model.Data, ctx: Conditions.Context): { [string]: any }
+	local view = Model.view(book, ctx, pricesFor(player), os.time())
+	view.chapters = Model.chapters(book, Story.chapters)
+	for key, part in viewParts do
+		view[key] = part(player)
+	end
+	return view
+end
+
 -- Sends the tracked quest and the Quests tab, each only if it changed.
 local pushSoon = oncePerFrame(function(player)
 	local book = books[player]
@@ -122,18 +157,14 @@ local pushSoon = oncePerFrame(function(player)
 		lastTracker[player] = trackerKey
 		services.UiBridge.set(player, "TrackedQuest", tracker)
 	end
-	local level = levelOf(player)
-	local journal = Model.journal(book, ctx, function(source)
-		return Levels.forSource(level, source)
-	end, os.time())
-	local parts = { tostring(journal.tracked), tostring(journal.dailyDone) }
-	for _, row in journal.quests do
-		table.insert(parts, `{row.quest}|{row.step}|{row.reward}|{row.tracked}`)
+	local view = viewOf(player, book, ctx)
+	local viewKey = HttpService:JSONEncode(view)
+	if lastView[player] ~= viewKey then
+		lastView[player] = viewKey
+		services.UiBridge.set(player, "Quests", view)
 	end
-	local journalKey = table.concat(parts, "\n")
-	if lastJournal[player] ~= journalKey then
-		lastJournal[player] = journalKey
-		services.UiBridge.set(player, "Quests", journal)
+	for _, fn in changeListeners do
+		task.spawn(fn, player)
 	end
 end)
 
@@ -157,6 +188,12 @@ local function pay(player: Player, id: string, rewards: Model.Rewards, why: stri
 		local ok, err = services.Wallet.pay(player, rewards.dollars, why)
 		if not ok then
 			warn(`[Quests] {player.Name} got no dollars for {id}: {err}`)
+		end
+	end
+	if rewards.eagles then
+		local ok, err = services.Eagles.earn(player, rewards.eagles)
+		if not ok then
+			warn(`[Quests] {player.Name} got no Eagles for {id}: {err}`)
 		end
 	end
 	for _, item in rewards.items or {} do
@@ -227,7 +264,8 @@ local function settle(player: Player)
 	end
 	local ctx = contextFor(player, book)
 	local now = os.time()
-	local dirty = Model.fillBaselines(book, ctx)
+	local dirty = Model.expireDailies(book, now)
+	dirty = Model.fillBaselines(book, ctx) or dirty
 	for _, id in Model.autoStarts(book, ctx, now) do
 		dirty = Model.take(book, id, ctx, now) or dirty
 	end
@@ -298,6 +336,51 @@ function Quests.turnIn(player: Player, npc: string): { string }
 	return handed
 end
 
+-- Hands in one quest where it is collected: the job board, or the Quests tab.
+function Quests.claim(player: Player, id: string, at: string): (boolean, string?)
+	local book = books[player]
+	if book == nil then
+		return false, "Still loading your save."
+	end
+	local quest = Model.get(id)
+	if quest == nil or quest.turnIn ~= at then
+		return false, "You can't collect that here."
+	end
+	if Model.plan(book, id, contextFor(player, book)) == nil then
+		return false, "Not finished yet."
+	end
+	if not handIn(player, book, id) then
+		return false, "No room for the reward. Clear space in your bag."
+	end
+	return true, nil
+end
+
+function Quests.board(player: Player): { any }?
+	local book = books[player]
+	return if book then Model.board(book, contextFor(player, book), pricesFor(player), os.time()) else nil
+end
+
+function Quests.finished(player: Player): (number?, number?)
+	local book = books[player]
+	if book == nil then
+		return nil, nil
+	end
+	return Model.finished(book)
+end
+
+function Quests.extendView(key: string, part: (Player) -> any)
+	assert(viewParts[key] == nil, `Quests: '{key}' is added twice`)
+	viewParts[key] = part
+end
+
+function Quests.refresh(player: Player)
+	pushSoon(player)
+end
+
+function Quests.onChanged(fn: (Player) -> ())
+	table.insert(changeListeners, fn)
+end
+
 function Quests.offers(player: Player, npc: string): { Model.Offer }
 	local book = books[player]
 	return if book then Model.offers(book, npc, contextFor(player, book), os.time()) else {}
@@ -343,7 +426,7 @@ function Quests.start()
 		if books[player] == nil then
 			return false, "not loaded"
 		end
-		lastJournal[player] = nil -- send it even if unchanged
+		lastView[player] = nil -- send it even if unchanged
 		pushSoon(player)
 		return true
 	end)
@@ -353,11 +436,17 @@ function Quests.start()
 	UiBridge.on("Quests.Untrack", function(player, payload)
 		return edit(player, Model.untrack, payload.quest)
 	end)
+	UiBridge.on("Quests.Abandon", function(player, payload)
+		return edit(player, Model.abandon, payload.quest)
+	end)
+	UiBridge.on("Quests.Claim", function(player, payload)
+		return Quests.claim(player, payload.quest, QuestTable.TAB)
+	end)
 
 	Players.PlayerRemoving:Connect(function(player)
 		books[player] = nil
 		lastTracker[player] = nil
-		lastJournal[player] = nil
+		lastView[player] = nil
 	end)
 end
 

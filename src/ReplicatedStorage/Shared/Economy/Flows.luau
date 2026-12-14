@@ -6,7 +6,7 @@
 	EagleShop) and the reader (EconomyLog) agree.
 
 	  Flows.KILL, Flows.REFUND, Flows.LEVEL_UP           plain reasons
-	  Flows.quest(id), .buy(what), .sell(key)            reasons naming what they're for
+	  Flows.quest(id), .achievement(id), .buy(what), .sell(key)   reasons naming what they're for
 	  Flows.pack(key), .story(fact), .earn(source)       Eagles' reasons
 	  Flows.describe(why, delta, currency) -> Event?     nil for a zero change;
 	                                                     currency DOLLARS or EAGLES
@@ -15,6 +15,7 @@
 	  kill            Gameplay           Kill
 	  levelup         Gameplay           LevelUp (Eagles for a level)
 	  quest:<id>      Quest              the quest id
+	  achievement:<id> Gameplay          the achievement id
 	  story:<fact>    Quest              the story milestone's fact (Eagles)
 	  earn:<source>   Gameplay           a Tables.Eagles.earnings source (Eagles)
 	  pack:<key>      IAP                the Eagle pack (or Starter Pack) bought with Robux
@@ -38,6 +39,10 @@ Flows.LEVEL_UP = "levelup"
 
 function Flows.quest(id: string): string
 	return `quest:{id}`
+end
+
+function Flows.achievement(id: string): string
+	return `achievement:{id}`
 end
 
 function Flows.buy(what: string): string
@@ -75,6 +80,7 @@ local PLAIN = { -- whole reasons: transaction type, sku
 }
 local PREFIXED = { -- "<prefix>:<sku>" reasons: transaction type
 	quest = "Quest",
+	achievement = "Gameplay",
 	story = "Quest",
 	earn = "Gameplay",
 	pack = "IAP",

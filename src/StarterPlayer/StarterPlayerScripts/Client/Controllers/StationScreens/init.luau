@@ -26,19 +26,16 @@
 	      in ScreenController's gamepad navigation (its To build list)
 ]]
 
-local GuiService = game:GetService("GuiService")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
-local Movement = require(ReplicatedStorage.Shared.Movement)
 local ProfessionsTable = require(ReplicatedStorage.Shared.Tables.Professions)
 local Screens = require(ReplicatedStorage.Shared.Screens)
 local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 local TradeLayouts = require(ReplicatedStorage.Shared.Screens.TradeLayouts)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
+local WorldModal = require(script:FindFirstAncestor("Client").Ui.WorldModal)
 local Details = require(script.Details)
 local Draw = require(script.Draw)
 local Glyphs = require(script.Glyphs)
@@ -66,9 +63,6 @@ local BADGE_SIZE = 44
 local BADGE_RING = 3
 local XP_HEIGHT = 10
 local BAR_INSET = 3 -- the fill inside the track, as Surfaces.bar has it
-local INPUT_WAIT = 30 -- seconds to wait for the server-built movement inputs
-local SCRIM = Color3.fromRGB(26, 17, 10)
-local SCRIM_SEE_THROUGH = 0.55
 
 type Tab = "work" | "skills"
 type Open = { id: string, trade: string, data: any, tab: Tab, selected: string? }
@@ -84,14 +78,11 @@ type Built = {
 }
 
 local controllers: any
-local localPlayer = Players.LocalPlayer
 local tradeOfScreen: { [string]: string } = {}
-local scrimGui: ScreenGui
 local root: Frame
 local open: Open? = nil
 local built: Built? = nil
-local closeContext: InputContext? = nil
-local walkOff: RBXScriptConnection? = nil
+local modal: WorldModal.Modal
 
 local function dismiss()
 	if open then
@@ -410,25 +401,6 @@ end
 
 -- Open and close ------------------------------------------------------------------------
 
-local function watchWalkOff()
-	if walkOff then
-		walkOff:Disconnect()
-	end
-	walkOff = RunService.Heartbeat:Connect(function()
-		local state = open
-		if state == nil or typeof(state.data.station) ~= "Vector3" then
-			return
-		end
-		local character = localPlayer.Character
-		local body = character and character:FindFirstChild("HumanoidRootPart")
-		local gone = body == nil or not body:IsA("BasePart")
-		-- the server's own reach, so the screen never outlives the server's yes
-		if gone or ((body :: BasePart).Position - state.data.station).Magnitude > ProfessionsTable.STATION_REACH then
-			dismiss()
-		end
-	end)
-end
-
 local function show(id: string, data: any)
 	local state = open
 	if state and state.id == id then
@@ -437,12 +409,9 @@ local function show(id: string, data: any)
 		local trade = tradeOfScreen[id]
 		local points = tonumber(data.points) or 0
 		open = { id = id, trade = trade, data = data, tab = if isBench(trade) and points == 0 then "work" else "skills", selected = nil }
-		scrimGui.Enabled = true
 		root.Visible = true
-		if closeContext then
-			closeContext.Enabled = true
-		end
-		watchWalkOff()
+		local spot = if typeof(data.station) == "Vector3" then data.station else nil
+		modal.open(spot, ProfessionsTable.STATION_REACH)
 	end
 	redraw()
 end
@@ -453,40 +422,8 @@ local function hide(id: string)
 	end
 	open = nil
 	clear()
-	scrimGui.Enabled = false
+	modal.close()
 	root.Visible = false
-	if closeContext then
-		closeContext.Enabled = false
-	end
-	if walkOff then
-		walkOff:Disconnect()
-		walkOff = nil
-	end
-end
-
--- Gamepad B closes, in a context above the movement inputs that sinks B so it doesn't roll.
-local function bindClose()
-	local roll = Movement.Inputs.waitFor(localPlayer, "Roll", INPUT_WAIT)
-	local play = roll and roll.Parent
-	if play == nil or not play:IsA("InputContext") then
-		warn("StationScreens: no movement inputs; gamepad B won't close a station")
-		return
-	end
-	local context = Instance.new("InputContext")
-	context.Name = "StationScreen"
-	context.Priority = play.Priority + 1
-	context.Sink = true
-	context.Enabled = open ~= nil
-	local action = Instance.new("InputAction")
-	action.Name = "Close"
-	action.Type = Enum.InputActionType.Bool
-	action.Parent = context
-	local binding = Instance.new("InputBinding")
-	binding.KeyCode = Enum.KeyCode.ButtonB
-	binding.Parent = action
-	action.Pressed:Connect(dismiss)
-	context.Parent = play.Parent
-	closeContext = context
 end
 
 function StationScreens.init(registry)
@@ -514,34 +451,15 @@ function StationScreens.init(registry)
 	root.Visible = false
 	root.Parent = host
 
-	-- the scrim covers the whole screen just under the screen layer and catches taps meant for the world
-	scrimGui = Instance.new("ScreenGui")
-	scrimGui.Name = "StationScrim"
-	scrimGui.ResetOnSpawn = false
-	scrimGui.DisplayOrder = host.DisplayOrder - 1
-	scrimGui.ScreenInsets = Enum.ScreenInsets.None
-	scrimGui.Enabled = false
-	local scrim = Instance.new("TextButton")
-	scrim.Name = "Scrim"
-	scrim.Text = ""
-	scrim.AutoButtonColor = false
-	scrim.Size = UDim2.fromScale(1, 1)
-	scrim.BackgroundColor3 = SCRIM
-	scrim.BackgroundTransparency = SCRIM_SEE_THROUGH
-	scrim.BorderSizePixel = 0
-	scrim.Selectable = false
-	scrim.Parent = scrimGui
+	modal = WorldModal.new(host, "StationScreen", dismiss)
 end
 
 function StationScreens.start()
-	scrimGui.Parent = localPlayer:WaitForChild("PlayerGui")
 	root:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
 		if open and built and built.size ~= root.AbsoluteSize then
 			redraw()
 		end
 	end)
-	GuiService.MenuOpened:Connect(dismiss)
-	task.spawn(bindClose)
 end
 
 return StationScreens

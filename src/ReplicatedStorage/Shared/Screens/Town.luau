@@ -292,26 +292,6 @@ return {
 		},
 	}),
 	Make.screen({
-		id = "JobBoard",
-		title = "Job board",
-		doc = "p8 Train Station: the telegraph window for daily jobs; p4: three a day at full XP; p6: Job Board Refresh, resets at midnight in the game",
-		blocks = {
-			stat("done", "Done today (of 3)"),
-			list("jobs", "Today's jobs", { "name", "reward" }, { act("JobBoard.Take", "Take", { job = S }) }),
-			list("weekly", "Weekly contracts", { "name", "progress", "reward" }),
-		},
-		actions = { act("JobBoard.Refresh", "New jobs (25 Eagles)", nil, "Refresh the board for 25 Eagles? The daily XP cap stays the same.") },
-		sample = {
-			done = 1,
-			jobs = {
-				{ job = "Bronco", name = "Break a bronco", reward = "20 kills' XP, 15 Eagles" },
-				{ job = "Telegram", name = "Run a telegram", reward = "20 kills' XP, 15 Eagles" },
-				{ job = "SnakeDen", name = "Clear a rattlesnake den", reward = "20 kills' XP, 15 Eagles" },
-			},
-			weekly = { { name = "Bring in 5 bounties", progress = "2/5", reward = "100 Eagles" } },
-		},
-	}),
-	Make.screen({
 		id = "Train",
 		title = "Train tickets",
 		doc = "p8: tickets and fast travel on the timetable; p3: ride along, or pay to skip the trip; the Boot Hill spur runs at midnight only (update 1)",
@@ -645,6 +625,28 @@ return {
 		doc = "p4 (after launch): turn ore, starsteel and parts into gear upgrades; p5: only special starsteel rounds are crafted",
 		blocks = { list("recipes", "Recipes", { "name", "needs", "makes" }, { act("Crafting.Make", "Make", { recipe = S }) }) },
 		sample = { recipes = { { recipe = "StarsteelRounds", name = "Starsteel rounds", needs = "1 shard, 5 silver ore", makes = "12 rounds" } } },
+	}),
+	Make.screen({
+		id = "JobBoard",
+		title = "Job board",
+		doc = "p6: the town's bounty and job board; jobs are taken and paid here. Drawn by QuestController",
+		blocks = {
+			stat("mine", "Your jobs"),
+			list("jobs", "Posted", { "tag", "name", "status" }, {
+				act("JobBoard.Take", "Take the job", { quest = S }),
+				act("JobBoard.GiveUp", "Give it up", { quest = S }),
+				act("JobBoard.Collect", "Collect pay", { quest = S }),
+			}),
+		},
+		closeIntent = "JobBoard.Close",
+		sample = {
+			mine = 0,
+			reach = 16,
+			jobs = {
+				{ quest = "Rattlebarrel", tag = "MOST WANTED", wanted = true, name = "Old Rattlebarrel", about = "Two pack mules this week.", repeats = "Weekly", status = "open", goals = { { label = "Rattlebarrel", have = 0, need = 1 } }, rewards = { { icon = "coin", text = "$150" } } },
+				{ quest = "Stingers", tag = "JOB", wanted = false, name = "Stingers on the Flats", about = "The freight road runs through them.", repeats = "Weekly", status = "taken", goals = { { label = "Scorpion", have = 2, need = 6 } }, rewards = { { icon = "coin", text = "$40" } } },
+			},
+		},
 	}),
 	-- The trade stations (Server Stations; drawn by StationScreens, laid out in TradeLayouts).
 	station("ClaimBoard", "Claim board", "Mining", "Trade Screens Mock: Mining's tree as a mine shaft; points spend only here", {
