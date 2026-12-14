@@ -29,7 +29,11 @@
 	      nothing (it waits in overflow and moves in when there is room); a
 	      grant overflow can't hold (Model.OVERFLOW_MOST) is refused whole,
 	      "overflow full"
-	  Inventory.take(player, key, count, why)    -> ok, error?   bag only, never locked; all or nothing
+	  Inventory.take(player, key, count, why)    -> ok, error?, records?   bag only, never
+	      locked; all or nothing; records: what left, for giveBack
+	  Inventory.giveBack(player, records, why)   -> ok, error?   puts back what take or
+	      removeFromBag just returned, its source kept (a sale or hand-in that couldn't
+	      finish)
 	  Inventory.countOf(player, key)             -> number (anywhere: bag, worn, vault)
 	  Inventory.bagCount(player, key)            -> copies take can take (in the bag, unlocked), 0 until loaded
 	  Inventory.canExchange(player, takes, gives, why) -> ok, error?   whether taking every
@@ -393,17 +397,30 @@ function Inventory.grant(player: Player, key: string, count: number, why: string
 	return result, nil
 end
 
-function Inventory.take(player: Player, key: string, count: number, why: string)
+function Inventory.take(player: Player, key: string, count: number, why: string): (boolean, string?, { Model.Loose }?)
 	local state = states[player]
 	if state == nil then
-		return false, "not loaded"
+		return false, "not loaded", nil
 	end
-	local ok, err = Model.takeKey(state.data, key, count)
+	local ok, err, taken = Model.takeKey(state.data, key, count)
 	if ok then
 		log("-", key, count, userTag(player), "void:" .. why, why)
 		changed(player, false)
 	end
-	return ok, err
+	return ok, err, taken
+end
+
+function Inventory.giveBack(player: Player, records: { Model.Loose }, why: string): (boolean, string?)
+	local state = states[player]
+	if state == nil then
+		return false, "not loaded"
+	end
+	Model.giveBack(state.data, records, newId)
+	for _, record in records do
+		log(record.id :: string, record.key, record.count, "void:" .. why, userTag(player), why)
+	end
+	changed(player, false)
+	return true, nil
 end
 
 function Inventory.countOf(player: Player, key: string): number

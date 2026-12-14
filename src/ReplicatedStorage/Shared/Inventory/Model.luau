@@ -463,14 +463,16 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	end
 
 	-- Takes `count` of `key` from the bag (quests, crafting, selling). Worn,
-	-- vaulted and locked items are never taken. Smallest stacks go first. All or nothing.
-	function M.takeKey(data: Data, key: string, count: number)
+	-- vaulted and locked items are never taken. Smallest stacks go first. All or
+	-- nothing. The third result lists what left each stack, for M.giveBack.
+	function M.takeKey(data: Data, key: string, count: number): (boolean, string?, { Loose }?)
 		if not isCount(count) then
-			return false, "bad count"
+			return false, "bad count", nil
 		end
 		if M.bagCount(data, key) < count then
-			return false, "not enough"
+			return false, "not enough", nil
 		end
+		local taken: { Loose } = {}
 		local stacks = usable(data, key)
 		table.sort(stacks, function(a, b)
 			return data.items[a].count < data.items[b].count
@@ -481,10 +483,41 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 				break
 			end
 			local take = math.min(left, data.items[id].count)
-			M.remove(data, id, take)
+			table.insert(taken, (M.remove(data, id, take)) :: Loose)
 			left -= take
 		end
-		return true, nil
+		return true, nil, taken
+	end
+
+	-- Returns what was just taken out of this bag (a sale or hand-in that
+	-- couldn't finish) with the age and source it had, so a bought copy stays
+	-- bought. Back to its own stack or serial where it can. Never refused, as
+	-- M.receive: these were the player's a moment ago.
+	function M.giveBack(data: Data, taken: { Loose }, newId: () -> string)
+		for _, loose in taken do
+			local id = loose.id :: string
+			local left = loose.count
+			local record = data.items[id]
+			if record and record.key == loose.key and record.from == loose.from and mergeable(data, id) then
+				local def = catalog[loose.key]
+				-- Overflow may have topped the stack up since, so it may not all fit.
+				local add = math.clamp(if def then stackOf(def) - record.count else left, 0, left)
+				record.count += add
+				left -= add
+			end
+			if left <= 0 then
+				continue
+			end
+			if data.items[id] ~= nil or waitingIds(data)[id] then
+				id = newId()
+			end
+			if M.free(data) > 0 then
+				data.items[id] = { key = loose.key, count = left, got = loose.got, from = loose.from }
+				table.insert(data.bag, id)
+			else
+				table.insert(data.overflow, { id = id, key = loose.key, count = left, got = loose.got, from = loose.from })
+			end
+		end
 	end
 
 	-- Copies of `key` on the player, in the bag or worn: what a tool's use may
@@ -501,32 +534,6 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			end
 		end
 		return n
-	end
-
-	-- Uses up one of what is worn in `slot` (a tonic drunk from the Tool
-	-- slot). When the worn stack runs out, the bag's first stack of the same
-	-- key moves into the slot, so the hotbar keeps it. The player's own use,
-	-- so a lock doesn't stop it. Returns what was taken, as M.remove.
-	function M.useWorn(data: Data, slot: string)
-		local id = data.equipped[slot]
-		if id == nil then
-			return nil, "not found"
-		end
-		local key = data.items[id].key
-		local taken, err = M.remove(data, id, 1)
-		if taken == nil then
-			return nil, err
-		end
-		if data.equipped[slot] == nil then
-			for index, nextId in data.bag do
-				if data.items[nextId].key == key then
-					table.remove(data.bag, index)
-					data.equipped[slot] = nextId
-					break
-				end
-			end
-		end
-		return taken, nil
 	end
 
 	-- Wearing -------------------------------------------------------------------
@@ -551,6 +558,47 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			return nil, "overflow full"
 		end
 		return over, nil
+	end
+
+	-- Uses up one of what is worn in `slot` (a tonic drunk from the Tool
+	-- slot). When the worn stack runs out, the bag's first stack of the same
+	-- key moves into the slot, so the hotbar keeps it; with none, the slot
+	-- empties, and a worn bag's space goes with it (as taking it off). The
+	-- player's own use, so a lock doesn't stop it. Returns what was taken, as
+	-- M.remove.
+	function M.useWorn(data: Data, slot: string)
+		local id = data.equipped[slot]
+		if id == nil then
+			return nil, "not found"
+		end
+		local worn = data.items[id]
+		local refill: string? = nil
+		local over = 0
+		if worn.count == 1 then
+			for _, nextId in data.bag do
+				if data.items[nextId].key == worn.key then
+					refill = nextId
+					break
+				end
+			end
+			if refill == nil then
+				local spilled, err = overspill(data, #data.bag, -spaceOf(data, id))
+				if spilled == nil then
+					return nil, err
+				end
+				over = spilled
+			end
+		end
+		local taken, err = M.remove(data, id, 1)
+		if taken == nil then
+			return nil, err
+		end
+		if refill then
+			table.remove(data.bag, table.find(data.bag, refill))
+			data.equipped[slot] = refill
+		end
+		spill(data, over)
+		return taken, nil
 	end
 
 	-- Wears a bag item in its slot (a Cosmetic goes on as the look). If the
