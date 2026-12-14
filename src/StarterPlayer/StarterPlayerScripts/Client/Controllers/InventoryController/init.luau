@@ -105,12 +105,15 @@ local function onMessage(kind: string, a: any, b: any, c: any)
 		end
 		return
 	end
-	local outcome = Sync.receive(copy, kind, a, b)
+	local outcome, reason = Sync.receive(copy, kind, a, b)
 	if outcome == "changed" then
 		for _, fn in listeners do
 			task.spawn(fn, copy.snapshot)
 		end
 	elseif outcome == "gap" then
+		if reason then
+			warn(`[Inventory] a patch didn't fit this device's copy ({reason}); asking for the whole bag`)
+		end
 		InventoryController.request("resync", nil, function(ok)
 			if not ok then
 				Sync.gapUnanswered(copy) -- ask again at the next patch

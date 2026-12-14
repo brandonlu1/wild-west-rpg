@@ -249,6 +249,21 @@ return function(t)
 		expect.equal(outcome, "gap")
 	end)
 
+	t.test("a patch that doesn't fit the copy asks for a whole snapshot", function()
+		for _, misfit in { { items = { nope = 3 } }, { bag = { put = { 99, "nope" } } } } do
+			local s = midGame(3)
+			local before = s.copy.snapshot
+			local outcome, reason = Sync.receive(s.copy, "patch", s.copy.rev + 1, misfit)
+			expect.equal(outcome, "gap")
+			expect.equal(type(reason), "string")
+			expect.equal(s.copy.snapshot, before) -- the copy is untouched
+			expect.equal(s.copy.rev, 1)
+			Sync.restart(s.sender)
+			frame(s)
+			expectInStep(s)
+		end
+	end)
+
 	t.test("a patch before any whole snapshot asks for one", function()
 		local copy = Sync.copy()
 		expect.equal(Sync.receive(copy, "patch", 2, { overflow = 1 }), "gap")

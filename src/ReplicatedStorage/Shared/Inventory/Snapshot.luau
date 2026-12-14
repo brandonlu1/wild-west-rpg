@@ -6,8 +6,10 @@
 	up one stack sends that stack's new count, not the whole bag.
 	Shared.Inventory.Sync numbers the messages and keeps both ends in step.
 
-	  Snapshot.diff(old, new)   -> patch?   nil when nothing the client sees changed
-	  Snapshot.apply(old, patch) -> new     a new table; `old` is left as it was
+	  Snapshot.diff(old, new)    -> patch?   nil when nothing the client sees changed
+	  Snapshot.apply(old, patch) -> new?, reason?   a new table; `old` is left as
+	      it was. nil and the reason when the patch wasn't made against `old` (a
+	      count for a record it doesn't have, a place past the end of a list)
 
 	A patch holds only the fields that changed:
 	  items        serial -> { key, count } for a new or changed record, just
@@ -156,33 +158,41 @@ function Snapshot.diff(old: { [string]: any }, new: { [string]: any }): { [strin
 	return if next(patch) ~= nil then patch else nil
 end
 
-local function applyItems(old: { [string]: Record }, changes: { [string]: any }): { [string]: Record }
+local function applyItems(old: { [string]: Record }, changes: { [string]: any }): ({ [string]: Record }?, string?)
 	local items = table.clone(old)
 	for id, value in changes do
 		if value == false then
 			items[id] = nil
 		elseif type(value) == "number" then
-			items[id] = { key = old[id].key, count = value }
+			local before = old[id]
+			if before == nil then
+				return nil, `a count for {id}, which the copy doesn't have`
+			end
+			items[id] = { key = before.key, count = value }
 		else
 			items[id] = value
 		end
 	end
-	return items
+	return items, nil
 end
 
-local function applyList(old: { string }, changes: { [string]: { any } }): { string }
+local function applyList(old: { string }, changes: { [string]: { any } }): ({ string }?, string?)
 	if changes.set then
-		return table.clone(changes.set) :: { string }
+		return table.clone(changes.set) :: { string }, nil
 	elseif changes.append then
 		local list = table.clone(old)
 		table.move(changes.append, 1, #changes.append, #list + 1, list)
-		return list
+		return list, nil
 	elseif changes.put then
 		local list = table.clone(old)
 		for i = 1, #changes.put, 2 do
-			list[changes.put[i]] = changes.put[i + 1]
+			local index = changes.put[i]
+			if list[index] == nil then
+				return nil, `place {index} is past the end of a list of {#list}`
+			end
+			list[index] = changes.put[i + 1]
 		end
-		return list
+		return list, nil
 	end
 	local gone = {}
 	for _, id in changes.remove do
@@ -194,13 +204,17 @@ local function applyList(old: { string }, changes: { [string]: { any } }): { str
 			table.insert(list, id)
 		end
 	end
-	return list
+	return list, nil
 end
 
-function Snapshot.apply(old: { [string]: any }, patch: { [string]: any }): { [string]: any }
+function Snapshot.apply(old: { [string]: any }, patch: { [string]: any }): ({ [string]: any }?, string?)
 	local new = table.clone(old)
 	if patch.items then
-		new.items = applyItems(old.items or {}, patch.items)
+		local items, reason = applyItems(old.items or {}, patch.items)
+		if items == nil then
+			return nil, reason
+		end
+		new.items = items
 	end
 	for _, field in KEYED do
 		local changes = patch[field]
@@ -215,7 +229,11 @@ function Snapshot.apply(old: { [string]: any }, patch: { [string]: any }): { [st
 	for _, field in LISTS do
 		local changes = patch[field]
 		if changes then
-			new[field] = applyList(old[field] or {}, changes)
+			local list, reason = applyList(old[field] or {}, changes)
+			if list == nil then
+				return nil, `{field}: {reason}`
+			end
+			new[field] = list
 		end
 	end
 	for field, value in patch do
@@ -223,7 +241,7 @@ function Snapshot.apply(old: { [string]: any }, patch: { [string]: any }): { [st
 			new[field] = value
 		end
 	end
-	return new
+	return new, nil
 end
 
 return Snapshot

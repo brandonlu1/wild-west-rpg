@@ -70,6 +70,18 @@ return function(t)
 		expect.deepEqual(patch.bag, { put = { 4, "id2" } })
 	end)
 
+	t.test("a patch not made against the copy is refused with a reason", function()
+		local data = Model.new()
+		Model.grant(data, "CopperOre", 5, "test", 0, ids())
+		local old = Model.snapshot(data, false)
+		local new, reason = Snapshot.apply(old, { items = { elsewhere = 4 } })
+		expect.equal(new, nil)
+		expect.truthy(string.find(reason, "elsewhere", 1, true))
+		new, reason = Snapshot.apply(old, { vault = { put = { 1, "id1" } } })
+		expect.equal(new, nil)
+		expect.truthy(string.find(reason, "vault", 1, true))
+	end)
+
 	t.test("most of a list changing sends the whole list", function()
 		local patch = roundTrip(function(data, newId)
 			for _, key in { "CopperOre", "WorkShirt", "DrifterHat", "TrailDuster" } do

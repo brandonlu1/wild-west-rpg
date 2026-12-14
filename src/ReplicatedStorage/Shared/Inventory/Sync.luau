@@ -16,10 +16,11 @@
 
 	Client, one Copy:
 	  Sync.copy() -> Copy           copy.snapshot is nil until the first whole one
-	  Sync.receive(copy, kind, rev, body) -> "changed" | "gap" | nil
+	  Sync.receive(copy, kind, rev, body) -> ("changed" | "gap" | nil), reason?
 	      "changed": copy.snapshot is the new copy. "gap": a patch didn't
-	      follow the last message, so ask the server for a whole snapshot
-	      (said once per gap). nil: nothing to do
+	      follow the last message or didn't fit the copy (the reason says
+	      how), so ask the server for a whole snapshot (said once per gap).
+	      nil: nothing to do
 	  Sync.gapUnanswered(copy)      the whole snapshot asked for won't come:
 	      say "gap" again at the next patch
 
@@ -27,7 +28,8 @@
 	order, so a whole snapshot is the newest state when it arrives and is
 	always taken, even with a lower number (a Sender made after a reload
 	counts from 1 again). A patch is taken only right after the message it
-	was made against; anything else means the copy can't be trusted.
+	was made against and only if it fits; anything else means the copy
+	can't be trusted.
 ]]
 
 local Snapshot = require(script.Parent.Snapshot)
@@ -67,26 +69,31 @@ function Sync.copy(): Copy
 	return { rev = 0, snapshot = nil, waiting = false }
 end
 
-function Sync.receive(copy: Copy, kind: any, rev: any, body: any): ("changed" | "gap")?
+function Sync.receive(copy: Copy, kind: any, rev: any, body: any): (("changed" | "gap")?, string?)
 	if type(rev) ~= "number" or type(body) ~= "table" then
-		return nil
+		return nil, nil
 	end
 	if kind == "snapshot" then
 		copy.rev, copy.snapshot, copy.waiting = rev, body, false
-		return "changed"
+		return "changed", nil
 	elseif kind ~= "patch" then
-		return nil
+		return nil, nil
 	end
 	local base = copy.snapshot
+	local reason: string?
 	if base ~= nil and rev == copy.rev + 1 then
-		copy.rev, copy.snapshot = rev, Snapshot.apply(base, body)
-		return "changed"
+		local applied, misfit = Snapshot.apply(base, body)
+		if applied then
+			copy.rev, copy.snapshot = rev, applied
+			return "changed", nil
+		end
+		reason = misfit
 	end
 	if copy.waiting then
-		return nil -- the whole snapshot asked for is on its way
+		return nil, nil -- the whole snapshot asked for is on its way
 	end
 	copy.waiting = true
-	return "gap"
+	return "gap", reason
 end
 
 function Sync.gapUnanswered(copy: Copy)

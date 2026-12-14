@@ -80,8 +80,9 @@ services.Inventory.expandVault(player)                      -- one receipt; "max
 of only what changed, at most one a frame, each numbered (`Sync`). A drop
 that tops up a stack sends just that stack's new count; a new stack sends
 its record and the bag's new end; a gear swap sends the one bag place that
-changed. A patch that doesn't follow the last message makes the client ask
-once with the `resync` request for a whole snapshot; a whole snapshot is
+changed. A patch that doesn't follow the last message, or doesn't fit the
+device's copy (a count for a record it lacks), makes the client ask once
+with the `resync` request for a whole snapshot; a whole snapshot is
 always taken (one remote's events arrive in order). Bytes on the wire for a
 bag of 25 to 30 records (`InventorySync_Test` prints them):
 
