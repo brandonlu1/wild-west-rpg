@@ -57,7 +57,7 @@ tools; until then the slot holds one.
 
 | Tool | Shop, level | Use |
 | --- | --- | --- |
-| Pick | General Store, 3 | Ore veins take it out of the bag; a swing needs it in the hands |
+| Pick | General Store, 3 | Ore veins take it out of the bag; a swing needs it in the hands ([mining](mining.md)) |
 | Field tonic | Doctor | Drunk from the slot: one used up at once, 40 health back over 4 s from the chug (0.78 s), more with the apothecary's Potent; a new one restarts the heal; never past MaxHealth |
 | Lantern | General Store | A warm light in the hands; nearest 4/2/1 lit by quality tier |
 | Spyglass | Stage office, 5 | Narrows the holder's view to 24 degrees (AimController takes `ToolController.lensZoom()` off the FOV) |
