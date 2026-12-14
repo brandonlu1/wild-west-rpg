@@ -37,6 +37,7 @@ local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local EagleGoods = require(ReplicatedStorage.Shared.Economy.EagleGoods)
 local EagleShopTable = require(ReplicatedStorage.Shared.Tables.EagleShop)
 local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
+local Odds = require(ReplicatedStorage.Shared.Economy.Odds)
 local Rolls = require(ReplicatedStorage.Shared.Brands.Rolls)
 local Table = require(ReplicatedStorage.Shared.Tables.BrandRolls)
 
@@ -143,25 +144,20 @@ end
 
 -- Screens --------------------------------------------------------------------------
 
-local function percent(value: number): string
-	local digits = string.format("%.2f", value):gsub("%.?0+$", "")
-	return `{digits}%`
-end
-
 -- The Brand roll screen: the next roll's odds, so what is shown is what is bought.
 local function rollData(player: Player, state: Rolls.State, owned: Rolls.OwnedXp): { [string]: any }
 	local odds = {}
 	for _, row in Rolls.odds(state) do
-		local chance = percent(row.percent)
+		local chance = Odds.percent(row.percent)
 		if row.percent ~= row.usual then
-			chance = `{chance} this roll (usually {percent(row.usual)})`
+			chance = `{chance} this roll (usually {Odds.percent(row.usual)})`
 		end
 		table.insert(odds, { rarity = row.rarity, chance = chance })
 	end
 	local brands = {}
 	for _, row in Rolls.brandOdds(state, owned) do
 		local name = if row.owned then `{row.name} (yours)` else row.name
-		table.insert(brands, { name = name, rarity = row.rarity, chance = percent(row.percent) })
+		table.insert(brands, { name = name, rarity = row.rarity, chance = Odds.percent(row.percent) })
 	end
 	local current = Brands.entry(services.OwnedBrands.current(player))
 	return {
@@ -354,20 +350,27 @@ local function roll(player: Player, way: Way): (boolean, string?)
 	return true, nil
 end
 
--- The popup's name for what is bought; a single roll carries that roll's own odds.
-local function offerLabel(item: EagleShopTable.Item, rolls: number, state: Rolls.State): string
-	if rolls > 1 then
-		return EagleGoods.label(item)
+-- The popup's name for what is bought, with the odds of every roll in it: a
+-- single roll's own, or for a pack each guaranteed roll's and the rest's.
+local function offerLabel(item: EagleShopTable.Item, rolls: number, state: Rolls.State, owned: Rolls.OwnedXp): string
+	local guarantees = Rolls.packGuarantees(state, rolls)
+	if rolls == 1 then
+		local guarantee = guarantees[1]
+		return `{item.name} ({Odds.list(if guarantee then guarantee.odds else Table.odds)})`
 	end
-	local odds = {}
-	for _, row in Rolls.odds(state) do
-		if row.percent > 0 then
-			table.insert(odds, { outcome = row.rarity, percent = row.percent })
+	local parts = {}
+	for _, guarantee in guarantees do
+		local text = `roll {guarantee.roll}: {Odds.list(guarantee.odds)}`
+		if guarantee.ifLegendarySooner then
+			text ..= `, or {Odds.list(guarantee.ifLegendarySooner)} if a Legendary comes sooner`
 		end
+		table.insert(parts, text)
 	end
-	local shown = table.clone(item)
-	shown.odds = odds
-	return EagleGoods.label(shown)
+	table.insert(parts, `other rolls: {Odds.list(Table.odds)}`)
+	if Rolls.mayGiveNothing(owned, rolls) then
+		table.insert(parts, "a free roll (nothing to give) before a guarantee moves it one roll later")
+	end
+	return `{item.name} ({table.concat(parts, "; ")})`
 end
 
 -- A press on the roll screen: tokens and shards roll at once, Eagles ask first.
@@ -376,14 +379,15 @@ local function press(player: Player, way: Way): (boolean, string?)
 	if item == nil then
 		return roll(player, way)
 	end
-	local state, _, refusal = check(player, way)
-	if state == nil then
+	local state, owned, refusal = check(player, way)
+	if state == nil or owned == nil then
 		return false, refusal
 	end
-	local offeredAt = state.rolls
-	services.EagleShop.offer(player, offerLabel(item, way.rolls, state), item.eagles, function()
-		-- A token or reroll since would have changed the odds the popup shows.
-		if state.rolls ~= offeredAt then
+	local shown = offerLabel(item, way.rolls, state, owned)
+	services.EagleShop.offer(player, shown, item.eagles, function()
+		-- A roll since, even a free one, may have changed the odds the popup shows.
+		local stateNow, ownedNow = loaded(player)
+		if stateNow and ownedNow and offerLabel(item, way.rolls, stateNow, ownedNow) ~= shown then
 			return false, "Your odds have changed. Press Roll again."
 		end
 		return roll(player, way)

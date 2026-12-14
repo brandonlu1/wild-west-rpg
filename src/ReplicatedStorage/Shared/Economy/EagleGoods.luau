@@ -17,6 +17,7 @@ local EaglesTable = require(script.Parent.Parent.Tables.Eagles)
 local EagleShopTable = require(script.Parent.Parent.Tables.EagleShop)
 local Items = require(script.Parent.Parent.Tables.Items)
 local Looks = require(script.Parent.Parent.Tables.Looks)
+local Odds = require(script.Parent.Odds)
 
 local EagleGoods = {}
 
@@ -63,11 +64,7 @@ function EagleGoods.label(item: EagleShopTable.Item): string
 	if not item.random or item.odds == nil then
 		return item.name
 	end
-	local parts = {}
-	for _, chance in item.odds do
-		table.insert(parts, `{chance.outcome} {chance.percent}%`)
-	end
-	return `{item.name} ({table.concat(parts, ", ")})`
+	return `{item.name} ({Odds.list(item.odds)})`
 end
 
 function EagleGoods.storeRows(pouchRobux: number?): { { [string]: any } }

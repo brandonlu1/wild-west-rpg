@@ -9,6 +9,7 @@ return function(t)
 	local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 	local EagleBalance = require(ReplicatedStorage.Shared.Economy.EagleBalance)
 	local Mastery = require(ReplicatedStorage.Shared.Brands.Mastery)
+	local Odds = require(ReplicatedStorage.Shared.Economy.Odds)
 	local Owned = require(ReplicatedStorage.Shared.Brands.Owned)
 	local Rolls = require(ReplicatedStorage.Shared.Brands.Rolls)
 	local Screens = require(ReplicatedStorage.Shared.Screens)
@@ -47,10 +48,11 @@ return function(t)
 		return owned
 	end
 
+	-- Rolls.odds rows name the rarity; chance rows (the table's, a guarantee's) the outcome.
 	local function percentsBy(rows)
 		local percents = {}
 		for _, row in rows do
-			percents[row.rarity] = row.percent
+			percents[row.rarity or row.outcome] = row.percent
 		end
 		return percents
 	end
@@ -118,6 +120,98 @@ return function(t)
 		local fiftieth = { rolls = 49, sinceLegendary = 49, tokens = 0 }
 		expect.equal(Rolls.untilLegendary(fiftieth), 1)
 		expect.equal(percentsBy(Rolls.odds(fiftieth)).Legendary, 100)
+	end)
+
+	t.test("chances show to four places below their first digit, and none above 0 as 0%", function()
+		expect.equal(Odds.percent(55), "55%")
+		expect.equal(Odds.percent(100), "100%")
+		expect.equal(Odds.percent(0), "0%")
+		expect.equal(Odds.percent(55 / 6), "9.1667%")
+		expect.equal(Odds.percent(10 / 3), "3.3333%")
+		expect.equal(Odds.percent(2 / 3), "0.66667%")
+		expect.equal(Odds.percent(110 / 6), "18.333%")
+		expect.equal(Odds.percent(0.5), "0.5%")
+		expect.equal(Odds.percent(1 / 81000), "0.000012346%")
+		expect.equal(Odds.percent(9.999996), "10%")
+		for _, bad in { -1, 100.5, 0 / 0, math.huge } do
+			expect.throws(function()
+				Odds.percent(bad)
+			end)
+		end
+		-- Any chance: the text is within half a unit of the fourth place below its first digit.
+		local random = seeded(7)
+		for _ = 1, 2000 do
+			local value = 10 ^ (random() * 8 - 6) -- 0.000001% to 100%
+			local shown = Odds.percent(value)
+			local unit = 10 ^ (math.floor(math.log10(value)) - 4)
+			expect.truthy(shown ~= "0%")
+			expect.truthy(math.abs(tonumber(string.sub(shown, 1, -2)) :: number - value) <= unit / 2 * (1 + 1e-9))
+		end
+	end)
+
+	t.test("a pack's guaranteed rolls are where the draw puts them, and fall away after a lucky Legendary", function()
+		local function pityShown(odds): string?
+			local percents = percentsBy(odds)
+			if percents.Legendary == 100 then
+				return "Legendary"
+			end
+			return if percents.Common == 0 then "Epic" else nil
+		end
+		expect.equal(pityShown(Table.odds), nil)
+		for rolls = 0, Table.epicEvery - 1 do
+			for since = Table.legendaryBy - 12, Table.legendaryBy - 1 do
+				local state = { rolls = rolls, sinceLegendary = since, tokens = 0 }
+				local guarantees = Rolls.packGuarantees(state, 10)
+				local byRoll = {}
+				for _, guarantee in guarantees do
+					byRoll[guarantee.roll] = guarantee
+				end
+				-- No luck: only the guarantees give better than Common.
+				local unlucky = Rolls.draw(state, {}, 10, always(0))
+				for number, result in unlucky do
+					local guarantee = byRoll[number]
+					expect.equal(result.pity, if guarantee then pityShown(guarantee.odds) else nil)
+				end
+				-- A Legendary every roll: a later Legendary guarantee falls back to its other odds.
+				local lucky = Rolls.draw(state, {}, 10, always(0.999))
+				for number, result in lucky do
+					local guarantee = byRoll[number]
+					local shown = if guarantee == nil then nil elseif number == 1 then guarantee.odds else guarantee.ifLegendarySooner or guarantee.odds
+					expect.equal(result.pity, if shown then pityShown(shown) else nil)
+				end
+			end
+		end
+	end)
+
+	t.test("a pack holds a free roll only when the popup warns of one", function()
+		local random = seeded(11)
+		local keys = {}
+		for key in Brands.pool do
+			table.insert(keys, key)
+		end
+		table.sort(keys)
+		local checked = 0
+		for _ = 1, 400 do
+			local owned = {}
+			for _, key in keys do
+				local pick = random()
+				if pick < 0.3 then
+					owned[key] = MASTERED_XP
+				elseif pick < 0.8 then
+					owned[key] = math.floor(random() * MASTERED_XP)
+				end
+			end
+			if not Rolls.mayGiveNothing(owned, 10) then
+				checked += 1
+				local results = Rolls.draw(Rolls.fresh(), owned, 10, random)
+				for _, result in results do
+					expect.falsy(result.returned)
+				end
+			end
+		end
+		expect.truthy(checked > 50) -- not vacuous
+		expect.equal(Mastery.FULL_XP, MASTERED_XP)
+		expect.truthy(Rolls.mayGiveNothing(ownAll(MASTERED_XP), 10))
 	end)
 
 	t.test("the worst luck still gets an Epic every tenth roll and a Legendary by the 50th", function()
@@ -590,6 +684,82 @@ return function(t)
 			expect.equal(offers[player].eagles, 100)
 			expect.equal(save.eagles.bought, 1000)
 			expect.equal(save.rolls.rolls, 9)
+		end)
+	end)
+
+	t.test("the x10 popup shows each roll's true odds: its guarantees, then the rest", function()
+		local OTHERS = "other rolls: Common 55%, Rare 33%, Epic 10%, Legendary 2%"
+		withOpenRolls(function()
+			local player, save = newPlayer("Pack", { bought = 1000 })
+			save.rolls = { rolls = 6, sinceLegendary = 6, tokens = 0 }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			expect.equal(offers[player].label, `Brand Roll x10 (roll 4: Epic 98%, Legendary 2%; {OTHERS})`)
+
+			save.rolls = { rolls = 0, sinceLegendary = 42, tokens = 0 }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			expect.equal(
+				offers[player].label,
+				`Brand Roll x10 (roll 8: Legendary 100%, or Common 55%, Rare 33%, Epic 10%, Legendary 2% if a Legendary comes sooner; roll 10: Epic 98%, Legendary 2%; {OTHERS})`
+			)
+
+			save.rolls = { rolls = 5, sinceLegendary = 45, tokens = 0 }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			expect.equal(
+				offers[player].label,
+				`Brand Roll x10 (roll 5: Legendary 100%, or Epic 98%, Legendary 2% if a Legendary comes sooner; {OTHERS})`
+			)
+			expect.equal(save.eagles.bought, 1000)
+
+			-- Every Common owned: none can run out within ten yet, so no warning.
+			local commons = Rolls.brandsOf("Common")
+			for _, key in commons do
+				save.brands.owned[key] = { xp = 0 }
+			end
+			save.rolls = { rolls = 6, sinceLegendary = 6, tokens = 0 }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			expect.equal(offers[player].label, `Brand Roll x10 (roll 4: Epic 98%, Legendary 2%; {OTHERS})`)
+
+			-- One repeat from every Common mastered: a later Common roll could be free.
+			for _, key in commons do
+				save.brands.owned[key] = { xp = MASTERED_XP }
+			end
+			save.brands.owned[commons[1]] = { xp = MASTERED_XP - Table.repeatMasteryXp }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			expect.equal(
+				offers[player].label,
+				`Brand Roll x10 (roll 4: Epic 98%, Legendary 2%; {OTHERS}; a free roll (nothing to give) before a guarantee moves it one roll later)`
+			)
+		end)
+	end)
+
+	t.test("a popup is refused once a free Legendary has reset the count it showed", function()
+		withOpenRolls(function()
+			local player, save = newPlayer("Reset", { bought = 1000 })
+			save.rolls = { rolls = 5, sinceLegendary = 45, tokens = 0 }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			local offer = offers[player]
+			save.rolls.sinceLegendary = 0 -- a free roll gave a mastered Legendary: not counted, but it resets
+			expect.falsy(offer.take())
+			expect.equal(save.eagles.bought, 1000)
+			expect.equal(save.rolls.rolls, 5)
+		end)
+	end)
+
+	t.test("the screen rounds each Brand's chance the way Roblox allows, and says so", function()
+		withOpenRolls(function()
+			local player = newPlayer("Rounded")
+			expect.truthy(press("Store.OpenBrandRoll", player))
+			local usual = percentsBy(Table.odds)
+			for _, row in screens.BrandRoll.brands do
+				expect.equal(row.chance, Odds.percent(usual[row.rarity] / #Rolls.brandsOf(row.rarity)))
+			end
+			local notes = {}
+			for _, block in (Screens.get("BrandRoll") :: any).blocks do
+				if block.kind == "note" then
+					notes[block.text] = true
+				end
+			end
+			expect.truthy(notes[Odds.ROUNDED])
 		end)
 	end)
 

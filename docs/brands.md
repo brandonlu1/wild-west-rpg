@@ -148,11 +148,21 @@ guarantee closer, so free rolls can't walk a player to one): the 50th since the 
 a Legendary, and every 10th (10th, 20th, ...) is Epic or better, the Legendary
 chance still 2%. A Legendary takes 31.8 rolls on average. The screen shows the
 *next* roll's odds, so before a guaranteed one it shows that roll's (Epic 98,
-Legendary 2; or Legendary 100).
+Legendary 2; or Legendary 100). Each Brand's chance is its rarity's split
+evenly, rounded by `Economy.Odds` (9.1667%), so the screen carries Roblox's
+"Probabilities are rounded" line.
 
 Both Eagle buys (rolls and the Seal) ask first in the shop's confirm popup:
-price, Robux cost, Eagles left after, and for a single roll that roll's own
-odds. A popup whose odds went stale (a token used meanwhile) is refused.
+price, Robux cost, Eagles left after, and the odds of what is bought: a single
+roll's own, and for ten each guaranteed roll by its place in the ten
+(`Rolls.packGuarantees`), then the other rolls' usual odds, for example
+"roll 4: Epic 98%, Legendary 2%; other rolls: Common 55%, ...". A Legendary
+guarantee in the ten also says what that roll's odds become if a Legendary
+comes sooner and resets the count. A free roll (nothing to give) before a
+guarantee isn't counted, so it moves that guarantee one roll later; once a
+rarity is close enough to all mastered to run out within the ten
+(`Rolls.mayGiveNothing`), the popup says so. Yes builds the popup's text again and refuses if it changed (a token,
+reroll or free Legendary meanwhile).
 
 | Button | Pays |
 | --- | --- |

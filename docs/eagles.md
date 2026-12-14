@@ -8,7 +8,7 @@ are 0 until the owner creates the products.
 | Numbers | `Shared/Tables/Eagles` | the four packs, level-up pay, the milestone payment, every earning source |
 | Shop rows | `Shared/Tables/EagleShop` | everything sold for Eagles, on sale or waiting for its system; paid random items carry their odds |
 | Boost numbers | `Shared/Tables/Boosts` | the XP Tonic, the 2x XP pass and a Round on the House; which buildings are saloons |
-| Rules | `Shared/Economy`: `EagleBalance`, `EagleIncome`, `EagleGoods`; `Shared/Progression/Boosts` | plain functions: the balance, what play pays, the shop's checks and Store rows, boost sums |
+| Rules | `Shared/Economy`: `EagleBalance`, `EagleIncome`, `EagleGoods`, `Odds`; `Shared/Progression/Boosts` | plain functions: the balance, what play pays, the shop's checks and Store rows, how chances are shown, boost sums |
 | Eagles | `Server/Services/Economy/Eagles` | the save section `eagles`, earning, packs, charging, PolicyService |
 | EagleShop | `Server/Services/Economy/EagleShop` | the Store tab, the confirm popup, delivering each item (cosmetics through Inventory) |
 | XpBoosts | `Server/Services/Progression/XpBoosts` | the boosts on character XP (section `boosts`: tonic time left), the HUD bit Boosts |
@@ -67,7 +67,12 @@ load.
   can't yield, so a double-sent Yes spends once. A delivery that fails gets
   its exact Eagles back.
 - **A paid random item shows its odds** in its name in the Store list, and on
-  the Brand roll screen and confirm popup, where it is bought.
+  the Brand roll screen and confirm popup, where it is bought. Every shown
+  chance goes through `Economy.Odds.percent`, Roblox's rounding rule (paid
+  random items page): no coarser than four places below the first non-zero
+  digit, so 55/6 reads 9.1667% and a chance above 0 never reads 0%. A screen
+  with rounded chances carries `Odds.ROUNDED`, Roblox's "Probabilities are
+  rounded..." line.
 - **Items bought on their own screen** (Brand rolls, the Seal): Buy opens
   that screen, and its system asks in the same confirm popup
   (`EagleShop.offer`) before it charges.
