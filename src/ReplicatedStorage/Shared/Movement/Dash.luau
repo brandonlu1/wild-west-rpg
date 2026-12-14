@@ -17,7 +17,6 @@
 local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
-local Presses = require(script.Parent.Presses)
 
 local Dash = {}
 
@@ -57,11 +56,10 @@ function Dash.isActive(character: Model, now: number): boolean
 end
 
 -- `blocked` is true while another move (the roll) owns the character.
-function Dash.step(rig: any, now: number, blocked: boolean): Vector3?
+-- `pressed`: the Dodge input went down this step and the player's pick is the dash.
+function Dash.step(rig: any, now: number, pressed: boolean, blocked: boolean): Vector3?
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
-
-	local pressed = Presses.edge(character, "Dash", rig.dashAction)
 
 	local started = Dash.startedAt(character)
 	if pressed and not blocked then

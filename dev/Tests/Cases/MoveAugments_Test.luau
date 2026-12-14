@@ -48,7 +48,6 @@ return function(t)
 			humanoid = humanoid,
 			root = { CFrame = CFrame.new() },
 			jumpAction = input(),
-			rollAction = input(),
 			doubleJump = slotted.doubleJump == true,
 			doubleRoll = slotted.doubleRoll == true,
 		}
@@ -193,12 +192,9 @@ return function(t)
 		expect.equal(next(r.character:GetAttributes()), nil)
 	end)
 
-	-- Presses roll at `now` (let go, then down) and returns whether a roll started then.
+	-- Presses roll at `now` and returns whether a roll started then.
 	local function rollAt(r, now: number): boolean
-		r.rollAction.held = false
-		Roll.step(r, now, false, 0)
-		r.rollAction.held = true
-		Roll.step(r, now, false, 0)
+		Roll.step(r, now, true, false, 0)
 		return Roll.startedAt(r.character) == now
 	end
 

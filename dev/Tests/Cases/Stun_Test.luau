@@ -55,8 +55,6 @@ return function(t)
 			character = character,
 			humanoid = humanoid,
 			root = root,
-			dashAction = input(false),
-			rollAction = input(false),
 			crouchAction = input(false),
 		}
 	end
@@ -112,11 +110,9 @@ return function(t)
 		local rig = rigAt(Config.Speed.run)
 		rig.character:SetAttribute("Stunned", true)
 		local stunned = Stun.isOn(rig.character)
-		press(rig, "dashAction")
-		expect.equal(Dash.step(rig, 10, stunned), nil)
+		expect.equal(Dash.step(rig, 10, true, stunned), nil)
 		expect.equal(Dash.startedAt(rig.character), nil)
-		press(rig, "rollAction")
-		expect.equal(Roll.step(rig, 10, stunned, 0), nil)
+		expect.equal(Roll.step(rig, 10, true, stunned, 0), nil)
 		expect.equal(Roll.startedAt(rig.character), nil)
 		press(rig, "crouchAction")
 		local speed, heading = Momentum.travel(rig)
@@ -126,11 +122,9 @@ return function(t)
 
 		-- The same presses without the stun do start them.
 		local free = rigAt(Config.Speed.run)
-		press(free, "dashAction")
-		expect.truthy(Dash.step(free, 10, Stun.isOn(free.character)) ~= nil)
+		expect.truthy(Dash.step(free, 10, true, Stun.isOn(free.character)) ~= nil)
 		local roller = rigAt(Config.Speed.run)
-		press(roller, "rollAction")
-		expect.truthy(Roll.step(roller, 10, Stun.isOn(roller.character), 0) ~= nil)
+		expect.truthy(Roll.step(roller, 10, true, Stun.isOn(roller.character), 0) ~= nil)
 	end)
 
 	-- Steps the pistols (or the long gun) at `now` with the fire or burst input `held`.

@@ -50,6 +50,7 @@ export type SlotSpec = {
 	side: Side, -- items left of the divider, moves right of it (pad buttons on phones)
 	tint: Tint?, -- the icon's colour at rest (default silver)
 	action: string?, -- the input action it shows the keys of and presses when tapped or clicked
+	renames: boolean?, -- on phones, setName changes the pad button's word too
 }
 
 Kit.commas = Format.commas

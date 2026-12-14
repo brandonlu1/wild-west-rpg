@@ -51,10 +51,10 @@ function WorldModal.new(host: ScreenGui, name: string, dismiss: () -> ()): Modal
 	scrim.Selectable = false
 	scrim.Parent = scrimGui
 
-	-- B closes in a context above the movement inputs that sinks it, so it doesn't also roll.
+	-- B closes in a context above the movement inputs that sinks it, so it doesn't also dodge.
 	local function bindClose()
-		local roll = Movement.Inputs.waitFor(localPlayer, "Roll", INPUT_WAIT)
-		local play = roll and roll.Parent
+		local dodge = Movement.Inputs.waitFor(localPlayer, "Dodge", INPUT_WAIT)
+		local play = dodge and dodge.Parent
 		if play == nil or not play:IsA("InputContext") then
 			warn(`WorldModal: no movement inputs; gamepad B won't close {name}`)
 			return

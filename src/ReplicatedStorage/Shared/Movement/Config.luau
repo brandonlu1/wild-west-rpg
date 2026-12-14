@@ -564,9 +564,9 @@ Config.Input = {
 	actions = {
 		Jump = { keyboard = Enum.KeyCode.Space, gamepad = Enum.KeyCode.ButtonA },
 		Sprint = { keyboard = Enum.KeyCode.LeftShift, gamepad = Enum.KeyCode.ButtonL3 },
-		Dash = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonY },
+		-- Dash or roll, the player's pick (Movement/Dodge).
+		Dodge = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonB },
 		Brand = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonL1 },
-		Roll = { keyboard = Enum.KeyCode.E, gamepad = Enum.KeyCode.ButtonB },
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },

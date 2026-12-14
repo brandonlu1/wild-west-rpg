@@ -21,8 +21,7 @@ Presses.ATTRIBUTE = ATTRIBUTE
 
 export type Input =
 	"Jump"
-	| "Dash"
-	| "Roll"
+	| "Dodge"
 	| "Crouch"
 	| "Brand"
 	| "Equip"
@@ -37,8 +36,7 @@ export type Input =
 -- The long gun's keys are the pistols' (Fire, Reload, Burst) with bits of their own, so the two never mix.
 local ORDER: { Input } = {
 	"Jump",
-	"Dash",
-	"Roll",
+	"Dodge",
 	"Crouch",
 	"Brand",
 	"Equip",

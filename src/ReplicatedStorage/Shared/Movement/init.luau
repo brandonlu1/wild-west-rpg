@@ -15,8 +15,9 @@
 	beats every move but the Brand and blocks new ones while it lasts),
 	DoubleJump.step (with that augment, a second jump in the air),
 	Crouch.step (a slide if moving fast, a crouch otherwise), then
-	Roll.step and Dash.step (each may ask for a push; the roll wins and
-	blocks the dash, the dash blocks the roll, and a slide blocks both),
+	Roll.step and Dash.step (each may ask for a push; the Dodge press is
+	read once and goes to the one the player picked, a move under way blocks
+	the other, and a slide blocks both),
 	then Brand.step (the ultimate, Q: it beats every other push and blocks
 	the rest while it lasts, and its push also holds the body up in the
 	air), then Momentum.step (the ground speed climbs and falls over a
@@ -32,7 +33,8 @@
 
 	The Quick column's augments that change these moves (Double Jump, Double
 	Roll) are read from the Player's Augments attribute (Progression/Augments)
-	into the rig whenever it changes, on both sides, never in the step.
+	into the rig whenever it changes, on both sides, never in the step; the
+	Dodge pick (Dodge) reaches the rig the same way.
 
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
@@ -54,6 +56,7 @@ local Brand = require(script.Brand)
 local Config = require(script.Config)
 local Crouch = require(script.Crouch)
 local Dash = require(script.Dash)
+local Dodge = require(script.Dodge)
 local DoubleJump = require(script.DoubleJump)
 local Energy = require(script.Energy)
 local Equip = require(script.Equip)
@@ -67,12 +70,13 @@ local Warp = require(script.Warp)
 local LongGun = require(script.LongGun)
 local LongGunProp = require(script.LongGunProp)
 local Momentum = require(script.Momentum)
+local Presses = require(script.Presses)
 local Ride = require(script.Ride)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 local Stun = require(script.Stun)
 
-local ACTIONS = { "Jump", "Sprint", "Dash", "Roll", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
+local ACTIONS = { "Jump", "Sprint", "Dodge", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
 
 export type Rig = {
 	player: Player,
@@ -82,8 +86,7 @@ export type Rig = {
 	animator: Animator,
 	push: LinearVelocity,
 	jumpAction: InputAction?, -- Double Jump's press (the Humanoid does the ordinary jump)
-	dashAction: InputAction?,
-	rollAction: InputAction?,
+	dodgeAction: InputAction?,
 	fireAction: InputAction?,
 	aimAction: InputAction?,
 	sprintAction: InputAction?,
@@ -97,12 +100,14 @@ export type Rig = {
 	-- Slotted augments (set outside the simulation, from the Player attribute):
 	doubleJump: boolean,
 	doubleRoll: boolean,
+	dodge: Dodge.Kind, -- the player's pick, set the same way
 }
 
 local Movement = {}
 Movement.Config = Config
 Movement.Inputs = Inputs
 Movement.Dash = Dash
+Movement.Dodge = Dodge
 Movement.DoubleJump = DoubleJump
 Movement.Energy = Energy
 Movement.Roll = Roll
@@ -195,8 +200,7 @@ local function addRig(player: Player, character: Model)
 		animator = animator,
 		push = push,
 		jumpAction = actions.Jump,
-		dashAction = actions.Dash,
-		rollAction = actions.Roll,
+		dodgeAction = actions.Dodge,
 		fireAction = actions.Fire,
 		aimAction = actions.Aim,
 		sprintAction = actions.Sprint,
@@ -209,6 +213,7 @@ local function addRig(player: Player, character: Model)
 		mount = nil,
 		doubleJump = false,
 		doubleRoll = false,
+		dodge = Dodge.of(player),
 	}
 	readAugments(rig) -- before the rig steps: it errors on a broken attribute
 	rigs[player] = rig
@@ -246,6 +251,12 @@ local function watchPlayer(player: Player)
 		local rig = rigs[player]
 		if rig then
 			readAugments(rig)
+		end
+	end)
+	player:GetAttributeChangedSignal(Dodge.ATTRIBUTE):Connect(function()
+		local rig = rigs[player]
+		if rig then
+			rig.dodge = Dodge.of(player)
 		end
 	end)
 	player.CharacterAdded:Connect(function(character)
@@ -336,13 +347,16 @@ function Movement.start()
 			)
 			local sliding = Crouch.isSliding(character)
 
+			-- Read once: only the picked move hears the press.
+			local dodged = Presses.edge(character, "Dodge", rig.dodgeAction)
 			local rollVelocity = Roll.step(
 				rig,
 				now,
+				dodged and rig.dodge == "Roll",
 				sliding or Dash.isActive(character, now) or branding or knocked or stunned,
 				Momentum.wishSpeed(character)
 			)
-			local dashVelocity = Dash.step(rig, now, sliding or Roll.isActive(character, now) or branding or knocked or stunned)
+			local dashVelocity = Dash.step(rig, now, dodged and rig.dodge == "Dash", sliding or Roll.isActive(character, now) or branding or knocked or stunned)
 
 			-- After the slide's step, which may hand AutoRotate back as a slide
 			-- ends; the Brand holds it off again. It can't start mid Burst Fire

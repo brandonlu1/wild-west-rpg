@@ -45,6 +45,7 @@ export type ButtonSpec = {
 	fire: boolean?, -- the big gold FIRE look
 	tint: Kit.Tint?,
 	binding: string?, -- the input binding it becomes (default "Touch")
+	renames: boolean?, -- setName changes its word (default: the word stays)
 }
 
 export type PadButton = {
@@ -108,8 +109,9 @@ function Pad.new(gui: Instance, layout: HudLayout.Layout): Pad
 			end
 			icon, ownIcon, iconShown = i, name, name
 		end
+		local words: Core.Text? = nil
 		if spec.label then
-			local words = Core.text(root, "Label", {
+			local text = Core.text(root, "Label", {
 				font = F.display,
 				size = layout.text.pad,
 				colour = C.toneLight,
@@ -117,10 +119,11 @@ function Pad.new(gui: Instance, layout: HudLayout.Layout): Pad
 				caps = true,
 				z = 3,
 			})
-			words.label.AnchorPoint = Vector2.new(0.5, 1)
-			words.label.Position = UDim2.fromScale(0.5, 1 - LABEL_LIFT)
-			words.label.Size = UDim2.new(1, 0, 0, layout.text.pad)
-			words.set(spec.label)
+			text.label.AnchorPoint = Vector2.new(0.5, 1)
+			text.label.Position = UDim2.fromScale(0.5, 1 - LABEL_LIFT)
+			text.label.Size = UDim2.new(1, 0, 0, layout.text.pad)
+			text.set(spec.label)
+			words = text
 		end
 
 		local sweep = Bars.sweep(root, 0, true, 4)
@@ -149,7 +152,12 @@ function Pad.new(gui: Instance, layout: HudLayout.Layout): Pad
 					root.Visible = on
 				end
 			end,
-			setName = function(_name: string) end, -- a pad button keeps its own word
+			-- A pad button keeps its own word unless its spec says it renames.
+			setName = function(name: string)
+				if words and spec.renames then
+					words.set(name)
+				end
+			end,
 			setIcon = function(wanted: string?)
 				local i = icon
 				local name = Kit.icon(wanted) or ownIcon

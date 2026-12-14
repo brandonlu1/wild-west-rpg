@@ -33,7 +33,6 @@
 local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Energy = require(script.Parent.Energy)
-local Presses = require(script.Parent.Presses)
 
 local Roll = {}
 
@@ -88,12 +87,11 @@ function Roll.carriesOn(rig: any): boolean
 	return direction ~= nil and move.Magnitude > 0.1 and move.Unit:Dot(direction) > Config.Roll.carryDot
 end
 
+-- `pressed`: the Dodge input went down this step and the player's pick is the roll.
 -- `wish`: the ground speed the inputs ask for (Momentum.wishSpeed).
-function Roll.step(rig: any, now: number, blocked: boolean, wish: number): Vector3?
+function Roll.step(rig: any, now: number, pressed: boolean, blocked: boolean, wish: number): Vector3?
 	local character: Model = rig.character
 	local humanoid: Humanoid = rig.humanoid
-
-	local pressed = Presses.edge(character, "Roll", rig.rollAction)
 
 	local started = Roll.startedAt(character)
 	if pressed and not blocked then
