@@ -14,8 +14,7 @@
 	nothing can trade them.
 
 	Paid random items (Brand rolls) pass `random = true` to charge: where
-	PolicyService restricts paid random items they spend earned Eagles only. A
-	player whose policy hasn't been read (or can't be) counts as restricted.
+	Roblox restricts paid random items (Core/Policy) they spend earned Eagles only.
 
 	Free income, settled against what the save says was paid, so it lands once
 	even across a crash or a save from before Eagles existed (amounts in Tables/Eagles):
@@ -42,7 +41,6 @@
 ]]
 
 local Players = game:GetService("Players")
-local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EagleBalance = require(ReplicatedStorage.Shared.Economy.EagleBalance)
@@ -53,15 +51,12 @@ local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
 
 local Eagles = {}
 
-Eagles.Needs = { "Saves", "Experience", "StoryFacts" }
+Eagles.Needs = { "Saves", "Experience", "StoryFacts", "Policy" }
 
 local SECTION = "eagles"
-local POLICY_TRIES = 5
-local POLICY_RETRY_SECONDS = 10
 
 local services -- every other service, by name (set in init)
 local balances: { [Player]: EagleBalance.Data } = {} -- the save's own table, edited in place
-local randomUnrestricted: { [Player]: boolean } = {} -- PolicyService said paid random items are allowed
 local changedListeners: { (Player, number, number, string) -> () } = {}
 
 local function changed(player: Player, delta: number, why: string)
@@ -121,23 +116,6 @@ local function settleMilestones(player: Player)
 	end
 end
 
--- Reads whether paid random items are restricted for this player; until it
--- answers (or if it never does) the player counts as restricted.
-local function readPolicy(player: Player)
-	for try = 1, POLICY_TRIES do
-		local ok, info = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
-		if player.Parent == nil then
-			return -- left while Roblox answered
-		end
-		if ok and type(info) == "table" then
-			randomUnrestricted[player] = info.ArePaidRandomItemsRestricted == false
-			return
-		end
-		warn(`[Eagles] couldn't read {player.UserId}'s policy (try {try}): {info}`)
-		task.wait(POLICY_RETRY_SECONDS)
-	end
-end
-
 local function onLoaded(player: Player, save: any)
 	local data, fixes = EagleBalance.repair(save[SECTION])
 	save[SECTION] = data
@@ -160,10 +138,10 @@ function Eagles.balance(player: Player): number?
 end
 
 function Eagles.randomRestricted(player: Player): boolean
-	return randomUnrestricted[player] ~= true
+	return not services.Policy.paidRandomItemsAllowed(player)
 end
 
--- Where PolicyService restricts paid random items, they spend earned Eagles only.
+-- Where Roblox restricts paid random items, they spend earned Eagles only.
 local function earnedOnly(player: Player, random: boolean?): boolean
 	return random == true and Eagles.randomRestricted(player)
 end
@@ -239,13 +217,8 @@ end
 
 function Eagles.start()
 	services.Saves.onLoaded(onLoaded)
-	Players.PlayerAdded:Connect(readPolicy)
-	for _, player in Players:GetPlayers() do
-		task.spawn(readPolicy, player)
-	end
 	Players.PlayerRemoving:Connect(function(player)
 		balances[player] = nil
-		randomUnrestricted[player] = nil
 	end)
 end
 
