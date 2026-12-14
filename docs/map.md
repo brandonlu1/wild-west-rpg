@@ -46,7 +46,7 @@ one (`docs/<system>.md`, listed in the README) the first time it changes.
 | --- | --- | --- |
 | `dev/Tests` | unit test cases, `Expect` (shared assertions), `RunUnitTest` (Studio runner) | [README](../README.md) Tests |
 | `dev/Animations` | 158 `.rbxmx` clips synced into Studio | [animations](animations.md) |
-| `tools/tests` | Lune runner `run_case.luau`, `RobloxCFrame` (guarded by `CFrameLookAt_Test`) | [experience](experience.md) Testing |
+| `tools/tests` | Lune runner `run_case.luau`, `RobloxCFrame` (guarded by `CFrameLookAt_Test`); `creature_traces.luau` with `FakeWorld`, `CreatureScenarios` and the saved traces in `golden/` | [experience](experience.md) Testing, [npcs](npcs.md) Testing |
 | `tools/animations` | clips written as code (`make_clips.py`, `judge_clips.py`), `weapons/` clips, previews and review reel | [animations](animations.md) |
 | `tools/monsters`, `tools/caravan`, `tools/npcs`, `tools/gear`, `tools/guns`, `tools/buildings` | headless Blender builders for bodies, props and buildings | the doc of the system it feeds |
 | `tools/terrain` | terrain, plant, tree and rock placement (`territory.luau`, `place_plants`, `place_trees`) | |

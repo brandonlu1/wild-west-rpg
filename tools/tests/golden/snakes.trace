@@ -1,0 +1,3298 @@
+[0] Body/Model#10.inWorld=true
+[0] Body/Model#11.inWorld=true
+[0] Body/Model#12.inWorld=true
+[0] Body/Model#2.inWorld=true
+[0] Body/Model#3.inWorld=true
+[0] Body/Model#4.inWorld=true
+[0] Body/Model#5.inWorld=true
+[0] Body/Model#6.inWorld=true
+[0] Body/Model#7.inWorld=true
+[0] Body/Model#8.inWorld=true
+[0] Body/Model#9.inWorld=true
+[0] Body/Model.inWorld=true
+[0] Body/WeldConstraint#10.inWorld=true
+[0] Body/WeldConstraint#11.inWorld=true
+[0] Body/WeldConstraint#12.inWorld=true
+[0] Body/WeldConstraint#2.inWorld=true
+[0] Body/WeldConstraint#3.inWorld=true
+[0] Body/WeldConstraint#4.inWorld=true
+[0] Body/WeldConstraint#5.inWorld=true
+[0] Body/WeldConstraint#6.inWorld=true
+[0] Body/WeldConstraint#7.inWorld=true
+[0] Body/WeldConstraint#8.inWorld=true
+[0] Body/WeldConstraint#9.inWorld=true
+[0] Body/WeldConstraint.inWorld=true
+[0] Giant Rattlesnake/Head.CFrame=(2451.66,9.52,148.86)@0.21
+[0] Giant Rattlesnake/Head.CanCollide=false
+[0] Giant Rattlesnake/Head.CanQuery=false
+[0] Giant Rattlesnake/Head.Transparency=1.00
+[0] Giant Rattlesnake/Head.inWorld=true
+[0] Giant Rattlesnake/Humanoid.AutoRotate=false
+[0] Giant Rattlesnake/Humanoid.WalkSpeed=4.00
+[0] Giant Rattlesnake/Humanoid.inWorld=true
+[0] Giant Rattlesnake/HumanoidRootPart.CFrame=(2451.66,1.70,148.86)@0.21
+[0] Giant Rattlesnake/HumanoidRootPart.CanCollide=true
+[0] Giant Rattlesnake/HumanoidRootPart.CanQuery=false
+[0] Giant Rattlesnake/HumanoidRootPart.Transparency=1.00
+[0] Giant Rattlesnake/HumanoidRootPart.inWorld=true
+[0] Head/Model#2.inWorld=true
+[0] Head/Model#3.inWorld=true
+[0] Head/Model#4.inWorld=true
+[0] Head/Model.inWorld=true
+[0] Head/WeldConstraint#2.inWorld=true
+[0] Head/WeldConstraint#3.inWorld=true
+[0] Head/WeldConstraint#4.inWorld=true
+[0] Head/WeldConstraint#5.inWorld=true
+[0] Head/WeldConstraint#6.inWorld=true
+[0] Head/WeldConstraint#7.inWorld=true
+[0] Head/WeldConstraint#8.inWorld=true
+[0] Head/WeldConstraint.inWorld=true
+[0] Hitboxes.inWorld=true
+[0] Hitboxes/Body#10.@EntityId=4.00
+[0] Hitboxes/Body#10.CFrame=(2446.97,1.36,136.62)@0.18
+[0] Hitboxes/Body#10.CanCollide=false
+[0] Hitboxes/Body#10.CanQuery=true
+[0] Hitboxes/Body#10.Transparency=1.00
+[0] Hitboxes/Body#10.inWorld=true
+[0] Hitboxes/Body#11.@EntityId=4.00
+[0] Hitboxes/Body#11.CFrame=(2448.43,0.85,144.57)@0.18
+[0] Hitboxes/Body#11.CanCollide=false
+[0] Hitboxes/Body#11.CanQuery=true
+[0] Hitboxes/Body#11.Transparency=1.00
+[0] Hitboxes/Body#11.inWorld=true
+[0] Hitboxes/Body#12.@EntityId=4.00
+[0] Hitboxes/Body#12.CFrame=(2449.88,0.85,152.51)@0.18
+[0] Hitboxes/Body#12.CanCollide=false
+[0] Hitboxes/Body#12.CanQuery=true
+[0] Hitboxes/Body#12.Transparency=1.00
+[0] Hitboxes/Body#12.inWorld=true
+[0] Hitboxes/Body#2.@EntityId=1.00
+[0] Hitboxes/Body#2.CFrame=(2455.32,1.70,166.33)@0.21
+[0] Hitboxes/Body#2.CanCollide=false
+[0] Hitboxes/Body#2.CanQuery=true
+[0] Hitboxes/Body#2.Transparency=1.00
+[0] Hitboxes/Body#2.inWorld=true
+[0] Hitboxes/Body#3.@EntityId=1.00
+[0] Hitboxes/Body#3.CFrame=(2458.62,1.70,182.14)@0.21
+[0] Hitboxes/Body#3.CanCollide=false
+[0] Hitboxes/Body#3.CanQuery=true
+[0] Hitboxes/Body#3.Transparency=1.00
+[0] Hitboxes/Body#3.inWorld=true
+[0] Hitboxes/Body#4.@EntityId=2.00
+[0] Hitboxes/Body#4.CFrame=(2449.13,1.36,135.67)@-2.02
+[0] Hitboxes/Body#4.CanCollide=false
+[0] Hitboxes/Body#4.CanQuery=true
+[0] Hitboxes/Body#4.Transparency=1.00
+[0] Hitboxes/Body#4.inWorld=true
+[0] Hitboxes/Body#5.@EntityId=2.00
+[0] Hitboxes/Body#5.CFrame=(2441.85,0.85,132.17)@-2.02
+[0] Hitboxes/Body#5.CanCollide=false
+[0] Hitboxes/Body#5.CanQuery=true
+[0] Hitboxes/Body#5.Transparency=1.00
+[0] Hitboxes/Body#5.inWorld=true
+[0] Hitboxes/Body#6.@EntityId=2.00
+[0] Hitboxes/Body#6.CFrame=(2434.58,0.85,128.66)@-2.02
+[0] Hitboxes/Body#6.CanCollide=false
+[0] Hitboxes/Body#6.CanQuery=true
+[0] Hitboxes/Body#6.Transparency=1.00
+[0] Hitboxes/Body#6.inWorld=true
+[0] Hitboxes/Body#7.@EntityId=3.00
+[0] Hitboxes/Body#7.CFrame=(2452.88,1.36,130.09)@-0.88
+[0] Hitboxes/Body#7.CanCollide=false
+[0] Hitboxes/Body#7.CanQuery=true
+[0] Hitboxes/Body#7.Transparency=1.00
+[0] Hitboxes/Body#7.inWorld=true
+[0] Hitboxes/Body#8.@EntityId=3.00
+[0] Hitboxes/Body#8.CFrame=(2446.65,0.85,135.23)@-0.88
+[0] Hitboxes/Body#8.CanCollide=false
+[0] Hitboxes/Body#8.CanQuery=true
+[0] Hitboxes/Body#8.Transparency=1.00
+[0] Hitboxes/Body#8.inWorld=true
+[0] Hitboxes/Body#9.@EntityId=3.00
+[0] Hitboxes/Body#9.CFrame=(2440.43,0.85,140.38)@-0.88
+[0] Hitboxes/Body#9.CanCollide=false
+[0] Hitboxes/Body#9.CanQuery=true
+[0] Hitboxes/Body#9.Transparency=1.00
+[0] Hitboxes/Body#9.inWorld=true
+[0] Hitboxes/Body.@EntityId=1.00
+[0] Hitboxes/Body.CFrame=(2452.01,2.72,150.52)@0.21
+[0] Hitboxes/Body.CanCollide=false
+[0] Hitboxes/Body.CanQuery=true
+[0] Hitboxes/Body.Transparency=1.00
+[0] Hitboxes/Body.inWorld=true
+[0] Hitboxes/Head#2.@EntityId=2.00
+[0] Hitboxes/Head#2.CFrame=(2452.03,2.55,137.07)@-2.02
+[0] Hitboxes/Head#2.CanCollide=false
+[0] Hitboxes/Head#2.CanQuery=true
+[0] Hitboxes/Head#2.Transparency=1.00
+[0] Hitboxes/Head#2.inWorld=true
+[0] Hitboxes/Head#3.@EntityId=3.00
+[0] Hitboxes/Head#3.CFrame=(2455.37,2.55,128.03)@-0.88
+[0] Hitboxes/Head#3.CanCollide=false
+[0] Hitboxes/Head#3.CanQuery=true
+[0] Hitboxes/Head#3.Transparency=1.00
+[0] Hitboxes/Head#3.inWorld=true
+[0] Hitboxes/Head#4.@EntityId=4.00
+[0] Hitboxes/Head#4.CFrame=(2446.39,2.55,133.44)@0.18
+[0] Hitboxes/Head#4.CanCollide=false
+[0] Hitboxes/Head#4.CanQuery=true
+[0] Hitboxes/Head#4.Transparency=1.00
+[0] Hitboxes/Head#4.inWorld=true
+[0] Hitboxes/Head.@EntityId=1.00
+[0] Hitboxes/Head.CFrame=(2450.69,5.10,144.20)@0.21
+[0] Hitboxes/Head.CanCollide=false
+[0] Hitboxes/Head.CanQuery=true
+[0] Hitboxes/Head.Transparency=1.00
+[0] Hitboxes/Head.inWorld=true
+[0] HumanoidRootPart/Turn#2.inWorld=true
+[0] HumanoidRootPart/Turn#3.inWorld=true
+[0] HumanoidRootPart/Turn#4.inWorld=true
+[0] HumanoidRootPart/Turn.inWorld=true
+[0] HumanoidRootPart/TurnAttachment#2.inWorld=true
+[0] HumanoidRootPart/TurnAttachment#3.inWorld=true
+[0] HumanoidRootPart/TurnAttachment#4.inWorld=true
+[0] HumanoidRootPart/TurnAttachment.inWorld=true
+[0] Rattlesnake 1/Head.CFrame=(2449.89,4.76,136.04)@-2.02
+[0] Rattlesnake 1/Head.CanCollide=false
+[0] Rattlesnake 1/Head.CanQuery=false
+[0] Rattlesnake 1/Head.Transparency=1.00
+[0] Rattlesnake 1/Head.inWorld=true
+[0] Rattlesnake 1/Humanoid.AutoRotate=false
+[0] Rattlesnake 1/Humanoid.WalkSpeed=4.00
+[0] Rattlesnake 1/Humanoid.inWorld=true
+[0] Rattlesnake 1/HumanoidRootPart.CFrame=(2449.89,0.85,136.04)@-2.02
+[0] Rattlesnake 1/HumanoidRootPart.CanCollide=true
+[0] Rattlesnake 1/HumanoidRootPart.CanQuery=false
+[0] Rattlesnake 1/HumanoidRootPart.Transparency=1.00
+[0] Rattlesnake 1/HumanoidRootPart.inWorld=true
+[0] Rattlesnake 2/Head.CFrame=(2453.53,4.76,129.55)@-0.88
+[0] Rattlesnake 2/Head.CanCollide=false
+[0] Rattlesnake 2/Head.CanQuery=false
+[0] Rattlesnake 2/Head.Transparency=1.00
+[0] Rattlesnake 2/Head.inWorld=true
+[0] Rattlesnake 2/Humanoid.AutoRotate=false
+[0] Rattlesnake 2/Humanoid.WalkSpeed=4.00
+[0] Rattlesnake 2/Humanoid.inWorld=true
+[0] Rattlesnake 2/HumanoidRootPart.CFrame=(2453.53,0.85,129.55)@-0.88
+[0] Rattlesnake 2/HumanoidRootPart.CanCollide=true
+[0] Rattlesnake 2/HumanoidRootPart.CanQuery=false
+[0] Rattlesnake 2/HumanoidRootPart.Transparency=1.00
+[0] Rattlesnake 2/HumanoidRootPart.inWorld=true
+[0] Rattlesnake 3/Head.CFrame=(2446.82,4.76,135.79)@0.18
+[0] Rattlesnake 3/Head.CanCollide=false
+[0] Rattlesnake 3/Head.CanQuery=false
+[0] Rattlesnake 3/Head.Transparency=1.00
+[0] Rattlesnake 3/Head.inWorld=true
+[0] Rattlesnake 3/Humanoid.AutoRotate=false
+[0] Rattlesnake 3/Humanoid.WalkSpeed=4.00
+[0] Rattlesnake 3/Humanoid.inWorld=true
+[0] Rattlesnake 3/HumanoidRootPart.CFrame=(2446.82,0.85,135.79)@0.18
+[0] Rattlesnake 3/HumanoidRootPart.CanCollide=true
+[0] Rattlesnake 3/HumanoidRootPart.CanQuery=false
+[0] Rattlesnake 3/HumanoidRootPart.Transparency=1.00
+[0] Rattlesnake 3/HumanoidRootPart.inWorld=true
+[0] Snakes.inWorld=true
+[0] Snakes/Giant Rattlesnake.@EntityId=1.00
+[0] Snakes/Giant Rattlesnake.@EntityName=Giant Rattlesnake
+[0] Snakes/Giant Rattlesnake.@Health=2800.00
+[0] Snakes/Giant Rattlesnake.@Level=20.00
+[0] Snakes/Giant Rattlesnake.@MaxHealth=2800.00
+[0] Snakes/Giant Rattlesnake.@Rank=boss
+[0] Snakes/Giant Rattlesnake.@State=roam
+[0] Snakes/Giant Rattlesnake.@StateAt=1000.00
+[0] Snakes/Giant Rattlesnake.@Variant=Boss
+[0] Snakes/Giant Rattlesnake.inWorld=true
+[0] Snakes/PitSand.Anchored=true
+[0] Snakes/PitSand.CFrame=(2450.81,0.10,141.83)@0.00
+[0] Snakes/PitSand.CanCollide=false
+[0] Snakes/PitSand.CanQuery=false
+[0] Snakes/PitSand.inWorld=true
+[0] Snakes/Rattlesnake 1.@EntityId=2.00
+[0] Snakes/Rattlesnake 1.@EntityName=Rattlesnake
+[0] Snakes/Rattlesnake 1.@Health=220.00
+[0] Snakes/Rattlesnake 1.@Level=8.00
+[0] Snakes/Rattlesnake 1.@MaxHealth=220.00
+[0] Snakes/Rattlesnake 1.@Rank=mob
+[0] Snakes/Rattlesnake 1.@State=roam
+[0] Snakes/Rattlesnake 1.@StateAt=1000.00
+[0] Snakes/Rattlesnake 1.@Variant=Regular
+[0] Snakes/Rattlesnake 1.inWorld=true
+[0] Snakes/Rattlesnake 2.@EntityId=3.00
+[0] Snakes/Rattlesnake 2.@EntityName=Rattlesnake
+[0] Snakes/Rattlesnake 2.@Health=220.00
+[0] Snakes/Rattlesnake 2.@Level=8.00
+[0] Snakes/Rattlesnake 2.@MaxHealth=220.00
+[0] Snakes/Rattlesnake 2.@Rank=mob
+[0] Snakes/Rattlesnake 2.@State=roam
+[0] Snakes/Rattlesnake 2.@StateAt=1000.00
+[0] Snakes/Rattlesnake 2.@Variant=Regular
+[0] Snakes/Rattlesnake 2.inWorld=true
+[0] Snakes/Rattlesnake 3.@EntityId=4.00
+[0] Snakes/Rattlesnake 3.@EntityName=Rattlesnake
+[0] Snakes/Rattlesnake 3.@Health=220.00
+[0] Snakes/Rattlesnake 3.@Level=8.00
+[0] Snakes/Rattlesnake 3.@MaxHealth=220.00
+[0] Snakes/Rattlesnake 3.@Rank=mob
+[0] Snakes/Rattlesnake 3.@State=roam
+[0] Snakes/Rattlesnake 3.@StateAt=1000.00
+[0] Snakes/Rattlesnake 3.@Variant=Regular
+[0] Snakes/Rattlesnake 3.inWorld=true
+[0] Terrain.inWorld=true
+[0] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.21
+[0] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.02
+[0] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.88
+[0] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.18
+[0] tag Snakes/Giant Rattlesnake Snake
+[0] tag Snakes/Rattlesnake 1 Snake
+[0] tag Snakes/Rattlesnake 2 Snake
+[0] tag Snakes/Rattlesnake 3 Snake
+[1] Fay.inWorld=true
+[1] Fay/Humanoid.inWorld=true
+[1] Fay/HumanoidRootPart.CFrame=(2540.81,3.00,141.83)@0.00
+[1] Fay/HumanoidRootPart.inWorld=true
+[1] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1] HumanoidRootPart/Turn#2.Enabled=true
+[1] HumanoidRootPart/Turn#3.Enabled=true
+[1] HumanoidRootPart/Turn#4.Enabled=true
+[1] HumanoidRootPart/Turn.Enabled=true
+[1] Players/Fay.inWorld=false
+[1] Rattlesnake 1/Humanoid.WalkSpeed=0.00
+[1] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[2] Rattlesnake 1/Humanoid.WalkSpeed=4.00
+[2] Snakes/Rattlesnake 1.@Alert=false
+[2] moveTo Snakes/Rattlesnake 1 (2449.89,0.85,136.04)
+[3] Giant Rattlesnake/Humanoid.WalkSpeed=0.32
+[3] Rattlesnake 3/Humanoid.WalkSpeed=4.00
+[3] Snakes/Rattlesnake 3.@Alert=false
+[3] moveTo Snakes/Rattlesnake 3 (2446.82,0.85,135.79)
+[4] Giant Rattlesnake/Humanoid.WalkSpeed=4.00
+[4] Snakes/Giant Rattlesnake.@Alert=false
+[4] moveTo Snakes/Giant Rattlesnake (2451.66,1.70,148.86)
+[7] Rattlesnake 2/Humanoid.WalkSpeed=4.00
+[7] Snakes/Rattlesnake 2.@Alert=false
+[7] moveTo Snakes/Rattlesnake 2 (2453.53,0.85,129.55)
+[15] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[15] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[15] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[15] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[30] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[30] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[30] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[30] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[45] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[45] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[45] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[45] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[60] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[60] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[60] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[60] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[75] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[75] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[75] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[75] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[90] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[90] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[90] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[90] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[105] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[105] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[105] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[105] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[120] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[120] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[120] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[120] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[135] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[135] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[135] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[135] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[150] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[150] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[150] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[150] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[165] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[165] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[165] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[165] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[180] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[180] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[180] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[180] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[195] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[195] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[195] pos Snakes/Rattlesnake 2 (2453.53,0.85,129.55)@-0.50
+[195] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[199] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[199] moveTo Snakes/Rattlesnake 2 (2475.20,0.00,139.67)
+[203] Rattlesnake 2/Humanoid.WalkSpeed=0.08
+[204] Rattlesnake 2/Humanoid.WalkSpeed=0.47
+[205] Rattlesnake 2/Humanoid.WalkSpeed=0.86
+[206] Rattlesnake 2/Humanoid.WalkSpeed=1.23
+[207] Rattlesnake 2/Humanoid.WalkSpeed=1.60
+[208] Rattlesnake 2/Humanoid.WalkSpeed=1.94
+[209] Rattlesnake 2/Humanoid.WalkSpeed=2.28
+[210] Rattlesnake 2/Humanoid.WalkSpeed=2.59
+[210] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.34
+[210] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[210] pos Snakes/Rattlesnake 2 (2453.66,0.85,129.61)@-1.20
+[210] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[211] Rattlesnake 2/Humanoid.WalkSpeed=2.89
+[212] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[212] Rattlesnake 2/Humanoid.WalkSpeed=3.16
+[212] moveTo Snakes/Giant Rattlesnake (2433.86,0.00,161.02)
+[213] Rattlesnake 2/Humanoid.WalkSpeed=3.42
+[214] Rattlesnake 2/Humanoid.WalkSpeed=3.65
+[215] Rattlesnake 2/Humanoid.WalkSpeed=3.87
+[216] Rattlesnake 2/Humanoid.WalkSpeed=4.00
+[225] Giant Rattlesnake/Humanoid.WalkSpeed=0.11
+[225] pos Snakes/Giant Rattlesnake (2451.66,1.70,148.86)@0.92
+[225] pos Snakes/Rattlesnake 1 (2449.89,0.85,136.04)@-2.08
+[225] pos Snakes/Rattlesnake 2 (2454.50,0.85,130.00)@-2.01
+[225] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[226] Giant Rattlesnake/Humanoid.WalkSpeed=0.39
+[227] Giant Rattlesnake/Humanoid.WalkSpeed=0.67
+[228] Giant Rattlesnake/Humanoid.WalkSpeed=0.94
+[229] Giant Rattlesnake/Humanoid.WalkSpeed=1.20
+[230] Giant Rattlesnake/Humanoid.WalkSpeed=1.46
+[231] Giant Rattlesnake/Humanoid.WalkSpeed=1.71
+[232] Giant Rattlesnake/Humanoid.WalkSpeed=1.96
+[233] Giant Rattlesnake/Humanoid.WalkSpeed=2.19
+[234] Giant Rattlesnake/Humanoid.WalkSpeed=2.42
+[234] moveTo Snakes/Rattlesnake 1 (2462.28,0.00,152.11)
+[235] Giant Rattlesnake/Humanoid.WalkSpeed=2.64
+[236] Giant Rattlesnake/Humanoid.WalkSpeed=2.85
+[237] Giant Rattlesnake/Humanoid.WalkSpeed=3.05
+[238] Giant Rattlesnake/Humanoid.WalkSpeed=3.24
+[239] Giant Rattlesnake/Humanoid.WalkSpeed=3.42
+[240] Giant Rattlesnake/Humanoid.WalkSpeed=3.59
+[240] pos Snakes/Giant Rattlesnake (2451.27,1.70,149.12)@1.59
+[240] pos Snakes/Rattlesnake 1 (2450.14,0.85,136.36)@-2.46
+[240] pos Snakes/Rattlesnake 2 (2455.40,0.85,130.42)@-2.01
+[240] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[241] Giant Rattlesnake/Humanoid.WalkSpeed=3.74
+[242] Giant Rattlesnake/Humanoid.WalkSpeed=3.89
+[243] Giant Rattlesnake/Humanoid.WalkSpeed=4.00
+[255] pos Snakes/Giant Rattlesnake (2450.46,1.70,149.68)@2.17
+[255] pos Snakes/Rattlesnake 1 (2450.75,0.85,137.15)@-2.48
+[255] pos Snakes/Rattlesnake 2 (2456.31,0.85,130.85)@-2.01
+[255] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[270] pos Snakes/Giant Rattlesnake (2449.64,1.70,150.24)@2.17
+[270] pos Snakes/Rattlesnake 1 (2451.36,0.85,137.94)@-2.48
+[270] pos Snakes/Rattlesnake 2 (2457.21,0.85,131.27)@-2.01
+[270] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[285] pos Snakes/Giant Rattlesnake (2448.81,1.70,150.81)@2.17
+[285] pos Snakes/Rattlesnake 1 (2451.97,0.85,138.73)@-2.48
+[285] pos Snakes/Rattlesnake 2 (2458.12,0.85,131.69)@-2.01
+[285] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[300] pos Snakes/Giant Rattlesnake (2447.99,1.70,151.37)@2.17
+[300] pos Snakes/Rattlesnake 1 (2452.58,0.85,139.53)@-2.48
+[300] pos Snakes/Rattlesnake 2 (2459.02,0.85,132.12)@-2.01
+[300] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[315] pos Snakes/Giant Rattlesnake (2447.17,1.70,151.93)@2.17
+[315] pos Snakes/Rattlesnake 1 (2453.19,0.85,140.32)@-2.49
+[315] pos Snakes/Rattlesnake 2 (2459.93,0.85,132.54)@-2.01
+[315] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[330] pos Snakes/Giant Rattlesnake (2446.34,1.70,152.50)@2.17
+[330] pos Snakes/Rattlesnake 1 (2453.80,0.85,141.11)@-2.49
+[330] pos Snakes/Rattlesnake 2 (2460.83,0.85,132.96)@-2.01
+[330] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[345] pos Snakes/Giant Rattlesnake (2445.52,1.70,153.06)@2.17
+[345] pos Snakes/Rattlesnake 1 (2454.42,0.85,141.90)@-2.49
+[345] pos Snakes/Rattlesnake 2 (2461.73,0.85,133.39)@-2.01
+[345] pos Snakes/Rattlesnake 3 (2446.82,0.85,135.79)@0.31
+[347] Rattlesnake 3/Humanoid.WalkSpeed=3.17
+[347] moveTo Snakes/Rattlesnake 3 (2451.16,0.00,124.78)
+[348] Rattlesnake 3/Humanoid.WalkSpeed=3.43
+[349] Rattlesnake 3/Humanoid.WalkSpeed=3.66
+[350] Rattlesnake 3/Humanoid.WalkSpeed=3.87
+[351] Rattlesnake 3/Humanoid.WalkSpeed=4.00
+[360] pos Snakes/Giant Rattlesnake (2444.69,1.70,153.63)@2.17
+[360] pos Snakes/Rattlesnake 1 (2455.03,0.85,142.69)@-2.49
+[360] pos Snakes/Rattlesnake 2 (2462.64,0.85,133.81)@-2.01
+[360] pos Snakes/Rattlesnake 3 (2447.13,0.85,135.01)@-0.38
+[375] pos Snakes/Giant Rattlesnake (2443.87,1.70,154.19)@2.17
+[375] pos Snakes/Rattlesnake 1 (2455.64,0.85,143.49)@-2.49
+[375] pos Snakes/Rattlesnake 2 (2463.54,0.85,134.23)@-2.01
+[375] pos Snakes/Rattlesnake 3 (2447.49,0.85,134.08)@-0.38
+[390] pos Snakes/Giant Rattlesnake (2443.04,1.70,154.75)@2.17
+[390] pos Snakes/Rattlesnake 1 (2456.25,0.85,144.28)@-2.49
+[390] pos Snakes/Rattlesnake 2 (2464.45,0.85,134.66)@-2.01
+[390] pos Snakes/Rattlesnake 3 (2447.86,0.85,133.15)@-0.38
+[405] pos Snakes/Giant Rattlesnake (2442.22,1.70,155.32)@2.17
+[405] pos Snakes/Rattlesnake 1 (2456.86,0.85,145.07)@-2.49
+[405] pos Snakes/Rattlesnake 2 (2465.35,0.85,135.08)@-2.01
+[405] pos Snakes/Rattlesnake 3 (2448.23,0.85,132.22)@-0.38
+[420] pos Snakes/Giant Rattlesnake (2441.39,1.70,155.88)@2.17
+[420] pos Snakes/Rattlesnake 1 (2457.47,0.85,145.86)@-2.49
+[420] pos Snakes/Rattlesnake 2 (2466.26,0.85,135.50)@-2.01
+[420] pos Snakes/Rattlesnake 3 (2448.59,0.85,131.29)@-0.38
+[435] pos Snakes/Giant Rattlesnake (2440.56,1.70,156.45)@2.17
+[435] pos Snakes/Rattlesnake 1 (2458.08,0.85,146.66)@-2.49
+[435] pos Snakes/Rattlesnake 2 (2467.16,0.85,135.92)@-2.01
+[435] pos Snakes/Rattlesnake 3 (2448.96,0.85,130.36)@-0.38
+[439] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[439] Snakes/Rattlesnake 2.@Alert=true
+[439] moveTo Snakes/Rattlesnake 2 (2487.27,3.00,143.22)
+[447] moveTo Snakes/Rattlesnake 2 (2485.74,3.00,143.21)
+[450] pos Snakes/Giant Rattlesnake (2439.74,1.70,157.01)@2.17
+[450] pos Snakes/Rattlesnake 1 (2458.69,0.85,147.45)@-2.49
+[450] pos Snakes/Rattlesnake 2 (2469.29,0.85,136.74)@-1.95
+[450] pos Snakes/Rattlesnake 3 (2449.33,0.85,129.43)@-0.38
+[455] moveTo Snakes/Rattlesnake 2 (2484.22,3.00,143.19)
+[463] moveTo Snakes/Rattlesnake 2 (2482.72,3.00,143.14)
+[465] pos Snakes/Giant Rattlesnake (2438.91,1.70,157.57)@2.17
+[465] pos Snakes/Rattlesnake 1 (2459.30,0.85,148.24)@-2.49
+[465] pos Snakes/Rattlesnake 2 (2471.82,0.85,137.82)@-2.02
+[465] pos Snakes/Rattlesnake 3 (2449.69,0.85,128.50)@-0.38
+[466] Rattlesnake 1/Humanoid.WalkSpeed=3.46
+[466] Snakes/Rattlesnake 1.@Alert=true
+[466] moveTo Snakes/Rattlesnake 1 (2481.84,3.00,145.01)
+[467] Rattlesnake 1/Humanoid.WalkSpeed=4.46
+[468] Rattlesnake 1/Humanoid.WalkSpeed=5.41
+[469] Rattlesnake 1/Humanoid.WalkSpeed=6.32
+[470] Rattlesnake 1/Humanoid.WalkSpeed=7.18
+[471] Rattlesnake 1/Humanoid.WalkSpeed=7.99
+[471] moveTo Snakes/Rattlesnake 2 (2481.24,3.00,143.05)
+[472] Rattlesnake 1/Humanoid.WalkSpeed=8.75
+[473] Rattlesnake 1/Humanoid.WalkSpeed=9.45
+[474] Rattlesnake 1/Humanoid.WalkSpeed=10.03
+[474] moveTo Snakes/Rattlesnake 1 (2480.29,3.00,145.11)
+[475] Rattlesnake 1/Humanoid.WalkSpeed=10.62
+[476] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[479] Snakes/Rattlesnake 2.@State=lunge
+[479] Snakes/Rattlesnake 2.@StateAt=1007.98
+[479] moveTo Snakes/Rattlesnake 2 (2474.09,0.85,139.02)
+[480] pos Snakes/Giant Rattlesnake (2438.09,1.70,158.14)@2.17
+[480] pos Snakes/Rattlesnake 1 (2461.28,0.85,148.00)@-1.60
+[480] pos Snakes/Rattlesnake 2 (2474.09,0.85,139.02)@-2.17
+[480] pos Snakes/Rattlesnake 3 (2450.06,0.85,127.57)@-0.38
+[482] moveTo Snakes/Rattlesnake 1 (2478.73,3.00,145.21)
+[490] moveTo Snakes/Rattlesnake 1 (2477.17,3.00,145.31)
+[495] pos Snakes/Giant Rattlesnake (2437.26,1.70,158.70)@2.17
+[495] pos Snakes/Rattlesnake 1 (2464.00,0.85,147.56)@-1.40
+[495] pos Snakes/Rattlesnake 2 (2474.09,0.85,139.02)@-2.39
+[495] pos Snakes/Rattlesnake 3 (2450.42,0.85,126.64)@-0.38
+[498] moveTo Snakes/Rattlesnake 1 (2475.62,3.00,145.43)
+[499] moveTo Snakes/Rattlesnake 3 (2450.52,0.85,126.39)
+[506] Snakes/Rattlesnake 1.@State=lunge
+[506] Snakes/Rattlesnake 1.@StateAt=1008.43
+[506] moveTo Snakes/Rattlesnake 1 (2465.98,0.85,147.20)
+[510] pos Snakes/Giant Rattlesnake (2436.43,1.70,159.27)@2.17
+[510] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-1.36
+[510] pos Snakes/Rattlesnake 2 (2474.09,0.85,139.02)@-2.74
+[510] pos Snakes/Rattlesnake 3 (2450.52,0.85,126.39)@-0.38
+[519] DamageChain.hurtPlayer Players/Fay 25.00
+[519] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[525] pos Snakes/Giant Rattlesnake (2435.61,1.70,159.83)@2.17
+[525] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-1.30
+[525] pos Snakes/Rattlesnake 2 (2474.09,0.85,139.02)@-2.74
+[525] pos Snakes/Rattlesnake 3 (2450.52,0.85,126.39)@-0.38
+[532] moveTo Snakes/Giant Rattlesnake (2435.22,1.70,160.09)
+[540] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@2.17
+[540] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-1.21
+[540] pos Snakes/Rattlesnake 2 (2474.09,0.85,139.02)@-2.74
+[540] pos Snakes/Rattlesnake 3 (2450.52,0.85,126.39)@-0.38
+[546] DamageChain.hurtPlayer Players/Fay 25.00
+[546] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[548] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[548] Snakes/Giant Rattlesnake.@Alert=true
+[548] moveTo Snakes/Giant Rattlesnake (2463.17,3.00,147.87)
+[555] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[555] Snakes/Rattlesnake 3.@Alert=true
+[555] moveTo Snakes/Rattlesnake 3 (2465.48,3.00,143.05)
+[555] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@2.48
+[555] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-1.21
+[555] pos Snakes/Rattlesnake 2 (2474.09,0.85,139.02)@-2.74
+[555] pos Snakes/Rattlesnake 3 (2450.52,0.85,126.39)@-0.38
+[556] moveTo Snakes/Giant Rattlesnake (2461.65,3.00,148.03)
+[563] moveTo Snakes/Rattlesnake 3 (2464.04,3.00,143.02)
+[564] Snakes/Giant Rattlesnake.@SpitTo=(2465.84,0.00,145.49)
+[564] Snakes/Giant Rattlesnake.@State=spit
+[564] Snakes/Giant Rattlesnake.@StateAt=1009.40
+[564] moveTo Snakes/Giant Rattlesnake (2435.22,1.70,160.09)
+[566] Snakes/Giant Rattlesnake.@SpitTo=(2465.45,0.00,145.50)
+[568] Rattlesnake 3/Humanoid.WalkSpeed=0.11
+[568] Snakes/Giant Rattlesnake.@SpitTo=(2465.06,0.00,145.52)
+[569] Rattlesnake 3/Humanoid.WalkSpeed=1.20
+[570] Rattlesnake 3/Humanoid.WalkSpeed=2.27
+[570] Snakes/Giant Rattlesnake.@SpitTo=(2464.67,0.00,145.54)
+[570] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@-2.70
+[570] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-1.21
+[570] pos Snakes/Rattlesnake 2 (2474.09,0.85,139.02)@-2.74
+[570] pos Snakes/Rattlesnake 3 (2450.54,0.85,126.41)@-1.33
+[571] Rattlesnake 3/Humanoid.WalkSpeed=2.43
+[571] moveTo Snakes/Rattlesnake 3 (2462.61,3.00,143.00)
+[572] Rattlesnake 3/Humanoid.WalkSpeed=3.46
+[572] Snakes/Giant Rattlesnake.@SpitTo=(2464.28,0.00,145.56)
+[573] Rattlesnake 3/Humanoid.WalkSpeed=4.46
+[574] Rattlesnake 3/Humanoid.WalkSpeed=5.41
+[574] Snakes/Giant Rattlesnake.@SpitTo=(2463.89,0.00,145.58)
+[575] Rattlesnake 3/Humanoid.WalkSpeed=6.32
+[576] Rattlesnake 3/Humanoid.WalkSpeed=7.18
+[576] Snakes/Giant Rattlesnake.@SpitTo=(2463.50,0.00,145.60)
+[577] Rattlesnake 3/Humanoid.WalkSpeed=7.99
+[578] Rattlesnake 3/Humanoid.WalkSpeed=8.75
+[578] Snakes/Giant Rattlesnake.@SpitTo=(2463.11,0.00,145.62)
+[579] moveTo Snakes/Rattlesnake 3 (2461.21,3.00,142.97)
+[580] Rattlesnake 3/Humanoid.WalkSpeed=9.49
+[580] Snakes/Giant Rattlesnake.@SpitTo=(2462.72,0.00,145.64)
+[581] Rattlesnake 3/Humanoid.WalkSpeed=10.13
+[582] Rattlesnake 3/Humanoid.WalkSpeed=10.71
+[582] Snakes/Giant Rattlesnake.@SpitTo=(2462.33,0.00,145.66)
+[583] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[584] Snakes/Giant Rattlesnake.@SpitTo=(2461.94,0.00,145.68)
+[585] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@-1.08
+[585] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-1.21
+[585] pos Snakes/Rattlesnake 2 (2474.09,0.85,139.02)@-2.74
+[585] pos Snakes/Rattlesnake 3 (2451.56,0.85,127.91)@-2.28
+[586] Snakes/Giant Rattlesnake.@SpitTo=(2461.54,0.00,145.70)
+[587] moveTo Snakes/Rattlesnake 3 (2459.83,3.00,142.93)
+[588] Snakes/Giant Rattlesnake.@SpitTo=(2461.15,0.00,145.71)
+[588] Snakes/Rattlesnake 2.@State=roam
+[588] Snakes/Rattlesnake 2.@StateAt=1009.80
+[590] Snakes/Giant Rattlesnake.@SpitTo=(2460.76,0.00,145.73)
+[591] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[591] moveTo Snakes/Rattlesnake 2 (2463.40,3.00,144.33)
+[592] Snakes/Giant Rattlesnake.@SpitTo=(2460.37,0.00,145.75)
+[593] Rattlesnake 2/Humanoid.WalkSpeed=0.23
+[594] Rattlesnake 2/Humanoid.WalkSpeed=1.32
+[594] Snakes/Giant Rattlesnake.@SpitTo=(2459.98,0.00,145.77)
+[595] Rattlesnake 2/Humanoid.WalkSpeed=2.38
+[595] moveTo Snakes/Rattlesnake 3 (2458.49,3.00,142.90)
+[596] Rattlesnake 2/Humanoid.WalkSpeed=3.41
+[596] Snakes/Giant Rattlesnake.@SpitTo=(2459.59,0.00,145.79)
+[597] Rattlesnake 2/Humanoid.WalkSpeed=4.41
+[598] Rattlesnake 2/Humanoid.WalkSpeed=5.36
+[598] Snakes/Giant Rattlesnake.@SpitTo=(2459.20,0.00,145.81)
+[599] Rattlesnake 2/Humanoid.WalkSpeed=5.72
+[599] moveTo Snakes/Rattlesnake 2 (2461.89,3.00,144.52)
+[600] Rattlesnake 2/Humanoid.WalkSpeed=6.62
+[600] Snakes/Giant Rattlesnake.@SpitTo=(2458.81,0.00,145.83)
+[600] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@-1.03
+[600] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-1.21
+[600] pos Snakes/Rattlesnake 2 (2473.75,0.85,139.19)@2.84
+[600] pos Snakes/Rattlesnake 3 (2452.84,0.85,130.34)@-2.72
+[601] Rattlesnake 2/Humanoid.WalkSpeed=7.46
+[602] Rattlesnake 2/Humanoid.WalkSpeed=8.26
+[603] Rattlesnake 2/Humanoid.WalkSpeed=8.99
+[603] moveTo Snakes/Rattlesnake 3 (2457.60,3.00,142.82)
+[604] Rattlesnake 2/Humanoid.WalkSpeed=9.68
+[605] Rattlesnake 2/Humanoid.WalkSpeed=10.30
+[606] Rattlesnake 2/Humanoid.WalkSpeed=10.85
+[607] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[607] moveTo Snakes/Rattlesnake 2 (2461.51,3.00,144.46)
+[611] moveTo Snakes/Rattlesnake 3 (2457.41,3.00,142.68)
+[615] Snakes/Rattlesnake 1.@State=roam
+[615] Snakes/Rattlesnake 1.@StateAt=1010.25
+[615] moveTo Snakes/Rattlesnake 2 (2461.30,3.00,144.37)
+[615] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@-1.03
+[615] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-1.21
+[615] pos Snakes/Rattlesnake 2 (2471.45,0.85,140.19)@1.98
+[615] pos Snakes/Rattlesnake 3 (2453.84,0.85,132.90)@-2.79
+[618] Rattlesnake 1/Humanoid.WalkSpeed=0.00
+[618] moveTo Snakes/Rattlesnake 1 (2461.38,3.00,146.20)
+[619] Snakes/Rattlesnake 3.@State=lunge
+[619] Snakes/Rattlesnake 3.@StateAt=1010.32
+[619] moveTo Snakes/Rattlesnake 3 (2454.09,0.85,133.59)
+[623] moveTo Snakes/Rattlesnake 2 (2461.08,3.00,144.29)
+[626] moveTo Snakes/Rattlesnake 1 (2461.14,3.00,146.10)
+[630] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@-1.03
+[630] pos Snakes/Rattlesnake 1 (2465.98,0.85,147.20)@-0.33
+[630] pos Snakes/Rattlesnake 2 (2468.90,0.85,141.22)@1.95
+[630] pos Snakes/Rattlesnake 3 (2454.09,0.85,133.59)@-2.82
+[631] moveTo Snakes/Rattlesnake 2 (2460.87,3.00,144.21)
+[634] moveTo Snakes/Rattlesnake 1 (2460.90,3.00,145.99)
+[637] Rattlesnake 1/Humanoid.WalkSpeed=0.76
+[638] Rattlesnake 1/Humanoid.WalkSpeed=1.84
+[639] Rattlesnake 1/Humanoid.WalkSpeed=2.88
+[639] moveTo Snakes/Rattlesnake 2 (2460.66,3.00,144.14)
+[640] Rattlesnake 1/Humanoid.WalkSpeed=3.90
+[641] Rattlesnake 1/Humanoid.WalkSpeed=4.87
+[642] Rattlesnake 1/Humanoid.WalkSpeed=5.94
+[642] moveTo Snakes/Rattlesnake 1 (2460.66,3.00,145.89)
+[643] Rattlesnake 1/Humanoid.WalkSpeed=6.82
+[644] Rattlesnake 1/Humanoid.WalkSpeed=7.66
+[645] DamageChain.hurtPlayer Players/Fay 20.00
+[645] Rattlesnake 1/Humanoid.WalkSpeed=8.44
+[645] Snakes/Giant Rattlesnake.@PuddleAt=(2458.81,0.00,145.83)
+[645] Snakes/Giant Rattlesnake.@PuddleUntil=1014.75
+[645] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@-1.03
+[645] pos Snakes/Rattlesnake 1 (2465.42,0.85,147.07)@0.62
+[645] pos Snakes/Rattlesnake 2 (2466.32,0.85,142.16)@1.91
+[645] pos Snakes/Rattlesnake 3 (2454.09,0.85,133.59)@-2.85
+[646] Rattlesnake 1/Humanoid.WalkSpeed=9.16
+[647] Rattlesnake 1/Humanoid.WalkSpeed=9.83
+[647] moveTo Snakes/Rattlesnake 2 (2460.45,3.00,144.07)
+[648] Rattlesnake 1/Humanoid.WalkSpeed=10.43
+[649] Rattlesnake 1/Humanoid.WalkSpeed=10.97
+[650] moveTo Snakes/Rattlesnake 1 (2460.42,3.00,145.78)
+[655] moveTo Snakes/Rattlesnake 2 (2460.24,3.00,144.02)
+[658] moveTo Snakes/Rattlesnake 1 (2460.17,3.00,145.69)
+[660] pos Snakes/Giant Rattlesnake (2435.22,1.70,160.09)@-1.03
+[660] pos Snakes/Rattlesnake 1 (2462.86,0.85,146.41)@1.31
+[660] pos Snakes/Rattlesnake 2 (2463.70,0.85,142.99)@1.86
+[660] pos Snakes/Rattlesnake 3 (2454.09,0.85,133.59)@-2.86
+[663] moveTo Snakes/Rattlesnake 2 (2460.03,3.00,143.97)
+[664] DamageChain.hurtPlayer Players/Fay 25.00
+[664] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[665] Snakes/Giant Rattlesnake.@SpitTo=nil
+[665] Snakes/Giant Rattlesnake.@State=roam
+[665] Snakes/Giant Rattlesnake.@StateAt=1011.08
+[666] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[666] Snakes/Rattlesnake 1.@State=bite
+[666] Snakes/Rattlesnake 1.@StateAt=1011.10
+[666] moveTo Snakes/Rattlesnake 1 (2461.80,0.85,146.13)
+[668] moveTo Snakes/Giant Rattlesnake (2451.68,3.00,148.37)
+[671] Snakes/Rattlesnake 2.@State=bite
+[671] Snakes/Rattlesnake 2.@StateAt=1011.18
+[671] moveTo Snakes/Rattlesnake 2 (2461.75,0.85,143.52)
+[675] pos Snakes/Giant Rattlesnake (2436.36,1.70,159.28)@-0.95
+[675] pos Snakes/Rattlesnake 1 (2461.80,0.85,146.13)@1.28
+[675] pos Snakes/Rattlesnake 2 (2461.75,0.85,143.52)@1.78
+[675] pos Snakes/Rattlesnake 3 (2454.09,0.85,133.59)@-2.86
+[676] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[676] moveTo Snakes/Giant Rattlesnake (2451.48,3.00,148.28)
+[684] moveTo Snakes/Giant Rattlesnake (2451.29,3.00,148.20)
+[690] pos Snakes/Giant Rattlesnake (2438.78,1.70,157.51)@-0.93
+[690] pos Snakes/Rattlesnake 1 (2461.80,0.85,146.13)@1.27
+[690] pos Snakes/Rattlesnake 2 (2461.75,0.85,143.52)@1.73
+[690] pos Snakes/Rattlesnake 3 (2454.09,0.85,133.59)@-2.86
+[692] DamageChain.hurtPlayer Players/Fay 18.00
+[692] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[692] moveTo Snakes/Giant Rattlesnake (2451.10,3.00,148.13)
+[697] DamageChain.hurtPlayer Players/Fay 18.00
+[697] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[700] moveTo Snakes/Giant Rattlesnake (2450.91,3.00,148.06)
+[705] pos Snakes/Giant Rattlesnake (2441.16,1.70,155.68)@-0.91
+[705] pos Snakes/Rattlesnake 1 (2461.80,0.85,146.13)@1.27
+[705] pos Snakes/Rattlesnake 2 (2461.75,0.85,143.52)@1.73
+[705] pos Snakes/Rattlesnake 3 (2454.09,0.85,133.59)@-2.86
+[706] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[708] moveTo Snakes/Giant Rattlesnake (2450.73,3.00,147.99)
+[716] Snakes/Giant Rattlesnake.@State=lunge
+[716] Snakes/Giant Rattlesnake.@StateAt=1011.93
+[716] moveTo Snakes/Giant Rattlesnake (2442.88,1.70,154.31)
+[720] Body/Model#13.inWorld=true
+[720] Body/Model#14.inWorld=true
+[720] Body/Model#15.inWorld=true
+[720] Body/Model#16.inWorld=true
+[720] Body/Model#17.inWorld=true
+[720] Body/Model#18.inWorld=true
+[720] Body/WeldConstraint#13.inWorld=true
+[720] Body/WeldConstraint#14.inWorld=true
+[720] Body/WeldConstraint#15.inWorld=true
+[720] Body/WeldConstraint#16.inWorld=true
+[720] Body/WeldConstraint#17.inWorld=true
+[720] Body/WeldConstraint#18.inWorld=true
+[720] Head/Model#5.inWorld=true
+[720] Head/Model#6.inWorld=true
+[720] Head/WeldConstraint#10.inWorld=true
+[720] Head/WeldConstraint#11.inWorld=true
+[720] Head/WeldConstraint#12.inWorld=true
+[720] Head/WeldConstraint#9.inWorld=true
+[720] Hitboxes/Body#13.@EntityId=5.00
+[720] Hitboxes/Body#13.CFrame=(2457.35,1.36,147.17)@2.45
+[720] Hitboxes/Body#13.CanCollide=false
+[720] Hitboxes/Body#13.CanQuery=true
+[720] Hitboxes/Body#13.Transparency=1.00
+[720] Hitboxes/Body#13.inWorld=true
+[720] Hitboxes/Body#14.@EntityId=5.00
+[720] Hitboxes/Body#14.CFrame=(2462.50,0.85,140.95)@2.45
+[720] Hitboxes/Body#14.CanCollide=false
+[720] Hitboxes/Body#14.CanQuery=true
+[720] Hitboxes/Body#14.Transparency=1.00
+[720] Hitboxes/Body#14.inWorld=true
+[720] Hitboxes/Body#15.@EntityId=5.00
+[720] Hitboxes/Body#15.CFrame=(2467.64,0.85,134.73)@2.45
+[720] Hitboxes/Body#15.CanCollide=false
+[720] Hitboxes/Body#15.CanQuery=true
+[720] Hitboxes/Body#15.Transparency=1.00
+[720] Hitboxes/Body#15.inWorld=true
+[720] Hitboxes/Body#16.@EntityId=6.00
+[720] Hitboxes/Body#16.CFrame=(2445.65,1.36,147.98)@1.39
+[720] Hitboxes/Body#16.CanCollide=false
+[720] Hitboxes/Body#16.CanQuery=true
+[720] Hitboxes/Body#16.Transparency=1.00
+[720] Hitboxes/Body#16.inWorld=true
+[720] Hitboxes/Body#17.@EntityId=6.00
+[720] Hitboxes/Body#17.CFrame=(2453.59,0.85,149.45)@1.39
+[720] Hitboxes/Body#17.CanCollide=false
+[720] Hitboxes/Body#17.CanQuery=true
+[720] Hitboxes/Body#17.Transparency=1.00
+[720] Hitboxes/Body#17.inWorld=true
+[720] Hitboxes/Body#18.@EntityId=6.00
+[720] Hitboxes/Body#18.CFrame=(2461.53,0.85,150.91)@1.39
+[720] Hitboxes/Body#18.CanCollide=false
+[720] Hitboxes/Body#18.CanQuery=true
+[720] Hitboxes/Body#18.Transparency=1.00
+[720] Hitboxes/Body#18.inWorld=true
+[720] Hitboxes/Head#5.@EntityId=5.00
+[720] Hitboxes/Head#5.CFrame=(2455.30,2.55,149.66)@2.45
+[720] Hitboxes/Head#5.CanCollide=false
+[720] Hitboxes/Head#5.CanQuery=true
+[720] Hitboxes/Head#5.Transparency=1.00
+[720] Hitboxes/Head#5.inWorld=true
+[720] Hitboxes/Head#6.@EntityId=6.00
+[720] Hitboxes/Head#6.CFrame=(2442.47,2.55,147.40)@1.39
+[720] Hitboxes/Head#6.CanCollide=false
+[720] Hitboxes/Head#6.CanQuery=true
+[720] Hitboxes/Head#6.Transparency=1.00
+[720] Hitboxes/Head#6.inWorld=true
+[720] HumanoidRootPart/Turn#5.Enabled=true
+[720] HumanoidRootPart/Turn#5.inWorld=true
+[720] HumanoidRootPart/Turn#6.Enabled=true
+[720] HumanoidRootPart/Turn#6.inWorld=true
+[720] HumanoidRootPart/TurnAttachment#5.inWorld=true
+[720] HumanoidRootPart/TurnAttachment#6.inWorld=true
+[720] Rattlesnake (brood)/Head#2.CFrame=(2444.81,4.76,147.83)@1.39
+[720] Rattlesnake (brood)/Head#2.CanCollide=false
+[720] Rattlesnake (brood)/Head#2.CanQuery=false
+[720] Rattlesnake (brood)/Head#2.Transparency=1.00
+[720] Rattlesnake (brood)/Head#2.inWorld=true
+[720] Rattlesnake (brood)/Head.CFrame=(2456.81,4.76,147.83)@2.45
+[720] Rattlesnake (brood)/Head.CanCollide=false
+[720] Rattlesnake (brood)/Head.CanQuery=false
+[720] Rattlesnake (brood)/Head.Transparency=1.00
+[720] Rattlesnake (brood)/Head.inWorld=true
+[720] Rattlesnake (brood)/Humanoid#2.AutoRotate=false
+[720] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[720] Rattlesnake (brood)/Humanoid#2.inWorld=true
+[720] Rattlesnake (brood)/Humanoid.AutoRotate=false
+[720] Rattlesnake (brood)/Humanoid.WalkSpeed=4.00
+[720] Rattlesnake (brood)/Humanoid.inWorld=true
+[720] Rattlesnake (brood)/HumanoidRootPart#2.CFrame=(2444.81,0.85,147.83)@1.39
+[720] Rattlesnake (brood)/HumanoidRootPart#2.CanCollide=true
+[720] Rattlesnake (brood)/HumanoidRootPart#2.CanQuery=false
+[720] Rattlesnake (brood)/HumanoidRootPart#2.Transparency=1.00
+[720] Rattlesnake (brood)/HumanoidRootPart#2.inWorld=true
+[720] Rattlesnake (brood)/HumanoidRootPart.CFrame=(2456.81,0.85,147.83)@2.45
+[720] Rattlesnake (brood)/HumanoidRootPart.CanCollide=true
+[720] Rattlesnake (brood)/HumanoidRootPart.CanQuery=false
+[720] Rattlesnake (brood)/HumanoidRootPart.Transparency=1.00
+[720] Rattlesnake (brood)/HumanoidRootPart.inWorld=true
+[720] Snakes/Rattlesnake (brood)#2.@Alert=true
+[720] Snakes/Rattlesnake (brood)#2.@EntityId=6.00
+[720] Snakes/Rattlesnake (brood)#2.@EntityName=Rattlesnake
+[720] Snakes/Rattlesnake (brood)#2.@Health=220.00
+[720] Snakes/Rattlesnake (brood)#2.@Level=8.00
+[720] Snakes/Rattlesnake (brood)#2.@MaxHealth=220.00
+[720] Snakes/Rattlesnake (brood)#2.@Rank=mob
+[720] Snakes/Rattlesnake (brood)#2.@State=roam
+[720] Snakes/Rattlesnake (brood)#2.@StateAt=1012.00
+[720] Snakes/Rattlesnake (brood)#2.@Variant=Regular
+[720] Snakes/Rattlesnake (brood)#2.inWorld=true
+[720] Snakes/Rattlesnake (brood).@Alert=true
+[720] Snakes/Rattlesnake (brood).@EntityId=5.00
+[720] Snakes/Rattlesnake (brood).@EntityName=Rattlesnake
+[720] Snakes/Rattlesnake (brood).@Health=220.00
+[720] Snakes/Rattlesnake (brood).@Level=8.00
+[720] Snakes/Rattlesnake (brood).@MaxHealth=220.00
+[720] Snakes/Rattlesnake (brood).@Rank=mob
+[720] Snakes/Rattlesnake (brood).@State=bite
+[720] Snakes/Rattlesnake (brood).@StateAt=1012.00
+[720] Snakes/Rattlesnake (brood).@Variant=Regular
+[720] Snakes/Rattlesnake (brood).inWorld=true
+[720] moveTo Snakes/Rattlesnake (brood) (2456.81,0.85,147.83)
+[720] moveTo Snakes/Rattlesnake (brood)#2 (2452.36,3.00,144.95)
+[720] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.87
+[720] pos Snakes/Rattlesnake (brood) (2456.81,0.85,147.83)@2.45
+[720] pos Snakes/Rattlesnake (brood)#2 (2444.81,0.85,147.83)@1.39
+[720] pos Snakes/Rattlesnake 1 (2461.80,0.85,146.13)@1.27
+[720] pos Snakes/Rattlesnake 2 (2461.75,0.85,143.52)@1.73
+[720] pos Snakes/Rattlesnake 3 (2454.09,0.85,133.59)@-2.86
+[720] tag Snakes/Rattlesnake (brood) Snake
+[720] tag Snakes/Rattlesnake (brood)#2 Snake
+[720] test summoned Rattlesnake (brood) Rattlesnake (brood)
+[724] Snakes/Rattlesnake 1.@State=roam
+[724] Snakes/Rattlesnake 1.@StateAt=1012.07
+[728] Snakes/Rattlesnake 3.@State=roam
+[728] Snakes/Rattlesnake 3.@StateAt=1012.13
+[728] moveTo Snakes/Rattlesnake (brood)#2 (2452.15,3.00,144.88)
+[729] Snakes/Rattlesnake 2.@State=roam
+[729] Snakes/Rattlesnake 2.@StateAt=1012.15
+[730] moveTo Snakes/Rattlesnake 1 (2457.99,3.00,144.74)
+[731] moveTo Snakes/Rattlesnake 3 (2454.71,3.00,140.50)
+[735] moveTo Snakes/Rattlesnake 2 (2458.04,3.00,143.55)
+[735] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.84
+[735] pos Snakes/Rattlesnake (brood) (2456.81,0.85,147.83)@0.70
+[735] pos Snakes/Rattlesnake (brood)#2 (2444.81,0.85,147.83)@0.44
+[735] pos Snakes/Rattlesnake 1 (2460.94,0.85,145.81)@1.22
+[735] pos Snakes/Rattlesnake 2 (2461.75,0.85,143.52)@1.58
+[735] pos Snakes/Rattlesnake 3 (2454.15,0.85,134.32)@-3.05
+[736] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[736] moveTo Snakes/Rattlesnake (brood)#2 (2451.94,3.00,144.80)
+[738] moveTo Snakes/Rattlesnake 1 (2457.75,3.00,144.63)
+[739] moveTo Snakes/Rattlesnake 3 (2454.56,3.00,140.36)
+[741] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.66
+[742] Rattlesnake (brood)/Humanoid#2.WalkSpeed=1.74
+[743] Rattlesnake (brood)/Humanoid#2.WalkSpeed=2.79
+[743] moveTo Snakes/Rattlesnake 2 (2457.80,3.00,143.49)
+[744] Rattlesnake (brood)/Humanoid#2.WalkSpeed=4.12
+[744] moveTo Snakes/Rattlesnake (brood)#2 (2451.73,3.00,144.72)
+[745] Rattlesnake (brood)/Humanoid#2.WalkSpeed=5.09
+[746] DamageChain.hurtPlayer Players/Fay 18.00
+[746] Rattlesnake (brood)/Humanoid#2.WalkSpeed=6.01
+[746] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[746] moveTo Snakes/Rattlesnake 1 (2457.51,3.00,144.52)
+[747] Rattlesnake (brood)/Humanoid#2.WalkSpeed=6.89
+[747] moveTo Snakes/Rattlesnake 3 (2454.43,3.00,140.22)
+[748] Rattlesnake (brood)/Humanoid#2.WalkSpeed=7.72
+[749] Rattlesnake (brood)/Humanoid#2.WalkSpeed=8.50
+[750] Rattlesnake (brood)/Humanoid#2.WalkSpeed=9.22
+[750] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.81
+[750] pos Snakes/Rattlesnake (brood) (2456.81,0.85,147.83)@0.58
+[750] pos Snakes/Rattlesnake (brood)#2 (2445.47,0.85,147.53)@-0.51
+[750] pos Snakes/Rattlesnake 1 (2458.37,0.85,144.85)@1.21
+[750] pos Snakes/Rattlesnake 2 (2459.00,0.85,143.51)@1.56
+[750] pos Snakes/Rattlesnake 3 (2454.33,0.85,137.07)@-3.11
+[751] Rattlesnake (brood)/Humanoid#2.WalkSpeed=9.88
+[751] moveTo Snakes/Rattlesnake 2 (2457.57,3.00,143.45)
+[752] Rattlesnake (brood)/Humanoid#2.WalkSpeed=10.68
+[752] moveTo Snakes/Rattlesnake (brood)#2 (2451.52,3.00,144.66)
+[753] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[754] moveTo Snakes/Rattlesnake 1 (2457.26,3.00,144.42)
+[755] Snakes/Rattlesnake 3.@State=bite
+[755] Snakes/Rattlesnake 3.@StateAt=1012.58
+[755] moveTo Snakes/Rattlesnake 3 (2454.36,0.85,137.98)
+[759] moveTo Snakes/Rattlesnake 2 (2457.33,3.00,143.43)
+[760] moveTo Snakes/Rattlesnake (brood)#2 (2451.33,3.00,144.60)
+[761] DamageChain.hurtPlayer Players/Fay 45.00
+[761] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[762] moveTo Snakes/Rattlesnake 1 (2457.01,3.00,144.32)
+[765] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.81
+[765] pos Snakes/Rattlesnake (brood) (2456.81,0.85,147.83)@0.58
+[765] pos Snakes/Rattlesnake (brood)#2 (2447.90,0.85,146.36)@-1.10
+[765] pos Snakes/Rattlesnake 1 (2457.01,0.85,144.32)@1.18
+[765] pos Snakes/Rattlesnake 2 (2457.33,0.85,143.43)@1.47
+[765] pos Snakes/Rattlesnake 3 (2454.36,0.85,137.98)@3.08
+[767] moveTo Snakes/Rattlesnake 2 (2457.08,3.00,143.41)
+[768] moveTo Snakes/Rattlesnake (brood)#2 (2451.15,3.00,144.57)
+[770] moveTo Snakes/Rattlesnake 1 (2456.77,3.00,144.22)
+[775] moveTo Snakes/Rattlesnake 2 (2456.84,3.00,143.37)
+[776] Snakes/Rattlesnake (brood)#2.@State=bite
+[776] Snakes/Rattlesnake (brood)#2.@StateAt=1012.93
+[776] moveTo Snakes/Rattlesnake (brood)#2 (2449.67,0.85,145.39)
+[778] Snakes/Rattlesnake (brood).@State=roam
+[778] Snakes/Rattlesnake (brood).@StateAt=1012.97
+[778] moveTo Snakes/Rattlesnake 1 (2456.52,3.00,144.11)
+[780] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.81
+[780] pos Snakes/Rattlesnake (brood) (2456.81,0.85,147.83)@0.57
+[780] pos Snakes/Rattlesnake (brood)#2 (2449.67,0.85,145.39)@-0.99
+[780] pos Snakes/Rattlesnake 1 (2456.52,0.85,144.11)@1.16
+[780] pos Snakes/Rattlesnake 2 (2456.84,0.85,143.37)@1.41
+[780] pos Snakes/Rattlesnake 3 (2454.36,0.85,137.98)@3.04
+[781] DamageChain.hurtPlayer Players/Fay 18.00
+[781] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[783] moveTo Snakes/Rattlesnake 2 (2456.59,3.00,143.33)
+[784] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[784] moveTo Snakes/Rattlesnake (brood) (2455.19,3.00,145.40)
+[786] moveTo Snakes/Rattlesnake 1 (2456.28,3.00,144.01)
+[791] Snakes/Rattlesnake 2.@State=bite
+[791] Snakes/Rattlesnake 2.@StateAt=1013.18
+[791] moveTo Snakes/Rattlesnake 2 (2456.59,0.85,143.33)
+[792] moveTo Snakes/Rattlesnake (brood) (2455.03,3.00,145.22)
+[794] Snakes/Rattlesnake 1.@State=bite
+[794] Snakes/Rattlesnake 1.@StateAt=1013.23
+[794] moveTo Snakes/Rattlesnake 1 (2456.28,0.85,144.01)
+[795] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.81
+[795] pos Snakes/Rattlesnake (brood) (2455.68,0.85,146.16)@0.61
+[795] pos Snakes/Rattlesnake (brood)#2 (2449.67,0.85,145.39)@-0.91
+[795] pos Snakes/Rattlesnake 1 (2456.28,0.85,144.01)@1.15
+[795] pos Snakes/Rattlesnake 2 (2456.59,0.85,143.33)@1.36
+[795] pos Snakes/Rattlesnake 3 (2454.36,0.85,137.98)@3.04
+[800] moveTo Snakes/Rattlesnake (brood) (2454.87,3.00,145.03)
+[802] DamageChain.hurtPlayer Players/Fay 18.00
+[802] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[808] moveTo Snakes/Rattlesnake (brood) (2454.72,3.00,144.83)
+[810] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.81
+[810] pos Snakes/Rattlesnake (brood) (2454.72,0.85,144.83)@0.67
+[810] pos Snakes/Rattlesnake (brood)#2 (2449.67,0.85,145.39)@-0.91
+[810] pos Snakes/Rattlesnake 1 (2456.28,0.85,144.01)@1.13
+[810] pos Snakes/Rattlesnake 2 (2456.59,0.85,143.33)@1.33
+[810] pos Snakes/Rattlesnake 3 (2454.36,0.85,137.98)@3.04
+[813] Snakes/Rattlesnake 3.@State=roam
+[813] Snakes/Rattlesnake 3.@StateAt=1013.55
+[816] moveTo Snakes/Rattlesnake (brood) (2454.56,3.00,144.64)
+[817] DamageChain.hurtPlayer Players/Fay 18.00
+[817] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[819] moveTo Snakes/Rattlesnake 3 (2453.75,3.00,139.31)
+[820] DamageChain.hurtPlayer Players/Fay 18.00
+[820] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[824] moveTo Snakes/Rattlesnake (brood) (2454.39,3.00,144.45)
+[825] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.81
+[825] pos Snakes/Rattlesnake (brood) (2454.43,0.85,144.50)@0.73
+[825] pos Snakes/Rattlesnake (brood)#2 (2449.67,0.85,145.39)@-0.91
+[825] pos Snakes/Rattlesnake 1 (2456.28,0.85,144.01)@1.13
+[825] pos Snakes/Rattlesnake 2 (2456.59,0.85,143.33)@1.33
+[825] pos Snakes/Rattlesnake 3 (2453.90,0.85,138.98)@2.71
+[827] moveTo Snakes/Rattlesnake 3 (2453.75,3.00,139.30)
+[832] moveTo Snakes/Rattlesnake (brood) (2454.21,3.00,144.26)
+[834] Snakes/Rattlesnake (brood)#2.@State=roam
+[834] Snakes/Rattlesnake (brood)#2.@StateAt=1013.90
+[835] moveTo Snakes/Rattlesnake 3 (2453.75,3.00,139.31)
+[837] Snakes/Giant Rattlesnake.@State=roam
+[837] Snakes/Giant Rattlesnake.@StateAt=1013.95
+[840] Snakes/Rattlesnake (brood).@State=bite
+[840] Snakes/Rattlesnake (brood).@StateAt=1014.00
+[840] moveTo Snakes/Rattlesnake (brood) (2454.21,0.85,144.26)
+[840] moveTo Snakes/Rattlesnake (brood)#2 (2450.18,3.00,144.54)
+[840] pos Snakes/Giant Rattlesnake (2442.88,1.70,154.31)@-0.72
+[840] pos Snakes/Rattlesnake (brood) (2454.21,0.85,144.26)@0.78
+[840] pos Snakes/Rattlesnake (brood)#2 (2449.67,0.85,145.39)@-0.60
+[840] pos Snakes/Rattlesnake 1 (2456.28,0.85,144.01)@1.13
+[840] pos Snakes/Rattlesnake 2 (2456.59,0.85,143.33)@1.33
+[840] pos Snakes/Rattlesnake 3 (2453.75,0.85,139.31)@2.50
+[843] moveTo Snakes/Rattlesnake 3 (2453.73,3.00,139.33)
+[844] moveTo Snakes/Giant Rattlesnake (2448.06,3.00,146.94)
+[848] moveTo Snakes/Rattlesnake (brood)#2 (2450.19,3.00,144.53)
+[849] Snakes/Rattlesnake 2.@State=roam
+[849] Snakes/Rattlesnake 2.@StateAt=1014.15
+[851] moveTo Snakes/Rattlesnake 3 (2453.69,3.00,139.37)
+[852] Snakes/Rattlesnake 1.@State=roam
+[852] Snakes/Rattlesnake 1.@StateAt=1014.20
+[852] moveTo Snakes/Giant Rattlesnake (2447.93,3.00,146.87)
+[855] moveTo Snakes/Rattlesnake 2 (2454.37,3.00,142.58)
+[855] pos Snakes/Giant Rattlesnake (2444.14,1.70,152.50)@-0.59
+[855] pos Snakes/Rattlesnake (brood) (2454.21,0.85,144.26)@0.81
+[855] pos Snakes/Rattlesnake (brood)#2 (2450.18,0.85,144.54)@-0.39
+[855] pos Snakes/Rattlesnake 1 (2456.28,0.85,144.01)@1.11
+[855] pos Snakes/Rattlesnake 2 (2456.59,0.85,143.33)@1.25
+[855] pos Snakes/Rattlesnake 3 (2453.69,0.85,139.37)@2.34
+[856] moveTo Snakes/Rattlesnake (brood)#2 (2450.20,3.00,144.51)
+[858] moveTo Snakes/Rattlesnake 1 (2454.12,3.00,142.93)
+[859] moveTo Snakes/Rattlesnake 3 (2453.63,3.00,139.42)
+[860] moveTo Snakes/Giant Rattlesnake (2447.81,3.00,146.82)
+[863] moveTo Snakes/Rattlesnake 2 (2454.13,3.00,142.49)
+[864] moveTo Snakes/Rattlesnake (brood)#2 (2450.21,3.00,144.46)
+[866] DamageChain.hurtPlayer Players/Fay 18.00
+[866] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[866] moveTo Snakes/Rattlesnake 1 (2453.88,3.00,142.81)
+[867] moveTo Snakes/Rattlesnake 3 (2453.55,3.00,139.48)
+[868] Snakes/Giant Rattlesnake.@State=bite
+[868] Snakes/Giant Rattlesnake.@StateAt=1014.47
+[868] moveTo Snakes/Giant Rattlesnake (2445.56,1.70,150.33)
+[870] pos Snakes/Giant Rattlesnake (2445.56,1.70,150.33)@-0.54
+[870] pos Snakes/Rattlesnake (brood) (2454.21,0.85,144.26)@0.81
+[870] pos Snakes/Rattlesnake (brood)#2 (2450.21,0.85,144.46)@-0.24
+[870] pos Snakes/Rattlesnake 1 (2454.31,0.85,143.03)@1.11
+[870] pos Snakes/Rattlesnake 2 (2454.16,0.85,142.50)@1.24
+[870] pos Snakes/Rattlesnake 3 (2453.55,0.85,139.48)@2.20
+[871] moveTo Snakes/Rattlesnake 2 (2453.88,3.00,142.40)
+[872] moveTo Snakes/Rattlesnake (brood)#2 (2450.22,3.00,144.39)
+[874] moveTo Snakes/Rattlesnake 1 (2453.64,3.00,142.69)
+[875] moveTo Snakes/Rattlesnake 3 (2453.45,3.00,139.54)
+[879] moveTo Snakes/Rattlesnake 2 (2453.63,3.00,142.30)
+[880] moveTo Snakes/Rattlesnake (brood)#2 (2450.23,3.00,144.30)
+[882] moveTo Snakes/Rattlesnake 1 (2453.40,3.00,142.57)
+[883] Snakes/Rattlesnake 3.@State=bite
+[883] Snakes/Rattlesnake 3.@StateAt=1014.72
+[883] moveTo Snakes/Rattlesnake 3 (2453.45,0.85,139.54)
+[885] pos Snakes/Giant Rattlesnake (2445.56,1.70,150.33)@-0.49
+[885] pos Snakes/Rattlesnake (brood) (2454.21,0.85,144.26)@0.81
+[885] pos Snakes/Rattlesnake (brood)#2 (2450.23,0.85,144.30)@-0.09
+[885] pos Snakes/Rattlesnake 1 (2453.40,0.85,142.57)@1.10
+[885] pos Snakes/Rattlesnake 2 (2453.63,0.85,142.30)@1.20
+[885] pos Snakes/Rattlesnake 3 (2453.45,0.85,139.54)@2.06
+[887] moveTo Snakes/Rattlesnake 2 (2453.38,3.00,142.20)
+[888] Snakes/Rattlesnake (brood)#2.@State=bite
+[888] Snakes/Rattlesnake (brood)#2.@StateAt=1014.80
+[888] moveTo Snakes/Rattlesnake (brood)#2 (2450.23,0.85,144.30)
+[890] moveTo Snakes/Rattlesnake 1 (2453.16,3.00,142.44)
+[895] moveTo Snakes/Rattlesnake 2 (2453.14,3.00,142.10)
+[897] DamageChain.hurtPlayer Players/Fay 32.00
+[897] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[898] Snakes/Rattlesnake (brood).@State=roam
+[898] Snakes/Rattlesnake (brood).@StateAt=1014.97
+[898] moveTo Snakes/Rattlesnake 1 (2452.93,3.00,142.32)
+[900] Snakes/Rattlesnake 1.@StateAt=1015.00
+[900] Snakes/Rattlesnake 1.@Stunned=true
+[900] pos Snakes/Giant Rattlesnake (2445.56,1.70,150.33)@-0.49
+[900] pos Snakes/Rattlesnake (brood) (2454.21,0.85,144.26)@0.88
+[900] pos Snakes/Rattlesnake (brood)#2 (2450.23,0.85,144.30)@0.04
+[900] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.09
+[900] pos Snakes/Rattlesnake 2 (2453.14,0.85,142.10)@1.18
+[900] pos Snakes/Rattlesnake 3 (2453.45,0.85,139.54)@1.95
+[903] moveTo Snakes/Rattlesnake 2 (2452.89,3.00,142.00)
+[904] moveTo Snakes/Rattlesnake (brood) (2452.39,3.00,142.77)
+[909] DamageChain.hurtPlayer Players/Fay 18.00
+[909] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[911] Snakes/Rattlesnake 2.@State=bite
+[911] Snakes/Rattlesnake 2.@StateAt=1015.18
+[911] moveTo Snakes/Rattlesnake 2 (2452.89,0.85,142.00)
+[912] moveTo Snakes/Rattlesnake (brood) (2452.18,3.00,142.61)
+[914] DamageChain.hurtPlayer Players/Fay 18.00
+[914] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[915] pos Snakes/Giant Rattlesnake (2445.56,1.70,150.33)@-0.49
+[915] pos Snakes/Rattlesnake (brood) (2452.65,0.85,142.99)@0.89
+[915] pos Snakes/Rattlesnake (brood)#2 (2450.23,0.85,144.30)@0.07
+[915] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.09
+[915] pos Snakes/Rattlesnake 2 (2452.89,0.85,142.00)@1.16
+[915] pos Snakes/Rattlesnake 3 (2453.45,0.85,139.54)@1.95
+[920] moveTo Snakes/Rattlesnake (brood) (2451.97,3.00,142.45)
+[928] moveTo Snakes/Rattlesnake (brood) (2451.76,3.00,142.28)
+[930] pos Snakes/Giant Rattlesnake (2445.56,1.70,150.33)@-0.49
+[930] pos Snakes/Rattlesnake (brood) (2451.76,0.85,142.28)@0.92
+[930] pos Snakes/Rattlesnake (brood)#2 (2450.23,0.85,144.30)@0.07
+[930] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.09
+[930] pos Snakes/Rattlesnake 2 (2452.89,0.85,142.00)@1.15
+[930] pos Snakes/Rattlesnake 3 (2453.45,0.85,139.54)@1.95
+[932] Snakes/Giant Rattlesnake.@State=roam
+[932] Snakes/Giant Rattlesnake.@StateAt=1015.53
+[936] moveTo Snakes/Rattlesnake (brood) (2451.54,3.00,142.12)
+[937] DamageChain.hurtPlayer Players/Fay 18.00
+[937] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[940] moveTo Snakes/Giant Rattlesnake (2446.92,3.00,146.17)
+[941] Snakes/Rattlesnake 3.@State=roam
+[941] Snakes/Rattlesnake 3.@StateAt=1015.68
+[944] moveTo Snakes/Rattlesnake (brood) (2451.33,3.00,141.97)
+[945] pos Snakes/Giant Rattlesnake (2445.87,1.70,149.38)@-0.32
+[945] pos Snakes/Rattlesnake (brood) (2451.39,0.85,142.02)@0.94
+[945] pos Snakes/Rattlesnake (brood)#2 (2450.23,0.85,144.30)@0.07
+[945] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.09
+[945] pos Snakes/Rattlesnake 2 (2452.89,0.85,142.00)@1.15
+[945] pos Snakes/Rattlesnake 3 (2453.45,0.85,139.54)@1.76
+[946] Snakes/Rattlesnake (brood)#2.@State=roam
+[946] Snakes/Rattlesnake (brood)#2.@StateAt=1015.77
+[947] moveTo Snakes/Rattlesnake 3 (2451.84,3.00,139.71)
+[948] moveTo Snakes/Giant Rattlesnake (2446.86,3.00,146.09)
+[952] Snakes/Rattlesnake (brood).@State=bite
+[952] Snakes/Rattlesnake (brood).@StateAt=1015.87
+[952] moveTo Snakes/Rattlesnake (brood) (2451.33,0.85,141.97)
+[952] moveTo Snakes/Rattlesnake (brood)#2 (2449.69,3.00,142.91)
+[955] moveTo Snakes/Rattlesnake 3 (2451.61,3.00,139.72)
+[956] moveTo Snakes/Giant Rattlesnake (2446.84,3.00,146.02)
+[960] Snakes/Rattlesnake 1.@State=bite
+[960] Snakes/Rattlesnake 1.@StateAt=1016.00
+[960] Snakes/Rattlesnake 1.@Stunned=nil
+[960] moveTo Snakes/Rattlesnake (brood)#2 (2449.60,3.00,142.71)
+[960] moveTo Snakes/Rattlesnake 1 (2452.93,0.85,142.32)
+[960] pos Snakes/Giant Rattlesnake (2446.71,1.70,146.50)@-0.25
+[960] pos Snakes/Rattlesnake (brood) (2451.33,0.85,141.97)@0.95
+[960] pos Snakes/Rattlesnake (brood)#2 (2449.70,0.85,142.93)@0.37
+[960] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.09
+[960] pos Snakes/Rattlesnake 2 (2452.89,0.85,142.00)@1.15
+[960] pos Snakes/Rattlesnake 3 (2451.63,0.85,139.72)@1.61
+[963] moveTo Snakes/Rattlesnake 3 (2451.39,3.00,139.72)
+[964] moveTo Snakes/Giant Rattlesnake (2446.86,3.00,145.94)
+[968] moveTo Snakes/Rattlesnake (brood)#2 (2449.51,3.00,142.52)
+[969] Snakes/Rattlesnake 2.@State=roam
+[969] Snakes/Rattlesnake 2.@StateAt=1016.15
+[971] moveTo Snakes/Rattlesnake 3 (2451.15,3.00,139.72)
+[972] moveTo Snakes/Giant Rattlesnake (2446.87,3.00,145.86)
+[975] moveTo Snakes/Rattlesnake 2 (2450.72,3.00,140.95)
+[975] pos Snakes/Giant Rattlesnake (2446.87,1.70,145.86)@-0.16
+[975] pos Snakes/Rattlesnake (brood) (2451.33,0.85,141.97)@0.96
+[975] pos Snakes/Rattlesnake (brood)#2 (2449.52,0.85,142.55)@0.50
+[975] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[975] pos Snakes/Rattlesnake 2 (2452.89,0.85,142.00)@1.12
+[975] pos Snakes/Rattlesnake 3 (2451.15,0.85,139.72)@1.53
+[976] moveTo Snakes/Rattlesnake (brood)#2 (2449.39,3.00,142.32)
+[978] DamageChain.hurtPlayer Players/Fay 18.00
+[978] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[979] moveTo Snakes/Rattlesnake 3 (2450.91,3.00,139.70)
+[980] moveTo Snakes/Giant Rattlesnake (2446.88,3.00,145.76)
+[983] moveTo Snakes/Rattlesnake 2 (2450.48,3.00,140.83)
+[984] moveTo Snakes/Rattlesnake (brood)#2 (2449.27,3.00,142.12)
+[986] DamageChain.hurtPlayer Players/Fay 18.00
+[986] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[987] Snakes/Rattlesnake 3.@State=bite
+[987] Snakes/Rattlesnake 3.@StateAt=1016.45
+[987] moveTo Snakes/Rattlesnake 3 (2450.91,0.85,139.70)
+[988] moveTo Snakes/Giant Rattlesnake (2446.89,3.00,145.66)
+[990] pos Snakes/Giant Rattlesnake (2446.89,1.70,145.66)@-0.09
+[990] pos Snakes/Rattlesnake (brood) (2451.33,0.85,141.97)@0.96
+[990] pos Snakes/Rattlesnake (brood)#2 (2449.30,0.85,142.16)@0.58
+[990] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[990] pos Snakes/Rattlesnake 2 (2450.48,0.85,140.83)@1.12
+[990] pos Snakes/Rattlesnake 3 (2450.91,0.85,139.70)@1.47
+[991] moveTo Snakes/Rattlesnake 2 (2450.24,3.00,140.71)
+[992] Snakes/Rattlesnake (brood)#2.@State=bite
+[992] Snakes/Rattlesnake (brood)#2.@StateAt=1016.53
+[992] moveTo Snakes/Rattlesnake (brood)#2 (2449.30,0.85,142.16)
+[996] moveTo Snakes/Giant Rattlesnake (2446.90,3.00,145.54)
+[999] moveTo Snakes/Rattlesnake 2 (2450.00,3.00,140.59)
+[1004] Snakes/Giant Rattlesnake.@State=bite
+[1004] Snakes/Giant Rattlesnake.@StateAt=1016.73
+[1004] moveTo Snakes/Giant Rattlesnake (2446.90,1.70,145.54)
+[1005] pos Snakes/Giant Rattlesnake (2446.90,1.70,145.54)@-0.02
+[1005] pos Snakes/Rattlesnake (brood) (2451.33,0.85,141.97)@0.96
+[1005] pos Snakes/Rattlesnake (brood)#2 (2449.30,0.85,142.16)@0.64
+[1005] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1005] pos Snakes/Rattlesnake 2 (2450.00,0.85,140.59)@1.10
+[1005] pos Snakes/Rattlesnake 3 (2450.91,0.85,139.70)@1.42
+[1007] Snakes/Rattlesnake 2.@State=bite
+[1007] Snakes/Rattlesnake 2.@StateAt=1016.78
+[1007] moveTo Snakes/Rattlesnake 2 (2450.00,0.85,140.59)
+[1010] Snakes/Rattlesnake (brood).@State=roam
+[1010] Snakes/Rattlesnake (brood).@StateAt=1016.83
+[1013] DamageChain.hurtPlayer Players/Fay 18.00
+[1013] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1016] moveTo Snakes/Rattlesnake (brood) (2449.32,3.00,140.64)
+[1018] DamageChain.hurtPlayer Players/Fay 18.00
+[1018] Snakes/Rattlesnake 1.@State=roam
+[1018] Snakes/Rattlesnake 1.@StateAt=1016.97
+[1018] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1020] pos Snakes/Giant Rattlesnake (2446.90,1.70,145.54)@0.05
+[1020] pos Snakes/Rattlesnake (brood) (2450.72,0.85,141.56)@0.99
+[1020] pos Snakes/Rattlesnake (brood)#2 (2449.30,0.85,142.16)@0.65
+[1020] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1020] pos Snakes/Rattlesnake 2 (2450.00,0.85,140.59)@1.10
+[1020] pos Snakes/Rattlesnake 3 (2450.91,0.85,139.70)@1.42
+[1024] Snakes/Rattlesnake 1.@State=lunge
+[1024] Snakes/Rattlesnake 1.@StateAt=1017.07
+[1024] moveTo Snakes/Rattlesnake (brood) (2449.09,3.00,140.49)
+[1032] moveTo Snakes/Rattlesnake (brood) (2448.86,3.00,140.35)
+[1033] DamageChain.hurtPlayer Players/Fay 18.00
+[1033] DamageChain.hurtPlayer Players/Fay 32.00
+[1033] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1033] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1035] pos Snakes/Giant Rattlesnake (2446.90,1.70,145.54)@0.05
+[1035] pos Snakes/Rattlesnake (brood) (2448.86,0.85,140.35)@1.00
+[1035] pos Snakes/Rattlesnake (brood)#2 (2449.30,0.85,142.16)@0.65
+[1035] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1035] pos Snakes/Rattlesnake 2 (2450.00,0.85,140.59)@1.10
+[1035] pos Snakes/Rattlesnake 3 (2450.91,0.85,139.70)@1.42
+[1040] moveTo Snakes/Rattlesnake (brood) (2448.64,3.00,140.20)
+[1045] Snakes/Rattlesnake 3.@State=roam
+[1045] Snakes/Rattlesnake 3.@StateAt=1017.42
+[1048] moveTo Snakes/Rattlesnake (brood) (2448.41,3.00,140.06)
+[1050] Snakes/Rattlesnake (brood)#2.@State=roam
+[1050] Snakes/Rattlesnake (brood)#2.@StateAt=1017.50
+[1050] pos Snakes/Giant Rattlesnake (2446.90,1.70,145.54)@0.05
+[1050] pos Snakes/Rattlesnake (brood) (2448.41,0.85,140.06)@1.00
+[1050] pos Snakes/Rattlesnake (brood)#2 (2449.30,0.85,142.16)@0.65
+[1050] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1050] pos Snakes/Rattlesnake 2 (2450.00,0.85,140.59)@1.10
+[1050] pos Snakes/Rattlesnake 3 (2450.91,0.85,139.70)@1.32
+[1051] moveTo Snakes/Rattlesnake 3 (2448.71,3.00,139.12)
+[1056] Snakes/Rattlesnake (brood).@State=bite
+[1056] Snakes/Rattlesnake (brood).@StateAt=1017.60
+[1056] moveTo Snakes/Rattlesnake (brood) (2448.41,0.85,140.06)
+[1056] moveTo Snakes/Rattlesnake (brood)#2 (2447.70,3.00,140.51)
+[1059] moveTo Snakes/Rattlesnake 3 (2448.47,3.00,139.04)
+[1064] moveTo Snakes/Rattlesnake (brood)#2 (2447.51,3.00,140.33)
+[1065] DamageChain.hurtPlayer Players/Fay 25.00
+[1065] Snakes/Rattlesnake 2.@State=roam
+[1065] Snakes/Rattlesnake 2.@StateAt=1017.75
+[1065] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1065] pos Snakes/Giant Rattlesnake (2446.90,1.70,145.54)@0.05
+[1065] pos Snakes/Rattlesnake (brood) (2448.41,0.85,140.06)@1.01
+[1065] pos Snakes/Rattlesnake (brood)#2 (2448.15,0.85,140.98)@0.77
+[1065] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1065] pos Snakes/Rattlesnake 2 (2450.00,0.85,140.59)@1.10
+[1065] pos Snakes/Rattlesnake 3 (2448.47,0.85,139.04)@1.30
+[1067] moveTo Snakes/Rattlesnake 3 (2448.22,3.00,138.96)
+[1068] Snakes/Giant Rattlesnake.@State=roam
+[1068] Snakes/Giant Rattlesnake.@StateAt=1017.80
+[1071] moveTo Snakes/Rattlesnake 2 (2447.87,3.00,139.46)
+[1072] moveTo Snakes/Rattlesnake (brood)#2 (2447.32,3.00,140.15)
+[1075] moveTo Snakes/Rattlesnake 3 (2447.97,3.00,138.88)
+[1076] moveTo Snakes/Giant Rattlesnake (2446.51,3.00,144.02)
+[1079] moveTo Snakes/Rattlesnake 2 (2447.63,3.00,139.33)
+[1080] moveTo Snakes/Rattlesnake (brood)#2 (2447.13,3.00,139.98)
+[1080] pos Snakes/Giant Rattlesnake (2446.70,1.70,144.77)@0.25
+[1080] pos Snakes/Rattlesnake (brood) (2448.41,0.85,140.06)@1.01
+[1080] pos Snakes/Rattlesnake (brood)#2 (2447.32,0.85,140.15)@0.82
+[1080] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1080] pos Snakes/Rattlesnake 2 (2448.55,0.85,139.82)@1.08
+[1080] pos Snakes/Rattlesnake 3 (2447.97,0.85,138.88)@1.25
+[1082] DamageChain.hurtPlayer Players/Fay 18.00
+[1082] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1083] moveTo Snakes/Rattlesnake 3 (2448.07,3.00,138.91)
+[1084] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1084] moveTo Snakes/Giant Rattlesnake (2446.56,3.00,144.25)
+[1085] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1085] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1086] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1087] moveTo Snakes/Rattlesnake 2 (2448.20,3.00,139.59)
+[1088] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1088] moveTo Snakes/Rattlesnake (brood)#2 (2447.71,3.00,140.51)
+[1089] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1089] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1090] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1090] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1091] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1091] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1091] moveTo Snakes/Rattlesnake 3 (2448.74,3.00,139.00)
+[1092] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1092] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1092] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1092] moveTo Snakes/Giant Rattlesnake (2446.66,3.00,144.88)
+[1093] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1093] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1093] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1093] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1094] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1094] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1094] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1094] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1095] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1095] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1095] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1095] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1095] moveTo Snakes/Rattlesnake 2 (2448.90,3.00,139.82)
+[1095] pos Snakes/Giant Rattlesnake (2446.62,1.70,144.61)@0.16
+[1095] pos Snakes/Rattlesnake (brood) (2448.41,0.85,140.06)@1.01
+[1095] pos Snakes/Rattlesnake (brood)#2 (2447.67,0.85,140.48)@0.82
+[1095] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1095] pos Snakes/Rattlesnake 2 (2448.20,0.85,139.59)@1.08
+[1095] pos Snakes/Rattlesnake 3 (2448.43,0.85,138.96)@1.54
+[1096] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1096] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1096] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1096] Snakes/Rattlesnake (brood)#2.@State=bite
+[1096] Snakes/Rattlesnake (brood)#2.@StateAt=1018.27
+[1096] moveTo Snakes/Rattlesnake (brood)#2 (2447.67,0.85,140.48)
+[1097] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1097] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1097] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1098] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1098] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1098] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1099] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1099] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1099] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1099] moveTo Snakes/Rattlesnake 3 (2449.34,3.00,138.98)
+[1100] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1100] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1100] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1100] moveTo Snakes/Giant Rattlesnake (2446.70,3.00,145.47)
+[1101] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1101] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1101] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1102] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1102] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1102] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1103] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1103] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1103] Snakes/Rattlesnake 2.@State=bite
+[1103] Snakes/Rattlesnake 2.@StateAt=1018.38
+[1103] moveTo Snakes/Rattlesnake 2 (2448.90,0.85,139.82)
+[1104] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1104] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1105] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1105] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1106] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1106] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1107] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1107] moveTo Snakes/Rattlesnake 3 (2449.83,3.00,138.86)
+[1108] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1108] Snakes/Giant Rattlesnake.@State=bite
+[1108] Snakes/Giant Rattlesnake.@StateAt=1018.47
+[1108] moveTo Snakes/Giant Rattlesnake (2446.70,1.70,145.47)
+[1109] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1110] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1110] pos Snakes/Giant Rattlesnake (2446.70,1.70,145.47)@-0.04
+[1110] pos Snakes/Rattlesnake (brood) (2448.41,0.85,140.06)@1.01
+[1110] pos Snakes/Rattlesnake (brood)#2 (2447.67,0.85,140.48)@0.82
+[1110] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1110] pos Snakes/Rattlesnake 2 (2448.90,0.85,139.82)@1.54
+[1110] pos Snakes/Rattlesnake 3 (2449.70,0.85,138.89)@1.88
+[1111] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1112] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1113] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1114] Snakes/Rattlesnake (brood).@State=roam
+[1114] Snakes/Rattlesnake (brood).@StateAt=1018.57
+[1115] Snakes/Rattlesnake 3.@State=bite
+[1115] Snakes/Rattlesnake 3.@StateAt=1018.58
+[1115] moveTo Snakes/Rattlesnake 3 (2449.83,0.85,138.86)
+[1120] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1120] moveTo Snakes/Rattlesnake (brood) (2450.40,3.00,138.84)
+[1125] pos Snakes/Giant Rattlesnake (2446.70,1.70,145.47)@-0.27
+[1125] pos Snakes/Rattlesnake (brood) (2448.41,0.85,140.06)@1.01
+[1125] pos Snakes/Rattlesnake (brood)#2 (2447.67,0.85,140.48)@0.82
+[1125] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.07
+[1125] pos Snakes/Rattlesnake 2 (2448.90,0.85,139.82)@1.96
+[1125] pos Snakes/Rattlesnake 3 (2449.83,0.85,138.86)@2.37
+[1128] Rattlesnake (brood)/Humanoid.WalkSpeed=5.00
+[1128] moveTo Snakes/Rattlesnake (brood) (2448.71,3.00,137.90)
+[1129] Rattlesnake (brood)/Humanoid.WalkSpeed=5.92
+[1130] Rattlesnake (brood)/Humanoid.WalkSpeed=6.81
+[1131] Rattlesnake (brood)/Humanoid.WalkSpeed=7.64
+[1132] Rattlesnake (brood)/Humanoid.WalkSpeed=8.43
+[1133] Rattlesnake (brood)/Humanoid.WalkSpeed=9.15
+[1133] Snakes/Rattlesnake 1.@State=roam
+[1133] Snakes/Rattlesnake 1.@StateAt=1018.88
+[1134] Rattlesnake (brood)/Humanoid.WalkSpeed=9.82
+[1135] Rattlesnake (brood)/Humanoid.WalkSpeed=10.43
+[1136] Rattlesnake (brood)/Humanoid.WalkSpeed=10.97
+[1136] Snakes/Rattlesnake 1.@State=bite
+[1136] Snakes/Rattlesnake 1.@StateAt=1018.93
+[1136] moveTo Snakes/Rattlesnake (brood) (2448.49,3.00,138.42)
+[1140] pos Snakes/Giant Rattlesnake (2446.70,1.70,145.47)@-0.27
+[1140] pos Snakes/Rattlesnake (brood) (2448.49,0.85,138.42)@0.12
+[1140] pos Snakes/Rattlesnake (brood)#2 (2447.67,0.85,140.48)@0.82
+[1140] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.43
+[1140] pos Snakes/Rattlesnake 2 (2448.90,0.85,139.82)@1.96
+[1140] pos Snakes/Rattlesnake 3 (2449.83,0.85,138.86)@2.59
+[1141] DamageChain.hurtPlayer Players/Fay 18.00
+[1141] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1144] moveTo Snakes/Rattlesnake (brood) (2448.65,3.00,139.03)
+[1145] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1146] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1147] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1148] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1149] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1150] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1151] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1152] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1152] moveTo Snakes/Rattlesnake (brood) (2448.89,3.00,139.67)
+[1153] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1154] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1154] Snakes/Rattlesnake (brood)#2.@State=roam
+[1154] Snakes/Rattlesnake (brood)#2.@StateAt=1019.23
+[1155] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1155] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1155] pos Snakes/Giant Rattlesnake (2446.70,1.70,145.47)@-0.27
+[1155] pos Snakes/Rattlesnake (brood) (2448.78,0.85,139.38)@-0.77
+[1155] pos Snakes/Rattlesnake (brood)#2 (2447.67,0.85,140.48)@0.82
+[1155] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.65
+[1155] pos Snakes/Rattlesnake 2 (2448.90,0.85,139.82)@1.96
+[1155] pos Snakes/Rattlesnake 3 (2449.83,0.85,138.86)@2.59
+[1156] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1157] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1158] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1159] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1160] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1160] moveTo Snakes/Rattlesnake (brood) (2449.20,3.00,140.32)
+[1160] moveTo Snakes/Rattlesnake (brood)#2 (2448.26,3.00,141.02)
+[1161] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1161] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1161] Snakes/Rattlesnake 2.@State=roam
+[1161] Snakes/Rattlesnake 2.@StateAt=1019.35
+[1162] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1162] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1162] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1163] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1163] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1164] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1164] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1165] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1165] Rattlesnake (brood)/Humanoid.WalkSpeed=0.00
+[1166] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1166] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1167] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1167] Rattlesnake (brood)/Humanoid.WalkSpeed=1.83
+[1167] moveTo Snakes/Rattlesnake 2 (2449.52,3.00,140.89)
+[1168] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1168] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1168] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1168] moveTo Snakes/Rattlesnake (brood) (2449.58,3.00,140.96)
+[1168] moveTo Snakes/Rattlesnake (brood)#2 (2448.84,3.00,141.55)
+[1169] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1169] Rattlesnake (brood)/Humanoid.WalkSpeed=5.01
+[1169] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1170] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1170] Rattlesnake (brood)/Humanoid.WalkSpeed=5.94
+[1170] Rattlesnake 2/Humanoid.WalkSpeed=1.11
+[1170] pos Snakes/Giant Rattlesnake (2446.70,1.70,145.47)@-0.27
+[1170] pos Snakes/Rattlesnake (brood) (2449.34,0.85,140.55)@-1.72
+[1170] pos Snakes/Rattlesnake (brood)#2 (2448.34,0.85,141.10)@-0.13
+[1170] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.65
+[1170] pos Snakes/Rattlesnake 2 (2449.08,0.85,140.14)@2.46
+[1170] pos Snakes/Rattlesnake 3 (2449.83,0.85,138.86)@2.59
+[1171] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1171] Rattlesnake (brood)/Humanoid.WalkSpeed=6.82
+[1171] Rattlesnake 2/Humanoid.WalkSpeed=2.17
+[1172] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1172] Rattlesnake (brood)/Humanoid.WalkSpeed=7.65
+[1172] Rattlesnake 2/Humanoid.WalkSpeed=3.21
+[1172] Snakes/Giant Rattlesnake.@State=roam
+[1172] Snakes/Giant Rattlesnake.@StateAt=1019.53
+[1173] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1173] Rattlesnake (brood)/Humanoid.WalkSpeed=8.44
+[1173] Rattlesnake 2/Humanoid.WalkSpeed=4.22
+[1173] Snakes/Rattlesnake 3.@State=roam
+[1173] Snakes/Rattlesnake 3.@StateAt=1019.55
+[1174] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1174] Rattlesnake (brood)/Humanoid.WalkSpeed=9.15
+[1174] Rattlesnake 2/Humanoid.WalkSpeed=5.18
+[1175] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1175] Rattlesnake (brood)/Humanoid.WalkSpeed=11.00
+[1175] Rattlesnake 2/Humanoid.WalkSpeed=6.10
+[1175] moveTo Snakes/Rattlesnake 2 (2449.95,3.00,141.51)
+[1176] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1176] Rattlesnake 2/Humanoid.WalkSpeed=6.26
+[1176] Snakes/Rattlesnake (brood).@State=bite
+[1176] Snakes/Rattlesnake (brood).@StateAt=1019.60
+[1176] moveTo Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)
+[1176] moveTo Snakes/Rattlesnake (brood)#2 (2449.42,3.00,142.09)
+[1177] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1177] Rattlesnake 2/Humanoid.WalkSpeed=7.12
+[1178] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1178] Rattlesnake 2/Humanoid.WalkSpeed=7.94
+[1179] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1179] Rattlesnake 2/Humanoid.WalkSpeed=8.70
+[1179] Rattlesnake 3/Humanoid.WalkSpeed=9.65
+[1179] moveTo Snakes/Rattlesnake 3 (2450.83,3.00,141.48)
+[1180] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1180] Rattlesnake 2/Humanoid.WalkSpeed=9.41
+[1180] Rattlesnake 3/Humanoid.WalkSpeed=10.27
+[1180] moveTo Snakes/Giant Rattlesnake (2445.81,3.00,145.63)
+[1181] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1181] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1181] Rattlesnake 2/Humanoid.WalkSpeed=10.05
+[1181] Rattlesnake 3/Humanoid.WalkSpeed=10.83
+[1182] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1182] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1182] Rattlesnake 2/Humanoid.WalkSpeed=10.63
+[1182] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1183] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1183] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.00
+[1183] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1183] moveTo Snakes/Rattlesnake 2 (2450.41,3.00,142.12)
+[1184] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1184] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1184] moveTo Snakes/Rattlesnake (brood)#2 (2450.00,3.00,142.62)
+[1185] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1185] Rattlesnake (brood)/Humanoid#2.WalkSpeed=0.55
+[1185] pos Snakes/Giant Rattlesnake (2446.11,1.70,145.58)@-0.63
+[1185] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.52
+[1185] pos Snakes/Rattlesnake (brood)#2 (2449.42,0.85,142.09)@-1.08
+[1185] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.65
+[1185] pos Snakes/Rattlesnake 2 (2450.03,0.85,141.59)@-2.87
+[1185] pos Snakes/Rattlesnake 3 (2450.21,0.85,139.85)@-2.99
+[1186] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1186] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1187] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1187] Rattlesnake (brood)/Humanoid#2.WalkSpeed=2.69
+[1187] moveTo Snakes/Rattlesnake 3 (2451.21,3.00,142.09)
+[1188] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1188] Rattlesnake (brood)/Humanoid#2.WalkSpeed=3.71
+[1188] moveTo Snakes/Giant Rattlesnake (2446.31,3.00,145.58)
+[1189] Giant Rattlesnake/Humanoid.WalkSpeed=7.08
+[1189] Rattlesnake (brood)/Humanoid#2.WalkSpeed=4.70
+[1190] Giant Rattlesnake/Humanoid.WalkSpeed=7.74
+[1190] Rattlesnake (brood)/Humanoid#2.WalkSpeed=5.64
+[1191] Giant Rattlesnake/Humanoid.WalkSpeed=8.38
+[1191] Rattlesnake (brood)/Humanoid#2.WalkSpeed=6.54
+[1191] moveTo Snakes/Rattlesnake 2 (2450.89,3.00,142.73)
+[1192] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1192] Rattlesnake (brood)/Humanoid#2.WalkSpeed=7.39
+[1192] moveTo Snakes/Rattlesnake (brood)#2 (2450.58,3.00,143.15)
+[1193] Rattlesnake (brood)/Humanoid#2.WalkSpeed=8.18
+[1194] Rattlesnake (brood)/Humanoid#2.WalkSpeed=8.93
+[1194] Snakes/Rattlesnake 1.@State=roam
+[1194] Snakes/Rattlesnake 1.@StateAt=1019.90
+[1195] Rattlesnake (brood)/Humanoid#2.WalkSpeed=9.61
+[1195] moveTo Snakes/Rattlesnake 3 (2451.60,3.00,142.72)
+[1196] Rattlesnake (brood)/Humanoid#2.WalkSpeed=10.24
+[1196] moveTo Snakes/Giant Rattlesnake (2446.87,3.00,145.58)
+[1197] Giant Rattlesnake/Humanoid.WalkSpeed=10.68
+[1197] Rattlesnake (brood)/Humanoid#2.WalkSpeed=10.80
+[1198] Giant Rattlesnake/Humanoid.WalkSpeed=11.15
+[1198] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1199] Giant Rattlesnake/Humanoid.WalkSpeed=11.60
+[1199] moveTo Snakes/Rattlesnake 2 (2451.38,3.00,143.33)
+[1200] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1200] moveTo Snakes/Rattlesnake (brood)#2 (2451.15,3.00,143.69)
+[1200] moveTo Snakes/Rattlesnake 1 (2452.99,3.00,142.71)
+[1200] pos Snakes/Giant Rattlesnake (2446.87,1.70,145.58)@-1.12
+[1200] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.49
+[1200] pos Snakes/Rattlesnake (brood)#2 (2450.58,0.85,143.15)@-2.03
+[1200] pos Snakes/Rattlesnake 1 (2452.93,0.85,142.32)@1.97
+[1200] pos Snakes/Rattlesnake 2 (2450.98,0.85,142.84)@-2.45
+[1200] pos Snakes/Rattlesnake 3 (2451.39,0.85,142.33)@-2.64
+[1201] Rattlesnake 1/Humanoid.WalkSpeed=0.00
+[1202] DamageChain.hurtPlayer Players/Fay 18.00
+[1202] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[1202] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1203] Rattlesnake 1/Humanoid.WalkSpeed=2.16
+[1203] moveTo Snakes/Rattlesnake 3 (2452.01,3.00,143.36)
+[1204] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[1204] moveTo Snakes/Giant Rattlesnake (2447.46,3.00,145.62)
+[1207] moveTo Snakes/Rattlesnake 2 (2451.90,3.00,143.92)
+[1208] Snakes/Rattlesnake (brood)#2.@State=bite
+[1208] Snakes/Rattlesnake (brood)#2.@StateAt=1020.13
+[1208] moveTo Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)
+[1208] moveTo Snakes/Rattlesnake 1 (2453.17,3.00,143.33)
+[1209] Rattlesnake 1/Humanoid.WalkSpeed=6.06
+[1210] Rattlesnake 1/Humanoid.WalkSpeed=6.93
+[1211] Rattlesnake 1/Humanoid.WalkSpeed=7.76
+[1211] moveTo Snakes/Rattlesnake 3 (2452.45,3.00,143.98)
+[1212] Rattlesnake 1/Humanoid.WalkSpeed=8.54
+[1212] moveTo Snakes/Giant Rattlesnake (2448.09,3.00,145.71)
+[1213] Rattlesnake 1/Humanoid.WalkSpeed=9.25
+[1214] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[1215] moveTo Snakes/Rattlesnake 2 (2452.43,3.00,144.50)
+[1215] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-1.72
+[1215] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.49
+[1215] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1215] pos Snakes/Rattlesnake 1 (2453.17,0.85,143.33)@2.92
+[1215] pos Snakes/Rattlesnake 2 (2451.87,0.85,143.88)@-2.40
+[1215] pos Snakes/Rattlesnake 3 (2452.42,0.85,143.94)@-2.53
+[1216] moveTo Snakes/Rattlesnake 1 (2453.43,3.00,143.97)
+[1217] Rattlesnake 1/Humanoid.WalkSpeed=10.70
+[1218] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[1219] moveTo Snakes/Rattlesnake 3 (2452.92,3.00,144.59)
+[1220] Snakes/Giant Rattlesnake.@State=bite
+[1220] Snakes/Giant Rattlesnake.@StateAt=1020.33
+[1220] moveTo Snakes/Giant Rattlesnake (2448.05,1.70,145.71)
+[1223] moveTo Snakes/Rattlesnake 2 (2452.97,3.00,145.06)
+[1224] moveTo Snakes/Rattlesnake 1 (2453.77,3.00,144.62)
+[1227] Snakes/Rattlesnake 3.@State=bite
+[1227] Snakes/Rattlesnake 3.@StateAt=1020.45
+[1227] moveTo Snakes/Rattlesnake 3 (2452.90,0.85,144.56)
+[1230] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-1.84
+[1230] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.49
+[1230] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1230] pos Snakes/Rattlesnake 1 (2453.77,0.85,144.62)@-2.62
+[1230] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.37
+[1230] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.45
+[1231] Snakes/Rattlesnake 2.@State=bite
+[1231] Snakes/Rattlesnake 2.@StateAt=1020.52
+[1231] moveTo Snakes/Rattlesnake 2 (2452.97,0.85,145.06)
+[1232] moveTo Snakes/Rattlesnake 1 (2454.15,3.00,145.26)
+[1234] DamageChain.hurtPlayer Players/Fay 18.00
+[1234] Snakes/Rattlesnake (brood).@State=roam
+[1234] Snakes/Rattlesnake (brood).@StateAt=1020.57
+[1234] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1240] Snakes/Rattlesnake (brood).@State=lunge
+[1240] Snakes/Rattlesnake (brood).@StateAt=1020.67
+[1240] moveTo Snakes/Rattlesnake 1 (2454.58,3.00,145.88)
+[1245] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-1.88
+[1245] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.40
+[1245] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1245] pos Snakes/Rattlesnake 1 (2454.56,0.85,145.85)@-2.54
+[1245] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.36
+[1245] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.42
+[1248] moveTo Snakes/Rattlesnake 1 (2455.05,3.00,146.50)
+[1249] DamageChain.hurtPlayer Players/Fay 32.00
+[1249] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1253] DamageChain.hurtPlayer Players/Fay 18.00
+[1253] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1256] moveTo Snakes/Rattlesnake 1 (2455.53,3.00,147.10)
+[1257] DamageChain.hurtPlayer Players/Fay 18.00
+[1257] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1260] Hitboxes/Body#13.CanQuery=false
+[1260] Hitboxes/Body#14.CanQuery=false
+[1260] Hitboxes/Body#15.CanQuery=false
+[1260] Hitboxes/Head#5.CanQuery=false
+[1260] Snakes/Rattlesnake (brood).@Alert=false
+[1260] Snakes/Rattlesnake (brood).@Health=0.00
+[1260] Snakes/Rattlesnake (brood).@State=down
+[1260] Snakes/Rattlesnake (brood).@StateAt=1021.00
+[1260] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-1.88
+[1260] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1260] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1260] pos Snakes/Rattlesnake 1 (2455.51,0.85,147.07)@-2.46
+[1260] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.36
+[1260] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.42
+[1260] test hits Brood One for 220
+[1264] Snakes/Rattlesnake 1.@State=bite
+[1264] Snakes/Rattlesnake 1.@StateAt=1021.07
+[1264] moveTo Snakes/Rattlesnake 1 (2455.51,0.85,147.07)
+[1266] Snakes/Rattlesnake (brood)#2.@State=roam
+[1266] Snakes/Rattlesnake (brood)#2.@StateAt=1021.10
+[1272] Snakes/Rattlesnake (brood)#2.@State=lunge
+[1272] Snakes/Rattlesnake (brood)#2.@StateAt=1021.20
+[1275] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-1.88
+[1275] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1275] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1275] pos Snakes/Rattlesnake 1 (2455.51,0.85,147.07)@-2.41
+[1275] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.36
+[1275] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.42
+[1284] Snakes/Giant Rattlesnake.@State=roam
+[1284] Snakes/Giant Rattlesnake.@StateAt=1021.40
+[1285] Snakes/Rattlesnake 3.@State=roam
+[1285] Snakes/Rattlesnake 3.@StateAt=1021.42
+[1289] Snakes/Rattlesnake 2.@State=roam
+[1289] Snakes/Rattlesnake 2.@StateAt=1021.48
+[1290] DamageChain.hurtPlayer Players/Fay 18.00
+[1290] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1290] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.04
+[1290] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1290] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1290] pos Snakes/Rattlesnake 1 (2455.51,0.85,147.07)@-2.40
+[1290] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.36
+[1290] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.37
+[1291] Snakes/Rattlesnake 3.@State=lunge
+[1291] Snakes/Rattlesnake 3.@StateAt=1021.52
+[1292] Snakes/Giant Rattlesnake.@State=lunge
+[1292] Snakes/Giant Rattlesnake.@StateAt=1021.53
+[1295] Snakes/Rattlesnake 2.@State=lunge
+[1295] Snakes/Rattlesnake 2.@StateAt=1021.58
+[1305] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.07
+[1305] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1305] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1305] pos Snakes/Rattlesnake 1 (2455.51,0.85,147.07)@-2.40
+[1305] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.34
+[1305] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.36
+[1320] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.09
+[1320] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1320] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1320] pos Snakes/Rattlesnake 1 (2455.51,0.85,147.07)@-2.40
+[1320] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.33
+[1320] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.36
+[1322] Snakes/Rattlesnake 1.@State=roam
+[1322] Snakes/Rattlesnake 1.@StateAt=1022.03
+[1323] DamageChain.hurtPlayer Players/Fay 25.00
+[1323] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1328] moveTo Snakes/Rattlesnake 1 (2460.50,3.00,152.11)
+[1335] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.10
+[1335] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1335] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1335] pos Snakes/Rattlesnake 1 (2456.41,0.85,147.98)@-2.36
+[1335] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.33
+[1335] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.36
+[1336] moveTo Snakes/Rattlesnake 1 (2461.07,3.00,152.66)
+[1339] DamageChain.hurtPlayer Players/Fay 45.00
+[1339] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1342] DamageChain.hurtPlayer Players/Fay 25.00
+[1342] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1344] moveTo Snakes/Rattlesnake 1 (2461.64,3.00,153.20)
+[1346] DamageChain.hurtPlayer Players/Fay 25.00
+[1346] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1350] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.10
+[1350] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1350] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1350] pos Snakes/Rattlesnake 1 (2458.35,0.85,149.93)@-2.35
+[1350] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.33
+[1350] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.36
+[1352] moveTo Snakes/Rattlesnake 1 (2462.21,3.00,153.74)
+[1360] moveTo Snakes/Rattlesnake 1 (2462.78,3.00,154.28)
+[1365] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.10
+[1365] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1365] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1365] pos Snakes/Rattlesnake 1 (2460.31,0.85,151.86)@-2.35
+[1365] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.33
+[1365] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.36
+[1368] moveTo Snakes/Rattlesnake 1 (2463.35,3.00,154.82)
+[1376] moveTo Snakes/Rattlesnake 1 (2463.92,3.00,155.36)
+[1380] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.10
+[1380] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1380] pos Snakes/Rattlesnake (brood)#2 (2451.15,0.85,143.69)@-2.32
+[1380] pos Snakes/Rattlesnake 1 (2462.28,0.85,153.78)@-2.34
+[1380] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.33
+[1380] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.36
+[1381] Snakes/Rattlesnake (brood)#2.@State=roam
+[1381] Snakes/Rattlesnake (brood)#2.@StateAt=1023.02
+[1384] moveTo Snakes/Rattlesnake (brood)#2 (2464.44,3.00,155.95)
+[1384] moveTo Snakes/Rattlesnake 1 (2464.49,3.00,155.90)
+[1392] Snakes/Rattlesnake 1.@State=bite
+[1392] Snakes/Rattlesnake 1.@StateAt=1023.20
+[1392] moveTo Snakes/Rattlesnake (brood)#2 (2465.02,3.00,156.48)
+[1392] moveTo Snakes/Rattlesnake 1 (2463.86,0.85,155.30)
+[1395] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.10
+[1395] pos Snakes/Rattlesnake (brood) (2449.58,0.85,140.96)@-2.39
+[1395] pos Snakes/Rattlesnake (brood)#2 (2452.64,0.85,145.05)@-2.32
+[1395] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.33
+[1395] pos Snakes/Rattlesnake 2 (2452.97,0.85,145.06)@-2.33
+[1395] pos Snakes/Rattlesnake 3 (2452.90,0.85,144.56)@-2.36
+[1400] Snakes/Rattlesnake 3.@State=roam
+[1400] Snakes/Rattlesnake 3.@StateAt=1023.33
+[1400] moveTo Snakes/Rattlesnake (brood)#2 (2465.60,3.00,157.02)
+[1403] moveTo Snakes/Rattlesnake 3 (2465.87,3.00,157.16)
+[1404] Snakes/Rattlesnake 2.@State=roam
+[1404] Snakes/Rattlesnake 2.@StateAt=1023.40
+[1407] moveTo Snakes/Rattlesnake 2 (2466.13,3.00,157.46)
+[1408] moveTo Snakes/Rattlesnake (brood)#2 (2466.18,3.00,157.55)
+[1410] Body/Model#13.inWorld=false
+[1410] Body/Model#14.inWorld=false
+[1410] Body/Model#15.inWorld=false
+[1410] Body/WeldConstraint#13.inWorld=false
+[1410] Body/WeldConstraint#14.inWorld=false
+[1410] Body/WeldConstraint#15.inWorld=false
+[1410] Head/Model#5.inWorld=false
+[1410] Head/WeldConstraint#10.inWorld=false
+[1410] Head/WeldConstraint#9.inWorld=false
+[1410] Hitboxes/Body#13.inWorld=false
+[1410] Hitboxes/Body#14.inWorld=false
+[1410] Hitboxes/Body#15.inWorld=false
+[1410] Hitboxes/Head#5.inWorld=false
+[1410] HumanoidRootPart/Turn#5.inWorld=false
+[1410] HumanoidRootPart/TurnAttachment#5.inWorld=false
+[1410] Rattlesnake (brood)/Head.CFrame=(2449.59,4.76,140.97)@-2.39
+[1410] Rattlesnake (brood)/Head.inWorld=false
+[1410] Rattlesnake (brood)/Humanoid.inWorld=false
+[1410] Rattlesnake (brood)/HumanoidRootPart.CFrame=(2449.58,0.85,140.96)@-2.39
+[1410] Rattlesnake (brood)/HumanoidRootPart.CanCollide=false
+[1410] Rattlesnake (brood)/HumanoidRootPart.inWorld=false
+[1410] Snakes/Rattlesnake (brood).@State=gone
+[1410] Snakes/Rattlesnake (brood).@StateAt=1023.50
+[1410] Snakes/Rattlesnake (brood).inWorld=false
+[1410] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.10
+[1410] pos Snakes/Rattlesnake (brood)#2 (2454.66,0.85,146.92)@-2.32
+[1410] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.33
+[1410] pos Snakes/Rattlesnake 2 (2453.37,0.85,145.44)@-2.33
+[1410] pos Snakes/Rattlesnake 3 (2453.82,0.85,145.45)@-2.34
+[1411] moveTo Snakes/Rattlesnake 3 (2466.45,3.00,157.69)
+[1413] Snakes/Giant Rattlesnake.@State=roam
+[1413] Snakes/Giant Rattlesnake.@StateAt=1023.55
+[1415] moveTo Snakes/Rattlesnake 2 (2466.70,3.00,157.99)
+[1416] moveTo Snakes/Rattlesnake (brood)#2 (2466.75,3.00,158.08)
+[1419] moveTo Snakes/Rattlesnake 3 (2467.02,3.00,158.23)
+[1420] Snakes/Giant Rattlesnake.@SpitTo=(2469.37,0.00,160.50)
+[1420] Snakes/Giant Rattlesnake.@State=spit
+[1420] Snakes/Giant Rattlesnake.@StateAt=1023.67
+[1423] moveTo Snakes/Rattlesnake 2 (2467.28,3.00,158.53)
+[1424] Snakes/Giant Rattlesnake.@SpitTo=(2469.66,0.00,160.76)
+[1424] moveTo Snakes/Rattlesnake (brood)#2 (2467.33,3.00,158.62)
+[1425] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.18
+[1425] pos Snakes/Rattlesnake (brood)#2 (2456.68,0.85,148.78)@-2.32
+[1425] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.33
+[1425] pos Snakes/Rattlesnake 2 (2455.37,0.85,147.33)@-2.33
+[1425] pos Snakes/Rattlesnake 3 (2455.79,0.85,147.37)@-2.34
+[1427] moveTo Snakes/Rattlesnake 3 (2467.60,3.00,158.77)
+[1428] Snakes/Giant Rattlesnake.@SpitTo=(2469.95,0.00,161.03)
+[1431] moveTo Snakes/Rattlesnake 2 (2467.86,3.00,159.06)
+[1432] Snakes/Giant Rattlesnake.@SpitTo=(2470.23,0.00,161.30)
+[1432] moveTo Snakes/Rattlesnake (brood)#2 (2467.91,3.00,159.15)
+[1435] moveTo Snakes/Rattlesnake 3 (2468.17,3.00,159.30)
+[1436] Snakes/Giant Rattlesnake.@SpitTo=(2470.52,0.00,161.56)
+[1439] moveTo Snakes/Rattlesnake 2 (2468.43,3.00,159.60)
+[1440] Snakes/Giant Rattlesnake.@SpitTo=(2470.81,0.00,161.83)
+[1440] moveTo Snakes/Rattlesnake (brood)#2 (2468.49,3.00,159.68)
+[1440] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.19
+[1440] pos Snakes/Rattlesnake (brood)#2 (2458.70,0.85,150.65)@-2.32
+[1440] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.33
+[1440] pos Snakes/Rattlesnake 2 (2457.37,0.85,149.21)@-2.32
+[1440] pos Snakes/Rattlesnake 3 (2457.77,0.85,149.28)@-2.34
+[1443] moveTo Snakes/Rattlesnake 3 (2468.37,3.00,159.47)
+[1444] Snakes/Giant Rattlesnake.@SpitTo=(2470.59,0.00,161.61)
+[1447] moveTo Snakes/Rattlesnake 2 (2468.12,3.00,159.28)
+[1448] Snakes/Giant Rattlesnake.@SpitTo=(2470.37,0.00,161.38)
+[1448] moveTo Snakes/Rattlesnake (brood)#2 (2468.04,3.00,159.24)
+[1450] Snakes/Rattlesnake 1.@State=roam
+[1450] Snakes/Rattlesnake 1.@StateAt=1024.17
+[1451] moveTo Snakes/Rattlesnake 3 (2467.92,3.00,159.03)
+[1452] Snakes/Giant Rattlesnake.@SpitTo=(2470.14,0.00,161.16)
+[1455] moveTo Snakes/Rattlesnake 2 (2467.67,3.00,158.84)
+[1455] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.18
+[1455] pos Snakes/Rattlesnake (brood)#2 (2460.72,0.85,152.51)@-2.31
+[1455] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.32
+[1455] pos Snakes/Rattlesnake 2 (2459.38,0.85,151.09)@-2.32
+[1455] pos Snakes/Rattlesnake 3 (2459.75,0.85,151.18)@-2.34
+[1456] Snakes/Giant Rattlesnake.@SpitTo=(2469.92,0.00,160.94)
+[1456] Snakes/Rattlesnake 1.@State=lunge
+[1456] Snakes/Rattlesnake 1.@StateAt=1024.27
+[1456] moveTo Snakes/Rattlesnake (brood)#2 (2467.59,3.00,158.80)
+[1459] moveTo Snakes/Rattlesnake 3 (2467.47,3.00,158.58)
+[1463] moveTo Snakes/Rattlesnake 2 (2467.22,3.00,158.40)
+[1464] moveTo Snakes/Rattlesnake (brood)#2 (2467.14,3.00,158.37)
+[1467] moveTo Snakes/Rattlesnake 3 (2467.03,3.00,158.14)
+[1470] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.18
+[1470] pos Snakes/Rattlesnake (brood)#2 (2462.75,0.85,154.37)@-2.31
+[1470] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.31
+[1470] pos Snakes/Rattlesnake 2 (2461.39,0.85,152.97)@-2.32
+[1470] pos Snakes/Rattlesnake 3 (2461.74,0.85,153.09)@-2.33
+[1471] moveTo Snakes/Rattlesnake 2 (2466.77,3.00,157.96)
+[1472] moveTo Snakes/Rattlesnake (brood)#2 (2466.69,3.00,157.93)
+[1475] moveTo Snakes/Rattlesnake 3 (2466.58,3.00,157.70)
+[1479] moveTo Snakes/Rattlesnake 2 (2466.32,3.00,157.52)
+[1480] moveTo Snakes/Rattlesnake (brood)#2 (2466.23,3.00,157.50)
+[1483] moveTo Snakes/Rattlesnake 3 (2466.13,3.00,157.26)
+[1485] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.18
+[1485] pos Snakes/Rattlesnake (brood)#2 (2464.80,0.85,156.21)@-2.30
+[1485] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.31
+[1485] pos Snakes/Rattlesnake 2 (2463.41,0.85,154.84)@-2.32
+[1485] pos Snakes/Rattlesnake 3 (2463.73,0.85,154.98)@-2.33
+[1487] moveTo Snakes/Rattlesnake 2 (2465.87,3.00,157.08)
+[1488] Snakes/Rattlesnake (brood)#2.@State=bite
+[1488] Snakes/Rattlesnake (brood)#2.@StateAt=1024.80
+[1488] moveTo Snakes/Rattlesnake (brood)#2 (2465.21,0.85,156.58)
+[1491] Snakes/Rattlesnake 3.@State=bite
+[1491] Snakes/Rattlesnake 3.@StateAt=1024.85
+[1491] moveTo Snakes/Rattlesnake 3 (2464.53,0.85,155.74)
+[1495] Snakes/Rattlesnake 2.@State=bite
+[1495] Snakes/Rattlesnake 2.@StateAt=1024.92
+[1495] moveTo Snakes/Rattlesnake 2 (2464.76,0.85,156.07)
+[1496] DamageChain.hurtPlayer Players/Fay 25.00
+[1496] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1500] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.18
+[1500] pos Snakes/Rattlesnake (brood)#2 (2465.21,0.85,156.58)@-2.27
+[1500] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.31
+[1500] pos Snakes/Rattlesnake 2 (2464.76,0.85,156.07)@-2.30
+[1500] pos Snakes/Rattlesnake 3 (2464.53,0.85,155.74)@-2.32
+[1501] DamageChain.hurtPlayer Players/Fay 20.00
+[1501] Snakes/Giant Rattlesnake.@PuddleAt=(2469.92,0.00,160.94)
+[1501] Snakes/Giant Rattlesnake.@PuddleUntil=1029.02
+[1515] pos Snakes/Giant Rattlesnake (2448.05,1.70,145.71)@-2.18
+[1515] pos Snakes/Rattlesnake (brood)#2 (2465.21,0.85,156.58)@-2.26
+[1515] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.31
+[1515] pos Snakes/Rattlesnake 2 (2464.76,0.85,156.07)@-2.28
+[1515] pos Snakes/Rattlesnake 3 (2464.53,0.85,155.74)@-2.32
+[1517] DamageChain.hurtPlayer Players/Fay 18.00
+[1517] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1521] Snakes/Giant Rattlesnake.@SpitTo=nil
+[1521] Snakes/Giant Rattlesnake.@State=roam
+[1521] Snakes/Giant Rattlesnake.@StateAt=1025.35
+[1524] moveTo Snakes/Giant Rattlesnake (2460.80,3.00,153.78)
+[1530] pos Snakes/Giant Rattlesnake (2449.07,1.70,146.35)@-2.14
+[1530] pos Snakes/Rattlesnake (brood)#2 (2465.21,0.85,156.58)@-2.26
+[1530] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.31
+[1530] pos Snakes/Rattlesnake 2 (2464.76,0.85,156.07)@-2.28
+[1530] pos Snakes/Rattlesnake 3 (2464.53,0.85,155.74)@-2.32
+[1532] moveTo Snakes/Giant Rattlesnake (2460.33,3.00,153.37)
+[1540] moveTo Snakes/Giant Rattlesnake (2459.86,3.00,152.97)
+[1545] pos Snakes/Giant Rattlesnake (2451.62,1.70,147.93)@-2.12
+[1545] pos Snakes/Rattlesnake (brood)#2 (2465.21,0.85,156.58)@-2.26
+[1545] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.31
+[1545] pos Snakes/Rattlesnake 2 (2464.76,0.85,156.07)@-2.28
+[1545] pos Snakes/Rattlesnake 3 (2464.53,0.85,155.74)@-2.32
+[1546] Snakes/Rattlesnake (brood)#2.@State=roam
+[1546] Snakes/Rattlesnake (brood)#2.@StateAt=1025.77
+[1548] moveTo Snakes/Giant Rattlesnake (2459.38,3.00,152.58)
+[1549] Snakes/Rattlesnake 3.@State=roam
+[1549] Snakes/Rattlesnake 3.@StateAt=1025.82
+[1552] Rattlesnake (brood)/Humanoid#2.WalkSpeed=9.33
+[1552] moveTo Snakes/Rattlesnake (brood)#2 (2466.28,3.00,158.28)
+[1553] Rattlesnake (brood)/Humanoid#2.WalkSpeed=9.99
+[1553] Snakes/Rattlesnake 2.@State=roam
+[1553] Snakes/Rattlesnake 2.@StateAt=1025.88
+[1554] Rattlesnake (brood)/Humanoid#2.WalkSpeed=10.58
+[1555] Rattlesnake (brood)/Humanoid#2.WalkSpeed=11.00
+[1555] Rattlesnake 3/Humanoid.WalkSpeed=7.20
+[1555] moveTo Snakes/Rattlesnake 3 (2465.46,3.00,158.43)
+[1556] Rattlesnake 3/Humanoid.WalkSpeed=8.01
+[1556] moveTo Snakes/Giant Rattlesnake (2458.90,3.00,152.21)
+[1557] Rattlesnake 3/Humanoid.WalkSpeed=8.77
+[1558] Rattlesnake 3/Humanoid.WalkSpeed=9.47
+[1559] Rattlesnake 2/Humanoid.WalkSpeed=9.68
+[1559] Rattlesnake 3/Humanoid.WalkSpeed=10.11
+[1559] moveTo Snakes/Rattlesnake 2 (2465.93,3.00,157.86)
+[1560] Body/Model#16.inWorld=false
+[1560] Body/Model#17.inWorld=false
+[1560] Body/Model#18.inWorld=false
+[1560] Body/WeldConstraint#16.inWorld=false
+[1560] Body/WeldConstraint#17.inWorld=false
+[1560] Body/WeldConstraint#18.inWorld=false
+[1560] Head/Model#6.inWorld=false
+[1560] Head/WeldConstraint#11.inWorld=false
+[1560] Head/WeldConstraint#12.inWorld=false
+[1560] Hitboxes/Body#16.inWorld=false
+[1560] Hitboxes/Body#17.inWorld=false
+[1560] Hitboxes/Body#18.inWorld=false
+[1560] Hitboxes/Head#6.inWorld=false
+[1560] HumanoidRootPart/Turn#6.inWorld=false
+[1560] HumanoidRootPart/TurnAttachment#6.inWorld=false
+[1560] Rattlesnake (brood)/Head#2.CFrame=(2465.86,4.76,157.62)@-2.39
+[1560] Rattlesnake (brood)/Head#2.inWorld=false
+[1560] Rattlesnake (brood)/Humanoid#2.inWorld=false
+[1560] Rattlesnake (brood)/HumanoidRootPart#2.CFrame=(2465.86,0.85,157.62)@-2.39
+[1560] Rattlesnake (brood)/HumanoidRootPart#2.inWorld=false
+[1560] Rattlesnake 2/Humanoid.WalkSpeed=10.30
+[1560] Rattlesnake 3/Humanoid.WalkSpeed=10.69
+[1560] Snakes/Rattlesnake (brood)#2.inWorld=false
+[1560] pos Snakes/Giant Rattlesnake (2454.19,1.70,149.47)@-2.10
+[1560] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-2.31
+[1560] pos Snakes/Rattlesnake 2 (2464.85,0.85,156.21)@-2.03
+[1560] pos Snakes/Rattlesnake 3 (2464.77,0.85,156.43)@-2.32
+[1560] test brood alive after dismiss false
+[1560] test brood alive false true
+[1561] Rattlesnake 2/Humanoid.WalkSpeed=10.86
+[1561] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1562] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1563] moveTo Snakes/Rattlesnake 3 (2465.39,3.00,157.83)
+[1564] Snakes/Giant Rattlesnake.@State=bite
+[1564] Snakes/Giant Rattlesnake.@StateAt=1026.07
+[1564] moveTo Snakes/Giant Rattlesnake (2454.88,1.70,149.87)
+[1565] Snakes/Rattlesnake 1.@State=roam
+[1565] Snakes/Rattlesnake 1.@StateAt=1026.08
+[1567] moveTo Snakes/Rattlesnake 2 (2465.60,3.00,157.34)
+[1568] Snakes/Rattlesnake 1.@State=bite
+[1568] Snakes/Rattlesnake 1.@StateAt=1026.13
+[1571] moveTo Snakes/Rattlesnake 3 (2465.09,3.00,157.30)
+[1572] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1573] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1574] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1575] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1575] moveTo Snakes/Rattlesnake 2 (2465.22,3.00,156.85)
+[1575] pos Snakes/Giant Rattlesnake (2454.88,1.70,149.87)@-2.06
+[1575] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-1.36
+[1575] pos Snakes/Rattlesnake 2 (2465.60,0.85,157.34)@-2.90
+[1575] pos Snakes/Rattlesnake 3 (2465.21,0.85,157.51)@-2.99
+[1576] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1576] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1577] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1577] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1578] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1578] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1579] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1579] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1579] moveTo Snakes/Rattlesnake 3 (2464.77,3.00,156.79)
+[1580] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1580] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1581] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1581] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1582] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1582] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1583] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1583] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1583] moveTo Snakes/Rattlesnake 2 (2464.83,3.00,156.36)
+[1584] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1584] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1585] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1585] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1586] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1586] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1587] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1587] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1587] moveTo Snakes/Rattlesnake 3 (2464.42,3.00,156.28)
+[1588] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1588] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1589] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1589] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1590] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1590] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1590] pos Snakes/Giant Rattlesnake (2454.88,1.70,149.87)@-2.04
+[1590] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-0.31
+[1590] pos Snakes/Rattlesnake 2 (2464.83,0.85,156.36)@2.43
+[1590] pos Snakes/Rattlesnake 3 (2464.56,0.85,156.48)@2.34
+[1591] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1591] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1591] moveTo Snakes/Rattlesnake 2 (2464.44,3.00,155.88)
+[1592] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1592] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1593] DamageChain.hurtPlayer Players/Fay 32.00
+[1593] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1593] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1593] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1594] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1594] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1595] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1595] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1595] moveTo Snakes/Rattlesnake 3 (2464.06,3.00,155.78)
+[1596] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[1596] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[1597] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1597] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1598] Rattlesnake 2/Humanoid.WalkSpeed=0.52
+[1598] Rattlesnake 3/Humanoid.WalkSpeed=1.05
+[1599] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1599] Rattlesnake 3/Humanoid.WalkSpeed=2.12
+[1599] moveTo Snakes/Rattlesnake 2 (2464.03,3.00,155.40)
+[1600] Rattlesnake 2/Humanoid.WalkSpeed=2.90
+[1600] Rattlesnake 3/Humanoid.WalkSpeed=3.17
+[1601] Rattlesnake 2/Humanoid.WalkSpeed=3.92
+[1601] Rattlesnake 3/Humanoid.WalkSpeed=4.17
+[1602] Rattlesnake 2/Humanoid.WalkSpeed=4.89
+[1602] Rattlesnake 3/Humanoid.WalkSpeed=5.14
+[1603] Rattlesnake 2/Humanoid.WalkSpeed=5.83
+[1603] Rattlesnake 3/Humanoid.WalkSpeed=6.07
+[1603] moveTo Snakes/Rattlesnake 3 (2463.68,3.00,155.28)
+[1604] Rattlesnake 2/Humanoid.WalkSpeed=6.71
+[1604] Rattlesnake 3/Humanoid.WalkSpeed=7.28
+[1605] Rattlesnake 2/Humanoid.WalkSpeed=7.55
+[1605] Rattlesnake 3/Humanoid.WalkSpeed=8.09
+[1605] pos Snakes/Giant Rattlesnake (2454.88,1.70,149.87)@-2.04
+[1605] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-0.31
+[1605] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@1.48
+[1605] pos Snakes/Rattlesnake 3 (2463.92,0.85,155.60)@1.39
+[1606] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[1606] Rattlesnake 3/Humanoid.WalkSpeed=8.84
+[1607] Rattlesnake 3/Humanoid.WalkSpeed=9.53
+[1607] Snakes/Rattlesnake 2.@State=bite
+[1607] Snakes/Rattlesnake 2.@StateAt=1026.78
+[1607] moveTo Snakes/Rattlesnake 2 (2464.05,0.85,155.43)
+[1608] Rattlesnake 3/Humanoid.WalkSpeed=10.17
+[1609] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[1611] moveTo Snakes/Rattlesnake 3 (2463.29,3.00,154.80)
+[1619] Snakes/Rattlesnake 3.@State=bite
+[1619] Snakes/Rattlesnake 3.@StateAt=1026.98
+[1619] moveTo Snakes/Rattlesnake 3 (2463.29,0.85,154.80)
+[1620] pos Snakes/Giant Rattlesnake (2454.88,1.70,149.87)@-2.04
+[1620] pos Snakes/Rattlesnake 1 (2463.86,0.85,155.30)@-0.31
+[1620] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.73
+[1620] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.69
+[1626] Snakes/Rattlesnake 1.@State=roam
+[1626] Snakes/Rattlesnake 1.@StateAt=1027.10
+[1628] Snakes/Giant Rattlesnake.@State=roam
+[1628] Snakes/Giant Rattlesnake.@StateAt=1027.13
+[1632] Rattlesnake 1/Humanoid.WalkSpeed=8.19
+[1632] moveTo Snakes/Rattlesnake 1 (2462.26,3.00,153.51)
+[1633] DamageChain.hurtPlayer Players/Fay 18.00
+[1633] Rattlesnake 1/Humanoid.WalkSpeed=8.93
+[1633] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1634] Rattlesnake 1/Humanoid.WalkSpeed=9.62
+[1635] Rattlesnake 1/Humanoid.WalkSpeed=10.24
+[1635] pos Snakes/Giant Rattlesnake (2454.88,1.70,149.87)@-1.80
+[1635] pos Snakes/Rattlesnake 1 (2463.57,0.85,154.97)@0.19
+[1635] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.73
+[1635] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.72
+[1636] Rattlesnake 1/Humanoid.WalkSpeed=10.81
+[1636] moveTo Snakes/Giant Rattlesnake (2453.74,3.00,149.63)
+[1637] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1637] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[1638] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1639] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1640] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1640] moveTo Snakes/Rattlesnake 1 (2461.83,3.00,153.06)
+[1641] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1642] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1643] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1644] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1644] moveTo Snakes/Giant Rattlesnake (2453.22,3.00,149.58)
+[1645] DamageChain.hurtPlayer Players/Fay 18.00
+[1645] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1645] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1646] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1647] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1648] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1648] moveTo Snakes/Rattlesnake 1 (2461.40,3.00,152.60)
+[1649] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1650] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1650] pos Snakes/Giant Rattlesnake (2453.51,1.70,149.62)@-1.76
+[1650] pos Snakes/Rattlesnake 1 (2461.73,0.85,152.95)@0.75
+[1650] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.73
+[1650] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.72
+[1651] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1652] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1652] moveTo Snakes/Giant Rattlesnake (2452.73,3.00,149.54)
+[1653] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1654] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1655] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1656] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1656] moveTo Snakes/Rattlesnake 1 (2460.97,3.00,152.14)
+[1657] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1658] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1660] moveTo Snakes/Giant Rattlesnake (2452.27,3.00,149.54)
+[1661] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1662] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1663] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1664] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1664] moveTo Snakes/Rattlesnake 1 (2460.54,3.00,151.68)
+[1665] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1665] Snakes/Rattlesnake 2.@State=roam
+[1665] Snakes/Rattlesnake 2.@StateAt=1027.75
+[1665] pos Snakes/Giant Rattlesnake (2452.27,1.70,149.54)@-1.58
+[1665] pos Snakes/Rattlesnake 1 (2460.85,0.85,152.00)@0.76
+[1665] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.73
+[1665] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.72
+[1666] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1668] Snakes/Giant Rattlesnake.@State=bite
+[1668] Snakes/Giant Rattlesnake.@StateAt=1027.80
+[1668] moveTo Snakes/Giant Rattlesnake (2452.27,1.70,149.54)
+[1671] Snakes/Rattlesnake 2.@State=lunge
+[1671] Snakes/Rattlesnake 2.@StateAt=1027.85
+[1672] moveTo Snakes/Rattlesnake 1 (2460.11,3.00,151.23)
+[1677] Snakes/Rattlesnake 3.@State=roam
+[1677] Snakes/Rattlesnake 3.@StateAt=1027.95
+[1680] Hitboxes/Body#7.CanQuery=false
+[1680] Hitboxes/Body#8.CanQuery=false
+[1680] Hitboxes/Body#9.CanQuery=false
+[1680] Hitboxes/Head#3.CanQuery=false
+[1680] Snakes/Rattlesnake 2.@Alert=false
+[1680] Snakes/Rattlesnake 2.@Health=0.00
+[1680] Snakes/Rattlesnake 2.@State=down
+[1680] Snakes/Rattlesnake 2.@StateAt=1028.00
+[1680] moveTo Snakes/Rattlesnake 1 (2459.67,3.00,150.77)
+[1680] pos Snakes/Giant Rattlesnake (2452.27,1.70,149.54)@-1.39
+[1680] pos Snakes/Rattlesnake 1 (2460.11,0.85,151.23)@0.77
+[1680] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1680] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.74
+[1680] test hits Rattlesnake 2 for 220
+[1683] Snakes/Rattlesnake 3.@State=lunge
+[1683] Snakes/Rattlesnake 3.@StateAt=1028.05
+[1688] moveTo Snakes/Rattlesnake 1 (2459.23,3.00,150.32)
+[1695] pos Snakes/Giant Rattlesnake (2452.27,1.70,149.54)@-1.32
+[1695] pos Snakes/Rattlesnake 1 (2459.23,0.85,150.32)@0.77
+[1695] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1695] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.75
+[1696] moveTo Snakes/Rattlesnake 1 (2458.80,3.00,149.87)
+[1704] Snakes/Rattlesnake 1.@State=bite
+[1704] Snakes/Rattlesnake 1.@StateAt=1028.40
+[1704] moveTo Snakes/Rattlesnake 1 (2458.80,0.85,149.87)
+[1710] pos Snakes/Giant Rattlesnake (2452.27,1.70,149.54)@-1.32
+[1710] pos Snakes/Rattlesnake 1 (2458.80,0.85,149.87)@0.78
+[1710] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1710] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.75
+[1725] pos Snakes/Giant Rattlesnake (2452.27,1.70,149.54)@-1.32
+[1725] pos Snakes/Rattlesnake 1 (2458.80,0.85,149.87)@0.78
+[1725] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1725] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.75
+[1729] DamageChain.hurtPlayer Players/Fay 25.00
+[1729] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1730] DamageChain.hurtPlayer Players/Fay 18.00
+[1730] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1732] Snakes/Giant Rattlesnake.@State=roam
+[1732] Snakes/Giant Rattlesnake.@StateAt=1028.87
+[1740] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1740] moveTo Snakes/Giant Rattlesnake (2451.65,3.00,150.97)
+[1740] pos Snakes/Giant Rattlesnake (2452.27,1.70,149.54)@-1.01
+[1740] pos Snakes/Rattlesnake 1 (2458.80,0.85,149.87)@0.78
+[1740] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1740] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.75
+[1748] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1748] moveTo Snakes/Giant Rattlesnake (2451.90,3.00,150.78)
+[1749] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1750] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1751] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1752] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1753] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1754] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1755] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1755] pos Snakes/Giant Rattlesnake (2452.04,1.70,150.30)@-1.32
+[1755] pos Snakes/Rattlesnake 1 (2458.80,0.85,149.87)@0.78
+[1755] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1755] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.75
+[1756] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1756] moveTo Snakes/Giant Rattlesnake (2452.00,3.00,150.47)
+[1757] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[1758] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1762] Snakes/Rattlesnake 1.@State=roam
+[1762] Snakes/Rattlesnake 1.@StateAt=1029.37
+[1764] moveTo Snakes/Giant Rattlesnake (2452.05,3.00,150.11)
+[1765] Giant Rattlesnake/Humanoid.WalkSpeed=5.90
+[1766] Giant Rattlesnake/Humanoid.WalkSpeed=6.61
+[1767] Giant Rattlesnake/Humanoid.WalkSpeed=7.27
+[1768] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1768] moveTo Snakes/Rattlesnake 1 (2454.81,3.00,145.85)
+[1770] pos Snakes/Giant Rattlesnake (2452.05,1.70,150.11)@-0.83
+[1770] pos Snakes/Rattlesnake 1 (2458.54,0.85,149.61)@0.78
+[1770] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1770] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.75
+[1772] moveTo Snakes/Giant Rattlesnake (2452.07,3.00,149.70)
+[1773] Giant Rattlesnake/Humanoid.WalkSpeed=9.94
+[1774] Giant Rattlesnake/Humanoid.WalkSpeed=10.46
+[1775] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[1776] moveTo Snakes/Rattlesnake 1 (2454.37,3.00,145.41)
+[1780] Snakes/Giant Rattlesnake.@State=bite
+[1780] Snakes/Giant Rattlesnake.@StateAt=1029.67
+[1780] moveTo Snakes/Giant Rattlesnake (2452.06,1.70,149.74)
+[1784] moveTo Snakes/Rattlesnake 1 (2453.93,3.00,144.96)
+[1785] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@0.05
+[1785] pos Snakes/Rattlesnake 1 (2456.60,0.85,147.66)@0.78
+[1785] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1785] pos Snakes/Rattlesnake 3 (2463.29,0.85,154.80)@0.75
+[1792] Snakes/Rattlesnake 3.@State=roam
+[1792] Snakes/Rattlesnake 3.@StateAt=1029.87
+[1792] moveTo Snakes/Rattlesnake 1 (2453.48,3.00,144.52)
+[1795] moveTo Snakes/Rattlesnake 3 (2453.28,3.00,144.39)
+[1800] moveTo Snakes/Rattlesnake 1 (2453.04,3.00,144.07)
+[1800] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@0.13
+[1800] pos Snakes/Rattlesnake 1 (2454.66,0.85,145.71)@0.78
+[1800] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1800] pos Snakes/Rattlesnake 3 (2462.65,0.85,154.14)@0.77
+[1803] moveTo Snakes/Rattlesnake 3 (2453.68,3.00,144.18)
+[1808] moveTo Snakes/Rattlesnake 1 (2453.69,3.00,144.87)
+[1809] DamageChain.hurtPlayer Players/Fay 32.00
+[1809] Rattlesnake 1/Humanoid.WalkSpeed=0.00
+[1809] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1810] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[1811] moveTo Snakes/Rattlesnake 3 (2455.40,3.00,144.40)
+[1815] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@0.13
+[1815] pos Snakes/Rattlesnake 1 (2453.68,0.85,144.84)@0.53
+[1815] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1815] pos Snakes/Rattlesnake 3 (2460.87,0.85,152.05)@0.62
+[1816] moveTo Snakes/Rattlesnake 1 (2453.70,3.00,144.79)
+[1817] Rattlesnake 1/Humanoid.WalkSpeed=7.76
+[1818] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[1819] moveTo Snakes/Rattlesnake 3 (2456.99,3.00,144.65)
+[1824] Snakes/Rattlesnake 1.@State=bite
+[1824] Snakes/Rattlesnake 1.@StateAt=1030.40
+[1824] moveTo Snakes/Rattlesnake 1 (2453.70,0.85,144.79)
+[1827] moveTo Snakes/Rattlesnake 3 (2458.38,3.00,144.88)
+[1830] Rattlesnake 2/HumanoidRootPart.CFrame=(2464.05,0.85,155.43)@0.76
+[1830] Rattlesnake 2/HumanoidRootPart.CanCollide=false
+[1830] Snakes/Rattlesnake 2.@State=gone
+[1830] Snakes/Rattlesnake 2.@StateAt=1030.50
+[1830] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@0.13
+[1830] pos Snakes/Rattlesnake 1 (2453.70,0.85,144.79)@-0.74
+[1830] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1830] pos Snakes/Rattlesnake 3 (2459.64,0.85,149.62)@0.28
+[1835] moveTo Snakes/Rattlesnake 3 (2459.49,3.00,144.99)
+[1843] moveTo Snakes/Rattlesnake 3 (2460.41,3.00,144.77)
+[1844] Snakes/Giant Rattlesnake.@State=roam
+[1844] Snakes/Giant Rattlesnake.@StateAt=1030.73
+[1845] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@0.13
+[1845] pos Snakes/Rattlesnake 1 (2453.70,0.85,144.79)@-1.16
+[1845] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1845] pos Snakes/Rattlesnake 3 (2459.57,0.85,146.92)@-0.15
+[1851] moveTo Snakes/Rattlesnake 3 (2461.47,3.00,144.20)
+[1852] Snakes/Giant Rattlesnake.@State=lunge
+[1852] Snakes/Giant Rattlesnake.@StateAt=1030.87
+[1859] moveTo Snakes/Rattlesnake 3 (2462.90,3.00,143.54)
+[1860] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.04
+[1860] pos Snakes/Rattlesnake 1 (2453.70,0.85,144.79)@-1.16
+[1860] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1860] pos Snakes/Rattlesnake 3 (2461.09,0.85,144.70)@-0.79
+[1867] moveTo Snakes/Rattlesnake 3 (2464.63,3.00,143.01)
+[1875] moveTo Snakes/Rattlesnake 3 (2466.51,3.00,142.65)
+[1875] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.14
+[1875] pos Snakes/Rattlesnake 1 (2453.70,0.85,144.79)@-1.16
+[1875] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1875] pos Snakes/Rattlesnake 3 (2463.53,0.85,143.46)@-1.19
+[1882] Snakes/Rattlesnake 1.@State=roam
+[1882] Snakes/Rattlesnake 1.@StateAt=1031.37
+[1883] moveTo Snakes/Rattlesnake 3 (2468.45,3.00,142.41)
+[1888] moveTo Snakes/Rattlesnake 1 (2469.69,3.00,142.31)
+[1890] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.19
+[1890] pos Snakes/Rattlesnake 1 (2454.06,0.85,144.73)@-1.42
+[1890] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1890] pos Snakes/Rattlesnake 3 (2466.21,0.85,142.84)@-1.38
+[1891] moveTo Snakes/Rattlesnake 3 (2470.43,3.00,142.25)
+[1896] moveTo Snakes/Rattlesnake 1 (2471.68,3.00,142.26)
+[1899] moveTo Snakes/Rattlesnake 3 (2472.42,3.00,142.14)
+[1904] moveTo Snakes/Rattlesnake 1 (2473.67,3.00,142.22)
+[1905] DamageChain.hurtPlayer Players/Fay 45.00
+[1905] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[1905] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.19
+[1905] pos Snakes/Rattlesnake 1 (2456.79,0.85,144.34)@-1.45
+[1905] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1905] pos Snakes/Rattlesnake 3 (2468.94,0.85,142.49)@-1.47
+[1907] moveTo Snakes/Rattlesnake 3 (2474.41,3.00,142.07)
+[1912] moveTo Snakes/Rattlesnake 1 (2475.67,3.00,142.18)
+[1915] moveTo Snakes/Rattlesnake 3 (2476.41,3.00,142.01)
+[1920] moveTo Snakes/Rattlesnake 1 (2477.67,3.00,142.15)
+[1920] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.19
+[1920] pos Snakes/Rattlesnake 1 (2459.52,0.85,144.01)@-1.46
+[1920] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1920] pos Snakes/Rattlesnake 3 (2471.68,0.85,142.29)@-1.51
+[1923] moveTo Snakes/Rattlesnake 3 (2478.40,3.00,141.97)
+[1928] moveTo Snakes/Rattlesnake 1 (2479.66,3.00,142.12)
+[1931] moveTo Snakes/Rattlesnake 3 (2480.40,3.00,141.95)
+[1935] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.19
+[1935] pos Snakes/Rattlesnake 1 (2462.25,0.85,143.75)@-1.48
+[1935] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1935] pos Snakes/Rattlesnake 3 (2474.43,0.85,142.17)@-1.53
+[1936] moveTo Snakes/Rattlesnake 1 (2481.66,3.00,142.10)
+[1939] moveTo Snakes/Rattlesnake 3 (2482.40,3.00,141.92)
+[1944] moveTo Snakes/Rattlesnake 1 (2483.66,3.00,142.07)
+[1947] moveTo Snakes/Rattlesnake 3 (2484.40,3.00,141.91)
+[1950] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.19
+[1950] pos Snakes/Rattlesnake 1 (2464.99,0.85,143.52)@-1.49
+[1950] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1950] pos Snakes/Rattlesnake 3 (2477.18,0.85,142.08)@-1.55
+[1952] moveTo Snakes/Rattlesnake 1 (2485.66,3.00,142.05)
+[1955] moveTo Snakes/Rattlesnake 3 (2486.40,3.00,141.89)
+[1960] moveTo Snakes/Rattlesnake 1 (2487.66,3.00,142.03)
+[1963] moveTo Snakes/Rattlesnake 3 (2488.40,3.00,141.88)
+[1965] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.19
+[1965] pos Snakes/Rattlesnake 1 (2467.74,0.85,143.33)@-1.51
+[1965] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1965] pos Snakes/Rattlesnake 3 (2479.93,0.85,142.02)@-1.55
+[1968] moveTo Snakes/Rattlesnake 1 (2489.66,3.00,142.02)
+[1971] moveTo Snakes/Rattlesnake 3 (2490.40,3.00,141.87)
+[1973] Snakes/Giant Rattlesnake.@State=roam
+[1973] Snakes/Giant Rattlesnake.@StateAt=1032.88
+[1976] moveTo Snakes/Rattlesnake 1 (2491.65,3.00,142.00)
+[1979] moveTo Snakes/Rattlesnake 3 (2492.40,3.00,141.87)
+[1980] moveTo Snakes/Giant Rattlesnake (2489.59,3.00,142.95)
+[1980] pos Snakes/Giant Rattlesnake (2452.06,1.70,149.74)@-1.39
+[1980] pos Snakes/Rattlesnake 1 (2470.48,0.85,143.16)@-1.52
+[1980] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1980] pos Snakes/Rattlesnake 3 (2482.68,0.85,141.98)@-1.56
+[1984] moveTo Snakes/Rattlesnake 1 (2493.65,3.00,141.99)
+[1987] moveTo Snakes/Rattlesnake 3 (2494.40,3.00,141.86)
+[1988] moveTo Snakes/Giant Rattlesnake (2491.58,3.00,142.90)
+[1992] moveTo Snakes/Rattlesnake 1 (2495.65,3.00,141.98)
+[1995] moveTo Snakes/Rattlesnake 3 (2496.40,3.00,141.86)
+[1995] pos Snakes/Giant Rattlesnake (2455.02,1.70,149.22)@-1.40
+[1995] pos Snakes/Rattlesnake 1 (2473.23,0.85,143.02)@-1.52
+[1995] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[1995] pos Snakes/Rattlesnake 3 (2485.43,0.85,141.95)@-1.56
+[1996] moveTo Snakes/Giant Rattlesnake (2493.57,3.00,142.86)
+[2000] moveTo Snakes/Rattlesnake 1 (2497.65,3.00,141.97)
+[2003] moveTo Snakes/Rattlesnake 3 (2498.40,3.00,141.85)
+[2004] moveTo Snakes/Giant Rattlesnake (2495.56,3.00,142.81)
+[2008] moveTo Snakes/Rattlesnake 1 (2499.65,3.00,141.96)
+[2010] pos Snakes/Giant Rattlesnake (2457.98,1.70,148.74)@-1.41
+[2010] pos Snakes/Rattlesnake 1 (2475.98,0.85,142.90)@-1.53
+[2010] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2010] pos Snakes/Rattlesnake 3 (2488.18,0.85,141.93)@-1.56
+[2011] moveTo Snakes/Rattlesnake 3 (2500.40,3.00,141.85)
+[2012] moveTo Snakes/Giant Rattlesnake (2497.56,3.00,142.77)
+[2016] moveTo Snakes/Rattlesnake 1 (2501.65,3.00,141.95)
+[2019] moveTo Snakes/Rattlesnake 3 (2502.40,3.00,141.85)
+[2020] moveTo Snakes/Giant Rattlesnake (2499.55,3.00,142.73)
+[2024] moveTo Snakes/Rattlesnake 1 (2503.65,3.00,141.94)
+[2025] pos Snakes/Giant Rattlesnake (2460.95,1.70,148.29)@-1.43
+[2025] pos Snakes/Rattlesnake 1 (2478.72,0.85,142.80)@-1.54
+[2025] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2025] pos Snakes/Rattlesnake 3 (2490.93,0.85,141.91)@-1.57
+[2027] moveTo Snakes/Rattlesnake 3 (2504.40,3.00,141.84)
+[2028] moveTo Snakes/Giant Rattlesnake (2501.55,3.00,142.69)
+[2032] moveTo Snakes/Rattlesnake 1 (2505.65,3.00,141.93)
+[2035] Rattlesnake 3/Humanoid.WalkSpeed=4.00
+[2035] Snakes/Rattlesnake 3.@Alert=false
+[2036] Giant Rattlesnake/Humanoid.WalkSpeed=4.00
+[2036] Snakes/Giant Rattlesnake.@Alert=false
+[2040] Rattlesnake 1/Humanoid.WalkSpeed=4.00
+[2040] Snakes/Rattlesnake 1.@Alert=false
+[2040] pos Snakes/Giant Rattlesnake (2463.39,1.70,147.95)@-1.43
+[2040] pos Snakes/Rattlesnake 1 (2481.47,0.85,142.71)@-1.54
+[2040] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2040] pos Snakes/Rattlesnake 3 (2493.10,0.85,141.90)@-1.57
+[2055] pos Snakes/Giant Rattlesnake (2464.38,1.70,147.82)@-1.43
+[2055] pos Snakes/Rattlesnake 1 (2482.47,0.85,142.68)@-1.54
+[2055] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2055] pos Snakes/Rattlesnake 3 (2494.10,0.85,141.90)@-1.57
+[2070] pos Snakes/Giant Rattlesnake (2465.38,1.70,147.68)@-1.43
+[2070] pos Snakes/Rattlesnake 1 (2483.47,0.85,142.64)@-1.54
+[2070] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2070] pos Snakes/Rattlesnake 3 (2495.10,0.85,141.89)@-1.57
+[2085] pos Snakes/Giant Rattlesnake (2466.37,1.70,147.54)@-1.43
+[2085] pos Snakes/Rattlesnake 1 (2484.47,0.85,142.61)@-1.54
+[2085] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2085] pos Snakes/Rattlesnake 3 (2496.09,0.85,141.89)@-1.57
+[2100] pos Snakes/Giant Rattlesnake (2467.36,1.70,147.41)@-1.43
+[2100] pos Snakes/Rattlesnake 1 (2485.47,0.85,142.58)@-1.54
+[2100] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2100] pos Snakes/Rattlesnake 3 (2497.09,0.85,141.88)@-1.57
+[2115] pos Snakes/Giant Rattlesnake (2468.35,1.70,147.27)@-1.43
+[2115] pos Snakes/Rattlesnake 1 (2486.47,0.85,142.55)@-1.54
+[2115] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2115] pos Snakes/Rattlesnake 3 (2498.09,0.85,141.88)@-1.57
+[2130] pos Snakes/Giant Rattlesnake (2469.34,1.70,147.13)@-1.43
+[2130] pos Snakes/Rattlesnake 1 (2487.47,0.85,142.52)@-1.54
+[2130] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2130] pos Snakes/Rattlesnake 3 (2499.09,0.85,141.87)@-1.57
+[2145] pos Snakes/Giant Rattlesnake (2470.34,1.70,147.00)@-1.43
+[2145] pos Snakes/Rattlesnake 1 (2488.47,0.85,142.48)@-1.54
+[2145] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2145] pos Snakes/Rattlesnake 3 (2500.09,0.85,141.87)@-1.57
+[2160] pos Snakes/Giant Rattlesnake (2471.33,1.70,146.86)@-1.43
+[2160] pos Snakes/Rattlesnake 1 (2489.47,0.85,142.45)@-1.54
+[2160] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2160] pos Snakes/Rattlesnake 3 (2501.09,0.85,141.86)@-1.57
+[2175] pos Snakes/Giant Rattlesnake (2472.32,1.70,146.72)@-1.43
+[2175] pos Snakes/Rattlesnake 1 (2490.47,0.85,142.42)@-1.54
+[2175] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2175] pos Snakes/Rattlesnake 3 (2502.09,0.85,141.86)@-1.57
+[2187] moveTo Snakes/Rattlesnake 3 (2502.89,0.85,141.85)
+[2190] pos Snakes/Giant Rattlesnake (2473.31,1.70,146.59)@-1.43
+[2190] pos Snakes/Rattlesnake 1 (2491.47,0.85,142.39)@-1.54
+[2190] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2190] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2205] pos Snakes/Giant Rattlesnake (2474.31,1.70,146.45)@-1.43
+[2205] pos Snakes/Rattlesnake 1 (2492.47,0.85,142.35)@-1.54
+[2205] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2205] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2220] pos Snakes/Giant Rattlesnake (2475.30,1.70,146.31)@-1.43
+[2220] pos Snakes/Rattlesnake 1 (2493.47,0.85,142.32)@-1.54
+[2220] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2220] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2235] pos Snakes/Giant Rattlesnake (2476.29,1.70,146.18)@-1.43
+[2235] pos Snakes/Rattlesnake 1 (2494.47,0.85,142.29)@-1.54
+[2235] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2235] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2250] pos Snakes/Giant Rattlesnake (2477.28,1.70,146.04)@-1.43
+[2250] pos Snakes/Rattlesnake 1 (2495.47,0.85,142.26)@-1.54
+[2250] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2250] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2265] pos Snakes/Giant Rattlesnake (2478.28,1.70,145.90)@-1.43
+[2265] pos Snakes/Rattlesnake 1 (2496.47,0.85,142.23)@-1.54
+[2265] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2265] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2280] pos Snakes/Giant Rattlesnake (2479.27,1.70,145.77)@-1.43
+[2280] pos Snakes/Rattlesnake 1 (2497.47,0.85,142.19)@-1.54
+[2280] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2280] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2295] pos Snakes/Giant Rattlesnake (2480.26,1.70,145.63)@-1.43
+[2295] pos Snakes/Rattlesnake 1 (2498.47,0.85,142.16)@-1.54
+[2295] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2295] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2310] pos Snakes/Giant Rattlesnake (2481.25,1.70,145.49)@-1.43
+[2310] pos Snakes/Rattlesnake 1 (2499.47,0.85,142.13)@-1.54
+[2310] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2310] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2325] pos Snakes/Giant Rattlesnake (2482.25,1.70,145.36)@-1.43
+[2325] pos Snakes/Rattlesnake 1 (2500.47,0.85,142.10)@-1.54
+[2325] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2325] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2340] pos Snakes/Giant Rattlesnake (2483.24,1.70,145.22)@-1.43
+[2340] pos Snakes/Rattlesnake 1 (2501.47,0.85,142.06)@-1.54
+[2340] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2340] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2355] pos Snakes/Giant Rattlesnake (2484.23,1.70,145.08)@-1.43
+[2355] pos Snakes/Rattlesnake 1 (2502.47,0.85,142.03)@-1.54
+[2355] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2355] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2370] pos Snakes/Giant Rattlesnake (2485.22,1.70,144.95)@-1.43
+[2370] pos Snakes/Rattlesnake 1 (2503.47,0.85,142.00)@-1.54
+[2370] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2370] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2376] moveTo Snakes/Rattlesnake 1 (2503.87,0.85,141.99)
+[2385] pos Snakes/Giant Rattlesnake (2486.22,1.70,144.81)@-1.43
+[2385] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2385] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2385] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2400] pos Snakes/Giant Rattlesnake (2487.21,1.70,144.67)@-1.43
+[2400] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2400] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2400] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2415] pos Snakes/Giant Rattlesnake (2488.20,1.70,144.54)@-1.43
+[2415] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2415] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2415] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2430] pos Snakes/Giant Rattlesnake (2489.19,1.70,144.40)@-1.43
+[2430] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2430] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2430] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2445] pos Snakes/Giant Rattlesnake (2490.18,1.70,144.26)@-1.43
+[2445] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2445] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2445] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2460] pos Snakes/Giant Rattlesnake (2491.17,1.70,144.12)@-1.43
+[2460] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2460] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2460] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2475] pos Snakes/Giant Rattlesnake (2492.16,1.70,143.99)@-1.43
+[2475] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2475] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2475] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2490] pos Snakes/Giant Rattlesnake (2493.15,1.70,143.85)@-1.43
+[2490] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2490] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2490] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2505] pos Snakes/Giant Rattlesnake (2494.15,1.70,143.71)@-1.43
+[2505] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2505] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2505] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2520] pos Snakes/Giant Rattlesnake (2495.14,1.70,143.58)@-1.43
+[2520] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2520] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2520] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2535] pos Snakes/Giant Rattlesnake (2496.13,1.70,143.44)@-1.43
+[2535] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2535] pos Snakes/Rattlesnake 2 (2464.05,0.85,155.43)@0.76
+[2535] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2550] Hitboxes/Body#7.CanQuery=true
+[2550] Hitboxes/Body#8.CanQuery=true
+[2550] Hitboxes/Body#9.CanQuery=true
+[2550] Hitboxes/Head#3.CanQuery=true
+[2550] Rattlesnake 2/Head.CFrame=(2463.08,4.76,134.84)@-2.74
+[2550] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[2550] Rattlesnake 2/HumanoidRootPart.CFrame=(2463.07,0.85,134.96)@-2.74
+[2550] Rattlesnake 2/HumanoidRootPart.CanCollide=true
+[2550] Snakes/Rattlesnake 2.@Health=220.00
+[2550] Snakes/Rattlesnake 2.@State=roam
+[2550] Snakes/Rattlesnake 2.@StateAt=1042.50
+[2550] moveTo Snakes/Rattlesnake 2 (2441.66,0.00,130.95)
+[2550] pos Snakes/Giant Rattlesnake (2497.12,1.70,143.30)@-1.43
+[2550] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2550] pos Snakes/Rattlesnake 2 (2463.07,0.85,134.96)@-2.74
+[2550] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2565] Rattlesnake 2/Humanoid.WalkSpeed=0.39
+[2565] pos Snakes/Giant Rattlesnake (2498.11,1.70,143.17)@-1.43
+[2565] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2565] pos Snakes/Rattlesnake 2 (2463.07,0.85,134.96)@2.59
+[2565] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2566] Rattlesnake 2/Humanoid.WalkSpeed=0.78
+[2567] Rattlesnake 2/Humanoid.WalkSpeed=1.16
+[2568] Rattlesnake 2/Humanoid.WalkSpeed=1.52
+[2569] Rattlesnake 2/Humanoid.WalkSpeed=1.87
+[2570] Rattlesnake 2/Humanoid.WalkSpeed=2.21
+[2571] Rattlesnake 2/Humanoid.WalkSpeed=2.53
+[2572] Rattlesnake 2/Humanoid.WalkSpeed=2.83
+[2573] Rattlesnake 2/Humanoid.WalkSpeed=3.11
+[2574] Rattlesnake 2/Humanoid.WalkSpeed=3.37
+[2575] Rattlesnake 2/Humanoid.WalkSpeed=3.61
+[2576] Rattlesnake 2/Humanoid.WalkSpeed=3.82
+[2577] Rattlesnake 2/Humanoid.WalkSpeed=4.00
+[2580] pos Snakes/Giant Rattlesnake (2499.10,1.70,143.03)@-1.43
+[2580] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2580] pos Snakes/Rattlesnake 2 (2462.43,0.85,134.84)@1.64
+[2580] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2588] moveTo Snakes/Giant Rattlesnake (2499.63,1.70,142.96)
+[2595] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2595] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2595] pos Snakes/Rattlesnake 2 (2461.45,0.85,134.66)@1.39
+[2595] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2610] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2610] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2610] pos Snakes/Rattlesnake 2 (2460.46,0.85,134.47)@1.39
+[2610] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-1.57
+[2611] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[2611] moveTo Snakes/Rattlesnake 3 (2450.75,0.00,130.66)
+[2625] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2625] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2625] pos Snakes/Rattlesnake 2 (2459.48,0.85,134.29)@1.39
+[2625] pos Snakes/Rattlesnake 3 (2502.89,0.85,141.85)@-0.68
+[2638] Rattlesnake 3/Humanoid.WalkSpeed=0.31
+[2639] Rattlesnake 3/Humanoid.WalkSpeed=0.70
+[2640] Rattlesnake 3/Humanoid.WalkSpeed=1.08
+[2640] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2640] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2640] pos Snakes/Rattlesnake 2 (2458.50,0.85,134.11)@1.39
+[2640] pos Snakes/Rattlesnake 3 (2502.88,0.85,141.85)@0.27
+[2641] Rattlesnake 3/Humanoid.WalkSpeed=1.45
+[2642] Rattlesnake 3/Humanoid.WalkSpeed=1.80
+[2643] Rattlesnake 3/Humanoid.WalkSpeed=2.14
+[2644] Rattlesnake 3/Humanoid.WalkSpeed=2.46
+[2645] Rattlesnake 3/Humanoid.WalkSpeed=2.77
+[2646] Rattlesnake 3/Humanoid.WalkSpeed=3.05
+[2647] Rattlesnake 3/Humanoid.WalkSpeed=3.32
+[2648] Rattlesnake 3/Humanoid.WalkSpeed=3.56
+[2649] Rattlesnake 3/Humanoid.WalkSpeed=3.78
+[2650] Rattlesnake 3/Humanoid.WalkSpeed=3.98
+[2655] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2655] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2655] pos Snakes/Rattlesnake 2 (2457.52,0.85,133.92)@1.39
+[2655] pos Snakes/Rattlesnake 3 (2502.14,0.85,141.69)@1.22
+[2670] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2670] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2670] pos Snakes/Rattlesnake 2 (2456.54,0.85,133.74)@1.39
+[2670] pos Snakes/Rattlesnake 3 (2501.16,0.85,141.48)@1.36
+[2685] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2685] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2685] pos Snakes/Rattlesnake 2 (2455.56,0.85,133.55)@1.39
+[2685] pos Snakes/Rattlesnake 3 (2500.19,0.85,141.27)@1.36
+[2700] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2700] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2700] pos Snakes/Rattlesnake 2 (2454.58,0.85,133.37)@1.39
+[2700] pos Snakes/Rattlesnake 3 (2499.22,0.85,141.06)@1.36
+[2715] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2715] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2715] pos Snakes/Rattlesnake 2 (2453.59,0.85,133.18)@1.39
+[2715] pos Snakes/Rattlesnake 3 (2498.24,0.85,140.85)@1.36
+[2730] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2730] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2730] pos Snakes/Rattlesnake 2 (2452.61,0.85,133.00)@1.39
+[2730] pos Snakes/Rattlesnake 3 (2497.27,0.85,140.65)@1.36
+[2745] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2745] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2745] pos Snakes/Rattlesnake 2 (2451.63,0.85,132.82)@1.39
+[2745] pos Snakes/Rattlesnake 3 (2496.29,0.85,140.44)@1.36
+[2760] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2760] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2760] pos Snakes/Rattlesnake 2 (2450.65,0.85,132.63)@1.39
+[2760] pos Snakes/Rattlesnake 3 (2495.32,0.85,140.23)@1.36
+[2775] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2775] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2775] pos Snakes/Rattlesnake 2 (2449.67,0.85,132.45)@1.39
+[2775] pos Snakes/Rattlesnake 3 (2494.34,0.85,140.02)@1.36
+[2790] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2790] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2790] pos Snakes/Rattlesnake 2 (2448.69,0.85,132.26)@1.39
+[2790] pos Snakes/Rattlesnake 3 (2493.37,0.85,139.81)@1.36
+[2805] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2805] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2805] pos Snakes/Rattlesnake 2 (2447.71,0.85,132.08)@1.39
+[2805] pos Snakes/Rattlesnake 3 (2492.40,0.85,139.60)@1.36
+[2820] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2820] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2820] pos Snakes/Rattlesnake 2 (2446.72,0.85,131.90)@1.39
+[2820] pos Snakes/Rattlesnake 3 (2491.42,0.85,139.39)@1.36
+[2835] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2835] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2835] pos Snakes/Rattlesnake 2 (2445.74,0.85,131.71)@1.39
+[2835] pos Snakes/Rattlesnake 3 (2490.45,0.85,139.18)@1.36
+[2850] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2850] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2850] pos Snakes/Rattlesnake 2 (2444.76,0.85,131.53)@1.39
+[2850] pos Snakes/Rattlesnake 3 (2489.47,0.85,138.97)@1.36
+[2865] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2865] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2865] pos Snakes/Rattlesnake 2 (2443.78,0.85,131.34)@1.39
+[2865] pos Snakes/Rattlesnake 3 (2488.50,0.85,138.76)@1.36
+[2870] moveTo Snakes/Rattlesnake 2 (2443.45,0.85,131.28)
+[2880] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2880] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2880] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[2880] pos Snakes/Rattlesnake 3 (2487.53,0.85,138.56)@1.36
+[2895] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2895] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2895] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[2895] pos Snakes/Rattlesnake 3 (2486.55,0.85,138.35)@1.36
+[2910] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2910] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2910] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[2910] pos Snakes/Rattlesnake 3 (2485.58,0.85,138.14)@1.36
+[2925] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2925] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2925] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[2925] pos Snakes/Rattlesnake 3 (2484.60,0.85,137.93)@1.36
+[2940] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2940] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2940] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[2940] pos Snakes/Rattlesnake 3 (2483.63,0.85,137.72)@1.36
+[2955] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2955] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2955] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[2955] pos Snakes/Rattlesnake 3 (2482.66,0.85,137.51)@1.36
+[2970] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2970] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2970] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[2970] pos Snakes/Rattlesnake 3 (2481.68,0.85,137.30)@1.36
+[2985] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[2985] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[2985] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[2985] pos Snakes/Rattlesnake 3 (2480.71,0.85,137.09)@1.36
+[3000] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.43
+[3000] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[3000] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3000] pos Snakes/Rattlesnake 3 (2479.73,0.85,136.88)@1.36
+[3012] Giant Rattlesnake/Humanoid.WalkSpeed=0.00
+[3012] moveTo Snakes/Giant Rattlesnake (2462.43,0.00,136.26)
+[3015] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-1.30
+[3015] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[3015] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3015] pos Snakes/Rattlesnake 3 (2478.76,0.85,136.68)@1.36
+[3030] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@-0.63
+[3030] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[3030] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3030] pos Snakes/Rattlesnake 3 (2477.78,0.85,136.47)@1.36
+[3045] pos Snakes/Giant Rattlesnake (2499.63,1.70,142.96)@0.04
+[3045] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-1.54
+[3045] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3045] pos Snakes/Rattlesnake 3 (2476.81,0.85,136.26)@1.36
+[3048] Giant Rattlesnake/Humanoid.WalkSpeed=0.32
+[3048] Rattlesnake 1/Humanoid.WalkSpeed=0.00
+[3048] moveTo Snakes/Rattlesnake 1 (2471.10,0.00,122.86)
+[3049] Giant Rattlesnake/Humanoid.WalkSpeed=0.60
+[3050] Giant Rattlesnake/Humanoid.WalkSpeed=0.87
+[3051] Giant Rattlesnake/Humanoid.WalkSpeed=1.13
+[3052] Giant Rattlesnake/Humanoid.WalkSpeed=1.39
+[3053] Giant Rattlesnake/Humanoid.WalkSpeed=1.65
+[3054] Giant Rattlesnake/Humanoid.WalkSpeed=1.89
+[3055] Giant Rattlesnake/Humanoid.WalkSpeed=2.13
+[3056] Giant Rattlesnake/Humanoid.WalkSpeed=2.36
+[3057] Giant Rattlesnake/Humanoid.WalkSpeed=2.58
+[3058] Giant Rattlesnake/Humanoid.WalkSpeed=2.79
+[3059] Giant Rattlesnake/Humanoid.WalkSpeed=3.00
+[3060] Giant Rattlesnake/Humanoid.WalkSpeed=3.19
+[3060] pos Snakes/Giant Rattlesnake (2499.29,1.70,142.90)@0.71
+[3060] pos Snakes/Rattlesnake 1 (2503.87,0.85,141.99)@-0.78
+[3060] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3060] pos Snakes/Rattlesnake 3 (2475.84,0.85,136.05)@1.36
+[3061] Giant Rattlesnake/Humanoid.WalkSpeed=3.37
+[3062] Giant Rattlesnake/Humanoid.WalkSpeed=3.54
+[3063] Giant Rattlesnake/Humanoid.WalkSpeed=3.70
+[3064] Giant Rattlesnake/Humanoid.WalkSpeed=3.85
+[3065] Giant Rattlesnake/Humanoid.WalkSpeed=3.99
+[3069] Rattlesnake 1/Humanoid.WalkSpeed=0.09
+[3070] Rattlesnake 1/Humanoid.WalkSpeed=0.48
+[3071] Rattlesnake 1/Humanoid.WalkSpeed=0.87
+[3072] Rattlesnake 1/Humanoid.WalkSpeed=1.24
+[3073] Rattlesnake 1/Humanoid.WalkSpeed=1.61
+[3074] Rattlesnake 1/Humanoid.WalkSpeed=1.95
+[3075] Rattlesnake 1/Humanoid.WalkSpeed=2.28
+[3075] pos Snakes/Giant Rattlesnake (2498.35,1.70,142.73)@1.39
+[3075] pos Snakes/Rattlesnake 1 (2503.78,0.85,141.94)@0.17
+[3075] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3075] pos Snakes/Rattlesnake 3 (2474.86,0.85,135.84)@1.36
+[3076] Rattlesnake 1/Humanoid.WalkSpeed=2.60
+[3077] Rattlesnake 1/Humanoid.WalkSpeed=2.90
+[3078] Rattlesnake 1/Humanoid.WalkSpeed=3.17
+[3079] Rattlesnake 1/Humanoid.WalkSpeed=3.43
+[3080] Rattlesnake 1/Humanoid.WalkSpeed=3.66
+[3081] Rattlesnake 1/Humanoid.WalkSpeed=3.87
+[3082] Rattlesnake 1/Humanoid.WalkSpeed=4.00
+[3090] pos Snakes/Giant Rattlesnake (2497.36,1.70,142.55)@1.39
+[3090] pos Snakes/Rattlesnake 1 (2503.00,0.85,141.48)@1.04
+[3090] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3090] pos Snakes/Rattlesnake 3 (2473.89,0.85,135.63)@1.36
+[3105] pos Snakes/Giant Rattlesnake (2496.38,1.70,142.37)@1.39
+[3105] pos Snakes/Rattlesnake 1 (2502.14,0.85,140.98)@1.04
+[3105] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3105] pos Snakes/Rattlesnake 3 (2472.91,0.85,135.42)@1.36
+[3120] pos Snakes/Giant Rattlesnake (2495.40,1.70,142.20)@1.39
+[3120] pos Snakes/Rattlesnake 1 (2501.27,0.85,140.47)@1.04
+[3120] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3120] pos Snakes/Rattlesnake 3 (2471.94,0.85,135.21)@1.36
+[3135] pos Snakes/Giant Rattlesnake (2494.42,1.70,142.02)@1.39
+[3135] pos Snakes/Rattlesnake 1 (2500.41,0.85,139.97)@1.04
+[3135] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3135] pos Snakes/Rattlesnake 3 (2470.97,0.85,135.00)@1.36
+[3150] pos Snakes/Giant Rattlesnake (2493.44,1.70,141.84)@1.39
+[3150] pos Snakes/Rattlesnake 1 (2499.54,0.85,139.47)@1.04
+[3150] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3150] pos Snakes/Rattlesnake 3 (2469.99,0.85,134.79)@1.36
+[3165] pos Snakes/Giant Rattlesnake (2492.46,1.70,141.67)@1.39
+[3165] pos Snakes/Rattlesnake 1 (2498.68,0.85,138.96)@1.04
+[3165] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3165] pos Snakes/Rattlesnake 3 (2469.02,0.85,134.59)@1.36
+[3180] pos Snakes/Giant Rattlesnake (2491.48,1.70,141.49)@1.39
+[3180] pos Snakes/Rattlesnake 1 (2497.81,0.85,138.46)@1.04
+[3180] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3180] pos Snakes/Rattlesnake 3 (2468.04,0.85,134.38)@1.36
+[3195] pos Snakes/Giant Rattlesnake (2490.49,1.70,141.31)@1.39
+[3195] pos Snakes/Rattlesnake 1 (2496.95,0.85,137.95)@1.04
+[3195] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3195] pos Snakes/Rattlesnake 3 (2467.07,0.85,134.17)@1.36
+[3196] Snakes/Giant Rattlesnake.@Alert=true
+[3196] Snakes/Giant Rattlesnake.@State=lunge
+[3196] Snakes/Giant Rattlesnake.@StateAt=1053.27
+[3196] moveTo Snakes/Giant Rattlesnake (2490.43,1.70,141.30)
+[3200] Snakes/Rattlesnake 1.@Alert=true
+[3200] Snakes/Rattlesnake 1.@State=lunge
+[3200] Snakes/Rattlesnake 1.@StateAt=1053.33
+[3200] moveTo Snakes/Rattlesnake 1 (2496.66,0.85,137.78)
+[3210] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-0.24
+[3210] pos Snakes/Rattlesnake 1 (2496.66,0.85,137.78)@-0.12
+[3210] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3210] pos Snakes/Rattlesnake 3 (2466.10,0.85,133.96)@1.36
+[3225] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-1.63
+[3225] pos Snakes/Rattlesnake 1 (2496.66,0.85,137.78)@-1.87
+[3225] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3225] pos Snakes/Rattlesnake 3 (2465.12,0.85,133.75)@1.36
+[3240] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-1.65
+[3240] pos Snakes/Rattlesnake 1 (2496.66,0.85,137.78)@-2.57
+[3240] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3240] pos Snakes/Rattlesnake 3 (2464.15,0.85,133.54)@1.36
+[3255] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-1.65
+[3255] pos Snakes/Rattlesnake 1 (2496.66,0.85,137.78)@-2.57
+[3255] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3255] pos Snakes/Rattlesnake 3 (2463.17,0.85,133.33)@1.36
+[3259] Rattlesnake 3/Humanoid.WalkSpeed=0.00
+[3259] Snakes/Rattlesnake 3.@Alert=true
+[3259] moveTo Snakes/Rattlesnake 3 (2484.37,3.00,140.78)
+[3267] moveTo Snakes/Rattlesnake 3 (2481.83,3.00,140.68)
+[3270] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-1.65
+[3270] pos Snakes/Rattlesnake 1 (2496.66,0.85,137.78)@-2.57
+[3270] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3270] pos Snakes/Rattlesnake 3 (2462.91,0.85,133.27)@2.06
+[3275] moveTo Snakes/Rattlesnake 3 (2479.31,3.00,140.55)
+[3283] moveTo Snakes/Rattlesnake 3 (2476.81,3.00,140.39)
+[3285] Rattlesnake 3/Humanoid.WalkSpeed=0.54
+[3285] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-1.65
+[3285] pos Snakes/Rattlesnake 1 (2496.66,0.85,137.78)@-2.57
+[3285] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3285] pos Snakes/Rattlesnake 3 (2462.91,0.85,133.27)@3.00
+[3286] Rattlesnake 3/Humanoid.WalkSpeed=1.62
+[3287] Rattlesnake 3/Humanoid.WalkSpeed=2.68
+[3288] Rattlesnake 3/Humanoid.WalkSpeed=3.70
+[3289] Rattlesnake 3/Humanoid.WalkSpeed=4.68
+[3290] Rattlesnake 3/Humanoid.WalkSpeed=5.62
+[3291] Rattlesnake 3/Humanoid.WalkSpeed=7.50
+[3291] moveTo Snakes/Rattlesnake 3 (2474.34,3.00,140.19)
+[3292] Rattlesnake 3/Humanoid.WalkSpeed=8.29
+[3293] Rattlesnake 3/Humanoid.WalkSpeed=9.02
+[3294] Rattlesnake 3/Humanoid.WalkSpeed=9.70
+[3295] Rattlesnake 3/Humanoid.WalkSpeed=10.32
+[3296] Rattlesnake 3/Humanoid.WalkSpeed=10.87
+[3297] Rattlesnake 3/Humanoid.WalkSpeed=11.00
+[3299] moveTo Snakes/Rattlesnake 3 (2471.95,3.00,139.91)
+[3300] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-1.65
+[3300] pos Snakes/Rattlesnake 1 (2496.66,0.85,137.78)@-2.57
+[3300] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3300] pos Snakes/Rattlesnake 3 (2464.45,0.85,134.20)@-2.33
+[3307] Snakes/Rattlesnake 3.@State=lunge
+[3307] Snakes/Rattlesnake 3.@StateAt=1055.12
+[3307] moveTo Snakes/Rattlesnake 3 (2465.47,0.85,134.98)
+[3309] Snakes/Rattlesnake 1.@State=roam
+[3309] Snakes/Rattlesnake 1.@StateAt=1055.15
+[3312] Rattlesnake 1/Humanoid.WalkSpeed=0.00
+[3312] moveTo Snakes/Rattlesnake 1 (2473.40,3.00,141.35)
+[3315] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-1.65
+[3315] pos Snakes/Rattlesnake 1 (2496.66,0.85,137.78)@-2.89
+[3315] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.39
+[3315] pos Snakes/Rattlesnake 3 (2465.47,0.85,134.98)@-2.60
+[3317] Snakes/Giant Rattlesnake.@State=roam
+[3317] Snakes/Giant Rattlesnake.@StateAt=1055.28
+[3320] moveTo Snakes/Rattlesnake 1 (2470.83,3.00,141.39)
+[3322] Rattlesnake 1/Humanoid.WalkSpeed=0.45
+[3323] Rattlesnake 1/Humanoid.WalkSpeed=1.54
+[3324] Rattlesnake 1/Humanoid.WalkSpeed=2.59
+[3324] Snakes/Giant Rattlesnake.@SpitTo=(2466.41,0.00,141.83)
+[3324] Snakes/Giant Rattlesnake.@State=spit
+[3324] Snakes/Giant Rattlesnake.@StateAt=1055.40
+[3325] Rattlesnake 1/Humanoid.WalkSpeed=3.62
+[3325] Snakes/Giant Rattlesnake.@SpitTo=(2466.09,0.00,141.83)
+[3326] Rattlesnake 1/Humanoid.WalkSpeed=4.61
+[3326] Rattlesnake 2/Humanoid.WalkSpeed=0.00
+[3326] Snakes/Giant Rattlesnake.@SpitTo=(2465.77,0.00,141.83)
+[3326] Snakes/Rattlesnake 2.@Alert=true
+[3326] moveTo Snakes/Rattlesnake 2 (2462.91,3.00,140.48)
+[3327] Rattlesnake 1/Humanoid.WalkSpeed=5.55
+[3327] Snakes/Giant Rattlesnake.@SpitTo=(2465.44,0.00,141.83)
+[3328] Rattlesnake 1/Humanoid.WalkSpeed=6.30
+[3328] Snakes/Giant Rattlesnake.@SpitTo=(2465.12,0.00,141.83)
+[3328] moveTo Snakes/Rattlesnake 1 (2468.26,3.00,141.43)
+[3329] Rattlesnake 1/Humanoid.WalkSpeed=7.16
+[3329] Snakes/Giant Rattlesnake.@SpitTo=(2464.80,0.00,141.83)
+[3330] Rattlesnake 1/Humanoid.WalkSpeed=7.97
+[3330] Snakes/Giant Rattlesnake.@SpitTo=(2464.48,0.00,141.83)
+[3330] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@-2.62
+[3330] pos Snakes/Rattlesnake 1 (2496.14,0.85,137.86)@2.44
+[3330] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@1.64
+[3330] pos Snakes/Rattlesnake 3 (2465.47,0.85,134.98)@3.04
+[3331] Rattlesnake 1/Humanoid.WalkSpeed=8.73
+[3331] Snakes/Giant Rattlesnake.@SpitTo=(2464.16,0.00,141.83)
+[3332] Rattlesnake 1/Humanoid.WalkSpeed=9.43
+[3332] Snakes/Giant Rattlesnake.@SpitTo=(2463.83,0.00,141.83)
+[3333] Rattlesnake 1/Humanoid.WalkSpeed=10.08
+[3333] Snakes/Giant Rattlesnake.@SpitTo=(2463.51,0.00,141.83)
+[3334] Rattlesnake 1/Humanoid.WalkSpeed=10.66
+[3334] Snakes/Giant Rattlesnake.@SpitTo=(2463.19,0.00,141.83)
+[3334] moveTo Snakes/Rattlesnake 2 (2460.40,3.00,140.34)
+[3335] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[3335] Snakes/Giant Rattlesnake.@SpitTo=(2462.87,0.00,141.83)
+[3336] Rattlesnake 1/Humanoid.WalkSpeed=4.00
+[3336] Snakes/Giant Rattlesnake.@SpitTo=(2462.54,0.00,141.83)
+[3336] Snakes/Rattlesnake 1.@Alert=false
+[3337] Snakes/Giant Rattlesnake.@SpitTo=(2462.22,0.00,141.83)
+[3338] Snakes/Giant Rattlesnake.@SpitTo=(2461.90,0.00,141.83)
+[3339] Snakes/Giant Rattlesnake.@SpitTo=(2461.58,0.00,141.83)
+[3340] Snakes/Giant Rattlesnake.@SpitTo=(2461.26,0.00,141.83)
+[3341] Snakes/Giant Rattlesnake.@SpitTo=(2460.93,0.00,141.83)
+[3342] Snakes/Giant Rattlesnake.@SpitTo=(2460.61,0.00,141.83)
+[3342] moveTo Snakes/Rattlesnake 2 (2457.92,3.00,140.17)
+[3343] Snakes/Giant Rattlesnake.@SpitTo=(2460.29,0.00,141.83)
+[3344] Snakes/Giant Rattlesnake.@SpitTo=(2459.97,0.00,141.83)
+[3345] Snakes/Giant Rattlesnake.@SpitTo=(2459.64,0.00,141.83)
+[3345] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@1.91
+[3345] pos Snakes/Rattlesnake 1 (2494.58,0.85,138.05)@1.70
+[3345] pos Snakes/Rattlesnake 2 (2443.45,0.85,131.28)@2.59
+[3345] pos Snakes/Rattlesnake 3 (2465.47,0.85,134.98)@2.70
+[3346] Snakes/Giant Rattlesnake.@SpitTo=(2459.32,0.00,141.83)
+[3347] Snakes/Giant Rattlesnake.@SpitTo=(2459.00,0.00,141.83)
+[3348] Snakes/Giant Rattlesnake.@SpitTo=(2458.68,0.00,141.83)
+[3349] Snakes/Giant Rattlesnake.@SpitTo=(2458.36,0.00,141.83)
+[3350] Rattlesnake 2/Humanoid.WalkSpeed=1.46
+[3350] Snakes/Giant Rattlesnake.@SpitTo=(2458.03,0.00,141.83)
+[3350] moveTo Snakes/Rattlesnake 2 (2455.47,3.00,139.98)
+[3351] Rattlesnake 2/Humanoid.WalkSpeed=2.51
+[3351] Snakes/Giant Rattlesnake.@SpitTo=(2457.71,0.00,141.83)
+[3352] Rattlesnake 2/Humanoid.WalkSpeed=3.54
+[3352] Snakes/Giant Rattlesnake.@SpitTo=(2457.39,0.00,141.83)
+[3353] Rattlesnake 2/Humanoid.WalkSpeed=4.53
+[3353] Snakes/Giant Rattlesnake.@SpitTo=(2457.07,0.00,141.83)
+[3354] Rattlesnake 2/Humanoid.WalkSpeed=5.48
+[3354] Snakes/Giant Rattlesnake.@SpitTo=(2456.74,0.00,141.83)
+[3355] Rattlesnake 2/Humanoid.WalkSpeed=6.39
+[3355] Snakes/Giant Rattlesnake.@SpitTo=(2456.43,0.00,141.83)
+[3356] Rattlesnake 2/Humanoid.WalkSpeed=7.25
+[3357] Rattlesnake 2/Humanoid.WalkSpeed=8.05
+[3358] Rattlesnake 2/Humanoid.WalkSpeed=9.87
+[3358] moveTo Snakes/Rattlesnake 2 (2453.09,3.00,139.73)
+[3359] Rattlesnake 2/Humanoid.WalkSpeed=10.47
+[3360] Rattlesnake 2/Humanoid.WalkSpeed=11.00
+[3360] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@1.59
+[3360] pos Snakes/Rattlesnake 1 (2493.59,0.85,138.18)@1.70
+[3360] pos Snakes/Rattlesnake 2 (2444.24,0.85,131.89)@-2.75
+[3360] pos Snakes/Rattlesnake 3 (2465.47,0.85,134.98)@2.70
+[3366] moveTo Snakes/Rattlesnake 2 (2452.51,3.00,139.66)
+[3374] Snakes/Rattlesnake 2.@State=lunge
+[3374] Snakes/Rattlesnake 2.@StateAt=1056.23
+[3374] moveTo Snakes/Rattlesnake 2 (2446.13,0.85,133.63)
+[3375] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@1.59
+[3375] pos Snakes/Rattlesnake 1 (2492.60,0.85,138.31)@1.70
+[3375] pos Snakes/Rattlesnake 2 (2446.13,0.85,133.63)@-2.33
+[3375] pos Snakes/Rattlesnake 3 (2465.47,0.85,134.98)@2.70
+[3390] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@1.59
+[3390] pos Snakes/Rattlesnake 1 (2491.61,0.85,138.44)@1.70
+[3390] pos Snakes/Rattlesnake 2 (2446.13,0.85,133.63)@-2.33
+[3390] pos Snakes/Rattlesnake 3 (2465.47,0.85,134.98)@2.70
+[3405] DamageChain.hurtPlayer Players/Fay 20.00
+[3405] Snakes/Giant Rattlesnake.@PuddleAt=(2456.43,0.00,141.83)
+[3405] Snakes/Giant Rattlesnake.@PuddleUntil=1060.75
+[3405] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@1.59
+[3405] pos Snakes/Rattlesnake 1 (2490.61,0.85,138.56)@1.70
+[3405] pos Snakes/Rattlesnake 2 (2446.13,0.85,133.63)@-2.33
+[3405] pos Snakes/Rattlesnake 3 (2465.47,0.85,134.98)@2.70
+[3416] Snakes/Rattlesnake 3.@State=roam
+[3416] Snakes/Rattlesnake 3.@StateAt=1056.93
+[3419] DamageChain.hurtPlayer Players/Fay 25.00
+[3419] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3419] moveTo Snakes/Rattlesnake 3 (2457.47,3.00,140.12)
+[3420] pos Snakes/Giant Rattlesnake (2490.43,1.70,141.30)@1.59
+[3420] pos Snakes/Rattlesnake 1 (2489.62,0.85,138.69)@1.70
+[3420] pos Snakes/Rattlesnake 2 (2446.13,0.85,133.63)@-2.33
+[3420] pos Snakes/Rattlesnake 3 (2465.31,0.85,135.08)@2.51
+[3425] Snakes/Giant Rattlesnake.@SpitTo=nil
+[3425] Snakes/Giant Rattlesnake.@State=roam
+[3425] Snakes/Giant Rattlesnake.@StateAt=1057.08
+[3428] Giant Rattlesnake/Humanoid.WalkSpeed=12.00
+[3428] moveTo Snakes/Giant Rattlesnake (2461.13,3.00,141.73)
+[3435] pos Snakes/Giant Rattlesnake (2489.03,1.70,141.32)@1.59
+[3435] pos Snakes/Rattlesnake 1 (2488.63,0.85,138.82)@1.70
+[3435] pos Snakes/Rattlesnake 2 (2446.13,0.85,133.63)@-2.33
+[3435] pos Snakes/Rattlesnake 3 (2463.00,0.85,136.56)@2.14
+[3436] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[3450] pos Snakes/Giant Rattlesnake (2486.03,1.70,141.37)@1.59
+[3450] pos Snakes/Rattlesnake 1 (2487.64,0.85,138.94)@1.70
+[3450] pos Snakes/Rattlesnake 2 (2446.13,0.85,133.63)@-2.33
+[3450] pos Snakes/Rattlesnake 3 (2460.68,0.85,138.05)@2.14
+[3465] pos Snakes/Giant Rattlesnake (2483.03,1.70,141.41)@1.59
+[3465] pos Snakes/Rattlesnake 1 (2486.64,0.85,139.07)@1.70
+[3465] pos Snakes/Rattlesnake 2 (2446.13,0.85,133.63)@-2.33
+[3465] pos Snakes/Rattlesnake 3 (2458.37,0.85,139.54)@2.14
+[3466] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[3467] Snakes/Rattlesnake 3.@State=bite
+[3467] Snakes/Rattlesnake 3.@StateAt=1057.78
+[3467] moveTo Snakes/Rattlesnake 3 (2458.06,0.85,139.74)
+[3480] pos Snakes/Giant Rattlesnake (2480.03,1.70,141.46)@1.59
+[3480] pos Snakes/Rattlesnake 1 (2485.65,0.85,139.20)@1.70
+[3480] pos Snakes/Rattlesnake 2 (2446.13,0.85,133.63)@-2.33
+[3480] pos Snakes/Rattlesnake 3 (2458.06,0.85,139.74)@2.14
+[3483] Snakes/Rattlesnake 2.@State=roam
+[3483] Snakes/Rattlesnake 2.@StateAt=1058.05
+[3486] moveTo Snakes/Rattlesnake 2 (2452.51,3.00,139.66)
+[3493] DamageChain.hurtPlayer Players/Fay 18.00
+[3493] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3495] pos Snakes/Giant Rattlesnake (2477.03,1.70,141.50)@1.59
+[3495] pos Snakes/Rattlesnake 1 (2484.66,0.85,139.32)@1.70
+[3495] pos Snakes/Rattlesnake 2 (2447.33,0.85,134.76)@-2.33
+[3495] pos Snakes/Rattlesnake 3 (2458.06,0.85,139.74)@2.14
+[3496] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[3510] pos Snakes/Giant Rattlesnake (2474.03,1.70,141.54)@1.59
+[3510] pos Snakes/Rattlesnake 1 (2483.67,0.85,139.45)@1.70
+[3510] pos Snakes/Rattlesnake 2 (2449.33,0.85,136.65)@-2.33
+[3510] pos Snakes/Rattlesnake 3 (2458.06,0.85,139.74)@2.14
+[3525] Snakes/Rattlesnake 3.@State=roam
+[3525] Snakes/Rattlesnake 3.@StateAt=1058.75
+[3525] pos Snakes/Giant Rattlesnake (2471.03,1.70,141.59)@1.59
+[3525] pos Snakes/Rattlesnake 1 (2482.67,0.85,139.58)@1.70
+[3525] pos Snakes/Rattlesnake 2 (2451.32,0.85,138.54)@-2.33
+[3525] pos Snakes/Rattlesnake 3 (2458.06,0.85,139.74)@2.14
+[3526] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[3526] Snakes/Rattlesnake 2.@State=bite
+[3526] Snakes/Rattlesnake 2.@StateAt=1058.77
+[3526] moveTo Snakes/Rattlesnake 2 (2451.46,0.85,138.66)
+[3531] moveTo Snakes/Rattlesnake 3 (2457.47,3.00,140.12)
+[3540] pos Snakes/Giant Rattlesnake (2468.03,1.70,141.63)@1.59
+[3540] pos Snakes/Rattlesnake 1 (2481.68,0.85,139.71)@1.70
+[3540] pos Snakes/Rattlesnake 2 (2451.46,0.85,138.66)@-2.33
+[3540] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3552] DamageChain.hurtPlayer Players/Fay 18.00
+[3552] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3555] pos Snakes/Giant Rattlesnake (2465.04,1.70,141.68)@1.59
+[3555] pos Snakes/Rattlesnake 1 (2480.69,0.85,139.83)@1.70
+[3555] pos Snakes/Rattlesnake 2 (2451.46,0.85,138.66)@-2.33
+[3555] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3556] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[3556] Snakes/Giant Rattlesnake.@State=bite
+[3556] Snakes/Giant Rattlesnake.@StateAt=1059.27
+[3556] moveTo Snakes/Giant Rattlesnake (2464.84,1.70,141.68)
+[3560] Rattlesnake 1/Humanoid.WalkSpeed=11.00
+[3560] Snakes/Rattlesnake 1.@Alert=true
+[3560] moveTo Snakes/Rattlesnake 1 (2457.96,3.00,141.59)
+[3570] pos Snakes/Giant Rattlesnake (2464.84,1.70,141.68)@1.59
+[3570] pos Snakes/Rattlesnake 1 (2478.53,0.85,140.02)@1.65
+[3570] pos Snakes/Rattlesnake 2 (2451.46,0.85,138.66)@-2.33
+[3570] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3571] Snakes/Rattlesnake 3.@State=bite
+[3571] Snakes/Rattlesnake 3.@StateAt=1059.52
+[3571] moveTo Snakes/Rattlesnake 3 (2457.47,0.85,140.12)
+[3584] Snakes/Rattlesnake 2.@State=roam
+[3584] Snakes/Rattlesnake 2.@StateAt=1059.73
+[3585] DamageChain.hurtPlayer Players/Fay 32.00
+[3585] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3585] pos Snakes/Giant Rattlesnake (2464.84,1.70,141.68)@1.59
+[3585] pos Snakes/Rattlesnake 1 (2475.79,0.85,140.23)@1.65
+[3585] pos Snakes/Rattlesnake 2 (2451.46,0.85,138.66)@-2.33
+[3585] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3586] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[3590] moveTo Snakes/Rattlesnake 2 (2452.51,3.00,139.66)
+[3597] DamageChain.hurtPlayer Players/Fay 18.00
+[3597] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3600] pos Snakes/Giant Rattlesnake (2464.84,1.70,141.68)@1.59
+[3600] pos Snakes/Rattlesnake 1 (2473.04,0.85,140.43)@1.65
+[3600] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3600] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3615] pos Snakes/Giant Rattlesnake (2464.84,1.70,141.68)@1.59
+[3615] pos Snakes/Rattlesnake 1 (2470.30,0.85,140.64)@1.65
+[3615] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3615] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3616] DamageChain.hurtPlayer Players/Fay 6.00 venom
+[3620] Snakes/Giant Rattlesnake.@State=roam
+[3620] Snakes/Giant Rattlesnake.@StateAt=1060.33
+[3628] moveTo Snakes/Giant Rattlesnake (2461.13,3.00,141.73)
+[3629] Snakes/Rattlesnake 3.@State=roam
+[3629] Snakes/Rattlesnake 3.@StateAt=1060.48
+[3630] pos Snakes/Giant Rattlesnake (2464.44,1.70,141.69)@1.59
+[3630] pos Snakes/Rattlesnake 1 (2467.56,0.85,140.85)@1.65
+[3630] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3630] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3632] Snakes/Rattlesnake 1.@State=lunge
+[3632] Snakes/Rattlesnake 1.@StateAt=1060.53
+[3632] moveTo Snakes/Rattlesnake 1 (2467.19,0.85,140.88)
+[3635] moveTo Snakes/Rattlesnake 3 (2457.47,3.00,140.12)
+[3645] pos Snakes/Giant Rattlesnake (2461.44,1.70,141.73)@1.59
+[3645] pos Snakes/Rattlesnake 1 (2467.19,0.85,140.88)@1.65
+[3645] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3645] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3654] Snakes/Rattlesnake 2.@State=bite
+[3654] Snakes/Rattlesnake 2.@StateAt=1060.90
+[3654] moveTo Snakes/Rattlesnake 2 (2452.51,0.85,139.66)
+[3660] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3660] pos Snakes/Rattlesnake 1 (2467.19,0.85,140.88)@1.65
+[3660] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3660] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3668] Snakes/Giant Rattlesnake.@State=bite
+[3668] Snakes/Giant Rattlesnake.@StateAt=1061.13
+[3668] moveTo Snakes/Giant Rattlesnake (2461.13,1.70,141.73)
+[3675] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3675] pos Snakes/Rattlesnake 1 (2467.19,0.85,140.88)@1.65
+[3675] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3675] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3678] DamageChain.hurtPlayer Players/Fay 25.00
+[3678] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3680] DamageChain.hurtPlayer Players/Fay 18.00
+[3680] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3690] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3690] pos Snakes/Rattlesnake 1 (2467.19,0.85,140.88)@1.65
+[3690] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3690] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3691] Snakes/Rattlesnake 3.@State=bite
+[3691] Snakes/Rattlesnake 3.@StateAt=1061.52
+[3691] moveTo Snakes/Rattlesnake 3 (2457.47,0.85,140.12)
+[3697] DamageChain.hurtPlayer Players/Fay 32.00
+[3697] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3705] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3705] pos Snakes/Rattlesnake 1 (2467.19,0.85,140.88)@1.65
+[3705] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3705] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3712] Snakes/Rattlesnake 2.@State=roam
+[3712] Snakes/Rattlesnake 2.@StateAt=1061.87
+[3717] DamageChain.hurtPlayer Players/Fay 18.00
+[3717] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3718] moveTo Snakes/Rattlesnake 2 (2452.51,3.00,139.66)
+[3720] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3720] pos Snakes/Rattlesnake 1 (2467.19,0.85,140.88)@1.65
+[3720] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3720] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3732] Snakes/Giant Rattlesnake.@State=roam
+[3732] Snakes/Giant Rattlesnake.@StateAt=1062.20
+[3735] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3735] pos Snakes/Rattlesnake 1 (2467.19,0.85,140.88)@1.65
+[3735] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3735] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3740] moveTo Snakes/Giant Rattlesnake (2461.13,3.00,141.73)
+[3741] Snakes/Rattlesnake 1.@State=roam
+[3741] Snakes/Rattlesnake 1.@StateAt=1062.35
+[3744] moveTo Snakes/Rattlesnake 1 (2457.96,3.00,141.59)
+[3749] Snakes/Rattlesnake 3.@State=roam
+[3749] Snakes/Rattlesnake 3.@StateAt=1062.48
+[3750] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3750] pos Snakes/Rattlesnake 1 (2466.10,0.85,140.97)@1.65
+[3750] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3750] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3755] moveTo Snakes/Rattlesnake 3 (2457.47,3.00,140.12)
+[3765] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3765] pos Snakes/Rattlesnake 1 (2463.35,0.85,141.18)@1.65
+[3765] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3765] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3766] Snakes/Rattlesnake 2.@State=bite
+[3766] Snakes/Rattlesnake 2.@StateAt=1062.77
+[3766] moveTo Snakes/Rattlesnake 2 (2452.51,0.85,139.66)
+[3780] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3780] pos Snakes/Rattlesnake 1 (2460.61,0.85,141.39)@1.65
+[3780] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3780] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3784] Snakes/Rattlesnake 1.@State=bite
+[3784] Snakes/Rattlesnake 1.@StateAt=1063.07
+[3784] moveTo Snakes/Rattlesnake 1 (2459.88,0.85,141.44)
+[3792] DamageChain.hurtPlayer Players/Fay 18.00
+[3792] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3795] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3795] pos Snakes/Rattlesnake 1 (2459.88,0.85,141.44)@1.65
+[3795] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3795] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3796] Snakes/Giant Rattlesnake.@State=bite
+[3796] Snakes/Giant Rattlesnake.@StateAt=1063.27
+[3796] moveTo Snakes/Giant Rattlesnake (2461.13,1.70,141.73)
+[3810] DamageChain.hurtPlayer Players/Fay 18.00
+[3810] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3810] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3810] pos Snakes/Rattlesnake 1 (2459.88,0.85,141.44)@1.65
+[3810] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3810] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3819] Snakes/Rattlesnake 3.@State=bite
+[3819] Snakes/Rattlesnake 3.@StateAt=1063.65
+[3819] moveTo Snakes/Rattlesnake 3 (2457.47,0.85,140.12)
+[3824] Snakes/Rattlesnake 2.@State=roam
+[3824] Snakes/Rattlesnake 2.@StateAt=1063.73
+[3825] DamageChain.hurtPlayer Players/Fay 32.00
+[3825] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3825] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3825] pos Snakes/Rattlesnake 1 (2459.88,0.85,141.44)@1.65
+[3825] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3825] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3830] moveTo Snakes/Rattlesnake 2 (2452.51,3.00,139.66)
+[3840] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3840] pos Snakes/Rattlesnake 1 (2459.88,0.85,141.44)@1.65
+[3840] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3840] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3842] Snakes/Rattlesnake 1.@State=roam
+[3842] Snakes/Rattlesnake 1.@StateAt=1064.03
+[3845] DamageChain.hurtPlayer Players/Fay 18.00
+[3845] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3848] moveTo Snakes/Rattlesnake 1 (2457.96,3.00,141.59)
+[3855] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3855] pos Snakes/Rattlesnake 1 (2458.60,0.85,141.54)@1.65
+[3855] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3855] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3860] Snakes/Giant Rattlesnake.@State=roam
+[3860] Snakes/Giant Rattlesnake.@StateAt=1064.33
+[3868] moveTo Snakes/Giant Rattlesnake (2461.13,3.00,141.73)
+[3870] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3870] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3870] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3870] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3877] Snakes/Rattlesnake 3.@State=roam
+[3877] Snakes/Rattlesnake 3.@StateAt=1064.62
+[3878] Snakes/Rattlesnake 2.@State=bite
+[3878] Snakes/Rattlesnake 2.@StateAt=1064.63
+[3878] moveTo Snakes/Rattlesnake 2 (2452.51,0.85,139.66)
+[3883] moveTo Snakes/Rattlesnake 3 (2457.47,3.00,140.12)
+[3885] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3885] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3885] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3885] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3900] Snakes/Giant Rattlesnake.@State=bite
+[3900] Snakes/Giant Rattlesnake.@StateAt=1065.00
+[3900] moveTo Snakes/Giant Rattlesnake (2461.13,1.70,141.73)
+[3900] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3900] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3900] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3900] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3904] DamageChain.hurtPlayer Players/Fay 18.00
+[3904] Snakes/Rattlesnake 1.@State=bite
+[3904] Snakes/Rattlesnake 1.@StateAt=1065.07
+[3904] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3904] moveTo Snakes/Rattlesnake 1 (2457.96,0.85,141.59)
+[3915] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3915] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3915] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3915] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3929] DamageChain.hurtPlayer Players/Fay 32.00
+[3929] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3930] DamageChain.hurtPlayer Players/Fay 18.00
+[3930] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3930] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3930] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3930] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3930] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3936] Snakes/Rattlesnake 2.@State=roam
+[3936] Snakes/Rattlesnake 2.@StateAt=1065.60
+[3942] moveTo Snakes/Rattlesnake 2 (2452.51,3.00,139.66)
+[3945] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3945] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3945] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3945] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3947] Snakes/Rattlesnake 3.@State=bite
+[3947] Snakes/Rattlesnake 3.@StateAt=1065.78
+[3947] moveTo Snakes/Rattlesnake 3 (2457.47,0.85,140.12)
+[3960] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3960] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3960] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3960] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3962] Snakes/Rattlesnake 1.@State=roam
+[3962] Snakes/Rattlesnake 1.@StateAt=1066.03
+[3964] Snakes/Giant Rattlesnake.@State=roam
+[3964] Snakes/Giant Rattlesnake.@StateAt=1066.07
+[3968] moveTo Snakes/Rattlesnake 1 (2457.96,3.00,141.59)
+[3972] moveTo Snakes/Giant Rattlesnake (2461.13,3.00,141.73)
+[3973] DamageChain.hurtPlayer Players/Fay 18.00
+[3973] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[3975] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3975] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3975] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3975] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[3990] Snakes/Rattlesnake 2.@State=bite
+[3990] Snakes/Rattlesnake 2.@StateAt=1066.50
+[3990] moveTo Snakes/Rattlesnake 2 (2452.51,0.85,139.66)
+[3990] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[3990] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[3990] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[3990] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4005] Snakes/Rattlesnake 3.@State=roam
+[4005] Snakes/Rattlesnake 3.@StateAt=1066.75
+[4005] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4005] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4005] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4005] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4011] moveTo Snakes/Rattlesnake 3 (2457.47,3.00,140.12)
+[4016] DamageChain.hurtPlayer Players/Fay 18.00
+[4016] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[4020] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4020] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4020] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4020] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4024] Snakes/Rattlesnake 1.@State=bite
+[4024] Snakes/Rattlesnake 1.@StateAt=1067.07
+[4024] moveTo Snakes/Rattlesnake 1 (2457.96,0.85,141.59)
+[4028] Snakes/Giant Rattlesnake.@State=bite
+[4028] Snakes/Giant Rattlesnake.@StateAt=1067.13
+[4028] moveTo Snakes/Giant Rattlesnake (2461.13,1.70,141.73)
+[4035] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4035] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4035] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4035] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4048] Snakes/Rattlesnake 2.@State=roam
+[4048] Snakes/Rattlesnake 2.@StateAt=1067.47
+[4050] DamageChain.hurtPlayer Players/Fay 18.00
+[4050] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[4050] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4050] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4050] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4050] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4051] Snakes/Rattlesnake 3.@State=bite
+[4051] Snakes/Rattlesnake 3.@StateAt=1067.52
+[4051] moveTo Snakes/Rattlesnake 3 (2457.47,0.85,140.12)
+[4054] moveTo Snakes/Rattlesnake 2 (2452.51,3.00,139.66)
+[4057] DamageChain.hurtPlayer Players/Fay 32.00
+[4057] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[4065] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4065] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4065] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4065] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4077] DamageChain.hurtPlayer Players/Fay 18.00
+[4077] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[4080] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4080] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4080] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4080] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4082] Snakes/Rattlesnake 1.@State=roam
+[4082] Snakes/Rattlesnake 1.@StateAt=1068.03
+[4088] moveTo Snakes/Rattlesnake 1 (2457.96,3.00,141.59)
+[4092] Snakes/Giant Rattlesnake.@State=roam
+[4092] Snakes/Giant Rattlesnake.@StateAt=1068.20
+[4094] Snakes/Rattlesnake 2.@State=bite
+[4094] Snakes/Rattlesnake 2.@StateAt=1068.23
+[4094] moveTo Snakes/Rattlesnake 2 (2452.51,0.85,139.66)
+[4095] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4095] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4095] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4095] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4100] moveTo Snakes/Giant Rattlesnake (2461.13,3.00,141.73)
+[4109] Snakes/Rattlesnake 3.@State=roam
+[4109] Snakes/Rattlesnake 3.@StateAt=1068.48
+[4110] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4110] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4110] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4110] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4115] moveTo Snakes/Rattlesnake 3 (2457.47,3.00,140.12)
+[4120] DamageChain.hurtPlayer Players/Fay 18.00
+[4120] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[4125] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4125] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4125] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4125] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4128] Snakes/Rattlesnake 1.@State=bite
+[4128] Snakes/Rattlesnake 1.@StateAt=1068.80
+[4128] moveTo Snakes/Rattlesnake 1 (2457.96,0.85,141.59)
+[4140] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4140] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4140] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4140] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4148] Snakes/Giant Rattlesnake.@State=bite
+[4148] Snakes/Giant Rattlesnake.@StateAt=1069.13
+[4148] moveTo Snakes/Giant Rattlesnake (2461.13,1.70,141.73)
+[4152] Snakes/Rattlesnake 2.@State=roam
+[4152] Snakes/Rattlesnake 2.@StateAt=1069.20
+[4154] DamageChain.hurtPlayer Players/Fay 18.00
+[4154] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[4155] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4155] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4155] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4155] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4158] moveTo Snakes/Rattlesnake 2 (2452.51,3.00,139.66)
+[4163] Snakes/Rattlesnake 3.@State=bite
+[4163] Snakes/Rattlesnake 3.@StateAt=1069.38
+[4163] moveTo Snakes/Rattlesnake 3 (2457.47,0.85,140.12)
+[4170] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4170] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4170] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4170] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4177] DamageChain.hurtPlayer Players/Fay 32.00
+[4177] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[4185] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4185] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4185] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4185] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14
+[4186] Snakes/Rattlesnake 1.@State=roam
+[4186] Snakes/Rattlesnake 1.@StateAt=1069.77
+[4189] DamageChain.hurtPlayer Players/Fay 18.00
+[4189] StatusEffects.apply Players/Fay Poison {stacks=1.00}
+[4192] moveTo Snakes/Rattlesnake 1 (2457.96,3.00,141.59)
+[4200] pos Snakes/Giant Rattlesnake (2461.13,1.70,141.73)@1.59
+[4200] pos Snakes/Rattlesnake 1 (2457.96,0.85,141.59)@1.65
+[4200] pos Snakes/Rattlesnake 2 (2452.51,0.85,139.66)@-2.33
+[4200] pos Snakes/Rattlesnake 3 (2457.47,0.85,140.12)@2.14

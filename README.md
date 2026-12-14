@@ -107,6 +107,12 @@ game also run outside Studio with Lune, from the repo root:
 assertions in `dev/Tests/Expect`; the Lune runner's CFrame note is under
 "Testing" in [Experience and levels](docs/experience.md).
 
+Creature behaviour is pinned by traces: `lune run tools/tests/creature_traces.luau`
+runs the creature services on a fake engine through scripted fights and
+compares every frame with `tools/tests/golden`. A change to creature code that
+should not change behaviour must leave them all passing ([NPCs](docs/npcs.md)
+Testing).
+
 ## Syncing to Studio
 
 Rojo 7.7.1 on port 34873 (Brainrot Barber keeps 34872):

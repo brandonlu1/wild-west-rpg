@@ -19,3 +19,6 @@ __pycache__/
 # Claude Code worktrees and local settings
 .claude/worktrees/
 .claude/settings.local.json
+
+# creature_traces writes a changed trace beside the saved one
+tools/tests/golden/*.got

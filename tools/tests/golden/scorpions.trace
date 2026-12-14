@@ -1,0 +1,2667 @@
+[0] Body/Model#10.inWorld=true
+[0] Body/Model#11.inWorld=true
+[0] Body/Model#12.inWorld=true
+[0] Body/Model#13.inWorld=true
+[0] Body/Model#14.inWorld=true
+[0] Body/Model#15.inWorld=true
+[0] Body/Model#16.inWorld=true
+[0] Body/Model#2.inWorld=true
+[0] Body/Model#3.inWorld=true
+[0] Body/Model#4.inWorld=true
+[0] Body/Model#5.inWorld=true
+[0] Body/Model#6.inWorld=true
+[0] Body/Model#7.inWorld=true
+[0] Body/Model#8.inWorld=true
+[0] Body/Model#9.inWorld=true
+[0] Body/Model.inWorld=true
+[0] Body/WeldConstraint#10.inWorld=true
+[0] Body/WeldConstraint#11.inWorld=true
+[0] Body/WeldConstraint#12.inWorld=true
+[0] Body/WeldConstraint#13.inWorld=true
+[0] Body/WeldConstraint#14.inWorld=true
+[0] Body/WeldConstraint#15.inWorld=true
+[0] Body/WeldConstraint#16.inWorld=true
+[0] Body/WeldConstraint#2.inWorld=true
+[0] Body/WeldConstraint#3.inWorld=true
+[0] Body/WeldConstraint#4.inWorld=true
+[0] Body/WeldConstraint#5.inWorld=true
+[0] Body/WeldConstraint#6.inWorld=true
+[0] Body/WeldConstraint#7.inWorld=true
+[0] Body/WeldConstraint#8.inWorld=true
+[0] Body/WeldConstraint#9.inWorld=true
+[0] Body/WeldConstraint.inWorld=true
+[0] Boulder/Chunk2#2.Anchored=true
+[0] Boulder/Chunk2#2.CFrame=(1914.34,1.75,-100.52)@-3.06
+[0] Boulder/Chunk2#2.CanCollide=true
+[0] Boulder/Chunk2#2.CanQuery=true
+[0] Boulder/Chunk2#2.inWorld=true
+[0] Boulder/Chunk2#3.Anchored=true
+[0] Boulder/Chunk2#3.CFrame=(1879.87,1.75,-83.91)@-0.03
+[0] Boulder/Chunk2#3.CanCollide=true
+[0] Boulder/Chunk2#3.CanQuery=true
+[0] Boulder/Chunk2#3.inWorld=true
+[0] Boulder/Chunk2#4.Anchored=true
+[0] Boulder/Chunk2#4.CFrame=(1883.91,1.75,-61.49)@2.27
+[0] Boulder/Chunk2#4.CanCollide=true
+[0] Boulder/Chunk2#4.CanQuery=true
+[0] Boulder/Chunk2#4.inWorld=true
+[0] Boulder/Chunk2#5.Anchored=true
+[0] Boulder/Chunk2#5.CFrame=(1886.35,1.75,-99.70)@1.80
+[0] Boulder/Chunk2#5.CanCollide=true
+[0] Boulder/Chunk2#5.CanQuery=true
+[0] Boulder/Chunk2#5.inWorld=true
+[0] Boulder/Chunk2#6.Anchored=true
+[0] Boulder/Chunk2#6.CFrame=(1908.69,1.75,-57.50)@-1.18
+[0] Boulder/Chunk2#6.CanCollide=true
+[0] Boulder/Chunk2#6.CanQuery=true
+[0] Boulder/Chunk2#6.inWorld=true
+[0] Boulder/Chunk2.Anchored=true
+[0] Boulder/Chunk2.CFrame=(1916.26,1.75,-63.65)@0.80
+[0] Boulder/Chunk2.CanCollide=true
+[0] Boulder/Chunk2.CanQuery=true
+[0] Boulder/Chunk2.inWorld=true
+[0] Boulder/Chunk3#2.Anchored=true
+[0] Boulder/Chunk3#2.CFrame=(1914.26,1.75,-100.49)@1.20
+[0] Boulder/Chunk3#2.CanCollide=true
+[0] Boulder/Chunk3#2.CanQuery=true
+[0] Boulder/Chunk3#2.inWorld=true
+[0] Boulder/Chunk3#3.Anchored=true
+[0] Boulder/Chunk3#3.CFrame=(1879.77,1.75,-83.71)@-0.71
+[0] Boulder/Chunk3#3.CanCollide=true
+[0] Boulder/Chunk3#3.CanQuery=true
+[0] Boulder/Chunk3#3.inWorld=true
+[0] Boulder/Chunk3#4.Anchored=true
+[0] Boulder/Chunk3#4.CFrame=(1883.74,1.75,-60.94)@-2.93
+[0] Boulder/Chunk3#4.CanCollide=true
+[0] Boulder/Chunk3#4.CanQuery=true
+[0] Boulder/Chunk3#4.inWorld=true
+[0] Boulder/Chunk3#5.Anchored=true
+[0] Boulder/Chunk3#5.CFrame=(1886.46,1.75,-99.58)@2.50
+[0] Boulder/Chunk3#5.CanCollide=true
+[0] Boulder/Chunk3#5.CanQuery=true
+[0] Boulder/Chunk3#5.inWorld=true
+[0] Boulder/Chunk3#6.Anchored=true
+[0] Boulder/Chunk3#6.CFrame=(1908.61,1.75,-57.36)@3.03
+[0] Boulder/Chunk3#6.CanCollide=true
+[0] Boulder/Chunk3#6.CanQuery=true
+[0] Boulder/Chunk3#6.inWorld=true
+[0] Boulder/Chunk3.Anchored=true
+[0] Boulder/Chunk3.CFrame=(1915.94,1.75,-63.90)@-0.75
+[0] Boulder/Chunk3.CanCollide=true
+[0] Boulder/Chunk3.CanQuery=true
+[0] Boulder/Chunk3.inWorld=true
+[0] Boulder/Core#2.Anchored=true
+[0] Boulder/Core#2.CFrame=(1914.58,1.75,-100.46)@1.78
+[0] Boulder/Core#2.CanCollide=true
+[0] Boulder/Core#2.CanQuery=true
+[0] Boulder/Core#2.inWorld=true
+[0] Boulder/Core#3.Anchored=true
+[0] Boulder/Core#3.CFrame=(1880.07,1.75,-83.65)@-0.18
+[0] Boulder/Core#3.CanCollide=true
+[0] Boulder/Core#3.CanQuery=true
+[0] Boulder/Core#3.inWorld=true
+[0] Boulder/Core#4.Anchored=true
+[0] Boulder/Core#4.CFrame=(1883.80,1.75,-60.97)@-2.18
+[0] Boulder/Core#4.CanCollide=true
+[0] Boulder/Core#4.CanQuery=true
+[0] Boulder/Core#4.inWorld=true
+[0] Boulder/Core#5.Anchored=true
+[0] Boulder/Core#5.CFrame=(1886.50,1.75,-99.47)@0.14
+[0] Boulder/Core#5.CanCollide=true
+[0] Boulder/Core#5.CanQuery=true
+[0] Boulder/Core#5.inWorld=true
+[0] Boulder/Core#6.Anchored=true
+[0] Boulder/Core#6.CFrame=(1908.76,1.75,-57.74)@2.15
+[0] Boulder/Core#6.CanCollide=true
+[0] Boulder/Core#6.CanQuery=true
+[0] Boulder/Core#6.inWorld=true
+[0] Boulder/Core.Anchored=true
+[0] Boulder/Core.CFrame=(1916.34,1.75,-63.61)@-0.57
+[0] Boulder/Core.CanCollide=true
+[0] Boulder/Core.CanQuery=true
+[0] Boulder/Core.inWorld=true
+[0] Head/Model#2.inWorld=true
+[0] Head/Model#3.inWorld=true
+[0] Head/Model#4.inWorld=true
+[0] Head/Model.inWorld=true
+[0] Head/WeldConstraint#2.inWorld=true
+[0] Head/WeldConstraint#3.inWorld=true
+[0] Head/WeldConstraint#4.inWorld=true
+[0] Head/WeldConstraint#5.inWorld=true
+[0] Head/WeldConstraint#6.inWorld=true
+[0] Head/WeldConstraint#7.inWorld=true
+[0] Head/WeldConstraint#8.inWorld=true
+[0] Head/WeldConstraint.inWorld=true
+[0] Hitboxes.inWorld=true
+[0] Hitboxes/Body#10.@EntityId=3.00
+[0] Hitboxes/Body#10.CFrame=(1888.13,3.19,-91.20)@-2.52
+[0] Hitboxes/Body#10.CanCollide=false
+[0] Hitboxes/Body#10.CanQuery=true
+[0] Hitboxes/Body#10.Transparency=1.00
+[0] Hitboxes/Body#10.inWorld=true
+[0] Hitboxes/Body#11.@EntityId=3.00
+[0] Hitboxes/Body#11.CFrame=(1889.79,1.04,-86.09)@-2.52
+[0] Hitboxes/Body#11.CanCollide=false
+[0] Hitboxes/Body#11.CanQuery=true
+[0] Hitboxes/Body#11.Transparency=1.00
+[0] Hitboxes/Body#11.inWorld=true
+[0] Hitboxes/Body#12.@EntityId=3.00
+[0] Hitboxes/Body#12.CFrame=(1892.43,1.04,-87.97)@-2.52
+[0] Hitboxes/Body#12.CanCollide=false
+[0] Hitboxes/Body#12.CanQuery=true
+[0] Hitboxes/Body#12.Transparency=1.00
+[0] Hitboxes/Body#12.inWorld=true
+[0] Hitboxes/Body#13.@EntityId=4.00
+[0] Hitboxes/Body#13.CFrame=(1905.95,1.12,-75.54)@1.32
+[0] Hitboxes/Body#13.CanCollide=false
+[0] Hitboxes/Body#13.CanQuery=true
+[0] Hitboxes/Body#13.Transparency=1.00
+[0] Hitboxes/Body#13.inWorld=true
+[0] Hitboxes/Body#14.@EntityId=4.00
+[0] Hitboxes/Body#14.CFrame=(1907.08,3.20,-75.26)@1.32
+[0] Hitboxes/Body#14.CanCollide=false
+[0] Hitboxes/Body#14.CanQuery=true
+[0] Hitboxes/Body#14.Transparency=1.00
+[0] Hitboxes/Body#14.inWorld=true
+[0] Hitboxes/Body#15.@EntityId=4.00
+[0] Hitboxes/Body#15.CFrame=(1902.51,1.04,-78.09)@1.32
+[0] Hitboxes/Body#15.CanCollide=false
+[0] Hitboxes/Body#15.CanQuery=true
+[0] Hitboxes/Body#15.Transparency=1.00
+[0] Hitboxes/Body#15.inWorld=true
+[0] Hitboxes/Body#16.@EntityId=4.00
+[0] Hitboxes/Body#16.CFrame=(1901.71,1.04,-74.95)@1.32
+[0] Hitboxes/Body#16.CanCollide=false
+[0] Hitboxes/Body#16.CanQuery=true
+[0] Hitboxes/Body#16.Transparency=1.00
+[0] Hitboxes/Body#16.inWorld=true
+[0] Hitboxes/Body#2.@EntityId=1.00
+[0] Hitboxes/Body#2.CFrame=(1883.09,9.23,-68.61)@-1.02
+[0] Hitboxes/Body#2.CanCollide=false
+[0] Hitboxes/Body#2.CanQuery=true
+[0] Hitboxes/Body#2.Transparency=1.00
+[0] Hitboxes/Body#2.inWorld=true
+[0] Hitboxes/Body#3.@EntityId=1.00
+[0] Hitboxes/Body#3.CFrame=(1898.18,2.99,-72.32)@-1.02
+[0] Hitboxes/Body#3.CanCollide=false
+[0] Hitboxes/Body#3.CanQuery=true
+[0] Hitboxes/Body#3.Transparency=1.00
+[0] Hitboxes/Body#3.inWorld=true
+[0] Hitboxes/Body#4.@EntityId=1.00
+[0] Hitboxes/Body#4.CFrame=(1893.31,2.99,-80.32)@-1.02
+[0] Hitboxes/Body#4.CanCollide=false
+[0] Hitboxes/Body#4.CanQuery=true
+[0] Hitboxes/Body#4.Transparency=1.00
+[0] Hitboxes/Body#4.inWorld=true
+[0] Hitboxes/Body#5.@EntityId=2.00
+[0] Hitboxes/Body#5.CFrame=(1893.29,1.12,-83.45)@-2.48
+[0] Hitboxes/Body#5.CanCollide=false
+[0] Hitboxes/Body#5.CanQuery=true
+[0] Hitboxes/Body#5.Transparency=1.00
+[0] Hitboxes/Body#5.inWorld=true
+[0] Hitboxes/Body#6.@EntityId=2.00
+[0] Hitboxes/Body#6.CFrame=(1892.57,3.20,-84.37)@-2.48
+[0] Hitboxes/Body#6.CanCollide=false
+[0] Hitboxes/Body#6.CanQuery=true
+[0] Hitboxes/Body#6.Transparency=1.00
+[0] Hitboxes/Body#6.inWorld=true
+[0] Hitboxes/Body#7.@EntityId=2.00
+[0] Hitboxes/Body#7.CFrame=(1894.45,1.04,-79.33)@-2.48
+[0] Hitboxes/Body#7.CanCollide=false
+[0] Hitboxes/Body#7.CanQuery=true
+[0] Hitboxes/Body#7.Transparency=1.00
+[0] Hitboxes/Body#7.inWorld=true
+[0] Hitboxes/Body#8.@EntityId=2.00
+[0] Hitboxes/Body#8.CFrame=(1897.00,1.04,-81.32)@-2.48
+[0] Hitboxes/Body#8.CanCollide=false
+[0] Hitboxes/Body#8.CanQuery=true
+[0] Hitboxes/Body#8.Transparency=1.00
+[0] Hitboxes/Body#8.inWorld=true
+[0] Hitboxes/Body#9.@EntityId=3.00
+[0] Hitboxes/Body#9.CFrame=(1888.81,1.12,-90.25)@-2.52
+[0] Hitboxes/Body#9.CanCollide=false
+[0] Hitboxes/Body#9.CanQuery=true
+[0] Hitboxes/Body#9.Transparency=1.00
+[0] Hitboxes/Body#9.inWorld=true
+[0] Hitboxes/Body.@EntityId=1.00
+[0] Hitboxes/Body.CFrame=(1885.98,3.25,-70.37)@-1.02
+[0] Hitboxes/Body.CanCollide=false
+[0] Hitboxes/Body.CanQuery=true
+[0] Hitboxes/Body.Transparency=1.00
+[0] Hitboxes/Body.inWorld=true
+[0] Hitboxes/Head#2.@EntityId=2.00
+[0] Hitboxes/Head#2.CFrame=(1894.81,1.04,-81.50)@-2.48
+[0] Hitboxes/Head#2.CanCollide=false
+[0] Hitboxes/Head#2.CanQuery=true
+[0] Hitboxes/Head#2.Transparency=1.00
+[0] Hitboxes/Head#2.inWorld=true
+[0] Hitboxes/Head#3.@EntityId=3.00
+[0] Hitboxes/Head#3.CFrame=(1890.25,1.04,-88.24)@-2.52
+[0] Hitboxes/Head#3.CanCollide=false
+[0] Hitboxes/Head#3.CanQuery=true
+[0] Hitboxes/Head#3.Transparency=1.00
+[0] Hitboxes/Head#3.inWorld=true
+[0] Hitboxes/Head#4.@EntityId=4.00
+[0] Hitboxes/Head#4.CFrame=(1903.55,1.04,-76.15)@1.32
+[0] Hitboxes/Head#4.CanCollide=false
+[0] Hitboxes/Head#4.CanQuery=true
+[0] Hitboxes/Head#4.Transparency=1.00
+[0] Hitboxes/Head#4.inWorld=true
+[0] Hitboxes/Head.@EntityId=1.00
+[0] Hitboxes/Head.CFrame=(1892.08,2.99,-74.09)@-1.02
+[0] Hitboxes/Head.CanCollide=false
+[0] Hitboxes/Head.CanQuery=true
+[0] Hitboxes/Head.Transparency=1.00
+[0] Hitboxes/Head.inWorld=true
+[0] HumanoidRootPart/Turn#2.inWorld=true
+[0] HumanoidRootPart/Turn#3.inWorld=true
+[0] HumanoidRootPart/Turn#4.inWorld=true
+[0] HumanoidRootPart/Turn.inWorld=true
+[0] HumanoidRootPart/TurnAttachment#2.inWorld=true
+[0] HumanoidRootPart/TurnAttachment#3.inWorld=true
+[0] HumanoidRootPart/TurnAttachment#4.inWorld=true
+[0] HumanoidRootPart/TurnAttachment.inWorld=true
+[0] Mother Scorpion/Head.CFrame=(1886.42,11.83,-70.64)@-1.02
+[0] Mother Scorpion/Head.CanCollide=false
+[0] Mother Scorpion/Head.CanQuery=false
+[0] Mother Scorpion/Head.Transparency=1.00
+[0] Mother Scorpion/Head.inWorld=true
+[0] Mother Scorpion/Humanoid.AutoRotate=false
+[0] Mother Scorpion/Humanoid.WalkSpeed=4.00
+[0] Mother Scorpion/Humanoid.inWorld=true
+[0] Mother Scorpion/HumanoidRootPart.CFrame=(1886.42,3.51,-70.64)@-1.02
+[0] Mother Scorpion/HumanoidRootPart.CanCollide=true
+[0] Mother Scorpion/HumanoidRootPart.CanQuery=false
+[0] Mother Scorpion/HumanoidRootPart.Transparency=1.00
+[0] Mother Scorpion/HumanoidRootPart.inWorld=true
+[0] Scorpion 1/Head.CFrame=(1893.40,4.10,-83.31)@-2.48
+[0] Scorpion 1/Head.CanCollide=false
+[0] Scorpion 1/Head.CanQuery=false
+[0] Scorpion 1/Head.Transparency=1.00
+[0] Scorpion 1/Head.inWorld=true
+[0] Scorpion 1/Humanoid.AutoRotate=false
+[0] Scorpion 1/Humanoid.WalkSpeed=6.00
+[0] Scorpion 1/Humanoid.inWorld=true
+[0] Scorpion 1/HumanoidRootPart.CFrame=(1893.40,1.22,-83.31)@-2.48
+[0] Scorpion 1/HumanoidRootPart.CanCollide=true
+[0] Scorpion 1/HumanoidRootPart.CanQuery=false
+[0] Scorpion 1/HumanoidRootPart.Transparency=1.00
+[0] Scorpion 1/HumanoidRootPart.inWorld=true
+[0] Scorpion 2/Head.CFrame=(1888.91,4.09,-90.10)@-2.52
+[0] Scorpion 2/Head.CanCollide=false
+[0] Scorpion 2/Head.CanQuery=false
+[0] Scorpion 2/Head.Transparency=1.00
+[0] Scorpion 2/Head.inWorld=true
+[0] Scorpion 2/Humanoid.AutoRotate=false
+[0] Scorpion 2/Humanoid.WalkSpeed=6.00
+[0] Scorpion 2/Humanoid.inWorld=true
+[0] Scorpion 2/HumanoidRootPart.CFrame=(1888.91,1.22,-90.10)@-2.52
+[0] Scorpion 2/HumanoidRootPart.CanCollide=true
+[0] Scorpion 2/HumanoidRootPart.CanQuery=false
+[0] Scorpion 2/HumanoidRootPart.Transparency=1.00
+[0] Scorpion 2/HumanoidRootPart.inWorld=true
+[0] Scorpion 3/Head.CFrame=(1905.77,4.10,-75.59)@1.32
+[0] Scorpion 3/Head.CanCollide=false
+[0] Scorpion 3/Head.CanQuery=false
+[0] Scorpion 3/Head.Transparency=1.00
+[0] Scorpion 3/Head.inWorld=true
+[0] Scorpion 3/Humanoid.AutoRotate=false
+[0] Scorpion 3/Humanoid.WalkSpeed=6.00
+[0] Scorpion 3/Humanoid.inWorld=true
+[0] Scorpion 3/HumanoidRootPart.CFrame=(1905.77,1.22,-75.59)@1.32
+[0] Scorpion 3/HumanoidRootPart.CanCollide=true
+[0] Scorpion 3/HumanoidRootPart.CanQuery=false
+[0] Scorpion 3/HumanoidRootPart.Transparency=1.00
+[0] Scorpion 3/HumanoidRootPart.inWorld=true
+[0] ScorpionBoulders.inWorld=true
+[0] ScorpionBoulders/Boulder#2.@Look=ThrowRock
+[0] ScorpionBoulders/Boulder#2.@Seed=198730.00
+[0] ScorpionBoulders/Boulder#2.inWorld=true
+[0] ScorpionBoulders/Boulder#3.@Look=ThrowRock
+[0] ScorpionBoulders/Boulder#3.@Seed=80527.00
+[0] ScorpionBoulders/Boulder#3.inWorld=true
+[0] ScorpionBoulders/Boulder#4.@Look=ThrowRock
+[0] ScorpionBoulders/Boulder#4.@Seed=384017.00
+[0] ScorpionBoulders/Boulder#4.inWorld=true
+[0] ScorpionBoulders/Boulder#5.@Look=ThrowRock
+[0] ScorpionBoulders/Boulder#5.@Seed=468979.00
+[0] ScorpionBoulders/Boulder#5.inWorld=true
+[0] ScorpionBoulders/Boulder#6.@Look=ThrowRock
+[0] ScorpionBoulders/Boulder#6.@Seed=201252.00
+[0] ScorpionBoulders/Boulder#6.inWorld=true
+[0] ScorpionBoulders/Boulder.@Look=ThrowRock
+[0] ScorpionBoulders/Boulder.@Seed=888998.00
+[0] ScorpionBoulders/Boulder.inWorld=true
+[0] Scorpions.inWorld=true
+[0] Scorpions/DenSand.Anchored=true
+[0] Scorpions/DenSand.CFrame=(1897.85,0.10,-77.60)@0.00
+[0] Scorpions/DenSand.CanCollide=false
+[0] Scorpions/DenSand.CanQuery=false
+[0] Scorpions/DenSand.inWorld=true
+[0] Scorpions/Mother Scorpion.@EntityId=1.00
+[0] Scorpions/Mother Scorpion.@EntityName=Mother Scorpion
+[0] Scorpions/Mother Scorpion.@Health=2400.00
+[0] Scorpions/Mother Scorpion.@Level=18.00
+[0] Scorpions/Mother Scorpion.@MaxHealth=2400.00
+[0] Scorpions/Mother Scorpion.@Rank=boss
+[0] Scorpions/Mother Scorpion.@State=roam
+[0] Scorpions/Mother Scorpion.@StateAt=1000.00
+[0] Scorpions/Mother Scorpion.@Variant=Mother
+[0] Scorpions/Mother Scorpion.inWorld=true
+[0] Scorpions/Scorpion 1.@EntityId=2.00
+[0] Scorpions/Scorpion 1.@EntityName=Scorpion
+[0] Scorpions/Scorpion 1.@Health=150.00
+[0] Scorpions/Scorpion 1.@Level=6.00
+[0] Scorpions/Scorpion 1.@MaxHealth=150.00
+[0] Scorpions/Scorpion 1.@Rank=mob
+[0] Scorpions/Scorpion 1.@State=roam
+[0] Scorpions/Scorpion 1.@StateAt=1000.00
+[0] Scorpions/Scorpion 1.@Variant=Small
+[0] Scorpions/Scorpion 1.inWorld=true
+[0] Scorpions/Scorpion 2.@EntityId=3.00
+[0] Scorpions/Scorpion 2.@EntityName=Scorpion
+[0] Scorpions/Scorpion 2.@Health=150.00
+[0] Scorpions/Scorpion 2.@Level=6.00
+[0] Scorpions/Scorpion 2.@MaxHealth=150.00
+[0] Scorpions/Scorpion 2.@Rank=mob
+[0] Scorpions/Scorpion 2.@State=roam
+[0] Scorpions/Scorpion 2.@StateAt=1000.00
+[0] Scorpions/Scorpion 2.@Variant=Small
+[0] Scorpions/Scorpion 2.inWorld=true
+[0] Scorpions/Scorpion 3.@EntityId=4.00
+[0] Scorpions/Scorpion 3.@EntityName=Scorpion
+[0] Scorpions/Scorpion 3.@Health=150.00
+[0] Scorpions/Scorpion 3.@Level=6.00
+[0] Scorpions/Scorpion 3.@MaxHealth=150.00
+[0] Scorpions/Scorpion 3.@Rank=mob
+[0] Scorpions/Scorpion 3.@State=roam
+[0] Scorpions/Scorpion 3.@StateAt=1000.00
+[0] Scorpions/Scorpion 3.@Variant=Small
+[0] Scorpions/Scorpion 3.inWorld=true
+[0] Terrain.inWorld=true
+[0] pos Scorpions/Mother Scorpion (1886.42,3.51,-70.64)@-1.02
+[0] pos Scorpions/Scorpion 1 (1893.40,1.22,-83.31)@-2.48
+[0] pos Scorpions/Scorpion 2 (1888.91,1.22,-90.10)@-2.52
+[0] pos Scorpions/Scorpion 3 (1905.77,1.22,-75.59)@1.32
+[0] tag ScorpionBoulders/Boulder ScorpionBoulder
+[0] tag ScorpionBoulders/Boulder#2 ScorpionBoulder
+[0] tag ScorpionBoulders/Boulder#3 ScorpionBoulder
+[0] tag ScorpionBoulders/Boulder#4 ScorpionBoulder
+[0] tag ScorpionBoulders/Boulder#5 ScorpionBoulder
+[0] tag ScorpionBoulders/Boulder#6 ScorpionBoulder
+[0] tag Scorpions/Mother Scorpion Scorpion
+[0] tag Scorpions/Scorpion 1 Scorpion
+[0] tag Scorpions/Scorpion 2 Scorpion
+[0] tag Scorpions/Scorpion 3 Scorpion
+[1] Eve.inWorld=true
+[1] Eve/Humanoid.inWorld=true
+[1] Eve/HumanoidRootPart.CFrame=(2007.85,3.00,-77.60)@0.00
+[1] Eve/HumanoidRootPart.inWorld=true
+[1] HumanoidRootPart/Turn#2.Enabled=true
+[1] HumanoidRootPart/Turn#3.Enabled=true
+[1] HumanoidRootPart/Turn#4.Enabled=true
+[1] HumanoidRootPart/Turn.Enabled=true
+[1] Players/Eve.inWorld=false
+[1] moveTo Scorpions/Scorpion 3 (1914.37,0.00,-64.71)
+[2] moveTo Scorpions/Mother Scorpion (1920.90,0.00,-96.59)
+[3] moveTo Scorpions/Scorpion 1 (1873.30,0.00,-73.30)
+[7] moveTo Scorpions/Scorpion 2 (1903.06,0.00,-105.92)
+[15] pos Scorpions/Mother Scorpion (1887.11,3.51,-71.16)@-0.93
+[15] pos Scorpions/Scorpion 1 (1892.33,1.22,-82.78)@2.31
+[15] pos Scorpions/Scorpion 2 (1889.44,1.22,-90.70)@-2.31
+[15] pos Scorpions/Scorpion 3 (1906.64,1.22,-74.49)@2.82
+[30] pos Scorpions/Mother Scorpion (1887.91,3.51,-71.76)@-0.93
+[30] pos Scorpions/Scorpion 1 (1890.98,1.22,-82.11)@2.03
+[30] pos Scorpions/Scorpion 2 (1890.44,1.22,-91.82)@-0.73
+[30] pos Scorpions/Scorpion 3 (1907.57,1.22,-73.31)@-2.47
+[45] pos Scorpions/Mother Scorpion (1888.71,3.51,-72.37)@-0.93
+[45] pos Scorpions/Scorpion 1 (1889.64,1.22,-81.44)@2.03
+[45] pos Scorpions/Scorpion 2 (1891.44,1.22,-92.94)@-0.73
+[45] pos Scorpions/Scorpion 3 (1908.50,1.22,-72.13)@-2.47
+[60] pos Scorpions/Mother Scorpion (1889.51,3.51,-72.97)@-0.93
+[60] pos Scorpions/Scorpion 1 (1888.30,1.22,-80.77)@2.03
+[60] pos Scorpions/Scorpion 2 (1892.44,1.22,-94.05)@-0.73
+[60] pos Scorpions/Scorpion 3 (1909.43,1.22,-70.96)@-2.47
+[75] pos Scorpions/Mother Scorpion (1890.31,3.51,-73.57)@-0.93
+[75] pos Scorpions/Scorpion 1 (1886.96,1.22,-80.10)@2.03
+[75] pos Scorpions/Scorpion 2 (1893.44,1.22,-95.17)@-0.73
+[75] pos Scorpions/Scorpion 3 (1910.36,1.22,-69.78)@-2.47
+[90] pos Scorpions/Mother Scorpion (1891.10,3.51,-74.17)@-0.93
+[90] pos Scorpions/Scorpion 1 (1885.62,1.22,-79.43)@2.03
+[90] pos Scorpions/Scorpion 2 (1894.44,1.22,-96.29)@-0.73
+[90] pos Scorpions/Scorpion 3 (1911.29,1.22,-68.60)@-2.47
+[105] pos Scorpions/Mother Scorpion (1891.90,3.51,-74.77)@-0.93
+[105] pos Scorpions/Scorpion 1 (1884.27,1.22,-78.76)@2.03
+[105] pos Scorpions/Scorpion 2 (1895.44,1.22,-97.41)@-0.73
+[105] pos Scorpions/Scorpion 3 (1912.22,1.22,-67.43)@-2.47
+[120] pos Scorpions/Mother Scorpion (1892.70,3.51,-75.37)@-0.93
+[120] pos Scorpions/Scorpion 1 (1882.93,1.22,-78.10)@2.03
+[120] pos Scorpions/Scorpion 2 (1896.44,1.22,-98.53)@-0.73
+[120] pos Scorpions/Scorpion 3 (1913.15,1.22,-66.25)@-2.47
+[121] moveTo Scorpions/Scorpion 3 (1908.22,0.00,-73.10)
+[135] pos Scorpions/Mother Scorpion (1893.50,3.51,-75.97)@-0.93
+[135] pos Scorpions/Scorpion 1 (1881.59,1.22,-77.43)@2.03
+[135] pos Scorpions/Scorpion 2 (1897.44,1.22,-99.64)@-0.73
+[135] pos Scorpions/Scorpion 3 (1912.40,1.22,-67.31)@-0.98
+[150] pos Scorpions/Mother Scorpion (1894.30,3.51,-76.57)@-0.93
+[150] pos Scorpions/Scorpion 1 (1880.25,1.22,-76.76)@2.03
+[150] pos Scorpions/Scorpion 2 (1898.44,1.22,-100.76)@-0.73
+[150] pos Scorpions/Scorpion 3 (1911.52,1.22,-68.52)@0.62
+[165] pos Scorpions/Mother Scorpion (1895.10,3.51,-77.17)@-0.93
+[165] pos Scorpions/Scorpion 1 (1878.90,1.22,-76.09)@2.03
+[165] pos Scorpions/Scorpion 2 (1899.44,1.22,-101.88)@-0.73
+[165] pos Scorpions/Scorpion 3 (1910.64,1.22,-69.74)@0.63
+[180] pos Scorpions/Mother Scorpion (1895.89,3.51,-77.78)@-0.93
+[180] pos Scorpions/Scorpion 1 (1877.56,1.22,-75.42)@2.03
+[180] pos Scorpions/Scorpion 2 (1900.44,1.22,-103.00)@-0.73
+[180] pos Scorpions/Scorpion 3 (1909.76,1.22,-70.95)@0.63
+[193] moveTo Scorpions/Scorpion 3 (1894.33,0.00,-83.95)
+[195] pos Scorpions/Mother Scorpion (1896.69,3.51,-78.38)@-0.93
+[195] pos Scorpions/Scorpion 1 (1876.22,1.22,-74.76)@2.03
+[195] pos Scorpions/Scorpion 2 (1901.44,1.22,-104.12)@-0.73
+[195] pos Scorpions/Scorpion 3 (1908.85,1.22,-72.13)@0.84
+[207] moveTo Scorpions/Scorpion 2 (1902.21,0.00,-53.65)
+[210] pos Scorpions/Mother Scorpion (1897.49,3.51,-78.98)@-0.93
+[210] pos Scorpions/Scorpion 1 (1874.88,1.22,-74.09)@2.03
+[210] pos Scorpions/Scorpion 2 (1902.24,1.22,-104.71)@-1.05
+[210] pos Scorpions/Scorpion 3 (1907.68,1.22,-73.08)@0.89
+[211] moveTo Scorpions/Scorpion 1 (1884.19,0.00,-84.20)
+[225] pos Scorpions/Mother Scorpion (1898.29,3.51,-79.58)@-0.93
+[225] pos Scorpions/Scorpion 1 (1875.74,1.22,-75.07)@0.54
+[225] pos Scorpions/Scorpion 2 (1902.24,1.22,-103.21)@-2.65
+[225] pos Scorpions/Scorpion 3 (1906.52,1.22,-74.03)@0.89
+[240] pos Scorpions/Mother Scorpion (1899.09,3.51,-80.18)@-0.93
+[240] pos Scorpions/Scorpion 1 (1876.76,1.22,-76.17)@-0.75
+[240] pos Scorpions/Scorpion 2 (1902.24,1.22,-101.71)@3.14
+[240] pos Scorpions/Scorpion 3 (1905.36,1.22,-74.97)@0.89
+[255] pos Scorpions/Mother Scorpion (1899.89,3.51,-80.78)@-0.93
+[255] pos Scorpions/Scorpion 1 (1877.78,1.22,-77.27)@-0.75
+[255] pos Scorpions/Scorpion 2 (1902.24,1.22,-100.21)@3.14
+[255] pos Scorpions/Scorpion 3 (1904.19,1.22,-75.92)@0.89
+[270] pos Scorpions/Mother Scorpion (1900.68,3.51,-81.38)@-0.93
+[270] pos Scorpions/Scorpion 1 (1878.80,1.22,-78.37)@-0.75
+[270] pos Scorpions/Scorpion 2 (1902.23,1.22,-98.71)@3.14
+[270] pos Scorpions/Scorpion 3 (1903.03,1.22,-76.87)@0.89
+[285] pos Scorpions/Mother Scorpion (1901.48,3.51,-81.98)@-0.93
+[285] pos Scorpions/Scorpion 1 (1879.81,1.22,-79.47)@-0.75
+[285] pos Scorpions/Scorpion 2 (1902.23,1.22,-97.21)@3.14
+[285] pos Scorpions/Scorpion 3 (1901.87,1.22,-77.81)@0.89
+[300] pos Scorpions/Mother Scorpion (1902.28,3.51,-82.58)@-0.93
+[300] pos Scorpions/Scorpion 1 (1880.83,1.22,-80.57)@-0.75
+[300] pos Scorpions/Scorpion 2 (1902.23,1.22,-95.71)@3.14
+[300] pos Scorpions/Scorpion 3 (1900.70,1.22,-78.76)@0.89
+[315] pos Scorpions/Mother Scorpion (1903.08,3.51,-83.19)@-0.93
+[315] pos Scorpions/Scorpion 1 (1881.85,1.22,-81.68)@-0.75
+[315] pos Scorpions/Scorpion 2 (1902.23,1.22,-94.21)@3.14
+[315] pos Scorpions/Scorpion 3 (1899.54,1.22,-79.71)@0.89
+[330] pos Scorpions/Mother Scorpion (1903.88,3.51,-83.79)@-0.93
+[330] pos Scorpions/Scorpion 1 (1882.87,1.22,-82.78)@-0.75
+[330] pos Scorpions/Scorpion 2 (1902.23,1.22,-92.71)@3.14
+[330] pos Scorpions/Scorpion 3 (1898.38,1.22,-80.65)@0.89
+[331] moveTo Scorpions/Scorpion 1 (1894.67,0.00,-99.08)
+[345] pos Scorpions/Mother Scorpion (1904.68,3.51,-84.39)@-0.93
+[345] pos Scorpions/Scorpion 1 (1883.76,1.22,-83.98)@-0.63
+[345] pos Scorpions/Scorpion 2 (1902.23,1.22,-91.21)@3.14
+[345] pos Scorpions/Scorpion 3 (1897.21,1.22,-81.60)@0.89
+[360] pos Scorpions/Mother Scorpion (1905.48,3.51,-84.99)@-0.93
+[360] pos Scorpions/Scorpion 1 (1884.64,1.22,-85.20)@-0.63
+[360] pos Scorpions/Scorpion 2 (1902.23,1.22,-89.71)@3.14
+[360] pos Scorpions/Scorpion 3 (1896.05,1.22,-82.55)@0.89
+[369] moveTo Scorpions/Scorpion 3 (1907.31,0.00,-87.31)
+[375] pos Scorpions/Mother Scorpion (1906.28,3.51,-85.59)@-0.93
+[375] pos Scorpions/Scorpion 1 (1885.52,1.22,-86.42)@-0.63
+[375] pos Scorpions/Scorpion 2 (1902.23,1.22,-88.21)@3.14
+[375] pos Scorpions/Scorpion 3 (1895.92,1.22,-83.31)@0.25
+[390] pos Scorpions/Mother Scorpion (1907.08,3.51,-86.19)@-0.93
+[390] pos Scorpions/Scorpion 1 (1886.40,1.22,-87.63)@-0.63
+[390] pos Scorpions/Scorpion 2 (1902.23,1.22,-86.71)@3.14
+[390] pos Scorpions/Scorpion 3 (1897.33,1.22,-83.81)@-1.23
+[405] pos Scorpions/Mother Scorpion (1907.87,3.51,-86.79)@-0.93
+[405] pos Scorpions/Scorpion 1 (1887.28,1.22,-88.85)@-0.63
+[405] pos Scorpions/Scorpion 2 (1902.23,1.22,-85.21)@3.14
+[405] pos Scorpions/Scorpion 3 (1898.75,1.22,-84.30)@-1.23
+[420] pos Scorpions/Mother Scorpion (1908.67,3.51,-87.39)@-0.93
+[420] pos Scorpions/Scorpion 1 (1888.15,1.22,-90.06)@-0.63
+[420] pos Scorpions/Scorpion 2 (1902.22,1.22,-83.71)@3.14
+[420] pos Scorpions/Scorpion 3 (1900.16,1.22,-84.80)@-1.23
+[426] Mother Scorpion/Humanoid.WalkSpeed=9.00
+[426] moveTo Scorpions/Mother Scorpion (1910.61,1.75,-91.52)
+[431] Scorpion 2/Humanoid.WalkSpeed=15.00
+[431] moveTo Scorpions/Scorpion 2 (1957.37,3.00,-70.69)
+[433] Scorpion 3/Humanoid.WalkSpeed=15.00
+[433] moveTo Scorpions/Scorpion 3 (1961.36,3.00,-69.68)
+[435] pos Scorpions/Mother Scorpion (1909.51,3.51,-88.88)@-0.45
+[435] pos Scorpions/Scorpion 1 (1889.03,1.22,-91.28)@-0.63
+[435] pos Scorpions/Scorpion 2 (1903.20,1.22,-82.40)@-2.72
+[435] pos Scorpions/Scorpion 3 (1901.87,1.22,-85.10)@-1.45
+[439] moveTo Scorpions/Scorpion 2 (1955.83,3.00,-70.52)
+[441] moveTo Scorpions/Scorpion 3 (1960.19,3.00,-69.43)
+[447] moveTo Scorpions/Scorpion 2 (1954.30,3.00,-70.35)
+[449] moveTo Scorpions/Scorpion 3 (1958.65,3.00,-69.22)
+[450] Scorpions/Mother Scorpion.@State=grab
+[450] Scorpions/Mother Scorpion.@StateAt=1007.50
+[450] moveTo Scorpions/Mother Scorpion (1910.37,3.51,-90.96)
+[450] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-0.39
+[450] pos Scorpions/Scorpion 1 (1889.91,1.22,-92.49)@-0.63
+[450] pos Scorpions/Scorpion 2 (1906.86,1.22,-81.57)@-1.78
+[450] pos Scorpions/Scorpion 3 (1905.50,1.22,-84.14)@-1.82
+[455] moveTo Scorpions/Scorpion 2 (1952.77,3.00,-70.19)
+[457] moveTo Scorpions/Scorpion 3 (1957.10,3.00,-69.01)
+[463] moveTo Scorpions/Scorpion 2 (1951.24,3.00,-70.02)
+[465] moveTo Scorpions/Scorpion 3 (1955.55,3.00,-68.79)
+[465] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-0.39
+[465] pos Scorpions/Scorpion 1 (1890.79,1.22,-93.71)@-0.63
+[465] pos Scorpions/Scorpion 2 (1910.50,1.22,-80.68)@-1.79
+[465] pos Scorpions/Scorpion 3 (1909.10,1.22,-83.10)@-1.84
+[471] moveTo Scorpions/Scorpion 2 (1949.71,3.00,-69.86)
+[473] moveTo Scorpions/Scorpion 3 (1954.01,3.00,-68.58)
+[479] moveTo Scorpions/Scorpion 2 (1948.17,3.00,-69.70)
+[480] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-0.39
+[480] pos Scorpions/Scorpion 1 (1891.67,1.22,-94.92)@-0.63
+[480] pos Scorpions/Scorpion 2 (1914.12,1.22,-79.69)@-1.82
+[480] pos Scorpions/Scorpion 3 (1912.68,1.22,-81.98)@-1.86
+[481] Boulder/Chunk2#2.inWorld=false
+[481] Boulder/Chunk3#2.inWorld=false
+[481] Boulder/Core#2.inWorld=false
+[481] ScorpionBoulders/Boulder#2.inWorld=false
+[481] Scorpions/Mother Scorpion.@CarryFrom=(1914.30,1.75,-100.40)
+[481] Scorpions/Mother Scorpion.@CarrySeed=198730.00
+[481] moveTo Scorpions/Scorpion 3 (1952.45,3.00,-68.36)
+[487] moveTo Scorpions/Scorpion 2 (1946.64,3.00,-69.55)
+[489] moveTo Scorpions/Scorpion 3 (1950.90,3.00,-68.14)
+[495] moveTo Scorpions/Scorpion 2 (1945.10,3.00,-69.40)
+[495] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-0.39
+[495] pos Scorpions/Scorpion 1 (1892.55,1.22,-96.14)@-0.63
+[495] pos Scorpions/Scorpion 2 (1917.71,1.22,-78.60)@-1.84
+[495] pos Scorpions/Scorpion 3 (1916.22,1.22,-80.74)@-1.89
+[497] moveTo Scorpions/Scorpion 3 (1949.34,3.00,-67.92)
+[503] moveTo Scorpions/Scorpion 2 (1943.57,3.00,-69.26)
+[505] moveTo Scorpions/Scorpion 3 (1947.77,3.00,-67.69)
+[507] Scorpion 1/Humanoid.WalkSpeed=15.00
+[507] moveTo Scorpions/Scorpion 1 (1946.88,3.00,-72.33)
+[510] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-0.39
+[510] pos Scorpions/Scorpion 1 (1893.93,1.22,-96.80)@-0.95
+[510] pos Scorpions/Scorpion 2 (1921.25,1.22,-77.37)@-1.88
+[510] pos Scorpions/Scorpion 3 (1919.71,1.22,-79.37)@-1.93
+[511] moveTo Scorpions/Scorpion 2 (1942.03,3.00,-69.13)
+[513] moveTo Scorpions/Scorpion 3 (1946.19,3.00,-67.46)
+[514] Scorpions/Mother Scorpion.@State=throw
+[514] Scorpions/Mother Scorpion.@StateAt=1008.57
+[515] moveTo Scorpions/Scorpion 1 (1945.40,3.00,-72.11)
+[519] moveTo Scorpions/Scorpion 2 (1940.49,3.00,-69.01)
+[521] moveTo Scorpions/Scorpion 3 (1944.61,3.00,-67.22)
+[523] moveTo Scorpions/Scorpion 1 (1943.92,3.00,-71.90)
+[525] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-1.23
+[525] pos Scorpions/Scorpion 1 (1897.32,1.22,-95.18)@-2.09
+[525] pos Scorpions/Scorpion 2 (1924.72,1.22,-75.94)@-1.93
+[525] pos Scorpions/Scorpion 3 (1923.12,1.22,-77.81)@-1.98
+[527] moveTo Scorpions/Scorpion 2 (1938.96,3.00,-68.90)
+[529] moveTo Scorpions/Scorpion 3 (1943.00,3.00,-66.97)
+[531] moveTo Scorpions/Scorpion 1 (1942.45,3.00,-71.68)
+[535] moveTo Scorpions/Scorpion 2 (1937.42,3.00,-68.82)
+[537] moveTo Scorpions/Scorpion 3 (1941.38,3.00,-66.71)
+[539] moveTo Scorpions/Scorpion 1 (1940.98,3.00,-71.45)
+[540] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-2.22
+[540] pos Scorpions/Scorpion 1 (1900.65,1.22,-93.47)@-2.13
+[540] pos Scorpions/Scorpion 2 (1928.05,1.22,-74.23)@-2.00
+[540] pos Scorpions/Scorpion 3 (1926.41,1.22,-76.01)@-2.06
+[543] moveTo Scorpions/Scorpion 2 (1935.88,3.00,-68.76)
+[545] moveTo Scorpions/Scorpion 3 (1939.72,3.00,-66.44)
+[547] moveTo Scorpions/Scorpion 1 (1939.52,3.00,-71.22)
+[551] moveTo Scorpions/Scorpion 2 (1934.35,3.00,-68.76)
+[553] moveTo Scorpions/Scorpion 3 (1937.99,3.00,-66.14)
+[555] Net.toAll NpcEvents {at=1009.25 flight=0.86 id=1.00 kind=boulderThrow landing=(1927.33,0.00,-67.53) model=Scorpions/Mother Scorpion origin=(1919.18,5.72,-84.07) radius=2.34 seed=198730.00 splashRadius=8.00 velocity=(9.48,23.43,19.23)}
+[555] Scorpions/Mother Scorpion.@CarryFrom=nil
+[555] Scorpions/Mother Scorpion.@CarrySeed=nil
+[555] moveTo Scorpions/Scorpion 1 (1938.06,3.00,-70.99)
+[555] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-2.23
+[555] pos Scorpions/Scorpion 1 (1903.92,1.22,-91.64)@-2.18
+[555] pos Scorpions/Scorpion 2 (1931.04,1.22,-72.00)@-2.11
+[555] pos Scorpions/Scorpion 3 (1929.46,1.22,-73.84)@-2.20
+[559] moveTo Scorpions/Scorpion 2 (1932.84,3.00,-68.82)
+[561] moveTo Scorpions/Scorpion 3 (1936.13,3.00,-65.83)
+[563] moveTo Scorpions/Scorpion 1 (1936.61,3.00,-70.74)
+[567] Scorpions/Scorpion 2.@State=sting
+[567] Scorpions/Scorpion 2.@StateAt=1009.45
+[567] moveTo Scorpions/Scorpion 2 (1932.56,1.22,-69.46)
+[569] Scorpions/Scorpion 3.@State=sting
+[569] Scorpions/Scorpion 3.@StateAt=1009.48
+[569] moveTo Scorpions/Scorpion 3 (1931.81,1.22,-71.27)
+[570] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-2.23
+[570] pos Scorpions/Scorpion 1 (1907.11,1.22,-89.66)@-2.24
+[570] pos Scorpions/Scorpion 2 (1932.56,1.22,-69.46)@-2.32
+[570] pos Scorpions/Scorpion 3 (1931.81,1.22,-71.27)@-2.56
+[571] moveTo Scorpions/Scorpion 1 (1935.17,3.00,-70.49)
+[578] Scorpions/Mother Scorpion.@State=roam
+[578] Scorpions/Mother Scorpion.@StateAt=1009.63
+[579] moveTo Scorpions/Scorpion 1 (1933.73,3.00,-70.22)
+[585] pos Scorpions/Mother Scorpion (1910.37,3.51,-90.96)@-2.41
+[585] pos Scorpions/Scorpion 1 (1910.18,1.22,-87.50)@-2.33
+[585] pos Scorpions/Scorpion 2 (1932.56,1.22,-69.46)@2.30
+[585] pos Scorpions/Scorpion 3 (1931.81,1.22,-71.27)@2.87
+[586] moveTo Scorpions/Mother Scorpion (1906.61,3.51,-87.67)
+[587] moveTo Scorpions/Scorpion 1 (1932.31,3.00,-69.94)
+[594] moveTo Scorpions/Mother Scorpion (1905.70,3.51,-86.88)
+[595] moveTo Scorpions/Scorpion 1 (1930.90,3.00,-69.63)
+[598] DamageChain.hurtPlayer Players/Eve 35.00
+[598] Net.toAll NpcEvents {direct=true id=1.00 kind=boulderLand position=(1925.98,4.54,-70.28) splashRadius=8.00}
+[600] pos Scorpions/Mother Scorpion (1908.79,3.51,-89.58)@-2.43
+[600] pos Scorpions/Scorpion 1 (1913.09,1.22,-85.14)@-2.43
+[600] pos Scorpions/Scorpion 2 (1932.56,1.22,-69.46)@2.18
+[600] pos Scorpions/Scorpion 3 (1931.81,1.22,-71.27)@2.64
+[602] moveTo Scorpions/Mother Scorpion (1904.82,3.51,-86.07)
+[603] DamageChain.hurtPlayer Players/Eve 12.00
+[603] moveTo Scorpions/Scorpion 1 (1929.92,3.00,-69.50)
+[605] DamageChain.hurtPlayer Players/Eve 12.00
+[610] moveTo Scorpions/Mother Scorpion (1904.06,3.51,-85.13)
+[611] moveTo Scorpions/Scorpion 1 (1929.65,3.00,-69.69)
+[615] pos Scorpions/Mother Scorpion (1907.12,3.51,-88.07)@-2.36
+[615] pos Scorpions/Scorpion 1 (1915.85,1.22,-82.60)@-2.47
+[615] pos Scorpions/Scorpion 2 (1932.56,1.22,-69.46)@2.18
+[615] pos Scorpions/Scorpion 3 (1931.81,1.22,-71.27)@2.64
+[618] moveTo Scorpions/Mother Scorpion (1903.33,3.51,-84.15)
+[619] moveTo Scorpions/Scorpion 1 (1929.39,3.00,-69.88)
+[626] moveTo Scorpions/Mother Scorpion (1902.65,3.51,-83.15)
+[627] moveTo Scorpions/Scorpion 1 (1929.14,3.00,-70.05)
+[630] pos Scorpions/Mother Scorpion (1905.57,3.51,-86.44)@-2.28
+[630] pos Scorpions/Scorpion 1 (1918.58,1.22,-80.04)@-2.52
+[630] pos Scorpions/Scorpion 2 (1932.56,1.22,-69.46)@2.18
+[630] pos Scorpions/Scorpion 3 (1931.81,1.22,-71.27)@2.64
+[634] moveTo Scorpions/Mother Scorpion (1902.02,3.51,-82.11)
+[635] moveTo Scorpions/Scorpion 1 (1928.90,3.00,-70.20)
+[642] moveTo Scorpions/Mother Scorpion (1901.43,3.51,-81.05)
+[643] moveTo Scorpions/Scorpion 1 (1928.68,3.00,-70.30)
+[645] pos Scorpions/Mother Scorpion (1904.15,3.51,-84.70)@-2.20
+[645] pos Scorpions/Scorpion 1 (1921.30,1.22,-77.45)@-2.61
+[645] pos Scorpions/Scorpion 2 (1932.56,1.22,-69.46)@2.18
+[645] pos Scorpions/Scorpion 3 (1931.81,1.22,-71.27)@2.64
+[648] Scorpions/Scorpion 2.@State=roam
+[648] Scorpions/Scorpion 2.@StateAt=1010.80
+[650] Scorpions/Scorpion 3.@State=roam
+[650] Scorpions/Scorpion 3.@StateAt=1010.83
+[650] moveTo Scorpions/Mother Scorpion (1900.90,3.51,-79.95)
+[651] moveTo Scorpions/Scorpion 1 (1928.49,3.00,-70.33)
+[655] moveTo Scorpions/Scorpion 2 (1928.19,3.00,-70.71)
+[657] moveTo Scorpions/Scorpion 3 (1922.94,3.00,-69.84)
+[658] moveTo Scorpions/Mother Scorpion (1900.42,3.51,-78.83)
+[659] moveTo Scorpions/Scorpion 1 (1928.33,3.00,-70.20)
+[660] pos Scorpions/Mother Scorpion (1902.87,3.51,-82.85)@-2.11
+[660] pos Scorpions/Scorpion 1 (1923.96,1.22,-74.81)@-2.83
+[660] pos Scorpions/Scorpion 2 (1931.35,1.22,-69.81)@1.64
+[660] pos Scorpions/Scorpion 3 (1931.07,1.22,-71.15)@1.89
+[663] moveTo Scorpions/Scorpion 2 (1927.77,3.00,-71.12)
+[665] moveTo Scorpions/Scorpion 3 (1922.64,3.00,-70.07)
+[666] moveTo Scorpions/Mother Scorpion (1900.00,3.51,-77.69)
+[667] Scorpions/Scorpion 1.@State=sting
+[667] Scorpions/Scorpion 1.@StateAt=1011.12
+[667] moveTo Scorpions/Scorpion 1 (1925.17,1.22,-73.54)
+[671] moveTo Scorpions/Scorpion 2 (1927.14,3.00,-71.73)
+[673] moveTo Scorpions/Scorpion 3 (1922.32,3.00,-70.24)
+[674] moveTo Scorpions/Mother Scorpion (1899.65,3.51,-76.53)
+[675] pos Scorpions/Mother Scorpion (1901.76,3.51,-80.89)@-2.02
+[675] pos Scorpions/Scorpion 1 (1925.17,1.22,-73.54)@3.12
+[675] pos Scorpions/Scorpion 2 (1927.91,1.22,-71.26)@1.99
+[675] pos Scorpions/Scorpion 3 (1927.36,1.22,-70.67)@1.92
+[679] moveTo Scorpions/Scorpion 2 (1925.90,3.00,-72.55)
+[681] moveTo Scorpions/Scorpion 3 (1921.98,3.00,-70.02)
+[682] moveTo Scorpions/Mother Scorpion (1899.35,3.51,-75.34)
+[687] moveTo Scorpions/Scorpion 2 (1924.52,3.00,-72.97)
+[689] moveTo Scorpions/Scorpion 3 (1926.78,3.00,-68.49)
+[690] moveTo Scorpions/Mother Scorpion (1899.12,3.51,-74.14)
+[690] pos Scorpions/Mother Scorpion (1900.83,3.51,-78.84)@-1.93
+[690] pos Scorpions/Scorpion 1 (1925.17,1.22,-73.54)@2.97
+[690] pos Scorpions/Scorpion 2 (1925.18,1.22,-72.77)@2.79
+[690] pos Scorpions/Scorpion 3 (1924.09,1.22,-70.14)@2.84
+[695] moveTo Scorpions/Scorpion 2 (1923.09,3.00,-72.94)
+[697] moveTo Scorpions/Scorpion 3 (1923.31,3.00,-73.12)
+[698] moveTo Scorpions/Mother Scorpion (1898.96,3.51,-72.93)
+[703] DamageChain.hurtPlayer Players/Eve 12.00
+[703] moveTo Scorpions/Scorpion 2 (1921.79,3.00,-72.39)
+[705] moveTo Scorpions/Scorpion 3 (1921.10,3.00,-70.97)
+[705] pos Scorpions/Mother Scorpion (1900.12,3.51,-76.71)@-1.83
+[705] pos Scorpions/Scorpion 1 (1925.17,1.22,-73.54)@2.97
+[705] pos Scorpions/Scorpion 2 (1922.63,1.22,-72.75)@-2.68
+[705] pos Scorpions/Scorpion 3 (1924.57,1.22,-70.95)@1.71
+[706] moveTo Scorpions/Mother Scorpion (1901.27,3.51,-81.42)
+[711] moveTo Scorpions/Scorpion 2 (1920.89,3.00,-71.29)
+[713] moveTo Scorpions/Scorpion 3 (1925.97,3.00,-69.32)
+[714] moveTo Scorpions/Mother Scorpion (1901.77,3.51,-82.53)
+[719] moveTo Scorpions/Scorpion 2 (1920.82,3.00,-69.87)
+[720] pos Scorpions/Mother Scorpion (1900.61,3.51,-78.59)@-1.88
+[720] pos Scorpions/Scorpion 1 (1925.17,1.22,-73.54)@2.97
+[720] pos Scorpions/Scorpion 2 (1920.88,1.22,-71.04)@-1.66
+[720] pos Scorpions/Scorpion 3 (1924.15,1.22,-70.20)@2.67
+[721] moveTo Scorpions/Scorpion 3 (1922.55,3.00,-73.86)
+[722] moveTo Scorpions/Mother Scorpion (1902.32,3.51,-83.61)
+[727] Scorpions/Scorpion 2.@State=sting
+[727] Scorpions/Scorpion 2.@StateAt=1012.12
+[727] moveTo Scorpions/Scorpion 2 (1920.82,1.22,-69.87)
+[729] Scorpions/Scorpion 3.@State=sting
+[729] Scorpions/Scorpion 3.@StateAt=1012.15
+[729] moveTo Scorpions/Scorpion 3 (1923.50,1.22,-71.89)
+[730] moveTo Scorpions/Mother Scorpion (1902.92,3.51,-84.67)
+[735] pos Scorpions/Mother Scorpion (1901.36,3.51,-80.72)@-1.97
+[735] pos Scorpions/Scorpion 1 (1925.17,1.22,-73.54)@2.97
+[735] pos Scorpions/Scorpion 2 (1920.82,1.22,-69.87)@-0.89
+[735] pos Scorpions/Scorpion 3 (1923.50,1.22,-71.89)@2.09
+[738] moveTo Scorpions/Mother Scorpion (1903.58,3.51,-85.69)
+[746] moveTo Scorpions/Mother Scorpion (1904.29,3.51,-86.68)
+[748] Scorpions/Scorpion 1.@State=roam
+[748] Scorpions/Scorpion 1.@StateAt=1012.47
+[750] pos Scorpions/Mother Scorpion (1902.29,3.51,-82.76)@-2.06
+[750] pos Scorpions/Scorpion 1 (1925.17,1.22,-73.54)@2.87
+[750] pos Scorpions/Scorpion 2 (1920.82,1.22,-69.87)@-0.65
+[750] pos Scorpions/Scorpion 3 (1923.50,1.22,-71.89)@1.53
+[754] moveTo Scorpions/Mother Scorpion (1905.05,3.51,-87.63)
+[755] moveTo Scorpions/Scorpion 1 (1923.21,3.00,-69.54)
+[762] moveTo Scorpions/Mother Scorpion (1905.87,3.51,-88.54)
+[763] DamageChain.hurtPlayer Players/Eve 12.00
+[763] moveTo Scorpions/Scorpion 1 (1921.08,3.00,-69.60)
+[765] DamageChain.hurtPlayer Players/Eve 12.00
+[765] pos Scorpions/Mother Scorpion (1903.41,3.51,-84.72)@-2.16
+[765] pos Scorpions/Scorpion 1 (1923.87,1.22,-71.47)@1.27
+[765] pos Scorpions/Scorpion 2 (1920.82,1.22,-69.87)@-0.65
+[765] pos Scorpions/Scorpion 3 (1923.50,1.22,-71.89)@1.53
+[770] moveTo Scorpions/Mother Scorpion (1906.74,3.51,-89.40)
+[771] moveTo Scorpions/Scorpion 1 (1919.02,3.00,-71.12)
+[778] moveTo Scorpions/Mother Scorpion (1894.29,1.75,-93.84)
+[779] moveTo Scorpions/Scorpion 1 (1918.39,3.00,-73.53)
+[780] pos Scorpions/Mother Scorpion (1904.27,3.51,-86.50)@-2.35
+[780] pos Scorpions/Scorpion 1 (1920.48,1.22,-71.09)@-0.25
+[780] pos Scorpions/Scorpion 2 (1920.82,1.22,-69.87)@-0.65
+[780] pos Scorpions/Scorpion 3 (1923.50,1.22,-71.89)@1.53
+[787] moveTo Scorpions/Scorpion 1 (1919.73,3.00,-75.66)
+[795] moveTo Scorpions/Scorpion 1 (1922.69,3.00,-75.14)
+[795] pos Scorpions/Mother Scorpion (1902.46,3.51,-87.83)@3.13
+[795] pos Scorpions/Scorpion 1 (1919.58,1.22,-74.40)@-1.82
+[795] pos Scorpions/Scorpion 2 (1920.82,1.22,-69.87)@-0.65
+[795] pos Scorpions/Scorpion 3 (1923.50,1.22,-71.89)@1.53
+[803] moveTo Scorpions/Scorpion 1 (1922.29,3.00,-71.56)
+[808] Scorpions/Scorpion 2.@State=roam
+[808] Scorpions/Scorpion 2.@StateAt=1013.47
+[810] Scorpions/Scorpion 3.@State=roam
+[810] Scorpions/Scorpion 3.@StateAt=1013.50
+[810] pos Scorpions/Mother Scorpion (1900.65,3.51,-89.16)@2.33
+[810] pos Scorpions/Scorpion 1 (1921.92,1.22,-73.16)@2.86
+[810] pos Scorpions/Scorpion 2 (1920.82,1.22,-69.87)@-0.54
+[810] pos Scorpions/Scorpion 3 (1923.50,1.22,-71.89)@1.53
+[811] Scorpions/Scorpion 1.@State=sting
+[811] Scorpions/Scorpion 1.@StateAt=1013.52
+[811] moveTo Scorpions/Scorpion 1 (1921.97,1.22,-72.91)
+[815] moveTo Scorpions/Scorpion 2 (1921.77,3.00,-71.85)
+[817] moveTo Scorpions/Scorpion 3 (1918.22,3.00,-76.34)
+[823] moveTo Scorpions/Scorpion 2 (1922.19,3.00,-73.24)
+[825] moveTo Scorpions/Scorpion 3 (1917.63,3.00,-76.36)
+[825] pos Scorpions/Mother Scorpion (1898.84,3.51,-90.49)@1.53
+[825] pos Scorpions/Scorpion 1 (1921.97,1.22,-72.91)@1.12
+[825] pos Scorpions/Scorpion 2 (1921.84,1.22,-72.15)@0.81
+[825] pos Scorpions/Scorpion 3 (1921.97,1.22,-73.18)@1.18
+[831] moveTo Scorpions/Scorpion 2 (1921.98,3.00,-74.82)
+[833] moveTo Scorpions/Scorpion 3 (1916.70,3.00,-75.88)
+[839] moveTo Scorpions/Scorpion 2 (1921.22,3.00,-76.18)
+[840] pos Scorpions/Mother Scorpion (1897.02,3.51,-91.83)@0.94
+[840] pos Scorpions/Scorpion 1 (1921.97,1.22,-72.91)@1.10
+[840] pos Scorpions/Scorpion 2 (1921.86,1.22,-75.04)@1.65
+[840] pos Scorpions/Scorpion 3 (1918.74,1.22,-75.03)@2.11
+[841] moveTo Scorpions/Scorpion 3 (1918.88,3.00,-71.79)
+[847] DamageChain.hurtPlayer Players/Eve 12.00
+[847] moveTo Scorpions/Scorpion 2 (1920.11,3.00,-77.20)
+[849] moveTo Scorpions/Scorpion 3 (1919.61,3.00,-77.48)
+[855] moveTo Scorpions/Scorpion 2 (1918.79,3.00,-77.83)
+[855] pos Scorpions/Mother Scorpion (1895.21,3.51,-93.16)@0.94
+[855] pos Scorpions/Scorpion 1 (1921.97,1.22,-72.91)@1.10
+[855] pos Scorpions/Scorpion 2 (1920.11,1.22,-77.19)@2.46
+[855] pos Scorpions/Scorpion 3 (1919.03,1.22,-74.61)@1.37
+[857] moveTo Scorpions/Scorpion 3 (1915.75,3.00,-76.50)
+[858] Scorpions/Mother Scorpion.@State=grab
+[858] Scorpions/Mother Scorpion.@StateAt=1014.30
+[858] moveTo Scorpions/Mother Scorpion (1894.85,3.51,-93.43)
+[863] moveTo Scorpions/Scorpion 2 (1917.37,3.00,-78.04)
+[865] moveTo Scorpions/Scorpion 3 (1918.86,3.00,-72.66)
+[870] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@0.94
+[870] pos Scorpions/Scorpion 1 (1921.97,1.22,-72.91)@1.10
+[870] pos Scorpions/Scorpion 2 (1917.37,1.22,-78.04)@-2.99
+[870] pos Scorpions/Scorpion 3 (1917.83,1.22,-74.75)@2.49
+[871] moveTo Scorpions/Scorpion 2 (1915.98,3.00,-77.77)
+[873] moveTo Scorpions/Scorpion 3 (1918.09,3.00,-78.36)
+[879] moveTo Scorpions/Scorpion 2 (1914.82,3.00,-76.94)
+[881] moveTo Scorpions/Scorpion 3 (1914.53,3.00,-76.35)
+[885] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@0.94
+[885] pos Scorpions/Scorpion 1 (1921.97,1.22,-72.91)@1.10
+[885] pos Scorpions/Scorpion 2 (1914.82,1.22,-76.94)@-2.05
+[885] pos Scorpions/Scorpion 3 (1917.13,1.22,-76.15)@1.96
+[887] moveTo Scorpions/Scorpion 2 (1914.27,3.00,-75.64)
+[889] Boulder/Chunk2#5.inWorld=false
+[889] Boulder/Chunk3#5.inWorld=false
+[889] Boulder/Core#5.inWorld=false
+[889] ScorpionBoulders/Boulder#5.inWorld=false
+[889] Scorpions/Mother Scorpion.@CarryFrom=(1886.54,1.75,-99.53)
+[889] Scorpions/Mother Scorpion.@CarrySeed=468979.00
+[889] Scorpions/Scorpion 3.@State=sting
+[889] Scorpions/Scorpion 3.@StateAt=1014.82
+[889] moveTo Scorpions/Scorpion 3 (1916.14,1.22,-76.23)
+[892] Scorpions/Scorpion 1.@State=roam
+[892] Scorpions/Scorpion 1.@StateAt=1014.87
+[895] Scorpions/Scorpion 2.@State=sting
+[895] Scorpions/Scorpion 2.@StateAt=1014.92
+[895] moveTo Scorpions/Scorpion 2 (1914.27,1.22,-75.64)
+[899] moveTo Scorpions/Scorpion 1 (1915.11,3.00,-73.93)
+[900] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@0.94
+[900] pos Scorpions/Scorpion 1 (1921.73,1.22,-72.95)@1.00
+[900] pos Scorpions/Scorpion 2 (1914.27,1.22,-75.64)@-1.29
+[900] pos Scorpions/Scorpion 3 (1916.14,1.22,-76.23)@-2.06
+[907] moveTo Scorpions/Scorpion 1 (1914.42,3.00,-74.46)
+[915] moveTo Scorpions/Scorpion 1 (1913.65,3.00,-75.26)
+[915] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@0.94
+[915] pos Scorpions/Scorpion 1 (1918.04,1.22,-73.65)@0.61
+[915] pos Scorpions/Scorpion 2 (1914.27,1.22,-75.64)@-1.02
+[915] pos Scorpions/Scorpion 3 (1916.14,1.22,-76.23)@-0.40
+[922] Scorpions/Mother Scorpion.@State=throw
+[922] Scorpions/Mother Scorpion.@StateAt=1015.37
+[923] moveTo Scorpions/Scorpion 1 (1912.94,3.00,-76.57)
+[925] DamageChain.hurtPlayer Players/Eve 12.00
+[930] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@1.52
+[930] pos Scorpions/Scorpion 1 (1914.73,1.22,-75.33)@-0.28
+[930] pos Scorpions/Scorpion 2 (1914.27,1.22,-75.64)@-0.99
+[930] pos Scorpions/Scorpion 3 (1916.14,1.22,-76.23)@-0.40
+[931] DamageChain.hurtPlayer Players/Eve 12.00
+[931] moveTo Scorpions/Scorpion 1 (1912.92,3.00,-78.55)
+[939] moveTo Scorpions/Scorpion 1 (1914.71,3.00,-80.29)
+[945] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@2.77
+[945] pos Scorpions/Scorpion 1 (1914.11,1.22,-78.66)@-1.83
+[945] pos Scorpions/Scorpion 2 (1914.27,1.22,-75.64)@-0.99
+[945] pos Scorpions/Scorpion 3 (1916.14,1.22,-76.23)@-0.40
+[947] moveTo Scorpions/Scorpion 1 (1917.48,3.00,-78.76)
+[955] Scorpions/Scorpion 1.@State=sting
+[955] Scorpions/Scorpion 1.@StateAt=1015.92
+[955] moveTo Scorpions/Scorpion 1 (1916.27,1.22,-78.90)
+[960] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@-2.85
+[960] pos Scorpions/Scorpion 1 (1916.27,1.22,-78.90)@2.55
+[960] pos Scorpions/Scorpion 2 (1914.27,1.22,-75.64)@-0.99
+[960] pos Scorpions/Scorpion 3 (1916.14,1.22,-76.23)@-0.40
+[963] Net.toAll NpcEvents {at=1016.05 flight=0.79 id=2.00 kind=boulderThrow landing=(1912.99,0.00,-79.16) model=Scorpions/Mother Scorpion origin=(1898.10,5.72,-82.73) radius=2.34 seed=468979.00 splashRadius=8.00 velocity=(18.84,20.42,4.52)}
+[963] Scorpions/Mother Scorpion.@CarryFrom=nil
+[963] Scorpions/Mother Scorpion.@CarrySeed=nil
+[970] Scorpions/Scorpion 3.@State=roam
+[970] Scorpions/Scorpion 3.@StateAt=1016.17
+[975] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@-2.85
+[975] pos Scorpions/Scorpion 1 (1916.27,1.22,-78.90)@1.73
+[975] pos Scorpions/Scorpion 2 (1914.27,1.22,-75.64)@-0.99
+[975] pos Scorpions/Scorpion 3 (1916.14,1.22,-76.23)@0.03
+[976] Scorpions/Scorpion 2.@State=roam
+[976] Scorpions/Scorpion 2.@StateAt=1016.27
+[977] moveTo Scorpions/Scorpion 3 (1912.95,3.00,-81.33)
+[983] moveTo Scorpions/Scorpion 2 (1915.46,3.00,-76.73)
+[985] moveTo Scorpions/Scorpion 3 (1911.94,3.00,-81.25)
+[986] Scorpions/Mother Scorpion.@State=roam
+[986] Scorpions/Mother Scorpion.@StateAt=1016.43
+[990] pos Scorpions/Mother Scorpion (1894.85,3.51,-93.43)@-2.69
+[990] pos Scorpions/Scorpion 1 (1916.27,1.22,-78.90)@1.72
+[990] pos Scorpions/Scorpion 2 (1915.46,1.22,-76.73)@0.39
+[990] pos Scorpions/Scorpion 3 (1914.22,1.22,-78.83)@1.31
+[991] DamageChain.hurtPlayer Players/Eve 12.00
+[991] moveTo Scorpions/Scorpion 2 (1915.93,3.00,-78.27)
+[993] moveTo Scorpions/Scorpion 3 (1910.28,3.00,-79.16)
+[994] moveTo Scorpions/Mother Scorpion (1891.76,3.51,-89.50)
+[999] moveTo Scorpions/Scorpion 2 (1915.66,3.00,-79.84)
+[1000] DamageChain.hurtPlayer Players/Eve 35.00
+[1000] Net.toAll NpcEvents {direct=true id=2.00 kind=boulderLand position=(1909.72,5.00,-79.94) splashRadius=8.00}
+[1001] moveTo Scorpions/Scorpion 3 (1915.33,3.00,-77.98)
+[1002] moveTo Scorpions/Mother Scorpion (1891.23,3.51,-88.40)
+[1005] pos Scorpions/Mother Scorpion (1893.85,3.51,-92.12)@-2.17
+[1005] pos Scorpions/Scorpion 1 (1916.27,1.22,-78.90)@1.72
+[1005] pos Scorpions/Scorpion 2 (1915.67,1.22,-79.75)@1.61
+[1005] pos Scorpions/Scorpion 3 (1912.65,1.22,-78.92)@2.91
+[1007] moveTo Scorpions/Scorpion 2 (1914.86,3.00,-81.17)
+[1009] moveTo Scorpions/Scorpion 3 (1911.59,3.00,-82.21)
+[1010] moveTo Scorpions/Mother Scorpion (1890.76,3.51,-87.27)
+[1015] moveTo Scorpions/Scorpion 2 (1913.71,3.00,-82.15)
+[1017] moveTo Scorpions/Scorpion 3 (1909.63,3.00,-78.59)
+[1018] moveTo Scorpions/Mother Scorpion (1890.36,3.51,-86.11)
+[1020] pos Scorpions/Mother Scorpion (1892.63,3.51,-90.22)@-2.07
+[1020] pos Scorpions/Scorpion 1 (1916.27,1.22,-78.90)@1.72
+[1020] pos Scorpions/Scorpion 2 (1913.91,1.22,-81.99)@2.37
+[1020] pos Scorpions/Scorpion 3 (1911.98,1.22,-79.96)@2.32
+[1023] moveTo Scorpions/Scorpion 2 (1912.38,3.00,-82.75)
+[1025] Scorpions/Scorpion 3.@State=sting
+[1025] Scorpions/Scorpion 3.@StateAt=1017.08
+[1025] moveTo Scorpions/Scorpion 3 (1910.90,1.22,-79.33)
+[1026] moveTo Scorpions/Mother Scorpion (1890.04,3.51,-84.92)
+[1031] moveTo Scorpions/Scorpion 2 (1910.96,3.00,-82.91)
+[1034] moveTo Scorpions/Mother Scorpion (1889.80,3.51,-83.72)
+[1035] pos Scorpions/Mother Scorpion (1891.62,3.51,-88.21)@-1.96
+[1035] pos Scorpions/Scorpion 1 (1916.27,1.22,-78.90)@1.72
+[1035] pos Scorpions/Scorpion 2 (1911.39,1.22,-82.86)@3.12
+[1035] pos Scorpions/Scorpion 3 (1910.90,1.22,-79.33)@-1.76
+[1036] Scorpions/Scorpion 1.@State=roam
+[1036] Scorpions/Scorpion 1.@StateAt=1017.27
+[1038] Boulder/Chunk2#5.Anchored=true
+[1038] Boulder/Chunk2#5.CFrame=(1913.05,1.75,-100.20)@-2.33
+[1038] Boulder/Chunk2#5.CanCollide=true
+[1038] Boulder/Chunk2#5.CanQuery=true
+[1038] Boulder/Chunk2#5.inWorld=true
+[1038] Boulder/Chunk3#5.Anchored=true
+[1038] Boulder/Chunk3#5.CFrame=(1913.06,1.75,-99.92)@0.43
+[1038] Boulder/Chunk3#5.CanCollide=true
+[1038] Boulder/Chunk3#5.CanQuery=true
+[1038] Boulder/Chunk3#5.inWorld=true
+[1038] Boulder/Core#5.Anchored=true
+[1038] Boulder/Core#5.CFrame=(1912.96,1.75,-100.38)@-1.62
+[1038] Boulder/Core#5.CanCollide=true
+[1038] Boulder/Core#5.CanQuery=true
+[1038] Boulder/Core#5.inWorld=true
+[1038] ScorpionBoulders/Boulder#5.@Look=ThrowRock
+[1038] ScorpionBoulders/Boulder#5.@RiseAt=1017.30
+[1038] ScorpionBoulders/Boulder#5.@Seed=178723.00
+[1038] ScorpionBoulders/Boulder#5.inWorld=true
+[1038] tag ScorpionBoulders/Boulder#5 ScorpionBoulder
+[1039] moveTo Scorpions/Scorpion 2 (1909.58,3.00,-82.58)
+[1042] moveTo Scorpions/Mother Scorpion (1889.63,3.51,-82.50)
+[1043] moveTo Scorpions/Scorpion 1 (1910.37,3.00,-77.82)
+[1047] Scorpions/Scorpion 2.@State=sting
+[1047] Scorpions/Scorpion 2.@StateAt=1017.45
+[1047] moveTo Scorpions/Scorpion 2 (1909.58,1.22,-82.58)
+[1050] moveTo Scorpions/Mother Scorpion (1889.56,3.51,-81.27)
+[1050] pos Scorpions/Mother Scorpion (1890.85,3.51,-86.10)@-1.84
+[1050] pos Scorpions/Scorpion 1 (1914.55,1.22,-78.59)@1.07
+[1050] pos Scorpions/Scorpion 2 (1909.58,1.22,-82.58)@-2.49
+[1050] pos Scorpions/Scorpion 3 (1910.90,1.22,-79.33)@-0.21
+[1051] moveTo Scorpions/Scorpion 1 (1909.38,3.00,-78.39)
+[1058] moveTo Scorpions/Mother Scorpion (1889.57,3.51,-80.04)
+[1059] moveTo Scorpions/Scorpion 1 (1908.28,3.00,-79.42)
+[1061] DamageChain.hurtPlayer Players/Eve 12.00
+[1065] pos Scorpions/Mother Scorpion (1890.33,3.51,-83.91)@-1.72
+[1065] pos Scorpions/Scorpion 1 (1910.84,1.22,-78.82)@0.26
+[1065] pos Scorpions/Scorpion 2 (1909.58,1.22,-82.58)@-2.60
+[1065] pos Scorpions/Scorpion 3 (1910.90,1.22,-79.33)@-0.21
+[1066] moveTo Scorpions/Mother Scorpion (1889.67,3.51,-78.81)
+[1067] moveTo Scorpions/Scorpion 1 (1907.50,3.00,-81.20)
+[1074] moveTo Scorpions/Mother Scorpion (1889.86,3.51,-77.58)
+[1075] moveTo Scorpions/Scorpion 1 (1908.01,3.00,-83.44)
+[1080] pos Scorpions/Mother Scorpion (1890.10,3.51,-81.68)@-1.58
+[1080] pos Scorpions/Scorpion 1 (1908.50,1.22,-81.39)@-1.18
+[1080] pos Scorpions/Scorpion 2 (1909.58,1.22,-82.58)@-2.63
+[1080] pos Scorpions/Scorpion 3 (1910.90,1.22,-79.33)@-0.21
+[1082] moveTo Scorpions/Mother Scorpion (1890.12,3.51,-76.38)
+[1083] DamageChain.hurtPlayer Players/Eve 12.00
+[1083] moveTo Scorpions/Scorpion 1 (1910.91,3.00,-84.04)
+[1090] moveTo Scorpions/Mother Scorpion (1890.35,3.51,-75.18)
+[1091] moveTo Scorpions/Scorpion 1 (1912.08,3.00,-80.40)
+[1095] pos Scorpions/Mother Scorpion (1890.13,3.51,-79.43)@-1.50
+[1095] pos Scorpions/Scorpion 1 (1910.53,1.22,-82.51)@-2.78
+[1095] pos Scorpions/Scorpion 2 (1909.58,1.22,-82.58)@-2.63
+[1095] pos Scorpions/Scorpion 3 (1910.90,1.22,-79.33)@-0.21
+[1098] moveTo Scorpions/Mother Scorpion (1890.65,3.51,-74.00)
+[1099] moveTo Scorpions/Scorpion 1 (1910.08,3.00,-78.19)
+[1106] Scorpions/Scorpion 3.@State=roam
+[1106] Scorpions/Scorpion 3.@StateAt=1018.43
+[1106] moveTo Scorpions/Mother Scorpion (1891.01,3.51,-72.84)
+[1107] moveTo Scorpions/Scorpion 1 (1907.67,3.00,-77.80)
+[1110] pos Scorpions/Mother Scorpion (1890.36,3.51,-77.19)@-1.40
+[1110] pos Scorpions/Scorpion 1 (1909.93,1.22,-79.36)@1.90
+[1110] pos Scorpions/Scorpion 2 (1909.58,1.22,-82.58)@-2.63
+[1110] pos Scorpions/Scorpion 3 (1910.90,1.22,-79.33)@0.11
+[1113] moveTo Scorpions/Scorpion 3 (1906.49,3.00,-82.37)
+[1114] moveTo Scorpions/Mother Scorpion (1891.43,3.51,-71.70)
+[1115] Scorpions/Scorpion 1.@State=sting
+[1115] Scorpions/Scorpion 1.@StateAt=1018.58
+[1115] moveTo Scorpions/Scorpion 1 (1908.91,1.22,-78.65)
+[1121] moveTo Scorpions/Scorpion 3 (1905.15,3.00,-80.18)
+[1122] moveTo Scorpions/Mother Scorpion (1884.18,3.51,-68.59)
+[1125] pos Scorpions/Mother Scorpion (1890.37,3.51,-75.10)@-1.31
+[1125] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@0.77
+[1125] pos Scorpions/Scorpion 2 (1909.58,1.22,-82.58)@-2.63
+[1125] pos Scorpions/Scorpion 3 (1908.25,1.22,-80.40)@1.71
+[1128] Scorpions/Scorpion 2.@State=roam
+[1128] Scorpions/Scorpion 2.@StateAt=1018.80
+[1129] moveTo Scorpions/Scorpion 3 (1907.33,3.00,-76.74)
+[1130] moveTo Scorpions/Mother Scorpion (1891.21,3.51,-69.74)
+[1135] moveTo Scorpions/Scorpion 2 (1907.55,3.00,-82.13)
+[1137] moveTo Scorpions/Scorpion 3 (1908.49,3.00,-81.77)
+[1138] moveTo Scorpions/Mother Scorpion (1884.22,3.51,-66.09)
+[1140] pos Scorpions/Mother Scorpion (1889.99,3.51,-73.17)@-1.24
+[1140] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.18
+[1140] pos Scorpions/Scorpion 2 (1908.36,1.22,-82.31)@2.72
+[1140] pos Scorpions/Scorpion 3 (1907.54,1.22,-79.04)@2.03
+[1143] moveTo Scorpions/Scorpion 2 (1906.08,3.00,-81.67)
+[1145] moveTo Scorpions/Scorpion 3 (1904.22,3.00,-77.89)
+[1146] moveTo Scorpions/Mother Scorpion (1891.14,3.51,-67.77)
+[1151] DamageChain.hurtPlayer Players/Eve 12.00
+[1151] moveTo Scorpions/Scorpion 2 (1904.78,3.00,-80.82)
+[1153] moveTo Scorpions/Scorpion 3 (1906.14,3.00,-75.75)
+[1154] moveTo Scorpions/Mother Scorpion (1891.82,3.51,-66.75)
+[1155] pos Scorpions/Mother Scorpion (1889.89,3.51,-71.20)@-1.16
+[1155] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.18
+[1155] pos Scorpions/Scorpion 2 (1905.24,1.22,-81.12)@-2.79
+[1155] pos Scorpions/Scorpion 3 (1906.24,1.22,-78.66)@-3.02
+[1159] moveTo Scorpions/Scorpion 2 (1903.80,3.00,-79.77)
+[1161] Scorpions/Scorpion 3.@State=sting
+[1161] Scorpions/Scorpion 3.@StateAt=1019.35
+[1161] moveTo Scorpions/Scorpion 3 (1906.19,1.22,-77.16)
+[1162] moveTo Scorpions/Mother Scorpion (1885.41,3.51,-62.18)
+[1167] moveTo Scorpions/Scorpion 2 (1903.08,3.00,-78.51)
+[1170] moveTo Scorpions/Mother Scorpion (1887.32,3.51,-73.62)
+[1170] pos Scorpions/Mother Scorpion (1889.69,3.51,-69.21)@-1.08
+[1170] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.18
+[1170] pos Scorpions/Scorpion 2 (1903.43,1.22,-79.12)@-2.15
+[1170] pos Scorpions/Scorpion 3 (1906.19,1.22,-77.16)@-0.88
+[1175] moveTo Scorpions/Scorpion 2 (1902.71,3.00,-77.14)
+[1178] moveTo Scorpions/Mother Scorpion (1879.78,3.51,-71.58)
+[1183] moveTo Scorpions/Scorpion 2 (1902.78,3.00,-75.72)
+[1185] pos Scorpions/Mother Scorpion (1888.08,3.51,-70.42)@-1.18
+[1185] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.18
+[1185] pos Scorpions/Scorpion 2 (1902.73,1.22,-76.64)@-1.41
+[1185] pos Scorpions/Scorpion 3 (1906.19,1.22,-77.16)@1.12
+[1186] Scorpions/Mother Scorpion.@State=grab
+[1186] Scorpions/Mother Scorpion.@StateAt=1019.77
+[1186] moveTo Scorpions/Mother Scorpion (1887.93,3.51,-70.44)
+[1191] moveTo Scorpions/Scorpion 2 (1903.44,3.00,-74.47)
+[1196] Scorpions/Scorpion 1.@State=roam
+[1196] Scorpions/Scorpion 1.@StateAt=1019.93
+[1197] DamageChain.hurtPlayer Players/Eve 12.00
+[1199] Scorpions/Scorpion 2.@State=sting
+[1199] Scorpions/Scorpion 2.@StateAt=1019.98
+[1199] moveTo Scorpions/Scorpion 2 (1903.44,1.22,-74.47)
+[1200] Scorpions/Scorpion 1.@StateAt=1020.00
+[1200] Scorpions/Scorpion 1.@Stunned=true
+[1200] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-2.36
+[1200] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.50
+[1200] pos Scorpions/Scorpion 2 (1903.44,1.22,-74.47)@-0.41
+[1200] pos Scorpions/Scorpion 3 (1906.19,1.22,-77.16)@1.12
+[1215] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-3.02
+[1215] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.50
+[1215] pos Scorpions/Scorpion 2 (1903.44,1.22,-74.47)@-0.17
+[1215] pos Scorpions/Scorpion 3 (1906.19,1.22,-77.16)@1.12
+[1217] Boulder/Chunk2#4.inWorld=false
+[1217] Boulder/Chunk3#4.inWorld=false
+[1217] Boulder/Core#4.inWorld=false
+[1217] ScorpionBoulders/Boulder#4.inWorld=false
+[1217] Scorpions/Mother Scorpion.@CarryFrom=(1883.80,1.75,-61.22)
+[1217] Scorpions/Mother Scorpion.@CarrySeed=384017.00
+[1230] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-3.02
+[1230] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.50
+[1230] pos Scorpions/Scorpion 2 (1903.44,1.22,-74.47)@-0.03
+[1230] pos Scorpions/Scorpion 3 (1906.19,1.22,-77.16)@1.12
+[1235] DamageChain.hurtPlayer Players/Eve 12.00
+[1242] Scorpions/Scorpion 3.@State=roam
+[1242] Scorpions/Scorpion 3.@StateAt=1020.70
+[1245] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-3.02
+[1245] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.50
+[1245] pos Scorpions/Scorpion 2 (1903.44,1.22,-74.47)@-0.03
+[1245] pos Scorpions/Scorpion 3 (1906.19,1.22,-77.16)@1.34
+[1249] moveTo Scorpions/Scorpion 3 (1899.27,3.00,-74.43)
+[1250] Scorpions/Mother Scorpion.@State=throw
+[1250] Scorpions/Mother Scorpion.@StateAt=1020.83
+[1257] moveTo Scorpions/Scorpion 3 (1898.95,3.00,-73.71)
+[1260] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-2.27
+[1260] pos Scorpions/Scorpion 1 (1908.91,1.22,-78.65)@1.50
+[1260] pos Scorpions/Scorpion 2 (1903.44,1.22,-74.47)@-0.03
+[1260] pos Scorpions/Scorpion 3 (1903.66,1.22,-76.09)@2.32
+[1265] moveTo Scorpions/Scorpion 3 (1898.79,3.00,-72.72)
+[1272] Scorpions/Scorpion 1.@Stunned=nil
+[1272] moveTo Scorpions/Scorpion 1 (1902.59,3.00,-71.22)
+[1273] moveTo Scorpions/Scorpion 3 (1899.81,3.00,-70.99)
+[1275] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.34
+[1275] pos Scorpions/Scorpion 1 (1908.42,1.22,-78.08)@1.82
+[1275] pos Scorpions/Scorpion 2 (1903.44,1.22,-74.47)@-0.03
+[1275] pos Scorpions/Scorpion 3 (1900.78,1.22,-73.85)@-3.06
+[1280] Scorpions/Scorpion 2.@State=roam
+[1280] Scorpions/Scorpion 2.@StateAt=1021.33
+[1280] moveTo Scorpions/Scorpion 1 (1902.07,3.00,-70.79)
+[1281] moveTo Scorpions/Scorpion 3 (1902.91,3.00,-74.92)
+[1287] moveTo Scorpions/Scorpion 2 (1901.95,3.00,-75.32)
+[1288] moveTo Scorpions/Scorpion 1 (1901.48,3.00,-70.35)
+[1289] moveTo Scorpions/Scorpion 3 (1897.44,3.00,-72.80)
+[1290] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.35
+[1290] pos Scorpions/Scorpion 1 (1905.96,1.22,-75.26)@1.98
+[1290] pos Scorpions/Scorpion 2 (1902.79,1.22,-74.84)@0.93
+[1290] pos Scorpions/Scorpion 3 (1901.50,1.22,-73.75)@-2.74
+[1291] DamageChain.hurtPlayer Players/Eve 35.00
+[1291] Net.toAll NpcEvents {at=1021.52 flight=0.75 id=3.00 kind=boulderThrow landing=(1898.94,0.00,-71.68) model=Scorpions/Mother Scorpion origin=(1898.84,5.72,-72.86) radius=2.34 seed=384017.00 splashRadius=8.00 velocity=(0.13,18.62,1.57)}
+[1291] Net.toAll NpcEvents {direct=true id=3.00 kind=boulderLand position=(1898.84,5.72,-72.86) splashRadius=8.00}
+[1291] Scorpions/Mother Scorpion.@CarryFrom=nil
+[1291] Scorpions/Mother Scorpion.@CarrySeed=nil
+[1295] moveTo Scorpions/Scorpion 2 (1900.30,3.00,-75.46)
+[1296] moveTo Scorpions/Scorpion 1 (1900.79,3.00,-69.89)
+[1297] moveTo Scorpions/Scorpion 3 (1898.82,3.00,-69.94)
+[1303] moveTo Scorpions/Scorpion 2 (1898.75,3.00,-75.00)
+[1304] Scorpions/Scorpion 1.@State=sting
+[1304] Scorpions/Scorpion 1.@StateAt=1021.73
+[1304] moveTo Scorpions/Scorpion 1 (1903.55,1.22,-72.72)
+[1305] moveTo Scorpions/Scorpion 3 (1901.71,3.00,-74.05)
+[1305] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.35
+[1305] pos Scorpions/Scorpion 1 (1903.55,1.22,-72.72)@1.68
+[1305] pos Scorpions/Scorpion 2 (1899.82,1.22,-75.32)@2.53
+[1305] pos Scorpions/Scorpion 3 (1899.25,1.22,-71.43)@-2.42
+[1311] moveTo Scorpions/Scorpion 2 (1897.46,3.00,-74.16)
+[1313] Scorpions/Scorpion 3.@State=sting
+[1313] Scorpions/Scorpion 3.@StateAt=1021.88
+[1313] moveTo Scorpions/Scorpion 3 (1900.62,1.22,-72.89)
+[1314] Scorpions/Mother Scorpion.@State=roam
+[1314] Scorpions/Mother Scorpion.@StateAt=1021.90
+[1319] moveTo Scorpions/Scorpion 2 (1896.47,3.00,-73.11)
+[1320] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.46
+[1320] pos Scorpions/Scorpion 1 (1903.55,1.22,-72.72)@1.80
+[1320] pos Scorpions/Scorpion 2 (1897.33,1.22,-74.01)@-2.64
+[1320] pos Scorpions/Scorpion 3 (1900.62,1.22,-72.89)@2.48
+[1322] Scorpions/Mother Scorpion.@State=sting
+[1322] Scorpions/Mother Scorpion.@StateAt=1022.03
+[1327] Scorpions/Scorpion 2.@State=sting
+[1327] Scorpions/Scorpion 2.@StateAt=1022.12
+[1327] moveTo Scorpions/Scorpion 2 (1896.47,1.22,-73.11)
+[1335] Boulder/Chunk2#5.Anchored=true
+[1335] Boulder/Chunk2#5.CFrame=(1923.97,1.75,-92.49)@0.22
+[1335] Boulder/Chunk2#5.CanCollide=true
+[1335] Boulder/Chunk2#5.CanQuery=true
+[1335] Boulder/Chunk2#5.inWorld=true
+[1335] Boulder/Chunk3#5.Anchored=true
+[1335] Boulder/Chunk3#5.CFrame=(1923.64,1.75,-92.37)@0.22
+[1335] Boulder/Chunk3#5.CanCollide=true
+[1335] Boulder/Chunk3#5.CanQuery=true
+[1335] Boulder/Chunk3#5.inWorld=true
+[1335] Boulder/Core#5.Anchored=true
+[1335] Boulder/Core#5.CFrame=(1923.74,1.75,-92.52)@1.70
+[1335] Boulder/Core#5.CanCollide=true
+[1335] Boulder/Core#5.CanQuery=true
+[1335] Boulder/Core#5.inWorld=true
+[1335] ScorpionBoulders/Boulder#5.@Look=ThrowRock
+[1335] ScorpionBoulders/Boulder#5.@RiseAt=1022.25
+[1335] ScorpionBoulders/Boulder#5.@Seed=472716.00
+[1335] ScorpionBoulders/Boulder#5.inWorld=true
+[1335] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.51
+[1335] pos Scorpions/Scorpion 1 (1903.55,1.22,-72.72)@1.83
+[1335] pos Scorpions/Scorpion 2 (1896.47,1.22,-73.11)@-2.45
+[1335] pos Scorpions/Scorpion 3 (1900.62,1.22,-72.89)@2.23
+[1335] tag ScorpionBoulders/Boulder#5 ScorpionBoulder
+[1340] DamageChain.hurtPlayer Players/Eve 12.00
+[1349] DamageChain.hurtPlayer Players/Eve 12.00
+[1350] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.58
+[1350] pos Scorpions/Scorpion 1 (1903.55,1.22,-72.72)@1.83
+[1350] pos Scorpions/Scorpion 2 (1896.47,1.22,-73.11)@-2.73
+[1350] pos Scorpions/Scorpion 3 (1900.62,1.22,-72.89)@2.23
+[1363] DamageChain.hurtPlayer Players/Eve 12.00
+[1365] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.60
+[1365] pos Scorpions/Scorpion 1 (1903.55,1.22,-72.72)@1.83
+[1365] pos Scorpions/Scorpion 2 (1896.47,1.22,-73.11)@-2.73
+[1365] pos Scorpions/Scorpion 3 (1900.62,1.22,-72.89)@2.23
+[1380] DamageChain.hurtPlayer Players/Eve 35.00
+[1380] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.60
+[1380] pos Scorpions/Scorpion 1 (1903.55,1.22,-72.72)@1.83
+[1380] pos Scorpions/Scorpion 2 (1896.47,1.22,-73.11)@-2.73
+[1380] pos Scorpions/Scorpion 3 (1900.62,1.22,-72.89)@2.23
+[1385] Scorpions/Scorpion 1.@State=roam
+[1385] Scorpions/Scorpion 1.@StateAt=1023.08
+[1392] moveTo Scorpions/Scorpion 1 (1896.85,3.00,-66.08)
+[1394] Scorpions/Scorpion 3.@State=roam
+[1394] Scorpions/Scorpion 3.@StateAt=1023.23
+[1395] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.60
+[1395] pos Scorpions/Scorpion 1 (1903.02,1.22,-72.19)@2.03
+[1395] pos Scorpions/Scorpion 2 (1896.47,1.22,-73.11)@-2.73
+[1395] pos Scorpions/Scorpion 3 (1900.62,1.22,-72.89)@2.23
+[1400] moveTo Scorpions/Scorpion 1 (1896.32,3.00,-65.67)
+[1401] moveTo Scorpions/Scorpion 3 (1892.35,3.00,-67.71)
+[1408] Scorpions/Scorpion 2.@State=roam
+[1408] Scorpions/Scorpion 2.@StateAt=1023.47
+[1408] moveTo Scorpions/Scorpion 1 (1895.72,3.00,-65.25)
+[1409] moveTo Scorpions/Scorpion 3 (1892.02,3.00,-67.23)
+[1410] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.60
+[1410] pos Scorpions/Scorpion 1 (1900.33,1.22,-69.57)@1.88
+[1410] pos Scorpions/Scorpion 2 (1896.47,1.22,-73.11)@-2.84
+[1410] pos Scorpions/Scorpion 3 (1898.72,1.22,-71.69)@2.33
+[1415] moveTo Scorpions/Scorpion 2 (1894.00,3.00,-70.43)
+[1416] moveTo Scorpions/Scorpion 1 (1895.00,3.00,-64.82)
+[1417] moveTo Scorpions/Scorpion 3 (1891.71,3.00,-66.69)
+[1423] moveTo Scorpions/Scorpion 2 (1893.29,3.00,-70.02)
+[1424] moveTo Scorpions/Scorpion 1 (1894.05,3.00,-64.43)
+[1425] moveTo Scorpions/Scorpion 3 (1891.48,3.00,-66.01)
+[1425] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.60
+[1425] pos Scorpions/Scorpion 1 (1897.54,1.22,-67.07)@1.56
+[1425] pos Scorpions/Scorpion 2 (1894.74,1.22,-71.31)@2.94
+[1425] pos Scorpions/Scorpion 3 (1895.64,1.22,-69.54)@2.51
+[1431] moveTo Scorpions/Scorpion 2 (1892.24,3.00,-69.37)
+[1432] moveTo Scorpions/Scorpion 1 (1892.71,3.00,-64.28)
+[1433] moveTo Scorpions/Scorpion 3 (1891.56,3.00,-65.00)
+[1439] moveTo Scorpions/Scorpion 2 (1891.13,3.00,-68.35)
+[1440] Hitboxes/Body#10.CanQuery=false
+[1440] Hitboxes/Body#11.CanQuery=false
+[1440] Hitboxes/Body#12.CanQuery=false
+[1440] Hitboxes/Body#9.CanQuery=false
+[1440] Hitboxes/Head#3.CanQuery=false
+[1440] Scorpions/Scorpion 1.@State=sting
+[1440] Scorpions/Scorpion 1.@StateAt=1024.00
+[1440] Scorpions/Scorpion 2.@Health=0.00
+[1440] Scorpions/Scorpion 2.@State=down
+[1440] Scorpions/Scorpion 2.@StateAt=1024.00
+[1440] moveTo Scorpions/Scorpion 1 (1894.36,1.22,-65.11)
+[1440] moveTo Scorpions/Scorpion 2 (1892.24,1.22,-69.37)
+[1440] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.60
+[1440] pos Scorpions/Scorpion 1 (1894.36,1.22,-65.11)@0.70
+[1440] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1440] pos Scorpions/Scorpion 3 (1893.04,1.22,-66.87)@-2.95
+[1440] test hits Scorpion 2 for 150
+[1441] moveTo Scorpions/Scorpion 3 (1895.29,3.00,-64.54)
+[1449] moveTo Scorpions/Scorpion 3 (1891.58,3.00,-68.71)
+[1452] Scorpions/Mother Scorpion.@State=roam
+[1452] Scorpions/Mother Scorpion.@StateAt=1024.20
+[1455] pos Scorpions/Mother Scorpion (1887.93,3.51,-70.44)@-1.71
+[1455] pos Scorpions/Scorpion 1 (1894.36,1.22,-65.11)@1.07
+[1455] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1455] pos Scorpions/Scorpion 3 (1893.42,1.22,-66.50)@2.58
+[1457] moveTo Scorpions/Scorpion 3 (1890.17,3.00,-64.38)
+[1458] moveTo Scorpions/Mother Scorpion (1878.74,3.51,-72.55)
+[1465] Scorpions/Scorpion 3.@State=sting
+[1465] Scorpions/Scorpion 3.@StateAt=1024.42
+[1465] moveTo Scorpions/Scorpion 3 (1891.58,1.22,-65.59)
+[1466] moveTo Scorpions/Mother Scorpion (1877.53,3.51,-72.64)
+[1470] pos Scorpions/Mother Scorpion (1886.17,3.51,-70.83)@-2.33
+[1470] pos Scorpions/Scorpion 1 (1894.36,1.22,-65.11)@1.24
+[1470] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1470] pos Scorpions/Scorpion 3 (1891.58,1.22,-65.59)@-2.15
+[1474] moveTo Scorpions/Mother Scorpion (1876.32,3.51,-72.73)
+[1476] DamageChain.hurtPlayer Players/Eve 12.00
+[1482] moveTo Scorpions/Mother Scorpion (1875.12,3.51,-72.82)
+[1485] pos Scorpions/Mother Scorpion (1883.96,3.51,-71.26)@-2.30
+[1485] pos Scorpions/Scorpion 1 (1894.36,1.22,-65.11)@1.24
+[1485] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1485] pos Scorpions/Scorpion 3 (1891.58,1.22,-65.59)@2.85
+[1490] moveTo Scorpions/Mother Scorpion (1873.91,3.51,-72.90)
+[1498] moveTo Scorpions/Mother Scorpion (1872.71,3.51,-72.98)
+[1500] pos Scorpions/Mother Scorpion (1881.74,3.51,-71.62)@-2.28
+[1500] pos Scorpions/Scorpion 1 (1894.36,1.22,-65.11)@1.24
+[1500] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1500] pos Scorpions/Scorpion 3 (1891.58,1.22,-65.59)@2.82
+[1501] DamageChain.hurtPlayer Players/Eve 12.00
+[1506] moveTo Scorpions/Mother Scorpion (1871.51,3.51,-73.05)
+[1514] moveTo Scorpions/Mother Scorpion (1870.31,3.51,-73.11)
+[1515] pos Scorpions/Mother Scorpion (1879.52,3.51,-71.94)@-2.26
+[1515] pos Scorpions/Scorpion 1 (1894.36,1.22,-65.11)@1.24
+[1515] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1515] pos Scorpions/Scorpion 3 (1891.58,1.22,-65.59)@2.82
+[1521] Scorpions/Scorpion 1.@State=roam
+[1521] Scorpions/Scorpion 1.@StateAt=1025.35
+[1522] moveTo Scorpions/Mother Scorpion (1878.75,1.75,-74.21)
+[1528] moveTo Scorpions/Scorpion 1 (1890.44,3.00,-60.33)
+[1530] Scorpions/Mother Scorpion.@State=grab
+[1530] Scorpions/Mother Scorpion.@StateAt=1025.50
+[1530] moveTo Scorpions/Mother Scorpion (1878.63,3.51,-73.26)
+[1530] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-1.82
+[1530] pos Scorpions/Scorpion 1 (1894.04,1.22,-64.73)@1.96
+[1530] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1530] pos Scorpions/Scorpion 3 (1891.58,1.22,-65.59)@2.82
+[1536] moveTo Scorpions/Scorpion 1 (1889.60,3.00,-59.84)
+[1544] moveTo Scorpions/Scorpion 1 (1888.44,3.00,-59.44)
+[1545] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-0.57
+[1545] pos Scorpions/Scorpion 1 (1891.53,1.22,-61.95)@1.52
+[1545] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1545] pos Scorpions/Scorpion 3 (1891.58,1.22,-65.59)@2.82
+[1546] Scorpions/Scorpion 3.@State=roam
+[1546] Scorpions/Scorpion 3.@StateAt=1025.77
+[1552] moveTo Scorpions/Scorpion 1 (1886.84,3.00,-59.46)
+[1553] moveTo Scorpions/Scorpion 3 (1885.47,3.00,-61.05)
+[1560] moveTo Scorpions/Scorpion 1 (1885.14,3.00,-60.76)
+[1560] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-0.13
+[1560] pos Scorpions/Scorpion 1 (1888.32,1.22,-60.08)@0.43
+[1560] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1560] pos Scorpions/Scorpion 3 (1890.17,1.22,-64.54)@2.46
+[1561] Boulder/Chunk2#3.inWorld=false
+[1561] Boulder/Chunk3#3.inWorld=false
+[1561] Boulder/Core#3.inWorld=false
+[1561] ScorpionBoulders/Boulder#3.inWorld=false
+[1561] Scorpions/Mother Scorpion.@CarryFrom=(1880.00,1.75,-83.74)
+[1561] Scorpions/Mother Scorpion.@CarrySeed=80527.00
+[1561] moveTo Scorpions/Scorpion 3 (1885.26,3.00,-60.55)
+[1568] moveTo Scorpions/Scorpion 1 (1886.23,3.00,-64.11)
+[1569] moveTo Scorpions/Scorpion 3 (1886.06,3.00,-60.03)
+[1575] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-0.13
+[1575] pos Scorpions/Scorpion 1 (1886.30,1.22,-62.25)@-1.17
+[1575] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1575] pos Scorpions/Scorpion 3 (1887.52,1.22,-61.94)@-2.89
+[1576] Scorpions/Scorpion 1.@State=sting
+[1576] Scorpions/Scorpion 1.@StateAt=1026.27
+[1576] moveTo Scorpions/Scorpion 1 (1886.29,1.22,-62.49)
+[1577] moveTo Scorpions/Scorpion 3 (1891.14,3.00,-62.67)
+[1585] moveTo Scorpions/Scorpion 3 (1887.88,3.00,-65.47)
+[1590] Scorpion 2/HumanoidRootPart.CFrame=(1892.24,1.22,-69.37)@-2.74
+[1590] Scorpion 2/HumanoidRootPart.CanCollide=false
+[1590] Scorpions/Scorpion 2.@State=gone
+[1590] Scorpions/Scorpion 2.@StateAt=1026.50
+[1590] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-0.13
+[1590] pos Scorpions/Scorpion 1 (1886.29,1.22,-62.49)@-1.41
+[1590] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1590] pos Scorpions/Scorpion 3 (1888.70,1.22,-63.26)@-1.50
+[1593] moveTo Scorpions/Scorpion 3 (1888.28,3.00,-60.27)
+[1594] Scorpions/Mother Scorpion.@State=throw
+[1594] Scorpions/Mother Scorpion.@StateAt=1026.57
+[1601] moveTo Scorpions/Scorpion 3 (1891.28,3.00,-65.10)
+[1605] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-0.96
+[1605] pos Scorpions/Scorpion 1 (1886.29,1.22,-62.49)@-1.30
+[1605] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1605] pos Scorpions/Scorpion 3 (1889.03,1.22,-62.70)@-1.18
+[1609] moveTo Scorpions/Scorpion 3 (1887.99,3.00,-66.34)
+[1612] DamageChain.hurtPlayer Players/Eve 12.00
+[1617] moveTo Scorpions/Scorpion 3 (1889.73,3.00,-61.31)
+[1620] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-2.21
+[1620] pos Scorpions/Scorpion 1 (1886.29,1.22,-62.49)@-1.30
+[1620] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1620] pos Scorpions/Scorpion 3 (1888.89,1.22,-64.43)@-1.29
+[1625] Scorpions/Scorpion 3.@State=sting
+[1625] Scorpions/Scorpion 3.@StateAt=1027.08
+[1625] moveTo Scorpions/Scorpion 3 (1889.22,1.22,-63.22)
+[1635] Net.toAll NpcEvents {at=1027.25 flight=0.75 id=4.00 kind=boulderThrow landing=(1890.68,0.00,-66.13) model=Scorpions/Mother Scorpion origin=(1887.35,5.72,-66.27) radius=2.34 seed=80527.00 splashRadius=8.00 velocity=(4.44,18.62,0.18)}
+[1635] Scorpions/Mother Scorpion.@CarryFrom=nil
+[1635] Scorpions/Mother Scorpion.@CarrySeed=nil
+[1635] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-2.25
+[1635] pos Scorpions/Scorpion 1 (1886.29,1.22,-62.49)@-1.30
+[1635] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1635] pos Scorpions/Scorpion 3 (1889.22,1.22,-63.22)@-0.39
+[1650] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-2.25
+[1650] pos Scorpions/Scorpion 1 (1886.29,1.22,-62.49)@-1.30
+[1650] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1650] pos Scorpions/Scorpion 3 (1889.22,1.22,-63.22)@-0.43
+[1657] Scorpions/Scorpion 1.@State=roam
+[1657] Scorpions/Scorpion 1.@StateAt=1027.62
+[1658] Scorpions/Mother Scorpion.@State=roam
+[1658] Scorpions/Mother Scorpion.@StateAt=1027.63
+[1661] DamageChain.hurtPlayer Players/Eve 12.00
+[1664] DamageChain.hurtPlayer Players/Eve 35.00
+[1664] Net.toAll NpcEvents {direct=true id=4.00 kind=boulderLand position=(1889.50,6.54,-66.18) splashRadius=8.00}
+[1664] moveTo Scorpions/Scorpion 1 (1888.92,3.00,-68.40)
+[1665] pos Scorpions/Mother Scorpion (1878.63,3.51,-73.26)@-2.10
+[1665] pos Scorpions/Scorpion 1 (1886.39,1.22,-62.72)@-0.87
+[1665] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1665] pos Scorpions/Scorpion 3 (1889.22,1.22,-63.22)@-0.43
+[1666] moveTo Scorpions/Mother Scorpion (1874.16,3.51,-81.57)
+[1672] moveTo Scorpions/Scorpion 1 (1889.53,3.00,-69.02)
+[1674] moveTo Scorpions/Mother Scorpion (1873.72,3.51,-82.69)
+[1680] Scorpions/Mother Scorpion.@Health=2200.00
+[1680] moveTo Scorpions/Scorpion 1 (1890.46,3.00,-69.67)
+[1680] pos Scorpions/Mother Scorpion (1877.65,3.51,-75.12)@-2.11
+[1680] pos Scorpions/Scorpion 1 (1888.02,1.22,-66.10)@-1.27
+[1680] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1680] pos Scorpions/Scorpion 3 (1889.22,1.22,-63.22)@-0.43
+[1680] test hits Mother Scorpion for 200
+[1682] moveTo Scorpions/Mother Scorpion (1873.28,3.51,-83.82)
+[1688] moveTo Scorpions/Scorpion 1 (1891.98,3.00,-70.07)
+[1690] moveTo Scorpions/Mother Scorpion (1872.85,3.51,-84.94)
+[1695] pos Scorpions/Mother Scorpion (1876.64,3.51,-77.13)@-2.14
+[1695] pos Scorpions/Scorpion 1 (1890.50,1.22,-68.86)@-2.30
+[1695] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1695] pos Scorpions/Scorpion 3 (1889.22,1.22,-63.22)@-0.43
+[1696] moveTo Scorpions/Scorpion 1 (1893.98,3.00,-69.24)
+[1698] moveTo Scorpions/Mother Scorpion (1879.15,3.51,-81.74)
+[1702] Boulder/Chunk2#5.Anchored=true
+[1702] Boulder/Chunk2#5.CFrame=(1888.34,1.75,-101.87)@2.42
+[1702] Boulder/Chunk2#5.CanCollide=true
+[1702] Boulder/Chunk2#5.CanQuery=true
+[1702] Boulder/Chunk2#5.inWorld=true
+[1702] Boulder/Chunk3#5.Anchored=true
+[1702] Boulder/Chunk3#5.CFrame=(1888.65,1.75,-102.09)@-1.99
+[1702] Boulder/Chunk3#5.CanCollide=true
+[1702] Boulder/Chunk3#5.CanQuery=true
+[1702] Boulder/Chunk3#5.inWorld=true
+[1702] Boulder/Core#5.Anchored=true
+[1702] Boulder/Core#5.CFrame=(1888.32,1.75,-101.93)@2.42
+[1702] Boulder/Core#5.CanCollide=true
+[1702] Boulder/Core#5.CanQuery=true
+[1702] Boulder/Core#5.inWorld=true
+[1702] ScorpionBoulders/Boulder#5.@Look=ThrowRock
+[1702] ScorpionBoulders/Boulder#5.@RiseAt=1028.37
+[1702] ScorpionBoulders/Boulder#5.@Seed=416105.00
+[1702] ScorpionBoulders/Boulder#5.inWorld=true
+[1702] tag ScorpionBoulders/Boulder#5 ScorpionBoulder
+[1704] moveTo Scorpions/Scorpion 1 (1894.14,3.00,-66.33)
+[1706] Scorpions/Scorpion 3.@State=roam
+[1706] Scorpions/Scorpion 3.@StateAt=1028.43
+[1706] moveTo Scorpions/Mother Scorpion (1879.98,3.51,-82.63)
+[1710] pos Scorpions/Mother Scorpion (1877.44,3.51,-79.04)@-2.20
+[1710] pos Scorpions/Scorpion 1 (1893.38,1.22,-67.82)@2.38
+[1710] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1710] pos Scorpions/Scorpion 3 (1889.22,1.22,-63.22)@-0.51
+[1712] moveTo Scorpions/Scorpion 1 (1890.54,3.00,-65.97)
+[1713] moveTo Scorpions/Scorpion 3 (1894.53,3.00,-69.86)
+[1714] moveTo Scorpions/Mother Scorpion (1880.85,3.51,-83.48)
+[1720] Scorpions/Scorpion 1.@State=sting
+[1720] Scorpions/Scorpion 1.@StateAt=1028.67
+[1720] moveTo Scorpions/Scorpion 1 (1891.79,1.22,-66.54)
+[1721] moveTo Scorpions/Scorpion 3 (1894.65,3.00,-70.38)
+[1722] moveTo Scorpions/Mother Scorpion (1881.75,3.51,-84.30)
+[1725] pos Scorpions/Mother Scorpion (1878.81,3.51,-80.82)@-2.28
+[1725] pos Scorpions/Scorpion 1 (1891.79,1.22,-66.54)@0.48
+[1725] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1725] pos Scorpions/Scorpion 3 (1891.07,1.22,-65.58)@-0.40
+[1729] moveTo Scorpions/Scorpion 3 (1894.65,3.00,-71.01)
+[1730] moveTo Scorpions/Mother Scorpion (1882.68,3.51,-85.07)
+[1737] moveTo Scorpions/Scorpion 3 (1894.22,3.00,-71.90)
+[1738] moveTo Scorpions/Mother Scorpion (1878.02,3.51,-91.47)
+[1740] pos Scorpions/Mother Scorpion (1880.04,3.51,-82.57)@-2.36
+[1740] pos Scorpions/Scorpion 1 (1891.79,1.22,-66.54)@-0.33
+[1740] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1740] pos Scorpions/Scorpion 3 (1893.02,1.22,-68.76)@0.10
+[1745] moveTo Scorpions/Scorpion 3 (1890.28,3.00,-70.65)
+[1746] moveTo Scorpions/Mother Scorpion (1883.43,3.51,-86.93)
+[1753] moveTo Scorpions/Scorpion 3 (1895.49,3.00,-68.49)
+[1754] moveTo Scorpions/Mother Scorpion (1884.44,3.51,-87.61)
+[1755] pos Scorpions/Mother Scorpion (1880.82,3.51,-84.38)@-2.41
+[1755] pos Scorpions/Scorpion 1 (1891.79,1.22,-66.54)@-0.34
+[1755] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1755] pos Scorpions/Scorpion 3 (1891.97,1.22,-70.16)@0.20
+[1756] DamageChain.hurtPlayer Players/Eve 12.00
+[1761] Scorpions/Scorpion 3.@State=sting
+[1761] Scorpions/Scorpion 3.@StateAt=1029.35
+[1761] moveTo Scorpions/Scorpion 3 (1893.32,1.22,-69.52)
+[1762] moveTo Scorpions/Mother Scorpion (1885.47,3.51,-88.25)
+[1770] moveTo Scorpions/Mother Scorpion (1886.53,3.51,-88.84)
+[1770] pos Scorpions/Mother Scorpion (1882.53,3.51,-85.84)@-2.49
+[1770] pos Scorpions/Scorpion 1 (1891.79,1.22,-66.54)@-0.34
+[1770] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1770] pos Scorpions/Scorpion 3 (1893.32,1.22,-69.52)@-0.24
+[1778] moveTo Scorpions/Mother Scorpion (1887.62,3.51,-89.38)
+[1785] pos Scorpions/Mother Scorpion (1884.36,3.51,-87.15)@-2.58
+[1785] pos Scorpions/Scorpion 1 (1891.79,1.22,-66.54)@-0.34
+[1785] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1785] pos Scorpions/Scorpion 3 (1893.32,1.22,-69.52)@-0.34
+[1786] moveTo Scorpions/Mother Scorpion (1888.73,3.51,-89.87)
+[1794] moveTo Scorpions/Mother Scorpion (1889.87,3.51,-90.30)
+[1797] DamageChain.hurtPlayer Players/Eve 12.00
+[1800] pos Scorpions/Mother Scorpion (1886.29,3.51,-88.30)@-2.66
+[1800] pos Scorpions/Scorpion 1 (1891.79,1.22,-66.54)@-0.34
+[1800] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1800] pos Scorpions/Scorpion 3 (1893.32,1.22,-69.52)@-0.34
+[1801] Scorpions/Scorpion 1.@State=roam
+[1801] Scorpions/Scorpion 1.@StateAt=1030.02
+[1802] moveTo Scorpions/Mother Scorpion (1887.45,3.51,-97.84)
+[1808] moveTo Scorpions/Scorpion 1 (1892.19,3.00,-73.86)
+[1810] moveTo Scorpions/Mother Scorpion (1891.17,3.51,-91.81)
+[1815] pos Scorpions/Mother Scorpion (1887.34,3.51,-89.97)@-2.72
+[1815] pos Scorpions/Scorpion 1 (1891.88,1.22,-68.29)@-0.56
+[1815] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1815] pos Scorpions/Scorpion 3 (1893.32,1.22,-69.52)@-0.34
+[1816] moveTo Scorpions/Scorpion 1 (1892.63,3.00,-74.59)
+[1818] moveTo Scorpions/Mother Scorpion (1892.35,3.51,-92.12)
+[1824] moveTo Scorpions/Scorpion 1 (1893.26,3.00,-75.42)
+[1826] moveTo Scorpions/Mother Scorpion (1893.54,3.51,-92.37)
+[1830] pos Scorpions/Mother Scorpion (1889.41,3.51,-90.84)@-2.80
+[1830] pos Scorpions/Scorpion 1 (1892.47,1.22,-71.98)@-1.01
+[1830] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1830] pos Scorpions/Scorpion 3 (1893.32,1.22,-69.52)@-0.34
+[1832] moveTo Scorpions/Scorpion 1 (1894.28,3.00,-76.29)
+[1834] moveTo Scorpions/Mother Scorpion (1894.74,3.51,-92.57)
+[1840] moveTo Scorpions/Scorpion 1 (1895.95,3.00,-76.86)
+[1842] Scorpions/Scorpion 3.@State=roam
+[1842] Scorpions/Scorpion 3.@StateAt=1030.70
+[1842] moveTo Scorpions/Mother Scorpion (1893.91,3.51,-100.43)
+[1845] pos Scorpions/Mother Scorpion (1891.25,3.51,-91.84)@-2.89
+[1845] pos Scorpions/Scorpion 1 (1894.28,1.22,-75.18)@-2.02
+[1845] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1845] pos Scorpions/Scorpion 3 (1893.32,1.22,-69.52)@-0.47
+[1848] Scorpions/Scorpion 1.@State=sting
+[1848] Scorpions/Scorpion 1.@StateAt=1030.80
+[1848] moveTo Scorpions/Scorpion 1 (1894.81,1.22,-75.72)
+[1849] moveTo Scorpions/Scorpion 3 (1898.27,3.00,-75.97)
+[1850] moveTo Scorpions/Mother Scorpion (1896.33,3.51,-93.75)
+[1857] moveTo Scorpions/Scorpion 3 (1898.36,3.00,-76.51)
+[1858] Scorpions/Mother Scorpion.@State=grab
+[1858] Scorpions/Mother Scorpion.@StateAt=1030.97
+[1858] moveTo Scorpions/Mother Scorpion (1892.64,3.51,-92.85)
+[1860] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@-3.11
+[1860] pos Scorpions/Scorpion 1 (1894.81,1.22,-75.72)@-2.12
+[1860] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1860] pos Scorpions/Scorpion 3 (1894.97,1.22,-71.72)@-0.38
+[1865] moveTo Scorpions/Scorpion 3 (1898.31,3.00,-77.17)
+[1873] moveTo Scorpions/Scorpion 3 (1897.57,3.00,-78.16)
+[1875] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@1.92
+[1875] pos Scorpions/Scorpion 1 (1894.81,1.22,-75.72)@-1.83
+[1875] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1875] pos Scorpions/Scorpion 3 (1896.82,1.22,-74.95)@0.22
+[1881] moveTo Scorpions/Scorpion 3 (1894.18,3.00,-74.72)
+[1884] DamageChain.hurtPlayer Players/Eve 12.00
+[1889] Boulder/Chunk2#5.inWorld=false
+[1889] Boulder/Chunk3#5.inWorld=false
+[1889] Boulder/Core#5.inWorld=false
+[1889] ScorpionBoulders/Boulder#5.inWorld=false
+[1889] Scorpions/Mother Scorpion.@CarryFrom=(1888.39,1.75,-101.88)
+[1889] Scorpions/Mother Scorpion.@CarrySeed=416105.00
+[1889] moveTo Scorpions/Scorpion 3 (1899.82,3.00,-76.07)
+[1890] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@1.51
+[1890] pos Scorpions/Scorpion 1 (1894.81,1.22,-75.72)@-1.83
+[1890] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1890] pos Scorpions/Scorpion 3 (1895.67,1.22,-75.46)@0.54
+[1897] moveTo Scorpions/Scorpion 3 (1898.08,3.00,-79.28)
+[1905] moveTo Scorpions/Scorpion 3 (1895.13,3.00,-75.29)
+[1905] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@1.51
+[1905] pos Scorpions/Scorpion 1 (1894.81,1.22,-75.72)@-1.83
+[1905] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1905] pos Scorpions/Scorpion 3 (1897.77,1.22,-77.68)@0.81
+[1913] Scorpions/Scorpion 3.@State=sting
+[1913] Scorpions/Scorpion 3.@StateAt=1031.88
+[1913] moveTo Scorpions/Scorpion 3 (1896.29,1.22,-76.34)
+[1920] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@1.51
+[1920] pos Scorpions/Scorpion 1 (1894.81,1.22,-75.72)@-1.83
+[1920] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1920] pos Scorpions/Scorpion 3 (1896.29,1.22,-76.34)@-0.57
+[1922] Scorpions/Mother Scorpion.@State=throw
+[1922] Scorpions/Mother Scorpion.@StateAt=1032.03
+[1929] Scorpions/Scorpion 1.@State=roam
+[1929] Scorpions/Scorpion 1.@StateAt=1032.15
+[1935] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@2.51
+[1935] pos Scorpions/Scorpion 1 (1894.81,1.22,-75.72)@-1.30
+[1935] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1935] pos Scorpions/Scorpion 3 (1896.29,1.22,-76.34)@-1.33
+[1936] moveTo Scorpions/Scorpion 1 (1901.48,3.00,-80.35)
+[1944] moveTo Scorpions/Scorpion 1 (1904.09,3.00,-80.42)
+[1950] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@-2.53
+[1950] pos Scorpions/Scorpion 1 (1897.81,1.22,-77.49)@-1.54
+[1950] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1950] pos Scorpions/Scorpion 3 (1896.29,1.22,-76.34)@-1.33
+[1952] moveTo Scorpions/Scorpion 1 (1906.55,3.00,-80.43)
+[1960] moveTo Scorpions/Scorpion 1 (1908.93,3.00,-80.42)
+[1963] Net.toAll NpcEvents {at=1032.72 flight=0.85 id=5.00 kind=boulderThrow landing=(1916.81,0.00,-77.60) model=Scorpions/Mother Scorpion origin=(1900.17,5.72,-84.58) radius=2.34 seed=416105.00 splashRadius=8.00 velocity=(19.56,23.07,8.20)}
+[1963] Scorpions/Mother Scorpion.@CarryFrom=nil
+[1963] Scorpions/Mother Scorpion.@CarrySeed=nil
+[1965] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@-2.40
+[1965] pos Scorpions/Scorpion 1 (1901.38,1.22,-78.62)@-1.68
+[1965] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1965] pos Scorpions/Scorpion 3 (1896.29,1.22,-76.34)@-1.33
+[1968] moveTo Scorpions/Scorpion 1 (1911.23,3.00,-80.41)
+[1976] moveTo Scorpions/Scorpion 1 (1913.50,3.00,-80.39)
+[1980] pos Scorpions/Mother Scorpion (1892.64,3.51,-92.85)@-2.40
+[1980] pos Scorpions/Scorpion 1 (1905.07,1.22,-79.27)@-1.75
+[1980] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1980] pos Scorpions/Scorpion 3 (1896.29,1.22,-76.34)@-1.33
+[1984] moveTo Scorpions/Scorpion 1 (1915.74,3.00,-80.38)
+[1986] Scorpions/Mother Scorpion.@State=roam
+[1986] Scorpions/Mother Scorpion.@StateAt=1033.10
+[1992] moveTo Scorpions/Scorpion 1 (1917.95,3.00,-80.37)
+[1994] Scorpions/Scorpion 3.@State=roam
+[1994] Scorpions/Scorpion 3.@StateAt=1033.23
+[1994] moveTo Scorpions/Mother Scorpion (1890.05,3.51,-88.57)
+[1995] pos Scorpions/Mother Scorpion (1892.56,3.51,-92.72)@-2.11
+[1995] pos Scorpions/Scorpion 1 (1908.80,1.22,-79.66)@-1.79
+[1995] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[1995] pos Scorpions/Scorpion 3 (1896.29,1.22,-76.34)@-1.33
+[2000] moveTo Scorpions/Scorpion 1 (1920.15,3.00,-80.36)
+[2001] moveTo Scorpions/Scorpion 3 (1922.32,3.00,-76.32)
+[2002] moveTo Scorpions/Mother Scorpion (1889.76,3.51,-87.36)
+[2008] Boulder/Chunk2#5.Anchored=true
+[2008] Boulder/Chunk2#5.CFrame=(1869.76,1.75,-80.49)@-1.48
+[2008] Boulder/Chunk2#5.CanCollide=true
+[2008] Boulder/Chunk2#5.CanQuery=true
+[2008] Boulder/Chunk2#5.inWorld=true
+[2008] Boulder/Chunk3#5.Anchored=true
+[2008] Boulder/Chunk3#5.CFrame=(1870.17,1.75,-80.61)@-0.47
+[2008] Boulder/Chunk3#5.CanCollide=true
+[2008] Boulder/Chunk3#5.CanQuery=true
+[2008] Boulder/Chunk3#5.inWorld=true
+[2008] Boulder/Core#5.Anchored=true
+[2008] Boulder/Core#5.CFrame=(1869.81,1.75,-80.39)@-0.46
+[2008] Boulder/Core#5.CanCollide=true
+[2008] Boulder/Core#5.CanQuery=true
+[2008] Boulder/Core#5.inWorld=true
+[2008] ScorpionBoulders/Boulder#5.@Look=ThrowRock
+[2008] ScorpionBoulders/Boulder#5.@RiseAt=1033.47
+[2008] ScorpionBoulders/Boulder#5.@Seed=446049.00
+[2008] ScorpionBoulders/Boulder#5.inWorld=true
+[2008] moveTo Scorpions/Scorpion 1 (1922.34,3.00,-80.36)
+[2008] tag ScorpionBoulders/Boulder#5 ScorpionBoulder
+[2009] moveTo Scorpions/Scorpion 3 (1924.48,3.00,-76.32)
+[2010] moveTo Scorpions/Mother Scorpion (1889.51,3.51,-86.15)
+[2010] pos Scorpions/Mother Scorpion (1891.48,3.51,-90.75)@-1.98
+[2010] pos Scorpions/Scorpion 1 (1912.54,1.22,-79.90)@-1.80
+[2010] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2010] pos Scorpions/Scorpion 3 (1898.54,1.22,-76.34)@-1.52
+[2015] DamageChain.hurtPlayer Players/Eve 12.00
+[2015] Net.toAll NpcEvents {direct=false id=5.00 kind=boulderLand position=(1916.81,0.00,-77.60) splashRadius=8.00}
+[2016] moveTo Scorpions/Scorpion 1 (1924.52,3.00,-80.36)
+[2017] moveTo Scorpions/Scorpion 3 (1926.65,3.00,-76.31)
+[2018] moveTo Scorpions/Mother Scorpion (1889.31,3.51,-84.94)
+[2024] moveTo Scorpions/Scorpion 1 (1926.69,3.00,-80.35)
+[2025] moveTo Scorpions/Scorpion 3 (1928.82,3.00,-76.31)
+[2025] pos Scorpions/Mother Scorpion (1890.65,3.51,-88.66)@-1.88
+[2025] pos Scorpions/Scorpion 1 (1916.29,1.22,-80.05)@-1.81
+[2025] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2025] pos Scorpions/Scorpion 3 (1902.29,1.22,-76.33)@-1.52
+[2026] moveTo Scorpions/Mother Scorpion (1896.80,3.51,-81.41)
+[2032] moveTo Scorpions/Scorpion 1 (1928.86,3.00,-80.35)
+[2033] moveTo Scorpions/Scorpion 3 (1930.98,3.00,-76.31)
+[2034] moveTo Scorpions/Mother Scorpion (1897.82,3.51,-80.71)
+[2040] moveTo Scorpions/Scorpion 1 (1931.03,3.00,-80.35)
+[2040] pos Scorpions/Mother Scorpion (1892.00,3.51,-86.95)@-1.81
+[2040] pos Scorpions/Scorpion 1 (1920.04,1.22,-80.15)@-1.81
+[2040] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2040] pos Scorpions/Scorpion 3 (1906.04,1.22,-76.33)@-1.52
+[2041] moveTo Scorpions/Scorpion 3 (1933.15,3.00,-76.31)
+[2042] moveTo Scorpions/Mother Scorpion (1898.84,3.51,-80.03)
+[2048] moveTo Scorpions/Scorpion 1 (1933.20,3.00,-80.35)
+[2049] moveTo Scorpions/Scorpion 3 (1935.31,3.00,-76.31)
+[2050] moveTo Scorpions/Mother Scorpion (1899.87,3.51,-79.36)
+[2055] pos Scorpions/Mother Scorpion (1893.59,3.51,-85.36)@-1.76
+[2055] pos Scorpions/Scorpion 1 (1923.79,1.22,-80.21)@-1.81
+[2055] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2055] pos Scorpions/Scorpion 3 (1909.79,1.22,-76.33)@-1.52
+[2056] moveTo Scorpions/Scorpion 1 (1935.36,3.00,-80.35)
+[2057] moveTo Scorpions/Scorpion 3 (1937.48,3.00,-76.31)
+[2058] moveTo Scorpions/Mother Scorpion (1900.90,3.51,-78.71)
+[2064] moveTo Scorpions/Scorpion 1 (1937.52,3.00,-80.35)
+[2065] moveTo Scorpions/Scorpion 3 (1939.65,3.00,-76.31)
+[2066] moveTo Scorpions/Mother Scorpion (1901.94,3.51,-78.07)
+[2070] pos Scorpions/Mother Scorpion (1895.26,3.51,-83.85)@-1.72
+[2070] pos Scorpions/Scorpion 1 (1927.54,1.22,-80.26)@-1.81
+[2070] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2070] pos Scorpions/Scorpion 3 (1913.54,1.22,-76.33)@-1.52
+[2072] moveTo Scorpions/Scorpion 1 (1939.69,3.00,-80.36)
+[2073] moveTo Scorpions/Scorpion 3 (1941.81,3.00,-76.31)
+[2074] moveTo Scorpions/Mother Scorpion (1902.98,3.51,-77.45)
+[2080] moveTo Scorpions/Scorpion 1 (1941.85,3.00,-80.36)
+[2081] moveTo Scorpions/Scorpion 3 (1943.98,3.00,-76.31)
+[2082] moveTo Scorpions/Mother Scorpion (1904.02,3.51,-76.83)
+[2085] pos Scorpions/Mother Scorpion (1896.99,3.51,-82.42)@-1.68
+[2085] pos Scorpions/Scorpion 1 (1931.29,1.22,-80.28)@-1.81
+[2085] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2085] pos Scorpions/Scorpion 3 (1917.29,1.22,-76.32)@-1.52
+[2088] moveTo Scorpions/Scorpion 1 (1944.01,3.00,-80.36)
+[2089] moveTo Scorpions/Scorpion 3 (1946.15,3.00,-76.31)
+[2090] moveTo Scorpions/Mother Scorpion (1905.07,3.51,-76.22)
+[2096] moveTo Scorpions/Scorpion 1 (1946.17,3.00,-80.36)
+[2097] moveTo Scorpions/Scorpion 3 (1948.31,3.00,-76.31)
+[2098] moveTo Scorpions/Mother Scorpion (1906.13,3.51,-75.63)
+[2100] pos Scorpions/Mother Scorpion (1898.77,3.51,-81.04)@-1.64
+[2100] pos Scorpions/Scorpion 1 (1935.04,1.22,-80.31)@-1.80
+[2100] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2100] pos Scorpions/Scorpion 3 (1921.04,1.22,-76.32)@-1.52
+[2104] moveTo Scorpions/Scorpion 1 (1948.33,3.00,-80.36)
+[2105] moveTo Scorpions/Scorpion 3 (1950.48,3.00,-76.31)
+[2106] moveTo Scorpions/Mother Scorpion (1907.18,3.51,-75.04)
+[2112] moveTo Scorpions/Scorpion 1 (1950.49,3.00,-80.36)
+[2113] moveTo Scorpions/Scorpion 3 (1952.64,3.00,-76.31)
+[2114] moveTo Scorpions/Mother Scorpion (1908.24,3.51,-74.47)
+[2115] pos Scorpions/Mother Scorpion (1900.60,3.51,-79.73)@-1.62
+[2115] pos Scorpions/Scorpion 1 (1938.79,1.22,-80.32)@-1.80
+[2115] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2115] pos Scorpions/Scorpion 3 (1924.79,1.22,-76.32)@-1.52
+[2120] moveTo Scorpions/Scorpion 1 (1952.65,3.00,-80.36)
+[2121] moveTo Scorpions/Scorpion 3 (1954.81,3.00,-76.31)
+[2122] moveTo Scorpions/Mother Scorpion (1909.31,3.51,-73.90)
+[2128] moveTo Scorpions/Scorpion 1 (1954.81,3.00,-80.37)
+[2129] moveTo Scorpions/Scorpion 3 (1956.98,3.00,-76.30)
+[2130] moveTo Scorpions/Mother Scorpion (1910.38,3.51,-73.34)
+[2130] pos Scorpions/Mother Scorpion (1902.46,3.51,-78.47)@-1.59
+[2130] pos Scorpions/Scorpion 1 (1942.54,1.22,-80.33)@-1.79
+[2130] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2130] pos Scorpions/Scorpion 3 (1928.54,1.22,-76.32)@-1.52
+[2136] moveTo Scorpions/Scorpion 1 (1956.97,3.00,-80.37)
+[2137] moveTo Scorpions/Scorpion 3 (1959.14,3.00,-76.30)
+[2138] moveTo Scorpions/Mother Scorpion (1911.45,3.51,-72.78)
+[2144] moveTo Scorpions/Scorpion 1 (1959.13,3.00,-80.37)
+[2145] moveTo Scorpions/Scorpion 3 (1961.31,3.00,-76.30)
+[2145] pos Scorpions/Mother Scorpion (1904.36,3.51,-77.26)@-1.57
+[2145] pos Scorpions/Scorpion 1 (1946.29,1.22,-80.34)@-1.79
+[2145] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2145] pos Scorpions/Scorpion 3 (1932.29,1.22,-76.32)@-1.52
+[2146] moveTo Scorpions/Mother Scorpion (1912.52,3.51,-72.24)
+[2152] moveTo Scorpions/Scorpion 1 (1961.29,3.00,-80.37)
+[2153] moveTo Scorpions/Scorpion 3 (1961.84,3.00,-76.33)
+[2154] moveTo Scorpions/Mother Scorpion (1913.60,3.51,-71.70)
+[2160] Scorpion 1/Humanoid.WalkSpeed=6.00
+[2160] moveTo Scorpions/Scorpion 1 (1872.65,0.00,-89.86)
+[2160] pos Scorpions/Mother Scorpion (1906.28,3.51,-76.08)@-1.55
+[2160] pos Scorpions/Scorpion 1 (1950.04,1.22,-80.35)@-1.78
+[2160] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2160] pos Scorpions/Scorpion 3 (1936.04,1.22,-76.32)@-1.52
+[2161] Scorpion 3/Humanoid.WalkSpeed=6.00
+[2161] moveTo Scorpions/Scorpion 3 (1919.88,0.00,-57.82)
+[2162] Mother Scorpion/Humanoid.WalkSpeed=4.00
+[2162] moveTo Scorpions/Mother Scorpion (1890.87,0.00,-85.09)
+[2175] pos Scorpions/Mother Scorpion (1905.79,3.51,-76.37)@-0.85
+[2175] pos Scorpions/Scorpion 1 (1948.55,1.22,-80.53)@2.90
+[2175] pos Scorpions/Scorpion 2 (1892.24,1.22,-69.37)@-2.74
+[2175] pos Scorpions/Scorpion 3 (1935.36,1.22,-75.27)@-3.02
+[2190] Hitboxes/Body#10.CanQuery=true
+[2190] Hitboxes/Body#11.CanQuery=true
+[2190] Hitboxes/Body#12.CanQuery=true
+[2190] Hitboxes/Body#9.CanQuery=true
+[2190] Hitboxes/Head#3.CanQuery=true
+[2190] Scorpion 2/Head.CFrame=(1900.25,4.10,-78.19)@1.85
+[2190] Scorpion 2/Humanoid.WalkSpeed=6.00
+[2190] Scorpion 2/HumanoidRootPart.CFrame=(1900.20,1.22,-78.27)@1.85
+[2190] Scorpion 2/HumanoidRootPart.CanCollide=true
+[2190] Scorpions/Scorpion 2.@Health=150.00
+[2190] Scorpions/Scorpion 2.@State=roam
+[2190] Scorpions/Scorpion 2.@StateAt=1036.50
+[2190] moveTo Scorpions/Scorpion 2 (1919.17,0.00,-77.98)
+[2190] pos Scorpions/Mother Scorpion (1904.92,3.51,-76.87)@-0.05
+[2190] pos Scorpions/Scorpion 1 (1947.06,1.22,-80.72)@1.45
+[2190] pos Scorpions/Scorpion 2 (1900.20,1.22,-78.27)@1.85
+[2190] pos Scorpions/Scorpion 3 (1934.37,1.22,-74.15)@2.42
+[2205] pos Scorpions/Mother Scorpion (1904.06,3.51,-77.38)@0.75
+[2205] pos Scorpions/Scorpion 1 (1945.57,1.22,-80.90)@1.45
+[2205] pos Scorpions/Scorpion 2 (1901.70,1.22,-78.24)@-2.84
+[2205] pos Scorpions/Scorpion 3 (1933.37,1.22,-73.03)@2.42
+[2220] pos Scorpions/Mother Scorpion (1903.20,3.51,-77.88)@1.04
+[2220] pos Scorpions/Scorpion 1 (1944.08,1.22,-81.08)@1.45
+[2220] pos Scorpions/Scorpion 2 (1903.20,1.22,-78.22)@-1.59
+[2220] pos Scorpions/Scorpion 3 (1932.37,1.22,-71.90)@2.42
+[2235] pos Scorpions/Mother Scorpion (1902.34,3.51,-78.39)@1.04
+[2235] pos Scorpions/Scorpion 1 (1942.59,1.22,-81.26)@1.45
+[2235] pos Scorpions/Scorpion 2 (1904.70,1.22,-78.20)@-1.59
+[2235] pos Scorpions/Scorpion 3 (1931.38,1.22,-70.78)@2.42
+[2250] pos Scorpions/Mother Scorpion (1901.47,3.51,-78.89)@1.04
+[2250] pos Scorpions/Scorpion 1 (1941.10,1.22,-81.45)@1.45
+[2250] pos Scorpions/Scorpion 2 (1906.20,1.22,-78.18)@-1.59
+[2250] pos Scorpions/Scorpion 3 (1930.38,1.22,-69.66)@2.42
+[2265] pos Scorpions/Mother Scorpion (1900.61,3.51,-79.40)@1.04
+[2265] pos Scorpions/Scorpion 1 (1939.62,1.22,-81.63)@1.45
+[2265] pos Scorpions/Scorpion 2 (1907.70,1.22,-78.15)@-1.59
+[2265] pos Scorpions/Scorpion 3 (1929.38,1.22,-68.54)@2.42
+[2280] pos Scorpions/Mother Scorpion (1899.75,3.51,-79.90)@1.04
+[2280] pos Scorpions/Scorpion 1 (1938.13,1.22,-81.81)@1.45
+[2280] pos Scorpions/Scorpion 2 (1909.20,1.22,-78.13)@-1.59
+[2280] pos Scorpions/Scorpion 3 (1928.39,1.22,-67.41)@2.42
+[2295] pos Scorpions/Mother Scorpion (1898.89,3.51,-80.41)@1.04
+[2295] pos Scorpions/Scorpion 1 (1936.64,1.22,-82.00)@1.45
+[2295] pos Scorpions/Scorpion 2 (1910.69,1.22,-78.11)@-1.59
+[2295] pos Scorpions/Scorpion 3 (1927.39,1.22,-66.29)@2.42
+[2310] pos Scorpions/Mother Scorpion (1898.02,3.51,-80.91)@1.04
+[2310] pos Scorpions/Scorpion 1 (1935.15,1.22,-82.18)@1.45
+[2310] pos Scorpions/Scorpion 2 (1912.19,1.22,-78.09)@-1.59
+[2310] pos Scorpions/Scorpion 3 (1926.40,1.22,-65.17)@2.42
+[2325] pos Scorpions/Mother Scorpion (1897.16,3.51,-81.41)@1.04
+[2325] pos Scorpions/Scorpion 1 (1933.66,1.22,-82.36)@1.45
+[2325] pos Scorpions/Scorpion 2 (1913.69,1.22,-78.06)@-1.59
+[2325] pos Scorpions/Scorpion 3 (1925.40,1.22,-64.05)@2.42
+[2340] pos Scorpions/Mother Scorpion (1896.30,3.51,-81.92)@1.04
+[2340] pos Scorpions/Scorpion 1 (1932.17,1.22,-82.55)@1.45
+[2340] pos Scorpions/Scorpion 2 (1915.19,1.22,-78.04)@-1.59
+[2340] pos Scorpions/Scorpion 3 (1924.41,1.22,-62.93)@2.42
+[2345] Boulder/Chunk2#6.Anchored=true
+[2345] Boulder/Chunk2#6.CFrame=(1888.73,1.75,-56.65)@-1.03
+[2345] Boulder/Chunk2#6.CanCollide=true
+[2345] Boulder/Chunk2#6.CanQuery=true
+[2345] Boulder/Chunk2#6.inWorld=true
+[2345] Boulder/Chunk3#6.Anchored=true
+[2345] Boulder/Chunk3#6.CFrame=(1888.66,1.75,-57.05)@-0.44
+[2345] Boulder/Chunk3#6.CanCollide=true
+[2345] Boulder/Chunk3#6.CanQuery=true
+[2345] Boulder/Chunk3#6.inWorld=true
+[2345] Boulder/Core#6.Anchored=true
+[2345] Boulder/Core#6.CFrame=(1888.93,1.75,-56.71)@-0.45
+[2345] Boulder/Core#6.CanCollide=true
+[2345] Boulder/Core#6.CanQuery=true
+[2345] Boulder/Core#6.inWorld=true
+[2345] ScorpionBoulders/Boulder#6.@Look=ThrowRock
+[2345] ScorpionBoulders/Boulder#6.@RiseAt=1039.08
+[2345] ScorpionBoulders/Boulder#6.@Seed=333141.00
+[2345] ScorpionBoulders/Boulder#6.inWorld=true
+[2345] tag ScorpionBoulders/Boulder#6 ScorpionBoulder
+[2355] pos Scorpions/Mother Scorpion (1895.43,3.51,-82.42)@1.04
+[2355] pos Scorpions/Scorpion 1 (1930.68,1.22,-82.73)@1.45
+[2355] pos Scorpions/Scorpion 2 (1916.69,1.22,-78.02)@-1.59
+[2355] pos Scorpions/Scorpion 3 (1923.41,1.22,-61.80)@2.42
+[2366] moveTo Scorpions/Scorpion 2 (1871.04,0.00,-84.69)
+[2370] pos Scorpions/Mother Scorpion (1894.57,3.51,-82.93)@1.04
+[2370] pos Scorpions/Scorpion 1 (1929.20,1.22,-82.91)@1.45
+[2370] pos Scorpions/Scorpion 2 (1917.40,1.22,-78.06)@-1.16
+[2370] pos Scorpions/Scorpion 3 (1922.42,1.22,-60.68)@2.42
+[2385] pos Scorpions/Mother Scorpion (1893.71,3.51,-83.43)@1.04
+[2385] pos Scorpions/Scorpion 1 (1927.71,1.22,-83.09)@1.45
+[2385] pos Scorpions/Scorpion 2 (1915.91,1.22,-78.27)@0.44
+[2385] pos Scorpions/Scorpion 3 (1921.42,1.22,-59.56)@2.42
+[2393] moveTo Scorpions/Scorpion 3 (1924.43,0.00,-77.94)
+[2400] pos Scorpions/Mother Scorpion (1892.84,3.51,-83.94)@1.04
+[2400] pos Scorpions/Scorpion 1 (1926.22,1.22,-83.28)@1.45
+[2400] pos Scorpions/Scorpion 2 (1914.43,1.22,-78.48)@1.43
+[2400] pos Scorpions/Scorpion 3 (1921.02,1.22,-59.65)@1.67
+[2410] moveTo Scorpions/Mother Scorpion (1873.98,0.00,-92.85)
+[2415] pos Scorpions/Mother Scorpion (1891.97,3.51,-84.42)@1.13
+[2415] pos Scorpions/Scorpion 1 (1924.73,1.22,-83.46)@1.45
+[2415] pos Scorpions/Scorpion 2 (1912.94,1.22,-78.70)@1.43
+[2415] pos Scorpions/Scorpion 3 (1921.29,1.22,-61.12)@0.07
+[2430] pos Scorpions/Mother Scorpion (1891.06,3.51,-84.84)@1.13
+[2430] pos Scorpions/Scorpion 1 (1923.24,1.22,-83.64)@1.45
+[2430] pos Scorpions/Scorpion 2 (1911.46,1.22,-78.91)@1.43
+[2430] pos Scorpions/Scorpion 3 (1921.57,1.22,-62.60)@-0.18
+[2445] pos Scorpions/Mother Scorpion (1890.16,3.51,-85.26)@1.13
+[2445] pos Scorpions/Scorpion 1 (1921.75,1.22,-83.83)@1.45
+[2445] pos Scorpions/Scorpion 2 (1909.97,1.22,-79.12)@1.43
+[2445] pos Scorpions/Scorpion 3 (1921.84,1.22,-64.07)@-0.18
+[2460] pos Scorpions/Mother Scorpion (1889.25,3.51,-85.69)@1.13
+[2460] pos Scorpions/Scorpion 1 (1920.26,1.22,-84.01)@1.45
+[2460] pos Scorpions/Scorpion 2 (1908.49,1.22,-79.33)@1.43
+[2460] pos Scorpions/Scorpion 3 (1922.12,1.22,-65.55)@-0.18
+[2475] pos Scorpions/Mother Scorpion (1888.35,3.51,-86.11)@1.13
+[2475] pos Scorpions/Scorpion 1 (1918.77,1.22,-84.19)@1.45
+[2475] pos Scorpions/Scorpion 2 (1907.00,1.22,-79.55)@1.43
+[2475] pos Scorpions/Scorpion 3 (1922.39,1.22,-67.02)@-0.18
+[2490] pos Scorpions/Mother Scorpion (1887.44,3.51,-86.54)@1.13
+[2490] pos Scorpions/Scorpion 1 (1917.29,1.22,-84.38)@1.45
+[2490] pos Scorpions/Scorpion 2 (1905.52,1.22,-79.76)@1.43
+[2490] pos Scorpions/Scorpion 3 (1922.67,1.22,-68.50)@-0.18
+[2505] pos Scorpions/Mother Scorpion (1886.54,3.51,-86.96)@1.13
+[2505] pos Scorpions/Scorpion 1 (1915.80,1.22,-84.56)@1.45
+[2505] pos Scorpions/Scorpion 2 (1904.03,1.22,-79.97)@1.43
+[2505] pos Scorpions/Scorpion 3 (1922.94,1.22,-69.97)@-0.18
+[2520] pos Scorpions/Mother Scorpion (1885.63,3.51,-87.39)@1.13
+[2520] pos Scorpions/Scorpion 1 (1914.31,1.22,-84.74)@1.45
+[2520] pos Scorpions/Scorpion 2 (1902.55,1.22,-80.18)@1.43
+[2520] pos Scorpions/Scorpion 3 (1923.22,1.22,-71.44)@-0.18
+[2535] pos Scorpions/Mother Scorpion (1884.73,3.51,-87.81)@1.13
+[2535] pos Scorpions/Scorpion 1 (1912.82,1.22,-84.92)@1.45
+[2535] pos Scorpions/Scorpion 2 (1901.06,1.22,-80.39)@1.43
+[2535] pos Scorpions/Scorpion 3 (1923.49,1.22,-72.92)@-0.18
+[2550] pos Scorpions/Mother Scorpion (1883.83,3.51,-88.24)@1.13
+[2550] pos Scorpions/Scorpion 1 (1911.33,1.22,-85.11)@1.45
+[2550] pos Scorpions/Scorpion 2 (1899.58,1.22,-80.61)@1.43
+[2550] pos Scorpions/Scorpion 3 (1923.77,1.22,-74.39)@-0.18
+[2565] pos Scorpions/Mother Scorpion (1882.92,3.51,-88.66)@1.13
+[2565] pos Scorpions/Scorpion 1 (1909.84,1.22,-85.29)@1.45
+[2565] pos Scorpions/Scorpion 2 (1898.09,1.22,-80.82)@1.43
+[2565] pos Scorpions/Scorpion 3 (1924.05,1.22,-75.87)@-0.18
+[2569] moveTo Scorpions/Scorpion 3 (1889.50,0.00,-75.32)
+[2580] pos Scorpions/Mother Scorpion (1882.01,3.51,-89.09)@1.13
+[2580] pos Scorpions/Scorpion 1 (1908.35,1.22,-85.47)@1.45
+[2580] pos Scorpions/Scorpion 2 (1896.61,1.22,-81.03)@1.43
+[2580] pos Scorpions/Scorpion 3 (1923.02,1.22,-76.23)@0.99
+[2595] pos Scorpions/Mother Scorpion (1881.11,3.51,-89.51)@1.13
+[2595] pos Scorpions/Scorpion 1 (1906.87,1.22,-85.66)@1.45
+[2595] pos Scorpions/Scorpion 2 (1895.12,1.22,-81.24)@1.43
+[2595] pos Scorpions/Scorpion 3 (1921.52,1.22,-76.19)@1.60
+[2610] pos Scorpions/Mother Scorpion (1880.20,3.51,-89.93)@1.13
+[2610] pos Scorpions/Scorpion 1 (1905.38,1.22,-85.84)@1.45
+[2610] pos Scorpions/Scorpion 2 (1893.64,1.22,-81.46)@1.43
+[2610] pos Scorpions/Scorpion 3 (1920.02,1.22,-76.15)@1.60
+[2625] pos Scorpions/Mother Scorpion (1879.30,3.51,-90.36)@1.13
+[2625] pos Scorpions/Scorpion 1 (1903.89,1.22,-86.02)@1.45
+[2625] pos Scorpions/Scorpion 2 (1892.15,1.22,-81.67)@1.43
+[2625] pos Scorpions/Scorpion 3 (1918.52,1.22,-76.11)@1.60
+[2640] pos Scorpions/Mother Scorpion (1878.39,3.51,-90.78)@1.13
+[2640] pos Scorpions/Scorpion 1 (1902.40,1.22,-86.20)@1.45
+[2640] pos Scorpions/Scorpion 2 (1890.67,1.22,-81.88)@1.43
+[2640] pos Scorpions/Scorpion 3 (1917.02,1.22,-76.07)@1.60
+[2642] Scorpions/Mother Scorpion.@Health=2400.00
+[2655] pos Scorpions/Mother Scorpion (1877.49,3.51,-91.21)@1.13
+[2655] pos Scorpions/Scorpion 1 (1900.91,1.22,-86.39)@1.45
+[2655] pos Scorpions/Scorpion 2 (1889.18,1.22,-82.09)@1.43
+[2655] pos Scorpions/Scorpion 3 (1915.52,1.22,-76.03)@1.60
+[2670] pos Scorpions/Mother Scorpion (1876.58,3.51,-91.63)@1.13
+[2670] pos Scorpions/Scorpion 1 (1899.42,1.22,-86.57)@1.45
+[2670] pos Scorpions/Scorpion 2 (1887.70,1.22,-82.31)@1.43
+[2670] pos Scorpions/Scorpion 3 (1914.02,1.22,-75.99)@1.60
+[2685] pos Scorpions/Mother Scorpion (1875.68,3.51,-92.06)@1.13
+[2685] pos Scorpions/Scorpion 1 (1897.93,1.22,-86.75)@1.45
+[2685] pos Scorpions/Scorpion 2 (1886.21,1.22,-82.52)@1.43
+[2685] pos Scorpions/Scorpion 3 (1912.52,1.22,-75.95)@1.60
+[2690] moveTo Scorpions/Mother Scorpion (1873.29,0.00,-90.40)
+[2700] pos Scorpions/Mother Scorpion (1874.87,3.51,-91.76)@1.67
+[2700] pos Scorpions/Scorpion 1 (1896.44,1.22,-86.94)@1.45
+[2700] pos Scorpions/Scorpion 2 (1884.73,1.22,-82.73)@1.43
+[2700] pos Scorpions/Scorpion 3 (1911.02,1.22,-75.90)@1.60
+[2706] moveTo Scorpions/Mother Scorpion (1899.14,0.00,-51.03)
+[2715] pos Scorpions/Mother Scorpion (1874.88,3.51,-90.99)@2.47
+[2715] pos Scorpions/Scorpion 1 (1894.96,1.22,-87.12)@1.45
+[2715] pos Scorpions/Scorpion 2 (1883.24,1.22,-82.94)@1.43
+[2715] pos Scorpions/Scorpion 3 (1909.52,1.22,-75.86)@1.60
+[2730] pos Scorpions/Mother Scorpion (1875.39,3.51,-90.13)@-3.02
+[2730] pos Scorpions/Scorpion 1 (1893.47,1.22,-87.30)@1.45
+[2730] pos Scorpions/Scorpion 2 (1881.76,1.22,-83.16)@1.43
+[2730] pos Scorpions/Scorpion 3 (1908.02,1.22,-75.82)@1.60
+[2745] pos Scorpions/Mother Scorpion (1875.91,3.51,-89.28)@-2.60
+[2745] pos Scorpions/Scorpion 1 (1891.98,1.22,-87.48)@1.45
+[2745] pos Scorpions/Scorpion 2 (1880.27,1.22,-83.37)@1.43
+[2745] pos Scorpions/Scorpion 3 (1906.52,1.22,-75.78)@1.60
+[2760] pos Scorpions/Mother Scorpion (1876.43,3.51,-88.42)@-2.60
+[2760] pos Scorpions/Scorpion 1 (1890.49,1.22,-87.67)@1.45
+[2760] pos Scorpions/Scorpion 2 (1878.79,1.22,-83.58)@1.43
+[2760] pos Scorpions/Scorpion 3 (1905.02,1.22,-75.74)@1.60
+[2775] pos Scorpions/Mother Scorpion (1876.95,3.51,-87.57)@-2.60
+[2775] pos Scorpions/Scorpion 1 (1889.00,1.22,-87.85)@1.45
+[2775] pos Scorpions/Scorpion 2 (1877.30,1.22,-83.79)@1.43
+[2775] pos Scorpions/Scorpion 3 (1903.52,1.22,-75.70)@1.60
+[2790] pos Scorpions/Mother Scorpion (1877.47,3.51,-86.72)@-2.60
+[2790] pos Scorpions/Scorpion 1 (1887.51,1.22,-88.03)@1.45
+[2790] pos Scorpions/Scorpion 2 (1875.82,1.22,-84.00)@1.43
+[2790] pos Scorpions/Scorpion 3 (1902.03,1.22,-75.66)@1.60
+[2805] pos Scorpions/Mother Scorpion (1877.99,3.51,-85.86)@-2.60
+[2805] pos Scorpions/Scorpion 1 (1886.02,1.22,-88.22)@1.45
+[2805] pos Scorpions/Scorpion 2 (1874.33,1.22,-84.22)@1.43
+[2805] pos Scorpions/Scorpion 3 (1900.53,1.22,-75.62)@1.60
+[2820] pos Scorpions/Mother Scorpion (1878.51,3.51,-85.01)@-2.60
+[2820] pos Scorpions/Scorpion 1 (1884.54,1.22,-88.40)@1.45
+[2820] pos Scorpions/Scorpion 2 (1872.85,1.22,-84.43)@1.43
+[2820] pos Scorpions/Scorpion 3 (1899.03,1.22,-75.58)@1.60
+[2822] moveTo Scorpions/Scorpion 2 (1902.97,0.00,-100.23)
+[2835] pos Scorpions/Mother Scorpion (1879.03,3.51,-84.15)@-2.60
+[2835] pos Scorpions/Scorpion 1 (1883.05,1.22,-88.58)@1.45
+[2835] pos Scorpions/Scorpion 2 (1873.80,1.22,-85.06)@0.04
+[2835] pos Scorpions/Scorpion 3 (1897.53,1.22,-75.54)@1.60
+[2850] pos Scorpions/Mother Scorpion (1879.55,3.51,-83.30)@-2.60
+[2850] pos Scorpions/Scorpion 1 (1881.56,1.22,-88.77)@1.45
+[2850] pos Scorpions/Scorpion 2 (1875.13,1.22,-85.75)@-1.09
+[2850] pos Scorpions/Scorpion 3 (1896.03,1.22,-75.50)@1.60
+[2865] pos Scorpions/Mother Scorpion (1880.07,3.51,-82.44)@-2.60
+[2865] pos Scorpions/Scorpion 1 (1880.07,1.22,-88.95)@1.45
+[2865] pos Scorpions/Scorpion 2 (1876.47,1.22,-86.44)@-1.09
+[2865] pos Scorpions/Scorpion 3 (1894.53,1.22,-75.46)@1.60
+[2880] pos Scorpions/Mother Scorpion (1880.58,3.51,-81.59)@-2.60
+[2880] pos Scorpions/Scorpion 1 (1878.58,1.22,-89.13)@1.45
+[2880] pos Scorpions/Scorpion 2 (1877.80,1.22,-87.13)@-1.09
+[2880] pos Scorpions/Scorpion 3 (1893.03,1.22,-75.41)@1.60
+[2895] pos Scorpions/Mother Scorpion (1881.10,3.51,-80.73)@-2.60
+[2895] pos Scorpions/Scorpion 1 (1877.09,1.22,-89.31)@1.45
+[2895] pos Scorpions/Scorpion 2 (1879.13,1.22,-87.83)@-1.09
+[2895] pos Scorpions/Scorpion 3 (1891.53,1.22,-75.37)@1.60
+[2897] moveTo Scorpions/Scorpion 3 (1886.10,0.00,-103.18)
+[2910] pos Scorpions/Mother Scorpion (1881.62,3.51,-79.88)@-2.60
+[2910] pos Scorpions/Scorpion 1 (1875.60,1.22,-89.50)@1.45
+[2910] pos Scorpions/Scorpion 2 (1880.46,1.22,-88.52)@-1.09
+[2910] pos Scorpions/Scorpion 3 (1891.09,1.22,-76.65)@0.21
+[2920] moveTo Scorpions/Scorpion 1 (1925.89,0.00,-73.09)
+[2925] pos Scorpions/Mother Scorpion (1882.14,3.51,-79.02)@-2.60
+[2925] pos Scorpions/Scorpion 1 (1875.09,1.22,-89.47)@1.98
+[2925] pos Scorpions/Scorpion 2 (1881.79,1.22,-89.21)@-1.09
+[2925] pos Scorpions/Scorpion 3 (1890.81,1.22,-78.12)@0.19
+[2940] pos Scorpions/Mother Scorpion (1882.66,3.51,-78.17)@-2.60
+[2940] pos Scorpions/Scorpion 1 (1876.52,1.22,-89.01)@-2.70
+[2940] pos Scorpions/Scorpion 2 (1883.12,1.22,-89.90)@-1.09
+[2940] pos Scorpions/Scorpion 3 (1890.54,1.22,-79.59)@0.19
+[2955] pos Scorpions/Mother Scorpion (1883.18,3.51,-77.31)@-2.60
+[2955] pos Scorpions/Scorpion 1 (1877.94,1.22,-88.54)@-1.88
+[2955] pos Scorpions/Scorpion 2 (1884.45,1.22,-90.59)@-1.09
+[2955] pos Scorpions/Scorpion 3 (1890.26,1.22,-81.07)@0.19
+[2970] pos Scorpions/Mother Scorpion (1883.70,3.51,-76.46)@-2.60
+[2970] pos Scorpions/Scorpion 1 (1879.37,1.22,-88.08)@-1.88
+[2970] pos Scorpions/Scorpion 2 (1885.78,1.22,-91.29)@-1.09
+[2970] pos Scorpions/Scorpion 3 (1889.98,1.22,-82.54)@0.19
+[2985] pos Scorpions/Mother Scorpion (1884.22,3.51,-75.60)@-2.60
+[2985] pos Scorpions/Scorpion 1 (1880.80,1.22,-87.62)@-1.88
+[2985] pos Scorpions/Scorpion 2 (1887.11,1.22,-91.98)@-1.09
+[2985] pos Scorpions/Scorpion 3 (1889.71,1.22,-84.02)@0.19
+[3000] pos Scorpions/Mother Scorpion (1884.74,3.51,-74.75)@-2.60
+[3000] pos Scorpions/Scorpion 1 (1882.23,1.22,-87.16)@-1.88
+[3000] pos Scorpions/Scorpion 2 (1888.45,1.22,-92.67)@-1.09
+[3000] pos Scorpions/Scorpion 3 (1889.43,1.22,-85.49)@0.19
+[3015] pos Scorpions/Mother Scorpion (1885.26,3.51,-73.89)@-2.60
+[3015] pos Scorpions/Scorpion 1 (1883.66,1.22,-86.70)@-1.88
+[3015] pos Scorpions/Scorpion 2 (1889.78,1.22,-93.36)@-1.09
+[3015] pos Scorpions/Scorpion 3 (1889.15,1.22,-86.97)@0.19
+[3030] pos Scorpions/Mother Scorpion (1885.78,3.51,-73.04)@-2.60
+[3030] pos Scorpions/Scorpion 1 (1885.08,1.22,-86.24)@-1.88
+[3030] pos Scorpions/Scorpion 2 (1891.11,1.22,-94.06)@-1.09
+[3030] pos Scorpions/Scorpion 3 (1888.88,1.22,-88.44)@0.19
+[3045] pos Scorpions/Mother Scorpion (1886.30,3.51,-72.18)@-2.60
+[3045] pos Scorpions/Scorpion 1 (1886.51,1.22,-85.78)@-1.88
+[3045] pos Scorpions/Scorpion 2 (1892.44,1.22,-94.75)@-1.09
+[3045] pos Scorpions/Scorpion 3 (1888.60,1.22,-89.91)@0.19
+[3060] pos Scorpions/Mother Scorpion (1886.81,3.51,-71.33)@-2.60
+[3060] pos Scorpions/Scorpion 1 (1887.94,1.22,-85.32)@-1.88
+[3060] pos Scorpions/Scorpion 2 (1893.77,1.22,-95.44)@-1.09
+[3060] pos Scorpions/Scorpion 3 (1888.32,1.22,-91.39)@0.19
+[3075] pos Scorpions/Mother Scorpion (1887.33,3.51,-70.47)@-2.60
+[3075] pos Scorpions/Scorpion 1 (1889.37,1.22,-84.86)@-1.88
+[3075] pos Scorpions/Scorpion 2 (1895.10,1.22,-96.13)@-1.09
+[3075] pos Scorpions/Scorpion 3 (1888.05,1.22,-92.86)@0.19
+[3090] pos Scorpions/Mother Scorpion (1887.85,3.51,-69.62)@-2.60
+[3090] pos Scorpions/Scorpion 1 (1890.80,1.22,-84.40)@-1.88
+[3090] pos Scorpions/Scorpion 2 (1896.43,1.22,-96.82)@-1.09
+[3090] pos Scorpions/Scorpion 3 (1887.77,1.22,-94.34)@0.19
+[3105] pos Scorpions/Mother Scorpion (1888.37,3.51,-68.77)@-2.60
+[3105] pos Scorpions/Scorpion 1 (1892.23,1.22,-83.94)@-1.88
+[3105] pos Scorpions/Scorpion 2 (1897.76,1.22,-97.52)@-1.09
+[3105] pos Scorpions/Scorpion 3 (1887.49,1.22,-95.81)@0.19
+[3120] pos Scorpions/Mother Scorpion (1888.89,3.51,-67.91)@-2.60
+[3120] pos Scorpions/Scorpion 1 (1893.65,1.22,-83.48)@-1.88
+[3120] pos Scorpions/Scorpion 2 (1899.10,1.22,-98.21)@-1.09
+[3120] pos Scorpions/Scorpion 3 (1887.21,1.22,-97.28)@0.19
+[3135] pos Scorpions/Mother Scorpion (1889.41,3.51,-67.06)@-2.60
+[3135] pos Scorpions/Scorpion 1 (1895.08,1.22,-83.02)@-1.88
+[3135] pos Scorpions/Scorpion 2 (1900.43,1.22,-98.90)@-1.09
+[3135] pos Scorpions/Scorpion 3 (1886.94,1.22,-98.76)@0.19
+[3150] moveTo Scorpions/Scorpion 2 (1893.88,0.00,-77.08)
+[3150] pos Scorpions/Mother Scorpion (1889.93,3.51,-66.20)@-2.60
+[3150] pos Scorpions/Scorpion 1 (1896.51,1.22,-82.56)@-1.88
+[3150] pos Scorpions/Scorpion 2 (1901.76,1.22,-99.59)@-1.09
+[3150] pos Scorpions/Scorpion 3 (1886.66,1.22,-100.23)@0.19
+[3161] moveTo Scorpions/Scorpion 3 (1915.89,0.00,-68.65)
+[3165] pos Scorpions/Mother Scorpion (1890.45,3.51,-65.35)@-2.60
+[3165] pos Scorpions/Scorpion 1 (1897.94,1.22,-82.10)@-1.88
+[3165] pos Scorpions/Scorpion 2 (1901.26,1.22,-98.18)@-2.69
+[3165] pos Scorpions/Scorpion 3 (1886.72,1.22,-101.02)@-0.24
+[3180] pos Scorpions/Mother Scorpion (1890.97,3.51,-64.49)@-2.60
+[3180] pos Scorpions/Scorpion 1 (1899.37,1.22,-81.64)@-1.88
+[3180] pos Scorpions/Scorpion 2 (1900.77,1.22,-96.76)@2.81
+[3180] pos Scorpions/Scorpion 3 (1887.73,1.22,-99.90)@-1.84
+[3195] pos Scorpions/Mother Scorpion (1891.49,3.51,-63.64)@-2.60
+[3195] pos Scorpions/Scorpion 1 (1900.80,1.22,-81.18)@-1.88
+[3195] pos Scorpions/Scorpion 2 (1900.27,1.22,-95.35)@2.81
+[3195] pos Scorpions/Scorpion 3 (1888.73,1.22,-98.79)@-2.41
+[3210] pos Scorpions/Mother Scorpion (1892.01,3.51,-62.78)@-2.60
+[3210] pos Scorpions/Scorpion 1 (1902.22,1.22,-80.72)@-1.88
+[3210] pos Scorpions/Scorpion 2 (1899.77,1.22,-93.93)@2.81
+[3210] pos Scorpions/Scorpion 3 (1889.73,1.22,-97.67)@-2.41
+[3225] pos Scorpions/Mother Scorpion (1892.52,3.51,-61.93)@-2.60
+[3225] pos Scorpions/Scorpion 1 (1903.65,1.22,-80.26)@-1.88
+[3225] pos Scorpions/Scorpion 2 (1899.28,1.22,-92.51)@2.81
+[3225] pos Scorpions/Scorpion 3 (1890.74,1.22,-96.56)@-2.41
+[3240] pos Scorpions/Mother Scorpion (1893.04,3.51,-61.07)@-2.60
+[3240] pos Scorpions/Scorpion 1 (1905.08,1.22,-79.80)@-1.88
+[3240] pos Scorpions/Scorpion 2 (1898.78,1.22,-91.10)@2.81
+[3240] pos Scorpions/Scorpion 3 (1891.74,1.22,-95.45)@-2.41
+[3255] pos Scorpions/Mother Scorpion (1893.56,3.51,-60.22)@-2.60
+[3255] pos Scorpions/Scorpion 1 (1906.51,1.22,-79.34)@-1.88
+[3255] pos Scorpions/Scorpion 2 (1898.29,1.22,-89.68)@2.81
+[3255] pos Scorpions/Scorpion 3 (1892.74,1.22,-94.33)@-2.41
+[3270] pos Scorpions/Mother Scorpion (1894.08,3.51,-59.36)@-2.60
+[3270] pos Scorpions/Scorpion 1 (1907.94,1.22,-78.88)@-1.88
+[3270] pos Scorpions/Scorpion 2 (1897.79,1.22,-88.27)@2.81
+[3270] pos Scorpions/Scorpion 3 (1893.75,1.22,-93.22)@-2.41
+[3285] pos Scorpions/Mother Scorpion (1894.60,3.51,-58.51)@-2.60
+[3285] pos Scorpions/Scorpion 1 (1909.36,1.22,-78.42)@-1.88
+[3285] pos Scorpions/Scorpion 2 (1897.30,1.22,-86.85)@2.81
+[3285] pos Scorpions/Scorpion 3 (1894.75,1.22,-92.10)@-2.41
+[3300] pos Scorpions/Mother Scorpion (1895.12,3.51,-57.65)@-2.60
+[3300] pos Scorpions/Scorpion 1 (1910.79,1.22,-77.96)@-1.88
+[3300] pos Scorpions/Scorpion 2 (1896.80,1.22,-85.44)@2.81
+[3300] pos Scorpions/Scorpion 3 (1895.75,1.22,-90.99)@-2.41
+[3315] pos Scorpions/Mother Scorpion (1895.64,3.51,-56.80)@-2.60
+[3315] pos Scorpions/Scorpion 1 (1912.22,1.22,-77.50)@-1.88
+[3315] pos Scorpions/Scorpion 2 (1896.31,1.22,-84.02)@2.81
+[3315] pos Scorpions/Scorpion 3 (1896.76,1.22,-89.87)@-2.41
+[3330] pos Scorpions/Mother Scorpion (1896.16,3.51,-55.94)@-2.60
+[3330] pos Scorpions/Scorpion 1 (1913.65,1.22,-77.04)@-1.88
+[3330] pos Scorpions/Scorpion 2 (1895.81,1.22,-82.60)@2.81
+[3330] pos Scorpions/Scorpion 3 (1897.76,1.22,-88.76)@-2.41
+[3336] Scorpion 1/Humanoid.WalkSpeed=15.00
+[3336] moveTo Scorpions/Scorpion 1 (1961.79,3.00,-80.43)
+[3344] moveTo Scorpions/Scorpion 1 (1959.37,3.00,-80.43)
+[3345] pos Scorpions/Mother Scorpion (1896.68,3.51,-55.09)@-2.60
+[3345] pos Scorpions/Scorpion 1 (1916.46,1.22,-77.02)@-1.56
+[3345] pos Scorpions/Scorpion 2 (1895.32,1.22,-81.19)@2.81
+[3345] pos Scorpions/Scorpion 3 (1898.76,1.22,-87.65)@-2.41
+[3352] moveTo Scorpions/Scorpion 1 (1956.93,3.00,-80.43)
+[3353] Scorpion 3/Humanoid.WalkSpeed=15.00
+[3353] moveTo Scorpions/Scorpion 3 (1958.85,3.00,-75.80)
+[3360] moveTo Scorpions/Scorpion 1 (1954.50,3.00,-80.43)
+[3360] pos Scorpions/Mother Scorpion (1897.20,3.51,-54.24)@-2.60
+[3360] pos Scorpions/Scorpion 1 (1920.20,1.22,-77.33)@-1.56
+[3360] pos Scorpions/Scorpion 2 (1894.82,1.22,-79.77)@2.81
+[3360] pos Scorpions/Scorpion 3 (1901.02,1.22,-86.73)@-1.74
+[3361] moveTo Scorpions/Scorpion 3 (1956.39,3.00,-75.79)
+[3366] Scorpion 2/Humanoid.WalkSpeed=15.00
+[3366] moveTo Scorpions/Scorpion 2 (1950.19,3.00,-76.25)
+[3368] moveTo Scorpions/Scorpion 1 (1952.06,3.00,-80.43)
+[3369] moveTo Scorpions/Scorpion 3 (1953.93,3.00,-75.77)
+[3370] Scorpions/Mother Scorpion.@State=grab
+[3370] Scorpions/Mother Scorpion.@StateAt=1056.17
+[3370] moveTo Scorpions/Mother Scorpion (1897.54,3.51,-53.67)
+[3374] moveTo Scorpions/Scorpion 2 (1947.75,3.00,-76.25)
+[3375] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@-3.01
+[3375] pos Scorpions/Scorpion 1 (1923.94,1.22,-77.68)@-1.57
+[3375] pos Scorpions/Scorpion 2 (1896.87,1.22,-79.09)@-2.52
+[3375] pos Scorpions/Scorpion 3 (1904.70,1.22,-85.99)@-1.75
+[3376] moveTo Scorpions/Scorpion 1 (1949.64,3.00,-80.43)
+[3377] moveTo Scorpions/Scorpion 3 (1951.48,3.00,-75.75)
+[3382] moveTo Scorpions/Scorpion 2 (1945.30,3.00,-76.25)
+[3384] moveTo Scorpions/Scorpion 1 (1947.23,3.00,-80.43)
+[3385] moveTo Scorpions/Scorpion 3 (1949.01,3.00,-75.73)
+[3390] moveTo Scorpions/Scorpion 2 (1942.86,3.00,-76.25)
+[3390] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@2.02
+[3390] pos Scorpions/Scorpion 1 (1927.66,1.22,-78.10)@-1.60
+[3390] pos Scorpions/Scorpion 2 (1900.61,1.22,-78.87)@-1.60
+[3390] pos Scorpions/Scorpion 3 (1908.36,1.22,-85.18)@-1.77
+[3392] moveTo Scorpions/Scorpion 1 (1944.84,3.00,-80.43)
+[3393] moveTo Scorpions/Scorpion 3 (1946.55,3.00,-75.71)
+[3398] moveTo Scorpions/Scorpion 2 (1940.41,3.00,-76.25)
+[3400] moveTo Scorpions/Scorpion 1 (1942.49,3.00,-80.43)
+[3401] Boulder/Chunk2#6.inWorld=false
+[3401] Boulder/Chunk3#6.inWorld=false
+[3401] Boulder/Core#6.inWorld=false
+[3401] ScorpionBoulders/Boulder#6.inWorld=false
+[3401] Scorpions/Mother Scorpion.@CarryFrom=(1888.79,1.75,-56.80)
+[3401] Scorpions/Mother Scorpion.@CarrySeed=333141.00
+[3401] moveTo Scorpions/Scorpion 3 (1944.08,3.00,-75.68)
+[3405] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@1.85
+[3405] pos Scorpions/Scorpion 1 (1931.37,1.22,-78.63)@-1.67
+[3405] pos Scorpions/Scorpion 2 (1904.36,1.22,-78.63)@-1.60
+[3405] pos Scorpions/Scorpion 3 (1911.99,1.22,-84.27)@-1.80
+[3406] moveTo Scorpions/Scorpion 2 (1937.97,3.00,-76.25)
+[3408] moveTo Scorpions/Scorpion 1 (1940.27,3.00,-80.40)
+[3409] moveTo Scorpions/Scorpion 3 (1941.60,3.00,-75.65)
+[3414] moveTo Scorpions/Scorpion 2 (1935.52,3.00,-76.25)
+[3416] Scorpions/Scorpion 1.@State=sting
+[3416] Scorpions/Scorpion 1.@StateAt=1056.93
+[3416] moveTo Scorpions/Scorpion 1 (1934.08,1.22,-79.14)
+[3417] moveTo Scorpions/Scorpion 3 (1939.12,3.00,-75.60)
+[3420] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@1.85
+[3420] pos Scorpions/Scorpion 1 (1934.08,1.22,-79.14)@-2.14
+[3420] pos Scorpions/Scorpion 2 (1908.10,1.22,-78.36)@-1.60
+[3420] pos Scorpions/Scorpion 3 (1915.59,1.22,-83.22)@-1.83
+[3422] moveTo Scorpions/Scorpion 2 (1933.08,3.00,-76.25)
+[3425] moveTo Scorpions/Scorpion 3 (1936.62,3.00,-75.55)
+[3430] moveTo Scorpions/Scorpion 2 (1930.64,3.00,-76.24)
+[3433] moveTo Scorpions/Scorpion 3 (1934.09,3.00,-75.48)
+[3434] Scorpions/Mother Scorpion.@State=throw
+[3434] Scorpions/Mother Scorpion.@StateAt=1057.23
+[3435] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@1.85
+[3435] pos Scorpions/Scorpion 1 (1934.08,1.22,-79.14)@2.19
+[3435] pos Scorpions/Scorpion 2 (1911.83,1.22,-78.03)@-1.59
+[3435] pos Scorpions/Scorpion 3 (1919.12,1.22,-81.94)@-1.90
+[3438] moveTo Scorpions/Scorpion 2 (1928.20,3.00,-76.23)
+[3441] moveTo Scorpions/Scorpion 3 (1931.51,3.00,-75.37)
+[3446] moveTo Scorpions/Scorpion 2 (1925.77,3.00,-76.21)
+[3449] moveTo Scorpions/Scorpion 3 (1928.79,3.00,-75.17)
+[3450] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@0.60
+[3450] pos Scorpions/Scorpion 1 (1934.08,1.22,-79.14)@2.08
+[3450] pos Scorpions/Scorpion 2 (1915.56,1.22,-77.61)@-1.57
+[3450] pos Scorpions/Scorpion 3 (1922.45,1.22,-80.24)@-2.07
+[3454] moveTo Scorpions/Scorpion 2 (1923.36,3.00,-76.15)
+[3457] Scorpions/Scorpion 3.@State=sting
+[3457] Scorpions/Scorpion 3.@StateAt=1057.62
+[3457] moveTo Scorpions/Scorpion 3 (1923.82,1.22,-79.15)
+[3462] moveTo Scorpions/Scorpion 2 (1921.06,3.00,-75.93)
+[3465] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@-0.65
+[3465] pos Scorpions/Scorpion 1 (1934.08,1.22,-79.14)@2.08
+[3465] pos Scorpions/Scorpion 2 (1919.20,1.22,-76.78)@-1.38
+[3465] pos Scorpions/Scorpion 3 (1923.82,1.22,-79.15)@2.60
+[3470] Scorpions/Scorpion 2.@State=sting
+[3470] Scorpions/Scorpion 2.@StateAt=1057.83
+[3470] moveTo Scorpions/Scorpion 2 (1920.33,1.22,-76.26)
+[3475] Net.toAll NpcEvents {at=1057.92 flight=0.79 id=6.00 kind=boulderThrow landing=(1902.32,0.00,-77.60) model=Scorpions/Mother Scorpion origin=(1904.27,5.72,-62.59) radius=2.34 seed=333141.00 splashRadius=8.00 velocity=(-2.48,20.25,-19.09)}
+[3475] Scorpions/Mother Scorpion.@CarryFrom=nil
+[3475] Scorpions/Mother Scorpion.@CarrySeed=nil
+[3480] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@-0.65
+[3480] pos Scorpions/Scorpion 1 (1934.08,1.22,-79.14)@2.08
+[3480] pos Scorpions/Scorpion 2 (1920.33,1.22,-76.26)@0.74
+[3480] pos Scorpions/Scorpion 3 (1923.82,1.22,-79.15)@1.87
+[3495] pos Scorpions/Mother Scorpion (1897.54,3.51,-53.67)@-0.65
+[3495] pos Scorpions/Scorpion 1 (1934.08,1.22,-79.14)@2.08
+[3495] pos Scorpions/Scorpion 2 (1920.33,1.22,-76.26)@1.08
+[3495] pos Scorpions/Scorpion 3 (1923.82,1.22,-79.15)@1.87
+[3497] Scorpions/Scorpion 1.@State=roam
+[3497] Scorpions/Scorpion 1.@StateAt=1058.28
+[3498] Scorpions/Mother Scorpion.@State=roam
+[3498] Scorpions/Mother Scorpion.@StateAt=1058.30
+[3504] moveTo Scorpions/Scorpion 1 (1918.12,3.00,-74.78)
+[3506] DamageChain.hurtPlayer Players/Eve 12.00
+[3506] Mother Scorpion/Humanoid.WalkSpeed=9.00
+[3506] moveTo Scorpions/Mother Scorpion (1893.73,3.51,-56.90)
+[3510] pos Scorpions/Mother Scorpion (1897.08,3.51,-54.05)@-0.72
+[3510] pos Scorpions/Scorpion 1 (1932.63,1.22,-78.75)@1.65
+[3510] pos Scorpions/Scorpion 2 (1920.33,1.22,-76.26)@1.08
+[3510] pos Scorpions/Scorpion 3 (1923.82,1.22,-79.15)@1.87
+[3512] moveTo Scorpions/Scorpion 1 (1918.05,3.00,-74.77)
+[3514] moveTo Scorpions/Mother Scorpion (1892.94,3.51,-57.82)
+[3520] moveTo Scorpions/Scorpion 1 (1917.96,3.00,-74.77)
+[3522] moveTo Scorpions/Mother Scorpion (1892.19,3.51,-58.77)
+[3523] Net.toAll NpcEvents {direct=false id=6.00 kind=boulderLand position=(1902.32,0.00,-77.60) splashRadius=8.00}
+[3525] pos Scorpions/Mother Scorpion (1895.42,3.51,-55.57)@-0.79
+[3525] pos Scorpions/Scorpion 1 (1929.01,1.22,-77.76)@1.59
+[3525] pos Scorpions/Scorpion 2 (1920.33,1.22,-76.26)@1.08
+[3525] pos Scorpions/Scorpion 3 (1923.82,1.22,-79.15)@1.87
+[3528] moveTo Scorpions/Scorpion 1 (1917.84,3.00,-74.77)
+[3530] moveTo Scorpions/Mother Scorpion (1891.47,3.51,-59.75)
+[3536] moveTo Scorpions/Scorpion 1 (1917.67,3.00,-74.77)
+[3538] Scorpions/Scorpion 3.@State=roam
+[3538] Scorpions/Scorpion 3.@StateAt=1058.97
+[3538] moveTo Scorpions/Mother Scorpion (1890.79,3.51,-60.75)
+[3540] pos Scorpions/Mother Scorpion (1893.87,3.51,-57.20)@-0.86
+[3540] pos Scorpions/Scorpion 1 (1925.39,1.22,-76.79)@1.48
+[3540] pos Scorpions/Scorpion 2 (1920.33,1.22,-76.26)@1.08
+[3540] pos Scorpions/Scorpion 3 (1923.82,1.22,-79.15)@1.82
+[3544] moveTo Scorpions/Scorpion 1 (1917.40,3.00,-74.80)
+[3545] moveTo Scorpions/Scorpion 3 (1915.12,3.00,-78.36)
+[3546] moveTo Scorpions/Mother Scorpion (1890.15,3.51,-61.78)
+[3551] Scorpions/Scorpion 2.@State=roam
+[3551] Scorpions/Scorpion 2.@StateAt=1059.18
+[3552] moveTo Scorpions/Scorpion 1 (1916.96,3.00,-74.91)
+[3553] moveTo Scorpions/Scorpion 3 (1915.07,3.00,-78.14)
+[3554] moveTo Scorpions/Mother Scorpion (1889.55,3.51,-62.83)
+[3555] pos Scorpions/Mother Scorpion (1892.44,3.51,-58.94)@-0.93
+[3555] pos Scorpions/Scorpion 1 (1921.74,1.22,-75.91)@1.19
+[3555] pos Scorpions/Scorpion 2 (1920.33,1.22,-76.26)@1.08
+[3555] pos Scorpions/Scorpion 3 (1921.33,1.22,-78.90)@1.91
+[3558] moveTo Scorpions/Scorpion 2 (1920.69,3.00,-77.68)
+[3560] Scorpions/Scorpion 1.@State=sting
+[3560] Scorpions/Scorpion 1.@StateAt=1059.33
+[3560] moveTo Scorpions/Scorpion 1 (1920.52,1.22,-75.65)
+[3561] moveTo Scorpions/Scorpion 3 (1915.02,3.00,-77.63)
+[3562] moveTo Scorpions/Mother Scorpion (1888.99,3.51,-63.90)
+[3566] moveTo Scorpions/Scorpion 2 (1920.26,3.00,-79.09)
+[3569] moveTo Scorpions/Scorpion 3 (1916.30,3.00,-75.23)
+[3570] moveTo Scorpions/Mother Scorpion (1888.47,3.51,-65.00)
+[3570] pos Scorpions/Mother Scorpion (1891.14,3.51,-60.77)@-1.00
+[3570] pos Scorpions/Scorpion 1 (1920.52,1.22,-75.65)@0.94
+[3570] pos Scorpions/Scorpion 2 (1920.40,1.22,-78.64)@1.87
+[3570] pos Scorpions/Scorpion 3 (1917.77,1.22,-78.06)@2.72
+[3574] moveTo Scorpions/Scorpion 2 (1919.20,3.00,-80.10)
+[3577] moveTo Scorpions/Scorpion 3 (1920.50,3.00,-78.61)
+[3578] moveTo Scorpions/Mother Scorpion (1888.00,3.51,-66.11)
+[3582] moveTo Scorpions/Scorpion 2 (1917.77,3.00,-80.43)
+[3585] moveTo Scorpions/Scorpion 3 (1915.52,3.00,-79.22)
+[3585] pos Scorpions/Mother Scorpion (1889.97,3.51,-62.69)@-1.07
+[3585] pos Scorpions/Scorpion 1 (1920.52,1.22,-75.65)@0.94
+[3585] pos Scorpions/Scorpion 2 (1918.47,1.22,-80.27)@2.82
+[3585] pos Scorpions/Scorpion 3 (1918.68,1.22,-77.53)@-2.17
+[3586] moveTo Scorpions/Mother Scorpion (1887.56,3.51,-67.24)
+[3590] moveTo Scorpions/Scorpion 2 (1916.36,3.00,-80.01)
+[3593] Scorpions/Scorpion 3.@State=sting
+[3593] Scorpions/Scorpion 3.@StateAt=1059.88
+[3593] moveTo Scorpions/Scorpion 3 (1916.92,1.22,-78.47)
+[3594] moveTo Scorpions/Mother Scorpion (1887.17,3.51,-68.39)
+[3596] DamageChain.hurtPlayer Players/Eve 12.00
+[3598] Scorpions/Scorpion 2.@State=sting
+[3598] Scorpions/Scorpion 2.@StateAt=1059.97
+[3598] moveTo Scorpions/Scorpion 2 (1916.36,1.22,-80.01)
+[3600] pos Scorpions/Mother Scorpion (1888.95,3.51,-64.69)@-1.15
+[3600] pos Scorpions/Scorpion 1 (1920.52,1.22,-75.65)@0.94
+[3600] pos Scorpions/Scorpion 2 (1916.36,1.22,-80.01)@-2.59
+[3600] pos Scorpions/Scorpion 3 (1916.92,1.22,-78.47)@-2.32
+[3602] moveTo Scorpions/Mother Scorpion (1886.82,3.51,-69.55)
+[3610] moveTo Scorpions/Mother Scorpion (1886.52,3.51,-70.72)
+[3615] pos Scorpions/Mother Scorpion (1888.07,3.51,-66.76)@-1.22
+[3615] pos Scorpions/Scorpion 1 (1920.52,1.22,-75.65)@0.94
+[3615] pos Scorpions/Scorpion 2 (1916.36,1.22,-80.01)@-2.59
+[3615] pos Scorpions/Scorpion 3 (1916.92,1.22,-78.47)@-2.32
+[3618] moveTo Scorpions/Mother Scorpion (1886.26,3.51,-71.91)
+[3626] moveTo Scorpions/Mother Scorpion (1886.05,3.51,-73.10)
+[3629] DamageChain.hurtPlayer Players/Eve 12.00
+[3630] pos Scorpions/Mother Scorpion (1887.33,3.51,-68.89)@-1.29
+[3630] pos Scorpions/Scorpion 1 (1920.52,1.22,-75.65)@0.94
+[3630] pos Scorpions/Scorpion 2 (1916.36,1.22,-80.01)@-2.59
+[3630] pos Scorpions/Scorpion 3 (1916.92,1.22,-78.47)@-2.32
+[3634] DamageChain.hurtPlayer Players/Eve 12.00
+[3634] moveTo Scorpions/Mother Scorpion (1885.88,3.51,-74.30)
+[3641] Scorpions/Scorpion 1.@State=roam
+[3641] Scorpions/Scorpion 1.@StateAt=1060.68
+[3642] moveTo Scorpions/Mother Scorpion (1885.75,3.51,-75.50)
+[3645] pos Scorpions/Mother Scorpion (1886.75,3.51,-71.06)@-1.36
+[3645] pos Scorpions/Scorpion 1 (1920.52,1.22,-75.65)@0.94
+[3645] pos Scorpions/Scorpion 2 (1916.36,1.22,-80.01)@-2.59
+[3645] pos Scorpions/Scorpion 3 (1916.92,1.22,-78.47)@-2.32
+[3648] moveTo Scorpions/Scorpion 1 (1916.18,3.00,-75.31)
+[3650] moveTo Scorpions/Mother Scorpion (1887.50,3.51,-66.88)
+[3656] moveTo Scorpions/Scorpion 1 (1915.15,3.00,-76.73)
+[3658] moveTo Scorpions/Mother Scorpion (1887.90,3.51,-65.74)
+[3660] pos Scorpions/Mother Scorpion (1886.87,3.51,-70.32)@-1.34
+[3660] pos Scorpions/Scorpion 1 (1917.59,1.22,-75.84)@0.00
+[3660] pos Scorpions/Scorpion 2 (1916.36,1.22,-80.01)@-2.59
+[3660] pos Scorpions/Scorpion 3 (1916.92,1.22,-78.47)@-2.32
+[3664] moveTo Scorpions/Scorpion 1 (1915.69,3.00,-79.43)
+[3666] moveTo Scorpions/Mother Scorpion (1888.35,3.51,-64.61)
+[3672] moveTo Scorpions/Scorpion 1 (1918.63,3.00,-80.33)
+[3674] Scorpions/Scorpion 3.@State=roam
+[3674] Scorpions/Scorpion 3.@StateAt=1061.23
+[3674] moveTo Scorpions/Mother Scorpion (1888.84,3.51,-63.50)
+[3675] pos Scorpions/Mother Scorpion (1887.42,3.51,-68.14)@-1.27
+[3675] pos Scorpions/Scorpion 1 (1916.65,1.22,-78.60)@-1.60
+[3675] pos Scorpions/Scorpion 2 (1916.36,1.22,-80.01)@-2.59
+[3675] pos Scorpions/Scorpion 3 (1916.92,1.22,-78.47)@-2.32
+[3679] Scorpions/Scorpion 2.@State=roam
+[3679] Scorpions/Scorpion 2.@StateAt=1061.32
+[3680] moveTo Scorpions/Scorpion 1 (1920.66,3.00,-78.00)
+[3681] moveTo Scorpions/Scorpion 3 (1918.68,3.00,-74.89)
+[3682] moveTo Scorpions/Mother Scorpion (1889.37,3.51,-62.41)
+[3686] moveTo Scorpions/Scorpion 2 (1915.36,3.00,-78.94)
+[3688] moveTo Scorpions/Scorpion 1 (1919.37,3.00,-75.20)
+[3689] moveTo Scorpions/Scorpion 3 (1919.40,3.00,-79.97)
+[3690] moveTo Scorpions/Mother Scorpion (1889.94,3.51,-61.34)
+[3690] pos Scorpions/Mother Scorpion (1888.12,3.51,-66.00)@-1.20
+[3690] pos Scorpions/Scorpion 1 (1919.40,1.22,-78.08)@3.08
+[3690] pos Scorpions/Scorpion 2 (1915.68,1.22,-79.29)@-2.32
+[3690] pos Scorpions/Scorpion 3 (1917.91,1.22,-76.90)@-1.49
+[3694] moveTo Scorpions/Scorpion 2 (1915.02,3.00,-77.52)
+[3696] moveTo Scorpions/Scorpion 1 (1916.28,3.00,-75.24)
+[3697] moveTo Scorpions/Scorpion 3 (1915.14,3.00,-76.78)
+[3698] moveTo Scorpions/Mother Scorpion (1890.55,3.51,-60.30)
+[3702] moveTo Scorpions/Scorpion 2 (1915.44,3.00,-76.11)
+[3704] moveTo Scorpions/Scorpion 1 (1915.06,3.00,-78.07)
+[3705] moveTo Scorpions/Scorpion 3 (1920.29,3.00,-76.15)
+[3705] pos Scorpions/Mother Scorpion (1888.97,3.51,-63.92)@-1.13
+[3705] pos Scorpions/Scorpion 1 (1917.36,1.22,-75.96)@1.48
+[3705] pos Scorpions/Scorpion 2 (1915.23,1.22,-76.80)@-1.36
+[3705] pos Scorpions/Scorpion 3 (1916.87,1.22,-77.61)@-1.73
+[3706] moveTo Scorpions/Mother Scorpion (1891.20,3.51,-59.28)
+[3710] moveTo Scorpions/Scorpion 2 (1916.51,3.00,-75.10)
+[3712] moveTo Scorpions/Scorpion 1 (1917.14,3.00,-80.34)
+[3713] moveTo Scorpions/Scorpion 3 (1916.98,3.00,-80.30)
+[3714] moveTo Scorpions/Mother Scorpion (1891.88,3.51,-58.28)
+[3718] moveTo Scorpions/Scorpion 2 (1917.93,3.00,-74.77)
+[3720] Scorpions/Scorpion 1.@State=sting
+[3720] Scorpions/Scorpion 1.@StateAt=1062.00
+[3720] moveTo Scorpions/Scorpion 1 (1916.70,1.22,-79.04)
+[3720] pos Scorpions/Mother Scorpion (1889.97,3.51,-61.91)@-1.06
+[3720] pos Scorpions/Scorpion 1 (1916.70,1.22,-79.04)@-0.12
+[3720] pos Scorpions/Scorpion 2 (1916.99,1.22,-74.99)@-0.41
+[3720] pos Scorpions/Scorpion 3 (1917.93,1.22,-78.39)@-0.13
+[3721] moveTo Scorpions/Scorpion 3 (1916.52,3.00,-75.10)
+[3722] moveTo Scorpions/Mother Scorpion (1892.60,3.51,-57.31)
+[3726] moveTo Scorpions/Scorpion 2 (1919.34,3.00,-75.19)
+[3729] moveTo Scorpions/Scorpion 3 (1920.52,3.00,-78.56)
+[3730] moveTo Scorpions/Mother Scorpion (1893.36,3.51,-56.36)
+[3734] moveTo Scorpions/Scorpion 2 (1920.35,3.00,-76.26)
+[3735] pos Scorpions/Mother Scorpion (1891.11,3.51,-59.96)@-0.99
+[3735] pos Scorpions/Scorpion 1 (1916.70,1.22,-79.04)@-2.47
+[3735] pos Scorpions/Scorpion 2 (1919.51,1.22,-75.37)@0.55
+[3735] pos Scorpions/Scorpion 3 (1918.45,1.22,-77.45)@-0.21
+[3737] moveTo Scorpions/Scorpion 3 (1915.29,3.00,-78.81)
+[3738] moveTo Scorpions/Mother Scorpion (1894.16,3.51,-55.45)
+[3742] Scorpions/Scorpion 2.@State=sting
+[3742] Scorpions/Scorpion 2.@StateAt=1062.37
+[3742] moveTo Scorpions/Scorpion 2 (1920.35,1.22,-76.26)
+[3745] moveTo Scorpions/Scorpion 3 (1918.91,3.00,-74.97)
+[3746] moveTo Scorpions/Mother Scorpion (1894.98,3.51,-54.56)
+[3750] pos Scorpions/Mother Scorpion (1892.38,3.51,-58.11)@-0.92
+[3750] pos Scorpions/Scorpion 1 (1916.70,1.22,-79.04)@-2.47
+[3750] pos Scorpions/Scorpion 2 (1920.35,1.22,-76.26)@1.08
+[3750] pos Scorpions/Scorpion 3 (1917.61,1.22,-77.20)@0.11
+[3753] Scorpions/Scorpion 3.@State=sting
+[3753] Scorpions/Scorpion 3.@StateAt=1062.55
+[3753] moveTo Scorpions/Scorpion 3 (1917.99,1.22,-76.56)
+[3754] moveTo Scorpions/Mother Scorpion (1895.84,3.51,-53.71)
+[3756] DamageChain.hurtPlayer Players/Eve 12.00
+[3762] moveTo Scorpions/Mother Scorpion (1899.06,1.75,-57.03)
+[3765] pos Scorpions/Mother Scorpion (1893.93,3.51,-56.71)@-1.03
+[3765] pos Scorpions/Scorpion 1 (1916.70,1.22,-79.04)@-2.47
+[3765] pos Scorpions/Scorpion 2 (1920.35,1.22,-76.26)@1.08
+[3765] pos Scorpions/Scorpion 3 (1917.99,1.22,-76.56)@0.13
+[3778] DamageChain.hurtPlayer Players/Eve 12.00
+[3780] pos Scorpions/Mother Scorpion (1896.17,3.51,-56.85)@-1.51
+[3780] pos Scorpions/Scorpion 1 (1916.70,1.22,-79.04)@-2.47
+[3780] pos Scorpions/Scorpion 2 (1920.35,1.22,-76.26)@1.08
+[3780] pos Scorpions/Scorpion 3 (1917.99,1.22,-76.56)@0.13
+[3789] DamageChain.hurtPlayer Players/Eve 12.00
+[3794] Scorpions/Mother Scorpion.@State=grab
+[3794] Scorpions/Mother Scorpion.@StateAt=1063.23
+[3794] moveTo Scorpions/Mother Scorpion (1898.27,3.51,-56.99)
+[3795] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-1.51
+[3795] pos Scorpions/Scorpion 1 (1916.70,1.22,-79.04)@-2.47
+[3795] pos Scorpions/Scorpion 2 (1920.35,1.22,-76.26)@1.08
+[3795] pos Scorpions/Scorpion 3 (1917.99,1.22,-76.56)@0.13
+[3801] Scorpions/Scorpion 1.@State=roam
+[3801] Scorpions/Scorpion 1.@StateAt=1063.35
+[3808] moveTo Scorpions/Scorpion 1 (1920.07,3.00,-79.37)
+[3810] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-1.51
+[3810] pos Scorpions/Scorpion 1 (1917.20,1.22,-79.09)@-2.57
+[3810] pos Scorpions/Scorpion 2 (1920.35,1.22,-76.26)@1.08
+[3810] pos Scorpions/Scorpion 3 (1917.99,1.22,-76.56)@0.13
+[3816] moveTo Scorpions/Scorpion 1 (1920.37,3.00,-76.30)
+[3823] Scorpions/Scorpion 2.@State=roam
+[3823] Scorpions/Scorpion 2.@StateAt=1063.72
+[3824] moveTo Scorpions/Scorpion 1 (1917.69,3.00,-74.77)
+[3825] Boulder/Chunk2#6.inWorld=false
+[3825] Boulder/Chunk3#6.inWorld=false
+[3825] Boulder/Core#6.inWorld=false
+[3825] ScorpionBoulders/Boulder#6.inWorld=false
+[3825] Scorpions/Mother Scorpion.@CarryFrom=(1908.66,1.75,-57.64)
+[3825] Scorpions/Mother Scorpion.@CarrySeed=201252.00
+[3825] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-1.51
+[3825] pos Scorpions/Scorpion 1 (1919.54,1.22,-77.29)@2.11
+[3825] pos Scorpions/Scorpion 2 (1920.35,1.22,-76.26)@1.08
+[3825] pos Scorpions/Scorpion 3 (1917.99,1.22,-76.56)@0.13
+[3830] moveTo Scorpions/Scorpion 2 (1920.69,3.00,-77.68)
+[3832] moveTo Scorpions/Scorpion 1 (1915.20,3.00,-76.59)
+[3834] Scorpions/Scorpion 3.@State=roam
+[3834] Scorpions/Scorpion 3.@StateAt=1063.90
+[3838] moveTo Scorpions/Scorpion 2 (1920.26,3.00,-79.09)
+[3840] moveTo Scorpions/Scorpion 1 (1915.85,3.00,-79.61)
+[3840] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-1.51
+[3840] pos Scorpions/Scorpion 1 (1916.55,1.22,-76.30)@0.51
+[3840] pos Scorpions/Scorpion 2 (1920.54,1.22,-78.16)@1.69
+[3840] pos Scorpions/Scorpion 3 (1917.99,1.22,-76.56)@0.13
+[3841] moveTo Scorpions/Scorpion 3 (1918.94,3.00,-80.22)
+[3846] moveTo Scorpions/Scorpion 2 (1919.20,3.00,-80.10)
+[3848] moveTo Scorpions/Scorpion 1 (1918.87,3.00,-80.25)
+[3849] moveTo Scorpions/Scorpion 3 (1915.27,3.00,-76.43)
+[3854] moveTo Scorpions/Scorpion 2 (1917.77,3.00,-80.43)
+[3855] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-1.51
+[3855] pos Scorpions/Scorpion 1 (1917.55,1.22,-79.29)@-1.09
+[3855] pos Scorpions/Scorpion 2 (1918.95,1.22,-80.15)@2.65
+[3855] pos Scorpions/Scorpion 3 (1917.23,1.22,-77.68)@1.52
+[3856] Scorpions/Scorpion 1.@State=sting
+[3856] Scorpions/Scorpion 1.@StateAt=1064.27
+[3856] moveTo Scorpions/Scorpion 1 (1917.75,1.22,-79.44)
+[3857] moveTo Scorpions/Scorpion 3 (1920.52,3.00,-76.63)
+[3858] Scorpions/Mother Scorpion.@State=throw
+[3858] Scorpions/Mother Scorpion.@StateAt=1064.30
+[3862] moveTo Scorpions/Scorpion 2 (1916.36,3.00,-80.01)
+[3865] moveTo Scorpions/Scorpion 3 (1916.57,3.00,-80.13)
+[3870] moveTo Scorpions/Scorpion 2 (1915.36,3.00,-78.95)
+[3870] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-0.76
+[3870] pos Scorpions/Scorpion 1 (1917.75,1.22,-79.44)@-3.09
+[3870] pos Scorpions/Scorpion 2 (1916.36,1.22,-80.01)@-2.59
+[3870] pos Scorpions/Scorpion 3 (1918.05,1.22,-78.03)@1.41
+[3873] moveTo Scorpions/Scorpion 3 (1917.01,3.00,-74.89)
+[3878] moveTo Scorpions/Scorpion 2 (1915.02,3.00,-77.52)
+[3881] moveTo Scorpions/Scorpion 3 (1920.33,3.00,-78.98)
+[3885] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-0.76
+[3885] pos Scorpions/Scorpion 1 (1917.75,1.22,-79.44)@-3.09
+[3885] pos Scorpions/Scorpion 2 (1915.02,1.22,-77.52)@-1.54
+[3885] pos Scorpions/Scorpion 3 (1918.09,1.22,-77.27)@1.94
+[3886] moveTo Scorpions/Scorpion 2 (1915.44,3.00,-76.11)
+[3889] moveTo Scorpions/Scorpion 3 (1915.11,3.00,-78.32)
+[3892] DamageChain.hurtPlayer Players/Eve 12.00
+[3894] Scorpions/Scorpion 2.@State=sting
+[3894] Scorpions/Scorpion 2.@StateAt=1064.90
+[3894] moveTo Scorpions/Scorpion 2 (1915.44,1.22,-76.11)
+[3897] moveTo Scorpions/Scorpion 3 (1919.34,3.00,-75.19)
+[3899] Net.toAll NpcEvents {at=1064.98 flight=0.83 id=7.00 kind=boulderThrow landing=(1917.85,0.00,-77.60) model=Scorpions/Mother Scorpion origin=(1905.97,5.72,-65.09) radius=2.34 seed=201252.00 splashRadius=8.00 velocity=(14.26,22.31,-15.01)}
+[3899] Scorpions/Mother Scorpion.@CarryFrom=nil
+[3899] Scorpions/Mother Scorpion.@CarrySeed=nil
+[3900] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-0.76
+[3900] pos Scorpions/Scorpion 1 (1917.75,1.22,-79.44)@-3.09
+[3900] pos Scorpions/Scorpion 2 (1915.44,1.22,-76.11)@-1.02
+[3900] pos Scorpions/Scorpion 3 (1917.38,1.22,-77.54)@2.90
+[3905] moveTo Scorpions/Scorpion 3 (1918.45,3.00,-80.37)
+[3913] moveTo Scorpions/Scorpion 3 (1915.51,3.00,-76.00)
+[3915] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-0.76
+[3915] pos Scorpions/Scorpion 1 (1917.75,1.22,-79.44)@-3.09
+[3915] pos Scorpions/Scorpion 2 (1915.44,1.22,-76.11)@-1.02
+[3915] pos Scorpions/Scorpion 3 (1917.95,1.22,-78.24)@2.79
+[3920] Boulder/Chunk2#5.Anchored=true
+[3920] Boulder/Chunk2#5.CFrame=(1894.19,1.75,-93.19)@-1.12
+[3920] Boulder/Chunk2#5.CanCollide=true
+[3920] Boulder/Chunk2#5.CanQuery=true
+[3920] Boulder/Chunk2#5.inWorld=true
+[3920] Boulder/Chunk3#5.Anchored=true
+[3920] Boulder/Chunk3#5.CFrame=(1894.52,1.75,-93.27)@-0.35
+[3920] Boulder/Chunk3#5.CanCollide=true
+[3920] Boulder/Chunk3#5.CanQuery=true
+[3920] Boulder/Chunk3#5.inWorld=true
+[3920] Boulder/Core#5.Anchored=true
+[3920] Boulder/Core#5.CFrame=(1894.26,1.75,-93.43)@-1.42
+[3920] Boulder/Core#5.CanCollide=true
+[3920] Boulder/Core#5.CanQuery=true
+[3920] Boulder/Core#5.inWorld=true
+[3920] ScorpionBoulders/Boulder#5.@Look=ThrowRock
+[3920] ScorpionBoulders/Boulder#5.@RiseAt=1065.33
+[3920] ScorpionBoulders/Boulder#5.@Seed=586495.00
+[3920] ScorpionBoulders/Boulder#5.inWorld=true
+[3920] tag ScorpionBoulders/Boulder#5 ScorpionBoulder
+[3921] Scorpions/Scorpion 3.@State=sting
+[3921] Scorpions/Scorpion 3.@StateAt=1065.35
+[3921] moveTo Scorpions/Scorpion 3 (1916.84,1.22,-77.22)
+[3922] Scorpions/Mother Scorpion.@State=roam
+[3922] Scorpions/Mother Scorpion.@StateAt=1065.37
+[3930] DamageChain.hurtPlayer Players/Eve 12.00
+[3930] moveTo Scorpions/Mother Scorpion (1894.64,3.51,-60.43)
+[3930] pos Scorpions/Mother Scorpion (1898.27,3.51,-56.99)@-0.76
+[3930] pos Scorpions/Scorpion 1 (1917.75,1.22,-79.44)@-3.09
+[3930] pos Scorpions/Scorpion 2 (1915.44,1.22,-76.11)@-1.02
+[3930] pos Scorpions/Scorpion 3 (1916.84,1.22,-77.22)@-1.35
+[3937] Scorpions/Scorpion 1.@State=roam
+[3937] Scorpions/Scorpion 1.@StateAt=1065.62
+[3938] moveTo Scorpions/Mother Scorpion (1893.92,3.51,-61.40)
+[3940] DamageChain.hurtPlayer Players/Eve 35.00
+[3940] Net.toAll NpcEvents {direct=true id=7.00 kind=boulderLand position=(1915.71,4.62,-75.35) splashRadius=8.00}
+[3944] moveTo Scorpions/Scorpion 1 (1920.68,3.00,-77.75)
+[3945] pos Scorpions/Mother Scorpion (1896.67,3.51,-58.57)@-0.83
+[3945] pos Scorpions/Scorpion 1 (1917.97,1.22,-79.31)@-3.09
+[3945] pos Scorpions/Scorpion 2 (1915.44,1.22,-76.11)@-1.02
+[3945] pos Scorpions/Scorpion 3 (1916.84,1.22,-77.22)@-1.21
+[3946] moveTo Scorpions/Mother Scorpion (1893.24,3.51,-62.41)
+[3952] moveTo Scorpions/Scorpion 1 (1919.15,3.00,-75.08)
+[3954] moveTo Scorpions/Mother Scorpion (1892.61,3.51,-63.44)
+[3957] DamageChain.hurtPlayer Players/Eve 12.00
+[3960] moveTo Scorpions/Scorpion 1 (1916.08,3.00,-75.39)
+[3960] pos Scorpions/Mother Scorpion (1895.20,3.51,-60.27)@-0.91
+[3960] pos Scorpions/Scorpion 1 (1919.29,1.22,-76.45)@1.60
+[3960] pos Scorpions/Scorpion 2 (1915.44,1.22,-76.11)@-1.02
+[3960] pos Scorpions/Scorpion 3 (1916.84,1.22,-77.22)@-1.21
+[3962] moveTo Scorpions/Mother Scorpion (1892.01,3.51,-64.50)
+[3968] moveTo Scorpions/Scorpion 1 (1915.11,3.00,-78.32)
+[3970] moveTo Scorpions/Mother Scorpion (1891.46,3.51,-65.59)
+[3975] Scorpions/Scorpion 2.@State=roam
+[3975] Scorpions/Scorpion 2.@StateAt=1066.25
+[3975] pos Scorpions/Mother Scorpion (1893.87,3.51,-62.08)@-0.99
+[3975] pos Scorpions/Scorpion 1 (1916.21,1.22,-77.11)@0.00
+[3975] pos Scorpions/Scorpion 2 (1915.44,1.22,-76.11)@-1.02
+[3975] pos Scorpions/Scorpion 3 (1916.84,1.22,-77.22)@-1.21
+[3976] moveTo Scorpions/Scorpion 1 (1917.39,3.00,-80.40)
+[3978] moveTo Scorpions/Mother Scorpion (1890.96,3.51,-66.69)
+[3982] moveTo Scorpions/Scorpion 2 (1916.51,3.00,-75.10)
+[3984] moveTo Scorpions/Scorpion 1 (1920.21,3.00,-79.17)
+[3986] moveTo Scorpions/Mother Scorpion (1890.51,3.51,-67.82)
+[3990] moveTo Scorpions/Scorpion 2 (1917.93,3.00,-74.77)
+[3990] pos Scorpions/Mother Scorpion (1892.68,3.51,-63.99)@-1.07
+[3990] pos Scorpions/Scorpion 1 (1918.34,1.22,-79.15)@-1.60
+[3990] pos Scorpions/Scorpion 2 (1916.51,1.22,-75.10)@-0.49
+[3990] pos Scorpions/Scorpion 3 (1916.84,1.22,-77.22)@-1.21
+[3992] moveTo Scorpions/Scorpion 1 (1920.25,3.00,-76.08)
+[3994] moveTo Scorpions/Mother Scorpion (1890.10,3.51,-68.96)
+[3998] moveTo Scorpions/Scorpion 2 (1919.34,3.00,-75.19)
+[4000] moveTo Scorpions/Scorpion 1 (1917.44,3.00,-74.79)
+[4002] Scorpions/Scorpion 3.@State=roam
+[4002] Scorpions/Scorpion 3.@StateAt=1066.70
+[4002] moveTo Scorpions/Mother Scorpion (1889.74,3.51,-70.12)
+[4005] pos Scorpions/Mother Scorpion (1891.65,3.51,-65.99)@-1.15
+[4005] pos Scorpions/Scorpion 1 (1918.85,1.22,-76.39)@3.08
+[4005] pos Scorpions/Scorpion 2 (1919.34,1.22,-75.19)@0.55
+[4005] pos Scorpions/Scorpion 3 (1916.84,1.22,-77.22)@-1.21
+[4006] moveTo Scorpions/Scorpion 2 (1920.35,3.00,-76.26)
+[4008] Scorpions/Scorpion 1.@State=sting
+[4008] Scorpions/Scorpion 1.@StateAt=1066.80
+[4008] moveTo Scorpions/Scorpion 1 (1918.35,1.22,-75.83)
+[4009] moveTo Scorpions/Scorpion 3 (1920.65,3.00,-77.13)
+[4010] moveTo Scorpions/Mother Scorpion (1889.43,3.51,-71.29)
+[4014] moveTo Scorpions/Scorpion 2 (1920.69,3.00,-77.68)
+[4017] moveTo Scorpions/Scorpion 3 (1916.15,3.00,-79.87)
+[4018] moveTo Scorpions/Mother Scorpion (1889.16,3.51,-72.48)
+[4020] pos Scorpions/Mother Scorpion (1890.77,3.51,-68.06)@-1.23
+[4020] pos Scorpions/Scorpion 1 (1918.35,1.22,-75.83)@0.76
+[4020] pos Scorpions/Scorpion 2 (1920.69,1.22,-77.68)@1.52
+[4020] pos Scorpions/Scorpion 3 (1918.31,1.22,-77.71)@-0.15
+[4022] moveTo Scorpions/Scorpion 2 (1920.26,3.00,-79.09)
+[4025] moveTo Scorpions/Scorpion 3 (1917.51,3.00,-74.79)
+[4026] moveTo Scorpions/Mother Scorpion (1888.95,3.51,-73.67)
+[4030] moveTo Scorpions/Scorpion 2 (1919.20,3.00,-80.10)
+[4033] moveTo Scorpions/Scorpion 3 (1920.04,3.00,-79.40)
+[4034] moveTo Scorpions/Mother Scorpion (1888.79,3.51,-74.87)
+[4035] pos Scorpions/Mother Scorpion (1890.06,3.51,-70.19)@-1.31
+[4035] pos Scorpions/Scorpion 1 (1918.35,1.22,-75.83)@0.28
+[4035] pos Scorpions/Scorpion 2 (1919.35,1.22,-79.95)@2.48
+[4035] pos Scorpions/Scorpion 3 (1917.81,1.22,-76.96)@-0.26
+[4038] Scorpions/Scorpion 2.@State=sting
+[4038] Scorpions/Scorpion 2.@StateAt=1067.30
+[4038] moveTo Scorpions/Scorpion 2 (1919.20,1.22,-80.10)
+[4041] moveTo Scorpions/Scorpion 3 (1915.02,3.00,-77.82)
+[4042] moveTo Scorpions/Mother Scorpion (1888.68,3.51,-76.08)
+[4044] DamageChain.hurtPlayer Players/Eve 12.00
+[4049] moveTo Scorpions/Scorpion 3 (1919.74,3.00,-75.49)
+[4050] moveTo Scorpions/Mother Scorpion (1888.61,3.51,-77.29)
+[4050] pos Scorpions/Mother Scorpion (1889.52,3.51,-72.38)@-1.38
+[4050] pos Scorpions/Scorpion 1 (1918.35,1.22,-75.83)@0.28
+[4050] pos Scorpions/Scorpion 2 (1919.20,1.22,-80.10)@2.65
+[4050] pos Scorpions/Scorpion 3 (1917.02,1.22,-77.77)@0.92
+[4057] moveTo Scorpions/Scorpion 3 (1917.94,3.00,-80.43)
+[4058] moveTo Scorpions/Mother Scorpion (1888.60,3.51,-78.51)
+[4065] Scorpions/Scorpion 3.@State=sting
+[4065] Scorpions/Scorpion 3.@StateAt=1067.75
+[4065] moveTo Scorpions/Scorpion 3 (1918.14,1.22,-78.64)
+[4065] pos Scorpions/Mother Scorpion (1889.15,3.51,-74.60)@-1.46
+[4065] pos Scorpions/Scorpion 1 (1918.35,1.22,-75.83)@0.28
+[4065] pos Scorpions/Scorpion 2 (1919.20,1.22,-80.10)@2.65
+[4065] pos Scorpions/Scorpion 3 (1918.14,1.22,-78.64)@1.23
+[4066] moveTo Scorpions/Mother Scorpion (1888.64,3.51,-79.72)
+[4074] DamageChain.hurtPlayer Players/Eve 12.00
+[4074] moveTo Scorpions/Mother Scorpion (1888.73,3.51,-80.93)
+[4080] pos Scorpions/Mother Scorpion (1888.96,3.51,-76.84)@-1.54
+[4080] pos Scorpions/Scorpion 1 (1918.35,1.22,-75.83)@0.28
+[4080] pos Scorpions/Scorpion 2 (1919.20,1.22,-80.10)@2.65
+[4080] pos Scorpions/Scorpion 3 (1918.14,1.22,-78.64)@2.87
+[4082] moveTo Scorpions/Mother Scorpion (1888.87,3.51,-82.14)
+[4089] Scorpions/Scorpion 1.@State=roam
+[4089] Scorpions/Scorpion 1.@StateAt=1068.15
+[4090] moveTo Scorpions/Mother Scorpion (1889.05,3.51,-83.34)
+[4095] pos Scorpions/Mother Scorpion (1888.94,3.51,-79.09)@-1.62
+[4095] pos Scorpions/Scorpion 1 (1918.35,1.22,-75.83)@0.28
+[4095] pos Scorpions/Scorpion 2 (1919.20,1.22,-80.10)@2.65
+[4095] pos Scorpions/Scorpion 3 (1918.14,1.22,-78.64)@2.87
+[4096] moveTo Scorpions/Scorpion 1 (1915.12,3.00,-76.83)
+[4098] moveTo Scorpions/Mother Scorpion (1889.29,3.51,-84.53)
+[4101] DamageChain.hurtPlayer Players/Eve 12.00
+[4104] moveTo Scorpions/Scorpion 1 (1916.04,3.00,-79.78)
+[4106] moveTo Scorpions/Mother Scorpion (1889.58,3.51,-85.71)
+[4110] pos Scorpions/Mother Scorpion (1889.10,3.51,-81.33)@-1.69
+[4110] pos Scorpions/Scorpion 1 (1916.26,1.22,-77.91)@-1.11
+[4110] pos Scorpions/Scorpion 2 (1919.20,1.22,-80.10)@2.65
+[4110] pos Scorpions/Scorpion 3 (1918.14,1.22,-78.64)@2.87
+[4112] moveTo Scorpions/Scorpion 1 (1919.10,3.00,-80.15)
+[4114] moveTo Scorpions/Mother Scorpion (1888.42,3.51,-76.98)
+[4119] Scorpions/Scorpion 2.@State=roam
+[4119] Scorpions/Scorpion 2.@StateAt=1068.65
+[4120] moveTo Scorpions/Scorpion 1 (1920.68,3.00,-77.50)
+[4122] moveTo Scorpions/Mother Scorpion (1888.45,3.51,-75.77)
+[4125] pos Scorpions/Mother Scorpion (1888.94,3.51,-80.29)@-1.67
+[4125] pos Scorpions/Scorpion 1 (1918.94,1.22,-78.72)@-2.71
+[4125] pos Scorpions/Scorpion 2 (1919.20,1.22,-80.10)@2.65
+[4125] pos Scorpions/Scorpion 3 (1918.14,1.22,-78.64)@2.87
+[4126] moveTo Scorpions/Scorpion 2 (1917.77,3.00,-80.43)
+[4128] moveTo Scorpions/Scorpion 1 (1918.92,3.00,-74.97)
+[4130] moveTo Scorpions/Mother Scorpion (1888.52,3.51,-74.56)
+[4134] moveTo Scorpions/Scorpion 2 (1916.36,3.00,-80.01)
+[4136] moveTo Scorpions/Scorpion 1 (1915.89,3.00,-75.55)
+[4138] moveTo Scorpions/Mother Scorpion (1888.65,3.51,-73.35)
+[4140] pos Scorpions/Mother Scorpion (1888.77,3.51,-78.05)@-1.59
+[4140] pos Scorpions/Scorpion 1 (1918.20,1.22,-76.10)@1.97
+[4140] pos Scorpions/Scorpion 2 (1916.36,1.22,-80.01)@-2.66
+[4140] pos Scorpions/Scorpion 3 (1918.14,1.22,-78.64)@2.87
+[4142] moveTo Scorpions/Scorpion 2 (1915.36,3.00,-78.94)
+[4144] moveTo Scorpions/Scorpion 1 (1915.18,3.00,-78.56)
+[4146] Scorpions/Scorpion 3.@State=roam
+[4146] Scorpions/Scorpion 3.@StateAt=1069.10
+[4146] moveTo Scorpions/Mother Scorpion (1888.82,3.51,-72.15)
+[4150] moveTo Scorpions/Scorpion 2 (1915.02,3.00,-77.52)
+[4152] moveTo Scorpions/Scorpion 1 (1917.64,3.00,-80.43)
+[4153] moveTo Scorpions/Scorpion 3 (1915.83,3.00,-75.62)
+[4154] moveTo Scorpions/Mother Scorpion (1889.05,3.51,-70.96)
+[4155] pos Scorpions/Mother Scorpion (1888.77,3.51,-75.80)@-1.51
+[4155] pos Scorpions/Scorpion 1 (1916.38,1.22,-78.12)@0.37
+[4155] pos Scorpions/Scorpion 2 (1915.07,1.22,-77.73)@-1.71
+[4155] pos Scorpions/Scorpion 3 (1917.84,1.22,-78.24)@2.98
+[4158] moveTo Scorpions/Scorpion 2 (1915.44,3.00,-76.11)
+[4160] moveTo Scorpions/Scorpion 1 (1920.34,3.00,-78.95)
+[4161] moveTo Scorpions/Scorpion 3 (1920.69,3.00,-77.63)
+[4162] moveTo Scorpions/Mother Scorpion (1889.32,3.51,-69.78)
+[4166] moveTo Scorpions/Scorpion 2 (1916.51,3.00,-75.10)
+[4168] Scorpions/Scorpion 1.@State=sting
+[4168] Scorpions/Scorpion 1.@StateAt=1069.47
+[4168] moveTo Scorpions/Scorpion 1 (1918.97,1.22,-79.06)
+[4169] moveTo Scorpions/Scorpion 3 (1915.78,3.00,-79.53)
+[4170] moveTo Scorpions/Mother Scorpion (1878.96,1.75,-77.20)
+[4170] pos Scorpions/Mother Scorpion (1888.95,3.51,-73.56)@-1.44
+[4170] pos Scorpions/Scorpion 1 (1918.97,1.22,-79.06)@-1.35
+[4170] pos Scorpions/Scorpion 2 (1916.17,1.22,-75.43)@-0.75
+[4170] pos Scorpions/Scorpion 3 (1918.70,1.22,-77.50)@-2.13
+[4174] moveTo Scorpions/Scorpion 2 (1917.93,3.00,-74.77)
+[4177] moveTo Scorpions/Scorpion 3 (1918.01,3.00,-74.77)
+[4182] moveTo Scorpions/Scorpion 2 (1919.34,3.00,-75.19)
+[4185] moveTo Scorpions/Scorpion 3 (1919.69,3.00,-79.76)
+[4185] pos Scorpions/Mother Scorpion (1886.83,3.51,-74.33)@-0.64
+[4185] pos Scorpions/Scorpion 1 (1918.97,1.22,-79.06)@2.49
+[4185] pos Scorpions/Scorpion 2 (1918.65,1.22,-74.98)@0.21
+[4185] pos Scorpions/Scorpion 3 (1917.66,1.22,-76.54)@-1.82
+[4190] Scorpions/Scorpion 2.@State=sting
+[4190] Scorpions/Scorpion 2.@StateAt=1069.83
+[4190] moveTo Scorpions/Scorpion 2 (1919.34,1.22,-75.19)
+[4193] moveTo Scorpions/Scorpion 3 (1915.03,3.00,-77.31)
+[4200] pos Scorpions/Mother Scorpion (1884.72,3.51,-75.10)@0.16
+[4200] pos Scorpions/Scorpion 1 (1918.97,1.22,-79.06)@2.49
+[4200] pos Scorpions/Scorpion 2 (1919.34,1.22,-75.19)@0.55
+[4200] pos Scorpions/Scorpion 3 (1917.03,1.22,-77.81)@-1.92
