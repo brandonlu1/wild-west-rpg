@@ -30,7 +30,7 @@
 	buttons, the aim camera and crosshair) are in the client's
 	MovementController and AimController, outside the simulation.
 
-	The Body tree's augments that change these moves (Double Jump, Double
+	The Quick column's augments that change these moves (Double Jump, Double
 	Roll) are read from the Player's Augments attribute (Progression/Augments)
 	into the rig whenever it changes, on both sides, never in the step.
 

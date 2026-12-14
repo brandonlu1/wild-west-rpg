@@ -1,6 +1,6 @@
 -- Tests for ReplicatedStorage.Shared.Progression.SkillRules over Tables.SkillTrees:
 -- the trees add up as the design says, points come from levels, every gate
--- (level, branch points, the skill above, stat ranks) holds, slots open by
+-- (level, the stat below, a branch's stat rank) holds, slots open by
 -- level, respecs refund one tree and pay for it, and broken saves are repaired.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -31,17 +31,36 @@ return function(t)
 		return sum
 	end
 
-	t.test("each combat branch takes 21 to fill; Body takes 33", function()
-		for _, branch in { "Gunslinger", "Desperado", "Frontier" } do
-			expect.equal(maxPoints(function(n)
-				return n.branch == branch
-			end), 21)
+	t.test("the tab's columns: Quick 13 to fill, Tough 9, Sharp 5, Blade waits for melee", function()
+		for tree, cost in { quick = 13, tough = 9, sharp = 5, blade = 0 } do
+			expect.equal(tree .. " " .. maxPoints(function(n)
+				return n.tree == tree
+			end), tree .. " " .. cost)
 		end
-		expect.equal(maxPoints(function(n)
-			return n.tree == "body"
-		end), 33)
-		expect.equal(nodes.LastLight.cost, 3)
-		expect.deepEqual(nodes.LastLight.needsAny, { "TwoGunStyle", "DeadeyeFocus" })
+		expect.deepEqual(SkillTrees.TAB_TREES, { "quick", "tough", "sharp", "blade" })
+	end)
+
+	t.test("in each column a stat needs the one below; a skill branches off one stat of its column", function()
+		for _, tree in SkillTrees.TAB_TREES do
+			local below = nil
+			for _, id in SkillTrees.trees[tree].order do
+				local node = nodes[id]
+				expect.equal(SkillTrees.trees[tree].pool, "skill")
+				if node.kind == "stat" then
+					expect.deepEqual(node.needs, if below then { [below] = 1 } else nil)
+					below = id
+				else
+					expect.equal(node.kind, "augment")
+					local offs = 0
+					for need in node.needs do
+						offs += 1
+						expect.equal(nodes[need].tree, tree)
+						expect.equal(nodes[need].kind, "stat")
+					end
+					expect.equal(offs, 1)
+				end
+			end
+		end
 	end)
 
 	t.test("skill points: one a level from 2, plus up to 3 milestones: 32 at 30", function()
@@ -57,54 +76,35 @@ return function(t)
 		expect.equal(select(1, SkillRules.points(b, "apothecary", at(30))), 0)
 	end)
 
-	t.test("combat and body share the skill pool", function()
-		local b = build({ SteadyHand = 3, Stamina = 2 })
+	t.test("the tab's trees share the skill pool", function()
+		local b = build({ Focus = 3, Toughness = 2 })
 		expect.deepEqual({ SkillRules.points(b, "skill", at(6)) }, { 5, 5, 0 })
-		expect.equal(SkillRules.addRank(b, "Jump", at(6)), "not enough points")
-		expect.equal(b.ranks.Jump, nil)
+		expect.equal(SkillRules.addRank(b, "Speed", at(6)), "not enough points")
+		expect.equal(b.ranks.Speed, nil)
 	end)
 
-	t.test("a tier needs lower points in the branch and a level; a skill needs the one above", function()
-		expect.equal(SkillRules.addRank(build(), "MarkForDeath", at(30)), "branch points")
-		expect.equal(SkillRules.addRank(build({ FastHands = 3 }), "MarkForDeath", at(30)), "needs a skill")
-		local early = build({ SteadyHand = 3 })
-		early.milestones = { a = true, b = true, c = true } -- points to spare, so the level is what stops it
-		expect.equal(SkillRules.addRank(early, "MarkForDeath", at(4)), "level too low")
-		local ready = build({ SteadyHand = 3 })
-		expect.equal(SkillRules.addRank(ready, "MarkForDeath", at(5)), nil)
-		expect.equal(ready.ranks.MarkForDeath, 1)
-		expect.equal(SkillRules.addRank(build({ SteadyHand = 3 }), "SteadyHand", at(30)), "top rank")
+	t.test("a stat needs a rank in the one below; top rank and unknown skills are refused", function()
+		expect.equal(SkillRules.addRank(build(), "Jump", at(30)), "needs a skill")
+		local ready = build({ Speed = 1 })
+		expect.equal(SkillRules.addRank(ready, "Jump", at(3)), nil) -- no level gate on the stats
+		expect.equal(ready.ranks.Jump, 1)
+		expect.equal(SkillRules.addRank(build({ Speed = 3 }), "Speed", at(30)), "top rank")
 		expect.equal(SkillRules.addRank(build(), "NoSuchSkill", at(30)), "no such skill")
-	end)
-
-	t.test("an ultimate needs 15 lower points, level 25, a tier-4 skill, and 3 points", function()
-		local ranks = { SteadyHand = 3, FastHands = 3, MarkForDeath = 2, CalledShot = 2, TrickShot = 2, QuickDraw = 2, DeadeyeFocus = 1 }
-		expect.equal(SkillRules.addRank(build(ranks), "LastLight", at(24)), "level too low")
-		expect.equal(SkillRules.addRank(build(ranks), "LastLight", at(30)), nil)
-		local noTop = build(ranks)
-		noTop.ranks.DeadeyeFocus = nil
-		expect.equal(SkillRules.addRank(noTop, "LastLight", at(30)), "branch points")
-		local short = build(ranks)
-		short.ranks.DeadeyeFocus = 3
-		for id, rank in { Stamina = 3, Jump = 2, Toughness = 3, Speed = 2 } do
-			short.ranks[id] = rank
-		end
-		-- 17 combat + 10 body = 27 of 29 spent: 2 free, an ultimate costs 3
-		expect.equal(SkillRules.addRank(short, "LastLight", at(30)), "not enough points")
 	end)
 
 	t.test("an augment needs its stat ranks and a level; professions need their own level", function()
 		expect.equal(SkillRules.addRank(build({ Jump = 1 }), "DoubleJump", at(30)), "needs a skill")
 		expect.equal(SkillRules.addRank(build({ Jump = 2 }), "DoubleJump", at(7)), "level too low")
 		expect.equal(SkillRules.addRank(build({ Jump = 2 }), "DoubleJump", at(8)), nil)
-		expect.equal(SkillRules.addRank(build({ Footwork = 3 }), "FlashStep", at(30)), "needs a skill")
-		expect.equal(SkillRules.addRank(build({ Footwork = 3, Speed = 2 }), "FlashStep", at(30)), nil)
+		expect.equal(SkillRules.addRank(build({ Footwork = 2 }), "DoubleRoll", at(11)), "level too low")
+		expect.equal(SkillRules.addRank(build({ Footwork = 2 }), "DoubleRoll", at(12)), nil)
+		expect.equal(SkillRules.addRank(build({ Focus = 1 }), "SteadyAim", at(30)), "needs a skill")
 		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 1)), "level too low")
 		expect.equal(SkillRules.addRank(build(), "SureSwing", at(30, 2)), nil)
 	end)
 
 	t.test("a rank another skill depends on can't be taken back; the last rank leaves its slot", function()
-		local b = build({ Jump = 2, DoubleJump = 1 })
+		local b = build({ Speed = 1, Jump = 2, DoubleJump = 1 })
 		b.slots["1"] = "DoubleJump"
 		expect.equal(SkillRules.removeRank(b, "Jump", at(30)), "needed by another")
 		expect.equal(b.ranks.Jump, 2)
@@ -112,7 +112,7 @@ return function(t)
 		expect.equal(b.ranks.DoubleJump, nil)
 		expect.equal(b.slots["1"], nil)
 		expect.equal(SkillRules.removeRank(b, "Stamina", at(30)), "no rank")
-		expect.equal(SkillRules.removeRank(build({ SteadyHand = 3, MarkForDeath = 1 }), "SteadyHand", at(30)), "needed by another")
+		expect.equal(SkillRules.removeRank(build({ Speed = 1, Jump = 1 }), "Speed", at(30)), "needed by another")
 	end)
 
 	t.test("slots open at levels 1, 1, 5, 10; the pass adds one", function()
@@ -122,19 +122,16 @@ return function(t)
 		expect.equal(SkillRules.slotCount(10, true), 5)
 	end)
 
-	t.test("slots take owned actives, augments and one ultimate; assigning moves", function()
-		local b = build({ Jump = 2, DoubleJump = 1, Stamina = 1, QuickDraw = 1, LastLight = 1, PowderKeg = 1 })
+	t.test("slots take owned augments; assigning moves", function()
+		local b = build({ Jump = 2, DoubleJump = 1, Stamina = 1 })
 		expect.equal(SkillRules.assign(b, "DoubleJump", 1, 4), nil)
 		expect.equal(SkillRules.assign(b, "DoubleJump", 2, 4), nil)
 		expect.deepEqual(b.slots, { ["2"] = "DoubleJump" })
 		expect.equal(SkillRules.assign(b, "Stamina", 1, 4), "not slottable")
-		expect.equal(SkillRules.assign(b, "FlashStep", 1, 4), "not learned")
-		expect.equal(SkillRules.assign(b, "QuickDraw", 5, 4), "slot closed")
-		expect.equal(SkillRules.assign(b, "LastLight", 1, 4), nil)
-		expect.equal(SkillRules.assign(b, "PowderKeg", 3, 4), "one ultimate")
-		expect.equal(SkillRules.assign(b, "PowderKeg", 1, 4), nil) -- replaces it in the same slot
-		expect.equal(SkillRules.clearSlot(b, 1), nil)
-		expect.equal(SkillRules.clearSlot(b, 1), "slot empty")
+		expect.equal(SkillRules.assign(b, "DoubleRoll", 1, 4), "not learned")
+		expect.equal(SkillRules.assign(b, "DoubleJump", 5, 4), "slot closed")
+		expect.equal(SkillRules.clearSlot(b, 2), nil)
+		expect.equal(SkillRules.clearSlot(b, 2), "slot empty")
 	end)
 
 	t.test("only open slots count: a skill left in slot 5 after the pass lapses does nothing", function()
@@ -147,21 +144,21 @@ return function(t)
 	end)
 
 	t.test("respec: first free, then a token, then Robux; it refunds one tree and pays", function()
-		local b = build({ Jump = 2, DoubleJump = 1, SteadyHand = 2, SureSwing = 1 })
+		local b = build({ Speed = 1, Jump = 2, DoubleJump = 1, Focus = 2, SureSwing = 1 })
 		b.slots["1"] = "DoubleJump"
 		expect.equal(SkillRules.respec(b, "apothecary"), "nothing to refund")
 		expect.equal(SkillRules.respec(b, "nope"), "no such tree")
 		expect.equal(b.freeRespecUsed, false)
-		expect.equal(SkillRules.respec(b, "body"), nil)
+		expect.equal(SkillRules.respec(b, "quick"), nil)
 		expect.equal(b.freeRespecUsed, true)
 		expect.equal(b.ranks.Jump, nil)
 		expect.equal(b.slots["1"], nil)
-		expect.equal(b.ranks.SteadyHand, 2)
-		expect.equal(SkillRules.respec(b, "combat"), "respec costs robux")
-		expect.equal(b.ranks.SteadyHand, 2)
+		expect.equal(b.ranks.Focus, 2)
+		expect.equal(SkillRules.respec(b, "sharp"), "respec costs robux")
+		expect.equal(b.ranks.Focus, 2)
 		b.respecTokens = 1
 		expect.equal(SkillRules.respecPrice(b), "token")
-		expect.equal(SkillRules.respec(b, "combat"), nil)
+		expect.equal(SkillRules.respec(b, "sharp"), nil)
 		expect.equal(b.respecTokens, 0)
 		expect.equal(b.ranks.SureSwing, 1)
 	end)
@@ -224,27 +221,27 @@ return function(t)
 		expect.deepEqual(empty, SkillRules.fresh())
 		expect.equal(#none, 0)
 		local fixed, fixes = SkillRules.repair({
-			ranks = { Jump = 9, Gone = 2, Speed = 1.7, DoubleJump = 1, SteadyHand = 3, FastHands = 3, MarkForDeath = 2, CalledShot = 2, TrickShot = 2, QuickDraw = 2, TwoGunStyle = 1, LastLight = 1 },
+			ranks = { Jump = 9, Gone = 2, Speed = 1.7, DoubleJump = 1, Focus = 3, SteadyAim = 1 },
 			milestones = { act1_end = true, bad = "yes", act9 = true },
-			slots = { ["1"] = "DoubleJump", ["2"] = "Speed", ["3"] = "LastLight", ["4"] = 7, ["5"] = "Gone" },
+			slots = { ["1"] = "DoubleJump", ["2"] = "Speed", ["3"] = "SteadyAim", ["4"] = 7, ["5"] = "Gone" },
 			freeRespecUsed = true,
 			respecTokens = 0 / 0,
 		}, at(30))
-		expect.deepEqual(fixed.ranks, { Jump = 3, Speed = 1, DoubleJump = 1, SteadyHand = 3, FastHands = 3, MarkForDeath = 2, CalledShot = 2, TrickShot = 2, QuickDraw = 2, TwoGunStyle = 1, LastLight = 1 })
+		expect.deepEqual(fixed.ranks, { Jump = 3, Speed = 1, DoubleJump = 1, Focus = 3, SteadyAim = 1 })
 		expect.deepEqual(fixed.milestones, { act1_end = true }) -- only SkillTrees.MILESTONES
-		expect.deepEqual(fixed.slots, { ["1"] = "DoubleJump", ["3"] = "LastLight" })
+		expect.deepEqual(fixed.slots, { ["1"] = "DoubleJump", ["3"] = "SteadyAim" })
 		expect.equal(fixed.freeRespecUsed, true)
 		expect.equal(fixed.respecTokens, 0)
 		expect.equal(#fixes, 8) -- Jump, Gone, Speed, slots 2, 4, 5, milestones bad and act9
 	end)
 
 	t.test("repair refunds a tree that breaks its gates, and a pool spent past its points", function()
-		local broken = SkillRules.repair({ ranks = { MarkForDeath = 1, Stamina = 2 } }, at(30))
-		expect.equal(broken.ranks.MarkForDeath, nil)
-		expect.equal(broken.ranks.Stamina, 2)
-		local over, fixes = SkillRules.repair({ ranks = { Stamina = 3, Jump = 3, SteadyHand = 3, FastHands = 3, SureSwing = 1 } }, at(5, 2))
-		expect.equal(over.ranks.Stamina, nil)
-		expect.equal(over.ranks.SteadyHand, nil)
+		local broken = SkillRules.repair({ ranks = { Jump = 1, Toughness = 2 } }, at(30)) -- Jump without Speed
+		expect.equal(broken.ranks.Jump, nil)
+		expect.equal(broken.ranks.Toughness, 2)
+		local over, fixes = SkillRules.repair({ ranks = { Toughness = 3, Speed = 3, Focus = 3, SureSwing = 1 } }, at(5, 2))
+		expect.equal(over.ranks.Toughness, nil)
+		expect.equal(over.ranks.Focus, nil)
 		expect.equal(over.ranks.SureSwing, 1) -- the mining pool was fine
 		expect.truthy(#fixes >= 1)
 	end)
@@ -261,10 +258,11 @@ return function(t)
 		local skillCost = maxPoints(function(node)
 			return SkillTrees.trees[node.tree].pool == "skill"
 		end)
-		expect.equal(b.testerPoints.skill, skillCost - (CAPS.skill - 1))
+		local short = skillCost - (CAPS.skill - 1)
+		expect.equal(b.testerPoints.skill, if short > 0 then short else nil)
 		expect.equal(b.testerPoints.mining, nil) -- level 20 earns more than the Mining tree costs
 		local _, _, free = SkillRules.points(b, "skill", CAPS)
-		expect.equal(free, 0)
+		expect.equal(free, math.max(0, -short))
 	end)
 
 	t.test("a maxed build survives repair, its tester points kept", function()

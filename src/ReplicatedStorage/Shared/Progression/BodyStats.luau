@@ -1,6 +1,6 @@
 --!strict
 --[[
-	BodyStats: what a player's level, gear and Body tree do to their character
+	BodyStats: what a player's level, gear and Body stats (the Skills tab's stats) do to their character
 	(skill tree design, 2026-12-06: the Body stats, +2 max health a level).
 
 	  BodyStats.compute(level, gearHealth, bonus) -> Stats

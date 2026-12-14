@@ -13,7 +13,7 @@
 	  SkillRules.addProblem(build, id, levels)        why one more rank can't be bought (nil: it can)
 	  SkillRules.addRank(build, id, levels)           buy one rank
 	  SkillRules.removeRank(build, id, levels)        take one back (empties its slot at 0)
-	  SkillRules.assign(build, id, slot, open)        put an owned active, augment or ultimate in a slot
+	  SkillRules.assign(build, id, slot, open)        put an owned augment in a slot
 	  SkillRules.clearSlot(build, slot)
 	  SkillRules.respecPrice(build)                   "free", "token" or "robux"
 	  SkillRules.respec(build, treeId)                refund a tree, paying with the free respec or a token
@@ -48,7 +48,6 @@ export type Build = {
 }
 
 local nodes = SkillTrees.nodes
-local SLOTTABLE = { active = true, augment = true, ultimate = true }
 local POOLS: { Pool } = {} -- every pool once, in tree order
 for _, treeId in SkillTrees.TREE_ORDER do
 	local pool = SkillTrees.trees[treeId].pool
@@ -105,33 +104,17 @@ function SkillRules.points(build: Build, pool: Pool, levels: Levels): (number, n
 end
 
 -- What gateProblem answers: a skill held back by these is locked, not just unaffordable.
-SkillRules.GATE_PROBLEMS = { ["level too low"] = true, ["needs a skill"] = true, ["branch points"] = true }
+SkillRules.GATE_PROBLEMS = { ["level too low"] = true, ["needs a skill"] = true }
 
 -- Why `node` couldn't be held with the build as it is (nil: it can).
 local function gateProblem(build: Build, node: Node, levels: Levels): string?
 	if (levels[poolOf(node)] or 1) < node.level then
 		return "level too low"
 	end
-	if node.branchPoints then
-		local lower = spentWhere(build, function(other)
-			return other.branch == node.branch and (other.tier :: number) < (node.tier :: number)
-		end)
-		if lower < node.branchPoints then
-			return "branch points"
-		end
-	end
 	for id, rank in node.needs or {} do
 		if rankOf(build, id) < rank then
 			return "needs a skill"
 		end
-	end
-	if node.needsAny then
-		for _, id in node.needsAny do
-			if rankOf(build, id) > 0 then
-				return nil
-			end
-		end
-		return "needs a skill"
 	end
 	return nil
 end
@@ -224,18 +207,11 @@ local function slotProblem(build: Build, id: string, slot: number, open: number)
 	if slot % 1 ~= 0 or slot < 1 or slot > open then
 		return "slot closed"
 	end
-	if not SLOTTABLE[node.kind] then
+	if node.kind ~= "augment" then
 		return "not slottable"
 	end
 	if rankOf(build, id) < 1 then
 		return "not learned"
-	end
-	if node.kind == "ultimate" then
-		for other, otherId in build.slots do
-			if other ~= tostring(slot) and otherId ~= id and nodes[otherId].kind == "ultimate" then
-				return "one ultimate"
-			end
-		end
 	end
 	return nil
 end

@@ -1,6 +1,6 @@
 --!strict
 --[[
-	DoubleJump: the Body tree's Double Jump augment. With it slotted
+	DoubleJump: the Quick column's Double Jump augment. With it slotted
 	(`rig.doubleJump`), pressing jump again in the air jumps once more. It is
 	the Humanoid's own jump (ChangeState), so it reaches the same height with
 	the Jump ranks, and Animate plays the usual jump clip on the Jumping

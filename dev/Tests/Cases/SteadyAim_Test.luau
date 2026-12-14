@@ -1,4 +1,4 @@
--- Tests for ReplicatedStorage.Shared.Progression.SteadyAim (the Body tree's
+-- Tests for ReplicatedStorage.Shared.Progression.SteadyAim (the Sharp column's
 -- Steady Aim augment: held still while aiming, the spread closes to a pin) and
 -- Shared.Progression.Augments (the Player attribute holding the slotted augments
 -- as a bit set, read through the real SkillRules and SkillTrees).
@@ -28,11 +28,11 @@ return function(t)
 		end
 	end
 
-	t.test("Steady Aim is the Body tree's augment the page names", function()
+	t.test("Steady Aim is the Sharp column's augment the page names", function()
 		local node = SkillTrees.nodes[SteadyAim.ID]
 		expect.truthy(node)
 		expect.equal(node.kind, "augment")
-		expect.equal(node.tree, "body")
+		expect.equal(node.tree, "sharp")
 	end)
 
 	t.test("an augment is in the set only when its own bit is", function()

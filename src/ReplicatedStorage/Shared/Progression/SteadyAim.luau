@@ -1,6 +1,6 @@
 --!strict
 --[[
-	SteadyAim: what the Body tree's Steady Aim augment does (the approved skill
+	SteadyAim: what the Sharp column's Steady Aim augment does (the approved skill
 	tree page, 2026-12-06): hold still while aiming and the shot spread closes
 	to a pin over SETTLE_SECONDS; moving or leaving the ground opens it again
 	at once. Only while slotted (Progression/Augments), and only for a gun that
