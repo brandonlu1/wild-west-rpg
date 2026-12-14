@@ -72,6 +72,9 @@
 	                                            "no gift", "they already have it",
 	                                            "busy", "couldn't save, try again",
 	                                            "it's on its way to them". Yields
+	  Purchases.giftPending(buyer, friendId, passKey) -> is one on its way to them
+	  Purchases.onGiftDelivered(fn(buyer, friendId, passKey))  one that was on its
+	                                            way has arrived
 	  Purchases.onGiftWaiting(fn(buyer, passKey))  a gift was just bought, or was
 	                                            unsent when its buyer joined
 
@@ -141,6 +144,7 @@ local passById: { [number]: string } = {}
 local productById: { [number]: string } = {}
 local prices: { [string]: number } = {} -- "<kind>:<key>" -> Robux, from Roblox
 local giftListeners: { (Player, string) -> () } = {}
+local deliveredListeners: { (Player, number, string) -> () } = {}
 local retrying: { [Player]: boolean } = {} -- their gifts on the way are being tried again
 
 -- The player's session, made on first need: the save can load before PlayerAdded reaches us.
@@ -375,7 +379,11 @@ local giftPorts: GiftDelivery.Ports = {
 		services.Saves.dirty(player)
 	end,
 	post = function(to, pass, giftId)
-		return services.Saves.post(to, pass, giftId)
+		-- They may have bought it themselves since the gift was first tried.
+		return services.Saves.post(to, pass, giftId, function(save)
+			local book = type(save) == "table" and save[SECTION]
+			return type(book) == "table" and paidFor(Receipts.repair(book), pass)
+		end)
 	end,
 }
 
@@ -405,6 +413,9 @@ local function deliverWaiting(buyer: Player)
 		for _, parcel in GiftDelivery.resume(giftPorts, buyer) do
 			if parcel.result == "sent" then
 				landGift(parcel.to, parcel.pass)
+				for _, fn in deliveredListeners do
+					task.spawn(fn, buyer, parcel.to, parcel.pass)
+				end
 			elseif parcel.result == "taken" then
 				tellGiftWaiting(buyer, parcel.pass)
 			end
@@ -510,16 +521,20 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 			return Enum.ProductPurchaseDecision.NotProcessedYet -- left meanwhile, or Roblox can't say yet
 		end
 	end
+	local session = sessions[player]
+	local open = if session and product then session.marks[product] else nil
 	local outcome, why = Receipts.process(book, purchaseId, product, os.time(), function(key)
 		return PRODUCTS[key].grant(player, prepared)
-	end)
+	end, open)
 	if outcome == "retry" then
 		warn(`[Purchases] receipt {purchaseId} for {player.UserId} waits: {why} (product id {info.ProductId})`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local session = sessions[player]
 	if product and session then
 		session.busy[product] = nil
+		if outcome ~= "duplicate" then
+			session.marks[product] = nil
+		end
 	end
 	if outcome == "refused" or outcome == "failed" then
 		warn(`[Purchases] PAID BUT NOT GRANTED: receipt {purchaseId}, {product} for {player.UserId} ({outcome}: {why})`)
@@ -646,6 +661,15 @@ function Purchases.sendGift(buyer: Player, friend: Player, pass: string): (boole
 		task.spawn(deliverWaiting, buyer)
 	end
 	return false, GIFT_ERRORS[result]
+end
+
+function Purchases.giftPending(buyer: Player, friendId: number, pass: string): boolean
+	local book = bookOf(buyer)
+	return book ~= nil and Receipts.giftPending(book, friendId, pass)
+end
+
+function Purchases.onGiftDelivered(fn: (Player, number, string) -> ())
+	table.insert(deliveredListeners, fn)
 end
 
 function Purchases.onGiftWaiting(fn: (Player, string) -> ())

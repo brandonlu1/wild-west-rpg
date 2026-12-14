@@ -18,7 +18,7 @@
 	Results
 	  "sent"            it is on the friend's save
 	  "waiting"         paid for and theirs, but not there yet: resume later
-	  "taken"           that friend already has one from someone: credit back
+	  "taken"           that friend already has the pass: credit back
 	  "unsaved"         the buyer's save failed: nothing sent, credit back
 	  "no gift", "on its way", "busy", "not loaded"
 ]]
@@ -34,7 +34,7 @@ export type Ports = {
 	canWrite: (buyer: any) -> boolean,
 	saveNow: (buyer: any) -> boolean, -- yields
 	dirty: (buyer: any) -> (),
-	-- Yields. "taken": another gift of that pass is already on their key.
+	-- Yields. "taken": their key shows they have that pass, gifted or bought.
 	post: (to: number, pass: string, giftId: string) -> Posted,
 }
 

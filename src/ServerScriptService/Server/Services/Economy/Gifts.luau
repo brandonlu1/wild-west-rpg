@@ -32,6 +32,7 @@ Gifts.Needs = { "UiBridge", "Purchases" }
 
 local CHOICE_SECONDS = 600 -- how long a picked friend still gets the gift when its receipt lands
 local CANT_CHECK = "couldn't check, try again"
+local ON_ITS_WAY = "it's on its way to them"
 
 type Choice = { friend: Player, until_: number }
 
@@ -83,6 +84,10 @@ end
 
 -- Why this friend can't be given this pass, or nil. Yields.
 local function refusal(buyer: Player, friend: Player, pass: string): string?
+	-- Already paid for and theirs: offering it again would charge twice.
+	if services.Purchases.giftPending(buyer, friend.UserId, pass) then
+		return ON_ITS_WAY
+	end
 	local friends = isFriend(buyer, friend)
 	if friends == nil then
 		return CANT_CHECK
@@ -107,12 +112,21 @@ local function refusal(buyer: Player, friend: Player, pass: string): string?
 	return nil
 end
 
+-- Tells both that a gift has arrived; its friend may have gone by then.
+local function announce(buyer: Player, friend: Player?, pass: string)
+	local name = PurchasesTable.passes[pass].name
+	if friend then
+		services.UiBridge.toast(friend, `{buyer.DisplayName} gave you {name}!`, "good")
+		services.UiBridge.toast(buyer, `{name} sent to {friend.DisplayName}`, "good")
+	else
+		services.UiBridge.toast(buyer, `Your {name} gift arrived`, "good")
+	end
+end
+
 local function send(buyer: Player, friend: Player, pass: string): (boolean, string?)
 	local ok, err = services.Purchases.sendGift(buyer, friend, pass)
 	if ok then
-		local name = PurchasesTable.passes[pass].name
-		services.UiBridge.toast(friend, `{buyer.DisplayName} gave you {name}!`, "good")
-		services.UiBridge.toast(buyer, `{name} sent to {friend.DisplayName}`, "good")
+		announce(buyer, friend, pass)
 	end
 	return ok, err
 end
@@ -188,6 +202,10 @@ local function onGiftWaiting(buyer: Player, pass: string)
 				return
 			end
 			warn(`[Gifts] {buyer.UserId}'s {pass} gift waits: {why}`)
+			if services.Purchases.giftPending(buyer, friend.UserId, pass) then
+				services.UiBridge.toast(buyer, `{PurchasesTable.passes[pass].name} is on its way to {friend.DisplayName}`, "good")
+				return
+			end
 		end
 	end
 	if services.Purchases.giftCredit(buyer, pass) > 0 then
@@ -209,6 +227,9 @@ function Gifts.start()
 		return true, nil -- closing the list changes nothing
 	end)
 	services.Purchases.onGiftWaiting(onGiftWaiting)
+	services.Purchases.onGiftDelivered(function(buyer, friendId, pass)
+		announce(buyer, Players:GetPlayerByUserId(friendId), pass)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		choices[player] = nil
 		working[player] = nil

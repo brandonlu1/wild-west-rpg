@@ -33,7 +33,8 @@
 	  "busy" (every place is spoken for), "couldn't save, try again". Yields.
 	         .unreserve(book, product, mark)   closed without buying, or given up on
 	         .awaiting(book) -> { product -> { mark } }   a copy of what's marked
-	A recorded receipt drops its product's oldest mark.
+	A recorded receipt drops one of its product's marks: the one given to
+	process (this visit's open prompt), else the oldest.
 
 	Receipts.process(book, purchaseId, product?, now, grant) -> outcome, why?
 	  grant(product) -> ok, error?, retry?   the product's effect; must not
@@ -171,11 +172,12 @@ function Receipts.awaiting(book: Book): { [string]: { Mark } }
 end
 
 -- Records a receipt; past RECEIPTS_KEPT the oldest other one goes.
-local function record(book: Book, purchaseId: string, receipt: Receipt)
+local function record(book: Book, purchaseId: string, receipt: Receipt, open: Mark?)
 	book.receipts[purchaseId] = receipt
 	local marks = book.awaited[receipt.product]
 	if marks then
-		Receipts.unreserve(book, receipt.product, marks[1]) -- in the same save as the grant
+		-- In the same save as the grant. Taking an older mark instead would leave this prompt's.
+		Receipts.unreserve(book, receipt.product, if open and table.find(marks, open) then open else marks[1])
 	end
 	local count, oldest, oldestAt = 0, nil, math.huge
 	for id, kept in book.receipts do
@@ -194,7 +196,8 @@ function Receipts.process(
 	purchaseId: string,
 	product: string?,
 	now: number,
-	grant: (string) -> (boolean, string?, boolean?)
+	grant: (string) -> (boolean, string?, boolean?),
+	open: Mark?
 ): (Outcome, string?)
 	if book.receipts[purchaseId] then
 		return "duplicate", nil
@@ -205,18 +208,18 @@ function Receipts.process(
 	local ran, ok, err, retry = pcall(grant, product)
 	if not ran then
 		local why = tostring(ok)
-		record(book, purchaseId, { product = product, at = now, failed = why })
+		record(book, purchaseId, { product = product, at = now, failed = why }, open)
 		return "failed", why
 	end
 	if ok then
-		record(book, purchaseId, { product = product, at = now })
+		record(book, purchaseId, { product = product, at = now }, open)
 		return "granted", nil
 	end
 	if retry then
 		return "retry", err
 	end
 	local why = err or "refused"
-	record(book, purchaseId, { product = product, at = now, refused = why })
+	record(book, purchaseId, { product = product, at = now, refused = why }, open)
 	return "refused", why
 end
 
@@ -270,11 +273,15 @@ function Receipts.repair(raw: any): (Book, { string })
 			for _, mark in marks do
 				if type(mark) == "table" then
 					table.insert(kept, { at = Whole.of(mark.at, 0, Whole.MAX) })
+				else
+					table.insert(fixes, `mark for {product}: dropped`)
 				end
 			end
 			if #kept > 0 then
 				book.awaited[product] = kept
 			end
+		else
+			table.insert(fixes, `marks for {tostring(product)}: dropped`)
 		end
 	end
 	return book, fixes

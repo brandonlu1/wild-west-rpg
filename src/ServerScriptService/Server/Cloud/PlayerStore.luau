@@ -19,7 +19,8 @@
 	  post   leaves { name = value } in the key's mail whoever holds the lock:
 	         it touches neither data nor lock, and load hands the mail back.
 	         A name keeps its first value ("taken" for any other), so posting
-	         again is harmless
+	         again is harmless. `has(data)`, asked in the same write, refuses
+	         ("taken") a first post to a save that already holds the thing
 
 	Saves refreshes the lock with an autosave every minute, well inside
 	LOCK_SECONDS. Errors are retried with backoff; a call that still fails
@@ -93,12 +94,16 @@ function PlayerStore.load(self: any, key: string): (any, Status, string?, { [str
 	return loaded, "ok", nil, mail
 end
 
-function PlayerStore.post(self: any, key: string, name: string, value: string): "left" | "taken" | "failed"
+function PlayerStore.post(self: any, key: string, name: string, value: string, has: ((any) -> boolean)?): "left" | "taken" | "failed"
 	local taken = false
 	local ok = self:_update(key, function(old)
 		old = if type(old) == "table" then old else {}
 		local mail = if type(old.mail) == "table" then old.mail else {}
-		taken = mail[name] ~= nil and mail[name] ~= value
+		if mail[name] ~= nil then
+			taken = mail[name] ~= value
+		else
+			taken = has ~= nil and has(old.data)
+		end
 		if taken then
 			return nil
 		end

@@ -67,8 +67,8 @@ exist yet).
   against what's left, so after a crash or a server hop the last place isn't
   sold again while the first purchase can still arrive (Roblox never refunds
   an unsettled receipt; it sends it again when the buyer rejoins). A mark goes
-  with its receipt, when the prompt closes unbought, or 5 minutes into a later
-  visit with no receipt. Only the places marked are held back, and only when
+  with a receipt (this visit's own mark first), when the prompt closes
+  unbought, or 5 minutes into a later visit with no receipt. Only the places marked are held back, and only when
   they're the last.
 - **Prompts:** `Purchases.prompt(player, "pass" | "product", key)` checks
   it may be offered, then shows Roblox's prompt. The Store tab's
@@ -100,10 +100,12 @@ failed save:
    save is written. A failed write sends nothing and the buyer keeps the gift.
 2. The pass is left in the **mail** of the friend's save key ([saves](saves.md)),
    which needs neither their lock nor their server; they have it at once if
-   they're here, and on each join.
+   they're here, and on each join. If their save shows they've bought the pass
+   meanwhile, the gift goes back to the buyer.
 3. The parcel is dropped. If step 2 fails, or the server dies before step 3, it
    is delivered again (every 30 s while the buyer is here, and when they next
-   join), which changes nothing the second time.
+   join), which changes nothing the second time. While it waits, the same pass
+   for the same friend isn't sold again; both are told when it arrives.
 
 ```lua
 services.Purchases.owns(player, "VaultUnlock")              -- bought, on trial or gifted

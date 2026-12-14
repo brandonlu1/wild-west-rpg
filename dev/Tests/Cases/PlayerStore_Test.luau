@@ -154,6 +154,22 @@ return function(t)
 		expect.equal(a:post("k", "VaultUnlock", "gift4"), "failed")
 	end)
 
+	t.test("a first post is refused by a save that already holds the thing", function()
+		local store, clock = fakeStore(), { now = 1000 }
+		local a = server(store, "A", clock)
+		a:load("k")
+		a:save("k", { owns = true }, false)
+		local function owns(data)
+			return data.owns == true
+		end
+		expect.equal(a:post("k", "DoubleXp", "gift1", owns), "taken")
+		expect.equal(store.values.k.mail, nil)
+		a:save("k", { owns = false }, false)
+		expect.equal(a:post("k", "DoubleXp", "gift1", owns), "left")
+		a:save("k", { owns = true }, false) -- the gift itself now shows in their save
+		expect.equal(a:post("k", "DoubleXp", "gift1", owns), "left")
+	end)
+
 	-- Errors are retried; a call that keeps failing reports "error".
 	t.test("errors are retried, then reported", function()
 		local store, clock = fakeStore(), { now = 1000 }

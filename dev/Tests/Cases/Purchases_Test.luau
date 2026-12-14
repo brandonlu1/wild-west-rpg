@@ -123,6 +123,16 @@ return function(t)
 		expect.equal(#book.awaited.VaultExpansion, 1)
 	end)
 
+	t.test("a receipt for this visit's prompt takes its mark, not an older unpaid one", function()
+		local book = Receipts.new()
+		local unpaid = Receipts.reserve(book, "VaultExpansion", 2, 1, saved)
+		local open = Receipts.reserve(book, "VaultExpansion", 2, 2, saved)
+		local _, grant = granter(true)
+		Receipts.process(book, "p1", "VaultExpansion", 3, grant, open)
+		expect.equal(#book.awaited.VaultExpansion, 1)
+		expect.equal(book.awaited.VaultExpansion[1], unpaid) -- what the grace period clears
+	end)
+
 	t.test("nothing is offered if the mark can't be saved", function()
 		local book = Receipts.new()
 		local mark, why = Receipts.reserve(book, "VaultExpansion", 2, 1, function()
@@ -161,7 +171,7 @@ return function(t)
 		})
 		expect.deepEqual(book.outbox, { g1 = { pass = "DoubleXp", to = 55, level = 800 }, g2 = { pass = "FifthSlot", to = -2 } })
 		expect.deepEqual(book.awaited, { VaultExpansion = { { at = 9 } } })
-		expect.equal(#fixes, 1)
+		expect.equal(#fixes, 2) -- the parcel and the mark
 	end)
 
 	t.test("repair keeps every good receipt and the remembered passes", function()

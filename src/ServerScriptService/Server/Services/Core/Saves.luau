@@ -34,7 +34,7 @@
 	                                     must not lose a change (Robux receipts) try again later.
 	                                     True offline: there is nothing to write to
 	  Saves.isOffline()                  true when saving is off (Studio without API access)
-	  Saves.post(userId, name, value)    -> "left" | "taken" | "failed". Leaves mail
+	  Saves.post(userId, name, value, has?) -> "left" | "taken" | "failed". Leaves mail
 	                                     on any player's key, wherever they are, without
 	                                     touching their save (PlayerStore.post). Yields
 	  Saves.mail(player)                 -> { name -> value } as of their load
@@ -307,11 +307,11 @@ function Saves.isOffline(): boolean
 	return offline
 end
 
-function Saves.post(userId: number, name: string, value: string): "left" | "taken" | "failed"
+function Saves.post(userId: number, name: string, value: string, has: ((any) -> boolean)?): "left" | "taken" | "failed"
 	if offline or store == nil then
 		return "left" -- nothing is kept: whoever is here gets it directly
 	end
-	return store:post(PlayerStore.keyFor(userId), name, value)
+	return store:post(PlayerStore.keyFor(userId), name, value, has)
 end
 
 function Saves.mail(player: Player): { [string]: string }
