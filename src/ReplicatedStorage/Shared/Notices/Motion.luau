@@ -5,10 +5,13 @@
 
 	  Motion.ease(t)                      cubic ease-out over 0..1
 	  Motion.life(age, inT, hold, outT)   opacity: in, held, out
+	  Motion.moment(age)                  a big moment's opacity (Times' moment lengths)
 	  Motion.pop(age, length, amount)     a scale that starts 1 + amount and settles at 1
 	  Motion.ring(age, length)            a ring that grows and fades: (alpha, scale)
 	  Motion.toward(from, to, age, length) a number counting from `from` to `to`
 ]]
+
+local T = require(script.Parent.Times)
 
 local Motion = {}
 
@@ -31,6 +34,11 @@ function Motion.life(age: number, inT: number, hold: number, outT: number): numb
 		return Motion.ease(age / inT)
 	end
 	return 1 - math.clamp((age - inT - hold) / outT, 0, 1)
+end
+
+-- The window's, and what it covers fades by it (a phone's toasts).
+function Motion.moment(age: number): number
+	return Motion.life(age, T.momentIn, T.momentHold, T.momentOut)
 end
 
 function Motion.pop(age: number, length: number, amount: number): number

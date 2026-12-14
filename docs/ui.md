@@ -149,10 +149,10 @@ glows or ink, and an item shows as its render, big and in the middle.
 
 | Popup | What | Module |
 | --- | --- | --- |
-| pick-ups | what came into the bag, a row each; the same item again adds to its row; what the bag had no room for is a red "Bag full" row ("3 Gold Ore wait for room") | `Feed` |
+| pick-ups | what came into the bag, a row each; the same item again adds to its row; what the bag had no room for is a red "Bag full" row with the item's render dulled ("3 Gold Ore wait for room", shrunk to fit) | `Feed` |
 | gains | "+380 XP" by the XP line and money under the purse (on phones money joins the pick-ups); close ones add up | `Gains` |
 | toasts | short notes, two at a time; the same words again count up (x2) | `Toasts` |
-| moments | level up, a skill up, a quest done, a place found, a new find: one at a time, as one glass line instead in a fight or with the HUD quiet | `Moments` |
+| moments | level up, a skill up, a quest done, a place found, a new find: one at a time, as one glass line instead in a fight or with the HUD quiet, sized to its measured words (a long title shrinks, then cuts) | `Moments` |
 | cards | invites that wait (one left alone tucks into the Inventory button) and world events | `Cards` |
 | the sell window | the one popup that stops play: the item on its stage, its facts, Sell and Keep | `Window` |
 
@@ -162,6 +162,13 @@ passes in, tested by `Notices_Test`); what they say is `Shared/Notices/Words`
 each sits is the `notices` block of `HudLayout.PC` and `HudLayout.PHONE`. The
 views are drawn from the queue every frame while something moves, and nothing
 runs while nothing does.
+
+Phones have little room. The pick-ups and an invite sit under the XP gain,
+over the thumbstick. The big moments share the level-up window's span:
+between the pick-ups and the quest tracker, under the zone chip, above the
+hotbar. They cover only the thumb pad's inner buttons, and in a fight a moment
+is the glass line. While a big moment shows it holds the toast lane: a toast
+waits for it, and one already showing waits under it and shows the rest after.
 
 A backend sends them through UiBridge:
 

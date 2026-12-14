@@ -21,7 +21,10 @@
 	drawn on the "Popups, restyled from the shell" canvas
 	(https://claude.ai/artifact/3bFq7GzCpsjUaiPfuXtDg4), in the same pixels.
 	The pick-up feed sits higher than drawn on PC, clear of the status effects
-	row, and a phone's XP gain stays under the level badge for the same reason.
+	row, and a phone's XP gain stays under the level badge for the same reason;
+	a phone's pick-ups and invites sit lower than drawn, clear of that gain, and
+	its quest and find windows take the level-up window's span, clear of the
+	zone chip, the pick-ups and the tracker (the find window shorter for it).
 
 	Gamepads use the PC layout with gamepad buttons on the key caps. A later
 	change of input swaps the key caps only (Hud follows PreferredInput for
@@ -515,10 +518,10 @@ local PHONE: Layout = {
 	},
 	notices = {
 		frame = { radius = 26, edge = 7, folds = Vector2.new(150, 104), title = 18 },
-		-- under the Roblox button, over the thumbstick (70, 190): an invite takes this spot
+		-- under the XP gain (to y 70), over the thumbstick (70, 190): an invite takes this spot
 		feed = {
 			x = 12,
-			bottom = 154,
+			bottom = 168,
 			w = 196,
 			row = 44,
 			gap = 6,
@@ -555,7 +558,7 @@ local PHONE: Layout = {
 		purse = nil,
 		ask = {
 			x = 12,
-			y = 60,
+			y = 74,
 			w = 196,
 			h = 109,
 			radius = 12,
@@ -595,27 +598,28 @@ local PHONE: Layout = {
 				stat = { label = 13, value = 18, icon = 18 },
 			},
 			reward = {
-				box = box(190, 60, 410, 214),
+				-- the banner's span: clear of the pick-ups (to x 208), tracker (from 608), zone chip (to y 64)
+				box = box(242, 70, 360, 214),
 				pad = 28,
 				lineY = 84,
 				solid = true,
 				kicker = { y = 20, size = 11 },
 				title = { y = 40, size = 26 },
-				rewards = box(24, 100, 362, 92),
+				rewards = box(24, 100, 312, 92),
 				gap = 8,
 				words = false,
 				tile = { share = 1.6 / 2.6, inset = 8, radius = 12, gap = 8 },
 				stat = { label = 13, value = 18, icon = 18 },
 			},
 			find = {
-				box = box(238, 34, 368, 270), -- ends over the hotbar's top
+				box = box(242, 70, 360, 234), -- the banner's span, ending above the hotbar (from y 308)
 				pad = 20,
 				solid = true,
-				kicker = { y = 16, size = 11 },
-				title = { y = 186, size = 21 },
-				stage = { box = box(16, 36, 336, 140), art = box(24, 8, 288, 124), floor = { w = 130, h = 20, bottom = 8 } },
-				meta = { y = 214, size = 12 },
-				hint = { y = 236, size = 12 },
+				kicker = { y = 14, size = 11 },
+				title = { y = 158, size = 21 },
+				stage = { box = box(16, 32, 328, 118), art = box(24, 6, 280, 106), floor = { w = 124, h = 18, bottom = 8 } },
+				meta = { y = 186, size = 12 },
+				hint = { y = 205, size = 12 },
 				gap = 0,
 				words = false,
 				stat = { label = 13, value = 18, icon = 18 },

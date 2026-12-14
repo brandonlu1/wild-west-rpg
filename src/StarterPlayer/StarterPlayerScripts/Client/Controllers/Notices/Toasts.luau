@@ -3,8 +3,9 @@
 	Toasts: short notes on HUD plates on the right (the top middle on
 	phones), newest on top, two at a time: an icon in the note's tone, then
 	the words. The same words again while one shows count up on it ("×2"); a
-	"bad" one takes the warn plate and shakes as it lands. A private part of
-	Notices.
+	"bad" one takes the warn plate and shakes as it lands. On a phone a big
+	moment covers the lane: its toasts fade under it and come back after. A
+	private part of Notices.
 
 	  Toasts.new(gui, layout) -> View
 ]]
@@ -139,6 +140,8 @@ function Toasts.new(gui: Instance, layout: HudLayout.Layout): View.View
 		local dt = if lastNow then math.max(0, now - lastNow) else 0
 		lastNow = now
 		local follow = 1 - math.exp(-dt / SETTLE)
+		local cover = state.queue:laneCover(now)
+		local open = if cover then 1 - Motion.moment(now - (cover.start :: number)) else 1
 		local taken: { [number]: boolean } = {}
 		for _, shown in state.queue:shownToasts(now, state.level) do
 			local toast = shown.item
@@ -165,7 +168,7 @@ function Toasts.new(gui: Instance, layout: HudLayout.Layout): View.View
 			local scale = if toast.bumpAt then Motion.pop(now - toast.bumpAt, T.pop, BUMP) else 1
 			local shake = if toast.tone == "bad" then shakeAt((now - start - T.toastIn) / T.shake) else 0
 			slot.piece.place(lane.x, lane.y + slot.y, lane.w, lane.h)
-			slot.piece.draw(inT * (1 - fading), scale, (1 - inT) * lane.slide + shake, 0)
+			slot.piece.draw(inT * (1 - fading) * open, scale, (1 - inT) * lane.slide + shake, 0)
 		end
 		for i, slot in slots do
 			if not taken[i] then

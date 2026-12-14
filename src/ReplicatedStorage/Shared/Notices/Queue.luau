@@ -26,7 +26,10 @@
 	nothing starts in the future, so a window or a fight that turns up later
 	still holds what hasn't begun. On a phone asks and events share one card
 	lane, which also waits out fights (its card would sit over the target's
-	bar); the card shows where the pick-ups go, so they hide under it.
+	bar); the card shows where the pick-ups go, so they hide under it. A
+	phone's big moment (not compact) covers its toast lane: a toast waits for
+	it to end, and one showing when it starts waits under it, its life made
+	longer by the moment's length, so it shows the rest after.
 	Call settle(now, hudLevel) before reading, every frame while busy().
 ]]
 
@@ -71,8 +74,10 @@ export type Card = {
 	reopened: boolean,
 }
 
--- One pick-up row: `kind` "item", "dollars", "eagles" or "full" (the bag had no room).
-export type Pickup = { key: string, kind: string, name: string, icon: string, n: number, rarity: string? }
+-- One pick-up row: an item, money (phones), or an item the bag had no room for ("full").
+export type PickupKind = "item" | "full" | "dollars" | "eagles"
+-- `key` merges rows; `item` is the Tables/Items row shown (none for money).
+export type Pickup = { key: string, kind: PickupKind, name: string, item: string?, n: number }
 export type Row = Pickup & { id: number, at: number, born: number, bumpAt: number?, slot: number }
 
 export type Gain = { amount: number, at: number, born: number }
@@ -132,10 +137,14 @@ function Queue.feedLife(level: HudLevel): number
 	return if level == "full" then T.feedLife else T.feedQuietLife
 end
 
--- When a started toast is gone: its life, made longer by repeats, then its fade.
+-- When a started toast's life ends: made longer by repeats and by waiting under a moment.
+local function lifeEnd(t: Toast): number
+	return t.lifeEnd or (t.start :: number) + T.toastIn + T.toastLife
+end
+
+-- When a started toast is gone: its life, then its fade.
 function Queue.toastEnd(t: Toast): number
-	local start = t.start :: number
-	return (t.lifeEnd or start + T.toastIn + T.toastLife) + T.toastFade
+	return lifeEnd(t) + T.toastFade
 end
 
 local function cardLength(c: Card): number
@@ -213,7 +222,7 @@ function Queue.toast(self: Queue, now: number, text: string, tone: Tone, icon: s
 				t.count += 1
 			end
 			if t.start ~= nil then
-				t.lifeEnd = now + T.toastLife
+				t.lifeEnd = math.max(lifeEnd(t), now + T.toastLife)
 				t.bumpAt = now
 			end
 			return t
@@ -268,6 +277,8 @@ end
 
 -- A pick-up: the same key while its row still shows adds to that row.
 function Queue.pickup(self: Queue, now: number, pickup: Pickup, level: HudLevel): Row
+	local money = pickup.kind == "dollars" or pickup.kind == "eagles"
+	assert(money == (pickup.item == nil), `Notices.Queue: a '{pickup.kind}' pick-up names an item unless it's money`)
 	local life = Queue.feedLife(level)
 	for _, r in self.feed do
 		if r.key == pickup.key and now - r.at < life then
@@ -287,9 +298,8 @@ function Queue.pickup(self: Queue, now: number, pickup: Pickup, level: HudLevel)
 		key = pickup.key,
 		kind = pickup.kind,
 		name = pickup.name,
-		icon = pickup.icon,
+		item = pickup.item,
 		n = pickup.n,
-		rarity = pickup.rarity,
 		id = self:nextId(),
 		at = now,
 		born = now,
@@ -318,11 +328,9 @@ function Queue.gain(self: Queue, now: number, kind: GainKind, amount: number, le
 	if kind ~= "xp" and self.device == "phone" then
 		self:pickup(now, {
 			key = kind,
-			kind = kind,
+			kind = if kind == "dollars" then "dollars" else "eagles",
 			name = words or "",
-			icon = if kind == "dollars" then "coin" else "eagle",
 			n = amount,
-			rarity = nil,
 		}, level)
 	end
 end
@@ -466,6 +474,35 @@ function Queue.pastWindow(self: Queue, at: number): number?
 	return math.max(at, w.closedAt + T.momentGap)
 end
 
+-- Whether `m` is a phone's big moment, over the toast lane while it plays.
+local function coversLane(self: Queue, m: Moment): boolean
+	return self.device == "phone" and m.start ~= nil and not m.compact
+end
+
+-- The first time at or after `at` that no big moment covers a phone's toast lane (moments
+-- are in start order, a gap apart).
+local function pastLaneCover(self: Queue, at: number): number
+	local t = at
+	for _, m in self.moments do
+		if coversLane(self, m) then
+			local start = m.start :: number
+			local ends = start + Queue.momentLength(m)
+			if start <= t and t < ends then
+				t = ends
+			end
+		end
+	end
+	return t
+end
+
+-- A toast showing (not yet fading) when a big moment starts waits under it for its length.
+local function waitUnder(t: Toast, m: Moment)
+	local start = m.start :: number
+	if (t.start :: number) < start and start < lifeEnd(t) then
+		t.lifeEnd = lifeEnd(t) + Queue.momentLength(m)
+	end
+end
+
 local function settleMoments(self: Queue, now: number, level: HudLevel)
 	local free = -math.huge
 	for _, m in self.moments do
@@ -476,6 +513,13 @@ local function settleMoments(self: Queue, now: number, level: HudLevel)
 			end
 			m.start = at
 			m.compact = self.fight or level ~= "full"
+			if coversLane(self, m) then
+				for _, t in self.toasts do
+					if t.start ~= nil then
+						waitUnder(t, m)
+					end
+				end
+			end
 		end
 		free = (m.start :: number) + Queue.momentLength(m) + T.momentGap
 	end
@@ -570,11 +614,19 @@ local function settleToasts(self: Queue, now: number)
 			end
 		end
 		table.sort(ends)
-		local at = if #ends >= self.toastsShown then math.max(from, ends[#ends - self.toastsShown + 1]) else from
+		local placed = if #ends >= self.toastsShown then math.max(from, ends[#ends - self.toastsShown + 1]) else from
+		-- Later only frees more places, so the lane's cover can push it on.
+		local at = pastLaneCover(self, placed)
 		if at > now then
 			break
 		end
 		t.start = at
+		-- A moment settled in the same step may have started after it.
+		for _, m in self.moments do
+			if coversLane(self, m) then
+				waitUnder(t, m)
+			end
+		end
 		local live: { [number]: number } = {}
 		for _, o in self.toasts do
 			if o ~= t and o.start ~= nil and Queue.toastEnd(o) > at then
@@ -642,6 +694,12 @@ function Queue.currentMoment(self: Queue, now: number): Moment?
 		end
 	end
 	return nil
+end
+
+-- The big moment over a phone's toast lane now: its toasts wait under it.
+function Queue.laneCover(self: Queue, now: number): Moment?
+	local m = self:currentMoment(now)
+	return if m and coversLane(self, m) then m else nil
 end
 
 -- Moments waiting their turn.

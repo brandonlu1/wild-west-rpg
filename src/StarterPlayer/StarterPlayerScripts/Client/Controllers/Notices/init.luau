@@ -55,7 +55,6 @@ local Window = require(script.Window)
 local Notices = {}
 
 local HudLayout = Ui.HudLayout
-local ItemIcons = Ui.ItemIcons
 
 local DISPLAY_ORDER = 15 -- over the menu shell (11), screens and popups (12 to 14)
 local PRIORITY_ABOVE_MENU = 1001 -- the menu shell's keys sit at Movement's priority + 1000
@@ -63,7 +62,6 @@ local SELL_POPUP = "SellConfirm"
 local SELL_YES = "SellConfirm.Yes"
 local SELL_NO = "SellConfirm.No"
 local MAP_WAYPOINT = "Map.Waypoint"
-local FULL_ICON = "warn"
 local TONE_ICONS: { [Queue.Tone]: string } = { plain = "", good = "check", gift = "gift", bad = "warn" }
 local GAIN_WORDS: { [Queue.GainKind]: string? } = { dollars = Words.DOLLARS, eagles = Words.EAGLES }
 local HUD_LEVELS: { Queue.HudLevel } = { "full", "quiet", "off" }
@@ -160,17 +158,10 @@ local function pickup(item: string, count: number, overflowed: number?)
 	end
 	local waiting = math.clamp(overflowed or 0, 0, count)
 	if waiting < count then
-		queue:pickup(now(), {
-			key = item,
-			kind = "item",
-			name = def.name,
-			icon = ItemIcons.of(item, def),
-			n = count - waiting,
-			rarity = def.rarity,
-		}, hudLevel)
+		queue:pickup(now(), { key = item, kind = "item", name = def.name, item = item, n = count - waiting }, hudLevel)
 	end
 	if waiting > 0 then
-		queue:pickup(now(), { key = `full {item}`, kind = "full", name = def.name, icon = FULL_ICON, n = waiting }, hudLevel)
+		queue:pickup(now(), { key = `full {item}`, kind = "full", name = def.name, item = item, n = waiting }, hudLevel)
 	end
 	wake()
 end

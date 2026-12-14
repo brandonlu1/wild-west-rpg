@@ -39,10 +39,14 @@ local COMPACT_DROP = 6
 local COMPACT_EDGE = 4
 local COMPACT_LINE_GAP = 4 -- a phone's line: between the title and the rewards under it
 local COMPACT_SUB_MOST = 0.5 -- of the line's widest, for the rewards' words (PC)
+local COMPACT_TITLE_LEAST = 0.75 -- a long title shrinks this far, then cuts off
 local Z = 3 -- content, over the window's glass (Glass.Pane draws at 1 and 2)
 
 -- A reward's stat box, in a slot the row places; it fades and rises on its own.
 type RewardBox = { slot: Frame, stat: Parts.Stat, fader: Core.Fader }
+
+-- The compact line's words measured at full size.
+type CompactWidths = { kicker: number, title: number, sub: number }
 
 type Card = {
 	piece: Piece.Piece,
@@ -258,12 +262,15 @@ function Moments.new(gui: Instance, layout: HudLayout.Layout): View.View
 	}
 
 	-- The compact line -----------------------------------------------------------------
+	-- Laid out from its words' measured widths: an automatic size would take in the plate's
+	-- glow, which hangs outside it, and stretch the line to the screen's edge.
 	local c = n.compact
 	local compact = Piece.new(group, "Compact", if c.fit then Vector2.new(0.5, 0) else Vector2.new(0, 0), 4)
 	local plate = Core.plate(compact.root, "Plate", { radius = c.radius, edge = COMPACT_EDGE, z = 4 })
 	plate.root.Size = UDim2.fromScale(1, 1)
 	local head = Core.frame(compact.root, "Head", 5)
 	local headH = Parts.lineHeight("big", c.title)
+	local subH = Parts.lineHeight("sub", c.sub)
 	local headList = Instance.new("UIListLayout")
 	headList.FillDirection = Enum.FillDirection.Horizontal
 	headList.VerticalAlignment = Enum.VerticalAlignment.Center
@@ -272,23 +279,14 @@ function Moments.new(gui: Instance, layout: HudLayout.Layout): View.View
 	headList.Parent = head
 	local cKicker = Parts.word(head, "Kicker", "kicker", c.kicker, 1, 5)
 	local cTitle = Parts.word(head, "Title", "big", c.title, 2, 5)
+	cTitle.label.TextTruncate = Enum.TextTruncate.AtEnd
 	local cSub: Core.Text
-	local subH = Parts.lineHeight("sub", c.sub)
 	if c.fit then
-		-- One line as wide as its words, centred on the box.
-		compact.root.AutomaticSize = Enum.AutomaticSize.X
-		compact.place(c.box.x + c.box.w / 2, c.box.y, 0, c.box.h)
-		head.AutomaticSize = Enum.AutomaticSize.X
-		head.Size = UDim2.new(0, 0, 1, 0)
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, c.pad)
-		pad.PaddingRight = UDim.new(0, c.pad)
-		pad.Parent = head
+		-- One line as wide as its words, centred on the box: kicker, title, then the rewards.
+		head.Size = UDim2.fromScale(1, 1)
+		headList.HorizontalAlignment = Enum.HorizontalAlignment.Center
 		cSub = Parts.word(head, "Sub", "sub", c.sub, 3, 5)
 		cSub.label.TextTruncate = Enum.TextTruncate.AtEnd
-		local most = Instance.new("UISizeConstraint")
-		most.MaxSize = Vector2.new(math.round(c.box.w * COMPACT_SUB_MOST), subH)
-		most.Parent = cSub.label
 	else
 		-- The box itself: the kicker and title, the rewards under them.
 		compact.place(c.box.x, c.box.y, c.box.w, c.box.h)
@@ -299,17 +297,73 @@ function Moments.new(gui: Instance, layout: HudLayout.Layout): View.View
 		cSub.label.Size = UDim2.fromOffset(c.box.w - 2 * c.pad, subH)
 	end
 
-	local function fillCompact(m: Words.Moment)
+	-- A word `w` px wide (cut off past it), or as wide as its words when nil.
+	local function widen(word: Core.Text, w: number?)
+		word.label.AutomaticSize = if w then Enum.AutomaticSize.None else Enum.AutomaticSize.X
+		word.label.Size = UDim2.fromOffset(if w then math.ceil(w) else 0, word.label.Size.Y.Offset)
+	end
+
+	-- Sizes the words from their widths at full size: the title shrinks into what the kicker
+	-- and rewards leave it. Without widths (they couldn't be measured) each word takes its own
+	-- and a PC line the whole box.
+	local function arrange(title: string, hasSub: boolean, widths: CompactWidths?)
+		if widths == nil then
+			widen(cKicker, nil)
+			widen(cTitle, nil)
+			if c.fit then
+				widen(cSub, nil)
+				compact.place(c.box.x, c.box.y, c.box.w, c.box.h)
+			end
+			return
+		end
+		local kickerW = math.ceil(widths.kicker)
+		local subW = if c.fit and hasSub then math.min(math.ceil(widths.sub), math.round(c.box.w * COMPACT_SUB_MOST)) else 0
+		local around = kickerW + c.gap + 2 * c.pad + (if subW > 0 then c.gap + subW else 0)
+		local room = math.max(c.box.w - around, 0)
+		local fits = Parts.shrunk(c.title, widths.title, room, COMPACT_TITLE_LEAST)
+		Parts.show(cTitle.label, "big", title, fits)
+		local titleW = if fits < c.title then room else math.ceil(widths.title)
+		widen(cKicker, kickerW)
+		widen(cTitle, titleW)
+		if c.fit then
+			widen(cSub, subW)
+			local lineW = around + titleW
+			compact.place(c.box.x + math.floor((c.box.w - lineW) / 2), c.box.y, lineW, c.box.h)
+		end
+	end
+
+	local compactFor: number? = nil -- the moment the line shows
+	local compactReady = false -- its words are measured and laid out
+	local compactFrom: number? = nil -- when it began to fade in
+
+	local function fillCompact(id: number, m: Words.Moment)
+		compactFor, compactReady, compactFrom = id, false, nil
 		cKicker.set(m.kicker)
-		cTitle.set(m.title)
+		Parts.show(cTitle.label, "big", m.title, c.title)
 		local words = rewardWords(m)
 		cSub.set(words)
-		cSub.label.Visible = words ~= ""
+		local hasSub = words ~= ""
+		cSub.label.Visible = hasSub
 		if not c.fit then
-			local top = math.floor(if words ~= "" then (c.box.h - headH - COMPACT_LINE_GAP - subH) / 2 else (c.box.h - headH) / 2)
+			local top = math.floor(if hasSub then (c.box.h - headH - COMPACT_LINE_GAP - subH) / 2 else (c.box.h - headH) / 2)
 			head.Position = UDim2.fromOffset(c.pad, top)
 			cSub.label.Position = UDim2.fromOffset(c.pad, top + headH + COMPACT_LINE_GAP)
 		end
+		task.spawn(function()
+			local kickerW = Parts.measure(cKicker.label, c.kicker)
+			local titleW = Parts.measure(cTitle.label, c.title)
+			local subW = if c.fit and hasSub then Parts.measure(cSub.label, c.sub) else 0
+			-- A newer moment owns the line now.
+			if compactFor ~= id then
+				return
+			end
+			local widths: CompactWidths? = nil
+			if kickerW and titleW and subW then
+				widths = { kicker = kickerW, title = titleW, sub = subW }
+			end
+			arrange(m.title, hasSub, widths)
+			compactReady = true
+		end)
 	end
 
 	-- Drawing ----------------------------------------------------------------------------
@@ -322,10 +376,11 @@ function Moments.new(gui: Instance, layout: HudLayout.Layout): View.View
 			each.piece.draw(0)
 		end
 		compact.draw(0)
+		compactFor, compactReady, compactFrom = nil, false, nil
 	end
 
 	local function drawCard(shown: Card, age: number)
-		local alpha = Motion.life(age, T.momentIn, T.momentHold, T.momentOut)
+		local alpha = Motion.moment(age)
 		local grow = OPEN_GROW * (1 - Motion.ease(age / T.momentIn))
 		local rise = -RISE * Motion.clamp01((age - T.momentIn - T.momentHold) / T.momentOut)
 		shown.piece.draw(alpha, 1 + grow, 0, rise)
@@ -336,9 +391,19 @@ function Moments.new(gui: Instance, layout: HudLayout.Layout): View.View
 		end
 	end
 
-	local function drawCompact(age: number)
-		local alpha = Motion.life(age, T.compactIn, T.compactHold, T.compactOut)
-		compact.draw(alpha, 1, 0, (1 - Motion.ease(age / T.compactIn)) * -COMPACT_DROP)
+	-- It fades in once laid out and leaves on the queue's time, so measuring never cuts its end.
+	local function drawCompact(now: number, age: number)
+		if compactReady and compactFrom == nil then
+			compactFrom = now
+		end
+		local from = compactFrom
+		if from == nil then
+			compact.draw(0)
+			return
+		end
+		local inT = Motion.ease((now - from) / T.compactIn)
+		local alpha = math.min(Motion.life(age, T.compactIn, T.compactHold, T.compactOut), inT)
+		compact.draw(alpha, 1, 0, (1 - inT) * -COMPACT_DROP)
 	end
 
 	local function pick(m: Words.Moment): Card
@@ -364,7 +429,7 @@ function Moments.new(gui: Instance, layout: HudLayout.Layout): View.View
 			shownId = m.id
 			if m.compact then
 				card = nil
-				fillCompact(data)
+				fillCompact(m.id, data)
 			else
 				local chosen = pick(data)
 				card = chosen
@@ -376,7 +441,7 @@ function Moments.new(gui: Instance, layout: HudLayout.Layout): View.View
 		if shown then
 			drawCard(shown, age)
 		else
-			drawCompact(age)
+			drawCompact(now, age)
 		end
 	end
 

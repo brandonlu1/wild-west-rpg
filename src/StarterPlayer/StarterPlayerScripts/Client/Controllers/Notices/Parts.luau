@@ -8,6 +8,11 @@
 	      a line in one of the canvas's text styles, as tall as its line
 	  Parts.fit(parent, name, style, size, room, z?) -> Fit
 	      a line `room` px wide that shrinks to fit (a long quest's name)
+	  Parts.show(label, style, text, at)   words at text size `at`
+	  Parts.fitter(label, style, size, least?) -> Fitter
+	      shows words on a label, shrinking them to fit a room when given one
+	  Parts.measure(label, size) -> number?   its words' width (yields)
+	  Parts.shrunk(size, width, room, least?) -> number   the size that fits
 	  Parts.share(boxes, area, gap, vertical)   lays boxes out evenly
 	  Parts.window(root, frame, spec)   the menu's window at popup size
 	      (Glass.Pane) in `root`, with its title and line
@@ -128,45 +133,81 @@ function Parts.word(parent: Instance, name: string, style: Style, size: number, 
 	return t
 end
 
+-- Shows `text` on a label made in `style` at text size `at`, its tracking and capitals scaled to it.
+function Parts.show(label: TextLabel, style: Style, text: string, at: number)
+	local spec = STYLES[style]
+	local spaced = (spec.tracking or 0) > 0 or spec.caps == true -- as Core.text decides
+	label.TextSize = at
+	label.Text = if spaced then Core.styled(text, at, spec.tracking or 0, spec.caps == true) else text
+end
+
+-- How wide `label`'s words are at `size` (its font, rich text and all), from TextService. It
+-- yields; nil, with a warning, when they couldn't be measured.
+function Parts.measure(label: TextLabel, size: number): number?
+	local params = Instance.new("GetTextBoundsParams")
+	params.Text = label.Text
+	params.RichText = label.RichText
+	params.Font = label.FontFace
+	params.Size = size
+	local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+	if not ok then
+		warn(`Notices: couldn't measure "{label.Text}" to fit it: {bounds}`)
+		return nil
+	end
+	return bounds.X
+end
+
+-- The text size at which words `width` px wide at `size` fit `room` px, no smaller than
+-- `least` (FIT_LEAST if nil) of `size`: past that the line cuts off.
+function Parts.shrunk(size: number, width: number, room: number, least: number?): number
+	if width <= room then
+		return size
+	end
+	return math.max(math.floor(size * room * FIT_SLACK / width), math.ceil(size * (least or FIT_LEAST)))
+end
+
+-- Shows words on a line, and given a room shrinks them to fit it.
+export type Fitter = (text: string, room: number?) -> ()
+
+-- Shows text on `label` in `style` at `size`, keeping its tracking and capitals. Given a room
+-- it shrinks once TextService has measured the words (a fade-in hides the swap), no smaller
+-- than `least` of `size`; past that the label cuts off. The newest call owns the label.
+function Parts.fitter(label: TextLabel, style: Style, size: number, least: number?): Fitter
+	local asked = 0
+	return function(text: string, room: number?)
+		asked += 1
+		local mine = asked
+		Parts.show(label, style, text, size)
+		if room == nil then
+			return
+		end
+		task.spawn(function()
+			local width = Parts.measure(label, size)
+			if width == nil or mine ~= asked then
+				return
+			end
+			local fits = Parts.shrunk(size, width, room, least)
+			if fits < size then
+				Parts.show(label, style, text, fits)
+			end
+		end)
+	end
+end
+
 export type Fit = { label: TextLabel, set: (text: string) -> () }
 
--- A line `room` px wide that shrinks to fit, keeping its tracking and capitals. It shows at its
--- size at once and shrinks when TextService has measured it (a popup's fade-in hides the swap);
--- past FIT_LEAST it cuts off. The caller places it.
+-- A line `room` px wide that shrinks to fit (Parts.fitter). The caller places it.
 function Parts.fit(parent: Instance, name: string, style: Style, size: number, room: number, z: number?): Fit
-	local spec = STYLES[style]
 	local label = Parts.text(parent, name, style, size, z).label
 	label.Size = UDim2.fromOffset(room, Parts.lineHeight(style, size))
 	label.TextTruncate = Enum.TextTruncate.AtEnd
-	local styled = label.RichText
-	local asked = 0
-	local function render(text: string, at: number)
-		label.TextSize = at
-		label.Text = if styled then Core.styled(text, at, spec.tracking or 0, spec.caps == true) else text
-	end
-	local function set(text: string)
-		asked += 1
-		local mine = asked
-		render(text, size)
-		local params = Instance.new("GetTextBoundsParams")
-		params.Text = label.Text
-		params.RichText = styled
-		params.Font = spec.font
-		params.Size = size
-		task.spawn(function()
-			local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-			if not ok then
-				warn(`Notices: couldn't measure "{text}" to fit it: {bounds}`)
-				return
-			end
-			-- A newer set() owns the label now.
-			if mine ~= asked or bounds.X <= room then
-				return
-			end
-			render(text, math.max(math.floor(size * room * FIT_SLACK / bounds.X), math.ceil(size * FIT_LEAST)))
-		end)
-	end
-	return { label = label, set = set }
+	local fitTo = Parts.fitter(label, style, size)
+	return {
+		label = label,
+		set = function(text: string)
+			fitTo(text, room)
+		end,
+	}
 end
 
 -- Lays `boxes` side by side (or one over another) across `area`, sharing it evenly with `gap`
