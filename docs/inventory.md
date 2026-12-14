@@ -63,12 +63,14 @@ services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, never l
 services.Inventory.countOf(player, key)                     -- anywhere: bag, worn, Vault
 services.Inventory.bagCount(player, key)                    -- what take can take
 services.Inventory.roomFor(player, key)                     -- how many fit, none to overflow
-services.Inventory.bag(player)                              -- { { serial, key, count } } copies
+services.Inventory.bag(player)                              -- { { serial, key, count, from } } copies
 services.Inventory.bagRecord(player, serial)                -- { key, count }? one bag record
 services.Inventory.removeFromBag(player, serial, "sold")    -- whole bag record, gone for good
 services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
 services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
+services.Inventory.receive(player, record, "trade")         -- into the bag, or overflow when full; serial kept
+services.Inventory.roomForRecords(player)                   -- records receive can still take (bag plus overflow)
 services.Inventory.onChanged(fn)
 -- The Vault's Robux items, called by Services/Economy/Purchases:
 services.Inventory.setVaultUnlocked(player, owned)          -- on join and on purchase

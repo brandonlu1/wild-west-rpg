@@ -771,6 +771,35 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return true, nil
 	end
 
+	-- Room for `records` whole records moved in from elsewhere (M.receive):
+	-- free bag slots plus the overflow entries left under OVERFLOW_MOST.
+	function M.roomForRecords(data: Data): number
+		return M.free(data) + math.max(0, OVERFLOW_MOST - #data.overflow)
+	end
+
+	-- Takes in a record that has already left another inventory (a trade):
+	-- into the bag under its own serial, or, when the bag is full, into
+	-- overflow (serial kept) to move in when room opens, like a drop. Never
+	-- refused for a full overflow: the record has nowhere else to go, so
+	-- callers check M.roomForRecords first. Returns "bag" or "overflow".
+	function M.receive(data: Data, loose: Loose): (string?, string?)
+		if catalog[loose.key] == nil then
+			return nil, "unknown item"
+		end
+		if type(loose.id) ~= "string" or not isCount(loose.count) then
+			return nil, "bad count"
+		end
+		if data.items[loose.id] ~= nil or waitingIds(data)[loose.id] then
+			return nil, "already owned"
+		end
+		if M.free(data) > 0 then
+			M.attach(data, loose)
+			return "bag", nil
+		end
+		table.insert(data.overflow, { id = loose.id, key = loose.key, count = loose.count, got = loose.got, from = loose.from })
+		return "overflow", nil
+	end
+
 	-- Checking and repairing ----------------------------------------------------
 
 	-- Lists every break of the data's rules (empty when it is sound).

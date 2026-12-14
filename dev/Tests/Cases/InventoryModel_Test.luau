@@ -342,6 +342,30 @@ return function(t)
 		expect.equal(err2, "already owned")
 	end)
 
+	-- Receive (trades) never turns a record away for a full bag: it waits in
+	-- overflow under its own serial, and a serial held anywhere is refused.
+	t.test("receive fills the bag, then overflow, serial kept", function()
+		local giver, newId = fresh()
+		local taker, takerId, model = fresh(1)
+		local hat = grantOne(giver, newId, "Hat")
+		local boots = grantOne(giver, newId, "Boots")
+		expect.equal(model.roomForRecords(taker), 1 + model.OVERFLOW_MOST)
+		expect.equal(model.receive(taker, M.detach(giver, hat)), "bag")
+		expect.equal(model.receive(taker, M.detach(giver, boots)), "overflow")
+		expect.equal(taker.bag[1], hat)
+		expect.equal(taker.overflow[1].id, boots)
+		expect.equal(model.roomForRecords(taker), model.OVERFLOW_MOST - 1)
+		expect.equal(#model.check(taker), 0)
+		local again, err = model.receive(taker, { id = boots, key = "Boots", count = 1, got = 0, from = "x" })
+		expect.equal(again, nil)
+		expect.equal(err, "already owned")
+		local _, err2 = model.receive(taker, { id = hat, key = "Hat", count = 1, got = 0, from = "x" })
+		expect.equal(err2, "already owned")
+		local _, err3 = model.receive(taker, { id = "new", key = "Nope", count = 1, got = 0, from = "x" })
+		expect.equal(err3, "unknown item")
+		expect.equal(takerId(), "id1") -- receive hands out no serials of its own
+	end)
+
 	-- Sort puts guns, then gear (rarest first), then cosmetics, then materials.
 	t.test("sort orders by kind, then rarity", function()
 		local data, newId = fresh()
