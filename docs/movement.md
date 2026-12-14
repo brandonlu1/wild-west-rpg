@@ -165,12 +165,11 @@ jump button, which `MovementController` points the input's Touch binding at.
 and never sinks, so Space reaches both.
 
 Dodge: one input, F, gamepad B or the on-screen button on phones, that does the
-move the player picked (user, 2026-12-14): the dash (the default) or the roll
-below. `Movement/Dodge` reads the pick from the Player attribute `DodgeMove`;
-`Services/Progression/DodgeChoice` saves it and takes the `Skills.SetDodge`
-intent. The step reads the press once and only the picked move hears it. In the
-saddle the same input makes the horse rear. The picker on the Skills tab is not
-built yet.
+move the player picked (user, 2026-12-14): the dash, or the roll below while
+they wear the Quick tab's Roll skill ([skill-trees](skill-trees.md)).
+`Movement/Dodge` reads it from the Augments attribute, into the rig with the
+other augments. The step reads the press once and only the picked move hears
+it. In the saddle the same input makes the horse rear.
 
 Dash: every 3 seconds.
 

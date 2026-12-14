@@ -1,33 +1,26 @@
 --!strict
 --[[
-	Dodge: the one move on the Dodge input (F, gamepad B, the phone's button).
-	Each player picks Dash or Roll (user, 2026-12-14). Server
-	Progression/DodgeChoice saves the pick and is the attribute's one writer.
+	Dodge: which move the Dodge input (F, gamepad B, the phone's button) does.
+	The dash, unless the player wears the Quick tab's Roll skill (user,
+	2026-12-14), so the pick is saved and sent like every worn skill: in the
+	build's slots and the Player's Augments attribute.
 
-	  Dodge.of(player)    the player's move; DEFAULT until their save is in.
-	                      Errors on any other attribute value
-	  Dodge.isKind(value) true for "Dash" or "Roll"
+	  Dodge.ATTRIBUTE     the Player attribute the pick is read from (Augments')
+	  Dodge.of(player)    "Roll" while Roll is worn, else "Dash". Errors on a
+	                      broken attribute, like Augments.has
 ]]
+
+local Augments = require(script.Parent.Parent.Progression.Augments)
+local Roll = require(script.Parent.Roll)
 
 local Dodge = {}
 
 export type Kind = "Dash" | "Roll"
 
-Dodge.ATTRIBUTE = "DodgeMove" -- on the Player
-Dodge.DEFAULT = "Dash" :: Kind
-
-function Dodge.isKind(value: unknown): boolean
-	return value == "Dash" or value == "Roll"
-end
+Dodge.ATTRIBUTE = Augments.ATTRIBUTE
 
 function Dodge.of(player: Player): Kind
-	local kind = player:GetAttribute(Dodge.ATTRIBUTE)
-	if kind == nil then
-		return Dodge.DEFAULT
-	elseif not Dodge.isKind(kind) then
-		error(`Dodge.of: the {Dodge.ATTRIBUTE} attribute is {tostring(kind)}, not Dash or Roll`, 2)
-	end
-	return kind :: Kind
+	return if Augments.has(player, Roll.ID) then "Roll" else "Dash"
 end
 
 return Dodge

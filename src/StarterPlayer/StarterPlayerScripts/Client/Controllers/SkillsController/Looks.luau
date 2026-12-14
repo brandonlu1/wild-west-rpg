@@ -32,6 +32,7 @@ end
 
 Looks.ICONS = {
 	Speed = icon("sprint"),
+	Roll = icon("roll"),
 	Jump = icon("arrow"),
 	Footwork = icon("dash"),
 	DoubleJump = icon("sprint", -90), -- two chevrons pointing up

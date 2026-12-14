@@ -150,6 +150,8 @@ local function wearUnlocks(player: Player, build: SkillRules.Build): boolean
 		if new.slot then
 			changed = true
 			services.UiBridge.toast(player, `{name} unlocked and worn`, "good")
+		elseif new.byHand then
+			services.UiBridge.toast(player, `{name} unlocked: wear it from Skills to use it.`, "good")
 		else
 			services.UiBridge.toast(player, `{name} unlocked. Your slots are full: wear it from Skills.`, "good")
 		end

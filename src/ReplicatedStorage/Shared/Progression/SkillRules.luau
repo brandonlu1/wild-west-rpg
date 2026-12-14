@@ -17,7 +17,8 @@
 	  SkillRules.lockProblem(build, id, levels)       why an augment is still locked (nil: unlocked)
 	  SkillRules.unlocked(build, levels)              the set of unlocked augments
 	  SkillRules.wearNew(build, before, levels, open) wear the augments unlocked since `before` in free
-	                                                  slots; each new one and its slot (nil: none free)
+	                                                  slots; each new one and its slot (nil: none free,
+	                                                  or byHand: one left for the player, like Roll)
 	  SkillRules.assign(build, id, slot, open, levels) put an unlocked augment in a slot
 	  SkillRules.clearSlot(build, slot)
 	  SkillRules.respecPrice(build)                   "free", "token" or "robux"
@@ -254,31 +255,46 @@ function SkillRules.assign(build: Build, id: string, slot: number, open: number,
 	return nil
 end
 
-export type NewUnlock = { id: string, slot: number? }
+-- slot: where it was worn. byHand: left for the player to wear (nil with no slot: the slots were full).
+export type NewUnlock = { id: string, slot: number?, byHand: boolean? }
+
+-- Whether an unlocked augment may be worn without the player choosing it, given what's worn.
+local function wearsItself(node: SkillTrees.Node, worn: { [string]: true }): boolean
+	if node.byHand then
+		return false
+	end
+	return node.upgrades == nil or worn[node.upgrades] == true
+end
 
 -- Augments unlocked now but not in `before`, each worn in the lowest free open slot (in
--- tab order) unless already worn. A skill taken off stays off until it locks and unlocks again.
+-- tab order) unless already worn or left to the player. A skill taken off stays off until it
+-- locks and unlocks again.
 function SkillRules.wearNew(build: Build, before: { [string]: true }, levels: Levels, open: number): { NewUnlock }
 	local now = SkillRules.unlocked(build, levels)
 	local worn: { [string]: true } = {}
 	for _, id in build.slots do
 		worn[id] = true
 	end
-	local news = {}
+	local news: { NewUnlock } = {}
 	for _, treeId in SkillTrees.TREE_ORDER do
 		for _, id in SkillTrees.trees[treeId].order do
 			if now[id] and not before[id] then
-				local slot: number? = nil
-				if not worn[id] then
+				if worn[id] then
+					table.insert(news, { id = id })
+				elseif not wearsItself(SkillTrees.nodes[id], worn) then
+					table.insert(news, { id = id, byHand = true })
+				else
+					local slot: number? = nil
 					for i = 1, open do
 						if build.slots[tostring(i)] == nil then
 							build.slots[tostring(i)] = id
+							worn[id] = true
 							slot = i
 							break
 						end
 					end
+					table.insert(news, { id = id, slot = slot })
 				end
-				table.insert(news, { id = id, slot = slot })
 			end
 		end
 	end

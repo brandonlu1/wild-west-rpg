@@ -61,7 +61,6 @@ return {
 			list("slots", "Slots", { "slot", "skill", "open" }, { act("Skills.ClearSlot", "Take off", { slot = N }) }),
 			input("slot", "Slot to wear it in: 1 to 4 (5 with the pass)"),
 			input("tree", "Tree to respec: quick, tough, sharp or blade"),
-			input("kind", "Dodge move: Dash or Roll"),
 			list("skills", "Skills", { "skill", "rank", "problem", "undo" }, {
 				act("Skills.AddRank", "Add a rank", { skill = S }),
 				act("Skills.RemoveRank", "Undo", { skill = S }),
@@ -69,10 +68,7 @@ return {
 			}),
 			note("Each tab's stats climb in order. A skill unlocks by itself when its stat reaches its rank and you its level, and is worn if a slot is free. A rank can be undone for a minute after buying it; after that only a respec takes it back. The first respec is free."),
 		},
-		actions = {
-			act("Skills.Respec", "Respec", { tree = S }),
-			act("Skills.SetDodge", "Set the dodge move", { kind = S }),
-		},
+		actions = { act("Skills.Respec", "Respec", { tree = S }) },
 		sample = {
 			level = 12,
 			points = 1, -- 11 earned, 10 spent on the ranks below
@@ -90,6 +86,7 @@ return {
 				{ skill = "Speed", rank = 4, problem = "", undo = 0 },
 				{ skill = "Jump", rank = 3, problem = "", undo = 0 },
 				{ skill = "Footwork", rank = 1, problem = "", undo = 0 },
+				{ skill = "Roll", rank = 0, problem = "", undo = 0 },
 				{ skill = "DoubleJump", rank = 0, problem = "", undo = 0 },
 				{ skill = "DoubleRoll", rank = 0, problem = "needs a skill", undo = 0 },
 				{ skill = "Toughness", rank = 1, problem = "", undo = 0 },

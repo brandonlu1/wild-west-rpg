@@ -124,19 +124,31 @@ return function(t)
 
 	t.test("new unlocks are worn in free slots in tab order, once; one taken off stays off", function()
 		local b = build({ Speed = 1, Jump = 3, Footwork = 3, Focus = 3 })
-		expect.deepEqual(SkillRules.wearNew(b, {}, at(12), 2), {
+		expect.deepEqual(SkillRules.wearNew(b, {}, at(12), 1), {
+			{ id = "Roll", byHand = true }, -- it swaps the dodge, so only the player wears it
 			{ id = "DoubleJump", slot = 1 },
-			{ id = "DoubleRoll", slot = 2 },
+			{ id = "DoubleRoll", byHand = true }, -- an upgrade of Roll, which isn't worn
 			{ id = "SteadyAim" }, -- no free slot
 		})
 		local seen = SkillRules.unlocked(b, at(12))
-		expect.deepEqual(SkillRules.wearNew(b, seen, at(12), 2), {})
+		expect.deepEqual(SkillRules.wearNew(b, seen, at(12), 1), {})
 		expect.equal(SkillRules.clearSlot(b, 1), nil)
-		expect.deepEqual(SkillRules.wearNew(b, seen, at(12), 2), {})
+		expect.deepEqual(SkillRules.wearNew(b, seen, at(12), 1), {})
 		expect.equal(b.slots["1"], nil)
 		-- a level up unlocks it too
 		local waiting = build({ Speed = 1, Jump = 3 })
 		expect.deepEqual(SkillRules.wearNew(waiting, SkillRules.unlocked(waiting, at(7)), at(8), 4), { { id = "DoubleJump", slot = 1 } })
+	end)
+
+	t.test("Roll unlocks at Speed rank 1 and is worn by hand; Double Roll wears itself only beside it", function()
+		expect.equal(SkillRules.lockProblem(build(), "Roll", at(1)), "needs a skill")
+		local b = build({ Speed = 1, Jump = 1, Footwork = 2 })
+		expect.deepEqual(SkillRules.wearNew(b, {}, at(12), 4), { { id = "Roll", byHand = true } })
+		expect.deepEqual(b.slots, {})
+		expect.equal(SkillRules.assign(b, "Roll", 1, 4, at(12)), nil)
+		local seen = SkillRules.unlocked(b, at(12))
+		b.ranks.Footwork = 3
+		expect.deepEqual(SkillRules.wearNew(b, seen, at(12), 4), { { id = "DoubleRoll", slot = 2 } })
 	end)
 
 	t.test("slots open at levels 1, 1, 5, 10; the pass adds one", function()

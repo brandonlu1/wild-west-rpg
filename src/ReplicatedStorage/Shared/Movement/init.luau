@@ -31,10 +31,10 @@
 	buttons, the aim camera and crosshair) are in the client's
 	MovementController and AimController, outside the simulation.
 
-	The Quick column's augments that change these moves (Double Jump, Double
-	Roll) are read from the Player's Augments attribute (Progression/Augments)
-	into the rig whenever it changes, on both sides, never in the step; the
-	Dodge pick (Dodge) reaches the rig the same way.
+	The Quick column's augments that change these moves (Roll, which makes the
+	Dodge input roll instead of dash, Double Jump, Double Roll) are read from
+	the Player's Augments attribute (Progression/Augments) into the rig
+	whenever it changes, on both sides, never in the step.
 
 	Rules inside the simulation (Roblox server authority docs):
 	  - only members marked "Simulation Access"; no yields, no Destroy
@@ -100,7 +100,7 @@ export type Rig = {
 	-- Slotted augments (set outside the simulation, from the Player attribute):
 	doubleJump: boolean,
 	doubleRoll: boolean,
-	dodge: Dodge.Kind, -- the player's pick, set the same way
+	dodge: Dodge.Kind, -- Roll worn or not (Dodge.of)
 }
 
 local Movement = {}
@@ -156,6 +156,7 @@ end
 local function readAugments(rig: Rig)
 	rig.doubleJump = Augments.has(rig.player, DoubleJump.ID)
 	rig.doubleRoll = Augments.has(rig.player, Roll.DOUBLE_ROLL_ID)
+	rig.dodge = Dodge.of(rig.player)
 end
 
 local function addRig(player: Player, character: Model)
@@ -213,7 +214,7 @@ local function addRig(player: Player, character: Model)
 		mount = nil,
 		doubleJump = false,
 		doubleRoll = false,
-		dodge = Dodge.of(player),
+		dodge = "Dash",
 	}
 	readAugments(rig) -- before the rig steps: it errors on a broken attribute
 	rigs[player] = rig
@@ -251,12 +252,6 @@ local function watchPlayer(player: Player)
 		local rig = rigs[player]
 		if rig then
 			readAugments(rig)
-		end
-	end)
-	player:GetAttributeChangedSignal(Dodge.ATTRIBUTE):Connect(function()
-		local rig = rigs[player]
-		if rig then
-			rig.dodge = Dodge.of(player)
 		end
 	end)
 	player.CharacterAdded:Connect(function(character)

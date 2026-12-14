@@ -13,6 +13,8 @@
 	Ground only. No invincibility yet, the same rule as the dash; whether a
 	roll should dodge shots is a combat decision for DamageChain.
 
+	The dodge input rolls only for a player wearing the Roll skill (Dodge).
+
 	Double Roll (the Quick column's augment, `rig.doubleRoll`, which Movement
 	keeps from Progression/Augments): a second roll may start from the end of
 	a roll's clip until Config.Roll.chainWindow later, even inside the
@@ -36,6 +38,7 @@ local Energy = require(script.Parent.Energy)
 
 local Roll = {}
 
+Roll.ID = "Roll" -- the Roll skill's id in Tables.SkillTrees: worn, the dodge input rolls (Dodge)
 Roll.DOUBLE_ROLL_ID = "DoubleRoll" -- the Double Roll augment's id in Tables.SkillTrees
 
 -- Seconds from one roll start to the next for this character (CharacterScales).

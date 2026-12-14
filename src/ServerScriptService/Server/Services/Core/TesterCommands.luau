@@ -26,7 +26,7 @@ TesterCommands.Needs = { "Experience", "Professions", "Skills", "UiBridge" }
 -- The user's "lvl 100": the level cap, then Renown levels for the rest.
 local TOTAL_LEVELS = 100
 -- The only augments with working effects so far (Tables/SkillTrees).
-local SLOTTED_AUGMENTS = { "SteadyAim", "DoubleJump", "DoubleRoll" }
+local SLOTTED_AUGMENTS = { "SteadyAim", "DoubleJump", "DoubleRoll", "Roll" }
 
 local services
 

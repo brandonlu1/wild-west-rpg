@@ -24,6 +24,9 @@
 	Node kinds: stat and passive are bought a rank at a time and are always
 	on; an augment (a skill) has no ranks, unlocks by its gates alone and works
 	only from a loadout slot. Numbers are first guesses.
+
+	Roll is how a player picks their dodge (user, 2026-12-14): worn, the dodge
+	rolls instead of dashing, so it is only ever worn by hand (`byHand`).
 ]]
 
 export type TreeId = "quick" | "tough" | "sharp" | "blade" | "mining" | "gunsmithing" | "leatherworking" | "apothecary"
@@ -40,8 +43,14 @@ export type Node = {
 	level: number, -- player level (the tab's trees) or the profession's level
 	needs: { [string]: number }?, -- every one of these nodes at this rank (an augment: its one stat)
 	effect: { stat: string, perRank: number }?, -- for Skills.statBonus
+	-- An augment that swaps a move the player already has (Roll): never worn by itself on unlock.
+	byHand: boolean?,
+	-- The augment this one upgrades: it does nothing without it, so it is worn by itself only beside it.
+	upgrades: string?,
 	text: string,
 }
+
+export type UnlockOptions = { byHand: boolean?, upgrades: string? }
 
 export type Tree = { name: string, pool: Pool, order: { string } }
 
@@ -101,11 +110,34 @@ local function climb(tree: TreeId, stats: { { any } })
 end
 
 -- A skill on one stat's track: that stat's rank and a level unlock it, free.
-local function unlock(tree: TreeId, id: string, name: string, level: number, onStat: string, rank: number, text: string)
+local function unlock(
+	tree: TreeId,
+	id: string,
+	name: string,
+	level: number,
+	onStat: string,
+	rank: number,
+	text: string,
+	options: UnlockOptions?
+)
 	local stat = nodes[onStat]
 	assert(stat and stat.tree == tree and stat.kind == "stat", `SkillTrees: {id} sits on {onStat}, not a {tree} stat`)
 	assert(rank >= 1 and rank <= stat.maxRank, `SkillTrees: {id} unlocks at {onStat} rank {rank}, off its track`)
-	add({ id = id, tree = tree, name = name, kind = "augment", maxRank = 0, cost = 0, level = level, needs = { [onStat] = rank }, text = text })
+	local upgrades = options and options.upgrades
+	assert(upgrades == nil or (nodes[upgrades] and nodes[upgrades].kind == "augment"), `SkillTrees: {id} upgrades {tostring(upgrades)}, not an earlier skill`)
+	add({
+		id = id,
+		tree = tree,
+		name = name,
+		kind = "augment",
+		maxRank = 0,
+		cost = 0,
+		level = level,
+		needs = { [onStat] = rank },
+		byHand = options and options.byHand,
+		upgrades = upgrades,
+		text = text,
+	})
 end
 
 -- Per rank, so the top rank gives about what three ranks did before.
@@ -114,8 +146,19 @@ climb("quick", {
 	{ "Jump", "Jump", "jumpHeight", 0.05, "+5% jump height a rank." },
 	{ "Footwork", "Footwork", "moveCooldown", -0.05, "Dash and roll come back 5% sooner a rank." },
 })
+-- Worn, the dodge input rolls instead of dashing (Movement/Dodge). Speed's track: the page holds one skill a track.
+unlock("quick", "Roll", "Roll", 1, "Speed", 1, "Wear it and your dodge rolls instead of dashing.", { byHand = true })
 unlock("quick", "DoubleJump", "Double Jump", 8, "Jump", 3, "Jump again in the air.")
-unlock("quick", "DoubleRoll", "Double Roll", 12, "Footwork", 3, "Chain a second roll right after the first.")
+unlock(
+	"quick",
+	"DoubleRoll",
+	"Double Roll",
+	12,
+	"Footwork",
+	3,
+	"With Roll worn, chain a second roll right after the first.",
+	{ upgrades = "Roll" }
+)
 
 climb("tough", {
 	{ "Toughness", "Toughness", "maxHealth", 6, "+6 max health a rank." },
