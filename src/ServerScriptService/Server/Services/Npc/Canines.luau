@@ -34,9 +34,7 @@
 	DamageChain.hurtPlayer (their armor turns part); a ForceField blocks it.
 ]]
 
-local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
@@ -48,10 +46,11 @@ local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
 local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
 local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
+local Perception = require(script.Parent.Perception)
 
 local Canines = {}
 
-Canines.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects" }
+Canines.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects", "NpcDirector", "Brain", "Perception", "Navigation", "Groups" }
 
 local COYOTES = 4
 local WOLVES = 3
@@ -80,12 +79,14 @@ local LATCH_HOLD = "Wolves" -- the StatusEffects holder name of the latch's Slow
 local PACK_LATCH = 0.7 -- two or more wolves on one player slow them this much more than one
 local TURN_RATE = 6
 local CALM = 8
-local THINK = 1 / 8
 local DOWN_FOR = 2.5
+local WANDER_ARRIVE = 2 -- studs from its wander spot it picks another
 
 type Npc = {
 	kind: Canine.Kind,
 	den: string,
+	home: Perception.Home, -- its den
+	pack: any, -- its den's Groups pack
 	model: Model,
 	humanoid: Humanoid,
 	root: BasePart,
@@ -122,6 +123,8 @@ local services
 local folder: Folder
 local npcs: { Npc } = {}
 local denCentres: { [string]: Vector3 } = {} -- on the ground, by DENS key; set in start()
+local packs: { [string]: any } = {} -- a Groups pack per den, by DENS key; set in start()
+local mind -- the Brain mind every canine thinks with; set in start()
 local roll = Random.new()
 
 local function clock(): number
@@ -176,7 +179,7 @@ local function setState(npc: Npc, state: string, now: number)
 	npc.model:SetAttribute("State", state)
 	npc.model:SetAttribute("StateAt", now)
 	if state ~= "roam" then
-		npc.humanoid:MoveTo(npc.root.Position)
+		services.Navigation.stop(npc)
 	end
 end
 
@@ -198,16 +201,6 @@ end
 
 local playersNear = NpcTargets.near
 
-local function pickTarget(npc: Npc): Player?
-	return NpcTargets.nearest({
-		from = npc.root.Position,
-		current = npc.target,
-		leashCentre = denCentre(npc.den),
-		leashRadius = DENS[npc.den].radius + LEASH,
-		aggro = npc.kind.aggro,
-	})
-end
-
 local function rallied(npc: Npc, now: number): boolean
 	return now < npc.rallyUntil
 end
@@ -221,21 +214,19 @@ local function speedOf(npc: Npc, now: number, base: number): number
 end
 
 local function moveTo(npc: Npc, now: number, goal: Vector3, speed: number)
-	npc.goal = inDen(npc.den, goal, LEASH)
+	local clamped = inDen(npc.den, goal, LEASH)
+	npc.goal = clamped
 	npc.walkSpeed = speedOf(npc, now, speed)
-	npc.humanoid.WalkSpeed = npc.walkSpeed
-	npc.humanoid:MoveTo(npc.goal :: Vector3)
+	services.Navigation.walk(npc, clamped, npc.walkSpeed)
+end
+
+local function goingIn(other: Npc): boolean
+	return other.mode == "dart" or other.state == "bite" or other.state == "pounce"
 end
 
 -- Is another of the same den going in already (darting, biting, pouncing)?
 local function packDarting(npc: Npc): boolean
-	for _, other in npcs do
-		if other ~= npc and other.den == npc.den and other.state ~= "down" and other.state ~= "gone"
-			and (other.mode == "dart" or other.state == "bite" or other.state == "pounce") then
-			return true
-		end
-	end
-	return false
+	return services.Groups.othersBusy(npc.pack, npc, goingIn)
 end
 
 -- Thinking ----------------------------------------------------------------
@@ -452,22 +443,16 @@ local function think(npc: Npc, now: number)
 		return
 	end
 	local kind = npc.kind
-	npc.target = pickTarget(npc)
-	local targetRoot = npc.target and livingRoot(npc.target :: Player)
+	local _, targetRoot = services.Perception.look(npc)
 	if targetRoot == nil then
 		if npc.mode == "flee" and now - npc.calmSince < CALM then
 			return
 		end
 		setMode(npc, "wander")
-		if now - npc.calmSince > CALM and npc.record.health < npc.record.maxHealth then
-			services.Entities.restore(npc.record)
-		end
-		if npc.goal == nil or flat((npc.goal :: Vector3) - npc.root.Position).Magnitude < 2 then
-			npc.goal = randomDenSpot(npc.den, 0.85)
-		end
+		services.Perception.healIfCalm(npc, now, CALM)
+		local goal = services.Navigation.wanderGoal(npc, DENS[npc.den].radius * 0.85, WANDER_ARRIVE, roll)
 		npc.walkSpeed = kind.wander
-		npc.humanoid.WalkSpeed = kind.wander
-		npc.humanoid:MoveTo(npc.goal :: Vector3)
+		services.Navigation.walk(npc, goal, kind.wander)
 		return
 	end
 	npc.calmSince = now
@@ -481,9 +466,7 @@ end
 -- Every frame -------------------------------------------------------------
 
 local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
-	-- (through a constraint: writing root.CFrame stops a Humanoid walking
-	-- under server authority, see Shared.Util.NpcTurn)
-	NpcTurn.toward(npc.root, want, rate, dt)
+	services.Navigation.turn(npc, want, rate, dt)
 end
 
 local function frame(npc: Npc, now: number, dt: number)
@@ -500,14 +483,13 @@ local function frame(npc: Npc, now: number, dt: number)
 		-- direction they are walking".)
 		-- (MoveDirection reads zero on the server here: the walk target says
 		-- where it is going)
-		local going = NpcTurn.heading(npc.humanoid, npc.root)
+		local going = services.Navigation.heading(npc)
 		local facing = if going.Magnitude > 1e-3 then going elseif toTarget and npc.mode ~= "wander" then toTarget else Vector3.zero
 		turnToward(npc, facing, if npc.mode == "wander" then TURN_RATE else TURN_RATE * 1.5, dt)
 		-- Going somewhere it is not facing: turn first, then go (at full
 		-- speed it slid sideways or backwards while it turned).
-		local heading = flat(npc.root.CFrame.LookVector)
-		if heading.Magnitude > 1e-3 and going.Magnitude > 1e-3 then
-			local lined = heading.Unit:Dot(going.Unit) -- 1 facing it .. -1 facing away
+		local lined = services.Navigation.lined(npc, going)
+		if lined then
 			npc.humanoid.WalkSpeed = npc.walkSpeed * math.clamp((lined - 0.2) / 0.7, 0.1, 1)
 		elseif npc.humanoid.WalkSpeed ~= npc.walkSpeed then
 			npc.humanoid.WalkSpeed = npc.walkSpeed
@@ -705,6 +687,8 @@ local function build(variant: string, den: string, index: number)
 	local npc: Npc = {
 		kind = kind,
 		den = den,
+		home = { centre = denCentre(den), radius = DENS[den].radius, leash = DENS[den].radius + LEASH, aggro = kind.aggro },
+		pack = packs[den],
 		model = model,
 		humanoid = humanoid,
 		root = root,
@@ -721,7 +705,7 @@ local function build(variant: string, den: string, index: number)
 		nextDart = now + between(DART_GAP),
 		nextPounce = now + between(POUNCE_GAP) * 0.5,
 		nextHowl = now + between(HOWL_GAP) * 0.5,
-		nextThink = now + roll:NextNumber(0, THINK),
+		nextThink = services.Brain.firstThink(kind.npcType, now, roll),
 		calmSince = now,
 		struck = false,
 		landing = nil,
@@ -739,37 +723,40 @@ local function build(variant: string, den: string, index: number)
 	standAt(npc, randomDenSpot(den, 0.6))
 	setState(npc, "roam", now)
 
-	npc.record = services.Entities.add(model, {
+	local record = services.NpcDirector.spawn(npc, {
+		mind = mind,
 		type = kind.npcType,
 		maxHealth = row.health,
 		shapes = kind.hitboxes,
-		onDeath = function(record)
+		tag = Canine.TAG,
+		downFor = DOWN_FOR,
+		respawnAfter = kind.respawn,
+		knockedOut = function()
 			npc.target = nil
 			npc.push.Enabled = false
 			npc.landing = nil
 			model:SetAttribute("PounceTo", nil)
 			setState(npc, "down", clock())
-			services.Entities.setTargetable(record, false)
-			task.wait(DOWN_FOR)
+		end,
+		vanished = function()
 			setState(npc, "gone", clock())
 			root.CanCollide = false
-			task.wait(kind.respawn)
+		end,
+		place = function()
 			standAt(npc, randomDenSpot(den, 0.6))
-			services.Entities.restore(record)
+		end,
+		revived = function()
 			npc.goal = nil
 			npc.calmSince = clock()
 			setMode(npc, "wander")
 			root.CanCollide = true
-			services.Entities.setTargetable(record, true)
 			setState(npc, "roam", clock())
 		end,
 	})
-	if npc.record == nil then
-		model:Destroy()
-		return
+	if record then
+		services.Groups.join(npc.pack, npc)
+		table.insert(npcs, npc)
 	end
-	CollectionService:AddTag(model, Canine.TAG)
-	table.insert(npcs, npc)
 end
 
 local function buildDen(den: string)
@@ -797,8 +784,10 @@ function Canines.start()
 	folder = Instance.new("Folder")
 	folder.Name = "Canines"
 	folder.Parent = Workspace
+	mind = services.Brain.define("canine", { think = think, frame = frame, interrupt = interrupt })
 	for den, info in DENS do
 		denCentres[den] = HomeGround.centre(info.home)
+		packs[den] = services.Groups.pack()
 		buildDen(den)
 	end
 	for index = 1, COYOTES do
@@ -808,27 +797,6 @@ function Canines.start()
 	for index = 1, WOLVES do
 		build("Wolf", "wolf", index)
 	end
-
-	RunService.Heartbeat:Connect(function(dt)
-		local now = clock()
-		for _, npc in npcs do
-			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
-				continue
-			end
-			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
-			if landed then
-				interrupt(npc, now)
-			end
-			if not stunned then
-				if now >= npc.nextThink then
-					npc.nextThink = now + THINK
-					think(npc, now)
-				end
-				frame(npc, now, dt)
-			end
-			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
-		end
-	end)
 end
 
 return Canines
