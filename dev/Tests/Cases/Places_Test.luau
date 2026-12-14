@@ -26,6 +26,15 @@ return function(t)
 		end
 	end)
 
+	t.test("every creature a place lists is in NpcTypes", function()
+		local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+		for _, place in Places.list do
+			for _, id in place.creatures do
+				expect.equal(place.id .. " " .. id .. " " .. tostring(NpcTypes[id] ~= nil), place.id .. " " .. id .. " true")
+			end
+		end
+	end)
+
 	t.test("each place's pin is inside it, so walking to the pin arrives", function()
 		for _, place in Places.list do
 			expect.equal(place.id .. " " .. tostring(place.contains(place.x, place.z)), place.id .. " true")

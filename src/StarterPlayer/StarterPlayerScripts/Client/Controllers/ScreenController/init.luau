@@ -46,6 +46,10 @@
 	      screen layer it gets back: view.show(data, isSample) on open and on new
 	      data, view.hide() on close. Still one screen at a time, and closing
 	      sends the closeIntent.
+	  ScreenController.claimPage(id, view) -> Frame  the same for a Satchel
+	      tab: the controller builds into the frame it gets back, in the menu
+	      shell; view.show(data, isSample) when the tab opens and on new data,
+	      view.hide() when it leaves (MapController)
 	  ScreenController.dismiss(id)  the player closed a claimed screen (its X,
 	      Back): closes it and tells the server, as a panel's X does
 	  ScreenController.toggleSatchel(tab?)  the HUD's menu buttons
@@ -446,6 +450,13 @@ end
 
 -- A Satchel tab's page, in the menu shell's content area.
 local function openPage(spec: any): Entry
+	local view = screenViews[spec.id]
+	if view then
+		local claim: Entry = { spec = spec, view = view, page = true }
+		shown[spec.id] = claim
+		draw(claim)
+		return claim
+	end
 	local page = Instance.new("Frame")
 	page.Name = spec.id
 	page.BackgroundTransparency = 1
@@ -594,8 +605,14 @@ function openHub(tab: string)
 	local entry = openPage(spec)
 	if spec.openIntent then
 		ScreenController.request(spec.openIntent, {}, function(ok, err)
-			if not ok and shown[tab] == entry and entry.body and dataOf[tab] == nil then
-				entry.body.setMessage(`Sample data. {ScreenController.describe(spec.openIntent, err)}`, true)
+			if ok or shown[tab] ~= entry or dataOf[tab] ~= nil then
+				return
+			end
+			local words = ScreenController.describe(spec.openIntent, err)
+			if entry.body then
+				entry.body.setMessage(`Sample data. {words}`, true)
+			else
+				ScreenController.toast(words, "bad")
 			end
 		end)
 	end
@@ -728,6 +745,21 @@ function ScreenController.claimScreen(id: string, view: ScreenView): ScreenGui
 	assert(shown[id] == nil, `ScreenController: '{id}' is claimed while open`)
 	screenViews[id] = view
 	return screenGui
+end
+
+-- A Satchel tab a real controller draws: it builds into the returned frame, in the shell's content area.
+function ScreenController.claimPage(id: string, view: ScreenView): Frame
+	local spec = Screens.get(id)
+	assert(spec and spec.group == "satchel", `ScreenController: '{id}' isn't a Satchel tab`)
+	assert(screenViews[id] == nil and shown[id] == nil, `ScreenController: '{id}' is claimed or open`)
+	screenViews[id] = view
+	local page = Instance.new("Frame")
+	page.Name = id
+	page.BackgroundTransparency = 1
+	page.Size = UDim2.fromScale(1, 1)
+	page.Visible = false
+	page.Parent = shell.content
+	return page
 end
 
 function ScreenController.dismiss(id: string)

@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local Format = require(ReplicatedStorage.Shared.Util.Format)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Core = require(UiFolder.Glass.Core)
 local Tokens = require(UiFolder.Tokens)
@@ -17,8 +18,6 @@ local Kit = {}
 local C = Core.C
 local F = Core.F
 
-local METRES_PER_STUD = 0.28 -- Roblox's own conversion
-local FINE_METRES = 100 -- distances under this show to the metre, longer ones to ten
 local SHORT_FROM = 100000 -- money from here on shows as 123K, 1.2M
 local INPUT_WAIT = 30 -- seconds to wait for the server to build the player's inputs
 -- Names the game uses for a picture the atlas has under another name.
@@ -53,19 +52,7 @@ export type SlotSpec = {
 	action: string?, -- the input action it shows the keys of and presses when tapped or clicked
 }
 
--- 12500 -> "12,500".
-function Kit.commas(n: number): string
-	if n < 0 then
-		return "-" .. Kit.commas(-n)
-	end
-	local digits = tostring(math.floor(n))
-	local out = ""
-	for i = #digits, 1, -3 do
-		local chunk = string.sub(digits, math.max(1, i - 2), i)
-		out = if out == "" then chunk else chunk .. "," .. out
-	end
-	return out
-end
+Kit.commas = Format.commas
 
 -- Money as the HUD prints it: 12,500 then 123K, 1.2M, 12M.
 function Kit.short(n: number): string
@@ -82,12 +69,7 @@ function Kit.short(n: number): string
 	return `{Kit.commas(math.floor(millions))}M`
 end
 
--- A distance in studs as the HUD prints it: "42 m", "1,240 m".
-function Kit.metres(studs: number): string
-	local metres = studs * METRES_PER_STUD
-	local rounded = if metres < FINE_METRES then math.floor(metres + 0.5) else math.floor(metres / 10 + 0.5) * 10
-	return `{Kit.commas(rounded)} m`
-end
+Kit.metres = Format.metres
 
 -- A number from server data, or nil when it isn't one.
 function Kit.num(value: any): number?

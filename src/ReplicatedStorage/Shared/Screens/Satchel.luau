@@ -122,10 +122,10 @@ return {
 		actions = { act("Map.ClearWaypoint", "Clear waypoint") },
 		sample = {
 			region = "Dustwater",
-			waypoint = "-",
+			waypoint = "CoyoteRange", -- a place id; absent when nothing is pinned
 			places = {
 				{ place = "Dustwater", name = "Dustwater", kind = "town", found = true },
-				{ place = "RattlesnakeDen", name = "Rattlesnake den", kind = "den", found = false },
+				{ place = "CoyoteRange", name = "Coyote Range", kind = "den", found = true },
 			},
 			events = { { place = "DryLake", name = "Star-fall", where = "Dry Lake", timeLeft = "4:00" } },
 		},

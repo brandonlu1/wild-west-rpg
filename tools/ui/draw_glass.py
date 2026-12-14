@@ -18,7 +18,7 @@ blurred shape with the shape cut out, as a CSS box-shadow paints only outside it
 The atlas holds what is never 9-sliced: the line icons (the HUD canvas's, rendered by headless Chrome from
 their SVG paths so they match the mock exactly), the needle stars, a round glow, a vignette, the window's
 corner folds and an ink wash. The inventory page's item icons have a sheet of their own (items): the atlas has
-no room left, and a new item icon then re-uploads only that sheet.
+no room left, and a new item icon then re-uploads only that sheet. The Map page's icons are a third (mapicons).
 """
 import json
 import subprocess
@@ -153,7 +153,7 @@ ICONS = {
     "rested": '<path d="M15.6 4.2a8 8 0 1 0 4.2 14.2A8.8 8.8 0 0 1 15.6 4.2z"/>',
     "tool": '<path d="M4.4 9.4C7.6 5.6 16.4 5.6 19.6 9.4"/><path d="M12 6.6V20.2"/>',
 }
-FILLED = {"heart", "bolt"}  # solid shapes, in the colour of the bar they label
+FILLED = {"heart", "bolt", "arrow"}  # solid shapes
 
 # The inventory page canvas's icons (https://claude.ai/artifact/MX9mt6dcdsignQfpjmXTuz), on the items sheet.
 ITEM_ICONS = {
@@ -182,7 +182,29 @@ ITEM_ICONS = {
     "left": '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
     "right": '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
 }
-assert not ICONS.keys() & ITEM_ICONS.keys(), "an icon name is on both sheets"
+
+# The Map page canvas's icons (https://claude.ai/artifact/2JiwUJH8WtDAsbKcqECzJ5), on the mapicons sheet.
+MAP_ICONS = {
+    "town": '<path d="M3 20V10l4-3 4 3v10M11 20V6l5-3 5 3v14M2 20h20M6 13h2M15 9h2M15 13h2"/>',
+    "paw": ('<path d="M12 12c2.6 0 5 3 5 5.4 0 1.6-1.4 2.1-2.6 1.7-1.6-.6-3.2-.6-4.8 0-1.2.4-2.6-.1-2.6-1.7'
+            'C7 15 9.4 12 12 12z"/><ellipse cx="5.4" cy="11" rx="1.8" ry="2.3"/>'
+            '<ellipse cx="9" cy="6.4" rx="1.8" ry="2.4"/><ellipse cx="15" cy="6.4" rx="1.8" ry="2.4"/>'
+            '<ellipse cx="18.6" cy="11" rx="1.8" ry="2.3"/>'),
+    "tent": '<path d="M2.5 20L12 4.5 21.5 20zM9 20l3-6.5 3 6.5M9.5 2.5L12 4.5l2.5-2"/>',
+    "skull": ('<path d="M12 3c-4.6 0-7.5 3.1-7.5 7.2 0 2.4 1.1 4.2 2.7 5.3V19h9.6v-3.5c1.6-1.1 2.7-2.9 2.7-5.3'
+              'C19.5 6.1 16.6 3 12 3z"/><circle cx="9" cy="11" r="1.7"/><circle cx="15" cy="11" r="1.7"/>'
+              '<path d="M10.4 19v-2.5M13.6 19v-2.5M12 13.5v1.5"/>'),
+    "mesa": '<path d="M2 19.5h20M4 19.5l2.2-6 1.3-7h9l1.3 7 2.2 6M6.2 13.5h11.6"/>',
+    "flag": '<path d="M6 21V3.5M6 4.5h11.5l-3 4 3 4H6"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "minus": '<path d="M5 12h14"/>',
+    "locate": ('<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.8"/>'
+               '<path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/>'),
+    "arrow": '<path d="M12 2.5l7.5 18-7.5-4.6-7.5 4.6z"/>',
+}
+SHEETS = {"items": ITEM_ICONS, "mapicons": MAP_ICONS}  # sheets beside the atlas, by picture name
+NAMES_DRAWN = [name for icons in (ICONS, *SHEETS.values()) for name in icons]
+assert len(NAMES_DRAWN) == len(set(NAMES_DRAWN)), "an icon name is on two sheets"
 
 
 def icon_rect(index):
@@ -436,8 +458,9 @@ def draw():
         pictures[f"{shape.name}_glow"] = shape_glow(shape)
     pictures["atlas"] = atlas()
     check_bleed(pictures["atlas"], atlas_regions(layout))
-    pictures["items"] = icon_sheet(ITEM_ICONS)
-    check_bleed(pictures["items"], {name: icon_rect(i) for i, name in enumerate(ITEM_ICONS)})
+    for sheet, icons in SHEETS.items():
+        pictures[sheet] = icon_sheet(icons)
+        check_bleed(pictures[sheet], {name: icon_rect(i) for i, name in enumerate(icons)})
     for name, picture in pictures.items():
         path = OUT / f"{name}.png"
         picture.save(path, optimize=True)
@@ -453,7 +476,7 @@ def lua_rect(rect, sheet=None):
 def luau():
     regions = check_atlas_layout()
     ids = json.loads(UPLOADED.read_text(encoding="utf-8"))
-    needed = [f"{shape.name}_{part}" for shape in SHAPES for part in ("fill", "rim", "glow")] + ["atlas", "items"]
+    needed = [f"{shape.name}_{part}" for shape in SHAPES for part in ("fill", "rim", "glow")] + ["atlas", *SHEETS]
     missing = [name for name in needed if not str(ids.get(name, "")).isdigit()]
     if missing:
         raise SystemExit(f"draw_glass: {UPLOADED.name} has no asset id for {', '.join(missing)}")
@@ -473,7 +496,9 @@ def luau():
         f"\t}},\n"
         for shape in SHAPES)
     icons = "".join(f'\t\t{name} = {lua_rect(icon_rect(i))},\n' for i, name in enumerate(ICONS))
-    icons += "".join(f'\t\t{name} = {lua_rect(icon_rect(i), "items")},\n' for i, name in enumerate(ITEM_ICONS))
+    icons += "".join(f'\t\t{name} = {lua_rect(icon_rect(i), sheet)},\n'
+                     for sheet, drawn in SHEETS.items() for i, name in enumerate(drawn))
+    sheets = "".join(f"\t{sheet} = {asset(sheet)},\n" for sheet in SHEETS)
     sprites = "".join(f"\t\t{name} = {lua_rect(regions[name])},\n" for name in SPRITE_NAMES)
     text = (
         "--!strict\n"
@@ -483,7 +508,8 @@ def luau():
         "return {\n"
         f"{shapes}"
         f"\tatlas = {asset('atlas')},\n"
-        f"\titems = {asset('items')}, -- the sheet of the icons marked sheet = \"items\"\n"
+        "\t-- the sheets of the icons marked with their name\n"
+        f"{sheets}"
         "\ticons = {\n"
         f"{icons}"
         "\t},\n"

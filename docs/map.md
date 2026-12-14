@@ -21,7 +21,7 @@ one (`docs/<system>.md`, listed in the README) the first time it changes.
 | Creatures and bosses | `Monsters/*` (kinds, shapes, timings; `SnakeBossBody`, `SnakeBossTrail`), `Tables/*Mesh`, `Tables/MonsterArt`, `Tables/NpcTypes`, `Util`: the shared creature core (NpcHull, NpcTargets, NpcGround, NpcLooks), HomeGround, NpcOwnership, NpcTurn, RenderLod | `Npc`: NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager, Gunslingers, Scorpions, Snakes, Canines, Tarantulas, SnakeBoss, Judge, Armadillo, TrainingDummies | `NpcRenderer` and one `<Kind>Renderer` folder per creature and boss | NpcLod, NpcCore, CreatureCore | [npcs](npcs.md) |
 | Groups | | `Groups/Groups` (creature packs; formations to come) | `FormationPlacer` (stub) | CreatureCore | [npcs](npcs.md) |
 | Experience and levels | `Progression/Levels`, `Tables/Experience`, `Tables/Renown` | `Progression/Experience` | `Hud` (level line) | Experience | [experience](experience.md) |
-| Places, discovery, waypoints | `Tables/Places` (reads `Tables/WorldMap`), `Progression`: FoundPlaces, Waypoint | `Progression`: Discovery, Map (the Map tab and the compass pin) | (the placeholder Map tab; the compass in `Hud/Compass`) | Places, FoundPlaces, Waypoint, Map | [places](places.md) |
+| Places, discovery, waypoints | `Tables/Places` (reads `Tables/WorldMap`), `Progression`: FoundPlaces, Waypoint, MapView | `Progression`: Discovery, Map (the Map tab and the compass pin) | `MapController` (the Map tab's page), `Ui/MapArt`; the compass in `Hud/Compass` | Places, FoundPlaces, Waypoint, Map, MapView | [places](places.md) |
 | Skill trees and trades | `Progression`: SkillRules, ProfessionLevels, BodyStats, Augments (the slotted set), SteadyAim; `Tables/SkillTrees`, `Tables/Professions` | `Progression`: Skills, Professions, PlayerBody (max health, jump, Body attributes); `World/Stations` (trade benches) | `StationScreens` (Trees, Nodes, Details, Draw, Glyphs); Steady Aim in `AimController` | SkillRules, ProfessionLevels, BodyStats, SteadyAim | [skill-trees](skill-trees.md) |
 | Inventory and gear | `Inventory`: Model (every rule), Slots, Snapshot, Sync (the client's copy in step); `Tables/Items`, `Tables/Storage` | `Trading/Inventory` | `InventoryController` (Satchel) | InventoryModel, InventorySnapshot, InventorySync | [inventory](inventory.md) |
 | Worn gear | `Avatar/Dress`, `Tables/Looks`, `Tables/GearArt`, `Tables/GearMesh` | `Avatar/Wardrobe` | | | [worn-gear](worn-gear.md) |
@@ -51,6 +51,7 @@ one (`docs/<system>.md`, listed in the README) the first time it changes.
 | `tools/monsters`, `tools/caravan`, `tools/npcs`, `tools/gear`, `tools/guns`, `tools/buildings` | headless Blender builders for bodies, props and buildings | the doc of the system it feeds |
 | `tools/terrain` | terrain, plant, tree and rock placement (`territory.luau`, `place_plants`, `place_trees`) | |
 | `tools/vfx`, `tools/ui` | effect meshes and textures, UI art | [brands](brands.md), [ui](ui.md) |
+| `tools/map` | the Map page's pictures, drawn from the terrain generator | [places](places.md) |
 | `art/` | source and exported art: buildings, npcs, monsters, rocks, plants, terrain, ui, vfx, caravan, gear | |
 
 ## Big files

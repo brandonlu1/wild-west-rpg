@@ -19,7 +19,8 @@
 	To build:
 	  [ ] Read positions from the position service (T17) once it exists, as
 	      Discovery will, instead of polling here
-	  [ ] The tab's region and live events (F19, F20); they show "-" until then
+	  [ ] The tab's region and live events (F19, F20); the page leaves them out
+	      until then
 	  [ ] Fast travel (Map.FastTravel)
 ]]
 
@@ -39,7 +40,7 @@ local CHECK_SECONDS = 1
 
 local services
 
--- The tab's rows and the pinned place's name (nil shows as "-").
+-- The tab's rows and the pinned place's id (none when nothing is pinned).
 local function pushMap(player: Player)
 	local save = services.Saves.get(player)
 	local found = services.Discovery.found(player)
@@ -49,7 +50,7 @@ local function pushMap(player: Player)
 	local place = Waypoint.target(save[SECTION], found)
 	services.UiBridge.set(player, "Map", {
 		places = FoundPlaces.mapRows(found),
-		waypoint = if place then place.name else nil,
+		waypoint = if place then place.id else nil,
 	})
 end
 
