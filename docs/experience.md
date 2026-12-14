@@ -34,6 +34,8 @@ For other services:
 
 ```lua
 services.Experience.award(player, "discovery")  -- a key of Tables/Experience.sources: XP granted, or nil, "not loaded"
+services.Experience.set(player, 30, 70)          -- test tools only (/max): level and Renown outright, no cards;
+                                                 -- level listeners fire if the level went up
 local stop = services.Entities.onKilled(function(kill)
 	-- kill = { type, name, level, rank, reward, position, killers = { Player } }
 end)

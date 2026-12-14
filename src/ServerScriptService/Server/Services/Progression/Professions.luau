@@ -26,6 +26,7 @@
 	  Professions.stationPosition(station)    -> where a station (part or model) stands
 	  Professions.markWorking(player, id)
 	  Professions.onLevelChanged(fn(player, id, level))
+	  Professions.setLevel(player, id, level) -> true, or false, "not loaded"; test tools only
 
 	To build:
 	  [ ] XP for the trades once crafting exists
@@ -103,6 +104,23 @@ function Professions.award(player: Player, id: string, amount: number): (number?
 		end
 	end
 	return gained
+end
+
+-- Test tools only (Server TesterCommands): a level outright, XP 0. No level-up card and no
+-- onLevelChanged: a tester sets every level at once, then changes the build (Skills.onChanged).
+function Professions.setLevel(player: Player, id: string, level: number): (boolean, string?)
+	known(id)
+	local save = services.Saves.get(player)
+	if save == nil then
+		return false, "not loaded"
+	end
+	save[SECTION][id] = ProfessionLevels.repair({ level = level, xp = 0 })
+	services.Saves.dirty(player)
+	local entry = working[player]
+	if entry and entry.id == id then
+		showBadge(player, id)
+	end
+	return true
 end
 
 function Professions.level(player: Player, id: string): number?
