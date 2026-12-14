@@ -25,7 +25,7 @@ change a system, update its doc in the same commit.
 | [docs/ui.md](docs/ui.md) | The UI kit (Client/Ui), screens, popups and the placeholder surfaces |
 | [docs/saves.md](docs/saves.md) | Saves service and PlayerStore: what is saved and when |
 | [docs/experience.md](docs/experience.md) | XP, levels, Renown, kill credit; how the unit tests run |
-| [docs/places.md](docs/places.md) | Places to discover, first-visit XP and the Map tab's list |
+| [docs/places.md](docs/places.md) | Places to discover, first-visit XP, the Map tab and compass waypoints |
 | [docs/skill-trees.md](docs/skill-trees.md) | Body, Combat, Mining and Crafting trees, slots and respecs |
 | [docs/inventory.md](docs/inventory.md) | Bag, worn bag, Vault, gear slots, item rules |
 | [docs/trading.md](docs/trading.md) | Trades between two players on a server: what may be traded, the swap that can't dupe, what is saved |
@@ -66,7 +66,7 @@ change a system, update its doc in the same commit.
 | Quests (see [Quests](docs/quests.md)) | the HUD's tracked quest (Hud), the Journal tab | UiIntents, UiPush | Quests, KillTallies, StoryFacts (Services/Quests); rules in Shared/Quests |
 | Underneath everything | DeviceMemory | Net (the Networking module) | Entities, Scheduler, Metrics, ServerHealth (server samples for analytics), Saves, CrossServer, ArtService (effect meshes), AttributeWatch (characters under Roblox's 64 synced attributes); Cloud: PlayerStore |
 | Experience, levels and Renown (design p4; see [Experience and levels](docs/experience.md)) | Hud (the level line) | UiPush | Progression/Experience; kill credit in Entities |
-| Places and discovery (design p3, p4; see [Places](docs/places.md)) | the Map tab (ScreenController) | UiIntents, UiPush | Progression/Discovery; places in Tables/Places |
+| Places, discovery and waypoints (design p3, p4, p9; see [Places](docs/places.md)) | the Map tab (ScreenController), the compass (Hud) | UiIntents, UiPush | Progression/Discovery, Progression/Map; places in Tables/Places |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
 | Tools in the hands (see [Tools](docs/tools.md)) | ToolController (the hotbar's tool slot, props, lantern light, spyglass), PlacedToolPrompts, MiningController | ToolRequest, MiningSwing, MiningBar | World/Tools, World/Camps, World/BearTraps, World/Mining; rules in Shared/Tools |
 | HUD, menus and screens (placeholders for every surface in the design doc; see [UI](docs/ui.md)) | ScreenController (Satchel hub, screens, popups, toasts, title cards, world labels); the surface list is Shared/Screens | UiIntents, UiPush | UiBridge (the door every backend claims its buttons through) |

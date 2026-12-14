@@ -11,9 +11,11 @@
 	  Render.body(parent, spec, data, ctx) -> handle
 	      parent   the Frame to fill (a panel's content, or a hud box)
 	      ctx      { press(action, row?), compact: boolean?, keep: {[key]=text}?,
+	                 scroll: Vector2? (where the last drawing was scrolled to),
 	                 devNote: string? (how it opens; Studio and the owner only) }
 	  handle.setMessage(text, bad?)   the line under the buttons
 	  handle.inputs()                 { [key] = text typed so far }
+	  handle.scrollPosition() -> Vector2?  nil for a compact body
 	  handle.destroy()
 	  Render.argsFor(action, row, data, inputs) -> payload?, problem?   problem
 	      is a sentence for the message line
@@ -329,7 +331,14 @@ function Render.body(parent: Frame, spec: any, data: any, ctx: any)
 		message.Visible = false
 	end
 
+	if ctx.scroll and body:IsA("ScrollingFrame") then
+		body.CanvasPosition = ctx.scroll -- set last: the canvas grows with the rows
+	end
+
 	local handle = {}
+	function handle.scrollPosition(): Vector2?
+		return if body:IsA("ScrollingFrame") then body.CanvasPosition else nil
+	end
 	function handle.setMessage(text: string, bad: boolean?)
 		if message and not compact then
 			message.Text = text
