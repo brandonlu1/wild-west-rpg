@@ -362,8 +362,34 @@ end
 
 -- Text ----------------------------------------------------------------------
 
--- A space is about this wide (em) in the fonts used here; tracking is spaces between letters.
-local SPACE_EM = 0.27
+-- Tracking is spaces between letters, sized from the font's space (em of TextSize, measured with
+-- TextService, 2026-12-14).
+local SPACE_EM: { [string]: { [Enum.FontWeight]: number } } = {
+	[INTER] = {
+		[Enum.FontWeight.Medium] = 0.221,
+		[Enum.FontWeight.SemiBold] = 0.207,
+		[Enum.FontWeight.Bold] = 0.194,
+		[Enum.FontWeight.ExtraBold] = 0.179,
+	},
+	[LIBRE_BASKERVILLE] = { [Enum.FontWeight.Bold] = 0.217 },
+}
+-- TODO: Roman Antique (0.193) and Builder Sans (0.201 to 0.211) measure narrower too, so the
+-- shell's tracking is about a fifth short of its canvases; its approved pages were tuned with this
+-- guess, so moving them to measured widths waits on a design decision.
+local GUESSED_SPACE_EM = 0.27
+
+local function spaceEm(font: Font): number
+	local weights = SPACE_EM[font.Family]
+	if weights == nil then
+		return GUESSED_SPACE_EM
+	end
+	local em = weights[font.Weight]
+	if em == nil then
+		error(`Glass: no space width measured for {font.Family} at {font.Weight}`, 3)
+	end
+	return em
+end
+
 -- Cinzel draws lowercase as small capitals; these are capitals at this size.
 local SMALL_CAPS = 0.8
 local ESCAPES = { ["&"] = "&amp;", ["<"] = "&lt;", [">"] = "&gt;", ['"'] = "&quot;", ["'"] = "&apos;" }
@@ -372,11 +398,11 @@ function Core.escape(text: string): string
 	return (string.gsub(text, "[&<>\"']", ESCAPES))
 end
 
--- RichText for `text` at `size` with letter spacing `tracking` (em, as CSS letter-spacing)
--- and, when `caps`, lowercase drawn as small capitals.
-function Core.styled(text: string, size: number, tracking: number, caps: boolean): string
+-- RichText for `text` in `font` at `size` with letter spacing `tracking` (em, as CSS
+-- letter-spacing) and, when `caps`, lowercase drawn as small capitals.
+function Core.styled(text: string, font: Font, size: number, tracking: number, caps: boolean): string
 	local gap = tracking * size
-	local spacer = if gap >= 0.5 then `<font size="{math.max(1, math.round(gap / SPACE_EM))}"> </font>` else ""
+	local spacer = if gap >= 0.5 then `<font size="{math.max(1, math.round(gap / spaceEm(font)))}"> </font>` else ""
 	local small = math.round(size * SMALL_CAPS)
 	local out = {}
 	for _, code in utf8.codes(text) do
@@ -432,7 +458,7 @@ function Core.text(parent: Instance, name: string, options: TextOptions): Text
 	end
 	l.Parent = parent
 	local function set(text: string)
-		l.Text = if styled then Core.styled(text, options.size, options.tracking or 0, options.caps == true) else text
+		l.Text = if styled then Core.styled(text, options.font, options.size, options.tracking or 0, options.caps == true) else text
 	end
 	return { label = l, set = set }
 end

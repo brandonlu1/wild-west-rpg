@@ -113,9 +113,22 @@ hide while a talk is up.
   - Inter by 1.2.
   - Headings by 1.11. The canvas's headings are Cinzel, which Roblox lacks,
     so Libre Baskerville Bold (`Core.F.heading`) stands in, sized so its
-    capitals are as tall. Its letters run about 5% narrower, which
-    `Layout.headingTracking` makes up with spacing.
-  - These were measured in Studio against Chrome. TextSize stops at 100.
+    capitals are as tall.
+  - These were measured in Studio against Chrome (2026-12-14). TextSize
+    stops at 100, and so does the size TextService measures at.
+- **Letter spacing:** `Layout.interTracking` and `Layout.headingTracking`
+  turn the canvas's CSS letter-spacing into Glass tracking. A heading also
+  names its letters, as the stand-in needs opposite fixes:
+  - `"capitals"` (NEXT, ACCEPT, YOUR ANSWER) take spacing off, as Libre's
+    capitals run a few % wider than Cinzel's. Short words heavy in T and E
+    (NEXT, TALK) still run 6 to 10% wide.
+  - `"smallCaps"` (names drawn with `caps`, such as Sheriff Hale) add it,
+    as Glass's small capitals (capitals at 0.8) run about a tenth narrower
+    than Cinzel's lowercase.
+- **Line height:** wrapping words take the canvas's line-height through
+  `Layout.lineHeight`. CSS puts half of each line's leading above it and
+  half below, while Roblox starts the first line at the top, so it pads
+  half the leading at each end.
 - **Fonts:** Inter and Libre Baskerville are Creator Store fonts, which
   download on first use. The controller fetches them at start, so the first
   talk doesn't show the fallback font.

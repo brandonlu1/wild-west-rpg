@@ -32,7 +32,7 @@ local CAP_LEFT = 14 -- the key cap's left edge in an answer
 local TEXT_RIGHT = 16 -- room kept after an answer's words
 local HOVER_SCALE = 1.03
 local HEAD_GAP = 10 -- between the head's star and its words
-local HEAD_TRACKING = Layout.headingTracking(0.2)
+local HEAD_TRACKING = Layout.headingTracking(0.2, "capitals")
 local HEAD_SHADOW = 0.5 -- the head is over the open world
 
 type Row = { button: TextButton, plate: Core.Plate, label: TextLabel, cap: KeyCap.KeyCap, fade: Fade.Fade, x: number, y: number }
@@ -52,8 +52,9 @@ function Answers.new(group: Frame, layout: Layout.Layout, onPick: (index: number
 	local spec = layout.choices
 	local text = layout.text
 
-	-- The head: a gold star and YOUR ANSWER.
+	-- The head: a gold star and YOUR ANSWER, on one line-height-1 row at the head's top, as on the canvas.
 	local head = Core.frame(group, "AnswersHead", 3)
+	local headLine = Layout.lineBox(text.choiceHead, Layout.EM.heading)
 	local starSide = layout.icons.star
 	local star = Core.sprite(head, "star", starSide, C.gold, 1)
 	star.Size = UDim2.fromOffset(starSide, starSide) -- the canvas sizes the star's box, not its shape
@@ -117,7 +118,7 @@ function Answers.new(group: Frame, layout: Layout.Layout, onPick: (index: number
 			mode = Keys.mode()
 			local n = #texts
 			local firstTop = spec.bottom - n * spec.h - (n - 1) * spec.gap
-			Core.place(head, spec.x, firstTop - spec.head, spec.w, spec.head - spec.gap)
+			Core.place(head, spec.x, firstTop - spec.head, spec.w, headLine)
 			for i, words in texts do
 				local y = spec.bottom - (n - i + 1) * spec.h - (n - i) * spec.gap
 				local plate = Core.plate(group, `Answer{i}`, { radius = RADIUS, edge = EDGE, button = true, z = 3 })

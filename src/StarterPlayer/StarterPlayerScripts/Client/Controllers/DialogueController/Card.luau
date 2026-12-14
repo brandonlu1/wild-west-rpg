@@ -46,7 +46,7 @@ local KIND_TRACKING = Layout.interTracking(0.24)
 local TAG_RADIUS = 8
 local TAG_RIM = 0.55
 local TAG_TRACKING = Layout.interTracking(0.18)
-local NAME_TRACKING = Layout.headingTracking(0.03)
+local NAME_TRACKING = Layout.headingTracking(0.03, "smallCaps")
 local NAME_LINE = 1.08 -- the canvas's line-height for the quest's name
 local RULE_THICKNESS = 1.5
 local RULE_STAR = 14 -- the divider star's box; the canvas's star fills .833 of it
@@ -65,7 +65,7 @@ local CHIP_GLASS = 0.55
 local CHIP_RIM = 0.32
 local BUTTON_RADIUS = 14
 local BUTTON_GAP = 12
-local BUTTON_TRACKING = Layout.headingTracking(0.14)
+local BUTTON_TRACKING = Layout.headingTracking(0.14, "capitals")
 local BUTTON_GLOW = 0.38 -- ACCEPT's gold glow
 local BUTTON_SHINE = 0.6 -- ACCEPT's white top edge
 local REJECT_GLASS = 0.62
@@ -83,11 +83,11 @@ local STAMP_BORDER = 3 -- px of gold: the plate art's rim is ~1 px at this radiu
 local STAMP_PAD = Vector2.new(0.75, 0.4) -- em
 local STAMP_GLASS = 0.74
 local STAMP_GLOW = 0.46
-local STAMP_TRACKING = Layout.headingTracking(0.18)
+local STAMP_TRACKING = Layout.headingTracking(0.18, "capitals")
 local BANNER_RADIUS = 20
 local BANNER_EDGE = 5
 local BANNER_KIND_TRACKING = Layout.interTracking(0.28)
-local BANNER_NAME_TRACKING = Layout.headingTracking(0.04)
+local BANNER_NAME_TRACKING = Layout.headingTracking(0.04, "smallCaps")
 local BANNER_NAME_LINE = 1.05
 local INK = Color3.fromHex("1d1609") -- dark words on gold
 -- The quest name's gold, top to bottom (the canvas's h2).
@@ -165,6 +165,22 @@ local function autoLabel(parent: Instance, name: string, options: Core.TextOptio
 	return t.label
 end
 
+-- An auto-width box `height` tall: its art goes on `box`, its contents in `inside`, which holds the
+-- side padding. A UIPadding on `box` would pad the art too and shrink the rim onto the words.
+local function paddedBox(parent: Instance, name: string, height: number, pad: number): (Frame, Frame)
+	local box = Core.frame(parent, name, 2)
+	box.AutomaticSize = Enum.AutomaticSize.X
+	box.Size = UDim2.fromOffset(0, height)
+	local inside = Core.frame(box, "Inside", 2)
+	inside.AutomaticSize = Enum.AutomaticSize.X
+	inside.Size = UDim2.fromScale(0, 1)
+	local sides = Instance.new("UIPadding")
+	sides.PaddingLeft = UDim.new(0, pad)
+	sides.PaddingRight = UDim.new(0, pad)
+	sides.Parent = inside
+	return box, inside
+end
+
 -- A quest's name in the canvas's gold, in a line box `height` tall.
 local function goldName(parent: Instance, name: string, size: number, tracking: number, height: number, alignX: Enum.TextXAlignment): Core.Text
 	local words = Core.text(parent, name, {
@@ -232,17 +248,11 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 	})
 	newQuest.label.Size = UDim2.fromScale(1, 1)
 	newQuest.set(LABELS.newQuest)
-	local tag = Core.frame(kindRow, "Tag", 2)
+	local tag, tagInside = paddedBox(kindRow, "Tag", text.tagHeight, text.tagPad)
 	tag.AnchorPoint = Vector2.new(1, 0.5)
 	tag.Position = UDim2.fromScale(1, 0.5)
-	tag.AutomaticSize = Enum.AutomaticSize.X
-	tag.Size = UDim2.fromOffset(0, text.tagHeight)
 	Core.slice(tag, ART, "rim", TAG_RADIUS, C.goldRim, Core.rimTransparency(TAG_RIM, TAG_RADIUS / ART.big, 1), 1)
-	local tagPad = Instance.new("UIPadding")
-	tagPad.PaddingLeft = UDim.new(0, text.tagPad)
-	tagPad.PaddingRight = UDim.new(0, text.tagPad)
-	tagPad.Parent = tag
-	local tagWords = Core.text(tag, "Words", { font = F.interBold, size = text.tag, colour = C.goldHi, tracking = TAG_TRACKING, z = 2 })
+	local tagWords = Core.text(tagInside, "Words", { font = F.interBold, size = text.tag, colour = C.goldHi, tracking = TAG_TRACKING, z = 2 })
 	tagWords.label.AutomaticSize = Enum.AutomaticSize.X
 	tagWords.label.Size = UDim2.fromScale(0, 1)
 	tagWords.set(Layout.TAGS[card.kind] or string.upper(card.kind))
@@ -261,7 +271,7 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 		about.TextWrapped = true
 		about.TextXAlignment = Enum.TextXAlignment.Left
 		about.TextYAlignment = Enum.TextYAlignment.Top
-		about.LineHeight = text.aboutLine / text.about
+		Layout.lineHeight(about, text.aboutLine)
 		about.AutomaticSize = Enum.AutomaticSize.Y
 		about.Size = UDim2.new(1, 0, 0, text.aboutLine)
 		about.LayoutOrder = 4
@@ -300,19 +310,10 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 		chipList.Wraps = true
 		local chipPad = math.round(CHIP_PAD * text.reward * EM.inter)
 		for i, reward in card.rewards do
-			local chip = Core.frame(chips, `Reward{i}`, 2)
-			chip.AutomaticSize = Enum.AutomaticSize.X
-			chip.Size = UDim2.fromOffset(0, text.rewardHeight)
+			local chip, inside = paddedBox(chips, `Reward{i}`, text.rewardHeight, chipPad)
 			chip.LayoutOrder = i
 			Core.slice(chip, ART, "fill", CHIP_RADIUS, C.glass, 1 - CHIP_GLASS, 1)
 			Core.slice(chip, ART, "rim", CHIP_RADIUS, C.silver, Core.rimTransparency(CHIP_RIM, CHIP_RADIUS / ART.big, 1), 1)
-			local inside = Core.frame(chip, "Inside", 2)
-			inside.AutomaticSize = Enum.AutomaticSize.X
-			inside.Size = UDim2.fromScale(0, 1)
-			local insidePad = Instance.new("UIPadding")
-			insidePad.PaddingLeft = UDim.new(0, chipPad)
-			insidePad.PaddingRight = UDim.new(0, chipPad)
-			insidePad.Parent = inside
 			list(inside, Enum.FillDirection.Horizontal, CHIP_INNER_GAP)
 			if Core.hasIcon(reward.icon) then
 				local icon = Core.icon(inside, reward.icon, text.rewardIcon, C.gold, 2)

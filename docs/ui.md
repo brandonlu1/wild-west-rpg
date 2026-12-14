@@ -64,6 +64,14 @@ Fonts (`Core.F`):
   Baskerville Bold) for its headings. Libre Baskerville Bold is nearer to
   Cinzel in weight and width (see [dialogue](dialogue.md) for the sizes).
 
+`Core.text`'s `tracking` is CSS letter-spacing (em). `Core.styled` draws it
+as rich-text spaces between the letters, sized from the font's own space
+width, measured with TextService (`SPACE_EM`: Inter's weights and Libre
+Baskerville Bold). Roman Antique and Builder Sans still use an old guess of
+0.27 em, while they measure 0.19 to 0.21. So the shell's tracking is about a
+fifth short of its canvases. Its approved pages were tuned with the guess,
+so changing it is waiting on a decision.
+
 `HudLayout` holds both HUD canvases' positions in design pixels: PC at
 1920x1080, phones at 844x390. `HudLayout.current()` picks one once, from
 `UserInputService.PreferredInput` as the session starts (touch: phone; a

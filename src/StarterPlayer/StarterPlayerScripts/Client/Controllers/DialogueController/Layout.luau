@@ -22,6 +22,7 @@ local Pools = require(UiFolder.Glass.Pools)
 local C = Core.C
 
 export type Box = { x: number, y: number, w: number, h: number }
+export type HeadingLetters = "capitals" | "smallCaps"
 export type Choices = { x: number, w: number, h: number, gap: number, bottom: number, head: number, slide: number }
 export type Text = {
 	say: number,
@@ -89,9 +90,10 @@ end
 -- words match at 1.2; Libre Baskerville Bold's capitals match Cinzel 700's at 1.11.
 local INTER_SIZE = 1.2
 local HEADING_SIZE = 1.11
--- Libre Baskerville's letters run about 5% narrower than Cinzel's: this much more spacing
--- (em of TextSize) between them gives the canvas's word widths.
-local HEADING_WIDEN = 0.03
+-- Spacing (em of TextSize) that gives the canvas's word widths, measured against Chrome
+-- (2026-12-14): Libre's capitals run a few % wider than Cinzel's, more at small sizes, while
+-- Glass's small capitals (capitals at 0.8) run about a tenth narrower than Cinzel's lowercase.
+local HEADING_WIDEN: { [HeadingLetters]: number } = { capitals = -0.04, smallCaps = 0.03 }
 
 local function inter(px: number): number
 	return math.round(px * INTER_SIZE)
@@ -243,14 +245,32 @@ function Layout.interTracking(css: number): number
 	return css / INTER_SIZE
 end
 
-function Layout.headingTracking(css: number): number
-	return css / HEADING_SIZE + HEADING_WIDEN
+-- `letters` says what the heading words hold: capitals only (NEXT) or names drawn with small
+-- capitals (Sheriff Hale), which need opposite corrections.
+function Layout.headingTracking(css: number, letters: HeadingLetters): number
+	return css / HEADING_SIZE + HEADING_WIDEN[letters]
 end
 
 -- The canvas's line box for words of TextSize `size` (its line-height `lineHeight` em): labels
 -- this tall keep the canvas's rhythm, their letters reaching past as CSS lets them.
 function Layout.lineBox(size: number, em: number, lineHeight: number?): number
 	return math.round(size * em * (lineHeight or 1))
+end
+
+-- Gives top-aligned wrapping words (TextSize already set) the canvas's line-height `pitch` px.
+-- CSS puts half of each line's leading above it and half below; Roblox starts the first line at
+-- the top and ends the box at the last line's foot, so half the leading pads each end.
+function Layout.lineHeight(label: TextLabel, pitch: number)
+	label.LineHeight = pitch / label.TextSize
+	-- UDim offsets are whole px: the top takes half the leading rounded and the bottom the rest,
+	-- so the box still grows by the whole leading.
+	local leading = math.round(pitch - label.TextSize)
+	local top = math.round(leading / 2)
+	local pad = Instance.new("UIPadding")
+	pad.Name = "Leading"
+	pad.PaddingTop = UDim.new(0, top)
+	pad.PaddingBottom = UDim.new(0, leading - top)
+	pad.Parent = label
 end
 
 Layout.STAMP_SCALE = 1.4 -- the stamp lands from this size

@@ -49,8 +49,8 @@ local PLATE_RADIUS = 14
 local NEXT_RADIUS = 14
 local NAME_GAP = 5 -- between the role and the name
 local ROLE_TRACKING = Layout.interTracking(0.24)
-local NAME_TRACKING = Layout.headingTracking(0.05)
-local NEXT_TRACKING = Layout.headingTracking(0.14)
+local NAME_TRACKING = Layout.headingTracking(0.05, "smallCaps")
+local NEXT_TRACKING = Layout.headingTracking(0.14, "capitals")
 local NEXT_GAP = 8 -- between NEXT's word and its chevron
 local CAP_AT = Vector2.new(-9, -11) -- NEXT's key cap over its top-left corner
 local SAY_COLOUR = Color3.fromHex("f4f5f7")
@@ -81,7 +81,7 @@ function Bubble.new(group: Frame, layout: Layout.Layout, onNext: () -> ()): Bubb
 	say.TextWrapped = true
 	say.TextXAlignment = Enum.TextXAlignment.Left
 	say.TextYAlignment = Enum.TextYAlignment.Top
-	say.LineHeight = text.sayLine / text.say
+	Layout.lineHeight(say, text.sayLine)
 	say.MaxVisibleGraphemes = 0
 	say.Text = ""
 	say.ZIndex = 2
