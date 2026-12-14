@@ -113,7 +113,7 @@ claimed with `ScreenController.claimPage`; PC and phone sizes are in
 The pictures come from the game's own terrain, so redraw them when the terrain
 or the Dead Man's Zone moves:
 
-1. `lune run tools/map/sample_terrain.luau -- <tree> <out dir>`, with a tree
+1. `lune run tools/map/sample_terrain.luau <tree> <out dir>`, with a tree
    whose `tools/terrain/territory.luau` built the saved place (today
    `origin/worktree-terrain-textures`).
 2. `python -E -P tools/map/draw_map.py draw <out dir>` writes `art/ui/map/`

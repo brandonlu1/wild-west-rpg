@@ -2,7 +2,7 @@
 	sample_terrain: a top-down sample of the whole territory for the map picture
 	(draw_map.py), made by running the game's own terrain generator offline.
 
-	  lune run tools/map/sample_terrain.luau -- <tree> <out dir>
+	  lune run tools/map/sample_terrain.luau <tree> <out dir>
 
 	<tree> is a checkout whose tools/terrain/territory.luau built the saved
 	place (today the unmerged terrain branch, origin/worktree-terrain-textures;
@@ -19,7 +19,7 @@ local SAMPLES = 1536 -- a side
 local ZONE_STEP_DEGREES = 2
 
 local tree, out = process.args[1], process.args[2]
-assert(tree and out, "usage: lune run tools/map/sample_terrain.luau -- <tree> <out dir>")
+assert(tree and out, "usage: lune run tools/map/sample_terrain.luau <tree> <out dir>")
 
 local materials = {}
 local Material = setmetatable({}, {
