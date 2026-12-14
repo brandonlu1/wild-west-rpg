@@ -10,6 +10,7 @@ for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
 | Storage | `Shared/Tables/Storage` | bag and Vault sizes, the Vault pass and product ids |
 | Model | `Shared/Inventory/Model` | every rule, as plain functions over the saved data (tests: `dev/Tests/Cases`) |
 | Snapshot | `Shared/Inventory/Snapshot` | the client's copy as changes: `diff` on the server, `apply` on the client |
+| Sync | `Shared/Inventory/Sync` | numbers those messages and keeps the client's copy in step (the server's Sender, the client's Copy) |
 | Inventory | `Server/Services/Trading/Inventory` | owns the data, answers requests, sends a snapshot then patches, wears the gear, logs owners |
 | TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory for now) |
 | InventoryController | `Client/Controllers/InventoryController` | the latest snapshot, `request(op, args, done)`, error words; turns off Roblox's backpack |
@@ -75,9 +76,27 @@ services.Inventory.canExpandVault(player)                   -- gate the product 
 services.Inventory.expandVault(player)                      -- one receipt; "maxed" at five
 ```
 
-**To the client:** one whole snapshot, then only patches of what changed
-(a loot drop topping up a stack sends that one record). A client that
-misses one asks with the `resync` request and gets a whole snapshot.
+**To the client** (T22, trimmed in T50): one whole snapshot, then a patch
+of only what changed, at most one a frame, each numbered (`Sync`). A drop
+that tops up a stack sends just that stack's new count; a new stack sends
+its record and the bag's new end; a gear swap sends the one bag place that
+changed. A patch that doesn't follow the last message, or doesn't fit the
+device's copy (a count for a record it lacks), makes the client ask once
+with the `resync` request for a whole snapshot; a whole snapshot is
+always taken (one remote's events arrive in order). Bytes on the wire for a
+bag of 25 to 30 records (`InventorySync_Test` prints them):
+
+| Change | Whole bag | Before T50 | Now |
+| --- | --- | --- | --- |
+| Drop: a stack topped up | 3,449 | 95 | 70 |
+| Drop: a new stack | 3,551 | 146 | 146 |
+| Boss drop: three items | 3,655 | 284 | 234 |
+| Gear swap | 3,655 | 1,080 | 171 |
+| Drop: bag full, into overflow | 3,861 | 37 | 37 |
+
+Left as is: serials go out whole (32 characters). Short ids on the wire
+would save about 45 bytes a drop, but vendors' sell lists and trades name
+items by serial, so the client would hold two kinds of id.
 
 On the character, through `Progression/PlayerBody` (see Body stats in
 [skill-trees](skill-trees.md)): gear `maxHealth` goes into `Humanoid.MaxHealth`
@@ -89,7 +108,10 @@ and `Throwable` = the worn item's gun or item key.
 New players get every `starter` item once, worn if its slot is free (today:
 Peacekeeper, Drifter's Hat, Work Shirt, Denim Trousers, Riding Boots).
 
-**Testing.** In Studio's Play, press Tab. In Studio only, **TEST ITEMS**
+**Testing.** `InventorySync_Test` (Lune or Studio) plays join, rejoin,
+drops, overflow, gear, the Vault and a lost message, plus 1,800 random
+changes, and checks the client's copy equals the server's after each. In
+Studio's Play, press Tab. In Studio only, **TEST ITEMS**
 grants a few placeholder items. The Trail Duster and Lucky Horseshoe need
 levels 5 and 10, so set the Player's `Level` attribute to try them. Model
 and lock tests: once Rojo is restarted, `ServerStorage.UnitTest` holds them.

@@ -12,7 +12,7 @@
 	changes it. It repairs the data as it loads, gives the starter kit once,
 	answers the client's requests, moves overflow in whenever room opens,
 	keeps the client's copy current (one whole snapshot, then a patch of
-	only what changed, at most one a frame: Shared.Inventory.Snapshot) and
+	only what changed, at most one a frame: Shared.Inventory.Sync) and
 	names the worn weapons in Player attributes. Progression/PlayerBody puts
 	the gear's armor and health on the character (Inventory.stats).
 
@@ -96,7 +96,7 @@ local Shared = require(ReplicatedStorage.Shared.Inventory)
 
 local Model = Shared.Model
 local Slots = Shared.Slots
-local Snapshot = Shared.Snapshot
+local Sync = Shared.Sync
 
 local Inventory = {}
 
@@ -108,8 +108,8 @@ local RESYNC_GAP = 2 -- seconds between whole snapshots a client may ask for
 
 local services -- every other service, by name (set in init)
 
--- sent: the client's copy as last sent (nil: send a whole snapshot next)
-type State = { data: Model.Data, rev: number, sent: any? }
+-- sync: what the client's copy was last sent
+type State = { data: Model.Data, sync: Sync.Sender }
 local states: { [Player]: State } = {}
 local vaultOwners: { [Player]: boolean } = {} -- the Vault Unlock pass, this session
 local lastResync: { [Player]: number } = {}
@@ -171,16 +171,10 @@ local function flush()
 	for player in pending do
 		local state = states[player]
 		if state and player.Parent then
-			local now = Model.snapshot(state.data, vaultOwners[player] == true)
-			local kind, payload = "snapshot", now
-			if state.sent then
-				kind, payload = "patch", Snapshot.diff(state.sent, now)
+			local kind, rev, body = Sync.nextMessage(state.sync, Model.snapshot(state.data, vaultOwners[player] == true))
+			if kind then
+				Net.toPlayer("Inventory", player, kind, rev, body)
 			end
-			if payload then
-				state.rev += 1
-				Net.toPlayer("Inventory", player, kind, state.rev, payload)
-			end
-			state.sent = now
 		end
 	end
 	table.clear(pending)
@@ -212,7 +206,7 @@ local function onLoaded(player: Player, save: any)
 		warn(`[Inventory] repaired {player.UserId}'s inventory: {table.concat(fixes, "; ")}`)
 		services.Saves.dirty(player)
 	end
-	local state: State = { data = data, rev = 0, sent = nil }
+	local state: State = { data = data, sync = Sync.sender() }
 	states[player] = state
 	if not data.starterGiven then
 		giveStarterKit(player, data)
@@ -224,7 +218,7 @@ end
 -- sooner goes out when the gap is up, so the client always catches up.
 resync = function(player: Player)
 	local state = states[player]
-	if state == nil or state.sent == nil or resyncLater[player] then
+	if state == nil or Sync.sendsWholeNext(state.sync) or resyncLater[player] then
 		return -- one is already on its way
 	end
 	local wait = RESYNC_GAP - (os.clock() - (lastResync[player] or -math.huge))
@@ -237,7 +231,7 @@ resync = function(player: Player)
 		return
 	end
 	lastResync[player] = os.clock()
-	state.sent = nil
+	Sync.restart(state.sync)
 	pending[player] = true
 end
 

@@ -7,10 +7,12 @@
 	  Slots     where things are worn or carried, in screen order
 	  Model     the data and every change to it, as plain functions
 	  Snapshot  the client's copy sent as changes (diff on the server, apply on the client)
+	  Sync      numbers those messages and keeps the client's copy in step
 ]]
 
 return {
 	Slots = require(script.Slots),
 	Model = require(script.Model),
 	Snapshot = require(script.Snapshot),
+	Sync = require(script.Sync),
 }
