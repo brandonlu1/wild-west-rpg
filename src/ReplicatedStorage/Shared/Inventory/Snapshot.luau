@@ -3,24 +3,35 @@
 	Inventory.Snapshot: the client's copy of an inventory (Model.snapshot)
 	sent as changes. The server sends one whole snapshot, then only a patch
 	of what changed since the last thing it sent, so a loot drop that tops
-	up one stack sends that one record, not the whole bag.
+	up one stack sends that stack's new count, not the whole bag.
+	Shared.Inventory.Sync numbers the messages and keeps both ends in step.
 
 	  Snapshot.diff(old, new)   -> patch?   nil when nothing the client sees changed
 	  Snapshot.apply(old, patch) -> new     a new table; `old` is left as it was
 
 	A patch holds only the fields that changed:
-	  items, equipped, looks, locked   key -> new value, or false where it went
+	  items        serial -> { key, count } for a new or changed record, just
+	               the count when only that changed (a stack topped up or
+	               used), false where the record went
+	  equipped, looks, locked   key -> new value, or false where it went
 	  bag, vault   { append = {...} } when serials were only added at the end,
 	               { remove = {...} } when some left and the rest kept their
-	               order (a sale, a quest), else { set = {...} } (the whole list)
-	  anything else (capacity, overflow, stats, ...)   its new value
+	               order (a sale, a quest), { put = { index, serial, ... } }
+	               when a few places changed (a gear swap), else
+	               { set = {...} } (the whole list)
+	  anything else (capacity, overflow, stats, ...)   its new value; every
+	               such field is always present in a snapshot
 ]]
 
 local Snapshot = {}
 
-local KEYED = { "items", "equipped", "looks", "locked" }
+local KEYED = { "equipped", "looks", "locked" }
 local LISTS = { "bag", "vault" }
 local STRUCTURED = { items = true, equipped = true, looks = true, locked = true, bag = true, vault = true }
+-- Past this share of a list's places changed, the whole list is about as small as `put`.
+local PUT_SHARE_MOST = 0.5
+
+type Record = { key: string, count: number }
 
 local function same(a: any, b: any): boolean
 	if type(a) ~= "table" or type(b) ~= "table" then
@@ -54,6 +65,24 @@ local function diffKeyed(old: { [string]: any }, new: { [string]: any }): { [str
 	return if next(changes) ~= nil then changes else nil
 end
 
+local function diffItems(old: { [string]: Record }, new: { [string]: Record }): { [string]: any }?
+	local changes = {}
+	for id, record in new do
+		local before = old[id]
+		if before == nil or before.key ~= record.key then
+			changes[id] = record
+		elseif before.count ~= record.count then
+			changes[id] = record.count
+		end
+	end
+	for id in old do
+		if new[id] == nil then
+			changes[id] = false
+		end
+	end
+	return if next(changes) ~= nil then changes else nil
+end
+
 -- The serials `old` lost if `new` is `old` minus them, order kept; else nil.
 local function removedFrom(old: { string }, new: { string }): { string }?
 	local removed = {}
@@ -68,7 +97,24 @@ local function removedFrom(old: { string }, new: { string }): { string }?
 	return if j == #new + 1 then removed else nil
 end
 
-local function diffList(old: { string }, new: { string }): { [string]: { string } }?
+-- Two lists of one length: the places that differ as { index, serial, ... },
+-- or nil when so many changed that the whole list is as small.
+local function changedPlaces(old: { string }, new: { string }): { any }?
+	local most = math.floor(#new * PUT_SHARE_MOST)
+	local put = {}
+	for index, id in new do
+		if old[index] ~= id then
+			if #put // 2 >= most then
+				return nil
+			end
+			table.insert(put, index)
+			table.insert(put, id)
+		end
+	end
+	return put
+end
+
+local function diffList(old: { string }, new: { string }): { [string]: { any } }?
 	if #new >= #old then
 		local prefix = true
 		for i, id in old do
@@ -79,6 +125,10 @@ local function diffList(old: { string }, new: { string }): { [string]: { string 
 		end
 		if prefix then
 			return if #new == #old then nil else { append = table.move(new, #old + 1, #new, 1, {}) }
+		end
+		local put = if #new == #old then changedPlaces(old, new) else nil
+		if put then
+			return { put = put }
 		end
 	else
 		local removed = removedFrom(old, new)
@@ -91,6 +141,7 @@ end
 
 function Snapshot.diff(old: { [string]: any }, new: { [string]: any }): { [string]: any }?
 	local patch = {}
+	patch.items = diffItems(old.items or {}, new.items or {})
 	for _, field in KEYED do
 		patch[field] = diffKeyed(old[field] or {}, new[field] or {})
 	end
@@ -105,8 +156,52 @@ function Snapshot.diff(old: { [string]: any }, new: { [string]: any }): { [strin
 	return if next(patch) ~= nil then patch else nil
 end
 
+local function applyItems(old: { [string]: Record }, changes: { [string]: any }): { [string]: Record }
+	local items = table.clone(old)
+	for id, value in changes do
+		if value == false then
+			items[id] = nil
+		elseif type(value) == "number" then
+			items[id] = { key = old[id].key, count = value }
+		else
+			items[id] = value
+		end
+	end
+	return items
+end
+
+local function applyList(old: { string }, changes: { [string]: { any } }): { string }
+	if changes.set then
+		return table.clone(changes.set) :: { string }
+	elseif changes.append then
+		local list = table.clone(old)
+		table.move(changes.append, 1, #changes.append, #list + 1, list)
+		return list
+	elseif changes.put then
+		local list = table.clone(old)
+		for i = 1, #changes.put, 2 do
+			list[changes.put[i]] = changes.put[i + 1]
+		end
+		return list
+	end
+	local gone = {}
+	for _, id in changes.remove do
+		gone[id] = true
+	end
+	local list = {}
+	for _, id in old do
+		if not gone[id] then
+			table.insert(list, id)
+		end
+	end
+	return list
+end
+
 function Snapshot.apply(old: { [string]: any }, patch: { [string]: any }): { [string]: any }
 	local new = table.clone(old)
+	if patch.items then
+		new.items = applyItems(old.items or {}, patch.items)
+	end
 	for _, field in KEYED do
 		local changes = patch[field]
 		if changes then
@@ -119,24 +214,8 @@ function Snapshot.apply(old: { [string]: any }, patch: { [string]: any }): { [st
 	end
 	for _, field in LISTS do
 		local changes = patch[field]
-		if changes and changes.set then
-			new[field] = table.clone(changes.set)
-		elseif changes and changes.append then
-			local list = table.clone(old[field] or {})
-			table.move(changes.append, 1, #changes.append, #list + 1, list)
-			new[field] = list
-		elseif changes and changes.remove then
-			local gone = {}
-			for _, id in changes.remove do
-				gone[id] = true
-			end
-			local list = {}
-			for _, id in old[field] or {} do
-				if not gone[id] then
-					table.insert(list, id)
-				end
-			end
-			new[field] = list
+		if changes then
+			new[field] = applyList(old[field] or {}, changes)
 		end
 	end
 	for field, value in patch do

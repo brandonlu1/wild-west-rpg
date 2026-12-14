@@ -84,7 +84,7 @@ local Remotes: { [string]: Spec } = {
 	Inventory = {
 		kind = "Event",
 		from = "server",
-		note = "('snapshot', rev, snapshot) first and on resync, then ('patch', rev, changes) after any change, at most once a frame (Shared.Inventory.Snapshot); ('result', requestId, ok, error) per request",
+		note = "('snapshot', rev, snapshot) first and on resync, then ('patch', rev, changes) after any change, at most once a frame (Shared.Inventory.Sync, Snapshot); ('result', requestId, ok, error) per request",
 	},
 
 	MarketRequests = {

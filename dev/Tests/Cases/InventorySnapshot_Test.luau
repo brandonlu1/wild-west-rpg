@@ -37,15 +37,48 @@ return function(t)
 		expect.equal(Snapshot.diff(Model.snapshot(data, false), Model.snapshot(data, false)), nil)
 	end)
 
-	t.test("a loot drop that tops up a stack sends just that record", function()
+	t.test("a loot drop that tops up a stack sends just its new count", function()
 		local patch = roundTrip(function(data, newId)
 			Model.grant(data, "CopperOre", 5, "test", 0, newId)
 			Model.grant(data, "DrifterHat", 1, "test", 0, newId)
 		end, function(data, newId)
 			Model.grant(data, "CopperOre", 3, "test", 0, newId)
 		end)
-		expect.equal(patch.items.id1.count, 8)
+		expect.deepEqual(patch.items, { id1 = 8 })
 		expect.equal(patch.bag, nil)
+	end)
+
+	t.test("using some of a stack sends just its new count", function()
+		local patch = roundTrip(function(data, newId)
+			Model.grant(data, "CopperOre", 5, "test", 0, newId)
+		end, function(data)
+			Model.remove(data, "id1", 2)
+		end)
+		expect.deepEqual(patch.items, { id1 = 3 })
+		expect.equal(patch.bag, nil)
+	end)
+
+	t.test("a gear swap sends the one bag place that changed", function()
+		local patch = roundTrip(function(data, newId)
+			for _, key in { "DrifterHat", "WorkShirt", "CopperOre", "BlackStetson", "TrailDuster" } do
+				Model.grant(data, key, 1, "test", 0, newId)
+			end
+			Model.equip(data, "id2", 99)
+		end, function(data)
+			Model.equip(data, "id5", 99) -- the shirt takes the duster's place
+		end)
+		expect.deepEqual(patch.bag, { put = { 4, "id2" } })
+	end)
+
+	t.test("most of a list changing sends the whole list", function()
+		local patch = roundTrip(function(data, newId)
+			for _, key in { "CopperOre", "WorkShirt", "DrifterHat", "TrailDuster" } do
+				Model.grant(data, key, 1, "test", 0, newId)
+			end
+		end, function(data)
+			Model.move(data, "id1", 4)
+		end)
+		expect.deepEqual(patch.bag, { set = { "id2", "id3", "id4", "id1" } })
 	end)
 
 	t.test("a new record appends to the bag", function()
