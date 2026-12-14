@@ -1,4 +1,4 @@
--- Tests for the Body tree's movement augments (Shared.Movement): Double Jump
+-- Tests for the Quick column's movement augments (Shared.Movement): Double Jump
 -- (DoubleJump, a second jump in the air, once per time in the air) and Double
 -- Roll (Roll, a second roll within Config.Roll.chainWindow of a roll's clip
 -- ending, at the usual cost, then the usual cooldown). Both only while slotted.

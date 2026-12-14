@@ -147,7 +147,7 @@ Jumping: the leap clip for the first 0.31 seconds, then the fall clip. The
 landing crouch plays only when landing slowly, since it plants both feet;
 landing at a run goes straight back to running.
 
-Double Jump (the Body tree's augment, T36; code only, not played): with it
+Double Jump (the Quick column's augment, T36; code only, not played): with it
 slotted, pressing jump again in the air jumps once more (`Movement/DoubleJump`).
 It is the Humanoid's own jump (`ChangeState(Jumping)`), so it reaches the same
 height with the Jump ranks, costs no energy, and plays the same leap clip; a
@@ -206,7 +206,7 @@ crouching doesn't fit under anything, and hits still use the fixed hitboxes.
 
 Roll: E, gamepad B, or the on-screen button; a forward tumble of about 12
 studs (15.5 when run out of), from the ground only, every 1.2 seconds. The
-character commits to one direction. Double Roll (the Body tree's augment, T36;
+character commits to one direction. Double Roll (the Quick column's augment, T36;
 code only, not played): a second roll may start from the end of a roll's clip
 (0.7 seconds in, so the clip never restarts mid-play) until `Config.Roll.chainWindow`
 (0.5) later, cooldown or not, at the usual energy cost and still from the

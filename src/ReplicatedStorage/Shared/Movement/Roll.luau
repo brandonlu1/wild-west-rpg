@@ -13,7 +13,7 @@
 	Ground only. No invincibility yet, the same rule as the dash; whether a
 	roll should dodge shots is a combat decision for DamageChain.
 
-	Double Roll (the Body tree's augment, `rig.doubleRoll`, which Movement
+	Double Roll (the Quick column's augment, `rig.doubleRoll`, which Movement
 	keeps from Progression/Augments): a second roll may start from the end of
 	a roll's clip until Config.Roll.chainWindow later, even inside the
 	cooldown, at the usual energy cost. Only one: the cooldown runs from the

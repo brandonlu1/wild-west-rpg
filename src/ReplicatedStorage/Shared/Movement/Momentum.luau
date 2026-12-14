@@ -28,7 +28,7 @@
 
 	`SpeedScale` (a number on the character, set by the server's
 	StatusEffects: a slow, a wolf latched on a leg) scales the speed the
-	inputs ask for. `RunScale` (CharacterScales, the Body tree's Speed) quickens
+	inputs ask for. `RunScale` (CharacterScales, the Quick column's Speed) quickens
 	the run, also as it carries out of a dash, roll or slide. `Stunned` stops
 	the legs at once, with no coast. Read
 	here so the predicting client slows and stops the same way.

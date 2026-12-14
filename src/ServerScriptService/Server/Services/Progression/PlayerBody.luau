@@ -1,6 +1,6 @@
 --[[
 	PlayerBody (server)
-	What a player's level, worn gear and Body tree do to their character
+	What a player's level, worn gear and Body stats (the Skills tab's stats) do to their character
 	(Shared/Progression/BodyStats):
 	  Humanoid.MaxHealth  base + gear + level + Toughness (health keeps its share)
 	  jump height         the place's StarterPlayer jump times the Jump ranks

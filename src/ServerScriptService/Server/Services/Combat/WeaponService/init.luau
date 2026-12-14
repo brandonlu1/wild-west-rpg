@@ -19,7 +19,7 @@
 	     path to draw it (Results "shot", Net.toNear)
 	The server never takes a hit or a gun from the client: only where it was
 	aiming. The client's own spread is trusted for now (it picks the direction).
-	The Body tree's Focus and Steady Aim only ever narrow it on the device, so
+	The Sharp column's Focus and Steady Aim only ever narrow it on the device, so
 	the gun's hip spread stays the ceiling this checks long-gun pellets against.
 
 	Which guns: the ones the player wears (Inventory.worn, read on every

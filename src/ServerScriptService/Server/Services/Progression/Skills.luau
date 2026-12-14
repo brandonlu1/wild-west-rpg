@@ -9,9 +9,10 @@
 	Flow: UiBridge (Skills tab) -> Skills -> Saves; Experience, Professions -> Skills
 
 	Points: one a player level from level 2 plus up to three story milestones
-	feed Combat and Body; Mining and the trades each get points from their
+	feed the Skills tab's trees (Quick, Tough, Sharp, Blade); Mining and the trades each get points from their
 	own level (Server Professions) and spend them only at their station
-	(Professions.atStation). The Skills tab shows Body and Combat; each
+	(Professions.atStation). The Skills tab (SkillsController) shows the
+	tab's trees; each
 	station's screen shows its own tree (stationView). A profession's level
 	up shows its card ("MINING 8", the points to spend). A rank can be undone
 	for UNDO_SECONDS after buying it, timed here, and only until its tree's
@@ -39,12 +40,11 @@
 	  [x] Body stats into movement, health and aim (Progression/PlayerBody, T21)
 	  [x] Steady Aim (Progression/SteadyAim, drawn by the device's AimController; T35)
 	  [x] Double Jump and Double Roll (Movement/DoubleJump and Movement/Roll, in the simulation; T36)
-	  [ ] Flash Step and Ground Slam after art
+	  [ ] Flash Step, Ground Slam and the rest of the tab's design, each as it is built
 	  [x] Mining tree effects in Mining (World/Mining, T34; Lucky Strike, Prospector's Eye, Pan Master later)
 	  [ ] The trades' effects once crafting exists
-	  [ ] Combat skill effects and the skill bar's activation (the design names them; numbers to design)
 	  [ ] The respec product and the fifth-slot pass (Robux items need the user's go)
-	  [ ] The Skills tab and the skill bar (UI on hold)
+	  [x] The Skills tab (Client SkillsController, 2026-12-14)
 ]]
 
 local Players = game:GetService("Players")
@@ -60,9 +60,8 @@ local Skills = {}
 Skills.Needs = { "Saves", "UiBridge", "Experience", "Professions" }
 
 local SECTION = "skills"
-local SHAPES = { stat = "circle", passive = "circle", active = "square", augment = "square", ultimate = "diamond" }
-local TAB_TREES = { "combat", "body" } -- the Skills tab; professions show at their stations
-local RESPEC_PRICES = { free = "Free", token = "1 respec token", robux = "Robux" }
+local TAB_TREES = SkillTrees.TAB_TREES -- professions show at their stations
+local MAX_SLOTS = #SkillTrees.SLOT_LEVELS + SkillTrees.PASS_SLOTS
 
 local services
 -- When each rank still undoable was bought (os.clock), per skill, oldest first.
@@ -83,27 +82,6 @@ local function levelsOf(player: Player): SkillRules.Levels
 	return levels
 end
 
-local function rowsOf(build: SkillRules.Build, treeIds: { string })
-	local rows = {}
-	for _, treeId in treeIds do
-		local tree = SkillTrees.trees[treeId :: SkillTrees.TreeId]
-		for _, id in tree.order do
-			local node = SkillTrees.nodes[id]
-			table.insert(rows, {
-				skill = id,
-				branch = node.branch or tree.name,
-				name = node.name,
-				shape = SHAPES[node.kind],
-				rank = build.ranks[id] or 0,
-				maxRank = node.maxRank,
-				tier = node.tier or 1,
-				level = node.level,
-			})
-		end
-	end
-	return rows
-end
-
 -- A profession's points spend only at its station.
 local function stationProblem(player: Player, id: string): string?
 	local node = SkillTrees.nodes[id]
@@ -118,20 +96,34 @@ local function openSlots(player: Player): number
 	return SkillRules.slotCount(services.Experience.level(player) or 1, passOwners[player] == true)
 end
 
+-- Seconds left to take back the newest rank of `id` bought since its tree's screen opened (0: none).
+local function undoLeft(player: Player, id: string): number
+	local times = undoable[player] and undoable[player][id]
+	local newest = times and times[#times]
+	return if newest then math.max(0, SkillTrees.UNDO_SECONDS - (os.clock() - newest)) else 0
+end
+
+-- The Skills tab's data (the Satchel spec's sample has the same shape).
 local function tabData(player: Player, build: SkillRules.Build)
-	local _, spent, free = SkillRules.points(build, "skill", levelsOf(player))
-	local bar = {}
-	for slot = 1, openSlots(player) do
-		local id = build.slots[tostring(slot)]
-		table.insert(bar, { slot = slot, skill = if id then SkillTrees.nodes[id].name else "-" })
+	local levels = levelsOf(player)
+	local _, _, free = SkillRules.points(build, "skill", levels)
+	local open = openSlots(player)
+	local slots = {}
+	for slot = 1, MAX_SLOTS do
+		table.insert(slots, { slot = slot, skill = build.slots[tostring(slot)] or "", open = slot <= open })
 	end
-	return {
-		points = free,
-		spent = spent,
-		respecPrice = RESPEC_PRICES[SkillRules.respecPrice(build)],
-		bar = bar,
-		skills = rowsOf(build, TAB_TREES),
-	}
+	local skills = {}
+	for _, treeId in TAB_TREES do
+		for _, id in SkillTrees.trees[treeId].order do
+			table.insert(skills, {
+				skill = id,
+				rank = build.ranks[id] or 0,
+				problem = SkillRules.addProblem(build, id, levels) or "",
+				undo = undoLeft(player, id),
+			})
+		end
+	end
+	return { level = levels.skill, points = free, respec = SkillRules.respecPrice(build), slots = slots, skills = skills }
 end
 
 local function pushTab(player: Player, build: SkillRules.Build)

@@ -111,9 +111,9 @@ ScreenController draws the Satchel hub as the glass menu shell
   keys) move along the tabs.
 - The close button, the gamepad's B or opening Roblox's menu close it.
 - The Inventory tab is InventoryController's page, the Map tab MapController's
-  ([places](places.md)) and the Quests tab QuestController's
-  ([quests](quests.md)); every other tab draws its placeholder in the glass
-  look.
+  ([places](places.md)), the Quests tab QuestController's ([quests](quests.md))
+  and the Skills tab SkillsController's ([skill trees](skill-trees.md)); every
+  other tab draws its placeholder in the glass look.
 - While it is open, a sinking InputContext takes the game's keys (so Q and E
   change tabs instead of casting), a full-screen catcher under the window
   takes stray clicks and frees the mouse, and the camera gets a BlurEffect
@@ -208,7 +208,7 @@ are unique, and lists have rows.
 Already built, so not placeholders:
 - the HUD (Controllers/Hud) and the hud bits it claims, and the phone pad
 - the crosshair, boss bars, damage numbers and enemy health bars
-- the menu shell and its Inventory, Map and Quests pages
+- the menu shell and its Inventory, Map, Quests and Skills pages
 - the trade stations' screens (StationScreens) and the job board
   (QuestController), both through `ScreenController.claimScreen`
 

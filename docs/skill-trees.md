@@ -1,33 +1,35 @@
 # Skill trees
 
-Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. Backend only: the Skills tab and the skill bar are on hold. Not played yet.
+Built 2026-12-06 from the page "Skill Trees V1", which the user agreed. On 2026-12-14 the user swapped the combat trees for four columns, each a list of stats you climb with special skills branching off (the page "Skills tab layout"), and the Skills tab was built (code only, not played).
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Trees | `Shared/Tables/SkillTrees` | **Combat:** Gunslinger, Desperado and Frontier, from design p4: tiers, the skill above, ultimates cost 3. **Body:** 7 stats and 5 augments. **Mining**, plus the trades **Gunsmithing**, **Leatherworking** and **Apothecary**. Also the levels the loadout slots open at |
+| Trees | `Shared/Tables/SkillTrees` | The Skills tab's columns (`TAB_TREES`): **Quick** (Speed, Jump, Footwork; Double Jump off Jump, Double Roll off Footwork), **Tough** (Toughness, Stamina, Recovery), **Sharp** (Focus; Steady Aim off Focus) and **Blade** (empty until melee combat). **Mining**, plus the trades **Gunsmithing**, **Leatherworking** and **Apothecary**. Also the levels the loadout slots open at |
 | Rules | `Shared/Progression/SkillRules` | Points, gates, buying and undo, slots, respec and save repair, as plain functions (tests: `SkillRules_Test`) |
-| Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents, the Player attribute `Augments`, and hooks for the systems the skills change |
+| Skills | `Server/Services/Progression/Skills` | The save section `skills`, the Skills tab's intents and data, the Player attribute `Augments`, and hooks for the systems the skills change |
+| Skills tab | `Client/Controllers/SkillsController` | The menu shell's Skills page (K) on the Glass kit: PC shows the four columns standing up beside a side panel (points, the picked node's card with Learn, Undo and Wear or Take off, the worn slots, a two-tap reset of the picked column); phones show one column on its side, picked from a rail. A skill learned while a slot is free is worn at once. Studio shows the spec's sample until the server answers ([ui](ui.md)) |
 | Professions | `Shared/Tables/Professions`, `Shared/Progression/ProfessionLevels`, `Server/Services/Progression/Professions` | Mining and the three trades, levels 1 to 20 from their own XP, in the save section `professions` (tests: `ProfessionLevels_Test`). Mining pays the XP on each ore's row. Stations are parts or models tagged `ClaimBoard`, `GunsmithBench`, `TailorTable` or `DoctorCounter`; the HUD bit `Working` (badge: name, level, XP) names the profession being worked |
 | Stations | `Server/Services/World/Stations`, `Shared/Screens/TradeLayouts`, `Client/Controllers/StationScreens` | Built 2026-12-07 from the approved "Trade Screens Mock" (code only, not played). At start it places a claim board out front of each carved cave mouth and the gunsmith's bench beside the gunsmith (part-built placeholders), each with a prompt (G, or D-pad right). The prompt opens the station's screen: Mining's tree as a mine shaft, the bench's Work and Skills tabs with Gunsmithing's tree as a blueprint. Tap a skill to read it, hold to learn it. Visits work like Vendors' counters. A profession level up shows the "MINING 8" card (Skills). The HUD's level badge swaps to the profession being worked (Hud Vitals) until a gun is drawn or the player is hit (tests: `TradeLayouts_Test`) |
 
 Rules it keeps:
 
 - **Points.**
-  - One a player level from level 2, plus 3 story milestones (`SkillTrees.MILESTONES`; any other id is refused), gives 32 at level 30. Combat and Body share this pool.
+  - One a player level from level 2, plus 3 story milestones (`SkillTrees.MILESTONES`; any other id is refused), gives 32 at level 30. The tab's columns share this pool; every rank in them costs 27 (Quick 13, Tough 9, Sharp 5), so a level 30 player can own them all.
   - Mining and each trade get points from their own level (one a level from level 2), spent **only at their station** (within 12 studs of a tagged station in Workspace); a respec refunds anywhere. An old single Crafting entry is dropped (no one could level it). Leatherworking and Apothecary points wait for their stations.
 - **Gates.**
-  - A combat tier needs points in the branch's lower tiers plus a level, and every skill needs the one above it.
-  - A Body augment needs its stat ranks plus a level. Profession nodes need the profession's level.
+  - A column's stats are climbed in order: each needs rank 1 of the stat below it. Stats have 3 ranks at 1 point each.
+  - A special skill (an augment) branches off one stat: it needs that stat's rank 2 plus a level (Steady Aim 6, Double Jump 8, Double Roll 12) and costs 2.
+  - Profession nodes need the profession's level.
 - **Undo.** A rank can be taken back only within 60 seconds of buying it (timed on the server), only until its tree's screen opens again, and only if no other skill needs it. Anything older needs a respec.
 - **Respec.**
   - Refunds one whole tree and empties the slots that held its nodes.
   - The first respec is free. Later ones each spend a respec token, which the Robux product will grant; it isn't on sale yet.
 - **Loadout.**
   - Slots open at levels 1, 1, 5 and 10; the Robux pass adds a fifth.
-  - A slot holds an owned active skill, augment or ultimate, with one ultimate at a time.
+  - A slot holds an owned augment; stats are always on.
   - Only open slots count, so a skill left in slot 5 after the pass lapses does nothing.
-- **Repair.** On load, a tree that no longer fits its gates is refunded for free, and so is every tree of a pool spent past its points (after a retune). A warning names each fix.
-- **Tester points.** A build's `testerPoints` (by pool) are extra points a tester gave themselves with `/max` (`Server/Services/Core/TesterCommands`): level 30 plus 70 Renown, every profession at 20, every rank of every tree (`SkillRules.maxOut`; Combat and Body cost 96 against the 32 a player can earn, so the pool gets 64) and Steady Aim, Double Jump and Double Roll in slots 1 to 3. They are saved and counted like earned points, so repair keeps a maxed build. Only testers (`Util/Tester`: anyone in Studio, the owner live) can run it; players never get any.
+- **Repair.** On load, a tree that no longer fits its gates is refunded for free, and so is every tree of a pool spent past its points (after a retune). A warning names each fix. Ranks in the old combat and Body trees are unknown nodes now, so repair drops them; their points come back.
+- **Tester points.** A build's `testerPoints` (by pool) are extra points a tester gave themselves with `/max` (`Server/Services/Core/TesterCommands`): level 30 plus 70 Renown, every profession at 20, every rank of every tree (`SkillRules.maxOut`; tester points only cover what earned points can't, and the tab's 27 fit in the 32 a player can earn) and Steady Aim, Double Jump and Double Roll in slots 1 to 3. They are saved and counted like earned points, so repair keeps a maxed build. Only testers (`Util/Tester`: anyone in Studio, the owner live) can run it; players never get any.
 
 For other services:
 
@@ -50,7 +52,7 @@ services.Stations.open(player, station)               -- a tagged station's scre
 ```
 
 **Body stats** (T21, code only, not played): `Server/Services/Progression/PlayerBody`
-works a player's body out of their level, worn gear and Body ranks
+works a player's body out of their level, worn gear and the stats of the Quick, Tough and Sharp columns
 (`Shared/Progression/BodyStats`, tests: `BodyStats_Test`) on every spawn, save
 load, level up, rank change, respec and worn-gear change. It is the only writer
 of their `Humanoid.MaxHealth` and `Armor` attribute:
@@ -95,7 +97,7 @@ augment errors). Built so far:
 - [x] Body stats in movement, health and aim, plus +2 max health a level (T21; see Body stats above)
 - [x] Steady Aim (T35; see Augments above)
 - [x] Double Jump and Double Roll (T36; see Augments above)
-- [ ] Flash Step and Ground Slam, after their art
+- [ ] Flash Step and Ground Slam, after their art; they rejoin a column's data when built (the tab shows only what works)
 - [x] Mining tree effects in Mining (T34): Sure Swing widens the timing window, Rich Seams adds one
       ore, Hard Rock takes one fewer good swing (copper and silver, then every vein); rules in
       `Shared/Progression/MiningSkills` (tests: `MiningSkills_Test`). The server puts the bonuses
@@ -105,6 +107,6 @@ augment errors). Built so far:
 - [ ] Lucky Strike (needs a gem item and icon), Prospector's Eye (needs compass pins), Pan Master
       (needs panning); the trades' XP and effects once crafting exists
 - [ ] The stations' art; the tailor's table and doctor's counter; the bench's Work tab (crafting)
-- [ ] Combat skill effects and the skill bar's activation (the design names them; their numbers are still to design)
+- [ ] More special skills and each column's capstone (draft: Fast Hands reload, Bullseye), each added to its column when built; Blade's column with melee combat
 - [x] The respec product and the fifth-slot pass, through Services/Economy/Purchases (ids still 0 until the game's owner creates them)
-- [ ] The Skills tab and the skill bar (UI on hold)
+- [x] The Skills tab (`Client/SkillsController`, 2026-12-14; code only, not played)
