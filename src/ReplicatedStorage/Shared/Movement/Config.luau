@@ -572,13 +572,13 @@ Config.Input = {
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },
 		-- The long gun (2026-12-02): hotbar slot 2. Clicking the right stick
 		-- on a gamepad: the d-pad's other three are taken (left Burst, right
-		-- the WeaponStand and rack prompts, down the horses' Ride prompt).
+		-- the stand, rack, station, tool and ore-vein prompts, down the horses' Ride prompt).
 		EquipLong = { keyboard = Enum.KeyCode.Two, gamepad = Enum.KeyCode.ButtonR3 },
 		Crouch = { keyboard = Enum.KeyCode.LeftControl, gamepad = Enum.KeyCode.ButtonX }, -- slide while running
 		Reload = { keyboard = Enum.KeyCode.R, gamepad = Enum.KeyCode.ButtonR1, buttons = { AMMO_TAP } },
 		-- The first weapon ability (2026-12-01). Z, as in Roblox anime games'
 		-- Z/X/C ability keys; the other abilities can take X and C.
-		Burst = { keyboard = Enum.KeyCode.Z, gamepad = Enum.KeyCode.DPadLeft }, -- d-pad right is the WeaponStand prompt
+		Burst = { keyboard = Enum.KeyCode.Z, gamepad = Enum.KeyCode.DPadLeft }, -- d-pad right is the prompts' (stands, racks, ore veins...)
 		-- The tool in the hands (T43; ToolController, hotbar slot 7). D-pad
 		-- down is shared with the horses' Ride prompt, which shows only beside
 		-- a horse (the director's pick, 2026-12-12). Not read by the simulation.

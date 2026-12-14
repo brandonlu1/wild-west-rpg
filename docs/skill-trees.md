@@ -96,7 +96,9 @@ augment errors). Built so far:
 - [x] Mining tree effects in Mining (T34): Sure Swing widens the timing window, Rich Seams adds one
       ore, Hard Rock takes one fewer good swing (copper and silver, then every vein); rules in
       `Shared/Progression/MiningSkills` (tests: `MiningSkills_Test`). The server puts the bonuses
-      on the Player (`MiningWindowBonus`, `MiningFewerSwings`) for the device's bar and pips
+      on the Player (`MiningWindowBonus`, `MiningFewerSwings`; a change closes the device's bar, and
+      the pips count from the second); Sure Swing's window travels with the server's bar
+      ([mining](mining.md))
 - [ ] Lucky Strike (needs a gem item and icon), Prospector's Eye (needs compass pins), Pan Master
       (needs panning); the trades' XP and effects once crafting exists
 - [ ] The stations' art; the tailor's table and doctor's counter; the bench's Work tab (crafting)
