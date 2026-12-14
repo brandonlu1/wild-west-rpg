@@ -1,29 +1,82 @@
+--!strict
 --[[
 	TradeRules (server)
-	Roblox's paid-item policy, level minimum, cooldowns.
+	Who may trade and what: Roblox's paid-item policy, the level minimum,
+	Robux and Eagle buys. The rules themselves are Shared/Trading/Rules.
 
 	Architecture: Trading and auctions.
 	Flow: TradeRules -> TradeService and MarketService
 
-	Status: shell. Nothing here runs yet.
+	PolicyService's IsPaidItemTradingAllowed is read for each player on join
+	(a few tries). Until it answers, or if it never does, the player counts
+	as not allowed: things bought with dollars then stay out of their trades
+	(fail closed). Things bought with Robux or Eagles never trade.
+
+	  TradeRules.canTrade(player)              -> false below Rules.MIN_LEVEL
+	  TradeRules.itemProblem(a, b, key, from)  -> code?   whether `a` may offer this record
+	                                              to `b` (Rules.itemProblem; paid items
+	                                              only if both players' policy allows)
+
+	Level comes from the Player's "Level" attribute (Experience sets it).
 
 	To build:
-	  [ ] PolicyService checks before any trade or listing
-	  [ ] A level minimum and cooldowns per player
-	  [ ] Items bought with Robux follow Roblox's paid-item rules
+	  [ ] Price levels (MarketplaceService:GetUsersPriceLevelsAsync) if paid
+	      items ever become tradeable: today none are, so there is no regional
+	      arbitrage to stop
+	  [ ] Engraved guns (design p6) refused once engraving exists
 ]]
+
+local Players = game:GetService("Players")
+local PolicyService = game:GetService("PolicyService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Rules = require(ReplicatedStorage.Shared.Trading.Rules)
 
 local TradeRules = {}
 
-TradeRules.Needs = { "Saves" }
+local POLICY_TRIES = 3
+local POLICY_RETRY_SECONDS = 5
 
-local services -- every other service, by name (set in init)
+local paidTrading: { [Player]: boolean } = {} -- PolicyService said paid items may be traded
 
-function TradeRules.init(registry)
-	services = registry
+local function readPolicy(player: Player)
+	for try = 1, POLICY_TRIES do
+		local ok, info = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
+		if player.Parent == nil then
+			return -- left while Roblox answered
+		end
+		if ok and type(info) == "table" then
+			paidTrading[player] = info.IsPaidItemTradingAllowed == true or nil
+			return
+		end
+		warn(`[TradeRules] couldn't read {player.UserId}'s policy (try {try}): {info}`)
+		task.wait(POLICY_RETRY_SECONDS)
+	end
 end
 
+local function levelOf(player: Player): number
+	local level = player:GetAttribute("Level")
+	return if type(level) == "number" then level else 1
+end
+
+function TradeRules.canTrade(player: Player): boolean
+	return levelOf(player) >= Rules.MIN_LEVEL
+end
+
+function TradeRules.itemProblem(a: Player, b: Player, key: string, from: string): string?
+	return Rules.itemProblem(key, from, paidTrading[a] == true and paidTrading[b] == true)
+end
+
+function TradeRules.init(_registry) end
+
 function TradeRules.start()
+	Players.PlayerAdded:Connect(readPolicy)
+	for _, player in Players:GetPlayers() do
+		task.spawn(readPolicy, player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		paidTrading[player] = nil
+	end)
 end
 
 return TradeRules

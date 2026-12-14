@@ -12,7 +12,7 @@ for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
 | Snapshot | `Shared/Inventory/Snapshot` | the client's copy as changes: `diff` on the server, `apply` on the client |
 | Sync | `Shared/Inventory/Sync` | numbers those messages and keeps the client's copy in step (the server's Sender, the client's Copy) |
 | Inventory | `Server/Services/Trading/Inventory` | owns the data, answers requests, sends a snapshot then patches, wears the gear, logs owners |
-| TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory for now) |
+| TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory); each trade also in `Cloud/TradeStore`, which outlives the server ([trading](trading.md)) |
 | InventoryController | `Client/Controllers/InventoryController` | the latest snapshot, `request(op, args, done)`, error words; turns off Roblox's backpack |
 | Satchel | `InventoryController/Satchel` | a plain working screen on **Tab** (look comes later) |
 
@@ -63,12 +63,15 @@ services.Inventory.take(player, "SilverOre", 3, "craft")    -- bag only, never l
 services.Inventory.countOf(player, key)                     -- anywhere: bag, worn, Vault
 services.Inventory.bagCount(player, key)                    -- what take can take
 services.Inventory.roomFor(player, key)                     -- how many fit, none to overflow
-services.Inventory.bag(player)                              -- { { serial, key, count } } copies
+services.Inventory.bag(player)                              -- { { serial, key, count, from } } copies
 services.Inventory.bagRecord(player, serial)                -- { key, count }? one bag record
+services.Inventory.giveable(player, serial)                 -- { serial, key, count, from }? one record bag() would list
 services.Inventory.removeFromBag(player, serial, "sold")    -- whole bag record, gone for good
 services.Inventory.worn(player, "Sidearm")                  -- item key or nil
 services.Inventory.stats(player)                            -- { maxHealth, armor }
 services.Inventory.detach(player, serial, "trade") / attach(player, record, "trade")
+services.Inventory.receive(player, record, "trade")         -- into the bag, or overflow when full; serial kept
+services.Inventory.roomForRecords(player)                   -- records receive can still take (bag plus overflow)
 services.Inventory.onChanged(fn)
 -- The Vault's Robux items, called by Services/Economy/Purchases:
 services.Inventory.setVaultUnlocked(player, owned)          -- on join and on purchase
@@ -125,8 +128,10 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [x] WeaponService firing the worn Sidearm and LongGun (T15, see [Shots and hits](shots-and-hits.md))
 - [x] Gear and looks shown on the avatar: hats and boots (see [Worn gear](worn-gear.md))
 - [ ] Looks for tops and pants (Work Shirt, Denim Trousers, Trail Duster)
-- [ ] Trades and auctions through `detach`/`attach`
-- [ ] TradeLog written somewhere that outlives the server
+- [x] Trades through `detach`/`receive` (T51, see [Trading](trading.md))
+- [ ] Auctions through `detach`/`attach`
+- [x] Trades written where they outlive the server (`Cloud/TradeStore`, T51)
+- [ ] Every other change of owner written there too
 - [x] Bags on sale at the General Store
 - [ ] Bags as Leatherworking recipes (needs a crafting runtime)
 - [x] The passes and receipts service calls `setVaultUnlocked` and `expandVault`

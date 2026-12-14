@@ -3,8 +3,9 @@
 `Saves` (service) and `Cloud/PlayerStore` are the diagram's "Saves" and
 "Player saves" boxes. One DataStore key per player (`PlayerSaves_v1`,
 `player_<UserId>`) holds `{ data, lock = { job, at }, saved }`, and every
-read or write is a single `UpdateAsync`, so the lock check and the write
-can't be split:
+read or write is a single `UpdateAsync` (retried with backoff by
+`Cloud/StoreUpdate`, which `Cloud/TradeStore` shares), so the lock check and
+the write can't be split:
 
 - **Join:** take the lock unless another server holds a fresh one. If it does
   (the player just came from there), retry every 6 s; that server lets go as

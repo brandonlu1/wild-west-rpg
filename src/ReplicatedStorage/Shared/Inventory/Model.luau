@@ -15,7 +15,8 @@
 	  overflow   { Record & {id?} } what arrived while the bag was full; it
 	             moves in as soon as there is room (Model.drain), never lost.
 	             At most OVERFLOW_MOST entries (a bound on the save's size):
-	             a grant that would need more is refused whole
+	             a grant that would need more is refused whole; a record a
+	             trade moves in (M.receive) never is: it has nowhere else to go
 	  locked     serial -> true    the player's lock: can't be sold, dropped,
 	             traded or used up by quests and crafting (the player's own
 	             use, a tonic drunk, still may); new loot never tops up a
@@ -141,6 +142,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	local function isLocked(data: Data, id: string): boolean
 		return data.locked[id] == true
 	end
+	M.isLocked = isLocked
 
 	local function mergeable(data: Data, id: string?): boolean
 		return id == nil or not isLocked(data, id)
@@ -769,6 +771,31 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		data.items[loose.id :: string] = { key = loose.key, count = loose.count, got = loose.got, from = loose.from }
 		table.insert(data.bag, loose.id :: string)
 		return true, nil
+	end
+
+	-- Room for `records` whole records moved in from elsewhere (M.receive):
+	-- free bag slots plus the overflow entries left under OVERFLOW_MOST.
+	function M.roomForRecords(data: Data): number
+		return M.free(data) + math.max(0, OVERFLOW_MOST - #data.overflow)
+	end
+
+	-- Takes in a record that has already left another inventory (a trade):
+	-- into the bag under its own serial, or, when the bag is full, into
+	-- overflow (serial kept) to move in when room opens, like a drop. Never
+	-- refused for a full overflow: the record has nowhere else to go, so
+	-- callers check M.roomForRecords first. Returns "bag" or "overflow".
+	function M.receive(data: Data, loose: Loose): (string?, string?)
+		if type(loose.id) == "string" and waitingIds(data)[loose.id] then
+			return nil, "already owned"
+		end
+		local attached, err = M.attach(data, loose)
+		if attached then
+			return "bag", nil
+		elseif err ~= "bag full" then
+			return nil, err
+		end
+		table.insert(data.overflow, { id = loose.id, key = loose.key, count = loose.count, got = loose.got, from = loose.from })
+		return "overflow", nil
 	end
 
 	-- Checking and repairing ----------------------------------------------------

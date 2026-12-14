@@ -482,13 +482,15 @@ return {
 			list("bag", "Your bag (tradeable only)", { "name", "count" }, { act("Trade.Add", "Offer", { serial = S }) }),
 			note("Eagles, anything bought with Eagles or Robux, and engraved guns can't be traded."),
 		},
-		actions = { act("Trade.Confirm", "Confirm") },
+		-- rev: which offers this screen shows, so a confirm pressed on old ones is refused
+		actions = { act("Trade.Confirm", "Confirm", { rev = N }) },
 		closeIntent = "Trade.Cancel",
 		sample = {
 			with = "Sam",
 			youConfirmed = false,
 			theyConfirmed = false,
 			lock = 3,
+			rev = 1,
 			mine = { { serial = "T1", name = "Silver ore", count = 10 } },
 			theirs = { { serial = "T2", name = "Lucky horseshoe", count = 1 } },
 			bag = { { serial = "T3", name = "Rattlesnake hide", count = 3 } },

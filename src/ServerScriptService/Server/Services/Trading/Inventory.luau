@@ -37,9 +37,12 @@
 	      succeed (tried on a copy; a quest hand-in)
 	  Inventory.roomFor(player, key)             -> how many fit in the bag now,
 	      none of it to overflow (shops check it before selling); nil until loaded
-	  Inventory.bag(player)                      -> { { serial, key, count } } the bag's
+	  Inventory.bag(player)                      -> { { serial, key, count, from } } the bag's
 	      unlocked records in order, as copies: what may be sold or given away
+	      (`from`: the grant's reason, which says how it was got)
 	  Inventory.bagRecord(player, serial)        -> { key, count }? one bag record, a copy
+	  Inventory.giveable(player, serial)         -> { serial, key, count, from }? one record
+	      Inventory.bag would list (in the bag, unlocked), a copy
 	  Inventory.removeFromBag(player, serial, why) -> record?, error?   a whole bag
 	      record, gone for good (sold, used up); worn and locked items can't go
 	  Inventory.worn(player, slot)               -> item key in that slot, or nil
@@ -52,6 +55,10 @@
 	  Inventory.stats(player)                    -> { maxHealth, armor }
 	  Inventory.detach(player, serial, why)      -> record?, error?   (trades, escrow)
 	  Inventory.attach(player, record, why)      -> ok, error?
+	  Inventory.receive(player, record, why)     -> place?, error?   a record from a trade:
+	      into the bag, or overflow when the bag is full ("bag" or "overflow")
+	  Inventory.roomForRecords(player)           -> whole records receive can take
+	      (free bag slots plus overflow's room); nil until loaded
 	  Inventory.onChanged(fn(player, gear))  gear: whether the worn gear changed
 	  The Vault's Robux items, for Services/Economy/Purchases (ids in Tables.Purchases):
 	  Inventory.setVaultUnlocked(player, owned)  the Vault Unlock pass, on join
@@ -78,7 +85,8 @@
 	system sets it).
 
 	To build:
-	  [ ] Trades and auctions through detach/attach (TradeService, MarketService)
+	  [x] Trades through detach/receive (TradeService)
+	  [ ] Auctions through detach/attach (MarketService)
 	  [x] Bags on sale (the General Store, Tables.Vendors)
 	  [ ] Bags as Leatherworking recipes (needs a crafting runtime)
 	  [x] Show worn gear and looks on the avatar (Wardrobe + Shared.Avatar.Dress;
@@ -420,7 +428,9 @@ function Inventory.roomFor(player: Player, key: string): number?
 	return if state then Model.roomFor(state.data, key) else nil
 end
 
-function Inventory.bag(player: Player): { { serial: string, key: string, count: number } }
+type BagEntry = { serial: string, key: string, count: number, from: string }
+
+function Inventory.bag(player: Player): { BagEntry }
 	local state = states[player]
 	local out = {}
 	if state == nil then
@@ -428,11 +438,21 @@ function Inventory.bag(player: Player): { { serial: string, key: string, count: 
 	end
 	for _, id in state.data.bag do
 		local record = state.data.items[id]
-		if record and Model.canGiveAway(state.data, id) then
-			table.insert(out, { serial = id, key = record.key, count = record.count })
+		-- In the bag already, so only the lock is left of Model.canGiveAway.
+		if record and not Model.isLocked(state.data, id) then
+			table.insert(out, { serial = id, key = record.key, count = record.count, from = record.from })
 		end
 	end
 	return out
+end
+
+function Inventory.giveable(player: Player, serial: string): BagEntry?
+	local state = states[player]
+	if state == nil or not Model.canGiveAway(state.data, serial) then
+		return nil
+	end
+	local record = state.data.items[serial]
+	return { serial = serial, key = record.key, count = record.count, from = record.from }
 end
 
 function Inventory.bagRecord(player: Player, serial: string): { key: string, count: number }?
@@ -526,6 +546,24 @@ function Inventory.attach(player: Player, record: Model.Loose, why: string)
 		changed(player, false)
 	end
 	return ok, err
+end
+
+function Inventory.receive(player: Player, record: Model.Loose, why: string): (string?, string?)
+	local state = states[player]
+	if state == nil then
+		return nil, "not loaded"
+	end
+	local place, err = Model.receive(state.data, record)
+	if place then
+		log(record.id :: string, record.key, record.count, "held:" .. why, userTag(player), why)
+		changed(player, false)
+	end
+	return place, err
+end
+
+function Inventory.roomForRecords(player: Player): number?
+	local state = states[player]
+	return if state then Model.roomForRecords(state.data) else nil
 end
 
 function Inventory.onChanged(fn: (Player, boolean) -> ())
