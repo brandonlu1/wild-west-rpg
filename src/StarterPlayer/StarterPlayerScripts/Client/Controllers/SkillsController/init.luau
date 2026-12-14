@@ -1,20 +1,20 @@
 --!strict
 --[[
 	SkillsController (client)
-	The Skills tab's page in the menu shell (K). Each skill tree is a list
-	read top-down (Column): every stat is a row saying what it gives now and
-	at its next rank, with a + that spends a point on it; skills sit under
-	the stat that opens them, with Learn and Wear. The points and the worn
-	skills are along the top (Summary). PC shows the columns side by side;
-	phones show one, picked from a rail down the left (Rail).
+	The Skills tab's page in the menu shell (K): a list of stats, one skill
+	tree at a time, picked from tabs (a bar on PC, a rail on phones). Every
+	stat is a row saying what it gives now and at its next rank, with a +
+	that spends a point on it. Its ranks run along a track, and a skill sits
+	on the track at the rank that unlocks it: skills are never bought, and
+	one that unlocks while a slot is free is worn at once (by the server).
+	The points and the worn skills are in Summary.
 
 	Architecture: UI (client side).
 	Flow: ScreenController (the tab and its data) -> SkillsController -> UiIntents
 	      (Skills.AddRank, RemoveRank, Assign, ClearSlot, Respec) -> Server Progression/Skills
 
 	The server decides everything and answers each change with the whole tab
-	again (UiBridge.set), so nothing here changes the ranks itself. A skill
-	learned while a slot is free is worn at once.
+	again (UiBridge.set), so nothing here changes the ranks itself.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,12 +22,12 @@ local RunService = game:GetService("RunService")
 
 local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 local Ui = require(script.Parent.Parent.Ui)
-local Column = require(script.Column)
 local Layouts = require(script.Layout)
-local Rail = require(script.Rail)
+local List = require(script.List)
 local Respec = require(script.Respec)
 local Summary = require(script.Summary)
 local TabData = require(script.TabData)
+local Tabs = require(script.Tabs)
 
 local SkillsController = {}
 
@@ -37,16 +37,17 @@ SkillsController.Needs = { "ScreenController" }
 local WORDS = {
 	["not enough points"] = "Not enough skill points.",
 	["level too low"] = "Your level is too low for that.",
-	["needs a skill"] = "Learn the skill it needs first.",
+	["needs a skill"] = "Rank up the stat it needs first.",
 	["top rank"] = "That's already at its top rank.",
 	["older ranks need a respec"] = "It's been over a minute: only a reset takes it back now.",
-	["needed by another"] = "A skill below needs this rank. Take that back first.",
+	["needed by another"] = "Another stat needs this rank. Take that one back first.",
 	["no rank"] = "Nothing to take back.",
 	["slot closed"] = "That slot isn't open yet.",
-	["not learned"] = "Learn it first.",
+	["locked"] = "That skill is still locked.",
+	["unlocks by itself"] = "Skills unlock by themselves: rank up their stat.",
 	["not slottable"] = "Stats are always on: they don't need a slot.",
 	["slot empty"] = "That slot is already empty.",
-	["nothing to refund"] = "Nothing to reset in that column.",
+	["nothing to refund"] = "Nothing to reset in that tree.",
 	["respec costs robux"] = "Your free reset is used. More resets come with Robux, not on sale yet.",
 	["not loaded"] = "Your save is still loading.",
 	["timeout"] = "No answer from the server. Try again.",
@@ -62,6 +63,20 @@ local function spentIn(state: TabData.State, treeId: string): number
 		sum += (state.ranks[id] or 0) * SkillTrees.nodes[id].cost
 	end
 	return sum
+end
+
+-- Whether a point can go into one of the tree's stats now.
+local function readyIn(state: TabData.State, treeId: string): boolean
+	if not state.loaded then
+		return false
+	end
+	for _, id in SkillTrees.trees[treeId :: SkillTrees.TreeId].order do
+		local node = SkillTrees.nodes[id]
+		if node.kind == "stat" and (state.ranks[id] or 0) < node.maxRank and state.problems[id] == nil then
+			return true
+		end
+	end
+	return false
 end
 
 local function wornSlot(state: TabData.State, id: string): number?
@@ -82,31 +97,19 @@ local function freeSlot(state: TabData.State): number?
 	return nil
 end
 
--- Each column's box: columns with nothing to learn yet are narrow, the rest share what is left.
-local function columnBoxes(layout: Layouts.Layout): { [string]: Layouts.Box }
-	local area = layout.columns
-	local boxes = {}
-	if layout.phone then
-		for _, treeId in SkillTrees.TAB_TREES do
-			boxes[treeId] = area
-		end
-		return boxes
-	end
-	local empty = 0
-	for _, treeId in SkillTrees.TAB_TREES do
-		if #SkillTrees.trees[treeId :: SkillTrees.TreeId].order == 0 then
-			empty += 1
+-- What a locked skill still waits for, in words: "Jump rank 3 and level 8".
+local function stillNeeds(state: TabData.State, id: string): string?
+	local node = SkillTrees.nodes[id]
+	local parts = {}
+	for stat, rank in node.needs or {} do
+		if (state.ranks[stat] or 0) < rank then
+			table.insert(parts, `{SkillTrees.nodes[stat].name} rank {rank}`)
 		end
 	end
-	local count = #SkillTrees.TAB_TREES
-	local full = (area.w - (count - 1) * layout.columnGap - empty * layout.later) / (count - empty)
-	local x = area.x
-	for _, treeId in SkillTrees.TAB_TREES do
-		local w = if #SkillTrees.trees[treeId :: SkillTrees.TreeId].order == 0 then layout.later else full
-		boxes[treeId] = { x = x, y = area.y, w = w, h = area.h }
-		x += w + layout.columnGap
+	if state.level < node.level then
+		table.insert(parts, `level {node.level}`)
 	end
-	return boxes
+	return if #parts > 0 then table.concat(parts, " and ") else nil
 end
 
 local function build()
@@ -118,29 +121,26 @@ local function build()
 	local undoTimer = 0 -- which redraw timer is live
 
 	local page: Frame
-	local columns: { [string]: Column.Column } = {}
+	local lists: { [string]: List.List } = {}
 	local summary: Summary.Summary
+	local tabs: Tabs.Tabs
 	local railRespec: Respec.Respec? = nil
-	local rail: Rail.Rail? = nil
 
 	local function render()
 		local now = os.clock()
-		for treeId, column in columns do
-			column.render(state, now)
-			if layout.phone then
-				column.root.Visible = treeId == shownTree
-			end
+		for treeId, list in lists do
+			list.root.Visible = treeId == shownTree
 		end
+		lists[shownTree].render(state, now)
 		summary.render(state)
-		if rail then
-			local spent = {}
-			for _, treeId in SkillTrees.TAB_TREES do
-				spent[treeId] = spentIn(state, treeId)
-			end
-			rail.render(shownTree, spent)
+		local spent, ready = {}, {}
+		for _, treeId in SkillTrees.TAB_TREES do
+			spent[treeId] = spentIn(state, treeId)
+			ready[treeId] = readyIn(state, treeId)
 		end
+		tabs.render(shownTree, spent, ready)
 		if railRespec then
-			railRespec.render(shownTree, if state.loaded then spentIn(state, shownTree) else 0, state.respec)
+			railRespec.render(shownTree, if state.loaded then spent[shownTree] else 0, state.respec)
 		end
 
 		-- the - (undo) buttons go when their minute is up
@@ -172,34 +172,33 @@ local function build()
 		end)
 	end
 
-	local function wear(id: string)
-		local slot = wornSlot(state, id)
-		if slot then
-			ask("Skills.ClearSlot", { slot = slot })
-			return
-		end
-		local free = freeSlot(state)
-		if free == nil then
-			controllers.ScreenController.toast(FULL, "bad")
-			return
-		end
-		ask("Skills.Assign", { skill = id, slot = free })
-	end
-
-	local actions: Column.Actions = {
-		learn = function(id, button)
-			local wasNew = (state.ranks[id] or 0) == 0
+	local actions: List.Actions = {
+		add = function(id, button)
 			ask("Skills.AddRank", { skill = id }, function()
 				button.plate.ring(Ui.Glass.C.gold)
-				if wasNew and SkillTrees.nodes[id].kind ~= "stat" and freeSlot(state) then
-					wear(id)
-				end
 			end)
 		end,
 		undo = function(id)
 			ask("Skills.RemoveRank", { skill = id })
 		end,
-		wear = wear,
+		wear = function(id)
+			local slot = wornSlot(state, id)
+			if slot then
+				ask("Skills.ClearSlot", { slot = slot })
+				return
+			end
+			local free = freeSlot(state)
+			if free == nil then
+				controllers.ScreenController.toast(FULL, "bad")
+				return
+			end
+			ask("Skills.Assign", { skill = id, slot = free })
+		end,
+		explain = function(id)
+			local node = SkillTrees.nodes[id]
+			local needs = stillNeeds(state, id)
+			controllers.ScreenController.toast(if needs then `{node.name} unlocks at {needs}. {node.text}` else `{node.name}: {node.text}`)
+		end,
 		reset = function(treeId)
 			ask("Skills.Respec", { tree = treeId })
 		end,
@@ -226,19 +225,18 @@ local function build()
 		end,
 	})
 
-	for treeId, box in columnBoxes(layout) do
-		columns[treeId] = Column.new(page, treeId, layout, box, actions)
+	for _, treeId in SkillTrees.TAB_TREES do
+		lists[treeId] = List.new(page, treeId, layout, actions)
 	end
 	summary = Summary.new(page, layout.strip)
-
-	local railSpec = layout.rail
-	if railSpec then
-		rail = Rail.new(page, railSpec, function(treeId)
-			shownTree = treeId
-			render()
-		end)
-		local tabsHeight = #SkillTrees.TAB_TREES * (railSpec.tab + railSpec.gap)
-		local at = { x = railSpec.box.x, y = railSpec.box.y + tabsHeight, w = railSpec.box.w, h = railSpec.respec }
+	tabs = Tabs.new(page, layout.tabs, function(treeId)
+		shownTree = treeId
+		render()
+	end)
+	local spec = layout.tabs
+	if spec.vertical and spec.respec > 0 then
+		local tabsHeight = #SkillTrees.TAB_TREES * (spec.tab + spec.gap)
+		local at = { x = spec.box.x, y = spec.box.y + tabsHeight, w = spec.box.w, h = spec.respec }
 		railRespec = Respec.new(page, at, "rail", actions.reset)
 	end
 end

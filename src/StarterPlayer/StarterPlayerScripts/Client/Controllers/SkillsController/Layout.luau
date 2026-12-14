@@ -1,24 +1,31 @@
 --!strict
 -- Where the Skills page's pieces sit in the menu shell's content area (1504x700 on PC,
--- 720x240 on phones), and how big they are. PC shows every column side by side under a
--- strip with the points and the worn skills; phones show one column, picked from a rail.
+-- 720x240 on phones), and how big they are. Both show one tree at a time: PC picks it
+-- from a bar of tabs under the strip with the points and worn skills; phones from a rail
+-- down the left, with the points and worn skills down the right.
 
 export type Box = { x: number, y: number, w: number, h: number }
 
 export type Rows = {
-	head: number, -- the column's heading (0: none, the rail names it)
-	title: number,
-	about: number,
-	pad: number, -- inside the column, around the rows
-	row: number, -- a stat's row; a skill's is a line taller, as its words wrap
+	stacked: boolean, -- phones: the rank track sits under the words, not beside them
+	height: number, -- a row
 	gap: number, -- between rows
-	icon: number, -- a stat's icon disc; a skill's is a little smaller
-	indent: number, -- how far a skill's row sits in from its stat's
+	pad: number, -- inside the panel, around the rows
+	head: number, -- the panel's heading (0: none)
+	about: number, -- the heading's text sizes
+	hint: number,
+	icon: number, -- the stat's disc
 	name: number, -- text sizes
 	line: number,
+	text: number, -- the words' width beside the disc (PC; phones use what the button leaves)
 	button: number, -- the + and - buttons (square)
-	learn: number, -- a skill's wide button
-	pip: number,
+	segment: Vector2, -- one rank on the track
+	segmentGap: number,
+	chip: Vector2, -- the skill on the track
+	chipIcon: number,
+	chipName: number,
+	chipText: number, -- the skill's words under its name (0: none)
+	tag: number,
 	reset: Vector2?, -- the heading's reset button (phones: under the rail)
 }
 
@@ -32,14 +39,20 @@ export type Strip = {
 	stacked: boolean, -- phones: points above the slots, in a narrow side column
 }
 
+export type Tabs = {
+	box: Box,
+	vertical: boolean, -- phones: a rail down the left
+	gap: number,
+	tab: number, -- a vertical tab's height (a horizontal one shares the width)
+	respec: number, -- phones: the reset under the rail (0: in the panel's heading instead)
+}
+
 export type Layout = {
 	phone: boolean,
-	columns: Box, -- where the columns go
-	columnGap: number,
-	later: number, -- a column with nothing to learn yet is this wide (PC)
+	list: Box, -- where the shown tree's panel goes
 	rows: Rows,
 	strip: Strip,
-	rail: { box: Box, tab: number, gap: number, respec: number }?, -- phones: the column picker
+	tabs: Tabs,
 }
 
 local function box(x: number, y: number, w: number, h: number): Box
@@ -48,24 +61,28 @@ end
 
 local PC: Layout = {
 	phone = false,
-	columns = box(0, 92, 1504, 608),
-	columnGap = 16,
-	later = 170,
+	list = box(0, 172, 1504, 528),
 	rows = {
-		head = 74,
-		title = 22,
-		about = 14,
-		pad = 14,
-		row = 82,
-		gap = 8,
-		icon = 50,
-		indent = 30,
-		name = 19,
+		stacked = false,
+		height = 96,
+		gap = 12,
+		pad = 18,
+		head = 58,
+		about = 18,
+		hint = 14,
+		icon = 60,
+		name = 20,
 		line = 15,
-		button = 48,
-		learn = 92,
-		pip = 8,
-		reset = Vector2.new(124, 32),
+		text = 300,
+		button = 52,
+		segment = Vector2.new(98, 12),
+		segmentGap = 10,
+		chip = Vector2.new(360, 64),
+		chipIcon = 40,
+		chipName = 15,
+		chipText = 12,
+		tag = 11,
+		reset = Vector2.new(150, 34),
 	},
 	strip = {
 		box = box(0, 0, 1504, 76),
@@ -76,28 +93,32 @@ local PC: Layout = {
 		slotGap = 10,
 		stacked = false,
 	},
-	rail = nil,
+	tabs = { box = box(0, 92, 1504, 64), vertical = false, gap = 12, tab = 64, respec = 0 },
 }
 
 local PHONE: Layout = {
 	phone = true,
-	columns = box(104, 0, 420, 240),
-	columnGap = 0,
-	later = 420,
+	list = box(104, 0, 420, 240),
 	rows = {
-		head = 0,
-		title = 0,
-		about = 0,
-		pad = 6,
-		row = 50,
+		stacked = true,
+		height = 70,
 		gap = 4,
-		icon = 32,
-		indent = 22,
+		pad = 6,
+		head = 0,
+		about = 0,
+		hint = 0,
+		icon = 30,
 		name = 12,
 		line = 10,
-		button = 40,
-		learn = 64,
-		pip = 5,
+		text = 0,
+		button = 38,
+		segment = Vector2.new(26, 7),
+		segmentGap = 5,
+		chip = Vector2.new(150, 24),
+		chipIcon = 18,
+		chipName = 11,
+		chipText = 0,
+		tag = 8,
 		reset = nil,
 	},
 	strip = {
@@ -109,7 +130,7 @@ local PHONE: Layout = {
 		slotGap = 7,
 		stacked = true,
 	},
-	rail = { box = box(0, 0, 96, 240), tab = 44, gap = 4, respec = 44 },
+	tabs = { box = box(0, 0, 96, 240), vertical = true, gap = 4, tab = 44, respec = 44 },
 }
 
 return { pc = PC, phone = PHONE } :: { [string]: Layout }

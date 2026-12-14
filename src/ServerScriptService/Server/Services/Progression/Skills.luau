@@ -20,8 +20,11 @@
 	and refunds a
 	whole tree: the first is free, later ones spend a respec token (bought
 	with Robux, not on sale yet). Loadout slots open at levels 1, 1, 5 and
-	10; the Robux pass adds one. The Player attribute Augments holds the
-	slotted augments as a bit set for code on both sides (read it with
+	10; the Robux pass adds one. Skills (augments) are never bought: one
+	unlocks when its stat's rank and the player's level reach its mark,
+	from a point spent or a level up, and is worn at once in a free slot
+	(a toast says so). The Player attribute Augments holds the slotted
+	augments as a bit set for code on both sides (read it with
 	Progression/Augments).
 
 	For other services (false, "not loaded" until the save is in):
@@ -67,6 +70,8 @@ local services
 -- When each rank still undoable was bought (os.clock), per skill, oldest first.
 local undoable: { [Player]: { [string]: { number } } } = {}
 local passOwners: { [Player]: true } = {}
+-- The augments unlocked when the build was last published, so a new unlock is worn once.
+local unlockedBefore: { [Player]: { [string]: true } } = {}
 local changedListeners: { (Player) -> () } = {}
 
 local function buildOf(player: Player): SkillRules.Build?
@@ -115,10 +120,14 @@ local function tabData(player: Player, build: SkillRules.Build)
 	local skills = {}
 	for _, treeId in TAB_TREES do
 		for _, id in SkillTrees.trees[treeId].order do
+			-- a stat's problem is why it can't rank up; an augment's, why it is still locked
+			local problem = if SkillTrees.nodes[id].kind == "augment"
+				then SkillRules.lockProblem(build, id, levels)
+				else SkillRules.addProblem(build, id, levels)
 			table.insert(skills, {
 				skill = id,
 				rank = build.ranks[id] or 0,
-				problem = SkillRules.addProblem(build, id, levels) or "",
+				problem = problem or "",
 				undo = undoLeft(player, id),
 			})
 		end
@@ -128,6 +137,24 @@ end
 
 local function pushTab(player: Player, build: SkillRules.Build)
 	services.UiBridge.set(player, "Skills", tabData(player, build))
+end
+
+-- Wears what has unlocked since the last publish and tells the player. Returns whether the build changed.
+local function wearUnlocks(player: Player, build: SkillRules.Build): boolean
+	local levels = levelsOf(player)
+	local news = SkillRules.wearNew(build, unlockedBefore[player] or {}, levels, openSlots(player))
+	unlockedBefore[player] = SkillRules.unlocked(build, levels)
+	local changed = false
+	for _, new in news do
+		local name = SkillTrees.nodes[new.id].name
+		if new.slot then
+			changed = true
+			services.UiBridge.toast(player, `{name} unlocked and worn`, "good")
+		else
+			services.UiBridge.toast(player, `{name} unlocked. Your slots are full: wear it from Skills.`, "good")
+		end
+	end
+	return changed
 end
 
 -- Everything derived from the build and the open slots: the Augments attribute and listeners.
@@ -151,6 +178,7 @@ local function edit(player: Player, fn: (SkillRules.Build) -> string?): (boolean
 	if problem then
 		return false, problem
 	end
+	wearUnlocks(player, build)
 	services.Saves.dirty(player)
 	publish(player, build)
 	pushTab(player, build)
@@ -160,6 +188,9 @@ end
 local function refresh(player: Player)
 	local build = buildOf(player)
 	if build then
+		if wearUnlocks(player, build) then
+			services.Saves.dirty(player)
+		end
 		publish(player, build)
 		pushTab(player, build)
 	end
@@ -213,7 +244,7 @@ end
 
 function Skills.assign(player: Player, id: string, slot: number): (boolean, string?)
 	return edit(player, function(build)
-		return SkillRules.assign(build, id, slot, openSlots(player))
+		return SkillRules.assign(build, id, slot, openSlots(player), levelsOf(player))
 	end)
 end
 
@@ -323,6 +354,8 @@ function Skills.init(registry)
 			warn(`[Skills] {player.UserId}'s skills repaired: {table.concat(fixes, "; ")}`)
 			services.Saves.dirty(player)
 		end
+		-- what was unlocked before this session isn't new: only later unlocks are worn by themselves
+		unlockedBefore[player] = SkillRules.unlocked(build, levelsOf(player))
 		refresh(player)
 	end)
 	services.Experience.onLevelChanged(refresh) -- new points, maybe a new slot
@@ -359,6 +392,7 @@ function Skills.start()
 	Players.PlayerRemoving:Connect(function(player)
 		undoable[player] = nil
 		passOwners[player] = nil
+		unlockedBefore[player] = nil
 	end)
 end
 

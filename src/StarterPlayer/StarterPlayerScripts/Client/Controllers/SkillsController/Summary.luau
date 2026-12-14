@@ -38,7 +38,7 @@ local function hint(state: TabData.State, phone: boolean): string
 	if not state.loaded then
 		return WAITING
 	elseif state.points > 0 then
-		return if phone then "Tap + on a stat to spend." else "Press + on a stat to spend one. You get a point every level."
+		return if phone then "Tap + on a stat. Skills unlock at the marked rank." else "Press + on a stat to spend one. You get a point every level."
 	end
 	return `Your next one comes at level {state.level + 1}.`
 end

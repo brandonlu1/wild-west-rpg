@@ -12,8 +12,13 @@
 	  SkillRules.points(build, pool, levels)          total, spent, free
 	  SkillRules.addProblem(build, id, levels)        why one more rank can't be bought (nil: it can)
 	  SkillRules.addRank(build, id, levels)           buy one rank
-	  SkillRules.removeRank(build, id, levels)        take one back (empties its slot at 0)
-	  SkillRules.assign(build, id, slot, open)        put an owned augment in a slot
+	  SkillRules.removeRank(build, id, levels)        take one back (empties its slot at 0, and the
+	                                                  slots of skills it locks again)
+	  SkillRules.lockProblem(build, id, levels)       why an augment is still locked (nil: unlocked)
+	  SkillRules.unlocked(build, levels)              the set of unlocked augments
+	  SkillRules.wearNew(build, before, levels, open) wear the augments unlocked since `before` in free
+	                                                  slots; each new one and its slot (nil: none free)
+	  SkillRules.assign(build, id, slot, open, levels) put an unlocked augment in a slot
 	  SkillRules.clearSlot(build, slot)
 	  SkillRules.respecPrice(build)                   "free", "token" or "robux"
 	  SkillRules.respec(build, treeId)                refund a tree, paying with the free respec or a token
@@ -104,6 +109,7 @@ function SkillRules.points(build: Build, pool: Pool, levels: Levels): (number, n
 end
 
 -- What gateProblem answers: a skill held back by these is locked, not just unaffordable.
+-- Augments (skills) are never bought: these gates alone unlock them.
 SkillRules.GATE_PROBLEMS = { ["level too low"] = true, ["needs a skill"] = true }
 
 -- Why `node` couldn't be held with the build as it is (nil: it can).
@@ -144,6 +150,9 @@ function SkillRules.addProblem(build: Build, id: string, levels: Levels): string
 	if node == nil then
 		return "no such skill"
 	end
+	if node.kind == "augment" then
+		return "unlocks by itself"
+	end
 	if rankOf(build, id) >= node.maxRank then
 		return "top rank"
 	end
@@ -167,6 +176,22 @@ function SkillRules.addRank(build: Build, id: string, levels: Levels): string?
 	return nil
 end
 
+function SkillRules.lockProblem(build: Build, id: string, levels: Levels): string?
+	local node = nodes[id]
+	assert(node and node.kind == "augment", `SkillRules.lockProblem: {tostring(id)} is not an augment`)
+	return gateProblem(build, node, levels)
+end
+
+function SkillRules.unlocked(build: Build, levels: Levels): { [string]: true }
+	local set = {}
+	for id, node in nodes do
+		if node.kind == "augment" and gateProblem(build, node, levels) == nil then
+			set[id] = true
+		end
+	end
+	return set
+end
+
 function SkillRules.removeRank(build: Build, id: string, levels: Levels): string?
 	local node = nodes[id]
 	if node == nil then
@@ -181,11 +206,11 @@ function SkillRules.removeRank(build: Build, id: string, levels: Levels): string
 		build.ranks[id] = rank
 		return "needed by another"
 	end
-	if rank == 1 then
-		emptySlotsOf(build, function(slotted)
-			return slotted == id
-		end)
-	end
+	-- its own slot at rank 0, and any skill on its track that locks again
+	local open = SkillRules.unlocked(build, levels)
+	emptySlotsOf(build, function(slotted)
+		return (slotted == id and rank == 1) or (nodes[slotted].kind == "augment" and not open[slotted])
+	end)
 	return nil
 end
 
@@ -199,7 +224,7 @@ function SkillRules.slotCount(level: number, hasPass: boolean): number
 	return count + (if hasPass then SkillTrees.PASS_SLOTS else 0)
 end
 
-local function slotProblem(build: Build, id: string, slot: number, open: number): string?
+local function slotProblem(build: Build, id: string, slot: number, open: number, levels: Levels): string?
 	local node = nodes[id]
 	if node == nil then
 		return "no such skill"
@@ -210,15 +235,15 @@ local function slotProblem(build: Build, id: string, slot: number, open: number)
 	if node.kind ~= "augment" then
 		return "not slottable"
 	end
-	if rankOf(build, id) < 1 then
-		return "not learned"
+	if gateProblem(build, node, levels) then
+		return "locked"
 	end
 	return nil
 end
 
 -- Moves the node if it already sits in another slot.
-function SkillRules.assign(build: Build, id: string, slot: number, open: number): string?
-	local problem = slotProblem(build, id, slot, open)
+function SkillRules.assign(build: Build, id: string, slot: number, open: number, levels: Levels): string?
+	local problem = slotProblem(build, id, slot, open, levels)
 	if problem then
 		return problem
 	end
@@ -227,6 +252,37 @@ function SkillRules.assign(build: Build, id: string, slot: number, open: number)
 	end)
 	build.slots[tostring(slot)] = id
 	return nil
+end
+
+export type NewUnlock = { id: string, slot: number? }
+
+-- Augments unlocked now but not in `before`, each worn in the lowest free open slot (in
+-- tab order) unless already worn. A skill taken off stays off until it locks and unlocks again.
+function SkillRules.wearNew(build: Build, before: { [string]: true }, levels: Levels, open: number): { NewUnlock }
+	local now = SkillRules.unlocked(build, levels)
+	local worn: { [string]: true } = {}
+	for _, id in build.slots do
+		worn[id] = true
+	end
+	local news = {}
+	for _, treeId in SkillTrees.TREE_ORDER do
+		for _, id in SkillTrees.trees[treeId].order do
+			if now[id] and not before[id] then
+				local slot: number? = nil
+				if not worn[id] then
+					for i = 1, open do
+						if build.slots[tostring(i)] == nil then
+							build.slots[tostring(i)] = id
+							slot = i
+							break
+						end
+					end
+				end
+				table.insert(news, { id = id, slot = slot })
+			end
+		end
+	end
+	return news
 end
 
 function SkillRules.clearSlot(build: Build, slot: number): string?
@@ -359,7 +415,7 @@ function SkillRules.repair(raw: any, levels: Levels): (Build, { string })
 	local slots = if type(raw.slots) == "table" then raw.slots else {}
 	for slot = 1, MAX_SLOTS do
 		local id = slots[tostring(slot)]
-		if id ~= nil and (type(id) ~= "string" or SkillRules.assign(build, id, slot, MAX_SLOTS)) then
+		if id ~= nil and (type(id) ~= "string" or SkillRules.assign(build, id, slot, MAX_SLOTS, levels)) then
 			table.insert(fixes, `slot {slot} ({tostring(id)}) emptied`)
 		end
 	end
