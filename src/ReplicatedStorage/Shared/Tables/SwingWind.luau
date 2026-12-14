@@ -304,10 +304,10 @@ SwingWind.HITS = {
 -- A roll's air (WindController.RollWind). Soft and real (user, 2026-12-14:
 -- "use one of the softer and more subtle wind effects and use that to just
 -- show air movement when we roll instead of the 3D shit"; the 3D wind bands
--- of 2026-12-06 and the wake lines are gone). Timed to the RealRoll clip
--- (tools/animations/mocap/build.py, Kimodo mocap): the dive from the first
--- frame, the right shoulder on the ground at 0.17 s, over the back until
--- 0.28 s, the feet under the body at 0.45 s. A roll is a routine move (roll
+-- of 2026-12-06 and the wake lines are gone). Timed to the MocapRoll clip
+-- (tools/animations/mocap/build.py, Kimodo mocap; every style pins these
+-- times): the dive from the first frame, the right shoulder on the ground at
+-- 0.17 s, over the back, the feet under the body at 0.45 s. A roll is a routine move (roll
 -- rulebook: small dust, no shake), so it stays smaller than a hit.
 --   at    seconds after the roll starts that its air starts (the dive)
 --   air   soft see-through wisps (VfxArt.AIR.wisp) thrown off the torso along
