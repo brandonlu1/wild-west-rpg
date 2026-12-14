@@ -37,6 +37,7 @@ local Brands = require(ReplicatedStorage.Shared.Tables.Brands)
 local EagleGoods = require(ReplicatedStorage.Shared.Economy.EagleGoods)
 local EagleShopTable = require(ReplicatedStorage.Shared.Tables.EagleShop)
 local Flows = require(ReplicatedStorage.Shared.Economy.Flows)
+local Odds = require(ReplicatedStorage.Shared.Economy.Odds)
 local Rolls = require(ReplicatedStorage.Shared.Brands.Rolls)
 local Table = require(ReplicatedStorage.Shared.Tables.BrandRolls)
 
@@ -143,25 +144,20 @@ end
 
 -- Screens --------------------------------------------------------------------------
 
-local function percent(value: number): string
-	local digits = string.format("%.2f", value):gsub("%.?0+$", "")
-	return `{digits}%`
-end
-
 -- The Brand roll screen: the next roll's odds, so what is shown is what is bought.
 local function rollData(player: Player, state: Rolls.State, owned: Rolls.OwnedXp): { [string]: any }
 	local odds = {}
 	for _, row in Rolls.odds(state) do
-		local chance = percent(row.percent)
+		local chance = Odds.percent(row.percent)
 		if row.percent ~= row.usual then
-			chance = `{chance} this roll (usually {percent(row.usual)})`
+			chance = `{chance} this roll (usually {Odds.percent(row.usual)})`
 		end
 		table.insert(odds, { rarity = row.rarity, chance = chance })
 	end
 	local brands = {}
 	for _, row in Rolls.brandOdds(state, owned) do
 		local name = if row.owned then `{row.name} (yours)` else row.name
-		table.insert(brands, { name = name, rarity = row.rarity, chance = percent(row.percent) })
+		table.insert(brands, { name = name, rarity = row.rarity, chance = Odds.percent(row.percent) })
 	end
 	local current = Brands.entry(services.OwnedBrands.current(player))
 	return {
@@ -354,20 +350,37 @@ local function roll(player: Player, way: Way): (boolean, string?)
 	return true, nil
 end
 
--- The popup's name for what is bought; a single roll carries that roll's own odds.
-local function offerLabel(item: EagleShopTable.Item, rolls: number, state: Rolls.State): string
-	if rolls > 1 then
-		return EagleGoods.label(item)
-	end
-	local odds = {}
-	for _, row in Rolls.odds(state) do
-		if row.percent > 0 then
-			table.insert(odds, { outcome = row.rarity, percent = row.percent })
+-- "Epic 98%, Legendary 2%": the rarities a roll can give.
+local function chancesText(odds: { Rolls.Chance }): string
+	local parts = {}
+	for _, chance in odds do
+		if chance.percent > 0 then
+			table.insert(parts, `{chance.rarity} {Odds.percent(chance.percent)}`)
 		end
 	end
-	local shown = table.clone(item)
-	shown.odds = odds
-	return EagleGoods.label(shown)
+	return table.concat(parts, ", ")
+end
+
+-- The popup's name for what is bought, with the odds of every roll in it: a
+-- single roll's own, or for a pack each guaranteed roll's and the rest's.
+local function offerLabel(item: EagleShopTable.Item, rolls: number, state: Rolls.State): string
+	if rolls == 1 then
+		local odds: { Rolls.Chance } = {}
+		for _, row in Rolls.odds(state) do
+			table.insert(odds, { rarity = row.rarity, percent = row.percent })
+		end
+		return `{item.name} ({chancesText(odds)})`
+	end
+	local parts = {}
+	for _, guarantee in Rolls.packGuarantees(state, rolls) do
+		local text = `roll {guarantee.roll}: {chancesText(guarantee.odds)}`
+		if guarantee.ifLegendarySooner then
+			text ..= `, or {chancesText(guarantee.ifLegendarySooner)} if a Legendary comes sooner`
+		end
+		table.insert(parts, text)
+	end
+	table.insert(parts, `other rolls: {chancesText(Rolls.usualOdds())}`)
+	return `{item.name} ({table.concat(parts, "; ")})`
 end
 
 -- A press on the roll screen: tokens and shards roll at once, Eagles ask first.

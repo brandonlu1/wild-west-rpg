@@ -12,6 +12,7 @@
 	  EagleBalance a player's earned and bought Eagles and every change to them
 	  EagleIncome  what play pays in Eagles (level-ups, story milestones, other sources)
 	  EagleGoods   the Eagle shop's listing and odds
+	  Odds         chances as shown to players, rounded the way Roblox allows
 	  Flows        the reasons money changes, as Roblox's Economy dashboard names them
 ]]
 
@@ -23,5 +24,6 @@ return {
 	EagleBalance = require(script.EagleBalance),
 	EagleIncome = require(script.EagleIncome),
 	EagleGoods = require(script.EagleGoods),
+	Odds = require(script.Odds),
 	Flows = require(script.Flows),
 }

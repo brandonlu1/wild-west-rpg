@@ -22,6 +22,11 @@
 	  Rolls.untilEpic(state)              -> 1 when the next roll is certain to be Epic or better
 	  Rolls.brandsOf(rarity)              -> the pool's keys of that rarity
 	  Rolls.odds(state)                   -> { {rarity, percent, usual} }  the next roll's
+	  Rolls.usualOdds()                   -> { {rarity, percent} }  a roll no guarantee changes
+	  Rolls.packGuarantees(state, count)  -> { {roll, odds, ifLegendarySooner?} }
+	      the rolls of a `count`-roll purchase a guarantee changes, by their place
+	      in it, if each one is paid for; `ifLegendarySooner` is a Legendary
+	      guarantee's odds once an earlier Legendary has reset its counter
 	  Rolls.brandOdds(state, owned)       -> { {key, name, rarity, percent, owned} }  the next roll's
 	  Rolls.draw(state, owned, count, random) -> results, after
 	      `count` rolls. Changes nothing passed in; `random()` is in [0, 1).
@@ -42,6 +47,8 @@ local Mastery = require(script.Parent.Mastery)
 export type State = { rolls: number, sinceLegendary: number, tokens: number }
 export type OwnedXp = { [string]: number }
 export type Pity = "Legendary" | "Epic"
+export type Chance = { rarity: string, percent: number }
+export type PackGuarantee = { roll: number, odds: { Chance }, ifLegendarySooner: { Chance }? }
 export type Result = {
 	key: string,
 	name: string,
@@ -159,6 +166,36 @@ local function candidatesOf(rarity: string, owned: OwnedXp): { string }
 		return unowned
 	end
 	return if #unmastered > 0 then unmastered else keysOf[rarity]
+end
+
+local function chancesOf(percents: { [string]: number }): { Chance }
+	local rows = {}
+	for _, rarity in Rolls.RARITIES do
+		table.insert(rows, { rarity = rarity, percent = percents[rarity] })
+	end
+	return rows
+end
+
+function Rolls.usualOdds(): { Chance }
+	return chancesOf(usualPercent)
+end
+
+function Rolls.packGuarantees(state: State, count: number): { PackGuarantee }
+	local guarantees: { PackGuarantee } = {}
+	local walk = table.clone(state)
+	for roll = 1, count do
+		local pity = pityOf(walk)
+		if pity ~= nil then
+			local guarantee: PackGuarantee = { roll = roll, odds = chancesOf(percentsOf(walk)) }
+			if pity == "Legendary" and roll > 1 then
+				guarantee.ifLegendarySooner = chancesOf(percentsOf({ rolls = walk.rolls, sinceLegendary = 0, tokens = walk.tokens }))
+			end
+			table.insert(guarantees, guarantee)
+		end
+		walk.rolls += 1
+		walk.sinceLegendary = if pity == "Legendary" then 0 else walk.sinceLegendary + 1
+	end
+	return guarantees
 end
 
 function Rolls.odds(state: State): { { rarity: string, percent: number, usual: number } }

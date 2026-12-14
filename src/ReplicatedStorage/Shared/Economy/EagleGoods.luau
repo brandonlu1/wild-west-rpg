@@ -17,6 +17,7 @@ local EaglesTable = require(script.Parent.Parent.Tables.Eagles)
 local EagleShopTable = require(script.Parent.Parent.Tables.EagleShop)
 local Items = require(script.Parent.Parent.Tables.Items)
 local Looks = require(script.Parent.Parent.Tables.Looks)
+local Odds = require(script.Parent.Odds)
 
 local EagleGoods = {}
 
@@ -65,7 +66,7 @@ function EagleGoods.label(item: EagleShopTable.Item): string
 	end
 	local parts = {}
 	for _, chance in item.odds do
-		table.insert(parts, `{chance.outcome} {chance.percent}%`)
+		table.insert(parts, `{chance.outcome} {Odds.percent(chance.percent)}`)
 	end
 	return `{item.name} ({table.concat(parts, ", ")})`
 end
