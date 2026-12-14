@@ -4,7 +4,7 @@
 	Every change of owner by serial; traces dupes.
 
 	Architecture: Trading and auctions.
-	Flow: Inventory -> TradeLog
+	Flow: Inventory -> TradeLog; TradeService -> TradeLog -> Cloud.TradeStore
 
 	Working so far: TradeLog.record(entry) keeps the last KEEP entries of this
 	server in memory; TradeLog.history(serial) lists one item's entries,
@@ -17,13 +17,27 @@
 	                "void:discard"
 	    why         a short reason ("starter", "discard", "dev", "trade" ...)
 
+	Trades outlive the server: TradeLog.settle(tradeId, proposal) -> record?, error?
+	writes each trade's decision and both sides' records (serials kept) to
+	its own key in Cloud.TradeStore; the first write decides (TradeService's
+	Escrow). With saving off (Studio without API access) the keys are kept in
+	this server's memory, like everything else then. A player's save keeps
+	the ids of their last trades (TradeService, section "trades").
+
 	To build:
-	  [ ] Write entries to a DataStore or MemoryStore so they outlive the server
-	      (an OrderedDataStore per day keyed by serial, or a log sink)
+	  [x] Trades written where they outlive the server (Cloud.TradeStore)
+	  [ ] Every other change of owner (drops, sales) written there too: one write
+	      a drop is too many, so a batched log sink if support needs it
 	  [ ] Flag a serial seen in two inventories at once (a dupe)
 ]]
 
+local DataStoreService = game:GetService("DataStoreService")
+
+local TradeStore = require(script.Parent.Parent.Parent.Cloud.TradeStore)
+
 local TradeLog = {}
+
+TradeLog.Needs = { "Saves" }
 
 local KEEP = 5000
 
@@ -40,9 +54,35 @@ export type Entry = {
 local entries: { Entry } = {}
 local first = 1 -- ring start
 
-function TradeLog.init(_registry) end
+local services -- every other service, by name (set in init)
+local cloud: any = nil -- TradeStore over the DataStore; nil if it couldn't be opened
+local memory: any = nil -- TradeStore kept in this server's memory, while saving is off
+
+function TradeLog.init(registry)
+	services = registry
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(TradeStore.STORE_NAME)
+	end)
+	if ok then
+		cloud = TradeStore.new({ store = result })
+	else
+		warn(`[TradeLog] couldn't open {TradeStore.STORE_NAME}: {result}`)
+	end
+	memory = TradeStore.new({ store = TradeStore.memoryStore() })
+end
 
 function TradeLog.start() end
+
+-- Decides a trade, once for every server (Cloud.TradeStore.settle). Yields.
+function TradeLog.settle(tradeId: string, proposal: TradeStore.Record): (TradeStore.Record?, string?)
+	if services.Saves.isOffline() then
+		return memory:settle(tradeId, proposal) -- nothing is saved, so nothing outlives the server
+	end
+	if cloud == nil then
+		return nil, "no store" -- never decide in memory while saves are real: another server couldn't see it
+	end
+	return cloud:settle(tradeId, proposal)
+end
 
 function TradeLog.record(entry: Entry)
 	if #entries < KEEP then

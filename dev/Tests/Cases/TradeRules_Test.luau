@@ -1,0 +1,76 @@
+-- Tests for ReplicatedStorage.Shared.Trading.Rules: what may be offered in
+-- a trade (Robux and Eagle buys never; dollar buys only where Roblox's
+-- policy allows) and whether a player has room for what they'd get.
+return function(t)
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Rules = require(ReplicatedStorage.Shared.Trading.Rules)
+	local EagleShop = require(ReplicatedStorage.Shared.Tables.EagleShop)
+	local Items = require(ReplicatedStorage.Shared.Tables.Items)
+	local StarterPack = require(ReplicatedStorage.Shared.Tables.StarterPack)
+	local expect = t.expect
+
+	local EARNED = "LuckyHorseshoe" -- a tradeable kind that isn't sold for Robux or Eagles
+
+	t.test("the test's earned item is tradeable and not sold for Robux or Eagles", function()
+		expect.equal(Items[EARNED].tradeable, true)
+		expect.falsy(Rules.isPaidKind(EARNED))
+	end)
+
+	-- Found, looted or crafted: tradeable either way the policy goes.
+	t.test("an earned item may be offered", function()
+		expect.equal(Rules.itemProblem(EARNED, "loot:bandit", false), nil)
+		expect.equal(Rules.itemProblem(EARNED, "starter", true), nil)
+	end)
+
+	-- Every kind sold for Eagles or in the Robux Starter Pack is paid, however a copy came.
+	t.test("kinds sold for Robux or Eagles are never tradeable", function()
+		for _, row in EagleShop do
+			if row.item then
+				expect.equal(Rules.itemProblem(row.item, "loot:bandit", true), "paid")
+			end
+		end
+		for _, key in StarterPack.outfit do
+			expect.equal(Rules.itemProblem(key, "story:start", true), "paid")
+		end
+	end)
+
+	-- A copy that came from an Eagle purchase or a Robux pack is paid, whatever its kind.
+	t.test("a copy bought with Robux or Eagles is never tradeable", function()
+		expect.equal(Rules.itemProblem(EARNED, "buy:Something", true), "paid")
+		expect.equal(Rules.itemProblem(EARNED, "pack:Bundle", true), "paid")
+	end)
+
+	-- No known source fails closed.
+	t.test("a copy with no source counts as bought", function()
+		expect.equal(Rules.itemProblem(EARNED, nil, true), "paid")
+		expect.equal(Rules.itemProblem(EARNED, 5, true), "paid")
+	end)
+
+	-- Dollar buys follow Roblox's paid-item policy for both players.
+	t.test("a dollar buy trades only where the policy allows", function()
+		expect.equal(Rules.itemProblem(EARNED, "shop:counter1", false), "policy")
+		expect.equal(Rules.itemProblem(EARNED, "shop:counter1", true), nil)
+	end)
+
+	t.test("untradeable and unknown kinds are refused", function()
+		expect.equal(Items.Peacekeeper.tradeable, false)
+		expect.equal(Rules.itemProblem("Peacekeeper", "loot:bandit", true), "untradeable")
+		expect.equal(Rules.itemProblem("NoSuchThing", "loot:bandit", true), "unknown item")
+	end)
+
+	-- Room counts what leaves as well as what arrives.
+	t.test("room counts the records given away", function()
+		expect.equal(Rules.roomProblem(0, 2, 2), nil)
+		expect.equal(Rules.roomProblem(1, 0, 1), nil)
+		expect.equal(Rules.roomProblem(1, 0, 2), "no room")
+		expect.equal(Rules.roomProblem(0, 1, 2), "no room")
+	end)
+
+	t.test("every code has words", function()
+		for _, code in { "paid", "policy", "untradeable", "no room", "their room", "changed", "busy", "level", "their invite" } do
+			expect.truthy(Rules.say(code) ~= code)
+		end
+		expect.equal(Rules.say("something new"), "something new")
+		expect.equal(Rules.say(nil), "That didn't work.")
+	end)
+end

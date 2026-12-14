@@ -12,7 +12,7 @@ for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
 | Snapshot | `Shared/Inventory/Snapshot` | the client's copy as changes: `diff` on the server, `apply` on the client |
 | Sync | `Shared/Inventory/Sync` | numbers those messages and keeps the client's copy in step (the server's Sender, the client's Copy) |
 | Inventory | `Server/Services/Trading/Inventory` | owns the data, answers requests, sends a snapshot then patches, wears the gear, logs owners |
-| TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory for now) |
+| TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory); each trade also in `Cloud/TradeStore`, which outlives the server ([trading](trading.md)) |
 | InventoryController | `Client/Controllers/InventoryController` | the latest snapshot, `request(op, args, done)`, error words; turns off Roblox's backpack |
 | Satchel | `InventoryController/Satchel` | a plain working screen on **Tab** (look comes later) |
 
@@ -127,8 +127,10 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [x] WeaponService firing the worn Sidearm and LongGun (T15, see [Shots and hits](shots-and-hits.md))
 - [x] Gear and looks shown on the avatar: hats and boots (see [Worn gear](worn-gear.md))
 - [ ] Looks for tops and pants (Work Shirt, Denim Trousers, Trail Duster)
-- [ ] Trades and auctions through `detach`/`attach`
-- [ ] TradeLog written somewhere that outlives the server
+- [x] Trades through `detach`/`receive` (T51, see [Trading](trading.md))
+- [ ] Auctions through `detach`/`attach`
+- [x] Trades written where they outlive the server (`Cloud/TradeStore`, T51)
+- [ ] Every other change of owner written there too
 - [x] Bags on sale at the General Store
 - [ ] Bags as Leatherworking recipes (needs a crafting runtime)
 - [x] The passes and receipts service calls `setVaultUnlocked` and `expandVault`

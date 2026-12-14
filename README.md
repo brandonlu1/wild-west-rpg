@@ -28,6 +28,7 @@ change a system, update its doc in the same commit.
 | [docs/places.md](docs/places.md) | Places to discover, first-visit XP and the Map tab's list |
 | [docs/skill-trees.md](docs/skill-trees.md) | Body, Combat, Mining and Crafting trees, slots and respecs |
 | [docs/inventory.md](docs/inventory.md) | Bag, worn bag, Vault, gear slots, item rules |
+| [docs/trading.md](docs/trading.md) | Trades between two players on a server: what may be traded, the swap that can't dupe, what is saved |
 | [docs/tools.md](docs/tools.md) | The launch tools: the Tool slot, the hotbar's tool key, the pick, tonic, lantern and spyglass |
 | [docs/mining.md](docs/mining.md) | Ore veins, the timing bar, how the server judges each swing and allows for lag |
 | [docs/money-and-vendors.md](docs/money-and-vendors.md) | Dollars, the purse, vendors and stables |
