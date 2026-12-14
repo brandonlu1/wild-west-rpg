@@ -2,7 +2,8 @@
 	WindController.Pieces: the wind's mesh pieces (VfxArt.MODELS.swingWind,
 	built by tools/vfx/swing_wind.py, boxes in Shared.Tables.SwingWindMesh),
 	spawned, moved and cut away. Shared by every client effect that throws
-	air: the swings (TestKitController.SwingWind) and the rolls (RollWind).
+	air with meshes: the swings (TestKitController.SwingWind). RollWind uses
+	only its folder (rays skip the pieces).
 
 	A piece grows from k0 to k1 (fast, then settling), turns about its own Y
 	by `spin` radians a second plus `sweep` eased in (fast, then slowing),

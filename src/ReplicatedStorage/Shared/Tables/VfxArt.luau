@@ -146,13 +146,14 @@ laterModels.breakables = 99562498043535
 -- The swing wind (2026-12-05, tools/vfx/swing_wind.py, Model "Swing Wind VFX"):
 -- Ribbon1..3 (airflow ribbons round a slash or a spin; the slash itself is
 -- the drawn flipbook VfxArt.slash), Band1..3 and Band1..3Edge (a roll's 3D
--- wind: wide sheets and their bright edges), Wake (a roll's speed lines on
--- the ground), Crown (a plunge's or landing's dust crown, two-tone) and Rays
+-- wind: wide sheets and their bright edges) and Wake (a roll's speed lines on
+-- the ground), both NOT USED since 2026-12-14 (the roll's air is
+-- VfxArt.AIR.wisp), Crown (a plunge's or landing's dust crown, two-tone) and Rays
 -- (streaks along the ground), Mist (a spin's swirl), Cone (a thrust's
 -- straight streaks). White: the game tints them. Boxes:
 -- Shared.Tables.SwingWindMesh. Spawned by Client WindController.Pieces for
--- the swings (TestKitController.SwingWind) and the rolls (WindController.RollWind),
--- under the wind rules in Shared.Tables.SwingWind.
+-- the swings (TestKitController.SwingWind), under the wind rules in
+-- Shared.Tables.SwingWind.
 -- v7 2026-12-06 adds the wind bands (v6 76891829625123: airflow ribbons and
 -- the wake replaced the thin strokes; v5 111143318469096 dropped Edge for the
 -- drawn slash; v4 97948958001421 had the battleground lines; v3
@@ -178,6 +179,17 @@ VfxArt.slash = {
 -- 87605817566481.
 VfxArt.SMOKE = {
 	wisp = "rbxassetid://128191077982219",
+}
+
+-- The roll's air (2026-12-14, tools/vfx/air_wisp_flipbook.py; source
+-- art/vfx/air_wisp.png): a grey 4x4 flipbook (256 px cells) of soft,
+-- see-through wind wisps, head at the top, tinted in game. Thrown by Client
+-- WindController.RollWind, tuned in Shared.Tables.SwingWind.ROLL.air.
+-- TODO: upload art/vfx/air_wisp.png as an Image asset (Studio, the owner
+-- account) and put its image id here; until then rolls throw no air and
+-- RollWind warns once at start.
+VfxArt.AIR = {
+	wisp = nil :: string?,
 }
 
 return VfxArt

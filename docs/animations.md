@@ -90,20 +90,23 @@ sand stirred at the feet. No sparkles. The pieces are Blender meshes from `tools
 (one Model asset, `VfxArt.MODELS.swingWind`, boxes in
 `Shared/Tables/SwingWindMesh`). A clip not listed there throws no wind.
 
-Rolls throw air too (`Controllers/WindController/RollWind`, user 2026-12-06:
-"lets implement airflow ribbons for the knife and roll"): for every player's
-roll (seen through the character's `RollStart` and `RollDir` attributes), wind
-bands wrap the body in 3D (user: "look at how wind burst work in genshin"):
-wide pale sheets with white edges, a tight ring and four wider bands, on axes
-leaning off the tumble axis so they cross in front of and behind the body from
-the camera behind the player, turning the way the body tumbles and riding with
-it until it comes up. `tools/vfx/roll_wind_preview.py` renders the roll's wind
-from the game's meshes as frames, for a preview page instead of a playtest.
-A wake of speed lines lies flat on the ground behind
-the dive, and a little dust lands with the shoulder (a routine move: no camera
-shake). Timings follow the Shoulder Roll clip's keys; numbers are in
-`Tables.SwingWind.ROLL`. `WindController/Pieces` spawns and moves every wind
-mesh piece for the swings and the rolls alike.
+Rolls throw air too (`Controllers/WindController/RollWind`): for every
+player's roll (seen through the character's `RollStart` and `RollDir`
+attributes), soft see-through wisps of air are left behind along the roll
+(user 2026-12-14: "use one of the softer and more subtle wind effects and use
+that to just show air movement when we roll instead of the 3D shit"; it
+replaced the 3D wind bands and the wake lines of 2026-12-06). The wisp is a
+drawn 4x4 flipbook (`tools/vfx/air_wisp_flipbook.py`, source
+`art/vfx/air_wisp.png`, after the "soft wind wisps" look on the Wind Slash
+Styles board): blurred streaks along the flow with brighter cores, which grow
+in, hold, then widen and fray from the tail. One ParticleEmitter per roll
+throws them from round the torso, each at half the body's speed and slowing
+(Drag), so the body pulls away from its own air; they face the camera with
+their head along their motion (`VelocityParallel`), so they never go edge-on.
+A little dust lands with the shoulder (a routine move: no camera shake).
+Numbers are in `Tables.SwingWind.ROLL`; the texture is `VfxArt.AIR.wisp`,
+which is not uploaded yet: until it is, rolls throw only dust and RollWind
+warns once at start. The review page below plays the wisps on the new roll.
 
 Every puff of smoke and dust in the game goes through one library,
 `Controllers/SmokeController/SmokeFx` (user 2026-12-06: the old cel puffs,
@@ -123,3 +126,41 @@ swing and roll wind's dust all call it; a new effect should too.
 The Roll clip turns the whole body once around the hips, so its hip height at
 each keyframe (`ROLL_GROUND_Y`) was measured on a rig in Studio to keep the
 body on the ground. Re-measure that list if the roll poses change.
+
+## Realistic movement from mocap (Real* clips)
+
+The user found the hand-keyed roll, jump and dash "pretty cartoony and weird"
+and asked for them "a little more realistic" (2026-12-14), the YorusDevs way:
+NVIDIA Kimodo text to motion, trained on mocap (the `Kimodo-SOMA` checkpoints
+are under NVIDIA's Open Model License, which allows commercial use; never the
+SMPL-X one). `tools/animations/mocap/`:
+
+- `prompts.json` the sentences tried, one per motion; `kimodo_batch.py` runs
+  them through the local Kimodo install and its split-memory runner (outside
+  the repo, see the `roblox-ai-animation` skill; it fills a 16 GB PC for a few
+  minutes, so close games first).
+- `kimodo_export.py <sample.npz> <name>` keeps one take as `<name>.json`
+  (joint positions per frame in Roblox axes, limb-root rotations, the root
+  path, foot contacts). Kept takes: `roll_quick_02`, `jump_chest_01`,
+  `dash_forward_02`, `dash_back_00`, `dash_side_01`.
+- `convert.py` aims each R15 part along its bone in the take (only angles are
+  copied; the hinge of an elbow or knee is read from its bent frames) and
+  keys it for `make_clips.write_clip`. `grounded` keeps the body's lowest
+  point on the floor with the root's travel taken out (the game's push moves
+  the HumanoidRootPart); `airborne` keeps the hips at the root, which
+  Roblox's jump carries.
+- `build.py` picks each clip's frames and retimes them to the game's own
+  timings (`Config.Roll` animSeconds and runOutAt, `Config.Dash` animSeconds,
+  `Config.Locomotion` jumpHold and landSeconds), then writes `RealJump`,
+  `RealFall` (a ping-pong loop of the apex), `RealLand`, `RealRoll` and
+  `RealDashForward`/`Back`/`Right`/`Left` (Left is Right mirrored) to
+  `dev/Animations`: `python -I tools/animations/mocap/build.py [Clip ...]`.
+- `review/make_review.py` builds `review/index.html`, which plays each new
+  clip beside the one in the game now, at the speed the game moves the body
+  (the roll's and dash's push, Roblox's default jump arc), with the roll's
+  wisps and dust. Rerun it after `build.py`.
+
+The Real* clips are not in `Config.Clips` yet: they replace Roll, Jump, Fall,
+Land and the Dash clips once the user picks them and they are uploaded. The
+roll's shoulder meets the ground at 0.17 s (it was 0.20 s on the old roll),
+and `Tables.SwingWind.ROLL` is timed to the new one.
