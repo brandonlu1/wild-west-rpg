@@ -75,7 +75,7 @@ answers "No backend yet".
 - Arriving means entering the place's area, the one a discovery uses, so a
   large place (Dustwater, the Dead Man's Zone) unpins at its edge. The server
   checks once a second, only for players with a pin. Picking the place you
-  are already in leaves no pin.
+  are already in counts as arriving: it replaces the old pin and leaves none.
 - Another service that wants the compass for its own objective must go
   through `Map`: two writers would overwrite each other's pin.
 

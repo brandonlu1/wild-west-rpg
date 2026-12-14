@@ -1,6 +1,10 @@
 -- Tests for Server Progression/Map: its buttons and what it sends the Map tab
--- and the compass, with stand-in saves, discoveries and players.
+-- and the compass, with stand-in saves, discoveries and players. Lune only: it
+-- calls init and start, which in Studio would rewire the live service.
 return function(t)
+	if typeof(game:GetService("Players")) ~= "table" then
+		return
+	end
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local ServerScriptService = game:GetService("ServerScriptService")
 	local FoundPlaces = require(ReplicatedStorage.Shared.Progression.FoundPlaces)

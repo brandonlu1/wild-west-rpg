@@ -418,7 +418,9 @@ function draw(entry: Entry)
 		entry.view.show(current(entry.spec))
 		return
 	end
+	-- a push redraws the body: keep what was typed and where it was scrolled to
 	local keep = if entry.body then entry.body.inputs() else nil
+	local scroll = if entry.body then entry.body.scrollPosition() else nil
 	if entry.body then
 		entry.body.destroy()
 	end
@@ -432,6 +434,7 @@ function draw(entry: Entry)
 	entry.body = Render.body(if panel then panel.content else root, entry.spec, data, {
 		compact = panel == nil,
 		keep = keep,
+		scroll = scroll,
 		devNote = if panel and isDev then `Opens: {entry.spec.opens}. Doc: {entry.spec.doc or "-"}` else nil,
 		press = function(action, row)
 			press(entry, action, row)

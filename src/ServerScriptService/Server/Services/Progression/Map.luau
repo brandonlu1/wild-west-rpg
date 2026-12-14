@@ -87,8 +87,7 @@ local function onLoaded(player: Player, save: any)
 		warn(`[Map] repaired {player.UserId}'s waypoint: {table.concat(fixes, "; ")}`)
 		services.Saves.dirty(player)
 	end
-	-- also replaces the compass's Studio sample when nothing is pinned
-	push(player, save)
+	push(player, save) -- a saved pin is back on the compass as soon as they rejoin
 end
 
 -- A Map button: the handler runs only for a loaded save that can still change.
