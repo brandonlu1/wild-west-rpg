@@ -95,7 +95,7 @@ local PC: Layout = {
 	ppd = 2.6,
 	chip = { x = 960, y = 76, h = 28 },
 	money = box(1296, 28, 240, 56),
-	menu = { x = 1560, y = 28, size = 56, step = 68, ids = { "inventory", "skills", "journal", "map", "settings" } },
+	menu = { x = 1560, y = 28, size = 56, step = 68, ids = { "inventory", "skills", "quests", "map", "settings" } },
 	quest = box(1528, 116, 360, 122),
 	questRows = 2,
 	toasts = { x = 1568, y = 264, w = 320, h = 42, gap = 8, most = 2, slide = 26 }, -- p9: two at a time

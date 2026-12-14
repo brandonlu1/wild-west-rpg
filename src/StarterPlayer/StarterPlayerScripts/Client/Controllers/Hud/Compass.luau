@@ -185,7 +185,7 @@ function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 
 	-- The objective's pin and its distance.
 	local pinSize = math.round(layout.text.pin * PIN_PER_TEXT)
-	local pin = Core.icon(root, "journal", pinSize, C.gold, 5)
+	local pin = Core.icon(root, "quests", pinSize, C.gold, 5)
 	pin.AnchorPoint = Vector2.new(0.5, 1)
 	pin.Visible = false
 	local distance = Core.text(pin, "Distance", {

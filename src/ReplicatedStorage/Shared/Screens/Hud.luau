@@ -63,9 +63,9 @@ return {
 		id = "TrackedQuest",
 		title = "Tracked quest",
 		place = "right",
-		doc = "p9: tracked quest, one line; the Journal tracks up to 3",
+		doc = "p9: tracked quest, one line; the Quests tab tracks up to 3",
 		blocks = { text("title"), text("line") },
-		actions = { here("TrackedQuest.OpenJournal", "Journal") },
+		actions = { here("TrackedQuest.OpenQuests", "Quests") },
 		sample = { title = "Skins for the Tanner", line = "Rattlesnake skins 3/5" },
 	}),
 	Make.hud({

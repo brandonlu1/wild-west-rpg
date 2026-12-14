@@ -37,7 +37,7 @@ return {
 		inventory = { x = 0, y = 0, w = 96, h = 96 },
 		character = { x = 96, y = 0, w = 96, h = 96 },
 		skills = { x = 192, y = 0, w = 96, h = 96 },
-		journal = { x = 288, y = 0, w = 96, h = 96 },
+		quests = { x = 288, y = 0, w = 96, h = 96 },
 		map = { x = 384, y = 0, w = 96, h = 96 },
 		posse = { x = 480, y = 0, w = 96, h = 96 },
 		store = { x = 0, y = 96, w = 96, h = 96 },

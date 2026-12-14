@@ -28,7 +28,7 @@ return function(t)
 		local buy = Screens.intent("Gunsmith.Buy")
 		expect.equal(buy.surface, "Gunsmith")
 		expect.equal(buy.args.item, "string")
-		expect.truthy(Screens.intent("Journal.Open")) -- a tab's open intent
+		expect.truthy(Screens.intent("Quests.Open")) -- a tab's open intent
 		expect.truthy(Screens.intent("Trade.Cancel")) -- a close intent
 		expect.equal(Screens.intent("Settings.Set").args.value, "boolean") -- toggles
 	end)

@@ -14,7 +14,7 @@
 	The parts:
 	  Hud       always-on bits around the edges (money, XP, compass, quest
 	            tracker...); hidden until a backend sends data for them
-	  Satchel   the hub's tabs (Tab): Character, Skills, Journal, Map, Posse,
+	  Satchel   the hub's tabs (Tab): Character, Skills, Quests, Map, Posse,
 	            Store, Settings (Inventory is the working InventoryController)
 	  Town      screens opened from the world: counters, boards, NPC talk
 	  Popups    small windows over a screen: confirm, rewards, invites
@@ -81,6 +81,7 @@ export type Spec = {
 	place: ("top" | "topLeft" | "topRight" | "left" | "right" | "bottomLeft" | "bottom" | "bottomRight")?, -- hud only
 	blocks: { Block },
 	actions: { Action }?,
+	inMenu: boolean?, -- false keeps a Satchel tab's spec and intents without giving it a tab
 	openIntent: string?, -- sent when the player opens it here (a Satchel tab); the backend answers with UiBridge.set
 	closeIntent: string?, -- sent when the player closes it (e.g. cancel a trade)
 	closeArgs: { [string]: Arg }?, -- what closing sends with it, filled from the data (a popup's token)

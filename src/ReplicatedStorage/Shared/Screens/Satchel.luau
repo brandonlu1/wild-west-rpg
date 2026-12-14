@@ -1,13 +1,13 @@
 --!strict
 --[[
 	Satchel: the hub's tabs (p9: "The ☰ button or Tab | Tabs: Inventory,
-	Character, Skills, Journal, Map, Posse, Store"; Settings and the Gazette
+	Character, Skills, Journal (our Quests), Map, Posse, Store"; Settings and the Gazette
 	also open from the Satchel). Inventory is the working InventoryController
 	screen, so it is not listed here; the hub shows it as the first tab.
 
 	Opening a tab sends "<Tab>.Open"; the backend answers with
 	UiBridge.set(player, "<Tab>", data). Until one does, the sample shows.
-	Shortcuts (p9): K Skills, J Journal, M Map.
+	Shortcuts (p9): K Skills, J Quests, M Map.
 ]]
 
 local Make = require(script.Parent.Make)
@@ -86,14 +86,14 @@ return {
 		},
 	}),
 	Make.tab({
-		id = "Journal",
-		doc = "p9: story, tall tales, faction chains, daily jobs, bounties as wanted posters; track up to 3 (Satchel or J). p4: three daily jobs at full XP",
+		id = "Quests",
+		doc = "p9: story, tall tales, faction chains, daily jobs, bounties as wanted posters; track up to 3 (Satchel or J; p9 calls it the Journal). p4: three daily jobs at full XP",
 		blocks = {
 			stat("tracked", "Tracked (up to 3)"),
 			stat("dailyDone", "Daily jobs done (of 3)"),
 			list("quests", "Quests", { "kind", "name", "step", "reward" }, {
-				act("Journal.Track", "Track", { quest = S }),
-				act("Journal.Untrack", "Untrack", { quest = S }),
+				act("Quests.Track", "Track", { quest = S }),
+				act("Quests.Untrack", "Untrack", { quest = S }),
 			}),
 			note("Kinds: story, tall tale, faction chain, Brand trial, relic gun, bounty, daily job, weekly contract, legend hunt, treasure map."),
 		},
@@ -153,6 +153,8 @@ return {
 	}),
 	Make.tab({
 		id = "Store",
+		-- Off the menu (user, 12-14); kept for the shop's intents and rows until it gets a new way in.
+		inMenu = false,
 		doc = "p9: Eagle packs, passes, cosmetics with exact prices; no popups, no countdown timers. p6: prices from the server, never hard-coded",
 		blocks = {
 			stat("eagles", "Eagles"),

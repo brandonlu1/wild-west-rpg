@@ -4,12 +4,12 @@
 
 	  money   dollars and Eagles on one plate; a gain pops the number
 	  menu    round-cornered buttons into the hub's tabs (Inventory, Skills,
-	          Journal, Map, Settings on PC; Inventory and Settings on
+	          Quests, Map, Settings on PC; Inventory and Settings on
 	          phones), each with the key that opens it
 	  quest   the tracked quest: its title, the distance to the objective
 	          (from the compass) and its line with a tick box and the
 	          count ("Rattlesnake skins 3/5": the box ticks at 5/5); a tap
-	          opens the Journal
+	          opens the Quests tab
 
 	Data, from the server's hud bits (ScreenController.claimHud):
 	  "Money"         { dollars, eagles }
@@ -34,7 +34,7 @@ local T = Core.T
 local MENU_TABS = {
 	inventory = "Inventory",
 	skills = "Skills",
-	journal = "Journal",
+	quests = "Quests",
 	map = "Map",
 	settings = "Settings",
 }
@@ -219,11 +219,11 @@ function Corner.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab:
 		card.setLook(if over then "hover" else "idle")
 	end)
 	cardRoot.Activated:Connect(function()
-		actions.openTab("Journal")
+		actions.openTab("Quests")
 	end)
 	local inset = px(QUEST_INSET)
 	local iconSize = px(QUEST_ICON)
-	local headIcon = Core.icon(cardRoot, "journal", iconSize, C.gold, 3)
+	local headIcon = Core.icon(cardRoot, "quests", iconSize, C.gold, 3)
 	headIcon.Position = UDim2.fromOffset(inset + iconSize / 2, px(QUEST_HEAD_Y) + iconSize / 2)
 	local title = Core.text(cardRoot, "Title", {
 		font = F.display,

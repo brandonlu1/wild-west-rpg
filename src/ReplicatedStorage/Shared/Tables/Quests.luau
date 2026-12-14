@@ -8,11 +8,11 @@
 	which saves carry: never rename one; retire it instead.
 
 	  name        what the player sees
-	  kind        the Journal's kind: Story, Side, Bounty, Daily job, ...
+	  kind        the Quests tab's kind: Story, Side, Bounty, Daily job, ...
 	  giver       the townsperson who offers it (a Tables.Townsfolk.looks key); nil: nobody
 	  turnIn      the townsperson it is handed in to; nil: it completes by itself the
 	              moment its checklist holds
-	  turnInText  the Journal's line once the checklist holds (with turnIn)
+	  turnInText  the Quests tab's line once the checklist holds (with turnIn)
 	  autoStart   taken by itself once it can be (the story's opening)
 	  requires    conditions that unlock it (locked until all hold); checked when taken
 	  tease       shown while locked, with the reasons, instead of hidden

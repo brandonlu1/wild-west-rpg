@@ -333,7 +333,7 @@ return function(t)
 		expect.falsy(M.fillBaselines(data, w.get()))
 	end)
 
-	t.test("the tracker and the Journal", function()
+	t.test("the tracker and the Quests tab", function()
 		local data = M.new()
 		local w = world(data)
 		expect.deepEqual(M.tracker(data, w.get()), {})
@@ -528,11 +528,11 @@ return function(t)
 	end)
 
 	t.test("the screens it feeds exist", function()
-		for _, intent in { "Journal.Open", "Journal.Track", "Journal.Untrack" } do
+		for _, intent in { "Quests.Open", "Quests.Track", "Quests.Untrack" } do
 			local info = Screens.intent(intent)
 			expect.truthy(info ~= nil and not info.clientOnly)
 		end
 		expect.truthy(Screens.get("TrackedQuest") ~= nil)
-		expect.truthy(Screens.get("Journal") ~= nil)
+		expect.truthy(Screens.get("Quests") ~= nil)
 	end)
 end

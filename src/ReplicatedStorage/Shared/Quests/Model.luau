@@ -10,7 +10,7 @@
 	  taken    quest id -> { at, baseline }   baseline: the kill tally of each creature
 	           its checklist counts, when it was taken
 	  done     quest id -> { n, last }        times finished and when last
-	  tracked  quest ids on the HUD and starred in the Journal, newest first; a quest
+	  tracked  quest ids on the HUD and starred in the Quests tab, newest first; a quest
 	           taken or tracked goes on top and pushes the oldest past MAX_TRACKED off,
 	           so a new story quest always reaches the HUD
 
@@ -42,7 +42,7 @@ export type Data = { taken: { [string]: Taken }, done: { [string]: Done }, track
 export type Offer = { quest: string, locked: boolean, reasons: { C.Condition } }
 type Plan = { takes: { { key: string, count: number } } }
 
-local MAX_TRACKED = 3 -- design p9: the Journal tracks up to 3
+local MAX_TRACKED = 3 -- design p9: the tracker holds 3
 local MAX_TAKEN = 25 -- keeps the save small; more than anyone juggles
 local HOUR = 3600
 local DAY = 86400
@@ -389,7 +389,7 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 		return table.concat(parts, " · ")
 	end
 
-	-- The Journal tab: tracked quests first (newest first), then the rest by name.
+	-- The Quests tab: tracked quests first (newest first), then the rest by name.
 	function M.journal(data: Data, ctx: C.Context, xpFor: (string) -> number, now: number): { [string]: any }
 		local ids = table.clone(data.tracked)
 		local rest = {}

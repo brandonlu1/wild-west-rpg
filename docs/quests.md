@@ -13,7 +13,7 @@ times, when last) and what is tracked (at most 3, newest on the HUD).
 | Quests | `Shared/Tables/Quests` | every quest as data: requires, checklist, repeats, rewards |
 | Facts | `Shared/Tables/Facts` | every story fact, declared once; one marked `milestone` pays 50 Eagles once ([eagles](eagles.md)) |
 | Model | `Shared/Quests/Model` | the rules (tests: `dev/Tests/Cases/Quests_Test`) |
-| Quests | `Server/Services/Quests/Quests` | taking, hand-in, rewards, the tracker and Journal |
+| Quests | `Server/Services/Quests/Quests` | taking, hand-in, rewards, the tracker and Quests tab |
 | KillTallies | `Server/Services/Quests/KillTallies` | kills by creature per player (section `tallies`), loot's damage share |
 | StoryFacts | `Server/Services/Quests/StoryFacts` | story facts per player (section `facts`) |
 
@@ -39,7 +39,7 @@ WolfHunt = {
   ones take themselves (the story's opening). `Quests.onCompleted(fn(player, id))`
   hears every finished quest after its rewards (the onboarding funnel uses it).
 - **One re-check per player per frame** after anything the checklist reads
-  changes; the HUD's tracked quest and the Journal are sent only when they
+  changes; the HUD's tracked quest and the Quests tab are sent only when they
   change.
 - **Repeats** turn over at 08:00 UTC (decision D08), weeks on Monday.
 - **Quests_Test** fails on an unknown item, creature, quest, townsperson, XP

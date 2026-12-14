@@ -45,7 +45,7 @@ the HUD canvas. `tools/ui/draw_glass.py draw` draws every picture into
 
 After uploading the PNGs, put their ids in `art/ui/glass/uploaded.json` and
 run `draw_glass.py luau` to rewrite `GlassArt`. Icons go by atlas name
-(`revolver`, `dash`, `journal`...); an unknown name is an error, not a blank.
+(`revolver`, `dash`, `quests`...); an unknown name is an error, not a blank.
 
 `HudLayout` holds both HUD canvases' positions in design pixels: PC at
 1920x1080, phones at 844x390. `HudLayout.current()` picks one once, from
@@ -107,7 +107,7 @@ ScreenController draws the Satchel hub as the glass menu shell
 (`ScreenController/Shell`):
 
 - Tab, the gamepad's View button or the HUD's menu buttons open it; K, J and
-  M go straight to Skills, Journal and Map; Q and E (LB and RB, the arrow
+  M go straight to Skills, Quests and Map; Q and E (LB and RB, the arrow
   keys) move along the tabs.
 - The close button, the gamepad's B or opening Roblox's menu close it.
 - The Inventory tab is InventoryController's page and the Map tab is
@@ -150,7 +150,7 @@ backends"). The look is throwaway; the wiring is what stays.
 
 - `Shared/Screens` lists all 95 surfaces as data, one file per part:
   - `Hud`: 18 bits around the edges.
-  - `Satchel`: 8 tabs. Inventory is InventoryController's page ([inventory](inventory.md#the-page)).
+  - `Satchel`: 7 tabs (the Store's spec is kept off the menu with `inMenu = false`, so nothing opens it yet). Inventory is InventoryController's page ([inventory](inventory.md#the-page)).
   - `Town`: 41 screens opened from the world.
   - `Popups`: 14.
   - `Moments`: 6 title cards.
@@ -196,7 +196,7 @@ UiBridge.moment(player, "LEVEL UP", "Level 13")
   attribute `Label` (e.g. `"EnemyLabel"`) and one attribute per field.
 - A button marked `Make.here` is handled on the client with
   `ScreenController.handle(intent, fn)`. Compass and tracked quest already
-  open the Map and Journal tabs.
+  open the Map and Quests tabs.
 
 In Studio (or as the game's owner) **F6** lists every surface: a click
 shows it with its sample data, and each placeholder's first line says how

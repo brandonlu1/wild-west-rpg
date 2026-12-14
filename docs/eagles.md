@@ -10,7 +10,7 @@ are 0 until the owner creates the products.
 | Boost numbers | `Shared/Tables/Boosts` | the XP Tonic, the 2x XP pass and a Round on the House; which buildings are saloons |
 | Rules | `Shared/Economy`: `EagleBalance`, `EagleIncome`, `EagleGoods`, `Odds`; `Shared/Progression/Boosts` | plain functions: the balance, what play pays, the shop's checks and Store rows, how chances are shown, boost sums |
 | Eagles | `Server/Services/Economy/Eagles` | the save section `eagles`, earning, packs, charging |
-| EagleShop | `Server/Services/Economy/EagleShop` | the Store tab, the confirm popup, delivering each item (cosmetics through Inventory) |
+| EagleShop | `Server/Services/Economy/EagleShop` | the Store's rows, the confirm popup, delivering each item (cosmetics through Inventory). The Store has no menu tab for now (`inMenu = false` on its spec), so players can't open it |
 | XpBoosts | `Server/Services/Progression/XpBoosts` | the boosts on character XP (section `boosts`: tonic time left), the HUD bit Boosts |
 
 ## The balance

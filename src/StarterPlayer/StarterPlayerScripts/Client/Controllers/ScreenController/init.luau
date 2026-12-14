@@ -14,7 +14,7 @@
 	What it does:
 	  - the Satchel hub, drawn as the glass menu shell (Shell.luau): Tab, the
 	    gamepad's View button or the HUD's menu buttons open it; K Skills,
-	    J Journal, M Map; Q and E (LB and RB) move along the tabs. The
+	    J Quests, M Map; Q and E (LB and RB) move along the tabs. The
 	    Inventory tab is InventoryController's page; every other tab draws its
 	    placeholder in the glass look
 	  - one screen at a time (p9): opening one closes the last; popups sit
@@ -103,7 +103,7 @@ local TAB_ICONS = {
 	Inventory = "inventory",
 	Character = "character",
 	Skills = "skills",
-	Journal = "journal",
+	Quests = "quests",
 	Map = "map",
 	Posse = "posse",
 	Store = "store",
@@ -115,7 +115,7 @@ local HUB_KEY = Enum.KeyCode.Tab -- opens and closes the hub at its last tab
 local HUB_BUTTON = Enum.KeyCode.ButtonSelect -- the gamepad's View button does the same
 local SHORTCUTS = {
 	[Enum.KeyCode.K] = "Skills",
-	[Enum.KeyCode.J] = "Journal",
+	[Enum.KeyCode.J] = "Quests",
 	[Enum.KeyCode.M] = "Map",
 }
 -- where each hud place sits: position, anchor point, which way rows line up
@@ -560,7 +560,7 @@ end
 local function tabList(): { Window.Tab }
 	local out: { Window.Tab } = { { id = "Inventory", title = "Inventory", icon = TAB_ICONS.Inventory } }
 	for _, spec in Screens.list do
-		if spec.group == "satchel" then
+		if spec.group == "satchel" and spec.inMenu ~= false then
 			local icon = TAB_ICONS[spec.id]
 			if icon == nil then
 				warn(`[ScreenController] the Satchel tab '{spec.id}' has no icon in TAB_ICONS; it shows '{NEW_TAB_ICON}'`)
@@ -638,6 +638,10 @@ end
 local function openSurface(spec: any)
 	local group = spec.group
 	if group == "satchel" then
+		if spec.inMenu == false then
+			warn(`[ScreenController] '{spec.id}' has no tab in the menu, so it can't be shown`)
+			return
+		end
 		openHub(spec.id)
 	elseif group == "screen" then
 		if hubOpen then
@@ -887,8 +891,8 @@ function ScreenController.start()
 		openHub("Map")
 		return true
 	end
-	clientHandlers["TrackedQuest.OpenJournal"] = function()
-		openHub("Journal")
+	clientHandlers["TrackedQuest.OpenQuests"] = function()
+		openHub("Quests")
 		return true
 	end
 

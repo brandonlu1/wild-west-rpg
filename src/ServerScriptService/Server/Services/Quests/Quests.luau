@@ -6,7 +6,7 @@
 	Architecture: NPCs and quests.
 	Flow: KillTallies, Inventory, StoryFacts, Stables, levels -> Quests ->
 	Experience, Wallet, Inventory, StoryFacts (rewards); Quests -> UiBridge
-	(the HUD's TrackedQuest, the Journal tab)
+	(the HUD's TrackedQuest, the Quests tab tab)
 
 	A quest is a checklist checked live (the user's design, 2026-12-06): the
 	data is Tables.Quests, the rules Shared.Quests.Model and .Conditions, and
@@ -18,8 +18,8 @@
 	no hand-in complete the moment their checklist holds. It runs after
 	anything the checklist reads changes (the bag, a kill of a creature some
 	quest counts, a story fact, the stable, the level), never in the middle of
-	a hand-in. The HUD's tracked quest and the Journal are sent only when what
-	they show has changed (or the Journal is opened).
+	a hand-in. The HUD's tracked quest and the Quests tab are sent only when what
+	they show has changed (or the Quests tab is opened).
 
 	Handing in re-checks the checklist and that every reward item will fit
 	once the handed-over items are gone (bag or overflow), takes the items, records the quest done and pays (XP,
@@ -36,8 +36,8 @@
 	  Quests.offers(player, npc)     -> { { quest, locked, reasons } } what they offer now
 	  Quests.onCompleted(fn(player, id))  every finished quest, after its rewards
 
-	Intents (Shared/Screens/Satchel): Journal.Open, Journal.Track { quest },
-	Journal.Untrack { quest }.
+	Intents (Shared/Screens/Satchel): Quests.Open, Quests.Track { quest },
+	Quests.Untrack { quest }.
 
 	To build:
 	  [ ] Talk prompts on the townsfolk that use turnIn and offers (dialogue task)
@@ -109,7 +109,7 @@ local function oncePerFrame(fn: (Player) -> ()): (Player) -> ()
 	end
 end
 
--- Sends the tracked quest and the Journal, each only if it changed.
+-- Sends the tracked quest and the Quests tab, each only if it changed.
 local pushSoon = oncePerFrame(function(player)
 	local book = books[player]
 	if book == nil then
@@ -133,7 +133,7 @@ local pushSoon = oncePerFrame(function(player)
 	local journalKey = table.concat(parts, "\n")
 	if lastJournal[player] ~= journalKey then
 		lastJournal[player] = journalKey
-		services.UiBridge.set(player, "Journal", journal)
+		services.UiBridge.set(player, "Quests", journal)
 	end
 end)
 
@@ -328,7 +328,7 @@ function Quests.start()
 	services.Stables.onChanged(settleSoon)
 	services.Experience.onLevelChanged(settleSoon)
 
-	-- Daily and weekly quests come back, and the Journal's count resets, at the reset hour.
+	-- Daily and weekly quests come back, and the Quests tab's count resets, at the reset hour.
 	task.spawn(function()
 		while true do
 			task.wait(math.max(1, Model.nextReset(os.time()) - os.time()))
@@ -339,7 +339,7 @@ function Quests.start()
 	end)
 
 	local UiBridge = services.UiBridge
-	UiBridge.on("Journal.Open", function(player)
+	UiBridge.on("Quests.Open", function(player)
 		if books[player] == nil then
 			return false, "not loaded"
 		end
@@ -347,10 +347,10 @@ function Quests.start()
 		pushSoon(player)
 		return true
 	end)
-	UiBridge.on("Journal.Track", function(player, payload)
+	UiBridge.on("Quests.Track", function(player, payload)
 		return edit(player, Model.track, payload.quest)
 	end)
-	UiBridge.on("Journal.Untrack", function(player, payload)
+	UiBridge.on("Quests.Untrack", function(player, payload)
 		return edit(player, Model.untrack, payload.quest)
 	end)
 
