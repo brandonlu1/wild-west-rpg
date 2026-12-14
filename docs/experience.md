@@ -20,7 +20,8 @@ Rules it keeps:
   targets (`reward = "none"`) and records with no type pay nothing; players
   aren't records yet, and when they are they get no type, so a player kill
   never pays XP.
-- **Everything else** is priced at the player's own level.
+- **Everything else** is priced at the player's own level. A first visit to
+  a place pays `discovery` through Progression/Discovery ([places](places.md)).
 - **Past 30** the level stays 30 and the bar fills Renown levels (360 kills'
   worth each, about an hour).
 - **Creatures** pass `type` (their NpcTypes key) and `maxHealth` to
