@@ -26,6 +26,12 @@ return function(t)
 		end
 	end)
 
+	t.test("each place's pin is inside it, so walking to the pin arrives", function()
+		for _, place in Places.list do
+			expect.equal(place.id .. " " .. tostring(place.contains(place.x, place.z)), place.id .. " true")
+		end
+	end)
+
 	t.test("every monster home is a place, found at its middle", function()
 		local homes = 0
 		for key, home in WorldMap.Homes do
