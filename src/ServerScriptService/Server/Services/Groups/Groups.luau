@@ -1,3 +1,4 @@
+--!strict
 --[[
 	Groups (server)
 	Caravans, bandit gangs, herds and posses move as one.
@@ -6,7 +7,14 @@
 	Flow: 1 Asleep -> 2 Formation -> 3 Fight; when players leave, back to Asleep
 	Network: sends GroupSnapshot (one entry per group: anchor, heading, which members are alive)
 
-	Status: shell. Nothing here runs yet.
+	Packs: creatures that fight together and take turns going in (a den of
+	wolves: one bites at a time while the rest hold off).
+
+	  Groups.pack() -> Pack                a new, empty pack
+	  Groups.join(pack, member)
+	  Groups.othersBusy(pack, member, busy) -> boolean
+	      whether another member is busy(other) now (its turn to attack);
+	      a member out of play (Brain.outOfPlay: knocked out or gone) never is
 
 	To build:
 	  [ ] Asleep: no one near; keep only the route, distance, cargo and guards left
@@ -15,17 +23,35 @@
 	  [ ] Caravans and holdups, stampedes and posses all use this
 ]]
 
+local Brain = require(script.Parent.Parent.Npc.Brain)
+
 local Groups = {}
 
-Groups.Needs = { "NpcDirector", "Navigation", "Brain", "Scheduler" }
+Groups.Needs = {}
 
-local services -- every other service, by name (set in init)
+export type Member = { state: string }
+export type Pack = { members: { any } }
 
-function Groups.init(registry)
-	services = registry
+function Groups.pack(): Pack
+	return { members = {} }
 end
 
-function Groups.start()
+function Groups.join(pack: Pack, member: Member)
+	assert(table.find(pack.members, member) == nil, "Groups: already in this pack")
+	table.insert(pack.members, member)
 end
+
+function Groups.othersBusy(pack: Pack, member: Member, busy: (other: any) -> boolean): boolean
+	for _, other in pack.members do
+		if other ~= member and not Brain.outOfPlay(other.state) and busy(other) then
+			return true
+		end
+	end
+	return false
+end
+
+function Groups.init(_registry) end
+
+function Groups.start() end
 
 return Groups

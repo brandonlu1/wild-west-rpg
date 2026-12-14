@@ -1,0 +1,1142 @@
+[0] Body/Model#2.inWorld=true
+[0] Body/Model.inWorld=true
+[0] Body/WeldConstraint#2.inWorld=true
+[0] Body/WeldConstraint.inWorld=true
+[0] Desert Tarantula/Head.CFrame=(0.00,2.25,0.00)@0.00
+[0] Desert Tarantula/Head.CanCollide=false
+[0] Desert Tarantula/Head.CanQuery=false
+[0] Desert Tarantula/Head.Transparency=1.00
+[0] Desert Tarantula/Head.inWorld=true
+[0] Desert Tarantula/Humanoid.AutoRotate=false
+[0] Desert Tarantula/Humanoid.WalkSpeed=19.00
+[0] Desert Tarantula/Humanoid.inWorld=true
+[0] Desert Tarantula/HumanoidRootPart.Anchored=true
+[0] Desert Tarantula/HumanoidRootPart.CFrame=(5345.97,-0.51,1071.08)@-2.01
+[0] Desert Tarantula/HumanoidRootPart.CanCollide=false
+[0] Desert Tarantula/HumanoidRootPart.CanQuery=false
+[0] Desert Tarantula/HumanoidRootPart.Transparency=1.00
+[0] Desert Tarantula/HumanoidRootPart.inWorld=true
+[0] Head/Model.inWorld=true
+[0] Head/WeldConstraint#2.inWorld=true
+[0] Head/WeldConstraint.inWorld=true
+[0] Hitboxes.inWorld=true
+[0] Hitboxes/Body#2.@EntityId=1.00
+[0] Hitboxes/Body#2.CFrame=(5346.67,-0.54,1071.41)@-2.01
+[0] Hitboxes/Body#2.CanCollide=false
+[0] Hitboxes/Body#2.CanQuery=false
+[0] Hitboxes/Body#2.Transparency=1.00
+[0] Hitboxes/Body#2.inWorld=true
+[0] Hitboxes/Body.@EntityId=1.00
+[0] Hitboxes/Body.CFrame=(5345.90,-0.53,1071.04)@-2.01
+[0] Hitboxes/Body.CanCollide=false
+[0] Hitboxes/Body.CanQuery=false
+[0] Hitboxes/Body.Transparency=1.00
+[0] Hitboxes/Body.inWorld=true
+[0] Hitboxes/Head.@EntityId=1.00
+[0] Hitboxes/Head.CFrame=(5347.44,0.58,1071.77)@-2.01
+[0] Hitboxes/Head.CanCollide=false
+[0] Hitboxes/Head.CanQuery=false
+[0] Hitboxes/Head.Transparency=1.00
+[0] Hitboxes/Head.inWorld=true
+[0] Tarantulas.inWorld=true
+[0] Tarantulas/Burrow1.@Scale=0.75
+[0] Tarantulas/Burrow1.Anchored=true
+[0] Tarantulas/Burrow1.CFrame=(5329.71,0.00,1065.43)@1.97
+[0] Tarantulas/Burrow1.CanCollide=false
+[0] Tarantulas/Burrow1.CanQuery=false
+[0] Tarantulas/Burrow1.Transparency=1.00
+[0] Tarantulas/Burrow1.inWorld=true
+[0] Tarantulas/Burrow2.@Scale=0.75
+[0] Tarantulas/Burrow2.Anchored=true
+[0] Tarantulas/Burrow2.CFrame=(5314.71,0.00,1054.43)@-2.57
+[0] Tarantulas/Burrow2.CanCollide=false
+[0] Tarantulas/Burrow2.CanQuery=false
+[0] Tarantulas/Burrow2.Transparency=1.00
+[0] Tarantulas/Burrow2.inWorld=true
+[0] Tarantulas/Burrow3.@Scale=0.75
+[0] Tarantulas/Burrow3.Anchored=true
+[0] Tarantulas/Burrow3.CFrame=(5342.71,0.00,1050.43)@1.48
+[0] Tarantulas/Burrow3.CanCollide=false
+[0] Tarantulas/Burrow3.CanQuery=false
+[0] Tarantulas/Burrow3.Transparency=1.00
+[0] Tarantulas/Burrow3.inWorld=true
+[0] Tarantulas/Burrow4.@Scale=0.75
+[0] Tarantulas/Burrow4.Anchored=true
+[0] Tarantulas/Burrow4.CFrame=(5346.71,0.00,1071.43)@-0.96
+[0] Tarantulas/Burrow4.CanCollide=false
+[0] Tarantulas/Burrow4.CanQuery=false
+[0] Tarantulas/Burrow4.Transparency=1.00
+[0] Tarantulas/Burrow4.inWorld=true
+[0] Tarantulas/Burrow5.@Scale=0.75
+[0] Tarantulas/Burrow5.Anchored=true
+[0] Tarantulas/Burrow5.CFrame=(5320.71,0.00,1079.43)@0.39
+[0] Tarantulas/Burrow5.CanCollide=false
+[0] Tarantulas/Burrow5.CanQuery=false
+[0] Tarantulas/Burrow5.Transparency=1.00
+[0] Tarantulas/Burrow5.inWorld=true
+[0] Tarantulas/Desert Tarantula.@Burrow=(5346.71,0.00,1071.43)
+[0] Tarantulas/Desert Tarantula.@EntityId=1.00
+[0] Tarantulas/Desert Tarantula.@EntityName=Desert Tarantula
+[0] Tarantulas/Desert Tarantula.@Facing=(0.90,0.00,0.43)
+[0] Tarantulas/Desert Tarantula.@Health=900.00
+[0] Tarantulas/Desert Tarantula.@Level=14.00
+[0] Tarantulas/Desert Tarantula.@MaxHealth=900.00
+[0] Tarantulas/Desert Tarantula.@Rank=elite
+[0] Tarantulas/Desert Tarantula.@State=lurk
+[0] Tarantulas/Desert Tarantula.@StateAt=1000.00
+[0] Tarantulas/Desert Tarantula.@Variant=Desert
+[0] Tarantulas/Desert Tarantula.inWorld=true
+[0] Tarantulas/NestSand.Anchored=true
+[0] Tarantulas/NestSand.CFrame=(5329.71,-0.08,1063.43)@0.00
+[0] Tarantulas/NestSand.CanCollide=false
+[0] Tarantulas/NestSand.CanQuery=false
+[0] Tarantulas/NestSand.inWorld=true
+[0] Terrain.inWorld=true
+[0] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[0] tag Tarantulas/Burrow1 TarantulaBurrow
+[0] tag Tarantulas/Burrow2 TarantulaBurrow
+[0] tag Tarantulas/Burrow3 TarantulaBurrow
+[0] tag Tarantulas/Burrow4 TarantulaBurrow
+[0] tag Tarantulas/Burrow5 TarantulaBurrow
+[0] tag Tarantulas/Desert Tarantula Tarantula
+[1] Gil.inWorld=true
+[1] Gil/Humanoid.inWorld=true
+[1] Gil/HumanoidRootPart.CFrame=(5419.71,3.00,1063.43)@0.00
+[1] Gil/HumanoidRootPart.inWorld=true
+[1] Players/Gil.inWorld=false
+[15] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[30] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[45] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[60] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[75] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[90] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[105] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[120] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[135] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[150] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[165] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[180] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[195] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[210] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[225] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[240] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[255] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[270] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[285] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[300] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[315] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[330] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[345] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[360] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[375] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[383] Tarantulas/Desert Tarantula.@Facing=(0.97,0.00,-0.23)
+[390] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[405] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[420] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[423] Hitboxes/Body#2.CanQuery=true
+[423] Hitboxes/Body.CanQuery=true
+[423] Hitboxes/Head.CanQuery=true
+[423] Tarantulas/Desert Tarantula.@Facing=(0.96,0.00,-0.29)
+[423] Tarantulas/Desert Tarantula.@State=emerge
+[423] Tarantulas/Desert Tarantula.@StateAt=1007.05
+[435] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[450] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[465] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[478] Desert Tarantula/HumanoidRootPart.Anchored=false
+[478] Desert Tarantula/HumanoidRootPart.CFrame=(5348.58,1.05,1070.87)@-1.28
+[478] Desert Tarantula/HumanoidRootPart.CanCollide=true
+[478] HumanoidRootPart/Turn.inWorld=true
+[478] HumanoidRootPart/TurnAttachment.inWorld=true
+[478] Tarantulas/Desert Tarantula.@State=roam
+[478] Tarantulas/Desert Tarantula.@StateAt=1007.97
+[478] moveTo Tarantulas/Desert Tarantula (5348.58,1.05,1070.87)
+[479] HumanoidRootPart/Turn.Enabled=true
+[479] Tarantulas/Desert Tarantula.@PounceTo=(5360.94,0.00,1061.97)
+[479] Tarantulas/Desert Tarantula.@State=pounce
+[479] Tarantulas/Desert Tarantula.@StateAt=1007.98
+[480] pos Tarantulas/Desert Tarantula (5348.58,1.05,1070.87)@-1.15
+[487] Tarantulas/Desert Tarantula.@PounceTo=(5359.64,0.00,1061.85)
+[495] Tarantulas/Desert Tarantula.@PounceTo=(5358.31,0.00,1061.72)
+[495] pos Tarantulas/Desert Tarantula (5348.58,1.05,1070.87)@-0.89
+[503] Tarantulas/Desert Tarantula.@PounceTo=(5356.73,0.00,1061.55)
+[510] pos Tarantulas/Desert Tarantula (5348.58,1.05,1070.87)@-0.72
+[511] Tarantulas/Desert Tarantula.@PounceTo=(5354.95,0.00,1061.35)
+[513] Desert Tarantula/HumanoidRootPart.Anchored=true
+[513] Desert Tarantula/HumanoidRootPart.CFrame=(5348.58,1.05,1070.87)@-0.59
+[513] Desert Tarantula/HumanoidRootPart.CanCollide=false
+[513] HumanoidRootPart/Turn.Enabled=false
+[513] Tarantulas/Desert Tarantula.@LeapAt=1008.55
+[513] Tarantulas/Desert Tarantula.@LeapFor=0.34
+[513] Tarantulas/Desert Tarantula.@LeapFrom=(5348.58,0.00,1070.87)
+[513] Tarantulas/Desert Tarantula.@LeapHeight=2.19
+[513] Tarantulas/Desert Tarantula.@LeapTo=(5354.95,0.00,1061.35)
+[514] Desert Tarantula/HumanoidRootPart.CFrame=(5348.69,1.39,1070.71)@-0.59
+[515] Desert Tarantula/HumanoidRootPart.CFrame=(5349.02,1.77,1070.22)@-0.59
+[516] Desert Tarantula/HumanoidRootPart.CFrame=(5349.35,2.10,1069.72)@-0.59
+[517] Desert Tarantula/HumanoidRootPart.CFrame=(5349.68,2.39,1069.23)@-0.59
+[518] Desert Tarantula/HumanoidRootPart.CFrame=(5350.01,2.64,1068.73)@-0.59
+[519] Desert Tarantula/HumanoidRootPart.CFrame=(5350.35,2.85,1068.23)@-0.59
+[520] Desert Tarantula/HumanoidRootPart.CFrame=(5350.69,3.01,1067.73)@-0.59
+[521] Desert Tarantula/HumanoidRootPart.CFrame=(5351.02,3.13,1067.22)@-0.59
+[522] DamageChain.hurtPlayer Players/Gil 16.00
+[522] Desert Tarantula/HumanoidRootPart.CFrame=(5351.36,3.21,1066.72)@-0.59
+[522] StatusEffects.hold Players/Gil Slow Tarantula1 0.35
+[522] Tarantulas/Desert Tarantula.@ClingBack=false
+[522] Tarantulas/Desert Tarantula.@ClingOn=1.00
+[522] Tarantulas/Desert Tarantula.@LeapAt=nil
+[522] Tarantulas/Desert Tarantula.@LeapFor=nil
+[522] Tarantulas/Desert Tarantula.@LeapFrom=nil
+[522] Tarantulas/Desert Tarantula.@LeapHeight=nil
+[522] Tarantulas/Desert Tarantula.@LeapTo=nil
+[522] Tarantulas/Desert Tarantula.@PounceTo=nil
+[522] Tarantulas/Desert Tarantula.@State=cling
+[522] Tarantulas/Desert Tarantula.@StateAt=1008.70
+[523] Desert Tarantula/HumanoidRootPart.CFrame=(5352.83,2.10,1063.43)@0.00
+[524] Desert Tarantula/HumanoidRootPart.CFrame=(5352.64,2.10,1063.43)@0.00
+[525] Desert Tarantula/HumanoidRootPart.CFrame=(5352.45,2.10,1063.43)@0.00
+[525] pos Tarantulas/Desert Tarantula (5352.45,2.10,1063.43)@0.00
+[526] Desert Tarantula/HumanoidRootPart.CFrame=(5352.26,2.10,1063.43)@0.00
+[527] Desert Tarantula/HumanoidRootPart.CFrame=(5352.07,2.10,1063.43)@0.00
+[528] Desert Tarantula/HumanoidRootPart.CFrame=(5351.88,2.10,1063.43)@0.00
+[529] Desert Tarantula/HumanoidRootPart.CFrame=(5351.69,2.10,1063.43)@0.00
+[530] Desert Tarantula/HumanoidRootPart.CFrame=(5351.50,2.10,1063.43)@0.00
+[531] Desert Tarantula/HumanoidRootPart.CFrame=(5351.31,2.10,1063.43)@0.00
+[532] Desert Tarantula/HumanoidRootPart.CFrame=(5351.12,2.10,1063.43)@0.00
+[533] Desert Tarantula/HumanoidRootPart.CFrame=(5350.93,2.10,1063.43)@0.00
+[534] Desert Tarantula/HumanoidRootPart.CFrame=(5350.74,2.10,1063.43)@0.00
+[535] Desert Tarantula/HumanoidRootPart.CFrame=(5350.55,2.10,1063.43)@0.00
+[536] Desert Tarantula/HumanoidRootPart.CFrame=(5350.35,2.10,1063.43)@0.00
+[537] Desert Tarantula/HumanoidRootPart.CFrame=(5350.16,2.10,1063.43)@0.00
+[538] Desert Tarantula/HumanoidRootPart.CFrame=(5349.97,2.10,1063.43)@0.00
+[539] Desert Tarantula/HumanoidRootPart.CFrame=(5349.78,2.10,1063.43)@0.00
+[540] Desert Tarantula/HumanoidRootPart.CFrame=(5349.59,2.10,1063.43)@0.00
+[540] pos Tarantulas/Desert Tarantula (5349.59,2.10,1063.43)@0.00
+[541] Desert Tarantula/HumanoidRootPart.CFrame=(5349.40,2.10,1063.43)@0.00
+[542] Desert Tarantula/HumanoidRootPart.CFrame=(5349.21,2.10,1063.43)@0.00
+[543] Desert Tarantula/HumanoidRootPart.CFrame=(5349.02,2.10,1063.43)@0.00
+[544] Desert Tarantula/HumanoidRootPart.CFrame=(5348.83,2.10,1063.43)@0.00
+[545] Desert Tarantula/HumanoidRootPart.CFrame=(5348.64,2.10,1063.43)@0.00
+[546] Desert Tarantula/HumanoidRootPart.CFrame=(5348.45,2.10,1063.43)@0.00
+[547] Desert Tarantula/HumanoidRootPart.CFrame=(5348.26,2.10,1063.43)@0.00
+[548] Desert Tarantula/HumanoidRootPart.CFrame=(5348.07,2.10,1063.43)@0.00
+[549] Desert Tarantula/HumanoidRootPart.CFrame=(5347.88,2.10,1063.43)@0.00
+[550] Desert Tarantula/HumanoidRootPart.CFrame=(5347.69,2.10,1063.43)@0.00
+[551] Desert Tarantula/HumanoidRootPart.CFrame=(5347.50,2.10,1063.43)@0.00
+[552] Desert Tarantula/HumanoidRootPart.CFrame=(5347.31,2.10,1063.43)@0.00
+[553] Desert Tarantula/HumanoidRootPart.CFrame=(5347.12,2.10,1063.43)@0.00
+[554] Desert Tarantula/HumanoidRootPart.CFrame=(5346.93,2.10,1063.43)@0.00
+[555] Desert Tarantula/HumanoidRootPart.CFrame=(5346.74,2.10,1063.43)@0.00
+[555] pos Tarantulas/Desert Tarantula (5346.74,2.10,1063.43)@0.00
+[556] DamageChain.hurtPlayer Players/Gil 6.00
+[556] Desert Tarantula/HumanoidRootPart.CFrame=(5346.55,2.10,1063.43)@0.00
+[557] Desert Tarantula/HumanoidRootPart.CFrame=(5346.35,2.10,1063.43)@0.00
+[558] Desert Tarantula/HumanoidRootPart.CFrame=(5346.16,2.10,1063.43)@0.00
+[559] Desert Tarantula/HumanoidRootPart.CFrame=(5345.97,2.10,1063.43)@0.00
+[560] Desert Tarantula/HumanoidRootPart.CFrame=(5345.78,2.10,1063.43)@0.00
+[561] Desert Tarantula/HumanoidRootPart.CFrame=(5345.59,2.10,1063.43)@0.00
+[562] Desert Tarantula/HumanoidRootPart.CFrame=(5345.40,2.10,1063.43)@0.00
+[563] Desert Tarantula/HumanoidRootPart.CFrame=(5345.21,2.10,1063.43)@0.00
+[564] Desert Tarantula/HumanoidRootPart.CFrame=(5345.02,2.10,1063.43)@0.00
+[565] Desert Tarantula/HumanoidRootPart.CFrame=(5344.83,2.10,1063.43)@0.00
+[566] Desert Tarantula/HumanoidRootPart.CFrame=(5344.64,2.10,1063.43)@0.00
+[567] Desert Tarantula/HumanoidRootPart.CFrame=(5344.45,2.10,1063.43)@0.00
+[568] Desert Tarantula/HumanoidRootPart.CFrame=(5344.26,2.10,1063.43)@0.00
+[569] Desert Tarantula/HumanoidRootPart.CFrame=(5344.07,2.10,1063.43)@0.00
+[570] Desert Tarantula/HumanoidRootPart.CFrame=(5343.88,2.10,1063.43)@0.00
+[570] pos Tarantulas/Desert Tarantula (5343.88,2.10,1063.43)@0.00
+[571] Desert Tarantula/HumanoidRootPart.CFrame=(5343.69,2.10,1063.43)@0.00
+[572] Desert Tarantula/HumanoidRootPart.CFrame=(5343.50,2.10,1063.43)@0.00
+[573] Desert Tarantula/HumanoidRootPart.CFrame=(5343.31,2.10,1063.43)@0.00
+[574] Desert Tarantula/HumanoidRootPart.CFrame=(5343.12,2.10,1063.43)@0.00
+[575] Desert Tarantula/HumanoidRootPart.CFrame=(5342.93,2.10,1063.43)@0.00
+[576] Desert Tarantula/HumanoidRootPart.CFrame=(5342.74,2.10,1063.43)@0.00
+[577] Desert Tarantula/HumanoidRootPart.CFrame=(5342.55,2.10,1063.43)@0.00
+[578] Desert Tarantula/HumanoidRootPart.CFrame=(5342.35,2.10,1063.43)@0.00
+[579] Desert Tarantula/HumanoidRootPart.CFrame=(5342.16,2.10,1063.43)@0.00
+[580] Desert Tarantula/HumanoidRootPart.CFrame=(5341.97,2.10,1063.43)@0.00
+[581] Desert Tarantula/HumanoidRootPart.CFrame=(5341.78,2.10,1063.43)@0.00
+[582] Desert Tarantula/HumanoidRootPart.CFrame=(5341.59,2.10,1063.43)@0.00
+[583] Desert Tarantula/HumanoidRootPart.CFrame=(5341.40,2.10,1063.43)@0.00
+[584] Desert Tarantula/HumanoidRootPart.CFrame=(5341.21,2.10,1063.43)@0.00
+[585] Desert Tarantula/HumanoidRootPart.CFrame=(5341.02,2.10,1063.43)@0.00
+[585] pos Tarantulas/Desert Tarantula (5341.02,2.10,1063.43)@0.00
+[586] Desert Tarantula/HumanoidRootPart.CFrame=(5340.83,2.10,1063.43)@0.00
+[587] Desert Tarantula/HumanoidRootPart.CFrame=(5340.64,2.10,1063.43)@0.00
+[588] Desert Tarantula/HumanoidRootPart.CFrame=(5340.45,2.10,1063.43)@0.00
+[589] Desert Tarantula/HumanoidRootPart.CFrame=(5340.26,2.10,1063.43)@0.00
+[590] DamageChain.hurtPlayer Players/Gil 6.00
+[590] Desert Tarantula/HumanoidRootPart.CFrame=(5340.07,2.10,1063.43)@0.00
+[591] Desert Tarantula/HumanoidRootPart.CFrame=(5339.88,2.10,1063.43)@0.00
+[592] Desert Tarantula/HumanoidRootPart.CFrame=(5339.69,2.10,1063.43)@0.00
+[593] Desert Tarantula/HumanoidRootPart.CFrame=(5339.50,2.10,1063.43)@0.00
+[594] Desert Tarantula/HumanoidRootPart.CFrame=(5339.31,2.10,1063.43)@0.00
+[595] Desert Tarantula/HumanoidRootPart.CFrame=(5339.12,2.10,1063.43)@0.00
+[596] Desert Tarantula/HumanoidRootPart.CFrame=(5338.93,2.10,1063.43)@0.00
+[597] Desert Tarantula/HumanoidRootPart.CFrame=(5338.74,2.10,1063.43)@0.00
+[598] Desert Tarantula/HumanoidRootPart.CFrame=(5338.55,2.10,1063.43)@0.00
+[599] Desert Tarantula/HumanoidRootPart.CFrame=(5338.35,2.10,1063.43)@0.00
+[600] Desert Tarantula/HumanoidRootPart.CFrame=(5338.16,2.10,1063.43)@0.00
+[600] pos Tarantulas/Desert Tarantula (5338.16,2.10,1063.43)@0.00
+[601] Desert Tarantula/HumanoidRootPart.CFrame=(5338.36,2.10,1064.24)@0.00
+[602] Desert Tarantula/HumanoidRootPart.CFrame=(5338.33,2.10,1064.26)@0.00
+[603] Desert Tarantula/HumanoidRootPart.CFrame=(5338.30,2.10,1064.28)@0.00
+[604] Desert Tarantula/HumanoidRootPart.CFrame=(5338.27,2.10,1064.29)@0.00
+[605] Desert Tarantula/HumanoidRootPart.CFrame=(5338.25,2.10,1064.31)@0.00
+[606] Desert Tarantula/HumanoidRootPart.CFrame=(5338.22,2.10,1064.33)@0.00
+[607] Desert Tarantula/HumanoidRootPart.CFrame=(5338.19,2.10,1064.34)@0.00
+[608] Desert Tarantula/HumanoidRootPart.CFrame=(5338.16,2.10,1064.36)@0.00
+[609] Desert Tarantula/HumanoidRootPart.CFrame=(5338.14,2.10,1064.38)@0.00
+[610] Desert Tarantula/HumanoidRootPart.CFrame=(5338.11,2.10,1064.39)@0.00
+[611] Desert Tarantula/HumanoidRootPart.CFrame=(5338.08,2.10,1064.41)@0.00
+[612] Desert Tarantula/HumanoidRootPart.CFrame=(5338.05,2.10,1064.43)@0.00
+[613] Desert Tarantula/HumanoidRootPart.CFrame=(5338.02,2.10,1064.44)@0.00
+[614] Desert Tarantula/HumanoidRootPart.CFrame=(5338.00,2.10,1064.46)@0.00
+[615] Desert Tarantula/HumanoidRootPart.CFrame=(5337.97,2.10,1064.48)@0.00
+[615] pos Tarantulas/Desert Tarantula (5337.97,2.10,1064.48)@0.00
+[616] Desert Tarantula/HumanoidRootPart.CFrame=(5337.94,2.10,1064.49)@0.00
+[617] Desert Tarantula/HumanoidRootPart.CFrame=(5337.91,2.10,1064.51)@0.00
+[618] Desert Tarantula/HumanoidRootPart.CFrame=(5337.89,2.10,1064.53)@0.00
+[619] Desert Tarantula/HumanoidRootPart.CFrame=(5337.86,2.10,1064.54)@0.00
+[620] Desert Tarantula/HumanoidRootPart.CFrame=(5337.83,2.10,1064.56)@0.00
+[621] Desert Tarantula/HumanoidRootPart.CFrame=(5337.80,2.10,1064.58)@0.00
+[622] Desert Tarantula/HumanoidRootPart.CFrame=(5337.77,2.10,1064.59)@0.00
+[623] Desert Tarantula/HumanoidRootPart.CFrame=(5337.75,2.10,1064.61)@0.00
+[624] DamageChain.hurtPlayer Players/Gil 6.00
+[624] Desert Tarantula/HumanoidRootPart.CFrame=(5337.72,2.10,1064.63)@0.00
+[625] Desert Tarantula/HumanoidRootPart.CFrame=(5337.69,2.10,1064.64)@0.00
+[626] Desert Tarantula/HumanoidRootPart.CFrame=(5337.66,2.10,1064.66)@0.00
+[627] Desert Tarantula/HumanoidRootPart.CFrame=(5337.64,2.10,1064.68)@0.00
+[628] Desert Tarantula/HumanoidRootPart.CFrame=(5337.61,2.10,1064.69)@0.00
+[629] Desert Tarantula/HumanoidRootPart.CFrame=(5337.58,2.10,1064.71)@0.00
+[630] Desert Tarantula/HumanoidRootPart.CFrame=(5337.55,2.10,1064.73)@0.00
+[630] pos Tarantulas/Desert Tarantula (5337.55,2.10,1064.73)@0.00
+[631] Desert Tarantula/HumanoidRootPart.CFrame=(5337.52,2.10,1064.74)@0.00
+[632] Desert Tarantula/HumanoidRootPart.CFrame=(5337.50,2.10,1064.76)@0.00
+[633] Desert Tarantula/HumanoidRootPart.CFrame=(5337.47,2.10,1064.78)@0.00
+[634] Desert Tarantula/HumanoidRootPart.CFrame=(5337.44,2.10,1064.79)@0.00
+[635] Desert Tarantula/HumanoidRootPart.CFrame=(5337.41,2.10,1064.81)@0.00
+[636] Desert Tarantula/HumanoidRootPart.CFrame=(5337.38,2.10,1064.83)@0.00
+[637] Desert Tarantula/HumanoidRootPart.CFrame=(5337.36,2.10,1064.84)@0.00
+[638] Desert Tarantula/HumanoidRootPart.CFrame=(5337.33,2.10,1064.86)@0.00
+[639] Desert Tarantula/HumanoidRootPart.CFrame=(5337.30,2.10,1064.88)@0.00
+[640] Desert Tarantula/HumanoidRootPart.CFrame=(5337.27,2.10,1064.89)@0.00
+[641] Desert Tarantula/HumanoidRootPart.CFrame=(5337.25,2.10,1064.91)@0.00
+[642] Desert Tarantula/HumanoidRootPart.CFrame=(5337.22,2.10,1064.93)@0.00
+[643] Desert Tarantula/HumanoidRootPart.CFrame=(5337.19,2.10,1064.94)@0.00
+[644] Desert Tarantula/HumanoidRootPart.CFrame=(5337.16,2.10,1064.96)@0.00
+[645] Desert Tarantula/HumanoidRootPart.CFrame=(5337.14,2.10,1064.98)@0.00
+[645] pos Tarantulas/Desert Tarantula (5337.14,2.10,1064.98)@0.00
+[646] Desert Tarantula/HumanoidRootPart.CFrame=(5337.11,2.10,1064.99)@0.00
+[647] Desert Tarantula/HumanoidRootPart.CFrame=(5337.08,2.10,1065.01)@0.00
+[648] Desert Tarantula/HumanoidRootPart.CFrame=(5337.05,2.10,1065.03)@0.00
+[649] Desert Tarantula/HumanoidRootPart.CFrame=(5337.02,2.10,1065.04)@0.00
+[650] Desert Tarantula/HumanoidRootPart.CFrame=(5337.00,2.10,1065.06)@0.00
+[651] Desert Tarantula/HumanoidRootPart.CFrame=(5336.97,2.10,1065.08)@0.00
+[652] Desert Tarantula/HumanoidRootPart.CFrame=(5336.94,2.10,1065.09)@0.00
+[653] Desert Tarantula/HumanoidRootPart.CFrame=(5336.91,2.10,1065.11)@0.00
+[654] Desert Tarantula/HumanoidRootPart.CFrame=(5336.89,2.10,1065.13)@0.00
+[655] Desert Tarantula/HumanoidRootPart.CFrame=(5336.86,2.10,1065.14)@0.00
+[656] Desert Tarantula/HumanoidRootPart.CFrame=(5336.83,2.10,1065.16)@0.00
+[657] Desert Tarantula/HumanoidRootPart.CFrame=(5336.80,2.10,1065.18)@0.00
+[658] DamageChain.hurtPlayer Players/Gil 6.00
+[658] Desert Tarantula/HumanoidRootPart.CFrame=(5336.77,2.10,1065.19)@0.00
+[659] Desert Tarantula/HumanoidRootPart.CFrame=(5336.75,2.10,1065.21)@0.00
+[660] Desert Tarantula/HumanoidRootPart.CFrame=(5336.72,2.10,1065.23)@0.00
+[660] pos Tarantulas/Desert Tarantula (5336.72,2.10,1065.23)@0.00
+[661] Desert Tarantula/HumanoidRootPart.CFrame=(5336.69,2.10,1065.24)@0.00
+[662] Desert Tarantula/HumanoidRootPart.CFrame=(5336.66,2.10,1065.26)@0.00
+[663] Desert Tarantula/HumanoidRootPart.CFrame=(5336.64,2.10,1065.28)@0.00
+[664] Desert Tarantula/HumanoidRootPart.CFrame=(5336.61,2.10,1065.29)@0.00
+[665] Desert Tarantula/HumanoidRootPart.CFrame=(5336.58,2.10,1065.31)@0.00
+[666] Desert Tarantula/HumanoidRootPart.CFrame=(5336.55,2.10,1065.33)@0.00
+[667] Desert Tarantula/HumanoidRootPart.CFrame=(5336.52,2.10,1065.34)@0.00
+[668] Desert Tarantula/HumanoidRootPart.CFrame=(5336.50,2.10,1065.36)@0.00
+[669] Desert Tarantula/HumanoidRootPart.CFrame=(5336.47,2.10,1065.38)@0.00
+[670] Desert Tarantula/HumanoidRootPart.CFrame=(5336.44,2.10,1065.39)@0.00
+[671] Desert Tarantula/HumanoidRootPart.CFrame=(5336.41,2.10,1065.41)@0.00
+[672] Desert Tarantula/HumanoidRootPart.CFrame=(5336.39,2.10,1065.43)@0.00
+[673] Desert Tarantula/HumanoidRootPart.CFrame=(5336.36,2.10,1065.44)@0.00
+[674] Desert Tarantula/HumanoidRootPart.CFrame=(5336.33,2.10,1065.46)@0.00
+[675] Desert Tarantula/HumanoidRootPart.CFrame=(5336.30,2.10,1065.48)@0.00
+[675] pos Tarantulas/Desert Tarantula (5336.30,2.10,1065.48)@0.00
+[676] Desert Tarantula/HumanoidRootPart.CFrame=(5336.27,2.10,1065.49)@0.00
+[677] Desert Tarantula/HumanoidRootPart.CFrame=(5336.25,2.10,1065.51)@0.00
+[678] Desert Tarantula/HumanoidRootPart.CFrame=(5336.22,2.10,1065.53)@0.00
+[679] Desert Tarantula/HumanoidRootPart.CFrame=(5336.19,2.10,1065.54)@0.00
+[680] Desert Tarantula/HumanoidRootPart.CFrame=(5336.16,2.10,1065.56)@0.00
+[681] Desert Tarantula/HumanoidRootPart.CFrame=(5336.13,2.10,1065.58)@0.00
+[682] Desert Tarantula/HumanoidRootPart.CFrame=(5336.11,2.10,1065.59)@0.00
+[683] Desert Tarantula/HumanoidRootPart.CFrame=(5336.08,2.10,1065.61)@0.00
+[684] Desert Tarantula/HumanoidRootPart.CFrame=(5336.05,2.10,1065.63)@0.00
+[685] Desert Tarantula/HumanoidRootPart.CFrame=(5336.02,2.10,1065.64)@0.00
+[686] Desert Tarantula/HumanoidRootPart.CFrame=(5336.00,2.10,1065.66)@0.00
+[687] Desert Tarantula/HumanoidRootPart.CFrame=(5335.97,2.10,1065.68)@0.00
+[688] Desert Tarantula/HumanoidRootPart.CFrame=(5335.94,2.10,1065.69)@0.00
+[689] Desert Tarantula/HumanoidRootPart.CFrame=(5335.91,2.10,1065.71)@0.00
+[690] Desert Tarantula/HumanoidRootPart.CFrame=(5335.89,2.10,1065.73)@0.00
+[690] pos Tarantulas/Desert Tarantula (5335.89,2.10,1065.73)@0.00
+[691] Desert Tarantula/HumanoidRootPart.CFrame=(5335.86,2.10,1065.74)@0.00
+[692] DamageChain.hurtPlayer Players/Gil 6.00
+[692] Desert Tarantula/HumanoidRootPart.CFrame=(5335.83,2.10,1065.76)@0.00
+[693] Desert Tarantula/HumanoidRootPart.CFrame=(5335.80,2.10,1065.78)@0.00
+[694] Desert Tarantula/HumanoidRootPart.CFrame=(5335.77,2.10,1065.79)@0.00
+[695] Desert Tarantula/HumanoidRootPart.CFrame=(5335.75,2.10,1065.81)@0.00
+[696] Desert Tarantula/HumanoidRootPart.CFrame=(5335.72,2.10,1065.83)@0.00
+[697] Desert Tarantula/HumanoidRootPart.CFrame=(5335.69,2.10,1065.84)@0.00
+[698] Desert Tarantula/HumanoidRootPart.CFrame=(5335.66,2.10,1065.86)@0.00
+[699] Desert Tarantula/HumanoidRootPart.CFrame=(5335.64,2.10,1065.88)@0.00
+[700] Desert Tarantula/HumanoidRootPart.CFrame=(5335.61,2.10,1065.89)@0.00
+[701] Desert Tarantula/HumanoidRootPart.CFrame=(5335.58,2.10,1065.91)@0.00
+[702] Desert Tarantula/HumanoidRootPart.CFrame=(5335.55,2.10,1065.93)@0.00
+[703] StatusEffects.release Players/Gil Slow Tarantula1
+[703] Tarantulas/Desert Tarantula.@ClingBack=nil
+[703] Tarantulas/Desert Tarantula.@ClingOn=nil
+[703] Tarantulas/Desert Tarantula.@LeapAt=1011.72
+[703] Tarantulas/Desert Tarantula.@LeapFace=(0.86,0.00,-0.51)
+[703] Tarantulas/Desert Tarantula.@LeapFor=0.50
+[703] Tarantulas/Desert Tarantula.@LeapFrom=(5336.45,2.10,1065.39)
+[703] Tarantulas/Desert Tarantula.@LeapHeight=2.20
+[703] Tarantulas/Desert Tarantula.@LeapTo=(5330.88,0.00,1068.73)
+[703] Tarantulas/Desert Tarantula.@State=hop
+[703] Tarantulas/Desert Tarantula.@StateAt=1011.72
+[704] Desert Tarantula/HumanoidRootPart.CFrame=(5336.47,3.34,1065.38)@-1.03
+[705] Desert Tarantula/HumanoidRootPart.CFrame=(5336.27,3.53,1065.50)@-1.03
+[705] pos Tarantulas/Desert Tarantula (5336.27,3.53,1065.50)@-1.03
+[706] Desert Tarantula/HumanoidRootPart.CFrame=(5336.07,3.71,1065.62)@-1.03
+[707] Desert Tarantula/HumanoidRootPart.CFrame=(5335.87,3.87,1065.74)@-1.03
+[708] Desert Tarantula/HumanoidRootPart.CFrame=(5335.66,4.01,1065.86)@-1.03
+[709] Desert Tarantula/HumanoidRootPart.CFrame=(5335.46,4.13,1065.98)@-1.03
+[710] Desert Tarantula/HumanoidRootPart.CFrame=(5335.25,4.23,1066.11)@-1.03
+[711] Desert Tarantula/HumanoidRootPart.CFrame=(5335.05,4.31,1066.23)@-1.03
+[712] Desert Tarantula/HumanoidRootPart.CFrame=(5334.84,4.37,1066.35)@-1.03
+[713] Desert Tarantula/HumanoidRootPart.CFrame=(5334.63,4.40,1066.48)@-1.03
+[714] Desert Tarantula/HumanoidRootPart.CFrame=(5334.42,4.42,1066.61)@-1.03
+[715] Desert Tarantula/HumanoidRootPart.CFrame=(5334.21,4.42,1066.73)@-1.03
+[716] Desert Tarantula/HumanoidRootPart.CFrame=(5334.00,4.40,1066.86)@-1.03
+[717] Desert Tarantula/HumanoidRootPart.CFrame=(5333.79,4.36,1066.98)@-1.03
+[718] Desert Tarantula/HumanoidRootPart.CFrame=(5333.58,4.30,1067.11)@-1.03
+[719] Desert Tarantula/HumanoidRootPart.CFrame=(5333.37,4.21,1067.23)@-1.03
+[720] Desert Tarantula/HumanoidRootPart.CFrame=(5333.17,4.11,1067.36)@-1.03
+[720] Tarantulas/Desert Tarantula.@Health=870.00
+[720] pos Tarantulas/Desert Tarantula (5333.17,4.11,1067.36)@-1.03
+[720] test hits Desert Tarantula for 30
+[721] Desert Tarantula/HumanoidRootPart.CFrame=(5332.96,3.99,1067.48)@-1.03
+[722] Desert Tarantula/HumanoidRootPart.CFrame=(5332.76,3.85,1067.60)@-1.03
+[723] Desert Tarantula/HumanoidRootPart.CFrame=(5332.56,3.69,1067.72)@-1.03
+[724] Desert Tarantula/HumanoidRootPart.CFrame=(5332.36,3.50,1067.84)@-1.03
+[725] Desert Tarantula/HumanoidRootPart.CFrame=(5332.16,3.30,1067.96)@-1.03
+[726] Desert Tarantula/HumanoidRootPart.CFrame=(5331.96,3.08,1068.08)@-1.03
+[727] Desert Tarantula/HumanoidRootPart.CFrame=(5331.77,2.84,1068.20)@-1.03
+[728] Desert Tarantula/HumanoidRootPart.CFrame=(5331.57,2.59,1068.32)@-1.03
+[729] Desert Tarantula/HumanoidRootPart.CFrame=(5331.38,2.31,1068.43)@-1.03
+[730] Desert Tarantula/HumanoidRootPart.CFrame=(5331.18,2.01,1068.55)@-1.03
+[731] Desert Tarantula/HumanoidRootPart.CFrame=(5330.99,1.69,1068.66)@-1.03
+[732] Desert Tarantula/HumanoidRootPart.CFrame=(5330.80,1.36,1068.78)@-1.03
+[733] Desert Tarantula/HumanoidRootPart.CFrame=(5330.60,1.00,1068.90)@-1.03
+[734] Desert Tarantula/HumanoidRootPart.Anchored=false
+[734] Desert Tarantula/HumanoidRootPart.CFrame=(5330.88,1.05,1068.73)@-1.03
+[734] Desert Tarantula/HumanoidRootPart.CanCollide=true
+[734] moveTo Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)
+[735] pos Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)@-1.03
+[750] pos Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)@-1.03
+[752] Tarantulas/Desert Tarantula.@LeapAt=nil
+[752] Tarantulas/Desert Tarantula.@LeapFace=nil
+[752] Tarantulas/Desert Tarantula.@LeapFor=nil
+[752] Tarantulas/Desert Tarantula.@LeapFrom=nil
+[752] Tarantulas/Desert Tarantula.@LeapHeight=nil
+[752] Tarantulas/Desert Tarantula.@LeapTo=nil
+[752] Tarantulas/Desert Tarantula.@State=roam
+[752] Tarantulas/Desert Tarantula.@StateAt=1012.53
+[753] HumanoidRootPart/Turn.Enabled=true
+[765] pos Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)@-1.03
+[775] Tarantulas/Desert Tarantula.@State=bite
+[775] Tarantulas/Desert Tarantula.@StateAt=1012.92
+[780] pos Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)@-1.03
+[795] pos Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)@-1.03
+[810] Tarantulas/Desert Tarantula.@Health=840.00
+[810] pos Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)@-1.03
+[810] test hits Desert Tarantula for 30
+[814] DamageChain.hurtPlayer Players/Gil 14.00
+[825] pos Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)@-1.03
+[840] pos Tarantulas/Desert Tarantula (5330.88,1.05,1068.73)@-1.03
+[845] Tarantulas/Desert Tarantula.@State=roam
+[845] Tarantulas/Desert Tarantula.@StateAt=1014.08
+[847] moveTo Tarantulas/Desert Tarantula (5330.46,3.00,1068.98)
+[855] moveTo Tarantulas/Desert Tarantula (5330.24,3.00,1069.12)
+[855] pos Tarantulas/Desert Tarantula (5330.46,1.05,1068.98)@-1.03
+[863] moveTo Tarantulas/Desert Tarantula (5330.02,3.00,1069.25)
+[870] pos Tarantulas/Desert Tarantula (5330.02,1.05,1069.25)@-1.03
+[871] moveTo Tarantulas/Desert Tarantula (5329.79,3.00,1069.38)
+[879] moveTo Tarantulas/Desert Tarantula (5329.57,3.00,1069.52)
+[885] pos Tarantulas/Desert Tarantula (5329.57,1.05,1069.52)@-1.03
+[887] moveTo Tarantulas/Desert Tarantula (5329.35,3.00,1069.65)
+[895] moveTo Tarantulas/Desert Tarantula (5329.13,3.00,1069.78)
+[900] Tarantulas/Desert Tarantula.@Health=810.00
+[900] pos Tarantulas/Desert Tarantula (5329.13,1.05,1069.78)@-1.03
+[900] test hits Desert Tarantula for 30
+[903] moveTo Tarantulas/Desert Tarantula (5329.13,1.05,1069.78)
+[911] Tarantulas/Desert Tarantula.@State=bite
+[911] Tarantulas/Desert Tarantula.@StateAt=1015.18
+[915] pos Tarantulas/Desert Tarantula (5329.13,1.05,1069.78)@-1.03
+[930] pos Tarantulas/Desert Tarantula (5329.13,1.05,1069.78)@-1.03
+[945] pos Tarantulas/Desert Tarantula (5329.13,1.05,1069.78)@-1.03
+[960] pos Tarantulas/Desert Tarantula (5329.13,1.05,1069.78)@-1.03
+[975] pos Tarantulas/Desert Tarantula (5329.13,1.05,1069.78)@-1.03
+[981] Tarantulas/Desert Tarantula.@State=roam
+[981] Tarantulas/Desert Tarantula.@StateAt=1016.35
+[983] moveTo Tarantulas/Desert Tarantula (5329.22,3.00,1071.58)
+[990] Tarantulas/Desert Tarantula.@Health=780.00
+[990] pos Tarantulas/Desert Tarantula (5329.22,1.05,1071.58)@-0.50
+[990] test hits Desert Tarantula for 30
+[991] moveTo Tarantulas/Desert Tarantula (5329.19,3.00,1071.34)
+[999] moveTo Tarantulas/Desert Tarantula (5329.15,3.00,1071.09)
+[1005] pos Tarantulas/Desert Tarantula (5329.15,1.05,1071.09)@0.22
+[1007] moveTo Tarantulas/Desert Tarantula (5329.08,3.00,1070.83)
+[1015] moveTo Tarantulas/Desert Tarantula (5329.00,3.00,1070.57)
+[1020] Gil.@DashStart=1017.00
+[1020] pos Tarantulas/Desert Tarantula (5329.00,1.05,1070.57)@0.32
+[1023] moveTo Tarantulas/Desert Tarantula (5328.91,3.00,1070.30)
+[1031] moveTo Tarantulas/Desert Tarantula (5328.80,3.00,1070.04)
+[1035] pos Tarantulas/Desert Tarantula (5328.80,1.05,1070.04)@0.40
+[1039] moveTo Tarantulas/Desert Tarantula (5328.80,1.05,1070.04)
+[1050] pos Tarantulas/Desert Tarantula (5328.80,1.05,1070.04)@0.47
+[1055] moveTo Tarantulas/Desert Tarantula (5328.38,3.00,1069.25)
+[1063] moveTo Tarantulas/Desert Tarantula (5328.23,3.00,1068.99)
+[1065] pos Tarantulas/Desert Tarantula (5328.23,1.05,1068.99)@0.52
+[1071] Tarantulas/Desert Tarantula.@State=bite
+[1071] Tarantulas/Desert Tarantula.@StateAt=1017.85
+[1071] moveTo Tarantulas/Desert Tarantula (5328.23,1.05,1068.99)
+[1080] Tarantulas/Desert Tarantula.@Health=750.00
+[1080] pos Tarantulas/Desert Tarantula (5328.23,1.05,1068.99)@0.57
+[1080] test hits Desert Tarantula for 30
+[1095] pos Tarantulas/Desert Tarantula (5328.23,1.05,1068.99)@0.60
+[1110] DamageChain.hurtPlayer Players/Gil 14.00
+[1110] pos Tarantulas/Desert Tarantula (5328.23,1.05,1068.99)@0.60
+[1125] pos Tarantulas/Desert Tarantula (5328.23,1.05,1068.99)@0.60
+[1140] pos Tarantulas/Desert Tarantula (5328.23,1.05,1068.99)@0.60
+[1141] Tarantulas/Desert Tarantula.@State=roam
+[1141] Tarantulas/Desert Tarantula.@StateAt=1019.02
+[1143] moveTo Tarantulas/Desert Tarantula (5326.34,3.00,1066.55)
+[1151] moveTo Tarantulas/Desert Tarantula (5326.14,3.00,1066.31)
+[1155] pos Tarantulas/Desert Tarantula (5326.14,1.05,1066.31)@0.68
+[1159] moveTo Tarantulas/Desert Tarantula (5325.95,3.00,1066.07)
+[1167] moveTo Tarantulas/Desert Tarantula (5325.75,3.00,1065.83)
+[1170] Tarantulas/Desert Tarantula.@Health=720.00
+[1170] pos Tarantulas/Desert Tarantula (5325.75,1.05,1065.83)@0.70
+[1170] test hits Desert Tarantula for 30
+[1175] moveTo Tarantulas/Desert Tarantula (5325.54,3.00,1065.59)
+[1183] moveTo Tarantulas/Desert Tarantula (5325.34,3.00,1065.35)
+[1185] pos Tarantulas/Desert Tarantula (5325.34,1.05,1065.35)@0.71
+[1191] moveTo Tarantulas/Desert Tarantula (5325.13,3.00,1065.11)
+[1199] moveTo Tarantulas/Desert Tarantula (5325.13,1.05,1065.11)
+[1200] Tarantulas/Desert Tarantula.@StateAt=1020.00
+[1200] Tarantulas/Desert Tarantula.@Stunned=true
+[1200] pos Tarantulas/Desert Tarantula (5325.13,1.05,1065.11)@0.72
+[1215] pos Tarantulas/Desert Tarantula (5325.13,1.05,1065.11)@0.72
+[1230] pos Tarantulas/Desert Tarantula (5325.13,1.05,1065.11)@0.72
+[1245] pos Tarantulas/Desert Tarantula (5325.13,1.05,1065.11)@0.72
+[1260] Tarantulas/Desert Tarantula.@Health=690.00
+[1260] Tarantulas/Desert Tarantula.@Stunned=nil
+[1260] moveTo Tarantulas/Desert Tarantula (5323.29,3.00,1063.13)
+[1260] pos Tarantulas/Desert Tarantula (5325.13,1.05,1065.11)@0.72
+[1260] test hits Desert Tarantula for 30
+[1268] Tarantulas/Desert Tarantula.@State=bite
+[1268] Tarantulas/Desert Tarantula.@StateAt=1021.13
+[1268] moveTo Tarantulas/Desert Tarantula (5323.40,1.05,1063.26)
+[1275] pos Tarantulas/Desert Tarantula (5323.40,1.05,1063.26)@0.76
+[1290] pos Tarantulas/Desert Tarantula (5323.40,1.05,1063.26)@0.76
+[1305] pos Tarantulas/Desert Tarantula (5323.40,1.05,1063.26)@0.76
+[1307] DamageChain.hurtPlayer Players/Gil 14.00
+[1320] pos Tarantulas/Desert Tarantula (5323.40,1.05,1063.26)@0.76
+[1335] pos Tarantulas/Desert Tarantula (5323.40,1.05,1063.26)@0.76
+[1338] Tarantulas/Desert Tarantula.@State=roam
+[1338] Tarantulas/Desert Tarantula.@StateAt=1022.30
+[1340] moveTo Tarantulas/Desert Tarantula (5322.19,3.00,1061.50)
+[1348] moveTo Tarantulas/Desert Tarantula (5322.24,3.00,1061.60)
+[1350] Tarantulas/Desert Tarantula.@Health=660.00
+[1350] pos Tarantulas/Desert Tarantula (5322.24,1.05,1061.60)@0.46
+[1350] test hits Desert Tarantula for 30
+[1356] moveTo Tarantulas/Desert Tarantula (5322.26,3.00,1061.65)
+[1364] moveTo Tarantulas/Desert Tarantula (5322.26,3.00,1061.67)
+[1365] pos Tarantulas/Desert Tarantula (5322.26,1.05,1061.65)@0.21
+[1372] moveTo Tarantulas/Desert Tarantula (5322.26,1.05,1061.65)
+[1380] pos Tarantulas/Desert Tarantula (5322.26,1.05,1061.65)@-0.03
+[1395] pos Tarantulas/Desert Tarantula (5322.26,1.05,1061.65)@-0.24
+[1396] Tarantulas/Desert Tarantula.@State=bite
+[1396] Tarantulas/Desert Tarantula.@StateAt=1023.27
+[1410] pos Tarantulas/Desert Tarantula (5322.26,1.05,1061.65)@-0.41
+[1425] pos Tarantulas/Desert Tarantula (5322.26,1.05,1061.65)@-0.49
+[1435] DamageChain.hurtPlayer Players/Gil 14.00
+[1440] Gil.@DashStart=1024.00
+[1440] Tarantulas/Desert Tarantula.@Health=630.00
+[1440] pos Tarantulas/Desert Tarantula (5322.26,1.05,1061.65)@-0.49
+[1440] test hits Desert Tarantula for 30
+[1455] pos Tarantulas/Desert Tarantula (5322.26,1.05,1061.65)@-0.49
+[1466] Tarantulas/Desert Tarantula.@State=roam
+[1466] Tarantulas/Desert Tarantula.@StateAt=1024.43
+[1468] moveTo Tarantulas/Desert Tarantula (5324.28,3.00,1059.72)
+[1470] pos Tarantulas/Desert Tarantula (5322.71,1.05,1061.22)@-0.69
+[1476] moveTo Tarantulas/Desert Tarantula (5324.53,3.00,1059.52)
+[1484] moveTo Tarantulas/Desert Tarantula (5324.80,3.00,1059.31)
+[1485] pos Tarantulas/Desert Tarantula (5324.78,1.05,1059.32)@-0.91
+[1492] moveTo Tarantulas/Desert Tarantula (5325.07,3.00,1059.12)
+[1500] moveTo Tarantulas/Desert Tarantula (5325.37,3.00,1058.93)
+[1500] pos Tarantulas/Desert Tarantula (5325.04,1.05,1059.14)@-1.00
+[1508] moveTo Tarantulas/Desert Tarantula (5325.37,1.05,1058.93)
+[1515] pos Tarantulas/Desert Tarantula (5325.37,1.05,1058.93)@-1.06
+[1524] moveTo Tarantulas/Desert Tarantula (5326.30,3.00,1058.45)
+[1530] Tarantulas/Desert Tarantula.@Health=600.00
+[1530] pos Tarantulas/Desert Tarantula (5326.30,1.05,1058.45)@-1.11
+[1530] test hits Desert Tarantula for 30
+[1532] moveTo Tarantulas/Desert Tarantula (5329.71,0.00,1065.43)
+[1545] pos Tarantulas/Desert Tarantula (5328.11,1.05,1062.15)@-1.98
+[1556] Desert Tarantula/HumanoidRootPart.Anchored=true
+[1556] Desert Tarantula/HumanoidRootPart.CFrame=(5329.64,1.05,1065.28)@-2.69
+[1556] Desert Tarantula/HumanoidRootPart.CanCollide=false
+[1556] HumanoidRootPart/Turn.Enabled=false
+[1556] Tarantulas/Desert Tarantula.@Burrow=(5329.71,0.00,1065.43)
+[1556] Tarantulas/Desert Tarantula.@DiveFrom=(5329.64,0.00,1065.28)@-2.69
+[1556] Tarantulas/Desert Tarantula.@State=dive
+[1556] Tarantulas/Desert Tarantula.@StateAt=1025.93
+[1556] moveTo Tarantulas/Desert Tarantula (5329.64,1.05,1065.28)
+[1560] pos Tarantulas/Desert Tarantula (5329.64,1.05,1065.28)@-2.69
+[1575] pos Tarantulas/Desert Tarantula (5329.64,1.05,1065.28)@-2.69
+[1590] pos Tarantulas/Desert Tarantula (5329.64,1.05,1065.28)@-2.69
+[1605] Desert Tarantula/HumanoidRootPart.CFrame=(5329.48,-0.51,1066.22)@-0.28
+[1605] Hitboxes/Body#2.CanQuery=false
+[1605] Hitboxes/Body.CanQuery=false
+[1605] Hitboxes/Head.CanQuery=false
+[1605] Tarantulas/Desert Tarantula.@Facing=(0.28,0.00,-0.96)
+[1605] Tarantulas/Desert Tarantula.@State=lurk
+[1605] Tarantulas/Desert Tarantula.@StateAt=1026.75
+[1605] pos Tarantulas/Desert Tarantula (5329.48,-0.51,1066.22)@-0.28
+[1620] pos Tarantulas/Desert Tarantula (5329.48,-0.51,1066.22)@-0.28
+[1620] test misses Desert Tarantula: not targetable
+[1635] pos Tarantulas/Desert Tarantula (5329.48,-0.51,1066.22)@-0.28
+[1644] Tarantulas/Desert Tarantula.@Facing=(0.42,0.00,-0.91)
+[1650] pos Tarantulas/Desert Tarantula (5329.48,-0.51,1066.22)@-0.28
+[1665] pos Tarantulas/Desert Tarantula (5329.48,-0.51,1066.22)@-0.28
+[1668] Tarantulas/Desert Tarantula.@Facing=(0.48,0.00,-0.87)
+[1668] Tarantulas/Desert Tarantula.@State=burst
+[1668] Tarantulas/Desert Tarantula.@StateAt=1027.80
+[1680] pos Tarantulas/Desert Tarantula (5329.48,-0.51,1066.22)@-0.28
+[1685] Tarantulas/Desert Tarantula.@Facing=(0.60,0.00,-0.80)
+[1692] Tarantulas/Desert Tarantula.@Facing=(0.70,0.00,-0.72)
+[1695] pos Tarantulas/Desert Tarantula (5329.48,-0.51,1066.22)@-0.28
+[1701] Tarantulas/Desert Tarantula.@Facing=(0.78,0.00,-0.62)
+[1705] Hitboxes/Body#2.CanQuery=true
+[1705] Hitboxes/Body.CanQuery=true
+[1705] Hitboxes/Head.CanQuery=true
+[1705] Tarantulas/Desert Tarantula.@LeapAt=1028.42
+[1705] Tarantulas/Desert Tarantula.@LeapFor=0.62
+[1705] Tarantulas/Desert Tarantula.@LeapFrom=(5329.71,-0.68,1065.43)
+[1705] Tarantulas/Desert Tarantula.@LeapHeight=2.92
+[1705] Tarantulas/Desert Tarantula.@LeapTo=(5351.13,0.00,1055.38)
+[1706] Desert Tarantula/HumanoidRootPart.CFrame=(5330.03,0.66,1065.28)@-1.13
+[1707] Desert Tarantula/HumanoidRootPart.CFrame=(5330.61,0.97,1065.01)@-1.13
+[1708] Desert Tarantula/HumanoidRootPart.CFrame=(5331.20,1.26,1064.73)@-1.13
+[1709] Desert Tarantula/HumanoidRootPart.CFrame=(5331.78,1.53,1064.46)@-1.13
+[1710] Desert Tarantula/HumanoidRootPart.CFrame=(5332.37,1.79,1064.18)@-1.13
+[1710] Tarantulas/Desert Tarantula.@Health=570.00
+[1710] pos Tarantulas/Desert Tarantula (5332.37,1.79,1064.18)@-1.13
+[1710] test hits Desert Tarantula for 30
+[1711] Desert Tarantula/HumanoidRootPart.CFrame=(5332.96,2.04,1063.91)@-1.13
+[1712] Desert Tarantula/HumanoidRootPart.CFrame=(5333.54,2.26,1063.63)@-1.13
+[1713] Desert Tarantula/HumanoidRootPart.CFrame=(5334.13,2.47,1063.36)@-1.13
+[1714] Desert Tarantula/HumanoidRootPart.CFrame=(5334.72,2.66,1063.08)@-1.13
+[1715] Desert Tarantula/HumanoidRootPart.CFrame=(5335.30,2.83,1062.81)@-1.13
+[1716] Desert Tarantula/HumanoidRootPart.CFrame=(5335.89,2.99,1062.53)@-1.13
+[1717] Desert Tarantula/HumanoidRootPart.CFrame=(5336.48,3.13,1062.25)@-1.13
+[1718] Desert Tarantula/HumanoidRootPart.CFrame=(5337.07,3.25,1061.98)@-1.13
+[1719] Desert Tarantula/HumanoidRootPart.CFrame=(5337.65,3.36,1061.70)@-1.13
+[1720] Desert Tarantula/HumanoidRootPart.CFrame=(5338.24,3.45,1061.43)@-1.13
+[1721] Desert Tarantula/HumanoidRootPart.CFrame=(5338.83,3.52,1061.15)@-1.13
+[1722] Desert Tarantula/HumanoidRootPart.CFrame=(5339.42,3.58,1060.87)@-1.13
+[1723] Desert Tarantula/HumanoidRootPart.CFrame=(5340.01,3.62,1060.60)@-1.13
+[1724] Desert Tarantula/HumanoidRootPart.CFrame=(5340.60,3.64,1060.32)@-1.13
+[1725] Desert Tarantula/HumanoidRootPart.CFrame=(5341.18,3.64,1060.05)@-1.13
+[1725] pos Tarantulas/Desert Tarantula (5341.18,3.64,1060.05)@-1.13
+[1726] Desert Tarantula/HumanoidRootPart.CFrame=(5341.77,3.63,1059.77)@-1.13
+[1727] Desert Tarantula/HumanoidRootPart.CFrame=(5342.36,3.60,1059.49)@-1.13
+[1728] Desert Tarantula/HumanoidRootPart.CFrame=(5342.95,3.55,1059.22)@-1.13
+[1729] Desert Tarantula/HumanoidRootPart.CFrame=(5343.54,3.49,1058.94)@-1.13
+[1730] Desert Tarantula/HumanoidRootPart.CFrame=(5344.13,3.41,1058.66)@-1.13
+[1731] Desert Tarantula/HumanoidRootPart.CFrame=(5344.71,3.31,1058.39)@-1.13
+[1732] Desert Tarantula/HumanoidRootPart.CFrame=(5345.30,3.20,1058.11)@-1.13
+[1733] Desert Tarantula/HumanoidRootPart.CFrame=(5345.89,3.06,1057.84)@-1.13
+[1734] Desert Tarantula/HumanoidRootPart.CFrame=(5346.48,2.92,1057.56)@-1.13
+[1735] DamageChain.hurtPlayer Players/Gil 16.00
+[1735] Desert Tarantula/HumanoidRootPart.CFrame=(5347.06,2.75,1057.29)@-1.13
+[1735] StatusEffects.hold Players/Gil Slow Tarantula1 0.35
+[1735] Tarantulas/Desert Tarantula.@ClingBack=true
+[1735] Tarantulas/Desert Tarantula.@ClingOn=1.00
+[1735] Tarantulas/Desert Tarantula.@LeapAt=nil
+[1735] Tarantulas/Desert Tarantula.@LeapFor=nil
+[1735] Tarantulas/Desert Tarantula.@LeapFrom=nil
+[1735] Tarantulas/Desert Tarantula.@LeapHeight=nil
+[1735] Tarantulas/Desert Tarantula.@LeapTo=nil
+[1735] Tarantulas/Desert Tarantula.@State=cling
+[1735] Tarantulas/Desert Tarantula.@StateAt=1028.92
+[1736] Desert Tarantula/HumanoidRootPart.CFrame=(5350.35,2.10,1056.55)@0.00
+[1737] Desert Tarantula/HumanoidRootPart.CFrame=(5350.64,2.10,1056.58)@0.00
+[1738] Desert Tarantula/HumanoidRootPart.CFrame=(5350.92,2.10,1056.60)@0.00
+[1739] Desert Tarantula/HumanoidRootPart.CFrame=(5351.21,2.10,1056.62)@0.00
+[1740] Desert Tarantula/HumanoidRootPart.CFrame=(5351.50,2.10,1056.64)@0.00
+[1740] pos Tarantulas/Desert Tarantula (5351.50,2.10,1056.64)@0.00
+[1741] Desert Tarantula/HumanoidRootPart.CFrame=(5351.79,2.10,1056.67)@0.00
+[1742] Desert Tarantula/HumanoidRootPart.CFrame=(5352.08,2.10,1056.69)@0.00
+[1743] Desert Tarantula/HumanoidRootPart.CFrame=(5352.37,2.10,1056.71)@0.00
+[1744] Desert Tarantula/HumanoidRootPart.CFrame=(5352.66,2.10,1056.73)@0.00
+[1745] Desert Tarantula/HumanoidRootPart.CFrame=(5352.95,2.10,1056.75)@0.00
+[1746] Desert Tarantula/HumanoidRootPart.CFrame=(5353.24,2.10,1056.78)@0.00
+[1747] Desert Tarantula/HumanoidRootPart.CFrame=(5353.52,2.10,1056.80)@0.00
+[1748] Desert Tarantula/HumanoidRootPart.CFrame=(5353.81,2.10,1056.82)@0.00
+[1749] Desert Tarantula/HumanoidRootPart.CFrame=(5354.10,2.10,1056.84)@0.00
+[1750] Desert Tarantula/HumanoidRootPart.CFrame=(5354.39,2.10,1056.87)@0.00
+[1751] Desert Tarantula/HumanoidRootPart.CFrame=(5354.68,2.10,1056.89)@0.00
+[1752] Desert Tarantula/HumanoidRootPart.CFrame=(5354.97,2.10,1056.91)@0.00
+[1753] Desert Tarantula/HumanoidRootPart.CFrame=(5355.26,2.10,1056.93)@0.00
+[1754] Desert Tarantula/HumanoidRootPart.CFrame=(5355.55,2.10,1056.95)@0.00
+[1755] Desert Tarantula/HumanoidRootPart.CFrame=(5355.84,2.10,1056.98)@0.00
+[1755] pos Tarantulas/Desert Tarantula (5355.84,2.10,1056.98)@0.00
+[1756] Desert Tarantula/HumanoidRootPart.CFrame=(5356.12,2.10,1057.00)@0.00
+[1757] Desert Tarantula/HumanoidRootPart.CFrame=(5356.41,2.10,1057.02)@0.00
+[1758] Desert Tarantula/HumanoidRootPart.CFrame=(5356.70,2.10,1057.04)@0.00
+[1759] Desert Tarantula/HumanoidRootPart.CFrame=(5356.99,2.10,1057.07)@0.00
+[1760] Desert Tarantula/HumanoidRootPart.CFrame=(5357.28,2.10,1057.09)@0.00
+[1761] Desert Tarantula/HumanoidRootPart.CFrame=(5357.57,2.10,1057.11)@0.00
+[1762] Desert Tarantula/HumanoidRootPart.CFrame=(5357.86,2.10,1057.13)@0.00
+[1763] Desert Tarantula/HumanoidRootPart.CFrame=(5358.15,2.10,1057.15)@0.00
+[1764] Desert Tarantula/HumanoidRootPart.CFrame=(5358.44,2.10,1057.18)@0.00
+[1765] Desert Tarantula/HumanoidRootPart.CFrame=(5358.72,2.10,1057.20)@0.00
+[1766] Desert Tarantula/HumanoidRootPart.CFrame=(5359.01,2.10,1057.22)@0.00
+[1767] Desert Tarantula/HumanoidRootPart.CFrame=(5359.30,2.10,1057.24)@0.00
+[1768] Desert Tarantula/HumanoidRootPart.CFrame=(5359.59,2.10,1057.27)@0.00
+[1769] DamageChain.hurtPlayer Players/Gil 6.00
+[1769] Desert Tarantula/HumanoidRootPart.CFrame=(5359.88,2.10,1057.29)@0.00
+[1770] Desert Tarantula/HumanoidRootPart.CFrame=(5360.17,2.10,1057.31)@0.00
+[1770] pos Tarantulas/Desert Tarantula (5360.17,2.10,1057.31)@0.00
+[1771] Desert Tarantula/HumanoidRootPart.CFrame=(5360.46,2.10,1057.33)@0.00
+[1772] Desert Tarantula/HumanoidRootPart.CFrame=(5360.75,2.10,1057.35)@0.00
+[1773] Desert Tarantula/HumanoidRootPart.CFrame=(5361.04,2.10,1057.38)@0.00
+[1774] Desert Tarantula/HumanoidRootPart.CFrame=(5361.32,2.10,1057.40)@0.00
+[1775] Desert Tarantula/HumanoidRootPart.CFrame=(5361.61,2.10,1057.42)@0.00
+[1776] Desert Tarantula/HumanoidRootPart.CFrame=(5361.90,2.10,1057.44)@0.00
+[1777] Desert Tarantula/HumanoidRootPart.CFrame=(5362.19,2.10,1057.47)@0.00
+[1778] Desert Tarantula/HumanoidRootPart.CFrame=(5362.48,2.10,1057.49)@0.00
+[1779] Desert Tarantula/HumanoidRootPart.CFrame=(5362.77,2.10,1057.51)@0.00
+[1780] Desert Tarantula/HumanoidRootPart.CFrame=(5363.06,2.10,1057.53)@0.00
+[1781] Desert Tarantula/HumanoidRootPart.CFrame=(5363.35,2.10,1057.55)@0.00
+[1782] Desert Tarantula/HumanoidRootPart.CFrame=(5363.64,2.10,1057.58)@0.00
+[1783] Desert Tarantula/HumanoidRootPart.CFrame=(5363.92,2.10,1057.60)@0.00
+[1784] Desert Tarantula/HumanoidRootPart.CFrame=(5364.21,2.10,1057.62)@0.00
+[1785] Desert Tarantula/HumanoidRootPart.CFrame=(5364.50,2.10,1057.64)@0.00
+[1785] pos Tarantulas/Desert Tarantula (5364.50,2.10,1057.64)@0.00
+[1786] Desert Tarantula/HumanoidRootPart.CFrame=(5364.79,2.10,1057.67)@0.00
+[1787] Desert Tarantula/HumanoidRootPart.CFrame=(5365.08,2.10,1057.69)@0.00
+[1788] Desert Tarantula/HumanoidRootPart.CFrame=(5365.37,2.10,1057.71)@0.00
+[1789] Desert Tarantula/HumanoidRootPart.CFrame=(5365.66,2.10,1057.73)@0.00
+[1790] Desert Tarantula/HumanoidRootPart.CFrame=(5365.95,2.10,1057.75)@0.00
+[1791] Desert Tarantula/HumanoidRootPart.CFrame=(5366.24,2.10,1057.78)@0.00
+[1792] Desert Tarantula/HumanoidRootPart.CFrame=(5366.52,2.10,1057.80)@0.00
+[1793] Desert Tarantula/HumanoidRootPart.CFrame=(5366.81,2.10,1057.82)@0.00
+[1794] Desert Tarantula/HumanoidRootPart.CFrame=(5367.10,2.10,1057.84)@0.00
+[1795] Desert Tarantula/HumanoidRootPart.CFrame=(5367.39,2.10,1057.87)@0.00
+[1796] Desert Tarantula/HumanoidRootPart.CFrame=(5367.68,2.10,1057.89)@0.00
+[1797] Desert Tarantula/HumanoidRootPart.CFrame=(5367.97,2.10,1057.91)@0.00
+[1798] Desert Tarantula/HumanoidRootPart.CFrame=(5368.26,2.10,1057.93)@0.00
+[1799] Desert Tarantula/HumanoidRootPart.CFrame=(5368.55,2.10,1057.95)@0.00
+[1800] Desert Tarantula/HumanoidRootPart.CFrame=(5368.84,2.10,1057.98)@0.00
+[1800] Tarantulas/Desert Tarantula.@Health=540.00
+[1800] pos Tarantulas/Desert Tarantula (5368.84,2.10,1057.98)@0.00
+[1800] test hits Desert Tarantula for 30
+[1801] Desert Tarantula/HumanoidRootPart.CFrame=(5369.12,2.10,1058.00)@0.00
+[1802] Desert Tarantula/HumanoidRootPart.CFrame=(5369.41,2.10,1058.02)@0.00
+[1803] DamageChain.hurtPlayer Players/Gil 6.00
+[1803] Desert Tarantula/HumanoidRootPart.CFrame=(5369.70,2.10,1058.04)@0.00
+[1804] Desert Tarantula/HumanoidRootPart.CFrame=(5369.99,2.10,1058.07)@0.00
+[1805] Desert Tarantula/HumanoidRootPart.CFrame=(5370.28,2.10,1058.09)@0.00
+[1806] Desert Tarantula/HumanoidRootPart.CFrame=(5370.57,2.10,1058.11)@0.00
+[1807] Desert Tarantula/HumanoidRootPart.CFrame=(5370.86,2.10,1058.13)@0.00
+[1808] Desert Tarantula/HumanoidRootPart.CFrame=(5371.15,2.10,1058.15)@0.00
+[1809] Desert Tarantula/HumanoidRootPart.CFrame=(5371.44,2.10,1058.18)@0.00
+[1810] Desert Tarantula/HumanoidRootPart.CFrame=(5371.72,2.10,1058.20)@0.00
+[1811] Desert Tarantula/HumanoidRootPart.CFrame=(5372.01,2.10,1058.22)@0.00
+[1812] Desert Tarantula/HumanoidRootPart.CFrame=(5372.30,2.10,1058.24)@0.00
+[1813] Desert Tarantula/HumanoidRootPart.CFrame=(5372.59,2.10,1058.27)@0.00
+[1814] Desert Tarantula/HumanoidRootPart.CFrame=(5372.88,2.10,1058.29)@0.00
+[1815] Desert Tarantula/HumanoidRootPart.CFrame=(5373.17,2.10,1058.31)@0.00
+[1815] pos Tarantulas/Desert Tarantula (5373.17,2.10,1058.31)@0.00
+[1816] Desert Tarantula/HumanoidRootPart.CFrame=(5373.46,2.10,1058.33)@0.00
+[1817] Desert Tarantula/HumanoidRootPart.CFrame=(5373.75,2.10,1058.35)@0.00
+[1818] Desert Tarantula/HumanoidRootPart.CFrame=(5374.04,2.10,1058.38)@0.00
+[1819] Desert Tarantula/HumanoidRootPart.CFrame=(5374.32,2.10,1058.40)@0.00
+[1820] Desert Tarantula/HumanoidRootPart.CFrame=(5374.61,2.10,1058.42)@0.00
+[1821] Desert Tarantula/HumanoidRootPart.CFrame=(5374.90,2.10,1058.44)@0.00
+[1822] Desert Tarantula/HumanoidRootPart.CFrame=(5375.19,2.10,1058.47)@0.00
+[1823] Desert Tarantula/HumanoidRootPart.CFrame=(5375.48,2.10,1058.49)@0.00
+[1824] Desert Tarantula/HumanoidRootPart.CFrame=(5375.77,2.10,1058.51)@0.00
+[1825] Desert Tarantula/HumanoidRootPart.CFrame=(5376.06,2.10,1058.53)@0.00
+[1826] Desert Tarantula/HumanoidRootPart.CFrame=(5376.35,2.10,1058.55)@0.00
+[1827] Desert Tarantula/HumanoidRootPart.CFrame=(5376.64,2.10,1058.58)@0.00
+[1828] Desert Tarantula/HumanoidRootPart.CFrame=(5376.92,2.10,1058.60)@0.00
+[1829] Desert Tarantula/HumanoidRootPart.CFrame=(5377.21,2.10,1058.62)@0.00
+[1830] Desert Tarantula/HumanoidRootPart.CFrame=(5377.50,2.10,1058.64)@0.00
+[1830] pos Tarantulas/Desert Tarantula (5377.50,2.10,1058.64)@0.00
+[1831] Desert Tarantula/HumanoidRootPart.CFrame=(5377.79,2.10,1058.67)@0.00
+[1832] Desert Tarantula/HumanoidRootPart.CFrame=(5378.08,2.10,1058.69)@0.00
+[1833] Desert Tarantula/HumanoidRootPart.CFrame=(5378.37,2.10,1058.71)@0.00
+[1834] Desert Tarantula/HumanoidRootPart.CFrame=(5378.66,2.10,1058.73)@0.00
+[1835] Desert Tarantula/HumanoidRootPart.CFrame=(5378.95,2.10,1058.75)@0.00
+[1836] Desert Tarantula/HumanoidRootPart.CFrame=(5379.24,2.10,1058.78)@0.00
+[1837] DamageChain.hurtPlayer Players/Gil 6.00
+[1837] Desert Tarantula/HumanoidRootPart.CFrame=(5379.52,2.10,1058.80)@0.00
+[1838] Desert Tarantula/HumanoidRootPart.CFrame=(5379.81,2.10,1058.82)@0.00
+[1839] Desert Tarantula/HumanoidRootPart.CFrame=(5380.10,2.10,1058.84)@0.00
+[1840] Desert Tarantula/HumanoidRootPart.CFrame=(5380.39,2.10,1058.87)@0.00
+[1841] Desert Tarantula/HumanoidRootPart.CFrame=(5380.68,2.10,1058.89)@0.00
+[1842] Desert Tarantula/HumanoidRootPart.CFrame=(5380.97,2.10,1058.91)@0.00
+[1843] Desert Tarantula/HumanoidRootPart.CFrame=(5381.26,2.10,1058.93)@0.00
+[1844] Desert Tarantula/HumanoidRootPart.CFrame=(5381.55,2.10,1058.95)@0.00
+[1845] Desert Tarantula/HumanoidRootPart.CFrame=(5381.84,2.10,1058.98)@0.00
+[1845] pos Tarantulas/Desert Tarantula (5381.84,2.10,1058.98)@0.00
+[1846] Desert Tarantula/HumanoidRootPart.CFrame=(5382.12,2.10,1059.00)@0.00
+[1847] Desert Tarantula/HumanoidRootPart.CFrame=(5382.41,2.10,1059.02)@0.00
+[1848] Desert Tarantula/HumanoidRootPart.CFrame=(5382.70,2.10,1059.04)@0.00
+[1849] Desert Tarantula/HumanoidRootPart.CFrame=(5382.99,2.10,1059.07)@0.00
+[1850] Desert Tarantula/HumanoidRootPart.CFrame=(5383.28,2.10,1059.09)@0.00
+[1851] Desert Tarantula/HumanoidRootPart.CFrame=(5383.57,2.10,1059.11)@0.00
+[1852] Desert Tarantula/HumanoidRootPart.CFrame=(5383.86,2.10,1059.13)@0.00
+[1853] Desert Tarantula/HumanoidRootPart.CFrame=(5384.15,2.10,1059.15)@0.00
+[1854] Desert Tarantula/HumanoidRootPart.CFrame=(5384.44,2.10,1059.18)@0.00
+[1855] Desert Tarantula/HumanoidRootPart.CFrame=(5384.72,2.10,1059.20)@0.00
+[1856] Desert Tarantula/HumanoidRootPart.CFrame=(5385.01,2.10,1059.22)@0.00
+[1857] Desert Tarantula/HumanoidRootPart.CFrame=(5385.30,2.10,1059.24)@0.00
+[1858] Desert Tarantula/HumanoidRootPart.CFrame=(5385.59,2.10,1059.27)@0.00
+[1859] Desert Tarantula/HumanoidRootPart.CFrame=(5385.88,2.10,1059.29)@0.00
+[1860] Desert Tarantula/HumanoidRootPart.Anchored=false
+[1860] Desert Tarantula/HumanoidRootPart.CFrame=(5386.93,1.05,1059.37)@-0.90
+[1860] Desert Tarantula/HumanoidRootPart.CanCollide=true
+[1860] Hitboxes/Body#2.CanQuery=false
+[1860] Hitboxes/Body.CanQuery=false
+[1860] Hitboxes/Head.CanQuery=false
+[1860] StatusEffects.release Players/Gil Slow Tarantula1
+[1860] Tarantulas/Desert Tarantula.@ClingBack=nil
+[1860] Tarantulas/Desert Tarantula.@ClingOn=nil
+[1860] Tarantulas/Desert Tarantula.@Health=0.00
+[1860] Tarantulas/Desert Tarantula.@State=down
+[1860] Tarantulas/Desert Tarantula.@StateAt=1031.00
+[1860] moveTo Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)
+[1860] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1860] test hits Desert Tarantula for 540
+[1875] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1890] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1905] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1920] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1935] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1950] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1965] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1980] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[1995] pos Tarantulas/Desert Tarantula (5386.93,1.05,1059.37)@-0.90
+[2010] Desert Tarantula/HumanoidRootPart.Anchored=true
+[2010] Desert Tarantula/HumanoidRootPart.CFrame=(5345.97,-0.51,1071.08)@-2.01
+[2010] Desert Tarantula/HumanoidRootPart.CanCollide=false
+[2010] Tarantulas/Desert Tarantula.@Burrow=(5346.71,0.00,1071.43)
+[2010] Tarantulas/Desert Tarantula.@Facing=(0.90,0.00,0.43)
+[2010] Tarantulas/Desert Tarantula.@State=gone
+[2010] Tarantulas/Desert Tarantula.@StateAt=1033.50
+[2010] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2025] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2040] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2055] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2070] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2085] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2100] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2115] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2130] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2145] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2160] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2175] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2190] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2205] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2220] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2235] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2250] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2265] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2280] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2295] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2310] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2325] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2340] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2355] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2370] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2385] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2400] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2400] test misses Desert Tarantula: not targetable
+[2415] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2430] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2445] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2460] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2475] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2490] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2505] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2520] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2535] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2550] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2565] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2580] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2595] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2610] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2625] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2640] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2655] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2670] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2685] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2700] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2715] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2730] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2745] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2760] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2775] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2790] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2805] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2820] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2835] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2850] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2865] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2880] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2895] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2910] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2925] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2940] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2955] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2970] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[2985] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3000] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3015] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3030] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3045] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3060] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3075] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3090] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3105] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3120] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3135] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3150] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3165] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3180] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3195] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3210] Tarantulas/Desert Tarantula.@Facing=(-0.70,0.00,-0.71)
+[3210] Tarantulas/Desert Tarantula.@Health=900.00
+[3210] Tarantulas/Desert Tarantula.@State=lurk
+[3210] Tarantulas/Desert Tarantula.@StateAt=1053.50
+[3210] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3218] Tarantulas/Desert Tarantula.@Facing=(-0.79,0.00,-0.61)
+[3225] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3234] Tarantulas/Desert Tarantula.@Facing=(-0.88,0.00,-0.47)
+[3240] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3255] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3270] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3274] Tarantulas/Desert Tarantula.@Facing=(-0.90,0.00,-0.43)
+[3274] Tarantulas/Desert Tarantula.@State=burst
+[3274] Tarantulas/Desert Tarantula.@StateAt=1054.57
+[3285] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3300] pos Tarantulas/Desert Tarantula (5345.97,-0.51,1071.08)@-2.01
+[3311] Hitboxes/Body#2.CanQuery=true
+[3311] Hitboxes/Body.CanQuery=true
+[3311] Hitboxes/Head.CanQuery=true
+[3311] Tarantulas/Desert Tarantula.@LeapAt=1055.18
+[3311] Tarantulas/Desert Tarantula.@LeapFor=0.56
+[3311] Tarantulas/Desert Tarantula.@LeapFrom=(5346.71,-0.68,1071.43)
+[3311] Tarantulas/Desert Tarantula.@LeapHeight=2.78
+[3311] Tarantulas/Desert Tarantula.@LeapTo=(5327.45,0.00,1062.36)
+[3312] Desert Tarantula/HumanoidRootPart.CFrame=(5346.41,0.67,1071.29)@1.13
+[3313] Desert Tarantula/HumanoidRootPart.CFrame=(5345.83,1.00,1071.01)@1.13
+[3314] Desert Tarantula/HumanoidRootPart.CFrame=(5345.24,1.30,1070.73)@1.13
+[3315] Desert Tarantula/HumanoidRootPart.CFrame=(5344.65,1.59,1070.46)@1.13
+[3315] pos Tarantulas/Desert Tarantula (5344.65,1.59,1070.46)@1.13
+[3316] Desert Tarantula/HumanoidRootPart.CFrame=(5344.06,1.86,1070.18)@1.13
+[3317] Desert Tarantula/HumanoidRootPart.CFrame=(5343.48,2.10,1069.90)@1.13
+[3318] Desert Tarantula/HumanoidRootPart.CFrame=(5342.89,2.33,1069.63)@1.13
+[3319] Desert Tarantula/HumanoidRootPart.CFrame=(5342.30,2.53,1069.35)@1.13
+[3320] Desert Tarantula/HumanoidRootPart.CFrame=(5341.71,2.72,1069.07)@1.13
+[3321] Desert Tarantula/HumanoidRootPart.CFrame=(5341.12,2.89,1068.80)@1.13
+[3322] Desert Tarantula/HumanoidRootPart.CFrame=(5340.53,3.03,1068.52)@1.13
+[3323] Desert Tarantula/HumanoidRootPart.CFrame=(5339.94,3.16,1068.24)@1.13
+[3324] Desert Tarantula/HumanoidRootPart.CFrame=(5339.35,3.27,1067.96)@1.13
+[3325] Desert Tarantula/HumanoidRootPart.CFrame=(5338.76,3.35,1067.68)@1.13
+[3326] Desert Tarantula/HumanoidRootPart.CFrame=(5338.17,3.42,1067.41)@1.13
+[3327] Desert Tarantula/HumanoidRootPart.CFrame=(5337.58,3.47,1067.13)@1.13
+[3328] Desert Tarantula/HumanoidRootPart.CFrame=(5336.99,3.49,1066.85)@1.13
+[3329] Desert Tarantula/HumanoidRootPart.CFrame=(5336.40,3.50,1066.57)@1.13
+[3330] Desert Tarantula/HumanoidRootPart.CFrame=(5335.81,3.49,1066.30)@1.13
+[3330] pos Tarantulas/Desert Tarantula (5335.81,3.49,1066.30)@1.13
+[3331] Desert Tarantula/HumanoidRootPart.CFrame=(5335.21,3.45,1066.02)@1.13
+[3332] Desert Tarantula/HumanoidRootPart.CFrame=(5334.62,3.40,1065.74)@1.13
+[3333] DamageChain.hurtPlayer Players/Gil 16.00
+[3333] Desert Tarantula/HumanoidRootPart.CFrame=(5334.03,3.33,1065.46)@1.13
+[3333] StatusEffects.hold Players/Gil Slow Tarantula1 0.35
+[3333] Tarantulas/Desert Tarantula.@ClingBack=true
+[3333] Tarantulas/Desert Tarantula.@ClingOn=1.00
+[3333] Tarantulas/Desert Tarantula.@LeapAt=nil
+[3333] Tarantulas/Desert Tarantula.@LeapFor=nil
+[3333] Tarantulas/Desert Tarantula.@LeapFrom=nil
+[3333] Tarantulas/Desert Tarantula.@LeapHeight=nil
+[3333] Tarantulas/Desert Tarantula.@LeapTo=nil
+[3333] Tarantulas/Desert Tarantula.@State=cling
+[3333] Tarantulas/Desert Tarantula.@StateAt=1055.55
+[3334] Desert Tarantula/HumanoidRootPart.CFrame=(5331.26,2.10,1063.43)@0.00
+[3345] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3360] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3367] DamageChain.hurtPlayer Players/Gil 6.00
+[3375] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3390] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3401] DamageChain.hurtPlayer Players/Gil 6.00
+[3405] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3420] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3435] DamageChain.hurtPlayer Players/Gil 6.00
+[3435] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3450] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3465] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3469] DamageChain.hurtPlayer Players/Gil 6.00
+[3480] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3495] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3503] DamageChain.hurtPlayer Players/Gil 6.00
+[3510] pos Tarantulas/Desert Tarantula (5331.26,2.10,1063.43)@0.00
+[3514] StatusEffects.release Players/Gil Slow Tarantula1
+[3514] Tarantulas/Desert Tarantula.@ClingBack=nil
+[3514] Tarantulas/Desert Tarantula.@ClingOn=nil
+[3514] Tarantulas/Desert Tarantula.@LeapAt=1058.57
+[3514] Tarantulas/Desert Tarantula.@LeapFace=(-1.00,0.00,0.00)
+[3514] Tarantulas/Desert Tarantula.@LeapFor=0.50
+[3514] Tarantulas/Desert Tarantula.@LeapFrom=(5330.21,2.10,1063.43)
+[3514] Tarantulas/Desert Tarantula.@LeapHeight=2.20
+[3514] Tarantulas/Desert Tarantula.@LeapTo=(5336.71,0.00,1063.43)
+[3514] Tarantulas/Desert Tarantula.@State=hop
+[3514] Tarantulas/Desert Tarantula.@StateAt=1058.57
+[3515] Desert Tarantula/HumanoidRootPart.CFrame=(5330.20,3.34,1063.43)@1.57
+[3516] Desert Tarantula/HumanoidRootPart.CFrame=(5330.43,3.53,1063.43)@1.57
+[3517] Desert Tarantula/HumanoidRootPart.CFrame=(5330.66,3.71,1063.43)@1.57
+[3518] Desert Tarantula/HumanoidRootPart.CFrame=(5330.90,3.87,1063.43)@1.57
+[3519] Desert Tarantula/HumanoidRootPart.CFrame=(5331.13,4.01,1063.43)@1.57
+[3520] Desert Tarantula/HumanoidRootPart.CFrame=(5331.37,4.13,1063.43)@1.57
+[3521] Desert Tarantula/HumanoidRootPart.CFrame=(5331.61,4.23,1063.43)@1.57
+[3522] Desert Tarantula/HumanoidRootPart.CFrame=(5331.85,4.31,1063.43)@1.57
+[3523] Desert Tarantula/HumanoidRootPart.CFrame=(5332.10,4.37,1063.43)@1.57
+[3524] Desert Tarantula/HumanoidRootPart.CFrame=(5332.34,4.40,1063.43)@1.57
+[3525] Desert Tarantula/HumanoidRootPart.CFrame=(5332.59,4.42,1063.43)@1.57
+[3525] pos Tarantulas/Desert Tarantula (5332.59,4.42,1063.43)@1.57
+[3526] Desert Tarantula/HumanoidRootPart.CFrame=(5332.83,4.42,1063.43)@1.57
+[3527] Desert Tarantula/HumanoidRootPart.CFrame=(5333.08,4.40,1063.43)@1.57
+[3528] Desert Tarantula/HumanoidRootPart.CFrame=(5333.32,4.36,1063.43)@1.57
+[3529] Desert Tarantula/HumanoidRootPart.CFrame=(5333.56,4.30,1063.43)@1.57
+[3530] Desert Tarantula/HumanoidRootPart.CFrame=(5333.80,4.21,1063.43)@1.57
+[3531] Desert Tarantula/HumanoidRootPart.CFrame=(5334.04,4.11,1063.43)@1.57
+[3532] Desert Tarantula/HumanoidRootPart.CFrame=(5334.28,3.99,1063.43)@1.57
+[3533] Desert Tarantula/HumanoidRootPart.CFrame=(5334.52,3.85,1063.43)@1.57
+[3534] Desert Tarantula/HumanoidRootPart.CFrame=(5334.75,3.69,1063.43)@1.57
+[3535] Desert Tarantula/HumanoidRootPart.CFrame=(5334.99,3.50,1063.43)@1.57
+[3536] Desert Tarantula/HumanoidRootPart.CFrame=(5335.22,3.30,1063.43)@1.57
+[3537] Desert Tarantula/HumanoidRootPart.CFrame=(5335.45,3.08,1063.43)@1.57
+[3538] Desert Tarantula/HumanoidRootPart.CFrame=(5335.68,2.84,1063.43)@1.57
+[3539] Desert Tarantula/HumanoidRootPart.CFrame=(5335.91,2.59,1063.43)@1.57
+[3540] Desert Tarantula/HumanoidRootPart.CFrame=(5336.13,2.31,1063.43)@1.57
+[3540] pos Tarantulas/Desert Tarantula (5336.13,2.31,1063.43)@1.57
+[3541] Desert Tarantula/HumanoidRootPart.CFrame=(5336.36,2.01,1063.43)@1.57
+[3542] Desert Tarantula/HumanoidRootPart.CFrame=(5336.59,1.69,1063.43)@1.57
+[3543] Desert Tarantula/HumanoidRootPart.CFrame=(5336.81,1.36,1063.43)@1.57
+[3544] Desert Tarantula/HumanoidRootPart.CFrame=(5337.03,1.00,1063.43)@1.57
+[3545] Desert Tarantula/HumanoidRootPart.Anchored=false
+[3545] Desert Tarantula/HumanoidRootPart.CFrame=(5336.71,1.05,1063.43)@1.57
+[3545] Desert Tarantula/HumanoidRootPart.CanCollide=true
+[3545] moveTo Tarantulas/Desert Tarantula (5336.71,1.05,1063.43)
+[3555] pos Tarantulas/Desert Tarantula (5336.71,1.05,1063.43)@1.57
+[3563] Tarantulas/Desert Tarantula.@LeapAt=nil
+[3563] Tarantulas/Desert Tarantula.@LeapFace=nil
+[3563] Tarantulas/Desert Tarantula.@LeapFor=nil
+[3563] Tarantulas/Desert Tarantula.@LeapFrom=nil
+[3563] Tarantulas/Desert Tarantula.@LeapHeight=nil
+[3563] Tarantulas/Desert Tarantula.@LeapTo=nil
+[3563] Tarantulas/Desert Tarantula.@State=roam
+[3563] Tarantulas/Desert Tarantula.@StateAt=1059.38
+[3564] HumanoidRootPart/Turn.Enabled=true
+[3570] pos Tarantulas/Desert Tarantula (5336.71,1.05,1063.43)@1.57
+[3585] pos Tarantulas/Desert Tarantula (5336.71,1.05,1063.43)@1.57
+[3594] moveTo Tarantulas/Desert Tarantula (5332.50,3.00,1063.43)
+[3600] pos Tarantulas/Desert Tarantula (5334.81,1.05,1063.43)@1.57
+[3602] Tarantulas/Desert Tarantula.@State=bite
+[3602] Tarantulas/Desert Tarantula.@StateAt=1060.03
+[3602] moveTo Tarantulas/Desert Tarantula (5334.18,1.05,1063.43)
+[3615] pos Tarantulas/Desert Tarantula (5334.18,1.05,1063.43)@1.57
+[3630] pos Tarantulas/Desert Tarantula (5334.18,1.05,1063.43)@1.57
+[3641] DamageChain.hurtPlayer Players/Gil 14.00
+[3645] pos Tarantulas/Desert Tarantula (5334.18,1.05,1063.43)@1.57
+[3660] pos Tarantulas/Desert Tarantula (5334.18,1.05,1063.43)@1.57
+[3672] Tarantulas/Desert Tarantula.@State=roam
+[3672] Tarantulas/Desert Tarantula.@StateAt=1061.20
+[3674] moveTo Tarantulas/Desert Tarantula (5332.50,3.00,1063.43)
+[3675] pos Tarantulas/Desert Tarantula (5333.86,1.05,1063.43)@1.57
+[3690] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3705] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3706] moveTo Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)
+[3720] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3730] Tarantulas/Desert Tarantula.@State=bite
+[3730] Tarantulas/Desert Tarantula.@StateAt=1062.17
+[3735] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3750] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3765] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3769] DamageChain.hurtPlayer Players/Gil 14.00
+[3780] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3795] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3800] Tarantulas/Desert Tarantula.@State=roam
+[3800] Tarantulas/Desert Tarantula.@StateAt=1063.33
+[3802] moveTo Tarantulas/Desert Tarantula (5332.50,3.00,1063.43)
+[3810] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3825] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3840] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3850] moveTo Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)
+[3855] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3858] moveTo Tarantulas/Desert Tarantula (5332.50,3.00,1063.43)
+[3870] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3874] Tarantulas/Desert Tarantula.@State=bite
+[3874] Tarantulas/Desert Tarantula.@StateAt=1064.57
+[3874] moveTo Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)
+[3885] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3900] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3913] DamageChain.hurtPlayer Players/Gil 14.00
+[3915] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3930] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3944] Tarantulas/Desert Tarantula.@State=roam
+[3944] Tarantulas/Desert Tarantula.@StateAt=1065.73
+[3945] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3946] moveTo Tarantulas/Desert Tarantula (5332.50,3.00,1063.43)
+[3960] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3975] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3978] moveTo Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)
+[3990] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[3994] Tarantulas/Desert Tarantula.@State=bite
+[3994] Tarantulas/Desert Tarantula.@StateAt=1066.57
+[4005] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4020] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4033] DamageChain.hurtPlayer Players/Gil 14.00
+[4035] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4050] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4064] Tarantulas/Desert Tarantula.@State=roam
+[4064] Tarantulas/Desert Tarantula.@StateAt=1067.73
+[4065] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4066] moveTo Tarantulas/Desert Tarantula (5332.50,3.00,1063.43)
+[4080] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4095] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4110] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4122] moveTo Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)
+[4125] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4140] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4146] moveTo Tarantulas/Desert Tarantula (5332.50,3.00,1063.43)
+[4154] Tarantulas/Desert Tarantula.@State=bite
+[4154] Tarantulas/Desert Tarantula.@StateAt=1069.23
+[4154] moveTo Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)
+[4155] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4170] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4185] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57
+[4193] DamageChain.hurtPlayer Players/Gil 14.00
+[4200] pos Tarantulas/Desert Tarantula (5332.50,1.05,1063.43)@1.57

@@ -47,14 +47,16 @@
 	Players take damage through DamageChain.hurtPlayer (their armor turns
 	part, as for NPC bullets); a ForceField blocks it.
 
-	To build: fold into NpcDirector -> Brain once those exist; knockback on
-	players (Server Authority movement needs it done in the simulation).
+	Runs on the shared creature system (docs/npcs.md): NpcDirector its life,
+	Brain its think and frame, Perception its targets, Navigation its walks.
+
+	To build: knockback on players (Server Authority movement needs it done
+	in the simulation).
 ]]
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Boulder = require(ReplicatedStorage.Shared.Monsters.Boulder)
@@ -63,6 +65,7 @@ local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
 local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
 local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
+local Perception = require(script.Parent.Perception)
 local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
 local NpcOwnership = require(ReplicatedStorage.Shared.Util.NpcOwnership)
@@ -71,7 +74,7 @@ local NpcTurn = require(ReplicatedStorage.Shared.Util.NpcTurn)
 
 local Scorpions = {}
 
-Scorpions.Needs = { "Entities", "PlayerHitboxes", "DamageChain" }
+Scorpions.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "NpcDirector", "Brain", "Perception", "Navigation" }
 
 local BROOD = 3 -- small scorpions with the mother
 local HOME = "Scorpions" -- the den's home in WorldMap.Homes
@@ -92,7 +95,6 @@ local STING_GAP = { 1.2, 2.2 }
 local FLIP_GAP = { 1.5, 3.5 }
 local LEAD = 0.6 -- share of a moving target's travel she throws ahead
 local CALM = 8 -- seconds without a target before it heals
-local THINK = 1 / 8
 local DOWN_FOR = 2.5 -- seconds lying there knocked out before it vanishes
 
 type Rock = { model: Model, position: Vector3, seed: number, claimed: boolean }
@@ -103,6 +105,7 @@ type Npc = {
 	humanoid: Humanoid,
 	root: BasePart,
 	record: any,
+	home: Perception.Home, -- the den
 	state: string,
 	stateAt: number,
 	target: Player?,
@@ -141,7 +144,8 @@ type Flight = {
 }
 
 local services
-local denCentre: Vector3 -- on the ground, set in start()
+local den: Perception.Home -- its centre on the ground; set in start()
+local mind -- the Brain mind every scorpion thinks with; set in start()
 local folder: Folder
 local rockFolder: Folder
 local npcs: { Npc } = {}
@@ -169,15 +173,15 @@ local function worldParams(): RaycastParams
 end
 
 local function groundAt(point: Vector3, params: RaycastParams?): number
-	return NpcGround.groundAt(point, denCentre.Y, params or worldParams())
+	return NpcGround.groundAt(point, den.centre.Y, params or worldParams())
 end
 
 local function inDen(point: Vector3, radius: number): (Vector3, boolean)
-	return NpcGround.clampToCircle(point, denCentre, radius)
+	return NpcGround.clampToCircle(point, den.centre, radius)
 end
 
 local function randomDenSpot(radius: number): Vector3
-	return NpcGround.randomInCircle(denCentre, radius, roll)
+	return NpcGround.randomInCircle(den.centre, radius, roll)
 end
 
 local function setState(npc: Npc, state: string, now: number)
@@ -192,7 +196,7 @@ local function setState(npc: Npc, state: string, now: number)
 	npc.model:SetAttribute("State", state)
 	npc.model:SetAttribute("StateAt", now)
 	if state ~= "roam" then
-		npc.humanoid:MoveTo(npc.root.Position)
+		services.Navigation.stop(npc)
 	end
 end
 
@@ -203,10 +207,6 @@ local livingRoot = NpcTargets.livingRoot
 -- A blow on a player, through their armor (DamageChain).
 local function hurt(player: Player, amount: number)
 	services.DamageChain.hurtPlayer(player, amount)
-end
-
-local function pickTarget(npc: Npc): Player?
-	return NpcTargets.nearest({ from = npc.root.Position, current = npc.target, leashCentre = denCentre, leashRadius = LEASH, aggro = AGGRO })
 end
 
 -- Boulders in the den (the mother's size) --------------------------------
@@ -466,16 +466,13 @@ end
 
 local function wander(npc: Npc, now: number)
 	dropRock(npc)
-	if now - npc.calmSince > CALM and npc.record.health < npc.record.maxHealth then
-		services.Entities.restore(npc.record)
-	end
-	local position = npc.root.Position
-	if npc.mode ~= "wander" or npc.goal == nil or flat((npc.goal :: Vector3) - position).Magnitude < ARRIVED * 2 then
+	services.Perception.healIfCalm(npc, now, CALM)
+	if npc.mode ~= "wander" then
 		npc.mode = "wander"
-		npc.goal = randomDenSpot(DEN_RADIUS - 4)
+		npc.goal = nil
 	end
-	npc.humanoid.WalkSpeed = npc.kind.wander
-	npc.humanoid:MoveTo(npc.goal :: Vector3)
+	local goal = services.Navigation.wanderGoal(npc, DEN_RADIUS - 4, ARRIVED * 2, roll)
+	services.Navigation.walk(npc, goal, npc.kind.wander)
 end
 
 -- The small ones: straight at the player, each to its own side, and sting.
@@ -494,8 +491,7 @@ local function thinkChase(npc: Npc, now: number, targetRoot: BasePart)
 	local around = CFrame.Angles(0, npc.angle, 0):VectorToWorldSpace(from)
 	local goal = inDen(targetRoot.Position + around * kind.stingReach * 0.6, LEASH)
 	npc.goal = goal
-	npc.humanoid.WalkSpeed = kind.speed
-	npc.humanoid:MoveTo(goal)
+	services.Navigation.walk(npc, goal, kind.speed)
 end
 
 -- The mother: keep away, fetch and throw boulders, sting up close.
@@ -546,8 +542,7 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 			return
 		end
 		npc.goal = stand
-		npc.humanoid.WalkSpeed = kind.speed
-		npc.humanoid:MoveTo(stand)
+		services.Navigation.walk(npc, stand, kind.speed)
 		return
 	end
 
@@ -564,16 +559,14 @@ local function thinkMother(npc: Npc, now: number, targetRoot: BasePart)
 		npc.side = -npc.side
 	end
 	npc.goal = goal
-	npc.humanoid.WalkSpeed = kind.speed
-	npc.humanoid:MoveTo(goal)
+	services.Navigation.walk(npc, goal, kind.speed)
 end
 
 local function think(npc: Npc, now: number)
 	if npc.state ~= "roam" then
 		return
 	end
-	npc.target = pickTarget(npc)
-	local targetRoot = npc.target and livingRoot(npc.target :: Player)
+	local targetRoot = services.Perception.look(npc)
 	if targetRoot == nil then
 		wander(npc, now)
 		return
@@ -596,9 +589,7 @@ local function turnToward(npc: Npc, want: Vector3, rate: number, dt: number)
 		return
 	end
 	rate *= if npc.kind.keepAway then 1 else 2
-	-- (through a constraint: writing root.CFrame stops a Humanoid walking
-	-- under server authority, see Shared.Util.NpcTurn)
-	NpcTurn.toward(npc.root, want, rate, dt)
+	services.Navigation.turn(npc, want, rate, dt)
 end
 
 local function frame(npc: Npc, now: number, dt: number)
@@ -610,11 +601,11 @@ local function frame(npc: Npc, now: number, dt: number)
 	if npc.state == "roam" then
 		-- (MoveDirection reads zero on the server here: NpcTurn.heading)
 		if npc.mode == "fetch" and npc.rock then
-			turnToward(npc, NpcTurn.heading(npc.humanoid, npc.root), TURN_RATE, dt)
+			turnToward(npc, services.Navigation.heading(npc), TURN_RATE, dt)
 		elseif toTarget then
 			turnToward(npc, toTarget, TURN_RATE, dt)
 		else
-			turnToward(npc, NpcTurn.heading(npc.humanoid, npc.root), TURN_RATE, dt)
+			turnToward(npc, services.Navigation.heading(npc), TURN_RATE, dt)
 		end
 	elseif npc.state == "sting" then
 		local s = kind.sting
@@ -716,7 +707,7 @@ end
 local function standAt(npc: Npc, point: Vector3)
 	local height = groundAt(point) + npc.kind.rootY
 	local spot = Vector3.new(point.X, height, point.Z)
-	local towards = flat(denCentre - spot)
+	local towards = flat(den.centre - spot)
 	local look = if towards.Magnitude > 1 then spot + towards else spot + Vector3.new(0, 0, -1)
 	npc.model:PivotTo(CFrame.lookAt(spot, look))
 	NpcTurn.snap(npc.root)
@@ -756,6 +747,7 @@ local function build(variant: string, index: number)
 		humanoid = humanoid,
 		root = root,
 		record = nil,
+		home = den,
 		state = "roam",
 		stateAt = now,
 		target = nil,
@@ -769,7 +761,7 @@ local function build(variant: string, index: number)
 		nextFlip = now + between(FLIP_GAP),
 		nextThrow = now + between(THROW_GAP),
 		nextSting = now,
-		nextThink = now + roll:NextNumber(0, THINK),
+		nextThink = services.Brain.firstThink(kind.npcType, now, roll),
 		calmSince = now,
 		risen = 0,
 		dug = nil,
@@ -782,22 +774,28 @@ local function build(variant: string, index: number)
 	standAt(npc, randomDenSpot(DEN_RADIUS * 0.5))
 	setState(npc, "roam", now)
 
-	npc.record = services.Entities.add(model, {
+	local record = services.NpcDirector.spawn(npc, {
+		mind = mind,
 		type = kind.npcType,
 		maxHealth = row.health,
 		shapes = kind.hitboxes,
-		onDeath = function(record)
+		tag = Scorpion.TAG,
+		downFor = DOWN_FOR,
+		respawnAfter = kind.respawn,
+		knockedOut = function()
 			dropRock(npc)
 			npc.target = nil
 			clearCarry(npc)
 			setState(npc, "down", clock())
-			services.Entities.setTargetable(record, false)
-			task.wait(DOWN_FOR)
+		end,
+		vanished = function()
 			setState(npc, "gone", clock())
 			setPresent(npc, false)
-			task.wait(kind.respawn)
+		end,
+		place = function()
 			standAt(npc, randomDenSpot(DEN_RADIUS * 0.5))
-			services.Entities.restore(record)
+		end,
+		revived = function()
 			npc.mode = "wander"
 			npc.goal = nil
 			npc.nextThrow = clock() + between(THROW_GAP)
@@ -806,17 +804,14 @@ local function build(variant: string, index: number)
 			setState(npc, "roam", clock())
 		end,
 	})
-	if npc.record == nil then
-		model:Destroy()
-		return
+	if record then
+		table.insert(npcs, npc)
 	end
-	CollectionService:AddTag(model, Scorpion.TAG)
-	table.insert(npcs, npc)
 end
 
 -- The den floor: a patch of sand, so it can be found.
 local function buildDen()
-	local centre = denCentre
+	local centre = den.centre
 	local patch = Instance.new("Part")
 	patch.Name = "DenSand"
 	patch.Shape = Enum.PartType.Cylinder
@@ -843,7 +838,13 @@ function Scorpions.start()
 	rockFolder.Name = "ScorpionBoulders"
 	rockFolder.Parent = Workspace
 
-	denCentre = HomeGround.centre(HOME)
+	den = { centre = HomeGround.centre(HOME), radius = DEN_RADIUS, leash = LEASH, aggro = AGGRO }
+	mind = services.Brain.define("scorpion", {
+		think = think,
+		frame = frame,
+		interrupt = interrupt,
+		after = stepFlights, -- boulders in flight, after the scorpions have thrown this frame's
+	})
 	buildDen()
 	for _ = 1, BOULDERS do
 		placeRock(freeSpot(), false)
@@ -861,28 +862,6 @@ function Scorpions.start()
 	for index = 1, BROOD do
 		build("Small", index)
 	end
-
-	RunService.Heartbeat:Connect(function(dt)
-		local now = clock()
-		for _, npc in npcs do
-			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
-				continue
-			end
-			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
-			if landed then
-				interrupt(npc, now)
-			end
-			if not stunned then
-				if now >= npc.nextThink then
-					npc.nextThink = now + THINK
-					think(npc, now)
-				end
-				frame(npc, now, dt)
-			end
-			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
-		end
-		stepFlights(now)
-	end)
 end
 
 return Scorpions
