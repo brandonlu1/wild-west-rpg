@@ -3,20 +3,24 @@
 	Design doc p4: "each pan or swing asks for a well-timed tap; never
 	auto-mining".
 
-	A vein's prompt (E, a click or a tap) asks the server for the pick
-	(Services/World/Tools takes it out of the bag, or says why not); once the
-	character's Tool attribute says the pick is in the hands (within
-	PICK_WAIT), a bar opens low in the middle of the screen: a needle sweeps
-	across it and back, and a swing while the needle is in the gold window is
-	good. Swing with the big button (phones), E again, or a click. Each swing
-	plays the pick swing (ToolController draws the pick) and sends
-	MiningSwing (vein, good); the window moves after every swing.
+	A vein's prompt (G, d-pad right or a tap; E is the roll) asks the server
+	for the pick (Services/World/Tools takes it out of the bag, or says why
+	not) and the server opens this player's bar (MiningBar 'open': its start,
+	seed and window share; Shared/Mining/SwingBar). Once the character's Tool
+	attribute says the pick is in the hands (within PICK_WAIT), the bar shows
+	low in the middle of the screen: a needle sweeps across it and back, and a
+	swing while the needle is in the gold window is good. Swing with the big
+	button (phones), the prompt's key again, or a click. Each swing plays the
+	pick swing (ToolController draws the pick), shows the likely verdict at
+	once and sends MiningSwing (seed, swing number, press time); the window
+	moves after every swing. The server judges each swing by the same bar and
+	answers (MiningBar 'judged'); a verdict it overrules changes quietly.
 	The pips show the vein's good hits (its Hits attribute, shared by
 	everyone mining it), as many as this player needs (Hard Rock needs one
-	fewer); Sure Swing widens the gold window (Shared/Progression/MiningSkills,
-	from the Player attributes the server sets). The bar closes when the vein breaks (BrokeAt), when
-	you walk LEAVE studs off, when the pick leaves the hands (put away, a gun
-	drawn), or on Close. The server checks and pays.
+	fewer, from the Player attribute the server sets). Sure Swing's wider
+	window comes with the bar. The bar closes when the vein breaks (BrokeAt),
+	when you walk LEAVE studs off, when the pick leaves the hands (put away, a
+	gun drawn), when a Mining skill changes, or on Close.
 
 	Architecture: the world (device side).
 ]]
@@ -27,11 +31,13 @@ local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage.Shared.Movement.Config)
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local MiningSkills = require(ReplicatedStorage.Shared.Progression.MiningSkills)
 local Net = require(ReplicatedStorage.Shared.Net)
+local SwingBar = require(ReplicatedStorage.Shared.Mining.SwingBar)
 local ToolRules = require(ReplicatedStorage.Shared.Tools.Rules)
 local Ui = require(script.Parent.Parent.Ui)
 
@@ -44,8 +50,6 @@ local MiningController = {}
 MiningController.Needs = {}
 
 local TAG = "OreVein"
-local PERIOD = 1.3 -- seconds for the needle to cross the bar and come back
-local SWING_SECONDS = 0.75 -- the server's pace limit
 local LEAVE = 16 -- studs from the vein before the bar closes
 local BAR_WIDTH = 320
 local PICK_WAIT = 2 -- seconds the bar waits for the server to put the pick in the hands
@@ -59,18 +63,18 @@ type Open = {
 	window: Frame,
 	pips: { Frame },
 	verdict: TextLabel,
-	windowAt: number,
-	windowShare: number, -- the gold window's share of the bar (Sure Swing widens it)
-	startedAt: number,
-	lastSwing: number,
+	bar: SwingBar.Bar, -- the server's
+	swings: number, -- sent so far in this bar
 	connections: { RBXScriptConnection },
 }
 
--- A vein whose prompt was used, waiting for the pick to reach the hands.
-type Waiting = { vein: Model, ore: string, untilAt: number }
+-- A bar the server opened, waiting for the pick to reach the hands.
+type Waiting = { vein: Model, ore: string, bar: SwingBar.Bar, swings: number, untilAt: number }
 
 local open: Open? = nil
 local waiting: Waiting? = nil
+local lastBar = { seed = -1, swings = 0 } -- the last bar's count outlives a close, for a reopen of it
+local lastSwingAt = -math.huge -- os.clock(); paced across bars, as the server paces them
 local swingTrack: AnimationTrack? = nil
 local swingAnimator: Animator? = nil
 
@@ -90,13 +94,24 @@ local function corner(parent: Instance)
 end
 
 local function needleShare(state: Open): number
-	local t = (os.clock() - state.startedAt) / PERIOD
-	return 0.5 - 0.5 * math.cos(2 * math.pi * t)
+	return SwingBar.needle(state.bar.startedAt, Workspace:GetServerTimeNow())
 end
 
-local function moveWindow(state: Open)
-	state.windowAt = math.random() * (1 - state.windowShare)
-	state.window.Position = UDim2.fromScale(state.windowAt, 0)
+-- The window and its place for the next swing, as the server will judge it.
+local function placeWindow(state: Open)
+	local bar = state.bar
+	state.window.Size = UDim2.fromScale(bar.share, 1)
+	state.window.Position = UDim2.fromScale(SwingBar.window(bar.seed, state.swings + 1, bar.share), 0)
+end
+
+local function showVerdict(state: Open, good: boolean)
+	state.verdict.Text = if good then "Good!" else "Missed"
+	state.verdict.TextColor3 = if good then C.heal else C.ember
+end
+
+local function countSwings(state: Open)
+	lastBar.seed = state.bar.seed
+	lastBar.swings = state.swings
 end
 
 local function showHits(state: Open)
@@ -148,20 +163,20 @@ local function swing()
 		return
 	end
 	local now = os.clock()
-	if now - state.lastSwing < SWING_SECONDS then
+	if now - lastSwingAt < SwingBar.SWING_SECONDS then
 		return
 	end
-	state.lastSwing = now
-	local at = needleShare(state)
-	local good = at >= state.windowAt and at <= state.windowAt + state.windowShare
-	Net.send("MiningSwing", state.vein, good)
+	lastSwingAt = now
+	local pressedAt = Workspace:GetServerTimeNow()
+	state.swings += 1
+	countSwings(state)
+	Net.send("MiningSwing", state.bar.seed, state.swings, pressedAt)
 	playSwing()
-	state.verdict.Text = if good then "Good!" else "Missed"
-	state.verdict.TextColor3 = if good then C.heal else C.ember
-	moveWindow(state)
+	showVerdict(state, SwingBar.isGood(state.bar, state.swings, pressedAt))
+	placeWindow(state)
 end
 
-local function build(vein: Model, ore: string): Open
+local function build(vein: Model, ore: string, bar: SwingBar.Bar, swings: number): Open
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Mining"
 	gui.ResetOnSpawn = false
@@ -196,14 +211,13 @@ local function build(vein: Model, ore: string): Open
 	verdict.Text = ""
 	verdict.Parent = panel
 
-	local bar = frame({ Position = UDim2.fromOffset(20, 44), Size = UDim2.fromOffset(BAR_WIDTH, 20), BackgroundColor3 = C.inkSoft, ClipsDescendants = true })
-	corner(bar)
-	bar.Parent = panel
-	local windowShare = MiningSkills.window(MiningSkills.bonus(player, MiningSkills.WINDOW_ATTRIBUTE))
-	local window = frame({ Size = UDim2.fromScale(windowShare, 1), BackgroundColor3 = C.sun })
-	window.Parent = bar
+	local track = frame({ Position = UDim2.fromOffset(20, 44), Size = UDim2.fromOffset(BAR_WIDTH, 20), BackgroundColor3 = C.inkSoft, ClipsDescendants = true })
+	corner(track)
+	track.Parent = panel
+	local window = frame({ BackgroundColor3 = C.sun })
+	window.Parent = track
 	local needle = frame({ AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.new(0, 4, 1, 0), BackgroundColor3 = C.textOnInk })
-	needle.Parent = bar
+	needle.Parent = track
 
 	local pips = {}
 	for k = 1, MiningSkills.goodHits(ore, MiningSkills.bonus(player, MiningSkills.FEWER_ATTRIBUTE)) do
@@ -246,13 +260,12 @@ local function build(vein: Model, ore: string): Open
 		window = window,
 		pips = pips,
 		verdict = verdict,
-		windowAt = 0,
-		windowShare = windowShare,
-		startedAt = os.clock(),
-		lastSwing = 0,
+		bar = bar,
+		swings = swings,
 		connections = {},
 	}
-	moveWindow(state)
+	countSwings(state)
+	placeWindow(state)
 	showHits(state)
 	table.insert(state.connections, swingButton.Activated:Connect(swing))
 	table.insert(state.connections, closeButton.Activated:Connect(close))
@@ -280,7 +293,7 @@ local function step()
 		elseif pickInHands() then
 			waiting = nil
 			close()
-			open = build(pending.vein, pending.ore)
+			open = build(pending.vein, pending.ore, pending.bar, pending.swings)
 		elseif os.clock() > pending.untilAt then
 			waiting = nil -- the server said no (and told the player why)
 		end
@@ -305,6 +318,40 @@ local function veinOf(prompt: ProximityPrompt): Model?
 	return nil
 end
 
+-- The server opened this player's bar at a vein, or sent it again.
+local function onOpen(vein: Instance?, seed: number, startedAt: number, share: number, swings: number)
+	if typeof(vein) ~= "Instance" or not vein:IsA("Model") then
+		return -- not streamed in on this device
+	end
+	local bar: SwingBar.Bar = { startedAt = startedAt, seed = seed, share = share }
+	-- The same bar again: swings still on their way put this device ahead of the server's count.
+	local count = if lastBar.seed == seed then math.max(lastBar.swings, swings) else swings
+	local state = open
+	if state and state.vein == vein then
+		if state.bar.seed ~= seed then -- a fresh bar (the count was out of step): take it as it is
+			state.bar = bar
+			state.swings = count
+			countSwings(state)
+			placeWindow(state)
+		end
+		return
+	end
+	local ore = vein:GetAttribute("Ore")
+	if typeof(ore) ~= "string" then
+		warn(`[MiningController] {vein:GetFullName()} has no Ore attribute; the bar can't open`)
+		return
+	end
+	waiting = { vein = vein, ore = ore, bar = bar, swings = count, untilAt = os.clock() + PICK_WAIT }
+end
+
+-- The server's verdict; only the latest swing's is on screen.
+local function onJudged(seed: number, swing: number, good: boolean)
+	local state = open
+	if state and state.bar.seed == seed and state.swings == swing then
+		showVerdict(state, good)
+	end
+end
+
 function MiningController.init(_registry) end
 
 function MiningController.start()
@@ -317,15 +364,16 @@ function MiningController.start()
 			return
 		end
 		if open and open.vein == vein then
-			swing() -- E again is a swing
-			return
+			swing() -- the prompt's key again is a swing
 		end
-		local ore = vein:GetAttribute("Ore")
-		if typeof(ore) ~= "string" then
-			warn(`[MiningController] {vein:GetFullName()} has no Ore attribute; the bar can't open`)
-			return
+		-- Otherwise the server answers the prompt with MiningBar 'open'.
+	end)
+	Net.listen("MiningBar", function(op: string, ...)
+		if op == "open" then
+			onOpen(...)
+		elseif op == "judged" then
+			onJudged(...)
 		end
-		waiting = { vein = vein, ore = ore, untilAt = os.clock() + PICK_WAIT }
 	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and open and input.UserInputType == Enum.UserInputType.MouseButton1 then

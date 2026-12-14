@@ -9,29 +9,31 @@
 	Veins: made at start, `veins` per chamber, each stuck to the wall where a
 	ray from the chamber's middle meets the terrain, standing out of it. Plain
 	parts until the OreVein art (art/rocks/Mountains.glb) is uploaded. A vein
-	(tag OreVein) carries Ore (its Items id), Hits, and a ProximityPrompt.
-	Swings: the prompt takes the pick out of the bag (Tools.takeOut, which
-	says why not: no pick, a gun out) and, once it is in the hands, opens the
-	timing bar on the swinger's device (MiningController), which sends
-	MiningSwing (vein, good) per swing. The server checks the pick is in the
-	hands, reach, pace (one swing per SWING_SECONDS) and that the vein is
-	whole; the swinger's good hits (Shared/Progression/MiningSkills, fewer
-	with Hard Rock) break it and the ore goes into the bag
+	(tag OreVein) carries Ore (its Items id), Hits, and a ProximityPrompt (G,
+	d-pad right or a tap; E is the roll).
+	Swings (T48: the server judges them): the prompt takes the pick out of the
+	bag (Tools.takeOut, which says why not: no pick, a gun out) and opens the
+	swinger's timing bar here (Shared/Mining/SwingBar: start time, a seed for
+	the windows, Sure Swing's share), sent with MiningBar 'open' for their
+	device (MiningController) to draw. Each MiningSwing (seed, swing, press
+	time) must be the bar's next swing; the server checks the pick is in the
+	hands, reach and pace, and judges the press against its own bar, the
+	press's time kept within the swinger's lag allowance, then answers
+	MiningBar 'judged'. The swinger's good hits (Shared/Progression/MiningSkills,
+	fewer with Hard Rock) break the vein and the ore goes into the bag
 	(Inventory.grant; a full bag keeps it in overflow) with a kill's worth of
 	XP (Experience.award "mining", design p4) and Mining XP (Professions). A broken vein hides,
 	sets BrokeAt, and grows back after its ore's regrow time.
 
 	Mining tree (T34, the approved skill tree page; rules in MiningSkills): Hard
-	Rock and Rich Seams are decided here; Sure Swing widens the timing window on
-	the swinger's device, which judges the timing (a cheat-proof timing is a
-	later mining rework).
+	Rock, Sure Swing (the bar's share) and Rich Seams are all decided here.
 
 	Needs the cave carved first: tools/terrain/caves.luau leaves the floor
 	height on Workspace.Caves.<key> (attribute Floor). Without it a cave gets
 	no veins and a warning says why.
 
 	Architecture: the world (server side).
-	Flow: prompt -> Tools (the pick out) -> MiningController -> MiningSwing -> Mining -> Inventory, Experience, Professions
+	Flow: prompt -> Tools (the pick out) -> MiningBar -> MiningController -> MiningSwing -> Mining -> Inventory, Experience, Professions
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -42,6 +44,7 @@ local Workspace = game:GetService("Workspace")
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local MiningSkills = require(ReplicatedStorage.Shared.Progression.MiningSkills)
 local Net = require(ReplicatedStorage.Shared.Net)
+local SwingBar = require(ReplicatedStorage.Shared.Mining.SwingBar)
 local ToolRules = require(ReplicatedStorage.Shared.Tools.Rules)
 local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 
@@ -50,7 +53,8 @@ local Mining = {}
 Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions", "Skills", "Tools" }
 
 local TAG = "OreVein"
-local SWING_SECONDS = 0.75 -- the fastest anyone may swing; the pick's hit lands 0.6 s into its clip
+local PROMPT_KEY = Enum.KeyCode.G -- the default, E, is the roll
+local PROMPT_PAD = Enum.KeyCode.DPadRight -- the default, X, is the crouch
 local REACH = 14 -- studs from a player's root to a vein's middle
 local WALL_PROBE = 4 -- studs over the floor the ray to the wall runs
 local MIN_WALL = 4 -- a wall closer than this to the chamber's middle is a bump, not a wall
@@ -72,10 +76,21 @@ type Vein = {
 	broken: boolean,
 }
 
+-- A swinger's open timing bar: what their device draws and what their swings are judged by.
+type Session = {
+	vein: Vein,
+	character: Model,
+	bar: SwingBar.Bar,
+	swings: number, -- swings judged so far; the next must be swings + 1
+}
+
 local services
 local veins: { [Model]: Vein } = {}
-local lastSwing: { [Player]: number } = {}
+local sessions: { [Player]: Session } = {}
+local lastPressAt: { [Player]: number } = {} -- across bars, so switching veins doesn't skip the pace
 local roll = Random.new()
+
+local onPrompt: (player: Player, vein: Vein) -> ()
 
 local onlyTerrain = RaycastParams.new()
 onlyTerrain.FilterType = Enum.RaycastFilterType.Include
@@ -123,18 +138,21 @@ local function buildVein(ore: string, frame: CFrame, parent: Instance): Vein
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Mine"
 	prompt.ObjectText = Items[ore].name
+	prompt.KeyboardKeyCode = PROMPT_KEY
+	prompt.GamepadKeyCode = PROMPT_PAD
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
-	prompt.Triggered:Connect(function(player: Player)
-		services.Tools.takeOut(player, ToolRules.PICK)
-	end)
 	prompt.Parent = rock
 	model:SetAttribute("Ore", ore)
 	model:SetAttribute("Hits", 0)
 	CollectionService:AddTag(model, TAG)
 	model.Parent = parent
-	return { model = model, ore = ore, parts = parts, prompt = prompt, hits = 0, broken = false }
+	local vein: Vein = { model = model, ore = ore, parts = parts, prompt = prompt, hits = 0, broken = false }
+	prompt.Triggered:Connect(function(player: Player)
+		onPrompt(player, vein)
+	end)
+	return vein
 end
 
 local function show(vein: Vein, on: boolean)
@@ -175,7 +193,12 @@ local function crack(vein: Vein, player: Player)
 	end
 	vein.broken = true
 	show(vein, false)
-	vein.model:SetAttribute("BrokeAt", Workspace:GetServerTimeNow())
+	vein.model:SetAttribute("BrokeAt", Workspace:GetServerTimeNow()) -- every swinger's device closes its bar
+	for swinger, session in sessions do
+		if session.vein == vein then
+			sessions[swinger] = nil
+		end
+	end
 	local xp, why = services.Experience.award(player, "mining")
 	if xp == nil then
 		warn(string.format("Mining: %s's XP not granted: %s", player.Name, tostring(why)))
@@ -191,37 +214,93 @@ local function crack(vein: Vein, player: Player)
 	task.delay(info.regrow, regrow, vein)
 end
 
-local function onSwing(player: Player, model: any, good: any)
-	if typeof(model) ~= "Instance" or typeof(good) ~= "boolean" then
+-- The gold window's share of this swinger's bar now (Sure Swing).
+local function shareOf(player: Player): number
+	return MiningSkills.window(services.Skills.statBonus(player, MiningSkills.SURE_SWING_STAT))
+end
+
+local function sendBar(player: Player, session: Session)
+	local bar = session.bar
+	Net.toPlayer("MiningBar", player, "open", session.vein.model, bar.seed, bar.startedAt, bar.share, session.swings)
+end
+
+local function openSession(player: Player, vein: Vein, character: Model): Session
+	local session: Session = {
+		vein = vein,
+		character = character,
+		bar = { startedAt = Workspace:GetServerTimeNow(), seed = roll:NextInteger(0, SwingBar.SEEDS - 1), share = shareOf(player) },
+		swings = 0,
+	}
+	sessions[player] = session
+	return session
+end
+
+-- A use of the vein's prompt: the pick out, and the swinger's bar opened, or sent
+-- again unchanged (the prompt's key is also a swing while the bar is open).
+onPrompt = function(player: Player, vein: Vein)
+	if vein.broken or not services.Tools.takeOut(player, ToolRules.PICK) then
 		return
 	end
-	local vein = veins[model]
-	if vein == nil or vein.broken then
-		return
+	local character = player.Character :: Model -- takeOut refuses a player without one
+	local session = sessions[player]
+	if session == nil or session.vein ~= vein or session.character ~= character or session.bar.share ~= shareOf(player) then
+		session = openSession(player, vein, character)
 	end
+	sendBar(player, session)
+end
+
+-- One judged swing: false for a miss, or when the swinger can't swing now.
+local function judgeSwing(player: Player, session: Session, claimed: number): boolean
+	local vein = session.vein
 	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if vein.broken or character ~= session.character then
+		return false
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if root == nil or humanoid == nil or humanoid.Health <= 0 or (root.Position - vein.parts[1].Position).Magnitude > REACH then
-		return
+		return false
 	end
 	if services.Tools.inHand(player) ~= ToolRules.PICK then
-		return
+		return false
 	end
-	local now = os.clock()
-	if lastSwing[player] and now - lastSwing[player] < SWING_SECONDS then
-		return
+	local good, pressAt = SwingBar.judge(session.bar, session.swings, claimed, Workspace:GetServerTimeNow(), player:GetNetworkPing(), lastPressAt[player])
+	if pressAt == nil then
+		return false -- too soon after the last, or not a time at all
 	end
-	lastSwing[player] = now
+	lastPressAt[player] = pressAt
 	services.Professions.markWorking(player, "mining") -- the HUD badge swaps to Mining while swinging
 	if not good then
-		return
+		return false
 	end
 	vein.hits += 1
 	vein.model:SetAttribute("Hits", vein.hits)
 	if vein.hits >= MiningSkills.goodHits(vein.ore, services.Skills.statBonus(player, MiningSkills.HARD_ROCK_STAT)) then
 		crack(vein, player)
 	end
+	return true
+end
+
+local function onSwing(player: Player, seed: any, swing: any, claimed: any)
+	local session = sessions[player]
+	if session == nil or seed ~= session.bar.seed then
+		return -- a bar the server closed (vein broke, respec): the device closes its own too
+	end
+	if session.character ~= player.Character then
+		sessions[player] = nil -- respawned: the device closed the bar with the old body
+		return
+	end
+	if typeof(swing) ~= "number" or typeof(claimed) ~= "number" then
+		return
+	end
+	if swing ~= session.swings + 1 then
+		-- Out of step (a reopen crossed a swing in flight): a fresh bar, which the device adopts.
+		-- Counting on from the device's number would let it skip to a friendlier window.
+		sendBar(player, openSession(player, session.vein, session.character))
+		return
+	end
+	session.swings = swing
+	Net.toPlayer("MiningBar", player, "judged", seed, swing, judgeSwing(player, session, claimed))
 end
 
 -- Veins round one chamber's walls, evenly spaced, at the chamber's floor.
@@ -266,11 +345,16 @@ local function lineCave(key: string, cave: WorldMap.Cave)
 	end
 end
 
--- The swinger's Mining tree bonuses, for their device's bar and pips.
+-- The swinger's Mining tree bonuses, for their device's bar and pips. A bar
+-- whose window Sure Swing no longer gives closes; the device closes its own.
 local function publish(player: Player)
 	MiningSkills.write(player, function(stat: string): number
 		return services.Skills.statBonus(player, stat)
 	end)
+	local session = sessions[player]
+	if session and session.bar.share ~= shareOf(player) then
+		sessions[player] = nil
+	end
 end
 
 function Mining.init(registry)
@@ -284,7 +368,8 @@ function Mining.start()
 	end
 	Net.on("MiningSwing", onSwing)
 	Players.PlayerRemoving:Connect(function(player)
-		lastSwing[player] = nil
+		sessions[player] = nil
+		lastPressAt[player] = nil
 	end)
 end
 
