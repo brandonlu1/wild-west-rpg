@@ -12,6 +12,7 @@
 	and every townsperson must appear. The joints are the standard R6 ones, so
 	R6 animations play on it.
 
+	  NpcBody.ROOT_HEIGHT        the root's height over the feet (the talk camera)
 	  NpcBody.build(key, feet)   -> Model, its feet at `feet` (a CFrame on the
 	                               ground, facing its look vector); not parented.
 	                               Without the art yet it is built bare; dress
@@ -35,6 +36,8 @@ local NpcBody = {}
 
 local ART_KEY = "npcs"
 local LEG_HEIGHT = 2 -- the hips' height: the R6 torso's middle sits 3 studs above the feet
+-- The root's height over the feet (the torso's middle), for whoever finds the feet from the root.
+NpcBody.ROOT_HEIGHT = LEG_HEIGHT + 1
 local CLASSIC_HEAD_SCALE = Vector3.new(1.25, 1.25, 1.25) -- the classic head mesh on a 2x1x1 head
 local DRESSED = "NpcDressed" -- attribute on the model once its 3D pieces are on
 

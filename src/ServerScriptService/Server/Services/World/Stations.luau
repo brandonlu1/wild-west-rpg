@@ -3,8 +3,8 @@
 	Stations (server)
 	The trade stations in the world and what the player sees of the trades:
 	a claim board out front of every cave mouth (Mining) and the gunsmith's
-	bench beside the gunsmith (Gunsmithing). Each has a prompt (G, or the
-	D-pad right; E is the roll) that opens its screen (Shared/Screens/Town,
+	bench beside the gunsmith (Gunsmithing). Each has a prompt (E, or the
+	D-pad right) that opens its screen (Shared/Screens/Town,
 	drawn by the client's StationScreens), where that profession's skill
 	points are spent (Server Skills).
 

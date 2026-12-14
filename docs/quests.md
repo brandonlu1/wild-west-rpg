@@ -36,8 +36,13 @@ WolfHunt = {
 - **Kills** count from the tally when the quest was taken, for players who
   dealt loot's damage share, so tags in a crowd don't count.
 - **Items** count the bag only (worn gear can't be handed over).
+- **Talks** ([dialogue](dialogue.md)) offer a townsperson's quests and take
+  them in, through `Quests.status`, `Quests.card` (the quest card) and
+  `Quests.claim(player, id, npc)`, which fails with `Quests.NO_ROOM` when the
+  reward won't fit. Story quests skip the cap on quests taken at once, as
+  `autoStart` ones do, so the story never waits on a full log.
 - **Hand-in** (`Quests.turnIn(player, npc)`; `Quests.offers(player, npc)`
-  lists what a townsperson offers, both for the coming dialogue) re-checks,
+  lists what a townsperson offers) re-checks,
   makes sure reward items fit, takes the items, records it done and pays XP,
   dollars, items and story facts in one step that can't yield: paid once. A
   quest with no `turnIn` completes the moment its checklist holds; `autoStart`

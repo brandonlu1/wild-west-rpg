@@ -11,6 +11,7 @@
 local TweenService = game:GetService("TweenService")
 
 local GlassArt = require(script.Parent.Parent.GlassArt)
+local Pools = require(script.Parent.Pools)
 
 local Core = {}
 
@@ -56,12 +57,25 @@ local function family(name: string, weight: Enum.FontWeight?): Font
 	return Font.new(`rbxasset://fonts/families/{name}.json`, weight or Enum.FontWeight.Regular)
 end
 
--- Roblox has no Cinzel: Roman Antique's classical capitals stand in for it (it has one weight).
+-- Inter, the canvases' words, is a Roblox-made font on the Creator Store.
+local INTER = "rbxassetid://12187365364"
+
+-- Libre Baskerville, a Roblox-made font on the Creator Store.
+local LIBRE_BASKERVILLE = "rbxassetid://12187365769"
+
+-- Roblox has no Cinzel, the canvases' headings: the shell's Roman Antique has its classical
+-- capitals but one light, narrow weight; Libre Baskerville Bold is the nearest in weight and width
+-- (the talk screen's). The shell's words are Builder Sans; the talk screen's are Inter.
 Core.F = {
 	display = family("RomanAntique"),
+	heading = Font.new(LIBRE_BASKERVILLE, Enum.FontWeight.Bold),
 	body = family("BuilderSans", Enum.FontWeight.Medium),
 	semibold = family("BuilderSans", Enum.FontWeight.SemiBold),
 	bold = family("BuilderSans", Enum.FontWeight.Bold),
+	inter = Font.new(INTER, Enum.FontWeight.Medium),
+	interSemibold = Font.new(INTER, Enum.FontWeight.SemiBold),
+	interBold = Font.new(INTER, Enum.FontWeight.Bold),
+	interHeavy = Font.new(INTER, Enum.FontWeight.ExtraBold),
 }
 
 -- The canvas's timings, in seconds.
@@ -108,14 +122,55 @@ local SHADOW_A = 0.34
 -- the slice scale; wider lines get fainter so they read as thin as the canvas's.
 local RIM_IMAGE_PX = GlassArt.plate.rim
 
-local LOOKS: { [Look]: { rim: Color3, rimA: number, glow: Color3, glowA: number, pool: Color3, wash: number } } = {
-	idle = { rim = C.silver, rimA = 0.64, glow = C.silver, glowA = 0.14, pool = C.tone, wash = 0 },
-	hover = { rim = C.goldRim, rimA = 0.9, glow = C.gold, glowA = 0.36, pool = C.tone, wash = 0 },
-	selected = { rim = C.goldRim, rimA = 0.9, glow = C.gold, glowA = 0.4, pool = C.gold, wash = 0.09 },
-	cast = { rim = C.steel, rimA = 0.8, glow = C.steel, glowA = 0.55, pool = C.tone, wash = 0 },
-	warn = { rim = C.warn, rimA = 0.7, glow = C.warn, glowA = 0.4, pool = C.tone, wash = 0 },
+-- The canvas's light pools: tone from the top-left and, fainter, the bottom-right; a chosen
+-- plate's gold from the top-left.
+Core.POOL = table.freeze({
+	tone = Pools.radial("topLeft", Vector2.new(0.9, 1.3), 0.72, POOL_A, C.tone),
+	toneLow = Pools.radial("bottomRight", Vector2.new(0.8, 1.2), 0.72, POOL_B, C.tone),
+	gold = Pools.radial("topLeft", Vector2.new(1, 1.2), 0.7, POOL_A, C.gold),
+})
+local TONE_POOLS = { Core.POOL.tone, Core.POOL.toneLow }
+
+-- What a plate shows: rim, glow, light pools (at most two) and a gold wash.
+export type LookSpec = {
+	rim: Color3,
+	rimA: number,
+	glow: Color3,
+	glowA: number,
+	pools: { Pools.Pool },
+	wash: number,
+}
+export type LookChanges = {
+	rim: Color3?,
+	rimA: number?,
+	glow: Color3?,
+	glowA: number?,
+	pools: { Pools.Pool }?,
+	wash: number?,
+}
+
+local LOOKS: { [Look]: LookSpec } = {
+	idle = { rim = C.silver, rimA = 0.64, glow = C.silver, glowA = 0.14, pools = TONE_POOLS, wash = 0 },
+	hover = { rim = C.goldRim, rimA = 0.9, glow = C.gold, glowA = 0.36, pools = TONE_POOLS, wash = 0 },
+	selected = { rim = C.goldRim, rimA = 0.9, glow = C.gold, glowA = 0.4, pools = { Core.POOL.gold }, wash = 0.09 },
+	cast = { rim = C.steel, rimA = 0.8, glow = C.steel, glowA = 0.55, pools = TONE_POOLS, wash = 0 },
+	warn = { rim = C.warn, rimA = 0.7, glow = C.warn, glowA = 0.4, pools = TONE_POOLS, wash = 0 },
 }
 Core.LOOKS = LOOKS
+
+-- A named look with some parts changed, for a screen's own states.
+function Core.lookFrom(base: Look, changes: LookChanges): LookSpec
+	local from = LOOKS[base]
+	assert(from, `Glass.lookFrom: no look '{base}'`)
+	return table.freeze({
+		rim = changes.rim or from.rim,
+		rimA = changes.rimA or from.rimA,
+		glow = changes.glow or from.glow,
+		glowA = changes.glowA or from.glowA,
+		pools = changes.pools or from.pools,
+		wash = changes.wash or from.wash,
+	})
+end
 
 function Core.easeOut(t: number): number
 	local u = 1 - math.clamp(t, 0, 1)
@@ -397,19 +452,16 @@ export type PlateOptions = {
 export type Plate = {
 	root: GuiObject,
 	look: Frame,
-	setLook: (look: Look) -> (),
-	current: () -> Look,
+	setLook: (look: Look | LookSpec) -> (),
 	ring: (colour: Color3?, seconds: number?, grow: number?) -> (),
 }
 
-local function poolSequence(a: number, b: number): NumberSequence
-	return NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1 - a),
-		NumberSequenceKeypoint.new(0.36, 1),
-		NumberSequenceKeypoint.new(0.64, 1),
-		NumberSequenceKeypoint.new(1, 1 - b),
-	})
-end
+local POOL_LAYERS = 2
+-- Re-lay pools only when the plate's shape changes, not on every frame of a hover's grow.
+local POOL_ASPECT_STEP = 0.001
+
+type PoolLayer = { gradient: UIGradient, paint: (colour: Color3) -> () }
+local NO_POOL = NumberSequence.new(1) -- a pool layer's gradient until the plate has a size
 
 -- A glass plate: shadow and glow, glass, light pools, an inner edge and a rim. Content goes
 -- in the root at ZIndex 2 or more (the look is a ZIndex 1 child that draws first).
@@ -435,8 +487,9 @@ function Core.plate(parent: Instance?, name: string, options: PlateOptions): Pla
 
 	local glow: ImageLabel? = nil
 	local setRim: (Color3, number) -> ()
-	local setPool: (Color3) -> ()
 	local setWash: (number) -> ()
+	-- Pool layers keep ImageTransparency 0 (faders scale it); their gradients draw the light.
+	local poolLayers: { PoolLayer } = {}
 
 	if options.round then
 		local reach = GlassArt.roundGlow.w / GlassArt.roundGlowDisc
@@ -457,10 +510,17 @@ function Core.plate(parent: Instance?, name: string, options: PlateOptions): Pla
 		disc.BackgroundTransparency = glassT
 		disc.BackgroundColor3 = C.glass
 		Core.corner(disc)
-		local pools = Core.fill(look, "Pools", 1)
-		pools.BackgroundTransparency = 0
-		Core.corner(pools)
-		Core.gradient(pools, nil, poolSequence(POOL_A, POOL_B), 45)
+		for i = 1, POOL_LAYERS do
+			local layer = Core.fill(look, `Pool{i}`, 1)
+			layer.BackgroundTransparency = 0
+			Core.corner(layer)
+			poolLayers[i] = {
+				gradient = Core.gradient(layer, nil, NO_POOL),
+				paint = function(colour)
+					layer.BackgroundColor3 = colour
+				end,
+			}
+		end
 		local wash = Core.fill(look, "Wash", 1)
 		wash.BackgroundColor3 = C.gold
 		Core.corner(wash)
@@ -476,9 +536,6 @@ function Core.plate(parent: Instance?, name: string, options: PlateOptions): Pla
 			stroke.Color = colour
 			stroke.Transparency = 1 - alpha
 		end
-		setPool = function(colour)
-			pools.BackgroundColor3 = colour
-		end
 		setWash = function(alpha)
 			wash.BackgroundTransparency = 1 - alpha
 		end
@@ -488,9 +545,16 @@ function Core.plate(parent: Instance?, name: string, options: PlateOptions): Pla
 			glow = Core.slice(look, art, "glow", r, C.silver, 1 - LOOKS.idle.glowA, 1)
 		end
 		Core.slice(look, art, "fill", r, C.glass, glassT, 1).Name = "Glass"
-		local pools = Core.slice(look, art, "fill", r, C.tone, 0, 1)
-		pools.Name = "Pools"
-		Core.gradient(pools, nil, poolSequence(POOL_A, POOL_B), 45)
+		for i = 1, POOL_LAYERS do
+			local layer = Core.slice(look, art, "fill", r, C.tone, 0, 1)
+			layer.Name = `Pool{i}`
+			poolLayers[i] = {
+				gradient = Core.gradient(layer, nil, NO_POOL),
+				paint = function(colour)
+					layer.ImageColor3 = colour
+				end,
+			}
+		end
 		local wash = Core.slice(look, art, "fill", r, C.gold, 1, 1)
 		wash.Name = "Wash"
 		if options.edge then
@@ -503,21 +567,50 @@ function Core.plate(parent: Instance?, name: string, options: PlateOptions): Pla
 			rim.ImageColor3 = colour
 			rim.ImageTransparency = Core.rimTransparency(alpha, scale, 1.5)
 		end
-		setPool = function(colour)
-			pools.ImageColor3 = colour
-		end
 		setWash = function(alpha)
 			wash.ImageTransparency = 1 - alpha
 		end
 	end
 
-	local currentLook: Look = "idle"
-	local function setLook(name: Look)
-		local spec = LOOKS[name]
-		assert(spec, `Glass.plate: no look '{name}'`)
-		currentLook = name
+	local pools: { Pools.Pool } = {}
+	local laidAspect = -1
+	local function layPools(force: boolean)
+		local size = look.AbsoluteSize
+		if size.X <= 0 or size.Y <= 0 then
+			return
+		end
+		local aspect = size.X / size.Y
+		if not force and math.abs(aspect - laidAspect) < POOL_ASPECT_STEP * aspect then
+			return
+		end
+		laidAspect = aspect
+		for i, layer in poolLayers do
+			Pools.lay(layer.gradient, pools[i], size)
+		end
+	end
+	look:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+		layPools(false)
+	end)
+
+	local function setLook(choice: Look | LookSpec)
+		local spec: LookSpec
+		if type(choice) == "string" then
+			local named = LOOKS[choice]
+			assert(named, `Glass.plate: no look '{choice}'`)
+			spec = named
+		else
+			spec = choice
+		end
+		assert(#spec.pools <= POOL_LAYERS, `Glass.plate: a look has at most {POOL_LAYERS} pools`)
 		setRim(spec.rim, spec.rimA)
-		setPool(spec.pool)
+		pools = spec.pools
+		for i, layer in poolLayers do
+			local pool = pools[i]
+			if pool then
+				layer.paint(pool.colour)
+			end
+		end
+		layPools(true)
 		setWash(spec.wash)
 		local g = glow
 		if g then
@@ -555,9 +648,6 @@ function Core.plate(parent: Instance?, name: string, options: PlateOptions): Pla
 		root = host,
 		look = look,
 		setLook = setLook,
-		current = function()
-			return currentLook
-		end,
 		ring = ring,
 	}
 end
@@ -600,16 +690,25 @@ function Core.pressable(button: GuiButton, hover: number?, press: number?, onHov
 	return scale
 end
 
--- A cream key badge ("Q", "Tab", "LB"): `height` px tall, at least as wide.
-function Core.keyBadge(parent: Instance, key: string, height: number, textSize: number, z: number?): Frame
+-- A key badge ("Q", "Tab", "LB"): `height` px tall, at least as wide. Cream with dark ink unless
+-- `face` and `ink` say otherwise (a dark one on a gold button).
+function Core.keyBadge(
+	parent: Instance,
+	key: string,
+	height: number,
+	textSize: number,
+	z: number?,
+	face: Color3?,
+	ink: Color3?
+): Frame
 	local badge = Core.frame(parent, "Key", z)
 	local width = math.max(height, math.ceil((utf8.len(key) or #key) * textSize * 0.62 + textSize * 0.7))
 	badge.Size = UDim2.fromOffset(width, height)
 	local radius = math.min(8, height * 0.27)
 	local shade = Core.slice(badge, GlassArt.plate, "fill", radius, C.black, 0.5, 1)
 	shade.Position = UDim2.fromOffset(0, 1)
-	Core.slice(badge, GlassArt.plate, "fill", radius, C.cream, 0, 1)
-	local t = Core.text(badge, "Label", { font = Core.F.bold, size = textSize, colour = C.onCream, z = 2 })
+	Core.slice(badge, GlassArt.plate, "fill", radius, face or C.cream, 0, 1)
+	local t = Core.text(badge, "Label", { font = Core.F.bold, size = textSize, colour = ink or C.onCream, z = 2 })
 	t.label.Size = UDim2.fromScale(1, 1)
 	t.set(key)
 	return badge

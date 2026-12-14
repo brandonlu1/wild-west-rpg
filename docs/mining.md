@@ -17,8 +17,8 @@ auto-mining". Since T48 the server judges every swing.
 
 ## A swing, start to finish
 
-1. **The prompt.** Each vein has a prompt on **G**, **d-pad right** or a tap
-   (the house prompt keys; E is the roll and X the crouch). It takes the pick
+1. **The prompt.** Each vein has a prompt on **E**, **d-pad right** or a tap
+   (the house prompt keys; gamepad X is the crouch). It takes the pick
    out of the bag (`Tools.takeOut`, which says why not).
 2. **The bar opens on the server.** Mining keeps one bar per swinger: the
    server time it opened, a random seed, and the gold window's share of the

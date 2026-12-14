@@ -543,8 +543,9 @@ Config.Flourish = {
 -- gamepad L1; on phones its hotbar slot is the button.
 -- Dash: F since the Brand took Q (it was Q and gamepad Y, the Character
 -- Controller Library's slot 6); gamepad Y is unchanged.
--- Roll: E is also Roblox's default key for ProximityPrompts, so interact
--- prompts will need another key (or the roll will) once NPCs have them.
+-- Roll: G since the world's prompts took E (user, 2026-12-14, for the NPCs'
+-- Talk; Tables/PromptKeys). G sits beside Dash on F, and Z, X and C stay free
+-- for the abilities.
 -- Aim: right mouse button also locks the mouse for Roblox's default camera
 -- while held (AimController leaves that lock alone).
 -- Sprint: held, not a toggle. Left Shift (user, 2026-11-30; was Left Ctrl); on a
@@ -566,7 +567,7 @@ Config.Input = {
 		Sprint = { keyboard = Enum.KeyCode.LeftShift, gamepad = Enum.KeyCode.ButtonL3 },
 		Dash = { keyboard = Enum.KeyCode.F, gamepad = Enum.KeyCode.ButtonY },
 		Brand = { keyboard = Enum.KeyCode.Q, gamepad = Enum.KeyCode.ButtonL1 },
-		Roll = { keyboard = Enum.KeyCode.E, gamepad = Enum.KeyCode.ButtonB },
+		Roll = { keyboard = Enum.KeyCode.G, gamepad = Enum.KeyCode.ButtonB },
 		Fire = { keyboard = Enum.KeyCode.MouseLeftButton, gamepad = Enum.KeyCode.ButtonR2 },
 		Aim = { keyboard = Enum.KeyCode.MouseRightButton, gamepad = Enum.KeyCode.ButtonL2 },
 		Equip = { keyboard = Enum.KeyCode.One, gamepad = Enum.KeyCode.DPadUp },

@@ -10,7 +10,7 @@
 
 	For now the pistols stay your everyday guns either way (the sniper has
 	no ordinary shots yet); the pick changes the ultimate.
-	Prompts use G (E is the roll) and can be clicked or tapped. Picking any
+	Prompts use E (Tables/PromptKeys) and can be clicked or tapped. Picking any
 	Brand is a test tool now that players own their Brands: the prompts are
 	for testers only (Tester), hidden from everyone else.
 

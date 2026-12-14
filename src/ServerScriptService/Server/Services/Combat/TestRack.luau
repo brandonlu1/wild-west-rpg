@@ -12,7 +12,7 @@
 	What each rack holds comes from Tables.TestKit (generated from the review
 	reel: tools/animations/weapons/export_testkit.py); each item hangs on its
 	slot as the same box prop the reel shows (Util.BoxProp). Every slot has a
-	Take prompt (G, like the WeaponStand) carrying the item's id in its
+	Take prompt (E, like the WeaponStand) carrying the item's id in its
 	TestItem attribute. Taking, holding and playing happen on the taker's
 	client (TestKitController): no remotes, nothing saved, nothing given.
 

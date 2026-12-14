@@ -1,0 +1,128 @@
+# Dialogue
+
+Talking with the townsfolk. E on a townsperson with a talk swings the camera
+in. Each line types into a glass bubble along the bottom of the screen, and
+NEXT goes on. Some lines ask the player's opinion (2 to 4 answers), and an
+offer shows a quest card with ACCEPT and REJECT. This is the approved talk
+screen (user, 2026-12-14): the "NPC dialogue" design canvas,
+artifact APB8vw9x97DWkdnWk3BSA7, boards Main (PC), Phone and Flow.
+
+| Part | Where | What |
+| --- | --- | --- |
+| Lines | `Shared/Tables/Dialogues` | the talks, keyed by the townsperson's `Tables.Townsfolk` looks key (as quest givers are) |
+| Rules | `Shared/Dialogue` | where a talk opens, the marker over a head, the server's checks, the data checks; `Typing` (child) times each letter |
+| Standing still | `Shared/Movement/Talk` | the "Talking" attribute stops the legs inside the movement simulation |
+| Server | `Server/Services/Npc/Dialogue` | the Talk prompts, opening a talk, the quest actions, the TalkMarks hud bit |
+| Quests | `Server/Services/Quests/Quests` | `status`, `card`, `claim` (error `NO_ROOM` when the reward won't fit) |
+| Screen | `Client/Controllers/DialogueController` | the camera, the talk screen, the keys, the Talk pill and the markers |
+| Prompts | `Shared/Tables/PromptKeys`, `Client/Ui/PromptGate` | E for every world prompt; prompts go off while the menu or a talk owns E |
+| Test | `Dialogue_Test` | the rules, and every talk in the table checked |
+
+## A talk
+
+```lua
+sheriff = {
+	speaker = "Sheriff Hale", role = "DUSTWATER JAIL", -- the name plate
+	opens = { -- the first that fits this player wins
+		{ quest = "SundownGang", offer = "hello", back = "back", taken = "again", ready = "report", done = "after" },
+	},
+	idle = "after", -- when none of `opens` fits
+	nodes = {
+		hello = line("Hold it, stranger...", "ask"), -- NEXT goes to "ask"; no go: GOODBYE
+		ask = choice("What do you make of our town?", { answer("Quiet place. I like it.", "quiet"), ... }),
+		offer = offer("SundownGang", "You look like you can handle a pistol.", "thanks", "later"),
+		paid = turnIn("SundownGang", "Here's your pay.", nil, "full"), -- "full": the reward won't fit
+		...
+	},
+},
+```
+
+- `back` is the offer again after a REJECT, which the server remembers until
+  the player leaves the server.
+- `done` counts the last finished run of a repeating quest.
+- Text has no dashes (the house rule for UI text).
+- `Dialogue.check` (run by `Dialogue_Test`) fails on any of these:
+  - an unknown node, quest or townsperson
+  - a quest the townsperson doesn't give or take in
+  - a choice without 2 to 4 answers
+  - an offer without accept and reject, or a hand-in without `full`
+  - text that is missing, too long or has a dash
+  - a node nothing leads to, or NEXT going round in a circle
+
+## The flow
+
+1. The server gives every townsperson with a talk (outside the gallery) a
+   Talk prompt: Style Custom, so the device draws it as a glass pill.
+2. Pressing it opens the Dialogue screen (`Shared/Screens/Town`) at the node
+   the player's quests choose (`Dialogue.opening`), with the quest cards the
+   talk needs. The server sets "Talking" on the character, so the player
+   stands still.
+3. The device walks the nodes itself and asks the server only for the quest
+   actions, as UiIntents. Each is checked against the open talk and its
+   reach:
+   - `Dialogue.Accept { quest }` takes a quest the talk offers.
+   - `Dialogue.Reject { quest }` remembers the no.
+   - `Dialogue.HandIn { quest }` hands one in. `NO_ROOM` sends the device on
+     to the node's `full` line.
+   - `Dialogue.Leave` ends the talk.
+4. A talk also ends when the player steps out of reach, takes a hit, gets a
+   new character or leaves. On the device it ends on GOODBYE, the X, gamepad
+   B or Roblox's menu (Escape).
+
+Story quests skip the quest log's cap, so a talk can always give the story's
+next quest. The SundownGang quest is the first: the Sheriff gives it and
+takes it in. Pip, the newsboy at Station Square, sends new players to the
+Sheriff.
+
+## The markers
+
+A gold diamond floats over a townsperson with a quest for the player: `!`
+for one to offer, `?` for one to hand in (`Dialogue.mark`). It is per player:
+the server's TalkMarks hud bit, sent after the player's quests change, and
+only when it did. While the Talk pill shows, the marker rides above it. Both
+hide while a talk is up.
+
+## The talk screen
+
+`DialogueController` and its parts:
+
+| Module | What |
+| --- | --- |
+| `Layout` | the canvas's boxes (PC 1920x1080, phones 844x390), text sizes, timings and plate looks |
+| `Shot` | the camera: swings round the townsperson to a shot past the player's side, then back to where it was; the townsperson turns to face the player on this device |
+| `Screen` | the talk screen's ScreenGui: a night shade from the bottom edge, darkened lower corners, a catcher (a click goes on), the leave X |
+| `Bubble` | the line's bubble, the name plate over its corner, NEXT (GOODBYE on the last line) |
+| `Answers` | 2 to 4 answers under YOUR ANSWER |
+| `Card` | the quest card, the ACCEPTED stamp and the QUEST ACCEPTED banner |
+| `Prompt` | the Talk pill over a head and the `!` / `?` markers |
+| `Input` | the talk's keys, in an InputContext that sinks the game's keys |
+| `Fade`, `Fit`, `KeyCap` | a piece that fades as a whole; a plate sized to its content; a button's key cap |
+
+- **Keys:**
+  - Advance is E, Space, Enter or gamepad A.
+  - Leave is gamepad B. Escape opens Roblox's menu, which ends a talk.
+  - The number keys pick an answer or a card button. A gamepad moves a
+    highlight with the arrows or d-pad, and A picks it.
+  - The walking keys stay free: one let go while sunk could stay held.
+    Talk stops the legs instead.
+- **Prompts and HUD:** while a talk is up, the world's prompts are off
+  (`PromptGate`), the HUD hides (`Hud.hide`) and so do the touch controls.
+- **Text sizes:** written as the canvas's CSS px. `Layout` turns them into
+  Roblox TextSize, which is a font's whole line height, so it is bigger:
+  - Inter by 1.2.
+  - Headings by 1.11. The canvas's headings are Cinzel, which Roblox lacks,
+    so Libre Baskerville Bold (`Core.F.heading`) stands in, sized so its
+    capitals are as tall. Its letters run about 5% narrower, which
+    `Layout.headingTracking` makes up with spacing.
+  - These were measured in Studio against Chrome. TextSize stops at 100.
+- **Fonts:** Inter and Libre Baskerville are Creator Store fonts, which
+  download on first use. The controller fetches them at start, so the first
+  talk doesn't show the fallback font.
+
+## Adding a talk
+
+1. Give the townsperson a looks key in `Tables/Townsfolk` and a spot.
+2. Add the talk to `Tables/Dialogues` under that key. A quest it offers or
+   takes in names the townsperson as its `giver` or `turnIn`
+   (`Tables/Quests`).
+3. Run `Dialogue_Test` and `Quests_Test`.

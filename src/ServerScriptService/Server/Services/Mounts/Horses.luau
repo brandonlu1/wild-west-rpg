@@ -4,7 +4,7 @@
 
 	A horse is an invisible hull (Shared.Mounts.Horse) the device draws the
 	Blender horse round (Client HorseRenderer). Players mount with the "Ride"
-	prompt (G / d-pad down) and jump to get off; NPCs mount through
+	prompt (E / d-pad down) and jump to get off; NPCs mount through
 	Horses.mount. Who moves it:
 	  a player rider  the movement simulation (Shared.Movement.Ride), on the
 	                  server and predicted on the rider's device
@@ -13,7 +13,7 @@
 	                  or, riderless, a slow wander round its home, grazing
 	Acts (Horse.ACTS: neigh, rear, paw, shake, snort): Horses.act starts one
 	(the Act / ActAt attributes; devices play it). A loose horse does one now
-	and then between strolls. A player rider rears their horse with Roll (E /
+	and then between strolls. A player rider rears their horse with Roll (G /
 	gamepad B): the simulation counts the presses on the rider (RideRear) and
 	this service performs it, holding the horse still (Held) and tipping the
 	rider back with it through the SeatWeld (Horse.seatWeldC0).

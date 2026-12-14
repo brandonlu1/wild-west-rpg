@@ -29,12 +29,16 @@
 	together can't pay twice. A quest can't be taken while the player's kill
 	tallies haven't loaded (Model.take), so a baseline never starts from zero.
 
-	For other services (the dialogue system will call these; nil/false with
-	"not loaded" until the save is in):
+	For other services (the townsfolk's talks call these, Npc/Dialogue;
+	nil/false with "not loaded" until the save is in):
 	  Quests.take(player, id)        -> ok, error?
 	  Quests.abandon(player, id)     -> ok, error?   story quests can't be dropped
 	  Quests.turnIn(player, npc)     -> ids handed in to that townsperson
-	  Quests.claim(player, id, at)   -> ok, error?   one quest handed in at Quests.BOARD or .TAB
+	  Quests.claim(player, id, at)   -> ok, error?   one quest handed in where it says: a
+	                                  townsperson, Quests.BOARD or .TAB; error
+	                                  Quests.NO_ROOM when the reward won't fit
+	  Quests.status(player, id)      -> where it stands (Model.status), "not loaded"
+	  Quests.card(player, id)        -> the quest as a talk offers it, nil until loaded
 	  Quests.board(player)           the job board's posters, nil until loaded
 	  Quests.finished(player)        -> jobs, story quests finished; nil until loaded
 	  Quests.extendView(key, fn(player))  another service's part of the Quests tab's data
@@ -48,7 +52,6 @@
 	(daily jobs).
 
 	To build:
-	  [ ] Talk prompts on the townsfolk that use turnIn and offers (dialogue task)
 	  [ ] Missions: the Missions place sets a story fact when one is finished
 ]]
 
@@ -69,6 +72,8 @@ local Quests = {}
 Quests.Needs = { "Saves", "UiBridge", "Inventory", "Wallet", "Eagles", "Experience", "Stables", "KillTallies", "StoryFacts" }
 
 local SECTION = "quests"
+
+Quests.NO_ROOM = "No room for the reward. Clear space in your bag."
 
 local services -- every other service, by name (set in init)
 local completedListeners: { (Player, string) -> () } = {}
@@ -336,7 +341,7 @@ function Quests.turnIn(player: Player, npc: string): { string }
 	return handed
 end
 
--- Hands in one quest where it is collected: the job board, or the Quests tab.
+-- Hands in one quest where it is collected: a townsperson, the job board, or the Quests tab.
 function Quests.claim(player: Player, id: string, at: string): (boolean, string?)
 	local book = books[player]
 	if book == nil then
@@ -350,7 +355,7 @@ function Quests.claim(player: Player, id: string, at: string): (boolean, string?
 		return false, "Not finished yet."
 	end
 	if not handIn(player, book, id) then
-		return false, "No room for the reward. Clear space in your bag."
+		return false, Quests.NO_ROOM
 	end
 	return true, nil
 end
@@ -375,6 +380,16 @@ end
 
 function Quests.refresh(player: Player)
 	pushSoon(player)
+end
+
+function Quests.status(player: Player, id: string): string
+	local book = books[player]
+	return if book then Model.status(book, id, contextFor(player, book), os.time()) else "not loaded"
+end
+
+function Quests.card(player: Player, id: string): Model.Card?
+	local book = books[player]
+	return if book then Model.card(book, id, contextFor(player, book), pricesFor(player)) else nil
 end
 
 function Quests.onChanged(fn: (Player) -> ())

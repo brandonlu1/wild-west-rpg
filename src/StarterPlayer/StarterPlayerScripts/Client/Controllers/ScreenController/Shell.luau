@@ -18,7 +18,8 @@
 
 	While it's open, a higher-priority InputContext that sinks takes the
 	game's own keys (Movement's PlayContext, which also lives on the player),
-	so Q and E change tabs instead of casting the Brand or rolling. A full-screen catcher under the window
+	so Q and E change tabs instead of casting the Brand. The world's prompts,
+	also on E, are off meanwhile (Ui/PromptGate). A full-screen catcher under the window
 	takes clicks, so a click beside the window doesn't fire the gun, and
 	frees the mouse (Modal) while aiming holds it in the middle. The blur is
 	a BlurEffect on the camera; Lighting is never touched.
@@ -32,6 +33,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local PromptGate = require(script:FindFirstAncestor("Client").Ui.PromptGate)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 local Window = require(script:FindFirstAncestor("Client").Ui.Glass.Window)
 
@@ -280,6 +282,7 @@ function Shell.new(): Shell
 		window.select(tab, false)
 		gui.Enabled = true
 		context.Enabled = true
+		PromptGate.hold("Menu")
 		window.content.Visible = false
 		fader.snapshot()
 		fader.set(0)
@@ -314,6 +317,7 @@ function Shell.new(): Shell
 		turn += 1
 		local myTurn = turn
 		context.Enabled = false
+		PromptGate.release("Menu")
 		window.content.Visible = false
 		if alpha.Value >= 1 then
 			fader.snapshot() -- the looks may have changed while open; never mid-fade

@@ -28,7 +28,7 @@ local UiFolder = script:FindFirstAncestor("Client").Ui
 local Bars = require(UiFolder.Glass.Bars)
 local Core = require(UiFolder.Glass.Core)
 local HudLayout = require(UiFolder.HudLayout)
-local Keys = require(script.Parent.Keys)
+local Keys = require(script:FindFirstAncestor("Client").Ui.Keys)
 local Kit = require(script.Parent.Kit)
 
 local Vitals = {}

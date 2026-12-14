@@ -41,6 +41,8 @@
 
 	  Hud.padButton(action, spec) -> PadButton?   a touch button on phones
 	      (Fire, Aim...), nil on PC; MovementController makes its own
+	  Hud.hide(reason, hidden)   the whole HUD steps away while any reason
+	      holds it (a talk, DialogueController)
 
 	Hud owns the Dash slot and replaces Roblox's own health bar.
 ]]
@@ -58,7 +60,7 @@ local Ammo = require(script.Ammo)
 local Compass = require(script.Compass)
 local Corner = require(script.Corner)
 local Hotbar = require(script.Hotbar)
-local Keys = require(script.Keys)
+local Keys = require(UiFolder.Keys)
 local Kit = require(script.Kit)
 local Pad = require(script.Pad)
 local Vitals = require(script.Vitals)
@@ -98,6 +100,7 @@ local corner: Corner.Corner
 local dashSlot: Slot
 local sampleNote: TextLabel
 local onSamples: { [string]: boolean } = {}
+local hiders: { [string]: true } = {}
 
 function Hud.slot(id: string, spec: SlotSpec): Slot
 	local action = spec.action
@@ -111,6 +114,12 @@ end
 
 function Hud.padButton(action: string, spec: PadSpec): PadButton?
 	return pad.button(action, spec)
+end
+
+-- The whole HUD, hotbar and pad buttons too, steps away while any `reason` holds it.
+function Hud.hide(reason: string, hidden: boolean)
+	hiders[reason] = if hidden then true else nil
+	gui.Enabled = next(hiders) == nil
 end
 
 local function setMode(mode: Keys.Mode)

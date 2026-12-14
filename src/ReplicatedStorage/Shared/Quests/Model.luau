@@ -43,6 +43,8 @@ export type Data = { taken: { [string]: Taken }, done: { [string]: Done }, track
 export type Offer = { quest: string, locked: boolean, reasons: { C.Condition } }
 export type Goal = { label: string, have: number, need: number }
 export type Reward = { icon: string, text: string }
+-- A quest as a talk offers it (the quest card).
+export type Card = { quest: string, name: string, kind: string, about: string, goals: { Goal }, rewards: { Reward } }
 -- What a reward source is worth to this player right now.
 export type Prices = { xp: (source: string) -> number, eagles: (source: string) -> number }
 export type Row = {
@@ -224,8 +226,9 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 		if not holdsAll(quest.requires, ctx) then
 			return "locked"
 		end
-		-- The story never waits on a full quest log: autoStart quests skip the cap.
-		if not quest.autoStart and takenCount(data) >= MAX_TAKEN then
+		-- The story never waits on a full quest log: story quests, given by a
+		-- townsperson or taking themselves, skip the cap.
+		if quest.kind ~= "Story" and not quest.autoStart and takenCount(data) >= MAX_TAKEN then
 			return "full"
 		end
 		return "available"
@@ -448,6 +451,21 @@ local function make(quests: { [string]: Quest }, resetHour: number)
 			})
 		end
 		return out
+	end
+
+	function M.card(data: Data, id: string, ctx: C.Context, prices: Prices): Card?
+		local quest = quests[id]
+		if quest == nil then
+			return nil
+		end
+		return {
+			quest = id,
+			name = quest.name,
+			kind = quest.kind,
+			about = quest.about,
+			goals = M.goals(data, id, ctx),
+			rewards = M.rewardList(quest.rewards, prices),
+		}
 	end
 
 	local function repeatWords(quest: Quest): string

@@ -196,4 +196,12 @@ return {
 		blocks = { stat("inTown", "In town"), stat("calm", "Out of combat (s)"), note("The real pad hides buttons; this only shows the state.") },
 		sample = { inTown = true, calm = 5 },
 	}),
+	Make.hud({
+		id = "TalkMarks",
+		title = "Talk markers",
+		place = "top",
+		doc = "the marker over a townsperson with a quest for you: ! to offer one, ? to hand one in (Server Npc/Dialogue; drawn over their heads by DialogueController)",
+		blocks = { list("marks", "Townsfolk", { "npc", "mark" }) },
+		sample = { marks = { { npc = "sheriff", mark = "offer" } } },
+	}),
 }

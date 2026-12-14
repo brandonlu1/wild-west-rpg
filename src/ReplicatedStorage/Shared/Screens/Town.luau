@@ -12,7 +12,7 @@ local Make = require(script.Parent.Make)
 local Odds = require(script.Parent.Parent.Economy.Odds)
 
 local act, list, stat, text, note, input, bar = Make.act, Make.list, Make.stat, Make.text, Make.note, Make.input, Make.bar
-local S, N = Make.S, Make.N
+local S = Make.S
 
 -- the five timing minigames share one plain shape: a progress bar and a tap
 -- a trade station: its trade's badge, points and tree; skills rows are { skill, rank, problem }
@@ -48,24 +48,41 @@ end
 
 return {
 	-- Talk and story -----------------------------------------------------
+	-- npc: its Tables.Dialogues key; start: the node it opens on; cards: the
+	-- quests its offer and hand-in nodes name, as the player sees them now
+	-- (Quests Model.card); at: the townsperson's root part (the middle of the
+	-- body), facing the way they face; model: the townsperson; reach:
+	-- how far the server lets the talk go on; talk: a new number per talk.
 	Make.screen({
 		id = "Dialogue",
 		title = "Talk",
-		doc = "p9: portrait, name, typewriter text, up to 4 choices; tap to skip the typing. Interact on an NPC (NPC_ spots, p8)",
-		size = Vector2.new(560, 320),
+		doc = "p9 and the approved talk screen (2026-12-14): the camera turns to the townsperson, each line types into a glass bubble, up to 4 answers, a quest card with ACCEPT and REJECT. E on a townsperson with a talk (Server Npc/Dialogue). The lines are Tables.Dialogues, walked on the device; the server opens the talk and does the quest actions",
 		blocks = {
-			stat("name", "Speaker"),
-			stat("role", "Role"),
-			text("line"),
-			list("choices", "Choices (up to 4)", { "text" }, { act("Dialogue.Choose", "Choose", { choice = N }) }),
-			note("The portrait and the typewriter text come with the real screen."),
+			stat("npc", "Townsperson"),
+			stat("start", "Opens on"),
+			list("cards", "Quests", { "name", "kind" }, {
+				act("Dialogue.Accept", "Accept", { quest = S }),
+				act("Dialogue.Reject", "Reject", { quest = S }),
+				act("Dialogue.HandIn", "Hand in", { quest = S }),
+			}),
 		},
 		closeIntent = "Dialogue.Leave",
 		sample = {
-			name = "Marshal",
-			role = "Marshal's Office",
-			line = "A bounty came in this morning. Want it?",
-			choices = { { choice = 1, text = "I'll take it." }, { choice = 2, text = "Not today." } },
+			talk = 1,
+			npc = "sheriff",
+			start = "hello",
+			at = CFrame.new(),
+			reach = 16,
+			cards = {
+				{
+					quest = "SundownGang",
+					name = "The Sundown Gang",
+					kind = "Story",
+					about = "Their gunslingers have made camp outside town. Thin them out.",
+					goals = { { label = "Gunslinger", have = 0, need = 5 } },
+					rewards = { { icon = "bolt", text = "380 XP" }, { icon = "coin", text = "$60" }, { icon = "tool", text = "Gold Pan" } },
+				},
+			},
 		},
 	}),
 	Make.screen({
