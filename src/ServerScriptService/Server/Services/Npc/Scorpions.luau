@@ -47,8 +47,11 @@
 	Players take damage through DamageChain.hurtPlayer (their armor turns
 	part, as for NPC bullets); a ForceField blocks it.
 
-	To build: fold into NpcDirector -> Brain once those exist; knockback on
-	players (Server Authority movement needs it done in the simulation).
+	Runs on the shared creature system (docs/npcs.md): NpcDirector its life,
+	Brain its think and frame, Perception its targets, Navigation its walks.
+
+	To build: knockback on players (Server Authority movement needs it done
+	in the simulation).
 ]]
 
 local CollectionService = game:GetService("CollectionService")

@@ -128,10 +128,9 @@ type Options = {
 local services
 local pitCentre: Vector3 -- on the ground, set in start()
 local folder: Folder
-local npcs: { Npc } = {}
 local mind -- the Brain mind every snake thinks with; set in start()
 -- Every snake in play, by its model (summon/alive/dismiss look them up here).
--- A snake taken out for good leaves this map and `npcs`.
+-- A snake taken out for good (NpcDirector.remove) leaves this map.
 local byModel: { [Model]: Npc } = {}
 -- Venom puddles: they outlast the spit (and the snake being knocked out).
 type Puddle = { at: Vector3, radius: number, damage: number, dries: number, nextTick: number, tick: number }
@@ -399,15 +398,6 @@ local function standAt(npc: Npc, point: Vector3)
 	NpcOwnership.claim(npc.root)
 end
 
--- Takes a snake out for good (a summoned one knocked out, or one dismissed).
-local function forget(npc: Npc)
-	byModel[npc.model] = nil
-	local index = table.find(npcs, npc)
-	if index then
-		table.remove(npcs, index)
-	end
-end
-
 local function build(variant: string, options: Options): Npc?
 	local kind = Snake.kind(variant)
 	local row = NpcTypes[kind.npcType]
@@ -491,13 +481,12 @@ local function build(variant: string, options: Options): Npc?
 			setState(npc, "roam", clock())
 		end,
 		removed = function()
-			forget(npc)
+			byModel[model] = nil
 		end,
 	})
 	if record == nil then
 		return nil
 	end
-	table.insert(npcs, npc)
 	byModel[model] = npc
 	return npc
 end

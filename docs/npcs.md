@@ -2,9 +2,29 @@
 
 The "NPCs move" box of the architecture diagram, in detail. The core services
 (NpcDirector, Perception, Brain, Navigation, NpcMovement, InterestManager) are listed in the README's Box to file.
-They are shells, except `NpcDirector.activeCount()`: the NPCs awake now, for the
-`ActiveNpcs` server sample ([analytics](analytics.md)); every living Entities
-record until NPCs sleep far from players.
+NpcDirector, Perception, Brain, Navigation and Groups run the den creatures (below);
+NpcMovement and InterestManager are still shells. `NpcDirector.activeCount()` is
+the NPCs awake now, for the `ActiveNpcs` server sample ([analytics](analytics.md));
+every living Entities record until NPCs sleep far from players.
+
+## Shared creature system
+
+Canines, Scorpions, Snakes and Tarantulas (Server `Services/Npc`) keep only what
+makes each creature itself: its moves, its timings, its body. The rest is shared:
+
+| Service | What it does for a creature |
+| --- | --- |
+| `NpcDirector` | its life: `spawn(npc, life)` makes the Entities record, tags it and hands it to Brain; knocked out, it lies `downFor` seconds, vanishes, waits `respawnAfter` and comes back where `place` puts it (no `respawnAfter`: gone for good, as the snake boss's brood); `remove(npc)` takes one away now |
+| `Brain` | one Heartbeat for every creature: `define(name, {think, frame, interrupt, before?, after?})` makes a mind (named in its NpcTypes row's `brain`); each frame it skips the knocked out and gone, applies stuns and slows (Shared/Util/NpcStatus), thinks `thinkRate` times a second and runs `frame` |
+| `Perception` | `look(npc, from?)`: the player it goes for inside its `home` (centre, radius, leash, aggro); `healIfCalm`: back to full after a calm spell |
+| `Navigation` | walk, stop, turn (Shared/Util/NpcTurn), a wander spot in its home circle, which way it is going and whether it faces that way |
+| `Groups` (Services/Groups) | packs: who is in one and whether another member is already attacking (canines take turns) |
+
+A new den creature: a module with `think`, `frame`, `interrupt`, a `brain` name in
+its NpcTypes row, and `NpcDirector.spawn` with its life hooks. Anything random in
+shared code takes the creature's own `Random`, so its draws stay in order (see
+Testing). Gunslingers and the three bosses still run their own loops. The shared
+services' own rules: `dev/Tests/Cases/CreatureCore_Test`.
 
 ## Shared creature core
 

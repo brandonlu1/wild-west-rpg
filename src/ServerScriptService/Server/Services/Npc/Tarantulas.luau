@@ -47,13 +47,13 @@
 	or pounce under way stops, and in the air or on a player it drops to the
 	ground; slowed, it scuttles slower and bites and pounces less often.
 
-	To build: fold into NpcDirector -> Brain once those exist.
+	Runs on the shared creature system (docs/npcs.md): NpcDirector its life,
+	Brain its think and frame, Perception its targets, Navigation its walks.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local HomeGround = require(ReplicatedStorage.Shared.Util.HomeGround)
@@ -64,11 +64,12 @@ local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
 local NpcTargets = require(ReplicatedStorage.Shared.Util.NpcTargets)
 local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
 local NpcHull = require(ReplicatedStorage.Shared.Util.NpcHull)
+local Perception = require(script.Parent.Perception)
 local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
 
 local Tarantulas = {}
 
-Tarantulas.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects" }
+Tarantulas.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects", "NpcDirector", "Brain", "Perception", "Navigation" }
 
 local HOME = "Tarantulas" -- the nest's home in WorldMap.Homes
 local NEST_RADIUS = 26
@@ -92,7 +93,6 @@ local HOME_GIVE_UP = 6 -- seconds running home before it digs in where it stands
 local CATCH_BODY = 1.3 -- a player's body, added to the jaws' reach
 local FACING_STEP = 0.12 -- radians: a lurker's Facing attribute changes by at least this
 local CALM = 8 -- seconds without a target before it heals
-local THINK = 1 / 8
 
 type Hole = { position: Vector3, marker: BasePart }
 
@@ -104,6 +104,7 @@ type Npc = {
 	humanoid: Humanoid,
 	root: BasePart,
 	record: any,
+	home: Perception.Home, -- the nest
 	state: string,
 	stateAt: number,
 	target: Player?,
@@ -136,9 +137,10 @@ type Npc = {
 
 local services
 local nestCentre: Vector3 -- on the ground, set in start()
+local nest: Perception.Home -- set in start()
+local mind -- the Brain mind every tarantula thinks with; set in start()
 local folder: Folder
 local holes: { Hole } = {}
-local npcs: { Npc } = {}
 local roll = Random.new()
 
 local LEAP_ATTRIBUTES = { "LeapFrom", "LeapTo", "LeapAt", "LeapFor", "LeapHeight", "LeapFace" }
@@ -200,10 +202,6 @@ end
 
 local playersNear = NpcTargets.near
 
-local function pickTarget(npc: Npc, from: Vector3): Player?
-	return NpcTargets.nearest({ from = from, current = npc.target, leashCentre = nestCentre, leashRadius = LEASH, aggro = AGGRO })
-end
-
 local function nearestHole(point: Vector3): Hole
 	local best, bestDistance = holes[1], math.huge
 	for _, hole in holes do
@@ -229,7 +227,7 @@ end
 local function carry(npc: Npc)
 	if not npc.root.Anchored then
 		NpcTurn.release(npc.root)
-		npc.humanoid:MoveTo(npc.root.Position)
+		services.Navigation.stop(npc)
 		npc.root.AssemblyLinearVelocity = Vector3.zero
 		npc.root.Anchored = true
 	end
@@ -247,12 +245,12 @@ local function land(npc: Npc, at: Vector3, facing: Vector3)
 	NpcTurn.snap(npc.root)
 	-- The server steers it, so the server must own its physics (Scorpions.standAt).
 	NpcOwnership.claim(npc.root)
-	npc.humanoid:MoveTo(spot)
+	services.Navigation.stop(npc)
 end
 
 local function turnToward(npc: Npc, want: Vector3?, rate: number, dt: number)
 	if not npc.root.Anchored then
-		NpcTurn.toward(npc.root, want, rate, dt)
+		services.Navigation.turn(npc, want, rate, dt)
 	end
 end
 
@@ -296,7 +294,7 @@ local function setState(npc: Npc, state: string, now: number)
 	npc.model:SetAttribute("State", state)
 	npc.model:SetAttribute("StateAt", now)
 	if state ~= "roam" and not npc.root.Anchored then
-		npc.humanoid:MoveTo(npc.root.Position)
+		services.Navigation.stop(npc)
 	end
 end
 
@@ -466,8 +464,7 @@ local function goHome(npc: Npc, now: number)
 		dive(npc, now)
 		return
 	end
-	npc.humanoid.WalkSpeed = npc.kind.speed
-	npc.humanoid:MoveTo(hole.position)
+	services.Navigation.walk(npc, hole.position, npc.kind.speed)
 end
 
 -- Thinking ----------------------------------------------------------------
@@ -475,13 +472,9 @@ end
 local function thinkLurk(npc: Npc, now: number)
 	local kind = npc.kind
 	local hole = npc.hole
-	local target = pickTarget(npc, hole.position)
-	npc.target = target
-	local targetRoot = target and livingRoot(target)
+	local _, targetRoot = services.Perception.look(npc, hole.position)
 	if targetRoot == nil then
-		if now - npc.calmSince > CALM and npc.record.health < npc.record.maxHealth then
-			services.Entities.heal(npc.record)
-		end
+		services.Perception.healIfCalm(npc, now, CALM)
 		return
 	end
 	npc.calmSince = now
@@ -516,9 +509,7 @@ local function thinkOpen(npc: Npc, now: number)
 		goHome(npc, now)
 		return
 	end
-	local target = pickTarget(npc, npc.root.Position)
-	npc.target = target
-	local targetRoot = target and livingRoot(target)
+	local _, targetRoot = services.Perception.look(npc)
 	local lost = (npc.openHealth - npc.record.health) / npc.record.maxHealth
 	if targetRoot == nil or now - npc.openSince > Tarantula.OPEN.max or lost >= Tarantula.OPEN.hurt then
 		goHome(npc, now)
@@ -541,7 +532,7 @@ local function thinkOpen(npc: Npc, now: number)
 	end
 	-- Stop and go: a dash at them, a moment stock still, another dash.
 	if now >= npc.scuttleUntil and now < npc.pauseUntil then
-		npc.humanoid:MoveTo(position)
+		services.Navigation.stop(npc)
 		return
 	end
 	if now >= npc.pauseUntil then
@@ -549,8 +540,7 @@ local function thinkOpen(npc: Npc, now: number)
 		npc.pauseUntil = npc.scuttleUntil + between(PAUSE)
 	end
 	local stop = if distance > 1e-3 then targetRoot.Position - toward.Unit * kind.bite.reach * 0.6 else position
-	npc.humanoid.WalkSpeed = kind.speed
-	npc.humanoid:MoveTo(inNest(stop, LEASH))
+	services.Navigation.walk(npc, inNest(stop, LEASH), kind.speed)
 end
 
 local function think(npc: Npc, now: number)
@@ -593,7 +583,7 @@ local function frame(npc: Npc, now: number, dt: number)
 	local targetRoot = npc.target and livingRoot(npc.target :: Player)
 
 	if state == "roam" then
-		local want = if targetRoot and not npc.homeSince then targetRoot.Position - npc.root.Position else NpcTurn.heading(npc.humanoid, npc.root)
+		local want = if targetRoot and not npc.homeSince then targetRoot.Position - npc.root.Position else services.Navigation.heading(npc)
 		turnToward(npc, want, TURN_RATE, dt)
 	elseif state == "bite" then
 		local b = kind.bite
@@ -802,6 +792,7 @@ local function build(variant: string)
 		humanoid = humanoid,
 		root = root,
 		record = nil,
+		home = nest,
 		state = "lurk",
 		stateAt = now,
 		target = nil,
@@ -825,7 +816,7 @@ local function build(variant: string)
 		pauseUntil = now,
 		nextBite = now,
 		nextPounce = now,
-		nextThink = now + roll:NextNumber(0, THINK),
+		nextThink = services.Brain.firstThink(kind.npcType, now, roll),
 		calmSince = now,
 		tunnelEnd = 0,
 		tunnelTo = nil,
@@ -834,16 +825,20 @@ local function build(variant: string)
 	hideIn(npc, first)
 	model.Parent = folder
 
-	npc.record = services.Entities.add(model, {
+	local record = services.NpcDirector.spawn(npc, {
+		mind = mind,
 		type = kind.npcType,
 		maxHealth = row.health,
 		shapes = kind.hitboxes,
+		tag = Tarantula.TAG,
+		downFor = Tarantula.DOWN_FOR,
+		respawnAfter = kind.respawn,
 		onHit = function(_record, _zone, amount)
 			if npc.state == "cling" then
 				npc.clingTaken += amount
 			end
 		end,
-		onDeath = function(record)
+		knockedOut = function()
 			-- Wherever it was (in the air, on a player): it drops to the
 			-- ground there, on its back.
 			local at = Tarantula.base(root.CFrame, kind).Position
@@ -852,27 +847,24 @@ local function build(variant: string)
 			npc.homeSince = nil
 			setState(npc, "down", clock())
 			land(npc, at, look)
-			services.Entities.setTargetable(record, false)
-			task.wait(Tarantula.DOWN_FOR)
+		end,
+		vanished = function()
 			setState(npc, "gone", clock())
 			local hole = holes[roll:NextInteger(1, #holes)]
 			npc.facing = flatUnit(hole.position - nestCentre, Vector3.new(0, 0, -1))
 			hideIn(npc, hole)
-			task.wait(kind.respawn)
-			services.Entities.restore(record)
+		end,
+		revived = function()
 			npc.calmSince = clock()
-			lurkIn(npc, clock(), hole)
+			lurkIn(npc, clock(), npc.hole) -- back underground: untouchable until it comes out
 		end,
 	})
-	if npc.record == nil then
-		model:Destroy()
+	if record == nil then
 		return
 	end
 	setTouchable(npc, false)
 	npc.model:SetAttribute("State", "lurk")
 	npc.model:SetAttribute("StateAt", now)
-	CollectionService:AddTag(model, Tarantula.TAG)
-	table.insert(npcs, npc)
 end
 
 function Tarantulas.init(registry)
@@ -885,29 +877,10 @@ function Tarantulas.start()
 	folder.Parent = Workspace
 
 	nestCentre = HomeGround.centre(HOME)
+	nest = { centre = nestCentre, radius = NEST_RADIUS, leash = LEASH, aggro = AGGRO }
+	mind = services.Brain.define("tarantula", { think = think, frame = frame, interrupt = interrupt })
 	buildNest()
 	build("Desert")
-
-	RunService.Heartbeat:Connect(function(dt)
-		local now = clock()
-		for _, npc in npcs do
-			if npc.state == "down" or npc.state == "gone" or npc.model.Parent == nil then
-				continue
-			end
-			local stunned, landed = NpcStatus.step(npc.status, npc.model, npc.root)
-			if landed then
-				interrupt(npc, now)
-			end
-			if not stunned then
-				if now >= npc.nextThink then
-					npc.nextThink = now + THINK
-					think(npc, now)
-				end
-				frame(npc, now, dt)
-			end
-			NpcStatus.scaleWalk(npc.status, npc.model, npc.humanoid)
-		end
-	end)
 end
 
 return Tarantulas
