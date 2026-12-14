@@ -49,12 +49,20 @@ auto-mining". Since T48 the server judges every swing.
 ## Lag
 
 The press's time is the device's, but the server keeps it only between the
-press's arrival and `SwingBar.allowance(ping)` before it (the round trip
-from `Player:GetNetworkPing()` plus 0.1 s, at least 0.15 s and at most 0.6 s),
-and moves it to the nearer end otherwise. A press reaches the server about
-half a round trip after it happened, so honest players up to about a second
-of round trip are judged exactly as their screen showed. Window moves never
-wait for the server (the seed places them), so slow links swing at full pace.
+press's arrival and `SwingBar.allowance(ping)` before it (twice
+`Player:GetNetworkPing()` plus 0.1 s, at least 0.15 s and at most 0.6 s),
+and moves it to the nearer end otherwise. Roblox doesn't say whether that
+ping is one way or a round trip (DevForum tests read it as one way), so it is
+doubled: a whole round trip either way, or more. A press reaches the server
+about half a round trip after it happened, so honest players up to about a
+second of round trip are judged exactly as their screen showed. Window moves
+never wait for the server (the seed places them), so slow links swing at
+full pace.
+
+The pace counts each press from its time dated with the widest allowance
+(0.6 s, `SwingBar.paceAt`), not the player's own, so a late packet costs an
+honest player the next swing only after a spike longer than that, and a
+cheater gets no faster pace than a padded ping already gives.
 
 ## What this stops, and what it doesn't
 

@@ -73,9 +73,9 @@ return function(t)
 		expect.equal(SwingBar.isGood(bar, swing, timeAt(bar.startedAt, left + 1e-6)), true) -- just inside the edge
 	end)
 
-	t.test("the lag allowance follows the round trip, within its floor and ceiling", function()
+	t.test("the lag allowance is twice the ping reading, within its floor and ceiling", function()
 		expect.near(SwingBar.allowance(0), SwingBar.MIN_ALLOWANCE, 1e-9)
-		expect.near(SwingBar.allowance(0.2), 0.2 + SwingBar.LAG_SLACK, 1e-9)
+		expect.near(SwingBar.allowance(0.2), 2 * 0.2 + SwingBar.LAG_SLACK, 1e-9)
 		expect.near(SwingBar.allowance(5), SwingBar.MAX_ALLOWANCE, 1e-9) -- a padded ping buys no more
 		expect.near(SwingBar.allowance(0 / 0), SwingBar.MIN_ALLOWANCE, 1e-9)
 		expect.near(SwingBar.allowance(-1), SwingBar.MIN_ALLOWANCE, 1e-9)
@@ -103,17 +103,51 @@ return function(t)
 		expect.equal(SwingBar.paced(3, 3 + SwingBar.SWING_SECONDS), true)
 		expect.equal(SwingBar.paced(3, 3 + SwingBar.SWING_SECONDS - SwingBar.PACE_SLACK / 2), true)
 		expect.equal(SwingBar.paced(3, 3.5), false)
-		local good, pressAt = SwingBar.judge(bar, swing, inWindow, inWindow + 0.05, 0.1, inWindow - 0.3)
+		local good, paceAt = SwingBar.judge(bar, swing, inWindow, inWindow + 0.05, 0.1, inWindow - 0.3)
 		expect.equal(good, false)
-		expect.equal(pressAt, nil)
+		expect.equal(paceAt, nil)
 	end)
 
+	t.test("after a late packet, the next press on pace still counts", function()
+		local first = bar.startedAt + 10
+		local late = first + 0.5 -- a spike: past this link's allowance, inside the widest
+		expect.truthy(late - first > SwingBar.allowance(0.05))
+		local _, firstPace = SwingBar.judge(bar, 1, first, late, 0.05, nil)
+		expect.equal(firstPace, first)
+		local second = first + SwingBar.SWING_SECONDS
+		local _, secondPace = SwingBar.judge(bar, 2, second, second + 0.05, 0.05, firstPace)
+		expect.equal(secondPace, second)
+	end)
+
+	t.test("the pace dates a press back no further than the widest allowance", function()
+		expect.near(SwingBar.paceAt(40, 50) :: number, 50 - SwingBar.MAX_ALLOWANCE, 1e-9)
+		expect.equal(SwingBar.paceAt(49.8, 50), 49.8)
+		expect.equal(SwingBar.paceAt(0 / 0, 50), nil)
+	end)
+
+	-- The reading may be one way or a round trip (Roblox doesn't say); both must work.
+	local function readings(roundTrip: number): { number }
+		return { roundTrip / 2, roundTrip }
+	end
+
 	t.test("an honest press in the window is good, on a fast link and a slow one", function()
-		for _, ping in { 0.03, 0.15, 0.4, 0.9 } do
-			local arrives = inWindow + ping / 2 + 0.04 -- half the round trip, a frame and the send
-			local good, pressAt = SwingBar.judge(bar, swing, inWindow, arrives, ping, nil)
-			expect.equal(good, true)
-			expect.equal(pressAt, inWindow)
+		for _, roundTrip in { 0.06, 0.3, 0.8, 1 } do
+			for _, ping in readings(roundTrip) do
+				local arrives = inWindow + roundTrip / 2 + 0.04 -- one way, a frame and the send
+				local good, paceAt = SwingBar.judge(bar, swing, inWindow, arrives, ping, nil)
+				expect.equal(good, true)
+				expect.equal(paceAt, inWindow)
+			end
+		end
+	end)
+
+	t.test("an honest press delayed by jitter of half a round trip is still good", function()
+		for _, roundTrip in { 0.06, 0.3 } do
+			for _, ping in readings(roundTrip) do
+				local arrives = inWindow + roundTrip + 0.04
+				expect.equal(SwingBar.pressAt(inWindow, arrives, SwingBar.allowance(ping), bar.startedAt), inWindow)
+				expect.equal((SwingBar.judge(bar, swing, inWindow, arrives, ping, nil)), true)
+			end
 		end
 	end)
 
@@ -126,11 +160,11 @@ return function(t)
 
 	t.test("a device can't date a press back to when the needle was in the window", function()
 		-- Sent at the far right (needle well clear of the window), claiming the moment it was mid-window.
-		local good, pressAt = SwingBar.judge(bar, swing, inWindow, farRight, 0.05, nil)
-		expect.equal(good, false)
-		expect.near(pressAt :: number, farRight - SwingBar.allowance(0.05), 1e-9)
+		expect.equal((SwingBar.judge(bar, swing, inWindow, farRight, 0.05, nil)), false)
+		local judgedAt = SwingBar.pressAt(inWindow, farRight, SwingBar.allowance(0.05), bar.startedAt)
+		expect.near(judgedAt :: number, farRight - SwingBar.allowance(0.05), 1e-9)
 		-- However high its ping, a press is dated at most MAX_ALLOWANCE back.
-		local _, padded = SwingBar.judge(bar, swing, inWindow - 5, farRight, 10, nil)
+		local padded = SwingBar.pressAt(inWindow - 5, farRight, SwingBar.allowance(10), bar.startedAt)
 		expect.near(padded :: number, farRight - SwingBar.MAX_ALLOWANCE, 1e-9)
 	end)
 end

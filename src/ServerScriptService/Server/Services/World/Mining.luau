@@ -87,7 +87,7 @@ type Session = {
 local services
 local veins: { [Model]: Vein } = {}
 local sessions: { [Player]: Session } = {}
-local lastPressAt: { [Player]: number } = {} -- across bars, so switching veins doesn't skip the pace
+local lastPaceAt: { [Player]: number } = {} -- across bars, so switching veins doesn't skip the pace
 local roll = Random.new()
 
 local onPrompt: (player: Player, vein: Vein) -> ()
@@ -264,11 +264,11 @@ local function judgeSwing(player: Player, session: Session, claimed: number): bo
 	if services.Tools.inHand(player) ~= ToolRules.PICK then
 		return false
 	end
-	local good, pressAt = SwingBar.judge(session.bar, session.swings, claimed, Workspace:GetServerTimeNow(), player:GetNetworkPing(), lastPressAt[player])
-	if pressAt == nil then
+	local good, paceAt = SwingBar.judge(session.bar, session.swings, claimed, Workspace:GetServerTimeNow(), player:GetNetworkPing(), lastPaceAt[player])
+	if paceAt == nil then
 		return false -- too soon after the last, or not a time at all
 	end
-	lastPressAt[player] = pressAt
+	lastPaceAt[player] = paceAt
 	services.Professions.markWorking(player, "mining") -- the HUD badge swaps to Mining while swinging
 	if not good then
 		return false
@@ -369,7 +369,7 @@ function Mining.start()
 	Net.on("MiningSwing", onSwing)
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
-		lastPressAt[player] = nil
+		lastPaceAt[player] = nil
 	end)
 end
 
