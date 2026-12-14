@@ -30,10 +30,11 @@ local Snapshot = {}
 local KEYED = { "equipped", "looks", "locked" }
 local LISTS = { "bag", "vault" }
 local STRUCTURED = { items = true, equipped = true, looks = true, locked = true, bag = true, vault = true }
--- Past this share of a list's places changed, the whole list is about as small as `put`.
-local PUT_SHARE_MOST = 0.5
+-- A place in `put` costs its index and serial on the wire (43 bytes), a place in the
+-- whole list the serial alone (34): past about 79% of places changed, `set` is smaller.
+local PUT_SHARE_MOST = 0.75
 
-type Record = { key: string, count: number }
+type Record = { [string]: any } -- one of Model.snapshot's items
 
 local function same(a: any, b: any): boolean
 	if type(a) ~= "table" or type(b) ~= "table" then
@@ -52,34 +53,51 @@ local function same(a: any, b: any): boolean
 	return true
 end
 
-local function diffKeyed(old: { [string]: any }, new: { [string]: any }): { [string]: any }?
+-- Whether two records share every field but the count.
+local function sameButCount(a: Record, b: Record): boolean
+	for field, value in a do
+		if field ~= "count" and b[field] ~= value then
+			return false
+		end
+	end
+	for field in b do
+		if a[field] == nil then
+			return false
+		end
+	end
+	return true
+end
+
+local function wholeIfChanged(before: any, value: any): any
+	return if same(before, value) then nil else value
+end
+
+-- A stack topped up or used sends just its count; a new or other change, the record.
+local function itemChange(before: Record?, record: Record): any
+	if before == nil then
+		return record
+	elseif same(before, record) then
+		return nil
+	end
+	return if sameButCount(before, record) then record.count else record
+end
+
+-- Key by key: what `change` says to send for each key in `new` (nil: nothing), false where one went.
+local function diffKeyed(
+	old: { [string]: any },
+	new: { [string]: any },
+	change: (before: any, value: any) -> any
+): { [string]: any }?
 	local changes = {}
 	for key, value in new do
-		if not same(old[key], value) then
-			changes[key] = value
+		local sent = change(old[key], value)
+		if sent ~= nil then
+			changes[key] = sent
 		end
 	end
 	for key in old do
 		if new[key] == nil then
 			changes[key] = false
-		end
-	end
-	return if next(changes) ~= nil then changes else nil
-end
-
-local function diffItems(old: { [string]: Record }, new: { [string]: Record }): { [string]: any }?
-	local changes = {}
-	for id, record in new do
-		local before = old[id]
-		if before == nil or before.key ~= record.key then
-			changes[id] = record
-		elseif before.count ~= record.count then
-			changes[id] = record.count
-		end
-	end
-	for id in old do
-		if new[id] == nil then
-			changes[id] = false
 		end
 	end
 	return if next(changes) ~= nil then changes else nil
@@ -99,14 +117,16 @@ local function removedFrom(old: { string }, new: { string }): { string }?
 	return if j == #new + 1 then removed else nil
 end
 
--- Two lists of one length: the places that differ as { index, serial, ... },
--- or nil when so many changed that the whole list is as small.
+-- Two lists of one length: the places that differ as { index, serial, ... }
+-- (empty when none), or nil when so many changed that the whole list is smaller.
 local function changedPlaces(old: { string }, new: { string }): { any }?
 	local most = math.floor(#new * PUT_SHARE_MOST)
 	local put = {}
+	local changed = 0
 	for index, id in new do
 		if old[index] ~= id then
-			if #put // 2 >= most then
+			changed += 1
+			if changed > most then
 				return nil
 			end
 			table.insert(put, index)
@@ -117,35 +137,29 @@ local function changedPlaces(old: { string }, new: { string }): { any }?
 end
 
 local function diffList(old: { string }, new: { string }): { [string]: { any } }?
-	if #new >= #old then
-		local prefix = true
+	if #new == #old then
+		local put = changedPlaces(old, new)
+		if put == nil then
+			return { set = table.clone(new) }
+		end
+		return if #put > 0 then { put = put } else nil
+	elseif #new > #old then
 		for i, id in old do
 			if new[i] ~= id then
-				prefix = false
-				break
+				return { set = table.clone(new) }
 			end
 		end
-		if prefix then
-			return if #new == #old then nil else { append = table.move(new, #old + 1, #new, 1, {}) }
-		end
-		local put = if #new == #old then changedPlaces(old, new) else nil
-		if put then
-			return { put = put }
-		end
-	else
-		local removed = removedFrom(old, new)
-		if removed then
-			return { remove = removed }
-		end
+		return { append = table.move(new, #old + 1, #new, 1, {}) }
 	end
-	return { set = table.clone(new) }
+	local removed = removedFrom(old, new)
+	return if removed then { remove = removed } else { set = table.clone(new) }
 end
 
 function Snapshot.diff(old: { [string]: any }, new: { [string]: any }): { [string]: any }?
 	local patch = {}
-	patch.items = diffItems(old.items or {}, new.items or {})
+	patch.items = diffKeyed(old.items or {}, new.items or {}, itemChange)
 	for _, field in KEYED do
-		patch[field] = diffKeyed(old[field] or {}, new[field] or {})
+		patch[field] = diffKeyed(old[field] or {}, new[field] or {}, wholeIfChanged)
 	end
 	for _, field in LISTS do
 		patch[field] = diffList(old[field] or {}, new[field] or {})
@@ -153,6 +167,11 @@ function Snapshot.diff(old: { [string]: any }, new: { [string]: any }): { [strin
 	for field, value in new do
 		if not (STRUCTURED :: any)[field] and not same(old[field], value) then
 			patch[field] = value
+		end
+	end
+	for field in old do
+		if not (STRUCTURED :: any)[field] and new[field] == nil then
+			error(`Snapshot.diff: {field} left the snapshot, and a patch can't clear it`)
 		end
 	end
 	return if next(patch) ~= nil then patch else nil
@@ -168,7 +187,9 @@ local function applyItems(old: { [string]: Record }, changes: { [string]: any })
 			if before == nil then
 				return nil, `a count for {id}, which the copy doesn't have`
 			end
-			items[id] = { key = before.key, count = value }
+			local record = table.clone(before)
+			record.count = value
+			items[id] = record
 		else
 			items[id] = value
 		end

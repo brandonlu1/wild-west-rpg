@@ -38,7 +38,7 @@ local Sync = {}
 
 export type Kind = "snapshot" | "patch"
 export type Sender = { rev: number, sent: { [string]: any }? }
-export type Copy = { rev: number, snapshot: { [string]: any }?, waiting: boolean }
+export type Copy = { rev: number, snapshot: { [string]: any }?, askedForWhole: boolean }
 
 function Sync.sender(): Sender
 	return { rev = 0, sent = nil }
@@ -66,7 +66,7 @@ function Sync.sendsWholeNext(sender: Sender): boolean
 end
 
 function Sync.copy(): Copy
-	return { rev = 0, snapshot = nil, waiting = false }
+	return { rev = 0, snapshot = nil, askedForWhole = false }
 end
 
 function Sync.receive(copy: Copy, kind: any, rev: any, body: any): (("changed" | "gap")?, string?)
@@ -74,7 +74,7 @@ function Sync.receive(copy: Copy, kind: any, rev: any, body: any): (("changed" |
 		return nil, nil
 	end
 	if kind == "snapshot" then
-		copy.rev, copy.snapshot, copy.waiting = rev, body, false
+		copy.rev, copy.snapshot, copy.askedForWhole = rev, body, false
 		return "changed", nil
 	elseif kind ~= "patch" then
 		return nil, nil
@@ -89,15 +89,15 @@ function Sync.receive(copy: Copy, kind: any, rev: any, body: any): (("changed" |
 		end
 		reason = misfit
 	end
-	if copy.waiting then
+	if copy.askedForWhole then
 		return nil, nil -- the whole snapshot asked for is on its way
 	end
-	copy.waiting = true
+	copy.askedForWhole = true
 	return "gap", reason
 end
 
 function Sync.gapUnanswered(copy: Copy)
-	copy.waiting = false
+	copy.askedForWhole = false
 end
 
 return Sync

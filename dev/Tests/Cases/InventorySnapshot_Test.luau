@@ -82,6 +82,19 @@ return function(t)
 		expect.truthy(string.find(reason, "vault", 1, true))
 	end)
 
+	t.test("only a count changing alone is sent bare; a record's other fields survive it", function()
+		local old = { items = { a = { key = "CopperOre", count = 2, got = 1 } } }
+		local topped = { key = "CopperOre", count = 5, got = 1 }
+		expect.deepEqual(Snapshot.diff(old, { items = { a = topped } }), { items = { a = 5 } })
+		expect.deepEqual((Snapshot.apply(old, { items = { a = 5 } }) :: any).items.a, topped)
+		local regot = { key = "CopperOre", count = 5, got = 2 }
+		expect.deepEqual(Snapshot.diff(old, { items = { a = regot } }), { items = { a = regot } })
+	end)
+
+	t.test("a field leaving the snapshot is refused, since a patch can't clear it", function()
+		expect.equal((pcall(Snapshot.diff, { capacity = 30 }, {})), false)
+	end)
+
 	t.test("most of a list changing sends the whole list", function()
 		local patch = roundTrip(function(data, newId)
 			for _, key in { "CopperOre", "WorkShirt", "DrifterHat", "TrailDuster" } do

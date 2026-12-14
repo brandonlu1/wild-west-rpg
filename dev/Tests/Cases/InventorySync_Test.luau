@@ -6,6 +6,7 @@ return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Model = require(ReplicatedStorage.Shared.Inventory.Model)
 	local Sync = require(ReplicatedStorage.Shared.Inventory.Sync)
+	local Slots = require(ReplicatedStorage.Shared.Inventory.Slots)
 	local Items = require(ReplicatedStorage.Shared.Tables.Items)
 	local WireSize = require(ReplicatedStorage.Shared.Net.WireSize)
 	local expect = t.expect
@@ -14,10 +15,13 @@ return function(t)
 	local SERIAL_DIGITS = 32 -- the service's serials: a GUID's hex digits
 	local FUZZ_STEPS = 600
 	local FUZZ_SEEDS = { 1, 7, 2026 }
+	local LOST_ONE_IN = 40 -- the fuzz loses one message in this many
 	-- What a drop may cost on the wire (WireSize: kind, rev and body), at most.
 	local TOP_UP_BYTES_MOST = 80
 	local NEW_STACK_BYTES_MOST = 160
 	local GEAR_SWAP_BYTES_MOST = 200
+	local GEAR_SWAP_SHRINK_LEAST = 5 -- times smaller than the whole bag it used to resend
+	local TOP_UP_VS_WHOLE_LEAST = 30 -- times smaller than the whole inventory
 
 	-- Serials as long as the real ones, so the sizes are honest; they repeat run to run.
 	local function serials()
@@ -116,10 +120,10 @@ return function(t)
 		frame(s)
 		local id = s.data.bag[1]
 		grant(s, "SilverOre", 3)
-		local kind, rev, body = Sync.nextMessage(s.sender, Model.snapshot(s.data, s.unlocked))
+		local kind, outcome, body = frame(s)
 		expect.equal(kind, "patch")
 		expect.deepEqual(body, { items = { [id] = 8 } })
-		expect.equal(Sync.receive(s.copy, kind, rev, overTheWire(body)), "changed")
+		expect.equal(outcome, "changed")
 		expectInStep(s)
 	end)
 
@@ -128,10 +132,9 @@ return function(t)
 		grant(s, "SilverOre", 50)
 		frame(s)
 		grant(s, "SilverOre", 2) -- the first stack is full: a second one starts
-		local kind, rev, body = Sync.nextMessage(s.sender, Model.snapshot(s.data, s.unlocked))
+		local _, _, body = frame(s)
 		local id = s.data.bag[2]
 		expect.deepEqual(body, { items = { [id] = { key = "SilverOre", count = 2 } }, bag = { append = { id } } })
-		Sync.receive(s.copy, kind, rev, overTheWire(body))
 		expectInStep(s)
 	end)
 
@@ -172,10 +175,9 @@ return function(t)
 		local at = table.find(s.data.bag, duster)
 		local worn = s.data.equipped.Top
 		Model.equip(s.data, duster, ANY_LEVEL) -- the Work Shirt takes the duster's place in the bag
-		local kind, rev, body = Sync.nextMessage(s.sender, Model.snapshot(s.data, s.unlocked))
+		local _, _, body = frame(s)
 		expect.deepEqual(body.bag, { put = { at, worn } })
 		expect.deepEqual(body.equipped, { Top = duster })
-		Sync.receive(s.copy, kind, rev, overTheWire(body))
 		expectInStep(s)
 
 		Model.equip(s.data, hat, ANY_LEVEL) -- a cosmetic goes on as the look
@@ -306,13 +308,6 @@ return function(t)
 			end
 		end
 		table.sort(keys)
-		local slotsWorn = {}
-		for _, def in Items do
-			if def.slot and not table.find(slotsWorn, def.slot) then
-				table.insert(slotsWorn, def.slot)
-			end
-		end
-		table.sort(slotsWorn)
 
 		for _, seed in FUZZ_SEEDS do
 			-- Park-Miller: whole numbers well inside a double, so every runner rolls alike.
@@ -342,7 +337,7 @@ return function(t)
 					end
 				end,
 				function()
-					Model.unequip(s.data, pick(slotsWorn), roll(2) == 1)
+					Model.unequip(s.data, pick(Slots.order), roll(2) == 1)
 				end,
 				function()
 					local id = pick(s.data.bag)
@@ -417,7 +412,7 @@ return function(t)
 					pick(changes)()
 					settle(s)
 				end
-				local lose = roll(40) == 1
+				local lose = roll(LOST_ONE_IN) == 1
 				local kind, outcome, body = frame(s, lose)
 				behind = behind or (kind ~= nil and lose)
 				if kind == "patch" then
@@ -470,11 +465,10 @@ return function(t)
 		local function measure(label: string, change: () -> ())
 			change()
 			settle(s)
-			local now = Model.snapshot(s.data, s.unlocked)
-			local kind, rev, body = Sync.nextMessage(s.sender, now)
-			assert(kind == "patch" and body, label .. ": expected a patch")
-			Sync.receive(s.copy, kind, rev, overTheWire(body))
+			local kind, _, body = frame(s)
+			assert(kind == "patch", label .. ": expected a patch")
 			expectInStep(s)
+			local now, rev = Model.snapshot(s.data, s.unlocked), s.sender.rev
 			local row = {
 				label = label,
 				whole = WireSize.of("snapshot", rev, now),
@@ -520,7 +514,7 @@ return function(t)
 		expect.truthy(topUp.after <= TOP_UP_BYTES_MOST)
 		expect.truthy(newStack.after <= NEW_STACK_BYTES_MOST)
 		expect.truthy(swap.after <= GEAR_SWAP_BYTES_MOST)
-		expect.truthy(swap.after * 5 < swap.before)
-		expect.truthy(topUp.after * 30 < topUp.whole)
+		expect.truthy(swap.after * GEAR_SWAP_SHRINK_LEAST < swap.before)
+		expect.truthy(topUp.after * TOP_UP_VS_WHOLE_LEAST < topUp.whole)
 	end)
 end
