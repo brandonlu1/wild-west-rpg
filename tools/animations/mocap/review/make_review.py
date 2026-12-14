@@ -130,7 +130,7 @@ def export():
     clips.append(clip("AnimeJump", "Parts", "Before", "", keys, loop, priority))
     keys, loop, priority = NEW["RealJump"]
     clips.append(clip("Jump after", "Parts", "After", "", keys, loop, priority))
-    with open(os.path.join(HERE, "clips.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(HERE, "clips.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"rig": RIG, "props": {}, "clips": clips}, f, separators=(",", ":"))
     shutil.copyfile(WISP, os.path.join(HERE, "wisp.png"))
     return len(clips)
@@ -339,7 +339,7 @@ def make_page():
                         'Kimodo mocap, each beside the clip in the game now · nothing uploaded yet`;\n')
     if n != 1 or m != 1:
         raise SystemExit("status or summary line not found")
-    with open(os.path.join(HERE, "index.html"), "w", encoding="utf-8") as f:
+    with open(os.path.join(HERE, "index.html"), "w", encoding="utf-8", newline="\n") as f:
         f.write(page)
     return len(page)
 
