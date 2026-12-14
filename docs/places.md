@@ -1,4 +1,4 @@
-# Places and discovery
+# Places, discovery and waypoints
 
 Built 2026-12-13 (T49, design p3 and p4). Not played yet.
 
@@ -9,7 +9,9 @@ The game remembers which places each player has found and pays discovery XP,
 | --- | --- | --- |
 | Places | `Shared/Tables/Places` | which spots count, their names, kinds and how close counts as a visit; positions come from `WorldMap` |
 | Rules | `Shared/Progression/FoundPlaces` | the save section: new places at a point, marking, repair, the Map tab's rows |
-| Discovery | `Server/Services/Progression/Discovery` | the check every second, the save section `discovery`, the XP, the Map tab's places (a stand-in owner) |
+| Discovery | `Server/Services/Progression/Discovery` | the check every second, the save section `discovery`, the XP |
+| Waypoint rules | `Shared/Progression/Waypoint` | the save section `waypoint`: what can be pinned, arriving, what the compass and Map tab get |
+| Map | `Server/Services/Progression/Map` | the Map tab's buttons, the compass pin, the arrival check |
 
 ## The places
 
@@ -55,22 +57,38 @@ it merges.
   this server doesn't list: a place added by a newer server must stay found
   through a rollback, or it would pay again.
 
-## The Map tab
+## The Map tab and waypoints
 
-`Discovery` answers `Map.Open`, and pushes again after a find, with
-`{ places = rows }`: the found places in map order. Undiscovered places stay
-off the list. It is a stand-in: places are the only Map data built so far, so
-`Map.Open` moves to a Map service once the tab's region, waypoints and live
-events exist. Until then they show "-" and their buttons (`Map.Waypoint`,
-`Map.FastTravel`, `Map.ClearWaypoint`) answer "No backend yet".
+`Map` answers `Map.Open` with `{ places = rows, waypoint = name }`: the found
+places in map order (undiscovered ones stay off the list) and the pinned
+place's name, or "-". It pushes both again after a find or a change. The
+tab's region and live events aren't built and show "-"; `Map.FastTravel`
+answers "No backend yet".
 
-Nothing else reads discoveries yet. When a toast or a quest needs them, add
-the read (or a listener) to `Discovery` then.
+- A player pins one place at a time, and only one they have found
+  (`Map.Waypoint`); `Map.ClearWaypoint` unpins it.
+- The pin goes to the HUD compass as the `Compass` bit
+  `{ objective = name, x, z }`, at the place's middle; `{}` hides it. The
+  compass turns, marks the bearing and counts the metres on the device.
+- The pin lasts until cleared or arrived at, through rejoins too (save
+  section `waypoint = { place = id? }`).
+- Arriving means entering the place's area, the one a discovery uses, so a
+  large place (Dustwater, the Dead Man's Zone) unpins at its edge. The server
+  checks once a second, only for players with a pin. Picking the place you
+  are already in leaves no pin.
+- Another service that wants the compass for its own objective must go
+  through `Map`: two writers would overwrite each other's pin.
+
+`Discovery` tells `Map` about finds through `Discovery.onFound`, and lends it
+the player's discoveries through `Discovery.found`. When a toast or a quest
+needs them, use those too.
 
 ## Testing
 
-`Places_Test` (each place sits where WorldMap says, visit reach, no two
-places overlap) and `FoundPlaces_Test` (first visit only once, repair,
+`Places_Test` (each place sits where WorldMap says, its pin is inside it,
+visit reach, no two places overlap), `Waypoint_Test` (only found places pin,
+arriving and clearing, repair), `Map_Test` (the buttons and what they send)
+and `FoundPlaces_Test` (first visit only once, repair,
 rollback-safe ids, the Map rows against the Map tab's spec). The XP price is
 in `Experience_Test`. All run outside Studio:
 `lune run tools/tests/run_case.luau Places_Test`.
@@ -81,4 +99,4 @@ in `Experience_Test`. All run outside Studio:
 - [ ] Read positions from the position service (T17) once it exists, instead of polling here, and
   skip moves it flags as impossible. Until then a teleporting exploiter can collect every place
   once; each place pays one time, so it is bounded.
-- [ ] The Map tab's region, waypoints, fast travel and live events (F19, F20)
+- [ ] The Map tab's region, fast travel and live events (F19, F20)

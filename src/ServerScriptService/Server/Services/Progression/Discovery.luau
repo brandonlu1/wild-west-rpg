@@ -5,7 +5,7 @@
 	discovery XP, 5 kills' worth (design p4), the first time they reach one.
 
 	Architecture: progression (server side).
-	Flow: player positions (polled) -> Discovery -> Saves, Experience, UiBridge
+	Flow: player positions (polled) -> Discovery -> Saves, Experience; Map
 
 	Every CHECK_SECONDS the server reads each loaded player's root position
 	and asks for the unfound places there: a dozen cheap shape tests, with
@@ -16,10 +16,9 @@
 	The save section "discovery" is { found = { [placeId] = true } }
 	(Shared/Progression/FoundPlaces).
 
-	Answers Map.Open (and pushes again after a find) with the places found,
-	in map order. A stand-in: places are the only Map data built so far, so
-	Map.Open moves to a Map service once the tab's region, waypoints and
-	events exist (they show "-" until then).
+	For other services:
+	  Discovery.found(player)        their discoveries, or nil until loaded
+	  Discovery.onFound(fn(player))  after they find a new place
 
 	To build:
 	  [ ] A "Discovered" title card or toast (needs a UI mock first)
@@ -35,16 +34,22 @@ local FoundPlaces = require(ReplicatedStorage.Shared.Progression.FoundPlaces)
 
 local Discovery = {}
 
-Discovery.Needs = { "Saves", "Experience", "UiBridge" }
+Discovery.Needs = { "Saves", "Experience" }
 
 local SECTION = "discovery"
 -- A train (the fastest thing, 60 studs/s) crosses the smallest place in about 5 s.
 local CHECK_SECONDS = 1
 
 local services
+local foundListeners: { (Player) -> () } = {}
 
-local function pushMap(player: Player, data: FoundPlaces.Data)
-	services.UiBridge.set(player, "Map", { places = FoundPlaces.mapRows(data) })
+function Discovery.found(player: Player): FoundPlaces.Data?
+	local save = services.Saves.get(player)
+	return if save then save[SECTION] else nil
+end
+
+function Discovery.onFound(listener: (Player) -> ())
+	table.insert(foundListeners, listener)
 end
 
 local function check(player: Player)
@@ -68,7 +73,9 @@ local function check(player: Player)
 		services.Experience.award(player, "discovery")
 	end
 	services.Saves.dirty(player)
-	pushMap(player, data)
+	for _, listener in foundListeners do
+		listener(player)
+	end
 end
 
 local function checkEveryone()
@@ -96,15 +103,6 @@ function Discovery.init(registry)
 end
 
 function Discovery.start()
-	services.UiBridge.on("Map.Open", function(player)
-		local save = services.Saves.get(player)
-		if save == nil then
-			return false, "not loaded"
-		end
-		pushMap(player, save[SECTION])
-		return true
-	end)
-
 	task.spawn(function()
 		while true do
 			task.wait(CHECK_SECONDS)
