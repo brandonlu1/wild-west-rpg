@@ -16,9 +16,10 @@
 	  SwingBar.window(seed, swing, share)     the gold window's left edge for that swing
 	  SwingBar.isGood(bar, swing, at)         the needle was in that swing's window at `at`
 	  SwingBar.allowance(ping)                how far back a press may be dated (ping: Player:GetNetworkPing())
-	  SwingBar.pressAt(claimed, receivedAt, allowance, startedAt)  the time judged, or nil
-	  SwingBar.paceAt(claimed, receivedAt)    the time the pace counts the press from, or nil
+	  SwingBar.pressAt(claimed, receivedAt, allowance, startedAt)  the time judged (claimed finite)
 	  SwingBar.paced(lastPaceAt, paceAt)      at least SWING_SECONDS since the last press
+	  SwingBar.paceAt(claimed, receivedAt, lastPaceAt)  the time the pace counts the press from;
+	                                          nil if it may not count (too soon, not a time)
 	  SwingBar.judge(bar, swing, claimed, receivedAt, ping, lastPaceAt)
 	                                          the server's verdict: (good, paceAt); paceAt is
 	                                          nil when the press doesn't count at all
@@ -98,35 +99,35 @@ end
 
 -- The claimed time if it falls between `allowance` before the arrival and just after it;
 -- otherwise the nearer end.
-local function dated(claimed: number, receivedAt: number, allowance: number): number?
-	if not finite(claimed) then
-		return nil
-	end
+local function dated(claimed: number, receivedAt: number, allowance: number): number
 	return math.clamp(claimed, receivedAt - allowance, receivedAt + SwingBar.CLOCK_SLACK)
 end
 
-function SwingBar.pressAt(claimed: number, receivedAt: number, allowance: number, startedAt: number): number?
-	local kept = dated(claimed, receivedAt, allowance)
-	return if kept == nil then nil else math.max(kept, startedAt)
-end
-
--- Dated as far back as any ping may date a press, so a late packet costs an honest player the
--- next swing only after a spike past MAX_ALLOWANCE, and pacing gives a cheater nothing a padded
--- ping doesn't already.
-function SwingBar.paceAt(claimed: number, receivedAt: number): number?
-	return dated(claimed, receivedAt, SwingBar.MAX_ALLOWANCE)
+function SwingBar.pressAt(claimed: number, receivedAt: number, allowance: number, startedAt: number): number
+	return math.max(dated(claimed, receivedAt, allowance), startedAt)
 end
 
 function SwingBar.paced(lastPaceAt: number?, paceAt: number): boolean
 	return lastPaceAt == nil or paceAt - lastPaceAt >= SwingBar.SWING_SECONDS - SwingBar.PACE_SLACK
 end
 
+-- Dated as far back as any ping may date a press, so a late packet costs an honest player the
+-- next swing only after a spike past MAX_ALLOWANCE, and pacing gives a cheater nothing a padded
+-- ping doesn't already.
+function SwingBar.paceAt(claimed: number, receivedAt: number, lastPaceAt: number?): number?
+	if not finite(claimed) then
+		return nil
+	end
+	local paceAt = dated(claimed, receivedAt, SwingBar.MAX_ALLOWANCE)
+	return if SwingBar.paced(lastPaceAt, paceAt) then paceAt else nil
+end
+
 function SwingBar.judge(bar: Bar, swing: number, claimed: number, receivedAt: number, ping: number, lastPaceAt: number?): (boolean, number?)
-	local pressAt = SwingBar.pressAt(claimed, receivedAt, SwingBar.allowance(ping), bar.startedAt)
-	local paceAt = SwingBar.paceAt(claimed, receivedAt)
-	if pressAt == nil or paceAt == nil or not SwingBar.paced(lastPaceAt, paceAt) then
+	local paceAt = SwingBar.paceAt(claimed, receivedAt, lastPaceAt)
+	if paceAt == nil then
 		return false, nil
 	end
+	local pressAt = SwingBar.pressAt(claimed, receivedAt, SwingBar.allowance(ping), bar.startedAt)
 	return SwingBar.isGood(bar, swing, pressAt), paceAt
 end
 

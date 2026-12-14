@@ -93,10 +93,6 @@ local function corner(parent: Instance)
 	c.Parent = parent
 end
 
-local function needleShare(state: Open): number
-	return SwingBar.needle(state.bar.startedAt, Workspace:GetServerTimeNow())
-end
-
 -- The window and its place for the next swing, as the server will judge it.
 local function placeWindow(state: Open)
 	local bar = state.bar
@@ -107,11 +103,6 @@ end
 local function showVerdict(state: Open, good: boolean)
 	state.verdict.Text = if good then "Good!" else "Missed"
 	state.verdict.TextColor3 = if good then C.heal else C.ember
-end
-
-local function countSwings(state: Open)
-	lastBar.seed = state.bar.seed
-	lastBar.swings = state.swings
 end
 
 local function showHits(state: Open)
@@ -151,6 +142,7 @@ local function close()
 		return
 	end
 	open = nil
+	lastBar.seed, lastBar.swings = state.bar.seed, state.swings
 	for _, c in state.connections do
 		c:Disconnect()
 	end
@@ -169,7 +161,6 @@ local function swing()
 	lastSwingAt = now
 	local pressedAt = Workspace:GetServerTimeNow()
 	state.swings += 1
-	countSwings(state)
 	Net.send("MiningSwing", state.bar.seed, state.swings, pressedAt)
 	playSwing()
 	showVerdict(state, SwingBar.isGood(state.bar, state.swings, pressedAt))
@@ -264,7 +255,6 @@ local function build(vein: Model, ore: string, bar: SwingBar.Bar, swings: number
 		swings = swings,
 		connections = {},
 	}
-	countSwings(state)
 	placeWindow(state)
 	showHits(state)
 	table.insert(state.connections, swingButton.Activated:Connect(swing))
@@ -302,7 +292,7 @@ local function step()
 	if state == nil then
 		return
 	end
-	state.needle.Position = UDim2.fromScale(needleShare(state), 0)
+	state.needle.Position = UDim2.fromScale(SwingBar.needle(state.bar.startedAt, Workspace:GetServerTimeNow()), 0)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	local rock = state.vein.PrimaryPart
 	if root == nil or rock == nil or not state.vein:IsDescendantOf(workspace) or (root.Position - rock.Position).Magnitude > LEAVE or not pickInHands() then
@@ -331,7 +321,6 @@ local function onOpen(vein: Instance?, seed: number, startedAt: number, share: n
 		if state.bar.seed ~= seed then -- a fresh bar (the count was out of step): take it as it is
 			state.bar = bar
 			state.swings = count
-			countSwings(state)
 			placeWindow(state)
 		end
 		return

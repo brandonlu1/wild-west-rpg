@@ -79,18 +79,14 @@ type Vein = {
 -- A swinger's open timing bar: what their device draws and what their swings are judged by.
 type Session = {
 	vein: Vein,
-	character: Model,
 	bar: SwingBar.Bar,
 	swings: number, -- swings judged so far; the next must be swings + 1
 }
 
 local services
-local veins: { [Model]: Vein } = {}
-local sessions: { [Player]: Session } = {}
+local sessions: { [Player]: Session } = {} -- dropped when the vein breaks, the body goes, Sure Swing changes
 local lastPaceAt: { [Player]: number } = {} -- across bars, so switching veins doesn't skip the pace
 local roll = Random.new()
-
-local onPrompt: (player: Player, vein: Vein) -> ()
 
 local onlyTerrain = RaycastParams.new()
 onlyTerrain.FilterType = Enum.RaycastFilterType.Include
@@ -116,6 +112,39 @@ local function part(name: string, size: Vector3, frame: CFrame, colour: Color3, 
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
 	return p
+end
+
+-- The gold window's share of this swinger's bar now (Sure Swing).
+local function shareOf(player: Player): number
+	return MiningSkills.window(services.Skills.statBonus(player, MiningSkills.SURE_SWING_STAT))
+end
+
+local function sendBar(player: Player, session: Session)
+	local bar = session.bar
+	Net.toPlayer("MiningBar", player, "open", session.vein.model, bar.seed, bar.startedAt, bar.share, session.swings)
+end
+
+local function openSession(player: Player, vein: Vein): Session
+	local session: Session = {
+		vein = vein,
+		bar = { startedAt = Workspace:GetServerTimeNow(), seed = roll:NextInteger(0, SwingBar.SEEDS - 1), share = shareOf(player) },
+		swings = 0,
+	}
+	sessions[player] = session
+	return session
+end
+
+-- A use of the vein's prompt: the pick out, and the swinger's bar opened, or sent
+-- again unchanged (the prompt's key is also a swing while the bar is open).
+local function onPrompt(player: Player, vein: Vein)
+	if vein.broken or not services.Tools.takeOut(player, ToolRules.PICK) then
+		return
+	end
+	local session = sessions[player]
+	if session == nil or session.vein ~= vein then
+		session = openSession(player, vein)
+	end
+	sendBar(player, session)
 end
 
 -- A placeholder vein: a rock knob with ore nuggets on its face.
@@ -214,50 +243,12 @@ local function crack(vein: Vein, player: Player)
 	task.delay(info.regrow, regrow, vein)
 end
 
--- The gold window's share of this swinger's bar now (Sure Swing).
-local function shareOf(player: Player): number
-	return MiningSkills.window(services.Skills.statBonus(player, MiningSkills.SURE_SWING_STAT))
-end
-
-local function sendBar(player: Player, session: Session)
-	local bar = session.bar
-	Net.toPlayer("MiningBar", player, "open", session.vein.model, bar.seed, bar.startedAt, bar.share, session.swings)
-end
-
-local function openSession(player: Player, vein: Vein, character: Model): Session
-	local session: Session = {
-		vein = vein,
-		character = character,
-		bar = { startedAt = Workspace:GetServerTimeNow(), seed = roll:NextInteger(0, SwingBar.SEEDS - 1), share = shareOf(player) },
-		swings = 0,
-	}
-	sessions[player] = session
-	return session
-end
-
--- A use of the vein's prompt: the pick out, and the swinger's bar opened, or sent
--- again unchanged (the prompt's key is also a swing while the bar is open).
-onPrompt = function(player: Player, vein: Vein)
-	if vein.broken or not services.Tools.takeOut(player, ToolRules.PICK) then
-		return
-	end
-	local character = player.Character :: Model -- takeOut refuses a player without one
-	local session = sessions[player]
-	if session == nil or session.vein ~= vein or session.character ~= character or session.bar.share ~= shareOf(player) then
-		session = openSession(player, vein, character)
-	end
-	sendBar(player, session)
-end
-
 -- One judged swing: false for a miss, or when the swinger can't swing now.
 local function judgeSwing(player: Player, session: Session, claimed: number): boolean
 	local vein = session.vein
 	local character = player.Character
-	if vein.broken or character ~= session.character then
-		return false
-	end
-	local root = character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if root == nil or humanoid == nil or humanoid.Health <= 0 or (root.Position - vein.parts[1].Position).Magnitude > REACH then
 		return false
 	end
@@ -286,17 +277,19 @@ local function onSwing(player: Player, seed: any, swing: any, claimed: any)
 	if session == nil or seed ~= session.bar.seed then
 		return -- a bar the server closed (vein broke, respec): the device closes its own too
 	end
-	if session.character ~= player.Character then
-		sessions[player] = nil -- respawned: the device closed the bar with the old body
-		return
-	end
 	if typeof(swing) ~= "number" or typeof(claimed) ~= "number" then
 		return
 	end
 	if swing ~= session.swings + 1 then
 		-- Out of step (a reopen crossed a swing in flight): a fresh bar, which the device adopts.
-		-- Counting on from the device's number would let it skip to a friendlier window.
-		sendBar(player, openSession(player, session.vein, session.character))
+		-- Counting on from the device's number would let it skip to a friendlier window, and
+		-- the fresh bar costs a swing's pace, so new windows never come faster than swings.
+		local paceAt = SwingBar.paceAt(claimed, Workspace:GetServerTimeNow(), lastPaceAt[player])
+		if paceAt == nil then
+			return
+		end
+		lastPaceAt[player] = paceAt
+		sendBar(player, openSession(player, session.vein))
 		return
 	end
 	session.swings = swing
@@ -313,8 +306,7 @@ local function lineChamber(chamber: WorldMap.Chamber, floorY: number, parent: In
 		local ray = Vector3.new(math.cos(angle), 0, math.sin(angle)) * (chamber.radius * 2)
 		local hit = Workspace:Raycast(probe, ray, onlyTerrain)
 		if hit and (hit.Position - probe).Magnitude >= MIN_WALL then
-			local vein = buildVein(chamber.ore, wallFrame(hit.Position, hit.Normal), parent)
-			veins[vein.model] = vein
+			buildVein(chamber.ore, wallFrame(hit.Position, hit.Normal), parent)
 			made += 1
 		end
 	end
@@ -367,6 +359,15 @@ function Mining.start()
 		lineCave(key, cave)
 	end
 	Net.on("MiningSwing", onSwing)
+	local function watch(player: Player)
+		player.CharacterRemoving:Connect(function()
+			sessions[player] = nil -- died or respawned: the device closes its bar with the old body
+		end)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
 		lastPaceAt[player] = nil

@@ -34,7 +34,8 @@ auto-mining". Since T48 the server judges every swing.
    `MiningSwing(seed, n, pressedAt)`, the press's server time.
 5. **The server judges.** The swing must be the bar's next (`n` = swings so
    far + 1); otherwise the server opens a fresh bar and sends it, and the
-   device takes it. Then it checks the pick is in the hands, reach (14 studs)
+   device takes it. A fresh bar costs a swing's pace, so new windows never
+   come faster than swings. Then it checks the pick is in the hands, reach (14 studs)
    and pace (`SwingBar.SWING_SECONDS`, per player, across bars), and
    judges the needle at the press's time against the window it placed
    itself. It answers `MiningBar('judged', seed, n, good)`; the device
@@ -68,7 +69,8 @@ cheater gets no faster pace than a padded ping already gives.
 
 - Stops: a modified device saying "good" (it no longer can: the server
   decides), placing the window under the needle, skipping to a friendlier
-  window, or dating a press back to whenever the needle was in the window.
+  window, rerolling the windows faster than it could swing, or dating a
+  press back to whenever the needle was in the window.
 - Doesn't stop: a script that presses at the right moment (the bar is on
   screen, so its timing can always be read), or one that picks the best
   moment within its allowance. A padded ping buys at most 0.6 s.
