@@ -202,26 +202,13 @@ local function sellRecord(player: Player, id: string, serial: string): (boolean,
 	end
 	local paid, payErr = services.Wallet.pay(player, total, Flows.sell(record.key))
 	if not paid then
-		-- Checked just above without a yield, so this is a broken invariant: give the item back,
-		-- under its serial if its slot is still free, else as a fresh grant (overflow never loses it).
-		local back = services.Inventory.attach(player, removed, `unsold:{id}`)
-			or services.Inventory.grant(player, removed.key, removed.count, `unsold:{id}`) ~= nil
-		warn(`[Vendors] {id} took {record.key} from {player.UserId} but couldn't pay ({payErr}); given back: {back}`)
+		-- Checked just above without a yield, so this is a broken invariant.
+		warn(`[Vendors] {id} took {record.key} from {player.UserId} but couldn't pay ({payErr})`)
+		services.Inventory.giveBack(player, { removed }, `unsold:{id}`)
 		return false, payErr
 	end
 	refresh(player, id)
 	return true, nil
-end
-
--- Returns the goods of lines[from..] to the player after a sale that couldn't pay for them.
-local function giveBackFrom(player: Player, id: string, lines: { Vendor.SellLine }, from: number)
-	for i = from, #lines do
-		local line = lines[i]
-		local back, backErr = services.Inventory.grant(player, line.key, line.count, `unsold:{id}`)
-		if back == nil then
-			warn(`[Vendors] couldn't give {line.count} {line.key} back to {player.UserId} ({backErr})`)
-		end
-	end
 end
 
 -- Everything in the bag the counter buys, or only `only` (the Assay's Sell all and Sell).
@@ -238,12 +225,12 @@ local function sellAll(player: Player, id: string, only: string?): (boolean, str
 		return false, "purse full"
 	end
 	local owed = 0
-	local taken = {}
+	local sold = {}
 	for _, line in lines do
-		local ok, takeErr = services.Inventory.take(player, line.key, line.count, `sold:{id}`)
+		local ok, takeErr, records = services.Inventory.take(player, line.key, line.count, `sold:{id}`)
 		if ok then
 			owed += line.dollars
-			table.insert(taken, line)
+			table.insert(sold, { line = line, records = records })
 		else
 			warn(`[Vendors] {id} counted {line.count} {line.key} in {player.UserId}'s bag but couldn't take them ({takeErr})`)
 		end
@@ -253,11 +240,16 @@ local function sellAll(player: Player, id: string, only: string?): (boolean, str
 	end
 	-- Paid a line at a time, so each item shows by name on the Economy dashboard;
 	-- the purse was checked for the whole total above and nothing here yields.
-	for i, line in taken do
+	for i, sale in sold do
+		local line = sale.line
 		local paid, payErr = services.Wallet.pay(player, line.dollars, Flows.sell(line.key))
 		if not paid then
 			-- A broken invariant: give back this line and every one not yet paid.
-			giveBackFrom(player, id, taken, i)
+			local unpaid = {}
+			for j = i, #sold do
+				table.move(sold[j].records, 1, #sold[j].records, #unpaid + 1, unpaid)
+			end
+			services.Inventory.giveBack(player, unpaid, `unsold:{id}`)
 			warn(`[Vendors] {id} took {line.count} {line.key} from {player.UserId} but couldn't pay ({payErr})`)
 			refresh(player, id)
 			return false, payErr

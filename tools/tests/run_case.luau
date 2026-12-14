@@ -2,8 +2,9 @@
 	run_case: runs one dev/Tests/Cases module under Lune, outside Studio, for
 	cases that need no running game (plain rules; simple Instances work too).
 	`game:GetService` maps ReplicatedStorage and ServerScriptService to src/;
-	Players, Workspace, RunService, ProximityPromptService and CollectionService
-	(AddTag, HasTag, GetTagged) are stand-ins. Same t.test / t.expect as
+	Players, Workspace, RunService, ProximityPromptService, PolicyService (empty:
+	a case gives it its method) and CollectionService (AddTag, HasTag, GetTagged)
+	are stand-ins. Same t.test / t.expect as
 	dev/Tests/RunUnitTest (both use dev/Tests/Expect), so a case passes here
 	and in Studio alike.
 
@@ -107,6 +108,7 @@ local CollectionService = {
 	end,
 }
 local ProximityPromptService = { PromptTriggered = { Connect = function() end } }
+local PolicyService = {}
 local guids = 0
 local HttpService = {
 	GenerateGUID = function()
@@ -127,6 +129,8 @@ local game = {
 			return CollectionService
 		elseif name == "ProximityPromptService" then
 			return ProximityPromptService
+		elseif name == "PolicyService" then
+			return PolicyService
 		elseif name == "HttpService" then
 			return HttpService
 		elseif name == "RunService" then

@@ -5,13 +5,14 @@
 	discovery XP, 5 kills' worth (design p4), the first time they reach one.
 
 	Architecture: progression (server side).
-	Flow: player positions (polled) -> Discovery -> Saves, Experience; Map
+	Flow: player positions (polled) -> Discovery -> Saves, Experience; Map, Metrics
 
 	Every CHECK_SECONDS the server reads each loaded player's root position
 	and asks for the unfound places there: a dozen cheap shape tests, with
 	no work on devices and nothing sent until a place is found.
 	A first visit marks the place and pays Experience.award(player,
-	"discovery") in the same save, so a place never pays twice.
+	"discovery") in the same save, so a place never pays twice. It also
+	sends the custom event PlaceFound with the place's id.
 
 	The save section "discovery" is { found = { [placeId] = true } }
 	(Shared/Progression/FoundPlaces).
@@ -34,11 +35,12 @@ local FoundPlaces = require(ReplicatedStorage.Shared.Progression.FoundPlaces)
 
 local Discovery = {}
 
-Discovery.Needs = { "Saves", "Experience" }
+Discovery.Needs = { "Saves", "Experience", "Metrics" }
 
 local SECTION = "discovery"
 -- A train (the fastest thing, 60 studs/s) crosses the smallest place in about 5 s.
 local CHECK_SECONDS = 1
+local FOUND_EVENT = "PlaceFound" -- one name for every place: Roblox allows 100
 
 local services
 local foundListeners: { (Player) -> () } = {}
@@ -71,6 +73,7 @@ local function check(player: Player)
 	for _, place in unfound do
 		FoundPlaces.mark(data, place.id)
 		services.Experience.award(player, "discovery")
+		services.Metrics.custom(player, FOUND_EVENT, 1, place.id)
 	end
 	services.Saves.dirty(player)
 	for _, listener in foundListeners do

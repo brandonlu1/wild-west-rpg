@@ -10,7 +10,7 @@ house yet. Not played yet.
 | Deal | `Shared/Trading/Deal` | one trade as data: both offers, both confirmations, the lock |
 | TradeService | `Server/Services/Trading/TradeService` | requests, the Trade screen, the swap, cancelling |
 | Escrow | `TradeService/Escrow` | moves the items so no crash, leave or failed save can dupe or lose one |
-| TradeRules | `Server/Services/Trading/TradeRules` | each player's Roblox paid-item policy, the level minimum |
+| TradeRules | `Server/Services/Trading/TradeRules` | the level minimum, and the paid-item policy (asked of `Core/Policy`) |
 | TradeLog | `Server/Services/Trading/TradeLog` | decides each trade once, in `Cloud/TradeStore` (outlives the server) |
 | Inventory | `Server/Services/Trading/Inventory` | `detach` (out of the bag) and `receive` (into the bag or overflow), by serial |
 
@@ -42,8 +42,8 @@ house yet. Not played yet.
   grant reason is a purchase (`buy:`, `pack:`, see `Shared/Economy/Flows`).
   A copy with no reason counts as bought.
 - **Things bought with dollars** (`shop:`) trade only when both players'
-  PolicyService says paid items may be traded. Until it answers, or if it
-  never does, the answer is no. A stacking kind the counters sell (today the
+  Roblox's policy (`Core/Policy`) says paid items may be traded. Until it
+  answers, or if it never does, the answer is no. A stacking kind the counters sell (today the
   Field Tonic) always counts as bought: a bought copy joins a found stack and the
   stack keeps the found one's source.
 - The item's row in `Tables/Items` must say `tradeable = true`.

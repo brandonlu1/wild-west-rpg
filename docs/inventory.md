@@ -46,8 +46,15 @@ Rules the Model keeps:
   and worn, locked ones too (never the Vault or overflow): what a tool's use
   may count on. `Model.useWorn` uses up the worn stack (a tonic drunk, lock
   or not: the lock guards against selling and crafting, not the player's own
-  use) and moves the bag's next stack of the key into the slot. The Satchel's
-  slot list scrolls now that there are eleven slots.
+  use) and moves the bag's next stack of the key into the slot. A worn bag
+  used up with no spare shrinks the bag like taking it off, and the use is
+  refused if overflow can't take the rest. The Satchel's slot list scrolls now
+  that there are eleven slots.
+- **Given back keeps its source.** What a vendor or quest takes and then can't
+  pay for goes back with `Inventory.giveBack`: the records as they were taken,
+  so bought stays bought and found stays found (`Model.takeKey` and
+  `Inventory.take` return them). It never refuses: what no longer fits waits in
+  overflow.
 - **All or nothing.** Every change checks before it writes; a refused change
   leaves the data untouched and returns an error code the client puts into
   words.

@@ -44,6 +44,7 @@ local Workspace = game:GetService("Workspace")
 local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local MiningSkills = require(ReplicatedStorage.Shared.Progression.MiningSkills)
 local Net = require(ReplicatedStorage.Shared.Net)
+local PromptKeys = require(ReplicatedStorage.Shared.Tables.PromptKeys)
 local SwingBar = require(ReplicatedStorage.Shared.Mining.SwingBar)
 local ToolRules = require(ReplicatedStorage.Shared.Tools.Rules)
 local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
@@ -53,8 +54,6 @@ local Mining = {}
 Mining.Needs = { "Inventory", "UiBridge", "Experience", "Professions", "Skills", "Tools" }
 
 local TAG = "OreVein"
-local PROMPT_KEY = Enum.KeyCode.G -- the default, E, is the roll
-local PROMPT_PAD = Enum.KeyCode.DPadRight -- the default, X, is the crouch
 local REACH = 14 -- studs from a player's root to a vein's middle
 local WALL_PROBE = 4 -- studs over the floor the ray to the wall runs
 local MIN_WALL = 4 -- a wall closer than this to the chamber's middle is a bump, not a wall
@@ -167,8 +166,7 @@ local function buildVein(ore: string, frame: CFrame, parent: Instance): Vein
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Mine"
 	prompt.ObjectText = Items[ore].name
-	prompt.KeyboardKeyCode = PROMPT_KEY
-	prompt.GamepadKeyCode = PROMPT_PAD
+	PromptKeys.apply(prompt)
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false

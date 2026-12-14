@@ -6,7 +6,8 @@
 	  Metrics.economy(player, event, balance, level?)
 	      one Shared/Economy/Flows event; balance is the purse after it; level
 	      (optional) goes in CustomField01
-	  Metrics.custom(player, name, value?)        a custom event (value 1 by default)
+	  Metrics.custom(player, name, value?, field?)  a custom event (value 1 by default);
+	      field (optional) goes in CustomField01, to break one name down on the dashboard
 	  Metrics.serverCustom(name, value?)          a custom event about the whole server (ServerHealth's
 	                                              samples): Roblox logs every event against a player, so
 	                                              it rides on the first one known not to be a tester; with
@@ -50,7 +51,7 @@ Metrics.Needs = {}
 
 local IS_STUDIO = RunService:IsStudio()
 local ECHO_ATTRIBUTE = "AnalyticsEcho"
-local LEVEL_FIELD = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
+local FIRST_FIELD = Enum.AnalyticsCustomFieldKeys.CustomField01.Name
 
 local testers: { [Player]: boolean } = {} -- Tester.is, asked once per player
 local waiting: { [Player]: { () -> () } } = {} -- sends held while that answer is on its way
@@ -115,21 +116,22 @@ function Metrics.economy(player: Player, event: Flows.Event, balance: number, le
 		warn(`[Metrics] dropped a bad economy event for {player.Name}: {event.transactionType} {event.sku} {event.amount}, balance {balance}`)
 		return
 	end
-	local fields = if level then { [LEVEL_FIELD] = tostring(level) } else nil
+	local fields = if level then { [FIRST_FIELD] = tostring(level) } else nil
 	local flow = Enum.AnalyticsEconomyFlowType[event.flow]
 	send(player, `economy {event.flow} {event.amount} {event.currency} ({event.transactionType}: {event.sku}), now {balance}`, function()
 		AnalyticsService:LogEconomyEvent(player, flow, event.currency, event.amount, balance, event.transactionType, event.sku, fields)
 	end)
 end
 
-function Metrics.custom(player: Player, name: string, value: number?)
+function Metrics.custom(player: Player, name: string, value: number?, field: string?)
 	local amount = value or 1
 	if name == "" or not isFiniteNumber(amount) then
 		warn(`[Metrics] dropped a bad custom event for {player.Name}: '{name}' = {amount}`)
 		return
 	end
-	send(player, `custom {name} = {amount}`, function()
-		AnalyticsService:LogCustomEvent(player, name, amount)
+	local fields = if field then { [FIRST_FIELD] = field } else nil
+	send(player, `custom {name} = {amount}{if field then ` ({field})` else ""}`, function()
+		AnalyticsService:LogCustomEvent(player, name, amount, fields)
 	end)
 end
 

@@ -60,6 +60,7 @@ local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local Net = require(ReplicatedStorage.Shared.Net)
 local NpcGround = require(ReplicatedStorage.Shared.Util.NpcGround)
 local Placement = require(ReplicatedStorage.Shared.Tools.Placement)
+local PromptKeys = require(ReplicatedStorage.Shared.Tables.PromptKeys)
 local Rules = require(ReplicatedStorage.Shared.Tools.Rules)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 local ToolTable = require(ReplicatedStorage.Shared.Tables.Tools)
@@ -70,8 +71,6 @@ Tools.Needs = { "Inventory", "UiBridge", "Skills", "StatusEffects", "DamageChain
 
 local HEAL_TICK = 0.25 -- seconds between a tonic's heal steps
 local POTENT_STAT = "tonicHealing" -- the apothecary's Potent skill (Tables.SkillTrees)
-local PROMPT_KEY = Enum.KeyCode.G -- the default, E, is the roll
-local PROMPT_PAD = Enum.KeyCode.DPadRight -- the default, X, is the crouch
 local PROMPT_HOLD = 0.5 -- seconds: packing up is never a stray tap
 local PROMPT_REACH = 8 -- studs the prompt shows from
 local PROMPT_SLACK = 4 -- studs of lag allowed past that when it is used
@@ -322,8 +321,7 @@ function Tools.ownerPrompt(owner: Player, part: BasePart, actionText: string, ob
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = actionText
 	prompt.ObjectText = objectText
-	prompt.KeyboardKeyCode = PROMPT_KEY
-	prompt.GamepadKeyCode = PROMPT_PAD
+	PromptKeys.apply(prompt)
 	prompt.HoldDuration = PROMPT_HOLD
 	prompt.MaxActivationDistance = PROMPT_REACH
 	prompt.RequiresLineOfSight = false
