@@ -489,6 +489,19 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return true, nil, taken
 	end
 
+	-- A whole record into the bag under its own serial, or into overflow when
+	-- the bag is full.
+	local function putInBagOrOverflow(data: Data, loose: Loose): string
+		local id = loose.id :: string
+		if M.free(data) > 0 then
+			data.items[id] = { key = loose.key, count = loose.count, got = loose.got, from = loose.from }
+			table.insert(data.bag, id)
+			return "bag"
+		end
+		table.insert(data.overflow, { id = id, key = loose.key, count = loose.count, got = loose.got, from = loose.from })
+		return "overflow"
+	end
+
 	-- Returns what was just taken out of this bag (a sale or hand-in that
 	-- couldn't finish) with the age and source it had, so a bought copy stays
 	-- bought. Back to its own stack or serial where it can. Never refused, as
@@ -516,13 +529,9 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			if data.items[id] ~= nil or waitingIds(data)[id] then
 				id = newId()
 			end
-			if M.free(data) > 0 then
-				data.items[id] = { key = loose.key, count = left, got = loose.got, from = loose.from }
-				table.insert(data.bag, id)
-			else
-				table.insert(data.overflow, { id = id, key = loose.key, count = left, got = loose.got, from = loose.from })
-			end
-			table.insert(landed, { id = id, key = loose.key, count = left, got = loose.got, from = loose.from })
+			local rest: Loose = { id = id, key = loose.key, count = left, got = loose.got, from = loose.from }
+			putInBagOrOverflow(data, rest)
+			table.insert(landed, rest)
 		end
 		return landed
 	end
@@ -579,16 +588,16 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			return nil, "not found"
 		end
 		local worn = data.items[id]
-		local refill: string? = nil
+		local refillAt: number? = nil
 		local over = 0
 		if worn.count == 1 then
-			for _, nextId in data.bag do
+			for index, nextId in data.bag do
 				if data.items[nextId].key == worn.key then
-					refill = nextId
+					refillAt = index
 					break
 				end
 			end
-			if refill == nil then
+			if refillAt == nil then
 				local spilled, err = overspill(data, #data.bag, -spaceOf(data, id))
 				if spilled == nil then
 					return nil, err
@@ -600,9 +609,8 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		if taken == nil then
 			return nil, err
 		end
-		if refill then
-			table.remove(data.bag, table.find(data.bag, refill))
-			data.equipped[slot] = refill
+		if refillAt then
+			data.equipped[slot] = table.remove(data.bag, refillAt)
 		end
 		spill(data, over)
 		return taken, nil
@@ -827,8 +835,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		if M.free(data) <= 0 then
 			return false, "bag full"
 		end
-		data.items[loose.id :: string] = { key = loose.key, count = loose.count, got = loose.got, from = loose.from }
-		table.insert(data.bag, loose.id :: string)
+		putInBagOrOverflow(data, loose)
 		return true, nil
 	end
 
@@ -853,8 +860,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		elseif err ~= "bag full" then
 			return nil, err
 		end
-		table.insert(data.overflow, { id = loose.id, key = loose.key, count = loose.count, got = loose.got, from = loose.from })
-		return "overflow", nil
+		return putInBagOrOverflow(data, loose), nil
 	end
 
 	-- Checking and repairing ----------------------------------------------------

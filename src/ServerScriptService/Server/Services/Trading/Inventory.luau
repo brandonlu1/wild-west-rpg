@@ -31,9 +31,9 @@
 	      "overflow full"
 	  Inventory.take(player, key, count, why)    -> ok, error?, records?   bag only, never
 	      locked; all or nothing; records: what left, for giveBack
-	  Inventory.giveBack(player, records, why)   -> ok, error?   puts back what take or
-	      removeFromBag just returned, its source kept (a sale or hand-in that couldn't
-	      finish)
+	  Inventory.giveBack(player, records, why)   puts back what take or removeFromBag
+	      just returned, its source kept (a sale or hand-in that couldn't finish);
+	      warns LOST if the player's save isn't loaded
 	  Inventory.countOf(player, key)             -> number (anywhere: bag, worn, vault)
 	  Inventory.bagCount(player, key)            -> copies take can take (in the bag, unlocked), 0 until loaded
 	  Inventory.canExchange(player, takes, gives, why) -> ok, error?   whether taking every
@@ -410,16 +410,16 @@ function Inventory.take(player: Player, key: string, count: number, why: string)
 	return ok, err, taken
 end
 
-function Inventory.giveBack(player: Player, records: { Model.Loose }, why: string): (boolean, string?)
+function Inventory.giveBack(player: Player, records: { Model.Loose }, why: string)
 	local state = states[player]
 	if state == nil then
-		return false, "not loaded"
+		warn(`[Inventory] LOST {#records} records of {player.UserId} ({why}): not loaded`)
+		return
 	end
 	for _, landed in Model.giveBack(state.data, records, newId) do
 		log(landed.id :: string, landed.key, landed.count, "void:" .. why, userTag(player), why)
 	end
 	changed(player, false)
-	return true, nil
 end
 
 function Inventory.countOf(player: Player, key: string): number

@@ -173,14 +173,6 @@ local function pay(player: Player, id: string, rewards: Model.Rewards, why: stri
 	end
 end
 
--- Puts back the records a hand-in took, as they were.
-local function giveBack(player: Player, id: string, taken: { any })
-	local ok, err = services.Inventory.giveBack(player, taken, `unquest:{id}`)
-	if not ok then
-		warn(`[Quests] LOST {#taken} records of {player.UserId} giving back a failed hand-in of {id} ({err})`)
-	end
-end
-
 -- Re-checks, takes the items, records it done and pays, in one step that
 -- can't yield. Returns whether it was handed in; a quest whose reward items
 -- won't fit waits, ready, until they do.
@@ -205,17 +197,15 @@ local function handIn(player: Player, book: Model.Data, id: string): boolean
 		local ok, err, records = services.Inventory.take(player, take.key, take.count, why)
 		if not ok then
 			-- Counted just above without a yield, so this is a broken invariant.
-			giveBack(player, id, taken)
+			services.Inventory.giveBack(player, taken, `unquest:{id}`)
 			warn(`[Quests] {player.Name} couldn't hand in {id}: taking {take.count} {take.key} failed ({err})`)
 			return false
 		end
-		for _, record in records :: { any } do
-			table.insert(taken, record)
-		end
+		table.move(records :: { any }, 1, #(records :: { any }), #taken + 1, taken)
 	end
 	local rewards = Model.finish(book, id, os.time())
 	if rewards == nil then
-		giveBack(player, id, taken)
+		services.Inventory.giveBack(player, taken, `unquest:{id}`)
 		warn(`[Quests] {player.Name}'s {id} was no longer taken at hand-in; items given back`)
 		return false
 	end

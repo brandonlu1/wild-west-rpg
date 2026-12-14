@@ -129,14 +129,6 @@ local function refund(player: Player, price: number, what: string)
 	end
 end
 
--- Returns records a sale took but couldn't pay for, as they were.
-local function giveBack(player: Player, id: string, records: { any })
-	local ok, err = services.Inventory.giveBack(player, records, `unsold:{id}`)
-	if not ok then
-		warn(`[Vendors] LOST {#records} records of {player.UserId}: couldn't give them back ({err})`)
-	end
-end
-
 -- Buying ---------------------------------------------------------------------------
 
 -- Charges `price`, then hands over the goods; nothing in between yields, so
@@ -212,7 +204,7 @@ local function sellRecord(player: Player, id: string, serial: string): (boolean,
 	if not paid then
 		-- Checked just above without a yield, so this is a broken invariant.
 		warn(`[Vendors] {id} took {record.key} from {player.UserId} but couldn't pay ({payErr})`)
-		giveBack(player, id, { removed })
+		services.Inventory.giveBack(player, { removed }, `unsold:{id}`)
 		return false, payErr
 	end
 	refresh(player, id)
@@ -255,11 +247,9 @@ local function sellAll(player: Player, id: string, only: string?): (boolean, str
 			-- A broken invariant: give back this line and every one not yet paid.
 			local unpaid = {}
 			for j = i, #sold do
-				for _, record in sold[j].records do
-					table.insert(unpaid, record)
-				end
+				table.move(sold[j].records, 1, #sold[j].records, #unpaid + 1, unpaid)
 			end
-			giveBack(player, id, unpaid)
+			services.Inventory.giveBack(player, unpaid, `unsold:{id}`)
 			warn(`[Vendors] {id} took {line.count} {line.key} from {player.UserId} but couldn't pay ({payErr})`)
 			refresh(player, id)
 			return false, payErr

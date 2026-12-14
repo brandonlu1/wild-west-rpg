@@ -148,18 +148,21 @@ return function(t)
 	end)
 
 	t.test("a sell-all that stops paying gives back only the unpaid lines, sources kept", function()
-		local player, data = join({
-			c = record("CopperOre", 5, "mining"),
-			s = record("SilverOre", 4, "shop:Trapper"),
-			g = record("GoldOre", 3, "loot:Coyote"),
-		}, { "c", "s", "g" })
+		local function ores()
+			return {
+				c = record("CopperOre", 5, "mining"),
+				s = record("SilverOre", 4, "shop:Trapper"),
+				g = record("GoldOre", 3, "loot:Coyote"),
+			}
+		end
+		local player, data = join(ores(), { "c", "s", "g" })
 		assert(Vendors.open(player, "Assay"))
 		purse.paymentsLeft = 1
 		local ok = intents["Assay.SellAll"](player, {})
 		purse.paymentsLeft = math.huge
 		expect.falsy(ok)
 		local left = 0
-		local before = { c = record("CopperOre", 5, "mining"), s = record("SilverOre", 4, "shop:Trapper"), g = record("GoldOre", 3, "loot:Coyote") }
+		local before = ores()
 		for serial, held in data.items do
 			left += 1
 			expect.deepEqual(held, before[serial])
@@ -169,10 +172,13 @@ return function(t)
 	end)
 
 	t.test("a hand-in that can't finish gives the items back as they were", function()
-		local player, data = join({
-			few = record("CoyoteHide", 3, "loot:Coyote"),
-			more = record("CoyoteHide", 4, "shop:Trapper"),
-		}, { "few", "more" })
+		local function hides()
+			return {
+				few = record("CoyoteHide", 3, "loot:Coyote"),
+				more = record("CoyoteHide", 4, "shop:Trapper"),
+			}
+		end
+		local player, data = join(hides(), { "few", "more" })
 		assert(Quests.take(player, "CoyoteHides"))
 		local finish = QuestModel.finish
 		QuestModel.finish = function()
@@ -181,10 +187,7 @@ return function(t)
 		local handed = Quests.turnIn(player, "trapper")
 		QuestModel.finish = finish
 		expect.equal(#handed, 0)
-		expect.deepEqual(data.items, {
-			few = record("CoyoteHide", 3, "loot:Coyote"),
-			more = record("CoyoteHide", 4, "shop:Trapper"),
-		})
+		expect.deepEqual(data.items, hides())
 		expect.equal(#data.bag, 2)
 	end)
 end
