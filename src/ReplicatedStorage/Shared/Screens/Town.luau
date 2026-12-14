@@ -9,6 +9,7 @@
 ]]
 
 local Make = require(script.Parent.Make)
+local Odds = require(script.Parent.Parent.Economy.Odds)
 
 local act, list, stat, text, note, input, bar = Make.act, Make.list, Make.stat, Make.text, Make.note, Make.input, Make.bar
 local S, N = Make.S, Make.N
@@ -378,6 +379,7 @@ return {
 			stat("untilEpic", "Rolls until Epic or better (every 10th)"),
 			list("odds", "Odds", { "rarity", "chance" }),
 			list("brands", "Every Brand", { "name", "rarity", "chance" }),
+			note(Odds.ROUNDED), -- the per-Brand chances are rounded
 			note("Where paid random items are restricted, rolls use only Eagles earned in play (PolicyService)."),
 		},
 		actions = {

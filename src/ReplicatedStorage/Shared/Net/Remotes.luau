@@ -99,7 +99,12 @@ local Remotes: { [string]: Spec } = {
 		kind = "Event",
 		from = "client",
 		perMinute = 120,
-		note = "(vein Model, good boolean) one timed swing at an ore vein; the server checks reach, pace and the vein, counts good swings and pays out the ore",
+		note = "(seed, swing, pressedAt) one swing at the bar the server opened: its seed, the swing's number in it (1, 2, ...) and the press's server time (workspace:GetServerTimeNow()); the server checks the bar, reach, pace and the pick, judges the timing itself (Shared.Mining.SwingBar) and pays out the ore",
+	},
+	MiningBar = {
+		kind = "Event",
+		from = "server",
+		note = "('open', vein Model, seed, startedAt, share, swings) the swinger's timing bar, sent on each use of a vein's prompt and when the device's swing count is out of step; ('judged', seed, swing, good) the server's verdict on each swing",
 	},
 
 	-- Tools (Services/World/Tools, Controllers/ToolController)

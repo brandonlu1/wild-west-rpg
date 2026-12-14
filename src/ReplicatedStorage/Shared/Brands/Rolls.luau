@@ -22,6 +22,13 @@
 	  Rolls.untilEpic(state)              -> 1 when the next roll is certain to be Epic or better
 	  Rolls.brandsOf(rarity)              -> the pool's keys of that rarity
 	  Rolls.odds(state)                   -> { {rarity, percent, usual} }  the next roll's
+	  Rolls.packGuarantees(state, count)  -> { {roll, odds, ifLegendarySooner?} }
+	      the rolls of a `count`-roll purchase a guarantee changes, by their place
+	      in it, if none before is free; `odds` are rows like Tables.BrandRolls.odds;
+	      `ifLegendarySooner` is a Legendary guarantee's odds once an earlier
+	      Legendary has reset its counter
+	  Rolls.mayGiveNothing(owned, count)  -> whether any of the next `count` rolls could be
+	      free (nothing to give), which moves each later guarantee one roll on
 	  Rolls.brandOdds(state, owned)       -> { {key, name, rarity, percent, owned} }  the next roll's
 	  Rolls.draw(state, owned, count, random) -> results, after
 	      `count` rolls. Changes nothing passed in; `random()` is in [0, 1).
@@ -42,6 +49,8 @@ local Mastery = require(script.Parent.Mastery)
 export type State = { rolls: number, sinceLegendary: number, tokens: number }
 export type OwnedXp = { [string]: number }
 export type Pity = "Legendary" | "Epic"
+export type Chance = { outcome: string, percent: number }
+export type PackGuarantee = { roll: number, odds: { Chance }, ifLegendarySooner: { Chance }? }
 export type Result = {
 	key: string,
 	name: string,
@@ -144,6 +153,27 @@ local function isMastered(xp: number): boolean
 	return (Mastery.levelOf(xp)) >= Brands.MASTERY.maxLevel
 end
 
+assert(BrandRolls.repeatMasteryXp > 0, "BrandRolls.repeatMasteryXp must be above 0")
+
+-- The fewest rolls that take one Brand to mastered: one to own it, then repeats.
+local function rollsToMaster(xp: number?): number
+	if xp == nil then
+		return 1 + math.ceil(Mastery.FULL_XP / BrandRolls.repeatMasteryXp)
+	end
+	return math.max(0, math.ceil((Mastery.FULL_XP - xp) / BrandRolls.repeatMasteryXp))
+end
+
+-- The counters after one roll; a free one off a guarantee isn't `counted`.
+local function advance(state: State, legendary: boolean, counted: boolean)
+	if counted then
+		state.rolls += 1
+		state.sinceLegendary += 1
+	end
+	if legendary then
+		state.sinceLegendary = 0
+	end
+end
+
 -- The Brands a roll of `rarity` can give a player who owns `owned`.
 local function candidatesOf(rarity: string, owned: OwnedXp): { string }
 	local unowned, unmastered = {}, {}
@@ -159,6 +189,46 @@ local function candidatesOf(rarity: string, owned: OwnedXp): { string }
 		return unowned
 	end
 	return if #unmastered > 0 then unmastered else keysOf[rarity]
+end
+
+local function chancesOf(percents: { [string]: number }): { Chance }
+	local rows = {}
+	for _, rarity in Rolls.RARITIES do
+		table.insert(rows, { outcome = rarity, percent = percents[rarity] })
+	end
+	return rows
+end
+
+function Rolls.packGuarantees(state: State, count: number): { PackGuarantee }
+	local guarantees: { PackGuarantee } = {}
+	local walk = table.clone(state)
+	for roll = 1, count do
+		local pity = pityOf(walk)
+		if pity ~= nil then
+			local guarantee: PackGuarantee = { roll = roll, odds = chancesOf(percentsOf(walk)) }
+			if pity == "Legendary" and roll > 1 then
+				guarantee.ifLegendarySooner = chancesOf(percentsOf({ rolls = walk.rolls, sinceLegendary = 0, tokens = walk.tokens }))
+			end
+			table.insert(guarantees, guarantee)
+		end
+		advance(walk, pity == "Legendary", true)
+	end
+	return guarantees
+end
+
+-- A roll gives nothing only once its rarity is all mastered, and each roll
+-- takes one Brand at most one step closer.
+function Rolls.mayGiveNothing(owned: OwnedXp, count: number): boolean
+	for _, rarity in Rolls.RARITIES do
+		local needed = 0
+		for _, key in keysOf[rarity] do
+			needed += rollsToMaster(owned[key])
+		end
+		if needed < count then
+			return true
+		end
+	end
+	return false
 end
 
 function Rolls.odds(state: State): { { rarity: string, percent: number, usual: number } }
@@ -221,15 +291,8 @@ function Rolls.draw(state: State, owned: OwnedXp, count: number, random: () -> n
 		-- Free rolls mustn't walk a player to a guarantee. One on a guaranteed
 		-- roll still counts, or that guarantee would stay due for ever.
 		local counted = not returned or pity ~= nil
-		if counted then
-			after.rolls += 1
-			after.sinceLegendary += 1
-		end
-		local waited = nil
-		if rarity == "Legendary" then
-			waited = if counted then after.sinceLegendary else nil
-			after.sinceLegendary = 0
-		end
+		local waited = if rarity == "Legendary" and counted then after.sinceLegendary + 1 else nil
+		advance(after, rarity == "Legendary", counted)
 		table.insert(results, {
 			key = key,
 			name = Brands.pool[key].name,

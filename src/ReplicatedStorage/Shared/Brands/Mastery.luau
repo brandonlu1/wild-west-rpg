@@ -7,6 +7,7 @@
 
 	  Mastery.xpToNext(level)   xp from `level` to the next; 0 at the cap
 	  Mastery.levelOf(xp)       level, xp into it, xp it needs (0 at the cap)
+	  Mastery.FULL_XP           the xp the top level starts at: fully mastered
 	  Mastery.power(level)      the Power attribute for that level (Brands.scaled reads it)
 	  Mastery.hitXp(brand)      xp one hit on a creature that pays XP earns
 ]]
@@ -31,6 +32,8 @@ local startsAt: { number } = { 0 }
 for level = 2, M.maxLevel do
 	startsAt[level] = startsAt[level - 1] + Mastery.xpToNext(level - 1)
 end
+
+Mastery.FULL_XP = startsAt[M.maxLevel]
 
 function Mastery.levelOf(xp: number): (number, number, number)
 	local total = if xp == xp then math.max(xp, 0) else 0
