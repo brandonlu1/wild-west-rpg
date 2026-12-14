@@ -288,7 +288,8 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 		tick.Size = UDim2.fromOffset(goalSide - 2 * GOAL_BOX_RIM, goalSide - 2 * GOAL_BOX_RIM)
 		Core.corner(tick, UDim.new(0, GOAL_BOX_RADIUS))
 		Core.stroke(tick, C.silver, GOAL_BOX_RIM, 1 - GOAL_BOX_ALPHA)
-		local count = Core.text(row, "Count", { font = F.interBold, size = text.goal, colour = C.gold, z = 2 })
+		-- The canvas's count is a <b> in a 600 line, which browsers draw at 900: the kit's heaviest Inter.
+		local count = Core.text(row, "Count", { font = F.interHeavy, size = text.goal, colour = C.gold, z = 2 })
 		count.label.AnchorPoint = Vector2.new(1, 0)
 		count.label.Position = UDim2.fromScale(1, 0)
 		count.label.AutomaticSize = Enum.AutomaticSize.X

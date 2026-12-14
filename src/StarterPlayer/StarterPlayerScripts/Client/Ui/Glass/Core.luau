@@ -374,8 +374,8 @@ local SPACE_EM: { [string]: { [Enum.FontWeight]: number } } = {
 	[LIBRE_BASKERVILLE] = { [Enum.FontWeight.Bold] = 0.217 },
 }
 -- TODO: Roman Antique (0.193) and Builder Sans (0.201 to 0.211) measure narrower too, so the
--- shell's tracking is about a fifth short of its canvases; its approved pages were tuned with this
--- guess, so moving them to measured widths waits on a design decision.
+-- shell's tracking comes out 22 to 29% short of its canvases; its approved pages were tuned with
+-- this guess, so moving them to measured widths waits on a design decision.
 local GUESSED_SPACE_EM = 0.27
 
 local function spaceEm(font: Font): number

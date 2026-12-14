@@ -68,9 +68,9 @@ Fonts (`Core.F`):
 as rich-text spaces between the letters, sized from the font's own space
 width, measured with TextService (`SPACE_EM`: Inter's weights and Libre
 Baskerville Bold). Roman Antique and Builder Sans still use an old guess of
-0.27 em, while they measure 0.19 to 0.21. So the shell's tracking is about a
-fifth short of its canvases. Its approved pages were tuned with the guess,
-so changing it is waiting on a decision.
+0.27 em, while they measure 0.19 to 0.21. So the shell's tracking comes out
+22 to 29% short of its canvases. Its approved pages were tuned with the
+guess, so changing it is waiting on a decision.
 
 `HudLayout` holds both HUD canvases' positions in design pixels: PC at
 1920x1080, phones at 844x390. `HudLayout.current()` picks one once, from
