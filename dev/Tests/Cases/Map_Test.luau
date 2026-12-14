@@ -71,11 +71,24 @@ return function(t)
 	})
 	Map.start()
 
-	t.test("a loaded player with no waypoint gets an empty compass", function()
+	t.test("a join with no waypoint sends nothing", function()
 		standAt(coyotes.x + 2000, coyotes.z)
 		loaded(player, save)
-		expect.deepEqual(sent.Compass, {})
-		expect.equal(sent.Map.waypoint, "-")
+		expect.equal(next(sent), nil)
+	end)
+
+	t.test("a saved waypoint is back on the compass at join", function()
+		save.waypoint = { place = "CoyoteRange" }
+		loaded(player, save)
+		expect.equal(sent.Compass.objective, coyotes.name)
+		save.waypoint = {}
+		sent.Compass = {}
+	end)
+
+	t.test("opening the tab lists the found places", function()
+		expect.truthy(handlers["Map.Open"](player, {}))
+		expect.equal(#sent.Map.places, 1)
+		expect.equal(sent.Map.waypoint, nil)
 	end)
 
 	t.test("picking a found place pins it; clearing unpins it", function()
@@ -85,7 +98,7 @@ return function(t)
 		expect.truthy(dirtied > 0)
 		expect.truthy(handlers["Map.ClearWaypoint"](player, {}))
 		expect.deepEqual(sent.Compass, {})
-		expect.equal(sent.Map.waypoint, "-")
+		expect.equal(sent.Map.waypoint, nil)
 	end)
 
 	t.test("an unfound place is refused", function()

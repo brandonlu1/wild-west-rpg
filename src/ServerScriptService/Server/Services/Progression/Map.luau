@@ -17,6 +17,8 @@
 	Answers Map.Open, Map.Waypoint { place } and Map.ClearWaypoint.
 
 	To build:
+	  [ ] Read positions from the position service (T17) once it exists, as
+	      Discovery will, instead of polling here
 	  [ ] The tab's region and live events (F19, F20); they show "-" until then
 	  [ ] Fast travel (Map.FastTravel)
 ]]
@@ -24,6 +26,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local FoundPlaces = require(ReplicatedStorage.Shared.Progression.FoundPlaces)
 local Waypoint = require(ReplicatedStorage.Shared.Progression.Waypoint)
 
 local Map = {}
@@ -36,13 +39,32 @@ local CHECK_SECONDS = 1
 
 local services
 
-local function push(player: Player, save: any)
+-- The tab's rows and the pinned place's name (nil shows as "-").
+local function pushMap(player: Player)
+	local save = services.Saves.get(player)
 	local found = services.Discovery.found(player)
-	if found == nil then
+	if save == nil or found == nil then
 		return
 	end
-	services.UiBridge.set(player, "Map", Waypoint.mapData(save[SECTION], found))
-	services.UiBridge.set(player, "Compass", Waypoint.compass(save[SECTION], found))
+	local place = Waypoint.target(save[SECTION], found)
+	services.UiBridge.set(player, "Map", {
+		places = FoundPlaces.mapRows(found),
+		waypoint = if place then place.name else nil,
+	})
+end
+
+local function pushCompass(player: Player)
+	local save = services.Saves.get(player)
+	local found = services.Discovery.found(player)
+	if save and found then
+		services.UiBridge.set(player, "Compass", Waypoint.compass(save[SECTION], found))
+	end
+end
+
+-- After the pin changes: both places that show it.
+local function pushPin(player: Player)
+	pushMap(player)
+	pushCompass(player)
 end
 
 -- Clears the pin of a player who is standing in its place.
@@ -67,7 +89,7 @@ local function check(player: Player)
 		return
 	end
 	if checkArrival(player, save) then
-		push(player, save)
+		pushPin(player)
 	end
 end
 
@@ -87,7 +109,9 @@ local function onLoaded(player: Player, save: any)
 		warn(`[Map] repaired {player.UserId}'s waypoint: {table.concat(fixes, "; ")}`)
 		services.Saves.dirty(player)
 	end
-	push(player, save) -- a saved pin is back on the compass as soon as they rejoin
+	if save[SECTION].place then
+		pushCompass(player) -- a saved pin is back on the compass as they rejoin
+	end
 end
 
 -- A Map button: the handler runs only for a loaded save that can still change.
@@ -105,17 +129,12 @@ function Map.init(registry)
 	services = registry
 	services.Saves.section(SECTION, Waypoint.fresh)
 	services.Saves.onLoaded(onLoaded)
-	services.Discovery.onFound(function(player)
-		local save = services.Saves.get(player)
-		if save then
-			push(player, save)
-		end
-	end)
+	services.Discovery.onFound(pushMap)
 end
 
 function Map.start()
-	onButton("Map.Open", function(player, save)
-		push(player, save)
+	onButton("Map.Open", function(player)
+		pushMap(player)
 		return true
 	end)
 
@@ -126,15 +145,15 @@ function Map.start()
 		end
 		services.Saves.dirty(player)
 		checkArrival(player, save) -- picking the place you're in is arriving
-		push(player, save)
+		pushPin(player)
 		return true
 	end)
 
 	onButton("Map.ClearWaypoint", function(player, save)
 		if Waypoint.clear(save[SECTION]) then
 			services.Saves.dirty(player)
+			pushPin(player)
 		end
-		push(player, save)
 		return true
 	end)
 

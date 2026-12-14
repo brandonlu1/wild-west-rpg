@@ -10,7 +10,7 @@ The game remembers which places each player has found and pays discovery XP,
 | Places | `Shared/Tables/Places` | which spots count, their names, kinds and how close counts as a visit; positions come from `WorldMap` |
 | Rules | `Shared/Progression/FoundPlaces` | the save section: new places at a point, marking, repair, the Map tab's rows |
 | Discovery | `Server/Services/Progression/Discovery` | the check every second, the save section `discovery`, the XP |
-| Waypoint rules | `Shared/Progression/Waypoint` | the save section `waypoint`: what can be pinned, arriving, what the compass and Map tab get |
+| Waypoint rules | `Shared/Progression/Waypoint` | the save section `waypoint`: what can be pinned, arriving, what the compass gets |
 | Map | `Server/Services/Progression/Map` | the Map tab's buttons, the compass pin, the arrival check |
 
 ## The places
@@ -61,7 +61,7 @@ it merges.
 
 `Map` answers `Map.Open` with `{ places = rows, waypoint = name }`: the found
 places in map order (undiscovered ones stay off the list) and the pinned
-place's name, or "-". It pushes both again after a find or a change. The
+place's name (none shows as "-"). It pushes again after a find or a change. The
 tab's region and live events aren't built and show "-"; `Map.FastTravel`
 answers "No backend yet".
 

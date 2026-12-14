@@ -11,7 +11,6 @@
 	  Waypoint.arrive(data, found, x, z) -> boolean
 	                                          clears the pin when (x, z) is in its place
 	  Waypoint.compass(data, found) -> Pin    the Compass hud bit; {} hides the pin
-	  Waypoint.mapData(data, found) -> MapData  the Map tab's data
 
 	`found` is the player's discoveries (FoundPlaces.Data): only those places
 	can be pinned.
@@ -22,11 +21,12 @@ local Places = require(script.Parent.Parent.Tables.Places)
 
 export type Data = { place: string? }
 export type Pin = { objective: string?, x: number?, z: number? }
-export type MapData = { places: { FoundPlaces.MapRow }, waypoint: string }
-
-local NO_WAYPOINT = "-" -- what the Map tab's placeholder shows for an empty value
 
 local Waypoint = {}
+
+local function pinnable(found: FoundPlaces.Data, id: string): Places.Place?
+	return if found.found[id] then Places.byId[id] else nil
+end
 
 function Waypoint.fresh(): Data
 	return {}
@@ -45,15 +45,11 @@ function Waypoint.repair(raw: any): (Data, { string })
 end
 
 function Waypoint.target(data: Data, found: FoundPlaces.Data): Places.Place?
-	local id = data.place
-	if id == nil or not found.found[id] then
-		return nil
-	end
-	return Places.byId[id]
+	return if data.place then pinnable(found, data.place) else nil
 end
 
 function Waypoint.set(data: Data, found: FoundPlaces.Data, id: string): boolean
-	if not found.found[id] or Places.byId[id] == nil then
+	if pinnable(found, id) == nil then
 		return false
 	end
 	data.place = id
@@ -81,11 +77,6 @@ function Waypoint.compass(data: Data, found: FoundPlaces.Data): Pin
 		return {}
 	end
 	return { objective = place.name, x = place.x, z = place.z }
-end
-
-function Waypoint.mapData(data: Data, found: FoundPlaces.Data): MapData
-	local place = Waypoint.target(data, found)
-	return { places = FoundPlaces.mapRows(found), waypoint = if place then place.name else NO_WAYPOINT }
 end
 
 return Waypoint
