@@ -43,6 +43,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local ProfessionsTable = require(ReplicatedStorage.Shared.Tables.Professions)
+local PromptKeys = require(ReplicatedStorage.Shared.Tables.PromptKeys)
 local Screens = require(ReplicatedStorage.Shared.Screens)
 local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
 local TownGrid = require(ReplicatedStorage.Shared.Tables.TownGrid)
@@ -208,8 +209,7 @@ local function place(model: Model, primary: BasePart, trade: ProfessionsTable.Id
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Use"
 	prompt.ObjectText = string.upper(string.sub(info.station, 1, 1)) .. string.sub(info.station, 2)
-	prompt.KeyboardKeyCode = Enum.KeyCode.G -- E is the roll
-	prompt.GamepadKeyCode = Enum.KeyCode.DPadRight
+	PromptKeys.apply(prompt)
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = PROMPT_REACH
 	prompt.RequiresLineOfSight = false

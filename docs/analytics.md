@@ -90,6 +90,11 @@ suddenly sent far more, something new is chatty (the total isn't split by remote
 **Brand rolls** (T44): 11 more custom event names for rolls, pity and the
 Brand Seal, listed in [brands](brands.md).
 
+**Places found** (Custom events dashboard). `PlaceFound`, value 1, once per
+player per place, sent by Progression/Discovery on the first visit. The
+place's id (`Tables/Places`) is CustomField01, so break the event down by it;
+one name of the 100 covers every place.
+
 **Live settings** (`Tables/LiveSettings`; set them under Configs on the
 dashboard, keys exactly as here). The default is today's behaviour and is used
 while the config is unset, unreachable or holds a wrong or out-of-range value

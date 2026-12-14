@@ -9,7 +9,7 @@ The game remembers which places each player has found and pays discovery XP,
 | --- | --- | --- |
 | Places | `Shared/Tables/Places` | which spots count, their names, kinds and how close counts as a visit; positions come from `WorldMap` |
 | Rules | `Shared/Progression/FoundPlaces` | the save section: new places at a point, marking, repair, the Map tab's rows |
-| Discovery | `Server/Services/Progression/Discovery` | the check every second, the save section `discovery`, the XP |
+| Discovery | `Server/Services/Progression/Discovery` | the check every second, the save section `discovery`, the XP and the analytics event |
 | Waypoint rules | `Shared/Progression/Waypoint` | the save section `waypoint`: what can be pinned, arriving, what the compass gets |
 | Map | `Server/Services/Progression/Map` | the Map tab's buttons, the compass pin, the arrival check |
 
@@ -53,6 +53,9 @@ it merges.
 - A first visit marks the place, marks the save dirty, then calls
   `Experience.award(player, "discovery")`. Both land in the same save, so a
   place can't pay twice, even across servers.
+- It also sends the analytics event `PlaceFound` with the place's id
+  ([analytics](analytics.md)). Finds saved before the event existed send
+  nothing.
 - On load, `FoundPlaces.repair` drops junk (warned in Output) but keeps ids
   this server doesn't list: a place added by a newer server must stay found
   through a rollback, or it would pay again.

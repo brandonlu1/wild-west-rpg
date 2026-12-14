@@ -840,4 +840,84 @@ return function(t)
 		expect.equal(select(2, M.useWorn(data, "Tool")), "not found")
 		expect.deepEqual(M.check(data), {})
 	end)
+
+	t.test("using up a worn bag sends what no longer fits to overflow", function()
+		local data, newId, model = fresh(3)
+		local pouch = model.grant(data, "Pouch", 1, "test", 0, newId).ids[1]
+		model.equip(data, pouch, 1)
+		model.grant(data, "Hat", 5, "test", 0, newId)
+		expect.equal(#data.bag, 5)
+		local last = data.bag[5]
+		model.setLocked(data, last, true)
+		expect.truthy(model.useWorn(data, "Bag"))
+		expect.equal(data.equipped.Bag, nil)
+		expect.equal(#data.bag, 3)
+		expect.equal(#data.overflow, 2)
+		expect.equal(data.overflow[1].id, last)
+		expect.truthy(data.locked[last])
+		expect.deepEqual(model.check(data), {})
+	end)
+
+	t.test("using up a worn bag is refused whole when overflow can't take the spill", function()
+		local data, newId, model = fresh(3)
+		local pouch = model.grant(data, "Pouch", 1, "test", 0, newId).ids[1]
+		model.equip(data, pouch, 1)
+		model.grant(data, "Hat", 5 + model.OVERFLOW_MOST - 1, "test", 0, newId)
+		local before = model.copy(data)
+		local taken, err = model.useWorn(data, "Bag")
+		expect.equal(taken, nil)
+		expect.equal(err, "overflow full")
+		expect.deepEqual(data, before)
+	end)
+
+	t.test("using up a worn bag refills from a spare, keeping the space", function()
+		local data, newId, model = fresh(3)
+		local worn = model.grant(data, "Pouch", 1, "test", 0, newId).ids[1]
+		model.equip(data, worn, 1)
+		local spare = model.grant(data, "Pouch", 1, "test", 0, newId).ids[1]
+		model.grant(data, "Hat", 4, "test", 0, newId)
+		expect.truthy(model.useWorn(data, "Bag"))
+		expect.equal(data.equipped.Bag, spare)
+		expect.equal(#data.bag, 4)
+		expect.equal(#data.overflow, 0)
+		expect.deepEqual(model.check(data), {})
+	end)
+
+	t.test("giveBack restores what takeKey took, sources and serials kept", function()
+		local data, newId = fresh()
+		local found = M.grant(data, "Ore", 10, "loot:test", 1, newId).ids[1]
+		local bought = M.grant(data, "Ore", 4, "shop:test", 2, newId).ids[1]
+		local before = M.copy(data)
+		local ok, _, taken = M.takeKey(data, "Ore", 9) -- all of the bought stack, part of the found one
+		expect.truthy(ok)
+		expect.equal(data.items[bought], nil)
+		M.giveBack(data, taken, newId)
+		expect.deepEqual(data.items, before.items)
+		expect.equal(#data.bag, 2)
+		expect.equal(data.items[found].from, "loot:test")
+		expect.deepEqual(M.check(data), {})
+	end)
+
+	t.test("giveBack loses nothing when overflow has since filled the room", function()
+		local data, newId, model = fresh(1)
+		local stack = model.grant(data, "Ore", 10, "shop:test", 1, newId).ids[1]
+		model.grant(data, "Ore", 8, "loot:test", 2, newId) -- waits in overflow
+		local ok, _, taken = model.takeKey(data, "Ore", 6)
+		expect.truthy(ok)
+		model.drain(data, newId) -- as the server does after a take: tops the stack back to 10
+		local landed = model.giveBack(data, taken, newId)
+		-- The stack is full again, so the copies land under a new serial: the one reported.
+		expect.equal(#landed, 1)
+		expect.equal(landed[1].id, data.overflow[#data.overflow].id)
+		expect.equal(landed[1].count, 6)
+		expect.equal(model.countOf(data, "Ore"), 10)
+		local waiting = 0
+		for _, loose in data.overflow do
+			waiting += loose.count
+			expect.truthy(loose.id ~= stack)
+		end
+		expect.equal(waiting, 8) -- 18 before and after: 10 in the bag, the rest waiting
+		expect.equal(data.overflow[#data.overflow].from, "shop:test")
+		expect.deepEqual(model.check(data), {})
+	end)
 end

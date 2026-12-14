@@ -39,6 +39,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local BoxProp = require(ReplicatedStorage.Shared.Util.BoxProp)
+local PromptKeys = require(ReplicatedStorage.Shared.Tables.PromptKeys)
 local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 local TestKit = require(ReplicatedStorage.Shared.Tables.TestKit)
 
@@ -137,8 +138,7 @@ local function prompt(item, at: CFrame, parent: Instance)
 	local p = Instance.new("ProximityPrompt")
 	p.ActionText = if LONG_GUNS[item.id] then "Carry" else "Take"
 	p.ObjectText = item.name
-	p.KeyboardKeyCode = Enum.KeyCode.G -- E is the roll
-	p.GamepadKeyCode = Enum.KeyCode.DPadRight
+	PromptKeys.apply(p)
 	p.HoldDuration = 0
 	p.MaxActivationDistance = 7
 	p.RequiresLineOfSight = false

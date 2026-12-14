@@ -7,10 +7,9 @@
 	Architecture: Trading and auctions.
 	Flow: TradeRules -> TradeService and MarketService
 
-	PolicyService's IsPaidItemTradingAllowed is read for each player on join
-	(a few tries). Until it answers, or if it never does, the player counts
-	as not allowed: things bought with dollars then stay out of their trades
-	(fail closed). Things bought with Robux or Eagles never trade.
+	Where Roblox forbids paid item trading for either player (Core/Policy, which
+	fails closed), things bought with dollars stay out of the trade. Things
+	bought with Robux or Eagles never trade.
 
 	  TradeRules.canTrade(player)              -> false below Rules.MIN_LEVEL
 	  TradeRules.itemProblem(a, b, key, from)  -> code?   whether `a` may offer this record
@@ -26,33 +25,15 @@
 	  [ ] Engraved guns (design p6) refused once engraving exists
 ]]
 
-local Players = game:GetService("Players")
-local PolicyService = game:GetService("PolicyService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Rules = require(ReplicatedStorage.Shared.Trading.Rules)
 
 local TradeRules = {}
 
-local POLICY_TRIES = 3
-local POLICY_RETRY_SECONDS = 5
+TradeRules.Needs = { "Policy" }
 
-local paidTrading: { [Player]: boolean } = {} -- PolicyService said paid items may be traded
-
-local function readPolicy(player: Player)
-	for try = 1, POLICY_TRIES do
-		local ok, info = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
-		if player.Parent == nil then
-			return -- left while Roblox answered
-		end
-		if ok and type(info) == "table" then
-			paidTrading[player] = info.IsPaidItemTradingAllowed == true or nil
-			return
-		end
-		warn(`[TradeRules] couldn't read {player.UserId}'s policy (try {try}): {info}`)
-		task.wait(POLICY_RETRY_SECONDS)
-	end
-end
+local services -- every other service, by name (set in init)
 
 local function levelOf(player: Player): number
 	local level = player:GetAttribute("Level")
@@ -64,19 +45,12 @@ function TradeRules.canTrade(player: Player): boolean
 end
 
 function TradeRules.itemProblem(a: Player, b: Player, key: string, from: string): string?
-	return Rules.itemProblem(key, from, paidTrading[a] == true and paidTrading[b] == true)
+	local paidAllowed = services.Policy.paidItemTradingAllowed(a) and services.Policy.paidItemTradingAllowed(b)
+	return Rules.itemProblem(key, from, paidAllowed)
 end
 
-function TradeRules.init(_registry) end
-
-function TradeRules.start()
-	Players.PlayerAdded:Connect(readPolicy)
-	for _, player in Players:GetPlayers() do
-		task.spawn(readPolicy, player)
-	end
-	Players.PlayerRemoving:Connect(function(player)
-		paidTrading[player] = nil
-	end)
+function TradeRules.init(registry)
+	services = registry
 end
 
 return TradeRules

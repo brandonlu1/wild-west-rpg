@@ -9,7 +9,7 @@ are 0 until the owner creates the products.
 | Shop rows | `Shared/Tables/EagleShop` | everything sold for Eagles, on sale or waiting for its system; paid random items carry their odds |
 | Boost numbers | `Shared/Tables/Boosts` | the XP Tonic, the 2x XP pass and a Round on the House; which buildings are saloons |
 | Rules | `Shared/Economy`: `EagleBalance`, `EagleIncome`, `EagleGoods`, `Odds`; `Shared/Progression/Boosts` | plain functions: the balance, what play pays, the shop's checks and Store rows, how chances are shown, boost sums |
-| Eagles | `Server/Services/Economy/Eagles` | the save section `eagles`, earning, packs, charging, PolicyService |
+| Eagles | `Server/Services/Economy/Eagles` | the save section `eagles`, earning, packs, charging |
 | EagleShop | `Server/Services/Economy/EagleShop` | the Store tab, the confirm popup, delivering each item (cosmetics through Inventory) |
 | XpBoosts | `Server/Services/Progression/XpBoosts` | the boosts on character XP (section `boosts`: tonic time left), the HUD bit Boosts |
 
@@ -22,9 +22,11 @@ are 0 until the owner creates the products.
   doesn't say; this keeps earned Eagles for rolls where only they may be
   used).
 - **Paid random items** (Brand rolls, T44) pass `random = true` to
-  `Eagles.charge`. Where PolicyService says paid random items are restricted,
-  they spend earned Eagles only. A player whose policy hasn't been read yet,
-  or can't be, counts as restricted (read on join, five tries 10 s apart).
+  `Eagles.charge`. Where Roblox's policy says paid random items are
+  restricted, they spend earned Eagles only. A player whose policy hasn't been
+  read yet, or can't be, counts as restricted. `Core/Policy` is the one reader
+  of PolicyService, shared with [trading](trading.md): read on join, five
+  tries with a longer wait after each.
 - **Every grant and spend is checked on the server**: whole amounts from 1
   up, never past 1,000,000,000 a half, all or nothing. None of Eagles'
   functions yields, so a check and its change can't be split.
@@ -101,7 +103,7 @@ XpScale, rounded once: `1 + tonic 1 + pass 1 + round 0.25`.
 ## Assumptions (design left these open)
 
 - Spending order: bought first, then earned.
-- Unknown PolicyService answer counts as restricted.
+- Unknown policy answer counts as restricted.
 - The tonic's hour is play time, not real time; a round's 15 minutes are real
   time and end with the session.
 - Cosmetics are Inventory items (worn as looks, never traded), not a separate

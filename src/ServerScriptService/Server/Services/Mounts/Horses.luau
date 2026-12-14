@@ -41,6 +41,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Horse = require(ReplicatedStorage.Shared.Mounts.Horse)
+local PromptKeys = require(ReplicatedStorage.Shared.Tables.PromptKeys)
 
 local Horses = {}
 
@@ -267,8 +268,7 @@ function Horses.spawn(options: { coat: string?, tack: string?, at: CFrame, name:
 	prompt.Name = "RidePrompt"
 	prompt.ActionText = "Ride"
 	prompt.ObjectText = model.Name
-	prompt.KeyboardKeyCode = Enum.KeyCode.G
-	prompt.GamepadKeyCode = Enum.KeyCode.DPadDown
+	PromptKeys.apply(prompt, PromptKeys.rideGamepad)
 	prompt.HoldDuration = 0.2
 	prompt.MaxActivationDistance = 9 * Horse.SIZE
 	prompt.RequiresLineOfSight = false
