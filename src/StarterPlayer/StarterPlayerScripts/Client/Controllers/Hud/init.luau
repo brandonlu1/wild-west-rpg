@@ -1,60 +1,79 @@
 --!strict
 --[[
-	Hud: the HUD, as drawn on the HUD plan canvas (user, 2026-12-03: "ok
-	build it"; https://claude.ai/artifact/AFMxymk26M2BdYBfnkqAdJ).
+	Hud: the in-game HUD in the glass look, as drawn on the HUD canvas
+	(https://claude.ai/artifact/R8Ke1QC5D6tAGhCSViZHzR; user, 2026-12-13:
+	"can we build these UI's so they show up in my game?"). Placed by
+	Ui.HudLayout: PC drawn at 1920x1080, phones (landscape) at 844x390, each
+	piece pinned to its corner and scaled to the screen.
 
-	  bottom left    level badge, health, energy, the XP line, status
-	                 effects above them (Vitals)
-	  bottom centre  the hotbar (Hud.slot), the ammo counter to its right (Ammo)
-	  top centre     the compass, the zone chip, the objective (Top)
-	  top right      money, SATCHEL and SETTINGS, the tracked quest (Top)
+	  bottom left    level badge, health, stamina, the XP line, status
+	                 effects above them (Vitals; top left on phones)
+	  bottom middle  the hotbar: items, a starred divider, moves (Hotbar)
+	  bottom right   the magazine of the gun in hand (Ammo; the pad's Load
+	                 button on phones)
+	  top middle     the compass, the zone chip, the zone banner (Compass)
+	  top right      money, the menu buttons, the tracked quest (Corner)
+	  phones         round touch buttons by the jump button (Pad)
 
-	Phones keep the thumbstick's half clear: vitals, then SATCHEL and
-	SETTINGS, at the top left; money, the quest and ammo down the top right.
-	On PC and console the whole HUD scales down on screens under 1280 x 720.
+	Key caps show the input actions' own keys (Keys): keyboard keys, or
+	gamepad buttons when a gamepad is the preferred input, none on touch.
+	While the menu is open everything but the hotbar steps aside.
 
-	Health, energy and the ammo count are read every frame here (Ammo
-	reads the simulation's magazine). Everything else is the server's hud
-	bits (Shared/Screens/Hud: Level, Working, StatusEffects, Money, Compass,
-	ZoneStatus, TrackedQuest), claimed from ScreenController,
-	so a backend's UiBridge.set(player, id, data) lands straight in the HUD.
-	In Studio each shows its sample until a backend sends data, and a small
-	note in the bottom right corner lists which ones are still samples.
+	Health, stamina, the dash and the magazine are read every frame. The
+	rest is the server's hud bits (Shared/Screens/Hud: Level, Working,
+	StatusEffects, Money, Compass, ZoneStatus, TrackedQuest), claimed from
+	ScreenController, so a backend's UiBridge.set(player, id, data) lands
+	straight in the HUD. In Studio each shows its sample until a backend
+	sends data, and a small note in the bottom right lists them.
 
 	Other controllers put their own slot in the hotbar and keep driving it:
 
-		local slot = controllers.Hud.slot("Brand", { name = "Brand", key = "Q", order = 5, action = "Brand" })
+		local slot = controllers.Hud.slot("Brand", { name = "Brand", order = 5, side = "moves", action = "Brand" })
 		slot.setCooldown(left, total); slot.setLit(true); ...
 
 	(call it from start(), after every init). Orders: 1 to 4 are the
-	loadout's keys (1 PISTOL and 2 the long gun, LoadoutController; 3 and 4
-	kept for the blade and the throwable), then 5 the Brand, 6 DASH, 7 the
-	tool (ToolController). `action` makes tapping the slot
-	that input on phones and with a mouse, through the action's Touch
-	InputBinding, as the old hotbar slots did. Slots are Ui.Surfaces.slot, so
-	their look comes from Ui.Skin.
+	loadout's (1 the pistols and 2 the long gun, LoadoutController; 3 and 4
+	kept for the blade and the throwable), 7 the tool (ToolController); on
+	the moves side 5 the Brand, 6 Dash. `action` shows that input's keys
+	and makes a tap or click on the slot that input (its Touch binding).
+	On phones a move whose action has a pad spot (HudLayout.PHONE.pad) is a
+	pad button instead; the slot methods drive it the same way.
 
-	Hud owns the DASH slot itself (F; shows the cooldown) and replaces
-	Roblox's own health bar.
+	  Hud.padButton(action, spec) -> PadButton?   a touch button on phones
+	      (Fire, Aim...), nil on PC; MovementController makes its own
+
+	Hud owns the Dash slot and replaces Roblox's own health bar.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
-local UserInputService = game:GetService("UserInputService")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
-local Ui = require(script:FindFirstAncestor("Client").Ui)
+local UiFolder = script:FindFirstAncestor("Client").Ui
+local Core = require(UiFolder.Glass.Core)
+local HudLayout = require(UiFolder.HudLayout)
 local Ammo = require(script.Ammo)
+local Compass = require(script.Compass)
+local Corner = require(script.Corner)
+local Hotbar = require(script.Hotbar)
+local Keys = require(script.Keys)
 local Kit = require(script.Kit)
-local Top = require(script.Top)
+local Pad = require(script.Pad)
 local Vitals = require(script.Vitals)
 
 local Hud = {}
 
-local REFERENCE = Vector2.new(1280, 720) -- the canvas's screen
-local MIN_SCALE = 0.7
+export type Slot = Kit.Slot
+export type SlotSpec = Kit.SlotSpec
+export type PadButton = Pad.PadButton
+export type PadSpec = Pad.ButtonSpec
+
+local DISPLAY_ORDER = 4 -- over the world's labels, under ScreenController's screens (12+)
+local DASH_ORDER = 6
+local NOTE_TEXT = 12
+local NOTE_MARGIN = Vector2.new(12, 6)
 local NAMES = { -- for the Studio note
 	Level = "Level",
 	Working = "Trade",
@@ -66,113 +85,76 @@ local NAMES = { -- for the Studio note
 }
 
 local localPlayer = Players.LocalPlayer
-local phone = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+local layout = HudLayout.current()
 local controllers: any
 local gui: ScreenGui
-local root: Frame
-local uiScale: UIScale
-local hotbar: Frame
+local main: Frame -- every piece but the hotbar: steps aside while the menu is open
+local pad: Pad.Pad
+local hotbar: Hotbar.Hotbar
 local vitals: Vitals.Vitals
-local top: Top.Top
 local ammo: Ammo.Ammo
-local dashSlot: any
+local compass: Compass.Compass
+local corner: Corner.Corner
+local dashSlot: Slot
 local sampleNote: TextLabel
 local onSamples: { [string]: boolean } = {}
 
-export type SlotSpec = {
-	name: string,
-	icon: string?,
-	key: string?, -- shown on keyboards only
-	order: number,
-	action: string?, -- Movement input whose Touch binding this slot becomes
-}
-
-function Hud.slot(id: string, spec: SlotSpec)
-	local slot = Ui.Surfaces.slot(hotbar, {
-		name = spec.name,
-		icon = spec.icon,
-		key = if UserInputService.KeyboardEnabled then spec.key else nil,
-		layoutOrder = spec.order,
-	})
-	slot.button.Name = id .. "Slot"
-	if spec.action then
-		task.spawn(function()
-			local action = Movement.Inputs.waitFor(localPlayer, spec.action :: string, 30)
-			local binding = action and action:FindFirstChild("Touch")
-			if binding and binding:IsA("InputBinding") then
-				binding.UIButton = slot.button
-			end
-		end)
+function Hud.slot(id: string, spec: SlotSpec): Slot
+	local action = spec.action
+	if spec.side == "moves" and action and pad.has(action) then
+		-- A pad button keeps the picture it starts with unless setIcon names a known one.
+		local button = pad.button(action, { icon = spec.icon or "brand", label = spec.name, tint = spec.tint })
+		return assert(button, `Hud.slot '{id}': the pad has no {action} spot`)
 	end
-	return slot
+	return hotbar.add(id, spec)
 end
 
--- PC and console: shrink everything together on small windows, never grow.
-local function fit()
-	local size = gui.AbsoluteSize
-	if phone or size.X <= 0 or size.Y <= 0 then
-		return
-	end
-	local s = math.clamp(math.min(size.X / REFERENCE.X, size.Y / REFERENCE.Y), MIN_SCALE, 1)
-	uiScale.Scale = s
-	root.Size = UDim2.fromScale(1 / s, 1 / s)
+function Hud.padButton(action: string, spec: PadSpec): PadButton?
+	return pad.button(action, spec)
+end
+
+local function setMode(mode: Keys.Mode)
+	hotbar.setMode(mode)
+	ammo.setMode(mode)
+	vitals.setMode(mode)
+	corner.setMode(mode)
+end
+
+local function openTab(tab: string)
+	controllers.ScreenController.toggleSatchel(tab)
 end
 
 function Hud.init(registry)
 	controllers = registry
+	gui = HudLayout.screen("Hud", DISPLAY_ORDER)
+	main = Core.frame(gui, "Main")
+	main.Size = UDim2.fromScale(1, 1)
 
-	gui = Instance.new("ScreenGui")
-	gui.Name = "Hud"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 4
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	local actions = { openTab = openTab }
+	pad = Pad.new(main, layout)
+	hotbar = Hotbar.new(gui, layout)
+	vitals = Vitals.new(main, layout)
+	ammo = Ammo.new(main, layout, pad)
+	compass = Compass.new(main, layout, actions)
+	corner = Corner.new(main, layout, actions)
 
-	root = Instance.new("Frame")
-	root.Name = "Root"
-	root.BackgroundTransparency = 1
-	root.Size = UDim2.fromScale(1, 1)
-	root.Parent = gui
-	uiScale = Instance.new("UIScale")
-	uiScale.Parent = root
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-
-	hotbar = Instance.new("Frame")
-	hotbar.Name = "Hotbar"
-	hotbar.BackgroundTransparency = 1
-	hotbar.AnchorPoint = Vector2.new(0.5, 1)
-	hotbar.Position = UDim2.new(0.5, 0, 1, -22)
-	hotbar.Size = UDim2.fromOffset(0, Ui.Tokens.size.slot.Y + 8)
-	hotbar.AutomaticSize = Enum.AutomaticSize.X
-	hotbar.Parent = root
-	local list = Instance.new("UIListLayout")
-	list.FillDirection = Enum.FillDirection.Horizontal
-	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
-	list.SortOrder = Enum.SortOrder.LayoutOrder
-	list.Padding = UDim.new(0, Ui.Tokens.size.gap + 4)
-	list.Parent = hotbar
-
-	vitals = Vitals.build(root, phone)
-	top = Top.build(root, phone, {
-		openSatchel = function(tab: string?)
-			controllers.ScreenController.toggleSatchel(tab)
-		end,
+	local note = Core.text(gui, "SampleNote", {
+		font = Core.F.body,
+		size = NOTE_TEXT,
+		colour = Core.C.text,
+		shadow = 0.3,
+		alignX = Enum.TextXAlignment.Right,
 	})
-	ammo = Ammo.build(root)
-	if phone then
-		top.buttons.Parent = vitals.root
-		top.buttons.LayoutOrder = 3
-		ammo.root.Parent = top.right
-		ammo.root.LayoutOrder = 4
-	else
-		ammo.root.AnchorPoint = Vector2.new(0, 1)
-	end
-
-	sampleNote = Kit.label(root, "SampleNote", Kit.F.body, 12, Kit.C.textOnInk)
+	sampleNote = note.label
 	sampleNote.AnchorPoint = Vector2.new(1, 1)
-	sampleNote.Position = UDim2.new(1, -12, 1, -6)
+	sampleNote.Position = UDim2.new(1, -NOTE_MARGIN.X, 1, -NOTE_MARGIN.Y)
+	sampleNote.AutomaticSize = Enum.AutomaticSize.X
+	sampleNote.Size = UDim2.fromOffset(0, NOTE_TEXT)
 	sampleNote.Visible = false
-	Kit.outline(sampleNote)
+
+	-- Phones: a pad button (the Dash input); PC: the slot right of the Brand.
+	dashSlot = Hud.slot("Dash", { name = "Dash", icon = "dash", order = DASH_ORDER, side = "moves", action = "Dash" })
+	Keys.onMode(setMode)
 end
 
 local function noteSamples()
@@ -196,16 +178,13 @@ end
 
 local function update()
 	local character = localPlayer.Character
-	local now = time()
-	vitals.update(character, now)
-	top.update(os.clock())
+	local clock = os.clock()
+	local now = time() -- the simulation's clock (Movement's timers)
+	vitals.update(character, clock)
+	compass.update(character)
+	corner.setDistance(compass.distanceText())
 	ammo.update(character, now)
-	if not phone then
-		-- right of the hotbar, whatever number of slots it has
-		local half = hotbar.AbsoluteSize.X / 2 / uiScale.Scale
-		ammo.root.Position = UDim2.new(0.5, half + 18, 1, -26)
-	end
-	if character and dashSlot then
+	if character then
 		local started = Movement.Dash.startedAt(character)
 		local total = Movement.Dash.cooldown(character)
 		local left = if started then math.max(0, started + total - now) else 0
@@ -215,25 +194,27 @@ local function update()
 end
 
 function Hud.start()
-	-- The touch DASH button (MovementController) already takes the Dash input
-	-- on phones, so this slot shows the cooldown and nothing else.
-	dashSlot = Hud.slot("Dash", { name = "Dash", icon = "dash", key = "F", order = 6 })
-
+	local screens = controllers.ScreenController
 	claim("Level", vitals.setLevel)
 	claim("Working", vitals.setTrade)
 	claim("StatusEffects", vitals.setEffects)
-	claim("Money", top.setMoney)
-	claim("Compass", top.setObjective)
-	claim("ZoneStatus", top.setZone)
-	claim("TrackedQuest", top.setQuest)
+	claim("Money", corner.setMoney)
+	claim("Compass", compass.setObjective)
+	claim("ZoneStatus", compass.setZone)
+	claim("TrackedQuest", corner.setQuest)
 	-- Ammo reads the simulation, not server data; claiming it keeps the placeholder box away.
-	controllers.ScreenController.claimHud("Ammo", function() end)
-
-	pcall(function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
+	screens.claimHud("Ammo", function() end)
+	corner.setKeys(screens.keysFor)
+	screens.onMenu(function(open: boolean)
+		main.Visible = not open
 	end)
+	main.Visible = not screens.isMenuOpen()
+
+	local ok, err = pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
+	if not ok then
+		warn(`[Hud] couldn't hide Roblox's health bar: {err}`)
+	end
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
-	fit()
 	RunService.RenderStepped:Connect(update)
 end
 

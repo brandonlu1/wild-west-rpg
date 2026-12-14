@@ -10,7 +10,6 @@
 	                                     cooldown shade, rarity band, lit state
 	  Surfaces.bar(parent, opts)         a value bar (your health): fill, the
 	                                     white chunk lost that snaps away, star
-	  Surfaces.bossBar(parent, opts)     a boss's name over its long enemy bar
 	  Surfaces.panel(parent, opts)       a menu window: paper body, leather
 	                                     header with the title, close button
 	  Surfaces.button(parent, opts)      a pressable button: primary,
@@ -24,7 +23,6 @@
 
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 
 local Face = require(script.Parent.Face)
 local Icons = require(script.Parent.Icons)
@@ -275,7 +273,7 @@ export type BarOptions = {
 	star: boolean?, -- the sheriff's star on the left end
 	showNumbers: boolean?,
 	lowAt: number?, -- fraction under which the fill turns to its "low" state
-	fill: string?, -- the Skin row the fill is painted from (default "barFill"; an enemy's is "barFillEnemy")
+	fill: string?, -- the Skin row the fill is painted from (default "barFill")
 }
 
 function Surfaces.bar(parent: Instance, opts: BarOptions)
@@ -358,32 +356,6 @@ function Surfaces.bar(parent: Instance, opts: BarOptions)
 	end
 
 	return bar
-end
-
-export type BossBarOptions = { title: string, width: number }
-
--- A boss's health across the top of the screen: its name over a long enemy
--- bar. bar.set(value, max) as Surfaces.bar; bar.root to place or hide it.
-function Surfaces.bossBar(parent: Instance, opts: BossBarOptions)
-	local root = holder(parent, "BossBar", 1)
-	-- Where it sits, with the HUD (Controllers/Hud) round it: under the
-	-- compass and the zone chip; on phones, whose top is full (vitals,
-	-- compass, money), just above the hotbar.
-	if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
-		root.AnchorPoint = Vector2.new(0.5, 1)
-		root.Position = UDim2.new(0.5, 0, 1, -116)
-	else
-		root.AnchorPoint = Vector2.new(0.5, 0)
-		root.Position = UDim2.new(0.5, 0, 0, 92)
-	end
-	root.Size = UDim2.fromOffset(opts.width, 52)
-	local title = text(root, "Title", Tokens.font.title, Tokens.size.text.heading, C.textOnInk, 3)
-	title.Size = UDim2.new(1, 0, 0, 24)
-	title.Text = string.upper(opts.title)
-	outline(title, 2)
-	local inner = Surfaces.bar(root, { name = "Health", width = opts.width, height = 22, fill = "barFillEnemy", lowAt = 0.25 })
-	inner.root.Position = UDim2.fromOffset(0, 28)
-	return { root = root, set = inner.set }
 end
 
 -- Panel and buttons -----------------------------------------------------------------

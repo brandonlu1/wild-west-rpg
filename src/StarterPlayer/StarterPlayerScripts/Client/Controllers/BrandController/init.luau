@@ -68,7 +68,7 @@ local controllers -- every other controller, by name (set in init)
 -- One per character: the use being drawn, and how many of its shots are done.
 local uses: { [Model]: { started: number, drawn: number } } = setmetatable({}, { __mode = "k" }) :: any
 
-local slot: any = nil -- the Brand's slot in Hud's hotbar (Ui.Surfaces.slot)
+local slot: any = nil -- the Brand's slot in Hud's hotbar (a pad button on phones)
 
 function BrandController.init(registry)
 	controllers = registry
@@ -185,11 +185,10 @@ end
 
 -- The hotbar slot ------------------------------------------------------------
 
--- Hud's hotbar, after the pistols: the Brand's icon and name, its rarity
--- band, lit while it runs, the cooldown draining. Its look is Ui.Skin's.
+-- Hud's hotbar, first of the moves: the Brand's icon, its name and rarity
+-- on hover, lit while it runs, the cooldown draining. A pad button on phones.
 local function makeSlot()
-	-- After the loadout's four (1 pistol, 2 long gun, 3 blade, 4 throwable).
-	slot = controllers.Hud.slot("Brand", { name = "Brand", key = "Q", order = 5, action = "Brand" })
+	slot = controllers.Hud.slot("Brand", { name = "Brand", order = 5, side = "moves", tint = "steel", action = "Brand" })
 	slot.setVisible(false)
 end
 
@@ -205,7 +204,7 @@ local function updateSlot()
 	end
 	slot.setVisible(true)
 	slot.setName(brand.name)
-	slot.setIcon(brand.name) -- Ui.Skin.icons by Brand name; initials until it has a row
+	slot.setIcon(brand.name) -- a GlassArt icon named after the Brand once one is drawn; the Brand icon until then
 	slot.setRarity(brand.rarity)
 
 	local now = time()

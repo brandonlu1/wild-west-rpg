@@ -10,10 +10,11 @@
 	server data; a tap on it is the Reload input); the rest stay placeholder
 	boxes, kept for later (the HUD plan, 2026-12-03).
 
-	Already built, so not listed here: health (Hud), the hotbar and weapon
-	slots (Hud, LoadoutController), the Brand button (BrandController), the
-	touch buttons (MovementTouch), the crosshair (AimController), boss bars
-	(SnakeBossRenderer, JudgeRenderer) and damage numbers (EffectsHud).
+	Already built, so not listed here: health and stamina (Hud), the hotbar
+	and weapon slots (Hud, LoadoutController), the Brand button
+	(BrandController), the phone pad (Hud, MovementController), the
+	crosshair (AimController), boss bars (ArmadilloRenderer,
+	SnakeBossRenderer, JudgeRenderer) and damage numbers (EffectsHud).
 ]]
 
 local Make = require(script.Parent.Make)

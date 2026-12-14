@@ -12,13 +12,16 @@
 	Services/Core/UiBridge).
 
 	What it does:
-	  - the Satchel hub (Tab, the gamepad's View button, the SATCHEL button on
-	    phones; K Skills, J Journal, M Map): a tab bar over the working
-	    inventory screen (InventoryController) and one placeholder per tab
+	  - the Satchel hub, drawn as the glass menu shell (Shell.luau): Tab, the
+	    gamepad's View button or the HUD's menu buttons open it; K Skills,
+	    J Journal, M Map; Q and E (LB and RB) move along the tabs. The
+	    Inventory tab is InventoryController's page; every other tab draws its
+	    placeholder in the glass look
 	  - one screen at a time (p9): opening one closes the last; popups sit
 	    above screens and close themselves when a button succeeds
 	  - hud bits around the edges, each shown once the server sends its data
-	  - toasts, two at a time (p9), and title cards one after another
+	  - glass toasts, two at a time (p9, Toasts.luau), and glass title cards
+	    one after another
 	  - every button sends its intent with the declared arguments and shows
 	    the server's answer under the buttons ("No backend yet for ...")
 	  - labels over tagged parts (WorldLabels) and, in Studio or for the
@@ -45,7 +48,11 @@
 	      sends the closeIntent.
 	  ScreenController.dismiss(id)  the player closed a claimed screen (its X,
 	      Back): closes it and tells the server, as a panel's X does
-	  ScreenController.toggleSatchel(tab?)  the Satchel button (Hud)
+	  ScreenController.toggleSatchel(tab?)  the HUD's menu buttons
+	  ScreenController.keysFor(tab?) -> (key?, button?)  what opens the hub
+	      (tab nil) or goes to a tab, for the HUD's key caps
+	  ScreenController.isMenuOpen(), onMenu(fn(open))  the menu shell, so the
+	      HUD can step aside while it's up
 
 	Hud bits nobody claims stay hidden until data comes; F6 "All HUD samples"
 	shows them in Studio.
@@ -53,6 +60,7 @@
 	To build:
 	  [ ] The real look (the polish board on the design canvas), per surface
 	  [ ] Gamepad navigation (GuiService.SelectedObject) and B/Escape to close
+	      the placeholder screens and popups (the menu shell has both)
 	  [ ] Long lists draw only the rows that show (p9)
 ]]
 
@@ -67,6 +75,9 @@ local Screens = require(ReplicatedStorage.Shared.Screens)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 local DevList = require(script.DevList)
 local Render = require(script.Render)
+local Shell = require(script.Shell)
+local Toasts = require(script.Toasts)
+local Window = require(script:FindFirstAncestor("Client").Ui.Glass.Window)
 local WorldLabels = require(script.WorldLabels)
 
 local ScreenController = {}
@@ -74,17 +85,30 @@ local ScreenController = {}
 local Surfaces = Ui.Surfaces
 local Tokens = Ui.Tokens
 local C = Tokens.colour
+local Glass = Ui.Glass
 
 local REQUEST_TIMEOUT = 30 -- a backend may wait on a DataStore or MarketplaceService
 local MOMENTS_QUEUED = 6
-local TOASTS_AT_ONCE = 2 -- p9: "Toasts, 2 at a time"
-local TOAST_SECONDS = 3.5
 local MOMENT_SECONDS = 2 -- p9: level up is two seconds and never blocks
 local SIZES = {
-	satchel = Vector2.new(680, 440),
 	screen = Vector2.new(600, 420),
 	popup = Vector2.new(440, 280),
 }
+-- Each Satchel tab's icon in the glass atlas (Ui/GlassArt).
+local TAB_ICONS = {
+	Inventory = "inventory",
+	Character = "character",
+	Skills = "skills",
+	Journal = "journal",
+	Map = "map",
+	Posse = "posse",
+	Store = "store",
+	Gazette = "gazette",
+	Settings = "settings",
+}
+local NEW_TAB_ICON = "window" -- a tab added to Shared/Screens before it gets its own icon
+local HUB_KEY = Enum.KeyCode.Tab -- opens and closes the hub at its last tab
+local HUB_BUTTON = Enum.KeyCode.ButtonSelect -- the gamepad's View button does the same
 local SHORTCUTS = {
 	[Enum.KeyCode.K] = "Skills",
 	[Enum.KeyCode.J] = "Journal",
@@ -113,8 +137,9 @@ local WORDS = {
 }
 
 export type ScreenView = { show: (data: any, isSample: boolean) -> (), hide: () -> () }
--- root: the placeholder's frame or hud box; a claimed screen (view) has its own controller's
-type Entry = { spec: any, root: GuiObject?, panel: any?, body: any?, view: ScreenView? }
+-- root: the placeholder's frame, hud box or menu page (page: a Satchel tab in the
+-- shell); a claimed screen (view) has its own controller's
+type Entry = { spec: any, root: GuiObject?, panel: any?, body: any?, view: ScreenView?, page: boolean? }
 
 local controllers: any -- every other controller, by name (set in init)
 local localPlayer = Players.LocalPlayer
@@ -146,11 +171,9 @@ local popupGui: ScreenGui
 local confirmGui: ScreenGui
 local noticeGui: ScreenGui
 local anchors: { [string]: Frame } = {}
-local tabBar: Frame
-local toastList: Frame
-local toastQueue: { { text: string, tone: string? } } = {}
-local toastsShowing = 0
-local toastCount = 0
+local shell: Shell.Shell
+local toasts: Toasts.Toasts
+local menuListeners: { (boolean) -> () } = {}
 local momentQueue: { { text: string, sub: string? } } = {}
 local momentPlaying = false
 
@@ -235,48 +258,8 @@ end
 
 -- Toasts and moments ------------------------------------------------------
 
-local function showNextToast()
-	if toastsShowing >= TOASTS_AT_ONCE then
-		return
-	end
-	local item = table.remove(toastQueue, 1)
-	if item == nil then
-		return
-	end
-	toastsShowing += 1
-	toastCount += 1
-	local l = Instance.new("TextLabel")
-	l.Name = "Toast"
-	l.BackgroundColor3 = C.ink
-	l.BackgroundTransparency = 0.1
-	l.BorderSizePixel = 0
-	l.FontFace = Tokens.font.body
-	l.TextSize = 16
-	l.TextColor3 = if item.tone == "good" then C.heal elseif item.tone == "bad" then C.ember else C.textOnInk
-	l.AutomaticSize = Enum.AutomaticSize.XY
-	l.Size = UDim2.new()
-	l.LayoutOrder = toastCount
-	l.Text = item.text
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 12)
-	pad.PaddingRight = UDim.new(0, 12)
-	pad.PaddingTop = UDim.new(0, 6)
-	pad.PaddingBottom = UDim.new(0, 6)
-	pad.Parent = l
-	l.Parent = toastList
-	task.delay(TOAST_SECONDS, function()
-		l:Destroy()
-		toastsShowing -= 1
-		showNextToast()
-	end)
-end
-
 function ScreenController.toast(text: string, tone: string?)
-	table.insert(toastQueue, { text = text, tone = tone })
-	if #toastQueue > 8 then
-		table.remove(toastQueue, 1)
-	end
-	showNextToast()
+	toasts.push(text, tone)
 end
 
 local function playNextMoment()
@@ -288,7 +271,7 @@ local function playNextMoment()
 		return
 	end
 	momentPlaying = true
-	local card = Surfaces.titleCard(noticeGui, { text = item.text, sub = item.sub })
+	local card = Glass.titleCard(noticeGui, { text = item.text, sub = item.sub })
 	card.play(MOMENT_SECONDS)
 	task.delay(MOMENT_SECONDS + 0.1, function()
 		card.root:Destroy()
@@ -427,15 +410,19 @@ function draw(entry: Entry)
 	local data, isSample = current(entry.spec)
 	local panel = entry.panel
 	local root = entry.root :: GuiObject
-	local title = if panel then panel.title else root:FindFirstChild("Title")
+	local onPage = entry.page == true
+	-- a menu page's title is the shell's, so the page says "sample" itself
+	local title = if panel then panel.title elseif onPage then nil else root:FindFirstChild("Title")
 	if title and title:IsA("TextLabel") then
 		title.Text = string.upper(entry.spec.title .. (if isSample then " (sample)" else ""))
 	end
 	entry.body = Render.body(if panel then panel.content else root, entry.spec, data, {
-		compact = panel == nil,
+		compact = panel == nil and not onPage,
+		glass = onPage,
+		sampleNote = onPage and isSample,
 		keep = keep,
 		scroll = scroll,
-		devNote = if panel and isDev then `Opens: {entry.spec.opens}. Doc: {entry.spec.doc or "-"}` else nil,
+		devNote = if (panel or onPage) and isDev then `Opens: {entry.spec.opens}. Doc: {entry.spec.doc or "-"}` else nil,
 		press = function(action, row)
 			press(entry, action, row)
 		end,
@@ -447,19 +434,25 @@ local function openPanel(spec: any, gui: ScreenGui): Entry
 	local panel = Surfaces.panel(gui, { title = spec.title, size = size })
 	panel.root.Name = spec.id
 	panel.close.Modal = true -- frees the mouse (aiming locks it to the centre)
-	if spec.group == "satchel" then
-		panel.root.Position = UDim2.new(0.5, 0, 0.5, 22) -- room for the tab bar
-	end
-	fit(panel.root, size, if spec.group == "satchel" then 120 else 60)
+	fit(panel.root, size, 60)
 	local entry: Entry = { spec = spec, root = panel.root, panel = panel, body = nil }
 	shown[spec.id] = entry
 	panel.close.Activated:Connect(function()
-		if spec.group == "satchel" then
-			closeHub()
-		else
-			closeSurface(spec.id, true)
-		end
+		closeSurface(spec.id, true)
 	end)
+	draw(entry)
+	return entry
+end
+
+-- A Satchel tab's page, in the menu shell's content area.
+local function openPage(spec: any): Entry
+	local page = Instance.new("Frame")
+	page.Name = spec.id
+	page.BackgroundTransparency = 1
+	page.Size = UDim2.fromScale(1, 1)
+	page.Parent = shell.content
+	local entry: Entry = { spec = spec, root = page, page = true }
+	shown[spec.id] = entry
 	draw(entry)
 	return entry
 end
@@ -551,33 +544,26 @@ local function busy(): boolean
 	return false
 end
 
--- The Satchel hub ---------------------------------------------------------
+-- The Satchel hub: the glass menu shell -------------------------------------
 
-local function tabIds(): { string }
-	local out = { "Inventory" }
+local function tabList(): { Window.Tab }
+	local out: { Window.Tab } = { { id = "Inventory", title = "Inventory", icon = TAB_ICONS.Inventory } }
 	for _, spec in Screens.list do
 		if spec.group == "satchel" then
-			table.insert(out, spec.id)
+			local icon = TAB_ICONS[spec.id]
+			if icon == nil then
+				warn(`[ScreenController] the Satchel tab '{spec.id}' has no icon in TAB_ICONS; it shows '{NEW_TAB_ICON}'`)
+			end
+			table.insert(out, { id = spec.id, title = spec.title, icon = icon or NEW_TAB_ICON })
 		end
 	end
 	return out
 end
 
-local function drawTabBar()
-	for _, child in tabBar:GetChildren() do
-		if child:IsA("GuiObject") then
-			child:Destroy()
-		end
+local function tellMenu(open: boolean)
+	for _, fn in menuListeners do
+		task.spawn(fn, open)
 	end
-	local ids = tabIds()
-	for i, id in ids do
-		local spec = Screens.get(id)
-		local b = Render.smallButton(tabBar, if spec then spec.title else id, if id == hubTab then "primary" else "secondary", i, 92)
-		b.button.Activated:Connect(function()
-			openHub(id)
-		end)
-	end
-	fit(tabBar, Vector2.new(#ids * 96, 40), 0)
 end
 
 function openHub(tab: string)
@@ -588,12 +574,14 @@ function openHub(tab: string)
 			closeSurface(id, group == "screen")
 		end
 	end
+	local wasOpen = hubOpen
 	hubOpen = true
 	hubTab = tab
-	tabBar.Visible = true
-	drawTabBar()
-	local inventory = controllers.InventoryController
-	inventory.setSatchelOpen(tab == "Inventory")
+	shell.show(tab)
+	if not wasOpen then
+		tellMenu(true)
+	end
+	controllers.InventoryController.setSatchelOpen(tab == "Inventory")
 	local spec = Screens.get(tab)
 	if spec == nil then
 		return
@@ -603,7 +591,7 @@ function openHub(tab: string)
 		draw(already)
 		return
 	end
-	local entry = openPanel(spec, screenGui)
+	local entry = openPage(spec)
 	if spec.openIntent then
 		ScreenController.request(spec.openIntent, {}, function(ok, err)
 			if not ok and shown[tab] == entry and entry.body and dataOf[tab] == nil then
@@ -614,14 +602,18 @@ function openHub(tab: string)
 end
 
 function closeHub()
+	if not hubOpen then
+		return
+	end
 	hubOpen = false
-	tabBar.Visible = false
+	shell.hide()
 	controllers.InventoryController.setSatchelOpen(false)
 	for id, entry in shown do
 		if entry.spec.group == "satchel" then
 			closeSurface(id, true)
 		end
 	end
+	tellMenu(false)
 end
 
 -- Public ------------------------------------------------------------------
@@ -742,6 +734,28 @@ function ScreenController.dismiss(id: string)
 	closeSurface(id, true)
 end
 
+-- The keyboard key and gamepad button that open the hub (tab nil) or go straight to a tab,
+-- for the HUD's key caps; nil where there is none.
+function ScreenController.keysFor(tab: string?): (Enum.KeyCode?, Enum.KeyCode?)
+	if tab == nil then
+		return HUB_KEY, HUB_BUTTON
+	end
+	for key, shortcut in SHORTCUTS do
+		if shortcut == tab then
+			return key, nil
+		end
+	end
+	return nil, nil
+end
+
+function ScreenController.isMenuOpen(): boolean
+	return hubOpen
+end
+
+function ScreenController.onMenu(fn: (open: boolean) -> ())
+	table.insert(menuListeners, fn)
+end
+
 function ScreenController.toggleSatchel(tab: string?)
 	if hubOpen and (tab == nil or hubTab == tab) then
 		closeHub()
@@ -785,7 +799,8 @@ local function build()
 	screenGui = makeGui("Screens", 12)
 	popupGui = makeGui("Popups", 13)
 	confirmGui = makeGui("Confirm", 14)
-	noticeGui = makeGui("Notices", 15)
+	-- Measured as the HUD is (the whole screen), so toasts and title cards line up with it.
+	noticeGui = Ui.HudLayout.screen("Notices", 15)
 
 	for place, where in PLACES do
 		local anchor = Instance.new("Frame")
@@ -804,36 +819,17 @@ local function build()
 		anchors[place] = anchor
 	end
 
-	tabBar = Instance.new("Frame")
-	tabBar.Name = "SatchelTabs"
-	tabBar.BackgroundTransparency = 1
-	tabBar.AnchorPoint = Vector2.new(0.5, 0)
-	tabBar.Position = UDim2.new(0.5, 0, 0, 6)
-	tabBar.AutomaticSize = Enum.AutomaticSize.X
-	tabBar.Size = UDim2.fromOffset(0, 34)
-	tabBar.Visible = false
-	tabBar.Parent = screenGui
-	local tabLayout = Instance.new("UIListLayout")
-	tabLayout.FillDirection = Enum.FillDirection.Horizontal
-	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	tabLayout.Padding = UDim.new(0, 4)
-	tabLayout.Parent = tabBar
+	toasts = Toasts.new(noticeGui)
 
-	toastList = Instance.new("Frame")
-	toastList.Name = "Toasts"
-	toastList.BackgroundTransparency = 1
-	toastList.AnchorPoint = Vector2.new(0.5, 0)
-	toastList.Position = UDim2.new(0.5, 0, 0.26, 0) -- under the top hud bits and the boss bar
-	toastList.AutomaticSize = Enum.AutomaticSize.XY
-	toastList.Size = UDim2.new()
-	toastList.Parent = noticeGui
-	local toastLayout = Instance.new("UIListLayout")
-	toastLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	toastLayout.Padding = UDim.new(0, 4)
-	toastLayout.Parent = toastList
-
-	-- (the SATCHEL button, phones' only way in, is the HUD's: Hud calls toggleSatchel)
+	-- (the menu buttons, phones' only way in, are the HUD's: Hud calls toggleSatchel)
+	shell = Shell.new()
+	shell.setTabs(tabList())
+	shell.onTab(function(id: string)
+		if hubOpen then
+			openHub(id)
+		end
+	end)
+	shell.onClose(closeHub)
 
 	for i, spec in Screens.list do
 		orderOf[spec.id] = i
@@ -850,6 +846,7 @@ function ScreenController.init(registry)
 	-- built here (not parented) so another controller's start can already
 	-- call open, set or toast
 	build()
+	controllers.InventoryController.mountSatchel(shell.content)
 end
 
 function ScreenController.start()
@@ -863,13 +860,6 @@ function ScreenController.start()
 		return true
 	end
 
-	-- the Inventory tab's own X closes the whole hub
-	controllers.InventoryController.onSatchelClosed(function()
-		if hubOpen and hubTab == "Inventory" then
-			closeHub()
-		end
-	end)
-
 	Net.listen("UiPush", onPush)
 
 	UserInputService.InputBegan:Connect(function(input, processed)
@@ -877,11 +867,11 @@ function ScreenController.start()
 			return
 		end
 		local key = input.KeyCode
-		local hubKey = key == Enum.KeyCode.Tab or key == Enum.KeyCode.ButtonSelect or SHORTCUTS[key] ~= nil
-		if hubKey and not hubOpen and busy() then
+		local toggle = key == HUB_KEY or key == HUB_BUTTON
+		if (toggle or SHORTCUTS[key] ~= nil) and not hubOpen and busy() then
 			return
 		end
-		if key == Enum.KeyCode.Tab or key == Enum.KeyCode.ButtonSelect then
+		if toggle then
 			if hubOpen then
 				closeHub()
 			else
@@ -955,6 +945,7 @@ function ScreenController.start()
 	for _, gui in { hudGui, screenGui, popupGui, confirmGui, noticeGui } do
 		gui.Parent = parent
 	end
+	shell.attach(parent)
 end
 
 return ScreenController

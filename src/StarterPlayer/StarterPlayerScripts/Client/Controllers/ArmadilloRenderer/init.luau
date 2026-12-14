@@ -9,7 +9,7 @@
 
 	Also its bar: the boss's name over a long health bar at the top of the
 	screen while this player is near its arena and the fight is on, and a
-	title card as it roars (Ui.Surfaces.bossBar, titleCard).
+	title card as it roars (Ui.Glass.bossBar, titleCard).
 
 	Architecture: NPCs move (device side), next to SnakeBossRenderer.
 ]]
@@ -90,9 +90,7 @@ end
 local function barFor(model: Model): Bar
 	local bar = bars[model]
 	if bar == nil then
-		local camera = Workspace.CurrentCamera
-		local width = if camera then math.clamp(math.floor(camera.ViewportSize.X * 0.45), 280, 520) else 480
-		local made = Ui.Surfaces.bossBar(gui, { title = name(model), width = width })
+		local made = Ui.Glass.bossBar(gui, { title = name(model) })
 		bars[model] = made
 		bar = made
 	end
@@ -118,7 +116,7 @@ local function showBar(model: Model, now: number)
 	if state == "taunt" and carded[model] ~= stateAt and now - stateAt < CARD_LATE then
 		carded[model] = stateAt
 		if card == nil then
-			card = Ui.Surfaces.titleCard(gui, { text = name(model), sub = "Boss fight" })
+			card = Ui.Glass.titleCard(gui, { text = name(model), sub = "Boss fight", tone = "boss" })
 		end
 		card.play(Armadillo.TAUNT.duration)
 	end
@@ -140,12 +138,8 @@ end
 
 function ArmadilloRenderer.init(registry)
 	controllers = registry
-	gui = Instance.new("ScreenGui")
-	gui.Name = "IronsidesBar"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 4
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	-- Measured as the HUD is, so the bar sits where the HUD leaves room for it.
+	gui = Ui.HudLayout.screen("IronsidesBar", 4)
 end
 
 -- One of its blows landing on this player, in its fight: the freeze, the

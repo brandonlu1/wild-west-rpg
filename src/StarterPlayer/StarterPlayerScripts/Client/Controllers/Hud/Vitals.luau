@@ -1,17 +1,21 @@
 --!strict
 --[[
-	Vitals: the bottom-left block of the HUD (top left on phones), as drawn on
-	the HUD plan canvas (2026-12-03): the level badge, then health, energy
-	and the XP line, with status effects above (below on phones).
+	Vitals: the bottom-left block (top left on phones), as on the HUD
+	canvas: the level badge, health, stamina and the XP line, with status
+	effects above them (below on phones).
 
-	  health   the Humanoid, every frame
-	  energy   Movement.Energy every frame; on a horse the horse's stamina
-	           (RideStamina). Shows while not full and for 2 s after it fills
+	  health   the Humanoid, every frame; a hit flashes and leaves a trail,
+	           and under 30% the bar pulses and the heart beats
+	  stamina  Movement.Energy every frame; on a horse the horse's stamina
+	           (RideStamina) with a horseshoe. Shows while not full and
+	           for 2 s after it fills; red-rimmed while winded
 	  level    "Level" { level, xp, xpMax } from the server (setLevel)
-	  trade    "Working" { trade, name, level, xp, xpMax } while a trade is worked
-	           (setTrade): the badge shows its glyph and "MINING 7", the XP
-	           line its XP. A drawn gun or a hit swaps back until new data.
-	  effects  "StatusEffects" { effects = { { name, stacks, seconds } } }
+	  trade    "Working" { trade, name, level, xp, xpMax } while a trade is
+	           worked (setTrade): the badge shows the trade's name and level
+	           and the XP line its XP. A drawn gun or a hit swaps back until
+	           the server sends it again.
+	  effects  "StatusEffects" { effects = { { name, stacks, seconds } } }:
+	           a round badge each, its seconds counting down under it
 
 	A private part of Hud.
 ]]
@@ -20,243 +24,372 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Horse = require(ReplicatedStorage.Shared.Mounts.Horse)
 local Movement = require(ReplicatedStorage.Shared.Movement)
-local Ui = require(script:FindFirstAncestor("Client").Ui)
-local Glyphs = require(script:FindFirstAncestor("Controllers").StationScreens.Glyphs)
+local UiFolder = script:FindFirstAncestor("Client").Ui
+local Bars = require(UiFolder.Glass.Bars)
+local Core = require(UiFolder.Glass.Core)
+local HudLayout = require(UiFolder.HudLayout)
+local Keys = require(script.Parent.Keys)
 local Kit = require(script.Parent.Kit)
-
-local C, F = Kit.C, Kit.F
-
-local SHOW_AFTER_FULL = 2 -- seconds the energy bar stays up once full
-local TRADE_RING = 3 -- px of sun round the trade badge
-local TRADE_TAG_DROP = 2 -- px the "MINING 7" tag hangs below the badge's bottom edge
-
-export type Vitals = {
-	root: Frame, -- the whole block; Hud parents extra rows into it on phones
-	update: (character: Model?, now: number) -> (),
-	setLevel: (data: any?) -> (),
-	setTrade: (data: any?) -> (),
-	setEffects: (data: any?) -> (),
-}
 
 local Vitals = {}
 
-function Vitals.build(parent: Instance, phone: boolean): Vitals
-	-- Phones: narrower bars and no words beside them, so the compass fits
-	-- between the vitals and the money on a small landscape screen.
-	local width = if phone then 140 else 220
-	local tags = not phone
+local C = Core.C
+local F = Core.F
+local T = Core.T
 
-	local root = Kit.frame(parent, "Vitals")
-	if phone then
-		root.Position = UDim2.fromOffset(24, 8) -- 24: room for the health bar's star
-	else
-		root.AnchorPoint = Vector2.new(0, 1)
-		root.Position = UDim2.new(0, 24, 1, -26)
+local HP_FILL = Core.stops({ { 0, "ff8a7e" }, { 0.48, "e8524a" }, { 1, "b9302c" } })
+local TRAIL = Core.stops({ { 0, "fff7e2" }, { 1, "f4dca2" } })
+local STAMINA_FILL = Core.stops({ { 0, "fffaf0" }, { 0.55, "efe7d6" }, { 1, "d6cbb4" } })
+local RIDE_FILL = Core.stops({ { 0, "f6dcae" }, { 0.55, "e0b97f" }, { 1, "b98f56" } })
+local XP_FILL = Core.stops({ { 0, "c9a24e" }, { 0.7, "f2d07c" }, { 1, "fff7de" } })
+local BLEED = Color3.fromHex("ff8a80")
+
+local LOW_HEALTH = 0.3
+local BEAT_PERIOD = 1.1
+local BEAT_GROW = 0.18
+local STAMINA_FADE = 0.35 -- seconds the stamina row takes to show or hide
+local TRACK_RIM_ALPHA = 0.48 -- a tube's own rim (Bars)
+local WINDED_RIM_ALPHA = 0.7
+local ROW_MARGIN = 14 -- room round the stamina row for its glow (it fades as one picture)
+
+-- The canvas's badge (78 px) and where its words sit on it.
+local BADGE_PX = 78
+local WORD_Y = 16
+local NUMBER_Y = 33
+local TWINKLE = { x = -5, y = -6, size = 17 }
+local BADGE_EDGE = 5
+local LEVEL_RING_GROW = 1.3
+local HORSESHOE_GROW = 1.1 -- the horseshoe is drawn a little bigger than the bolt
+
+local EFFECT_ICON_SHARE = 0.5
+local EFFECT_TIME_GAP = 4
+local TAG_Z = 20
+
+export type Vitals = {
+	update: (character: Model?, clock: number) -> (), -- clock: os.clock()
+	setLevel: (data: any?) -> (),
+	setTrade: (data: any?) -> (),
+	setEffects: (data: any?) -> (),
+	setMode: (mode: Keys.Mode) -> (),
+}
+
+local function effectLook(name: string): (string, Color3)
+	local lower = string.lower(name)
+	if string.find(lower, "bleed") then
+		return "bleed", BLEED
+	elseif string.find(lower, "poison") or string.find(lower, "venom") or string.find(lower, "sting") then
+		return "venom", C.venom
+	elseif string.find(lower, "rest") then
+		return "rested", C.gold
 	end
-	Kit.list(root, false, 8)
+	return "warn", C.silverHi
+end
 
-	local effects = Kit.frame(root, "Effects", if phone then 2 else 1)
-	Kit.list(effects, true, 6)
-	effects.Visible = false
+local function placeIcon(icon: ImageLabel, box: HudLayout.Box, grow: number?)
+	local g = grow or 1
+	icon.AnchorPoint = Vector2.new(0.5, 0.5)
+	icon.Position = UDim2.fromOffset(box.x + box.w / 2, box.y + box.h / 2)
+	icon.Size = UDim2.fromOffset(box.w * g, box.h * g)
+end
 
-	local row = Kit.frame(root, "Row", if phone then 1 else 2)
-	Kit.list(row, true, 22, nil, Enum.VerticalAlignment.Center)
+function Vitals.new(gui: Instance, layout: HudLayout.Layout): Vitals
+	local group = HudLayout.group(gui, layout.anchors.vitals, layout)
+	group.Name = "Vitals"
+	local mode = Keys.mode()
+	local tag = Kit.tag(group, TAG_Z)
 
-	-- The level badge: brass, LVL over the number.
-	local badgeSize = if phone then 44 else 60
-	local badge = Instance.new("Frame")
-	badge.Name = "Level"
-	badge.BackgroundTransparency = 1
-	badge.Size = UDim2.fromOffset(badgeSize, badgeSize)
-	badge.LayoutOrder = 1
-	badge.Visible = false
-	badge.Parent = row
-	Ui.Face.paint(badge, "hudBadge", 0)
-	local badgeText = Kit.frame(badge, "Text")
-	badgeText.AnchorPoint = Vector2.new(0.5, 0.5)
-	badgeText.Position = UDim2.new(0.5, 0, 0.5, -1)
-	Kit.list(badgeText, false, -2, Enum.HorizontalAlignment.Center)
-	Kit.label(badgeText, "Tag", F.number, 10, C.ink, 1).Text = "LVL"
-	local levelNumber = Kit.label(badgeText, "Number", F.number, if phone then 18 else 24, C.ink, 2)
+	-- The level badge -----------------------------------------------------------
+	local b = layout.badge
+	local k = b.h / BADGE_PX
+	local badge = Core.plate(group, "Level", { radius = layout.badgeRadius, edge = math.max(2, math.round(BADGE_EDGE * k)), z = 2 })
+	Core.place(badge.root, b.x, b.y, b.w, b.h)
+	badge.root.Visible = false
+	local wordSize = layout.text.badgeLabel
+	local levelWord = Core.text(badge.root, "Word", { font = F.display, size = wordSize, colour = C.toneLight, tracking = 0.16, caps = true, z = 3 })
+	levelWord.label.Position = UDim2.fromOffset(0, WORD_Y * k)
+	levelWord.label.Size = UDim2.fromOffset(b.w, wordSize)
+	levelWord.set("Level")
+	-- A trade's name can be long ("Blacksmithing"): it shrinks to fit the badge.
+	local tradeWord = Core.text(badge.root, "Trade", { font = F.display, size = wordSize, colour = C.gold, z = 3 })
+	tradeWord.label.AnchorPoint = Vector2.new(0.5, 0)
+	tradeWord.label.Position = UDim2.fromOffset(b.w / 2, WORD_Y * k)
+	tradeWord.label.Size = UDim2.fromOffset(b.w - 2 * BADGE_EDGE * k - 4, wordSize)
+	tradeWord.label.TextScaled = true
+	local maxWord = Instance.new("UITextSizeConstraint")
+	maxWord.MaxTextSize = wordSize
+	maxWord.Parent = tradeWord.label
+	tradeWord.label.Visible = false
+	local number = Core.text(badge.root, "Number", { font = F.display, size = layout.text.badge, colour = C.silverHi, shadow = 0.6, z = 3 })
+	number.label.Position = UDim2.fromOffset(0, NUMBER_Y * k)
+	number.label.Size = UDim2.fromOffset(b.w, layout.text.badge)
+	local twinkle = Core.sprite(badge.root, "twinkle", TWINKLE.size * k * 0.75, C.white, 4)
+	twinkle.Position = UDim2.fromOffset((TWINKLE.x + TWINKLE.size / 2) * k, (TWINKLE.y + TWINKLE.size / 2) * k)
+	twinkle.ImageTransparency = 0.15
 
-	-- The trade face over the badge: the trade's badge (Glyphs), its name and level hanging below.
-	local tradeFace = Kit.frame(badge, "Trade")
-	tradeFace.AutomaticSize = Enum.AutomaticSize.None
-	tradeFace.Size = UDim2.fromScale(1, 1)
-	tradeFace.ZIndex = 4
-	tradeFace.Visible = false
-	local tradeTag = Kit.label(tradeFace, "Tag", F.number, 9, C.textOnInk)
-	tradeTag.AnchorPoint = Vector2.new(0.5, 0.5)
-	tradeTag.Position = UDim2.new(0.5, 0, 1, TRADE_TAG_DROP)
-	tradeTag.BackgroundColor3 = C.leather
-	tradeTag.BackgroundTransparency = 0
-	tradeTag.ZIndex = 6
-	local tagStroke = Instance.new("UIStroke")
-	tagStroke.Color = C.ink
-	tagStroke.Thickness = 1.5
-	tagStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	tagStroke.Parent = tradeTag
-	Kit.pad(tradeTag, 4, 0)
-	local tradeBadge: Frame? = nil
-	local badgeTrade: string? = nil
+	-- Health ------------------------------------------------------------------------
+	local heart = Core.icon(group, "heart", layout.hpIcon.w, C.heart, 2)
+	placeIcon(heart, layout.hpIcon)
+	local beat = Instance.new("UIScale")
+	beat.Parent = heart
+	local hpBox = layout.hp
+	local hp = Bars.tube(group, "Health", { height = hpBox.h, fill = HP_FILL, trail = TRAIL, z = 2 })
+	hp.root.Position = UDim2.fromOffset(hpBox.x, hpBox.y)
+	hp.root.Size = UDim2.fromOffset(hpBox.w, hpBox.h)
+	local hpNumber = Core.text(hp.root, "Number", {
+		font = F.bold,
+		size = layout.text.hp,
+		colour = C.white,
+		shadow = 0.3,
+		alignX = Enum.TextXAlignment.Right,
+		z = 5,
+	})
+	hpNumber.label.Size = UDim2.new(1, -8, 1, 0)
 
-	local bars = Kit.frame(row, "Bars", 2)
-	Kit.list(bars, false, 6)
-
-	local health = Ui.Surfaces.bar(bars, { name = "Health", width = width, height = 22, star = true, showNumbers = true })
-	health.root.LayoutOrder = 1
-
-	local function barRow(name: string, order: number, height: number, fill: string)
-		local r = Instance.new("Frame")
-		r.Name = name .. "Row"
-		r.BackgroundTransparency = 1
-		r.Size = UDim2.fromOffset(if tags then width + 70 else width, height)
-		r.LayoutOrder = order
-		r.Parent = bars
-		local b = Ui.Surfaces.bar(r, { name = name, width = width, height = height, lowAt = -1, fill = fill })
-		local tag = Kit.label(r, "Tag", F.number, 11, C.textOnInk)
-		tag.AnchorPoint = Vector2.new(0, 0.5)
-		tag.Position = UDim2.new(0, width + 8, 0.5, 0)
-		Kit.outline(tag)
-		return b, tag
+	-- Stamina: one picture, so the whole row fades as the canvas's does.
+	local stIcon, stBox = layout.stIcon, layout.st
+	local rowX = math.min(stIcon.x, stBox.x) - ROW_MARGIN
+	local rowY = math.min(stIcon.y, stBox.y) - ROW_MARGIN
+	local row = Instance.new("CanvasGroup")
+	row.Name = "Stamina"
+	row.BackgroundTransparency = 1
+	row.BorderSizePixel = 0
+	row.ZIndex = 2
+	row.Position = UDim2.fromOffset(rowX, rowY)
+	row.Size = UDim2.fromOffset(
+		math.max(stIcon.x + stIcon.w, stBox.x + stBox.w) + ROW_MARGIN - rowX,
+		math.max(stIcon.y + stIcon.h, stBox.y + stBox.h) + ROW_MARGIN - rowY
+	)
+	row.GroupTransparency = 1
+	row.Visible = false
+	row.Parent = group
+	local function local_(box: HudLayout.Box): HudLayout.Box
+		return { x = box.x - rowX, y = box.y - rowY, w = box.w, h = box.h }
 	end
-	local energy, energyTag = barRow("Energy", 2, 14, "barFillEnergy")
-	local xp, xpTag = barRow("Xp", 3, 10, "barFillXp")
+	local bolt = Core.icon(row, "bolt", stIcon.w, C.cream, 2)
+	placeIcon(bolt, local_(stIcon))
+	local stamina = Bars.tube(row, "Bar", { height = stBox.h, fill = STAMINA_FILL, plain = true, z = 2 })
+	local stLocal = local_(stBox)
+	stamina.root.Position = UDim2.fromOffset(stLocal.x, stLocal.y)
+	stamina.root.Size = UDim2.fromOffset(stLocal.w, stLocal.h)
+
+	-- XP ------------------------------------------------------------------------------
+	local xpBox = layout.xp
+	local xp = Bars.tube(group, "Xp", { height = xpBox.h, fill = XP_FILL, fillRotation = 0, silverTrack = true, fillGlow = C.gold, plain = true, z = 2 })
+	xp.root.Position = UDim2.fromOffset(xpBox.x, xpBox.y)
+	xp.root.Size = UDim2.fromOffset(xpBox.w, xpBox.h)
 	xp.root.Visible = false
-	xpTag.Visible = false
 
-	local lastBusy = -math.huge
+	-- Effects -------------------------------------------------------------------------
+	local fx = layout.effects
+	local effects = Core.frame(group, "Effects", 2)
+	effects.Size = UDim2.fromScale(1, 1)
+	type Shown = { root: GuiObject, time: Core.Text, seconds: number?, from: number }
+	local shownEffects: { Shown } = {}
+
+	-- State -----------------------------------------------------------------------------
 	local levelData: any = nil
 	local tradeData: any = nil
 	local tradeDropped = false -- a drawn gun or a hit swapped back until the server sends the trade again
 	local lastHealth: number? = nil -- last frame's, so the first frame isn't a hit
+	local shownHealth = -1
+	local lastBusy = -math.huge
+	local staminaAlpha = 0
+	local riding = false
+	local winded = false
+	local lastClock = os.clock()
+	local shownLevel: number? = nil
+	local shownKind: string? = nil -- "level" or the trade id, so a swap isn't a level up
 
-	-- The badge and XP line: the player's level, or the trade being worked.
+	-- The badge and the XP line: the player's level, or the trade being worked.
 	local function paint()
 		local trade = if tradeDropped then nil else tradeData
-		local data = trade or levelData
+		local data = if trade then trade else levelData
 		local level = if type(data) == "table" then Kit.num(data.level) else nil
-		badge.Visible = level ~= nil
-		-- the round trade face stands in for the whole brass badge
-		for _, part in badge:GetChildren() do
-			if part:IsA("GuiObject") then
-				part.Visible = if part == tradeFace then trade ~= nil else trade == nil
-			end
+		badge.root.Visible = level ~= nil
+		levelWord.label.Visible = trade == nil
+		tradeWord.label.Visible = trade ~= nil
+		if trade then
+			tradeWord.label.Text = string.upper(tostring(trade.name))
 		end
-		local xpNow = if type(data) == "table" then Kit.num(data.xp) else nil
-		local xpMax = if type(data) == "table" then Kit.num(data.xpMax) else nil
-		local hasXp = xpNow ~= nil and xpMax ~= nil and xpMax > 0
-		xp.root.Visible = hasXp
-		xpTag.Visible = hasXp and tags
-		local tradeWord = if trade then string.upper(tostring(trade.name)) else nil
-		local word = if tradeWord then tradeWord .. " XP" else "XP"
+		local kind = if trade then tostring(trade.trade) else "level"
 		if level then
-			levelNumber.Text = tostring(math.floor(level))
-		end
-		if trade and level then
-			tradeTag.Text = `{tradeWord} {math.floor(level)}`
-			local id = tostring(trade.trade)
-			if badgeTrade ~= id then
-				if tradeBadge then
-					tradeBadge:Destroy()
-				end
-				tradeBadge = Glyphs.badge(tradeFace, id, badgeSize, TRADE_RING, 4)
-				badgeTrade = id
+			local whole = math.floor(level)
+			number.set(tostring(whole))
+			if kind == shownKind and shownLevel and whole > shownLevel then
+				badge.ring(C.goldRim, T.badgeRing, LEVEL_RING_GROW)
 			end
+			shownLevel = whole
 		end
+		shownKind = kind
+		local now = if type(data) == "table" then Kit.num(data.xp) else nil
+		local top = if type(data) == "table" then Kit.num(data.xpMax) else nil
+		local hasXp = now ~= nil and top ~= nil and top > 0
+		xp.root.Visible = hasXp
 		if hasXp then
-			local now, top = xpNow :: number, xpMax :: number
-			xp.set(now, top)
-			xpTag.Text = `{word} {math.floor(math.clamp(now / top, 0, 1) * 100)}%`
+			xp.set((now :: number) / (top :: number), os.clock())
 		end
 	end
 
-	local vitals = { root = root }
-
-	function vitals.update(character: Model?, now: number)
-		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		row.Visible = humanoid ~= nil
-		if character == nil or humanoid == nil then
-			return
+	local function updateHealth(humanoid: Humanoid, character: Model, clock: number)
+		local max = math.max(1, humanoid.MaxHealth)
+		local share = math.clamp(humanoid.Health / max, 0, 1)
+		hp.set(share, clock)
+		hp.step(clock)
+		local whole = math.ceil(humanoid.Health)
+		if whole ~= shownHealth then
+			shownHealth = whole
+			hpNumber.set(tostring(math.max(0, whole)))
 		end
-		health.set(humanoid.Health, humanoid.MaxHealth)
+		local low = share < LOW_HEALTH and humanoid.Health > 0
+		hp.setPulse(low)
+		local pulse = if low then math.max(0, math.sin(clock * 2 * math.pi / BEAT_PERIOD)) ^ 4 else 0
+		beat.Scale = 1 + BEAT_GROW * pulse
 
-		-- the trade badge swaps back on a hit or a drawn gun (the Trade Screens Mock)
+		-- The trade face swaps back on a hit or a drawn gun.
 		local hit = lastHealth ~= nil and humanoid.Health < lastHealth
 		lastHealth = humanoid.Health
 		if tradeData and not tradeDropped then
-			local gunOut = Movement.Equip.isArmed(character) or character:GetAttribute("LongOut") == true
+			local gunOut = Movement.Equip.isArmed(character) or Movement.LongGun.isOut(character)
 			if hit or gunOut then
 				tradeDropped = true
 				paint()
 			end
 		end
+	end
 
-		-- In the saddle the bar is the horse's stamina; afoot, your own energy.
-		local riding = character:GetAttribute("RideStamina")
-		local value, max, winded, word = 0, 1, false, "ENERGY"
-		if type(riding) == "number" then
-			value, max = riding, Horse.STAMINA.max
-			winded = character:GetAttribute("RideWinded") == true
-			word = "HORSE"
+	local function updateStamina(character: Model, clock: number, dt: number)
+		-- In the saddle the bar is the horse's stamina; afoot, your own.
+		local ride = character:GetAttribute("RideStamina")
+		local value, max, isWinded
+		if type(ride) == "number" then
+			value, max = ride, Horse.STAMINA.max
+			isWinded = character:GetAttribute("RideWinded") == true
 		else
 			value, max = Movement.Energy.get(character), Movement.Energy.max(character)
-			winded = Movement.Energy.isWinded(character)
+			isWinded = Movement.Energy.isWinded(character)
 		end
-		if value < max or type(riding) == "number" then
-			lastBusy = now
+		local isRiding = type(ride) == "number"
+		if isRiding ~= riding then
+			riding = isRiding
+			Core.setIcon(bolt, if riding then "horseshoe" else "bolt")
+			bolt.ImageColor3 = if riding then C.horse else C.cream
+			placeIcon(bolt, local_(stIcon), if riding then HORSESHOE_GROW else 1)
+			stamina.setColours(if riding then RIDE_FILL else STAMINA_FILL)
 		end
-		local show = now - lastBusy < SHOW_AFTER_FULL
-		energy.root.Visible = show
-		energyTag.Visible = show and tags
-		if show then
-			energy.set(value, max)
-			energy.setState(if winded then "winded" else nil)
-			energyTag.Text = if winded then "WINDED" else word
+		if isWinded ~= winded then
+			winded = isWinded
+			if winded then
+				stamina.setBorder(C.warn, WINDED_RIM_ALPHA)
+			else
+				stamina.setBorder(C.silver, TRACK_RIM_ALPHA)
+			end
+		end
+		if value < max or riding then
+			lastBusy = clock
+		end
+		local want = if clock - lastBusy < T.staminaLinger then 1 else 0
+		if staminaAlpha ~= want then
+			local stepBy = dt / STAMINA_FADE
+			staminaAlpha = if want > staminaAlpha then math.min(want, staminaAlpha + stepBy) else math.max(want, staminaAlpha - stepBy)
+			row.GroupTransparency = 1 - staminaAlpha
+			row.Visible = staminaAlpha > 0
+		end
+		if staminaAlpha > 0 then
+			stamina.set(if max > 0 then value / max else 0, clock)
+			stamina.step(clock)
 		end
 	end
 
-	function vitals.setLevel(data: any?)
-		levelData = data
-		paint()
-	end
-
-	function vitals.setTrade(data: any?)
-		tradeData = if type(data) == "table" then data else nil
-		tradeDropped = false
-		paint()
-	end
-
-	function vitals.setEffects(data: any?)
-		for _, child in effects:GetChildren() do
-			if child:IsA("GuiObject") then
-				child:Destroy()
-			end
-		end
-		local list = if type(data) == "table" and type(data.effects) == "table" then data.effects else {}
-		local count = 0
-		for i, effect in list do
-			if type(effect) ~= "table" or effect.name == nil then
-				continue
-			end
-			count += 1
-			local _, body = Kit.plate(effects, "Effect", "hudPlate", i)
-			Kit.pad(body, 8, 4)
-			local words = tostring(effect.name)
-			local stacks = Kit.num(effect.stacks)
-			if stacks and stacks > 1 then
-				words ..= ` x{math.floor(stacks)}`
-			end
-			local seconds = Kit.num(effect.seconds)
+	local function updateEffects(clock: number)
+		for _, e in shownEffects do
+			local seconds = e.seconds
 			if seconds then
-				words ..= `  {math.ceil(seconds)}s`
+				local left = seconds - (clock - e.from)
+				e.root.Visible = left > 0
+				e.time.set(`{math.max(0, math.ceil(left))}s`)
 			end
-			Kit.label(body, "Text", F.number, 13, C.textOnInk).Text = words
 		end
-		effects.Visible = count > 0
 	end
 
-	return vitals :: any
+	return {
+		update = function(character: Model?, clock: number)
+			local dt = clock - lastClock
+			lastClock = clock
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			group.Visible = humanoid ~= nil
+			if character == nil or humanoid == nil then
+				return
+			end
+			updateHealth(humanoid, character, clock)
+			updateStamina(character, clock, dt)
+			xp.step(clock)
+			updateEffects(clock)
+		end,
+		setLevel = function(data: any?)
+			levelData = data
+			paint()
+		end,
+		setTrade = function(data: any?)
+			tradeData = if type(data) == "table" then data else nil
+			tradeDropped = false
+			paint()
+		end,
+		setEffects = function(data: any?)
+			for _, e in shownEffects do
+				tag.hide(e.root)
+				e.root:Destroy()
+			end
+			table.clear(shownEffects)
+			local list = if type(data) == "table" and type(data.effects) == "table" then data.effects else {}
+			local clock = os.clock()
+			local i = 0
+			for _, effect in list do
+				if type(effect) ~= "table" or effect.name == nil then
+					continue
+				end
+				local name = tostring(effect.name)
+				local iconName, colour = effectLook(name)
+				local plate = Core.plate(effects, name, { radius = fx.size / 2, edge = 3, round = true, z = 2 })
+				Core.place(plate.root, fx.x + i * (fx.size + fx.gap), fx.y, fx.size, fx.size)
+				Core.icon(plate.root, iconName, math.round(fx.size * EFFECT_ICON_SHARE), colour, 3)
+				local stacks = Kit.num(effect.stacks)
+				if stacks and stacks > 1 then
+					local count = Core.text(plate.root, "Stacks", {
+						font = F.bold,
+						size = layout.text.fxTime,
+						colour = C.gold,
+						shadow = 0.3,
+						alignX = Enum.TextXAlignment.Right,
+						alignY = Enum.TextYAlignment.Top,
+						z = 4,
+					})
+					count.label.Size = UDim2.fromScale(1, 1)
+					count.set(`{math.floor(stacks)}`)
+				end
+				local time = Core.text(plate.root, "Time", { font = F.semibold, size = layout.text.fxTime, colour = C.silverHi, shadow = 0.3, z = 3 })
+				time.label.AnchorPoint = Vector2.new(0.5, 0)
+				time.label.Position = UDim2.new(0.5, 0, 1, EFFECT_TIME_GAP)
+				time.label.Size = UDim2.fromOffset(fx.size + fx.gap, layout.text.fxTime)
+				local seconds = Kit.num(effect.seconds)
+				time.label.Visible = seconds ~= nil
+				local words = if stacks and stacks > 1 then `{name} x{math.floor(stacks)}` else name
+				plate.root.MouseEnter:Connect(function()
+					if mode == "keyboard" then
+						tag.show(plate.root, words, nil)
+					end
+				end)
+				plate.root.MouseLeave:Connect(function()
+					tag.hide(plate.root)
+				end)
+				table.insert(shownEffects, { root = plate.root, time = time, seconds = seconds, from = clock })
+				i += 1
+			end
+			updateEffects(clock)
+		end,
+		setMode = function(m: Keys.Mode)
+			mode = m
+		end,
+	}
 end
 
 return Vitals

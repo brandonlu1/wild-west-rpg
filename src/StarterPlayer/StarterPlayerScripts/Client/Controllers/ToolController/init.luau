@@ -54,7 +54,7 @@ ToolController.Needs = {}
 
 local INPUT = "Tool" -- Config.Input.actions
 local INPUT_WAIT = 30 -- seconds to wait for the server-built input
-local SLOT_ORDER = 7 -- after DASH (6)
+local SLOT_ORDER = 7 -- after the loadout's four (1 to 4), on the hotbar's items side
 local LENS_SECONDS = 0.3 -- the spyglass's ease to the eye and back
 local CLIP_FADE = 0.15
 local LIGHTS = { high = 4, medium = 2, low = 1 } -- lanterns lit at once: the nearest to the camera
@@ -110,7 +110,7 @@ local function showSlot(held: string?)
 	slot.setVisible(name ~= nil)
 	if name then
 		slot.setName(if worn and worn.key == key and worn.count > 1 then `{name} x{worn.count}` else name)
-		slot.setIcon(name) -- no tool icons yet: Ui.Icons draws the initials (ART)
+		slot.setIcon(name) -- no tool icons drawn yet, so the tool icon shows (ART)
 	end
 	slot.setLit(held ~= nil)
 end
@@ -322,7 +322,7 @@ function ToolController.init(registry)
 end
 
 function ToolController.start()
-	slot = controllers.Hud.slot("Tool", { name = "Tool", key = "T", order = SLOT_ORDER, action = INPUT })
+	slot = controllers.Hud.slot("Tool", { name = "Tool", order = SLOT_ORDER, side = "items", action = INPUT })
 	slot.setVisible(false)
 	controllers.InventoryController.onChanged(onInventory)
 	task.spawn(listen)

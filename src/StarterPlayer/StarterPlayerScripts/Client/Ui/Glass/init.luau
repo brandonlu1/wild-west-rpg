@@ -1,0 +1,41 @@
+--!strict
+--[[
+	Glass: the fantasy glass look (style A of the menu and HUD canvases) for
+	the menu shell, the HUD, toasts, title cards and boss bars. The paper
+	Surfaces stay for the placeholder screens and popups.
+
+	  Core     tokens (C colours, F fonts, T timings) and the small parts:
+	           plate, keyBadge, button, icon, sprite, text, rule, fader
+	  Bars     tube (health, stamina, XP, boss) and sweep (cooldowns)
+	  Window   the menu shell's window
+	  Moments  bossBar and titleCard (placed by Ui.HudLayout)
+
+	Pictures come from GlassArt (tools/ui/draw_glass.py draws and lists them).
+]]
+
+local Bars = require(script.Bars)
+local Core = require(script.Core)
+local Moments = require(script.Moments)
+local Window = require(script.Window)
+
+return {
+	C = Core.C,
+	F = Core.F,
+	T = Core.T,
+	Core = Core,
+	Bars = Bars,
+	Window = Window,
+	plate = Core.plate,
+	button = Core.button,
+	keyBadge = Core.keyBadge,
+	icon = Core.icon,
+	sprite = Core.sprite,
+	text = Core.text,
+	rule = Core.rule,
+	tube = Bars.tube,
+	sweep = Bars.sweep,
+	window = Window.new,
+	bossBar = Moments.bossBar,
+	bossBarShowing = Moments.bossBarShowing,
+	titleCard = Moments.titleCard,
+}

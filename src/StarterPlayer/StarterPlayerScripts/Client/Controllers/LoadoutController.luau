@@ -9,10 +9,9 @@
 	            1  PISTOL   the sidearm, lit while the pistols are out
 	            2  the long gun's name (TRAILBOSS REPEATER, MESSENGER GUN),
 	               lit while it is out; hidden while none is carried
-	          3 and 4 are left for the blade and the throwable. On phones
-	          (and with a mouse) tapping a slot is its input (Equip,
-	          EquipLong), through the input's Touch binding. Their look is
-	          Ui.Skin's.
+	          3 and 4 are left for the blade and the throwable. Tapping or
+	          clicking a slot is its input (Equip, EquipLong), through the
+	          input's Touch binding; the key caps are those inputs' keys.
 	  Props   every character's pistols show in the hands or in the hip
 	          holsters (GunProp.show), switching when the hands reach the grips
 	          in the draw and holster clips; its long gun on the back or in
@@ -40,8 +39,8 @@ local longShown: string? = "" -- the gun the long slot last showed ("" before th
 
 local function makeHotbar()
 	local name = if Movement.Config.Equip.pistols == 2 then "Pistols" else "Pistol"
-	slot = controllers.Hud.slot("Pistols", { name = name, icon = "pistols", key = "1", order = 1, action = "Equip" })
-	longSlot = controllers.Hud.slot("LongGun", { name = "Long gun", icon = "rifle", key = "2", order = 2, action = "EquipLong" })
+	slot = controllers.Hud.slot("Pistols", { name = name, icon = "pistols", order = 1, side = "items", action = "Equip" })
+	longSlot = controllers.Hud.slot("LongGun", { name = "Long gun", icon = "rifle", order = 2, side = "items", action = "EquipLong" })
 end
 
 local function update()
@@ -76,7 +75,7 @@ local function update()
 			longSlot.setVisible(spec ~= nil)
 			if spec then
 				longSlot.setName(spec.gun.name)
-				longSlot.setIcon(spec.gun.icon or spec.prop)
+				longSlot.setIcon(spec.gun.icon)
 			end
 		end
 		longSlot.setLit(character ~= nil and Movement.LongGun.isOut(character))

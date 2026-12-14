@@ -5,15 +5,124 @@ The UI kit is `Client/Ui` (not a controller; the Loader skips it):
 | Module | What it is |
 | --- | --- |
 | `Tokens` | every colour, font, size and timing (the design doc's page 9 palette) |
-| `Skin` | how each part looks: one row per part, **drawn** in code or an uploaded **image** |
+| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Moments` (`bossBar`, `titleCard`) |
+| `GlassArt` | the glass pictures' asset ids (written by `tools/ui/draw_glass.py`) |
+| `HudLayout` | where every HUD piece sits on PC and phones; `screen()` and `group()` |
+| `Skin` | how each paper part looks: one row per part, **drawn** in code or an uploaded **image** |
 | `Face` | paints one Skin row into a frame; `face:set("lit")` swaps to a state |
 | `Icons` | icons by name (drawn shapes, images, or a Brand's initials) |
-| `Surfaces` | `slot`, `bar`, `panel`, `button`, `touchButton`, `titleCard`: what screens use |
-| `Gallery` | one of everything on one screen, to review the look |
+| `Surfaces` | the paper parts: `slot`, `bar`, `panel`, `button`, `touchButton`, `titleCard` |
+| `Gallery` | one of every paper part on one screen, to review that look |
 
-Screens only call `Surfaces`; only `Surfaces` and `Face` read the `Skin`. To
-put art in place of a drawn part (a Higgsfield frame, say), upload the PNG
-and change that part's row, e.g.
+Two looks live side by side. The **glass** look (`Glass`) draws what is on
+screen while playing: the menu shell, the HUD, toasts, title cards and boss
+bars. The **paper** look (`Surfaces`, `Skin`, `Face`) still draws the
+placeholder screens and popups until each gets its real look.
+
+Touch devices play in landscape only, either side up (`ScreenOrientation`
+in `default.project.json` and `Main.client.luau`). Design and check phone
+layouts in landscape.
+
+## The glass look
+
+Style A of the menu shell canvas (user's pick, 2026-12-13), also used for
+the HUD canvas. `tools/ui/draw_glass.py draw` draws every picture into
+`art/ui/glass/`, white on transparent so code tints it:
+
+- `plate` and `window` 9-slice families (fill, rim, glow), drawn at 2x
+  (`SliceScale` 0.5). Their big top-left and bottom-right corners differ
+  from the other two, which `UICorner` can't draw.
+- one atlas: the line icons (rendered from the canvas's SVG paths by
+  headless Chrome or Edge), the needle star, twinkle and cross sprites, a
+  round glow, a vignette, the window's corner folds and an ink wash.
+
+After uploading the PNGs, put their ids in `art/ui/glass/uploaded.json` and
+run `draw_glass.py luau` to rewrite `GlassArt`. Icons go by atlas name
+(`revolver`, `dash`, `journal`...); an unknown name is an error, not a blank.
+
+`HudLayout` holds both HUD canvases' positions in design pixels: PC at
+1920x1080, phones at 844x390. `HudLayout.current()` picks one once, from
+`UserInputService.PreferredInput` as the session starts (touch: phone; a
+gamepad uses the PC layout). A later change of input swaps the key caps
+only, so a phone that picks up a gamepad keeps its pad. Every ScreenGui that shows HUD-like pieces is made with
+`HudLayout.screen(name, displayOrder)` (the whole screen, Roblox's top bar
+included), so the HUD, toasts, title cards and boss bars line up.
+`HudLayout.group(parent, anchor)` is a design-size frame pinned to a screen
+corner and scaled to the screen.
+
+## The HUD
+
+The `Hud` controller, as on the HUD canvas:
+
+| Where | What | Module |
+| --- | --- | --- |
+| bottom left (top left on phones) | level badge (or the trade being worked), health, stamina (a horseshoe while riding), the XP line, status effects | `Vitals` |
+| bottom middle | the hotbar: items, a starred divider, moves | `Hotbar` |
+| bottom right | the magazine of the gun in hand; a click reloads | `Ammo` (the pad's Load button on phones) |
+| top middle | the compass with the quest pin, the zone chip and the zone banner | `Compass` |
+| top right | money, the menu buttons, the tracked quest | `Corner` |
+| phones | round touch buttons by the jump button, shown whatever the input | `Pad` |
+
+Key caps are the input actions' own keys (`Keys`): keyboard keys, gamepad
+buttons when a gamepad is the preferred input, none on touch. While the
+menu shell is open everything but the hotbar steps aside. Hud also hides
+Roblox's own health bar.
+
+Health, stamina, the dash and the magazine are read from the character
+every frame. Everything else is the server's hud bits (`Shared/Screens/Hud`:
+Level, Working, StatusEffects, Money, Compass, ZoneStatus, TrackedQuest),
+claimed from ScreenController, so `UiBridge.set(player, id, data)` lands in
+the HUD. In Studio each shows its sample until a backend sends data.
+
+Other controllers add their own hotbar slot from `start()` and drive it:
+
+```lua
+local slot = controllers.Hud.slot("Brand", { name = "Brand", order = 5, side = "moves", tint = "steel", action = "Brand" })
+slot.setCooldown(left, total); slot.setLit(true); slot.setIcon("dash"); slot.setRarity("Epic")
+```
+
+- `side` is `"items"` (left of the divider) or `"moves"`; `order` sorts
+  within a side. Taken: items 1 the pistols and 2 the long gun
+  (LoadoutController), 3 and 4 kept for the blade and the throwable, 7 the
+  tool (ToolController); moves 5 the Brand (BrandController), 6 Dash (Hud).
+- `action` names an input action: its keys show on the cap, and a click or
+  tap on the slot is that input (its Touch binding).
+- On phones a move whose action has a pad spot (`HudLayout.PHONE.pad`) is a
+  round pad button instead, driven the same way.
+
+`controllers.Hud.padButton(action, { icon?, label?, fire?, tint?, binding? })`
+makes a phone pad button (nil on PC). MovementController makes Roll, Crouch
+and Sprint, plus Fire, Aim and Burst shown while a gun is out.
+
+## The menu shell
+
+ScreenController draws the Satchel hub as the glass menu shell
+(`ScreenController/Shell`):
+
+- Tab, the gamepad's View button or the HUD's menu buttons open it; K, J and
+  M go straight to Skills, Journal and Map; Q and E (LB and RB, the arrow
+  keys) move along the tabs.
+- The close button, the gamepad's B or opening Roblox's menu close it.
+- The Inventory tab is InventoryController's page; every other tab draws its
+  placeholder in the glass look.
+- While it is open, a sinking InputContext takes the game's keys (so Q and E
+  change tabs instead of casting), a full-screen catcher under the window
+  takes stray clicks and frees the mouse, and the camera gets a BlurEffect
+  (Lighting is never touched).
+
+`ScreenController.keysFor(tab?)` gives the keys for the HUD's caps;
+`isMenuOpen()` and `onMenu(fn)` let the HUD step aside. Toasts
+(`ScreenController/Toasts`) stack in the top-right corner (top middle on
+phones), two at a time. Title cards are `Ui.Glass.titleCard` and queue.
+Boss bars are `Ui.Glass.bossBar(gui, { title })` in a `HudLayout.screen`
+gui (ArmadilloRenderer, SnakeBossRenderer, JudgeRenderer); on phones the
+compass makes room for one.
+
+## Paper parts
+
+Screens built on the paper look only call `Surfaces`; only `Surfaces` and
+`Face` read the `Skin`. To put art in place of a drawn part (a Higgsfield
+frame, say), upload the PNG and change that part's row, e.g.
 
 ```lua
 panel = { image = "rbxassetid://123", slice = Rect.new(24, 24, 104, 104), sliceScale = 0.5 },
@@ -23,18 +132,6 @@ Nothing else changes. Draw images white where a state should tint them, at
 2x the size they show at (`sliceScale = 0.5`). Icons swap the same way in
 `Skin.icons` (a Brand's icon is keyed by its name). `art/ui/` holds the
 review screenshots, including a test with two rows swapped to images.
-
-Touch devices play in landscape only, either side up (`ScreenOrientation`
-in `default.project.json` and `Main.client.luau`). Design and check phone
-layouts in landscape.
-
-The fight HUD is the `Hud` controller: the hotbar row along the bottom and
-your health bar (top left on phones). Other controllers add their own slot
-with `controllers.Hud.slot(id, { name, icon, key, order, action })` from
-`start()` and drive it (`setLit`, `setCooldown`, `setName`, `setIcon`,
-`setRarity`): PISTOLS (LoadoutController), the Brand (BrandController),
-DASH (Hud itself). Phone buttons are `Surfaces.touchButton`
-(MovementController).
 
 ## Placeholder screens (build the backends first)
 
@@ -55,9 +152,8 @@ backends"). The look is throwaway; the wiring is what stays.
   **intent** such as `Gunsmith.Buy` with typed args), how it opens, the design
   doc page, and `sample` data. The sample is shown until a backend sends real data,
   and it is also the shape that data must have.
-- `ScreenController` (client) draws any Spec. It owns the Satchel hub (Tab,
-  the gamepad's View button, a SATCHEL button on phones; K, J, M jump to
-  Skills, Journal, Map). Rules from p9:
+- `ScreenController` (client) draws any Spec. It owns the Satchel hub (the
+  menu shell above). Rules from p9:
   - One screen at a time; popups sit above screens.
   - HUD bits show once the server sends their data. In Studio every bit starts
     with its sample, titled "(sample)", so they show before their backends exist.
@@ -101,9 +197,9 @@ checks the list hangs together: every button's args can be filled, ids
 are unique, and lists have rows.
 
 Already built, so not placeholders:
-- health, the hotbar and the Brand button
-- touch buttons, the crosshair, boss bars, damage numbers and enemy health bars
-- the inventory screen
+- the HUD (Controllers/Hud) and the hud bits it claims, and the phone pad
+- the crosshair, boss bars, damage numbers and enemy health bars
+- the menu shell and its inventory page
 - the trade stations' screens (StationScreens, through `ScreenController.claimScreen`)
 
 To add a surface, add a Spec to the right part with `Make.screen{...}` (or

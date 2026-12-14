@@ -10,9 +10,11 @@
 	  FOV punch a quick widen-and-return when you dash; softer and longer for a
 	            roll; a tiny one for each of your own shots; a wide one for
 	            your own Brand
-	  Buttons   on-screen DASH, ROLL, FIRE and AIM buttons on touch devices,
-	            wired into each input action's Touch binding; the Jump input's
-	            is Roblox's own jump button (no new button for Double Jump)
+	  Buttons   the phone pad's Roll, Crouch and Sprint, and Fire, Aim and
+	            Burst while a gun is out (Hud.padButton, phones only), each
+	            its input action's Touch binding; Fire shows the gun in hand.
+	            The Jump input's is Roblox's own jump button (no new button
+	            for Double Jump). Dash, the Brand and Load are the HUD's.
 	  Turning   while the simulation holds the character's facing (locked to the
 	            camera while aiming, or committed to a roll or slide), Roblox's
 	            own turning is switched off from this device as well. Movement
@@ -40,19 +42,16 @@
 
 	To build:
 	  [ ] Drawn dust flipbook and speed lines (Anime look page) instead of the stock smoke
-	  [ ] Button art and placement from the HUD layout (Interface page)
 ]]
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local SmokeFx = require(script.Parent.SmokeController.SmokeFx)
-local Ui = require(script:FindFirstAncestor("Client").Ui)
 
 local Config = Movement.Config
 local DashLook = Config.DashLook
@@ -63,9 +62,10 @@ local DoubleJumpLook = Config.DoubleJumpLook
 local MovementController = {}
 
 local localPlayer = Players.LocalPlayer
+local controllers -- every other controller, by name (set in init)
 -- A move first seen later than this after it began (streamed in, a slow frame) gets no puff.
 local FRESH_SECONDS = 0.3
-local TOUCH_WAIT = 30 -- seconds to wait for the server's input actions
+local JUMP_WAIT = 30 -- seconds to wait for the server's Jump input
 local lastDashSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastRollSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
 local lastAirJumpSeen: { [Model]: number } = setmetatable({}, { __mode = "k" }) :: any
@@ -84,19 +84,32 @@ local secondKickAt: number? = nil
 local punch: { startedAt: number, degrees: number, seconds: number }? = nil
 local punchDegrees = 0
 
--- The FIRE and AIM touch buttons, shown while the pistols or the long gun are out.
-local gunButtons: { [string]: TextButton } = {}
+-- The pad's gun buttons (Fire, Aim, Burst), shown while the pistols or the long gun are out.
+local PISTOL_ICON = "revolver"
+local LONG_GUN_ICON = "rifle" -- for a long gun whose table names no icon
+local gunButtons: { [string]: any } = {} -- Hud.PadButton by action
 local gunButtonsShown: boolean? = nil
+local fireIcon: string? = nil
 
 local function updateGunButtons()
-	local character = localPlayer.Character
-	local armed = character ~= nil and (Movement.Equip.isArmed(character) or Movement.LongGun.isOut(character))
-	if armed == gunButtonsShown then
+	local fire = gunButtons.Fire
+	if fire == nil then
 		return
 	end
-	gunButtonsShown = armed
-	for _, button in gunButtons do
-		button.Visible = armed
+	local character = localPlayer.Character
+	local pistols = character ~= nil and Movement.Equip.isArmed(character)
+	local long = if character and not pistols and Movement.LongGun.isOut(character) then Movement.LongGun.of(character) else nil
+	local armed = pistols or long ~= nil
+	if armed ~= gunButtonsShown then
+		gunButtonsShown = armed
+		for _, button in gunButtons do
+			button.setVisible(armed)
+		end
+	end
+	local icon = if long then long.gun.icon or LONG_GUN_ICON else PISTOL_ICON
+	if armed and icon ~= fireIcon then
+		fireIcon = icon
+		fire.setIcon(icon)
 	end
 end
 
@@ -319,7 +332,7 @@ end
 
 -- The on-screen binding of a server-built input action, or nil.
 local function touchBinding(actionName: string): InputBinding?
-	local action = Movement.Inputs.waitFor(localPlayer, actionName, TOUCH_WAIT)
+	local action = Movement.Inputs.waitFor(localPlayer, actionName, JUMP_WAIT)
 	local binding = action and action:FindFirstChild("Touch")
 	return if binding and binding:IsA("InputBinding") then binding else nil
 end
@@ -357,52 +370,28 @@ local function followJumpButton(playerGui: Instance)
 	end)
 end
 
-local function makeTouchButtons()
-	if not UserInputService.TouchEnabled then
-		return
-	end
-	local playerGui = localPlayer:WaitForChild("PlayerGui")
-	task.spawn(followJumpButton, playerGui)
-
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "MovementTouch"
-	gui.ResetOnSpawn = false
-	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- Ui surfaces layer by sibling ZIndex
-	gui.Parent = playerGui
-
-	local function addButton(actionName: string, label: string, offset: Vector2)
-		local binding = touchBinding(actionName)
-		if binding == nil then
-			return
-		end
-		-- Round phone button; its look is Ui.Skin's "touch" row.
-		local button = Ui.Surfaces.touchButton(gui, { name = actionName, text = label }).button
-		button.AnchorPoint = Vector2.new(1, 1)
-		button.Position = UDim2.new(1, offset.X, 1, offset.Y)
-		binding.UIButton = button
-		return button
-	end
-
-	addButton("Dash", "DASH", Vector2.new(-150, -110))
-	addButton("Roll", "ROLL", Vector2.new(-225, -60))
-	-- FIRE and AIM only show while the pistols are out (LoadoutController's slot draws them).
-	for _, spec in {
-		{ "Fire", "FIRE", Vector2.new(-150, -185) },
-		{ "Aim", "AIM", Vector2.new(-225, -135) },
-		{ "Reload", "LOAD", Vector2.new(-225, -210) },
-		{ "Burst", "BURST", Vector2.new(-150, -260) }, -- Burst Fire, above FIRE
+-- The phone pad's movement and gun buttons; Hud makes none on PC.
+local function makePadButtons()
+	local hud = controllers.Hud
+	hud.padButton("Roll", { icon = "roll", label = "Roll" })
+	hud.padButton("Crouch", { icon = "crouch" }) -- a slide while running
+	hud.padButton("Sprint", { icon = "sprint" })
+	for action, spec in {
+		Fire = { icon = PISTOL_ICON, fire = true },
+		Aim = { icon = "aim", label = "Aim" },
+		Burst = { icon = "bullets", label = "Burst" }, -- Burst Fire
 	} do
-		local button = addButton(spec[1], spec[2], spec[3])
+		local button = hud.padButton(action, spec)
 		if button then
-			gunButtons[spec[1]] = button
+			gunButtons[action] = button
 		end
 	end
 	gunButtonsShown = nil -- set them on the next frame
-	addButton("Sprint", "RUN", Vector2.new(-300, -85))
-	addButton("Crouch", "DUCK", Vector2.new(-300, -160)) -- a slide while running
 end
 
-function MovementController.init(_registry) end
+function MovementController.init(registry)
+	controllers = registry
+end
 
 function MovementController.start()
 	RunService.RenderStepped:Connect(function()
@@ -411,7 +400,10 @@ function MovementController.start()
 		updateGunButtons()
 		updateTurning()
 	end)
-	task.spawn(makeTouchButtons)
+	makePadButtons()
+	task.spawn(function()
+		followJumpButton(localPlayer:WaitForChild("PlayerGui"))
+	end)
 end
 
 return MovementController

@@ -21,4 +21,7 @@ return {
 	Icons = require(script.Icons),
 	Surfaces = require(script.Surfaces),
 	Gallery = require(script.Gallery),
+	Glass = require(script.Glass),
+	GlassArt = require(script.GlassArt),
+	HudLayout = require(script.HudLayout),
 }

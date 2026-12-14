@@ -24,9 +24,13 @@
 	each numbered (Shared.Inventory.Sync keeps the copy in step). A patch
 	that doesn't follow the last message asks for a whole snapshot again.
 
+	  InventoryController.mountSatchel(parent)   builds the inventory page
+	      (Satchel.luau) into the menu shell; ScreenController calls it
+	  InventoryController.setSatchelOpen(on), isSatchelOpen()
+
 	Roblox's own backpack is switched off: the game's items aren't Tools.
-	The inventory screen is a plain working screen for now (Satchel.luau),
-	shown as the Inventory tab of the Satchel hub; its look comes later.
+	The inventory page is a plain working page for now, the Inventory tab
+	of the menu shell; its item cards come later.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -122,6 +126,10 @@ local function onMessage(kind: string, a: any, b: any, c: any)
 	end
 end
 
+function InventoryController.mountSatchel(parent: Frame)
+	Satchel.mount(parent)
+end
+
 function InventoryController.setSatchelOpen(on: boolean)
 	Satchel.setOpen(on)
 end
@@ -130,18 +138,16 @@ function InventoryController.isSatchelOpen(): boolean
 	return Satchel.isOpen()
 end
 
-function InventoryController.onSatchelClosed(fn: () -> ())
-	Satchel.onClosed(fn)
+-- Wired in init so the menu shell can mount the page from its own start.
+function InventoryController.init(_registry)
+	Satchel.bind(InventoryController)
 end
-
-function InventoryController.init(_registry) end
 
 function InventoryController.start()
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
 	end)
 	Net.listen("Inventory", onMessage)
-	Satchel.start(InventoryController)
 end
 
 return InventoryController

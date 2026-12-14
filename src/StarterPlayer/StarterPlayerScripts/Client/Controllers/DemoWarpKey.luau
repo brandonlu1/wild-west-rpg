@@ -36,18 +36,14 @@ end
 
 local function show(station: DemoStations.Station, i: number)
 	if screen == nil then
-		local gui = Instance.new("ScreenGui")
-		gui.Name = "DemoWarp"
-		gui.ResetOnSpawn = false
-		gui.IgnoreGuiInset = true
-		gui.DisplayOrder = 30
+		local gui = Ui.HudLayout.screen("DemoWarp", 30)
 		gui.Parent = localPlayer:WaitForChild("PlayerGui")
 		screen = gui
 	end
 	if card then
 		card.root:Destroy()
 	end
-	card = Ui.Surfaces.titleCard(screen :: ScreenGui, {
+	card = Ui.Glass.titleCard(screen :: ScreenGui, {
 		text = station.name,
 		sub = `demo {i}/{#DemoStations}  ·  {station.sub}`,
 	})
