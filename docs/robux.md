@@ -25,7 +25,8 @@ exist yet).
 1. One game pass per pass row; its id goes in the row's `id`.
 2. One developer product per pass for gifting it, at the pass's price (leave
    it unlisted so it's only sold in game); its id goes in the row's `giftId`.
-3. One developer product per product row.
+3. One developer product per product row. Leave Vault Expansion unlisted too:
+   a sale outside the game would skip the check that one more still fits.
 4. Private servers: Creator Hub > Audience > Advanced Settings (R$150 a month
    in the design). Nothing in the game charges an entry fee, runs a paid
    timer or shows a join popup, so this is only that setting.
@@ -61,6 +62,14 @@ exist yet).
   as big as it gets) is recorded and warned as "PAID BUT NOT GRANTED"; a
   product isn't offered again while its prompt is open or its receipt is on
   the way, so that should never happen.
+- **A product with a most** (Vault Expansion) is marked in the save, and the
+  save written, before its prompt shows; no mark saved, no prompt. Marks count
+  against what's left, so after a crash or a server hop the last place isn't
+  sold again while the first purchase can still arrive (Roblox never refunds
+  an unsettled receipt; it sends it again when the buyer rejoins). A mark goes
+  with a receipt (this visit's own mark first), when the prompt closes
+  unbought, or 5 minutes into a later visit with no receipt. Only the places marked are held back, and only when
+  they're the last.
 - **Prompts:** `Purchases.prompt(player, "pass" | "product", key)` checks
   it may be offered, then shows Roblox's prompt. The Store tab's
   `Store.BuyPass` intent uses it, and EagleShop's `Store.BuyPack` for the
@@ -80,11 +89,23 @@ The Store tab's Gift button lists the friends in this server
 
 A check Roblox can't answer refuses. Then the pass's gift product is
 prompted. Its receipt goes through the same exactly-once path and records an
-unsent gift in the **buyer's** own save, which is then moved onto the picked
-friend: their save is written first and only then is the gift used up, so a
-failed write costs nobody. If it can't be sent (they left, or bought the
-pass), the buyer keeps it, is told now and on each join, and sends it from the
-same button with no new charge.
+unsent gift in the **buyer's** own save. If it can't be sent (they left, or
+bought the pass), the buyer keeps it, is told now and on each join, and sends
+it from the same button with no new charge.
+
+Sending it (`Shared/Economy/GiftDelivery`) is exactly once across any crash or
+failed save:
+
+1. The gift becomes a parcel for that one friend in the buyer's save, and the
+   save is written. A failed write sends nothing and the buyer keeps the gift.
+2. The pass is left in the **mail** of the friend's save key ([saves](saves.md)),
+   which needs neither their lock nor their server; they have it at once if
+   they're here, and on each join. If their save shows they've bought the pass
+   meanwhile, the gift goes back to the buyer.
+3. The parcel is dropped. If step 2 fails, or the server dies before step 3, it
+   is delivered again (less and less often while the buyer is here, and when they next
+   join), which changes nothing the second time. While it waits, the same pass
+   for the same friend isn't sold again; both are told when it arrives.
 
 ```lua
 services.Purchases.owns(player, "VaultUnlock")              -- bought, on trial or gifted

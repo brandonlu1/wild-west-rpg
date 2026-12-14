@@ -75,7 +75,7 @@ services.Inventory.roomForRecords(player)                   -- records receive c
 services.Inventory.onChanged(fn)
 -- The Vault's Robux items, called by Services/Economy/Purchases:
 services.Inventory.setVaultUnlocked(player, owned)          -- on join and on purchase
-services.Inventory.canExpandVault(player)                   -- gate the product prompt
+services.Inventory.vaultExpansionsLeft(player)              -- gate the product prompt
 services.Inventory.expandVault(player)                      -- one receipt; "maxed" at five
 ```
 

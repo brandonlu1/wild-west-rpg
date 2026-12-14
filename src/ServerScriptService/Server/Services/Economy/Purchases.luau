@@ -24,8 +24,9 @@
 
 	Gifts: each pass's giftId is a developer product. Its receipt records an
 	unsent gift in the buyer's own save (with the price level they paid at),
-	and sendGift moves it onto the friend (Services/Economy/Gifts decides who):
-	the friend's save is written first and only then is the gift used up.
+	and sendGift moves it to the friend (Services/Economy/Gifts decides who)
+	exactly once (Shared.Economy.GiftDelivery). One that couldn't arrive is
+	tried again every RECHECK_EVERY seconds and each time its buyer joins.
 
 	Products: the game's one ProcessReceipt. A receipt is granted and
 	recorded in the player's save in one step that can't yield
@@ -35,15 +36,21 @@
 	before the write loses the grant and its record together, so Roblox
 	asks again. A receipt for a player who isn't here (or isn't loaded)
 	waits for the server they are in. While a product's prompt is open or
-	its receipt is on the way, it isn't offered again ("busy"), so a second
-	purchase can't land on a Vault already at its most.
+	its receipt is on the way, it isn't offered again ("busy").
+
+	A product with a most (the Vault Expansion) also marks the purchase in the
+	save before the prompt shows (Receipts.reserve), and counts marks against
+	what's left, so a crash or a server hop can't sell one that won't fit. A
+	mark goes with its receipt, when the prompt closes unbought, or after
+	RECEIPT_GRACE of a later visit with no receipt (Roblox sends an unsettled
+	receipt again when its buyer joins).
 
 	Prompts: Purchases.prompt checks the item may be offered (created, not
 	paid for already, the owning system can take it, not busy) and shows Roblox's
 	prompt. The Store tab's Store.BuyPass { pass } intent uses it; product
 	buttons on later screens call it from their own intents.
 	Errors: "unknown", "not offered", "not loaded", "owned", "busy",
-	"vault locked", "maxed", "prompt failed"
+	"vault locked", "maxed", "couldn't save, try again", "prompt failed"
 
 	Prices: every created pass and product's Robux price is read from Roblox
 	(GetProductInfoAsync) in the background at start and every PRICE_REFRESH
@@ -53,7 +60,8 @@
 	For other services:
 	  Purchases.owns(player, passKey)        -> boolean   bought, on trial or gifted
 	  Purchases.prompt(player, kind, key)    -> ok, error?   kind "pass" or "product".
-	                                            Yields for a pass that reads as owned
+	                                            Yields for a pass that reads as owned,
+	                                            and for a product with a most
 	  Purchases.price(kind, key)             -> Robux?   nil until Roblox has answered
 	  Purchases.paid(player, passKey)        -> boolean?   paid for or gifted (not a
 	                                            trial); nil if Roblox can't say. A yes is
@@ -62,7 +70,11 @@
 	  Purchases.giftCredit(player, passKey)  -> unsent gifts, price level paid at
 	  Purchases.sendGift(buyer, friend, passKey) -> ok, error?   "not loaded",
 	                                            "no gift", "they already have it",
-	                                            "busy", "couldn't save, try again". Yields
+	                                            "busy", "couldn't save, try again",
+	                                            "it's on its way to them". Yields
+	  Purchases.giftPending(buyer, friendId, passKey) -> is one on its way to them
+	  Purchases.onGiftDelivered(fn(buyer, friendId, passKey))  one that was on its
+	                                            way has arrived
 	  Purchases.onGiftWaiting(fn(buyer, passKey))  a gift was just bought, or was
 	                                            unsent when its buyer joined
 
@@ -72,11 +84,13 @@
 ]]
 
 local MarketplaceService = game:GetService("MarketplaceService")
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local PlayerStore = require(script.Parent.Parent.Parent.Cloud.PlayerStore)
 local EaglesTable = require(ReplicatedStorage.Shared.Tables.Eagles)
+local GiftDelivery = require(ReplicatedStorage.Shared.Economy.GiftDelivery)
 local Gifting = require(ReplicatedStorage.Shared.Economy.Gifting)
 local Receipts = require(ReplicatedStorage.Shared.Economy.Receipts)
 local PurchasesTable = require(ReplicatedStorage.Shared.Tables.Purchases)
@@ -88,15 +102,27 @@ Purchases.Needs = { "Saves", "UiBridge", "Inventory", "Skills", "Eagles", "XpBoo
 local SECTION = "purchases"
 local RECHECK_EVERY = 30 -- seconds between pass checks after one fails
 local RECHECK_TRIES = 10
+local DELIVER_WAIT_MOST = 300 -- seconds: a gift that keeps failing is retried less often, up to this
 -- Seconds a receipt waits for the player's purchases to load: longer than a
 -- load can take waiting out another server's lock on the save.
 local LOAD_WAIT = PlayerStore.LOCK_SECONDS + 30
 local LOAD_POLL = 0.25
 local BUSY_FOR = 120 -- seconds an open prompt or a receipt on its way keeps a product off offer
 local PRICE_REFRESH = 600 -- seconds between reads of every Robux price
+local RECEIPT_GRACE = 300 -- seconds into a visit after which a mark with no receipt was never paid
+
+local ON_ITS_WAY = "it's on its way to them"
+-- A delivery result not listed here is its own error text.
+local GIFT_ERRORS: { [string]: string } = {
+	waiting = ON_ITS_WAY,
+	["on its way"] = ON_ITS_WAY,
+	taken = "they already have it",
+	unsaved = "couldn't save, try again",
+}
 
 type Product = {
 	canOffer: ((Player) -> (boolean, string?))?,
+	room: ((Player) -> number)?, -- for a product with a most: how many more would fit
 	-- Before a receipt not yet recorded is granted; may yield. Not ready: Roblox asks again.
 	prepare: ((Player) -> (boolean, any))?,
 	-- ok, error, retry; must not yield
@@ -107,6 +133,8 @@ type Session = {
 	owned: { [string]: boolean }, -- Roblox's answer (a free trial is true)
 	checked: { [string]: boolean }, -- passes Roblox answered for this session
 	busy: { [string]: number }, -- product -> os.clock() it stays off offer until
+	marks: { [string]: Receipts.Mark }, -- product -> this visit's mark for its open prompt
+	delivering: boolean?, -- their gifts on the way are being tried again
 	priceLevel: number?, -- the last Roblox answered
 }
 
@@ -117,13 +145,13 @@ local passById: { [number]: string } = {}
 local productById: { [number]: string } = {}
 local prices: { [string]: number } = {} -- "<kind>:<key>" -> Robux, from Roblox
 local giftListeners: { (Player, string) -> () } = {}
-local sending: { [Player]: string } = {} -- buyer -> the pass whose friend's save is being written
+local deliveredListeners: { (Player, number, string) -> () } = {}
 
 -- The player's session, made on first need: the save can load before PlayerAdded reaches us.
 local function sessionOf(player: Player): Session
 	local session = sessions[player]
 	if session == nil then
-		session = { owned = {}, checked = {}, busy = {} }
+		session = { owned = {}, checked = {}, busy = {}, marks = {} }
 		sessions[player] = session
 	end
 	return session
@@ -143,6 +171,12 @@ end
 -- so it is both the fallback when Roblox can't answer and the proof for what's kept for good.
 local function paidFor(book: Receipts.Book, pass: string): boolean
 	return book.gifted[pass] == true or book.passes[pass] == true
+end
+
+local function tellGiftWaiting(buyer: Player, pass: string)
+	for _, fn in giftListeners do
+		task.spawn(fn, buyer, pass)
+	end
 end
 
 -- What each pass does while owned.
@@ -181,10 +215,13 @@ local PRODUCTS: { [string]: Product } = {
 			if not Purchases.owns(player, "VaultUnlock") then
 				return false, "vault locked"
 			end
-			if not services.Inventory.canExpandVault(player) then
+			if services.Inventory.vaultExpansionsLeft(player) <= 0 then
 				return false, "maxed"
 			end
 			return true, nil
+		end,
+		room = function(player)
+			return services.Inventory.vaultExpansionsLeft(player)
 		end,
 		grant = function(player)
 			return retryUnloaded(services.Inventory.expandVault(player))
@@ -226,9 +263,7 @@ for pass, entry in PurchasesTable.passes do
 			return true, nil, false
 		end,
 		landed = function(player)
-			for _, fn in giftListeners do
-				task.spawn(fn, player, pass)
-			end
+			tellGiftWaiting(player, pass)
 		end,
 	}
 end
@@ -261,17 +296,6 @@ local function indexTable()
 	end
 	index(PurchasesTable.passes, PASS_EFFECTS, passById, "pass")
 	index(SOLD, PRODUCTS, productById, "product")
-end
-
--- The gift on its way is used up: once the friend's save is written, or else in the
--- buyer's last save if they leave first, so leaving mid-send can't keep it.
-local function useUpGift(buyer: Player, save: any)
-	local pass = sending[buyer]
-	if pass then
-		sending[buyer] = nil
-		Receipts.takeCredit(save[SECTION], pass)
-		services.Saves.dirty(buyer)
-	end
 end
 
 -- Puts a pass's effect in step with everything that can make it owned.
@@ -343,6 +367,90 @@ local function checkPasses(player: Player, try: number)
 	end
 end
 
+local giftPorts: GiftDelivery.Ports = {
+	book = bookOf,
+	canWrite = function(player)
+		return services.Saves.canWrite(player)
+	end,
+	saveNow = function(player)
+		return services.Saves.saveNow(player)
+	end,
+	dirty = function(player)
+		services.Saves.dirty(player)
+	end,
+	post = function(to, pass, giftId)
+		-- They may have bought it themselves since the gift was first tried.
+		return services.Saves.post(to, pass, giftId, function(save)
+			local book = type(save) == "table" and save[SECTION]
+			return type(book) == "table" and paidFor(Receipts.repair(book), pass)
+		end)
+	end,
+}
+
+local function receiveGift(player: Player, book: Receipts.Book, pass: string)
+	book.gifted[pass] = true
+	services.Saves.dirty(player)
+end
+
+-- A gift just left on a friend's key: if they're here they have it at once.
+local function landGift(to: number, pass: string)
+	local friend = Players:GetPlayerByUserId(to)
+	local book = friend and bookOf(friend)
+	if friend and book then
+		receiveGift(friend, book, pass)
+		apply(friend, pass)
+	end
+end
+
+-- Delivers the buyer's parcels, again and less often while any can't arrive.
+local function deliverWaiting(buyer: Player)
+	local session = sessions[buyer]
+	if session == nil or session.delivering then
+		return
+	end
+	session.delivering = true
+	local pause = RECHECK_EVERY
+	while sessions[buyer] == session do
+		for _, parcel in GiftDelivery.resume(giftPorts, buyer) do
+			if parcel.result == "sent" then
+				landGift(parcel.to, parcel.pass)
+				for _, fn in deliveredListeners do
+					task.spawn(fn, buyer, parcel.to, parcel.pass)
+				end
+			elseif parcel.result == "taken" then
+				tellGiftWaiting(buyer, parcel.pass)
+			end
+		end
+		local book = bookOf(buyer)
+		if book == nil or next(book.outbox) == nil then
+			break
+		end
+		task.wait(pause)
+		pause = math.min(pause * 2, DELIVER_WAIT_MOST)
+	end
+	session.delivering = nil
+end
+
+-- Marks from an earlier visit that no receipt settles in this one were never paid.
+local function dropUnpaidMarks(player: Player, book: Receipts.Book)
+	if next(book.awaited) == nil then
+		return
+	end
+	local stale, session = Receipts.awaiting(book), sessions[player]
+	task.delay(RECEIPT_GRACE, function()
+		local current = bookOf(player)
+		if current == nil or sessions[player] ~= session then
+			return -- left: their next visit starts the wait again
+		end
+		for product, marks in stale do
+			for _, mark in marks do
+				Receipts.unreserve(current, product, mark)
+			end
+		end
+		services.Saves.dirty(player)
+	end)
+end
+
 local function onLoaded(player: Player, save: any)
 	local book, fixes = Receipts.repair(save[SECTION])
 	save[SECTION] = book
@@ -355,6 +463,12 @@ local function onLoaded(player: Player, save: any)
 	end
 	loaded[player] = true
 	local session = sessionOf(player)
+	for pass in services.Saves.mail(player) do
+		if PurchasesTable.passes[pass] and not book.gifted[pass] then
+			receiveGift(player, book, pass)
+		end
+	end
+	dropUnpaidMarks(player, book)
 	for pass, entry in PurchasesTable.passes do
 		if session.checked[pass] then
 			keepAnswer(player, pass) -- answered (or bought) before the save was in
@@ -367,10 +481,11 @@ local function onLoaded(player: Player, save: any)
 	end
 	for pass in book.credits do
 		if PurchasesTable.passes[pass] then
-			for _, fn in giftListeners do
-				task.spawn(fn, player, pass)
-			end
+			tellGiftWaiting(player, pass)
 		end
+	end
+	if next(book.outbox) ~= nil then
+		task.spawn(deliverWaiting, player)
 	end
 	task.spawn(checkPasses, player, 1)
 end
@@ -408,16 +523,20 @@ local function processReceipt(info: any): Enum.ProductPurchaseDecision
 			return Enum.ProductPurchaseDecision.NotProcessedYet -- left meanwhile, or Roblox can't say yet
 		end
 	end
+	local session = sessions[player]
+	local open = if session and product then session.marks[product] else nil
 	local outcome, why = Receipts.process(book, purchaseId, product, os.time(), function(key)
 		return PRODUCTS[key].grant(player, prepared)
-	end)
+	end, open)
 	if outcome == "retry" then
 		warn(`[Purchases] receipt {purchaseId} for {player.UserId} waits: {why} (product id {info.ProductId})`)
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	local session = sessions[player]
 	if product and session then
 		session.busy[product] = nil
+		if outcome ~= "duplicate" then
+			session.marks[product] = nil
+		end
 	end
 	if outcome == "refused" or outcome == "failed" then
 		warn(`[Purchases] PAID BUT NOT GRANTED: receipt {purchaseId}, {product} for {player.UserId} ({outcome}: {why})`)
@@ -527,43 +646,72 @@ function Purchases.giftCredit(player: Player, pass: string): (number, number?)
 	return Receipts.credit(book, pass)
 end
 
--- The friend's save is written before the buyer's gift is used up, so a failed write
--- costs nobody; one gift is on its way per buyer, so it can't be sent twice.
 function Purchases.sendGift(buyer: Player, friend: Player, pass: string): (boolean, string?)
-	local mine, theirs = bookOf(buyer), bookOf(friend)
-	if mine == nil or theirs == nil or not (services.Saves.canWrite(buyer) and services.Saves.canWrite(friend)) then
-		return false, "not loaded"
+	local theirs = bookOf(friend)
+	if theirs == nil then
+		return false, GIFT_ERRORS["not loaded"]
 	end
 	if theirs.gifted[pass] then
-		return false, "they already have it"
+		return false, GIFT_ERRORS.taken
 	end
-	if sending[buyer] then
-		return false, "busy"
+	local result = GiftDelivery.send(giftPorts, buyer, HttpService:GenerateGUID(false), pass, friend.UserId)
+	if result == "sent" then
+		landGift(friend.UserId, pass)
+		return true, nil
 	end
-	if Receipts.credit(mine, pass) == 0 then
-		return false, "no gift"
+	if result == "waiting" then
+		task.delay(RECHECK_EVERY, deliverWaiting, buyer) -- the write just failed: not at once
 	end
-	sending[buyer] = pass
-	theirs.gifted[pass] = true
-	services.Saves.dirty(friend)
-	if not services.Saves.saveNow(friend) and sending[buyer] == pass then
-		sending[buyer] = nil
-		theirs.gifted[pass] = nil
-		return false, "couldn't save, try again"
-	end
-	local save = services.Saves.get(buyer)
-	if save then
-		useUpGift(buyer, save)
-		task.spawn(services.Saves.saveNow, buyer)
-	end
-	if sessions[friend] then
-		apply(friend, pass)
-	end
-	return true, nil
+	return false, GIFT_ERRORS[result] or result
+end
+
+Purchases.ON_ITS_WAY = ON_ITS_WAY
+
+function Purchases.giftPending(buyer: Player, friendId: number, pass: string): boolean
+	local book = bookOf(buyer)
+	return book ~= nil and Receipts.giftPending(book, friendId, pass)
+end
+
+function Purchases.onGiftDelivered(fn: (Player, number, string) -> ())
+	table.insert(deliveredListeners, fn)
 end
 
 function Purchases.onGiftWaiting(fn: (Player, string) -> ())
 	table.insert(giftListeners, fn)
+end
+
+-- A prompt that took no money: the product is on offer again.
+local function closeUnbought(player: Player, product: string)
+	local session = sessions[player]
+	if session == nil then
+		return
+	end
+	session.busy[product] = nil
+	local mark, book = session.marks[product], bookOf(player)
+	if mark and book then
+		session.marks[product] = nil
+		Receipts.unreserve(book, product, mark)
+		services.Saves.dirty(player)
+	end
+end
+
+-- Marks a capped product in the written save before its prompt shows. Yields.
+local function reserveMark(player: Player, session: Session, product: string, room: number): (boolean, string?)
+	local book = bookOf(player)
+	if book == nil then
+		return false, "not loaded"
+	end
+	local mark, err = Receipts.reserve(book, product, room, os.time(), function()
+		services.Saves.dirty(player)
+		return services.Saves.saveNow(player)
+	end)
+	if mark == nil then
+		return false, err
+	elseif sessions[player] ~= session then
+		return false, "not loaded" -- left while saving
+	end
+	session.marks[product] = mark
+	return true, nil
 end
 
 function Purchases.prompt(player: Player, kind: string, key: any): (boolean, string?)
@@ -602,10 +750,18 @@ function Purchases.prompt(player: Player, kind: string, key: any): (boolean, str
 			end
 		end
 		session.busy[key] = os.clock() + BUSY_FOR
+		local room = PRODUCTS[key].room
+		if room then
+			local marked, err = reserveMark(player, session, key, room(player))
+			if not marked then
+				session.busy[key] = nil
+				return false, err
+			end
+		end
 	end
 	local shown, err = pcall(prompt.show, MarketplaceService, player, entry.id)
 	if not shown then
-		session.busy[key] = nil
+		closeUnbought(player, key)
 		warn(`[Purchases] the {key} prompt failed: {err}`)
 		return false, "prompt failed"
 	end
@@ -622,7 +778,6 @@ end
 
 function Purchases.start()
 	services.Saves.onLoaded(onLoaded)
-	services.Saves.onReleasing(useUpGift)
 	MarketplaceService.ProcessReceipt = processReceipt
 	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, bought: boolean)
 		local pass = passById[passId]
@@ -633,8 +788,8 @@ function Purchases.start()
 	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId: number, productId: number, bought: boolean)
 		local player = Players:GetPlayerByUserId(userId)
 		local product = productById[productId]
-		if not bought and player and product and sessions[player] then
-			sessions[player].busy[product] = nil -- closed without buying: on offer again
+		if not bought and player and product then
+			closeUnbought(player, product)
 		end
 	end)
 	services.UiBridge.on("Store.BuyPass", function(player, payload)
@@ -652,7 +807,7 @@ function Purchases.start()
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		sessions[player] = nil
-		loaded[player] = nil -- (sending is cleared by useUpGift, before the last save)
+		loaded[player] = nil
 	end)
 end
 

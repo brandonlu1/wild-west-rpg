@@ -63,7 +63,8 @@
 	  The Vault's Robux items, for Services/Economy/Purchases (ids in Tables.Purchases):
 	  Inventory.setVaultUnlocked(player, owned)  the Vault Unlock pass, on join
 	      (UserOwnsGamePassAsync; fine before the save is in) and on purchase
-	  Inventory.canExpandVault(player)           -> boolean   gate the product's prompt
+	  Inventory.vaultExpansionsLeft(player)      -> number    how many more fit (0 until
+	                                             loaded): gates the product's prompt
 	  Inventory.expandVault(player)              -> ok, error?   one Vault Expansion
 	      receipt; "maxed" past Tables.Storage.VAULT_STEPS_MOST
 	All return nil/false with "not loaded" until the player's save is in.
@@ -580,9 +581,9 @@ function Inventory.setVaultUnlocked(player: Player, owned: boolean)
 	end
 end
 
-function Inventory.canExpandVault(player: Player): boolean
+function Inventory.vaultExpansionsLeft(player: Player): number
 	local state = states[player]
-	return state ~= nil and Model.canExpandVault(state.data)
+	return if state then Model.vaultExpansionsLeft(state.data) else 0
 end
 
 function Inventory.expandVault(player: Player): (boolean, string?)

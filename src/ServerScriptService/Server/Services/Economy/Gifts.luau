@@ -13,7 +13,8 @@
 	and the regional price rule (Economy.Gifting), then sends a gift already
 	bought, or shows the gift product's prompt and sends when its receipt lands.
 	A check Roblox can't answer refuses. A gift that can't be sent stays with
-	its buyer, who is told (and told again each time they join).
+	its buyer, who is told (and told again each time they join). One already
+	committed to a friend whose save couldn't be written arrives later.
 	Errors: Purchases.prompt's and .sendGift's, "unknown", "not offered",
 	"no friends here", "not here", "not friends", "they already have it",
 	"their regional price is higher", "couldn't check, try again", "busy"
@@ -82,6 +83,10 @@ end
 
 -- Why this friend can't be given this pass, or nil. Yields.
 local function refusal(buyer: Player, friend: Player, pass: string): string?
+	-- Already paid for and theirs: offering it again would charge twice.
+	if services.Purchases.giftPending(buyer, friend.UserId, pass) then
+		return services.Purchases.ON_ITS_WAY
+	end
 	local friends = isFriend(buyer, friend)
 	if friends == nil then
 		return CANT_CHECK
@@ -106,12 +111,21 @@ local function refusal(buyer: Player, friend: Player, pass: string): string?
 	return nil
 end
 
+-- Tells both that a gift has arrived; its friend may have gone by then.
+local function announce(buyer: Player, friend: Player?, pass: string)
+	local name = PurchasesTable.passes[pass].name
+	if friend then
+		services.UiBridge.toast(friend, `{buyer.DisplayName} gave you {name}!`, "good")
+		services.UiBridge.toast(buyer, `{name} sent to {friend.DisplayName}`, "good")
+	else
+		services.UiBridge.toast(buyer, `Your {name} gift arrived`, "good")
+	end
+end
+
 local function send(buyer: Player, friend: Player, pass: string): (boolean, string?)
 	local ok, err = services.Purchases.sendGift(buyer, friend, pass)
 	if ok then
-		local name = PurchasesTable.passes[pass].name
-		services.UiBridge.toast(friend, `{buyer.DisplayName} gave you {name}!`, "good")
-		services.UiBridge.toast(buyer, `{name} sent to {friend.DisplayName}`, "good")
+		announce(buyer, friend, pass)
 	end
 	return ok, err
 end
@@ -187,6 +201,10 @@ local function onGiftWaiting(buyer: Player, pass: string)
 				return
 			end
 			warn(`[Gifts] {buyer.UserId}'s {pass} gift waits: {why}`)
+			if why == services.Purchases.ON_ITS_WAY then
+				services.UiBridge.toast(buyer, `{PurchasesTable.passes[pass].name} is on its way to {friend.DisplayName}`, "good")
+				return
+			end
 		end
 	end
 	if services.Purchases.giftCredit(buyer, pass) > 0 then
@@ -208,6 +226,9 @@ function Gifts.start()
 		return true, nil -- closing the list changes nothing
 	end)
 	services.Purchases.onGiftWaiting(onGiftWaiting)
+	services.Purchases.onGiftDelivered(function(buyer, friendId, pass)
+		announce(buyer, Players:GetPlayerByUserId(friendId), pass)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		choices[player] = nil
 		working[player] = nil

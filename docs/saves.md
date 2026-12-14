@@ -2,8 +2,8 @@
 
 `Saves` (service) and `Cloud/PlayerStore` are the diagram's "Saves" and
 "Player saves" boxes. One DataStore key per player (`PlayerSaves_v1`,
-`player_<UserId>`) holds `{ data, lock = { job, at }, saved }`, and every
-read or write is a single `UpdateAsync` (retried with backoff by
+`player_<UserId>`) holds `{ data, lock = { job, at }, saved, mail }`, and
+every read or write is a single `UpdateAsync` (retried with backoff by
 `Cloud/StoreUpdate`, which `Cloud/TradeStore` shares), so the lock check and
 the write can't be split:
 
@@ -25,6 +25,12 @@ A save is `{ version, <section>, ... }`. A service owns a section:
 `Saves.onLoaded(fn)` runs once the save is in. Bump `VERSION` and add
 `MIGRATIONS[n]` when a save's shape changes. Saves from a newer game version
 are refused, never downgraded.
+
+**Mail** is the one thing a server writes to a key it doesn't hold:
+`Saves.post(userId, name, value)` adds it without touching the save or the
+lock, and the player's next load has it in `Saves.mail(player)`. A name keeps
+its first value, so posting twice is harmless. Gifted passes use it
+([robux](robux.md)).
 
 In Studio without "Enable Studio Access to API Services", Saves runs
 **offline**: everyone starts fresh, nothing is written, one warning in Output.

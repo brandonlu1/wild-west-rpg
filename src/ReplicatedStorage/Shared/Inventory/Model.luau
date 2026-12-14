@@ -659,8 +659,12 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		return true, nil
 	end
 
+	function M.vaultExpansionsLeft(data: Data): number
+		return math.max(limits.VAULT_STEPS_MOST - data.vaultExpansions, 0)
+	end
+
 	function M.canExpandVault(data: Data): boolean
-		return data.vaultExpansions < limits.VAULT_STEPS_MOST
+		return M.vaultExpansionsLeft(data) > 0
 	end
 
 	-- One Vault Expansion bought.
