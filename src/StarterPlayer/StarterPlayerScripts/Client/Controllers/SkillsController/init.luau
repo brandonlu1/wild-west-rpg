@@ -1,10 +1,12 @@
 --!strict
 --[[
 	SkillsController (client)
-	The Skills tab's page in the menu shell (K): the skill trees as columns
-	you climb (Column), the points, the picked skill's card and the worn slots
-	(Side). PC shows the four columns side by side; phones show one, picked
-	from a rail down the left (Rail), each lying on its side.
+	The Skills tab's page in the menu shell (K). Each skill tree is a list
+	read top-down (Column): every stat is a row saying what it gives now and
+	at its next rank, with a + that spends a point on it; skills sit under
+	the stat that opens them, with Learn and Wear. The points and the worn
+	skills are along the top (Summary). PC shows the columns side by side;
+	phones show one, picked from a rail down the left (Rail).
 
 	Architecture: UI (client side).
 	Flow: ScreenController (the tab and its data) -> SkillsController -> UiIntents
@@ -24,7 +26,7 @@ local Column = require(script.Column)
 local Layouts = require(script.Layout)
 local Rail = require(script.Rail)
 local Respec = require(script.Respec)
-local Side = require(script.Side)
+local Summary = require(script.Summary)
 local TabData = require(script.TabData)
 
 local SkillsController = {}
@@ -38,7 +40,7 @@ local WORDS = {
 	["needs a skill"] = "Learn the skill it needs first.",
 	["top rank"] = "That's already at its top rank.",
 	["older ranks need a respec"] = "It's been over a minute: only a reset takes it back now.",
-	["needed by another"] = "A skill above needs this rank. Take that back first.",
+	["needed by another"] = "A skill below needs this rank. Take that back first.",
 	["no rank"] = "Nothing to take back.",
 	["slot closed"] = "That slot isn't open yet.",
 	["not learned"] = "Learn it first.",
@@ -62,17 +64,6 @@ local function spentIn(state: TabData.State, treeId: string): number
 	return sum
 end
 
--- The node a column opens on: the first that can take a rank now, else its first.
-local function firstIn(state: TabData.State, treeId: string): string?
-	local order = SkillTrees.trees[treeId :: SkillTrees.TreeId].order
-	for _, id in order do
-		if state.loaded and state.problems[id] == nil and (state.ranks[id] or 0) < SkillTrees.nodes[id].maxRank then
-			return id
-		end
-	end
-	return order[1]
-end
-
 local function wornSlot(state: TabData.State, id: string): number?
 	for _, slot in state.slots do
 		if slot.open and slot.skill == id then
@@ -91,32 +82,56 @@ local function freeSlot(state: TabData.State): number?
 	return nil
 end
 
+-- Each column's box: columns with nothing to learn yet are narrow, the rest share what is left.
+local function columnBoxes(layout: Layouts.Layout): { [string]: Layouts.Box }
+	local area = layout.columns
+	local boxes = {}
+	if layout.phone then
+		for _, treeId in SkillTrees.TAB_TREES do
+			boxes[treeId] = area
+		end
+		return boxes
+	end
+	local empty = 0
+	for _, treeId in SkillTrees.TAB_TREES do
+		if #SkillTrees.trees[treeId :: SkillTrees.TreeId].order == 0 then
+			empty += 1
+		end
+	end
+	local count = #SkillTrees.TAB_TREES
+	local full = (area.w - (count - 1) * layout.columnGap - empty * layout.later) / (count - empty)
+	local x = area.x
+	for _, treeId in SkillTrees.TAB_TREES do
+		local w = if #SkillTrees.trees[treeId :: SkillTrees.TreeId].order == 0 then layout.later else full
+		boxes[treeId] = { x = x, y = area.y, w = w, h = area.h }
+		x += w + layout.columnGap
+	end
+	return boxes
+end
+
 local function build()
 	local layout = Layouts[Ui.HudLayout.current().name]
 	assert(layout, "SkillsController: no layout for this screen")
 
 	local state = TabData.empty()
-	local picked: string? = nil
 	local shownTree = SkillTrees.TAB_TREES[1]
 	local undoTimer = 0 -- which redraw timer is live
 
 	local page: Frame
 	local columns: { [string]: Column.Column } = {}
-	local side: Side.Side
-	local respec: Respec.Respec
+	local summary: Summary.Summary
+	local railRespec: Respec.Respec? = nil
 	local rail: Rail.Rail? = nil
 
 	local function render()
 		local now = os.clock()
 		for treeId, column in columns do
-			column.render(state, picked)
+			column.render(state, now)
 			if layout.phone then
 				column.root.Visible = treeId == shownTree
 			end
 		end
-		side.render(state, picked, now)
-		local respecTree = if picked then SkillTrees.nodes[picked].tree else shownTree
-		respec.render(respecTree, if state.loaded then spentIn(state, respecTree) else 0, state.respec)
+		summary.render(state)
 		if rail then
 			local spent = {}
 			for _, treeId in SkillTrees.TAB_TREES do
@@ -124,8 +139,11 @@ local function build()
 			end
 			rail.render(shownTree, spent)
 		end
+		if railRespec then
+			railRespec.render(shownTree, if state.loaded then spentIn(state, shownTree) else 0, state.respec)
+		end
 
-		-- the Undo button goes when its minute is up
+		-- the - (undo) buttons go when their minute is up
 		undoTimer += 1
 		local mine = undoTimer
 		local soonest = math.huge
@@ -141,12 +159,6 @@ local function build()
 				end
 			end)
 		end
-	end
-
-	local function pick(id: string)
-		picked = id
-		shownTree = SkillTrees.nodes[id].tree
-		render()
 	end
 
 	local function ask(intent: string, payload: { [string]: any }, after: (() -> ())?)
@@ -174,6 +186,25 @@ local function build()
 		ask("Skills.Assign", { skill = id, slot = free })
 	end
 
+	local actions: Column.Actions = {
+		learn = function(id, button)
+			local wasNew = (state.ranks[id] or 0) == 0
+			ask("Skills.AddRank", { skill = id }, function()
+				button.plate.ring(Ui.Glass.C.gold)
+				if wasNew and SkillTrees.nodes[id].kind ~= "stat" and freeSlot(state) then
+					wear(id)
+				end
+			end)
+		end,
+		undo = function(id)
+			ask("Skills.RemoveRank", { skill = id })
+		end,
+		wear = wear,
+		reset = function(treeId)
+			ask("Skills.Respec", { tree = treeId })
+		end,
+	}
+
 	page = controllers.ScreenController.claimPage("Skills", {
 		show = function(data: any, isSample: boolean)
 			-- the sample is Studio's stand-in; a live player sees nothing learned until the server answers
@@ -186,9 +217,6 @@ local function build()
 				end
 				state = read
 			end
-			if picked == nil then
-				picked = firstIn(state, shownTree)
-			end
 			page.Visible = true
 			render()
 		end,
@@ -198,49 +226,20 @@ local function build()
 		end,
 	})
 
-	local trees = layout.trees
-	local columnWidth = (trees.box.w - (trees.columns - 1) * trees.gap) / trees.columns
-	for i, treeId in SkillTrees.TAB_TREES do
-		local slot = if layout.phone then 0 else i - 1
-		local box = { x = trees.box.x + slot * (columnWidth + trees.gap), y = trees.box.y, w = columnWidth, h = trees.box.h }
-		columns[treeId] = Column.new(page, treeId, trees, box, pick)
+	for treeId, box in columnBoxes(layout) do
+		columns[treeId] = Column.new(page, treeId, layout, box, actions)
 	end
+	summary = Summary.new(page, layout.strip)
 
-	side = Side.new(page, layout, {
-		learn = function(id)
-			local wasNew = (state.ranks[id] or 0) == 0
-			ask("Skills.AddRank", { skill = id }, function()
-				if wasNew and SkillTrees.nodes[id].kind ~= "stat" and freeSlot(state) then
-					wear(id)
-				end
-			end)
-		end,
-		undo = function(id)
-			ask("Skills.RemoveRank", { skill = id })
-		end,
-		wear = wear,
-		takeOff = function(slot)
-			ask("Skills.ClearSlot", { slot = slot })
-		end,
-		pick = pick,
-	})
-
-	local reset = function(treeId: string)
-		ask("Skills.Respec", { tree = treeId })
-	end
 	local railSpec = layout.rail
 	if railSpec then
 		rail = Rail.new(page, railSpec, function(treeId)
 			shownTree = treeId
-			picked = firstIn(state, treeId)
 			render()
 		end)
 		local tabsHeight = #SkillTrees.TAB_TREES * (railSpec.tab + railSpec.gap)
-		respec = Respec.new(page, { x = railSpec.box.x, y = railSpec.box.y + tabsHeight, w = railSpec.box.w, h = railSpec.respec }, true, reset)
-	else
-		local box = layout.side.respec
-		assert(box, "SkillsController: the PC layout needs a respec box")
-		respec = Respec.new(page, { x = layout.side.box.x + box.x, y = layout.side.box.y + box.y, w = box.w, h = box.h }, false, reset)
+		local at = { x = railSpec.box.x, y = railSpec.box.y + tabsHeight, w = railSpec.box.w, h = railSpec.respec }
+		railRespec = Respec.new(page, at, "rail", actions.reset)
 	end
 end
 

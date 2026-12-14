@@ -47,7 +47,7 @@ function Rail.new(parent: Instance, rail: { box: { x: number, y: number, w: numb
 			tab.plate.setLook(if treeId == shown then "selected" else "idle")
 			local empty = #SkillTrees.trees[treeId :: SkillTrees.TreeId].order == 0
 			local spent = spentByTree[treeId] or 0
-			tab.spent.set(if empty then "later" else `{spent} {if spent == 1 then "pt" else "pts"}`)
+			tab.spent.set(if empty then "later" else `{spent} spent`)
 		end
 	end
 
