@@ -415,9 +415,8 @@ function Inventory.giveBack(player: Player, records: { Model.Loose }, why: strin
 	if state == nil then
 		return false, "not loaded"
 	end
-	Model.giveBack(state.data, records, newId)
-	for _, record in records do
-		log(record.id :: string, record.key, record.count, "void:" .. why, userTag(player), why)
+	for _, landed in Model.giveBack(state.data, records, newId) do
+		log(landed.id :: string, landed.key, landed.count, "void:" .. why, userTag(player), why)
 	end
 	changed(player, false)
 	return true, nil

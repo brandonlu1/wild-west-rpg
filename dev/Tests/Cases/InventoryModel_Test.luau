@@ -905,7 +905,11 @@ return function(t)
 		local ok, _, taken = model.takeKey(data, "Ore", 6)
 		expect.truthy(ok)
 		model.drain(data, newId) -- as the server does after a take: tops the stack back to 10
-		model.giveBack(data, taken, newId)
+		local landed = model.giveBack(data, taken, newId)
+		-- The stack is full again, so the copies land under a new serial: the one reported.
+		expect.equal(#landed, 1)
+		expect.equal(landed[1].id, data.overflow[#data.overflow].id)
+		expect.equal(landed[1].count, 6)
 		expect.equal(model.countOf(data, "Ore"), 10)
 		local waiting = 0
 		for _, loose in data.overflow do

@@ -492,8 +492,10 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 	-- Returns what was just taken out of this bag (a sale or hand-in that
 	-- couldn't finish) with the age and source it had, so a bought copy stays
 	-- bought. Back to its own stack or serial where it can. Never refused, as
-	-- M.receive: these were the player's a moment ago.
-	function M.giveBack(data: Data, taken: { Loose }, newId: () -> string)
+	-- M.receive: these were the player's a moment ago. Returns where the
+	-- copies went, one entry a serial, for the trade log.
+	function M.giveBack(data: Data, taken: { Loose }, newId: () -> string): { Loose }
+		local landed: { Loose } = {}
 		for _, loose in taken do
 			local id = loose.id :: string
 			local left = loose.count
@@ -504,6 +506,9 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 				local add = math.clamp(if def then stackOf(def) - record.count else left, 0, left)
 				record.count += add
 				left -= add
+				if add > 0 then
+					table.insert(landed, { id = id, key = loose.key, count = add, got = record.got, from = loose.from })
+				end
 			end
 			if left <= 0 then
 				continue
@@ -517,7 +522,9 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 			else
 				table.insert(data.overflow, { id = id, key = loose.key, count = left, got = loose.got, from = loose.from })
 			end
+			table.insert(landed, { id = id, key = loose.key, count = left, got = loose.got, from = loose.from })
 		end
+		return landed
 	end
 
 	-- Copies of `key` on the player, in the bag or worn: what a tool's use may
