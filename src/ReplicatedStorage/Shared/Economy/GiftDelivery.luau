@@ -89,7 +89,8 @@ end
 function GiftDelivery.resume(ports: Ports, buyer: any): { { pass: string, to: number, result: Result } }
 	local book = ports.book(buyer)
 	local done = {}
-	if book == nil or delivering[buyer] then
+	-- A leaving buyer's parcel may not be in their last save: their next join delivers it.
+	if book == nil or delivering[buyer] or not ports.canWrite(buyer) then
 		return done
 	end
 	delivering[buyer] = true

@@ -54,7 +54,8 @@ return function(t)
 	local function join(store, userId)
 		local data = store:load(PlayerStore.keyFor(userId))
 		local book = Receipts.repair(data and data.purchases)
-		return { id = userId, store = store, live = { purchases = book }, gone = false }
+		-- closing: the server is shutting down, the save is readable but no longer written
+		return { id = userId, store = store, live = { purchases = book }, gone = false, closing = false }
 	end
 
 	local function save(player, release)
@@ -74,11 +75,11 @@ return function(t)
 				return if player.gone then nil else player.live.purchases
 			end,
 			canWrite = function(player)
-				return not player.gone
+				return not (player.gone or player.closing)
 			end,
 			saveNow = function(player)
 				local how = atYield("save", player)
-				if player.gone or how == "fail" then
+				if player.gone or player.closing or how == "fail" then
 					return false
 				end
 				return save(player) and how == "ok"
@@ -146,6 +147,10 @@ return function(t)
 			elseif event == "leave" and not buyer.gone then
 				save(buyer, true)
 				buyer.gone = true
+			elseif event == "leave, never saved" then
+				buyer.gone = true -- their last save fails
+			elseif event == "shutdown, never saved" then
+				buyer.closing = true
 			elseif event == "crash" then
 				crashed = true
 				error(CRASH)
@@ -163,10 +168,13 @@ return function(t)
 		if not ran and result ~= CRASH then
 			error(result, 0)
 		end
+		local sendSteps = step
 		if not crashed then
 			pcall(happen, after)
+			-- The service tries waiting parcels again while the server lives.
+			pcall(GiftDelivery.resume, ports, buyer)
 		end
-		return cloud, step, if ran then result else "crashed"
+		return cloud, sendSteps, if ran then result else "crashed"
 	end
 
 	t.test("a clean send puts the pass on the friend's key and uses the gift up", function()
@@ -237,9 +245,9 @@ return function(t)
 	end)
 
 	t.test("no crash, leave, failed save or failed write sends a gift twice or loses it", function()
-		local EVENTS = { "none", "autosave", "leave", "crash" }
+		local EVENTS = { "none", "autosave", "leave", "leave, never saved", "shutdown, never saved", "crash" }
 		local OUTCOMES = { "ok", "fail", "landed" }
-		local AFTER = { "none", "crash", "leave", "autosave, crash" }
+		local AFTER = { "none", "crash", "leave", "leave, never saved", "shutdown, never saved", "autosave, crash" }
 		local runs, delivered, kept, deepest = 0, 0, 0, 0
 		local function explore(events, outcomes)
 			local steps = select(2, run(events, outcomes, "none"))
