@@ -29,6 +29,7 @@ local Workspace = game:GetService("Workspace")
 
 local DeadeyeArtTable = require(ReplicatedStorage.Shared.Tables.DeadeyeArtTable)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local PromptKeys = require(ReplicatedStorage.Shared.Tables.PromptKeys)
 local Tester = require(ReplicatedStorage.Shared.Util.Tester)
 
 local WeaponStand = {}
@@ -131,8 +132,7 @@ local function prompt(slot, base: CFrame, parent: Instance)
 	local p = Instance.new("ProximityPrompt")
 	p.ActionText = "Take"
 	p.ObjectText = slot.label:sub(1, 1) .. slot.label:sub(2):lower()
-	p.KeyboardKeyCode = Enum.KeyCode.G -- E is the roll
-	p.GamepadKeyCode = Enum.KeyCode.DPadRight
+	PromptKeys.apply(p)
 	p.HoldDuration = 0
 	p.MaxActivationDistance = 9
 	p.RequiresLineOfSight = false
