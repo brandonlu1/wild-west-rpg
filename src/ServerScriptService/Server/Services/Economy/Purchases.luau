@@ -102,6 +102,7 @@ Purchases.Needs = { "Saves", "UiBridge", "Inventory", "Skills", "Eagles", "XpBoo
 local SECTION = "purchases"
 local RECHECK_EVERY = 30 -- seconds between pass checks after one fails
 local RECHECK_TRIES = 10
+local DELIVER_WAIT_MOST = 300 -- seconds: a gift that keeps failing is retried less often, up to this
 -- Seconds a receipt waits for the player's purchases to load: longer than a
 -- load can take waiting out another server's lock on the save.
 local LOAD_WAIT = PlayerStore.LOCK_SECONDS + 30
@@ -110,14 +111,13 @@ local BUSY_FOR = 120 -- seconds an open prompt or a receipt on its way keeps a p
 local PRICE_REFRESH = 600 -- seconds between reads of every Robux price
 local RECEIPT_GRACE = 300 -- seconds into a visit after which a mark with no receipt was never paid
 
+local ON_ITS_WAY = "it's on its way to them"
+-- A delivery result not listed here is its own error text.
 local GIFT_ERRORS: { [string]: string } = {
-	waiting = "it's on its way to them",
-	["on its way"] = "it's on its way to them",
+	waiting = ON_ITS_WAY,
+	["on its way"] = ON_ITS_WAY,
 	taken = "they already have it",
 	unsaved = "couldn't save, try again",
-	["no gift"] = "no gift",
-	busy = "busy",
-	["not loaded"] = "not loaded",
 }
 
 type Product = {
@@ -134,6 +134,7 @@ type Session = {
 	checked: { [string]: boolean }, -- passes Roblox answered for this session
 	busy: { [string]: number }, -- product -> os.clock() it stays off offer until
 	marks: { [string]: Receipts.Mark }, -- product -> this visit's mark for its open prompt
+	delivering: boolean?, -- their gifts on the way are being tried again
 	priceLevel: number?, -- the last Roblox answered
 }
 
@@ -145,7 +146,6 @@ local productById: { [number]: string } = {}
 local prices: { [string]: number } = {} -- "<kind>:<key>" -> Robux, from Roblox
 local giftListeners: { (Player, string) -> () } = {}
 local deliveredListeners: { (Player, number, string) -> () } = {}
-local retrying: { [Player]: boolean } = {} -- their gifts on the way are being tried again
 
 -- The player's session, made on first need: the save can load before PlayerAdded reaches us.
 local function sessionOf(player: Player): Session
@@ -402,14 +402,15 @@ local function landGift(to: number, pass: string)
 	end
 end
 
--- Delivers the buyer's parcels, again every RECHECK_EVERY while any can't arrive.
+-- Delivers the buyer's parcels, again and less often while any can't arrive.
 local function deliverWaiting(buyer: Player)
-	if retrying[buyer] then
+	local session = sessions[buyer]
+	if session == nil or session.delivering then
 		return
 	end
-	retrying[buyer] = true
-	local session = sessions[buyer]
-	while session and sessions[buyer] == session do
+	session.delivering = true
+	local pause = RECHECK_EVERY
+	while sessions[buyer] == session do
 		for _, parcel in GiftDelivery.resume(giftPorts, buyer) do
 			if parcel.result == "sent" then
 				landGift(parcel.to, parcel.pass)
@@ -424,9 +425,10 @@ local function deliverWaiting(buyer: Player)
 		if book == nil or next(book.outbox) == nil then
 			break
 		end
-		task.wait(RECHECK_EVERY)
+		task.wait(pause)
+		pause = math.min(pause * 2, DELIVER_WAIT_MOST)
 	end
-	retrying[buyer] = nil
+	session.delivering = nil
 end
 
 -- Marks from an earlier visit that no receipt settles in this one were never paid.
@@ -658,10 +660,12 @@ function Purchases.sendGift(buyer: Player, friend: Player, pass: string): (boole
 		return true, nil
 	end
 	if result == "waiting" then
-		task.spawn(deliverWaiting, buyer)
+		task.delay(RECHECK_EVERY, deliverWaiting, buyer) -- the write just failed: not at once
 	end
-	return false, GIFT_ERRORS[result]
+	return false, GIFT_ERRORS[result] or result
 end
+
+Purchases.ON_ITS_WAY = ON_ITS_WAY
 
 function Purchases.giftPending(buyer: Player, friendId: number, pass: string): boolean
 	local book = bookOf(buyer)
@@ -689,6 +693,25 @@ local function closeUnbought(player: Player, product: string)
 		Receipts.unreserve(book, product, mark)
 		services.Saves.dirty(player)
 	end
+end
+
+-- Marks a capped product in the written save before its prompt shows. Yields.
+local function reserveMark(player: Player, session: Session, product: string, room: number): (boolean, string?)
+	local book = bookOf(player)
+	if book == nil then
+		return false, "not loaded"
+	end
+	local mark, err = Receipts.reserve(book, product, room, os.time(), function()
+		services.Saves.dirty(player)
+		return services.Saves.saveNow(player)
+	end)
+	if mark == nil then
+		return false, err
+	elseif sessions[player] ~= session then
+		return false, "not loaded" -- left while saving
+	end
+	session.marks[product] = mark
+	return true, nil
 end
 
 function Purchases.prompt(player: Player, kind: string, key: any): (boolean, string?)
@@ -729,20 +752,11 @@ function Purchases.prompt(player: Player, kind: string, key: any): (boolean, str
 		session.busy[key] = os.clock() + BUSY_FOR
 		local room = PRODUCTS[key].room
 		if room then
-			local book = bookOf(player)
-			if book == nil then
+			local marked, err = reserveMark(player, session, key, room(player))
+			if not marked then
 				session.busy[key] = nil
-				return false, "not loaded"
+				return false, err
 			end
-			local mark, err = Receipts.reserve(book, key, room(player), os.time(), function()
-				services.Saves.dirty(player)
-				return services.Saves.saveNow(player)
-			end)
-			if mark == nil or sessions[player] ~= session then
-				session.busy[key] = nil
-				return false, err or "not loaded"
-			end
-			session.marks[key] = mark
 		end
 	end
 	local shown, err = pcall(prompt.show, MarketplaceService, player, entry.id)

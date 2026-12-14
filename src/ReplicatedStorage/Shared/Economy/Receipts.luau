@@ -224,6 +224,12 @@ function Receipts.process(
 end
 
 -- Makes loaded data sound; keeps every well-formed receipt (they guard against granting twice).
+-- A gift's price level as saved: 0 or unreadable means none.
+local function savedLevel(value: any): number?
+	local level = Whole.of(value, 0, Whole.MAX)
+	return if level > 0 then level else nil
+end
+
 function Receipts.repair(raw: any): (Book, { string })
 	if type(raw) ~= "table" then
 		return Receipts.new(), if raw == nil then {} else { "no purchase book: a new one" }
@@ -252,8 +258,7 @@ function Receipts.repair(raw: any): (Book, { string })
 	for pass, credit in if type(raw.credits) == "table" then raw.credits else {} do
 		local count = type(credit) == "table" and Whole.of(credit.count, 0, Whole.MAX)
 		if type(pass) == "string" and count and count > 0 then
-			local level = Whole.of(credit.level, 0, Whole.MAX)
-			book.credits[pass] = { count = count, level = if level > 0 then level else nil }
+			book.credits[pass] = { count = count, level = savedLevel(credit.level) }
 		else
 			table.insert(fixes, `gift {tostring(pass)}: dropped`)
 		end
@@ -261,8 +266,7 @@ function Receipts.repair(raw: any): (Book, { string })
 	for giftId, parcel in if type(raw.outbox) == "table" then raw.outbox else {} do
 		local to = type(parcel) == "table" and parcel.to
 		if type(giftId) == "string" and type(to) == "number" and to % 1 == 0 and type(parcel.pass) == "string" then
-			local level = Whole.of(parcel.level, 0, Whole.MAX)
-			book.outbox[giftId] = { pass = parcel.pass, to = to, level = if level > 0 then level else nil }
+			book.outbox[giftId] = { pass = parcel.pass, to = to, level = savedLevel(parcel.level) }
 		else
 			table.insert(fixes, `gift on its way {tostring(giftId)}: dropped`)
 		end

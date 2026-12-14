@@ -103,7 +103,7 @@ failed save:
    they're here, and on each join. If their save shows they've bought the pass
    meanwhile, the gift goes back to the buyer.
 3. The parcel is dropped. If step 2 fails, or the server dies before step 3, it
-   is delivered again (every 30 s while the buyer is here, and when they next
+   is delivered again (less and less often while the buyer is here, and when they next
    join), which changes nothing the second time. While it waits, the same pass
    for the same friend isn't sold again; both are told when it arrives.
 

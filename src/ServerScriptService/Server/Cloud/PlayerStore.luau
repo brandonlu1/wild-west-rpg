@@ -101,9 +101,9 @@ function PlayerStore.post(self: any, key: string, name: string, value: string, h
 		local mail = if type(old.mail) == "table" then old.mail else {}
 		if mail[name] ~= nil then
 			taken = mail[name] ~= value
-		else
-			taken = has ~= nil and has(old.data)
+			return nil -- nothing to write
 		end
+		taken = has ~= nil and has(old.data)
 		if taken then
 			return nil
 		end

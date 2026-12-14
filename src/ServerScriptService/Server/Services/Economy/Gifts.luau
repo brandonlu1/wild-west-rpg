@@ -32,7 +32,6 @@ Gifts.Needs = { "UiBridge", "Purchases" }
 
 local CHOICE_SECONDS = 600 -- how long a picked friend still gets the gift when its receipt lands
 local CANT_CHECK = "couldn't check, try again"
-local ON_ITS_WAY = "it's on its way to them"
 
 type Choice = { friend: Player, until_: number }
 
@@ -86,7 +85,7 @@ end
 local function refusal(buyer: Player, friend: Player, pass: string): string?
 	-- Already paid for and theirs: offering it again would charge twice.
 	if services.Purchases.giftPending(buyer, friend.UserId, pass) then
-		return ON_ITS_WAY
+		return services.Purchases.ON_ITS_WAY
 	end
 	local friends = isFriend(buyer, friend)
 	if friends == nil then
@@ -202,7 +201,7 @@ local function onGiftWaiting(buyer: Player, pass: string)
 				return
 			end
 			warn(`[Gifts] {buyer.UserId}'s {pass} gift waits: {why}`)
-			if services.Purchases.giftPending(buyer, friend.UserId, pass) then
+			if why == services.Purchases.ON_ITS_WAY then
 				services.UiBridge.toast(buyer, `{PurchasesTable.passes[pass].name} is on its way to {friend.DisplayName}`, "good")
 				return
 			end

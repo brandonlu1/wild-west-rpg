@@ -36,7 +36,9 @@
 	  Saves.isOffline()                  true when saving is off (Studio without API access)
 	  Saves.post(userId, name, value, has?) -> "left" | "taken" | "failed". Leaves mail
 	                                     on any player's key, wherever they are, without
-	                                     touching their save (PlayerStore.post). Yields
+	                                     touching their save (PlayerStore.post). Kept for
+	                                     good, never consumed. Nobody is told, even one
+	                                     who is here: that is the caller's job. Yields
 	  Saves.mail(player)                 -> { name -> value } as of their load
 
 	Lifecycle
@@ -86,6 +88,7 @@ local RELEASE_TRIES = 3 -- the last save matters most: try it again before givin
 local RELEASE_RETRY = 3 -- seconds between those tries
 
 -- MIGRATIONS[n](save) turns a version n-1 save into version n, in place.
+-- Moving purchases also means updating Purchases' gift check, which reads saves as stored.
 local MIGRATIONS: { [number]: (any) -> () } = {
 	[1] = function(_save) end, -- version 0 is "never saved"; nothing to move
 }
