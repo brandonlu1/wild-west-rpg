@@ -158,9 +158,11 @@ roll's own, and for ten each guaranteed roll by its place in the ten
 (`Rolls.packGuarantees`), then the other rolls' usual odds, for example
 "roll 4: Epic 98%, Legendary 2%; other rolls: Common 55%, ...". A Legendary
 guarantee in the ten also says what that roll's odds become if a Legendary
-comes sooner and resets the count. Places count paid-for rolls: a roll with
-nothing to give is free and doesn't count, so it can move a guarantee later.
-A popup whose odds went stale (a token used meanwhile) is refused.
+comes sooner and resets the count. A free roll (nothing to give) before a
+guarantee isn't counted, so it moves that guarantee one roll later; once the
+player owns every Brand of a rarity (`Rolls.mayGiveNothing`), the popup says
+so. Yes builds the popup's text again and refuses if it changed (a token,
+reroll or free Legendary meanwhile).
 
 | Button | Pays |
 | --- | --- |

@@ -190,6 +190,36 @@ return function(t)
 		end
 	end)
 
+	t.test("ten rolls can't hold a free one unless a whole rarity is owned", function()
+		local random = seeded(11)
+		local keys = {}
+		for key in Brands.pool do
+			table.insert(keys, key)
+		end
+		table.sort(keys)
+		local checked = 0
+		for _ = 1, 400 do
+			local owned = {}
+			for _, key in keys do
+				local pick = random()
+				if pick < 0.3 then
+					owned[key] = MASTERED_XP
+				elseif pick < 0.8 then
+					owned[key] = math.floor(random() * MASTERED_XP)
+				end
+			end
+			if not Rolls.mayGiveNothing(owned, 10) then
+				checked += 1
+				local results = Rolls.draw(Rolls.fresh(), owned, 10, random)
+				for _, result in results do
+					expect.falsy(result.returned)
+				end
+			end
+		end
+		expect.truthy(checked > 50) -- not vacuous
+		expect.truthy(Rolls.mayGiveNothing(ownAll(MASTERED_XP), 10))
+	end)
+
 	t.test("the worst luck still gets an Epic every tenth roll and a Legendary by the 50th", function()
 		-- A random() of 0 picks the lowest rarity on offer, every time.
 		local results, after = Rolls.draw(Rolls.fresh(), {}, 100, always(0))
@@ -685,6 +715,29 @@ return function(t)
 				`Brand Roll x10 (roll 5: Legendary 100%, or Epic 98%, Legendary 2% if a Legendary comes sooner; {OTHERS})`
 			)
 			expect.equal(save.eagles.bought, 1000)
+
+			for _, key in Rolls.brandsOf("Common") do
+				save.brands.owned[key] = { xp = 0 }
+			end
+			save.rolls = { rolls = 6, sinceLegendary = 6, tokens = 0 }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			expect.equal(
+				offers[player].label,
+				`Brand Roll x10 (roll 4: Epic 98%, Legendary 2%; {OTHERS}; a free roll (nothing to give) before a guarantee moves it one roll later)`
+			)
+		end)
+	end)
+
+	t.test("a popup is refused once a free Legendary has reset the count it showed", function()
+		withOpenRolls(function()
+			local player, save = newPlayer("Reset", { bought = 1000 })
+			save.rolls = { rolls = 5, sinceLegendary = 45, tokens = 0 }
+			expect.truthy(ask("BrandRoll.Roll10", player))
+			local offer = offers[player]
+			save.rolls.sinceLegendary = 0 -- a free roll gave a mastered Legendary: not counted, but it resets
+			expect.falsy(offer.take())
+			expect.equal(save.eagles.bought, 1000)
+			expect.equal(save.rolls.rolls, 5)
 		end)
 	end)
 

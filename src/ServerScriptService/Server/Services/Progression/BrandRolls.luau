@@ -363,7 +363,7 @@ end
 
 -- The popup's name for what is bought, with the odds of every roll in it: a
 -- single roll's own, or for a pack each guaranteed roll's and the rest's.
-local function offerLabel(item: EagleShopTable.Item, rolls: number, state: Rolls.State): string
+local function offerLabel(item: EagleShopTable.Item, rolls: number, state: Rolls.State, owned: Rolls.OwnedXp): string
 	if rolls == 1 then
 		local odds: { Rolls.Chance } = {}
 		for _, row in Rolls.odds(state) do
@@ -380,6 +380,9 @@ local function offerLabel(item: EagleShopTable.Item, rolls: number, state: Rolls
 		table.insert(parts, text)
 	end
 	table.insert(parts, `other rolls: {chancesText(Rolls.usualOdds())}`)
+	if Rolls.mayGiveNothing(owned, rolls) then
+		table.insert(parts, "a free roll (nothing to give) before a guarantee moves it one roll later")
+	end
 	return `{item.name} ({table.concat(parts, "; ")})`
 end
 
@@ -389,14 +392,15 @@ local function press(player: Player, way: Way): (boolean, string?)
 	if item == nil then
 		return roll(player, way)
 	end
-	local state, _, refusal = check(player, way)
-	if state == nil then
+	local state, owned, refusal = check(player, way)
+	if state == nil or owned == nil then
 		return false, refusal
 	end
-	local offeredAt = state.rolls
-	services.EagleShop.offer(player, offerLabel(item, way.rolls, state), item.eagles, function()
-		-- A token or reroll since would have changed the odds the popup shows.
-		if state.rolls ~= offeredAt then
+	local shown = offerLabel(item, way.rolls, state, owned)
+	services.EagleShop.offer(player, shown, item.eagles, function()
+		-- A roll since, even a free one, may have changed the odds the popup shows.
+		local stateNow, ownedNow = loaded(player)
+		if stateNow and ownedNow and offerLabel(item, way.rolls, stateNow, ownedNow) ~= shown then
 			return false, "Your odds have changed. Press Roll again."
 		end
 		return roll(player, way)

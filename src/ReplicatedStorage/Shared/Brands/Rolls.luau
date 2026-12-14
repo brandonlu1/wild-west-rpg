@@ -27,6 +27,8 @@
 	      the rolls of a `count`-roll purchase a guarantee changes, by their place
 	      in it, if each one is paid for; `ifLegendarySooner` is a Legendary
 	      guarantee's odds once an earlier Legendary has reset its counter
+	  Rolls.mayGiveNothing(owned, count)  -> whether any of the next `count` rolls could be
+	      free (nothing to give), which moves each later guarantee one roll on
 	  Rolls.brandOdds(state, owned)       -> { {key, name, rarity, percent, owned} }  the next roll's
 	  Rolls.draw(state, owned, count, random) -> results, after
 	      `count` rolls. Changes nothing passed in; `random()` is in [0, 1).
@@ -151,6 +153,18 @@ local function isMastered(xp: number): boolean
 	return (Mastery.levelOf(xp)) >= Brands.MASTERY.maxLevel
 end
 
+-- Rolls of one Brand from new to mastered: a rarity not yet all owned can't run
+-- out of things to give in fewer.
+local ROLLS_TO_MASTER = 1
+do
+	assert(BrandRolls.repeatMasteryXp > 0, "BrandRolls.repeatMasteryXp must be above 0")
+	local xp = 0
+	while not isMastered(xp) do
+		xp += BrandRolls.repeatMasteryXp
+		ROLLS_TO_MASTER += 1
+	end
+end
+
 -- The Brands a roll of `rarity` can give a player who owns `owned`.
 local function candidatesOf(rarity: string, owned: OwnedXp): { string }
 	local unowned, unmastered = {}, {}
@@ -196,6 +210,25 @@ function Rolls.packGuarantees(state: State, count: number): { PackGuarantee }
 		walk.sinceLegendary = if pity == "Legendary" then 0 else walk.sinceLegendary + 1
 	end
 	return guarantees
+end
+
+function Rolls.mayGiveNothing(owned: OwnedXp, count: number): boolean
+	if count >= ROLLS_TO_MASTER then
+		return true
+	end
+	for _, rarity in Rolls.RARITIES do
+		local allOwned = true
+		for _, key in keysOf[rarity] do
+			if owned[key] == nil then
+				allOwned = false
+				break
+			end
+		end
+		if allOwned then
+			return true
+		end
+	end
+	return false
 end
 
 function Rolls.odds(state: State): { { rarity: string, percent: number, usual: number } }
