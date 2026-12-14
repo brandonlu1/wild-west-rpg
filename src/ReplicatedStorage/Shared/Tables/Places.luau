@@ -9,7 +9,8 @@
 	The list's order is the Map tab's order. `id` is the save key: never rename
 	a shipped id (a new id is a new place; the old one stays found but unlisted).
 
-	  Places.list                 every place, in map order
+	  Places.list                 every place, in map order; x and z are its
+	                              middle, where a map or compass pins it
 	  Places.byId[id]             one place
 	  Places.at(x, z)             the places that hold (x, z)
 
@@ -24,6 +25,8 @@ export type Place = {
 	id: string,
 	name: string,
 	kind: Kind,
+	x: number,
+	z: number,
 	contains: (x: number, z: number) -> boolean,
 }
 
@@ -33,15 +36,15 @@ local Places = {}
 Places.HOME_REACH = 100 -- past a den's or lair's flat pad: in sight of its camp
 Places.MESA_REACH = 100 -- past the cliff line: at the mesa's foot
 
-local function place(id: string, name: string, kind: Kind, contains: (number, number) -> boolean): Place
-	return { id = id, name = name, kind = kind, contains = contains }
+local function place(id: string, name: string, kind: Kind, x: number, z: number, contains: (number, number) -> boolean): Place
+	return { id = id, name = name, kind = kind, x = x, z = z, contains = contains }
 end
 
 local function home(id: string, name: string, kind: Kind, homeKey: string): Place
 	local spot: WorldMap.Home? = (WorldMap.Homes :: any)[homeKey]
 	assert(spot, `Places: no home '{homeKey}' in WorldMap.Homes`)
 	local x, z, reach = spot.x, spot.z, spot.radius + Places.HOME_REACH
-	return place(id, name, kind, function(px: number, pz: number): boolean
+	return place(id, name, kind, x, z, function(px: number, pz: number): boolean
 		local dx, dz = px - x, pz - z
 		return dx * dx + dz * dz <= reach * reach
 	end)
@@ -53,21 +56,24 @@ local function mesa(id: string, caveKey: string): Place
 	local m = cave.mesa
 	local x, z = m.x, m.z
 	local halfX, halfZ = m.halfX + Places.MESA_REACH, m.halfZ + Places.MESA_REACH
-	return place(id, cave.name, "landmark", function(px: number, pz: number): boolean
+	return place(id, cave.name, "landmark", x, z, function(px: number, pz: number): boolean
 		return math.abs(px - x) <= halfX and math.abs(pz - z) <= halfZ
 	end)
 end
 
+local town = WorldMap.Dustwater
+local zone = WorldMap.DeadMansZone
+
 -- Names are placeholders until the map's names are final.
 Places.list = table.freeze({
-	place("Dustwater", "Dustwater", "town", WorldMap.inDustwater),
+	place("Dustwater", "Dustwater", "town", (town.x0 + town.x1) / 2, (town.z0 + town.z1) / 2, WorldMap.inDustwater),
 	home("CoyoteRange", "Coyote Range", "den", "Coyotes"),
 	home("SundownCamp", "Sundown Camp", "outlaw camp", "Gunslingers"),
 	home("ScorpionFlats", "Scorpion Flats", "den", "Scorpions"),
 	home("RattlesnakeRim", "Rattlesnake Rim", "den", "Snakes"),
 	home("RattlebarrelsLair", "Old Rattlebarrel's Lair", "boss lair", "SnakeBoss"),
 	mesa("HollowMesa", "HollowMesa"),
-	place("DeadMansZone", "The Dead Man's Zone", "lawless land", WorldMap.inDeadMansZone),
+	place("DeadMansZone", "The Dead Man's Zone", "lawless land", zone.x, zone.z, WorldMap.inDeadMansZone),
 	home("SaguaroBurrows", "Saguaro Burrows", "den", "Tarantulas"),
 	home("TimberlinePines", "Timberline Pines", "den", "Wolves"),
 	home("JudgesWaterHole", "The Judge's Water Hole", "boss lair", "Judge"),
