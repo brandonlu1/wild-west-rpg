@@ -1,0 +1,89 @@
+{
+ "about": "Kimodo text-to-motion prompts for the realistic roll, jump and dash (user, 2026-12-14: 'a little more realistic'). One sentence each: Kimodo splits a prompt at every period. Body parts, the order of moves and the end pose, never a move's name. Model Kimodo-SOMA-RP-v1.2 (NVIDIA Open Model License, may ship).",
+ "motions": [
+  {
+   "name": "roll_run",
+   "duration": 3.5,
+   "samples": 3,
+   "seed": 11,
+   "prompt": "A person runs forward, dives low and rolls forward over the right shoulder across the back, then comes up onto the feet and keeps running forward."
+  },
+  {
+   "name": "roll_stand",
+   "duration": 3.0,
+   "samples": 3,
+   "seed": 12,
+   "prompt": "A person crouches and does a quick forward roll on the ground over the right shoulder with the head tucked, then springs back up onto the feet in a ready stance."
+  },
+  {
+   "name": "roll_quick",
+   "duration": 2.0,
+   "samples": 6,
+   "seed": 41,
+   "prompt": "A person crouches and does a quick forward roll on the ground over the right shoulder with the head tucked, then springs back up onto the feet in a ready stance."
+  },
+  {
+   "name": "jump_stand",
+   "duration": 3.0,
+   "samples": 3,
+   "seed": 21,
+   "prompt": "A person stands, bends the knees and jumps straight up swinging both arms upward, then lands softly on both feet bending the knees and stands up."
+  },
+  {
+   "name": "jump_run",
+   "duration": 3.0,
+   "samples": 3,
+   "seed": 22,
+   "prompt": "A person runs forward and jumps high off one foot with the other knee lifted, then lands on both feet bending the knees and keeps running."
+  },
+  {
+   "name": "fall",
+   "duration": 3.5,
+   "samples": 3,
+   "seed": 23,
+   "prompt": "A person steps off a high ledge and falls through the air with the knees slightly bent and the arms raised out to the sides for balance, then lands in a deep crouch and stands up."
+  },
+  {
+   "name": "dash_forward",
+   "duration": 2.5,
+   "samples": 3,
+   "seed": 31,
+   "prompt": "A person bursts forward with one long, low, explosive lunge step, then quickly stops and returns to a standing stance."
+  },
+  {
+   "name": "dash_back",
+   "duration": 2.5,
+   "samples": 3,
+   "seed": 32,
+   "prompt": "A person quickly hops backward low to the ground with both feet, then returns to a standing stance."
+  },
+  {
+   "name": "dash_side",
+   "duration": 2.5,
+   "samples": 3,
+   "seed": 33,
+   "prompt": "A person quickly shuffles sideways to the right with one low, fast side step, then returns to a standing stance."
+  },
+  {
+   "name": "jump_chest",
+   "duration": 2.5,
+   "samples": 4,
+   "seed": 24,
+   "prompt": "A person bends the knees and jumps up off both feet, swinging the arms forward and up to chest height and lifting the knees a little in the air, then lands on both feet with bent knees."
+  },
+  {
+   "name": "land_wall",
+   "duration": 3.0,
+   "samples": 4,
+   "seed": 25,
+   "prompt": "A person jumps down from a low wall and lands on both feet, bending the knees deeply to absorb the impact with the arms forward for balance, then stands back up."
+  },
+  {
+   "name": "roll_jog",
+   "duration": 3.0,
+   "samples": 4,
+   "seed": 13,
+   "prompt": "A person jogs forward, crouches down and rolls forward over the right shoulder, then stands up and keeps jogging forward."
+  }
+ ]
+}

@@ -97,7 +97,6 @@ SwingWind.WAY_WINDOW = 0.08
 SwingWind.FROST = {
 	core = Color3.fromRGB(255, 255, 255),
 	pale = Color3.fromRGB(190, 222, 255),
-	band = Color3.fromRGB(150, 205, 255), -- a wind band's sheet (its edge is core)
 }
 
 -- The slash's layers (white drawings, VfxArt.slash), each tinted on its own:
@@ -143,8 +142,6 @@ SwingWind.SOUNDS = {
 SwingWind.LOOK = {
 	slash = 0, -- the flipbook slash's layers (the drawing's alpha carries the shape)
 	lines = 0.1, -- the airflow ribbons round a slash or a spin
-	bandSheet = 0.4, -- a roll's wind band, half see-through (Genshin's bands are clear in the middle)
-	bandEdge = 0, -- the band's bright edge, solid
 	crown = 0,
 	rays = 0.5,
 	swirl = 0.5,
@@ -304,48 +301,42 @@ SwingWind.HITS = {
 	chop = with(PLUNGE, { slash = SLASH }),
 }
 
--- A roll's air (WindController.RollWind; user, 2026-12-06: "lets implement
--- airflow ribbons for the knife and roll"). Timed to the Shoulder Roll clip's
--- keys (tools/animations/make_clips.py roll()): the dive at 0.09 s, the
--- right shoulder on the ground at 0.20 s, up on a knee at 0.52 s; the body
--- turns once forward round the hips from 0.09 to 0.52 s. A roll is a routine
--- move (roll rulebook: small dust, no shake), so it stays smaller than a hit.
---   at     seconds after the roll starts that its air starts (the dive)
---   bands  the 3D wind round the tumbling body (user, 2026-12-06: "i want the
---          roll to have the wind around the player in like a 3D manner, look
---          at how wind burst work in genshin"; preview page
---          https://claude.ai/artifact/7P7Tc6iRhWDSjjza7RLD4a): wide pale
---          bands with a white edge, after Kazuha's skill. Each is { mesh,
---          tilt (degrees its axis leans off the tumble axis towards the
---          roll's way; the tumble axis alone is edge-on to the camera behind
---          the player), radius range (studs) }; the first is the tight ring
---          round the body. All turn the way the body tumbles (rule 2):
---          `spread` along their axis (studs), `ride` (seconds they move with
---          the body before it leaves them), seconds range, sweep (degrees),
---          every (seconds between them), snap (start size share)
---   wake   Wake speed lines flat on the ground behind the dive: scale from ->
---          to (width, 1, length), seconds
---   dust   at the shoulder's contact: seconds after `at`, ring size and
---          seconds, puff size
+-- A roll's air (WindController.RollWind). Soft and real (user, 2026-12-14:
+-- "use one of the softer and more subtle wind effects and use that to just
+-- show air movement when we roll instead of the 3D shit"; the 3D wind bands
+-- of 2026-12-06 and the wake lines are gone). Timed to the RealRoll clip
+-- (tools/animations/mocap/build.py, Kimodo mocap): the dive from the first
+-- frame, the right shoulder on the ground at 0.17 s, over the back until
+-- 0.28 s, the feet under the body at 0.45 s. A roll is a routine move (roll
+-- rulebook: small dust, no shake), so it stays smaller than a hit.
+--   at    seconds after the roll starts that its air starts (the dive)
+--   air   soft see-through wisps (VfxArt.AIR.wisp) thrown off the torso along
+--         the roll: `count` of them `every` seconds apart; each leaves at
+--         `carry` times the body's ground speed and slows by `drag`, so the
+--         body pulls away from its own air, drifting `out` studs a second to
+--         its side. They start up to `spread` studs to either side (and
+--         `rise` of that up or down) and live `life` seconds at `size` studs,
+--         the drawing fading itself under `transparency`. A cool mid grey:
+--         pale tints blow out to a glow in this place's light (the smoke rules)
+--   dust  at the shoulder's contact: seconds after `at`, ring size and
+--         seconds, puff size
 SwingWind.ROLL = {
 	at = 0.06,
-	bands = {
-		list = {
-			{ mesh = "Band3", tilt = 15, radius = { 1.4, 1.6 } },
-			{ mesh = "Band1", tilt = 40, radius = { 2.6, 3.0 } },
-			{ mesh = "Band2", tilt = -35, radius = { 2.4, 2.8 } },
-			{ mesh = "Band1", tilt = -60, radius = { 3.0, 3.4 } },
-			{ mesh = "Band3", tilt = 55, radius = { 2.8, 3.2 } },
-		},
-		spread = 0.3,
-		ride = 0.45,
-		life = { 0.6, 0.75 },
-		sweep = 300,
-		every = 0.03,
-		snap = 0.75,
+	air = {
+		count = 9,
+		every = 0.0425, -- the last at 0.4 s, as the body comes up
+		carry = 0.5,
+		drag = 4,
+		out = 1.5,
+		spread = 1.2,
+		rise = 0.6,
+		life = { 0.55, 0.65 }, -- the flipbook's 16 drawings need 0.53 s at Roblox's 30 a second
+		size = { 2.8, 3.6 },
+		transparency = 0.55,
+		colour = Color3.fromRGB(150, 156, 166),
+		lightInfluence = 0.9,
 	},
-	wake = { from = Vector3.new(2, 1, 1.5), to = Vector3.new(2.6, 1, 6), life = 0.45 },
-	dust = { at = 0.14, ring = 3.5, ringLife = 0.35, puff = 1.6 },
+	dust = { at = 0.11, ring = 3.5, ringLife = 0.35, puff = 1.6 },
 }
 
 -- Thrown rocks: speed out and up (studs a second; low arcs, rule 7), size

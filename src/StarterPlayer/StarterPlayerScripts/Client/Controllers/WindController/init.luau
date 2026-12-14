@@ -7,8 +7,8 @@
 	  Pieces    the wind's mesh pieces (VfxArt.MODELS.swingWind): spawned,
 	            moved and cut away; also used by the swings
 	            (TestKitController.SwingWind)
-	  RollWind  airflow ribbons round every character's roll, a wake on the
-	            ground and a little dust where the shoulder lands
+	  RollWind  soft wisps of air left behind along every character's roll
+	            and a little dust where the shoulder lands
 
 	Everything it draws is this client's own.
 ]]
