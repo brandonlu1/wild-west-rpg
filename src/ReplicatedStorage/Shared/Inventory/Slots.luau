@@ -26,11 +26,12 @@ export type Info = {
 
 local Slots = {}
 
-Slots.order = { "Hat", "Top", "Pants", "Boots", "Bag", "Charm", "Sidearm", "LongGun", "Blade", "Throwable", "Tool" }
+Slots.order = { "Hat", "Top", "Hands", "Pants", "Boots", "Bag", "Charm", "Sidearm", "LongGun", "Blade", "Throwable", "Tool" }
 
 Slots.info = {
 	Hat = { label = "Hat", group = "gear", look = true, level = 1 },
 	Top = { label = "Top", group = "gear", look = true, level = 1 }, -- shirt, vest or duster
+	Hands = { label = "Hands", group = "gear", look = true, level = 1 }, -- gloves
 	Pants = { label = "Pants", group = "gear", look = true, level = 1 },
 	Boots = { label = "Boots", group = "gear", look = true, level = 1 },
 	Bag = { label = "Bag", group = "gear", look = false, level = 1 }, -- worn bag: its space adds bag slots

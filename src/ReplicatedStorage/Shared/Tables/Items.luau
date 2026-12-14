@@ -103,6 +103,15 @@ local Items: { [string]: Item } = {
 		tradeable = true,
 		starter = 1,
 	},
+	-- Not sold or dropped yet: how players get gloves isn't designed.
+	WorkGloves = {
+		name = "Work Gloves",
+		kind = "Gear",
+		slot = "Hands",
+		rarity = "Common",
+		stats = { armor = 1 },
+		tradeable = true,
+	},
 	DenimTrousers = {
 		name = "Denim Trousers",
 		kind = "Gear",

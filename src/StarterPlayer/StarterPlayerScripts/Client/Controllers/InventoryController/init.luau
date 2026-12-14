@@ -25,12 +25,10 @@
 	that doesn't follow the last message asks for a whole snapshot again.
 
 	  InventoryController.mountSatchel(parent)   builds the inventory page
-	      (Satchel.luau) into the menu shell; ScreenController calls it
+	      (the Satchel folder) into the menu shell; ScreenController calls it
 	  InventoryController.setSatchelOpen(on), isSatchelOpen()
 
 	Roblox's own backpack is switched off: the game's items aren't Tools.
-	The inventory page is a plain working page for now, the Inventory tab
-	of the menu shell; its item cards come later.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

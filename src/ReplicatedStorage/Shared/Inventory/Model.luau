@@ -43,6 +43,7 @@
 	  "vault full", "not in vault", "maxed"
 
 	Model.make(items, slots, storage) builds the same API over another catalog (tests).
+	Model.levelNeeded(def, slotInfo) is the level an item needs to go on.
 ]]
 
 local Items = require(script.Parent.Parent.Tables.Items)
@@ -72,6 +73,10 @@ local MOST_PER_GRANT = 100000
 
 local RARITY_ORDER = { Legendary = 1, Epic = 2, Rare = 3, Common = 4 }
 local KIND_ORDER = { Gun = 1, Gear = 2, Cosmetic = 3, Tool = 4, Material = 5 }
+
+local function levelNeeded(def: any, slotInfo: any): number
+	return math.max(def.level or 1, slotInfo.level or 1)
+end
 
 local function make(catalog: { [string]: any }, slots: { order: { string }, info: { [string]: any } }, limits: typeof(StorageTable))
 	local M = {}
@@ -639,7 +644,7 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 		if cosmetic and not info.look then
 			return false, "wrong slot"
 		end
-		if level < math.max(def.level or 1, info.level or 1) then
+		if level < levelNeeded(def, info) then
 			return false, "level"
 		end
 		local worn = if cosmetic then data.looks else data.equipped
@@ -1109,5 +1114,6 @@ local function make(catalog: { [string]: any }, slots: { order: { string }, info
 end
 
 local Model = make(Items, SlotsModule, StorageTable)
+Model.levelNeeded = levelNeeded
 Model.make = make
 return Model

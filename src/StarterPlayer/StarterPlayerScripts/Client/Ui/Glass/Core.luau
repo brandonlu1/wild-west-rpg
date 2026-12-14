@@ -250,8 +250,10 @@ end
 
 -- Atlas pictures -----------------------------------------------------------
 
-local function atlasRect(i: ImageLabel, rect: { x: number, y: number, w: number, h: number })
-	i.Image = GlassArt.atlas
+type Rect = { x: number, y: number, w: number, h: number, sheet: string? }
+
+local function atlasRect(i: ImageLabel, rect: Rect)
+	i.Image = if rect.sheet then (GlassArt :: any)[rect.sheet] else GlassArt.atlas
 	i.ImageRectOffset = Vector2.new(rect.x, rect.y)
 	i.ImageRectSize = Vector2.new(rect.w, rect.h)
 end
@@ -566,7 +568,11 @@ function Core.pressable(button: GuiButton, hover: number?, press: number?, onHov
 	scale.Parent = button
 	local over, down = false, false
 	local function update()
-		local target = if down then (press or 0.96) elseif over then (hover or 1.05) else 1
+		local target = if not button.Interactable
+			then 1
+			elseif down then (press or 0.96)
+			elseif over then (hover or 1.05)
+			else 1
 		Core.tween(scale, Core.QUICK, { Scale = target })
 	end
 	button.MouseEnter:Connect(function()

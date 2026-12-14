@@ -17,7 +17,8 @@ Each family has a fill, a rim (the 1.5 px outline, also used thinner as the inne
 blurred shape with the shape cut out, as a CSS box-shadow paints only outside its box).
 The atlas holds what is never 9-sliced: the line icons (the HUD canvas's, rendered by headless Chrome from
 their SVG paths so they match the mock exactly), the needle stars, a round glow, a vignette, the window's
-corner folds and an ink wash.
+corner folds and an ink wash. The inventory page's item icons have a sheet of their own (items): the atlas has
+no room left, and a new item icon then re-uploads only that sheet.
 """
 import json
 import subprocess
@@ -153,6 +154,35 @@ ICONS = {
     "tool": '<path d="M4.4 9.4C7.6 5.6 16.4 5.6 19.6 9.4"/><path d="M12 6.6V20.2"/>',
 }
 FILLED = {"heart", "bolt"}  # solid shapes, in the colour of the bar they label
+
+# The inventory page canvas's icons (https://claude.ai/artifact/MX9mt6dcdsignQfpjmXTuz), on the items sheet.
+ITEM_ICONS = {
+    "hat": ('<path d="M3 15.2c2 1.7 5.2 2.6 9 2.6s7-.9 9-2.6c-.6-1-1.7-1.6-3-1.7L16.6 7c-.2-1-1.2-1.6-2.2-1.2'
+            'L12 6.6l-2.4-.8c-1-.4-2 .2-2.2 1.2L6 13.5c-1.3.1-2.4.7-3 1.7z"/><path d="M6.2 13.4c3.6 1.2 8 1.2 11.6 0"/>'),
+    "shirt": ('<path d="M8.5 4L4 6.5 5.8 11l2-.8V20h8.4v-9.8l2 .8L20 6.5 15.5 4c-.6 1.6-1.9 2.4-3.5 2.4'
+              'S9.1 5.6 8.5 4z"/>'),
+    "pants": '<path d="M7 4h10l1 16h-4.4L12 9.5 10.4 20H6z"/><path d="M7 7h10"/>',
+    "boot": '<path d="M8 3.5h7v10.2l3.4 1.9c1.2.7 1.8 1.6 1.8 2.9v.7H13l-1.4-1.7H8z"/><path d="M8 7h7"/>',
+    "glove": ('<path d="M8 20v-4l-2.8-3.6c-.7-1 .5-2.2 1.6-1.4L9 13V5.6c0-1.4 2-1.4 2 0V10V4.6c0-1.4 2-1.4 2 0V10'
+              'V5.4c0-1.4 2-1.4 2 0V11V7.4c0-1.4 2-1.4 2 0V15l-1.5 5z"/>'),
+    "tonic": '<path d="M10 3.5h4v3l2.2 3V20H7.8V9.5l2.2-3z"/><path d="M7.8 12.5h8.4M7.8 16.5h8.4"/>',
+    "ore": ('<path d="M4 16.5L7.5 8l5-3.5L18.5 9l1.5 7.5-5 3.5H8z"/>'
+            '<path d="M7.5 8l4.5 4.5 6.5-3.5M12 12.5L8 20M12 12.5l3 7.5"/>'),
+    "pelt": ('<path d="M8.5 4c1.2 1.4 5.8 1.4 7 0l1.2 3.2 3.6-.6-1.8 4v3l1.8 4.2-4-.7c-1.2 3.4-7.4 3.4-8.6 0'
+             'l-4 .7 1.8-4.2v-3l-1.8-4 3.6.6z"/>'),
+    "shard": '<path d="M12 2.8l5 7.5-5 11-5-11z"/><path d="M7 10.3h10M12 2.8v18.5"/>',
+    "parts": ('<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2.4"/><path d="M12 3v3M12 18v3M3 12h3'
+              'M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>'),
+    "lantern": ('<path d="M9 7h6l1.5 3v6.5L15 20H9l-1.5-3.5V10z"/><path d="M9.5 7c0-5 5-5 5 0"/>'
+                '<path d="M12 11c2 2.2 1.2 4.5 0 4.5S10 13.2 12 11z"/>'),
+    "lock": '<rect x="6" y="10.5" width="12" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/>',
+    "search": '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/>',
+    "sort": '<path d="M4 7h16M7 12h10M10 17h4"/>',
+    "shield": '<path d="M12 3l7.5 3v5.5c0 4.6-3.1 8-7.5 9.5-4.4-1.5-7.5-4.9-7.5-9.5V6z"/>',
+    "left": '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+    "right": '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
+}
+assert not ICONS.keys() & ITEM_ICONS.keys(), "an icon name is on both sheets"
 
 
 def icon_rect(index):
@@ -303,14 +333,18 @@ def browser():
     raise SystemExit(f"draw_glass: the icons need Chrome or Edge, looked in {', '.join(map(str, BROWSERS))}")
 
 
-def icon_sheet():
+def sheet_size(icons):
+    return ICON_COLUMNS * ICON_CELL, -(-len(icons) // ICON_COLUMNS) * ICON_CELL
+
+
+def icon_sheet(icons):
     """Every line icon in its cell, white, rendered by the browser so the strokes match the mock's."""
-    rows = -(-len(ICONS) // ICON_COLUMNS)
+    rows = -(-len(icons) // ICON_COLUMNS)
     width, height = ICON_COLUMNS * ICON_CELL, rows * ICON_CELL
     cells = "".join(
         f'<svg viewBox="0 0 24 24" style="left:{icon_rect(i)[0]}px;top:{icon_rect(i)[1]}px"'
         f'{" class=filled" if name in FILLED else ""}>{paths}</svg>'
-        for i, (name, paths) in enumerate(ICONS.items()))
+        for i, (name, paths) in enumerate(icons.items()))
     page = ("<!doctype html><html><head><style>html,body{margin:0;background:transparent;overflow:hidden}"
             f"svg{{position:absolute;width:{ICON_CELL}px;height:{ICON_CELL}px;fill:none;stroke:#fff;"
             f"stroke-width:{ICON_STROKE};stroke-linecap:round;stroke-linejoin:round}}svg.filled{{fill:#fff}}"
@@ -333,7 +367,7 @@ def icon_sheet():
 
 def atlas():
     out = Image.new("RGBA", (ATLAS_SIZE, ATLAS_SIZE), (255, 255, 255, 0))
-    out.paste(icon_sheet(), (0, 0))
+    out.paste(icon_sheet(ICONS), (0, 0))
     for name, (x, y, _, _) in sprite_rects().items():
         out.paste(white(SPRITES[name]()), (x, y))
     out.paste(white(round_glow()), ROUND_GLOW_AT)
@@ -347,7 +381,7 @@ def check_atlas_layout():
     """The atlas's regions must not overlap or leave the picture."""
     glow = ROUND_GLOW_DISC + 6 * ROUND_GLOW_SIGMA
     regions = {name: rect for name, rect in sprite_rects().items()}
-    regions["icons"] = (0, 0, ICON_COLUMNS * ICON_CELL, -(-len(ICONS) // ICON_COLUMNS) * ICON_CELL)
+    regions["icons"] = (0, 0, *sheet_size(ICONS))
     regions["roundGlow"] = (*ROUND_GLOW_AT, glow, glow)
     regions["vignette"] = (*VIGNETTE_AT, VIGNETTE_SIZE, VIGNETTE_SIZE)
     regions["folds"] = (*FOLDS_AT, *FOLDS_SIZE)
@@ -365,10 +399,15 @@ def check_atlas_layout():
     return regions
 
 
-def check_atlas_bleed(picture, layout):
-    """No region may have another picture within BLEED_RING px of its edge, or it shows as a line there."""
+def atlas_regions(layout):
+    """Each picture in the atlas on its own, the icons one by one."""
     regions = {name: icon_rect(i) for i, name in enumerate(ICONS)}
     regions.update({name: rect for name, rect in layout.items() if name != "icons"})
+    return regions
+
+
+def check_bleed(picture, regions):
+    """No region may have another picture within BLEED_RING px of its edge, or it shows as a line there."""
     alpha = np.asarray(picture)[..., 3]
     owner = np.full(alpha.shape, -1)
     names = list(regions)
@@ -378,7 +417,7 @@ def check_atlas_bleed(picture, layout):
     for i, name in enumerate(names):
         x, y, w, h = regions[name]
         x0, y0 = max(0, x - BLEED_RING), max(0, y - BLEED_RING)
-        x1, y1 = min(ATLAS_SIZE, x + w + BLEED_RING), min(ATLAS_SIZE, y + h + BLEED_RING)
+        x1, y1 = min(picture.width, x + w + BLEED_RING), min(picture.height, y + h + BLEED_RING)
         ring = np.where(owner[y0:y1, x0:x1] == i, 0, alpha[y0:y1, x0:x1])
         if ring.max() >= BLEED_ALPHA:
             raise SystemExit(f"draw_glass: atlas region {name} has another picture within {BLEED_RING} px of its edge")
@@ -396,22 +435,25 @@ def draw():
         pictures[f"{shape.name}_rim"] = shape_rim(shape)
         pictures[f"{shape.name}_glow"] = shape_glow(shape)
     pictures["atlas"] = atlas()
-    check_atlas_bleed(pictures["atlas"], layout)
+    check_bleed(pictures["atlas"], atlas_regions(layout))
+    pictures["items"] = icon_sheet(ITEM_ICONS)
+    check_bleed(pictures["items"], {name: icon_rect(i) for i, name in enumerate(ITEM_ICONS)})
     for name, picture in pictures.items():
         path = OUT / f"{name}.png"
         picture.save(path, optimize=True)
         print(f"{path.relative_to(REPO)}  {picture.size[0]}x{picture.size[1]}")
 
 
-def lua_rect(rect):
+def lua_rect(rect, sheet=None):
     x, y, w, h = rect
-    return f"{{ x = {x}, y = {y}, w = {w}, h = {h} }}"
+    named = f', sheet = "{sheet}"' if sheet else ""
+    return f"{{ x = {x}, y = {y}, w = {w}, h = {h}{named} }}"
 
 
 def luau():
     regions = check_atlas_layout()
     ids = json.loads(UPLOADED.read_text(encoding="utf-8"))
-    needed = [f"{shape.name}_{part}" for shape in SHAPES for part in ("fill", "rim", "glow")] + ["atlas"]
+    needed = [f"{shape.name}_{part}" for shape in SHAPES for part in ("fill", "rim", "glow")] + ["atlas", "items"]
     missing = [name for name in needed if not str(ids.get(name, "")).isdigit()]
     if missing:
         raise SystemExit(f"draw_glass: {UPLOADED.name} has no asset id for {', '.join(missing)}")
@@ -431,6 +473,7 @@ def luau():
         f"\t}},\n"
         for shape in SHAPES)
     icons = "".join(f'\t\t{name} = {lua_rect(icon_rect(i))},\n' for i, name in enumerate(ICONS))
+    icons += "".join(f'\t\t{name} = {lua_rect(icon_rect(i), "items")},\n' for i, name in enumerate(ITEM_ICONS))
     sprites = "".join(f"\t\t{name} = {lua_rect(regions[name])},\n" for name in SPRITE_NAMES)
     text = (
         "--!strict\n"
@@ -440,6 +483,7 @@ def luau():
         "return {\n"
         f"{shapes}"
         f"\tatlas = {asset('atlas')},\n"
+        f"\titems = {asset('items')}, -- the sheet of the icons marked sheet = \"items\"\n"
         "\ticons = {\n"
         f"{icons}"
         "\t},\n"

@@ -6,15 +6,43 @@ for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Items | `Shared/Tables/Items` | one row per kind of item: kind (Gun, Gear, Cosmetic, Material, Tool), slot, rarity, stack, level, stats, space (bags), starter. Rows are placeholders |
-| Slots | `Shared/Inventory/Slots` | Hat, Top, Pants, Boots, Bag, Charm (gear), Sidearm, LongGun (level 15), Blade, Throwable (weapons), Tool (the hotbar's tool key, [tools](tools.md)). Which slots take looks |
+| Slots | `Shared/Inventory/Slots` | Hat, Top, Hands (gloves), Pants, Boots, Bag, Charm (gear), Sidearm, LongGun (level 15), Blade, Throwable (weapons), Tool (the hotbar's tool key, [tools](tools.md)). Which slots take looks |
 | Storage | `Shared/Tables/Storage` | bag and Vault sizes, the Vault pass and product ids |
 | Model | `Shared/Inventory/Model` | every rule, as plain functions over the saved data (tests: `dev/Tests/Cases`) |
+| Browse | `Shared/Inventory/Browse` | what the page shows: its worn slots and their words, search, slot filter, stat comparison |
 | Snapshot | `Shared/Inventory/Snapshot` | the client's copy as changes: `diff` on the server, `apply` on the client |
 | Sync | `Shared/Inventory/Sync` | numbers those messages and keeps the client's copy in step (the server's Sender, the client's Copy) |
 | Inventory | `Server/Services/Trading/Inventory` | owns the data, answers requests, sends a snapshot then patches, wears the gear, logs owners |
 | TradeLog | `Server/Services/Trading/TradeLog` | every item in or out, by serial (in memory); each trade also in `Cloud/TradeStore`, which outlives the server ([trading](trading.md)) |
 | InventoryController | `Client/Controllers/InventoryController` | the latest snapshot, `request(op, args, done)`, error words; turns off Roblox's backpack |
-| Satchel | `InventoryController/Satchel` | a plain working screen on **Tab** (look comes later) |
+| Satchel | `InventoryController/Satchel` | the inventory page, [below](#the-page) |
+
+## The page
+
+The Inventory tab of the menu shell ([ui](ui.md)), built 2026-12-14 from
+the inventory page canvas
+(https://claude.ai/artifact/MX9mt6dcdsignQfpjmXTuz). Not played yet.
+
+- **Left:** search (name, kind or rarity), SORT, the bag count (and what
+  waits in overflow), and the bag as a grid: one cell per bag slot, so the
+  empty ones show the room left.
+- **Right:** the character in a ViewportFrame (drag to turn; arrows on PC),
+  a still copy of the real one, so worn gear shows by itself. Around it the
+  worn slots: Head, Body, Pants, Feet, Charm; Hands, Item 1 and Item 2 (the
+  `Sidearm` and `LongGun` slots, hotbar keys 1 and 2), Tool, Bag. Under it
+  Level (PC), Health and Armor from gear. `Blade` and `Throwable` are left
+  off until an item goes in them (`Browse_Test` fails when one does).
+- **Picking** a bag item opens a card: its stats against what is worn there,
+  EQUIP (WEAR for a look), LOCK, DROP (asks twice). Two quick clicks wear it.
+  Picking a worn slot also narrows the bag to what fits it, and the card
+  offers TAKE OFF, and LOOK OFF when a look is worn over gear.
+- On PC the card docks at the end of the grid away from the picked item; on
+  phones it covers the character.
+- Files: `Satchel/init` (the page), `Layout` (both screens' numbers), `Tile`,
+  `Card`, `Avatar`, `ItemIcons` (one line icon per slot or item until items
+  have 3D previews).
+- **Gloves:** `WorkGloves` is the only one and nothing sells or drops it yet;
+  in Studio the page's TEST ITEMS grants it.
 
 Rules the Model keeps:
 
@@ -48,8 +76,7 @@ Rules the Model keeps:
   or not: the lock guards against selling and crafting, not the player's own
   use) and moves the bag's next stack of the key into the slot. A worn bag
   used up with no spare shrinks the bag like taking it off, and the use is
-  refused if overflow can't take the rest. The Satchel's slot list scrolls now
-  that there are eleven slots.
+  refused if overflow can't take the rest.
 - **Given back keeps its source.** What a vendor or quest takes and then can't
   pay for goes back with `Inventory.giveBack`: the records as they were taken,
   so bought stays bought and found stays found (`Model.takeKey` and
@@ -143,6 +170,6 @@ In Play (Server): `require(game.ServerStorage.UnitTest.RunUnitTest)()`.
 - [ ] Bags as Leatherworking recipes (needs a crafting runtime)
 - [x] The passes and receipts service calls `setVaultUnlocked` and `expandVault`
       (see [Robux passes and products](robux.md); ids in `Tables/Purchases` once created)
-- [ ] Vault, lock and Bag-slot buttons on the Satchel screen (UI hold)
-- [ ] The real Satchel screen (tabs, item cards, avatar view), drawn with the
-      UI kit
+- [ ] Vault buttons on the inventory page
+- [ ] How players get gloves (a vendor row, a drop or a recipe)
+- [ ] 3D item previews on the card and tiles

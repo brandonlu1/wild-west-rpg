@@ -231,7 +231,8 @@ function Shell.new(): Shell
 	end
 
 	local function move(delta: number)
-		if not open or #tabs == 0 then
+		-- Q, E and the arrows belong to a text box while the player is typing in one.
+		if not open or #tabs == 0 or UserInputService:GetFocusedTextBox() then
 			return
 		end
 		local index = 1

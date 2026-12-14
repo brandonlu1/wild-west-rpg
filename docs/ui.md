@@ -32,6 +32,9 @@ the HUD canvas. `tools/ui/draw_glass.py draw` draws every picture into
 - `plate` and `window` 9-slice families (fill, rim, glow), drawn at 2x
   (`SliceScale` 0.5). Their big top-left and bottom-right corners differ
   from the other two, which `UICorner` can't draw.
+- the items sheet: the inventory page's item and control icons
+  (`ITEM_ICONS`), apart because the atlas is full. Its `GlassArt.icons`
+  entries carry `sheet = "items"`; `Core.setIcon` reads either.
 - one atlas: the line icons (rendered from the canvas's SVG paths by
   headless Chrome or Edge), the needle star, twinkle and cross sprites, a
   round glow, a vignette, the window's corner folds and an ink wash.
@@ -145,7 +148,7 @@ backends"). The look is throwaway; the wiring is what stays.
 
 - `Shared/Screens` lists all 95 surfaces as data, one file per part:
   - `Hud`: 18 bits around the edges.
-  - `Satchel`: 8 tabs. Inventory is the working InventoryController screen.
+  - `Satchel`: 8 tabs. Inventory is InventoryController's page ([inventory](inventory.md#the-page)).
   - `Town`: 41 screens opened from the world.
   - `Popups`: 14.
   - `Moments`: 6 title cards.
