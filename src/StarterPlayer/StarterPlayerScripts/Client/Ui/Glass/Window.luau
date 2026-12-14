@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Glass.Window: the menu shell's window (style A): glass in ten layers, a
+	Glass.Window: the menu shell's window (style A): Glass.Pane's layers, a
 	header with the tab's title, the tab row between key badges, the close
 	button, and a rule whose gold star slides under the chosen tab. Use it
 	through Ui.Glass; ScreenController's Shell owns one.
@@ -16,12 +16,12 @@
 ]]
 
 local Core = require(script.Parent.Core)
+local Pane = require(script.Parent.Pane)
 
 local Window = {}
 
 local C = Core.C
 local F = Core.F
-local art = Core.Art.window
 local plateArt = Core.Art.plate
 
 export type Geometry = {
@@ -62,16 +62,6 @@ export type Window = {
 	step: (now: number) -> (),
 }
 
--- The canvas's layer strengths (alpha).
-local GLOW_A = 0.16
-local SHADOW_A = 0.45
-local GLASS_A = 0.52
-local POOL_TL, POOL_BR = 0.24, 0.15
-local FOLD_A = 0.3
-local EDGE_A = 0.26
-local BAND_TOP, BAND_LINE = 0.12, 0.04
-local TWINKLE_A = 0.85
-local RIM_A = 0.7
 local TAB_FILL = { idle = 0.07, chosen = 0.1 }
 local TAB_RIM = { idle = 0.3, chosen = 0.9 }
 local TAB_GLOW = 0.42
@@ -79,69 +69,6 @@ local BREATH_LOW, BREATH_HIGH, BREATH_SECONDS = 0.45, 0.9, 1
 local RUNNER_SECONDS = 3 -- the light running round the chosen tab's rim
 local CLOSE_FILL, CLOSE_RIM, CLOSE_GLOW = 0.06, 0.38, 0.42
 local LABEL_GAP = 8
-
-local function windowSlice(parent: Instance, kind: string, radius: number, colour: Color3, transparency: number, z: number, inset: number?): ImageLabel
-	return Core.slice(parent, art :: any, kind, radius, colour, transparency, z, inset)
-end
-
-local function buildLayers(root: Frame, g: Geometry)
-	local w, h = g.size.X, g.size.Y
-	local r = g.radius
-	windowSlice(root, "glow", r, C.black, 1 - SHADOW_A, 1).Name = "Shadow"
-	windowSlice(root, "glow", r, C.silver, 1 - GLOW_A, 1).Name = "Glow"
-	windowSlice(root, "fill", r, C.glass, 1 - GLASS_A, 1).Name = "Glass"
-
-	local pools = windowSlice(root, "fill", r, C.tone, 0, 1)
-	pools.Name = "Pools"
-	Core.gradient(
-		pools,
-		nil,
-		NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1 - POOL_TL),
-			NumberSequenceKeypoint.new(0.36, 1),
-			NumberSequenceKeypoint.new(0.64, 1),
-			NumberSequenceKeypoint.new(1, 1 - POOL_BR),
-		}),
-		math.deg(math.atan2(h, w))
-	)
-
-	for i = 1, 2 do
-		local fold = Core.atlasImage(root, "Fold", Core.Art.folds, 1)
-		fold.ImageColor3 = C.toneLight
-		fold.ImageTransparency = 1 - FOLD_A
-		fold.Size = UDim2.fromOffset(g.folds.X, g.folds.Y)
-		if i == 2 then
-			fold.AnchorPoint = Vector2.new(1, 1)
-			fold.Position = UDim2.fromScale(1, 1)
-			fold.Rotation = 180
-		end
-	end
-
-	local edge = windowSlice(root, "rim", r - g.edge, C.toneLight, Core.rimTransparency(EDGE_A, (r - g.edge) / art.big, 1), 1, g.edge)
-	edge.Name = "Edge"
-
-	local band = windowSlice(root, "fill", r, C.tone, 0, 1)
-	band.Name = "Band"
-	local lineAt = math.clamp(g.lineY / h, 0.01, 0.9)
-	Core.gradient(
-		band,
-		nil,
-		NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1 - BAND_TOP),
-			NumberSequenceKeypoint.new(lineAt, 1 - BAND_LINE),
-			NumberSequenceKeypoint.new(math.min(0.99, lineAt + 0.04), 1),
-			NumberSequenceKeypoint.new(1, 1),
-		}),
-		90
-	)
-
-	local twinkle = Core.sprite(root, "twinkle", g.twinkle.size * 0.75, C.white, 1)
-	twinkle.ImageTransparency = 1 - TWINKLE_A
-	twinkle.Position = UDim2.fromOffset(g.twinkle.x, g.twinkle.y)
-
-	local rim = windowSlice(root, "rim", r, C.silver, Core.rimTransparency(RIM_A, r / art.big, 1.5), 2)
-	rim.Name = "Rim"
-end
 
 type TabView = {
 	id: string,
@@ -162,7 +89,7 @@ function Window.new(parent: Instance, g: Geometry): Window
 	local root = Core.frame(parent, "Window", 1)
 	root.AnchorPoint = Vector2.new(0.5, 0.5)
 	root.Size = UDim2.fromOffset(w, h)
-	buildLayers(root, g)
+	Pane.build(root, { size = g.size, radius = g.radius, edge = g.edge, folds = g.folds, lineY = g.lineY, twinkle = g.twinkle })
 
 	local headerY = g.tab.top + g.tab.h / 2
 

@@ -9,7 +9,7 @@ The game remembers which places each player has found and pays discovery XP,
 | --- | --- | --- |
 | Places | `Shared/Tables/Places` | which spots count, their names, kinds and how close counts as a visit; positions come from `WorldMap` |
 | Rules | `Shared/Progression/FoundPlaces` | the save section: new places at a point, marking, repair, the Map tab's rows |
-| Discovery | `Server/Services/Progression/Discovery` | the check every second, the save section `discovery`, the XP and the analytics event |
+| Discovery | `Server/Services/Progression/Discovery` | the check every second, the save section `discovery`, the XP, the analytics event and the "Discovered" moment |
 | Waypoint rules | `Shared/Progression/Waypoint` | the save section `waypoint`: what can be pinned, arriving, what the compass gets |
 | Map | `Server/Services/Progression/Map` | the Map tab's buttons, the compass pin, the arrival check |
 | Map page rules | `Shared/Progression/MapView` | what the page works out: found places from the server's data, the window, headings, scale bar, the trail's dashes |
@@ -59,6 +59,8 @@ it merges.
 - It also sends the analytics event `PlaceFound` with the place's id
   ([analytics](analytics.md)). Finds saved before the event existed send
   nothing.
+- Then the player sees the "Discovered" moment with the place's name
+  (`Words.discovered`, through UiBridge).
 - On load, `FoundPlaces.repair` drops junk (warned in Output) but keeps ids
   this server doesn't list: a place added by a newer server must stay found
   through a rollback, or it would pay again.
@@ -139,7 +141,6 @@ in `Experience_Test`. All run outside Studio:
 
 **Not built yet:**
 
-- [ ] A "Discovered" title card or toast (needs a UI mock first; the UI style is on hold)
 - [ ] Read positions from the position service (T17) once it exists, instead of polling here, and
   skip moves it flags as impossible. Until then a teleporting exploiter can collect every place
   once; each place pays one time, so it is bounded.

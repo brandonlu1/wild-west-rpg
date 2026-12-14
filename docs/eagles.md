@@ -121,7 +121,7 @@ services.Eagles.balance(player)                            -- the one total, or 
 services.Eagles.canAfford(player, 100, true)               -- ok, error? ("not enough earned")
 services.Eagles.charge(player, 100, Flows.buy("BrandRoll"), true) -- split, or nil, error
 services.Eagles.refund(player, split)
-services.Eagles.earn(player, "miningCache", 12)            -- ok, error?
+services.Eagles.earn(player, "miningCache", 12)            -- Eagles credited, or nil, error
 services.XpBoosts.multiplier(player)                       -- 1 with no boost
 ```
 

@@ -1,6 +1,6 @@
 -- Tests for ReplicatedStorage.Shared.Inventory.Browse, the inventory page's
--- view of the bag: searching, narrowing to a slot, comparing stats, and that
--- every slot an item goes in is on the page.
+-- view of the bag: searching, narrowing to a slot, comparing stats, an item's
+-- facts in words, and that every slot an item goes in is on the page.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Browse = require(ReplicatedStorage.Shared.Inventory.Browse)
@@ -70,6 +70,25 @@ return function(t)
 
 	t.test("a look never compares, whatever gear is under it", function()
 		expect.equal(#Browse.compare(CATALOG.Stetson, CATALOG.Hat), 0)
+	end)
+
+	t.test("a gun's facts come from its gun entry, most telling first", function()
+		local gun = { damage = 22, shotsPerSecond = 2.5, holds = 6, reloadSeconds = 1.15 }
+		local facts = Browse.facts({ name = "Peacekeeper", kind = "Gun", rarity = "Common" }, gun)
+		local said = {}
+		for _, fact in facts do
+			table.insert(said, `{fact.label} {fact.value}`)
+		end
+		expect.equal(table.concat(said, ", "), "Damage 22, Fire rate 2.5/s, Rounds 6, Reload 1.15 s")
+	end)
+
+	t.test("gear's facts are its stats as gains; a look and loot have none", function()
+		local facts = Browse.facts(CATALOG.Duster)
+		expect.equal(#facts, 1)
+		expect.equal(facts[1].label, "Armor")
+		expect.equal(facts[1].value, "+3")
+		expect.equal(#Browse.facts(CATALOG.Stetson), 0)
+		expect.equal(#Browse.facts(CATALOG.Ore), 0)
 	end)
 
 	t.test("every slot an item goes in is on the page, once", function()

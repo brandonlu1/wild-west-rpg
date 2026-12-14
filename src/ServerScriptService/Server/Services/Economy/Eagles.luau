@@ -34,7 +34,7 @@
 	                                               keep the split for a refund
 	  Eagles.refund(player, split)              put a charge back where it came from
 	  Eagles.grantPack(player, pack)            -> ok, error?   Purchases' receipts only
-	  Eagles.earn(player, source, amount?)      -> ok, error?
+	  Eagles.earn(player, source, amount?)      -> Eagles credited, or nil, error
 	  Eagles.onChanged(fn(player, total, delta, why))
 	Errors: "not loaded", "bad amount", "not enough", "not enough earned",
 	"full", "amount out of range", "fixed amount"
@@ -188,13 +188,17 @@ function Eagles.grantPack(player: Player, pack: string): (boolean, string?)
 	return Eagles.grantBought(player, row.eagles, Flows.pack(pack))
 end
 
-function Eagles.earn(player: Player, source: string, amount: number?): (boolean, string?)
+function Eagles.earn(player: Player, source: string, amount: number?): (number?, string?)
 	assert(EaglesTable.earnings[source] ~= nil, `Eagles.earn: no source '{source}' in Tables.Eagles.earnings`)
 	local eagles, err = EagleIncome.earning(source, amount)
 	if eagles == nil then
-		return false, err
+		return nil, err
 	end
-	return credit(player, eagles, "earned", Flows.earn(source))
+	local ok, creditErr = credit(player, eagles, "earned", Flows.earn(source))
+	if not ok then
+		return nil, creditErr
+	end
+	return eagles, nil
 end
 
 function Eagles.onChanged(fn: (Player, number, number, string) -> ())

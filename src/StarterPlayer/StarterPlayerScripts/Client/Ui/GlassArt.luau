@@ -33,6 +33,7 @@ return {
 	-- the sheets of the icons marked with their name
 	items = "rbxassetid://128021607687113",
 	mapicons = "rbxassetid://137058187623302",
+	notices = "rbxassetid://117423675227355",
 	icons = {
 		inventory = { x = 0, y = 0, w = 96, h = 96 },
 		character = { x = 96, y = 0, w = 96, h = 96 },
@@ -97,6 +98,11 @@ return {
 		minus = { x = 96, y = 96, w = 96, h = 96, sheet = "mapicons" },
 		locate = { x = 192, y = 96, w = 96, h = 96, sheet = "mapicons" },
 		arrow = { x = 288, y = 96, w = 96, h = 96, sheet = "mapicons" },
+		gift = { x = 0, y = 0, w = 96, h = 96, sheet = "notices" },
+		trade = { x = 96, y = 0, w = 96, h = 96, sheet = "notices" },
+		pin = { x = 192, y = 0, w = 96, h = 96, sheet = "notices" },
+		close = { x = 288, y = 0, w = 96, h = 96, sheet = "notices" },
+		xp = { x = 384, y = 0, w = 96, h = 96, sheet = "notices" },
 	},
 	sprites = {
 		star = { x = 576, y = 0, w = 192, h = 192 },
@@ -108,4 +114,8 @@ return {
 	vignette = { x = 768, y = 768, w = 256, h = 256 },
 	folds = { x = 0, y = 584, w = 380, h = 260 },
 	ink = { x = 400, y = 584, w = 128, h = 128 },
+	-- a stage's floor: its ring and its shade, on a sheet of their own
+	floor = "rbxassetid://110828676241891",
+	floorRing = { x = 0, y = 0, w = 608, h = 80, sheet = "floor" },
+	floorShade = { x = 0, y = 96, w = 608, h = 80, sheet = "floor" },
 }

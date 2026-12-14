@@ -1,5 +1,6 @@
 --!strict
--- The line icon that stands for each item and empty slot until items have 3D previews.
+-- The line icon that stands for each item and empty slot until items have 3D previews
+-- (the bag's slots, the pick-up feed).
 
 local BY_SLOT: { [string]: string } = {
 	Hat = "hat",

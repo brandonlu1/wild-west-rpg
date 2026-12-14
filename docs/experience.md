@@ -7,7 +7,7 @@ Built 2026-12-06 (design p4). Not played yet.
 | Numbers | `Shared/Tables/Experience` | the curve (level 1 takes 40 kills, each level 12 more; a kill is worth 10 + 3 x its level), the level gap, creature tiers, and quests, events, discoveries and mining priced in kills |
 | Rules | `Shared/Progression/Levels` | plain functions: XP for a kill or a source, XP through the levels into Renown, repairing a save |
 | Renown rewards | `Shared/Tables/Renown` | titles and cosmetics by Renown level; data only, placeholder names |
-| Experience | `Server/Services/Progression/Experience` | the save section `progression`, the Player attribute `Level`, the HUD bit `Level`, the LEVEL UP and RENOWN title cards |
+| Experience | `Server/Services/Progression/Experience` | the save section `progression`, the Player attribute `Level`, the HUD bit `Level`, the level up and Renown moments (`Words.levelUp`, `Words.renown`) and each grant's XP chip ([ui](ui.md#popups-over-the-hud)) |
 | Kill credit | `Server/Services/Core/Entities` | every player who hurt a creature since it last healed gets its kill; `onKilled` tells listeners |
 
 Rules it keeps:

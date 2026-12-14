@@ -20,8 +20,9 @@
 	  - one screen at a time (p9): opening one closes the last; popups sit
 	    above screens and close themselves when a button succeeds
 	  - hud bits around the edges, each shown once the server sends its data
-	  - glass toasts, two at a time (p9, Toasts.luau), and glass title cards
-	    one after another
+	  - toasts, moments, pick-ups, world events, the invites and the sell
+	    confirm go to Notices (claimNotices, claimPopup), which draws every
+	    popup over the HUD and decides when each shows
 	  - every button sends its intent with the declared arguments and shows
 	    the server's answer under the buttons ("No backend yet for ...")
 	  - labels over tagged parts (WorldLabels) and, in Studio or for the
@@ -32,8 +33,8 @@
 	  ScreenController.set(id, data)     new data; redraws it if it shows
 	  ScreenController.close(id)
 	  ScreenController.isOpen(id)
-	  ScreenController.toast(text, tone?)  tone "good" | "bad" | nil
-	  ScreenController.moment(text, sub?)
+	  ScreenController.toast(text, tone?, icon?)  tone "good" | "gift" | "bad" | nil
+	  ScreenController.moment(moment)  a Shared/Notices/Words Moment (Words.levelUp...)
 	  ScreenController.request(intent, payload?, done?(ok, error))
 	  ScreenController.handle(intent, fn(payload) -> (ok?, error?))  for the
 	      buttons Shared/Screens marks as handled on this device (Make.here)
@@ -50,6 +51,13 @@
 	      tab: the controller builds into the frame it gets back, in the menu
 	      shell; view.show(data, isSample) when the tab opens and on new data,
 	      view.hide() when it leaves (MapController)
+	  ScreenController.claimNotices(view)  Notices draws toasts, moments and the
+	      server's "pickup", "event" and "gain" pushes; view.intercept(tab)
+	      answers Tab, the Inventory button (tab "Inventory") and M ("Map")
+	      first, returning true when it used the press (tucked invites, an event)
+	  ScreenController.claimPopup(id, view)  a popup a real controller draws
+	      (Notices: the invites, SellConfirm): view.show(data, isSample) on open,
+	      view.hide() when the server closes it; its answers are the view's to send
 	  ScreenController.dismiss(id)  the player closed a claimed screen (its X,
 	      Back): closes it and tells the server, as a panel's X does
 	  ScreenController.toggleSatchel(tab?)  the HUD's menu buttons
@@ -80,7 +88,6 @@ local Ui = require(script:FindFirstAncestor("Client").Ui)
 local DevList = require(script.DevList)
 local Render = require(script.Render)
 local Shell = require(script.Shell)
-local Toasts = require(script.Toasts)
 local Window = require(script:FindFirstAncestor("Client").Ui.Glass.Window)
 local WorldLabels = require(script.WorldLabels)
 
@@ -89,11 +96,8 @@ local ScreenController = {}
 local Surfaces = Ui.Surfaces
 local Tokens = Ui.Tokens
 local C = Tokens.colour
-local Glass = Ui.Glass
 
 local REQUEST_TIMEOUT = 30 -- a backend may wait on a DataStore or MarketplaceService
-local MOMENTS_QUEUED = 6
-local MOMENT_SECONDS = 2 -- p9: level up is two seconds and never blocks
 local SIZES = {
 	screen = Vector2.new(600, 420),
 	popup = Vector2.new(440, 280),
@@ -141,6 +145,16 @@ local WORDS = {
 }
 
 export type ScreenView = { show: (data: any, isSample: boolean) -> (), hide: () -> () }
+export type NoticeSample = { name: string, run: () -> () }
+export type NoticesView = {
+	toast: (text: string, tone: string?, icon: string?) -> (),
+	moment: (data: any) -> (),
+	pickup: (item: string, count: number, overflowed: number?) -> (),
+	event: (data: any) -> (),
+	gain: (kind: string, amount: number) -> (),
+	intercept: (tab: string) -> boolean,
+	samples: { NoticeSample },
+}
 -- root: the placeholder's frame, hud box or menu page (page: a Satchel tab in the
 -- shell); a claimed screen (view) has its own controller's
 type Entry = { spec: any, root: GuiObject?, panel: any?, body: any?, view: ScreenView?, page: boolean? }
@@ -162,6 +176,8 @@ local shown: { [string]: Entry } = {} -- everything on screen, by surface
 local claimed: { [string]: (any, boolean) -> () } = {} -- hud bits a real HUD piece draws (claimHud)
 local claimShowing: { [string]: boolean } = {} -- which of those it last drew with data
 local screenViews: { [string]: ScreenView } = {} -- screens a real controller draws (claimScreen)
+local popupViews: { [string]: ScreenView } = {} -- popups a real controller draws (claimPopup)
+local notices: NoticesView? = nil -- the popups over the HUD (claimNotices)
 local clientHandlers: { [string]: (any) -> (boolean?, string?) } = {}
 local waiting: { [number]: ((boolean, string?) -> ()) | false } = {}
 local nextRequest = 0
@@ -173,13 +189,9 @@ local hudGui: ScreenGui
 local screenGui: ScreenGui
 local popupGui: ScreenGui
 local confirmGui: ScreenGui
-local noticeGui: ScreenGui
 local anchors: { [string]: Frame } = {}
 local shell: Shell.Shell
-local toasts: Toasts.Toasts
 local menuListeners: { (boolean) -> () } = {}
-local momentQueue: { { text: string, sub: string? } } = {}
-local momentPlaying = false
 
 -- Helpers -----------------------------------------------------------------
 
@@ -262,34 +274,20 @@ end
 
 -- Toasts and moments ------------------------------------------------------
 
-function ScreenController.toast(text: string, tone: string?)
-	toasts.push(text, tone)
+local function noticesView(): NoticesView
+	local view = notices
+	if view == nil then
+		error("ScreenController: nothing has claimed the notices (Notices.init claims them)", 3)
+	end
+	return view
 end
 
-local function playNextMoment()
-	if momentPlaying then
-		return
-	end
-	local item = table.remove(momentQueue, 1)
-	if item == nil then
-		return
-	end
-	momentPlaying = true
-	local card = Glass.titleCard(noticeGui, { text = item.text, sub = item.sub })
-	card.play(MOMENT_SECONDS)
-	task.delay(MOMENT_SECONDS + 0.1, function()
-		card.root:Destroy()
-		momentPlaying = false
-		playNextMoment()
-	end)
+function ScreenController.toast(text: string, tone: string?, icon: string?)
+	noticesView().toast(text, tone, icon)
 end
 
-function ScreenController.moment(text: string, sub: string?)
-	if #momentQueue >= MOMENTS_QUEUED then
-		return -- title cards are for big moments; a flood of them is noise
-	end
-	table.insert(momentQueue, { text = text, sub = sub })
-	playNextMoment()
+function ScreenController.moment(moment: any)
+	noticesView().moment(moment)
 end
 
 -- Drawing -----------------------------------------------------------------
@@ -525,6 +523,11 @@ function closeSurface(id: string, tell: boolean)
 		paint(nil, false)
 		return
 	end
+	local popup = popupViews[id]
+	if popup then
+		popup.hide()
+		return
+	end
 	local entry = shown[id]
 	if entry == nil then
 		return
@@ -664,8 +667,11 @@ local function openSurface(spec: any)
 			openPanel(spec, screenGui)
 		end
 	elseif group == "popup" then
+		local view = popupViews[spec.id]
 		local entry = shown[spec.id]
-		if entry then
+		if view then
+			view.show(current(spec))
+		elseif entry then
 			draw(entry)
 		else
 			openPanel(spec, popupGui)
@@ -673,8 +679,7 @@ local function openSurface(spec: any)
 	elseif group == "hud" then
 		showHud(spec)
 	elseif group == "moment" then
-		local data = current(spec)
-		ScreenController.moment(tostring(data.text), if data.sub ~= nil then tostring(data.sub) else nil)
+		ScreenController.moment((current(spec)))
 	end
 end
 
@@ -766,6 +771,18 @@ function ScreenController.claimPage(id: string, view: ScreenView): Frame
 	return page
 end
 
+function ScreenController.claimNotices(view: NoticesView)
+	assert(notices == nil, "ScreenController: the notices are claimed twice")
+	notices = view
+end
+
+function ScreenController.claimPopup(id: string, view: ScreenView)
+	local spec = Screens.get(id)
+	assert(spec and spec.group == "popup", `ScreenController: '{id}' isn't a popup`)
+	assert(popupViews[id] == nil and shown[id] == nil, `ScreenController: '{id}' is claimed or open`)
+	popupViews[id] = view
+end
+
 function ScreenController.dismiss(id: string)
 	closeSurface(id, true)
 end
@@ -793,6 +810,9 @@ function ScreenController.onMenu(fn: (open: boolean) -> ())
 end
 
 function ScreenController.toggleSatchel(tab: string?)
+	if not hubOpen and (tab == nil or tab == "Inventory") and noticesView().intercept("Inventory") then
+		return -- it gave back the invites tucked into the Inventory button
+	end
 	if hubOpen and (tab == nil or hubTab == tab) then
 		closeHub()
 	elseif hubOpen or not busy() then
@@ -822,9 +842,17 @@ local function onPush(kind: any, a: any, b: any, c: any)
 	elseif kind == "close" and type(a) == "string" and Screens.get(a) then
 		ScreenController.close(a)
 	elseif kind == "toast" then
-		ScreenController.toast(tostring(a), if type(b) == "string" then b else nil)
+		ScreenController.toast(tostring(a), if type(b) == "string" then b else nil, if type(c) == "string" then c else nil)
 	elseif kind == "moment" then
-		ScreenController.moment(tostring(a), if b ~= nil then tostring(b) else nil)
+		ScreenController.moment(a)
+	elseif kind == "pickup" and type(a) == "string" and type(b) == "number" and type(c) == "number" then
+		noticesView().pickup(a, b, c)
+	elseif kind == "event" and type(a) == "table" then
+		noticesView().event(a)
+	elseif kind == "gain" and type(a) == "string" and type(b) == "number" then
+		noticesView().gain(a, b)
+	else
+		warn(`[ScreenController] a UiPush it can't read: {tostring(kind)}`)
 	end
 end
 
@@ -835,8 +863,6 @@ local function build()
 	screenGui = makeGui("Screens", 12)
 	popupGui = makeGui("Popups", 13)
 	confirmGui = makeGui("Confirm", 14)
-	-- Measured as the HUD is (the whole screen), so toasts and title cards line up with it.
-	noticeGui = Ui.HudLayout.screen("Notices", 15)
 
 	for place, where in PLACES do
 		local anchor = Instance.new("Frame")
@@ -854,8 +880,6 @@ local function build()
 		layout.Parent = anchor
 		anchors[place] = anchor
 	end
-
-	toasts = Toasts.new(noticeGui)
 
 	-- (the menu buttons, phones' only way in, are the HUD's: Hud calls toggleSatchel)
 	shell = Shell.new()
@@ -904,6 +928,10 @@ function ScreenController.start()
 		end
 		local key = input.KeyCode
 		local toggle = key == HUB_KEY or key == HUB_BUTTON
+		local asked = if toggle then "Inventory" else SHORTCUTS[key]
+		if asked and not hubOpen and noticesView().intercept(asked) then
+			return -- tucked invites came back, or M marked a world event
+		end
 		if (toggle or SHORTCUTS[key] ~= nil) and not hubOpen and busy() then
 			return
 		end
@@ -933,7 +961,7 @@ function ScreenController.start()
 	if isDev then
 		DevList.start({
 			open = ScreenController.open,
-			toast = ScreenController.toast,
+			notices = noticesView().samples,
 			spawnWorld = function(id: string)
 				local spec = Screens.get(id)
 				if spec then
@@ -978,7 +1006,7 @@ function ScreenController.start()
 	end
 
 	local parent = localPlayer:WaitForChild("PlayerGui")
-	for _, gui in { hudGui, screenGui, popupGui, confirmGui, noticeGui } do
+	for _, gui in { hudGui, screenGui, popupGui, confirmGui } do
 		gui.Parent = parent
 	end
 	shell.attach(parent)

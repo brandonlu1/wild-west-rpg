@@ -69,7 +69,7 @@ change a system, update its doc in the same commit.
 | Places, discovery and waypoints (design p3, p4, p9; see [Places](docs/places.md)) | the Map tab (ScreenController), the compass (Hud) | UiIntents, UiPush | Progression/Discovery, Progression/Map; places in Tables/Places |
 | Player movement, equipping and aiming (not on the diagram) | MovementController, LoadoutController, AimController | | |
 | Tools in the hands (see [Tools](docs/tools.md)) | ToolController (the hotbar's tool slot, props, lantern light, spyglass), PlacedToolPrompts, MiningController | ToolRequest, MiningSwing, MiningBar | World/Tools, World/Camps, World/BearTraps, World/Mining; rules in Shared/Tools |
-| HUD, menus and screens (placeholders for every surface in the design doc; see [UI](docs/ui.md)) | ScreenController (Satchel hub, screens, popups, toasts, title cards, world labels); the surface list is Shared/Screens | UiIntents, UiPush | UiBridge (the door every backend claims its buttons through) |
+| HUD, menus and screens (placeholders for every surface in the design doc; see [UI](docs/ui.md)) | ScreenController (Satchel hub, screens, popups, world labels), Notices (toasts, moments, pick-ups, gains, invites, world events, the sell window); the surface list is Shared/Screens | UiIntents, UiPush | UiBridge (the door every backend claims its buttons through) |
 
 ## How a service is written
 

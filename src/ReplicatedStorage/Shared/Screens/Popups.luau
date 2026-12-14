@@ -71,10 +71,11 @@ return {
 		title = "Sell?",
 		doc = "Implied by the shop's Sell tab (p9) for anything rare or worn",
 		size = SMALL,
-		blocks = { stat("item", "Item"), stat("value", "You get") },
+		-- Notices draws it as the sell window, everything else from the item's key (Tables/Items)
+		blocks = { stat("key", "Item"), stat("price", "You get") },
 		actions = { act("SellConfirm.Yes", "Sell", { token = S }) },
 		closeIntent = "SellConfirm.No",
-		sample = { item = "Lucky horseshoe (Rare)", value = "$80", token = "s1" },
+		sample = { key = "TrailbossRepeater", price = 80, token = "s1" },
 	}),
 	invite("DuelChallenge", "Duel?", "p3: both players accept; nothing is lost except an agreed wager", "Calls you out for $50 at noon."),
 	invite("PosseInvite", "Posse invite", "p4: posses of up to four", "Wants you in their posse."),

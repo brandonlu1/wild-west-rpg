@@ -5,13 +5,14 @@
 
 	Architecture: Money, shops and vendors.
 	Flow: Vendors, Entities.onKilled -> Wallet -> Saves; Wallet, Eagles.onChanged
-	-> UiBridge ("Money")
+	-> UiBridge ("Money", and a gain chip for money earned)
 
 	The purse lives in the player's save (Saves section "wallet") and its
 	rules in Shared.Economy.Purse; amounts in Tables.Money. After every
 	change to either currency the HUD's Money bit gets { dollars, eagles }
 	(Eagles' one total), both halves at once because each push replaces the
-	chip.
+	chip. Money earned (not a refund: Flows.isEarned) also shows as a gain
+	chip by the purse (UiBridge.gain).
 
 	Kills: every player credited with a creature's kill (Entities.onKilled)
 	gets Income.killDollars for its level and reward tier, the same tier
@@ -64,10 +65,18 @@ local function pushSoon(player: Player)
 	end)
 end
 
+-- Money earned (not a charge given back) gets a chip by the purse.
+local function showGain(player: Player, kind: "dollars" | "eagles", delta: number, why: string)
+	if delta > 0 and Flows.isEarned(why) then
+		services.UiBridge.gain(player, kind, delta)
+	end
+end
+
 local function changed(player: Player, delta: number, why: string)
 	local purse = purses[player]
 	services.Saves.dirty(player)
 	pushSoon(player)
+	showGain(player, "dollars", delta, why)
 	for _, fn in changedListeners do
 		task.spawn(fn, player, purse.dollars, delta, why)
 	end
@@ -156,7 +165,10 @@ end
 function Wallet.start()
 	services.Saves.onLoaded(onLoaded)
 	services.Entities.onKilled(onKilled)
-	services.Eagles.onChanged(pushSoon)
+	services.Eagles.onChanged(function(player: Player, _total: number, delta: number, why: string)
+		pushSoon(player)
+		showGain(player, "eagles", delta, why)
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		purses[player] = nil
 		pushing[player] = nil

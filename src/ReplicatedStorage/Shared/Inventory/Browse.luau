@@ -10,6 +10,9 @@
 	      fits `slot`
 	  Browse.compare(item, worn?) -> { { label, value, change } }
 	      an item's stats, and how they differ from what is worn in its place
+	  Browse.facts(item, gun?) -> { { label, value } }
+	      an item's numbers in words, most telling first: a gun's from its
+	      Tables/Guns entry, gear's stats as "+N" (the popups show a few)
 
 	Blade and Throwable are left off the page until an item goes in them
 	(Browse_Test fails when one does).
@@ -34,6 +37,7 @@ local LABELS: { [string]: string } = {
 }
 
 export type StatRow = { label: string, value: number, change: number }
+export type Fact = { label: string, value: string }
 
 function Browse.label(slot: string): string
 	return LABELS[slot] or slot
@@ -95,6 +99,47 @@ function Browse.compare(item: any, worn: any?): { StatRow }
 		end
 	end
 	return rows
+end
+
+local GUN_FACTS: { { label: string, of: (gun: any) -> string } } = {
+	{
+		label = "Damage",
+		of = function(gun: any): string
+			return tostring(gun.damage)
+		end,
+	},
+	{
+		label = "Fire rate",
+		of = function(gun: any): string
+			return `{gun.shotsPerSecond}/s`
+		end,
+	},
+	{
+		label = "Rounds",
+		of = function(gun: any): string
+			return tostring(gun.holds)
+		end,
+	},
+	{
+		label = "Reload",
+		of = function(gun: any): string
+			return `{gun.reloadSeconds} s`
+		end,
+	},
+}
+
+function Browse.facts(item: any, gun: any?): { Fact }
+	local facts: { Fact } = {}
+	if gun then
+		for _, fact in GUN_FACTS do
+			table.insert(facts, { label = fact.label, value = fact.of(gun) })
+		end
+		return facts
+	end
+	for _, row in Browse.compare(item) do
+		table.insert(facts, { label = row.label, value = `+{row.value}` })
+	end
+	return facts
 end
 
 return Browse

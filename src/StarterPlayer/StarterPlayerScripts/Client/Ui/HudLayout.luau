@@ -17,6 +17,12 @@
 	      to the screen; pieces go in at their design positions, so a corner
 	      piece keeps to its corner on any screen shape.
 
+	`notices` is where the popups over the HUD sit (Controllers/Notices), as
+	drawn on the "Popups, restyled from the shell" canvas
+	(https://claude.ai/artifact/3bFq7GzCpsjUaiPfuXtDg4), in the same pixels.
+	The pick-up feed sits higher than drawn on PC, clear of the status effects
+	row, and a phone's XP gain stays under the level badge for the same reason.
+
 	Gamepads use the PC layout with gamepad buttons on the key caps. A later
 	change of input swaps the key caps only (Hud follows PreferredInput for
 	those live), so a phone that picks up a gamepad keeps its pad. The pad
@@ -33,6 +39,155 @@ export type Anchor = "topLeft" | "top" | "topRight" | "bottomLeft" | "bottom" | 
 local function box(x: number, y: number, w: number, h: number): Box
 	return { x = x, y = y, w = w, h = h }
 end
+
+-- Where the popups sit, in design pixels, pinned by the layout's anchors (feed, the vitals' XP
+-- line, money, toasts, ask, event, moments, window). Boxes inside a popup are in its own pixels.
+
+-- A popup that is the menu's window, smaller (Glass.Pane): its corners, edge light, folds, title size.
+export type PopupFrame = { radius: number, edge: number, folds: Vector2, title: number }
+-- An item on show: the stage in its window, the picture in the stage, the floor ring (its size
+-- and how far it sits off the stage's bottom).
+export type Stage = { box: Box, art: Box, floor: { w: number, h: number, bottom: number } }
+-- A stat box's text sizes, and the room between its icon, label and value.
+export type StatSizes = { label: number, value: number, icon: number, gap: number? }
+-- A big moment's window, by look (Shared/Notices/Words): banner (a level, skill, place,
+-- renown, or a quest that gave no item), reward (a quest that gave an item), find. Each line is
+-- a y and a text size; `pad` is the line's margin each side.
+export type MomentLayout = {
+	box: Box,
+	pad: number,
+	lineY: number?,
+	solid: boolean, -- the item card's fill (phones, where the world behind is busy and small)
+	kicker: { y: number, size: number },
+	title: { y: number, size: number }, -- a find's is the item's name
+	label: { y: number, size: number }?, -- "Rewards"
+	rewards: Box?, -- the reward row
+	gap: number, -- between rewards
+	words: boolean, -- a reward with an icon shows its label too ("Max health"); else icon and value
+	sub: number?, -- the line in the rewards' place when there are none (a place, renown)
+	tile: { share: number, inset: number, radius: number, gap: number }?, -- the item's share of the row
+	stage: Stage?, -- a find
+	meta: { y: number, size: number }?,
+	hint: { y: number, size: number, key: string? }?, -- "In your bag", with the bag's key on PC
+	stat: StatSizes, -- a reward's
+}
+-- A moment in a fight, or with the HUD quiet: one plate line. `fit` sizes it to its words,
+-- centred on `box` (PC); else it is `box`, its kicker and title over its rewards.
+export type CompactLayout = {
+	box: Box,
+	fit: boolean,
+	radius: number,
+	pad: number,
+	gap: number,
+	kicker: number,
+	title: number,
+	sub: number,
+}
+-- An invite: who asks, what for, two answers and the time left.
+export type Ask = {
+	x: number,
+	y: number,
+	w: number,
+	h: number,
+	radius: number,
+	padTop: number,
+	padSide: number,
+	head: number,
+	headRadius: number,
+	headGap: number,
+	lineGap: number,
+	label: number,
+	name: number,
+	sub: number, -- 0: no line under the name
+	buttonsY: number,
+	buttonH: number,
+	buttonGap: number,
+	buttonText: number,
+	keys: boolean,
+	yesShare: number, -- the yes button's share of the row
+	timerInset: number,
+	timerBottom: number,
+	slide: number, -- px it slides in from, + from the right
+}
+export type Notices = {
+	frame: PopupFrame,
+	-- pick-ups, a row each, stacking up from `bottom` (newest lowest)
+	feed: {
+		x: number,
+		bottom: number,
+		w: number,
+		row: number,
+		gap: number,
+		most: number,
+		slide: number,
+		radius: number,
+		tile: number,
+		tileRadius: number,
+		inset: number,
+		padLeft: number,
+		padRight: number,
+		gapIn: number,
+		name: number,
+		sub: number,
+		count: number,
+		kind: boolean, -- "Rare · Material"; else the rarity alone
+	},
+	toasts: {
+		x: number,
+		y: number,
+		w: number,
+		h: number,
+		gap: number,
+		most: number,
+		slide: number,
+		radius: number,
+		font: number,
+		icon: number,
+		padLeft: number,
+		padRight: number,
+		gapIn: number,
+	},
+	xpText: { x: number, top: number, w: number, font: number, rise: number, centred: boolean }, -- "+380 XP" by the XP line
+	purse: { x: number, y: number, h: number, gap: number, font: number, icon: number }?, -- money chips under the purse; a phone's money joins the feed
+	ask: Ask,
+	tucked: { size: number, font: number }, -- the badge counting tucked invites on the Inventory button
+	-- a world event across the top (PC); a phone shows it as the invite's card, one answer
+	event: {
+		box: Box,
+		tile: number,
+		inset: number,
+		pad: number,
+		padRight: number,
+		gap: number,
+		lineGap: number,
+		label: number,
+		title: number,
+		sub: number,
+		hint: number,
+	}?,
+	moments: { banner: MomentLayout, reward: MomentLayout, find: MomentLayout },
+	compact: CompactLayout,
+	-- the sell confirm
+	sell: {
+		box: Box,
+		pad: number,
+		lineY: number,
+		stage: Stage,
+		words: { x: number, y: number, w: number, name: number, meta: number, gap: number, centred: boolean },
+		stats: Box,
+		most: number,
+		statGap: number,
+		stat: StatSizes,
+		buttons: Box,
+		stacked: boolean, -- one over the other (phones), the yes one `yesH` tall
+		yesH: number,
+		yesShare: number,
+		buttonGap: number,
+		buttonText: number,
+		keys: boolean,
+	},
+	dim: number, -- how dark the world goes behind the window
+}
 
 export type Layout = {
 	name: string, -- "pc" | "phone"
@@ -56,13 +211,13 @@ export type Layout = {
 	menu: { x: number, y: number, size: number, step: number, ids: { string } },
 	quest: Box,
 	questRows: number,
-	toasts: { x: number, y: number, w: number, h: number, gap: number, most: number, slide: number },
 	boss: Box,
 	bossGap: number,
 	title: { x: number, y: number, size: number },
 	banner: { x: number, y: number, size: number },
 	pad: { [string]: { x: number, y: number, size: number } },
 	text: { [string]: number },
+	notices: Notices,
 }
 
 local PC: Layout = {
@@ -80,6 +235,10 @@ local PC: Layout = {
 		moments = "top",
 		pad = "bottomRight",
 		padLeft = "bottomLeft",
+		feed = "bottomLeft",
+		ask = "topRight",
+		event = "top",
+		window = "centre",
 	},
 	badge = box(32, 966, 78, 78),
 	badgeRadius = 22,
@@ -98,7 +257,6 @@ local PC: Layout = {
 	menu = { x = 1560, y = 28, size = 56, step = 68, ids = { "inventory", "skills", "quests", "map", "settings" } },
 	quest = box(1528, 116, 360, 122),
 	questRows = 2,
-	toasts = { x = 1568, y = 264, w = 320, h = 42, gap = 8, most = 2, slide = 26 }, -- p9: two at a time
 	boss = box(600, 146, 720, 16),
 	bossGap = 10,
 	title = { x = 960, y = 300, size = 76 },
@@ -121,7 +279,6 @@ local PC: Layout = {
 		menuKey = 11,
 		questTitle = 16,
 		quest = 14,
-		toast = 14,
 		bossName = 20,
 		bossPhase = 12,
 		titleSub = 19,
@@ -130,6 +287,147 @@ local PC: Layout = {
 		ammoBig = 32,
 		ammoSmall = 16,
 		fxTime = 10,
+	},
+	notices = {
+		frame = { radius = 40, edge = 10, folds = Vector2.new(250, 172), title = 26 },
+		feed = {
+			x = 32,
+			bottom = 896,
+			w = 340,
+			row = 64,
+			gap = 8,
+			most = 3,
+			slide = 24,
+			radius = 14,
+			tile = 52,
+			tileRadius = 14,
+			inset = 4,
+			padLeft = 6,
+			padRight = 18,
+			gapIn = 12,
+			name = 16,
+			sub = 13,
+			count = 20,
+			kind = true,
+		},
+		toasts = {
+			x = 1529,
+			y = 252,
+			w = 358,
+			h = 48,
+			gap = 8,
+			most = 2,
+			slide = 26,
+			radius = 14,
+			font = 15,
+			icon = 22,
+			padLeft = 14,
+			padRight = 18,
+			gapIn = 10,
+		},
+		xpText = { x = 462, top = 1030, w = 150, font = 16, rise = 14, centred = false },
+		purse = { x = 1318, y = 92, h = 32, gap = 8, font = 16, icon = 18 },
+		ask = {
+			x = 1529,
+			y = 372,
+			w = 358,
+			h = 150,
+			radius = 14,
+			padTop = 14,
+			padSide = 16,
+			head = 56,
+			headRadius = 14,
+			headGap = 12,
+			lineGap = 6,
+			label = 12,
+			name = 17,
+			sub = 13,
+			buttonsY = 84,
+			buttonH = 44,
+			buttonGap = 10,
+			buttonText = 13,
+			keys = true,
+			yesShare = 1.2 / 2.2,
+			timerInset = 16,
+			timerBottom = 8,
+			slide = 30,
+		},
+		tucked = { size = 22, font = 12 },
+		event = {
+			box = box(620, 112, 680, 88),
+			tile = 64,
+			inset = 6,
+			pad = 10,
+			padRight = 20,
+			gap = 16,
+			lineGap = 7,
+			label = 12,
+			title = 22,
+			sub = 13,
+			hint = 13,
+		},
+		moments = {
+			banner = {
+				box = box(640, 170, 640, 252),
+				pad = 40,
+				lineY = 142,
+				solid = false,
+				kicker = { y = 40, size = 15 },
+				title = { y = 70, size = 56 },
+				rewards = box(40, 162, 560, 54),
+				gap = 12,
+				words = true,
+				sub = 16,
+				stat = { label = 13, value = 18, icon = 18 },
+			},
+			reward = {
+				box = box(600, 150, 720, 318),
+				pad = 40,
+				lineY = 134,
+				solid = false,
+				kicker = { y = 40, size = 15 },
+				title = { y = 72, size = 42 },
+				label = { y = 152, size = 12 },
+				rewards = box(40, 176, 640, 100),
+				gap = 10,
+				words = true,
+				tile = { share = 1.7 / 2.7, inset = 10, radius = 14, gap = 12 },
+				stat = { label = 13, value = 18, icon = 18 },
+			},
+			find = {
+				box = box(690, 116, 540, 452),
+				pad = 40,
+				solid = false,
+				kicker = { y = 34, size = 15 },
+				title = { y = 336, size = 28 },
+				stage = { box = box(28, 66, 484, 250), art = box(40, 18, 404, 210), floor = { w = 200, h = 30, bottom = 14 } },
+				meta = { y = 376, size = 14 },
+				hint = { y = 406, size = 13, key = "Tab" },
+				gap = 0,
+				words = false,
+				stat = { label = 13, value = 18, icon = 18 },
+			},
+		},
+		compact = { box = box(640, 276, 640, 44), fit = true, radius = 14, pad = 20, gap = 12, kicker = 12, title = 18, sub = 14 },
+		sell = {
+			box = box(660, 222, 600, 636),
+			pad = 32, -- the title's and line's margin (the window's own)
+			lineY = 72,
+			stage = { box = box(28, 96, 544, 270), art = box(56, 26, 432, 200), floor = { w = 300, h = 38, bottom = 18 } },
+			words = { x = 0, y = 388, w = 600, name = 26, meta = 14, gap = 10, centred = true },
+			stats = box(28, 462, 544, 56),
+			most = 3,
+			statGap = 10,
+			stat = { label = 13, value = 18, icon = 18 },
+			buttons = box(28, 552, 544, 56),
+			stacked = false,
+			yesH = 56,
+			yesShare = 1.45 / 2.45,
+			buttonGap = 12,
+			buttonText = 13,
+			keys = true,
+		},
+		dim = 0.55,
 	},
 }
 
@@ -148,6 +446,10 @@ local PHONE: Layout = {
 		moments = "top",
 		pad = "bottomRight",
 		padLeft = "bottomLeft",
+		feed = "topLeft",
+		ask = "topLeft", -- an invite covers the pick-ups
+		event = "top",
+		window = "centre",
 	},
 	badge = box(165, 8, 44, 44),
 	badgeRadius = 14,
@@ -166,7 +468,6 @@ local PHONE: Layout = {
 	menu = { x = 705, y = 8, size = 44, step = 48, ids = { "inventory", "settings" } },
 	quest = box(608, 58, 189, 52),
 	questRows = 1,
-	toasts = { x = 430, y = 66, w = 172, h = 26, gap = 6, most = 2, slide = 6 },
 	boss = box(380, 28, 184, 7),
 	bossGap = 6,
 	title = { x = 422, y = 250, size = 24 },
@@ -200,7 +501,6 @@ local PHONE: Layout = {
 		menuKey = 9,
 		questTitle = 11,
 		quest = 10,
-		toast = 10,
 		bossName = 11,
 		bossPhase = 9,
 		titleSub = 11,
@@ -212,6 +512,135 @@ local PHONE: Layout = {
 		pad = 8,
 		padCount = 16,
 		padOf = 9,
+	},
+	notices = {
+		frame = { radius = 26, edge = 7, folds = Vector2.new(150, 104), title = 18 },
+		-- under the Roblox button, over the thumbstick (70, 190): an invite takes this spot
+		feed = {
+			x = 12,
+			bottom = 154,
+			w = 196,
+			row = 44,
+			gap = 6,
+			most = 2,
+			slide = 12,
+			radius = 12,
+			tile = 36,
+			tileRadius = 10,
+			inset = 3,
+			padLeft = 4,
+			padRight = 12,
+			gapIn = 8,
+			name = 12,
+			sub = 10,
+			count = 14,
+			kind = false,
+		},
+		toasts = {
+			x = 322,
+			y = 70,
+			w = 200,
+			h = 36,
+			gap = 6,
+			most = 2,
+			slide = 6,
+			radius = 14,
+			font = 12,
+			icon = 16,
+			padLeft = 10,
+			padRight = 14,
+			gapIn = 8,
+		},
+		xpText = { x = 155, top = 56, w = 64, font = 12, rise = 4, centred = true },
+		purse = nil,
+		ask = {
+			x = 12,
+			y = 60,
+			w = 196,
+			h = 109,
+			radius = 12,
+			padTop = 8,
+			padSide = 8,
+			head = 36,
+			headRadius = 10,
+			headGap = 8,
+			lineGap = 4,
+			label = 9,
+			name = 13,
+			sub = 0,
+			buttonsY = 52,
+			buttonH = 44, -- the touch minimum
+			buttonGap = 6,
+			buttonText = 11,
+			keys = false,
+			yesShare = 0.5,
+			timerInset = 10,
+			timerBottom = 5,
+			slide = -6, -- from the left, the side it sits on
+		},
+		tucked = { size = 18, font = 10 },
+		event = nil,
+		moments = {
+			banner = {
+				box = box(242, 70, 360, 150),
+				pad = 24,
+				lineY = 80,
+				solid = true,
+				kicker = { y = 18, size = 11 },
+				title = { y = 36, size = 34 },
+				rewards = box(20, 92, 320, 40),
+				gap = 8,
+				words = false,
+				sub = 13,
+				stat = { label = 13, value = 18, icon = 18 },
+			},
+			reward = {
+				box = box(190, 60, 410, 214),
+				pad = 28,
+				lineY = 84,
+				solid = true,
+				kicker = { y = 20, size = 11 },
+				title = { y = 40, size = 26 },
+				rewards = box(24, 100, 362, 92),
+				gap = 8,
+				words = false,
+				tile = { share = 1.6 / 2.6, inset = 8, radius = 12, gap = 8 },
+				stat = { label = 13, value = 18, icon = 18 },
+			},
+			find = {
+				box = box(238, 34, 368, 270), -- ends over the hotbar's top
+				pad = 20,
+				solid = true,
+				kicker = { y = 16, size = 11 },
+				title = { y = 186, size = 21 },
+				stage = { box = box(16, 36, 336, 140), art = box(24, 8, 288, 124), floor = { w = 130, h = 20, bottom = 8 } },
+				meta = { y = 214, size = 12 },
+				hint = { y = 236, size = 12 },
+				gap = 0,
+				words = false,
+				stat = { label = 13, value = 18, icon = 18 },
+			},
+		},
+		compact = { box = box(306, 228, 232, 52), fit = false, radius = 12, pad = 12, gap = 7, kicker = 10, title = 14, sub = 11 },
+		sell = {
+			box = box(142, 22, 560, 346),
+			pad = 20,
+			lineY = 46,
+			stage = { box = box(16, 60, 250, 270), art = box(14, 70, 222, 120), floor = { w = 170, h = 26, bottom = 22 } },
+			words = { x = 282, y = 74, w = 262, name = 21, meta = 12, gap = 7, centred = false },
+			stats = box(282, 146, 262, 40),
+			most = 2,
+			statGap = 8,
+			stat = { label = 11, value = 18, icon = 16, gap = 5 },
+			buttons = box(282, 230, 262, 100),
+			stacked = true,
+			yesH = 46,
+			yesShare = 0.5,
+			buttonGap = 10,
+			buttonText = 13,
+			keys = false,
+		},
+		dim = 0.55,
 	},
 }
 

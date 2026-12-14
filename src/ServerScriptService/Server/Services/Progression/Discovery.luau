@@ -12,7 +12,8 @@
 	no work on devices and nothing sent until a place is found.
 	A first visit marks the place and pays Experience.award(player,
 	"discovery") in the same save, so a place never pays twice. It also
-	sends the custom event PlaceFound with the place's id.
+	shows the "Discovered" title card and sends the custom event PlaceFound
+	with the place's id.
 
 	The save section "discovery" is { found = { [placeId] = true } }
 	(Shared/Progression/FoundPlaces).
@@ -22,7 +23,6 @@
 	  Discovery.onFound(fn(player))  after they find a new place
 
 	To build:
-	  [ ] A "Discovered" title card or toast (needs a UI mock first)
 	  [ ] Read positions from the position service (T17) once it exists, and skip
 	      moves it flags as impossible: a teleporting exploiter can collect every
 	      place once (bounded: each place pays one time)
@@ -32,10 +32,11 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local FoundPlaces = require(ReplicatedStorage.Shared.Progression.FoundPlaces)
+local Words = require(ReplicatedStorage.Shared.Notices.Words)
 
 local Discovery = {}
 
-Discovery.Needs = { "Saves", "Experience", "Metrics" }
+Discovery.Needs = { "Saves", "Experience", "Metrics", "UiBridge" }
 
 local SECTION = "discovery"
 -- A train (the fastest thing, 60 studs/s) crosses the smallest place in about 5 s.
@@ -74,6 +75,7 @@ local function check(player: Player)
 		FoundPlaces.mark(data, place.id)
 		services.Experience.award(player, "discovery")
 		services.Metrics.custom(player, FOUND_EVENT, 1, place.id)
+		services.UiBridge.moment(player, Words.discovered(place.name))
 	end
 	services.Saves.dirty(player)
 	for _, listener in foundListeners do

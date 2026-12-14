@@ -29,9 +29,9 @@ local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
 local Avatar = require(script.Avatar)
 local Card = require(script.Card)
-local ItemIcons = require(script.ItemIcons)
+local ItemIcons = require(script:FindFirstAncestor("Client").Ui.ItemIcons)
+local Tile = require(script:FindFirstAncestor("Client").Ui.Glass.Tile) -- for its types too
 local Layouts = require(script.Layout)
-local Tile = require(script.Tile)
 
 local Satchel = {}
 
@@ -45,7 +45,6 @@ local DOUBLE_CLICK_SECONDS = 0.3
 local MESSAGE_SECONDS = 3
 local TURN_STEP = math.rad(45)
 local HOTBAR_KEYS: { [string]: string } = { Sidearm = "1", LongGun = "2" }
-local RARITY_PIPS: { [string]: number } = { Common = 1, Rare = 2, Epic = 3, Legendary = 4 }
 local TEST_ITEMS = {
 	TrailDuster = 1,
 	LuckyHorseshoe = 1,
@@ -75,7 +74,7 @@ local function playerLevel(): number
 end
 
 local function pips(def: any?): number
-	return def and RARITY_PIPS[def.rarity] or 0
+	return def and Tile.RARITY_PIPS[def.rarity] or 0
 end
 
 local function build(parent: Frame): Page

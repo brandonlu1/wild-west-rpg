@@ -5,8 +5,10 @@ The UI kit is `Client/Ui` (not a controller; the Loader skips it):
 | Module | What it is |
 | --- | --- |
 | `Tokens` | every colour, font, size and timing (the design doc's page 9 palette) |
-| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Moments` (`bossBar`, `titleCard`) |
+| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Pane` (that window's glass at any size: popups too), `Tile` (an item on glass in its rarity: the bag's cells, popups), `Moments` (`bossBar`, and `titleCard` for a boss's name) |
 | `GlassArt` | the glass pictures' asset ids (written by `tools/ui/draw_glass.py`) |
+| `ItemArt` | each item's render (its real model) by Tables/Items key (written by `tools/items/item_art.py`) |
+| `ItemIcons` | the line icon for an item with no render yet, and for an empty slot |
 | `HudLayout` | where every HUD piece sits on PC and phones; `screen()` and `group()` |
 | `Skin` | how each paper part looks: one row per part, **drawn** in code or an uploaded **image** |
 | `Face` | paints one Skin row into a frame; `face:set("lit")` swaps to a state |
@@ -15,7 +17,7 @@ The UI kit is `Client/Ui` (not a controller; the Loader skips it):
 | `Gallery` | one of every paper part on one screen, to review that look |
 
 Two looks live side by side. The **glass** look (`Glass`) draws what is on
-screen while playing: the menu shell, the HUD, toasts, title cards and boss
+screen while playing: the menu shell, the HUD, the popups over it and boss
 bars. The **paper** look (`Surfaces`, `Skin`, `Face`) still draws the
 placeholder screens and popups until each gets its real look.
 
@@ -35,7 +37,9 @@ the HUD canvas. `tools/ui/draw_glass.py draw` draws every picture into
 - the items sheet: the inventory page's item and control icons
   (`ITEM_ICONS`), apart because the atlas is full. Its `GlassArt.icons`
   entries carry `sheet = "items"`; `Core.setIcon` reads either. The Map
-  page's icons are a third sheet, `mapicons` (`MAP_ICONS`), the same way.
+  page's icons are a third sheet, `mapicons` (`MAP_ICONS`), and the popups'
+  a fourth, `notices` (`NOTICE_ICONS`), the same way.
+- the floor sheet: an item stage's floor in the popups, a ring and its shade.
 - one atlas: the line icons (rendered from the canvas's SVG paths by
   headless Chrome or Edge), the needle star, twinkle and cross sprites, a
   round glow, a vignette, the window's corner folds and an ink wash.
@@ -47,13 +51,21 @@ After uploading the PNGs, put their ids in `art/ui/glass/uploaded.json` and
 run `draw_glass.py luau` to rewrite `GlassArt`. Icons go by atlas name
 (`revolver`, `dash`, `quests`...); an unknown name is an error, not a blank.
 
+Item renders are the game's real models: `tools/items/render_items.py` draws
+each in Blender (guns from `tools/guns`, the hat from `art/gear/Gear.glb`, the
+ores and the shard built there) and `tools/items/item_art.py cut` trims them
+into `art/items/` with a soft shadow drawn in (Roblox can't blur an image).
+After uploading, put their ids in `art/items/uploaded.json` and run
+`item_art.py luau` to rewrite `ItemArt`. An item with no render shows its line
+icon (`ItemIcons`).
+
 `HudLayout` holds both HUD canvases' positions in design pixels: PC at
 1920x1080, phones at 844x390. `HudLayout.current()` picks one once, from
 `UserInputService.PreferredInput` as the session starts (touch: phone; a
 gamepad uses the PC layout). A later change of input swaps the key caps
 only, so a phone that picks up a gamepad keeps its pad. Every ScreenGui that shows HUD-like pieces is made with
 `HudLayout.screen(name, displayOrder)` (the whole screen, Roblox's top bar
-included), so the HUD, toasts, title cards and boss bars line up.
+included), so the HUD, the popups and boss bars line up.
 `HudLayout.group(parent, anchor)` is a design-size frame pinned to a screen
 corner and scaled to the screen.
 
@@ -120,12 +132,65 @@ ScreenController draws the Satchel hub as the glass menu shell
   (Lighting is never touched).
 
 `ScreenController.keysFor(tab?)` gives the keys for the HUD's caps;
-`isMenuOpen()` and `onMenu(fn)` let the HUD step aside. Toasts
-(`ScreenController/Toasts`) stack in the top-right corner (top middle on
-phones), two at a time. Title cards are `Ui.Glass.titleCard` and queue.
-Boss bars are `Ui.Glass.bossBar(gui, { title })` in a `HudLayout.screen`
-gui (ArmadilloRenderer, SnakeBossRenderer, JudgeRenderer); on phones the
-compass makes room for one.
+`isMenuOpen()` and `onMenu(fn)` let the HUD step aside. The popups over the
+HUD are the Notices controller's (below). Boss bars are
+`Ui.Glass.bossBar(gui, { title })` in a `HudLayout.screen` gui
+(ArmadilloRenderer, SnakeBossRenderer, JudgeRenderer), with
+`Ui.Glass.titleCard` for the boss's name as it appears; on phones the
+compass makes room for one, and while one shows the popups treat it as a
+fight.
+
+## Popups over the HUD
+
+The `Notices` controller draws the small popups as on the "Popups, restyled
+from the shell" canvas (user's yes, 2026-12-14). They are built from the menu
+shell's parts (`Glass.Pane`, `Glass.Tile`, `Core.button`), with no stars,
+glows or ink, and an item shows as its render, big and in the middle.
+
+| Popup | What | Module |
+| --- | --- | --- |
+| pick-ups | what came into the bag, a row each; the same item again adds to its row; what the bag had no room for is a red "Bag full" row ("3 Gold Ore wait for room") | `Feed` |
+| gains | "+380 XP" by the XP line and money under the purse (on phones money joins the pick-ups); close ones add up | `Gains` |
+| toasts | short notes, two at a time; the same words again count up (x2) | `Toasts` |
+| moments | level up, a skill up, a quest done, a place found, a new find: one at a time, as one glass line instead in a fight or with the HUD quiet | `Moments` |
+| cards | invites that wait (one left alone tucks into the Inventory button) and world events | `Cards` |
+| the sell window | the one popup that stops play: the item on its stage, its facts, Sell and Keep | `Window` |
+
+When each shows is `Shared/Notices/Queue` (pure rules on a clock the client
+passes in, tested by `Notices_Test`); what they say is `Shared/Notices/Words`
+(`NoticeWords_Test`), with timings in `Times` and easing in `Motion`. Where
+each sits is the `notices` block of `HudLayout.PC` and `HudLayout.PHONE`. The
+views are drawn from the queue every frame while something moves, and nothing
+runs while nothing does.
+
+A backend sends them through UiBridge:
+
+```lua
+UiBridge.toast(player, "Bounty paid", "good")               -- tone "good" | "gift" | "bad", or nil for plain
+UiBridge.moment(player, Words.levelUp(13, reward))          -- or skillUp, questDone, discovered, renown, newFind
+UiBridge.gain(player, "xp", 380)                             -- "xp" | "dollars" | "eagles"
+UiBridge.pickup(player, "CopperOre", 3, result.overflowed)  -- after Inventory.grant, for what came from the world
+UiBridge.event(player, event)                                -- a world event's card (Words.Event)
+```
+
+A moment or an event the client couldn't draw fails in UiBridge
+(`Words.check`, `Words.checkEvent`), not on the screen. Who sends what:
+
+- Experience: every XP grant's chip, and the level up and Renown moments.
+- Wallet: a chip for money earned, in either currency (not a refund:
+  `Flows.isEarned`).
+- Loot and Mining: pick-ups. Skills: a trade's skill up. Quests: "Quest
+  complete" with what it paid. Discovery: a place found. TesterCommands:
+  /max's banner.
+- Nothing sends a world event or a new find (`Words.newFind`) yet.
+
+On the client, `ScreenController.toast(text, tone?, icon?)` shows a note, the
+invite popups (`Words.ASKS`) and SellConfirm are claimed popups, and
+`Notices.setHudLevel("full" | "quiet" | "off")` waits for the Settings page.
+Y and N answer the invite showing or the sell window (the gamepad's A and B
+too while the window is open), M marks a world event on the map, and Tab, the
+View button or the Inventory button give tucked invites back. F6 lists
+samples of each, a burst of everything at once and a fight toggle.
 
 ## Paper parts
 
@@ -149,12 +214,12 @@ backend can be built and tried before the real UI is drawn (user,
 2026-12-03: "dont try to make it look good ... add them so i can build the
 backends"). The look is throwaway; the wiring is what stays.
 
-- `Shared/Screens` lists all 95 surfaces as data, one file per part:
-  - `Hud`: 18 bits around the edges.
-  - `Satchel`: 7 tabs (the Store's spec is kept off the menu with `inMenu = false`, so nothing opens it yet). Inventory is InventoryController's page ([inventory](inventory.md#the-page)).
-  - `Town`: 41 screens opened from the world.
+- `Shared/Screens` lists all 102 surfaces as data, one file per part:
+  - `Hud`: 19 bits around the edges.
+  - `Satchel`: 8 tabs (the Store's spec is kept off the menu with `inMenu = false`, so nothing opens it yet). Inventory is InventoryController's page ([inventory](inventory.md#the-page)).
+  - `Town`: 43 screens opened from the world.
   - `Popups`: 14.
-  - `Moments`: 6 title cards.
+  - `Moments`: 10 moments, each sample a Words moment that Notices shows.
   - `World`: 8 labels over heads.
 
   Each entry is a Spec. It holds what the surface shows (`blocks`), what its buttons ask for (`actions`, each an
@@ -166,7 +231,7 @@ backends"). The look is throwaway; the wiring is what stays.
   - One screen at a time; popups sit above screens.
   - HUD bits show once the server sends their data. In Studio every bit starts
     with its sample, titled "(sample)", so they show before their backends exist.
-  - Toasts show two at a time, and title cards queue.
+  - The popups over the HUD are Notices' (above).
 - `UiBridge` (server, `Services/Core`) is the one door: every button arrives
   as `UiIntents (requestId, intent, payload)`, is checked against the Spec by
   `Screens.clean` (declared args only, each of its type), and goes to the
@@ -186,7 +251,7 @@ UiBridge.on("Gunsmith.Buy", function(player, payload) -- payload = { item = "...
 	return true
 end)
 UiBridge.open(player, "Gunsmith", data) -- e.g. from the counter's ProximityPrompt
-UiBridge.moment(player, "LEVEL UP", "Level 13")
+UiBridge.moment(player, Words.levelUp(13, { points = 1, health = 2 })) -- a moment (Shared/Notices/Words)
 ```
 
 - A button with no handler answers "No backend yet for X". In Studio the
@@ -209,6 +274,7 @@ Already built, so not placeholders:
 - the HUD (Controllers/Hud) and the hud bits it claims, and the phone pad
 - the crosshair, boss bars, damage numbers and enemy health bars
 - the menu shell and its Inventory, Map, Quests and Skills pages
+- the popups over the HUD (Notices), the invite popups and SellConfirm
 - the trade stations' screens (StationScreens) and the job board
   (QuestController), both through `ScreenController.claimScreen`
 

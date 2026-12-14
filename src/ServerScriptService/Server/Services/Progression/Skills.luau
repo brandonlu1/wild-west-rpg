@@ -57,6 +57,7 @@ local Augments = require(ReplicatedStorage.Shared.Progression.Augments)
 local ProfessionsTable = require(ReplicatedStorage.Shared.Tables.Professions)
 local SkillRules = require(ReplicatedStorage.Shared.Progression.SkillRules)
 local SkillTrees = require(ReplicatedStorage.Shared.Tables.SkillTrees)
+local Words = require(ReplicatedStorage.Shared.Notices.Words)
 
 local Skills = {}
 
@@ -328,7 +329,7 @@ local function announceLevel(player: Player, profession: string, level: number)
 	end
 	local name = SkillTrees.trees[profession :: SkillTrees.TreeId].name
 	local _, _, free = SkillRules.points(build, profession :: SkillTrees.Pool, levelsOf(player))
-	services.UiBridge.moment(player, `{string.upper(name)} {level}`, `{free} {string.lower(name)} point{if free == 1 then "" else "s"} to spend`)
+	services.UiBridge.moment(player, Words.skillUp(name, level, free))
 end
 
 function Skills.statBonus(player: Player, stat: string): number
