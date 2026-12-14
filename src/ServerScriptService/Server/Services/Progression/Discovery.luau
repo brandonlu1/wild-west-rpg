@@ -8,31 +8,30 @@
 	Flow: player positions (polled) -> Discovery -> Saves, Experience, UiBridge
 
 	Every CHECK_SECONDS the server reads each loaded player's root position
-	and asks for the unfound places there: one grid cell and a few shape
-	tests, with no work on devices and nothing sent until a place is found.
+	and asks for the unfound places there: a dozen cheap shape tests, with
+	no work on devices and nothing sent until a place is found.
 	A first visit marks the place and pays Experience.award(player,
 	"discovery") in the same save, so a place never pays twice.
 
 	The save section "discovery" is { found = { [placeId] = true } }
 	(Shared/Progression/FoundPlaces).
 
-	Owns the Map tab's data (Map.Open, and again on each find): the places
-	found, in map order. Its region, waypoint and live events aren't built
-	yet and show "-".
-
-	  Discovery.hasFound(player, placeId) -> boolean?   nil until the save is in
-	  Discovery.onDiscovered(fn(player, placeId))      after a find is saved and paid
+	Answers Map.Open (and pushes again after a find) with the places found,
+	in map order. A stand-in: places are the only Map data built so far, so
+	Map.Open moves to a Map service once the tab's region, waypoints and
+	events exist (they show "-" until then).
 
 	To build:
 	  [ ] A "Discovered" title card or toast (needs a UI mock first)
-	  [ ] Read positions from the position service (T17) once it exists
+	  [ ] Read positions from the position service (T17) once it exists, and skip
+	      moves it flags as impossible: a teleporting exploiter can collect every
+	      place once (bounded: each place pays one time)
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local FoundPlaces = require(ReplicatedStorage.Shared.Progression.FoundPlaces)
-local Places = require(ReplicatedStorage.Shared.Tables.Places)
 
 local Discovery = {}
 
@@ -43,20 +42,9 @@ local SECTION = "discovery"
 local CHECK_SECONDS = 1
 
 local services
-local discoveredListeners: { (Player, string) -> () } = {}
 
 local function pushMap(player: Player, data: FoundPlaces.Data)
 	services.UiBridge.set(player, "Map", { places = FoundPlaces.mapRows(data) })
-end
-
-local function discover(player: Player, data: FoundPlaces.Data, place: Places.Place)
-	FoundPlaces.mark(data, place.id)
-	services.Saves.dirty(player)
-	services.Experience.award(player, "discovery")
-	pushMap(player, data)
-	for _, fn in discoveredListeners do
-		task.spawn(fn, player, place.id)
-	end
 end
 
 local function check(player: Player)
@@ -69,10 +57,18 @@ local function check(player: Player)
 	if root == nil or not root:IsA("BasePart") then
 		return
 	end
+	local data: FoundPlaces.Data = save[SECTION]
 	local position = root.Position
-	for _, place in FoundPlaces.unfoundAt(save[SECTION], position.X, position.Z) do
-		discover(player, save[SECTION], place)
+	local unfound = FoundPlaces.unfoundAt(data, position.X, position.Z)
+	if #unfound == 0 then
+		return
 	end
+	for _, place in unfound do
+		FoundPlaces.mark(data, place.id)
+		services.Experience.award(player, "discovery")
+	end
+	services.Saves.dirty(player)
+	pushMap(player, data)
 end
 
 local function checkEveryone()
@@ -91,15 +87,6 @@ local function onLoaded(player: Player, save: any)
 		warn(`[Discovery] repaired {player.UserId}'s discoveries: {table.concat(fixes, "; ")}`)
 		services.Saves.dirty(player)
 	end
-end
-
-function Discovery.hasFound(player: Player, placeId: string): boolean?
-	local save = services.Saves.get(player)
-	return if save then FoundPlaces.has(save[SECTION], placeId) else nil
-end
-
-function Discovery.onDiscovered(fn: (Player, string) -> ())
-	table.insert(discoveredListeners, fn)
 end
 
 function Discovery.init(registry)

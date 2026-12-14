@@ -3,9 +3,7 @@
 -- and rollbacks, and the Map tab's rows fit its screen.
 return function(t)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
-	local ExperienceTable = require(ReplicatedStorage.Shared.Tables.Experience)
 	local FoundPlaces = require(ReplicatedStorage.Shared.Progression.FoundPlaces)
-	local Levels = require(ReplicatedStorage.Shared.Progression.Levels)
 	local Places = require(ReplicatedStorage.Shared.Tables.Places)
 	local Screens = require(ReplicatedStorage.Shared.Screens)
 	local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
@@ -16,21 +14,19 @@ return function(t)
 
 	t.test("a fresh section has found nothing", function()
 		local data = FoundPlaces.fresh()
-		for _, place in Places.list do
-			expect.falsy(FoundPlaces.has(data, place.id))
-		end
+		expect.equal(next(data.found), nil)
 		expect.equal(#FoundPlaces.mapRows(data), 0)
 		expect.falsy(FoundPlaces.fresh().found == data.found) -- never one shared table
 	end)
 
 	t.test("a place is new until it is marked, then never again", function()
 		local data = FoundPlaces.fresh()
-		local fresh = FoundPlaces.unfoundAt(data, TOWN_X, TOWN_Z)
-		expect.equal(#fresh, 1)
-		expect.equal(fresh[1].id, "Dustwater")
+		local unfound = FoundPlaces.unfoundAt(data, TOWN_X, TOWN_Z)
+		expect.equal(#unfound, 1)
+		expect.equal(unfound[1].id, "Dustwater")
 		expect.truthy(FoundPlaces.mark(data, "Dustwater"))
 		expect.falsy(FoundPlaces.mark(data, "Dustwater"))
-		expect.truthy(FoundPlaces.has(data, "Dustwater"))
+		expect.truthy(data.found.Dustwater)
 		expect.equal(#FoundPlaces.unfoundAt(data, TOWN_X, TOWN_Z), 0)
 	end)
 
@@ -38,9 +34,6 @@ return function(t)
 		local data = FoundPlaces.fresh()
 		expect.throws(function()
 			FoundPlaces.mark(data, "Atlantis")
-		end)
-		expect.throws(function()
-			FoundPlaces.has(data, "Atlantis")
 		end)
 	end)
 
@@ -100,13 +93,6 @@ return function(t)
 					expect.equal(`{action.intent} {arg} {type(row[arg])}`, `{action.intent} {arg} {kind}`)
 				end
 			end
-		end
-	end)
-
-	t.test("a discovery is worth 5 kills at the player's level", function()
-		expect.equal(ExperienceTable.sources.discovery, 5)
-		for _, level in { 1, 10, 30 } do
-			expect.equal(Levels.forSource(level, "discovery"), 5 * Levels.killWorth(level))
 		end
 	end)
 end

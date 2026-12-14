@@ -10,7 +10,6 @@
 	  FoundPlaces.unfoundAt(data, x, z) -> { Place }
 	                                         places holding (x, z) not found yet
 	  FoundPlaces.mark(data, id) -> boolean  true the first time only
-	  FoundPlaces.has(data, id) -> boolean
 	  FoundPlaces.mapRows(data) -> { MapRow }
 	                                         the found places in map order, as the
 	                                         Map tab's `places` rows
@@ -48,13 +47,13 @@ function FoundPlaces.repair(raw: any): (Data, { string })
 end
 
 function FoundPlaces.unfoundAt(data: Data, x: number, z: number): { Places.Place }
-	local fresh = {}
-	for _, place in Places.near(x, z) do
-		if not data.found[place.id] and place.contains(x, z) then
-			table.insert(fresh, place)
+	local unfound = {}
+	for _, place in Places.at(x, z) do
+		if not data.found[place.id] then
+			table.insert(unfound, place)
 		end
 	end
-	return fresh
+	return unfound
 end
 
 function FoundPlaces.mark(data: Data, id: string): boolean
@@ -64,11 +63,6 @@ function FoundPlaces.mark(data: Data, id: string): boolean
 	end
 	data.found[id] = true
 	return true
-end
-
-function FoundPlaces.has(data: Data, id: string): boolean
-	assert(Places.byId[id], `FoundPlaces.has: no place '{id}' in Tables/Places`)
-	return data.found[id] == true
 end
 
 function FoundPlaces.mapRows(data: Data): { MapRow }
