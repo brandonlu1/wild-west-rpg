@@ -16,7 +16,8 @@
 	  or the server (out of reach, a hit, a new character). The screen fades
 	  and the camera swings back.
 	While a talk is up: the world's prompts and the HUD step away, the talk's
-	keys sink the game's (Input), the touch controls hide.
+	keys sink the game's (Input), the touch controls hide, and once the camera
+	is halfway in, every player's character hides (PlayerHiding).
 	TalkMarks (hud bit): the ! and ? markers over the townsfolk (Prompt).
 ]]
 
@@ -37,6 +38,7 @@ local Bubble = require(script.Bubble)
 local Card = require(script.Card)
 local Input = require(script.Input)
 local Layout = require(script.Layout)
+local PlayerHiding = require(script.PlayerHiding)
 local Prompt = require(script.Prompt)
 local Screen = require(script.Screen)
 local Shot = require(script.Shot)
@@ -45,6 +47,9 @@ local SCREEN = "Dialogue"
 local MARKS = "TalkMarks"
 local HOLDER = "Talk" -- PromptGate's owner and Hud.hide's reason
 local TIMES = Layout.TIMES
+-- Players hide once the camera is this far through its swing in, and show again as it passes
+-- back: mid-move, the change reads as part of the move.
+local HIDE_PLAYERS_FROM = 0.5
 -- The talk screen's fonts (Core.F); Builder Sans SemiBold and Libre Baskerville download on first use.
 local FONTS = { "body", "semibold", "bold", "heading" }
 
@@ -134,6 +139,7 @@ local function cleanup(s: Session)
 	PromptGate.release(HOLDER)
 	controllers.Hud.hide(HOLDER, false)
 	prompt.setHidden(false)
+	PlayerHiding.set(false)
 	GuiService.TouchControlsEnabled = s.touchControls
 end
 
@@ -387,6 +393,8 @@ local function step(s: Session, dt: number)
 	local now = os.clock()
 	local shot = s.shot
 	local inNow = if shot then shot.progress() else 1
+	-- a sample (the dev list) has no shot: nobody to keep in view
+	PlayerHiding.set(shot ~= nil and inNow >= HIDE_PLAYERS_FROM)
 	if s.phase == "enter" and inNow >= 1 then
 		s.phase = "talk"
 		bubble.enter(now)

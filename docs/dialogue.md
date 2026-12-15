@@ -90,6 +90,7 @@ hide while a talk is up.
 | --- | --- |
 | `Layout` | the canvas's boxes (PC 1920x1080, phones 844x390), text sizes, timings and plate looks |
 | `Shot` | the camera: swings round the townsperson to a shot past the player's side, then back to where it was; the townsperson turns to face the player on this device |
+| `PlayerHiding` | every player's character, yours too, hidden on this device while the camera is on the townsperson |
 | `Screen` | the talk screen's ScreenGui: a night shade from the bottom edge, darkened lower corners, a catcher (a click goes on), the leave X |
 | `Bubble` | the line's bubble, the name plate over its corner, NEXT (GOODBYE on the last line) |
 | `Answers` | 2 to 4 answers under YOUR ANSWER |
@@ -109,7 +110,17 @@ hide while a talk is up.
 - **Prompts and HUD:** while a talk is up, the world's prompts are off
   (`PromptGate`), the HUD hides (`Hud.hide`) and so do the touch controls.
 - **Players:** once the camera is halfway into its swing, every player's
-  character hides on this device, yours too, sine height, so it is bigger:
+  character hides on this device, yours too, so nobody stands in the shot
+  (user, 2026-12-14). They show again as the camera passes halfway back.
+  - `PlayerHiding` stops drawing their parts, faces, worn and held things
+    and effects (`LocalTransparencyModifier`), turns their shadows off and
+    hides Roblox's name and health over their heads.
+  - A character that spawns meanwhile hides as it comes; a piece taken off
+    shows at once. Values something else wrote meanwhile are left alone.
+  - A sample from the dev list has no shot, so nobody hides. A rider's
+    horse is its own model and stays.
+- **Text sizes:** written as the canvas's CSS px. `Layout` turns them into
+  Roblox TextSize, which is a font's whole line height, so it is bigger:
   - Words by 1.31. The canvas draws them in Inter, the game in Builder Sans
     like every other screen (user, 2026-12-14), sized so its capitals are as
     tall: Inter's are 0.73 of a CSS px, Builder Sans's 0.556 of a TextSize
