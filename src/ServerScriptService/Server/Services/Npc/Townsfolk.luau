@@ -3,7 +3,7 @@
 	Townsfolk (server): puts the town NPCs where Shared.Tables.TownsfolkSpots
 	says: the shopkeepers in their Dustwater shops, a few locals on Main
 	Street, and every one of them in the gallery at the "Townsfolk" demo
-	station (key B, Shared.Tables.DemoStations). User, 2026-12-05: "build in
+	station (key \, Shared.Tables.DemoStations). User, 2026-12-05: "build in
 	studio".
 
 	Each is built on the server by Shared.Avatar.NpcBody (like the Judge), so

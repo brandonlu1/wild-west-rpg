@@ -210,7 +210,7 @@ respawns until the tester leaves (`OwnedBrands.devPick`).
 
 Testing: in Studio (or as the game's owner) the LEGENDARY TEST panel
 (`Controllers/LegendaryTester`) cycles `Brands.ORDER` with PREV / NEXT or
-the `[` `]` keys (`\` hides it); it sends remote `BrandPick`, which the server
+the `[` `]` keys (`'` hides it; `\` warps, see [demo spots](demo-spots.md)); it sends remote `BrandPick`, which the server
 (`OwnedBrands.devPick`) only honours in Studio or for the owner. Then Q uses
 it. Set Workspace's `DevBrandCooldown` (Studio) to skip the 90 s cooldown.
 

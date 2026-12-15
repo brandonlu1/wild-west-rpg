@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Satchel: the inventory page, the Inventory tab of the menu shell (Tab or
-	the gamepad's View button; ScreenController opens it and mounts this page
+	Satchel: the inventory page, the Inventory tab of the menu shell (B, Tab
+	or the gamepad's View button; ScreenController opens it and mounts this page
 	in the shell). It draws what InventoryController holds and asks it for
 	changes; the server decides.
 
@@ -610,7 +610,7 @@ function Satchel.mount(parent: Frame)
 	mounted = build(parent)
 end
 
--- The menu shell (ScreenController) owns Tab and shows this as its Inventory tab.
+-- The menu shell (ScreenController) owns Tab and B and shows this as its Inventory tab.
 function Satchel.setOpen(on: boolean)
 	local page = mounted
 	assert(page, "Satchel.setOpen before Satchel.mount")

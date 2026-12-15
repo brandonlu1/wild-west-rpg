@@ -145,9 +145,11 @@ and Sprint, plus Fire, Aim and Burst shown while a gun is out.
 ScreenController draws the Satchel hub as the glass menu shell
 (`ScreenController/Shell`):
 
-- Tab, the gamepad's View button or the HUD's menu buttons open it; K, J and
-  M go straight to Skills, Quests and Map; Q and E (LB and RB, the arrow
-  keys) move along the tabs.
+- Tab, the gamepad's View button or the HUD's menu buttons open it; B, K, J
+  and M go straight to Inventory, Skills, Quests and Map (B is the user's,
+  2026-12-14; Roblox's own backpack is off); Q and E (LB and RB, the arrow
+  keys) move along the tabs. Each menu button's cap is its tab's key; the
+  Inventory button's gamepad cap is View.
 - The close button, the gamepad's B or opening Roblox's menu close it.
 - The Inventory tab is InventoryController's page, the Map tab MapController's
   ([places](places.md)), the Quests tab QuestController's ([quests](quests.md))
@@ -226,8 +228,8 @@ On the client, `ScreenController.toast(text, tone?, icon?)` shows a note, the
 invite popups (`Words.ASKS`) and SellConfirm are claimed popups, and
 `Notices.setHudLevel("full" | "quiet" | "off")` waits for the Settings page.
 Y and N answer the invite showing or the sell window (the gamepad's A and B
-too while the window is open), M marks a world event on the map, and Tab, the
-View button or the Inventory button give tucked invites back. F6 lists
+too while the window is open), M marks a world event on the map, and Tab, B,
+the View button or the Inventory button give tucked invites back. F6 lists
 samples of each, a burst of everything at once and a fight toggle.
 
 ## Paper parts

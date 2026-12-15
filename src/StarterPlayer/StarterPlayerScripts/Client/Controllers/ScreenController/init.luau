@@ -13,8 +13,8 @@
 
 	What it does:
 	  - the Satchel hub, drawn as the glass menu shell (Shell.luau): Tab, the
-	    gamepad's View button or the HUD's menu buttons open it; K Skills,
-	    J Quests, M Map; Q and E (LB and RB) move along the tabs. The
+	    gamepad's View button or the HUD's menu buttons open it; B Inventory,
+	    K Skills, J Quests, M Map; Q and E (LB and RB) move along the tabs. The
 	    Inventory tab is InventoryController's page; every other tab draws its
 	    placeholder in the glass look
 	  - one screen at a time (p9): opening one closes the last; popups sit
@@ -53,7 +53,7 @@
 	      view.hide() when it leaves (MapController)
 	  ScreenController.claimNotices(view)  Notices draws toasts, moments and the
 	      server's "pickup", "event" and "gain" pushes; view.intercept(tab)
-	      answers Tab, the Inventory button (tab "Inventory") and M ("Map")
+	      answers Tab, B, the Inventory button (tab "Inventory") and M ("Map")
 	      first, returning true when it used the press (tucked invites, an event)
 	  ScreenController.claimPopup(id, view)  a popup a real controller draws
 	      (Notices: the invites, SellConfirm): view.show(data, isSample) on open,
@@ -118,6 +118,7 @@ local NEW_TAB_ICON = "window" -- a tab added to Shared/Screens before it gets it
 local HUB_KEY = Enum.KeyCode.Tab -- opens and closes the hub at its last tab
 local HUB_BUTTON = Enum.KeyCode.ButtonSelect -- the gamepad's View button does the same
 local SHORTCUTS = {
+	[Enum.KeyCode.B] = "Inventory",
 	[Enum.KeyCode.K] = "Skills",
 	[Enum.KeyCode.J] = "Quests",
 	[Enum.KeyCode.M] = "Map",

@@ -1,4 +1,4 @@
--- Tests for ReplicatedStorage.Shared.Tables.DemoStations: the demo key's (B)
+-- Tests for ReplicatedStorage.Shared.Tables.DemoStations: the demo key's (\)
 -- spots. A boss at its map home must stand you past its aggro (it stays
 -- asleep until you walk in) and still on its home's flat pad; a den's spot is
 -- past the circle its creatures guard. Every den and boss lair has a spot.

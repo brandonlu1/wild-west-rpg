@@ -23,8 +23,8 @@
 
 	Keys: Y and N answer the invite showing, or the sell window (the
 	gamepad's A and B too while it's open); M marks a world event on the map
-	instead of opening the Map; Tab, the View button or the Inventory button
-	give tucked invites back instead of opening the bag.
+	instead of opening the Map; Tab, B, the View button or the Inventory
+	button give tucked invites back instead of opening the bag.
 	TODO: gamepad answers for invites (A is Jump and B closes the menu, so
 	they only answer the window that stops play), and key caps that follow
 	the gamepad (the PC layout always shows Y and N).
@@ -274,7 +274,7 @@ local function markEvent(): boolean
 	return true
 end
 
--- ScreenController asks before the hub opens (Tab, View, the Inventory button) or the Map does (M).
+-- ScreenController asks before the hub opens (Tab, B, View, the Inventory button) or the Map does (M).
 local function intercept(tab: string): boolean
 	if tab == "Map" then
 		return markEvent()

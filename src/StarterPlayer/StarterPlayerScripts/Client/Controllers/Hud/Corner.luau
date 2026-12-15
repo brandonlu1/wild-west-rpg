@@ -333,9 +333,13 @@ function Corner.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab:
 			distance.set(text or "")
 		end,
 		setKeys = function(keysFor: (tab: string?) -> (Enum.KeyCode?, Enum.KeyCode?))
+			local hubKey, hubButton = keysFor(nil)
 			for _, b in buttons do
-				-- The Inventory button is the hub's own key (Tab), the others their shortcuts.
-				local key, button = keysFor(if b.tab == "Inventory" then nil else b.tab)
+				local key, button = keysFor(b.tab)
+				if b.tab == "Inventory" then
+					-- The hub opens on Inventory: no gamepad button of its own, so it shows the hub's (View).
+					key, button = key or hubKey, button or hubButton
+				end
 				b.caps = {
 					keyboard = if key then Keys.text(key) else nil,
 					gamepad = if button then Keys.text(button) else nil,

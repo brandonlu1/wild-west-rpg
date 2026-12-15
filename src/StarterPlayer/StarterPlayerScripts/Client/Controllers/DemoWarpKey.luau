@@ -1,11 +1,12 @@
 --[[
-	DemoWarpKey: B jumps to the next monster or boss to try out. User,
-	2026-12-03: "lets also make a space for demoing mobs and boss fights.
-	maybe assign it a letter in the keyboard. that teleports us to an arena".
+	DemoWarpKey: \ jumps to the next monster or boss to try out (not B: B
+	opens the inventory, user 2026-12-14). User, 2026-12-03: "lets also make
+	a space for demoing mobs and boss fights. maybe assign it a letter in the
+	keyboard. that teleports us to an arena".
 
-	Each press of B moves you to the next spot in Shared.Tables.DemoStations
+	Each press of \ moves you to the next spot in Shared.Tables.DemoStations
 	(the bosses Ironsides, Old Rattlebarrel and the Judge, the wild dens, the
-	townsfolk gallery, then back to the spawn); Shift+B goes back one. A title
+	townsfolk gallery, then back to the spawn); Shift+\ goes back one. A title
 	card names the spot. Studio or the game's owner only; the server
 	(Services/World/DemoArena) checks the same and does the move.
 ]]
@@ -22,7 +23,7 @@ local Ui = require(script.Parent.Parent.Ui)
 local DemoWarpKey = {}
 DemoWarpKey.Needs = {}
 
-local KEY = Enum.KeyCode.B
+local KEY = Enum.KeyCode.BackSlash
 local CARD_SECONDS = 1.8
 
 local localPlayer = Players.LocalPlayer
@@ -69,7 +70,7 @@ function DemoWarpKey.start()
 		end
 		local back = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
 		if back and index == 0 then
-			index = 1 -- Shift+B first: the last station
+			index = 1 -- Shift+\ first: the last station
 		end
 		go(if back then -1 else 1)
 	end)

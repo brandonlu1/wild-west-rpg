@@ -64,7 +64,7 @@ local Remotes: { [string]: Spec } = {
 		kind = "Event",
 		from = "client",
 		perMinute = 60,
-		note = "The demo key (B): (index) the Shared.Tables.DemoStations spot to jump to; Studio or the game's owner only",
+		note = "The demo key (\\): (index) the Shared.Tables.DemoStations spot to jump to; Studio or the game's owner only",
 	},
 
 	-- Trading and auctions

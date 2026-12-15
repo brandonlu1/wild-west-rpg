@@ -3,7 +3,7 @@
 	a space for demoing mobs and boss fights. maybe assign it a letter in the
 	keyboard. that teleports us to an arena".
 
-	The client (Controllers/DemoWarpKey, key B) sends DemoWarp(index); this
+	The client (Controllers/DemoWarpKey, key \) sends DemoWarp(index); this
 	moves that player to Shared.Tables.DemoStations[index]: `keep` studs out
 	from the station's middle, on a map home's approach side or else the side
 	away from the spawn, standing on the terrain and facing the middle. Studio

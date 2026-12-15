@@ -7,7 +7,7 @@
 
 	Opening a tab sends "<Tab>.Open"; the backend answers with
 	UiBridge.set(player, "<Tab>", data). Until one does, the sample shows.
-	Shortcuts (p9): K Skills, J Quests, M Map.
+	Shortcuts: K Skills, J Quests, M Map (p9); B Inventory (user, 2026-12-14).
 ]]
 
 local Make = require(script.Parent.Make)

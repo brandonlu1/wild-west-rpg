@@ -43,6 +43,7 @@ change a system, update its doc in the same commit.
 | [docs/dialogue.md](docs/dialogue.md) | Talking with the townsfolk: the talk screen, lines and answers, quest offers and hand-ins, the ! and ? markers |
 | [docs/horses-and-caravans.md](docs/horses-and-caravans.md) | Riding, NPC riders, hitching, the wagon and its route |
 | [docs/animations.md](docs/animations.md) | Clips written as code, weapons clips and the review reel |
+| [docs/demo-spots.md](docs/demo-spots.md) | The testers' `\` key: warps between boss fights, the wild dens and the townsfolk gallery |
 
 ## Layout
 

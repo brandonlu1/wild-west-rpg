@@ -1,5 +1,5 @@
 --[[
-	DemoStations: the spots the demo key (B) jumps between, for trying fights
+	DemoStations: the spots the demo key (\) jumps between, for trying fights
 	quickly. User, 2026-12-03: "lets also make a space for demoing mobs and
 	boss fights. maybe assign it a letter in the keyboard. that teleports us
 	to an arena".
@@ -15,7 +15,7 @@
 	add teleports to all of these places in the B demo button?"), named as
 	the Map tab names them (Tables.Places).
 
-	Each press of B stands you `keep` studs out from the middle, facing it: on
+	Each press of \ stands you `keep` studs out from the middle, facing it: on
 	a home's approach side (the way its boss faces), else on the side away
 	from the spawn. For a boss keep is past its aggro, so it wakes when you
 	walk in; for a den it is past the circle beyond which its creatures leave

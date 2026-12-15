@@ -6,7 +6,7 @@
 	Shown only in Studio or to the game's owner (the server checks the same
 	before it swaps: OwnedBrands, remote BrandPick). It lists
 	Tables.Brands.ORDER: PREV / NEXT (or the [ and ] keys) pick the Brand your
-	character carries, then Q uses it as usual. \ hides or shows the panel.
+	character carries, then Q uses it as usual. ' hides or shows the panel.
 	The name, kind and blurb shown are the Brand your character carries now
 	(its "Brand" attribute), so it is right after respawns too.
 
@@ -33,6 +33,7 @@ local KIND_NAMES = {
 	spin = "Spin",
 	beam = "Beam",
 }
+local PANEL_KEY = Enum.KeyCode.Quote -- hides or shows the panel; \ is the demo warps' (DemoWarpKey)
 
 local gui: ScreenGui? = nil
 local panel
@@ -171,7 +172,7 @@ function LegendaryTester.start()
 			pick(-1)
 		elseif input.KeyCode == Enum.KeyCode.RightBracket then
 			pick(1)
-		elseif input.KeyCode == Enum.KeyCode.BackSlash then
+		elseif input.KeyCode == PANEL_KEY then
 			panel.root.Visible = not panel.root.Visible
 		end
 	end)

@@ -28,7 +28,8 @@
 	      (the Satchel folder) into the menu shell; ScreenController calls it
 	  InventoryController.setSatchelOpen(on), isSatchelOpen()
 
-	Roblox's own backpack is switched off: the game's items aren't Tools.
+	Roblox's own backpack (its hotbar and its ` key) is switched off: the
+	game's items aren't Tools, and the bag is this page (B, in ScreenController).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -142,9 +143,10 @@ function InventoryController.init(_registry)
 end
 
 function InventoryController.start()
-	pcall(function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
-	end)
+	local ok, err = pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false)
+	if not ok then
+		warn(`[Inventory] couldn't turn off Roblox's backpack: {err}`)
+	end
 	Net.listen("Inventory", onMessage)
 end
 
