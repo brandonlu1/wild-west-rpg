@@ -26,13 +26,18 @@
 	  Vendors.leave(player, tellClient)  the counter is closed (Npc/Dialogue,
 	                                   which holds a Shop counter as a talk)
 	Intents handled (Shared/Screens/Town):
-	  Shop.Buy { shop, item }    Shop.Sell { shop, serial }   Gunsmith.Buy { item }
+	  Shop.Buy { shop, item }    Shop.Sell { shop, serial }   Shop.Craft { shop, item }
+	  Gunsmith.Buy { item }
 	  Tailor.Buy { item }        Stables.Buy { horse }        Assay.Sell { ore }
 	  Assay.SellAll {}
 	Each answers ok, or a short code: "not at the counter", "too fast",
 	"not sold here", "level", "not enough", "bag full", "stable full",
 	"not in bag", "not bought here", "nothing to sell", "purse full",
-	"not loaded". After a trade the open screen gets fresh data.
+	"not loaded", "not made here", "materials".
+
+	Crafting (a Shop counter's MAKE tab) is instant: the fee and the materials
+	go and the item arrives in one step, nothing in between yielding, and a
+	step that fails puts back everything taken before it. After a trade the open screen gets fresh data.
 
 	To build:
 	  [x] The Shop counters' prompts: their keeper's (Npc/Dialogue)
@@ -111,6 +116,9 @@ local function viewFor(player: Player, id: string): { [string]: any }?
 		owns = function(key)
 			return services.Inventory.countOf(player, key)
 		end,
+		spendable = function(key)
+			return services.Inventory.bagCount(player, key)
+		end,
 		horses = function()
 			return services.Stables.list(player)
 		end,
@@ -184,6 +192,54 @@ local function buyHorse(player: Player, id: string, coat: string): (boolean, str
 	return chargeAndDeliver(player, id, price, `horse:{coat}`, function()
 		return services.Stables.add(player, coat)
 	end)
+end
+
+-- Crafting ------------------------------------------------------------------------------
+
+local function craft(player: Player, id: string, key: string): (boolean, string?)
+	local dollars = services.Wallet.balance(player)
+	local room = services.Inventory.roomFor(player, key)
+	if dollars == nil or room == nil then
+		return false, "not loaded"
+	end
+	local recipe, refused = Vendor.craft(id, key, {
+		level = levelOf(player),
+		dollars = dollars,
+		room = room,
+		has = function(material)
+			return services.Inventory.bagCount(player, material)
+		end,
+	})
+	if recipe == nil then
+		return false, refused
+	end
+	local charged, chargeErr = services.Wallet.charge(player, recipe.fee, Flows.craft(key))
+	if not charged then
+		return false, chargeErr
+	end
+	local taken = {}
+	local function undo(what: string, err: string?): (boolean, string?)
+		if #taken > 0 then
+			services.Inventory.giveBack(player, taken, `uncrafted:{id}`)
+		end
+		refund(player, recipe.fee, `{id} couldn't make {key}: {what} ({err})`)
+		refresh(player, id)
+		return false, err
+	end
+	for _, need in recipe.needs do
+		local ok, takeErr, records = services.Inventory.take(player, need.item, need.count, `craft:{id}`)
+		if not ok then
+			-- Counted just above without a yield, so this is a broken invariant.
+			return undo(`took no {need.item}`, takeErr)
+		end
+		table.move(records :: { any }, 1, #(records :: { any }), #taken + 1, taken)
+	end
+	local made, grantErr = services.Inventory.grant(player, key, 1, `craft:{id}`)
+	if made == nil then
+		return undo("couldn't hand it over", grantErr)
+	end
+	refresh(player, id)
+	return true, nil
 end
 
 -- Selling ----------------------------------------------------------------------------
@@ -341,6 +397,12 @@ function Vendors.start()
 			return false, "not at the counter"
 		end
 		return sellRecord(player, id, payload.serial)
+	end)
+	handle("Shop.Craft", function(player, id, payload)
+		if payload.shop ~= id then
+			return false, "not at the counter"
+		end
+		return craft(player, id, payload.item)
 	end)
 	handle("Gunsmith.Buy", function(player, id, payload)
 		return buyItem(player, id, payload.item)

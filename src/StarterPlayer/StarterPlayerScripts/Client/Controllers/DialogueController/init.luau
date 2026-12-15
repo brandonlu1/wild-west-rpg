@@ -23,8 +23,8 @@
 	A shop counter is a talk too (the Shop screen, opened by its keeper's
 	Shop prompt through the server's Vendors): the same camera, bubble and
 	name plate, with the counter's list, picked item and button (Counter) in
-	place of the lines. The arrows move down the list, 1 and 2 pick BUY or
-	SELL, the advance key presses the button once the keeper's line is out.
+	place of the lines. The arrows move down the list, 1, 2 and 3 pick BUY,
+	SELL or MAKE, the advance key presses the button once the keeper's line is out.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -678,7 +678,7 @@ function DialogueController.init(registry)
 		pick = function(index: number)
 			local s = current
 			if s and s.screen == SHOP then
-				if live(s) and s.phase == "talk" and index <= 2 then
+				if live(s) and s.phase == "talk" and index <= 3 then
 					counter.tab(index)
 				end
 				return

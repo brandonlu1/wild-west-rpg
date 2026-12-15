@@ -1,7 +1,10 @@
 {
  "CampKit": 127256070044472,
  "CopperOre": 70372204164122,
+ "CoyoteHide": 93246020068107,
+ "DireWolfPelt": 131917543355354,
  "DrifterHat": 107479860064426,
+ "GiantRattlerSkin": 83793657830038,
  "GoldOre": 75198603285350,
  "GoldPan": 130582948864406,
  "Haversack": 121361941680416,
@@ -13,6 +16,8 @@
  "Shovel": 137462269174554,
  "SilverOre": 133101690355941,
  "StarsteelShard": 130565729924993,
+ "TarantulaSilk": 101435430698167,
  "TooledSatchel": 105376269749797,
- "TrailbossRepeater": 87451792869440
+ "TrailbossRepeater": 87451792869440,
+ "WolfPelt": 83740009667237
 }

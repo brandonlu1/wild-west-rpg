@@ -19,6 +19,15 @@
 	            level  a level to buy it at, for a shop's own gate (the item's
 	                   level and its slot's still apply, whichever is highest)
 	            pitch  the keeper's line when you look at it (Shop counters)
+	  crafts  what the keeper makes to order from the player's materials (the
+	          MAKE tab of a Shop counter; user, 2026-12-14), in screen order:
+	            item   a key in Tables.Items, made one at a time, at once
+	            needs  the materials it takes: { item, count }, in order
+	            fee    dollars for the work: at least what any counter pays
+	                   back for the item, so crafting never makes money from
+	                   nothing (Economy_Test checks it)
+	            level  a level to make it at (the item's and its slot's apply too)
+	            pitch  the keeper's line when you look at it
 	  horses  horses for sale (the Stables): coat (a key of Shared.Mounts.Horse.COATS),
 	          price, level
 	  buys    item key -> dollars paid for one. Always below what any counter
@@ -34,12 +43,15 @@
 
 export type Row = { item: string, price: number, level: number?, pitch: string? }
 export type HorseRow = { coat: string, price: number, level: number? }
+export type Need = { item: string, count: number }
+export type Recipe = { item: string, needs: { Need }, fee: number, level: number?, pitch: string? }
 export type Keeper = { speaker: string, role: string }
 export type Vendor = {
 	called: string,
 	screen: string,
 	keeper: Keeper?,
 	sells: { Row }?,
+	crafts: { Recipe }?,
 	horses: { HorseRow }?,
 	buys: { [string]: number }?,
 }
@@ -144,6 +156,38 @@ local Vendors: { [string]: Vendor } = {
 		screen = "Shop",
 		keeper = { speaker = "Hank Dorsey", role = "DUSTWATER SADDLERY" },
 		sells = { { item = "Saddlebags", price = 350 } },
+		-- Hides from the trail into hats and bags: the cheap way to a bigger bag.
+		crafts = {
+			{
+				item = "DrifterHat",
+				needs = { { item = "CoyoteHide", count = 2 } },
+				fee = 15,
+				pitch = "Two coyote hides and I'll have you a hat by sundown. Well, by now.",
+			},
+			{
+				item = "PossiblesBag",
+				needs = { { item = "CoyoteHide", count = 3 }, { item = "TarantulaSilk", count = 1 } },
+				fee = 60,
+				pitch = "Coyote leather, spider-silk stitching. Six more slots on your hip.",
+			},
+			{
+				item = "Haversack",
+				needs = { { item = "WolfPelt", count = 4 }, { item = "TarantulaSilk", count = 2 } },
+				fee = 225,
+				pitch = "Wolf pelt wears forever. Twelve slots, and it'll outlast you.",
+			},
+			{
+				item = "TooledSatchel",
+				needs = {
+					{ item = "DireWolfPelt", count = 3 },
+					{ item = "GiantRattlerSkin", count = 2 },
+					{ item = "GoldOre", count = 1 },
+				},
+				fee = 600,
+				level = 20,
+				pitch = "Dire wolf and rattler, tooled by hand, gold on the clasp. My finest work.",
+			},
+		},
 		buys = { Saddlebags = 87 },
 	},
 	-- The outlaw fence camp, out of town.

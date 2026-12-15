@@ -14,7 +14,10 @@ local ItemArt = {}
 local IMAGES: { [string]: string } = {
 	CampKit = "rbxassetid://127256070044472",
 	CopperOre = "rbxassetid://70372204164122",
+	CoyoteHide = "rbxassetid://93246020068107",
+	DireWolfPelt = "rbxassetid://131917543355354",
 	DrifterHat = "rbxassetid://107479860064426",
+	GiantRattlerSkin = "rbxassetid://83793657830038",
 	GoldOre = "rbxassetid://75198603285350",
 	GoldPan = "rbxassetid://130582948864406",
 	Haversack = "rbxassetid://121361941680416",
@@ -26,8 +29,10 @@ local IMAGES: { [string]: string } = {
 	Shovel = "rbxassetid://137462269174554",
 	SilverOre = "rbxassetid://133101690355941",
 	StarsteelShard = "rbxassetid://130565729924993",
+	TarantulaSilk = "rbxassetid://101435430698167",
 	TooledSatchel = "rbxassetid://105376269749797",
 	TrailbossRepeater = "rbxassetid://87451792869440",
+	WolfPelt = "rbxassetid://83740009667237",
 }
 
 function ItemArt.of(key: string): string?

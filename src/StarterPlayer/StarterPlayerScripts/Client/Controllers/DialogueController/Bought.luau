@@ -1,6 +1,6 @@
 --!strict
 --[[
-	DialogueController.Bought: the YOU BOUGHT card over a shop counter (the
+	DialogueController.Bought: the YOU BOUGHT (or YOU MADE) card over a shop counter (the
 	approved counter talk, option B, user 2026-12-14). The screen dims and a
 	gold-rimmed card shows the item's render big over its shadow, its name
 	in gold, its rarity and kind with what it's for, and two buttons: HOLD IT
@@ -9,7 +9,8 @@
 
 	  Bought.new(group, phone, onPick) -> Bought   group: the screen's centre
 	                                    group; onPick("equip" | "close")
-	  b.show(item, at)                  a Tables.Items key, from os.clock() `at`
+	  b.show(item, at, how)             a Tables.Items key, from os.clock() `at`;
+	                                    how: "bought" or "made" (a craft)
 	  b.hide()
 	  b.isOpen() -> boolean
 	  b.setBusy(busy)                   the equip is on its way: no second press
@@ -30,9 +31,10 @@ local C = Core.C
 local F = Core.F
 
 export type Pick = "equip" | "close"
+export type How = "bought" | "made"
 
 export type Bought = {
-	show: (item: string, at: number) -> (),
+	show: (item: string, at: number, how: How) -> (),
 	hide: () -> (),
 	isOpen: () -> boolean,
 	setBusy: (busy: boolean) -> (),
@@ -86,7 +88,8 @@ local IN_TIME = 0.24
 local OUT_TIME = 0.16
 local NAME_GOLD = Core.stops({ { 0, "fff7de" }, { 0.38, "f7e2a6" }, { 0.7, "e2b65e" }, { 1, "b98a3c" } })
 local LOOK = Core.lookFrom("idle", { rim = C.goldRim, rimA = 0.72, glow = C.gold, glowA = 0.24 })
-local LABELS = { hold = "HOLD IT", wear = "WEAR IT", keep = "KEEP SHOPPING", kicker = "YOU BOUGHT" }
+local LABELS = { hold = "HOLD IT", wear = "WEAR IT", keep = "KEEP SHOPPING" }
+local KICKERS = { bought = "YOU BOUGHT", made = "YOU MADE" }
 
 local Bought = {}
 
@@ -161,7 +164,7 @@ function Bought.new(group: Frame, phone: boolean, onPick: (pick: Pick) -> ()): B
 		tracking = KICKER_TRACKING,
 		z = 3,
 	}, kickerHeight, 1)
-	kicker.set(LABELS.kicker)
+	kicker.set(KICKERS.bought)
 
 	local artBox = Core.frame(body, "Art", 3)
 	artBox.Size = UDim2.new(ART_SHARE, 0, 0, artHeight)
@@ -233,10 +236,11 @@ function Bought.new(group: Frame, phone: boolean, onPick: (pick: Pick) -> ()): B
 	local hiddenAt: number? = nil
 
 	return {
-		show = function(key: string, at: number)
+		show = function(key: string, at: number, how: How)
 			local item = Items[key]
 			assert(item ~= nil, `Bought.show: no item '{key}'`)
 			fade.restyle(function()
+				kicker.set(KICKERS[how])
 				local art = ItemArt.of(key) or ""
 				picture.Image = art
 				shadow.Image = art

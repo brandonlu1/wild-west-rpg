@@ -44,7 +44,7 @@ local TownsfolkSpots = {
 		{ npc = "hotel_clerk", building = "Hotel", floor = "Lobby", col = 9, row = 5 }, -- cols 5-6 are the stairs
 		{ npc = "banker", building = "Bank", floor = "Ground", col = 5, row = 7 },
 		{ npc = "sheriff", building = "Jail", floor = "Office", col = 3, row = 5 },
-		{ npc = "saddler", building = "Saddlery", floor = "Ground", col = 4, row = 6 },
+		{ npc = "saddler", building = "Saddlery", floor = "Ground", col = 4, row = 6, vendor = "Saddler" },
 		{ npc = "forge_smith", building = "Forge", floor = "Hall", col = 4, row = 6 },
 		{ npc = "preacher", building = "Chapel", floor = "Nave", col = 3, row = 5 },
 		{ npc = "stable_master", building = "Barn", floor = "Aisle", col = 1, row = 3 },

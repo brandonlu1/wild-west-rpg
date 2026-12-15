@@ -28,13 +28,28 @@ later. Not played yet.
   A townsperson keeps a counter when its spot in `Tables/TownsfolkSpots` names
   the vendor (`vendor`, the model's `Vendor` attribute): its prompt says Shop,
   and `Npc/Dialogue` opens the counter as a talk (stand still, the talk
-  camera, ends on a hit, out of reach or Leave). Only the General Store's
-  clerk stands in town so far; the other keepers' names are placeholders
-  (2026-12-14). The client's counter is in [dialogue](dialogue.md).
+  camera, ends on a hit, out of reach or Leave). The General Store's clerk
+  and the Saddler in the Saddlery stand in town so far; the other keepers'
+  names are placeholders (2026-12-14). The client's counter is in [dialogue](dialogue.md).
 - **The Shop view:** buy rows carry `owned` (how many the player has); sell
   rows list the whole bag, sellable first, with `price` 0 for what this
   counter doesn't buy (the keeper names one that does). A row's `pitch` in
-  `Tables/Vendors` is the keeper's line about it.
+  `Tables/Vendors` is the keeper's line about it. A counter with `crafts`
+  also sends `make` rows: the fee, level, `owned` and each material's
+  `needs` with `have` (unlocked bag items, what the craft can take).
+- **Crafting** (user, 2026-12-14): a keeper makes an item from creature drops
+  for a fee, at once (`Shop.Craft { shop, item }`, the MAKE tab). A recipe in
+  `Tables/Vendors` `crafts` is `{ item, needs = { { item, count } }, fee,
+  level?, pitch? }`. The server checks the recipe, level, materials, fee and
+  bag room in that order (`not made here`, `level`, `materials`, `not
+  enough`, `bag full`), then charges the fee (`craft:{item}` in Flows), takes
+  the materials from unlocked bag records and grants one item, without
+  yielding; if any step fails it gives every taken record back and refunds.
+  The fee is at least the item's best buy-back anywhere, so making and
+  selling can't print money (a test checks it). The Saddler makes the
+  Drifter's Hat and the three hide bags (the General Store still sells the
+  bags; making them is the cheaper way). Coyote hide, wolf pelts, tarantula
+  silk and rattler skin have stand-in pictures until their models exist.
 - **At the counter only:** `Vendors.open(player, vendorId, keeper?)` (from the
   keeper's prompt; `keeper = { at, model }` aims the talk camera) shows its
   screen with live data, `Vendors.leave(player, tellClient)` ends the visit,

@@ -6,7 +6,7 @@
 	EagleShop) and the reader (EconomyLog) agree.
 
 	  Flows.KILL, Flows.REFUND, Flows.LEVEL_UP           plain reasons
-	  Flows.quest(id), .achievement(id), .buy(what), .sell(key)   reasons naming what they're for
+	  Flows.quest(id), .achievement(id), .buy(what), .sell(key), .craft(key)   reasons naming what they're for
 	  Flows.pack(key), .story(fact), .earn(source)       Eagles' reasons
 	  Flows.describe(why, delta, currency) -> Event?     nil for a zero change;
 	                                                     currency DOLLARS or EAGLES
@@ -22,6 +22,7 @@
 	  pack:<key>      IAP                the Eagle pack (or Starter Pack) bought with Robux
 	  buy:<what>      Shop               what was bought
 	  sell:<key>      Sell               the item sold
+	  craft:<key>     Craft              the item made (a counter's fee)
 	  refund          Shop               Refund (a purchase that couldn't be delivered)
 	  anything else   Other (OTHER)      the reason itself, so it gets noticed and named
 
@@ -52,6 +53,10 @@ end
 
 function Flows.sell(key: string): string
 	return `sell:{key}`
+end
+
+function Flows.craft(key: string): string
+	return `craft:{key}`
 end
 
 function Flows.pack(key: string): string
@@ -87,6 +92,7 @@ local PREFIXED = { -- "<prefix>:<sku>" reasons: transaction type
 	pack = "IAP",
 	buy = "Shop",
 	sell = "Sell",
+	craft = "Craft",
 }
 
 local function nameOf(why: string): (string, string)

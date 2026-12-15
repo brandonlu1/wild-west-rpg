@@ -106,12 +106,13 @@ return {
 	-- Shops and counters -------------------------------------------------
 	Make.screen({
 		id = "Shop",
-		doc = "p9 vendor shop: buy and sell tabs in a counter-style layout, styled per shop. One screen for every counter: General Store, Doctor, Stage office, Trapper, Saddler, outlaw fence camp, faction vendors (p5, p8). Drawn as a talk with the counter's keeper (the client's ShopCounter); sell lists every bag record, price 0 where the counter doesn't buy it",
+		doc = "p9 vendor shop: buy and sell tabs in a counter-style layout, styled per shop. One screen for every counter: General Store, Doctor, Stage office, Trapper, Saddler, outlaw fence camp, faction vendors (p5, p8). Drawn as a talk with the counter's keeper (the client's ShopCounter); sell lists every bag record, price 0 where the counter doesn't buy it; make lists what the keeper crafts from the player's materials (empty at most counters)",
 		blocks = {
 			stat("shop", "Shop"),
 			stat("dollars", "Your Dollars"),
 			list("buy", "Buy", { "item", "name", "price", "level", "owned" }, { act("Shop.Buy", "Buy", { shop = S, item = S }) }),
 			list("sell", "Sell", { "item", "name", "count", "price", "value" }, { act("Shop.Sell", "Sell", { shop = S, serial = S }) }),
+			list("make", "Make", { "item", "name", "fee", "level", "owned", "needs" }, { act("Shop.Craft", "Make", { shop = S, item = S }) }),
 			note("Buttons only send requests; the server checks every purchase."),
 		},
 		closeIntent = "Shop.Leave",
@@ -131,6 +132,39 @@ return {
 				{ serial = "A1F3", item = "Pick", name = "Pick", count = 1, price = 30, value = 30 },
 				{ serial = "A1F4", item = "Haversack", name = "Haversack", count = 1, price = 225, value = 225 },
 				{ serial = "A1F5", item = "GoldOre", name = "Gold Ore", count = 2, price = 0, value = 0 },
+			},
+			make = {
+				{
+					item = "DrifterHat",
+					name = "Drifter's Hat",
+					fee = 15,
+					level = 1,
+					owned = 0,
+					needs = { { item = "CoyoteHide", name = "Coyote Hide", count = 2, have = 5 } },
+				},
+				{
+					item = "Haversack",
+					name = "Haversack",
+					fee = 225,
+					level = 10,
+					owned = 1,
+					needs = {
+						{ item = "WolfPelt", name = "Wolf Pelt", count = 4, have = 2 },
+						{ item = "TarantulaSilk", name = "Tarantula Silk", count = 2, have = 2 },
+					},
+				},
+				{
+					item = "TooledSatchel",
+					name = "Tooled Leather Satchel",
+					fee = 600,
+					level = 20,
+					owned = 0,
+					needs = {
+						{ item = "DireWolfPelt", name = "Dire Wolf Pelt", count = 3, have = 0 },
+						{ item = "GiantRattlerSkin", name = "Giant Rattler Skin", count = 2, have = 1 },
+						{ item = "GoldOre", name = "Gold Ore", count = 1, have = 2 },
+					},
+				},
 			},
 		},
 	}),

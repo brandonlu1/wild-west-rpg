@@ -8,6 +8,8 @@
 	  Vendor.get(id)                     the counter's row in Tables.Vendors, or nil
 	  Vendor.buyItem(id, key, facts)     -> price?, error?   facts: { level, dollars, room }
 	  Vendor.buyHorse(id, coat, facts)   -> price?, error?   room = free stalls
+	  Vendor.craft(id, key, facts)       -> recipe?, error?  facts: BuyFacts + has(key),
+	                                     the materials in the bag
 	  Vendor.sellPrice(id, key)          -> dollars the counter pays for one, or nil
 	  Vendor.quoteSell(id, counts)       -> lines, total     counts: item key -> how many
 	  Vendor.countBag(bag)               -> item key -> how many, over bag records
@@ -18,7 +20,8 @@
 	slot's (a long gun waits for the level-15 slot).
 
 	Errors are short codes the client can put into words: "unknown vendor",
-	"not sold here", "level", "not enough", "bag full", "stable full".
+	"not sold here", "level", "not enough", "bag full", "stable full",
+	"not made here", "materials".
 
 	Vendor.make(items, slots, vendors, guns) builds the same API over other
 	tables (tests). Every horse coat and item key in Tables.Vendors is
@@ -32,6 +35,7 @@ local Slots = require(script.Parent.Parent.Inventory.Slots)
 local VendorTable = require(script.Parent.Parent.Tables.Vendors)
 
 export type BuyFacts = { level: number, dollars: number, room: number }
+export type CraftFacts = { level: number, dollars: number, room: number, has: (key: string) -> number }
 export type SellLine = { key: string, count: number, price: number, dollars: number }
 export type BagRecord = { serial: string, key: string, count: number }
 -- Each screen asks only for what it shows, so the server reads no more.
@@ -39,6 +43,7 @@ export type ViewFacts = {
 	dollars: number,
 	bag: () -> { BagRecord }, -- the bag in order
 	owns: (key: string) -> number, -- copies owned, worn or not
+	spendable: (key: string) -> number, -- copies a craft can take: in the bag, not locked
 	horses: () -> { { serial: string, coat: string } },
 }
 
@@ -100,6 +105,33 @@ local function make(items: { [string]: any }, slots: any, vendors: { [string]: a
 			return nil, "not sold here"
 		end
 		return afford(row, facts, "stable full")
+	end
+
+	-- Level first, then materials, then the fee: the order the keeper explains them.
+	function V.craft(id: string, key: string, facts: CraftFacts): (any?, string?)
+		local vendor = vendors[id]
+		if vendor == nil then
+			return nil, "unknown vendor"
+		end
+		local recipe = rowFor(vendor.crafts, "item", key)
+		if recipe == nil or items[key] == nil then
+			return nil, "not made here"
+		end
+		if facts.level < levelFor(recipe) then
+			return nil, "level"
+		end
+		for _, need in recipe.needs do
+			if facts.has(need.item) < need.count then
+				return nil, "materials"
+			end
+		end
+		if facts.dollars < recipe.fee then
+			return nil, "not enough"
+		end
+		if facts.room < 1 then
+			return nil, "bag full"
+		end
+		return recipe, nil
 	end
 
 	function V.sellPrice(id: string, key: string): number?
@@ -182,7 +214,23 @@ local function make(items: { [string]: any }, slots: any, vendors: { [string]: a
 		for _, row in buy do
 			row.owned = facts.owns(row.item)
 		end
-		return { shop = id, dollars = facts.dollars, buy = buy, sell = sell }
+		-- What the keeper makes, with how much of each material a craft could take.
+		local make = {}
+		for _, recipe in vendor.crafts or {} do
+			local needs = {}
+			for _, need in recipe.needs do
+				table.insert(needs, { item = need.item, name = nameOf(need.item), count = need.count, have = facts.spendable(need.item) })
+			end
+			table.insert(make, {
+				item = recipe.item,
+				name = nameOf(recipe.item),
+				fee = recipe.fee,
+				level = levelFor(recipe),
+				owned = facts.owns(recipe.item),
+				needs = needs,
+			})
+		end
+		return { shop = id, dollars = facts.dollars, buy = buy, sell = sell, make = make }
 	end
 
 	views.Gunsmith = function(_id: string, vendor: any, facts: ViewFacts): { [string]: any }

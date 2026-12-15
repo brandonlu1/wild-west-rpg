@@ -290,6 +290,62 @@ ITEMS.update({
 })
 
 
+# Stand-ins for the creature drops the saddler crafts with, until their models are made.
+def hide_sheet(rgb, dark, seed, w=1.6, h=1.1, fur=False):
+    def build():
+        rng = random.Random(seed)
+        bm = bmesh.new()
+        made = bmesh.ops.create_grid(bm, x_segments=10, y_segments=8, size=1.0)
+        for v in bm.verts:
+            x, y = v.co.x, v.co.y
+            edge = max(abs(x), abs(y))
+            v.co.x = x * w * (1 - 0.18 * abs(y) ** 2) + rng.uniform(-0.05, 0.05) * edge
+            v.co.y = y * h * (1 - 0.12 * abs(x) ** 2) + rng.uniform(-0.05, 0.05) * edge
+            v.co.z = 0.12 * math.sin(x * 2.1 + seed) * math.cos(y * 1.7) + rng.uniform(-0.02, 0.02)
+        bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.05)
+        mesh_object("Hide", bm, matte(rgb, 0.95 if fur else 0.8), smooth=True)
+        bm = bmesh.new()
+        for i in range(14 if fur else 5):
+            a, r = rng.uniform(0, 6.28), rng.uniform(0.1, 0.7)
+            box(bm, (math.cos(a) * r * w, math.sin(a) * r * h, 0.12), (0.35, 0.05, 0.03))
+        mesh_object("Marks", bm, matte(dark, 0.9))
+        bpy.data.objects["Hide"].rotation_euler = (math.radians(55), 0, math.radians(-15))
+        bpy.data.objects["Marks"].rotation_euler = (math.radians(55), 0, math.radians(-15))
+    return build
+
+
+def silk():
+    bm = bmesh.new()
+    tube(bm, (0, 0, -0.55), (0, 0, 0.55), 0.42, 0.42, sides=20)
+    mesh_object("Spool", bm, matte((236, 234, 226), 0.6), smooth=True)
+    bm = bmesh.new()
+    tube(bm, (0, 0, -0.7), (0, 0, -0.55), 0.55, 0.55, sides=20)
+    tube(bm, (0, 0, 0.55), (0, 0, 0.7), 0.55, 0.55, sides=20)
+    mesh_object("Ends", bm, matte(WOOD))
+
+
+def rattler():
+    rng = random.Random(7)
+    bm = bmesh.new()
+    pts = [(math.cos(t) * (0.9 - t * 0.05), math.sin(t) * (0.9 - t * 0.05), t * 0.09) for t in [i * 0.35 for i in range(22)]]
+    for a, b in zip(pts, pts[1:]):
+        tube(bm, a, b, 0.17, 0.16, sides=8)
+    mesh_object("Skin", bm, matte((176, 150, 96), 0.7), smooth=True)
+    bm = bmesh.new()
+    for p in pts[::2]:
+        box(bm, (p[0], p[1], p[2] + 0.15), (0.16, 0.16, 0.06))
+    mesh_object("Diamonds", bm, matte((82, 58, 36), 0.7))
+
+
+ITEMS.update({
+    "CoyoteHide": (hide_sheet((186, 132, 82), (120, 80, 48), 1), THING_VIEW, 1.0),
+    "WolfPelt": (hide_sheet((128, 124, 118), (70, 68, 66), 2, fur=True), THING_VIEW, 1.0),
+    "DireWolfPelt": (hide_sheet((60, 58, 64), (30, 30, 34), 3, w=1.8, h=1.2, fur=True), THING_VIEW, 1.0),
+    "TarantulaSilk": (silk, THING_VIEW, 1.0),
+    "GiantRattlerSkin": (rattler, THING_VIEW, 1.0),
+})
+
+
 def fit_things(radius):
     """Scale every object about the world origin so the whole set's bounding sphere has this radius."""
     pts = kit._mesh_corners()

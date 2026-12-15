@@ -175,6 +175,10 @@ return function(t)
 			screen = "Shop",
 			sells = { { item = "Pan", price = 40 }, { item = "Coat", price = 300, level = 2 }, { item = "Lamp", price = 80, level = 3 } },
 			buys = { Pan = 10, Coat = 80 },
+			crafts = {
+				{ item = "Lamp", needs = { { item = "Ore", count = 3 }, { item = "Gold", count = 1 } }, fee = 20 },
+				{ item = "Coat", needs = { { item = "Ore", count = 1 } }, fee = 90, level = 2 },
+			},
 		},
 		Guns = { screen = "Gunsmith", sells = { { item = "Rifle", price = 900 } } },
 		Clothes = { screen = "Tailor", sells = { { item = "Coat", price = 300 } } },
@@ -232,6 +236,36 @@ return function(t)
 		expect.equal(V.buyHorse("Horses", "Bay", facts(1, 400, 1)), 400)
 	end)
 
+	local function craftFacts(level, dollars, room, held)
+		return {
+			level = level,
+			dollars = dollars,
+			room = room,
+			has = function(key)
+				return held[key] or 0
+			end,
+		}
+	end
+
+	t.test("crafting checks the recipe, level, materials, fee and room in that order", function()
+		local plenty = { Ore = 10, Gold = 2 }
+		local _, e1 = V.craft("Nowhere", "Lamp", craftFacts(1, 999, 5, plenty))
+		local _, e2 = V.craft("Store", "Pan", craftFacts(1, 999, 5, plenty))
+		local _, e3 = V.craft("Store", "Coat", craftFacts(4, 999, 5, plenty))
+		local _, e4 = V.craft("Store", "Lamp", craftFacts(1, 999, 5, { Ore = 2, Gold = 1 }))
+		local _, e5 = V.craft("Store", "Lamp", craftFacts(1, 19, 5, plenty))
+		local _, e6 = V.craft("Store", "Lamp", craftFacts(1, 20, 0, plenty))
+		expect.equal(e1, "unknown vendor")
+		expect.equal(e2, "not made here")
+		expect.equal(e3, "level") -- the coat's own level 5 beats the recipe's 2
+		expect.equal(e4, "materials")
+		expect.equal(e5, "not enough")
+		expect.equal(e6, "bag full")
+		local recipe = V.craft("Store", "Lamp", craftFacts(1, 20, 1, { Ore = 3, Gold = 1 }))
+		expect.equal(recipe.fee, 20)
+		expect.equal(#recipe.needs, 2)
+	end)
+
 	t.test("selling pays only for what the counter buys, cheapest first", function()
 		local lines, total = V.quoteSell("Window", { Gold = 2, Ore = 10, Pan = 3, Nothing = 0 })
 		expect.equal(#lines, 2)
@@ -260,6 +294,9 @@ return function(t)
 		end,
 		owns = function(key)
 			return if key == "Coat" then 1 else 0
+		end,
+		spendable = function(key)
+			return if key == "Ore" then 7 else 0
 		end,
 		horses = function()
 			return { { serial = "h1", coat = "Bay" } }
@@ -292,6 +329,16 @@ return function(t)
 		expect.equal(shop.sell[2].price, 0)
 		expect.equal(shop.sell[3].serial, "s3")
 		expect.equal(shop.sell[4].serial, "s4")
+		-- What it makes, with what the bag could give of each material.
+		expect.equal(#shop.make, 2)
+		expect.equal(shop.make[1].item, "Lamp")
+		expect.equal(shop.make[1].fee, 20)
+		expect.deepEqual(shop.make[1].needs, {
+			{ item = "Ore", name = "Ore", count = 3, have = 7 },
+			{ item = "Gold", name = "Gold", count = 1, have = 0 },
+		})
+		expect.equal(shop.make[2].level, 5)
+		expect.equal(shop.make[2].owned, 1)
 
 		local guns = V.view("Guns", VIEW_FACTS)
 		expect.equal(guns.guns[1].class, "Rifle")
@@ -367,6 +414,42 @@ return function(t)
 		end
 	end)
 
+	-- A craft's fee alone covers the best buy-back, so materials (free from
+	-- kills) never turn into more dollars by way of a counter.
+	t.test("no craft pays more back than its fee", function()
+		for id, vendor in Vendors do
+			for _, recipe in vendor.crafts or {} do
+				for buyer, other in Vendors do
+					local back = other.buys and other.buys[recipe.item]
+					if back and back > recipe.fee then
+						error(`{id} makes {recipe.item} for {recipe.fee}, {buyer} pays {back} for it`)
+					end
+				end
+			end
+		end
+	end)
+
+	t.test("every recipe makes and takes real items, in whole counts", function()
+		local any = false
+		for id, vendor in Vendors do
+			for _, recipe in vendor.crafts or {} do
+				any = true
+				if Items[recipe.item] == nil then
+					error(`{id} makes unknown item {recipe.item}`)
+				end
+				expect.truthy(recipe.fee >= 0 and recipe.fee % 1 == 0)
+				expect.truthy(#recipe.needs > 0)
+				for _, need in recipe.needs do
+					if Items[need.item] == nil then
+						error(`{id}'s {recipe.item} needs unknown item {need.item}`)
+					end
+					expect.truthy(need.count >= 1 and need.count % 1 == 0)
+				end
+			end
+		end
+		expect.truthy(any) -- the saddler makes bags
+	end)
+
 	t.test("the assay buys only ore and materials", function()
 		for key in Vendors.Assay.buys do
 			expect.equal(Items[key].kind, "Material")
@@ -399,9 +482,10 @@ return function(t)
 		local none = function()
 			return {}
 		end
-		local factsAll = { dollars = 0, bag = none, horses = none, owns = function()
+		local zero = function()
 			return 0
-		end }
+		end
+		local factsAll = { dollars = 0, bag = none, horses = none, owns = zero, spendable = zero }
 		for id, vendor in Vendors do
 			local data = Vendor.view(id, factsAll)
 			expect.truthy(data ~= nil)
