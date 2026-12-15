@@ -5,11 +5,13 @@ The UI kit is `Client/Ui` (not a controller; the Loader skips it):
 | Module | What it is |
 | --- | --- |
 | `Tokens` | every colour, font, size and timing (the design doc's page 9 palette) |
-| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Pane` (that window's glass at any size: popups too), `Tile` (an item on glass in its rarity: the bag's cells, popups), `Moments` (`bossBar`, and `titleCard` for a boss's name) |
+| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Pools` (the soft light in a plate's corners), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Pane` (that window's glass at any size: popups too), `Tile` (an item on glass in its rarity: the bag's cells, popups), `Moments` (`bossBar`, and `titleCard` for a boss's name) |
 | `GlassArt` | the glass pictures' asset ids (written by `tools/ui/draw_glass.py`) |
 | `ItemArt` | each item's render (its real model) by Tables/Items key (written by `tools/items/item_art.py`) |
 | `ItemIcons` | the line icon for an item with no render yet, and for an empty slot |
 | `HudLayout` | where every HUD piece sits on PC and phones; `screen()` and `group()` |
+| `Keys` | the key caps of the input actions, for the HUD and the talk screen |
+| `PromptGate` | the world's prompts off while the menu or a talk owns their key, E |
 | `Skin` | how each paper part looks: one row per part, **drawn** in code or an uploaded **image** |
 | `Face` | paints one Skin row into a frame; `face:set("lit")` swaps to a state |
 | `Icons` | icons by name (drawn shapes, images, or a Brand's initials) |
@@ -59,6 +61,29 @@ After uploading, put their ids in `art/items/uploaded.json` and run
 `item_art.py luau` to rewrite `ItemArt`. An item with no render shows its line
 icon (`ItemIcons`).
 
+`Core.plate` gives `{ root, look, setLook, ring }`. `setLook` takes a named
+look (`idle`, `hover`, `selected`, `cast`, `warn`) or a `LookSpec` from
+`Core.lookFrom(base, changes)`, a named look with some colours changed. A
+look holds up to two pools of light in the glass (`Core.POOL.tone`,
+`toneLow`, `gold`, or `Glass.Pools.radial` with the canvas's numbers), laid
+out again whenever the plate's size changes.
+
+Fonts (`Core.F`):
+- `display` is Roman Antique, the shell's headings. It stands in for the
+  canvases' Cinzel, which Roblox lacks.
+- `body`, `semibold` and `bold` are Builder Sans, the shell's words.
+- The talk screen uses `inter*` (Inter) for its words and `heading` (Libre
+  Baskerville Bold) for its headings. Libre Baskerville Bold is nearer to
+  Cinzel in weight and width (see [dialogue](dialogue.md) for the sizes).
+
+`Core.text`'s `tracking` is CSS letter-spacing (em). `Core.styled` draws it
+as rich-text spaces between the letters, sized from the font's own space
+width, measured with TextService (`SPACE_EM`: Inter's weights and Libre
+Baskerville Bold). Roman Antique and Builder Sans still use an old guess of
+0.27 em, while they measure 0.19 to 0.21. So the shell's tracking comes out
+22 to 29% short of its canvases. Its approved pages were tuned with the
+guess, so changing it is waiting on a decision.
+
 `HudLayout` holds both HUD canvases' positions in design pixels: PC at
 1920x1080, phones at 844x390. `HudLayout.current()` picks one once, from
 `UserInputService.PreferredInput` as the session starts (touch: phone; a
@@ -82,10 +107,11 @@ The `Hud` controller, as on the HUD canvas:
 | top right | money, the menu buttons, the tracked quest | `Corner` |
 | phones | round touch buttons by the jump button, shown whatever the input | `Pad` |
 
-Key caps are the input actions' own keys (`Keys`): keyboard keys, gamepad
+Key caps are the input actions' own keys (`Ui/Keys`): keyboard keys, gamepad
 buttons when a gamepad is the preferred input, none on touch. While the
-menu shell is open everything but the hotbar steps aside. Hud also hides
-Roblox's own health bar.
+menu shell is open everything but the hotbar steps aside, and
+`Hud.hide(reason, hidden)` hides the whole HUD while any reason holds it (a
+talk). Hud also hides Roblox's own health bar.
 
 Health, stamina, the dash and the magazine are read from the character
 every frame. Everything else is the server's hud bits (`Shared/Screens/Hud`:
@@ -127,9 +153,13 @@ ScreenController draws the Satchel hub as the glass menu shell
   and the Skills tab SkillsController's ([skill trees](skill-trees.md)); every
   other tab draws its placeholder in the glass look.
 - While it is open, a sinking InputContext takes the game's keys (so Q and E
-  change tabs instead of casting), a full-screen catcher under the window
+  change tabs instead of casting), the world's prompts, also on E, are off
+  (`PromptGate`), a full-screen catcher under the window
   takes stray clicks and frees the mouse, and the camera gets a BlurEffect
   (Lighting is never touched).
+
+The talk screen (`DialogueController`, [dialogue](dialogue.md)) is built
+from the same glass parts.
 
 `ScreenController.keysFor(tab?)` gives the keys for the HUD's caps;
 `isMenuOpen()` and `onMenu(fn)` let the HUD step aside. The popups over the

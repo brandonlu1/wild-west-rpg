@@ -88,13 +88,16 @@ local Quests: { list: { [string]: Quest }, DAILY_RESET_HOUR_UTC: number, BOARD: 
 	list = {
 		-- Story. The user's first quest (2026-12-04: "stop bandits, gunslingers and
 		-- gangsters"). The gunslingers exist (the Sundown Gang's camp); the
-		-- bandits and gangsters follow once those enemies do.
+		-- bandits and gangsters follow once those enemies do. Sheriff Hale offers
+		-- it in a talk (Tables.Dialogues; the approved talk screen, 2026-12-14).
 		SundownGang = {
 			name = "The Sundown Gang",
 			kind = "Story",
 			about = "Their gunslingers have made camp outside town. Thin them out.",
 			where = "SundownCamp",
-			autoStart = true,
+			giver = "sheriff",
+			turnIn = "sheriff",
+			turnInText = "Report to the sheriff",
 			checklist = { C.kills({ "Gunslinger" }, 5) },
 			rewards = { xp = "storyQuest", dollars = 60, items = { { key = "GoldPan", count = 1 } }, facts = { "SundownGangBroken" } },
 		},

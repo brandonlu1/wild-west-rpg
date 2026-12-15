@@ -75,6 +75,7 @@ local Ride = require(script.Ride)
 local Roll = require(script.Roll)
 local Sprint = require(script.Sprint)
 local Stun = require(script.Stun)
+local Talk = require(script.Talk)
 
 local ACTIONS = { "Jump", "Sprint", "Dodge", "Fire", "Aim", "Equip", "EquipLong", "Crouch", "Reload", "Brand", "Burst" }
 
@@ -125,6 +126,7 @@ Movement.Ride = Ride
 Movement.Knock = Knock
 Movement.Warp = Warp
 Movement.Stun = Stun
+Movement.Talk = Talk
 
 local WAIT = 10 -- seconds to wait for character parts before giving up on a spawn
 

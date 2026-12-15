@@ -6,7 +6,7 @@
 
 	The rider's move input (Humanoid.MoveDirection, camera-relative as on
 	foot) steers through Horse.steer; Sprint (Left Shift) gallops while there
-	is stamina. Roll (E / gamepad B), which does nothing else in the saddle,
+	is stamina. Dodge (F / gamepad B), which does nothing else in the saddle,
 	asks the horse to rear: each press bumps RideRear on the rider and the
 	server's Horses service performs it (the horse is Held still meanwhile).
 	The horse's own Humanoid stands still (WalkSpeed 0, set by

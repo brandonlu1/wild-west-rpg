@@ -5,7 +5,7 @@
 	weapons and stuff in the weapons stand in our test world so i can test
 	them individually").
 
-	Take an item from a rack (G) and:
+	Take an item from a rack (E) and:
 	  - its clips load on your character (ids from Config.Library) and its
 	    idle loops, if it has one
 	  - its props (Tables.TestKit: the review reel's box shapes) follow each
@@ -24,7 +24,7 @@
 	    a whoosh and a camera kick on every knife, fist and pick swing, dust
 	    and cracks where a blow hits the ground; numbers and timings in
 	    Shared.Tables.SwingWind)
-	G at the same rack slot, X, or the panel's PUT BACK / close puts it back.
+	E at the same rack slot, X, or the panel's PUT BACK / close puts it back.
 
 	Everything here is this client's own: the props and effects only you see,
 	nothing is saved or given (the clips replicate like any animation on

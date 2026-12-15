@@ -31,7 +31,7 @@ and a `StridePush` LinearVelocity. Everything that moves a horse goes through
 `Horse.steer` (forward only, turn rate falls with speed, checks to a walk to
 come round), then writes the hull's turn and the push's velocity:
 
-- a player: `Ride` prompt (G, d-pad down), jump to get off. While seated
+- a player: `Ride` prompt (E, d-pad down), jump to get off. While seated
   on a saddle the movement simulation runs `Movement/Ride` instead of the
   on-foot moves (no Facing, dash, roll, slide or Brand: they would turn or
   push the horse), so the horse is predicted on the rider's device. Walk /

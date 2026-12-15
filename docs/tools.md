@@ -108,7 +108,7 @@ sprung trap shows shut while it holds, then is gone. Its owner takes up an
 armed one with its prompt; all go when they leave or the trap leaves their
 bag. Players are never caught (PvP zones aren't built).
 
-Placed things are the review reel's box shapes (ART). Their prompts (G, d-pad
+Placed things are the review reel's box shapes (ART). Their prompts (E, d-pad
 right; hold) show only to their owner, and the server refuses anyone else.
 
 A tool set down this way is `use = "place"` in `Tables/Tools`, with a service

@@ -541,10 +541,9 @@ Config.Flourish = {
 -- One input action per move. "keyboard" is the keyboard or mouse binding.
 -- Brand: the ultimate (Shared.Movement.Brand), on Q (user, 2026-11-30) and
 -- gamepad L1; on phones its hotbar slot is the button.
--- Dash: F since the Brand took Q (it was Q and gamepad Y, the Character
--- Controller Library's slot 6); gamepad Y is unchanged.
--- Roll: E is also Roblox's default key for ProximityPrompts, so interact
--- prompts will need another key (or the roll will) once NPCs have them.
+-- Dodge: the dash or the roll, the player's pick (Movement/Dodge), on F since
+-- the Brand took Q, and gamepad B. E is the world's prompts' key, the NPCs'
+-- Talk among them (user, 2026-12-14; Tables/PromptKeys).
 -- Aim: right mouse button also locks the mouse for Roblox's default camera
 -- while held (AimController leaves that lock alone).
 -- Sprint: held, not a toggle. Left Shift (user, 2026-11-30; was Left Ctrl); on a

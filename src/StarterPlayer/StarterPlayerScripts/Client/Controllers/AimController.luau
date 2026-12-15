@@ -301,6 +301,9 @@ local function updateCamera(dt: number)
 	-- aimSpread); the pistols keep Config.Aim's.
 	local long = if character and Movement.LongGun.isOut(character) then Movement.LongGun.of(character) else nil
 	local armed = character ~= nil and (Movement.Equip.isArmed(character) or long ~= nil)
+	-- A talk gives the cursor back for its buttons and hides the crosshair. The over-the-shoulder
+	-- framing stays set under the talk's camera, so the view it hands back to doesn't jump.
+	local talking = character ~= nil and Movement.Talk.isOn(character)
 	if long then
 		look = longLook(long)
 	elseif character and Movement.Equip.isArmed(character) then
@@ -370,10 +373,10 @@ local function updateCamera(dt: number)
 	end
 	camera.FieldOfView = fov - controllers.ToolController.lensZoom() + controllers.MovementController.fovPunch()
 
-	updateMouse(armed)
+	updateMouse(armed and not talking)
 
 	if crosshair then
-		crosshair.Visible = drawn > 0.5
+		crosshair.Visible = drawn > 0.5 and not talking
 		if crosshair.Visible then
 			-- the ring shows the real spread, the same one the shots get
 			setCrosshairSpread(camera, AimController.shotSpread(look.hipSpread + (look.aimSpread - look.hipSpread) * zoomed, look.pellets, aiming))

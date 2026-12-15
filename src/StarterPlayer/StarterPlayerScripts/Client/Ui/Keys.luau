@@ -1,9 +1,9 @@
 --!strict
 --[[
-	Keys: the key caps the HUD shows, read from the input actions' own
-	bindings (Movement.Config.Input) so a rebinding there shows here. Which
-	set shows follows UserInputService.PreferredInput: keyboard keys,
-	gamepad buttons, or none on touch. A private part of Hud.
+	Keys: the key caps the HUD and the talk screen show, read from the input
+	actions' own bindings (Movement.Config.Input) so a rebinding there shows
+	here. Which set shows follows UserInputService.PreferredInput: keyboard
+	keys, gamepad buttons, or none on touch.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -39,6 +39,7 @@ local NAMES: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.LeftAlt] = "Alt",
 	[Enum.KeyCode.Space] = "Space",
 	[Enum.KeyCode.Tab] = "Tab",
+	[Enum.KeyCode.Escape] = "Esc",
 	[Enum.KeyCode.Return] = "Enter",
 	[Enum.KeyCode.MouseLeftButton] = "LMB",
 	[Enum.KeyCode.MouseRightButton] = "RMB",
@@ -94,7 +95,7 @@ function Keys.forAction(action: string?, keyboard: string?): Caps
 	end
 	local spec = actions[action]
 	if spec == nil then
-		error(`Hud.Keys: no input action '{action}' in Movement.Config.Input.actions`, 2)
+		error(`Ui.Keys: no input action '{action}' in Movement.Config.Input.actions`, 2)
 	end
 	return { keyboard = Keys.text(spec.keyboard), gamepad = Keys.text(spec.gamepad) }
 end

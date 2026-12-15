@@ -318,6 +318,9 @@ return function(t)
 		end
 		expect.equal(M.status(data, "Hides", w.get(), MONDAY_NOON), "full")
 		expect.equal(M.status(data, "Story", w.get(), MONDAY_NOON), "available")
+		-- nor on one a townsperson offers
+		local given = Model.make({ Given = { name = "Given", kind = "Story", giver = "sheriff", checklist = {}, rewards = {} } }, 8)
+		expect.equal(given.status(data, "Given", w.get(), MONDAY_NOON), "available")
 	end)
 
 	t.test("kills that unlock a quest also trigger a re-check", function()
@@ -372,6 +375,21 @@ return function(t)
 			{ icon = "coin", text = "$5" },
 			{ icon = "tool", text = "2 Gold Pan" },
 		})
+	end)
+
+	t.test("a quest card shows what an offer asks and pays, counted once taken", function()
+		local data = M.new()
+		local w = world(data)
+		w.bag.Hide = 2
+		local card = M.card(data, "Hides", w.get(), PRICES) :: any
+		expect.equal(card.quest, "Hides")
+		expect.equal(card.name, "Hides")
+		expect.equal(card.kind, "Daily job")
+		expect.deepEqual(card.goals, { { label = "Hide", have = 0, need = 3 } })
+		expect.deepEqual(card.rewards, { { icon = "coin", text = "$10" } })
+		M.take(data, "Hides", w.get(), MONDAY_NOON)
+		expect.deepEqual((M.card(data, "Hides", w.get(), PRICES) :: any).goals, { { label = "Hide", have = 2, need = 3 } })
+		expect.equal(M.card(data, "Nope", w.get(), PRICES), nil)
 	end)
 
 	-- Daily jobs and the job board ------------------------------------------------------

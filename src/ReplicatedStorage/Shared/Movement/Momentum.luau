@@ -29,14 +29,15 @@
 	`SpeedScale` (a number on the character, set by the server's
 	StatusEffects: a slow, a wolf latched on a leg) scales the speed the
 	inputs ask for. `RunScale` (CharacterScales, the Quick column's Speed) quickens
-	the run, also as it carries out of a dash, roll or slide. `Stunned` stops
-	the legs at once, with no coast. Read
+	the run, also as it carries out of a dash, roll or slide. `Stunned` and
+	`Talking` (Talk) stop the legs at once, with no coast. Read
 	here so the predicting client slows and stops the same way.
 ]]
 
 local CharacterScales = require(script.Parent.CharacterScales)
 local Config = require(script.Parent.Config)
 local Flags = require(script.Parent.Flags)
+local Talk = require(script.Parent.Talk)
 local Stun = require(script.Parent.Stun)
 
 local Momentum = {}
@@ -93,7 +94,7 @@ function Momentum.step(rig: any, dt: number, carried: Vector3?): Vector3?
 	if carried then
 		-- Another move has the body. Whatever follows starts from its speed.
 		pace = math.min(carried.Magnitude, M.maxCarry * CharacterScales.get(character, "RunScale")) -- a faster runner keeps its run
-	elseif Stun.isOn(character) then
+	elseif Stun.isOn(character) or Talk.isOn(character) then
 		pace = 0
 	else
 		local speed, heading = Momentum.travel(rig)

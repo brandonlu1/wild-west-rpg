@@ -138,7 +138,7 @@ function Parts.show(label: TextLabel, style: Style, text: string, at: number)
 	local spec = STYLES[style]
 	local spaced = (spec.tracking or 0) > 0 or spec.caps == true -- as Core.text decides
 	label.TextSize = at
-	label.Text = if spaced then Core.styled(text, at, spec.tracking or 0, spec.caps == true) else text
+	label.Text = if spaced then Core.styled(text, spec.font, at, spec.tracking or 0, spec.caps == true) else text
 end
 
 -- How wide `label`'s words are at `size` (its font, rich text and all), from TextService. It

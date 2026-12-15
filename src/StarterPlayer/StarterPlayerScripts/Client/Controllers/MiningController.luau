@@ -3,7 +3,7 @@
 	Design doc p4: "each pan or swing asks for a well-timed tap; never
 	auto-mining".
 
-	A vein's prompt (G, d-pad right or a tap; E is the roll) asks the server
+	A vein's prompt (E, d-pad right or a tap) asks the server
 	for the pick (Services/World/Tools takes it out of the bag, or says why
 	not) and the server opens this player's bar (MiningBar 'open': its start,
 	seed and window share; Shared/Mining/SwingBar). Once the character's Tool

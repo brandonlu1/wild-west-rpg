@@ -9,8 +9,8 @@
 	Veins: made at start, `veins` per chamber, each stuck to the wall where a
 	ray from the chamber's middle meets the terrain, standing out of it. Plain
 	parts until the OreVein art (art/rocks/Mountains.glb) is uploaded. A vein
-	(tag OreVein) carries Ore (its Items id), Hits, and a ProximityPrompt (G,
-	d-pad right or a tap; E is the roll).
+	(tag OreVein) carries Ore (its Items id), Hits, and a ProximityPrompt (E,
+	d-pad right or a tap).
 	Swings (T48: the server judges them): the prompt takes the pick out of the
 	bag (Tools.takeOut, which says why not: no pick, a gun out) and opens the
 	swinger's timing bar here (Shared/Mining/SwingBar: start time, a seed for

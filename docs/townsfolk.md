@@ -8,4 +8,8 @@ pieces (marked `TownNpc.PIECE` by NpcBody) and their shadows past
 `NpcLod.far()` studs from its camera (by quality tier) and brings them back
 within `far - BAND`, checked every `NpcLod.TICK` seconds (client
 `TownsfolkLod`).
+Townsfolk with a talk (`Tables/Dialogues`) get a Talk prompt, and a `!` or
+`?` over their heads when they have a quest for the player: see
+[dialogue](dialogue.md). `NpcBody.ROOT_HEIGHT` (the root over the feet) is
+where the talk camera finds their feet.
 Test: `NpcLod_Test`.
