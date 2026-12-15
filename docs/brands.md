@@ -115,8 +115,11 @@ replaces the cooldown (for example 2, to try a Brand again and again).
 
 **High noon** (`Brands.QUIET`). From 12:00 to 13:00 on the day clock
 (`Util/DayClock`, about 80 real seconds) no Brand starts, players' or
-gunslingers'. A use under way finishes. The hotbar slot counts down to
-whichever is later, the cooldown or the end of noon (`Brand.readyIn`).
+gunslingers'. A use under way finishes. Through noon the hotbar slot (the
+pad button on phones) goes dark under a sun (`slot.setCover`); otherwise it
+counts down to whichever is later, the cooldown or the end of noon
+(`Brand.readyIn`). The HUD's clock at the end of the zone chip says how long
+until noon.
 
 ## Rolls and the Brand Seal
 

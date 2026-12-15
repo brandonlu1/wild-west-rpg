@@ -97,8 +97,10 @@ XpScale, rounded once: `1 + tonic 1 + pass 1 + round 0.25`.
   (`Tables/TownGrid.floorAt`); everyone there gets 15 minutes of real time,
   this session only. A second round starts the time again; rounds don't
   stack.
-- The HUD bit Boosts lists what is running with minutes left and closes when
-  nothing is.
+- The HUD bit Boosts lists what is running, a row each with its minutes left,
+  its kind (`tonic`, `pass`, `round`) and its bonus ("2x"); the HUD draws a
+  gold ring each after the status effects, emptying with the time left (the
+  pass a full ring). It closes when nothing is.
 
 ## Assumptions (design left these open)
 

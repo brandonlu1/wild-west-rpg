@@ -100,6 +100,14 @@ function Keys.forAction(action: string?, keyboard: string?): Caps
 	return { keyboard = Keys.text(spec.keyboard), gamepad = Keys.text(spec.gamepad) }
 end
 
+-- Caps from a keyboard key and a gamepad button, either of them missing.
+function Keys.caps(key: Enum.KeyCode?, button: Enum.KeyCode?): Caps
+	return {
+		keyboard = if key then Keys.text(key) else nil,
+		gamepad = if button then Keys.text(button) else nil,
+	}
+end
+
 function Keys.pick(caps: Caps, mode: Mode): string?
 	if mode == "keyboard" then
 		return caps.keyboard

@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Glass.Bars: the tube bars (health, stamina, XP, a boss) and the cooldown
-	sweep. Use them through Ui.Glass.
+	Glass.Bars: the tube bars (health, stamina, XP, a boss), the cooldown
+	sweep and the ring arc. Use them through Ui.Glass.
 
 	A tube's fill is a 9-slice the width of its value, so its rounded right
 	end matches the canvas's without clipping. set() takes the true value and
@@ -239,6 +239,54 @@ function Bars.sweep(parent: Instance, radius: number, round: boolean, z: number?
 		gradients[1].Rotation = math.max(angle, 180)
 	end
 	return { root = root, set = set }
+end
+
+-- The arc ----------------------------------------------------------------------
+
+export type Arc = { root: Frame, set: (share: number) -> (), setColour: (colour: Color3) -> () }
+
+-- A ring `thickness` px wide just inside a round plate, drawn for `share`
+-- (0..1) of the way round from twelve o'clock clockwise: a boost's time left,
+-- a mate's health. The sweep's halves, with a ring's stroke in place of a fill.
+function Bars.arc(parent: Instance, thickness: number, colour: Color3, z: number?): Arc
+	local root = Core.fill(parent, "Arc", z)
+	local gradients: { UIGradient } = {}
+	local strokes: { UIStroke } = {}
+	for i = 1, 2 do
+		local half = Core.frame(root, if i == 1 then "Left" else "Right", z)
+		half.ClipsDescendants = true
+		half.Position = UDim2.fromScale(if i == 1 then 0 else 0.5, 0)
+		half.Size = UDim2.fromScale(0.5, 1)
+		-- The stroke is drawn outside its frame, so the frame sits one thickness in.
+		local ring = Core.frame(half, "Ring", z)
+		ring.Size = UDim2.new(2, -2 * thickness, 1, -2 * thickness)
+		ring.Position = UDim2.new(if i == 1 then 0 else -1, thickness, 0, thickness)
+		Core.corner(ring)
+		local stroke = Core.stroke(ring, colour, thickness, 0)
+		strokes[i] = stroke
+		gradients[i] = Core.gradient(stroke, nil, HALF, 0)
+	end
+	local shown = -1
+	local function set(share: number)
+		local s = math.clamp(share, 0, 1)
+		if math.abs(s - shown) < CHANGE then
+			return
+		end
+		shown = s
+		root.Visible = s > 0
+		local angle = s * 360
+		gradients[2].Rotation = math.min(angle, 180)
+		gradients[1].Rotation = math.max(angle, 180)
+	end
+	return {
+		root = root,
+		set = set,
+		setColour = function(c: Color3)
+			for _, stroke in strokes do
+				stroke.Color = c
+			end
+		end,
+	}
 end
 
 return Bars

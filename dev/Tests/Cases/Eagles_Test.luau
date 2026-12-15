@@ -464,6 +464,9 @@ return function(t)
 		expect.equal(rows[1].minutesLeft, 2)
 		expect.equal(rows[2].minutesLeft, "always")
 		expect.equal(rows[3].minutesLeft, 1)
+		expect.equal(`{rows[1].kind} {rows[2].kind} {rows[3].kind}`, "tonic pass round")
+		expect.equal(rows[2].bonus, "2x")
+		expect.equal(rows[3].bonus, "+25%")
 		for _, row in rows do
 			expect.equal(keysOf(row), keysOf(sample.boosts[1]))
 		end

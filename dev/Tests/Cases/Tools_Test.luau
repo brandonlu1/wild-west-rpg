@@ -77,6 +77,23 @@ return function(t)
 		expect.falsy(Rules.holdable("Saddlebags"))
 	end)
 
+	t.test("the tool wheel has a place each for every tool worn in the Tool slot, with words and an icon", function()
+		local taken = {}
+		local count = 0
+		for key, def in ToolTable do
+			expect.equal(`{key} {def.wheel ~= nil}`, `{key} {Items[key].slot == Rules.SLOT}`)
+			if def.wheel then
+				expect.equal(taken[def.wheel], nil)
+				taken[def.wheel] = key
+				count += 1
+				expect.truthy(def.icon and def.blurb)
+			end
+		end
+		for place = 1, count do
+			expect.truthy(taken[place]) -- clockwise from the top with no gaps
+		end
+	end)
+
 	t.test("every prop and clip a tool names exists, and the clips are uploaded", function()
 		local checked = 0
 		for _, def in ToolTable do

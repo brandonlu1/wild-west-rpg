@@ -15,7 +15,12 @@
 	           and the XP line its XP. A drawn gun or a hit swaps back until
 	           the server sends it again.
 	  effects  "StatusEffects" { effects = { { name, stacks, seconds } } }:
-	           a round badge each, its seconds counting down under it
+	           a round badge each, ringed by the time it has left, its
+	           seconds counting down under it
+	  boosts   "Boosts" { boosts = { { name, minutesLeft, kind, bonus } } }:
+	           a gold ring each after the effects, the minutes under it
+	           (the server sends them each minute); the pass is a full
+	           ring with its bonus ("2x") inside and "Pass" under it
 
 	A private part of Hud.
 ]]
@@ -24,6 +29,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Horse = require(ReplicatedStorage.Shared.Mounts.Horse)
 local Movement = require(ReplicatedStorage.Shared.Movement)
+local BoostsTable = require(ReplicatedStorage.Shared.Tables.Boosts)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Bars = require(UiFolder.Glass.Bars)
 local Core = require(UiFolder.Glass.Core)
@@ -37,11 +43,11 @@ local C = Core.C
 local F = Core.F
 local T = Core.T
 
-local HP_FILL = Core.stops({ { 0, "ff8a7e" }, { 0.48, "e8524a" }, { 1, "b9302c" } })
-local TRAIL = Core.stops({ { 0, "fff7e2" }, { 1, "f4dca2" } })
+local HP_FILL = Kit.HEALTH_FILL
+local TRAIL = Kit.HEALTH_TRAIL
 local STAMINA_FILL = Core.stops({ { 0, "fffaf0" }, { 0.55, "efe7d6" }, { 1, "d6cbb4" } })
 local RIDE_FILL = Core.stops({ { 0, "f6dcae" }, { 0.55, "e0b97f" }, { 1, "b98f56" } })
-local XP_FILL = Core.stops({ { 0, "c9a24e" }, { 0.7, "f2d07c" }, { 1, "fff7de" } })
+local XP_FILL = Kit.GOLD_FILL
 local BLEED = Color3.fromHex("ff8a80")
 
 local LOW_HEALTH = 0.3
@@ -63,6 +69,14 @@ local HORSESHOE_GROW = 1.1 -- the horseshoe is drawn a little bigger than the bo
 
 local EFFECT_ICON_SHARE = 0.5
 local EFFECT_TIME_GAP = 4
+local RING = 3 -- px: the ring of time left, just outside a badge
+local BOOST_TEXT_SHARE = 0.36 -- the pass's bonus inside its ring
+-- A timed boost's icon and its whole time, for the share its ring shows.
+local BOOST_LOOKS = {
+	tonic = { icon = "tonic", minutes = BoostsTable.TONIC.seconds / 60 },
+	round = { icon = "xp", minutes = BoostsTable.ROUND.seconds / 60 },
+}
+local PASS_LABEL = "Pass"
 local TAG_Z = 20
 
 export type Vitals = {
@@ -70,6 +84,7 @@ export type Vitals = {
 	setLevel: (data: any?) -> (),
 	setTrade: (data: any?) -> (),
 	setEffects: (data: any?) -> (),
+	setBoosts: (data: any?) -> (),
 	setMode: (mode: Keys.Mode) -> (),
 }
 
@@ -183,8 +198,37 @@ function Vitals.new(gui: Instance, layout: HudLayout.Layout): Vitals
 	local fx = layout.effects
 	local effects = Core.frame(group, "Effects", 2)
 	effects.Size = UDim2.fromScale(1, 1)
-	type Shown = { root: GuiObject, time: Core.Text, seconds: number?, from: number }
+	type Shown = { root: GuiObject, time: Core.Text, arc: Bars.Arc, seconds: number?, from: number }
 	local shownEffects: { Shown } = {}
+	local boostRoots: { GuiObject } = {}
+
+	-- A round badge in the row, ringed (`colour`), with a label under it.
+	local function ringBadge(name: string, colour: Color3): (Core.Plate, Bars.Arc, Core.Text)
+		local plate = Core.plate(effects, name, { radius = fx.size / 2, edge = 3, round = true, z = 2 })
+		plate.root.Size = UDim2.fromOffset(fx.size, fx.size)
+		local holder = Core.frame(plate.root, "Ring", 3)
+		holder.Position = UDim2.fromOffset(-RING, -RING)
+		holder.Size = UDim2.new(1, 2 * RING, 1, 2 * RING)
+		local arc = Bars.arc(holder, RING, colour, 3)
+		local time = Core.text(plate.root, "Time", { font = F.semibold, size = layout.text.fxTime, colour = C.silverHi, shadow = 0.3, z = 3 })
+		time.label.AnchorPoint = Vector2.new(0.5, 0)
+		time.label.Position = UDim2.new(0.5, 0, 1, EFFECT_TIME_GAP)
+		time.label.Size = UDim2.fromOffset(fx.size + fx.gap, layout.text.fxTime)
+		return plate, arc, time
+	end
+
+	-- Effects first, then boosts, left to right.
+	local function placeRow()
+		local i = 0
+		for _, e in shownEffects do
+			e.root.Position = UDim2.fromOffset(fx.x + i * (fx.size + fx.gap), fx.y)
+			i += 1
+		end
+		for _, root in boostRoots do
+			root.Position = UDim2.fromOffset(fx.x + i * (fx.size + fx.gap), fx.y)
+			i += 1
+		end
+	end
 
 	-- State -----------------------------------------------------------------------------
 	local levelData: any = nil
@@ -307,6 +351,7 @@ function Vitals.new(gui: Instance, layout: HudLayout.Layout): Vitals
 				local left = seconds - (clock - e.from)
 				e.root.Visible = left > 0
 				e.time.set(`{math.max(0, math.ceil(left))}s`)
+				e.arc.set(if seconds > 0 then left / seconds else 0)
 			end
 		end
 	end
@@ -342,15 +387,14 @@ function Vitals.new(gui: Instance, layout: HudLayout.Layout): Vitals
 			table.clear(shownEffects)
 			local list = if type(data) == "table" and type(data.effects) == "table" then data.effects else {}
 			local clock = os.clock()
-			local i = 0
 			for _, effect in list do
 				if type(effect) ~= "table" or effect.name == nil then
 					continue
 				end
 				local name = tostring(effect.name)
 				local iconName, colour = effectLook(name)
-				local plate = Core.plate(effects, name, { radius = fx.size / 2, edge = 3, round = true, z = 2 })
-				Core.place(plate.root, fx.x + i * (fx.size + fx.gap), fx.y, fx.size, fx.size)
+				local plate, arc, time = ringBadge(name, colour)
+				arc.set(1)
 				Core.icon(plate.root, iconName, math.round(fx.size * EFFECT_ICON_SHARE), colour, 3)
 				local stacks = Kit.num(effect.stacks)
 				if stacks and stacks > 1 then
@@ -366,10 +410,6 @@ function Vitals.new(gui: Instance, layout: HudLayout.Layout): Vitals
 					count.label.Size = UDim2.fromScale(1, 1)
 					count.set(`{math.floor(stacks)}`)
 				end
-				local time = Core.text(plate.root, "Time", { font = F.semibold, size = layout.text.fxTime, colour = C.silverHi, shadow = 0.3, z = 3 })
-				time.label.AnchorPoint = Vector2.new(0.5, 0)
-				time.label.Position = UDim2.new(0.5, 0, 1, EFFECT_TIME_GAP)
-				time.label.Size = UDim2.fromOffset(fx.size + fx.gap, layout.text.fxTime)
 				local seconds = Kit.num(effect.seconds)
 				time.label.Visible = seconds ~= nil
 				local words = if stacks and stacks > 1 then `{name} x{math.floor(stacks)}` else name
@@ -381,10 +421,49 @@ function Vitals.new(gui: Instance, layout: HudLayout.Layout): Vitals
 				plate.root.MouseLeave:Connect(function()
 					tag.hide(plate.root)
 				end)
-				table.insert(shownEffects, { root = plate.root, time = time, seconds = seconds, from = clock })
-				i += 1
+				table.insert(shownEffects, { root = plate.root, time = time, arc = arc, seconds = seconds, from = clock })
 			end
+			placeRow()
 			updateEffects(clock)
+		end,
+		setBoosts = function(data: any?)
+			for _, root in boostRoots do
+				tag.hide(root)
+				root:Destroy()
+			end
+			table.clear(boostRoots)
+			local list = if type(data) == "table" and type(data.boosts) == "table" then data.boosts else {}
+			for _, boost in list do
+				if type(boost) ~= "table" or boost.name == nil then
+					continue
+				end
+				local name = tostring(boost.name)
+				local plate, arc, time = ringBadge(name, C.gold)
+				local look = BOOST_LOOKS[boost.kind]
+				local minutes = Kit.num(boost.minutesLeft)
+				if look and minutes then
+					Core.icon(plate.root, look.icon, math.round(fx.size * EFFECT_ICON_SHARE), C.gold, 3)
+					arc.set(minutes / look.minutes)
+					time.set(Kit.minutes(minutes))
+				else
+					-- The pass (or a boost with no end): its bonus inside a full ring.
+					local inside = Core.text(plate.root, "Bonus", { font = F.bold, size = math.round(fx.size * BOOST_TEXT_SHARE), colour = C.gold, z = 3 })
+					inside.label.Size = UDim2.fromScale(1, 1)
+					inside.set(if boost.bonus ~= nil then tostring(boost.bonus) else "")
+					arc.set(1)
+					time.set(PASS_LABEL)
+				end
+				plate.root.MouseEnter:Connect(function()
+					if mode == "keyboard" then
+						tag.show(plate.root, name, nil)
+					end
+				end)
+				plate.root.MouseLeave:Connect(function()
+					tag.hide(plate.root)
+				end)
+				table.insert(boostRoots, plate.root)
+			end
+			placeRow()
 		end,
 		setMode = function(m: Keys.Mode)
 			mode = m

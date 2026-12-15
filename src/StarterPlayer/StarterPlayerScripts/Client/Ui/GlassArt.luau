@@ -34,6 +34,7 @@ return {
 	items = "rbxassetid://128021607687113",
 	mapicons = "rbxassetid://137058187623302",
 	notices = "rbxassetid://117423675227355",
+	hudicons = "rbxassetid://122523168056800",
 	icons = {
 		inventory = { x = 0, y = 0, w = 96, h = 96 },
 		character = { x = 96, y = 0, w = 96, h = 96 },
@@ -103,6 +104,13 @@ return {
 		pin = { x = 192, y = 0, w = 96, h = 96, sheet = "notices" },
 		close = { x = 288, y = 0, w = 96, h = 96, sheet = "notices" },
 		xp = { x = 384, y = 0, w = 96, h = 96, sheet = "notices" },
+		sun = { x = 0, y = 0, w = 96, h = 96, sheet = "hudicons" },
+		pan = { x = 96, y = 0, w = 96, h = 96, sheet = "hudicons" },
+		shovel = { x = 192, y = 0, w = 96, h = 96, sheet = "hudicons" },
+		spyglass = { x = 288, y = 0, w = 96, h = 96, sheet = "hudicons" },
+		lasso = { x = 384, y = 0, w = 96, h = 96, sheet = "hudicons" },
+		trap = { x = 480, y = 0, w = 96, h = 96, sheet = "hudicons" },
+		picks = { x = 0, y = 96, w = 96, h = 96, sheet = "hudicons" },
 	},
 	sprites = {
 		star = { x = 576, y = 0, w = 192, h = 192 },

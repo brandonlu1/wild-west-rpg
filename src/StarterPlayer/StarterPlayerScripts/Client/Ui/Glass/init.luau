@@ -11,12 +11,14 @@
 	  Pane     that window's glass in its layers, at any size (popups too)
 	  Tile     the bag's item tile: an item's picture on glass in its rarity
 	  Moments  bossBar and titleCard (placed by Ui.HudLayout)
+	  MenuButton  the HUD's glass button into a hub tab, its key in a cap
 
 	Pictures come from GlassArt (tools/ui/draw_glass.py draws and lists them).
 ]]
 
 local Bars = require(script.Bars)
 local Core = require(script.Core)
+local MenuButton = require(script.MenuButton)
 local Moments = require(script.Moments)
 local Pane = require(script.Pane)
 local Tile = require(script.Tile)
@@ -31,6 +33,7 @@ return {
 	Window = Window,
 	Pane = Pane,
 	Tile = Tile,
+	MenuButton = MenuButton,
 	plate = Core.plate,
 	button = Core.button,
 	keyBadge = Core.keyBadge,

@@ -209,11 +209,13 @@ local function updateSlot()
 
 	local now = time()
 	local active = Movement.Brand.isActive(character, now)
+	-- High noon covers the slot; the clock in the zone chip says when Brands come back.
+	local quiet = not active and Movement.Brand.isQuiet()
 	slot.setLit(active)
-	if active then
+	slot.setCover(quiet)
+	if active or quiet then
 		slot.setCooldown(0, Movement.Brand.cooldownOf(brand))
 	else
-		-- The cooldown, or the rest of high noon when that ends later.
 		slot.setCooldown(Movement.Brand.readyIn(character, now))
 	end
 end

@@ -1,11 +1,12 @@
 --!strict
 --[[
 	Gains: XP and money where they land, as on the "Popups, restyled from
-	the shell" canvas. "+380 XP" rises in gold by the XP line; on PC
-	"+$120" and "+20" pop under the purse in glass pills (a phone's money
-	joins the pick-up rows instead, Queue.gain). Gains close together add up
-	on one number. They step aside with the HUD while the menu is up. A
-	private part of Notices.
+	the shell" canvas. "+380 XP" rises in gold by the XP line; "+$120" and
+	"+20" pop in glass pills under the money plate where the layout has
+	room (notices.purse; neither has since PC's plate went, 2026-12-14),
+	else money joins the pick-up rows (Queue.gain). Gains close together
+	add up on one number. They step aside with the HUD while the menu is up.
+	A private part of Notices.
 
 	  Gains.new(gui, layout) -> View
 ]]

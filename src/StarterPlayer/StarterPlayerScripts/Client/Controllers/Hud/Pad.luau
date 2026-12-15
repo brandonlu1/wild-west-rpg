@@ -9,6 +9,12 @@
 	  pad.button(action, spec) -> PadButton?
 	      nil when this layout has no spot for the action (PC). Driven with
 	      the Slot methods; Ammo draws its own count in the Load button.
+	  pad.clear(reason, on)
+	      the right pad's input buttons step aside while any reason holds
+	      (in town, Hud's TownPad), whatever their owners show
+	  Pad.round(parent, spot, spec) -> Round
+	      a pad-looking button at a spot that is no input's (TALK, MARK):
+	      the caller handles its taps
 
 	MovementController makes Fire, Aim, Burst, Roll, Crouch and Sprint
 	(Hud.padButton), Hud.slot the moves (Brand, Dash), Ammo the Load one.
@@ -57,18 +63,79 @@ export type PadButton = {
 	setRarity: (rarity: string?) -> (),
 	setLit: (on: boolean) -> (),
 	setCooldown: (left: number, total: number) -> (),
+	setCover: (on: boolean) -> (),
 }
 
 export type Pad = {
 	button: (action: string, spec: ButtonSpec) -> PadButton?,
 	has: (action: string) -> boolean,
+	clear: (reason: string, on: boolean) -> (),
 }
+
+export type Spot = { x: number, y: number, size: number }
+export type Round = {
+	button: TextButton,
+	plate: Core.Plate,
+	icon: ImageLabel?,
+	words: Core.Text?,
+	restColour: Color3,
+	restLook: Core.Look,
+}
+
+-- A round pad button at `spot` in `parent` (a pad group): its plate, icon and word.
+function Pad.round(parent: Instance, name: string, spot: Spot, spec: ButtonSpec, textSize: number): Round
+	local size = spot.size
+	local plate = Core.plate(parent, name, { radius = size / 2, edge = EDGE, round = true, button = true, z = 2 })
+	local root = plate.root :: TextButton
+	Core.place(root, spot.x, spot.y, size, size)
+	Core.pressable(root, 1, PRESS)
+
+	local fire = spec.fire == true
+	local restColour = if fire then C.goldHi elseif spec.tint == "steel" then C.steel else C.silverHi
+	local restLook: Core.Look = if fire then "selected" else "idle"
+	plate.setLook(restLook)
+
+	local icon: ImageLabel? = nil
+	if spec.icon then
+		local iconName = Kit.icon(spec.icon)
+		if iconName == nil then
+			error(`Hud pad '{name}': no icon '{spec.icon}' in GlassArt.icons`, 2)
+		end
+		local iconSize = math.max(ICON_MIN, math.round(size * (if fire then FIRE_ICON_SHARE else ICON_SHARE)))
+		local i = Core.icon(root, iconName, iconSize, restColour, 3)
+		if spec.label then
+			i.Position = UDim2.fromScale(0.5, LABELLED_ICON_Y)
+		end
+		icon = i
+	end
+	local words: Core.Text? = nil
+	if spec.label then
+		local text = Core.text(root, "Label", {
+			font = F.display,
+			size = textSize,
+			colour = C.toneLight,
+			tracking = LABEL_TRACKING,
+			caps = true,
+			z = 3,
+		})
+		text.label.AnchorPoint = Vector2.new(0.5, 1)
+		text.label.Position = UDim2.fromScale(0.5, 1 - LABEL_LIFT)
+		text.label.Size = UDim2.new(1, 0, 0, textSize)
+		text.set(spec.label)
+		words = text
+	end
+	return { button = root, plate = plate, icon = icon, words = words, restColour = restColour, restLook = restLook }
+end
 
 function Pad.new(gui: Instance, layout: HudLayout.Layout): Pad
 	local right = HudLayout.group(gui, layout.anchors.pad, layout)
 	right.Name = "Pad"
 	local left = HudLayout.group(gui, layout.anchors.padLeft, layout)
 	left.Name = "PadLeft"
+	-- The right pad's input buttons, in a frame of their own so clear() can hide them.
+	local inputs = Core.frame(right, "Inputs", 1)
+	inputs.Size = UDim2.fromScale(1, 1)
+	local clearing: { [string]: true } = {}
 	local taken: { [string]: boolean } = {}
 
 	local function button(action: string, spec: ButtonSpec): PadButton?
@@ -79,57 +146,24 @@ function Pad.new(gui: Instance, layout: HudLayout.Layout): Pad
 		assert(not taken[action], `Hud: the pad already has a {action} button`)
 		taken[action] = true
 		local size = spot.size
-		local plate = Core.plate(if HudLayout.LEFT_PAD[action] then left else right, action .. "Button", {
-			radius = size / 2,
-			edge = EDGE,
-			round = true,
-			button = true,
-			z = 2,
-		})
-		local root = plate.root :: TextButton
-		Core.place(root, spot.x, spot.y, size, size)
-		Core.pressable(root, 1, PRESS)
-
-		local fire = spec.fire == true
-		local restColour = if fire then C.goldHi elseif spec.tint == "steel" then C.steel else C.silverHi
-		local restLook: Core.Look = if fire then "selected" else "idle"
-
-		local icon: ImageLabel? = nil
-		local ownIcon: string? = nil
-		local iconShown: string? = nil
-		if spec.icon then
-			local name = Kit.icon(spec.icon)
-			if name == nil then
-				error(`Hud.padButton '{action}': no icon '{spec.icon}' in GlassArt.icons`, 2)
-			end
-			local iconSize = math.max(ICON_MIN, math.round(size * (if fire then FIRE_ICON_SHARE else ICON_SHARE)))
-			local i = Core.icon(root, name, iconSize, restColour, 3)
-			if spec.label then
-				i.Position = UDim2.fromScale(0.5, LABELLED_ICON_Y)
-			end
-			icon, ownIcon, iconShown = i, name, name
-		end
-		local words: Core.Text? = nil
-		if spec.label then
-			local text = Core.text(root, "Label", {
-				font = F.display,
-				size = layout.text.pad,
-				colour = C.toneLight,
-				tracking = LABEL_TRACKING,
-				caps = true,
-				z = 3,
-			})
-			text.label.AnchorPoint = Vector2.new(0.5, 1)
-			text.label.Position = UDim2.fromScale(0.5, 1 - LABEL_LIFT)
-			text.label.Size = UDim2.new(1, 0, 0, layout.text.pad)
-			text.set(spec.label)
-			words = text
-		end
+		local made = Pad.round(if HudLayout.LEFT_PAD[action] then left else inputs, action .. "Button", spot, spec, layout.text.pad)
+		local plate, root = made.plate, made.button
+		local restColour, restLook = made.restColour, made.restLook
+		local icon = made.icon
+		local words = made.words
+		local ownIcon: string? = if spec.icon then Kit.icon(spec.icon) else nil
+		local iconShown: string? = ownIcon
 
 		local sweep = Bars.sweep(root, 0, true, 4)
 		local seconds = Core.text(root, "Seconds", { font = F.bold, size = layout.text.cd, colour = C.white, shadow = 0.2, z = 5 })
 		seconds.label.Size = UDim2.fromScale(1, 1)
 		seconds.label.Visible = false
+		local cover = Core.fill(root, "Cover", 5)
+		cover.BackgroundColor3 = C.night
+		cover.BackgroundTransparency = 1 - Kit.COVER_ALPHA
+		Core.corner(cover)
+		Core.icon(cover, "sun", math.round(size * Kit.COVER_ICON_SHARE), C.warn, 5)
+		cover.Visible = false
 		Kit.bindButton(action, spec.binding or "Touch", root)
 
 		local lit, cooling = false, false
@@ -199,6 +233,9 @@ function Pad.new(gui: Instance, layout: HudLayout.Layout): Pad
 					paint()
 				end
 			end,
+			setCover = function(on: boolean)
+				cover.Visible = on
+			end,
 		}
 	end
 
@@ -206,6 +243,10 @@ function Pad.new(gui: Instance, layout: HudLayout.Layout): Pad
 		button = button,
 		has = function(action: string): boolean
 			return layout.pad[action] ~= nil
+		end,
+		clear = function(reason: string, on: boolean)
+			clearing[reason] = if on then true else nil
+			inputs.Visible = next(clearing) == nil
 		end,
 	}
 end

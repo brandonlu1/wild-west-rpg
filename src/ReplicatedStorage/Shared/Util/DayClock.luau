@@ -11,6 +11,7 @@
 	  DayClock.hour()            the hour now
 	  DayClock.hourAt(seconds)   the hour `seconds` after a cycle's 6:00
 	  DayClock.secondsAt(hour)   the other way round
+	  DayClock.cycleSeconds()    real seconds a whole day and night take
 	  DayClock.begin()           server only, once: start at DayTuning.startHour
 ]]
 
@@ -44,6 +45,11 @@ function DayClock.secondsAt(hour: number): number
 		return sinceSix / 12 * day
 	end
 	return day + (sinceSix - 12) / 12 * night
+end
+
+function DayClock.cycleSeconds(): number
+	local day, night = halves()
+	return day + night
 end
 
 function DayClock.hour(): number

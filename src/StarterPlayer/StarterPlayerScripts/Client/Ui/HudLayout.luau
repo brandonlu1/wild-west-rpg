@@ -26,6 +26,18 @@
 	its quest and find windows take the level-up window's span, clear of the
 	zone chip, the pick-ups and the tracker (the find window shorter for it).
 
+	The pieces drawn after the first HUD (the clock, live events, the minimap,
+	the posse, a run's objective, the tool wheel, the spyglass) are as on the
+	"HUD, the remaining pieces" canvas
+	(https://claude.ai/artifact/1fpLzKq5qv9APKfwBYfNvh), in the same pixels,
+	but for PC's top right: the canvas drew the minimap top left and money
+	and the menu buttons top right, and the user moved the minimap there
+	with only the tracked quest under it (2026-12-14: "dont show the things
+	in the top right, except the quest thing which would be under the map").
+	So PC opens the hub's tabs by key, its money joins the pick-ups, and its
+	tucked invites wait in a bag of their own; the toasts and invites stack
+	under the quest as they did.
+
 	Gamepads use the PC layout with gamepad buttons on the key caps. A later
 	change of input swaps the key caps only (Hud follows PreferredInput for
 	those live), so a phone that picks up a gamepad keeps its pad. The pad
@@ -151,9 +163,11 @@ export type Notices = {
 		gapIn: number,
 	},
 	xpText: { x: number, top: number, w: number, font: number, rise: number, centred: boolean }, -- "+380 XP" by the XP line
-	purse: { x: number, y: number, h: number, gap: number, font: number, icon: number }?, -- money chips under the purse; a phone's money joins the feed
+	purse: { x: number, y: number, h: number, gap: number, font: number, icon: number }?, -- money chips under the money plate; without them money joins the pick-ups
 	ask: Ask,
-	tucked: { size: number, font: number }, -- the badge counting tucked invites on the Inventory button
+	-- the badge counting tucked invites on the Inventory button, or, with no menu (PC), on a bag
+	-- of their own at `bag`, shown while any wait
+	tucked: { size: number, font: number, bag: Box? },
 	-- a world event across the top (PC); a phone shows it as the invite's card, one answer
 	event: {
 		box: Box,
@@ -210,8 +224,8 @@ export type Layout = {
 	compass: Box,
 	ppd: number, -- compass pixels per degree
 	chip: { x: number, y: number, h: number },
-	money: Box,
-	menu: { x: number, y: number, size: number, step: number, ids: { string } },
+	money: Box?, -- none on PC
+	menu: { x: number, y: number, size: number, step: number, ids: { string } }?, -- none on PC: keys open the tabs
 	quest: Box,
 	questRows: number,
 	boss: Box,
@@ -221,6 +235,18 @@ export type Layout = {
 	pad: { [string]: { x: number, y: number, size: number } },
 	text: { [string]: number },
 	notices: Notices,
+	-- a live world event's chip under the zone chip, centred on chip.x
+	event: { y: number, h: number, icon: number, gap: number, padLeft: number, padRight: number },
+	minimap: Box?, -- PC only: a phone has the Map a tap away
+	-- PC: a row each, `w` wide and `size` tall; phones: round heads `size` across, side by side
+	posse: { x: number, y: number, size: number, gap: number, w: number?, rows: boolean },
+	-- a run's card in the tracked quest's place: its pads, the title's and the time line's y, the step rows
+	objective: { pad: number, head: number, line: number, first: number, step: number, rows: number, bar: number },
+	-- the tools round the screen's middle, the pointed one's name on the hub
+	wheel: { x: number, y: number, radius: number, tile: number, hub: number, icon: number, hubIcon: number },
+	-- the spyglass's round view, the reading under it (`gap` below the glass), the reticle's gap
+	-- and the key hints' row (keyboards and gamepads)
+	lens: { x: number, y: number, radius: number, gap: number, readH: number, readPad: number, reticle: number, hintY: number },
 }
 
 local PC: Layout = {
@@ -232,7 +258,6 @@ local PC: Layout = {
 		slots = "bottom",
 		ammo = "bottomRight",
 		compass = "top",
-		money = "topRight",
 		quest = "topRight",
 		toasts = "topRight",
 		moments = "top",
@@ -240,8 +265,12 @@ local PC: Layout = {
 		padLeft = "bottomLeft",
 		feed = "bottomLeft",
 		ask = "topRight",
+		bag = "topRight",
 		event = "top",
 		window = "centre",
+		minimap = "topRight",
+		posse = "topLeft",
+		middle = "centre", -- the tool wheel and the spyglass
 	},
 	badge = box(32, 966, 78, 78),
 	badgeRadius = 22,
@@ -256,15 +285,21 @@ local PC: Layout = {
 	compass = box(750, 22, 420, 44),
 	ppd = 2.6,
 	chip = { x = 960, y = 76, h = 28 },
-	money = box(1296, 28, 240, 56),
-	menu = { x = 1560, y = 28, size = 56, step = 68, ids = { "inventory", "skills", "quests", "map", "settings" } },
-	quest = box(1528, 116, 360, 122),
+	money = nil,
+	menu = nil,
+	quest = box(1528, 272, 360, 122), -- under the minimap
 	questRows = 2,
 	boss = box(600, 146, 720, 16),
 	bossGap = 10,
 	title = { x = 960, y = 300, size = 76 },
 	banner = { x = 960, y = 292, size = 50 },
 	pad = {},
+	event = { y = 114, h = 40, icon = 18, gap = 10, padLeft = 12, padRight = 16 },
+	minimap = box(1660, 28, 228, 228), -- square, as the minimap is round
+	posse = { x = 32, y = 340, size = 52, gap = 8, w = 228, rows = true },
+	objective = { pad = 16, head = 15, line = 42, first = 54, step = 30, rows = 2, bar = 3 },
+	wheel = { x = 960, y = 520, radius = 210, tile = 76, hub = 158, icon = 36, hubIcon = 34 },
+	lens = { x = 960, y = 470, radius = 340, gap = 22, readH = 86, readPad = 20, reticle = 10, hintY = 980 },
 	text = {
 		badge = 30,
 		badgeLabel = 10,
@@ -277,7 +312,6 @@ local PC: Layout = {
 		pin = 12,
 		chip = 12,
 		chipSub = 11,
-		money = 20,
 		menuIcon = 26,
 		menuKey = 11,
 		questTitle = 16,
@@ -290,6 +324,21 @@ local PC: Layout = {
 		ammoBig = 32,
 		ammoSmall = 16,
 		fxTime = 10,
+		eventName = 13,
+		eventWhere = 13,
+		eventTime = 15,
+		mapMark = 11,
+		posseName = 14,
+		posseFar = 11,
+		posseTime = 11,
+		objectiveTime = 17,
+		wheelName = 19,
+		wheelBlurb = 12,
+		wheelCount = 13,
+		hint = 13,
+		lensKicker = 12,
+		lensName = 22,
+		lensSub = 13,
 	},
 	notices = {
 		frame = { radius = 40, edge = 10, folds = Vector2.new(250, 172), title = 26 },
@@ -315,7 +364,7 @@ local PC: Layout = {
 		},
 		toasts = {
 			x = 1529,
-			y = 252,
+			y = 408,
 			w = 358,
 			h = 48,
 			gap = 8,
@@ -329,10 +378,10 @@ local PC: Layout = {
 			gapIn = 10,
 		},
 		xpText = { x = 462, top = 1030, w = 150, font = 16, rise = 14, centred = false },
-		purse = { x = 1318, y = 92, h = 32, gap = 8, font = 16, icon = 18 },
+		purse = nil,
 		ask = {
 			x = 1529,
-			y = 372,
+			y = 528,
 			w = 358,
 			h = 150,
 			radius = 14,
@@ -355,7 +404,7 @@ local PC: Layout = {
 			timerBottom = 8,
 			slide = 30,
 		},
-		tucked = { size = 22, font = 12 },
+		tucked = { size = 22, font = 12, bag = box(1612, 28, 56, 56) }, -- the bag left of the minimap, 12 px off its circle
 		event = {
 			box = box(620, 112, 680, 88),
 			tile = 64,
@@ -453,6 +502,9 @@ local PHONE: Layout = {
 		ask = "topLeft", -- an invite covers the pick-ups
 		event = "top",
 		window = "centre",
+		minimap = "topLeft",
+		posse = "topLeft",
+		middle = "centre",
 	},
 	badge = box(165, 8, 44, 44),
 	badgeRadius = 14,
@@ -487,6 +539,13 @@ local PHONE: Layout = {
 		Burst = { x = 552, y = 306, size = 48 },
 		Sprint = { x = 250, y = 196, size = 44 },
 	},
+	event = { y = 70, h = 26, icon = 12, gap = 6, padLeft = 8, padRight = 10 },
+	minimap = nil,
+	-- under Roblox's top-left buttons
+	posse = { x = 12, y = 58, size = 30, gap = 10, w = nil, rows = false },
+	objective = { pad = 10, head = 8, line = 25, first = 31, step = 30, rows = 1, bar = 2 },
+	wheel = { x = 422, y = 186, radius = 96, tile = 44, hub = 84, icon = 22, hubIcon = 18 },
+	lens = { x = 422, y = 176, radius = 118, gap = 8, readH = 52, readPad = 12, reticle = 5, hintY = 364 },
 	text = {
 		badge = 18,
 		badgeLabel = 7,
@@ -515,6 +574,21 @@ local PHONE: Layout = {
 		pad = 8,
 		padCount = 16,
 		padOf = 9,
+		eventName = 9,
+		eventWhere = 8,
+		eventTime = 10,
+		mapMark = 9,
+		posseName = 10,
+		posseFar = 8,
+		posseTime = 8,
+		objectiveTime = 11,
+		wheelName = 11,
+		wheelBlurb = 8,
+		wheelCount = 8,
+		hint = 9,
+		lensKicker = 8,
+		lensName = 13,
+		lensSub = 9,
 	},
 	notices = {
 		frame = { radius = 26, edge = 7, folds = Vector2.new(150, 104), title = 18 },

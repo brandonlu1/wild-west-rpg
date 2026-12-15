@@ -4,12 +4,14 @@
 	parts as on the "Popups, restyled from the shell" canvas.
 
 	  Feed     what you picked up, a row each, the same thing adding up
-	  Gains    "+380 XP" by the XP line; money under the purse (PC)
+	  Gains    "+380 XP" by the XP line; money under the money plate where
+	           the layout has room (none since PC's plate went), else in the
+	           pick-ups
 	  Toasts   short notes, two at a time, repeats counting up
 	  Moments  level up, a skill up, a quest done, a place found, a new find
 	           (one glass line instead in a fight or with the HUD quiet)
-	  Cards    invites that wait (tucking into the Inventory button when left
-	           alone) and world events
+	  Cards    invites that wait (tucking into the Inventory button, or on PC
+	           a bag of their own, when left alone) and world events
 	  Window   the sell confirm, the one popup that stops play
 
 	When each shows is Shared/Notices/Queue; what they say, Shared/Notices/
@@ -18,13 +20,14 @@
 
 	Fed through ScreenController: the server's UiPush "toast", "moment",
 	"pickup", "event" and "gain" (Server/Services/Core/UiBridge), the
-	invite popups (Words.ASKS) and SellConfirm (claimPopup), and
-	ScreenController.toast for client notes.
+	invite popups (Words.ASKS) and SellConfirm (claimPopup), the hud bit
+	StarChart (a Star Chart pass ping: the world-event card, STAR CHART its
+	kicker, once per ping) and ScreenController.toast for client notes.
 
 	Keys: Y and N answer the invite showing, or the sell window (the
 	gamepad's A and B too while it's open); M marks a world event on the map
-	instead of opening the Map; Tab, B, the View button or the Inventory
-	button give tucked invites back instead of opening the bag.
+	instead of opening the Map; Tab, B, the View button, the Inventory
+	button or the bag give tucked invites back instead of opening the hub.
 	TODO: gamepad answers for invites (A is Jump and B closes the menu, so
 	they only answer the window that stops play), and key caps that follow
 	the gamepad (the PC layout always shows Y and N).
@@ -44,6 +47,7 @@ local Movement = require(ReplicatedStorage.Shared.Movement)
 local Queue = require(ReplicatedStorage.Shared.Notices.Queue)
 local Words = require(ReplicatedStorage.Shared.Notices.Words)
 local Ui = require(script:FindFirstAncestor("Client").Ui)
+local Keys = require(script:FindFirstAncestor("Client").Ui.Keys)
 local Cards = require(script.Cards)
 local Feed = require(script.Feed)
 local Gains = require(script.Gains)
@@ -274,19 +278,32 @@ local function markEvent(): boolean
 	return true
 end
 
+-- Gives the tucked invites back; false when none wait.
+local function reopenTucked(): boolean
+	local at = now()
+	queue:settle(at, hudLevel)
+	if queue:reopen(at) > 0 then
+		wake()
+		return true
+	end
+	return false
+end
+
 -- ScreenController asks before the hub opens (Tab, B, View, the Inventory button) or the Map does (M).
 local function intercept(tab: string): boolean
 	if tab == "Map" then
 		return markEvent()
 	elseif tab == "Inventory" then
-		local at = now()
-		queue:settle(at, hudLevel)
-		if queue:reopen(at) > 0 then
-			wake()
-			return true
-		end
+		return reopenTucked()
 	end
 	return false
+end
+
+-- The bag's cap: B, or on a gamepad the View button (both reach intercept above).
+local function bagCaps(): Keys.Caps
+	local inventoryKey = screens().keysFor("Inventory")
+	local _, hubButton = screens().keysFor(nil)
+	return Keys.caps(inventoryKey, hubButton)
 end
 
 -- The invite popups and the sell confirm --------------------------------------------
@@ -336,6 +353,35 @@ local sellView = {
 		wake()
 	end,
 }
+
+-- A Star Chart pass ping (hud bit "StarChart": { ping, sub?, where?, place? }) as a world-event card.
+local STAR_CHART_KICKER = "Star Chart"
+local STAR_CHART_ITEM = "StarsteelShard"
+local STAR_CHART_ICON = "shard"
+local lastPing: string? = nil
+
+local function starChart(data: any?)
+	if type(data) ~= "table" or data.ping == nil then
+		lastPing = nil
+		return
+	end
+	local where = if data.where ~= nil then tostring(data.where) else nil
+	local ping = tostring(data.ping)
+	local key = `{ping}\0{where or ""}`
+	if key == lastPing then
+		return
+	end
+	lastPing = key
+	event({
+		kicker = STAR_CHART_KICKER,
+		title = ping,
+		sub = if data.sub ~= nil then tostring(data.sub) else where,
+		item = STAR_CHART_ITEM,
+		icon = STAR_CHART_ICON,
+		mapped = if where then `{where} marked on your map` else nil,
+		place = if type(data.place) == "string" then data.place else nil,
+	})
+end
 
 -- The dev list's samples (F6) -----------------------------------------------------
 
@@ -460,6 +506,7 @@ function Notices.init(registry)
 	gui = HudLayout.screen("Notices", DISPLAY_ORDER)
 	queue = Queue.new({
 		device = if layout.name == "phone" then "phone" else "pc",
+		moneyInFeed = layout.notices.purse == nil, -- no room under a money plate for its chips
 		feedRows = layout.notices.feed.most,
 		toastsShown = layout.notices.toasts.most,
 	})
@@ -474,7 +521,12 @@ function Notices.init(registry)
 			else
 				answerAsk(yes)
 			end
-		end),
+		end, {
+			reopen = function()
+				reopenTucked()
+			end,
+			caps = bagCaps(),
+		}),
 		Window.new(gui, layout, answerWindow),
 	}
 
@@ -517,6 +569,7 @@ function Notices.init(registry)
 end
 
 function Notices.start()
+	screens().claimHud("StarChart", starChart)
 	local player = Players.LocalPlayer
 	answerKeys.Parent = player
 	windowKeys.Parent = player
