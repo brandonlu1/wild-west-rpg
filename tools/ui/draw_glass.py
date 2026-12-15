@@ -22,6 +22,7 @@ corner folds and an ink wash. The inventory page's item icons have a sheet of th
 no room left, and a new item icon then re-uploads only that sheet. The Map page's icons are a third (mapicons).
 The floor sheet holds a stage's floor (the popups' item stages): an ellipse ring and its shade, drawn at the
 ring's own shape, since a stretched circle would thin its line at the top and bottom.
+The HUD's later pieces (the clock, the tool wheel) have a fifth icon sheet (hudicons).
 """
 import json
 import subprocess
@@ -217,7 +218,26 @@ NOTICE_ICONS = {
     "close": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
     "xp": '<path d="M12 2.8Q12.8 11.2 21.2 12Q12.8 12.8 12 21.2Q11.2 12.8 2.8 12Q11.2 11.2 12 2.8z"/>',
 }
-SHEETS = {"items": ITEM_ICONS, "mapicons": MAP_ICONS, "notices": NOTICE_ICONS}  # sheets beside the atlas, by picture name
+# The HUD's later pieces (https://claude.ai/artifact/1fpLzKq5qv9APKfwBYfNvh): the clock's sun and the tools.
+HUD_ICONS = {
+    "sun": ('<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7'
+            'M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/>'),
+    "pan": ('<ellipse cx="12" cy="10.6" rx="8.6" ry="3.4"/><path d="M3.4 10.6c.4 3.8 3.9 6.4 8.6 6.4s8.2-2.6 8.6-6.4"/>'
+            '<path d="M9.4 11.2h.1M12.6 10h.1M14.8 11.4h.1"/>'),
+    "shovel": ('<path d="M15.4 3.2l5.4 5.4"/><path d="M18.1 5.9l-7.6 7.6"/>'
+               '<path d="M11.8 15.2l-3-3-3.4 3.4c-1.5 1.5-1.5 3.3-.3 4.5s3 1.2 4.5-.3z"/>'),
+    # 90% of the mock's, so its far end stays 4 px clear of the next cell (BLEED_RING)
+    "spyglass": ('<g transform="rotate(-32 12 12) translate(12 12) scale(.9) translate(-12 -12)">'
+                 '<rect x="1.6" y="10.4" width="5" height="3.2" rx=".8"/><rect x="6.6" y="9.4" width="6.4" height="5.2"'
+                 ' rx="1"/><rect x="13" y="8.2" width="9.4" height="7.6" rx="1.4"/></g>'),
+    "lasso": ('<ellipse cx="13.6" cy="8.4" rx="6.8" ry="4.4"/>'
+              '<path d="M8.2 11.2c-1.2 1.4-1.4 3-.4 4.4 1.2 1.6.6 3.4-1.4 4.6"/>'),
+    "trap": ('<circle cx="12" cy="10.6" r="7.6"/><path d="M4.6 10.6l1.85-2.6 1.85 2.6 1.85-2.6 1.85 2.6 1.85-2.6 '
+             '1.85 2.6 1.85-2.6 1.85 2.6"/><path d="M12 18.2v3.4"/>'),
+    "picks": ('<rect x="3.6" y="10.2" width="7.6" height="8.8" rx="1.6"/><path d="M5.4 10.2V8a2 2 0 0 1 4 0v2.2"/>'
+              '<path d="M13.6 14.6h7M17.8 14.6v2.6M15.6 14.6v1.8"/>'),
+}
+SHEETS = {"items": ITEM_ICONS, "mapicons": MAP_ICONS, "notices": NOTICE_ICONS, "hudicons": HUD_ICONS}  # sheets beside the atlas, by picture name
 NAMES_DRAWN = [name for icons in (ICONS, *SHEETS.values()) for name in icons]
 assert len(NAMES_DRAWN) == len(set(NAMES_DRAWN)), "an icon name is on two sheets"
 

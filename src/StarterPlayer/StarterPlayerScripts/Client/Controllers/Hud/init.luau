@@ -7,13 +7,23 @@
 	piece pinned to its corner and scaled to the screen.
 
 	  bottom left    level badge, health, stamina, the XP line, status
-	                 effects above them (Vitals; top left on phones)
+	                 effects and boosts above them (Vitals; top left on phones)
 	  bottom middle  the hotbar: items, a starred divider, moves (Hotbar)
 	  bottom right   the magazine of the gun in hand (Ammo; the pad's Load
 	                 button on phones)
-	  top middle     the compass, the zone chip, the zone banner (Compass)
-	  top right      money, the menu buttons, the tracked quest (Corner)
-	  phones         round touch buttons by the jump button (Pad)
+	  top middle     the compass, the zone chip with the clock, the zone
+	                 banner, a live event's chip (Compass)
+	  top right      money, the menu buttons, the tracked quest (Corner), or
+	                 a run's objective in its place (Objective)
+	  top left       the minimap (Minimap, PC), the posse (Posse)
+	  phones         round touch buttons by the jump button (Pad); in town
+	                 the fight buttons step aside for TALK (TownPad)
+	  middle         the tool wheel (ToolWheel) and the spyglass's view
+	                 (Spyglass), both driven by ToolController
+
+	The later pieces are the "HUD, the remaining pieces" canvas's
+	(https://claude.ai/artifact/1fpLzKq5qv9APKfwBYfNvh; user, 2026-12-14:
+	"sure lets do it").
 
 	Key caps show the input actions' own keys (Keys): keyboard keys, or
 	gamepad buttons when a gamepad is the preferred input, none on touch.
@@ -21,10 +31,13 @@
 
 	Health, stamina, the dash and the magazine are read every frame. The
 	rest is the server's hud bits (Shared/Screens/Hud: Level, Working,
-	StatusEffects, Money, Compass, ZoneStatus, TrackedQuest), claimed from
-	ScreenController, so a backend's UiBridge.set(player, id, data) lands
-	straight in the HUD. In Studio each shows its sample until a backend
-	sends data, and a small note in the bottom right lists them.
+	StatusEffects, Boosts, Money, Compass, ZoneStatus, EventBanner,
+	TrackedQuest, Objective, Minimap, PosseBar, Spyglass, TownPad), claimed
+	from ScreenController, so a backend's UiBridge.set(player, id, data)
+	lands straight in the HUD. The clock is the client's own (DayClock) and
+	the tool wheel ToolController's, so Clock and ToolWheel are claimed with
+	nothing to draw. In Studio the dev list (F6) shows a bit's sample, and a
+	small note in the bottom right lists the samples showing.
 
 	Other controllers put their own slot in the hotbar and keep driving it:
 
@@ -43,6 +56,10 @@
 	      (Fire, Aim...), nil on PC; MovementController makes its own
 	  Hud.hide(reason, hidden)   the whole HUD steps away while any reason
 	      holds it (a talk, DialogueController)
+	  Hud.toolWheel() -> ToolWheel.Wheel   the wheel ToolController opens
+	  Hud.setLens(share)   the spyglass's view, 0 to 1 as the glass comes to
+	      the eye; all but the vitals step aside while it shows
+	  Hud.spyglass() -> Spyglass.Lens      its onClose (the phone's CLOSE)
 
 	Hud owns the Dodge slot and replaces Roblox's own health bar.
 ]]
@@ -63,7 +80,13 @@ local Corner = require(script.Corner)
 local Hotbar = require(script.Hotbar)
 local Keys = require(UiFolder.Keys)
 local Kit = require(script.Kit)
+local Minimap = require(script.Minimap)
+local Objective = require(script.Objective)
 local Pad = require(script.Pad)
+local Posse = require(script.Posse)
+local Spyglass = require(script.Spyglass)
+local ToolWheel = require(script.ToolWheel)
+local TownPad = require(script.TownPad)
 local Vitals = require(script.Vitals)
 
 local Hud = {}
@@ -77,14 +100,22 @@ local DISPLAY_ORDER = 4 -- over the world's labels, under ScreenController's scr
 local DODGE_ORDER = 6
 local NOTE_TEXT = 12
 local NOTE_MARGIN = Vector2.new(12, 6)
+local TOOL_INPUT = "Tool" -- the wheel's hint shows its keys
 local NAMES = { -- for the Studio note
 	Level = "Level",
 	Working = "Trade",
 	StatusEffects = "Effects",
+	Boosts = "Boosts",
 	Money = "Money",
-	Compass = "Objective",
+	Compass = "Compass",
 	ZoneStatus = "Zone",
+	EventBanner = "Event",
 	TrackedQuest = "Quest",
+	Objective = "Run",
+	Minimap = "Minimap",
+	PosseBar = "Posse",
+	Spyglass = "Spyglass",
+	TownPad = "Town pad",
 }
 
 local localPlayer = Players.LocalPlayer
@@ -92,12 +123,19 @@ local layout = HudLayout.current()
 local controllers: any
 local gui: ScreenGui
 local main: Frame -- every piece but the hotbar: steps aside while the menu is open
+local rest: Frame -- every piece in main but the vitals: steps aside while the spyglass is up
 local pad: Pad.Pad
 local hotbar: Hotbar.Hotbar
 local vitals: Vitals.Vitals
 local ammo: Ammo.Ammo
 local compass: Compass.Compass
 local corner: Corner.Corner
+local minimap: Minimap.Minimap?
+local posse: Posse.Posse
+local objective: Objective.Objective
+local townPad: TownPad.TownPad?
+local wheel: ToolWheel.Wheel
+local lens: Spyglass.Lens
 local dodgeSlot: Slot
 local dodge: Dodge.Kind -- what the slot shows
 local sampleNote: TextLabel
@@ -129,15 +167,56 @@ function Hud.hide(reason: string, hidden: boolean)
 	gui.Enabled = next(hiders) == nil
 end
 
+function Hud.toolWheel(): ToolWheel.Wheel
+	return wheel
+end
+
+function Hud.spyglass(): Spyglass.Lens
+	return lens
+end
+
 local function setMode(mode: Keys.Mode)
 	hotbar.setMode(mode)
 	ammo.setMode(mode)
 	vitals.setMode(mode)
 	corner.setMode(mode)
+	wheel.setMode(mode)
+	lens.setMode(mode)
 end
 
 local function openTab(tab: string)
 	controllers.ScreenController.toggleSatchel(tab)
+end
+
+local function request(intent: string)
+	controllers.ScreenController.request(intent)
+end
+
+-- The glass at the eye: only the vitals stay.
+function Hud.setLens(share: number)
+	lens.set(share)
+	local up = lens.shown()
+	rest.Visible = not up
+	hotbar.group.Visible = not up
+end
+
+local function setPosse(data: any?)
+	posse.set(data)
+	local map = minimap
+	if map then
+		local mates: { Minimap.Mate } = {}
+		for _, member in posse.members() do
+			if member.userId then
+				table.insert(mates, { userId = member.userId, down = member.down })
+			end
+		end
+		map.setMates(mates)
+	end
+end
+
+local function setObjective(data: any?)
+	objective.set(data)
+	corner.setQuestHidden(objective.active())
 end
 
 function Hud.init(registry)
@@ -146,13 +225,22 @@ function Hud.init(registry)
 	main = Core.frame(gui, "Main")
 	main.Size = UDim2.fromScale(1, 1)
 
-	local actions = { openTab = openTab }
-	pad = Pad.new(main, layout)
+	rest = Core.frame(main, "Rest")
+	rest.Size = UDim2.fromScale(1, 1)
+
+	local actions = { openTab = openTab, request = request }
+	pad = Pad.new(rest, layout)
 	hotbar = Hotbar.new(gui, layout)
 	vitals = Vitals.new(main, layout)
-	ammo = Ammo.new(main, layout, pad)
-	compass = Compass.new(main, layout, actions)
-	corner = Corner.new(main, layout, actions)
+	ammo = Ammo.new(rest, layout, pad)
+	compass = Compass.new(rest, layout, actions)
+	corner = Corner.new(rest, layout, actions)
+	objective = Objective.new(rest, layout)
+	minimap = Minimap.new(rest, layout, actions)
+	posse = Posse.new(rest, layout)
+	townPad = TownPad.new(rest, layout, pad)
+	wheel = ToolWheel.new(gui, layout, TOOL_INPUT)
+	lens = Spyglass.new(gui, layout, request)
 
 	local note = Core.text(gui, "SampleNote", {
 		font = Core.F.body,
@@ -213,6 +301,15 @@ local function update()
 	compass.update(character)
 	corner.setDistance(compass.distanceText())
 	ammo.update(character, now)
+	objective.update(clock)
+	posse.update(character, clock)
+	wheel.update()
+	if minimap then
+		minimap.update(character)
+	end
+	if townPad then
+		townPad.update(clock)
+	end
 	if character then
 		local move = if dodge == "Roll" then Movement.Roll else Movement.Dash
 		local started = move.startedAt(character)
@@ -228,12 +325,22 @@ function Hud.start()
 	claim("Level", vitals.setLevel)
 	claim("Working", vitals.setTrade)
 	claim("StatusEffects", vitals.setEffects)
+	claim("Boosts", vitals.setBoosts)
 	claim("Money", corner.setMoney)
 	claim("Compass", compass.setObjective)
 	claim("ZoneStatus", compass.setZone)
+	claim("EventBanner", compass.setEvent)
 	claim("TrackedQuest", corner.setQuest)
-	-- Ammo reads the simulation, not server data; claiming it keeps the placeholder box away.
+	claim("Objective", setObjective)
+	claim("PosseBar", setPosse)
+	claim("Spyglass", lens.setReading)
+	local map, town = minimap, townPad
+	claim("Minimap", if map then map.setMarks else function() end)
+	claim("TownPad", if town then town.set else function() end)
+	-- Drawn from the client's own state, not server data; claiming them keeps the placeholder boxes away.
 	screens.claimHud("Ammo", function() end)
+	screens.claimHud("Clock", function() end)
+	screens.claimHud("ToolWheel", function() end)
 	corner.setKeys(screens.keysFor)
 	screens.onMenu(function(open: boolean)
 		main.Visible = not open

@@ -27,6 +27,9 @@
 	              nil      nothing yet: `later` names who will use it, through
 	                       Tools.takeOut / Tools.carries (docs/tools.md)
 	  light     the glow it gives off: the held lantern's, or the camp's fire
+	  wheel     its place on the tool wheel, clockwise from the top (nil: not
+	            on it); `icon` (a GlassArt icon) and `blurb` are what the
+	            wheel and the hotbar slot show
 	  later     the feature that will give it its use
 	  trap      a trap's numbers: how many one player may have set, its
 	            `radius` in studs, and what it does to a creature of each rank
@@ -53,15 +56,24 @@ export type Tool = {
 	lensFov: number?,
 	trap: Trap?,
 	later: string?,
+	wheel: number?,
+	icon: string?,
+	blurb: string?,
 }
 
 local Tools: { [string]: Tool } = {
 	Pick = {
+		wheel = 4,
+		icon = "tool",
+		blurb = "Mines ore veins",
 		prop = "pick",
 		hold = "R@0,0,0.85,0,0,0", -- the swing's grip, so the pick doesn't jump when a swing starts
 		use = "mine",
 	},
 	Lantern = {
+		wheel = 1,
+		icon = "lantern",
+		blurb = "Lights the dark",
 		prop = "lantern",
 		hold = "R",
 		holdClip = "LanternRaise",
@@ -69,6 +81,9 @@ local Tools: { [string]: Tool } = {
 		light = { range = 20, brightness = 1.6, colour = Color3.fromRGB(255, 190, 120) },
 	},
 	Spyglass = {
+		wheel = 3,
+		icon = "spyglass",
+		blurb = "Scout and mark for the posse",
 		prop = "spyglass",
 		hold = "R",
 		holdClip = "Spyglass",
@@ -76,6 +91,9 @@ local Tools: { [string]: Tool } = {
 		lensFov = 24,
 	},
 	FieldTonic = {
+		wheel = 10,
+		icon = "tonic",
+		blurb = "Heals over time",
 		use = "drink",
 		useClip = "DrinkTonic",
 		heal = 40,
@@ -83,31 +101,49 @@ local Tools: { [string]: Tool } = {
 		healAt = 0.78, -- the long chug
 	},
 	GoldPan = {
+		wheel = 5,
+		icon = "pan",
+		blurb = "Pans a creek for gold",
 		prop = "goldpan",
 		hold = "R",
 		later = "F12 panning: river gravel spots",
 	},
 	Shovel = {
+		wheel = 6,
+		icon = "shovel",
+		blurb = "Digs up caches",
 		prop = "shovel",
 		hold = "R@0,0,0.60,0,0,0",
 		later = "F31 treasure maps: map caches and buried strongboxes",
 	},
 	Lockpicks = {
+		wheel = 7,
+		icon = "picks",
+		blurb = "Opens a strongbox quietly",
 		prop = "lockpick",
 		hold = "R",
 		later = "F47 holdups and F30 heists: strongboxes and cell doors",
 	},
 	Lasso = {
+		wheel = 2,
+		icon = "lasso",
+		blurb = "Ropes outlaws and cattle",
 		prop = "lasso_coil",
 		hold = "L",
 		later = "F46 lasso",
 	},
 	CampKit = {
+		wheel = 9,
+		icon = "tent",
+		blurb = "Makes camp",
 		use = "place",
 		useClip = "CampKitPitch",
 		light = { range = 16, brightness = 1.2, colour = Color3.fromRGB(255, 150, 70) }, -- the cook fire
 	},
 	BearTrap = {
+		wheel = 8,
+		icon = "trap",
+		blurb = "Holds what steps in",
 		use = "place",
 		useClip = "BearTrapSet",
 		trap = {

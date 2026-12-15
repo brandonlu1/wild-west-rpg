@@ -97,16 +97,20 @@ corner and scaled to the screen.
 
 ## The HUD
 
-The `Hud` controller, as on the HUD canvas:
+The `Hud` controller, as on the HUD canvas and the "HUD, the remaining
+pieces" canvas (https://claude.ai/artifact/1fpLzKq5qv9APKfwBYfNvh, user's
+yes 2026-12-14; the horse's pieces wait):
 
 | Where | What | Module |
 | --- | --- | --- |
-| bottom left (top left on phones) | level badge (or the trade being worked), health, stamina (a horseshoe while riding), the XP line, status effects | `Vitals` |
-| bottom middle | the hotbar: items, a starred divider, moves | `Hotbar` |
+| bottom left (top left on phones) | level badge (or the trade being worked), health, stamina (a horseshoe while riding), the XP line, status effects and boosts (XP Tonic, the pass) above it, each ringed by its time left | `Vitals` |
+| bottom middle | the hotbar: items, a starred divider, moves; a slot can wear a cover (the Brand at high noon) | `Hotbar` |
 | bottom right | the magazine of the gun in hand; a click reloads | `Ammo` (the pad's Load button on phones) |
-| top middle | the compass with the quest pin, the zone chip and the zone banner | `Compass` |
-| top right | money, the menu buttons, the tracked quest | `Corner` |
-| phones | round touch buttons by the jump button, shown whatever the input | `Pad` |
+| top middle | the compass with the quest pin, the zone chip with the clock at its end, the zone banner, a live event's chip under them (a tap asks for a waypoint) | `Compass` |
+| top right | money, the menu buttons, the tracked quest, or a run's objective in its place (title, time left over a gold line, its steps) | `Corner`, `Objective` |
+| top left | the minimap (PC only: the Map's picture round you, marks, mates; a click opens the Map), the posse (rows on PC, round heads on phones) | `Minimap`, `Posse` |
+| phones | round touch buttons by the jump button, shown whatever the input; in town, 5 s out of a fight, the fight buttons step aside and TALK takes Fire's place while a prompt shows | `Pad`, `TownPad` |
+| middle | the tool wheel (hold the Tool input) and the spyglass's view: the world dark round the glass, its rim, what it rests on, Mark and Put away (MARK and CLOSE on phones); only the vitals stay up | `ToolWheel`, `Spyglass` (driven by ToolController) |
 
 Key caps are the input actions' own keys (`Ui/Keys`): keyboard keys, gamepad
 buttons when a gamepad is the preferred input, none on touch. While the
@@ -115,16 +119,31 @@ menu shell is open everything but the hotbar steps aside, and
 talk). Hud also hides Roblox's own health bar.
 
 Health, stamina, the dash and the magazine are read from the character
-every frame. Everything else is the server's hud bits (`Shared/Screens/Hud`:
-Level, Working, StatusEffects, Money, Compass, ZoneStatus, TrackedQuest),
-claimed from ScreenController, so `UiBridge.set(player, id, data)` lands in
-the HUD. In Studio each shows its sample until a backend sends data.
+every frame, and the clock from `DayClock` (words in `Shared/Util/ClockWords`).
+Everything else is the server's hud bits (`Shared/Screens/Hud`: Level,
+Working, StatusEffects, Boosts, Money, Compass, ZoneStatus, EventBanner,
+TrackedQuest, Objective, Minimap, PosseBar, Spyglass, TownPad), claimed from
+ScreenController, so `UiBridge.set(player, id, data)` lands in the HUD; each
+bit's doc and sample there give its data's shape. Clock and ToolWheel are
+claimed with nothing to draw (the client's own), StarChart is Notices'.
+In Studio the dev list (F6) shows a bit's sample. No backend sends the new
+bits yet, and the Mark, waypoint and Map intents get UiBridge's "no backend
+yet".
+
+The tool wheel and the spyglass are ToolController's to drive:
+`Hud.toolWheel()` (`open(entries, pointed)`, `update()`, `close() -> key?`;
+pointed by the mouse, the right stick or the finger, past the hub's edge)
+and `Hud.setLens(share)` as the glass comes to the eye (0 to 1), with
+`Hud.spyglass().onClose(fn)` for the phone's CLOSE. `Kit.flow` is the
+plate that fits a row of words (the event chip, key hints, the spyglass's
+reading); it takes its row's width, as AutomaticSize would count the plate's
+shadow and grow without end.
 
 Other controllers add their own hotbar slot from `start()` and drive it:
 
 ```lua
 local slot = controllers.Hud.slot("Brand", { name = "Brand", order = 5, side = "moves", tint = "steel", action = "Brand" })
-slot.setCooldown(left, total); slot.setLit(true); slot.setIcon("dash"); slot.setRarity("Epic")
+slot.setCooldown(left, total); slot.setLit(true); slot.setIcon("dash"); slot.setRarity("Epic"); slot.setCover(true)
 ```
 
 - `side` is `"items"` (left of the divider) or `"moves"`; `order` sorts
@@ -186,7 +205,7 @@ glows or ink, and an item shows as its render, big and in the middle.
 | gains | "+380 XP" by the XP line and money under the purse (on phones money joins the pick-ups); close ones add up | `Gains` |
 | toasts | short notes, two at a time; the same words again count up (x2) | `Toasts` |
 | moments | level up, a skill up, a quest done, a place found, a new find: one at a time, as one glass line instead in a fight or with the HUD quiet, sized to its measured words (a long title shrinks, then cuts) | `Moments` |
-| cards | invites that wait (one left alone tucks into the Inventory button) and world events | `Cards` |
+| cards | invites that wait (one left alone tucks into the Inventory button) and world events, Star Chart pings too (the hud bit StarChart: the event card with STAR CHART its kicker, once per ping) | `Cards` |
 | the sell window | the one popup that stops play: the item on its stage, its facts, Sell and Keep | `Window` |
 
 When each shows is `Shared/Notices/Queue` (pure rules on a clock the client
@@ -311,7 +330,8 @@ checks the list hangs together: every button's args can be filled, ids
 are unique, and lists have rows.
 
 Already built, so not placeholders:
-- the HUD (Controllers/Hud) and the hud bits it claims, and the phone pad
+- the HUD (Controllers/Hud) and the hud bits it claims, and the phone pad;
+  of the hud bits only HorseBar is still a placeholder
 - the crosshair, boss bars, damage numbers and enemy health bars
 - the menu shell and its Inventory, Map, Quests and Skills pages
 - the popups over the HUD (Notices), the invite popups and SellConfirm

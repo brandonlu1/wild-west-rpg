@@ -8,7 +8,8 @@
 
 	A slot shows its icon, its input's key cap (Keys), a cooldown sweep with
 	the seconds left, and lights up while in use (items gold, moves steel).
-	The mouse over one names it, with its rarity. Tapping or clicking one
+	setCover darkens it under a red sun (the Brand at high noon), the key
+	cap still on top. The mouse over one names it, with its rarity. Tapping or clicking one
 	presses its input action (the action's Touch binding).
 
 	A private part of Hud.
@@ -136,6 +137,10 @@ function Hotbar.new(gui: Instance, layout: HudLayout.Layout): Hotbar
 		local seconds = Core.text(root, "Seconds", { font = F.bold, size = layout.text.cd, colour = C.white, shadow = 0.2, z = 5 })
 		seconds.label.Size = UDim2.fromScale(1, 1)
 		seconds.label.Visible = false
+		local cover = Core.slice(root, Core.Art.plate, "fill", s.radius, C.night, 1 - Kit.COVER_ALPHA, 5)
+		cover.Name = "Cover"
+		Core.icon(cover, "sun", math.round(s.size * Kit.COVER_ICON_SHARE), C.warn, 5)
+		cover.Visible = false
 		Core.pressable(root)
 
 		local capHolder = Core.frame(root, "Cap", 6)
@@ -242,6 +247,9 @@ function Hotbar.new(gui: Instance, layout: HudLayout.Layout): Hotbar
 					end
 					paint()
 				end
+			end,
+			setCover = function(on: boolean)
+				cover.Visible = on
 			end,
 		}
 	end

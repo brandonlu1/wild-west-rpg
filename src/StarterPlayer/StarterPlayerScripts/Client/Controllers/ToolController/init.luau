@@ -6,15 +6,19 @@
 
 	  Hotbar  one slot, order 7 after DASH, for the tool worn in the
 	          Inventory's Tool slot, or the one in the hands if another (the
-	          pick a vein took out of the bag): its name (with how many, for a
-	          stack), lit while a tool is in the hands, hidden while there is
-	          neither. Its input is Tool (T, d-pad down, or a tap on the slot
-	          through the input's Touch binding; a d-pad press goes to a
-	          prompt on that button instead while one shows, as the horses'
-	          Ride does). A press asks the server (ToolRequest) to take the
-	          worn tool out, put away what is held, or drink the worn tonic
-	          (Rules.press). The slot keeps the hotbar's look; the tool wheel
-	          that will pick among all tools comes later.
+	          pick a vein took out of the bag): its icon and name (with how
+	          many, for a stack), lit while a tool is in the hands, hidden
+	          while there is neither. Its input is Tool (T, d-pad down, or a
+	          tap on the slot through the input's Touch binding; a d-pad press
+	          goes to a prompt on that button instead while one shows, as the
+	          horses' Ride does). A tap asks the server (ToolRequest) to take
+	          the worn tool out, put away what is held, or drink the worn
+	          tonic (Rules.press).
+	  Wheel   holding the input opens the tool wheel (Hud.toolWheel) with
+	          every tool in Tables.Tools' wheel order, those in the bag
+	          lit; letting go takes the pointed one out: worn first if it
+	          isn't (InventoryController equip), then what is in the hands
+	          put away and it held, or used from the slot
 	  Props   every character's tool, from its attributes (Props): a held
 	          tool at its hold spot, a drink's bottle along its clip. Only
 	          characters with a tool in the hands are drawn each frame.
@@ -25,7 +29,9 @@
 	          (LIGHTS, by the device's quality tier). Roblox lights pass
 	          through walls, so the range stays short.
 	  Lens    the spyglass narrows this player's view while held: lensZoom()
-	          is taken off the field of view by AimController, which owns it.
+	          is taken off the field of view by AimController, which owns it,
+	          and the HUD shows the glass's view (Hud.setLens); the phone's
+	          CLOSE there puts it away.
 
 	  ToolController.lensZoom()  degrees the spyglass takes off the view now
 ]]
@@ -55,6 +61,7 @@ ToolController.Needs = {}
 local INPUT = "Tool" -- Config.Input.actions
 local INPUT_WAIT = 30 -- seconds to wait for the server-built input
 local SLOT_ORDER = 7 -- after the loadout's four (1 to 4), on the hotbar's items side
+local HOLD_SECONDS = 0.25 -- the input held this long opens the wheel; shorter is a tap
 local LENS_SECONDS = 0.3 -- the spyglass's ease to the eye and back
 local CLIP_FADE = 0.15
 local LIGHTS = { high = 4, medium = 2, low = 1 } -- lanterns lit at once: the nearest to the camera
@@ -70,6 +77,12 @@ local localPlayer = Players.LocalPlayer
 local controllers: any
 local slot: any = nil
 local worn: { key: string, count: number }? = nil -- the record in the Inventory's Tool slot
+-- Tools in the bag by key: one record to wear and how many in all.
+local owned: { [string]: { id: string, count: number } } = {}
+local wheelTools: { string } = {} -- Tables.Tools' wheel, clockwise from the top
+local heldSince: number? = nil -- the tool input went down
+local wheel: any = nil
+local lensShown = -1
 local slotStale = true -- the worn record changed since the slot was drawn
 local slotHeld: string? = nil -- what the hands held when it was drawn
 local holders: { [Model]: boolean } = {} -- characters with a tool in the hands: the only ones drawn each frame
@@ -100,6 +113,18 @@ local function onInventory(snapshot: any)
 	local id = snapshot.equipped[Rules.SLOT]
 	local record = id and snapshot.items[id]
 	worn = if record then { key = record.key, count = record.count } else nil
+	table.clear(owned)
+	for itemId, item in snapshot.items do
+		local def = ToolTable[item.key]
+		if def and def.wheel then
+			local have = owned[item.key]
+			if have then
+				have.count += item.count
+			else
+				owned[item.key] = { id = itemId, count = item.count }
+			end
+		end
+	end
 	slotStale = true
 end
 
@@ -109,8 +134,9 @@ local function showSlot(held: string?)
 	local name = key and (Items[key] and Items[key].name or key)
 	slot.setVisible(name ~= nil)
 	if name then
+		local def = Rules.def(key)
 		slot.setName(if worn and worn.key == key and worn.count > 1 then `{name} x{worn.count}` else name)
-		slot.setIcon(name) -- no tool icons drawn yet, so the tool icon shows (ART)
+		slot.setIcon(def and def.icon)
 	end
 	slot.setLit(held ~= nil)
 end
@@ -140,13 +166,84 @@ local function press()
 	end
 end
 
+-- The wheel ------------------------------------------------------------------------------
+
+local function openWheel()
+	local entries = {}
+	local pointed = 1
+	for i, key in wheelTools do
+		local def = ToolTable[key]
+		local have = owned[key]
+		table.insert(entries, {
+			key = key,
+			name = Items[key].name,
+			icon = def.icon,
+			blurb = def.blurb,
+			count = if have then have.count else 0,
+			owned = have ~= nil,
+		})
+		if worn and worn.key == key then
+			pointed = i
+		end
+	end
+	wheel.open(entries, pointed)
+end
+
+-- The tool picked on the wheel into the hands (or used, from the slot).
+local function choose(key: string?)
+	local character = localPlayer.Character
+	if key == nil or character == nil then
+		return
+	end
+	local held = Rules.held(character)
+	if held == key or (held ~= nil and Rules.usedFromSlot(held)) then
+		return -- out already, or a use under way
+	end
+	local function bringOut()
+		if held ~= nil then
+			Net.send("ToolRequest", "stow")
+		end
+		local op = Rules.press(key, nil)
+		if op then
+			Net.send("ToolRequest", op)
+		end
+	end
+	if worn and worn.key == key then
+		bringOut()
+		return
+	end
+	local have = owned[key]
+	if have == nil then
+		return
+	end
+	controllers.InventoryController.request("equip", { id = have.id }, function(ok: boolean, err: string?)
+		if ok then
+			bringOut()
+		else
+			warn(`[ToolController] couldn't wear {key}: {err}`)
+		end
+	end)
+end
+
 local function listen()
 	local action = Inputs.waitFor(localPlayer, INPUT, INPUT_WAIT)
 	if action == nil then
 		warn(`[ToolController] no {INPUT} input after {INPUT_WAIT} s; the tool key does nothing`)
 		return
 	end
-	action.Pressed:Connect(press)
+	-- A tap is a press; a hold opens the wheel (update), and letting go picks.
+	action.Pressed:Connect(function()
+		heldSince = if padPressForPrompt() then nil else os.clock()
+	end)
+	action.Released:Connect(function()
+		local since = heldSince
+		heldSince = nil
+		if wheel.isOpen() then
+			choose(wheel.close())
+		elseif since then
+			press()
+		end
+	end)
 end
 
 -- This player's clips -----------------------------------------------------------------
@@ -311,6 +408,16 @@ local function update(dt: number)
 	end
 	local step = dt / LENS_SECONDS
 	lensBlend = if lensFov then math.min(1, lensBlend + step) else math.max(0, lensBlend - step)
+	local lensShare = smoothstep(lensBlend)
+	if lensShare ~= lensShown then
+		lensShown = lensShare
+		controllers.Hud.setLens(lensShare)
+	end
+
+	local since = heldSince
+	if since and not wheel.isOpen() and os.clock() - since >= HOLD_SECONDS and character then
+		openWheel()
+	end
 end
 
 function ToolController.lensZoom(): number
@@ -324,6 +431,18 @@ end
 function ToolController.start()
 	slot = controllers.Hud.slot("Tool", { name = "Tool", order = SLOT_ORDER, side = "items", action = INPUT })
 	slot.setVisible(false)
+	wheel = controllers.Hud.toolWheel()
+	controllers.Hud.spyglass().onClose(function()
+		local character = localPlayer.Character
+		if character and Rules.held(character) ~= nil then
+			Net.send("ToolRequest", "stow")
+		end
+	end)
+	for key, def in ToolTable do
+		if def.wheel then
+			wheelTools[def.wheel] = key
+		end
+	end
 	controllers.InventoryController.onChanged(onInventory)
 	task.spawn(listen)
 	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt)

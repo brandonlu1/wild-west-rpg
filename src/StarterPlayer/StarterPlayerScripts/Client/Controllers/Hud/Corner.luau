@@ -73,18 +73,14 @@ local QUEST_RULE_STAR = 11
 local QUEST_RULE_STAR_AT = 0.12
 local QUEST_ROW_Y = 54
 local QUEST_ROW_STEP = 30
-local QUEST_BOX = 13
-local QUEST_BOX_GAP = 9
-local QUEST_BOX_ALPHA = 0.7
 local QUEST_TRACKING = 0.06
 local DISTANCE_ROOM = 64 -- kept right of the title for "1,240 m" (the title truncates)
-local COUNT_ROOM = 44 -- kept right of the line for "10/10"
-local ROW_TEXT = Color3.fromHex("e6e8eb")
 local COUNT_PATTERN = "^(.-)%s*(%d+)%s*/%s*(%d+)%s*$" -- "Rattlesnake skins 3/5"
 
 export type Corner = {
 	setMoney: (data: any?) -> (),
 	setQuest: (data: any?) -> (),
+	setQuestHidden: (hidden: boolean) -> (), -- a run's objective takes the card's place
 	setDistance: (text: string?) -> (),
 	setKeys: (keysFor: (tab: string?) -> (Enum.KeyCode?, Enum.KeyCode?)) -> (),
 	setMode: (mode: Keys.Mode) -> (),
@@ -254,40 +250,16 @@ function Corner.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab:
 	rule.root.Position = UDim2.fromOffset(inset, px(QUEST_RULE_Y))
 	rule.layout(q.w - 2 * inset, QUEST_RULE_STAR_AT)
 
-	-- The quest's line: a tick box, the words and the count.
-	local rowSize = layout.text.quest
-	local row = Core.frame(cardRoot, "Line", 3)
-	row.Position = UDim2.fromOffset(inset, px(QUEST_ROW_Y))
-	row.Size = UDim2.new(1, -2 * inset, 0, math.round(rowSize * 1.2))
-	local boxSize = px(QUEST_BOX)
-	local tickBox = Core.frame(row, "Box", 3)
-	tickBox.AnchorPoint = Vector2.new(0, 0.5)
-	tickBox.Position = UDim2.fromScale(0, 0.5)
-	tickBox.Size = UDim2.fromOffset(boxSize, boxSize)
-	Core.corner(tickBox, UDim.new(0, math.max(2, px(3))))
-	local boxRim = Core.stroke(tickBox, C.silver, 1.5, 1 - QUEST_BOX_ALPHA)
-	local tick = Core.icon(tickBox, "check", boxSize, C.gold, 4)
-	tick.Position = UDim2.fromScale(0.5, 0.5)
-	tick.Visible = false
-	local count = Core.text(row, "Count", { font = F.bold, size = rowSize, colour = C.gold, alignX = Enum.TextXAlignment.Right, z = 3 })
-	count.label.AnchorPoint = Vector2.new(1, 0)
-	count.label.Position = UDim2.fromScale(1, 0)
-	count.label.AutomaticSize = Enum.AutomaticSize.X
-	count.label.Size = UDim2.fromScale(0, 1)
-	local words = Core.text(row, "Words", { font = F.body, size = rowSize, colour = ROW_TEXT, alignX = Enum.TextXAlignment.Left, z = 3 })
-	local wordsX = boxSize + px(QUEST_BOX_GAP)
-	words.label.Position = UDim2.fromOffset(wordsX, 0)
-	words.label.TextTruncate = Enum.TextTruncate.AtEnd
+	local row = Kit.tickRow(cardRoot, layout.text.quest, qk, 3)
+	row.root.Position = UDim2.fromOffset(inset, px(QUEST_ROW_Y))
+	row.root.Size = UDim2.new(1, -2 * inset, 0, row.root.Size.Y.Offset)
 
 	-- One row drawn of the layout's questRows: the card is that much shorter.
 	local cardH = q.h - (layout.questRows - 1) * px(QUEST_ROW_STEP)
 	cardRoot.Size = UDim2.fromOffset(q.w, cardH)
 
 	local shownDistance: string? = nil
-	local function fitRow()
-		words.label.Size = UDim2.new(1, -wordsX - (if count.label.Visible then px(COUNT_ROOM) else 0), 1, 0)
-	end
-	fitRow()
+	local hasLine, hidden = false, false
 
 	return {
 		setMoney = function(data: any?)
@@ -300,29 +272,23 @@ function Corner.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab:
 		end,
 		setQuest = function(data: any?)
 			local line = if type(data) == "table" and data.line ~= nil then tostring(data.line) else nil
-			cardRoot.Visible = line ~= nil
+			hasLine = line ~= nil
+			cardRoot.Visible = hasLine and not hidden
 			if line == nil or type(data) ~= "table" then
 				return
 			end
 			title.set(if data.title ~= nil then tostring(data.title) else "Quest")
 			local text, have, need = string.match(line, COUNT_PATTERN)
-			local done = false
 			if text and have and need then
 				local got, wanted = tonumber(have) :: number, tonumber(need) :: number
-				done = wanted > 0 and got >= wanted
-				words.set(text)
-				count.set(`{got}/{wanted}`)
-				count.label.Visible = true
+				row.set(text, `{got}/{wanted}`, if wanted > 0 and got >= wanted then "done" else "now")
 			else
-				words.set(line)
-				count.label.Visible = false
+				row.set(line, nil, "now")
 			end
-			words.label.TextColor3 = if done then C.toneLight else ROW_TEXT
-			count.label.TextColor3 = if done then C.toneLight else C.gold
-			boxRim.Color = if done then C.goldRim else C.silver
-			boxRim.Transparency = if done then 0 else 1 - QUEST_BOX_ALPHA
-			tick.Visible = done
-			fitRow()
+		end,
+		setQuestHidden = function(on: boolean)
+			hidden = on
+			cardRoot.Visible = hasLine and not hidden
 		end,
 		setDistance = function(text: string?)
 			if text == shownDistance then

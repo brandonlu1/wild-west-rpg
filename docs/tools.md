@@ -15,7 +15,7 @@ hotbar, checked by the server.
 | Where props sit on the body | `Shared/Util/PropSpot` (also LongGunProp and the review reel) |
 | Shops | `Shared/Tables/Vendors` (GeneralStore, Doctor, StageOffice, Trapper, Saddler, FenceCamp) |
 | Server | `Server/Services/World/Tools`; `World/Camps`, `World/BearTraps`; the pick check in `World/Mining` |
-| Client | `Client/Controllers/ToolController` (hotbar slot, `Props`, clips, lantern light, spyglass lens); `PlacedToolPrompts`; the bar in `MiningController` |
+| Client | `Client/Controllers/ToolController` (hotbar slot, the tool wheel, `Props`, clips, lantern light, spyglass lens); `PlacedToolPrompts`; the bar in `MiningController`; the wheel and the lens view are drawn by `Hud` (`ToolWheel`, `Spyglass`) |
 | Remote | `ToolRequest` (op: `hold`, `stow`, `use`) |
 | Tests | `Tools_Test`, `Placement_Test`, `InventoryModel_Test` (carried, useWorn), `AttributeBudget_Test` |
 
@@ -49,9 +49,20 @@ prompt only, so mounting never drinks a tonic. A press (`Rules.press`):
 | anything | a tool | `stow`: put it away |
 | anything | mid-use | nothing |
 
-Buying a tool puts it in the bag; the player wears it from the Satchel (click
-it), as with any gear. The tool wheel (design p5) will later pick among all
-tools; until then the slot holds one.
+That is a tap. Holding the input a quarter second opens the tool wheel
+(design p5): every tool in `Tables/Tools`' `wheel` order (its `icon` and
+`blurb` on the hub), those not in the bag dimmed. Point with the mouse, the
+right stick or the finger and let go: the pointed tool is worn first if it
+isn't (InventoryController's `equip`), then what is in the hands is put
+away and it is taken out, or used from the slot (the tonic, camp kit, bear
+trap). The caret starts on the worn tool and keeps the last one pointed at
+while the pointer is over the hub; a tool not owned picks nothing. Buying a
+tool puts it in the bag; it can also be worn from the Satchel, as any gear.
+
+The slot shows the tool's own icon. While the spyglass is at the eye the
+HUD shows its view (`Hud.setLens`): only the vitals stay up, the Fire input
+marks for the posse (the `Spyglass.Mark` intent, no backend yet) and the Tool
+input, or the phone's CLOSE, puts it away.
 
 ## What each does now
 

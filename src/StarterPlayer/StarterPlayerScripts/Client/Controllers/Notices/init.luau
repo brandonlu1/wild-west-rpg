@@ -18,8 +18,9 @@
 
 	Fed through ScreenController: the server's UiPush "toast", "moment",
 	"pickup", "event" and "gain" (Server/Services/Core/UiBridge), the
-	invite popups (Words.ASKS) and SellConfirm (claimPopup), and
-	ScreenController.toast for client notes.
+	invite popups (Words.ASKS) and SellConfirm (claimPopup), the hud bit
+	StarChart (a Star Chart pass ping: the world-event card, STAR CHART its
+	kicker, once per ping) and ScreenController.toast for client notes.
 
 	Keys: Y and N answer the invite showing, or the sell window (the
 	gamepad's A and B too while it's open); M marks a world event on the map
@@ -337,6 +338,35 @@ local sellView = {
 	end,
 }
 
+-- A Star Chart pass ping (hud bit "StarChart": { ping, sub?, where?, place? }) as a world-event card.
+local STAR_CHART_KICKER = "Star Chart"
+local STAR_CHART_ITEM = "StarsteelShard"
+local STAR_CHART_ICON = "shard"
+local lastPing: string? = nil
+
+local function starChart(data: any?)
+	if type(data) ~= "table" or data.ping == nil then
+		lastPing = nil
+		return
+	end
+	local where = if data.where ~= nil then tostring(data.where) else nil
+	local ping = tostring(data.ping)
+	local key = `{ping}\0{where or ""}`
+	if key == lastPing then
+		return
+	end
+	lastPing = key
+	event({
+		kicker = STAR_CHART_KICKER,
+		title = ping,
+		sub = if data.sub ~= nil then tostring(data.sub) else where,
+		item = STAR_CHART_ITEM,
+		icon = STAR_CHART_ICON,
+		mapped = if where then `{where} marked on your map` else nil,
+		place = if type(data.place) == "string" then data.place else nil,
+	})
+end
+
 -- The dev list's samples (F6) -----------------------------------------------------
 
 local EVENT_SAMPLE = {
@@ -517,6 +547,7 @@ function Notices.init(registry)
 end
 
 function Notices.start()
+	screens().claimHud("StarChart", starChart)
 	local player = Players.LocalPlayer
 	answerKeys.Parent = player
 	windowKeys.Parent = player

@@ -26,6 +26,11 @@
 	its quest and find windows take the level-up window's span, clear of the
 	zone chip, the pick-ups and the tracker (the find window shorter for it).
 
+	The pieces drawn after the first HUD (the clock, live events, the minimap,
+	the posse, a run's objective, the tool wheel, the spyglass) are as on the
+	"HUD, the remaining pieces" canvas
+	(https://claude.ai/artifact/1fpLzKq5qv9APKfwBYfNvh), in the same pixels.
+
 	Gamepads use the PC layout with gamepad buttons on the key caps. A later
 	change of input swaps the key caps only (Hud follows PreferredInput for
 	those live), so a phone that picks up a gamepad keeps its pad. The pad
@@ -221,6 +226,18 @@ export type Layout = {
 	pad: { [string]: { x: number, y: number, size: number } },
 	text: { [string]: number },
 	notices: Notices,
+	-- a live world event's chip under the zone chip, centred on chip.x
+	event: { y: number, h: number, icon: number, gap: number, padLeft: number, padRight: number },
+	minimap: Box?, -- PC only: a phone has the Map a tap away
+	-- PC: a row each, `w` wide and `size` tall; phones: round heads `size` across, side by side
+	posse: { x: number, y: number, size: number, gap: number, w: number?, rows: boolean },
+	-- a run's card in the tracked quest's place: its pads, the title's and the time line's y, the step rows
+	objective: { pad: number, head: number, line: number, first: number, step: number, rows: number, bar: number },
+	-- the tools round the screen's middle, the pointed one's name on the hub
+	wheel: { x: number, y: number, radius: number, tile: number, hub: number, icon: number, hubIcon: number },
+	-- the spyglass's round view, the reading under it (`gap` below the glass), the reticle's gap
+	-- and the key hints' row (keyboards and gamepads)
+	lens: { x: number, y: number, radius: number, gap: number, readH: number, readPad: number, reticle: number, hintY: number },
 }
 
 local PC: Layout = {
@@ -242,6 +259,9 @@ local PC: Layout = {
 		ask = "topRight",
 		event = "top",
 		window = "centre",
+		minimap = "topLeft",
+		posse = "topLeft",
+		middle = "centre", -- the tool wheel and the spyglass
 	},
 	badge = box(32, 966, 78, 78),
 	badgeRadius = 22,
@@ -265,6 +285,12 @@ local PC: Layout = {
 	title = { x = 960, y = 300, size = 76 },
 	banner = { x = 960, y = 292, size = 50 },
 	pad = {},
+	event = { y = 114, h = 40, icon = 18, gap = 10, padLeft = 12, padRight = 16 },
+	minimap = box(32, 68, 228, 228),
+	posse = { x = 32, y = 340, size = 52, gap = 8, w = 228, rows = true },
+	objective = { pad = 16, head = 15, line = 42, first = 54, step = 30, rows = 2, bar = 3 },
+	wheel = { x = 960, y = 520, radius = 210, tile = 76, hub = 158, icon = 36, hubIcon = 34 },
+	lens = { x = 960, y = 470, radius = 340, gap = 22, readH = 86, readPad = 20, reticle = 10, hintY = 980 },
 	text = {
 		badge = 30,
 		badgeLabel = 10,
@@ -290,6 +316,21 @@ local PC: Layout = {
 		ammoBig = 32,
 		ammoSmall = 16,
 		fxTime = 10,
+		eventName = 13,
+		eventWhere = 13,
+		eventTime = 15,
+		mapMark = 11,
+		posseName = 14,
+		posseFar = 11,
+		posseTime = 11,
+		objectiveTime = 17,
+		wheelName = 19,
+		wheelBlurb = 12,
+		wheelCount = 13,
+		hint = 13,
+		lensKicker = 12,
+		lensName = 22,
+		lensSub = 13,
 	},
 	notices = {
 		frame = { radius = 40, edge = 10, folds = Vector2.new(250, 172), title = 26 },
@@ -453,6 +494,9 @@ local PHONE: Layout = {
 		ask = "topLeft", -- an invite covers the pick-ups
 		event = "top",
 		window = "centre",
+		minimap = "topLeft",
+		posse = "topLeft",
+		middle = "centre",
 	},
 	badge = box(165, 8, 44, 44),
 	badgeRadius = 14,
@@ -487,6 +531,13 @@ local PHONE: Layout = {
 		Burst = { x = 552, y = 306, size = 48 },
 		Sprint = { x = 250, y = 196, size = 44 },
 	},
+	event = { y = 70, h = 26, icon = 12, gap = 6, padLeft = 8, padRight = 10 },
+	minimap = nil,
+	-- under Roblox's top-left buttons
+	posse = { x = 12, y = 58, size = 30, gap = 10, w = nil, rows = false },
+	objective = { pad = 10, head = 8, line = 25, first = 31, step = 30, rows = 1, bar = 2 },
+	wheel = { x = 422, y = 186, radius = 96, tile = 44, hub = 84, icon = 22, hubIcon = 18 },
+	lens = { x = 422, y = 176, radius = 118, gap = 8, readH = 52, readPad = 12, reticle = 5, hintY = 364 },
 	text = {
 		badge = 18,
 		badgeLabel = 7,
@@ -515,6 +566,21 @@ local PHONE: Layout = {
 		pad = 8,
 		padCount = 16,
 		padOf = 9,
+		eventName = 9,
+		eventWhere = 8,
+		eventTime = 10,
+		mapMark = 9,
+		posseName = 10,
+		posseFar = 8,
+		posseTime = 8,
+		objectiveTime = 11,
+		wheelName = 11,
+		wheelBlurb = 8,
+		wheelCount = 8,
+		hint = 9,
+		lensKicker = 8,
+		lensName = 13,
+		lensSub = 9,
 	},
 	notices = {
 		frame = { radius = 26, edge = 7, folds = Vector2.new(150, 104), title = 18 },

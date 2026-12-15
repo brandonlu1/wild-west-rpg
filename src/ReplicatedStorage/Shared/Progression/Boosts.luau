@@ -6,7 +6,8 @@
 	  Boosts.multiplier({ tonic, pass, round })  -> 1 plus every active bonus
 	  Boosts.addTonic(secondsLeft)               -> the new seconds left, or nil, "full"
 	  Boosts.repair(raw)                         -> { tonicSeconds }, fixes
-	  Boosts.rows(state)                         -> the HUD's Boosts rows
+	  Boosts.rows(state)                         -> the HUD's Boosts rows: name, minutesLeft,
+	                                                kind (tonic, pass, round) and the bonus short ("2x")
 	  Boosts.ROUND_TEXT                          what a round gives, for its toasts
 ]]
 
@@ -18,6 +19,8 @@ export type Saved = { tonicSeconds: number }
 export type Active = { tonic: boolean, pass: boolean, round: boolean }
 -- Seconds left on each timed boost (0 when off) and whether the pass is owned.
 export type State = { tonicSeconds: number, roundSeconds: number, pass: boolean }
+export type Kind = "tonic" | "pass" | "round"
+export type Row = { name: string, minutesLeft: number | string, kind: Kind, bonus: string }
 
 local Boosts = {}
 
@@ -27,12 +30,16 @@ local function shopName(key: string): string
 	return item.name
 end
 
--- A whole bonus reads as a multiplier ("2x XP"), a part one as a percent ("+25% XP").
-local function bonusText(bonus: number): string
+-- A whole bonus reads as a multiplier ("2x"), a part one as a percent ("+25%").
+local function bonusShort(bonus: number): string
 	if bonus == math.floor(bonus) then
-		return `{1 + bonus}x XP`
+		return `{1 + bonus}x`
 	end
-	return `+{math.round(bonus * 100)}% XP`
+	return `+{math.round(bonus * 100)}%`
+end
+
+local function bonusText(bonus: number): string
+	return `{bonusShort(bonus)} XP`
 end
 
 local TONIC_NAME = `{shopName("XpTonic")} ({bonusText(BoostsTable.TONIC.bonus)})`
@@ -81,16 +88,18 @@ local function minutes(seconds: number): number
 	return math.ceil(seconds / 60)
 end
 
-function Boosts.rows(state: State): { { name: string, minutesLeft: number | string } }
-	local rows = {}
+function Boosts.rows(state: State): { Row }
+	local rows: { Row } = {}
 	if state.tonicSeconds > 0 then
-		table.insert(rows, { name = TONIC_NAME, minutesLeft = minutes(state.tonicSeconds) })
+		local bonus = bonusShort(BoostsTable.TONIC.bonus)
+		table.insert(rows, { name = TONIC_NAME, minutesLeft = minutes(state.tonicSeconds), kind = "tonic", bonus = bonus })
 	end
 	if state.pass then
-		table.insert(rows, { name = PASS_NAME, minutesLeft = "always" })
+		table.insert(rows, { name = PASS_NAME, minutesLeft = "always", kind = "pass", bonus = bonusShort(BoostsTable.PASS.bonus) })
 	end
 	if state.roundSeconds > 0 then
-		table.insert(rows, { name = ROUND_NAME, minutesLeft = minutes(state.roundSeconds) })
+		local bonus = bonusShort(BoostsTable.ROUND.bonus)
+		table.insert(rows, { name = ROUND_NAME, minutesLeft = minutes(state.roundSeconds), kind = "round", bonus = bonus })
 	end
 	return rows
 end

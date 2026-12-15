@@ -7,20 +7,31 @@
 	           its distance; a tap or click opens the Map. Phones hide it
 	           while a boss bar is up (they share the spot).
 	  chip     the zone under it: a dot (sea when safe, red where you can be
-	           attacked), the zone's name and rule (the name only on phones)
+	           attacked), the zone's name and rule (the name only on phones),
+	           then the clock (Shared.Util.ClockWords): the time, the last
+	           minutes to noon in gold, high noon in red with when Brands
+	           come back. The chip shows the clock alone until a zone comes
 	  banner   crossing into another zone: the zone's name big in the middle,
 	           held a moment, then shrunk into the chip, which flashes
+	  event    a live world event on a plate under the chip: what, where
+	           (and how far, given x and z), the time it has left; a tap
+	           asks for a waypoint (EventBanner.Waypoint)
 
 	Data, from the server's hud bits (ScreenController.claimHud):
-	  "Compass"     { objective, x, z }   the pin and the distance are worked out here
-	  "ZoneStatus"  { zone = "Safe" | "Outlaw" | "Lawless", bounty, marked, protected }
+	  "Compass"      { objective, x, z }   the pin and the distance are worked out here
+	  "ZoneStatus"   { zone = "Safe" | "Outlaw" | "Lawless", bounty, marked, protected }
+	  "EventBanner"  { event, where, timeLeft, icon?, x?, z? }   timeLeft: seconds
+	                 (counted down here) or words ("Until dawn")
 
 	A private part of Hud.
 ]]
 
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ClockWords = require(ReplicatedStorage.Shared.Util.ClockWords)
+local DayClock = require(ReplicatedStorage.Shared.Util.DayClock)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Core = require(UiFolder.Glass.Core)
 local HudLayout = require(UiFolder.HudLayout)
@@ -58,6 +69,22 @@ local CHIP_GLASS = 0.68
 local CHIP_RIM_ALPHA = 0.4
 local CHIP_WARN_RIM_ALPHA = 0.6
 local CHIP_TRACKING = 0.14
+local CLOCK_GAP = 5 -- between the clock's icon and its words, at the PC chip's height
+local CLOCK_ICON_PER_TEXT = 1.25 -- the clock's icon for the chip's text size
+local CLOCK_RULE_HEIGHT = 0.48
+-- The clock's words and icon by tone (the canvas: gold to noon, red at noon and to midnight).
+local CLOCK_TONES = {
+	day = { text = C.text, icon = C.gold },
+	soon = { text = C.goldHi, icon = C.gold },
+	noon = { text = C.warn, icon = C.warn },
+	late = { text = C.warn, icon = C.gold },
+	night = { text = C.text, icon = C.silverHi },
+}
+
+local EVENT_RADIUS = 14
+local EVENT_TRACKING = 0.14
+local EVENT_RULE_HEIGHT = 0.44
+local EVENT_ICON = "warn" -- when the event names no icon of its own
 
 -- The banner, in its name's text size (the canvas: 50 px name, 700 px wide).
 local BANNER_WIDTH = 14
@@ -81,7 +108,10 @@ export type Compass = {
 	distanceText: () -> string?, -- to the objective, "240 m", or nil when none
 	setObjective: (data: any?) -> (),
 	setZone: (data: any?) -> (),
+	setEvent: (data: any?) -> (),
 }
+
+export type Actions = { openTab: (tab: string) -> (), request: (intent: string) -> () }
 
 -- -180..180: how far `bearing` is to the right of `heading`.
 local function across(bearing: number, heading: number): number
@@ -121,7 +151,7 @@ local function setMarkAlpha(mark: Mark, alpha: number)
 	end
 end
 
-function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab: (tab: string) -> () }): Compass
+function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: Actions): Compass
 	local phone = layout.name == "phone"
 	local group = HudLayout.group(gui, layout.anchors.compass, layout)
 	group.Name = "Compass"
@@ -208,7 +238,6 @@ function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 	chip.AutomaticSize = Enum.AutomaticSize.X
 	chip.BackgroundColor3 = C.glass
 	chip.BackgroundTransparency = 1 - CHIP_GLASS
-	chip.Visible = false
 	Core.corner(chip)
 	local chipRim = Core.stroke(chip, C.silver, 1, 1 - CHIP_RIM_ALPHA)
 	-- The words sit in a row of their own, so the flash ring (on the chip) stays out of the list.
@@ -249,7 +278,49 @@ function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 	chipRule.label.AutomaticSize = Enum.AutomaticSize.X
 	chipRule.label.Size = UDim2.fromOffset(0, chipSpot.h)
 	chipRule.label.LayoutOrder = 3
-	chipRule.label.Visible = not phone
+	chipRule.label.Visible = false
+
+	local clockRule = Kit.rowRule(row, CLOCK_RULE_HEIGHT, 4, 3)
+	clockRule.Visible = false
+	local clock = Core.frame(row, "Clock", 3)
+	clock.AutomaticSize = Enum.AutomaticSize.X
+	clock.Size = UDim2.fromOffset(0, chipSpot.h)
+	clock.LayoutOrder = 5
+	local clockList = Instance.new("UIListLayout")
+	clockList.FillDirection = Enum.FillDirection.Horizontal
+	clockList.VerticalAlignment = Enum.VerticalAlignment.Center
+	clockList.SortOrder = Enum.SortOrder.LayoutOrder
+	clockList.Padding = UDim.new(0, math.round(CLOCK_GAP * chipK))
+	clockList.Parent = clock
+	local clockIcon = Kit.rowIcon(clock, "sun", math.round(layout.text.chip * CLOCK_ICON_PER_TEXT), C.gold, 1, 3)
+	local clockWords = Core.text(clock, "Time", { font = F.semibold, size = layout.text.chipSub, colour = C.text, z = 3 })
+	clockWords.label.AutomaticSize = Enum.AutomaticSize.X
+	clockWords.label.Size = UDim2.fromOffset(0, chipSpot.h)
+	clockWords.label.LayoutOrder = 2
+	local shownClock: ClockWords.Words? = nil
+
+	local function updateClock()
+		local words = ClockWords.at(DayClock.hour(), phone)
+		local was = shownClock
+		if was and was.text == words.text and was.tone == words.tone then
+			return
+		end
+		shownClock = words
+		clockWords.set(words.text)
+		Core.setIcon(clockIcon, words.icon)
+		local tone = CLOCK_TONES[words.tone]
+		clockWords.label.TextColor3 = tone.text
+		clockIcon.ImageColor3 = tone.icon
+	end
+
+	-- The zone's own words; with none the chip is the clock alone.
+	local function showZoneParts(on: boolean)
+		dot.Visible = on
+		chipName.label.Visible = on
+		chipRule.label.Visible = on and not phone
+		clockRule.Visible = on
+	end
+	showZoneParts(false)
 
 	local function flashChip()
 		local flash = Core.fill(chip, "Flash", 4, -1)
@@ -353,6 +424,71 @@ function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 	end
 	group.Destroying:Connect(stopBanner)
 
+	-- The live event ------------------------------------------------------------------
+	local ev = layout.event
+	local eventChip = Kit.flow(group, "Event", {
+		height = ev.h,
+		radius = EVENT_RADIUS,
+		padLeft = ev.padLeft,
+		padRight = ev.padRight,
+		gap = ev.gap,
+		button = true,
+	}, 2)
+	eventChip.root.AnchorPoint = Vector2.new(0.5, 0)
+	eventChip.root.Position = UDim2.fromOffset(chipSpot.x, ev.y)
+	eventChip.root.Visible = false
+	local eventButton = eventChip.plate.root :: TextButton
+	Core.pressable(eventButton, 1, 0.98, function(over: boolean)
+		eventChip.plate.setLook(if over then "hover" else "idle")
+	end)
+	eventButton.Activated:Connect(function()
+		actions.request("EventBanner.Waypoint")
+	end)
+	local eventIcon = Kit.rowIcon(eventChip.row, EVENT_ICON, ev.icon, C.gold, 1, 3)
+	local function eventWord(name: string, options: Core.TextOptions, order: number): Core.Text
+		local t = Core.text(eventChip.row, name, options)
+		t.label.AutomaticSize = Enum.AutomaticSize.X
+		t.label.Size = UDim2.fromOffset(0, ev.h)
+		t.label.LayoutOrder = order
+		return t
+	end
+	local texts = layout.text
+	local eventName = eventWord("Name", { font = F.display, size = texts.eventName, colour = C.silverHi, tracking = EVENT_TRACKING, caps = true, z = 3 }, 2)
+	local eventWhere = eventWord("Where", { font = F.body, size = texts.eventWhere, colour = C.toneLight, z = 3 }, 3)
+	Kit.rowRule(eventChip.row, EVENT_RULE_HEIGHT, 4, 3)
+	local eventTime = eventWord("Time", { font = F.bold, size = texts.eventTime, colour = C.white, z = 3 }, 5)
+	type LiveEvent = { where: string, x: number?, z: number?, endsAt: number?, words: string? }
+	local live: LiveEvent? = nil
+	local shownWhere: string?, shownTime: string? = nil, nil -- nil: draw anew
+
+	local function updateEvent(character: Model?)
+		local e = live
+		if e == nil then
+			return
+		end
+		local where = e.where
+		local body = character and character.PrimaryPart
+		if e.x and e.z and body then
+			local far = Kit.metres(math.sqrt((e.x - body.Position.X) ^ 2 + (e.z - body.Position.Z) ^ 2))
+			where = if where ~= "" then `{where} · {far}` else far
+		end
+		if where ~= shownWhere then
+			shownWhere = where
+			eventWhere.set(where)
+			eventWhere.label.Visible = where ~= ""
+		end
+		local endsAt = e.endsAt
+		local time = if endsAt then ClockWords.countdown(endsAt - os.clock()) else e.words or ""
+		if time ~= shownTime then
+			shownTime = time
+			eventTime.set(time)
+		end
+		if endsAt and os.clock() >= endsAt then
+			live = nil
+			eventChip.root.Visible = false
+		end
+	end
+
 	-- State -----------------------------------------------------------------------------
 	local objective: { name: string, x: number, z: number }? = nil
 	local shownDistance: string? = nil
@@ -376,6 +512,8 @@ function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 
 	return {
 		update = function(character: Model?)
+			updateClock()
+			updateEvent(character)
 			local shown = not (phone and Moments.bossBarShowing())
 			if root.Visible ~= shown then
 				root.Visible = shown
@@ -430,9 +568,11 @@ function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 			if zone == nil or type(data) ~= "table" then
 				zoneNow = nil
 				stopBanner()
-				chip.Visible = false
+				showZoneParts(false)
+				chip.Visible = true
 				return
 			end
+			showZoneParts(true)
 			local colour = if zone.danger then C.warn else C.sea
 			dot.BackgroundColor3 = colour
 			dotGlow.Color = colour
@@ -458,6 +598,26 @@ function Compass.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 			elseif playing == nil then
 				chip.Visible = true
 			end
+		end,
+		setEvent = function(data: any?)
+			if type(data) ~= "table" or data.event == nil then
+				live = nil
+				eventChip.root.Visible = false
+				return
+			end
+			local seconds = Kit.num(data.timeLeft)
+			live = {
+				where = if data.where ~= nil then tostring(data.where) else "",
+				x = Kit.num(data.x),
+				z = Kit.num(data.z),
+				endsAt = if seconds then os.clock() + seconds else nil,
+				words = if seconds == nil and data.timeLeft ~= nil then tostring(data.timeLeft) else nil,
+			}
+			Core.setIcon(eventIcon, Kit.icon(if type(data.icon) == "string" then data.icon else nil) or EVENT_ICON)
+			eventName.set(tostring(data.event))
+			shownWhere, shownTime = nil, nil
+			eventChip.root.Visible = true
+			updateEvent(nil)
 		end,
 	}
 end
