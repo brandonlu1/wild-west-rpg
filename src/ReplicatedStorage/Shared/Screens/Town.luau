@@ -354,17 +354,22 @@ return {
 	Make.screen({
 		id = "Train",
 		title = "Train tickets",
-		doc = "p8: tickets and fast travel on the timetable; p3: ride along, or pay to skip the trip; the Boot Hill spur runs at midnight only (update 1)",
+		doc = "p8: tickets and fast travel on the timetable; p3: ride along, or pay to skip the trip. Drawn as a talk with the station's clerk (DialogueController.Tickets); the server's World/Railway sells the tickets and runs the trip (the TrainTrip hud bit). The Boot Hill spur at midnight waits for update 1",
 		blocks = {
 			stat("station", "Station"),
-			list("departures", "Departures", { "to", "leaves", "rideSeconds", "ticket", "skip" }, {
-				act("Train.Ticket", "Ticket", { route = S }),
+			stat("dollars", "Your Dollars"),
+			list("departures", "Departures", { "to", "toName", "leavesAt", "rideSeconds", "ticket", "skip" }, {
+				act("Train.Ticket", "Ride", { route = S }),
 				act("Train.Skip", "Skip trip", { route = S }),
 			}),
 		},
+		closeIntent = "Train.Leave",
 		sample = {
 			station = "Dustwater",
-			departures = { { route = "DustwaterMeridian", to = "Meridian City", leaves = "12:30", rideSeconds = 40, ticket = 15, skip = 40 } },
+			dollars = 1250,
+			departures = {
+				{ route = "DustwaterRelay", to = "Relay", toName = "Relay Halt", leavesAt = 0, rideSeconds = 34, ticket = 5, skip = 15 },
+			},
 		},
 	}),
 	Make.screen({

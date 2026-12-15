@@ -221,6 +221,20 @@ return {
 		sample = { inTown = true, calm = 5 },
 	}),
 	Make.hud({
+		id = "TrainTrip",
+		title = "Train trip",
+		place = "top",
+		doc = "p3: riding the train after a ticket (World/Railway): the conductor's cut scene while it waits, the ride's strip and SKIP THE REST, or the fade of a skipped trip; times on the server's clock. Drawn by the TrainRide controller; closed on arrival",
+		blocks = {
+			stat("route", "Route"),
+			stat("leavesAt", "Leaves (server time)"),
+			stat("arrivesAt", "Arrives (server time)"),
+			stat("skipped", "Skipped"),
+		},
+		actions = { act("Train.SkipRest", "Skip the rest") },
+		sample = { route = "DustwaterRelay", leavesAt = 0, arrivesAt = 34, skipped = false },
+	}),
+	Make.hud({
 		id = "TalkMarks",
 		title = "Talk markers",
 		place = "top",

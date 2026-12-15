@@ -14,6 +14,8 @@
 	           vendor: the Tables.Vendors counter they keep (their Shop prompt).
 	  OUTSIDE  at = a point in town (world x, z; the ground's height is
 	           found), facing `face` (a point to look at, its y ignored).
+	           tickets: the Tables.Railway station whose tickets they sell
+	           (their Tickets prompt).
 	           The buildings stand between x -150 and 230: north side fronts
 	           at z 38, south side fronts at z 98 (TownGrid.PLACE).
 	  GALLERY  every townsperson in the roster's order, in rows facing the
@@ -24,12 +26,18 @@
 ]]
 
 export type Inside = { npc: string, building: string, floor: string, col: number, row: number, vendor: string? }
-export type Outside = { npc: string, at: Vector3, face: Vector3 }
+export type Outside = { npc: string, at: Vector3, face: Vector3, tickets: string? }
 
 local MAIN_STREET_Z = 68 -- the middle of Main Street, which runs along x between z 38 and 98 (TownGrid)
 
 local function street(npc: string, x: number, z: number, faceX: number, faceZ: number): Outside
 	return { npc = npc, at = Vector3.new(x, 0, z), face = Vector3.new(faceX, 0, faceZ) }
+end
+
+local function ticketClerk(npc: string, station: string, x: number, z: number, faceX: number, faceZ: number): Outside
+	local spot = street(npc, x, z, faceX, faceZ)
+	spot.tickets = station
+	return spot
 end
 
 local TownsfolkSpots = {
@@ -54,7 +62,10 @@ local TownsfolkSpots = {
 	OUTSIDE = {
 		-- Station Square: the first faces a new player sees
 		street("newsboy", -6, 30, 0, 0),
-		street("conductor", 12, 8, 0, 0),
+		-- the railway's ticket clerks (Tables.Railway): behind the depot's ticket
+		-- window (the wall at x 267.9, the hall to its east), and on the halt's platform
+		ticketClerk("conductor", "Dustwater", 265.4, -122.5, 272, -122.5),
+		ticketClerk("rail_worker", "Relay", 912, -133, 912, -120),
 		-- outside their own doors
 		street("deputy", 157, 44, 157, MAIN_STREET_Z),
 		street("cowgirl", -75, 46, -75, MAIN_STREET_Z),

@@ -18,9 +18,12 @@
 	A talk also ends on a step out of reach, a hit, a new character or leaving.
 
 	A shopkeeper's talk is their counter: a townsperson whose model names a
-	vendor (TownNpc.VENDOR, from Tables.TownsfolkSpots) gets a Shop prompt
-	instead, which opens the counter's screen through Vendors.open, held and
-	ended as a talk is (Shop.Leave is its leave).
+	counter (from Tables.TownsfolkSpots) gets that counter's prompt instead,
+	which opens its screen through its service, held and ended as a talk is:
+	  TownNpc.VENDOR    a Shop prompt: Vendors.open (Shop.Leave is its leave)
+	  TownNpc.TICKETS   a Tickets prompt: Railway.open (Train.Leave)
+	A counter service has open(player, id, keeper) -> ok, error? and
+	leave(player, tellClient).
 
 	The marker over a townsperson (! to offer, ? to hand in) is per player:
 	the TalkMarks hud bit, sent after their quests change, only if it did.
@@ -36,6 +39,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Movement = require(ReplicatedStorage.Shared.Movement)
 local PromptKeys = require(ReplicatedStorage.Shared.Tables.PromptKeys)
+local Railway = require(ReplicatedStorage.Shared.Railway)
 local Rules = require(ReplicatedStorage.Shared.Dialogue)
 local Talks = require(ReplicatedStorage.Shared.Tables.Dialogues)
 local TownNpc = require(ReplicatedStorage.Shared.Avatar.TownNpc)
@@ -43,7 +47,7 @@ local Vendor = require(ReplicatedStorage.Shared.Economy.Vendor)
 
 local Dialogue = {}
 
-Dialogue.Needs = { "UiBridge", "Quests", "Vendors" }
+Dialogue.Needs = { "UiBridge", "Quests", "Vendors", "Railway" }
 
 local SCREEN = "Dialogue"
 local MARKS = "TalkMarks"
@@ -57,14 +61,42 @@ local TAKE_ERRORS: { [string]: string } = {
 	ready = "You're already on that one.",
 	["not loaded"] = "Still loading your save.",
 }
--- Vendors.open's refusals, in words.
+-- A counter service's refusals, in words.
 local COUNTER_ERRORS: { [string]: string } = {
 	closed = "The counters are shut for now.",
 	["not loaded"] = "Still loading your save.",
+	riding = "You're already on the train.",
 }
 
--- One of talk (the lines of Tables.Dialogues) and vendor (a counter's id) is set.
-type Npc = { model: Model, key: string, talk: Rules.Talk?, vendor: string?, root: BasePart, prompt: ProximityPrompt }
+type Keeper = { speaker: string, role: string }
+-- A kind of counter a townsperson can keep: the model attribute naming it and the service that opens it.
+type CounterKind = { attribute: string, service: string, prompt: string, doing: string, keeper: (id: string) -> Keeper? }
+local COUNTERS: { CounterKind } = {
+	{
+		attribute = TownNpc.VENDOR,
+		service = "Vendors",
+		prompt = "Shop",
+		doing = "shop",
+		keeper = function(id)
+			local vendor = Vendor.get(id)
+			return vendor and vendor.keeper
+		end,
+	},
+	{
+		attribute = TownNpc.TICKETS,
+		service = "Railway",
+		prompt = "Tickets",
+		doing = "buy a ticket",
+		keeper = function(id)
+			local station = Railway.station(id)
+			return station and station.clerk
+		end,
+	},
+}
+type Counter = { kind: CounterKind, id: string }
+
+-- One of talk (the lines of Tables.Dialogues) and counter is set.
+type Npc = { model: Model, key: string, talk: Rules.Talk?, counter: Counter?, root: BasePart, prompt: ProximityPrompt }
 type Session = { npc: Npc, character: Model, health: number, hurt: RBXScriptConnection? }
 
 local services
@@ -96,8 +128,9 @@ local function endTalk(player: Player, tellClient: boolean)
 		session.hurt:Disconnect()
 	end
 	Movement.Talk.set(session.character, false)
-	if session.npc.vendor then
-		services.Vendors.leave(player, tellClient)
+	local counter = session.npc.counter
+	if counter then
+		services[counter.kind.service].leave(player, tellClient)
 	elseif tellClient then
 		services.UiBridge.close(player, SCREEN)
 	end
@@ -138,13 +171,14 @@ local function open(player: Player, npc: Npc)
 	end
 	local seat = humanoid.SeatPart
 	if seat then
-		local doing = if npc.vendor then "shop" else "talk"
+		local doing = if npc.counter then npc.counter.kind.doing else "talk"
 		local words = if Movement.Ride.find(seat) then `Climb off your horse to {doing}.` else `Stand up to {doing}.`
 		services.UiBridge.toast(player, words, "bad")
 		return
 	end
-	if npc.vendor then
-		local ok, err = services.Vendors.open(player, npc.vendor, { at = npc.root.CFrame, model = npc.model })
+	local counter = npc.counter
+	if counter then
+		local ok, err = services[counter.kind.service].open(player, counter.id, { at = npc.root.CFrame, model = npc.model })
 		if not ok then
 			local words = COUNTER_ERRORS[err or ""]
 			if words then
@@ -266,15 +300,20 @@ local function addNpc(instance: Instance)
 		return
 	end
 	local key = instance:GetAttribute("Npc")
-	local vendorId = instance:GetAttribute(TownNpc.VENDOR)
-	local keeper = nil
-	if vendorId ~= nil then
-		local vendor = if typeof(vendorId) == "string" then Vendor.get(vendorId) else nil
-		keeper = vendor and vendor.keeper
+	local counter: Counter? = nil
+	local keeper: Keeper? = nil
+	for _, kind in COUNTERS do
+		local id = instance:GetAttribute(kind.attribute)
+		if id == nil then
+			continue
+		end
+		keeper = if typeof(id) == "string" then kind.keeper(id) else nil
 		if keeper == nil then
-			warn(`[Dialogue] {instance:GetFullName()} keeps '{tostring(vendorId)}', which isn't a counter with a keeper (Tables.Vendors)`)
+			warn(`[Dialogue] {instance:GetFullName()} keeps {kind.attribute} '{tostring(id)}', which has no keeper`)
 			return
 		end
+		counter = { kind = kind, id = id :: string }
+		break
 	end
 	local talk = if keeper == nil and typeof(key) == "string" then Rules.get(key) else nil
 	local root = instance.PrimaryPart
@@ -285,7 +324,7 @@ local function addNpc(instance: Instance)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = Rules.PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = if keeper then "Shop" else "Talk"
+	prompt.ActionText = if counter then counter.kind.prompt else "Talk"
 	prompt.ObjectText = if keeper then keeper.speaker else (talk :: Rules.Talk).speaker
 	PromptKeys.apply(prompt)
 	prompt.HoldDuration = 0
@@ -296,7 +335,7 @@ local function addNpc(instance: Instance)
 		model = instance,
 		key = key :: string,
 		talk = talk,
-		vendor = if keeper then vendorId :: string else nil,
+		counter = counter,
 		root = root,
 		prompt = prompt,
 	}
@@ -327,7 +366,7 @@ function Dialogue.start()
 	UiBridge.on("Dialogue.Accept", inTalk(accept))
 	UiBridge.on("Dialogue.Reject", inTalk(reject))
 	UiBridge.on("Dialogue.HandIn", inTalk(handIn))
-	for _, leave in { "Dialogue.Leave", "Shop.Leave" } do
+	for _, leave in { "Dialogue.Leave", "Shop.Leave", "Train.Leave" } do
 		UiBridge.on(leave, function(player)
 			endTalk(player, false)
 			return true

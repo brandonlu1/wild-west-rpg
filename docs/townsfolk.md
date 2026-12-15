@@ -19,4 +19,6 @@ where the talk camera finds their feet, and `NpcBody.HEAD_TOP` (the head's
 top over the root) where the marker floats.
 A spot's `vendor` makes its townsperson keep that counter (a Shop prompt that
 opens the counter talk: [money-and-vendors](money-and-vendors.md)).
+An outdoor spot's `tickets` (made with `ticketClerk`) makes its townsperson a
+station's ticket clerk (a Tickets prompt: [railway](railway.md)).
 Test: `NpcLod_Test`.

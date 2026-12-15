@@ -63,7 +63,8 @@ local function breathe(model: Model)
 	track:Play(0.1, 1, 0.85 + 0.3 * math.random()) -- not all breathing in step
 end
 
-local function place(key: string, feet: CFrame, where: string, vendor: string?)
+-- `counter`: the attributes naming the counter they keep (TownNpc.VENDOR or TICKETS), if any.
+local function place(key: string, feet: CFrame, where: string, counter: { [string]: string }?)
 	if TownsfolkLooks.looks[key] == nil then
 		warn(`[Townsfolk] no townsperson {key} ({where})`)
 		return
@@ -75,8 +76,8 @@ local function place(key: string, feet: CFrame, where: string, vendor: string?)
 	end
 	model:SetAttribute("Npc", key)
 	model:SetAttribute("Where", where)
-	if vendor then
-		model:SetAttribute(TownNpc.VENDOR, vendor)
+	for name, value in counter or {} do
+		model:SetAttribute(name, value)
 	end
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	CollectionService:AddTag(model, TAG)
@@ -102,7 +103,8 @@ local function inShops()
 			continue
 		end
 		local front = TownGrid.tileCentre(spot.building, spot.floor, spot.col, 0)
-		place(spot.npc, facing(at, if spot.row > 0 then front else at), "shop", spot.vendor)
+		local counter = if spot.vendor then { [TownNpc.VENDOR] = spot.vendor } else nil
+		place(spot.npc, facing(at, if spot.row > 0 then front else at), "shop", counter)
 	end
 end
 
@@ -110,7 +112,8 @@ local function onStreet()
 	for _, spot in TownsfolkSpots.OUTSIDE do
 		local point = Vector3.new(spot.at.X, GROUND_FROM, spot.at.Z)
 		local at = Vector3.new(spot.at.X, ground:y(point, GROUND_REACH), spot.at.Z)
-		place(spot.npc, facing(at, spot.face), "street")
+		local counter = if spot.tickets then { [TownNpc.TICKETS] = spot.tickets } else nil
+		place(spot.npc, facing(at, spot.face), "street", counter)
 	end
 end
 

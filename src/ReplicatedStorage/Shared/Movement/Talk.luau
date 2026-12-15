@@ -16,13 +16,23 @@ local Flags = require(script.Parent.Flags)
 local Talk = {}
 
 local ATTRIBUTE = "Talking"
+local RIDING = "Riding"
 
+-- Talking or riding: the legs stay still.
 function Talk.isOn(character: Model): boolean
-	return character:GetAttribute(ATTRIBUTE) == true
+	return character:GetAttribute(ATTRIBUTE) == true or character:GetAttribute(RIDING) == true
 end
 
 function Talk.set(character: Model, on: boolean)
 	Flags.set(character, ATTRIBUTE, on)
+end
+
+function Talk.isRiding(character: Model): boolean
+	return character:GetAttribute(RIDING) == true
+end
+
+function Talk.setRiding(character: Model, on: boolean)
+	Flags.set(character, RIDING, on)
 end
 
 return Talk

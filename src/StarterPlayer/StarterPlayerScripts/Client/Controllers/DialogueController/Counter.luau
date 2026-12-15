@@ -370,6 +370,11 @@ local function sized(parent: Instance, name: string, options: Core.TextOptions, 
 	return t
 end
 
+-- Where a counter's line sits in the bubble on this layout (the ticket window's too).
+function Counter.sayPlaceFor(layout: Layout.Layout): Bubble.SayPlace
+	return if layout.name == "phone" then LOOKS.phone.say else LOOKS.pc.say
+end
+
 function Counter.new(groups: Screen.Groups, layout: Layout.Layout, hooks: Hooks): Counter
 	local phone = layout.name == "phone"
 	local look = if phone then LOOKS.phone else LOOKS.pc

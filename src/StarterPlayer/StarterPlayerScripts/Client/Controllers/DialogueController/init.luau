@@ -25,6 +25,10 @@
 	name plate, with the counter's list, picked item and button (Counter) in
 	place of the lines. The arrows move down the list, 1, 2 and 3 pick BUY,
 	SELL or MAKE, the advance key presses the button once the keeper's line is out.
+	A station's ticket window is one more counter (the Train screen, opened by
+	its clerk's Tickets prompt through the server's Railway): its departures
+	list, route and RIDE / SKIP TRIP (Tickets). Once a ticket is bought the
+	talk ends and the TrainRide controller takes over.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -33,6 +37,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
 
+local Railway = require(ReplicatedStorage.Shared.Railway)
 local Rules = require(ReplicatedStorage.Shared.Dialogue)
 local VendorTable = require(ReplicatedStorage.Shared.Tables.Vendors)
 local Typing = require(ReplicatedStorage.Shared.Dialogue.Typing)
@@ -50,9 +55,11 @@ local PlayerHiding = require(script.PlayerHiding)
 local Prompt = require(script.Prompt)
 local Screen = require(script.Screen)
 local Shot = require(script.Shot)
+local Tickets = require(script.Tickets)
 
 local SCREEN = "Dialogue"
 local SHOP = "Shop" -- a counter, talked to (Counter)
+local TRAIN = "Train" -- a station's ticket window, talked to (Tickets)
 local MARKS = "TalkMarks"
 local HOLDER = "Talk" -- PromptGate's owner and Hud.hide's reason
 local TIMES = Layout.TIMES
@@ -66,7 +73,7 @@ type Phase = "enter" | "talk" | "leaving"
 
 type Session = {
 	serial: any,
-	screen: string, -- SCREEN, or SHOP for a counter
+	screen: string, -- SCREEN, or a counter's screen (SHOP, TRAIN)
 	data: any,
 	talk: Rules.Talk?, -- nil at a counter
 	sample: boolean,
@@ -101,7 +108,32 @@ local banner: Card.Banner
 local prompt: Prompt.Prompt
 local input: Input.Input
 local counter: Counter.Counter
+local tickets: Counter.Counter
 local current: Session? = nil
+
+-- A counter screen's keeper (from its data) and the field that says which counter it is.
+type CounterKind = { field: string, keeper: (data: any) -> { speaker: string, role: string }? }
+local COUNTER_KINDS: { [string]: CounterKind } = {
+	[SHOP] = {
+		field = "shop",
+		keeper = function(data)
+			local vendor = if type(data.shop) == "string" then VendorTable[data.shop] else nil
+			return vendor and vendor.keeper
+		end,
+	},
+	[TRAIN] = {
+		field = "station",
+		keeper = function(data)
+			local station = if type(data.station) == "string" then Railway.station(data.station) else nil
+			return station and station.clerk
+		end,
+	},
+}
+
+-- The counter a session's screen draws, or nil for a talk.
+local function counterOf(s: Session): Counter.Counter?
+	return if s.screen == SHOP then counter elseif s.screen == TRAIN then tickets else nil
+end
 
 local function live(s: Session): boolean
 	return current == s and s.phase ~= "leaving"
@@ -143,8 +175,9 @@ local function cleanup(s: Session)
 	end
 	current = nil
 	input.setEnabled(false)
-	if s.screen == SHOP then
-		counter.close()
+	local c = counterOf(s)
+	if c then
+		c.close()
 		bubble.setSay(nil)
 	end
 	answers.clear()
@@ -285,7 +318,7 @@ local function typedOut(s: Session)
 	if s.line then
 		bubble.setShown(#s.line)
 	end
-	if s.screen == SHOP then
+	if counterOf(s) then
 		return -- the counter's button is up all along
 	end
 	local node = s.node :: Rules.Node
@@ -367,14 +400,15 @@ end
 -- Going on: the talk's keys (advance) and a click or NEXT (tap). Only the keys
 -- pick the highlighted answer or card button.
 local function goOn(s: Session, byKey: boolean)
-	if s.screen == SHOP then
+	local c = counterOf(s)
+	if c then
 		if not live(s) or s.phase ~= "talk" then
 			return
 		end
 		if s.line and not s.typed then
 			typedOut(s)
 		elseif byKey then
-			counter.press()
+			c.press()
 		end
 		return
 	end
@@ -406,9 +440,10 @@ local function goOn(s: Session, byKey: boolean)
 end
 
 local function moveFocus(s: Session, step: number)
-	if s.screen == SHOP then
+	local c = counterOf(s)
+	if c then
 		if live(s) and s.phase == "talk" then
-			counter.move(step)
+			c.move(step)
 		end
 		return
 	end
@@ -433,8 +468,9 @@ local function step(s: Session, dt: number)
 	if s.phase == "enter" and inNow >= 1 then
 		s.phase = "talk"
 		bubble.enter(now)
-		if s.screen == SHOP then
-			counter.open(s.data, now)
+		local c = counterOf(s)
+		if c then
+			c.open(s.data, now)
 		else
 			goTo(s, s.data.start)
 		end
@@ -458,8 +494,9 @@ local function step(s: Session, dt: number)
 		card.step(now, alpha)
 	end
 	banner.step(now, alpha)
-	if s.screen == SHOP then
-		counter.step(now, alpha)
+	local c = counterOf(s)
+	if c then
+		c.step(now, alpha)
 	end
 	screen.step(if shot then inNow else alpha, alpha)
 end
@@ -469,12 +506,12 @@ end
 local function begin(data: any, isSample: boolean, screenId: string)
 	local talk: Rules.Talk? = nil
 	local speaker, role
-	if screenId == SHOP then
-		local vendor = if type(data.shop) == "string" then VendorTable[data.shop] else nil
-		local keeper = vendor and vendor.keeper
+	local kind = COUNTER_KINDS[screenId]
+	if kind then
+		local keeper = kind.keeper(data)
 		if keeper == nil then
-			warn(`[DialogueController] counter '{tostring(data.shop)}' has no keeper (Tables.Vendors)`)
-			task.defer(controllers.ScreenController.dismiss, SHOP)
+			warn(`[DialogueController] {screenId} counter '{tostring(data[kind.field])}' has no keeper`)
+			task.defer(controllers.ScreenController.dismiss, screenId)
 			return
 		end
 		speaker, role = keeper.speaker, keeper.role
@@ -520,7 +557,8 @@ local function begin(data: any, isSample: boolean, screenId: string)
 	bubble.setSpeaker(speaker, role)
 	bubble.setLine("")
 	bubble.setNext("hidden", false)
-	bubble.setSay(if screenId == SHOP then counter.sayPlace else nil)
+	local opening = if screenId == SHOP then counter elseif screenId == TRAIN then tickets else nil
+	bubble.setSay(if opening then opening.sayPlace else nil)
 	bubble.enter(nil)
 	-- A sample (the dev list) has no townsperson to look at: the camera stays.
 	if not isSample and typeof(data.at) == "CFrame" then
@@ -539,10 +577,12 @@ local function show(screenId: string, data: any, isSample: boolean)
 	end
 	local s = current
 	if s and live(s) and s.screen == screenId and s.sample == isSample then
-		if screenId == SHOP and s.data.shop == data.shop then
+		local kind = COUNTER_KINDS[screenId]
+		local c = counterOf(s)
+		if kind and c and s.data[kind.field] == data[kind.field] then
 			s.data = data -- fresh data after a trade
 			if s.phase == "talk" then
-				counter.update(data)
+				c.update(data)
 			end
 			return
 		elseif screenId == SCREEN and s.serial == data.talk then
@@ -567,7 +607,7 @@ end
 local function counterHooks(): Counter.Hooks
 	local function say(line: string)
 		local s = current
-		if s and live(s) and s.screen == SHOP then
+		if s and live(s) and counterOf(s) then
 			s.line = Typing.schedule(line)
 			s.typedAt = os.clock()
 			s.typed = false
@@ -610,6 +650,21 @@ local function counterHooks(): Counter.Hooks
 				return nil, nil
 			end
 			return #snapshot.bag, snapshot.capacity
+		end,
+	}
+end
+
+-- The ticket window's hooks: its clerk's line, the server, and the talk ending once a ticket is bought.
+local function ticketHooks(): Tickets.Hooks
+	local hooks = counterHooks()
+	return {
+		say = hooks.say,
+		request = hooks.request,
+		boarded = function()
+			local s = current
+			if s and s.screen == TRAIN then
+				finish(s) -- the ride (TrainRide) takes the screen from here
+			end
 		end,
 	}
 end
@@ -664,22 +719,25 @@ function DialogueController.init(registry)
 	end)
 	banner = Card.banner(screen.groups.top, layout)
 	counter = Counter.new(screen.groups, layout, counterHooks())
+	tickets = Tickets.new(screen.groups, layout, ticketHooks())
 	prompt = Prompt.new(playerGui)
 	input = Input.new({
 		advance = withTalk(function(s)
 			goOn(s, true)
 		end),
 		leave = withTalk(function(s)
-			if s.screen == SHOP and counter.back() then
+			local c = counterOf(s)
+			if c and c.back() then
 				return -- B closes the YOU BOUGHT card first
 			end
 			finish(s)
 		end),
 		pick = function(index: number)
 			local s = current
-			if s and s.screen == SHOP then
+			local c = if s then counterOf(s) else nil
+			if s and c then
 				if live(s) and s.phase == "talk" and index <= 3 then
-					counter.tab(index)
+					c.tab(index)
 				end
 				return
 			end
@@ -701,7 +759,7 @@ function DialogueController.init(registry)
 	})
 	setKeys(Keys.mode())
 
-	for _, screenId in { SCREEN, SHOP } do
+	for _, screenId in { SCREEN, SHOP, TRAIN } do
 		registry.ScreenController.claimScreen(screenId, {
 			show = function(data: any, isSample: boolean)
 				show(screenId, data, isSample)
@@ -735,8 +793,9 @@ function DialogueController.start()
 	Keys.onMode(setKeys)
 	controllers.InventoryController.onChanged(function()
 		local s = current
-		if s and s.screen == SHOP then
-			counter.refreshBag()
+		local c = if s then counterOf(s) else nil
+		if c then
+			c.refreshBag()
 		end
 	end)
 	-- Roblox's menu (Escape) ends a talk, as it closes every world screen.

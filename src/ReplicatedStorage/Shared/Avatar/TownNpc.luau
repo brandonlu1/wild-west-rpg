@@ -10,6 +10,7 @@ local TownNpc = {}
 
 TownNpc.TAG = "Townsfolk" -- CollectionService tag on every town NPC model
 TownNpc.VENDOR = "Vendor" -- attribute: the Tables.Vendors counter this townsperson keeps
+TownNpc.TICKETS = "Tickets" -- attribute: the Tables.Railway station whose tickets this townsperson sells
 TownNpc.PIECE = "NpcPiece" -- attribute on each worn 3D piece (hats, hair, gear)
 
 function TownNpc.isPiece(instance: Instance): boolean

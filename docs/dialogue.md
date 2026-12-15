@@ -187,6 +187,15 @@ bubble.
   advance key finishes the line and then presses the button, gamepad B
   closes the card first and then leaves.
 
+## Ticket windows
+
+The same counter talk opens on a ticket clerk (counter kind TICKETS, the
+Train screen, `Tickets`): a DEPARTURES tab and purse chip, one row a
+departure (where to, `Leaves in m:ss`, the ticket fare), and for the pick
+the route drawn as a line, the leaving and ride times and two buttons:
+RIDE (gold) and SKIP TRIP. Short of money they read `$X SHORT`. Paying
+ends the talk and the trip begins (see [Railway](railway.md)).
+
 ## Adding a talk
 
 1. Give the townsperson a looks key in `Tables/Townsfolk` and a spot.
