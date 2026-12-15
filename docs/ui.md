@@ -99,11 +99,12 @@ corner and scaled to the screen.
 
 The `Hud` controller, as on the HUD canvas and the "HUD, the remaining
 pieces" canvas (https://claude.ai/artifact/1fpLzKq5qv9APKfwBYfNvh, user's
-yes 2026-12-14; the horse's pieces wait). One change from the canvases: the
-user moved PC's minimap to the top right with only the tracked quest under
-it (2026-12-14), so PC has no money plate or menu buttons. Keys open the
-tabs, money gains join the pick-ups, and tucked invites wait in a bag left
-of the minimap.
+yes 2026-12-14; the horse's pieces wait). Two changes from the canvases,
+both the user's (2026-12-14): PC's minimap moved to the top right with only
+the tracked quest under it, so PC has no money plate or menu buttons (keys
+open the tabs, money gains join the pick-ups, and tucked invites wait in a
+bag left of the minimap); and the minimap is round (its map sits in a
+CanvasGroup, as only that clips to a UICorner's circle).
 
 | Where | What | Module |
 | --- | --- | --- |
@@ -111,7 +112,7 @@ of the minimap.
 | bottom middle | the hotbar: items, a starred divider, moves; a slot can wear a cover (the Brand at high noon) | `Hotbar` |
 | bottom right | the magazine of the gun in hand; a click reloads | `Ammo` (the pad's Load button on phones) |
 | top middle | the compass with the quest pin, the zone chip with the clock at its end, the zone banner, a live event's chip under them (a tap asks for a waypoint) | `Compass` |
-| top right | PC: the minimap (the Map's picture round you, marks, mates; a click opens the Map) over the tracked quest. Phones: money, the menu buttons and the tracked quest. A run's objective takes the quest's place (title, time left over a gold line, its steps) | `Minimap`, `Corner`, `Objective` |
+| top right | PC: the round minimap (the Map's picture centred on you, marks, mates, the quest's mark held at the rim; a click opens the Map) over the tracked quest. Phones: money, the menu buttons and the tracked quest. A run's objective takes the quest's place (title, time left over a gold line, its steps) | `Minimap`, `Corner`, `Objective` |
 | top left | the posse (rows on PC, round heads on phones) | `Posse` |
 | phones | round touch buttons by the jump button, shown whatever the input; in town, 5 s out of a fight, the fight buttons step aside and TALK takes Fire's place while a prompt shows | `Pad`, `TownPad` |
 | middle | the tool wheel (hold the Tool input) and the spyglass's view: the world dark round the glass, its rim, what it rests on, Mark and Put away (MARK and CLOSE on phones); only the vitals stay up | `ToolWheel`, `Spyglass` (driven by ToolController) |

@@ -295,7 +295,7 @@ local PC: Layout = {
 	banner = { x = 960, y = 292, size = 50 },
 	pad = {},
 	event = { y = 114, h = 40, icon = 18, gap = 10, padLeft = 12, padRight = 16 },
-	minimap = box(1660, 28, 228, 228),
+	minimap = box(1660, 28, 228, 228), -- square, as the minimap is round
 	posse = { x = 32, y = 340, size = 52, gap = 8, w = 228, rows = true },
 	objective = { pad = 16, head = 15, line = 42, first = 54, step = 30, rows = 2, bar = 3 },
 	wheel = { x = 960, y = 520, radius = 210, tile = 76, hub = 158, icon = 36, hubIcon = 34 },
@@ -404,7 +404,7 @@ local PC: Layout = {
 			timerBottom = 8,
 			slide = 30,
 		},
-		tucked = { size = 22, font = 12, bag = box(1592, 28, 56, 56) }, -- the bag left of the minimap
+		tucked = { size = 22, font = 12, bag = box(1612, 28, 56, 56) }, -- the bag left of the minimap, 12 px off its circle
 		event = {
 			box = box(620, 112, 680, 88),
 			tile = 64,

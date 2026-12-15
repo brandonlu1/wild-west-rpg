@@ -1,15 +1,17 @@
 --!strict
 --[[
 	Minimap: the top right on PC, the tracked quest under it (the "HUD, the
-	remaining pieces" canvas drew it top left; Ui.HudLayout says why it
-	moved): the Map page's picture (Ui.MapArt) round the player, north up,
-	with the player's arrow turned to where they face, the marks the server
-	sends and the posse's mates as dots. A click opens the Map. Phones have
-	none (the compass's tap opens the Map there).
+	remaining pieces" canvas drew it square and top left; Ui.HudLayout says
+	why it moved, and the user made it round, 2026-12-14: "LETS MAKE THE
+	MINIMAP CIRCULAR"): a round window on the Map page's picture
+	(Ui.MapArt) centred on the player, north up, with the player's arrow
+	turned to where they face, the marks the server sends and the posse's
+	mates as dots. A click opens the Map. Phones have none (the compass's
+	tap opens the Map there).
 
 	Data, from the server's hud bit (ScreenController.claimHud):
 	  "Minimap"   { markers = { { name, kind, x, z } } }   kind "quest" (gold,
-	              with its distance, held at the edge when off the map),
+	              with its distance, held at the rim when off the map),
 	              "town" or "event" (shown while on the map)
 	Mates come from the posse (setMates): a dot each, red while down.
 
@@ -32,7 +34,6 @@ local Minimap = {}
 local C = Core.C
 local F = Core.F
 
-local RADIUS = 20
 local EDGE = 5
 local INSET = 6 -- px between the plate's edge and the map
 local VIEW_STUDS = 720 -- world studs across the map's window
@@ -43,7 +44,7 @@ local ME_ICON = 20
 local MATE_DOT = 12
 local MATE_RING = 2
 local MATE_RING_ALPHA = 0.75
-local EDGE_KEEP = 10 -- px a quest mark held at the edge keeps from it
+local EDGE_KEEP = 10 -- px a quest mark held at the rim keeps inside it
 local DISTANCE_GAP = 3
 local NORTH_TOP = 3
 local TILE_OVERLAP = 1 -- px, so no seam shows between tiles
@@ -62,16 +63,24 @@ export type Minimap = {
 	setMates: (mates: { Mate }) -> (),
 }
 
-type Mark = { x: number, z: number, icon: ImageLabel, kind: Kind, distance: Core.Text? }
+type Mark = { x: number, z: number, icon: ImageLabel, kind: Kind, distance: Core.Text?, distanceOnLeft: boolean }
+
+-- Puts a quest mark's distance beside it: on its right, or on its left.
+local function placeDistance(label: TextLabel, onLeft: boolean)
+	label.AnchorPoint = Vector2.new(if onLeft then 1 else 0, 0.5)
+	label.Position = UDim2.new(if onLeft then 0 else 1, if onLeft then -DISTANCE_GAP else DISTANCE_GAP, 0.5, 0)
+	label.TextXAlignment = if onLeft then Enum.TextXAlignment.Right else Enum.TextXAlignment.Left
+end
 
 function Minimap.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab: (tab: string) -> () }): Minimap?
 	local box = layout.minimap
 	if box == nil then
 		return nil
 	end
+	assert(box.w == box.h, "HudLayout: the minimap is round, so its box is square")
 	local group = HudLayout.group(gui, layout.anchors.minimap, layout)
 	group.Name = "Minimap"
-	local plate = Core.plate(group, "Plate", { radius = RADIUS, edge = EDGE, button = true, z = 2 })
+	local plate = Core.plate(group, "Plate", { radius = box.w / 2, edge = EDGE, round = true, button = true, z = 2 })
 	local root = plate.root :: TextButton
 	Core.place(root, box.x, box.y, box.w, box.h)
 	Core.pressable(root, 1.02, 0.98, function(over: boolean)
@@ -82,11 +91,17 @@ function Minimap.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 	end)
 	root.Visible = false
 
+	-- A CanvasGroup, as only it clips what it holds to its UICorner: the round window.
 	local side = box.w - 2 * INSET
-	local view = Core.frame(root, "View", 3)
+	local view = Instance.new("CanvasGroup")
+	view.Name = "View"
+	view.BackgroundTransparency = 1
+	view.BorderSizePixel = 0
+	view.ZIndex = 3
 	view.Position = UDim2.fromOffset(INSET, INSET)
 	view.Size = UDim2.fromOffset(side, side)
-	view.ClipsDescendants = true
+	Core.corner(view)
+	view.Parent = root
 
 	-- The whole territory at the minimap's scale, moved under the window each frame.
 	local mapPx = side * WorldMap.SIZE / VIEW_STUDS
@@ -146,8 +161,10 @@ function Minimap.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 		return side / 2 + (x - px) * k, side / 2 + (z - pz) * k
 	end
 
+	-- Whether a window spot lies at least `keep` px inside the rim.
 	local function inside(x: number, y: number, keep: number): boolean
-		return x >= keep and y >= keep and x <= side - keep and y <= side - keep
+		local dx, dy = x - side / 2, y - side / 2
+		return dx * dx + dy * dy <= (side / 2 - keep) ^ 2
 	end
 
 	return {
@@ -169,10 +186,9 @@ function Minimap.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 				local shown = spec.held or inside(x, y, 0)
 				mark.icon.Visible = shown
 				if shown and spec.held then
-					-- Off the map, the quest's mark waits at the edge on its way.
+					-- Off the map, the quest's mark waits at the rim on its way.
 					local dx, dy = x - side / 2, y - side / 2
-					local reach = side / 2 - EDGE_KEEP
-					local over = math.max(math.abs(dx), math.abs(dy)) / reach
+					local over = math.sqrt(dx * dx + dy * dy) / (side / 2 - EDGE_KEEP)
 					if over > 1 then
 						x, y = side / 2 + dx / over, side / 2 + dy / over
 					end
@@ -182,6 +198,12 @@ function Minimap.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 				if distance then
 					distance.set(Kit.metres(math.sqrt((mark.x - at.X) ^ 2 + (mark.z - at.Z) ^ 2)))
 					distance.label.Visible = shown
+					-- Right of the middle it reads on the mark's left, so the rim never cuts it.
+					local onLeft = x > side / 2
+					if onLeft ~= mark.distanceOnLeft then
+						mark.distanceOnLeft = onLeft
+						placeDistance(distance.label, onLeft)
+					end
 				end
 			end
 
@@ -230,12 +252,11 @@ function Minimap.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab
 						z = 6,
 					})
 					d.label.AutomaticSize = Enum.AutomaticSize.X
-					d.label.AnchorPoint = Vector2.new(0, 0.5)
-					d.label.Position = UDim2.new(1, DISTANCE_GAP, 0.5, 0)
 					d.label.Size = UDim2.fromOffset(0, layout.text.mapMark)
+					placeDistance(d.label, false)
 					distance = d
 				end
-				table.insert(marks, { x = x, z = z, icon = icon, kind = kind :: Kind, distance = distance })
+				table.insert(marks, { x = x, z = z, icon = icon, kind = kind :: Kind, distance = distance, distanceOnLeft = false })
 			end
 		end,
 		setMates = function(list: { Mate })

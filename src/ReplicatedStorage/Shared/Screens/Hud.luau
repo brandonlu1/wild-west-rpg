@@ -58,7 +58,7 @@ return {
 	Make.hud({
 		id = "Minimap",
 		place = "topRight",
-		doc = "p4 minimap, top right on PC with the tracked quest under it (phones keep the compass, a tap from the Map); x and z in world studs; kind quest (held at the edge with its distance), town or event",
+		doc = "p4 minimap, round, top right on PC with the tracked quest under it (phones keep the compass, a tap from the Map); x and z in world studs; kind quest (held at the rim with its distance), town or event",
 		blocks = { list("markers", "Nearby", { "name", "kind", "x", "z" }) },
 		sample = {
 			markers = {
