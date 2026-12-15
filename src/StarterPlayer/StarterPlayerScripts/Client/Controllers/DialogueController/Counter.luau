@@ -183,7 +183,7 @@ local DULL_A = 0.4
 local GREY = Color3.fromHex("a9adb4")
 local FAINT = Color3.fromHex("8b9097")
 local BAD = Color3.fromHex("ff8c7a")
-local GOOD = Color3.fromHex("8fe08a")
+local GOOD = C.good
 local ART_SHADOW = 0.45
 local TAB_GOLD = Core.stops({ { 0, "fff0c4" }, { 0.45, "f2d07c" }, { 1, "c99a45" } })
 local PICKED = Core.lookFrom("idle", { rim = C.goldRim, rimA = 1, glow = C.gold, glowA = 0.32 })

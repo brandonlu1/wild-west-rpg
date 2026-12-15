@@ -21,6 +21,7 @@
 
 local Bars = require(script.Bars)
 local Buttons = require(script.Buttons)
+local Close = require(script.Close)
 local Core = require(script.Core)
 local MenuButton = require(script.MenuButton)
 local Moments = require(script.Moments)
@@ -35,6 +36,7 @@ return {
 	Core = Core,
 	Bars = Bars,
 	Window = Window,
+	Close = Close,
 	Pane = Pane,
 	Tile = Tile,
 	Buttons = Buttons,

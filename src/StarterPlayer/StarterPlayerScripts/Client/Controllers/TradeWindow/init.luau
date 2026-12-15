@@ -8,7 +8,7 @@
 	  a bag tile       Trade.Add {serial}
 	  your offer tile  Trade.Remove {serial} (takes it back)
 	  the button       Trade.Confirm {rev}: the offers this window shows
-	  the X            ScreenController.dismiss: Trade.Cancel
+	  the X, gamepad B, the Roblox menu   ScreenController.dismiss: Trade.Cancel
 
 	Any change clears both confirms; both confirmed starts the 3-second lock,
 	which the button counts down. A refusal comes back in Rules' words as a
@@ -19,9 +19,11 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local HudLayout = require(UiFolder.HudLayout)
+local WorldModal = require(UiFolder.WorldModal)
 local Layouts = require(script.Layout)
 local View = require(script.View)
 
@@ -58,6 +60,10 @@ function TradeWindow.start()
 		end)
 	end
 
+	local function dismiss()
+		screens.dismiss(SCREEN)
+	end
+
 	local view = View.new(gui, hud, layout, {
 		offer = function(serial: string)
 			send("Trade.Add", { serial = serial })
@@ -71,10 +77,15 @@ function TradeWindow.start()
 				send("Trade.Confirm", { rev = d.rev })
 			end
 		end,
-		close = function()
-			screens.dismiss(SCREEN)
-		end,
+		close = dismiss,
 	})
+	-- The scrim, gamepad B and the Roblox menu, as on the job board; a trade isn't at a spot, so no walk-off.
+	local modal = WorldModal.new(gui, SCREEN, dismiss)
+	local function paintBadge()
+		view.showBadge(UserInputService.PreferredInput == Enum.PreferredInput.Gamepad)
+	end
+	paintBadge()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(paintBadge)
 
 	local stepping: RBXScriptConnection? = nil
 	screens.claimScreen(SCREEN, {
@@ -82,6 +93,7 @@ function TradeWindow.start()
 			data = newData
 			sample = isSample
 			view.show(newData, os.clock())
+			modal.open(nil, nil)
 			if stepping == nil then
 				stepping = RunService.RenderStepped:Connect(function()
 					view.step(os.clock())
@@ -91,6 +103,7 @@ function TradeWindow.start()
 		hide = function()
 			data = nil
 			view.hide()
+			modal.close()
 			if stepping then
 				stepping:Disconnect()
 				stepping = nil

@@ -15,6 +15,7 @@
 	  window.close                             the close button (Shell wires it)
 ]]
 
+local Close = require(script.Parent.Close)
 local Core = require(script.Parent.Core)
 local Pane = require(script.Parent.Pane)
 
@@ -67,7 +68,6 @@ local TAB_RIM = { idle = 0.3, chosen = 0.9 }
 local TAB_GLOW = 0.42
 local BREATH_LOW, BREATH_HIGH, BREATH_SECONDS = 0.45, 0.9, 1
 local RUNNER_SECONDS = 3 -- the light running round the chosen tab's rim
-local CLOSE_FILL, CLOSE_RIM, CLOSE_GLOW = 0.06, 0.38, 0.42
 local LABEL_GAP = 8
 
 type TabView = {
@@ -112,37 +112,9 @@ function Window.new(parent: Instance, g: Geometry): Window
 	title.label.Size = UDim2.fromOffset(w * 0.4, g.titleSize * 1.3)
 
 	-- Close.
-	local close = Instance.new("TextButton")
-	close.Name = "Close"
-	close.Text = ""
-	close.AutoButtonColor = false
-	close.BackgroundTransparency = 1
-	close.ZIndex = 3
+	local closeButton = Close.new(root, g.close, g.controlRadius)
+	local close = closeButton.root
 	Core.place(close, w - g.pad - g.close, headerY - g.close / 2, g.close, g.close)
-	close.Parent = root
-	local closeGlow = Core.slice(close, plateArt, "glow", g.controlRadius, C.warn, 1, 3)
-	local closeFill = Core.slice(close, plateArt, "fill", g.controlRadius, C.silver, 1 - CLOSE_FILL, 3)
-	local closeRim = Core.slice(close, plateArt, "rim", g.controlRadius, C.silver, Core.rimTransparency(CLOSE_RIM, g.controlRadius / plateArt.big, 1), 3)
-	local cross = Core.sprite(close, "cross", g.close * 0.6, C.silverHi, 4)
-	cross.Position = UDim2.fromScale(0.5, 0.5)
-	cross.Rotation = 45
-	Core.pressable(close, 1.06, 0.96, function(on)
-		cross.ImageColor3 = if on then C.white else C.silverHi
-		closeRim.ImageColor3 = if on then C.warn else C.silver
-		closeGlow.ImageTransparency = if on then 1 - CLOSE_GLOW else 1
-		closeFill.ImageTransparency = 1 - CLOSE_FILL
-	end)
-	local closeBadge = Core.frame(close, "PadB", 5)
-	closeBadge.AnchorPoint = Vector2.new(0, 1)
-	closeBadge.Position = UDim2.new(0, -9, 1, 9)
-	closeBadge.Size = UDim2.fromOffset(22, 22)
-	closeBadge.BackgroundTransparency = 0
-	closeBadge.BackgroundColor3 = C.cream
-	Core.corner(closeBadge)
-	local closeBadgeText = Core.text(closeBadge, "Label", { font = F.bold, size = 12, colour = C.onCream, z = 5 })
-	closeBadgeText.label.Size = UDim2.fromScale(1, 1)
-	closeBadgeText.set("B")
-	closeBadge.Visible = false
 
 	-- The tab row, right-aligned before the close button.
 	local row = Core.frame(root, "Tabs", 3)
@@ -345,7 +317,7 @@ function Window.new(parent: Instance, g: Geometry): Window
 	local function setKeys(mode: string)
 		assert(mode == "keyboard" or mode == "gamepad" or mode == "none", `Glass.Window: no key mode '{mode}'`)
 		keyMode = mode
-		closeBadge.Visible = mode == "gamepad"
+		closeButton.showBadge(mode == "gamepad")
 		makeKeys()
 		moveMarker(false)
 	end

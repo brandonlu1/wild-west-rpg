@@ -34,6 +34,7 @@ Core.C = {
 	goldHi = Color3.fromHex("fff7de"),
 	goldDeep = Color3.fromHex("c9a24e"),
 	warn = Color3.fromHex("ff6159"),
+	good = Color3.fromHex("8fe08a"), -- done or agreed: a confirmed trade, a stat that improves
 	cream = Color3.fromHex("efe7d6"),
 	onCream = Color3.fromHex("17181c"),
 	focus = Color3.fromHex("9ad7ff"),

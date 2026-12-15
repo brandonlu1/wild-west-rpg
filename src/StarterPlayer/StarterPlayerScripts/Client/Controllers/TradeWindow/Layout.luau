@@ -12,7 +12,8 @@ export type Layout = {
 	pad: number,
 	lineY: number, -- the header band's line
 	title: number,
-	close: number,
+	close: number, -- the menu shell's close button: its side and corner (ScreenController/Shell)
+	closeRadius: number,
 	offers: {
 		y: number,
 		h: number,
@@ -35,7 +36,8 @@ local PC: Layout = {
 	pad = 32,
 	lineY = 76,
 	title = 30,
-	close = 44,
+	close = 52,
+	closeRadius = 14,
 	offers = {
 		y = 96,
 		h = 296,
@@ -59,6 +61,7 @@ local PHONE: Layout = {
 	lineY = 48,
 	title = 18,
 	close = 44,
+	closeRadius = 12,
 	offers = {
 		y = 54,
 		h = 132,

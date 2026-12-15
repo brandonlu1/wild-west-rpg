@@ -17,6 +17,11 @@
 	  v.show(data, now)   the Trade screen's data (Shared/Screens/Town)
 	  v.hide()
 	  v.step(now)         counts the lock down between the server's pushes
+	  v.showBadge(on)     the gamepad's B on the X
+
+	It opens and closes as the menu shell does: the window pops in and its
+	content shows once it has. The scrim, gamepad B and the Roblox menu are
+	TradeWindow's (Ui.WorldModal, as on the job board).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -25,6 +30,7 @@ local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local Rules = require(ReplicatedStorage.Shared.Trading.Rules)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Buttons = require(UiFolder.Glass.Buttons)
+local Close = require(UiFolder.Glass.Close)
 local Core = require(UiFolder.Glass.Core)
 local HudLayout = require(UiFolder.HudLayout)
 local ItemArt = require(UiFolder.ItemArt)
@@ -38,12 +44,12 @@ local View = {}
 
 local C = Core.C
 local F = Core.F
-local ART = Core.Art.plate
 
-local GOOD = Color3.fromHex("8fe08a") -- the shop counter's
-local DIM_A = 0.45 -- the world behind the window
-local PANEL_FILL = 0.3
-local PANEL_RIM = 0.45
+local OPEN_FROM, CLOSE_TO = 0.95, 0.97 -- the menu shell's pop
+local PANEL_GLASS = 0.4 -- the inventory page's inner plates
+-- A side's rim: the plate's idle look, green once that side confirmed, gold while the lock runs.
+local CONFIRMED_LOOK = Core.lookFrom("idle", { rim = C.good, rimA = 0.9 })
+local LOCKING_LOOK = Core.lookFrom("idle", { rim = C.goldRim, rimA = 0.9 })
 local PANEL_RADIUS_SHARE = 0.6 -- of the window's corners
 local KICKER_TRACKING = 0.24
 local TITLE_TRACKING = 0.1
@@ -74,6 +80,7 @@ export type View = {
 	show: (data: Data, now: number) -> (),
 	hide: () -> (),
 	step: (now: number) -> (),
+	showBadge: (on: boolean) -> (),
 }
 
 local LINES = {
@@ -131,14 +138,11 @@ local function text(parent: Instance, name: string, options: Core.TextOptions, w
 	return t
 end
 
--- A dark glass box with a rim, the offers' panels.
-type Panel = { root: Frame, rim: ImageLabel }
-local function panel(parent: Instance, name: string, x: number, y: number, w: number, h: number, radius: number): Panel
-	local root = Core.frame(parent, name, 3)
-	Core.place(root, x, y, w, h)
-	Core.slice(root, ART, "fill", radius, C.black, 1 - PANEL_FILL, 3)
-	local rim = Core.slice(root, ART, "rim", radius, C.silver, Core.rimTransparency(PANEL_RIM, radius / ART.big, 1), 3)
-	return { root = root, rim = rim }
+-- An offer's panel: the shell's glass plate, as the inventory page's inner boxes.
+local function panel(parent: Instance, name: string, x: number, y: number, w: number, h: number, radius: number): Core.Plate
+	local plate = Core.plate(parent, name, { radius = radius, glass = PANEL_GLASS, glow = false, z = 3 })
+	Core.place(plate.root, x, y, w, h)
+	return plate
 end
 
 -- Tiles laid in a grid by their centres (Glass.Tile's anchor), from the top left of `parent`.
@@ -154,18 +158,6 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 	local pad = layout.pad
 	local sizes = layout.text
 
-	-- The world dims, and a click outside the window lands on nothing (a TextButton catches it).
-	local dim = Instance.new("TextButton")
-	dim.Name = "Dim"
-	dim.Text = ""
-	dim.AutoButtonColor = false
-	dim.BackgroundColor3 = C.night
-	dim.BackgroundTransparency = 1 - DIM_A
-	dim.BorderSizePixel = 0
-	dim.Size = UDim2.fromScale(1, 1)
-	dim.Visible = false
-	dim.Parent = gui
-
 	local group = HudLayout.group(gui, "centre", hud)
 	group.Visible = false
 	local window = Core.frame(group, "TradeWindow", 1)
@@ -173,15 +165,26 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 	window.Position = UDim2.fromScale(0.5, 0.5)
 	window.Size = UDim2.fromOffset(w, h)
 	Pane.build(window, { size = layout.window, radius = layout.radius, edge = layout.edge, folds = layout.folds, lineY = layout.lineY, solid = true })
+	local pop = Instance.new("UIScale")
+	pop.Parent = window
+	-- Everything but the glass and the X: hidden while the window pops, so pushes never fight the fade.
+	local content = Core.frame(window, "Content", 3)
+	content.Size = UDim2.fromScale(1, 1)
+	local fader = Core.fader(window, content)
+	local alpha = Instance.new("NumberValue")
+	alpha.Value = 1
+	alpha.Changed:Connect(function(v: number)
+		fader.set(v)
+	end)
 
 	-- Header ---------------------------------------------------------------------
 
-	local rule = Core.rule(window, "Line", 1.5, nil, nil, 3)
+	local rule = Core.rule(content, "Line", 1.5, nil, nil, 3)
 	rule.root.AnchorPoint = Vector2.new(0, 0.5)
 	rule.root.Position = UDim2.fromOffset(pad, layout.lineY)
 	rule.layout(w - 2 * pad)
 	local titleHeight = math.ceil(layout.title * 1.3)
-	local title = text(window, "Title", {
+	local title = text(content, "Title", {
 		font = F.display,
 		size = layout.title,
 		colour = C.title,
@@ -194,21 +197,18 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 	title.label.AnchorPoint = Vector2.new(0, 0.5)
 	title.label.Position = UDim2.fromOffset(pad, layout.lineY / 2)
 
-	local closePlate = Core.plate(window, "Close", { radius = layout.close / 2, round = true, button = true, z = 3 })
-	local close = closePlate.root :: TextButton
+	local closeButton = Close.new(window, layout.close, layout.closeRadius)
+	local close = closeButton.root
 	close.AnchorPoint = Vector2.new(1, 0.5)
 	close.Position = UDim2.fromOffset(w - pad, layout.lineY / 2)
-	close.Size = UDim2.fromOffset(layout.close, layout.close)
-	Core.icon(close, "close", math.round(layout.close * 0.42), C.silverHi, 5)
-	Core.pressable(close, 1.06, 0.94, function(on)
-		closePlate.setLook(if on then "hover" else "idle")
-	end)
+	close.ZIndex = 4 -- over the content frame
+	close.Modal = true -- frees the mouse (aiming locks it to the centre), as the shell's
 	close.Activated:Connect(hooks.close)
 
 	-- Footer (built before the tiles, which write into its info line) -----------------
 
 	local footer = layout.footer
-	local info = text(window, "Info", {
+	local info = text(content, "Info", {
 		font = F.body,
 		size = sizes.info,
 		colour = C.toneLight,
@@ -228,7 +228,7 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 	action.AnchorPoint = Vector2.new(1, 0)
 	action.Position = UDim2.fromOffset(w - pad, footer.y)
 	action.Size = UDim2.fromOffset(footer.button.X, footer.button.Y)
-	action.Parent = window
+	action.Parent = content
 	local actionWords = text(action, "Words", {
 		font = F.heading,
 		size = sizes.button,
@@ -267,9 +267,9 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 	local offers = layout.offers
 	local panelW = (w - 2 * pad - offers.gap) / 2
 	local panelRadius = math.round(layout.radius * PANEL_RADIUS_SHARE)
-	type Side = { panel: Panel, kicker: Core.Text, count: Core.Text, status: Frame, tiles: { Tile.Tile }, rows: { Row } }
+	type Side = { panel: Core.Plate, kicker: Core.Text, count: Core.Text, status: Frame, tiles: { Tile.Tile }, rows: { Row } }
 	local function side(name: string, x: number, mine: boolean): Side
-		local p = panel(window, name, x, offers.y, panelW, offers.h, panelRadius)
+		local p = panel(content, name, x, offers.y, panelW, offers.h, panelRadius)
 		local headW = panelW - 2 * offers.inset
 		local head = Core.frame(p.root, "Head", 4)
 		Core.place(head, offers.inset, offers.inset, headW / 2, offers.head)
@@ -311,10 +311,10 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 		statusList.Padding = UDim.new(0, math.round(sizes.status * 0.4))
 		statusList.SortOrder = Enum.SortOrder.LayoutOrder
 		statusList.Parent = status
-		local tick = Core.icon(status, "check", math.round(sizes.status * 1.2), GOOD, 4)
+		local tick = Core.icon(status, "check", math.round(sizes.status * 1.2), C.good, 4)
 		tick.AnchorPoint = Vector2.zero
 		tick.LayoutOrder = 1
-		local said = Core.text(status, "Words", { font = F.bold, size = sizes.status, colour = GOOD, tracking = 0.08, caps = true, z = 4 })
+		local said = Core.text(status, "Words", { font = F.bold, size = sizes.status, colour = C.good, tracking = 0.08, caps = true, z = 4 })
 		said.label.AutomaticSize = Enum.AutomaticSize.X
 		said.label.Size = UDim2.fromScale(0, 1)
 		said.label.LayoutOrder = 2
@@ -346,13 +346,13 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 	end
 	local mineSide = side("Mine", pad, true)
 	local theirSide = side("Theirs", pad + panelW + offers.gap, false)
-	local swap = Core.icon(window, "trade", offers.mark, C.silver, 3)
+	local swap = Core.icon(content, "trade", offers.mark, C.silver, 3)
 	swap.Position = UDim2.fromOffset(w / 2, offers.y + offers.h / 2)
 
 	-- Bag --------------------------------------------------------------------------
 
 	local bagLayout = layout.bag
-	local bagKicker = text(window, "BagKicker", {
+	local bagKicker = text(content, "BagKicker", {
 		font = F.display,
 		size = sizes.kicker,
 		colour = C.gold,
@@ -363,7 +363,7 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 	}, w / 2, bagLayout.head)
 	bagKicker.label.Position = UDim2.fromOffset(pad, bagLayout.y)
 	bagKicker.set(LINES.bag)
-	local bagNote = text(window, "BagNote", {
+	local bagNote = text(content, "BagNote", {
 		font = F.body,
 		size = sizes.status,
 		colour = C.toneLight,
@@ -387,8 +387,8 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 	scroller.CanvasSize = UDim2.new()
 	scroller.ZIndex = 3
 	Core.place(scroller, pad - room, bagLayout.y + bagLayout.head, w - 2 * pad + 2 * room, bagLayout.h)
-	scroller.Parent = window
-	local emptyBag = text(window, "Empty", { font = F.body, size = sizes.info, colour = C.toneLight, z = 3 }, w - 2 * pad, bagLayout.h)
+	scroller.Parent = content
+	local emptyBag = text(content, "Empty", { font = F.body, size = sizes.info, colour = C.toneLight, z = 3 }, w - 2 * pad, bagLayout.h)
 	emptyBag.label.Position = UDim2.fromOffset(pad, bagLayout.y + bagLayout.head)
 	emptyBag.set(LINES.empty)
 
@@ -419,6 +419,42 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 
 	local data: Data? = nil
 	local lockEnds: number? = nil
+	local turn = 0 -- counts opens and closes, so a delay left from an earlier one does nothing
+
+	local function popIn()
+		turn += 1
+		local myTurn = turn
+		fader.set(1) -- whole again before the looks are measured: a close may be part way
+		group.Visible = true
+		content.Visible = false
+		fader.snapshot()
+		fader.set(0)
+		alpha.Value = 0
+		pop.Scale = OPEN_FROM
+		Core.tween(pop, Core.OPEN, { Scale = 1 })
+		Core.tween(alpha, Core.OPEN, { Value = 1 })
+		task.delay(Core.T.open, function()
+			if turn == myTurn then
+				content.Visible = true
+			end
+		end)
+	end
+
+	local function popOut()
+		turn += 1
+		local myTurn = turn
+		content.Visible = false
+		if alpha.Value >= 1 then
+			fader.snapshot()
+		end
+		Core.tween(alpha, Core.CLOSE, { Value = 0 }) -- from wherever an opening got to
+		Core.tween(pop, Core.CLOSE, { Scale = CLOSE_TO })
+		task.delay(Core.T.close, function()
+			if turn == myTurn then
+				group.Visible = false
+			end
+		end)
+	end
 
 	local function paintSide(s: Side, rows: { Row }, confirmed: boolean, locking: boolean)
 		s.rows = rows
@@ -428,9 +464,7 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 		end
 		s.count.set(`{#rows}/{Rules.MOST_PER_SIDE}`)
 		s.status.Visible = confirmed
-		local rimColour = if locking then C.goldRim elseif confirmed then GOOD else C.silver
-		s.panel.rim.ImageColor3 = rimColour
-		s.panel.rim.ImageTransparency = Core.rimTransparency(if confirmed then 1 else PANEL_RIM, panelRadius / ART.big, 1)
+		s.panel.setLook(if locking then LOCKING_LOOK elseif confirmed then CONFIRMED_LOOK else "idle")
 	end
 
 	local function paintAction(now: number)
@@ -500,22 +534,24 @@ function View.new(gui: ScreenGui, hud: HudLayout.Layout, layout: Layout.Layout, 
 			paintAction(now)
 			if first then
 				scroller.CanvasPosition = Vector2.zero
+				popIn()
 			end
-			dim.Visible = true
-			group.Visible = true
 		end,
 		hide = function()
+			if data == nil then
+				return
+			end
 			data = nil
 			lockEnds = nil
 			hoverRow = nil
-			dim.Visible = false
-			group.Visible = false
+			popOut()
 		end,
 		step = function(now: number)
 			if data and data.locking then
 				paintAction(now)
 			end
 		end,
+		showBadge = closeButton.showBadge,
 	}
 end
 

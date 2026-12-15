@@ -120,6 +120,13 @@ SOMETHING, or TRADING IN 3 counting the lock down. Refusals come back as
 toasts in `Rules.say` words. `Layout` holds the PC and phone sizes (phone
 tiles 44 px).
 
+It is built only from the menu shell's parts so it looks like the rest:
+the shell's close button (`Glass.Close`), offer panels as the inventory
+page's glass plates (`Core.plate`, rims from the plate looks plus `C.good`),
+and the shell's pop in and out. Like the job board it closes with the X,
+gamepad B (its badge shows on the X) or the Roblox menu, behind
+`Ui.WorldModal`'s scrim.
+
 ## Not yet
 
 - **Live players can't start a trade yet.** Nothing in a live game opens the
