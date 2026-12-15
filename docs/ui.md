@@ -71,10 +71,9 @@ out again whenever the plate's size changes.
 Fonts (`Core.F`):
 - `display` is Roman Antique, the shell's headings. It stands in for the
   canvases' Cinzel, which Roblox lacks.
-- `body`, `semibold` and `bold` are Builder Sans, the shell's words.
-- Every screen's words are Builder Sans, the talk screen's too (user,
-  2026-12-14: its lines and answers must match the rest of the UI). The
-  canvases draw them in Inter.
+- `body`, `semibold` and `bold` are Builder Sans, every screen's words, the
+  talk screen's too (user, 2026-12-14: its lines and answers must match the
+  rest of the UI). The canvases draw them in Inter.
 - The talk screen's headings are `heading` (Libre Baskerville Bold), as are
   the station screens'. It is nearer to Cinzel in weight and width than
   Roman Antique (see [dialogue](dialogue.md) for the sizes).
