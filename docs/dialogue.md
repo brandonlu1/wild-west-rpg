@@ -101,7 +101,6 @@ grown by `NpcBody.SCALE` with the body.
 | `Card` | the quest card, the ACCEPTED stamp and the QUEST ACCEPTED banner |
 | `Counter` | a shop counter's list, picked item and button (below) |
 | `Bought` | the YOU BOUGHT card after a purchase |
-| `Buttons` | the gold, glass, ember and off button faces (Card, Counter, Bought) |
 | `Prompt` | the Talk pill (where Roblox's own prompt goes) and the `!` / `?` markers |
 | `Input` | the talk's keys, in an InputContext that sinks the game's keys |
 | `Fade`, `Fit`, `KeyCap` | a piece that fades as a whole; a plate sized to its content; a button's key cap |

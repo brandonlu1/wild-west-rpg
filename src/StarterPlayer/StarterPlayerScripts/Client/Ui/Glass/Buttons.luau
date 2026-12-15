@@ -1,8 +1,8 @@
 --!strict
 --[[
-	DialogueController.Buttons: the faces of the talk screen's buttons (the
-	approved talk screen's ACCEPT and REJECT), drawn into a TextButton the
-	caller sizes:
+	Glass.Buttons: the faces of the talk screen's buttons (the approved talk
+	screen's ACCEPT and REJECT), also the shop counter's and the trade
+	window's, drawn into a TextButton the caller sizes:
 	  gold   gold glass with a white top edge and a gold glow (ACCEPT, BUY)
 	  glass  dark glass with a silver rim that turns gold under the pointer
 	         (REJECT, KEEP SHOPPING)
@@ -15,8 +15,7 @@
 	  Buttons.INK   dark words on gold
 ]]
 
-local UiFolder = script:FindFirstAncestor("Client").Ui
-local Core = require(UiFolder.Glass.Core)
+local Core = require(script.Parent.Core)
 
 local C = Core.C
 local ART = Core.Art.plate

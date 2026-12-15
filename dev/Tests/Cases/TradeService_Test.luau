@@ -196,12 +196,15 @@ return function(t)
 		settle()
 		expect.equal(screens[a].Trade.mine[1].serial, horseshoe)
 		expect.equal(screens[b].Trade.theirs[1].serial, horseshoe)
+		expect.equal(screens[b].Trade.theirs[1].item, EARNED) -- the window draws the item's picture from it
 		expect.equal(#screens[a].Trade.bag, 0) -- what's offered leaves the bag list
+		expect.equal(screens[a].Trade.locking, false)
 		local rev = screens[a].Trade.rev
 		expect.truthy(intent(a, "Trade.Confirm", { rev = rev }))
 		expect.truthy(intent(b, "Trade.Confirm", { rev = rev }))
 		settle()
 		expect.truthy(screens[a].Trade.theyConfirmed)
+		expect.truthy(screens[a].Trade.locking) -- the window counts the lock down
 		expect.equal(saves[a].inventory.items[horseshoe].key, EARNED) -- nothing moves during the lock
 		task.wait(Rules.LOCK_SECONDS + 0.5)
 		expect.equal(saves[b].inventory.items[horseshoe].key, EARNED)

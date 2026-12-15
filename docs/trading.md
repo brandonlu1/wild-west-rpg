@@ -99,12 +99,26 @@ either both sides moved or neither did.
 
 ## Network
 
-The placeholder screens through UiBridge: `PlayerActions.Trade {player}`,
-`TradeRequest.Accept` / `Decline {token}`, `Trade.Add` / `Remove {serial}`,
-`Trade.Confirm {rev}`, `Trade.Cancel`. The server pushes the Trade screen's
-data (`with`, `youConfirmed`, `theyConfirmed`, `lock`, `rev`, `mine`,
-`theirs`, `bag`) to both after each change. The `TradeRequests` remote is
-unused, kept for the real trade window.
+Through UiBridge: `PlayerActions.Trade {player}`, `TradeRequest.Accept` /
+`Decline {token}`, `Trade.Add` / `Remove {serial}`, `Trade.Confirm {rev}`,
+`Trade.Cancel`. The server pushes the Trade screen's data (`with`,
+`youConfirmed`, `theyConfirmed`, `lock`, `locking`, `rev`, `mine`, `theirs`,
+`bag`; rows are `{ serial, item, name, count }`, `item` the Tables/Items
+key) to both after each change. The `TradeRequests` remote is unused.
+
+## The window
+
+`Controllers/TradeWindow` draws the Trade screen (built 2026-12-15, page
+https://claude.ai/artifact/DopxFuGNB6pxuEGvwKqHRd) from the menu shell's
+glass: TRADING WITH SAM and the X (`Trade.Cancel`); YOUR OFFER and SAM'S
+OFFER side by side, eight cells each with `2/8`, a green rim and CONFIRMED on
+a side that confirmed, both gold during the lock; YOUR BAG below (only what
+can be traded) as a scroll grid. A bag tile offers it, a tile in your offer
+takes it back. The footer names the hovered item, or says what the trade
+waits on; its one button is CONFIRM TRADE (gold), WAITING FOR SAM, OFFER
+SOMETHING, or TRADING IN 3 counting the lock down. Refusals come back as
+toasts in `Rules.say` words. `Layout` holds the PC and phone sizes (phone
+tiles 44 px).
 
 ## Not yet
 
@@ -112,7 +126,6 @@ unused, kept for the real trade window.
   player card (`PlayerActions`); only Studio's F6 list does. In Studio, the
   sample card's Trade button asks the one other player in the test (live
   servers never do this).
-- The real trade window (UI hold).
 - Engraved guns refused once engraving exists.
 - Roblox price levels, if paid items ever become tradeable.
 - A clean-up or erasure tool for `Trades_v1`.

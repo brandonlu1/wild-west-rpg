@@ -13,10 +13,14 @@
 	  Moments  bossBar and titleCard (placed by Ui.HudLayout)
 	  MenuButton  the HUD's glass button into a hub tab, its key in a cap
 
+	Buttons  the talk screen's button faces (gold, glass, off, warn), also
+	         the shop counter's and the trade window's
+
 	Pictures come from GlassArt (tools/ui/draw_glass.py draws and lists them).
 ]]
 
 local Bars = require(script.Bars)
+local Buttons = require(script.Buttons)
 local Core = require(script.Core)
 local MenuButton = require(script.MenuButton)
 local Moments = require(script.Moments)
@@ -33,6 +37,7 @@ return {
 	Window = Window,
 	Pane = Pane,
 	Tile = Tile,
+	Buttons = Buttons,
 	MenuButton = MenuButton,
 	plate = Core.plate,
 	button = Core.button,

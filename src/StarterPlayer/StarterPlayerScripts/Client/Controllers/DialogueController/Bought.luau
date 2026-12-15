@@ -23,7 +23,7 @@ local Items = require(ReplicatedStorage.Shared.Tables.Items)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Core = require(UiFolder.Glass.Core)
 local ItemArt = require(UiFolder.ItemArt)
-local Buttons = require(script.Parent.Buttons)
+local Buttons = require(UiFolder.Glass.Buttons)
 local Fade = require(script.Parent.Fade)
 local Layout = require(script.Parent.Layout)
 

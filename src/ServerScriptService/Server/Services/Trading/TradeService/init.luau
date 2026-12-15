@@ -147,7 +147,7 @@ end
 local function rows(lines: { Deal.Line }): { any }
 	local out = {}
 	for _, line in lines do
-		table.insert(out, { serial = line.serial, name = nameOf(line.key), count = line.count })
+		table.insert(out, { serial = line.serial, item = line.key, name = nameOf(line.key), count = line.count })
 	end
 	return out
 end
@@ -172,6 +172,7 @@ local function screenFor(trade: Trade, player: Player): { [string]: any }
 		youConfirmed = deal.confirmed[side],
 		theyConfirmed = deal.confirmed[other],
 		lock = if lockEnds then math.max(1, math.ceil(lockEnds - os.clock())) else Rules.LOCK_SECONDS,
+		locking = lockEnds ~= nil,
 		rev = deal.rev,
 		mine = rows(deal.offers[side]),
 		theirs = rows(deal.offers[other]),

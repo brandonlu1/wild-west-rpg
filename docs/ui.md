@@ -5,7 +5,7 @@ The UI kit is `Client/Ui` (not a controller; the Loader skips it):
 | Module | What it is |
 | --- | --- |
 | `Tokens` | every colour, font, size and timing (the design doc's page 9 palette) |
-| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Pools` (the soft light in a plate's corners), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Pane` (that window's glass at any size: popups too), `Tile` (an item on glass in its rarity: the bag's cells, popups), `Moments` (`bossBar`, and `titleCard` for a boss's name), `MenuButton` (the HUD's glass button into a hub tab, its key in a cap below) |
+| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Pools` (the soft light in a plate's corners), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Pane` (that window's glass at any size: popups too), `Tile` (an item on glass in its rarity: the bag's cells, popups), `Moments` (`bossBar`, and `titleCard` for a boss's name), `MenuButton` (the HUD's glass button into a hub tab, its key in a cap below), `Buttons` (the talk screen's gold, glass, ember and off button faces: the talk, the shop counter, the trade window) |
 | `GlassArt` | the glass pictures' asset ids (written by `tools/ui/draw_glass.py`) |
 | `ItemArt` | each item's render (its real model) by Tables/Items key (written by `tools/items/item_art.py`) |
 | `ItemIcons` | the line icon for an item with no render yet, and for an empty slot |
