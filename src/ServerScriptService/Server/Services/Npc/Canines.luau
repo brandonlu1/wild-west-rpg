@@ -54,13 +54,8 @@ Canines.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects", 
 
 local COYOTES = 4
 local WOLVES = 3
--- home: the den's entry in WorldMap.Homes.
-local DENS = {
-	coyote = { home = "Coyotes", radius = 30, color = Color3.fromRGB(214, 180, 128) },
-	wolf = { home = "Wolves", radius = 32, color = Color3.fromRGB(176, 160, 132) },
-	direWolf = { home = "DireWolf", radius = 32, color = Color3.fromRGB(176, 160, 132) },
-}
-local LEASH = 28 -- studs past its den's edge it gives up a chase
+local DENS: { [string]: Canine.Den } = Canine.DENS
+local LEASH = Canine.LEASH_BEYOND -- studs past its den's edge it gives up a chase
 local CIRCLE = 11 -- studs (scale 1) coyotes circle at
 local FLEE_AT = 0.3
 local BITE_GAP = { 0.5, 1.1 }
@@ -683,7 +678,7 @@ local function build(variant: string, den: string, index: number)
 	local npc: Npc = {
 		kind = kind,
 		den = den,
-		home = { centre = denCentre(den), radius = DENS[den].radius, leash = DENS[den].radius + LEASH, aggro = kind.aggro },
+		home = { centre = denCentre(den), radius = DENS[den].radius, leash = DENS[den].leash, aggro = kind.aggro },
 		pack = packs[den],
 		model = model,
 		humanoid = humanoid,

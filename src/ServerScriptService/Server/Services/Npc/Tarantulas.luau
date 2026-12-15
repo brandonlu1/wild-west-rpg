@@ -71,8 +71,8 @@ local Tarantulas = {}
 
 Tarantulas.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects", "NpcDirector", "Brain", "Perception", "Navigation" }
 
-local HOME = "Tarantulas" -- the nest's home in WorldMap.Homes
-local NEST_RADIUS = 26
+local HOME = Tarantula.NEST.home
+local NEST_RADIUS = Tarantula.NEST.radius
 local HOLES = { -- the burrows, from the nest's centre (world axes)
 	Vector3.new(0, 0, 2),
 	Vector3.new(-15, 0, -9),
@@ -81,8 +81,8 @@ local HOLES = { -- the burrows, from the nest's centre (world axes)
 	Vector3.new(-9, 0, 16),
 }
 
-local AGGRO = 48 -- studs: a player this close (and near the nest) is a target
-local LEASH = NEST_RADIUS + 26 -- it lets go of a player this far from the nest
+local AGGRO = Tarantula.NEST.aggro
+local LEASH = Tarantula.NEST.leash
 local TURN_RATE = 4 -- radians a second
 local TURN_FAST = 8 -- lining up a bite or a pounce
 local BITE_GAP = { 0.8, 1.5 }

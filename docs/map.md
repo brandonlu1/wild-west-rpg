@@ -39,7 +39,7 @@ one (`docs/<system>.md`, listed in the README) the first time it changes.
 | Townsfolk | `Avatar`: NpcBody, NpcLod, TownNpc; `Tables/Townsfolk`, `Tables/TownsfolkSpots`, `Tables/NpcArt`, `Tables/NpcMesh` | `Npc/Townsfolk` | `TownsfolkLod` | NpcLod | [townsfolk](townsfolk.md) |
 | Talking with the townsfolk | `Dialogue` (rules; `Typing`), `Tables/Dialogues`, `Movement/Talk` (standing still) | `Npc/Dialogue` (through `Quests/Quests`) | `DialogueController` (Layout, Shot, Screen, Bubble, Answers, Card, Prompt, Input, Fade, Fit, KeyCap), `Ui/PromptGate` | Dialogue, Quests | [dialogue](dialogue.md) |
 | Horses and caravans | `Mounts`: Horse, Caravan; `Movement/Ride`; `Tables`: HorseMesh, CaravanMesh, MountArt | `Mounts`: Horses, Caravans, Stables | `HorseRenderer`, `CaravanRenderer` | Mounts | [horses-and-caravans](horses-and-caravans.md) |
-| World, day and demo spots | `Tables`: WorldMap, TownGrid, DayTuning, DemoStations, BreakableHulls, DustDevilDome, VfxArt; `Util`: DayClock, GroundRay | `World`: DayCycle, DesertBoulders, DemoArena, Stations | `DesertRockRenderer`, `DemoWarpKey` (B jumps between demo fights: Ironsides, Old Rattlebarrel, the Judge, the townsfolk gallery) | | none yet |
+| World, day and demo spots | `Tables`: WorldMap, TownGrid, DayTuning, DemoStations, BreakableHulls, DustDevilDome, VfxArt; `Util`: DayClock, GroundRay | `World`: DayCycle, DesertBoulders, DemoArena, Stations | `DesertRockRenderer`, `DemoWarpKey` (B jumps between demo fights: Ironsides, Old Rattlebarrel, the Judge, the wild dens, the townsfolk gallery) | | none yet |
 
 ## Outside src
 

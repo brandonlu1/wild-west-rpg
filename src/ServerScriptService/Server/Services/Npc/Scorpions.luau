@@ -77,13 +77,13 @@ local Scorpions = {}
 Scorpions.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "NpcDirector", "Brain", "Perception", "Navigation" }
 
 local BROOD = 3 -- small scorpions with the mother
-local HOME = "Scorpions" -- the den's home in WorldMap.Homes
-local DEN_RADIUS = 34
+local HOME = Scorpion.DEN.home
+local DEN_RADIUS = Scorpion.DEN.radius
 local BOULDERS = 6 -- lying in the den at once
 local REGROW = { 6, 10 } -- seconds before a taken boulder grows back
 
-local AGGRO = 60 -- studs: a player this close (and near the den) is a target
-local LEASH = DEN_RADIUS + 30 -- it lets go of a player this far from the den
+local AGGRO = Scorpion.DEN.aggro
+local LEASH = Scorpion.DEN.leash
 local TURN_RATE = 3.2 -- radians a second (the small ones turn twice as fast)
 local TURN_FAST = 5 -- while lining up an attack
 local FETCH_REACH = 26 -- a boulder this close to the mother is worth walking to

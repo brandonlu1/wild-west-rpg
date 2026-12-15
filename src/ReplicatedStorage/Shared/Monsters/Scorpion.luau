@@ -45,6 +45,12 @@ local Scorpion = {}
 Scorpion.TAG = "Scorpion" -- on every scorpion model (clients draw it)
 Scorpion.BOULDER_TAG = "ScorpionBoulder" -- on boulders lying in a den
 
+-- The den (Server Scorpions): its home in WorldMap.Homes and the circle the
+-- brood keeps to. A player within `aggro` of one is a target unless further
+-- than `leash` from the den's centre, where a chase gives up too.
+local DEN_RADIUS = 34
+Scorpion.DEN = { home = "Scorpions", radius = DEN_RADIUS, aggro = 60, leash = DEN_RADIUS + 30 }
+
 -- Shapes at scale 1 ------------------------------------------------------
 
 -- The physics hull (invisible): a box the Humanoid walks around.

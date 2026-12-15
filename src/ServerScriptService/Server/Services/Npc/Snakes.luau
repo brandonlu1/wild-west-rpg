@@ -75,10 +75,10 @@ local Snakes = {}
 Snakes.Needs = { "Entities", "PlayerHitboxes", "DamageChain", "StatusEffects", "NpcDirector", "Brain", "Perception", "Navigation" }
 
 local REGULARS = 3
-local HOME = "Snakes" -- the pit's home in WorldMap.Homes
-local PIT_RADIUS = 32
-local LEASH_BEYOND = 26 -- it lets go of a player this far outside its home circle
-local LEASH = PIT_RADIUS + LEASH_BEYOND -- the pit snakes': this far from the pit's centre
+local HOME = Snake.PIT.home
+local PIT_RADIUS = Snake.PIT.radius
+local LEASH_BEYOND = Snake.LEASH_BEYOND
+local LEASH = Snake.PIT.leash
 local TURN_RATE = 3.5
 local TURN_FAST = 7
 local BITE_GAP = { 0.6, 1.2 }

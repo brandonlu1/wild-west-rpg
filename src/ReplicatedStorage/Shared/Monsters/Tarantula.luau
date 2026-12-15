@@ -57,6 +57,12 @@ local Tarantula = {}
 Tarantula.TAG = "Tarantula" -- on every tarantula model (clients draw it)
 Tarantula.BURROW_TAG = "TarantulaBurrow" -- on each burrow marker (a Part at the hole's centre)
 
+-- The nest (Server Tarantulas): its home in WorldMap.Homes and the circle
+-- round its burrows. A player within `aggro` of one is a target unless
+-- further than `leash` from the nest's centre, where a chase gives up too.
+local NEST_RADIUS = 26
+Tarantula.NEST = { home = "Tarantulas", radius = NEST_RADIUS, aggro = 48, leash = NEST_RADIUS + 26 }
+
 -- Shapes at scale 1 ------------------------------------------------------
 
 -- The physics hull (invisible): a box the Humanoid walks around.

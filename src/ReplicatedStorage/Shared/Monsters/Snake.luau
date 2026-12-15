@@ -43,6 +43,13 @@ local Snake = {}
 
 Snake.TAG = "Snake"
 
+-- The pit (Server Snakes): its home in WorldMap.Homes and the circle its
+-- snakes keep to. Any snake (the boss's brood too) lets go of a player
+-- LEASH_BEYOND past its home circle, and nobody further out is noticed.
+Snake.LEASH_BEYOND = 26
+local PIT_RADIUS = 32
+Snake.PIT = { home = "Snakes", radius = PIT_RADIUS, leash = PIT_RADIUS + Snake.LEASH_BEYOND }
+
 Snake.HULL = Vector3.new(2.8, 1.8, 4.4)
 Snake.HIP_HEIGHT = 0.1
 Snake.SEGMENTS = 28 -- body segments, neck to tail (SnakeMesh.radius gives each one's thickness); long and slim so it can coil (user, 2026-12-01)

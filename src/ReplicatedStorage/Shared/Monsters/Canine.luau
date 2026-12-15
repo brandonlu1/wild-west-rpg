@@ -44,6 +44,20 @@ local Canine = {}
 
 Canine.TAG = "Canine"
 
+-- The dens (Server Canines): each one's home in WorldMap.Homes, the circle
+-- its pack wanders and its floor's colour. A chase gives up LEASH_BEYOND past
+-- the den's edge, and nobody further than `leash` from its centre is noticed.
+Canine.LEASH_BEYOND = 28
+export type Den = { home: string, radius: number, leash: number, color: Color3 }
+local function den(home: string, radius: number, color: Color3): Den
+	return { home = home, radius = radius, leash = radius + Canine.LEASH_BEYOND, color = color }
+end
+Canine.DENS = {
+	coyote = den("Coyotes", 30, Color3.fromRGB(214, 180, 128)),
+	wolf = den("Wolves", 32, Color3.fromRGB(176, 160, 132)),
+	direWolf = den("DireWolf", 32, Color3.fromRGB(176, 160, 132)),
+}
+
 Canine.HULL = Vector3.new(2.0, 2.4, 5.2)
 Canine.HIP_HEIGHT = 1.4
 Canine.HITBOXES = { -- root space

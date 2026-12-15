@@ -11,18 +11,28 @@
 	(user, 2026-12-04: "for now just make the arena in the demo tab instead of
 	putting it in the map, the map isn't finalized anyways");
 	tools/terrain/territory.luau levels a pad under every offset station.
+	After the bosses come the wild dens, by level (user, 2026-12-14: "can you
+	add teleports to all of these places in the B demo button?"), named as
+	the Map tab names them (Tables.Places).
 
 	Each press of B stands you `keep` studs out from the middle, facing it: on
 	a home's approach side (the way its boss faces), else on the side away
 	from the spawn. For a boss keep is past its aggro, so it wakes when you
-	walk in.
+	walk in; for a den it is past the circle beyond which its creatures leave
+	a player alone, so the fight starts when you walk in.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Armadillo = require(ReplicatedStorage.Shared.Monsters.Armadillo)
+local Canine = require(ReplicatedStorage.Shared.Monsters.Canine)
 local Judge = require(ReplicatedStorage.Shared.Monsters.Judge)
+local NpcTypes = require(ReplicatedStorage.Shared.Tables.NpcTypes)
+local Places = require(ReplicatedStorage.Shared.Tables.Places)
+local Scorpion = require(ReplicatedStorage.Shared.Monsters.Scorpion)
+local Snake = require(ReplicatedStorage.Shared.Monsters.Snake)
 local SnakeBoss = require(ReplicatedStorage.Shared.Monsters.SnakeBoss)
+local Tarantula = require(ReplicatedStorage.Shared.Monsters.Tarantula)
 local TownsfolkSpots = require(ReplicatedStorage.Shared.Tables.TownsfolkSpots)
 local WorldMap = require(ReplicatedStorage.Shared.Tables.WorldMap)
 
@@ -34,8 +44,32 @@ export type Station = {
 	keep: number, -- studs out from the middle to stand
 }
 
--- Studs past a boss's aggro to stand, so it stays asleep until you walk in.
+-- Studs past a boss's aggro (or a den's reach) to stand, so nothing starts until you walk in.
 local WAKE_MARGIN = 12
+
+-- A place's creatures' levels (NpcTypes): "level 6", or "level 6 to 18".
+local function levels(place: Places.Place): string
+	local low, high = math.huge, -math.huge
+	for _, creature in place.creatures do
+		local row = NpcTypes[creature]
+		assert(row, `DemoStations: {place.id}'s creature {creature} is not in NpcTypes`)
+		low, high = math.min(low, row.level), math.max(high, row.level)
+	end
+	return if low == high then `level {low}` else `level {low} to {high}`
+end
+
+-- A den's station: the place's name and creatures' levels; `reach` is the
+-- circle (from its middle) beyond which its creatures leave a player alone.
+local function den(placeId: string, what: string, home: string, reach: number): Station
+	local place = Places.byId[placeId]
+	assert(place, `DemoStations: no place {placeId} in Places`)
+	return {
+		name = place.name,
+		sub = `{what}, {levels(place)}  ·  walk in to fight`,
+		home = home,
+		keep = reach + WAKE_MARGIN,
+	}
+end
 
 local DemoStations: { Station } = {
 	{
@@ -56,6 +90,13 @@ local DemoStations: { Station } = {
 		home = "Judge",
 		keep = Judge.ARENA.aggro + WAKE_MARGIN,
 	},
+	den("CoyoteRange", "coyotes", Canine.DENS.coyote.home, Canine.DENS.coyote.leash),
+	-- TODO: Sundown Camp once its camp is moved out of the Sundown mesa model, whose rock covers it.
+	den("ScorpionFlats", "scorpions", Scorpion.DEN.home, Scorpion.DEN.leash),
+	den("RattlesnakeRim", "rattlesnakes", Snake.PIT.home, Snake.PIT.leash),
+	den("TimberlinePines", "wolves", Canine.DENS.wolf.home, Canine.DENS.wolf.leash),
+	den("SaguaroBurrows", "tarantulas", Tarantula.NEST.home, Tarantula.NEST.leash),
+	den("Hoodoos", "the Dire Wolf", Canine.DENS.direWolf.home, Canine.DENS.direWolf.leash),
 	{
 		-- every town NPC in rows (Server Npc/Townsfolk builds them facing you)
 		name = "Townsfolk",

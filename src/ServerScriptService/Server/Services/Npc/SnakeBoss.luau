@@ -2275,6 +2275,9 @@ local function build()
 		walkSpeed = ROAM.speed,
 	})
 	local model, root, humanoid = hull.model, hull.root, hull.humanoid
+	-- Every device draws it from its root and shows its bar; its lair is far
+	-- past the streaming radius, so streamed it would arrive rootless.
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	model:SetAttribute("Arena", centre)
 
 	model.Parent = folder

@@ -4,10 +4,10 @@
 	maybe assign it a letter in the keyboard. that teleports us to an arena".
 
 	Each press of B moves you to the next spot in Shared.Tables.DemoStations
-	(the bosses Ironsides, Old Rattlebarrel and the Judge, the townsfolk
-	gallery, then back to the spawn); Shift+B goes back one. A title card names the spot. Studio or the
-	game's owner only; the server (Services/World/DemoArena) checks the same
-	and does the move.
+	(the bosses Ironsides, Old Rattlebarrel and the Judge, the wild dens, the
+	townsfolk gallery, then back to the spawn); Shift+B goes back one. A title
+	card names the spot. Studio or the game's owner only; the server
+	(Services/World/DemoArena) checks the same and does the move.
 ]]
 
 local Players = game:GetService("Players")
