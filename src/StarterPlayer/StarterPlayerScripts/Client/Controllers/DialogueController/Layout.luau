@@ -9,9 +9,11 @@
 	View, so it keeps to its edge on any screen shape.
 
 	Text sizes are written as the canvas's CSS px and turned into Roblox
-	TextSize, a font's whole line height, by inter() and heading(). The
-	canvas's headings are Cinzel, which Roblox lacks: Libre Baskerville Bold
-	(Core.F.heading) stands in, sized so its capitals are as tall.
+	TextSize, a font's whole line height, by words() and heading(), sized so
+	capitals stand as tall as the canvas's. The canvas's words are Inter,
+	drawn in the UI's Builder Sans (Core.F.body and its weights) as every
+	other screen's are (user, 2026-12-14). Its headings are Cinzel, which
+	Roblox lacks: Libre Baskerville Bold (Core.F.heading) stands in.
 ]]
 
 local UiFolder = script:FindFirstAncestor("Client").Ui
@@ -86,17 +88,20 @@ local function box(x: number, y: number, w: number, h: number): Box
 	return { x = x, y = y, w = w, h = h }
 end
 
--- TextSize per canvas px, measured in Studio against Chrome (2026-12-14): Inter's capitals and
--- words match at 1.2; Libre Baskerville Bold's capitals match Cinzel 700's at 1.11.
-local INTER_SIZE = 1.2
+-- TextSize per canvas px, so capitals stand as tall (2026-12-14): the canvas's Inter capitals are
+-- 0.73 of a px in Chrome, Builder Sans's 0.556 of a TextSize (its font file: 0.70 of a 1.26
+-- line); Libre Baskerville Bold's match Cinzel 700's at 1.11 (measured in Studio).
+local CANVAS_CAP = 0.73
+local BUILDER_SANS_CAP = 0.556
+local WORDS_SIZE = CANVAS_CAP / BUILDER_SANS_CAP
 local HEADING_SIZE = 1.11
 -- Spacing (em of TextSize) that gives the canvas's word widths, measured against Chrome
 -- (2026-12-14): Libre's capitals run a few % wider than Cinzel's, more at small sizes, while
 -- Glass's small capitals (capitals at 0.8) run about a tenth narrower than Cinzel's lowercase.
 local HEADING_WIDEN: { [HeadingLetters]: number } = { capitals = -0.04, smallCaps = 0.03 }
 
-local function inter(px: number): number
-	return math.round(px * INTER_SIZE)
+local function words(px: number): number
+	return math.round(px * WORDS_SIZE)
 end
 
 local function heading(px: number): number
@@ -125,25 +130,25 @@ Layout.PC = table.freeze({
 	cap = { size = 26, font = 15 },
 	icons = { twinkle = 18, chevron = 20, cross = 24, star = 12 },
 	text = {
-		say = inter(28),
+		say = words(28),
 		sayLine = 42,
-		role = inter(12),
+		role = words(12),
 		name = heading(26),
 		platePad = 26,
 		next = heading(17),
-		choice = inter(21),
+		choice = words(21),
 		choiceLine = 26.25,
 		choiceLeft = 56,
 		choiceHead = heading(14),
-		kind = inter(13),
-		tag = inter(11),
+		kind = words(13),
+		tag = words(11),
 		tagHeight = 22,
 		tagPad = 8,
 		quest = heading(38),
-		about = inter(18),
+		about = words(18),
 		aboutLine = 27,
-		goal = inter(17),
-		reward = inter(15),
+		goal = words(17),
+		reward = words(15),
 		rewardIcon = 18,
 		rewardHeight = 38,
 		button = heading(18),
@@ -151,13 +156,13 @@ Layout.PC = table.freeze({
 		cardPad = 30,
 		cardGap = 14,
 		stamp = heading(34),
-		bannerKind = inter(12),
+		bannerKind = words(12),
 		bannerName = heading(30),
-		bannerSub = inter(14),
+		bannerSub = words(14),
 		bannerGap = 8,
 		pillTalk = heading(16),
-		pillName = inter(13),
-		markGlyph = inter(20),
+		pillName = words(13),
+		markGlyph = words(20),
 		bubbleRadius = 30,
 	},
 } :: Layout)
@@ -182,25 +187,25 @@ Layout.PHONE = table.freeze({
 	cap = { size = 0, font = 0 },
 	icons = { twinkle = 12, chevron = 15, cross = 20, star = 9 },
 	text = {
-		say = inter(15),
+		say = words(15),
 		sayLine = 22.5,
-		role = inter(9),
+		role = words(9),
 		name = heading(15),
 		platePad = 14,
 		next = heading(12),
-		choice = inter(13),
+		choice = words(13),
 		choiceLine = 16.25,
 		choiceLeft = 16,
 		choiceHead = heading(10),
-		kind = inter(10),
-		tag = inter(9),
+		kind = words(10),
+		tag = words(9),
 		tagHeight = 18,
 		tagPad = 6,
 		quest = heading(20),
-		about = inter(11),
+		about = words(11),
 		aboutLine = 16.5,
-		goal = inter(11),
-		reward = inter(10),
+		goal = words(11),
+		reward = words(10),
 		rewardIcon = 12,
 		rewardHeight = 22,
 		button = heading(12),
@@ -208,13 +213,13 @@ Layout.PHONE = table.freeze({
 		cardPad = 12,
 		cardGap = 6,
 		stamp = heading(18),
-		bannerKind = inter(9),
+		bannerKind = words(9),
 		bannerName = heading(17),
-		bannerSub = inter(10),
+		bannerSub = words(10),
 		bannerGap = 4,
 		pillTalk = heading(12),
-		pillName = inter(10),
-		markGlyph = inter(13),
+		pillName = words(10),
+		markGlyph = words(13),
 		bubbleRadius = 18,
 	},
 } :: Layout)
@@ -238,11 +243,12 @@ Layout.TIMES = table.freeze({
 })
 
 -- The canvas's px per TextSize (see the header), for its em-based sizes.
-Layout.EM = table.freeze({ inter = 1 / INTER_SIZE, heading = 1 / HEADING_SIZE })
+Layout.EM = table.freeze({ words = 1 / WORDS_SIZE, heading = 1 / HEADING_SIZE })
 
--- The canvas's letter-spacing (em of its px) as Core.styled's tracking (em of TextSize).
-function Layout.interTracking(css: number): number
-	return css / INTER_SIZE
+-- The canvas's letter-spacing (em of its px) as Core.styled's tracking (em of TextSize). Glass
+-- spaces Builder Sans by a guessed space width, as on every screen (the TODO in Glass Core).
+function Layout.wordsTracking(css: number): number
+	return css / WORDS_SIZE
 end
 
 -- `letters` says what the heading words hold: capitals only (NEXT) or names drawn with small

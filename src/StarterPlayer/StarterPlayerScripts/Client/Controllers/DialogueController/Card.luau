@@ -42,10 +42,10 @@ local ART = Core.Art.plate
 
 local CARD_RADIUS = 26
 local CARD_EDGE = 5
-local KIND_TRACKING = Layout.interTracking(0.24)
+local KIND_TRACKING = Layout.wordsTracking(0.24)
 local TAG_RADIUS = 8
 local TAG_RIM = 0.55
-local TAG_TRACKING = Layout.interTracking(0.18)
+local TAG_TRACKING = Layout.wordsTracking(0.18)
 local NAME_TRACKING = Layout.headingTracking(0.03, "smallCaps")
 local NAME_LINE = 1.08 -- the canvas's line-height for the quest's name
 local RULE_THICKNESS = 1.5
@@ -86,7 +86,7 @@ local STAMP_GLOW = 0.46
 local STAMP_TRACKING = Layout.headingTracking(0.18, "capitals")
 local BANNER_RADIUS = 20
 local BANNER_EDGE = 5
-local BANNER_KIND_TRACKING = Layout.interTracking(0.28)
+local BANNER_KIND_TRACKING = Layout.wordsTracking(0.28)
 local BANNER_NAME_TRACKING = Layout.headingTracking(0.04, "smallCaps")
 local BANNER_NAME_LINE = 1.05
 local INK = Color3.fromHex("1d1609") -- dark words on gold
@@ -239,7 +239,7 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 	-- NEW QUEST on the left, the kind's tag on the right.
 	local kindRow = line(content, "Kind", text.tagHeight, 1)
 	local newQuest = Core.text(kindRow, "NewQuest", {
-		font = F.interBold,
+		font = F.bold,
 		size = text.kind,
 		colour = C.gold,
 		tracking = KIND_TRACKING,
@@ -252,7 +252,7 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 	tag.AnchorPoint = Vector2.new(1, 0.5)
 	tag.Position = UDim2.fromScale(1, 0.5)
 	Core.slice(tag, ART, "rim", TAG_RADIUS, C.goldRim, Core.rimTransparency(TAG_RIM, TAG_RADIUS / ART.big, 1), 1)
-	local tagWords = Core.text(tagInside, "Words", { font = F.interBold, size = text.tag, colour = C.goldHi, tracking = TAG_TRACKING, z = 2 })
+	local tagWords = Core.text(tagInside, "Words", { font = F.bold, size = text.tag, colour = C.goldHi, tracking = TAG_TRACKING, z = 2 })
 	tagWords.label.AutomaticSize = Enum.AutomaticSize.X
 	tagWords.label.Size = UDim2.fromScale(0, 1)
 	tagWords.set(Layout.TAGS[card.kind] or string.upper(card.kind))
@@ -267,7 +267,7 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 		rule.layout(inner, 0.5)
 		rule.root.AnchorPoint = Vector2.new(0, 0.5)
 		rule.root.Position = UDim2.fromScale(0, 0.5)
-		local about = Core.text(content, "About", { font = F.inter, size = text.about, colour = ABOUT, z = 2 }).label
+		local about = Core.text(content, "About", { font = F.body, size = text.about, colour = ABOUT, z = 2 }).label
 		about.TextWrapped = true
 		about.TextXAlignment = Enum.TextXAlignment.Left
 		about.TextYAlignment = Enum.TextYAlignment.Top
@@ -279,23 +279,23 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 	end
 
 	-- Goals: a box, what to do, how far along.
-	local goalSide = Layout.lineBox(text.goal, EM.inter)
+	local goalSide = Layout.lineBox(text.goal, EM.words)
 	for i, goal in card.goals do
-		local row = line(content, `Goal{i}`, Layout.lineBox(text.goal, EM.inter, GOAL_LINE), 10 + i)
+		local row = line(content, `Goal{i}`, Layout.lineBox(text.goal, EM.words, GOAL_LINE), 10 + i)
 		local tick = Core.frame(row, "Box", 2)
 		tick.AnchorPoint = Vector2.new(0.5, 0.5)
 		tick.Position = UDim2.new(0, goalSide / 2, 0.5, 0)
 		tick.Size = UDim2.fromOffset(goalSide - 2 * GOAL_BOX_RIM, goalSide - 2 * GOAL_BOX_RIM)
 		Core.corner(tick, UDim.new(0, GOAL_BOX_RADIUS))
 		Core.stroke(tick, C.silver, GOAL_BOX_RIM, 1 - GOAL_BOX_ALPHA)
-		-- The canvas's count is a <b> in a 600 line, which browsers draw at 900: the kit's heaviest Inter.
-		local count = Core.text(row, "Count", { font = F.interHeavy, size = text.goal, colour = C.gold, z = 2 })
+		-- The canvas's count is a <b> in a 600 line, which browsers draw at 900: the UI's boldest weight.
+		local count = Core.text(row, "Count", { font = F.bold, size = text.goal, colour = C.gold, z = 2 })
 		count.label.AnchorPoint = Vector2.new(1, 0)
 		count.label.Position = UDim2.fromScale(1, 0)
 		count.label.AutomaticSize = Enum.AutomaticSize.X
 		count.label.Size = UDim2.fromScale(0, 1)
 		count.set(`{goal.have} / {goal.need}`)
-		local what = Core.text(row, "What", { font = F.interSemibold, size = text.goal, colour = C.text, z = 2 }).label
+		local what = Core.text(row, "What", { font = F.semibold, size = text.goal, colour = C.text, z = 2 }).label
 		what.TextXAlignment = Enum.TextXAlignment.Left
 		what.TextTruncate = Enum.TextTruncate.AtEnd
 		what.Position = UDim2.fromOffset(goalSide + GOAL_GAP, 0)
@@ -309,7 +309,7 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 		chips.AutomaticSize = Enum.AutomaticSize.Y
 		local chipList = list(chips, Enum.FillDirection.Horizontal, CHIP_GAP)
 		chipList.Wraps = true
-		local chipPad = math.round(CHIP_PAD * text.reward * EM.inter)
+		local chipPad = math.round(CHIP_PAD * text.reward * EM.words)
 		for i, reward in card.rewards do
 			local chip, inside = paddedBox(chips, `Reward{i}`, text.rewardHeight, chipPad)
 			chip.LayoutOrder = i
@@ -321,7 +321,7 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 				icon.AnchorPoint = Vector2.zero
 				icon.LayoutOrder = 1
 			end
-			autoLabel(inside, "Words", { font = F.interBold, size = text.reward, colour = C.text, z = 2 }, reward.text, 2)
+			autoLabel(inside, "Words", { font = F.bold, size = text.reward, colour = C.text, z = 2 }, reward.text, 2)
 		end
 	end
 
@@ -478,8 +478,8 @@ function Card.banner(group: Frame, layout: Layout.Layout): Banner
 	words.Size = UDim2.fromScale(1, 1)
 	local stack = list(words, Enum.FillDirection.Vertical, text.bannerGap)
 	stack.HorizontalAlignment = Enum.HorizontalAlignment.Center
-	local kind = Core.text(words, "Kind", { font = F.interBold, size = text.bannerKind, colour = C.gold, tracking = BANNER_KIND_TRACKING, z = 2 })
-	kind.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.bannerKind, EM.inter))
+	local kind = Core.text(words, "Kind", { font = F.bold, size = text.bannerKind, colour = C.gold, tracking = BANNER_KIND_TRACKING, z = 2 })
+	kind.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.bannerKind, EM.words))
 	kind.label.LayoutOrder = 1
 	kind.set(LABELS.accepted)
 	local name = goldName(
@@ -491,8 +491,8 @@ function Card.banner(group: Frame, layout: Layout.Layout): Banner
 		Enum.TextXAlignment.Center
 	)
 	name.label.LayoutOrder = 2
-	local sub = Core.text(words, "Sub", { font = F.inter, size = text.bannerSub, colour = C.toneLight, z = 2 })
-	sub.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.bannerSub, EM.inter))
+	local sub = Core.text(words, "Sub", { font = F.body, size = text.bannerSub, colour = C.toneLight, z = 2 })
+	sub.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.bannerSub, EM.words))
 	sub.label.LayoutOrder = 3
 	sub.set(LABELS.tracked)
 	local fade = Fade.new(plate.root)

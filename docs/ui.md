@@ -60,14 +60,16 @@ Fonts (`Core.F`):
 - `display` is Roman Antique, the shell's headings. It stands in for the
   canvases' Cinzel, which Roblox lacks.
 - `body`, `semibold` and `bold` are Builder Sans, the shell's words.
-- The talk screen uses `inter*` (Inter) for its words and `heading` (Libre
-  Baskerville Bold) for its headings. Libre Baskerville Bold is nearer to
-  Cinzel in weight and width (see [dialogue](dialogue.md) for the sizes).
+- Every screen's words are Builder Sans, the talk screen's too (user,
+  2026-12-14: its lines and answers must match the rest of the UI). The
+  canvases draw them in Inter.
+- The talk screen's headings are `heading` (Libre Baskerville Bold), as are
+  the station screens'. It is nearer to Cinzel in weight and width than
+  Roman Antique (see [dialogue](dialogue.md) for the sizes).
 
 `Core.text`'s `tracking` is CSS letter-spacing (em). `Core.styled` draws it
 as rich-text spaces between the letters, sized from the font's own space
-width, measured with TextService (`SPACE_EM`: Inter's weights and Libre
-Baskerville Bold). Roman Antique and Builder Sans still use an old guess of
+width, measured with TextService (`SPACE_EM`: Libre Baskerville Bold). Roman Antique and Builder Sans still use an old guess of
 0.27 em, while they measure 0.19 to 0.21. So the shell's tracking comes out
 22 to 29% short of its canvases. Its approved pages were tuned with the
 guess, so changing it is waiting on a decision.

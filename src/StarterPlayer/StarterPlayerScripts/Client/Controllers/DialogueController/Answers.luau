@@ -124,7 +124,7 @@ function Answers.new(group: Frame, layout: Layout.Layout, onPick: (index: number
 				local plate = Core.plate(group, `Answer{i}`, { radius = RADIUS, edge = EDGE, button = true, z = 3 })
 				local button = plate.root :: TextButton
 				Core.place(button, spec.x, y, spec.w, spec.h)
-				local label = Core.text(button, "Words", { font = F.interSemibold, size = text.choice, colour = C.text, z = 2 }).label
+				local label = Core.text(button, "Words", { font = F.semibold, size = text.choice, colour = C.text, z = 2 }).label
 				label.TextXAlignment = Enum.TextXAlignment.Left
 				label.TextWrapped = true
 				label.LineHeight = text.choiceLine / text.choice

@@ -108,17 +108,21 @@ hide while a talk is up.
     Talk stops the legs instead.
 - **Prompts and HUD:** while a talk is up, the world's prompts are off
   (`PromptGate`), the HUD hides (`Hud.hide`) and so do the touch controls.
-- **Text sizes:** written as the canvas's CSS px. `Layout` turns them into
-  Roblox TextSize, which is a font's whole line height, so it is bigger:
-  - Inter by 1.2.
+- **Players:** once the camera is halfway into its swing, every player's
+  character hides on this device, yours too, sine height, so it is bigger:
+  - Words by 1.31. The canvas draws them in Inter, the game in Builder Sans
+    like every other screen (user, 2026-12-14), sized so its capitals are as
+    tall: Inter's are 0.73 of a CSS px, Builder Sans's 0.556 of a TextSize
+    (its font file: 0.70 of a 1.26 line).
   - Headings by 1.11. The canvas's headings are Cinzel, which Roblox lacks,
     so Libre Baskerville Bold (`Core.F.heading`) stands in, sized so its
     capitals are as tall.
   - These were measured in Studio against Chrome (2026-12-14). TextSize
     stops at 100, and so does the size TextService measures at.
-- **Letter spacing:** `Layout.interTracking` and `Layout.headingTracking`
-  turn the canvas's CSS letter-spacing into Glass tracking. A heading also
-  names its letters, as the stand-in needs opposite fixes:
+- **Letter spacing:** `Layout.wordsTracking` and `Layout.headingTracking`
+  turn the canvas's CSS letter-spacing into Glass tracking. Builder Sans is
+  spaced with Glass's old guess, as on every screen (see [ui](ui.md)). A
+  heading also names its letters, as the stand-in needs opposite fixes:
   - `"capitals"` (NEXT, ACCEPT, YOUR ANSWER) take spacing off, as Libre's
     capitals run a few % wider than Cinzel's. Short words heavy in T and E
     (NEXT, TALK) still run 6 to 10% wide.
@@ -129,9 +133,9 @@ hide while a talk is up.
   `Layout.lineHeight`. CSS puts half of each line's leading above it and
   half below, while Roblox starts the first line at the top, so it pads
   half the leading at each end.
-- **Fonts:** Inter and Libre Baskerville are Creator Store fonts, which
-  download on first use. The controller fetches them at start, so the first
-  talk doesn't show the fallback font.
+- **Fonts:** Builder Sans SemiBold and Libre Baskerville download on first
+  use. The controller fetches the talk's fonts at start, so the first talk
+  doesn't show the fallback font.
 
 ## Adding a talk
 

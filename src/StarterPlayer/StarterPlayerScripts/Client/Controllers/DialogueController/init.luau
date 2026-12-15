@@ -45,8 +45,8 @@ local SCREEN = "Dialogue"
 local MARKS = "TalkMarks"
 local HOLDER = "Talk" -- PromptGate's owner and Hud.hide's reason
 local TIMES = Layout.TIMES
--- The talk screen's Creator Store fonts (Core.F), which download on first use.
-local FONTS = { "inter", "interSemibold", "interBold", "interHeavy", "heading" }
+-- The talk screen's fonts (Core.F); Builder Sans SemiBold and Libre Baskerville download on first use.
+local FONTS = { "body", "semibold", "bold", "heading" }
 
 type Phase = "enter" | "talk" | "leaving"
 

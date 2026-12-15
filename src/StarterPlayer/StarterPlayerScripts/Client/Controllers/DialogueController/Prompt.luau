@@ -109,7 +109,7 @@ local function markArt(parent: Instance, layout: Layout.Layout, at: UDim2): Mark
 	Core.gradient(face, MARK_GOLD, nil, 45)
 	local ringRadius = MARK_RADIUS + MARK_RING
 	Core.slice(diamond, ART, "rim", ringRadius, C.goldRim, Core.rimTransparency(1, ringRadius / ART.big, MARK_RING), 2, -MARK_RING)
-	local glyph = Core.text(root, "Glyph", { font = F.interHeavy, size = layout.text.markGlyph, colour = MARK_GLYPH, z = 3 }).label
+	local glyph = Core.text(root, "Glyph", { font = F.bold, size = layout.text.markGlyph, colour = MARK_GLYPH, z = 3 }).label
 	glyph.Size = UDim2.fromScale(1, 1)
 	local info = TweenInfo.new(Layout.READY_PULSE / 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 	local bob = TweenService:Create(root, info, { Position = at - UDim2.fromOffset(0, MARK_BOB) })
@@ -191,8 +191,8 @@ local function pill(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	talk.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.pillTalk, Layout.EM.heading))
 	talk.label.LayoutOrder = 1
 	talk.set(Layout.LABELS.talk)
-	local who = Core.text(words, "Who", { font = F.inter, size = text.pillName, colour = C.toneLight, alignX = Enum.TextXAlignment.Left, z = 3 })
-	who.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.pillName, Layout.EM.inter))
+	local who = Core.text(words, "Who", { font = F.body, size = text.pillName, colour = C.toneLight, alignX = Enum.TextXAlignment.Left, z = 3 })
+	who.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.pillName, Layout.EM.words))
 	who.label.TextTruncate = Enum.TextTruncate.AtEnd
 	who.label.LayoutOrder = 2
 	who.set(prompt.ObjectText)

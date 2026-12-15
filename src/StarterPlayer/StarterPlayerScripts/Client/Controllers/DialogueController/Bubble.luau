@@ -48,7 +48,7 @@ local PLATE_EDGE = 4
 local PLATE_RADIUS = 14
 local NEXT_RADIUS = 14
 local NAME_GAP = 5 -- between the role and the name
-local ROLE_TRACKING = Layout.interTracking(0.24)
+local ROLE_TRACKING = Layout.wordsTracking(0.24)
 local NAME_TRACKING = Layout.headingTracking(0.05, "smallCaps")
 local NEXT_TRACKING = Layout.headingTracking(0.14, "capitals")
 local NEXT_GAP = 8 -- between NEXT's word and its chevron
@@ -75,7 +75,7 @@ function Bubble.new(group: Frame, layout: Layout.Layout, onNext: () -> ()): Bubb
 	local say = Instance.new("TextLabel")
 	say.Name = "Say"
 	say.BackgroundTransparency = 1
-	say.FontFace = F.inter
+	say.FontFace = F.body
 	say.TextSize = text.say
 	say.TextColor3 = SAY_COLOUR
 	say.TextWrapped = true
@@ -112,7 +112,7 @@ function Bubble.new(group: Frame, layout: Layout.Layout, onNext: () -> ()): Bubb
 	list.Padding = UDim.new(0, NAME_GAP)
 	list.Parent = words
 	Fit.follow(plate.root, list, "X", text.platePad)
-	local role = Core.text(words, "Role", { font = F.interBold, size = text.role, colour = C.gold, tracking = ROLE_TRACKING, z = 2 })
+	local role = Core.text(words, "Role", { font = F.bold, size = text.role, colour = C.gold, tracking = ROLE_TRACKING, z = 2 })
 	role.label.AutomaticSize = Enum.AutomaticSize.X
 	role.label.Size = UDim2.fromOffset(0, text.role)
 	role.label.TextXAlignment = Enum.TextXAlignment.Left

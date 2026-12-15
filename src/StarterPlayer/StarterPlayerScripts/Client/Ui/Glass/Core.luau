@@ -57,25 +57,18 @@ local function family(name: string, weight: Enum.FontWeight?): Font
 	return Font.new(`rbxasset://fonts/families/{name}.json`, weight or Enum.FontWeight.Regular)
 end
 
--- Inter, the canvases' words, is a Roblox-made font on the Creator Store.
-local INTER = "rbxassetid://12187365364"
-
 -- Libre Baskerville, a Roblox-made font on the Creator Store.
 local LIBRE_BASKERVILLE = "rbxassetid://12187365769"
 
 -- Roblox has no Cinzel, the canvases' headings: the shell's Roman Antique has its classical
 -- capitals but one light, narrow weight; Libre Baskerville Bold is the nearest in weight and width
--- (the talk screen's). The shell's words are Builder Sans; the talk screen's are Inter.
+-- (the talk screen's). The canvases' words are Inter; every screen's here are Builder Sans.
 Core.F = {
 	display = family("RomanAntique"),
 	heading = Font.new(LIBRE_BASKERVILLE, Enum.FontWeight.Bold),
 	body = family("BuilderSans", Enum.FontWeight.Medium),
 	semibold = family("BuilderSans", Enum.FontWeight.SemiBold),
 	bold = family("BuilderSans", Enum.FontWeight.Bold),
-	inter = Font.new(INTER, Enum.FontWeight.Medium),
-	interSemibold = Font.new(INTER, Enum.FontWeight.SemiBold),
-	interBold = Font.new(INTER, Enum.FontWeight.Bold),
-	interHeavy = Font.new(INTER, Enum.FontWeight.ExtraBold),
 }
 
 -- The canvas's timings, in seconds.
@@ -365,12 +358,6 @@ end
 -- Tracking is spaces between letters, sized from the font's space (em of TextSize, measured with
 -- TextService, 2026-12-14).
 local SPACE_EM: { [string]: { [Enum.FontWeight]: number } } = {
-	[INTER] = {
-		[Enum.FontWeight.Medium] = 0.221,
-		[Enum.FontWeight.SemiBold] = 0.207,
-		[Enum.FontWeight.Bold] = 0.194,
-		[Enum.FontWeight.ExtraBold] = 0.179,
-	},
 	[LIBRE_BASKERVILLE] = { [Enum.FontWeight.Bold] = 0.217 },
 }
 -- TODO: Roman Antique (0.193) and Builder Sans (0.201 to 0.211) measure narrower too, so the
