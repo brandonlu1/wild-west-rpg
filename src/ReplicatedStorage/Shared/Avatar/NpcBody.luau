@@ -12,7 +12,9 @@
 	and every townsperson must appear. The joints are the standard R6 ones, so
 	R6 animations play on it.
 
+	  NpcBody.SCALE              how much bigger than a classic R6 body it is built
 	  NpcBody.ROOT_HEIGHT        the root's height over the feet (the talk camera)
+	  NpcBody.HEAD_TOP           the head's top over the root (the quest marker)
 	  NpcBody.build(key, feet)   -> Model, its feet at `feet` (a CFrame on the
 	                               ground, facing its look vector); not parented.
 	                               Without the art yet it is built bare; dress
@@ -36,8 +38,14 @@ local NpcBody = {}
 
 local ART_KEY = "npcs"
 local LEG_HEIGHT = 2 -- the hips' height: the R6 torso's middle sits 3 studs above the feet
+-- Every player stands 5.5 studs (Avatar Settings, Consistent Gameplay scales each R15 avatar to it);
+-- a classic R6 body reaches 5.08 at the top of its head mesh. Townsfolk are scaled up to match.
+local PLAYER_HEIGHT = 5.5
+local CLASSIC_HEIGHT = 5.08
+NpcBody.SCALE = PLAYER_HEIGHT / CLASSIC_HEIGHT
 -- The root's height over the feet (the torso's middle), for whoever finds the feet from the root.
-NpcBody.ROOT_HEIGHT = LEG_HEIGHT + 1
+NpcBody.ROOT_HEIGHT = (LEG_HEIGHT + 1) * NpcBody.SCALE
+NpcBody.HEAD_TOP = (CLASSIC_HEIGHT - (LEG_HEIGHT + 1)) * NpcBody.SCALE
 local CLASSIC_HEAD_SCALE = Vector3.new(1.25, 1.25, 1.25) -- the classic head mesh on a 2x1x1 head
 local DRESSED = "NpcDressed" -- attribute on the model once its 3D pieces are on
 
@@ -175,6 +183,8 @@ function NpcBody.build(key: string, feet: CFrame): Model
 	Instance.new("Animator").Parent = humanoid
 	humanoid.Parent = model
 
+	model.WorldPivot = feet -- scaled about the feet, so it still stands on the ground
+	model:ScaleTo(NpcBody.SCALE)
 	NpcBody.dress(model, key)
 	return model
 end
@@ -202,10 +212,12 @@ local function wear(model: Model, piece: NpcMesh.Piece, colour: Color3, source: 
 	-- clear colour map in Overlay mode, so the part's own Color shows. Kept, as in Avatar.Dress.
 	meshPart.Material = Enum.Material.SmoothPlastic
 	meshPart.TextureID = ""
-	meshPart.Size = piece.size
+	-- Dressing can come after the model was scaled (the art loads late), so a piece takes its scale.
+	local scale: number = model:GetScale()
+	meshPart.Size = piece.size * scale
 	meshPart.Color = colour
 	meshPart:SetAttribute(TownNpc.PIECE, true)
-	local offset = CFrame.new(piece.at)
+	local offset = CFrame.new(piece.at * scale)
 	meshPart.CFrame = rider.CFrame * offset
 	local weld = Instance.new("Weld")
 	weld.Part0 = rider

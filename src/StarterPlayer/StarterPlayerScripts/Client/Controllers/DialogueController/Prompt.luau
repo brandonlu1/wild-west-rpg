@@ -3,12 +3,13 @@
 	DialogueController.Prompt: what floats over a townsperson's head (the
 	approved talk screen).
 	  The Talk pill: the server's Talk prompt (Style Custom) drawn as a glass
-	  pill, its key cap, TALK over the speaker's name, and a tail pointing
-	  down at them. Phones show the talk icon in place of a key; a tap or a
-	  click talks too.
+	  pill, its key cap and TALK over the speaker's name, standing exactly
+	  where Roblox draws its own prompt (centred on the prompt's part, user
+	  2026-12-14: "replace it 1:1"). Phones show the talk icon in place of a
+	  key; a tap or a click talks too.
 	  The marker: a gold diamond with ! (a quest to offer) or ? (one to hand
-	  in) over the townsfolk the TalkMarks hud bit names. While the pill
-	  shows, the marker rides above it; both hide while a talk is up.
+	  in) over the head of the townsfolk the TalkMarks hud bit names. Both
+	  hide while a talk is up.
 
 	  Prompt.new(playerGui) -> Prompt
 	  prompt.setMarks(marks)    { [npc key]: "offer" | "ready" }
@@ -21,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local NpcBody = require(ReplicatedStorage.Shared.Avatar.NpcBody)
 local Rules = require(ReplicatedStorage.Shared.Dialogue)
 local TownNpc = require(ReplicatedStorage.Shared.Avatar.TownNpc)
 local UiFolder = script:FindFirstAncestor("Client").Ui
@@ -36,10 +38,6 @@ local ART = Core.Art.plate
 local GALLERY = "gallery" -- the demo station's rows of every townsperson: no talks there
 local PILL_RADIUS = 16
 local PILL_EDGE = 4
-local PILL_LIFT = Vector3.new(0, 0.5, 0) -- studs between the head and the tail's tip
-local TAIL = Vector2.new(16, 9) -- the tail under the pill
-local TAIL_GAP = 1 -- px between the pill and its tail
-local TAIL_ALPHA = 0.7
 local GLOW_ROOM = 24 -- px kept round the pill for its glow
 local LEAD_LEFT = 12 -- the key cap's or talk icon's left edge
 local WORDS_GAP = 4 -- between TALK and the name
@@ -63,7 +61,7 @@ export type Prompt = {
 
 type MarkArt = { root: Frame, glyph: TextLabel, bob: Tween }
 type Marker = { gui: BillboardGui, art: MarkArt }
-type Pill = { gui: BillboardGui, mark: MarkArt }
+type Pill = { gui: BillboardGui }
 
 local Prompt = {}
 
@@ -117,22 +115,22 @@ local function markArt(parent: Instance, layout: Layout.Layout, at: UDim2): Mark
 	return { root = root, glyph = glyph, bob = bob }
 end
 
--- The Talk pill for one shown prompt, with room above it for the townsperson's marker.
+-- The Talk pill for one shown prompt, placed as Roblox places its default prompt: on the
+-- prompt's part, centred, moved by UIOffset, drawn over the world.
 local function pill(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInputType, layout: Layout.Layout): Pill
 	local size = layout.pill
 	local text = layout.text
-	local room = markRoom(layout)
-	local above = math.max(GLOW_ROOM, layout.markAbove + room / 2)
+	local above = GLOW_ROOM
 	-- Built at design size and scaled as the HUD is, so it matches the talk screen on any screen.
-	local design = Vector2.new(size.X + 2 * GLOW_ROOM, above + size.Y + TAIL_GAP + TAIL.Y + GLOW_ROOM)
+	local design = Vector2.new(size.X + 2 * GLOW_ROOM, size.Y + 2 * GLOW_ROOM)
 	local fitScale = HudLayout.scaleFor(HudLayout.current(), Workspace.CurrentCamera.ViewportSize)
 	local gui = billboard("TalkPill", design * fitScale)
 	gui.AlwaysOnTop = true
-	gui.StudsOffsetWorldSpace = PILL_LIFT
-	gui.Adornee = prompt.Parent :: Attachment
+	gui.SizeOffset = Vector2.new(prompt.UIOffset.X / (design.X * fitScale), prompt.UIOffset.Y / (design.Y * fitScale))
+	gui.Adornee = prompt.Parent :: BasePart
 	local fit = Core.frame(gui, "Fit", 1)
-	fit.AnchorPoint = Vector2.new(0.5, 1)
-	fit.Position = UDim2.fromScale(0.5, 1)
+	fit.AnchorPoint = Vector2.new(0.5, 0.5)
+	fit.Position = UDim2.fromScale(0.5, 0.5)
 	fit.Size = UDim2.fromOffset(design.X, design.Y)
 	local fitter = Instance.new("UIScale")
 	fitter.Scale = fitScale
@@ -140,24 +138,9 @@ local function pill(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 
 	local plate = Core.plate(fit, "Pill", { radius = PILL_RADIUS, edge = PILL_EDGE, button = true, z = 2 })
 	local button = plate.root :: TextButton
-	-- Anchored on its bottom edge, so it grows away from its tail as the pointer lands on it.
-	button.AnchorPoint = Vector2.new(0.5, 1)
-	button.Position = UDim2.fromOffset(design.X / 2, above + size.Y)
+	button.AnchorPoint = Vector2.new(0.5, 0.5)
+	button.Position = UDim2.fromOffset(design.X / 2, above + size.Y / 2)
 	button.Size = UDim2.fromOffset(size.X, size.Y)
-	-- The tail: the lower half of a turned square, clipped so none of it shows through the glass.
-	local tail = Core.frame(fit, "Tail", 1)
-	tail.AnchorPoint = Vector2.new(0.5, 0)
-	tail.Position = UDim2.fromOffset(design.X / 2, above + size.Y + TAIL_GAP)
-	tail.Size = UDim2.fromOffset(TAIL.X, TAIL.Y)
-	tail.ClipsDescendants = true
-	local tip = Core.frame(tail, "Tip", 1)
-	tip.AnchorPoint = Vector2.new(0.5, 0.5)
-	tip.Position = UDim2.fromScale(0.5, 0)
-	local side = TAIL.X / math.sqrt(2)
-	tip.Size = UDim2.fromOffset(side, side)
-	tip.Rotation = 45
-	tip.BackgroundTransparency = 1 - TAIL_ALPHA
-	tip.BackgroundColor3 = C.silver
 
 	-- What starts the talk: the key, or the talk icon where there are no keys.
 	local lead = layout.pillLead
@@ -197,8 +180,6 @@ local function pill(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	who.label.LayoutOrder = 2
 	who.set(prompt.ObjectText)
 
-	local mark = markArt(fit, layout, UDim2.fromOffset(design.X / 2, above - layout.markAbove))
-	mark.root.Visible = false
 
 	Core.pressable(button, HOVER_SCALE, 0.96, function(on)
 		plate.setLook(if on then Layout.LOOKS.prompt else "idle")
@@ -207,15 +188,15 @@ local function pill(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 		prompt:InputHoldBegin()
 		prompt:InputHoldEnd()
 	end)
-	return { gui = gui, mark = mark }
+	return { gui = gui }
 end
 
--- The marker over a townsperson while no pill shows over them.
+-- The marker over a townsperson's head.
 local function marker(root: BasePart, layout: Layout.Layout): Marker
 	local room = markRoom(layout)
 	local gui = billboard("TalkMark", Vector2.new(room, room))
 	gui.MaxDistance = MARK_SEEN
-	gui.StudsOffsetWorldSpace = Rules.PROMPT_AT + MARK_LIFT
+	gui.StudsOffsetWorldSpace = Vector3.new(0, NpcBody.HEAD_TOP, 0) + MARK_LIFT
 	gui.Adornee = root
 	return { gui = gui, art = markArt(gui, layout, UDim2.fromScale(0.5, 0.5)) }
 end
@@ -238,17 +219,6 @@ function Prompt.new(playerGui: Instance): Prompt
 		local mark = if typeof(key) == "string" then marks[key] else nil
 		local root = model.PrimaryPart
 		local shown = mark ~= nil and model:GetAttribute("Where") ~= GALLERY
-		-- A pill over this townsperson carries the marker while it shows.
-		local overPill = false
-		for prompt, p in pills do
-			if prompt:IsDescendantOf(model) then
-				overPill = true
-				p.mark.root.Visible = shown
-				if mark then
-					p.mark.glyph.Text = GLYPHS[mark]
-				end
-			end
-		end
 		local current = markers[model]
 		if not shown or root == nil then
 			if current then
@@ -267,7 +237,7 @@ function Prompt.new(playerGui: Instance): Prompt
 		end
 		local m = current :: Marker
 		m.art.glyph.Text = GLYPHS[mark :: Rules.Mark]
-		m.gui.Enabled = not hidden and not overPill
+		m.gui.Enabled = not hidden
 	end
 
 	local function refreshAll()
@@ -306,7 +276,6 @@ function Prompt.new(playerGui: Instance): Prompt
 	local function dropPill(prompt: ProximityPrompt)
 		local p = pills[prompt]
 		if p then
-			p.mark.bob:Cancel()
 			p.gui:Destroy()
 			pills[prompt] = nil
 		end
@@ -327,13 +296,9 @@ function Prompt.new(playerGui: Instance): Prompt
 		p.gui.Enabled = not hidden
 		p.gui.Parent = playerGui
 		pills[prompt] = p
-		refreshAll()
 	end)
 	ProximityPromptService.PromptHidden:Connect(function(prompt)
-		if pills[prompt] then
-			dropPill(prompt)
-			refreshAll()
-		end
+		dropPill(prompt)
 	end)
 
 	return {

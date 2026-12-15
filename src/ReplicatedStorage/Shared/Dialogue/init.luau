@@ -31,8 +31,6 @@ export type Mark = "offer" | "ready"
 local Dialogue = {}
 
 Dialogue.PROMPT = "TalkPrompt" -- the Talk prompt's name on a townsperson (server builds, device draws)
--- Where over a townsperson's root the prompt and the ! or ? marker sit: the top of the R6 head (Avatar/NpcBody).
-Dialogue.PROMPT_AT = Vector3.new(0, 2, 0)
 -- Dialogue.HandIn's answer when the reward won't fit: the talk goes on to the node's `full` line.
 Dialogue.NO_ROOM = "no room"
 

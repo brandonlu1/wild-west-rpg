@@ -239,9 +239,7 @@ local function addNpc(instance: Instance)
 	if talk == nil or root == nil then
 		return
 	end
-	local spot = Instance.new("Attachment")
-	spot.Name = Rules.PROMPT
-	spot.Position = Rules.PROMPT_AT
+	-- On the root, as every prompt in the game sits on its thing: it shows where Roblox's own would.
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = Rules.PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
@@ -251,8 +249,7 @@ local function addNpc(instance: Instance)
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = PROMPT_REACH
 	prompt.RequiresLineOfSight = false
-	prompt.Parent = spot
-	spot.Parent = root
+	prompt.Parent = root
 	local npc: Npc = { model = instance, key = key :: string, talk = talk, root = root, prompt = prompt }
 	npcs[prompt] = npc
 	byModel[instance] = npc

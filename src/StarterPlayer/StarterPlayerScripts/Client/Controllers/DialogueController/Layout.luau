@@ -68,7 +68,6 @@ export type Layout = {
 	pill: Vector2, -- the Talk prompt over a head
 	pillLead: { cap: number, capFont: number, icon: number, words: number }, -- its key cap or talk icon, and where its words start
 	marker: number, -- the ! or ? diamond's side
-	markAbove: number, -- px from the Talk pill's top up to the diamond's middle
 	bubble: Box,
 	say: { left: number, top: number, right: number }, -- the line's inset in the bubble
 	plate: { x: number, y: number, h: number }, -- the name plate over the bubble's corner
@@ -116,7 +115,6 @@ Layout.PC = table.freeze({
 	pill = Vector2.new(236, 58),
 	pillLead = { cap = 28, capFont = 16, icon = 22, words = 52 },
 	marker = 34,
-	markAbove = 28,
 	bubble = box(380, 822, 1160, 212),
 	say = { left = 56, top = 54, right = 56 },
 	plate = { x = 412, y = 788, h = 64 },
@@ -173,7 +171,6 @@ Layout.PHONE = table.freeze({
 	pill = Vector2.new(156, 44),
 	pillLead = { cap = 0, capFont = 0, icon = 22, words = 44 },
 	marker = 24,
-	markAbove = 20,
 	bubble = box(64, 262, 716, 118),
 	say = { left = 20, top = 34, right = 136 },
 	plate = { x = 84, y = 244, h = 38 },

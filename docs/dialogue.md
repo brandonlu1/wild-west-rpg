@@ -52,7 +52,10 @@ sheriff = {
 ## The flow
 
 1. The server gives every townsperson with a talk (outside the gallery) a
-   Talk prompt: Style Custom, so the device draws it as a glass pill.
+   Talk prompt on its root: Style Custom, so the device draws it as a glass
+   pill, placed exactly where Roblox draws its own prompt (centred on the
+   root, moved by UIOffset, over the world; user 2026-12-14: "replace it
+   1:1").
 2. Pressing it opens the Dialogue screen (`Shared/Screens/Town`) at the node
    the player's quests choose (`Dialogue.opening`), with the quest cards the
    talk needs. The server sets "Talking" on the character, so the player
@@ -79,8 +82,9 @@ Sheriff.
 A gold diamond floats over a townsperson with a quest for the player: `!`
 for one to offer, `?` for one to hand in (`Dialogue.mark`). It is per player:
 the server's TalkMarks hud bit, sent after the player's quests change, and
-only when it did. While the Talk pill shows, the marker rides above it. Both
-hide while a talk is up.
+only when it did. It stays over the head while the Talk pill shows. Both
+hide while a talk is up. The talk camera's shot (`Shot`) is the canvas's,
+grown by `NpcBody.SCALE` with the body.
 
 ## The talk screen
 
@@ -95,7 +99,7 @@ hide while a talk is up.
 | `Bubble` | the line's bubble, the name plate over its corner, NEXT (GOODBYE on the last line) |
 | `Answers` | 2 to 4 answers under YOUR ANSWER |
 | `Card` | the quest card, the ACCEPTED stamp and the QUEST ACCEPTED banner |
-| `Prompt` | the Talk pill over a head and the `!` / `?` markers |
+| `Prompt` | the Talk pill (where Roblox's own prompt goes) and the `!` / `?` markers |
 | `Input` | the talk's keys, in an InputContext that sinks the game's keys |
 | `Fade`, `Fit`, `KeyCap` | a piece that fades as a whole; a plate sized to its content; a button's key cap |
 

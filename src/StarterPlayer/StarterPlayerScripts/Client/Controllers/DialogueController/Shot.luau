@@ -32,13 +32,15 @@ local BIND = "WildWestTalkCamera"
 local PRIORITY = Enum.RenderPriority.Camera.Value + 10
 local TIMES = Layout.TIMES
 
--- The shot, in studs round the townsperson's feet (TALK_ORBIT on the canvas).
+-- The shot, in studs round the townsperson's feet (TALK_ORBIT on the canvas, drawn on a classic
+-- R6 body): grown with the body, so the framing stays the canvas's.
+local BODY = NpcBody.SCALE
 local ORBIT = table.freeze({
 	turn = math.rad(-30), -- the eye's angle off the line out to the player, about the up axis
-	distance = 6.6,
-	height = 4.6, -- the eye over the feet
-	aimUp = 3.8, -- it looks at their chest...
-	aimRight = 0.9, -- ...moved this far right, so they stand left of the answers and the quest card
+	distance = 6.6 * BODY,
+	height = 4.6 * BODY, -- the eye over the feet
+	aimUp = 3.8 * BODY, -- it looks at their chest...
+	aimRight = 0.9 * BODY, -- ...moved this far right, so they stand left of the answers and the quest card
 })
 local TALK_FOV = 40 -- degrees, vertical
 local WALL_GAP = 0.5 -- studs the eye keeps off a wall behind it
