@@ -103,6 +103,9 @@ local DODGE_ORDER = 6
 local NOTE_TEXT = 12
 local NOTE_MARGIN = Vector2.new(12, 6)
 local TOOL_INPUT = "Tool" -- the wheel's hint shows its keys
+-- Roblox's parts this HUD stands in for: the health bar (Vitals), and the player list,
+-- which opens over the minimap on PC and on Tab, the hub's key.
+local ROBLOX_PARTS_OFF = { Enum.CoreGuiType.Health, Enum.CoreGuiType.PlayerList }
 local NAMES = { -- for the Studio note
 	Level = "Level",
 	Working = "Trade",
@@ -349,9 +352,11 @@ function Hud.start()
 	end)
 	main.Visible = not screens.isMenuOpen()
 
-	local ok, err = pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
-	if not ok then
-		warn(`[Hud] couldn't hide Roblox's health bar: {err}`)
+	for _, part in ROBLOX_PARTS_OFF do
+		local ok, err = pcall(StarterGui.SetCoreGuiEnabled, StarterGui, part, false)
+		if not ok then
+			warn(`[Hud] couldn't turn off Roblox's {part.Name}: {err}`)
+		end
 	end
 	gui.Parent = localPlayer:WaitForChild("PlayerGui")
 	RunService.RenderStepped:Connect(update)

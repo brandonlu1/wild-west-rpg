@@ -120,7 +120,8 @@ Key caps are the input actions' own keys (`Ui/Keys`): keyboard keys, gamepad
 buttons when a gamepad is the preferred input, none on touch. While the
 menu shell is open everything but the hotbar steps aside, and
 `Hud.hide(reason, hidden)` hides the whole HUD while any reason holds it (a
-talk). Hud also hides Roblox's own health bar.
+talk). Hud also turns off Roblox's own health bar and player list (the list
+opened over the minimap on PC, and on Tab, the hub's key).
 
 Health, stamina, the dash and the magazine are read from the character
 every frame, and the clock from `DayClock` (words in `Shared/Util/ClockWords`).
