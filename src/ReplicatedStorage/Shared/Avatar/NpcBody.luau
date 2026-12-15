@@ -183,8 +183,9 @@ function NpcBody.build(key: string, feet: CFrame): Model
 	Instance.new("Animator").Parent = humanoid
 	humanoid.Parent = model
 
-	model.WorldPivot = feet -- scaled about the feet, so it still stands on the ground
+	-- ScaleTo grows it about the root (its pivot), so the feet are set back on the ground after.
 	model:ScaleTo(NpcBody.SCALE)
+	model:PivotTo(feet * CFrame.new(0, NpcBody.ROOT_HEIGHT, 0))
 	NpcBody.dress(model, key)
 	return model
 end
