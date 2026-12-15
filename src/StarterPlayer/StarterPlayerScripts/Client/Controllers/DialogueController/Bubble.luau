@@ -12,6 +12,8 @@
 	  bubble.setLine(text)         the whole line, none of it shown yet
 	  bubble.setShown(letters)
 	  bubble.setNext(state, last)  "hidden" | "wait" | "ready"; last: GOODBYE
+	  bubble.setSay(place?)        where the line sits and its size (a shop counter's,
+	                               round its item); nil: the talk's own
 	  bubble.setKeys(mode)         NEXT's key cap for Keys.mode()
 	  bubble.enter(at)             rises in from os.clock() `at`; nil: not shown
 	  bubble.step(now, dt, alpha)  alpha: the whole talk screen's
@@ -32,12 +34,14 @@ local LOOKS = Layout.LOOKS
 local TIMES = Layout.TIMES
 
 export type NextState = "hidden" | "wait" | "ready"
+export type SayPlace = { left: number, top: number, right: number, size: number, pitch: number }
 
 export type Bubble = {
 	setSpeaker: (speaker: string, role: string) -> (),
 	setLine: (text: string) -> (),
 	setShown: (letters: number) -> (),
 	setNext: (state: NextState, last: boolean) -> (),
+	setSay: (place: SayPlace?) -> (),
 	setKeys: (mode: Keys.Mode) -> (),
 	enter: (at: number?) -> (),
 	step: (now: number, dt: number, alpha: number) -> (),
@@ -76,17 +80,27 @@ function Bubble.new(group: Frame, layout: Layout.Layout, onNext: () -> ()): Bubb
 	say.Name = "Say"
 	say.BackgroundTransparency = 1
 	say.FontFace = F.body
-	say.TextSize = text.say
 	say.TextColor3 = SAY_COLOUR
 	say.TextWrapped = true
 	say.TextXAlignment = Enum.TextXAlignment.Left
 	say.TextYAlignment = Enum.TextYAlignment.Top
-	Layout.lineHeight(say, text.sayLine)
 	say.MaxVisibleGraphemes = 0
 	say.Text = ""
 	say.ZIndex = 2
-	say.Position = UDim2.fromOffset(layout.say.left, layout.say.top)
-	say.Size = UDim2.fromOffset(box.w - layout.say.left - layout.say.right, box.h - layout.say.top)
+	local function placeSay(place: SayPlace)
+		say.TextSize = place.size
+		Layout.lineHeight(say, place.pitch)
+		say.Position = UDim2.fromOffset(place.left, place.top)
+		say.Size = UDim2.fromOffset(box.w - place.left - place.right, box.h - place.top)
+	end
+	local talkSay: SayPlace = {
+		left = layout.say.left,
+		top = layout.say.top,
+		right = layout.say.right,
+		size = text.say,
+		pitch = text.sayLine,
+	}
+	placeSay(talkSay)
 	local shadow = Core.stroke(say, C.night, 1, SAY_SHADOW)
 	shadow.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	say.Parent = bubble.root
@@ -207,6 +221,9 @@ function Bubble.new(group: Frame, layout: Layout.Layout, onNext: () -> ()): Bubb
 				nextState = state
 				paintNext()
 			end
+		end,
+		setSay = function(place: SayPlace?)
+			placeSay(place or talkSay)
 		end,
 		setKeys = function(mode: Keys.Mode)
 			nextFade.restyle(function()

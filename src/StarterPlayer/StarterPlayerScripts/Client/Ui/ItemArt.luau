@@ -12,13 +12,21 @@
 local ItemArt = {}
 
 local IMAGES: { [string]: string } = {
+	CampKit = "rbxassetid://127256070044472",
 	CopperOre = "rbxassetid://70372204164122",
 	DrifterHat = "rbxassetid://107479860064426",
 	GoldOre = "rbxassetid://75198603285350",
+	GoldPan = "rbxassetid://130582948864406",
+	Haversack = "rbxassetid://121361941680416",
+	Lantern = "rbxassetid://122684724285465",
 	MessengerGun = "rbxassetid://99280604675548",
 	Peacekeeper = "rbxassetid://88433716872880",
+	Pick = "rbxassetid://78100399326319",
+	PossiblesBag = "rbxassetid://80512083914769",
+	Shovel = "rbxassetid://137462269174554",
 	SilverOre = "rbxassetid://133101690355941",
 	StarsteelShard = "rbxassetid://130565729924993",
+	TooledSatchel = "rbxassetid://105376269749797",
 	TrailbossRepeater = "rbxassetid://87451792869440",
 }
 

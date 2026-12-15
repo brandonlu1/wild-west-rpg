@@ -109,6 +109,9 @@ end
 
 local Layout = {}
 
+Layout.words = words
+Layout.heading = heading
+
 Layout.PC = table.freeze({
 	name = "pc",
 	keycaps = true,
@@ -269,7 +272,7 @@ function Layout.lineHeight(label: TextLabel, pitch: number)
 	-- so the box still grows by the whole leading.
 	local leading = math.round(pitch - label.TextSize)
 	local top = math.round(leading / 2)
-	local pad = Instance.new("UIPadding")
+	local pad = label:FindFirstChild("Leading") :: UIPadding? or Instance.new("UIPadding")
 	pad.Name = "Leading"
 	pad.PaddingTop = UDim.new(0, top)
 	pad.PaddingBottom = UDim.new(0, leading - top)
@@ -281,7 +284,6 @@ Layout.READY_PULSE = 1.8 -- seconds between NEXT's breaths once the line is type
 Layout.WAIT_ALPHA = 0.45 -- NEXT while the line still types
 
 Layout.LABELS = table.freeze({
-	talk = "TALK",
 	next = "NEXT",
 	goodbye = "GOODBYE",
 	answers = "YOUR ANSWER",

@@ -8,7 +8,7 @@
 	pieces are built in.
 
 	  Screen.new(parent, layout, onTap, onLeave) -> Screen
-	  screen.groups              bottom, bottomRight, topRight, top
+	  screen.groups              bottom, bottomRight, topRight, top, centre
 	  screen.setOpen(on)
 	  screen.setKeys(mode)       the X's key cap (Esc, or B on a gamepad)
 	  screen.step(shade, alpha)  shade: how far in the camera is; alpha: the X's
@@ -45,7 +45,7 @@ local CROSS_REACH = 11 / 24 -- the canvas's X: strokes 11 of its 24 units each w
 local CROSS_WEIGHT = 2 / 24
 local CAP_BELOW = 11 -- px the key cap hangs below the X
 
-export type Groups = { bottom: Frame, bottomRight: Frame, topRight: Frame, top: Frame }
+export type Groups = { bottom: Frame, bottomRight: Frame, topRight: Frame, top: Frame, centre: Frame }
 
 export type Screen = {
 	groups: Groups,
@@ -113,6 +113,7 @@ function Screen.new(parent: Instance, layout: Layout.Layout, onTap: () -> (), on
 		bottomRight = group(gui, "bottomRight", 3),
 		topRight = group(gui, "topRight", 4),
 		top = group(gui, "top", 5),
+		centre = group(gui, "centre", 6),
 	}
 
 	-- Leave: a glass X with its key cap hanging below.

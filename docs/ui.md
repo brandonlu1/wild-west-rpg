@@ -162,7 +162,8 @@ ScreenController draws the Satchel hub as the glass menu shell
   (Lighting is never touched).
 
 The talk screen (`DialogueController`, [dialogue](dialogue.md)) is built
-from the same glass parts.
+from the same glass parts, and so are the shop counters, which are talks
+with their keepers (the Shop screen, option B, 2026-12-14).
 
 `ScreenController.keysFor(tab?)` gives the keys for the HUD's caps;
 `isMenuOpen()` and `onMenu(fn)` let the HUD step aside. The popups over the

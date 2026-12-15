@@ -17,6 +17,11 @@
 	  Dialogue.Leave              the talk is over
 	A talk also ends on a step out of reach, a hit, a new character or leaving.
 
+	A shopkeeper's talk is their counter: a townsperson whose model names a
+	vendor (TownNpc.VENDOR, from Tables.TownsfolkSpots) gets a Shop prompt
+	instead, which opens the counter's screen through Vendors.open, held and
+	ended as a talk is (Shop.Leave is its leave).
+
 	The marker over a townsperson (! to offer, ? to hand in) is per player:
 	the TalkMarks hud bit, sent after their quests change, only if it did.
 
@@ -34,10 +39,11 @@ local PromptKeys = require(ReplicatedStorage.Shared.Tables.PromptKeys)
 local Rules = require(ReplicatedStorage.Shared.Dialogue)
 local Talks = require(ReplicatedStorage.Shared.Tables.Dialogues)
 local TownNpc = require(ReplicatedStorage.Shared.Avatar.TownNpc)
+local Vendor = require(ReplicatedStorage.Shared.Economy.Vendor)
 
 local Dialogue = {}
 
-Dialogue.Needs = { "UiBridge", "Quests" }
+Dialogue.Needs = { "UiBridge", "Quests", "Vendors" }
 
 local SCREEN = "Dialogue"
 local MARKS = "TalkMarks"
@@ -51,8 +57,14 @@ local TAKE_ERRORS: { [string]: string } = {
 	ready = "You're already on that one.",
 	["not loaded"] = "Still loading your save.",
 }
+-- Vendors.open's refusals, in words.
+local COUNTER_ERRORS: { [string]: string } = {
+	closed = "The counters are shut for now.",
+	["not loaded"] = "Still loading your save.",
+}
 
-type Npc = { model: Model, key: string, talk: Rules.Talk, root: BasePart, prompt: ProximityPrompt }
+-- One of talk (the lines of Tables.Dialogues) and vendor (a counter's id) is set.
+type Npc = { model: Model, key: string, talk: Rules.Talk?, vendor: string?, root: BasePart, prompt: ProximityPrompt }
 type Session = { npc: Npc, character: Model, health: number, hurt: RBXScriptConnection? }
 
 local services
@@ -84,7 +96,9 @@ local function endTalk(player: Player, tellClient: boolean)
 		session.hurt:Disconnect()
 	end
 	Movement.Talk.set(session.character, false)
-	if tellClient then
+	if session.npc.vendor then
+		services.Vendors.leave(player, tellClient)
+	elseif tellClient then
 		services.UiBridge.close(player, SCREEN)
 	end
 end
@@ -98,6 +112,21 @@ local function loaded(player: Player, talk: Rules.Talk): boolean
 	return true
 end
 
+-- The talk's hold on the player, from its screen opening till endTalk.
+local function hold(player: Player, npc: Npc, character: Model, humanoid: Humanoid)
+	local session: Session = { npc = npc, character = character, health = humanoid.Health }
+	-- A hit ends the talk: nobody stands frozen in a fight.
+	session.hurt = humanoid.HealthChanged:Connect(function(health)
+		if health < session.health then
+			endTalk(player, true)
+		else
+			session.health = health
+		end
+	end)
+	sessions[player] = session
+	Movement.Talk.set(character, true)
+end
+
 local function open(player: Player, npc: Npc)
 	if sessions[player] or not inReach(player, npc) then
 		return
@@ -109,11 +138,24 @@ local function open(player: Player, npc: Npc)
 	end
 	local seat = humanoid.SeatPart
 	if seat then
-		local words = if Movement.Ride.find(seat) then "Climb off your horse to talk." else "Stand up to talk."
+		local doing = if npc.vendor then "shop" else "talk"
+		local words = if Movement.Ride.find(seat) then `Climb off your horse to {doing}.` else `Stand up to {doing}.`
 		services.UiBridge.toast(player, words, "bad")
 		return
 	end
-	local talk = npc.talk
+	if npc.vendor then
+		local ok, err = services.Vendors.open(player, npc.vendor, { at = npc.root.CFrame, model = npc.model })
+		if not ok then
+			local words = COUNTER_ERRORS[err or ""]
+			if words then
+				services.UiBridge.toast(player, words, "bad")
+			end
+			return
+		end
+		hold(player, npc, character, humanoid)
+		return
+	end
+	local talk = npc.talk :: Rules.Talk
 	if not loaded(player, talk) then
 		services.UiBridge.toast(player, "Still loading your save.", "bad")
 		return
@@ -132,17 +174,7 @@ local function open(player: Player, npc: Npc)
 			table.insert(cards, card)
 		end
 	end
-	local session: Session = { npc = npc, character = character, health = humanoid.Health }
-	-- A hit ends the talk: nobody stands frozen in a fight.
-	session.hurt = humanoid.HealthChanged:Connect(function(health)
-		if health < session.health then
-			endTalk(player, true)
-		else
-			session.health = health
-		end
-	end)
-	sessions[player] = session
-	Movement.Talk.set(character, true)
+	hold(player, npc, character, humanoid)
 	talkCount += 1
 	services.UiBridge.open(player, SCREEN, {
 		talk = talkCount,
@@ -159,7 +191,7 @@ end
 local function inTalk(action: (Player, Session, string) -> (boolean, string?))
 	return function(player: Player, payload: { [string]: any }): (boolean, string?)
 		local session = sessions[player]
-		if session == nil or not inReach(player, session.npc) then
+		if session == nil or session.npc.talk == nil or not inReach(player, session.npc) then
 			endTalk(player, true)
 			return false, "That talk is over."
 		end
@@ -168,7 +200,7 @@ local function inTalk(action: (Player, Session, string) -> (boolean, string?))
 end
 
 local function accept(player: Player, session: Session, quest: string): (boolean, string?)
-	if not Rules.offers(session.npc.talk, quest) then
+	if not Rules.offers(session.npc.talk :: Rules.Talk, quest) then
 		return false, "That isn't on offer here."
 	end
 	local ok, err = services.Quests.take(player, quest)
@@ -183,7 +215,7 @@ local function accept(player: Player, session: Session, quest: string): (boolean
 end
 
 local function reject(player: Player, session: Session, quest: string): (boolean, string?)
-	if not Rules.offers(session.npc.talk, quest) then
+	if not Rules.offers(session.npc.talk :: Rules.Talk, quest) then
 		return false, "That isn't on offer here."
 	end
 	local saidNo = turnedDown[player] or {}
@@ -193,7 +225,7 @@ local function reject(player: Player, session: Session, quest: string): (boolean
 end
 
 local function handIn(player: Player, session: Session, quest: string): (boolean, string?)
-	if not Rules.handsIn(session.npc.talk, quest) then
+	if not Rules.handsIn(session.npc.talk :: Rules.Talk, quest) then
 		return false, "You can't hand that in here."
 	end
 	local ok, err = services.Quests.claim(player, quest, session.npc.key)
@@ -234,23 +266,40 @@ local function addNpc(instance: Instance)
 		return
 	end
 	local key = instance:GetAttribute("Npc")
-	local talk = if typeof(key) == "string" then Rules.get(key) else nil
+	local vendorId = instance:GetAttribute(TownNpc.VENDOR)
+	local keeper = nil
+	if vendorId ~= nil then
+		local vendor = if typeof(vendorId) == "string" then Vendor.get(vendorId) else nil
+		keeper = vendor and vendor.keeper
+		if keeper == nil then
+			warn(`[Dialogue] {instance:GetFullName()} keeps '{tostring(vendorId)}', which isn't a counter with a keeper (Tables.Vendors)`)
+			return
+		end
+	end
+	local talk = if keeper == nil and typeof(key) == "string" then Rules.get(key) else nil
 	local root = instance.PrimaryPart
-	if talk == nil or root == nil then
+	if (talk == nil and keeper == nil) or root == nil then
 		return
 	end
 	-- On the root, as every prompt in the game sits on its thing: it shows where Roblox's own would.
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = Rules.PROMPT
 	prompt.Style = Enum.ProximityPromptStyle.Custom
-	prompt.ActionText = "Talk"
-	prompt.ObjectText = talk.speaker
+	prompt.ActionText = if keeper then "Shop" else "Talk"
+	prompt.ObjectText = if keeper then keeper.speaker else (talk :: Rules.Talk).speaker
 	PromptKeys.apply(prompt)
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = PROMPT_REACH
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = root
-	local npc: Npc = { model = instance, key = key :: string, talk = talk, root = root, prompt = prompt }
+	local npc: Npc = {
+		model = instance,
+		key = key :: string,
+		talk = talk,
+		vendor = if keeper then vendorId :: string else nil,
+		root = root,
+		prompt = prompt,
+	}
 	npcs[prompt] = npc
 	byModel[instance] = npc
 end
@@ -278,10 +327,12 @@ function Dialogue.start()
 	UiBridge.on("Dialogue.Accept", inTalk(accept))
 	UiBridge.on("Dialogue.Reject", inTalk(reject))
 	UiBridge.on("Dialogue.HandIn", inTalk(handIn))
-	UiBridge.on("Dialogue.Leave", function(player)
-		endTalk(player, false)
-		return true
-	end)
+	for _, leave in { "Dialogue.Leave", "Shop.Leave" } do
+		UiBridge.on(leave, function(player)
+			endTalk(player, false)
+			return true
+		end)
+	end
 	services.Quests.onChanged(pushMarks)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, player)
 		local npc = npcs[prompt]

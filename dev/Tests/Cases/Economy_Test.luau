@@ -281,9 +281,17 @@ return function(t)
 		expect.equal(shop.dollars, 120)
 		expect.equal(#shop.buy, 3)
 		expect.equal(shop.buy[2].level, 5) -- the coat's own level
-		expect.equal(#shop.sell, 1) -- the pan; the store doesn't buy ore or guns
+		expect.equal(shop.buy[2].owned, 1)
+		-- Every record, what the store buys first: the pan, then ore and the rifle at 0 in bag order.
+		expect.equal(#shop.sell, 4)
 		expect.equal(shop.sell[1].serial, "s1")
+		expect.equal(shop.sell[1].item, "Pan")
+		expect.equal(shop.sell[1].price, 10)
 		expect.equal(shop.sell[1].value, 10)
+		expect.equal(shop.sell[2].serial, "s2")
+		expect.equal(shop.sell[2].price, 0)
+		expect.equal(shop.sell[3].serial, "s3")
+		expect.equal(shop.sell[4].serial, "s4")
 
 		local guns = V.view("Guns", VIEW_FACTS)
 		expect.equal(guns.guns[1].class, "Rifle")
@@ -369,6 +377,18 @@ return function(t)
 		for _, intent in { "Shop.Buy", "Shop.Sell", "Gunsmith.Buy", "Tailor.Buy", "Stables.Buy", "Assay.Sell", "Assay.SellAll" } do
 			local info = Screens.intent(intent)
 			expect.truthy(info ~= nil and not info.clientOnly)
+		end
+	end)
+
+	-- A Shop counter is a talk with its keeper, who needs a name plate.
+	t.test("every Shop counter has a keeper", function()
+		for id, vendor in Vendors do
+			if vendor.screen == "Shop" then
+				local keeper = vendor.keeper
+				if keeper == nil or keeper.speaker == "" or keeper.role == "" then
+					error(`{id} is a Shop counter with no keeper`)
+				end
+			end
 		end
 	end)
 

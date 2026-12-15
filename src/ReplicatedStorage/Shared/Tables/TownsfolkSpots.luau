@@ -11,6 +11,7 @@
 
 	  INSIDE   on a TownGrid tile: building, floor, col, row. They face the
 	           shop's front (row 0 is the street side), as if behind a counter.
+	           vendor: the Tables.Vendors counter they keep (their Shop prompt).
 	  OUTSIDE  at = a point in town (world x, z; the ground's height is
 	           found), facing `face` (a point to look at, its y ignored).
 	           The buildings stand between x -150 and 230: north side fronts
@@ -22,7 +23,7 @@
 	           far out you stand to look at it.
 ]]
 
-export type Inside = { npc: string, building: string, floor: string, col: number, row: number }
+export type Inside = { npc: string, building: string, floor: string, col: number, row: number, vendor: string? }
 export type Outside = { npc: string, at: Vector3, face: Vector3 }
 
 local MAIN_STREET_Z = 68 -- the middle of Main Street, which runs along x between z 38 and 98 (TownGrid)
@@ -33,7 +34,7 @@ end
 
 local TownsfolkSpots = {
 	INSIDE = {
-		{ npc = "clerk", building = "GeneralStore", floor = "Ground", col = 6, row = 8 },
+		{ npc = "clerk", building = "GeneralStore", floor = "Ground", col = 6, row = 8, vendor = "GeneralStore" },
 		{ npc = "gunsmith", building = "Gunsmith", floor = "Ground", col = 4, row = 5 },
 		{ npc = "tailor", building = "Tailor", floor = "Ground", col = 4, row = 6 },
 		{ npc = "bartender", building = "Saloon", floor = "Ground", col = 7, row = 10 },

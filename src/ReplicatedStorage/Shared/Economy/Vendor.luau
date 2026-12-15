@@ -153,15 +153,36 @@ local function make(items: { [string]: any }, slots: any, vendors: { [string]: a
 	type View = (id: string, vendor: any, facts: ViewFacts) -> { [string]: any }
 	local views: { [string]: View } = {}
 
+	-- Every bag record, the ones the counter buys first (price 0: not bought here, so the
+	-- keeper can say where to go), in bag order within each.
 	views.Shop = function(id: string, vendor: any, facts: ViewFacts): { [string]: any }
 		local sell = {}
-		for _, record in facts.bag() do
-			local price = V.sellPrice(id, record.key)
-			if price then
-				table.insert(sell, { serial = record.serial, name = nameOf(record.key), count = record.count, value = price * record.count })
-			end
+		for i, record in facts.bag() do
+			local price = V.sellPrice(id, record.key) or 0
+			table.insert(sell, {
+				serial = record.serial,
+				item = record.key,
+				name = nameOf(record.key),
+				count = record.count,
+				price = price,
+				value = price * record.count,
+				order = i,
+			})
 		end
-		return { shop = id, dollars = facts.dollars, buy = buyRows(vendor), sell = sell }
+		table.sort(sell, function(a, b)
+			if (a.price > 0) ~= (b.price > 0) then
+				return a.price > 0
+			end
+			return a.order < b.order
+		end)
+		for _, row in sell do
+			row.order = nil
+		end
+		local buy = buyRows(vendor)
+		for _, row in buy do
+			row.owned = facts.owns(row.item)
+		end
+		return { shop = id, dollars = facts.dollars, buy = buy, sell = sell }
 	end
 
 	views.Gunsmith = function(_id: string, vendor: any, facts: ViewFacts): { [string]: any }

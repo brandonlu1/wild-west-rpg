@@ -27,6 +27,7 @@ local QuestModel = require(ReplicatedStorage.Shared.Quests.Model)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Core = require(UiFolder.Glass.Core)
 local Keys = require(UiFolder.Keys)
+local Buttons = require(script.Parent.Buttons)
 local Fade = require(script.Parent.Fade)
 local Fit = require(script.Parent.Fit)
 local KeyCap = require(script.Parent.KeyCap)
@@ -66,10 +67,6 @@ local CHIP_RIM = 0.32
 local BUTTON_RADIUS = 14
 local BUTTON_GAP = 12
 local BUTTON_TRACKING = Layout.headingTracking(0.14, "capitals")
-local BUTTON_GLOW = 0.38 -- ACCEPT's gold glow
-local BUTTON_SHINE = 0.6 -- ACCEPT's white top edge
-local REJECT_GLASS = 0.62
-local REJECT_RIM = 0.58
 local RING_OUT = 6 -- the gamepad's ring: 2 px wide, 4 px clear of the button
 local RING_WIDTH = 2
 local CAP_LEFT = 12
@@ -89,17 +86,9 @@ local BANNER_EDGE = 5
 local BANNER_KIND_TRACKING = Layout.wordsTracking(0.28)
 local BANNER_NAME_TRACKING = Layout.headingTracking(0.04, "smallCaps")
 local BANNER_NAME_LINE = 1.05
-local INK = Color3.fromHex("1d1609") -- dark words on gold
+local INK = Buttons.INK
 -- The quest name's gold, top to bottom (the canvas's h2).
 local NAME_GOLD = Core.stops({ { 0, "fff7de" }, { 0.38, "f7e2a6" }, { 0.7, "e2b65e" }, { 1, "b98a3c" } })
-local BUTTON_GOLD = Core.stops({ { 0, "fff0c4" }, { 0.45, "f2d07c" }, { 1, "c99a45" } })
-local BUTTON_BRIGHTEN = 1.08 -- ACCEPT under the pointer
--- ACCEPT's inset top highlight: the rim's top edge only, gone below the corner's curve.
-local SHINE_FADE = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0),
-	NumberSequenceKeypoint.new(0.22, 1),
-	NumberSequenceKeypoint.new(1, 1),
-})
 
 export type Card = {
 	show: (at: number) -> (),
@@ -126,18 +115,6 @@ type Choice = {
 
 local Card = {}
 
-local function brighten(sequence: ColorSequence, by: number): ColorSequence
-	local keys = {}
-	for i, key in sequence.Keypoints do
-		local c = key.Value
-		keys[i] = ColorSequenceKeypoint.new(
-			key.Time,
-			Color3.new(math.min(1, c.R * by), math.min(1, c.G * by), math.min(1, c.B * by))
-		)
-	end
-	return ColorSequence.new(keys)
-end
-local BUTTON_GOLD_BRIGHT = brighten(BUTTON_GOLD, BUTTON_BRIGHTEN)
 
 local function line(parent: Instance, name: string, height: number, order: number): Frame
 	local f = Core.frame(parent, name, 2)
@@ -341,37 +318,18 @@ function Card.new(group: Frame, layout: Layout.Layout, card: QuestModel.Card, on
 		button.ZIndex = 2
 		Core.place(button, (i - 1) * (half + BUTTON_GAP), 0, half, text.buttonHeight)
 		button.Parent = buttons
-		local scale = BUTTON_RADIUS / ART.big
-		local paintFace: (hovered: boolean) -> ()
 		local label = Core.text(button, "Words", {
 			font = F.heading,
 			size = text.button,
-			colour = if gold then INK else C.silverHi,
+			colour = C.silverHi,
 			tracking = BUTTON_TRACKING,
 			z = 3,
 		})
 		label.label.Size = UDim2.fromScale(1, 1)
 		label.set(if gold then LABELS.accept else LABELS.reject)
-		if gold then
-			Core.slice(button, ART, "glow", BUTTON_RADIUS, C.gold, 1 - BUTTON_GLOW, 1)
-			local edge = BUTTON_RADIUS + 1
-			Core.slice(button, ART, "rim", edge, C.goldRim, Core.rimTransparency(1, edge / ART.big, 1), 1, -1)
-			local fill = Core.slice(button, ART, "fill", BUTTON_RADIUS, C.white, 0, 2)
-			local fillGold = Core.gradient(fill, BUTTON_GOLD, nil, 90)
-			local shine = Core.slice(button, ART, "rim", BUTTON_RADIUS, C.white, Core.rimTransparency(BUTTON_SHINE, scale, 1), 2)
-			Core.gradient(shine, nil, SHINE_FADE, 90)
-			paintFace = function(hovered: boolean)
-				fillGold.Color = if hovered then BUTTON_GOLD_BRIGHT else BUTTON_GOLD
-			end
-		else
-			Core.slice(button, ART, "fill", BUTTON_RADIUS, C.glass, 1 - REJECT_GLASS, 1)
-			local rim = Core.slice(button, ART, "rim", BUTTON_RADIUS, C.silver, Core.rimTransparency(REJECT_RIM, scale, 1.5), 2)
-			paintFace = function(hovered: boolean)
-				rim.ImageColor3 = if hovered then C.goldRim else C.silver
-				rim.ImageTransparency = Core.rimTransparency(if hovered then 1 else REJECT_RIM, scale, 1.5)
-				label.label.TextColor3 = if hovered then C.goldHi else C.silverHi
-			end
-		end
+		local face = Buttons.face(button, label.label, BUTTON_RADIUS)
+		face.set(if gold then "gold" else "glass")
+		local paintFace = face.paint
 		local ringRadius = BUTTON_RADIUS + RING_OUT
 		local ring = Core.slice(button, ART, "rim", ringRadius, C.goldHi, 1, 3, -RING_OUT)
 		ring.Name = "Ring"

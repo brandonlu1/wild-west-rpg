@@ -19,6 +19,12 @@
 	keys sink the game's (Input), the touch controls hide, and once the camera
 	is halfway in, every player's character hides (PlayerHiding).
 	TalkMarks (hud bit): the ! and ? markers over the townsfolk (Prompt).
+
+	A shop counter is a talk too (the Shop screen, opened by its keeper's
+	Shop prompt through the server's Vendors): the same camera, bubble and
+	name plate, with the counter's list, picked item and button (Counter) in
+	place of the lines. The arrows move down the list, 1 and 2 pick BUY or
+	SELL, the advance key presses the button once the keeper's line is out.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -28,6 +34,7 @@ local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
 
 local Rules = require(ReplicatedStorage.Shared.Dialogue)
+local VendorTable = require(ReplicatedStorage.Shared.Tables.Vendors)
 local Typing = require(ReplicatedStorage.Shared.Dialogue.Typing)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Core = require(UiFolder.Glass.Core)
@@ -36,6 +43,7 @@ local PromptGate = require(UiFolder.PromptGate)
 local Answers = require(script.Answers)
 local Bubble = require(script.Bubble)
 local Card = require(script.Card)
+local Counter = require(script.Counter)
 local Input = require(script.Input)
 local Layout = require(script.Layout)
 local PlayerHiding = require(script.PlayerHiding)
@@ -44,6 +52,7 @@ local Screen = require(script.Screen)
 local Shot = require(script.Shot)
 
 local SCREEN = "Dialogue"
+local SHOP = "Shop" -- a counter, talked to (Counter)
 local MARKS = "TalkMarks"
 local HOLDER = "Talk" -- PromptGate's owner and Hud.hide's reason
 local TIMES = Layout.TIMES
@@ -57,8 +66,9 @@ type Phase = "enter" | "talk" | "leaving"
 
 type Session = {
 	serial: any,
+	screen: string, -- SCREEN, or SHOP for a counter
 	data: any,
-	talk: Rules.Talk,
+	talk: Rules.Talk?, -- nil at a counter
 	sample: boolean,
 	phase: Phase,
 	openedAt: number,
@@ -80,7 +90,7 @@ type Session = {
 }
 
 local DialogueController = {}
-DialogueController.Needs = { "ScreenController", "Hud" }
+DialogueController.Needs = { "ScreenController", "Hud", "InventoryController" }
 
 local controllers: any
 local layout = Layout.current()
@@ -90,6 +100,7 @@ local answers: Answers.Answers
 local banner: Card.Banner
 local prompt: Prompt.Prompt
 local input: Input.Input
+local counter: Counter.Counter
 local current: Session? = nil
 
 local function live(s: Session): boolean
@@ -132,6 +143,10 @@ local function cleanup(s: Session)
 	end
 	current = nil
 	input.setEnabled(false)
+	if s.screen == SHOP then
+		counter.close()
+		bubble.setSay(nil)
+	end
 	answers.clear()
 	bubble.enter(nil)
 	bubble.setNext("hidden", false)
@@ -175,7 +190,7 @@ local function finish(s: Session)
 	if not live(s) then
 		return
 	end
-	controllers.ScreenController.dismiss(SCREEN)
+	controllers.ScreenController.dismiss(s.screen)
 	if live(s) then
 		leave(s) -- the screen wasn't on record as open: nothing to tell
 	end
@@ -267,10 +282,13 @@ end
 -- The line is all out: what comes after it shows.
 local function typedOut(s: Session)
 	s.typed = true
-	local node = s.node :: Rules.Node
 	if s.line then
 		bubble.setShown(#s.line)
 	end
+	if s.screen == SHOP then
+		return -- the counter's button is up all along
+	end
+	local node = s.node :: Rules.Node
 	local now = os.clock()
 	local gamepad = Keys.mode() == "gamepad"
 	if node.kind == "line" or node.kind == "turnIn" then
@@ -325,7 +343,7 @@ local function handIn(s: Session, node: Rules.Node)
 end
 
 goTo = function(s: Session, id: string?)
-	local node = if id then s.talk.nodes[id] else nil
+	local node = if id and s.talk then s.talk.nodes[id] else nil
 	if node == nil then
 		warn(`[DialogueController] the talk with '{s.data.npc}' has no node '{tostring(id)}'`)
 		finish(s)
@@ -349,6 +367,17 @@ end
 -- Going on: the talk's keys (advance) and a click or NEXT (tap). Only the keys
 -- pick the highlighted answer or card button.
 local function goOn(s: Session, byKey: boolean)
+	if s.screen == SHOP then
+		if not live(s) or s.phase ~= "talk" then
+			return
+		end
+		if s.line and not s.typed then
+			typedOut(s)
+		elseif byKey then
+			counter.press()
+		end
+		return
+	end
 	if not live(s) or s.phase ~= "talk" or s.busy or s.node == nil then
 		return
 	end
@@ -377,6 +406,12 @@ local function goOn(s: Session, byKey: boolean)
 end
 
 local function moveFocus(s: Session, step: number)
+	if s.screen == SHOP then
+		if live(s) and s.phase == "talk" then
+			counter.move(step)
+		end
+		return
+	end
 	if not live(s) or not s.typed then
 		return
 	end
@@ -398,7 +433,11 @@ local function step(s: Session, dt: number)
 	if s.phase == "enter" and inNow >= 1 then
 		s.phase = "talk"
 		bubble.enter(now)
-		goTo(s, s.data.start)
+		if s.screen == SHOP then
+			counter.open(s.data, now)
+		else
+			goTo(s, s.data.start)
+		end
 	end
 	if not s.inputOn and s.phase ~= "leaving" and now - s.openedAt >= TIMES.openGuard then
 		s.inputOn = true
@@ -419,20 +458,38 @@ local function step(s: Session, dt: number)
 		card.step(now, alpha)
 	end
 	banner.step(now, alpha)
+	if s.screen == SHOP then
+		counter.step(now, alpha)
+	end
 	screen.step(if shot then inNow else alpha, alpha)
 end
 
 -- Opening ---------------------------------------------------------------------
 
-local function begin(data: any, isSample: boolean)
-	local talk = if type(data.npc) == "string" then Rules.get(data.npc) else nil
-	if talk == nil then
-		warn(`[DialogueController] no talk for '{tostring(data.npc)}'`)
-		task.defer(controllers.ScreenController.dismiss, SCREEN)
-		return
+local function begin(data: any, isSample: boolean, screenId: string)
+	local talk: Rules.Talk? = nil
+	local speaker, role
+	if screenId == SHOP then
+		local vendor = if type(data.shop) == "string" then VendorTable[data.shop] else nil
+		local keeper = vendor and vendor.keeper
+		if keeper == nil then
+			warn(`[DialogueController] counter '{tostring(data.shop)}' has no keeper (Tables.Vendors)`)
+			task.defer(controllers.ScreenController.dismiss, SHOP)
+			return
+		end
+		speaker, role = keeper.speaker, keeper.role
+	else
+		talk = if type(data.npc) == "string" then Rules.get(data.npc) else nil
+		if talk == nil then
+			warn(`[DialogueController] no talk for '{tostring(data.npc)}'`)
+			task.defer(controllers.ScreenController.dismiss, SCREEN)
+			return
+		end
+		speaker, role = talk.speaker, talk.role
 	end
 	local s: Session = {
 		serial = data.talk,
+		screen = screenId,
 		data = data,
 		talk = talk,
 		sample = isSample,
@@ -460,9 +517,10 @@ local function begin(data: any, isSample: boolean)
 	prompt.setHidden(true)
 	GuiService.TouchControlsEnabled = false
 	answers.clear()
-	bubble.setSpeaker(talk.speaker, talk.role)
+	bubble.setSpeaker(speaker, role)
 	bubble.setLine("")
 	bubble.setNext("hidden", false)
+	bubble.setSay(if screenId == SHOP then counter.sayPlace else nil)
 	bubble.enter(nil)
 	-- A sample (the dev list) has no townsperson to look at: the camera stays.
 	if not isSample and typeof(data.at) == "CFrame" then
@@ -475,26 +533,85 @@ local function begin(data: any, isSample: boolean)
 	end)
 end
 
-local function show(data: any, isSample: boolean)
+local function show(screenId: string, data: any, isSample: boolean)
 	if type(data) ~= "table" then
 		return
 	end
 	local s = current
-	if s and live(s) and s.serial == data.talk and s.sample == isSample then
-		s.data = data -- the same talk pushed again: keep its newest cards
-		return
+	if s and live(s) and s.screen == screenId and s.sample == isSample then
+		if screenId == SHOP and s.data.shop == data.shop then
+			s.data = data -- fresh data after a trade
+			if s.phase == "talk" then
+				counter.update(data)
+			end
+			return
+		elseif screenId == SCREEN and s.serial == data.talk then
+			s.data = data -- the same talk pushed again: keep its newest cards
+			return
+		end
 	end
 	if s then
 		abort(s)
 	end
-	begin(data, isSample)
+	begin(data, isSample, screenId)
 end
 
-local function hide()
+local function hide(screenId: string)
 	local s = current
-	if s then
+	if s and s.screen == screenId then
 		leave(s)
 	end
+end
+
+-- The counter's hooks into the talk and the rest of the game.
+local function counterHooks(): Counter.Hooks
+	local function say(line: string)
+		local s = current
+		if s and live(s) and s.screen == SHOP then
+			s.line = Typing.schedule(line)
+			s.typedAt = os.clock()
+			s.typed = false
+			bubble.setLine(line)
+		end
+	end
+	return {
+		say = say,
+		request = function(intent, payload, done)
+			local s = current
+			if s and s.sample then
+				done(true, nil) -- the dev list's sample trades with nobody
+				return
+			end
+			controllers.ScreenController.request(intent, payload, done)
+		end,
+		equip = function(item, done)
+			local inventory = controllers.InventoryController
+			local snapshot = inventory.get()
+			local serial = nil
+			if snapshot then
+				for _, id in snapshot.bag do
+					local record = snapshot.items[id]
+					if record and record.key == item then
+						serial = id
+					end
+				end
+			end
+			if serial == nil then
+				done(false, "not in bag")
+				return
+			end
+			inventory.request("equip", { id = serial }, function(ok: boolean, err: string?)
+				done(ok, if ok then nil else inventory.describe(err))
+			end)
+		end,
+		bag = function(): (number?, number?)
+			local snapshot = controllers.InventoryController.get()
+			if snapshot == nil then
+				return nil, nil
+			end
+			return #snapshot.bag, snapshot.capacity
+		end,
+	}
 end
 
 local function marksOf(data: any): { [string]: Rules.Mark }
@@ -546,14 +663,26 @@ function DialogueController.init(registry)
 		end
 	end)
 	banner = Card.banner(screen.groups.top, layout)
+	counter = Counter.new(screen.groups, layout, counterHooks())
 	prompt = Prompt.new(playerGui)
 	input = Input.new({
 		advance = withTalk(function(s)
 			goOn(s, true)
 		end),
-		leave = withTalk(finish),
+		leave = withTalk(function(s)
+			if s.screen == SHOP and counter.back() then
+				return -- B closes the YOU BOUGHT card first
+			end
+			finish(s)
+		end),
 		pick = function(index: number)
 			local s = current
+			if s and s.screen == SHOP then
+				if live(s) and s.phase == "talk" and index <= 2 then
+					counter.tab(index)
+				end
+				return
+			end
 			if s == nil or not s.typed then
 				return
 			end
@@ -572,7 +701,16 @@ function DialogueController.init(registry)
 	})
 	setKeys(Keys.mode())
 
-	registry.ScreenController.claimScreen(SCREEN, { show = show, hide = hide })
+	for _, screenId in { SCREEN, SHOP } do
+		registry.ScreenController.claimScreen(screenId, {
+			show = function(data: any, isSample: boolean)
+				show(screenId, data, isSample)
+			end,
+			hide = function()
+				hide(screenId)
+			end,
+		})
+	end
 	registry.ScreenController.claimHud(MARKS, function(data: any)
 		prompt.setMarks(marksOf(data))
 	end)
@@ -595,6 +733,12 @@ end
 function DialogueController.start()
 	task.spawn(loadFonts)
 	Keys.onMode(setKeys)
+	controllers.InventoryController.onChanged(function()
+		local s = current
+		if s and s.screen == SHOP then
+			counter.refreshBag()
+		end
+	end)
 	-- Roblox's menu (Escape) ends a talk, as it closes every world screen.
 	GuiService.MenuOpened:Connect(function()
 		local s = current

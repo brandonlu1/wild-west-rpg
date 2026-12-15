@@ -106,23 +106,32 @@ return {
 	-- Shops and counters -------------------------------------------------
 	Make.screen({
 		id = "Shop",
-		doc = "p9 vendor shop: buy and sell tabs in a counter-style layout, styled per shop. One screen for every counter: General Store, Doctor, Stage office, Trapper, Saddler, outlaw fence camp, faction vendors (p5, p8)",
+		doc = "p9 vendor shop: buy and sell tabs in a counter-style layout, styled per shop. One screen for every counter: General Store, Doctor, Stage office, Trapper, Saddler, outlaw fence camp, faction vendors (p5, p8). Drawn as a talk with the counter's keeper (the client's ShopCounter); sell lists every bag record, price 0 where the counter doesn't buy it",
 		blocks = {
 			stat("shop", "Shop"),
 			stat("dollars", "Your Dollars"),
-			list("buy", "Buy", { "name", "price", "level" }, { act("Shop.Buy", "Buy", { shop = S, item = S }) }),
-			list("sell", "Sell", { "name", "count", "value" }, { act("Shop.Sell", "Sell", { shop = S, serial = S }) }),
+			list("buy", "Buy", { "item", "name", "price", "level", "owned" }, { act("Shop.Buy", "Buy", { shop = S, item = S }) }),
+			list("sell", "Sell", { "item", "name", "count", "price", "value" }, { act("Shop.Sell", "Sell", { shop = S, serial = S }) }),
 			note("Buttons only send requests; the server checks every purchase."),
 		},
+		closeIntent = "Shop.Leave",
 		sample = {
 			shop = "GeneralStore",
 			dollars = 1250,
 			buy = {
-				{ item = "GoldPan", name = "Gold pan", price = 40, level = 1 },
-				{ item = "Pick", name = "Pick", price = 120, level = 3 },
-				{ item = "Dynamite", name = "Dynamite", price = 25, level = 1 },
+				{ item = "GoldPan", name = "Gold Pan", price = 40, level = 1, owned = 0 },
+				{ item = "Lantern", name = "Lantern", price = 80, level = 1, owned = 1 },
+				{ item = "Pick", name = "Pick", price = 120, level = 3, owned = 1 },
+				{ item = "CampKit", name = "Camp Kit", price = 300, level = 6, owned = 0 },
+				{ item = "PossiblesBag", name = "Possibles Bag", price = 250, level = 1, owned = 0 },
+				{ item = "Haversack", name = "Haversack", price = 900, level = 10, owned = 1 },
+				{ item = "TooledSatchel", name = "Tooled Leather Satchel", price = 2400, level = 20, owned = 0 },
 			},
-			sell = { { serial = "A1F3", name = "Rattlesnake hide", count = 3, value = 6 } },
+			sell = {
+				{ serial = "A1F3", item = "Pick", name = "Pick", count = 1, price = 30, value = 30 },
+				{ serial = "A1F4", item = "Haversack", name = "Haversack", count = 1, price = 225, value = 225 },
+				{ serial = "A1F5", item = "GoldOre", name = "Gold Ore", count = 2, price = 0, value = 0 },
+			},
 		},
 	}),
 	Make.screen({

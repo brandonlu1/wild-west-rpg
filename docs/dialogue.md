@@ -99,6 +99,9 @@ grown by `NpcBody.SCALE` with the body.
 | `Bubble` | the line's bubble, the name plate over its corner, NEXT (GOODBYE on the last line) |
 | `Answers` | 2 to 4 answers under YOUR ANSWER |
 | `Card` | the quest card, the ACCEPTED stamp and the QUEST ACCEPTED banner |
+| `Counter` | a shop counter's list, picked item and button (below) |
+| `Bought` | the YOU BOUGHT card after a purchase |
+| `Buttons` | the gold, glass, ember and off button faces (Card, Counter, Bought) |
 | `Prompt` | the Talk pill (where Roblox's own prompt goes) and the `!` / `?` markers |
 | `Input` | the talk's keys, in an InputContext that sinks the game's keys |
 | `Fade`, `Fit`, `KeyCap` | a piece that fades as a whole; a plate sized to its content; a button's key cap |
@@ -151,6 +154,31 @@ grown by `NpcBody.SCALE` with the body.
 - **Fonts:** Builder Sans SemiBold and Libre Baskerville download on first
   use. The controller fetches the talk's fonts at start, so the first talk
   doesn't show the fallback font.
+
+## Shop counters
+
+A counter is a talk with its keeper (option B, user 2026-12-14; canvas
+`tools/vfx/out/shop-mock/screen_talkshop.py`). The controller claims the
+Shop screen too: the keeper's Shop prompt opens it through `Npc/Dialogue`
+and `Vendors.open`, with the same camera, player hiding, name plate and
+bubble.
+
+- **The list** (where answers go): BUY and SELL tabs, the bag (used / room)
+  and purse chips, and a scroll list of rows: picture on its rarity, name,
+  a note (`Level 20` with a lock, `Own 1`, `x2`, the kind) and the price
+  (red when short; `Not here` for what this counter doesn't buy). Rows are
+  92 px tall on PC, 52 on phones (user, 2026-12-14).
+- **The pick:** its render on the bubble's left, its name, rarity and kind
+  over the keeper's line, a row of facts under it, and one button: BUY $40
+  or SELL $30 in gold, or why not (REACH LEVEL 20, $150 SHORT, BAG FULL,
+  NOT BOUGHT HERE). The keeper's line is the row's `pitch` or says the
+  same in words. A Rare or better sale asks once more (YES, SELL, ember).
+- **After a buy** the YOU BOUGHT card shows the render big and centred with
+  HOLD IT or WEAR IT (equips the bag record of that item) and KEEP SHOPPING.
+  The server's refusals come back as the keeper's words.
+- **Keys:** the arrows move down the list, 1 and 2 pick BUY or SELL, the
+  advance key finishes the line and then presses the button, gamepad B
+  closes the card first and then leaves.
 
 ## Adding a talk
 

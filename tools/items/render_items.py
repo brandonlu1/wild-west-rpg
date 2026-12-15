@@ -145,6 +145,151 @@ ITEMS = {
 }
 
 
+# Stand-ins for the General Store's tools and bags: the game's tools are box props until their models are made.
+WOOD, IRON, TIN, LEATHER = (132, 88, 52), (92, 96, 104), (178, 182, 188), (120, 74, 42)
+
+
+def tube(bm, a, b, r1, r2=None, sides=10):
+    """A tapered cylinder from point a to point b."""
+    r2 = r1 if r2 is None else r2
+    d = (Vector(b) - Vector(a)).normalized()
+    side = d.orthogonal().normalized()
+    up = d.cross(side)
+    rings = []
+    for c, r in ((Vector(a), r1), (Vector(b), r2)):
+        rings.append([bm.verts.new(c + (side * math.cos(t) + up * math.sin(t)) * r)
+                      for t in (2 * math.pi * i / sides for i in range(sides))])
+    for i in range(sides):
+        j = (i + 1) % sides
+        bm.faces.new((rings[0][i], rings[0][j], rings[1][j], rings[1][i]))
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[1])
+
+
+def box(bm, centre, size, bevel=0.0):
+    made = bmesh.ops.create_cube(bm, size=1.0)
+    for v in made["verts"]:
+        v.co = Vector(centre) + Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    if bevel:
+        bmesh.ops.bevel(bm, geom=made["verts"] + [e for e in bm.edges if all(v in made["verts"] for v in e.verts)],
+                        offset=bevel, segments=2, affect="EDGES")
+
+
+def blob(centre, size, sub=2):
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=sub, radius=1.0)
+    for v in bm.verts:
+        v.co = Vector(centre) + Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+    return bm
+
+
+def gold_pan():
+    bm = bmesh.new()
+    tube(bm, (0, 0, 0), (0, 0, 0.32), 0.62, 1.0, sides=24)
+    bmesh.ops.delete(bm, geom=[max(bm.faces, key=lambda f: f.calc_center_median().z)], context="FACES_ONLY")
+    bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.03)
+    mesh_object("Pan", bm, matte((120, 116, 110), 0.55, 1.0))
+    bm = bmesh.new()
+    rng = random.Random(4)
+    for _ in range(9):
+        a, r = rng.uniform(0, 6.28), rng.uniform(0, 0.4)
+        box(bm, (math.cos(a) * r, math.sin(a) * r, 0.04), (0.13, 0.1, 0.06))
+    mesh_object("Flakes", bm, matte((240, 190, 80), 0.25, 1.0))
+
+
+def shovel():
+    bm = bmesh.new()
+    tube(bm, (0, 0, -0.2), (0, 0, 2.0), 0.06)
+    tube(bm, (-0.2, 0, 2.05), (0.2, 0, 2.05), 0.05)
+    mesh_object("Handle", bm, matte(WOOD))
+    bm = bmesh.new()
+    box(bm, (0, 0, -0.6), (0.7, 0.05, 0.9), 0.02)
+    for v in bm.verts:
+        if v.co.z < -0.75:
+            v.co.x *= max(0.15, 1 - (-0.75 - v.co.z) * 2.4)
+    mesh_object("Blade", bm, matte(IRON, 0.45, 1.0))
+
+
+def lantern():
+    bm = bmesh.new()
+    tube(bm, (0, 0, 0), (0, 0, 0.22), 0.42, 0.42, sides=16)
+    tube(bm, (0, 0, 0.95), (0, 0, 1.3), 0.42, 0.12, sides=16)
+    for a in range(4):
+        t = a * math.pi / 2 + math.pi / 4
+        tube(bm, (math.cos(t) * 0.36, math.sin(t) * 0.36, 0.2), (math.cos(t) * 0.36, math.sin(t) * 0.36, 0.97), 0.035)
+    for i in range(10):
+        t0, t1 = math.pi * i / 10, math.pi * (i + 1) / 10
+        tube(bm, (math.cos(t0) * 0.34, 0, 1.3 + math.sin(t0) * 0.42), (math.cos(t1) * 0.34, 0, 1.3 + math.sin(t1) * 0.42), 0.025, sides=6)
+    mesh_object("Frame", bm, matte((60, 56, 54), 0.5, 1.0))
+    bm = bmesh.new()
+    tube(bm, (0, 0, 0.22), (0, 0, 0.95), 0.32, 0.32, sides=16)
+    mesh_object("Glass", bm, matte((255, 196, 110), 0.2, 0.0, (255, 170, 70), 2.5))
+
+
+def pick():
+    bm = bmesh.new()
+    tube(bm, (0, 0, -1.0), (0, 0, 1.0), 0.07)
+    mesh_object("Handle", bm, matte(WOOD))
+    bm = bmesh.new()
+    for side in (-1, 1):
+        steps = 6
+        for i in range(steps):
+            t0, t1 = i / steps, (i + 1) / steps
+            p0 = (side * t0 * 1.0, 0, 1.0 - 0.35 * t0 ** 2)
+            p1 = (side * t1 * 1.0, 0, 1.0 - 0.35 * t1 ** 2)
+            tube(bm, p0, p1, 0.12 * (1 - t0 * 0.85), 0.12 * (1 - t1 * 0.85), sides=6)
+    box(bm, (0, 0, 1.0), (0.16, 0.16, 0.2))
+    mesh_object("Head", bm, matte(IRON, 0.45, 1.0))
+
+
+def camp_kit():
+    bm = bmesh.new()
+    tube(bm, (-0.8, 0, 0.35), (0.8, 0, 0.35), 0.35, sides=18)
+    mesh_object("Roll", bm, matte((150, 62, 48)), smooth=True)
+    bm = bmesh.new()
+    for x in (-0.45, 0.45):
+        tube(bm, (x - 0.06, 0, 0.35), (x + 0.06, 0, 0.35), 0.37, sides=18)
+    mesh_object("Straps", bm, matte(LEATHER))
+    bm = bmesh.new()
+    tube(bm, (0.3, -0.75, 0), (0.3, -0.75, 0.38), 0.26, 0.3, sides=14)
+    mesh_object("Pot", bm, matte((50, 50, 54), 0.5, 1.0))
+
+
+def bag(width, depth, height, rgb, buckles, seed):
+    def build():
+        dark = tuple(int(c * 0.72) for c in rgb)
+        bm = bmesh.new()
+        box(bm, (0, 0, 0), (width * 2, depth * 2, height * 2), min(width, depth, height) * 0.45)
+        mesh_object("Body", bm, matte(rgb, 0.8))
+        bm = bmesh.new()
+        box(bm, (0, -depth - 0.03, height * 0.35), (width * 1.9, 0.06, height * 1.1), 0.03)
+        box(bm, (0, 0, height + 0.03), (width * 2.0, depth * 2.1, 0.06), 0.03)
+        mesh_object("Flap", bm, matte(dark, 0.8))
+        bm = bmesh.new()
+        for i in range(12):
+            t0, t1 = math.pi * i / 12, math.pi * (i + 1) / 12
+            tube(bm, (math.cos(t0) * width * 0.9, 0, height + math.sin(t0) * height * 1.1),
+                 (math.cos(t1) * width * 0.9, 0, height + math.sin(t1) * height * 1.1), 0.05, sides=6)
+        mesh_object("Strap", bm, matte(dark))
+        bm = bmesh.new()
+        for x in ([-0.5, 0.5] if buckles == 2 else [0]):
+            box(bm, (x * width, -depth - 0.08, -height * 0.15), (0.16, 0.04, 0.16), 0.01)
+        mesh_object("Buckles", bm, matte((201, 162, 75), 0.3, 1.0))
+    return build
+
+
+ITEMS.update({
+    "GoldPan": (gold_pan, THING_VIEW, 1.0),
+    "Shovel": (shovel, THING_VIEW, 1.0),
+    "Lantern": (lantern, THING_VIEW, 1.0),
+    "Pick": (pick, THING_VIEW, 1.0),
+    "CampKit": (camp_kit, THING_VIEW, 1.0),
+    "PossiblesBag": (bag(0.4, 0.22, 0.48, (150, 104, 66), 1, 1), THING_VIEW, 1.0),
+    "Haversack": (bag(0.7, 0.32, 0.55, (128, 122, 92), 2, 2), THING_VIEW, 1.0),
+    "TooledSatchel": (bag(0.85, 0.26, 0.55, (96, 50, 30), 2, 3), THING_VIEW, 1.0),
+})
+
+
 def fit_things(radius):
     """Scale every object about the world origin so the whole set's bounding sphere has this radius."""
     pts = kit._mesh_corners()

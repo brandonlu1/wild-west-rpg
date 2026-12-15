@@ -8,6 +8,7 @@
 	`retired = true`, which stops it dropping but keeps old copies working).
 
 	  name       what the player sees
+	  about      a few words on what it's for, where a counter or a card shows it
 	  kind       Gun, Gear (clothes and charms, with stats), Cosmetic (a look
 	             only, worn over gear; never stats), Material (stacks), Tool
 	  slot       where it equips (Shared.Inventory.Slots); nil = can't equip.
@@ -40,6 +41,7 @@ export type Stats = {
 
 export type Item = {
 	name: string,
+	about: string?,
 	kind: Kind,
 	slot: string?,
 	rarity: Rarity,
@@ -222,6 +224,7 @@ local Items: { [string]: Item } = {
 	-- Saddlebags have no slot: they go on a horse, not in the hands.
 	GoldPan = {
 		name = "Gold Pan",
+		about = "Pans a creek for gold",
 		kind = "Tool",
 		slot = "Tool",
 		rarity = "Common",
@@ -229,6 +232,7 @@ local Items: { [string]: Item } = {
 	},
 	Shovel = {
 		name = "Shovel",
+		about = "Digs up caches",
 		kind = "Tool",
 		slot = "Tool",
 		rarity = "Common",
@@ -236,6 +240,7 @@ local Items: { [string]: Item } = {
 	},
 	Lantern = {
 		name = "Lantern",
+		about = "Lights the dark",
 		kind = "Tool",
 		slot = "Tool",
 		rarity = "Common",
@@ -243,6 +248,7 @@ local Items: { [string]: Item } = {
 	},
 	Pick = {
 		name = "Pick",
+		about = "Mines ore veins",
 		kind = "Tool",
 		slot = "Tool",
 		rarity = "Common",
@@ -251,6 +257,7 @@ local Items: { [string]: Item } = {
 	},
 	CampKit = {
 		name = "Camp Kit",
+		about = "Makes camp",
 		kind = "Tool",
 		slot = "Tool",
 		rarity = "Common",
@@ -259,6 +266,7 @@ local Items: { [string]: Item } = {
 	},
 	Spyglass = {
 		name = "Spyglass",
+		about = "Spots things far off",
 		kind = "Tool",
 		slot = "Tool",
 		rarity = "Common",
@@ -267,6 +275,7 @@ local Items: { [string]: Item } = {
 	},
 	Lockpicks = {
 		name = "Lockpicks",
+		about = "Opens locked chests",
 		kind = "Tool",
 		slot = "Tool",
 		rarity = "Common",

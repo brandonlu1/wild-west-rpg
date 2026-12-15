@@ -63,7 +63,7 @@ local function breathe(model: Model)
 	track:Play(0.1, 1, 0.85 + 0.3 * math.random()) -- not all breathing in step
 end
 
-local function place(key: string, feet: CFrame, where: string)
+local function place(key: string, feet: CFrame, where: string, vendor: string?)
 	if TownsfolkLooks.looks[key] == nil then
 		warn(`[Townsfolk] no townsperson {key} ({where})`)
 		return
@@ -75,6 +75,9 @@ local function place(key: string, feet: CFrame, where: string)
 	end
 	model:SetAttribute("Npc", key)
 	model:SetAttribute("Where", where)
+	if vendor then
+		model:SetAttribute(TownNpc.VENDOR, vendor)
+	end
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	CollectionService:AddTag(model, TAG)
 	model.Parent = folder
@@ -99,7 +102,7 @@ local function inShops()
 			continue
 		end
 		local front = TownGrid.tileCentre(spot.building, spot.floor, spot.col, 0)
-		place(spot.npc, facing(at, if spot.row > 0 then front else at), "shop")
+		place(spot.npc, facing(at, if spot.row > 0 then front else at), "shop", spot.vendor)
 	end
 end
 

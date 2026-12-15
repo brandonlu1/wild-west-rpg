@@ -1,7 +1,8 @@
 # Money and vendors
 
-Built 2026-12-06 (feature F08, the backend; prompts and real screens come
-later). Not played yet.
+Built 2026-12-06 (feature F08, the backend). The Shop screen's counters
+became talks with their keepers on 2026-12-14; the other screens come
+later. Not played yet.
 
 | Piece | Where | What it does |
 | --- | --- | --- |
@@ -22,9 +23,22 @@ later). Not played yet.
   the Store tab ([eagles](eagles.md)). A test checks no counter pays more for anything than
   another sells it for. The level to buy is the highest of the row's, the
   item's and its slot's (long guns wait for the level-15 slot).
-- **At the counter only:** `Vendors.open(player, vendorId)` (from the
-  counter's prompt) shows its screen with live data and lets that player
-  trade there while within 24 studs. Each button goes to the counter the
+- **Keepers:** every Shop-screen counter has a `keeper` (name and role, on the
+  name plate) and a `called` ("the general store", for "the trapper does").
+  A townsperson keeps a counter when its spot in `Tables/TownsfolkSpots` names
+  the vendor (`vendor`, the model's `Vendor` attribute): its prompt says Shop,
+  and `Npc/Dialogue` opens the counter as a talk (stand still, the talk
+  camera, ends on a hit, out of reach or Leave). Only the General Store's
+  clerk stands in town so far; the other keepers' names are placeholders
+  (2026-12-14). The client's counter is in [dialogue](dialogue.md).
+- **The Shop view:** buy rows carry `owned` (how many the player has); sell
+  rows list the whole bag, sellable first, with `price` 0 for what this
+  counter doesn't buy (the keeper names one that does). A row's `pitch` in
+  `Tables/Vendors` is the keeper's line about it.
+- **At the counter only:** `Vendors.open(player, vendorId, keeper?)` (from the
+  keeper's prompt; `keeper = { at, model }` aims the talk camera) shows its
+  screen with live data, `Vendors.leave(player, tellClient)` ends the visit,
+  and that player may trade there while within 24 studs. Each button goes to the counter the
   player has open on its screen, so a second Gunsmith or Stables is only a
   row in `Tables.Vendors`. Trades are at most four a second, and
   each checks, charges and delivers without yielding, so a double-sent Buy
@@ -40,7 +54,8 @@ services.Wallet.balance(player)                  -- number? (nil until the save 
 services.Wallet.pay(player, 40, "bounty")        -- ok, error?  ("purse full")
 services.Wallet.charge(player, 120, "respec")    -- ok, error?  ("not enough"), all or nothing
 services.Wallet.onChanged(fn(player, dollars, delta, why))
-services.Vendors.open(player, "GeneralStore")
+services.Vendors.open(player, "GeneralStore", { at = cframe, model = keeper })
+services.Vendors.leave(player, true)
 services.Vendors.onPurchased(fn(player, what)) -- paid for and handed over
 ```
 

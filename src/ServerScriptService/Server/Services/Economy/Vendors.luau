@@ -19,8 +19,12 @@
 	and then charges and delivers without yielding, so two requests sent at
 	once can't spend the same dollars or sell the same item twice.
 
-	  Vendors.open(player, vendorId) -> ok, error?   show the counter's screen
-	                                   with live data and let the player trade
+	  Vendors.open(player, vendorId, keeper?) -> ok, error?   show the counter's
+	                                   screen with live data and let the player
+	                                   trade; keeper { at, model }: the townsperson
+	                                   at the counter, for the talk camera
+	  Vendors.leave(player, tellClient)  the counter is closed (Npc/Dialogue,
+	                                   which holds a Shop counter as a talk)
 	Intents handled (Shared/Screens/Town):
 	  Shop.Buy { shop, item }    Shop.Sell { shop, serial }   Gunsmith.Buy { item }
 	  Tailor.Buy { item }        Stables.Buy { horse }        Assay.Sell { ore }
@@ -31,8 +35,9 @@
 	"not loaded". After a trade the open screen gets fresh data.
 
 	To build:
-	  [ ] Counter prompts that call Vendors.open (the shopkeeper prompts UI task)
-	  [ ] Toasts and words for each answer (same UI task)
+	  [x] The Shop counters' prompts: their keeper's (Npc/Dialogue)
+	  [x] Words for each answer (the client's ShopCounter)
+	  [ ] Prompts for the Gunsmith, Tailor, Stables and Assay screens
 	  [ ] More Shop counters (Doctor, Trapper, Saddler, fence camp, factions):
 	      rows in Tables.Vendors with screen = "Shop"
 ]]
@@ -52,6 +57,7 @@ local REACH = 24 -- studs a player may wander from where they opened a counter
 local TRADE_GAP = 0.25 -- seconds between one player's trades
 
 type Visit = { vendor: string, at: Vector3 }
+export type Keeper = { at: CFrame, model: Model }
 type Handler = (Player, string, { [string]: any }) -> (boolean, string?)
 
 local services -- every other service, by name (set in init)
@@ -266,7 +272,7 @@ function Vendors.onPurchased(fn: (Player, string) -> ())
 	table.insert(purchasedListeners, fn)
 end
 
-function Vendors.open(player: Player, id: string): (boolean, string?)
+function Vendors.open(player: Player, id: string, keeper: Keeper?): (boolean, string?)
 	local vendor = Vendor.get(id)
 	assert(vendor ~= nil, `Vendors.open: no vendor '{id}' in Tables.Vendors`)
 	if not services.LiveConfig.isOn("VendorsOpen") then
@@ -279,9 +285,25 @@ function Vendors.open(player: Player, id: string): (boolean, string?)
 	if services.Wallet.balance(player) == nil then
 		return false, "not loaded"
 	end
+	local data = viewFor(player, id)
+	if data == nil then
+		return false, "unknown vendor"
+	end
+	if keeper then
+		data.at = keeper.at
+		data.model = keeper.model
+	end
 	visits[player] = { vendor = id, at = root.Position }
-	services.UiBridge.open(player, vendor.screen, viewFor(player, id))
+	services.UiBridge.open(player, vendor.screen, data)
 	return true, nil
+end
+
+function Vendors.leave(player: Player, tellClient: boolean)
+	local visit = visits[player]
+	visits[player] = nil
+	if visit and tellClient then
+		services.UiBridge.close(player, Vendor.get(visit.vendor).screen)
+	end
 end
 
 -- Lifecycle ---------------------------------------------------------------------------

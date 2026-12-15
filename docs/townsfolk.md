@@ -17,4 +17,6 @@ Townsfolk with a talk (`Tables/Dialogues`) get a Talk prompt, and a `!` or
 [dialogue](dialogue.md). `NpcBody.ROOT_HEIGHT` (the root over the feet) is
 where the talk camera finds their feet, and `NpcBody.HEAD_TOP` (the head's
 top over the root) where the marker floats.
+A spot's `vendor` makes its townsperson keep that counter (a Shop prompt that
+opens the counter talk: [money-and-vendors](money-and-vendors.md)).
 Test: `NpcLod_Test`.

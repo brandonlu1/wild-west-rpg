@@ -173,7 +173,7 @@ local function pill(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	})
 	talk.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.pillTalk, Layout.EM.heading))
 	talk.label.LayoutOrder = 1
-	talk.set(Layout.LABELS.talk)
+	talk.set(string.upper(prompt.ActionText)) -- TALK, or SHOP at a counter
 	local who = Core.text(words, "Who", { font = F.body, size = text.pillName, colour = C.toneLight, alignX = Enum.TextXAlignment.Left, z = 3 })
 	who.label.Size = UDim2.new(1, 0, 0, Layout.lineBox(text.pillName, Layout.EM.words))
 	who.label.TextTruncate = Enum.TextTruncate.AtEnd
