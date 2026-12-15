@@ -87,8 +87,8 @@ function Make.popup(t: any): any
 end
 
 function Make.moment(t: any): any
-	t.blocks = { Make.text("text"), Make.text("sub") }
-	return spec("moment", t, `UiBridge.open(player, "{t.id}", data with text and sub) or UiBridge.moment(player, text, sub)`)
+	t.blocks = { Make.text("title") } -- the rest is a Shared/Notices/Words Moment (Words.check)
+	return spec("moment", t, `UiBridge.moment(player, moment), moment a Shared/Notices/Words Moment (Words.levelUp...)`)
 end
 
 function Make.world(t: any): any

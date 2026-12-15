@@ -3,8 +3,9 @@
 The look is version A of the menu shell (fantasy glass, user's pick 2026-12-13) and the HUD drawn in it:
 https://claude.ai/artifact/EZzyAvbqSpex2H845zF7qr and https://claude.ai/artifact/R8Ke1QC5D6tAGhCSViZHzR.
 
-  python -E -P tools/ui/draw_glass.py draw
-      writes art/ui/glass/*.png (needs Chrome or Edge for the line icons)
+  python -E -P tools/ui/draw_glass.py draw [picture ...]
+      writes art/ui/glass/*.png (needs Chrome or Edge for the line icons); naming pictures (floor, notices...)
+      writes only those, so the others keep matching their uploads
   python -E -P tools/ui/draw_glass.py luau
       writes Client/Ui/GlassArt.luau from art/ui/glass/uploaded.json ({"<png stem>": asset id})
 
@@ -19,6 +20,8 @@ The atlas holds what is never 9-sliced: the line icons (the HUD canvas's, render
 their SVG paths so they match the mock exactly), the needle stars, a round glow, a vignette, the window's
 corner folds and an ink wash. The inventory page's item icons have a sheet of their own (items): the atlas has
 no room left, and a new item icon then re-uploads only that sheet. The Map page's icons are a third (mapicons).
+The floor sheet holds a stage's floor (the popups' item stages): an ellipse ring and its shade, drawn at the
+ring's own shape, since a stretched circle would thin its line at the top and bottom.
 """
 import json
 import subprocess
@@ -83,6 +86,9 @@ ROUND_GLOW_AT, ROUND_GLOW_DISC, ROUND_GLOW_SIGMA = (768, 0), 128, 16
 VIGNETTE_AT, VIGNETTE_SIZE = (768, 768), 256  # a corner to itself: its edges are solid
 FOLDS_AT, FOLDS_SIZE, FOLDS_STROKE = (0, 584), (380, 260), 1.2  # 1x: the PC window's fold box
 INK_AT, INK_SIZE = (400, 584), 128
+FLOOR_SIZE = (608, 80)  # 2x: a stage's floor (300 x 38 on PC; the others are this shape within a fifth)
+FLOOR_STROKE = 2.0  # px: 1 px on screen
+FLOOR_GAP = 16  # between the ring and the shade on their sheet
 # Filtering reads past a region's edge, further when drawn small (mipmaps), so nothing else may show this close.
 BLEED_RING = 4  # px: covers a picture drawn at half size or bigger
 BLEED_ALPHA = 16  # of 255; fainter than this past an edge doesn't show
@@ -202,7 +208,16 @@ MAP_ICONS = {
                '<path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/>'),
     "arrow": '<path d="M12 2.5l7.5 18-7.5-4.6-7.5 4.6z"/>',
 }
-SHEETS = {"items": ITEM_ICONS, "mapicons": MAP_ICONS}  # sheets beside the atlas, by picture name
+# The popups canvas's own icons (https://claude.ai/artifact/56PrJsQ7PjwMFAUjUNYZ6u), on the notices sheet.
+NOTICE_ICONS = {
+    "gift": ('<path d="M4.5 11.5h15V20h-15z"/><path d="M3.5 8h17v3.5h-17z"/><path d="M12 8v12"/>'
+             '<path d="M12 8C10.5 4.6 7 4.4 7 6.4 7 8 9.6 8 12 8zM12 8c1.5-3.4 5-3.6 5-1.6C17 8 14.4 8 12 8z"/>'),
+    "trade": '<path d="M4 8.5h14L14.5 5"/><path d="M20 15.5H6L9.5 19"/>',
+    "pin": '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>',
+    "close": '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    "xp": '<path d="M12 2.8Q12.8 11.2 21.2 12Q12.8 12.8 12 21.2Q11.2 12.8 2.8 12Q11.2 11.2 12 2.8z"/>',
+}
+SHEETS = {"items": ITEM_ICONS, "mapicons": MAP_ICONS, "notices": NOTICE_ICONS}  # sheets beside the atlas, by picture name
 NAMES_DRAWN = [name for icons in (ICONS, *SHEETS.values()) for name in icons]
 assert len(NAMES_DRAWN) == len(set(NAMES_DRAWN)), "an icon name is on two sheets"
 
@@ -313,6 +328,35 @@ def round_glow():
     cx, cy = np.meshgrid(centre, centre)
     inside = coverage(np.hypot(cx, cy) - ROUND_GLOW_DISC / 2)
     return outer_glow(inside, ROUND_GLOW_SIGMA)
+
+
+def floor_rho():
+    """Each pixel's distance from the floor's centre, 1 at its ellipse."""
+    w, h = FLOOR_SIZE
+    x = np.arange(w) + 0.5 - w / 2
+    y = np.arange(h) + 0.5 - h / 2
+    cx, cy = np.meshgrid(x, y)
+    a, b = w / 2 - FLOOR_STROKE, h / 2 - FLOOR_STROKE
+    rho = np.sqrt((cx / a) ** 2 + (cy / b) ** 2)
+    slope = np.sqrt((cx / a ** 2) ** 2 + (cy / b ** 2) ** 2) / np.maximum(rho, 1e-6)
+    return rho, slope
+
+
+def floor_sheet():
+    """The ring (box-shadow 0 0 0 1px) over the shade (radial-gradient(closest-side, dark, clear)), stacked."""
+    w, h = FLOOR_SIZE
+    rho, slope = floor_rho()
+    ring = coverage(np.abs((rho - 1) / np.maximum(slope, 1e-6)) - FLOOR_STROKE / 2)
+    shade = np.clip(1 - rho, 0, 1)
+    out = np.zeros((2 * h + FLOOR_GAP, w))
+    out[:h] = ring
+    out[h + FLOOR_GAP:] = shade
+    return white(out)
+
+
+def floor_regions():
+    w, h = FLOOR_SIZE
+    return {"floorRing": (0, 0, w, h), "floorShade": (0, h + FLOOR_GAP, w, h)}
 
 
 def vignette():
@@ -448,19 +492,27 @@ def check_bleed(picture, regions):
 # ---------------------------------------------------------------- commands
 
 
-def draw():
+def draw(only=()):
     layout = check_atlas_layout()
     OUT.mkdir(parents=True, exist_ok=True)
-    pictures = {}
+    makers = {}
     for shape in SHAPES:
-        pictures[f"{shape.name}_fill"] = shape_fill(shape)
-        pictures[f"{shape.name}_rim"] = shape_rim(shape)
-        pictures[f"{shape.name}_glow"] = shape_glow(shape)
-    pictures["atlas"] = atlas()
-    check_bleed(pictures["atlas"], atlas_regions(layout))
+        makers[f"{shape.name}_fill"] = lambda shape=shape: shape_fill(shape)
+        makers[f"{shape.name}_rim"] = lambda shape=shape: shape_rim(shape)
+        makers[f"{shape.name}_glow"] = lambda shape=shape: shape_glow(shape)
+
+    def checked(picture, regions):
+        check_bleed(picture, regions)
+        return picture
+
+    makers["atlas"] = lambda: checked(atlas(), atlas_regions(layout))
     for sheet, icons in SHEETS.items():
-        pictures[sheet] = icon_sheet(icons)
-        check_bleed(pictures[sheet], {name: icon_rect(i) for i, name in enumerate(icons)})
+        makers[sheet] = lambda icons=icons: checked(icon_sheet(icons), {n: icon_rect(i) for i, n in enumerate(icons)})
+    makers["floor"] = lambda: checked(floor_sheet(), floor_regions())
+    unknown = [name for name in only if name not in makers]
+    if unknown:
+        raise SystemExit(f"draw_glass: no picture {', '.join(unknown)} (pictures: {', '.join(makers)})")
+    pictures = {name: make() for name, make in makers.items() if not only or name in only}
     for name, picture in pictures.items():
         path = OUT / f"{name}.png"
         picture.save(path, optimize=True)
@@ -476,7 +528,7 @@ def lua_rect(rect, sheet=None):
 def luau():
     regions = check_atlas_layout()
     ids = json.loads(UPLOADED.read_text(encoding="utf-8"))
-    needed = [f"{shape.name}_{part}" for shape in SHAPES for part in ("fill", "rim", "glow")] + ["atlas", *SHEETS]
+    needed = [f"{shape.name}_{part}" for shape in SHAPES for part in ("fill", "rim", "glow")] + ["atlas", *SHEETS, "floor"]
     missing = [name for name in needed if not str(ids.get(name, "")).isdigit()]
     if missing:
         raise SystemExit(f"draw_glass: {UPLOADED.name} has no asset id for {', '.join(missing)}")
@@ -500,6 +552,7 @@ def luau():
                      for sheet, drawn in SHEETS.items() for i, name in enumerate(drawn))
     sheets = "".join(f"\t{sheet} = {asset(sheet)},\n" for sheet in SHEETS)
     sprites = "".join(f"\t\t{name} = {lua_rect(regions[name])},\n" for name in SPRITE_NAMES)
+    floor = "".join(f"\t{name} = {lua_rect(rect, 'floor')},\n" for name, rect in floor_regions().items())
     text = (
         "--!strict\n"
         "-- Written by tools/ui/draw_glass.py (luau) from art/ui/glass/uploaded.json: change that tool, not this file.\n"
@@ -521,6 +574,9 @@ def luau():
         f"\tvignette = {lua_rect(regions['vignette'])},\n"
         f"\tfolds = {lua_rect(regions['folds'])},\n"
         f"\tink = {lua_rect(regions['ink'])},\n"
+        "\t-- a stage's floor: its ring and its shade, on a sheet of their own\n"
+        f"\tfloor = {asset('floor')},\n"
+        f"{floor}"
         "}\n"
     )
     LUAU.write_text(text, encoding="utf-8", newline="\n")
@@ -528,7 +584,9 @@ def luau():
 
 
 if __name__ == "__main__":
-    commands = {"draw": draw, "luau": luau}
-    if len(sys.argv) != 2 or sys.argv[1] not in commands:
+    if len(sys.argv) >= 2 and sys.argv[1] == "draw":
+        draw(tuple(sys.argv[2:]))
+    elif sys.argv[1:] == ["luau"]:
+        luau()
+    else:
         raise SystemExit(__doc__)
-    commands[sys.argv[1]]()

@@ -10,6 +10,7 @@
 	  Flows.pack(key), .story(fact), .earn(source)       Eagles' reasons
 	  Flows.describe(why, delta, currency) -> Event?     nil for a zero change;
 	                                                     currency DOLLARS or EAGLES
+	  Flows.isEarned(why) -> boolean   false for a refund: money given back, not earned
 
 	  reason          transaction type   item sku
 	  kill            Gameplay           Kill
@@ -99,6 +100,11 @@ local function nameOf(why: string): (string, string)
 		return transactionType, sku
 	end
 	return Flows.OTHER, why
+end
+
+-- A refund gives back a charge that couldn't be delivered: money returned, not earned.
+function Flows.isEarned(why: string): boolean
+	return why ~= Flows.REFUND
 end
 
 function Flows.describe(why: string, delta: number, currency: string): Event?

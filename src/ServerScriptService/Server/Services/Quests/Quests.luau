@@ -66,6 +66,7 @@ local Model = require(ReplicatedStorage.Shared.Quests.Model)
 local EaglesTable = require(ReplicatedStorage.Shared.Tables.Eagles)
 local QuestTable = require(ReplicatedStorage.Shared.Tables.Quests)
 local Story = require(ReplicatedStorage.Shared.Tables.Story)
+local Words = require(ReplicatedStorage.Shared.Notices.Words)
 
 local Quests = {}
 
@@ -182,29 +183,40 @@ end
 
 -- Handing in ----------------------------------------------------------------------------
 
-local function pay(player: Player, id: string, rewards: Model.Rewards, why: string)
+-- Pays a quest's rewards; returns what it paid and the first item it gave, for the title card.
+local function pay(player: Player, id: string, rewards: Model.Rewards, why: string): (Words.Paid, string?)
+	local paid: Words.Paid = {}
 	if rewards.xp then
 		local xp, err = services.Experience.award(player, rewards.xp)
 		if xp == nil then
 			warn(`[Quests] {player.Name} got no XP for {id}: {err}`)
+		else
+			paid.xp = xp
 		end
 	end
 	if rewards.dollars then
 		local ok, err = services.Wallet.pay(player, rewards.dollars, why)
 		if not ok then
 			warn(`[Quests] {player.Name} got no dollars for {id}: {err}`)
+		else
+			paid.dollars = rewards.dollars
 		end
 	end
 	if rewards.eagles then
-		local ok, err = services.Eagles.earn(player, rewards.eagles)
-		if not ok then
+		local eagles, err = services.Eagles.earn(player, rewards.eagles)
+		if eagles == nil then
 			warn(`[Quests] {player.Name} got no Eagles for {id}: {err}`)
+		else
+			paid.eagles = eagles
 		end
 	end
+	local shownItem: string? = nil
 	for _, item in rewards.items or {} do
 		local result, err = services.Inventory.grant(player, item.key, item.count, why)
 		if result == nil then
 			warn(`[Quests] {player.Name} got no {item.key} for {id}: {err}`)
+		elseif shownItem == nil then
+			shownItem = item.key
 		end
 	end
 	for _, fact in rewards.facts or {} do
@@ -213,6 +225,7 @@ local function pay(player: Player, id: string, rewards: Model.Rewards, why: stri
 			warn(`[Quests] {player.Name} didn't get the fact {fact} for {id}: {err}`)
 		end
 	end
+	return paid, shownItem
 end
 
 -- Re-checks, takes the items, records it done and pays, in one step that
@@ -251,8 +264,8 @@ local function handIn(player: Player, book: Model.Data, id: string): boolean
 		warn(`[Quests] {player.Name}'s {id} was no longer taken at hand-in; items given back`)
 		return false
 	end
-	pay(player, id, rewards, why)
-	services.UiBridge.moment(player, "QUEST COMPLETE", quest.name)
+	local paid, item = pay(player, id, rewards, why)
+	services.UiBridge.moment(player, Words.questDone(quest.name, paid, item))
 	for _, fn in completedListeners do
 		task.spawn(fn, player, id)
 	end

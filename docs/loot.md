@@ -22,5 +22,6 @@ table is its row in `Shared/Tables/Drops.luau`; the rules are
   topping up a waiting stack from the same source first. Overflow is capped
   (`Model.OVERFLOW_MOST` entries, a bound on the save's size); a drop
   refused past it counts as a miss for bad-luck protection.
-- Nothing shows in the world yet (a drop visual waits for the UI style).
+- A drop shows as a row in the pick-up feed (`UiBridge.pickup`; what waits
+  in overflow as a "Bag full" row). Nothing shows in the world yet.
   Tests: `Loot_Test`.

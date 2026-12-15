@@ -116,6 +116,49 @@ return function(t)
 		expect.equal(Income.killDollars(-4, 1), Income.killDollars(0, 1))
 	end)
 
+	-- The Wallet's chips by the purse ----------------------------------------------
+
+	t.test("money earned shows a chip by the purse; a charge or a refund doesn't", function()
+		local Flows = Economy.Flows
+		local Wallet = require(game:GetService("ServerScriptService").Server.Services.Economy.Wallet)
+		local gains = {}
+		local onLoaded, eaglesChanged
+		Wallet.init({
+			Saves = {
+				section = function() end,
+				dirty = function() end,
+				onLoaded = function(fn)
+					onLoaded = fn
+				end,
+			},
+			UiBridge = {
+				set = function() end,
+				gain = function(_, kind, amount)
+					table.insert(gains, `{kind} {amount}`)
+				end,
+			},
+			Entities = { onKilled = function() end },
+			Eagles = {
+				onChanged = function(fn)
+					eaglesChanged = fn
+				end,
+				balance = function()
+					return 0
+				end,
+			},
+		})
+		Wallet.start()
+		local player = { Name = "Earner", UserId = 7 } :: any
+		onLoaded(player, { wallet = Purse.new() })
+		expect.truthy(Wallet.pay(player, 120, Flows.quest("Bandits")))
+		expect.truthy(Wallet.charge(player, 50, Flows.buy("Pick")))
+		expect.truthy(Wallet.pay(player, 50, Flows.REFUND))
+		eaglesChanged(player, 20, 20, Flows.LEVEL_UP)
+		eaglesChanged(player, 0, -20, Flows.buy("XpTonic"))
+		eaglesChanged(player, 20, 20, Flows.REFUND)
+		expect.equal(table.concat(gains, ", "), "dollars 120, eagles 20")
+	end)
+
 	-- Vendor rules, on a test catalog ------------------------------------------------
 
 	local CATALOG = {

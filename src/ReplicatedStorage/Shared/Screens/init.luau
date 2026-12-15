@@ -24,7 +24,7 @@
 	How a backend uses it (server, Services/Core/UiBridge):
 	  UiBridge.on("Gunsmith.Buy", function(player, payload) ... return true end)
 	  UiBridge.open(player, "Gunsmith", data)   UiBridge.set(player, "Money", data)
-	  UiBridge.toast(player, "+$40 Bounty paid")   UiBridge.moment(player, "LEVEL UP", "Level 13")
+	  UiBridge.toast(player, "Bounty paid", "good")   UiBridge.moment(player, Words.levelUp(13, reward))
 	A button whose intent has no handler answers "no backend yet".
 
 	API:
@@ -318,8 +318,8 @@ function Screens.check(): { string }
 				end
 			end
 		end
-		if spec.group == "moment" and (type(spec.sample.text) ~= "string") then
-			bad(`{spec.id}: a moment needs sample.text`)
+		if spec.group == "moment" and type(spec.sample.title) ~= "string" then
+			bad(`{spec.id}: a moment needs sample.title`)
 		end
 	end
 	return problems

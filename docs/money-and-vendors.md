@@ -8,7 +8,7 @@ later). Not played yet.
 | Money | `Shared/Tables/Money` | starting purse ($50), the purse's bound, dollars per kill by level and rank |
 | Vendors | `Shared/Tables/Vendors` | each counter's screen, stock, prices, level gates and buy-back prices |
 | Economy | `Shared/Economy` (`Purse`, `Income`, `Vendor`) | the rules as plain functions (tests: `dev/Tests/Cases/Economy_Test`) |
-| Wallet | `Server/Services/Economy/Wallet` | the saved Dollars (section `wallet`), the HUD's Money bit, pay and charge |
+| Wallet | `Server/Services/Economy/Wallet` | the saved Dollars (section `wallet`), the HUD's Money bit and the chips for money earned (both currencies, not refunds), pay and charge |
 | Vendors | `Server/Services/Economy/Vendors` | the UiBridge handlers for every counter |
 | Stables | `Server/Services/Mounts/Stables` | horses a player owns (section `stable`, six stalls) |
 

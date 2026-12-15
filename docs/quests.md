@@ -44,7 +44,8 @@ WolfHunt = {
 - **Hand-in** (`Quests.turnIn(player, npc)`; `Quests.offers(player, npc)`
   lists what a townsperson offers) re-checks,
   makes sure reward items fit, takes the items, records it done and pays XP,
-  dollars, items and story facts in one step that can't yield: paid once. A
+  dollars, items and story facts in one step that can't yield: paid once,
+  then the "Quest complete" moment shows what it paid (`Words.questDone`). A
   quest with no `turnIn` completes the moment its checklist holds; `autoStart`
   ones take themselves (the story's opening). `Quests.onCompleted(fn(player, id))`
   hears every finished quest after its rewards (the onboarding funnel uses it).

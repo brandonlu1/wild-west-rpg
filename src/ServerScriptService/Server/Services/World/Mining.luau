@@ -234,10 +234,7 @@ local function crack(vein: Vein, player: Player)
 	if gained == nil then
 		warn(string.format("Mining: %s's Mining XP not granted: %s", player.Name, tostring(reason)))
 	end
-	services.UiBridge.toast(player, string.format("+%d %s", count, Items[vein.ore].name), "good")
-	if result.overflowed > 0 then
-		services.UiBridge.toast(player, "Bag full: the rest waits until you make room", "bad")
-	end
+	services.UiBridge.pickup(player, vein.ore, count, result.overflowed)
 	task.delay(info.regrow, regrow, vein)
 end
 

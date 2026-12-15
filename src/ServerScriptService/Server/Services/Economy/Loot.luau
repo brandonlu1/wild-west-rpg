@@ -5,7 +5,8 @@
 	Shared/Tables/Drops, the rules Shared/Loot.
 
 	Architecture: Gear, loot and inventory.
-	Flow: Entities.onKilled -> Loot -> Inventory (the bag; overflow when full)
+	Flow: Entities.onKilled -> Loot -> Inventory (the bag; overflow when full),
+	UiBridge (the pick-up feed)
 
 	Every player credited with a kill who dealt at least their creature's
 	reward-tier share of the fight's health (every phase's; Realm of the
@@ -17,11 +18,12 @@
 	Model.OVERFLOW_MOST) counts as a miss for bad-luck protection, which is
 	kept per player in the save (section "loot").
 
-	Nothing shows in the world yet: a drop lands in the bag (the Satchel).
+	A drop lands in the bag (the Satchel) and shows as a row in the pick-up
+	feed (UiBridge.pickup); nothing shows in the world yet.
 
 	To build:
-	  [ ] A drop's moment on screen (a pouch on the ground, a flash): an ART
-	      task once the UI style is set
+	  [ ] A drop's moment in the world (a pouch on the ground, a flash): an
+	      ART task
 	  [ ] Posse loot rules once Groups exists
 ]]
 
@@ -32,7 +34,7 @@ local Loot = require(ReplicatedStorage.Shared.Loot)
 
 local LootService = {}
 
-LootService.Needs = { "Entities", "Inventory", "Saves" }
+LootService.Needs = { "Entities", "Inventory", "Saves", "UiBridge" }
 
 local SECTION = "loot"
 
@@ -58,11 +60,12 @@ local function payOut(player: Player, kill: Entities.Kill)
 	local saved: Loot.Saved = save[SECTION]
 	local landed = {}
 	for _, drop in Loot.roll(kill.type, rng, saved.misses) do
-		local _, err = services.Inventory.grant(player, drop.item, drop.count, `loot:{kill.type}`)
-		if err then
+		local result, err = services.Inventory.grant(player, drop.item, drop.count, `loot:{kill.type}`)
+		if result == nil then
 			warn(`[Loot] {player.Name} missed {drop.count} {drop.item} from {kill.name}: {err}`)
 		else
 			landed[drop.item] = true
+			services.UiBridge.pickup(player, drop.item, drop.count, result.overflowed)
 		end
 	end
 	-- After delivery, so a drop that never arrived counts as a miss.

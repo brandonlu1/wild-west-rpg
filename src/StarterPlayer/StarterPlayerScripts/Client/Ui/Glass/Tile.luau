@@ -1,28 +1,33 @@
 --!strict
 --[[
-	Tile: the glass square a bag item or a worn slot shows in, and the faint
-	empty cell. Built once and repainted, so a long bag doesn't churn
-	Instances.
+	Glass.Tile: the glass square a bag item or a worn slot shows in, and the
+	faint empty cell; popups show items in it too (Controllers/Notices). Built
+	once and repainted, so a long bag doesn't churn Instances.
 
-	  Tile.new(parent, size, radius) -> tile    placed by its centre
+	  Tile.new(parent, size, radius) -> tile    placed by its centre; `size`
+	                          is its side (a caller may widen root after)
 	  tile.set(view)          paints it
 	  tile.pressed(fn)        a click or tap
 	  tile.root               the TextButton
+	  Tile.RARITY_PIPS        how many diamonds each rarity shows
 ]]
 
-local Ui = require(script:FindFirstAncestor("Client").Ui)
+local Core = require(script.Parent.Core)
 
 local Tile = {}
 
-local Glass = Ui.Glass
-local Core = Glass.Core
-local C = Glass.C
-local F = Glass.F
+local C = Core.C
+local F = Core.F
 local plateArt = Core.Art.plate
+
+Tile.RARITY_PIPS = table.freeze({ Common = 1, Rare = 2, Epic = 3, Legendary = 4 }) :: { [string]: number }
 
 export type View = {
 	kind: "item" | "vacant" | "hollow", -- hollow: an empty bag cell
 	icon: string?,
+	art: string?, -- an image (an item's render, a headshot) shown instead of the icon
+	inset: number?, -- px round that image (default: a share of the side)
+	artRadius: number?, -- the image's own corners, for one that fills the tile (a headshot)
 	tint: Color3?,
 	rarity: Color3?,
 	pips: number?,
@@ -33,6 +38,9 @@ export type View = {
 	look: boolean?, -- a cosmetic is worn over the gear here
 	selected: boolean?,
 	dim: boolean?,
+	dull: boolean?, -- the picture greyed and faint (an item that didn't fit in the bag)
+	solid: boolean?, -- dark glass behind it, for a tile on a see-through plate
+	still: boolean?, -- a picture only: no hover, no click (popups)
 }
 
 export type Tile = {
@@ -43,6 +51,11 @@ export type Tile = {
 
 local MOST_PIPS = 4
 local ICON_SHARE = 0.54 -- of the tile's side
+local ART_INSET = 0.08 -- of the tile's side, round an image
+local ART_INSET_MIN = 3
+local SOLID_A = 0.72
+local DULL_A = 0.5
+local DULL_TINT = Color3.fromRGB(150, 152, 156)
 local SMALL_BELOW = 72 -- tiles this small (phones) use smaller marks
 
 local RIM = { item = 0.5, vacant = 0.34, hollow = 0.12 }
@@ -64,6 +77,8 @@ function Tile.new(parent: Instance, size: number, radius: number): Tile
 	root.Parent = parent
 
 	local glow = Core.slice(root, plateArt, "glow", radius, C.gold, 1, 1)
+	local solid = Core.slice(root, plateArt, "fill", radius, C.glass, 1, 1)
+	solid.Name = "Solid"
 	local fill = Core.slice(root, plateArt, "fill", radius, C.silver, 1 - FILL.hollow, 1)
 	local pool = Core.slice(root, plateArt, "fill", radius, C.silver, 1, 1)
 	pool.Name = "Pool"
@@ -80,6 +95,10 @@ function Tile.new(parent: Instance, size: number, radius: number): Tile
 	local rim = Core.slice(root, plateArt, "rim", radius, C.silver, 0, 2)
 
 	local icon = Core.icon(root, "hat", math.floor(size * ICON_SHARE), C.silverHi, 3)
+	local defaultInset = math.max(ART_INSET_MIN, math.round(size * ART_INSET))
+	local art = Core.image(root, "Art", 3)
+	art.ScaleType = Enum.ScaleType.Fit
+	local artCorner = Core.corner(art, UDim.new(0, 0))
 
 	local pips: { Frame } = {}
 	for i = 1, MOST_PIPS do
@@ -132,14 +151,26 @@ function Tile.new(parent: Instance, size: number, radius: number): Tile
 		pool.ImageColor3 = rarity or C.silver
 		pool.ImageTransparency = if rarity then 0.74 else 1
 		glow.ImageTransparency = if selected then 0.5 else 1
-		root.Interactable = view.kind ~= "hollow" -- no click, hover or gamepad stop
-		root.Selectable = view.kind ~= "hollow"
+		solid.ImageTransparency = if view.solid then 1 - SOLID_A else 1
+		local answers = view.kind ~= "hollow" and not view.still
+		root.Interactable = answers -- no click, hover or gamepad stop
+		root.Selectable = answers
 
-		icon.Visible = view.icon ~= nil
-		if view.icon then
+		art.Visible = view.art ~= nil
+		if view.art then
+			local inset = view.inset or defaultInset
+			art.Position = UDim2.fromOffset(inset, inset)
+			art.Size = UDim2.new(1, -2 * inset, 1, -2 * inset)
+			art.Image = view.art
+			artCorner.CornerRadius = UDim.new(0, view.artRadius or 0)
+			art.ImageColor3 = if view.dull then DULL_TINT else C.white
+			art.ImageTransparency = if view.dull then 1 - DULL_A else 0
+		end
+		icon.Visible = view.icon ~= nil and view.art == nil
+		if view.icon and view.art == nil then
 			Core.setIcon(icon, view.icon)
-			icon.ImageColor3 = view.tint or (if view.kind == "vacant" then C.toneLight else C.silverHi)
-			icon.ImageTransparency = if view.dim then 0.6 elseif view.kind == "vacant" then 0.45 else 0
+			icon.ImageColor3 = if view.dull then DULL_TINT else view.tint or (if view.kind == "vacant" then C.toneLight else C.silverHi)
+			icon.ImageTransparency = if view.dim then 0.6 elseif view.dull then 1 - DULL_A elseif view.kind == "vacant" then 0.45 else 0
 		end
 		for i, pip in pips do
 			pip.Visible = i <= (view.pips or 0)

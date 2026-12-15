@@ -22,7 +22,8 @@
 	The save section "progression" is { level, xp, renown }. The Player
 	attribute Level mirrors the level (Inventory and vendors read it) and
 	the HUD bit "Level" gets { level, xp, xpMax, renown }, at most once a
-	frame: past the cap the level stays 30 and the bar fills Renown.
+	frame: past the cap the level stays 30 and the bar fills Renown. Each
+	grant also shows its XP as a chip by the XP line (UiBridge.gain).
 
 	  Experience.award(player, source)  -> XP granted, or nil, "not loaded"
 	  Experience.level(player)          -> the level, or nil until the save is in
@@ -35,10 +36,14 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BodyStats = require(ReplicatedStorage.Shared.Progression.BodyStats)
+local EagleIncome = require(ReplicatedStorage.Shared.Economy.EagleIncome)
 local Entities = require(script.Parent.Parent.Core.Entities) -- for its Kill type; the service comes from the registry
 local ExperienceTable = require(ReplicatedStorage.Shared.Tables.Experience)
 local Levels = require(ReplicatedStorage.Shared.Progression.Levels)
 local Renown = require(ReplicatedStorage.Shared.Tables.Renown)
+local SkillRules = require(ReplicatedStorage.Shared.Progression.SkillRules)
+local Words = require(ReplicatedStorage.Shared.Notices.Words)
 
 local Experience = {}
 
@@ -72,20 +77,51 @@ local function showSoon(player: Player)
 	end)
 end
 
+-- BodyStats.compute's bonus for a character with no Body ranks: health from the level alone.
+local function levelOnly(_stat: string): number
+	return 0
+end
+
+-- What climbing from `from` to `level` gives, worked out by the rules that give it (a skill
+-- point a level, max health, the Eagles service's level-up pay), so the card can't disagree.
+local function levelReward(from: number, level: number): Words.LevelReward
+	local fresh = SkillRules.fresh()
+	local pointsBefore = SkillRules.points(fresh, "skill", { skill = from })
+	local pointsAfter = SkillRules.points(fresh, "skill", { skill = level })
+	return {
+		points = pointsAfter - pointsBefore,
+		health = BodyStats.compute(level, 0, levelOnly).maxHealth - BodyStats.compute(from, 0, levelOnly).maxHealth,
+		eagles = (EagleIncome.levelUps(from, level)),
+	}
+end
+
+-- The title cards go out after this step, so whatever paid the XP (a quest handed in, a place
+-- found) shows its own card first.
 local function celebrate(player: Player, progress: Levels.Progress, levelsGained: number, renownGained: number)
+	local moments: { Words.Moment } = {}
 	if levelsGained > 0 then
-		services.UiBridge.moment(player, "LEVEL UP", `Level {progress.level}`)
+		table.insert(moments, Words.levelUp(progress.level, levelReward(progress.level - levelsGained, progress.level)))
 	end
 	if renownGained > 0 then
 		local rewards = Renown.between(progress.renown - renownGained, progress.renown)
 		if #rewards == 0 then
-			services.UiBridge.moment(player, "RENOWN", `Renown {progress.renown}`)
+			table.insert(moments, Words.renown(progress.renown))
 		end
 		for _, reward in rewards do -- title cards queue, one each
-			local what = if reward.kind == "title" then `title '{reward.name}'` else reward.name
-			services.UiBridge.moment(player, "RENOWN", `Renown {reward.renown}: {what}`)
+			local what = if reward.kind == "title" then `Title: {reward.name}` else reward.name
+			table.insert(moments, Words.renown(reward.renown, what))
 		end
 	end
+	if #moments == 0 then
+		return
+	end
+	task.defer(function()
+		if player.Parent then
+			for _, moment in moments do
+				services.UiBridge.moment(player, moment)
+			end
+		end
+	end)
 end
 
 -- Adds XP after the live XpScale (Tables.LiveSettings) and the player's boosts; returns what was added.
@@ -98,6 +134,7 @@ local function grant(player: Player, save: any, base: number): number
 	save[SECTION] = progress
 	services.Saves.dirty(player)
 	showSoon(player)
+	services.UiBridge.gain(player, "xp", amount)
 	celebrate(player, progress, levelsGained, renownGained)
 	if levelsGained > 0 then
 		for _, fn in levelListeners do

@@ -38,9 +38,10 @@ the inventory page canvas
   offers TAKE OFF, and LOOK OFF when a look is worn over gear.
 - On PC the card docks at the end of the grid away from the picked item; on
   phones it covers the character.
-- Files: `Satchel/init` (the page), `Layout` (both screens' numbers), `Tile`,
-  `Card`, `Avatar`, `ItemIcons` (one line icon per slot or item until items
-  have 3D previews).
+- Files: `Satchel/init` (the page), `Layout` (both screens' numbers), `Card`,
+  `Avatar`. The cells are `Ui.Glass.Tile` with `Ui.ItemIcons` (one line icon
+  per slot or item), both shared with the popups; the bag doesn't show the
+  item renders (`Ui.ItemArt`) yet.
 - **Gloves:** `WorkGloves` is the only one and nothing sells or drops it yet;
   in Studio the page's TEST ITEMS grants it.
 

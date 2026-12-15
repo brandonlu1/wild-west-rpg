@@ -51,7 +51,12 @@ local function maxOut(player: Player)
 			warn(`[TesterCommands] /max couldn't slot {id} in slot {slot}: {why}`)
 		end
 	end
-	services.UiBridge.moment(player, "MAXED OUT", `Level {cap} · Renown {renown} · every skill tree full`)
+	services.UiBridge.moment(player, {
+		look = "banner",
+		kicker = "Test tools",
+		title = "Maxed out",
+		sub = `Level {cap} · Renown {renown} · every skill tree full`,
+	})
 end
 
 local function addCommand(alias: string, run: (Player) -> ())

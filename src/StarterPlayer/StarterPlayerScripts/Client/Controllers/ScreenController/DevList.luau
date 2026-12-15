@@ -6,8 +6,8 @@
 	ScreenController.
 
 	  DevList.start(api)   api = { open(id), toggleHud(id), hudSamples(on),
-	                               closeAll(), toast(text, tone?), spawnWorld(id),
-	                               clearWorld() }
+	                               closeAll(), notices (Notices' samples, each
+	                               { name, run }), spawnWorld(id), clearWorld() }
 ]]
 
 local Players = game:GetService("Players")
@@ -109,16 +109,17 @@ function DevList.start(api: any)
 		hudOn = not hudOn
 		api.hudSamples(hudOn)
 	end)
-	button("Toast test", function()
-		api.toast("+40 XP, bounty paid", "good")
-		api.toast("No backend yet for Shop.Buy.", "bad")
-	end)
 	button("Close all", function()
 		api.closeAll()
 	end)
 	button("Clear world samples", function()
 		api.clearWorld()
 	end)
+
+	heading(scroll, "Notices (the popups over the HUD)", nextOrder())
+	for _, sample in api.notices do
+		button(sample.name, sample.run)
+	end
 
 	for _, group in GROUPS do
 		heading(scroll, group[2], nextOrder())

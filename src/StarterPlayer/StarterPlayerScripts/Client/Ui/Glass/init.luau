@@ -8,6 +8,8 @@
 	           plate, keyBadge, button, icon, sprite, text, rule, fader
 	  Bars     tube (health, stamina, XP, boss) and sweep (cooldowns)
 	  Window   the menu shell's window
+	  Pane     that window's glass in its layers, at any size (popups too)
+	  Tile     the bag's item tile: an item's picture on glass in its rarity
 	  Moments  bossBar and titleCard (placed by Ui.HudLayout)
 
 	Pictures come from GlassArt (tools/ui/draw_glass.py draws and lists them).
@@ -16,6 +18,8 @@
 local Bars = require(script.Bars)
 local Core = require(script.Core)
 local Moments = require(script.Moments)
+local Pane = require(script.Pane)
+local Tile = require(script.Tile)
 local Window = require(script.Window)
 
 return {
@@ -25,6 +29,8 @@ return {
 	Core = Core,
 	Bars = Bars,
 	Window = Window,
+	Pane = Pane,
+	Tile = Tile,
 	plate = Core.plate,
 	button = Core.button,
 	keyBadge = Core.keyBadge,

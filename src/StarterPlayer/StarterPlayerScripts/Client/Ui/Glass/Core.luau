@@ -728,12 +728,17 @@ function Core.keyBadge(
 end
 
 -- A text button in the glass look: kind "primary" (gold), "secondary" or "danger".
+-- `extra.key` puts a key badge before the words (popups' Y and N); `extra.textSize` sets
+-- the words' size.
 export type Button = { root: GuiObject, button: TextButton, label: TextLabel, plate: Plate }
+export type ButtonExtra = { key: string?, textSize: number? }
 
 local BUTTON_TEXT = { primary = C.gold, secondary = C.toneLight, danger = C.warn }
 local BUTTON_LOOK: { [string]: Look } = { primary = "selected", secondary = "idle", danger = "warn" }
+local BUTTON_KEY_GAP = 10
+local BUTTON_KEY_HEIGHT = 1.85 -- the key badge's height per text size
 
-function Core.button(parent: Instance, text: string, kind: string, size: Vector2, order: number?): Button
+function Core.button(parent: Instance, text: string, kind: string, size: Vector2, order: number?, extra: ButtonExtra?): Button
 	local look = BUTTON_LOOK[kind]
 	assert(look, `Glass.button: no kind '{kind}'`)
 	local plate = Core.plate(parent, "Button", { radius = math.min(14, size.Y / 2), glass = 0.4, button = true })
@@ -741,11 +746,32 @@ function Core.button(parent: Instance, text: string, kind: string, size: Vector2
 	host.Size = UDim2.fromOffset(size.X, size.Y)
 	host.LayoutOrder = order or 0
 	plate.setLook(look)
-	local t = Core.text(host, "Label", { font = Core.F.semibold, size = math.min(15, size.Y * 0.5), colour = BUTTON_TEXT[kind], z = 2 })
-	t.label.Size = UDim2.new(1, -12, 1, 0)
-	t.label.Position = UDim2.fromOffset(6, 0)
+	local textSize = if extra and extra.textSize then extra.textSize else math.min(15, size.Y * 0.5)
+	local key = extra and extra.key
+	local holder: GuiObject = host
+	if key then
+		local row = Core.fill(host, "Words", 2)
+		local list = Instance.new("UIListLayout")
+		list.FillDirection = Enum.FillDirection.Horizontal
+		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		list.VerticalAlignment = Enum.VerticalAlignment.Center
+		list.SortOrder = Enum.SortOrder.LayoutOrder
+		list.Padding = UDim.new(0, BUTTON_KEY_GAP)
+		list.Parent = row
+		Core.keyBadge(row, key, math.round(textSize * BUTTON_KEY_HEIGHT), textSize, 3).LayoutOrder = 1
+		holder = row
+	end
+	local t = Core.text(holder, "Label", { font = Core.F.semibold, size = textSize, colour = BUTTON_TEXT[kind], z = 2 })
+	if key then
+		t.label.AutomaticSize = Enum.AutomaticSize.X
+		t.label.Size = UDim2.fromScale(0, 1)
+		t.label.LayoutOrder = 2
+	else
+		t.label.Size = UDim2.new(1, -12, 1, 0)
+		t.label.Position = UDim2.fromOffset(6, 0)
+		t.label.TextTruncate = Enum.TextTruncate.AtEnd
+	end
 	t.label.TextScaled = false
-	t.label.TextTruncate = Enum.TextTruncate.AtEnd
 	t.set(text)
 	Core.pressable(host, 1.04, 0.97, function(on)
 		if kind == "secondary" then

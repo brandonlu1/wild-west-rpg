@@ -42,8 +42,8 @@ auto-mining". Since T48 the server judges every swing.
    quietly corrects a verdict it got wrong.
 6. **Good swings break the vein.** Hits are shared by everyone on the vein;
    the swinger's own count (`MiningSkills.goodHits`, fewer with Hard Rock)
-   breaks it. The ore goes into the bag (Rich Seams may add one), with a
-   kill's worth of XP and the ore's Mining XP. The vein hides, sets
+   breaks it. The ore goes into the bag (Rich Seams may add one) and shows
+   in the pick-up feed, with a kill's worth of XP and the ore's Mining XP. The vein hides, sets
    `BrokeAt` (every swinger's bar closes) and grows back after its regrow
    time.
 
