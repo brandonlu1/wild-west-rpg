@@ -7,12 +7,13 @@ return function(t)
 	local T = require(ReplicatedStorage.Shared.Notices.Times)
 	local expect = t.expect
 
-	local function pc()
-		return Queue.new({ device = "pc", feedRows = 5, toastsShown = 2 })
+	-- moneyInFeed: PC shows money chips unless asked (its layout since 2026-12-14 has none).
+	local function pc(moneyInFeed: boolean?)
+		return Queue.new({ device = "pc", moneyInFeed = moneyInFeed == true, feedRows = 5, toastsShown = 2 })
 	end
 
 	local function phone()
-		return Queue.new({ device = "phone", feedRows = 3, toastsShown = 2 })
+		return Queue.new({ device = "phone", moneyInFeed = true, feedRows = 3, toastsShown = 2 })
 	end
 
 	-- The toasts showing at `now`, top to bottom, each with its xN when it has one.
@@ -139,14 +140,20 @@ return function(t)
 		expect.equal(q.gains.xp.amount, 10)
 	end)
 
-	t.test("a phone's money gains join the pick-ups", function()
+	t.test("money gains join the pick-ups where the HUD has no money chips", function()
 		local q = phone()
 		q:gain(0, "dollars", 120, "full", "Dollars")
 		q:gain(0.2, "dollars", 30, "full", "Dollars")
 		expect.equal(rowsAt(q, 0.3), "+150 Dollars")
-		local p = pc()
-		p:gain(0, "dollars", 120, "full", "Dollars")
-		expect.equal(rowsAt(p, 0.3), "")
+		local chips = pc(false)
+		chips:gain(0, "dollars", 120, "full", "Dollars")
+		expect.equal(rowsAt(chips, 0.3), "")
+		local noChips = pc(true)
+		noChips:gain(0, "eagles", 5, "full", "Eagles")
+		expect.equal(rowsAt(noChips, 0.3), "+5 Eagles")
+		expect.throws(function()
+			Queue.new({ device = "pc", feedRows = 5, toastsShown = 2 } :: any)
+		end)
 	end)
 
 	t.test("moments: one at a time, a gap apart; compact in a fight or with the HUD quiet", function()

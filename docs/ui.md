@@ -5,7 +5,7 @@ The UI kit is `Client/Ui` (not a controller; the Loader skips it):
 | Module | What it is |
 | --- | --- |
 | `Tokens` | every colour, font, size and timing (the design doc's page 9 palette) |
-| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Pools` (the soft light in a plate's corners), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Pane` (that window's glass at any size: popups too), `Tile` (an item on glass in its rarity: the bag's cells, popups), `Moments` (`bossBar`, and `titleCard` for a boss's name) |
+| `Glass` | the glass look: `Core` (colours, fonts, timings and the small parts: plate, keyBadge, button, icon, sprite, text, rule, fader), `Pools` (the soft light in a plate's corners), `Bars` (`tube`, `sweep`), `Window` (the menu shell's window), `Pane` (that window's glass at any size: popups too), `Tile` (an item on glass in its rarity: the bag's cells, popups), `Moments` (`bossBar`, and `titleCard` for a boss's name), `MenuButton` (the HUD's glass button into a hub tab, its key in a cap below) |
 | `GlassArt` | the glass pictures' asset ids (written by `tools/ui/draw_glass.py`) |
 | `ItemArt` | each item's render (its real model) by Tables/Items key (written by `tools/items/item_art.py`) |
 | `ItemIcons` | the line icon for an item with no render yet, and for an empty slot |
@@ -99,7 +99,11 @@ corner and scaled to the screen.
 
 The `Hud` controller, as on the HUD canvas and the "HUD, the remaining
 pieces" canvas (https://claude.ai/artifact/1fpLzKq5qv9APKfwBYfNvh, user's
-yes 2026-12-14; the horse's pieces wait):
+yes 2026-12-14; the horse's pieces wait). One change from the canvases: the
+user moved PC's minimap to the top right with only the tracked quest under
+it (2026-12-14), so PC has no money plate or menu buttons. Keys open the
+tabs, money gains join the pick-ups, and tucked invites wait in a bag left
+of the minimap.
 
 | Where | What | Module |
 | --- | --- | --- |
@@ -107,8 +111,8 @@ yes 2026-12-14; the horse's pieces wait):
 | bottom middle | the hotbar: items, a starred divider, moves; a slot can wear a cover (the Brand at high noon) | `Hotbar` |
 | bottom right | the magazine of the gun in hand; a click reloads | `Ammo` (the pad's Load button on phones) |
 | top middle | the compass with the quest pin, the zone chip with the clock at its end, the zone banner, a live event's chip under them (a tap asks for a waypoint) | `Compass` |
-| top right | money, the menu buttons, the tracked quest, or a run's objective in its place (title, time left over a gold line, its steps) | `Corner`, `Objective` |
-| top left | the minimap (PC only: the Map's picture round you, marks, mates; a click opens the Map), the posse (rows on PC, round heads on phones) | `Minimap`, `Posse` |
+| top right | PC: the minimap (the Map's picture round you, marks, mates; a click opens the Map) over the tracked quest. Phones: money, the menu buttons and the tracked quest. A run's objective takes the quest's place (title, time left over a gold line, its steps) | `Minimap`, `Corner`, `Objective` |
+| top left | the posse (rows on PC, round heads on phones) | `Posse` |
 | phones | round touch buttons by the jump button, shown whatever the input; in town, 5 s out of a fight, the fight buttons step aside and TALK takes Fire's place while a prompt shows | `Pad`, `TownPad` |
 | middle | the tool wheel (hold the Tool input) and the spyglass's view: the world dark round the glass, its rim, what it rests on, Mark and Put away (MARK and CLOSE on phones); only the vitals stay up | `ToolWheel`, `Spyglass` (driven by ToolController) |
 
@@ -164,11 +168,11 @@ and Sprint, plus Fire, Aim and Burst shown while a gun is out.
 ScreenController draws the Satchel hub as the glass menu shell
 (`ScreenController/Shell`):
 
-- Tab, the gamepad's View button or the HUD's menu buttons open it; B, K, J
-  and M go straight to Inventory, Skills, Quests and Map (B is the user's,
-  2026-12-14; Roblox's own backpack is off); Q and E (LB and RB, the arrow
-  keys) move along the tabs. Each menu button's cap is its tab's key; the
-  Inventory button's gamepad cap is View.
+- Tab, the gamepad's View button or the HUD's menu buttons (phones; PC has
+  none) open it; B, K, J and M go straight to Inventory, Skills, Quests and
+  Map (B is the user's, 2026-12-14; Roblox's own backpack is off); Q and E
+  (LB and RB, the arrow keys) move along the tabs. Each menu button's cap is
+  its tab's key; the Inventory button's gamepad cap is View.
 - The close button, the gamepad's B or opening Roblox's menu close it.
 - The Inventory tab is InventoryController's page, the Map tab MapController's
   ([places](places.md)), the Quests tab QuestController's ([quests](quests.md))
@@ -202,10 +206,10 @@ glows or ink, and an item shows as its render, big and in the middle.
 | Popup | What | Module |
 | --- | --- | --- |
 | pick-ups | what came into the bag, a row each; the same item again adds to its row; what the bag had no room for is a red "Bag full" row with the item's render dulled ("3 Gold Ore wait for room", shrunk to fit) | `Feed` |
-| gains | "+380 XP" by the XP line and money under the purse (on phones money joins the pick-ups); close ones add up | `Gains` |
+| gains | "+380 XP" by the XP line; money joins the pick-ups (chips under the money plate, `notices.purse`, need room neither layout has now); close ones add up | `Gains` |
 | toasts | short notes, two at a time; the same words again count up (x2) | `Toasts` |
 | moments | level up, a skill up, a quest done, a place found, a new find: one at a time, as one glass line instead in a fight or with the HUD quiet, sized to its measured words (a long title shrinks, then cuts) | `Moments` |
-| cards | invites that wait (one left alone tucks into the Inventory button) and world events, Star Chart pings too (the hud bit StarChart: the event card with STAR CHART its kicker, once per ping) | `Cards` |
+| cards | invites that wait (one left alone tucks into the Inventory button on phones, or on PC into a bag left of the minimap, there while any wait) and world events, Star Chart pings too (the hud bit StarChart: the event card with STAR CHART its kicker, once per ping) | `Cards` |
 | the sell window | the one popup that stops play: the item on its stage, its facts, Sell and Keep | `Window` |
 
 When each shows is `Shared/Notices/Queue` (pure rules on a clock the client
@@ -248,7 +252,8 @@ invite popups (`Words.ASKS`) and SellConfirm are claimed popups, and
 `Notices.setHudLevel("full" | "quiet" | "off")` waits for the Settings page.
 Y and N answer the invite showing or the sell window (the gamepad's A and B
 too while the window is open), M marks a world event on the map, and Tab, B,
-the View button or the Inventory button give tucked invites back. F6 lists
+the View button, the Inventory button or the bag give tucked invites back
+(the bag's cap shows B, or View on a gamepad). F6 lists
 samples of each, a burst of everything at once and a fight toggle.
 
 ## Paper parts

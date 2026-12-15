@@ -812,7 +812,7 @@ end
 
 function ScreenController.toggleSatchel(tab: string?)
 	if not hubOpen and (tab == nil or tab == "Inventory") and noticesView().intercept("Inventory") then
-		return -- it gave back the invites tucked into the Inventory button
+		return -- it gave back the tucked invites
 	end
 	if hubOpen and (tab == nil or hubTab == tab) then
 		closeHub()

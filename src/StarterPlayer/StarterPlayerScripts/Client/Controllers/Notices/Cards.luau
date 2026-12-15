@@ -5,17 +5,21 @@
 
 	  ask     who asks (their headshot in a tile), what for, [Y] Accept and
 	          [N] Decline over a gold line running down the time left. One
-	          at a time; left alone it tucks into the Inventory button, whose
-	          badge counts them; Tab or the button gives them back
+	          at a time; left alone it tucks away under a badge counting
+	          them: into the HUD's Inventory button (phones), or with no menu
+	          buttons (PC) into a bag of their own, there while any wait. B,
+	          Tab, the View button or a tap on the button or bag gives them
+	          back
 	  event   a world event across the top: its item in a tile, what and
 	          where, and [M] Mark on map; a fight closes it
 
 	On a phone an invite sits where the pick-ups go, and a world event shows
 	in the same card with one button. A private part of Notices.
 
-	  Cards.new(gui, layout, answer) -> View
+	  Cards.new(gui, layout, answer, bag) -> View
 	      answer(kind, yes) is called for a tap: "ask" yes or no, or "event"
-	      (mark it on the map)
+	      (mark it on the map); bag (used where the layout has one):
+	      reopen() gives the tucked invites back, caps the keys that do it
 
 	An ask's data: { label, icon, from, what, userId? }. An event's:
 	{ kicker, title, sub, item?, icon? } (item: a Tables/Items key).
@@ -30,6 +34,8 @@ local Words = require(ReplicatedStorage.Shared.Notices.Words)
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Core = require(UiFolder.Glass.Core)
 local HudLayout = require(UiFolder.HudLayout)
+local Keys = require(UiFolder.Keys)
+local MenuButton = require(UiFolder.Glass.MenuButton)
 local Tile = require(UiFolder.Glass.Tile)
 local Parts = require(script.Parent.Parts)
 local Piece = require(script.Parent.Piece)
@@ -41,6 +47,7 @@ local C = Core.C
 local F = Core.F
 
 export type Answer = (kind: Queue.CardKind, yes: boolean) -> ()
+export type Bag = { reopen: () -> (), caps: Keys.Caps }
 
 local EDGE = 4 -- the plate's inner edge line
 local HEADSHOT = "rbxthumb://type=AvatarHeadShot&id=%d&w=150&h=150"
@@ -56,6 +63,9 @@ local BADGE_OUT = 7 -- px the badge reaches past the button's top and right edge
 local BADGE_RING = 2
 local HINT_ROOM = 9 -- per hint text size: what an event keeps on its right for "[M] Mark on map"
 local INVENTORY = "inventory" -- the menu button tucked asks go into
+local BAG_ICON = "inventory"
+local BAG_Z = 5 -- under the badge (6)
+local BAG_POP = 0.12 -- the bag's pop as it comes, gentler than the badge's
 
 type Choice = { text: string, kind: string, key: string?, tap: () -> () }
 
@@ -160,23 +170,58 @@ local function showThing(tile: Tile.Tile, item: string?, icon: string, tint: Col
 	end
 end
 
-function Cards.new(gui: Instance, layout: HudLayout.Layout, answer: Answer): View.View
+-- Where tucked asks go, and the anchor that box is pinned to: the Inventory button the HUD draws
+-- (Hud/Corner, phones), or with no menu buttons (PC) a bag of their own (`true`).
+local function tuckSlot(layout: HudLayout.Layout): (HudLayout.Box, HudLayout.Anchor, boolean)
+	local bag = layout.notices.tucked.bag
+	if bag then
+		assert(bag.w == bag.h, "Notices.Cards: the bag is a square button (notices.tucked.bag)")
+		local anchor = layout.anchors.bag
+		assert(anchor, "Notices.Cards: the layout's bag has no anchor (anchors.bag)")
+		return bag, anchor, true
+	end
+	local menu = layout.menu
+	assert(menu, "Notices.Cards: the layout has neither menu buttons nor a bag to tuck invites into")
+	local inventoryAt = table.find(menu.ids, INVENTORY)
+	assert(inventoryAt, "Notices.Cards: the HUD menu has no Inventory button to tuck invites into")
+	local anchor = layout.anchors.money
+	assert(anchor, "Notices.Cards: the HUD's menu buttons have no anchor (anchors.money)")
+	local x = menu.x + (inventoryAt - 1) * menu.step
+	return { x = x, y = menu.y, w = menu.size, h = menu.size }, anchor, false
+end
+
+function Cards.new(gui: Instance, layout: HudLayout.Layout, answer: Answer, bag: Bag): View.View
 	local n = layout.notices
 	local a = n.ask
 
-	-- Where tucked asks go: the Inventory button, drawn by the HUD in its money corner.
-	local menu = layout.menu
-	local inventoryAt = table.find(menu.ids, INVENTORY)
-	assert(inventoryAt, "Notices.Cards: the HUD menu has no Inventory button to tuck invites into")
-	local corner = HudLayout.group(gui, layout.anchors.money, layout)
+	local slot, slotAnchor, ownBag = tuckSlot(layout)
+	local corner = HudLayout.group(gui, slotAnchor, layout)
 	corner.Name = "Satchel"
-	local buttonX = menu.x + (inventoryAt - 1) * menu.step
 	local target = Core.frame(corner, "TuckTarget", 1)
-	Core.place(target, buttonX, menu.y, menu.size, menu.size)
+	Core.place(target, slot.x, slot.y, slot.w, slot.h)
+
+	-- The bag pops in and out but never fades: its hover look sets its own parts' transparency.
+	local bagPiece: Piece.Piece? = nil
+	if ownBag then
+		local button = MenuButton.new(nil, {
+			name = "Button",
+			icon = BAG_ICON,
+			size = slot.w,
+			iconSize = layout.text.menuIcon,
+			keySize = layout.text.menuKey,
+		})
+		local piece = Piece.new(corner, "Bag", Vector2.new(0.5, 0.5), BAG_Z, button.root)
+		piece.place(slot.x, slot.y, slot.w, slot.h)
+		button.root.Parent = piece.root
+		button.root.Activated:Connect(bag.reopen)
+		button.setCaps(bag.caps)
+		Keys.onMode(button.setMode)
+		bagPiece = piece
+	end
 
 	local badgeSize = n.tucked.size
 	local badge = Piece.new(corner, "Badge", Vector2.new(0.5, 0.5), 6)
-	badge.place(buttonX + menu.size + BADGE_OUT - badgeSize, menu.y - BADGE_OUT, badgeSize, badgeSize)
+	badge.place(slot.x + slot.w + BADGE_OUT - badgeSize, slot.y - BADGE_OUT, badgeSize, badgeSize)
 	local badgeDisc = Core.fill(badge.root, "Disc", 6)
 	badgeDisc.BackgroundTransparency = 0
 	badgeDisc.BackgroundColor3 = C.gold
@@ -294,7 +339,7 @@ function Cards.new(gui: Instance, layout: HudLayout.Layout, answer: Answer): Vie
 		end
 	end
 
-	-- Where the Inventory button's centre is, from the ask's resting centre (design pixels).
+	-- Where the tuck slot's centre is, from the ask's resting centre (design pixels).
 	local function tuckOffset(): Vector2
 		local centre = target.AbsolutePosition + target.AbsoluteSize / 2
 		local home = Vector2.new(a.x + a.w / 2, a.y + a.h / 2)
@@ -358,8 +403,31 @@ function Cards.new(gui: Instance, layout: HudLayout.Layout, answer: Answer): Vie
 		end
 	end
 
-	local function drawBadge(state: View.Now)
+	-- When the first invite still waiting began tucking away: the bag is there from then.
+	local function bagSince(state: View.Now, tucked: { Queue.Card }): number?
+		local since: number? = nil
+		for _, c in tucked do
+			since = math.min(since or math.huge, c.tuckAt :: number)
+		end
+		local c = state.queue:visibleCard(state.now, "ask")
+		local tucking = if c and c.closedAt == nil then c.tuckAt else nil
+		if tucking and state.now >= tucking then
+			since = math.min(since or math.huge, tucking)
+		end
+		return since
+	end
+
+	local function drawTucked(state: View.Now)
 		local tucked = state.queue:tucked(state.now)
+		local piece = bagPiece
+		if piece then
+			local since = bagSince(state, tucked)
+			if since and state.hudShown then
+				piece.draw(1, Motion.pop(state.now - since, T.pop, BAG_POP))
+			else
+				piece.draw(0)
+			end
+		end
 		if #tucked == 0 or not state.hudShown then
 			badge.draw(0)
 			badgeShown = nil
@@ -380,7 +448,7 @@ function Cards.new(gui: Instance, layout: HudLayout.Layout, answer: Answer): Vie
 		draw = function(state: View.Now)
 			drawAsk(state)
 			drawEvent(state)
-			drawBadge(state)
+			drawTucked(state)
 		end,
 	}
 end

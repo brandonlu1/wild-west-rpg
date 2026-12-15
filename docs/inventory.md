@@ -22,7 +22,7 @@ for hat, shirt, pants, boots etc.; a set bag size). Not played yet.
 The Inventory tab of the menu shell ([ui](ui.md)), built 2026-12-14 from
 the inventory page canvas
 (https://claude.ai/artifact/MX9mt6dcdsignQfpjmXTuz). Not played yet. B, Tab
-(the hub opens on it) or the HUD's Inventory button opens it; Roblox's own
+(the hub opens on it) or the HUD's Inventory button (phones) opens it; Roblox's own
 backpack and its ` key are off.
 
 - **Left:** search (name, kind or rarity), SORT, the bag count (and what

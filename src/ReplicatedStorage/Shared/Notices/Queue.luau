@@ -12,8 +12,8 @@
 	           toast (one quest step's count) changes its words in place
 	  pick-ups the same key again while its row shows adds to that row
 	  gains    XP, dollars and Eagles gained close together add up on one chip;
-	           a phone has no room under its purse, so its money joins the
-	           pick-ups
+	           where the HUD has no money chips (moneyInFeed: phones, and PC
+	           since the minimap took its top right) money joins the pick-ups
 	  asks     invites, one at a time; one left alone for Times.askWait tucks
 	           into the Inventory button until reopen() gives them back in order
 	  events   world events wait out a fight and every moment ahead of them; a
@@ -88,6 +88,7 @@ export type Shown<X> = { item: X, rank: number }
 
 type QueueData = {
 	device: Device,
+	moneyInFeed: boolean,
 	feedRows: number,
 	toastsShown: number,
 	seq: number,
@@ -102,13 +103,15 @@ type QueueData = {
 }
 export type Queue = typeof(setmetatable({} :: QueueData, Queue))
 
-export type Options = { device: Device, feedRows: number, toastsShown: number }
+export type Options = { device: Device, moneyInFeed: boolean, feedRows: number, toastsShown: number }
 
 function Queue.new(options: Options): Queue
 	assert(options.device == "pc" or options.device == "phone", `Notices.Queue: no device '{options.device}'`)
+	assert(type(options.moneyInFeed) == "boolean", "Notices.Queue: say whether money joins the pick-ups (moneyInFeed)")
 	assert(options.feedRows >= 1 and options.toastsShown >= 1, "Notices.Queue: needs a row and a toast at least")
 	local self: QueueData = {
 		device = options.device,
+		moneyInFeed = options.moneyInFeed,
 		feedRows = options.feedRows,
 		toastsShown = options.toastsShown,
 		seq = 0,
@@ -315,7 +318,7 @@ function Queue.isGainKind(kind: any): boolean
 	return kind == "xp" or kind == "dollars" or kind == "eagles"
 end
 
--- XP or money gained: close together they add up on one chip. `words` names a phone's money row.
+-- XP or money gained: close together they add up on one chip. `words` names money's pick-up row.
 function Queue.gain(self: Queue, now: number, kind: GainKind, amount: number, level: HudLevel, words: string?)
 	assert(amount > 0, "Notices.Queue: a gain is more than nothing")
 	local last = self.gains[kind]
@@ -325,7 +328,7 @@ function Queue.gain(self: Queue, now: number, kind: GainKind, amount: number, le
 		at = now,
 		born = if merging and last then last.born else now,
 	}
-	if kind ~= "xp" and self.device == "phone" then
+	if kind ~= "xp" and self.moneyInFeed then
 		self:pickup(now, {
 			key = kind,
 			kind = if kind == "dollars" then "dollars" else "eagles",

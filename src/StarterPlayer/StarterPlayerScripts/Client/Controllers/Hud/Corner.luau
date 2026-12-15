@@ -3,13 +3,15 @@
 	Corner: the top right of the HUD, as on the HUD canvas.
 
 	  money   dollars and Eagles on one plate; a gain pops the number
-	  menu    round-cornered buttons into the hub's tabs (Inventory, Skills,
-	          Quests, Map, Settings on PC; Inventory and Settings on
-	          phones), each with the key that opens it
+	  menu    glass buttons into the hub's tabs (Inventory and Settings on
+	          phones), each with the key that opens it (Ui.Glass.MenuButton)
 	  quest   the tracked quest: its title, the distance to the objective
 	          (from the compass) and its line with a tick box and the
 	          count ("Rattlesnake skins 3/5": the box ticks at 5/5); a tap
 	          opens the Quests tab
+
+	Each shows where the layout has it: PC has only the quest, under the
+	minimap (its keys open the hub's tabs); phones have all three.
 
 	Data, from the server's hud bits (ScreenController.claimHud):
 	  "Money"         { dollars, eagles }
@@ -21,7 +23,8 @@
 local UiFolder = script:FindFirstAncestor("Client").Ui
 local Core = require(UiFolder.Glass.Core)
 local HudLayout = require(UiFolder.HudLayout)
-local Keys = require(script:FindFirstAncestor("Client").Ui.Keys)
+local Keys = require(UiFolder.Keys)
+local MenuButton = require(UiFolder.Glass.MenuButton)
 local Kit = require(script.Parent.Kit)
 
 local Corner = {}
@@ -31,7 +34,7 @@ local F = Core.F
 local T = Core.T
 
 -- The hub tab each menu button opens, by its layout id (also its GlassArt icon).
-local MENU_TABS = {
+local MENU_TABS: { [string]: string } = {
 	inventory = "Inventory",
 	skills = "Skills",
 	quests = "Quests",
@@ -50,13 +53,6 @@ local MONEY_SPLIT = 130 / 240 -- the separator, across the plate
 local MONEY_SPLIT_ALPHA = 0.35
 local MONEY_SPLIT_INSET = 0.22 -- the separator stops this share short of top and bottom
 local POP_GROW = 1.18
-
--- Menu buttons, for a 56 px button.
-local MENU_DESIGN = 56
-local MENU_RADIUS = 14
-local MENU_EDGE = 4
-local MENU_CAP_PER_TEXT = 20 / 11 -- the cap's height for its text size
-local MENU_CAP_DROP = 11 -- px the cap hangs below the button
 
 -- The quest card, in the canvas's PC pixels for 14 px rows.
 local QUEST_DESIGN_TEXT = 14
@@ -124,73 +120,72 @@ local function moneyCell(parent: Instance, name: string, icon: string, colour: C
 	}
 end
 
-function Corner.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab: (tab: string) -> () }): Corner
-	local mode = Keys.mode()
-
-	-- Money ---------------------------------------------------------------------------
-	local moneyGroup = HudLayout.group(gui, layout.anchors.money, layout)
-	moneyGroup.Name = "Money"
-	local m = layout.money
-	local mk = layout.text.money / MONEY_DESIGN_TEXT
-	local money = Core.plate(moneyGroup, "Money", {
+-- The money plate at `box`; returns what draws the server's Money bit on it.
+local function moneyPlate(parent: Instance, layout: HudLayout.Layout, box: HudLayout.Box): (data: any?) -> ()
+	local textSize = layout.text.money
+	assert(textSize, `HudLayout: the {layout.name} layout has a money plate but no text.money`)
+	local mk = textSize / MONEY_DESIGN_TEXT
+	local money = Core.plate(parent, "Money", {
 		radius = math.round(MONEY_RADIUS * mk),
 		edge = math.max(2, math.round(MONEY_EDGE * mk)),
 		z = 2,
 	})
-	Core.place(money.root, m.x, m.y, m.w, m.h)
+	Core.place(money.root, box.x, box.y, box.w, box.h)
 	money.root.Visible = false
-	local splitX = math.round(m.w * MONEY_SPLIT)
-	local dollars = moneyCell(money.root, "Dollars", "coin", C.gold, math.round(MONEY_INSET * mk), mk, layout.text.money)
+	local splitX = math.round(box.w * MONEY_SPLIT)
+	local dollars = moneyCell(money.root, "Dollars", "coin", C.gold, math.round(MONEY_INSET * mk), mk, textSize)
 	local split = Core.frame(money.root, "Split", 3)
 	split.BackgroundTransparency = 1 - MONEY_SPLIT_ALPHA
 	split.BackgroundColor3 = C.silver
 	split.Position = UDim2.new(0, splitX, MONEY_SPLIT_INSET, 0)
 	split.Size = UDim2.new(0, 1, 1 - 2 * MONEY_SPLIT_INSET, 0)
-	local eagles = moneyCell(money.root, "Eagles", "eagle", C.steel, splitX + math.round(MONEY_INSET * mk), mk, layout.text.money)
+	local eagles = moneyCell(money.root, "Eagles", "eagle", C.steel, splitX + math.round(MONEY_INSET * mk), mk, textSize)
+	return function(data: any?)
+		local d = if type(data) == "table" then Kit.num(data.dollars) else nil
+		local e = if type(data) == "table" then Kit.num(data.eagles) else nil
+		money.root.Visible = d ~= nil or e ~= nil
+		dollars.set(d)
+		eagles.set(e)
+		split.Visible = d ~= nil and e ~= nil
+	end
+end
+
+function Corner.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab: (tab: string) -> () }): Corner
+	local moneyBox, menu = layout.money, layout.menu
+	local moneyGroup: Frame? = nil
+	if moneyBox or menu then
+		local group = HudLayout.group(gui, layout.anchors.money, layout)
+		group.Name = "Money"
+		moneyGroup = group
+	end
+
+	-- Money ---------------------------------------------------------------------------
+	local setMoney: (data: any?) -> () = function(_data: any?) end -- a layout with no plate shows none
+	if moneyBox and moneyGroup then
+		setMoney = moneyPlate(moneyGroup, layout, moneyBox)
+	end
 
 	-- The menu buttons ------------------------------------------------------------------
-	local menu = layout.menu
-	local menuK = menu.size / MENU_DESIGN
-	local capRenders: { (Keys.Mode) -> () } = {}
-	type MenuButton = { tab: string, cap: Frame, caps: Keys.Caps }
-	local buttons: { MenuButton } = {}
-	for i, id in menu.ids do
-		local tab = MENU_TABS[id]
-		assert(tab, `HudLayout: no hub tab for the menu button '{id}'`)
-		local plate = Core.plate(moneyGroup, id, {
-			radius = math.round(MENU_RADIUS * menuK),
-			edge = math.max(2, math.round(MENU_EDGE * menuK)),
-			button = true,
-			z = 2,
-		})
-		local root = plate.root :: TextButton
-		Core.place(root, menu.x + (i - 1) * menu.step, menu.y, menu.size, menu.size)
-		local icon = Core.icon(root, id, layout.text.menuIcon, C.silverHi, 3)
-		Core.pressable(root, 1.06, 0.96, function(over: boolean)
-			plate.setLook(if over then "hover" else "idle")
-			icon.ImageColor3 = if over then C.gold else C.silverHi
-		end)
-		root.Activated:Connect(function()
-			actions.openTab(tab)
-		end)
-		local cap = Core.frame(root, "Cap", 4)
-		cap.AnchorPoint = Vector2.new(0.5, 1)
-		cap.Position = UDim2.new(0.5, 0, 1, MENU_CAP_DROP * menuK)
-		table.insert(buttons, { tab = tab, cap = cap, caps = { keyboard = nil, gamepad = nil } })
-	end
-	local function renderCaps(m: Keys.Mode)
-		local textSize = layout.text.menuKey
-		for _, b in buttons do
-			b.cap:ClearAllChildren()
-			local text = Keys.pick(b.caps, m)
-			b.cap.Visible = text ~= nil
-			if text then
-				local badge = Core.keyBadge(b.cap, text, math.round(textSize * MENU_CAP_PER_TEXT), textSize, 4)
-				b.cap.Size = badge.Size
-			end
+	type Entry = { tab: string, button: MenuButton.MenuButton }
+	local buttons: { Entry } = {}
+	if menu and moneyGroup then
+		for i, id in menu.ids do
+			local tab = MENU_TABS[id]
+			assert(tab, `HudLayout: no hub tab for the menu button '{id}'`)
+			local button = MenuButton.new(moneyGroup, {
+				name = id,
+				icon = id,
+				size = menu.size,
+				iconSize = layout.text.menuIcon,
+				keySize = layout.text.menuKey,
+			})
+			Core.place(button.root, menu.x + (i - 1) * menu.step, menu.y, menu.size, menu.size)
+			button.root.Activated:Connect(function()
+				actions.openTab(tab)
+			end)
+			table.insert(buttons, { tab = tab, button = button })
 		end
 	end
-	table.insert(capRenders, renderCaps)
 
 	-- The quest card ------------------------------------------------------------------
 	local questGroup = HudLayout.group(gui, layout.anchors.quest, layout)
@@ -262,14 +257,7 @@ function Corner.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab:
 	local hasLine, hidden = false, false
 
 	return {
-		setMoney = function(data: any?)
-			local d = if type(data) == "table" then Kit.num(data.dollars) else nil
-			local e = if type(data) == "table" then Kit.num(data.eagles) else nil
-			money.root.Visible = d ~= nil or e ~= nil
-			dollars.set(d)
-			eagles.set(e)
-			split.Visible = d ~= nil and e ~= nil
-		end,
+		setMoney = setMoney,
 		setQuest = function(data: any?)
 			local line = if type(data) == "table" and data.line ~= nil then tostring(data.line) else nil
 			hasLine = line ~= nil
@@ -306,17 +294,12 @@ function Corner.new(gui: Instance, layout: HudLayout.Layout, actions: { openTab:
 					-- The hub opens on Inventory: no gamepad button of its own, so it shows the hub's (View).
 					key, button = key or hubKey, button or hubButton
 				end
-				b.caps = {
-					keyboard = if key then Keys.text(key) else nil,
-					gamepad = if button then Keys.text(button) else nil,
-				}
+				b.button.setCaps(Keys.caps(key, button))
 			end
-			renderCaps(mode)
 		end,
 		setMode = function(m: Keys.Mode)
-			mode = m
-			for _, render in capRenders do
-				render(m)
+			for _, b in buttons do
+				b.button.setMode(m)
 			end
 		end,
 	}

@@ -4,8 +4,8 @@
 	on a phone), newest lowest: the item's render in its tile, its name, its
 	rarity (and kind on PC) and how many. The same thing again adds to its
 	row. A pick-up the bag had no room for shows as a red "Bag full" row
-	with the item's render dulled. On a phone, money lands here too. A
-	private part of Notices.
+	with the item's render dulled. Money lands here too where the HUD has
+	no room for its chips (Queue's moneyInFeed). A private part of Notices.
 
 	  Feed.new(gui, layout) -> View
 ]]
@@ -33,7 +33,7 @@ local BUMP = 0.08 -- how much a row grows when more of the same lands on it
 local LINE_GAP = 0.3 -- between the name and the line under it, per name size
 local WAITING_LEAST = 0.8 -- a full bag's line shrinks this far to show whole, then cuts off
 
--- Money rows (phones): the tile's icon and the count's colour.
+-- Money rows: the tile's icon and the count's colour.
 local MONEY: { [string]: { icon: string, colour: Color3 } } = {
 	dollars = { icon = "coin", colour = C.gold },
 	eagles = { icon = "eagle", colour = C.steel },

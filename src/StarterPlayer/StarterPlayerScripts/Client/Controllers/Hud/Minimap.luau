@@ -1,7 +1,8 @@
 --!strict
 --[[
-	Minimap: the top left on PC, as on the "HUD, the remaining pieces"
-	canvas: the Map page's picture (Ui.MapArt) round the player, north up,
+	Minimap: the top right on PC, the tracked quest under it (the "HUD, the
+	remaining pieces" canvas drew it top left; Ui.HudLayout says why it
+	moved): the Map page's picture (Ui.MapArt) round the player, north up,
 	with the player's arrow turned to where they face, the marks the server
 	sends and the posse's mates as dots. A click opens the Map. Phones have
 	none (the compass's tap opens the Map there).

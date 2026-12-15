@@ -13,9 +13,11 @@
 	                 button on phones)
 	  top middle     the compass, the zone chip with the clock, the zone
 	                 banner, a live event's chip (Compass)
-	  top right      money, the menu buttons, the tracked quest (Corner), or
-	                 a run's objective in its place (Objective)
-	  top left       the minimap (Minimap, PC), the posse (Posse)
+	  top right      PC: the minimap (Minimap) over the tracked quest
+	                 (Corner); phones: money, the menu buttons and the quest
+	                 (Corner). A run's objective takes the quest's place
+	                 (Objective)
+	  top left       the posse (Posse)
 	  phones         round touch buttons by the jump button (Pad); in town
 	                 the fight buttons step aside for TALK (TownPad)
 	  middle         the tool wheel (ToolWheel) and the spyglass's view
